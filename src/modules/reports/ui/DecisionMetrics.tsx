@@ -57,7 +57,7 @@ function CurrencyMetrics({ currency, metrics, coverage }: { currency: DecisionCu
   return <section className="decision-currency" aria-label={currency} data-currency={currency}><h3>{currencyLabel[currency]} <bdi dir="ltr">{currency}</bdi></h3>
     <SpendCoverage coverage={coverage} />
     <CacLtvChart currency={currency} metrics={normalized} />
-    <section className="decision-available" aria-label="المؤشرات المتاحة"><h4>المؤشرات المتاحة</h4>{available.length ? <div className="decision-grid">{available.map(metric => <MetricCard key={metric.key} currency={currency} metric={metric} />)}</div> : <p className="hint">لا توجد مؤشرات متاحة حاليًا.</p>}</section>
+    <section className="decision-available" aria-label="المؤشرات المتاحة"><h4>المؤشرات المتاحة</h4>{available.length ? <div className="decision-grid">{available.map(metric => <MetricCard key={metric.key} currency={currency} metric={metric} />)}</div> : <p className="hint">مفيش مؤشرات متاحة دلوقتي.</p>}</section>
     {unavailable.length > 0 && <details className="decision-unavailable"><summary>غير متاحة الآن</summary><div className="decision-unavailable-list">{unavailable.map(metric => <MetricCard key={metric.key} currency={currency} metric={metric} />)}</div></details>}
   </section>;
 }
@@ -77,23 +77,23 @@ export function DecisionMetrics() {
   const trials = data?.attended_trials;
   const hasTrials = trials !== undefined && validValue(trials) && trials.value! >= 0;
   return <section className="decision-screen" dir="rtl" aria-label="لوحة القرارات">
-    <PageHeader title="لوحة القرارات" action={<button type="button" className="link" onClick={reload}>تحديث المؤشرات</button>}><p className="hint">اقتصاد اكتساب الأسر وقيمتها المحققة · افتراض غير مؤكد</p></PageHeader>
+    <PageHeader title="لوحة القرارات" action={<button type="button" className="link" onClick={reload}>تحديث المؤشرات</button>}><p className="hint">اقتصاد اكتساب الأسر وقيمتها المحققة</p></PageHeader>
     <label>الشهر (بتوقيت القاهرة) <input type="month" value={month} onChange={e=>setMonth(e.target.value)} /></label>
     {(resource.status === 'idle' || resource.status === 'loading') && <div className="card"><LoadingState /></div>}
     {resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {data && <>
       <p className="decision-period hint">{formatDate(data.period.from, '') && formatDate(data.period.to, '') && <>الفترة: <bdi>{formatDate(data.period.from)}</bdi> إلى <bdi>{formatDate(data.period.to)}</bdi> (النهاية غير شاملة)</>}{formatInstant(data.as_of, undefined, '') && <>{formatDate(data.period.from, '') && formatDate(data.period.to, '') ? ' · ' : ''}آخر رصد: <bdi>{formatInstant(data.as_of)}</bdi> بتوقيت القاهرة</>}</p>
       <p className="note">كل عملة لوحدها. مفيش إجماليات مشتركة ولا تحويل عملات. المؤشرات بتيجي من النظام حسب البيانات المتاحة. اكتمال الإنفاق مفترض من وجود بيانات لكل يوم، مش إثبات مستقل.</p>
-      {data.meta_spend && <section className="card" aria-label="إنفاق Meta المحفوظ">
-        <h3>إنفاق Meta المحفوظ</h3>
-        <p className="decision-value">{data.meta_spend.total_minor === null ? 'لا توجد أيام محفوظة في الشهر ده' :
+      {data.meta_spend && <section className="card" aria-label="إنفاق ميتا المحفوظ">
+        <h3>إنفاق ميتا المحفوظ</h3>
+        <p className="decision-value">{data.meta_spend.total_minor === null ? 'مفيش أيام محفوظة في الشهر ده' :
           <bdi dir="ltr">{formatMetric(data.meta_spend.total_minor, 'minor', 'USD')}</bdi>}</p>
         {data.meta_spend.observed_days > 0 && <p className="hint">{data.meta_spend.observed_days} يوم محفوظ من السحب التلقائي بالدولار.</p>}
         <p className="hint">الإنفاق يدخل في حساب تكلفة الاكتساب لما تكتمل بياناتها. قيمة العميل (LTV) تعتمد على بيانات العملاء والمدفوعات في وحي.</p>
       </section>}
       {groups.length === 0 && !hasTrials && <div className="card"><EmptyState message="لا توجد مؤشرات للفترة المحددة." /></div>}
       {groups.map(({ currency, metrics }) => <CurrencyMetrics key={currency} currency={currency} metrics={metrics} coverage={data.spend_coverage?.[currency]} />)}
-      {trials && <section className="card decision-trials" aria-label="الترجمات"><h3>الترجمات</h3><p className="hint">افتراض غير مؤكد: التجارب الحاضرة</p><p className="decision-value">{hasTrials ? <bdi dir="ltr">{new Intl.NumberFormat('en-US').format(trials.value!)}</bdi> : 'غير متاح'}</p>{!hasTrials && <p className="hint">{reasonLabel(trials.reason_code)}</p>}</section>}
+      {trials && <section className="card decision-trials" aria-label="الترجمات"><h3>الترجمات</h3><p className="hint">التجارب الحاضرة</p><p className="decision-value">{hasTrials ? <bdi dir="ltr">{new Intl.NumberFormat('en-US').format(trials.value!)}</bdi> : 'غير متاح'}</p>{!hasTrials && <p className="hint">{reasonLabel(trials.reason_code)}</p>}</section>}
     </>}
   </section>;
 }

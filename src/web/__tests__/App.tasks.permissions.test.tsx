@@ -127,7 +127,7 @@ describe('task workspace permissions, requests and session fences',()=>{
     row={...task,scope:'teacher',family_id:null,teacher_id:teacherId,family_name:null};
     await act(async()=>button('تحديث المهام')!.click());
     expect(host.textContent).toContain('غير مرتبطة بأسرة');
-    // Dot 28: نفس البدائل في عرض التفاصيل نفسه، مش القائمة بس.
+    // Dot 28: نفس البدائل في فتح التفاصيل نفسه، مش القائمة بس.
     await click('متابعة');
     expect(host.textContent).toContain('غير مرتبطة بأسرة');
     expect(button('فتح ملف الأسرة')).toBeUndefined();

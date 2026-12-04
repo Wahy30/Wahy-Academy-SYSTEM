@@ -69,7 +69,7 @@ export function Broadcasts({ me }: { me: Me }) {
       </form>
     </section>
 
-    <section className="card"><h3>إرسال جديد</h3>
+    <section className="card"><h3>إضافة إرسال</h3>
       <div className="convo-send">
         <label>الشريحة<select value={segment} disabled={busy} onChange={e => { setSegment(e.target.value); setPreview(null); }}><option value="">اختار</option>{segs.resource.status === 'ready' && items(segs.resource.data).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
         <label>قالب<select value={tpl} disabled={busy} onChange={e => { setTpl(e.target.value); setPreview(null); }}><option value="">رسالة حرة (للي شباكهم مفتوح بس)</option>{tplList.map(t => <option key={t.id} value={t.id}>{templateLabel(t, stages.resource.status === 'ready' ? stages.resource.data : null)}</option>)}</select></label>

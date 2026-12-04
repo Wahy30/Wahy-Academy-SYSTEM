@@ -14,5 +14,5 @@ export function PackageTable({me,rows,labels}:{me:Me;rows:readonly Package[];lab
 export function Packages({me,labels}:{me:Me;labels:readonly Label[]}){
   const allowed=readSubscriptions(me),{resource,reload}=useResource(allowed?me.user.id+accessKey(me)+':packages':null,s=>listPackages(me,s));
   if(!allowed)return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
-  return <section className="card"><h3>الباقات</h3>{seeMoney(me)&&<p className="hint">الأسعار الحالية للقراءة فقط، افتراض غير مؤكد. مش عرض سعر لاشتراك مستقبلي.</p>}{resource.status==='ready'?<PackageTable me={me} rows={resource.data} labels={labels}/>:resource.status==='error'?<ErrorState message={resource.message} retry={reload}/>:<LoadingState/>}</section>;
+  return <section className="card"><h3>الباقات</h3>{seeMoney(me)&&<p className="hint">الأسعار الحالية للقراءة فقط. مش عرض سعر لاشتراك مستقبلي.</p>}{resource.status==='ready'?<PackageTable me={me} rows={resource.data} labels={labels}/>:resource.status==='error'?<ErrorState message={resource.message} retry={reload}/>:<LoadingState/>}</section>;
 }

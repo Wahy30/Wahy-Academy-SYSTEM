@@ -47,7 +47,7 @@ describe('teacher submit boundary',()=>{
   afterEach(async()=>{await act(async()=>root.unmount());host.remove();probe.profile=null;probe.form=null;vi.unstubAllGlobals();});
   const button=(name:string)=>Array.from(host.querySelectorAll('button')).find(b=>b.textContent===name);
   async function click(name:string){expect(button(name)).toBeDefined();await act(async()=>button(name)!.click());}
-  async function open(){await act(async()=>root.render(<Teachers me={me}/>));await click('عرض الملف');expect(probe.profile).not.toBeNull();}
+  async function open(){await act(async()=>root.render(<Teachers me={me}/>));await click('فتح الملف');expect(probe.profile).not.toBeNull();}
   async function verifyBlocked(action:(p:Parameters<typeof TeacherProfile>[0])=>void){
     await open();const retained=probe.profile!;await act(async()=>action(retained));
     expect(writes).toBe(1);expect(probe.run).toHaveBeenCalledTimes(1);expect(host.textContent).toContain('نتيجة العملية غير مؤكدة');

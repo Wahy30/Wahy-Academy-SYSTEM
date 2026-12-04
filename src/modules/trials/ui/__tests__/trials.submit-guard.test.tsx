@@ -61,7 +61,7 @@ describe('trial submit boundary and review',()=>{
   const button=(name:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===name);
   async function click(name:string){const b=button(name);expect(b).toBeDefined();await act(async()=>b!.click());}
   async function render(){await act(async()=>root.render(<Trials me={me}/>));}
-  async function open(){await render();await click('عرض التجربة');expect(probe.detail).not.toBeNull();}
+  async function open(){await render();await click('فتح التجربة');expect(probe.detail).not.toBeNull();}
   async function create(){await render();await click('حجز تجربة');expect(probe.booking).not.toBeNull();}
   async function rebook(){await open();await click('إعادة الحجز');expect(probe.booking).not.toBeNull();}
   const uncertain=()=>{expect(writes).toBe(1);expect(probe.run).toHaveBeenCalledTimes(1);expect(host.textContent).toContain('نتيجة العملية غير مؤكدة');};

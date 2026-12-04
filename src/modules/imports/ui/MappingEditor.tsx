@@ -79,7 +79,7 @@ export default function Wizard({userId}:{userId:string}){
   });
   return <div className="import-screen">
     <p className="hint">الملف بيتقري على جهازك فقط. النظام بيستقبل الصفوف المحولة بعد موافقتك. استخدم نسخة Values Only بدون بيانات محذوفة أو معادلات.</p>
-    <section className="card"><h3>1. اختيار ملف Excel</h3><p className="hint">حدود تجريبية، افتراض غير مؤكد: 10 MiB / 5,000 صف / 100 عمود. الاستيراد ممكن يستغرق وقت طويل حسب عدد المهام المجدولة.</p>
+    <section className="card"><h3>1. اختيار ملف Excel</h3><p className="hint">الحد الأقصى: 10 ميجا / 5,000 صف / 100 عمود. الاستيراد ممكن يستغرق وقت طويل حسب عدد المهام المجدولة.</p>
     <input aria-label="ملف Excel" type="file" accept=".xlsx" disabled={busy||locked} onChange={e=>{const file=e.target.files?.[0];e.target.value='';clearInput();setReport(null);if(file)void operation(async signal=>{const result=await readWorkbook(file,signal);if(!signal.aborted)setSheets(result);});}}/>
     {sheets.length>0&&<p role="status">تمت قراءة {sheets.length} شيت.</p>}
     {busy&&<button type="button" onClick={stop}>إيقاف ومسح الملف من الواجهة</button>}

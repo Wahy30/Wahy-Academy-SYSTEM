@@ -65,7 +65,7 @@ describe('trial screens',()=>{
   async function select(name:string,value:string){const el=field<HTMLSelectElement>(name,'select');await act(async()=>{el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));});}
   async function fill(name:string,value:string){const el=input(name);await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(el,value);el.dispatchEvent(new Event('input',{bubbles:true}));});}
   async function render(role:Role){actor=me(role);await act(async()=>root.render(<Trials me={actor}/>));}
-  async function open(role:Role){await render(role);await click('عرض التجربة');}
+  async function open(role:Role){await render(role);await click('فتح التجربة');}
   const reads=(prefix:string)=>fetchMock.mock.calls.filter(c=>c[0].startsWith(prefix)).length;
   const writes=()=>fetchMock.mock.calls.filter(c=>c[0].startsWith('/api/trials')&&c[1]?.method==='POST');
   async function renderBooking(old?:Trial){await act(async()=>root.render(<BookingForm me={actor} teachers={[teacher,teacher2]} old={old} knownFamily={null} busy={false} refreshToken={0} onSave={formSave} onCancel={vi.fn()}/>));}
@@ -77,7 +77,7 @@ describe('trial screens',()=>{
     await click('حجز تجربة');expectArabicControlNames(host,6);
     await prepareBooking();await loadSlot();
     expect(host.querySelector('input[type="number"][min="0"]')).not.toBeNull();expectArabicControlNames(host,8);
-    await click('رجوع للتجارب');await click('عرض التجربة');
+    await click('رجوع للتجارب');await click('فتح التجربة');
     expectArabicControlNames(host,0);
     await click('إلغاء التجربة');expect(host.querySelector('dialog[open]')).not.toBeNull();expectArabicControlNames(host,0);
     const back=host.querySelector<HTMLButtonElement>('dialog button.link')!;await act(async()=>back.click());

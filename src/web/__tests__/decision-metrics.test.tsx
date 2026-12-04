@@ -31,7 +31,7 @@ it('loads the exact GET, then renders two independent currency sections and eigh
   expect(host.textContent).not.toContain('110.00'); expect(value('USD', 'ltv_cash')).toBe('45.00 USD');
   expect(value('USD', 'roas')).toBe('1.50x'); expect(value('USD', 'roi')).toBe('-12.50%'); expect(value('EGP', 'roi')).toBe('0.00%');
   expect(value('USD', 'payback_months')).toBe('3 شهر');
-  const trials = host.querySelector('[aria-label="الترجمات"]')!; expect(trials.textContent).toContain('افتراض غير مؤكد: التجارب الحاضرة'); expect(trials.querySelector('.decision-value')?.textContent).toBe('24'); expect(trials.closest('[data-currency]')).toBeNull();
+  const trials = host.querySelector('[aria-label="الترجمات"]')!; expect(trials.textContent).toContain('التجارب الحاضرة'); expect(trials.querySelector('.decision-value')?.textContent).toBe('24'); expect(trials.closest('[data-currency]')).toBeNull();
 });
 it('explains unavailable data, withholds small sensitive samples and never leaks exact n', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => response(decisionFixture))); await render();
@@ -64,7 +64,7 @@ it('groups missing, duplicate, invalid and all-unavailable metrics without inven
   const metrics = [{ ...first!, value: null, availability: 'available' as const }, second!, second!, { ...third!, unit: 'bp' as const }, { ...fourth!, value: Number.MAX_SAFE_INTEGER + 1 }];
   vi.stubGlobal('fetch', vi.fn(async () => response({ ...decisionFixture, currencies: [{ currency: 'USD', metrics }] }))); await render();
   const usd = host.querySelector('[data-currency="USD"]')!, details = usd.querySelector<HTMLDetailsElement>('details')!;
-  expect(usd.querySelector('.decision-available')?.textContent).toContain('لا توجد مؤشرات متاحة حاليًا.'); expect(usd.querySelector('.decision-grid')).toBeNull();
+  expect(usd.querySelector('.decision-available')?.textContent).toContain('مفيش مؤشرات متاحة دلوقتي.'); expect(usd.querySelector('.decision-grid')).toBeNull();
   expect(details.open).toBe(false); expect(details.querySelectorAll('.decision-metric--unavailable')).toHaveLength(8);
   expect([...details.querySelectorAll('.decision-value')].map(v => v.textContent)).toEqual(Array(8).fill('غير متاح'));
   expect(card('USD', 'cac_full').textContent).toContain('البيانات المطلوبة غير مكتملة'); expect(card('USD', 'roas').textContent).toContain('البيانات المطلوبة غير مكتملة');

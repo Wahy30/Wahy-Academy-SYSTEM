@@ -31,10 +31,16 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved}:{me:Me;old?:Su
   if(!allowed)return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
   const locked=mutation.locked;
   // QA: زرار التأكيد كان بيتقفل بصمت. أي قفل لازم يقول السبب وخطوة الإصلاح.
+  // B8-01: نص السطر حسب أول شرط ناقص، بالترتيب اللي في المواصفة.
+  const slotsNeeded=pkg?.lessons_per_week??0;
   const blockReason=locked?'الاشتراك مقفول بعد محاولة إرسال سابقة، راجع حالة الطلب الأول من الرسالة فوق.'
-    :!plan?'لسه ناقص بيانات: اختار الطفل والمدرس والباقة، وظبط الجدول والعملة.'
+    :!draft.family_id||!draft.child_id?'اختار الأسرة والطفل الأول.'
+    :!draft.teacher_id?'اختار المدرس.'
+    :!draft.package_id?'اختار الباقة.'
+    :slotsNeeded>0&&draft.schedules.length!==slotsNeeded?`ضيف مواعيد الحصص. الباقة دي ليها ${slotsNeeded} حصص في الأسبوع، ضفت ${draft.schedules.length}.`
     :capacity.resource.status==='error'?'فحص سعة المدرس فشل، اضغط «إعادة المحاولة» اللي فوق.'
-    :capacity.resource.status!=='ready'?'بنتأكد من سعة المدرس، الزرار هيتفتح لوحده أول ما الفحص يخلص.'
+    :capacity.resource.status!=='ready'?'استنى لحظة، بنجهز المواعيد المتاحة.'
+    :!plan?'راجع بيانات الاشتراك والجدول، فيه خانة ناقصة أو مكررة.'
     :null;
   return <section className="card"><h3>{old?'تغيير الاشتراك':'إنشاء اشتراك'}</h3>{old&&<p className="hint">هيتعمل اشتراك جديد ويتقفل القديم. بداية الجديد من النهارده أو بداية القديم لو لسه مبدأش. الحصص الماضية مش هتتغير.</p>}
     <form className="subscription-booking-form" onSubmit={e=>void submit(e)}><FamilyChildPicker me={me} familyId={draft.family_id} childId={draft.child_id} family={family} disabled={locked} fixed={!!old} onFamily={id=>setDraft(d=>({...d,family_id:id,child_id:'',tz:''}))} onChild={id=>update('child_id',id)}/>

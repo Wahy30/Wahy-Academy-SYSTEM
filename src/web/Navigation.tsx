@@ -5,12 +5,12 @@ import { Icon } from './icons';
 
 // القايمة الجانبية: الصفحات المتاحة للحساب بس، متقسمة أقسام بالترتيب اللي الشغل بيمشي بيه.
 export const NAV_GROUPS: { title: string | null; pages: Page[] }[] = [
-  { title: null, pages: ['home'] },
+  { title: 'الداشبورد', pages: ['home'] },
   { title: 'المبيعات والعملاء', pages: ['families', 'pipeline', 'conversations', 'broadcasts', 'trials', 'tasks'] },
   { title: 'التعليم', pages: ['teachers', 'subscriptions', 'lessons', 'progressReports'] },
   { title: 'الحسابات', pages: ['billing', 'corrections', 'issueInvoice', 'prices', 'expenses', 'payroll', 'payrollRead', 'payrollOwn', 'ledgerReports', 'exchangeRates', 'ledgerAccounts', 'ledgerTreasury', 'fxSettings', 'ledgerAudit', 'financeSettings'] },
-  { title: 'الأرقام والتقارير', pages: ['decisionMetrics', 'reports'] },
-  { title: 'النظام', pages: ['users', 'systemHealth', 'settings', 'imports', 'account'] },
+  { title: 'التقارير', pages: ['decisionMetrics', 'reports'] },
+  { title: 'الإعدادات', pages: ['users', 'systemHealth', 'settings', 'imports', 'account'] },
 ];
 export const PAGE_ICONS: Record<Page, string> = {
   home: 'home', decisionMetrics: 'pie', reports: 'chart', families: 'users', pipeline: 'funnel', conversations: 'chat', broadcasts: 'send', progressReports: 'report', teachers: 'teacher', trials: 'trial',

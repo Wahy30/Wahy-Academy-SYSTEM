@@ -194,18 +194,18 @@ describe('hash routing (refresh keeps the page; Back stays in the app)', () => {
     window.history.replaceState(null, '', '/#/not-a-page');
     vi.stubGlobal('fetch', baseMocks(async () => response(fakeMe())));
     await render(<App />);
-    expect(title()).toBe('الرئيسية');
+    expect(title()).toBe('الداشبورد');
   });
   it('navigation writes the hash and popstate restores the previous page (Back never reaches login)', async () => {
     window.history.replaceState(null, '', '/');
     vi.stubGlobal('fetch', baseMocks(async () => response(fakeMe())));
     await render(<App />);
-    expect(title()).toBe('الرئيسية');
+    expect(title()).toBe('الداشبورد');
     await click('المستخدمين');
     expect(title()).toBe('المستخدمين');
     expect(window.location.hash).toBe('#/users');
     await act(async () => { window.history.back(); await new Promise(r => setTimeout(r, 20)); });
-    expect(title()).toBe('الرئيسية'); // Back رجع للرئيسية جوه التطبيق
+    expect(title()).toBe('الداشبورد'); // Back رجع للرئيسية جوه التطبيق
     expect(host.querySelector('h1')?.textContent).not.toBe('سيستم وحي');
   });
 });

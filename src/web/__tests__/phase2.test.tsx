@@ -55,7 +55,7 @@ it('respond.io token is write-only: cleared after save and never rendered', asyn
   expect(token.value).toBe('');
   expect(posts[0]).toMatchObject({ api_token: fake });
   expect(host.innerHTML).not.toContain(fake);
-  expect(host.textContent).toContain('التوكن محفوظ');
+  expect(host.textContent).toContain('مفتاح الوصول محفوظ');
 });
 
 it('closed window: free text is blocked in the UI with the reason', async () => {
@@ -68,7 +68,7 @@ it('closed window: free text is blocked in the UI with the reason', async () => 
   await act(async () => root.render(<Conversations me={me('sales')} />));
   expect(host.textContent).toContain('متأخر');
   await click('فتح');
-  expect(host.textContent).toContain('نافذة الـ24 ساعة مقفولة');
+  expect(host.textContent).toContain('نافذة الرد مقفولة');
   expect(button('إرسال')!.disabled).toBe(true);
   expect(button('اكتبلي مسودة متابعة')).toBeUndefined();
 });

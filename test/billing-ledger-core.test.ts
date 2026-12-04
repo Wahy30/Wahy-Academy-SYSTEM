@@ -101,7 +101,7 @@ describe('ledger core service',()=>{
     for(const p of [sales,token])await unchanged(()=>postJournal(ctx(p),v),'forbidden');
     const read=ctx(admin);read.auth=authorize(admin,'billing.read')!;await unchanged(()=>postJournal(read,v),'forbidden');
     const bad=ctx(admin);bad.tx=new TxImpl({db:env.DB,module:def,actor:'user:u_owner',now:()=>now});await unchanged(()=>postJournal(bad,v),'forbidden');
-    const account={code:'fake_expense',label:'Fake expense',account_type:'expense',active:true};
+    const account={code:'fake_expense',number:'9010',label:'Fake expense',account_type:'expense',active:true};
     await unchanged(()=>createLedgerAccount(ctx(admin),account),'forbidden');await createLedgerAccount(ctx(),account);
     await run("UPDATE users SET active=0 WHERE id='u_owner'");await unchanged(()=>postJournal(ctx(),v),'forbidden');
   });
@@ -191,7 +191,7 @@ describe('ledger database invariants, no trusted service bypass',()=>{
 
 describe('versioned catalog and exact reversal',()=>{
   it('new accounts/categories editable by owner via history; old mappings stay traceable, deactivation prevents future posting',async()=>{
-    await enable();const original=await postJournal(ctx(),body()),a=await createLedgerAccount(ctx(),{code:'extra_tuition',label:'Extra tuition',account_type:'revenue',active:true});
+    await enable();const original=await postJournal(ctx(),body()),a=await createLedgerAccount(ctx(),{code:'extra_tuition',number:'9030',label:'Extra tuition',account_type:'revenue',active:true});
     const newCat=await createFinancialCategory(ctx(),{code:'extra_course',category_type:'revenue',label:'Extra course',account_id:a.account_id,active:true});
     expect(newCat.version).toBe(1);
     const v=await reviseFinancialCategory(ctx(),{category_id:'fc_tuition',expected_version:1,label:'Tuition revised',account_id:a.account_id,active:true});
@@ -305,12 +305,12 @@ describe('ledger mutation hardening',()=>{
     const inheritedLine=Object.assign(Object.create({debit:a.debit}),a);delete inheritedLine.debit;
     for(const input of [inherited,Object.assign([],v),{...v,lines:[inheritedLine,b]},{...v,lines:[Object.assign([],a),b]}])
       await unchanged(()=>postJournal(ctx(),input),'validation');
-    const account={code:'fake_catalog',label:'Fake catalog',account_type:'expense',active:true};
+    const account={code:'fake_catalog',number:'9020',label:'Fake catalog',account_type:'expense',active:true};
     const inheritedLabel=Object.assign(Object.create({label:account.label}),account);delete inheritedLabel.label;
     for(const input of [inheritedLabel,Object.assign([],account)])await unchanged(()=>createLedgerAccount(ctx(),input),'validation');
   });
   it('rejects untrimmed, interior control-character and overlong labels; accepts exactly 120 characters',async()=>{
-    const v={code:'fake_label',account_type:'expense',active:true};
+    const v={code:'fake_label',number:'9040',account_type:'expense',active:true};
     for(const label of [' Fake label','Fake label ','Fake\nlabel','Fake\u007flabel','x'.repeat(121)])
       await unchanged(()=>createLedgerAccount(ctx(),{...v,label}),'validation');
     const r=await createLedgerAccount(ctx(),{...v,label:'x'.repeat(120)});

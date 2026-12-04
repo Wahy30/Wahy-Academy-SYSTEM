@@ -48,8 +48,10 @@ export async function readSystemHealth(ctx:Ctx,q:URLSearchParams,now=new Date())
   ]);
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   const eventStatus:HealthStatus=failed_count>0?'failed':retryable_failed_count>0?'unknown':'ok';
+  // QA 4 Dec 2026: مهمة «قيد التشغيل» مش تكتّل — كانت بتخلّي الحالة «غير معروف» والطابور فاضي.
+  // التكتّل بقى بمعنى «فيه مهام مستنية في الطابور» (queued)؛ التشغيل نفسه مش مشكلة.
   // TODO(owner): define abnormal backlog age/count. A nonempty queue is not itself a failure.
-  const backlog_status:HealthStatus=jobs.backlog_count===0?'ok':'unknown';
+  const backlog_status:HealthStatus=jobs.queued_count===0?'ok':'unknown';
   const failed_status:HealthStatus=jobs.failed_count>0?'failed':'ok';
   const jobStatus:HealthStatus=failed_status==='failed'?'failed':backlog_status;
   // TODO(owner): confirm post-midnight freshness grace. This is calendar/source freshness, not a new alert threshold.

@@ -151,6 +151,12 @@ describe('T10-07 system health dashboard',()=>{
     expect((await read()).jobs).toMatchObject({status:'unknown',backlog_count:1,failed_count:0,backlog_status:'unknown',failed_status:'ok'});
   });
 
+  // QA 4 Dec 2026: مهمة قيد التشغيل لوحدها (طابور فاضي) = سليم، مش «غير معروف».
+  it('a job that is only running is not a backlog',async()=>{
+    await job('running');
+    expect((await read()).jobs).toMatchObject({status:'ok',queued_count:0,running_count:1,failed_count:0,backlog_status:'ok',failed_status:'ok'});
+  });
+
   it('counts open system alerts including reassignment, not completed or deleted tasks',async()=>{
     await alert('open');await alert('open',false,'u_admin');
     await alert('done');await alert('cancelled');await alert('open',true);

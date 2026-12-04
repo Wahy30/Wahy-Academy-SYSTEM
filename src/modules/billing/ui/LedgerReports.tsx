@@ -40,8 +40,11 @@ function Reports({ me }: { me: Me }) {
   const [cursors, setCursors] = useState<string[]>([]), [open, setOpen] = useState<string | null>(null), [journal, setJournal] = useState<string | null>(null);
   const after = cursors.length ? cursors[cursors.length - 1]! : null, valid = /^\d{4}-\d{2}-\d{2}$/.test(end) && (kind === 'balances' || /^\d{4}-\d{2}-\d{2}$/.test(start) && start <= end);
   const { resource, reload } = useResource(valid ? ['ledger-report', me.user.id, kind, currency, kind === 'balances' ? '' : start, end, after ?? ''].join(':') : null, (s) => loadReport(me, { kind, currency, start: kind === 'balances' ? null : start, end, after }, s));
-  // QA 4 Dec 2026: الفشل هنا كان بيتبلع بـ.catch(() => [])، فالأسماء تفضل «غير متاح» من غير ما حد يعرف. بقى خطأ ظاهر مع إعادة محاولة.
-  const accts = useResource('ledger-account-names', (s) => api<{ accounts: { code: string; label: string; number?: string | null }[] }>('GET', '/billing/ledger/accounts', undefined, s).then((d) => (d && Array.isArray(d.accounts) ? d.accounts : [])));
+  // QA 4 Dec 2026 (جولة تانية): كتالوج الحسابات ده للمالك بس — الأدمن بياخد 403 «ledger administration required»،
+  // وكان التحذير بيظهر كأن الأسماء فشلت وهي أصلاً جاية من صفوف التقرير نفسها. فمش بنطلبه غير للمالك،
+  // والتحذير بقى للحالات اللي بيفشل فيها الطلب فعلاً (5xx/شبكة).
+  const canLoadCatalog = me.user.role === 'owner';
+  const accts = useResource(canLoadCatalog ? 'ledger-account-names' : null, (s) => api<{ accounts: { code: string; label: string; number?: string | null }[] }>('GET', '/billing/ledger/accounts', undefined, s).then((d) => (d && Array.isArray(d.accounts) ? d.accounts : [])));
   // عمود «البند» اسم بس، والرقم في عموده (ملاحظة الـQA).
   const acctNames: Record<string, string> = {};
   const acctNums: Record<string, string> = {};

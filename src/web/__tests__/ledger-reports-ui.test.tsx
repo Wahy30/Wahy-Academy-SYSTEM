@@ -63,12 +63,21 @@ describe('ledger reports screen', () => {
       return String(u).includes('/checklist') ? json(checklist(false)) : String(u).includes('/reports') ? json(report) : json({});
     });
     vi.stubGlobal('fetch', fetch);
-    await act(async () => root.render(<LedgerReports me={me('admin')} />));
+    await act(async () => root.render(<LedgerReports me={me('owner')} />));
     expect(host.querySelector('[data-account-names-error]')?.textContent).toContain('تعذّر تحميل أسماء الحسابات');
     fail = false;
     await act(async () => { Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'إعادة المحاولة')!.click(); });
     expect(host.querySelector('[data-account-names-error]')).toBeNull();
     expect(fetch.mock.calls.filter(([u]) => String(u).includes('/billing/ledger/accounts'))).toHaveLength(2);
+  });
+
+  // QA 4 Dec 2026: الأدمن بياخد 403 من /billing/ledger/accounts — التحذير كان بيظهر رغم إن الأسماء جاية من التقرير.
+  it('as admin it never asks for the account catalog and shows no failure banner', async () => {
+    const fetch = vi.fn(async (u: string) => String(u).includes('/checklist') ? json(checklist(false)) : String(u).includes('/reports') ? json(report) : json({}));
+    vi.stubGlobal('fetch', fetch);
+    await act(async () => root.render(<LedgerReports me={me('admin')} />));
+    expect(fetch.mock.calls.filter(([u]) => String(u).includes('/billing/ledger/accounts'))).toHaveLength(0);
+    expect(host.querySelector('[data-account-names-error]')).toBeNull();
   });
 
   it('عمود «الرقم» في ميزان المراجعة وقائمة الدخل، والاسم بيتطبع مرة واحدة لو الفئة نفس الحساب (بنود ٤ و٥)', async () => {

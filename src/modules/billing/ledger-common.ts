@@ -24,7 +24,7 @@ export async function ledgerAuth(ctx:Ctx,ownerOnly=false,allowStaged=false){
   requireScope(ctx.auth,'billing.recordPayment');
   const p=ctx.auth.principal;
   if(p.kind!=='user'||(p.role!=='owner'&&(ownerOnly||p.role!=='admin'))||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden','ledger administration required','not_permitted');
-  if(!allowStaged&&ctx.tx.pending!==0)return conflict('fresh ledger transaction required');
+  if(!allowStaged&&ctx.tx.pending!==0)return conflict('fresh ledger transaction required','invalid_state');
   const args=[p.userId,p.role];
   if(!await ctx.db.prepare(ACTOR).bind(...args).first())throw new ApiError('forbidden','ledger actor unavailable','not_permitted');
   return args;

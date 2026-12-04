@@ -36,7 +36,7 @@ export const ledgerPeriodLockRoute: RouteHandler = async (c) => {
   const ctx = await financeCtx(c, 'L'); noQuery(c);
   const b = body(await readJson(c.req.raw)), allowed = ['action', 'expected_version', 'expected_locked', 'reason'];
   if (Object.keys(b).some((k) => !allowed.includes(k))) return invalid('invalid period fields');
-  if (b.action === 'reopen' && typeof b.reason !== 'string') return invalid('reopen reason required');
+  if (b.action === 'reopen' && typeof b.reason !== 'string') return invalid('reopen reason required','field_required','reason');
   return c.json(await changePeriodLock(ctx, { ...b, period: period(c) }));
 };
 
@@ -55,13 +55,13 @@ export const ledgerAccountsRoute: RouteHandler = async (c) => { const ctx = awai
 export const createLedgerAccountRoute: RouteHandler = async (c) => {
   const ctx = await financeCtx(c, 'L'); noQuery(c);
   const b = body(await readJson(c.req.raw));
-  if (Object.keys(b).some((k) => !['code', 'label', 'account_type', 'active', 'is_cash_type', 'number'].includes(k))) return invalid('invalid account fields');
+  if (Object.keys(b).some((k) => !['code', 'label', 'account_type', 'active', 'is_cash_type', 'number'].includes(k))) return invalid('invalid account fields','field_unknown');
   return c.json(await createLedgerAccount(ctx, b));
 };
 export const updateLedgerAccountRoute: RouteHandler = async (c) => {
   const ctx = await financeCtx(c, 'L'); noQuery(c);
   const b = body(await readJson(c.req.raw));
-  if (Object.keys(b).some((k) => !['label', 'active', 'expected_updated_at'].includes(k))) return invalid('invalid account fields');
+  if (Object.keys(b).some((k) => !['label', 'active', 'expected_updated_at'].includes(k))) return invalid('invalid account fields','field_unknown');
   return c.json(await updateLedgerAccount(ctx, { ...b, account_id: c.req.param('id') }));
 };
 

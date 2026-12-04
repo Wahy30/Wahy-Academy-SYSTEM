@@ -7,7 +7,7 @@ import { fields,date,ledgerAuth,guardActor,ledgerConflict } from './ledger-commo
 import { RECONCILIATION_VIEWS } from './ledger-reconciliation';
 
 function month(v:unknown):string{
-  if(typeof v!=='string'||!/^\d{4}-\d{2}$/.test(v))return invalid('invalid accounting period');
+  if(typeof v!=='string'||!/^\d{4}-\d{2}$/.test(v))return invalid('invalid accounting period','field_invalid_format','period');
   date(v+'-01');return v;
 }
 const STATE_SQL=`SELECT COALESCE((SELECT MAX(version) FROM period_lock_actions WHERE period=?1),0) AS version,
@@ -25,7 +25,7 @@ export async function changePeriodLock(ctx:Ctx,input:unknown){
     v=fields(hasReason?(({reason:_r,...rest})=>rest)(input as Record<string,unknown>):input,['period','action','expected_version','expected_locked']),period=month(v.period),action=v.action;
   // Reopening a closed month carries a reason that goes into the audit record (owner decision Q4). The HTTP route requires it; direct service callers may omit it.
   const rawReason=hasReason?(input as Record<string,unknown>).reason:undefined;
-  if(hasReason&&(action!=='reopen'||typeof rawReason!=='string'||rawReason.trim()!==rawReason||rawReason.length<3||rawReason.length>300||/[\x00-\x1f\x7f]/.test(rawReason)))return invalid('invalid period reason');
+  if(hasReason&&(action!=='reopen'||typeof rawReason!=='string'||rawReason.trim()!==rawReason||rawReason.length<3||rawReason.length>300||/[\x00-\x1f\x7f]/.test(rawReason)))return invalid('invalid period reason','field_invalid_format','reason');
   const reason=hasReason?rawReason as string:undefined;
   if((action!=='close'&&action!=='reopen')||typeof v.expected_version!=='number'||!Number.isSafeInteger(v.expected_version)||v.expected_version<0||typeof v.expected_locked!=='boolean')return invalid('invalid period action');
   const old=await ctx.db.prepare(STATE_SQL).bind(period).first<{version:number;locked:number}>();

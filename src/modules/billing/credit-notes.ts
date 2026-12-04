@@ -26,7 +26,7 @@ async function reason(ctx:Ctx,v:unknown){
   const raw=(await ctx.db.prepare('SELECT value_json FROM settings WHERE key=?1 AND deleted_at IS NULL').bind(CREDIT_REASON_KEY).first<{value_json:string}>())?.value_json??null;
   let codes:unknown=DEFAULT_REASONS;if(raw!==null){try{codes=JSON.parse(raw);}catch{return conflict('invalid credit reason setting');}}
   if(!Array.isArray(codes)||codes.length<1||codes.length>20||codes.some(c=>typeof c!=='string'||!/^[a-z0-9_]{1,64}$/.test(c))||new Set(codes).size!==codes.length)return conflict('invalid credit reason setting');
-  if(typeof v!=='string'||!codes.includes(v))return invalid('credit note reason unavailable');
+  if(typeof v!=='string'||!codes.includes(v))return invalid('credit note reason unavailable','field_invalid_format','reason_code');
   ctx.tx.assert('SELECT 1 WHERE (SELECT value_json FROM settings WHERE key=?1 AND deleted_at IS NULL) IS ?2',[CREDIT_REASON_KEY,raw]);return v;
 }
 async function liveInvoice(ctx:Ctx,id:string,cur:Currency){
@@ -48,7 +48,7 @@ export async function createCreditNote(ctx:Ctx,input:unknown){
   const i=await liveInvoice(ctx,id,cur),r=await reason(ctx,v.reason_code),old=await byKey(ctx.db,key);
   if(old)return same(old,id,a,cur,r,ctx.tx.actor);
   const prior=(await ctx.db.prepare(CREDITED).bind(id).first<{amount:number}>())?.amount??0;
-  if(a>i.total)return invalid('credit note exceeds invoice total');
+  if(a>i.total)return invalid('credit note exceeds invoice total','insufficient_balance','amount');
   if(!Number.isSafeInteger(prior)||a>i.total-prior)return conflict('creditable balance exceeded','insufficient_balance');
   guardActor(ctx,actor);guardInvoice(ctx,i);
   const note=ulid();ctx.tx.run('INSERT INTO credit_notes(id,invoice_id,amount,currency,reason_code,idempotency_key_hash,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)',[note,id,a,cur,r,key,ctx.now.toISOString(),ctx.tx.actor],{entity:'credit_notes',entityId:note,action:'create',after:{invoice_id:id,amount:a,currency:cur,reason_code:r}});

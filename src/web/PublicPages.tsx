@@ -158,7 +158,11 @@ export function Portal() {
       return `${g('weekday')} ${g('day')} ${g('month')}${lang === 'ar' ? '،' : ','} ${g('hour')}:${g('minute')} ${g('dayPeriod')}`;
     } catch { return iso; }
   };
-  const emailField = <label>{t.email} <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} autoComplete="email" /></label>;
+  // رسالة الخطأ/الحالة بقت جوه نفس الشاشة تحت الخانة؛ والزرار بيتقفل بس في الحالات اللي الإرسال فيها مش ممكن دلوقتي.
+  const inlineError = state === 'badlink' ? t.badlink : state === 'unregistered' ? t.unregistered : state === 'limited' ? t.limited : null;
+  const inlineStatus = state === 'sent' ? t.sent : state === 'cooldown' ? t.cooldown : null;
+  const sendLocked = (state === 'sent' || state === 'cooldown' || state === 'limited') && wait > 0;
+  const emailField = <label>{t.email} <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} autoComplete="email" aria-invalid={inlineError ? true : undefined} /></label>;
   return <Shell ar={lang === 'ar'} extra={<LangSwitch lang={lang} set={setLang} />}>
     {state === 'loading' && <p role="status">{t.loading}</p>}
     {state === 'off' && <p>{t.off}</p>}
@@ -167,17 +171,16 @@ export function Portal() {
       <p role="alert">{t.outFail}</p>
       <button type="button" onClick={() => { setState('loading'); void boot(); }}>{t.retry}</button>
       <button type="button" onClick={() => { clearLogoutPending('portal'); setState('loading'); void boot(); }}>{t.stay}</button></>}
-    {state === 'badlink' && <><p role="alert">{t.badlink}</p>
-      <form noValidate onSubmit={(e) => { e.preventDefault(); void ask(); }}>{emailField}<button type="submit">{t.send}</button></form></>}
-    {state === 'signin' && <form noValidate onSubmit={(e) => { e.preventDefault(); void ask(); }}>
-      <p>{t.signin}</p>{emailField}<button type="submit">{t.send}</button></form>}
-    {(state === 'sent' || state === 'unregistered' || state === 'limited' || state === 'cooldown') && <>
-      <p role={state === 'sent' ? 'status' : 'alert'}>{state === 'sent' ? t.sent : state === 'unregistered' ? t.unregistered : state === 'limited' ? t.limited : t.cooldown}</p>
-      <div className="screen-actions">
-        <button type="button" onClick={() => { if (window.history.length > 1) window.history.back(); else setState('signin'); }}>{t.back}</button>
-        <button type="button" disabled={wait > 0} onClick={() => { void ask(); }}>{t.resend}{wait > 0 ? ' (' + t.wait + ' ' + wait + ' ' + t.seconds + ')' : ''}</button>
-      </div>
-    </>}
+    {(state === 'signin' || state === 'badlink' || state === 'sent' || state === 'unregistered' || state === 'limited' || state === 'cooldown') && <form noValidate onSubmit={(e) => { e.preventDefault(); if (sendLocked) return; void ask(); }}>
+      {state === 'signin' && <p>{t.signin}</p>}
+      {emailField}
+      {/* قرار أحمد 4 Dec 2026: كل رسائل مسار الدخول inline تحت خانة الإيميل في نفس الشاشة — مفيش صفحة تانية ولا زرار رجوع. */}
+      {inlineError && <span className="field-error" role="alert">{inlineError}</span>}
+      {inlineStatus && <p className="hint" role="status">{inlineStatus}</p>}
+      {sendLocked && <span className="hint">{t.wait} {wait} {t.seconds}</span>}
+      {/* «حد المحاولات»: مفيش إرسال ممكن دلوقتي، فالزرار بيتشال خالص بدل ما يبقى معطّل بلا فايدة. */}
+      {state !== 'limited' && <button type="submit" disabled={sendLocked}>{state === 'sent' || state === 'cooldown' ? t.resend : t.send}</button>}
+    </form>}
     {state === 'ready' && view && <>
       <h1>{t.hello} <bdi>{view.parent_first_name}</bdi></h1>
       <section><h2>{t.kids}</h2>{view.children.length ? <ul>{view.children.map((ch, i) => <li key={i}><bdi>{ch.first_name}</bdi></li>)}</ul> : <p>{t.noKids}</p>}</section>

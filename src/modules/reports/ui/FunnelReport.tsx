@@ -36,7 +36,7 @@ export function FunnelReport({me,initialBasis}:{me:Me;initialBasis?:string}){
 
 // قايمة الأسر ورا الرقم (قرار الأربعة ٣:٤٤ م): العدد من السيرفر من نفس استعلام الرقم، والقايمة بتوريه.
 const SOURCE_LABELS: Record<'event' | 'direct' | 'import', string> = { event: 'حدث', direct: 'مباشر', import: 'استيراد' };
-function StageFamiliesPanel({ me, from, to, stage, stageName, onClose }: { me: Me; from: string; to: string; stage: StageKey; stageName: (k: StageKey) => string; onClose: () => void }) {
+export function StageFamiliesPanel({ me, from, to, stage, stageName, onClose }: { me: Me; from: string; to: string; stage: StageKey; stageName: (k: StageKey) => string; onClose: () => void }) {
   const res = useResource(JSON.stringify([from, to, stage]), (s) => loadFunnelFamilies(me, from, to, stage, s));
   return <section className="reports-subsection" aria-label={'أسر مرحلة ' + stageName(stage)}>
     <header className="reports-panel-heading"><h4>أسر «{stageName(stage)}»</h4><button type="button" className="link" onClick={onClose}>إغلاق القايمة</button></header>
@@ -44,7 +44,7 @@ function StageFamiliesPanel({ me, from, to, stage, stageName, onClose }: { me: M
       <p className="reports-note">نفس رقم المرحلة من نفس الاستعلام: {numberText(d.count)} أسرة.{d.returned < d.count ? ' بنعرض أول ' + numberText(d.returned) + ' بس، والباقي بنفس الترتيب.' : ''}</p>
       {d.families.length === 0 ? <p role="status" className="reports-notice">مفيش أسر في المرحلة دي خلال الفترة.</p> :
         <div className="reports-table-scroll"><table aria-label="أسر المرحلة"><thead><tr><th>الأسرة</th><th>المرحلة الحالية</th><th>مصدر الدخول</th></tr></thead>
-          <tbody>{d.families.map(f => <tr key={f.id}><td>{f.name ? <bdi dir="auto">{f.name}</bdi> : 'أسرة بدون اسم'}</td><td>{stageName(f.current_stage)}</td><td>{SOURCE_LABELS[f.entry_source]}</td></tr>)}</tbody></table></div>}
+          <tbody>{d.families.map(f => <tr key={f.id}><td>{f.name ? <bdi dir="auto">{f.name}</bdi> : <>أسرة بدون اسم <span className="reports-note" dir="ltr">{f.id.slice(-4)}</span></>}</td><td>{stageName(f.current_stage)}</td><td>{SOURCE_LABELS[f.entry_source]}</td></tr>)}</tbody></table></div>}
     </>}</ReportResult>
   </section>;
 }

@@ -22,7 +22,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /** The existing queries are global. TODO(owner): define sales team scope; never treat it as all or own. */
 export function requireAll(auth: Authorization) {
-  if (auth.permission !== 'reports.read' || auth.scope !== 'all') throw new ApiError('forbidden', 'report scope is not supported');
+  if (auth.permission !== 'reports.read' || auth.scope !== 'all') throw new ApiError('forbidden', 'التقارير دي متاحة لصلاحية «كل التقارير» بس.');
 }
 function exactParams(q: Params, keys: readonly string[]) {
   if (Object.keys(q).some((key) => !keys.includes(key)) || keys.some((key) => q[key]?.length !== 1)) fail('invalid report query parameters');
@@ -94,7 +94,7 @@ export async function funnelFamilies(ctx: Ctx, q: Params) {
   const stage = q.stage?.[0] ?? '';
   if (!STAGE_KEYS.includes(stage as StageKey)) fail('invalid stage');
   const result = await funnelStageFamilies(ctx.db, zonedToUtc(from, '00:00', CAIRO_TZ).toISOString(), zonedToUtc(to, '00:00', CAIRO_TZ).toISOString(), stage as StageKey);
-  return { basis: 'first_conversation', from, to, to_exclusive: true, stage, count: result.count, returned: result.families.length, limit: result.limit, families: result.families };
+  return { ...meta, basis: 'first_conversation', from, to, to_exclusive: true, stage, count: result.count, returned: result.families.length, limit: result.limit, families: result.families };
 }
 
 export async function hours(ctx: Ctx, q: Params) {

@@ -9,7 +9,7 @@ const familiesUrl = (stage: string) => '/reports/funnel/families?from=' + from +
 const funnelUrl = '/reports/funnel?from=' + from + '&to=' + to + '&basis=first_conversation';
 
 async function family(num: number, created: string) {
-  const id = (await createCard('+121255503' + String(num).padStart(2, '0'))).family.id;
+  const id = (await createCard('+1212555' + String(num).padStart(4, '0'))).family.id;
   await env.DB.prepare('UPDATE families SET created_at=?1 WHERE id=?2').bind(created, id).run();
   return id;
 }
@@ -45,6 +45,24 @@ describe('قايمة الأسر ورا رقم القمع', () => {
     expect(byId[stuck]).toBe('direct');
     // كارت مستورد واقف على مرحلة من غير أي ترحيل مسجّل
     expect(byId[imported]).toBe('import');
+  });
+
+
+  // عيب QA على 1e6e559: new_conversation بيرجع 500 لأن الفوج أكبر من حد بارامترات D1، والأسرة بلا اسم لازم تفضل في القايمة.
+  it('serves the first stage for a cohort larger than the parameter limit, nameless families included', async () => {
+    const created: string[] = [];
+    for (let i = 0; i < 120; i++) created.push(await family(i, '2027-07-01T09:00:00.000Z'));
+    const nameless = created[0]!;
+    await env.DB.prepare('UPDATE families SET parent_name=NULL WHERE id=?1').bind(nameless).run();
+    const res = await req('GET', familiesUrl('new_conversation'), 'marketing');
+    expect(res.status).toBe(200);
+    // الرد لازم يحمل غلاف التقرير اللي الواجهة بتتحقق منه، وإلا بتعرض «تعذر تحميل التقرير» مع إن الحالة 200.
+    expect(res.json.source).toBe('system');
+    expect(res.json.timezone).toBe('Africa/Cairo');
+    expect(res.json.count).toBe(120);
+    expect(res.json.families).toHaveLength(120);
+    const row = res.json.families.find((f: { id: string }) => f.id === nameless);
+    expect(row).toMatchObject({ id: nameless, name: null, current_stage: 'new_conversation' });
   });
 
   it('rejects an unknown stage and a range longer than the funnel allows', async () => {

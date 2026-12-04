@@ -117,30 +117,31 @@ export async function undocumentedPathFamilies(db:D1Database,fromIso:string,toIs
 export const STAGE_FAMILIES_LIMIT = 200;
 export type StageEntrySource = 'event' | 'direct' | 'import';
 export interface StageFamilyRow { id: string; name: string | null; current_stage: string; entry_source: StageEntrySource }
+// نسخة بلا أرقام بارامترات: بتتركب جوه استعلام أكبر، فالترتيب هو ترتيب النص.
+const REACHED_PLAIN = REACHED_SQL.replace(/\?\d/g, '?');
 export async function funnelStageFamilies(db: D1Database, fromIso: string, toIso: string, stage: StageKey): Promise<{ count: number; families: StageFamilyRow[]; limit: number }> {
-  const rows = (await db.prepare(REACHED_SQL).bind(fromIso, toIso, MERGE_ACTOR).all<{ family_id: string; stage: StageKey }>()).results;
   const index = new Map<string, number>(FUNNEL_STAGES.map((k, i) => [k, i]));
   const target = index.get(stage);
   if (target === undefined) return { count: 0, families: [], limit: STAGE_FAMILIES_LIMIT };
   const paidIndex = index.get('paid')!;
-  const deepest = new Map<string, number>();
-  for (const r of rows) {
-    const i = r.stage === 'active' ? paidIndex : index.get(r.stage);
-    if (i === undefined) continue;
-    const prev = deepest.get(r.family_id);
-    deepest.set(r.family_id, prev === undefined ? i : Math.max(prev, i));
-  }
-  const ids: string[] = [];
-  for (const [id, v] of deepest) if (v >= target) ids.push(id);
-  if (!ids.length) return { count: 0, families: [], limit: STAGE_FAMILIES_LIMIT };
-  const holes = ids.map(() => '?').join(',');
+  // المراحل اللي بتحقق المطلوب: هي وكل اللي بعدها، و«active» بتعد بمثابة «paid».
+  const stages: string[] = FUNNEL_STAGES.filter((_, i) => i >= target);
+  if (paidIndex >= target) stages.push('active');
+  const holes = stages.map(() => '?').join(',');
+  // الفلترة في SQL مش بقايمة ids: الفوج أكبر من حد بارامترات D1 (١٠٠)، والقايمة كانت بتعدّيه فيرجع ٥٠٠.
+  const reached = `SELECT family_id FROM (${REACHED_PLAIN}) rr WHERE rr.stage IN (${holes})`;
+  const count = (await db.prepare(`SELECT COUNT(*) AS n FROM (SELECT DISTINCT family_id FROM (${reached}))`)
+    .bind(fromIso, toIso, MERGE_ACTOR, ...stages)
+    .first<{ n: number }>())?.n ?? 0;
+  if (!count) return { count: 0, families: [], limit: STAGE_FAMILIES_LIMIT };
+  // ترتيب البارامترات = ترتيب النص: فاعل الدمج في SELECT، بعده بارامترات الفوج في IN.
   const fams = await db.prepare(`SELECT f.id, f.parent_name, f.stage_key,
       EXISTS(SELECT 1 FROM stage_history h WHERE h.family_id = f.id AND h.deleted_at IS NULL AND h.actor <> ?) AS has_history,
       EXISTS(SELECT 1 FROM trials t WHERE t.family_id = f.id AND t.deleted_at IS NULL AND t.status = 'attended') AS attended,
       EXISTS(SELECT 1 FROM subscriptions s WHERE s.family_id = f.id AND s.deleted_at IS NULL) AS subscribed
-    FROM families f WHERE f.deleted_at IS NULL AND f.id IN (${holes})
+    FROM families f WHERE f.deleted_at IS NULL AND f.id IN (${reached})
     ORDER BY f.created_at DESC, f.id DESC LIMIT ${STAGE_FAMILIES_LIMIT}`)
-    .bind(MERGE_ACTOR, ...ids)
+    .bind(MERGE_ACTOR, fromIso, toIso, MERGE_ACTOR, ...stages)
     .all<{ id: string; parent_name: string | null; stage_key: string; has_history: number; attended: number; subscribed: number }>();
   const families: StageFamilyRow[] = fams.results.map((f) => ({
     id: f.id,
@@ -148,5 +149,5 @@ export async function funnelStageFamilies(db: D1Database, fromIso: string, toIso
     current_stage: f.stage_key,
     entry_source: f.attended || f.subscribed ? 'event' : f.has_history ? 'direct' : 'import',
   }));
-  return { count: ids.length, families, limit: STAGE_FAMILIES_LIMIT };
+  return { count, families, limit: STAGE_FAMILIES_LIMIT };
 }

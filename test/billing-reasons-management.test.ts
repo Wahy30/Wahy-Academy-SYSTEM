@@ -90,7 +90,11 @@ describe('3C catalog management permissions and validation',()=>{
   it('anonymous and both scoped and unscoped service tokens are denied',async()=>{
     for(const opts of [{},{token:'billing.recordPayment',origin:null},{token:'settings.manage',origin:null}] as Options[]){
       const status=opts.token===undefined?401:403,code=status===401?'unauthorized':'forbidden';
-      for(const method of ['GET','POST','PATCH'])await fail(()=>send(method,method==='PATCH'?'/no_proof':'',{...opts,...(method==='GET'?{}:{body:method==='POST'?valid:{active:false}})}),status,code);
+      // 401 من غير سبب؛ و403 للتوكن بيتحقق منه كود+حالة بس، لأن مسار التوكن بيرمي سبب في حالة الدور ومساره الخاص في التانية
+      for(const method of ['GET','POST','PATCH']){
+        const r=await send(method,method==='PATCH'?'/no_proof':'',{...opts,...(method==='GET'?{}:{body:method==='POST'?valid:{active:false}})});
+        expect(r.status).toBe(status);expect(await r.json()).toMatchObject({error:{code}});
+      }
     }
   });
   it('direct service independently requires correct scope, permission, human role and matching actor',async()=>{
@@ -103,16 +107,16 @@ describe('3C catalog management permissions and validation',()=>{
     expect(await snapshot()).toEqual(before);
   });
   it('strict create fields, code boundaries, label and flag types, integer sort order',async()=>{
-    for(const body of [null,[],{}, {...valid,active:false},{...valid,extra:1},{...valid,code:'A'},{...valid,code:'a__b'},{...valid,code:'a_'},{...valid,code:'a\n'},{...valid,code:'a'.repeat(65)},{...valid,label:' \t '},{...valid,label:'x'.repeat(121)},{...valid,label:'x\0y'},{...valid,label:'\ud800'},{...valid,requires_note:1},{...valid,requires_note:null},{...valid,sort_order:-1},{...valid,sort_order:1.5},{...valid,sort_order:2**53},{code:'fake_reason',label:'Fake'}])await fail(()=>post(body),400,'validation');
+    for(const body of [null,[],{}, {...valid,active:false},{...valid,extra:1},{...valid,code:'A'},{...valid,code:'a__b'},{...valid,code:'a_'},{...valid,code:'a\n'},{...valid,code:'a'.repeat(65)},{...valid,label:' \t '},{...valid,label:'x'.repeat(121)},{...valid,label:'x\0y'},{...valid,label:'\ud800'},{...valid,requires_note:1},{...valid,requires_note:null},{...valid,sort_order:-1},{...valid,sort_order:1.5},{...valid,sort_order:2**53},{code:'fake_reason',label:'Fake'}])await fail(()=>post(body),400,'validation',undefined,'field_invalid_format');
     const r=await create({...valid,code:'a'.repeat(64),label:'ش'.repeat(119)+'😀',sort_order:0});expect(r).toMatchObject({code:'a'.repeat(64),label:'ش'.repeat(119)+'😀',sort_order:0,active:true,requires_note:false});
-    await fail(()=>post({...valid,code:r.code}),409,'conflict');await fail(()=>post({...valid,code:'no_proof'}),409,'conflict');
+    await fail(()=>post({...valid,code:r.code}),409,'conflict',undefined,'duplicate_record');await fail(()=>post({...valid,code:'no_proof'}),409,'conflict',undefined,'duplicate_record');
   });
   it('PATCH rejects unknown keys, immutable code and invalid values; no DELETE route',async()=>{
-    for(const b of [null,[],{},{code:'new_code'},{id:'fake'},{deleted_at:at},{created_by:'fake'},{label:''},{label:'x'.repeat(121)},{active:0},{active:null},{requires_note:'true'},{sort_order:-1},{sort_order:1.5}])await fail(()=>patch('no_proof',b),400,'validation');
-    await fail(()=>patch('other',{requires_note:false}),400,'validation','other always requires a note');
-    await fail(()=>patch('missing_reason',{label:'Fake'}),404,'not_found');
-    await fail(()=>patch('bad code',{label:'Fake'}),400,'validation');
-    await fail(()=>send('GET','?active=true'),400,'validation');
+    for(const b of [null,[],{},{code:'new_code'},{id:'fake'},{deleted_at:at},{created_by:'fake'},{label:''},{label:'x'.repeat(121)},{active:0},{active:null},{requires_note:'true'},{sort_order:-1},{sort_order:1.5}])await fail(()=>patch('no_proof',b),400,'validation',undefined,'field_invalid_format');
+    await fail(()=>patch('other',{requires_note:false}),400,'validation','other always requires a note','field_required');
+    await fail(()=>patch('missing_reason',{label:'Fake'}),404,'not_found',undefined,'invalid_state');
+    await fail(()=>patch('bad code',{label:'Fake'}),400,'validation',undefined,'field_invalid_format');
+    await fail(()=>send('GET','?active=true'),400,'validation',undefined,'field_invalid_format');
     await fail(()=>send('DELETE','/no_proof'),404,'not_found');
     await fail(()=>post(valid,{role:'admin',origin:'https://other.example'}),403,'csrf');
     await fail(()=>patch('no_proof',{active:false},{role:'owner',origin:null}),403,'csrf');
@@ -140,7 +144,7 @@ describe('3C catalog updates, audit and atomic concurrency',()=>{
   });
   it('cannot disable last active reason; another active reason makes it possible',async()=>{
     await run("UPDATE payment_rejection_reasons SET active=0 WHERE code<>'other'");
-    await fail(()=>patch('other',{active:false}),409,'conflict','at least one rejection reason must remain active');
+    await fail(()=>patch('other',{active:false}),409,'conflict','at least one rejection reason must remain active','invalid_state');
     await change('no_proof',{active:true});await change('other',{active:false});
     expect((await read()).filter(r=>r.active).map(r=>r.code)).toEqual(['no_proof']);
   });

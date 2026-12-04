@@ -70,7 +70,8 @@ function strictJson(text:string,policy:BodyPolicy):unknown{
       const start=i++;
       while(i<text.length&&/[0-9.eE+-]/.test(text[i]!))i++;
       const token=text.slice(start,i);
-      if(policy.integerLexemes&&(token==='-0'||!(/^-?(0|[1-9][0-9]*)$/).test(token)))return invalid('amount must be a positive integer in minor units');
+      // الرسالة دي بتغطي أي رقم عشري في أي خانة (اسم الخانة مش معروف هنا)، فبتحمل سبب عام للتحقق
+      if(policy.integerLexemes&&(token==='-0'||!(/^-?(0|[1-9][0-9]*)$/).test(token)))throw new ApiError('validation','amount must be a positive integer in minor units','field_invalid_format');
       continue;
     }
     i++;

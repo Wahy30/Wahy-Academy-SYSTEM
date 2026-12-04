@@ -2,11 +2,14 @@
 // المكوّن نفسه من odoo/odoo 19.0 (LGPL-3.0) ومش بنعدّل فيه؛ اللي هنا هو طبقة التوصيل بس.
 import { EventBus, mount } from '@odoo/owl';
 import navbarXml from '../../odoo-ported/web/webclient/navbar/navbar.xml?raw';
-import { NavBar } from '../../odoo-ported/web/webclient/navbar/navbar.js';
 
 const APP = { id: 'wahy', name: 'وحي أكاديمي', xmlid: 'wahy.root' };
 
-export function mountNavbar(target, { menus, onSelect, isSmall }) {
+// كود أودو بيقرأ `odoo.__session_info__` وقت التحميل، فلازم الجلوبال يتظبط قبل أي import لكوده،
+// والـimport نفسه ديناميكي عشان يتحمّل بعد الجلوبال (باندل أودو في شنك لوحده).
+export async function mountNavbar(target, { menus, onSelect, isSmall, session }) {
+  globalThis.odoo = { ...(globalThis.odoo || {}), __session_info__: session || { uid: null, name: '', username: '', is_system: false } };
+  const { NavBar } = await import('../../odoo-ported/web/webclient/navbar/navbar.js');
   const bus = new EventBus();
   const app = { ...APP, childrenTree: menus };
   const menuService = {
@@ -26,6 +29,16 @@ export function mountNavbar(target, { menus, onSelect, isSmall }) {
       pwa: { isScopedApp: false, isSupported: false },
     },
   };
-  const instance = mount(NavBar, target, { templates: navbarXml, env });
-  return () => instance.destroy();
+  // الجزيرة ممنوع تسقّط الشل: أي خطأ بيتكتب جوه الحاوية نفسها وبيظهر في الشكل بدل شاشة بيضاء
+  try {
+    const instance = mount(NavBar, target, { templates: navbarXml, env });
+    return () => { try { instance.destroy(); } catch { /* خلاص */ } };
+  } catch (error) {
+    target.innerHTML = '';
+    const box = document.createElement('div');
+    box.className = 'odoo-navbar-error';
+    box.textContent = 'navbar: ' + (error && error.message ? error.message : String(error));
+    target.appendChild(box);
+    return () => {};
+  }
 }

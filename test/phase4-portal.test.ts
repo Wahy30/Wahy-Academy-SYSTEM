@@ -8,6 +8,7 @@ import { b64url, sha256Hex } from '../src/shared/crypto';
 import { ulid } from '../src/shared/ulid';
 import { setGmailFetcher } from '../src/modules/email/connection';
 import { PORTAL_COOKIE } from '../src/modules/portal/service';
+import { signLink } from '../src/worker/signed-links';
 import { createCard, frt, n, req as baseReq, resetFamilies } from './support/families-harness';
 import { call, ORIGIN } from './support/harness';
 import type { Env } from '../src/worker/env';
@@ -87,13 +88,22 @@ describe('بوابة ولي الأمر', () => {
     expect(v.status).toBe(200);
     expect(v.setCookie).toMatch(new RegExp('^' + PORTAL_COOKIE + '=[^;]+; Path=/; Max-Age=\\d+; HttpOnly; Secure; SameSite=Lax$'));
     const cookie = v.setCookie!.split(';')[0]!;
-    expect((await portal('POST', '/portal/verify', { t })).status).toBe(401); // مرة واحدة بس
+    // QA 4 Dec 2026: سماحية دقيقتين لنفس الرابط (نقرة مزدوجة/معاينة من برنامج الإيميل) بترجّع جلسة بدل «مش شغّال».
+    expect((await portal('POST', '/portal/verify', { t })).status).toBe(200);
+    // وبعد السماحية، الرابط المستخدم بيترفض زي الأول.
+    const usedOld = ulid();
+    const later = new Date(Date.now() + 30 * 60_000).toISOString(), before = new Date(Date.now() - 5 * 60_000).toISOString();
+    const ver = (await env.DB.prepare('SELECT portal_auth_version FROM families WHERE id = ?1').bind(c.family.id).first<{ portal_auth_version: number }>())!.portal_auth_version;
+    await env.DB.prepare("INSERT INTO portal_logins(id,family_id,portal_auth_version,status,expires_at,used_at,created_at,created_by,updated_at) VALUES(?1,?2,?3,'used',?4,?5,?5,'portal',?5)").bind(usedOld, c.family.id, ver, later, before).run();
+    const staleToken = (await signLink(local, 'portal_login', usedOld))!;
+    expect((await portal('POST', '/portal/verify', { t: staleToken })).status).toBe(401);
 
     const me = await portal('GET', '/portal/me', undefined, cookie);
     expect(me.status).toBe(200);
     expect(me.json).toMatchObject({ parent_first_name: 'Amina', invoices: [{ currency: 'USD', total: 9000, balance: 9000, pay_url: null }] });
     expect(JSON.stringify(me.json)).not.toMatch(/\+1212|phone|email/i);
-    expect(await n('SELECT COUNT(*) AS n FROM portal_sessions WHERE family_id = ?1', c.family.id)).toBe(1);
+    // جلسة تانية من إعادة الفتح جوه السماحية (QA 4 Dec 2026) — الرابط نفسه لسه مستعمل مرة واحدة بعد السماحية.
+    expect(await n('SELECT COUNT(*) AS n FROM portal_sessions WHERE family_id = ?1', c.family.id)).toBe(2);
     expect(JSON.stringify(await env.DB.prepare('SELECT * FROM portal_sessions').all())).not.toContain(cookie.split('=')[1]!);
 
     // الكارت اتقفل (اتمسح أو اتخفى) ← الجلسة مبقتش شغالة

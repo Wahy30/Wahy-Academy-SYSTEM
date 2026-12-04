@@ -247,17 +247,23 @@ export const verifyLogin: RouteHandler = async (c) => {
   const loginId = await verifyLink(c.env, 'portal_login', b.t);
   if (!loginId) throw new ApiError('unauthorized', 'this link is not valid');
   const now = new Date(), at = now.toISOString(), db = c.env.DB, tx = c.var.tx;
+  // QA 4 Dec 2026: أول رابط كان بيرجع «مش شغّال» لما نفس المتصفح يفتحه مرتين (نقرة مزدوجة أو معاينة من برنامج الإيميل)
+  // لأن أول فتح بيستهلكه. سماحية دقيقتين: الرابط المستخدم قريب بيفتح جلسة جديدة بدل الرفض، وبعدها يبقى مستعمل خلاص.
+  const grace = new Date(now.getTime() - 120_000).toISOString();
   const l = await db.prepare(
-    `SELECT l.id, l.family_id, l.updated_at, f.portal_auth_version FROM portal_logins l JOIN families f ON f.id = l.family_id
-     WHERE l.id = ?1 AND l.status = 'sent' AND l.expires_at > ?2 AND f.merged_into_id IS NULL AND f.deleted_at IS NULL AND f.anonymized_at IS NULL
+    `SELECT l.id, l.family_id, l.updated_at, l.status, f.portal_auth_version FROM portal_logins l JOIN families f ON f.id = l.family_id
+     WHERE l.id = ?1 AND l.expires_at > ?2 AND (l.status = 'sent' OR (l.status = 'used' AND l.used_at > ?3))
+       AND f.merged_into_id IS NULL AND f.deleted_at IS NULL AND f.anonymized_at IS NULL
        AND l.portal_auth_version = f.portal_auth_version`,
-  ).bind(loginId, at).first<{ id: string; family_id: string; updated_at: string; portal_auth_version: number }>();
+  ).bind(loginId, at, grace).first<{ id: string; family_id: string; updated_at: string; status: string; portal_auth_version: number }>();
   if (!l) throw new ApiError('unauthorized', 'this link was used or expired — ask for a new one');
   const token = randomToken(), sid = ulid();
   // مرة واحدة بس: لو لينك اتفتح مرتين في نفس اللحظة، واحد بس بيعدي (optimistic check).
-  tx.expect('portal_logins', l.id, l.updated_at);
-  tx.run("UPDATE portal_logins SET status = 'used', used_at = ?2, updated_at = ?2 WHERE id = ?1 AND status = 'sent' AND updated_at = ?3", [l.id, at, l.updated_at],
-    { entity: 'portal_logins', entityId: l.id, action: 'use', after: { status: 'used' } });
+  if (l.status === 'sent') {
+    tx.expect('portal_logins', l.id, l.updated_at);
+    tx.run("UPDATE portal_logins SET status = 'used', used_at = ?2, updated_at = ?2 WHERE id = ?1 AND status = 'sent' AND updated_at = ?3", [l.id, at, l.updated_at],
+      { entity: 'portal_logins', entityId: l.id, action: 'use', after: { status: 'used' } });
+  }
   tx.run('INSERT INTO portal_sessions (id, family_id, portal_auth_version, token_hash, expires_at, created_at, created_by, updated_at) VALUES (?1, ?2, ?7, ?3, ?4, ?5, ?6, ?5)',
     [sid, l.family_id, await sha256Hex('portal:' + token), new Date(now.getTime() + SESSION_TTL_MS).toISOString(), at, tx.actor, l.portal_auth_version],
     { entity: 'portal_sessions', entityId: sid, action: 'create', after: { family_id: l.family_id } });

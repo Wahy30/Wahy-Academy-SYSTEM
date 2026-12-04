@@ -136,7 +136,8 @@ export function Portal() {
     if (r.status === 429) { setWait(Number(d?.retry_after_seconds) || 900); return setState('limited'); }
     if (!r.ok) return setState('error');
     if (d?.status === 'unregistered') return setState('unregistered');
-    if (d?.status === 'cooldown') { setWait(Number(d.retry_after_seconds) || 120); return setState('cooldown'); }
+    // العدّاد مبيزيدش لو حاول بدري: بياخد الأقل بين اللي فاضل واللي الخادم رجّعه.
+    if (d?.status === 'cooldown') { const secs = Number(d.retry_after_seconds) || 120; setWait((w) => (w > 0 ? Math.min(w, secs) : secs)); return setState('cooldown'); }
     if (d?.status === 'sent') { setWait(60); return setState('sent'); }
     setState('error');
   };

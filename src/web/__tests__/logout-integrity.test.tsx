@@ -129,6 +129,26 @@ describe('family portal (PublicPages)', () => {
     expect(host.textContent).toContain('مقدرناش نسجّل خروجك'); // شاشة إعادة المحاولة مش loading للأبد
     expect(meCalls).toBe(0);
   });
+  // QA 4 Dec 2026: إيميل زي «abc» كان بيرجّع صفحة خطأ عامة والفورم بتختفي — لازم رسالة تحت الخانة والفورم تفضل.
+  it('an invalid email shows an inline error and keeps the form (no request, value kept)', async () => {
+    window.history.replaceState(null, '', '/portal');
+    meStatus = 401; // مفيش جلسة ← شاشة الدخول
+    await render(<Portal />);
+    const input = host.querySelector('input[type="email"]') as HTMLInputElement;
+    expect(input).not.toBeNull();
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      setter.call(input, 'abc');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await click('ابعتلي رابط');
+    expect(fetchMock.mock.calls.some((c) => c[0] === '/api/portal/login')).toBe(false); // مفيش طلب أصلًا
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('name@example.com');
+    const after = host.querySelector('input[type="email"]') as HTMLInputElement;
+    expect(after).not.toBeNull(); // الفورم لسه موجودة
+    expect(after.value).toBe('abc'); // والقيمة اللي كتبها فاضلة
+  });
+
   // مراجعة 4 Dec 2026 (نقطة ١ و٣): الرابط المستعمل مع متصفح من غير جلسة = رسالة بس، من غير logout ومن غير بيانات.
   it('a used link with no live session shows an error and never calls logout or loads family data', async () => {
     window.history.replaceState(null, '', '/portal#t=fake-link-token');

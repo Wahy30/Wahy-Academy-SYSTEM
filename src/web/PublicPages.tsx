@@ -76,7 +76,7 @@ type MeView = { parent_first_name: string; timezone: string | null; children: { 
   reports: { month: string; child: string; memorized_from: string | null; memorized_to: string | null; rating: number | null; surah_completed: boolean }[] };
 const TXT = {
   en: { loading: 'Loading…', off: 'The family page is not available yet.', error: 'Something went wrong. Please try again.', outFail: 'Could not sign out. Check your connection and try again.', retry: 'Try again', stay: 'Stay signed in',
-    badlink: 'This link is not valid or has expired. Request a new one.', email: 'Email', send: 'Email me a link', signin: 'Enter the email you registered with the academy and we will send you a sign-in link.',
+    badlink: 'This link is not valid or has expired. Request a new one.', invalidEmail: 'Enter a valid email address, like name@example.com.', email: 'Email', send: 'Email me a link', signin: 'Enter the email you registered with the academy and we will send you a sign-in link.',
     sent: 'A sign-in link has been sent to your email. It works once and lasts 30 minutes.',
     unregistered: 'This email is not registered with us. Check that you typed it correctly, or contact the academy to register the right email.',
     limited: 'Too many attempts. Please wait a while and try again.',
@@ -85,7 +85,7 @@ const TXT = {
     lessons: 'Upcoming lessons', noLessons: 'No lessons in the next two weeks.', with: 'with', min: 'min', invoices: 'Invoices', from: 'From', to: 'to', total: 'Total', paid: 'Settled or credited', remaining: 'remaining', due: 'Due', pay: 'Pay with PayPal', noInv: 'Nothing due. Thank you!',
     reports: 'Progress reports', memFrom: 'Memorized from', memTo: 'to', rating: 'Rating', surah: 'Completed a surah', noRep: 'No reports yet.', out: 'Sign out', switchTo: 'العربية', locale: 'en-US' },
   ar: { loading: 'بنحمّل…', off: 'صفحة الأسرة لسه مش شغّالة.', error: 'حصلت مشكلة. جرّب تاني بعد شوية، ولو اتكررت كلّم الأكاديمية.', outFail: 'مقدرناش نسجّل خروجك. اتأكد من النت وجرّب تاني.', retry: 'جرّب تاني', stay: 'خليك مسجّل دخول',
-    badlink: 'الرابط ده مش شغّال أو خلصت مدته. اطلب رابط جديد.', email: 'الإيميل', send: 'ابعتلي رابط', signin: 'اكتب الإيميل اللي سجّلته في الأكاديمية وهنبعتلك رابط دخول.',
+    badlink: 'الرابط ده مش شغّال أو خلصت مدته. اطلب رابط جديد.', invalidEmail: 'اكتب إيميل صح، زي name@example.com.', email: 'الإيميل', send: 'ابعتلي رابط', signin: 'اكتب الإيميل اللي سجّلته في الأكاديمية وهنبعتلك رابط دخول.',
     sent: 'تم إرسال رابط الدخول إلى بريدك. الرابط بيشتغل مرة واحدة ومدته 30 دقيقة.',
     unregistered: 'هذا البريد غير مسجل لدينا. تأكد من كتابته صح، أو تواصل مع الأكاديمية لتسجيل البريد الصحيح.',
     limited: 'عدد المحاولات كتير. استنى شوية وجرّب تاني.',
@@ -105,7 +105,7 @@ function monthName(m: string, locale: string): string {
 export function Portal() {
   const [token] = useState(takeToken), [lang, setLang] = useState<Lang>(() => readLang('en')), t = TXT[lang];
   useDocumentLang(lang);
-  const [view, setView] = useState<MeView | null>(null), [state, setState] = useState<'loading' | 'signin' | 'sent' | 'unregistered' | 'limited' | 'cooldown' | 'ready' | 'off' | 'error' | 'badlink' | 'logoutpending'>('loading'), [email, setEmail] = useState(''), [wait, setWait] = useState(0);
+  const [view, setView] = useState<MeView | null>(null), [state, setState] = useState<'loading' | 'signin' | 'sent' | 'unregistered' | 'limited' | 'cooldown' | 'ready' | 'off' | 'error' | 'badlink' | 'logoutpending'>('loading'), [email, setEmail] = useState(''), [wait, setWait] = useState(0), [askError, setAskError] = useState<string | null>(null);
   const [logoutBusy, setLogoutBusy] = useState(false), [logoutFailed, setLogoutFailed] = useState(false);
   const load = async () => {
     try {
@@ -116,30 +116,41 @@ export function Portal() {
     } catch { setState('error'); }
   };
   const boot = async () => {
+    try {
     if (hasLogoutPending('portal')) { // خروج معلّق ← يتعاد الأول؛ لو فشل بنوقف زي شاشة الموظفين (مراجعة F2) ومابنكملش verify ولا تحميل بيانات
       const p = await post('/portal/logout', {});
       if (p.ok || p.status === 401) clearLogoutPending('portal');
       else return setState('logoutpending');
     }
-    // مراجعة 4 Dec 2026 (نقطة ١): الكوكي السارية الأول — المتصفح اللي معاه جلسة من نفس الرابط بيكمّل بيها.
-    // مفيش logout عند فشل التحقق (كان بيقتل جلسة سليمة)؛ الرابط المستعمل مع متصفح من غير جلسة = رسالة بس.
-    const live = await fetch('/api/portal/me', { credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
+    // مراجعة 4 Dec 2026 (نقطة ١): الرابط المستعمل مبيعمّلش جلسة، لكن المتصفح اللي معاه كوكي سارية بيكمّل بيها
+    // (بنفحص /portal/me بس لما التحقق يفشل، عشان أول فتح لرابط جديد يفضل رحلة واحدة).
+    // مفيش logout عند فشل التحقق (كان بيقتل جلسة سليمة).
     if (token) {
       const r = await post('/portal/verify', { t: token });
       if (r.status === 404) return setState('off');
-      if (!r.ok && !(live && live.ok)) return setState('badlink');
+      if (!r.ok) {
+        const me = await fetch('/api/portal/me', { credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
+        if (!me || !me.ok) return setState('badlink');
+      }
     }
     await load();
+    } catch { setAskError(t.error); setState('signin'); } // الشبكة وقعت في الفتح: الفورم بتفضل موجودة برسالة
   };
   useEffect(() => { void boot(); }, []);
   // انتظار قبل «إرسال الرابط مرة تانية» (قرار أحمد ٥:٣٧ م): الزرار بيتفتح بعد العدّاد.
   useEffect(() => { if (wait <= 0) return; const t = setTimeout(() => setWait((w) => w - 1), 1000); return () => clearTimeout(t); }, [wait]);
   const ask = async () => {
-    const r = await post('/portal/login', { email: email.trim() });
+    setAskError(null);
+    const v = email.trim();
+    // QA 4 Dec 2026: إيميل زي «abc» كان بيوصل لصفحة خطأ عامة والفورم بتختفي. بقى رسالة تحت الخانة والفورم بتفضل.
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) return setAskError(t.invalidEmail);
+    let r: Awaited<ReturnType<typeof post>>;
+    try { r = await post('/portal/login', { email: v }); } catch { return setAskError(t.error); }
     if (r.status === 404) return setState('off');
     const d = r.json as { status?: string; retry_after_seconds?: number } | null;
     if (r.status === 429) { setWait(Number(d?.retry_after_seconds) || 900); return setState('limited'); }
-    if (!r.ok) return setState('error');
+    if (r.status === 400) return setAskError(t.invalidEmail); // الخادم رفض الشكل
+    if (!r.ok) return setAskError(t.error);
     if (d?.status === 'unregistered') return setState('unregistered');
     // العدّاد مبيزيدش لو حاول بدري: بياخد الأقل بين اللي فاضل واللي الخادم رجّعه.
     if (d?.status === 'cooldown') { const secs = Number(d.retry_after_seconds) || 120; setWait((w) => (w > 0 ? Math.min(w, secs) : secs)); return setState('cooldown'); }
@@ -165,7 +176,7 @@ export function Portal() {
     } catch { return iso; }
   };
   // رسالة الخطأ/الحالة بقت جوه نفس الشاشة تحت الخانة؛ والزرار بيتقفل بس في الحالات اللي الإرسال فيها مش ممكن دلوقتي.
-  const inlineError = state === 'badlink' ? t.badlink : state === 'unregistered' ? t.unregistered : state === 'limited' ? t.limited : null;
+  const inlineError = askError ?? (state === 'badlink' ? t.badlink : state === 'unregistered' ? t.unregistered : state === 'limited' ? t.limited : null);
   const inlineStatus = state === 'sent' ? t.sent : state === 'cooldown' ? t.cooldown : null;
   const sendLocked = (state === 'sent' || state === 'cooldown' || state === 'limited') && wait > 0;
   const emailField = <label>{t.email} <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} autoComplete="email" aria-invalid={inlineError ? true : undefined} /></label>;

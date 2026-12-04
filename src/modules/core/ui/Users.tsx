@@ -19,6 +19,15 @@ const ROLES = Object.keys(ROLE_LABELS) as Role[];
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' }) : 'لم يدخل بعد');
 const EMAIL_ERRORS: Record<string, string> = { 'email required': 'الإيميل مطلوب — ضيف إيميل الموظف (بيستخدمه في استعادة كلمة السر).', 'enter a valid email': 'اكتب إيميل صحيح.', 'username already taken': 'اسم المستخدم ده متاخد قبل كده. اختار اسم تاني.' };
 
+/** رسالة الخادم بتتوجه للخانة المسؤولة عنها، عشان الخطأ يظهر جنبها مش فوق الجدول. */
+function fieldForError(e: unknown, shown: string): 'name' | 'username' | 'email' | 'password' {
+  const raw = [shown, e instanceof HttpError ? String(e.code ?? '') : '', e instanceof HttpError ? (e.businessText ?? '') : ''].join(' ');
+  if (/username|اسم المستخدم/i.test(raw)) return 'username';
+  if (/email|mail|الإيميل|البريد/i.test(raw)) return 'email';
+  if (/password|كلمة السر|كلمة سر/i.test(raw)) return 'password';
+  return 'name';
+}
+
 /** شاشة المستخدمين — المالك بس (users.manage). الـ API هو اللي بيمنع، مش الواجهة. */
 export function Users({ meId }: { meId: string }) {
   const [users, setUsers] = useState<User[]>([]);
@@ -33,38 +42,62 @@ export function Users({ meId }: { meId: string }) {
   const load = () => api<{ users: User[] }>('GET', '/users').then((r) => { setUsers(r.users); setNeedsReload(false); return true; }, (e) => { setMsg(errorText(e)); return false; });
   useEffect(() => void load(), []);
 
-  const act = async (fn: () => Promise<unknown>, ok: string, reloadOnConflict = false) => {
+  const act = async (fn: () => Promise<unknown>, ok: string, reloadOnConflict = false): Promise<{ ok: boolean; error?: unknown }> => {
     setMsg(null);
     try {
       await fn();
       setMsg(ok);
       await load();
+      return { ok: true };
     } catch (e) {
       // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
       if (reloadOnConflict && e instanceof HttpError && e.status === 409) {
         setNeedsReload(true);
         if (await load()) setMsg(conflictMessage);
       } else setMsg(errorText(e));
+      return { ok: false, error: e };
     }
   };
+
+  // QA 4 Dec 2026: خطأ الفورم كان بيظهر فوق الجدول (بعيد جدًا) بلون أزرق، والخانات بتتمسح.
+  // بقى رسالة حمرا تحت الخانة الغلط نفسها + تركيز عليها + القيم اللي كتبها فاضلة.
+  const [createError, setCreateError] = useState<{ field: 'name' | 'username' | 'email' | 'password'; text: string } | null>(null);
+  const fieldRefs = { name: useRef<HTMLInputElement>(null), username: useRef<HTMLInputElement>(null), email: useRef<HTMLInputElement>(null), password: useRef<HTMLInputElement>(null) };
+  const failField = (field: 'name' | 'username' | 'email' | 'password', text: string) => {
+    setCreateError({ field, text });
+    const el = fieldRefs[field].current;
+    el?.scrollIntoView?.({ block: 'center' });
+    el?.focus?.();
+  };
+  const fieldError = (field: 'name' | 'username' | 'email' | 'password') =>
+    createError?.field === field ? <span className="field-error" role="alert">{createError.text}</span> : null;
+  const invalid = (field: 'name' | 'username' | 'email' | 'password') => (createError?.field === field ? true : undefined);
 
   const [creating, setCreating] = useState(false);
   const createLock = useRef(false); // قفل متزامن (ref) — الـ state لوحدها مبتلحقش قبل أول render
   async function create(e: FormEvent) {
     e.preventDefault();
     if (createLock.current) return;
+    // تحقق عندنا الأول: رسالة تحت الخانة من غير رحلة للخادم.
+    if (!form.name.trim()) return failField('name', 'الاسم مطلوب.');
+    if (!form.username.trim()) return failField('username', 'اسم المستخدم مطلوب.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(form.email.trim())) return failField('email', 'اكتب إيميل صحيح، زي name@example.com.');
+    if (form.password.length < 10) return failField('password', 'كلمة السر المؤقتة ١٠ حروف على الأقل.');
+    setCreateError(null);
     createLock.current = true;
     setCreating(true);
     try {
-      await act(() => api('POST', '/users', form, undefined, EMAIL_ERRORS), 'اتعمل المستخدم.');
-      setForm({ name: '', username: '', email: '', role: 'sales', password: '' });
+      const r = await act(() => api('POST', '/users', form, undefined, EMAIL_ERRORS), 'اتعمل المستخدم.');
+      if (r.ok) setForm({ name: '', username: '', email: '', role: 'sales', password: '' }); // بتتمسح بس لما تنجح
+      // الخادم هو الحكم في الاسم المتكرر والإيميل: بنربط رسالته بالخانة الصح.
+      else failField(fieldForError(r.error, errorText(r.error)), errorText(r.error));
     } finally {
       createLock.current = false;
       setCreating(false);
     }
   }
 
-  const withPatchLock = async (fn: () => Promise<void>) => {
+  const withPatchLock = async (fn: () => Promise<unknown>) => {
     if (patchLock.current) return;
     patchLock.current = true; setPatching(true);
     try { await fn(); } finally { patchLock.current = false; setPatching(false); }
@@ -172,9 +205,9 @@ export function Users({ meId }: { meId: string }) {
       <form noValidate className="card inline-form" onSubmit={create}>
         <h3>مستخدم جديد</h3>
         {/* proposed by engineer, ChatGPT and Gemini; owners have NOT seen it */}
-        <input aria-label="الاسم" placeholder="الاسم" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
-        <input aria-label="اسم المستخدم" placeholder="اسم المستخدم" dir="ltr" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} required />
-        <input type="email" aria-label="الإيميل" placeholder="الإيميل" dir="ltr" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
+        <label>الاسم<input ref={fieldRefs.name} aria-label="الاسم" placeholder="الاسم" aria-invalid={invalid('name')} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />{fieldError('name')}</label>
+        <label>اسم المستخدم<input ref={fieldRefs.username} aria-label="اسم المستخدم" placeholder="اسم المستخدم" dir="ltr" aria-invalid={invalid('username')} value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} required />{fieldError('username')}</label>
+        <label>الإيميل<input ref={fieldRefs.email} type="email" aria-label="الإيميل" placeholder="الإيميل" dir="ltr" aria-invalid={invalid('email')} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />{fieldError('email')}</label>
         <select aria-label="دور المستخدم الجديد" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>
           {ROLES.map((r) => (
             <option key={r} value={r}>
@@ -182,7 +215,7 @@ export function Users({ meId }: { meId: string }) {
             </option>
           ))}
         </select>
-        <input type="password" aria-label="كلمة سر مؤقتة" placeholder="كلمة سر مؤقتة" dir="ltr" autoComplete="new-password" minLength={10} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
+        <label>كلمة سر مؤقتة<input ref={fieldRefs.password} type="password" aria-label="كلمة سر مؤقتة" placeholder="كلمة سر مؤقتة" dir="ltr" autoComplete="new-password" minLength={10} aria-invalid={invalid('password')} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />{fieldError('password')}</label>
         <button type="submit" disabled={creating}>إضافة</button>
       </form>
     </section>

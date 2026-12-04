@@ -42,11 +42,31 @@ export function RevenueSeriesChart({ series }: { series: RevenueSeries }) {
 export function FunnelChart({ funnel: f, stageName }: { funnel: Funnel; stageName: (k: StageKey) => string }) {
   const conv = paidOverNew(f);
   const keys = FUNNEL_STAGES;
-  const table = <table aria-label="قمع التحويل"><thead><tr><th>المرحلة</th><th>عدد الأسر</th><th>العينة</th></tr></thead>
-    <tbody>{keys.map(k => <tr key={k}><td>{stageName(k)}</td><td>{numberText(f.entered[k])}</td><td>{f.stageSamples[k] ? numberText(f.stageSamples[k]!.count) : 'غير متاح'}</td></tr>)}</tbody></table>;
+  const ev = f.evidence;
+  // سطر «منهم» بيقول هو من إيه بالظبط: من الأسر اللي في المرحلة دي.
+  const noteOf = (k: StageKey, count: number | null) => {
+    if (!ev || count === null) return undefined;
+    const parts: string[] = [];
+    const u = ev.undocumented[k];
+    if (u !== null && u !== undefined && u > 0) parts.push(`منهم ${numberText(u)} من الـ${numberText(count)} مسارهم غير موثّق`);
+    const d = ev.direct[k];
+    if (d !== null && d !== undefined && d > 0) parts.push(`منهم ${numberText(d)} من الـ${numberText(count)} اشتراك مباشر مؤكد`);
+    if (k === 'trial_attended' && ev.attendedDocumented !== null) parts.push(`حضور موثّق: ${numberText(ev.attendedDocumented)}`);
+    return parts.length ? parts.join(' · ') : undefined;
+  };
+  const bigGaps: string[] = [];
+  for (let i = 1; i < keys.length; i++) {
+    const prev = f.entered[keys[i - 1]!], cur = f.entered[keys[i]!];
+    if (prev !== null && cur !== null && prev >= 10 && prev - cur >= Math.ceil(prev * 0.4))
+      bigGaps.push(`بين «${stageName(keys[i - 1]!)}» و«${stageName(keys[i]!)}»: ${numberText(prev - cur)} أسرة من ${numberText(prev)} وقفت عند «${stageName(keys[i - 1]!)}»`);
+  }
+  const table = <table aria-label="قمع التحويل"><thead><tr><th>المرحلة</th><th>وصلها أو عدّاها</th><th>منهم مسارهم غير موثّق</th><th>العينة</th></tr></thead>
+    <tbody>{keys.map(k => <tr key={k}><td>{stageName(k)}</td><td>{numberText(f.entered[k])}</td><td>{ev?.undocumented[k] === null || ev?.undocumented[k] === undefined ? 'غير متاح' : numberText(ev.undocumented[k]!)}</td><td>{f.stageSamples[k] ? numberText(f.stageSamples[k]!.count) : 'غير متاح'}</td></tr>)}</tbody></table>;
   return <>
-    <ChartFrame id="funnel" table={table}><Bars label="قمع التحويل" items={keys.map(k => ({ label: stageName(k), value: f.entered[k], sample: f.stageSamples[k] }))} /></ChartFrame>
-    <p className="chart-note" data-undocumented>{f.undocumentedPath===null?'مسار غير موثق: غير متاح':<>منهم {numberText(f.undocumentedPath)} أسرة مسارها غير موثق أو اشتركت مباشرة من غير تجربة.</>}</p>
+    <p className="chart-note" data-funnel-caption>وصل المرحلة دي أو عدّاها.</p>
+    <ChartFrame id="funnel" table={table}><Bars label="قمع التحويل" items={keys.map(k => ({ label: stageName(k), value: f.entered[k], sample: f.stageSamples[k], note: noteOf(k, f.entered[k]) }))} /></ChartFrame>
+    {bigGaps.length > 0 && <p className="chart-note" role="status" data-funnel-gap>فرق كبير بين مرحلتين: {bigGaps.join(' · ')}.</p>}
+    <p className="chart-note" data-undocumented>{f.undocumentedPath === null ? 'مسار غير موثق: غير متاح' : <>منهم {numberText(f.undocumentedPath)} أسرة مسارها غير موثق أو اشتركت مباشرة من غير تجربة، محسوبة على كوهورت الأسر اللي أول محادثة ليها في الفترة.</>}</p>
     <p className="chart-note" data-conversion>التحويل = وصل مدفوع ÷ أسر الكوهورت: <strong data-value={conv.percent ?? ''}>{conv.percent === null ? 'غير متاح' : <bdi dir="ltr">{numberText(conv.percent)}% ({numberText(conv.paid)} من {numberText(conv.newFamilies)})</bdi>}</strong> · محسوب على الأسر اللي أول محادثة ليها وقعت في الفترة.</p>
   </>;
 }

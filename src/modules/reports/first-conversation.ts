@@ -50,6 +50,55 @@ export async function firstConversationCounts(db:D1Database,fromIso:string,toIso
   for(const v of deepest.values())if(v>=paidIndex)converted++;
   return {entered,converted};
 }
+// تفصيل كل مرحلة (قرار المالك 2026-12-04): مين في المرحلة دي مساره غير موثّق، ومين اشتراكه مباشر مؤكد،
+// وكام أسرة ليها دليل حضور فعلي. «فعلي» مش بتتقال من غير دليل تنفيذ (صف حضور أو صف اشتراك/دفع).
+const EVIDENCE_SQL=COHORT_CTE+`,
+  roots AS (SELECT c.family_id AS family_id, r.id AS root_id FROM cohort c JOIN family_roots r ON r.family_id=c.family_id),
+  flags AS (
+    SELECT roots.family_id AS family_id, f.stage_key AS stage,
+      CASE WHEN EXISTS (SELECT 1 FROM stage_history h WHERE h.family_id=roots.root_id AND h.deleted_at IS NULL AND h.actor<>?3
+        AND h.to_stage_key IN ('trial_booked','trial_attended','offer_sent')) THEN 1 ELSE 0 END AS trial_path,
+      CASE WHEN EXISTS (SELECT 1 FROM trials t WHERE t.family_id=roots.root_id AND t.deleted_at IS NULL AND t.status='attended') THEN 1 ELSE 0 END AS attended,
+      CASE WHEN EXISTS (SELECT 1 FROM subscriptions s WHERE s.family_id=roots.root_id AND s.deleted_at IS NULL) THEN 1 ELSE 0 END AS subscribed
+    FROM roots JOIN families f ON f.id=roots.root_id
+  )
+  SELECT family_id, stage, trial_path, attended, subscribed FROM flags`;
+export interface StageEvidence {
+  undocumented: Partial<Record<StageKey, number>>;
+  direct: Partial<Record<StageKey, number>>;
+  attended_documented: number;
+}
+const LATE_STAGES=new Set<string>(['trial_booked','trial_attended','offer_sent','subscribed_unpaid','paid','active']);
+export async function funnelStageEvidence(db:D1Database,fromIso:string,toIso:string):Promise<StageEvidence>{
+  const [reached,flags]=await Promise.all([
+    db.prepare(REACHED_SQL).bind(fromIso,toIso,MERGE_ACTOR).all<{family_id:string;stage:StageKey}>(),
+    db.prepare(EVIDENCE_SQL).bind(fromIso,toIso,MERGE_ACTOR).all<{family_id:string;stage:string;trial_path:number;attended:number;subscribed:number}>(),
+  ]);
+  const index=new Map<string,number>(FUNNEL_STAGES.map((k,i)=>[k,i]));
+  const paidIndex=index.get('paid')!;
+  const deepest=new Map<string,number>();
+  for(const r of reached.results){
+    const i=r.stage==='active'?paidIndex:index.get(r.stage);
+    if(i===undefined)continue;
+    const prev=deepest.get(r.family_id);
+    deepest.set(r.family_id,prev===undefined?i:Math.max(prev,i));
+  }
+  const undocumented:Partial<Record<StageKey,number>>={},direct:Partial<Record<StageKey,number>>={};
+  let attendedDocumented=0;
+  for(let i=0;i<FUNNEL_STAGES.length;i++){
+    const stage=FUNNEL_STAGES[i]!;
+    let undoc=0,directCount=0;
+    for(const f of flags.results){
+      if((deepest.get(f.family_id)??0)<i)continue;
+      const late=LATE_STAGES.has(f.stage);
+      if(late&&f.trial_path===0){undoc++;if(i>=paidIndex-1&&f.subscribed===1)directCount++;}
+      if(stage==='trial_attended'&&f.attended===1)attendedDocumented++;
+    }
+    if(undoc>0)undocumented[stage]=undoc;
+    if(directCount>0)direct[stage]=directCount;
+  }
+  return {undocumented,direct,attended_documented:attendedDocumented};
+}
 // عدّاد الأمانة (قرار المالك 2026-12-04): أسر الكوهورت اللي مرحلتها الحالية متقدمة (من trial_booked وطالع)
 // من غير أي transition مسجّل للتجربة أو العرض — يعني مسارها غير موثق أو اشتركت مباشرة من غير تجربة.
 const UNDOCUMENTED_SQL=COHORT_CTE+`,

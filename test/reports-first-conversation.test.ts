@@ -113,6 +113,18 @@ describe('first-conversation funnel',()=>{
     expect(entered).toEqual({new_conversation:2,qualified:2,trial_booked:2,trial_attended:2,offer_sent:2,subscribed_unpaid:2});
     expect(r.json).toMatchObject({cohort_size:2,converted:0,conversion_percent:0,undocumented_path_families:1});
   });
+  it('splits every stage into undocumented and evidence-backed counts',async()=>{
+    const f='2027-07-07',t='2027-07-08';
+    const a=await family(80,'2027-07-07T10:00:00.000Z'),b=await family(81,'2027-07-07T11:00:00.000Z');
+    await history('e1',a,'subscribed_unpaid','2027-07-07T12:00:00.000Z');
+    await env.DB.prepare("UPDATE families SET stage_key='subscribed_unpaid' WHERE id=?1").bind(b).run();
+    await warm(f,t);const r=await get(f,t);expect(r.status).toBe(200);
+    // الأسرة الواقفة على subscribed_unpaid من غير ترحيل تجربة/عرض بتتحسب «مسارها غير موثّق» في كل مرحلة قبلها
+    // (التانية عندها صف ترحيل لكن مرحلتها الحالية لسه محادثة جديدة، فمش محسوبة)، ومفيش اشتراك مسجّل ولا صف حضور.
+    expect(r.json.stage_evidence).toEqual({
+      undocumented:{new_conversation:1,qualified:1,trial_booked:1,trial_attended:1,offer_sent:1,subscribed_unpaid:1},
+      direct:{},attended_documented:0});
+  });
   it('invalidates on a later stage entry and fences a new family during publication',async()=>{
     const a=await family(40,'2027-07-01T12:00:00.000Z');
     await warm();expect((await get()).json).toMatchObject({cohort_size:1,converted:0});

@@ -4,7 +4,7 @@ import { STAGE_KEYS } from '../../contracts/types';
 import { CAIRO_TZ, cairoToday, isIsoDate, localDate, zonedToUtc } from '../../shared/time';
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 import { readFunnelSummary } from './daily-stats';
-import { firstConversationCounts, undocumentedPathFamilies } from './first-conversation';
+import { firstConversationCounts, funnelStageEvidence, undocumentedPathFamilies } from './first-conversation';
 import { INITIAL_STAGE } from '../pipeline/keys';
 import { hoursReport } from '../subscriptions/queries';
 import { acquisitionQuery } from './acquisition';
@@ -70,7 +70,9 @@ export async function funnel(ctx: Ctx, q: Params) {
   if(basis==='event_date')return report;
   const cohort_size=result===null?null:result.entered[INITIAL_STAGE]??0;
   const undocumented=result===null?null:await undocumentedPathFamilies(ctx.db,from,to);
-  return {...report,cohort_size,undocumented_path_families:undocumented,conversion_percent:result&&cohort_size?round2(100*(result.converted/cohort_size)):null,
+  // تفصيل المراحل بيتحسب لحظيًا دايمًا (صغير ومباشر)، عشان أسطر «منهم …» تفضل صحى حتى لو الملخص مخزّن.
+  const evidence=result===null?null:await funnelStageEvidence(ctx.db,zonedToUtc(from,'00:00',CAIRO_TZ).toISOString(),zonedToUtc(to,'00:00',CAIRO_TZ).toISOString());
+  return {...report,cohort_size,undocumented_path_families:undocumented,stage_evidence:evidence,conversion_percent:result&&cohort_size?round2(100*(result.converted/cohort_size)):null,
     samples:{...report.samples,cohort:cohort_size===null?null:sample(cohort_size)},
     converted_note:'Cumulative cohort conversion: distinct cohort families that reached paid (active counts inside it), over the same cohort. Not a first-payment KPI.',
     entered_note:'First conversation is the earliest family creation in a merged lineage, by Cairo day. Cumulative: a family counts in every stage it reached or passed (creation counts as new_conversation, and a card sitting at a later stage counts from there). undocumented_path_families counts cohort families sitting at trial_booked or later with no recorded trial/offer transition.',

@@ -58,11 +58,16 @@ describe('every dashboard number = the number on its detail screen', () => {
     await render(<Reports me={owner} initialTab="hours" />);
     expect(metric('معدل فقد الساعات')).toContain(d!);
   });
+  // QA 4 Dec 2026: العينة الصغيرة (٤ من ٩) بتتعرض «عينة صغيرة جداً» في التقارير، فلازم الكارت يقول نفس الكلام
+  // بدل ما يعرض نسبة 44.44% مش معروضة في شاشة التفاصيل — الرقم في الرئيسية = الرقم في التفاصيل.
   it('paid ÷ attended = Reports › تقرير المالك الشهري (same default month)', async () => {
-    await render(<OwnerDashboard me={owner} onNavigate={() => {}} />); const d = kpi('conversion');
-    expect(d).toBe('44.44');
+    await render(<OwnerDashboard me={owner} onNavigate={() => {}} />);
+    expect(host.querySelector('[data-kpi="conversion"]')?.textContent).toContain('عينة صغيرة جداً');
+    expect(kpi('conversion')).toBe('small');
     await render(<Reports me={owner} initialTab="monthly" />);
-    expect(metric('اتحوّلوا ÷ حضروا التجربة')).toContain(d!);
+    const card = [...host.querySelectorAll('.reports-metric')].find(a => a.querySelector('h4')?.textContent === 'اتحوّلوا ÷ حضروا التجربة');
+    expect(card?.textContent).toContain('عينة صغيرة جداً');
+    expect(host.textContent).not.toContain('44.44');
   });
   it('trials booked = Reports › التقرير الأسبوعي', async () => {
     await render(<OwnerDashboard me={owner} onNavigate={() => {}} />); const d = kpi('trials-week');

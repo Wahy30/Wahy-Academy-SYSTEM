@@ -8,11 +8,14 @@ import { useResource } from '../../../web/useResource';
 import { loadMonthly, loadWeekly, previousMonth, type PeriodFunnel, type Ratio } from './client';
 import { Metric, MonthFilter, NumberValue, Period, ReportResult, SampleView } from './ReportComponents';
 
+/** العينة صغيرة؟ (نفس القاعدة في شاشة التقارير وكارت الرئيسية — الرقم لازم يبقى واحد في الاتنين). */
+export const isSmallRatio=(r:{denominator:number|null;smallSample:boolean|null})=>r.smallSample===true||(r.denominator!==null&&r.denominator<5);
+export const SMALL_SAMPLE_TEXT='عينة صغيرة جداً';
 function RatioMetric({label,r}:{label:string;r:Ratio}){
   const sample=r.denominator===null||r.smallSample===null?null:{count:r.denominator,small_sample:r.smallSample};
   // QA 4 Dec 2026: نسبة على عينة ١ طلعت «4,200%» — رقم مش مفهوم. العينة الصغيرة بتتكتب صريحة بدل نسبة.
-  if(r.smallSample===true||(r.denominator!==null&&r.denominator<5))
-    return <article className="reports-metric reports-tone-neutral"><h4>{label}</h4><div className="reports-metric-value">عينة صغيرة جداً</div><SampleView sample={sample}/></article>;
+  if(isSmallRatio(r))
+    return <article className="reports-metric reports-tone-neutral"><h4>{label}</h4><div className="reports-metric-value">{SMALL_SAMPLE_TEXT}</div><SampleView sample={sample}/></article>;
   return <Metric label={label} value={r.percent} unit="%" sample={sample}/>;
 }
 function FunnelSummary({p}:{p:PeriodFunnel}){

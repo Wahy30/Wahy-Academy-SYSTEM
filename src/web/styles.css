@@ -420,3 +420,11 @@ button.ref-link.id-label::after { font-size: .9rem; font-family: inherit; }
 /* B8: سطر سبب تعطيل الزرار — نص مقروء في الواجهة، ولون تحذيري للحالات الخطيرة. */
 .disabled-reason { margin: 4px 0; color: var(--warning, #9a6700); font-size: .92em; }
 .disabled-reason.warn { background: var(--warning-soft, #fff5d6); padding: 4px 8px; border-radius: 6px; }
+
+/* أيقونات الأقسام (مجموعة B): 24px في السايدبار و32px على الكروت، بدون tint/filter. */
+.nav-group { display: flex; align-items: center; gap: .5rem; }
+.nav-group img { width: 24px; height: 24px; flex: 0 0 24px; }
+.section-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .75rem; margin-block-end: 1rem; }
+.section-card { display: flex; align-items: center; gap: .6rem; padding: .75rem .9rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); font-weight: 700; color: var(--brand); text-align: start; }
+.section-card img { width: 32px; height: 32px; flex: 0 0 32px; }
+.section-card:hover { border-color: var(--brand); }

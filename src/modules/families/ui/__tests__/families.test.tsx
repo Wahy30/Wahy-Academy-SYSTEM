@@ -204,7 +204,8 @@ describe('families sales guards',()=>{
     const table=host.querySelector('table');expect(table?.textContent).toContain('المسؤول غير فعال');expect(table?.textContent).not.toContain('أسرة خارج النطاق');expect(table?.textContent).not.toContain('موعد متابعة فات');
   });
   it('renders_configured_labels_not_fixed_labels',async()=>{
-    await render('sales');expect(host.textContent).toContain('مرحلة مخصصة تجريبية');expect(host.textContent).toContain('مصدر مخصص تجريبي');
+    // عمود «المصدر» اتشال من القائمة (قرار الأب 4 Dec)، فالمصدر المخصص بيتأكد في صفحة الأسرة مش في الجدول.
+    await render('sales');expect(host.textContent).toContain('مرحلة مخصصة تجريبية');expect(host.querySelector('table')?.textContent).not.toContain('المصدر');
     await click('أسرة تجريبية');expect(host.textContent).toContain('مستوى تجريبي');expect(host.textContent).toContain('اعتراض تجريبي');
   });
   it('requires_review_after_uncertain_family_write',async()=>{

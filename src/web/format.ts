@@ -9,6 +9,12 @@ export function formatInstant(value: string | null | undefined, tz = CAIRO_TZ, f
   try { return new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: tz, dateStyle: 'long', timeStyle: 'short' }).format(new Date(value)); }
   catch { return fallback; }
 }
+/** نسخة مضغوطة للجداول: يوم وشهر + ساعة، في سطر واحد (طلب الأب 4 Dec: صف الأسر تحت 90px). */
+export function formatInstantShort(value: string | null | undefined, tz = CAIRO_TZ, fallback = 'غير متاح'): string {
+  if (!value || !isInstant(value)) return fallback;
+  try { return new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: tz, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(value)); }
+  catch { return fallback; }
+}
 export function formatDate(value: string | null | undefined, fallback = 'غير متاح'): string {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return fallback;
   const date = new Date(value + 'T00:00:00.000Z');

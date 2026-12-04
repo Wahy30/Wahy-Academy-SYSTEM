@@ -77,7 +77,7 @@ export function DecisionMetrics() {
   const trials = data?.attended_trials;
   const hasTrials = trials !== undefined && validValue(trials) && trials.value! >= 0;
   return <section className="decision-screen" dir="rtl" aria-label="لوحة القرارات">
-    <PageHeader title="لوحة القرارات" action={<button type="button" className="link" onClick={reload}>تحديث المؤشرات</button>}><p className="hint">اقتصاد اكتساب الأسر وقيمتها المحققة · اقتراح غير مؤكد من المالك</p></PageHeader>
+    <PageHeader title="لوحة القرارات" action={<button type="button" className="link" onClick={reload}>تحديث المؤشرات</button>}><p className="hint">اقتصاد اكتساب الأسر وقيمتها المحققة · افتراض غير مؤكد</p></PageHeader>
     <label>الشهر (بتوقيت القاهرة) <input type="month" value={month} onChange={e=>setMonth(e.target.value)} /></label>
     {(resource.status === 'idle' || resource.status === 'loading') && <div className="card"><LoadingState /></div>}
     {resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}

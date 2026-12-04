@@ -11,7 +11,7 @@ import { Subscriptions } from '../Subscriptions';
 import { Lessons } from '../Lessons';
 import { defaultLessons, defaultSubscriptions, validMoney } from '../validation';
 import { family, fakeBackend, lesson, lessonLabels, me, note, own, phone, pkg, response, sig, sub, subLabels, transport, urlPath, without } from './fixtures';
-const sq=defaultSubscriptions(),lq=defaultLessons(),bad={status:500},moneyLabel='غير مؤكد، المالك يأكد';
+const sq=defaultSubscriptions(),lq=defaultLessons(),bad={status:500},moneyLabel='افتراض غير مؤكد';
 afterEach(()=>vi.unstubAllGlobals());
 describe('parsed DTO privacy',()=>{
   it.each(['coordinator','sales','teacher'] as const)('money_not_granted_%s',async role=>{if(role==='teacher'){const f=transport({subscription:sub});await expect(getSubscription(me(role),sub.id,sig)).rejects.toMatchObject({status:403});expect(f).not.toHaveBeenCalled();return;}transport({subscriptions:[sub]});const r=(await listSubscriptions(me(role),sq,sig)).rows[0]!;for(const k of ['agreed_amount','currency','price_list_id'])expect(r).not.toHaveProperty(k);});

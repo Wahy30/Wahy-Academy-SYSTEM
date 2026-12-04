@@ -137,7 +137,7 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
     expect(host.textContent).toContain('باقة تجريبية مخصصة');
     expect(host.textContent).not.toContain('الأسعار الحالية للقراءة فقط');
     expect(host.textContent).not.toContain('مش عرض سعر لاشتراك مستقبلي');
-    expect(host.textContent).not.toContain('غير مؤكد، المالك يأكد');
+    expect(host.textContent).not.toContain('افتراض غير مؤكد');
   });
   it('packages_money_hint_present_with_billing_read_positive_control',async()=>{
     backend();await render(<Packages me={me()} labels={subLabels.packages}/>);

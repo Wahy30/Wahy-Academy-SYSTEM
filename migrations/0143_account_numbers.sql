@@ -42,7 +42,7 @@ UPDATE ledger_accounts SET number = CASE code
   WHEN 'commissions' THEN '5040'
   WHEN 'other_expense' THEN '5050'
   WHEN 'gateway_fees' THEN '5060'
-  -- فروق العملة نوعه expense في النظام، فخد رقم مصروفات (5070) مش 3040 — قرار أحمد (رِلي المنسق 5:43 ص).
+  -- 5070 «أرباح وخسائر فروق العملة»: نوعه expense في النظام فخد رقم مصروفات مش 3040 — قرار أحمد (رِلي المنسق 5:43 ص و5:48 ص).
   WHEN 'fx_difference' THEN '5070'
   WHEN 'marketing' THEN '5080'
   WHEN 'bonuses' THEN '5090'

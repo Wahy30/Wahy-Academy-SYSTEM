@@ -18,7 +18,7 @@ function useLoad<T>(key:string|null,load:(signal:AbortSignal)=>Promise<T>){
   return useResource<Load<T>>(key,async s=>{try{return {kind:'data',data:await load(s)};}catch(e){if(e instanceof NoLinkedTeacher)return {kind:'not_teacher'};if(unavailable(e))return {kind:'unavailable'};throw e;}});
 }
 function data<T>(r:Resource<Load<T>>):T|undefined{return r.status==='ready'&&r.data.kind==='data'?r.data.data:undefined;}
-function Unavailable({retry,children}:{retry?:()=>void;children?:ReactNode}){return <div className="payroll-unavailable" role="alert"><strong>غير متاح حاليًا</strong><p>{children??'تعذر الوصول لبيانات المرتبات. تحقق من الصلاحيات أو اكتمال الربط أو الاتصال.'}</p>{retry&&<button type="button" className="billing-secondary" onClick={retry}>إعادة تحميل البيانات</button>}</div>;}
+function Unavailable({retry,children}:{retry?:()=>void;children?:ReactNode}){return <div className="payroll-unavailable" role="alert"><strong>غير متاح حاليًا</strong><p>{children??'تعذر الوصول لبيانات المرتبات. تحقق من الصلاحيات أو اكتمال الربط أو الاتصال.'}</p>{retry&&<button type="button" className="billing-secondary" onClick={retry}>تحديث البيانات</button>}</div>;}
 function Result<T>({resource,reload,children}:{resource:Resource<Load<T>>;reload:()=>void;children:(v:T)=>ReactNode}){
   if(resource.status==='error')return <ErrorState message={resource.message} retry={reload}/>;
   if(resource.status!=='ready')return <LoadingState/>;

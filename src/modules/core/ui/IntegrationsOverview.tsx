@@ -79,7 +79,7 @@ function unknown(): Health { return { tone: 'warn', label: 'الحالة مش م
 export const INTEGRATIONS: { key: IntegrationKey; name: string; purpose: string; path: string }[] = [
   { key: 'respondio', name: 'respond.io', purpose: 'محرك المحادثات: الرسايل الداخلة بتعمل كروت، والإرسال من خلاله.', path: '/conversations/connection' },
   { key: 'metaSpend', name: 'صرف إعلانات ميتا', purpose: 'سحب صرف الحساب الدولاري يوميًا (قراءة بس).', path: '/meta/connection' },
-  { key: 'metaCapi', name: 'ميتا CAPI والجماهير', purpose: 'بيبعت لميتا مين اتأهل وحضر ودفع فعلًا، مشفّر ومن غير بيانات الطفل.', path: '/meta/capi' },
+  { key: 'metaCapi', name: 'ميتا CAPI (تحويلات الحملات) والجماهير', purpose: 'بيبعت لميتا مين اتأهل وحضر ودفع فعلًا، مشفّر ومن غير بيانات الطفل.', path: '/meta/capi' },
   { key: 'paypal', name: 'PayPal', purpose: 'رابطات دفع لفواتير الدولار. مفيش بيانات كارت بتعدي على السيستم.', path: '/paylinks/connection' },
   { key: 'gmail', name: 'Gmail', purpose: 'إرسال الإيميلات من حساب الأكاديمية (صلاحية إرسال بس).', path: '/email/connection' },
   { key: 'drive', name: 'Google Drive', purpose: 'نسخة احتياطية مشفرة فوق نسخ Cloudflare التلقائي.', path: '/settings/backup' },

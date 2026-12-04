@@ -44,7 +44,7 @@ function FullAdsReport({ me }: { me: Me }) {
   </tr>;
   if (!canReadAdsReport(me)) return <p role="alert">التقرير متاح للمالك والإدارة والتسويق بس.</p>;
   return <>
-    <header className="reports-panel-heading"><h3>الإعلانات: ميتا جنب الأكاديمية</h3><p>الأسر محسوبة بتاريخ <strong>أول محادثة من الإعلان</strong>، والصرف لنفس الفترة. التحويل النهائي = أول دفعة. كل المبالغ بالدولار (المصري شامل VAT ومصاريف البنك بسعر صرف اليوم).</p></header>
+    <header className="reports-panel-heading"><h3>الإعلانات: ميتا جنب الأكاديمية</h3><p>الأسر محسوبة بتاريخ <strong>أول محادثة من الإعلان</strong>، والصرف لنفس الفترة. التحويل النهائي = أول دفعة. كل المبالغ بالدولار (المصري شامل ضريبة القيمة المضافة VAT ومصاريف البنك بسعر صرف اليوم).</p></header>
     <form className="reports-filter" onSubmit={apply}>
       <label>من<input type="date" value={draft.from} onChange={e => setDraft({ ...draft, from: e.target.value })} /></label>
       <label>لحد (مش شامل)<input type="date" value={draft.to} onChange={e => setDraft({ ...draft, to: e.target.value })} /></label>
@@ -53,7 +53,7 @@ function FullAdsReport({ me }: { me: Me }) {
     </form>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {resource.status === 'ready' && (resource.data.rows.length === 0 ? <p className="reports-note">مفيش صرف ولا محادثات من إعلانات في الفترة دي.</p> : <DataTable label="مؤشرات الإعلانات">
-      <thead><tr><th scope="col">الحملة / الإعلان</th><th scope="col">الصرف</th><th scope="col">محادثات (ميتا)</th><th scope="col">محادثات (السيستم)</th><th scope="col">Leads (ميتا)</th><th scope="col">مؤهلين (السيستم)</th><th scope="col">تجارب محجوزة / حضرت</th><th scope="col">أسر دفعت</th><th scope="col">تكلفة المحادثة</th><th scope="col">CPQL</th><th scope="col">تكلفة التجربة (محجوزة / حاضرة)</th><th scope="col">تكلفة الأسرة المدفوعة</th><th scope="col">ROAS أول شهر</th><th scope="col">CAC</th></tr></thead>
+      <thead><tr><th scope="col">الحملة / الإعلان</th><th scope="col">الصرف</th><th scope="col">محادثات (ميتا)</th><th scope="col">محادثات (السيستم)</th><th scope="col">Leads (ميتا)</th><th scope="col">مؤهلين (السيستم)</th><th scope="col">تجارب محجوزة / حضرت</th><th scope="col">أسر دفعت</th><th scope="col">تكلفة المحادثة</th><th scope="col">CPQL</th><th scope="col">تكلفة التجربة (محجوزة / حاضرة)</th><th scope="col">تكلفة الأسرة المدفوعة</th><th scope="col">ROAS أول شهر</th><th scope="col">CAC (تكلفة اكتساب الأسرة)</th></tr></thead>
       <tbody>{resource.data.rows.map((r, i) => line(r, label(r), String(i)))}{line(resource.data.total, 'الإجمالي', 'total')}</tbody>
     </DataTable>)}
     <p className="reports-note">«ميتا» = اللي ميتا قالته (Insights). «السيستم» = اللي حصل فعلًا في الكروت. الفرق بينهم هو المطابقة. أقل من 20 حالة عليها «عينة صغيرة». CAC = (الصرف + مرتبات أقسام التسويق والمبيعات للشهر من شاشة المرتبات) ÷ الأسر المدفوعة — أوتوماتيك، ولو شهر مفيهوش مرتبات بيبان «ناقص تكلفة المبيعات».</p>

@@ -44,7 +44,7 @@ export function preview(input:DraftInput,policy:Policy):Preview{
   lines.sort((a,b)=>a.subscription_id<b.subscription_id?-1:a.subscription_id>b.subscription_id?1:0);
   const invoice_discount=discountAmount(input.discount,subtotal-lineTotal);if(invoice_discount>subtotal-lineTotal)return fail('خصم الفاتورة أكبر من صافي البنود.');
   const discount_total=lineTotal+invoice_discount,total=subtotal-discount_total;if(total<=0)return fail('صافي الفاتورة يجب أن يكون أكبر من صفر.');
-  if(BigInt(discount_total)*10000n>BigInt(subtotal)*BigInt(policy.cap_bps))return fail('إجمالي الخصم يتجاوز الحد المسموح من الخادم.');
+  if(BigInt(discount_total)*10000n>BigInt(subtotal)*BigInt(policy.cap_bps))return fail('إجمالي الخصم يتجاوز الحد المسموح من النظام.');
   // قاعدة توزيع خصم الفاتورة الحالية: بالترتيب (ترتيب البنود في الفاتورة)، كل بند بياخد لحد قيمته بعد خصم البند، والباقي بيروح للي بعده. مش بالنسبة؛ لو حد عايز توزيع نسبي ده قرار منتج.
   let left=invoice_discount;for(const l of lines){l.invoice_discount=Math.min(left,l.amount-l.line_discount);left-=l.invoice_discount;}
   return {ok:true,facts:{family_id:input.family_id,period_start:input.period_start,period_end:input.period_end,due_date:input.due_date,currency:input.currency,subtotal,discount_mode:input.discount.mode,discount_value:input.discount.value,invoice_discount,discount_total,total,cap_bps:policy.cap_bps,lines}};

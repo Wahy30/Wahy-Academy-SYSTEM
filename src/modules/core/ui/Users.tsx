@@ -105,7 +105,7 @@ export function Users({ meId }: { meId: string }) {
           <button type="button" className="link" onClick={() => setIssuedCode(null)}>تم، اخفِ الكود</button>
         </div>
       )}
-      {needsReload && <button type="button" disabled={patching} onClick={() => void reloadAfterConflict()}>إعادة تحميل القائمة</button>}
+      {needsReload && <button type="button" disabled={patching} onClick={() => void reloadAfterConflict()}>تحديث البيانات</button>}
       <DataTable label="المستخدمين">
         <thead>
           <tr>

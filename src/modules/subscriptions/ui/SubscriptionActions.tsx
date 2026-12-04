@@ -60,7 +60,7 @@ export function useBookingMutation(me:Me){
 }
 
 type LifecycleBlock={row:Subscription;intent:LifecycleIntent;phase:'uncertain'|'rejected'};
-const lifecycleUncertain='نتيجة العملية غير مؤكدة. راجع الاشتراك من النظام قبل أي محاولة تانية.';
+const lifecycleUncertain='نتيجة العملية غير مؤكدة. افتح الاشتراك تاني وراجع حالته قبل ما تحاول تاني.';
 export function useLifecycleMutation(me:Me){
   const [phase,setPhase]=useState<Phase>('idle'),[message,setMessage]=useState<string|null>(null);
   const lock=useRef<Phase>('idle'),block=useRef<LifecycleBlock|null>(null),mounted=useRef(false),controller=useRef<AbortController|null>(null);

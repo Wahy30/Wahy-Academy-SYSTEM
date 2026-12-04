@@ -11,7 +11,7 @@ import { ConflictResolutionForm, resolutionActions, type ResolutionKind } from '
 import { TimeSide } from './TimeSide';
 import type { ConflictAction, ConflictIntent, ConflictResult, ConflictSubscription, LessonConflict } from './types';
 type Phase='idle'|'pending'|'uncertain'|'reviewing'|'complete';
-const uncertain='نتيجة الحل غير مؤكدة. راجع التضارب من النظام قبل أي محاولة تانية.';
+const uncertain='نتيجة الحل غير مؤكدة. افتح التضارب تاني وراجع حالته قبل ما تحاول تاني.';
 export function useConflictMutation(me:Me){
   const [phase,setPhase]=useState<Phase>('idle'),[message,setMessage]=useState<string|null>(null);
   const lock=useRef<Phase>('idle'),block=useRef<{row:LessonConflict;intent:ConflictIntent;rejected:boolean}|null>(null),mounted=useRef(false),controller=useRef<AbortController|null>(null);

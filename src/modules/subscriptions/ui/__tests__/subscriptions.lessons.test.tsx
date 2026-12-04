@@ -159,9 +159,9 @@ describe('lesson actions DOM and form gates',()=>{
     const onSubmit=vi.fn(async()=>false);
     await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} locked={false} onSubmit={onSubmit}/>);
     await click('إلغاء الحصة');
-    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} locked={false} onSubmit={onSubmit} message="المدرس مشغول في الميعاد ده"/>);
-    expect(host.textContent).toContain('المدرس مشغول في الميعاد ده');
-    await click('رجوع');await click('تأجيل الحصة');expect(host.textContent).not.toContain('المدرس مشغول في الميعاد ده');
+    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} locked={false} onSubmit={onSubmit} message="المدرس مشغول في الموعد ده"/>);
+    expect(host.textContent).toContain('المدرس مشغول في الموعد ده');
+    await click('رجوع');await click('تأجيل الحصة');expect(host.textContent).not.toContain('المدرس مشغول في الموعد ده');
   });
   it('cancel open does not invoke teacher directory loader',async()=>{const spy=vi.spyOn(client,'listActionTeachers');await render(actions(me(),started));await click('إلغاء الحصة');expect(host.querySelector('textarea')).not.toBeNull();expect(spy).not.toHaveBeenCalled();});
   it('substitute opens teacher loader exactly once and never before explicit open',async()=>{

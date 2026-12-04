@@ -153,14 +153,14 @@ export async function reviewLessonWrite(me:Me,row:Lesson,own:Teacher|null,a:Less
 const BUSY_SETS=['trials','lessons','schedules','trials, lessons','trials, schedules','lessons, schedules','trials, lessons, schedules'];
 /** نصوص 409 المعروفة من السيرفر للحصص (تأجيل/بديل) بالعربي؛ أي نص تاني بيفضل الرسالة العامة. */
 export const LESSON_CONFLICTS:Readonly<Record<string,string>>=Object.fromEntries([
-  ['المدرس مشغول في الموعد ده','المدرس مشغول في الميعاد ده (عنده حصة أو تجربة أو جدول تاني).'],
-  ["outside the teacher's availability",'الميعاد برا مواعيد إتاحة المدرس. اختار ميعاد جوه أوقات التدريس المتاحة.'],
+  ['المدرس مشغول في الموعد ده','المدرس مشغول في الموعد ده (عنده حصة أو تجربة أو جدول تاني).'],
+  ["outside the teacher's availability",'الموعد برا مواعيد إتاحة المدرس. اختار ميعاد جوه أوقات التدريس المتاحة.'],
   ['lesson already started','الحصة بدأت بالفعل.'],
   ['lesson has not started yet','الحصة لسه ما بدأتش.'],
   ['teacher is inactive or has no linked active teacher account','المدرس غير نشط أو مالوش حساب مدرس نشط مربوط.'],
   ['subscription is stopped','الاشتراك موقوف نهائيًا ومينفعش يتعدل.'],
   ['family is being merged; retry','الأسرة بتتدمج دلوقتي. جرّب بعد شوية.'],
-  ...['teacher','child'].flatMap(w=>BUSY_SETS.map(s=>[w+' is busy in this period ('+s+')',(w==='teacher'?'المدرس':'الطفل')+' مشغول في الميعاد ده (عنده حصة أو تجربة أو جدول تاني).'])),
+  ...['teacher','child'].flatMap(w=>BUSY_SETS.map(s=>[w+' is busy in this period ('+s+')',(w==='teacher'?'المدرس':'الطفل')+' مشغول في الموعد ده (عنده حصة أو تجربة أو جدول تاني).'])),
 ]);
 export async function writeLesson(me:Me,row:Lesson,own:Teacher|null,a:LessonAction,signal:AbortSignal,now=new Date()):Promise<LessonWriteResult>{
   if(!canLessonAction(me,row,own,a.kind,now))throw denied();
@@ -226,10 +226,10 @@ export async function bookingSnapshot(me:Me,childId:string,signal:AbortSignal):P
 const DST=' (in at least one DST period of the year)';
 /** Exact server conflict texts (booking.ts) mapped to safe Arabic reasons; anything else keeps the generic message. */
 export const BOOKING_CONFLICTS:Readonly<Record<string,string>>=Object.fromEntries([
-  ["schedule is outside the teacher's availability",'الميعاد برا مواعيد إتاحة المدرس (بتوقيت إتاحته). اختار ميعاد جوه أوقات التدريس المتاحة أو عدّل إتاحة المدرس.'],
-  ['schedule overlaps another subscription of this teacher','الميعاد بيتعارض مع اشتراك تاني للمدرس ده.'],
-  ['schedule overlaps another subscription of this child','الميعاد بيتعارض مع اشتراك تاني للطفل ده.'],
-  ['schedule overlaps an upcoming trial or lesson','الميعاد بيتعارض مع تجربة أو حصة جاية.'],
+  ["schedule is outside the teacher's availability",'الموعد برا مواعيد إتاحة المدرس (بتوقيت إتاحته). اختار ميعاد جوه أوقات التدريس المتاحة أو عدّل إتاحة المدرس.'],
+  ['schedule overlaps another subscription of this teacher','الموعد بيتعارض مع اشتراك تاني للمدرس ده.'],
+  ['schedule overlaps another subscription of this child','الموعد بيتعارض مع اشتراك تاني للطفل ده.'],
+  ['schedule overlaps an upcoming trial or lesson','الموعد بيتعارض مع تجربة أو حصة جاية.'],
   ['teacher is inactive or has no linked active teacher account','المدرس غير نشط أو مالوش حساب مدرس نشط مربوط.'],
   ['family is disqualified','الأسرة مستبعدة، مينفعش اشتراك جديد ليها.'],
   ['family was merged; reload','الأسرة اتدمجت في أسرة تانية. حدّث الصفحة.'],

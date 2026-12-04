@@ -494,7 +494,7 @@ export async function attendance(ctx: Ctx, lessonId: string, input: Input) {
   return { lesson: (await lessonViews(ctx.db, ctx.auth, [(await ctx.db.prepare('SELECT * FROM lessons WHERE id = ?1').bind(l.id).first<LessonRow>())!]))[0] };
 }
 
-/** الميعاد ده جوه إتاحة المدرس (لكل تاريخ لوحده) + الفترات متغيرتش لحد الـ commit. */
+/** الموعد ده جوه إتاحة المدرس (لكل تاريخ لوحده) + الفترات متغيرتش لحد الـ commit. */
 async function assertInAvailability(ctx: Ctx, teacherId: string, start: Date, end: Date) {
   const rows = await availabilityOf(ctx.db, teacherId);
   const tz = rows[0]?.tz ?? CAIRO_TZ;
@@ -512,7 +512,7 @@ async function assertBookable(ctx: Ctx, teacherId: string) {
   ctx.tx.assert(BOOKABLE_TEACHER_SQL, [teacherId]);
 }
 
-/** مدرس بديل للحصة دي بس (teacher_id = اللي هيدّيها فعلًا). البديل نشط، الميعاد جوه إتاحته، وفاضي. */
+/** مدرس بديل للحصة دي بس (teacher_id = اللي هيدّيها فعلًا). البديل نشط، الموعد جوه إتاحته، وفاضي. */
 export async function substitute(ctx: Ctx, lessonId: string, input: Input) {
   const teacherId = id(input.teacher_id, 'teacher_id');
   const { l, exp, at } = await loadLesson(ctx, lessonId, input);
@@ -559,7 +559,7 @@ export async function cancelLesson(ctx: Ctx, lessonId: string, input: Input) {
 
 /**
  * تأجيل الحصة لميعاد تاني (حصة جديدة بتشاور عليها القديمة: rescheduled_to_id). `changed_by_party` إجباري.
- * الميعاد الجديد: في المستقبل، جوه إتاحة المدرس، والمدرس والطفل فاضيين (الواجهة المشتركة — في الاتجاهين مع التجارب).
+ * الموعد الجديد: في المستقبل، جوه إتاحة المدرس، والمدرس والطفل فاضيين (الواجهة المشتركة — في الاتجاهين مع التجارب).
  */
 export async function rescheduleLesson(ctx: Ctx, lessonId: string, input: Input) {
   const by = party(input.changed_by_party);
@@ -586,7 +586,7 @@ export async function rescheduleLesson(ctx: Ctx, lessonId: string, input: Input)
   await assertChildFree(ctx.db, ctx.tx, sub.child_id, start, end, { source: 'lessons', id: l.id });
   const newId = ulid();
   ctx.tx.run(
-    // الحصة الجديدة بتتدخل مؤقتًا 'cancelled' (من غير تأثير على التريجر) وبعد ما القديمة تبقى 'rescheduled' بنفعّلها؛ غير كده الحصة المنقولة بتتضارب مع نفسها لو الميعاد الجديد متداخل معاها.
+    // الحصة الجديدة بتتدخل مؤقتًا 'cancelled' (من غير تأثير على التريجر) وبعد ما القديمة تبقى 'rescheduled' بنفعّلها؛ غير كده الحصة المنقولة بتتضارب مع نفسها لو الموعد الجديد متداخل معاها.
     `INSERT INTO lessons (id, subscription_id, family_id, teacher_id, starts_at, duration_min, status, changed_by_party, join_url, created_at, created_by, updated_at)
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'cancelled', ?10, ?9, ?7, ?8, ?7)`,
     [newId, l.subscription_id, familyId, teacherId, start.toISOString(), l.duration_min, at, ctx.tx.actor, l.join_url ?? null, by],

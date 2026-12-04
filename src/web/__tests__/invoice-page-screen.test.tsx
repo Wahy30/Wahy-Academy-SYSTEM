@@ -60,3 +60,51 @@ it('مسودة: شارة «مسودة»، مفيش سداد ولا أزرار ف
   expect(button('تسجيل دفعة')).toBeUndefined();
   expect(host.textContent).toContain('دي مسودة ولسه ما اتصدرتش.');
 });
+
+it('المعالجات جوه الصفحة: استخدام رصيد الأسرة وإضافة إشعار دائن والقيود', { timeout: 20000 }, async () => {
+  const page = issued({
+    actions: { apply_credit: { visible: true, allowed: true }, credit_note: { visible: true, allowed: true }, ledger: { visible: true, allowed: true }, note: { visible: false } },
+    balances: { currency: 'USD', balance: 5000, reserved: 0, available: 5000, max_apply: 5000, lots: [{ id: 'L1', reference: 'CN/2026/00007', balance: 5000, reserved: 0, available: 5000 }] },
+    credit_notes: [{ id: 'CN1', reference: 'CN/2026/00008', amount: 2000, currency: 'USD', status: 'draft', debt_reduction: 2000, credit_amount: 0 }],
+  });
+  const calls: { url: string; method?: string; body?: unknown }[] = [];
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    calls.push({ url: String(url), method: init?.method, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    if (String(url).includes('/credit')) return new Response(JSON.stringify({ creditable: 900, reasons: ['correction'] }), { status: 200, headers: { 'content-type': 'application/json' } });
+    if (String(url).includes('/ledger')) return new Response(JSON.stringify({ entries: [{ id: 'J1', posting_date: '2026-11-01', posting_kind: 'issue', source_type: 'invoice', currency: 'USD', amount: 900, lines: [{ account_code: 'la_receivable', account_label: 'ذمم الأسر', debit: 900, credit: 0 }] }] }), { status: 200, headers: { 'content-type': 'application/json' } });
+    if (String(url).includes('/billing/credit-applications')) return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'content-type': 'application/json' } });
+    if (String(url).includes('/billing/credit-notes')) return new Response(JSON.stringify({ note_id: 'CN2' }), { status: 200, headers: { 'content-type': 'application/json' } });
+    return new Response(JSON.stringify(page), { status: 200, headers: { 'content-type': 'application/json' } });
+  }));
+  HTMLDialogElement.prototype.showModal ||= function (this: HTMLDialogElement) { this.setAttribute('open', ''); };
+  HTMLDialogElement.prototype.close ||= function (this: HTMLDialogElement) { this.removeAttribute('open'); };
+  const { InvoicePageScreen } = await import('../../modules/billing/ui/invoice/InvoicePageScreen');
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  await act(async () => { root.render(<InvoicePageScreen me={{ user: { role: 'admin' }, permissions: ['billing.read', 'billing.recordPayment'] } as never} id={ID} onClose={() => {}} />); });
+  await act(async () => { await new Promise(r => setTimeout(r, 20)); });
+
+  const applyBtn = [...host.querySelectorAll('button')].find(b => b.textContent === 'استخدم رصيد الأسرة') as HTMLButtonElement;
+  await act(async () => applyBtn.click());
+  const applyGroup = host.querySelector('[role="group"][aria-label="استخدام رصيد الأسرة"]')!;
+  expect(applyGroup).not.toBeNull();
+  const amount = applyGroup.querySelectorAll('input')[0] as HTMLInputElement;
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(amount, '12.50'); amount.dispatchEvent(new Event('input', { bubbles: true })); });
+  await act(async () => { (applyGroup.querySelector('button[type="submit"]') as HTMLButtonElement).click(); await new Promise(r => setTimeout(r, 20)); });
+  const creditCall = calls.find(c => c.url.includes('/billing/credit-applications'));
+  expect(creditCall?.body).toMatchObject({ origin_id: 'L1', invoice_id: ID, amount: 1250, currency: 'USD' });
+
+  const cnBtn = [...host.querySelectorAll('button')].find(b => b.textContent === 'إضافة إشعار دائن') as HTMLButtonElement;
+  await act(async () => { cnBtn.click(); await new Promise(r => setTimeout(r, 20)); });
+  const cnGroup = host.querySelector('[role="group"][aria-label="إضافة إشعار دائن"]')!;
+  expect(cnGroup).not.toBeNull();
+  const cnInput = cnGroup.querySelectorAll('input')[0] as HTMLInputElement;
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(cnInput, '5.00'); cnInput.dispatchEvent(new Event('input', { bubbles: true })); });
+  await act(async () => { (cnGroup.querySelector('button[type="submit"]') as HTMLButtonElement).click(); await new Promise(r => setTimeout(r, 20)); });
+  expect(calls.find(c => c.url.includes('/billing/credit-notes'))?.body).toMatchObject({ invoice_id: ID, amount: 500, currency: 'USD', reason_code: 'correction' });
+
+  const ledgerTab = [...host.querySelectorAll('[role="tab"]')].find(b => b.textContent === 'القيود') as HTMLButtonElement;
+  await act(async () => { ledgerTab.click(); await new Promise(r => setTimeout(r, 20)); });
+  expect(calls.some(c => c.url.includes('/billing/invoices/' + ID + '/ledger'))).toBe(true);
+  expect(host.textContent).toContain('ذمم الأسر');
+});

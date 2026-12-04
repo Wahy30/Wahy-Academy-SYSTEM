@@ -1,8 +1,9 @@
 // M2-M4 (master plan batch 1): HTTP adapters over the existing ledger report, journal, period state, close checklist and lock services.
 // Gate I (owner/admin) for reads, gate L (owner only) to close or reopen. The services re-check ledgerAuth themselves.
 import type { RouteHandler } from '../../contracts/module';
-import { financeCtx, noQuery, body } from './finance-auth';
+import { financeCtx, noQuery, body, pathId } from './finance-auth';
 import { readLedgerReport, readLedgerJournal } from './ledger-reports';
+import { readInvoiceLedger } from './invoice-page';
 import { readPeriodState, changePeriodLock } from './ledger-periods';
 import { readPeriodCloseChecklist } from './ledger-close-checklist';
 import { invalid, readJson } from './validation';
@@ -20,6 +21,8 @@ export const ledgerReportRoute: RouteHandler = async (c) => {
   return c.json(await readLedgerReport(ctx, { kind: one(q, 'kind'), currency: one(q, 'currency'), period_start: one(q, 'period_start'), period_end: one(q, 'period_end'), limit: page(q, 50), after: one(q, 'after') }));
 };
 export const ledgerJournalRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await readLedgerJournal(ctx, c.req.param('id'))); };
+/** تبويب «القيود» في صفحة الفاتورة (تصميم #18): نفس بوابة billing.readLedger. */
+export const invoiceLedgerRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await readInvoiceLedger(ctx, pathId(c))); };
 export const ledgerPeriodStateRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await readPeriodState(ctx, period(c))); };
 /** GET /billing/ledger/periods/:period/checklist[?limit&after] where after is the JSON cursor returned as next_cursor. */
 export const ledgerCloseChecklistRoute: RouteHandler = async (c) => {

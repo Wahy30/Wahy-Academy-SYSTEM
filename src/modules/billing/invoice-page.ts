@@ -67,7 +67,7 @@ const REASONS = {
   settled: 'الفاتورة مسددة بالكامل.',
   void: 'الفاتورة ملغاة.',
   noPermission: 'الإجراء مش متاح لحسابك.',
-  moneyLinked: 'عليها دفعة أو رصيد مطبّق أو إشعار دائن؛ لازم تتصلح الأول.',
+  moneyLinked: 'فيه دفعة لسه محسوبة على الفاتورة. لو عندك الصلاحية، افتح «المتأخرات والتصحيحات» واختار «عكس دفعة». لو مش متاحة لحسابك، راجع المالك.',
   pendingRequest: 'فيها طلب دفع معلّق لازم يتحسم الأول.',
   creditLinked: 'عليها إشعار دائن أو رصيد مطبّق؛ لازم يتصلح الأول.',
   locked: 'الفترة المحاسبية مقفولة؛ لازم تتفتح الأول.',
@@ -181,4 +181,29 @@ export async function addInvoiceNote(ctx: Ctx, id: string, input: unknown) {
   ctx.tx.run('INSERT INTO invoice_notes(id,invoice_id,body,created_by,created_at) VALUES(?1,?2,?3,?4,?5)', [noteId, id, text, ctx.tx.actor, at], { entity: 'invoice_notes', entityId: noteId, action: 'create', after: { invoice_id: id } });
   await ctx.tx.commit();
   return { note_id: noteId, created_at: at };
+}
+
+
+const LEDGER_ENTRIES_SQL = `SELECT j.id,j.posting_date,j.currency,j.posting_kind,j.source_type,j.status,
+  COALESCE((SELECT SUM(l.debit) FROM journal_lines l WHERE l.entry_id=j.id),0) AS amount
+  FROM journal_entries j
+  WHERE j.status='posted' AND (
+    (j.source_type='invoice' AND j.source_id=?1)
+    OR (j.source_type='payment' AND j.source_id IN (SELECT a.payment_id FROM payment_allocations a WHERE a.invoice_id=?1 AND a.deleted_at IS NULL))
+    OR (j.source_type='credit_note' AND j.source_id IN (SELECT n.id FROM credit_notes n WHERE n.invoice_id=?1))
+  ) ORDER BY j.posting_date DESC,j.id DESC LIMIT 100`;
+const LEDGER_LINES_SQL = `SELECT l.entry_id,l.debit,l.credit,a.code AS account_code,a.label AS account_label
+  FROM journal_lines l LEFT JOIN ledger_accounts a ON a.id=l.account_id
+  WHERE l.entry_id IN (SELECT value FROM json_each(?1)) ORDER BY l.entry_id,l.id`;
+
+/** تبويب «القيود»: قيود الفاتورة نفسها + قيود دفعاتها وإشعاراتها. محتاج billing.readLedger (نفس بوابة الشاتر). */
+export async function readInvoiceLedger(ctx: Ctx, id: string) {
+  const g = grants(ctx);
+  if (!g.ledger) throw new ApiError('forbidden', 'ledger read requires billing.readLedger');
+  if (!isId(id)) return invalid('invalid invoice id');
+  const inv = await ctx.db.prepare('SELECT id FROM invoices WHERE id=?1 AND deleted_at IS NULL').bind(id).first();
+  if (!inv) throw new ApiError('not_found', 'invoice not found');
+  const entries = (await ctx.db.prepare(LEDGER_ENTRIES_SQL).bind(id).all<{ id: string; posting_date: string; currency: string; posting_kind: string; source_type: string; status: string; amount: number }>()).results;
+  const lines = entries.length ? (await ctx.db.prepare(LEDGER_LINES_SQL).bind(JSON.stringify(entries.map(e => e.id))).all<{ entry_id: string; debit: number; credit: number; account_code: string | null; account_label: string | null }>()).results : [];
+  return { entries: entries.map(e => ({ ...e, lines: lines.filter(l => l.entry_id === e.id).map(({ entry_id, ...rest }) => rest) })) };
 }

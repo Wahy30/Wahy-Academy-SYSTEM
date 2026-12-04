@@ -77,7 +77,7 @@ it('page: a recorded payment blocks return-to-draft with a safe reason and shows
   expect(j.paid_amount).toBe(300); expect(j.remaining).toBe(600);
   expect(j.payments).toEqual([expect.objectContaining({ reference: rec.reference, amount: 300, reversed: false })]);
   expect(j.actions.record_payment).toEqual({ visible: true, allowed: true });
-  expect(j.actions.return_to_draft).toMatchObject({ visible: true, allowed: false, reason: 'عليها دفعة أو رصيد مطبّق أو إشعار دائن؛ لازم تتصلح الأول.' });
+  expect(j.actions.return_to_draft).toMatchObject({ visible: true, allowed: false, reason: 'فيه دفعة لسه محسوبة على الفاتورة. لو عندك الصلاحية، افتح «المتأخرات والتصحيحات» واختار «عكس دفعة». لو مش متاحة لحسابك، راجع المالك.' });
 });
 
 it('notes: a notes-permission user writes an immutable note; it appears in the chatter with its audit row', async () => {
@@ -143,4 +143,18 @@ it('الساتر: الأحداث والملاحظات في تيار واحد ب�
   // غير المخوّل بالملاحظات لا يرى الملاحظة ولا تُعدّ
   const sales = await page(invoice_id, 'sales');
   expect(sales.status).toBe(403);
+});
+
+it('تبويب «القيود»: بيرجع قيود الفاتورة ودفعاتها لمن عنده billing.readLedger، وممنوع لغيره', async () => {
+  const { invoice_id, family_id } = await fixture();
+  const led = await call(frt, 'GET', '/api/billing/invoices/' + invoice_id + '/ledger', { role: 'admin' });
+  expect(led.status).toBe(200);
+  const j = await led.json<Record<string, any>>();
+  expect(j.entries.length).toBeGreaterThan(0);
+  expect(j.entries[0]).toMatchObject({ source_type: 'invoice', posting_kind: expect.any(String), currency: 'USD' });
+  expect(Array.isArray(j.entries[0].lines)).toBe(true);
+  expect(j.entries[0].lines.length).toBeGreaterThan(1);
+  const denied = await call(frt, 'GET', '/api/billing/invoices/' + invoice_id + '/ledger', { role: 'sales' });
+  expect(denied.status).toBe(403);
+  expect((await call(frt, 'GET', '/api/billing/invoices/' + ulid() + '/ledger', { role: 'admin' })).status).toBe(404);
 });

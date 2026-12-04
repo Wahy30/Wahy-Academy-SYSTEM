@@ -3,6 +3,7 @@ import { api, errorText, type Me } from '../../../../web/api';
 import { formatDate, formatInstant } from '../../../../web/format';
 import { Money, UnavailableInline, noInvoiceReference, settlementLabels } from '../parts';
 import { returnToDraft, validId } from '../client';
+import { parseMinor } from '../money';
 import { OpenInvoice } from './OpenInvoice';
 
 /**
@@ -14,9 +15,11 @@ type Action = { visible: boolean; allowed: boolean; reason?: string };
 type Line = { subscription_id: string; amount: number; discount_amount: number; child_name: string | null; package_key: string | null };
 type DraftDoc = { id: string; family_id: string; reference: string | null; period_start: string; period_end: string; due_date: string; currency: 'USD' | 'EGP'; subtotal: number; discount_total: number; total: number; status: string; family_name: string | null; lines: Line[]; returned?: boolean; origin_invoice_id?: string | null };
 type IssuedDoc = { invoice: { id: string; family_id: string; period_start: string; period_end: string; due_date: string; currency: 'USD' | 'EGP'; subtotal: number; discount_total: number; total: number; status: string }; reference?: string | null; family_name: string | null; paid_amount?: number | null; credit_applied?: number | null; credit_note_reduction?: number | null; remaining?: number | null; lines: Line[]; returned_as_credit?: number | null };
+type Lot = { id: string; reference?: string | null; balance?: number; reserved?: number; available?: number };
+type LedgerView = { entries: { id: string; posting_date: string; posting_kind: string; source_type: string; currency: 'USD' | 'EGP'; amount: number; lines: { account_code: string | null; account_label: string | null; debit: number; credit: number }[] }[] };
 type PageData = (DraftDoc extends never ? never : { draft: DraftDoc } | IssuedDoc) & {
   actions: Record<string, Action>;
-  balances: { currency: string; balance: number | null; reserved: number | null; available: number | null; max_apply: number | null } | null;
+  balances: { currency: string; balance: number | null; reserved: number | null; available: number | null; max_apply: number | null; lots?: Lot[] } | null;
   payments: { id: string; reference: string | null; paid_at: string; amount: number; currency: 'USD' | 'EGP'; reversed: boolean }[] | null;
   credit_notes: { id: string; reference: string | null; amount: number; currency: 'USD' | 'EGP'; status: string; debt_reduction: number; credit_amount: number }[] | null;
   chatter: ({ kind: 'event'; id: string; at: string; action?: string; actor_name?: string | null } | { kind: 'note'; id: string; at: string; body: string })[] | null;
@@ -31,12 +34,21 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   const [data, setData] = useState<PageData | null>(null), [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false), [flash, setFlash] = useState<string | null>(null), [reload, setReload] = useState(0);
   const saved = useRef(false);
   const [tab, setTab] = useState<'payments' | 'credit_notes' | 'ledger'>('payments'), [noteText, setNoteText] = useState(''), [preview, setPreview] = useState(false), [returnOpen, setReturnOpen] = useState(false), [reason, setReason] = useState('');
+  const [creditOpen, setCreditOpen] = useState(false), [creditLot, setCreditLot] = useState(''), [creditAmount, setCreditAmount] = useState('');
+  const [cnOpen, setCnOpen] = useState(false), [cnAmount, setCnAmount] = useState(''), [cnReason, setCnReason] = useState(''), [cnData, setCnData] = useState<{ creditable: number; reasons: string[] | null } | null>(null);
+  const [ledger, setLedger] = useState<LedgerView | null>(null), [ledgerError, setLedgerError] = useState(false);
   useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal(); return () => { if (d?.open) d.close(); }; }, []);
   useEffect(() => { const ac = new AbortController(); setData(null); setError(null); (async () => {
     if (!validId(id)) { setError('فتح الصفحة دي مش متاح لحسابك. لو محتاج تستخدمها، راجع المالك.'); return; }
     try { const r = await api<PageData>('GET', '/billing/invoices/' + id + '/page', undefined, ac.signal); if (!ac.signal.aborted) setData(r); }
     catch (e) { if (!ac.signal.aborted) setError(saved.current ? 'التغيير اتحفظ، بس الصفحة ما اتحدّثتش. حدّث الصفحة، وما تكرّرش الإجراء.' : errorText(e)); }
   })(); return () => ac.abort(); }, [id, reload]);
+  useEffect(() => {
+    if (tab !== 'ledger' || ledger) return;
+    const ac = new AbortController();
+    (async () => { try { setLedger(await api('GET', '/billing/invoices/' + id + '/ledger', undefined, ac.signal)); } catch { if (!ac.signal.aborted) setLedgerError(true); } })();
+    return () => ac.abort();
+  }, [tab, id, ledger]);
   const act = async (fn: () => Promise<unknown>, ok: string) => {
     if (busy) return; setBusy(true); setFlash('جارٍ التنفيذ…');
     try { await fn(); saved.current = true; setFlash(ok); setReload(n => n + 1); }
@@ -93,19 +105,31 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
         {data.balances.balance === null || data.balances.available === null ? <p>الرصيد غير متاح حاليًا.</p> : <>
           <p>الرصيد: <Money amount={data.balances.balance} currency={currency} /> · المحجوز: <Money amount={data.balances.reserved ?? 0} currency={currency} /> · المتاح بعد الحجز: <Money amount={data.balances.available} currency={currency} /> · أقصى مبلغ للتطبيق: {note(data.balances.max_apply, currency)}</p>
         </>}
-        {btn('apply_credit', 'استخدم رصيد الأسرة', () => setFlash('افتح شاشة التصحيحات لتطبيق الرصيد.') )}
+        {btn('apply_credit', 'استخدم رصيد الأسرة', () => { setCreditLot(data.balances?.lots?.[0]?.id ?? ''); setCreditOpen(true); })}
         {blocked('apply_credit') && <p className="hint">{blocked('apply_credit')}</p>}
       </section>}
       <nav className="invoice-tabs" role="tablist">{(['payments', 'credit_notes', 'ledger'] as const).map(t => <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? 'primary-action' : 'billing-secondary'} onClick={() => setTab(t)}>{t === 'payments' ? 'الدفعات' : t === 'credit_notes' ? 'الإشعارات الدائنة' : 'القيود'}</button>)}</nav>
       {tab === 'payments' && (!data.payments ? <p>الدفعات غير متاحة لحسابك.</p> : data.payments.length === 0 ? <p>مفيش دفعات على الفاتورة.</p> : <table className="billing-table"><thead><tr><th>الرقم</th><th>التاريخ</th><th>المبلغ</th><th>الحالة</th></tr></thead><tbody>{data.payments.map(p => <tr key={p.id}><td>{p.reference ? <bdi dir="ltr">{p.reference}</bdi> : <UnavailableInline />}</td><td>{formatInstant(p.paid_at, undefined, 'غير متاح')}</td><td><Money amount={p.amount} currency={p.currency} /></td><td>{p.reversed ? 'معكوسة' : 'سارية'}</td></tr>)}</tbody></table>)}
-      {tab === 'credit_notes' && (!data.credit_notes ? <p>الإشعارات غير متاحة لحسابك.</p> : data.credit_notes.length === 0 ? <p>مفيش إشعارات دائنة.</p> : <table className="billing-table"><thead><tr><th>الرقم</th><th>المبلغ</th><th>الحالة</th><th>اتخصم من المستحق</th><th>اتضاف لرصيد الأسرة</th></tr></thead><tbody>{data.credit_notes.map(n => <tr key={n.id}><td>{n.reference ? <bdi dir="ltr">{n.reference}</bdi> : <UnavailableInline />}</td><td><Money amount={n.amount} currency={n.currency} /></td><td>{n.status === 'confirmed' ? 'مؤكد' : 'مسودة'}</td><td><Money amount={n.debt_reduction} currency={n.currency} /></td><td><Money amount={n.credit_amount} currency={n.currency} /></td></tr>)}</tbody></table>)}
-      {tab === 'ledger' && (actions.ledger?.visible ? <p>القيود ما اتحمّلتش. حدّث الصفحة.</p> : null)}
+      {tab === 'credit_notes' && (!data.credit_notes ? <p>الإشعارات غير متاحة لحسابك.</p> : data.credit_notes.length === 0 ? <p>مفيش إشعارات دائنة.</p> : <table className="billing-table"><thead><tr><th>الرقم</th><th>المبلغ</th><th>الحالة</th><th>اتخصم من المستحق</th><th>اتضاف لرصيد الأسرة</th></tr></thead><tbody>{data.credit_notes.map(n => <tr key={n.id}><td>{n.reference ? <bdi dir="ltr">{n.reference}</bdi> : <UnavailableInline />}</td><td><Money amount={n.amount} currency={n.currency} /></td><td>{n.status === 'confirmed' ? 'مؤكد' : <>مسودة <button type="button" className="link" disabled={busy} onClick={() => void act(() => api('POST', '/billing/credit-notes/' + n.id + '/confirm', {}), 'الإشعار اتأكد.')}>تأكيد الإشعار</button></>}</td><td><Money amount={n.debt_reduction} currency={n.currency} /></td><td><Money amount={n.credit_amount} currency={n.currency} /></td></tr>)}</tbody></table>)}
+      {tab === 'ledger' && (actions.ledger?.visible ? (ledgerError ? <p>القيود ما اتحمّلتش. حدّث الصفحة.</p> : !ledger ? <p>جارٍ تحميل القيود…</p> : ledger.entries.length === 0 ? <p>مفيش قيود معروضة.</p> : <table className="billing-table"><thead><tr><th>التاريخ</th><th>النوع</th><th>المبلغ</th><th>الحسابات</th></tr></thead><tbody>{ledger.entries.map(e => <tr key={e.id}><td>{formatDate(e.posting_date, 'غير متاح')}</td><td>{e.source_type === 'invoice' ? 'فاتورة' : e.source_type === 'payment' ? 'دفعة' : e.source_type === 'credit_note' ? 'إشعار دائن' : 'قيد'}</td><td><Money amount={e.amount} currency={e.currency} /></td><td>{e.lines.map(l => `${l.account_label ?? l.account_code ?? 'غير متاح'} ${(l.debit / 100).toFixed(2)}/${(l.credit / 100).toFixed(2)}`).join(' · ') || 'غير متاح'}</td></tr>)}</tbody></table>) : null)}
       <section className="invoice-chatter" aria-label="سجل التغييرات والملاحظات"><h4>سجل التغييرات والملاحظات</h4>
         {!data.chatter?.length ? <p>مفيش تغييرات أو ملاحظات معروضة.</p> : <ul>{data.chatter.map(c => <li key={c.kind + c.id}><time dateTime={c.at}>{formatInstant(c.at, undefined, 'غير متاح')}</time> {c.kind === 'note' ? <span>{c.body}</span> : <span>{c.action ?? 'تغيير'}</span>}</li>)}</ul>}
       </section>
       {actions.note?.visible && <form className="invoice-note" onSubmit={e => { e.preventDefault(); if (!noteText.trim()) { setFlash('اكتب ملاحظة الأول.'); return; } void act(() => api('POST', '/billing/invoices/' + id + '/notes', { body: noteText.trim() }), 'الملاحظة اتضافت.').then(() => setNoteText('')); }}>
         <label>ملاحظة داخلية<textarea value={noteText} onChange={e => setNoteText(e.target.value)} maxLength={2000} /></label>
         <button type="submit" className="billing-secondary" disabled={busy}>إضافة ملاحظة</button>
+      </form>}
+      {creditOpen && <form className="screen-actions" role="group" aria-label="استخدام رصيد الأسرة" onSubmit={e => { e.preventDefault(); const amt = parseMinor(creditAmount); const lot = (data.balances?.lots ?? []).find(l => l.id === creditLot); const max = Math.min(data.balances?.max_apply ?? 0, lot?.available ?? lot?.balance ?? 0); if (amt === null || amt <= 0 || amt > max) { setFlash('المبلغ لازم يكون أكبر من صفر وفي حدود المتاح.'); return; } void act(() => api('POST', '/billing/credit-applications', { origin_id: creditLot, invoice_id: id, amount: amt, currency, idempotency_key: crypto.randomUUID() }), 'الرصيد اتطبق على الفاتورة.').then(() => { setCreditOpen(false); setCreditAmount(''); }); }}>
+        <label>المصدر<select value={creditLot} onChange={e => setCreditLot(e.target.value)}>{(data.balances?.lots ?? []).map(l => <option key={l.id} value={l.id}>{l.reference ?? 'رصيد الأسرة'} — متاح {((l.available ?? 0) / 100).toFixed(2)} {currency}</option>)}</select></label>
+        <label>المبلغ<input inputMode="decimal" dir="ltr" value={creditAmount} onChange={e => setCreditAmount(e.target.value)} placeholder="0.00" /></label>
+        <button type="submit" className="billing-secondary" disabled={busy}>تطبيق الرصيد</button>
+        <button type="button" className="link" onClick={() => setCreditOpen(false)}>تراجع</button>
+      </form>}
+      {cnOpen && <form className="screen-actions" role="group" aria-label="إضافة إشعار دائن" onSubmit={e => { e.preventDefault(); const amt = parseMinor(cnAmount); if (!cnData || amt === null || amt <= 0 || amt > cnData.creditable || !cnReason) { setFlash('راجع المبلغ والسبب وحاول تاني.'); return; } void act(() => api('POST', '/billing/credit-notes', { invoice_id: id, amount: amt, currency, reason_code: cnReason, idempotency_key: crypto.randomUUID() }), 'مسودة الإشعار اتحفظت؛ لازم حد تاني يأكدها.').then(() => { setCnOpen(false); setCnAmount(''); }); }}>
+        <label>المبلغ<input inputMode="decimal" dir="ltr" value={cnAmount} onChange={e => setCnAmount(e.target.value)} placeholder="0.00" /></label>
+        <label>السبب<select value={cnReason} onChange={e => setCnReason(e.target.value)}>{(cnData?.reasons ?? []).map(r => <option key={r} value={r}>{r === 'correction' ? 'تصحيح' : r === 'duplicate' ? 'فاتورة مكررة' : r === 'service_cancelled' ? 'الخدمة اتلغت' : 'سبب تاني'}</option>)}</select></label>
+        <button type="submit" className="billing-secondary" disabled={busy}>حفظ المسودة</button>
+        <button type="button" className="link" onClick={() => setCnOpen(false)}>تراجع</button>
       </form>}
       {flash && <p role="status" className="billing-notice">{flash}</p>}
       {returnOpen && <div className="screen-actions" role="group" aria-label="إرجاع الفاتورة لمسودة"><label>سبب الإرجاع<input value={reason} onChange={e => setReason(e.target.value)} /></label><button type="button" className="billing-danger" disabled={reason.trim().length < 3 || busy} onClick={() => void act(() => returnToDraft(me, id, reason.trim()), 'الفاتورة رجعت لمسودة.').then(() => { setReturnOpen(false); setReason(''); })}>تأكيد الإرجاع لمسودة</button><button type="button" className="link" onClick={() => setReturnOpen(false)}>تراجع</button></div>}
@@ -114,7 +138,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
         {isDraft && btn('confirm_draft', 'إصدار الفاتورة', () => void act(() => api('POST', '/billing/invoice-drafts/' + (data as { draft: DraftDoc }).draft.id + '/confirm', {}), 'الفاتورة اتصدرت.'), 'primary-action')}
         {isDraft && btn('cancel_draft', 'إلغاء المسودة', () => void act(() => api('POST', '/billing/invoice-drafts/' + (data as { draft: DraftDoc }).draft.id + '/cancel', { reason_code: 'correction' }), 'المسودة اتلغت.'))}
         {!isDraft && onRecordPayment && btn('record_payment', 'تسجيل دفعة', () => onRecordPayment({ id, family_id: doc.family_id, currency }))}
-        {!isDraft && btn('credit_note', 'إضافة إشعار دائن', () => setFlash('افتح شاشة التصحيحات لإنشاء إشعار دائن.'))}
+        {!isDraft && btn('credit_note', 'إضافة إشعار دائن', () => { setCnOpen(true); void api<{ creditable: number; reasons: string[] | null }>('GET', '/billing/invoices/' + id + '/credit').then(d => { setCnData({ creditable: d.creditable, reasons: d.reasons }); setCnReason(d.reasons?.[0] ?? ''); }).catch(() => setCnData(null)); })}
         {!isDraft && btn('return_to_draft', 'إرجاع لمسودة', () => setReturnOpen(true))}
         {!isDraft && btn('preview', 'معاينة الصورة', () => setPreview(true))}
         <button type="button" className="link" onClick={onClose}>إغلاق</button>

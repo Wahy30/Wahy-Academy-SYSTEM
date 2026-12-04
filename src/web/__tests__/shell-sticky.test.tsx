@@ -13,10 +13,14 @@ const rules = (() => {
     return { sel: (sel ?? '').trim(), body: (body ?? '') };
   });
 })();
+// كل القواعد المطابقة بالترتيب: آخر قيمة موجودة للخاصية هي اللي بتتطبق فعلاً
 const decl = (selector: string, prop: string) => {
-  const hit = rules.filter(r => r.sel.split(',').map(s => s.trim()).includes(selector)).at(-1);
-  const m = hit && new RegExp('(?:^|;)\\s*' + prop + '\\s*:\\s*([^;]+)').exec(hit.body);
-  return m ? m[1]!.trim() : '';
+  let value = '';
+  for (const rule of rules.filter(r => r.sel.split(',').map(s => s.trim()).includes(selector))) {
+    const m = new RegExp('(?:^|;)\\s*' + prop + '\\s*:\\s*([^;]+)').exec(rule.body);
+    if (m) value = m[1]!.trim();
+  }
+  return value;
 };
 
 it('الشل ما بيوسّعش الصفحة على الموبايل: الدرج المخفي بره الـflow ومفيش سكرول أفقي', () => {

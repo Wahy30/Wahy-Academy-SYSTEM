@@ -534,10 +534,19 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .cp-range { font-size: .82rem; font-weight: 700; color: var(--ink-2); font-variant-numeric: tabular-nums; padding: 0 .35rem; white-space: nowrap; }
 .cp-bottom .disabled-reason { position: absolute; }
 @media (max-width: 900px) {
-  .control-panel { padding: 0 1rem; }
-  .cp-top, .cp-bottom { min-height: 0; padding: .4rem 0; flex-wrap: wrap; }
-  .cp-search, .cp-search-empty { flex: 1 1 100%; }
-  .cp-trailing { margin-inline-start: 0; }
+  /* الموبايل (قرار أحمد 4 ديسمبر): شريط التحكم صف واحد مضغوط — مسار + بحث + فلاتر، والندّافة سطر تحته، الارتفاع الكلي ≤ 110px */
+  .control-panel { padding: 4px 12px; }
+  .cp-top { min-height: 34px; padding: 0; flex-wrap: nowrap; gap: .4rem; }
+  .cp-bottom { min-height: 32px; padding: 2px 0 0; flex-wrap: nowrap; gap: .35rem; overflow-x: auto; scrollbar-width: none; }
+  .cp-bottom::-webkit-scrollbar { display: none; }
+  .cp-search { flex: 1 1 auto; min-width: 0; }
+  .cp-search-label { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .cp-search input { min-width: 0; width: 100%; }
+  .cp-crumbs { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+  .cp-controls { flex: 0 1 auto; min-width: 0; }
+  .cp-views { display: none; }
+  .cp-trailing { margin-inline-start: auto; flex: none; }
+  .cp-reasons { padding: 0; font-size: .7rem; }
   .shell-section-name { display: none; }
   .shell-user-btn .who { display: none; }
 }

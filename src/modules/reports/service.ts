@@ -4,7 +4,7 @@ import { STAGE_KEYS } from '../../contracts/types';
 import { CAIRO_TZ, cairoToday, isIsoDate, localDate, zonedToUtc } from '../../shared/time';
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 import { readFunnelSummary } from './daily-stats';
-import { undocumentedPathFamilies } from './first-conversation';
+import { firstConversationCounts, undocumentedPathFamilies } from './first-conversation';
 import { INITIAL_STAGE } from '../pipeline/keys';
 import { hoursReport } from '../subscriptions/queries';
 import { acquisitionQuery } from './acquisition';
@@ -52,7 +52,12 @@ export async function funnel(ctx: Ctx, q: Params) {
   const days = (Date.parse(to) - Date.parse(from)) / 86_400_000;
   if (days <= 0 || days > MAX_RANGE_DAYS) fail('from/to must define a positive range of at most 31 calendar days (to exclusive)');
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  const result = await readFunnelSummary(ctx.db, from, to,basis);
+  const stored = await readFunnelSummary(ctx.db, from, to,basis);
+  // منطق العد التراكمي بيتغير، والملخص المخزّن ممكن يكون قديم أو لسه ما اتحسبش:
+  // بنحسب لحظيًا من نفس المصدر بدل ما نعرض «غير متاح» أو أرقام قديمة.
+  const result = stored ?? (basis === 'first_conversation'
+    ? await firstConversationCounts(ctx.db, zonedToUtc(from, '00:00', CAIRO_TZ).toISOString(), zonedToUtc(to, '00:00', CAIRO_TZ).toISOString())
+    : null);
   const report = {
     ...meta, basis, from, to, to_exclusive: true,
     entered: result?.entered ?? null, converted: result?.converted ?? null,

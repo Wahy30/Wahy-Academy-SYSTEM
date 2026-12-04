@@ -17,7 +17,7 @@ beforeEach(resetFamilies);
 const from='2027-07-01',to='2027-07-02';
 const url=(f=from,t=to)=>'/reports/funnel?from='+f+'&to='+t;
 const get=(f=from,t=to)=>req('GET',url(f,t)+'&basis=first_conversation','marketing');
-const cells=()=>n("SELECT COUNT(*) AS n FROM daily_stats WHERE metric_key LIKE 'funnel.cohort.v1.%'");
+const cells=()=>n("SELECT COUNT(*) AS n FROM daily_stats WHERE metric_key LIKE 'funnel.cohort.v2.%'");
 async function family(num:number,created:string){
   const id=(await createCard('+121255501'+String(num).padStart(2,'0'))).family.id;
   await env.DB.prepare('UPDATE families SET created_at=?1 WHERE id=?2').bind(created,id).run();
@@ -45,7 +45,8 @@ describe('first-conversation funnel',()=>{
     await history('synthetic',c,'trial_attended','2027-07-05T12:00:00.000Z',null,MERGE_ACTOR);
     await warmFunnel(from,to);
     const original=await req('GET',url(),'marketing'),missing=await get();
-    expect(missing.status).toBe(200);expect(missing.json).toMatchObject({summary_status:'unavailable',entered:null,converted:null,cohort_size:null,conversion_percent:null});
+    // من غير ملخص مخزّن، أساس «أول محادثة» بيتحسب لحظيًا من نفس المصدر بدل «غير متاح».
+    expect(missing.status).toBe(200);expect(missing.json).toMatchObject({summary_status:'available',cohort_size:3,converted:1,conversion_percent:33.33});
     expect(original.json).toMatchObject({basis:'event_date',entered:{qualified:1,subscribed_unpaid:1},converted:0});
     expect(await warm()).toBe(true);expect(await warm()).toBe(false);
     const r=await get();expect(r.status).toBe(200);
@@ -53,7 +54,7 @@ describe('first-conversation funnel',()=>{
     expect(r.json.entered).toEqual({new_conversation:3,qualified:2,trial_booked:2,trial_attended:2,offer_sent:2,subscribed_unpaid:2,paid:1});
     expect((await req('GET',url(),'marketing')).json).toEqual(original.json);
     expect((await req('GET',url()+'&basis=event_date','marketing')).json).toEqual(original.json);
-    expect((await env.DB.prepare("SELECT DISTINCT currency FROM daily_stats WHERE metric_key LIKE 'funnel.cohort.v1.%'").all()).results).toEqual([{currency:null}]);
+    expect((await env.DB.prepare("SELECT DISTINCT currency FROM daily_stats WHERE metric_key LIKE 'funnel.cohort.v2.%'").all()).results).toEqual([{currency:null}]);
   });
   it('uses the actual 23-hour Cairo spring-transition day',async()=>{
     const f='2027-04-30',t='2027-05-01';
@@ -66,7 +67,10 @@ describe('first-conversation funnel',()=>{
   });
   it('distinguishes unavailable from measured empty; GET writes nothing and zero denominator is null',async()=>{
     const before=await cells(),r=await get();expect(r.status).toBe(200);
-    expect(r.json).toMatchObject({summary_status:'unavailable',cohort_size:null,converted:null,conversion_percent:null,samples:{cohort:null}});
+    // كوهورت فاضي من غير ملخص مخزّن: الأساس التراكمي بيتحسب لحظيًا = صفر مقاس، مش «غير متاح».
+    expect(r.json).toMatchObject({summary_status:'available',entered:{},cohort_size:0,converted:0,conversion_percent:null,samples:{cohort:{count:0,small_sample:true}}});
+    // أساس تاريخ الحدث لسه بيعتمد على الملخص المخزّن، فمن غيره «غير متاح».
+    expect((await req('GET',url()+'&basis=event_date','marketing')).json).toMatchObject({summary_status:'unavailable'});
     expect(await cells()).toBe(before);
     await warm();const empty=await get();expect(empty.json).toMatchObject({summary_status:'available',entered:{},cohort_size:0,converted:0,conversion_percent:null,samples:{cohort:{count:0,small_sample:true}}});
     const after=await cells();await get();expect(await cells()).toBe(after);
@@ -79,7 +83,7 @@ describe('first-conversation funnel',()=>{
     const delayed={...frt,handlersByEvent:new Map(frt.handlersByEvent)};
     delayed.handlersByEvent.set('family.merged',(delayed.handlersByEvent.get('family.merged')??[]).filter(h=>h.key!=='pipeline.onFamilyMerged'));
     const merged=await call(delayed,'POST','/api/families/'+b+'/merge',{role:'admin',body:{source_family_id:a,expected_updated_at:await stamp(b),source_expected_updated_at:await stamp(a)}});
-    expect(merged.status).toBe(200);expect(await n("SELECT COUNT(*) AS n FROM stage_history WHERE id='ma' AND family_id=?1",a)).toBe(1);expect((await get()).json.summary_status).toBe('unavailable');
+    expect(merged.status).toBe(200);expect(await n("SELECT COUNT(*) AS n FROM stage_history WHERE id='ma' AND family_id=?1",a)).toBe(1);expect((await get()).json).toMatchObject({summary_status:'available',cohort_size:1});
     await warm();const r=await get();expect(r.json).toMatchObject({cohort_size:1,converted:1,conversion_percent:100,entered:{new_conversation:1,qualified:1,trial_booked:1,trial_attended:1,offer_sent:1,subscribed_unpaid:1,paid:1}});
     await warm(to,'2027-07-03');expect((await get(to,'2027-07-03')).json.cohort_size).toBe(0);
     const erased=await req('POST','/families/'+b+'/anonymize','admin',{reason:'erasure_request',expected_updated_at:await stamp(b)});
@@ -99,15 +103,25 @@ describe('first-conversation funnel',()=>{
     expect(r.json).toMatchObject({cohort_size:3,converted:0,undocumented_path_families:1});
     void b;
   });
+  it('counts a family sitting at subscribed_unpaid with no recorded trial or offer in every earlier stage',async()=>{
+    const f='2027-07-05',t='2027-07-06';
+    const jumped=await family(70,'2027-07-05T12:00:00.000Z'),imported=await family(71,'2027-07-05T13:00:00.000Z');
+    await history('s1',jumped,'subscribed_unpaid','2027-07-05T14:00:00.000Z');
+    await env.DB.prepare("UPDATE families SET stage_key='subscribed_unpaid' WHERE id=?1").bind(imported).run();
+    await warm(f,t);const r=await get(f,t);expect(r.status).toBe(200);
+    const entered=r.json.entered as Record<string,number>;
+    expect(entered).toEqual({new_conversation:2,qualified:2,trial_booked:2,trial_attended:2,offer_sent:2,subscribed_unpaid:2});
+    expect(r.json).toMatchObject({cohort_size:2,converted:0,conversion_percent:0,undocumented_path_families:1});
+  });
   it('invalidates on a later stage entry and fences a new family during publication',async()=>{
     const a=await family(40,'2027-07-01T12:00:00.000Z');
     await warm();expect((await get()).json).toMatchObject({cohort_size:1,converted:0});
     await history('late',a,'paid','2027-08-01T12:00:00.000Z');
-    expect((await get()).json.summary_status).toBe('unavailable');
+    expect((await get()).json).toMatchObject({summary_status:'available',cohort_size:1,converted:1});
     const before=await cells(),tx=statsTx();expect(await stageCohort(tx)).toBe(true);
     await family(41,'2027-07-01T13:00:00.000Z');
     await expect(tx.commit()).rejects.toMatchObject({code:'conflict'});expect(await cells()).toBe(before);
-    await warm();expect((await get()).json).toMatchObject({cohort_size:2,converted:1,conversion_percent:50});
+    expect((await get()).json).toMatchObject({cohort_size:2,converted:1,conversion_percent:50});
   });
   it('uses independent existing cron/job runtime paths, including a family with no history',async()=>{
     await family(50,'2027-01-01T12:00:00.000Z');await family(51,'2027-07-01T12:00:00.000Z');

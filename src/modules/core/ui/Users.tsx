@@ -107,7 +107,7 @@ export function Users({ meId }: { meId: string }) {
         </div>
       )}
       {needsReload && <button type="button" disabled={patching} onClick={() => void reloadAfterConflict()}>تحديث البيانات</button>}
-      <DataTable label="المستخدمين">
+      <div className="users-table"><DataTable label="المستخدمين">
         <thead>
           <tr>
             <th>الاسم</th>
@@ -167,7 +167,7 @@ export function Users({ meId }: { meId: string }) {
             </tr>
           ))}
         </tbody>
-      </DataTable>
+      </DataTable></div>
 
       <form noValidate className="card inline-form" onSubmit={create}>
         <h3>مستخدم جديد</h3>

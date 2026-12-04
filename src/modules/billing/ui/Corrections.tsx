@@ -79,12 +79,14 @@ export function OverdueTotal({ summary }: { summary: ReturnType<typeof overdueSu
   return <p className="billing-notice" role="status" data-overdue-count={summary.count}>{overdueInvoicesText(summary.count)} · المتبقي عليها {summary.balance === null ? 'غير متاح' : <strong><Money amount={summary.balance} currency={summary.currency} /></strong>}{summary.truncated && <> · الجدول بيعرض أقدم الفواتير بس، والعدد والمبلغ فوق للكل</>}</p>;
 }
 
+const PAY_LOOKUP_REASON = 'اكتب رقم الدفعة، زي PAY/2026/00001. رقم الفاتورة (INV/...) مش بيتقبل هنا.';
+const payOk = (id: string) => { const v = id.trim(); return validId(v) || validPaymentReference(v); };
 function usePaymentLookup() {
   const [id, setId] = useState(''), [facts, setFacts] = useState<PaymentFacts | null>(null), [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false);
   const load = async () => {
     setError(null); setFacts(null);
     const v = id.trim();
-    if (!validId(v) && !validPaymentReference(v)) { setError('رقم الدفعة مش صحيح. اكتبه زي PAY/2026/00001 أو انسخه من «الفواتير والمدفوعات».'); return; }
+    if (!validId(v) && !validPaymentReference(v)) { setError(PAY_LOOKUP_REASON); return; }
     setBusy(true);
     // بند 9: رقم الدفعة المقروء PAY/YYYY/NNNNN فيه «/» فمينفعش يبقى جزء من المسار — بيتبعت كـ query على مسار مستقل.
     const path = validId(v) ? '/billing/payments/' + v + '/allocations' : '/billing/payment-allocations?reference=' + encodeURIComponent(v);
@@ -95,8 +97,8 @@ function usePaymentLookup() {
 function PaymentLookup({ lookup }: { lookup: ReturnType<typeof usePaymentLookup> }) {
   const f = lookup.facts?.payment;
   return <><div className="billing-fields"><label>رقم الدفعة<input dir="ltr" value={lookup.id} onChange={(e) => { lookup.setId(e.target.value); lookup.setFacts(null); }} placeholder="PAY/2026/00001" /></label>
-    <div className="billing-form-footer"><button type="button" className="billing-secondary" disabled={lookup.busy || !lookup.id.trim()} onClick={() => void lookup.load()} {...reasonAttrs(lookup.id.trim() ? null : 'اكتب رقم الدفعة، زي PAY/2026/00001. رقم الفاتورة (INV/...) مش بيتقبل هنا.', 'paylookup-reason')}>هات بيانات الدفعة</button></div></div>
-    {!lookup.id.trim() && <DisabledReason id="paylookup-reason">اكتب رقم الدفعة، زي PAY/2026/00001. رقم الفاتورة (INV/...) مش بيتقبل هنا.</DisabledReason>}
+    <div className="billing-form-footer"><button type="button" className="billing-secondary" disabled={lookup.busy || !payOk(lookup.id)} onClick={() => void lookup.load()} {...reasonAttrs(payOk(lookup.id) ? null : PAY_LOOKUP_REASON, 'paylookup-reason')}>هات بيانات الدفعة</button></div></div>
+    {!payOk(lookup.id) && <DisabledReason id="paylookup-reason">{PAY_LOOKUP_REASON}</DisabledReason>}
     {lookup.error && <p role="alert" className="billing-notice">{lookup.error}</p>}
     {f && <p className="hint">دفعة بمبلغ <Money amount={f.amount} currency={f.currency} /> بتاريخ {formatDate(f.paid_at.slice(0, 10))}، متخصصة على {invoicesText(lookup.facts!.allocations.length)}{f.reversed ? ' · الدفعة دي اتعكست قبل كده' : ''}{f.refunded ? <> · اترجع منها <Money amount={f.refunded} currency={f.currency} /></> : null}.</p>}
     {f && lookup.facts!.allocations.length > 0 && <ul className="hint">{lookup.facts!.allocations.map((a) => <li key={a.id}>فاتورة {a.invoice_reference ?? noInvoiceReference}: {statusLabels[a.invoice_status] ?? 'غير متاحة'} · المتبقي <Money amount={a.invoice_balance} currency={f.currency} /></li>)}</ul>}</>;

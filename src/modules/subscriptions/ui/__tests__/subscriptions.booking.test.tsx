@@ -200,7 +200,7 @@ describe('booking DOM, loader gates and submit',()=>{
   });
   it('create requires explicitly chosen currency even when all other fields valid and server at limit',async()=>{
     const spy=loaders(),save=vi.fn(),write=vi.spyOn(client,'writeSubscription').mockResolvedValue({subscription:created,capacity}),snapshot=vi.spyOn(client,'bookingSnapshot').mockResolvedValue({rows:[],limitReached:false});
-    await render(form(me('coordinator'),undefined,save));expect(input('عملة الاشتراك')?.value).toBe('');expect(host.textContent).toContain('غير مؤكد، المالك يأكد');expect(spy.family).not.toHaveBeenCalled();expect(spy.capacity).not.toHaveBeenCalled();
+    await render(form(me('coordinator'),undefined,save));expect(input('عملة الاشتراك')?.value).toBe('');expect(host.textContent).toContain('محتاجة تأكيد المالك');expect(spy.family).not.toHaveBeenCalled();expect(spy.capacity).not.toHaveBeenCalled();
     await set('الأسرة',family.id);expect(spy.family).toHaveBeenCalledTimes(1);await set('الطفل',draft.child_id);await set('المدرس',teacher.id);expect(spy.capacity).toHaveBeenCalledTimes(1);await set('الباقة',pkg.id);
     await set('تاريخ البداية',draft.start_date);await set('المنطقة الزمنية',draft.tz);
     expect(pkg.lessons_per_week).toBe(2);

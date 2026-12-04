@@ -30,7 +30,7 @@ export function AssigneeField({me,scope,value,onChange,busy}:FieldProps&{scope:T
     <label>مرجع حساب المسؤول<input dir="ltr" autoComplete="off" maxLength={128} value={value} disabled={busy} onChange={e=>onChange(e.target.value.trim())}/></label>
     <button className="link" type="button" disabled={busy} onClick={()=>onChange(me.user.id)}>اختيار حسابي</button>
     {!allowed&&<p className="hint">استخدم مرجع حساب الموظف أو اختار حسابك. صلاحية دليل المستخدمين لم تتغير.</p>}
-    <p className="hint">السيرفر بيتحقق من نشاط الحساب وصلاحية استلام المهمة.</p>
+    <p className="hint">النظام بيتحقق من نشاط الحساب وصلاحية استلام المهمة.</p>
   </div>;
 }
 export function FamilyField({me,value,onChange,busy,contact}:FieldProps&{contact:boolean}){

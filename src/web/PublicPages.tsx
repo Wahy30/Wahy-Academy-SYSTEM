@@ -147,8 +147,8 @@ export function Portal() {
       <button type="button" onClick={() => { setState('loading'); void boot(); }}>{t.retry}</button>
       <button type="button" onClick={() => { clearLogoutPending('portal'); setState('loading'); void boot(); }}>{t.stay}</button></>}
     {state === 'badlink' && <><p role="alert">{t.badlink}</p>
-      <form onSubmit={(e) => { e.preventDefault(); void ask(); }}>{emailField}<button type="submit">{t.send}</button></form></>}
-    {state === 'signin' && <form onSubmit={(e) => { e.preventDefault(); void ask(); }}>
+      <form noValidate onSubmit={(e) => { e.preventDefault(); void ask(); }}>{emailField}<button type="submit">{t.send}</button></form></>}
+    {state === 'signin' && <form noValidate onSubmit={(e) => { e.preventDefault(); void ask(); }}>
       <p>{t.signin}</p>{emailField}<button type="submit">{t.send}</button></form>}
     {state === 'sent' && <p role="status">{t.sent}</p>}
     {state === 'ready' && view && <>

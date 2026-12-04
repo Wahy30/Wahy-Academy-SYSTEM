@@ -171,7 +171,7 @@ export function Users({ meId }: { meId: string }) {
         </tbody>
       </DataTable>
 
-      <form className="card inline-form" onSubmit={create}>
+      <form noValidate className="card inline-form" onSubmit={create}>
         <h3>مستخدم جديد</h3>
         {/* proposed by engineer, ChatGPT and Gemini; owners have NOT seen it */}
         <input aria-label="الاسم" placeholder="الاسم" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />

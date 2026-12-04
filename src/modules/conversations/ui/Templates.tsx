@@ -23,7 +23,7 @@ export function Templates() {
       <ul className="convo-list">{items(resource.data).map(t => <li key={t.id}>{templateLabel(t, stageLabels)} · {t.provider_name ? <bdi dir="ltr">{t.provider_name}</bdi> : 'مش مربوط'}{!t.active && ' · مقفول'}
         <div className="hint"><bdi dir="auto">{t.body}</bdi></div>
         <button type="button" className="link" disabled={busy} onClick={() => void act('PATCH', '/conversations/templates/' + encodeURIComponent(t.id), { active: !t.active, expected_updated_at: t.updated_at }, 'اتحفظ.')}>{t.active ? 'قفل' : 'تفعيل'}</button></li>)}</ul>)}
-    <form className="convo-send" onSubmit={create}>
+    <form noValidate className="convo-send" onSubmit={create}>
       <label>مفتاح الخطوة<input dir="ltr" value={step} pattern="[a-z][a-z0-9_]{0,59}" required disabled={busy} onChange={e => setStep(e.target.value)} /></label>
       <label>الفئة<select value={category} disabled={busy} onChange={e => setCategory(e.target.value)}>{Object.entries(CATEGORY_LABELS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
       <label>اسم القالب في respond.io<input dir="ltr" value={provider} pattern="[a-z0-9_]{1,120}" disabled={busy} onChange={e => setProvider(e.target.value)} /></label>

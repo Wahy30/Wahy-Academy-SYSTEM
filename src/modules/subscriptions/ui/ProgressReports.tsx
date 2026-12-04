@@ -55,7 +55,7 @@ function ReportForm({ target, month, busy, onSave, onCancel }: { target: { subsc
     onSave({ subscription_id: target.subscription_id, month: r?.month ?? month, memorized_from: from.trim() || null, memorized_to: to.trim() || null, rating: Number(rating), surah_completed: surah, teacher_notes: notes.trim() || null, ...(r ? { expected_updated_at: r.updated_at } : {}) });
   }
   return <section className="card"><h3>تقرير <NameText>{target.name}</NameText> — {r?.month ?? month}</h3>
-    <form className="convo-send" onSubmit={submit}>
+    <form noValidate className="convo-send" onSubmit={submit}>
       <label>الحفظ من (سورة/آية أو جزء)<input value={from} maxLength={80} disabled={busy} onChange={e => setFrom(e.target.value)} /></label>
       <label>الحفظ لحد<input value={to} maxLength={80} disabled={busy} onChange={e => setTo(e.target.value)} /></label>
       <label>التقييم (1–5)<select value={rating} disabled={busy} onChange={e => setRating(e.target.value)}>{[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n}</option>)}</select></label>

@@ -35,7 +35,7 @@ export function LessonLinkForm({ me, lesson, own, locked, onUpdated }: { me: Me;
   return <section className="card" aria-labelledby={`link-h-${lesson.id}`}>
     <h3 id={`link-h-${lesson.id}`}>رابط الحصة</h3>
     <p className="hint">رابط الاجتماع (Zoom أو Google Meet مثلًا). لازم يبدأ بـ https://. المدرس صاحب الحصة والتنسيق والإدارة بس اللي بيشوفوه.{lesson.join_url_source === 'teacher' && ' الحصة دي بتستخدم رابط المدرس الافتراضي لحد ما تحط رابط خاص بيها.'}</p>
-    <form className="screen-filters" onSubmit={submit}>
+    <form noValidate className="screen-filters" onSubmit={submit}>
       <label>الرابط<input dir="ltr" type="url" inputMode="url" value={value} maxLength={500} disabled={busy || locked} aria-invalid={!valid} placeholder="https://meet.google.com/..." onChange={(e) => setValue(e.target.value)} /></label>
       <button type="submit" disabled={busy || locked || !valid || !changed || clearsSaved} {...reasonAttrs(reason, 'link-reason')}>{busy ? 'بيتحفظ…' : 'حفظ الرابط'}</button>
       {ownLink && <button type="button" className="billing-secondary" disabled={busy || locked} onClick={() => void save(null)}>شيل الرابط</button>}

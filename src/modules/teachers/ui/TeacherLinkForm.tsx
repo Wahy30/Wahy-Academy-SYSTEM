@@ -19,7 +19,7 @@ export function TeacherLinkForm({ teacherId, initial, locked }: { teacherId: str
   return <section className="card" aria-labelledby={`tlink-h-${teacherId}`}>
     <h3 id={`tlink-h-${teacherId}`}>رابط الحصص الافتراضي</h3>
     <p className="hint">بيتستخدم لأي حصة مفيش عليها رابط خاص بيها. لازم يبدأ بـ https://. المبيعات مبتشوفوش.</p>
-    <form className="screen-filters" onSubmit={submit}>
+    <form noValidate className="screen-filters" onSubmit={submit}>
       <label>الرابط<input dir="ltr" type="url" inputMode="url" value={value} maxLength={500} disabled={busy || locked} aria-invalid={!valid} placeholder="https://meet.google.com/..." onChange={(e) => setValue(e.target.value)} /></label>
       <button type="submit" disabled={busy || locked || !valid || !changed}>{busy ? 'بيتحفظ…' : 'حفظ الرابط'}</button>
       {saved && <button type="button" className="billing-secondary" disabled={busy || locked} onClick={() => void save(null)}>شيل الرابط</button>}

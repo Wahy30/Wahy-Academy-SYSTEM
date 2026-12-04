@@ -44,7 +44,7 @@ export function Account({ me, onChanged }: { me: Me; onChanged: () => void }) {
       <h2>حسابي</h2>
       {msg && <p className="note">{msg}</p>}
       {/* proposed by engineer, ChatGPT and Gemini; owners have NOT seen it */}
-      <form className="card inline-form" onSubmit={changePw}>
+      <form noValidate className="card inline-form" onSubmit={changePw}>
         <h3>تغيير كلمة السر</h3>
         <input type="password" aria-label="الحالية" placeholder="الحالية" dir="ltr" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} required />
         <input type="password" aria-label="الجديدة (10 حروف على الأقل)" placeholder="الجديدة (10 حروف على الأقل)" dir="ltr" autoComplete="new-password" minLength={10} value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} required />
@@ -56,7 +56,7 @@ export function Account({ me, onChanged }: { me: Me; onChanged: () => void }) {
         {me.user.totp_enabled ? (
           <p>مفعّل. لو الموبايل ضاع، المالك يقدر يمسحه من شاشة المستخدمين.</p>
         ) : enroll ? (
-          <form className="inline-form" onSubmit={confirm}>
+          <form noValidate className="inline-form" onSubmit={confirm}>
             <p>حط المفتاح ده في تطبيق التحقق (إدخال يدوي):</p>
             <code className="secret" dir="ltr">{enroll.secret.replace(/(.{4})/g, '$1 ').trim()}</code>
             {/* proposed by engineer, ChatGPT and Gemini; owners have NOT seen it */}

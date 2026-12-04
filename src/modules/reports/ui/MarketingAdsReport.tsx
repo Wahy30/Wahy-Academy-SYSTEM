@@ -40,7 +40,7 @@ export function MarketingAdsReport() {
   </tr>;
   return <>
     <header className="reports-panel-heading"><h3>الإعلانات (أرقام إعلانية فقط)</h3><p>شهر ثابت بتوقيت القاهرة. الأسر محسوبة بتاريخ <strong>أول محادثة من الإعلان</strong>. «تكلفة الأسرة الدافعة» هنا صرف إعلاني ÷ أسر دافعة، مش تكلفة الاكتساب الكاملة.</p></header>
-    <form className="reports-filter" onSubmit={apply}>
+    <form noValidate className="reports-filter" onSubmit={apply}>
       <label>الشهر<input type="month" value={draft} onChange={e => setDraft(e.target.value)} /></label>
       <button type="submit">عرض</button><button type="button" className="link" onClick={reload}>تحديث</button>
     </form>

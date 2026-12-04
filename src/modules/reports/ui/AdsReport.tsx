@@ -45,7 +45,7 @@ function FullAdsReport({ me }: { me: Me }) {
   if (!canReadAdsReport(me)) return <p role="alert">التقرير متاح للمالك والإدارة والتسويق بس.</p>;
   return <>
     <header className="reports-panel-heading"><h3>الإعلانات: ميتا جنب الأكاديمية</h3><p>الأسر محسوبة بتاريخ <strong>أول محادثة من الإعلان</strong>، والصرف لنفس الفترة. التحويل النهائي = أول دفعة. كل المبالغ بالدولار (المصري شامل ضريبة القيمة المضافة VAT ومصاريف البنك بسعر صرف اليوم).</p></header>
-    <form className="reports-filter" onSubmit={apply}>
+    <form noValidate className="reports-filter" onSubmit={apply}>
       <label>من<input type="date" value={draft.from} onChange={e => setDraft({ ...draft, from: e.target.value })} /></label>
       <label>لحد (مش شامل)<input type="date" value={draft.to} onChange={e => setDraft({ ...draft, to: e.target.value })} /></label>
       <label>المستوى<select value={draft.level} onChange={e => setDraft({ ...draft, level: e.target.value })}><option value="campaign">الحملة</option><option value="adset">المجموعة</option><option value="ad">الإعلان</option></select></label>

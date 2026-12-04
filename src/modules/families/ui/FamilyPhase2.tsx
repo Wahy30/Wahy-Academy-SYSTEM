@@ -45,7 +45,7 @@ function Consents({ me, familyId, closed }: { me: Me; familyId: string; closed: 
       <ul className="convo-list">{items(resource.data).map(c => <li key={c.id}><b>{SCOPE[c.scope] ?? 'غير معروف'}</b> · {METHOD[c.method] ?? 'غير معروف'} · {formatInstant(c.consent_given_at)} {c.withdrawn_at ? <StatusBadge>اتسحبت {formatInstant(c.withdrawn_at)}</StatusBadge> : <StatusBadge>سارية</StatusBadge>}{c.includes_child_media ? ' · تشمل صور/صوت الطفل' : ''}
         {full && c.evidence_ref && <div className="hint">الدليل: <bdi dir="auto">{c.evidence_ref}</bdi></div>}{c.content_ref && <div><bdi dir="auto">{c.content_ref}</bdi></div>}
         {recorder && !c.withdrawn_at && <button type="button" className="link" disabled={busy} onClick={() => { if (window.confirm('تسجيل سحب الموافقة؟')) void act('POST', base + '/' + encodeURIComponent(c.id) + '/withdraw', {}, 'اتسجل السحب.'); }}>سحب الموافقة</button>}</li>)}</ul>)}
-    {recorder && <form className="convo-send" onSubmit={add}>
+    {recorder && <form noValidate className="convo-send" onSubmit={add}>
       <label>النطاق<select value={scope} disabled={busy} onChange={e => setScope(e.target.value)}>{Object.entries(SCOPE).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
       <label>طريقة الموافقة<select value={method} disabled={busy} onChange={e => setMethod(e.target.value)}>{Object.entries(METHOD).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
       <label>تاريخ الموافقة (القاهرة)<input type="datetime-local" value={given} required disabled={busy} onChange={e => setGiven(e.target.value)} /></label>

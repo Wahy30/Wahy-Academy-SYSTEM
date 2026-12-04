@@ -30,7 +30,7 @@ function MetaPeriodReport({connected}: {connected: boolean}) {
 
   return <section aria-label="تقرير صرف Meta">
     <h4>صرف Meta خلال فترة</h4>
-    <form onSubmit={submit} className="billing-fields">
+    <form noValidate onSubmit={submit} className="billing-fields">
       <label>من تاريخ<input type="date" dir="ltr" required value={from}
         onChange={event => setFrom(event.target.value)}/></label>
       <label>إلى تاريخ<input type="date" dir="ltr" required value={to} min={from || undefined}
@@ -135,7 +135,7 @@ export function AddManualAdAccount({onAdded, reload}: {
   return <div>
     <button type="button" className="billing-secondary" aria-expanded={open} disabled={mutation.pending}
       onClick={() => setOpen(value => !value)}>إضافة حساب إعلاني</button>
-    {open && <form onSubmit={save} className="billing-fields">
+    {open && <form noValidate onSubmit={save} className="billing-fields">
       <label>معرّف حساب Meta المصري
         <input dir="ltr" inputMode="numeric" maxLength={36} required value={id}
           pattern="(act_)?[0-9٠-٩]{8,32}" onChange={event => setId(event.target.value)} disabled={mutation.pending}/>

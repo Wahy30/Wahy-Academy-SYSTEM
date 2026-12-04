@@ -97,7 +97,7 @@ export function ThreadView({ me, familyId, onClose, onOpenFamily }: { me: Me; fa
 
     {writable && <>
       {!t.sending_enabled && <p className="hint">الإرسال مقفول لحد ما المالك يربط respond.io ويفعّل الإرسال من الإعدادات.</p>}
-      <form className="convo-send" onSubmit={send}>
+      <form noValidate className="convo-send" onSubmit={send}>
         <label>قالب<select value={tpl} disabled={busy} onChange={e => setTpl(e.target.value)}><option value="">رسالة حرة</option>{tplList.map(x => <option key={x.id} value={x.id} disabled={!x.provider_name}>{templateLabel(x, stageLabels.resource.status === 'ready' ? stageLabels.resource.data : null)}{!x.provider_name ? ' (مش مربوط)' : ''}</option>)}</select></label>
         {tpl ? <p className="hint"><bdi dir="auto">{chosen?.body}</bdi></p> : <label>الرسالة<textarea value={text} maxLength={4000} rows={3} disabled={busy} onChange={e => setText(e.target.value)} /></label>}
         {!tpl && t.text_block && <p className="hint" role="note">ممنوع رسالة حرة: {blockText(t.text_block)}</p>}

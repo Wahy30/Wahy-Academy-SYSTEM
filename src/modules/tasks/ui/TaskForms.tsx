@@ -27,7 +27,7 @@ export function TaskCreateForm({me,busy,onSubmit,onCancel}:{me:Me;busy:boolean;o
   function submit(e:FormEvent){
     e.preventDefault();if(!busy&&valid)onSubmit(body);
   }
-  return <form className="card sales-form" aria-label="إنشاء مهمة" onSubmit={submit} autoComplete="off">
+  return <form noValidate className="card sales-form" aria-label="إنشاء مهمة" onSubmit={submit} autoComplete="off">
     <h3>بيانا
 ت المهمة</h3>
     <fieldset disabled={busy}>
@@ -68,7 +68,7 @@ export function TaskActionForm({me,row,action,busy,onSubmit,onCancel}:ActionProp
     else if(action==='assign')onSubmit({kind:'assign',assignee_id:assignee});
     else if(due)onSubmit({kind:'reschedule',due_at:due});
   }
-  return <form className="card sales-form" aria-label={titles[action]} onSubmit={submit}>
+  return <form noValidate className="card sales-form" aria-label={titles[action]} onSubmit={submit}>
     <h3>{titles[action]}</h3>
     {action==='complete'&&<p>تأكيد إن المهمة اتنفذت. الإجراء بيغير حالة المهمة فقط، ومبيغيرش حالة الأسرة أو الاشتراك.</p>}
     {action==='assign'&&<AssigneeField me={me} scope={row.scope} value={assignee} onChange={setAssignee} busy={busy}/>}

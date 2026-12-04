@@ -20,7 +20,7 @@ export function ConflictResolutionForm({me,conflict:c,kind,locked,onSubmit,onCan
   const action:ConflictAction=kind==='dismiss'?{action:kind,note}:kind==='regenerate'?{action:kind}:{action:kind,starts_at:starts??'',...(teacherId?{teacher_id:teacherId}:{})};
   const valid=allowed&&!!conflictRequest(c,action,context,choices)&&(!teacherId||loadTeachers&&teachers.resource.status==='ready');
   if(!allowed)return null;
-  return <form className="conflict-resolution-form" onSubmit={e=>{e.preventDefault();if(locked||!allowed||!conflictRequest(c,action,context,choices)||teacherId&&(!loadTeachers||teachers.resource.status!=='ready'))return;onSubmit(action,context,choices);setNote('');}}>
+  return <form noValidate className="conflict-resolution-form" onSubmit={e=>{e.preventDefault();if(locked||!allowed||!conflictRequest(c,action,context,choices)||teacherId&&(!loadTeachers||teachers.resource.status!=='ready'))return;onSubmit(action,context,choices);setNote('');}}>
     <h4>{resolutionActions.find(([k])=>k===kind)?.[1]}</h4>
     {needSub&&(sub.resource.status==='error'?<ErrorState message={sub.resource.message} retry={sub.reload}/>:sub.resource.status!=='ready'?<LoadingState/>:context?.status!=='active'?<ErrorState message="الاشتراك مش نشط، راجع حالته."/>:<p className="hint">مدرس الاشتراك الحالي: <span dir="ltr" className="named-id" title={context.teacher_id}>{context.teacher_id}</span></p>)}
     {kind==='makeup'&&<><label>موعد التعويض (القاهرة)<input type="datetime-local" step={60} value={at} disabled={locked} onChange={e=>setAt(e.target.value)}/></label>{starts&&<p className="hint">القاهرة: {formatInstant(starts)}</p>}

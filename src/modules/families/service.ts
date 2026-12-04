@@ -151,9 +151,19 @@ export async function listFamilies(ctx: Ctx, q: { limit?: string; cursor?: strin
   // بحث واحد للاسم أو اسم الطفل (قرار ٤/٤): نفس تطبيع الأسماء، والأسر المخفية ما بترجعش من مطابقة الطفل.
   const nameClause = q.name ? nameSearchClause('f.parent_name', q.name) : null;
   const childClause = q.name ? nameSearchClause('c.name', q.name) : null;
-  if (nameClause) {
-    where.push(`(${nameClause.sql} OR (f.anonymized_at IS NULL AND f.id IN (SELECT c.family_id FROM children c WHERE c.deleted_at IS NULL AND ${childClause!.sql})))`);
-    params.push(...nameClause.params, ...childClause!.params);
+  // طلب المالك ٤/١٢ (ب): نفس الخانة تدوّر كمان بآخر أرقام الموبايل — بنفس الـscope وبنفس صلاحية الأرقام.
+  const phoneInName = q.name && canSeePhones(ctx.auth) ? phoneSearchClause('phone_e164', q.name) : null;
+  if (nameClause || phoneInName) {
+    const ors: string[] = [];
+    if (nameClause) {
+      ors.push(nameClause.sql, `(f.anonymized_at IS NULL AND f.id IN (SELECT c.family_id FROM children c WHERE c.deleted_at IS NULL AND ${childClause!.sql}))`);
+      params.push(...nameClause.params, ...childClause!.params);
+    }
+    if (phoneInName) {
+      ors.push(`f.id IN (SELECT family_id FROM family_contacts WHERE deleted_at IS NULL AND ${phoneInName.sql})`);
+      params.push(...phoneInName.params);
+    }
+    where.push(`(${ors.join(' OR ')})`);
   }
   if (q.phone) {
     if (!canSeePhones(ctx.auth)) throw new ApiError('forbidden', 'phone search needs families.phones.read');

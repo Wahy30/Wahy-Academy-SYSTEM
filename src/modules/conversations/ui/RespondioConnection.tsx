@@ -48,7 +48,7 @@ export function RespondioConnection() {
         <div><dt>رابط الـ webhook</dt><dd><bdi dir="ltr">{origin + d.webhook_path}</bdi></dd></div>
       </dl>
       <p className="hint">التوكن ومفتاح التوقيع مبيظهروش تاني بعد الحفظ. سيب الخانة فاضية عشان تحتفظ بالقديم. {d.has_api_token ? 'التوكن محفوظ.' : ''} {d.has_webhook_key ? 'مفتاح التوقيع محفوظ.' : 'من غير مفتاح التوقيع كل الرسايل الداخلة بتترفض.'}</p>
-      <form className="meta-connection-form" onSubmit={save} autoComplete="off">
+      <form noValidate className="meta-connection-form" onSubmit={save} autoComplete="off">
         <label>API token من respond.io<input ref={token} dir="ltr" type="password" autoComplete="new-password" minLength={8} maxLength={4096} disabled={busy || !d.key_available} required={!d.has_api_token} /></label>
         <label>مفتاح توقيع الـ webhook<input ref={hook} dir="ltr" type="password" autoComplete="new-password" minLength={8} maxLength={4096} disabled={busy || !d.key_available} /></label>
         <label>رقم القناة (Channel ID)<input dir="ltr" inputMode="numeric" pattern="[0-9]{0,15}" value={channel ?? (d.channel_id ? String(d.channel_id) : '')} disabled={busy} onChange={e => setChannel(e.target.value)} /></label>

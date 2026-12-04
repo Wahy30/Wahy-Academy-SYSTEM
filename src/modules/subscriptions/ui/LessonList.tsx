@@ -13,7 +13,7 @@ export function LessonFilters({query,labels,own,onApply}:{query:LessonQuery;labe
   const [draft,setDraft]=useState(query),[invalid,setInvalid]=useState(false);
   function update<K extends keyof LessonQuery>(k:K,v:LessonQuery[K]){setDraft(d=>({...d,[k]:v}));}
   function submit(e:FormEvent){e.preventDefault();if(!validLessonQuery(draft)){setInvalid(true);return;}setInvalid(false);onApply(draft);}
-  return <form onSubmit={submit}><FilterBar><label>من (القاهرة)<input type="date" value={draft.from} onChange={e=>update('from',e.target.value)}/></label><label>إلى (غير شامل)<input type="date" value={draft.to} onChange={e=>update('to',e.target.value)}/></label>
+  return <form noValidate onSubmit={submit}><FilterBar><label>من (القاهرة)<input type="date" value={draft.from} onChange={e=>update('from',e.target.value)}/></label><label>إلى (غير شامل)<input type="date" value={draft.to} onChange={e=>update('to',e.target.value)}/></label>
     <label>الحالة<select value={draft.status} onChange={e=>update('status',e.target.value)}><option value="">كل الحالات</option>{LESSON_STATUS_KEYS.map(k=><option key={k} value={k}>{labelFor(labels.lesson_statuses,k)}</option>)}</select></label>
     {!own&&<label>معرف المدرس<input dir="ltr" value={draft.teacher_id} onChange={e=>update('teacher_id',e.target.value)}/></label>}<label>معرف الاشتراك<input dir="ltr" value={draft.subscription_id} onChange={e=>update('subscription_id',e.target.value)}/></label><label>حد النتائج<input type="number" min={1} max={LIST_LIMIT_MAX} value={draft.limit} onChange={e=>update('limit',Number(e.target.value))}/></label><button type="submit" className="primary-action">عرض النتائج</button></FilterBar>{invalid&&<ErrorState message="راجع التواريخ والفلاتر."/>}</form>;
 }

@@ -64,7 +64,7 @@ function AddPrice({ me, data, busy, onSave }: { me: Me; data: PricesData; busy: 
   const reason = !pkg ? 'اختار الباقة.' : minor === null ? 'اكتب مبلغ صحيح أكبر من صفر.'
     : from < data.today ? (me.user.role === 'owner' ? 'تاريخ بداية السعر لازم يكون النهارده أو بعده. السعر مش بينسحب لتاريخ فات من الشاشة دي.' : 'تاريخ بداية السعر لازم يكون النهارده أو بعده. لو السعر لازم ينسحب لتاريخ فات، كلّم المالك.')
     : null;
-  return <form className="billing-form billing-panel" onSubmit={(e) => { e.preventDefault(); if (valid) onSave({ package_id: pkg, currency, amount: minor!, effective_from: from }); }}>
+  return <form noValidate className="billing-form billing-panel" onSubmit={(e) => { e.preventDefault(); if (valid) onSave({ package_id: pkg, currency, amount: minor!, effective_from: from }); }}>
     <fieldset><legend>سعر جديد</legend><div className="billing-fields">
       <label>الباقة<select value={pkg} required onChange={(e) => setPkg(e.target.value)}><option value="">اختار</option>{active.map((p) => <option key={p.id} value={p.id}>{packageName(p)}</option>)}</select></label>
       <label>العملة<select value={currency} onChange={(e) => setCurrency(e.target.value as Currency)}>{CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>

@@ -34,7 +34,7 @@ export function FamilyPayLinks({ me, familyId }: { me: Me; familyId: string }) {
       {l.status === 'open' && l.url && <> <button type="button" className="billing-secondary" onClick={() => copy(l.url!)}>انسخ الرابط</button> <button type="button" className="billing-secondary" disabled={busy} onClick={() => void act(() => api('POST', '/paylinks/' + l.id + '/cancel', {}))}>إلغاء</button></>}
       {l.status === 'cancelling' && <> <button type="button" className="billing-secondary" disabled={busy} onClick={() => void act(() => api('POST', '/paylinks/' + l.id + '/cancel', {}))}>إعادة محاولة الإلغاء</button>
         {canForceClose && closing !== l.id && <> <button type="button" className="billing-secondary" disabled={busy} onClick={() => { setClosing(l.id); setWhy(''); }}>إنهاء يدوي</button></>}
-        {canForceClose && closing === l.id && <form onSubmit={(e) => { e.preventDefault(); void act(async () => { await api('POST', '/paylinks/' + l.id + '/force-close', { reason: why.trim() }); setClosing(null); }); }}>
+        {canForceClose && closing === l.id && <form noValidate onSubmit={(e) => { e.preventDefault(); void act(async () => { await api('POST', '/paylinks/' + l.id + '/force-close', { reason: why.trim() }); setClosing(null); }); }}>
           <p className="hint">الإنهاء اليدوي بيفك الفاتورة من اللينك، بس مفيش تأكيد إن PayPal ألغاه. افتح PayPal وتأكد إن اللينك مش شغال قبل ما تكمّل.</p>
           <label>سبب الإنهاء (هيظهر في سجل التغييرات)<input value={why} onChange={(e) => setWhy(e.target.value)} maxLength={300} required minLength={3} /></label>
           <button type="submit" disabled={busy || why.trim().length < 3}>أنهِ اللينك</button> <button type="button" className="billing-secondary" onClick={() => setClosing(null)}>رجوع</button>

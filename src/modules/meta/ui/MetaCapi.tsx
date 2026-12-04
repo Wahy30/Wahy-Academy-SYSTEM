@@ -51,7 +51,7 @@ export function MetaCapi() {
         {d.audiences.map(a => <div key={a.key}><dt>{AUD[a.key]}</dt><dd>{RUN[a.status] ?? 'غير معروف'} · {a.families_sent} أسرة · {formatInstant(a.finished_at ?? a.started_at)}{a.error && ` — ${ERR[a.error] ?? 'مشكلة غير معروفة'}`}</dd></div>)}
       </dl>
       <p className="hint">التوكن مبيظهرش تاني بعد الحفظ. سيب الخانة فاضية عشان تحتفظ بالقديم. {d.has_token ? 'التوكن محفوظ.' : ''}</p>
-      <form className="meta-connection-form" onSubmit={save} autoComplete="off">
+      <form noValidate className="meta-connection-form" onSubmit={save} autoComplete="off">
         <label>Access token (System User فيه ads_management)<input ref={token} dir="ltr" type="password" autoComplete="new-password" minLength={8} maxLength={4096} disabled={busy || !d.key_available} required={!d.has_token} /></label>
         <label>رقم الـ Dataset / Pixel<input inputMode="numeric" pattern="[0-9]{1,32}" required {...field('dataset_id')} /></label>
         <label>WhatsApp Business Account ID (للأحداث اللي جاية من إعلان واتساب)<input inputMode="numeric" pattern="[0-9]{0,32}" {...field('waba_id')} /></label>

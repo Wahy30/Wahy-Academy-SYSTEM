@@ -33,7 +33,7 @@ export function MetaConnection(){
     {resource.status==='loading'&&<LoadingState/>}{resource.status==='error'&&<ErrorState message={resource.message} retry={refresh}/>}
     {data&&<><dl className="meta-connection-status"><div><dt>الاتصال</dt><dd>{label(connectionLabels,data.connection_status)}</dd></div><div><dt>السحب اليومي</dt><dd>{label(pullLabels,data.pull_status)}</dd></div></dl>
       <p className="hint">بيانات الدخول لا تظهر مرة تانية. للاستبدال، اكتب نفس معرف الحساب وتوكن جديد. الحساب المصري يظل بالإدخال اليدوي أو CSV.</p>
-      <form className="meta-connection-form" onSubmit={save} autoComplete="off">
+      <form noValidate className="meta-connection-form" onSubmit={save} autoComplete="off">
         <label>معرف الحساب الإعلاني<input ref={account} dir="ltr" type="text" inputMode="numeric" pattern="[0-9]{1,32}" maxLength={32} autoComplete="off" disabled={disabled} required/></label>
         <label>رمز الوصول (قراءة فقط)<input ref={token} dir="ltr" type="password" autoComplete="new-password" minLength={8} maxLength={4096} disabled={disabled} required/></label>
         <button type="submit" disabled={disabled}>{data.configured===true?'استبدال بيانات الربط':'حفظ الربط'}</button>

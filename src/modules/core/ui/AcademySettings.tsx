@@ -45,7 +45,7 @@ export function AcademySettings({ canEdit }: { canEdit: boolean }) {
   }
   return <section className="billing-panel" aria-labelledby="academy-h"><h3 id="academy-h">بيانات الأكاديمية</h3>
     <p className="invoice-note">الفواتير بتقرأ الاسم والشعار والتواصل من هنا. الحقل الفاضي مش بيظهر. التعديل للمالك فقط.</p>
-    {form && <form onSubmit={save} className="academy-form">
+    {form && <form noValidate onSubmit={save} className="academy-form">
       {FIELDS.map(f => <label key={f.key}>{f.label}{f.area
         ? <textarea value={form[f.key]} maxLength={400} disabled={!canEdit || busy} onChange={e => setForm({ ...form, [f.key]: e.target.value })} />
         : <input value={form[f.key]} dir={f.dir} maxLength={200} disabled={!canEdit || busy} onChange={e => setForm({ ...form, [f.key]: e.target.value })} />}{f.hint && <small>{f.hint}</small>}</label>)}

@@ -10,7 +10,7 @@ export const conflictReasons:Record<LessonConflict['reason_key'],string>={teache
 export const conflictResolutions:Record<ConflictResolution,string>={makeup:'تعويض',regenerated:'إعادة توليد',dismissed:'تجاهل',subscription_closed:'الاشتراك اتقفل',family_anonymized:'إخفاء هوية الأسرة'};
 export function ConflictFilters({query,onApply}:{query:ConflictQuery;onApply:(q:ConflictQuery)=>void}){
   const [draft,setDraft]=useState(query),[invalid,setInvalid]=useState(false);
-  return <form onSubmit={e=>{e.preventDefault();if(!validConflictQuery(draft)){setInvalid(true);return;}setInvalid(false);onApply(draft);}}><FilterBar>
+  return <form noValidate onSubmit={e=>{e.preventDefault();if(!validConflictQuery(draft)){setInvalid(true);return;}setInvalid(false);onApply(draft);}}><FilterBar>
     <label>الحالة<select value={draft.status} onChange={e=>setDraft(d=>({...d,status:e.target.value as ConflictStatus}))}>{CONFLICT_STATUSES.map(k=><option key={k} value={k}>{conflictStatuses[k]}</option>)}</select></label>
     <label>معرف الاشتراك<input dir="ltr" value={draft.subscription_id} onChange={e=>setDraft(d=>({...d,subscription_id:e.target.value}))}/></label><button type="submit" className="primary-action">عرض التضاربات</button>
   </FilterBar>{invalid&&<ErrorState message="راجع الفلاتر."/>}</form>;

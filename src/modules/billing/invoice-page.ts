@@ -10,9 +10,10 @@ import type { Ctx } from './service';
 import { invoiceDocument } from './service';
 import { invalid, isId } from './validation';
 import { readInvoiceActivity } from './ledger-audit';
+import { familyNameStates } from '../families/queries';
 
 export interface ActionView { visible: boolean; allowed: boolean; reason?: string }
-type Actions = Record<'edit_draft' | 'cancel_draft' | 'record_payment' | 'apply_credit' | 'credit_note' | 'return_to_draft' | 'preview' | 'note' | 'ledger', ActionView>;
+type Actions = Record<'edit_draft' | 'confirm_draft' | 'cancel_draft' | 'record_payment' | 'apply_credit' | 'credit_note' | 'return_to_draft' | 'preview' | 'note' | 'ledger', ActionView>;
 
 const PAYMENTS_SQL = `SELECT p.id,p.reference,p.paid_at,p.amount,p.currency,p.kind,
   EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=p.id) AS reversed
@@ -28,6 +29,16 @@ const LOTS_SQL = `SELECT l.id,l.source_type,l.source_id,l.currency,l.original_am
 const MANAGED_SQL = "SELECT 1 FROM invoice_draft_history h WHERE h.invoice_id=?1 AND h.status='confirmed' AND NOT EXISTS(SELECT 1 FROM invoice_draft_history x WHERE x.draft_id=h.draft_id AND x.version=3)";
 const PENDING_REQUEST_SQL = "SELECT 1 FROM payment_request_allocations a JOIN payment_requests r ON r.id=a.request_id WHERE a.invoice_id=?1 AND a.deleted_at IS NULL AND r.deleted_at IS NULL AND r.status='pending' LIMIT 1";
 const INVOICE_NOTES_SQL = 'SELECT id,body,created_by,created_at FROM invoice_notes WHERE invoice_id=?1 ORDER BY created_at DESC,id DESC LIMIT 50';
+const CONFIRMED_NOTE_SQL = "SELECT 1 FROM credit_notes n WHERE n.invoice_id=?1 AND (SELECT h.status FROM credit_note_history h WHERE h.note_id=n.id ORDER BY h.version DESC LIMIT 1)='confirmed' LIMIT 1";
+const CREDIT_APPLICATION_SQL = 'SELECT 1 FROM credit_applications WHERE invoice_id=?1 LIMIT 1';
+const LOCKED_PERIOD_SQL = 'SELECT 1 FROM period_locks WHERE period IN (substr(?1,1,7),substr(?2,1,7),substr(?3,1,7)) LIMIT 1';
+const DRAFT_SQL = `SELECT d.id,d.family_id,d.reference,d.period_start,d.period_end,d.due_date,d.currency,d.subtotal,d.discount_total,d.total,
+  (SELECT st.status FROM invoice_draft_state st WHERE st.draft_id=d.id) AS status,
+  (SELECT c2.invoice_id FROM invoice_draft_history c2 JOIN invoice_drafts d2 ON d2.id=c2.draft_id WHERE c2.status='confirmed' AND d2.root_id=d.root_id ORDER BY c2.created_at ASC,c2.id ASC LIMIT 1) AS origin_invoice_id
+  FROM invoice_drafts d WHERE d.id=?1`;
+const DRAFT_LINES_SQL = `SELECT l.subscription_id,l.amount,l.line_discount AS discount_amount,c.name AS child_name,p.key AS package_key
+  FROM invoice_draft_lines l LEFT JOIN subscriptions s ON s.id=l.subscription_id LEFT JOIN children c ON c.id=s.child_id LEFT JOIN packages p ON p.id=s.package_id
+  WHERE l.draft_id=?1 ORDER BY l.created_at,l.id`;
 
 /** دور المستخدم الحالي + هل عنده الصلاحية على مستوى كل الحسابات (نفس مصدر باقي شاشات الحسابات). */
 function grants(ctx: Ctx) {
@@ -58,25 +69,65 @@ const REASONS = {
   noPermission: 'الإجراء مش متاح لحسابك.',
   moneyLinked: 'عليها دفعة أو رصيد مطبّق أو إشعار دائن؛ لازم تتصلح الأول.',
   pendingRequest: 'فيها طلب دفع معلّق لازم يتحسم الأول.',
+  creditLinked: 'عليها إشعار دائن أو رصيد مطبّق؛ لازم يتصلح الأول.',
+  locked: 'الفترة المحاسبية مقفولة؛ لازم تتفتح الأول.',
   noCredit: 'مفيش رصيد متاح للتطبيق على الفاتورة دي.',
   notManaged: 'الفاتورة مش مُدارة من النظام، فالإجراءات المالية مقفولة.',
 } as const;
 
+type ChatterItem = { kind: 'event' | 'note'; id: string; at: string } & Record<string, unknown>;
+/** تيار واحد للأحداث والملاحظات: الأحدث الأول، بحد 50، ومن غير أي عنصر محجوب عن القارئ. */
+function chatterOf(activity: Record<string, unknown>[] | null, notes: { id: string; body: string; created_by: string; created_at: string }[] | null): ChatterItem[] {
+  const items: ChatterItem[] = [];
+  for (const e of activity ?? []) items.push({ kind: 'event', ...e, id: String(e['id']), at: String(e['at']) });
+  for (const n of notes ?? []) items.push({ kind: 'note', id: n.id, at: n.created_at, body: n.body, created_by: n.created_by });
+  return items.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : a.id < b.id ? 1 : -1)).slice(0, 50);
+}
+
+/** صفحة المسودة: نفس شكل صفحة الفاتورة (مستند + أهلية كل فعل + شاتر) عشان الشاشة تشتغل عليها بنفس الكود. */
+async function readDraftPage(ctx: Ctx, id: string, base: { status: string; invoice_id: string | null; family_id: string; reference: string | null }) {
+  const g = grants(ctx);
+  const d = await ctx.db.prepare(DRAFT_SQL).bind(id).first<{ id: string; family_id: string; reference: string | null; period_start: string; period_end: string; due_date: string; currency: string; subtotal: number; discount_total: number; total: number; status: string | null; origin_invoice_id: string | null }>();
+  if (!d) throw new ApiError('not_found', 'invoice not found');
+  const p = ctx.auth.principal, human = p.kind === 'user' && (p.role === 'owner' || p.role === 'admin');
+  const fam = human ? (await familyNameStates(ctx.db, [d.family_id])).get(d.family_id) : undefined;
+  const status = d.status ?? base.status;
+  const lines = (await ctx.db.prepare(DRAFT_LINES_SQL).bind(id).all<{ subscription_id: string; amount: number; discount_amount: number; child_name: string | null; package_key: string | null }>()).results
+    .map(l => ({ ...l, child_name: human ? (l.child_name === '[REDACTED]' ? 'مخفي بطلب صاحبه' : l.child_name) : null }));
+  const open = status === 'draft' || status === 'returned';
+  const actions: Actions = {
+    edit_draft: g.finance ? (open ? show(true) : show(false, REASONS.draftOnly)) : hidden,
+    confirm_draft: g.finance ? (open ? show(true) : show(false, REASONS.draftOnly)) : hidden,
+    cancel_draft: g.finance ? (open ? show(true) : show(false, REASONS.draftOnly)) : hidden,
+    record_payment: hidden, apply_credit: hidden, credit_note: hidden, return_to_draft: hidden, preview: hidden,
+    note: g.notes ? show(true) : hidden,
+    ledger: g.ledger ? show(true) : hidden,
+  };
+  const notes = g.notes ? (await ctx.db.prepare(INVOICE_NOTES_SQL).bind(d.origin_invoice_id ?? id).all<{ id: string; body: string; created_by: string; created_at: string }>()).results : null;
+  const activity = g.ledger && d.origin_invoice_id ? (await readInvoiceActivity(ctx, d.origin_invoice_id, 30)).events : null;
+  return {
+    draft: { ...d, status, family_name: human ? fam?.name ?? null : null, family_name_state: human ? fam?.state ?? 'unknown' : 'unknown', lines, returned: status === 'returned', origin_invoice_id: d.origin_invoice_id },
+    actions, managed: false, pending_request: false, payments: null, credit_notes: null, balances: null, notes, activity, chatter: chatterOf(activity, notes),
+  };
+}
+
 export async function readInvoicePage(ctx: Ctx, id: string) {
   if (!isId(id)) return invalid('invalid invoice id');
   const doc = await invoiceDocument(ctx, id);
-  if ('draft' in doc) return { draft: doc.draft, actions: {} as Actions };
+  if ('draft' in doc) return readDraftPage(ctx, id, doc.draft!);
   const g = grants(ctx), inv = doc.invoice, status = inv.status;
   const issued = status === 'open' || status === 'partial' || status === 'paid';
   const managed = !!(await ctx.db.prepare(MANAGED_SQL).bind(id).first());
   const pendingRequest = !!(await ctx.db.prepare(PENDING_REQUEST_SQL).bind(id).first());
+  const creditLinked = !!(await ctx.db.prepare(CONFIRMED_NOTE_SQL).bind(id).first()) || !!(await ctx.db.prepare(CREDIT_APPLICATION_SQL).bind(id).first());
+  const locked = !!(await ctx.db.prepare(LOCKED_PERIOD_SQL).bind(inv.period_start, inv.period_end, inv.due_date).first());
   const paid = doc.paid_amount, creditApplied = doc.credit_applied, noteReduction = doc.credit_note_reduction, remaining = doc.remaining;
   const noMoney = paid === 0 && creditApplied === 0 && noteReduction === 0;
 
   const payments = g.finance ? (await ctx.db.prepare(PAYMENTS_SQL).bind(id).all<{ id: string; reference: string | null; paid_at: string; amount: number; currency: string; kind: string; reversed: number }>()).results.map(p => ({ ...p, reversed: p.reversed === 1 })) : null;
   const creditNotes = g.finance ? (await ctx.db.prepare(CREDIT_NOTES_SQL).bind(id).all().then(r => r.results)) : null;
   // الأرصدة: لكل لوت — الرصيد، المحجوز (موافقة استرجاع قائمة لم تُنفّذ ولم تُلغَ)، والمتاح بعده. مفيش جمع بين عملات.
-  let balances: { currency: string; balance: number; reserved: number; available: number; max_apply: number | null; lots: Record<string, unknown>[] } | null = null;
+  let balances: { currency: string; balance: number | null; reserved: number | null; available: number | null; max_apply: number | null; lots: Record<string, unknown>[] } | null = null;
   if (g.finance) {
     const lots = (await ctx.db.prepare(LOTS_SQL).bind(inv.family_id, inv.currency).all<{ id: string; source_type: string; source_id: string; currency: string; original_amount: number; balance: number; reserved: number }>()).results;
     const noteIds = lots.filter(l => l.source_type === 'credit_note').map(l => l.source_id);
@@ -89,19 +140,21 @@ export async function readInvoicePage(ctx: Ctx, id: string) {
     const available = balance !== null && reserved !== null ? balance - reserved : null;
     const maxApply = available !== null && typeof remaining === 'number' && remaining > 0 ? Math.min(available, remaining) : null;
     balances = {
-      currency: inv.currency, balance: balance ?? 0, reserved: reserved ?? 0, available: available ?? 0, max_apply: maxApply,
+      currency: inv.currency, balance, reserved, available, max_apply: maxApply,
       lots: lots.map(l => ({ id: l.id, source_type: l.source_type, reference: l.source_type === 'credit_note' ? noteRef.get(l.source_id) ?? null : payRef.get(l.source_id) ?? null, original_amount: l.original_amount, balance: l.balance, reserved: l.reserved, available: l.balance - l.reserved })),
     };
-    if (!safe) balances = { currency: inv.currency, balance: 0, reserved: 0, available: 0, max_apply: null, lots: [] };
+    // قرار أحمد: بيانات رصيد غير صالحة = «غير متاح» (null) وتتعطّل الأفعال، مش أصفار.
+    if (!safe) balances = { currency: inv.currency, balance: null, reserved: null, available: null, max_apply: null, lots: [] };
   }
 
   const actions: Actions = {
     edit_draft: hidden,
+    confirm_draft: hidden,
     cancel_draft: hidden,
     record_payment: g.finance ? (issued && status !== 'paid' && managed ? show(true) : show(false, status === 'void' ? REASONS.void : status === 'paid' ? REASONS.settled : REASONS.notManaged)) : hidden,
     apply_credit: g.finance ? (issued && status !== 'paid' && managed && (balances?.max_apply ?? 0) > 0 ? show(true) : show(false, status === 'void' ? REASONS.void : status === 'paid' ? REASONS.settled : !managed ? REASONS.notManaged : REASONS.noCredit)) : hidden,
     credit_note: g.finance ? (issued && managed ? show(true) : show(false, status === 'void' ? REASONS.void : REASONS.notManaged)) : hidden,
-    return_to_draft: g.voidInvoice ? (issued && status !== 'paid' && managed && noMoney && !pendingRequest ? show(true) : show(false, status === 'void' ? REASONS.void : status === 'paid' ? REASONS.settled : !managed ? REASONS.notManaged : pendingRequest ? REASONS.pendingRequest : REASONS.moneyLinked)) : hidden,
+    return_to_draft: g.voidInvoice ? (issued && status !== 'paid' && managed && noMoney && !pendingRequest && !creditLinked && !locked ? show(true) : show(false, status === 'void' ? REASONS.void : status === 'paid' ? REASONS.settled : !managed ? REASONS.notManaged : pendingRequest ? REASONS.pendingRequest : locked ? REASONS.locked : creditLinked ? REASONS.creditLinked : REASONS.moneyLinked)) : hidden,
     preview: g.read ? show(true) : hidden,
     note: g.notes ? show(true) : hidden,
     ledger: g.ledger ? show(true) : hidden,
@@ -109,7 +162,9 @@ export async function readInvoicePage(ctx: Ctx, id: string) {
   const notes = g.notes ? (await ctx.db.prepare(INVOICE_NOTES_SQL).bind(id).all<{ id: string; body: string; created_by: string; created_at: string }>()).results : null;
   // الشاتر: أحداث المستند من audit_log (بفلتر الكيان) + الملاحظات الداخلية، لمن عنده قراءة القيد.
   const activity = g.ledger ? (await readInvoiceActivity(ctx, id, 30)).events : null;
-  return { ...doc, actions, managed, pending_request: pendingRequest, payments, credit_notes: creditNotes, balances, notes, activity };
+  // الشاتر الموحّد: أحداث المستند + الملاحظات في تيار واحد مرتب بالأحدث. المحجوب كليًا لا يُعدّ ولا يظهر،
+  // والحد الأقصى 50 عنصر، والملاحظة تظهر بنصها لمن عنده billing.notes بس.
+  return { ...doc, actions, managed, pending_request: pendingRequest, payments, credit_notes: creditNotes, balances, notes, activity, chatter: chatterOf(activity, notes) };
 }
 
 /** ملاحظة داخلية على الفاتورة: صلاحية billing.notes مستقلة — مش لازم معاها أي صلاحية فلوس. append-only ومسجّلة في audit_log. */

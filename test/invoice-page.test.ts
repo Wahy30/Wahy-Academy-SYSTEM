@@ -106,3 +106,41 @@ it('audit: the entity filter is validated and never widens the owner-only ledger
   const r = await call(frt, 'GET', '/api/billing/ledger/audit?entity=invoices&entity_id=' + invoice_id, { role: 'owner' });
   expect(r.status).toBe(200);
 });
+
+it('صفحة المسودة: نفس شكل صفحة الفاتورة — مستند كامل + أهلية + شاتر، مش {draft, actions:{}} بس', async () => {
+  const phone = '+1202555' + String(1000 + ++seq), f = (await createCard(phone, { parent_name: 'Draft Parent' })).family.id, t = ulid(), c = ulid(), s = ulid();
+  await run("INSERT INTO teachers(id,name,gender,max_weekly_minutes,created_at,updated_at) VALUES(?1,'Fake T2','male',600,?2,?2)", t, at);
+  await run("INSERT INTO children(id,family_id,name,created_at,updated_at) VALUES(?1,?2,'Draft Child',?3,?3)", c, f, at);
+  await run("INSERT INTO subscriptions(id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,start_date,schedule_tz,created_at,updated_at) VALUES(?1,?2,?3,?4,'pkg_m30_w2',1000,'USD','2026-01-01','Africa/Cairo',?5,?5)", s, c, f, t, at);
+  const d = await createInvoiceDraft(ctx(), { family_id: f, period_start: '2026-01-01', period_end: '2026-02-01', due_date: '2026-01-05', currency: 'USD', discount: { mode: 'amount', value: 100 }, lines: [{ subscription_id: s, currency: 'USD', amount: 1000, discount: { mode: 'amount', value: 0 } }] } as never);
+  const r = await page(d.draft_id); expect(r.status).toBe(200);
+  const j = await r.json<Record<string, any>>();
+  expect(j.draft).toMatchObject({ status: 'draft', family_id: f, family_name: 'Draft Parent', currency: 'USD', subtotal: 1000, discount_total: 100, total: 900, returned: false });
+  expect(j.draft.lines).toEqual([expect.objectContaining({ amount: 1000, discount_amount: 0, package_key: 'm30_w2' })]);
+  expect(j.actions).toMatchObject({ edit_draft: { visible: true, allowed: true }, confirm_draft: { visible: true, allowed: true }, cancel_draft: { visible: true, allowed: true }, record_payment: { visible: false }, preview: { visible: false } });
+  expect(j.balances).toBeNull(); expect(j.payments).toBeNull(); expect(j.credit_notes).toBeNull();
+  expect(Array.isArray(j.chatter)).toBe(true);
+});
+
+it('الإرجاع لمسودة بيفحص الفترة المقفولة والإشعار الدائن والرصيد المطبّق، مش الدفعات بس', async () => {
+  const { invoice_id } = await fixture();
+  const before = await (await page(invoice_id, 'owner')).json<Record<string, any>>();
+  expect(before.actions.return_to_draft).toMatchObject({ visible: true, allowed: true });
+  await run("INSERT INTO period_locks(id,period,created_at,created_by) VALUES(?1,'2026-01',?2,'user:u_owner')", ulid(), at);
+  const locked = await (await page(invoice_id, 'owner')).json<Record<string, any>>();
+  expect(locked.actions.return_to_draft).toMatchObject({ visible: true, allowed: false, reason: 'الفترة المحاسبية مقفولة؛ لازم تتفتح الأول.' });
+});
+
+it('الساتر: الأحداث والملاحظات في تيار واحد بالأحدث، والملاحظة بتظهر بنصها', async () => {
+  const { invoice_id } = await fixture();
+  const posted = await call(frt, 'POST', '/api/billing/invoices/' + invoice_id + '/notes', { role: 'admin', body: { body: 'ملاحظة داخلية للتجربة' } });
+  expect(posted.status).toBe(200);
+  const j = await (await page(invoice_id)).json<Record<string, any>>();
+  expect(j.chatter[0]).toMatchObject({ kind: 'note', body: 'ملاحظة داخلية للتجربة' });
+  expect(j.chatter.some((x: { kind: string }) => x.kind === 'event')).toBe(true);
+  const ats = j.chatter.map((x: { at: string }) => x.at);
+  expect([...ats].sort().reverse()).toEqual(ats);
+  // غير المخوّل بالملاحظات لا يرى الملاحظة ولا تُعدّ
+  const sales = await page(invoice_id, 'sales');
+  expect(sales.status).toBe(403);
+});

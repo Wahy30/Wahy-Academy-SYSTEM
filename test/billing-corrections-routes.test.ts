@@ -84,6 +84,12 @@ describe('finance correction routes', () => {
     expect(typeof r.json.invoice.reference).toBe('string');
     expect(r.json.invoice.reference).not.toBe('غير متاح');
   });
+  it('المسار المباشر لإلغاء فاتورة صادرة ممنوع على السيرفر نفسه، مش مخفي في الواجهة بس', async () => {
+    const { id } = await invoice((await createCard('+12025550145')).family.id);
+    const r = await req('POST', '/billing/invoices/' + id + '/void', 'owner', { reason_code: 'correction' });
+    expect(r.status).toBe(409);
+    expect(String(r.json.error.message)).toContain('الإلغاء المباشر للفاتورة الصادرة مقفول');
+  });
   it('refund setup lists the other owner/admin and whether refunds are switched on', async () => {
     const off = await req('GET', '/billing/refund-setup', 'admin');
     expect(off.status).toBe(200);

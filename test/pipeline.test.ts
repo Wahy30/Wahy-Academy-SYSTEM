@@ -211,15 +211,26 @@ describe('subscribed_unpaid عمره ما يتحسب تحويل نهائي', () 
     expect(f.converted).toBe(1);
   });
 
-  it('مفيش استعلام في الكود بيحط subscribed_unpaid جنب paid كتحويل', async () => {
-    const files = import.meta.glob('../src/**/*.ts', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
-    expect(Object.keys(files).length).toBeGreaterThan(20);
-    const offenders = Object.entries(files)
-      .filter(([p]) => !p.endsWith('.test.ts'))
-      .filter(([, src]) => /subscribed_unpaid['"]?\s*,\s*['"]?paid|paid['"]?\s*,\s*['"]?subscribed_unpaid/.test(src.replace(/STAGE_KEYS[\s\S]*?\] as const/, '').replace(/FUNNEL_(?:ORDER|STAGES)[\s\S]*?\];/, '')))
-      .map(([p]) => p);
-    // القائمة الوحيدة اللي فيها الاتنين ورا بعض هي STAGE_KEYS نفسها (العقد) والـ CHECK في الـ migration.
-    expect(offenders.filter((p) => !p.includes('contracts/types.ts') && !p.includes('core/labels.ts'))).toEqual([]);
+  it('حارس دلالي: subscribed_unpaid عمره ما بيأثر على converted، وactive بيتحسب جوّه paid', async () => {
+    const from = new Date(Date.now() - 60_000).toISOString(), to = new Date(Date.now() + 60_000).toISOString();
+    const unpaid = await createCard('+12125550233'), payer = await createCard('+12125550234'), renewer = await createCard('+12125550235'), idle = await createCard('+12125550236');
+    for (const s of ['qualified', 'trial_booked', 'trial_attended', 'offer_sent', 'subscribed_unpaid']) await move(unpaid.family.id, s);
+    await move(payer.family.id, 'qualified');
+    const at = new Date().toISOString(), lastPaid = await token(payer.family.id), lastRenew = await token(renewer.family.id);
+    await env.DB.prepare(
+      `INSERT INTO stage_history (id, family_id, from_stage_key, to_stage_key, at, actor, prev_id, created_at, updated_at)
+       VALUES ('h_paid_sem', ?1, 'qualified', 'paid', ?2, 'handler:test', ?3, ?2, ?2)`,
+    ).bind(payer.family.id, at, lastPaid).run();
+    await env.DB.prepare(
+      `INSERT INTO stage_history (id, family_id, from_stage_key, to_stage_key, at, actor, prev_id, created_at, updated_at)
+       VALUES ('h_active_sem', ?1, 'new_conversation', 'active', ?2, 'handler:test', ?3, ?2, ?2)`,
+    ).bind(renewer.family.id, at, lastRenew).run();
+    const f = await funnelCounts(env.DB, from, to);
+    // التحويل = وصل paid أو active. المشتركة المستنية الدفع واللي لسه في الأول مش تحويل.
+    expect(f.converted).toBe(2);
+    expect(f.entered.subscribed_unpaid).toBe(1);
+    expect(f.entered.paid).toBe(1);
+    void idle;
   });
 
   it('النقل اليدوي لـ paid أو active مرفوض (بييجوا من الأحداث)', async () => {

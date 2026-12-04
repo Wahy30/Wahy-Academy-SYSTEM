@@ -614,3 +614,6 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .cp-chip[aria-pressed="true"] { background: var(--brand-soft); border-color: var(--brand); color: var(--brand-ink, #0f3d31); }
 .billing-cell { display: grid; gap: .1rem; }
 .billing-cell-actions { display: flex; flex-wrap: wrap; gap: .25rem; justify-content: flex-end; }
+/* QA: main table كانت overflow:hidden فبتخلي الجدول نفسه سكرول كونتينر، ورأس الليست الثابت كان بيلتصق
+   بالنسبة للجدول فبيظهر تحت الصف الأول. الليست لازم overflow:visible عشان الرأس يتثبت على الشاشة. */
+main table.lv-table { overflow: visible; }

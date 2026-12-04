@@ -12,8 +12,12 @@ import { ScheduleEditor } from './ScheduleEditor';
 import { CapacityOverride, CapacityWarning } from './CapacityWarning';
 import { useBookingMutation } from './SubscriptionActions';
 import type { BookingCapacity, BookingDraft, Subscription, SubscriptionLabels } from './types';
-export function SubscriptionForm({me,old,labels,onCancel,onSaved}:{me:Me;old?:Subscription;labels:SubscriptionLabels;onCancel:()=>void;onSaved:(s:Subscription,capacity?:BookingCapacity)=>void}){
-  const [draft,setDraft]=useState(()=>bookingDraft(old)),[invalid,setInvalid]=useState(false);
+export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef}:{me:Me;old?:Subscription;labels:SubscriptionLabels;onCancel:()=>void;onSaved:(s:Subscription,capacity?:BookingCapacity)=>void;onDirty?:(dirty:boolean)=>void;saveRef?:{current:(()=>Promise<boolean>)|null}}){
+  const [draft,setDraft]=useState(()=>bookingDraft(old)),[invalid,setInvalid]=useState(false),[initial]=useState(()=>JSON.stringify(bookingDraft(old)));
+  // B8-03: العلم يطلع للأب؛ تعديل المنطقة الزمنية التلقائي من الأسرة مش بيعدّ تغيير لوحده (الأسرة نفسها تغيير).
+  const dirty=JSON.stringify(draft)!==initial;
+  useEffect(()=>{onDirty?.(dirty);},[dirty]);
+  useEffect(()=>()=>onDirty?.(false),[]);
   const allowed=old?canChangeSubscription(me,old):canBookSubscription(me);
   const families=useResource(allowed&&draft.family_id?draft.family_id:null,s=>bookingFamily(me,draft.family_id,s));
   const teachers=useResource(allowed?'booking-teachers':null,s=>bookingTeachers(me,s));
@@ -26,7 +30,9 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved}:{me:Me;old?:Su
   // توقيت الأسرة هو الافتراضي لما التوقيت يكون فاضي (الزرار القديم لسه موجود للتغيير)
   useEffect(()=>{if(!old&&family?.timezone&&draft.tz==='')setDraft(d=>d.tz===''?{...d,tz:family.timezone!}:d);},[old,family?.timezone,draft.tz]);
   const plan=family&&teacher&&pkg?bookingPlan(draft,family,teacher,pkg,canOverrideCapacity(me),old):null;
-  async function submit(e:FormEvent){e.preventDefault();if(!allowed||!plan||!family||!teacher||!pkg||capacity.resource.status!=='ready'){setInvalid(true);return;}setInvalid(false);const result=await mutation.run(draft,family,teacher,pkg,old);if(result)onSaved(result.subscription,result.capacity);}
+  async function doSave():Promise<boolean>{if(!allowed||!plan||!family||!teacher||!pkg||capacity.resource.status!=='ready'){setInvalid(true);return false;}setInvalid(false);const result=await mutation.run(draft,family,teacher,pkg,old);if(result){onSaved(result.subscription,result.capacity);return true;}return false;}
+  async function submit(e:FormEvent){e.preventDefault();await doSave();}
+  if(saveRef)saveRef.current=doSave;
   async function review(){const result=await mutation.review();if(result)onSaved(result);}
   if(!allowed)return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
   const locked=mutation.locked;

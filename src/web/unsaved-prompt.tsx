@@ -1,0 +1,16 @@
+import { useEffect, useRef } from 'react';
+/** B8-03 / B8-14: سؤال التغييرات غير المحفوظة قبل الانتقال بين التابات. بدون تغيير الانتقال حر. */
+export const UNSAVED_QUESTION = 'في تغييرات لسه ما اتحفظتش. تحفظها قبل ما تنتقل؟';
+export function UnsavedPrompt({ busy = false, canSave = true, saveNote, onSave, onDiscard, onStay }: { busy?: boolean; canSave?: boolean; saveNote?: string; onSave: () => void; onDiscard: () => void; onStay: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { ref.current?.focus(); }, []);
+  return <div ref={ref} tabIndex={-1} className="card unsaved-prompt" role="alertdialog" aria-label="تغييرات غير محفوظة">
+    <p>{UNSAVED_QUESTION}</p>
+    {!canSave && saveNote && <p className="hint">{saveNote}</p>}
+    <div className="screen-actions">
+      {canSave && <button type="button" className="primary-action" disabled={busy} onClick={onSave}>حفظ وانتقال</button>}
+      <button type="button" disabled={busy} onClick={onDiscard}>انتقال من غير حفظ</button>
+      <button type="button" className="link" disabled={busy} onClick={onStay}>فضل هنا</button>
+    </div>
+  </div>;
+}

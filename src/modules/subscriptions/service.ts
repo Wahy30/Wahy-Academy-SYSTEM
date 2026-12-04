@@ -235,6 +235,12 @@ export async function listLessons(ctx: Ctx, q: Record<string, string | undefined
     if (!isIsoDate(v)) fail(`${k} must be YYYY-MM-DD (Cairo)`);
     where.push(`starts_at ${op} ?`), params.push(zonedToUtc(v, '00:00', CAIRO_TZ).toISOString());
   }
+  // صفحات بمؤشر (starts_at,id) بنفس ترتيب القايمة: after=<ISO starts_at>|<id>. من غيره السلوك زي ما كان.
+  if (q.after !== undefined) {
+    const m = /^(\d{4}-\d\d-\d\dT[\d:.]+Z)\|([A-Za-z0-9_-]{1,64})$/.exec(q.after);
+    if (!m) fail('after must be <starts_at>|<id>');
+    where.push('(starts_at > ? OR (starts_at = ? AND id > ?))'), params.push(m![1], m![1], m![2]);
+  }
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   const limit = parseLimit(q.limit, 100, LIST_LIMIT_MAX);
   const { results } = await ctx.db.prepare(`SELECT * FROM lessons WHERE ${where.join(' AND ')} ORDER BY starts_at, id LIMIT ?`).bind(...params, limit).all<LessonRow>();

@@ -1,4 +1,5 @@
 // Same-origin /api; the HttpOnly session cookie is never read by the client.
+import { clearResourceCache } from './resource-cache';
 import { API_ERROR_CODES, type ApiErrorCode } from '../contracts/api';
 import { reasonText } from './error-text';
 
@@ -39,7 +40,7 @@ export class RequestError extends Error {
 }
 let sessionGeneration = 0;
 const expiredListeners = new Set<() => void>();
-export function advanceApiSession() { sessionGeneration++; }
+export function advanceApiSession() { sessionGeneration++; clearResourceCache(); }
 export const apiSessionGeneration = () => sessionGeneration;
 export function onSessionExpired(listener: () => void) { expiredListeners.add(listener); return () => { expiredListeners.delete(listener); }; }
 

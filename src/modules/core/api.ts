@@ -167,6 +167,15 @@ export const usersReset2fa: RouteHandler = async (c) => {
 // ---------- الأسماء المعروضة ----------
 /** GET /api/settings/labels/:catalog — account.self (أي حد داخل محتاج الأسماء عشان العرض). */
 export const labelsGet: RouteHandler = async (c) => c.json({ labels: await getLabels(c.env.DB, c.req.param('catalog')!) });
+/** GET /api/settings/labels?catalogs=a,b,c — account.self. نفس نتيجة labelsGet لكل كتالوج، في طلب واحد (الشاشات بتطلب 6 كتالوجات مع بعض). */
+export const labelsBatch: RouteHandler = async (c) => {
+  const q = c.req.queries();
+  if (Object.keys(q).some((k) => k !== 'catalogs' || q[k]?.length !== 1)) throw new ApiError('validation', 'invalid query parameters', 'field_unknown', 'catalogs');
+  const names = [...new Set((c.req.query('catalogs') ?? '').split(',').filter(Boolean))];
+  if (names.length < 1 || names.length > 20) throw new ApiError('validation', 'expected 1-20 catalogs', 'field_invalid_format', 'catalogs');
+  const lists = await Promise.all(names.map((n) => getLabels(c.env.DB, n)));
+  return c.json({ catalogs: Object.fromEntries(names.map((n, i) => [n, lists[i]])) });
+};
 /** PATCH /api/settings/labels/:catalog/:key — settings.manage. */
 export const labelsSet: RouteHandler = async (c) =>
   c.json({ label: await setLabel(c.env.DB, c.var.tx, c.req.param('catalog')!, c.req.param('key')!, await body(c), new Date()) });

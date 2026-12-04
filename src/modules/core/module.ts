@@ -59,6 +59,7 @@ export const def: ModuleDef = {
     { method: 'POST', path: '/users/:id/password-reset-code', handler: 'usersIssueResetCode', permission: 'users.manage' },
     { method: 'POST', path: '/users/:id/2fa/reset', handler: 'usersReset2fa', permission: 'users.manage' },
     // الأسماء المعروضة (المفاتيح ثابتة في الكود)
+    { method: 'GET', path: '/settings/labels', handler: 'labelsBatch', permission: 'account.self' },
     { method: 'GET', path: '/settings/labels/:catalog', handler: 'labelsGet', permission: 'account.self' },
     { method: 'PATCH', path: '/settings/labels/:catalog/:key', handler: 'labelsSet', permission: 'settings.manage' },
     { method: 'GET', path: '/settings/config', handler: 'configList', permission: 'settings.manage' },

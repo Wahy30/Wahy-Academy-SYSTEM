@@ -18,7 +18,7 @@ function takeToken(): string | null {
 }
 type Branding = { name: string; name_en: string; logo_url: string };
 function useBranding(): Branding { // اللوجو والاسم من بيانات الأكاديمية في الإعدادات — نفس مصدر الفاتورة (الافتراضي الشعار الشفاف /logo.png)
-  const [b, setB] = useState<Branding>({ name: '', name_en: '', logo_url: '/logo.png' });
+  const [b, setB] = useState<Branding>({ name: '', name_en: '', logo_url: '/logo-96.png' });
   useEffect(() => {
     const ac = new AbortController();
     fetch('/api/portal/branding', { credentials: 'same-origin', cache: 'no-store', signal: ac.signal })

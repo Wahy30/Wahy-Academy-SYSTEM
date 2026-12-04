@@ -498,6 +498,14 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .shell-user-btn .who small { color: #cfe3dd; font-size: .7rem; }
 .shell-user-menu { inset-inline-start: auto; inset-inline-end: 0; }
 
+/* شريط أودو 19 (خلف ?owl=1): النافبار المنقول هو الشريط نفسه على لون البراند،
+   ومن غير الخلفية الداكنة القديمة عشان المسار (control-panel) يبقى تحته على طول */
+.shell-bar.odoo-shell { background: transparent; padding: 0; gap: 0; align-items: stretch; height: auto; }
+.shell-bar.odoo-shell .odoo-navbar-host { flex: 1; min-width: 0; }
+.shell-bar.odoo-shell .shell-trailing { background: var(--brand); padding-inline: 10px; }
+.shell-bar.odoo-shell .shell-user-menu { z-index: 60; }
+.odoo-navbar-host .o_main_navbar { border-radius: 0; }
+
 /* شريط التحكم: صف المسار 44px + صف البحث والفلاتر والندّافة 44px = 88px، ونفس حشو المحتوى */
 .control-panel { position: sticky; top: var(--shell-bar-h); z-index: 25; background: var(--surface); border-bottom: 1px solid var(--border); padding: 5px 16px; }
 .cp-top { display: flex; align-items: center; gap: 1rem; min-height: 30px; }

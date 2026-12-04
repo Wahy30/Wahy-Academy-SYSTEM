@@ -48,10 +48,11 @@ export function ShellBar({ me, page, args, onNavigate, onLogout }: { me: Me; pag
     on(); mq.addEventListener('change', on);
     return () => mq.removeEventListener('change', on);
   }, []);
-  return <header className="shell-bar" ref={bar}>
-    <button type="button" className="shell-home" aria-label="الرئيسية" title="الرئيسية" onClick={() => onNavigate('home')}><Icon name="home" size={19} /></button>
+  // شريط أودو الجديد: هو الشريط نفسه، فمفيش خلفية داكنة ولا أيقونة بيت ولا اسم قسم فوقه
+  return <header className={owlBar ? 'shell-bar odoo-shell' : 'shell-bar'} ref={bar}>
+    {owlBar ? null : <button type="button" className="shell-home" aria-label="الرئيسية" title="الرئيسية" onClick={() => onNavigate('home')}><Icon name="home" size={19} /></button>}
     {/* صفحة الأقسام (#/launcher) مالهاش تابات أقسام ولا اسم قسم فوقها (طلب أحمد 4 ديسمبر) */}
-    {page !== 'launcher' && <span className="shell-section-name">{section.label}</span>}
+    {page !== 'launcher' && !owlBar && <span className="shell-section-name">{section.label}</span>}
     {page === 'launcher' ? null : owlBar
       ? <OdooNavbarBoundary fallback={navFallback}>
           <Suspense fallback={navFallback}><OdooNavbar menus={menus} isSmall={isSmall} onSelect={m => { if (m.page) onNavigate(m.page, m.args); }} /></Suspense>

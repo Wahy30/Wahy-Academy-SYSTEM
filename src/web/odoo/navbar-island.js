@@ -1,5 +1,7 @@
 // جزيرة أودو (Owl 2) — ملفنا: بيركّب مكوّن NavBar المنقول من أودو 19 جوه React.
 // المكوّن نفسه من odoo/odoo 19.0 (LGPL-3.0) ومش بنعدّل فيه؛ اللي هنا هو طبقة التوصيل بس.
+// الستايل بييجي مع نفس الشنك: مش بيتحمّل غير لما الجزيرة تتحمّل
+import '../../odoo-ported/odoo-base.scss';
 import { EventBus, mount } from '@odoo/owl';
 import { inlineTemplates } from '../../odoo-ported/inline-templates.js';
 import navbarTpl from '../../odoo-ported/web/webclient/navbar/navbar.xml';

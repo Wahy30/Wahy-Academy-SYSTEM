@@ -59,7 +59,7 @@ export const def: ModuleDef = {
     { method: 'POST', path: '/families/:id/anonymize', handler: 'anonymize', permission: 'families.anonymize' },
   ],
   tables: [
-    'families', 'family_contacts', 'children', 'qualification_answers', 'family_objections',
+    'families', 'family_contacts', 'family_stage_events', 'children', 'qualification_answers', 'family_objections',
     'ads_attribution', 'preapproved_map', 'referrals', 'referral_asks', 'testimonial_consents', 'import_family_rows', 'import_child_rows', 'old_chat_batches', 'old_chats', 'opt_out_suppression',
   ],
   emits: ['family.created', 'family.updated', 'family.merged', 'family.anonymized', 'whatsapp.familyResolved', 'consent.testimonialGiven', 'consent.testimonialWithdrawn', 'families.optOutSuppressionBackfilled'],

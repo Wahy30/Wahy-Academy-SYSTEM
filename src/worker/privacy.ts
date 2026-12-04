@@ -113,6 +113,11 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
       'out_of_market', 'contact_opt_out', 'contact_opt_out_at', 'ads_opt_out', 'ads_opt_out_at', 'portal_auth_version', 'merged_into_id', 'anonymized_at',
     ],
   },
+  family_stage_events: {
+    owner: 'families',
+    personal: {},
+    other: ['id', 'created_at', 'created_by', 'family_id', 'stage_key', 'event_date', 'source', 'external_id'],
+  },
   family_contacts: {
     owner: 'families',
     personal: { phone_e164: N },

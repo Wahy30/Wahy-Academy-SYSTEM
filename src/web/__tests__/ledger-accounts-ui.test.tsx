@@ -47,4 +47,26 @@ describe('ledger accounts screen', () => {
     await act(async () => { setValue('النقدية'); search.dispatchEvent(new Event('input', { bubbles: true })); });
     expect(host.querySelector('tbody')!.textContent).toContain('1010');
   });
+
+  it('بند ٦ و٧: المسافة بتتشال من خانة الرقم، والزر بيفضل مقفول بسبب مكتوب', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json({ accounts: [acct] })));
+    await act(async () => root.render(<LedgerAccounts me={me('owner')} />));
+    const numIn = host.querySelector('input[inputmode="numeric"]') as HTMLInputElement;
+    const codeIn = [...host.querySelectorAll('input[dir="ltr"]')][1] as HTMLInputElement;
+    const nameIn = host.querySelector('input[maxlength="120"]') as HTMLInputElement;
+    const set = (el: HTMLInputElement, v: string) => { Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); };
+    const addBtn = () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'إضافة') as HTMLButtonElement;
+    expect(addBtn().disabled).toBe(true);
+    expect(host.textContent).toContain('الكود الداخلي لازم حروف إنجليزي صغيرة');
+    await act(async () => set(codeIn, 'wallet_test'));
+    expect(host.textContent).toContain('الرقم لازم ٤ أرقام إنجليزي بالظبط.');
+    await act(async () => set(numIn, '2040 '));
+    expect(numIn.value).toBe('2040');
+    await act(async () => set(nameIn, 'محفظة تجريبية'));
+    expect(addBtn().disabled).toBe(false);
+    expect(host.textContent).not.toContain('الزر مقفول');
+    await act(async () => set(numIn, '204'));
+    expect(addBtn().disabled).toBe(true);
+    expect(host.textContent).toContain('الرقم لازم ٤ أرقام إنجليزي بالظبط.');
+  });
 });

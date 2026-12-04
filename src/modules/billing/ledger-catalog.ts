@@ -43,7 +43,8 @@ export async function updateLedgerAccount(ctx:Ctx,input:unknown){
 }
 /** رقم الحساب المحاسبي: ٤ أرقام على الأقل، أرقام لاتينية بس، ومفيش تكرار (قرار 5:43 ص). */
 function accountNumber(v:unknown){
-  if(typeof v!=='string'||!/^[0-9]{4,10}$/.test(v))throw new ApiError('validation','رقم الحساب المحاسبي مطلوب: من ٤ لـ١٠ أرقام.');
+  // بند ٦: ٤ أرقام إنجليزي بالظبط، من غير trim صامت: أي مسافة أو حرف بيترفض برسالة.
+  if(typeof v!=='string'||!/^[0-9]{4}$/.test(v))throw new ApiError('validation','رقم الحساب المحاسبي لازم ٤ أرقام إنجليزي بالظبط (مثال 1110)، من غير مسافات.');
   return v;
 }
 function stageVersion(ctx:Ctx,id:string,version:number,name:string,accountId:string,active:number){

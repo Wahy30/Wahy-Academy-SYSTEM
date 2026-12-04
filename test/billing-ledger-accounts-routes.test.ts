@@ -33,6 +33,17 @@ describe('ledger account catalog routes', () => {
     expect(after).toMatchObject({ label: 'محفظة فودافون كاش', active: false });
     expect((await upd({ label: 'x', active: false, expected_updated_at: row.updated_at })).status).toBe(409);
   });
+  it('بند ٦: رقم الحساب ٤ أرقام إنجليزي بالظبط، وأي مسافة أو حرف أو طول مختلف بيترفض من غير trim صامت', async () => {
+    const post = (number: unknown) => req('POST', '/billing/ledger/accounts', 'owner', { code: 'wallet_trim_' + String(++n), label: 'محفظة تجريبية', account_type: 'asset', active: true, number });
+    const spaced = await post('2040 ');
+    expect(spaced.status).toBe(400);
+    expect(String(spaced.json.error?.message ?? spaced.json.message ?? '')).toContain('٤ أرقام');
+    expect((await post(' 2040')).status).toBe(400);
+    expect((await post('20400')).status).toBe(400);
+    expect((await post('204')).status).toBe(400);
+    expect((await post('٢٠٤٠')).status).toBe(400);
+    expect((await post(2040)).status).toBe(400);
+  });
 });
 
 describe('0144: الأسماء عربي في البيانات نفسها', () => {

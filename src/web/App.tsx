@@ -7,6 +7,27 @@ import { dropAllLocalDrafts } from './local-drafts';
 import { pageLabel } from './Navigation';
 import { ShellBar } from './shell/ShellBar';
 import { PanelHost } from './shell/ControlPanel';
+import AppLauncher, { type LauncherSection } from './AppLauncher';
+import { SECTIONS, visibleItems } from './shell/sections';
+// الرئيسية (App Launcher): ست أيقونات بالترتيب المتفق عليه، مفلترة بالصلاحية، والداشبورد آخر واحدة
+const LAUNCHER_ORDER: { key: 'sales' | 'accounts' | 'education' | 'reports' | 'settings' | 'dashboard'; icon: string; glyph: string; href: string }[] = [
+  { key: 'sales', icon: 'sales', glyph: 'user', href: '#/families' },
+  { key: 'accounts', icon: 'accounting', glyph: 'wallet', href: '#/billing' },
+  { key: 'education', icon: 'education', glyph: 'userCog', href: '#/teachers' },
+  { key: 'reports', icon: 'reports', glyph: 'pulse', href: '#/reports' },
+  { key: 'settings', icon: 'settings', glyph: 'gear', href: '#/settings' },
+  { key: 'dashboard', icon: 'dashboard', glyph: 'home', href: '#/home' },
+];
+function launcherSections(me: Me): LauncherSection[] {
+  const out: LauncherSection[] = [];
+  for (const item of LAUNCHER_ORDER) {
+    const section = SECTIONS.find(s => s.key === item.key);
+    if (!section) continue;
+    if (item.key !== 'dashboard' && !canOpenPage(me, section.home)) continue;
+    out.push({ id: item.key, label: section.label, iconSrc: '/launcher-icons/' + item.icon + '.png', href: item.href, iconName: item.glyph });
+  }
+  return out;
+}
 import { Home } from './Home';
 import { Login, takeResetLink, type ResetLink } from '../modules/core/ui/Login';
 import { Users } from '../modules/core/ui/Users';
@@ -49,6 +70,7 @@ const SystemHealth = lazy(() => import('../modules/reports/ui/SystemHealth').the
 export type { PageArgs } from './hash-route';
 function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor, navigate, args = {} }: { page: Page; me: Me; refresh: () => void; familyId?: string; openFamily: (id: string) => void; openDraftEditor: (familyId: string, draftId?: string) => void; navigate: (page: Page, args?: PageArgs) => void; args?: PageArgs }) {
   switch (page) {
+    case 'launcher': return <AppLauncher sections={launcherSections(me)} />;
     case 'home': return <Home me={me} onNavigate={navigate} />;
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     case 'decisionMetrics': return <><DecisionMetrics /><WeeklySummary /></>;
@@ -90,7 +112,7 @@ function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor,
 function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; logout: () => void }) {
   // H1 + قرار أحمد 4 Dec 2026: صفحة ممنوعة على الدور مابتترميش للرئيسية بصمت — بنسيب المسار زي ما هو
   // والريندر بيطلّع رسالة ثابتة تقول إيه اللي حصل ومين صاحب القرار. الرابط بيفضل زي ما المستخدم فتحه.
-  const guarded = (r: RouteState | null): RouteState => r ?? { page: 'home', args: {} };
+  const guarded = (r: RouteState | null): RouteState => r ?? { page: 'launcher', args: {} };
   const [route, setRoute] = useState<RouteState>(() => {
     if ((isDriveReturn() || isGmailReturn()) && canOpenPage(me, 'settings')) return { page: 'settings', args: {} }; // رجوع OAuth له أولوية
     return guarded(parseHash(window.location.hash)); // الريفرش بيرجع لنفس الشاشة
@@ -108,8 +130,8 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
       const st = window.history.state as { who?: unknown } | null;
       // D-ADD-01: تنقّل الهاش في نفس المستند بيعمل مدخل جديد بـ state فاضي — ده تنقّل المستخدم نفسه، مش مدخل حد تاني.
       if (st && st.who !== undefined && st.who !== me.user.id) { // M4/C1: رجوع لمدخل مستخدم سابق ← الرئيسية، ممنوع يوصل لشاشة المستخدم السابق
-        window.history.replaceState({ who: me.user.id }, '', '#/');
-        setRoute({ page: 'home', args: {} });
+        window.history.replaceState({ who: me.user.id }, '', '#/launcher');
+        setRoute({ page: 'launcher', args: {} });
         return;
       }
       window.history.replaceState({ who: me.user.id }, '', window.location.href);

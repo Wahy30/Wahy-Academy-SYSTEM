@@ -8,6 +8,7 @@ export const ledgerUiGrant = (me: Me): boolean => (me.user.role==='owner'||me.us
 export const expenseUiGrant = ledgerUiGrant;
 export const manualAdUiGrant = (me: Me): boolean => ledgerUiGrant(me)&&me.user.role==='owner'&&permissionScope(me,'adSpend.manage')==='all'&&permissionScope(me,'adSpend.read')==='all';
 export const PAGES = [
+  { key: 'launcher', label: 'الأقسام' },
   { key: 'home', label: 'الرئيسية' }, // القسم اسمه «الداشبورد» — العنصر «الرئيسية» عشان مفيش تكرار (QA جيميناي)
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   { key: 'decisionMetrics', label: 'لوحة القرارات' },
@@ -48,6 +49,7 @@ export type Page = (typeof PAGES)[number]['key'];
 export function canOpenPage(me: Me, page: Page): boolean {
   switch (page) {
     case 'home': return true;
+    case 'launcher': return true;
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     case 'decisionMetrics': return (me.user.role === 'owner' || me.user.role === 'admin') && permissionScope(me, 'reports.read') === 'all' && permissionScope(me, 'billing.read') === 'all' && permissionScope(me, 'adSpend.read') === 'all';
     case 'reports': return permissionScope(me, 'reports.read') === 'all';

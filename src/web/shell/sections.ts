@@ -9,7 +9,8 @@ export type MenuItem = { label: string; page: Page; args?: PageArgs };
 export type Section = { key: SectionKey; label: string; home: Page; items: MenuItem[]; settings?: MenuItem };
 
 export const SECTIONS: Section[] = [
-  { key: 'dashboard', label: 'الداشبورد', home: 'home', items: [{ label: 'الرئيسية', page: 'home' }] },
+  // الرئيسية = أيقونة البيت بس: مفيش تاب ولا عنوان جنب اسم القسم (قرار أحمد 4 ديسمبر)
+  { key: 'dashboard', label: 'الداشبورد', home: 'home', items: [] },
   {
     key: 'sales', label: 'المبيعات والعملاء', home: 'families', items: [
       { label: 'الأسر والعملاء', page: 'families' },

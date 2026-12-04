@@ -1,3 +1,4 @@
+import { REASON_TEXT } from '../src/shared/reason-text';
 // Return-to-draft endpoint (queue item 1) + 0136 audit reason column/backfill. Fictional fixtures only.
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -65,10 +66,11 @@ describe('POST /billing/invoices/:id/return-to-draft', () => {
   it('two concurrent calls: one wins or replays, the loser never leaks an English conflict message', async () => {
     const { invoice_id } = await confirmedInvoice();
     const [a, b] = await Promise.all([ret(invoice_id, 'owner', { reason: REASON }), ret(invoice_id, 'owner', { reason: REASON })]);
-    const bodies = await Promise.all([a, b].map(async (r) => ({ status: r.status, json: (await r.json()) as { error?: { message: string }; replay?: boolean } })));
+    const bodies = await Promise.all([a, b].map(async (r) => ({ status: r.status, json: (await r.json()) as { error?: { message: string; reason?: string }; replay?: boolean } })));
     expect(bodies.some((x) => x.status === 200)).toBe(true);
     for (const x of bodies) {
-      if (x.status === 409) expect(x.json.error?.message ?? '').toContain('نفس اللحظة');
+      // قرار أحمد 4 Dec 2026: الرسالة = نص السبب العربي من المصدر الواحد (مش نص داخلي إنجليزي).
+      if (x.status === 409) expect(x.json.error?.reason).toBe('record_changed');
       expect(JSON.stringify(x.json)).not.toMatch(/confirmed draft unavailable|record changed since you loaded it|invoice draft conflicts with existing records/);
     }
   });
@@ -81,7 +83,8 @@ describe('POST /billing/invoices/:id/return-to-draft', () => {
     const res = await ret(draft, 'owner', { reason: REASON });
     expect(res.status).toBe(409);
     const msg = ((await res.json()) as { error: { message: string } }).error.message;
-    expect(msg).toContain('لسه مسودة'); expect(msg).toContain('شاشة الإصدار');
+    expect(msg).toBe(REASON_TEXT.invalid_state); // نص السبب العربي من المصدر الواحد
+    expect(msg).toContain('حمّل الصفحة');
   });
   it('an anonymized family gets the Arabic anonymized message instead of the generic unavailable one', async () => {
     const { f, invoice_id } = await confirmedInvoice();
@@ -99,7 +102,7 @@ describe('POST /billing/invoices/:id/return-to-draft', () => {
     expect(second).toMatchObject({ draft_id: first.draft_id, replay: true });
     expect((await auditRows(invoice_id)).filter(a => a.action === 'return_to_draft')).toHaveLength(1);
   });
-  it('a re-issued replacement shows the original invoice reference (root chain at read time)', async () => {
+  it('a re-issued replacement gets its own new number while the original keeps its own', async () => {
     const { invoice_id } = await confirmedInvoice();
     const r = await ok<{ draft_id: string }>(ret(invoice_id, 'owner', { reason: REASON }));
     const reissued = await ok<{ invoice_id: string }>(http('POST', '/billing/invoice-drafts/' + r.draft_id + '/confirm', { role: 'owner', body: {} }));
@@ -107,7 +110,9 @@ describe('POST /billing/invoices/:id/return-to-draft', () => {
     const doc = await ok<{ reference?: string }>(http('GET', '/billing/invoices/' + reissued.invoice_id + '/document', { role: 'owner' }));
     expect(doc.reference).toMatch(/^INV\/\d{4}\/\d{5}$/); // تسلسلي مخزن بصيغة 0140، مش مشتق من المعرف (رِلي المنسق 8:03 م)
     const original = await ok<{ reference?: string }>(http('GET', '/billing/invoices/' + invoice_id + '/document', { role: 'owner' }));
-    expect(original.reference).toBe(doc.reference); // السلسلة كلها رقم واحد
+    // قرار محاسبي 4 Dec 2026: البديلة رقم جديد، والأصل بيفضل برقمه كمرجع للنسخة الملغاة.
+    expect(original.reference).toMatch(/^INV\/\d{4}\/\d{5}$/);
+    expect(original.reference).not.toBe(doc.reference);
   });
   it('a recorded payment allocation blocks the return with the Arabic guard', async () => {
     const { f, invoice_id } = await confirmedInvoice();

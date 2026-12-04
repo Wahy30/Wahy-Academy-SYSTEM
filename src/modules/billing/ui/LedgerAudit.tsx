@@ -53,7 +53,8 @@ export function describeEvent(e: AuditEvent): string {
     const head = invoiceHead(e, 'فاتورة');
     if (e.action === 'void') return `${head}: اتلغت.${reasonPart(e)}`;
     if (e.action === 'return_to_draft') return `${head}: رجعت لمسودة.${reasonPart(e)}`;
-    if (e.action === 'reissue') return `${head}: اتعملت مسودة بديلة بتحمل نفس الرقم.${reasonPart(e)}`;
+    // قرار محاسبي 4 Dec 2026: البديلة بقت تاخد رقم جديد، والأصل بيفضل برقمه كمرجع للنسخة الملغاة.
+    if (e.action === 'reissue') return `${head}: اتعملت مسودة بديلة برقم جديد، والأصل محفوظ برقمه كمرجع للنسخة الملغاة.${reasonPart(e)}`;
     if (e.action === 'create') return `${head}: اتصدرت.`;
     if (e.action === 'payment_reversal') return `${head}: اتعكست دفعة.${statusTransition(e)}`;
     if (e.action === 'credit_note') return `${head}: اتعمل إشعار دائن.${statusTransition(e)}`;

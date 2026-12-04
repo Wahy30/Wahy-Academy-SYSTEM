@@ -1,4 +1,5 @@
-// 0137: المرجع المخزن — رقم واحد في كل الشاشات (قايمة/مستند/مسودة)، والرجوع لمسودة وإعادة الإصدار بيحافظوا عليه. بيانات وهمية.
+// 0137: المرجع المخزن — رقم واحد في كل الشاشات (قايمة/مستند/مسودة). قرار محاسبي 4 Dec 2026: إعادة الإصدار بعد الإرجاع
+// لمسودة بتاخد رقم جديد من المسلسل، والأصلية بتفضل مسودة ملغاة برقمها القديم. بيانات وهمية.
 import { env } from 'cloudflare:test';
 import { expect,it } from 'vitest';
 import type { Principal } from '../src/contracts/api';
@@ -46,35 +47,42 @@ it('first issue stores its own reference once; document and list read the same v
   expect(row.reference).toBe(ref1);expect(row.origin_invoice_id??inv.invoice_id).toBe(inv.invoice_id); // أول إصدار: أول فاتورة مؤكدة في سلسلته هي نفسه — الزر بيظهر بس لما تختلف
 });
 
-it('return-to-draft and reissue keep the original number on the draft, the list and both documents',async()=>{
+it('return-to-draft then reissue: the replacement gets a new number, the original keeps its own as a cancelled reference',async()=>{
   const b=await fixture(),d=await createInvoiceDraft(ctx(),b as never),inv=await confirmInvoiceDraft(ctx(),{draft_id:d.draft_id});
   const ref=await storedRef(inv.invoice_id);
   const ret=await returnInvoiceToDraft(ctx(),correction(d.draft_id));expect(ret.invoice_id).toBe(inv.invoice_id);
-  // المسودة البديلة بتحمل مرجع الأصلية (مخزن، مش محسوب)
-  expect(await one<{reference:string|null}>('SELECT reference FROM invoice_drafts WHERE id=?1',ret.draft_id!)).toMatchObject({reference:ref});
+  // قرار 4 Dec 2026: المسودة البديلة بتبدأ **بلا رقم** — الرقم بيتخصّص وقت الإصدار من المسلسل.
+  expect(await one<{reference:string|null}>('SELECT reference FROM invoice_drafts WHERE id=?1',ret.draft_id!)).toMatchObject({reference:null});
   const drow=(await drafts()).find(r=>r.id===ret.draft_id)!;
-  expect(drow).toMatchObject({reference:ref,returned:true,origin_invoice_id:inv.invoice_id});
-  expect((await doc(ret.draft_id!) as never as {draft:{reference:string}}).draft.reference).toBe(ref);
-  // الأصلية الملغاة بتتخبى من القايمة طالما في حامل حي — بس مستندها لسه متاح بالفتح المباشر
+  expect(drow).toMatchObject({reference:null,returned:true,origin_invoice_id:inv.invoice_id}); // البديلة بتشاور على الأصل
+  expect((await doc(ret.draft_id!) as never as {draft:{reference:string|null}}).draft.reference).toBeNull();
+  // الأصلية الملغاة بتتخبى من القايمة طالما في حامل حي — بس مستندها لسه متاح برقمه القديم
   expect((await list()).some(r=>r.id===inv.invoice_id)).toBe(false);
   expect((await doc(inv.invoice_id) as never as {reference:string}).reference).toBe(ref);
-  // حدث reissue على الفاتورة الأصلية بيربطها بالمسودة البديلة (سجل التغييرات، رِلي المنسق 7:13 م)
+  // حدث reissue على الأصلية بيربطها بالمسودة البديلة وبيسجّل رقم الأصل (مرجع النسخة الملغاة)
   const reissue=await one<{action:string;after_json:string}>("SELECT action,after_json FROM audit_log WHERE entity='invoices' AND entity_id=?1 AND action='reissue'",inv.invoice_id);
   expect(reissue).not.toBeNull();expect(JSON.parse(reissue!.after_json)).toMatchObject({draft_id:ret.draft_id,reference:ref});
-  // إعادة الإصدار: فاتورة جديدة بنفس الرقم في التخزين والمستند والقايمة، والقايمة بتوصّل للأصلية
+  // الإصدار الجديد: رقم مختلف، والمسلسل زاد واحد بالظبط، والأصل فاضل برقمه وحالته ملغاة
   const inv2=await confirmInvoiceDraft(ctx(),{draft_id:ret.draft_id!});expect(inv2.invoice_id).not.toBe(inv.invoice_id);
-  expect(await one<{reference:string|null}>('SELECT reference FROM invoices WHERE id=?1',inv2.invoice_id)).toMatchObject({reference:ref});
-  expect((await doc(inv2.invoice_id) as never as {reference:string}).reference).toBe(ref);
+  const ref2=await storedRef(inv2.invoice_id);
+  expect(ref2).toMatch(SEQ);expect(ref2).not.toBe(ref);
+  expect(Number(ref2.slice(-5))).toBe(Number(ref.slice(-5))+1);
+  expect((await doc(inv2.invoice_id) as never as {reference:string}).reference).toBe(ref2);
+  expect(await storedRef(inv.invoice_id)).toBe(ref);
+  expect((await one<{status:string}>('SELECT status FROM invoices WHERE id=?1',inv.invoice_id))!.status).toBe('void');
   const rows2=await list(),row2=rows2.find(r=>r.id===inv2.invoice_id)!;
-  expect(row2).toMatchObject({reference:ref,origin_invoice_id:inv.invoice_id});
+  expect(row2).toMatchObject({reference:ref2,origin_invoice_id:inv.invoice_id}); // البديلة لسه بتشاور على الأصل
   expect(rows2.some(r=>r.id===inv.invoice_id)).toBe(false);
-  // سجل التغييرات (للمالك): أحداث الفاتورة التلاتة بتوصيف مقروء — المرجع المخزن مع كل حدث
+  // مفيش رقمين مستندين مختلفين بنفس الرقم في أي حالة
+  const dupes=await one<{n:number}>("SELECT COUNT(*) AS n FROM (SELECT reference FROM invoices WHERE reference IS NOT NULL GROUP BY reference HAVING COUNT(*)>1)");
+  expect(dupes!.n).toBe(0);
+  // سجل التغييرات (للمالك): أحداث كل فاتورة بمرجعها المخزن — والأصل والبديلة بمرجعين مختلفين
   const audit=((await (await call(frt,'GET','/api/billing/ledger/audit?limit=100',{role:'owner'})).json()) as {events:{entity:string;action:string;reference?:string|null;after:Record<string,unknown>|null}[]}).events;
-  const mine=audit.filter(e=>e.entity==='invoices'&&e.reference===ref);
-  expect(mine.map(e=>e.action).sort()).toEqual(['create','create','reissue','return_to_draft']); // إصدار الأصلية + إصدار البديلة + الرجوع + إعادة الإصدار
+  const mine=audit.filter(e=>e.entity==='invoices'&&(e.reference===ref||e.reference===ref2));
+  expect(mine.map(e=>e.action).sort()).toEqual(['create','create','reissue','return_to_draft']);
   const reissueEv=mine.find(e=>e.action==='reissue')!;
   expect(reissueEv.after).toMatchObject({draft_id:ret.draft_id,reference:ref});
-  expect(audit.find(e=>e.entity==='invoice_drafts')).toBeUndefined(); // المسودات اتشالت من السجل (رِلي المنسق 7:23 م) — سطر reissue بيقول كل حاجة
+  expect(audit.find(e=>e.entity==='invoice_drafts')).toBeUndefined();
 });
 
 it('cancelling the replacement draft brings the voided original back into the list (no row disappears silently)',async()=>{

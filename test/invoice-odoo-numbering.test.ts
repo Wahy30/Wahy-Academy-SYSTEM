@@ -34,7 +34,7 @@ async function fixture(f:string){
 }
 const issue=async(f:string,at:string)=>{const b=await fixture(f),d=await createInvoiceDraft(ctxAt(at),b as never),inv=await confirmInvoiceDraft(ctxAt(at),{draft_id:d.draft_id});return {draftId:d.draft_id,invoiceId:inv.invoice_id};};
 
-it('issues INV/year/seq per Cairo year with annual reset, keeps the number on return-to-draft, and blocks cross-year reissue',async()=>{
+it('issues INV/year/seq per Cairo year with annual reset, gives a reissue a new number, and keeps the number on the original invoice',async()=>{
   if(!booted){booted=true;await resetFamilies();}
   await enable('invoice');await enable('journal_reversal');
   // إصداران في نفس يوم القاهرة: تسلسل متتابع بالصيغة الجديدة
@@ -45,19 +45,23 @@ it('issues INV/year/seq per Cairo year with annual reset, keeps the number on re
   // ليلة رأس السنة بتوقيت القاهرة: 31 ديسمبر 22:30 UTC = 1 يناير 00:30 القاهرة → السنة الجديدة والتسلسل بيتصفّر
   const c=await issue(await family(),'2026-12-31T22:30:00.000Z');
   expect(await ref('invoices',c.invoiceId)).toBe('INV/2027/00001');
-  // الرجوع لمسودة بيحافظ على الرقم، وإعادة الإصدار في نفس السنة بتوارثه
+  // قرار محاسبي 4 Dec 2026: الرجوع لمسودة مبيورّثش الرقم — البديلة بلا رقم، والإصدار بيدّيها الرقم التالي من المسلسل.
   const retA=await returnInvoiceToDraft(ctxAt('2026-12-04T09:00:00.000Z'),{draft_id:a.draftId,reason_code:'correction'});
-  expect(await ref('invoice_drafts',retA.draft_id!)).toBe('INV/2026/00001');
+  expect(await ref('invoice_drafts',retA.draft_id!)).toBeNull();
   const a2=await confirmInvoiceDraft(ctxAt('2026-12-04T10:00:00.000Z'),{draft_id:retA.draft_id!});
-  expect(await ref('invoices',a2.invoice_id)).toBe('INV/2026/00001');
-  // إعادة الإصدار في سنة مختلفة عن سنة الرقم ممنوعة برسالة واضحة (أصرم من أودو — قرار المنسق)
+  expect(await ref('invoices',a2.invoice_id)).toBe('INV/2026/00003'); // الرقم التالي، مش رقم الأصل
+  expect(await ref('invoices',a.invoiceId)).toBe('INV/2026/00001');   // الأصل محفوظ برقمه كمرجع للنسخة الملغاة
+  // إعادة إصدار تانية بتتأكد في سنة مختلفة: مفيش تعارض — الرقم من سنة الإصدار نفسها
   const retA2=await returnInvoiceToDraft(ctxAt('2026-12-05T09:00:00.000Z'),{draft_id:retA.draft_id!,reason_code:'correction'});
-  await expect(confirmInvoiceDraft(ctxAt('2027-01-02T10:00:00.000Z'),{draft_id:retA2.draft_id!})).rejects.toThrow(/year/i);
-  // والمسودة المرفوضة لسه محتفظة برقمها ومقفولة على سنتها
-  expect(await ref('invoice_drafts',retA2.draft_id!)).toBe('INV/2026/00001');
-  // التسلسل بعد الرفض ما اتهدرش: الإصدار الجديد التالي في 2026 = 00003 (الأعلى + 1، مش الأحدث تاريخًا)
+  expect(await ref('invoice_drafts',retA2.draft_id!)).toBeNull();
+  const a3=await confirmInvoiceDraft(ctxAt('2027-01-02T10:00:00.000Z'),{draft_id:retA2.draft_id!});
+  expect(await ref('invoices',a3.invoice_id)).toBe('INV/2027/00002');
+  // المسلسل ما اتهدرش: الإصدار الجديد التالي في 2026 = 00004 (الأعلى + 1، مش الأحدث تاريخًا)
   const d=await issue(await family(),'2026-12-05T12:00:00.000Z');
-  expect(await ref('invoices',d.invoiceId)).toBe('INV/2026/00003');
+  expect(await ref('invoices',d.invoiceId)).toBe('INV/2026/00004');
+  // مفيش رقمين مستندين مختلفين بنفس الرقم في أي حالة
+  const dupes=await env.DB.prepare("SELECT reference,COUNT(*) AS n FROM invoices WHERE reference IS NOT NULL GROUP BY reference HAVING COUNT(*)>1").all();
+  expect(dupes.results).toEqual([]);
 });
 
 it('numbers confirmed credit notes on an independent RINV/year/seq sequence with its own annual reset',async()=>{

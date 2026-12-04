@@ -118,8 +118,9 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
   ];
 
   const total = page?.total;
+  // الندّافة بتعدّ صفوف الفواتير الصادرة بس (المسودات سطر إضافي فوق الصفحة، مش جزء من الإجمالي)
   const from = cursors.length * BILLING_PAGE_SIZE + 1;
-  const to = cursors.length * BILLING_PAGE_SIZE + rows.length;
+  const to = invoicesRows.length ? cursors.length * BILLING_PAGE_SIZE + invoicesRows.length : from;
   useToolbar({
     actions: canRecord(me) ? <button type="button" className="primary-action" onClick={onNewPayment}>+ تسجيل دفعة</button> : undefined,
     search: { label: 'بحث برقم الفاتورة', value: search, onChange: setSearch, placeholder: 'INV-… أو INV/YYYY/NNNNN' },
@@ -150,6 +151,7 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
   return <>
     {invoicePage.resource.status === 'loading' && !page && <LoadingState/>}
     {invoicePage.resource.status === 'error' && <ErrorState message={invoicePage.resource.message} retry={invoicePage.reload}/>}
+    {draftRows.length > 0 && <p className="hint">فيه {draftRows.length.toLocaleString('ar-EG-u-nu-latn')} مسودة فوق القايمة، مش محسوبة في الإجمالي.</p>}
     {selected.length > 0 && <p className="hint" role="status">{selected.length} محددة. <button type="button" className="link" onClick={() => setSelected([])}>إلغاء التحديد</button></p>}
     {page && <ListView
       label="الفواتير"

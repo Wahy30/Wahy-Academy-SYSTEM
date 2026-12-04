@@ -546,7 +546,7 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
   .cp-controls { flex: 0 1 auto; min-width: 0; }
   .cp-views { display: none; }
   .cp-trailing { margin-inline-start: auto; flex: none; }
-  .cp-reasons { padding: 0; font-size: .7rem; }
+  .cp-reasons { display: none; } /* على الموبايل أسباب تعطيل الأسهم بتطول الشريط؛ الندّافة بتفضل واضحة */
   .shell-section-name { display: none; }
   .shell-user-btn .who { display: none; }
 }

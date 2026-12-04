@@ -42,7 +42,9 @@ describe('weekly, monthly and system health screens',()=>{
     vi.stubGlobal('fetch',vi.fn(async(url:string)=>backend(url)));
     await act(async()=>root.render(<Reports me={me(role)}/>));
     const tab=(label:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('.reports-tabs button')).find(b=>b.textContent===label);
-    await act(async()=>tab('التقرير الأسبوعي')!.click());expect(host.textContent).toContain('44.44');
+    await act(async()=>tab('التقرير الأسبوعي')!.click());
+    // QA 4 Dec 2026: نسبة على عينة صغيرة (small_sample) مبقتش تتعرض كرقم — بتتكتب «عينة صغيرة جداً».
+    expect(host.textContent).toContain('عينة صغيرة جداً');expect(host.textContent).not.toContain('44.44');expect(host.textContent).toContain('13.33');
     await act(async()=>tab('تقرير المالك الشهري')!.click());expect(host.textContent).toContain('السعر');expect(host.textContent).toContain('عدد التغييرات');
     const w=await loadWeekly(me(role),signal());expect(w.current.funnel.converted).toBe(4);
     const m=await loadMonthly(me(role),'2026-10',signal());expect(m.current.hours?.changes).toBe(2);expect(m.previous.hours).toBeNull();expect(m.stopReasons?.reasons[0]?.key).toBe('price');

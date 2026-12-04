@@ -438,10 +438,20 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
     if (text === null) return finish('failed', null);
     // النسخة الآمنة بتتخزن مترمّزة ومغسولة بقاموس اللحظة (حتى لو الموديل لفظ اسمًا من عنده) — العرض بيتركب من الأصل.
     // مراجعة جزء ٢٠ N1: رمز مقتبس من التاريخ أو حرفي مش في خريطة الطلب ده مبيطلعش خام — بيتحول لـ [اسم] في العرض.
-    const display = masker.restore(text).replace(/\[(?:[0-9A-Z]{6})?اسم[٠-٩0-9]+\]/g, '[اسم]');
+    const display = displayText(masker.restore(text));
     return finish('ready', display, buildSafeHistory(question, masker.mask(scrub(text)))); // تركيب محلي: الرموز بترجع أسماء في العرض المخزن
   } catch (e) {
     if (e instanceof AiUnavailable && job.attempts >= 2) return finish('failed', null, null, 'unavailable');
     throw e;
   }
+}
+
+/**
+ * عرض رد المساعد: أي رمز اسم (مملح، متداخل، أو ناقص) بيتحول لـ «الاسم»، وأي قوس مربع خام بيتشال.
+ * قرار أحمد 4 Dec 2026: ممنوع أي رد فيه [ أو ] أو رمز خام يوصل للمستخدم.
+ */
+export function displayText(text: string): string {
+  // ١) أي شكل لرمز الاسم (مملح، متداخل، أو ناقص) ← «الاسم محجوب». ٢) أي قوس مربع فاضل بيتشال خالص.
+  const out = text.replace(/\[[0-9A-Za-z]{0,8}\[?اسم\]?[٠-٩0-9]*\]/g, 'الاسم محجوب');
+  return out.replace(/[\[\]]/g, '');
 }

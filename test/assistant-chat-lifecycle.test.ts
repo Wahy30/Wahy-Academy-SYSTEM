@@ -112,6 +112,17 @@ describe('دورة حياة شات المساعد', () => {
     expect(row?.failure_reason).toBeNull();
   });
 
+  it('رد الموديل فيه رمز اسم خام ← الرد المخزن مفيهوش أقواس ولا رمز', async () => {
+    setFakeAssistantModel({ complete: async (p) => (p.endsWith('JSON:') ? '{"tool":"none"}' : 'كارت أسرة [IICLQ0[اسم]٢] و [IICLQ0اسم١] موجود') });
+    expect((await req('POST', '/assistant/chat', 'teacher', { question: 'كارت أسرة هبة توفيق فين؟' })).status).toBe(202);
+    await settle();
+    const row = await env.DB.prepare('SELECT answer FROM assistant_chats').first<{ answer: string | null }>();
+    expect(row?.answer).toBeTruthy();
+    expect(row!.answer).not.toMatch(/[[\]]/);
+    expect(row!.answer).not.toMatch(/IICLQ0|اسم[٠-٩0-9]/);
+    expect(row!.answer).toContain('الاسم محجوب');
+  });
+
   it('الحد اليومي: الشحن المرحّل من نداء التوجيه بيتحسب في فحص نداء الرد (نفس الـ job)', async () => {
     const LIMIT = 26;
     const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());

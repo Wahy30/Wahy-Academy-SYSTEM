@@ -497,6 +497,35 @@ describe('تقرير التقدم الشهري', () => {
     const other = await baseReq('POST', '/progress-reports', null, body, local);
     expect(other.status).toBe(401);
   });
+
+  // بند «تقارير التقدم»: بحث بالطالب/الأسرة/المدرس، اسم الأسرة في الصف، وترقيم بمؤشر من غير تكرار أو فقد.
+  it('القائمة: بحث في الطالب والأسرة والمدرس، واسم الأسرة في الصف، وترقيم بمؤشر', async () => {
+    const at = new Date().toISOString();
+    const c = await createCard('+201000000302', { parent_name: 'Fake Searchdad' });
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO teachers (id, name, gender, max_weekly_minutes, created_at, updated_at) VALUES ('tch_ps', 'Fake Searchteacher', 'male', 600, ?1, ?1)").bind(at),
+      env.DB.prepare("INSERT INTO children (id, family_id, name, created_at, updated_at) VALUES ('ch_ps', ?1, 'Fake Searchchild', ?2, ?2)").bind(c.family.id, at),
+      env.DB.prepare(`INSERT INTO subscriptions (id, child_id, family_id, teacher_id, package_id, agreed_amount, currency, status, start_date, schedule_tz, created_at, updated_at)
+        VALUES ('sub_ps', 'ch_ps', ?1, 'tch_ps', 'pkg_m30_w2', 1000, 'USD', 'active', '2026-01-01', 'Africa/Cairo', ?2, ?2)`).bind(c.family.id, at),
+    ]);
+    for (const month of ['2026-09', '2026-10', '2026-11']) expect((await req('POST', '/progress-reports', 'owner', { subscription_id: 'sub_ps', month, rating: 4 })).status).toBe(201);
+    const list = async (query: string) => (await req('GET', '/progress-reports' + query, 'owner')).json;
+    for (const q of ['Searchchild', 'Searchdad', 'Searchteacher']) {
+      const page = await list('?q=' + encodeURIComponent(q));
+      expect(page.items).toHaveLength(3);
+      expect(page.items.every((r: any) => r.family_name === 'Fake Searchdad')).toBe(true);
+    }
+    expect((await list('?q=' + encodeURIComponent('مفيش اسم كده'))).items).toHaveLength(0);
+    const first = await list('?q=Searchchild&limit=2');
+    expect(first.items).toHaveLength(2);
+    expect(typeof first.next_cursor).toBe('string');
+    const second = await list('?q=Searchchild&limit=2&cursor=' + encodeURIComponent(first.next_cursor));
+    expect(second.items).toHaveLength(1);
+    expect(second.next_cursor).toBeNull();
+    const ids = [...first.items, ...second.items].map((r: any) => r.id);
+    expect(new Set(ids).size).toBe(3);
+    expect((await req('GET', '/progress-reports?cursor=bad', 'owner')).status).toBe(400);
+  });
 });
 
 describe('عزل بيانات برومبت المساعد (تدقيق 25)', () => {

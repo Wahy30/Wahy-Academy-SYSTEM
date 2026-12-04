@@ -1,5 +1,6 @@
 import { createContext, Fragment, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import type { Page } from '../access';
+import { canOpenPage, type Page } from '../access';
+import type { Me } from '../api';
 import type { PageArgs } from '../hash-route';
 import { pageLabel } from '../Navigation';
 import { Icon } from '../icons';
@@ -33,7 +34,7 @@ export function useToolbar(cfg: PanelConfig, key: string) {
   useEffect(() => { store?.set(ref.current); return () => store?.set(null); }, [store, key]);
 }
 
-export function PanelHost({ page, args, onNavigate, children }: { page: Page; args: PageArgs; onNavigate: (p: Page, a?: PageArgs) => void; children: ReactNode }) {
+export function PanelHost({ page, args, onNavigate, me, children }: { page: Page; args: PageArgs; onNavigate: (p: Page, a?: PageArgs) => void; me?: Me; children: ReactNode }) {
   const [cfg, setCfg] = useState<PanelConfig | null>(null);
   const [store] = useState<Store>(() => ({ set: setCfg })); // مرجع ثابت: لو اتغير كل رندر هيحصل حلقة تحديث
   const route = page + ':' + JSON.stringify(args);
@@ -46,7 +47,7 @@ export function PanelHost({ page, args, onNavigate, children }: { page: Page; ar
     ro.observe(el); return () => ro.disconnect();
   }, []);
   return <PanelCtx.Provider value={store}>
-    <ControlPanel innerRef={panel} page={page} args={args} cfg={cfg} onNavigate={onNavigate} />
+    <ControlPanel innerRef={panel} page={page} args={args} cfg={cfg} onNavigate={onNavigate} me={me} />
     {children}
   </PanelCtx.Provider>;
 }
@@ -54,9 +55,15 @@ export function PanelHost({ page, args, onNavigate, children }: { page: Page; ar
 // «من-إلى / الإجمالي»؛ لو الـAPI لسه ما بيرجّعش الإجمالي بنعرض «من-إلى» بس بدل علامة استفهام.
 const range = (p: PagerInfo) => p.total === undefined ? `${p.from}-${p.to}` : `${p.from}-${p.to} / ${p.total}`;
 
-export function ControlPanel({ page, args, cfg, onNavigate, innerRef }: { page: Page; args: PageArgs; cfg: PanelConfig | null; onNavigate: (p: Page, a?: PageArgs) => void; innerRef?: RefObject<HTMLElement | null> }) {
+export function ControlPanel({ page, args, cfg, onNavigate, innerRef, me }: { page: Page; args: PageArgs; cfg: PanelConfig | null; onNavigate: (p: Page, a?: PageArgs) => void; innerRef?: RefObject<HTMLElement | null>; me?: Me }) {
   const section = sectionForRoute(page, args);
-  const crumbs: Crumb[] = [{ label: section.label, page: section.home }, { label: pageLabel(page), page, args }, ...(cfg?.record ? [cfg.record] : [])];
+  // المسار بيعرض بس الصفحات اللي الحساب ده يقدر يفتحها (طلب مراجعة 4 ديسمبر) — مفيش لينك بيوصل لصفحة غير مصرح بها
+  const allowed = (p?: Page) => !me || !p || canOpenPage(me, p);
+  const crumbs: Crumb[] = [
+    ...(allowed(section.home) ? [{ label: section.label, page: section.home }] : []),
+    { label: pageLabel(page), page, args },
+    ...(cfg?.record ? [cfg.record] : []),
+  ];
   const favReason = cfg?.favorites?.reason ?? null;
   return <section className="control-panel" aria-label="شريط التحكم" ref={innerRef}>
     <div className="cp-top">

@@ -23,7 +23,7 @@ const QUICK: { key: InvoiceStatus | 'draft' | ''; label: string }[] = [
   { key: 'void', label: 'ملغاة' },
 ];
 
-export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, onRecordPayment, onNewPayment, onReturnToDraft }: {
+export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, onRecordPayment, onNewPayment, onReturnToDraft, onRequestPayment, canRequestPayment }: {
   me: Me; revision: number;
   name: (id: string, fromRow?: string | null, state?: string | null) => string;
   onOpenInvoice: (id: string) => void;
@@ -31,6 +31,8 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
   onRecordPayment: (invoice: Invoice) => void;
   onNewPayment: () => void;
   onReturnToDraft: (id: string) => void;
+  onRequestPayment?: () => void;
+  canRequestPayment?: boolean;
 }) {
   const [status, setStatus] = useState<InvoiceStatus | 'draft' | ''>('');
   const [cursors, setCursors] = useState<string[]>([]);
@@ -122,7 +124,10 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
   const from = cursors.length * BILLING_PAGE_SIZE + 1;
   const to = invoicesRows.length ? cursors.length * BILLING_PAGE_SIZE + invoicesRows.length : from;
   useToolbar({
-    actions: canRecord(me) ? <button type="button" className="primary-action" onClick={onNewPayment}>+ تسجيل دفعة</button> : undefined,
+    actions: (canRecord(me) || (canRequestPayment && onRequestPayment)) ? <>
+      {canRecord(me) && <button type="button" className="primary-action" onClick={onNewPayment}>+ تسجيل دفعة</button>}
+      {canRequestPayment && onRequestPayment && <button type="button" className="billing-secondary" onClick={onRequestPayment}>طلب تسجيل</button>}
+    </> : undefined,
     search: { label: 'بحث برقم الفاتورة', value: search, onChange: setSearch, placeholder: 'INV-… أو INV/YYYY/NNNNN' },
     filters: <>
       {QUICK.filter(q => q.key !== 'draft' || canRecord(me)).map(q => <button type="button" key={q.key} className="cp-chip" aria-pressed={status === q.key} onClick={() => { setStatus(q.key); setCursors([]); setSelected([]); }}>{q.label}</button>)}

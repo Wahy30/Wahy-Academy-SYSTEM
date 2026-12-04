@@ -5,16 +5,28 @@ import { SECTIONS } from '../shell/sections';
 type Act = (cb: () => void | Promise<void>) => Promise<void>;
 const buttons = (host: HTMLElement) => Array.from(host.querySelectorAll<HTMLButtonElement>('button'));
 export const buttonByText = (host: HTMLElement, label: string) => buttons(host).find(b => b.textContent === label);
-export const menuButton = (host: HTMLElement, label: string) => buttons(host).find(b => b.textContent === label && b.closest('nav') !== null);
+// زر القائمة لازم يكون في القائمة الظاهرة (nav.shell-menu) — التنقّل عبر قائمة مخفية بصريًا مش مسار مستخدم
+const reachable = (b: HTMLButtonElement) => !b.closest('[aria-hidden="true"]') && !b.closest('[hidden]') && getComputedStyle(b).display !== 'none' && getComputedStyle(b).visibility !== 'hidden';
+export const menuButton = (host: HTMLElement, label: string) => buttons(host).find(b => b.textContent === label && reachable(b));
+
+/** فتح صفحة القسم برابط مباشر (نفس مسار الروابط العميقة اللي بتشتغل بعد الدخول). */
+async function goHash(page: string, act: Act) {
+  await act(() => { window.location.hash = '#/' + page; window.dispatchEvent(new HashChangeEvent('hashchange')); });
+}
 
 /** يرجّع زر القائمة للصفحة لو الدور بيشوفها، من غير ما يفتحها. */
 export async function menuItem(host: HTMLElement, label: string, act: Act, page?: string) {
-  const direct = menuButton(host, label); // الشل بيحط كل الصفحات في nav مخفي بصريًا — تنقّل من خطوة واحدة
+  const direct = menuButton(host, label);
   if (direct) return direct;
   const section = SECTIONS.find(s => s.items.some(i => i.label === label && (!page || i.page === page)));
+  if (!section) return undefined;
+  // مفيش طريق مباشر: نفتح صفحة القسم بالرابط ثم ناخد العنصر من قائمتها الظاهرة
+  await goHash(section.home, act);
+  const item = menuButton(host, label);
+  if (item) return item;
   const home = host.querySelector<HTMLButtonElement>('button[aria-label="الرئيسية"]');
-  if (section && home) await act(() => home.click());
-  const card = section ? buttonByText(host, section.label) : undefined;
+  if (home) await act(() => home.click());
+  const card = buttonByText(host, section.label);
   if (card) await act(() => card.click());
   return menuButton(host, label);
 }

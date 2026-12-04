@@ -64,7 +64,7 @@ function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor,
     case 'conversations': return <Conversations me={me} onOpenFamily={openFamily} />;
     case 'broadcasts': return <Broadcasts me={me} />;
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-    case 'billing': return <Billing me={me} initialInvoiceId={familyId} onOpenDraftEditor={openDraftEditor} />;
+    case 'billing': return <Billing me={me} initialInvoiceId={familyId} initialTab={args.tab} onOpenDraftEditor={openDraftEditor} />;
     case 'prices': return <Prices me={me} />;
     case 'financeSettings': return <FinanceSettings me={me} />;
     case 'ledgerReports': return <LedgerReports me={me} />;
@@ -125,7 +125,7 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
   return <div className="shell app-shell">
     <ShellBar me={me} page={page} args={args} onNavigate={go} onLogout={logout} />
     <div className="content">
-      <PanelHost page={page} args={args} onNavigate={go}>
+      <PanelHost page={page} args={args} onNavigate={go} me={me}>
         <main>{canOpenPage(me, page) ? <Suspense fallback={<p role="status">جاري التحميل…</p>}><PageContent key={accessKey(me) + ':' + page + ':' + (familyId ?? '') + ':' + JSON.stringify(args)} page={page} args={args} me={me} refresh={refresh} familyId={familyId} openFamily={openFamily} openDraftEditor={openDraftEditor} navigate={go} /></Suspense> : <p role="alert">الصفحة مش متاحة لحسابك. لو محتاجها كلّم المالك أو المحاسب المسؤول.</p>}</main>
       </PanelHost>
     </div>

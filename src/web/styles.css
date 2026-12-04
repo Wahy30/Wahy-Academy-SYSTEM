@@ -535,20 +535,22 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .cp-bottom .disabled-reason { position: absolute; }
 @media (max-width: 900px) {
   /* الموبايل (قرار أحمد 4 ديسمبر): شريط التحكم صف واحد مضغوط — مسار + بحث + فلاتر، والندّافة سطر تحته، الارتفاع الكلي ≤ 110px */
-  .control-panel { padding: 4px 12px; }
-  /* البحث سطر كامل تحت المسار، والعداد والتجميع في سطر واحد من غير تقاطع */
-  .cp-top { min-height: 0; padding: 0; flex-wrap: wrap; gap: .3rem; }
-  .cp-search { flex: 1 1 100%; order: 3; }
-  .cp-crumbs { flex: 1 1 auto; order: 1; }
-  .cp-bottom { min-height: 32px; padding: 2px 0 0; flex-wrap: nowrap; gap: .35rem; overflow-x: auto; scrollbar-width: none; }
-  .cp-bottom::-webkit-scrollbar { display: none; }
-  .cp-search { flex: 1 1 auto; min-width: 0; }
+  .control-panel { padding: 4px 12px; display: grid; grid-template-columns: minmax(0,auto) minmax(0,1fr) auto auto; grid-template-areas: "crumbs search pop pop" "actions actions pager pager"; align-items: center; gap: 4px 8px; }
+  .cp-top, .cp-bottom, .cp-controls { display: contents; }
+  .cp-crumbs { grid-area: crumbs; min-width: 0; max-width: 45vw; overflow: hidden; }
+  .cp-crumbs .topbar-title strong { font-size: 15px; }
+  .cp-search, .cp-search-empty { grid-area: search; min-width: 0; flex: none; }
   .cp-search-label { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .cp-search input { min-width: 0; width: 100%; }
-  .cp-crumbs { flex: 0 1 auto; min-width: 0; overflow: hidden; }
-  .cp-controls { flex: 1 1 auto; min-width: 0; overflow: hidden; }
+  .cp-search input { min-width: 0; width: 100%; min-height: 30px; }
+  .cp-pop { grid-area: pop; justify-self: end; }
+  .cp-pop summary { min-height: 30px; padding: .25rem .55rem; }
+  .cp-actions { grid-area: actions; min-width: 0; }
+  .cp-actions button, .cp-actions a { min-height: 30px; padding: 0 .55rem; font-size: .8rem; }
+  .cp-grouping, .cp-btn { display: none; }
+  .cp-trailing { grid-area: pager; justify-self: end; margin-inline-start: 0; }
+  .cp-pager button { min-width: 34px; width: 34px; min-height: 30px; }
+  .cp-range { padding: 0 .2rem; font-size: .78rem; }
   .cp-views { display: none; }
-  .cp-trailing { margin-inline-start: auto; flex: none; }
   .cp-reasons { display: none; } /* على الموبايل أسباب تعطيل الأسهم بتطول الشريط؛ الندّافة بتفضل واضحة */
   .shell-section-name { display: none; }
   .shell-user-btn .who { display: none; }

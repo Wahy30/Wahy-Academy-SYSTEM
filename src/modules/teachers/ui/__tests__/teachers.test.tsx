@@ -41,7 +41,7 @@ describe('teachers screen',()=>{
   it('does_not_render_raw_teacher_conflict_message',async()=>{conflict=true;await render('owner');await click('عرض الملف');await click('تعليق الطوارئ');const select=host.querySelector<HTMLSelectElement>('dialog select')!,note=host.querySelector<HTMLTextAreaElement>('dialog textarea')!;
     await act(async()=>{select.value='other';select.dispatchEvent(new Event('change',{bubbles:true}));});
     await act(async()=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(note,'سبب تجريبي');note.dispatchEvent(new Event('input',{bubbles:true}));});
-    await click('تأكيد تعليق الطوارئ');expect(transport.mock.calls.some(c=>c[0].endsWith('/suspend'))).toBe(true);expect(host.textContent).not.toContain('fictional-private-conflict');expect(host.textContent).toContain('البيانات اتغيرت أو العملية متعارضة');
+    await click('تأكيد تعليق الطوارئ');expect(transport.mock.calls.some(c=>c[0].endsWith('/suspend'))).toBe(true);expect(host.textContent).not.toContain('fictional-private-conflict');expect(host.textContent).toContain('البيانات اتغيّرت من وقت ما فتحت الصفحة');
   });
   it('does_not_log_or_persist_teacher_form_data',async()=>{const log=vi.spyOn(console,'log'),storage=vi.spyOn(Storage.prototype,'setItem');await render('owner');await click('عرض الملف');await click('تعديل الملف');expect(log).not.toHaveBeenCalled();expect(storage).not.toHaveBeenCalled();expect(host.textContent).toContain(teacher.name);});
 });

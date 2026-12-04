@@ -194,6 +194,6 @@ describe('families sales guards',()=>{
     transport.mockImplementation(async (url:string,init?:RequestInit)=>init?.method==='POST'&&url.endsWith('/opt-out')?response({error:{code:'conflict',message:hidden}},409):fallback(url,init));
     vi.spyOn(window,'confirm').mockReturnValue(true);await render('sales',id);await click('عدم التواصل');
     expect(requests('POST','/api/families/'+id+'/opt-out')).toHaveLength(1);expect(requests('GET','/api/families/'+id)).toHaveLength(2);
-    expect(host.textContent).toContain('البيانات اتغيرت');expect(host.textContent).not.toContain('تم الحفظ.');
+    expect(host.textContent).toContain('البيانات اتغيّرت');expect(host.textContent).not.toContain('تم الحفظ.');
   });
 });

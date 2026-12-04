@@ -33,7 +33,7 @@ it('keeps the generic safe conflict when teacher assignment counts exist only in
   try {
     const error = await api('PATCH', '/teachers/fictional-teacher', { active: false, expected_updated_at: '2026-11-25T12:00:00.000Z' }).catch(e => e);
     expect(error).toMatchObject({ status: 409, code: 'conflict' });
-    expect(errorText(error)).toBe('البيانات اتغيرت أو العملية متعارضة. حدّث البيانات.');
+    expect(errorText(error)).toBe('البيانات اتغيّرت من وقت ما فتحت الصفحة. حدّثها وراجع التغيير قبل ما تأكّد تاني.');
     expect(errorText(error)).not.toContain(raw);
   } finally { vi.unstubAllGlobals(); }
 });

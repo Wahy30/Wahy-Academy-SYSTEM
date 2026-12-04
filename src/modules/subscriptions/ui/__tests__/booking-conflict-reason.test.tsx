@@ -11,7 +11,7 @@ it('shows the real reason when a booking is rejected as outside the teacher avai
 it('keeps the generic text for an unlisted conflict message', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: { code: 'conflict', message: 'something new' } }), { status: 409 })));
   try { await api('POST', '/subscriptions', {}, undefined, BOOKING_CONFLICTS); expect.unreachable(); }
-  catch (e) { expect(errorText(e)).toContain('البيانات اتغيرت'); }
+  catch (e) { expect(errorText(e)).toContain('البيانات اتغيّرت'); }
   vi.unstubAllGlobals();
 });
 import { LESSON_CONFLICTS } from '../client';

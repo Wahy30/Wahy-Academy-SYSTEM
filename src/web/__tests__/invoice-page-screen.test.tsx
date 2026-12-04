@@ -47,7 +47,7 @@ it('الفعل المصرّح به غير المؤهل يظهر معطّل بس�
   expect(ret).toBeDefined(); expect(ret.disabled).toBe(true); expect(ret.title).toBe('الفاتورة عليها دفعة مسجلة.');
   expect(button('تسجيل دفعة')?.disabled).toBe(false);
   expect(button('إلغاء المسودة')).toBeUndefined();
-  expect(button('تأكيد الفاتورة')).toBeUndefined();
+  expect(button('إصدار الفاتورة')).toBeUndefined();
 });
 
 it('مسودة: شارة «مسودة»، مفيش سداد ولا أزرار فلوس، وأزرار المسودة ظاهرة', { timeout: 20000 }, async () => {
@@ -56,7 +56,7 @@ it('مسودة: شارة «مسودة»، مفيش سداد ولا أزرار ف
     balances: null, payments: null, credit_notes: null, chatter: [], notes: [] });
   expect(host.textContent).toContain('مسودة');
   expect(host.textContent).not.toContain('مسددة');
-  expect(button('تأكيد الفاتورة')?.disabled).toBe(false);
+  expect(button('إصدار الفاتورة')?.disabled).toBe(false);
   expect(button('تسجيل دفعة')).toBeUndefined();
-  expect(host.textContent).toContain('دي مسودة ولسه ما اتأكدتش.');
+  expect(host.textContent).toContain('دي مسودة ولسه ما اتصدرتش.');
 });

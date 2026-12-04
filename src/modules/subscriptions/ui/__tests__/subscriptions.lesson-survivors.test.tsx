@@ -18,7 +18,7 @@ const move:Extract<LessonAction,{kind:'reschedule'}>={kind:'reschedule',changed_
 const held:Lesson={...row,status:'held',updated_at:version};
 const replacement:Lesson={...lessonAt(at),id:'fictional-new-lesson',updated_at:version};
 const old:Lesson={...row,status:'rescheduled',changed_by_party:'family',rescheduled_to_id:replacement.id,updated_at:version};
-const conflictText='البيانات اتغيرت. لازم تراجع الحصة قبل المحاولة مرة تانية.';
+const conflictText='البيانات اتغيّرت. لازم تراجع الحصة قبل المحاولة مرة تانية.';
 const uncertainText='نتيجة العملية غير مؤكدة. راجع البيانات قبل المحاولة مرة تانية.';
 const malformed={status:500,code:'internal'};
 const conflict=()=>response({error:{code:'conflict'}},409);

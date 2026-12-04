@@ -9,7 +9,7 @@ describe('fixed API errors', () => {
   it('maps_all_contract_error_codes', () => {
     const messages = [
       [401, 'unauthorized', 'البيانات غلط أو الجلسة انتهت.'], [403, 'forbidden', 'مش مسموحلك بتنفيذ الإجراء ده.'], [403, 'csrf', 'الطلب غير مسموح. حدّث الصفحة.'],
-      [404, 'not_found', 'البيانات المطلوبة مش متاحة.'], [400, 'validation', 'راجع البيانات المدخلة.'], [409, 'conflict', 'البيانات اتغيرت أو العملية متعارضة. حدّث البيانات.'],
+      [404, 'not_found', 'البيانات المطلوبة مش متاحة.'], [400, 'validation', 'راجع البيانات اللي دخلتها وحاول تاني.'], [409, 'conflict', 'البيانات اتغيّرت من وقت ما فتحت الصفحة. حدّثها وراجع التغيير قبل ما تأكّد تاني.'],
       [429, 'rate_limited', 'محاولات كتير. جرّب بعد شوية.'], [500, 'internal', 'حصلت مشكلة. جرّب تاني.'],
     ] as const;
     for (const [status, code, expected] of messages) {
@@ -29,7 +29,7 @@ describe('fixed API errors', () => {
     vi.stubGlobal('fetch', vi.fn(async () => response({ error: { code: 'validation', message: SECRET } }, 400)));
     const error = await api('POST', '/families', {}).catch(e => e);
     expect(error).toBeInstanceOf(HttpError); if (!(error instanceof HttpError)) throw new Error('Expected HttpError');
-    expect(error.message).toBe('راجع البيانات المدخلة.'); error.message = SECRET; expect(errorText(error)).toBe('راجع البيانات المدخلة.');
+    expect(error.message).toBe('راجع البيانات اللي دخلتها وحاول تاني.'); error.message = SECRET; expect(errorText(error)).toBe('راجع البيانات اللي دخلتها وحاول تاني.');
   });
   it('never_displays_raw_unknown_error', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => response({ error: { code: SECRET, message: SECRET } }, 500)));
@@ -92,9 +92,9 @@ describe('قرار أحمد 4 Dec 2026: نص قاعدة العمل العربي 
   });
   it('409 من غير رسالة أو بكود إنجليزي داخلي → الرسالة العامة، والنص الخام ميظهرش', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => response({ error: { code: 'conflict', message: 'payment must reconcile before reversal' } }, 409)));
-    expect(errorText(await api('POST', '/billing/payment-reversals', {}).then(() => null, (e: Error) => e))).toBe('البيانات اتغيرت أو العملية متعارضة. حدّث البيانات.');
+    expect(errorText(await api('POST', '/billing/payment-reversals', {}).then(() => null, (e: Error) => e))).toBe('البيانات اتغيّرت من وقت ما فتحت الصفحة. حدّثها وراجع التغيير قبل ما تأكّد تاني.');
     vi.stubGlobal('fetch', vi.fn(async () => response({ error: { code: 'conflict' } }, 409)));
-    expect(errorText(await api('POST', '/billing/payment-reversals', {}).then(() => null, (e: Error) => e))).toBe('البيانات اتغيرت أو العملية متعارضة. حدّث البيانات.');
+    expect(errorText(await api('POST', '/billing/payment-reversals', {}).then(() => null, (e: Error) => e))).toBe('البيانات اتغيّرت من وقت ما فتحت الصفحة. حدّثها وراجع التغيير قبل ما تأكّد تاني.');
     vi.stubGlobal('fetch', vi.fn(async () => response({ error: { code: 'internal', message: 'internal detail FICTIONAL' } }, 500)));
     expect(errorText(await api('GET', '/billing/payments').then(() => null, (e: Error) => e))).toBe('حصلت مشكلة. جرّب تاني.');
   });

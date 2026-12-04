@@ -52,7 +52,7 @@ export function describeEvent(e: AuditEvent): string {
     // update/merge بتتخفى من السيرفر (محاسبة داخلية). credit_application لسه مفيهوش صفوف لكن ليه وصف حقيقي لما يظهر.
     const head = invoiceHead(e, 'فاتورة');
     if (e.action === 'void') return `${head}: اتلغت.${reasonPart(e)}`;
-    if (e.action === 'return_to_draft') return `${head}: رُجعت لمسودة.${reasonPart(e)}`;
+    if (e.action === 'return_to_draft') return `${head}: رجعت لمسودة.${reasonPart(e)}`;
     if (e.action === 'reissue') return `${head}: اتعملت مسودة بديلة بتحمل نفس الرقم.${reasonPart(e)}`;
     if (e.action === 'create') return `${head}: اتصدرت.`;
     if (e.action === 'payment_reversal') return `${head}: اتعكست دفعة.${statusTransition(e)}`;

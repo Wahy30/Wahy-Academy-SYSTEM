@@ -125,7 +125,7 @@ describe('pipeline sales guards',()=>{
   it('refreshes_after_conflict_without_replay',async()=>{
     conflict=true;await render('sales');await click('نقل بطاقة الأسرة');await choose('qualified');await click('تأكيد النقل');
     expect(posts()).toHaveLength(1);expect(requests('GET','/api/pipeline/board')).toHaveLength(2);expect(button('تأكيد النقل')).toBeUndefined();
-    expect([...host.querySelectorAll('section[aria-label]')].find(el=>el.getAttribute('aria-label')===columnLabel('trial_booked'))?.textContent).toContain('أسرة تجريبية');expect(host.textContent).toContain('البيانات اتغيرت');
+    expect([...host.querySelectorAll('section[aria-label]')].find(el=>el.getAttribute('aria-label')===columnLabel('trial_booked'))?.textContent).toContain('أسرة تجريبية');expect(host.textContent).toContain('البيانات اتغيّرت');
   });
   it('loads_column_cursor_only_for_selected_stage',async()=>{
     const cursor=stamp+'|'+id;current=board([card()],'new_conversation',cursor);

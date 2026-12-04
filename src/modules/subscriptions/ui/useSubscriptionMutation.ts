@@ -7,7 +7,7 @@ import type { Lesson, LessonAction, LessonIntent, LessonWriteResult } from './ty
 type Phase='idle'|'pending'|'conflict'|'uncertain'|'reviewing';
 type Block={phase:'conflict'|'uncertain';row:Lesson;intent:LessonIntent;replacementId?:string};
 const UNCERTAIN='نتيجة العملية غير مؤكدة. راجع البيانات قبل المحاولة مرة تانية.';
-const CONFLICT='البيانات اتغيرت. لازم تراجع الحصة قبل المحاولة مرة تانية.';
+const CONFLICT='البيانات اتغيّرت. لازم تراجع الحصة قبل المحاولة مرة تانية.';
 export function useSubscriptionMutation(me:Me,own:Teacher|null){
   const [phase,setPhase]=useState<Phase>('idle'),[message,setMessage]=useState<string|null>(null);
   const lock=useRef<Phase>('idle'),block=useRef<Block|null>(null),mounted=useRef(false),controller=useRef<AbortController|null>(null),consumed=useRef(new Map<string,string>());

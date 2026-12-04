@@ -57,7 +57,7 @@ describe('lifecycle hook: write lock and explicit review independent of DOM disa
   });
   it('known 409 locked until unchanged read, no automatic retry',async()=>{
     let fail=true;const f=lifecycleBackend(()=>fail?response({error:{code:'conflict',message:'fictional'}},409):response(pauseEnvelope));await render();
-    expect(await run()).toBeNull();expect(hook.phase).toBe('rejected');expect(hook.message).toBe('البيانات اتغيرت أو العملية متعارضة. حدّث البيانات.');expect(await run()).toBeNull();
+    expect(await run()).toBeNull();expect(hook.phase).toBe('rejected');expect(hook.message).toBe('البيانات اتغيّرت من وقت ما فتحت الصفحة. حدّثها وراجع التغيير قبل ما تأكّد تاني.');expect(await run()).toBeNull();
     expect(await review()).toBeNull();expect(hook.phase).toBe('idle');expect(posts(f)).toHaveLength(1);
     fail=false;expect(await run()).toEqual({subscription:pausedAck});expect(posts(f)).toHaveLength(2);
   });

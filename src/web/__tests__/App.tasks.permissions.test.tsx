@@ -272,7 +272,7 @@ describe('task workspace permissions, requests and session fences',()=>{
   it('refreshes on conflict and the next submission uses the latest version',async()=>{
     await openDetail();await click('إتمام المهمة');row={...row,version:2};
     await click('تأكيد الإتمام');
-    expect(host.textContent).toContain('البيانات اتغيرت');
+    expect(host.textContent).toContain('البيانات اتغيّرت');
     await click('إتمام المهمة');await click('تأكيد الإتمام');
     expect(writes()).toHaveLength(2);
     expect([bodyAt(0).expected_version,bodyAt(1).expected_version]).toEqual([1,2]);
@@ -283,7 +283,7 @@ describe('task workspace permissions, requests and session fences',()=>{
     await openDetail();await click('إتمام المهمة');row={...row,version:2};
     await click('تأكيد الإتمام');
     const alert=host.querySelector('[role="alert"]');
-    expect(alert?.textContent).toContain('البيانات اتغيرت');
+    expect(alert?.textContent).toContain('البيانات اتغيّرت');
     expect(host.querySelector('p.note[role="status"]')).toBeNull();
   });
   it('requires a fresh read and explicit review following an uncertain mutation',async()=>{

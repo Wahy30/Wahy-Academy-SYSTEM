@@ -27,7 +27,7 @@ export function InvoiceLifecycle({me,id,onClose,onChanged,onEditDraft}:{me:Me;id
     const r=await returnToDraft(me,id,retReason.trim());
     setRetOpen(false);
     if(doc&&onEditDraft){onEditDraft(doc.invoice.family_id,r.draft_id);return;}
-    setNote('الفاتورة رُجعت لمسودة.');onChanged?.();
+    setNote('الفاتورة رجعت لمسودة.');onChanged?.();
   }catch(e){setNote(errorText(e));}finally{setRetBusy(false);}};
   return <dialog ref={ref} className="screen-dialog open-invoice" aria-label="إرجاع الفاتورة لمسودة" onCancel={e=>{e.preventDefault();onClose();}}>
     <h3>إرجاع الفاتورة لمسودة</h3>

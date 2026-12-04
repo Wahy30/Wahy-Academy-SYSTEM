@@ -79,7 +79,7 @@ describe('booking mutation: independent synchronous lock, rejection and read-onl
   });
   it('409 no price plain safe error, locked until complete child reread then explicit retry only',async()=>{
     let fail=true;const f=bookingBackend(()=>fail?conflictResponse():response(ack));await render();
-    expect(await run()).toBeNull();expect(hook.phase).toBe('rejected');expect(hook.message).toBe('البيانات اتغيرت أو العملية متعارضة. حدّث البيانات.');expect(hook.message).not.toContain('fictional');
+    expect(await run()).toBeNull();expect(hook.phase).toBe('rejected');expect(hook.message).toBe('البيانات اتغيّرت من وقت ما فتحت الصفحة. حدّثها وراجع التغيير قبل ما تأكّد تاني.');expect(hook.message).not.toContain('fictional');
     expect(await run()).toBeNull();expect(writes(f)).toHaveLength(1);expect(await review()).toBeNull();expect(hook.phase).toBe('idle');expect(writes(f)).toHaveLength(1);
     fail=false;expect(await run()).toEqual(ack);expect(writes(f)).toHaveLength(2);
   });

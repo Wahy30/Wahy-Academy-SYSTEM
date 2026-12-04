@@ -1,3 +1,4 @@
+import { REASON_TEXT } from '../src/shared/reason-text';
 import { env } from 'cloudflare:test';
 import { beforeEach, expect, it } from 'vitest';
 import { ulid } from '../src/shared/ulid';
@@ -15,7 +16,8 @@ it.each(['u_sales', 'u_sales2'] as const)('real merge preserves family-read scop
   const t = await createCard('+12025550182', { assignee_id: assignee === 'u_sales' ? 'u_sales2' : 'u_sales' });
   const source = s.family.id, target = t.family.id, missing = ulid();
   const hint = { status: 404, json: { error: { code: 'not_found', message: 'family merged into '+target } } };
-  const forbidden = { status: 403, json: { error: { code: 'forbidden', message: 'role "teacher" lacks "families.read"', reason: 'not_permitted' } } };
+  // قرار أحمد 4 Dec 2026: الجسم بيحمل نص السبب العربي، والصلاحية الداخلية بتتسجل في السجل بس.
+const forbidden = { status: 403, json: { error: { code: 'forbidden', message: REASON_TEXT.not_permitted, reason: 'not_permitted' } } };
   const own = assignee === 'u_sales';
   if (own) expect(await req('GET', path(source), 'sales')).toMatchObject({ status: 200, json: { family: { id: source } } });
   else expect(await req('GET', path(source), 'sales')).toEqual(notFound);

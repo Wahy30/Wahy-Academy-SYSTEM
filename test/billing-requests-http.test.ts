@@ -1,3 +1,4 @@
+import { expectErrorBody } from './support/reason-body';
 // UNAPPROVED DRAFT, owner to confirm; reviewed by ChatGPT only. E2 real HTTP, fictional fixtures.
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Equal receipts in this older scenario are intentional; acknowledge only the specified writes.
@@ -39,7 +40,7 @@ async function create(body:unknown,opts:Options={role:'sales'}):Promise<View>{
 }
 // reason/field إضافة للعقد (دفعة رسائل الخطأ ١): الرسالة والكود زي ما هما، والسبب المنظم بيتأكد لما الاختبار بيحدده.
 async function fail(run:()=>Promise<Response>,status:number,code:string,message:string,reason?:string){
-  const before=await snapshot(),r=await run();expect(r.status).toBe(status);expect(await r.json()).toMatchObject({error:{code,message,...(reason?{reason}:{})}});expect(await snapshot()).toEqual(before);
+  const before=await snapshot(),r=await run();expect(r.status).toBe(status);expectErrorBody(await r.json(),code,message,reason);expect(await snapshot()).toEqual(before);
 }
 async function page(query='',opts:Options={role:'admin'}):Promise<Page>{
   const before=await snapshot(),r=await get(query,opts);expect(r.status).toBe(200);const result=await r.json<Page>();expect(await snapshot()).toEqual(before);return result;

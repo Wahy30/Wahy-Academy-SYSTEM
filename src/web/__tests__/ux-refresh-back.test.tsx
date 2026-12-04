@@ -137,15 +137,16 @@ describe('hash routing (refresh keeps the page; Back stays in the app)', () => {
     expect(title()).not.toBe('المستخدمين');
     expect(window.location.hash).toBe('#/');
   });
-  it('popstate to an UNTAGGED entry (no owner, from before tagging) goes home (C1)', async () => {
+  it('popstate to an UNTAGGED entry is the user\'s own hash navigation: follows the hash, and the entry gets tagged (C1 + D-ADD-01)', async () => {
     vi.stubGlobal('fetch', baseMocks(async () => response(fakeMe())));
     await render(<App />);
     await click('المستخدمين');
     expect(title()).toBe('المستخدمين');
     window.history.replaceState(null, '', '#/users'); // مدخل قديم بلا صاحب
     await act(async () => { window.dispatchEvent(new PopStateEvent('popstate')); });
-    expect(title()).not.toBe('المستخدمين');
-    expect(window.location.hash).toBe('#/');
+    // D-ADD-01: مدخل بلا صاحب = تنقّل الهاش بتاع المستخدم نفسه، مش مدخل حد تاني (مدخل مستخدم تاني بيروّح للرئيسية: اختبار M4 فوق)
+    expect(title()).toBe('المستخدمين');
+    expect((window.history.state as { who?: string } | null)?.who).toBe('fictional-user-a');
   });
   it('boot tags the current entry with the signed-in user without changing the URL (C1)', async () => {
     window.history.replaceState(null, '', '/#/users');

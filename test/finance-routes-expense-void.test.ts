@@ -48,9 +48,9 @@ describe('QA-I33: void a confirmed expense with a reason (reversing entry)', () 
   it('cancel or revise of a confirmed expense names the void path instead of a misleading draft message', async () => {
     const { id, version } = await confirmed();
     const c = await http('POST', e(id, 'cancel'), { role: 'admin', body: { expense_id: id, expected_version: version, reason_code: 'correction' } });
-    expect(c.status).toBe(409); expect(JSON.stringify(await c.json())).toContain('void');
+    expect(c.status).toBe(409); expect(((await c.json()) as {error:{reason?:string}}).error.reason).toBe('invalid_state'); // السبب بالاسم، مش كلمة تقنية
     const p = await http('PATCH', e(id), { role: 'admin', body: { expense_id: id, expected_version: version, expense: facts({ amount: 2000 }) } });
-    expect(p.status).toBe(409); expect(JSON.stringify(await p.json())).toContain('void');
+    expect(p.status).toBe(409); expect(((await p.json()) as {error:{reason?:string}}).error.reason).toBe('invalid_state');
   });
   it('a draft expense cannot be voided, and sales cannot void', async () => {
     await setSource('expense', true);

@@ -13,6 +13,7 @@ import { createRequest, decide } from '../src/modules/billing/requests';
 import { record, type Ctx } from '../src/modules/billing/service';
 import { createCard, frt, resetFamilies } from './support/families-harness';
 import { call } from './support/harness';
+import { expectErrorBody } from './support/reason-body';
 
 const at='2026-01-15T12:00:00.000Z',now=new Date(at),day=86400000,key='finance.backdate_days_sales',path='/api/billing/payment-requests';
 const sales:Principal={kind:'user',userId:'u_sales',role:'sales'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'},owner:Principal={kind:'user',userId:'u_owner',role:'owner'},token:Principal={kind:'service',tokenId:'t_test',scopes:['billing.recordPayment']};
@@ -103,7 +104,7 @@ describe('3D2 backdating policy',()=>{
     await setting('2');const {f,i}=await fixture(),clock=new Date(),before=await snapshot();
     for(const [opts,n] of [[{role:'sales' as const},1],[{token:'billing.recordPayment',origin:null},3]] as const){
       const r=await call(frt,'POST',path,{...opts,body:body(f,i,n,paid(3,0,clock))});
-      expect(r.status).toBe(400);expect(await r.json()).toMatchObject({error:{code:'validation',message:message(2)}});expect(await snapshot()).toEqual(before);
+      expect(r.status).toBe(400);expectErrorBody(await r.json(),'validation',message(2),'field_invalid_format');expect(await snapshot()).toEqual(before);
     }
     for(const [opts,n,days] of [[{role:'sales' as const},1,1],[{token:'billing.recordPayment',origin:null},3,1],[{role:'owner' as const},5,365],[{role:'admin' as const},7,365]] as const){
       const r=await call(frt,'POST',path,{...opts,body:body(f,i,n,paid(days,0,clock))});expect(r.status).toBe(200);expect(await r.json()).toEqual({request_id:expect.any(String),status:'pending'});

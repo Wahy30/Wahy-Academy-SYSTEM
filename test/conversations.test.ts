@@ -407,7 +407,7 @@ describe('شات المساعد العائم', () => {
     const t = (await req('GET', '/assistant/chat', 'owner')).json.items[0];
     expect(t.answer).not.toMatch(/\[[0-9A-Z]{6}اسم/); // ولا رمز مملح خام
     expect(t.answer).not.toContain('[اسم٢]'); // ولا رمز حرفي مرقم
-    expect(t.answer).toContain('[اسم]'); // مكانهم placeholder عام
+    expect(t.answer).toContain('الاسم محجوب'); // قرار أحمد: العرض بيحجب بالكلمة العربية // مكانهم placeholder عام
   });
 
   it('تدقيق ٣١ Medium 4: رمز حرفي في السؤال مبيتفسرش كاسم — البادئة العشوائية لكل طلب بتعزل الرموز', async () => {
@@ -421,7 +421,7 @@ describe('شات المساعد العائم', () => {
     expect(all).not.toContain('Literaldad');
     const t = (await req('GET', '/assistant/chat', 'owner')).json.items[0];
     expect(t.answer).not.toContain('[اسم١]'); // الرمز الحرفي مبيتسترجعش لاسم غلط — بيتحول لـ [اسم] عام في العرض (مراجعة جزء ٢٠ N1)
-    expect(t.answer).toContain('[اسم]');
+    expect(t.answer).toContain('الاسم محجوب'); // قرار أحمد: العرض بيحجب بالكلمة العربية
     expect(t.answer).toContain('Literaldad'); // الاسم الحقيقي بيتركب من رمزه المملح بس
   });
 

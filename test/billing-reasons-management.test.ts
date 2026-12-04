@@ -1,3 +1,4 @@
+import { expectErrorBody } from './support/reason-body';
 // 3C: actual HTTP, D1 and audit; fictional labels only.
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -23,7 +24,7 @@ const business=()=>Promise.all(['payment_requests','payment_request_allocations'
 async function fail(fn:()=>Promise<Response>,status:number,code:string,message?:string,reason?:string){
   const before=await snapshot(),r=await fn();expect(r.status).toBe(status);
   // عقد رسائل الخطأ: رفض الدور بيحمل reason صريح لكل حالة؛ الباقي زي ما هو
-  expect(await r.json()).toEqual({error:{code,message:message??expect.any(String),...(reason?{reason}:{})}});expect(await snapshot()).toEqual(before);
+  expectErrorBody(await r.json(),code,message,reason);expect(await snapshot()).toEqual(before);
 }
 async function audit(id:string){
   return (await env.DB.prepare("SELECT action,actor,before_json,after_json FROM audit_log WHERE entity=?1 AND entity_id=?2 ORDER BY at,id").bind(entity,id).all<{action:string;actor:string;before_json:string|null;after_json:string|null}>()).results;
@@ -68,7 +69,7 @@ async function resetCatalog(){
 beforeEach(resetCatalog);
 afterEach(resetCatalog);
 // Same real D1 interleaving as E3: the winner commits after the loser's reads, before the loser's batch.
-async function race(loser:(db:D1Database)=>Promise<Response>,winner:()=>Promise<unknown>,message:string){
+async function race(loser:(db:D1Database)=>Promise<Response>,winner:()=>Promise<unknown>,message:string,reason?:string){
   const real=env.DB,proxy=Object.create(real) as D1Database;
   let reads=0,batches=0,settled:Awaited<ReturnType<typeof snapshot>>|undefined;
   proxy.prepare=(sql:string)=>{if(/^SELECT id,code,label,active,sort_order,requires_note,created_at,created_by,updated_at FROM payment_rejection_reasons WHERE code=/.test(sql))reads++;return real.prepare(sql);};
@@ -78,7 +79,7 @@ async function race(loser:(db:D1Database)=>Promise<Response>,winner:()=>Promise<
   };
   const r=await loser(proxy);
   expect(batches).toBe(1);expect(settled).toBeDefined();
-  expect(r.status).toBe(409);expect(await r.json()).toMatchObject({error:{code:'conflict',message}});
+  expect(r.status).toBe(409);expectErrorBody(await r.json(),'conflict',message,reason);
   expect(await snapshot()).toEqual(settled);
 }
 describe('3C catalog management permissions and validation',()=>{
@@ -173,7 +174,7 @@ describe('3C catalog updates, audit and atomic concurrency',()=>{
     expect((await read()).some(x=>x.code===valid.code)).toBe(false);
     await race(db=>call(frt,'POST',path,{role:'admin',body:valid,envOverride:{DB:db}}),async()=>{
       const winner=await create({...valid,label:'Fake winner'},{role:'owner'});expect(winner).toMatchObject({code:valid.code,label:'Fake winner'});
-    },'rejection reason code already exists or changed');
+    },'rejection reason code already exists or changed','duplicate_record');
     const matches=(await read()).filter(x=>x.code===valid.code);expect(matches).toHaveLength(1);expect(matches[0]).toMatchObject({label:'Fake winner',created_by:'user:u_owner'});expect(await audit(matches[0]!.id)).toHaveLength(1);
   });
 });

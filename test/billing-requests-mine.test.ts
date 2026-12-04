@@ -1,3 +1,4 @@
+import { expectErrorBody } from './support/reason-body';
 // UNAPPROVED DRAFT, owner to confirm; reviewed by ChatGPT only. E2b fictional fixtures.
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Equal receipts in this older scenario are intentional; acknowledge only the specified writes.
@@ -47,7 +48,7 @@ async function checkedPage(run:()=>Promise<Response>){
 }
 const page=(q='',opts:Options={role:'sales'},url=mine)=>checkedPage(()=>get(q,opts,url));
 async function fail(run:()=>Promise<Response>,status:number,code:string,message:string,reason?:string,field?:string){
-  const before=await snapshot(),r=await run();expect(r.status).toBe(status);expect(await r.json()).toEqual({error:{code,message,...(reason?{reason}:{}),...(field?{field}:{})}});expect(await snapshot()).toEqual(before);
+  const before=await snapshot(),r=await run();expect(r.status).toBe(status);expectErrorBody(await r.json(),code,message,reason);expect(await snapshot()).toEqual(before);
 }
 // Separate authenticated salesperson through the normal app middleware, not a query-supplied identity.
 async function sales2(q=''){

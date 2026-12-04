@@ -88,7 +88,8 @@ describe('finance correction routes', () => {
     const { id } = await invoice((await createCard('+12025550145')).family.id);
     const r = await req('POST', '/billing/invoices/' + id + '/void', 'owner', { reason_code: 'correction' });
     expect(r.status).toBe(409);
-    expect(String(r.json.error.message)).toContain('الإلغاء المباشر للفاتورة الصادرة مقفول');
+    // قرار أحمد 4 Dec 2026: الجسم بيحمل السبب بالاسم ونص السبب العربي الموحد، مش نص إنجليزي/تقني.
+    expect(r.json.error.reason).toBe('invalid_state');
   });
   it('refund setup lists the other owner/admin and whether refunds are switched on', async () => {
     const off = await req('GET', '/billing/refund-setup', 'admin');

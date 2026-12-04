@@ -5,6 +5,7 @@ import type { Principal } from '../../src/contracts/api';
 import type { Role } from '../../src/contracts/types';
 import { authorize } from '../../src/worker/rbac';
 import { TxImpl } from '../../src/worker/tx';
+import { REASON_TEXT } from '../../src/shared/reason-text';
 import { def } from '../../src/modules/billing/module';
 import type { Ctx } from '../../src/modules/billing/service';
 import { setFinancialSourceActive } from '../../src/modules/billing/ledger-catalog';
@@ -26,8 +27,15 @@ export const businessOf = (tables: string[]) => async () => Promise.all([...tabl
 type Opts = NonNullable<Parameters<typeof call>[3]>;
 export const http = (method: string, path: string, opts: Opts = {}) => call(frt, method, '/api' + path, opts);
 export async function expectError(snapshot: () => Promise<unknown>, f: () => Promise<Response>, status: number, code?: string, message?: string) {
-  const before = await snapshot(), r = await f(), j = await r.json<{ error?: { code: string; message: string } }>();
-  expect({ status: r.status, j }).toMatchObject({ status, j: { error: { ...(code ? { code } : {}), ...(message ? { message } : {}) } } });
+  // قرار أحمد 4 Dec 2026: عقد جسم الخطأ بقى { code, reason?, field?, message } و`message` = نص السبب العربي من مصدر واحد
+  // (src/shared/reason-text.ts). التفصيل الإنجليزي اللي بيتبعت لـApiError بيتسجل في السجل (logRejected) ومبيظهرش للمستخدم،
+  // فالتست بيتأكد إنه **مش** ظاهر في الجسم — من غير ما نكتب النص العربي بالحرف هنا.
+  const before = await snapshot(), r = await f(), j = await r.json<{ error?: { code: string; message: string; reason?: string; field?: string } }>();
+  const err = j.error!;
+  expect({ status: r.status, j }).toMatchObject({ status, j: { error: { ...(code ? { code } : {}) } } });
+  if (err.reason !== undefined) expect(err.message).toBe(REASON_TEXT[err.reason as keyof typeof REASON_TEXT]);
+  else if (message !== undefined) expect(err.message).toBe(message);
+  if (message !== undefined && err.reason !== undefined) expect(err.message).not.toBe(message);
   expect(Object.keys(j)).toEqual(['error']);
   expect(await snapshot()).toEqual(before);
   return j;

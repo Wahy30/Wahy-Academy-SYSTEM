@@ -1,3 +1,4 @@
+import { expectErrorBody } from './support/reason-body';
 // دفعة رسائل الخطأ ١ — مسارات الفواتير (مسودة + إصدار): كل رفض بيأكد السبب المنظم بالاسم عبر HTTP حقيقي.
 // بيانات وهمية فقط. الكود والرسالة زي ما هما؛ الإضافة هي reason.
 import { env } from 'cloudflare:test';
@@ -54,7 +55,9 @@ async function create(x: Fx, over: Record<string, unknown> = {}) {
 async function fail(promise: Promise<Response>, status: number, message: string, reason: string) {
   const r = await promise;
   expect(r.status).toBe(status);
-  expect(await r.json()).toMatchObject({ error: { message, reason } });
+  // قرار أحمد 4 Dec 2026: التأكيد على السبب بالاسم + إن message = نص السبب العربي (مصدر واحد)، مش على نص إنجليزي.
+  const j = await r.json<{ error: { code: string } }>();
+  expectErrorBody(j, j.error.code, message, reason);
 }
 
 describe('أسباب رفض مسودات الفواتير', () => {

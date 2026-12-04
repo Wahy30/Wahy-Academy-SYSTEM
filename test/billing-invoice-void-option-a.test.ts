@@ -2,6 +2,7 @@
 // بصلاحية إلغاء صريحة للمالك أو أدمن مستوفي. بيانات وهمية وD1 محلي بس.
 import { beforeAll, describe, expect, it } from 'vitest';
 import { active, env, invoice, late } from './support/accounting-review-2';
+import { expectErrorBody } from './support/reason-body';
 import { createCard, req, resetFamilies } from './support/families-harness';
 
 beforeAll(async () => { await resetFamilies(); await active('invoice', 'payment', 'credit_note', 'refund', 'journal_reversal'); });
@@ -35,7 +36,8 @@ describe('الخيار أ: مفيش إلغاء مباشر للفاتورة ال�
     for (const role of ['owner', 'admin'] as const) {
       const r = await voidRoute(id, role);
       expect(r.status, role).toBe(409);
-      expect(r.json.error.message).toContain('الإلغاء المباشر للفاتورة الصادرة مقفول');
+      // عقد جسم الخطأ: الرسالة = نص السبب العربي من المصدر الواحد؛ شرح المسار البديل مش بيرجع في الجسم.
+      expectErrorBody(r.json, 'conflict', 'الإلغاء المباشر للفاتورة الصادرة مقفول. المسار المعتمد: ارجع الفاتورة لمسودة، وبعدها الغي المسودة البديلة. ولو عليها دفعة سارية، اعكس الدفعة الأول من شاشة المدفوعات.', 'invalid_state');
     }
     expect(await status(id)).toBe('open');
   });

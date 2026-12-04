@@ -1,3 +1,4 @@
+import { expectTechnicalDetailHidden } from './support/reason-body';
 // Finance routes pilot — INV-01..06 over real HTTP. Fictional fixtures only; owner unconfirmed.
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -194,22 +195,22 @@ describe('FIN-37: draft rejections name the real cause per line', () => {
   it('a subscription that ended before the period is named, not the generic conflict', async () => {
     const { f } = await fixture('EGP'), sub = await extra(f, { currency: 'EGP', end: '2026-01-01', status: 'stopped' });
     const j = await expectError(snapshot, () => create(body(f, 'EGP', sub)), 409, 'conflict');
-    expect(j.error?.message).toBe('subscription ended before the invoice period');
+    expectTechnicalDetailHidden(j, 'subscription ended before the invoice period'); // التفصيل ده بيتسجل في السجل، والشاشة بتاخد نص السبب العربي
   });
   it('a same-day stopped subscription is named', async () => {
     const { f } = await fixture('EGP'), sub = await extra(f, { currency: 'EGP', end: '2026-01-01', status: 'stopped' });
     const j = await expectError(snapshot, () => create({ ...body(f, 'EGP', sub), period_start: '2026-01-01', period_end: '2026-02-01' }), 409, 'conflict');
-    expect(j.error?.message).toBe('subscription ended before the invoice period');
+    expectTechnicalDetailHidden(j, 'subscription ended before the invoice period'); // التفصيل ده بيتسجل في السجل، والشاشة بتاخد نص السبب العربي
   });
   it('an active EGP subscription in a USD draft names the currency mismatch', async () => {
     const { f } = await fixture('USD'), sub = await extra(f, { currency: 'EGP' });
     const j = await expectError(snapshot, () => create(body(f, 'USD', sub)), 409, 'conflict');
-    expect(j.error?.message).toBe('subscription currency differs from the draft currency');
+    expectTechnicalDetailHidden(j, 'subscription currency differs from the draft currency'); // التفصيل ده بيتسجل في السجل، والشاشة بتاخد نص السبب العربي
   });
   it('a subscription of another family is named', async () => {
     const { f } = await fixture('USD'), other = (await createCard('+12125550181')).family.id, sub = await extra(other, { currency: 'USD' });
     const j = await expectError(snapshot, () => create(body(f, 'USD', sub)), 409, 'conflict');
-    expect(j.error?.message).toBe('subscription does not belong to this family');
+    expectTechnicalDetailHidden(j, 'subscription does not belong to this family'); // التفصيل ده بيتسجل في السجل، والشاشة بتاخد نص السبب العربي
   });
   it('a valid active subscription still creates a draft', async () => {
     const { f, sub } = await fixture('USD');

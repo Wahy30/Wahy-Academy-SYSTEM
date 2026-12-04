@@ -3,6 +3,7 @@
 // Equal receipts in this older scenario are intentional; acknowledge only the specified writes.
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { expectErrorBody } from './support/reason-body';
 import { ulid } from '../src/shared/ulid';
 import type { Principal } from '../src/contracts/api';
 import { authorize } from '../src/worker/rbac';
@@ -77,7 +78,7 @@ describe('3D1 finance allocation policy',()=>{
   it('configured allocation boundaries also apply through HTTP',async()=>{
     await setting(maxKey,'2');const {f,ids}=await fixture(3),before=await snapshot();
     for(const [path,role,n] of [['/api/billing/payments','admin',1],['/api/billing/payment-requests','sales',2]] as const){
-      const r=await call(frt,'POST',path,{role,body:body(f,ids,n)});expect(r.status).toBe(400);expect(await r.json()).toMatchObject({error:{code:'validation',message:'expected 1–2 allocations'}});expect(await snapshot()).toEqual(before);
+      const r=await call(frt,'POST',path,{role,body:body(f,ids,n)});expect(r.status).toBe(400);expectErrorBody(await r.json(),'validation','expected 1–2 allocations','field_invalid_format');expect(await snapshot()).toEqual(before);
     }
     for(const [path,role,n] of [['/api/billing/payments','admin',3],['/api/billing/payment-requests','sales',4]] as const)expect((await call(frt,'POST',path,{role,body:body(f,ids.slice(0,2),n)})).status).toBe(200);
   });
@@ -135,7 +136,7 @@ describe('3D1 future date policy',()=>{
     await setting(skewKey,'0');const {f,ids}=await fixture(1),future=new Date(Date.now()+120000).toISOString(),message='paid_at must not be more than 0 minutes in the future';
     const before=await snapshot();
     for(const [path,role,n] of [['/api/billing/payments','admin',1],['/api/billing/payment-requests','sales',2]] as const){
-      const r=await call(frt,'POST',path,{role,body:body(f,ids,n,future)});expect(r.status).toBe(400);expect(await r.json()).toMatchObject({error:{code:'validation',message}});
+      const r=await call(frt,'POST',path,{role,body:body(f,ids,n,future)});expect(r.status).toBe(400);expectErrorBody(await r.json(),'validation',message,'field_invalid_format');
       expect(await snapshot()).toEqual(before);
     }
     expect((await call(frt,'POST','/api/billing/payment-requests',{role:'sales',body:body(f,ids,3,at)})).status).toBe(200);

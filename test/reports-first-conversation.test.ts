@@ -50,7 +50,7 @@ describe('first-conversation funnel',()=>{
     expect(await warm()).toBe(true);expect(await warm()).toBe(false);
     const r=await get();expect(r.status).toBe(200);
     expect(r.json).toMatchObject({basis:'first_conversation',summary_status:'available',cohort_size:3,converted:1,conversion_percent:33.33,samples:{cohort:{count:3,small_sample:true}}});
-    expect(r.json.entered).toEqual({new_conversation:3,paid:1,active:1,subscribed_unpaid:1});
+    expect(r.json.entered).toEqual({new_conversation:3,qualified:2,trial_booked:2,trial_attended:2,offer_sent:2,subscribed_unpaid:2,paid:1});
     expect((await req('GET',url(),'marketing')).json).toEqual(original.json);
     expect((await req('GET',url()+'&basis=event_date','marketing')).json).toEqual(original.json);
     expect((await env.DB.prepare("SELECT DISTINCT currency FROM daily_stats WHERE metric_key LIKE 'funnel.cohort.v1.%'").all()).results).toEqual([{currency:null}]);
@@ -80,10 +80,24 @@ describe('first-conversation funnel',()=>{
     delayed.handlersByEvent.set('family.merged',(delayed.handlersByEvent.get('family.merged')??[]).filter(h=>h.key!=='pipeline.onFamilyMerged'));
     const merged=await call(delayed,'POST','/api/families/'+b+'/merge',{role:'admin',body:{source_family_id:a,expected_updated_at:await stamp(b),source_expected_updated_at:await stamp(a)}});
     expect(merged.status).toBe(200);expect(await n("SELECT COUNT(*) AS n FROM stage_history WHERE id='ma' AND family_id=?1",a)).toBe(1);expect((await get()).json.summary_status).toBe('unavailable');
-    await warm();const r=await get();expect(r.json).toMatchObject({cohort_size:1,converted:1,conversion_percent:100,entered:{new_conversation:1,paid:1,active:1}});
+    await warm();const r=await get();expect(r.json).toMatchObject({cohort_size:1,converted:1,conversion_percent:100,entered:{new_conversation:1,qualified:1,trial_booked:1,trial_attended:1,offer_sent:1,subscribed_unpaid:1,paid:1}});
     await warm(to,'2027-07-03');expect((await get(to,'2027-07-03')).json.cohort_size).toBe(0);
     const erased=await req('POST','/families/'+b+'/anonymize','admin',{reason:'erasure_request',expected_updated_at:await stamp(b)});
     expect(erased.status).toBe(200);expect((await get()).json).toEqual(r.json);
+  });
+  it('counts cumulatively: a card sitting at a later stage and an imported card keep the funnel non-increasing',async()=>{
+    const a=await family(60,'2027-07-01T12:00:00.000Z'),b=await family(61,'2027-07-01T13:00:00.000Z'),imported=await family(62,'2027-07-01T14:00:00.000Z');
+    await env.DB.prepare("UPDATE families SET stage_key='offer_sent' WHERE id=?1").bind(imported).run();
+    await history('c1',a,'qualified','2027-07-02T12:00:00.000Z');
+    await history('c2',a,'trial_booked','2027-07-03T12:00:00.000Z','c1','handler:test','qualified');
+    await warm();const r=await get();expect(r.status).toBe(200);
+    const entered=r.json.entered as Record<string,number>;
+    const order=['new_conversation','qualified','trial_booked','trial_attended','offer_sent','subscribed_unpaid','paid'];
+    const values=order.map(k=>entered[k]??0);
+    expect(values).toEqual([3,2,2,1,1,0,0]);
+    for(let i=1;i<values.length;i++)expect(values[i]!).toBeLessThanOrEqual(values[i-1]!);
+    expect(r.json).toMatchObject({cohort_size:3,converted:0});
+    void b;
   });
   it('invalidates on a later stage entry and fences a new family during publication',async()=>{
     const a=await family(40,'2027-07-01T12:00:00.000Z');

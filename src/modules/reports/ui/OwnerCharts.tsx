@@ -1,5 +1,6 @@
 // Owner charts built only from the same responses as their tables. USD and EGP are always separate; unavailable stays «غير متاح».
-import { STAGE_KEYS, type StageKey } from '../../../contracts/types';
+import type { StageKey } from '../../../contracts/types';
+import { FUNNEL_STAGES } from '../../pipeline/keys';
 import { Bars, numberText } from './ReportComponents';
 import { ChartFrame, LineChart } from './Charts';
 import { formatMetric } from './decisionMetrics';
@@ -40,11 +41,11 @@ export function RevenueSeriesChart({ series }: { series: RevenueSeries }) {
 
 export function FunnelChart({ funnel: f, stageName }: { funnel: Funnel; stageName: (k: StageKey) => string }) {
   const conv = paidOverNew(f);
-  const keys = STAGE_KEYS.filter(k => k !== 'active' && k !== 'lost' && k !== 'disqualified');
+  const keys = FUNNEL_STAGES;
   const table = <table aria-label="قمع التحويل"><thead><tr><th>المرحلة</th><th>عدد الأسر</th><th>العينة</th></tr></thead>
     <tbody>{keys.map(k => <tr key={k}><td>{stageName(k)}</td><td>{numberText(f.entered[k])}</td><td>{f.stageSamples[k] ? numberText(f.stageSamples[k]!.count) : 'غير متاح'}</td></tr>)}</tbody></table>;
   return <>
     <ChartFrame id="funnel" table={table}><Bars label="قمع التحويل" items={keys.map(k => ({ label: stageName(k), value: f.entered[k], sample: f.stageSamples[k] }))} /></ChartFrame>
-    <p className="chart-note" data-conversion>التحويل = المدفوع ÷ الأسر الجديدة: <strong data-value={conv.percent ?? ''}>{conv.percent === null ? 'غير متاح' : <bdi dir="ltr">{numberText(conv.percent)}% ({numberText(conv.paid)} من {numberText(conv.newFamilies)})</bdi>}</strong> · محسوب على الأسر اللي أول محادثة ليها وقعت في الفترة.</p>
+    <p className="chart-note" data-conversion>التحويل = (وصل مدفوع أو مستمر) ÷ أسر الكوهورت: <strong data-value={conv.percent ?? ''}>{conv.percent === null ? 'غير متاح' : <bdi dir="ltr">{numberText(conv.percent)}% ({numberText(conv.paid)} من {numberText(conv.newFamilies)})</bdi>}</strong> · محسوب على الأسر اللي أول محادثة ليها وقعت في الفترة.</p>
   </>;
 }

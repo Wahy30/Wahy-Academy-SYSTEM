@@ -65,8 +65,8 @@ export async function funnel(ctx: Ctx, q: Params) {
   const cohort_size=result===null?null:result.entered[INITIAL_STAGE]??0;
   return {...report,cohort_size,conversion_percent:result&&cohort_size?round2(100*(result.converted/cohort_size)):null,
     samples:{...report.samples,cohort:cohort_size===null?null:sample(cohort_size)},
-    converted_note:'Distinct cohort families with a recorded paid or active transition, including after the creation window. Not a first-payment KPI.',
-    entered_note:'First conversation is the earliest family creation in a merged lineage, by Cairo day. Card creation counts as new_conversation; other stages are observed transitions.',
+    converted_note:'Cumulative cohort conversion: distinct cohort families that reached paid or active, over the same cohort. Not a first-payment KPI.',
+    entered_note:'First conversation is the earliest family creation in a merged lineage, by Cairo day. Cumulative: a family counts in every stage it reached or passed (creation counts as new_conversation, and a card sitting at a later stage counts from there).',
     proposal_status:'proposed by engineer, ChatGPT and Gemini; owners have NOT seen it'};
 }
 type Hours = Awaited<ReturnType<typeof hoursReport>>;

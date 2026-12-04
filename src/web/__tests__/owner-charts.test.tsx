@@ -90,7 +90,7 @@ describe('funnel conversion', () => {
   });
   it('renders 7 stages, labeled definition and the same percent', async () => {
     await render(<FunnelChart funnel={funnel('first_conversation')} stageName={k => k} />);
-    const c = host.querySelector('[data-conversion]')!; expect(c.textContent).toContain('المدفوع ÷ الأسر الجديدة'); expect(c.querySelector('[data-value]')!.getAttribute('data-value')).toBe('20');
+    const c = host.querySelector('[data-conversion]')!; expect(c.textContent).toContain('(وصل مدفوع أو مستمر) ÷ أسر الكوهورت'); expect(c.querySelector('[data-value]')!.getAttribute('data-value')).toBe('20');
     await toggle(); expect(host.querySelectorAll('tbody tr')).toHaveLength(7);
   });
   it('unavailable conversion shows غير متاح', async () => {

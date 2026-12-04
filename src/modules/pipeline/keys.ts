@@ -30,9 +30,11 @@ export const INITIAL_STAGE: StageKey = 'new_conversation';
  * ترتيب الفانل البيعي للمراحل المفتوحة (CLAUDE.md §7 «أبعد نقطة وصلتلها الأسرة»). lost/disqualified مقفولين
  * ومش في الترتيب — أي مرحلة مفتوحة بتكسب عليهم في الدمج. (قرار تجاري مؤقت — مستني تأكيد المالك.)
  */
-export const FUNNEL_ORDER: readonly StageKey[] = [
-  'new_conversation', 'qualified', 'trial_booked', 'trial_attended', 'offer_sent', 'subscribed_unpaid', 'paid', 'active',
+/** ترتيب عرض القمع (7 مراحل) — المصدر الوحيد لأي شاشة بتعرض القمع أو بتقترح نقل مرحلة. (قرار المالك 2026-12-04) */
+export const FUNNEL_STAGES: readonly StageKey[] = [
+  'new_conversation', 'qualified', 'trial_booked', 'trial_attended', 'offer_sent', 'subscribed_unpaid', 'paid',
 ];
+export const FUNNEL_ORDER: readonly StageKey[] = [...FUNNEL_STAGES, 'active'];
 
 /** الفاعل بتاع سطر «المرحلة الأبعد» في الدمج — مش انتقال حقيقي، فالفانل بيستبعده. */
 export const MERGE_ACTOR = 'handler:pipeline.onFamilyMerged';

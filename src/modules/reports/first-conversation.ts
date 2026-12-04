@@ -1,31 +1,52 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Operational cohort, not the first-payment acquisition KPI. Only creation dates select members;
 // later recorded stage entries count even beyond the selected creation window.
+// تراكمي (قرار المالك 2026-12-04): الأسرة بتتحسب في كل مرحلة وصلتها أو عدّتها، والإنشاء نفسه يُحسب new_conversation،
+// ومرحلة الكارت الحالية بتُحسب كمان عشان الكروت المستوردة اللي واقفة على مرحلة متقدمة ما تختفيش.
 import type { StageKey } from '../../contracts/types';
-import { FINAL_CONVERSION_STAGES, INITIAL_STAGE, MERGE_ACTOR } from '../pipeline/keys';
+import { FUNNEL_STAGES, MERGE_ACTOR } from '../pipeline/keys';
 import type { FunnelCounts } from '../pipeline/queries';
 import { FAMILY_ROOTS_CTE } from './acquisition';
 
 // The earliest created_at across a merged lineage defines its single Cairo cohort.
 // Map history to current roots even before the asynchronous history transfer; no synthetic merge entries.
-const COHORT_SQL=FAMILY_ROOTS_CTE+`,
+const COHORT_CTE=FAMILY_ROOTS_CTE+`,
   cohort AS (
     SELECT r.family_id FROM family_roots r JOIN families f ON f.id=r.id
     GROUP BY r.family_id HAVING MIN(f.created_at)>=?1 AND MIN(f.created_at)<?2
-  ), reached AS (
-    SELECT DISTINCT c.family_id,h.to_stage_key AS stage FROM cohort c
-    JOIN family_roots r ON r.family_id=c.family_id JOIN stage_history h ON h.family_id=r.id
-    WHERE h.deleted_at IS NULL AND h.actor<>?3
+  )`;
+const COHORT_SIZE_SQL=COHORT_CTE+` SELECT COUNT(*) AS n FROM cohort`;
+const REACHED_SQL=COHORT_CTE+`,
+  reached AS (
+    SELECT c.family_id AS family_id, f.stage_key AS stage
+      FROM cohort c JOIN family_roots r ON r.family_id=c.family_id JOIN families f ON f.id=r.id AND f.deleted_at IS NULL
+    UNION
+    SELECT c.family_id, h.to_stage_key
+      FROM cohort c JOIN family_roots r ON r.family_id=c.family_id JOIN stage_history h ON h.family_id=r.id
+      WHERE h.deleted_at IS NULL AND h.actor<>?3
   )
-  SELECT ?4 AS stage,COUNT(*) AS n FROM cohort
-  UNION ALL SELECT stage,COUNT(*) FROM reached WHERE stage<>?4 GROUP BY stage
-  UNION ALL SELECT 'converted',COUNT(DISTINCT family_id) FROM reached WHERE stage IN (SELECT value FROM json_each(?5))`;
+  SELECT family_id, stage FROM reached`;
 export async function firstConversationCounts(db:D1Database,fromIso:string,toIso:string):Promise<FunnelCounts>{
-  const rows=(await db.prepare(COHORT_SQL).bind(fromIso,toIso,MERGE_ACTOR,INITIAL_STAGE,JSON.stringify(FINAL_CONVERSION_STAGES)).all<{stage:StageKey|'converted';n:number}>()).results;
-  const result:FunnelCounts={entered:{},converted:0};
+  const cohortSize=(await db.prepare(COHORT_SIZE_SQL).bind(fromIso,toIso).first<{n:number}>())?.n??0;
+  const rows=(await db.prepare(REACHED_SQL).bind(fromIso,toIso,MERGE_ACTOR).all<{family_id:string;stage:StageKey}>()).results;
+  const index=new Map<string,number>(FUNNEL_STAGES.map((k,i)=>[k,i]));
+  const paidIndex=index.get('paid')!;
+  // أبعد مرحلة وصلتها كل أسرة (active بتعد بمثابة paid لأن التحويل النهائي = paid أو active).
+  const deepest=new Map<string,number>();
   for(const r of rows){
-    if(r.stage==='converted')result.converted=r.n;
-    else if(r.n>0)result.entered[r.stage]=r.n;
+    const i=r.stage==='active'?paidIndex:index.get(r.stage);
+    if(i===undefined)continue;
+    const prev=deepest.get(r.family_id);
+    deepest.set(r.family_id, prev===undefined?i:Math.max(prev,i));
   }
-  return result;
+  const untouched=Math.max(0,cohortSize-deepest.size);
+  const entered:Partial<Record<StageKey,number>>={};
+  for(let i=0;i<FUNNEL_STAGES.length;i++){
+    let count=untouched;
+    for(const v of deepest.values())if(v>=i)count++;
+    if(count>0)entered[FUNNEL_STAGES[i]!]=count;
+  }
+  let converted=0;
+  for(const v of deepest.values())if(v>=paidIndex)converted++;
+  return {entered,converted};
 }

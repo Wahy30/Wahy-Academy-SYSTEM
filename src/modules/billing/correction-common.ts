@@ -25,7 +25,7 @@ export async function enabledSource(ctx:Ctx,type:string){
 }
 export async function openDay(ctx:Ctx){
   const day=cairoToday(ctx.now);if(!await isPeriodLocked(ctx.db,day))return day;
-  if(await ctx.db.prepare('SELECT 1 FROM ledger_effective_period_locks WHERE period=?1').bind(day.slice(0,7)).first())return conflict('correction accounting period locked');
+  if(await ctx.db.prepare('SELECT 1 FROM ledger_effective_period_locks WHERE period=?1').bind(day.slice(0,7)).first())return conflict('correction accounting period locked','period_locked');
   return conflict('a later accounting period is closed; reopen that period first');
 }
 export type RoleLine={role:'returns'|'receivable'|'family_credit'|'cash';debit:number;credit:number;account_id?:string|null};

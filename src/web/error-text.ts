@@ -1,0 +1,44 @@
+// نصوص أخطاء عربية واحدة (قرار أحمد النهائي 4 Dec 2026): مصري بسيط، سبب واحد + خطوة عملية واحدة،
+// وصاحب القرار لو المستخدم مش قادر يحل المشكلة بنفسه. كود السبب بيتسجل في اللوج ومبيظهرش للموظف خالص.
+import { API_ERROR_REASONS, type ApiErrorReason } from '../contracts/api';
+
+export const REASON_TEXT: Record<ApiErrorReason, string> = {
+  // تعارض — 409
+  period_locked: 'الشهر المحاسبي مقفول فمينفعش تسجل العملية بالتاريخ ده. غيّر التاريخ لبعد القفل أو كلّم المالك يفتح الشهر.',
+  period_changed: 'حد تاني غيّر حالة الشهر في نفس الوقت. حمّل الصفحة تاني وشوف الحالة قبل ما تأكّد.',
+  period_needs_reconciliation: 'قبل الإقفال لازم تخلص المطابقة. سوّي البنود المعلقة وبعدها اقفل الشهر.',
+  period_has_draft_journals: 'مينفعش تقفل الشهر وفيه قيود لسه مرحلة. رحّل القيود الأول وبعدها اقفل.',
+  record_changed: 'حد تاني عدّل السجل ده في نفس الوقت. حمّل الصفحة تاني وراجع التغيير قبل ما تحفظ.',
+  duplicate_record: 'السجل ده موجود قبل كده. راجع السجل الموجود قبل ما تضيفه تاني.',
+  insufficient_balance: 'الرصيد المتاح مش كافي للعملية دي. راجع المبلغ والرصيد، ولو مش واضح كلّم المحاسب.',
+  invalid_state: 'السجل في حالة مينفعش معاها الإجراء ده. حمّل الصفحة تاني وابدأ من الخطوة المسموحة في حالته، ولو مش واضح كلّم المحاسب.',
+  // صلاحية — 403
+  not_permitted: 'حسابك ملوش صلاحية يعمل العملية دي. لو محتاجها كلّم المالك أو المحاسب المسؤول.',
+  // تحقق — 400
+  field_required: 'فيه بيانات ناقصة أو مش صح. راجع الخانات المعلّمة.',
+  field_too_long: 'فيه بيانات ناقصة أو مش صح. راجع الخانات المعلّمة.',
+  field_invalid_format: 'فيه بيانات ناقصة أو مش صح. راجع الخانات المعلّمة.',
+  field_unknown: 'فيه بيانات مش متوقعة في الطلب. حمّل الصفحة تاني وجرّب، ولو بتتكرر كلّم الإدارة.',
+};
+
+// أسماء الحقول اللي بتوصل من التحقق المشترك. اللي مش هنا بنسيبه من غير اسم (مفيش كود داخلي على الشاشة).
+const FIELD_LABELS: Record<string, string> = {
+  name: 'الاسم', label: 'الاسم', reason: 'السبب', title: 'العنوان', note: 'الملاحظة', notes: 'الملاحظات',
+  amount: 'المبلغ', currency: 'العملة', period: 'الشهر', date: 'التاريخ', phone: 'رقم التليفون', email: 'البريد الإلكتروني',
+  username: 'اسم المستخدم', code: 'الكود', number: 'الرقم', description: 'الوصف', allocations: 'توزيعات الدفعة',
+};
+
+const isReason = (v: unknown): v is ApiErrorReason => typeof v === 'string' && (API_ERROR_REASONS as readonly string[]).includes(v);
+const fieldLabel = (field: unknown) => typeof field === 'string' ? FIELD_LABELS[field] : undefined;
+
+/** نص واحد للمستخدم: إيه اللي حصل + خطوة عملية واحدة. undefined لو السبب مش معروف. */
+export function reasonText(reason: unknown, field?: unknown): string | undefined {
+  if (!isReason(reason)) return undefined;
+  const name = fieldLabel(field);
+  if (name !== undefined) {
+    if (reason === 'field_required') return `${name} مطلوب. املأ الخانة المعلّمة وبعدها احفظ.`;
+    if (reason === 'field_too_long') return `${name} أطول من المسموح. اختصر النص وبعدها احفظ.`;
+    if (reason === 'field_invalid_format') return `صيغة ${name} مش مقبولة. صحّح الخانة المعلّمة وبعدها احفظ.`;
+  }
+  return REASON_TEXT[reason];
+}

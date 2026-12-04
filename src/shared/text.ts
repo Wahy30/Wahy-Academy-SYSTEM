@@ -19,16 +19,17 @@ export function normalizedText(v:unknown,field:string,max:number,required:true,s
 export function normalizedText(v:unknown,field:string,max:number,required?:false,singleLine?:TextMode):string|null;
 export function normalizedText(v:unknown,field:string,max:number,required:boolean,singleLine?:TextMode):string|null;
 export function normalizedText(v:unknown,field:string,max:number,required=false,singleLine:TextMode=true):string|null{
-  const fail=(message:string):never=>{throw new ApiError('validation',message);};
-  if(v===null||v===undefined)return required?fail(field+' required'):null;
-  if(typeof v!=='string')return fail(field+' must be text');
+  // سبب منظم + اسم الحقل: الواجهة بتحوّلهم لنص عربي فيه السبب وخطوة الإصلاح.
+  const fail=(reason:'field_required'|'field_too_long'|'field_invalid_format'):never=>{throw new ApiError('validation',field+' '+reason,reason,field);};
+  if(v===null||v===undefined)return required?fail('field_required'):null;
+  if(typeof v!=='string')return fail('field_invalid_format');
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  if(/[\uD800-\uDFFF]/u.test(v))return fail(field+' contains invalid Unicode');
+  if(/[\uD800-\uDFFF]/u.test(v))return fail('field_invalid_format');
   const multiline=singleLine==='multiline',controls=multiline?v.replace(/\r\n|\n/g,''):v;
-  if(hasControl(controls,true)||(singleLine===true&&/[\u2028\u2029]/.test(v)))return fail(field+' contains invalid control characters');
+  if(hasControl(controls,true)||(singleLine===true&&/[\u2028\u2029]/.test(v)))return fail('field_invalid_format');
   const value=normalizeTextValue(v,multiline);
-  if(!value.replace(/[\u200c\u200d\s]/gu,''))return required?fail(field+' required'):null;
-  if(value.length>max)return fail(field+' too long (max '+max+')');
+  if(!value.replace(/[\u200c\u200d\s]/gu,''))return required?fail('field_required'):null;
+  if(value.length>max)return fail('field_too_long');
   return value;
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it

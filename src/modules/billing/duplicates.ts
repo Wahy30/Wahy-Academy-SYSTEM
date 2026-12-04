@@ -20,7 +20,7 @@ export async function guardPossibleDuplicate(ctx:Ctx,v:PaymentFacts,ack:boolean,
   const sql=MATCHES(installments);
   const params=[v.family_id,v.currency,v.amount,JSON.stringify(v.allocations),new Date(ctx.now.getTime()-WINDOW).toISOString(),exceptRequest];
   const {results}=await ctx.db.prepare(sql).bind(...params).all<Match>();
-  if(results.length>50||results.length&&!ack)return conflict('possible duplicate');
+  if(results.length>50||results.length&&!ack)return conflict('possible duplicate','duplicate_record');
   // Guard even an empty result, and bind an acknowledgment to the exact observed set.
   ctx.tx.assert('SELECT 1 WHERE (SELECT json_group_array(json_array(kind,id,created_by)) FROM ('+sql+'))=?7',[...params,JSON.stringify(results.map(x=>[x.kind,x.id,x.created_by]))]);
   return results.filter(x=>x.kind==='request');

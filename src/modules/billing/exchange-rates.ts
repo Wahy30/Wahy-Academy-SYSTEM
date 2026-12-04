@@ -64,7 +64,7 @@ export async function createExchangeRate(ctx:Ctx,input:unknown):Promise<Exchange
   const row:ExchangeRate={id:ulid(),...f,rate_scale:FX_RATE_SCALE,created_at:ctx.now.toISOString(),created_by:ctx.tx.actor};
   guardActor(ctx,actor);
   ctx.tx.run('INSERT INTO exchange_rates(id,from_currency,to_currency,effective_date,rate_scaled,rate_scale,source,status,reference,idempotency_key_hash,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)',[row.id,row.from_currency,row.to_currency,row.effective_date,row.rate_scaled,row.rate_scale,row.source,row.status,row.reference,key,row.created_at,row.created_by],{entity:'exchange_rates',entityId:row.id,action:'create',after:row});
-  try{await ctx.tx.commit();}catch(e){if(/billing_exchange_rate_conflict|billing_exchange_rate_invalid_or_missing_provenance|UNIQUE constraint failed: exchange_rates/i.test(String(e)))return conflict('exchange rate changed; retry exact request');throw e;}
+  try{await ctx.tx.commit();}catch(e){if(/billing_exchange_rate_conflict|billing_exchange_rate_invalid_or_missing_provenance|UNIQUE constraint failed: exchange_rates/i.test(String(e)))return conflict('exchange rate changed; retry exact request','record_changed');throw e;}
   return row;
 }
 export async function readExchangeRate(ctx:Ctx,id:unknown):Promise<ExchangeRate>{

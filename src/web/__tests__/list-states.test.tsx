@@ -90,7 +90,7 @@ it.each([...cases,taskCase])('$nav: loading, designed empty state, safe Arabic e
   await act(async()=>failure.resolve(response({error:{code:'forbidden',message:RAW}},403)));
   await click(checkError('مش مسموحلك بتنفيذ الإجراء ده.',label));
   expect(reads).toBe(3);
-  await click(checkError('حصلت مشكلة. جرّب تاني.',label));
+  await click(checkError('حصل خطأ مش متوقع. اتأكد إن العملية ما اتسجلتش قبل ما تحاول تاني، ولو بتتكرر كلّم الإدارة.',label));
   expect(reads).toBe(4);
   await click(checkError('حصلت مشكلة في الاتصال. جرّب تاني.',label));
   expect(reads).toBe(5);
@@ -111,7 +111,7 @@ it.each(cases)('$nav: label catalog failure shows safe Arabic error and retries 
     return ordinary(p);
   }));
   await open(nav);
-  const retry=checkError('حصلت مشكلة. جرّب تاني.',label),before=labelReads;
+  const retry=checkError('حصل خطأ مش متوقع. اتأكد إن العملية ما اتسجلتش قبل ما تحاول تاني، ولو بتتكرر كلّم الإدارة.',label),before=labelReads;
   expect(before).toBeGreaterThan(0);failLabels=false;
   await click(retry);expect(labelReads).toBeGreaterThan(before);checkEmpty(label);
 });

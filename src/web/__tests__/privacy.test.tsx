@@ -10,7 +10,7 @@ describe('client privacy boundaries', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: { code: 'validation', message: PRIVATE } }), { status: 400 })));
     const error = await api('POST', '/families', { parent_name: PRIVATE }).catch(e => e);
     if (!(error instanceof HttpError)) throw new Error('Expected HttpError');
-    expect(error.message).not.toContain(PRIVATE); expect(errorText(error)).toBe('راجع البيانات اللي دخلتها وحاول تاني.');
+    expect(error.message).not.toContain(PRIVATE); expect(errorText(error)).toBe('فيه بيانات ناقصة أو مش صح. راجع الخانات المعلّمة.');
     for (const spy of spies) expect(spy).not.toHaveBeenCalled();
   });
   it('does_not_persist_personal_data_and_disables_http_cache', async () => {

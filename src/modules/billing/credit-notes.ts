@@ -31,7 +31,7 @@ async function reason(ctx:Ctx,v:unknown){
 }
 async function liveInvoice(ctx:Ctx,id:string,cur:Currency){
   const i=(await invoiceRows(ctx.db,[id]))[0];
-  if(!i||i.currency!==cur||!['open','partial','paid'].includes(i.status)||!await ctx.db.prepare(MANAGED).bind(id).first()||!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(i.family_id).first())return conflict('confirmed invoice unavailable');
+  if(!i||i.currency!==cur||!['open','partial','paid'].includes(i.status)||!await ctx.db.prepare(MANAGED).bind(id).first()||!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(i.family_id).first())return conflict('confirmed invoice unavailable','invalid_state');
   return i;
 }
 function guardInvoice(ctx:Ctx,i:Awaited<ReturnType<typeof liveInvoice>>){
@@ -49,35 +49,35 @@ export async function createCreditNote(ctx:Ctx,input:unknown){
   if(old)return same(old,id,a,cur,r,ctx.tx.actor);
   const prior=(await ctx.db.prepare(CREDITED).bind(id).first<{amount:number}>())?.amount??0;
   if(a>i.total)return invalid('credit note exceeds invoice total');
-  if(!Number.isSafeInteger(prior)||a>i.total-prior)return conflict('creditable balance exceeded');
+  if(!Number.isSafeInteger(prior)||a>i.total-prior)return conflict('creditable balance exceeded','insufficient_balance');
   guardActor(ctx,actor);guardInvoice(ctx,i);
   const note=ulid();ctx.tx.run('INSERT INTO credit_notes(id,invoice_id,amount,currency,reason_code,idempotency_key_hash,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)',[note,id,a,cur,r,key,ctx.now.toISOString(),ctx.tx.actor],{entity:'credit_notes',entityId:note,action:'create',after:{invoice_id:id,amount:a,currency:cur,reason_code:r}});
   history(ctx,note,'draft');
-  try{await ctx.tx.commit();}catch(e){if(!correctionConflict(e))throw e;const winner=await byKey(ctx.db,key);if(winner){await ledgerAuth(ctx);await liveInvoice(ctx,id,cur);return same(winner,id,a,cur,r,ctx.tx.actor);}return conflict('credit note changed');}
+  try{await ctx.tx.commit();}catch(e){if(!correctionConflict(e))throw e;const winner=await byKey(ctx.db,key);if(winner){await ledgerAuth(ctx);await liveInvoice(ctx,id,cur);return same(winner,id,a,cur,r,ctx.tx.actor);}return conflict('credit note changed','record_changed');}
   return {credit_note_id:note};
 }
 export async function cancelCreditNote(ctx:Ctx,input:unknown){
-  const actor=await ledgerAuth(ctx),id=sourceId(input),n=await byId(ctx.db,id);if(!n)return conflict('credit note unavailable');
+  const actor=await ledgerAuth(ctx),id=sourceId(input),n=await byId(ctx.db,id);if(!n)return conflict('credit note unavailable','invalid_state');
   const i=await liveInvoice(ctx,n.invoice_id,n.currency);
-  if(n.status==='cancelled')return {credit_note_id:id};if(n.status!=='draft')return conflict('credit note unavailable');
+  if(n.status==='cancelled')return {credit_note_id:id};if(n.status!=='draft')return conflict('credit note unavailable','invalid_state');
   guardActor(ctx,actor);guardInvoice(ctx,i);history(ctx,id,'cancelled');
-  try{await ctx.tx.commit();}catch(e){if(!correctionConflict(e))throw e;return conflict('credit note changed');}return {credit_note_id:id};
+  try{await ctx.tx.commit();}catch(e){if(!correctionConflict(e))throw e;return conflict('credit note changed','record_changed');}return {credit_note_id:id};
 }
 const result=(n:Note)=>({credit_note_id:n.id,debt_reduction:n.debt_reduction,credit_amount:n.credit_amount,journal_id:n.journal_id});
 export async function confirmCreditNote(ctx:Ctx,input:unknown){
-  const actor=await ledgerAuth(ctx),id=sourceId(input),n=await byId(ctx.db,id);if(!n)return conflict('credit note unavailable');
-  const i=await liveInvoice(ctx,n.invoice_id,n.currency);if(n.status==='confirmed')return result(n);if(n.status!=='draft')return conflict('credit note unavailable');
+  const actor=await ledgerAuth(ctx),id=sourceId(input),n=await byId(ctx.db,id);if(!n)return conflict('credit note unavailable','invalid_state');
+  const i=await liveInvoice(ctx,n.invoice_id,n.currency);if(n.status==='confirmed')return result(n);if(n.status!=='draft')return conflict('credit note unavailable','invalid_state');
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // Credit notes have immutable draft facts; still compare the actual latest draft history author (0037).
   const draftAuthor="SELECT created_by FROM credit_note_history WHERE note_id=?1 AND version=?2 AND status='draft'";
   const editor=await ctx.db.prepare(draftAuthor).bind(id,n.version).first<{created_by:string}>();
-  if(!editor)return conflict('credit note unavailable');
+  if(!editor)return conflict('credit note unavailable','invalid_state');
   const soleOwner=await guardDistinctConfirmer(ctx,n.created_by,editor.created_by);
   ctx.tx.assert("SELECT 1 FROM credit_note_history WHERE note_id=?1 AND version=?2 AND status='draft' AND created_by=?3 AND version=(SELECT MAX(version) FROM credit_note_history WHERE note_id=?1)",[id,n.version,editor.created_by]);
   await reason(ctx,n.reason_code);await guardReconciledInvoice(ctx,i.id,true);
-  if(await ctx.db.prepare(REFUNDED).bind(i.id).first())return conflict('invoice already refunded');
+  if(await ctx.db.prepare(REFUNDED).bind(i.id).first())return conflict('invoice already refunded','invalid_state');
   const prior=(await ctx.db.prepare(CREDITED).bind(i.id).first<{amount:number}>())?.amount??0;
-  if(!Number.isSafeInteger(prior)||n.amount>i.total-prior||!Number.isSafeInteger(i.allocated)||i.allocated<0||i.allocated>i.total)return conflict('creditable balance exceeded');
+  if(!Number.isSafeInteger(prior)||n.amount>i.total-prior||!Number.isSafeInteger(i.allocated)||i.allocated<0||i.allocated>i.total)return conflict('creditable balance exceeded','insufficient_balance');
   const debt=Math.min(n.amount,i.total-i.allocated),credit=n.amount-debt;
   // Paid surplus requires reconciled original cash allocations, not merely a paid status flag.
   if(credit>0){const ids=(await ctx.db.prepare('SELECT DISTINCT payment_id FROM payment_allocations WHERE invoice_id=?1 AND deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=payment_allocations.payment_id) LIMIT 21').bind(i.id).all<{payment_id:string}>()).results;
@@ -101,7 +101,7 @@ export async function confirmCreditNote(ctx:Ctx,input:unknown){
     // 0140 (دوت 11:43 م، نقطة ٣): تعارض رقم الإشعار (فهرس فريد) لازم يطلع للمسار يعيد المحاولة برقم جديد،
     // مش يتلف كـ«credit confirmation changed» من أول محاولة (بقية التعارضات زي ما هي تحت).
     if(isCreditNoteNumberRace(e))throw e;
-    if(!correctionConflict(e))throw e;const winner=await byId(ctx.db,id);if(winner?.status==='confirmed'){await ledgerAuth(ctx);await liveInvoice(ctx,n.invoice_id,n.currency);return result(winner);}return conflict('credit confirmation changed');}
+    if(!correctionConflict(e))throw e;const winner=await byId(ctx.db,id);if(winner?.status==='confirmed'){await ledgerAuth(ctx);await liveInvoice(ctx,n.invoice_id,n.currency);return result(winner);}return conflict('credit confirmation changed','record_changed');}
   return {credit_note_id:id,debt_reduction:debt,credit_amount:credit,journal_id:j.journal_id};
 }
 export async function readFamilyCredit(ctx:Ctx,input:unknown){
@@ -109,8 +109,8 @@ export async function readFamilyCredit(ctx:Ctx,input:unknown){
   if(!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(family).first())return conflict('family unavailable');
   const lots=(await ctx.db.prepare('SELECT id,source_type,source_id,currency,original_amount,balance FROM credit_balance_lots WHERE family_id=?1 AND currency=?2 ORDER BY id LIMIT 501').bind(family,cur).all<{id:string;source_type:string;source_id:string;currency:Currency;original_amount:number;balance:number}>()).results;
   if(lots.length>500)return conflict('family credit lot detail limit 500 exceeded');
-  let balance=0;for(const l of lots){balance+=l.balance;if(!Number.isSafeInteger(l.balance)||l.balance<0||!Number.isSafeInteger(balance))return conflict('invalid credit balance');}
+  let balance=0;for(const l of lots){balance+=l.balance;if(!Number.isSafeInteger(l.balance)||l.balance<0||!Number.isSafeInteger(balance))return conflict('invalid credit balance','insufficient_balance');}
   return {family_id:family,currency:cur,balance,lots};
 }
 
-export async function readCreditNote(ctx:Ctx,input:unknown){await ledgerAuth(ctx);const n=await byId(ctx.db,sourceId(input));if(!n)return conflict('credit note unavailable');return n;}
+export async function readCreditNote(ctx:Ctx,input:unknown){await ledgerAuth(ctx);const n=await byId(ctx.db,sourceId(input));if(!n)return conflict('credit note unavailable','invalid_state');return n;}

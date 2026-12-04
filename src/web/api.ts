@@ -1,15 +1,16 @@
 // Same-origin /api; the HttpOnly session cookie is never read by the client.
 import { API_ERROR_CODES, type ApiErrorCode } from '../contracts/api';
+import { reasonText } from './error-text';
 
 const MESSAGES: Record<ApiErrorCode, string> = {
   unauthorized: 'البيانات غلط أو الجلسة انتهت.',
   forbidden: 'مش مسموحلك بتنفيذ الإجراء ده.',
   csrf: 'الطلب غير مسموح. حدّث الصفحة.',
   not_found: 'البيانات المطلوبة مش متاحة.',
-  validation: 'راجع البيانات اللي دخلتها وحاول تاني.',
+  validation: 'فيه بيانات ناقصة أو مش صح. راجع الخانات المعلّمة.',
   conflict: 'البيانات اتغيّرت من وقت ما فتحت الصفحة. حدّثها وراجع التغيير قبل ما تأكّد تاني.',
   rate_limited: 'محاولات كتير. جرّب بعد شوية.',
-  internal: 'حصلت مشكلة. جرّب تاني.',
+  internal: 'حصل خطأ مش متوقع. اتأكد إن العملية ما اتسجلتش قبل ما تحاول تاني، ولو بتتكرر كلّم الإدارة.',
 };
 // The one server reason a 403 may map to client text (maker-checker); any other 403 text is never shown.
 export const MAKER_CHECKER_REASON = 'المنشئ لا يعتمد بنفسه';
@@ -53,7 +54,7 @@ export async function api<T>(method: string, path: string, body?: unknown, signa
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch { throw new RequestError(); }
-  const data = await res.json().catch(() => null) as { error?: { code?: unknown; message?: unknown } } | null;
+  const data = await res.json().catch(() => null) as { error?: { code?: unknown; message?: unknown; reason?: unknown; field?: unknown } } | null;
   if (!res.ok) {
     const code = res.status === 401 ? 'unauthorized' : safeCode(data?.error?.code);
     if (res.status === 401 && !path.startsWith('/auth/') && generation === sessionGeneration && !signal?.aborted) {
@@ -61,7 +62,9 @@ export async function api<T>(method: string, path: string, body?: unknown, signa
     }
     // Optional exact allowlist supplied by the caller; never keep or display the raw server message.
     const detail=data?.error?.message, mapped=((res.status===409&&code==='conflict')||(res.status===403&&code==='forbidden'&&(detail===MAKER_CHECKER_REASON||detail===REVERSAL_SELF_REASON)))&&typeof detail==='string'&&conflictMessages&&Object.hasOwn(conflictMessages,detail)?conflictMessages[detail]:undefined;
-    throw new HttpError(res.status, code, undefined, mapped, mapped ? undefined : businessMessage(res.status, detail));
+    // قرار أحمد 4 Dec 2026: سبب منظم من السيرفر ← نص عربي فيه السبب وخطوة الإصلاح، وبعده النص العربي الحالي، وبعده الرسالة العامة.
+    const reason = reasonText(data?.error?.reason, data?.error?.field);
+    throw new HttpError(res.status, code, undefined, mapped, mapped ? undefined : reason ?? businessMessage(res.status, detail));
   }
   if (data === null) throw new RequestError();
   return data as T;

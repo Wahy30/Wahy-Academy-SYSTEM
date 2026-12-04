@@ -46,8 +46,20 @@ export const API_ERROR_CODES = [
 ] as const;
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
 
+/** أسباب منظمة للخطأ عشان الواجهة تقدر تقول السبب وخطوة الإصلاح بالعربي بدل نص إنجليزي حر. */
+export const API_ERROR_REASONS = [
+  // 409 — تعارض
+  'period_locked', 'period_changed', 'period_needs_reconciliation', 'period_has_draft_journals',
+  'record_changed', 'duplicate_record', 'insufficient_balance', 'invalid_state',
+  // 403 — صلاحية
+  'not_permitted',
+  // 400 — تحقق
+  'field_required', 'field_too_long', 'field_invalid_format', 'field_unknown',
+] as const;
+export type ApiErrorReason = (typeof API_ERROR_REASONS)[number];
+
 export interface ApiErrorBody {
-  error: { code: ApiErrorCode; message: string };
+  error: { code: ApiErrorCode; message: string; reason?: ApiErrorReason; field?: string };
 }
 
 export const API_ERROR_STATUS: Record<ApiErrorCode, 400 | 401 | 403 | 404 | 409 | 429 | 500> = {
@@ -66,6 +78,10 @@ export class ApiError extends Error {
   constructor(
     readonly code: ApiErrorCode,
     message: string = code,
+    /** سبب منظم بتفهمه الواجهة (اختياري؛ الرسالة النصية للسجلات والتصحيح بس). */
+    readonly reasonCode?: ApiErrorReason,
+    /** اسم الحقل اللي فشل التحقق (لرسائل 400). */
+    readonly field?: string,
   ) {
     super(message);
   }

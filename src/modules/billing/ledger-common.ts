@@ -23,10 +23,10 @@ const ACTOR="SELECT 1 FROM users WHERE id=?1 AND role=?2 AND active=1 AND delete
 export async function ledgerAuth(ctx:Ctx,ownerOnly=false,allowStaged=false){
   requireScope(ctx.auth,'billing.recordPayment');
   const p=ctx.auth.principal;
-  if(p.kind!=='user'||(p.role!=='owner'&&(ownerOnly||p.role!=='admin'))||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden','ledger administration required');
+  if(p.kind!=='user'||(p.role!=='owner'&&(ownerOnly||p.role!=='admin'))||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden','ledger administration required','not_permitted');
   if(!allowStaged&&ctx.tx.pending!==0)return conflict('fresh ledger transaction required');
   const args=[p.userId,p.role];
-  if(!await ctx.db.prepare(ACTOR).bind(...args).first())throw new ApiError('forbidden','ledger actor unavailable');
+  if(!await ctx.db.prepare(ACTOR).bind(...args).first())throw new ApiError('forbidden','ledger actor unavailable','not_permitted');
   return args;
 }
 export function guardActor(ctx:Ctx,args:string[]){ctx.tx.assert(ACTOR,args);}

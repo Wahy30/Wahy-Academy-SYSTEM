@@ -19,5 +19,5 @@ it('sends JSON media for every write even without a body; GET stays unchanged',a
 it('keeps the existing Arabic validation message for 413',async()=>{
   vi.stubGlobal('fetch',vi.fn(async()=>new Response('{"error":{"code":"validation","message":"body too large"}}',{status:413})));
   const e=await api('POST','/fictional',{}).catch(e=>e);
-  expect(e).toMatchObject({status:413,code:'validation'});expect(errorText(e)).toBe('راجع البيانات اللي دخلتها وحاول تاني.');
+  expect(e).toMatchObject({status:413,code:'validation'});expect(errorText(e)).toBe('فيه بيانات ناقصة أو مش صح. راجع الخانات المعلّمة.');
 });

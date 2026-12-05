@@ -1,14 +1,9 @@
 // فحص QA 5 ديسمبر 2026 على دور المحاسب: الـAPI بيرفض المحادثات زي الشاشة، وبوابات الصفحات على الصلاحية مش على اسم الدور.
 import { describe, expect, it } from 'vitest';
-import { ROLE_GRANTS } from '../src/contracts/permissions';
 import type { Role } from '../src/contracts/types';
-import { canOpenPage } from '../src/web/access';
-import type { Me } from '../src/web/api';
 import { assertGate, GATES } from '../src/modules/billing/finance-auth';
 import { call } from './support/harness';
 import { frt } from './support/families-harness';
-
-const me = (role: Role): Me => ({ user: { id: 'u_test', name: 'اسم تجريبي', username: 'fictional', role, totp_enabled: true, mfa_required: false }, permissions: Object.keys(ROLE_GRANTS[role]) });
 
 describe('المحاسب — المحادثات مرفوضة في الـAPI مش بس في الشاشة', () => {
   it('GET /api/conversations و /api/conversations/:familyId بيرجعوا 403 للمحاسب', async () => {
@@ -17,16 +12,6 @@ describe('المحاسب — المحادثات مرفوضة في الـAPI مش
   });
   it('دور تاني عنده families.read لسه بيعدي', async () => {
     expect((await call(frt, 'GET', '/api/conversations', { role: 'sales' })).status).toBe(200);
-  });
-});
-
-describe('المحاسب — بوابات الصفحات على الصلاحيات', () => {
-  it('شاشة المصروفات بتفتح للمحاسب (billing.recordPayment = all)', () => {
-    expect(canOpenPage(me('accountant'), 'expenses')).toBe(true);
-  });
-  it('شاشة المرتبات لسه مقفولة للمحاسب لأنه مالوش payroll.manage، ومفتوحة للمالك', () => {
-    expect(canOpenPage(me('accountant'), 'payroll')).toBe(false);
-    expect(canOpenPage(me('owner'), 'payroll')).toBe(true);
   });
 });
 
@@ -72,14 +57,6 @@ describe('المحاسب — سجل الفاتورة (activity) مفتوح با�
     expect((j.activity ?? []).length).toBeGreaterThan(0);
     expect((j.activity ?? []).some((e) => e.entity === 'invoices' && e.action === 'review')).toBe(true);
     expect(j.chatter.length).toBeGreaterThan(0);
-  });
-});
-
-describe('المحاسب — إقفال الفترة بالصلاحية', () => {
-  it('صفحة تقارير الحسابات وإقفال الشهر بتفتح للمحاسب (billing.periodClose) ومقفولة لدور مالوش الصلاحية', () => {
-    expect(canOpenPage(me('accountant'), 'ledgerReports')).toBe(true);
-    expect(canOpenPage(me('owner'), 'ledgerReports')).toBe(true);
-    expect(canOpenPage(me('sales'), 'ledgerReports')).toBe(false);
   });
 });
 

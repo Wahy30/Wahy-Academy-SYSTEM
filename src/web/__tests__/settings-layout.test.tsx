@@ -33,9 +33,12 @@ describe('tabs follow the role', () => {
     actor = me('admin'); await act(async () => window.dispatchEvent(new Event('focus')));
     expect(tabs()).toEqual(['أسماء المراحل', 'التشغيل والمتابعة', 'قوالب الرسايل', 'النسخ الاحتياطي']);
     expect(button('المستخدمين والصلاحيات')).toBeUndefined();
+    // QA 5 ديسمبر 2026 (عيب ٤): الإعدادات بقت تتبع بوابة السيرفر مفتاح بمفتاح — المدرس مالوش settings.manage
+    // فالصفحة بتقفل برسالة «الصفحة مش متاحة لحسابك» بدل ما تفتح بمدخلات معطّلة وتجيب 403 من /settings/config.
     actor = me('teacher'); await act(async () => window.dispatchEvent(new Event('focus')));
     expect(host.querySelector('.settings-tabs')).toBeNull();
-    expect(host.querySelector<HTMLInputElement>('table input')?.disabled).toBe(true);
+    expect(host.querySelector('table input')).toBeNull();
+    expect(host.querySelector('main [role="alert"]')?.textContent).toContain('الصفحة مش متاحة لحسابك');
   });
 });
 

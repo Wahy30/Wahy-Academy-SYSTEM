@@ -9,7 +9,8 @@ import { mountControlPanel, type OdooSlots } from './odoo-control-panel/mount';
 import { SearchInput } from './search';
 import type { PanelConfig, ViewMode } from './shell/ControlPanel';
 
-const views = [{ value: 'rows', label: text.rows }, { value: 'cards', label: text.cards }];
+// أسماء طرق العرض زي أودو 19: list / kanban / form — نفس اللي في شريط React المشترك.
+const views = [{ value: 'list', label: text.views.list }, { value: 'kanban', label: text.views.kanban }, { value: 'form', label: text.views.form }];
 
 export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
   cfg: PanelConfig; breadcrumbs: ReactNode; innerRef?: Ref<HTMLElement>;
@@ -28,7 +29,7 @@ export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
     if (!host.current) return;
     let disposed = false;
     const mounted = mountControlPanel(host.current, layout(), {
-      switchView: value => { if (value === 'rows' || value === 'cards') state.current.view?.onChange(value); },
+      switchView: value => { if (value === 'list' || value === 'kanban' || value === 'form') state.current.view?.onChange(value); },
       focusView: () => state.current.onFocusResults?.(),
     });
     instance.current = mounted;

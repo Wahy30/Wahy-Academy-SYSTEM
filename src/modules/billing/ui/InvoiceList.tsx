@@ -191,7 +191,7 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
       options: [{ value: '', label: text.noGrouping }, { value: 'status', label: text.settlementStatus }, { value: 'currency', label: text.currency }],
       onChange: setGroupBy,
     },
-    view: { mode: view === 'kanban' ? 'cards' : 'rows', onChange: m => setViewOverride(m === 'cards' ? 'kanban' : 'list') },
+    view: { mode: view, available: ['list', 'kanban'], onChange: m => setViewOverride(m === 'kanban' ? 'kanban' : 'list') },
     pager: status !== 'draft' && page ? {
       from, to, total,
       canPrev: cursors.length > 0, canNext: !!page?.next_cursor,

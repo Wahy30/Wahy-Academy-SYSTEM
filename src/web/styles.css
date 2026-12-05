@@ -553,6 +553,13 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .cp-search { position: relative; display: flex; align-items: center; }
 .cp-search-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .cp-search input { width: 100%; min-height: 26px; font-size: var(--font-size-body); }
+/* بند 3 (شكل أودو 19): البحث وشرائح الفلاتر النشطة في إطار واحد — الشرائح جوه خانة البحث نفسها */
+.cp-search-field { display: flex; align-items: center; gap: .35rem; flex: 0 1 26rem; min-width: 12rem; padding: 1px 5px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); }
+.cp-search-field:focus-within { border-color: var(--brand); }
+.cp-search-field .cp-search { flex: 1 1 9rem; min-width: 6rem; }
+.cp-search-field .cp-search input { border: 0; box-shadow: none; outline: none; background: transparent; }
+.cp-search-field .cp-facets { flex: 0 1 auto; flex-wrap: nowrap; overflow: hidden; padding: 0; gap: .25rem; }
+.cp-search-field .cp-facet { font-size: .72rem; padding: 0 .2rem 0 .45rem; }
 .cp-controls { display: flex; align-items: center; gap: .35rem; flex: none; }
 .cp-pop { position: relative; }
 .cp-pop summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: .3rem; min-height: 26px; padding: .3rem .65rem; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--ink-2); font-size: .82rem; font-weight: 600; }
@@ -565,7 +572,7 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .cp-btn:hover:not(:disabled) { border-color: var(--brand); color: var(--brand-hover); }
 .cp-trailing { display: flex; align-items: center; gap: .5rem; margin-inline-start: auto; flex: none; }
 .cp-views { display: flex; border: 1px solid var(--border-strong); border-radius: 8px; overflow: hidden; }
-.cp-views button { background: var(--surface); border: 0; box-shadow: none; color: var(--ink-2); min-height: 26px; padding: .25rem .55rem; font-size: .8rem; font-weight: 600; border-radius: 0; }
+.cp-views button { display: inline-flex; align-items: center; justify-content: center; width: 32px; background: var(--surface); border: 0; box-shadow: none; color: var(--ink-2); min-height: 26px; padding: 0; font-size: .8rem; font-weight: 600; border-radius: 0; }
 .cp-views button[aria-pressed="true"] { background: var(--brand-soft); color: var(--brand-hover); }
 .cp-pager { display: flex; align-items: center; gap: .3rem; min-width: 0; }
 .cp-pager button { min-height: 26px; min-width: 44px; width: 44px; padding: 0; display: grid; place-items: center; background: var(--surface); border: 1px solid var(--border-strong); color: var(--ink-2); border-radius: 8px; font-size: 1rem; line-height: 1; }
@@ -584,7 +591,9 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
   .cp-crumbs .cp-crumb, .cp-crumbs .cp-sep { display: inline; font-size: .72rem; color: var(--muted); }
   .cp-crumbs .cp-crumb { min-height: 20px; padding: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
   .cp-crumbs .topbar-title strong { font-size: 14px; }
-  .cp-search, .cp-search-empty { grid-area: search; min-width: 0; flex: none; }
+  .cp-search, .cp-search-empty, .cp-search-field { grid-area: search; min-width: 0; flex: none; }
+  .cp-search-field { padding: 0 4px; }
+  .cp-search-field .cp-facet-value { max-width: 5.5rem; }
   .cp-search-label { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .cp-search input { min-width: 0; width: 100%; min-height: 26px; height: 26px; font-size: .82rem; }
   .cp-pop { grid-area: pop; justify-self: end; }

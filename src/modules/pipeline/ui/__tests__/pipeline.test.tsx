@@ -99,7 +99,7 @@ describe('pipeline sales guards',()=>{
     postAck=ack({history_id:'fictional-wrong'});await expect(moveCard(me('sales'),card(),moveBody(card(),'qualified','','')!,signal())).rejects.toMatchObject({code:'internal'});
   });
   it('blocks_move_for_anonymized_card',async()=>{
-    detail=family(true);await render('sales');await click('نقل بطاقة الأسرة');expect(host.textContent).toContain('بطاقة الأسرة مش متاحة للتعديل');
+    detail=family(true);await render('sales');await click('نقل بطاقة الأسرة');expect(host.textContent).toContain('مينفعش تنقل بطاقة الأسرة دي بحسابك أو بحالتها الحالية.');
     expect(button('تأكيد النقل')?.disabled).toBe(true);expect(host.querySelector('fieldset')?.disabled).toBe(true);expect(posts()).toHaveLength(0);
   });
   it('uses_only_catalog_reasons_for_terminal_move',async()=>{

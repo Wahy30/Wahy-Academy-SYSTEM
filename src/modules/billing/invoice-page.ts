@@ -157,7 +157,10 @@ export async function readInvoicePage(ctx: Ctx, id: string) {
     const revIds = lots.filter(l => l.source_type === 'payment_reversal').map(l => l.source_id);
     const noteRef = new Map<string, string | null>(noteIds.length ? (await ctx.db.prepare('SELECT id,reference FROM credit_notes WHERE id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(noteIds)).all<{ id: string; reference: string | null }>()).results.map(r => [r.id, r.reference]) : []);
     const payRef = new Map<string, string | null>(revIds.length ? (await ctx.db.prepare('SELECT r.id AS reversal_id,p.reference AS reference FROM payment_reversals r LEFT JOIN payments p ON p.id=r.payment_id WHERE r.id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(revIds)).all<{ reversal_id: string; reference: string | null }>()).results.map(r => [r.reversal_id, r.reference]) : []);
-    const safe = lots.every(l => Number.isSafeInteger(l.balance) && Number.isSafeInteger(l.reserved) && l.balance >= 0 && l.reserved >= 0 && l.reserved <= l.balance);
+    // سقف LOTS_SQL = 201 (LIMIT 201): لو رجع 201 يبقى فيه لوت مش معروض، والمجموع ناقص = رقم فلوس غلط.
+    // بنعلن «غير متاح» (null) بدل ما نعرض مجموع مقصوص — نفس نمط credit-notes (LIMIT 501 + فحص).
+    const capped = lots.length > 200;
+    const safe = !capped && lots.every(l => Number.isSafeInteger(l.balance) && Number.isSafeInteger(l.reserved) && l.balance >= 0 && l.reserved >= 0 && l.reserved <= l.balance);
     const balance = safe ? lots.reduce((s, l) => s + l.balance, 0) : null;
     const reserved = safe ? lots.reduce((s, l) => s + l.reserved, 0) : null;
     const available = balance !== null && reserved !== null ? balance - reserved : null;

@@ -155,7 +155,8 @@ export async function readFamilyStatement(ctx: Ctx, familyId: string): Promise<F
     const lots = (await ctx.db.prepare(LOTS_SQL).bind(familyId, currency).all<{ balance: number; reserved: number }>()).results;
     if (lots.length === 0) continue;
     // بيانات غير صالحة = «غير متاح» (null)، مش أصفار — نفس قاعدة صفحة الفاتورة.
-    const safe = lots.every((l) => Number.isSafeInteger(l.balance) && Number.isSafeInteger(l.reserved) && l.balance >= 0 && l.reserved >= 0 && l.reserved <= l.balance);
+    // نفس فحص صفحة الفاتورة: 201 لوت معناها إن السقف اتعدّى، فالمجموع ناقص ← «غير متاح» مش رقم غلط.
+    const safe = lots.length <= 200 && lots.every((l) => Number.isSafeInteger(l.balance) && Number.isSafeInteger(l.reserved) && l.balance >= 0 && l.reserved >= 0 && l.reserved <= l.balance);
     const balance = safe ? lots.reduce((t, l) => t + l.balance, 0) : null;
     const reserved = safe ? lots.reduce((t, l) => t + l.reserved, 0) : null;
     balances.push({ currency, balance, reserved, available: balance !== null && reserved !== null ? balance - reserved : null });

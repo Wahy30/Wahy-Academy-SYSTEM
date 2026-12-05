@@ -75,6 +75,12 @@ it('rebuilds a past issued invoice from the stored record, and reports a draft a
   const docJ=async()=>(await doc(inv.invoice_id)).json<{family_name:string|null;family_name_state:string}>();
   const listRow=async()=>(await (await call(frt,'GET','/api/billing/invoices',{role:'admin'})).json<{rows:{id:string;family_name:string|null;family_name_state:string}[]}>()).rows.find(r=>r.id===inv.invoice_id)!;
   expect(await docJ()).toMatchObject({family_name:'Fictional Parent',family_name_state:'named'});
+  // قرار 5 ديسمبر: المحاسب (معاه billing.read) بيشوف نفس الاسم والحالة على المستند والصفحة، مش unknown
+  const acctDoc=await call(frt,'GET','/api/billing/invoices/'+inv.invoice_id+'/document',{role:'accountant'});
+  expect(acctDoc.status).toBe(200);
+  expect(await acctDoc.json<{family_name:string|null;family_name_state:string}>()).toMatchObject({family_name:'Fictional Parent',family_name_state:'named'});
+  const acctPage=await call(frt,'GET','/api/billing/invoices/'+inv.invoice_id+'/page',{role:'accountant'});
+  expect(acctPage.status).toBe(200);
   expect(await listRow()).toMatchObject({family_name:'Fictional Parent',family_name_state:'named'});
   await run('UPDATE families SET parent_name=NULL WHERE id=?1',b.family_id);
   expect(await docJ()).toMatchObject({family_name:null,family_name_state:'unnamed'});
@@ -84,9 +90,9 @@ it('rebuilds a past issued invoice from the stored record, and reports a draft a
   expect(erasedDoc).toMatchObject({family_name:null,family_name_state:'erased'});
   expect(await listRow()).toMatchObject({family_name:null,family_name_state:'erased'});
   expect(JSON.stringify(erasedDoc)).not.toContain('[REDACTED]');
-  // رموز الخدمة: لا اسم ولا حالة — «unknown» بدل ما يتسرب الفرق بين محذوف وبلا اسم
+  // رموز الخدمة: لا اسم ولا حالة — «restricted» بدل ما يتسرب الفرق بين محذوف وبلا اسم
   const svcR=await call(frt,'GET','/api/billing/invoices/'+inv.invoice_id+'/document',{token:'billing.read'});
-  expect(await svcR.json<{family_name:string|null;family_name_state:string}>()).toMatchObject({family_name:null,family_name_state:'unknown'});
+  expect(await svcR.json<{family_name:string|null;family_name_state:string}>()).toMatchObject({family_name:null,family_name_state:'restricted'});
 });
 
 

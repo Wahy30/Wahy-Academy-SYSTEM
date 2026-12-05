@@ -103,7 +103,7 @@ async function readDraftPage(ctx: Ctx, id: string, base: { status: string; invoi
   const g = grants(ctx);
   const d = await ctx.db.prepare(DRAFT_SQL).bind(id).first<{ id: string; family_id: string; reference: string | null; period_start: string; period_end: string; due_date: string; currency: string; subtotal: number; discount_total: number; total: number; status: string | null; origin_invoice_id: string | null }>();
   if (!d) throw new ApiError('not_found', 'invoice not found');
-  const p = ctx.auth.principal, human = p.kind === 'user' && (p.role === 'owner' || p.role === 'admin');
+  const p = ctx.auth.principal, human = p.kind === 'user';
   const fam = human ? (await familyNameStates(ctx.db, [d.family_id])).get(d.family_id) : undefined;
   const status = d.status ?? base.status;
   const lines = (await ctx.db.prepare(DRAFT_LINES_SQL).bind(id).all<{ subscription_id: string; amount: number; discount_amount: number; child_name: string | null; package_key: string | null }>()).results
@@ -123,7 +123,7 @@ async function readDraftPage(ctx: Ctx, id: string, base: { status: string; invoi
   const notes = g.notes ? (await ctx.db.prepare(INVOICE_NOTES_SQL).bind(d.origin_invoice_id ?? id).all<{ id: string; body: string; created_by: string; created_by_name: string | null; created_at: string }>()).results : null;
   const activity = g.ledger && d.origin_invoice_id ? (await readInvoiceActivity(ctx, d.origin_invoice_id, 30)).events : null;
   return {
-    draft: { ...d, status, family_name: human ? fam?.name ?? null : null, family_name_state: human ? fam?.state ?? 'unknown' : 'unknown', lines, returned: status === 'returned', origin_invoice_id: d.origin_invoice_id },
+    draft: { ...d, status, family_name: human ? fam?.name ?? null : null, family_name_state: human ? fam?.state ?? 'unknown' : 'restricted', lines, returned: status === 'returned', origin_invoice_id: d.origin_invoice_id },
     actions, managed: false, pending_request: false, payments: null, credit_notes: null, balances: null, notes, activity, chatter: chatterOf(activity, notes),
   };
 }

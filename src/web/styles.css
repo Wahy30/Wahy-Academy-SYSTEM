@@ -811,3 +811,9 @@ main table.lv-table { overflow: visible; }
 .chatter-item time { color: var(--muted); font-size: .75rem; }
 .chatter-note .chatter-body { background: #fff8dd; border-inline-start: 3px solid var(--gold, #d4a72c); padding-inline-start: .45rem; display: block; }
 .chatter-kind { font-size: .72rem; color: var(--muted); }
+
+/* شاشة سجل بعمود شاتر (تصميم أودو): المحتوى + 360px على الديسكتوب، وبلوك بعرض الشاشة تحت المحتوى على الموبايل. */
+.record-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (min-width: 1024px) { .record-layout { grid-template-columns: minmax(0, 1fr) 360px; } }
+.record-main, .record-aside { min-width: 0; }
+.record-aside-toggle { width: 100%; text-align: start; }

@@ -15,6 +15,7 @@ import { FamilyChildren } from './FamilyChildren';
 import { FamilyQualification } from './FamilyQualification';
 import { FamilyPhase2 } from './FamilyPhase2';
 import { recordPanel, useToolbar } from '../../../web/shell/ControlPanel';
+import { ChatterAside } from '../../chatter/ui/ChatterAside';
 import { changeFamily, editFamily, getFamily, readFamilies, seePhones, versioned, PRIORITY_LABELS, type Change, type FamilyLabels } from './client';
 
 export function FamilyDetail({me,id,labels,onBack,onOpenInvoice}:{me:Me;id:string;labels:FamilyLabels;onBack:()=>void;onOpenInvoice?:(invoiceId:string)=>void}){
@@ -34,7 +35,7 @@ export function FamilyDetail({me,id,labels,onBack,onOpenInvoice}:{me:Me;id:strin
     if(result.status==='success'){setEditing(false);setNotice('اتحفظ.');reload();}
     if(result.status==='error'){setNotice(result.message);if(result.code==='conflict'){setEditing(false);reload();}}
   }
-  return <section><div className="screen-actions"><button className="link" type="button" disabled={mutation.pending} onClick={onBack}>رجوع للأسر</button><button className="link" type="button" disabled={mutation.pending||mutation.uncertain} onClick={()=>{setNotice(null);setEditing(false);reload();}}>تحديث بطاقة الأسرة</button></div>
+  return <section><div className="record-layout"><div className="record-main"><div className="screen-actions"><button className="link" type="button" disabled={mutation.pending} onClick={onBack}>رجوع للأسر</button><button className="link" type="button" disabled={mutation.pending||mutation.uncertain} onClick={()=>{setNotice(null);setEditing(false);reload();}}>تحديث بطاقة الأسرة</button></div>
     {notice&&<p className="note" role="status">{notice}</p>}
     {mutation.uncertain&&<ErrorState message={mutation.message??'نتيجة العملية مش مؤكدة.'}/>}
     {mutation.uncertain&&!reviewing&&<button type="button" onClick={()=>{setEditing(false);setReviewing(true);reload();}}>مراجعة البيانات من النظام</button>}
@@ -66,5 +67,5 @@ export function FamilyDetail({me,id,labels,onBack,onOpenInvoice}:{me:Me;id:strin
       <FamilyQualification answers={qualification_answers} objections={objections} labels={labels} privateFields={phones} writable={writable} busy={busy} onChange={c=>void submit(c)}/>
       <FamilyPhase2 me={me} familyId={f.id} closed={!!f.anonymized_at}/></>;
     })()}
-  </section>;
+  </div><ChatterAside me={me} entityType="family" entityId={id}/></div></section>;
 }

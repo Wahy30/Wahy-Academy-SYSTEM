@@ -335,9 +335,13 @@
 .inv-state.active { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 700; }
 .inv-state-actions { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
 @media (max-width: 475px) {
-  .invoice-statusbar { flex-wrap: nowrap; overflow-x: auto; }
+  .invoice-statusbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
   .inv-state { white-space: nowrap; }
   .inv-state-actions { flex-wrap: nowrap; }
+  /* عيب QA 5 ديسمبر على 390: الأزرار كانت بتنضغط لـ22–37px والنص بيطلع بره الزرار ويتراكب.
+     ممنوع أي عنصر في الشريط ينضغط — الشريط نفسه هو اللي بيتحرك أفقيًا. */
+  .inv-states, .inv-state-actions, .inv-state-actions > * { flex: 0 0 auto; }
+  .inv-state-actions > * { white-space: nowrap; }
 }
 
 /* أودو 19: رقم الفاتورة باهت في الهيدر (خلف العنوان، مش نص مقروء) — مؤشر بصري مش محتوى. */

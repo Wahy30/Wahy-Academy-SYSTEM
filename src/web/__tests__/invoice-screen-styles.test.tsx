@@ -21,6 +21,9 @@ it('شريط الحالة: قواعد الحالة النشطة والصف ال�
   expect(mobile).toContain('.inv-state-actions');
   expect(mobile).toMatch(/overflow-x:\s*auto/);
   expect(mobile).toMatch(/flex-wrap:\s*nowrap/);
+  // عيب QA 5 ديسمبر (390): ممنوع أي زرار ينضغط والنص يطلع بره — الشريط هو اللي بيتحرك.
+  expect(mobile).toMatch(/flex:\s*0 0 auto/);
+  expect(mobile).toMatch(/white-space:\s*nowrap/);
 });
 
 it('الرقم الباهت: شفاف، مش قابل للتحديد، وبيزيد وضوحه لو الجهاز طلب تباين أعلى', () => {

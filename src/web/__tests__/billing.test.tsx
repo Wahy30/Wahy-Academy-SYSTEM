@@ -30,7 +30,7 @@ describe('billing screen pilot',()=>{
     const fetch = noDrafts(url => url.endsWith('/document')
       ? response({ invoice: { ...invoice, subtotal: 4800, discount_total: 0 }, family_name: null, paid_amount: 0,
         lines: [{ subscription_id: id, amount: 4800, discount_amount: 0, child_name: null, package_key: null }] })
-      : response({ rows: [invoice], next_cursor: null }));
+      : response({ rows: [{ ...invoice, status: 'open' }], next_cursor: null }));
     vi.stubGlobal('fetch', fetch);
     await act(async () => root.render(<Billing me={owner} />));
     expect(host.querySelectorAll('.lv-table thead th')).toHaveLength(7); // + عمود «#» (طلب أحمد 5 ديسمبر)

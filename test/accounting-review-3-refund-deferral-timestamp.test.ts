@@ -1,4 +1,5 @@
 // R3-14: real D1 CHECK isolation for 0059:11, with fictional historical refund facts.
+import { seedUsdEgpRate } from './support/fx';
 import { it } from 'vitest';
 import { env,expect,resetFamilies,ctx,owner,active,invoice,receipt,close,snapshot,stmt,issues,refundGate,run,ulid } from './support/accounting-review-2';
 import { record } from '../src/modules/billing/service';
@@ -6,7 +7,7 @@ import { createRefundApproval,recordRefund } from '../src/modules/billing/refund
 import { sourceIssues } from '../src/modules/billing/ledger-legacy';
 
 it('R3-14 0059:11 rejects a parseable noncanonical deferral timestamp atomically',async()=>{
-  await resetFamilies();await active('invoice','payment');await refundGate();
+  await resetFamilies();await seedUsdEgpRate(env.DB);await active('invoice','payment');await refundGate();
   const {f,id}=await invoice(undefined,'USD',false),p=await record(ctx(),receipt(f,id,400));
   const allocation=await stmt('SELECT id FROM payment_allocations WHERE payment_id=?1',p.payment_id).first<{id:string}>();
   if(!allocation)throw Error('missing refund allocation');

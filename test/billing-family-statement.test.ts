@@ -39,13 +39,13 @@ it('lists the family invoices, payments and per-currency balance in one read',as
   await run("INSERT INTO payment_allocations(id,payment_id,invoice_id,currency,amount,invoice_status_after,created_at,updated_at,created_by) VALUES(?1,?2,?3,'USD',300,'partial',?4,?4,'user:u_admin')",ulid(),pid,b.invoice_id,at);
   await run("UPDATE invoices SET status='partial' WHERE id=?1",b.invoice_id);
   const r=await statement(b.family_id);expect(r.status).toBe(200);expect(r.headers.get('cache-control')).toBe('no-store');
-  const j=await r.json<{family:{id:string;name:string|null;state:string};invoices:{id:string;total:number;allocated:number;remaining:number;status:string;reference:string|null}[];payments:{id:string;amount:number;reversed:boolean}[];credit_notes:unknown[];refunds:unknown[];totals:{currency:string;invoiced:number;paid:number;credited:number;remaining:number}[];truncated:boolean}>();
+  const j=await r.json<{family:{id:string;name:string|null;state:string};invoices:{id:string;total:number;allocated:number;remaining:number;status:string;reference:string|null;posted_on:string|null}[];payments:{id:string;amount:number;reversed:boolean}[];credit_notes:unknown[];refunds:unknown[];reversals:unknown[];totals:{currency:string;invoiced:number;paid:number;credited:number;remaining:number;reversals:number}[];truncated:boolean}>();
   expect(j.family).toEqual({id:b.family_id,name:'Fictional Parent',state:'named'});
   expect(j.invoices).toHaveLength(1);
   expect(j.invoices[0]).toMatchObject({id:b.invoice_id,total:900,allocated:300,remaining:600,status:'partial'});
   expect(j.payments.map(p=>[p.id,p.amount,p.reversed])).toEqual([[pid,300,false]]);
-  expect(j.totals).toEqual([{currency:'USD',invoiced:900,paid:300,credited:0,remaining:600,refunds:0}]);
-  expect(j).toMatchObject({credit_notes:[],refunds:[],truncated:false});
+  expect(j.totals).toEqual([{currency:'USD',invoiced:900,paid:300,credited:0,remaining:600,refunds:0,reversals:0}]);
+  expect(j).toMatchObject({credit_notes:[],refunds:[],reversals:[],truncated:false});
   expect((await statement(b.family_id,'owner')).status).toBe(200);
   expect((await call(frt,'GET','/api/billing/families/'+b.family_id+'/statement',{token:'families.read'})).status).toBe(403);
   expect((await statement('bad')).status).toBe(400);

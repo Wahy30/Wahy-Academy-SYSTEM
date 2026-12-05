@@ -116,4 +116,16 @@ describe('ledger reports screen', () => {
     expect(host.querySelector('tbody')).toBeNull();
     expect(host.textContent).not.toContain('1040');
   });
+
+  it('B8-09: «فتح الشهر» شغال من غير سبب — الضغط بيودّي على خانة السبب وما بيعملش أي طلب', async () => {
+    const fetch = fetchFor(true); vi.stubGlobal('fetch', fetch);
+    await act(async () => root.render(<LedgerReports me={me('owner')} />));
+    const btn = [...host.querySelectorAll('button')].find(b => b.textContent === 'فتح الشهر') as HTMLButtonElement;
+    expect(btn.disabled).toBe(false);
+    const postsBefore = fetch.mock.calls.filter(([, i]) => i?.method === 'POST').length;
+    await act(async () => btn.click());
+    expect(document.activeElement?.id).toBe('reopen-reason-input');
+    expect(fetch.mock.calls.filter(([, i]) => i?.method === 'POST').length).toBe(postsBefore);
+    expect(host.textContent).toContain('اكتب سبب فتح الشهر، 3 حروف على الأقل.');
+  });
 });

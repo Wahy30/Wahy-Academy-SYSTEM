@@ -130,9 +130,10 @@ function PeriodClose({ me }: { me: Me }) {
         {closeReason(c, owner) && <DisabledReason id="close-reason">{closeReason(c, owner)}</DisabledReason>}
       </>}
       {owner && c.locked && <>
-        <label>سبب الفتح<input value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} /></label>
+        <label>سبب الفتح<input id="reopen-reason-input" value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} /></label>
         <div style={{ minHeight: '2.4em' }}>{reason.trim().length < 3 && <DisabledReason id="reopen-reason" tone="warn">اكتب سبب فتح الشهر، 3 حروف على الأقل. السبب هيتسجل باسمك.</DisabledReason>}</div>
-        <div className="billing-form-footer"><button type="button" className="billing-secondary" disabled={busy || reason.trim().length < 3} onClick={() => setConfirm('reopen')} {...reasonAttrs(reason.trim().length < 3 ? 'اكتب سبب فتح الشهر، 3 حروف على الأقل. السبب هيتسجل باسمك.' : null, 'reopen-reason')}>فتح الشهر</button></div>
+        <div className="billing-form-footer">{/* B8-09 (قاعدة 5 ديسمبر): السبب الناقص مانع يقدر المستخدم يصلحه، فالزرار شغال والضغط بيودّي على الخانة. */}
+          <button type="button" className="billing-secondary" disabled={busy} onClick={() => { if (reason.trim().length < 3) { document.getElementById('reopen-reason-input')?.focus(); return; } setConfirm('reopen'); }} {...reasonAttrs(reason.trim().length < 3 ? 'اكتب سبب فتح الشهر، 3 حروف على الأقل. السبب هيتسجل باسمك.' : null, 'reopen-reason')}>فتح الشهر</button></div>
       </>}
       {confirm && <p role="group" aria-label="تأكيد"><strong>{confirm === 'close' ? 'تأكيد إقفال ' : 'تأكيد فتح '}{c.period}؟</strong> {confirm === 'reopen' && <span>فتح الشهر بيسمح بتعديل قيود اتقفلت. تكمل؟</span>} <button type="button" className="primary-action" disabled={busy} onClick={() => void apply(c, confirm)}>أيوه</button> <button type="button" className="billing-secondary" disabled={busy} onClick={() => setConfirm(null)}>لأ</button></p>}
     </>}</Result>}

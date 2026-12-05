@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { Permission } from '../contracts/permissions';
 import type { Me } from './api';
 import { can } from './access';
@@ -21,9 +21,25 @@ export function FilterBar({ children }: { children: ReactNode }) { return <div c
 export function StatusBadge({ children }: { children: ReactNode }) { return <span className="screen-badge">{children}</span>; }
 export function LoadingState() { return <div className="loading-state"><p role="status">جاري التحميل…</p><div className="skeleton" aria-hidden="true">{[0,1,2,3,4,5].map(i => <span key={i} className="skeleton-row" />)}</div></div>; }
 export function EmptyState({ message = 'مفيش بيانات مطابقة للبحث.' }: { message?: string }) { return <p className="hint" role="status">{message}</p>; }
-/** message must come from errorText or fixed UI copy, never raw API errors. */
+/** message must come from errorText or fixed UI copy, never raw API errors.
+ *  QA الموبايل 5 ديسمبر: التنبيه كان بيطلع برة الشاشة لما المستخدم عامل سكرول (top=-733 عند scrollY=1056)،
+ *  ومفيش زر إغلاق فبيفضل معروض. الحل: بعد أي خطأ بنجيب التنبيه في الشاشة ونركّز عليه، وفيه زر إغلاق ظاهر. */
 export function ErrorState({ message, retry }: { message: string; retry?: () => void }) {
-  return <div className="screen-error" role="alert"><p>{message}</p>{retry && <button type="button" className="link" onClick={retry}>تحديث البيانات</button>}</div>;
+  const ref = useRef<HTMLDivElement>(null);
+  const [closed, setClosed] = useState(false);
+  useEffect(() => {
+    setClosed(false);
+    const el = ref.current;
+    if (!el) return;
+    if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.focus({ preventScroll: true });
+  }, [message]);
+  if (closed) return null;
+  return <div className="screen-error" role="alert" tabIndex={-1} ref={ref}>
+    <p>{message}</p>
+    {retry && <button type="button" className="link" onClick={retry}>تحديث البيانات</button>}
+    <button type="button" className="link" aria-label="إغلاق التنبيه" onClick={() => setClosed(true)}>إغلاق</button>
+  </div>;
 }
 export function LabelSelect({ label, value, options, onChange, required, disabled, id, message }: { label: string; value: string; options: readonly Label[]; onChange: (value: string) => void; required?: boolean; disabled?: boolean; id?: string; message?: string }) {
   return <label>{label}<select id={id} value={value} required={required} disabled={disabled} aria-invalid={message ? true : undefined} onChange={e => onChange(e.target.value)}><option value="">اختار</option>{options.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}</select>{message && <span className="field-error">{message}</span>}</label>;

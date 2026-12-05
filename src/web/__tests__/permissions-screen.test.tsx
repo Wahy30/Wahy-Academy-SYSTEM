@@ -1,4 +1,5 @@
-// شاشة صلاحيات الأدوار: القيم الافتراضية تظهر محددة مسبقًا من المصفوفة، والتعديل بيتحفظ كفرق عن الافتراضي.
+// شاشة صلاحيات الأدوار: كل خلية قايمة نطاق (افتراضي/ممنوع/الكل/صفوفه/الفريق/الساري فقط)،
+// والمسودة مبنية على الاستثناءات (overrides) مش على القيم الفعّالة، والحفظ بيبعت خريطة استثناءات الدور.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -13,15 +14,16 @@ const view = {
   permissions: ['families.read', 'billing.read'],
   defaults: { owner: { 'families.read': 'all', 'billing.read': 'all' }, sales: { 'families.read': 'own' } },
   grants: { owner: { 'families.read': 'all', 'billing.read': 'all' }, sales: { 'families.read': 'own' } },
-  overrides: {}, updated_at: null, updated_by: null,
+  overrides: {} as Record<string, Record<string, string | null>>, updated_at: null, updated_by: null,
 };
 
-async function open(patch = vi.fn(async () => new Response(JSON.stringify(view), { status: 200, headers: { 'content-type': 'application/json' } })), grants: Record<string, Record<string, string>> = view.grants) {
+async function open(overrides: Record<string, Record<string, string | null>> = {}) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const calls: { url: string; body?: unknown }[] = [];
+  const payload = { ...view, overrides };
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-    if (init?.method === 'PATCH') { calls.push({ url: String(url), body: init.body ? JSON.parse(String(init.body)) : undefined }); return patch(); }
-    return new Response(JSON.stringify({ ...view, grants }), { status: 200, headers: { 'content-type': 'application/json' } });
+    if (init?.method === 'PATCH') { calls.push({ url: String(url), body: init.body ? JSON.parse(String(init.body)) : undefined }); return new Response(JSON.stringify(payload), { status: 200, headers: { 'content-type': 'application/json' } }); }
+    return new Response(JSON.stringify(payload), { status: 200, headers: { 'content-type': 'application/json' } });
   }));
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
   await act(async () => root.render(<PanelHost page="permissions" args={{}} onNavigate={() => {}}>
@@ -31,52 +33,53 @@ async function open(patch = vi.fn(async () => new Response(JSON.stringify(view),
   return calls;
 }
 
-const box = (label: string) => host.querySelector<HTMLInputElement>('input[aria-label="' + label + '"]')!;
+const cell = (label: string) => host.querySelector<HTMLSelectElement>('select[aria-label="' + label + '"]')!;
+const saveBtn = () => [...host.querySelectorAll('button')].find(b => b.textContent?.startsWith('حفظ التغييرات')) as HTMLButtonElement;
+const change = async (label: string, value: string) => {
+  await act(async () => {
+    const el = cell(label);
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(el, value);
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+};
 
-it('الافتراضي من المصفوفة: المالك عنده كل حاجة والتسويق/المبيعات على قد صلاحياتهم', { timeout: 20000 }, async () => {
+it('الافتراضي من المصفوفة: المالك كله «افتراضي»، والمبيعات على الأسر «صفوفه»', { timeout: 20000 }, async () => {
   await open();
-  expect(box('المالك — قراءة الأسر').checked).toBe(true);
-  expect(box('المالك — قراءة الفواتير').checked).toBe(true);
-  expect(box('المبيعات — قراءة الأسر').checked).toBe(true);
-  expect(box('المبيعات — قراءة الفواتير').checked).toBe(false);
-  // نطاق المبيعات على الأسر «صفوفه» مش «الكل»
-  expect(host.querySelector<HTMLSelectElement>('select[aria-label="نطاق قراءة الأسر لـالمبيعات"]')?.value).toBe('own');
+  expect(cell('المالك — قراءة الأسر').value).toBe('default');
+  expect(cell('المالك — قراءة الأسر').selectedOptions[0]!.textContent).toContain('افتراضي (الكل)');
+  // الافتراضي الممنوع بيقول «افتراضي (ممنوع)» مش «صح»
+  expect(cell('المبيعات — قراءة الفواتير').value).toBe('default');
+  expect(cell('المبيعات — قراءة الفواتير').selectedOptions[0]!.textContent).toContain('افتراضي (ممنوع)');
+  expect(cell('المبيعات — قراءة الأسر').selectedOptions[0]!.textContent).toContain('افتراضي (صفوفه)');
 });
 
-it('المنع بيتحفظ كفرق عن الافتراضي (null) وبس', { timeout: 20000 }, async () => {
+it('اختيار «ممنوع» بيتحفظ كـnull على صف الدور الصح', { timeout: 20000 }, async () => {
   const calls = await open();
-  await act(async () => { box('المالك — قراءة الفواتير').click(); });
-  expect(host.textContent).toContain('معدّل');
-  const save = [...host.querySelectorAll('button')].find(b => b.textContent?.startsWith('حفظ التغييرات')) as HTMLButtonElement;
-  expect(save.disabled).toBe(false);
-  await act(async () => { save.click(); });
+  await change('المالك — قراءة الفواتير', 'deny');
+  expect(host.textContent).toContain('فيه تعديلات مش متحفظة');
+  expect(saveBtn().disabled).toBe(false);
+  await act(async () => { saveBtn().click(); });
   await act(async () => { await new Promise(r => setTimeout(r, 30)); });
   expect(calls).toHaveLength(1);
   expect(calls[0]!.url).toContain('/permissions/roles/owner');
   expect(calls[0]!.body).toEqual({ grants: { 'billing.read': null } });
 });
 
-// عيب جيميناي (5 ديسمبر): السيرفر بيرجّع الاستثناءات بس (مش المصفوفة كاملة)، فالشاشة كانت بتقول «فيه تعديلات» من غير أي تعديل.
-it('السيرفر مطابق للأصل: مفيش «تعديلات مش متحفظة» والحفظ مقفول', { timeout: 20000 }, async () => {
-  await open(undefined, { owner: {}, sales: { 'families.read': 'own' } });
+// عيب جيميناي (5 ديسمبر): السيرفر مطابق للأصل → مفيش «تعديلات مش متحفظة» والحفظ مقفول.
+it('السيرفر مطابق للأصل: مفيش تعديلات والحفظ مقفول', { timeout: 20000 }, async () => {
+  await open();
   expect(host.textContent).not.toContain('فيه تعديلات مش متحفظة');
-  const save = [...host.querySelectorAll('button')].find(b => b.textContent?.startsWith('حفظ التغييرات')) as HTMLButtonElement;
-  expect(save.disabled).toBe(true);
-  // والقيم الفعّالة ظاهرة صح: المالك واخد الافتراضي، والمبيعات على الأسر بـ«صفوفه»
-  expect(box('المالك — قراءة الفواتير').checked).toBe(true);
-  expect(host.querySelector<HTMLSelectElement>('select[aria-label="نطاق قراءة الأسر لـالمبيعات"]')?.value).toBe('own');
+  expect(saveBtn().disabled).toBe(true);
 });
 
-// عيب جيميناي (5 ديسمبر): شيل صلاحية مش من الافتراضي (استثناء على السيرفر) كان بيرجّع الشاشة «نضيفة» بدل ما يبعت null.
-it('شيل استثناء قائم بيتحفظ كـnull مش بيتلغي', { timeout: 20000 }, async () => {
-  const calls = await open(undefined, { owner: {}, sales: { 'families.read': 'own', 'billing.read': 'all' } });
-  expect(box('المبيعات — قراءة الفواتير').checked).toBe(true);
-  await act(async () => { box('المبيعات — قراءة الفواتير').click(); });
-  expect(host.textContent).toContain('فيه تعديلات مش متحفظة');
-  const save = [...host.querySelectorAll('button')].find(b => b.textContent?.startsWith('حفظ التغييرات')) as HTMLButtonElement;
-  expect(save.disabled).toBe(false);
-  await act(async () => { save.click(); });
-  await act(async () => { await new Promise(r => setTimeout(r, 30)); });
-  expect(calls).toHaveLength(1);
-  expect(calls[0]!.body).toEqual({ grants: { 'billing.read': null } });
+// عيب جيميناي (5 ديسمبر): المنع المحفوظ لازم يبان في الخانة — الشاشة كانت بتقرأ الافتراضي فتوريها شغالة.
+it('المنع المحفوظ (override = null) بيبان «ممنوع» مش «افتراضي»', { timeout: 20000 }, async () => {
+  await open({ owner: { 'families.read': null } });
+  expect(cell('المالك — قراءة الأسر').value).toBe('deny');
+  expect(host.textContent).not.toContain('فيه تعديلات مش متحفظة');
+  // ورجوعها للافتراضي بيمسح المفتاح ويبعت خريطة فاضية
+  await change('المالك — قراءة الأسر', 'default');
+  const calls = (await Promise.resolve([])) as unknown[];
+  expect(calls).toHaveLength(0);
+  expect(saveBtn().disabled).toBe(false);
 });

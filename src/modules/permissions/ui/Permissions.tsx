@@ -9,7 +9,7 @@ import { ROLES, type Role } from '../../../contracts/types';
 import './permissions.css';
 
 type Grants = Partial<Record<Permission, Scope | null>>;
-type View = { roles: Role[]; permissions: Permission[]; defaults: Record<Role, Grants>; grants: Record<Role, Grants>; updated_at: string | null };
+type View = { roles: Role[]; permissions: Permission[]; defaults: Record<Role, Grants>; grants: Record<Role, Grants>; overrides?: Partial<Record<Role, Grants>>; updated_at: string | null };
 const ROLE_LABEL: Record<Role, string> = { owner: 'المالك', admin: 'الإدارة', accountant: 'المحاسب', marketing: 'التسويق', sales: 'المبيعات', coordinator: 'التنسيق', teacher: 'المدرس' };
 const SCOPE_LABEL: Record<Scope, string> = { all: 'الكل', own: 'صفوفه', team: 'الفريق', active_only: 'الساري فقط' };
 const SCOPES: Scope[] = ['all', 'own', 'team', 'active_only'];
@@ -25,7 +25,7 @@ const sameEff = (a: Grants, b: Grants, d: Grants) => {
 
 export function Permissions({ me }: { me: Me }) {
   const [view, setView] = useState<View | null>(null), [error, setError] = useState<string | null>(null);
-  const [draft, setDraft] = useState<Record<Role, Grants> | null>(null);
+  const [draft, setDraft] = useState<Partial<Record<Role, Grants>> | null>(null);
   const [query, setQuery] = useState(''), [role, setRole] = useState<Role | ''>('');
   const [busy, setBusy] = useState(false), [flash, setFlash] = useState<string | null>(null), [readOnly, setReadOnly] = useState(false);
 
@@ -34,31 +34,33 @@ export function Permissions({ me }: { me: Me }) {
   const load = () => {
     setError(null);
     api<View>('GET', '/permissions/roles').then(
-      v => { setView(v); setDraft(v.grants); setReadOnly(false); },
+      // المسودة من الاستثناءات نفسها (overrides) مش من القيم الفعّالة: الفعّالة بتخفي المنع لأنها بتدمج الافتراضي.
+      v => { setView(v); setDraft(v.overrides ?? {}); setReadOnly(false); },
       () => {
         const defaults = ROLE_GRANTS as Record<Role, Grants>;
-        setView({ roles: [...ROLES], permissions: [...PERMISSIONS], defaults, grants: defaults, updated_at: null });
-        setDraft(defaults); setReadOnly(true);
+        setView({ roles: [...ROLES], permissions: [...PERMISSIONS], defaults, grants: defaults, overrides: {}, updated_at: null });
+        setDraft({}); setReadOnly(true);
       });
   };
   useEffect(load, []);
 
-  const current = draft ?? view?.grants ?? null;
+  const current = draft ?? view?.overrides ?? null;
   const dirty = useMemo(() => {
     if (!view || !current) return [] as Role[];
-    return ROLES.filter(r => !sameEff(current[r] ?? {}, view.grants[r] ?? {}, view.defaults[r] ?? {}));
+    return ROLES.filter(r => !sameEff(current[r] ?? {}, view.overrides?.[r] ?? {}, view.defaults[r] ?? {}));
   }, [view, current]);
 
-  const setCell = (r: Role, p: Permission, scope: Scope | null) => setDraft(d => {
-    const base = { ...(d ?? view?.grants ?? {}) } as Record<Role, Grants>;
+  // scope = undefined معناه «رجوع للافتراضي» (المفتاح بيتشال)، وnull معناه «ممنوع صريح».
+  const setCell = (r: Role, p: Permission, scope: Scope | null | undefined) => setDraft(d => {
+    const base = { ...(d ?? view?.overrides ?? {}) } as Partial<Record<Role, Grants>>;
     const row: Grants = { ...(base[r] ?? {}) };
-    row[p] = scope;
+    if (scope === undefined) delete row[p]; else row[p] = scope;
     base[r] = row;
     return base;
   });
   const resetRole = (r: Role) => setDraft(d => {
     const base = { ...(d ?? view?.grants ?? {}) } as Record<Role, Grants>;
-    base[r] = { ...(view?.defaults[r] ?? {}) };
+    base[r] = {};
     return base;
   });
 
@@ -70,13 +72,9 @@ export function Permissions({ me }: { me: Me }) {
         const row = current[r] ?? {};
         // بنبعت الفرق عن الافتراضي بس: الممنوح = النطاق، والممنوع = null.
         const grants: Record<string, Scope | null> = {};
-        const defs = view.defaults[r] ?? {}, onServer = view.grants[r] ?? {};
-        const keys = new Set([...Object.keys(row), ...Object.keys(onServer), ...Object.keys(defs)]);
-        for (const k of keys) {
-          const now = eff(row, defs, k as Permission), before = eff(onServer, defs, k as Permission);
-          if (now !== before) grants[k] = now;
-        }
-        if (!Object.keys(grants).length) continue;
+        for (const [k, v] of Object.entries(row)) grants[k] = v ?? null;
+        // مفيش مفاتيح = الدور رجع للافتراضي بالكامل؛ بنبعت {} عشان الـAPI يمسح استثناءاته.
+        // {} معناها «الدور رجع للافتراضي بالكامل» — الـAPI بيستبدل خريطة الاستثناءات.
         await api('PATCH', '/permissions/roles/' + r, { grants });
       }
       setFlash('اتحفظ. الصلاحيات بتتطبق على الـAPI فورًا.');
@@ -124,23 +122,27 @@ export function Permissions({ me }: { me: Me }) {
             <thead><tr><th className="perm-role-col">الدور</th>{perms.map(p => <th key={p} title={p}><span className="perm-name">{PERMISSION_LABELS[p]}</span><code>{p}</code></th>)}</tr></thead>
             <tbody>{roles.map(r => {
               const isDefault = sameEff(current[r] ?? {}, view.defaults[r] ?? {}, view.defaults[r] ?? {});
+              // زرار «إعادة تعيين» بيظهر لما يكون فيه استثناء محفوظ للدور، حتى لو قيمته زي الافتراضي.
+              const hasOverride = Object.keys(current[r] ?? {}).length > 0;
               return <tr key={r}>
                 <th scope="row" className="perm-role-col">
                   <span>{ROLE_LABEL[r]}</span>
                   {!isDefault && <span className="perm-changed" title="مختلف عن الافتراضي">معدّل</span>}
-                  {canEdit && !isDefault && <button type="button" className="link perm-reset" disabled={busy} onClick={() => resetRole(r)}>إعادة تعيين للافتراضي</button>}
+                  {canEdit && hasOverride && <button type="button" className="link perm-reset" disabled={busy} onClick={() => resetRole(r)}>إعادة تعيين للافتراضي</button>}
                 </th>
                 {perms.map(p => {
                   const def = view.defaults[r]?.[p] ?? null, scope = eff(current[r] ?? {}, view.defaults[r] ?? {}, p);
                   const changed = scope !== def;
+                  // الحالة اللي في المسودة: غايب = افتراضي، null = ممنوع، غير كده = نطاق.
+                  const row = current[r] ?? {};
+                  const state = p in row ? (row[p] ?? 'deny') : 'default';
                   return <td key={p} className={changed ? 'perm-cell changed' : 'perm-cell'}>
-                    <label className="perm-check">
-                      <input type="checkbox" checked={!!scope} disabled={!canEdit || busy} aria-label={ROLE_LABEL[r] + ' — ' + PERMISSION_LABELS[p]}
-                        onChange={e => setCell(r, p, e.target.checked ? (def ?? 'all') : null)} />
-                    </label>
-                    {scope && <select aria-label={'نطاق ' + PERMISSION_LABELS[p] + ' لـ' + ROLE_LABEL[r]} value={scope} disabled={!canEdit || busy} onChange={e => setCell(r, p, e.target.value as Scope)}>
+                    <select aria-label={ROLE_LABEL[r] + ' — ' + PERMISSION_LABELS[p]} value={state} disabled={!canEdit || busy}
+                      onChange={e => { const v = e.target.value; setCell(r, p, v === 'default' ? undefined : v === 'deny' ? null : v as Scope); }}>
+                      <option value="default">افتراضي{def ? ' (' + SCOPE_LABEL[def] + ')' : ' (ممنوع)'}</option>
+                      <option value="deny">ممنوع</option>
                       {SCOPES.map(s => <option key={s} value={s}>{SCOPE_LABEL[s]}</option>)}
-                    </select>}
+                    </select>
                   </td>;
                 })}
               </tr>;

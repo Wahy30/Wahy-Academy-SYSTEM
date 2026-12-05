@@ -57,13 +57,13 @@ describe('expense screen, proposed endpoints only',()=>{
   await click('فضل هنا');expect(field('المبلغ')).toBeTruthy();
  });
  it.each([403,404,'network'] as const)('shows unavailable, not an empty or editable form (%s)',async status=>{
-  const fetch=vi.fn(async()=>{if(status==='network')throw Error('FICTIONAL_PRIVATE_ERROR');return failure(status,status===403?'forbidden':'not_found');});vi.stubGlobal('fetch',fetch);await render();expect(host.textContent).toContain('غير متاح حاليًا');expect(host.textContent).not.toContain('مفيش تصنيفات');expect(host.querySelector('form')).toBeNull();expect(host.textContent).not.toContain('FICTIONAL_PRIVATE_ERROR');
+  const fetch=vi.fn(async()=>{if(status==='network')throw Error('FICTIONAL_PRIVATE_ERROR');return failure(status,status===403?'forbidden':'not_found');});vi.stubGlobal('fetch',fetch);await render();expect(host.textContent).toContain('مش متاح حاليًا');expect(host.textContent).not.toContain('مفيش تصنيفات');expect(host.querySelector('form')).toBeNull();expect(host.textContent).not.toContain('FICTIONAL_PRIVATE_ERROR');
  });
  it('distinguishes loading, actual empty, invalid response and explicit denial',async()=>{
   const pending=deferred<Response>(),fetch=vi.fn(async()=>pending.promise);vi.stubGlobal('fetch',fetch);await render();expect(host.textContent).toContain('جاري التحميل');expect(host.querySelector('form')).toBeNull();
-  await act(async()=>pending.resolve(response({can_manage:true,rows:[]})));expect(host.textContent).toContain('مفيش تصنيفات');expect(host.textContent).not.toContain('غير متاح حاليًا');
+  await act(async()=>pending.resolve(response({can_manage:true,rows:[]})));expect(host.textContent).toContain('مفيش تصنيفات');expect(host.textContent).not.toContain('مش متاح حاليًا');
   fetch.mockImplementation(async()=>response({can_manage:true,rows:[{code:'bad!',label:'تجريبي'}]}));await act(async()=>root.render(<Expenses me={{...actor('owner'),user:{...actor('owner').user,id:'second-fake'}}}/>));expect(host.querySelector('form')).toBeNull();expect(host.querySelector('[role="alert"]')).not.toBeNull();
-  fetch.mockImplementation(async()=>response({can_manage:false,rows:catalog.rows}));await render(actor('admin'));expect(host.textContent).toContain('غير متاح حاليًا');expect(host.querySelector('form')).toBeNull();
+  fetch.mockImplementation(async()=>response({can_manage:false,rows:catalog.rows}));await render(actor('admin'));expect(host.textContent).toContain('مش متاح حاليًا');expect(host.querySelector('form')).toBeNull();
  });
  it('02n: قائمة المسودات المحفوظة بتظهر وفتح مسودة بيعرضها، ورد معطوب مبيكسرش الشاشة',async()=>{
   const draftRow={expense_id:id,version:1,category_code:'software',currency:'USD',amount:4903,expense_date:'2026-12-01',payee_label:'software_provider',description:'software_subscription'};
@@ -156,7 +156,7 @@ describe('expense screen, proposed endpoints only',()=>{
  });
  it('keeps the exact reviewed UUID and payload on an uncertain network retry',async()=>{
   let attempts=0;const fetch=vi.fn(async(url:string,init?:RequestInit)=>{if(url.endsWith('expense-categories'))return response(catalog);if(init?.method==='POST'){if(++attempts===1)throw Error('offline');return response({expense_id:id,version:1});}return response(read());});vi.stubGlobal('fetch',fetch);
-  await render();await prepareExpense();await click('حفظ المسودة');expect(host.textContent).toContain('غير متاح حاليًا');expect(button('رجوع')?.disabled).toBe(true);expect(button('إعادة نفس الطلب')?.disabled).toBe(true);
+  await render();await prepareExpense();await click('حفظ المسودة');expect(host.textContent).toContain('مش متاح حاليًا');expect(button('رجوع')?.disabled).toBe(true);expect(button('إعادة نفس الطلب')?.disabled).toBe(true);
   await act(async()=>host.querySelector<HTMLInputElement>('.expense-review input[type=checkbox]')!.click());await click('إعادة نفس الطلب');
   const posts=fetch.mock.calls.filter(([,i])=>i?.method==='POST');expect(posts).toHaveLength(2);expect(posts[0]?.[1]?.body).toBe(posts[1]?.[1]?.body);expect(host.textContent).toContain('مسودة محفوظة');
  });
@@ -167,7 +167,7 @@ describe('expense screen, proposed endpoints only',()=>{
   const raw='FICTIONAL_PRIVATE_UNKNOWN_409',fetch=vi.fn(async(url:string,init?:RequestInit)=>url.endsWith('expense-categories')?response(catalog):init?.method==='POST'?response({error:{code:'conflict',message:raw}},409):response(read()));vi.stubGlobal('fetch',fetch);await render();await prepareExpense();await click('حفظ المسودة');expect(host.textContent).toContain('معرفتش أكمّل العملية بسبب تعارض في السجل. حمّل البيانات تاني وحاول.');expect(host.textContent).not.toContain(raw);expect(host.textContent).not.toContain('مصروف مؤكد');expect(fetch.mock.calls.filter(([,i])=>i?.method==='POST')).toHaveLength(1);
  });
  it('requires server capability for ad entry and never grants it to admin',async()=>{
-  const fetch=vi.fn(async(url:string)=>response(url.endsWith('expense-categories')?catalog:{...adCatalog,can_enter_manual:false}));vi.stubGlobal('fetch',fetch);await render();await click('الصرف الإعلاني');expect(host.querySelector('form')).toBeNull();expect(host.textContent).toContain('غير متاح حاليًا');await render(actor('admin'));await click('الصرف الإعلاني');expect(host.querySelector('form')).toBeNull();expect(fetch.mock.calls.filter(([u])=>u.endsWith('/accounts'))).toHaveLength(1);
+  const fetch=vi.fn(async(url:string)=>response(url.endsWith('expense-categories')?catalog:{...adCatalog,can_enter_manual:false}));vi.stubGlobal('fetch',fetch);await render();await click('الصرف الإعلاني');expect(host.querySelector('form')).toBeNull();expect(host.textContent).toContain('مش متاح حاليًا');await render(actor('admin'));await click('الصرف الإعلاني');expect(host.querySelector('form')).toBeNull();expect(fetch.mock.calls.filter(([u])=>u.endsWith('/accounts'))).toHaveLength(1);
  });
  it('records only the reviewed signed account-day adjustment in its account currency',async()=>{
   const fetch=vi.fn(async(url:string,init?:RequestInit)=>url.endsWith('expense-categories')?response(catalog):url.endsWith('/accounts')?response(adCatalog):response({entry_id:entry}));vi.stubGlobal('fetch',fetch);await render();await click('الصرف الإعلاني');await fillAd('adjustment','-12٫05');await click('مراجعة الصرف');

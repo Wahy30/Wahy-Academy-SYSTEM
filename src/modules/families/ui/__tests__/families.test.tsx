@@ -76,7 +76,7 @@ describe('families sales guards',()=>{
     await render('owner');
     const cell=host.querySelector('td[data-label="الأولوية"]');
     expect(cell).not.toBeNull();
-    expect(cell!.textContent).toBe('غير محددة');
+    expect(cell!.textContent).toBe('مش محددة');
   });
   it('Gemini 131: the الحالة cell is never empty — no flags says «بدون علامات»',async()=>{
     current={...current,family:{...current.family,contact_opt_out:false,out_of_market:false}};
@@ -205,7 +205,7 @@ describe('families sales guards',()=>{
   });
   it('lost_list_uses_server_reasons_and_sales_scope',async()=>{
     await render('sales');await click('عملاء يحتاجون متابعة');expect(requests('GET','/api/families/lost')).toHaveLength(1);
-    const table=host.querySelector('table');expect(table?.textContent).toContain('المسؤول غير فعال');expect(table?.textContent).not.toContain('أسرة خارج النطاق');expect(table?.textContent).not.toContain('موعد متابعة فات');
+    const table=host.querySelector('table');expect(table?.textContent).toContain('المسؤول مش نشط');expect(table?.textContent).not.toContain('أسرة خارج النطاق');expect(table?.textContent).not.toContain('موعد متابعة فات');
   });
   it('renders_configured_labels_not_fixed_labels',async()=>{
     // عمود «المصدر» اتشال من القائمة (قرار الأب 4 Dec)، فالمصدر المخصص بيتأكد في صفحة الأسرة مش في الجدول.

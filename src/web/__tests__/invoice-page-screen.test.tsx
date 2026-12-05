@@ -93,7 +93,7 @@ it('إصدار مسودة فترة متداخلة يقول إن فيه فاتو�
   await act(async () => root.render(<InvoicePageScreen me={{ user: { id: 'u_owner', name: 'المالك', username: 'o', role: 'owner', totp_enabled: true, mfa_required: true }, permissions: ['billing.read', 'billing.voidInvoice', 'billing.recordPayment', 'billing.notes', 'billing.readLedger'] } as never} id="01M8ZKTKX8X225JVQSEYE2SSG0" onClose={() => {}} onIssued={() => {}} />));
   await act(async () => { for (let i = 0; i < 6; i += 1) await Promise.resolve(); });
   await act(async () => { button('إصدار الفاتورة')!.click(); for (let i = 0; i < 6; i += 1) await Promise.resolve(); });
-  expect(host.textContent).toContain('توجد فاتورة للأسرة في فترة متداخلة');
+  expect(host.textContent).toContain('فيه فاتورة للأسرة في فترة متداخلة');
   expect(host.textContent).not.toContain('السجل ده موجود قبل كده');
 });
 

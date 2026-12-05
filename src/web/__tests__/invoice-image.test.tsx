@@ -97,7 +97,7 @@ it('م219: a void invoice draws a «ملغاة»/Void chip in the header and wra
   expect(ar.some(d => d.t === '\u206616\u2069 أكتوبر \u20662024\u2069')).toBe(true);
   expect(ar.some(d => d.t === '16 أكتوبر 2024' || d.t === '\u206616 أكتوبر 2024\u2069')).toBe(false);
   // شيب الحالة بكلمة القوايم، وأسرة بلا اسم بتتكتب «أسرة بدون اسم» مش «غير متاح»
-  expect((await render({ status: 'paid', paid_amount: 6000, remaining: 0 }, 'ar')).some(d => d.t === 'مسددة بالكامل')).toBe(true);
+  expect((await render({ status: 'paid', paid_amount: 6000, remaining: 0 }, 'ar')).some(d => d.t === 'مسددة')).toBe(true);
   const noFam = await render({ status: 'open', paid_amount: 0, remaining: 6000, family_name: null, family_name_state: 'unnamed' }, 'ar');
   expect(noFam.some(d => d.t === 'أسرة بدون اسم')).toBe(true);
   expect(noFam.some(d => d.t === 'غير متاح')).toBe(false);

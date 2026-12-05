@@ -97,7 +97,7 @@ describe('list bar', () => {
     expect(bodyRows()).toBe(3);
     await pick('status');
     // رأس واحد لكل مجموعة، مش رأس قبل كل صف
-    expect(heads()).toEqual(['مش مسددة (2)', 'مسددة (1)']);
+    expect(heads()).toEqual(['غير مسددة (2)', 'مسددة (1)']);
     expect(bodyRows()).toBe(5);
     await pick('currency');
     // التجميع الجديد بيستبدل القديم: مفيش لافتة حالة سداد في الرؤوس

@@ -34,7 +34,7 @@ describe('ledger audit screen', () => {
     // المرجع وقت الحدث (after.reference) مقدّم على الحالي — لو اتسجّل جوه الحدث هو اللي بيتقال
     expect(describeEvent(ev({ entity: 'invoices', action: 'reissue', source_code: null, reference: 'INV-NEWREF01', after: { draft_id: 'd1', reference: 'INV-AG6BRHYA' } }))).toBe(`فاتورة ${LRI}INV-AG6BRHYA${PDI}: اتعملت مسودة بديلة برقم جديد، والأصل محفوظ برقمه كمرجع للنسخة الملغاة.`);
     expect(describeEvent(ev({ entity: 'invoices', action: 'void', source_code: null, reference: null, after: { status: 'void' } }))).toBe('فاتورة المرجع وقت الحدث مش مسجّل: اتلغت.');
-    expect(describeEvent(ev({ entity: 'invoices', action: 'payment_reversal', source_code: null, reference: 'INV-AG6BRHYA', before: { status: 'paid' }, after: { status: 'open' } }))).toBe(`فاتورة ${LRI}INV-AG6BRHYA${PDI}: اتعكست دفعة. الحالة اتغيّرت من مسددة إلى مفتوحة.`);
+    expect(describeEvent(ev({ entity: 'invoices', action: 'payment_reversal', source_code: null, reference: 'INV-AG6BRHYA', before: { status: 'paid' }, after: { status: 'open' } }))).toBe(`فاتورة ${LRI}INV-AG6BRHYA${PDI}: اتعكست دفعة. الحالة اتغيّرت من مسددة إلى غير مسددة.`);
     expect(describeEvent(ev({ entity: 'invoices', action: 'credit_note', source_code: null, reference: 'INV-AG6BRHYA', before: { status: 'partial' }, after: { status: 'paid' } }))).toBe(`فاتورة ${LRI}INV-AG6BRHYA${PDI}: اتعمل إشعار دائن. الحالة اتغيّرت من مسددة جزئيًا إلى مسددة.`);
     expect(describeEvent(ev({ entity: 'invoices', action: 'create', source_code: null, reference: 'INV-AG6BRHYA', after: { status: 'open' } }))).toBe(`فاتورة ${LRI}INV-AG6BRHYA${PDI}: اتصدرت.`);
     // عمود «مين»: اسم أو «النظام» أو «مستخدم مش معروف» — معرّف خام ممنوع

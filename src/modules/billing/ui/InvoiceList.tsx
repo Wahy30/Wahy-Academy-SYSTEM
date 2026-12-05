@@ -20,7 +20,7 @@ const rowId = (r: Row) => r.kind === 'invoice' ? r.inv.id : r.draft.id;
 const isRef = (v: string) => /^(INV-[A-Za-z0-9]{8}|INV\/\d{4}\/\d{5})$/.test(v);
 const QUICK: { key: InvoiceStatus | 'draft' | 'review' | ''; label: string }[] = [
   { key: '', label: 'الكل' },
-  { key: 'open', label: 'مش مسددة' },
+  { key: 'open', label: 'غير مسددة' },
   { key: 'partial', label: 'مسددة جزئيًا' },
   { key: 'paid', label: 'مسددة' },
   { key: 'draft', label: 'مسودات' },
@@ -152,7 +152,7 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
   useToolbar({
     actions: (canRecord(me) || (canRequestPayment && onRequestPayment)) ? <>
       {canRecord(me) && <button type="button" className="primary-action" onClick={onNewPayment}>تسجيل دفعة</button>}
-      {canRequestPayment && onRequestPayment && <button type="button" className="billing-secondary" onClick={onRequestPayment}>طلب تسجيل دفعة</button>}
+      {canRequestPayment && onRequestPayment && <button type="button" className="billing-secondary" onClick={onRequestPayment}>طلب تسجيل دفعة دفعة</button>}
     </> : undefined,
     search: { label: 'بحث برقم الفاتورة', value: search, onChange: setSearch, placeholder: 'INV-…' },
     facets,
@@ -185,7 +185,7 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
     },
   }, JSON.stringify([cursors.length, revision, status, reference ?? null, groupBy, sort, view, rows.length, total ?? null, page?.next_cursor ?? null, selected.length, draftIndex, draftWindow.length]));
 
-  const groupLabel = groupBy === 'status' ? (r: Row) => value(r).status === 'open' ? 'مش مسددة' : value(r).status === 'partial' ? 'مسددة جزئيًا' : value(r).status === 'paid' ? 'مسددة' : value(r).status === 'void' ? 'ملغاة' : 'مسودات'
+  const groupLabel = groupBy === 'status' ? (r: Row) => value(r).status === 'open' ? 'غير مسددة' : value(r).status === 'partial' ? 'مسددة جزئيًا' : value(r).status === 'paid' ? 'مسددة' : value(r).status === 'void' ? 'ملغاة' : 'مسودات'
     : groupBy === 'currency' ? (r: Row) => value(r).currency
     : undefined;
 

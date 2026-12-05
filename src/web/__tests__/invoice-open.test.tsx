@@ -37,7 +37,7 @@ async function open(doc: unknown, canVoid = false, onEditDraft?: (familyId: stri
   await act(async () => { root.render(<OpenInvoice me={me as never} id={base.id} onClose={() => {}} onEditDraft={onEditDraft} />); });
   await act(async () => { await new Promise(r => setTimeout(r, 3300)); });
 }
-const btn = () => [...host.querySelectorAll('button')].find(b => b.textContent === 'حفظ / مشاركة الصورة') as HTMLButtonElement | undefined;
+const btn = () => [...host.querySelectorAll('button')].find(b => b.textContent === 'حفظ ومشاركة الصورة') as HTMLButtonElement | undefined;
 it('past issued invoice: shows the image and enables save/share', { timeout: 15000 }, async () => {
   await open({ invoice: { ...base, family_id: '01JFAMABCDEFGHJKMNPQRSTVWX', status: 'open' }, family_name: base.family_name, family_name_state: 'named', paid_amount: 0, credit_applied: 0, credit_note_reduction: 0, remaining: base.total, lines: base.lines.map(l => ({ ...l, subscription_id: 'S' })) });
   expect(btn()?.disabled).toBe(false);
@@ -47,7 +47,7 @@ it('issued invoice with unknown balance: export is blocked with a reason, never 
   await open({ invoice: { ...base, family_id: '01JFAMABCDEFGHJKMNPQRSTVWX', status: 'open' }, family_name: base.family_name, family_name_state: 'named', paid_amount: null, remaining: null, lines: base.lines.map(l => ({ ...l, subscription_id: 'S' })) });
   expect(btn()?.disabled).toBe(true);
   expect(host.querySelector('img[alt="معاينة صورة الفاتورة"]')).toBeNull();
-  expect(host.textContent).toContain('رصيد الفاتورة غير متاح');
+  expect(host.textContent).toContain('رصيد الفاتورة مش متاح');
 });
 const docWith = (status: string, paid: number) => ({ invoice: { ...base, family_id: '01JFAMABCDEFGHJKMNPQRSTVWX', status }, family_name: base.family_name, family_name_state: 'named', paid_amount: paid, credit_applied: 0, credit_note_reduction: 0, remaining: base.total - paid, lines: base.lines.map(l => ({ ...l, subscription_id: 'S' })) });
 it('image dialog: defaults to Arabic for Arabic staff (Gemini 126)', { timeout: 30000 }, async () => {
@@ -65,6 +65,6 @@ it('image dialog: no void or return controls', { timeout: 30000 }, async () => {
   expect(labels).not.toContain('إلغاء الفاتورة');
   expect(labels).not.toContain('إرجاع لمسودة');
   expect(host.querySelector('[role="group"][aria-label="إلغاء الفاتورة"]')).toBeNull();
-  expect(labels).toContain('حفظ / مشاركة الصورة');
+  expect(labels).toContain('حفظ ومشاركة الصورة');
   expect(labels).toContain('إغلاق');
 });

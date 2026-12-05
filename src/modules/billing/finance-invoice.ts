@@ -9,7 +9,7 @@ import { LIVE_FAMILY_SQL } from './queries';
 import { conflict, sha256 } from './validation';
 import { cairoToday } from '../../shared/time';
 import { correctionKey } from './correction-common';
-import { ledgerAuth, guardActor } from './ledger-common';
+import { ledgerAuth, ledgerMakerAuth, guardActor } from './ledger-common';
 import { draftRow, draftLines, discountPolicy, enforceCap, normalizeDraft, stageDraft, commitDraft, reviseInvoiceDraft, cancelInvoiceDraft, deleteInvoiceDraft, type DraftFacts, type DraftRow } from './invoice-drafts';
 import { confirmInvoiceDraft, returnInvoiceToDraft } from './invoice-lifecycle';
 import { body, bindId, notFound, readShim } from './finance-auth';
@@ -61,14 +61,14 @@ export async function createDraftIdempotent(ctx: Ctx, input: unknown) {
   // Fingerprint independent of the live cap so a replay after a cap change still resolves to the original acknowledgement.
   const hash = await fingerprint(normalizeDraft(draft, 10000, cairoToday(ctx.now)));
   const old = await replay(ctx, key, hash); if (old) return old;
-  const actor = await ledgerAuth(ctx), policy = await discountPolicy(ctx, actor), facts = normalizeDraft(draft, policy.cap_bps, cairoToday(ctx.now));
+  const actor = await ledgerMakerAuth(ctx), policy = await discountPolicy(ctx, actor), facts = normalizeDraft(draft, policy.cap_bps, cairoToday(ctx.now));
   guardActor(ctx, actor);
   const r = await stageDraft(ctx, facts, policy);
   ctx.tx.run('INSERT INTO invoice_draft_requests(key_hash,draft_id,request_hash,created_by,created_at) VALUES(?1,?2,?3,?4,?5)', [key, r.draft_id, hash, ctx.tx.actor, ctx.now.toISOString()],
     { entity: 'invoice_draft_requests', entityId: r.draft_id, action: 'create', after: { draft_id: r.draft_id } });
   try { await commitDraft(ctx); } catch (e) {
     if (!(e instanceof ApiError && e.code === 'conflict')) throw e;
-    const winner = await replay(ctx, key, hash); if (winner) { await ledgerAuth(ctx); return winner; }
+    const winner = await replay(ctx, key, hash); if (winner) { await ledgerMakerAuth(ctx); return winner; }
     throw e;
   }
   return { draft_id: r.draft_id };

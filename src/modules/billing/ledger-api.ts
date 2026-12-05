@@ -155,5 +155,5 @@ export const approvalRequestRoute: RouteHandler = async (c) => {
   noQuery(c);
   const input = body(await readGeneralJson(c.req.raw));
   if (typeof input.operation_type !== 'string' || typeof input.operation_id !== 'string') return invalid('operation_type and operation_id required');
-  return c.json(await requestApproval(ctx, { operation_type: input.operation_type as 'payroll' | 'expense' | 'credit_note', operation_id: input.operation_id }));
+  return c.json(await requestApproval(ctx, { operation_type: input.operation_type as 'payroll' | 'expense' | 'credit_note' | 'invoice', operation_id: input.operation_id }));
 };

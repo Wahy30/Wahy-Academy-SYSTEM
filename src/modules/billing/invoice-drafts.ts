@@ -5,12 +5,14 @@ import { cairoToday } from '../../shared/time';
 import { LIVE_FAMILY_SQL } from './queries';
 import type { Ctx } from './service';
 import { conflict,invalid } from './validation';
-import { fields,sourceId,date,ledgerAuth,guardActor } from './ledger-common';
+import { fields,sourceId,date,ledgerAuth,ledgerMakerAuth,guardActor } from './ledger-common';
+import { guardDraftApprovalLock } from './finance-approvals';
 
 export const DISCOUNT_CAP_KEY='finance.invoice_discount_cap_bps';
 export const UNCONFIRMED_DISCOUNT_CAP_BPS=2000;
 export const OWNER_DISCOUNT_CAP_KEY='finance.invoice_discount_owner_cap_bps';
-interface DiscountPolicy{cap_bps:number;standard_cap_bps:number;actor_role:'owner'|'admin'}
+/** actor_role = شريحة سقف الخصم (owner/admin)، actor_role_key = الدور الحقيقي (owner/admin/accountant) — migration 0168. */
+interface DiscountPolicy{cap_bps:number;standard_cap_bps:number;actor_role:'owner'|'admin';actor_role_key:'owner'|'admin'|'accountant'}
 interface DiscountDecision extends DiscountPolicy{owner_override:0|1}
 export type DiscountMode='amount'|'bps';
 export type Reason='correction'|'duplicate'|'service_cancelled'|'other';
@@ -29,9 +31,10 @@ async function readCap(ctx:Ctx,key:string,fallback:number){
   return cap;
 }
 export async function discountPolicy(ctx:Ctx,actor:string[]):Promise<DiscountPolicy>{
-  const role=actor[1];if(role!=='owner'&&role!=='admin')return conflict('invalid discount actor','not_permitted');
+  const key=actor[1];if(key!=='owner'&&key!=='admin'&&key!=='accountant')return conflict('invalid discount actor','not_permitted');
+  const role:'owner'|'admin'=key==='owner'?'owner':'admin'; // المحاسب بسقف الإدارة القياسي مش سقف المالك
   const standard=await readCap(ctx,DISCOUNT_CAP_KEY,UNCONFIRMED_DISCOUNT_CAP_BPS),owner=await readCap(ctx,OWNER_DISCOUNT_CAP_KEY,10000);
-  return {actor_role:role,standard_cap_bps:standard,cap_bps:role==='owner'?owner:standard};
+  return {actor_role:role,actor_role_key:key,standard_cap_bps:standard,cap_bps:role==='owner'?owner:standard};
 }
 export function discountDecision(policy:DiscountPolicy,v:Pick<DraftFacts,'discount_total'|'subtotal'>):DiscountDecision{
   enforceCap(v.discount_total,v.subtotal,policy.cap_bps);
@@ -77,7 +80,7 @@ export function guardDraft(ctx:Ctx,d:DraftRow){
   ctx.tx.assert('SELECT 1 FROM invoice_drafts d JOIN invoice_draft_state h ON h.draft_id=d.id WHERE d.id=?1 AND d.family_id=?2 AND h.version=?3 AND h.status=?4',[d.id,d.family_id,d.version,d.status]);
 }
 export function history(ctx:Ctx,id:string,version:number,status:DraftStatus,invoiceId:string|null=null,why:Reason|null=null,decision?:DiscountDecision){
-  const h=ulid();ctx.tx.run('INSERT INTO invoice_draft_history(id,draft_id,version,status,invoice_id,reason_code,created_at,created_by,cap_bps,standard_cap_bps,actor_role,owner_override) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)',[h,id,version,status,invoiceId,why,ctx.now.toISOString(),ctx.tx.actor,decision?.cap_bps??null,decision?.standard_cap_bps??null,decision?.actor_role??null,decision?.owner_override??null],{entity:'invoice_draft_history',entityId:h,action:status,after:{draft_id:id,version,status,invoice_id:invoiceId,reason_code:why,...decision}});
+  const h=ulid();ctx.tx.run('INSERT INTO invoice_draft_history(id,draft_id,version,status,invoice_id,reason_code,created_at,created_by,cap_bps,standard_cap_bps,actor_role,owner_override,actor_role_key) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)',[h,id,version,status,invoiceId,why,ctx.now.toISOString(),ctx.tx.actor,decision?.cap_bps??null,decision?.standard_cap_bps??null,decision?.actor_role??null,decision?.owner_override??null,decision?.actor_role_key??null],{entity:'invoice_draft_history',entityId:h,action:status,after:{draft_id:id,version,status,invoice_id:invoiceId,reason_code:why,...decision}});
 }
 /** FIN-37: نفس شروط trigger billing_draft_line_insert_guard_3، لكن بتسمّي السبب الحقيقي لكل بند بدل رسالة التعارض العامة. الـ trigger يفضل خط الدفاع الأخير. */
 async function lineCauses(ctx:Ctx,v:DraftFacts){
@@ -102,19 +105,20 @@ export async function stageDraft(ctx:Ctx,v:DraftFacts,policy:DiscountPolicy,pare
 }
 export async function commitDraft(ctx:Ctx){try{await ctx.tx.commit();}catch(e){if(/billing_draft_(conflict|immutable)|billing_issuance_conflict|ledger_.*conflict|UNIQUE constraint failed: invoice_draft/i.test(String(e)))return conflict('invoice draft conflicts with existing records','record_changed');throw e;}}
 export async function createInvoiceDraft(ctx:Ctx,input:unknown){
-  const actor=await ledgerAuth(ctx),policy=await discountPolicy(ctx,actor),v=normalizeDraft(input,policy.cap_bps,cairoToday(ctx.now));guardActor(ctx,actor);
+  const actor=await ledgerMakerAuth(ctx),policy=await discountPolicy(ctx,actor),v=normalizeDraft(input,policy.cap_bps,cairoToday(ctx.now));guardActor(ctx,actor);
   const r=await stageDraft(ctx,v,policy);await commitDraft(ctx);return r;
 }
 export async function reviseInvoiceDraft(ctx:Ctx,input:unknown){
-  const actor=await ledgerAuth(ctx),x=fields(input,['draft_id','reason_code','draft']),id=sourceId(x.draft_id),why=reason(x.reason_code),d=await draftRow(ctx.db,id);
+  const actor=await ledgerMakerAuth(ctx),x=fields(input,['draft_id','reason_code','draft']),id=sourceId(x.draft_id),why=reason(x.reason_code),d=await draftRow(ctx.db,id);
   if(!d||d.status!=='draft')return conflict('draft unavailable','invalid_state');
+  await guardDraftApprovalLock(ctx,'invoice',id,0);
   const policy=await discountPolicy(ctx,actor),v=normalizeDraft(x.draft,policy.cap_bps,cairoToday(ctx.now));
   if(v.family_id!==d.family_id||v.currency!==d.currency||v.period_start!==d.period_start||v.period_end!==d.period_end)return invalid('draft revision cannot change family, currency or period','record_changed');
   guardActor(ctx,actor);guardDraft(ctx,d);history(ctx,id,2,'superseded',null,why);
   const r=await stageDraft(ctx,v,policy,d);await commitDraft(ctx);return r;
 }
 export async function cancelInvoiceDraft(ctx:Ctx,input:unknown){
-  const actor=await ledgerAuth(ctx),x=fields(input,['draft_id','reason_code']),id=sourceId(x.draft_id),why=reason(x.reason_code),d=await draftRow(ctx.db,id);
+  const actor=await ledgerMakerAuth(ctx),x=fields(input,['draft_id','reason_code']),id=sourceId(x.draft_id),why=reason(x.reason_code),d=await draftRow(ctx.db,id);
   if(!d||d.status!=='draft')return conflict('draft unavailable','invalid_state');
   guardActor(ctx,actor);guardDraft(ctx,d);history(ctx,id,2,'cancelled',null,why);await commitDraft(ctx);return {draft_id:id};
 }
@@ -125,7 +129,7 @@ export async function cancelInvoiceDraft(ctx:Ctx,input:unknown){
  * الأثر مايضيعش: صف تدقيق في سجل التدقيق فيه هوية المسودة وملخص محتواها قبل الحذف.
  */
 export async function deleteInvoiceDraft(ctx:Ctx,input:unknown){
-  const actor=await ledgerAuth(ctx),id=sourceId(input),d=await draftRow(ctx.db,id);
+  const actor=await ledgerMakerAuth(ctx),id=sourceId(input),d=await draftRow(ctx.db,id);
   if(!d||d.status!=='draft')return conflict('draft unavailable','invalid_state');
   // مسودة اتأكدت ولو مرة بتتلغي مش بتتحذف — سلسلة المستند ماتتقطعش (نفس الشرط في trigger billing_draft_soft_delete_guard).
   if(d.invoice_id)return conflict('draft was issued before and cannot be deleted','invalid_state');
@@ -137,5 +141,5 @@ export async function deleteInvoiceDraft(ctx:Ctx,input:unknown){
   await commitDraft(ctx);return {draft_id:id,deleted:true};
 }
 export async function readInvoiceDraft(ctx:Ctx,input:unknown){
-  await ledgerAuth(ctx);const id=sourceId(input),d=await draftRow(ctx.db,id);if(!d)return conflict('draft unavailable','invalid_state');return {...d,lines:await draftLines(ctx.db,id)};
+  await ledgerMakerAuth(ctx);const id=sourceId(input),d=await draftRow(ctx.db,id);if(!d)return conflict('draft unavailable','invalid_state');return {...d,lines:await draftLines(ctx.db,id)};
 }

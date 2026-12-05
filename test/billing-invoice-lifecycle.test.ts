@@ -12,6 +12,7 @@ import { record,type Ctx } from '../src/modules/billing/service';
 import { createInvoiceDraft,reviseInvoiceDraft,cancelInvoiceDraft,deleteInvoiceDraft,readInvoiceDraft,normalizeDraft,DISCOUNT_CAP_KEY,OWNER_DISCOUNT_CAP_KEY } from '../src/modules/billing/invoice-drafts';
 import { list as listBilling } from '../src/modules/billing/service';
 import { voidInvoice,listOpenDrafts } from '../src/modules/billing/finance-invoice';
+import { requestApproval } from '../src/modules/billing/finance-approvals';
 import { reversePayment } from '../src/modules/billing/payment-reversals';
 import { confirmInvoiceDraft,returnInvoiceToDraft,voidConfirmedInvoice,reissueInvoice,readConfirmedInvoicePayments } from '../src/modules/billing/invoice-lifecycle';
 import { issueInvoice } from '../src/modules/billing/invoice-issuance';
@@ -387,5 +388,28 @@ describe('Phase C boundary and race coverage — fictional data',()=>{
     await expect(readConfirmedInvoicePayments(ctx(),ulid())).rejects.toMatchObject({code:'conflict',message:'invoice unavailable'});
     await run('UPDATE invoices SET deleted_at=?2 WHERE id=?1',id,at);
     await expect(readConfirmedInvoicePayments(ctx(),id)).rejects.toMatchObject({code:'conflict',message:'invoice unavailable'});
+  });
+});
+
+describe('accountant maker flow for invoice drafts (decision of 5 Dec, option د)',()=>{
+  const accountant:Principal={kind:'user',userId:'u_accountant',role:'accountant'};
+  const addAccountant=()=>run("INSERT OR IGNORE INTO users (id,name,username,email,password_hash,role,role_key,active,created_at,updated_at) VALUES ('u_accountant','محاسب تجريبي','u_accountant','u_accountant@example.invalid','x','coordinator','accountant',1,?1,?1)",at);
+  it('create → actor_role_key=accountant with admin tier and standard cap → request locks → accountant cannot confirm → owner confirms and decision is recorded',async()=>{
+    await addAccountant();await enable();
+    const {body}=await fixture(),l=body.lines[0]!;
+    await rejected(()=>createInvoiceDraft(ctx(accountant),{...body,discount:{mode:'amount',value:500}}),'validation');
+    const id=(await createInvoiceDraft(ctx(accountant),body)).draft_id;
+    expect(await env.DB.prepare('SELECT actor_role,actor_role_key,cap_bps,standard_cap_bps FROM invoice_draft_history WHERE draft_id=?1').bind(id).first()).toMatchObject({actor_role:'admin',actor_role_key:'accountant',cap_bps:2000});
+    expect(await requestApproval(ctx(accountant),{operation_type:'invoice',operation_id:id})).toMatchObject({locked:true,required_role:'admin'});
+    const req=await env.DB.prepare("SELECT * FROM finance_approval_requests WHERE operation_type='invoice' AND operation_id=?1").bind(id).first<Record<string,unknown>>();
+    expect(req).toMatchObject({requested_by:'user:u_accountant',prepared_by:'user:u_accountant'});
+    await expect(reviseInvoiceDraft(ctx(accountant),{draft_id:id,reason_code:'correction',draft:{...body,lines:[{...l,amount:1200}]}})).rejects.toMatchObject({code:'conflict'});
+    await expect(confirm(id,accountant)).rejects.toMatchObject({code:'forbidden'});
+    expect(await confirm(id,owner)).toMatchObject({invoice_id:expect.any(String)});
+    expect(await env.DB.prepare('SELECT decision,decided_by FROM finance_approvals WHERE request_id=?1').bind(req!.id).first()).toMatchObject({decision:'approved',decided_by:'user:u_owner'});
+  });
+  it('an admin or owner draft still records actor_role_key equal to the real role',async()=>{
+    const {body}=await fixture(),id=await draft(body);
+    expect(await env.DB.prepare('SELECT actor_role,actor_role_key FROM invoice_draft_history WHERE draft_id=?1').bind(id).first()).toMatchObject({actor_role:'admin',actor_role_key:'admin'});
   });
 });

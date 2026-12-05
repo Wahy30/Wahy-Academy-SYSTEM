@@ -15,13 +15,13 @@ import { isInvoiceNumberRace } from './correction-common';
 import { ApiError } from '../../contracts/api';
 
 // ── Invoice (gate I) ──
-export const invoiceDiscountPolicy: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await inv.invoicePolicy(ctx)); };
-export const createInvoiceDraftRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await inv.createDraftIdempotent(ctx, await readJson(c.req.raw))); };
-export const listInvoiceDraftsRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await inv.listOpenDrafts(ctx)); };
-export const readInvoiceDraftRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await inv.readDraftView(ctx, pathId(c))); };
-export const reviseInvoiceDraftRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); const id = pathId(c); return c.json(await inv.reviseDraft(ctx, id, await readJson(c.req.raw))); };
+export const invoiceDiscountPolicy: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'IM'); noQuery(c); return c.json(await inv.invoicePolicy(ctx)); };
+export const createInvoiceDraftRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'IM'); noQuery(c); return c.json(await inv.createDraftIdempotent(ctx, await readJson(c.req.raw))); };
+export const listInvoiceDraftsRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'IM'); noQuery(c); return c.json(await inv.listOpenDrafts(ctx)); };
+export const readInvoiceDraftRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'IM'); noQuery(c); return c.json(await inv.readDraftView(ctx, pathId(c))); };
+export const reviseInvoiceDraftRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'IM'); noQuery(c); const id = pathId(c); return c.json(await inv.reviseDraft(ctx, id, await readJson(c.req.raw))); };
 export const deleteInvoiceDraftRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await inv.deleteDraft(ctx, pathId(c))); };
-export const cancelInvoiceDraftRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); const id = pathId(c); return c.json(await inv.cancelDraft(ctx, id, await readJson(c.req.raw))); };
+export const cancelInvoiceDraftRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'IM'); noQuery(c); const id = pathId(c); return c.json(await inv.cancelDraft(ctx, id, await readJson(c.req.raw))); };
 export const voidInvoiceRoute: RouteHandler = async (c) => {
   const ctx = await financeCtx(c, 'V'); noQuery(c); const id = pathId(c), payload = await readJson(c.req.raw);
   return c.json(await inv.voidInvoice(ctx, id, payload));

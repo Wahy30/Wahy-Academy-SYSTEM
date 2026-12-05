@@ -53,7 +53,7 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
   invoice_draft_lines: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','draft_id','subscription_id','currency','amount','discount_mode','discount_value','line_discount','invoice_discount','created_at','created_by'] },
   // 0142: ملاحظات داخلية على الفاتورة — نص موظفين، مش بيانات شخصية، وappend-only.
   invoice_notes: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','invoice_id','body','created_at','created_by'] },
-  invoice_draft_history: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','draft_id','version','status','invoice_id','reason_code','created_at','created_by','cap_bps','standard_cap_bps','actor_role','owner_override'] },
+  invoice_draft_history: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','draft_id','version','status','invoice_id','reason_code','created_at','created_by','cap_bps','standard_cap_bps','actor_role','actor_role_key','owner_override'] },
   payment_reversals: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','reversal_reason','payment_id','amount','currency','mode','reason_code','original_journal_id','journal_id','idempotency_key_hash','created_at','created_by'] },
   payment_allocation_reversals: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','reversal_id','allocation_id','amount','currency','created_at','created_by'] },
   payment_reversal_receipts: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','created_at','created_by'] },

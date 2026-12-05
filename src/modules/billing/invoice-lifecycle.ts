@@ -4,6 +4,7 @@ import type { Ctx } from './service';
 import type { Currency } from '../../contracts/types';
 import { conflict,invalid } from './validation';
 import { fields,sourceId,ledgerAuth,guardActor,ledgerConflict } from './ledger-common';
+import { recordInvoiceDecision } from './finance-approvals';
 import { LIVE_FAMILY_SQL } from './queries';
 import { stageDraftInvoiceIssuance,guardReconciledInvoice,invoiceReceipt } from './invoice-issuance';
 import { stageNewInvoiceLedger } from './ledger-legacy';
@@ -17,7 +18,7 @@ export async function confirmInvoiceDraft(ctx:Ctx,input:unknown){
   if(d.status!=='draft')return conflict('draft unavailable','invalid_state');
   const lines=await draftLines(ctx.db,id),policy=await discountPolicy(ctx,actor),facts=normalizeDraft(draftInput(d,lines),policy.cap_bps,cairoToday(ctx.now)),decision=discountDecision(policy,d);
   if(facts.total!==d.total||facts.discount_total!==d.discount_total||facts.subtotal!==d.subtotal||facts.lines.length!==lines.length||facts.lines.some((l,i)=>Object.keys(l).some(k=>l[k as keyof typeof l]!==lines[i]?.[k as keyof typeof l])))return conflict('draft facts differ','record_changed');
-  guardActor(ctx,actor);guardDraft(ctx,d);
+  guardActor(ctx,actor);guardDraft(ctx,d);await recordInvoiceDecision(ctx,id);
   // قرار 5 ديسمبر: تاريخ القيد = تاريخ الفاتورة. الشهر المقفول مش بيرفض الفاتورة — القيد بيتزحزح لأول فترة مفتوحة
   // والواجهة بتعرض بانر، وتاريخ الفاتورة نفسه ما بيتغيّرش (زي أودو 19).
   const r=await stageDraftInvoiceIssuance(ctx,id,{family_id:d.family_id,period_start:d.period_start,period_end:d.period_end,due_date:d.due_date,invoice_date:d.invoice_date,currency:d.currency,subtotal:d.subtotal,discount_total:d.discount_total,total:d.total,idempotency_key:crypto.randomUUID(),lines:lines.map(l=>({subscription_id:l.subscription_id,currency:l.currency,amount:l.amount,discount_amount:l.line_discount+l.invoice_discount}))});

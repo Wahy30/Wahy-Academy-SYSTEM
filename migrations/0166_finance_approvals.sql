@@ -4,7 +4,7 @@
 -- الجدولين append-only: مفيش تعديل ولا حذف — السجل هو اللي بيحمي القرار بعد كده.
 CREATE TABLE finance_approval_requests (
   id TEXT PRIMARY KEY NOT NULL,
-  operation_type TEXT NOT NULL CHECK(operation_type IN ('payroll','expense','credit_note','refund')),
+  operation_type TEXT NOT NULL CHECK(operation_type IN ('payroll','expense','credit_note','refund','invoice')),
   operation_id TEXT NOT NULL,
   operation_version INTEGER NOT NULL CHECK(typeof(operation_version)='integer' AND operation_version>=1),
   currency TEXT NOT NULL CHECK(currency IN ('USD','EGP')),

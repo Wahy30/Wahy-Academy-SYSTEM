@@ -49,6 +49,8 @@ export function buildRuntime(modules: ModuleImpl[]): Runtime {
     }
   }
   const names = new Set<string>();
+  // جداول مشتركة: وحدة بتعلن إنها بتكتب في جدول مملوك لوحدة تانية — بيتحقق بعد اكتمال الملكية.
+  const sharedWrites: { where: string; table: string; own: string[] }[] = [];
   const tableOwner = new Map<string, string>();
   const routeKeys = new Set<string>();
 
@@ -69,6 +71,7 @@ export function buildRuntime(modules: ModuleImpl[]): Runtime {
       tableOwner.set(tl, d.name);
     }
 
+    for (const t of d.writes ?? []) sharedWrites.push({ where, table: t.toLowerCase(), own: d.tables.map((x) => x.toLowerCase()) });
     for (const e of d.emits) if (!isEventName(e)) throw new RegistrationError(`${where}: unknown emitted event "${e}"`);
 
     for (const r of d.routes) {
@@ -122,5 +125,11 @@ export function buildRuntime(modules: ModuleImpl[]): Runtime {
       rt.every5m.push({ module: m, key: `${d.name}.${name}`, fn });
     }
   }
+  // جدول مشترك لازم يكون مملوك لوحدة تانية فعلاً (مش ملك الوحدة اللي بتعلن الكتابة فيه) — وإلا يبقى تهريب ملكية.
+  for (const w of sharedWrites) {
+    if (w.own.includes(w.table)) throw new RegistrationError(`${w.where}: table "${w.table}" is already its own; use tables, not writes`);
+    if (!tableOwner.has(w.table)) throw new RegistrationError(`${w.where}: shared table "${w.table}" is not owned by any module`);
+  }
+
   return rt;
 }

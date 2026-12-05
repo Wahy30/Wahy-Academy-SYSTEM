@@ -42,6 +42,12 @@ export interface ModuleDef {
   routes: RouteDef[];
   /** الجداول اللي الوحدة دي بس تكتب فيها. */
   tables: string[];
+  /**
+   * جداول **مملوكة لوحدة تانية** ومسموح للوحدة دي تكتب فيها في ترانزاكشنها هي.
+   * الحالة الوحيدة المسموحة: أساس مشترك بيكتبه المنتج في نفس ترانزاكشن الإجراء (جدول الشاتر `entity_messages`)
+   * — مفيش صف نظام من غير الإجراء اللي بيوصفه. الملكية (المخطط والقراءة) تفضل لوحدة واحدة.
+   */
+  writes?: string[];
   emits: EventName[];
   /** اسم الـ handler في handlers.ts */
   handles: Partial<Record<EventName, string>>;

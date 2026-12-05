@@ -60,8 +60,8 @@ describe('INV role matrix and gates (AC-G01/G02)', () => {
 
 describe('INV-01 policy', () => {
   it('returns the actor cap without side effects; invalid setting = 409', async () => {
-    expect(await ok(http('GET', '/billing/invoice-discount-policy', { role: 'admin' }))).toEqual({ actor_role: 'admin', cap_bps: 2000, standard_cap_bps: 2000, sibling: SIB_OFF });
-    expect(await ok(http('GET', '/billing/invoice-discount-policy', { role: 'owner' }))).toEqual({ actor_role: 'owner', cap_bps: 10000, standard_cap_bps: 2000, sibling: SIB_OFF });
+    expect(await ok(http('GET', '/billing/invoice-discount-policy', { role: 'admin' }))).toEqual({ actor_role: 'admin', cap_bps: 2000, standard_cap_bps: 2000, sibling: SIB_OFF, payment_terms_days: 0 });
+    expect(await ok(http('GET', '/billing/invoice-discount-policy', { role: 'owner' }))).toEqual({ actor_role: 'owner', cap_bps: 10000, standard_cap_bps: 2000, sibling: SIB_OFF, payment_terms_days: 0 });
     await expectError(snapshot, () => http('GET', '/billing/invoice-discount-policy?x=1', { role: 'owner' }), 400, 'validation');
     await run('INSERT INTO settings(id,key,value_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?4)', ulid(), DISCOUNT_CAP_KEY, '"x"', at);
     await expectError(snapshot, () => http('GET', '/billing/invoice-discount-policy', { role: 'admin' }), 409, 'conflict');

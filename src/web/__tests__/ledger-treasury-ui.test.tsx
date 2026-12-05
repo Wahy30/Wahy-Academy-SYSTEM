@@ -37,6 +37,12 @@ describe('ledger treasury screen', () => {
     expect(sec.textContent).toContain('اختار حسابين مختلفين');
     await act(async () => { set(sel('2'), 'la_bank'); });
     expect(btn().disabled).toBe(false);
+    // تاريخ مستحيل: الزرار يقفل والرسالة تقول إن اليوم مش موجود (QA 5 ديسمبر)
+    await act(async () => { set(sec.querySelectorAll('input')[1]!, '31/02/2026'); });
+    expect(btn().disabled).toBe(true);
+    expect(sec.textContent).toContain('مش موجود في التقويم');
+    await act(async () => { set(sec.querySelectorAll('input')[1]!, '02/12/2026'); });
+    expect(btn().disabled).toBe(false);
     await act(async () => btn().click());
     const post = fetch.mock.calls.find((c) => c[1]?.method === 'POST')!; const b = JSON.parse(String(post[1]!.body));
     expect(post[0]).toBe('/api/billing/ledger/transfers');

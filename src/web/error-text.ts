@@ -13,7 +13,7 @@ const FIELD_LABELS: Record<string, string> = {
   username: 'اسم المستخدم', code: 'الكود', number: 'الرقم', description: 'الوصف', allocations: 'توزيعات الدفعة',
   // أسماء الحقول اللي بتظهر للموظف فعلًا في الشاشات (قائمة المالك المصححة، 4 Dec 2026)
   account_id: 'الحساب المستلم', duplicate_ack: 'الإقرار', reason_code: 'سبب المرتجع', reason_note: 'الملاحظة',
-  requester_user_id: 'مقدم الطلب', status: 'الحالة',
+  requester_user_id: 'مقدم الطلب', status: 'الحالة', posting_date: 'تاريخ الترحيل',
 };
 
 const isReason = (v: unknown): v is ApiErrorReason => typeof v === 'string' && (API_ERROR_REASONS as readonly string[]).includes(v);

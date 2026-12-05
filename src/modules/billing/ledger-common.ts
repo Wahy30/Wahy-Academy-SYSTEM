@@ -16,7 +16,15 @@ export function fields(input:unknown,keys:readonly string[]):Record<string,unkno
 export function code(v:unknown):string{if(typeof v!=='string'||!/^[a-z0-9_]{1,64}$/.test(v))return invalid('invalid ledger code');return v;}
 export function ref(v:unknown):string{if(typeof v!=='string'||!(isId(v)||/^(la|fc|fv|fs)_[a-z0-9_]{1,100}$/.test(v)))return invalid('invalid ledger reference');return v;}
 export function sourceId(v:unknown):string{if(!isId(v))return invalid('invalid source reference');return v;}
-export function date(v:unknown):string{if(!isIsoDate(v))return invalid('invalid posting date');return v;}
+export function date(v:unknown):string{
+  // الصيغة واليوم حاجة واحدة عند isIsoDate، بس الرسالة لازم تفرق: «صيغة غلط» ≠ «اليوم مش موجود» (QA 5 ديسمبر).
+  if(!isIsoDate(v)){
+    if(typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v))
+      return invalid(`التاريخ ${v} مش موجود في التقويم. اكتب تاريخ حقيقي (يوم موجود في الشهر) وبعدها احفظ.`,'posting_date_invalid','posting_date');
+    return invalid('invalid posting date','field_invalid_format','posting_date');
+  }
+  return v;
+}
 export function label(v:unknown):string{if(typeof v!=='string'||v.trim()!==v||v.length<1||v.length>120||/[\x00-\x1f\x7f]/.test(v))return invalid('invalid catalog label');return v;}
 export function flag(v:unknown):number{if(typeof v!=='boolean')return invalid('explicit active flag required');return v?1:0;}
 // الدور الفعلي من role_key (المحاسب): القراءة على العمود القديم كانت بترفض المحاسب بـ403 not_permitted.

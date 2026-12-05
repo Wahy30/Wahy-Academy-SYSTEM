@@ -24,7 +24,9 @@ export const ledgerReportRoute: RouteHandler = async (c) => {
 };
 /** GET /billing/aging?currency&as_of&period_start&period_end — أعمار الديون لكل أسرة (قراءة بحتة، مالك ومحاسب). */
 export const agingReportRoute: RouteHandler = async (c) => {
-  const ctx = await financeReadCtx(c, 'IR'), q = noQuery(c, ['currency', 'as_of', 'period_start', 'period_end']);
+  // قرار 5 ديسمبر: أعمار الديون قراءة للمالك والمحاسب بس — نفس بوابة الشاشة بالحرف.
+  // كان على Gate IR (أي دور عنده grants) فالإدارة كانت تقدر تنادي الـAPI مباشرة رغم إن الشاشة مخفية عنها.
+  const ctx = await financeReadCtx(c, 'AC'), q = noQuery(c, ['currency', 'as_of', 'period_start', 'period_end']);
   return c.json(await readAgingReport(ctx, { currency: one(q, 'currency'), as_of: one(q, 'as_of'), period_start: one(q, 'period_start'), period_end: one(q, 'period_end') }));
 };
 /** GET /billing/ledger/reports/export?kind&currency&period_start&period_end&format=csv|xlsx — كل الحركات المطابقة للفلاتر، مش المعروض بس. */

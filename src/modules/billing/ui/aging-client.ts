@@ -2,7 +2,7 @@
 import { api, HttpError, type Me } from '../../../web/api';
 import { permissionScope } from '../../../web/access';
 
-export const AGING_BUCKETS = ['0_30', '31_60', '61_90', 'over_90'] as const;
+export const AGING_BUCKETS = ['not_due', '0_30', '31_60', '61_90', 'over_90'] as const;
 export type AgingBucket = typeof AGING_BUCKETS[number];
 export type AgingCur = 'USD' | 'EGP';
 export interface AgingRow { family_id: string; family_name: string | null; amounts: Record<AgingBucket, number>; total: number; invoices: number }

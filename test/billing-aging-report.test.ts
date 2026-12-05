@@ -57,8 +57,8 @@ describe('aging buckets', () => {
     const a = await invoice('2026-01-15', '+12125550181');
     const r = await report();
     expect(r.rows).toHaveLength(1);
-    expect(bucketOf(r, a.family_id)).toEqual({ '0_30': 0, '31_60': 856, '61_90': 0, over_90: 0 });
-    expect(r.totals).toEqual({ '0_30': 0, '31_60': 856, '61_90': 0, over_90: 0, total: 856 });
+    expect(bucketOf(r, a.family_id)).toEqual({ not_due: 0, '0_30': 0, '31_60': 856, '61_90': 0, over_90: 0 });
+    expect(r.totals).toEqual({ not_due: 0, '0_30': 0, '31_60': 856, '61_90': 0, over_90: 0, total: 856 });
     expect(r.invoice_count).toBe(1);
     expect(r.as_of).toBe(as_of);
   });
@@ -77,17 +77,32 @@ describe('aging buckets', () => {
     expect(bucketOf(r, d61)?.['61_90']).toBe(856);
     expect(bucketOf(r, d90)?.['61_90']).toBe(856);
     expect(bucketOf(r, d91)?.over_90).toBe(856);
-    expect(r.totals).toEqual({ '0_30': 856, '31_60': 1712, '61_90': 1712, over_90: 856, total: 5136 });
+    expect(r.totals).toEqual({ not_due: 0, '0_30': 856, '31_60': 1712, '61_90': 1712, over_90: 856, total: 5136 });
   });
-  it('counts an invoice that is not due yet in 0–30 and keeps its remaining balance only', async () => {
+  // قرار الأغلبية 3/3 (6 ديسمبر 2026): الفاتورة اللي ميعادها لسه مجاش شريحة مستقلة «غير مستحقة»،
+  // وبيتخصم منها الرصيد المطبّق فعلًا بس (دفعة 400 هنا) — الباقي 456.
+  it('puts an invoice that is not due yet in its own «غير مستحقة» bucket and keeps its remaining balance only', async () => {
     const { body } = await family('+12125550188');
     const d = await createInvoiceDraft(ctx(admin), { ...body, due_date: '2026-04-01' });
     const issued = await confirmInvoiceDraft(ctx(admin), { draft_id: d.draft_id });
     await record(ctx(admin), { family_id: body.family_id, amount: 400, currency: 'USD', paid_at: at, idempotency_key: crypto.randomUUID(), allocations: [{ invoice_id: issued.invoice_id, amount: 400 }] });
     const r = await report();
     expect(r.rows).toHaveLength(1);
-    expect(bucketOf(r, body.family_id)).toEqual({ '0_30': 456, '31_60': 0, '61_90': 0, over_90: 0 });
+    expect(bucketOf(r, body.family_id)).toEqual({ not_due: 456, '0_30': 0, '31_60': 0, '61_90': 0, over_90: 0 });
     expect(r.totals.total).toBe(456);
+    expect(r.totals.not_due).toBe(456);
+    expect(r.totals['0_30']).toBe(0);
+  });
+  it('keeps the not-due boundary exact: due today is 0–30, due tomorrow is not due', async () => {
+    const today = await invoice(as_of, '+12125550190'); // نفس يوم التقرير = صفر يوم تأخير
+    const tomorrow = await invoice('2026-03-02', '+12125550191');
+    const r = await report();
+    expect(bucketOf(r, today.family_id)?.['0_30']).toBe(856);
+    expect(bucketOf(r, today.family_id)?.not_due).toBe(0);
+    expect(bucketOf(r, tomorrow.family_id)?.not_due).toBe(856);
+    expect(bucketOf(r, tomorrow.family_id)?.['0_30']).toBe(0);
+    expect(r.totals.not_due).toBe(856);
+    expect(r.totals['0_30']).toBe(856);
   });
   it('leaves a fully paid invoice out of the report', async () => {
     const { body } = await family('+12125550189');

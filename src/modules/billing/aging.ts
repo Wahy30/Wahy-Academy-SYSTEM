@@ -9,8 +9,8 @@ import { INVOICE_ALLOCATED_SQL, LIVE_FAMILY_SQL } from './queries';
 import { invalid } from './validation';
 import { date } from './ledger-common';
 
-/** الشرائح ثابتة ومعلنة للواجهة: 0–30، 31–60، 61–90، وأكثر من 90 يومًا. */
-export const AGING_BUCKETS = ['0_30', '31_60', '61_90', 'over_90'] as const;
+/** الشرائح ثابتة ومعلنة للواجهة: غير مستحقة، 0–30، 31–60، 61–90، وأكثر من 90 يومًا. */
+export const AGING_BUCKETS = ['not_due', '0_30', '31_60', '61_90', 'over_90'] as const;
 export type AgingBucket = typeof AGING_BUCKETS[number];
 export interface AgingRow { family_id: string; family_name: string | null; amounts: Record<AgingBucket, number>; total: number; invoices: number }
 export interface AgingReport {
@@ -19,11 +19,14 @@ export interface AgingReport {
   invoice_count: number; truncated: boolean;
 }
 const ok = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
-const DAYS_SQL = "MAX(0,CAST(julianday(?2)-julianday(COALESCE(i.due_date,i.invoice_date)) AS INTEGER))";
+// الأيام من تاريخ الاستحقاق (أو تاريخ الفاتورة لو مفيش استحقاق)، وسالبة معناها إن الميعاد لسه مجاش.
+const DAYS_SQL = "CAST(julianday(?2)-julianday(COALESCE(i.due_date,i.invoice_date)) AS INTEGER)";
 /**
  * GET /billing/aging — قراءة للمالك والمحاسب (قرار الأغلبية 5 ديسمبر).
  * as_of افتراضيًا النهاردة بتوقيت القاهرة؛ الفلترة على تاريخ الترحيل (posting_date) زي باقي شاشات الدفاتر.
- * الفاتورة اللي لسه مايحانهاش الاستحقاق بتتحسب في شريحة 0–30 (سلوك أودو: «غير مستحقة» جزء من الشريحة الأولى).
+ * الفاتورة اللي ميعاد استحقاقها لسه مجاش ليها شريحة مستقلة «غير مستحقة» قبل 0–30: دي مش دين متأخر،
+ * ودمجها في 0–30 بيشوّه مؤشرات التحصيل (قرار الأغلبية 3/3، 6 ديسمبر 2026).
+ * الباقي على الفاتورة بيتخصم منه الرصيد المطبّق فعلًا بس (دفعات + إشعارات دائنة مؤكدة + استخدام رصيد) — نفس تعبير الدفاتر.
  */
 export async function readAgingReport(ctx: Ctx, input: unknown): Promise<AgingReport> {
   await ledgerReadAuth(ctx);
@@ -38,7 +41,8 @@ export async function readAgingReport(ctx: Ctx, input: unknown): Promise<AgingRe
   if (start !== null && end !== null && start > end) return invalid('invalid aging period', 'field_invalid_format', 'period_start');
   const currency = v.currency as Currency;
   const { results } = await ctx.db.prepare(`SELECT family_id,
-      SUM(CASE WHEN days<=30 THEN bal ELSE 0 END) AS b0,
+      SUM(CASE WHEN days<0 THEN bal ELSE 0 END) AS bnd,
+      SUM(CASE WHEN days>=0 AND days<=30 THEN bal ELSE 0 END) AS b0,
       SUM(CASE WHEN days>30 AND days<=60 THEN bal ELSE 0 END) AS b1,
       SUM(CASE WHEN days>60 AND days<=90 THEN bal ELSE 0 END) AS b2,
       SUM(CASE WHEN days>90 THEN bal ELSE 0 END) AS b3,
@@ -50,24 +54,24 @@ export async function readAgingReport(ctx: Ctx, input: unknown): Promise<AgingRe
         AND EXISTS (${LIVE_FAMILY_SQL.replace('?1', 'i.family_id')})
         AND EXISTS (SELECT 1 FROM journal_entries j WHERE j.source_type='invoice' AND j.source_id=i.id AND j.posting_kind='issue' AND j.status='posted'
           AND (?3 IS NULL OR j.posting_date>=?3) AND (?4 IS NULL OR j.posting_date<=?4)))
-    GROUP BY family_id ORDER BY family_id LIMIT 501`).bind(currency, as_of, start, end).all<{ family_id: string; b0: number; b1: number; b2: number; b3: number; invoices: number }>();
+    GROUP BY family_id ORDER BY family_id LIMIT 501`).bind(currency, as_of, start, end).all<{ family_id: string; bnd: number; b0: number; b1: number; b2: number; b3: number; invoices: number }>();
   const truncated = results.length > 500;
   const page = truncated ? results.slice(0, 500) : results;
   const names = await familyNames(ctx.db, page.map((r) => r.family_id));
-  const totals = { '0_30': 0, '31_60': 0, '61_90': 0, over_90: 0 } as Record<AgingBucket, number>;
+  const totals = { not_due: 0, '0_30': 0, '31_60': 0, '61_90': 0, over_90: 0 } as Record<AgingBucket, number>;
   let invoice_count = 0;
   const rows: AgingRow[] = page.map((r) => {
     // أي رقم مش عدد صحيح آمن ← التقرير «غير متاح» بدل مجموع غلط.
-    const amounts = { '0_30': r.b0, '31_60': r.b1, '61_90': r.b2, over_90: r.b3 } as Record<AgingBucket, number>;
+    const amounts = { not_due: r.bnd, '0_30': r.b0, '31_60': r.b1, '61_90': r.b2, over_90: r.b3 } as Record<AgingBucket, number>;
     for (const b of AGING_BUCKETS) if (!ok(amounts[b])) return invalid('aging totals exceed safe integer', 'field_invalid_format');
-    const total = amounts['0_30'] + amounts['31_60'] + amounts['61_90'] + amounts.over_90;
+    const total = AGING_BUCKETS.reduce((sum, b) => sum + amounts[b], 0);
     if (!ok(total) || !ok(r.invoices)) return invalid('aging totals exceed safe integer', 'field_invalid_format');
     for (const b of AGING_BUCKETS) totals[b] += amounts[b];
     invoice_count += r.invoices;
     return { family_id: r.family_id, family_name: names.get(r.family_id) ?? null, amounts, total, invoices: r.invoices };
   });
   for (const b of AGING_BUCKETS) if (!ok(totals[b])) return invalid('aging totals exceed safe integer', 'field_invalid_format');
-  const grand = totals['0_30'] + totals['31_60'] + totals['61_90'] + totals.over_90;
+  const grand = AGING_BUCKETS.reduce((sum, b) => sum + totals[b], 0);
   if (!ok(grand)) return invalid('aging totals exceed safe integer', 'field_invalid_format');
   // الأعلى مديونية الأول، والفارغ في الآخر — نفس ترتيب شاشات التحصيل.
   rows.sort((a, b) => b.total - a.total || (a.family_id < b.family_id ? -1 : 1));

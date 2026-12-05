@@ -7,7 +7,7 @@ import { useResource } from '../../../web/useResource';
 import { Money, Result, Table } from './parts';
 import { AGING_BUCKETS, canReadAging, loadAging, type AgingBucket, type AgingCur, type AgingRow } from './aging-client';
 
-const BUCKET_LABELS: Record<AgingBucket, string> = { '0_30': '0–30 يوم', '31_60': '31–60 يوم', '61_90': '61–90 يوم', over_90: 'أكتر من 90 يوم' };
+const BUCKET_LABELS: Record<AgingBucket, string> = { not_due: 'غير مستحقة', '0_30': '0–30 يوم', '31_60': '31–60 يوم', '61_90': '61–90 يوم', over_90: 'أكتر من 90 يوم' };
 // تاريخ النهاردة بتوقيت القاهرة — نفس الافتراضي على السيرفر، عشان الشاشة ما تطلبش تاريخ مختلف كل مرة.
 const cairoToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
@@ -23,7 +23,7 @@ export function AgingReport({ me }: { me: Me }) {
   );
   return <section className="billing-screen">
     <div className="screen-heading"><div><h2>أعمار الديون</h2>
-      <p className="billing-intro">باقي كل فاتورة غير مسددة مقسوم على شرائح حسب عدد الأيام من تاريخ الاستحقاق. الدولار والجنيه منفصلين ومبيجمعوش مع بعض. الفاتورة اللي لسه مايحانهاش الاستحقاق بتتحسب في شريحة 0–30.</p>
+      <p className="billing-intro">باقي كل فاتورة غير مسددة مقسوم على شرائح حسب عدد الأيام من تاريخ الاستحقاق. الدولار والجنيه منفصلين ومبيجمعوش مع بعض. الفاتورة اللي ميعادها لسه مجاش بتظهر في شريحة «غير مستحقة» لوحدها، مش مع المتأخر.</p>
     </div></div>
     <section className="billing-panel" aria-label="أعمار الديون">
       <div className="billing-fields">

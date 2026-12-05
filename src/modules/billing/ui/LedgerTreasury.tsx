@@ -168,7 +168,7 @@ export function LedgerTreasury({ me }: { me: Me }) {
         <button type="button" disabled={busy || !fPay || fPayBad || f === null || f <= 0} onClick={() => void run(async () => { await api('POST', '/billing/ledger/gateway-fees', { payment_id: fPay, amount: f }); setFAmt(''); }, 'اتسجّلت الرسوم على الدفعة.')}>تسجيل الرسوم</button>
       </section>
       <section className="billing-panel" aria-label="المطابقة الشهرية">
-        <h3>مطابقة شهرية لكل حساب</h3>
+        <h3>تسوية لكل حساب</h3>
         <div className="billing-fields"><label>الشهر<input dir="ltr" type="month" value={period} onChange={(e) => setPeriod(e.target.value)} /></label></div>
         {validPeriod && <Result resource={recon.resource} reload={recon.reload}>{(d) => d.accounts.length === 0 ? <p className="hint">مفيش حركة على حسابات نقدية لحد الشهر ده.</p> : <Table label="المطابقة الشهرية">
           <thead><tr><th scope="col">الحساب</th><th scope="col">رصيد الدفاتر</th><th scope="col">رصيد الكشف</th><th scope="col">الفرق</th><th scope="col">الحالة</th></tr></thead>

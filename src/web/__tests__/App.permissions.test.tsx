@@ -40,14 +40,14 @@ describe('App permission and session boundaries', () => {
     await render();
     for (const role of ['owner', 'admin', 'marketing', 'sales', 'coordinator', 'teacher'] as const) {
       me = fakeMe(role); await focus();
-      expect(Boolean(await menuItem(host,'الأسر والعملاء',act))).toBe(role !== 'teacher');
+      expect(Boolean(await menuItem(host,'الأسر',act))).toBe(role !== 'teacher');
       expect(Boolean(await menuItem(host,'مراحل المبيعات',act))).toBe(role !== 'teacher');
       expect(Boolean(await menuItem(host,'المستخدمين',act))).toBe(role === 'owner');
       expect(Boolean(await menuItem(host,'الاستيراد',act))).toBe(role === 'owner' || role === 'admin');
     }
   });
   it('blocks_page_render_without_permission', async () => {
-    await render(); await click('الأسر والعملاء'); expect(host.querySelector('main h2')?.textContent).toBe('الأسر والعملاء');
+    await render(); await click('الأسر'); expect(host.querySelector('main h2')?.textContent).toBe('الأسر');
     me = fakeMe('teacher'); await focus();
     expect(host.querySelector('main h2')).toBeNull(); expect(host.querySelector('main [role="alert"]')).not.toBeNull();
     me = fakeMe('owner'); await focus(); await click('مراحل المبيعات');

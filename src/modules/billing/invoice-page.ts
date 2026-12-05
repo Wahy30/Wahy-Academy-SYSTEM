@@ -83,7 +83,7 @@ const REASONS = {
   settled: 'الفاتورة مسددة.',
   void: 'الفاتورة ملغاة.',
   noPermission: 'الإجراء مش متاح لحسابك.',
-  moneyLinked: 'فيه دفعة لسه محسوبة على الفاتورة. لو عندك الصلاحية، افتح «المتأخرات والتصحيحات» واختار «عكس دفعة». لو مش متاحة لحسابك، راجع المالك.',
+  moneyLinked: 'فيه دفعة لسه محسوبة على الفاتورة. لو عندك الصلاحية، افتح «المدينون المتأخرون» واختار «عكس دفعة». لو مش متاحة لحسابك، راجع المالك.',
   pendingRequest: RETURN_GUARD_MESSAGES.pendingRequest,
   creditLinked: 'عليها إشعار دائن أو رصيد مطبّق؛ لازم يتصلح الأول.',
   paymentLink: RETURN_GUARD_MESSAGES.paymentLink,

@@ -4,7 +4,7 @@ import type { Me } from '../api';
 import type { PageArgs } from '../hash-route';
 import { pageLabel } from '../Navigation';
 import { DisabledReason, reasonAttrs } from '../disabled-reason';
-import { sectionForRoute } from './sections';
+import { sectionForRoute, wipOwner } from './sections';
 import { pageRange } from '../list/page-size';
 import { controlPanelLabels as text } from '../labels';
 const OdooControlPanel = lazy(() => import('../ControlPanel'));
@@ -43,7 +43,7 @@ export function useToolbar(cfg: PanelConfig, key: string) {
   useEffect(() => { store?.set(ref.current); return () => store?.set(null); }, [store, key]);
 }
 
-export function PanelHost({ page, args, onNavigate, me, children }: { page: Page; args: PageArgs; onNavigate: (p: Page, a?: PageArgs) => void; me?: Me; children: ReactNode }) {
+export function PanelHost({ page, args, familyId, onNavigate, me, children }: { page: Page; args: PageArgs; familyId?: string; onNavigate: (p: Page, a?: PageArgs) => void; me?: Me; children: ReactNode }) {
   const route = page + ':' + JSON.stringify(args);
   const [registration, setRegistration] = useState<{ route: string; cfg: PanelConfig | null }>();
   const store = useMemo<Store>(() => ({ set: cfg => setRegistration({ route, cfg }) }), [route]);
@@ -55,10 +55,16 @@ export function PanelHost({ page, args, onNavigate, me, children }: { page: Page
     const ro = new ResizeObserver(() => document.documentElement.style.setProperty('--cp-h', el.offsetHeight + 'px'));
     ro.observe(el); return () => ro.disconnect();
   }, [panel]);
-  // صفحة الأقسام مالهاش شريط كنترول بانل خالص (طلب أحمد 4 ديسمبر)
-  if (page === 'launcher') return <PanelCtx.Provider value={store}>{children}</PanelCtx.Provider>;
+  // صفحة الأقسام: مفيش شريط تحكم، بس الـbreadcrumb بيفضل موجود في كل الصفحات (بند 5 من مواصفة 5 ديسمبر)
+  // وعلى اللانشر بيبقى «الأقسام» بس.
+  if (page === 'launcher') return <PanelCtx.Provider value={store}>
+    <section className="control-panel control-panel-crumbs-only" ref={setPanel}>
+      <nav className="cp-crumbs" aria-label={text.breadcrumbs}><span className="topbar-title" aria-current="page"><strong>الأقسام</strong></span></nav>
+    </section>
+    {children}
+  </PanelCtx.Provider>;
   return <PanelCtx.Provider value={store}>
-    <ControlPanel innerRef={setPanel} page={page} args={args} cfg={cfg} onNavigate={onNavigate} me={me} />
+    <ControlPanel innerRef={setPanel} page={page} args={args} familyId={familyId} cfg={cfg} onNavigate={onNavigate} me={me} />
     {children}
   </PanelCtx.Provider>;
 }
@@ -66,13 +72,15 @@ export function PanelHost({ page, args, onNavigate, me, children }: { page: Page
 // «من-إلى من الإجمالي»؛ لو الـAPI لسه ما بيرجّعش الإجمالي بنعرض «من-إلى» بس بدل علامة استفهام.
 const range = (p: PagerInfo) => pageRange(p.from, p.to, p.total);
 
-export function ControlPanel({ page, args, cfg, onNavigate, innerRef, me }: { page: Page; args: PageArgs; cfg: PanelConfig | null; onNavigate: (p: Page, a?: PageArgs) => void; innerRef?: Ref<HTMLElement>; me?: Me }) {
-  const section = sectionForRoute(page, args);
+export function ControlPanel({ page, args, familyId, cfg, onNavigate, innerRef, me }: { page: Page; args: PageArgs; familyId?: string; cfg: PanelConfig | null; onNavigate: (p: Page, a?: PageArgs) => void; innerRef?: Ref<HTMLElement>; me?: Me }) {
+  const section = sectionForRoute(page, args, familyId);
+  // صفحة «قيد التنفيذ» عنوانها اسم البند من الشجرة (مش «قيد التنفيذ» العام) — الباقي عنوان الصفحة
+  const currentLabel = page === 'wip' ? (wipOwner(familyId)?.item.label ?? pageLabel(page)) : pageLabel(page);
   // المسار بيعرض بس الصفحات اللي الحساب ده يقدر يفتحها (طلب مراجعة 4 ديسمبر) — مفيش لينك بيوصل لصفحة غير مصرح بها
   const allowed = (p?: Page) => !me || !p || canOpenPage(me, p);
   const crumbs: Crumb[] = [
     ...(allowed(section.home) ? [{ label: section.label, page: section.home }] : []),
-    { label: pageLabel(page), page, args },
+    { label: currentLabel, page, args },
     ...(cfg?.record ? [cfg.record] : []),
   ];
   const breadcrumbs = <nav className="cp-crumbs" aria-label={text.breadcrumbs}>

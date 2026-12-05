@@ -37,7 +37,8 @@ export async function menuItem(host: HTMLElement, label: string, act: Act, page?
   // من صفحة الأقسام: بنضغط كارت القسم زي المستخدم
   const card0 = launcherLink(host, label);
   if (card0) return card0 as unknown as HTMLButtonElement;
-  const section = SECTIONS.find(s => s.items.some(i => i.label === label && (!page || i.page === page)));
+  // البند ممكن يكون منيو رئيسية أو ولد جوه منسدلة (شجرة sections.ts فيها مستويين)
+  const section = SECTIONS.find(s => s.items.some(i => (i.label === label && (!page || i.page === page)) || (i.children ?? []).some(c => c.label === label && (!page || c.page === page))));
   if (!section) return undefined;
   // مفيش طريق مباشر: نفتح صفحة القسم بالرابط ثم ناخد العنصر من قائمتها الظاهرة
   await goHash(section.home, act);

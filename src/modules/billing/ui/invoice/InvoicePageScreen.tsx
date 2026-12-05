@@ -80,7 +80,6 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   const settleBadge = !isDraft && data?.invoice ? (data.invoice.status === 'void' ? 'لا ينطبق' : settlementLabels[data.invoice.status] ?? 'لا ينطبق') : 'لا ينطبق';
   const creditChip = !isDraft && data?.credit_notes?.some(n => n.status === 'confirmed');
   return <section className="invoice-route" aria-label="صفحة الفاتورة">
-    <p className="hint">الحسابات ← الفواتير ← {ref0 ? <bdi dir="ltr">{ref0}</bdi> : 'مش متاح'}</p>
       {data && doc && <div className="invoice-actionbar">
         {isDraft && onEditDraft && doc && btn('edit_draft', 'تعديل المسودة', () => onEditDraft(doc.family_id, (data as { draft: DraftDoc }).draft.id), 'primary-action')}
         {isDraft && btn('confirm_draft', 'إصدار الفاتورة', () => void act(async () => {

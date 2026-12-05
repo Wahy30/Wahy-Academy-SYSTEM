@@ -4,7 +4,7 @@ import { afterEach,beforeEach,describe,expect,it,vi } from 'vitest';
 import { Expenses } from '../../modules/billing/ui/Expenses';
 import { createExpenseWriter,execute,categories,accounts,readExpense,load,parseSpendMinor,type ExpenseFacts,type ManualSpend } from '../../modules/billing/ui/expense-client';
 import { moneyText,parseMinor } from '../../modules/billing/ui/money';
-import { Navigation } from '../Navigation';
+import { SECTIONS, visibleItems } from '../shell/sections';
 import { canOpenPage,ledgerUiGrant,expenseUiGrant,manualAdUiGrant } from '../access';
 import { ROLE_GRANTS } from '../../contracts/permissions';
 import type { Me,Role } from '../api';
@@ -30,8 +30,9 @@ describe('expense hardening, fictional UI and proposed HTTP boundary',()=>{
  it('uses the actual finance navigation and owner/admin role, not the sales payment grant',async()=>{
   const fetch=vi.fn();vi.stubGlobal('fetch',fetch);
   for(const role of ['owner','admin','sales','marketing','coordinator','teacher'] as const){
-   const me=actor(role),allowed=role==='owner'||role==='admin';await act(async()=>root.render(<Navigation me={me} page="home" onNavigate={vi.fn()} onLogout={vi.fn()}/>));
-   expect(ledgerUiGrant(me)).toBe(allowed);expect(canOpenPage(me,'expenses')).toBe(allowed);expect(Boolean(button('المصروفات والصرف الإعلاني'))).toBe(allowed);
+   const me=actor(role),allowed=role==='owner'||role==='admin';
+   const navLabels=visibleItems(me,SECTIONS.find(s=>s.key==='accounts')!).flatMap(i=>[i.label,...(i.children??[]).map(c=>c.label)]);
+   expect(ledgerUiGrant(me)).toBe(allowed);expect(canOpenPage(me,'expenses')).toBe(allowed);expect(navLabels.includes('المصروفات')).toBe(allowed);
   }
   expect(actor('sales').permissions).toContain('billing.recordPayment');expect(fetch).not.toHaveBeenCalled();
  });
@@ -52,7 +53,8 @@ describe('expense hardening, fictional UI and proposed HTTP boundary',()=>{
    return response({expense_id:id,version:1});
   });vi.stubGlobal('fetch',fetch);
   expect(ledgerUiGrant(me)).toBe(true);expect(expenseUiGrant(me)).toBe(true);expect(canOpenPage(me,'expenses')).toBe(true);expect(manualAdUiGrant(me)).toBe(false);
-  await act(async()=>root.render(<Navigation me={me} page="home" onNavigate={vi.fn()} onLogout={vi.fn()}/>));expect(button('المصروفات والصرف الإعلاني')).toBeDefined();expect(fetch).not.toHaveBeenCalled();
+  // بند «المصروفات» ظاهر في شجرة الحسابات للحساب ده من غير أي طلب شبكة
+  expect(visibleItems(me,SECTIONS.find(s=>s.key==='accounts')!).map(i=>i.label)).toContain('المصروفات');expect(fetch).not.toHaveBeenCalled();
   await render(me);expect(host.querySelector('form')).not.toBeNull();await click('الصرف الإعلاني');expect(host.textContent).toContain('مش متاح حاليًا');expect(button('مراجعة الصرف')).toBeUndefined();
   await expect(categories(me,signal())).resolves.toEqual(catalog.rows);const row=await readExpense(me,id,1,signal());
   await execute(me,{kind:'create',facts,key},signal());await execute(me,{kind:'revise',id,version:1,facts:{...facts,amount:4802}},signal());

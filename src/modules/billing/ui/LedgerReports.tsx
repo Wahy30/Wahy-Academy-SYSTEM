@@ -6,12 +6,12 @@ import { Money, Pager, Result, Table } from './parts';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { canChangePeriodLock, canReadLedgerReports, changeLock, loadChecklist, loadJournal, loadReport, type Checklist, type Cur, type ReportKind, type ReportRow } from './ledger-reports-client';
 
-export const REPORT_LABELS: Record<ReportKind, string> = { trial_balance: 'ميزان المراجعة', income_statement: 'قائمة الدخل', cash_movements: 'حركة النقدية', balances: 'الأرصدة' };
+export const REPORT_LABELS: Record<ReportKind, string> = { trial_balance: 'ميزان المراجعة', income_statement: 'الأرباح والخسائر', cash_movements: 'حركة النقدية', balances: 'الأرصدة' };
 const SOURCES: Record<string, string> = { invoice: 'فواتير', payment: 'دفعات', refund: 'مرتجعات', credit_note: 'إشعارات دائنة', credit_application: 'استخدام رصيد', payment_reversal: 'عكس دفعة', expense: 'مصروفات', expense_payment: 'سداد مصروفات', payroll_accrual: 'استحقاق مدرسين', payroll_payment: 'صرف مرتبات', ad_spend: 'صرف إعلاني' };
 const srcName = (s: string) => SOURCES[s] ?? 'مصدر آخر';
 // الأسماء من الداتا بس (ledger_accounts.label)؛ مش موجود = «غير متاح»، وممنوع الكود يظهر كبديل.
 const acctName = (acct: Record<string, string>, code: string) => acct[code] ?? 'مش متاح';
-// بند ٥: عمود رقم في ميزان المراجعة وقائمة الدخل بس.
+// بند ٥: عمود رقم في ميزان المراجعة والأرباح والخسائر بس.
 const NUM_COL: Record<string, boolean> = { trial_balance: true, income_statement: true, cash_movements: true, balances: true };
 // الرقم والاسم من صف التقرير نفسه (مسار التقارير المحمي) — مش من كتالوج الحسابات المخصص للمالك.
 // الاسم مرة واحدة: لو اسم الفئة نفس اسم الحساب منعرضهوش مرتين (قرار أحمد، بند ٤).
@@ -29,7 +29,7 @@ const prevMonth = () => { const d = new Date(); d.setUTCDate(1); d.setUTCMonth(d
 export function LedgerReports({ me }: { me: Me }) {
   if (!canReadLedgerReports(me)) return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
   return <section className="billing-screen">
-    <div className="screen-heading"><div><h2>تقارير الحسابات وإقفال الشهر</h2><p className="billing-intro">كل الأرقام من دفتر الحسابات المرحَّل بس. الدولار والجنيه منفصلين ومبيجمعوش مع بعض. الإيراد في قائمة الدخل بتاريخ إصدار الفاتورة، مش بتاريخ الدفع.</p></div></div>
+    <div className="screen-heading"><div><h2>تقارير الحسابات وإقفال الشهر</h2><p className="billing-intro">كل الأرقام من دفتر الحسابات المرحَّل بس. الدولار والجنيه منفصلين ومبيجمعوش مع بعض. الإيراد في الأرباح والخسائر بتاريخ إصدار الفاتورة، مش بتاريخ الدفع.</p></div></div>
     <Reports me={me} />
     <PeriodClose me={me} />
   </section>;

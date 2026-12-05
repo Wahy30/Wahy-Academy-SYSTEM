@@ -11,7 +11,7 @@ const sample:FamilySummary={...family,source_key:'website',stage_key:'new_conver
 const end=new Date(Date.parse(start)+30*60_000).toISOString();
 const trial:Trial={id:'fictional-trial',child_id:family.children[0]!.id,family_id:family.id,teacher_id:own.id,status:'booked',starts_at:start,ends_at:end,duration_min:30,cairo:side(start,end),client:null,rescheduled_from_id:null,waiting_group_link:true,group_stage:'link_pending',group_link_deadline_at:stamp,group_link_sent_at:null,group_joined_at:null,report:null,offer_sent_at:null,created_at:stamp,updated_at:stamp};
 const cases=[
-  {nav:'الأسر والعملاء',table:'الأسر',path:'/api/families',refresh:'تحديث',empty:{families:[],next_cursor:null},filled:{families:[sample],next_cursor:null}},
+  {nav:'الأسر',table:'الأسر',path:'/api/families',refresh:'تحديث',empty:{families:[],next_cursor:null},filled:{families:[sample],next_cursor:null}},
   {nav:'التجارب',table:'قائمة التجارب',path:'/api/trials',refresh:'تحديث التجارب',empty:{trials:[]},filled:{trials:[trial]}},
   {nav:'المدرسين',table:'قائمة المدرسين',path:'/api/teachers',refresh:'تحديث البيانات',empty:{teachers:[]},filled:{teachers:[own]}},
 ] as const;

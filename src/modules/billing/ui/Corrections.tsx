@@ -48,7 +48,7 @@ const label = (list: readonly (readonly [string, string])[], k: string) => list.
 export function Corrections({ me }: { me: Me }) {
   if (!canRecord(me)) return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
   return <section className="billing-screen">
-    <div className="screen-heading"><div><h2>المتأخرات والتصحيحات</h2><p className="billing-intro">الفواتير المتأخرة، وعكس دفعة اتسجلت غلط، والإشعارات الدائنة، والمرتجعات. كل خطوة بتتسجل مين عملها وإمتى، ومفيش حاجة بتتحذف.</p></div></div>
+    <div className="screen-heading"><div><h2>المدينون المتأخرون</h2><p className="billing-intro">الفواتير المتأخرة، وعكس دفعة اتسجلت غلط، والإشعارات الدائنة، والمرتجعات. كل خطوة بتتسجل مين عملها وإمتى، ومفيش حاجة بتتحذف.</p></div></div>
     <OverdueSection me={me} />
     <ReversalSection me={me} />
     <CreditNoteSection me={me} />
@@ -67,7 +67,7 @@ function OverdueSection({ me }: { me: Me }) {
     catch (e) { setNotice({ ok: false, text: errorText(e) }); } finally { setBusy(false); }
   };
   return <section className="billing-panel" aria-labelledby="overdue-h">
-    <header className="billing-panel-heading"><div><h3 id="overdue-h">الفواتير المتأخرة</h3><p className="hint">فاتورة مفتوحة أو مدفوعة جزئيًا وعدى ميعادها والمهلة. المهلة من «إعدادات الفلوس».</p></div>
+    <header className="billing-panel-heading"><div><h3 id="overdue-h">الفواتير المتأخرة</h3><p className="hint">فاتورة مفتوحة أو مدفوعة جزئيًا وعدى ميعادها والمهلة. المهلة من «إعدادات الحسابات».</p></div>
       <div className="screen-actions"><label>العملة<select value={currency} onChange={(e) => setCurrency(e.target.value as Currency)}><option value="USD">USD</option><option value="EGP">EGP</option></select></label>
         <button type="button" disabled={busy || resource.status !== 'ready' || !resource.data.invoices.some((i) => !i.marked)} onClick={() => void mark()}>سجّل المتأخرات وطلّع مهام المتابعة</button></div></header>
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
@@ -158,7 +158,7 @@ export const CREDIT_CONFLICTS: Readonly<Record<string, string>> = {
   [MAKER_CHECKER_REASON]: MAKER_CHECKER_TEXT,
   'confirmed invoice unavailable': 'الفاتورة دي مش متأكدة في الحسابات أو مش متاحة، فمينفعش عليها إشعار دائن.',
   'creditable balance exceeded': 'المبلغ أكبر من اللي فاضل يتعمل عليه إشعار دائن في الفاتورة دي.',
-  'correction ledger source disabled': 'مصدر «الإشعار الدائن» مقفول في دفتر الحسابات. المالك يفتحه من «إعدادات الفلوس».',
+  'correction ledger source disabled': 'مصدر «الإشعار الدائن» مقفول في دفتر الحسابات. المالك يفتحه من «إعدادات الحسابات».',
   'payment must reconcile before credit': 'دفعة على الفاتورة دي لسه متطابقتش مع دفتر الحسابات، فمينفعش يطلع رصيد للأسرة قبل المطابقة.',
   'invoice already refunded': 'الفاتورة دي اترجع عليها مرتجع قديم، فمينفعش عليها إشعار دائن.',
   'credit note unavailable': 'الإشعار الدائن ده مش متاح أو حالته اتغيرت.',
@@ -174,14 +174,14 @@ function CreditNoteSection({ me }: { me: Me }) {
     // 0140 (أحمد 12:48 ص + 1:06 ص): الخانة بتقبل رقم الفاتورة أو المعرّف الداخلي، لكن بعد الجلب بتعرض رقم الفاتورة بس،
     // والمعرّف الداخلي مبيظهرش ولا كمثال ولا كقيمة محفوظة؛ ولو الفاتورة بلا رقم مخزّن تظهر «غير متاح» مش المُدخل القديم.
     if (typed === UNAVAILABLE_REF && data) { setBusy(true); try { const d = await api<InvoiceCredit>('GET', '/billing/invoices/' + data.invoice.id + '/credit'); setData(d); setReason((r) => r && d.reasons?.includes(r) ? r : d.reasons?.[0] ?? ''); } catch (e) { setError(errorText(e)); } finally { setBusy(false); } return; }
-    if (!validId(typed) && !validInvoiceReference(typed)) { setData(null); setError('رقم الفاتورة مش صحيح. انسخه من «الفواتير والمدفوعات».'); return; }
+    if (!validId(typed) && !validInvoiceReference(typed)) { setData(null); setError('رقم الفاتورة مش صحيح. انسخه من «فواتير الأسر».'); return; }
     setBusy(true);
     try {
       let invoiceId = typed;
       if (!validId(typed)) {
         const found = await api<{ rows?: { id?: string }[] }>('GET', '/billing/invoices?limit=1&reference=' + encodeURIComponent(typed));
         const hit = Array.isArray(found?.rows) ? found.rows.find((r) => validId(r?.id)) : undefined;
-        if (!hit) { setData(null); setError('مفيش فاتورة بالرقم ده. راجع الرقم من «الفواتير والمدفوعات».'); return; }
+        if (!hit) { setData(null); setError('مفيش فاتورة بالرقم ده. راجع الرقم من «فواتير الأسر».'); return; }
         invoiceId = hit.id!;
       }
       const d = await api<InvoiceCredit>('GET', '/billing/invoices/' + invoiceId + '/credit');

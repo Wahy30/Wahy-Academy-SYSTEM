@@ -14,7 +14,7 @@ export const PAGES = [
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   { key: 'decisionMetrics', label: 'لوحة القرارات' },
   { key: 'reports', label: 'التقارير' },
-  { key: 'families', label: 'الأسر والعملاء' },
+  { key: 'families', label: 'الأسر' },
   { key: 'pipeline', label: 'مراحل المبيعات' },
   { key: 'conversations', label: 'المحادثات' },
   { key: 'broadcasts', label: 'الإرسال لشريحة' },
@@ -25,17 +25,17 @@ export const PAGES = [
   { key: 'progressReports', label: 'تقارير التقدم' },
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   { key: 'tasks', label: 'المهام' },
-  { key: 'billing', label: 'الفواتير والمدفوعات' },
-  { key: 'corrections', label: 'المتأخرات والتصحيحات' },
+  { key: 'billing', label: 'فواتير الأسر' },
+  { key: 'corrections', label: 'المدينون المتأخرون' },
   { key: 'issueInvoice', label: 'إصدار فاتورة' },
   { key: 'prices', label: 'الباقات والأسعار' },
-  { key: 'financeSettings', label: 'إعدادات الفلوس' },
+  { key: 'financeSettings', label: 'إعدادات الحسابات' },
   { key: 'ledgerReports', label: 'تقارير الحسابات وإقفال الشهر' },
   { key: 'exchangeRates', label: 'أسعار الصرف' },
-  { key: 'ledgerAccounts', label: 'الحسابات المالية' },
+  { key: 'ledgerAccounts', label: 'شجرة الحسابات' },
   { key: 'ledgerTreasury', label: 'الأرصدة والتحويلات' },
   { key: 'fxSettings', label: 'مصدر سعر الصرف' },
-  { key: 'ledgerAudit', label: 'سجل التغييرات المحاسبية' },
+  { key: 'ledgerAudit', label: 'سجل المراجعة' },
   { key: 'expenses', label: 'المصروفات والصرف الإعلاني' },
   { key: 'payroll', label: 'مرتبات المدرسين' },
   { key: 'payrollRead', label: 'استحقاقات المدرسين' },
@@ -45,12 +45,14 @@ export const PAGES = [
   { key: 'settings', label: 'الإعدادات' },
   { key: 'imports', label: 'الاستيراد' },
   { key: 'account', label: 'حسابي' },
+  { key: 'wip', label: 'قيد التنفيذ' }, // بند في شجرة القسم لسه مش مبني (قرار أحمد 5 ديسمبر) — الصلاحية الفعلية على قراءة القسم صاحب البند في App
 ] as const;
 export type Page = (typeof PAGES)[number]['key'];
 export function canOpenPage(me: Me, page: Page): boolean {
   switch (page) {
     case 'home': return true;
     case 'launcher': return true;
+    case 'wip': return true; // الحارس الحقيقي في App: قراءة القسم اللي البند تبعه (wipOwner)
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     case 'decisionMetrics': return (me.user.role === 'owner' || me.user.role === 'admin') && permissionScope(me, 'reports.read') === 'all' && permissionScope(me, 'billing.read') === 'all' && permissionScope(me, 'adSpend.read') === 'all';
     case 'reports': return permissionScope(me, 'reports.read') === 'all';

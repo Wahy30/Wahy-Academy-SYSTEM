@@ -105,7 +105,7 @@ export function OwnerDashboard({ me, onNavigate }: { me: Me; onNavigate: Nav }) 
     </section>
 
     <div className="dash-grid">
-      {revenueOk && <Panel id="dash-revenue-h" title="الإيراد الشهري" hint="صافي المقبوض (بعد المردود) بتاريخ الدفع · آخر 12 شهر بتوقيت القاهرة · كل عملة لوحدها. تقارير الحسابات بتعرض أرقام تانية: الميزان بالمقبوض قبل العكسيات، وقائمة الدخل بتاريخ إصدار الفاتورة.">
+      {revenueOk && <Panel id="dash-revenue-h" title="الإيراد الشهري" hint="صافي المقبوض (بعد المردود) بتاريخ الدفع · آخر 12 شهر بتوقيت القاهرة · كل عملة لوحدها. تقارير الحسابات بتعرض أرقام تانية: الميزان بالمقبوض قبل العكسيات، والأرباح والخسائر بتاريخ إصدار الفاتورة.">
         <State r={revenue.resource} retry={revenue.reload}>{d => <RevenueSeriesChart series={d} />}</State>
       </Panel>}
 

@@ -116,7 +116,7 @@ export function FamilyStatement({ me, familyId, onOpenInvoice }: { me: Me; famil
             <td data-label="المبلغ"><Money amount={r.amount} currency={r.currency} /></td>
             <td data-label="السبب">{refundReason[r.reason_code] ?? 'سبب مش متاح'}</td>
           </tr>)}</tbody></Table>}
-        {d.truncated && <Unavailable>الكشف بيعرض أول 200 حركة من كل نوع. فيه حركات أقدم مش ظاهرة هنا؛ استخدم سجل الفواتير والمدفوعات للباقي.</Unavailable>}
+        {d.truncated && <Unavailable>الكشف بيعرض أول 200 حركة من كل نوع. فيه حركات أقدم مش ظاهرة هنا؛ استخدم سجل فواتير الأسر للباقي.</Unavailable>}
       </>;
     })()}
   </section>;

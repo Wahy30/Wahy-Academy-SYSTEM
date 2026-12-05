@@ -474,9 +474,10 @@ th.cell-actions { background: var(--surface-2); }
 html, body { overflow-x: clip; max-width: 100%; }
 html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .shell-bar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: .7rem; height: var(--shell-bar-h); padding: 0 16px; background: var(--brand); color: #fff; }
-.shell-bar .shell-home { flex: none; width: 34px; min-height: 34px; padding: 0; display: grid; place-items: center; background: #ffffff1f; border: 1px solid #ffffff2e; color: #fff; border-radius: 9px; box-shadow: none; }
+/* زر «الأقسام» الثابت (مواصفة 5 ديسمبر): أيقونة + نص، بيرجّع للانشر من أي شاشة */
+.shell-bar .shell-home { flex: none; min-height: 34px; padding: 0 .6rem; display: inline-flex; align-items: center; gap: .35rem; background: #ffffff1f; border: 1px solid #ffffff2e; color: #fff; border-radius: 9px; box-shadow: none; font-weight: 700; font-size: .85rem; white-space: nowrap; }
 .shell-bar .shell-home:hover:not(:disabled) { background: #ffffff33; color: #fff; }
-.shell-section-name { font-weight: 700; font-size: .92rem; color: #fff; white-space: nowrap; padding-inline-end: .7rem; border-inline-end: 1px solid #ffffff33; }
+.shell-section-name { font-weight: 700; font-size: .92rem; color: #fff; white-space: nowrap; padding-inline-end: .7rem; border-inline-end: 1px solid #ffffff33; min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: none; }
 .shell-menu { display: flex; align-items: center; gap: .1rem; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .shell-menu::-webkit-scrollbar { display: none; }
 .shell-bar .shell-menu > button, .shell-bar .shell-more > button { flex: none; background: transparent; border: 0; box-shadow: none; color: #e4f0ec; font-weight: 600; font-size: .85rem; padding: .35rem .55rem; min-height: 34px; border-radius: 8px; white-space: nowrap; }
@@ -490,6 +491,9 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .shell-drop button.danger { color: var(--danger); }
 .shell-drop button.danger:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
 .shell-drop[hidden] { display: none; }
+/* منسدلة المجموعة في شريط القسم: .shell-menu عليه overflow-x:auto فبيقُص أي منسدلة absolute جوّاه،
+   فالمنسدلة بتترسم fixed بموضع محسوب من الزرار (ShellBar.placeMenu). نفس مشكلة قايمة «المزيد». */
+.shell-drop.shell-drop-fixed { position: fixed; inset-inline-start: auto; inset-inline-end: auto; right: auto; bottom: auto; z-index: 60; max-width: calc(100vw - 16px); max-height: 70vh; overflow-y: auto; }
 /* ديسكتوب: دروداون لكل قسم في نفس الشريط الأخضر (قرار المنسق 5 ديسمبر) */
 .shell-menu.shell-sections { gap: .15rem; }
 .shell-menu.shell-sections > button, .shell-menu.shell-sections .shell-more > button { color: #e4f0ec; }
@@ -505,14 +509,19 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .shell-user-btn .who small { color: #cfe3dd; font-size: .7rem; }
 .shell-user-menu { inset-inline-start: auto; inset-inline-end: 0; }
 
-/* شريط أودو 19 (خلف ?owl=1): النافبار المنقول هو الشريط نفسه على لون البراند،
-   ومن غير الخلفية الداكنة القديمة عشان المسار (control-panel) يبقى تحته على طول */
-.shell-bar.odoo-shell { background: transparent; padding: 0; gap: 0; align-items: stretch; height: auto; }
-.shell-bar.odoo-shell .odoo-navbar-host { flex: 1; min-width: 0; }
-.shell-bar.odoo-shell .shell-trailing { background: var(--brand); padding-inline: 10px; }
-.shell-bar.odoo-shell .shell-home { align-self: center; margin-inline: 8px; }
-.shell-bar.odoo-shell .shell-user-menu { z-index: 60; }
-.odoo-navbar-host .o_main_navbar { border-radius: 0; }
+/* زر قائمة القسم على الموبايل (بند 2): بيفتح لوحة واحدة فيها مجموعات القسم قابلة للتوسيع */
+.shell-panel-toggle { flex: none; background: #ffffff1f; border: 1px solid #ffffff2e; color: #fff; border-radius: 9px; box-shadow: none; font-weight: 700; font-size: .85rem; min-height: 34px; padding: 0 .6rem; white-space: nowrap; }
+.shell-panel-toggle:hover:not(:disabled) { background: #ffffff33; }
+.shell-panel { position: absolute; top: 100%; inset-inline: 0; background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: var(--shadow-md, 0 10px 24px #0f2d251f); padding: .4rem .6rem; display: grid; gap: .1rem; z-index: 45; max-height: 70vh; overflow-y: auto; }
+.shell-panel[hidden] { display: none; }
+.shell-panel > button, .shell-mgroup > button { background: transparent; border: 0; box-shadow: none; color: var(--ink); text-align: start; font-weight: 600; font-size: .92rem; padding: .5rem .6rem; min-height: 44px; border-radius: 8px; }
+.shell-panel > button.active, .shell-mgroup > button.active { background: var(--brand-soft); color: var(--brand-hover); }
+.shell-mgroup > summary { list-style: none; cursor: pointer; font-weight: 700; font-size: .92rem; color: var(--ink); padding: .5rem .6rem; min-height: 44px; display: flex; align-items: center; border-radius: 8px; }
+.shell-mgroup > summary::after { content: '▾'; margin-inline-start: auto; color: var(--muted); }
+.shell-mgroup:not([open]) > summary::after { content: '◂'; }
+.shell-mgroup > button { padding-inline-start: 1.4rem; width: 100%; }
+/* رسالة الرابط المجهول على اللانشر (بند 3) */
+.shell-route-notice { margin: .6rem auto 0; max-width: 34rem; background: var(--danger-soft, #fde8e8); color: var(--danger, #b3261e); border: 1px solid currentColor; border-radius: 10px; padding: .5rem .9rem; font-size: .88rem; font-weight: 600; }
 
 /* صفحة الأقسام: شريط رفيع بلون البراند، البروفايل بس على اليمين (لقطة أحمد 4 ديسمبر) */
 .launcher-bar { height: 34px; padding: 0 12px; gap: 0; }
@@ -584,7 +593,6 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
   .cp-range { padding: 0 .2rem; font-size: .78rem; }
   .cp-views { display: none; }
   .control-panel .cp-reasons { display: none; } /* على الموبايل أسباب تعطيل الأسهم بتطول الشريط؛ الندّافة بتفضل واضحة */
-  .shell-section-name { display: none; }
   .shell-user-btn .who { display: none; }
 }
 /* عرض الكروت لجدول الأسر (زر «كروت» في شريط التحكم): نفس بيانات الصفوف في بطاقة لكل أسرة */
@@ -729,17 +737,25 @@ main table.lv-table { overflow: visible; }
 .o_main_navbar { display: flex; flex-wrap: nowrap; align-items: center; }
 .o_main_navbar .o_menu_sections { display: flex !important; flex-direction: row !important; align-items: center; flex-wrap: nowrap; min-width: 0; overflow: hidden; }
 .o_main_navbar .o_menu_sections > * { flex: 0 0 auto; white-space: nowrap; }
-.o_main_navbar .o_menu_sections .dropdown-toggle { display: inline-flex; align-items: center; gap: .25rem; }
 
-/* mo-bar-wrap: موبايل — شريط الشل بيلف على سطرين بدل ما آخر تاب يتقص أو يتحرك أفقي.
-   ملاحظة QA 5 ديسمبر: «حسابي» كان ظاهر «حـ» على 390. */
+/* موبايل (مواصفة أحمد 5 ديسمبر، بند 2): صف واحد — [الأقسام] + اسم القسم + [قائمة القسم].
+   ممنوع سكرول أفقي جوّه الشريط: اسم القسم بيتقص بنقاط، والقوايم كلها جوّه اللوحة. */
 @media (max-width: 900px) {
-  .shell-bar { flex-wrap: wrap; height: auto; min-height: 46px; padding: .35rem 12px; row-gap: .3rem; }
-  .shell-menu { flex: 1 0 100%; order: 3; overflow-x: visible; flex-wrap: wrap; row-gap: .15rem; }
-  .shell-menu > button { white-space: normal; }
+  .shell-bar { flex-wrap: nowrap; height: var(--shell-bar-h); min-height: 46px; padding: 0 10px; gap: .45rem; }
+  .shell-section-name { flex: 1 1 auto; min-width: 0; border-inline-end: 0; padding-inline-end: 0; }
+  .shell-bar .shell-home { padding: 0 .45rem; }
 }
 /* mo-crumb-wrap: عنوان المسار بيلف بدل ما يتقص في نص الكلمة (#/expenses و#/reports على 390). */
 @media (max-width: 700px) {
   .cp-crumbs { flex-wrap: wrap; row-gap: .15rem; }
   .cp-crumbs .topbar-title strong { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.25; }
 }
+
+/* صفحة «قيد التنفيذ» (قرار أحمد 5 ديسمبر 2026): بند ظاهر في الشجرة لسه مش مبني */
+.wip-screen { max-width: 34rem; margin: 3rem auto; text-align: center; background: var(--surface); border: 1px dashed var(--border); border-radius: 14px; padding: 2rem 1.4rem; }
+.wip-screen h2 { margin: 0 0 .5rem; color: var(--brand); }
+.wip-screen p { margin: 0; color: var(--muted); font-weight: 600; }
+/* منسدلة «المزيد»: مجموعة منسدلة تحتها بعنوان صغير وولادها مباشرة (مفيش مستويين متداخلين) */
+.shell-drop-group { display: grid; gap: .1rem; }
+.shell-drop-title { padding: .45rem .6rem .1rem; font-size: .75rem; font-weight: 700; color: var(--muted); }
+.shell-drop-group button { padding-inline-start: 1.2rem; }

@@ -24,7 +24,7 @@ const count = async (path: string, key: string, signal: AbortSignal, keep: (r: R
 function tilesFor(me: Me): Tile[] {
   const today = cairoToday(new Date()), all = (p: Parameters<typeof permissionScope>[1]) => permissionScope(me, p) === 'all';
   const t: Tile[] = [];
-  if (canOpenPage(me, 'families')) t.push({ key: 'families', label: 'الأسر والعملاء', sub: 'الأسر المسجلة في نطاقك · أول 100', page: 'families', icon: 'users', load: s => count('/families?limit=100', 'families', s) });
+  if (canOpenPage(me, 'families')) t.push({ key: 'families', label: 'الأسر', sub: 'الأسر المسجلة في نطاقك · أول 100', page: 'families', icon: 'users', load: s => count('/families?limit=100', 'families', s) });
   if (canOpenPage(me, 'trials') && all('trials.read')) t.push({ key: 'trials', label: 'تجارب الأسبوع', sub: 'من النهارده لـ 7 أيام · أول 200', page: 'trials', icon: 'trial', tone: 'gold', load: s => count('/trials?' + new URLSearchParams({ from: today, to: addDays(today, 7), limit: String(LIMIT) }), 'trials', s) });
   if (canOpenPage(me, 'subscriptions')) t.push({ key: 'subs', label: 'اشتراكات نشطة', sub: 'بتشمل اللي بتبدأ قريب · أول 200', page: 'subscriptions', icon: 'sub', tone: 'info', load: s => count('/subscriptions?' + new URLSearchParams({ status: 'active', limit: String(LIMIT) }), 'subscriptions', s) });
   if (canOpenPage(me, 'lessons') && all('subscriptions.read')) t.push({ key: 'lessons', label: 'حصص النهارده', sub: 'بتوقيت القاهرة · أول 200', page: 'lessons', icon: 'lesson', load: s => count('/lessons?' + new URLSearchParams({ from: today, to: addDays(today, 1), limit: String(LIMIT) }), 'lessons', s) });

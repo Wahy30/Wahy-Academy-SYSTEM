@@ -48,6 +48,20 @@ it('من 1024 وطلع جدول قايمة الفواتير بيدخل الحا�
   expect(block).toMatch(/nth-child\(5\)[^{]*\{\s*width:\s*7\.5rem/);
   expect(block).toMatch(/padding-inline:\s*\.4rem/);
 });
+it('رقم الفاتورة ما بيتقصّش بنقاط على 1280 و1366 — القص على اسم الأسرة بس (عيب QA 5 ديسمبر)', () => {
+  const styles = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
+  const i = styles.indexOf('@media (min-width: 1024px) {');
+  const block = styles.slice(i, styles.indexOf('\n}', i));
+  const link = block.slice(block.indexOf('.billing-cell > .billing-invoice-link {'));
+  const body = link.slice(0, link.indexOf('}'));
+  expect(body).toMatch(/max-width:\s*none/);
+  expect(body).toMatch(/overflow:\s*visible/);
+  expect(body).toMatch(/text-overflow:\s*clip/);
+  const family = block.slice(block.indexOf('.billing-cell > .billing-family {'));
+  const fbody = family.slice(0, family.indexOf('}'));
+  expect(fbody).toMatch(/flex:\s*1 1 auto/);
+  expect(fbody).toMatch(/min-width:\s*0/);
+});
 it('على 1024–1279 خلية «الأسرة / الفاتورة» بتلف على سطرين وأعمدة الفلوس أضيق (منع تراكب «إرجاع لمسودة»)', () => {
   const styles = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
   const i = styles.indexOf('@media (min-width: 1024px) and (max-width: 1279px) {');

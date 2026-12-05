@@ -655,6 +655,10 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
   /* عيب QA 5 ديسمبر: الاسم الطويل كان بيتقص clip على 1280+ وبينقّط على 1024 — النقاط بقت على كل المقاسات. */
   .billing-screen .list-view .lv-table .billing-cell { min-width: 0; }
   .billing-screen .list-view .lv-table .billing-cell > * { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* عيب QA 5 ديسمبر (1280 و1366): رقم الفاتورة نفسه كان بيتقصّ في نصه. القص يبقى على اسم الأسرة بس،
+     ورقم الفاتورة يتمدد بعرضه الطبيعي (مفيش نقاط على رقم مستند). */
+  .billing-screen .list-view .lv-table .billing-cell > .billing-invoice-link { flex: 0 0 auto; max-width: none; overflow: visible; text-overflow: clip; }
+  .billing-screen .list-view .lv-table .billing-cell > .billing-family { flex: 1 1 auto; min-width: 0; }
 }
 /* عيب QA 1024: عمود «الأسرة / الفاتورة» بقى ضيّق فـ«إرجاع لمسودة» بيركب على رقم الفاتورة.
    الحل: العمود بياخد نصيب أكبر (أعمدة الفلوس والتاريخ أضيق)، وخلية الأسرة بتلف على سطرين جوه نفسها
@@ -663,6 +667,7 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
   .billing-screen .list-view .lv-table th.lv-end, .billing-screen .list-view .lv-table td.lv-end { width: 8rem; }
   .billing-screen .list-view .lv-table thead th:nth-child(5) { width: 6.5rem; }
   .billing-screen .list-view .lv-table .billing-cell { display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; min-width: 0; }
+  .billing-screen .list-view .lv-table .billing-cell > .billing-invoice-link { flex: 0 0 auto; align-self: stretch; max-width: none; overflow: visible; text-overflow: clip; }
 }
 .lv-table { width: 100%; border-collapse: collapse; font-size: var(--list-font); }
 .lv-table thead th { position: sticky; top: 0; z-index: 2; height: var(--list-head-h); padding: 0 .5rem; background: var(--surface-2); border-bottom: 1px solid var(--border); color: var(--muted); font-weight: 700; font-size: .78rem; text-align: start; white-space: nowrap; }

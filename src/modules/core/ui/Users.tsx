@@ -129,7 +129,7 @@ export function Users({ meId }: { meId: string }) {
   return (
     <section>
       <h2>المستخدمين</h2>
-      <p className="hint">حساب لكل فرد، ومفيش حساب مشترك. التحقق بخطوتين إجباري للمالك والإدارة.</p>
+      <p className="hint">حساب لكل فرد، ومفيش حساب مشترك. التحقق بخطوتين إجباري للمالك والإدارة والمحاسب.</p>
       {msg && <p className="note">{msg}</p>}
       {issuedCode && (
         <div className="invoice-state" role="alert">

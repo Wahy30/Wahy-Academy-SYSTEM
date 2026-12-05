@@ -69,5 +69,6 @@ async function auditPage(ctx:Ctx,limit:unknown,after:unknown,filter:Filter|null,
   return {events:r.results.slice(0,limit).map(x=>({id:x.id,at:x.at,actor:x.actor,actor_name:x.actor_name,entity:x.entity,action:x.action,source_code:x.source_code,account_code:x.account_code,reference:x.invoice_ref,before:(restrict?safeValues(parse(x.before_json)):parse(x.before_json)),after:(restrict?safeValues(parse(x.after_json)):parse(x.after_json)),reason:x.reason})),next_cursor:r.results.length>limit?r.results[limit-1]!.at+'|'+r.results[limit-1]!.id:null};
 }
 // الحقول شديدة الحساسية: بتتشال بالكامل من الرد لغير المخوّل (مفيش قيمة حديثة ولا قديمة)، والقيم المسموحة بس هي اللي بتخرج.
-const SAFE_KEYS=new Set(['status','reference','total','amount','currency','reason_code','returned_as_credit','debt_reduction','credit_amount']);
+// QA 5 ديسمبر: السبب المكتوب بيد الموظف وقت الإرجاع لمسودة (reason_text) لازم يوصل للسجل — من غيره السطر كان بيقول «سبب تاني» بدل السبب الحقيقي.
+const SAFE_KEYS=new Set(['status','reference','total','amount','currency','reason_code','reason_text','returned_as_credit','debt_reduction','credit_amount']);
 function safeValues(v:Record<string,unknown>|null){if(v===null)return null;const out:Record<string,unknown>={};for(const [k,x] of Object.entries(v))if(SAFE_KEYS.has(k))out[k]=x;return out;}

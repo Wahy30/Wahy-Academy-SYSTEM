@@ -7,7 +7,7 @@ import { URL as NodeURL } from 'node:url';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { Me } from '../../api';
+import type { Me } from '../api';
 import { ROLE_GRANTS } from '../../contracts/permissions';
 import { Chatter } from '../../modules/chatter/ui/Chatter';
 

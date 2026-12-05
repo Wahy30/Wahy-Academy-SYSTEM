@@ -16,6 +16,7 @@
 // Rejected operations must have the intended ApiError code/message and leave all
 // observed financial, audit, event, task and job rows unchanged. Unexpected errors
 // fail; a guard rejection is not a blanket excuse for a missing positive control.
+import { seedUsdEgpRate } from './support/fx';
 import { beforeAll,it } from 'vitest';
 import { env,expect,resetFamilies,stmt,rows,snapshot,jan,active,invoice,ctx,admin,owner,issues,refundGate } from './support/accounting-review-2';
 import { createCard } from './support/families-harness';
@@ -55,7 +56,7 @@ type Lane={cur:Currency;ids:string[];outstanding:number[];credit:number;steps:St
 type Step={name:string;run:()=>Promise<unknown>;reject?:{code:string;message?:string;reasonCode?:string};replay?:boolean};
 const find=<T extends {id:string}>(items:T[],id:string,label:string):T=>{const x=items.find(x=>x.id===id);if(!x)throw Error(label+' missing '+id);return x;};
 let family:string;
-beforeAll(async()=>{await resetFamilies();await active('invoice','payment','credit_note','payment_reversal','credit_application','refund');await refundGate();family=(await createCard('+12025550197')).family.id;},timeout);
+beforeAll(async()=>{await resetFamilies();await seedUsdEgpRate(env.DB);await active('invoice','payment','credit_note','payment_reversal','credit_application','refund');await refundGate();family=(await createCard('+12025550197')).family.id;},timeout);
 
 async function invariants(lanes:Lane[],label:string){
   const [invoices,payments,allocations,reversals,seals,inverses,notes,history,apps,refunds,credits,journals,lines]=await Promise.all([

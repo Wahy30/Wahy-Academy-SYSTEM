@@ -1,4 +1,5 @@
 // R2-06 real dispatcher regression — independent D1 file/fixture; fictional data only.
+import { seedUsdEgpRate } from './support/fx';
 import { beforeAll,it } from 'vitest';
 import { env,expect,resetFamilies,ctx,owner,active,invoice,receipt,close,snapshot,stmt,journal,issues,refundGate,apr,run } from './support/accounting-review-2';
 import { record } from '../src/modules/billing/service';
@@ -12,7 +13,7 @@ import { dispatchEvent } from '../src/worker/outbox';
 import type { EventPayloads } from '../src/contracts/events';
 let paymentId:string,v:{approval_id:string;idempotency_key:string};
 beforeAll(async()=>{
- await resetFamilies();await active('invoice','payment','refund');await refundGate();const {f,id}=await invoice(undefined,'USD',false);await close('2026-01');
+ await resetFamilies();await seedUsdEgpRate(env.DB);await active('invoice','payment','refund');await refundGate();const {f,id}=await invoice(undefined,'USD',false);await close('2026-01');
  const p=await record(ctx(),receipt(f,id,400));paymentId=p.payment_id;expect(await journal('payment',paymentId)).toMatchObject({posting_date:'2026-02-01'});await close('2026-02');
  const allocation=await stmt('SELECT id FROM payment_allocations WHERE payment_id=?1',paymentId).first<{id:string}>();if(!allocation)throw Error('missing refund allocation');
  const body={payment_id:paymentId,amount:100,currency:'USD',reason_code:'service_cancelled',allocations:[{allocation_id:allocation.id,amount:100}],idempotency_key:crypto.randomUUID(),requester_user_id:'u_admin'};

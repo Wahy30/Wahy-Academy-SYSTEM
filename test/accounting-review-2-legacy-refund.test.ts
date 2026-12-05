@@ -1,4 +1,5 @@
 // R2-06: legacy refund close ordering; owner/accountant decision A04/B19/B20 required.
+import { seedUsdEgpRate } from './support/fx';
 import { beforeAll,it } from 'vitest';
 import { expect,resetFamilies,ctx,owner,active,invoice,receipt,close,snapshot,stmt,journal,issues,refundGate,rejected,apr,run,reopen } from './support/accounting-review-2';
 import { record } from '../src/modules/billing/service';
@@ -9,7 +10,7 @@ import { env } from './support/accounting-review-2';
 import { readLedgerJournal,readLedgerReport } from '../src/modules/billing/ledger-reports';
 let paymentId:string,v:{approval_id:string;idempotency_key:string};
 beforeAll(async()=>{
- await resetFamilies();await active('invoice','payment','refund');await refundGate();const {f,id}=await invoice(undefined,'USD',false);await close('2026-01');
+ await resetFamilies();await seedUsdEgpRate(env.DB);await active('invoice','payment','refund');await refundGate();const {f,id}=await invoice(undefined,'USD',false);await close('2026-01');
  const p=await record(ctx(),receipt(f,id,400));paymentId=p.payment_id;expect(await journal('payment',paymentId)).toMatchObject({posting_date:'2026-02-01'});await close('2026-02');
  const allocation=await stmt('SELECT id FROM payment_allocations WHERE payment_id=?1',paymentId).first<{id:string}>();if(!allocation)throw Error('missing refund allocation');
  const body={payment_id:paymentId,amount:100,currency:'USD',reason_code:'service_cancelled',allocations:[{allocation_id:allocation.id,amount:100}],idempotency_key:crypto.randomUUID(),requester_user_id:'u_admin'};

@@ -25,6 +25,14 @@ describe('fixed API errors', () => {
     vi.stubGlobal('fetch', vi.fn(async () => response({ error: { code: 'forbidden', message: SECRET } }, 403)));
     expect(errorText(await api('POST', '/x', {}, undefined, map).catch(x => x))).toBe('مش مسموحلك بتنفيذ الإجراء ده.');
   });
+  // E-3 (جرد رسائل الخطأ §6): 403 كان بيبلع النص العربي المكتوب في المسار. النص العربي بيظهر، والإنجليزي لأ.
+  it('shows_the_written_arabic_403_text_and_hides_english_internal_text', async () => {
+    const written = 'الإرجاع لمسودة للمالك أو أمين الحسابات بس.';
+    vi.stubGlobal('fetch', vi.fn(async () => response({ error: { code: 'forbidden', message: written } }, 403)));
+    expect(errorText(await api('POST', '/x', {}).catch(x => x))).toBe(written);
+    vi.stubGlobal('fetch', vi.fn(async () => response({ error: { code: 'forbidden', message: SECRET } }, 403)));
+    expect(errorText(await api('POST', '/x', {}).catch(x => x))).toBe('مش مسموحلك بتنفيذ الإجراء ده.');
+  });
   it('never_displays_raw_validation_message', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => response({ error: { code: 'validation', message: SECRET } }, 400)));
     const error = await api('POST', '/families', {}).catch(e => e);

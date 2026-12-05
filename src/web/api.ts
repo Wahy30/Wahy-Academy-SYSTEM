@@ -27,7 +27,9 @@ export class HttpError extends Error {
 }
 // قرار أحمد 4 Dec 2026: نص قاعدة العمل العربي اللي السيرفر بيرجعه (400/409) بيتعرض زي ما هو؛
 // الرسالة العامة بتفضل للحالات اللي السيرفر مش بيرجع فيها سبب. أي نص مش عربي (كود داخلي إنجليزي) ميظهرش.
-export const BUSINESS_MESSAGE_STATUSES = [400, 409] as const;
+// E-3 (جرد رسائل الخطأ §6): 403 كمان — الرسالة العربية المكتوبة في المسار (مين بس اللي يقدر يعمل الإجراء)
+// كانت بتتلغي والواجهة تعرض النص العام. الفلتر العربي وحد الـ300 حرف لسه شغالين.
+export const BUSINESS_MESSAGE_STATUSES = [400, 403, 409] as const;
 export function businessMessage(status: number, detail: unknown): string | undefined {
   if (!(BUSINESS_MESSAGE_STATUSES as readonly number[]).includes(status)) return undefined;
   if (typeof detail !== 'string') return undefined;

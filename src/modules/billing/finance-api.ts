@@ -8,7 +8,7 @@ import * as inv from './finance-invoice';
 import * as exp from './finance-expense';
 import * as pay from './finance-payroll';
 import * as sp from './staff-payroll';
-import { listStaffMembers } from './departments';
+import { listStaffMembers, createStaffMember, reviseStaffMember, listDepartments } from './departments';
 import { listFinancialSources, setFinancialSourceActive } from './ledger-catalog';
 import { code as ledgerCode } from './ledger-common';
 import { isInvoiceNumberRace } from './correction-common';
@@ -20,6 +20,7 @@ export const createInvoiceDraftRoute: RouteHandler = async (c) => { const ctx = 
 export const listInvoiceDraftsRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await inv.listOpenDrafts(ctx)); };
 export const readInvoiceDraftRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await inv.readDraftView(ctx, pathId(c))); };
 export const reviseInvoiceDraftRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); const id = pathId(c); return c.json(await inv.reviseDraft(ctx, id, await readJson(c.req.raw))); };
+export const deleteInvoiceDraftRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await inv.deleteDraft(ctx, pathId(c))); };
 export const cancelInvoiceDraftRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); const id = pathId(c); return c.json(await inv.cancelDraft(ctx, id, await readJson(c.req.raw))); };
 export const voidInvoiceRoute: RouteHandler = async (c) => {
   const ctx = await financeCtx(c, 'V'); noQuery(c); const id = pathId(c), payload = await readJson(c.req.raw);
@@ -85,6 +86,11 @@ export const reviseStaffPayrollRoute: RouteHandler = async (c) => { const ctx = 
 export const cancelStaffPayrollRoute: RouteHandler = async (c) => { const ctx = await staffPayrollCtx(c, true); noQuery(c); return c.json(await sp.cancelStaffPayroll(ctx, { ...(await readJson(c.req.raw)) as Record<string, unknown>, payroll_id: pathId(c) })); };
 // قائمة الأعضاء خدمة أقسام أصلية (ledgerAuth/billing) — ctx مثل باقي مسارات القراءة؛ صلاحية المسار payroll.read.
 export const listStaffMembersRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PR'); const q = noQuery(c, ['department']); return c.json({ members: await listStaffMembers(ctx, q.department?.[0]) }); };
+// شاشة العاملين: قايمة الأقسام لفورم الإنشاء (كود + اسم عربي).
+export const listDepartmentsRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PR'); noQuery(c); return c.json({ departments: await listDepartments(ctx) }); };
+// شاشة العاملين (5 ديسمبر): إنشاء بطاقة عامل وتعديلها — صلاحية payroll.manage، والمحرك بيتحقق من الأدوار والحارس.
+export const createStaffMemberRoute: RouteHandler = async (c) => { const ctx = await staffPayrollCtx(c, true); noQuery(c); return c.json(await createStaffMember(ctx, await readJson(c.req.raw)), 201); };
+export const reviseStaffMemberRoute: RouteHandler = async (c) => { const ctx = await staffPayrollCtx(c, true); noQuery(c); return c.json(await reviseStaffMember(ctx, { ...(await readJson(c.req.raw)) as Record<string, unknown>, id: pathId(c) })); };
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 export const readPriceConfirmationRoute:RouteHandler=async c=>{const ctx=await financeCtx(c,'I');noQuery(c);return c.json(await readPriceConfirmation(ctx,c.req.param('id')));};
 export const confirmPriceRoute:RouteHandler=async c=>{const ctx=await financeCtx(c,'I');noQuery(c);return c.json(await confirmPrice(ctx,c.req.param('id'),await readJson(c.req.raw)));};

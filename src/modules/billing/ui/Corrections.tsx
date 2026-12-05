@@ -7,7 +7,7 @@ import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { api, errorText, MAKER_CHECKER_REASON, REVERSAL_SELF_REASON, RequestError, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { useDirectory } from '../../../web/directory';
-import { formatDate, invoicesText, overdueInvoicesText } from '../../../web/format';
+import { cairoDay, formatDate, invoicesText, overdueInvoicesText } from '../../../web/format';
 import { parseMinor } from './money';
 import { REFUND_CREDIT_BLOCK, REVERSAL_CREDIT_BLOCK } from '../credit-block';
 import { Money, Result, Table, UnavailableInline, noInvoiceReference, statusLabels } from './parts';
@@ -17,7 +17,7 @@ import { loadOverdue, overdueSummary } from './overdue-client';
 type PaymentFacts = { payment: { id: string; family_id: string; amount: number; currency: Currency; paid_at: string; kind: string; reversed: boolean; refunded: number }; allocations: { id: string; invoice_id: string; amount: number; invoice_reference?: string | null; invoice_status: string; invoice_balance: number; credit_blocked?: boolean | number }[] };
 type CreditLot = { id: string; source_type: string; source_id: string; currency: Currency; original_amount: number; balance: number; invoice_id: string | null; reference?: string | null; payment_id?: string | null };
 type Setup = { enabled: boolean; requesters: { id: string; name: string; role: string }[]; pending: { id: string; payment_id: string; amount: number; currency: Currency; reason_code: string; created_at: string; approved_by: string | null }[] };
-const REVERSAL_REASONS = [['recording_error', 'غلط في التسجيل'], ['duplicate_payment', 'دفعة متسجلة مرتين'], ['reallocate', 'إعادة تخصيص على فواتير تانية'], ['correction', 'تصحيح'], ['other', 'سبب تاني']] as const;
+const REVERSAL_REASONS = [['recording_error', 'التصحيح ما اتسجلش. راجع الخانات وجرّب تاني.'], ['duplicate_payment', 'دفعة متسجلة مرتين'], ['reallocate', 'إعادة تخصيص على فواتير تانية'], ['correction', 'تصحيح'], ['other', 'سبب تاني']] as const;
 const REFUND_REASONS = [['service_cancelled', 'إلغاء الخدمة'], ['duplicate_payment', 'دفعة متكررة'], ['other', 'سبب تاني']] as const;
 // QA-I28: plain words for why a payment reversal is refused.
 export const REVERSAL_CONFLICTS: Readonly<Record<string, string>> = {
@@ -29,6 +29,9 @@ export const REVERSAL_CONFLICTS: Readonly<Record<string, string>> = {
 };
 // QA-I15: server names why a refund is blocked; show it in plain words instead of the generic conflict text.
 export const REFUND_CONFLICTS: Readonly<Record<string, string>> = {
+  // E-8: نفس النصوص مربوطة بسبب السيرفر الجديد، لأن النص الإنجليزي القديم مبقاش يوصل.
+  refund_needs_credit_note: 'الفاتورة دي متأكدة في الحسابات، فالمرتجع عليها لازم يكون من رصيد إشعار دائن. اعمل إشعار دائن وأكّده من القسم اللي فوق، وبعدين اختار رصيده هنا.',
+  refund_credit_unavailable: 'رصيد الإشعار الدائن مش كفاية أو مش متاح للمبلغ ده، أو مش على نفس الفاتورة اللي الدفعة متخصصة عليها.',
   'refund blocked: confirmed invoice needs a credit note first': 'الفاتورة دي متأكدة في الحسابات، فالمرتجع عليها لازم يكون من رصيد إشعار دائن. اعمل إشعار دائن وأكّده من القسم اللي فوق، وبعدين اختار رصيده هنا.',
   'refund credit unavailable': 'رصيد الإشعار الدائن مش كفاية أو مش متاح للمبلغ ده.',
   'refund credit does not match allocation': 'رصيد الإشعار الدائن ده مش على نفس الفاتورة اللي الدفعة متخصصة عليها.',
@@ -40,12 +43,12 @@ export const REFUND_CONFLICTS: Readonly<Record<string, string>> = {
   'refund approval already used': 'المرتجع ده اتسجل خلاص، فمينفعش تلغي الموافقة.',
   'refund payment unavailable or currency mismatch': 'الدفعة مش متاحة للمرتجع أو العملة مختلفة.',
 };
-const label = (list: readonly (readonly [string, string])[], k: string) => list.find(([v]) => v === k)?.[1] ?? 'سبب غير معروف';
+const label = (list: readonly (readonly [string, string])[], k: string) => list.find(([v]) => v === k)?.[1] ?? 'سبب مش معروف';
 
 export function Corrections({ me }: { me: Me }) {
   if (!canRecord(me)) return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
   return <section className="billing-screen">
-    <div className="screen-heading"><div><h2>المتأخرات والتصحيحات</h2><p className="billing-intro">الفواتير المتأخرة، وعكس دفعة اتسجلت غلط، والإشعارات الدائنة، والمرتجعات. كل خطوة بتتسجل مين عملها وإمتى، ومفيش حاجة بتتمسح.</p></div></div>
+    <div className="screen-heading"><div><h2>المدينون المتأخرون</h2><p className="billing-intro">الفواتير المتأخرة، وعكس دفعة اتسجلت غلط، والإشعارات الدائنة، والمرتجعات. كل خطوة بتتسجل مين عملها وإمتى، ومفيش حاجة بتتحذف.</p></div></div>
     <OverdueSection me={me} />
     <ReversalSection me={me} />
     <CreditNoteSection me={me} />
@@ -64,44 +67,48 @@ function OverdueSection({ me }: { me: Me }) {
     catch (e) { setNotice({ ok: false, text: errorText(e) }); } finally { setBusy(false); }
   };
   return <section className="billing-panel" aria-labelledby="overdue-h">
-    <header className="billing-panel-heading"><div><h3 id="overdue-h">الفواتير المتأخرة</h3><p className="hint">فاتورة مفتوحة أو مدفوعة جزئيًا وعدى ميعادها والمهلة. المهلة من «إعدادات الفلوس».</p></div>
+    <header className="billing-panel-heading"><div><h3 id="overdue-h">الفواتير المتأخرة</h3><p className="hint">فاتورة مفتوحة أو مدفوعة جزئيًا وعدى ميعادها والمهلة. المهلة من «إعدادات الحسابات».</p></div>
       <div className="screen-actions"><label>العملة<select value={currency} onChange={(e) => setCurrency(e.target.value as Currency)}><option value="USD">USD</option><option value="EGP">EGP</option></select></label>
         <button type="button" disabled={busy || resource.status !== 'ready' || !resource.data.invoices.some((i) => !i.marked)} onClick={() => void mark()}>سجّل المتأخرات وطلّع مهام المتابعة</button></div></header>
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <Result resource={resource} reload={reload}>{(d) => d.invoices.length === 0 ? <p className="hint">مفيش فواتير متأخرة بالـ {d.currency} (المهلة {d.grace_days} يوم).</p> :
       <><OverdueTotal summary={overdueSummary(d)} /><Table label="الفواتير المتأخرة" className="overdue-table" mobileCards><thead><tr><th scope="col">الأسرة</th><th scope="col">الاستحقاق</th><th scope="col">الإجمالي</th><th scope="col">المسدد</th><th scope="col">المتبقي</th><th scope="col">الحالة</th><th scope="col">الفاتورة</th></tr></thead>
-        <tbody>{d.invoices.map((i) => <tr key={i.id}><td data-label="الأسرة">{dir.family(i.family_id)?.parent_name ?? 'أسرة بدون اسم'}</td><td className="cell-date" data-label="الاستحقاق">{formatDate(i.due_date,'غير محدد')}</td><td data-label="الإجمالي"><Money amount={i.total} currency={i.currency} /></td><td data-label="المسدد"><Money amount={i.allocated} currency={i.currency} /></td><td data-label="المتبقي"><strong><Money amount={i.balance} currency={i.currency} /></strong></td><td className="cell-status" data-label="الحالة">{i.marked ? 'متعلّمة متأخرة' : 'لسه ما اتعلّمتش كمتأخرة'}</td><td data-label="الفاتورة"><bdi className="cell-id" dir="ltr" title={i.reference ?? undefined}>{'فاتورة '+(i.reference ?? noInvoiceReference)}</bdi></td></tr>)}</tbody></Table></>}</Result>
+        <tbody>{d.invoices.map((i) => <tr key={i.id}><td data-label="الأسرة">{dir.family(i.family_id)?.parent_name ?? 'أسرة بدون اسم'}</td><td className="cell-date" data-label="الاستحقاق">{formatDate(i.due_date,'مش محدد')}</td><td data-label="الإجمالي"><Money amount={i.total} currency={i.currency} /></td><td data-label="المسدد"><Money amount={i.allocated} currency={i.currency} /></td><td data-label="المتبقي"><strong><Money amount={i.balance} currency={i.currency} /></strong></td><td className="cell-status" data-label="الحالة">{i.marked ? 'متعلّمة متأخرة' : 'لسه ما اتعلّمتش كمتأخرة'}</td><td data-label="الفاتورة"><bdi className="cell-id" dir="ltr" title={i.reference ?? undefined}>{'فاتورة '+(i.reference ?? noInvoiceReference)}</bdi></td></tr>)}</tbody></Table></>}</Result>
   </section>;
 }
 
 /** نفس الملخص اللي بيظهر في كارت «المتأخرات» في لوحة المالك (overdueSummary). */
 export function OverdueTotal({ summary }: { summary: ReturnType<typeof overdueSummary> }) {
-  return <p className="billing-notice" role="status" data-overdue-count={summary.count}>{overdueInvoicesText(summary.count)} · المتبقي عليها {summary.balance === null ? 'غير متاح' : <strong><Money amount={summary.balance} currency={summary.currency} /></strong>}{summary.truncated && <> · الجدول بيعرض أقدم الفواتير بس، والعدد والمبلغ فوق للكل</>}</p>;
+  return <p className="billing-notice" role="status" data-overdue-count={summary.count}>{overdueInvoicesText(summary.count)} · المتبقي عليها {summary.balance === null ? 'مش متاح' : <strong><Money amount={summary.balance} currency={summary.currency} /></strong>}{summary.truncated && <> · الجدول بيعرض أقدم الفواتير بس، والعدد والمبلغ فوق للكل</>}</p>;
 }
 
-const PAY_LOOKUP_REASON = 'اكتب رقم الدفعة، زي PAY/2026/00001. رقم الفاتورة (INV/...) مش بيتقبل هنا.';
+const PAY_LOOKUP_REASON = 'اكتب رقم الدفعة، زي PAY/2026/00001. رقم الفاتورة مش بيتقبل هنا.';
 const payOk = (id: string) => { const v = id.trim(); return validId(v) || validPaymentReference(v); };
 function usePaymentLookup() {
   const [id, setId] = useState(''), [facts, setFacts] = useState<PaymentFacts | null>(null), [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false);
+  // QA 5 ديسمبر: ضغطة واحدة كانت بتطلع طلبين GET لنفس الرقم — حارس طلب واحد شغال في المرة.
+  const inFlight = useRef(false);
   const load = async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setError(null); setFacts(null);
     const v = id.trim();
     if (!validId(v) && !validPaymentReference(v)) { setError(PAY_LOOKUP_REASON); return; }
     setBusy(true);
     // بند 9: رقم الدفعة المقروء PAY/YYYY/NNNNN فيه «/» فمينفعش يبقى جزء من المسار — بيتبعت كـ query على مسار مستقل.
     const path = validId(v) ? '/billing/payments/' + v + '/allocations' : '/billing/payment-allocations?reference=' + encodeURIComponent(v);
-    try { setFacts(await api<PaymentFacts>('GET', path)); } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
+    try { setFacts(await api<PaymentFacts>('GET', path)); } catch (e) { setError(errorText(e)); } finally { inFlight.current = false; setBusy(false); }
   };
   return { id, setId, facts, setFacts, error, busy, load };
 }
 function PaymentLookup({ lookup }: { lookup: ReturnType<typeof usePaymentLookup> }) {
   const f = lookup.facts?.payment;
-  return <><div className="billing-fields"><label>رقم الدفعة<input dir="ltr" value={lookup.id} onChange={(e) => { lookup.setId(e.target.value); lookup.setFacts(null); }} placeholder="PAY/2026/00001" /></label>
+  return <><div className="billing-fields"><label>رقم الدفعة<input id="paylookup-id" dir="ltr" value={lookup.id} onChange={(e) => { lookup.setId(e.target.value); lookup.setFacts(null); }} placeholder="PAY/2026/00001" /></label>
     <div className="billing-form-footer"><button type="button" className="billing-secondary" disabled={lookup.busy || !payOk(lookup.id)} onClick={() => void lookup.load()} {...reasonAttrs(payOk(lookup.id) ? null : PAY_LOOKUP_REASON, 'paylookup-reason')}>هات بيانات الدفعة</button></div></div>
     {!payOk(lookup.id) && <DisabledReason id="paylookup-reason">{PAY_LOOKUP_REASON}</DisabledReason>}
     {lookup.error && <p role="alert" className="billing-notice">{lookup.error}</p>}
-    {f && <p className="hint">دفعة بمبلغ <Money amount={f.amount} currency={f.currency} /> بتاريخ {formatDate(f.paid_at.slice(0, 10))}، متخصصة على {invoicesText(lookup.facts!.allocations.length)}{f.reversed ? ' · الدفعة دي اتعكست قبل كده' : ''}{f.refunded ? <> · اترجع منها <Money amount={f.refunded} currency={f.currency} /></> : null}.</p>}
-    {f && lookup.facts!.allocations.length > 0 && <ul className="hint">{lookup.facts!.allocations.map((a) => <li key={a.id}>فاتورة {a.invoice_reference ?? noInvoiceReference}: {statusLabels[a.invoice_status] ?? 'غير متاحة'} · المتبقي <Money amount={a.invoice_balance} currency={f.currency} /></li>)}</ul>}</>;
+    {f && <p className="hint">دفعة بمبلغ <Money amount={f.amount} currency={f.currency} /> بتاريخ {formatDate(cairoDay(f.paid_at))}، متخصصة على {invoicesText(lookup.facts!.allocations.length)}{f.reversed ? ' · الدفعة دي اتعكست قبل كده' : ''}{f.refunded ? <> · اترجع منها <Money amount={f.refunded} currency={f.currency} /></> : null}.</p>}
+    {f && lookup.facts!.allocations.length > 0 && <ul className="hint">{lookup.facts!.allocations.map((a) => <li key={a.id}>فاتورة {a.invoice_reference ?? noInvoiceReference}: {statusLabels[a.invoice_status] ?? 'مش متاحة'} · المتبقي <Money amount={a.invoice_balance} currency={f.currency} /></li>)}</ul>}</>;
 }
 
 function ReversalSection({ me }: { me: Me }) {
@@ -115,10 +122,15 @@ function ReversalSection({ me }: { me: Me }) {
   const p = lookup.facts?.payment, ready = !!p && !p.reversed && p.kind === 'payment' && !creditBlocked && sure && written.trim().length >= 8;
   // B8-07: أول شرط ناقص بس، بسبب واحد وخطوة واحدة، والمحال إليه اسم المسؤول.
   const owner = me.user.role === 'owner';
+  // B8-07 (قاعدة 5 ديسمبر): المانع اللي المستخدم يقدر يصلحه (بيانات/تأكيد/سبب) ميعطّلش الزرار —
+  // الضغط بيودّي على أول خانة ناقصة وينقل التركيز ليها، والنص اللي تحته هو نفسه اللي بيتقال.
+  const fixTarget = !p ? 'paylookup-id' : !sure ? 'reverse-sure' : written.trim().length < 8 ? 'reverse-written' : null;
+  const hardBlocked = !!p && (p.reversed || p.kind !== 'payment' || creditBlocked);
+  const focusMissing = () => { if (fixTarget) document.getElementById(fixTarget)?.focus(); };
   const revReason = !p ? 'هات بيانات الدفعة الأول.'
-    : p.reversed ? (owner ? 'الدفعة دي اتعكست قبل كده، ومينفعش تتعكس تاني من هنا.' : 'الدفعة دي اتعكست قبل كده. لو محتاج حاجة تانية كلّم المالك.')
-    : p.kind !== 'payment' ? (owner ? 'دي مش دفعة عادية، فمينفعش تتعكس من هنا.' : 'دي مش دفعة عادية، فمينفعش تتعكس من هنا. كلّم المالك.')
-    : creditBlocked ? (owner ? 'الدفعة دي محجوبة بسبب إشعار دائن مؤكد أو رصيد مطبّق، فمينفعش تتعكس.' : 'الدفعة دي محجوبة ومش ممكن تتعكس. كلّم المالك.')
+    : p.reversed ? (owner ? 'الدفعة دي اتعكست قبل كده فمينفعش تتعكس تاني. راجع حالة الفواتير المتأثرة تحت.' : 'الدفعة دي اتعكست قبل كده. لو محتاج حاجة تانية كلّم المالك.')
+    : p.kind !== 'payment' ? (owner ? 'دي مش دفعة عادية فمينفعش تتعكس من هنا. اختار دفعة عادية.' : 'دي مش دفعة عادية، فمينفعش تتعكس من هنا. كلّم المالك.')
+    : creditBlocked ? (owner ? 'الدفعة دي محجوبة بسبب إشعار دائن مؤكد أو رصيد مطبّق فمينفعش تتعكس. راجع إشعار الدائن على الفاتورة.' : 'الدفعة دي محجوبة ومش ممكن تتعكس. كلّم المالك.')
     : !sure ? 'علّم على خانة التأكيد.'
     : written.trim().length < 8 ? 'اكتب سبب العكس، 8 حروف على الأقل.'
     : null;
@@ -133,20 +145,20 @@ function ReversalSection({ me }: { me: Me }) {
       <div className="billing-fields">
         <label>نوع العكس<select value={mode} onChange={(e) => { setMode(e.target.value as typeof mode); setSure(false); }}><option value="cash_correction">تصحيح: الدفعة متحسبش خالص</option><option value="to_credit">الفلوس تفضل رصيد للأسرة</option></select></label>
         <label>السبب<select value={reason} onChange={(e) => { setReason(e.target.value); setSure(false); }}>{REVERSAL_REASONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
-        <label>سبب العكس كتابةً<textarea value={written} onChange={(e) => { setWritten(e.target.value); setSure(false); }} minLength={8} required placeholder="اكتب سبب العكس بالتفصيل (8 أحرف على الأقل)" /></label>
+        <label>سبب العكس كتابةً<textarea id="reverse-written" value={written} onChange={(e) => { setWritten(e.target.value); setSure(false); }} minLength={8} required placeholder="اكتب سبب العكس بالتفصيل (8 أحرف على الأقل)" /></label>
       </div>
-      <label><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} disabled={!p} /> متأكد إني عايز أعكس الدفعة دي ({label(REVERSAL_REASONS, reason)})</label>
+      <label><input id="reverse-sure" type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} disabled={!p} /> متأكد إني عايز أعكس الدفعة دي ({label(REVERSAL_REASONS, reason)})</label>
       {creditBlocked && <p role="alert" className="billing-notice">{REVERSAL_CONFLICTS[REVERSAL_CREDIT_BLOCK]}</p>}
       {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
       {revReason && <DisabledReason id="reverse-reason">{revReason}</DisabledReason>}
-      <div className="billing-form-footer"><button type="submit" className="billing-danger" disabled={busy || !ready} {...reasonAttrs(revReason, 'reverse-reason')}>اعكس الدفعة</button></div>
+      <div className="billing-form-footer"><button type="submit" className="billing-danger" disabled={busy || hardBlocked} {...reasonAttrs(hardBlocked ? revReason : null, 'reverse-reason')} onClick={(e) => { if (fixTarget) { e.preventDefault(); focusMissing(); } }}>اعكس الدفعة</button></div>
     </fieldset></form></section>;
 }
 
 // Ahmed 1 Dec 2026 (QA-I15 option A): a confirmed invoice is refunded only from a credit note's credit.
 type NoteRow = { id: string; reference: string | null; amount: number; currency: Currency; reason_code: string; created_at: string; created_by: string; status: 'draft' | 'confirmed' | 'cancelled'; debt_reduction: number; credit_amount: number };
 /** القيمة المعروضة لما الفاتورة ملهاش رقم مخزّن — ممنوع نعرض المعرّف الداخلي مكانه. */
-const UNAVAILABLE_REF = 'غير متاح';
+const UNAVAILABLE_REF = 'مش متاح';
 type InvoiceCredit = { invoice: { id: string; reference?: string | null; family_id: string; currency: Currency; total: number; status: string; settled: number; managed: boolean }; credited: number; creditable: number; notes: NoteRow[]; reasons: string[] | null };
 const CREDIT_REASONS: Record<string, string> = { correction: 'تصحيح', service_cancelled: 'إلغاء الخدمة', other: 'سبب تاني' };
 const NOTE_STATUS: Record<NoteRow['status'], string> = { draft: 'مسودة (مستني تأكيد)', confirmed: 'متأكد', cancelled: 'ملغي' };
@@ -155,7 +167,7 @@ export const CREDIT_CONFLICTS: Readonly<Record<string, string>> = {
   [MAKER_CHECKER_REASON]: MAKER_CHECKER_TEXT,
   'confirmed invoice unavailable': 'الفاتورة دي مش متأكدة في الحسابات أو مش متاحة، فمينفعش عليها إشعار دائن.',
   'creditable balance exceeded': 'المبلغ أكبر من اللي فاضل يتعمل عليه إشعار دائن في الفاتورة دي.',
-  'correction ledger source disabled': 'مصدر «الإشعار الدائن» مقفول في دفتر الحسابات. المالك يفتحه من «إعدادات الفلوس».',
+  'correction ledger source disabled': 'مصدر «الإشعار الدائن» مقفول في دفتر الحسابات. المالك يفتحه من «إعدادات الحسابات».',
   'payment must reconcile before credit': 'دفعة على الفاتورة دي لسه متطابقتش مع دفتر الحسابات، فمينفعش يطلع رصيد للأسرة قبل المطابقة.',
   'invoice already refunded': 'الفاتورة دي اترجع عليها مرتجع قديم، فمينفعش عليها إشعار دائن.',
   'credit note unavailable': 'الإشعار الدائن ده مش متاح أو حالته اتغيرت.',
@@ -171,14 +183,14 @@ function CreditNoteSection({ me }: { me: Me }) {
     // 0140 (أحمد 12:48 ص + 1:06 ص): الخانة بتقبل رقم الفاتورة أو المعرّف الداخلي، لكن بعد الجلب بتعرض رقم الفاتورة بس،
     // والمعرّف الداخلي مبيظهرش ولا كمثال ولا كقيمة محفوظة؛ ولو الفاتورة بلا رقم مخزّن تظهر «غير متاح» مش المُدخل القديم.
     if (typed === UNAVAILABLE_REF && data) { setBusy(true); try { const d = await api<InvoiceCredit>('GET', '/billing/invoices/' + data.invoice.id + '/credit'); setData(d); setReason((r) => r && d.reasons?.includes(r) ? r : d.reasons?.[0] ?? ''); } catch (e) { setError(errorText(e)); } finally { setBusy(false); } return; }
-    if (!validId(typed) && !validInvoiceReference(typed)) { setData(null); setError('رقم الفاتورة مش صحيح. انسخه من «الفواتير والمدفوعات».'); return; }
+    if (!validId(typed) && !validInvoiceReference(typed)) { setData(null); setError('رقم الفاتورة مش صحيح. انسخه من «فواتير الأسر».'); return; }
     setBusy(true);
     try {
       let invoiceId = typed;
       if (!validId(typed)) {
         const found = await api<{ rows?: { id?: string }[] }>('GET', '/billing/invoices?limit=1&reference=' + encodeURIComponent(typed));
         const hit = Array.isArray(found?.rows) ? found.rows.find((r) => validId(r?.id)) : undefined;
-        if (!hit) { setData(null); setError('مفيش فاتورة بالرقم ده. راجع الرقم من «الفواتير والمدفوعات».'); return; }
+        if (!hit) { setData(null); setError('مفيش فاتورة بالرقم ده. راجع الرقم من «فواتير الأسر».'); return; }
         invoiceId = hit.id!;
       }
       const d = await api<InvoiceCredit>('GET', '/billing/invoices/' + invoiceId + '/credit');
@@ -267,7 +279,7 @@ function RefundApprove({ setup }: { setup: Setup }) {
     setError(null);
     let failed: unknown = null;
     const out = await approval.submit(async (k) => { try { await api('POST', '/billing/refund-approvals', { payment_id: p.id, amount, currency: p.currency, reason_code: reason, allocations, idempotency_key: k, requester_user_id: who, ...(lot ? { credit_lot_id: lot.id } : {}) }, undefined, REFUND_CONFLICTS); } catch (e) { failed = e; throw e; } });
-    if (out === 'error') setError(failed instanceof RequestError ? 'الاتصال اتقطع قبل ما نتأكد إن الموافقة اتسجلت. البيانات والمفتاح محفوظين زي ما هما: أعد المحاولة بنفس البيانات، ولو متأكد إنها ما اتسجلتش اضغط «موافقة جديدة».' : errorText(failed));
+    if (out === 'error') setError(failed instanceof RequestError ? 'الاتصال اتقطع قبل ما نتأكد إن الموافقة اتسجلت. البيانات والمفتاح محفوظين زي ما هما: حاول تاني بنفس البيانات، ولو متأكد إنها ما اتسجلتش اضغط «موافقة جديدة».' : errorText(failed));
   };
   const fresh = () => { setAmount(''); setWho(''); setLotId(''); setError(null); approval.begin(); };
   if (!setup.requesters.length) return <p className="hint">محتاج حساب إدارة أو مالك تاني نشط عشان يسجّل المرتجع.</p>;
@@ -282,7 +294,7 @@ function RefundApprove({ setup }: { setup: Setup }) {
     {error && <p role="alert" className="billing-notice">{error}</p>}
     {code && <p role="status" className="billing-notice">اتوافق على المرتجع. ابعت الكود ده للي هيسجّله: <bdi dir="ltr" className="cell-id">{code}</bdi></p>}
     <div className="billing-form-footer">{!key || code
-      ? <button type="button" disabled={busy} onClick={fresh}>موافقة جديدة</button>
+      ? <button type="button" disabled={busy} onClick={fresh}>إعادة ضبط الموافقة</button>
       : <button type="submit" disabled={busy || !valid}>وافق على المرتجع</button>}</div>
   </fieldset></form>;
 }

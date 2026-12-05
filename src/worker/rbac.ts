@@ -7,7 +7,9 @@ export function authorize(principal: Principal | null, permission: RoutePermissi
   if (permission === PUBLIC || permission === PUBLIC_GUARDED) return null;
   if (!principal) throw new ApiError('unauthorized', 'login required');
   if (principal.kind === 'user') {
-    const scope = scopeFor(principal.role, permission);
+    // شاشة صلاحيات الأدوار (أحمد 6 ديسمبر): الـ principal بيوصله الافتراضي + تعديلات المالك،
+    // فالمصفوفة اللي المالك بيشوفها في الإعدادات هي اللي بتتحكم فعلًا. من غير grants بنرجع للمصفوفة الثابتة.
+    const scope = principal.grants ? principal.grants[permission] ?? null : scopeFor(principal.role, permission);
     if (!scope) throw new ApiError('forbidden', `role "${principal.role}" lacks "${permission}"`, 'not_permitted');
     return { principal, permission, scope };
   }

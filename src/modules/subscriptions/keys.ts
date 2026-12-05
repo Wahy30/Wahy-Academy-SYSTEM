@@ -1,3 +1,4 @@
+import { REASON_TEXT } from '../../shared/reason-text';
 // مفاتيح وحدة subscriptions — ثابتة في الكود، والأسماء المعروضة من settings (labels.<catalog>.<key>).
 // ممنوع منطق على الاسم العربي. مفتاح جديد = سطر هنا ويتراجع.
 
@@ -20,7 +21,7 @@ export const PACKAGE_LABELS: Record<string, string> = Object.fromEntries(
 
 export const SUBSCRIPTION_STATUS_KEYS = ['active', 'paused', 'stopped'] as const;
 export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUS_KEYS)[number];
-export const SUBSCRIPTION_STATUS_LABELS: Record<SubscriptionStatus, string> = { active: 'نشط', paused: 'موقوف مؤقتًا', stopped: 'وقف' };
+export const SUBSCRIPTION_STATUS_LABELS: Record<SubscriptionStatus, string> = { active: 'نشط', paused: 'موقوف مؤقتًا', stopped: 'موقوف' };
 
 export const LESSON_STATUS_KEYS = ['scheduled', 'held', 'student_absent', 'teacher_absent', 'cancelled', 'rescheduled'] as const;
 export type LessonStatus = (typeof LESSON_STATUS_KEYS)[number];
@@ -61,7 +62,8 @@ export const STOP_REASON_LABELS: Record<StopReason, string> = {
 
 /** ملاحظة اختيارية على الإيقاف/الإيقاف المؤقت/حل التضارب — نص حر شخصي (privacy.ts)، بحد أقصى. */
 export const NOTE_MAX = 500;
-export const PHONE_NOTE_MESSAGE = 'ماينفعش تكتب رقم تليفون في الملاحظة.';
+// E-7: نفس نص القاموس بالظبط — التحذير الفوري أثناء الكتابة لازم يقول الخطوة زي رسالة السيرفر.
+export const PHONE_NOTE_MESSAGE = REASON_TEXT.phone_in_note;
 /** رقم تليفون في ملاحظة: 8 أرقام متتالية أو أكتر بعد شيل المسافات والشرطات والنقط والأقواس و+، بأرقام لاتينية أو عربية هندية أو فارسية. التواريخ بصيغة YYYY-MM-DD مستثناة. الأسماء مش بتتكشف. */
 export function hasPhoneLike(v: string): boolean {
   const latin = v.replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660)).replace(/[\u06F0-\u06F9]/g, (c) => String(c.charCodeAt(0) - 0x06F0));

@@ -16,6 +16,8 @@ export const CONFIG_REGISTRY=[
   {key:'finance.future_skew_minutes',group:'finance',type:'int',min:0,max:5,default:5,sensitive:true,approval:true,class:2,decision:'Q10'},
   {key:'finance.backdate_days_sales',group:'finance',type:'int',min:0,max:30,default:7,sensitive:true,approval:true,class:2,decision:'Q10'},
   {key:'finance.max_allocations',group:'finance',type:'int',min:1,max:50,default:10,sensitive:true,approval:false,class:2,decision:'Q31'},
+  /** قرار أحمد 5 ديسمبر 2026 (منطق أودو): تاريخ الاستحقاق = تاريخ الفاتورة + شروط الدفع بالأيام. صفر = دفع فوري. */
+  {key:'finance.payment_terms_days',group:'finance',type:'int',min:0,max:120,default:0,sensitive:true,approval:false,class:2,decision:'Q48'},
   {key:'payment.request_reminder_hours',group:'payment',type:'int',min:1,max:168,default:24,sensitive:true,approval:true,class:2,decision:'Q15'},
   {key:'payment.request_escalation_days',group:'payment',type:'int',min:1,max:30,default:3,sensitive:true,approval:true,class:2,decision:'Q15'},
   {key:'payment.request_late_review_days',group:'payment',type:'int',min:1,max:90,default:7,sensitive:true,approval:true,class:2,decision:'Q15'},

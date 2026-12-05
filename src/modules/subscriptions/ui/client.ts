@@ -56,10 +56,12 @@ export async function listSubscriptions(me:Me,q:SubscriptionQuery,signal:AbortSi
   if(!readSubscriptions(me))throw denied();
   if(!validSubscriptionQuery(q))throw invalid();
   const p=new URLSearchParams({limit:String(q.limit)});for(const k of ['status','teacher_id','child_id','family_id','pause_reservation_state'] as const)if(q[k])p.set(k,q[k]);
-  const rows=array(await api<unknown>('GET','/subscriptions?'+p,undefined,signal),'subscriptions').map(v=>parseSubscription(v,me));
+  const body=await api<{subscriptions?:unknown[];total?:unknown}>('GET','/subscriptions?'+p,undefined,signal);
+  const rows=array(body,'subscriptions').map(v=>parseSubscription(v,me));
+  const total=typeof body.total==='number'?body.total:undefined;
   if(!unique(rows))throw malformed();
   // family_id is canonicalized by server; do not discard a canonical replacement.
-  return {rows:orderedSubscriptions(rows.filter(r=>(!q.status||r.status===q.status)&&(!q.teacher_id||r.teacher_id===q.teacher_id)&&(!q.child_id||r.child_id===q.child_id)&&(!q.pause_reservation_state||r.status==='paused'&&r.pause_reservation_state===q.pause_reservation_state))),limitReached:rows.length>=q.limit};
+  return {rows:orderedSubscriptions(rows.filter(r=>(!q.status||r.status===q.status)&&(!q.teacher_id||r.teacher_id===q.teacher_id)&&(!q.child_id||r.child_id===q.child_id)&&(!q.pause_reservation_state||r.status==='paused'&&r.pause_reservation_state===q.pause_reservation_state))),limitReached:rows.length>=q.limit,...(total===undefined?{}:{total})};
 }
 export async function getSubscription(me:Me,id:string,signal:AbortSignal):Promise<Subscription>{
   if(!readSubscriptions(me))throw denied();
@@ -80,9 +82,11 @@ export async function listLessons(me:Me,q:LessonQuery,own:Teacher|null,signal:Ab
   if(q.teacher_id&&!inLessonScope(me,{teacher_id:q.teacher_id},own))throw denied();
   const p=new URLSearchParams({from:q.from,to:q.to,limit:String(q.limit)});for(const k of ['status','teacher_id','subscription_id'] as const)if(q[k])p.set(k,q[k]);
   if(after)p.set('after',after.starts_at+'|'+after.id);
-  const rows=array(await api<unknown>('GET','/lessons?'+p,undefined,signal),'lessons').map(parseLesson);
+  const body=await api<{lessons?:unknown[];total?:unknown}>('GET','/lessons?'+p,undefined,signal);
+  const rows=array(body,'lessons').map(parseLesson);
+  const total=typeof body.total==='number'?body.total:undefined;
   if(!unique(rows))throw malformed();
-  return {rows:orderedLessons(rows.filter(r=>inLessonScope(me,r,own)&&(!q.teacher_id||q.teacher_id===r.teacher_id)&&(!q.status||q.status===r.status)&&(!q.subscription_id||q.subscription_id===r.subscription_id)&&r.cairo.date>=q.from&&r.cairo.date<q.to)),limitReached:rows.length>=q.limit,...(rows.length>=q.limit?{next:{starts_at:rows[rows.length-1]!.starts_at,id:rows[rows.length-1]!.id}}:{})};
+  return {rows:orderedLessons(rows.filter(r=>inLessonScope(me,r,own)&&(!q.teacher_id||q.teacher_id===r.teacher_id)&&(!q.status||q.status===r.status)&&(!q.subscription_id||q.subscription_id===r.subscription_id)&&r.cairo.date>=q.from&&r.cairo.date<q.to)),limitReached:rows.length>=q.limit,...(rows.length>=q.limit?{next:{starts_at:rows[rows.length-1]!.starts_at,id:rows[rows.length-1]!.id}}:{}),...(total===undefined?{}:{total})};
 }
 // The server scopes family detail; never keep the full family payload or contacts.
 export async function familyNames(me:Me,id:string,signal:AbortSignal):Promise<FamilyNames>{
@@ -157,7 +161,7 @@ export const LESSON_CONFLICTS:Readonly<Record<string,string>>=Object.fromEntries
   ["outside the teacher's availability",'الموعد برا مواعيد إتاحة المدرس. اختار ميعاد جوه أوقات التدريس المتاحة.'],
   ['lesson already started','الحصة بدأت بالفعل.'],
   ['lesson has not started yet','الحصة لسه ما بدأتش.'],
-  ['teacher is inactive or has no linked active teacher account','المدرس غير نشط أو مالوش حساب مدرس نشط مربوط.'],
+  ['teacher is inactive or has no linked active teacher account','المدرس مش نشط أو مالوش حساب مدرس نشط مربوط.'],
   ['subscription is stopped','الاشتراك موقوف نهائيًا ومينفعش يتعدل.'],
   ['family is being merged; retry','الأسرة بتتدمج دلوقتي. جرّب بعد شوية.'],
   ...['teacher','child'].flatMap(w=>BUSY_SETS.map(s=>[w+' is busy in this period ('+s+')',(w==='teacher'?'المدرس':'الطفل')+' مشغول في الموعد ده (عنده حصة أو تجربة أو جدول تاني).'])),
@@ -230,12 +234,14 @@ export const BOOKING_CONFLICTS:Readonly<Record<string,string>>=Object.fromEntrie
   ['schedule overlaps another subscription of this teacher','الموعد بيتعارض مع اشتراك تاني للمدرس ده.'],
   ['schedule overlaps another subscription of this child','الموعد بيتعارض مع اشتراك تاني للطفل ده.'],
   ['schedule overlaps an upcoming trial or lesson','الموعد بيتعارض مع تجربة أو حصة جاية.'],
-  ['teacher is inactive or has no linked active teacher account','المدرس غير نشط أو مالوش حساب مدرس نشط مربوط.'],
+  ['teacher is inactive or has no linked active teacher account','المدرس مش نشط أو مالوش حساب مدرس نشط مربوط.'],
   ['family is disqualified','الأسرة مستبعدة، مينفعش اشتراك جديد ليها.'],
   ['family was merged; reload','الأسرة اتدمجت في أسرة تانية. حدّث الصفحة.'],
   ['family was anonymized','الأسرة اتعمل لها إخفاء بيانات.'],
   ['family is being merged; retry','الأسرة بتتدمج دلوقتي. جرّب بعد شوية.'],
   ['subscription changed since you loaded it; reload','الاشتراك اتغير بعد ما فتحته. حدّث الصفحة.'],
+  // QA 5 ديسمبر: رفض سعة المدرس كان بياخد رسالة عامة ويقفل الفورم ويوقف قايمة سبب الاستثناء. السبب من السيرفر، والتصحيح في نفس الشاشة.
+  ['teacher_at_capacity','المدرس وصل لحد ساعاته الأسبوعية. اختار مدرس تاني، أو قلّل عدد الحصص، أو اكتب سبب استثناء السعة لو حسابك يسمح.'],
 ].flatMap(([k,v])=>[[k,v],[k+DST,v]]));
 export async function writeSubscription(me:Me,d:BookingDraft,f:BookingFamily,t:Teacher,p:Package,signal:AbortSignal,old?:Subscription,now=new Date()):Promise<BookingResult>{
   if(!canBookSubscription(me)||(old&&!canChangeSubscription(me,old)))throw denied();

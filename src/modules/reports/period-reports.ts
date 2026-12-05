@@ -36,9 +36,9 @@ async function authorize(ctx:Ctx) {
   requireAll(ctx.auth);
   const p=ctx.auth.principal;
   if(p.kind!=='user'||!['owner','admin','marketing'].includes(p.role)||scopeFor(p.role,'reports.read')!=='all')
-    throw new ApiError('forbidden','التقرير غير متاح لهذا الدور');
+    throw new ApiError('forbidden','التقرير ده مش متاح لدور حسابك. كلّم المالك لو محتاجه.');
   const user=await getUserRef(ctx.db,p.userId);
-  if(!user?.active||user.role!==p.role)throw new ApiError('forbidden','التقرير غير متاح لهذا الدور');
+  if(!user?.active||user.role!==p.role)throw new ApiError('forbidden','التقرير ده مش متاح لدور حسابك. كلّم المالك لو محتاجه.');
 }
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it

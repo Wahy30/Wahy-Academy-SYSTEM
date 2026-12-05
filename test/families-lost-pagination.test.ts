@@ -48,7 +48,7 @@ it('lost families rejects malformed cursors and invalid limits using the existin
   for(const cursor of ['', 'junk', id, token([at,id])+'=', token([at,id])+'\n', 'A'.repeat(129), b64url(new Uint8Array([255])),
     token([at,id,'extra']), token({at,id}), token([at]), token([false,id]), token([at,123]), token([at,'8'+'0'.repeat(25)]),
     token([at,'0'+'I'.repeat(25)]), token(['2026-02-30T00:00:00.000Z',id]), token(['2026-01-01',id]), token([null,id])+'!']) {
-    expect(await req('GET',path+'?cursor='+encodeURIComponent(cursor),'admin')).toMatchObject({status:400,json:{error:{code:'validation',message:'مؤشر الصفحة غير صالح'}}});
+    expect(await req('GET',path+'?cursor='+encodeURIComponent(cursor),'admin')).toMatchObject({status:400,json:{error:{code:'validation',message:'مؤشر الصفحة مش صالح. ارجع لأول القائمة وافتح الصفحة تاني.'}}});
   }
   for(const limit of ['0','-1','1.5','101','junk'])expect(await req('GET',path+'?limit='+limit,'admin')).toMatchObject({status:400,json:{error:{code:'validation'}}});
   expect(await req('GET',path+'?limit=100','admin')).toEqual({status:200,json:{families:[],next_cursor:null,total:0}});

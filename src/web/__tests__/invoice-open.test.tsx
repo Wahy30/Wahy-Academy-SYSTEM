@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { buildStoredInvoiceModel } from '../../modules/billing/ui/invoice/invoice-image';
 import { PACKAGE_LABELS } from '../../modules/subscriptions/keys';
 
-const base = { id: '01JABCDEFGHJKMNPQRSTVW1234', period_start: '2026-11-01', period_end: '2026-12-01', due_date: '2026-11-05', currency: 'USD' as const, subtotal: 10000, discount_total: 1000, total: 9000, family_name: 'أسرة محمد',
+const base = { id: '01JABCDEFGHJKMNPQRSTVW1234', period_start: '2026-11-01', period_end: '2026-12-01', due_date: '2026-11-05', currency: 'USD' as const, subtotal: 10000, discount_total: 1000, total: 9000, family_name: 'أسرة محمد', family_name_state: 'named',
   lines: [{ amount: 5000, discount_amount: 500, child_name: 'يوسف', package_key: 'm30_w2' }, { amount: 5000, discount_amount: 500, child_name: 'مريم', package_key: null }] };
 let host: HTMLDivElement, root: Root;
 afterEach(() => { act(() => root?.unmount()); host?.remove(); vi.restoreAllMocks(); vi.resetModules(); });
@@ -39,17 +39,17 @@ async function open(doc: unknown, canVoid = false, onEditDraft?: (familyId: stri
 }
 const btn = () => [...host.querySelectorAll('button')].find(b => b.textContent === 'حفظ / مشاركة الصورة') as HTMLButtonElement | undefined;
 it('past issued invoice: shows the image and enables save/share', { timeout: 15000 }, async () => {
-  await open({ invoice: { ...base, family_id: '01JFAMABCDEFGHJKMNPQRSTVWX', status: 'open' }, family_name: base.family_name, paid_amount: 0, credit_applied: 0, credit_note_reduction: 0, remaining: base.total, lines: base.lines.map(l => ({ ...l, subscription_id: 'S' })) });
+  await open({ invoice: { ...base, family_id: '01JFAMABCDEFGHJKMNPQRSTVWX', status: 'open' }, family_name: base.family_name, family_name_state: 'named', paid_amount: 0, credit_applied: 0, credit_note_reduction: 0, remaining: base.total, lines: base.lines.map(l => ({ ...l, subscription_id: 'S' })) });
   expect(btn()?.disabled).toBe(false);
   expect(host.querySelector('img[alt="معاينة صورة الفاتورة"]')).not.toBeNull();
 });
 it('issued invoice with unknown balance: export is blocked with a reason, never a zero balance', { timeout: 15000 }, async () => {
-  await open({ invoice: { ...base, family_id: '01JFAMABCDEFGHJKMNPQRSTVWX', status: 'open' }, family_name: base.family_name, paid_amount: null, remaining: null, lines: base.lines.map(l => ({ ...l, subscription_id: 'S' })) });
+  await open({ invoice: { ...base, family_id: '01JFAMABCDEFGHJKMNPQRSTVWX', status: 'open' }, family_name: base.family_name, family_name_state: 'named', paid_amount: null, remaining: null, lines: base.lines.map(l => ({ ...l, subscription_id: 'S' })) });
   expect(btn()?.disabled).toBe(true);
   expect(host.querySelector('img[alt="معاينة صورة الفاتورة"]')).toBeNull();
   expect(host.textContent).toContain('رصيد الفاتورة غير متاح');
 });
-const docWith = (status: string, paid: number) => ({ invoice: { ...base, family_id: '01JFAMABCDEFGHJKMNPQRSTVWX', status }, family_name: base.family_name, paid_amount: paid, credit_applied: 0, credit_note_reduction: 0, remaining: base.total - paid, lines: base.lines.map(l => ({ ...l, subscription_id: 'S' })) });
+const docWith = (status: string, paid: number) => ({ invoice: { ...base, family_id: '01JFAMABCDEFGHJKMNPQRSTVWX', status }, family_name: base.family_name, family_name_state: 'named', paid_amount: paid, credit_applied: 0, credit_note_reduction: 0, remaining: base.total - paid, lines: base.lines.map(l => ({ ...l, subscription_id: 'S' })) });
 it('image dialog: defaults to Arabic for Arabic staff (Gemini 126)', { timeout: 30000 }, async () => {
   await open(docWith('open', 0), true);
   const ar = [...host.querySelectorAll('button')].find(b => b.textContent === 'العربية') as HTMLButtonElement | undefined;

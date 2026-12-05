@@ -4,7 +4,7 @@ import { ApiError } from '../../contracts/api';
 import { CURRENCIES, type Currency } from '../../contracts/types';
 import { cairoToday, isIsoDate } from '../../shared/time';
 import { ulid } from '../../shared/ulid';
-import { FAMILY_AND_MERGED_SQL } from '../families/queries';
+import { FAMILY_AND_MERGED_SQL, familyNameStates } from '../families/queries';
 import { LIVE_FAMILY_SQL } from './queries';
 import { invalid, conflict, isId, sha256 } from './validation';
 import { requireScope, type Ctx } from './service';
@@ -142,8 +142,12 @@ async function stageInvoiceRows(ctx:Ctx,v:Input,key:string,hash:string,actorArgs
   }else if(!reference.startsWith(prefix))return conflict('invoice year must match its number','field_invalid_format');
   // الحجز بتحديث واحد جوه معاملة الإصدار: الإدخال بلا رقم ثم UPDATE يربط الرقم بالصف؛ الفهرس الفريد (journal, reference) ضمان صارم،
   // والمسار بيعيد المحاولة كلها عند تعارض الفهرس (finance-api confirmInvoiceDraftRoute).
-  ctx.tx.run("INSERT INTO invoices(id,family_id,reference,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,created_by,updated_at) VALUES(?1,?2,NULL,?3,?4,?5,?6,?7,?8,?9,'open',?10,?11,?10)",
-    [invoiceId,family,v.period_start,v.period_end,v.due_date,v.currency,v.subtotal,v.discount_total,v.total,at,actor],{entity:'invoices',entityId:invoiceId,action:'create',after:{family_id:family,period_start:v.period_start,period_end:v.period_end,due_date:v.due_date,currency:v.currency,subtotal:v.subtotal,discount_total:v.discount_total,total:v.total,status:'open'}});
+  // لقطة الاسم والحالة بتتكتب في نفس جملة الإصدار (قرار 5 ديسمبر): مستحيل يطلع اسم بلا حالة أو حالة بلا اسم،
+  // والمستند بعد كده بيقرا منها بس — مش من دليل الأسر الحيّ، فالدمج أو إعادة التسمية مش بيغيّروا مستند صادر.
+  const snap=(await familyNameStates(ctx.db,[family])).get(family);
+  if(!snap)throw new ApiError('validation','family not found');
+  ctx.tx.run("INSERT INTO invoices(id,family_id,reference,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,created_by,updated_at,family_name_snapshot,family_name_state_snapshot) VALUES(?1,?2,NULL,?3,?4,?5,?6,?7,?8,?9,'open',?10,?11,?10,?12,?13)",
+    [invoiceId,family,v.period_start,v.period_end,v.due_date,v.currency,v.subtotal,v.discount_total,v.total,at,actor,snap.name,snap.state],{entity:'invoices',entityId:invoiceId,action:'create',after:{family_id:family,period_start:v.period_start,period_end:v.period_end,due_date:v.due_date,currency:v.currency,subtotal:v.subtotal,discount_total:v.discount_total,total:v.total,status:'open'}});
   ctx.tx.run("UPDATE invoices SET journal='INV',reference=?2 WHERE id=?1 AND reference IS NULL",[invoiceId,reference],{entity:'invoices',entityId:invoiceId,action:'update',before:{reference:null},after:{reference}});
   for(const l of v.lines){
     const lineId=ulid();

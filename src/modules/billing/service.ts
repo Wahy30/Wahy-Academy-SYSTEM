@@ -165,8 +165,10 @@ export async function list(ctx:Ctx,kind:'invoices'|'payments',q:Record<string,st
  */
 export async function invoiceDocument(ctx:Ctx,id:string){
   requireScope(ctx.auth,'billing.read');
+  // المستند بيطلع لاسم أسرة: رمز خدمة مالوش هوية بشرية بيترفض قبل قراءة أي اسم (قرار 5 ديسمبر).
+  if(ctx.auth.principal.kind!=='user')throw new ApiError('forbidden','human account required');
   if(!isId(id))return invalid('invalid invoice id','field_invalid_format');
-  const inv=await ctx.db.prepare('SELECT id,family_id,reference,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at FROM invoices WHERE id=?1 AND deleted_at IS NULL').bind(id).first<{id:string;family_id:string;reference:string|null;period_start:string;period_end:string;due_date:string;currency:string;subtotal:number;discount_total:number;total:number;status:string;created_at:string}>();
+  const inv=await ctx.db.prepare('SELECT id,family_id,reference,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,family_name_snapshot,family_name_state_snapshot FROM invoices WHERE id=?1 AND deleted_at IS NULL').bind(id).first<{family_name_snapshot:string|null;family_name_state_snapshot:string|null;id:string;family_id:string;reference:string|null;period_start:string;period_end:string;due_date:string;currency:string;subtotal:number;discount_total:number;total:number;status:string;created_at:string}>();
   if(!inv){
     // مسودة: لسه متصدرتش، مفيش صورة. بنرجّع حالتها بس (من التاريخ، آخر نسخة).
     // family_id مع الحالة: دايالوج المسودة بيقدّم زر «فتح شاشة الإصدار» للأسرة صاحبة المسودة (طلب أحمد ٢:٢٠ ص)
@@ -177,7 +179,9 @@ export async function invoiceDocument(ctx:Ctx,id:string){
   const lines=(await ctx.db.prepare(`SELECT l.subscription_id AS subscription_id,l.amount AS amount,l.discount_amount AS discount_amount,c.name AS child_name,p.key AS package_key
     FROM invoice_lines l LEFT JOIN subscriptions s ON s.id=l.subscription_id LEFT JOIN children c ON c.id=s.child_id LEFT JOIN packages p ON p.id=s.package_id
     WHERE l.invoice_id=?1 AND l.deleted_at IS NULL ORDER BY l.created_at,l.id`).bind(id).all<{subscription_id:string;amount:number;discount_amount:number;child_name:string|null;package_key:string|null}>()).results;
-  const p=ctx.auth.principal,fams=p.kind==='user'?await familyNameStates(ctx.db,[inv.family_id]):new Map<string,{name:string|null;state:string}>();
+  // المستند بيقرا اللقطة اللي اتكتبت وقت الإصدار، مش دليل الأسر الحيّ (قرار 5 ديسمبر): الدمج وإعادة التسمية
+  // مش بيغيّروا مستند صادر. صف قديم من غير لقطة = «مش مثبت» ← المستند يقفل، وممنوع الرجوع للاسم الحيّ.
+  const p=ctx.auth.principal;
   // السداد من نفس استعلام القايمة (قراءة بس). النقدي منفصل عن الإشعارات الدائنة؛ المتبقي = الإجمالي - المسدد (null لو مش متاح، مش صفر).
   const st=await invoiceSettlement(ctx.db,id),settled=st&&st.allocated>=0&&st.allocated<=inv.total?st.allocated:null;
   // اسم الطفل نفس قاعدة اسم الأسرة: لأي مستخدم بشري معاه billing.read (المالك والإدارة والمحاسب)؛ رموز الخدمة ترجع null.
@@ -192,5 +196,5 @@ export async function invoiceDocument(ctx:Ctx,id:string){
   if(rr&&returnedOk===null)console.error('returned_as_credit out of range',JSON.stringify({invoice_id:id,returned:rr.n,allocated:rr.every}));
   // رقم الفاتورة المعروض: عمود مخزّن (0137) — المسودة البديلة وإعادة الإصدار بتوارث مرجع الأصلية، وكل الشاشات بتقرأ نفس القيمة (أحمد 6:54 م). مفيش اشتقاق من المعرف: null على فاتورة مرحّلة خطأ داتا يتسجّل (رِلي المنسق 7:35 م).
   if(inv.reference===null)console.error('posted invoice without stored reference',JSON.stringify({invoice_id:inv.id}));
-  return {invoice:inv,reference:inv.reference,void_reason:voidReason,returned_as_credit:returnedOk,lines:shown,family_name:fams.get(inv.family_id)?.name??null,family_name_state:fams.get(inv.family_id)?.state??(p.kind==='user'?'unknown':'restricted'),paid_amount:st&&st.cash>=0&&st.cash<=inv.total?st.cash:null,credit_applied:creditOk?st.creditApplied:null,credit_note_reduction:noteOk?st.creditNote:null,remaining:inv.status==='void'?0:settled===null?null:inv.total-settled};
+  return {invoice:inv,reference:inv.reference,void_reason:voidReason,returned_as_credit:returnedOk,lines:shown,family_name:inv.family_name_snapshot??null,family_name_state:inv.family_name_state_snapshot??null,paid_amount:st&&st.cash>=0&&st.cash<=inv.total?st.cash:null,credit_applied:creditOk?st.creditApplied:null,credit_note_reduction:noteOk?st.creditNote:null,remaining:inv.status==='void'?0:settled===null?null:inv.total-settled};
 }

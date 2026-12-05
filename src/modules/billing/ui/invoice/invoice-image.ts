@@ -55,7 +55,8 @@ export const FAMILY_NAME_UNAVAILABLE_NOTE = 'اسم الأسرة غير متاح
 const familyOr = (n: string | null | undefined, T: { hidden: string; fam: string }, state?: string | null) => {
   if (state === 'erased') return T.hidden;
   if (state === 'unnamed') return T.fam;
-  if (state === 'named' && n?.trim()) return n === '[REDACTED]' ? T.hidden : n.trim();
+  // 'backfilled' = صف اتعبّى وقت الترحيل (0057): اسمه بيتعرض عادي من غير أي لافتة، والعلامة للتدقيق بس.
+  if ((state === 'named' || state === 'backfilled') && n?.trim()) return n === '[REDACTED]' ? T.hidden : n.trim();
   throw new FamilyNameUnavailableError();
 };
 /** اسم الباقة بالإنجليزي من مفتاحها (m30_w2). مفتاح غريب ← مفيش اسم. */

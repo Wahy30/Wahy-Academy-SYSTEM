@@ -100,7 +100,10 @@ function ControlPanelPager({ pager }: { pager: NonNullable<PanelConfig['pager']>
     <button type="button" className="secondary control-panel-previous" aria-label={text.previous} disabled={!pager.canPrev}
       {...reasonAttrs(pager.prevReason ?? null, previousId)} onClick={pager.onPrev}><span aria-hidden="true" /></button>
     {/* QA 5 ديسمبر: النطاق كان بيتقلب في العربي لأن الرقمين و«من» في نص واحد باتجاه واحد. بنفصلهم بعناصر صريحة الترتيب. */}
-    <span className="wahy-odoo-range" dir="rtl"><bdi dir="ltr">{pager.from}-{pager.to}</bdi>{pager.total === undefined ? null : <> {text.rangeSeparator} <bdi dir="ltr">{pager.total}</bdi></>}</span>
+    {pager.total === 0
+      // مفيش نتائج: «0-0 من 0» بتقرا كأنها رقم غلط، فنقولها بالعربي الصريح (قاعدة تطابق الأرقام)
+      ? <span className="wahy-odoo-range" dir="rtl">{text.noResults}</span>
+      : <span className="wahy-odoo-range" dir="rtl"><bdi dir="ltr">{pager.from}-{pager.to}</bdi>{pager.total === undefined ? null : <> {text.rangeSeparator} <bdi dir="ltr">{pager.total}</bdi></>}</span>}
     <button type="button" className="secondary control-panel-next" aria-label={text.next} disabled={!pager.canNext}
       {...reasonAttrs(pager.nextReason ?? null, nextId)} onClick={pager.onNext}><span aria-hidden="true" /></button>
     {pager.note && <span className="wahy-odoo-pager-note">{pager.note}</span>}

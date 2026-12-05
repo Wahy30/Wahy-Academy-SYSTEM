@@ -19,7 +19,8 @@ describe('exchange rate screen', () => {
   });
   it('only owner and admin can open the page', () => {
     for (const r of ['owner', 'admin'] as const) expect(canOpenPage(me(r), 'exchangeRates')).toBe(true);
-    for (const r of ['sales', 'teacher', 'coordinator'] as const) expect(canOpenPage(me(r), 'exchangeRates')).toBe(false);
+    // QA المحاسب 5 ديسمبر: المحاسب عنده billing.read/recordPayment بس السيرفر بيرفضه على أسعار الصرف (Gate I) — الصفحة تختفي من المنيو بدل ما تظهر وتضرب 403.
+    for (const r of ['sales', 'teacher', 'coordinator', 'accountant'] as const) expect(canOpenPage(me(r), 'exchangeRates')).toBe(false);
   });
   it('lists rates for admin without a form, owner gets the form and saves with a key', async () => {
     const fetch = vi.fn(async (_u: string, init?: RequestInit) => init?.method === 'POST' ? json({ ...rate }) : json({ rates: [rate] })); vi.stubGlobal('fetch', fetch);

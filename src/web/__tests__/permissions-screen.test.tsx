@@ -1,5 +1,6 @@
-// شاشة صلاحيات الأدوار: كل خلية قايمة نطاق (افتراضي/ممنوع/الكل/صفوفه/الفريق/الساري فقط)،
-// والمسودة مبنية على الاستثناءات (overrides) مش على القيم الفعّالة، والحفظ بيبعت خريطة استثناءات الدور.
+// شاشة صلاحيات الأدوار (دمج 6 ديسمبر 2026): خلية = checkbox + نطاق + ⚠️ للمفتاح نصف-المقيد،
+// والقيمة المعروضة فعّالة (استثناء محفوظ لو موجود، وإلا افتراضي الدور)، و«افتراضي» بترجّع الخلية لوحدها.
+// المسودة مبنية على الاستثناءات (overrides) مش على القيم الفعّالة، والحفظ بيبعت خريطة استثناءات الدور.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -9,7 +10,12 @@ import { PanelHost } from '../shell/ControlPanel';
 let host: HTMLDivElement, root: Root;
 afterEach(() => { act(() => root?.unmount()); host?.remove(); vi.unstubAllGlobals(); });
 
-const view = {
+type TestView = {
+  roles: string[]; permissions: string[];
+  defaults: Record<string, Record<string, string>>; grants: Record<string, Record<string, string>>;
+  overrides: Record<string, unknown>; updated_at: string | null; updated_by: string | null;
+};
+const view: TestView = {
   roles: ['owner', 'sales'],
   permissions: ['families.read', 'billing.read'],
   defaults: { owner: { 'families.read': 'all', 'billing.read': 'all' }, sales: { 'families.read': 'own' } },
@@ -17,10 +23,10 @@ const view = {
   overrides: {} as Record<string, Record<string, string | null>>, updated_at: null, updated_by: null,
 };
 
-async function open(overrides: Record<string, Record<string, string | null>> = {}) {
+async function open(v: TestView = view, overrides: Record<string, Record<string, string | null>> = {}) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const calls: { url: string; body?: unknown }[] = [];
-  const payload = { ...view, overrides };
+  const payload = { ...v, overrides };
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     if (init?.method === 'PATCH') { calls.push({ url: String(url), body: init.body ? JSON.parse(String(init.body)) : undefined }); return new Response(JSON.stringify(payload), { status: 200, headers: { 'content-type': 'application/json' } }); }
     return new Response(JSON.stringify(payload), { status: 200, headers: { 'content-type': 'application/json' } });
@@ -33,29 +39,28 @@ async function open(overrides: Record<string, Record<string, string | null>> = {
   return calls;
 }
 
-const cell = (label: string) => host.querySelector<HTMLSelectElement>('select[aria-label="' + label + '"]')!;
+const box = (label: string) => host.querySelector<HTMLInputElement>('input[aria-label="' + label + '"]')!;
+const scopeSel = (permLabel: string, roleLabel: string) => host.querySelector<HTMLSelectElement>('select[aria-label="نطاق ' + permLabel + ' لـ' + roleLabel + '"]');
 const saveBtn = () => [...host.querySelectorAll('button')].find(b => b.textContent?.startsWith('حفظ التغييرات')) as HTMLButtonElement;
-const change = async (label: string, value: string) => {
-  await act(async () => {
-    const el = cell(label);
-    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(el, value);
-    el.dispatchEvent(new Event('change', { bubbles: true }));
-  });
-};
+// «افتراضي» لكل خلية: جوّه الخانة نفسها جنب الـcheckbox.
+const defaultLink = (label: string) => box(label).closest('td')!.querySelector<HTMLButtonElement>('button.perm-cell-default');
 
-it('الافتراضي من المصفوفة: المالك كله «افتراضي»، والمبيعات على الأسر «صفوفه»', { timeout: 20000 }, async () => {
+it('الافتراضي من المصفوفة: الخلية معلّمة والنطاق الافتراضي ظاهر، والافتراضي الممنوع مش معلّم', { timeout: 20000 }, async () => {
   await open();
-  expect(cell('المالك — قراءة الأسر').value).toBe('default');
-  expect(cell('المالك — قراءة الأسر').selectedOptions[0]!.textContent).toContain('افتراضي (الكل)');
-  // الافتراضي الممنوع بيقول «افتراضي (ممنوع)» مش «صح»
-  expect(cell('المبيعات — قراءة الفواتير').value).toBe('default');
-  expect(cell('المبيعات — قراءة الفواتير').selectedOptions[0]!.textContent).toContain('افتراضي (ممنوع)');
-  expect(cell('المبيعات — قراءة الأسر').selectedOptions[0]!.textContent).toContain('افتراضي (صفوفه)');
+  expect(box('المالك — قراءة الأسر').checked).toBe(true);
+  expect(scopeSel('قراءة الأسر', 'المالك')!.value).toBe('all');
+  // المبيعات على الأسر «صفوفه» افتراضيًا
+  expect(box('المبيعات — قراءة الأسر').checked).toBe(true);
+  expect(scopeSel('قراءة الأسر', 'المبيعات')!.value).toBe('own');
+  // الافتراضي الممنوع: مش معلّم، مفيش نطاق، ومفيش «افتراضي» لأن مفيش استثناء
+  expect(box('المبيعات — قراءة الفواتير').checked).toBe(false);
+  expect(scopeSel('قراءة الفواتير', 'المبيعات')).toBeNull();
+  expect(defaultLink('المبيعات — قراءة الفواتير')).toBeNull();
 });
 
-it('اختيار «ممنوع» بيتحفظ كـnull على صف الدور الصح', { timeout: 20000 }, async () => {
+it('إلغاء علامة الخلية بيتحفظ كمنع صريح (null) على صف الدور الصح', { timeout: 20000 }, async () => {
   const calls = await open();
-  await change('المالك — قراءة الفواتير', 'deny');
+  await act(async () => { box('المالك — قراءة الفواتير').click(); });
   expect(host.textContent).toContain('فيه تعديلات مش متحفظة');
   expect(saveBtn().disabled).toBe(false);
   await act(async () => { saveBtn().click(); });
@@ -73,13 +78,88 @@ it('السيرفر مطابق للأصل: مفيش تعديلات والحفظ �
 });
 
 // عيب جيميناي (5 ديسمبر): المنع المحفوظ لازم يبان في الخانة — الشاشة كانت بتقرأ الافتراضي فتوريها شغالة.
-it('المنع المحفوظ (override = null) بيبان «ممنوع» مش «افتراضي»', { timeout: 20000 }, async () => {
-  await open({ owner: { 'families.read': null } });
-  expect(cell('المالك — قراءة الأسر').value).toBe('deny');
+// وقرار 6 ديسمبر: الرجوع للافتراضي بيتاح لخلية واحدة من غير ما يرجّع الدور كله.
+it('المنع المحفوظ (override = null): الخلية مش معلّمة، و«افتراضي» بترجّعها لوحدها وتختفي', { timeout: 20000 }, async () => {
+  const calls = await open(view, { owner: { 'families.read': null } });
+  expect(box('المالك — قراءة الأسر').checked).toBe(false);
   expect(host.textContent).not.toContain('فيه تعديلات مش متحفظة');
-  // ورجوعها للافتراضي بيمسح المفتاح ويبعت خريطة فاضية
-  await change('المالك — قراءة الأسر', 'default');
-  const calls = (await Promise.resolve([])) as unknown[];
-  expect(calls).toHaveLength(0);
+  const link = defaultLink('المالك — قراءة الأسر')!;
+  expect(link.textContent).toBe('افتراضي');
+  await act(async () => { link.click(); });
+  // رجعت لافتراضي الدور: معلّمة، النطاق «الكل»، والرابط اختفى — من غير ما الدور كله يترجّع
+  expect(box('المالك — قراءة الأسر').checked).toBe(true);
+  expect(scopeSel('قراءة الأسر', 'المالك')!.value).toBe('all');
+  expect(defaultLink('المالك — قراءة الأسر')).toBeNull();
+  expect(box('المالك — قراءة الفواتير').checked).toBe(true);
   expect(saveBtn().disabled).toBe(false);
+  await act(async () => { saveBtn().click(); });
+  await act(async () => { await new Promise(r => setTimeout(r, 30)); });
+  expect(calls).toHaveLength(1);
+  expect(calls[0]!.body).toEqual({ grants: {} });
+});
+
+it('نطاق مختلف محفوظ: «افتراضي» بترجّع النطاق الافتراضي بتاع الدور', { timeout: 20000 }, async () => {
+  await open(view, { sales: { 'families.read': 'all' } });
+  expect(scopeSel('قراءة الأسر', 'المبيعات')!.value).toBe('all');
+  expect(scopeSel('قراءة الأسر', 'المالك')).not.toBeNull();
+  expect(defaultLink('المالك — قراءة الأسر')).toBeNull();
+  await act(async () => { defaultLink('المبيعات — قراءة الأسر')!.click(); });
+  expect(scopeSel('قراءة الأسر', 'المبيعات')!.value).toBe('own');
+  expect(defaultLink('المبيعات — قراءة الأسر')).toBeNull();
+});
+
+it('المفاتيح المقفولة بسياسة سيرفر ثابتة: معطّلة لكل الأدوار حتى المالك، وسطر باين بمين قافلها', { timeout: 20000 }, async () => {
+  await open({
+    ...view,
+    permissions: ['billing.voidInvoice'],
+    defaults: { owner: { 'billing.voidInvoice': 'all' }, sales: {} },
+    grants: { owner: { 'billing.voidInvoice': 'all' }, sales: {} },
+  });
+  const ownerBox = box('المالك — إلغاء فاتورة صادرة');
+  expect(ownerBox.checked).toBe(true);
+  expect(ownerBox.disabled).toBe(true);
+  expect(box('المبيعات — إلغاء فاتورة صادرة').disabled).toBe(true);
+  expect(host.querySelector<HTMLSelectElement>('select[aria-label="نطاق إلغاء فاتورة صادرة لـالمالك"]')?.disabled).toBe(true);
+  // المقفول كليًا مفيهوش أيقونة «أثر جزئي» — القفل هو الإشارة
+  expect(host.querySelector('.perm-cell-warn')).toBeNull();
+  expect(host.textContent).toContain('مقفولة');
+  expect(host.textContent).toContain('للمالك والإدارة بس');
+});
+
+it('مفاتيح بلا أثر فعلي: مش بتظهر كصلاحيات قابلة للتعديل، وسطر معلومات بيشرحها بالمفتاح', { timeout: 20000 }, async () => {
+  await open({
+    ...view,
+    permissions: ['families.read', 'billing.periodClose', 'export.aggregate'],
+    defaults: { owner: { 'families.read': 'all', 'billing.periodClose': 'all', 'export.aggregate': 'all' }, sales: { 'families.read': 'own' } },
+    grants: { owner: { 'families.read': 'all', 'billing.periodClose': 'all', 'export.aggregate': 'all' }, sales: { 'families.read': 'own' } },
+  });
+  expect(host.querySelector('input[aria-label="المالك — إقفال الفترات"]')).toBeNull();
+  expect(host.querySelector('input[aria-label="المالك — تصدير الأرقام المجمعة"]')).toBeNull();
+  expect(host.textContent).toContain('ملهاش أثر فعلي');
+  expect(host.textContent).toContain('billing.periodClose');
+  expect(host.textContent).toContain('export.aggregate');
+  expect(box('المالك — قراءة الأسر').checked).toBe(true);
+});
+
+it('مفاتيح نصف-مقيدة: الخلية قابلة للتعديل بس سطر التحذير باين بإيه اللي بيمشي وإيه اللي مقفول', { timeout: 20000 }, async () => {
+  await open({
+    ...view,
+    permissions: ['settings.manage'],
+    defaults: { owner: { 'settings.manage': 'all' }, sales: {} },
+    grants: { owner: { 'settings.manage': 'all' }, sales: {} },
+  });
+  expect(box('المالك — إعدادات النظام').disabled).toBe(false);
+  expect(box('المبيعات — إعدادات النظام').disabled).toBe(false);
+  expect(host.textContent).toContain('أثر جزئي');
+  // السطر في الرأس قصير، والتفصيل الكامل (إيه اللي بيمشي وإيه اللي مقفول) محفوظ في الـtitle
+  const warnLine = host.querySelector('.perm-warn')!;
+  expect(warnLine.getAttribute('title')).toContain('بيمشي بالمنح');
+  expect(warnLine.getAttribute('title')).toContain('لسه مقفول بالسيرفر');
+  // الإشارة في مكان القرار نفسه: ⚠️ صغيرة جوه الخلية جنب الـcheckbox لكل دور، بـaria-label واضح
+  const icons = host.querySelectorAll('td .perm-cell-warn[aria-label="جزء من الصلاحية لسه مقفول بالسيرفر"]');
+  expect(icons.length).toBe(7);
+  const ownerCell = box('المالك — إعدادات النظام').closest('td')!;
+  expect(ownerCell.querySelector('.perm-cell-warn')).not.toBeNull();
+  await act(async () => { box('المبيعات — إعدادات النظام').click(); });
+  expect(box('المبيعات — إعدادات النظام').checked).toBe(true);
 });

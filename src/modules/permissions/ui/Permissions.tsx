@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { useToolbar } from '../../../web/shell/ControlPanel';
-import { PERMISSION_AREA, PERMISSION_LABELS, PERMISSIONS, ROLE_GRANTS, type Permission, type Scope } from '../../../contracts/permissions';
+import { PERMISSION_AREA, PERMISSION_LABELS, PERMISSIONS, PERMISSIONS_NO_EFFECT, PERMISSION_LOCKS, PERMISSION_WARNINGS, ROLE_GRANTS, type Permission, type Scope } from '../../../contracts/permissions';
 import { ROLES, type Role } from '../../../contracts/types';
 import './permissions.css';
 
@@ -99,8 +99,10 @@ export function Permissions({ me }: { me: Me }) {
   if (error) return <p role="alert" className="billing-notice">{error}</p>;
   if (!view || !current) return <p role="status">جارٍ تحميل الصلاحيات…</p>;
 
-  const areas = [...new Set(view.permissions.map(p => PERMISSION_AREA[p] ?? 'أخرى'))];
-  const visible = view.permissions.filter(p => {
+  const noEffect = view.permissions.filter(p => PERMISSIONS_NO_EFFECT.includes(p));
+  const shown = view.permissions.filter(p => !PERMISSIONS_NO_EFFECT.includes(p));
+  const areas = [...new Set(shown.map(p => PERMISSION_AREA[p] ?? 'أخرى'))];
+  const visible = shown.filter(p => {
     const q = query.trim().toLowerCase();
     const hit = !q || PERMISSION_LABELS[p].toLowerCase().includes(q) || p.toLowerCase().includes(q);
     const byRole = !role || !!current[role]?.[p] || !!view.defaults[role]?.[p];
@@ -119,7 +121,7 @@ export function Permissions({ me }: { me: Me }) {
         <h3>{area}</h3>
         <div className="table-scroll">
           <table className="perm-table">
-            <thead><tr><th className="perm-role-col">الدور</th>{perms.map(p => <th key={p} title={p}><span className="perm-name">{PERMISSION_LABELS[p]}</span><code>{p}</code></th>)}</tr></thead>
+            <thead><tr><th className="perm-role-col">الدور</th>{perms.map(p => <th key={p} title={p}><span className="perm-name">{PERMISSION_LABELS[p]}</span><code>{p}</code>{PERMISSION_LOCKS[p] && <span className="perm-lock" role="note">{'🔒 مقفولة: ' + PERMISSION_LOCKS[p]}</span>}{!PERMISSION_LOCKS[p] && PERMISSION_WARNINGS[p] && <span className="perm-lock perm-warn" role="note" title={PERMISSION_WARNINGS[p]}>⚠️ أثر جزئي: جزء من الصلاحية دي لسه مقفول بالسيرفر</span>}</th>)}</tr></thead>
             <tbody>{roles.map(r => {
               const isDefault = sameEff(current[r] ?? {}, view.defaults[r] ?? {}, view.defaults[r] ?? {});
               // زرار «إعادة تعيين» بيظهر لما يكون فيه استثناء محفوظ للدور، حتى لو قيمته زي الافتراضي.
@@ -131,18 +133,23 @@ export function Permissions({ me }: { me: Me }) {
                   {canEdit && hasOverride && <button type="button" className="link perm-reset" disabled={busy} onClick={() => resetRole(r)}>إعادة تعيين للافتراضي</button>}
                 </th>
                 {perms.map(p => {
+                  // الأساس نسخة كودكس (checkbox + النطاق + ⚠️ للمفتاح نصف-المقيد)، والقيمة المعروضة فعّالة
+                  // (override لو موجود، وإلا افتراضي الدور) — عشان الخلية ما توريش «شغالة» لمفتاح ممنوع صريح.
                   const def = view.defaults[r]?.[p] ?? null, scope = eff(current[r] ?? {}, view.defaults[r] ?? {}, p);
-                  const changed = scope !== def;
-                  // الحالة اللي في المسودة: غايب = افتراضي، null = ممنوع، غير كده = نطاق.
-                  const row = current[r] ?? {};
-                  const state = p in row ? (row[p] ?? 'deny') : 'default';
+                  const changed = scope !== def, locked = !!PERMISSION_LOCKS[p], partial = !locked && !!PERMISSION_WARNINGS[p];
+                  // «افتراضي» بتظهر لما الخلية عليها استثناء محفوظ (زي زر الدور)، حتى لو قيمته زي الافتراضي،
+                  // عشان تقدر ترجّع خلية واحدة من غير ما ترجّع الدور كله.
+                  const hasCellOverride = p in (current[r] ?? {});
                   return <td key={p} className={changed ? 'perm-cell changed' : 'perm-cell'}>
-                    <select aria-label={ROLE_LABEL[r] + ' — ' + PERMISSION_LABELS[p]} value={state} disabled={!canEdit || busy}
-                      onChange={e => { const v = e.target.value; setCell(r, p, v === 'default' ? undefined : v === 'deny' ? null : v as Scope); }}>
-                      <option value="default">افتراضي{def ? ' (' + SCOPE_LABEL[def] + ')' : ' (ممنوع)'}</option>
-                      <option value="deny">ممنوع</option>
+                    <label className="perm-check">
+                      <input type="checkbox" checked={!!scope} disabled={!canEdit || busy || locked} aria-label={ROLE_LABEL[r] + ' — ' + PERMISSION_LABELS[p]}
+                        onChange={e => setCell(r, p, e.target.checked ? (def ?? 'all') : null)} />
+                    </label>
+                    {partial && <span className="perm-cell-warn" role="img" aria-label="جزء من الصلاحية لسه مقفول بالسيرفر" title="جزء من الصلاحية لسه مقفول بالسيرفر">⚠️</span>}
+                    {scope && <select aria-label={'نطاق ' + PERMISSION_LABELS[p] + ' لـ' + ROLE_LABEL[r]} value={scope} disabled={!canEdit || busy || locked} onChange={e => setCell(r, p, e.target.value as Scope)}>
                       {SCOPES.map(s => <option key={s} value={s}>{SCOPE_LABEL[s]}</option>)}
-                    </select>
+                    </select>}
+                    {canEdit && hasCellOverride && !locked && <button type="button" className="link perm-cell-default" disabled={busy} onClick={() => setCell(r, p, undefined)}>افتراضي</button>}
                   </td>;
                 })}
               </tr>;
@@ -151,6 +158,7 @@ export function Permissions({ me }: { me: Me }) {
         </div>
       </section>;
     })}
+    {noEffect.length > 0 && <p className="hint perm-noeffect" role="note">مفاتيح معلنة في العقد بس ملهاش أثر فعلي لحد دلوقتي، السيرفر مش بيقرأها على أي مسار، فمش بتتعرض كصلاحيات: {noEffect.map(p => PERMISSION_LABELS[p] + ' (' + p + ')').join('، ')}.</p>}
     <p className="hint">الافتراضي هو مصفوفة الكود نفسها؛ «معدّل» معناه إن الدور ده مختلف عن الافتراضي، و«إعادة تعيين للافتراضي» بترجّعه للمصفوفة الأصلية. الحفظ بيطبّق على الـAPI مش على الواجهة بس.{view.updated_at ? ' آخر تعديل: ' + new Date(view.updated_at).toLocaleString('ar-EG') : ''}</p>
   </div>;
 }

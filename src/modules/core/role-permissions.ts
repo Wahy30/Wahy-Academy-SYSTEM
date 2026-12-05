@@ -2,7 +2,7 @@
 // وأي تعديل من الشاشة بيتخزن كاستثناءات على المصفوفة دي في جدول settings (مفتاح واحد، JSON).
 // الصلاحيات الفعلية بتتطبق في authorize() على كل طلب، والـ /auth/me بيرجّع الفعلي مش الافتراضي.
 import { ApiError, type Principal } from '../../contracts/api';
-import { isPermission, PERMISSIONS, ROLE_GRANTS, type Permission, type Scope } from '../../contracts/permissions';
+import { isPermission, PERMISSIONS, PERMISSION_LOCKS, ROLE_GRANTS, type Permission, type Scope } from '../../contracts/permissions';
 import type { RouteHandler } from '../../contracts/module';
 import { ROLES, type Role } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
@@ -98,6 +98,21 @@ export function ownerLockoutError(role: Role, grants: Record<string, Scope | nul
   return null;
 }
 
+/**
+ * مفاتيح PERMISSION_LOCKS مقفولة بسياسة دور ثابتة في السيرفر أضيق من المصفوفة، فأي تعديل عليها من الشاشة
+ * ملوش أثر — عشان كده بيترفض صراحة (حتى من المالك) برسالة واضحة وكود permission_locked بدل 403 صامت.
+ */
+export function assertNoLockedKeys(grants: Record<string, Scope | null>): void {
+  const locked = Object.keys(grants).filter((k): k is Permission => isPermission(k) && !!PERMISSION_LOCKS[k]);
+  if (locked.length) {
+    throw new ApiError(
+      'forbidden',
+      'مفاتيح مقفولة بسياسة ثابتة في السيرفر وتعديلها من الشاشة ملوش أثر: ' + locked.map(k => k + ' (' + PERMISSION_LOCKS[k] + ')').join('، '),
+      'permission_locked',
+    );
+  }
+}
+
 /** GET /api/permissions/roles — المصفوفة الافتراضية والفعّالة لكل دور. */
 export const rolePermissionsGet: RouteHandler = async c => {
   ownerOnly(c.var.principal);
@@ -126,6 +141,7 @@ export const rolePermissionsPut: RouteHandler = async c => {
   }
   const lockout = ownerLockoutError(role, clean);
   if (lockout) throw lockout;
+  assertNoLockedKeys(clean);
   const before = await readOverrides(c.env.DB);
   const after: Overrides = { ...before, [role]: clean };
   const at = new Date().toISOString(), tx = c.var.tx;

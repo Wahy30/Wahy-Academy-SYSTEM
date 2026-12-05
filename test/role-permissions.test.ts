@@ -1,8 +1,10 @@
 // شاشة صلاحيات الأدوار (أحمد 6 ديسمبر 2026): الافتراضي من المصفوفة، والتعديل بيتطبق على authorize() نفسها.
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../src/contracts/api';
-import { ROLE_GRANTS } from '../src/contracts/permissions';
-import { effectiveGrants, ownerLockoutError } from '../src/modules/core/role-permissions';
+// الدمج (6 ديسمبر 2026): الحارسين الاتنين شغالين مع بعض — قفل المالك (ownerLockoutError) ومنع المفاتيح
+// المقفولة بالسيرفر (assertNoLockedKeys). كل واحد بيحمي قاعدة مختلفة، فمفيش واحد بديل عن التاني.
+import { PERMISSION_LOCKS, ROLE_GRANTS, type Permission, type Scope } from '../src/contracts/permissions';
+import { assertNoLockedKeys, effectiveGrants, ownerLockoutError } from '../src/modules/core/role-permissions';
 import { authorize } from '../src/worker/rbac';
 
 const owner = { kind: 'user' as const, userId: 'u_owner', role: 'owner' as const };
@@ -49,5 +51,27 @@ describe('حارس المالك — مايقفلش الشاشة على نفسه'
     expect(ownerLockoutError('owner', { 'families.read': 'all' })).toBeNull();
     expect(ownerLockoutError('admin', { 'families.read': null })).toBeNull();
     expect(ownerLockoutError('accountant', { 'users.manage': null })).toBeNull();
+  });
+});
+
+describe('صلاحيات الأدوار — المفاتيح المقفولة بسياسة سيرفر ثابتة', () => {
+  // قبل الإنفاذ كان أي PATCH بيعدي ويتحفظ من غير أثر؛ بعده كل مفتاح مقفول بيترفض برسالة واضحة وكود permission_locked.
+  it('كل مفتاح في PERMISSION_LOCKS بيترفض — منح أو منع — حتى من المالك', () => {
+    const keys = Object.keys(PERMISSION_LOCKS) as Permission[];
+    expect(keys.sort()).toEqual(['billing.voidInvoice', 'export.full', 'imports.manage', 'imports.oldChats.manage', 'tasks.write']);
+    for (const k of keys) {
+      for (const value of ['all', null] as const) {
+        let err: ApiError | null = null;
+        try { assertNoLockedKeys({ [k]: value } as Record<string, Scope | null>); } catch (e) { err = e as ApiError; }
+        expect(err, k).toBeInstanceOf(ApiError);
+        expect(err!.reasonCode, k).toBe('permission_locked');
+        expect(err!.message, k).toContain(k);
+      }
+    }
+  });
+
+  it('المفاتيح العادية بتعدي، والمختلط بيترفض على قد المقفول فيه', () => {
+    expect(() => assertNoLockedKeys({ 'billing.read': 'own', 'families.read': null })).not.toThrow();
+    expect(() => assertNoLockedKeys({ 'billing.read': 'own', 'export.full': 'all' })).toThrow(ApiError);
   });
 });

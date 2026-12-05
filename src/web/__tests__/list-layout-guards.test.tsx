@@ -52,11 +52,28 @@ it('على 1024–1279 خلية «الأسرة / الفاتورة» بتلف ع�
   const styles = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
   const i = styles.indexOf('@media (min-width: 1024px) and (max-width: 1279px) {');
   expect(i).toBeGreaterThan(-1);
-  const block = styles.slice(i, styles.indexOf('}', styles.indexOf('.billing-cell > *', i)) + 1);
+  const block = styles.slice(i, styles.indexOf('\n}', i));
   expect(block).toMatch(/\.lv-end[^{]*\{\s*width:\s*8rem/);
   expect(block).toMatch(/nth-child\(5\)[^{]*\{\s*width:\s*6\.5rem/);
   expect(block).toMatch(/\.billing-cell \{[^}]*flex-direction:\s*column/);
-  expect(block).toMatch(/\.billing-cell > \* \{[^}]*text-overflow:\s*ellipsis/);
+});
+it('رأس الجدول الثابت بيلتصق بـ0 جوه حاويته، مش بإزاحة ثابتة تحت شريط الصفحة (QA 5 ديسمبر)', () => {
+  const styles = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
+  const i = styles.indexOf('.screen-table-scroll thead th,');
+  expect(i).toBeGreaterThan(-1);
+  const block = styles.slice(i, styles.indexOf('}', i) + 1);
+  expect(block).toMatch(/inset-block-start:\s*0/);
+  expect(block).not.toMatch(/inset-block-start:\s*calc/);
+  const lv = styles.indexOf('.lv-table thead th { position: sticky;');
+  expect(styles.slice(lv, styles.indexOf('}', lv))).toMatch(/top:\s*0/);
+});
+it('اسم الأسرة الطويل بيتقص بنقاط على كل المقاسات من 1024 وطلع', () => {
+  const styles = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
+  const rule = '.billing-cell > * { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }';
+  expect(styles.split(rule)).toHaveLength(2);
+  const at = styles.indexOf(rule), wide = styles.lastIndexOf('@media (min-width: 1024px) {', at);
+  expect(wide).toBeGreaterThan(-1);
+  expect(styles.slice(wide, at)).not.toContain('@media (min-width: 1024px) and (max-width: 1279px)');
 });
 it('«تصدير CSV» أول زرار في شريط التحكم (أقصى اليمين في RTL) فبيبان عند الراحة', () => {
   const source = readFileSync(new NodeURL('../ControlPanel.tsx', import.meta.url), 'utf8');

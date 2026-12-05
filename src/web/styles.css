@@ -652,6 +652,9 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
   .billing-screen .list-view .lv-table .lv-num { width: 2.8rem; min-width: 2.8rem; }
   .billing-screen .list-view .lv-table th.lv-end, .billing-screen .list-view .lv-table td.lv-end { width: 9rem; }
   .billing-screen .list-view .lv-table thead th:nth-child(5) { width: 7.5rem; }
+  /* عيب QA 5 ديسمبر: الاسم الطويل كان بيتقص clip على 1280+ وبينقّط على 1024 — النقاط بقت على كل المقاسات. */
+  .billing-screen .list-view .lv-table .billing-cell { min-width: 0; }
+  .billing-screen .list-view .lv-table .billing-cell > * { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 /* عيب QA 1024: عمود «الأسرة / الفاتورة» بقى ضيّق فـ«إرجاع لمسودة» بيركب على رقم الفاتورة.
    الحل: العمود بياخد نصيب أكبر (أعمدة الفلوس والتاريخ أضيق)، وخلية الأسرة بتلف على سطرين جوه نفسها
@@ -660,10 +663,9 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
   .billing-screen .list-view .lv-table th.lv-end, .billing-screen .list-view .lv-table td.lv-end { width: 8rem; }
   .billing-screen .list-view .lv-table thead th:nth-child(5) { width: 6.5rem; }
   .billing-screen .list-view .lv-table .billing-cell { display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; min-width: 0; }
-  .billing-screen .list-view .lv-table .billing-cell > * { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 .lv-table { width: 100%; border-collapse: collapse; font-size: var(--list-font); }
-.lv-table thead th { position: sticky; top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); z-index: 2; height: var(--list-head-h); padding: 0 .5rem; background: var(--surface-2); border-bottom: 1px solid var(--border); color: var(--muted); font-weight: 700; font-size: .78rem; text-align: start; white-space: nowrap; }
+.lv-table thead th { position: sticky; top: 0; z-index: 2; height: var(--list-head-h); padding: 0 .5rem; background: var(--surface-2); border-bottom: 1px solid var(--border); color: var(--muted); font-weight: 700; font-size: .78rem; text-align: start; white-space: nowrap; }
 .lv-table tbody td { height: var(--list-row-h); padding: 0 .5rem; border-bottom: 1px solid var(--border); vertical-align: middle; }
 .lv-table tbody tr:hover { background: var(--brand-soft); }
 .lv-table tbody tr.lv-clickable { cursor: pointer; }
@@ -861,7 +863,10 @@ main table.lv-table { overflow: visible; }
   .list-view thead th,
   .followup-desktop th {
     position: sticky;
-    inset-block-start: calc(var(--shell-bar-h) + var(--cp-h, 71px));
+    /* QA 5 ديسمبر (دليل الستيدج): الحاوية اللي فيها الجدول هي الـscrollport، فأي إزاحة ثابتة (99px) بتنزّل
+       الرأس فوق الصفوف وبتغطيها. الرأس بيلتصق بـ0 جوه حاويته؛ والحماية من شريط الصفحة تبقى scroll-padding
+       على حاوية الصفحة، مش إزاحة جوه الجدول. */
+    inset-block-start: 0;
     z-index: 3;
     background: var(--surface-2);
   }

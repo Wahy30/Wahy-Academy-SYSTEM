@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, errorText, type Me } from '../../../../web/api';
 import { formatDate, formatInstant } from '../../../../web/format';
 import { Money, UnavailableInline, noInvoiceReference, settlementLabels } from '../parts';
-import { returnToDraft, validId } from '../client';
+import { returnToDraft, validId, draftIssueFailure } from '../client';
+import { CONFIRM_CONFLICTS } from './client';
 import { parseMinor } from '../money';
 import { PACKAGE_LABELS } from '../../../subscriptions/keys';
 import { actorDisplayName, describeEvent } from '../LedgerAudit';
@@ -81,7 +82,8 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
       {data && doc && <div className="invoice-actionbar">
         {isDraft && onEditDraft && doc && btn('edit_draft', 'تعديل المسودة', () => onEditDraft(doc.family_id, (data as { draft: DraftDoc }).draft.id), 'primary-action')}
         {isDraft && btn('confirm_draft', 'إصدار الفاتورة', () => void act(async () => {
-          const r = await api<{ invoice_id?: unknown }>('POST', '/billing/invoice-drafts/' + (data as { draft: DraftDoc }).draft.id + '/confirm', {});
+          // نفس نصوص تعارض الإصدار اللي المعالج بيستخدمها: تعارض الفترة بيقول السبب الحقيقي مش «السجل ده موجود قبل كده».
+          const r = await api<{ invoice_id?: unknown }>('POST', '/billing/invoice-drafts/' + (data as { draft: DraftDoc }).draft.id + '/confirm', {}, undefined, CONFIRM_CONFLICTS).catch((e: unknown) => { throw draftIssueFailure(e); });
           const newId = typeof r?.invoice_id === 'string' ? r.invoice_id : null;
           if (newId && validId(newId) && onIssued) { leaving.current = true; onIssued(newId); }
           return r;

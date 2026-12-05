@@ -3,6 +3,11 @@ import { permissionScope, can } from '../../../web/access';
 import { api, HttpError, type Me } from '../../../web/api';
 export type InvoiceStatus='open'|'partial'|'paid'|'void';
 export type RequestStatus='pending'|'confirmed'|'rejected';
+// QA 5 ديسمبر: إصدار مسودة من صفحتها كان بيوريّ «السجل ده موجود قبل كده» أو تعارض مبهم. الرسالة لازم تقول السبب الحقيقي.
+export const DRAFT_NOT_ISSUABLE='الفاتورة متصدرتش: المسودة مش قابلة للإصدار دلوقتي — غالبًا اتستبدلت بتصحيح أو اتلغت، أو فيه فاتورة تانية للأسرة في نفس الفترة. راجع قايمة المسودات والفواتير الصادرة قبل المحاولة تاني.';
+export function draftIssueFailure(e:unknown):unknown{
+  return e instanceof HttpError&&e.status===409&&e.code==='conflict'&&!e.safeConflictMessage?new HttpError(409,'conflict',undefined,DRAFT_NOT_ISSUABLE):e;
+}
 export interface Invoice {id:string;family_id:string;period_start:string;period_end:string;due_date:string;currency:Currency;total:number;status:InvoiceStatus;family_name?:string|null;family_name_state?:string|null;paid_amount?:number|null;settled?:number|null;allocated?:number|null;remaining?:number|null;reference?:string|null;origin_invoice_id?:string|null;was_returned?:boolean;replacement_reference?:string|null}
 export interface Payment {id:string;family_id:string;reference?:string|null;kind:'payment'|'refund';amount:number;currency:Currency;paid_at:string;family_name?:string|null;family_name_state?:string|null}
 export interface Allocation {invoice_id:string;amount:number;/** رقم الفاتورة المقروء — المعرّف الداخلي مبيظهرش للموظف. */invoice_reference?:string|null}

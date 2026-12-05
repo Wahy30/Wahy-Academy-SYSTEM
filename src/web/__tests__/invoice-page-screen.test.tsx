@@ -81,6 +81,37 @@ it('إصدار المسودة من صفحة المسودة ينقل لمعرّف
   expect(issuedIds).toEqual([NEW_ID]);
 });
 
+// QA 5 ديسمبر: تعارض إصدار المسودة من صفحتها لازم يقول السبب الحقيقي، مش «السجل ده موجود قبل كده» ولا تعارض مبهم.
+it('إصدار مسودة فترة متداخلة يقول إن فيه فاتورة للأسرة في نفس الفترة', { timeout: 20000 }, async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (String(url).includes('/confirm') && init?.method === 'POST') return new Response(JSON.stringify({ error: { code: 'conflict', message: 'invoice period already issued' } }), { status: 409, headers: { 'content-type': 'application/json' } });
+    return new Response(JSON.stringify({ draft: { id: '01M8ZKTKX8X225JVQSEYE2SSG0', family_id: FAM, reference: 'INV/2026/00138', period_start: '2026-11-01', period_end: '2026-12-01', due_date: '2026-11-05', currency: 'USD', subtotal: 1000, discount_total: 0, total: 1000, status: 'draft', family_name: 'أسرة محمد', lines: [], returned: false }, actions: { confirm_draft: { visible: true, allowed: true }, cancel_draft: { visible: true, allowed: true }, note: { visible: false } }, balances: null, payments: null, credit_notes: null, chatter: [], notes: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
+  }));
+  const { InvoicePageScreen } = await import('../../modules/billing/ui/invoice/InvoicePageScreen');
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  await act(async () => root.render(<InvoicePageScreen me={{ user: { id: 'u_owner', name: 'المالك', username: 'o', role: 'owner', totp_enabled: true, mfa_required: true }, permissions: ['billing.read', 'billing.voidInvoice', 'billing.recordPayment', 'billing.notes', 'billing.readLedger'] } as never} id="01M8ZKTKX8X225JVQSEYE2SSG0" onClose={() => {}} onIssued={() => {}} />));
+  await act(async () => { for (let i = 0; i < 6; i += 1) await Promise.resolve(); });
+  await act(async () => { button('إصدار الفاتورة')!.click(); for (let i = 0; i < 6; i += 1) await Promise.resolve(); });
+  expect(host.textContent).toContain('توجد فاتورة للأسرة في فترة متداخلة');
+  expect(host.textContent).not.toContain('السجل ده موجود قبل كده');
+});
+
+it('إصدار مسودة اتستبدلت بتصحيح يقول إن المسودة مش قابلة للإصدار', { timeout: 20000 }, async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (String(url).includes('/confirm') && init?.method === 'POST') return new Response(JSON.stringify({ error: { code: 'conflict', message: 'invoice issuance unavailable' } }), { status: 409, headers: { 'content-type': 'application/json' } });
+    return new Response(JSON.stringify({ draft: { id: '01M8ZFFZMHF3Z712Y4NQZQ07JR', family_id: FAM, reference: 'INV/2026/00166', period_start: '2026-11-01', period_end: '2026-12-01', due_date: '2026-11-05', currency: 'USD', subtotal: 1000, discount_total: 0, total: 1000, status: 'draft', family_name: 'أسرة محمد', lines: [], returned: false }, actions: { confirm_draft: { visible: true, allowed: true }, cancel_draft: { visible: true, allowed: true }, note: { visible: false } }, balances: null, payments: null, credit_notes: null, chatter: [], notes: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
+  }));
+  const { InvoicePageScreen } = await import('../../modules/billing/ui/invoice/InvoicePageScreen');
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  await act(async () => root.render(<InvoicePageScreen me={{ user: { id: 'u_owner', name: 'المالك', username: 'o', role: 'owner', totp_enabled: true, mfa_required: true }, permissions: ['billing.read', 'billing.voidInvoice', 'billing.recordPayment', 'billing.notes', 'billing.readLedger'] } as never} id="01M8ZFFZMHF3Z712Y4NQZQ07JR" onClose={() => {}} onIssued={() => {}} />));
+  await act(async () => { for (let i = 0; i < 6; i += 1) await Promise.resolve(); });
+  await act(async () => { button('إصدار الفاتورة')!.click(); for (let i = 0; i < 6; i += 1) await Promise.resolve(); });
+  expect(host.textContent).toContain('المسودة مش قابلة للإصدار');
+  expect(host.textContent).not.toContain('النظام مش بيحدد سبب التعارض بدقة');
+});
+
 it('المعالجات جوه الصفحة: استخدام رصيد الأسرة وإضافة إشعار دائن والقيود', { timeout: 20000 }, async () => {
   const page = issued({
     actions: { apply_credit: { visible: true, allowed: true }, credit_note: { visible: true, allowed: true }, ledger: { visible: true, allowed: true }, note: { visible: false } },

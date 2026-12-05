@@ -1,7 +1,11 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { URL as NodeURL } from 'node:url';
 import { ControlPanel } from '../shell/ControlPanel';
+
+const stylesCss = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
 
 // بند 3 (شكل أودو 19): مسار القسم/القائمة/السجل، مبدّل عرض قائمة/كانبان/نموذج بالأيقونات،
 // وشرائح الفلاتر النشطة جوه خانة البحث نفسها بدل سطر منفصل تحتها.
@@ -67,5 +71,20 @@ describe('control panel — Odoo 19 shape', () => {
       view: { mode: 'list', available: ['list'], onChange: () => {} },
     }} />));
     expect(host.querySelector('.cp-views')).toBeNull();
+  });
+
+  // ملاحظة أحمد 5 ديسمبر: كان العنوان والـplaceholder الاتنين ظاهرين فوق بعض في خانة البحث.
+  it('shows one visible line in the search box: the placeholder, with the label kept for screen readers', async () => {
+    await act(async () => root.render(<ControlPanel page="billing" args={{}} onNavigate={() => {}} cfg={{
+      search: { label: 'بحث برقم الفاتورة', value: '', onChange: () => {}, placeholder: 'ابحث برقم الفاتورة...' },
+    }} />));
+    const search = host.querySelector('.cp-search-field .cp-search')!;
+    const label = search.querySelector('.cp-search-label')!;
+    expect(label.textContent).toBe('بحث برقم الفاتورة');
+    // العنوان عنصر مخفي بصريًا (مش نص حر جوه اللابل)، فاللي بيتقرا هو الـplaceholder بس
+    expect(search.firstElementChild).toBe(label);
+    expect((search.querySelector('input[type=search]') as HTMLInputElement).placeholder).toBe('ابحث برقم الفاتورة...');
+    // نفس القاعدة اللي بتخفي العنوان في باقي الشاشات
+    expect(stylesCss).toMatch(/\.cp-search-label \{[^}]*position: absolute[^}]*clip-path: inset\(50%\)/);
   });
 });

@@ -87,13 +87,15 @@ export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
       </div>
     </details>}
   </>;
+  const hasSearch = !!cfg.search || !!cfg.facets?.length;
   const pager = cfg.pager && <ControlPanelPager pager={cfg.pager} />;
 
   return <section className="wahy-odoo-panel" aria-label={text.region} ref={innerRef}>
     <div ref={host} />
     {slots ? <>
       {createPortal(actions, slots.actions)}
-      {createPortal(search, slots.search)}
+      {/* شاشة السجل مالهاش بحث ولا شرائح: من غير السطر ده كان بيتطبع إطار فاضي رفيع تحت الرأس. */}
+      {hasSearch && createPortal(search, slots.search)}
       {createPortal(pager, slots.pager)}
     </> : failed ? <div className="control-panel-fallback">
       {actions}{search}{pager}

@@ -14,10 +14,15 @@ import { FamilyContacts } from './FamilyContacts';
 import { FamilyChildren } from './FamilyChildren';
 import { FamilyQualification } from './FamilyQualification';
 import { FamilyPhase2 } from './FamilyPhase2';
+import { recordPanel, useToolbar } from '../../../web/shell/ControlPanel';
 import { changeFamily, editFamily, getFamily, readFamilies, seePhones, versioned, PRIORITY_LABELS, type Change, type FamilyLabels } from './client';
 
 export function FamilyDetail({me,id,labels,onBack,onOpenInvoice}:{me:Me;id:string;labels:FamilyLabels;onBack:()=>void;onOpenInvoice?:(invoiceId:string)=>void}){
   const {resource,reload}=useResource(readFamilies(me)?id:null,s=>getFamily(me,id,s));
+  // شريط التحكم على بطاقة الأسرة: المسار «الأسر › اسم الأسرة»، والمبدّل بيبدأ على «نموذج» و«قائمة» بترجّع للقايمة.
+  // التسمية اسم الأسرة الحقيقي (والأسرة من غير اسم بتتسمى «أسرة بدون اسم» زي باقي الشاشات).
+  const familyName = resource.status==='ready' ? (resource.data.family.parent_name ?? 'أسرة بدون اسم') : null;
+  useToolbar(recordPanel(familyName, onBack), JSON.stringify([resource.status, familyName]));
   const formRef=useRef<HTMLDivElement>(null);
   const mutation=useMutation(),[editing,setEditing]=useState(false),[notice,setNotice]=useState<string|null>(null),[reviewing,setReviewing]=useState(false);
   useEffect(()=>{if(!editing)return;const el=formRef.current;if(!el)return;el.scrollIntoView?.({block:'start',behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});el.querySelector<HTMLElement>('input,select,textarea')?.focus({preventScroll:true});},[editing]);

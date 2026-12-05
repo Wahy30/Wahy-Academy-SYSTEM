@@ -36,6 +36,19 @@ export type PanelConfig = {
   view?: { mode: ViewMode; available?: ViewMode[]; onChange: (m: ViewMode) => void };
 };
 
+/**
+ * شريط شاشة السجل (الفاتورة المفتوحة / بطاقة الأسرة): المسار بياخد اسم السجل الحقيقي، والمبدّل بيبدأ على
+ * «نموذج» ومعه «قائمة» بترجّع للقايمة — نفس اللي بيعمله أودو لما تفتح سجل.
+ * التسمية null معناها إن السجل لسه بيحمّل: بنسيب الشريط من غير مسار سجل بدل ما نعرض معرّف خام.
+ */
+export function recordPanel(label: string | null, onBackToList: () => void, options: { variant?: 'odoo' } = {}): PanelConfig {
+  return {
+    ...(options.variant ? { variant: options.variant } : {}),
+    ...(label ? { record: { label } } : {}),
+    view: { mode: 'form', available: ['form', 'list'], onChange: m => { if (m === 'list') onBackToList(); } },
+  };
+}
+
 type Store = { set: (c: PanelConfig | null) => void };
 const PanelCtx = createContext<Store | null>(null);
 

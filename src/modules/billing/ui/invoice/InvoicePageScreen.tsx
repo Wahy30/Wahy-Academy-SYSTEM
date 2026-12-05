@@ -11,6 +11,7 @@ import { periodShiftedText } from '../../../../shared/arabic';
 import { actorDisplayName, describeEvent } from '../LedgerAudit';
 import { OpenInvoice } from './OpenInvoice';
 import { Chatter, type ChatterExtra } from '../../../chatter/ui/Chatter';
+import { recordPanel, useToolbar } from '../../../../web/shell/ControlPanel';
 
 /**
  * صفحة الفاتورة (التصميم المقفول #18، مواصفة كودكس). كل الأرقام والأهلية من قراءة واحدة:
@@ -35,6 +36,9 @@ type PageData = (DraftDoc extends never ? never : { draft: DraftDoc } | IssuedDo
 
 // P10-تكملة: كاتب الملاحظة بالاسم؛ معرّف خام ممنوع.
 const noteAuthor = (c: { created_by_name?: string | null; created_by?: string }): string => c.created_by_name ?? (c.created_by ? 'مستخدم غير معروف' : 'النظام');
+// تسمية السجل في المسار: رقم الفاتورة الحقيقي زي ما هو من الخادم، أو «مسودة» للمسودة —
+// مفيش أرقام فواتير مشتقة، ومفيش معرّف خام في المسار.
+export const invoiceRecordLabel = (isDraft: boolean, reference: string | null): string => isDraft ? 'مسودة' : (reference ?? noInvoiceReference);
 const DRAFT_LABELS: Record<string, string> = { draft: 'مسودة', returned: 'رجعت لمسودة', confirmed: 'صادرة', cancelled: 'ملغاة', voided: 'ملغاة', superseded: 'مستبدلة' };
 const note = (v: number | null | undefined, currency: 'USD' | 'EGP') => (typeof v === 'number' ? <Money amount={v} currency={currency} /> : <UnavailableInline />);
 
@@ -71,6 +75,10 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   const family = data && 'draft' in data ? data.draft.family_name : data?.family_name ?? null;
   const lines = useMemo(() => (isDraft ? (data as { draft: DraftDoc } | null)?.draft.lines : (data as IssuedDoc | null)?.lines) ?? [], [data, isDraft]);
   const actions = data?.actions ?? {};
+  // شريط التحكم على شاشة السجل (بند 3، 5 ديسمبر): المسار «الحسابات › فواتير الأسر › رقم الفاتورة»، والمبدّل
+  // بيبدأ على «نموذج» و«قائمة» بترجّع للقايمة.
+  const recordLabel = !data ? null : invoiceRecordLabel(isDraft, ref0);
+  useToolbar(recordPanel(recordLabel, onClose, { variant: 'odoo' }), 'record:' + recordLabel);
   // الشاتر الموحد: نفس الخط الزمني اللي كان بيتعرض (سجل المراجعة + الملاحظات القديمة) بيتدمج مع صفوف الشاتر.
   // QA 5 ديسمبر: تاريخ الفاتورة منفصل عن تاريخ الترحيل (قرار الأغلبية 5) — الاتنين بيتعرضوا في بيانات المستند.
   const invoiceDate = (doc as { invoice_date?: string | null } | null)?.invoice_date ?? null;

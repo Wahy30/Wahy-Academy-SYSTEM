@@ -212,8 +212,11 @@ expect(host.textContent).not.toContain(moneyText(0,'USD'));expect(host.textConte
     const fetch=fake(),p:DraftInput={family_id:family,period_start:'2026-11-01',period_end:'2026-12-01',due_date:'2026-12-01',currency:'USD',discount:{mode:'amount',value:0},lines:[{subscription_id:first,currency:'USD',amount:4800,discount:{mode:'amount',value:0}}]};vi.stubGlobal('fetch',fetch);
     await expect(saveDraft(actor('admin'),p,capPolicy,'bad',new AbortController().signal)).rejects.toMatchObject({status:400});expect(fetch).not.toHaveBeenCalled();
   });
-  it('does not issue on inconsistent server draft facts',async()=>{
-    const fetch=await prepared(fake({badDraft:true}));await click('حفظ كمسودة');expect(host.querySelector('.invoice-unavailable')).not.toBeNull();expect(button('تأكيد وإصدار')).toBeUndefined();expect(posts(fetch)).toHaveLength(1);
+  // منطق أودو (قرار أحمد 5 ديسمبر): المستند اللي فيه تعارض بيتفتح بقيمه المحفوظة وبيتنبّه — مش شاشة «الخدمة مش متاحة».
+  it('opens a draft whose stored facts differ from the client recomputation, with a visible notice',async()=>{
+    const fetch=await prepared(fake({badDraft:true}));await click('حفظ كمسودة');expect(host.querySelector('.invoice-unavailable')).toBeNull();
+    expect(host.textContent).toContain('قيم المسودة المحفوظة مختلفة عن إعادة الحساب الحالية');
+    expect(posts(fetch)).toHaveLength(1);
   });
   it.each([403,404])('shows unavailable for a missing or denied write route (%s)',async status=>{
     const fetch=await prepared(fake({writeStatus:status}));await click('حفظ كمسودة');expect(host.querySelector('.invoice-unavailable')).not.toBeNull();expect(button('حفظ كمسودة').disabled).toBe(true);expect(posts(fetch)).toHaveLength(1);

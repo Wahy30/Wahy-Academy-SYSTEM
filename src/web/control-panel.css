@@ -164,8 +164,13 @@
     gap: .55rem;
   }
   .wahy-odoo-panel .o_control_panel_navigation { justify-content: space-between; }
+  /* QA 390: البوب أب كان بياخد عرض زر «الفلاتر» نفسه (71px) فالشيبس تطلع بره الشاشة على الشمال.
+     العرض بقى من الشاشة مش من الزرار، والمرساة على حرف الـdetails عشان ما يتزحلقش بره. */
   .wahy-odoo-panel .control-panel-filter-options {
-    inset-inline: 0;
+    inset-inline-start: auto;
+    inset-inline-end: 0;
+    inline-size: min(22rem, calc(100vw - 1.5rem));
+    max-inline-size: calc(100vw - 1.5rem);
     min-inline-size: 0;
     max-height: min(60dvh, 24rem);
     overflow: auto;

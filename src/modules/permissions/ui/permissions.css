@@ -14,3 +14,5 @@
 .perm-cell select { font-size: .68rem; padding: 0 .2rem; min-height: 24px; }
 .perm-changed { display: inline-block; margin-inline-start: .3rem; font-size: .62rem; font-weight: 700; color: var(--brand); }
 .perm-reset { display: block; font-size: .66rem; }
+.perm-lock { display: block; font-size: .62rem; font-weight: 400; color: var(--muted); white-space: normal; line-height: 1.4; margin-top: .15rem; max-width: 12rem; }
+.perm-noeffect { margin: 0; }

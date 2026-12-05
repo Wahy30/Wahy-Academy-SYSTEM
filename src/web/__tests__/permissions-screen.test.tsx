@@ -8,7 +8,12 @@ import { PanelHost } from '../shell/ControlPanel';
 let host: HTMLDivElement, root: Root;
 afterEach(() => { act(() => root?.unmount()); host?.remove(); vi.unstubAllGlobals(); });
 
-const view = {
+type TestView = {
+  roles: string[]; permissions: string[];
+  defaults: Record<string, Record<string, string>>; grants: Record<string, Record<string, string>>;
+  overrides: Record<string, unknown>; updated_at: string | null; updated_by: string | null;
+};
+const view: TestView = {
   roles: ['owner', 'sales'],
   permissions: ['families.read', 'billing.read'],
   defaults: { owner: { 'families.read': 'all', 'billing.read': 'all' }, sales: { 'families.read': 'own' } },
@@ -16,12 +21,13 @@ const view = {
   overrides: {}, updated_at: null, updated_by: null,
 };
 
-async function open(patch = vi.fn(async () => new Response(JSON.stringify(view), { status: 200, headers: { 'content-type': 'application/json' } }))) {
+async function open(v: TestView = view, patch?: () => Promise<Response>) {
+  const respond = patch ?? (async () => new Response(JSON.stringify(v), { status: 200, headers: { 'content-type': 'application/json' } }));
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const calls: { url: string; body?: unknown }[] = [];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-    if (init?.method === 'PATCH') { calls.push({ url: String(url), body: init.body ? JSON.parse(String(init.body)) : undefined }); return patch(); }
-    return new Response(JSON.stringify(view), { status: 200, headers: { 'content-type': 'application/json' } });
+    if (init?.method === 'PATCH') { calls.push({ url: String(url), body: init.body ? JSON.parse(String(init.body)) : undefined }); return respond(); }
+    return new Response(JSON.stringify(v), { status: 200, headers: { 'content-type': 'application/json' } });
   }));
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
   await act(async () => root.render(<PanelHost page="permissions" args={{}} onNavigate={() => {}}>
@@ -54,4 +60,35 @@ it('المنع بيتحفظ كفرق عن الافتراضي (null) وبس', { t
   expect(calls).toHaveLength(1);
   expect(calls[0]!.url).toContain('/permissions/roles/owner');
   expect(calls[0]!.body).toEqual({ grants: { 'billing.read': null } });
+});
+
+it('المفاتيح المقفولة بسياسة سيرفر ثابتة: معطّلة لكل الأدوار حتى المالك، وسطر باين بمين قافلها', { timeout: 20000 }, async () => {
+  await open({
+    ...view,
+    permissions: ['billing.voidInvoice'],
+    defaults: { owner: { 'billing.voidInvoice': 'all' }, sales: {} },
+    grants: { owner: { 'billing.voidInvoice': 'all' }, sales: {} },
+  });
+  const ownerBox = box('المالك — إلغاء فاتورة صادرة');
+  expect(ownerBox.checked).toBe(true);
+  expect(ownerBox.disabled).toBe(true);
+  expect(box('المبيعات — إلغاء فاتورة صادرة').disabled).toBe(true);
+  expect(host.querySelector<HTMLSelectElement>('select[aria-label="نطاق إلغاء فاتورة صادرة لـالمالك"]')?.disabled).toBe(true);
+  expect(host.textContent).toContain('مقفولة');
+  expect(host.textContent).toContain('للمالك والإدارة بس');
+});
+
+it('مفاتيح بلا أثر فعلي: مش بتظهر كصلاحيات قابلة للتعديل، وسطر معلومات بيشرحها بالمفتاح', { timeout: 20000 }, async () => {
+  await open({
+    ...view,
+    permissions: ['families.read', 'billing.periodClose', 'export.aggregate'],
+    defaults: { owner: { 'families.read': 'all', 'billing.periodClose': 'all', 'export.aggregate': 'all' }, sales: { 'families.read': 'own' } },
+    grants: { owner: { 'families.read': 'all', 'billing.periodClose': 'all', 'export.aggregate': 'all' }, sales: { 'families.read': 'own' } },
+  });
+  expect(host.querySelector('input[aria-label="المالك — إقفال الفترات"]')).toBeNull();
+  expect(host.querySelector('input[aria-label="المالك — تصدير الأرقام المجمعة"]')).toBeNull();
+  expect(host.textContent).toContain('ملهاش أثر فعلي');
+  expect(host.textContent).toContain('billing.periodClose');
+  expect(host.textContent).toContain('export.aggregate');
+  expect(box('المالك — قراءة الأسر').checked).toBe(true);
 });

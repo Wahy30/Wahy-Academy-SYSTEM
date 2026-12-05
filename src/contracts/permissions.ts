@@ -325,6 +325,25 @@ export const PERMISSION_AREA: Record<Permission, string> = {
 
 export const permissionLabel = (p: Permission): string => PERMISSION_LABELS[p] ?? p;
 
+/**
+ * مفاتيح مقفولة بسياسة ثابتة في السيرفر (تدقيق 6 ديسمبر): كل مسار حقيقي تحت المفتاح بيفحص الدور
+ * فحص ثابت أضيق من المصفوفة، فأي تعديل من شاشة الصلاحيات ملوش أثر عليها. الشاشة بتعرضها مقفولة
+ * وممنوع تعديلها، والسطر بيقول مين اللي قافلها. القفل ده توثيق للسيرفر زي ما هو، مش قرار جديد.
+ */
+export const PERMISSION_LOCKS: Partial<Record<Permission, string>> = {
+  'tasks.write': 'الكتابة للمالك والإدارة بس، بفحص ثابت في السيرفر (requireWrite)',
+  'imports.manage': 'الاستيراد للمالك والإدارة بس، بفحص ثابت في السيرفر (importUser)',
+  'imports.oldChats.manage': 'الأرشيف القديم للمالك بس، بفحص ثابت في السيرفر (ownerId)',
+  'billing.voidInvoice': 'الإلغاء والإرجاع للمالك والإدارة بس، ببوابة مالية ثابتة (Gate V)',
+  'export.full': 'التصدير الكامل للمالك والإدارة بس، ببوابة مالية ثابتة (Gate X)',
+};
+
+/**
+ * مفاتيح معلنة في العقد بس السيرفر مش بيقرأها على أي مسار فعلي (تدقيق 6 ديسمبر: 49 مدخل، 47 مقروء فعلًا).
+ * الشاشة مش بتعرضهم كصلاحيات قابلة للتعديل؛ بيظهروا في سطر معلومات بس لحد ما يتقرر مصيرهم.
+ */
+export const PERMISSIONS_NO_EFFECT: readonly Permission[] = ['billing.periodClose', 'export.aggregate'];
+
 /** النطاق الممنوح للدور، أو null لو ممنوع. */
 export function scopeFor(role: Role, permission: Permission): Scope | null {
   return ROLE_GRANTS[role][permission] ?? null;

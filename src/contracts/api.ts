@@ -52,7 +52,7 @@ export const API_ERROR_REASONS = [
   'period_locked', 'period_changed', 'period_needs_reconciliation', 'period_has_draft_journals',
   'record_changed', 'duplicate_record', 'insufficient_balance', 'amount_exceeds_due', 'allocation_total_mismatch', 'allocation_exceeds_payment', 'paid_at_format', 'paid_at_future', 'refund_feature_disabled', 'refund_approval_unavailable', 'payment_already_allocated', 'refund_needs_credit_note', 'refund_credit_unavailable', 'ledger_source_switched_off', 'posting_date_invalid', 'invalid_state', 'price_missing', 'teacher_unavailable', 'family_disqualified', 'child_booking_conflict', 'report_already_sent', 'last_owner', 'paylink_state', 'totp_state', 'backup_state',
   // 403 — صلاحية واعتماد مزدوج
-  'not_permitted', 'maker_checker', 'recorder_cannot_reverse',
+  'not_permitted', 'maker_checker', 'recorder_cannot_reverse', 'permission_locked',
   // 401/409/429 — رابط دخول بوابة الأهل (كل سبب برسالته، مش «الرابط منتهي» لكل حاجة)
   'link_invalid', 'link_expired', 'link_used', 'link_superseded', 'too_many_attempts',
   // 400 — تحقق

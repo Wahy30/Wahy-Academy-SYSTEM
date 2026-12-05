@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { useToolbar } from '../../../web/shell/ControlPanel';
-import { PERMISSION_AREA, PERMISSION_LABELS, PERMISSIONS, PERMISSIONS_NO_EFFECT, PERMISSION_LOCKS, ROLE_GRANTS, type Permission, type Scope } from '../../../contracts/permissions';
+import { PERMISSION_AREA, PERMISSION_LABELS, PERMISSIONS, PERMISSIONS_NO_EFFECT, PERMISSION_LOCKS, PERMISSION_WARNINGS, ROLE_GRANTS, type Permission, type Scope } from '../../../contracts/permissions';
 import { ROLES, type Role } from '../../../contracts/types';
 import './permissions.css';
 
@@ -114,7 +114,7 @@ export function Permissions({ me }: { me: Me }) {
         <h3>{area}</h3>
         <div className="table-scroll">
           <table className="perm-table">
-            <thead><tr><th className="perm-role-col">الدور</th>{perms.map(p => <th key={p} title={p}><span className="perm-name">{PERMISSION_LABELS[p]}</span><code>{p}</code>{PERMISSION_LOCKS[p] && <span className="perm-lock" role="note">{'🔒 مقفولة: ' + PERMISSION_LOCKS[p]}</span>}</th>)}</tr></thead>
+            <thead><tr><th className="perm-role-col">الدور</th>{perms.map(p => <th key={p} title={p}><span className="perm-name">{PERMISSION_LABELS[p]}</span><code>{p}</code>{PERMISSION_LOCKS[p] && <span className="perm-lock" role="note">{'🔒 مقفولة: ' + PERMISSION_LOCKS[p]}</span>}{!PERMISSION_LOCKS[p] && PERMISSION_WARNINGS[p] && <span className="perm-lock perm-warn" role="note">{'⚠️ أثر جزئي: ' + PERMISSION_WARNINGS[p]}</span>}</th>)}</tr></thead>
             <tbody>{roles.map(r => {
               const isDefault = same(current[r] ?? {}, view.defaults[r] ?? {});
               return <tr key={r}>

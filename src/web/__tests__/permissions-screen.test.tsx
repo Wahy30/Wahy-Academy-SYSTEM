@@ -92,3 +92,19 @@ it('مفاتيح بلا أثر فعلي: مش بتظهر كصلاحيات قاب
   expect(host.textContent).toContain('export.aggregate');
   expect(box('المالك — قراءة الأسر').checked).toBe(true);
 });
+
+it('مفاتيح نصف-مقيدة: الخلية قابلة للتعديل بس سطر التحذير باين بإيه اللي بيمشي وإيه اللي مقفول', { timeout: 20000 }, async () => {
+  await open({
+    ...view,
+    permissions: ['settings.manage'],
+    defaults: { owner: { 'settings.manage': 'all' }, sales: {} },
+    grants: { owner: { 'settings.manage': 'all' }, sales: {} },
+  });
+  expect(box('المالك — إعدادات النظام').disabled).toBe(false);
+  expect(box('المبيعات — إعدادات النظام').disabled).toBe(false);
+  expect(host.textContent).toContain('أثر جزئي');
+  expect(host.textContent).toContain('بيمشي بالمنح');
+  expect(host.textContent).toContain('لسه مقفول بالسيرفر');
+  await act(async () => { box('المبيعات — إعدادات النظام').click(); });
+  expect(box('المبيعات — إعدادات النظام').checked).toBe(true);
+});

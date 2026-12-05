@@ -6,7 +6,7 @@ import { cairoToday } from '../../shared/time';
 import { ulid } from '../../shared/ulid';
 import { invalid,conflict,isId } from './validation';
 import type { Ctx } from './service';
-import { fields,date,ledgerAuth,guardActor,ledgerConflict,paymentIdFrom } from './ledger-common';
+import { fields,date,ledgerAuth,ledgerReadAuth,guardActor,ledgerConflict,paymentIdFrom } from './ledger-common';
 import { postJournal,stageJournal } from './ledger-posting';
 
 export const OPENING_DATE='2026-12-01';
@@ -46,7 +46,7 @@ export async function setOpeningBalance(ctx:Ctx,input:unknown){
 }
 /** Read: current opening balances (net of opening journals) per account and currency. قراءة للمالك والمحاسب. */
 export async function listOpeningBalances(ctx:Ctx){
-  await ledgerAuth(ctx);
+  await ledgerReadAuth(ctx);
   const rows=(await ctx.db.prepare(`SELECT l.account_id,e.currency,SUM(l.debit-l.credit) AS amount FROM journal_entries e JOIN journal_lines l ON l.entry_id=e.id
     WHERE e.source_type='opening_balance' AND e.status='posted' AND l.account_id<>'la_opening_equity' GROUP BY l.account_id,e.currency HAVING SUM(l.debit-l.credit)<>0 ORDER BY l.account_id,e.currency LIMIT 200`).all()).results;
   return {opening_date:OPENING_DATE,balances:rows};
@@ -103,7 +103,7 @@ export async function reconcileAccount(ctx:Ctx,input:unknown){
 }
 /** One row per active cash-type account and currency with activity or a check: live ledger balance, the latest check, and whether the ledger moved since it. */
 export async function listReconciliations(ctx:Ctx,input:unknown){
-  await ledgerAuth(ctx);
+  await ledgerReadAuth(ctx);
   const v=fields(input,['period']);if(typeof v.period!=='string'||!PERIOD.test(v.period))return invalid('period must be YYYY-MM');
   const rows=(await ctx.db.prepare(`WITH pairs AS (
       SELECT a.id AS account_id,a.number,a.label,c.currency FROM ledger_accounts a JOIN (SELECT 'EGP' AS currency UNION ALL SELECT 'USD') c

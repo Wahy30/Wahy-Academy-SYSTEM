@@ -96,7 +96,7 @@ export async function setFinancialSourceActive(ctx:Ctx,input:unknown){
 }
 /** M7: owner or admin read of the active cash-type accounts a payment can be received into (no version stamps). */
 export async function listCashAccounts(ctx:Ctx){
-  await ledgerAuth(ctx);
+  await ledgerReadAuth(ctx);
   const r=await ctx.db.prepare("SELECT id,code,number,label FROM ledger_accounts WHERE active=1 AND is_cash_type=1 AND account_type='asset' ORDER BY (number IS NULL),number,code LIMIT 100").all<{id:string;code:string;number:string|null;label:string}>();
   return {accounts:r.results.map(a=>({account_id:a.id,code:a.code,number:a.number??null,label:a.label}))};
 }

@@ -2,7 +2,7 @@
 import { ApiError } from '../../contracts/api';
 import { scopeFor } from '../../contracts/permissions';
 import type { Ctx } from './service';
-import { fields,ledgerAuth } from './ledger-common';
+import { fields,ledgerReadAuth } from './ledger-common';
 import { invalid } from './validation';
 // أحداث الفاتورة (رِلي المنسق 7:13 م): void/return_to_draft/reissue — بتتبع رؤية الفاتورة نفسها مش بوابة المالك (قرار المنسق، أحمد يقدر يعكسه).
 // invoice_drafts اتشالت من السجل خالص (رِلي المنسق 7:23 م): سطر reissue بيقول إن المسودة البديلة اتعملت وبأي مرجع، وسطر إنشاء المسودة مكرر. وأحداث update/merge على الفواتير محاسبة داخلية بتتخفى من الشاشة دي (مش بتمسح من الجدول).
@@ -14,7 +14,7 @@ interface Row{id:string;at:string;actor:string;actor_name:string|null;entity:str
 const parse=(t:string|null)=>{if(t===null)return null;try{const v=JSON.parse(t);return v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;}catch{return null;}};
 /** Newest first. The cursor is the last row's "<at>|<id>"; rows are never changed or hidden — one fold: a replacement draft's create row is told by the reissue line itself (رِلي المنسق 7:22 م), so it is not repeated. */
 export async function readLedgerAudit(ctx:Ctx,input:unknown){
-  await ledgerAuth(ctx);const v=fields(input,['limit','after','entity','entity_id']),limit=v.limit,after=v.after,entity=v.entity,entityId=v.entity_id;
+  await ledgerReadAuth(ctx);const v=fields(input,['limit','after','entity','entity_id']),limit=v.limit,after=v.after,entity=v.entity,entityId=v.entity_id;
   // فلتر الكيان (قرار أحمد 1:40 ص): نفس المسار بيرجع أحداث فاتورة واحدة لشاتر صفحة الفاتورة، مفيش مسار جديد.
   let filter:Filter|null=null;
   if(entity!==null||entityId!==null){

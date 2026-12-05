@@ -7,7 +7,7 @@ import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { api, errorText, MAKER_CHECKER_REASON, REVERSAL_SELF_REASON, RequestError, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { useDirectory } from '../../../web/directory';
-import { formatDate, invoicesText, overdueInvoicesText } from '../../../web/format';
+import {  formatDate, invoicesText, overdueInvoicesText } from '../../../web/format';
 import { parseMinor } from './money';
 import { REFUND_CREDIT_BLOCK, REVERSAL_CREDIT_BLOCK } from '../credit-block';
 import { Money, Result, Table, UnavailableInline, noInvoiceReference, statusLabels } from './parts';
@@ -86,14 +86,18 @@ const PAY_LOOKUP_REASON = 'اكتب رقم الدفعة، زي PAY/2026/00001. �
 const payOk = (id: string) => { const v = id.trim(); return validId(v) || validPaymentReference(v); };
 function usePaymentLookup() {
   const [id, setId] = useState(''), [facts, setFacts] = useState<PaymentFacts | null>(null), [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false);
+  // QA 5 ديسمبر: ضغطة واحدة كانت بتطلع طلبين GET لنفس الرقم — حارس طلب واحد شغال في المرة.
+  const inFlight = useRef(false);
   const load = async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setError(null); setFacts(null);
     const v = id.trim();
     if (!validId(v) && !validPaymentReference(v)) { setError(PAY_LOOKUP_REASON); return; }
     setBusy(true);
     // بند 9: رقم الدفعة المقروء PAY/YYYY/NNNNN فيه «/» فمينفعش يبقى جزء من المسار — بيتبعت كـ query على مسار مستقل.
     const path = validId(v) ? '/billing/payments/' + v + '/allocations' : '/billing/payment-allocations?reference=' + encodeURIComponent(v);
-    try { setFacts(await api<PaymentFacts>('GET', path)); } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
+    try { setFacts(await api<PaymentFacts>('GET', path)); } catch (e) { setError(errorText(e)); } finally { inFlight.current = false; setBusy(false); }
   };
   return { id, setId, facts, setFacts, error, busy, load };
 }

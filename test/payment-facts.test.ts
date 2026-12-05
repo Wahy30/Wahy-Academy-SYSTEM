@@ -1,5 +1,6 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Fictional receipts and real owning-module posting services; no production data.
+import { seedUsdEgpRate } from './support/fx';
 import { it } from 'vitest';
 import type { Currency } from '../src/contracts/types';
 import { firstQualifyingPayments,netCashByRootFamily } from '../src/modules/reports/payment-facts';
@@ -22,7 +23,7 @@ const net=(f:string,currency:Currency,amount:number)=>({family_root_id:f,currenc
 const byKey=<T extends {family_root_id:string;currency:Currency}>(v:T[])=>v.sort((a,b)=>a.family_root_id.localeCompare(b.family_root_id)||a.currency.localeCompare(b.currency));
 
 it('first receipts and signed posted customer cash are separate, per root and currency, with exclusive cutoff',async()=>{
-  await resetFamilies();await active('invoice','refund','payment_reversal','credit_note');await refundGate();
+  await resetFamilies();await seedUsdEgpRate(env.DB);await active('invoice','refund','payment_reversal','credit_note');await refundGate();
   const unposted=await family('+12025550180'),unpostedInvoice=await invoice(unposted);
   const noJournal=await pay(unposted,unpostedInvoice.id,50,'USD',16);
   expect(await stmt("SELECT id FROM journal_entries WHERE source_type='payment' AND source_id=?1",noJournal).first()).toBeNull();

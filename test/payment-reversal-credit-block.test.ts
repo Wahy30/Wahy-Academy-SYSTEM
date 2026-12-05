@@ -1,5 +1,6 @@
 // قرار محاسبي معتمد (تصويت 3/3، رِلي المنسق 4:56 ص): عكس دفعة على فاتورة عليها إشعار دائن مؤكد أو رصيد مطبّق
 // مرفوض من الخادم برسالة عربية، والحالة ما بتتغيرش. بيانات وهمية وقاعدة محلية بس.
+import { seedUsdEgpRate } from './support/fx';
 import { beforeAll, expect, it } from 'vitest';
 import { env, stmt, jan, mar, late, invoice, ctx, admin, owner, active, resetFamilies } from './support/accounting-review-2';
 import { createCard } from './support/families-harness';
@@ -18,7 +19,7 @@ async function paid() {
   const p = await record(ctx(admin, env.DB, mar), { family_id: f, amount: 400, currency: 'USD', paid_at: late, idempotency_key: crypto.randomUUID(), allocations: [{ invoice_id: id, amount: 400 }] });
   return { family: f, invoice: id, payment: p.payment_id };
 }
-beforeAll(async () => { await resetFamilies(); await active('invoice', 'payment', 'payment_reversal', 'credit_note', 'credit_application'); });
+beforeAll(async () => { await resetFamilies();await seedUsdEgpRate(env.DB); await active('invoice', 'payment', 'payment_reversal', 'credit_note', 'credit_application'); });
 
 it('فاتورة عليها إشعار دائن مؤكد: عكس الدفعة 409 برسالة عربية، ومفيش صف عكس ولا تغيير في الحالة', async () => {
   const { invoice: inv, payment } = await paid();

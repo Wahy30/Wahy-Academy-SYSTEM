@@ -1,6 +1,6 @@
 // كشف حساب الأسرة (طلب أحمد 5 ديسمبر 8:30 ص، المجموعة 1): الفواتير والدفعات والإشعارات والمرتجعات
 // والرصيد المتبقي في مكان واحد. الجنيه والدولار منفصلين ومبيجموش مع بعض.
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { Me } from '../../../web/api';
 import { EmptyState, ErrorState, LoadingState, StatusBadge, ltrIsolate } from '../../../web/components';
 import { formatDate, formatInstant } from '../../../web/format';
@@ -33,7 +33,10 @@ const invoiceCsvColumns: CsvColumn<StatementInvoice>[] = [
 ];
 
 export function FamilyStatement({ me, familyId, onOpenInvoice, onOpenFull, onLoaded }: { me: Me; familyId: string; onOpenInvoice?: (invoiceId: string) => void; onOpenFull?: () => void; onLoaded?: (name: string | null) => void }) {  const allowed = readBilling(me) && validId(familyId);
-  const { resource, reload } = useResource(allowed ? familyId : null, (s) => familyStatement(me, familyId, s));
+  // فلتر تواريخ الكشف: على تاريخ الترحيل مش السداد، والصف اللي لسه مش مرحّل بيختفي وقت الفلتر (قرار أحمد).
+  const [from, setFrom] = useState(''), [to, setTo] = useState('');
+  const active = !!(from || to);
+  const { resource, reload } = useResource(allowed ? familyId + '|' + from + '|' + to : null, (s) => familyStatement(me, familyId, s, { from: from || null, to: to || null }));
   // اسم الأسرة بيطلع للشاشة المستقلة عشان المسار يبقى «فواتير الأسر › اسم الأسرة › كشف الحساب».
   const familyName = resource.status === 'ready' ? (resource.data.family.name ?? null) : null;
   useEffect(() => { onLoaded?.(familyName); }, [familyName, onLoaded]);
@@ -41,17 +44,23 @@ export function FamilyStatement({ me, familyId, onOpenInvoice, onOpenFull, onLoa
   if (!readBilling(me) && validId(familyId)) return <section className="billing-panel family-statement" aria-labelledby="family-statement-title">
     <header className="billing-panel-heading"><div><h3 id="family-statement-title">كشف حساب الأسرة</h3><p className="hint">كشف الحساب متاح للمحاسبة.</p></div></header>
   </section>;
+  // معرّف مش ULID: رسالة واضحة بدل شاشة بيضا (ملاحظة QA 5 ديسمبر).
+  if (!validId(familyId)) return <section className="billing-panel family-statement" aria-labelledby="family-statement-title">
+    <header className="billing-panel-heading"><div><h3 id="family-statement-title">كشف حساب الأسرة</h3><p className="hint">كل حركة مالية مسجلة للأسرة.</p></div></header>
+    <p role="alert">رقم الأسرة في الرابط مش صالح. ارجع لقايمة الأسر واختار أسرة من القايمة.</p>
+  </section>;
   if (!allowed) return null;
   return <section className="billing-panel family-statement" aria-labelledby="family-statement-title">
-    <header className="billing-panel-heading"><div><h3 id="family-statement-title">كشف حساب الأسرة</h3><p className="hint">كل حركة مالية مسجلة للأسرة. الجنيه والدولار منفصلين ومبيجموش مع بعض.</p></div><div className="family-statement-actions">{onOpenFull && <button type="button" className="billing-secondary" onClick={onOpenFull}>فتح كشف الحساب</button>}<button type="button" className="billing-secondary" onClick={reload}>تحديث الكشف</button></div></header>
+    <header className="billing-panel-heading"><div><h3 id="family-statement-title">كشف حساب الأسرة</h3><p className="hint">كل حركة مالية مسجلة للأسرة. الجنيه والدولار منفصلين ومبيجموش مع بعض.</p></div><div className="family-statement-actions"><label className="hint">من تاريخ الترحيل<input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} aria-label="من تاريخ الترحيل" /></label><label className="hint">إلى<input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} aria-label="إلى تاريخ الترحيل" /></label>{active && <button type="button" className="link" onClick={() => { setFrom(''); setTo(''); }}>مسح الفلتر</button>}{onOpenFull && <button type="button" className="billing-secondary" onClick={onOpenFull}>فتح كشف الحساب</button>}<button type="button" className="billing-secondary" onClick={reload}>تحديث الكشف</button></div></header>
     {resource.status === 'idle' && <EmptyState message="الكشف مش متاح لحسابك." />}
     {resource.status === 'loading' && <LoadingState />}
     {resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {resource.status === 'ready' && (() => {
       const d = resource.data;
       return <>
+        {active && <p className="hint" role="status">الكشف مفلتر بتاريخ الترحيل{d.range?.from ? ' من ' + formatDate(d.range.from) : ''}{d.range?.to ? ' إلى ' + formatDate(d.range.to) : ''}. الحركات اللي لسه ما اترحّلتش مش ظاهرة في المدى ده.</p>}
         {d.totals.length === 0
-          ? <EmptyState message="مفيش حركات مالية مسجلة للأسرة لحد الآن." />
+          ? <EmptyState message={active ? 'مفيش حركات مرحّلة في المدى ده.' : 'مفيش حركات مالية مسجلة للأسرة لحد الآن.'} />
           : <div className="family-statement-totals">{d.totals.map((t) => <section className="family-statement-total" key={t.currency} aria-label={currencyLabel[t.currency] ?? t.currency}>
             <h4>{currencyLabel[t.currency] ?? t.currency} <bdi dir="ltr">{t.currency}</bdi></h4>
             <dl className="sales-details">

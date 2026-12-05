@@ -21,19 +21,24 @@ export interface StatementInvoice {
 }
 export interface StatementPayment {
   id: string; reference: string | null; paid_at: string; amount: number; currency: Currency; kind: string; reversed: boolean;
+  // تاريخ المستند = تاريخ الترحيل المحاسبي (MIN posting_date للقيد المرحّل للحركة)
+  posted_on: string | null;
 }
 export interface StatementCreditNote {
   id: string; reference: string | null; invoice_reference: string | null; created_at: string;
   amount: number; currency: Currency; status: string; debt_reduction: number; credit_amount: number;
+  posted_on: string | null;
 }
 export interface StatementRefund {
   id: string; payment_reference: string | null; created_at: string; amount: number; currency: Currency; reason_code: string;
+  posted_on: string | null;
 }
 // عكس الدفعة حركة مستقلة (قرار أحمد 5 ديسمبر): التخصيصات بتاعت الدفعة المعكوسة مستثناة أصلًا من CASH،
 // فالعكس بيتعرض كسطر حركة ومابيتخصمش تاني من المتبقي.
 export interface StatementReversal {
   id: string; payment_reference: string | null; created_at: string; amount: number; currency: Currency;
   mode: string; reason_code: string; reversal_reason: string | null;
+  posted_on: string | null;
 }
 export interface StatementTotal {
   // الحساب مقفول: invoiced − paid − credited = remaining بالظبط.
@@ -58,6 +63,8 @@ export interface FamilyStatement {
   totals: StatementTotal[];
   /** أرصدة الأسرة الدائنة (دائن متاح/محجوز) لكل عملة لوحدها — إضافة بس. */
   balances?: FamilyBalance[];
+  /** المدى اللي الكشف اتعرض بيه (تاريخ الترحيل). null = مفيش فلتر. */
+  range?: { from: string | null; to: string | null };
   truncated: boolean;
 }
 
@@ -66,8 +73,29 @@ const LIMIT = 200;
  *  عشان الرقم اللي في الكشف هو نفسه اللي في كارت رصيد الأسرة على الفاتورة. مفيش جمع بين عملتين. */
 export interface FamilyBalance { currency: string; balance: number | null; reserved: number | null; available: number | null }
 
-export async function readFamilyStatement(ctx: Ctx, familyId: string): Promise<FamilyStatement> {
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+// تاريخ حقيقي مش بس شكل: 2026-13-01 بيمرق الـregex، فلازم نرجع نفس اليوم من التقويم.
+const isDay = (value: string) => { if (!DAY.test(value)) return false; const d = new Date(value + 'T00:00:00Z'); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value; };
+/** تاريخ الترحيل لأي حركة: أول posting_date لقيد مرحّل على نفس الـid (الفواتير ليها قيد الإصدار بالظبط). */
+const POSTED_ON = (alias: string) => "(SELECT MIN(j.posting_date) FROM journal_entries j WHERE j.source_id=" + alias + ".id AND j.status='posted')";
+
+export interface StatementRange { from: string | null; to: string | null }
+
+export async function readFamilyStatement(ctx: Ctx, familyId: string, range: StatementRange = { from: null, to: null }): Promise<FamilyStatement> {
   if (!isUlid(familyId)) throw new ApiError('validation', 'family id must be a ULID', 'field_invalid_format', 'family_id');
+  for (const [key, value] of [['from', range.from], ['to', range.to]] as const) {
+    if (value !== null && !isDay(value)) throw new ApiError('validation', 'date must be YYYY-MM-DD', 'field_invalid_format', key);
+  }
+  if (range.from && range.to && range.from > range.to) throw new ApiError('validation', 'from is after to', 'field_invalid_format', 'from');
+  const active = !!(range.from || range.to);
+  // الفلترة على تاريخ الترحيل مش على تاريخ السداد (قرار أحمد): السطر اللي لسه مش مرحّل مالهاش تاريخ يدخل بيه، فبيختفي وقت الفلتر.
+  const between = (expr: string) => {
+    if (!active) return '1=1';
+    const parts = [expr + ' IS NOT NULL'];
+    if (range.from) parts.push(expr + " >= '" + range.from + "'");
+    if (range.to) parts.push(expr + " <= '" + range.to + "'");
+    return parts.join(' AND ');
+  };
   const names = await familyNameStates(ctx.db, [familyId]);
   const fam = names.get(familyId);
   // مجهّلة أو محذوفة ← مش متاحة (نفس قاعدة باقي شاشات الفلوس)؛ مفيش أسرة بالمعرّف ده ← not_found.
@@ -75,45 +103,45 @@ export async function readFamilyStatement(ctx: Ctx, familyId: string): Promise<F
 
   const args = [familyId];
   const invoices = (await ctx.db.prepare(
-    `SELECT i.id,i.reference,i.period_start,i.period_end,i.due_date,i.currency,i.total,i.status,
+    `SELECT * FROM (SELECT i.id,i.reference,i.period_start,i.period_end,i.due_date,i.currency,i.total,i.status,
       (SELECT MIN(j.posting_date) FROM journal_entries j WHERE j.source_type='invoice' AND j.source_id=i.id AND j.posting_kind='issue' AND j.status='posted') AS posted_on,
       ${CASH} AS cash,${CREDIT} AS credit,${ALLOCATED} AS allocated
      FROM invoices i
      WHERE i.family_id IN ${FAMILY_AND_MERGED_SQL} AND i.deleted_at IS NULL
-     ORDER BY COALESCE(posted_on,'') DESC, i.period_start DESC, i.id DESC LIMIT ${LIMIT + 1}`,
+     ORDER BY COALESCE(posted_on,'') DESC, i.period_start DESC, i.id DESC LIMIT ${LIMIT + 1}) WHERE ${between('posted_on')}`,
   ).bind(...args).all<Omit<StatementInvoice, 'remaining'>>()).results;
 
   const payments = (await ctx.db.prepare(
-    `SELECT p.id,p.reference,p.paid_at,p.amount,p.currency,p.kind,
+    `SELECT * FROM (SELECT p.id,p.reference,p.paid_at,p.amount,p.currency,p.kind,${POSTED_ON('p')} AS posted_on,
        EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=p.id) AS reversed
      FROM payments p WHERE p.family_id IN ${FAMILY_AND_MERGED_SQL} AND p.kind='payment' AND p.deleted_at IS NULL
-     ORDER BY p.paid_at DESC, p.id DESC LIMIT ${LIMIT + 1}`,
+     ORDER BY p.paid_at DESC, p.id DESC LIMIT ${LIMIT + 1}) WHERE ${between('posted_on')}`,
   ).bind(...args).all<Omit<StatementPayment, 'reversed'> & { reversed: number }>()).results;
 
   const notes = (await ctx.db.prepare(
-    `SELECT n.id,n.invoice_id,i.reference AS invoice_reference,h.created_at,n.amount,n.currency,h.status,h.debt_reduction,h.credit_amount
+    `SELECT * FROM (SELECT n.id,n.invoice_id,i.reference AS invoice_reference,h.created_at,n.amount,n.currency,h.status,h.debt_reduction,h.credit_amount,${POSTED_ON('n')} AS posted_on
      FROM credit_notes n
      JOIN credit_note_history h ON h.note_id=n.id AND h.version=(SELECT MAX(x.version) FROM credit_note_history x WHERE x.note_id=n.id)
      JOIN invoices i ON i.id=n.invoice_id
      WHERE i.family_id IN ${FAMILY_AND_MERGED_SQL} AND i.deleted_at IS NULL
-     ORDER BY h.created_at DESC, n.id DESC LIMIT ${LIMIT + 1}`,
+     ORDER BY h.created_at DESC, n.id DESC LIMIT ${LIMIT + 1}) WHERE ${between('posted_on')}`,
   ).bind(...args).all<StatementCreditNote & { invoice_id: string }>()).results;
 
   const refunds = (await ctx.db.prepare(
-    `SELECT r.id,p.reference AS payment_reference,r.created_at,r.amount,r.currency,r.reason_code
+    `SELECT * FROM (SELECT r.id,p.reference AS payment_reference,r.created_at,r.amount,r.currency,r.reason_code,${POSTED_ON('r')} AS posted_on
      FROM refunds r JOIN payments p ON p.id=r.payment_id
      WHERE p.family_id IN ${FAMILY_AND_MERGED_SQL} AND p.deleted_at IS NULL
-     ORDER BY r.created_at DESC, r.id DESC LIMIT ${LIMIT + 1}`,
+     ORDER BY r.created_at DESC, r.id DESC LIMIT ${LIMIT + 1}) WHERE ${between('posted_on')}`,
   ).bind(...args).all<StatementRefund>()).results;
 
   // العكس المؤكد بس (اللي له إيصال) — نفس شرط ALLOCATED، فالسطور دي بتفسر الفرق في عمود المدفوع.
   const reversals = (await ctx.db.prepare(
-    `SELECT v.id,p.reference AS payment_reference,v.created_at,v.amount,v.currency,v.mode,v.reason_code,v.reversal_reason
+    `SELECT * FROM (SELECT v.id,p.reference AS payment_reference,v.created_at,v.amount,v.currency,v.mode,v.reason_code,v.reversal_reason,${POSTED_ON('v')} AS posted_on
      FROM payment_reversals v
      JOIN payment_reversal_receipts s ON s.id=v.id
      JOIN payments p ON p.id=v.payment_id
      WHERE p.family_id IN ${FAMILY_AND_MERGED_SQL} AND p.deleted_at IS NULL
-     ORDER BY v.created_at DESC, v.id DESC LIMIT ${LIMIT + 1}`,
+     ORDER BY v.created_at DESC, v.id DESC LIMIT ${LIMIT + 1}) WHERE ${between('posted_on')}`,
   ).bind(...args).all<StatementReversal>()).results;
 
   // عيب فلوس (5 ديسمبر): الإجماليات كانت بتتحسب من أول 200 صف معروض، فأي أسرة عدّت 200 فاتورة كان
@@ -125,16 +153,17 @@ export async function readFamilyStatement(ctx: Ctx, familyId: string): Promise<F
        SUM(CASE WHEN i.total-(${ALLOCATED}) < 0 THEN (${ALLOCATED})-i.total ELSE 0 END) AS over_allocated
      FROM invoices i
      WHERE i.family_id IN ${FAMILY_AND_MERGED_SQL} AND i.deleted_at IS NULL AND i.status <> 'void'
+       AND ${between("(SELECT MIN(j.posting_date) FROM journal_entries j WHERE j.source_type='invoice' AND j.source_id=i.id AND j.posting_kind='issue' AND j.status='posted')")}
      GROUP BY i.currency`,
   ).bind(...args).all<{ currency: Currency; invoiced: number; paid: number; credited: number; remaining: number; over_allocated: number }>()).results;
   const aggRefunds = (await ctx.db.prepare(
     `SELECT r.currency AS currency, SUM(r.amount) AS total FROM refunds r JOIN payments p ON p.id=r.payment_id
-     WHERE p.family_id IN ${FAMILY_AND_MERGED_SQL} AND p.deleted_at IS NULL GROUP BY r.currency`,
+     WHERE p.family_id IN ${FAMILY_AND_MERGED_SQL} AND p.deleted_at IS NULL AND ${between(POSTED_ON('r'))} GROUP BY r.currency`,
   ).bind(...args).all<{ currency: Currency; total: number }>()).results;
   const aggReversals = (await ctx.db.prepare(
     `SELECT v.currency AS currency, SUM(v.amount) AS total FROM payment_reversals v
      JOIN payment_reversal_receipts s ON s.id=v.id JOIN payments p ON p.id=v.payment_id
-     WHERE p.family_id IN ${FAMILY_AND_MERGED_SQL} AND p.deleted_at IS NULL GROUP BY v.currency`,
+     WHERE p.family_id IN ${FAMILY_AND_MERGED_SQL} AND p.deleted_at IS NULL AND ${between(POSTED_ON('v'))} GROUP BY v.currency`,
   ).bind(...args).all<{ currency: Currency; total: number }>()).results;
   const emptyTotal = (currency: Currency): StatementTotal => ({ currency, invoiced: 0, paid: 0, credited: 0, remaining: 0, refunds: 0, reversals: 0, over_allocated: 0 });
   const totalsMap = new Map<Currency, StatementTotal>();
@@ -172,6 +201,7 @@ export async function readFamilyStatement(ctx: Ctx, familyId: string): Promise<F
     reversals: reversals.slice(0, LIMIT),
     totals,
     balances,
+    range: { from: range.from, to: range.to },
     truncated,
   };
 }

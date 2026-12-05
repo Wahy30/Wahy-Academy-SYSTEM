@@ -169,10 +169,11 @@ export interface StatementReversal{id:string;payment_reference:string|null;creat
 export interface StatementTotal{currency:Currency;invoiced:number;paid:number;credited:number;remaining:number;refunds:number;reversals:number;over_allocated:number}
 // سطر استثناء: بيانات متناقضة بتتعرض بدل ما تتقصّ (السالب في المتبقي مش بيتشال).
 export interface StatementException{code:'over_allocated_invoice';invoice_id:string;reference:string|null;amount:number;currency:Currency}
-export interface FamilyStatement{family:{id:string;name:string|null;state:string};exceptions?:StatementException[];balances?:{currency:Currency;balance:number|null;reserved:number|null;available:number|null}[];invoices:StatementInvoice[];payments:StatementPayment[];credit_notes:StatementCreditNote[];refunds:StatementRefund[];reversals:StatementReversal[];totals:StatementTotal[];truncated:boolean}
-export async function familyStatement(me:Me,familyId:string,signal:AbortSignal):Promise<FamilyStatement>{
+export interface FamilyStatement{family:{id:string;name:string|null;state:string};exceptions?:StatementException[];balances?:{currency:Currency;balance:number|null;reserved:number|null;available:number|null}[];invoices:StatementInvoice[];payments:StatementPayment[];credit_notes:StatementCreditNote[];refunds:StatementRefund[];reversals:StatementReversal[];totals:StatementTotal[];truncated:boolean;range?:{from:string|null;to:string|null}}
+export async function familyStatement(me:Me,familyId:string,signal:AbortSignal,range?:{from:string|null;to:string|null}):Promise<FamilyStatement>{
   if(!readBilling(me))throw denied();if(!validId(familyId))throw malformed();
-  const r=await api<FamilyStatement>('GET','/billing/families/'+encodeURIComponent(familyId)+'/statement',undefined,signal);
+  const q:string[]=[];if(range?.from)q.push('from='+encodeURIComponent(range.from));if(range?.to)q.push('to='+encodeURIComponent(range.to));
+  const r=await api<FamilyStatement>('GET','/billing/families/'+encodeURIComponent(familyId)+'/statement'+(q.length?'?'+q.join('&'):''),undefined,signal);
   if(!r||typeof r!=='object'||!r.family||r.family.id!==familyId||!Array.isArray(r.invoices)||!Array.isArray(r.payments)||!Array.isArray(r.credit_notes)||!Array.isArray(r.refunds)||!Array.isArray(r.reversals)||!Array.isArray(r.totals))throw malformed();
   return r;
 }

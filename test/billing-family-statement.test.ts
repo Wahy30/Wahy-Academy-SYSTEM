@@ -71,3 +71,30 @@ it('keeps currencies apart and never counts a void invoice as invoiced',async()=
   expect(j.totals.map(x=>[x.currency,x.invoiced,x.remaining])).toEqual([['EGP',500,500],['USD',900,900]]);
   expect(rows.invoices.find(i=>i.id===voidId)).toMatchObject({status:'void',remaining:0});
 });
+// فلتر تواريخ الكشف (قرار أحمد 5 ديسمبر): على تاريخ الترحيل مش السداد، واللي لسه مش مرحّل بيختفي وقت الفلتر.
+it('filters the statement by posting date and hides unposted rows only while the filter is on',async()=>{
+  const b=await fixture();
+  const page=async(qs='')=>call(frt,'GET','/api/billing/families/'+b.family_id+'/statement'+qs,{role:'admin'});
+  const full=await (await page()).json<{invoices:{id:string;posted_on:string|null}[];totals:{invoiced:number}[];range:{from:string|null;to:string|null}}>();
+  const inv=full.invoices.find(i=>i.id===b.invoice_id)!;
+  expect(inv.posted_on).toBe('2026-11-15');
+  expect(full.range).toEqual({from:null,to:null});
+  expect(full.totals.map(t=>t.invoiced)).toEqual([900]);
+  // مدى بيغطي تاريخ الترحيل: الفاتورة موجودة والإجمالي زي ما هو
+  const inside=await (await page('?from=2026-11-01&to=2026-11-30')).json<{invoices:{id:string}[];totals:{invoiced:number}[]}>();
+  expect(inside.invoices.some(i=>i.id===b.invoice_id)).toBe(true);
+  expect(inside.totals.map(t=>t.invoiced)).toEqual([900]);
+  // مدى بعد تاريخ الترحيل: مفيش صفوف ومفيش إجماليات (مش إجمالي كامل مع كشف فاضي)
+  const after=await (await page('?from=2026-12-01')).json<{invoices:{id:string}[];totals:unknown[];range:{from:string|null}}>();
+  expect(after.invoices).toHaveLength(0);
+  expect(after.totals).toHaveLength(0);
+  expect(after.range.from).toBe('2026-12-01');
+  // فاتورة ملغية بلا قيد (يعني بلا تاريخ ترحيل) بتظهر بدون فلتر وتختفي مع الفلتر
+  const voidId=ulid();
+  await run("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at) VALUES(?1,?2,'2025-12-01','2026-01-01','2025-12-05','USD',700,0,700,'void',?3,?3)",voidId,b.family_id,at);
+  expect((await (await page()).json<{invoices:{id:string}[]}>()).invoices.some(i=>i.id===voidId)).toBe(true);
+  expect((await (await page('?from=2026-11-01')).json<{invoices:{id:string}[]}>()).invoices.some(i=>i.id===voidId)).toBe(false);
+  // صيغة تاريخ غلط أو مدى مقلوب = رفض واضح
+  expect((await page('?from=2026-13-01')).status).toBe(400);
+  expect((await page('?from=2026-12-01&to=2026-11-01')).status).toBe(400);
+});

@@ -412,4 +412,14 @@ describe('accountant maker flow for invoice drafts (decision of 5 Dec, option د
     const {body}=await fixture(),id=await draft(body);
     expect(await env.DB.prepare('SELECT actor_role,actor_role_key FROM invoice_draft_history WHERE draft_id=?1').bind(id).first()).toMatchObject({actor_role:'admin',actor_role_key:'admin'});
   });
+  it('history guard: accountant may insert only draft/superseded/cancelled rows; other statuses and update/delete are rejected',async()=>{
+    await addAccountant();
+    const {body}=await fixture(),ids=[(await createInvoiceDraft(ctx(accountant),body)).draft_id];
+    const raw=(id:string,status:string,reason:string|null,by='user:u_accountant',role='accountant')=>run('INSERT INTO invoice_draft_history(id,draft_id,version,status,reason_code,created_at,created_by,actor_role,actor_role_key) VALUES(?1,?2,2,?3,?4,?5,?6,?7,?8)',ulid(),id,status,reason,at,by,role==='accountant'?'admin':role,role);
+    for(const st of ['voided','returned'])await expect(raw(ids[0]!,st,'other')).rejects.toThrow(/billing_draft_conflict/);
+    await expect(run("UPDATE invoice_draft_history SET status='confirmed' WHERE draft_id=?1",ids[0])).rejects.toThrow(/billing_draft_/);
+    await expect(run('DELETE FROM invoice_draft_history WHERE draft_id=?1',ids[0])).rejects.toThrow(/billing_draft_/);
+    await cancelInvoiceDraft(ctx(accountant),{draft_id:ids[0]!,reason_code:'correction'});ids.push(ids[0]!);
+    expect(await env.DB.prepare('SELECT status,actor_role_key FROM invoice_draft_state WHERE draft_id=?1').bind(ids[1]).first()).toMatchObject({status:'cancelled',actor_role_key:'accountant'});
+  });
 });

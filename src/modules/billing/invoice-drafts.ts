@@ -79,8 +79,9 @@ export const draftInput=(d:DraftRow,lines:DraftLine[])=>({family_id:d.family_id,
 export function guardDraft(ctx:Ctx,d:DraftRow){
   ctx.tx.assert('SELECT 1 FROM invoice_drafts d JOIN invoice_draft_state h ON h.draft_id=d.id WHERE d.id=?1 AND d.family_id=?2 AND h.version=?3 AND h.status=?4',[d.id,d.family_id,d.version,d.status]);
 }
+const realRole=(ctx:Ctx)=>{const p=ctx.auth.principal;return p.kind==='user'&&(p.role==='owner'||p.role==='admin'||p.role==='accountant')?p.role:null;};
 export function history(ctx:Ctx,id:string,version:number,status:DraftStatus,invoiceId:string|null=null,why:Reason|null=null,decision?:DiscountDecision){
-  const h=ulid();ctx.tx.run('INSERT INTO invoice_draft_history(id,draft_id,version,status,invoice_id,reason_code,created_at,created_by,cap_bps,standard_cap_bps,actor_role,owner_override,actor_role_key) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)',[h,id,version,status,invoiceId,why,ctx.now.toISOString(),ctx.tx.actor,decision?.cap_bps??null,decision?.standard_cap_bps??null,decision?.actor_role??null,decision?.owner_override??null,decision?.actor_role_key??null],{entity:'invoice_draft_history',entityId:h,action:status,after:{draft_id:id,version,status,invoice_id:invoiceId,reason_code:why,...decision}});
+  const h=ulid();ctx.tx.run('INSERT INTO invoice_draft_history(id,draft_id,version,status,invoice_id,reason_code,created_at,created_by,cap_bps,standard_cap_bps,actor_role,owner_override,actor_role_key) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)',[h,id,version,status,invoiceId,why,ctx.now.toISOString(),ctx.tx.actor,decision?.cap_bps??null,decision?.standard_cap_bps??null,decision?.actor_role??null,decision?.owner_override??null,decision?.actor_role_key??realRole(ctx)],{entity:'invoice_draft_history',entityId:h,action:status,after:{draft_id:id,version,status,invoice_id:invoiceId,reason_code:why,...decision}});
 }
 /** FIN-37: نفس شروط trigger billing_draft_line_insert_guard_3، لكن بتسمّي السبب الحقيقي لكل بند بدل رسالة التعارض العامة. الـ trigger يفضل خط الدفاع الأخير. */
 async function lineCauses(ctx:Ctx,v:DraftFacts){

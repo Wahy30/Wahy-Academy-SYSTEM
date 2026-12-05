@@ -27,7 +27,7 @@ export const GATES = {
   /** V: void / return-to-draft of an issued invoice (Ahmed option A, 1:06 ص) — explicit permission, owner + admin. */
   V: { route: ['billing.voidInvoice'], grants: ['billing.read', 'billing.recordPayment', 'billing.voidInvoice'], roles: ['owner', 'admin'], ownerOnly: false },
   /** AC: قراءة دليل الحسابات — قرار 5 ديسمبر 2026 (تصويت 4-0): المالك والمحاسب. الكتابة والإعدادات Gate L للمالك. */
-  AC: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'accountant'], ownerOnly: false, anyRole: true },
+  AC: { route: ['billing.read', 'billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'accountant'], ownerOnly: false, anyRole: true },
   /** AF: قراءة أسعار الصرف — المالك والمحاسب (قرار 5 ديسمبر: الإدارة من باقي الأدوار، مخفية وممنوعة 403)؛ تعديل السعر وإعادة الترقيم Gate L للمالك. */
   AF: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'accountant'], ownerOnly: false, anyRole: true },
   /** L: ledger source switches (A05) — owner only, human session, audited by the service. */

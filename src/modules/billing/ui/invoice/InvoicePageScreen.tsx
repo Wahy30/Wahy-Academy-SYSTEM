@@ -110,7 +110,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
         {creditChip && <span className="billing-status">عليها إشعار دائن</span>}
         {!isDraft && data?.review && <span className="billing-status">تمت المراجعة</span>}
       </p>
-      {!isDraft && data?.review && <p className="hint" role="status">ات راجعت في {formatInstant(data.review.reviewed_at)} — {data.review.reviewer_name ?? 'مستخدم غير معروف'}{data.review.note ? ' · ' + data.review.note : ''}</p>}
+      {!isDraft && data?.review && <p className="hint" role="status">اتراجعت في {formatInstant(data.review.reviewed_at)} — {data.review.reviewer_name ?? 'مستخدم غير معروف'}{data.review.note ? ' · ' + data.review.note : ''}</p>}
       {!isDraft && blocked('review') && actions.review?.visible && <p className="billing-notice" role="note">{blocked('review')}</p>}
       <dl className="invoice-meta">
         <div><dt>الفترة</dt><dd>{formatDate(doc.period_start, 'غير متاح')} إلى {formatDate(doc.period_end, 'غير متاح')}</dd></div>

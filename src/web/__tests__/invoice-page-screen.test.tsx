@@ -214,3 +214,11 @@ it('مفيش أرصدة: القسم مش موجود خالص', { timeout: 20000 
   expect(host.textContent).not.toContain('أرصدة متاحة');
   expect(host.textContent).toContain('رصيد الأسرة');
 });
+
+// QA 5 Dec 2026: سطر شارة المراجعة كان مكتوب «ات راجعت في …» والصح «اتراجعت في …».
+it('سطر المراجعة يقرأ «اتراجعت في» ومش «ات راجعت»', { timeout: 20000 }, async () => {
+  await open(issued({ review: { reviewed_at: '2026-12-05T09:00:00.000Z', reviewer_name: 'منى', note: null } }));
+  const line = host.querySelector('p.hint[role="status"]')!;
+  expect(line.textContent).toContain('اتراجعت في');
+  expect(host.textContent).not.toContain('ات راجعت');
+});

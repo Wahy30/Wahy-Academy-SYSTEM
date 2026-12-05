@@ -287,7 +287,7 @@ button.kpi:hover:not(:disabled) { background: var(--surface); border-color: var(
   .screen-table-scroll:not(.no-cards) table { display: block; width: 100%; min-width: 0; max-width: 100%; background: transparent; overflow: visible; }
   .screen-table-scroll:not(.no-cards) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .screen-table-scroll:not(.no-cards) tbody { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
-  .screen-table-scroll:not(.no-cards) tbody tr { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: .5rem; box-shadow: var(--shadow-sm); }
+  .screen-table-scroll:not(.no-cards) tbody tr { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; height: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: .5rem; box-shadow: var(--shadow-sm); }
   .screen-table-scroll:not(.no-cards) tbody tr::before { display: block; width: auto; text-align: start; padding: .15rem .5rem; border: 0; color: var(--brand); content: '#' counter(row); }
   .screen-table-scroll:not(.no-cards) td { display: block; min-width: 0; max-width: 100%; overflow-wrap: anywhere; padding: .45rem .5rem; }
   .screen-table-scroll:not(.no-cards) td:last-child { border-bottom: 0; }

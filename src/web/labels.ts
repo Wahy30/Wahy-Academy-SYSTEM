@@ -100,6 +100,8 @@ export const controlPanelLabels = {
   cards: 'بطاقات',
   pagination: 'التنقل بين الصفحات',
   rangeWithTotal: (from: number, to: number, total: number) => `${from}-${to} من ${total}`,
+  // كلمة الوصل بين النطاق والإجمالي — عنصر مستقل عشان ترتيب العربي مايتقلبش
+  rangeSeparator: 'من',
   previous: 'الصفحة السابقة',
   next: 'الصفحة التالية',
   firstPage: 'دي أول صفحة.',

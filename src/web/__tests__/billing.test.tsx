@@ -153,6 +153,9 @@ describe('billing screen pilot',()=>{
     expect(host.querySelector('.billing-filter-bar, .billing-list-heading select')).toBeNull();
     // الندّافة: من-إلى من الإجمالي على نفس الفلاتر (شكل أودو §5)
     expect(panel.querySelector('.wahy-odoo-range')?.textContent).toBe('1-2 من 183');
+    // الترتيب في العربي: الحاوية rtl والأرقام معزولة ltr، وإلا النطاق بيتقلب (QA 5 ديسمبر)
+    expect(panel.querySelector('.wahy-odoo-range')?.getAttribute('dir')).toBe('rtl');
+    expect(panel.querySelector('.wahy-odoo-range bdi')?.getAttribute('dir')).toBe('ltr');
     // تجميع حقيقي: اختيار «حالة السداد» بيرسم رؤوس مجموعات
     const group=panel.querySelector('.control-panel-filter-options select') as HTMLSelectElement;
     expect([...group.querySelectorAll('option')].map(o=>o.textContent)).toEqual(['بدون تجميع','حالة السداد','العملة']);

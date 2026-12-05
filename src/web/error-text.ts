@@ -12,7 +12,7 @@ const FIELD_LABELS: Record<string, string> = {
   amount: 'المبلغ', currency: 'العملة', period: 'الشهر', date: 'التاريخ', phone: 'رقم التليفون', email: 'البريد الإلكتروني',
   username: 'اسم المستخدم', code: 'الكود', number: 'الرقم', description: 'الوصف', allocations: 'توزيعات الدفعة',
   // أسماء الحقول اللي بتظهر للموظف فعلًا في الشاشات (قائمة المالك المصححة، 4 Dec 2026)
-  account_id: 'الحساب المستلم', duplicate_ack: 'الإقرار', reason_code: 'سبب الرفض', reason_note: 'الملاحظة',
+  account_id: 'الحساب المستلم', duplicate_ack: 'الإقرار', reason_code: 'سبب المرتجع', reason_note: 'الملاحظة',
   requester_user_id: 'مقدم الطلب', status: 'الحالة',
 };
 

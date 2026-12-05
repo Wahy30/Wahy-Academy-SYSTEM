@@ -4,7 +4,6 @@ import { createPortal } from 'react-dom';
 import { DisabledReason, reasonAttrs } from './disabled-reason';
 import { Icon } from './icons';
 import { controlPanelLabels as text } from './labels';
-import { pageRange } from './list/page-size';
 import { mountControlPanel, type OdooSlots } from './odoo-control-panel/mount';
 import { SearchInput } from './search';
 import type { PanelConfig, ViewMode } from './shell/ControlPanel';
@@ -96,7 +95,8 @@ function ControlPanelPager({ pager }: { pager: NonNullable<PanelConfig['pager']>
   return <nav className="control-panel-pager" aria-label={text.pagination}>
     <button type="button" className="secondary control-panel-previous" aria-label={text.previous} disabled={!pager.canPrev}
       {...reasonAttrs(pager.prevReason ?? null, previousId)} onClick={pager.onPrev}><span aria-hidden="true" /></button>
-    <bdi className="wahy-odoo-range" dir="ltr">{pageRange(pager.from, pager.to, pager.total)}</bdi>
+    {/* QA 5 ديسمبر: النطاق كان بيتقلب في العربي لأن الرقمين و«من» في نص واحد باتجاه واحد. بنفصلهم بعناصر صريحة الترتيب. */}
+    <span className="wahy-odoo-range" dir="rtl"><bdi dir="ltr">{pager.from}-{pager.to}</bdi>{pager.total === undefined ? null : <> {text.rangeSeparator} <bdi dir="ltr">{pager.total}</bdi></>}</span>
     <button type="button" className="secondary control-panel-next" aria-label={text.next} disabled={!pager.canNext}
       {...reasonAttrs(pager.nextReason ?? null, nextId)} onClick={pager.onNext}><span aria-hidden="true" /></button>
     {pager.note && <span className="wahy-odoo-pager-note">{pager.note}</span>}

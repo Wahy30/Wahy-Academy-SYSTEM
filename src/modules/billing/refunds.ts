@@ -36,7 +36,10 @@ async function normalizeApproval(input:unknown):Promise<ApprovalFacts>{
   if(input&&typeof input==='object'&&Object.prototype.hasOwnProperty.call(input,'credit_lot_id'))keys.push('credit_lot_id');
   const v=obj(input,keys),credit_lot_id=v.credit_lot_id===undefined||v.credit_lot_id===null?null:id(v.credit_lot_id);
   const payment_id=id(v.payment_id),total=amount(v.amount);
-  if(!CURRENCIES.includes(v.currency as Currency)||!REFUND_REASON_CODES.includes(v.reason_code as Reason))return invalid('explicit currency and refund reason required','field_invalid_format','currency');
+  // QA 5 ديسمبر: كان الفحصين في سطر واحد والرسالة بتقول currency دايمًا، فطلب بعملة سليمة وسبب غير مسموح
+  // كان بيبلّغ عن العملة. كل سبب ليه حقله دلوقتي.
+  if(!CURRENCIES.includes(v.currency as Currency))return invalid('explicit supported currency required','field_invalid_format','currency');
+  if(!REFUND_REASON_CODES.includes(v.reason_code as Reason))return invalid('refund reason not allowed','field_invalid_format','reason_code');
   // User IDs are opaque internal references, not free text. The active-user lookup is mandatory.
   if(typeof v.requester_user_id!=='string'||!v.requester_user_id||v.requester_user_id.length>128)return invalid('requester user required','field_required','requester_user_id');
   if(!Array.isArray(v.allocations)||v.allocations.length<1||v.allocations.length>50)return invalid('expected 1–50 refund allocations','field_invalid_format','allocations');

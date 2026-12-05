@@ -129,7 +129,7 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
     } },
     { key: 'total', label: 'قيمة الفاتورة', align: 'end', sortable: true, render: r => { const v = value(r); return <Money amount={v.total} currency={v.currency}/>; } },
     { key: 'due_date', label: 'الاستحقاق', sortable: true, render: r => formatDate(value(r).due, 'مش محدد') },
-    { key: 'status', label: 'حالة السداد', sortable: true, render: r => r.kind === 'draft' ? <Badge status="draft"/> : <SettlementBadge status={r.inv.status}/> },
+    { key: 'status', label: 'حالة السداد', sortable: true, width: '9.5rem', render: r => r.kind === 'draft' ? <Badge status="draft"/> : <SettlementBadge status={r.inv.status}/> },
     { key: 'remaining', label: 'المتبقي', align: 'end', sortable: true, render: r => {
       if (r.kind === 'draft') return <span className="billing-note">لسه ما اتحسبش</span>;
       const rem = billingGaps.remaining(r.inv);

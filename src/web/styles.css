@@ -173,6 +173,9 @@ table > thead > tr::before { content: '#'; display: table-cell; width: 3rem; pad
 table > tbody > tr::before { content: counter(row); display: table-cell; width: 3rem; padding: .22rem .5rem; line-height: 1; color: var(--muted); font-size: .8rem; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; border-bottom: 1px solid var(--border); vertical-align: middle; }
 table > tbody > tr:last-child::before { border-bottom: 0; }
 table.no-number > thead > tr::before, table.no-number > tbody > tr::before { content: none; display: none; }
+/* QA 5 ديسمبر: القايمة الموحدة (ListView) عندها عمود «#» بنفسها، فكاونتر الترقيم العام كان بيرسم رقم تاني بره الخلية
+   (كان بيبان «#» مرتين في رأس الجدول ورقمين لكل صف). بنطفي الكاونتر على جداول القايمة بس. */
+table.lv-table > thead > tr::before, table.lv-table > tbody > tr::before { content: none; display: none; }
 
 /* ---------- قوايم وكروت مرقمة (كانبان وصفوف) ---------- */
 .sales-column, .numbered-list { counter-reset: card; }

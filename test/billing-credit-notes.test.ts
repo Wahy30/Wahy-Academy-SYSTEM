@@ -19,7 +19,7 @@ import { amount as correctionAmount,enabledSource,openDay } from '../src/modules
 import { changePeriodLock } from '../src/modules/billing/ledger-periods';
 import { ulid } from '../src/shared/ulid';
 import { createCreditNote,confirmCreditNote,cancelCreditNote,readFamilyCredit,readCreditNote,CREDIT_REASON_KEY } from '../src/modules/billing/credit-notes';
-import { OWNER_APPROVAL_LIMIT_KEY } from '../src/modules/billing/finance-approvals';
+import { OWNER_APPROVAL_LIMIT_KEY,requestApproval } from '../src/modules/billing/finance-approvals';
 import { reversePayment,readPaymentReversal } from '../src/modules/billing/payment-reversals';
 import { applyCredit,readCreditOrigin,readInvoiceCredit } from '../src/modules/billing/credit-applications';
 import { cancelRefundApproval,createRefundApproval,recordRefund,REFUND_ENABLE_KEY } from '../src/modules/billing/refunds';
@@ -41,7 +41,7 @@ const guards=['billing_refund_cancel_no_update','billing_refund_cancel_no_delete
 async function cleanup(){
   const db=env.DB,defs=await Promise.all(guards.map(n=>db.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?1").bind(n).first<{sql:string}>()));
   if(defs.some(d=>!d?.sql))throw Error('missing test cleanup guard');
-  await db.batch([...guards.map(n=>db.prepare('DROP TRIGGER '+n)),...deleteOrder.map(t=>db.prepare('DELETE FROM '+t)),...defs.map(d=>db.prepare(d!.sql)),db.prepare("UPDATE financial_source_types SET active=0,updated_at='2026-01-01T00:00:00.000Z' WHERE code IN ('invoice','payment','journal_reversal','credit_note','payment_reversal','credit_application','refund')"),db.prepare('DELETE FROM settings WHERE key IN (?1,?2,?3,?4)').bind(DISCOUNT_CAP_KEY,OWNER_DISCOUNT_CAP_KEY,CREDIT_REASON_KEY,REFUND_ENABLE_KEY)]);
+  await db.batch([...guards.map(n=>db.prepare('DROP TRIGGER '+n)),...deleteOrder.map(t=>db.prepare('DELETE FROM '+t)),...defs.map(d=>db.prepare(d!.sql)),db.prepare("UPDATE financial_source_types SET active=0,updated_at='2026-01-01T00:00:00.000Z' WHERE code IN ('invoice','payment','journal_reversal','credit_note','payment_reversal','credit_application','refund')"),db.prepare('DELETE FROM settings WHERE key IN (?1,?2,?3,?4,?5)').bind(DISCOUNT_CAP_KEY,OWNER_DISCOUNT_CAP_KEY,CREDIT_REASON_KEY,REFUND_ENABLE_KEY,OWNER_APPROVAL_LIMIT_KEY)]);
 }
 beforeEach(async()=>{await cleanup();await resetFamilies();await seedUsdEgpRate(env.DB);});afterEach(cleanup);
 async function enable(type='invoice'){
@@ -590,5 +590,22 @@ describe('قرار 4: بوابة الموافقات على تدفق الإشعا
     await cap(1,OWNER_APPROVAL_LIMIT_KEY);
     const f=await confirmed(),id=(await createCreditNote(ctx(owner),noteInput(f.i,856))).credit_note_id;
     await rejectedMessage(()=>confirmCreditNote(ctx(admin),id),'العملية فوق حد المالك — محتاجة موافقة المالك نفسه.','forbidden');
+  });
+});
+
+describe('قرار أحمد 6 ديسمبر (8:35 م): المحاسب يجهّز والمالك/الإدارة يعتمد — الإشعارات الدائنة',()=>{
+  const accountant:Principal={kind:'user',userId:'u_accountant',role:'accountant'};
+  const addAccountant=()=>run("INSERT INTO users (id,name,username,email,password_hash,role,role_key,active,created_at,updated_at) VALUES ('u_accountant','محاسب تجريبي','u_accountant','u_accountant@example.invalid','x','coordinator','accountant',1,?1,?1)",at);
+  it('المحاسب ينشئ ويطلب الاعتماد ← مايعتمدش بنفسه ← المالك يعتمد',async()=>{
+    await addAccountant();
+    const f=await confirmed();
+    const id=(await createCreditNote(ctx(accountant),noteInput(f.i,200))).credit_note_id;
+    expect(await requestApproval(ctx(accountant),{operation_type:'credit_note',operation_id:id})).toMatchObject({locked:true,required_role:'admin'});
+    const req=await env.DB.prepare("SELECT * FROM finance_approval_requests WHERE operation_type='credit_note' AND operation_id=?1").bind(id).first() as Record<string,unknown>;
+    expect(req).toMatchObject({requested_by:'user:u_accountant',prepared_by:'user:u_accountant',operation_version:2});
+    expect(JSON.parse(String(req.summary_json))).toMatchObject({first_version:true,facts:{amount:200,currency:'USD'}});
+    await expect(confirmCreditNote(ctx(accountant),id)).rejects.toMatchObject({code:'forbidden'});
+    await expect(confirmCreditNote(ctx(owner),id)).resolves.toMatchObject({credit_note_id:id});
+    expect(await env.DB.prepare('SELECT decided_by,decision FROM finance_approvals WHERE request_id=?1').bind(req.id).first()).toMatchObject({decided_by:'user:u_owner',decision:'approved'});
   });
 });

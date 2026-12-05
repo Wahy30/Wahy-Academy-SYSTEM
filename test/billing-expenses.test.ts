@@ -1,7 +1,7 @@
 // Phase E fictional data only. Unconfirmed; money logic reviewed by ChatGPT only.
 import { env } from 'cloudflare:test';
 import { seedUsdEgpRate } from './support/fx';
-import { approveWithinLimit } from '../src/modules/billing/finance-approvals';
+import { approveWithinLimit,requestApproval } from '../src/modules/billing/finance-approvals';
 import { afterEach,beforeEach,describe,expect,it } from 'vitest';
 import type { Principal } from '../src/contracts/api';
 import { authorize } from '../src/worker/rbac';
@@ -451,5 +451,23 @@ describe('قرار 4: قفل مسودة المصروف بعد طلب الاعت�
     await approveWithinLimit(c,{operation_type:'expense',operation_id:id,operation_version:2,currency:'USD',amount_minor:1000,prepared_by:'user:u_admin',on_date:day});
     await c.tx.commit();
     await expect(reviseExpense(ctx(),{expense_id:id,expected_version:1,expense:facts('software','USD',1200)})).rejects.toMatchObject({code:'conflict',message:'المسودة اتقدمت للاعتماد ومقفولة للتعديل. أي تعديل محتاج مسودة جديدة بطلب موافقة جديد.'});
+  });
+});
+
+describe('قرار أحمد 6 ديسمبر (8:35 م): المحاسب يجهّز والمالك/الإدارة يعتمد — المصروفات',()=>{
+  const accountant:Principal={kind:'user',userId:'u_accountant',role:'accountant'};
+  const addAccountant=()=>run("INSERT INTO users (id,name,username,email,password_hash,role,role_key,active,created_at,updated_at) VALUES ('u_accountant','محاسب تجريبي','u_accountant','u_accountant@example.invalid','x','coordinator','accountant',1,?1,?1)",at);
+  it('المحاسب ينشئ ويعدّل ويطلب الاعتماد ← المسودة تتقفل ← مايعتمدش بنفسه ← المالك يعتمد',async()=>{
+    await addAccountant();await enable();
+    const id=(await createExpense(ctx(accountant),input())).expense_id;
+    expect(await reviseExpense(ctx(accountant),{expense_id:id,expected_version:1,expense:facts('software','USD',1200)})).toEqual({expense_id:id,version:2});
+    expect(await requestApproval(ctx(accountant),{operation_type:'expense',operation_id:id})).toMatchObject({locked:true,required_role:'admin'});
+    const req=await env.DB.prepare("SELECT * FROM finance_approval_requests WHERE operation_type='expense' AND operation_id=?1").bind(id).first() as Record<string,unknown>;
+    expect(req).toMatchObject({requested_by:'user:u_accountant',prepared_by:'user:u_accountant',operation_version:3});
+    expect(JSON.parse(String(req.summary_json))).toMatchObject({draft_version:2,changes:[{field:'amount',before:1000,after:1200}]});
+    await expect(reviseExpense(ctx(accountant),{expense_id:id,expected_version:2,expense:facts('software','USD',1300)})).rejects.toMatchObject({code:'conflict'});
+    await expect(confirmExpense(ctx(accountant),confirmInput(id,2))).rejects.toMatchObject({code:'forbidden'});
+    await expect(confirmExpense(ctx(owner),confirmInput(id,2))).resolves.toMatchObject({expense_id:id,version:3});
+    expect(await env.DB.prepare('SELECT decided_by,decision FROM finance_approvals WHERE request_id=?1').bind(req.id).first()).toMatchObject({decided_by:'user:u_owner',decision:'approved'});
   });
 });

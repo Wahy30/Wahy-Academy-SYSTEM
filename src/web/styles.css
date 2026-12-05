@@ -653,6 +653,8 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .lv-table thead th.lv-num { z-index: 4; inset-inline-start: 0; }
 .lv-table tbody td.lv-num { position: sticky; inset-inline-start: 0; z-index: 1; }
 .lv-table tbody tr:hover td.lv-num { background: var(--brand-soft); }
+/* على الموبايل الجدول بيتحول كروت — رقم الصف بيفضل ظاهر أول الكارت (طلب أحمد 5 ديسمبر). */
+.lv-card-num { font-size: .72rem; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; margin-inline-end: .35rem; }
 .lv-table tbody tr.lv-selected td.lv-num { background: var(--brand-soft); }
 .lv-table .lv-check input { width: 15px; height: 15px; }
 .lv-table .lv-sort { background: transparent; border: 0; box-shadow: none; padding: 0; color: inherit; font: inherit; font-weight: 700; min-height: 0; display: inline-flex; gap: .2rem; }

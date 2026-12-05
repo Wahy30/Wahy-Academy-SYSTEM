@@ -70,3 +70,12 @@ it('مفيش صفوف ← رسالة فاضية بدل جدول فاضي', async
   expect(host.querySelector('table')).toBeNull();
   expect(host.textContent).toContain('مفيش بيانات.');
 });
+
+// طلب أحمد 5 ديسمبر: عمود «#» في الهيدر (ثابت معاه)، وعلى الموبايل رقم الصف يفضل ظاهر في الكارت.
+it('عمود «#» بيرقّم الصفوف ويكمّل من offset الصفحة، والرقم ظاهر في كارت الموبايل', async () => {
+  await act(async () => root.render(<ListView label="فواتير" rows={rows} rowKey={r => r.id} columns={columns} numbered rowOffset={80} />));
+  expect([...host.querySelectorAll('thead th')].map(t => t.textContent)).toEqual(['#', 'الأسرة', 'المبلغ']);
+  expect([...host.querySelectorAll('tbody td.lv-num')].map(t => t.textContent)).toEqual(['81', '82']);
+  await act(async () => root.render(<ListView label="فواتير" rows={rows} rowKey={r => r.id} columns={columns} numbered rowOffset={80} view="kanban" kanban={r => ({ title: r.name })} />));
+  expect([...host.querySelectorAll('.lv-card-num')].map(t => t.textContent)).toEqual(['81', '82']);
+});

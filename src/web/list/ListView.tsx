@@ -65,21 +65,21 @@ export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, 
     }
     for (const g of order) { items.push({ g }); for (const row of buckets.get(g)!) items.push({ r: row }); }
   } else for (const row of rows) items.push({ r: row });
+  // رقم كل صف على الشاشة (مع offset الصفحة) — بيظهر في عمود «#» وفي كارت الموبايل.
+  const numberOf = new Map<string, number>();
+  { let seq = rowOffset; for (const item of items) if (!('g' in item)) numberOf.set(rowKey(item.r), ++seq); }
   if (view === 'kanban' && kanban) {
     return <div className="list-view" data-view="kanban" role="list" aria-label={label}>
       {items.map(item => 'g' in item ? <p key={'g:' + item.g} className="lv-group" role="presentation">{groupText(item.g)}</p> : (() => {
         const row = item.r, card = kanban(row);
         return <div role="listitem" key={rowKey(row)} className="lv-card" tabIndex={onOpen ? 0 : undefined} onClick={onOpen ? () => onOpen(row) : undefined} onKeyDown={onOpen ? e => { if (e.key === 'Enter') onOpen(row); } : undefined}>
-          <div className="lv-card-top"><strong>{card.title}</strong>{card.date && <span className="lv-card-date">{card.date}</span>}</div>
+          <div className="lv-card-top">{numbered && <span className="lv-card-num">{numberOf.get(rowKey(row))}</span>}<strong>{card.title}</strong>{card.date && <span className="lv-card-date">{card.date}</span>}</div>
           {card.amount && <div className="lv-card-amount">{card.amount}</div>}
           <div className="lv-card-bottom">{card.badge}{card.sub && <span className="lv-card-sub">{card.sub}</span>}{card.actions}</div>
         </div>;
       })())}
     </div>;
   }
-  // رقم كل صف على الشاشة (مع offset الصفحة) — صفوف المجموعات مش بتاخد رقم.
-  const numberOf = new Map<string, number>();
-  { let seq = rowOffset; for (const item of items) if (!('g' in item)) numberOf.set(rowKey(item.r), ++seq); }
   return <div className="list-view" data-view="list">
     <table className="lv-table" aria-label={label}>
       <thead><tr>

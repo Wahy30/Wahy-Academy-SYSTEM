@@ -29,13 +29,15 @@ it('الشل ما بيوسّعش الصفحة على الموبايل: الدر�
   expect(decl('body', 'max-width')).toBe('100%');
 });
 
-it('شريط التحكم ثابت تحت النافبار، ورأس الجدول بيقف تحته', () => {
+// QA 5 ديسمبر: رأس الجدول كان بينزل 98px جوه حاويته (إزاحة ثابتة) ويغطي صف. العقد الجديد: الرأس بيلتصق
+// بـ0 جوه حاوية الجدول (هي الـscrollport)، والحماية من شريط الصفحة بتفضل scroll-padding على html.
+it('شريط التحكم ثابت تحت النافبار، ورأس الجدول بيلتصق جوه حاويته مش بإزاحة', () => {
   expect(decl('.control-panel', 'position')).toBe('sticky');
   expect(decl('.control-panel', 'top')).toBe('var(--shell-bar-h)');
   expect(decl('.control-panel', 'z-index')).toBe('25');
   expect(decl('.shell-bar', 'position')).toBe('sticky');
   expect(decl('.shell-bar', 'top')).toBe('0');
-  expect(decl('.lv-table thead th', 'top')).toBe('calc(var(--shell-bar-h) + var(--cp-h, 71px))');
+  expect(decl('.lv-table thead th', 'top')).toBe('0');
   expect(decl('html', 'scroll-padding-top')).toBe('calc(var(--shell-bar-h) + var(--cp-h, 71px))');
 });
 

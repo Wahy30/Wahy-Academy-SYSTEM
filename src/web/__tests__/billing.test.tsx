@@ -85,7 +85,7 @@ describe('billing screen pilot',()=>{
   it('a family without a name reads «أسرة بدون اسم» on the invoice and payment cards, never «غير متاح»',async()=>{
     const meF:Me={...owner,permissions:[...owner.permissions,'families.read']};
     const fam={id:family,parent_name:null,source_key:'',stage_key:'new',priority:null,next_step:'',next_step_at:'',assignee_id:'fictional-owner',out_of_market:false,contact_opt_out:false,ads_opt_out:false,timezone:null,updated_at:'2026-11-01T00:00:00.000Z'};
-    const fetch=vi.fn(async(url:string)=>url.includes('/billing/invoice-drafts')?response({rows:[]}):url.includes('/families')?response({families:[fam],next_cursor:null}):response({rows:url.includes('/billing/payments')?[{id:payment,family_id:family,kind:'payment',amount:4800,currency:'USD',paid_at:'2026-11-12T12:00:00.000Z'}]:[{...invoice,family_name:null}],next_cursor:null}));
+    const fetch=vi.fn(async(url:string)=>url.includes('/billing/invoice-drafts')?response({rows:[]}):url.includes('/families')?response({families:[fam],next_cursor:null}):response({rows:url.includes('/billing/payments')?[{id:payment,family_id:family,kind:'payment',amount:4800,currency:'USD',paid_at:'2026-11-12T12:00:00.000Z',family_name:null,family_name_state:'unnamed'}]:[{...invoice,family_name:null,family_name_state:'unnamed'}],next_cursor:null}));
     vi.stubGlobal('fetch',fetch);
     await act(async()=>root.render(<Billing me={meF}/>));await act(async()=>{});
     const famCells=()=>Array.from(host.querySelectorAll('.billing-family')).map(e=>e.textContent);

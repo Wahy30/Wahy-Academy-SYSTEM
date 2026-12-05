@@ -82,8 +82,8 @@ export function Families({me,initialId,onOpenInvoice}:{me:Me;initialId?:string;o
     {labels.resource.status==='idle'&&<EmptyState message="الصفحة مش متاحة لحسابك."/>}{labels.resource.status==='error'&&<ErrorState message={labels.resource.message} retry={labels.reload}/>}
     {/* أداء (5 ديسمبر): القايمة بتبدأ طلبها بالتوازي مع اللابلز بدل ما تستناها — كانت waterfall بطلبين ورا بعض.
         العمود اللي محتاج تسمية بيعرض «…» لحد ما اللابلز توصل، وأي مفتاح خام عمره ما بيظهر. */}
-    {readFamilies(me)&&view.kind==='list'&&<FamilyList me={me} labels={labelData} onOpen={open} onCreate={()=>setView({kind:'create'})} onImport={()=>window.location.assign('#/imports')}/>}
-    {readFamilies(me)&&view.kind==='lost'&&<LostFamilies me={me} labels={labelData} onOpen={open}/>}
+    {readFamilies(me)&&view.kind==='list'&&labels.resource.status!=='error'&&<FamilyList me={me} labels={labelData} onOpen={open} onCreate={()=>setView({kind:'create'})} onImport={()=>window.location.assign('#/imports')}/>}
+    {readFamilies(me)&&view.kind==='lost'&&labels.resource.status!=='error'&&<LostFamilies me={me} labels={labelData} onOpen={open}/>}
     {!labelData&&labels.resource.status==='loading'&&view.kind!=='list'&&view.kind!=='lost'&&<LoadingState/>}
     {labelData&&(view.kind==='detail'?<FamilyDetail key={view.id} me={me} id={view.id} labels={labelData} onBack={back} onOpenInvoice={onOpenInvoice}/>:view.kind==='create'&&allowed?<CreateFamily me={me} labels={labelData} onOpen={open} onBack={back}/>:null)}
   </section>;

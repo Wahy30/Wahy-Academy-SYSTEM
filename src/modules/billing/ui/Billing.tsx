@@ -5,7 +5,7 @@ import { accessKey } from '../../../web/access';
 import { EmptyState, PageHeader } from '../../../web/components';
 import { formatDate, formatInstant } from '../../../web/format';
 import { useResource } from '../../../web/useResource';
-import { listFamilies, readFamilies, inFamilyScope } from '../../families/ui/client';
+import { readFamilies, inFamilyScope } from '../../families/ui/client';
 import { validId, billingGaps, canRecord, canRequest, canReturn, payments, readBilling, admin, type Invoice, type Mode } from './client';
 import { AllocationList, Badge, Money, Pager, RecordPaymentNote, Result, ResponsiveRows, ReturnedVoidNote, SettlementBadge, Unavailable, UnavailableInline, noInvoiceReference, statusLabels } from './parts';
 import { InvoicePageScreen } from './invoice/InvoicePageScreen';
@@ -25,9 +25,10 @@ function Screen({me,initialInvoiceId,initialTab,onOpenDraftEditor,onOpenInvoice}
   const setOpenId=(id:string|null)=>{setOpenIdState(id);const h=id?'#/billing/'+encodeURIComponent(id):'#/billing';if(window.location.hash!==h)window.history.replaceState(window.history.state,'',h);};
   // تابات القسم في الشريط العلوي هي المصدر الوحيد للتبديل بين الفواتير/المدفوعات/طلبات الدفع
   useEffect(()=>{const t=tabOf(initialTab);setTab(prev=>{if(prev===t)return prev;setCursors([]);setDetail(null);return t;});},[initialTab]);
-  const familyPage=useResource(readFamilies(me)?'billing-families':null,s=>listFamilies(me,{stage:'',phone:''},s));
   // اسم الأسرة: المخزن في سجل الفاتورة أولًا (الدليل أول صفحة بس)، وبعدين حالة الـ API: مخفي بطلب صاحبه (erased) ≠ أسرة بدون اسم (unnamed) ≠ غير متاح (الدليل لسه ما اتحمّلش أو الأسرة مش فيه).
-  const name=(id:string,fromRow?:string|null,state?:string|null)=>{const t=fromRow?.trim();if(t)return t==='[REDACTED]'?'مخفي بطلب صاحبه':t;if(state==='erased')return'مخفي بطلب صاحبه';if(state==='unnamed')return'أسرة بدون اسم';if(familyPage.resource.status!=='ready')return'مش متاح';const f=familyPage.resource.data.families.find(f=>f.id===id&&inFamilyScope(me,f));return f?f.parent_name?.trim()||'أسرة بدون اسم':'مش متاح';};
+  // أداء (5 ديسمبر، جرد Gemini §8.1): شيلنا طلب families?limit=25 اللي كان بيتعمل على كل فتح لمجرد حل أسماء.
+  // السجل نفسه بيحمل family_name وحالته، والنداء ده كان بيتستخدم في الحالات النادرة اللي الاسم فيها ناقص.
+  const name=(_id:string,fromRow?:string|null,state?:string|null)=>{const t=fromRow?.trim();if(t)return t==='[REDACTED]'?'مخفي بطلب صاحبه':t;if(state==='erased')return'مخفي بطلب صاحبه';if(state==='unnamed')return'أسرة بدون اسم';return'مش متاح';};
   const paymentPage=useResource(tab==='payments'&&!form?JSON.stringify([cursors,revision]):null,s=>payments(me,s,cursors.at(-1)));
   // طلب أحمد 2:20 ص: اسم/رقم الفاتورة نفسه لينك بينفتح — مسودة ← شاشة الإصدار للتعديل، صادرة ← صورة الفاتورة
   const openDraftEditor=(fam:string,draft?:string)=>{setOpenId(null);onOpenDraftEditor?.(fam,draft);};

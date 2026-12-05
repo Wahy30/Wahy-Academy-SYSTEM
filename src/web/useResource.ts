@@ -17,14 +17,16 @@ export function useResource<T>(key: string | null, load: (signal: AbortSignal) =
     if (key === null) { setResult(null); return; }
     const seq = ++generation.current, abort = new AbortController(); controller.current = abort;
     const fresh = readFresh<T>(key, staleMs);
-    if (fresh) { setResult({ key, revision, resource: { status: 'ready', data: fresh.data } }); return; } // أداء: داخل staleMs نفس النتيجة من غير طلب
-    setResult({ key, revision, resource: { status: 'loading' } });
+    // أداء (قرار 5 ديسمبر): SWR — النسخة المخزنة بتتعرض فورًا، والطلب بيمشي في الخلفية ويحدّث الشاشة لما يرجع.
+    // من غير كده أي staleMs كبير معناه بيانات قديمة معروضة لحد ما المدة تخلص من غير أي تحديث.
+    setResult({ key, revision, resource: fresh ? { status: 'ready', data: fresh.data } : { status: 'loading' } });
     void (async () => {
       try {
         const data = await loader.current(abort.signal);
         if (seq === generation.current) { writeFresh(key, staleMs, data); setResult({ key, revision, resource: { status: 'ready', data } }); }
       } catch (e) {
-        if (seq === generation.current) setResult({ key, revision, resource: { status: 'error', message: errorText(e), code: e instanceof HttpError ? e.code : 'internal' } });
+        // فشل إعادة التحقق ومعروض نسخة مخزنة: بنسيب البيانات القديمة بدل ما نقلب الشاشة لخطأ.
+        if (seq === generation.current && !fresh) setResult({ key, revision, resource: { status: 'error', message: errorText(e), code: e instanceof HttpError ? e.code : 'internal' } });
       }
     })();
     return () => { generation.current++; abort.abort(); if (controller.current === abort) controller.current = null; };

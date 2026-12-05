@@ -19,11 +19,24 @@ async function mount(load: () => Promise<string>, staleMs?: number) {
 afterEach(() => { advanceApiSession(); });
 
 describe('useResource staleMs', () => {
-  it('serves the second mount from cache inside the window, one request only', async () => {
+  it('SWR: النسخة المخزنة بتظهر فورًا وبتتحدث لما إعادة التحقق ترجع', async () => {
     const load = vi.fn(async () => 'v1');
     const a = await mount(load, 60_000); expect(a.host.textContent).toBe('v1'); await act(async () => a.root.unmount());
-    const b = await mount(load, 60_000); expect(b.host.textContent).toBe('v1');
-    expect(load).toHaveBeenCalledTimes(1);
+    let resolve!: (v: string) => void;
+    const slow = vi.fn(() => new Promise<string>(r => { resolve = r; }));
+    const b = await mount(slow, 60_000);
+    expect(b.host.textContent).toBe('v1'); // المخزن ظهر قبل ما الطلب يخلص
+    await act(async () => { resolve('v2'); });
+    expect(b.host.textContent).toBe('v2'); // واتحدث في الخلفية
+    expect(slow).toHaveBeenCalledTimes(1);
+  });
+  it('فشل إعادة التحقق بيسيب النسخة المخزنة معروضة بدل شاشة خطأ', async () => {
+    const load = vi.fn(async () => 'v1');
+    const a = await mount(load, 60_000); await act(async () => a.root.unmount());
+    const bad = vi.fn(async () => { throw new Error('boom'); });
+    const b = await mount(bad, 60_000);
+    expect(b.host.textContent).toBe('v1');
+    expect(bad).toHaveBeenCalledTimes(1);
   });
   it('without staleMs every mount requests again (old behaviour)', async () => {
     const load = vi.fn(async () => 'v');

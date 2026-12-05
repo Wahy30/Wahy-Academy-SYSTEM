@@ -57,19 +57,37 @@ export function parseTarget(entityType: unknown, entityId: unknown): { entityTyp
   return { entityType, entityId };
 }
 
-/** صف نظام جاهز للكتابة جوه ترانزاكشن الإجراء نفسه — بيستخدمه أي موديول عنده `entity_messages` في جداول. */
-export function systemRow(input: {
-  actor: string; entityType: EntityType; entityId: string; body: string;
-  meta?: MetaField[] | null; at?: string;
-}): { sql: string; params: unknown[]; audit: AuditEntry } {
-  const body = input.body.trim();
-  if (body.length < 1 || body.length > BODY_MAX) throw new Error('system chatter row needs a body');
-  const id = ulid(), at = input.at ?? new Date().toISOString();
-  return {
-    sql: 'INSERT INTO entity_messages(id,entity_type,entity_id,kind,body,meta_json,created_by,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)',
-    params: [id, input.entityType, input.entityId, 'system', body, input.meta?.length ? JSON.stringify(input.meta) : null, input.actor, at],
-    audit: { entity: 'entity_messages', entityId: id, action: 'create', after: { entity_type: input.entityType, entity_id: input.entityId, kind: 'system', body } },
-  };
+/** الأكواد المسموحة لصفوف النظام — النص العربي بيتولد هنا، مفيش نص حر من بره. */
+const SYSTEM_BODIES = {
+  'invoice.created': 'تم إنشاء فاتورة',
+} as const;
+export type SystemCode = keyof typeof SYSTEM_BODIES;
+/** الوحدات المسموح لها تكتب صف نظام — بتتسجل هنا، مش أي موديول بيقدر. */
+const SYSTEM_SOURCES = ['billing'] as const;
+export type SystemSource = (typeof SYSTEM_SOURCES)[number];
+
+/**
+ * **الدالة الوحيدة** اللي وحدات تانية بتضيف بيها صف نظام في الشاتر، جوه ترانزاكشن الإجراء نفسه.
+ * مفيش SQL خام من بره: الكود والنص والمصدر كلهم متحققين هنا، و`created_by` بيبقى اسم الوحدة مش اسم المستخدم.
+ */
+export function appendSystemMessage(tx: Tx, payload: unknown): { id: string } {
+  const p = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>;
+  const code = p.code as SystemCode;
+  if (!Object.prototype.hasOwnProperty.call(SYSTEM_BODIES, code)) throw new Error('unknown system chatter code');
+  const source = p.source as SystemSource;
+  if (!(SYSTEM_SOURCES as readonly string[]).includes(source)) throw new Error('unknown system chatter source');
+  if (!isEntityType(p.entityType)) throw new Error('unknown chatter entity type');
+  if (!idOk(p.entityId)) throw new Error('invalid chatter entity id');
+  const meta = p.meta === undefined || p.meta === null ? null : p.meta as MetaField[];
+  if (meta !== null && (!Array.isArray(meta) || meta.some((m) => !m || typeof m.field !== 'string' || typeof m.label !== 'string'))) throw new Error('invalid chatter meta');
+  const at = typeof p.at === 'string' ? p.at : new Date().toISOString();
+  const id = ulid(), body = SYSTEM_BODIES[code];
+  tx.run(
+    'INSERT INTO entity_messages(id,entity_type,entity_id,kind,body,meta_json,created_by,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8) ON CONFLICT DO NOTHING',
+    [id, p.entityType, p.entityId, 'system', body, meta && meta.length ? JSON.stringify(meta) : null, 'module:' + source, at],
+    { entity: 'entity_messages', entityId: id, action: 'create', after: { entity_type: p.entityType, entity_id: p.entityId, kind: 'system', code } },
+  );
+  return { id };
 }
 
 /** قراءة الخط الزمني — الأحدث الأول، بحد أقصى 200، وpagination بـbefore (created_at+id). */

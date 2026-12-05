@@ -8,6 +8,7 @@ import { TxImpl } from '../src/worker/tx';
 import { buildRuntime } from '../src/worker/registry';
 import { dispatchEvent } from '../src/worker/outbox';
 import { def,module } from '../src/modules/billing/module';
+import { module as chatterModule } from '../src/modules/chatter/module';
 import { issueInvoice } from '../src/modules/billing/invoice-issuance';
 import { record,type Ctx } from '../src/modules/billing/service';
 import { convertCurrency,recordOwnerDrawing,recordOwnerContribution,expectedEgp } from '../src/modules/billing/ledger-fx';
@@ -27,7 +28,7 @@ import { ulid } from '../src/shared/ulid';
 import { createCard,resetFamilies } from './support/families-harness';
 import { historicalDuplicateFixture } from './support/accounting-historical-journal-fixture';
 
-const rt=buildRuntime([module]),at='2026-01-15T22:30:00.000Z',now=new Date(at),day='2026-01-16';
+const rt=buildRuntime([module,chatterModule]),at='2026-01-15T22:30:00.000Z',now=new Date(at),day='2026-01-16';
 const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'},sales:Principal={kind:'user',userId:'u_sales',role:'sales'};
 const TYPES=['invoice','payment','refund'] as const;
 type Source=(typeof TYPES)[number];

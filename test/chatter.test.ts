@@ -2,7 +2,8 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, expect, it } from 'vitest';
 import { call, testRuntime } from './support/harness';
-import { systemRow } from '../src/modules/chatter/service';
+import { appendSystemMessage } from '../src/modules/chatter/service';
+import type { Tx } from '../src/contracts/module';
 
 const rt = testRuntime();
 
@@ -65,13 +66,27 @@ it('دور من غير صلاحية الشاتر بياخد 403', async () => {
   expect(r.status).toBe(403);
 });
 
-it('صف نظام بيتكتب بالـ helper وبيرجع kind=system وmeta منظمة', async () => {
-  const row = systemRow({ actor: 'user:u_owner', entityType: 'invoice', entityId: 'inv_1', body: 'تم اعتماد الفاتورة', meta: [{ field: 'state', label: 'الحالة', from: 'draft', to: 'posted' }] });
-  await env.DB.prepare(row.sql).bind(...row.params).run();
+it('صف نظام بيتكتب بالدالة الوحيدة: kind=system، meta منظمة، وcreated_by باسم الوحدة', async () => {
+  const calls: { sql: string; params: readonly unknown[] }[] = [];
+  const tx = { run: (sql: string, params: readonly unknown[]) => { calls.push({ sql, params }); return tx; } } as unknown as Tx;
+  appendSystemMessage(tx, { source: 'billing', code: 'invoice.created', entityType: 'invoice', entityId: 'inv_1', meta: [{ field: 'state', label: 'الحالة', from: 'draft', to: 'posted' }] });
+  expect(calls).toHaveLength(1);
+  expect(calls[0]!.params).toContain('module:billing');
+  await env.DB.prepare(calls[0]!.sql).bind(...calls[0]!.params).run();
   const list = await call(rt, 'GET', path(), { role: 'owner' });
-  const body = await list.json() as { rows: { kind: string; meta: { field: string; to: string }[] | null }[] };
+  const body = await list.json() as { rows: { kind: string; body: string; author: string; meta: { field: string; to: string }[] | null }[] };
   expect(body.rows[0]!.kind).toBe('system');
+  expect(body.rows[0]!.body).toBe('تم إنشاء فاتورة');
+  expect(body.rows[0]!.author).toBe('module:billing');
   expect(body.rows[0]!.meta).toEqual([{ field: 'state', label: 'الحالة', from: 'draft', to: 'posted' }]);
+});
+
+it('كود نظام أو مصدر مش مسموح بيترفض قبل أي كتابة', () => {
+  const calls: unknown[] = [];
+  const tx = { run: (...a: unknown[]) => { calls.push(a); return tx; } } as unknown as Tx;
+  expect(() => appendSystemMessage(tx, { source: 'billing', code: 'invoice.paid', entityType: 'invoice', entityId: 'inv_1' })).toThrow(/code/);
+  expect(() => appendSystemMessage(tx, { source: 'families', code: 'invoice.created', entityType: 'invoice', entityId: 'inv_1' })).toThrow(/source/);
+  expect(calls).toHaveLength(0);
 });
 
 it('السجل append-only: التعديل والمسح مرفوضين على مستوى قاعدة البيانات', async () => {

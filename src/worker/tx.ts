@@ -8,8 +8,8 @@ import { isIsoDate } from '../shared/time';
 import { ApiError } from '../contracts/api';
 import { findPersonalKey } from './personal-fields';
 
-/** الجداول اللي الوحدة تقدر تكتب فيها: بتاعتها + الجداول المشتركة المعلنة في `writes`. */
-const writable = (m: Pick<ModuleDef, 'tables' | 'writes'>): string[] => [...m.tables, ...(m.writes ?? [])].map((t) => t.toLowerCase());
+/** الجداول اللي الوحدة تقدر تكتب فيها: بتاعتها + الجداول المشتركة اللي بتتكتب بدالة الوحدة المالكة (`appends`). */
+const writable = (m: Pick<ModuleDef, 'tables' | 'appends'>): string[] => [...m.tables, ...(m.appends ?? []).map((a) => a.table)].map((t) => t.toLowerCase());
 
 /**
  * استثناءات الـ audit (كتابات بنية تحتية مش «مين عدّل إيه»، فمبتسجلش audit_log):

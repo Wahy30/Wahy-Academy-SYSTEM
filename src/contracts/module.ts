@@ -43,11 +43,11 @@ export interface ModuleDef {
   /** الجداول اللي الوحدة دي بس تكتب فيها. */
   tables: string[];
   /**
-   * جداول **مملوكة لوحدة تانية** ومسموح للوحدة دي تكتب فيها في ترانزاكشنها هي.
-   * الحالة الوحيدة المسموحة: أساس مشترك بيكتبه المنتج في نفس ترانزاكشن الإجراء (جدول الشاتر `entity_messages`)
-   * — مفيش صف نظام من غير الإجراء اللي بيوصفه. الملكية (المخطط والقراءة) تفضل لوحدة واحدة.
+   * جداول **مملوكة لوحدة تانية** والوحدة دي بتضيف فيها صفوف من خلال **دالة الوحدة المالكة** بس.
+   * مفيش كتابة SQL خام من بره: `append` هي الدالة المعلنة في الوحدة المالكة، وهي اللي بتحدد الأكواد المسموحة
+   * والتحقق. الحالة الوحيدة: صف نظام للشاتر في **نفس ترانزاكشن** الإجراء اللي بيوصفه.
    */
-  writes?: string[];
+  appends?: { table: string; append: string }[];
   emits: EventName[];
   /** اسم الـ handler في handlers.ts */
   handles: Partial<Record<EventName, string>>;
@@ -175,4 +175,9 @@ export interface ModuleImpl {
   every5m?: Record<string, PeriodicHook>;
   /** تنفيذ guards الـ public_guarded (مهمة ٢: rate limit الدخول، توقيع الـ webhooks). */
   guards?: Partial<Record<GuardName, RouteGuard>>;
+  /**
+   * الدوال المعلنة اللي وحدات تانية بتضيف بيها في جداول الوحدة دي (`ModuleDef.appends`).
+   * الاسم هنا هو اللي بيتكتب في العقد، والـregistry بيتحقق وقت البناء إن `table` مطابق للجدول اللي الدالة بتكتب فيه.
+   */
+  appenders?: Record<string, { table: string; fn: (tx: Tx, payload: unknown) => unknown }>;
 }

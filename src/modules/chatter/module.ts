@@ -1,6 +1,7 @@
 // الشاتر الموحد — أساس لكل الموديولات (طلب أحمد 3 ديسمبر 2026). مفيش منطق أعمال هنا: قراءة/كتابة خط زمني بس.
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import * as api from './api';
+import { appendSystemMessage } from './service';
 
 export const def: ModuleDef = {
   name: 'chatter',
@@ -13,4 +14,4 @@ export const def: ModuleDef = {
   handles: {},
 };
 
-export const module: ModuleImpl = { def, api: api as unknown as ModuleImpl['api'] };
+export const module: ModuleImpl = { def, api: api as unknown as ModuleImpl['api'], appenders: { systemMessage: { table: 'entity_messages', fn: appendSystemMessage } } };

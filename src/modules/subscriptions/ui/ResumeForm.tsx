@@ -24,7 +24,7 @@ function ReleasedForm({me,subscription:s,labels,locked,onSubmit,onCancel}:{me:Me
   const cap=useResource(allowed&&teacher?teacher.id:null,signal=>rereserveCapacity(me,s,teacher!.id,signal));
   const action:LifecycleAction={kind:'rereserve',teacher_id:teacherId,tz,schedules:slots,override_reason:reason};
   const valid=!!lifecycleRequest(s,action,canOverrideCapacity(me),teacher);
-  if(!allowed)return <><ErrorState message="صلاحية قراءة المدرسين مش متاحة."/><button type="button" disabled={locked} onClick={onCancel}>رجوع</button></>;
+  if(!allowed)return <><ErrorState message="حسابك ملوش صلاحية قراءة المدرسين فمش هتقدر تختار مدرس. كلّم المالك."/><button type="button" disabled={locked} onClick={onCancel}>رجوع</button></>;
   return <form noValidate className="subscription-lifecycle-form" onSubmit={e=>{e.preventDefault();if(locked||!allowed||cap.resource.status!=='ready'||!teacher||!lifecycleRequest(s,action,canOverrideCapacity(me),teacher))return;onSubmit(action,teacher);}}>
     <p className="hint">المكان اتحرر. إعادة الحجز هتنشئ اشتراك جديد مرتبط بالقديم بنفس الباقة، بعد فحص النظام للمواعيد والسعة.</p>
     <p>الباقة: {s.package?labelFor(labels.packages,s.package.key):'مش متاح'}</p>

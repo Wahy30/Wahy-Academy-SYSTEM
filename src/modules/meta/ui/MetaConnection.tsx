@@ -8,8 +8,8 @@ import { ErrorState,LoadingState,StatusBadge } from '../../../web/components';
 import type { ConnectionStatus,PullStatus,MetaConnectionStatus } from '../../../contracts/meta-connection';
 import './metaConnection.css';
 const path='/meta/connection';
-const connectionLabels:Record<ConnectionStatus,string>={not_configured:'مش مربوط',key_unavailable:'مفتاح التشفير مش متاح على السيستم',deployment_pending:'مستني تجهيز النشر',untested:'محفوظ، لسه ما اتختبرش',testing:'جاري اختبار الاتصال',connected:'الاتصال اتختبر',failed:'مش قادر أتصل'};
-const pullLabels:Record<PullStatus,string>={'not configured':'مش مربوط','awaiting connection':'مستني نجاح الاختبار','deployment pending':'مستني تفعيل السحب عند النشر','blocked: accounting cutover':'السحب موقوف لحد مطابقة مصدر المحاسبة',ready:'جاهز للجدولة',queued:'في قائمة الانتظار',running:'جاري السحب',observed:'الصرف اترصد',missing:'مفيش بيانات مرصودة',failed:'السحب فشل'};
+const connectionLabels:Record<ConnectionStatus,string>={not_configured:'مش مربوط',key_unavailable:'مفتاح التشفير مش متاح على السيستم فمينفعش نحفظ بيانات الربط. كلّم المسؤول عن السيستم.',deployment_pending:'مستني تجهيز النشر',untested:'محفوظ، لسه ما اتختبرش',testing:'جاري اختبار الاتصال',connected:'الاتصال اتختبر',failed:'الاتصال فشل. راجع بيانات الربط وجرّب تاني.'};
+const pullLabels:Record<PullStatus,string>={'not configured':'مش مربوط','awaiting connection':'مستني نجاح الاختبار','deployment pending':'مستني تفعيل السحب عند النشر','blocked: accounting cutover':'السحب موقوف لحد مطابقة مصدر المحاسبة',ready:'جاهز للجدولة',queued:'في قائمة الانتظار',running:'جاري السحب',observed:'الصرف اترصد',missing:'مفيش بيانات مرصودة',failed:'سحب بيانات Meta فشل. راجع حالة الربط وجرّب تاني.'};
 const label=(labels:Record<string,string>,key:unknown)=>typeof key==='string'&&Object.prototype.hasOwnProperty.call(labels,key)?labels[key]:'مش متاح';
 export function MetaConnection(){
   const {resource,reload}=useResource<MetaConnectionStatus>('meta-connection',signal=>api('GET',path,undefined,signal));

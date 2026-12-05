@@ -91,7 +91,7 @@ const ownerOnly = (principal: Principal | null | undefined) => {
 export function ownerLockoutError(role: Role, grants: Record<string, Scope | null>): ApiError | null {
   if (role !== 'owner') return null;
   const scope = grants['users.manage'];
-  if (scope !== undefined && scope !== 'all') return new ApiError('validation', 'مينفعش تشيل صلاحية إدارة المستخدمين من المالك — ده هيقفل الشاشة على نفسك', 'field_invalid_format', 'grants');
+  if (scope !== undefined && scope !== 'all') return new ApiError('validation', 'مينفعش تشيل صلاحية إدارة المستخدمين من المالك لأن ده هيقفل الشاشة على نفسك. سيبها للمالك.', 'field_invalid_format', 'grants');
   // منع صريح (null) على أي صلاحية أساسية للمالك = الشاشة تتقفل على المالك نفسه (حصلت فعلًا على ستيدج 5 ديسمبر).
   const core = Object.keys(ROLE_GRANTS.owner as Record<string, Scope | null>).filter((key) => grants[key] === null);
   if (core.length) return new ApiError('validation', 'مينفعش تشيل صلاحية ' + core[0] + ' من المالك — ده هيقفل الشاشة على نفسك', 'field_invalid_format', 'grants');

@@ -210,7 +210,7 @@ export async function redeemResetCode(db: D1Database, tx: Tx, env: Env, req: Req
   const username = typeof input.username === 'string' ? input.username.trim().toLowerCase() : '';
   const keys = [await usernameKey(username || 'unknown'), await ipKey(req)];
   await assertNotLocked(db, keys, now);
-  const fail = async (reason: string): Promise<never> => { recordFailure(tx, keys, now, reason); await tx.commit(); throw new ApiError('validation', 'الكود غير صالح أو منتهي.'); };
+  const fail = async (reason: string): Promise<never> => { recordFailure(tx, keys, now, reason); await tx.commit(); throw new ApiError('validation', 'الكود مش صالح أو انتهت مدته. اطلب كود جديد.'); };
   const user = username ? await db.prepare(`SELECT * FROM users WHERE username = ?1 AND deleted_at IS NULL AND active = 1`).bind(username).first<UserRow>() : null;
   if (!user) return fail('bad_reset_code');
   const row = await db

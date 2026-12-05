@@ -142,9 +142,9 @@ export async function firstReturnGuard(db: D1Database, invoiceId: string): Promi
 export async function returnToDraft(ctx: Ctx, invoiceId: string, input: unknown) {
   // قرار المنسق (رِلي 6:31 م): الإرجاع لمسودة للمالك أو أمين الحسابات، مش المالك بس — الحراسات والسبب الإجباري والتدقيق بيمنعوا سوء الاستخدام.
   const role = actorArgs(ctx)[1];
-  if (role !== 'owner' && role !== 'admin') throw new ApiError('forbidden', 'الإرجاع لمسودة للمالك أو أمين الحسابات بس.');
+  if (role !== 'owner' && role !== 'admin') throw new ApiError('forbidden', 'مينفعش ترجّع الفاتورة لمسودة بحسابك. الإجراء ده للمالك أو أمين الحسابات، كلّم واحد منهم.');
   const v = body(input), why = v.reason;
-  if (typeof why !== 'string' || why.trim() !== why || why.length < 3 || why.length > 300) throw new ApiError('validation', 'لازم تكتب سبب الإرجاع (من ٣ حروف لـ٣٠٠ حرف). السبب هيظهر في سجل التغييرات.');
+  if (typeof why !== 'string' || why.trim() !== why || why.length < 3 || why.length > 300) throw new ApiError('validation', 'سبب الإرجاع ناقص. اكتب سبب من ٣ حروف لحد ٣٠٠ حرف، وهيظهر في سجل التغييرات.');
   const h = await ctx.db.prepare("SELECT draft_id FROM invoice_draft_history WHERE invoice_id=?1 AND status='confirmed'").bind(invoiceId).first<{ draft_id: string }>();
   // replay أولًا: صف returned مش شايل invoice_id فبيتلاقى من خلال المسودة المؤكدة؛ وفاتورة اترجعت قبل كده بتفتح نفس المسودة البديلة بدل ما تفشل — حتى لو حالتها void دلوقتي.
   if (h) {
@@ -193,7 +193,7 @@ export async function returnToDraft(ctx: Ctx, invoiceId: string, input: unknown)
  *  الفاتورة اللي عليها دفعة سارية بتتعكس الدفعة الأول من شاشة المدفوعات بموظف مخوّل تاني، وبعدها الإرجاع يبقى متاح. */
 export async function voidInvoice(ctx: Ctx, invoiceId: string, input: unknown) {
   const role = actorArgs(ctx)[1] as Role;
-  if (!scopeFor(role, 'billing.voidInvoice')) throw new ApiError('forbidden', 'إلغاء الفاتورة للمالك أو أمين الحسابات بصلاحية إلغاء صريحة بس.');
+  if (!scopeFor(role, 'billing.voidInvoice')) throw new ApiError('forbidden', 'مينفعش تلغي الفاتورة بحسابك. الإلغاء للمالك أو أمين الحسابات اللي معاه صلاحية الإلغاء، كلّم واحد منهم.');
   body(input);
   const issued = await ctx.db.prepare("SELECT 1 AS x FROM invoice_draft_history WHERE invoice_id=?1 AND status='confirmed'").bind(invoiceId).first();
   if (issued) return conflict('الإلغاء المباشر للفاتورة الصادرة مقفول. المسار المعتمد: ارجع الفاتورة لمسودة، وبعدها الغي المسودة البديلة. ولو عليها دفعة سارية، اعكس الدفعة الأول من شاشة المدفوعات.','invalid_state');

@@ -24,7 +24,7 @@ export function MoveCardDialog({me,card,columns,busy,onCancel,onMove}:{me:Me;car
   useEffect(()=>{if(allowed)ref.current?.focus();},[allowed]);
   return <section className="card" aria-label="نقل بطاقة الأسرة"><h3>نقل بطاقة الأسرة</h3><p className="hint">المدفوع والمستمر بيتحددوا بالأحداث فقط.</p>
     {detail.resource.status==='loading'&&<LoadingState/>}{detail.resource.status==='error'&&<ErrorState message={detail.resource.message} retry={detail.reload}/>}
-    {detail.resource.status==='ready'&&!allowed&&<ErrorState message="بطاقة الأسرة مش متاحة للتعديل."/>}
+    {detail.resource.status==='ready'&&!allowed&&<ErrorState message="مينفعش تنقل بطاقة الأسرة دي بحسابك أو بحالتها الحالية. راجع حالة الأسرة، ولو سليمة كلّم المالك."/>}
     <form noValidate className="sales-form" autoComplete="off" onSubmit={e=>{e.preventDefault();if(valid&&body&&!busy)onMove(body);}}><fieldset disabled={busy||!allowed}><div className="sales-fields">
       <label>المرحلة الجديدة<select ref={ref} required value={target} onChange={e=>{const next=moveTargets(card.stage_key).find(k=>k===e.target.value);setTarget(next??'');setReason('');}}><option value="">اختار المرحلة</option>{moveTargets(card.stage_key).map(k=><option key={k} value={k}>{columns.find(c=>c.stage_key===k)?.label??'مش معروفة'}</option>)}</select></label>
       {target==='qualified'&&<p className="hint sales-wide">العميل المؤهل: داخل السوق المستهدف، جاوب على أسئلة السن والمستوى والهدف والمنطقة الزمنية والأوقات المناسبة والإيميل، ومهتم بخدمة بنقدمها.</p>}

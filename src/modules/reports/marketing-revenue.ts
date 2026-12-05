@@ -30,9 +30,9 @@ UNION ALL SELECT 'campaign',campaign,currency,${families?'COUNT(DISTINCT root)':
 export const SQL_PAY=q(PAY_SRC,'p',true),SQL_REF=q(REF_SRC,'rf',false),SQL_UNDO=q(UNDO_SRC,'rf',false),SQL_LEGACY=q(LEGACY_SRC,'p',false);
 export async function requireReportsReader(ctx:Ctx){
   const a=ctx.auth,p=a.principal;
-  if(a.permission!=='reports.read'||p.kind!=='user'||!['owner','admin','marketing'].includes(p.role)||!scopeFor(p.role,'reports.read'))throw new ApiError('forbidden','التقرير مش متاح لهذا الدور');
+  if(a.permission!=='reports.read'||p.kind!=='user'||!['owner','admin','marketing'].includes(p.role)||!scopeFor(p.role,'reports.read'))throw new ApiError('forbidden','التقرير ده مش متاح لدور حسابك. كلّم المالك لو محتاجه.');
   const u=await getUserRef(ctx.db,p.userId);
-  if(!u?.active||u.role!==p.role)throw new ApiError('forbidden','التقرير مش متاح لهذا الدور');
+  if(!u?.active||u.role!==p.role)throw new ApiError('forbidden','التقرير ده مش متاح لدور حسابك. كلّم المالك لو محتاجه.');
 }
 export async function marketingRevenue(ctx:Ctx,q:Record<string,string[]|undefined>){
   await requireReportsReader(ctx);

@@ -63,7 +63,7 @@ export const outboxDead: RouteHandler = async (c) => {
   const p = c.var.principal;
   if (p?.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin')) throw new ApiError('forbidden', 'للإدارة والمالك فقط');
   const after = c.req.query('after') ?? '';
-  if (after.length > 128) throw new ApiError('validation', 'مؤشر الصفحة غير صالح');
+  if (after.length > 128) throw new ApiError('validation', 'مؤشر الصفحة مش صالح. ارجع لأول القائمة وافتح الصفحة تاني.');
   return c.json(await listDeadEvents(c.env.DB, after));
 };
 

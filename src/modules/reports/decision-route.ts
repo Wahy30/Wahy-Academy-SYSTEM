@@ -48,9 +48,9 @@ export async function decisionMetrics(ctx:Ctx,q:Params,now=new Date()):Promise<D
   const p=ctx.auth.principal;
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // Same live-human composite authorization as web/access.ts:26, with current database role verification.
-  if(p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin')||scopeFor(p.role,'billing.read')!=='all'||scopeFor(p.role,'adSpend.read')!=='all')throw new ApiError('forbidden','التقرير مش متاح لهذا الدور');
+  if(p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin')||scopeFor(p.role,'billing.read')!=='all'||scopeFor(p.role,'adSpend.read')!=='all')throw new ApiError('forbidden','التقرير ده مش متاح لدور حسابك. كلّم المالك لو محتاجه.');
   const user=await getUserRef(ctx.db,p.userId);
-  if(!user?.active||user.role!==p.role)throw new ApiError('forbidden','التقرير مش متاح لهذا الدور');
+  if(!user?.active||user.role!==p.role)throw new ApiError('forbidden','التقرير ده مش متاح لدور حسابك. كلّم المالك لو محتاجه.');
   const month=monthParam(q),y=Number(month.slice(0,4)),m=Number(month.slice(5)),from=month+'-01',to=m===12?(y+1)+'-01-01':y+'-'+String(m+1).padStart(2,'0')+'-01';
   const as_of=now.toISOString(),period={from,to},end=zonedToUtc(to,'00:00',CAIRO_TZ).toISOString();
   // أداء: نداء إنفاق ميتا بيتفتح بدري ويتجمّع مع باقي النداءات بدل ما يستنى دوره.

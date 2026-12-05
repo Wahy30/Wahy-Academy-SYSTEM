@@ -384,7 +384,7 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
     return { cursor: status, done: true };
   };
   // audit-28: الحساب لازم يكون لسه فعّال وقت التنفيذ (مش وقت السؤال) — حساب معطّل مبيستهلكش نداء ولا قراءة بدور.
-  if (row.active !== 1 || row.user_deleted_at) return finish('failed', 'الحساب مش فعّال دلوقتي.', null, 'inactive');
+  if (row.active !== 1 || row.user_deleted_at) return finish('failed', 'الحساب ده متوقف فمينفعش يتكتب عليه. فعّله من إعدادات الحسابات وبعدها جرّب تاني.', null, 'inactive');
   const { results: history } = await db.prepare(`SELECT question, answer, safe_history FROM assistant_chats WHERE user_id = ?1 AND status = 'ready' AND deleted_at IS NULL AND created_at < (SELECT created_at FROM assistant_chats WHERE id = ?2) ORDER BY created_at DESC LIMIT 3`).bind(row.user_id, row.id).all<{ question: string; answer: string; safe_history: string | null }>();
   const user = { id: row.user_id, role: row.role as Role };
   // H3 (مراجعة ٢٨/٢٩): ولا اسم بيوصل للموديل في الشات — السؤال والتاريخ ونتيجة الأداة بيترمّزوا برموز محلية، والعرض بيتركب بعد الرد. الافتراضي الأأمن لحد قرار المالك.

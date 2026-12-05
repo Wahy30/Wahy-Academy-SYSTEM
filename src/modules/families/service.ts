@@ -51,7 +51,7 @@ async function commit(tx: Tx): Promise<void> {
     if (msg.includes('family_anonymized')) throw new ApiError('conflict', 'card was anonymized');
     // migration 0012: سطر جديد على كارت اتدمج/اتمسح في نفس اللحظة.
     if (msg.includes('family_closed')) throw new ApiError('conflict', 'card was merged or deleted');
-    if (/UNIQUE constraint failed: family_contacts\.phone_e164/i.test(msg)) throw new ApiError('conflict', 'الرقم مسجل');
+    if (/UNIQUE constraint failed: family_contacts\.phone_e164/i.test(msg)) throw new ApiError('conflict', 'الرقم ده مسجل قبل كده. راجع الرقم أو افتح السجل الموجود.');
     if (/UNIQUE constraint failed/i.test(msg)) throw new ApiError('conflict', 'duplicate record');
     throw e;
   }
@@ -176,7 +176,7 @@ export async function listFamilies(ctx: Ctx, q: { limit?: string; cursor?: strin
   const total = (await ctx.db.prepare(`SELECT COUNT(*) AS n FROM families f WHERE ${where.join(' AND ')}`).bind(...params).first<{ n: number }>())!.n;
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   if (q.cursor !== undefined) {
-    if (!isUlid(q.cursor)) fail('مؤشر الصفحة غير صالح');
+    if (!isUlid(q.cursor)) fail('مؤشر الصفحة مش صالح. ارجع لأول القائمة وافتح الصفحة تاني.');
     where.push('f.id < ?');
     params.push(q.cursor);
   }
@@ -435,7 +435,7 @@ export async function addContact(ctx: Ctx, familyId: string, input: Input) {
   c!.is_primary = input.is_primary === true;
   // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
   const owner = await db.prepare('SELECT id, family_id, deleted_at, updated_at FROM family_contacts WHERE phone_e164 = ?1').bind(c!.phone_e164).first<Pick<ContactRow, 'id' | 'family_id' | 'deleted_at' | 'updated_at'>>();
-  if (owner && (owner.family_id !== familyId || owner.deleted_at === null)) throw new ApiError('conflict', 'الرقم مسجل');
+  if (owner && (owner.family_id !== familyId || owner.deleted_at === null)) throw new ApiError('conflict', 'الرقم ده مسجل قبل كده. راجع الرقم أو افتح السجل الموجود.');
   const at = now.toISOString();
   const cid = owner?.id ?? ulid();
   if (c!.is_primary) {
@@ -707,7 +707,7 @@ export async function createReferral(ctx: Ctx, input: Input) {
   const dup = await db.prepare('SELECT id FROM referrals WHERE referred_family_id = ?1 AND deleted_at IS NULL').bind(referred).first();
   if (dup) throw new ApiError('conflict', 'this family already has a referrer');
   // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
-  if (!(await db.prepare(REFERRAL_ACYCLIC_SQL).bind(referrer, referred).first())) throw new ApiError('conflict', 'ترشيح دائري غير مسموح');
+  if (!(await db.prepare(REFERRAL_ACYCLIC_SQL).bind(referrer, referred).first())) throw new ApiError('conflict', 'مينفعش تضيف الترشيح ده لأنه بيرجّع لنفس الأسرة. اختار أسرة مرشِّحة تانية.');
   tx.assert(REFERRAL_ACYCLIC_SQL, [referrer, referred]);
   const id = ulid();
   const at = now.toISOString();
@@ -739,7 +739,7 @@ export async function setReferralReward(ctx: Ctx, id: string, input: Input) {
   let currency = cur.reward_currency;
   if (status === 'approved') {
     // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
-    if (!cur.created_by || cur.created_by === `user:${userId}`) throw new ApiError('conflict', 'لازم اعتماد المكافأة من غير المنشئ');
+    if (!cur.created_by || cur.created_by === `user:${userId}`) throw new ApiError('conflict', 'مينفعش تعتمد مكافأة انت أنشأتها. خلّي حد تاني يعتمدها.');
     // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
     const amount = input.reward_value, max = await settingNumber(db, REFERRAL_REWARD_MAX_KEY, DEFAULT_REFERRAL_REWARD_MAX_MINOR);
     if (typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount <= 0 || amount > max) fail('مبلغ المكافأة خارج الحد المسموح');

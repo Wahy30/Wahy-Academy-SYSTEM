@@ -108,7 +108,7 @@ export function SubscriptionActions({me,subscription,onChange,onLifecycle}:{me:M
 }
 export function LifecycleEditor({me,subscription,kind,labels,onCancel,onSaved}:{me:Me;subscription:Subscription;kind:LifecycleKind;labels:SubscriptionLabels;onCancel:()=>void;onSaved:(r:LifecycleResult)=>void}){
   const mutation=useLifecycleMutation(me);
-  if(!canLifecycle(me,subscription,kind))return <><ErrorState message="الإجراء مش متاح لحسابك أو لحالة الاشتراك."/><button type="button" onClick={onCancel}>رجوع</button></>;
+  if(!canLifecycle(me,subscription,kind))return <><ErrorState message="الإجراء ده مش متاح لحسابك أو لحالة الاشتراك دلوقتي. راجع حالة الاشتراك، ولو سليمة كلّم المالك."/><button type="button" onClick={onCancel}>رجوع</button></>;
   async function submit(a:LifecycleAction,t?:Teacher){if(a.kind!==kind||!canLifecycle(me,subscription,kind))return;const result=await mutation.run(subscription,a,t);if(result)onSaved(result);}
   async function review(){const result=await mutation.review();if(result)onSaved(result);}
   const props={locked:mutation.locked,onCancel,onSubmit:(a:LifecycleAction,t?:Teacher)=>void submit(a,t)};

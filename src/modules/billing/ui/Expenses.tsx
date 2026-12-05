@@ -72,18 +72,18 @@ function Screen({me}:{me:Me}){
   if(!input.currency||n===null)return null;
   const facts:ExpenseFacts={category_code:input.category,payee_label:input.payee,description:input.description,currency:input.currency,amount:n,expense_date:input.date,receipt_ref:input.receipt?'internal_receipt':null};
   if(!validFacts(facts)||record&&(!row||row.status!=='draft'||record.terminal)){setFeedback({unavailable:false,message:'راجع بيانات المسودة وحالتها الحالية.'});return null;}
-  try{return record&&row?{kind:'revise',facts,id:row.expense_id,version:row.version}:{kind:'create',facts,key:crypto.randomUUID()};}catch{setFeedback({unavailable:false,message:'معرفتش أعمل معرّف آمن للعملية.'});return null;}
+  try{return record&&row?{kind:'revise',facts,id:row.expense_id,version:row.version}:{kind:'create',facts,key:crypto.randomUUID()};}catch{setFeedback({unavailable:false,message:'تعذر إنشاء معرّف آمن للعملية. استخدم اتصالًا آمنًا وحاول تاني.'});return null;}
  }
  function prepareExpense(e:FormEvent){e.preventDefault();if(busy||reviewRef.current)return;const i=buildExpenseIntent();if(i)start(i);}
  // «حفظ وانتقال» لفورم المصروف: حفظ مسودة فقط (من غير ترحيل)، وبعدها الانتقال. لو الخانات ناقصة بنفضل هنا والرسالة ظاهرة.
  async function saveAndLeave(next:Tab){if(busy||reviewRef.current)return;const i=buildExpenseIntent();if(!i){setPendingTab(null);return;}reviewRef.current=i;setReview(i);const ok=await send();if(ok)leaveTo(next);else setPendingTab(null);}
  function prepareAd(e:FormEvent){e.preventDefault();if(busy||reviewRef.current)return;setFeedback(null);const n=parseSpendMinor(ad.amount,ad.kind);
   if(!chosen||!validDay(ad.day)||n===null||ad.kind==='base'&&chosen.sync_start_date!==null&&ad.day>=chosen.sync_start_date||ad.kind==='adjustment'&&!Object.hasOwn(adReasons,ad.reason)){setFeedback({unavailable:false,message:'راجع الحساب واليوم والمبلغ ونوع السجل. بعد بدء المزامنة مينفعش سجل أساسي يدوي. التسوية محتاجة سبب ومبلغ مش صفر.'});return;}
-  try{start({kind:'ad',spend:{account_id:chosen.id,day:ad.day,campaign_key:'account',currency:chosen.currency,amount:n,kind:ad.kind,reason_code:ad.kind==='base'?null:ad.reason,idempotency_key:crypto.randomUUID()}});}catch{setFeedback({unavailable:false,message:'معرفتش أعمل معرّف آمن للعملية.'});}
+  try{start({kind:'ad',spend:{account_id:chosen.id,day:ad.day,campaign_key:'account',currency:chosen.currency,amount:n,kind:ad.kind,reason_code:ad.kind==='base'?null:ad.reason,idempotency_key:crypto.randomUUID()}});}catch{setFeedback({unavailable:false,message:'تعذر إنشاء معرّف آمن للعملية. استخدم اتصالًا آمنًا وحاول تاني.'});}
  }
  async function send():Promise<boolean>{
   const i=reviewRef.current;if(!i||mutation.pending||reconcile||feedback?.unavailable&&!mutation.uncertain)return false;
-  if(i.kind==='ad'?!adGrant(me):!expenseGrant(me)){setFeedback({unavailable:true,message:'الإجراء مش متاح لحسابك.'});return false;}
+  if(i.kind==='ad'?!adGrant(me):!expenseGrant(me)){setFeedback({unavailable:true,message:'حسابك ملوش صلاحية يعمل الإجراء ده. كلّم المالك أو المحاسب المسؤول.'});return false;}
   if(mutation.uncertain){if(!retryChecked)return false;mutation.resetAfterReview();}
   setRetryChecked(false);setFeedback(null);
   const result=await mutation.run(s=>write(me,i,s));

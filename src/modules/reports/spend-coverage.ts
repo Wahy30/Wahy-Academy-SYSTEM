@@ -27,7 +27,7 @@ export async function monthDayCoverage(db:D1Database,account:Account,month:strin
     db.prepare('SELECT COUNT(DISTINCT date) AS observed_days FROM ad_spend_daily WHERE deleted_at IS NULL AND date>=?1 AND date<?2 AND account=?3').bind(from,to,account),
     db.prepare(BAD_SPEND).bind(from,to),
   ]);
-  if(result[1]!.results.length)throw new ApiError('conflict','مصدر الإنفاق غير صالح');
+  if(result[1]!.results.length)throw new ApiError('conflict','مصدر الصرف مش صالح. اختار مصدر من القائمة.');
   return dayCoverage(result[0]!.results[0]!.observed_days,periodDays(from,to),to<=cairoToday(now));
 }
 
@@ -39,7 +39,7 @@ export async function monthDayCoverageBatch(db:D1Database,accounts:readonly Acco
   const to=m===12?(year+1)+'-01-01':year+'-'+String(m+1).padStart(2,'0')+'-01';
   const stmts=accounts.map(account=>db.prepare('SELECT COUNT(DISTINCT date) AS observed_days FROM ad_spend_daily WHERE deleted_at IS NULL AND date>=?1 AND date<?2 AND account=?3').bind(from,to,account));
   const result=await db.batch<{observed_days:number}>([...stmts,db.prepare(BAD_SPEND).bind(from,to)]);
-  if(result[accounts.length]!.results.length)throw new ApiError('conflict','مصدر الإنفاق غير صالح');
+  if(result[accounts.length]!.results.length)throw new ApiError('conflict','مصدر الصرف مش صالح. اختار مصدر من القائمة.');
   const out=Object.fromEntries(accounts.map((account,i)=>[account,dayCoverage(result[i]!.results[0]!.observed_days,periodDays(from,to),to<=cairoToday(now))]));
   return out as Record<Account,ReturnType<typeof dayCoverage>>;
 }

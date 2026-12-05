@@ -16,9 +16,9 @@ const when = (v: unknown) => { const s = str(v); return s ? formatInstant(s) : n
 export const HEALTH: Record<IntegrationKey, (d: unknown) => Health> = {
   respondio: (d) => {
     if (!has(d, 'configured')) return unknown();
-    if (d.key_available === false) return { tone: 'error', label: 'مفتاح التشفير مش متاح على السيستم' };
+    if (d.key_available === false) return { tone: 'error', label: 'مفتاح التشفير مش متاح على السيستم فمينفعش نحفظ بيانات الربط. كلّم المسؤول عن السيستم.' };
     if (!d.configured) return { tone: 'off', label: 'مش مربوط' };
-    if (d.test_status === 'failed') return { tone: 'error', label: 'مش قادر أتصل', detail: when(d.tested_at) ?? undefined };
+    if (d.test_status === 'failed') return { tone: 'error', label: 'الاتصال فشل. راجع بيانات الربط وجرّب تاني.', detail: when(d.tested_at) ?? undefined };
     if (d.test_status === 'testing') return { tone: 'warn', label: 'جاري الاختبار' };
     if (d.test_status !== 'connected') return { tone: 'warn', label: 'محفوظ، لسه ما اتختبرش' };
     const rejected = str(d.last_webhook_rejected_at), last = str(d.last_webhook_at);
@@ -28,16 +28,16 @@ export const HEALTH: Record<IntegrationKey, (d: unknown) => Health> = {
   metaSpend: (d) => {
     if (!has(d, 'connection_status')) return unknown();
     const s = d.connection_status;
-    if (s === 'connected') return { tone: 'ok', label: 'الاتصال اتختبر', detail: d.pull_status === 'failed' ? 'آخر سحب للصرف فشل' : undefined };
-    if (s === 'failed' || s === 'key_unavailable') return { tone: 'error', label: s === 'failed' ? 'مش قادر أتصل' : 'مفتاح التشفير مش متاح على السيستم' };
+    if (s === 'connected') return { tone: 'ok', label: 'الاتصال اتختبر', detail: d.pull_status === 'failed' ? 'آخر سحب للصرف فشل. افتح ربط Meta وجرّب السحب تاني.' : undefined };
+    if (s === 'failed' || s === 'key_unavailable') return { tone: 'error', label: s === 'failed' ? 'الاتصال فشل. راجع بيانات الربط وجرّب تاني.' : 'مفتاح التشفير مش متاح على السيستم فمينفعش نحفظ بيانات الربط. كلّم المسؤول عن السيستم.' };
     if (s === 'not_configured') return { tone: 'off', label: 'مش مربوط' };
     return { tone: 'warn', label: s === 'testing' ? 'جاري الاختبار' : s === 'deployment_pending' ? 'مستني تفعيل السحب عند النشر' : 'محفوظ، لسه ما اتختبرش' };
   },
   metaCapi: (d) => {
     if (!has(d, 'configured')) return unknown();
-    if (d.key_available === false) return { tone: 'error', label: 'مفتاح التشفير مش متاح على السيستم' };
+    if (d.key_available === false) return { tone: 'error', label: 'مفتاح التشفير مش متاح على السيستم فمينفعش نحفظ بيانات الربط. كلّم المسؤول عن السيستم.' };
     if (!d.configured) return { tone: 'off', label: 'مش مربوط' };
-    if (d.test_status === 'failed') return { tone: 'error', label: 'مش قادر أتصل' };
+    if (d.test_status === 'failed') return { tone: 'error', label: 'الاتصال فشل. راجع بيانات الربط وجرّب تاني.' };
     if (d.test_status !== 'connected') return { tone: 'warn', label: d.test_status === 'testing' ? 'جاري الاختبار' : 'محفوظ، لسه ما اتختبرش' };
     const ev = has(d, 'events') && typeof d.events === 'object' && d.events ? (d.events as Record<string, unknown>) : {};
     const failed = typeof ev.failed === 'number' ? ev.failed : 0;
@@ -47,20 +47,20 @@ export const HEALTH: Record<IntegrationKey, (d: unknown) => Health> = {
   },
   paypal: (d) => {
     if (!has(d, 'configured')) return unknown();
-    if (d.key_available === false) return { tone: 'error', label: 'مفتاح التشفير مش متاح على السيستم' };
+    if (d.key_available === false) return { tone: 'error', label: 'مفتاح التشفير مش متاح على السيستم فمينفعش نحفظ بيانات الربط. كلّم المسؤول عن السيستم.' };
     if (!d.configured) return { tone: 'off', label: 'مش مربوط' };
     const mode = d.mode === 'live' ? 'حقيقي (Live)' : 'تجربة (Sandbox)';
-    if (d.test_status === 'failed') return { tone: 'error', label: 'مش قادر أتصل', detail: mode };
+    if (d.test_status === 'failed') return { tone: 'error', label: 'الاتصال فشل. راجع بيانات الربط وجرّب تاني.', detail: mode };
     if (d.test_status !== 'connected') return { tone: 'warn', label: 'محفوظ، لسه ما اتختبرش', detail: mode };
     return { tone: d.enabled ? 'ok' : 'warn', label: d.enabled ? 'شغال' : 'متصل ومش متفعل', detail: mode };
   },
   gmail: (d) => {
     if (!has(d, 'linked')) return unknown();
-    if (d.key_available === false) return { tone: 'error', label: 'مفتاح التشفير مش متاح على السيستم' };
+    if (d.key_available === false) return { tone: 'error', label: 'مفتاح التشفير مش متاح على السيستم فمينفعش نحفظ بيانات الربط. كلّم المسؤول عن السيستم.' };
     if (str(d.error)) return { tone: 'error', label: 'الربط محتاج يتعمل تاني' };
     if (d.linking) return { tone: 'warn', label: 'بنكمل الربط…' };
     if (!d.linked) return { tone: 'off', label: d.client_saved ? 'مفتاح التطبيق محفوظ · لسه مش مربوط' : 'مش مربوط' };
-    if (d.test_status === 'failed') return { tone: 'error', label: 'آخر اختبار إرسال فشل' };
+    if (d.test_status === 'failed') return { tone: 'error', label: 'آخر اختبار إرسال فشل. افتح الربط وجرّب الاختبار تاني.' };
     return { tone: 'ok', label: 'مربوط', detail: str(d.from_address) ? 'بيبعت من ' + d.from_address : undefined };
   },
   drive: (d) => {
@@ -69,7 +69,7 @@ export const HEALTH: Record<IntegrationKey, (d: unknown) => Health> = {
     if (str(link.error)) return { tone: 'error', label: 'الربط محتاج يتعمل تاني' };
     if (link.linking) return { tone: 'warn', label: 'بنكمل الربط…' };
     if (!link.linked) return { tone: 'off', label: 'مش مربوط', detail: 'النسخ التلقائي عند Cloudflare شغال لوحده (آخر 30 يوم)' };
-    if (last?.status === 'failed') return { tone: 'error', label: 'آخر نسخة فشلت', detail: when(last.finished_at) ?? undefined };
+    if (last?.status === 'failed') return { tone: 'error', label: 'آخر نسخة احتياطية فشلت. افتح الربط وابدأ نسخة جديدة.', detail: when(last.finished_at) ?? undefined };
     if (!d.enabled) return { tone: 'warn', label: 'مربوط · النسخ التلقائي مقفول' };
     return { tone: 'ok', label: 'مربوط', detail: last && formatDate(str(last.date), '') ? 'آخر نسخة ' + formatDate(str(last.date)) : 'لسه مفيش نسخة' };
   },
@@ -102,7 +102,7 @@ function IntegrationCard({ item, selected, onManage }: { item: (typeof INTEGRATI
 }
 function cardHealth(key: IntegrationKey, r: Resource<unknown>): Health | null {
   if (r.status === 'ready') return HEALTH[key](r.data);
-  if (r.status === 'error') return { tone: 'error', label: 'معرفتش أقرا الحالة' };
+  if (r.status === 'error') return { tone: 'error', label: 'حالة الربط ما اتحمّلتش. حدّث الصفحة وجرّب تاني.' };
   return null;
 }
 

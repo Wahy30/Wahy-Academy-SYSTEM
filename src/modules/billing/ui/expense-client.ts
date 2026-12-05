@@ -11,7 +11,7 @@ export const expenseGrant=expenseUiGrant,adGrant=manualAdUiGrant;
 export const payees={software_provider:'مزود برامج',advertising_platform:'منصة إعلانية',marketing_provider:'مزود تسويق',training_provider:'مزود تدريب',telecom_provider:'مزود اتصالات',financial_provider:'مزود خدمات مالية',government_entity:'جهة حكومية',operational_supplier:'مورد تشغيل',charity_organization:'جهة خيرية'};
 export const descriptions={software_subscription:'اشتراك برنامج',hosting_service:'استضافة',advertising_cost:'تكلفة إعلان',content_production:'إنتاج محتوى',design_service:'خدمة تصميم',training_cost:'تدريب',communication_cost:'اتصالات',transaction_fees:'رسوم معاملات',tax_payment:'ضريبة',equipment_purchase:'شراء معدات',operational_service:'خدمة تشغيل',charitable_expense:'مصروف خيري'};
 export const cancelReasons={correction:'تصحيح',duplicate:'تكرار',expense_cancelled:'إلغاء المصروف',retired_category:'تصنيف مش نشط'};
-export const adReasons={correction:'تصحيح',recording_error:'خطأ في التسجيل',platform_credit:'رصيد من المنصة'};
+export const adReasons={correction:'تصحيح',recording_error:'المصروف ما اتسجلش. راجع الخانات وجرّب تاني.',platform_credit:'رصيد من المنصة'};
 export const optionLabel=(options:Record<string,string>,key:string)=>Object.hasOwn(options,key)?options[key]!: 'مش متاح';
 const has=(options:object,key:unknown):key is string=>typeof key==='string'&&Object.hasOwn(options,key);
 const code=(v:unknown):v is string=>typeof v==='string'&&/^[a-z0-9_]{1,64}$/.test(v);
@@ -42,7 +42,7 @@ export const EXPENSE_RECORD_CONFLICT='معرفتش أكمّل العملية ب�
 async function call(method:string,path:string,body:unknown,signal:AbortSignal):Promise<unknown>{
  try{return await api<unknown>(method,path,body,signal,EXPENSE_CONFLICTS);}catch(e){if(e instanceof HttpError){if(e.status===403)throw new HttpError(403,'forbidden');if(e.status===404)throw new HttpError(404,'not_found');if(e.status===400)throw invalid();if(e.status===409)throw new HttpError(409,'conflict',undefined,e.safeConflictMessage??EXPENSE_RECORD_CONFLICT);}throw e;}
 }
-export async function load<T>(fn:()=>Promise<T>):Promise<Loaded<T>>{try{return {kind:'ready',value:await fn()};}catch(e){return e instanceof RequestError||e instanceof HttpError&&(e.status===403||e.status===404)?{kind:'unavailable',message:'الخدمة مش متاحة حاليًا. مفيش بيانات مؤكدة وصلت من النظام لسه.'}:{kind:'error',message:errorText(e)};}}
+export async function load<T>(fn:()=>Promise<T>):Promise<Loaded<T>>{try{return {kind:'ready',value:await fn()};}catch(e){return e instanceof RequestError||e instanceof HttpError&&(e.status===403||e.status===404)?{kind:'unavailable',message:'الخدمة مش متاحة دلوقتي ومفيش بيانات مؤكدة وصلت. حدّث الصفحة بعد شوية، ولو فضلت كده كلّم الإدارة.'}:{kind:'error',message:errorText(e)};}}
 function rows<T>(raw:unknown,decode:(v:unknown)=>T,key:(v:T)=>string):T[]{if(!Array.isArray(raw)||raw.length>500)throw malformed();const all=raw.map(decode);if(new Set(all.map(key)).size!==all.length)throw malformed();return all;}
 export async function categories(me:Me,s:AbortSignal){if(!expenseGrant(me))throw denied();const p=object(await call('GET','/billing/expense-categories',undefined,s));if(p.can_manage!==true)throw denied();
  return rows<Category>(p.rows,v=>{const x=object(v);if(!code(x.code)||!label(x.label))throw malformed();return {code:x.code,label:x.label,number:typeof x.number==='string'?x.number:null};},v=>v.code);

@@ -13,8 +13,8 @@ interface View {
   last_webhook_at: string | null; last_webhook_rejected_at: string | null; sending_enabled: boolean; lifecycle_sync: boolean; webhook_path: string;
 }
 const path = '/conversations/connection';
-const TEST: Record<View['test_status'], string> = { not_tested: 'لسه ما اتختبرش', testing: 'جاري الاختبار', connected: 'الاتصال شغال', failed: 'مش قادر أتصل' };
-const ERR: Record<string, string> = { unauthorized: 'مفتاح الوصول مرفوض', channel_not_found: 'رقم القناة مش موجود في الحساب', network: 'مشكلة شبكة', rate_limited: 'respond.io طالب نستنى', not_configured: 'مفيش مفتاح وصول محفوظ', invalid_response: 'رد مش مفهوم من respond.io' };
+const TEST: Record<View['test_status'], string> = { not_tested: 'لسه ما اتختبرش', testing: 'جاري الاختبار', connected: 'الاتصال شغال', failed: 'الاتصال فشل. راجع بيانات الربط وجرّب تاني.' };
+const ERR: Record<string, string> = { unauthorized: 'الخدمة رفضت مفتاح الوصول. ادخل مفتاح صحيح من حساب الخدمة وجرّب تاني.', channel_not_found: 'رقم القناة مش موجود في الحساب. راجع الرقم وجرّب تاني.', network: 'فيه مشكلة في الاتصال. جرّب تاني بعد شوية.', rate_limited: 'respond.io طالب نستنى', not_configured: 'مفيش مفتاح وصول محفوظ', invalid_response: 'رد مش مفهوم من respond.io' };
 
 export function RespondioConnection() {
   const { resource, reload } = useResource<View>('respondio-connection', s => api('GET', path, undefined, s));

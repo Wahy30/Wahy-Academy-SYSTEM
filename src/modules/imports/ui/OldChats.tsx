@@ -7,8 +7,8 @@ import { ArchiveError, OLD_CHAT_ROOT, parseArchive, uploadArchive, type Archive,
 import './old-chat.css';
 const categories:Record<string,string>={schedule_interest:'مهتم بالمواعيد',price_question:'استفسار عن السعر',no_reply:'مفيش رد واضح',opt_out:'رفض التواصل'};
 const priority:Record<string,string>={hot:'عالية',warm:'متوسطة',cold:'منخفضة'};
-const states:Record<string,string>={pending:'في انتظار التصنيف',classified:'اتصنفت',converted:'مرتبط ببطاقة أسرة',failed:'التصنيف فشل',erased:'اتخفت الهوية'};
-const reasons:Record<string,string>={importer_inactive:'حساب المستورد مش نشط',invalid_fixture:'بيانات مش صالحة',job_failed:'التصنيف فشل',family_erased:'اتخفت هوية الأسرة',contact_removed:'اتحذفت جهة الاتصال'};
+const states:Record<string,string>={pending:'في انتظار التصنيف',classified:'اتصنفت',converted:'مرتبط ببطاقة أسرة',failed:'التصنيف فشل. جرّب تاني بعد شوية.',erased:'اتخفت الهوية'};
+const reasons:Record<string,string>={importer_inactive:'حسابك اللي بيستورد مش نشط. كلّم المالك يفعّله وبعدها ابدأ الاستيراد تاني.',invalid_fixture:'البيانات مش صالحة. راجع سطرها في الملف وارفعه تاني.',job_failed:'التصنيف فشل. جرّب تاني بعد شوية.',family_erased:'اتخفت هوية الأسرة',contact_removed:'اتحذفت جهة الاتصال'};
 const modes:Record<Provider,string>={off:'مش نشط',fake:'تصنيف تجريبي',workers_ai:'Workers AI'};
 interface Staff {id:string;name:string;role:Role;active:boolean}
 export function OldChats({onOpenFamily}:{onOpenFamily?:(id:string)=>void}){
@@ -17,7 +17,7 @@ export function OldChats({onOpenFamily}:{onOpenFamily?:(id:string)=>void}){
   const [progress,setProgress]=useState<Progress|null>(null),[review,setReview]=useState<Review|null>(null),[tab,setTab]=useState<'import'|'review'>('import'),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
   const active=useRef<AbortController|null>(null);
   const clear=()=>{setSource('');setArchive(null);setApproved(false);};
-  const showError=(e:unknown)=>{setError(e instanceof ArchiveError?(e.row?'بيانات مش صالحة في السطر '+e.row+'. ما اتقصش أي نص.':'ملف فارغ أو أكبر من الحد المسموح.'):errorText(e));if(e instanceof HttpError&&[401,403].includes(e.status)){clear();setReview(null);setProgress(null);}};
+  const showError=(e:unknown)=>{setError(e instanceof ArchiveError?(e.row?'البيانات مش صالحة. راجع سطرها في الملف وارفعه تاني. في السطر '+e.row+'. ما اتقصش أي نص.':'ملف فارغ أو أكبر من الحد المسموح.'):errorText(e));if(e instanceof HttpError&&[401,403].includes(e.status)){clear();setReview(null);setProgress(null);}};
   async function operation(fn:(signal:AbortSignal)=>Promise<void>){
     if(active.current)return;
     const ctrl=new AbortController();active.current=ctrl;setBusy(true);setError('');setMessage('');

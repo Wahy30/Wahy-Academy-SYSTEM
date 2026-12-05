@@ -15,7 +15,7 @@ import { AllocationList, Badge, Money, Pager, Result, Unavailable, UnavailableIn
 type Line={id:string;invoice:string;amount:string};
 type Props={me:Me;mode:Mode;fixedFamily?:Pick<FamilySummary,'id'|'parent_name'>;initialInvoice?:Invoice;onSaved?:()=>void;onClose?:()=>void};
 export function PaymentForm(props:Props){
-  if(props.mode==='record'?!canRecord(props.me):!canRequest(props.me))return <ErrorState message="الإجراء مش متاح لحسابك."/>;
+  if(props.mode==='record'?!canRecord(props.me):!canRequest(props.me))return <ErrorState message="حسابك ملوش صلاحية يعمل الإجراء ده. كلّم المالك أو المحاسب المسؤول."/>;
   if(!canRecord(props.me)&&!props.fixedFamily)return <ErrorState message="اختار الأسرة من بطاقة الأسرة الخاص بيها."/>;
   return <Form {...props}/>;
 }

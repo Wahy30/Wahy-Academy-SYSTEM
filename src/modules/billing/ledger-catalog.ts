@@ -29,7 +29,7 @@ export async function createLedgerAccount(ctx:Ctx,input:unknown){
   const cashType=cashRaw===true?1:0;
   if(cashType===1&&kind!=='asset')return invalid('only an asset account can be a cash-type account');
   guardActor(ctx,actor);
-  if(await ctx.db.prepare('SELECT 1 FROM ledger_accounts WHERE number=?1').bind(num).first())return conflict('رقم الحساب المحاسبي مستخدم بالفعل في حساب تاني.');
+  if(await ctx.db.prepare('SELECT 1 FROM ledger_accounts WHERE number=?1').bind(num).first())return conflict('رقم الحساب ده مستخدم في حساب تاني. اختار رقم مختلف.');
   ctx.tx.run('INSERT INTO ledger_accounts(id,code,label,account_type,active,created_at,created_by,updated_at,is_cash_type,number) VALUES(?1,?2,?3,?4,?5,?6,?7,?6,?8,?9)',[id,c,name,kind,active,at,ctx.tx.actor,cashType,num],{entity:'ledger_accounts',entityId:id,action:'create',after:{code:c,number:num,label:name,account_type:kind,active,is_cash_type:cashType}});
   await commitCatalog(ctx);return {account_id:id};
 }

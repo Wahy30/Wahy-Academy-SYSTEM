@@ -61,7 +61,7 @@ function Editor({me,original,teachers,onSaved,onBack}:{me:Me;original:PayrollRow
     const f=parsePayrollInput(form);if(!f||!ts?.some(t=>t.id===f.teacher_id)||!cs?.some(c=>c.code===f.category_code)){setError('راجع المدرس والتصنيف والمبلغ والعملة والفترة. مينفعش تسجل تاريخ في المستقبل.');return;}setError('');setReview(f);}
   async function send(){if(!review||mutation.pending||missing)return;
     let request:ReturnType<typeof draftAttempt>|null=null;
-    if(!original){try{request=draftAttempt(review,attempt.current);attempt.current=request;}catch{setError('معرفتش أعمل معرّف آمن للعملية.');return;}}
+    if(!original){try{request=draftAttempt(review,attempt.current);attempt.current=request;}catch{setError('تعذر إنشاء معرّف آمن للعملية. استخدم اتصالًا آمنًا وحاول تاني.');return;}}
     if(mutation.uncertain)mutation.resetAfterReview();
     const result=await mutation.run(s=>original?revisePayrollDraft(me,original,review,s):createPayrollDraft(me,request!,s));
     if(result.status==='success'){onSaved(result.data.payroll_id);return;}

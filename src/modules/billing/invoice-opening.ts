@@ -51,7 +51,7 @@ export async function postInvoiceOpeningBalance(ctx: Ctx, input: unknown) {
     return conflict('الرصيد الافتتاحي متوقف من مصادر اليومية.', 'ledger_source_switched_off');
   const row = await ctx.db.prepare(REMAINING_AT_OPENING + ' AND i.id=?2').bind(OPENING_DATE, invoiceId)
     .first<{ id: string; family_id: string; currency: Currency; remaining: number }>();
-  if (!row) return conflict('الفاتورة مش موجودة أو قيد إصدارها في تاريخ الانتقال أو بعده.', 'invalid_state');
+  if (!row) return conflict('الفاتورة مش موجودة، أو لسه بتتصدر في تاريخ الانتقال أو بعده. راجع رقم الفاتورة وتاريخها وجرّب تاني.', 'invalid_state');
   const amount = row.remaining;
   if (!Number.isSafeInteger(amount) || amount < 0) return conflict('المتبقي على الفاتورة في تاريخ الانتقال مش رقم صالح.', 'invalid_state');
   guardActor(ctx, args);

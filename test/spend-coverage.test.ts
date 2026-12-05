@@ -71,7 +71,7 @@ it.sequential('stored hierarchy corruption still conflicts even when every day i
   expect(await monthDayCoverage(env.DB,'usd','2026-03',now)).toMatchObject({day_coverage_complete:true});
   // The legacy insert trigger blocks overlap on insert; model inconsistent stored data via UPDATE.
   await run("UPDATE ad_spend_daily SET campaign_id='' WHERE date='2026-03-01' AND account='usd' AND campaign_id='102'");
-  const error={code:'conflict',message:'مصدر الإنفاق غير صالح'};
+  const error={code:'conflict',message:'مصدر الصرف مش صالح. اختار مصدر من القائمة.'};
   await expect(monthDayCoverage(env.DB,'usd','2026-03',now)).rejects.toMatchObject(error);
   await expect(report('2026-03-01','2026-04-01')).rejects.toMatchObject(error);
   const r=await req('GET','/reports/acquisition?from=2026-03-01&to=2026-04-01','owner');expect(r.status).toBe(409);expect(r.json.error).toEqual(error);

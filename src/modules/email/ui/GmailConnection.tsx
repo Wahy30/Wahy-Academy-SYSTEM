@@ -5,7 +5,7 @@ import { useResource } from '../../../web/useResource';
 import { formatInstant } from '../../../web/format';
 import { ErrorState, LoadingState } from '../../../web/components';
 
-const TEST: Record<string, string> = { testing: 'جاري الاختبار', connected: 'الاتصال شغال', failed: 'فشل الاتصال' };
+const TEST: Record<string, string> = { testing: 'جاري الاختبار', connected: 'الاتصال شغال', failed: 'الاتصال بجيميل فشل. راجع بيانات الربط وجرّب تاني.' };
 type Status = { key_available: boolean; client_saved: boolean; client_id: string | null; from_address: string | null; from_name: string | null; linked: boolean; linking: boolean; error: string | null; linked_at: string | null; test_status: string; test_error: string | null; emails: Record<string, number> };
 const RETURN_FLAG = 'wahy.gmailLink';
 /** جوجل رجّع المتصفح هنا بعد صفحة الموافقة على Gmail (مش Drive — كل ربط ليه علامته). */

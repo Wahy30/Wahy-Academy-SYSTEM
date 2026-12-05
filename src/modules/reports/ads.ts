@@ -69,14 +69,14 @@ const rate = (n: number | null, d: number | null, source: Metric['source'], dn: 
     : { value: Math.round((n / d) * 10000) / 10000, source, small_sample: dn < SMALL, reason: null };
 
 async function requireAdsReader(db: D1Database, auth: Authorization) {
-  if (auth.permission !== 'reports.read' || auth.scope !== 'all') throw new ApiError('forbidden', 'التقارير دي متاحة لصلاحية «كل التقارير» بس.');
+  if (auth.permission !== 'reports.read' || auth.scope !== 'all') throw new ApiError('forbidden', 'التقارير دي لحساب معاه صلاحية «كل التقارير» بس. كلّم المالك يدّيك الصلاحية.');
   const p = auth.principal;
   // الصرف الإعلاني وتقاريره (CLAUDE.md §١١): المالك والإدارة بس. التسويق ياخد سطح الأرقام الإعلانية فقط
   // /reports/marketing-ads (التقرير ده فيه CAC كامل وتكلفة مبيعات ← ممنوع على التسويق).
   // المبيعات «أرقام الفريق» بس ← ممنوع هنا.
-  if (p.kind !== 'user' || !['owner', 'admin'].includes(p.role) || scopeFor(p.role, 'adSpend.read') !== 'all') throw new ApiError('forbidden', 'التقرير مش متاح لهذا الدور');
+  if (p.kind !== 'user' || !['owner', 'admin'].includes(p.role) || scopeFor(p.role, 'adSpend.read') !== 'all') throw new ApiError('forbidden', 'التقرير ده مش متاح لدور حسابك. كلّم المالك لو محتاجه.');
   const u = await getUserRef(db, p.userId);
-  if (!u?.active || u.role !== p.role) throw new ApiError('forbidden', 'التقرير مش متاح لهذا الدور');
+  if (!u?.active || u.role !== p.role) throw new ApiError('forbidden', 'التقرير ده مش متاح لدور حسابك. كلّم المالك لو محتاجه.');
 }
 
 const keyCols = (level: AdsLevel) => level === 'campaign' ? ['campaign_id'] : level === 'adset' ? ['campaign_id', 'adset_id'] : ['campaign_id', 'adset_id', 'ad_id'];

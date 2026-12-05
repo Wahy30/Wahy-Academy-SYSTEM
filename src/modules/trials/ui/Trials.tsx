@@ -81,7 +81,7 @@ export function Trials({me}:{me:Me}){
     {scopeReady&&detailId&&<>{detail.resource.status==='loading'&&<LoadingState/>}{detail.resource.status==='error'&&<ErrorState message={detail.resource.message} retry={mutation.uncertain?review:detail.reload}/>}
       {current&&catalogs&&view.kind==='detail'&&<><button type="button" className="link" disabled={busy} onClick={()=>{setAck(null);detail.reload();familyRead.reload();}}>تحديث التجربة</button><TrialDetail key={current.id+':'+revision} me={me} trial={current} own={own} known={rows} family={family} teachers={teachers} labels={catalogs} busy={busy} onAction={action} onRebook={()=>{if(canRebook(me,current,own,rows,family))navigate({kind:'rebook',id:current.id});}}/></>}
       {current&&view.kind==='rebook'&&canRebook(me,current,own,rows,family)&&<BookingForm key={current.id+':'+revision} me={me} teachers={teachers} old={current} knownFamily={family} busy={busy} refreshToken={refreshToken} onSave={saveBooking} onCancel={()=>navigate({kind:'detail',id:current.id})}/>}
-      {current&&view.kind==='rebook'&&!canRebook(me,current,own,rows,family)&&<ErrorState message="إعادة الحجز مش متاحة للحالة الحالية."/>}
+      {current&&view.kind==='rebook'&&!canRebook(me,current,own,rows,family)&&<ErrorState message="مينفعش تعيد الحجز والتجربة في حالتها دي. راجع حالة التجربة."/>}
     </>}
   </section>;
 }

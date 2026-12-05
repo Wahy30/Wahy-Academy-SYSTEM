@@ -35,9 +35,9 @@ const fail=(message:string):Preview=>({ok:false,message});
 const discountOk=(d:Discount)=>minor(d.value)&&(d.mode==='amount'||d.mode==='bps'&&d.value<=10000);
 function discountAmount(d:Discount,base:number){return d.mode==='amount'?d.value:Number((BigInt(base)*BigInt(d.value)+5000n)/10000n);}
 export function preview(input:DraftInput,policy:Policy):Preview{
-  if(!cap(policy.cap_bps)||!cap(policy.standard_cap_bps))return fail('سياسة الخصم مش متاحة.');
-  const dates=dateProblem(input.period_start,input.period_end,input.due_date);if(dates)return fail(dates);if(input.invoice_date!==undefined&&!isIsoDate(input.invoice_date))return fail('تاريخ الفاتورة لازم يكون تاريخ صحيح.');if(!validId(input.family_id))return fail('راجع الأسرة.');
-  if(!validCurrency(input.currency)||input.lines.some(l=>l.currency!==input.currency))return fail('مينفعش تجمع اشتراكات بعملات مختلفة في فاتورة واحدة.');
+  if(!cap(policy.cap_bps)||!cap(policy.standard_cap_bps))return fail('سياسة الخصم مش متاحة للحساب ده. كلّم المالك.');
+  const dates=dateProblem(input.period_start,input.period_end,input.due_date);if(dates)return fail(dates);if(input.invoice_date!==undefined&&!isIsoDate(input.invoice_date))return fail('تاريخ الفاتورة مش صحيح. اكتب تاريخ حقيقي يوم/شهر/سنة.');if(!validId(input.family_id))return fail('راجع الأسرة.');
+  if(!validCurrency(input.currency)||input.lines.some(l=>l.currency!==input.currency))return fail('مينفعش تجمع اشتراكات بعملات مختلفة في فاتورة واحدة. اعمل فاتورة منفصلة لكل عملة.');
   if(input.lines.length<1||input.lines.length>20||!discountOk(input.discount))return fail('اختار من اشتراك واحد لحد 20 اشتراك وراجع الخصم.');
   const seen=new Set<string>();let subtotal=0,lineTotal=0;
   const lines:Facts['lines']=[];
@@ -48,7 +48,7 @@ export function preview(input:DraftInput,policy:Policy):Preview{
   }
   lines.sort((a,b)=>a.subscription_id<b.subscription_id?-1:a.subscription_id>b.subscription_id?1:0);
   const invoice_discount=discountAmount(input.discount,subtotal-lineTotal);if(invoice_discount>subtotal-lineTotal)return fail('خصم الفاتورة أكبر من صافي البنود.');
-  const discount_total=lineTotal+invoice_discount,total=subtotal-discount_total;if(total<=0)return fail('لازم صافي الفاتورة يكون أكبر من صفر.');
+  const discount_total=lineTotal+invoice_discount,total=subtotal-discount_total;if(total<=0)return fail('صافي الفاتورة لازم يكون أكبر من صفر. راجع الخصم والبنود.');
   if(BigInt(discount_total)*10000n>BigInt(subtotal)*BigInt(policy.cap_bps))return fail('إجمالي الخصم أكتر من الحد المسموح من النظام.');
   // قاعدة توزيع خصم الفاتورة الحالية: بالترتيب (ترتيب البنود في الفاتورة)، كل بند بياخد لحد قيمته بعد خصم البند، والباقي بيروح للي بعده. مش بالنسبة؛ لو حد عايز توزيع نسبي ده قرار منتج.
   let left=invoice_discount;for(const l of lines){l.invoice_discount=Math.min(left,l.amount-l.line_discount);left-=l.invoice_discount;}

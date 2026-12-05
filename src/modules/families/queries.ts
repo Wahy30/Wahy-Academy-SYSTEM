@@ -248,7 +248,7 @@ function lostCursor(raw: string | undefined): LostCursor | undefined {
     if (typeof id !== 'string' || id.length !== 26 || !/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(id) || encodeLostCursor(at, id) !== raw) throw new Error();
     return [at, id];
   } catch {
-    throw new ApiError('validation', 'مؤشر الصفحة غير صالح');
+    throw new ApiError('validation', 'مؤشر الصفحة مش صالح. ارجع لأول القائمة وافتح الصفحة تاني.');
   }
 }
 

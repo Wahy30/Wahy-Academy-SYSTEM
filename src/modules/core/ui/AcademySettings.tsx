@@ -31,13 +31,13 @@ export function AcademySettings({ canEdit }: { canEdit: boolean }) {
   const [logoBusy, setLogoBusy] = useState(false);
   async function uploadLogo(file: File) {
     if (!form || logoBusy || !canEdit) return;
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) { setMsg({ ok: false, text: 'الشعار لازم يكون PNG أو JPG أو WebP.' }); return; }
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) { setMsg({ ok: false, text: 'الشعار لازم يكون PNG أو JPG أو WebP. اختار صورة بإحدى الصيغ دي.' }); return; }
     if (file.size > 512 * 1024) { setMsg({ ok: false, text: 'حجم الشعار أكبر من 512 كيلوبايت. صغّر الصورة وجرّب تاني.' }); return; }
     setLogoBusy(true); setMsg(null);
     try {
       const dataUrl = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(new Error('read')); r.readAsDataURL(file); });
       const data_base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
-      const after = normalizeAcademy(await api<unknown>('POST', '/settings/academy/logo', { data_base64 }, undefined, { 'image must be PNG, JPG or WebP': 'الشعار لازم يكون PNG أو JPG أو WebP.', 'image too large': 'حجم الشعار أكبر من 512 كيلوبايت.', 'body too large': 'حجم الشعار أكبر من المسموح.' }));
+      const after = normalizeAcademy(await api<unknown>('POST', '/settings/academy/logo', { data_base64 }, undefined, { 'image must be PNG, JPG or WebP': 'الشعار لازم يكون PNG أو JPG أو WebP. اختار صورة بإحدى الصيغ دي.', 'image too large': 'حجم الشعار أكبر من 512 كيلوبايت.', 'body too large': 'حجم الشعار أكبر من المسموح.' }));
       setForm(after);
       setMsg({ ok: true, text: 'اترفع الشعار الجديد وبيظهر دلوقتي في الفاتورة وصفحة دخول ولي الأمر وهيدر السيستم.' });
     } catch { setMsg({ ok: false, text: 'معرفتش أرفع الشعار، حاول تاني.' }); }

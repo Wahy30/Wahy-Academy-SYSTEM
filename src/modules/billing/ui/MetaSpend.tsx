@@ -43,7 +43,7 @@ function MetaPeriodReport({connected}: {connected: boolean}) {
     {invalid && <p role="alert">اختار فترة صحيحة بحد أقصى {META_SPEND_MAX_DAYS} يوم.</p>}
     {report.resource.status === 'error' && (report.resource.code === 'validation'
       ? <p role="alert">راجع التواريخ. نهاية الفترة لازم تكون في يوم الحساب الحالي أو قبله.</p>
-      : <ErrorState message="تعذر جلب تقرير الفترة من Meta." retry={report.reload}/>)}
+      : <ErrorState message="تقرير الفترة ما وصلش من Meta. راجع حالة ربط Meta في الإعدادات وجرّب تاني." retry={report.reload}/>)}
     {data && <>
       <div className="expense-total" role="status">
         <span>{formatDate(data.from, '') && formatDate(data.to, '') ? <>الإنفاق المتاح من {ltrIsolate(formatDate(data.from))} إلى {ltrIsolate(formatDate(data.to))}</> : 'الإنفاق المتاح'}</span>
@@ -93,7 +93,7 @@ export function MetaSpend() {
         <button type="button" className="billing-secondary" onClick={sync.reload}>تحديث السجل اليومي</button>
       </div>
       <p className="hint">صرف اليوم الجاري تقديري حسب أحدث أرقام متاحة من Meta وقد يتأخر تحديثه. يظهر هنا لحين إغلاق اليوم.</p>
-      {snapshot.resource.status === 'error' && <ErrorState message="تعذر جلب صرف اليوم الجاري من Meta." retry={snapshot.reload}/>}
+      {snapshot.resource.status === 'error' && <ErrorState message="صرف النهارده ما وصلش من Meta. راجع حالة ربط Meta في الإعدادات وجرّب بعد شوية." retry={snapshot.reload}/>}
       {snapshot.resource.status === 'ready' && <div role="status" className="expense-total">
         <span>صرف اليوم الجاري · {formatDate(snapshot.resource.data.date)}</span>
         {snapshot.resource.data.spend === null ? <span>مفيش بيانات متاحة لهذا اليوم بعد.</span> :

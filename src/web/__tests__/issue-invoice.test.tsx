@@ -315,7 +315,7 @@ expect(host.textContent).not.toContain(moneyText(0,'USD'));expect(host.textConte
   it('rejects an empty invoice date before preview and shows the date in the preview when it is valid',async()=>{
     await start(fake());await choose(0);
     await change(input('تاريخ الفاتورة'),'');await change(input('تاريخ الاستحقاق'),currentPeriod().end);await click('معاينة الفاتورة');
-    expect(host.textContent).toContain('تاريخ الفاتورة لازم يكون تاريخ صحيح.');
+    expect(host.textContent).toContain('تاريخ الفاتورة مش صحيح. اكتب تاريخ حقيقي يوم/شهر/سنة.');
     await change(input('تاريخ الفاتورة'),'2026-11-30');await click('معاينة الفاتورة');
     expect(host.textContent).toContain('معاينة قبل حفظ المسودة');
     const terms=Array.from(host.querySelectorAll('dt')).find(d=>d.textContent==='تاريخ الفاتورة');

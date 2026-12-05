@@ -2,20 +2,23 @@
 import { ApiError } from '../../contracts/api';
 import { isIsoDate } from '../../shared/time';
 import { invalid,conflict,isId } from './validation';
+// عقد جسم الخطأ (4 Dec): message = نص القاموس الواحد، والسبب والحقل هما اللي بيسمّوا الخانة في الواجهة
+// (reasonText(reason, field) في src/web/error-text.ts).
+import { REASON_TEXT } from '../../shared/reason-text';
 import { requireScope,type Ctx } from './service';
 
 export const ledgerConflict=(e:unknown)=>e instanceof ApiError&&e.code==='conflict'||/ledger_(duplicate|immutable|mapping_conflict|post_conflict|line_conflict|finalize_conflict|unposted)|UNIQUE constraint failed: (journal_|ledger_|financial_|period_locks)/i.test(String(e));
 export function fields(input:unknown,keys:readonly string[]):Record<string,unknown>{
-  if(!input||typeof input!=='object'||Array.isArray(input))return invalid('الطلب وصل من غير بيانات. أعد تحميل الصفحة وجرّب تاني، ولو اتكرر كلّم المحاسب المسؤول.','field_required');
+  if(!input||typeof input!=='object'||Array.isArray(input))return invalid(REASON_TEXT.field_required,'field_required');
   const unknown=Object.keys(input).find(k=>!keys.includes(k));
-  if(unknown)return invalid(`فيه خانة مش معروفة في الطلب (${unknown}). أعد تحميل الصفحة وجرّب تاني.`,'field_unknown');
+  if(unknown)return invalid(REASON_TEXT.field_unknown,'field_unknown');
   const missing=keys.find(k=>!Object.prototype.hasOwnProperty.call(input,k));
-  if(missing)return invalid(`خانة «${missing}» ناقصة. املأها وبعدها احفظ.`,'field_required',missing);
+  if(missing)return invalid(REASON_TEXT.field_required,'field_required',missing);
   return input as Record<string,unknown>;
 }
-export function code(v:unknown):string{if(typeof v!=='string'||!/^[a-z0-9_]{1,64}$/.test(v))return invalid('كود الحساب مش مقبول. اختار الحساب من القايمة بدل ما تكتبه بإيدك.','field_invalid_format','code');return v;}
-export function ref(v:unknown):string{if(typeof v!=='string'||!(isId(v)||/^(la|fc|fv|fs)_[a-z0-9_]{1,100}$/.test(v)))return invalid('المرجع اللي بتبعته مش معروف للنظام. اختار السجل من الشاشة بدل ما تكتب مرجعه بإيدك.','field_invalid_format','reference');return v;}
-export function sourceId(v:unknown):string{if(!isId(v))return invalid('رقم السجل اللي هيترحّل مش صالح. انسخ رقم الدفعة من شاشة المدفوعات (٢٦ حرف وكود) والصقه هنا، ولو لسه بيرفض كلّم المحاسب المسؤول.','field_invalid_format','source_id');return v;}
+export function code(v:unknown):string{if(typeof v!=='string'||!/^[a-z0-9_]{1,64}$/.test(v))return invalid(REASON_TEXT.field_invalid_format,'field_invalid_format','code');return v;}
+export function ref(v:unknown):string{if(typeof v!=='string'||!(isId(v)||/^(la|fc|fv|fs)_[a-z0-9_]{1,100}$/.test(v)))return invalid(REASON_TEXT.field_invalid_format,'field_invalid_format','reference');return v;}
+export function sourceId(v:unknown):string{if(!isId(v))return invalid(REASON_TEXT.field_invalid_format,'field_invalid_format','source_id');return v;}
 // QA 5 ديسمبر (المحاسب): خانة «رقم الدفعة» في شاشة الخزينة بتتعرض فيها الرقم المقروء PAY/YYYY/NNNNN،
 // ومسارين كانوا بيقبلوا الـULID الداخلي بس فبيرفضوا الرقم الظاهر بـ«invalid source reference».
 // بقى الاتنين مقبولين، زي خانة عكس الدفعة في التصحيحات.
@@ -25,21 +28,21 @@ export async function paymentIdFrom(ctx:Ctx,v:unknown,field='payment_id'):Promis
   if(typeof v==='string'&&PAY_REF.test(v.trim())){
     const hit=await ctx.db.prepare('SELECT id FROM payments WHERE reference=?1 AND deleted_at IS NULL').bind(v.trim()).first<{id:string}>();
     if(hit)return hit.id;
-    return invalid(`مفيش دفعة بالرقم ${v.trim()}. راجع الرقم من شاشة المدفوعات (أو ابحث برقم الأسرة) وجرّب تاني.`,'payment_not_found',field);
+    return invalid(REASON_TEXT.payment_not_found,'payment_not_found',field);
   }
-  return invalid('رقم الدفعة مش صالح. اكتب الرقم زي ما هو معروض (مثال PAY/2026/00001) وبعدها جرّب تاني.','field_invalid_format',field);
+  return invalid(REASON_TEXT.field_invalid_format,'field_invalid_format',field);
 }
 export function date(v:unknown):string{
   // الصيغة واليوم حاجة واحدة عند isIsoDate، بس الرسالة لازم تفرق: «صيغة غلط» ≠ «اليوم مش موجود» (QA 5 ديسمبر).
   if(!isIsoDate(v)){
     if(typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v))
-      return invalid(`التاريخ ${v} مش موجود في التقويم. اكتب تاريخ حقيقي (يوم موجود في الشهر) وبعدها احفظ.`,'posting_date_invalid','posting_date');
-    return invalid('صيغة التاريخ مش مفهومة. اكتب التاريخ يوم/شهر/سنة زي 05/12/2026 وبعدها احفظ.','field_invalid_format','posting_date');
+      return invalid(REASON_TEXT.posting_date_invalid,'posting_date_invalid','posting_date');
+    return invalid(REASON_TEXT.field_invalid_format,'field_invalid_format','posting_date');
   }
   return v;
 }
-export function label(v:unknown):string{if(typeof v!=='string'||v.trim()!==v||v.length<1||v.length>120||/[\x00-\x1f\x7f]/.test(v))return invalid('الاسم لازم يكون من حرف لـ120 حرف، من غير مسافات زيادة في الأول أو الآخر. عدّله وبعدها احفظ.','field_invalid_format','label');return v;}
-export function flag(v:unknown):number{if(typeof v!=='boolean')return invalid('محتاجين نعرف الحساب مفتوح ولا مقفول. اختار «مفتوح» أو «مقفول» وبعدها احفظ.','field_required','active');return v?1:0;}
+export function label(v:unknown):string{if(typeof v!=='string'||v.trim()!==v||v.length<1||v.length>120||/[\x00-\x1f\x7f]/.test(v))return invalid(REASON_TEXT.field_invalid_format,'field_invalid_format','label');return v;}
+export function flag(v:unknown):number{if(typeof v!=='boolean')return invalid(REASON_TEXT.field_required,'field_required','active');return v?1:0;}
 // الدور الفعلي من role_key (المحاسب): القراءة على العمود القديم كانت بترفض المحاسب بـ403 not_permitted.
 const ACTOR="SELECT 1 FROM users WHERE id=?1 AND COALESCE(role_key, role)=?2 AND active=1 AND deleted_at IS NULL";
 export async function ledgerAuth(ctx:Ctx,ownerOnly=false,allowStaged=false,anyRole=false){

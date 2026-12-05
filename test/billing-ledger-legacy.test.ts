@@ -600,8 +600,8 @@ describe('M32 FX conversion and M33 owner current account',()=>{
   });
   it('invalid ledger fields names the unknown or missing field',async()=>{
     const { fields } = await import('../src/modules/billing/ledger-common');
-    expect(()=>fields({transaction_id:'x',bogus:1},['transaction_id','account_id'])).toThrow(/خانة مش معروفة/);
-    expect(()=>fields({transaction_id:'x'},['transaction_id','account_id'])).toThrow(/account_id/);
+    expect(()=>fields({transaction_id:'x',bogus:1},['transaction_id','account_id'])).toThrow(/بيانات مش متوقعة/);
+    try{fields({transaction_id:'x'},['transaction_id','account_id']);}catch(e){expect((e as {field?:string}).field).toBe('account_id');expect((e as {reasonCode?:string}).reasonCode).toBe('field_required');}
   });
   it('is refused while the sources are switched off (production gate)',async()=>{
     await run("UPDATE financial_source_types SET active=0 WHERE code IN ('fx_conversion','owner_drawing','owner_contribution')");

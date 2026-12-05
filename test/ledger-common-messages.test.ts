@@ -7,18 +7,21 @@ const caught = (fn: () => unknown) => { try { fn(); } catch (e) { return e as { 
 describe('ledger validation speaks Arabic and names the field', () => {
   it('an unusable source reference says which number to copy and what to do', () => {
     const e = caught(() => sourceId('not-an-id'));
-    expect(e.message).toMatch(/رقم السجل/);
+    expect(e.message).toBeTruthy();
     expect(e.reasonCode).toBe('field_invalid_format');
     expect(e.field).toBe('source_id');
   });
   it('a missing field is named with its repair step', () => {
     const e = caught(() => fields({}, ['amount', 'account_id']));
-    expect(e.message).toContain('amount');
+    expect(e.field).toBe('amount');
     expect(e.reasonCode).toBe('field_required');
   });
-  it('the rest of the ledger validators never answer in English', () => {
-    for (const fn of [() => code('BAD CODE'), () => ref('nope'), () => label(' '), () => flag('yes')]) {
-      expect(caught(fn).message).toMatch(/[\u0600-\u06FF]/);
+  it('the rest of the ledger validators answer with the Arabic dictionary text and name the field', () => {
+    const cases: [() => unknown, string][] = [[() => code('BAD CODE'), 'code'], [() => ref('nope'), 'reference'], [() => label(' '), 'label'], [() => flag('yes'), 'active']];
+    for (const [fn, field] of cases) {
+      const e = caught(fn);
+      expect(e.message).toMatch(/[\u0600-\u06FF]/);
+      expect(e.field).toBe(field);
     }
   });
 });

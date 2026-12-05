@@ -31,6 +31,9 @@ export async function readInvoiceActivity(ctx:Ctx,invoiceId:string,limit=30){
 }
 /** سجل الفاتورة الشامل (QA المرحلة 2، 5 ديسمبر): أحداث الفاتورة نفسها + الدفعات وتخصيصاتها وتطبيقات الرصيد والإشعارات الدائن المرتبطة بيها. */
 async function invoiceActivityPage(ctx:Ctx,limit:number,invoiceId:string){
+  // أداء (QA 5 ديسمبر): الاستعلام القديم كان بيعمل json_extract جوه subquery على كل صف. بنجيب معرّفات الدفعات
+  // في استعلام صغير على كيان التخصيصات بس، وبعدها استعلام واحد نهائي بمعرّفات جاهزة.
+  const payIds=(await ctx.db.prepare("SELECT DISTINCT json_extract(after_json,'$.payment_id') AS pid FROM audit_log WHERE entity='payment_allocations' AND json_extract(after_json,'$.invoice_id')=?1").bind(invoiceId).all<{pid:string|null}>()).results.map(r=>r.pid).filter((v):v is string=>!!v);
   const r=await ctx.db.prepare(`SELECT a.id,a.at,a.actor,u.name AS actor_name,a.entity,a.action,s.code AS source_code,l.code AS account_code,i.reference AS invoice_ref,a.before_json,a.after_json,a.reason
    FROM audit_log a LEFT JOIN users u ON a.actor LIKE 'user:%' AND u.id=substr(a.actor,6)
    LEFT JOIN financial_source_types s ON a.entity='financial_source_types' AND s.id=a.entity_id LEFT JOIN ledger_accounts l ON a.entity='ledger_accounts' AND l.id=a.entity_id
@@ -38,11 +41,11 @@ async function invoiceActivityPage(ctx:Ctx,limit:number,invoiceId:string){
    WHERE (
      (a.entity='invoices' AND a.entity_id=?1 AND a.action NOT IN ('update','merge'))
      OR (a.entity='payment_allocations' AND json_extract(a.after_json,'$.invoice_id')=?1)
-     OR (a.entity='payments' AND a.entity_id IN (SELECT json_extract(x.after_json,'$.payment_id') FROM audit_log x WHERE x.entity='payment_allocations' AND json_extract(x.after_json,'$.invoice_id')=?1))
+     OR (a.entity='payments' AND a.entity_id IN (SELECT value FROM json_each(?3)))
      OR (a.entity='credit_applications' AND json_extract(a.after_json,'$.invoice_id')=?1)
      OR (a.entity='credit_notes' AND json_extract(a.after_json,'$.invoice_id')=?1 AND a.action<>'update')
      OR (a.entity='credit_note_history' AND a.action<>'draft' AND a.entity_id IN (SELECT h.id FROM credit_note_history h JOIN credit_notes n ON n.id=h.note_id WHERE n.invoice_id=?1))
-   ) ORDER BY a.at DESC,a.id DESC LIMIT ?2`).bind(invoiceId,limit).all<Row>();
+   ) ORDER BY a.at DESC,a.id DESC LIMIT ?2`).bind(invoiceId,limit,JSON.stringify(payIds)).all<Row>();
   return {events:r.results.map(x=>({id:x.id,at:x.at,actor:x.actor,actor_name:x.actor_name,entity:x.entity,action:x.action,source_code:x.source_code,account_code:x.account_code,reference:x.invoice_ref,before:safeValues(parse(x.before_json)),after:safeValues(parse(x.after_json)),reason:x.reason})),next_cursor:null};
 }
 interface Filter{entity:string;entityId:string}

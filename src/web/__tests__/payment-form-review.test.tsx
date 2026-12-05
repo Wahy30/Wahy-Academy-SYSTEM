@@ -16,7 +16,7 @@ let root: Root | null = null;
 afterEach(() => { act(() => root?.unmount()); root = null; document.body.innerHTML = ''; vi.unstubAllGlobals(); });
 let posts: unknown[] = [];
 const fire = (el: Element, v: string) => { const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')!.set!; set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
-async function render() {
+async function render(opts: { families?: unknown[]; invoice?: Record<string, unknown> } = {}) {
   posts = [];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const u = String(url);
@@ -27,12 +27,12 @@ async function render() {
     }
     const body = u.includes('cash-accounts') ? { accounts: [] }
       : u.includes('/billing/invoices') ? { rows: [invoice], next_cursor: null }
-      : u.includes('/families') ? { families: [{ id: FAM, parent_name: 'أسرة QA-Fin-12', stage_key: 'active' }], next_cursor: null }
+      : u.includes('/families') ? { families: opts.families ?? [{ id: FAM, parent_name: 'أسرة QA-Fin-12', stage_key: 'active' }], next_cursor: null }
       : {};
     return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
   }));
   const el = document.createElement('div'); document.body.append(el); root = createRoot(el);
-  await act(async () => root!.render(<PaymentForm me={me} mode="record" initialInvoice={invoice as never} />));
+  await act(async () => root!.render(<PaymentForm me={me} mode="record" initialInvoice={{ ...invoice, ...(opts.invoice ?? {}) } as never} />));
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
   return el;
 }
@@ -58,6 +58,14 @@ describe('payment form review', () => {
     expect(el.textContent).toContain('أسرة QA-Fin-12');
     expect(el.textContent).toContain('INV/2026/0001');
     expect(el.textContent).not.toContain('غير متاح');
+  });
+  it('takes the family name from the invoice when the family is outside the loaded page', async () => {
+    const el = await render({ families: [], invoice: { family_name: 'أسرة خارج الصفحة الأولى' } });
+    await act(async () => { fire(field(el, 'المبلغ المستلم')!, '1500'); });
+    await act(async () => { fire(field(el, 'مبلغ التخصيص')!, '1500'); });
+    await act(async () => [...el.querySelectorAll('button')].find((b) => b.textContent?.includes('مراجعة الدفعة'))!.click());
+    expect(el.textContent).toContain('أسرة خارج الصفحة الأولى');
+    expect(el.textContent).not.toContain('أسرة بدون اسم');
   });
   it('refuses an allocation above the remaining balance and names the remaining amount', async () => {
     const el = await render();

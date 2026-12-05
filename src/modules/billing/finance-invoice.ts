@@ -6,7 +6,7 @@ import { scopeFor } from '../../contracts/permissions';
 import type { Role } from '../../contracts/types';
 import type { Ctx } from './service';
 import { LIVE_FAMILY_SQL } from './queries';
-import { conflict, sha256 } from './validation';
+import { conflict, invalid, isId, MAX_PAGE_SIZE, sha256 } from './validation';
 import { cairoToday } from '../../shared/time';
 import { correctionKey } from './correction-common';
 import { ledgerAuth, guardActor } from './ledger-common';
@@ -29,12 +29,46 @@ async function liveDraft(ctx: Ctx, id: string): Promise<DraftRow> {
   if (!d || !await ctx.db.prepare(LIVE_FAMILY_SQL).bind(d.family_id).first()) return notFound('draft unavailable','invalid_state');
   return d;
 }
-/** المسودات المفتوحة (آخر حالة = draft) لقايمة الفواتير. بتتعد برا الإجماليات والأعمار. أحدث ٢٠٠. المسودة البديلة بتحمل مرجع فاتورتها الأصلية (0137) ومرجعها origin_invoice_id عشان الشاشة توصّلها. */
-export async function listOpenDrafts(ctx: Ctx) {
-  const rows = (await ctx.db.prepare(`SELECT d.id,d.family_id,d.reference,(SELECT c2.invoice_id FROM invoice_draft_history c2 JOIN invoice_drafts d2 ON d2.id=c2.draft_id WHERE c2.status='confirmed' AND d2.root_id=d.root_id ORDER BY c2.created_at ASC,c2.id ASC LIMIT 1) AS origin_invoice_id,(SELECT 1 FROM invoice_draft_history hr JOIN invoice_drafts dr ON dr.id=hr.draft_id WHERE hr.status='returned' AND dr.root_id=d.root_id LIMIT 1) AS was_returned,d.period_start,d.period_end,d.due_date,d.currency,d.total,d.created_at FROM invoice_drafts d JOIN invoice_draft_state s ON s.draft_id=d.id WHERE s.status='draft' ORDER BY d.id DESC LIMIT 200`).all<{ id: string; family_id: string; reference: string | null; origin_invoice_id: string | null; was_returned: number | null; period_start: string; period_end: string; due_date: string; currency: string; total: number; created_at: string }>()).results;
-  const names = await familyNames(ctx.db, rows.map((r) => r.family_id));
+/** خيارات قايمة المسودات (طلب 5 ديسمبر 2026): بحث وعدّ على السيرفر، وسقف ترقيم 100 زي باقي القوايم. */
+export function draftListArgs(q: Record<string, string[] | undefined>) {
+  const raw = q.limit?.[0] ?? '200', limit = Number(raw), cursor = q.cursor?.[0], search = q.q?.[0]?.trim() ?? null;
+  if (!/^[1-9][0-9]*$/.test(raw) || !Number.isSafeInteger(limit)) return invalid('invalid page size', 'field_invalid_format', 'limit');
+  if (cursor !== undefined && !isId(cursor)) return invalid('invalid cursor', 'field_invalid_format', 'cursor');
+  if (search !== null && (search.length === 0 || search.length > 60)) return invalid('invalid search', 'field_invalid_format', 'q');
+  if (q.count !== undefined && !['0', '1'].includes(q.count[0] ?? '')) return invalid('invalid count flag', 'field_invalid_format', 'count');
+  return { limit: Math.min(limit, MAX_PAGE_SIZE), cursor, search, count: q.count?.[0] === '1' };
+}
+const DRAFT_LIST_COLS = `d.id,d.family_id,d.reference,(SELECT c2.invoice_id FROM invoice_draft_history c2 JOIN invoice_drafts d2 ON d2.id=c2.draft_id WHERE c2.status='confirmed' AND d2.root_id=d.root_id ORDER BY c2.created_at ASC,c2.id ASC LIMIT 1) AS origin_invoice_id,(SELECT 1 FROM invoice_draft_history hr JOIN invoice_drafts dr ON dr.id=hr.draft_id WHERE hr.status='returned' AND dr.root_id=d.root_id LIMIT 1) AS was_returned,d.period_start,d.period_end,d.due_date,d.currency,d.total,d.created_at`;
+const likeArg = (v: string) => '%' + v.replace(/[%_\\]/g, ' ') + '%';
+/** المسودات المفتوحة (آخر حالة = draft) لقايمة الفواتير. بتتعد برا الإجماليات والأعمار.
+ *  البحث والعدّ على السيرفر بنفس الفلتر (عيب QA 5 ديسمبر: كان العدّاد على الصفحة المحمّلة)،
+ *  والترقيم بـcursor زي الفواتير، والسقف 100. من غير باراميترز الشكل القديم زي ما هو: {rows} بس. */
+export async function listOpenDrafts(ctx: Ctx, opts: { limit?: number; cursor?: string; search?: string | null; count?: boolean } = {}) {
+  const limit = Math.min(opts.limit ?? 200, MAX_PAGE_SIZE), cursor = opts.cursor ?? '', search = opts.search ?? null;
+  const binds: unknown[] = [cursor];
+  let where = "s.status='draft' AND (?1='' OR d.id<?1)";
+  // البحث: مرجع المسودة المخزّن، أو اسم الأسرة — والاسم المخفي (family_name_hides) مش داخل البحث
+  // عشان البحث ما يبقاش وسيلة استنتاج لاسم متخفي.
+  if (search !== null) {
+    binds.push(likeArg(search));
+    const n = binds.length;
+    where += ' AND (d.reference LIKE ?' + n + ' OR EXISTS(SELECT 1 FROM families f WHERE f.id=d.family_id AND f.parent_name LIKE ?' + n + ' AND f.anonymized_at IS NULL AND f.deleted_at IS NULL))';
+  }
+  const rows = (await ctx.db.prepare(`SELECT ${DRAFT_LIST_COLS} FROM invoice_drafts d JOIN invoice_draft_state s ON s.draft_id=d.id WHERE ${where} ORDER BY d.id DESC LIMIT ?${binds.length + 1}`).bind(...binds, limit + 1).all<{ id: string; family_id: string; reference: string | null; origin_invoice_id: string | null; was_returned: number | null; period_start: string; period_end: string; due_date: string; currency: string; total: number; created_at: string }>()).results;
+  const page = rows.slice(0, limit);
+  const names = await familyNames(ctx.db, page.map((r) => r.family_id));
   // قرار محاسبي 4 Dec 2026: البديلة مبقتش بتحمل مرجع الأصل، فـ«مرجوعة من فاتورة» بتتحدد من سجل السلسلة نفسها مش من المرجع.
-  return { rows: rows.map((r) => ({ ...r, status: 'draft' as const, returned: r.was_returned === 1, family_name: names.get(r.family_id) ?? null })) };
+  const out: { rows: unknown[]; total?: number; next_cursor?: string | null } = {
+    rows: page.map((r) => ({ ...r, status: 'draft' as const, returned: r.was_returned === 1, family_name: names.get(r.family_id) ?? null })),
+  };
+  if (opts.count) {
+    const cbinds: unknown[] = [];
+    let cwhere = "s.status='draft'";
+    if (search !== null) { cbinds.push(likeArg(search)); cwhere += ' AND (d.reference LIKE ?1 OR EXISTS(SELECT 1 FROM families f WHERE f.id=d.family_id AND f.parent_name LIKE ?1 AND f.anonymized_at IS NULL AND f.deleted_at IS NULL))'; }
+    out.total = Number((await ctx.db.prepare(`SELECT COUNT(*) AS n FROM invoice_drafts d JOIN invoice_draft_state s ON s.draft_id=d.id WHERE ${cwhere}`).bind(...cbinds).first<{ n: number }>())?.n ?? 0);
+  }
+  if (opts.cursor !== undefined) out.next_cursor = rows.length > limit ? (page[page.length - 1]?.id ?? null) : null;
+  return out;
 }
 export async function readDraftView(ctx: Ctx, id: string) {
   const d = await liveDraft(ctx, id), lines = await draftLines(ctx.db, id);

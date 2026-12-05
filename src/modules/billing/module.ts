@@ -39,6 +39,8 @@ export const def: ModuleDef = {
     // كشف حساب الأسرة (أحمد 5 ديسمبر، المجموعة 1): شاشة كاملة لكل حركة الأسرة ورصيدها.
     { method:'GET', path:'/billing/families/:id/statement', handler:'familyStatement', permission:'billing.read' },
     { method:'POST', path:'/billing/invoices/:id/notes', handler:'addInvoiceNote', permission:'billing.notes' },
+    // تعديل الفاتورة (5 ديسمبر 2026، طلب QA): الحقول الآمنة بس، والصلاحية billing.notes مش صلاحية فلوس.
+    { method:'PATCH', path:'/billing/invoices/:id', handler:'editInvoice', permission:'billing.notes' },
     // «تمت المراجعة» (أحمد 5 ديسمبر، المجموعة 2): مراجعة الفاتورة الصادرة، صلاحية مستقلة عن الفلوس.
     { method:'POST', path:'/billing/invoices/:id/review', handler:'reviewInvoice', permission:'billing.review' },
     { method:'GET', path:'/billing/invoices/:id/credit', handler:'invoiceCredit', permission:'billing.recordPayment' },

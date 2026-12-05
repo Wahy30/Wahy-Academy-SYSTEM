@@ -153,14 +153,16 @@ async function readRequestPage(ctx:Ctx,q:Record<string,string[]|undefined>,creat
   const family=q.family_id?.[0]??null,status=q.status?.[0]??null,cursor=q.cursor?.[0]??'',raw=q.limit?.[0]??'50',limit=Number(raw);
   if((family!==null&&!isId(family))||(q.cursor!==undefined&&!isId(cursor)))return invalid('invalid family or cursor','field_invalid_format');
   if(status!==null&&!['pending','confirmed','rejected'].includes(status))return invalid('invalid payment request status','field_invalid_format','status');
-  if(!/^[1-9][0-9]*$/.test(raw)||!Number.isSafeInteger(limit)||limit>MAX_PAGE_SIZE)return invalid('invalid page size','field_invalid_format','limit');
+  // سقف الترقيم على السيرفر (5 ديسمبر 2026): أكبر من السقف بيتقص لـ100، والقيم الغلط بتترفض.
+  if(!/^[1-9][0-9]*$/.test(raw)||!Number.isSafeInteger(limit))return invalid('invalid page size','field_invalid_format','limit');
+  const pageSize=Math.min(limit,MAX_PAGE_SIZE);
   const columns='id,family_id,amount,currency,paid_at,status,created_at,created_by,'+(creator===null?'decided_by,':'')+'decided_at,reason_code,confirmed_payment_id,(SELECT p2.reference FROM payments p2 WHERE p2.id=payment_requests.confirmed_payment_id) AS confirmed_payment_reference,superseded_payment_id,CASE WHEN superseded_payment_id IS NOT NULL AND reason_note=\'superseded by payment \'||superseded_payment_id THEN reason_note END AS system_note';
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // Preserve creator status history, but apply live family scope to details and family filters.
   const p=ctx.auth.principal, assignee=creator!==null&&p.kind==='user'&&p.role==='sales'?p.userId:null;
   const visible=assignee===null?'1':`family_id IN (${FAMILY_IDS_ASSIGNED_SQL.replace('?', '?6')})`;
   const sql='SELECT '+columns+', ('+visible+') AS family_visible FROM payment_requests WHERE deleted_at IS NULL AND id>?1 AND (?3 IS NULL OR (family_id=?3 AND ('+visible+'))) AND (?4 IS NULL OR status=?4)'+(creator===null?'':' AND created_by=?5')+' ORDER BY id LIMIT ?2';
-  const rows=(await ctx.db.prepare(sql).bind(cursor,limit+1,family,status,...(creator===null?[]:[creator]),...(assignee===null?[]:[assignee])).all<(ListRow|Omit<ListRow,'decided_by'>)&{family_visible:number}>()).results,page=rows.slice(0,limit);
+  const rows=(await ctx.db.prepare(sql).bind(cursor,pageSize+1,family,status,...(creator===null?[]:[creator]),...(assignee===null?[]:[assignee])).all<(ListRow|Omit<ListRow,'decided_by'>)&{family_visible:number}>()).results,page=rows.slice(0,pageSize);
   // One bounded query for invoice allocation details, so administration can review before deciding.
   const visibleIds=page.filter(r=>r.family_visible).map(r=>r.id);
   const allocations=visibleIds.length?(await ctx.db.prepare('SELECT a.request_id,a.invoice_id,a.amount,i.reference AS invoice_reference FROM payment_request_allocations a LEFT JOIN invoices i ON i.id=a.invoice_id WHERE a.deleted_at IS NULL AND a.request_id IN (SELECT value FROM json_each(?1)) ORDER BY a.request_id,a.invoice_id').bind(JSON.stringify(visibleIds)).all<AllocationInput&{request_id:string;invoice_reference:string|null}>()).results:[];
@@ -170,5 +172,5 @@ async function readRequestPage(ctx:Ctx,q:Record<string,string[]|undefined>,creat
   // Only the generated financial link/note is exposed; ordinary free-text rejection notes stay private.
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // Apply the existing visibility rule to the new superseded payment link and generated note too.
-  return {rows:page.map(({family_visible,superseded_payment_id,system_note,confirmed_payment_reference,...r})=>family_visible?{...r,...(confirmed_payment_reference?{confirmed_payment_reference}:{}),...(superseded_payment_id?{superseded_payment_id,reason_note:system_note}:{}),allocations:byRequest.get(r.id)??[]}:{...r,family_id:null,amount:null,currency:null,confirmed_payment_id:null,allocations:[]}),next_cursor:rows.length>limit?page[page.length-1]!.id:null};
+  return {rows:page.map(({family_visible,superseded_payment_id,system_note,confirmed_payment_reference,...r})=>family_visible?{...r,...(confirmed_payment_reference?{confirmed_payment_reference}:{}),...(superseded_payment_id?{superseded_payment_id,reason_note:system_note}:{}),allocations:byRequest.get(r.id)??[]}:{...r,family_id:null,amount:null,currency:null,confirmed_payment_id:null,allocations:[]}),next_cursor:rows.length>pageSize?page[page.length-1]!.id:null};
 }

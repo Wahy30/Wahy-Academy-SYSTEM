@@ -117,7 +117,7 @@ describe('E2b mine authorization and ownership',()=>{
     expect(seen).toEqual([2,4,6].map(id));expect(new Set(seen).size).toBe(3);
     expect(await page('?limit=1&cursor='+id(6))).toEqual({rows:[],next_cursor:null});
     expect(ids(await page('?limit=100'))).toEqual(seen);
-    for(const [q,message,reason,field] of [['?limit=0','invalid page size','field_invalid_format','limit'],['?limit=101','invalid page size','field_invalid_format','limit'],['?cursor=x','invalid family or cursor','field_invalid_format'],['?status=paid','invalid payment request status','field_invalid_format','status'],['?status=pending&status=rejected','invalid query parameters','field_unknown']] as const)await fail(()=>get(q),400,'validation',message,reason,field);
+    for(const [q,message,reason,field] of [['?limit=0','invalid page size','field_invalid_format','limit'],['?cursor=x','invalid family or cursor','field_invalid_format'],['?status=paid','invalid payment request status','field_invalid_format','status'],['?status=pending&status=rejected','invalid query parameters','field_unknown']] as const)await fail(()=>get(q),400,'validation',message,reason,field);
   });
   it('own pending, confirmed and rejected rows expose only approved fields and allocations, never hashes or decider',async()=>{
     const {f,i}=await fixture();

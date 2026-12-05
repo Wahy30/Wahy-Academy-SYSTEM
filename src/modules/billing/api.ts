@@ -9,6 +9,7 @@ import { readLedgerHealth } from './ledger-reconciliation';
 import { anonymizeStaff } from './departments';
 import { invalid, readJson } from './validation';
 import { readInvoicePage, addInvoiceNote as addNote } from './invoice-page';
+import { editInvoice as editInvoiceFields } from './invoice-edit';
 export * from './finance-api';
 export * from './corrections-api';
 export * from './credit-notes-api';
@@ -25,6 +26,8 @@ export const reviewInvoice:RouteHandler=async c=>c.json(await markInvoiceReviewe
 export const familyStatement:RouteHandler=async c=>c.json(await readFamilyStatement(ctx(c),c.req.param('id')!),200,{'Cache-Control':'no-store'});
 export const invoicePage:RouteHandler=async c=>c.json(await readInvoicePage(ctx(c),c.req.param('id')!),200,{'Cache-Control':'no-store'});
 export const addInvoiceNote:RouteHandler=async c=>c.json(await addNote(ctx(c),c.req.param('id')!,await readJson(c.req.raw)));
+// تعديل الفاتورة (5 ديسمبر 2026): حقول آمنة بس، وتاريخ الفاتورة مقفول بعد الترحيل.
+export const editInvoice:RouteHandler=async c=>c.json(await editInvoiceFields(ctx(c),c.req.param('id')!,await readJson(c.req.raw)));
 export const payments:RouteHandler=async c=>c.json(await s.list(ctx(c),'payments',c.req.queries()));
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 export const ledgerHealth:RouteHandler=async c=>c.json(await readLedgerHealth(ctx(c)));

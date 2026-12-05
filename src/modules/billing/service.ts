@@ -144,11 +144,14 @@ export async function list(ctx:Ctx,kind:'invoices'|'payments',q:Record<string,st
   if(review!==null&&(kind!=='invoices'||review!=='required'))return invalid('invalid review filter','field_invalid_format','review');
   const ref=q.reference?.[0]??null;
   if(ref!==null&&(kind!=='invoices'||!/^(INV-[A-Za-z0-9]{8}|INV\/\d{4}\/\d{5})$/.test(ref)))return invalid('invalid invoice reference','field_invalid_format');
-  if(!/^[1-9][0-9]*$/.test(raw)||!Number.isSafeInteger(limit)||limit>MAX_PAGE_SIZE)return invalid('invalid page size','field_invalid_format','limit');
+  // سقف الترقيم على السيرفر (طلب 5 ديسمبر 2026): أي limit أكبر من السقف بيتقص لـ100 مش بيترفض،
+  // والقيم الغلط (صفر، سالب، نص، كسر) بتترفض برسالة واضحة. فالعميل ما يقدرش يجيب أكتر من 100 صف أبدًا.
+  if(!/^[1-9][0-9]*$/.test(raw)||!Number.isSafeInteger(limit))return invalid('invalid page size','field_invalid_format','limit');
+  const pageSize=Math.min(limit,MAX_PAGE_SIZE);
   // بحث نصي على السيرفر: بيدخل في نفس فلتر القايمة والعدّ، فالندّافة والعدّاد بيتقاسوا عليه (عيب QA 5 ديسمبر).
   const qRaw=q.q?.[0]??null,search=qRaw===null?null:qRaw.trim();
   if(search!==null&&(search.length===0||search.length>60))return invalid('invalid search','field_invalid_format','q');
-  const rows=await listRows(ctx.db,kind,family,cursor,limit+1,status,ref,review,search),page=rows.slice(0,limit) as ({id:string;family_id:string;total?:number;status?:string;allocated?:number})[];
+  const rows=await listRows(ctx.db,kind,family,cursor,pageSize+1,status,ref,review,search),page=rows.slice(0,pageSize) as ({id:string;family_id:string;total?:number;status?:string;allocated?:number})[];
   // Family names for any human user who holds billing.read (route-guarded: owner, admin, accountant). Decision 5 Dec: whoever may view the invoice sees the name.
   // Service tokens get null with state 'restricted'. Anonymized cards give null with state 'erased'.
   const p=ctx.auth.principal,human=p.kind==='user';
@@ -175,7 +178,7 @@ export async function list(ctx:Ctx,kind:'invoices'|'payments',q:Record<string,st
   const total=wantTotal?await countRows(ctx.db,kind,family,status,ref,review,search):undefined;
   // «منها N فواتير لفترات مستقبلية»: العدّ من السيرفر على نفس الفلاتر — الفواتير المستقبلية مش لازم تبقى في الصفحة المحمّلة.
   const future=wantTotal&&kind==='invoices'?await futureInvoiceTotals(ctx.db,family,status,ref,review,search):undefined;
-  return {rows:shaped,next_cursor:rows.length>limit?page[page.length-1]!.id:null,...(total===undefined?{}:{total}),...(future===undefined?{}:{future_total:future})};
+  return {rows:shaped,next_cursor:rows.length>pageSize?page[page.length-1]!.id:null,...(total===undefined?{}:{total}),...(future===undefined?{}:{future_total:future})};
 }
 
 /**

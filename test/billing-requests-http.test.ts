@@ -227,6 +227,6 @@ describe('E2 financial list, explicit field projection and cursor',()=>{
     expect((await page('?limit=100&cursor='+ids[2])).rows).toEqual([]);
   });
   it('rejects invalid or repeated filters, status and cursor, enforces page bounds',async()=>{
-    for(const [query,message] of [['?foo=x','invalid query parameters'],['?status=pending&status=rejected','invalid query parameters'],['?limit=1&limit=2','invalid query parameters'],['?family_id=x','invalid family or cursor'],['?cursor=x','invalid family or cursor'],['?cursor=','invalid family or cursor'],['?status=paid','invalid payment request status'],['?status=','invalid payment request status'],['?limit=0','invalid page size'],['?limit=101','invalid page size'],['?limit=1.5','invalid page size'],['?limit=01','invalid page size'],['?limit=1e2','invalid page size']] as const)await fail(()=>get(query),400,'validation',message);
+    for(const [query,message] of [['?foo=x','invalid query parameters'],['?status=pending&status=rejected','invalid query parameters'],['?limit=1&limit=2','invalid query parameters'],['?family_id=x','invalid family or cursor'],['?cursor=x','invalid family or cursor'],['?cursor=','invalid family or cursor'],['?status=paid','invalid payment request status'],['?status=','invalid payment request status'],['?limit=0','invalid page size'],['?limit=1.5','invalid page size'],['?limit=01','invalid page size'],['?limit=1e2','invalid page size']] as const)await fail(()=>get(query),400,'validation',message);
   });
 });

@@ -47,7 +47,8 @@ describe('staff payroll draft routes over HTTP (payroll.* scope)', () => {
     expect((await req('GET', '/billing/staff-payroll?x=1', 'admin')).status).toBe(400);
     expect((await req('GET', '/billing/staff-payroll?month=2026-1', 'admin')).status).toBe(400);
     expect((await req('GET', '/billing/staff-payroll?limit=abc', 'admin')).status).toBe(400);
-    expect((await req('GET', '/billing/staff-payroll?limit=101', 'admin')).status).toBe(400);
+    // سقف الترقيم على السيرفر (5 ديسمبر 2026): 101 بيتقص لـ100 مش بيترفض.
+    expect((await req('GET', '/billing/staff-payroll?limit=101', 'admin')).status).toBe(200);
     const id = await member();
     const created = await req('POST', '/billing/staff-payroll', 'admin', { payroll: facts(id), idempotency_key: crypto.randomUUID() });
     expect((await req('PATCH', `/billing/staff-payroll/${created.json.payroll_id}`, 'admin', { expected_version: 9, payroll: facts(id, { amount: 1500 }) })).status).toBe(409);

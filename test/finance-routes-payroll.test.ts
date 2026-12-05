@@ -41,7 +41,8 @@ describe('PAY gates (PR / PW / PO)', () => {
     await expectError(snapshot, () => http('GET', pp('nope'), { role: 'admin' }), 400, 'validation');
     await expectError(snapshot, () => http('GET', pp(ulid()), { role: 'admin' }), 404, 'not_found');
     await expectError(snapshot, () => http('GET', '/billing/payroll?teacher_id=' + teacherId, { role: 'admin' }), 400, 'validation');
-    await expectError(snapshot, () => http('GET', '/billing/payroll?limit=101', { role: 'admin' }), 400, 'validation');
+    // سقف الترقيم على السيرفر (5 ديسمبر 2026): 101 بيتقص لـ100 مش بيترفض.
+    expect(await ok(http('GET', '/billing/payroll?limit=101', { role: 'admin' }))).toBeTruthy();
   });
 });
 

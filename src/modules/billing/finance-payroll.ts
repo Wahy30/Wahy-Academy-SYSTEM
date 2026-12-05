@@ -24,9 +24,10 @@ function project(r: Row) {
 }
 function pageArgs(q: Record<string, string[] | undefined>) {
   const raw = q.limit?.[0] ?? '25', limit = Number(raw), cursor = q.cursor?.[0] ?? null;
-  if (!/^[1-9][0-9]{0,2}$/.test(raw) || limit > 100) return invalid('invalid page size');
+  // سقف الترقيم على السيرفر (5 ديسمبر 2026): أكبر من 100 بيتقص، والغلط (صفر/سالب/نص) بيترفض.
+  if (!/^[1-9][0-9]*$/.test(raw) || !Number.isSafeInteger(limit)) return invalid('invalid page size');
   if (cursor !== null && !isId(cursor)) return invalid('invalid cursor');
-  return { limit, cursor };
+  return { limit: Math.min(limit, 100), cursor };
 }
 async function page(db: D1Database, q: Record<string, string[] | undefined>, teacherId: string | null) {
   const { limit, cursor } = pageArgs(q);

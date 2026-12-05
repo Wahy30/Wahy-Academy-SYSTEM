@@ -142,7 +142,8 @@ export async function listStaffPayroll(ctx:Ctx,raw:unknown){
   // قيم HTTP بتيجي مصفوفات نصوص من noQuery؛ مستوى الخدمة بيبعت قيم مباشرة — بنوحّد الاتنين.
   const one=(x:unknown)=>Array.isArray(x)?x[0]:x;
   let limit=50;
-  if(v.limit!==undefined){const s=String(one(v.limit));if(!/^[1-9][0-9]{0,2}$/.test(s)||Number(s)>100)return invalid('invalid staff payroll limit');limit=Number(s);}
+  // سقف الترقيم على السيرفر (5 ديسمبر 2026): أكبر من 100 بيتقص، والغلط (صفر/سالب/نص) بيترفض.
+  if(v.limit!==undefined){const s=String(one(v.limit));if(!/^[1-9][0-9]*$/.test(s)||!Number.isSafeInteger(Number(s)))return invalid('invalid staff payroll limit');limit=Math.min(Number(s),100);}
   const where:string[]=[],args:unknown[]=[];
   if(v.month!==undefined){const m=one(v.month);if(typeof m!=='string'||!/^\d{4}-\d{2}$/.test(m))return invalid('invalid staff payroll month');where.push("substr(s.period_start,1,7)=?");args.push(m);}
   if(v.department!==undefined){where.push('s.department_code=?');args.push(code(one(v.department)));}

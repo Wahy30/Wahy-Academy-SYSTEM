@@ -76,7 +76,7 @@ it.each([
     expect(declaration(base,'.screen-table-scroll table','min-width')).toBe('36rem');
     // At 16px/rem the desktop minimum is 576px. The opted-in mobile rule must override it.
     expect(wrap.classList.contains('mobile-cards')).toBe(true);
-    const rules=mobileRules(style.sheet!),prefix='.screen-table-scroll.mobile-cards';
+    const rules=mobileRules(style.sheet!),prefix='.screen-table-scroll:not(.no-cards)';
     expect(declaration(rules,prefix+' table','min-width')).toBe('0');
     expect(declaration(rules,prefix+' table','width')).toBe('100%');
     expect(declaration(rules,prefix+' tbody','grid-template-columns')).toBe('minmax(0, 1fr)');

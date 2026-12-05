@@ -40,12 +40,12 @@ export const REFUND_CONFLICTS: Readonly<Record<string, string>> = {
   'refund approval already used': 'المرتجع ده اتسجل خلاص، فمينفعش تلغي الموافقة.',
   'refund payment unavailable or currency mismatch': 'الدفعة مش متاحة للمرتجع أو العملة مختلفة.',
 };
-const label = (list: readonly (readonly [string, string])[], k: string) => list.find(([v]) => v === k)?.[1] ?? 'سبب غير معروف';
+const label = (list: readonly (readonly [string, string])[], k: string) => list.find(([v]) => v === k)?.[1] ?? 'سبب مش معروف';
 
 export function Corrections({ me }: { me: Me }) {
   if (!canRecord(me)) return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
   return <section className="billing-screen">
-    <div className="screen-heading"><div><h2>المتأخرات والتصحيحات</h2><p className="billing-intro">الفواتير المتأخرة، وعكس دفعة اتسجلت غلط، والإشعارات الدائنة، والمرتجعات. كل خطوة بتتسجل مين عملها وإمتى، ومفيش حاجة بتتمسح.</p></div></div>
+    <div className="screen-heading"><div><h2>المتأخرات والتصحيحات</h2><p className="billing-intro">الفواتير المتأخرة، وعكس دفعة اتسجلت غلط، والإشعارات الدائنة، والمرتجعات. كل خطوة بتتسجل مين عملها وإمتى، ومفيش حاجة بتتحذف.</p></div></div>
     <OverdueSection me={me} />
     <ReversalSection me={me} />
     <CreditNoteSection me={me} />
@@ -70,13 +70,13 @@ function OverdueSection({ me }: { me: Me }) {
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <Result resource={resource} reload={reload}>{(d) => d.invoices.length === 0 ? <p className="hint">مفيش فواتير متأخرة بالـ {d.currency} (المهلة {d.grace_days} يوم).</p> :
       <><OverdueTotal summary={overdueSummary(d)} /><Table label="الفواتير المتأخرة" className="overdue-table" mobileCards><thead><tr><th scope="col">الأسرة</th><th scope="col">الاستحقاق</th><th scope="col">الإجمالي</th><th scope="col">المسدد</th><th scope="col">المتبقي</th><th scope="col">الحالة</th><th scope="col">الفاتورة</th></tr></thead>
-        <tbody>{d.invoices.map((i) => <tr key={i.id}><td data-label="الأسرة">{dir.family(i.family_id)?.parent_name ?? 'أسرة بدون اسم'}</td><td className="cell-date" data-label="الاستحقاق">{formatDate(i.due_date,'غير محدد')}</td><td data-label="الإجمالي"><Money amount={i.total} currency={i.currency} /></td><td data-label="المسدد"><Money amount={i.allocated} currency={i.currency} /></td><td data-label="المتبقي"><strong><Money amount={i.balance} currency={i.currency} /></strong></td><td className="cell-status" data-label="الحالة">{i.marked ? 'متعلّمة متأخرة' : 'لسه ما اتعلّمتش كمتأخرة'}</td><td data-label="الفاتورة"><bdi className="cell-id" dir="ltr" title={i.reference ?? undefined}>{'فاتورة '+(i.reference ?? noInvoiceReference)}</bdi></td></tr>)}</tbody></Table></>}</Result>
+        <tbody>{d.invoices.map((i) => <tr key={i.id}><td data-label="الأسرة">{dir.family(i.family_id)?.parent_name ?? 'أسرة بدون اسم'}</td><td className="cell-date" data-label="الاستحقاق">{formatDate(i.due_date,'مش محدد')}</td><td data-label="الإجمالي"><Money amount={i.total} currency={i.currency} /></td><td data-label="المسدد"><Money amount={i.allocated} currency={i.currency} /></td><td data-label="المتبقي"><strong><Money amount={i.balance} currency={i.currency} /></strong></td><td className="cell-status" data-label="الحالة">{i.marked ? 'متعلّمة متأخرة' : 'لسه ما اتعلّمتش كمتأخرة'}</td><td data-label="الفاتورة"><bdi className="cell-id" dir="ltr" title={i.reference ?? undefined}>{'فاتورة '+(i.reference ?? noInvoiceReference)}</bdi></td></tr>)}</tbody></Table></>}</Result>
   </section>;
 }
 
 /** نفس الملخص اللي بيظهر في كارت «المتأخرات» في لوحة المالك (overdueSummary). */
 export function OverdueTotal({ summary }: { summary: ReturnType<typeof overdueSummary> }) {
-  return <p className="billing-notice" role="status" data-overdue-count={summary.count}>{overdueInvoicesText(summary.count)} · المتبقي عليها {summary.balance === null ? 'غير متاح' : <strong><Money amount={summary.balance} currency={summary.currency} /></strong>}{summary.truncated && <> · الجدول بيعرض أقدم الفواتير بس، والعدد والمبلغ فوق للكل</>}</p>;
+  return <p className="billing-notice" role="status" data-overdue-count={summary.count}>{overdueInvoicesText(summary.count)} · المتبقي عليها {summary.balance === null ? 'مش متاح' : <strong><Money amount={summary.balance} currency={summary.currency} /></strong>}{summary.truncated && <> · الجدول بيعرض أقدم الفواتير بس، والعدد والمبلغ فوق للكل</>}</p>;
 }
 
 const PAY_LOOKUP_REASON = 'اكتب رقم الدفعة، زي PAY/2026/00001. رقم الفاتورة (INV/...) مش بيتقبل هنا.';
@@ -101,7 +101,7 @@ function PaymentLookup({ lookup }: { lookup: ReturnType<typeof usePaymentLookup>
     {!payOk(lookup.id) && <DisabledReason id="paylookup-reason">{PAY_LOOKUP_REASON}</DisabledReason>}
     {lookup.error && <p role="alert" className="billing-notice">{lookup.error}</p>}
     {f && <p className="hint">دفعة بمبلغ <Money amount={f.amount} currency={f.currency} /> بتاريخ {formatDate(f.paid_at.slice(0, 10))}، متخصصة على {invoicesText(lookup.facts!.allocations.length)}{f.reversed ? ' · الدفعة دي اتعكست قبل كده' : ''}{f.refunded ? <> · اترجع منها <Money amount={f.refunded} currency={f.currency} /></> : null}.</p>}
-    {f && lookup.facts!.allocations.length > 0 && <ul className="hint">{lookup.facts!.allocations.map((a) => <li key={a.id}>فاتورة {a.invoice_reference ?? noInvoiceReference}: {statusLabels[a.invoice_status] ?? 'غير متاحة'} · المتبقي <Money amount={a.invoice_balance} currency={f.currency} /></li>)}</ul>}</>;
+    {f && lookup.facts!.allocations.length > 0 && <ul className="hint">{lookup.facts!.allocations.map((a) => <li key={a.id}>فاتورة {a.invoice_reference ?? noInvoiceReference}: {statusLabels[a.invoice_status] ?? 'مش متاحة'} · المتبقي <Money amount={a.invoice_balance} currency={f.currency} /></li>)}</ul>}</>;
 }
 
 function ReversalSection({ me }: { me: Me }) {
@@ -146,7 +146,7 @@ function ReversalSection({ me }: { me: Me }) {
 // Ahmed 1 Dec 2026 (QA-I15 option A): a confirmed invoice is refunded only from a credit note's credit.
 type NoteRow = { id: string; reference: string | null; amount: number; currency: Currency; reason_code: string; created_at: string; created_by: string; status: 'draft' | 'confirmed' | 'cancelled'; debt_reduction: number; credit_amount: number };
 /** القيمة المعروضة لما الفاتورة ملهاش رقم مخزّن — ممنوع نعرض المعرّف الداخلي مكانه. */
-const UNAVAILABLE_REF = 'غير متاح';
+const UNAVAILABLE_REF = 'مش متاح';
 type InvoiceCredit = { invoice: { id: string; reference?: string | null; family_id: string; currency: Currency; total: number; status: string; settled: number; managed: boolean }; credited: number; creditable: number; notes: NoteRow[]; reasons: string[] | null };
 const CREDIT_REASONS: Record<string, string> = { correction: 'تصحيح', service_cancelled: 'إلغاء الخدمة', other: 'سبب تاني' };
 const NOTE_STATUS: Record<NoteRow['status'], string> = { draft: 'مسودة (مستني تأكيد)', confirmed: 'متأكد', cancelled: 'ملغي' };
@@ -267,7 +267,7 @@ function RefundApprove({ setup }: { setup: Setup }) {
     setError(null);
     let failed: unknown = null;
     const out = await approval.submit(async (k) => { try { await api('POST', '/billing/refund-approvals', { payment_id: p.id, amount, currency: p.currency, reason_code: reason, allocations, idempotency_key: k, requester_user_id: who, ...(lot ? { credit_lot_id: lot.id } : {}) }, undefined, REFUND_CONFLICTS); } catch (e) { failed = e; throw e; } });
-    if (out === 'error') setError(failed instanceof RequestError ? 'الاتصال اتقطع قبل ما نتأكد إن الموافقة اتسجلت. البيانات والمفتاح محفوظين زي ما هما: أعد المحاولة بنفس البيانات، ولو متأكد إنها ما اتسجلتش اضغط «موافقة جديدة».' : errorText(failed));
+    if (out === 'error') setError(failed instanceof RequestError ? 'الاتصال اتقطع قبل ما نتأكد إن الموافقة اتسجلت. البيانات والمفتاح محفوظين زي ما هما: حاول تاني بنفس البيانات، ولو متأكد إنها ما اتسجلتش اضغط «موافقة جديدة».' : errorText(failed));
   };
   const fresh = () => { setAmount(''); setWho(''); setLotId(''); setError(null); approval.begin(); };
   if (!setup.requesters.length) return <p className="hint">محتاج حساب إدارة أو مالك تاني نشط عشان يسجّل المرتجع.</p>;

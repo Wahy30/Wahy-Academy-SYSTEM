@@ -10,5 +10,5 @@ Owl 2.8.3 source: https://github.com/odoo/owl/tree/v2.8.3
 The corresponding adapted source, build configuration, and dependency lock are
 in the Wahy source tree:
 https://github.com/Wahy30/Wahy-Academy-SYSTEM/tree/feat/shared-control-panel
-See src/web/odoo-control-panel and scripts/odoo-templates.mjs.
+See src/web/odoo-control-panel and vite-plugins/odoo-qweb.ts.
 Install with npm ci and build with npm run build:web.

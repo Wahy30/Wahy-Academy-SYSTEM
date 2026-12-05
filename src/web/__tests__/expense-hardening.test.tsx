@@ -53,7 +53,7 @@ describe('expense hardening, fictional UI and proposed HTTP boundary',()=>{
   });vi.stubGlobal('fetch',fetch);
   expect(ledgerUiGrant(me)).toBe(true);expect(expenseUiGrant(me)).toBe(true);expect(canOpenPage(me,'expenses')).toBe(true);expect(manualAdUiGrant(me)).toBe(false);
   await act(async()=>root.render(<Navigation me={me} page="home" onNavigate={vi.fn()} onLogout={vi.fn()}/>));expect(button('المصروفات والصرف الإعلاني')).toBeDefined();expect(fetch).not.toHaveBeenCalled();
-  await render(me);expect(host.querySelector('form')).not.toBeNull();await click('الصرف الإعلاني');expect(host.textContent).toContain('غير متاح حاليًا');expect(button('مراجعة الصرف')).toBeUndefined();
+  await render(me);expect(host.querySelector('form')).not.toBeNull();await click('الصرف الإعلاني');expect(host.textContent).toContain('مش متاح حاليًا');expect(button('مراجعة الصرف')).toBeUndefined();
   await expect(categories(me,signal())).resolves.toEqual(catalog.rows);const row=await readExpense(me,id,1,signal());
   await execute(me,{kind:'create',facts,key},signal());await execute(me,{kind:'revise',id,version:1,facts:{...facts,amount:4802}},signal());
   await execute(me,{kind:'confirm',row},signal());await execute(me,{kind:'cancel',row,reason:'correction'},signal());
@@ -64,13 +64,13 @@ describe('expense hardening, fictional UI and proposed HTTP boundary',()=>{
  });
  it('requires explicit server capability, not a local role or a populated catalog',async()=>{
   const me=actor('owner'),fetch=vi.fn(async(url:string)=>response(url.endsWith('/accounts')?{rows:adCatalog.rows}:{can_manage:false,rows:catalog.rows}));vi.stubGlobal('fetch',fetch);
-  await render();expect(host.textContent).toContain('غير متاح حاليًا');expect(host.querySelector('form')).toBeNull();
-  await click('الصرف الإعلاني');expect(host.textContent).toContain('غير متاح حاليًا');expect(host.querySelector('form')).toBeNull();expect(button('مراجعة الصرف')).toBeUndefined();
+  await render();expect(host.textContent).toContain('مش متاح حاليًا');expect(host.querySelector('form')).toBeNull();
+  await click('الصرف الإعلاني');expect(host.textContent).toContain('مش متاح حاليًا');expect(host.querySelector('form')).toBeNull();expect(button('مراجعة الصرف')).toBeUndefined();
   expect(await load(()=>accounts(me,signal()))).toMatchObject({kind:'unavailable'});
  });
  it('keeps admin and marketing away from manual ad entry and never calls the Meta path',async()=>{
   const fetch=vi.fn(async(url:string,init?:RequestInit)=>response(catalog));vi.stubGlobal('fetch',fetch);
-  await render(actor('admin'));await click('الصرف الإعلاني');expect(host.textContent).toContain('غير متاح حاليًا');expect(button('مراجعة الصرف')).toBeUndefined();
+  await render(actor('admin'));await click('الصرف الإعلاني');expect(host.textContent).toContain('مش متاح حاليًا');expect(button('مراجعة الصرف')).toBeUndefined();
   await render(actor('marketing'));expect(host.querySelector('form')).toBeNull();expect(button('الصرف الإعلاني')).toBeUndefined();
   expect(fetch.mock.calls.map(([url])=>url)).toEqual(['/api/billing/expense-categories','/api/billing/expenses']);
  });
@@ -99,13 +99,13 @@ describe('expense hardening, fictional UI and proposed HTTP boundary',()=>{
  it('shows a closed-period confirm conflict with null deferral, keeps draft and never posts automatically again',async()=>{
   const fetch=vi.fn(async(url:string,init?:RequestInit)=>url.endsWith('expense-categories')?response(catalog):url.endsWith('/confirm')?response({error:{code:'conflict',message:'expense period locked; explicit deferral required'}},409):init?.method==='POST'?response({expense_id:id,version:1}):response({expense:draft,payment_status:null,paid_amount:null,outstanding:null}));vi.stubGlobal('fetch',fetch);
   await render();await reviewExpense();await click('حفظ المسودة');await click('مراجعة ترحيل المصروف');expect(host.querySelector('.expense-review .billing-money')?.textContent).toBe(moneyText(4801,'USD'));await click('تأكيد الترحيل');
-  expect(host.textContent).toContain('الفترة المحاسبية مغلقة');expect(host.textContent).toContain('لا يوجد تأجيل تلقائي');expect(host.textContent).not.toContain('فيه بيانات ناقصة أو مش صح. راجع الخانات المعلّمة.');expect(host.textContent).not.toContain('FICTIONAL_PRIVATE_ERROR');
+  expect(host.textContent).toContain('الفترة المحاسبية مقفولة');expect(host.textContent).toContain('مفيش تأجيل تلقائي');expect(host.textContent).not.toContain('فيه بيانات ناقصة أو مش صح. راجع الخانات المعلّمة.');expect(host.textContent).not.toContain('FICTIONAL_PRIVATE_ERROR');
   await click('رجوع');expect(host.textContent).toContain('مسودة محفوظة');expect(host.textContent).not.toContain('مصروف مؤكد');
   const posts=writes(fetch.mock.calls);expect(posts).toHaveLength(2);expect(JSON.parse(String(posts[1]?.[1]?.body))).toEqual({expense_id:id,expected_version:1,deferral_reason:null});
  });
  it('disables a reviewed write after server denial instead of presenting a working-looking submit button',async()=>{
   const fetch=vi.fn(async(url:string,init?:RequestInit)=>url.endsWith('expense-categories')?response(catalog):error(403,'forbidden'));vi.stubGlobal('fetch',fetch);
-  await render();await reviewExpense();await click('حفظ المسودة');expect(host.textContent).toContain('غير متاح حاليًا');const save=button('حفظ المسودة')!;expect(save.disabled).toBe(true);await act(async()=>save.click());expect(writes(fetch.mock.calls)).toHaveLength(1);
+  await render();await reviewExpense();await click('حفظ المسودة');expect(host.textContent).toContain('مش متاح حاليًا');const save=button('حفظ المسودة')!;expect(save.disabled).toBe(true);await act(async()=>save.click());expect(writes(fetch.mock.calls)).toHaveLength(1);
  });
  it('rejects fractional, unsafe, negative-zero or implicit currency amounts; parses decimal text without float arithmetic',async()=>{
   const me=actor('owner'),fetch=vi.fn();vi.stubGlobal('fetch',fetch);

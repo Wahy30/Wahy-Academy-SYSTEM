@@ -65,7 +65,7 @@ export class ControlPanel extends Component {
     }
 
     getPanelElement() {
-        return this.root.el.closest(".control-panel") ?? this.root.el;
+        return this.root.el.closest(".wahy-odoo-panel") ?? this.root.el;
     }
 
     get display() {

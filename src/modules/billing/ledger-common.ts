@@ -19,16 +19,21 @@ export function sourceId(v:unknown):string{if(!isId(v))return invalid('invalid s
 export function date(v:unknown):string{if(!isIsoDate(v))return invalid('invalid posting date');return v;}
 export function label(v:unknown):string{if(typeof v!=='string'||v.trim()!==v||v.length<1||v.length>120||/[\x00-\x1f\x7f]/.test(v))return invalid('invalid catalog label');return v;}
 export function flag(v:unknown):number{if(typeof v!=='boolean')return invalid('explicit active flag required');return v?1:0;}
-const ACTOR="SELECT 1 FROM users WHERE id=?1 AND role=?2 AND active=1 AND deleted_at IS NULL";
-export async function ledgerAuth(ctx:Ctx,ownerOnly=false,allowStaged=false){
+// الدور الفعلي من role_key (المحاسب): القراءة على العمود القديم كانت بترفض المحاسب بـ403 not_permitted.
+const ACTOR="SELECT 1 FROM users WHERE id=?1 AND COALESCE(role_key, role)=?2 AND active=1 AND deleted_at IS NULL";
+export async function ledgerAuth(ctx:Ctx,ownerOnly=false,allowStaged=false,anyRole=false){
   requireScope(ctx.auth,'billing.recordPayment');
   const p=ctx.auth.principal;
-  if(p.kind!=='user'||(p.role!=='owner'&&(ownerOnly||p.role!=='admin'))||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden','ledger administration required','not_permitted');
+  // QA المحاسب 5 ديسمبر: قراءة حالة الشهر والعدّادات مسموحة لأي دور عنده الصلاحيات (المحاسب)، والكتابة (إقفال/فتح) بتفضل بنفس الشروط القديمة.
+  if(p.kind!=='user'||(anyRole?false:(p.role!=='owner'&&(ownerOnly||p.role!=='admin')))||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden','ledger administration required','not_permitted');
   if(!allowStaged&&ctx.tx.pending!==0)return conflict('fresh ledger transaction required','invalid_state');
   const args=[p.userId,p.role];
   if(!await ctx.db.prepare(ACTOR).bind(...args).first())throw new ApiError('forbidden','ledger actor unavailable','not_permitted');
   return args;
 }
+// قرار 5 ديسمبر 2026، تصويت 4-0 (شات جي بي تي، جيميناي، كودكس، دوت): قراءة إدارة الدفتر (دليل الحسابات وأسعار الصرف) للمالك والمحاسب؛
+// الكتابة والإعدادات بتفضل على Gate L (المالك بس). anyRole بيتخطى شرط اسم الدور، والبوابة اللي فوق هي اللي بتحدد الأدوار.
+export async function ledgerReadAuth(ctx:Ctx,allowStaged=false){return ledgerAuth(ctx,false,allowStaged,true);}
 export function guardActor(ctx:Ctx,args:string[]){ctx.tx.assert(ACTOR,args);}
 // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
 const SOLE_OWNER="SELECT 1 FROM users WHERE id=?1 AND role='owner' AND active=1 AND deleted_at IS NULL AND (SELECT COUNT(*) FROM users WHERE role='owner' AND active=1 AND deleted_at IS NULL)=1";

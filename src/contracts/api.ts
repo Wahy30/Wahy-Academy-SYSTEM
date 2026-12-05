@@ -50,9 +50,11 @@ export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
 export const API_ERROR_REASONS = [
   // 409 — تعارض
   'period_locked', 'period_changed', 'period_needs_reconciliation', 'period_has_draft_journals',
-  'record_changed', 'duplicate_record', 'insufficient_balance', 'invalid_state',
+  'record_changed', 'duplicate_record', 'insufficient_balance', 'amount_exceeds_due', 'allocation_total_mismatch', 'allocation_exceeds_payment', 'paid_at_format', 'invalid_state',
   // 403 — صلاحية واعتماد مزدوج
   'not_permitted', 'maker_checker', 'recorder_cannot_reverse',
+  // 401/409/429 — رابط دخول بوابة الأهل (كل سبب برسالته، مش «الرابط منتهي» لكل حاجة)
+  'link_invalid', 'link_expired', 'link_used', 'link_superseded', 'too_many_attempts',
   // 400 — تحقق
   'field_required', 'field_too_long', 'field_invalid_format', 'currency_mismatch', 'field_unknown', 'too_many_matches', 'phone_in_note',
   // 500 — خطأ غير متوقع

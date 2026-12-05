@@ -28,7 +28,7 @@ describe('ledger treasury screen', () => {
     const sel = (l: string) => host.querySelector(`section[aria-label="تحويل بين حسابين"] label:nth-of-type(${l}) select`)!;
     const btn = () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'تحويل') as HTMLButtonElement;
     const sec = host.querySelector('section[aria-label="تحويل بين حسابين"]')!;
-    await act(async () => { set(sel('1'), 'la_cash'); set(sel('2'), 'la_cash'); set(sec.querySelectorAll('input')[0]!, '40.5'); set(sec.querySelectorAll('input')[1]!, '2026-12-02'); });
+    await act(async () => { set(sel('1'), 'la_cash'); set(sel('2'), 'la_cash'); set(sec.querySelectorAll('input')[0]!, '40.5'); set(sec.querySelectorAll('input')[1]!, '02/12/2026'); });
     expect(btn().disabled).toBe(true);
     await act(async () => { set(sel('2'), 'la_bank'); });
     expect(btn().disabled).toBe(false);
@@ -49,7 +49,7 @@ describe('ledger treasury screen', () => {
     const sel = (l: string) => host.querySelector(`section[aria-label="تحويل بين حسابين"] label:nth-of-type(${l}) select`)!;
     const btn = () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'تحويل') as HTMLButtonElement;
     const sec = host.querySelector('section[aria-label="تحويل بين حسابين"]')!;
-    await act(async () => { set(sel('1'), 'la_cash'); set(sel('2'), 'la_bank'); set(sec.querySelectorAll('input')[0]!, '40.5'); set(sec.querySelectorAll('input')[1]!, '2026-12-02'); });
+    await act(async () => { set(sel('1'), 'la_cash'); set(sel('2'), 'la_bank'); set(sec.querySelectorAll('input')[0]!, '40.5'); set(sec.querySelectorAll('input')[1]!, '02/12/2026'); });
     await act(async () => btn().click()); // fails (network)
     await act(async () => btn().click()); // retry: same id
     const posts = fetch.mock.calls.filter((c) => c[1]?.method === 'POST');
@@ -102,7 +102,7 @@ describe('ledger treasury screen', () => {
     await act(async () => btn('معاينة')!.click());
     await act(async () => btn('تسجيل كل الصفوف')!.click());
     const text = host.textContent ?? '';
-    expect(text).toContain('1 صف جديد و1 صف كان مطبّق قبل كده — مفيش قيود مكررة.');
+    expect(text).toContain('1 صف جديد و1 صف كان مطبّق قبل كده، مفيش قيود مكررة.');
     expect(text).not.toContain('اتسجّلت الصفوف.');
   });
 

@@ -4,10 +4,12 @@ import type { Me } from './api';
 export const can = (me: Me, permission: Permission): boolean => me.permissions.includes(permission);
 export const permissionScope = (me: Me, permission: Permission) => can(me, permission) ? scopeFor(me.user.role, permission) : null;
 // UI only: live ledgerAuth additionally verifies an active, non-deleted human actor and a fresh transaction.
-export const ledgerUiGrant = (me: Me): boolean => (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'billing.recordPayment')==='all';
+// قرار 5 ديسمبر 2026 (فحص QA للمحاسب): البوابة على الصلاحية نفسها مش على اسم الدور — أي دور عنده billing.recordPayment بنطاق all بيفتح الشاشة.
+export const ledgerUiGrant = (me: Me): boolean => permissionScope(me,'billing.recordPayment')==='all';
 export const expenseUiGrant = ledgerUiGrant;
 export const manualAdUiGrant = (me: Me): boolean => ledgerUiGrant(me)&&me.user.role==='owner'&&permissionScope(me,'adSpend.manage')==='all'&&permissionScope(me,'adSpend.read')==='all';
 export const PAGES = [
+  { key: 'launcher', label: 'الأقسام' },
   { key: 'home', label: 'الرئيسية' }, // القسم اسمه «الداشبورد» — العنصر «الرئيسية» عشان مفيش تكرار (QA جيميناي)
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   { key: 'decisionMetrics', label: 'لوحة القرارات' },
@@ -48,11 +50,13 @@ export type Page = (typeof PAGES)[number]['key'];
 export function canOpenPage(me: Me, page: Page): boolean {
   switch (page) {
     case 'home': return true;
+    case 'launcher': return true;
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     case 'decisionMetrics': return (me.user.role === 'owner' || me.user.role === 'admin') && permissionScope(me, 'reports.read') === 'all' && permissionScope(me, 'billing.read') === 'all' && permissionScope(me, 'adSpend.read') === 'all';
     case 'reports': return permissionScope(me, 'reports.read') === 'all';
     case 'families': case 'pipeline': return can(me, 'families.read');
-    case 'conversations': return can(me, 'families.read');
+    // قرار الإدارة (5 ديسمبر 2026): المحاسب مالوش صلاحية محادثات، فاللينك يختفي عنه بدل ما يفتحله شاشة ممنوعة.
+    case 'conversations': return can(me, 'families.read') && me.user.role !== 'accountant';
     case 'broadcasts': return can(me, 'broadcasts.draft');
     case 'progressReports': return can(me, 'progressReports.read');
     case 'teachers': return can(me, 'teachers.read');
@@ -65,16 +69,19 @@ export function canOpenPage(me: Me, page: Page): boolean {
     case 'ledgerAudit':
     case 'ledgerTreasury':
     case 'fxSettings':
-    case 'ledgerAccounts': return me.user.role==='owner'&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
-    case 'exchangeRates':
-    case 'ledgerReports': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
+    // قرار 5 ديسمبر 2026، تصويت 4-0: دليل الحسابات وأسعار الصرف قراءة للمالك والمحاسب (والإدارة في الأسعار زي ما هي)، والكتابة جوه الشاشة للمالك بس.
+    case 'ledgerAccounts': return ['owner','accountant'].includes(me.user.role)&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
+    // قرار 5 ديسمبر: المحاسب يقرأ أسعار الصرف، والمالك هو اللي بيكتب. الإدارة وباقي الأدوار مخفيين (والسيرفر بيرفضهم 403).
+    case 'exchangeRates': return ['owner','accountant'].includes(me.user.role)&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
+    // قرار 5 ديسمبر 2026 (QA المحاسب): إقفال الفترة كان مقفول على اسم الدور — المحاسب عنده billing.periodClose وbilling.read وbilling.recordPayment، فالصفحة تفتح له بالصلاحية. فتح الشهر لسه للمالك جوه الشاشة.
+    case 'ledgerReports': return permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
     case 'financeSettings': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'settings.manage')==='all';
     case 'prices': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
     case 'billing': return can(me, 'billing.read') && permissionScope(me, 'billing.read') === 'all';
     case 'corrections': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
     case 'expenses': return expenseUiGrant(me)||manualAdUiGrant(me);
-    case 'payroll': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'payroll.read')==='all'&&permissionScope(me,'payroll.manage')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
-    case 'payrollRead': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'payroll.read')==='all'&&!canOpenPage(me,'payroll');
+    case 'payroll': return permissionScope(me,'payroll.read')==='all'&&permissionScope(me,'payroll.manage')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
+    case 'payrollRead': return permissionScope(me,'payroll.read')==='all'&&!canOpenPage(me,'payroll');
     case 'payrollOwn': return me.user.role==='teacher'&&permissionScope(me,'payroll.read')==='own';
     case 'users': return can(me, 'users.manage');
     case 'systemHealth': return (me.user.role === 'owner' || me.user.role === 'admin') && permissionScope(me, 'system.health') === 'all';

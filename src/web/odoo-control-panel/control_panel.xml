@@ -56,7 +56,7 @@
                                 </t>
                             </Dropdown>
                         </div>
-                        <nav t-else="" aria-label="طريقة العرض" class="o_cp_switch_buttons d-print-none d-inline-flex btn-group">
+                        <nav t-else="" t-att-aria-label="env.labels.view" class="o_cp_switch_buttons d-print-none d-inline-flex btn-group">
                             <t t-foreach="config.viewSwitcherEntries" t-as="view" t-key="view.type">
                                 <button class="btn btn-secondary o_switch_view "
                                     t-attf-class="o_{{view.type}} {{view.active ? 'active' : ''}}"

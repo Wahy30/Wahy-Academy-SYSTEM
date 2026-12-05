@@ -31,7 +31,8 @@ export interface UserView {
   updated_at: string;
 }
 
-const VIEW_COLS = `id, name, username, email, role, active, totp_secret_enc IS NOT NULL AS totp_enabled, last_login_at, updated_at`;
+// الدور الفعلي بييجي من role_key (المحاسب)، والدور القديم role بيفضل للتوافق وقيد الجدول.
+const VIEW_COLS = `id, name, username, email, COALESCE(role_key, role) AS role, active, totp_secret_enc IS NOT NULL AS totp_enabled, last_login_at, updated_at`;
 
 /** إيميل الموظف (تعليمات أحمد ٣ ديسمبر): إجباري في الإنشاء والتعديل — عليه بتيجي رسالة «نسيت كلمة السر». */
 const USER_EMAIL_RE = /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/;
@@ -79,11 +80,14 @@ export async function listUsers(db: D1Database, rawLimit?: string): Promise<User
   return results.map(toView);
 }
 
+/** العمود القديم بيقبل ست أدوار بس؛ المحاسب بيتسجل فيه 'coordinator' والدور الفعلي في role_key. */
+const baseRole = (role: Role): string => role === 'accountant' ? 'coordinator' : role;
 export async function createUser(db: D1Database, tx: Tx, input: Record<string, unknown>, now: Date): Promise<UserView> {
   const name = checkName(input.name);
   const username = typeof input.username === 'string' ? input.username.trim() : '';
   if (!USERNAME_RE.test(username)) throw new ApiError('validation', 'username: 3-40 of a-z 0-9 . _ -');
   const role = checkRole(input.role);
+  // الدور المخزّن في العمود القديم: المحاسب بيتسجل 'coordinator' عشان قيد الجدول، والفعلي في role_key.
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   if (input.active !== undefined && typeof input.active !== 'boolean') throw new ApiError('validation', 'active must be true or false');
   const password = checkPassword(input.password);
@@ -95,9 +99,9 @@ export async function createUser(db: D1Database, tx: Tx, input: Record<string, u
   const id = ulid();
   const at = now.toISOString();
   tx.run(
-    `INSERT INTO users (id, name, username, email, password_hash, role, active, created_at, created_by, updated_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1, ?7, ?8, ?7)`,
-    [id, name, username, email, await hashPassword(password), role, at, tx.actor],
+    `INSERT INTO users (id, name, username, email, password_hash, role, role_key, active, created_at, created_by, updated_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?9, ?6, 1, ?7, ?8, ?7)`,
+    [id, name, username, email, await hashPassword(password), role, at, tx.actor, baseRole(role)],
     { entity: 'users', entityId: id, action: 'create', after: { name, username, email, role, active: true } },
   );
   try {
@@ -146,8 +150,8 @@ export async function updateUser(db: D1Database, tx: Tx, actorUserId: string, id
   if (losesOwner) tx.assert("SELECT 1 WHERE (SELECT COUNT(*) FROM users WHERE role = 'owner' AND active = 1 AND deleted_at IS NULL AND id <> ?1) >= 1", [id]);
   const at = now.toISOString();
   tx.run(
-    `UPDATE users SET name = ?2, role = ?3, email = ?4, active = ?5, updated_at = ?6 WHERE id = ?1 AND updated_at = ?7`,
-    [id, name, role, email, active ? 1 : 0, at, before.updated_at],
+    `UPDATE users SET name = ?2, role = ?8, role_key = ?3, email = ?4, active = ?5, updated_at = ?6 WHERE id = ?1 AND updated_at = ?7`,
+    [id, name, role, email, active ? 1 : 0, at, before.updated_at, baseRole(role)],
     { entity: 'users', entityId: id, action: 'update', before: { name: before.name, role: before.role, email: before.email, active: before.active }, after: { name, role, email, active } },
   );
   if (role !== before.role || active !== before.active) {

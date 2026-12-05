@@ -10,11 +10,13 @@ import type { Ctx } from './service';
 import { invoiceDocument } from './service';
 import { invalid, isId } from './validation';
 import { readInvoiceActivity } from './ledger-audit';
+import { readInvoiceReview } from './invoice-reviews';
 import { familyNameStates } from '../families/queries';
 import { firstReturnGuard, RETURN_GUARD_MESSAGES } from './finance-invoice';
+import { draftIssueBlock } from './invoice-issuance';
 
 export interface ActionView { visible: boolean; allowed: boolean; reason?: string }
-type Actions = Record<'edit_draft' | 'confirm_draft' | 'cancel_draft' | 'record_payment' | 'apply_credit' | 'credit_note' | 'return_to_draft' | 'preview' | 'note' | 'ledger', ActionView>;
+type Actions = Record<'edit_draft' | 'confirm_draft' | 'cancel_draft' | 'record_payment' | 'apply_credit' | 'credit_note' | 'return_to_draft' | 'preview' | 'note' | 'ledger' | 'review', ActionView>;
 
 const PAYMENTS_SQL = `SELECT p.id,p.reference,p.paid_at,p.amount,p.currency,p.kind,
   EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=p.id) AS reversed
@@ -29,7 +31,8 @@ const LOTS_SQL = `SELECT l.id,l.source_type,l.source_id,l.currency,l.original_am
   FROM credit_balance_lots l WHERE l.family_id=?1 AND l.currency=?2 ORDER BY l.id LIMIT 201`;
 const MANAGED_SQL = "SELECT 1 FROM invoice_draft_history h WHERE h.invoice_id=?1 AND h.status='confirmed' AND NOT EXISTS(SELECT 1 FROM invoice_draft_history x WHERE x.draft_id=h.draft_id AND x.version=3)";
 const PENDING_REQUEST_SQL = "SELECT 1 FROM payment_request_allocations a JOIN payment_requests r ON r.id=a.request_id WHERE a.invoice_id=?1 AND a.deleted_at IS NULL AND r.deleted_at IS NULL AND r.status='pending' LIMIT 1";
-const INVOICE_NOTES_SQL = 'SELECT id,body,created_by,created_at FROM invoice_notes WHERE invoice_id=?1 ORDER BY created_at DESC,id DESC LIMIT 50';
+// P10-تكملة (QA المرحلة 2): اسم كاتب الملاحظة لازم يظهر في السجل، مش الوقت بس.
+const INVOICE_NOTES_SQL = "SELECT n.id,n.body,n.created_by,u.name AS created_by_name,n.created_at FROM invoice_notes n LEFT JOIN users u ON u.id=CASE WHEN n.created_by LIKE 'user:%' THEN substr(n.created_by,6) ELSE n.created_by END WHERE n.invoice_id=?1 ORDER BY n.created_at DESC,n.id DESC LIMIT 50";
 const CONFIRMED_NOTE_SQL = "SELECT 1 FROM credit_notes n WHERE n.invoice_id=?1 AND (SELECT h.status FROM credit_note_history h WHERE h.note_id=n.id ORDER BY h.version DESC LIMIT 1)='confirmed' LIMIT 1";
 const CREDIT_APPLICATION_SQL = 'SELECT 1 FROM credit_applications WHERE invoice_id=?1 LIMIT 1';
 const PAYMENT_LINK_SQL = "SELECT 1 FROM payment_links WHERE invoice_id=?1 AND status IN ('creating','open','cancelling') AND deleted_at IS NULL LIMIT 1";
@@ -50,14 +53,19 @@ function grants(ctx: Ctx) {
   const user = p.kind === 'user';
   const role = user ? p.role : null;
   const scope = (perm: Permission) => (role ? scopeFor(role, perm) : null);
-  const financeRole = role === 'owner' || role === 'admin';
+  // قرار 5 ديسمبر 2026 (فحص QA للمحاسب): كل بوابات صفحة الفاتورة على الصلاحية بس، مش على اسم الدور —
+  // المحاسب عنده billing.readLedger/billing.notes من المصفوفة المعتمدة وكان السجل بيبان له فاضي.
   return {
     role,
     read: ctx.auth.permission === 'billing.read' && ctx.auth.scope === 'all',
-    finance: financeRole && scope('billing.read') === 'all' && scope('billing.recordPayment') === 'all',
-    voidInvoice: financeRole && scope('billing.voidInvoice') === 'all',
-    ledger: financeRole && scope('billing.readLedger') === 'all',
-    notes: financeRole && scope('billing.notes') === 'all',
+    // قراءة الفلوس (مدفوعات/إشعارات/أرصدة) بتتبع billing.read نفسها، مش صلاحية تسجيل الدفع:
+    // المحاسب بيقرأ كل حاجة مالية من غير ما يمسك فلوس (قرار أحمد 5 ديسمبر).
+    moneyRead: scope('billing.read') === 'all',
+    review: scope('billing.review') === 'all',
+    finance: scope('billing.read') === 'all' && scope('billing.recordPayment') === 'all',
+    voidInvoice: scope('billing.voidInvoice') === 'all',
+    ledger: scope('billing.readLedger') === 'all',
+    notes: scope('billing.notes') === 'all',
   };
 }
 
@@ -68,7 +76,8 @@ const show = (allowed: boolean, reason?: string): ActionView => ({ visible: true
 const REASONS = {
   draftOnly: 'الإجراء ده على المسودة بس.',
   issuedOnly: 'الإجراء ده على الفاتورة الصادرة بس.',
-  settled: 'الفاتورة مسددة بالكامل.',
+  // نفس تسمية قاموس الحالة (settlementLabels.paid = «مسددة») عشان مفيش صياغة موازية في الشاشة.
+  settled: 'الفاتورة مسددة.',
   void: 'الفاتورة ملغاة.',
   noPermission: 'الإجراء مش متاح لحسابك.',
   moneyLinked: 'فيه دفعة لسه محسوبة على الفاتورة. لو عندك الصلاحية، افتح «المتأخرات والتصحيحات» واختار «عكس دفعة». لو مش متاحة لحسابك، راجع المالك.',
@@ -78,14 +87,15 @@ const REASONS = {
   locked: RETURN_GUARD_MESSAGES.lockedPeriod,
   noCredit: 'مفيش رصيد متاح للتطبيق على الفاتورة دي.',
   notManaged: 'الفاتورة مش مُدارة من النظام، فالإجراءات المالية مقفولة.',
+  alreadyReviewed: 'الفاتورة دي اتراجعت خلاص.',
 } as const;
 
 type ChatterItem = { kind: 'event' | 'note'; id: string; at: string } & Record<string, unknown>;
 /** تيار واحد للأحداث والملاحظات: الأحدث الأول، بحد 50، ومن غير أي عنصر محجوب عن القارئ. */
-function chatterOf(activity: Record<string, unknown>[] | null, notes: { id: string; body: string; created_by: string; created_at: string }[] | null): ChatterItem[] {
+function chatterOf(activity: Record<string, unknown>[] | null, notes: { id: string; body: string; created_by: string; created_by_name?: string | null; created_at: string }[] | null): ChatterItem[] {
   const items: ChatterItem[] = [];
   for (const e of activity ?? []) items.push({ kind: 'event', ...e, id: String(e['id']), at: String(e['at']) });
-  for (const n of notes ?? []) items.push({ kind: 'note', id: n.id, at: n.created_at, body: n.body, created_by: n.created_by });
+  for (const n of notes ?? []) items.push({ kind: 'note', id: n.id, at: n.created_at, body: n.body, created_by: n.created_by, created_by_name: n.created_by_name ?? null });
   return items.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : a.id < b.id ? 1 : -1)).slice(0, 50);
 }
 
@@ -94,24 +104,27 @@ async function readDraftPage(ctx: Ctx, id: string, base: { status: string; invoi
   const g = grants(ctx);
   const d = await ctx.db.prepare(DRAFT_SQL).bind(id).first<{ id: string; family_id: string; reference: string | null; period_start: string; period_end: string; due_date: string; currency: string; subtotal: number; discount_total: number; total: number; status: string | null; origin_invoice_id: string | null }>();
   if (!d) throw new ApiError('not_found', 'invoice not found');
-  const p = ctx.auth.principal, human = p.kind === 'user' && (p.role === 'owner' || p.role === 'admin');
+  const p = ctx.auth.principal, human = p.kind === 'user';
   const fam = human ? (await familyNameStates(ctx.db, [d.family_id])).get(d.family_id) : undefined;
   const status = d.status ?? base.status;
   const lines = (await ctx.db.prepare(DRAFT_LINES_SQL).bind(id).all<{ subscription_id: string; amount: number; discount_amount: number; child_name: string | null; package_key: string | null }>()).results
     .map(l => ({ ...l, child_name: human ? (l.child_name === '[REDACTED]' ? 'مخفي بطلب صاحبه' : l.child_name) : null }));
   const open = status === 'draft' || status === 'returned';
+  // QA 5 ديسمبر: منع الإصدار يتقال قبل الضغط، بس لما المنع مؤكد بنفس قاعدة الإصدار.
+  const issueBlock = g.finance && open ? await draftIssueBlock(ctx.db, d.id) : null;
   const actions: Actions = {
     edit_draft: g.finance ? (open ? show(true) : show(false, REASONS.draftOnly)) : hidden,
-    confirm_draft: g.finance ? (open ? show(true) : show(false, REASONS.draftOnly)) : hidden,
+    confirm_draft: g.finance ? (open ? (issueBlock ? show(false, issueBlock) : show(true)) : show(false, REASONS.draftOnly)) : hidden,
     cancel_draft: g.finance ? (open ? show(true) : show(false, REASONS.draftOnly)) : hidden,
     record_payment: hidden, apply_credit: hidden, credit_note: hidden, return_to_draft: hidden, preview: hidden,
     note: hidden, // الملاحظات على الفواتير الصادرة بس؛ مسار الكتابة بيرفض المسودة، فالمحرر ميظهرش أصلاً
     ledger: g.ledger ? show(true) : hidden,
+    review: hidden, // المراجعة على الفاتورة الصادرة بس، مش على المسودة
   };
-  const notes = g.notes ? (await ctx.db.prepare(INVOICE_NOTES_SQL).bind(d.origin_invoice_id ?? id).all<{ id: string; body: string; created_by: string; created_at: string }>()).results : null;
+  const notes = g.notes ? (await ctx.db.prepare(INVOICE_NOTES_SQL).bind(d.origin_invoice_id ?? id).all<{ id: string; body: string; created_by: string; created_by_name: string | null; created_at: string }>()).results : null;
   const activity = g.ledger && d.origin_invoice_id ? (await readInvoiceActivity(ctx, d.origin_invoice_id, 30)).events : null;
   return {
-    draft: { ...d, status, family_name: human ? fam?.name ?? null : null, family_name_state: human ? fam?.state ?? 'unknown' : 'unknown', lines, returned: status === 'returned', origin_invoice_id: d.origin_invoice_id },
+    draft: { ...d, status, family_name: human ? fam?.name ?? null : null, family_name_state: human ? fam?.state ?? 'unknown' : 'restricted', lines, returned: status === 'returned', origin_invoice_id: d.origin_invoice_id },
     actions, managed: false, pending_request: false, payments: null, credit_notes: null, balances: null, notes, activity, chatter: chatterOf(activity, notes),
   };
 }
@@ -131,11 +144,11 @@ export async function readInvoicePage(ctx: Ctx, id: string) {
   const paid = doc.paid_amount, creditApplied = doc.credit_applied, noteReduction = doc.credit_note_reduction, remaining = doc.remaining;
   const noMoney = paid === 0 && creditApplied === 0 && noteReduction === 0;
 
-  const payments = g.finance ? (await ctx.db.prepare(PAYMENTS_SQL).bind(id).all<{ id: string; reference: string | null; paid_at: string; amount: number; currency: string; kind: string; reversed: number }>()).results.map(p => ({ ...p, reversed: p.reversed === 1 })) : null;
-  const creditNotes = g.finance ? (await ctx.db.prepare(CREDIT_NOTES_SQL).bind(id).all().then(r => r.results)) : null;
+  const payments = g.moneyRead ? (await ctx.db.prepare(PAYMENTS_SQL).bind(id).all<{ id: string; reference: string | null; paid_at: string; amount: number; currency: string; kind: string; reversed: number }>()).results.map(p => ({ ...p, reversed: p.reversed === 1 })) : null;
+  const creditNotes = g.moneyRead ? (await ctx.db.prepare(CREDIT_NOTES_SQL).bind(id).all().then(r => r.results)) : null;
   // الأرصدة: لكل لوت — الرصيد، المحجوز (موافقة استرجاع قائمة لم تُنفّذ ولم تُلغَ)، والمتاح بعده. مفيش جمع بين عملات.
   let balances: { currency: string; balance: number | null; reserved: number | null; available: number | null; max_apply: number | null; lots: Record<string, unknown>[] } | null = null;
-  if (g.finance) {
+  if (g.moneyRead) {
     const lots = (await ctx.db.prepare(LOTS_SQL).bind(inv.family_id, inv.currency).all<{ id: string; source_type: string; source_id: string; currency: string; original_amount: number; balance: number; reserved: number; created_at: string }>()).results;
     const noteIds = lots.filter(l => l.source_type === 'credit_note').map(l => l.source_id);
     const revIds = lots.filter(l => l.source_type === 'payment_reversal').map(l => l.source_id);
@@ -154,6 +167,7 @@ export async function readInvoicePage(ctx: Ctx, id: string) {
     if (!safe) balances = { currency: inv.currency, balance: null, reserved: null, available: null, max_apply: null, lots: [] };
   }
 
+  const review = await readInvoiceReview(ctx, id);
   const returnBlock = issued && status !== 'paid' && managed ? (await firstReturnGuard(ctx.db, id)) ?? (locked ? REASONS.locked : null) : null;
   const actions: Actions = {
     edit_draft: hidden,
@@ -167,13 +181,14 @@ export async function readInvoicePage(ctx: Ctx, id: string) {
     preview: g.read ? show(true) : hidden,
     note: g.notes ? show(true) : hidden,
     ledger: g.ledger ? show(true) : hidden,
+    review: g.review ? (issued && !review ? show(true) : show(false, status === 'void' ? REASONS.void : review ? REASONS.alreadyReviewed : REASONS.issuedOnly)) : hidden,
   };
-  const notes = g.notes ? (await ctx.db.prepare(INVOICE_NOTES_SQL).bind(id).all<{ id: string; body: string; created_by: string; created_at: string }>()).results : null;
+  const notes = g.notes ? (await ctx.db.prepare(INVOICE_NOTES_SQL).bind(id).all<{ id: string; body: string; created_by: string; created_by_name: string | null; created_at: string }>()).results : null;
   // الشاتر: أحداث المستند من audit_log (بفلتر الكيان) + الملاحظات الداخلية، لمن عنده قراءة القيد.
   const activity = g.ledger ? (await readInvoiceActivity(ctx, id, 30)).events : null;
   // الشاتر الموحّد: أحداث المستند + الملاحظات في تيار واحد مرتب بالأحدث. المحجوب كليًا لا يُعدّ ولا يظهر،
   // والحد الأقصى 50 عنصر، والملاحظة تظهر بنصها لمن عنده billing.notes بس.
-  return { ...doc, actions, managed, pending_request: pendingRequest, replacement_draft_id: replacement, returned: replacement !== null && status === 'void', payments, credit_notes: creditNotes, balances, notes, activity, chatter: chatterOf(activity, notes) };
+  return { ...doc, actions, managed, pending_request: pendingRequest, replacement_draft_id: replacement, returned: replacement !== null && status === 'void', payments, credit_notes: creditNotes, balances, notes, activity, chatter: chatterOf(activity, notes), review };
 }
 
 /** ملاحظة داخلية على الفاتورة: صلاحية billing.notes مستقلة — مش لازم معاها أي صلاحية فلوس. append-only ومسجّلة في audit_log. */

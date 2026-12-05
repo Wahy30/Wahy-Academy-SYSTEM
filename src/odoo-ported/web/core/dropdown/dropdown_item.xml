@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- المصدر: odoo/odoo 19.0 — 062900e876d1241f0f410d37ec090928e1d409ec — addons/web/static/src/core/dropdown/dropdown_item.xml
+     الترخيص: LGPL-3.0. شوف NOTICE. -->
+<templates xml:space="preserve">
+
+  <t t-name="web.DropdownItem">
+    <t
+      t-tag="props.tag ?? (props.attrs and props.attrs.href ? 'a' : 'span')"
+      class="o-dropdown-item dropdown-item o-navigable"
+      t-att-class="props.class"
+      t-on-click.stop="onClick"
+      t-on-mouseenter="() => this.dropdownControl.closeChildren()"
+      role="menuitem"
+      tabindex="0"
+      t-att="props.attrs"
+    >
+      <t t-slot="default" />
+    </t>
+  </t>
+
+  <!-- In this file instead of in its own file as expected, because it must
+  be defined after the template it inherits from -->
+  <t t-name="web.CheckboxItem" t-inherit="web.DropdownItem" t-inherit-mode="primary">
+    <xpath expr="//t[@role='menuitem']" position="attributes">
+      <attribute name="role">menuitemcheckbox</attribute>
+      <attribute name="t-att-aria-checked">props.checked ? 'true' : 'false'</attribute>
+    </xpath>
+  </t>
+
+</templates>

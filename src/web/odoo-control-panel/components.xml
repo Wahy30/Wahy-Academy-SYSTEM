@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <templates xml:space="preserve">
   <t t-name="wahy.ControlPanelHost">
-    <ControlPanel>
-      <t t-set-slot="control-panel-create-button"><div class="wahy-odoo-actions" t-ref="actions"/></t>
+    <ControlPanel display="{adaptToScroll: false}">
+      <t t-set-slot="control-panel-create-button"><div class="wahy-odoo-action-slot" t-ref="actions"/></t>
       <t t-set-slot="layout-actions"><div class="wahy-odoo-search" t-ref="search"/></t>
       <t t-set-slot="control-panel-pager"><div class="wahy-odoo-pager" t-ref="pager"/></t>
     </ControlPanel>
@@ -16,7 +16,7 @@
   </t>
   <t t-name="wahy.ControlPanelDropdown">
     <details class="wahy-odoo-dropdown">
-      <summary aria-label="طريقة العرض"><t t-slot="default"/></summary>
+      <summary t-att-aria-label="env.labels.view"><t t-slot="default"/></summary>
       <div class="wahy-odoo-dropdown-menu"><t t-slot="content"/></div>
     </details>
   </t>

@@ -71,9 +71,9 @@ export async function api<T>(method: string, path: string, body?: unknown, signa
   return data as T;
 }
 
-export type Role = 'owner' | 'admin' | 'marketing' | 'sales' | 'coordinator' | 'teacher';
+export type Role = 'owner' | 'admin' | 'accountant' | 'marketing' | 'sales' | 'coordinator' | 'teacher';
 export const ROLE_LABELS: Record<Role, string> = {
-  owner: 'المالك', admin: 'الإدارة', marketing: 'التسويق', sales: 'المبيعات والمتابعة', coordinator: 'التنسيق', teacher: 'المدرس',
+  owner: 'المالك', admin: 'الإدارة', accountant: 'المحاسب', marketing: 'التسويق', sales: 'المبيعات والمتابعة', coordinator: 'التنسيق', teacher: 'المدرس',
 };
 export interface Me {
   user: { id: string; name: string; username: string; role: Role; totp_enabled: boolean; mfa_required: boolean };

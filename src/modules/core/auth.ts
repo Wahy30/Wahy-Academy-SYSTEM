@@ -13,7 +13,16 @@ import { readJsonObject } from '../../shared/body';
 import { TEACHER_LOGIN_ALLOWED_SQL, TEACHER_SESSION_VALID_SQL } from '../teachers/queries';
 
 /** 2FA إجباري للأدوار دي (CLAUDE.md §١١). اختياري للباقي. */
-export const MFA_REQUIRED_ROLES: readonly Role[] = ['owner', 'admin'];
+export const MFA_REQUIRED_ROLES: readonly Role[] = ['owner', 'admin', 'accountant']; // المحاسب بيمسك فلوس، فبيدخل بنفس تشديد الإدارة
+
+/**
+ * استثناء مؤقت (قرار الإدارة 5 ديسمبر 2026): حساب فحص المحاسب qa_acct1 على الستيدج بس بيدخل من غير تحقق بخطوتين،
+ * عشان الفحص يركّز على القوائم والصلاحيات. مربوط باسم المستخدم وببيئة staging تحديدًا، ومش بيلغي القاعدة لحساب تاني.
+ * **قبل أي نشر للإنتاج: الحساب qa_acct1 يتشال خالص والاستثناء ده يتشال معاه** (بند في docs/WAHY-MASTER-PLAN.md).
+ */
+export const MFA_STAGING_EXEMPT_USERNAMES: readonly string[] = ['qa_acct1'];
+const mfaStagingExempt = (username: string | null | undefined, appEnv: string | undefined) =>
+  appEnv === 'staging' && !!username && MFA_STAGING_EXEMPT_USERNAMES.includes(username);
 export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 /** جلسة نص الطريق (مستني كود 2FA أو تفعيله). */
 export const PARTIAL_SESSION_TTL_MS = 10 * 60 * 1000;
@@ -28,6 +37,8 @@ export interface UserRow {
   username: string;
   password_hash: string;
   role: Role;
+  /** migration 0156: الدور المالي الحقيقي (المحاسب) — لو موجود بيكسب على role القديم. */
+  role_key?: Role | null;
   totp_secret_enc: string | null;
   totp_pending_enc: string | null;
   totp_last_step: number | null;
@@ -92,16 +103,16 @@ export async function resolvePrincipal(req: Request, env: Env): Promise<Principa
   const token = readCookie(req, SESSION_COOKIE.name);
   if (!token) return null;
   const row = await env.DB.prepare(
-    `SELECT u.id AS user_id, u.role AS role, s.mfa_at AS mfa_at
+    `SELECT u.id AS user_id, u.username AS username, COALESCE(u.role_key,u.role) AS role, s.mfa_at AS mfa_at
        FROM user_sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = ?1 AND s.stage = 'full' AND s.deleted_at IS NULL AND s.expires_at > ?2
         AND u.active = 1 AND u.deleted_at IS NULL AND s.auth_version = u.auth_version AND ${TEACHER_LOGIN_ALLOWED_SQL}
         AND ${TEACHER_SESSION_VALID_SQL}`,
   )
     .bind(await sha256Hex(token), now)
-    .first<{ user_id: string; role: Role; mfa_at: string | null }>();
+    .first<{ user_id: string; username: string; role: Role; mfa_at: string | null }>();
   if (!row) return null;
-  if (MFA_REQUIRED_ROLES.includes(row.role) && !row.mfa_at) return null; // دفاع إضافي
+  if (MFA_REQUIRED_ROLES.includes(row.role) && !row.mfa_at && !mfaStagingExempt(row.username, env.APP_ENV)) return null; // دفاع إضافي
   return { kind: 'user', userId: row.user_id, role: row.role };
 }
 
@@ -111,6 +122,8 @@ export const usernameKey = (username: string) => keyHash(`u:${username.trim().to
 export const ipKey = (req: Request) => keyHash(`ip:${clientIp(req)}`);
 /** مفتاح منفصل لطلبات «نسيت كلمة السر» (رِلي المنسق 2:20:45 — Dot round55): العداد بتاعها مايقفلش الدخول ولا العكس. */
 export const resetIpKey = (req: Request) => keyHash(`reset-ip:${clientIp(req)}`);
+/** مفتاح منفصل لفتح روابط بوابة الأهل (مراجعة 4 Dec 2026، نقطة ٥): محاولات الرابط البايظ متقفلش الدخول ولا العكس. */
+export const portalVerifyIpKey = (req: Request) => keyHash(`portal-verify-ip:${clientIp(req)}`);
 
 export async function assertNotLocked(db: D1Database, keys: string[], now: Date) {
   const marks = keys.map((_, i) => `?${i + 2}`).join(',');
@@ -250,7 +263,8 @@ export function revokeAllSessions(tx: Pick<Tx, 'run'>, userId: string, now: Date
   );
 }
 
-const needsMfa = (u: Pick<UserRow, 'role' | 'totp_secret_enc'>) => MFA_REQUIRED_ROLES.includes(u.role) || u.totp_secret_enc !== null;
+const needsMfa = (u: Pick<UserRow, 'role' | 'totp_secret_enc' | 'username'>, appEnv: string | undefined) =>
+  !mfaStagingExempt(u.username, appEnv) && (MFA_REQUIRED_ROLES.includes(u.role) || u.totp_secret_enc !== null);
 
 export type LoginResult = { token: string; ttl: number; stage: SessionStage };
 
@@ -275,11 +289,13 @@ export async function login(c: Context<AppEnv>, input: Record<string, unknown>, 
     await tx.commit();
     throw new ApiError('unauthorized', 'invalid username or password');
   }
-  // المالك والإدارة: لو الـ 2FA مش ممكن يتعمل (المفتاح مش متظبط) ← نقفل بدل ما نعدّي من غيره.
-  if (needsMfa(user) && !c.env.TOTP_ENC_KEY) throw new ApiError('internal', '2FA is not configured on the server');
+  // migration 0156: الدور الفعلي من role_key (سقوط آمن على role القديم) — من غيره المحاسب كان بيدخل بصلاحيات «التنسيق» ومن غير إلزام التحقق.
+  const effective: UserRow = { ...user, role: (user.role_key ?? user.role) as Role };
+  // المالك والإدارة والمحاسب: لو الـ 2FA مش ممكن يتعمل (المفتاح مش متظبط) ← نقفل بدل ما نعدّي من غيره.
+  if (needsMfa(effective, c.env.APP_ENV) && !c.env.TOTP_ENC_KEY) throw new ApiError('internal', '2FA is not configured on the server');
 
-  if (!needsMfa(user)) clearFailures(tx, uKey, now); // مستخدم الـ 2FA بيتصفّر عدّاده بعد نجاح الكود بس (تدقيق خارجي ١١)
-  const stage: SessionStage = !needsMfa(user) ? 'full' : user.totp_secret_enc ? 'mfa_pending' : 'mfa_enroll';
+  if (!needsMfa(effective, c.env.APP_ENV)) clearFailures(tx, uKey, now); // مستخدم الـ 2FA بيتصفّر عدّاده بعد نجاح الكود بس (تدقيق خارجي ١١)
+  const stage: SessionStage = !needsMfa(effective, c.env.APP_ENV) ? 'full' : user.totp_secret_enc ? 'mfa_pending' : 'mfa_enroll';
   const session = await createSession(tx, c.req.raw, user.id, user.auth_version, stage, null, now);
   if (stage === 'full') markLogin(tx, user.id, now);
   await commitAuth(tx);

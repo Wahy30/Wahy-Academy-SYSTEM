@@ -18,7 +18,8 @@ export const GROUP_ICONS: Record<string, string> = {
 };
 export const groupIconSrc = (title: string, variant: 'dark' | 'light') => `/nav/${GROUP_ICONS[title] ?? 'dashboard'}-${variant}.png`;
 export const PAGE_ICONS: Record<Page, string> = {
-  home: 'home', decisionMetrics: 'pie', reports: 'chart', families: 'users', pipeline: 'funnel', conversations: 'chat', broadcasts: 'send', progressReports: 'report', teachers: 'teacher', trials: 'trial',
+  home: 'home',
+  launcher: 'home', decisionMetrics: 'pie', reports: 'chart', families: 'users', pipeline: 'funnel', conversations: 'chat', broadcasts: 'send', progressReports: 'report', teachers: 'teacher', trials: 'trial',
   subscriptions: 'sub', lessons: 'lesson', tasks: 'task', billing: 'invoice', corrections: 'undo', issueInvoice: 'plus', prices: 'tag', financeSettings: 'sliders', ledgerReports: 'report', exchangeRates: 'tag', ledgerAccounts: 'sliders', ledgerTreasury: 'invoice', fxSettings: 'tag', ledgerAudit: 'report',
   expenses: 'wallet', payroll: 'cash', payrollRead: 'cash', payrollOwn: 'cash', users: 'userCog', systemHealth: 'pulse', settings: 'gear', imports: 'upload', account: 'user',
 };

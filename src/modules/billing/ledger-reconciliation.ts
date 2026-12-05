@@ -25,7 +25,7 @@ function cursor(v:unknown):LegacyIssue{
  * Cursor is a live view, not a stable snapshot across requests. Re-run from start before closure.
  */
 export async function reconcileLedger(ctx:Ctx,input:unknown){
-  await ledgerAuth(ctx);const v=fields(input,['limit','after']),limit=v.limit,after=v.after===null?null:cursor(v.after);
+  await ledgerAuth(ctx,false,false,true);const v=fields(input,['limit','after']),limit=v.limit,after=v.after===null?null:cursor(v.after);
   if(typeof limit!=='number'||!Number.isSafeInteger(limit)||limit<1||limit>100)return invalid('reconciliation limit must be 1–100');
   // أداء: كل الـviews في batch واحد (رحلة D1 واحدة) بدل ١٣ رحلة — نفس النتيجة ونفس الترتيب.
   const pages=(await ctx.db.batch(RECONCILIATION_VIEWS.map(view=>ctx.db.prepare(`SELECT source_type,COALESCE(source_id,'') AS source_id,issue FROM ${view}

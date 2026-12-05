@@ -1,7 +1,7 @@
 import { App, Component, reactive, useRef } from '@odoo/owl';
 import { ControlPanel } from './control_panel';
-import controlPanelTemplates from './control_panel.xml?odoo-template';
-import hostTemplates from './components.xml?odoo-template';
+import controlPanelTemplates from './control_panel.xml';
+import hostTemplates from './components.xml';
 
 class Host extends Component {
     static template = 'wahy.ControlPanelHost';
@@ -18,7 +18,7 @@ export function mountControlPanel(element, initial, callbacks) {
     const media = window.matchMedia?.('(max-width: 767px)');
     const layout = reactive({ isSmall: media?.matches ?? false });
     const config = reactive({ breadcrumbs: [], viewType: '', viewSwitcherEntries: [] });
-    const icons = { auto: 'wahy-view-auto', table: 'wahy-view-list', cards: 'wahy-view-cards' };
+    const icons = { auto: 'wahy-view-auto', table: 'wahy-view-list', rows: 'wahy-view-list', cards: 'wahy-view-cards' };
 
     function update({ title, view, views }) {
         config.breadcrumbs.splice(0, config.breadcrumbs.length, ...(title ? [title] : []));
@@ -39,7 +39,7 @@ export function mountControlPanel(element, initial, callbacks) {
     update(initial);
     media?.addEventListener('change', resize);
     const app = new App(Host, {
-        env: { config, layout, switchView: callbacks.switchView, focusView: callbacks.focusView },
+        env: { config, layout, labels: initial.labels, switchView: callbacks.switchView, focusView: callbacks.focusView },
         templates: { ...controlPanelTemplates, ...hostTemplates },
     });
     const ready = app.mount(element).then(host => ({

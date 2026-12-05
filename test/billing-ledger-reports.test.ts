@@ -1,4 +1,5 @@
 // Phase H cross-source consistency, independent fictional fixtures.
+import { seedUsdEgpRate } from './support/fx';
 import { env } from 'cloudflare:test';
 import { afterEach,beforeEach,describe,expect,it } from 'vitest';
 import type { Principal } from '../src/contracts/api';
@@ -42,7 +43,7 @@ async function cleanup(){
   if(defs.some(d=>!d?.sql))throw Error('missing test cleanup guard');
   await db.batch([...guards.map(n=>db.prepare('DROP TRIGGER '+n)),...deleteOrder.map(t=>db.prepare('DELETE FROM '+t)),...defs.map(d=>db.prepare(d!.sql)),db.prepare("UPDATE financial_source_types SET active=0,updated_at='2026-01-01T00:00:00.000Z' WHERE code IN ('invoice','payment','journal_reversal','credit_note','payment_reversal','credit_application','refund','ad_spend','expense','expense_payment','payroll_accrual','payroll_payment')"),db.prepare('DELETE FROM settings WHERE key IN (?1,?2,?3,?4)').bind(DISCOUNT_CAP_KEY,OWNER_DISCOUNT_CAP_KEY,CREDIT_REASON_KEY,REFUND_ENABLE_KEY)]);
 }
-beforeEach(async()=>{await cleanup();await resetFamilies();});afterEach(cleanup);
+beforeEach(async()=>{await cleanup();await resetFamilies();await seedUsdEgpRate(env.DB);});afterEach(cleanup);
 async function enable(type='invoice'){
   const s=await env.DB.prepare('SELECT updated_at FROM financial_source_types WHERE code=?1').bind(type).first<{updated_at:string}>();
   await setFinancialSourceActive(ctx(),{source_type:type,active:true,expected_updated_at:s!.updated_at});

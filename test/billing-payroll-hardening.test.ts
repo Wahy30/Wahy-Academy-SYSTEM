@@ -1,4 +1,5 @@
 // Phase F guard hardening: independent fictional data only. Unconfirmed; money logic reviewed by ChatGPT only.
+import { seedUsdEgpRate } from './support/fx';
 import { env } from 'cloudflare:test';
 import { afterEach,beforeEach,describe,expect,it } from 'vitest';
 import type { Principal } from '../src/contracts/api';
@@ -31,7 +32,7 @@ let teacherId:string;
 async function teacher(active=1){
   const id=ulid();await run("INSERT INTO teachers(id,name,gender,max_weekly_minutes,active,created_at,updated_at) VALUES(?1,'Fictional teacher','male',600,?2,?3,?3)",id,active,at);return id;
 }
-beforeEach(async()=>{await cleanup();await resetFamilies();teacherId=await teacher();});afterEach(cleanup);
+beforeEach(async()=>{await cleanup();await resetFamilies();await seedUsdEgpRate(env.DB);teacherId=await teacher();});afterEach(cleanup);
 const facts=(category_code='teacher_pay',currency='USD',amount=1000,teacher_id=teacherId)=>({category_code,currency,amount,period_start:'2026-01-01',period_end:day,teacher_id});
 const input=(payroll=facts())=>({payroll,idempotency_key:crypto.randomUUID()});
 const draft=async(payroll=facts())=>(await createPayroll(ctx(),input(payroll))).payroll_id;

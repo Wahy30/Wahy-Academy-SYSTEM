@@ -13,6 +13,7 @@
 // checklist:12/:17 SQL COUNT(*) normally returns one nonnegative integer; :15 sum overflow is
 // infeasible in pilot D1 volume, but not a schema invariant. Test malformed/overflow adapter results
 // explicitly at the read boundary, not with corrupted rows or altered SQL views.
+import { seedUsdEgpRate } from './support/fx';
 import { env } from 'cloudflare:test';
 import { afterEach,beforeAll,beforeEach,describe,expect,it } from 'vitest';
 import type { Principal } from '../src/contracts/api';
@@ -60,7 +61,7 @@ async function assertClean(){
 }
 beforeEach(async()=>{
   expect(await triggerDefinitions()).toEqual(baselineTriggers);await assertClean();
-  try{await resetFamilies();}finally{await restoreAndVerifyTriggers();}
+  try{await resetFamilies();await seedUsdEgpRate(env.DB);}finally{await restoreAndVerifyTriggers();}
 });
 afterEach(async()=>{
   // Teardown only: remove only our fixtures, restoring the original deletion guards atomically.
@@ -132,7 +133,7 @@ describe('Phase H report hardening',()=>{
       await env.DB.batch(batch);
     }
     const adminP:Principal={kind:'user',userId:'u_admin',role:'admin'},adminCtx:Ctx={db:env.DB,now,auth:authorize(adminP,'billing.recordPayment')!,tx:new TxImpl({db:env.DB,module:def,actor:'user:u_admin',now:()=>now})};
-    const c=await confirmExpense(adminCtx,{expense_id:e.expense_id,expected_version:499,deferral_reason:null}); // maker/checker: owner created and edited
+    const c=await confirmExpense(adminCtx,{expense_id:e.expense_id,expected_version:499,deferral_reason:null,approval_reason:'مراجعة المصروف'}); // maker/checker: owner created and edited
     const confirmedJournal=c.journal_id;if(confirmedJournal===null)throw Error('confirmed expense has no journal');
     const before=await detail(confirmedJournal);expect(before.source.history).toHaveLength(500);expect(before.source.history[499]).toMatchObject({version:500,status:'confirmed'});expect(before.source.related).toEqual([]);
     const v=await voidExpense(ctx(),{expense_id:e.expense_id,expected_version:500,reason_code:'correction'});

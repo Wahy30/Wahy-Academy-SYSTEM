@@ -24,7 +24,7 @@ export interface InvoiceImageModel {
   asOf?: string;
 }
 const TEXT = {
-  ar: { na: 'غير متاح', fam: 'أسرة بدون اسم', hidden: 'مخفي بطلب صاحبه', title: 'فاتورة اشتراك', billedTo: 'الفاتورة صادرة إلى', reference: 'رقم الفاتورة', issued: 'تاريخ الإصدار', due: 'تاريخ الاستحقاق', period: 'فترة الاشتراك', price: 'السعر', discount: 'الخصم',
+  ar: { na: 'غير متاح', fam: 'أسرة بدون اسم', hidden: 'مخفي بطلب صاحبه', child: 'طفل بدون اسم', title: 'فاتورة اشتراك', billedTo: 'الفاتورة صادرة إلى', reference: 'رقم الفاتورة', issued: 'تاريخ الإصدار', due: 'تاريخ الاستحقاق', period: 'فترة الاشتراك', price: 'السعر', discount: 'الخصم',
     subtotal: 'إجمالي البنود', discounts: 'إجمالي الخصومات', total: 'إجمالي الفاتورة بعد الخصم', totalPlain: 'إجمالي الفاتورة', notReceipt: 'هذه فاتورة اشتراك وليست إيصال سداد', payment: 'بيانات الدفع', amountDue: 'المبلغ المستحق', paid: 'المدفوع', paidCash: 'المدفوع', creditSettled: 'مسدد من رصيد الأسرة', creditNote: 'مخصوم بإشعار دائن', overdue: 'متأخرة', voidNotice: 'هذه الفاتورة ملغاة ولا يوجد مبلغ مستحق.', asOf: 'حالة السداد حتى',
     termsTitle: 'الشروط والأحكام',
     terms: [
@@ -34,7 +34,7 @@ const TEXT = {
       'عند الموافقة على طلب الاسترداد، تُسوّى القيمة المعتمدة بإشعار دائن.',
       'تُراعى في الإلغاء والاسترداد الحقوق المقررة للمستهلك وفقًا للقانون.',
     ] },
-  en: { na: 'N/A', fam: 'Unnamed family', hidden: "Hidden at the owner's request", title: 'Subscription Invoice', billedTo: 'Billed to', reference: 'Invoice no.', issued: 'Issue date', due: 'Due date', period: 'Subscription period', price: 'Price', discount: 'Discount',
+  en: { na: 'N/A', fam: 'Unnamed family', hidden: "Hidden at the owner's request", child: 'Unnamed child', title: 'Subscription Invoice', billedTo: 'Billed to', reference: 'Invoice no.', issued: 'Issue date', due: 'Due date', period: 'Subscription period', price: 'Price', discount: 'Discount',
     subtotal: 'Subtotal', discounts: 'Total discounts', total: 'Invoice total after discount', totalPlain: 'Invoice total', notReceipt: 'This is a subscription invoice, not a payment receipt', payment: 'Payment details', amountDue: 'Amount due', paid: 'Amount paid', paidCash: 'Paid', creditSettled: 'Settled from credit', creditNote: 'Reduced by credit note', unpaid: 'Unpaid', partly: 'Partially paid', paidFull: 'Paid', voided: 'Void', overdue: 'Overdue', voidNotice: 'This invoice is void. No amount is due.', asOf: 'Payment status as of',
     termsTitle: 'Terms and Conditions',
     terms: [
@@ -46,9 +46,18 @@ const TEXT = {
     ] },
 } as const;
 /** اسم اتمسح بطلب صاحبه (القيمة المخزنة '[REDACTED]'): نفس تسمية الواجهة (NameText) على صورة الفاتورة والـ PDF بكل اللغات — ممنوع يتطبع خام (Dot round 10). */
-const nameOr = (n: string | null | undefined, T: { na: string; hidden: string }) => n === '[REDACTED]' ? T.hidden : n ?? T.na;
-/** الحالة الفاضية فعلًا: «أسرة بدون اسم» (القاعدة المعتمدة، زي Corrections.tsx). الاسم مش متاح (unknown، زي خدمة آلية): «غير متاح» — التسمية لازم تفرّق بين الاتنين. الممسوح «[REDACTED]» يفضل «مخفي بطلب صاحبه». */
-const familyOr = (n: string | null | undefined, T: { hidden: string; fam: string; na: string }, state?: string | null) => n === '[REDACTED]' || state === 'erased' ? T.hidden : state === 'unknown' && !n?.trim() ? T.na : n?.trim() ? n : T.fam;
+/** اسم الطفل: ممسوح بطلب صاحبه ← «مخفي بطلب صاحبه»؛ فاضي فعلًا ← «طفل بدون اسم». ممنوع «غير متاح» على مستند العميل. */
+const nameOr = (n: string | null | undefined, T: { child: string; hidden: string }) => n === '[REDACTED]' ? T.hidden : n?.trim() ? n : T.child;
+/** الاسم مش مسموح يتعرض لهذا الحساب (restricted) أو الحالة مش معروفة: مفيش مستند ولا مشاركة ولا طباعة، وممنوع أي نص بديل. */
+export class FamilyNameUnavailableError extends Error { constructor() { super('family name unavailable'); this.name = 'FamilyNameUnavailableError'; } }
+export const FAMILY_NAME_UNAVAILABLE_NOTE = 'اسم الأسرة غير متاح لهذا الحساب، فمعاينة الفاتورة ومشاركتها وطباعتها متوقفة.';
+/** أربع حالات بس من الـ API: named / unnamed / erased / restricted. غير كده (restricted، unknown، قيمة غريبة، أو غير موجودة) ← fail closed. */
+const familyOr = (n: string | null | undefined, T: { hidden: string; fam: string }, state?: string | null) => {
+  if (state === 'erased') return T.hidden;
+  if (state === 'unnamed') return T.fam;
+  if (state === 'named' && n?.trim()) return n === '[REDACTED]' ? T.hidden : n.trim();
+  throw new FamilyNameUnavailableError();
+};
 /** اسم الباقة بالإنجليزي من مفتاحها (m30_w2). مفتاح غريب ← مفيش اسم. */
 export function packageLabel(key: string | null | undefined, lang: InvoiceLang, arLabels: Record<string, string>): string | undefined {
   if (!key) return undefined;
@@ -138,7 +147,7 @@ export function buildInvoiceImageModel(facts: Facts, data: FamilyData, id: strin
   validateInvoiceExport(facts, data);
   const lang = opt.lang ?? 'en', m = (n: number) => moneyText(n, facts.currency);
   return {
-    ...shell(lang, opt.academy ?? NO_ACADEMY, id, data.family.name, facts.period_start, facts.period_end, facts.due_date, facts.currency, undefined, opt.reference),
+    ...shell(lang, opt.academy ?? NO_ACADEMY, id, data.family.name, facts.period_start, facts.period_end, facts.due_date, facts.currency, data.family.name === '[REDACTED]' ? 'erased' : data.family.name?.trim() ? 'named' : 'unnamed', opt.reference),
     lines: facts.lines.map(l => {
       const s = data.subscriptions.find(x => x.id === l.subscription_id);
       const disc = l.line_discount + l.invoice_discount;

@@ -81,7 +81,7 @@ describe('ledger report and period routes', () => {
     expect(cl.status).toBe(200); expect(cl.json).toMatchObject({ period: '2026-02', scope: 'global', locked: false, can_reopen: false });
   });
   it('exchange rates: admin reads, only the owner writes, newest date first, bad input refused', async () => {
-    const post = (role: 'owner' | 'admin' | 'sales', b: Record<string, unknown>) => req('POST', '/billing/exchange-rates', role, b);
+    const post = (role: 'owner' | 'admin' | 'sales' | 'accountant', b: Record<string, unknown>) => req('POST', '/billing/exchange-rates', role, b);
     const mk = (day: string, rate: number) => ({ from_currency: 'USD', to_currency: 'EGP', effective_date: day, rate_scaled: rate, confirm_large_change: false, source: 'manual_cbe', reference: 'نشرة البنك المركزي', idempotency_key: crypto.randomUUID() });
     expect((await post('admin', mk('2026-11-01', 50_000_000))).status).toBe(403);
     expect((await post('sales', mk('2026-11-01', 50_000_000))).status).toBe(403);
@@ -99,5 +99,9 @@ describe('ledger report and period routes', () => {
     expect((await req('GET', '/billing/exchange-rates?from_currency=USD&to_currency=USD', 'admin')).status).toBe(400);
     expect((await req('GET', '/billing/exchange-rates?from_currency=USD', 'admin')).status).toBe(400);
     expect((await req('GET', '/billing/exchange-rates?from_currency=USD&to_currency=EGP', 'teacher')).status).toBe(403);
+    // قرار 5 ديسمبر 2026 (تصويت 4-0): المحاسب يقرأ أسعار الصرف وتعديل السعر يفضل للمالك بس.
+    expect((await req('GET', '/billing/exchange-rates?from_currency=USD&to_currency=EGP', 'accountant')).status).toBe(200);
+    expect((await post('accountant', mk('2026-12-03', 50_000_000))).status).toBe(403);
+    expect((await req('GET', '/billing/exchange-rates?from_currency=USD&to_currency=EGP', 'coordinator')).status).toBe(403);
   });
 });

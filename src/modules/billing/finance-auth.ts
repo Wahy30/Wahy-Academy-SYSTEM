@@ -11,7 +11,7 @@ import { invalid, isId } from './validation';
 import type { Ctx } from './service';
 
 type C = Parameters<RouteHandler>[0];
-export interface Gate { route: Permission[]; grants: Permission[]; roles: Role[]; ownerOnly: boolean }
+export interface Gate { route: Permission[]; grants: Permission[]; roles: Role[]; ownerOnly: boolean; anyRole?: boolean }
 /** I invoice · E expense (addendum: route key billing.recordPayment, not payroll.manage) · A manual ad spend (owner only) · PR/PW payroll admin. */
 export const GATES = {
   I: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
@@ -26,6 +26,10 @@ export const GATES = {
   PR: { route: ['payroll.read'], grants: ['payroll.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
   /** V: void / return-to-draft of an issued invoice (Ahmed option A, 1:06 ص) — explicit permission, owner + admin. */
   V: { route: ['billing.voidInvoice'], grants: ['billing.read', 'billing.recordPayment', 'billing.voidInvoice'], roles: ['owner', 'admin'], ownerOnly: false },
+  /** AC: قراءة دليل الحسابات — قرار 5 ديسمبر 2026 (تصويت 4-0): المالك والمحاسب. الكتابة والإعدادات Gate L للمالك. */
+  AC: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'accountant'], ownerOnly: false, anyRole: true },
+  /** AF: قراءة أسعار الصرف — المالك والإدارة والمحاسب؛ تعديل السعر وإعادة الترقيم Gate L للمالك. */
+  AF: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'admin', 'accountant'], ownerOnly: false, anyRole: true },
   /** L: ledger source switches (A05) — owner only, human session, audited by the service. */
   L: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner'], ownerOnly: true },
   PW: { route: ['payroll.manage'], grants: ['payroll.read', 'payroll.manage', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
@@ -56,7 +60,7 @@ export async function gateCtx(c: C, gate: Gate, lookup?: (role: Role, p: Permiss
   const p = assertGate(gate, routeAuth(c), lookup);
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   const ctx: Ctx = { db: c.env.DB, tx: c.var.tx, now: new Date(), appEnv:c.env.APP_ENV, auth: { principal: p, permission: 'billing.recordPayment', scope: 'all' } };
-  await ledgerAuth(ctx, gate.ownerOnly);
+  await ledgerAuth(ctx, gate.ownerOnly, false, gate.anyRole === true);
   return ctx;
 }
 export const financeCtx = (c: C, name: GateName) => gateCtx(c, GATES[name]);

@@ -64,7 +64,7 @@ export const ledgerPeriodLockRoute: RouteHandler = async (c) => {
 // ── M5: monthly exchange rates (append-only; newest id wins for a pair and date). Read owner/admin, write owner only. ──
 import { createExchangeRate, listExchangeRates } from './exchange-rates';
 export const exchangeRatesRoute: RouteHandler = async (c) => {
-  const ctx = await financeCtx(c, 'I'), q = noQuery(c, ['from_currency', 'to_currency', 'limit']);
+  const ctx = await financeCtx(c, 'AF'), q = noQuery(c, ['from_currency', 'to_currency', 'limit']);
   return c.json({ rates: await listExchangeRates(ctx, { from_currency: one(q, 'from_currency'), to_currency: one(q, 'to_currency'), limit: page(q, 24) }) });
 };
 export const createExchangeRateRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await createExchangeRate(ctx, await readJson(c.req.raw))); };
@@ -72,7 +72,7 @@ export const createExchangeRateRoute: RouteHandler = async (c) => { const ctx = 
 // ── M6: financial account catalog. Owner only for reads and writes (the services require the owner themselves). ──
 import { createLedgerAccount, updateLedgerAccount, listLedgerAccounts, listCashAccounts } from './ledger-catalog';
 export const cashAccountsRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await listCashAccounts(ctx)); };
-export const ledgerAccountsRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await listLedgerAccounts(ctx)); };
+export const ledgerAccountsRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'AC'); noQuery(c); return c.json(await listLedgerAccounts(ctx)); };
 export const createLedgerAccountRoute: RouteHandler = async (c) => {
   const ctx = await financeCtx(c, 'L'); noQuery(c);
   const b = body(await readJson(c.req.raw));

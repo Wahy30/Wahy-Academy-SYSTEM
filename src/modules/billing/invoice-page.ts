@@ -30,7 +30,7 @@ const LOTS_SQL = `SELECT l.id,l.source_type,l.source_id,l.currency,l.original_am
 const MANAGED_SQL = "SELECT 1 FROM invoice_draft_history h WHERE h.invoice_id=?1 AND h.status='confirmed' AND NOT EXISTS(SELECT 1 FROM invoice_draft_history x WHERE x.draft_id=h.draft_id AND x.version=3)";
 const PENDING_REQUEST_SQL = "SELECT 1 FROM payment_request_allocations a JOIN payment_requests r ON r.id=a.request_id WHERE a.invoice_id=?1 AND a.deleted_at IS NULL AND r.deleted_at IS NULL AND r.status='pending' LIMIT 1";
 // P10-تكملة (QA المرحلة 2): اسم كاتب الملاحظة لازم يظهر في السجل، مش الوقت بس.
-const INVOICE_NOTES_SQL = 'SELECT n.id,n.body,n.created_by,u.name AS created_by_name,n.created_at FROM invoice_notes n LEFT JOIN users u ON u.id=n.created_by WHERE n.invoice_id=?1 ORDER BY n.created_at DESC,n.id DESC LIMIT 50';
+const INVOICE_NOTES_SQL = "SELECT n.id,n.body,n.created_by,u.name AS created_by_name,n.created_at FROM invoice_notes n LEFT JOIN users u ON u.id=CASE WHEN n.created_by LIKE 'user:%' THEN substr(n.created_by,6) ELSE n.created_by END WHERE n.invoice_id=?1 ORDER BY n.created_at DESC,n.id DESC LIMIT 50";
 const CONFIRMED_NOTE_SQL = "SELECT 1 FROM credit_notes n WHERE n.invoice_id=?1 AND (SELECT h.status FROM credit_note_history h WHERE h.note_id=n.id ORDER BY h.version DESC LIMIT 1)='confirmed' LIMIT 1";
 const CREDIT_APPLICATION_SQL = 'SELECT 1 FROM credit_applications WHERE invoice_id=?1 LIMIT 1';
 const PAYMENT_LINK_SQL = "SELECT 1 FROM payment_links WHERE invoice_id=?1 AND status IN ('creating','open','cancelling') AND deleted_at IS NULL LIMIT 1";

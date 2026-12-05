@@ -30,7 +30,9 @@ function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
   const salesChoices=!privileged&&currency?billingGaps.salesInvoiceChoices(family,currency):null;
   // QA المرحلة 2 (5 ديسمبر): اسم الأسرة والفاتورة كانوا «غير متاح» في المراجعة لما الشاشة تتفتح من فاتورة،
   // لأن الاسم كان بيتسجل من تغيير القايمة بس. الاسم بيتقرأ دلوقتي من القوايم المحمّلة نفسها.
-  const familyName=pickedName||(families.resource.status==='ready'?families.resource.data.families.find(f=>f.id===family)?.parent_name??'':'');
+  const familyName=pickedName
+    ||(families.resource.status==='ready'?families.resource.data.families.find(f=>f.id===family)?.parent_name??'':'')
+    ||(initialInvoice&&initialInvoice.family_id===family?initialInvoice.family_name??'':'');
   const invoiceRef=(invoiceId:string):string|null=>{
     const hit=selectable.find(a=>a.id===invoiceId)??(choices.resource.status==='ready'?choices.resource.data.rows.find(a=>a.id===invoiceId):undefined);
     const label=hit?(hit as {reference?:string|null}).reference??null:null;
@@ -57,7 +59,9 @@ function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
     if(mutation.pending)return;
     if(mutation.uncertain){if(!retryReviewed||attempt.current!==draft)return;mutation.resetAfterReview();}
     attempt.current=draft;setError('');setRetryReviewed(false);setDuplicate(null);
-    const result=await mutation.run<Receipt|RequestAck>(s=>mode==='record'?record(me,draft,s):submitRequest(me,draft,s));
+    // P0 (QA 5 ديسمبر): `invoice_reference` بيتبني للعرض في المراجعة بس — ممنوع يتبعت للسيرفر، الـschema بيرفض الحقول الزيادة (400).
+    const payload:Draft={...draft,allocations:draft.allocations.map(a=>({invoice_id:a.invoice_id,amount:a.amount}))};
+    const result=await mutation.run<Receipt|RequestAck>(s=>mode==='record'?record(me,payload,s):submitRequest(me,payload,s));
     if(result.status==='success'){setReview(null);setReceipt(result.data);onSaved?.();}
     if(result.status==='error'){setReview(null);if(mode==='record'&&result.code==='conflict'&&result.message===DUPLICATE_WARNING&&!draft.duplicate_ack){setDuplicate(draft);setSeparate(false);return;}setError(result.message);if(result.code==='conflict')choices.reload();}
     if(result.status==='uncertain'){setReview(null);setError(result.message);}

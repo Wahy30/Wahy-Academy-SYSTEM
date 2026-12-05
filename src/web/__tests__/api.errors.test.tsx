@@ -8,9 +8,9 @@ afterEach(() => vi.unstubAllGlobals());
 describe('fixed API errors', () => {
   it('maps_all_contract_error_codes', () => {
     const messages = [
-      [401, 'unauthorized', 'البيانات غلط أو الجلسة انتهت.'], [403, 'forbidden', 'مش مسموحلك بتنفيذ الإجراء ده.'], [403, 'csrf', 'الطلب غير مسموح. حدّث الصفحة.'],
-      [404, 'not_found', 'البيانات المطلوبة مش متاحة.'], [400, 'validation', 'فيه بيانات ناقصة أو مش صح. راجع الخانات المعلّمة.'], [409, 'conflict', 'البيانات اتغيّرت من وقت ما فتحت الصفحة. حدّثها وراجع التغيير قبل ما تأكّد تاني.'],
-      [429, 'rate_limited', 'محاولات كتير. جرّب بعد شوية.'], [500, 'internal', 'حصل خطأ مش متوقع. اتأكد إن العملية ما اتسجلتش قبل ما تحاول تاني، ولو بتتكرر كلّم الإدارة.'],
+      [401, 'unauthorized', 'الجلسة انتهت أو بيانات الدخول مش مقبولة، فالنظام مش عارف ينفّذ العملية دي. سجّل الدخول تاني وارجع لنفس الشاشة — أي حاجة في الصفحة مش محفوظة مش هتترجع لوحدها.'], [403, 'forbidden', 'حسابك ملوش صلاحية يعمل الإجراء ده. كلّم المالك أو المحاسب المسؤول.'], [403, 'csrf', 'الطلب غير مسموح. حدّث الصفحة.'],
+      [404, 'not_found', 'السجل المطلوب مش موجود في النظام، يا إما اتمسح يا إما الرابط قديم. ارجع للقائمة وافتحه من هناك، ولو لسه مش لاقيه كلّم المسؤول.'], [400, 'validation', 'فيه بيانات ناقصة أو مش صح. راجع الخانات المعلّمة.'], [409, 'conflict', 'البيانات اتغيّرت من وقت ما فتحت الصفحة. حدّثها وراجع التغيير قبل ما تأكّد تاني.'],
+      [429, 'rate_limited', 'محاولات كتير. جرّب بعد شوية.'], [500, 'internal', 'حصل خطأ مش متوقع في النظام، والعملية دي مش مضمون إنها اتسجلت. اتأكد من السجل قبل ما تحاول تاني، ولو بتتكرر كلّم الإدارة وابعتلها وقت المحاولة.'],
     ] as const;
     for (const [status, code, expected] of messages) {
       const error = new HttpError(status, code, SECRET);
@@ -23,7 +23,15 @@ describe('fixed API errors', () => {
     const e = await api('POST', '/x', {}, undefined, map).catch(x => x);
     expect(errorText(e)).toBe('مينفعش تلغي الفاتورة دي بنفسك');
     vi.stubGlobal('fetch', vi.fn(async () => response({ error: { code: 'forbidden', message: SECRET } }, 403)));
-    expect(errorText(await api('POST', '/x', {}, undefined, map).catch(x => x))).toBe('مش مسموحلك بتنفيذ الإجراء ده.');
+    expect(errorText(await api('POST', '/x', {}, undefined, map).catch(x => x))).toBe('حسابك ملوش صلاحية يعمل الإجراء ده. كلّم المالك أو المحاسب المسؤول.');
+  });
+  // E-3 (جرد رسائل الخطأ §6): 403 كان بيبلع النص العربي المكتوب في المسار. النص العربي بيظهر، والإنجليزي لأ.
+  it('shows_the_written_arabic_403_text_and_hides_english_internal_text', async () => {
+    const written = 'الإرجاع لمسودة للمالك أو أمين الحسابات بس.';
+    vi.stubGlobal('fetch', vi.fn(async () => response({ error: { code: 'forbidden', message: written } }, 403)));
+    expect(errorText(await api('POST', '/x', {}).catch(x => x))).toBe(written);
+    vi.stubGlobal('fetch', vi.fn(async () => response({ error: { code: 'forbidden', message: SECRET } }, 403)));
+    expect(errorText(await api('POST', '/x', {}).catch(x => x))).toBe('حسابك ملوش صلاحية يعمل الإجراء ده. كلّم المالك أو المحاسب المسؤول.');
   });
   it('never_displays_raw_validation_message', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => response({ error: { code: 'validation', message: SECRET } }, 400)));
@@ -35,7 +43,7 @@ describe('fixed API errors', () => {
     vi.stubGlobal('fetch', vi.fn(async () => response({ error: { code: SECRET, message: SECRET } }, 500)));
     const error = await api('GET', '/families').catch(e => e);
     if (!(error instanceof HttpError)) throw new Error('Expected HttpError');
-    expect(error.code).toBe('internal'); expect(errorText(error)).toBe('حصل خطأ مش متوقع. اتأكد إن العملية ما اتسجلتش قبل ما تحاول تاني، ولو بتتكرر كلّم الإدارة.'); expect(errorText(new Error(SECRET))).not.toContain(SECRET);
+    expect(error.code).toBe('internal'); expect(errorText(error)).toBe('حصل خطأ مش متوقع في النظام، والعملية دي مش مضمون إنها اتسجلت. اتأكد من السجل قبل ما تحاول تاني، ولو بتتكرر كلّم الإدارة وابعتلها وقت المحاولة.'); expect(errorText(new Error(SECRET))).not.toContain(SECRET);
   });
   it('sanitizes_transport_failure', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error(SECRET); }));
@@ -96,6 +104,6 @@ describe('قرار أحمد 4 Dec 2026: نص قاعدة العمل العربي 
     vi.stubGlobal('fetch', vi.fn(async () => response({ error: { code: 'conflict' } }, 409)));
     expect(errorText(await api('POST', '/billing/payment-reversals', {}).then(() => null, (e: Error) => e))).toBe('البيانات اتغيّرت من وقت ما فتحت الصفحة. حدّثها وراجع التغيير قبل ما تأكّد تاني.');
     vi.stubGlobal('fetch', vi.fn(async () => response({ error: { code: 'internal', message: 'internal detail FICTIONAL' } }, 500)));
-    expect(errorText(await api('GET', '/billing/payments').then(() => null, (e: Error) => e))).toBe('حصل خطأ مش متوقع. اتأكد إن العملية ما اتسجلتش قبل ما تحاول تاني، ولو بتتكرر كلّم الإدارة.');
+    expect(errorText(await api('GET', '/billing/payments').then(() => null, (e: Error) => e))).toBe('حصل خطأ مش متوقع في النظام، والعملية دي مش مضمون إنها اتسجلت. اتأكد من السجل قبل ما تحاول تاني، ولو بتتكرر كلّم الإدارة وابعتلها وقت المحاولة.');
   });
 });

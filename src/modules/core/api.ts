@@ -7,6 +7,7 @@ import { endPreviewSessionOnStaffLogout } from '../portal/service';
 import { clearSessionCookie, currentSessionId, enrollConfirm, enrollStart, login, logout, sessionCookie, verifySecondFactor } from './auth';
 import { changeOwnPassword, createUser, getUserView, issueResetCode, listUsers, redeemResetCode, requestPasswordReset, resetTwoFactor, updateUser } from './users';
 import { getLabels, setLabel } from './labels';
+import { resolveGrants } from './role-permissions';
 import { listConfig, setConfig } from './config-api';
 import { ROLE_GRANTS } from '../../contracts/permissions';
 import { TxImpl } from '../../worker/tx';
@@ -20,7 +21,8 @@ export const health: RouteHandler = async (c) => {
   const ok = row?.ok === 1;
   // الـ commit الحالي (short sha) بيتحط وقت الـ deploy من package.json؛ نص عادي، مفيش أسرار. مش متحط ← 'unknown'.
   const build = /^[0-9a-f]{7,40}$/.test(c.env.BUILD_SHA ?? '') ? c.env.BUILD_SHA : 'unknown';
-  return c.json(p?.kind === 'user' && (p.role === 'owner' || p.role === 'admin') ? { ok, env: c.env.APP_ENV, build } : { ok, build });
+  // QA 4 Dec 2026: الـQA بتستخدم env كدليل إن البناء staging مش production، فبقى ظاهر لكل نداء (اسم البيئة مش سر).
+  return c.json({ ok, env: c.env.APP_ENV, build });
 };
 
 /** POST /api/system/health-check — system.health: audited D1 probe for authorized principals. */
@@ -115,7 +117,8 @@ export const authLogout: RouteHandler = async (c) => {
 export const authMe: RouteHandler = async (c) => {
   const me = await getUserView(c.env.DB, meId(c));
   if (!me) throw new ApiError('unauthorized', 'login required');
-  return c.json({ user: me, permissions: Object.keys(ROLE_GRANTS[me.role]) });
+  // الفعلي مش الافتراضي: لو المالك قفل صلاحية من شاشة الصلاحيات، الواجهة تخفيها فورًا.
+  return c.json({ user: me, permissions: Object.keys(await resolveGrants(c.env.DB, me.role)) });
 };
 
 /** POST /api/auth/password — account.self. */
@@ -130,7 +133,7 @@ export const usersList: RouteHandler = async (c) => c.json({ users: await listUs
 // t22 audit: a service token with users.manage must never create or manage OWNER accounts (token theft = owner takeover).
 const requireHumanForOwner = async (c: Parameters<RouteHandler>[0], targetId?: string, bodyRole?: unknown) => {
   if (c.var.principal?.kind === 'user') return;
-  const role = bodyRole ?? (targetId ? (await c.env.DB.prepare('SELECT role FROM users WHERE id = ?1 AND deleted_at IS NULL').bind(targetId).first<{ role: string }>())?.role : undefined);
+  const role = bodyRole ?? (targetId ? (await c.env.DB.prepare('SELECT COALESCE(role_key, role) AS role FROM users WHERE id = ?1 AND deleted_at IS NULL').bind(targetId).first<{ role: string }>())?.role : undefined);
   if (role === 'owner') throw new ApiError('forbidden', 'owner accounts require a signed-in user, not a service token');
 };
 export const usersCreate: RouteHandler = async (c) => {

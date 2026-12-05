@@ -155,9 +155,9 @@ export function stopReasonsView(month: string, previous_month: string, current: 
 export async function acquisition(ctx: Ctx, q: Params, now = new Date()) {
   requireAll(ctx.auth);
   const p=ctx.auth.principal;
-  if(p.kind!=='user'||!['owner','admin'].includes(p.role)||scopeFor(p.role,'adSpend.read')!=='all'||scopeFor(p.role,'trials.read')!=='all')throw new ApiError('forbidden','التقرير غير متاح لهذا الدور');
+  if(p.kind!=='user'||!['owner','admin'].includes(p.role)||scopeFor(p.role,'adSpend.read')!=='all'||scopeFor(p.role,'trials.read')!=='all')throw new ApiError('forbidden','التقرير مش متاح لهذا الدور');
   const user=await getUserRef(ctx.db,p.userId);
-  if(!user?.active||user.role!==p.role)throw new ApiError('forbidden','التقرير غير متاح لهذا الدور');
+  if(!user?.active||user.role!==p.role)throw new ApiError('forbidden','التقرير مش متاح لهذا الدور');
   exactParams(q, ['from', 'to']);
   const from = dateParam(q.from?.[0]), to = dateParam(q.to?.[0]);
   const days = (Date.parse(to) - Date.parse(from)) / 86_400_000;
@@ -169,9 +169,9 @@ export async function acquisition(ctx: Ctx, q: Params, now = new Date()) {
 async function requireRevenueReader(ctx:Ctx){
   requireAll(ctx.auth);
   const p=ctx.auth.principal;
-  if(p.kind!=='user'||!['owner','admin'].includes(p.role)||scopeFor(p.role,'reports.read')!=='all'||scopeFor(p.role,'billing.read')!=='all'||scopeFor(p.role,'billing.revenueAggregate')!=='all')throw new ApiError('forbidden','التقرير غير متاح لهذا الدور');
+  if(p.kind!=='user'||!['owner','admin'].includes(p.role)||scopeFor(p.role,'reports.read')!=='all'||scopeFor(p.role,'billing.read')!=='all'||scopeFor(p.role,'billing.revenueAggregate')!=='all')throw new ApiError('forbidden','التقرير مش متاح لهذا الدور');
   const user=await getUserRef(ctx.db,p.userId);
-  if(!user?.active||user.role!==p.role)throw new ApiError('forbidden','التقرير غير متاح لهذا الدور');
+  if(!user?.active||user.role!==p.role)throw new ApiError('forbidden','التقرير مش متاح لهذا الدور');
 }
 export async function monthlyRevenue(ctx:Ctx,q:Params){
   await requireRevenueReader(ctx);

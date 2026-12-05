@@ -91,9 +91,9 @@ it.each([...cases,taskCase])('$nav: loading, designed empty state, safe Arabic e
   await act(async()=>failure.resolve(response({error:{code:'forbidden',message:RAW}},403)));
   await click(checkError('حسابك ملوش صلاحية يعمل الإجراء ده. كلّم المالك أو المحاسب المسؤول.',label));
   expect(reads).toBe(3);
-  await click(checkError('حصل خطأ مش متوقع في النظام، والعملية دي مش مضمون إنها اتسجلت. اتأكد من السجل قبل ما تحاول تاني، ولو بتتكرر كلّم الإدارة وابعتلها وقت المحاولة.',label));
+  await click(checkError('مش قادر أعرض البيانات دلوقتي. حدّث الصفحة وجرّب تاني، ولو بتتكرر كلّم الإدارة.',label));
   expect(reads).toBe(4);
-  await click(checkError('حصلت مشكلة في الاتصال. جرّب تاني.',label));
+  await click(checkError('مش قادر أوصل للنظام دلوقتي. اتأكد من الاتصال وجرّب تحديث الصفحة.',label));
   expect(reads).toBe(5);
   expect(table(label)?.querySelectorAll('tbody tr')).toHaveLength(1);
   expect(alert()).toBeNull();expect(status(emptyText)).toBeUndefined();expect(status(loadingText)).toBeUndefined();noRaw();
@@ -112,7 +112,7 @@ it.each(cases)('$nav: label catalog failure shows safe Arabic error and retries 
     return ordinary(p);
   }));
   await open(nav);
-  const retry=checkError('حصل خطأ مش متوقع في النظام، والعملية دي مش مضمون إنها اتسجلت. اتأكد من السجل قبل ما تحاول تاني، ولو بتتكرر كلّم الإدارة وابعتلها وقت المحاولة.',label),before=labelReads;
+  const retry=checkError('مش قادر أعرض البيانات دلوقتي. حدّث الصفحة وجرّب تاني، ولو بتتكرر كلّم الإدارة.',label),before=labelReads;
   expect(before).toBeGreaterThan(0);failLabels=false;
   await click(retry);expect(labelReads).toBeGreaterThan(before);checkEmpty(label);
 });

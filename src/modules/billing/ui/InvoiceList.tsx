@@ -108,7 +108,9 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
     });
   }, [rows, sort]);
 
-  const returnAction = (row: Row) => row.kind === 'invoice' && canReturn(me) && row.inv.status !== 'void'
+  // عيب QA 5 ديسمبر: الزرار كان بيظهر على فواتير مسددة وجزئيًا مسددة، والسيرفر بيرفضها (فلوس مرتبطة).
+  // الإجراء بيظهر بس للفاتورة المفتوحة اللي مفيش عليها دفعات — أي حاجة تانية السيرفر بيمنعها بسببه.
+  const returnAction = (row: Row) => row.kind === 'invoice' && canReturn(me) && row.inv.status === 'open'
     ? <button type="button" className="link billing-return-to-draft"
       onClick={event => { event.stopPropagation(); onReturnToDraft(row.inv.id); }}
       onKeyDown={event => event.stopPropagation()}>{text.returnToDraft}</button>

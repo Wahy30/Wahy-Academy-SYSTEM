@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { errorText, HttpError } from './api';
+import { errorText, HttpError, readErrorText } from './api';
 import type { ApiErrorCode } from '../contracts/api';
 import { acquireRequest, dropFresh, readFresh, writeFresh } from './resource-cache';
 
@@ -38,7 +38,7 @@ export function useResource<T>(key: string | null, load: (signal: AbortSignal) =
         if (seq === generation.current) { writeFresh(key, staleMs, data); setResult({ key, revision, resource: { status: 'ready', data } }); }
       } catch (e) {
         // فشل إعادة التحقق ومعروض نسخة مخزنة: بنسيب البيانات القديمة بدل ما نقلب الشاشة لخطأ.
-        if (seq === generation.current && !fresh) setResult({ key, revision, resource: { status: 'error', message: errorText(e), code: e instanceof HttpError ? e.code : 'internal' } });
+        if (seq === generation.current && !fresh) setResult({ key, revision, resource: { status: 'error', message: readErrorText(e), code: e instanceof HttpError ? e.code : 'internal' } });
       }
     })();
     return () => { generation.current++; abort.abort(); if (controller.current === abort) controller.current = null; request?.release(); };

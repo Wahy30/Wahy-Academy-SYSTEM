@@ -27,7 +27,10 @@ describe('packages and prices screen', () => {
     vi.stubGlobal('fetch', fetch);
     await act(async () => root.render(<Prices me={me('admin')} />));
     expect(host.textContent).toContain('30 دقيقة × 2 في الأسبوع');
-    expect(host.textContent).toContain('موقوفة');
+    // قرار 5 ديسمبر: الباقة بلا سعر مسودة مش «موقوفة» — والعرض بيقول السبب والخطوة.
+    expect(host.textContent).toContain('مسودة');
+    expect(host.textContent).toContain('الباقة دي مسودة — حدّد سعرها عشان تبقى نشطة.');
+    expect(host.textContent).not.toContain('موقوفة');
     expect(buttons('تأكيد السعر')).toHaveLength(0);
     expect(buttons('سحب')).toHaveLength(1);
     const [pkg, currency] = Array.from(priceForm().querySelectorAll('select'));

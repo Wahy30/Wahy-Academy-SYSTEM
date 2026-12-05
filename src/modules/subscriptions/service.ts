@@ -716,7 +716,8 @@ export async function createPackage(ctx: Ctx, input: Input) {
   if (input.active !== undefined && typeof input.active !== 'boolean') fail('active must be boolean');
   const key = 'm' + minutes + '_w' + lessons;
   if (await ctx.db.prepare('SELECT id FROM packages WHERE key = ?1').bind(key).first<{ id: string }>()) throw new ApiError('conflict', 'package already exists');
-  const id = ulid(), at = ctx.now.toISOString(), active = input.active === false ? 0 : 1;
+  // قرار 5 ديسمبر: الباقة بلا سعر مش باقة — بتتعمل مسودة (active=0) لحد ما يتحط لها سعر، والتفعيل من «تفعيل البيع».
+  const id = ulid(), at = ctx.now.toISOString(), active = input.active === true ? 1 : 0;
   ctx.tx.run('INSERT INTO packages(id, key, lesson_minutes, lessons_per_week, active, created_at, created_by, updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?6)',
     [id, key, minutes, lessons, active, at, ctx.tx.actor],
     { entity: 'packages', entityId: id, action: 'create', after: { key, lesson_minutes: minutes, lessons_per_week: lessons, active: active === 1 } });

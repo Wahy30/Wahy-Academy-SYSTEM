@@ -41,8 +41,9 @@ function PackageGroup({ me, minutes, packages, rows, busy, onToggle, onConfirm, 
       <thead><tr><th>الباقة</th><th>البيع</th><th>السعر الشهري</th><th>يبدأ من</th><th>حالة السعر</th><th>إجراءات</th></tr></thead>
       <tbody>{packages.map((p) => { const list = rows.filter((r) => r.package_id === p.id); return <tr key={p.id} aria-label={packageName(p)}>
         <td><span className="cell-main">{p.lessons_per_week} حصص في الأسبوع</span><span className="cell-sub">{packageName(p)}</span></td>
-        <td>{p.active ? <StatusBadge>بتتباع</StatusBadge> : <StatusBadge>موقوفة</StatusBadge>}</td>
-        <td>{list.length ? list.map((r) => <div key={r.id}><Money amount={r.amount} currency={r.currency} /></div>) : <span className="hint">مفيش سعر</span>}</td>
+        {/* قرار 5 ديسمبر: الباقة بلا سعر مش باقة — بتتعرض مسودة مهما كانت علامة النشاط، ومش بتظهر في إنشاء الاشتراك. */}
+        <td>{list.length === 0 ? <StatusBadge>مسودة</StatusBadge> : p.active ? <StatusBadge>بتتباع</StatusBadge> : <StatusBadge>موقوفة</StatusBadge>}</td>
+        <td>{list.length ? list.map((r) => <div key={r.id}><Money amount={r.amount} currency={r.currency} /></div>) : <span className="hint">مفيش سعر. الباقة دي مسودة — حدّد سعرها عشان تبقى نشطة.</span>}</td>
         <td>{list.map((r) => <div key={r.id}>{formatDate(r.effective_from)}</div>)}</td>
         <td>{list.map((r) => <div key={r.id} className="screen-actions"><StatusBadge>{STATE_LABEL[r.state]}</StatusBadge>{r.confirmed ? <StatusBadge>متأكد</StatusBadge> : <StatusBadge>مش متأكد</StatusBadge>}</div>)}</td>
         {/* مواصفة 4 Dec 2026: الأزرار بقت في «⋯» بدل ما تزحم الصف. */}
@@ -72,7 +73,7 @@ function AddPackage({ me, busy, onSave }: { me: Me; busy: boolean; onSave: (body
         <label>مدة الحصة<select value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>{[30, 45, 60].map((m) => <option key={m} value={m}>{m} دقيقة</option>)}</select></label>
         <label>حصص في الأسبوع<select value={lessons} onChange={(e) => setLessons(Number(e.target.value))}>{[1, 2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
       </div>
-      <p className="hint">الباقة الجديدة بتتعمل بحالتها شغالة، وبعدها تضيف لها سعر من «سعر جديد». الباقة القديمة لو مش عايز بيعها، وقّفها من «⋯».</p>
+      <p className="hint">الباقة الجديدة بتتعمل مسودة، لحد ما تحدّد لها سعر من «سعر جديد» — وبعدها فعّلها من «⋯» عشان تبقى بتتباع.</p>
       <div className="billing-form-footer"><button type="submit" disabled={busy}>إضافة الباقة</button></div>
     </fieldset>
   </form>;

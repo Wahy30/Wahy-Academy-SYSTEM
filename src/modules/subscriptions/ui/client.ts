@@ -213,7 +213,8 @@ export async function bookingTeachers(me:Me,signal:AbortSignal):Promise<Teacher[
 }
 export async function bookingPackages(me:Me,signal:AbortSignal,currentPackageId?:string):Promise<Package[]>{
   if(!canBookSubscription(me))throw denied();
-  return (await listPackages(me,signal)).filter(p=>p.active||p.id===currentPackageId).map(({id,key,lesson_minutes,lessons_per_week,active})=>({id,key,lesson_minutes,lessons_per_week,active}));
+  // الباقة بلا سعر مسودة: مش بتدخل قايمة إنشاء الاشتراك (مفيش سعر يتحسب عليه، والرفض بعد الإرسال أسوأ).
+  return (await listPackages(me,signal)).filter(p=>(p.active||p.id===currentPackageId)&&(!p.prices||p.prices.length>0)).map(({id,key,lesson_minutes,lessons_per_week,active})=>({id,key,lesson_minutes,lessons_per_week,active}));
 }
 export async function getBookingCapacity(me:Me,teacherId:string,signal:AbortSignal):Promise<BookingCapacity>{
   if(!canBookSubscription(me))throw denied();

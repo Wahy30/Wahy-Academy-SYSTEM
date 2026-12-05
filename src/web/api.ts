@@ -90,6 +90,14 @@ export interface Me {
   permissions: string[];
 }
 /** Never display arbitrary server, transport, or exception text. */
+/** نص فشل قراءة: مفيش عملية كتابة اتعملت، فممنوع نقول للمستخدم «العملية مش مضمون إنها اتسجّلت». */
+export const READ_FAIL_TEXT = 'مش قادر أعرض البيانات دلوقتي. حدّث الصفحة وجرّب تاني، ولو بتتكرر كلّم الإدارة.';
+export const READ_OFFLINE_TEXT = 'مش قادر أوصل للنظام دلوقتي. اتأكد من الاتصال وجرّب تحديث الصفحة.';
+export function readErrorText(e: unknown): string {
+  if (e instanceof HttpError && e.code === 'internal') return READ_FAIL_TEXT;
+  if (e instanceof RequestError) return READ_OFFLINE_TEXT;
+  return errorText(e);
+}
 export function errorText(e: unknown): string {
   // نص قاعدة العمل العربي (أو الترجمة المعتمدة للرسالة) بيتعرض قبل الرسالة العامة.
   if (e instanceof HttpError) return (((e.status===409&&e.code==='conflict')||(e.status===403&&e.code==='forbidden'))&&e.safeConflictMessage)||e.businessText||MESSAGES[safeCode(e.code)];

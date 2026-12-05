@@ -32,8 +32,20 @@ export function normalize(input:unknown,limit=MAX_ALLOCATIONS,replayCandidate=fa
   // M7: optional receiving account (cash, bank, gateway, wallet...). Omitted means the default 'cash' account.
   if(v.account_id!==undefined&&(typeof v.account_id!=='string'||!/^[A-Za-z0-9_-]{1,64}$/.test(v.account_id)))return invalid('account_id must be a ledger account id','field_invalid_format','account_id');
   if(!CURRENCIES.includes(v.currency as Currency))return invalid('explicit supported currency required','field_invalid_format','currency');
-  const paid_at=v.paid_at;
-  if(typeof paid_at!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(paid_at)||!isIsoDate(paid_at.slice(0,10))||!Number.isFinite(Date.parse(paid_at))||new Date(paid_at).toISOString()!==paid_at)return invalid('paid_at must be a valid UTC ISO instant','field_invalid_format','date');
+  // تاريخ السداد: الشاشة بتبعت ISO كامل بالمللي ثانية. بنقبل كمان التاريخ لوحده (يتحوّل لمنتصف ليل UTC)
+  // وأي وقت كامل بمنطقة زمنية (Z أو +02:00) وبنطبّعه على ISO UTC، عشان الطلب يبقى صالح من أي عميل.
+  const rawPaid=typeof v.paid_at==='string'?v.paid_at.trim():'';
+  let paid_at:string;
+  if(/^\d{4}-\d{2}-\d{2}$/.test(rawPaid)&&isIsoDate(rawPaid))paid_at=rawPaid+'T00:00:00.000Z';
+  else if(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/.test(rawPaid)){
+    // Date.parse بيقبل 24:00:00 ويحوّلها لليوم اللي بعده؛ بنرفضها زي 25:00.
+    if(Number(rawPaid.slice(11,13))>23||Number(rawPaid.slice(14,16))>59||Number(rawPaid.slice(17,19))>59)return invalid('paid_at must be YYYY-MM-DD or a full ISO instant','paid_at_format','date');
+    const t=Date.parse(rawPaid);
+    if(!Number.isFinite(t)||!isIsoDate(rawPaid.slice(0,10)))return invalid('paid_at must be YYYY-MM-DD or a full ISO instant','paid_at_format','date');
+    paid_at=new Date(t).toISOString();
+  } else return invalid('paid_at must be YYYY-MM-DD or a full ISO instant','paid_at_format','date');
+  // سنة أقل من 1000 = تاريخ مش حقيقي لدفعة، وDate.parse بيقبلها؛ بنرفضها بنفس السبب.
+  if(Number(paid_at.slice(0,4))<1000)return invalid('paid_at must be YYYY-MM-DD or a full ISO instant','paid_at_format','date');
   // Conservative UUID-only references and allocation limit unconfirmed, owner to confirm.
   // No method_key policy, card data, notes or arbitrary transaction text in this slice.
   const idempotency_key=opaque(v.idempotency_key,'idempotency_key'),txn_ref=v.txn_ref===undefined||v.txn_ref===null?null:opaque(v.txn_ref,'txn_ref');
@@ -43,7 +55,8 @@ export function normalize(input:unknown,limit=MAX_ALLOCATIONS,replayCandidate=fa
   const allocations=v.allocations.map((item:unknown)=>{
     const a=object(item,['invoice_id','amount']),invoice_id=id(a.invoice_id,'invoice_id'),n=amount(a.amount);
     if(seen.has(invoice_id))return invalid('duplicate invoice allocation','field_invalid_format','allocations');
-    if(n>remaining)return invalid('allocations must equal payment amount','allocation_total_mismatch','allocations');
+    // الاتجاه مهم للرسالة: تخصيص أكبر من مبلغ الدفعة ≠ تخصيصات أقل من مبلغ الدفعة.
+    if(n>remaining)return invalid('allocations must equal payment amount','allocation_exceeds_payment','allocations');
     seen.add(invoice_id);remaining-=n;return {invoice_id,amount:n};
   }).sort((a,b)=>a.invoice_id.localeCompare(b.invoice_id));
   // مجموع التخصيصات لازم يساوي مبلغ الدفعة: الباقي غير المخصص مالوش lot رصيد دائن (شوف التعليق في service.ts).

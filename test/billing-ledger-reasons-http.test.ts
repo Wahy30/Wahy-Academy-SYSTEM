@@ -81,6 +81,14 @@ describe('أسباب الرفض في تسجيل الدفعات', () => {
     expect(body(r).error.reason).toBe('allocation_total_mismatch');
     expect(body(r).error.field).toBe('allocations');
   });
+  // عيب اتجاه (QA 5 ديسمبر): تخصيص أكبر من مبلغ الدفعة ≠ تخصيصات أقل من مبلغ الدفعة.
+  it('تخصيص أكبر من مبلغ الدفعة ← 400 allocation_exceeds_payment', async () => {
+    const { f, id } = await invoice((await createCard('+12025550198')).family.id);
+    const r = await req('POST', '/billing/payments', 'admin', { family_id: f, amount: 200, currency: 'USD', paid_at: late, idempotency_key: crypto.randomUUID(), txn_ref: null, allocations: [{ invoice_id: id, amount: 300 }] });
+    expect(r.status).toBe(400);
+    expect(body(r).error.reason).toBe('allocation_exceeds_payment');
+    expect(body(r).error.field).toBe('allocations');
+  });
   it('مفتاح تخصيص مش من العقد ← 400 field_unknown', async () => {
     const { f, id } = await invoice((await createCard('+12025550196')).family.id);
     const r = await req('POST', '/billing/payments', 'admin', { family_id: f, amount: 1000, currency: 'USD', paid_at: late, idempotency_key: crypto.randomUUID(), txn_ref: null, lines: [{ invoice_id: id, amount: 1000 }] });

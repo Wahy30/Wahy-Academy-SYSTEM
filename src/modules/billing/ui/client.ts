@@ -1,6 +1,7 @@
 import { CURRENCIES, type Currency } from '../../../contracts/types';
 import { permissionScope, can } from '../../../web/access';
 import { api, HttpError, type Me } from '../../../web/api';
+import { LIST_MOBILE_MAX_WIDTH, LIST_PAGE_SIZE_DESKTOP, LIST_PAGE_SIZE_MOBILE, listPageSize } from '../../../web/list/page-size';
 export type InvoiceStatus='open'|'partial'|'paid'|'void';
 export type RequestStatus='pending'|'confirmed'|'rejected';
 // QA 5 ديسمبر: إصدار مسودة من صفحتها كان بيوريّ «السجل ده موجود قبل كده» أو تعارض مبهم. الرسالة لازم تقول السبب الحقيقي.
@@ -51,12 +52,10 @@ export interface BillingGaps {
 // remaining comes from the invoice list (server-computed: total minus settled); absent or malformed stays unavailable.
 const optionalName=(v:unknown)=>v===undefined||v===null||typeof v==='string';
 export const billingGaps:BillingGaps={remaining:i=>typeof i.remaining==='number'&&Number.isSafeInteger(i.remaining)&&i.remaining>=0&&i.remaining<=i.total?i.remaining:null,method:()=>null,historicalAllocations:()=>null,salesInvoiceChoices:()=>null};
-// 25 صف على الموبايل و80 على الديسكتوب (ملاحظة QA 5 ديسمبر) + العدّ الإجمالي على نفس الفلاتر في السيرفر.
-export const BILLING_PAGE_SIZE_DESKTOP=80, BILLING_PAGE_SIZE_MOBILE=25, BILLING_MOBILE_MAX_WIDTH=640;
-export function billingPageSize():number{
-  const w=typeof window==='undefined'?0:window.innerWidth;
-  return w>0&&w<=BILLING_MOBILE_MAX_WIDTH?BILLING_PAGE_SIZE_MOBILE:BILLING_PAGE_SIZE_DESKTOP;
-}
+// حجم صفحة الفواتير من المصدر الواحد اللي كل القوايم بتقرا منه (src/web/list/page-size.ts):
+// 25 صف على الموبايل و80 على الديسكتوب، ونفس الرقم للمسودات — مفيش شاشة بحجمين (ملاحظة QA 5 ديسمبر).
+export const BILLING_PAGE_SIZE_DESKTOP=LIST_PAGE_SIZE_DESKTOP, BILLING_PAGE_SIZE_MOBILE=LIST_PAGE_SIZE_MOBILE, BILLING_MOBILE_MAX_WIDTH=LIST_MOBILE_MAX_WIDTH;
+export const billingPageSize:()=>number=listPageSize;
 function query(cursor?:string,family?:string,status?:RequestStatus|InvoiceStatus,reference?:string,withCount=true,review?:'required'){
   const q=new URLSearchParams({limit:String(billingPageSize())});if(withCount)q.set('count','1');if(cursor)q.set('cursor',cursor);if(family)q.set('family_id',family);if(status)q.set('status',status);if(reference)q.set('reference',reference);if(review)q.set('review',review);return '?'+q;
 }

@@ -124,14 +124,15 @@ describe('billing screen pilot',()=>{
     // كروت العدادات القديمة اتشالت من الصفحة
     expect(host.querySelector('.billing-summary')).toBeNull();
     expect(host.querySelector('.billing-filter-bar, .billing-list-heading select')).toBeNull();
-    // الندّافة: من-إلى / الإجمالي على نفس الفلاتر
-    expect(panel.querySelector('.cp-range')?.textContent).toBe('1-2 / 183');
+    // الندّافة: من-إلى من الإجمالي على نفس الفلاتر (شكل أودو §5)
+    expect(panel.querySelector('.cp-range')?.textContent).toBe('1-2 من 183');
     // تجميع حقيقي: اختيار «حالة السداد» بيرسم رؤوس مجموعات
     const group=panel.querySelector('.cp-grouping select') as HTMLSelectElement;
     expect([...group.querySelectorAll('option')].map(o=>o.textContent)).toEqual(['بدون تجميع','حالة السداد','العملة']);
     await act(async()=>{group.value='status';group.dispatchEvent(new Event('change',{bubbles:true}));});await act(async()=>{});
+    // رأس المجموعة بعدّادها: «الاسم (العدد)» — مواصفة أودو §3
     const heads=[...host.querySelectorAll('.lv-group-row td')].map(td=>td.textContent);
-    expect(heads).toEqual(['مسددة جزئيًا','مسددة']);
+    expect(heads).toEqual(['مسددة جزئيًا (1)','مسددة (1)']);
     // البحث بيروح للسيرفر برقم الفاتورة الكامل
     const search=panel.querySelector('input[type="search"]') as HTMLInputElement;
     // React بيسجّل قيمة الحقل، فلازم setter الأصلي عشان onChange يتحسب

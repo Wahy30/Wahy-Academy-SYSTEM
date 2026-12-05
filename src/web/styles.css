@@ -682,6 +682,14 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 /* فلاتر سريعة في شريط التحكم (بدل كروت العدادات اللي كانت جوّه الصفحة) */
 .cp-chip { background: transparent; border: 1px solid var(--border); border-radius: 999px; padding: .2rem .6rem; font-size: .8rem; font-weight: 600; min-height: 30px; color: var(--ink); }
 .cp-chip[aria-pressed="true"] { background: var(--brand-soft); border-color: var(--brand); color: var(--brand-ink, #0f3d31); }
+/* الشرائح: الفلاتر النشطة ظاهرة في الشريط، و× بيشيل الفلتر ده بس (مواصفة أودو §1) */
+.cp-facets { display: flex; flex-wrap: wrap; gap: .35rem; padding: .35rem .1rem; }
+.cp-facet { display: inline-flex; align-items: center; gap: .3rem; max-width: 100%; padding: .15rem .35rem .15rem .6rem; border: 1px solid var(--brand); border-radius: 999px; background: var(--brand-soft); color: var(--brand-ink, #0f3d31); font-size: .78rem; font-weight: 600; }
+.cp-facet-label { opacity: .85; }
+.cp-facet-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 14rem; }
+.cp-facet-x { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border: 0; border-radius: 50%; background: transparent; color: inherit; font-size: .9rem; line-height: 1; cursor: pointer; }
+.cp-facet-x:hover { background: #0f3d3122; }
+.billing-drafts-pager { display: inline-flex; align-items: center; gap: .35rem; margin-inline-start: .5rem; font-size: .8rem; font-weight: 600; }
 .stale-banner { position: fixed; inset-block-start: .75rem; inset-inline: 50%; transform: translateX(50%); z-index: 90; display: flex; align-items: center; gap: .5rem; background: #7a2e2e; color: #fff; padding: .6rem .9rem; border-radius: 10px; font-size: .85rem; box-shadow: var(--shadow-md, 0 10px 24px #0003); }
 .stale-banner button { background: #fff; color: #7a2e2e; border: 0; border-radius: 8px; padding: .3rem .7rem; font-weight: 700; }
 .billing-cell { display: flex; align-items: baseline; gap: .35rem; min-width: 0; white-space: nowrap; overflow: hidden; }

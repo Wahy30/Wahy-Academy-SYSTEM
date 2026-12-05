@@ -43,6 +43,10 @@ export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, 
   const allSelected = rows.length > 0 && rows.every(r => selected.includes(rowKey(r)));
   const nextSort = (key: string): SortState => ({ key, dir: sort?.key === key && sort.dir === 'asc' ? 'desc' : 'asc' });
   if (!rows.length) return <div className="list-view" data-view={view}>{empty ?? <p className="list-empty">مفيش بيانات.</p>}</div>;
+  // عدّاد كل مجموعة (مواصفة أودو §3: الرأس بيعرض «اسم المجموعة (العدد)»)
+  const groupCount = new Map<string, number>();
+  if (groupBy) for (const row of rows) { const g = groupBy(row); if (g) groupCount.set(g, (groupCount.get(g) ?? 0) + 1); }
+  const groupText = (g: string) => `${g} (${groupCount.get(g) ?? 0})`;
   // صفوف الليست بالترتيب مع رؤوس المجموعات لما يكون فيه تجميع
   const items: ({ g: string } | { r: T })[] = [];
   for (const row of rows) {
@@ -52,7 +56,7 @@ export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, 
   }
   if (view === 'kanban' && kanban) {
     return <div className="list-view" data-view="kanban" role="list" aria-label={label}>
-      {items.map(item => 'g' in item ? <p key={'g:' + item.g} className="lv-group" role="presentation">{item.g}</p> : (() => {
+      {items.map(item => 'g' in item ? <p key={'g:' + item.g} className="lv-group" role="presentation">{groupText(item.g)}</p> : (() => {
         const row = item.r, card = kanban(row);
         return <div role="listitem" key={rowKey(row)} className="lv-card" tabIndex={onOpen ? 0 : undefined} onClick={onOpen ? () => onOpen(row) : undefined} onKeyDown={onOpen ? e => { if (e.key === 'Enter') onOpen(row); } : undefined}>
           <div className="lv-card-top"><strong>{card.title}</strong>{card.date && <span className="lv-card-date">{card.date}</span>}</div>
@@ -71,7 +75,7 @@ export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, 
         </th>)}
       </tr></thead>
       <tbody>
-        {items.map(item => 'g' in item ? <tr key={'g:' + item.g} className="lv-group-row"><td colSpan={columns.length + (selectable ? 1 : 0)}>{item.g}</td></tr> : (() => {
+        {items.map(item => 'g' in item ? <tr key={'g:' + item.g} className="lv-group-row"><td colSpan={columns.length + (selectable ? 1 : 0)}>{groupText(item.g)}</td></tr> : (() => {
           const row = item.r, id = rowKey(row);
           return <tr key={id} className={[selected.includes(id) ? 'lv-selected' : '', onRowClick ? 'lv-clickable' : ''].join(' ').trim() || undefined} onClick={onRowClick ? () => onRowClick(row) : undefined}>
             {selectable && <td className="lv-check"><input type="checkbox" aria-label="تحديد الصف" checked={selected.includes(id)} onChange={() => toggle(id)} /></td>}

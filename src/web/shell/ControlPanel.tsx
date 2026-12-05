@@ -6,12 +6,17 @@ import { pageLabel } from '../Navigation';
 import { Icon } from '../icons';
 import { DisabledReason, reasonAttrs } from '../disabled-reason';
 import { sectionForRoute } from './sections';
+import { pageRange } from '../list/page-size';
 
 // «شريط التحكم» — مكوّن واحد في الكور: المسار + صف الأزرار + البحث + فلاتر/تجميع حسب/المفضلة + الندّافة.
 // كل قسم بيعلن محتواه فقط؛ مفيش قسم بيكتب نسخة من الشريط عنده.
 export type Crumb = { label: string; page?: Page; args?: PageArgs };
 export type PagerInfo = { from: number; to: number; total?: number; /** شرح الفرق بين عدد الصفوف والإجمالي (مثال: مسودات فوق القائمة) */ note?: string; canPrev: boolean; canNext: boolean; onPrev: () => void; onNext: () => void; prevReason?: string | null; nextReason?: string | null };
 export type ViewMode = 'rows' | 'cards';
+/** شريحة فلتر نشط: بتظهر في الشريط باسم الفلتر وقيمته، و× بيشيل الفلتر ده بس (مش كل الفلاتر). */
+export type Facet = { id: string; label: string; value?: string; onRemove: () => void };
+/** تصدير CSV: بيصدّر الصفوف الظاهرة بعد الفلاتر، ومفيش تصدير من غير سبب واضح لو مش متاح. */
+export type ExportInfo = { label?: string; onExport: () => void; reason?: string | null };
 export type PanelConfig = {
   record?: Crumb;
   actions?: ReactNode;
@@ -19,6 +24,8 @@ export type PanelConfig = {
   filters?: ReactNode;
   grouping?: { value: string; options: { value: string; label: string }[]; onChange: (v: string) => void };
   favorites?: { reason: string; onSave?: () => void };
+  facets?: Facet[];
+  export?: ExportInfo;
   pager?: PagerInfo;
   view?: { mode: ViewMode; onChange: (m: ViewMode) => void };
 };
@@ -54,8 +61,8 @@ export function PanelHost({ page, args, onNavigate, me, children }: { page: Page
   </PanelCtx.Provider>;
 }
 
-// «من-إلى / الإجمالي»؛ لو الـAPI لسه ما بيرجّعش الإجمالي بنعرض «من-إلى» بس بدل علامة استفهام.
-const range = (p: PagerInfo) => p.total === undefined ? `${p.from}-${p.to}` : `${p.from}-${p.to} / ${p.total}`;
+// «من-إلى من الإجمالي»؛ لو الـAPI لسه ما بيرجّعش الإجمالي بنعرض «من-إلى» بس بدل علامة استفهام.
+const range = (p: PagerInfo) => pageRange(p.from, p.to, p.total);
 
 export function ControlPanel({ page, args, cfg, onNavigate, innerRef, me }: { page: Page; args: PageArgs; cfg: PanelConfig | null; onNavigate: (p: Page, a?: PageArgs) => void; innerRef?: RefObject<HTMLElement | null>; me?: Me }) {
   const section = sectionForRoute(page, args);
@@ -78,12 +85,21 @@ export function ControlPanel({ page, args, cfg, onNavigate, innerRef, me }: { pa
         ? <label className="cp-search"><span className="cp-search-label">{cfg.search.label}</span><input type="search" value={cfg.search.value} placeholder={cfg.search.placeholder} inputMode={cfg.search.numeric ? 'numeric' : undefined} onChange={e => cfg.search!.onChange(e.target.value)} /></label>
         : <span className="cp-search-empty" aria-hidden="true" />}
     </div>
+    {cfg?.facets && cfg.facets.length > 0 && <div className="cp-facets" aria-label="الفلاتر النشطة">
+      {cfg.facets.map(f => <span className="cp-facet" key={f.id}>
+        <span className="cp-facet-label">{f.label}</span>
+        {f.value && <span className="cp-facet-value">{f.value}</span>}
+        <button type="button" className="cp-facet-x" aria-label={'حذف فلتر ' + f.label} onClick={f.onRemove}>×</button>
+      </span>)}
+    </div>}
     <div className="cp-bottom">
       {cfg?.actions && <div className="cp-actions">{cfg.actions}</div>}
       <div className="cp-controls">
         {cfg?.filters && <details className="cp-pop"><summary>فلاتر</summary><div className="cp-pop-body">{cfg.filters}</div></details>}
         {cfg?.grouping && <label className="cp-grouping"><span>تجميع حسب</span><select value={cfg.grouping.value} onChange={e => cfg.grouping!.onChange(e.target.value)}>{cfg.grouping.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>}
         {cfg?.favorites?.onSave && <button type="button" className="cp-btn" {...reasonAttrs(favReason, 'cp-fav-reason')} onClick={() => cfg.favorites!.onSave!()}><Icon name="tag" size={16} />المفضلة</button>}
+        {cfg?.export && <button type="button" className="cp-btn" disabled={!!cfg.export.reason} {...reasonAttrs(cfg.export.reason ?? null, 'cp-export-reason')} onClick={() => { if (!cfg.export!.reason) cfg.export!.onExport(); }}>{cfg.export.label ?? 'تصدير CSV'}</button>}
+        {cfg?.export?.reason && <DisabledReason id="cp-export-reason">{cfg.export.reason}</DisabledReason>}
       </div>
       <div className="cp-trailing">
         {cfg?.view && <div className="cp-views" role="group" aria-label="طريقة العرض">

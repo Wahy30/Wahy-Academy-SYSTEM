@@ -5,7 +5,10 @@ import { formatDate } from '../../../web/format';
 import { useResource } from '../../../web/useResource';
 import { ListView, useDefaultView, type ListColumn, type SortState } from '../../../web/list/ListView';
 import { useToolbar } from '../../../web/shell/ControlPanel';
-import { billingGaps, billingPageSize, canRecord, canReturn, invoiceDrafts, invoices, type DraftRow, type Invoice, type InvoiceStatus } from './client';
+import { billingGaps, canRecord, canReturn, invoiceDrafts, invoices, type DraftRow, type Invoice, type InvoiceStatus } from './client';
+import { listPageSize } from '../../../web/list/page-size';
+import { csvFilename, downloadCsv, toCsv } from '../../../web/list/csv';
+import type { Facet } from '../../../web/shell/ControlPanel';
 import { moneyText } from './money';
 import { Badge, Money, ReturnedVoidNote, SettlementBadge, UnavailableInline, noInvoiceReference } from './parts';
 
@@ -42,6 +45,7 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
   const [sort, setSort] = useState<SortState | null>({ key: 'due_date', dir: 'desc' });
   const [groupBy, setGroupBy] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
+  const [draftPage, setDraftPage] = useState(0);
   const defaultView = useDefaultView();
   const [viewOverride, setViewOverride] = useState<'list' | 'kanban' | null>(null);
   const view = viewOverride ?? defaultView;
@@ -114,9 +118,28 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
     } },
   ];
 
+  // الشرائح: الفلاتر النشطة ظاهرة في الشريط، و× بيشيل الفلتر ده بس.
+  const statusLabel = QUICK.find(q => q.key === status)?.label;
+  const facets: Facet[] = [
+    ...(status && statusLabel ? [{ id: 'status', label: 'حالة السداد', value: statusLabel, onRemove: () => { setStatus(''); setCursors([]); setSelected([]); } }] : []),
+    ...(typed ? [{ id: 'search', label: 'بحث', value: typed, onRemove: () => setSearch('') }] : []),
+  ];
+  const csvColumns = [
+    { key: 'family', label: 'الأسرة', value: (r: Row) => value(r).family },
+    { key: 'reference', label: 'رقم الفاتورة', value: (r: Row) => value(r).reference },
+    { key: 'total', label: 'قيمة الفاتورة', value: (r: Row) => moneyText(value(r).total, value(r).currency) },
+    { key: 'due', label: 'الاستحقاق', value: (r: Row) => formatDate(value(r).due, 'مش محدد') },
+    { key: 'status', label: 'حالة السداد', value: (r: Row) => r.kind === 'draft' ? 'مسودة' : (QUICK.find(q => q.key === r.inv.status)?.label ?? r.inv.status) },
+    { key: 'remaining', label: 'المتبقي', value: (r: Row) => { if (r.kind === 'draft') return 'لسه ما اتحسبش'; const rem = billingGaps.remaining(r.inv); return rem === null ? 'مش متاح' : moneyText(rem, r.inv.currency); } },
+  ];
+
   const total = page?.total;
-  // الندّافة بتعدّ صفوف الفواتير الصادرة بس (المسودات سطر إضافي فوق الصفحة، مش جزء من الإجمالي)
-  const pageSize = billingPageSize();
+  // حجم واحد للصفحة على الشاشة (موبايل 25 / ديسكتوب 80) — الفواتير والمسودات بنفس الرقم.
+  const pageSize = listPageSize();
+  // المسودات بتترقّم بنفس الحجم بدل ما تتفتح كلها مرة واحدة (كانت بتطلع 1-80 جنب 1-25 في نفس الشاشة).
+  const draftPages = Math.max(1, Math.ceil(draftList.length / pageSize));
+  const draftIndex = Math.min(draftPage, draftPages - 1);
+  const draftWindow = draftList.slice(draftIndex * pageSize, draftIndex * pageSize + pageSize);
   const from = cursors.length * pageSize + 1;
   const to = invoicesRows.length ? cursors.length * pageSize + invoicesRows.length : from;
   useToolbar({
@@ -125,6 +148,12 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
       {canRequestPayment && onRequestPayment && <button type="button" className="billing-secondary" onClick={onRequestPayment}>طلب تسجيل دفعة</button>}
     </> : undefined,
     search: { label: 'بحث برقم الفاتورة', value: search, onChange: setSearch, placeholder: 'INV-…' },
+    facets,
+    export: {
+      label: 'تصدير CSV',
+      reason: rows.length || draftWindow.length ? null : 'مفيش صفوف ظاهرة للتصدير بالفلاتر الحالية.',
+      onExport: () => downloadCsv(csvFilename('invoices'), toCsv(csvColumns, [...draftWindow, ...sorted])),
+    },
     filters: <>
       {QUICK.filter(q => q.key !== 'draft' || canRecord(me)).map(q => <button type="button" key={q.key} className="cp-chip" aria-pressed={status === q.key} onClick={() => { setStatus(q.key); setCursors([]); setSelected([]); }}>{q.label}</button>)}
       <button type="button" className="link" onClick={invoicePage.reload}>تحديث</button>
@@ -144,7 +173,7 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
       onPrev: () => { setCursors(c => c.slice(0, -1)); setSelected([]); },
       onNext: () => { const n = page?.next_cursor; if (n) { setCursors(c => [...c, n]); setSelected([]); } },
     },
-  }, JSON.stringify([cursors.length, revision, status, reference ?? null, groupBy, sort, view, rows.length, total ?? null, page?.next_cursor ?? null, selected.length]));
+  }, JSON.stringify([cursors.length, revision, status, reference ?? null, groupBy, sort, view, rows.length, total ?? null, page?.next_cursor ?? null, selected.length, draftIndex, draftWindow.length]));
 
   const groupLabel = groupBy === 'status' ? (r: Row) => value(r).status === 'open' ? 'مش مسددة' : value(r).status === 'partial' ? 'مسددة جزئيًا' : value(r).status === 'paid' ? 'مسددة' : value(r).status === 'void' ? 'ملغاة' : 'مسودات'
     : groupBy === 'currency' ? (r: Row) => value(r).currency
@@ -154,10 +183,16 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
     {invoicePage.resource.status === 'loading' && !page && <LoadingState/>}
     {invoicePage.resource.status === 'error' && <ErrorState message={invoicePage.resource.message} retry={invoicePage.reload}/>}
     {draftList.length > 0 && <section className="billing-drafts-block" aria-label="مسودات">
-      <h3>مسودات <span className="billing-drafts-count">{draftList.length.toLocaleString('ar-EG-u-nu-latn')} مسودة</span></h3>
+      <h3>مسودات <span className="billing-drafts-count">{draftList.length.toLocaleString('ar-EG-u-nu-latn')} مسودة</span>
+        {draftPages > 1 && <span className="billing-drafts-pager">
+          <button type="button" className="link" aria-label="مسودات: الصفحة السابقة" disabled={draftIndex === 0} onClick={() => setDraftPage(draftIndex - 1)}>‹</button>
+          <span className="cp-range" dir="ltr">{(draftIndex * pageSize + 1).toLocaleString('ar-EG-u-nu-latn')}-{(draftIndex * pageSize + draftWindow.length).toLocaleString('ar-EG-u-nu-latn')} من {draftList.length.toLocaleString('ar-EG-u-nu-latn')}</span>
+          <button type="button" className="link" aria-label="مسودات: الصفحة التالية" disabled={draftIndex >= draftPages - 1} onClick={() => setDraftPage(draftIndex + 1)}>›</button>
+        </span>}
+      </h3>
       <ListView
         label="مسودات"
-        rows={draftList}
+        rows={draftWindow}
         rowKey={rowId}
         columns={columns}
         onRowClick={r => r.kind === 'draft' ? onEditDraft(r.draft.family_id, r.draft.id) : onOpenInvoice(r.inv.id)}

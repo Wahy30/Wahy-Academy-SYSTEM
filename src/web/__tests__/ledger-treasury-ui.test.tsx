@@ -28,11 +28,13 @@ describe('ledger treasury screen', () => {
     const sel = (l: string) => host.querySelector(`section[aria-label="تحويل بين حسابين"] label:nth-of-type(${l}) select`)!;
     const btn = () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'تحويل') as HTMLButtonElement;
     const sec = host.querySelector('section[aria-label="تحويل بين حسابين"]')!;
+    // قبل أي إدخال: الزرار مقفول وبيقول ناقص إيه بدل ما يقف ساكت
+    expect(sec.textContent).toContain('الزرار هيتفتح لما تكمّل');
     await act(async () => { set(sel('1'), 'la_cash'); set(sel('2'), 'la_cash'); set(sec.querySelectorAll('input')[0]!, '40.5'); set(sec.querySelectorAll('input')[1]!, '02/12/2026'); });
     expect(btn().disabled).toBe(true);
-    // الزرار المقفول بيقول ناقص إيه، وحقل التاريخ بيقول الصيغة (QA 5 ديسمبر)
-    expect(sec.textContent).toContain('الزرار هيتفتح لما تكمّل');
+    // حقل التاريخ بيقول الصيغة، وفي حالة نفس الحساب الرسالة بتبقى «اختار حسابين مختلفين» (QA 5 ديسمبر)
     expect(sec.textContent).toContain('يوم/شهر/سنة');
+    expect(sec.textContent).toContain('اختار حسابين مختلفين');
     await act(async () => { set(sel('2'), 'la_bank'); });
     expect(btn().disabled).toBe(false);
     await act(async () => btn().click());

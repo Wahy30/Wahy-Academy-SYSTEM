@@ -83,10 +83,13 @@ describe('App permission and session boundaries', () => {
     await render(); await click('الإعدادات');
     expect(host.querySelector<HTMLInputElement>('main input')?.value).toBe('مرحلة تجريبية');
     // A changed access key must remount the page even when its read permission remains.
+    // QA 5 ديسمبر 2026 (عيب ٤): الإعدادات بقت تتبع بوابة السيرفر مفتاح بمفتاح — لما settings.manage يروح،
+    // الصفحة تقفل بدل ما تفضل مفتوحة وتجيب 403 من /settings/config. العقد القديم (شاشة مفتوحة بمدخلات معطّلة) اتغيّر بقرار.
     fetchMock.mockClear(); me = { ...me, permissions: me.permissions.filter(p => p !== 'settings.manage') };
     await focus();
-    expect(fetchMock.mock.calls.some(c => c[0] === '/api/settings/labels/stages')).toBe(true);
-    expect(host.querySelector<HTMLInputElement>('main input')?.disabled).toBe(true);
+    expect(fetchMock.mock.calls.some(c => c[0] === '/api/settings/labels/stages')).toBe(false);
+    expect(host.querySelector<HTMLInputElement>('main input')).toBeNull();
+    expect(host.querySelector('main [role="alert"]')?.textContent).toContain('الصفحة مش متاحة لحسابك');
   });
   it('ignores_stale_response_after_logout', async () => {
     await render(); const d = deferred<Response>(); nextMe = d.promise; await focus();

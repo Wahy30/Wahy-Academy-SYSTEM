@@ -102,8 +102,11 @@ export function canOpenPage(me: Me, page: Page): boolean {
     // شاشة صلاحيات الأدوار (أحمد 6 ديسمبر): المالك بس — نفس صلاحية إدارة المستخدمين.
     case 'permissions': return can(me, 'users.manage');
     case 'systemHealth': return (me.user.role === 'owner' || me.user.role === 'admin') && permissionScope(me, 'system.health') === 'all';
-    // Preserve the authenticated-shell entry points; the API still enforces account.self.
-    case 'settings': case 'account': return true;
+    // شاشة الإعدادات بتتبع بوابة السيرفر مفتاح بمفتاح (QA 5 ديسمبر، عيب ٤): GET/PATCH /settings/config و/settings/labels/:catalog
+    // كلهم settings.manage، فالصفحة مقفولة على أي دور مالوش المفتاح بدل ما تفتح وتجيب 403 جواها.
+    case 'settings': return permissionScope(me, 'settings.manage') === 'all';
+    // حسابي بيفضل مفتوح لكل دور — السيرفر بيحرسه بـaccount.self.
+    case 'account': return true;
     case 'imports': return can(me, 'imports.manage') && (me.user.role === 'owner' || me.user.role === 'admin');
     default: return false;
   }

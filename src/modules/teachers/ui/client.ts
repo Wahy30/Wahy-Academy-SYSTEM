@@ -52,6 +52,17 @@ export async function listTeachers(me:Me,active:string,signal:AbortSignal,name='
   if(!record(data)||!Array.isArray(data.teachers))throw malformed();
   return orderedTeachers(data.teachers.map(parseTeacher).filter(t=>inTeacherScope(me,t)&&(active===''||t.active===(active==='true'))));
 }
+export type Suspension={id:string;at:string;lifted_at:string|null;actor_name:string|null;reason_key:string|null;note:string|null;linked_account:boolean;legacy:boolean};
+function parseSuspension(v:unknown):Suspension {
+  if(!record(v)||!nonempty(v.id)||!version(v.at)||!(v.lifted_at===null||version(v.lifted_at))||!(v.actor_name===null||nonempty(v.actor_name))||!(v.reason_key===null||nonempty(v.reason_key))||!(v.note===null||nonempty(v.note))||typeof v.linked_account!=='boolean'||typeof v.legacy!=='boolean')throw malformed();
+  return {id:v.id,at:v.at,lifted_at:v.lifted_at,actor_name:v.actor_name,reason_key:v.reason_key,note:v.note,linked_account:v.linked_account,legacy:v.legacy};
+}
+export async function listSuspensions(me:Me,id:string,signal:AbortSignal):Promise<Suspension[]>{
+  if(!writeTeachers(me))throw denied();
+  const data=await api<unknown>('GET',teacherPath(id)+'/suspensions',undefined,signal);
+  if(!Array.isArray(data))throw malformed();
+  return data.map(parseSuspension);
+}
 export async function getTeacherProfile(me:Me,id:string,signal:AbortSignal):Promise<Profile>{
   if(!readTeachers(me))throw denied();
   const p=parseProfile(await api<unknown>('GET',teacherPath(id),undefined,signal));

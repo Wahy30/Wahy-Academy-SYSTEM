@@ -303,11 +303,11 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
     other: [...BASE, 'teacher_id', 'weekday', 'start_local', 'end_local', 'tz'],
   },
   teacher_suspensions: {
-    // H-03: سجل تعليق الطوارئ على الحساب (append-only) — مفيش نص حر.
+    // H-03: سجل تعليق الطوارئ (append-only) — الملاحظة نص حر بيكتبه الموظف، فهي بيانات شخصية بتتمسح عند الإخفاء.
     owner: 'teachers',
     subject: 'teacher',
-    personal: {},
-    other: [...BASE, 'teacher_id', 'user_id', 'suspended_at', 'lifted_at'],
+    personal: { note: { cleared: 'null', guarded: true } },
+    other: [...BASE, 'teacher_id', 'user_id', 'suspended_at', 'lifted_at', 'reason_key', 'actor'],
   },
   teacher_rates: {
     // مالي مش شخصي — محمي بالصلاحيات (payroll.read: الإدارة + المدرس لنفسه بس).

@@ -1,5 +1,5 @@
 import './control-panel.css';
-import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { DisabledReason, reasonAttrs } from './disabled-reason';
 import { Icon } from './icons';
@@ -53,23 +53,29 @@ export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
 
   useEffect(() => { instance.current?.update(layout()); }, [view]);
   // أثر التمرير: عنصر فيد حقيقي بيظهر بس لما الشريط محتواه أعرض من عرضه.
+  // عيب QA 5 ديسمبر: الشريط بيتعمل في slot بيتحرّك بعد الـmount، فالـeffect بـ[] كان بيلاقي ref.current = null
+  // وبيرجع من غير ما يسمع أي حاجة، فالفيد ماكانش بيترندر أصلًا. callback ref بيسمع أول ما العنصر يتعلّق فعلًا.
   const actionsRef = useRef<HTMLDivElement | null>(null);
+  const detach = useRef<(() => void) | null>(null);
   const [actionsScroll, setActionsScroll] = useState(false);
-  useEffect(() => {
-    const el = actionsRef.current;
+  const attachActions = useCallback((el: HTMLDivElement | null) => {
+    detach.current?.(); detach.current = null; actionsRef.current = el;
     if (!el) return;
     const sync = () => setActionsScroll(el.scrollWidth - el.clientWidth > 1);
     sync();
     el.addEventListener('scroll', sync, { passive: true });
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(sync);
     observer?.observe(el);
-    return () => { el.removeEventListener('scroll', sync); observer?.disconnect(); };
+    // إعادة قياس بعد أول إطار: العرض النهائي بيستقر بعد ما الـslot ياخد مكانه.
+    const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(sync) : null;
+    detach.current = () => { el.removeEventListener('scroll', sync); observer?.disconnect(); if (raf !== null) cancelAnimationFrame(raf); };
   }, []);
+  useEffect(() => () => { detach.current?.(); detach.current = null; }, []);
   const exportId = useId();
   // قرار الأب 5 ديسمبر: «تصدير CSV» أول زرار في الشريط (أقصى اليمين في RTL) فيبان عند الراحة من غير أي لاصق،
   // وباقي الأزرار بترتيبها. وأثر التمرير بقى عنصر حقيقي في الـDOM (مش mask) بيظهر بس لما يبقى فيه محتوى مخفي.
   const actions = <>{breadcrumbs}<div className="wahy-odoo-actions-wrap">
-    <div className="wahy-odoo-actions" ref={actionsRef}>
+    <div className="wahy-odoo-actions" ref={attachActions}>
       {cfg.export && <button type="button" className="secondary" disabled={!!cfg.export.reason}
         {...reasonAttrs(cfg.export.reason ?? null, exportId)} onClick={cfg.export.onExport}>
         {cfg.export.label ?? text.exportVisible}

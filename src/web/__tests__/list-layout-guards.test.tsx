@@ -57,4 +57,10 @@ it('«تصدير CSV» أول زرار في شريط التحكم (أقصى ال
   expect(restAt).toBeGreaterThan(-1);
   expect(exportAt).toBeLessThan(restAt);
   expect(source).toMatch(/data-testid="actions-fade"/);
+  // عيب QA: الفيد ماكانش بيترندر لأن الـeffect كان بيقرا ref.current وهو لسه null (الشريط بيتحرّك في slot بعد الـmount).
+  // الحل: callback ref بيسمع أول ما العنصر يتعلّق، مش effect بـ[] على ref.
+  expect(source).toMatch(/ref=\{attachActions\}/);
+  expect(source).toMatch(/const attachActions = useCallback/);
+  expect(source).toMatch(/scrollWidth - el\.clientWidth > 1/);
+  expect(source).not.toMatch(/const el = actionsRef\.current;\s*\n\s*if \(!el\) return;/);
 });

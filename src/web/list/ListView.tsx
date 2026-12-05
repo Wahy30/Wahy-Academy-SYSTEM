@@ -47,13 +47,20 @@ export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, 
   const groupCount = new Map<string, number>();
   if (groupBy) for (const row of rows) { const g = groupBy(row); if (g) groupCount.set(g, (groupCount.get(g) ?? 0) + 1); }
   const groupText = (g: string) => `${g} (${groupCount.get(g) ?? 0})`;
-  // صفوف الليست بالترتيب مع رؤوس المجموعات لما يكون فيه تجميع
+  // صفوف الليست مع رؤوس المجموعات: رأس واحد لكل مجموعة (مش رأس قبل كل صف)،
+  // والصفوف بتتلم جوه مجموعتها بترتيب ظهور المجموعة الأول — زي أودو §3.
   const items: ({ g: string } | { r: T })[] = [];
-  for (const row of rows) {
-    const g = groupBy?.(row) ?? null;
-    if (g && !(items.length && 'g' in items[items.length - 1]! && (items[items.length - 1] as { g: string }).g === g)) items.push({ g });
-    items.push({ r: row });
-  }
+  if (groupBy) {
+    const order: string[] = [];
+    const buckets = new Map<string, T[]>();
+    for (const row of rows) {
+      const g = groupBy(row);
+      if (!g) { items.push({ r: row }); continue; }
+      if (!buckets.has(g)) { buckets.set(g, []); order.push(g); }
+      buckets.get(g)!.push(row);
+    }
+    for (const g of order) { items.push({ g }); for (const row of buckets.get(g)!) items.push({ r: row }); }
+  } else for (const row of rows) items.push({ r: row });
   if (view === 'kanban' && kanban) {
     return <div className="list-view" data-view="kanban" role="list" aria-label={label}>
       {items.map(item => 'g' in item ? <p key={'g:' + item.g} className="lv-group" role="presentation">{groupText(item.g)}</p> : (() => {

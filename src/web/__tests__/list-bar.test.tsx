@@ -2,7 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Billing } from '../../modules/billing/ui/Billing';
-import { ControlPanel } from '../shell/ControlPanel';
+import { ControlPanel, PanelHost } from '../shell/ControlPanel';
 import type { Me } from '../api';
 import { csvFilename, toCsv } from '../list/csv';
 import { LIST_PAGE_SIZE_DESKTOP, LIST_PAGE_SIZE_MOBILE, listPageSize, pageRange } from '../list/page-size';
@@ -75,6 +75,37 @@ describe('list bar', () => {
     await act(async () => next.click());
     expect(host.querySelector('.billing-drafts-pager')?.textContent).toContain('26-30 من 30');
     expect(host.querySelectorAll('.billing-drafts-block .lv-table tbody tr')).toHaveLength(5);
+  });
+
+  it('draws one header per group and replaces the grouping when another one is picked', async () => {
+    const base = { family_id: family, period_start: '2026-11-01', period_end: '2026-12-01', due_date: '2026-11-10', total: 4800 };
+    const rows = [
+      { ...base, id: ulid(1), reference: 'INV-Q69G5FAV', status: 'open', currency: 'USD' },
+      { ...base, id: ulid(2), reference: 'INV-Q69G5FAX', status: 'paid', currency: 'EGP' },
+      { ...base, id: ulid(3), reference: 'INV-Q69G5FAZ', status: 'open', currency: 'EGP' },
+    ];
+    const fetch = vi.fn(async (url: string) => url.includes('/billing/invoice-drafts') ? response({ rows: [] }) : response({ rows, next_cursor: null, total: 3 }));
+    vi.stubGlobal('fetch', fetch);
+    await act(async () => root.render(<PanelHost page="billing" args={{}} onNavigate={() => {}}><Billing me={owner} /></PanelHost>));
+    await act(async () => {});
+    const panel = host.querySelector('.control-panel')!;
+    const select = () => panel.querySelector('.cp-grouping select') as HTMLSelectElement;
+    const pick = async (v: string) => { const el = select(); await act(async () => { el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); }); await act(async () => {}); };
+    const heads = () => [...host.querySelectorAll('.lv-table .lv-group-row td')].map(td => td.textContent);
+    const bodyRows = () => host.querySelectorAll('.lv-table tbody tr').length;
+    // بلا تجميع: 3 صفوف، ولا رأس مجموعة
+    expect(bodyRows()).toBe(3);
+    await pick('status');
+    // رأس واحد لكل مجموعة، مش رأس قبل كل صف
+    expect(heads()).toEqual(['مش مسددة (2)', 'مسددة (1)']);
+    expect(bodyRows()).toBe(5);
+    await pick('currency');
+    // التجميع الجديد بيستبدل القديم: مفيش لافتة حالة سداد في الرؤوس
+    expect(heads()).toEqual(['USD (1)', 'EGP (2)']);
+    expect(bodyRows()).toBe(5);
+    await pick('');
+    expect(heads()).toEqual([]);
+    expect(bodyRows()).toBe(3);
   });
 
   it('asks for the desktop size on a desktop and keeps one number per screen', () => {

@@ -7,7 +7,7 @@ import { formatDate, formatInstant } from '../../../web/format';
 import { useResource } from '../../../web/useResource';
 import { listFamilies, readFamilies, inFamilyScope } from '../../families/ui/client';
 import { validId, billingGaps, canRecord, canRequest, canReturn, payments, readBilling, admin, type Invoice, type Mode } from './client';
-import { AllocationList, Badge, Money, Pager, Result, ResponsiveRows, ReturnedVoidNote, SettlementBadge, Unavailable, UnavailableInline, noInvoiceReference, statusLabels } from './parts';
+import { AllocationList, Badge, Money, Pager, RecordPaymentNote, Result, ResponsiveRows, ReturnedVoidNote, SettlementBadge, Unavailable, UnavailableInline, noInvoiceReference, statusLabels } from './parts';
 import { InvoicePageScreen } from './invoice/InvoicePageScreen';
 import { InvoiceLifecycle } from './invoice/InvoiceLifecycle';
 import { PaymentForm } from './PaymentForm';
@@ -34,6 +34,8 @@ function Screen({me,initialInvoiceId,initialTab,onOpenDraftEditor,onOpenInvoice}
   function change(){setRevision(v=>v+1);}
   return <section className="billing-screen" dir="rtl"><PageHeader title="الفواتير والمدفوعات"><p className="billing-intro">إدارة مستحقات الأسر والدفعات المسجلة ومراجعة الطلبات.</p></PageHeader>
     {form?<PaymentForm me={me} mode={form.mode} initialInvoice={form.invoice} onSaved={change} onClose={()=>{setForm(null);change();}}/>:<>      <section className="billing-panel">{!openId&&<header className="billing-panel-heading billing-list-heading"><div><h3>{tab==='invoices'?'سجل الفواتير':tab==='payments'?'سجل المدفوعات':'مراجعة طلبات الدفع'}</h3><p className="hint">{tab==='invoices'?'تابع حالة كل فاتورة واستحقاقها.':tab==='payments'?'دفعات مسجلة فعلًا. كل عملة معروضة لوحدها.':'الطلب المعلق مش دفعة مؤكدة ولا إيراد.'}</p></div>{tab==='payments'&&<button type="button" className="billing-secondary" onClick={paymentPage.reload}>تحديث</button>}</header>}
+      {/* صفحة المدفوعات: مفيش فيها زر «تسجيل دفعة» لحساب مش من المالك/الإدارة — السطر بيقول السبب بدل ما الاختفاء يبقى صامت. */}
+      {tab==='payments'&&!canRecord(me)&&<RecordPaymentNote/>}
       {tab==='invoices'&&(openId
         ? <InvoicePageScreen me={me} id={openId} onClose={()=>setOpenId(null)} onEditDraft={onOpenDraftEditor?openDraftEditor:undefined} onRecordPayment={v=>setForm({mode:'record',invoice:v as unknown as Invoice})} onIssued={onOpenInvoice}/>
         : <><InvoiceList me={me} revision={revision} name={name} onOpenInvoice={id=>setOpenId(id)} onEditDraft={openDraftEditor} onRecordPayment={i=>setForm({mode:'record',invoice:i})} onNewPayment={()=>setForm({mode:'record'})} onReturnToDraft={id=>setLifecycleId(id)} onRequestPayment={()=>setForm({mode:'request'})} canRequestPayment={canRequest(me)}/>{lifecycleId&&<InvoiceLifecycle me={me} id={lifecycleId} onClose={()=>setLifecycleId(null)} onChanged={()=>{setLifecycleId(null);change();}} onEditDraft={onOpenDraftEditor?openDraftEditor:undefined}/>}</>)}

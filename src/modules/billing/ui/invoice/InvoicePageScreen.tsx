@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, errorText, type Me } from '../../../../web/api';
 import { formatDate, formatInstant } from '../../../../web/format';
-import { Money, UnavailableInline, noInvoiceReference, settlementLabels } from '../parts';
+import { Money, RecordPaymentNote, UnavailableInline, noInvoiceReference, settlementLabels } from '../parts';
 import { returnToDraft, validId, draftIssueFailure, canRecord } from '../client';
 import { CONFIRM_CONFLICTS } from './client';
 import { parseMinor } from '../money';
@@ -98,7 +98,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
         <button type="button" className="link" onClick={onClose}>إغلاق</button>
       </div>}
     {/* قاعدة 5 ديسمبر: الفعل اللي الحساب مايقدرش يعمله يختفي مع سطر بيقول مين المسؤول (QA: المحاسب شاف زر تسجيل دفعة وضغطه فرجع 403). */}
-    {!isDraft && data && !canRecord(me) && <p className="billing-notice" role="note">تسجيل الدفعات متاح للمالك والإدارة. لو محتاج تسجيل دفعة على الفاتورة دي، كلّمهم.</p>}
+    {!isDraft && data && !canRecord(me) && <RecordPaymentNote where="على الفاتورة دي"/>}
     {/* QA 5 ديسمبر: بعد «تأكيد وإصدار» الصفحة بتاخد ثواني لحد ما التحميل يخلص — هيكل تحميل بدل نص «جارٍ تحميل» أو «غير متاح». */}
     {isDraft && blocked('confirm_draft') && <p className="billing-notice" role="note">{blocked('confirm_draft')}</p>}
     {!data && !error && <div className="invoice-skeleton" role="status" aria-busy="true" aria-label="جارٍ تحميل الفاتورة"><span className="invoice-skeleton-bar w40" /><span className="invoice-skeleton-bar w70" /><span className="invoice-skeleton-bar w55" /><span className="invoice-skeleton-bar w90" /><span className="invoice-skeleton-bar w65" /></div>}

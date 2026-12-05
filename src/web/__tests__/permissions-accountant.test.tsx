@@ -2,7 +2,7 @@
 // والضغط بيرجع 403 من السيرفر — «زرار ظاهر وتنفيذ مرفوض». الاختبار ده بيثبت إن ظهور الصفحة
 // بيتبع نفس شرط بوابة السيرفر بالظبط، في الاتجاهين: اللي من حقّه يفتحه، واللي مش من حقّه يختفي.
 import { describe, expect, it } from 'vitest';
-import { canOpenPage } from '../access';
+import { canOpenPage, permissionScope } from '../access';
 import { ROLE_GRANTS } from '../../contracts/permissions';
 import type { Me, Role } from '../api';
 
@@ -29,6 +29,13 @@ describe('قراءة الدفتر للمحاسب مقصودة (قرار المن
     for (const page of ['ledgerAccounts', 'aging', 'exchangeRates', 'ledgerAudit'] as const) {
       expect(canOpenPage(me('accountant'), page), page).toBe(true);
     }
+  });
+  // قرار المنسق 5 ديسمبر (Q53): إقفال الفترة مش من شغل المحاسب — المفتاح اتشال من مصفوفته،
+  // بدل ما المصفوفة تقول «مسموح» والسيرفر يرفض (Gate L للمالك).
+  it('المحاسب مالوش مفتاح إقفال الفترة؛ المالك والأدمن ليهم', () => {
+    expect(permissionScope(me('accountant'), 'billing.periodClose')).toBeNull();
+    expect(permissionScope(me('owner'), 'billing.periodClose')).toBe('all');
+    expect(permissionScope(me('admin'), 'billing.periodClose')).toBe('all');
   });
   it('إعدادات الحسابات تفضل للمالك والأدمن بس — المحاسب ميشوفهاش', () => {
     expect(canOpenPage(me('accountant'), 'financeSettings')).toBe(false);

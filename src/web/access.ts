@@ -77,7 +77,7 @@ export function canOpenPage(me: Me, page: Page): boolean {
     case 'ledgerAccounts': return ['owner','accountant'].includes(me.user.role)&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
     // قرار 5 ديسمبر: المحاسب يقرأ أسعار الصرف، والمالك هو اللي بيكتب. الإدارة وباقي الأدوار مخفيين (والسيرفر بيرفضهم 403).
     case 'exchangeRates': return ['owner','accountant'].includes(me.user.role)&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
-    // قرار 5 ديسمبر 2026 (QA المحاسب): إقفال الفترة كان مقفول على اسم الدور — المحاسب عنده billing.periodClose وbilling.read وbilling.recordPayment، فالصفحة تفتح له بالصلاحية. فتح الشهر لسه للمالك جوه الشاشة.
+    // قرار 5 ديسمبر 2026 (Q53): المحاسب بيقرأ التقارير وحالة الشهر (billing.read + billing.recordPayment)، لكن الإقفال والفتح للمالك — مفتاح billing.periodClose اتشال منه في المصفوفة.
     case 'ledgerReports': return permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
     // قرار الأغلبية 5 ديسمبر 2026: تقرير أعمار الديون قراءة للمالك والمحاسب بس (نفس بوابة الراوت على السيرفر).
     case 'aging': return ['owner','accountant'].includes(me.user.role)&&permissionScope(me,'billing.read')==='all';

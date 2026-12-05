@@ -109,3 +109,26 @@ it('refund facts: credit-lot refund after reversal-to-credit stays valid; cash r
   await run("INSERT INTO refunds(id,payment_id,amount,currency,reason_code,allocations_json,idempotency_key_hash,created_at,created_by,approval_id,credit_lot_id) VALUES(?1,?2,100,'USD','service_cancelled',?3,?4,?5,'user:u_admin',?6,NULL)",rr,p2,allocJson,h,at,ra);
   expect(await valid(rr)).toBe(0);
 },120000);
+
+// قرار 5 ديسمبر 2026 (ق3): الصرف مربوط بإشعار دائن واحد — محاولة صرف تانية على نفس الرصيد مرفوضة، والرصيد مينقصش مرتين.
+it('same credit lot cannot be refunded twice: reservation blocks a second approval, replay is refused, balance drops once',async()=>{
+  for(const s of ['invoice','payment','payment_reversal','refund','journal_reversal'])await enable(s);
+  await run('INSERT OR IGNORE INTO settings(id,key,value_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?4)',ulid(),REFUND_ENABLE_KEY,'true',at);
+  await run('UPDATE settings SET value_json=?1 WHERE key=?2','true',REFUND_ENABLE_KEY);
+  const f=await fixture(),i=await invoice(f),p=await paid(f,i);
+  await reversePayment(ctx(),{payment_id:p,currency:'USD',mode:'to_credit',reason_code:'other',reversal_reason:'إلغاء الفاتورة: تجربة',idempotency_key:key()});
+  const lot=(await readFamilyCredit(ctx(owner),{family_id:f.f,currency:'USD'})).lots.find(l=>l.balance>0)!;expect(lot.balance).toBeGreaterThan(0);
+  const a=await stmt('SELECT id FROM payment_allocations WHERE payment_id=?1',p).first<{id:string}>();if(!a)throw Error('missing allocation');
+  const ask=(amount:number,k:string)=>createRefundApproval(ctx(owner),{payment_id:p,amount,currency:'USD',reason_code:'service_cancelled',allocations:[{allocation_id:a.id,amount}],idempotency_key:k,requester_user_id:'u_admin',credit_lot_id:lot.id});
+  const k1=key(),first=await ask(600,k1);
+  await expect(ask(600,key())).rejects.toMatchObject({code:'conflict'}); // 600 محجوزة، فالتانية على نفس الـlot مرفوضة
+  const r=await recordRefund(ctx(admin),{approval_id:first.approval_id,idempotency_key:k1});
+  expect(r.refund_id).toBeTruthy();
+  expect((await readFamilyCredit(ctx(owner),{family_id:f.f,currency:'USD'})).lots[0]!.balance).toBe(400);
+  // نفس المفتاح: إعادة نداء idempotent بترجّع نفس الصرف، ومفيش صرف تاني ومفيش خصم تاني.
+  const again=await recordRefund(ctx(admin),{approval_id:first.approval_id,idempotency_key:k1});
+  expect(again.refund_id).toBe(r.refund_id);
+  // مفتاح تاني لنفس الموافقة: مرفوض — الموافقة اتصرفت خلاص.
+  await expect(recordRefund(ctx(admin),{approval_id:first.approval_id,idempotency_key:key()})).rejects.toBeTruthy();
+  expect((await readFamilyCredit(ctx(owner),{family_id:f.f,currency:'USD'})).lots[0]!.balance).toBe(400); // الرصيد ما نقصش مرتين
+},120000);

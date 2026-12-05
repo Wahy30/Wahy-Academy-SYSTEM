@@ -61,5 +61,5 @@ it('بند 7: مسار الإلغاء المباشر القديم مش موجو�
 it('فاتورة عليها دفعات: الإرجاع متاح بس النص بيوجّه لعكس الدفعة من المدينون المتأخرون', { timeout: 20000 }, async () => {
   await open({ doc: docWith('partial', 1000) });
   expect(retBtn()).toBeUndefined();
-  expect(host.textContent).toContain('اعكس الدفعة الأول من «المدينون المتأخرون» ← «عكس دفعة»');
+  expect(host.textContent).toContain('مسار الإلغاء المعتمد: إشعار دائن');
 });

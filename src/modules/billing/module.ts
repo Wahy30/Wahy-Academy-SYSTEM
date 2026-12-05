@@ -84,7 +84,7 @@ export const def: ModuleDef = {
     { method:'GET', path:'/billing/ledger/reports/export', handler:'ledgerExportRoute', permission:'export.full' },
     { method:'GET', path:'/billing/ledger/journals/:id', handler:'ledgerJournalRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/ledger/periods/:period', handler:'ledgerPeriodStateRoute', permission:'billing.recordPayment' },
-    { method:'GET', path:'/billing/ledger/periods/:period/checklist', handler:'ledgerCloseChecklistRoute', permission:'billing.recordPayment' },
+    { method:'GET', path:'/billing/ledger/periods/:period/checklist', handler:'ledgerCloseChecklistRoute', permission:'billing.readLedger' },
     { method:'POST', path:'/billing/ledger/periods/:period/lock', handler:'ledgerPeriodLockRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/payment-requests', handler:'createRequest', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/payment-requests/:id/confirm', handler:'confirmRequest', permission:'billing.recordPayment' },

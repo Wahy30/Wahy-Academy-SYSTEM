@@ -620,6 +620,11 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 /* صفحة الفاتورة كراوت كامل (قرار أحمد 4 ديسمبر): مفيش مودال، والأوامر في شريط ثابت فوق */
 .invoice-route { display: block; padding: 0; background: var(--surface); }
 .invoice-actionbar { position: sticky; top: calc(var(--shell-bar-h) + var(--cp-h, 0px)); z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; padding: .45rem .2rem; margin-block-end: .5rem; background: var(--surface); border-block-end: 1px solid var(--border); }
+.invoice-skeleton { display: grid; gap: .5rem; padding: .6rem .2rem; }
+.invoice-skeleton-bar { display: block; height: .9rem; border-radius: .35rem; background: linear-gradient(90deg, var(--border) 25%, var(--surface) 50%, var(--border) 75%); background-size: 200% 100%; animation: invoice-skeleton-sweep 1.2s linear infinite; }
+.invoice-skeleton-bar.w40 { width: 40%; } .invoice-skeleton-bar.w55 { width: 55%; } .invoice-skeleton-bar.w65 { width: 65%; } .invoice-skeleton-bar.w70 { width: 70%; } .invoice-skeleton-bar.w90 { width: 90%; }
+@keyframes invoice-skeleton-sweep { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .invoice-skeleton-bar { animation: none; } }
 .invoice-route .invoice-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem 1rem; }
 .invoice-route table td, .invoice-route table th { white-space: nowrap; }
 /* 390: أي جدول أعرض من الحاوية بيتحرك جوه نفسه، والصفحة نفسها ما بتعملش تمرير أفقي (QA 5 ديسمبر) */

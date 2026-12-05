@@ -112,6 +112,26 @@ it('إصدار مسودة اتستبدلت بتصحيح يقول إن المسو
   expect(host.textContent).not.toContain('النظام مش بيحدد سبب التعارض بدقة');
 });
 
+// QA 5 ديسمبر (طلب أحمد): سبب منع الإصدار مكتوب على الصفحة من أول ما تفتح، والزرار معطّل.
+it('مسودة فترة عليها فاتورة تانية: السبب مكتوب والزرار معطّل من غير أي إرسال', { timeout: 20000 }, async () => {
+  const BLOCK = 'الفترة دي عليها فاتورة تانية للأسرة رقم INV/2026/00144. مينفعش تتصدر مسودة تانية لنفس الفترة؛ راجع الفواتير الصادرة.';
+  const calls: string[] = [];
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    calls.push(String(init?.method ?? 'GET') + ' ' + String(url));
+    return new Response(JSON.stringify({ draft: { id: '01M8YDET4ZYXRGXFGPX0QQDXT0', family_id: FAM, reference: 'INV/2026/00138', period_start: '2026-11-01', period_end: '2026-12-01', due_date: '2026-11-05', currency: 'USD', subtotal: 1000, discount_total: 0, total: 1000, status: 'draft', family_name: 'أسرة محمد', lines: [], returned: false }, actions: { confirm_draft: { visible: true, allowed: false, reason: BLOCK }, cancel_draft: { visible: true, allowed: true }, note: { visible: false } }, balances: null, payments: null, credit_notes: null, chatter: [], notes: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
+  }));
+  const { InvoicePageScreen } = await import('../../modules/billing/ui/invoice/InvoicePageScreen');
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  await act(async () => root.render(<InvoicePageScreen me={{ user: { id: 'u_owner', name: 'المالك', username: 'o', role: 'owner', totp_enabled: true, mfa_required: true }, permissions: ['billing.read', 'billing.voidInvoice', 'billing.recordPayment', 'billing.notes', 'billing.readLedger'] } as never} id="01M8YDET4ZYXRGXFGPX0QQDXT0" onClose={() => {}} onIssued={() => {}} />));
+  await act(async () => { for (let i = 0; i < 6; i += 1) await Promise.resolve(); });
+  expect(host.textContent).toContain('فاتورة تانية للأسرة رقم INV/2026/00144');
+  const btn = button('إصدار الفاتورة')!;
+  expect(btn.disabled).toBe(true);
+  await act(async () => { btn.click(); for (let i = 0; i < 6; i += 1) await Promise.resolve(); });
+  expect(calls.filter(c => c.includes('/confirm'))).toHaveLength(0);
+});
+
 it('المعالجات جوه الصفحة: استخدام رصيد الأسرة وإضافة إشعار دائن والقيود', { timeout: 20000 }, async () => {
   const page = issued({
     actions: { apply_credit: { visible: true, allowed: true }, credit_note: { visible: true, allowed: true }, ledger: { visible: true, allowed: true }, note: { visible: false } },

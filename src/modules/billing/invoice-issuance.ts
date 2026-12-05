@@ -156,6 +156,27 @@ async function stageInvoiceRows(ctx:Ctx,v:Input,key:string,hash:string,actorArgs
   return {invoice_id:invoiceId};
 }
 /** Trusted billing draft orchestration only. No commit: confirmation adds ledger and immutable history in the same Tx. */
+/** QA 5 ديسمبر (طلب أحمد): سبب منع إصدار المسودة يتقال على الصفحة من أول ما تفتح، بنفس قاعدة الإصدار بالظبط.
+ * بيرجّع نص عربي جاهز لو المنع مؤكد، وnull لو المسودة قابلة للإصدار. مبيغيّرش أي حكم: الإصدار نفسه بيفحص تاني. */
+export async function draftIssueBlock(db:D1Database,draftId:string):Promise<string|null>{
+  const d=await db.prepare("SELECT d.family_id,d.currency,d.period_start,d.period_end,s.status FROM invoice_drafts d JOIN invoice_draft_state s ON s.draft_id=d.id WHERE d.id=?1").bind(draftId).first<{family_id:string;currency:string;period_start:string;period_end:string;status:string}>();
+  if(!d)return null;
+  if(d.status==='superseded')return 'المسودة دي اتستبدلت بتصحيح، فمش قابلة للإصدار. افتح المسودة الجديدة من قايمة المسودات.';
+  if(d.status==='cancelled')return 'المسودة دي ملغاة، فمش قابلة للإصدار.';
+  if(d.status==='confirmed')return 'المسودة دي اتصدرت قبل كده، فمش قابلة للإصدار تاني.';
+  if(d.status!=='draft')return null;
+  const args:(string|null)[]=[d.family_id,d.period_start,d.period_end,draftId,'[]',d.currency];
+  const overlaps=(await db.prepare(OVERLAP_IDS_SQL+' ORDER BY i.id LIMIT 501').bind(...args).all<{id:string}>()).results;
+  if(overlaps.length>500)return 'فيه أكتر من 500 فاتورة متداخلة مع الفترة دي. راجعها قبل الإصدار.';
+  if(!overlaps.length)return null;
+  args[4]=JSON.stringify(overlaps.map(i=>i.id));
+  if(await db.prepare(DRAFT_NO_OVERLAP_SQL).bind(...args).first())return null;
+  const blocking=await db.prepare("SELECT i.reference,i.status FROM invoices i WHERE i.id IN (SELECT value FROM json_each(?1)) AND i.status<>'void' ORDER BY i.created_at DESC LIMIT 1").bind(args[4]).first<{reference:string|null;status:string}>();
+  const ref=blocking?.reference;
+  return ref
+    ?'الفترة دي عليها فاتورة تانية للأسرة رقم '+ref+'. مينفعش تتصدر مسودة تانية لنفس الفترة؛ راجع الفواتير الصادرة.'
+    :'الفترة دي عليها فاتورة تانية للأسرة. مينفعش تتصدر مسودة تانية لنفس الفترة؛ راجع الفواتير الصادرة.';
+}
 export async function stageDraftInvoiceIssuance(ctx:Ctx,draftId:string,input:unknown):Promise<Receipt>{
   requireScope(ctx.auth,'billing.recordPayment');
   const p=ctx.auth.principal;

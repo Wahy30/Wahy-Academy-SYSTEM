@@ -12,6 +12,7 @@ import { invalid, isId } from './validation';
 import { readInvoiceActivity } from './ledger-audit';
 import { familyNameStates } from '../families/queries';
 import { firstReturnGuard, RETURN_GUARD_MESSAGES } from './finance-invoice';
+import { draftIssueBlock } from './invoice-issuance';
 
 export interface ActionView { visible: boolean; allowed: boolean; reason?: string }
 type Actions = Record<'edit_draft' | 'confirm_draft' | 'cancel_draft' | 'record_payment' | 'apply_credit' | 'credit_note' | 'return_to_draft' | 'preview' | 'note' | 'ledger', ActionView>;
@@ -101,9 +102,11 @@ async function readDraftPage(ctx: Ctx, id: string, base: { status: string; invoi
   const lines = (await ctx.db.prepare(DRAFT_LINES_SQL).bind(id).all<{ subscription_id: string; amount: number; discount_amount: number; child_name: string | null; package_key: string | null }>()).results
     .map(l => ({ ...l, child_name: human ? (l.child_name === '[REDACTED]' ? 'مخفي بطلب صاحبه' : l.child_name) : null }));
   const open = status === 'draft' || status === 'returned';
+  // QA 5 ديسمبر: منع الإصدار يتقال قبل الضغط، بس لما المنع مؤكد بنفس قاعدة الإصدار.
+  const issueBlock = g.finance && open ? await draftIssueBlock(ctx.db, d.id) : null;
   const actions: Actions = {
     edit_draft: g.finance ? (open ? show(true) : show(false, REASONS.draftOnly)) : hidden,
-    confirm_draft: g.finance ? (open ? show(true) : show(false, REASONS.draftOnly)) : hidden,
+    confirm_draft: g.finance ? (open ? (issueBlock ? show(false, issueBlock) : show(true)) : show(false, REASONS.draftOnly)) : hidden,
     cancel_draft: g.finance ? (open ? show(true) : show(false, REASONS.draftOnly)) : hidden,
     record_payment: hidden, apply_credit: hidden, credit_note: hidden, return_to_draft: hidden, preview: hidden,
     note: hidden, // الملاحظات على الفواتير الصادرة بس؛ مسار الكتابة بيرفض المسودة، فالمحرر ميظهرش أصلاً

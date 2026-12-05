@@ -175,6 +175,12 @@
   .wahy-odoo-panel .o_control_panel_navigation { justify-content: space-between; }
   /* QA 390: البوب أب كان بياخد عرض زر «الفلاتر» نفسه (71px) فالشيبس تطلع بره الشاشة على الشمال.
      العرض بقى من الشاشة مش من الزرار، والمرساة على حرف الـdetails عشان ما يتزحلقش بره. */
+  /* أحمد 5 ديسمبر: أزرار الشريط كانت بتتراص عمودي (4 سطور على 390) فبتاكل نص الشاشة.
+     بقت صف واحد بيتزحلق أفقيًا، والزرار نفسه أقصر. */
+  .wahy-odoo-panel .wahy-odoo-actions { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .wahy-odoo-panel .wahy-odoo-actions::-webkit-scrollbar { display: none; }
+  .wahy-odoo-panel .wahy-odoo-actions > * { flex: 0 0 auto; }
+  .wahy-odoo-panel .wahy-odoo-actions button { min-height: 34px; padding: .2rem .55rem; font-size: .78rem; }
   .wahy-odoo-panel .control-panel-filter-options {
     inset-inline-start: auto;
     inset-inline-end: 0;

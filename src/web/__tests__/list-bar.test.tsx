@@ -75,6 +75,10 @@ describe('list bar', () => {
     const next = [...pager.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'مسودات: الصفحة التالية') as HTMLButtonElement;
     await act(async () => next.click());
     expect(visible(host.querySelector('.billing-drafts-pager')?.textContent)).toContain('26-30 من 30');
+  // جدول المسودات كمان فيه عمود «#» (طلب أحمد 5 ديسمبر) ورقمه بيكمّل من offset صفحة المسودات.
+  const draftTable = host.querySelectorAll('.lv-table')[0];
+  expect([...(draftTable?.querySelectorAll('thead th') ?? [])].map(t => t.textContent)).toContain('#');
+  expect((draftTable?.querySelector('tbody td.lv-num')?.textContent) ?? '').not.toBe('');
     expect(host.querySelectorAll('.billing-drafts-block .lv-table tbody tr')).toHaveLength(5);
   });
 

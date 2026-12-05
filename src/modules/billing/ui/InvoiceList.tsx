@@ -227,6 +227,8 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
         label="مسودات"
         rows={draftWindow}
         rowKey={rowId}
+        numbered
+        rowOffset={draftIndex * pageSize}
         columns={columns}
         onRowClick={r => r.kind === 'draft' ? onEditDraft(r.draft.family_id, r.draft.id) : onOpenInvoice(r.inv.id)}
         onOpen={r => r.kind === 'draft' ? onEditDraft(r.draft.family_id, r.draft.id) : onOpenInvoice(r.inv.id)}

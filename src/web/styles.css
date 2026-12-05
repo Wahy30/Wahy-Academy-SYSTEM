@@ -639,7 +639,9 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .invoice-skeleton-bar.w40 { width: 40%; } .invoice-skeleton-bar.w55 { width: 55%; } .invoice-skeleton-bar.w65 { width: 65%; } .invoice-skeleton-bar.w70 { width: 70%; } .invoice-skeleton-bar.w90 { width: 90%; }
 @keyframes invoice-skeleton-sweep { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .invoice-skeleton-bar { animation: none; } }
-.invoice-route .invoice-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem 1rem; }
+.invoice-route .invoice-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, max-content)); justify-content: start; gap: .3rem 2rem; }
+/* QA 5 ديسمبر: كان عمودين بعرض الصفحة كلها فبيسيب فراغ رأسي كبير في نص الفورم على 1440 — بقت حزم ملزوقة زي أودو */
+.invoice-route .invoice-meta > div { display: flex; align-items: baseline; gap: .45rem; }
 .invoice-route table td, .invoice-route table th { white-space: nowrap; }
 /* 390: أي جدول أعرض من الحاوية بيتحرك جوه نفسه، والصفحة نفسها ما بتعملش تمرير أفقي (QA 5 ديسمبر) */
 .invoice-route { min-width: 0; max-width: 100%; }

@@ -88,6 +88,9 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   const docBadge = isDraft ? DRAFT_LABELS[(data as { draft: DraftDoc }).draft.status] ?? 'مسودة' : data?.invoice?.status === 'void' ? ((data as { returned?: boolean }).returned ? 'رجعت لمسودة' : 'ملغاة') : 'صادرة';
   const settleBadge = !isDraft && data?.invoice ? (data.invoice.status === 'void' ? 'لا ينطبق' : settlementLabels[data.invoice.status] ?? 'لا ينطبق') : 'لا ينطبق';
   const creditChip = !isDraft && data?.credit_notes?.some(n => n.status === 'confirmed');
+  // صياغة معتمدة (5 ديسمبر): «مسددة جزئيًا بإشعار دائن» شارة واحدة بدل شارتين ورا بعض.
+  const mergedCredit = !isDraft && creditChip && data?.invoice?.status === 'partial';
+  const settleText = mergedCredit ? 'مسددة جزئيًا بإشعار دائن' : settleBadge;
   return <section className="invoice-route" aria-label="صفحة الفاتورة">
       {data && doc && <div className="invoice-actionbar">
         {isDraft && onEditDraft && doc && btn('edit_draft', 'تعديل المسودة', () => onEditDraft(doc.family_id, (data as { draft: DraftDoc }).draft.id), 'primary-action')}
@@ -118,8 +121,8 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
       <p>الأسرة: {family ?? 'مش متاح'}</p>
       <p className="invoice-badges">
         <span className="billing-status">{docBadge}</span>
-        {settleBadge && <span className="billing-status">{settleBadge}</span>}
-        {creditChip && <span className="billing-status">عليها إشعار دائن</span>}
+        {settleBadge && <span className="billing-status">{settleText}</span>}
+        {creditChip && !mergedCredit && <span className="billing-status">بإشعار دائن</span>}
         {!isDraft && data?.review && <span className="billing-status">تمت المراجعة</span>}
       </p>
       {!isDraft && data?.review && <p className="hint" role="status">اتراجعت في {formatInstant(data.review.reviewed_at)} — {data.review.reviewer_name ?? 'مستخدم غير معروف'}{data.review.note ? ' · ' + data.review.note : ''}</p>}

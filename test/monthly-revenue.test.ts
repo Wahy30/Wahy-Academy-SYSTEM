@@ -11,8 +11,9 @@ import { createCard } from './support/families-harness';
 import { reversePayment } from '../src/modules/billing/payment-reversals';
 import { backfillLedgerSource } from '../src/modules/billing/ledger-reconciliation';
 import { active,invoice as managedInvoice,env,expect,resetFamilies,admin,owner,ctx,run,stmt,ulid,receipt,refundGate,snapshot } from './support/accounting-review-2';
+import { seedUsdEgpRate } from './support/fx';
 
-beforeAll(resetFamilies,120000);
+beforeAll(async()=>{await resetFamilies();await seedUsdEgpRate(env.DB);},120000);
 let phone=180;const phoneNext=()=>'+1202555'+String(++phone).padStart(4,'0');
 const read=async(month:string,p:Principal=admin)=>monthlyRevenue({db:env.DB,auth:authorize(p,'reports.read')!},{month:[month]});
 type Report=Awaited<ReturnType<typeof monthlyRevenue>>;

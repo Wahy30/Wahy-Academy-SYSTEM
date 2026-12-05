@@ -8,6 +8,7 @@ import { STAGE_KEYS } from '../../../contracts/types';
 import { getMyTeacher, listTeachers } from '../../teachers/ui/client';
 import { LIST_LIMIT_MAX, NOTE_MAX, STOP_REASON_KEYS, SUBSCRIPTION_STATUS_KEYS } from '../keys';
 import { addDays, CAIRO_TZ, isIanaZone, isIsoDate, localDate } from '../../../shared/time';
+import { REASON_TEXT } from '../../../shared/reason-text';
 import { assertConflictAck, assertConflictLesson, conflictRequest, CONFLICT_STATUSES, orderedConflicts, parseConflict, sameConflict, validConflictQuery, lifecycleState, lifecycleRequest, sameSlots, bookingPlan, bookingBody, matchesBooking, matchesBookingMoney, parseCapacity, validBookingTeacher, defaultSubscriptions, lessonActionBody, lessonIntent, instant, malformed, nonempty, nullableDate, nullableId, nullableInstant, oneOf, orderedLessons, orderedPackages, orderedSchedules, orderedSubscriptions, parseLesson, parsePackageRef, parsePrice, parseSchedule, record, unique, validCurrency, validLessonQuery, validMoney, validSubscriptionQuery } from './validation';
 import type { ConflictAction, ConflictIntent, ConflictQuery, ConflictResult, ConflictSubscription, LessonConflict, LifecycleAction, LifecycleIntent, LifecycleKind, LifecycleResult, BookingCapacity, BookingDraft, BookingFamily, BookingFamilyChoice, BookingPlan, BookingResult, LessonAction, LessonIntent, LessonWriteResult, FamilyNames, Lesson, LessonLabels, LessonQuery, Limited, Package, Subscription, SubscriptionLabels, SubscriptionQuery } from './types';
 const denied=()=>new HttpError(403,'forbidden'),invalid=()=>new HttpError(400,'validation'),notFound=()=>new HttpError(404,'not_found');
@@ -229,8 +230,14 @@ export async function bookingSnapshot(me:Me,childId:string,signal:AbortSignal):P
   return listSubscriptions(me,{...defaultSubscriptions(),child_id:childId,limit:200},signal);
 }
 const DST=' (in at least one DST period of the year)';
+// E-9: أكواد أسباب السيرفر اللي كانت بتوصل من غير نص في الخريطة، فالـ409 كان بيقفل الفورم بدل ما يشرح السبب
+// ويخلي الموظف يصلّح ويجرّب تاني (مفيش كتابة حصلت في أي 4xx). النصوص من القاموس الموحد عشان مفيش نسختين.
+// الأكواد اللي ليها نص أدق في قايمة الحجز (إتاحة المدرس/سعة/استبعاد الأسرة/تعارض الطفل) مش هنا عن قصد —
+// مطابقتها بتيجي من رسالة السيرفر الإنجليزية في القايمة اللي تحت.
+const BOOKING_REASON_KEYS=['price_missing','invalid_state','record_changed','duplicate_record'] as const;
 /** Exact server conflict texts (booking.ts) mapped to safe Arabic reasons; anything else keeps the generic message. */
 export const BOOKING_CONFLICTS:Readonly<Record<string,string>>=Object.fromEntries([
+  ...BOOKING_REASON_KEYS.map(k=>[k,REASON_TEXT[k]] as [string,string]),
   ["schedule is outside the teacher's availability",'الموعد برا مواعيد إتاحة المدرس (بتوقيت إتاحته). اختار ميعاد جوه أوقات التدريس المتاحة أو عدّل إتاحة المدرس.'],
   ['schedule overlaps another subscription of this teacher','الموعد بيتعارض مع اشتراك تاني للمدرس ده.'],
   ['schedule overlaps another subscription of this child','الموعد بيتعارض مع اشتراك تاني للطفل ده.'],

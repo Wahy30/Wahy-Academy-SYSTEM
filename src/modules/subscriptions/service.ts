@@ -65,7 +65,7 @@ async function commit(tx: Tx): Promise<void> {
   } catch (e) {
     const msg = String((e as Error)?.message ?? e);
     if (/family_closed|family_anonymized/.test(msg)) throw new ApiError('conflict', 'family was merged or anonymized; reload');
-    if (/UNIQUE constraint failed: subscriptions\.replaces_subscription_id/i.test(msg)) throw new ApiError('conflict', 'this subscription was already changed');
+    if (/UNIQUE constraint failed: subscriptions\.replaces_subscription_id/i.test(msg)) throw new ApiError('conflict', 'this subscription was already changed', 'duplicate_record');
     if (/UNIQUE constraint failed: lessons\./i.test(msg)) throw new ApiError('conflict', 'lessons changed at the same time; retry');
     if (/UNIQUE constraint failed: lesson_conflicts\./i.test(msg)) throw new ApiError('conflict', 'conflicts changed at the same time; retry');
     throw e;
@@ -315,8 +315,8 @@ export async function create(ctx: Ctx, input: Input) {
 async function loadSub(ctx: Ctx, subId: string, input: Input, allowed: readonly SubscriptionRow['status'][]) {
   const s = await getSubscriptionScoped(ctx.db, ctx.auth, subId);
   const exp = expected(input.expected_updated_at);
-  if (exp !== s.updated_at) throw new ApiError('conflict', 'subscription changed since you loaded it; reload');
-  if (!allowed.includes(s.status)) throw new ApiError('conflict', `not allowed on a "${s.status}" subscription`);
+  if (exp !== s.updated_at) throw new ApiError('conflict', 'subscription changed since you loaded it; reload', 'record_changed');
+  if (!allowed.includes(s.status)) throw new ApiError('conflict', `not allowed on a "${s.status}" subscription`, 'invalid_state');
   ctx.tx.expect('subscriptions', s.id, exp);
   ctx.tx.assert(SUBSCRIPTION_UNCHANGED_SQL, [s.id, s.status, exp]);
   if (s.status === 'paused') assertPauseSnapshot(ctx.tx, s);
@@ -331,7 +331,7 @@ async function loadSub(ctx: Ctx, subId: string, input: Input, allowed: readonly 
 export async function change(ctx: Ctx, subId: string, input: Input, returningReleased = false) {
   const { db, tx, now } = ctx;
   const { s: old, exp, at } = await loadSub(ctx, subId, input, returningReleased ? ['paused'] : ['active']);
-  if (returningReleased && !old.pause_released_on) throw new ApiError('conflict', 'pause reservation is not released');
+  if (returningReleased && !old.pause_released_on) throw new ApiError('conflict', 'pause reservation is not released', 'invalid_state');
   if (returningReleased && has(input, 'package_id') && input.package_id !== old.package_id) fail('resume preserves the existing package; change it after returning');
   const familyId = await canonicalFamilyId(db, old.family_id);
   if (familyId !== old.family_id) throw new ApiError('conflict', 'family is being merged; retry');

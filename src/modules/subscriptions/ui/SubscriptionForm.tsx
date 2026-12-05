@@ -56,7 +56,7 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef
     :!plan?(old&&!bookingMissing(draft,old)?'rule':'data')
     :null;
   const pressable=reasonKind==='data';
-  const blockReason=locked?'الاشتراك مقفول بعد محاولة إرسال سابقة، راجع حالة الطلب الأول من الرسالة فوق.'
+  const blockReason=locked?'الاشتراك مقفول بعد محاولة إرسال سابقة. اضغط «مراجعة اشتراكات الطفل من النظام» تحت الفورم، وبعدها جرّب تاني.'
     :!draft.family_id||!draft.child_id?'اختار الأسرة والطفل الأول.'
     :!draft.teacher_id?'اختار المدرس.'
     :!draft.package_id?'اختار الباقة.'

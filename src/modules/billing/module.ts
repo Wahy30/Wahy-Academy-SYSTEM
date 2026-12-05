@@ -83,6 +83,8 @@ export const def: ModuleDef = {
     { method:'POST', path:'/billing/ledger/accounts', handler:'createLedgerAccountRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/ledger/accounts/:id', handler:'updateLedgerAccountRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/ledger/reports', handler:'ledgerReportRoute', permission:'billing.recordPayment' },
+    // أعمار الديون (بند م20): قراءة بحتة للمالك والمحاسب — بوابة IR (billing.read).
+    { method:'GET', path:'/billing/aging', handler:'agingReportRoute', permission:'billing.read' },
     { method:'GET', path:'/billing/ledger/reports/export', handler:'ledgerExportRoute', permission:'export.full' },
     { method:'GET', path:'/billing/ledger/journals/:id', handler:'ledgerJournalRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/ledger/periods/:period', handler:'ledgerPeriodStateRoute', permission:'billing.recordPayment' },

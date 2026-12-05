@@ -37,6 +37,17 @@ describe('packages and prices screen', () => {
     expect(post[0]).toBe('/api/billing/prices');
     expect(JSON.parse(String(post[1]!.body))).toEqual({ package_id: 'pkg_m30_w2', currency: 'EGP', amount: 120050, effective_from: '2026-11-29' });
   });
+  it('B8-08 (حالة 1): «حفظ السعر» شغال مع خانة ناقصة، بيرجّع التركيز لأول خانة ناقصة، ومفيش POST', async () => {
+    const fetch = vi.fn(async (_url: string, init?: RequestInit) => init?.method === 'POST' ? json({}, 201) : json(data));
+    vi.stubGlobal('fetch', fetch);
+    await act(async () => root.render(<Prices me={me('admin')} />));
+    const save = buttons('حفظ السعر')[0]!;
+    expect(save.disabled).toBe(false);
+    await act(async () => save.click());
+    expect(fetch.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0);
+    expect(document.activeElement).toBe(host.querySelectorAll('select')[0]);
+    expect(host.textContent).toContain('اختار الباقة.');
+  });
   it('owner can confirm the exact displayed price version', async () => {
     const fetch = vi.fn(async (_url: string, init?: RequestInit) => init?.method === 'POST' ? json({}) : json(data));
     vi.stubGlobal('fetch', fetch);

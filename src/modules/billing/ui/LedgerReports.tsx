@@ -81,7 +81,7 @@ function RowView({ kind, cur, row, open, onToggle, onJournal, acct }: { kind: Re
     {kind === 'income_statement' && <><td><Money amount={row.revenue} currency={cur} /></td><td><Money amount={row.expense} currency={cur} /></td></>}
     {kind === 'cash_movements' && <><td><Money amount={row.cash_in} currency={cur} /></td><td><Money amount={row.cash_out} currency={cur} /></td><td><Money amount={row.cash_net} currency={cur} /></td></>}
     {kind === 'balances' && <td><Money amount={row.normal_balance} currency={cur} /></td>}
-    <td><button type="button" className="billing-secondary" aria-expanded={open} onClick={onToggle}>{row.line_count.toLocaleString('en-US')}</button></td>
+    <td><button type="button" className="billing-secondary" title={open?'اخفاء أسطر القيد':'اعرض أسطر القيد'} aria-label={(open?'اخفاء أسطر القيد':'اعرض أسطر القيد')+'، '+row.line_count.toLocaleString('en-US')+' سطر'} aria-expanded={open} onClick={onToggle}>{row.line_count.toLocaleString('en-US')}</button></td>
   </tr>{open && <tr><td colSpan={NUM_COL[kind] ? 7 : 6}><ul className="billing-settings">
     {row.lines.map((l) => <li key={l.line_id}><bdi dir="ltr">{l.posting_date}</bdi> {srcName(l.source_type)} {l.debit > 0 ? <>مدين <Money amount={l.debit} currency={cur} /></> : <>دائن <Money amount={l.credit} currency={cur} /></>} <button type="button" className="billing-secondary" onClick={() => onJournal(l.journal_id)}>عرض القيد</button></li>)}
     {row.lines_truncated && <li className="hint">معروض أول {row.lines.length} سطر بس. الأرقام فوق شاملة كل الأسطر؛ ضيّق الفترة عشان تشوف الباقي.</li>}

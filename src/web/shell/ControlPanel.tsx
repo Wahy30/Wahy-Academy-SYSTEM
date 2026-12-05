@@ -25,6 +25,8 @@ export type PanelConfig = {
   variant?: 'odoo';
   onFocusResults?: () => void;
   record?: Crumb;
+  /** مسار مخصص (شاشات أعمق من «صفحة + سجل»)، بيحل محل المسار الافتراضي كله. */
+  crumbs?: Crumb[];
   actions?: ReactNode;
   search?: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; numeric?: boolean };
   filters?: ReactNode;
@@ -91,7 +93,7 @@ export function ControlPanel({ page, args, familyId, cfg, onNavigate, innerRef, 
   const currentLabel = page === 'wip' ? (wipOwner(familyId)?.item.label ?? pageLabel(page)) : pageLabel(page);
   // المسار بيعرض بس الصفحات اللي الحساب ده يقدر يفتحها (طلب مراجعة 4 ديسمبر) — مفيش لينك بيوصل لصفحة غير مصرح بها
   const allowed = (p?: Page) => !me || !p || canOpenPage(me, p);
-  const crumbs: Crumb[] = [
+  const crumbs: Crumb[] = cfg?.crumbs ?? [
     ...(allowed(section.home) ? [{ label: section.label, page: section.home }] : []),
     { label: currentLabel, page, args },
     ...(cfg?.record ? [cfg.record] : []),

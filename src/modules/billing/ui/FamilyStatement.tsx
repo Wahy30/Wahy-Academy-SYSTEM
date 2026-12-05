@@ -1,5 +1,6 @@
 // كشف حساب الأسرة (طلب أحمد 5 ديسمبر 8:30 ص، المجموعة 1): الفواتير والدفعات والإشعارات والمرتجعات
 // والرصيد المتبقي في مكان واحد. الجنيه والدولار منفصلين ومبيجموش مع بعض.
+import { useEffect } from 'react';
 import type { Me } from '../../../web/api';
 import { EmptyState, ErrorState, LoadingState, StatusBadge, ltrIsolate } from '../../../web/components';
 import { formatDate, formatInstant } from '../../../web/format';
@@ -31,11 +32,18 @@ const invoiceCsvColumns: CsvColumn<StatementInvoice>[] = [
   { key: 'future', label: 'مستقبلي', value: (i) => (isFuture(i) ? 'نعم' : 'لا') },
 ];
 
-export function FamilyStatement({ me, familyId, onOpenInvoice }: { me: Me; familyId: string; onOpenInvoice?: (invoiceId: string) => void }) {  const allowed = readBilling(me) && validId(familyId);
+export function FamilyStatement({ me, familyId, onOpenInvoice, onOpenFull, onLoaded }: { me: Me; familyId: string; onOpenInvoice?: (invoiceId: string) => void; onOpenFull?: () => void; onLoaded?: (name: string | null) => void }) {  const allowed = readBilling(me) && validId(familyId);
   const { resource, reload } = useResource(allowed ? familyId : null, (s) => familyStatement(me, familyId, s));
+  // اسم الأسرة بيطلع للشاشة المستقلة عشان المسار يبقى «فواتير الأسر › اسم الأسرة › كشف الحساب».
+  const familyName = resource.status === 'ready' ? (resource.data.family.name ?? null) : null;
+  useEffect(() => { onLoaded?.(familyName); }, [familyName, onLoaded]);
+  // مفيش صلاحية محاسبة: بلوك صغير بنص واضح بدل فراغ يخلي المستخدم يحسب الشاشة بايظة.
+  if (!readBilling(me) && validId(familyId)) return <section className="billing-panel family-statement" aria-labelledby="family-statement-title">
+    <header className="billing-panel-heading"><div><h3 id="family-statement-title">كشف حساب الأسرة</h3><p className="hint">كشف الحساب متاح للمحاسبة.</p></div></header>
+  </section>;
   if (!allowed) return null;
   return <section className="billing-panel family-statement" aria-labelledby="family-statement-title">
-    <header className="billing-panel-heading"><div><h3 id="family-statement-title">كشف حساب الأسرة</h3><p className="hint">كل حركة مالية مسجلة للأسرة. الجنيه والدولار منفصلين ومبيجموش مع بعض.</p></div><button type="button" className="billing-secondary" onClick={reload}>تحديث الكشف</button></header>
+    <header className="billing-panel-heading"><div><h3 id="family-statement-title">كشف حساب الأسرة</h3><p className="hint">كل حركة مالية مسجلة للأسرة. الجنيه والدولار منفصلين ومبيجموش مع بعض.</p></div><div className="family-statement-actions">{onOpenFull && <button type="button" className="billing-secondary" onClick={onOpenFull}>فتح كشف الحساب</button>}<button type="button" className="billing-secondary" onClick={reload}>تحديث الكشف</button></div></header>
     {resource.status === 'idle' && <EmptyState message="الكشف مش متاح لحسابك." />}
     {resource.status === 'loading' && <LoadingState />}
     {resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}

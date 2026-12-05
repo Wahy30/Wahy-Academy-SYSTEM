@@ -23,12 +23,22 @@ export function parseHash(hash: string): RouteState | null {
   if (status) args.status = status;
   if (q.get('basis') === 'first_conversation') args.basis = 'first_conversation';
   const draft = q.get('draft'); if (draft) args.draft = draft; // مسودة محددة في شاشة الإصدار (Gemini 121)
+  // كشف حساب الأسرة شاشة مستقلة: #/billing/families/<familyId>/statement
+  if (page === 'billing' && segs[1] === 'families' && segs[2] && segs[3] === 'statement') {
+    try { return { page: 'billingStatement', familyId: decodeURIComponent(segs[2]), args }; } catch { return null; }
+  }
   let familyId: string | undefined;
   if (segs[1]) { try { familyId = decodeURIComponent(segs[1]); } catch { return null; } } // هاش مكسور الترميز (رابط اتقصّ في شات مثلًا) ← null مش URIError وشاشة بيضا (مراجعة UX: H2)
   return { page: page as Page, ...(familyId ? { familyId } : {}), args };
 }
 
 export function toHash(route: RouteState): string {
+  if (route.page === 'billingStatement' && route.familyId) {
+    const qs = new URLSearchParams();
+    if (route.args.tab) qs.set('tab', route.args.tab);
+    const s2 = qs.toString();
+    return '#/billing/families/' + encodeURIComponent(route.familyId) + '/statement' + (s2 ? '?' + s2 : '');
+  }
   let h = '#/' + route.page;
   if (route.familyId) h += '/' + encodeURIComponent(route.familyId);
   const q = new URLSearchParams();

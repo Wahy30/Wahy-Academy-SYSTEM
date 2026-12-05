@@ -39,6 +39,7 @@ import { Lessons } from '../modules/subscriptions/ui/Lessons';
 import { WeeklySummary } from '../modules/assistant/ui/WeeklySummary';
 import { AssistantChat } from '../modules/assistant/ui/AssistantChat';
 import { IssueInvoice } from '../modules/billing/ui/invoice/IssueInvoice';
+import { FamilyStatementScreen } from '../modules/billing/ui/FamilyStatementScreen';
 import { FinanceSettings } from '../modules/billing/ui/FinanceSettings';
 import { FxRateSettings } from '../modules/billing/ui/FxRateSettings';
 import { Corrections } from '../modules/billing/ui/Corrections';
@@ -63,7 +64,7 @@ const SystemHealth = lazy(() => import('../modules/reports/ui/SystemHealth').the
 
 /** فتح شاشة على قسم أو فلتر معين (من كروت لوحة المالك). */
 export type { PageArgs } from './hash-route';
-function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor, openInvoice, navigate, args = {} }: { page: Page; me: Me; refresh: () => void; familyId?: string; openFamily: (id: string) => void; openDraftEditor: (familyId: string, draftId?: string) => void; openInvoice: (id: string) => void; navigate: (page: Page, args?: PageArgs) => void; args?: PageArgs }) {
+function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor, openInvoice, openStatement, navigate, args = {} }: { page: Page; me: Me; refresh: () => void; familyId?: string; openFamily: (id: string) => void; openDraftEditor: (familyId: string, draftId?: string) => void; openInvoice: (id: string) => void; openStatement: (id: string) => void; navigate: (page: Page, args?: PageArgs) => void; args?: PageArgs }) {
   switch (page) {
     case 'launcher': return <AppLauncher sections={launcherSections(me)} onNavigate={(section) => { const key = LAUNCHER_SECTION[section.id]; if (key) { const t = resolveSectionTarget(me, me.user.id, sectionByKey(key)); navigate(t.page, t.args); } }} />;
     case 'home': return <Home me={me} onNavigate={navigate} />;
@@ -71,7 +72,7 @@ function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor,
     case 'decisionMetrics': return <><DecisionMetrics /><WeeklySummary /></>;
     case 'reports': return <Reports me={me} initialTab={args.tab} initialBasis={args.basis} />;
     case 'systemHealth': return <SystemHealth me={me} />;
-    case 'families': return <Families me={me} initialId={familyId} onOpenInvoice={openInvoice} />;
+    case 'families': return <Families me={me} initialId={familyId} onOpenInvoice={openInvoice} onOpenStatement={openStatement} />;
     case 'pipeline': return <Pipeline me={me} onOpenFamily={openFamily} />;
     case 'teachers': return <Teachers me={me} />;
     case 'trials': return <Trials me={me} />;
@@ -82,6 +83,7 @@ function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor,
     case 'broadcasts': return <Broadcasts me={me} />;
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     case 'billing': return <Billing me={me} initialInvoiceId={familyId} initialTab={args.tab} onOpenDraftEditor={openDraftEditor} onOpenInvoice={openInvoice} />;
+    case 'billingStatement': return <FamilyStatementScreen me={me} familyId={familyId} onOpenInvoice={openInvoice} onBack={() => navigate('billing')} />;
     case 'prices': return <Prices me={me} />;
     case 'financeSettings': return <FinanceSettings me={me} />;
     case 'ledgerReports': return <LedgerReports me={me} />;
@@ -133,6 +135,8 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
   const openFamily = (id: string) => { if (canOpenPage(me, 'families')) push({ page: 'families', familyId: id, args: {} }); };
   // R1: صفحة الفاتورة الصادرة بتيجي من الرابط (#/billing/<id>) — نفس مسار فتح الفاتورة من القايمة.
   const openInvoice = (id: string) => { if (canOpenPage(me, 'billing')) push({ page: 'billing', familyId: id, args: {} }); };
+  // كشف حساب الأسرة شاشة مستقلة (طلب أحمد 5 ديسمبر): رابط من القسم على البطاقة + لينك مباشر.
+  const openStatement = (id: string) => { if (canOpenPage(me, 'billingStatement')) push({ page: 'billingStatement', familyId: id, args: {} }); };
   const openDraftEditor = (id: string, draftId?: string) => { if (canOpenPage(me, 'issueInvoice')) push({ page: 'issueInvoice', familyId: id, args: draftId ? { draft: draftId } : {} }); }; // «تعديل المسودة» من قائمة الفواتير (طلب أحمد 2:20 ص) — بمُعرّف المسودة نفسه (Gemini 121)
   const openWip = (slug: string) => push({ page: 'wip', familyId: slug, args: {} }); // بند «قيد التنفيذ»: #/wip/<slug>
   useEffect(() => { // Back/Forward ولينك اتلزق في نفس التاب: المتصفح بيغير الهاش والشل بيتبعه — مفيش خروج ولا شاشة دخول في النص
@@ -161,7 +165,7 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
     <div className={page === 'launcher' ? 'content launcher-outlet' : 'content'}>
       {page === 'launcher' && unknownLink && <p role="alert" className="shell-route-notice">الرابط اللي اتفتح مش معروف. اتنقلت لصفحة الأقسام — اختار القسم من تحت.</p>}
       <PanelHost page={page} args={args} familyId={familyId} onNavigate={go} me={me}>
-        <main>{(page === 'wip' ? !!wipOwner(familyId) && canOpenPage(me, wipOwner(familyId)!.section.home) : canOpenPage(me, page)) ? <Suspense fallback={<p role="status">جاري التحميل…</p>}><PageContent key={accessKey(me) + ':' + page + ':' + (familyId ?? '') + ':' + JSON.stringify(args)} page={page} args={args} me={me} refresh={refresh} familyId={familyId} openFamily={openFamily} openDraftEditor={openDraftEditor} openInvoice={openInvoice} navigate={go} /></Suspense> : <p role="alert">الصفحة مش متاحة لحسابك. لو محتاجها كلّم المالك أو المحاسب المسؤول.</p>}</main>
+        <main>{(page === 'wip' ? !!wipOwner(familyId) && canOpenPage(me, wipOwner(familyId)!.section.home) : canOpenPage(me, page)) ? <Suspense fallback={<p role="status">جاري التحميل…</p>}><PageContent key={accessKey(me) + ':' + page + ':' + (familyId ?? '') + ':' + JSON.stringify(args)} page={page} args={args} me={me} refresh={refresh} familyId={familyId} openFamily={openFamily} openDraftEditor={openDraftEditor} openInvoice={openInvoice} openStatement={openStatement} navigate={go} /></Suspense> : <p role="alert">الصفحة مش متاحة لحسابك. لو محتاجها كلّم المالك أو المحاسب المسؤول.</p>}</main>
       </PanelHost>
     </div>
     <AssistantChat page={pageLabel(page)} />

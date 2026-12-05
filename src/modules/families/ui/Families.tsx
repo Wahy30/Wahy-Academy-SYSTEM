@@ -72,7 +72,7 @@ function CreateFamily({me,labels,onOpen,onBack}:{me:Me;labels:FamilyLabels;onOpe
     {mutation.uncertain&&<button type="button" onClick={onBack}>رجوع للمراجعة</button>}
   </>;
 }
-export function Families({me,initialId,onOpenInvoice}:{me:Me;initialId?:string;onOpenInvoice?:(invoiceId:string)=>void}){
+export function Families({me,initialId,onOpenInvoice,onOpenStatement}:{me:Me;initialId?:string;onOpenInvoice?:(invoiceId:string)=>void;onOpenStatement?:(familyId:string)=>void}){
   const [view,setView]=useState<{kind:'list'|'create'|'lost'}|{kind:'detail';id:string}>(initialId?{kind:'detail',id:initialId}:{kind:'list'});
   const labels=useResource(readFamilies(me)?'families-labels':null,familyLabels,LABELS_STALE_MS);
   const allowed=writeFamilies(me)&&seePhones(me), labelData=labels.resource.status==='ready'?labels.resource.data:null;
@@ -85,6 +85,6 @@ export function Families({me,initialId,onOpenInvoice}:{me:Me;initialId?:string;o
     {readFamilies(me)&&view.kind==='list'&&labels.resource.status!=='error'&&<FamilyList me={me} labels={labelData} onOpen={open} onCreate={()=>setView({kind:'create'})} onImport={()=>window.location.assign('#/imports')}/>}
     {readFamilies(me)&&view.kind==='lost'&&labels.resource.status!=='error'&&<LostFamilies me={me} labels={labelData} onOpen={open}/>}
     {!labelData&&labels.resource.status==='loading'&&view.kind!=='list'&&view.kind!=='lost'&&<LoadingState/>}
-    {labelData&&(view.kind==='detail'?<FamilyDetail key={view.id} me={me} id={view.id} labels={labelData} onBack={back} onOpenInvoice={onOpenInvoice}/>:view.kind==='create'&&allowed?<CreateFamily me={me} labels={labelData} onOpen={open} onBack={back}/>:null)}
+    {labelData&&(view.kind==='detail'?<FamilyDetail key={view.id} me={me} id={view.id} labels={labelData} onBack={back} onOpenInvoice={onOpenInvoice} onOpenStatement={onOpenStatement}/>:view.kind==='create'&&allowed?<CreateFamily me={me} labels={labelData} onOpen={open} onBack={back}/>:null)}
   </section>;
 }

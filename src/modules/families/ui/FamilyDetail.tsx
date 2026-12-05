@@ -18,7 +18,7 @@ import { recordPanel, useToolbar } from '../../../web/shell/ControlPanel';
 import { ChatterAside } from '../../chatter/ui/ChatterAside';
 import { changeFamily, editFamily, getFamily, readFamilies, seePhones, versioned, PRIORITY_LABELS, type Change, type FamilyLabels } from './client';
 
-export function FamilyDetail({me,id,labels,onBack,onOpenInvoice}:{me:Me;id:string;labels:FamilyLabels;onBack:()=>void;onOpenInvoice?:(invoiceId:string)=>void}){
+export function FamilyDetail({me,id,labels,onBack,onOpenInvoice,onOpenStatement}:{me:Me;id:string;labels:FamilyLabels;onBack:()=>void;onOpenInvoice?:(invoiceId:string)=>void;onOpenStatement?:(familyId:string)=>void}){
   const {resource,reload}=useResource(readFamilies(me)?id:null,s=>getFamily(me,id,s));
   // شريط التحكم على بطاقة الأسرة: المسار «الأسر › اسم الأسرة»، والمبدّل بيبدأ على «نموذج» و«قائمة» بترجّع للقايمة.
   // التسمية اسم الأسرة الحقيقي (والأسرة من غير اسم بتتسمى «أسرة بدون اسم» زي باقي الشاشات).
@@ -57,7 +57,7 @@ export function FamilyDetail({me,id,labels,onBack,onOpenInvoice}:{me:Me;id:strin
     })()}
     {/* أداء (بند 2، 5 ديسمبر): كشف الحساب بيبدأ طلبه بالتوازي مع قراءة بطاقة الأسرة — مش مستني البطاقة،
         لأن اللي محتاجه هو معرّف الأسرة اللي في المسار أصلًا. قبل كده كان تسلسل: بطاقة (≈310ms) ثم كشف (≈590ms). */}
-    <FamilyStatement me={me} familyId={id} onOpenInvoice={onOpenInvoice}/>
+    <FamilyStatement me={me} familyId={id} onOpenInvoice={onOpenInvoice} onOpenFull={onOpenStatement?()=>onOpenStatement(id):undefined}/>
     {resource.status==='ready'&&(()=>{const {family:f,contacts,children,qualification_answers,objections}=resource.data,phones=seePhones(me),writable=editFamily(me,f)&&phones,busy=mutation.pending||mutation.uncertain;
       return <>
       <FamilyPaymentRequest me={me} family={f}/>

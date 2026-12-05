@@ -13,9 +13,14 @@ const dmy = (isoDate: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(is
 const toIso = (text: string) => { const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(text.trim()); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; };
 function DateField({ label, value, onChange }: { label: string; value: string; onChange: (isoDate: string) => void }) {
   const [text, setText] = useState(dmy(value));
+  const typed = text.trim().length > 0, bad = typed && !toIso(text);
   return <label>{label}<input dir="ltr" inputMode="numeric" placeholder="dd/mm/yyyy" pattern="\d{2}/\d{2}/\d{4}" aria-label={label} value={text}
+    aria-describedby={undefined}
     onChange={(e) => { const v = e.target.value; setText(v); const i = toIso(v); if (i) onChange(i); }}
-    onBlur={() => { if (!toIso(text)) setText(dmy(value)); }} /></label>;
+    onBlur={() => { if (!toIso(text)) setText(dmy(value)); }} />
+    {/* QA 5 ديسمبر: المستخدم كتب 2026-12-05 والزرار فضل مقفول من غير سبب — الصيغة لازم تتقال صريحة */}
+    <span className="hint">{bad ? 'الصيغة مش مفهومة. اكتب التاريخ يوم/شهر/سنة زي 05/12/2026.' : 'يوم/شهر/سنة — مثال 05/12/2026'}</span>
+  </label>;
 }
 
 interface Cash { account_id: string; code: string; number?: string | null; label: string }
@@ -49,6 +54,8 @@ export function LedgerTreasury({ me }: { me: Me }) {
   const name = (id: string) => accounts.resource.status === 'ready' ? (() => { const a = accounts.resource.data.accounts.find((x) => x.account_id === id); return a ? (a.number ? a.number + ' ' + a.label : a.label) : id; })() : id;
   // تحويل العملة مايخرجش من حساب «تحت التحصيل لدى البوابات» (عيب 1030)
   const convertible = (a: Cash[]) => a.filter((x) => x.code !== 'gateway');
+  // اللي ناقص في نموذج التحويل — بيتعرض تحت الزرار بدل ما يقف ساكت
+  const tMissing = [!tFrom && 'الحساب اللي هيتحوّل منه', !tTo && 'الحساب اللي هيستلم', !(typeof t === 'number' && t > 0) && 'المبلغ', !tDay && 'التاريخ'].filter((x): x is string => !!x);
   const opts = (a: Cash[]) => <>{<option value="">اختار</option>}{a.map((x) => <option key={x.account_id} value={x.account_id}>{x.number ? x.number + ' ' + x.label : x.label}</option>)}</>;
   return <section className="billing-screen">
     <div className="screen-heading"><div><h2>الأرصدة والتحويلات</h2><p className="billing-intro">رصيد أول المدة، التحويل بين حسابين، ورسوم البوابة على الدفعة. كل عملة لوحدها (جنيه ودولار مش بيتجمعوا).</p></div></div>
@@ -77,6 +84,8 @@ export function LedgerTreasury({ me }: { me: Me }) {
           <DateField label="التاريخ" value={tDay} onChange={setTDay} />
         </div>
         {tFrom !== '' && tFrom === tTo && <p role="alert" className="billing-notice">اختار حسابين مختلفين.</p>}
+        {/* الزرار المقفول لازم يقول ناقص إيه (قاعدة أحمد: الإجراء غير الجاهز يظهر بسبب ظاهر) */}
+        {(tMissing.length > 0 || busy) && <p className="hint" role="status">{busy ? 'بيتسجل…' : 'الزرار هيتفتح لما تكمّل: ' + tMissing.join('، ') + '.'}</p>}
         <button type="button" disabled={busy || !tFrom || !tTo || tFrom === tTo || t === null || t <= 0 || !tDay} onClick={() => void run(async () => { await api('POST', '/billing/ledger/transfers', { transfer_id: tId.current, from_account_id: tFrom, to_account_id: tTo, currency: tCur, amount: t, posting_date: tDay }); tId.current = ulidLike(); setTAmt(''); }, 'اتسجّل التحويل.')}>تحويل</button>
       </section>
       <section className="billing-panel" aria-label="تحويل عملة">

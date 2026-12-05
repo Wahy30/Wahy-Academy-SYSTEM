@@ -50,3 +50,20 @@ describe('family statement',()=>{
     expect(transport).not.toHaveBeenCalled();
   });
 });
+
+// QA (جيميناي 5 ديسمبر): 5 كروت إجماليات في grid بـ4 أعمدة = كارت لوحده وفراغ ميت. القاعدة: 5 أعمدة على 1280+، 3+2 تحتها، وكارت في السطر على الموبايل.
+it('كروت إجماليات الكشف: القاعدة تمنع كارت لوحده في صف', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync('src/modules/billing/ui/billing.css', 'utf8');
+  const style = document.createElement('style'); style.textContent = css; document.head.append(style);
+  try {
+    const rules = [...style.sheet!.cssRules] as CSSRule[];
+    const base = rules.find((r) => r.type === 1 && (r as CSSStyleRule).selectorText === '.family-statement-total .sales-details') as CSSStyleRule;
+    expect(base.style.getPropertyValue('grid-template-columns')).toBe('repeat(3, minmax(0, 1fr))');
+    const wide = rules.find((r) => r.type === 4 && (r as CSSMediaRule).conditionText.includes('min-width: 1280px')) as CSSMediaRule;
+    expect(wide).toBeDefined();
+    expect([...wide.cssRules].some((r) => r.cssText.includes('.family-statement-total .sales-details') && r.cssText.includes('repeat(5, minmax(0, 1fr))'))).toBe(true);
+    const narrow = rules.find((r) => r.type === 4 && (r as CSSMediaRule).conditionText.includes('max-width: 560px')) as CSSMediaRule;
+    expect([...narrow.cssRules].some((r) => r.cssText.includes('.family-statement-total .sales-details') && r.cssText.includes('minmax(0, 1fr)'))).toBe(true);
+  } finally { style.remove(); }
+});

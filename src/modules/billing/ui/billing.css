@@ -289,3 +289,8 @@
   .billing-drafts-block .billing-note { display: block; max-width: 100%; white-space: normal; }
   .billing-drafts-block td button { white-space: normal; }
 }
+
+/* كشف حساب الأسرة: 5 كروت إجماليات — 5 أعمدة على 1280+، و3+2 تحتها، وكارت في السطر على الموبايل؛ عشان مفيش كارت لوحده ولا مساحة ميتة. */
+.family-statement-total .sales-details { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (min-width: 1280px) { .family-statement-total .sales-details { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .family-statement-total .sales-details { grid-template-columns: minmax(0, 1fr); } }

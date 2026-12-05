@@ -136,7 +136,7 @@ export function Users({ meId }: { meId: string }) {
           <p><strong>كود الاستعادة لـ {issuedCode.name} (بيظهر مرة واحدة بس، فانسخه وسلّمه للشخص نفسه دلوقتي):</strong></p>
           <p><code className="secret" dir="ltr">{issuedCode.code}</code> <button type="button" className="link" onClick={() => void navigator.clipboard?.writeText(issuedCode.code)}>نسخ</button></p>
           <p className="hint">صالح لحد {new Date(issuedCode.expires_at).toLocaleTimeString('ar-EG')}، وصاحبه بيختار كلمة سر جديدة بنفسه من شاشة الدخول، وكلمة سره القديمة بتموت أول ما يسترده. لو الحساب عليه تحقق بخطوتين هيطلب كود التطبيق كمان.</p>
-          <button type="button" className="link" onClick={() => setIssuedCode(null)}>تم، اخفِ الكود</button>
+          <button type="button" className="link" onClick={() => setIssuedCode(null)}>تمام، اخفي الكود</button>
         </div>
       )}
       {needsReload && <button type="button" disabled={patching} onClick={() => void reloadAfterConflict()}>تحديث البيانات</button>}
@@ -180,7 +180,7 @@ export function Users({ meId }: { meId: string }) {
                   </>
                 )}
               </td>
-              <td>{u.totp_enabled ? 'مفعّل' : u.mfa_required ? 'مطلوب أول دخول' : 'غير مفعّل'}</td>
+              <td>{u.totp_enabled ? 'مفعّل' : u.mfa_required ? 'مطلوب أول دخول' : 'مش مفعّل'}</td>
               <td className="cell-nowrap">
                 <StatusBadge>{u.active ? 'نشط' : 'موقوف'}</StatusBadge>{' '}
                 <button type="button" className="link" disabled={u.id === meId || patching || needsReload} {...reasonAttrs(u.id === meId ? 'مش ممكن تغيّر حالة حسابك بنفسك.' : patching || needsReload ? 'فيه تحديث شغال، استنى لما يخلص.' : null, 'user-toggle-' + u.id)} onClick={() => void patch(u, { active: !u.active })}>
@@ -193,7 +193,7 @@ export function Users({ meId }: { meId: string }) {
                   <summary aria-label={`إجراءات ${u.name}`}>⋯</summary>
                   <div className="row-menu-panel">
                     <button type="button" className="link" onClick={() => resetPw(u)}>كود استعادة</button>
-                    {u.totp_enabled && <button type="button" className="link" onClick={() => reset2fa(u)}>مسح التحقق بخطوتين</button>}
+                    {u.totp_enabled && <button type="button" className="link" onClick={() => reset2fa(u)}>إلغاء التحقق بخطوتين</button>}
                   </div>
                 </details>
               </td>

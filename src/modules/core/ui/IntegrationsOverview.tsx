@@ -16,11 +16,11 @@ const when = (v: unknown) => { const s = str(v); return s ? formatInstant(s) : n
 export const HEALTH: Record<IntegrationKey, (d: unknown) => Health> = {
   respondio: (d) => {
     if (!has(d, 'configured')) return unknown();
-    if (d.key_available === false) return { tone: 'error', label: 'مفتاح التشفير مش متاح على النظام' };
+    if (d.key_available === false) return { tone: 'error', label: 'مفتاح التشفير مش متاح على السيستم' };
     if (!d.configured) return { tone: 'off', label: 'مش مربوط' };
     if (d.test_status === 'failed') return { tone: 'error', label: 'مش قادر أتصل', detail: when(d.tested_at) ?? undefined };
     if (d.test_status === 'testing') return { tone: 'warn', label: 'جاري الاختبار' };
-    if (d.test_status !== 'connected') return { tone: 'warn', label: 'محفوظ، لسه متختبرش' };
+    if (d.test_status !== 'connected') return { tone: 'warn', label: 'محفوظ، لسه ما اتختبرش' };
     const rejected = str(d.last_webhook_rejected_at), last = str(d.last_webhook_at);
     if (rejected && (!last || rejected > last)) return { tone: 'error', label: 'آخر إشعار تلقائي اترفض', detail: when(rejected) ?? undefined };
     return { tone: 'ok', label: d.sending_enabled ? 'شغال · الإرسال متفعل' : 'شغال · الإرسال مقفول', detail: last ? 'آخر رسالة داخلة ' + when(last) : 'لسه مفيش رسايل داخلة' };
@@ -29,16 +29,16 @@ export const HEALTH: Record<IntegrationKey, (d: unknown) => Health> = {
     if (!has(d, 'connection_status')) return unknown();
     const s = d.connection_status;
     if (s === 'connected') return { tone: 'ok', label: 'الاتصال اتختبر', detail: d.pull_status === 'failed' ? 'آخر سحب للصرف فشل' : undefined };
-    if (s === 'failed' || s === 'key_unavailable') return { tone: 'error', label: s === 'failed' ? 'مش قادر أتصل' : 'مفتاح التشفير مش متاح على النظام' };
+    if (s === 'failed' || s === 'key_unavailable') return { tone: 'error', label: s === 'failed' ? 'مش قادر أتصل' : 'مفتاح التشفير مش متاح على السيستم' };
     if (s === 'not_configured') return { tone: 'off', label: 'مش مربوط' };
-    return { tone: 'warn', label: s === 'testing' ? 'جاري الاختبار' : s === 'deployment_pending' ? 'مستني تفعيل السحب عند النشر' : 'محفوظ، لسه متختبرش' };
+    return { tone: 'warn', label: s === 'testing' ? 'جاري الاختبار' : s === 'deployment_pending' ? 'مستني تفعيل السحب عند النشر' : 'محفوظ، لسه ما اتختبرش' };
   },
   metaCapi: (d) => {
     if (!has(d, 'configured')) return unknown();
-    if (d.key_available === false) return { tone: 'error', label: 'مفتاح التشفير مش متاح على النظام' };
+    if (d.key_available === false) return { tone: 'error', label: 'مفتاح التشفير مش متاح على السيستم' };
     if (!d.configured) return { tone: 'off', label: 'مش مربوط' };
     if (d.test_status === 'failed') return { tone: 'error', label: 'مش قادر أتصل' };
-    if (d.test_status !== 'connected') return { tone: 'warn', label: d.test_status === 'testing' ? 'جاري الاختبار' : 'محفوظ، لسه متختبرش' };
+    if (d.test_status !== 'connected') return { tone: 'warn', label: d.test_status === 'testing' ? 'جاري الاختبار' : 'محفوظ، لسه ما اتختبرش' };
     const ev = has(d, 'events') && typeof d.events === 'object' && d.events ? (d.events as Record<string, unknown>) : {};
     const failed = typeof ev.failed === 'number' ? ev.failed : 0;
     if (failed > 0) return { tone: 'error', label: `${failed} حدث فشل في الإرسال لميتا` };
@@ -47,16 +47,16 @@ export const HEALTH: Record<IntegrationKey, (d: unknown) => Health> = {
   },
   paypal: (d) => {
     if (!has(d, 'configured')) return unknown();
-    if (d.key_available === false) return { tone: 'error', label: 'مفتاح التشفير مش متاح على النظام' };
+    if (d.key_available === false) return { tone: 'error', label: 'مفتاح التشفير مش متاح على السيستم' };
     if (!d.configured) return { tone: 'off', label: 'مش مربوط' };
     const mode = d.mode === 'live' ? 'حقيقي (Live)' : 'تجربة (Sandbox)';
     if (d.test_status === 'failed') return { tone: 'error', label: 'مش قادر أتصل', detail: mode };
-    if (d.test_status !== 'connected') return { tone: 'warn', label: 'محفوظ، لسه متختبرش', detail: mode };
+    if (d.test_status !== 'connected') return { tone: 'warn', label: 'محفوظ، لسه ما اتختبرش', detail: mode };
     return { tone: d.enabled ? 'ok' : 'warn', label: d.enabled ? 'شغال' : 'متصل ومش متفعل', detail: mode };
   },
   gmail: (d) => {
     if (!has(d, 'linked')) return unknown();
-    if (d.key_available === false) return { tone: 'error', label: 'مفتاح التشفير مش متاح على النظام' };
+    if (d.key_available === false) return { tone: 'error', label: 'مفتاح التشفير مش متاح على السيستم' };
     if (str(d.error)) return { tone: 'error', label: 'الربط محتاج يتعمل تاني' };
     if (d.linking) return { tone: 'warn', label: 'بنكمل الربط…' };
     if (!d.linked) return { tone: 'off', label: d.client_saved ? 'مفتاح التطبيق محفوظ · لسه مش مربوط' : 'مش مربوط' };
@@ -77,10 +77,10 @@ export const HEALTH: Record<IntegrationKey, (d: unknown) => Health> = {
 function unknown(): Health { return { tone: 'warn', label: 'الحالة مش متاحة' }; }
 
 export const INTEGRATIONS: { key: IntegrationKey; name: string; purpose: string; path: string }[] = [
-  { key: 'respondio', name: 'respond.io', purpose: 'محرك المحادثات: الرسايل الداخلة بتعمل كروت، والإرسال من خلاله.', path: '/conversations/connection' },
+  { key: 'respondio', name: 'respond.io', purpose: 'محرك المحادثات: الرسايل الداخلة بتعمل بطاقات للأسر، والإرسال من خلاله.', path: '/conversations/connection' },
   { key: 'metaSpend', name: 'صرف إعلانات ميتا', purpose: 'سحب صرف الحساب الدولاري يوميًا (قراءة بس).', path: '/meta/connection' },
   { key: 'metaCapi', name: 'ربط التحويلات مع ميتا والجماهير', purpose: 'بيبعت لميتا مين اتأهل وحضر ودفع فعلًا، مشفّر ومن غير بيانات الطفل.', path: '/meta/capi' },
-  { key: 'paypal', name: 'PayPal', purpose: 'رابطات دفع لفواتير الدولار. مفيش بيانات كارت بتعدي على السيستم.', path: '/paylinks/connection' },
+  { key: 'paypal', name: 'PayPal', purpose: 'روابط دفع لفواتير الدولار. مفيش بيانات بطاقة دفع بتعدي على السيستم.', path: '/paylinks/connection' },
   { key: 'gmail', name: 'Gmail', purpose: 'إرسال الإيميلات من حساب الأكاديمية (صلاحية إرسال بس).', path: '/email/connection' },
   { key: 'drive', name: 'Google Drive', purpose: 'نسخة احتياطية مشفرة فوق نسخ Cloudflare التلقائي.', path: '/settings/backup' },
 ];

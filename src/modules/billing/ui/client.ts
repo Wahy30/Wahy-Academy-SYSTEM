@@ -157,3 +157,18 @@ export async function returnToDraft(me:Me,id:string,reason:string):Promise<{invo
   if(!r||typeof r!=='object'||typeof r.draft_id!=='string'||!validId(r.draft_id))throw malformed();
   return r;
 }
+
+// كشف حساب الأسرة (طلب أحمد 5 ديسمبر 8:30 ص، المجموعة 1): قراءة واحدة لكل حركة الأسرة — الفواتير
+// والدفعات والإشعارات الدائنة والمرتجعات والإجماليات لكل عملة لوحدها.
+export interface StatementInvoice{id:string;reference:string|null;period_start:string;period_end:string;due_date:string;currency:Currency;total:number;status:string;cash:number;credit:number;allocated:number;remaining:number}
+export interface StatementPayment{id:string;reference:string|null;paid_at:string;amount:number;currency:Currency;kind:string;reversed:boolean}
+export interface StatementCreditNote{id:string;reference:string|null;invoice_reference:string|null;created_at:string;amount:number;currency:Currency;status:string;debt_reduction:number;credit_amount:number}
+export interface StatementRefund{id:string;payment_reference:string|null;created_at:string;amount:number;currency:Currency;reason_code:string}
+export interface StatementTotal{currency:Currency;invoiced:number;paid:number;credited:number;remaining:number}
+export interface FamilyStatement{family:{id:string;name:string|null;state:string};invoices:StatementInvoice[];payments:StatementPayment[];credit_notes:StatementCreditNote[];refunds:StatementRefund[];totals:StatementTotal[];truncated:boolean}
+export async function familyStatement(me:Me,familyId:string,signal:AbortSignal):Promise<FamilyStatement>{
+  if(!readBilling(me))throw denied();if(!validId(familyId))throw malformed();
+  const r=await api<FamilyStatement>('GET','/billing/families/'+encodeURIComponent(familyId)+'/statement',undefined,signal);
+  if(!r||typeof r!=='object'||!r.family||r.family.id!==familyId||!Array.isArray(r.invoices)||!Array.isArray(r.payments)||!Array.isArray(r.credit_notes)||!Array.isArray(r.refunds)||!Array.isArray(r.totals))throw malformed();
+  return r;
+}

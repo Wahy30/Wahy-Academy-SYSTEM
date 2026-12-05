@@ -36,6 +36,8 @@ export const def: ModuleDef = {
     { method:'GET', path:'/billing/invoices/:id/document', handler:'invoiceDocument', permission:'billing.read' },
     // صفحة الفاتورة (التصميم #18): قراءة واحدة للمستند والدفعات والإشعارات والأرصدة وأهلية الأفعال. قرار أحمد 1:40 ص.
     { method:'GET', path:'/billing/invoices/:id/page', handler:'invoicePage', permission:'billing.read' },
+    // كشف حساب الأسرة (أحمد 5 ديسمبر، المجموعة 1): شاشة كاملة لكل حركة الأسرة ورصيدها.
+    { method:'GET', path:'/billing/families/:id/statement', handler:'familyStatement', permission:'billing.read' },
     { method:'POST', path:'/billing/invoices/:id/notes', handler:'addInvoiceNote', permission:'billing.notes' },
     { method:'GET', path:'/billing/invoices/:id/credit', handler:'invoiceCredit', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/credit-notes', handler:'createCreditNoteRoute', permission:'billing.recordPayment' },

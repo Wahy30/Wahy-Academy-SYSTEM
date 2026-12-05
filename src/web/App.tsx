@@ -65,7 +65,7 @@ function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor,
     case 'decisionMetrics': return <><DecisionMetrics /><WeeklySummary /></>;
     case 'reports': return <Reports me={me} initialTab={args.tab} initialBasis={args.basis} />;
     case 'systemHealth': return <SystemHealth me={me} />;
-    case 'families': return <Families me={me} initialId={familyId} />;
+    case 'families': return <Families me={me} initialId={familyId} onOpenInvoice={openInvoice} />;
     case 'pipeline': return <Pipeline me={me} onOpenFamily={openFamily} />;
     case 'teachers': return <Teachers me={me} />;
     case 'trials': return <Trials me={me} />;

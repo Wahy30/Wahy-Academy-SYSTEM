@@ -72,7 +72,7 @@ function CreateFamily({me,labels,onOpen,onBack}:{me:Me;labels:FamilyLabels;onOpe
     {mutation.uncertain&&<button type="button" onClick={onBack}>رجوع للمراجعة</button>}
   </>;
 }
-export function Families({me,initialId}:{me:Me;initialId?:string}){
+export function Families({me,initialId,onOpenInvoice}:{me:Me;initialId?:string;onOpenInvoice?:(invoiceId:string)=>void}){
   const [view,setView]=useState<{kind:'list'|'create'|'lost'}|{kind:'detail';id:string}>(initialId?{kind:'detail',id:initialId}:{kind:'list'});
   const labels=useResource(readFamilies(me)?'families-labels':null,familyLabels,LABELS_STALE_MS);
   const allowed=writeFamilies(me)&&seePhones(me);
@@ -80,6 +80,6 @@ export function Families({me,initialId}:{me:Me;initialId?:string}){
   return <section><PageHeader title="الأسر والعملاء"><p className="hint">إدارة بيانات العملاء والمتابعة. المرحلة هنا محفوظة مؤقتًا وقد تتأخر دقايق؛ المرحلة الفعلية في لوحة المبيعات.</p></PageHeader>
     {(view.kind==='list'||view.kind==='lost')&&readFamilies(me)&&<div className="screen-actions"><button type="button" className="link" aria-pressed={view.kind==='list'} onClick={back}>كل الأسر</button><button type="button" className="link" aria-pressed={view.kind==='lost'} onClick={()=>setView({kind:'lost'})}>عملاء يحتاجون متابعة</button></div>}
     {labels.resource.status==='idle'&&<EmptyState message="الصفحة غير متاحة."/>}{labels.resource.status==='loading'&&<LoadingState/>}{labels.resource.status==='error'&&<ErrorState message={labels.resource.message} retry={labels.reload}/>}
-    {labels.resource.status==='ready'&&(view.kind==='detail'?<FamilyDetail key={view.id} me={me} id={view.id} labels={labels.resource.data} onBack={back}/>:view.kind==='create'&&allowed?<CreateFamily me={me} labels={labels.resource.data} onOpen={open} onBack={back}/>:view.kind==='lost'?<LostFamilies me={me} labels={labels.resource.data} onOpen={open}/>:<FamilyList me={me} labels={labels.resource.data} onOpen={open} onCreate={()=>setView({kind:'create'})} onImport={()=>window.location.assign('#/imports')}/>)}
+    {labels.resource.status==='ready'&&(view.kind==='detail'?<FamilyDetail key={view.id} me={me} id={view.id} labels={labels.resource.data} onBack={back} onOpenInvoice={onOpenInvoice}/>:view.kind==='create'&&allowed?<CreateFamily me={me} labels={labels.resource.data} onOpen={open} onBack={back}/>:view.kind==='lost'?<LostFamilies me={me} labels={labels.resource.data} onOpen={open}/>:<FamilyList me={me} labels={labels.resource.data} onOpen={open} onCreate={()=>setView({kind:'create'})} onImport={()=>window.location.assign('#/imports')}/>)}
   </section>;
 }

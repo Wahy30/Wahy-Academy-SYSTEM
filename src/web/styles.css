@@ -173,9 +173,6 @@ table > thead > tr::before { content: '#'; display: table-cell; width: 3rem; pad
 table > tbody > tr::before { content: counter(row); display: table-cell; width: 3rem; padding: .22rem .5rem; line-height: 1; color: var(--muted); font-size: .8rem; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; border-bottom: 1px solid var(--border); vertical-align: middle; }
 table > tbody > tr:last-child::before { border-bottom: 0; }
 table.no-number > thead > tr::before, table.no-number > tbody > tr::before { content: none; display: none; }
-/* الليست الموحّد بيرقّم بنفسه (عمود lv-num) — قاعدة الترقيم العامة كانت بتضيف عمود «#» تاني بالبسودو،
-   فيطلع عمودين ورقمين لكل صف (ملاحظة أحمد 5 ديسمبر على جدول المسودات والفواتير). */
-table.lv-table > thead > tr::before, table.lv-table > tbody > tr::before { content: none; display: none; }
 
 /* ---------- قوايم وكروت مرقمة (كانبان وصفوف) ---------- */
 .sales-column, .numbered-list { counter-reset: card; }
@@ -678,10 +675,8 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .lv-table .lv-check { width: 2.4rem; padding-inline-start: .5rem; }
 /* عمود «#» (طلب أحمد 5 ديسمبر): رقم الصف وبيتثبت مع الهيدر وقت السكرول الأفقي. */
 .lv-table .lv-num { width: 3.1rem; min-width: 3.1rem; text-align: end; font-variant-numeric: tabular-nums; color: var(--muted); background: var(--surface); }
-/* أحمد 5 ديسمبر: عمود «#» كان sticky بـinset-inline-start: 0 — في RTL بيلزق بحرف الشاشة مش بحرف الجدول،
-   فكروم كان بيرسمه مرتين: رقمين لكل صف وعمود فاضي على يمين الجدول. بقى عمود عادي في مكانه. */
-.lv-table thead th.lv-num { z-index: 4; inset-inline-start: auto; }
-.lv-table tbody td.lv-num { position: static; }
+.lv-table thead th.lv-num { z-index: 4; inset-inline-start: 0; }
+.lv-table tbody td.lv-num { position: sticky; inset-inline-start: 0; z-index: 1; }
 .lv-table tbody tr:hover td.lv-num { background: var(--brand-soft); }
 /* على الموبايل الجدول بيتحول كروت — رقم الصف بيفضل ظاهر أول الكارت (طلب أحمد 5 ديسمبر). */
 .lv-card-num { font-size: .72rem; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; margin-inline-end: .35rem; }

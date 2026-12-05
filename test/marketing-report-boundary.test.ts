@@ -53,7 +53,10 @@ it('marketing sees aggregate reports and native ad spend, never detailed revenue
   // مراجعة التوقعات (4 Dec 2026): أول مُصدِّر في النظام هو تصدير دفتر الحركات — صلاحية `export.full` لوحدها،
   // وبوابة قراءة الدفتر (gate X). التسويق ممنوع منه، وأي مُصدِّر جديد لازم مراجعة توقعات صريحة زي دي.
   const exporters=frt.routes.filter(({route})=>route.permission.startsWith('export.')||/(?:^|\/)exports?(?:\/|$)/.test(route.path));
-  expect(exporters.map(({route})=>`${route.method} ${route.path} ${route.permission}`)).toEqual(['GET /billing/ledger/reports/export export.full']);
+  // تصدير قايمة الفواتير (5 ديسمبر 2026) مُصدِّر تاني بنفس الصلاحية — مراجعة توقعات صريحة زي اللي فوق.
+  expect(exporters.map(({route})=>`${route.method} ${route.path} ${route.permission}`)).toEqual(['GET /billing/invoices/export export.full','GET /billing/ledger/reports/export export.full']);
+  const invoicesExportTry=await req('GET','/billing/invoices/export','marketing');
+  expect(invoicesExportTry.status).toBe(403);expect(invoicesExportTry.json.error.code).toBe('forbidden');
   const exportTry=await req('GET','/billing/ledger/reports/export?kind=trial_balance&currency=USD&period_start=2026-01-01&period_end=2026-02-01&format=csv','marketing');
   expect(exportTry.status).toBe(403);expect(exportTry.json.error.code).toBe('forbidden');
   expect(await snapshot()).toEqual(before);

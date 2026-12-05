@@ -1,0 +1,48 @@
+// تصدير قايمة الفواتير من السيرفر (عيب QA 5 ديسمبر 2026): الزرار كان بيصدّر الصفحة الظاهرة بس (80 من 92).
+// التصدير بيورّث شروط القايمة حرفيًا (نفس دالة list ونفس مفاتيح الفلتر)، وبيجيب كل المطابق من السيرفر
+// على دفعات keyset بحد أقصى 50 ألف صف، والملف CSV بـBOM وتاريخ ISO في الاسم.
+import type { RouteHandler } from '../../contracts/module';
+import { financeReadCtx, noQuery } from './finance-auth';
+import { list } from './service';
+import { toCsv, type Cell } from '../../shared/export-format';
+import { invalid } from './validation';
+
+const MAX_ROWS = 50000, PAGE = 100;
+const STATUS: Record<string, string> = { open: 'غير مسددة', partial: 'مسددة جزئيًا', paid: 'مسددة', void: 'ملغاة' };
+const NAME_STATE: Record<string, string> = { named: 'اسم مسجل عند الإصدار', backfilled: 'اسم مستعاد بعد الإصدار', erased: 'اسم ممسوح (أسرة محذوفة)', unnamed: 'بدون اسم', restricted: 'محجوب' };
+/** المبالغ أرقام في الملف (مش نصوص) عشان إكسل يجمعها؛ والفاضي «مش متاح» زي الشاشة. */
+const amount = (minor: number | null | undefined): Cell => (Number.isSafeInteger(minor) ? (minor as number) / 100 : 'مش متاح');
+
+interface ExportRow { reference: string | null; due_date: string | null; status: string; currency: string; total: number; remaining: number | null; family_name: string | null; family_name_state: string }
+
+export const exportInvoicesRoute: RouteHandler = async (c) => {
+  // بوابة التصدير (export.full، مالك ومدير) ثم سياق قراءة القايمة نفسه: list بيطلب billing.read حرفيًا.
+  const read = await financeReadCtx(c, 'X');
+  const ctx = { ...read, auth: { ...read.auth, permission: 'billing.read' as const } };
+  const q = noQuery(c, ['status', 'family_id', 'reference', 'review', 'q', 'format']);
+  const format = q.format?.[0] ?? 'csv';
+  if (format !== 'csv') return invalid('invalid export format');
+  // نفس مفاتيح الفلتر اللي القايمة بتقبلها — مفيش فلتر بيتحسب في المتصفح.
+  const base: Record<string, string[]> = {};
+  for (const k of ['status', 'family_id', 'reference', 'review', 'q']) { const v = q[k]; if (v) base[k] = v; }
+  const probe = await list(ctx, 'invoices', { ...base, limit: ['1'], count: ['1'] });
+  const total = probe.total ?? 0;
+  if (total > MAX_ROWS) return invalid('الملف أكبر من 50 ألف صف؛ ضيّق الفلتر');
+  const header = ['الأسرة', 'رقم الفاتورة', 'قيمة الفاتورة', 'الاستحقاق', 'حالة السداد', 'حالة الاسم', 'المتبقي'];
+  const rows: Cell[][] = [];
+  let cursor = '';
+  for (;;) {
+    const page = await list(ctx, 'invoices', { ...base, limit: [String(PAGE)], ...(cursor ? { cursor: [cursor] } : {}) }) as unknown as { rows: ExportRow[]; next_cursor: string | null };
+    for (const r of page.rows) {
+      rows.push([r.family_name ?? 'مش متاح', r.reference ?? 'مش متاح', amount(r.total), r.due_date ?? 'مش محدد', STATUS[r.status] ?? 'مش معروف', NAME_STATE[r.family_name_state] ?? 'مش معروف', amount(r.remaining)]);
+    }
+    if (!page.next_cursor || rows.length >= MAX_ROWS) break;
+    cursor = page.next_cursor;
+  }
+  const filename = 'فواتير-' + new Date().toISOString().slice(0, 10) + '.csv';
+  return new Response(toCsv(header, rows), { headers: {
+    'Content-Type': 'text/csv; charset=utf-8',
+    'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(filename),
+    'Cache-Control': 'no-store',
+  } });
+};

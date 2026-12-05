@@ -10,7 +10,7 @@ import { normalizeDigits } from '../../../shared/search';
 import { billingGaps, canRecord, canReturn, invoiceDrafts, invoices, validCurrency, validInvoiceReference, type DraftRow, type Invoice, type InvoiceStatus, type Page } from './client';
 import { listPageSize } from '../../../web/list/page-size';
 import { exportRowsFor, nameStateLabel } from './export-rows';
-import { csvFilename, downloadCsv, toCsv } from '../../../web/list/csv';
+import { csvFilename, downloadCsv, downloadServerFile, toCsv } from '../../../web/list/csv';
 import { moneyText } from './money';
 import { Badge, Money, RECORD_PAYMENT_NOTE, ReturnedVoidNote, SettlementBadge, UnavailableInline, noInvoiceReference } from './parts';
 
@@ -40,6 +40,7 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<SortState | null>({ key: 'due_date', dir: 'desc' });
   const [groupBy, setGroupBy] = useState('');
+  const [exportError, setExportError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [draftPage, setDraftPage] = useState(0);
   const defaultView = useDefaultView();
@@ -154,6 +155,7 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
     { key: 'remaining', label: 'المتبقي', value: (r: Row) => { if (r.kind === 'draft') return 'لسه ما اتحسبش'; const rem = billingGaps.remaining(r.inv); return rem === null ? 'مش متاح' : moneyText(rem, r.inv.currency); } },
   ];
 
+  const canExportFull = me.permissions.includes('export.full');
   const total = page?.total;
   // حجم واحد للصفحة على الشاشة (موبايل 25 / ديسكتوب 80) — الفواتير والمسودات بنفس الرقم.
   // المسودات بتترقّم بنفس الحجم بدل ما تتفتح كلها مرة واحدة (كانت بتطلع 1-80 جنب 1-25 في نفس الشاشة).
@@ -169,6 +171,7 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
     onFocusResults: () => results.current?.focus(),
     actions: <>
       {canRecord(me) ? <button type="button" className="primary-action" onClick={onNewPayment}>{text.recordPayment}</button> : <span className="billing-notice" role="note">{RECORD_PAYMENT_NOTE()}</span>}
+      {exportError && <span className="billing-notice" role="alert">{exportError}</span>}
       {canRequestPayment && onRequestPayment && <button type="button" className="billing-secondary" onClick={onRequestPayment}>{text.requestPayment}</button>}
       <button type="button" className="billing-secondary" onClick={invoicePage.reload}>{text.refreshList}</button>
     </>,
@@ -176,11 +179,20 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
     facets,
     export: {
       // لحد ما endpoint التصدير الكامل يتبني (بيلد ج)، النص بيقول إنه بيصدّر الظاهر بس — محدش يفتكره بيصدّر الكل.
-      label: text.exportVisible,
+      label: canExportFull ? 'تصدير CSV' : text.exportVisible,
       // التصدير بياخد نفس الصفوف اللي على الشاشة بعد الفلاتر: جدول الفواتير، أو صفحة المسودات لو الفلتر «مسودات».
       // مش الاتنين مع بعض — ده اللي طلّع 160 صف بدل 80 (عيب QA 5 ديسمبر).
       reason: exportRows.length ? null : text.exportEmpty,
-      onExport: () => downloadCsv(csvFilename('invoices'), toCsv(csvColumns, exportRows)),
+      // تصدير كامل من السيرفر (عيب QA 5 ديسمبر): كل المطابق للفلتر مش الصفحة الظاهرة. لو الحساب مش معاه
+      // صلاحية التصدير الكامل، بيرجع لتصدير الظاهر بنص صريح — مش بيسيب صفوف من غير ما يقول.
+      onExport: () => {
+        if (!canExportFull) { downloadCsv(csvFilename('invoices'), toCsv(csvColumns, exportRows)); return; }
+        const qs = new URLSearchParams();
+        if (status) qs.set('status', status);
+        if (reference) qs.set('reference', reference); else if (serverSearch) qs.set('q', serverSearch);
+        setExportError(null);
+        void downloadServerFile('/api/billing/invoices/export' + (qs.size ? '?' + qs.toString() : ''), csvFilename('invoices')).then(setExportError);
+      },
     },
     filters: <>
       {QUICK.filter(([key]) => key !== 'draft' || canRecord(me)).map(([key, label]) =>

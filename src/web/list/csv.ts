@@ -30,6 +30,26 @@ export function downloadCsv(filename: string, csv: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
+/** تنزيل ملف جاهز من السيرفر (تصدير كامل بكل المطابق للفلتر، مش الصفحة الظاهرة). */
+export async function downloadServerFile(url: string, fallbackName: string): Promise<string | null> {
+  try {
+    const res = await fetch(url, { headers: { accept: 'text/csv' } });
+    if (!res.ok) return res.status === 403 ? 'التصدير محتاج صلاحية «تصدير البيانات كاملة».' : 'التصدير ماقدرش يجهّز الملف، حاول تاني.';
+    const blob = await res.blob();
+    const name = /filename\*=UTF-8''([^;]+)/.exec(res.headers.get('content-disposition') ?? '');
+    const url2 = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url2;
+    a.download = name ? decodeURIComponent(name[1]!) : fallbackName;
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url2), 0);
+    return null;
+  } catch { return 'التصدير ماقدرش يجهّز الملف، حاول تاني.'; }
+}
+
 export const csvFilename = (base: string, at = new Date()): string => {
   const y = at.getFullYear(), m = String(at.getMonth() + 1).padStart(2, '0'), d = String(at.getDate()).padStart(2, '0');
   return `${base}-${y}-${m}-${d}.csv`;

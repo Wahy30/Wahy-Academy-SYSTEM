@@ -19,6 +19,8 @@ export const def: ModuleDef = {
     { method:'POST', path:'/billing/prices/:id/withdraw', handler:'withdrawPriceRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/prices/:id/confirm', handler:'confirmPriceRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/invoices', handler:'invoices', permission:'billing.read' },
+    // تصدير قايمة الفواتير من السيرفر (عيب QA 5 ديسمبر): كل المطابق للفلتر، بصلاحية تصدير لوحدها.
+    { method:'GET', path:'/billing/invoices/export', handler:'exportInvoicesRoute', permission:'export.full' },
     { method:'GET', path:'/billing/payments', handler:'payments', permission:'billing.read' },
     // Ahmed 29 Nov 2026: overdue, reversal and refund screens (gate C re-checks owner/admin with the full finance grant set).
     { method:'GET', path:'/billing/overdue', handler:'overdueList', permission:'billing.recordPayment' },

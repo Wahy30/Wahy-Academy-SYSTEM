@@ -145,7 +145,7 @@ it('D17 refuses booking for opted-out lost and anonymized families, without a tr
   await lost(s.f);await lost(g.f);
   expect((await req('POST','/families/'+s.f+'/opt-out','admin',{opt_out:true,expected_updated_at:(await fresh(s.f)).updated_at})).status).toBe(200);
   expect((await req('POST','/families/'+g.f+'/anonymize','admin',{reason:'erasure_request',expected_updated_at:(await fresh(g.f)).updated_at})).status).toBe(200);
-  for(const x of [s,g])expect(await book(x.child,t)).toMatchObject({status:409,json:{error:{code:'conflict',message:'لا يمكن حجز تجربة لهذه الأسرة'}}});
+  for(const x of [s,g])expect(await book(x.child,t)).toMatchObject({status:409,json:{error:{code:'conflict',message:'مينفعش تحجز تجربة للأسرة دي لأن بياناتها اتخفت أو طلبت توقف التواصل معاها. كلّم المالك لو لازم تحجز.'}}});
   expect(await n('SELECT COUNT(*) AS n FROM trials')).toBe(0);expect(await followups(s.f)).toBe(0);expect(await followups(g.f)).toBe(0);
 });
 it('D17 reopens an eligible lost family and reuses an existing open followup',async()=>{

@@ -1,5 +1,5 @@
 import { beforeAll,expect,it } from 'vitest';
-import { monthDayCoverage,dayCoverageBasis } from '../src/modules/reports/spend-coverage';
+import { monthDayCoverage,monthDayCoverageBatch,dayCoverageBasis } from '../src/modules/reports/spend-coverage';
 import { acquisitionQuery } from '../src/modules/reports/acquisition';
 import { env,resetFamilies,stmt,run,rows,ulid } from './support/accounting-review-2';
 import { req } from './support/families-harness';
@@ -71,8 +71,18 @@ it.sequential('stored hierarchy corruption still conflicts even when every day i
   expect(await monthDayCoverage(env.DB,'usd','2026-03',now)).toMatchObject({day_coverage_complete:true});
   // The legacy insert trigger blocks overlap on insert; model inconsistent stored data via UPDATE.
   await run("UPDATE ad_spend_daily SET campaign_id='' WHERE date='2026-03-01' AND account='usd' AND campaign_id='102'");
-  const error={code:'conflict',message:'مصدر الإنفاق غير صالح'};
+  const error={code:'conflict',message:'مصدر الصرف مش صالح. اختار مصدر من القائمة.'};
   await expect(monthDayCoverage(env.DB,'usd','2026-03',now)).rejects.toMatchObject(error);
   await expect(report('2026-03-01','2026-04-01')).rejects.toMatchObject(error);
   const r=await req('GET','/reports/acquisition?from=2026-03-01&to=2026-04-01','owner');expect(r.status).toBe(409);expect(r.json.error).toEqual(error);
 },120000);
+
+// أداء 4 Dec 2026: نسخة الـbatch لازم تطلع نفس نتيجة النسخة الفردية بالحرف، للعملتين، وبنفس حراسة الإنفاق غير الصالح.
+it.sequential('monthDayCoverageBatch gives the same coverage as the single-account read',async()=>{
+  await fill('2026-09',5,'usd',7,1,1);
+  await fill('2026-09',3,'egp',9,2,1);
+  const single={usd:await monthDayCoverage(env.DB,'usd','2026-09',now),egp:await monthDayCoverage(env.DB,'egp','2026-09',now)};
+  const batched=await monthDayCoverageBatch(env.DB,['usd','egp'],'2026-09',now);
+  expect(batched).toEqual(single);
+  await expect(monthDayCoverageBatch(env.DB,[],'2026-09',now)).rejects.toMatchObject({code:'validation'});
+});

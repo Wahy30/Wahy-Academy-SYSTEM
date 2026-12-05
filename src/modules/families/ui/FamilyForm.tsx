@@ -78,7 +78,7 @@ export function FamilyForm({ me, labels, original, busy, onSave, onCancel }: { m
   function submit(e: FormEvent) { e.preventDefault(); if(busy)return; if(issues.length){setInvalid(true);const first=issues[0]!.field;document.getElementById(first==='contacts'?'family-phone-0':'family-'+first)?.focus();return;} const body=buildFamilyBody(me,draft,labels,people,original); if(!body){setInvalid(true);return;} onSave(body); }
   return <form className="card sales-form" onSubmit={submit} autoComplete="off" noValidate>
     <h3>{original?'تعديل بيانات الأسرة':'إضافة أسرة'}</h3>
-    {invalid&&<ErrorState message={issues.length?'في خانات لازم تتملى قبل الحفظ: '+issues.map(i=>i.label).join('، ')+'.':'في بيانات مش مقبولة. راجع الخانات وجرّب تاني.'}/>}
+    {invalid&&<ErrorState message={issues.length?'فيه خانات لازم تتملى قبل الحفظ: '+issues.map(i=>i.label).join('، ')+'.':'فيه بيانات مش مقبولة. راجع الخانات وجرّب تاني.'}/>}
     <fieldset disabled={busy}><div className="sales-fields">
       <label>اسم ولي الأمر<input id="family-parent_name" required={!original||original.parent_name!==null||draft.parent_name!==''} maxLength={120} aria-invalid={messageFor('parent_name')?true:undefined} value={draft.parent_name} onChange={e=>change('parent_name',e.target.value)}/>{messageFor('parent_name')&&<span className="field-error">{messageFor('parent_name')}</span>}</label>
       <label>البريد الإلكتروني<input type="email" dir="ltr" maxLength={200} value={draft.email} onChange={e=>change('email',e.target.value)}/></label>
@@ -97,11 +97,11 @@ export function FamilyForm({ me, labels, original, busy, onSave, onCancel }: { m
       <label className="sales-wide">ملاحظات<textarea maxLength={2000} value={draft.notes} onChange={e=>change('notes',e.target.value)}/></label>
     </div>
     {staff.resource.status==='loading'&&<LoadingState/>}{staff.resource.status==='error'&&<ErrorState message={staff.resource.message} retry={staff.reload}/>}
-    {!canLoadStaff(me)&&<p className="hint">الإسناد لحسابك أو الاحتفاظ بالمسؤول الحالي فقط.</p>}
+    {!canLoadStaff(me)&&<p className="hint">تقدر تسند الأسرة لحسابك أو تسيب المسؤول الحالي بس.</p>}
     {!original&&<section><h4>أرقام التواصل</h4>{draft.contacts.map((c,i)=><div className="sales-fields sales-contact" key={i}>
       <label>رقم التواصل {i+1}<input id={'family-phone-'+i} required type="tel" dir="ltr" aria-invalid={messageFor('contacts')?true:undefined} value={c.phone} onChange={e=>updatePhone(i,{phone:e.target.value})}/>{i===0&&messageFor('contacts')&&<span className="field-error">{messageFor('contacts')}</span>}</label>
       <label>العلاقة<select value={c.relation} onChange={e=>updatePhone(i,{relation:e.target.value})}>{RELATIONS.map(r=><option key={r} value={r}>{RELATION_LABELS[r]}</option>)}</select></label>
-      <label>واتساب<select value={c.has_whatsapp} onChange={e=>updatePhone(i,{has_whatsapp:e.target.value==='yes'?'yes':e.target.value==='no'?'no':''})}><option value="">غير معروف</option><option value="yes">نعم</option><option value="no">لا</option></select></label>
+      <label>واتساب<select value={c.has_whatsapp} onChange={e=>updatePhone(i,{has_whatsapp:e.target.value==='yes'?'yes':e.target.value==='no'?'no':''})}><option value="">مش معروف</option><option value="yes">نعم</option><option value="no">لا</option></select></label>
       <label className="sales-check"><input type="radio" name="primary-contact" checked={draft.primary===i} onChange={()=>change('primary',i)}/>رقم أساسي</label>
       {draft.contacts.length>1&&<button type="button" className="link" onClick={()=>removePhone(i)}>حذف الرقم من النموذج</button>}</div>)}
       {draft.contacts.length<5&&<button type="button" className="link" onClick={()=>change('contacts',[...draft.contacts,blankPhone()])}>إضافة رقم آخر</button>}</section>}

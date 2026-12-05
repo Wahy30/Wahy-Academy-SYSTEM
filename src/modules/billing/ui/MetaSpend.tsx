@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { META_SPEND_MAX_DAYS, validMetaSpendPeriod, type MetaConnectionStatus, type MetaSpendPeriod } from '../../../contracts/meta-connection';
 import { api } from '../../../web/api';
-import { ErrorState, LoadingState } from '../../../web/components';
+import { ErrorState, LoadingState, ltrIsolate } from '../../../web/components';
 import { formatDate } from '../../../web/format';
 import { useMutation } from '../../../web/useMutation';
 import { useResource } from '../../../web/useResource';
@@ -43,10 +43,10 @@ function MetaPeriodReport({connected}: {connected: boolean}) {
     {invalid && <p role="alert">اختار فترة صحيحة بحد أقصى {META_SPEND_MAX_DAYS} يوم.</p>}
     {report.resource.status === 'error' && (report.resource.code === 'validation'
       ? <p role="alert">راجع التواريخ. نهاية الفترة لازم تكون في يوم الحساب الحالي أو قبله.</p>
-      : <ErrorState message="تعذر جلب تقرير الفترة من Meta." retry={report.reload}/>)}
+      : <ErrorState message="تقرير الفترة ما وصلش من Meta. راجع حالة ربط Meta في الإعدادات وجرّب تاني." retry={report.reload}/>)}
     {data && <>
       <div className="expense-total" role="status">
-        <span>{formatDate(data.from, '') && formatDate(data.to, '') ? <>الإنفاق المتاح من {formatDate(data.from)} إلى {formatDate(data.to)}</> : 'الإنفاق المتاح'}</span>
+        <span>{formatDate(data.from, '') && formatDate(data.to, '') ? <>الإنفاق المتاح من {ltrIsolate(formatDate(data.from))} إلى {ltrIsolate(formatDate(data.to))}</> : 'الإنفاق المتاح'}</span>
         {data.total_minor === null ? <span>Meta ما رجّعتش أرقام صرف للفترة دي.</span> :
           <Money amount={data.total_minor} currency="USD"/>}
       </div>
@@ -54,9 +54,9 @@ function MetaPeriodReport({connected}: {connected: boolean}) {
         اخترت {formatDate(data.requested_to)}. حساب Meta لسه في يوم {formatDate(data.to)}، فالتقرير لحد اليوم ده.
       </p>}
       {data.to === data.account_today && <p className="hint">الفترة تشمل اليوم الجاري. رقمه تقديري وقابل للتحديث.</p>}
-      {data.days.some(day => day.spend === null) && <p className="hint">الأيام اللي Meta ما رجّعتش لها بيانات تظهر «غير متاح».</p>}
+      {data.days.some(day => day.spend === null) && <p className="hint">الأيام اللي Meta ما رجّعتش لها بيانات تظهر «مش متاح».</p>}
       <dl className="expense-values">{data.days.map(day =>
-        <div key={day.date}><dt>{formatDate(day.date)}</dt><dd>{day.spend === null ? 'غير متاح' :
+        <div key={day.date}><dt>{formatDate(day.date)}</dt><dd>{day.spend === null ? 'مش متاح' :
           <Money amount={day.spend} currency="USD"/>}</dd></div>
       )}</dl>
     </>}
@@ -84,7 +84,7 @@ export function MetaSpend() {
     {sync.resource.status === 'loading' && <LoadingState/>}
     {sync.resource.status === 'error' && <ErrorState message={sync.resource.message} retry={sync.reload}/>}
     {data && <>
-      {!enabled && <p>السحب غير متاح حاليًا. راجع حالة ربط Meta في الإعدادات.</p>}
+      {!enabled && <p>السحب مش متاح حاليًا. راجع حالة ربط Meta في الإعدادات.</p>}
       <div className="screen-actions">
         <button type="button" className="primary-action" disabled={!enabled || snapshot.resource.status === 'loading'}
           onClick={() => setRequest(value => value + 1)}>
@@ -93,10 +93,10 @@ export function MetaSpend() {
         <button type="button" className="billing-secondary" onClick={sync.reload}>تحديث السجل اليومي</button>
       </div>
       <p className="hint">صرف اليوم الجاري تقديري حسب أحدث أرقام متاحة من Meta وقد يتأخر تحديثه. يظهر هنا لحين إغلاق اليوم.</p>
-      {snapshot.resource.status === 'error' && <ErrorState message="تعذر جلب صرف اليوم الجاري من Meta." retry={snapshot.reload}/>}
+      {snapshot.resource.status === 'error' && <ErrorState message="صرف النهارده ما وصلش من Meta. راجع حالة ربط Meta في الإعدادات وجرّب بعد شوية." retry={snapshot.reload}/>}
       {snapshot.resource.status === 'ready' && <div role="status" className="expense-total">
         <span>صرف اليوم الجاري · {formatDate(snapshot.resource.data.date)}</span>
-        {snapshot.resource.data.spend === null ? <span>لا توجد بيانات متاحة لهذا اليوم بعد.</span> :
+        {snapshot.resource.data.spend === null ? <span>مفيش بيانات متاحة لهذا اليوم بعد.</span> :
           <Money amount={snapshot.resource.data.spend} currency="USD"/>}
         <span>وقت الطلب {new Date(snapshot.resource.data.requested_at).toLocaleTimeString('ar-EG', {
           timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit',

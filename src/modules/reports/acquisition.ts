@@ -62,7 +62,7 @@ export async function readActivity(db:D1Database,from:string,to:string,now:Date)
  let activity:Activity[];
  try{
   const result=await db.batch<Activity>([db.prepare(ACTIVITY).bind(JSON.stringify(days),now.toISOString()),db.prepare(BAD_SPEND).bind(from,to)]);
-  if(result[1]!.results.length)throw new ApiError('conflict','مصدر الإنفاق غير صالح');
+  if(result[1]!.results.length)throw new ApiError('conflict','مصدر الصرف مش صالح. اختار مصدر من القائمة.');
   activity=result[0]!.results;
  }catch(e){if(/integer overflow/i.test(String(e)))throw new ApiError('conflict','المبلغ خارج النطاق');throw e;}
  if(activity.length>cap)throw tooLarge();

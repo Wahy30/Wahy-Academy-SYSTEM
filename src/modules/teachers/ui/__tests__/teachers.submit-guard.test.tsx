@@ -39,6 +39,7 @@ describe('teacher submit boundary',()=>{
       if(url.startsWith('/api/settings/labels/'))return response({labels:[]});
       if(url==='/api/users')return response({users:[]});
       if(url.startsWith('/api/teachers')&&init?.method&&init.method!=='GET'){writes++;return writeResponse();}
+      if(url.endsWith('/suspensions'))return response([]); // قراءة سجل التعليق مش جزء من عدّاد المراجعة
       if(url.startsWith('/api/teachers/')&&init?.method==='GET'){reads++;return reviewFails?response({error:{code:'internal'}},500):response(profile);}
       if(url.startsWith('/api/teachers'))return response({teachers:[profile.teacher]});
       return response({error:{code:'not_found'}},404);

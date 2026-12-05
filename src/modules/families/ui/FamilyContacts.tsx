@@ -16,14 +16,14 @@ export function FamilyContacts({contacts,phones,writable,busy,onChange}:{contact
   const open=(id:string,c?:Contact)=>{setEditing(id);setDraft(contactDraft(c));setInvalid(false);};
   const submit=(e:FormEvent)=>{e.preventDefault();if(!writable||!phones||busy)return;const change=contactChange(draft,current);if(!change){setInvalid(true);return;}onChange(change);};
   return <section className="card"><h3>أرقام التواصل</h3>
-    {!phones?<p className="hint">الأرقام غير متاحة لصلاحيتك.</p>:<>
-      {contacts.length===0&&<p className="hint">لا توجد أرقام.</p>}
-      {contacts.map(c=><div className="sales-row" key={c.id}><div><b dir="ltr">{c.phone_e164??'غير محدد'}</b> · {RELATION_LABELS[c.relation]??'غير محدد'} {c.is_primary&&<span className="screen-badge">أساسي</span>}<div className="hint">واتساب: {c.has_whatsapp===null?'غير معروف':c.has_whatsapp?'نعم':'لا'}</div></div>{writable&&<div className="screen-actions"><button type="button" disabled={busy} className="link" onClick={()=>open(c.id,c)}>تعديل الرقم</button>{!c.is_primary&&<button type="button" disabled={busy} className="link" onClick={()=>{const change=removeContactChange(c);if(change&&window.confirm('حذف رقم التواصل؟'))onChange(change);}}>حذف الرقم</button>}</div>}</div>)}
+    {!phones?<p className="hint">الأرقام مش متاحة لحسابك.</p>:<>
+      {contacts.length===0&&<p className="hint">مفيش أرقام.</p>}
+      {contacts.map(c=><div className="sales-row" key={c.id}><div><b dir="ltr">{c.phone_e164??'مش محدد'}</b> · {RELATION_LABELS[c.relation]??'مش محدد'} {c.is_primary&&<span className="screen-badge">أساسي</span>}<div className="hint">واتساب: {c.has_whatsapp===null?'مش معروف':c.has_whatsapp?'نعم':'لا'}</div></div>{writable&&<div className="screen-actions"><button type="button" disabled={busy} className="link" onClick={()=>open(c.id,c)}>تعديل الرقم</button>{!c.is_primary&&<button type="button" disabled={busy} className="link" onClick={()=>{const change=removeContactChange(c);if(change&&window.confirm('حذف رقم التواصل؟'))onChange(change);}}>حذف الرقم</button>}</div>}</div>)}
       {writable&&<button type="button" disabled={busy} onClick={()=>open('new')}>إضافة رقم</button>}
       {writable&&editing!==null&&<form noValidate className="sales-form" onSubmit={submit} autoComplete="off"><fieldset disabled={busy}><div className="sales-fields">
         <label>رقم الهاتف<input type="tel" dir="ltr" required readOnly={!!current} value={draft.phone} onChange={e=>setDraft(d=>({...d,phone:e.target.value}))}/></label>
         <label>العلاقة<select value={draft.relation} onChange={e=>setDraft(d=>({...d,relation:e.target.value}))}>{RELATIONS.map(r=><option key={r} value={r}>{RELATION_LABELS[r]}</option>)}</select></label>
-        <label>واتساب<select value={draft.whatsapp} onChange={e=>setDraft(d=>({...d,whatsapp:e.target.value}))}><option value="">غير معروف</option><option value="yes">نعم</option><option value="no">لا</option></select></label>
+        <label>واتساب<select value={draft.whatsapp} onChange={e=>setDraft(d=>({...d,whatsapp:e.target.value}))}><option value="">مش معروف</option><option value="yes">نعم</option><option value="no">لا</option></select></label>
         <label className="sales-check"><input type="checkbox" disabled={!!current?.is_primary} checked={draft.primary} onChange={e=>setDraft(d=>({...d,primary:e.target.checked}))}/>رقم أساسي</label>
       </div></fieldset>{invalid&&<ErrorState message="راجع بيانات الرقم. لتغيير الرقم أضف رقمًا جديدًا أولًا."/>}<div className="screen-actions"><button className="primary-action" type="submit" disabled={busy}>حفظ الرقم</button><button className="link" type="button" disabled={busy} onClick={()=>setEditing(null)}>إلغاء</button></div></form>}
     </>}

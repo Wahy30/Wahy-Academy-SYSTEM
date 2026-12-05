@@ -89,14 +89,14 @@ describe('استعادة كلمة السر بكود مرة واحدة', () => {
     const r = await issue(cookie, t.id);
     const wrong = await redeem({ username: t.username, code: 'ZZZZZZZZZZ', password: 'fake-NewPassword-9' });
     expect(wrong.status).toBe(400);
-    expect(wrong.json.error.message).toBe('الكود غير صالح أو منتهي.');
+    expect(wrong.json.error.message).toBe('الكود مش صالح أو انتهت مدته. اطلب كود جديد.');
     const nobody = await redeem({ username: 'no_such_user_at_all', code: r.json.code, password: 'fake-NewPassword-9' });
     expect(nobody.status).toBe(400);
-    expect(nobody.json.error.message).toBe('الكود غير صالح أو منتهي.');
+    expect(nobody.json.error.message).toBe('الكود مش صالح أو انتهت مدته. اطلب كود جديد.');
     await env.DB.prepare(`UPDATE password_reset_codes SET expires_at = ?1 WHERE user_id = ?2`).bind(new Date(Date.now() - 1000).toISOString(), t.id).run();
     const expired = await redeem({ username: t.username, code: r.json.code, password: 'fake-NewPassword-9' });
     expect(expired.status).toBe(400);
-    expect(expired.json.error.message).toBe('الكود غير صالح أو منتهي.');
+    expect(expired.json.error.message).toBe('الكود مش صالح أو انتهت مدته. اطلب كود جديد.');
   });
 
   it('مستخدم الـ 2FA: الكود لوحده مش كفاية — لازم TOTP', async () => {

@@ -1,12 +1,14 @@
-.assistant-chat { position: fixed; left: 24px; bottom: 24px; z-index: 60; font-family: inherit; }
-.assistant-fab { width: 58px; height: 58px; border-radius: 50%; border: none; display: grid; place-items: center; color: #fff; cursor: pointer;
-  background: linear-gradient(135deg, var(--wahy-container) 0%, var(--wahy-primary) 100%); box-shadow: 0 10px 24px color-mix(in srgb, var(--brand) 33%, transparent), 0 2px 6px #0003; transition: transform .2s ease, box-shadow .2s ease; }
-.assistant-fab:hover { transform: translateY(-2px) scale(1.04); box-shadow: 0 14px 30px color-mix(in srgb, var(--brand) 40%, transparent), 0 2px 6px #0003; }
+/* قرار أحمد 5 ديسمبر 2026: المساعد أيقونة في الشريط العلوي على كل المقاسات — مفيش زر طافي. */
+.assistant-chat { position: fixed; top: calc((var(--shell-bar-h) - 34px) / 2); inset-inline-end: 8px; z-index: 70; font-family: inherit; }
+.assistant-fab { width: 34px; height: 34px; border-radius: 10px; border: none; display: grid; place-items: center; color: #fff; cursor: pointer;
+  background: transparent; box-shadow: none; transition: background .15s; }
+.assistant-fab svg { width: 18px; height: 18px; }
+.assistant-fab:hover { background: #ffffff22; }
 .assistant-fab:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
-.assistant-chat:not(.is-open) .assistant-fab::after { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 40%, transparent); animation: assistant-pulse 2.6s infinite; pointer-events: none; }
+.assistant-chat:not(.is-open) .assistant-fab::after { content: none; }
 @keyframes assistant-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 33%, transparent); } 70% { box-shadow: 0 0 0 14px color-mix(in srgb, var(--brand) 0%, transparent); } 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 0%, transparent); } }
 
-.assistant-panel { position: absolute; left: 0; bottom: 74px; width: 400px; height: min(620px, calc(100vh - 120px)); display: flex; flex-direction: column; overflow: hidden;
+.assistant-panel { position: fixed; top: calc(var(--shell-bar-h) + 6px); inset-inline-end: 10px; width: min(400px, calc(100vw - 20px)); height: min(620px, calc(100dvh - var(--shell-bar-h) - 24px)); display: flex; flex-direction: column; overflow: hidden;
   background: #f6f8f7; border-radius: 18px; border: 1px solid color-mix(in srgb, var(--brand) 12%, transparent); box-shadow: 0 24px 60px #0b2e2640, 0 4px 14px #0002; animation: assistant-in .22s ease-out; }
 @keyframes assistant-in { from { opacity: 0; transform: translateY(12px) scale(.98); } to { opacity: 1; transform: none; } }
 
@@ -62,20 +64,8 @@
 .assistant-send:hover:not(:disabled) { background: var(--brand-hover); transform: scale(1.05); }
 .assistant-send:disabled { background: #b9c7c2; cursor: default; }
 
-/* قرار أحمد 5 ديسمبر 2026: على الموبايل المساعد أيقونة في الشريط العلوي مش زر طافي —
-   الزر الطافي كان بيغطي المحتوى أثناء السكرول (أودو نفسها مفيهاش زر طافي). الديسكتوب زي ما هو. */
-@media (max-width: 900px) {
-  .assistant-chat { top: 6px; bottom: auto; left: auto; inset-inline-end: 6px; z-index: 70; }
-  .assistant-fab { width: 34px; height: 34px; border-radius: 10px; color: var(--ink); background: transparent; box-shadow: none; }
-  .assistant-fab:hover { transform: none; box-shadow: none; background: color-mix(in srgb, var(--brand) 10%, transparent); }
-  .assistant-fab svg { width: 18px; height: 18px; }
-  .assistant-chat:not(.is-open) .assistant-fab::after { animation: none; box-shadow: none; }
-}
 @media (max-width: 560px) {
-  /* قرار أحمد 5 ديسمبر: المساعد أيقونة في الشريط العلوي مش زر طافي. القاعدة القديمة هنا كانت بتحط
-     left:12px/bottom:12px، وtop:6px من قاعدة 900 كان بيكسب، فالأيقونة طلعت عند (12, 6) 44×44 فوق الشريط
-     ومغطياه (قياس 390: elementFromPoint(12,20) = assistant-fab، الشريط ارتفاعه 46). الحل: مفيش موضع هنا،
-     الأيقونة تفضل 34×34 جوه الشريط على inline-end زي قاعدة 900 بالحرف. */
+  /* على الموبايل: البانل بياخد الشاشة كلها، والأيقونة بتختفي وهي مفتوحة. مكان الأيقونة من القاعدة فوق. */
   .assistant-chat.is-open .assistant-fab { display: none; }
   .assistant-panel { position: fixed; inset: 0; width: auto; height: auto; border-radius: 0; bottom: 0; }
 }

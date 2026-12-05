@@ -31,11 +31,12 @@ it('keeps the breadcrumb parent level on a phone instead of hiding it', () => {
   expect(css).not.toMatch(/\.cp-crumbs \.cp-crumb, \.cp-crumbs \.cp-sep \{ display: none/);
 });
 
-it('docks the assistant into the top bar on a phone and reserves its space', () => {
-  // اختيار أحمد (ب): أيقونة في الشريط العلوي بدل الزر الطافي اللي كان بيغطي المحتوى أثناء السكرول
-  expect(assistantCss).toMatch(/@media \(max-width: 900px\)[\s\S]*?\.assistant-chat \{ top: 6px; bottom: auto/);
+it('docks the assistant into the top bar on every width and reserves its space', () => {
+  // اختيار أحمد (ب): أيقونة في الشريط العلوي بدل الزر الطافي اللي كان بيغطي المحتوى — على كل المقاسات.
+  expect(assistantCss).toMatch(/\.assistant-chat \{ position: fixed; top: calc\(\(var\(--shell-bar-h\) - 34px\) \/ 2\); inset-inline-end: 8px/);
+  expect(assistantCss).not.toMatch(/\.assistant-chat \{[^}]*bottom: 24px/);
   expect(assistantCss).toMatch(/\.assistant-fab \{ width: 34px; height: 34px; border-radius: 10px/);
-  expect(css).toMatch(/\.shell-bar \{[^}]*padding-inline-end: 44px/);
+  expect(css).toMatch(/\.shell-bar \{[^}]*padding-inline-end: 46px/);
 });
 
 it('gives every available-credit row its own card instead of glued rows', () => {

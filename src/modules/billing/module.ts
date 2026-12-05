@@ -85,6 +85,7 @@ export const def: ModuleDef = {
     { method:'GET', path:'/billing/aging', handler:'agingReportRoute', permission:'billing.read' },
     // قرار 3 و4 (6 ديسمبر 2026): سجل الموافقات وقرارها — القراءة بصلاحية الفواتير، والقرار بصلاحية التسجيل.
     { method:'GET', path:'/billing/approvals', handler:'approvalsListRoute', permission:'billing.read' },
+    { method:'POST', path:'/billing/approvals/request', handler:'approvalRequestRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/approvals/:id/decide', handler:'approvalDecideRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/ledger/reports/export', handler:'ledgerExportRoute', permission:'export.full' },
     { method:'GET', path:'/billing/ledger/journals/:id', handler:'ledgerJournalRoute', permission:'billing.recordPayment' },

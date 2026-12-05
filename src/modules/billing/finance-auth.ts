@@ -11,7 +11,7 @@ import { invalid, isId } from './validation';
 import type { Ctx } from './service';
 
 type C = Parameters<RouteHandler>[0];
-export interface Gate { route: Permission[]; grants: Permission[]; roles: Role[]; ownerOnly: boolean; anyRole?: boolean }
+export interface Gate { route: Permission[]; grants: Permission[]; roles: Role[]; ownerOnly: boolean; anyRole?: boolean; maker?: boolean }
 /** I invoice · E expense (addendum: route key billing.recordPayment, not payroll.manage) · A manual ad spend (owner only) · PR/PW payroll admin. */
 export const GATES = {
   I: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
@@ -33,6 +33,12 @@ export const GATES = {
   /** L: ledger source switches (A05) — owner only, human session, audited by the service. */
   L: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner'], ownerOnly: true },
   PW: { route: ['payroll.manage'], grants: ['payroll.read', 'payroll.manage', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
+  /** قرار أحمد 6 ديسمبر 2026 (8:35 م): المحاسب ينشئ ويعدّل ويلغي المسودات ويطلب الاعتماد. الاعتماد نفسه على بوابات E وC وPW (المالك والإدارة بس). */
+  EM: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'admin', 'accountant'], ownerOnly: false, maker: true },
+  CM: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'admin', 'accountant'], ownerOnly: false, maker: true },
+  PM: { route: ['payroll.manage'], grants: ['payroll.read', 'payroll.manage', 'billing.recordPayment'], roles: ['owner', 'admin', 'accountant'], ownerOnly: false, maker: true },
+  PRM: { route: ['payroll.read'], grants: ['payroll.read', 'billing.recordPayment'], roles: ['owner', 'admin', 'accountant'], ownerOnly: false, maker: true },
+  RQ: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'admin', 'accountant'], ownerOnly: false, maker: true },
   /** X: تصدير دفتر الحركات — مفتاح صلاحية لوحده `export.full` (قرار أحمد)، بنفس بوابة قراءة الدفتر. */
   X: { route: ['export.full'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
 } as const satisfies Record<string, Gate>;
@@ -60,7 +66,7 @@ export async function gateCtx(c: C, gate: Gate, lookup?: (role: Role, p: Permiss
   const p = assertGate(gate, routeAuth(c), lookup);
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   const ctx: Ctx = { db: c.env.DB, tx: c.var.tx, now: new Date(), appEnv:c.env.APP_ENV, auth: { principal: p, permission: 'billing.recordPayment', scope: 'all' } };
-  await ledgerAuth(ctx, gate.ownerOnly, false, gate.anyRole === true);
+  await ledgerAuth(ctx, gate.ownerOnly, false, gate.anyRole === true, (gate as Gate).maker === true);
   return ctx;
 }
 export const financeCtx = (c: C, name: GateName) => gateCtx(c, GATES[name]);

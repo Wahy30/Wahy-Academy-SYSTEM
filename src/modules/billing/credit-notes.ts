@@ -4,6 +4,7 @@ import { ulid } from '../../shared/ulid';
 import { cairoToday } from '../../shared/time';
 import type { Currency } from '../../contracts/types';
 import { fields,sourceId,ledgerAuth,guardActor,guardDistinctConfirmer } from './ledger-common';
+import { ledgerMakerAuth } from './ledger-common';
 import { conflict,invalid } from './validation';
 import { LIVE_FAMILY_SQL,invoiceRows,ASSERT_INVOICE } from './queries';
 import { guardReconciledInvoice } from './invoice-issuance';
@@ -47,7 +48,7 @@ function history(ctx:Ctx,id:string,status:Note['status'],debt=0,credit=0,journal
 function same(n:Note,id:string,a:number,cur:Currency,r:string,actor:string){if(n.invoice_id!==id||n.amount!==a||n.currency!==cur||n.reason_code!==r||n.created_by!==actor)return conflict('credit note replay differs');return {credit_note_id:n.id};}
 const CREDITED="SELECT COALESCE(SUM(n.amount),0) AS amount FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id WHERE n.invoice_id=?1 AND h.status='confirmed'";
 export async function createCreditNote(ctx:Ctx,input:unknown){
-  const actor=await ledgerAuth(ctx),v=fields(input,['invoice_id','amount','currency','reason_code','idempotency_key']),id=sourceId(v.invoice_id),a=amount(v.amount),cur=currency(v.currency),key=await correctionKey('credit_note',v.idempotency_key);
+  const actor=await ledgerMakerAuth(ctx),v=fields(input,['invoice_id','amount','currency','reason_code','idempotency_key']),id=sourceId(v.invoice_id),a=amount(v.amount),cur=currency(v.currency),key=await correctionKey('credit_note',v.idempotency_key);
   const i=await liveInvoice(ctx,id,cur),r=await reason(ctx,v.reason_code),old=await byKey(ctx.db,key);
   if(old)return same(old,id,a,cur,r,ctx.tx.actor);
   const prior=(await ctx.db.prepare(CREDITED).bind(id).first<{amount:number}>())?.amount??0;
@@ -60,7 +61,7 @@ export async function createCreditNote(ctx:Ctx,input:unknown){
   return {credit_note_id:note};
 }
 export async function cancelCreditNote(ctx:Ctx,input:unknown){
-  const actor=await ledgerAuth(ctx),id=sourceId(input),n=await byId(ctx.db,id);if(!n)return conflict('credit note unavailable','invalid_state');
+  const actor=await ledgerMakerAuth(ctx),id=sourceId(input),n=await byId(ctx.db,id);if(!n)return conflict('credit note unavailable','invalid_state');
   const i=await liveInvoice(ctx,n.invoice_id,n.currency);
   if(n.status==='cancelled')return {credit_note_id:id};if(n.status!=='draft')return conflict('credit note unavailable','invalid_state');
   guardActor(ctx,actor);guardInvoice(ctx,i);history(ctx,id,'cancelled');
@@ -88,7 +89,7 @@ export async function confirmCreditNote(ctx:Ctx,input:unknown){
     for(const p of ids){const q="SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_legacy_payment_issues WHERE source_id=?1)";if(!await ctx.db.prepare(q).bind(p.payment_id).first())return conflict('payment must reconcile before credit');ctx.tx.assert(q,[p.payment_id]);}}
   guardActor(ctx,actor);guardInvoice(ctx,i);
   // قرار 3 و4 (6 ديسمبر 2026): تأكيد الإشعار بيسجّل موافقة بسعر مثبّت ويطبّق حد المالك على إجمالي الإشعار.
-  await approveWithinLimit(ctx,{operation_type:'credit_note',operation_id:id,operation_version:n.version,currency:n.currency,amount_minor:n.amount,prepared_by:n.created_by,reason_code:n.reason_code});
+  await approveWithinLimit(ctx,{operation_type:'credit_note',operation_id:id,operation_version:n.version+1,currency:n.currency,amount_minor:n.amount,prepared_by:n.created_by,reason_code:n.reason_code});
   ctx.tx.assert('SELECT 1 WHERE ('+CREDITED.replace(' AS amount','')+')=?2',[i.id,prior]);
   ctx.tx.assert('SELECT 1 WHERE NOT EXISTS('+REFUNDED+')',[i.id]);
   const j=await stageCorrection(ctx,'credit_note',id,'confirm',n.currency,[{role:'returns',debit:n.amount,credit:0},{role:'receivable',debit:0,credit:debt},{role:'family_credit',debit:0,credit}]);

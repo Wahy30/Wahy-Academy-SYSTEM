@@ -4,6 +4,7 @@ import { ulid } from '../../shared/ulid';
 import { cairoToday } from '../../shared/time';
 import type { Ctx } from './service';
 import { fields,sourceId,code,date,ledgerAuth,guardActor,ledgerConflict } from './ledger-common';
+import { ledgerMakerAuth } from './ledger-common';
 import { guardDraftApprovalLock } from './finance-approvals';
 import { requireAccountingReason,historyReason } from './accounting-reasons';
 import { invalid,conflict } from './validation';
@@ -38,7 +39,7 @@ const firstByKey=(db:D1Database,key:string)=>db.prepare('SELECT h.* FROM payroll
 function sameFacts(a:PayrollFacts,b:PayrollFacts){return FACTS.every(k=>a[k]===b[k]);}
 function replayCreate(e:PayrollState,f:PayrollFacts,actor:string){if(!sameFacts(e,f)||e.created_by!==actor)return conflict('payroll replay differs','record_changed');return {payroll_id:e.payroll_id,version:1};}
 export async function createPayroll(ctx:Ctx,input:unknown){
-  const actor=await ledgerAuth(ctx),v=fields(input,['payroll','idempotency_key']),f=payrollFacts(ctx,v.payroll),key=await correctionKey('payroll',v.idempotency_key),old=await firstByKey(ctx.db,key);
+  const actor=await ledgerMakerAuth(ctx),v=fields(input,['payroll','idempotency_key']),f=payrollFacts(ctx,v.payroll),key=await correctionKey('payroll',v.idempotency_key),old=await firstByKey(ctx.db,key);
   if(old)return replayCreate(old,f,ctx.tx.actor);
   await guardPayrollTeacher(ctx,f.teacher_id);await expenseCategory(ctx,f.category_code);guardActor(ctx,actor);
   const id=ulid();ctx.tx.run('INSERT INTO payroll_documents(id,idempotency_key_hash,created_at,created_by) VALUES(?1,?2,?3,?4)',[id,key,ctx.now.toISOString(),ctx.tx.actor],{entity:'payroll_documents',entityId:id,action:'create',after:{category_code:f.category_code,currency:f.currency,amount:f.amount}});
@@ -47,14 +48,14 @@ export async function createPayroll(ctx:Ctx,input:unknown){
   return {payroll_id:id,version:1};
 }
 export async function revisePayroll(ctx:Ctx,input:unknown){
-  const actor=await ledgerAuth(ctx),v=fields(input,['payroll_id','expected_version','payroll']),id=sourceId(v.payroll_id),version=payrollVersion(v.expected_version),f=payrollFacts(ctx,v.payroll),e=await payrollState(ctx.db,id);
+  const actor=await ledgerMakerAuth(ctx),v=fields(input,['payroll_id','expected_version','payroll']),id=sourceId(v.payroll_id),version=payrollVersion(v.expected_version),f=payrollFacts(ctx,v.payroll),e=await payrollState(ctx.db,id);
   if(!e||e.status!=='draft'||e.version!==version)return conflict('payroll draft changed','record_changed');
   await guardDraftApprovalLock(ctx,'payroll',id,version);
   await guardPayrollTeacher(ctx,f.teacher_id);await expenseCategory(ctx,f.category_code);if(sameFacts(e,f))return {payroll_id:id,version};
   guardActor(ctx,actor);guardPayroll(ctx,e);stagePayrollHistory(ctx,id,version+1,'draft',f);await commitPayroll(ctx);return {payroll_id:id,version:version+1};
 }
 export async function cancelPayroll(ctx:Ctx,input:unknown){
-  const actor=await ledgerAuth(ctx),v=fields(input,['payroll_id','expected_version','reason_code']),id=sourceId(v.payroll_id),version=payrollVersion(v.expected_version),why=code(v.reason_code),e=await payrollState(ctx.db,id);
+  const actor=await ledgerMakerAuth(ctx),v=fields(input,['payroll_id','expected_version','reason_code']),id=sourceId(v.payroll_id),version=payrollVersion(v.expected_version),why=code(v.reason_code),e=await payrollState(ctx.db,id);
   if(e?.status==='cancelled'&&e.version===version+1&&e.reason_code===why)return {payroll_id:id,version:e.version};
   if(!e||e.status!=='draft'||e.version!==version)return conflict('payroll draft changed','record_changed');
   requireAccountingReason('payroll_cancel',why);
@@ -71,5 +72,5 @@ export function payrollPaymentInput(ctx:Ctx,input:unknown){
 }
 export function visiblePayrollState(e:PayrollState):PayrollState{return {...e,reason_code:historyReason('payroll',e.status,e.reason_code)};}
 export async function readPayrollDraft(ctx:Ctx,input:unknown){
-  await ledgerAuth(ctx);const e=await payrollState(ctx.db,sourceId(input));if(!e)return conflict('payroll unavailable','invalid_state');return visiblePayrollState(e);
+  await ledgerMakerAuth(ctx);const e=await payrollState(ctx.db,sourceId(input));if(!e)return conflict('payroll unavailable','invalid_state');return visiblePayrollState(e);
 }

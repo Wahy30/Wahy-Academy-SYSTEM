@@ -448,7 +448,7 @@ describe('قرار 4: قفل مسودة المصروف بعد طلب الاعت�
   it('المسودة بتتقفل للتعديل بعد تسجيل طلب الاعتماد',async()=>{
     const id=await draft();
     const c=ctx(owner);
-    await approveWithinLimit(c,{operation_type:'expense',operation_id:id,operation_version:1,currency:'USD',amount_minor:1000,prepared_by:'user:u_admin',on_date:day});
+    await approveWithinLimit(c,{operation_type:'expense',operation_id:id,operation_version:2,currency:'USD',amount_minor:1000,prepared_by:'user:u_admin',on_date:day});
     await c.tx.commit();
     await expect(reviseExpense(ctx(),{expense_id:id,expected_version:1,expense:facts('software','USD',1200)})).rejects.toMatchObject({code:'conflict',message:'المسودة اتقدمت للاعتماد ومقفولة للتعديل. أي تعديل محتاج مسودة جديدة بطلب موافقة جديد.'});
   });

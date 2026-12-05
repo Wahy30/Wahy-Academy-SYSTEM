@@ -27,7 +27,7 @@ export const invoiceCredit: RouteHandler = async (c) => {
   const credited = notes.filter((n) => n.status === 'confirmed').reduce((a, n) => a + n.amount, 0);
   return c.json({ invoice: { ...i, managed: i.managed === 1 }, credited, creditable: Math.max(i.total - credited, 0), notes, reasons: await creditReasonCodes(ctx.db) });
 };
-export const createCreditNoteRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'C'); noQuery(c); return c.json(await createCreditNote(ctx, await readJson(c.req.raw))); };
+export const createCreditNoteRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'CM'); noQuery(c); return c.json(await createCreditNote(ctx, await readJson(c.req.raw))); };
 /** تطبيق رصيد الأسرة على فاتورة (صفحة الفاتورة، التصميم #18): نفس خدمة applyCredit بحراسها — قراءة الرصيد من اللوت وحد المتبقي. */
 export const applyCreditRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'C'); noQuery(c); return c.json(await applyCredit(ctx, await readJson(c.req.raw))); };
 // 0140: نفس نمط إعادة المحاولة بتاع إصدار الفاتورة عند تعارض الفهرس الفريد على رقم الإشعار.
@@ -39,7 +39,7 @@ export const confirmCreditNoteRoute: RouteHandler = async (c) => {
     catch (e) { if (!isCreditNoteNumberRace(e)) throw e; if (attempt < 2) { ctx.tx.resetAfterFailedCommit?.(); continue; } throw new ApiError('conflict', 'credit confirmation changed'); }
   }
 };
-export const cancelCreditNoteRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'C'); noQuery(c); const id = pathId(c); await empty(c); return c.json(await cancelCreditNote(ctx, id)); };
+export const cancelCreditNoteRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'CM'); noQuery(c); const id = pathId(c); await empty(c); return c.json(await cancelCreditNote(ctx, id)); };
 /** Spendable credit lots of a family, each with the invoice of the credit note it came from (needed for a linked refund). */
 export const familyCredit: RouteHandler = async (c) => {
   const ctx = readShim(await financeCtx(c, 'C')), q = noQuery(c, ['currency']), id = pathId(c), cur = q.currency?.[0];

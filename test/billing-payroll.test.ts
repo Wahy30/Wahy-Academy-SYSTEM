@@ -15,7 +15,7 @@ import { reconcileLedger } from '../src/modules/billing/ledger-reconciliation';
 import { createFinancialCategory,reviseFinancialCategory,setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
 import { resetFamilies } from './support/families-harness';
 import { seedUsdEgpRate } from './support/fx';
-import { approveWithinLimit } from '../src/modules/billing/finance-approvals';
+import { approveWithinLimit,requestApproval } from '../src/modules/billing/finance-approvals';
 const at='2026-01-15T12:00:00.000Z',now=new Date(at),day='2026-01-14';
 const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'},sales:Principal={kind:'user',userId:'u_sales',role:'sales'};
 function ctx(p:Principal=admin,db=env.DB,clock=now):Ctx{return {db,now:clock,auth:authorize(p,'billing.recordPayment')!,tx:new TxImpl({db,module:def,actor:p.kind==='user'?`user:${p.userId}`:`service:${p.tokenId}`,now:()=>clock})};}
@@ -196,8 +196,30 @@ describe('قرار 4: بوابة الموافقات على تدفق المرتب
   it('المسودة بتتقفل للتعديل بعد تسجيل طلب الاعتماد',async()=>{
     const id=await draft();
     const c=ctx(owner);
-    await approveWithinLimit(c,{operation_type:'payroll',operation_id:id,operation_version:1,currency:'USD',amount_minor:1000,prepared_by:'user:u_admin',on_date:day});
+    await approveWithinLimit(c,{operation_type:'payroll',operation_id:id,operation_version:2,currency:'USD',amount_minor:1000,prepared_by:'user:u_admin',on_date:day});
     await c.tx.commit();
     await rejectedMessage(()=>revisePayroll(ctx(),{payroll_id:id,expected_version:1,payroll:facts('teacher_pay','USD',1200)}),'المسودة اتقدمت للاعتماد ومقفولة للتعديل. أي تعديل محتاج مسودة جديدة بطلب موافقة جديد.');
+  });
+});
+
+describe('قرار أحمد 6 ديسمبر (8:35 م): المحاسب يجهّز والمالك/الإدارة يعتمد — المرتبات',()=>{
+  const accountant:Principal={kind:'user',userId:'u_accountant',role:'accountant'};
+  const addAccountant=()=>run("INSERT INTO users (id,name,username,email,password_hash,role,role_key,active,created_at,updated_at) VALUES ('u_accountant','محاسب تجريبي','u_accountant','u_accountant@example.invalid','x','coordinator','accountant',1,?1,?1)",at);
+  it('المحاسب ينشئ ويعدّل ويطلب الاعتماد ← المسودة تتقفل ← مايعتمدش بنفسه ← المالك يعتمد',async()=>{
+    await addAccountant();await enable();
+    const id=(await createPayroll(ctx(accountant),input())).payroll_id;
+    expect(await revisePayroll(ctx(accountant),{payroll_id:id,expected_version:1,payroll:facts('teacher_pay','USD',1200)})).toEqual({payroll_id:id,version:2});
+    const r=await requestApproval(ctx(accountant),{operation_type:'payroll',operation_id:id});
+    expect(r).toMatchObject({locked:true,required_role:'admin'});
+    const req=await env.DB.prepare("SELECT * FROM finance_approval_requests WHERE operation_type='payroll' AND operation_id=?1").bind(id).first() as Record<string,unknown>;
+    expect(req).toMatchObject({requested_by:'user:u_accountant',prepared_by:'user:u_accountant',operation_version:3});
+    const summary=JSON.parse(String(req.summary_json));
+    expect(summary).toMatchObject({draft_version:2,first_version:false,facts:{amount:1200,currency:'USD'},changes:[{field:'amount',before:1000,after:1200}]});
+    await expect(revisePayroll(ctx(accountant),{payroll_id:id,expected_version:2,payroll:facts('teacher_pay','USD',1300)})).rejects.toMatchObject({code:'conflict'});
+    await expect(confirmPayroll(ctx(accountant),confirmInput(id,2))).rejects.toMatchObject({code:'forbidden'});
+    const done=await confirmPayroll(ctx(owner),confirmInput(id,2));
+    expect(done.version).toBe(3);
+    const dec=await env.DB.prepare('SELECT decided_by,decision FROM finance_approvals WHERE request_id=?1').bind(req.id).first();
+    expect(dec).toMatchObject({decided_by:'user:u_owner',decision:'approved'});
   });
 });

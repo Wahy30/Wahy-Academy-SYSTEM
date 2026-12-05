@@ -45,11 +45,11 @@ export function label(v:unknown):string{if(typeof v!=='string'||v.trim()!==v||v.
 export function flag(v:unknown):number{if(typeof v!=='boolean')return invalid(REASON_TEXT.field_required,'field_required','active');return v?1:0;}
 // الدور الفعلي من role_key (المحاسب): القراءة على العمود القديم كانت بترفض المحاسب بـ403 not_permitted.
 const ACTOR="SELECT 1 FROM users WHERE id=?1 AND COALESCE(role_key, role)=?2 AND active=1 AND deleted_at IS NULL";
-export async function ledgerAuth(ctx:Ctx,ownerOnly=false,allowStaged=false,anyRole=false){
+export async function ledgerAuth(ctx:Ctx,ownerOnly=false,allowStaged=false,anyRole=false,maker=false){
   requireScope(ctx.auth,'billing.recordPayment');
   const p=ctx.auth.principal;
   // QA المحاسب 5 ديسمبر: قراءة حالة الشهر والعدّادات مسموحة لأي دور عنده الصلاحيات (المحاسب)، والكتابة (إقفال/فتح) بتفضل بنفس الشروط القديمة.
-  if(p.kind!=='user'||(anyRole?false:(p.role!=='owner'&&(ownerOnly||p.role!=='admin')))||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden','ledger administration required','not_permitted');
+  if(p.kind!=='user'||(anyRole?false:(p.role!=='owner'&&(ownerOnly||(p.role!=='admin'&&!(maker&&p.role==='accountant')))))||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden','ledger administration required','not_permitted');
   if(!allowStaged&&ctx.tx.pending!==0)return conflict('fresh ledger transaction required','invalid_state');
   const args=[p.userId,p.role];
   if(!await ctx.db.prepare(ACTOR).bind(...args).first())throw new ApiError('forbidden','ledger actor unavailable','not_permitted');
@@ -57,6 +57,8 @@ export async function ledgerAuth(ctx:Ctx,ownerOnly=false,allowStaged=false,anyRo
 }
 // قرار 5 ديسمبر 2026، تصويت 4-0 (شات جي بي تي، جيميناي، كودكس، دوت): قراءة إدارة الدفتر (دليل الحسابات وأسعار الصرف) للمالك والمحاسب؛
 // الكتابة والإعدادات بتفضل على Gate L (المالك بس). anyRole بيتخطى شرط اسم الدور، والبوابة اللي فوق هي اللي بتحدد الأدوار.
+/** قرار أحمد 6 ديسمبر 2026 (8:35 م): المحاسب ينشئ ويعدّل ويلغي المسودات (مرتب/مصروف/إشعار دائن). الاعتماد لسه للمالك أو الإدارة بس عبر ledgerAuth العادية. */
+export async function ledgerMakerAuth(ctx:Ctx,allowStaged=false){return ledgerAuth(ctx,false,allowStaged,false,true);}
 export async function ledgerReadAuth(ctx:Ctx,allowStaged=false){return ledgerAuth(ctx,false,allowStaged,true);}
 export function guardActor(ctx:Ctx,args:string[]){ctx.tx.assert(ACTOR,args);}
 // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it

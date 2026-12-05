@@ -8,7 +8,7 @@ import { resolveConfigValue } from '../../config/read';
 import { cairoToday } from '../../shared/time';
 import { ulid } from '../../shared/ulid';
 import { conflict, invalid } from './validation';
-import { sourceId } from './ledger-common';
+import { ledgerMakerAuth, sourceId } from './ledger-common';
 import type { Ctx } from './service';
 
 export const OWNER_APPROVAL_LIMIT_KEY = 'finance.owner_approval_limit_egp';
@@ -44,11 +44,13 @@ export async function egpEquivalent(db: D1Database, currency: string, amountMino
 export interface ApprovalRequestInput {
   operation_type: ApprovalOperation; operation_id: string; operation_version: number;
   currency: string; amount_minor: number; prepared_by: string; on_date?: string;
+  requested_by?: string | null; summary?: unknown;
 }
 export interface ApprovalRequestRow {
   id: string; operation_type: ApprovalOperation; operation_id: string; operation_version: number;
   currency: string; amount_minor: number; egp_rate_scaled: number | null; amount_egp_minor: number;
   limit_egp_minor: number; required_role: 'owner' | 'admin'; prepared_by: string; created_at: string;
+  requested_by?: string | null; summary_json?: string | null;
 }
 
 /** بيسجّل طلب الموافقة (مرة واحدة لكل عملية/نسخة) ويحدد مين يقدر يعتمد. */
@@ -69,8 +71,10 @@ export async function stageApprovalRequest(ctx: Ctx, input: ApprovalRequestInput
   }
   const id = ulid();
   const row: ApprovalRequestRow = { id, operation_type: input.operation_type, operation_id, operation_version: input.operation_version, currency: input.currency, amount_minor: input.amount_minor, egp_rate_scaled, amount_egp_minor, limit_egp_minor, required_role, prepared_by: input.prepared_by, created_at: ctx.now.toISOString() };
-  ctx.tx.run('INSERT INTO finance_approval_requests(id,operation_type,operation_id,operation_version,currency,amount_minor,egp_rate_scaled,amount_egp_minor,limit_egp_minor,required_role,prepared_by,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)',
-    [id, row.operation_type, operation_id, row.operation_version, row.currency, row.amount_minor, egp_rate_scaled, amount_egp_minor, limit_egp_minor, required_role, input.prepared_by, row.created_at],
+  const summary_json = input.summary === undefined ? null : JSON.stringify(input.summary);
+  row.requested_by = input.requested_by ?? null; row.summary_json = summary_json;
+  ctx.tx.run('INSERT INTO finance_approval_requests(id,operation_type,operation_id,operation_version,currency,amount_minor,egp_rate_scaled,amount_egp_minor,limit_egp_minor,required_role,prepared_by,created_at,requested_by,summary_json) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)',
+    [id, row.operation_type, operation_id, row.operation_version, row.currency, row.amount_minor, egp_rate_scaled, amount_egp_minor, limit_egp_minor, required_role, input.prepared_by, row.created_at, row.requested_by, summary_json],
     { entity: 'finance_approval_requests', entityId: id, action: 'request', after: { operation_type: row.operation_type, operation_id, operation_version: row.operation_version, currency: row.currency, amount_minor: row.amount_minor, amount_egp_minor, limit_egp_minor, required_role } });
   return row;
 }
@@ -107,10 +111,46 @@ export async function decideApproval(ctx: Ctx, input: DecisionInput, staged?: Ap
 
 /** قفل المسودة بعد طلب الاعتماد (قرار 4): لو فيه طلب موافقة متسجل على نسخة المسودة الحالية، التعديل ممنوع.
  * وأي تعديل فعلي بينشئ نسخة جديدة من غير طلب — يعني المراجعة بتتصفّر تلقائيًا والتأكيد بيطلب اعتمادًا جديدًا على النسخة الجديدة. */
-export async function guardDraftApprovalLock(ctx: Ctx, operation_type: ApprovalOperation, operation_id: string, operation_version: number) {
-  const existing = await ctx.db.prepare('SELECT 1 FROM finance_approval_requests WHERE operation_type=?1 AND operation_id=?2 AND operation_version=?3').bind(operation_type, operation_id, operation_version).first();
+export async function guardDraftApprovalLock(ctx: Ctx, operation_type: ApprovalOperation, operation_id: string, draft_version: number) {
+  // طلب الاعتماد بيتسجل على نسخة التأكيد (نسخة المسودة + 1) — نفس المفتاح اللي مسار الاعتماد بيستخدمه.
+  const existing = await ctx.db.prepare('SELECT 1 FROM finance_approval_requests WHERE operation_type=?1 AND operation_id=?2 AND operation_version=?3').bind(operation_type, operation_id, draft_version + 1).first();
   if (existing) return conflict('المسودة اتقدمت للاعتماد ومقفولة للتعديل. أي تعديل محتاج مسودة جديدة بطلب موافقة جديد.', 'invalid_state');
   return true;
+}
+
+const FACT_KEYS: Record<string, string[]> = {
+  payroll: ['category_code', 'currency', 'amount', 'period_start', 'period_end', 'teacher_id'],
+  expense: ['category_code', 'currency', 'amount', 'expense_date', 'payee_label', 'description', 'receipt_ref'],
+  credit_note: ['invoice_id', 'amount', 'currency', 'reason_code'],
+};
+/** المحاسب (أو أي صانع مسودة) بيطلب الاعتماد: بيتسجل طلب على نسخة التأكيد بملخص التغيير، والمسودة بتتقفل للتعديل.
+ * التعديل بعد كده ممنوع؛ لو المسودة اتغيرت لازم نسخة جديدة وطلب جديد. القرار نفسه للمالك أو الإدارة (مش للي أنشأ أو عدّل). */
+export async function requestApproval(ctx: Ctx, input: { operation_type: ApprovalOperation; operation_id: string }) {
+  const p = ctx.auth.principal;
+  if (p.kind !== 'user' || !['owner', 'admin', 'accountant'].includes(p.role)) throw new ApiError('forbidden', 'approval request requires a signed-in finance user', 'not_permitted');
+  await ledgerMakerAuth(ctx);
+  const type = input.operation_type;
+  if (type !== 'payroll' && type !== 'expense' && type !== 'credit_note') return invalid('invalid approval operation');
+  const id = sourceId(input.operation_id);
+  const hist = type === 'payroll' ? 'payroll_history' : type === 'expense' ? 'expense_history' : 'credit_note_history';
+  const idCol = type === 'payroll' ? 'payroll_id' : type === 'expense' ? 'expense_id' : 'note_id';
+  const head = type === 'payroll' ? 'payroll_documents' : type === 'expense' ? 'expenses' : 'credit_notes';
+  const latest = await ctx.db.prepare(`SELECT * FROM ${hist} WHERE ${idCol}=?1 ORDER BY version DESC LIMIT 1`).bind(id).first<Record<string, unknown>>();
+  if (!latest || latest.status !== 'draft') return conflict('only a draft can be sent for approval', 'invalid_state');
+  const facts = type === 'credit_note'
+    ? await ctx.db.prepare('SELECT invoice_id,amount,currency,reason_code,created_by FROM credit_notes WHERE id=?1').bind(id).first<Record<string, unknown>>()
+    : latest;
+  const owner = await ctx.db.prepare(`SELECT created_by FROM ${head} WHERE id=?1`).bind(id).first<{ created_by: string }>();
+  if (!facts || !owner) return conflict('approval operation unavailable', 'invalid_state');
+  const version = Number(latest.version);
+  const keys = FACT_KEYS[type]!;
+  const prev = version > 1 ? await ctx.db.prepare(`SELECT * FROM ${hist} WHERE ${idCol}=?1 AND version=?2`).bind(id, version - 1).first<Record<string, unknown>>() : null;
+  const current: Record<string, unknown> = {}; for (const k of keys) current[k] = facts[k] ?? null;
+  const changes = prev ? keys.filter((k) => (prev[k] ?? null) !== current[k]).map((k) => ({ field: k, before: prev[k] ?? null, after: current[k] })) : [];
+  const onDate = type === 'payroll' ? String(latest.period_end) : type === 'expense' ? String(latest.expense_date) : undefined;
+  const request = await stageApprovalRequest(ctx, { operation_type: type, operation_id: id, operation_version: version + 1, currency: String(current.currency), amount_minor: Number(current.amount), prepared_by: owner.created_by, ...(onDate ? { on_date: onDate } : {}), requested_by: ctx.tx.actor, summary: { draft_version: version, facts: current, changes, first_version: version === 1 } });
+  await ctx.tx.commit();
+  return { request_id: request.id, operation_type: type, operation_id: id, required_role: request.required_role, locked: true };
 }
 
 /** بوابة الاعتماد داخل مسارات maker-checker: بتسجّل الطلب وتتحقق من صلاحية المعتمد وتكتب القرار في نفس المعاملة. */
@@ -121,7 +161,7 @@ export async function approveWithinLimit(ctx: Ctx, input: ApprovalRequestInput &
 }
 
 export async function listApprovals(ctx: Ctx, limit = 50) {
-  const rows = (await ctx.db.prepare(`SELECT r.id AS request_id,r.operation_type,r.operation_id,r.operation_version,r.currency,r.amount_minor,r.amount_egp_minor,r.limit_egp_minor,r.required_role,r.prepared_by,r.created_at,
+  const rows = (await ctx.db.prepare(`SELECT r.id AS request_id,r.operation_type,r.operation_id,r.operation_version,r.currency,r.amount_minor,r.amount_egp_minor,r.limit_egp_minor,r.required_role,r.prepared_by,r.created_at,r.requested_by,r.summary_json,
       a.id AS approval_id,a.decision,a.reason_code,a.reason_text,a.decided_by,a.created_at AS decided_at
     FROM finance_approval_requests r LEFT JOIN finance_approvals a ON a.request_id=r.id
     ORDER BY r.created_at DESC, r.id DESC LIMIT ?1`).bind(limit).all<Record<string, unknown>>()).results;

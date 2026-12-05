@@ -8,7 +8,7 @@ import { readInvoiceLedger } from './invoice-page';
 import { readPeriodState, changePeriodLock } from './ledger-periods';
 import { readPeriodCloseChecklist } from './ledger-close-checklist';
 import { readAgingReport } from './aging';
-import { decideApproval, listApprovals } from './finance-approvals';
+import { decideApproval, listApprovals, requestApproval } from './finance-approvals';
 import { invalid, readJson } from './validation';
 import { readJson as readGeneralJson } from '../../shared/body';
 
@@ -147,4 +147,13 @@ export const approvalDecideRoute: RouteHandler = async (c) => {
   const result = await decideApproval(ctx, { request_id: id, decision: input.decision as 'approved' | 'rejected', reason_code: input.reason_code as string | null | undefined, reason_text: input.reason_text as string | null | undefined });
   await ctx.tx.commit();
   return c.json(result);
+};
+
+/** POST /billing/approvals/request — الصانع (محاسب/إدارة/مالك) يطلب الاعتماد: المسودة بتتقفل وبيتسجل ملخص التغيير. */
+export const approvalRequestRoute: RouteHandler = async (c) => {
+  const ctx = await financeCtx(c, 'RQ');
+  noQuery(c);
+  const input = body(await readGeneralJson(c.req.raw));
+  if (typeof input.operation_type !== 'string' || typeof input.operation_id !== 'string') return invalid('operation_type and operation_id required');
+  return c.json(await requestApproval(ctx, { operation_type: input.operation_type as 'payroll' | 'expense' | 'credit_note', operation_id: input.operation_id }));
 };

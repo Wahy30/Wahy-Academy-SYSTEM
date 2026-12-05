@@ -42,14 +42,14 @@ export const confirmInvoiceDraftRoute: RouteHandler = async (c) => {
 };
 
 // ── General expense (gate E; addendum: route key billing.recordPayment) ──
-export const expenseCategoriesRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); return c.json(await exp.expenseCategories(ctx)); };
-export const createExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); return c.json(await exp.createExpenseRoute(ctx, await readJson(c.req.raw))); };
-export const listExpenseDraftsRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); return c.json(await exp.listExpenseDrafts(ctx)); };
-export const readExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); return c.json(await exp.readExpenseRoute(ctx, pathId(c))); };
-export const reviseExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); const id = pathId(c); return c.json(await exp.reviseExpenseRoute(ctx, id, await readJson(c.req.raw))); };
+export const expenseCategoriesRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'EM'); noQuery(c); return c.json(await exp.expenseCategories(ctx)); };
+export const createExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'EM'); noQuery(c); return c.json(await exp.createExpenseRoute(ctx, await readJson(c.req.raw))); };
+export const listExpenseDraftsRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'EM'); noQuery(c); return c.json(await exp.listExpenseDrafts(ctx)); };
+export const readExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'EM'); noQuery(c); return c.json(await exp.readExpenseRoute(ctx, pathId(c))); };
+export const reviseExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'EM'); noQuery(c); const id = pathId(c); return c.json(await exp.reviseExpenseRoute(ctx, id, await readJson(c.req.raw))); };
 export const confirmExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); const id = pathId(c); return c.json(await exp.confirmExpenseRoute(ctx, id, await readJson(c.req.raw))); };
 export const voidExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); const id = pathId(c); return c.json(await exp.voidExpenseRoute(ctx, id, await readJson(c.req.raw))); };
-export const cancelExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); const id = pathId(c); return c.json(await exp.cancelExpenseRoute(ctx, id, await readJson(c.req.raw))); };
+export const cancelExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'EM'); noQuery(c); const id = pathId(c); return c.json(await exp.cancelExpenseRoute(ctx, id, await readJson(c.req.raw))); };
 // ── Manual ad spend (gate A: owner only; ledgerAuth is NOT widened to marketing/admin) ──
 export const adSpendAccountsRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'AR'); noQuery(c); return c.json(await exp.adSpendAccounts(ctx)); };
 export const createManualAdSpendAccountRoute: RouteHandler = async c => {
@@ -60,14 +60,14 @@ export const createManualAdSpendAccountRoute: RouteHandler = async c => {
 export const manualAdSpendRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'A'); noQuery(c); return c.json(await exp.manualAdSpend(ctx, await readJson(c.req.raw))); };
 
 // ── Payroll (PR read / PW write / PO teacher-own). Static routes are registered before /:id. ──
-export const listPayrollRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PR'); return c.json(await pay.listPayroll(ctx, noQuery(c, ['limit', 'cursor']))); };
+export const listPayrollRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PRM'); return c.json(await pay.listPayroll(ctx, noQuery(c, ['limit', 'cursor']))); };
 export const listOwnPayrollRoute: RouteHandler = async (c) => { const own = await ownTeacher(c); return c.json(await pay.listOwnPayroll(own.db, own.teacherId, noQuery(c, ['limit', 'cursor']))); };
-export const payrollCategoriesRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PW'); noQuery(c); return c.json(await pay.payrollCategories(ctx)); };
-export const readPayrollRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PR'); noQuery(c); return c.json(await pay.readPayrollDetail(ctx, pathId(c))); };
-export const createPayrollRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PW'); noQuery(c); return c.json(await pay.createPayrollRoute(ctx, await readJson(c.req.raw))); };
-export const revisePayrollRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PW'); noQuery(c); const id = pathId(c); return c.json(await pay.revisePayrollRoute(ctx, id, await readJson(c.req.raw))); };
+export const payrollCategoriesRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PM'); noQuery(c); return c.json(await pay.payrollCategories(ctx)); };
+export const readPayrollRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PRM'); noQuery(c); return c.json(await pay.readPayrollDetail(ctx, pathId(c))); };
+export const createPayrollRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PM'); noQuery(c); return c.json(await pay.createPayrollRoute(ctx, await readJson(c.req.raw))); };
+export const revisePayrollRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PM'); noQuery(c); const id = pathId(c); return c.json(await pay.revisePayrollRoute(ctx, id, await readJson(c.req.raw))); };
 export const confirmPayrollRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PW'); noQuery(c); const id = pathId(c); return c.json(await pay.confirmPayrollRoute(ctx, id, await readJson(c.req.raw))); };
-export const cancelPayrollRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PW'); noQuery(c); const id = pathId(c); return c.json(await pay.cancelPayrollRoute(ctx, id, await readJson(c.req.raw))); };
+export const cancelPayrollRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PM'); noQuery(c); const id = pathId(c); return c.json(await pay.cancelPayrollRoute(ctx, id, await readJson(c.req.raw))); };
 export const payPayrollRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PW'); noQuery(c); const id = pathId(c); return c.json(await pay.payPayrollRoute(ctx, id, await readJson(c.req.raw))); };
 // م229/مراجعة جيميناي (رِلي المنسق 3:28:57 م): إسقاط الأعمدة على مستوى المسار — الواجهة تشوف الحقول دي بس،
 // وcreated_by/journal_id/نسخ الربط الداخلية مبتخرجش. قرار مثبت (بند 4): الأدمن بيشوف مرتبات كل الأقسام بما فيها الملاك والإدارة، قراءة بس — متعمد مش ثغرة.

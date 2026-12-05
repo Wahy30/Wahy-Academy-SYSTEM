@@ -5,6 +5,7 @@ import { ulid } from '../../shared/ulid';
 import { cairoToday } from '../../shared/time';
 import type { Ctx } from './service';
 import { fields,sourceId,code,date,label,ledgerAuth,guardActor,ledgerConflict } from './ledger-common';
+import { ledgerMakerAuth } from './ledger-common';
 import { requireAccountingReason,historyReason } from './accounting-reasons';
 import { newExpenseFacts,safeExpenseMetadata,normalizeExpenseReceipt } from './expense-labels';
 import { invalid,conflict } from './validation';
@@ -45,7 +46,7 @@ const firstByKey=(db:D1Database,key:string)=>db.prepare('SELECT h.* FROM expense
 function sameFacts(a:ExpenseFacts,b:ExpenseFacts){return FACTS.every(k=>a[k]===b[k]);}
 function replayCreate(e:ExpenseState,f:ExpenseFacts,actor:string){if((!sameFacts(e,f)&&!sameFacts(e,normalizeExpenseReceipt(f,e.expense_id)))||e.created_by!==actor)return conflict('expense replay differs','record_changed');return {expense_id:e.expense_id,version:1};}
 export async function createExpense(ctx:Ctx,input:unknown){
-  const actor=await ledgerAuth(ctx),v=fields(input,['expense','idempotency_key']),f=expenseFacts(ctx,v.expense),key=await correctionKey('expense',v.idempotency_key),old=await firstByKey(ctx.db,key);
+  const actor=await ledgerMakerAuth(ctx),v=fields(input,['expense','idempotency_key']),f=expenseFacts(ctx,v.expense),key=await correctionKey('expense',v.idempotency_key),old=await firstByKey(ctx.db,key);
   if(old)return replayCreate(old,f,ctx.tx.actor);
   const id=ulid(),stored=newExpenseFacts(f,id);await expenseCategory(ctx,f.category_code);guardActor(ctx,actor);
   ctx.tx.run('INSERT INTO expenses(id,idempotency_key_hash,created_at,created_by) VALUES(?1,?2,?3,?4)',[id,key,ctx.now.toISOString(),ctx.tx.actor],{entity:'expenses',entityId:id,action:'create',after:{category_code:f.category_code,currency:f.currency,amount:f.amount}});
@@ -62,7 +63,7 @@ function expenseNotDraft(e:ExpenseState|null,version:number):never{
   return conflict('expense draft changed','record_changed');
 }
 export async function reviseExpense(ctx:Ctx,input:unknown){
-  const actor=await ledgerAuth(ctx),v=fields(input,['expense_id','expected_version','expense']),id=sourceId(v.expense_id),version=expenseVersion(v.expected_version),f=expenseFacts(ctx,v.expense),e=await expenseState(ctx.db,id);
+  const actor=await ledgerMakerAuth(ctx),v=fields(input,['expense_id','expected_version','expense']),id=sourceId(v.expense_id),version=expenseVersion(v.expected_version),f=expenseFacts(ctx,v.expense),e=await expenseState(ctx.db,id);
   if(!e||e.status!=='draft'||e.version!==version)return expenseNotDraft(e,version);
   await guardDraftApprovalLock(ctx,'expense',id,version);
   await expenseCategory(ctx,f.category_code);if(sameFacts(e,f))return {expense_id:id,version};
@@ -70,7 +71,7 @@ export async function reviseExpense(ctx:Ctx,input:unknown){
   guardActor(ctx,actor);guardExpense(ctx,e);stageExpenseHistory(ctx,id,version+1,'draft',stored);await commitExpense(ctx);return {expense_id:id,version:version+1};
 }
 export async function cancelExpense(ctx:Ctx,input:unknown){
-  const actor=await ledgerAuth(ctx),v=fields(input,['expense_id','expected_version','reason_code']),id=sourceId(v.expense_id),version=expenseVersion(v.expected_version),why=code(v.reason_code),e=await expenseState(ctx.db,id);
+  const actor=await ledgerMakerAuth(ctx),v=fields(input,['expense_id','expected_version','reason_code']),id=sourceId(v.expense_id),version=expenseVersion(v.expected_version),why=code(v.reason_code),e=await expenseState(ctx.db,id);
   if(e?.status==='cancelled'&&e.version===version+1&&e.reason_code===why)return {expense_id:id,version:e.version};
   if(!e||e.status!=='draft'||e.version!==version)return expenseNotDraft(e,version);
   requireAccountingReason('expense_cancel',why);
@@ -87,5 +88,5 @@ export function expensePaymentInput(ctx:Ctx,input:unknown){
 }
 export function visibleExpenseState(e:ExpenseState):ExpenseState{return {...e,...safeExpenseMetadata(e,e.expense_id),reason_code:historyReason('expense',e.status,e.reason_code)};}
 export async function readExpenseDraft(ctx:Ctx,input:unknown){
-  await ledgerAuth(ctx);const e=await expenseState(ctx.db,sourceId(input));if(!e)return conflict('expense unavailable','invalid_state');return visibleExpenseState(e);
+  await ledgerMakerAuth(ctx);const e=await expenseState(ctx.db,sourceId(input));if(!e)return conflict('expense unavailable','invalid_state');return visibleExpenseState(e);
 }

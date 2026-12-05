@@ -144,6 +144,8 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     'chatter.read': 'all',
     'chatter.post': 'all',
     'payroll.read': 'all',
+    // قرار أحمد 6 ديسمبر 2026 (8:35 م): المحاسب ينشئ ويعدّل مسودات المرتبات؛ الاعتماد للمالك أو الإدارة بس.
+    'payroll.manage': 'all',
     // ممنوع صراحةً (قرار 6 ديسمبر): المحاسب يشوف إجماليات المرتبات من غير أسماء.
     'adSpend.read': 'all',
     'reports.read': 'all',

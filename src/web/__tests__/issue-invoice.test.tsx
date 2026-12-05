@@ -18,10 +18,12 @@ const response=(body:unknown,status=200)=>new Response(JSON.stringify(body),{sta
 const row={id:first,child_id:'fake-child-one',family_id:family,package:{key:'m30_w2'},currency:'USD',agreed_amount:4800,start_date:'2020-01-01',end_date:null,notes:'FICTIONAL_PRIVATE'};
 const rows=[row,{...row,id:second,child_id:'fake-child-two',currency:'EGP'},{...row,id:third,child_id:'fake-child-three',agreed_amount:null}];
 const detail={family:{id:family,parent_name:'أسرة تجريبية',deleted_at:null,anonymized_at:null,merged_into_id:null},children:[{id:'fake-child-one',name:'طالب تجريبي أول'},{id:'fake-child-two',name:'طالب تجريبي ثان'},{id:'fake-child-three',name:'طالب تجريبي ثالث'}]};
-function fake(options:{badFamilyId?:boolean;policyStatus?:number;writeStatus?:number;confirmStatus?:number;uncertainConfirm?:boolean;badDraft?:boolean;holdSave?:Promise<void>;ownerOverride?:boolean;confirmCap?:number;uncertainSave?:boolean;writeMessage?:string;confirmMessage?:string;confirmCode?:string;policy?:Policy;forbiddenDraftId?:string;confirmedInitially?:boolean;seedDraft?:{id:string;input:DraftInput}}={}){
+function fake(options:{badFamilyId?:boolean;policyStatus?:number;writeStatus?:number;confirmStatus?:number;uncertainConfirm?:boolean;badDraft?:boolean;holdSave?:Promise<void>;ownerOverride?:boolean;confirmCap?:number;uncertainSave?:boolean;writeMessage?:string;confirmMessage?:string;confirmCode?:string;policy?:Policy;forbiddenDraftId?:string;confirmedInitially?:boolean;seedDraft?:{id:string;input:DraftInput};terms?:string;locked?:boolean}={}){
   let facts:Facts|null=null,confirmed=!!options.confirmedInitially,policyCalls=0,saveCalls=0,revisedFacts:Facts|null=null,revisedConfirmed=false;
   return vi.fn(async(url:string,init?:RequestInit)=>{
     const u=new URL(url,'https://fictional.invalid'),method=init?.method;
+    if(u.pathname==='/api/settings/academy')return response({name:'أكاديمية تجريبية',name_en:'Test Academy',logo_url:'/logo.png',whatsapp:'',email:'',website:'',address:'',payment_details:'',invoice_notes:options.terms??''});
+    if(u.pathname.startsWith('/api/billing/ledger/periods/'))return response({period:u.pathname.split('/').pop(),version:1,locked:!!options.locked});
     if(u.pathname==='/api/billing/invoice-discount-policy'){if(options.policyStatus===0)throw new Error('FICTIONAL_PRIVATE');policyCalls++;return options.policyStatus?response(options.policyStatus===409?{error:{code:'conflict',message:'invalid invoice discount cap'}}:{},options.policyStatus):response(policyCalls>1&&options.confirmCap!==undefined?{...capPolicy,cap_bps:options.confirmCap,standard_cap_bps:options.confirmCap}:options.policy??capPolicy);}
     if(u.pathname==='/api/families')return response({families:[...(options.badFamilyId?[{id:'01M9PORTALTESTQA0000000001',parent_name:'QA Portal Test'}]:[]),{id:family,parent_name:detail.family.parent_name}],next_cursor:null});
     if(u.pathname==='/api/families/'+family)return response(detail);
@@ -277,6 +279,17 @@ expect(host.textContent).not.toContain(moneyText(0,'USD'));expect(host.textConte
     expect(host.textContent).not.toContain('مختلفة عن إعادة الحساب');
     if(button('تعديل المسودة'))await click('تعديل المسودة');
     expect(input('تاريخ الفاتورة').value).toBe(todayDate());
+  });
+  it('warns that the invoice month is closed in the accounts instead of staying silent',async()=>{
+    await start(fake({locked:true}));await choose(0);
+    await act(async()=>{await new Promise(r=>setTimeout(r,20));});
+    expect(host.textContent).toContain('مقفول في الحسابات');
+    expect(host.textContent).toContain('تاريخ الفاتورة نفسه ما بيتغيّرش');
+  });
+  it('shows no locked-period banner when the month is open',async()=>{
+    await start(fake({locked:false}));await choose(0);
+    await act(async()=>{await new Promise(r=>setTimeout(r,20));});
+    expect(host.textContent).not.toContain('مقفول في الحسابات');
   });
   it('defaults the invoice date to today and saves an edited invoice date with the draft',async()=>{
     const fetch=await start();await choose(0);

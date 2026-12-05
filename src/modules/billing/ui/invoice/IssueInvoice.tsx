@@ -9,6 +9,8 @@ import { EmptyState,LoadingState,PageHeader,ErrorState } from '../../../../web/c
 import { DisabledReason,reasonAttrs } from '../../../../web/disabled-reason';
 import { useResource } from '../../../../web/useResource';
 import { formatInstant } from '../../../../web/format';
+import { arabicDateText } from '../../../../shared/arabic';
+import { api } from '../../../../web/api';
 import { useMutation,type MutationResult } from '../../../../web/useMutation';
 import { policy,families,familyData,saveDraft,readDraft,reviseDraft,cancelDraft,confirmDraft,InvoiceConfirmValidation,invoiceConflictMessage,CREATE_CONFLICT,RECORD_CONFLICT } from './client';
 import { currentPeriod,defaultDueDate,todayDate,decimalMinor,decimalText,overlaps,percent,preview,sameFacts,dateProblem,confirmationProblem } from './validation';
@@ -130,6 +132,10 @@ function Editor({me,data,policy:p,back,fromDraft,onIssued}:{me:Me;data:FamilyDat
     return out;
   }
   function change(id:string,patch:Partial<LineEdit>){setDirty(true);setEdits(old=>{const next={...old,[id]:{...old[id]!,...patch,...('discountValue' in patch||'discountMode' in patch?{auto:false}:{})}};return 'amount' in patch?withSibling(next):next;});setMessage(null);}
+  // بند 4: بانر الفترة المقفولة — لو شهر تاريخ الفاتورة مقفول في الحسابات، القيد بيتسجل في أول فترة مفتوحة
+  // وتاريخ الفاتورة ما بيتغيّرش (نفس سلوك الخادم). بنسأل حالة الفترة، والفشل بيسكت (مفيش ادعاء إنها مفتوحة).
+  const [periodLocked,setPeriodLocked]=useState(false);
+  useEffect(()=>{const month=invoiceDate.slice(0,7);if(!/^\d{4}-\d{2}$/.test(month)){setPeriodLocked(false);return;}const ac=new AbortController();api<{locked?:unknown}>('GET','/billing/ledger/periods/'+month,undefined,ac.signal).then(r=>{if(!ac.signal.aborted)setPeriodLocked(r?.locked===true);}).catch(()=>{if(!ac.signal.aborted)setPeriodLocked(false);});return()=>ac.abort();},[invoiceDate]);
   const alertRef=useRef<HTMLDivElement>(null);
   // الرسالة فوق والزر تحت؛ على الموبايل كانت بتتكتب برا الشاشة والزر يبان ميت. بنوصّل المستخدم لها.
   useEffect(()=>{if(message)alertRef.current?.scrollIntoView?.({block:'center'});},[message]);
@@ -183,6 +189,7 @@ function Editor({me,data,policy:p,back,fromDraft,onIssued}:{me:Me;data:FamilyDat
     <section className="invoice-panel" aria-busy={mutation.pending}><h3 ref={editing&&!review?heading:undefined} tabIndex={-1}>{data.family.name??'مش متاح'}</h3>{fromDraft?.reference&&<p className="invoice-note">المسودة دي رجعت للتعديل بعد الإصدار، والفاتورة هتصدر بنفس رقم الأصلية <bdi dir="ltr">{fromDraft.reference}</bdi>.</p>}<p className="invoice-note">أقصى خصم <bdi dir="ltr">{percent(p.cap_bps)}</bdi> (العادي <bdi dir="ltr">{percent(p.standard_cap_bps)}</bdi>، والمالك ليه حد تاني). سعر الاشتراك ممكن يكون فيه خصم سابق، فمتكررهوش.</p>
       {restoredAt&&!receipt&&!cancelled&&<div className="invoice-state" role="status">اتفتحت مسودة محفوظة على الجهاز ده من {formatInstant(restoredAt)}. راجعها كويس قبل ما تكمل. <button type="button" className="invoice-secondary" onClick={discardRestored}>تجاهلها وابدأ من جديد</button></div>}
       {due&&period.start&&due<period.start&&<div className="invoice-warn" role="alert">تاريخ الاستحقاق قبل بداية الفترة. مسموح زي أودو، بس راجع التاريخين قبل الحفظ.</div>}
+      {periodLocked&&<div className="invoice-warn" role="status">شهر تاريخ الفاتورة ({arabicDateText(invoiceDate)}) مقفول في الحسابات. القيد هيتسجل في أول فترة مفتوحة، وتاريخ الفاتورة نفسه ما بيتغيّرش.</div>}
       {(remote?.recomputed_mismatch||fromDraft?.recomputed_mismatch)&&<div className="invoice-warn" role="alert">قيم المسودة المحفوظة مختلفة عن إعادة الحساب الحالية — مثل مبلغ بند اتغيّر بعد الحفظ، أو تاريخ استحقاق قبل بداية الفترة. المعروض هو قيم المسودة زي ما اتحفظت في النظام؛ راجعها قبل التأكيد.</div>}
       {drifted.length>0&&<div className="invoice-warn" role="alert">سعر {drifted.length===1?'بند':'بنود ('+drifted.length+')'} اتغير من وقت ما اتخزنت المسودة — القيمة المعروضة هي القديمة، راجعها قبل الإصدار.</div>}
       {message&&<div className="invoice-state" role="alert" tabIndex={-1} ref={alertRef}>{message}</div>}{unavailable&&<Unavailable/>}{mutation.uncertain&&!saved&&attempt.current&&!createConflict&&!unavailable&&<div className="invoice-state"><p>هيتبعت نفس الطلب بنفس المفتاح بس. متعدّلش البيانات ومتسيبش الشاشة قبل ما النتيجة ترجع.</p><button type="button" className="invoice-secondary" disabled={mutation.pending} onClick={()=>void persist(true)}>إعادة نفس محاولة الحفظ</button></div>}{mutation.uncertain&&saved&&<div className="invoice-state"><button type="button" className="invoice-secondary" onClick={read.reload}>مراجعة حالة المسودة من النظام</button><p className="invoice-note">مفيش حاجة هتتكتب تاني تلقائيًا.</p></div>}

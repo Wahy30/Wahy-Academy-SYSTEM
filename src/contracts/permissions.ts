@@ -45,6 +45,10 @@ export const PERMISSIONS = [
   // قرار أحمد (رِلي المنسق 1:40 ص): ملاحظات داخلية على الفاتورة، وقراءة القيد — صلاحيتان مستقلتان.
   // الموظف اللي بيكتب ملاحظات مش لازم يمسك فلوس، وقراءة القيد مش لازم تكون معاها صلاحية تسجيل دفع.
   'billing.notes',
+  // الشاتر الموحد (5 ديسمبر): قراءة الخط الزمني وكتابة رسالة/ملاحظة. الصلاحية دي بتفتح الراوت بس —
+  // والـ service بيشترط صلاحية المجال نفسه (billing.read/billing.notes… إلخ) لكل نوع كيان، فمفيش توسيع.
+  'chatter.read',
+  'chatter.post',
   // مراجعة الفواتير (أحمد 5 ديسمبر، المجموعة 2): علامة «تمت المراجعة» — مستقلة عن أي صلاحية فلوس تتحرك.
   'billing.review',
   // إقفال الفترات (أحمد 5 ديسمبر): إعادة الفتح تفضل للمالك فقط بسبب إلزامي، والصلاحية دي للإقفال.
@@ -135,6 +139,8 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     'billing.review': 'all',
     'billing.recordPayment': 'all',
     'billing.periodClose': 'all',
+    'chatter.read': 'all',
+    'chatter.post': 'all',
     'payroll.read': 'all',
     'adSpend.read': 'all',
     'reports.read': 'all',

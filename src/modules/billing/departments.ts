@@ -91,7 +91,8 @@ export async function reviseStaffMember(ctx:Ctx,input:unknown){
 // No identity data escapes these owner/admin-only directory reads; no writes on read.
 export async function listStaffMembers(ctx:Ctx,departmentCode:unknown){
   await ledgerAuth(ctx);const c=code(departmentCode);if(!await byCode(ctx,c))return conflict('department unavailable');
-  const rows=(await ctx.db.prepare("SELECT s.id,s.user_id,s.teacher_id,CASE WHEN s.anonymized_at IS NOT NULL THEN NULL WHEN s.teacher_id IS NOT NULL THEN t.name WHEN s.user_id IS NOT NULL THEN u.name ELSE s.display_label END AS display_label,s.department_code,s.active,s.phone,s.job_title,s.hire_date,s.version,s.anonymized_at FROM staff_members s LEFT JOIN teachers t ON t.id=s.teacher_id AND t.deleted_at IS NULL LEFT JOIN users u ON u.id=s.user_id AND u.deleted_at IS NULL WHERE s.department_code=?1 ORDER BY s.id LIMIT 501").bind(c).all()).results;
+  // شاشة العاملين: القسم مطلوب (زي العقد الأصلي)، والرد بيضيف اسم القسم والتليفون والوظيفة وتاريخ التعيين.
+  const rows=(await ctx.db.prepare("SELECT s.id,s.user_id,s.teacher_id,CASE WHEN s.anonymized_at IS NOT NULL THEN NULL WHEN s.teacher_id IS NOT NULL THEN t.name WHEN s.user_id IS NOT NULL THEN u.name ELSE s.display_label END AS display_label,s.department_code,d.label_ar AS department_label,s.active,s.phone,s.job_title,s.hire_date,s.version,s.anonymized_at FROM staff_members s JOIN departments d ON d.code=s.department_code LEFT JOIN teachers t ON t.id=s.teacher_id AND t.deleted_at IS NULL LEFT JOIN users u ON u.id=s.user_id AND u.deleted_at IS NULL WHERE s.department_code=?1 ORDER BY s.id LIMIT 501").bind(c).all()).results;
   if(rows.length>500)return conflict('staff list exceeds limit');return rows;
 }
 

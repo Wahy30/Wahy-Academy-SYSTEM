@@ -37,6 +37,17 @@ it('شريط أزرار القايمة صندوق سحب على العرض ال�
   expect(block).toMatch(/\.wahy-odoo-actions > \* \{ flex: 0 0 auto/);
 });
 
+it('من 1280 وطلع جدول قايمة الفواتير بيدخل الحاوية بدون سحب (عيب القص 17px)', () => {
+  const styles = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
+  const i = styles.indexOf('@media (min-width: 1280px) {');
+  expect(i).toBeGreaterThan(-1);
+  const block = styles.slice(i, styles.indexOf('}', styles.indexOf('nth-child(5)')) + 1);
+  expect(block).toMatch(/table-layout:\s*fixed/);
+  expect(block).toMatch(/overflow:\s*hidden/);
+  expect(block).toMatch(/\.lv-end[^{]*\{\s*width:\s*9rem/);
+  expect(block).toMatch(/nth-child\(5\)[^{]*\{\s*width:\s*7\.5rem/);
+  expect(block).toMatch(/padding-inline:\s*\.4rem/);
+});
 it('«تصدير CSV» أول زرار في شريط التحكم (أقصى اليمين في RTL) فبيبان عند الراحة', () => {
   const source = readFileSync(new NodeURL('../ControlPanel.tsx', import.meta.url), 'utf8');
   const actions = source.slice(source.indexOf('const actions = <>'));

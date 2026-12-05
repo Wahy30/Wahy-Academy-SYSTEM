@@ -642,6 +642,17 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 /* عيب QA 5 ديسمبر (701–1239): عرض الجدول الجوهري أوسع من الشاشة، وhtml/body عليهم overflow-x:clip
    فالأعمدة اللي على الشمال كانت مستحيل توصلها. الحاوية نفسها بقت هي اللي بتتسحب أفقيًا. */
 .list-view { width: 100%; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
+/* عيب QA 5 ديسمبر (1280): الحاوية 1262 والجدول 1279 فعمود «المتبقي» كان بيتقص أول رقم منه (رقم غلط مش عمود مخفي).
+   من 1280 وطلع الجدول بيتوزّع على عرض الحاوية بالظبط: تخطيط ثابت، عرض الأسرة بياخد الباقي، وأعمدة الفلوس والتاريخ
+   والحالة بعروض ثابتة، وأي نص طويل بيتقص بنقاط بدل ما يزحزح الجدول. القياس: صفر overflow عند 1262/1348/1422/1500. */
+@media (min-width: 1280px) {
+  .billing-screen .list-view .lv-table { table-layout: fixed; }
+  .billing-screen .list-view .lv-table thead th, .billing-screen .list-view .lv-table tbody td { padding-inline: .4rem; overflow: hidden; text-overflow: ellipsis; }
+  .billing-screen .list-view .lv-table .lv-check { width: 2.2rem; }
+  .billing-screen .list-view .lv-table .lv-num { width: 2.8rem; min-width: 2.8rem; }
+  .billing-screen .list-view .lv-table th.lv-end, .billing-screen .list-view .lv-table td.lv-end { width: 9rem; }
+  .billing-screen .list-view .lv-table thead th:nth-child(5) { width: 7.5rem; }
+}
 .lv-table { width: 100%; border-collapse: collapse; font-size: var(--list-font); }
 .lv-table thead th { position: sticky; top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); z-index: 2; height: var(--list-head-h); padding: 0 .5rem; background: var(--surface-2); border-bottom: 1px solid var(--border); color: var(--muted); font-weight: 700; font-size: .78rem; text-align: start; white-space: nowrap; }
 .lv-table tbody td { height: var(--list-row-h); padding: 0 .5rem; border-bottom: 1px solid var(--border); vertical-align: middle; }

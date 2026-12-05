@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { cloneElement, type ReactElement, type ReactNode } from 'react';
 import { DataTable, EmptyState, ErrorState, LoadingState, StatusBadge } from '../../../web/components';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import type { Resource } from '../../../web/useResource';
@@ -12,6 +12,11 @@ export const invoiceDocLabels:Record<string,string>={open:'صادرة',partial:'
 export function SettlementBadge({status}:{status:string}){return <span className={'billing-status billing-status-'+status}><StatusBadge>{settlementLabels[status]??'مش متاحة'}</StatusBadge></span>;}
 export function InvoiceDocBadge({status}:{status:string}){return <span className={'billing-status billing-status-'+status}><StatusBadge>{invoiceDocLabels[status]??'مش متاحة'}</StatusBadge></span>;}
 export function Badge({status}:{status:string}){return <span className={'billing-status billing-status-'+status}><StatusBadge>{statusLabels[status]??'مش متاحة'}</StatusBadge></span>;}
+/** حقل بيعرف يتعلّم لما الـAPI يرجّع خطأ على اسمه (error.field) — عقد رسائل الخطأ 4 ديسمبر:
+ *  الرسالة بتسمّي الخانة، والخانة نفسها بتاخد aria-invalid عشان قارئ الشاشة يوصلها. */
+export function Field({label,invalid,children}:{label:string;invalid?:boolean;children:ReactElement<{'aria-invalid'?:boolean|'true'|'false'}>}){
+  return <label>{label}{cloneElement(children,{'aria-invalid':invalid||undefined})}</label>;
+}
 export function Money({amount,currency}:{amount:unknown;currency:unknown}){return <bdi className="billing-money" dir="ltr">{moneyText(amount,currency)}</bdi>;}
 export function Unavailable({children}:{children:ReactNode}){return <span className="billing-unavailable"><span className="billing-unavailable-title">مش متاح حاليًا</span><small>{children}</small></span>;}
 export function Result<T>({resource,reload,children}:{resource:Resource<T>;reload:()=>void;children:(data:T)=>ReactNode}){

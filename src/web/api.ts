@@ -20,7 +20,7 @@ export const REVERSAL_SELF_REASON = 'مسجل السداد لا يعكسه بن�
 const safeCode = (value: unknown): ApiErrorCode => typeof value === 'string' && (API_ERROR_CODES as readonly string[]).includes(value) ? value as ApiErrorCode : 'internal';
 export class HttpError extends Error {
   readonly code: ApiErrorCode;
-  constructor(readonly status: number, code: unknown, _ignoredServerMessage?: string, readonly safeConflictMessage?: string, readonly businessText?: string) {
+  constructor(readonly status: number, code: unknown, _ignoredServerMessage?: string, readonly safeConflictMessage?: string, readonly businessText?: string, readonly field?: string) {
     const safe = safeCode(code);
     super(businessText ?? MESSAGES[safe]); this.code = safe;
   }
@@ -65,7 +65,10 @@ export async function api<T>(method: string, path: string, body?: unknown, signa
     const detail=data?.error?.message, mapped=((res.status===409&&code==='conflict')||(res.status===403&&code==='forbidden'&&(detail===MAKER_CHECKER_REASON||detail===REVERSAL_SELF_REASON)))&&typeof detail==='string'&&conflictMessages&&Object.hasOwn(conflictMessages,detail)?conflictMessages[detail]:undefined;
     // قرار أحمد 4 Dec 2026: سبب منظم من السيرفر ← نص عربي فيه السبب وخطوة الإصلاح، وبعده النص العربي الحالي، وبعده الرسالة العامة.
     const reason = reasonText(data?.error?.reason, data?.error?.field);
-    throw new HttpError(res.status, code, undefined, mapped, mapped ? undefined : reason ?? businessMessage(res.status, detail));
+    // QA 5 ديسمبر: رسالة الـAPI المفصّلة (اسم المصدر/اسم الموظف) هي اللي تظهر زي ما هي، والقاموس احتياطي — نفس ترتيب errorBody على السيرفر.
+    const detailed = businessMessage(res.status, detail);
+    const field = typeof data?.error?.field === 'string' ? data.error.field : undefined;
+    throw new HttpError(res.status, code, undefined, mapped, mapped ? undefined : detailed ?? reason, field);
   }
   if (data === null) throw new RequestError();
   return data as T;

@@ -1,14 +1,19 @@
 // Opening balances, internal transfers and gateway fees (master plan M8, M9, M10). Owner only on screen. USD and EGP are never summed.
 import './billing.css';
 import { useEffect, useRef, useState } from 'react';
-import { api, errorText, type Me } from '../../../web/api';
+import { HttpError, api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
-import { Result, Table } from './parts';
+import { Field, Result, Table } from './parts';
 import { canChangePeriodLock } from './ledger-reports-client';
 import { moneyText, parseMinor } from './money';
+import { isUlid } from '../../../shared/ulid';
+import { reasonText } from '../../../web/error-text';
 
 
 /** تاريخ بالمصري: العرض dd/mm/yyyy واللي بيتخزن ISO. حقل التاريخ الأصلي كان بيعرض mm/dd/yyyy حسب لغة المتصفح (QA 4 Dec 2026). */
+// رقم الدفعة المقبول في الخانتين: الرقم الظاهر PAY/RPAY-YYYY-NNNNN أو المعرّف الداخلي (نفس قاعدة السيرفر).
+const PAY_REF = /^(PAY|RPAY)\/\d{4}\/\d{5}$/;
+const paymentNumberOk = (v: string) => isUlid(v) || PAY_REF.test(v);
 const dmy = (isoDate: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate); return m ? `${m[3]}/${m[2]}/${m[1]}` : isoDate; };
 /** تاريخ موجود فعلًا في التقويم: 31/02 مش تاريخ، ولازم مايتكتبش في الدفاتر (QA 5 ديسمبر). */
 const realDate = (iso: string) => {
@@ -50,6 +55,8 @@ const CURS = ['EGP', 'USD'] as const;
 export function LedgerTreasury({ me }: { me: Me }) {
   if (!canChangePeriodLock(me)) return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
   const [busy, setBusy] = useState(false), [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  // اسم الحقل اللي الـAPI رجّع عليه خطأ (error.field) — الخانة بتاخد aria-invalid (QA 5 ديسمبر)
+  const [badField, setBadField] = useState<string | null>(null);
   const noticeRef = useRef<HTMLParagraphElement>(null);
   // الرسالة كانت بتظهر أعلى الصفحة برا الشاشة لما الموظف واقف عند الفورم — بنقرّبها منه (QA 5 ديسمبر)
   useEffect(() => { if (notice && !notice.ok) noticeRef.current?.scrollIntoView?.({ block: 'center' }); }, [notice]);
@@ -61,6 +68,8 @@ export function LedgerTreasury({ me }: { me: Me }) {
   const [wAcc, setWAcc] = useState(''), [wCur, setWCur] = useState<string>('EGP'), [wAmt, setWAmt] = useState(''), [wDay, setWDay] = useState(''), [wKind, setWKind] = useState<'owner-drawings' | 'owner-contributions'>('owner-drawings');
   const [csv, setCsv] = useState(''), [csvPre, setCsvPre] = useState<{ rows: { line: number; reference: string; kind: string; problems: string[] }[]; valid: number; invalid: number } | null>(null);
   const [mPay, setMPay] = useState(''), [mWhy, setMWhy] = useState('');
+  // تحقق فوري على رقم الدفعة قبل الإرسال (QA 5 ديسمبر): الخانة بتتعلّم والزرار يقفل والرسالة تحت الخانة.
+  const mPayBad = mPay !== '' && !paymentNumberOk(mPay), fPayBad = fPay !== '' && !paymentNumberOk(fPay);
   // t22 audit: one id per form instance; a retry after a failed submit must replay the SAME id, success rotates it.
   const tId = useRef(ulidLike()), cId = useRef(ulidLike()), wId = useRef(ulidLike());
   const accounts = useResource('cash-accounts:' + me.user.id, (s) => api<{ accounts: Cash[] }>('GET', '/billing/ledger/cash-accounts', undefined, s));
@@ -69,7 +78,8 @@ export function LedgerTreasury({ me }: { me: Me }) {
   async function run(op: () => Promise<unknown>, ok: string) {
     setBusy(true); setNotice(null);
     // FIN-42: العملية ممكن ترجّع نص أدق من الرسالة الافتراضية.
-    try { const done = await op(); setNotice({ ok: true, text: typeof done === 'string' ? done : ok }); } catch (e) { setNotice({ ok: false, text: errorText(e) }); } finally { setBusy(false); openings.reload(); recon.reload(); }
+    setBadField(null);
+    try { const done = await op(); setNotice({ ok: true, text: typeof done === 'string' ? done : ok }); } catch (e) { setNotice({ ok: false, text: errorText(e) }); if (e instanceof HttpError) setBadField(e.field ?? null); } finally { setBusy(false); openings.reload(); recon.reload(); }
   }
   const zeroOk = (v: string) => /^\s*[٠0]([.٫][٠0]{1,2})?\s*$/.test(v) ? 0 : parseMinor(v);
   const r = zeroOk(rAmt), validPeriod = /^\d{4}-(0[1-9]|1[0-2])$/.test(period), o = zeroOk(oAmt), t = parseMinor(tAmt), f = parseMinor(fAmt), cu = parseMinor(cUa), ce = parseMinor(cEa), w = parseMinor(wAmt);
@@ -140,20 +150,22 @@ export function LedgerTreasury({ me }: { me: Me }) {
         <h3>ترحيل قيد ناقص لدفعة</h3>
         <p className="hint">لدفعة اتسجلت والمصدر مقفول فملهاش قيد في دفتر الحسابات (بتظهر «ناقصة» في المطابقة وتمنع قفل الشهر). المصدر «الدفعات» لازم يكون مفتوح. العملية بتتسجل بالسبب. اكتب رقم الدفعة زي ما هو معروض في شاشة المدفوعات، مثال PAY/2026/00001.</p>
         <div className="billing-fields">
-          <label>رقم الدفعة<input dir="ltr" placeholder="PAY/2026/00001" value={mPay} onChange={(e) => setMPay(e.target.value.trim())} /></label>
+          <Field label="رقم الدفعة" invalid={mPayBad || badField === 'source_id'}><input dir="ltr" placeholder="PAY/2026/00001" value={mPay} onChange={(e) => setMPay(e.target.value.trim())} /></Field>
           <label>السبب<input value={mWhy} onChange={(e) => setMWhy(e.target.value)} /></label>
         </div>
-        <MissingLine busy={busy} items={[!mPay && 'رقم الدفعة', mWhy.trim().length < 3 && 'السبب (٣ حروف على الأقل)']} />
-        <button type="button" disabled={busy || !mPay || mWhy.trim().length < 3} onClick={() => void run(async () => { await api('POST', '/billing/ledger/post-missing-journal', { source_type: 'payment', source_id: mPay, reason: mWhy.trim() }); setMPay(''); setMWhy(''); }, 'اترحّل القيد الناقص للدفعة.')}>ترحيل القيد</button>
+        <MissingLine busy={busy} items={[!mPay && 'رقم الدفعة', mWhy.trim().length < 3 && 'السبب (3 حروف على الأقل)']} />
+        {mPayBad && <p className="hint" role="alert">{reasonText('field_invalid_format', 'payment_id')}</p>}
+        <button type="button" disabled={busy || !mPay || mPayBad || mWhy.trim().length < 3} onClick={() => void run(async () => { await api('POST', '/billing/ledger/post-missing-journal', { source_type: 'payment', source_id: mPay, reason: mWhy.trim() }); setMPay(''); setMWhy(''); }, 'اترحّل القيد الناقص للدفعة.')}>ترحيل القيد</button>
       </section>
       <section className="billing-panel" aria-label="رسوم البوابة">
         <h3>رسوم البوابة أو البنك على دفعة</h3>
         <div className="billing-fields">
-          <label>رقم الدفعة<input dir="ltr" placeholder="PAY/2026/00001" value={fPay} onChange={(e) => setFPay(e.target.value.trim())} /></label>
+          <Field label="رقم الدفعة" invalid={fPayBad || badField === 'payment_id'}><input dir="ltr" placeholder="PAY/2026/00001" value={fPay} onChange={(e) => setFPay(e.target.value.trim())} /></Field>
           <label>الرسوم<input dir="ltr" inputMode="decimal" value={fAmt} onChange={(e) => setFAmt(e.target.value)} /></label>
         </div>
         <MissingLine busy={busy} items={[!fPay && 'رقم الدفعة', !(typeof f === 'number' && f > 0) && 'قيمة الرسوم']} />
-        <button type="button" disabled={busy || !fPay || f === null || f <= 0} onClick={() => void run(async () => { await api('POST', '/billing/ledger/gateway-fees', { payment_id: fPay, amount: f }); setFAmt(''); }, 'اتسجّلت الرسوم على الدفعة.')}>تسجيل الرسوم</button>
+        {fPayBad && <p className="hint" role="alert">{reasonText('field_invalid_format', 'payment_id')}</p>}
+        <button type="button" disabled={busy || !fPay || fPayBad || f === null || f <= 0} onClick={() => void run(async () => { await api('POST', '/billing/ledger/gateway-fees', { payment_id: fPay, amount: f }); setFAmt(''); }, 'اتسجّلت الرسوم على الدفعة.')}>تسجيل الرسوم</button>
       </section>
       <section className="billing-panel" aria-label="المطابقة الشهرية">
         <h3>مطابقة شهرية لكل حساب</h3>

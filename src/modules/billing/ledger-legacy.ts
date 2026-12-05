@@ -8,6 +8,7 @@ import { sourceId } from './ledger-common';
 import { ulid } from '../../shared/ulid';
 import { deferralDay } from './ledger-deferral';
 import { isPeriodLocked,stageJournal,type LedgerStageCtx } from './ledger-posting';
+import { ledgerSourceOff } from '../../shared/reason-text';
 
 export const LEGACY_TYPES=['invoice','payment','refund'] as const;
 export type LegacyType=(typeof LEGACY_TYPES)[number];
@@ -56,7 +57,9 @@ export async function stageLegacy(ctx:LedgerStageCtx,type:LegacyType,id:string,e
     }else if(!saved||saved.posting_date!==day)return conflict('legacy posting date differs');
     return {journal_id:saved.id,inserted:false};
   }
-  if(!await sourceEnabled(ctx.db,type))return conflict('legacy source disabled');
+  // QA 5 ديسمبر: النص الإنجليزي القديم كان بيتمسح في الواجهة فالشاشة تقع على «البيانات اتغيّرت».
+  // دلوقتي سبب منظّم + اسم المصدر بالعربي، زي رسوم البوابة بالظبط.
+  if(!await sourceEnabled(ctx.db,type))return conflict(ledgerSourceOff(LEGACY_SOURCE_LABEL[type]??'اليومية'),'ledger_source_switched_off');
   const expectedLines=(await ctx.db.prepare('SELECT role_code,is_category,currency,debit,credit,account_id FROM ledger_legacy_expected_lines WHERE source_type=?1 AND source_id=?2 ORDER BY role_code').bind(type,id).all<ExpectedLine>()).results;
 
   // Same source facts and valid allocation state must still hold at the beginning of the atomic batch.
@@ -65,6 +68,7 @@ export async function stageLegacy(ctx:LedgerStageCtx,type:LegacyType,id:string,e
   const r=type==='payment'?await stagePaymentLedger(ctx,d,expectedLines,allowDeferral):type==='refund'?await stageRefundLedger(ctx,d,expectedLines,allowDeferral):await stageMappedLegacy(ctx,d,day,expectedLines);
   return {...r,inserted:true};
 }
+const LEGACY_SOURCE_LABEL:Record<string,string>={payment:'الدفعات',refund:'المرتجعات',invoice:'الفواتير'};
 const handlerCtx=(ctx:HandlerCtx):LedgerStageCtx=>({db:ctx.env.DB,tx:ctx.tx,now:ctx.now});
 // emittedBy is an ActorRef, not a module name. Authoritative source rows, not the envelope actor, supply posting facts.
 export async function onLedgerInvoiceIssued(e:EventEnvelope<'invoice.issued'>,ctx:HandlerCtx){

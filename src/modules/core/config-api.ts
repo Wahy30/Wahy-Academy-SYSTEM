@@ -44,7 +44,7 @@ export async function setConfig(db: D1Database, tx: Tx, auth: Authorization | nu
     otherStored = await db.prepare('SELECT id,value_json,updated_at,deleted_at FROM settings WHERE key=?1').bind(other).first<{ id: string; value_json: string; updated_at: string; deleted_at: string | null }>();
     const otherValue = Number(resolveConfigValue(od, otherStored && otherStored.deleted_at === null ? otherStored.value_json : null));
     const [admin, owner] = (key === ADMIN_CAP ? [input.value, otherValue] : [otherValue, input.value]) as [number, number];
-    if (owner < admin) throw new ApiError('validation', 'حد المالك لازم يكون أكبر من أو يساوي حد الإدارة');
+    if (owner < admin) throw new ApiError('validation', 'حد المالك أصغر من حد الإدارة. خلّي حد المالك أكبر من حد الإدارة أو يساويه.');
   }
   const h = await stageConfigChange(db, tx, { id: ulid(), key, newValue: input.value, reason: input.reason, now });
   if (isCapWrite) {

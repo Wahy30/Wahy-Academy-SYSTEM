@@ -64,3 +64,11 @@ for(const [name,key,principal,cap,discount] of [['R3-16e',DISCOUNT_CAP_KEY,admin
     });
   });
 }
+
+// قرار أحمد 5 ديسمبر 2026 (منطق أودو 19): الاستحقاق مش مربوط ببداية الفترة — السيرفر بيقبله
+// والواجهة بتنبه. القاعدة القديمة (رفض على السيرفر) اتشالت في a884f510.
+it('C3/V4: استحقاق قبل بداية الفترة بيعدي السيرفر والتنبيه في الواجهة', () => {
+  const body = { family_id: '01ARZ3NDEKTSV4RRFFQ69G5FAV', period_start: '2026-12-01', period_end: '2027-01-01', due_date: '2026-11-15', currency: 'USD', discount: { mode: 'amount', value: 0 }, lines: [{ subscription_id: '01ARZ3NDEKTSV4RRFFQ69G5FAW', currency: 'USD', amount: 1000, discount: { mode: 'amount', value: 0 } }] };
+  expect(normalizeDraft(body, 2000)).toMatchObject({ due_date: '2026-11-15' });
+  expect(normalizeDraft({ ...body, due_date: '2026-12-01' }, 2000)).toMatchObject({ due_date: '2026-12-01' });
+});

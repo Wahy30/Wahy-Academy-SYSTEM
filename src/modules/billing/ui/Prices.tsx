@@ -1,5 +1,5 @@
 import './billing.css';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { CURRENCIES, type Currency } from '../../../contracts/types';
 import { errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
@@ -8,7 +8,7 @@ import { Money, Result } from './parts';
 import { parseMinor } from './money';
 import { formatDate } from '../../../web/format';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
-import { canConfirmPrices, canTogglePackages, confirmPrice, createPrice, loadPrices, setPackageActive, withdrawPrice, type PackageView, type PriceView, type PricesData } from './prices-client';
+import { canConfirmPrices, canTogglePackages, confirmPrice, createPackage, createPrice, loadPrices, setPackageActive, withdrawPrice, type PackageView, type PriceView, type PricesData } from './prices-client';
 
 const STATE_LABEL = { current: 'ساري', scheduled: 'هيبدأ', past: 'قديم' } as const;
 const packageName = (p: PackageView) => `${p.lesson_minutes} دقيقة × ${p.lessons_per_week} في الأسبوع`;
@@ -24,6 +24,7 @@ export function Prices({ me }: { me: Me }) {
     <div className="screen-heading"><div><h2>الباقات والأسعار</h2><p className="billing-intro">كل سعر بيتسجل كنسخة جديدة بتاريخ بداية، والقديم بيفضل في السجل. الاشتراك بياخد السعر الساري يوم بدايته، والفاتورة في التشغيل الفعلي محتاجة سعر متأكد من المالك.</p></div></div>
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <Result resource={resource} reload={reload}>{(d) => <>
+      <AddPackage me={me} busy={busy} onSave={(body) => act(() => createPackage(me, body), 'الباقة اتضافت. ضيف لها سعر من «سعر جديد».')} />
       <AddPrice me={me} data={d} busy={busy} onSave={(body) => act(() => createPrice(me, body), 'السعر اتسجل. محتاج تأكيد المالك.')} />
       {d.packages.length ? [...new Set(d.packages.map((p) => p.lesson_minutes))].sort((a, b) => a - b).map((minutes) => <PackageGroup key={minutes} me={me} minutes={minutes} packages={d.packages.filter((p) => p.lesson_minutes === minutes).sort((a, b) => a.lessons_per_week - b.lessons_per_week)} rows={d.rows} busy={busy}
         onToggle={(p, active) => act(() => setPackageActive(me, p, active), active ? 'الباقة اتفعلت.' : 'الباقة اتوقف بيعها. الاشتراكات القائمة متأثرتش.')}
@@ -40,38 +41,66 @@ function PackageGroup({ me, minutes, packages, rows, busy, onToggle, onConfirm, 
       <thead><tr><th>الباقة</th><th>البيع</th><th>السعر الشهري</th><th>يبدأ من</th><th>حالة السعر</th><th>إجراءات</th></tr></thead>
       <tbody>{packages.map((p) => { const list = rows.filter((r) => r.package_id === p.id); return <tr key={p.id} aria-label={packageName(p)}>
         <td><span className="cell-main">{p.lessons_per_week} حصص في الأسبوع</span><span className="cell-sub">{packageName(p)}</span></td>
-        <td>{p.active ? <StatusBadge>بتتباع</StatusBadge> : <StatusBadge>موقوفة</StatusBadge>}</td>
-        <td>{list.length ? list.map((r) => <div key={r.id}><Money amount={r.amount} currency={r.currency} /></div>) : <span className="hint">مفيش سعر</span>}</td>
+        {/* قرار 5 ديسمبر: الباقة بلا سعر مش باقة — بتتعرض مسودة مهما كانت علامة النشاط، ومش بتظهر في إنشاء الاشتراك. */}
+        <td>{list.length === 0 ? <StatusBadge>مسودة</StatusBadge> : p.active ? <StatusBadge>بتتباع</StatusBadge> : <StatusBadge>موقوفة</StatusBadge>}</td>
+        <td>{list.length ? list.map((r) => <div key={r.id}><Money amount={r.amount} currency={r.currency} /></div>) : <span className="hint">مفيش سعر. الباقة دي مسودة — حدّد سعرها عشان تبقى نشطة.</span>}</td>
         <td>{list.map((r) => <div key={r.id}>{formatDate(r.effective_from)}</div>)}</td>
         <td>{list.map((r) => <div key={r.id} className="screen-actions"><StatusBadge>{STATE_LABEL[r.state]}</StatusBadge>{r.confirmed ? <StatusBadge>متأكد</StatusBadge> : <StatusBadge>مش متأكد</StatusBadge>}</div>)}</td>
-        <td><div className="screen-actions">
-          {list.map((r) => <span key={r.id} className="screen-actions">
-            {!r.confirmed && canConfirmPrices(me) && <button type="button" disabled={busy} onClick={() => onConfirm(r)}>تأكيد السعر</button>}
-            {!r.confirmed && !r.in_use && <button type="button" className="billing-danger" disabled={busy} onClick={() => onWithdraw(r)}>سحب</button>}
-          </span>)}
-          {canTogglePackages(me) && p.updated_at && <button type="button" className="billing-secondary" disabled={busy} onClick={() => onToggle(p, !p.active)}>{p.active ? 'إيقاف البيع' : 'تفعيل البيع'}</button>}
-        </div></td>
+        {/* مواصفة 4 Dec 2026: الأزرار بقت في «⋯» بدل ما تزحم الصف. */}
+        <td><details className="row-menu"><summary aria-label={`إجراءات ${packageName(p)}`}>⋯</summary>
+          <div className="row-menu-panel">
+            {list.map((r) => <span key={r.id} className="screen-actions">
+              {!r.confirmed && canConfirmPrices(me) && <button type="button" disabled={busy} onClick={() => onConfirm(r)}>تأكيد السعر</button>}
+              {!r.confirmed && !r.in_use && <button type="button" className="billing-danger" disabled={busy} onClick={() => onWithdraw(r)}>سحب</button>}
+            </span>)}
+            {canTogglePackages(me) && p.updated_at && <button type="button" className="billing-secondary" disabled={busy} onClick={() => onToggle(p, !p.active)}>{p.active ? 'إيقاف البيع' : 'تفعيل البيع'}</button>}
+          </div>
+        </details></td>
       </tr>; })}</tbody>
     </table></div>
   </article>;
 }
 
+/** طلب أحمد 5 ديسمبر: باقة جديدة بشكل جديد (مدة الحصة + عدد الحصص). شكل الباقة القائمة مقفول، فالتغيير = باقة جديدة. */
+function AddPackage({ me, busy, onSave }: { me: Me; busy: boolean; onSave: (body: { lesson_minutes: number; lessons_per_week: number }) => void }) {
+  const [minutes, setMinutes] = useState(30), [lessons, setLessons] = useState(2);
+  // قاعدة أحمد 5 ديسمبر: إجراء مش من دور الحساب ما يختفيش في صمت — يظهر سطر واحد بيقول لمين.
+  // الصلاحية الحقيقية: settings.manage بنطاق كامل — المالك والإدارة. النص لازم يطابق الصلاحية مش العكس.
+  if (!canTogglePackages(me)) return <p className="hint">إنشاء باقة جديدة متاح للمالك والإدارة.</p>;
+  return <form noValidate className="billing-form billing-panel" onSubmit={(e) => { e.preventDefault(); onSave({ lesson_minutes: minutes, lessons_per_week: lessons }); }}>
+    <fieldset disabled={busy}><legend>باقة جديدة</legend>
+      <div className="billing-fields">
+        <label>مدة الحصة<select value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>{[30, 45, 60].map((m) => <option key={m} value={m}>{m} دقيقة</option>)}</select></label>
+        <label>حصص في الأسبوع<select value={lessons} onChange={(e) => setLessons(Number(e.target.value))}>{[1, 2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
+      </div>
+      <p className="hint">الباقة الجديدة بتتعمل مسودة، لحد ما تحدّد لها سعر من «سعر جديد» — وبعدها فعّلها من «⋯» عشان تبقى بتتباع.</p>
+      <div className="billing-form-footer"><button type="submit" disabled={busy}>إضافة الباقة</button></div>
+    </fieldset>
+  </form>;
+}
+
 function AddPrice({ me, data, busy, onSave }: { me: Me; data: PricesData; busy: boolean; onSave: (b: { package_id: string; currency: Currency; amount: number; effective_from: string }) => void }) {
   const active = data.packages.filter((p) => p.active);
   const [pkg, setPkg] = useState(''), [currency, setCurrency] = useState<Currency>('USD'), [amount, setAmount] = useState(''), [from, setFrom] = useState(data.today);
+  // عيب QA 5 ديسمبر: التلميح البرتقالي كان بيظهر من أول ما الشاشة تفتح. بقى يظهر بعد محاولة حفظ أو بعد ما حد يلمس خانة ويسيبها.
+  const [shown, setShown] = useState(false);
   const minor = parseMinor(amount), valid = !!pkg && minor !== null && from >= data.today;
+  // B8-08 (حالة 1): الزرار شغال لو المانع بيانات ناقصة، والضغط بيودّي على أول خانة ناقصة. تاريخ فات = قاعدة → معطّل.
+  const formRef = useRef<HTMLFormElement | null>(null);
+  const fixable = !pkg || minor === null;
+  function focusMissing() { const root = formRef.current; if (!root) return; const el = [...root.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select')].find((x) => !x.value); (el ?? root.querySelector<HTMLElement>('input, select'))?.focus(); }
   // B8-08: أول شرط ناقص بس.
   const reason = !pkg ? 'اختار الباقة.' : minor === null ? 'اكتب مبلغ صحيح أكبر من صفر.'
-    : from < data.today ? (me.user.role === 'owner' ? 'تاريخ بداية السعر لازم يكون النهارده أو بعده. السعر مش بينسحب لتاريخ فات من الشاشة دي.' : 'تاريخ بداية السعر لازم يكون النهارده أو بعده. لو السعر لازم ينسحب لتاريخ فات، كلّم المالك.')
+    : from < data.today ? (me.user.role === 'owner' ? 'تاريخ بداية السعر لازم يكون النهارده أو بعده. لو السعر لازم ينسحب لتاريخ فات، كلّم المالك.' : 'تاريخ بداية السعر لازم يكون النهارده أو بعده. لو السعر لازم ينسحب لتاريخ فات، كلّم المالك.')
     : null;
-  return <form noValidate className="billing-form billing-panel" onSubmit={(e) => { e.preventDefault(); if (valid) onSave({ package_id: pkg, currency, amount: minor!, effective_from: from }); }}>
+  return <form ref={formRef} noValidate className="billing-form billing-panel" onBlur={() => setShown(true)} onSubmit={(e) => { e.preventDefault(); if (!valid) { setShown(true); focusMissing(); return; } onSave({ package_id: pkg, currency, amount: minor!, effective_from: from }); }}>
     <fieldset><legend>سعر جديد</legend><div className="billing-fields">
       <label>الباقة<select value={pkg} required onChange={(e) => setPkg(e.target.value)}><option value="">اختار</option>{active.map((p) => <option key={p.id} value={p.id}>{packageName(p)}</option>)}</select></label>
       <label>العملة<select value={currency} onChange={(e) => setCurrency(e.target.value as Currency)}>{CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
       <label>السعر الشهري<input inputMode="decimal" dir="ltr" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" aria-invalid={amount !== '' && minor === null} /></label>
       <label>يبدأ من (القاهرة)<input type="date" min={data.today} value={from} onChange={(e) => setFrom(e.target.value)} /></label>
     </div>
-    {reason && <DisabledReason id="price-reason">{reason}</DisabledReason>}
-    <div className="billing-form-footer"><button type="submit" disabled={busy || !valid} {...reasonAttrs(reason, 'price-reason')}>حفظ السعر</button></div></fieldset>
+    {shown && reason && <DisabledReason id="price-reason">{reason}</DisabledReason>}
+    <div className="billing-form-footer"><button type="submit" disabled={busy || (!!reason && !fixable)} onClick={(e) => { if (!valid) { e.preventDefault(); setShown(true); focusMissing(); } }} {...reasonAttrs(reason, 'price-reason')}>حفظ السعر</button></div></fieldset>
   </form>;
 }

@@ -122,7 +122,7 @@ describe('POST /lessons/:id/join-url', () => {
     expect(own.join_url_source).toBe('lesson');
     expect((await req('POST', `/teachers/${t}/default-join-url`, 'coordinator', { default_join_url: null })).json.default_join_url).toBeNull();
     await expect(env.DB.prepare('UPDATE teachers SET default_join_url = ?2 WHERE id = ?1').bind(t, 'http://x.test/a').run()).rejects.toThrow();
-  });
+  }, 15000); // بياخد ~7.5 ثانية على الرنر مقابل 5 محليًا — رفع مؤقت، مش إخفاء فشل
 
   it('الـ DB نفسها بترفض http', async () => {
     const t = await teacher();

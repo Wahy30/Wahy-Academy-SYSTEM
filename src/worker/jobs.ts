@@ -69,7 +69,12 @@ export async function runJobBatch(env: Env, rt: Runtime, jobId: string, now: Dat
   try {
     if (!reg) throw new Error(`unknown job type "${row.type}"`);
     const tx = newTx();
-    return await commitProgress(tx, await reg.fn(job, { env, tx, now }));
+    const res = await reg.fn(job, { env, tx, now });
+    // P0 (5 ديسمبر 2026): job بيرجع نفس الـcursor بنفس عدد المعالجة = مش بيتقدم. قبل كده كان بيفضل
+    // 'running' للأبد وياخد مكانه في أول الطابور كل تشغيلة، فباقي الـjobs مكانتش بتتقدم خالص.
+    // دلوقتي الوقفة بتتحسب محاولة، فبعد MAX_JOB_ATTEMPTS الـjob بيفشل ويسيب الطابور يمشي.
+    if (!res.done && res.cursor === row.cursor && (res.processed ?? 0) === 0) throw new Error(`job "${row.type}" made no progress at cursor ${row.cursor ?? 'null'}`);
+    return await commitProgress(tx, res);
   } catch (e) {
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     if (!await ownsLease()) return 'skipped';
@@ -117,7 +122,31 @@ export async function runJobBatch(env: Env, rt: Runtime, jobId: string, now: Dat
   }
 }
 
+// P0 (٥ ديسمبر ٢٠٢٦): لو الـ isolate مات وسط الشغل (CPU/زمن) الـ lease بيفضل ماسك والـ job بيفضل 'running'
+// للأبد: كل تشغيلة بتاخده من أول الطابور ومبتخلصش. هنا الـ lease المنتهي بيتحسب محاولة فاشلة،
+// وبعد MAX_JOB_ATTEMPTS الـ job بيفشل بتنبيه بدل ما يقفل الطابور.
+export async function reapExpiredLeases(env: Env, now: Date = new Date()) {
+  const nowIso = now.toISOString();
+  const expired = await env.DB.prepare(
+    `SELECT id, type, attempts FROM jobs WHERE status = 'running' AND locked_until IS NOT NULL AND locked_until <= ?1 LIMIT 20`,
+  ).bind(nowIso).all<{ id: string; type: string; attempts: number }>();
+  let failed = 0;
+  for (const j of expired.results) {
+    const attempts = j.attempts + 1, final = attempts >= MAX_JOB_ATTEMPTS;
+    const stmts = [env.DB.prepare(
+      `UPDATE jobs SET attempts = ?2, status = ?3, error = ?4, locked_until = NULL, updated_at = ?5 WHERE id = ?1 AND status = 'running' AND locked_until IS NOT NULL AND locked_until <= ?5`,
+    ).bind(j.id, attempts, final ? 'failed' : 'running', 'job lease expired (timeout)', nowIso)];
+    if (final) {
+      stmts.push(...systemAlertStatements(env.DB, { dedupeKey: `job_failed:${j.id}`, title: `Job فشل نهائي (timeout): ${j.type} (${j.id})`, actor: 'cron:jobs', now }));
+      failed++;
+    }
+    await env.DB.batch(stmts);
+  }
+  return { expired: expired.results.length, failed };
+}
+
 export async function runJobs(env: Env, rt: Runtime, now: Date = new Date(), maxBatches = JOBS_PER_TICK) {
+  await reapExpiredLeases(env, now);
   const rows = await env.DB.prepare(
     `SELECT id FROM jobs WHERE status IN ('queued', 'running') AND (locked_until IS NULL OR locked_until <= ?1)
      ORDER BY created_at LIMIT ?2`,

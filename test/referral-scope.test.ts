@@ -20,7 +20,7 @@ it('sales can link only families in own scope; missing and out-of-scope endpoint
   expect(await counts()).toEqual(before);
   const ok=await post(A,B);expect(ok.status).toBe(201);expect(ok.json.referral).toMatchObject({referrer_family_id:A,referred_family_id:B,reward_status:'open'});
   const stable=await counts();
-  expect(await post(B,A)).toEqual({status:409,json:{error:{code:'conflict',message:'ترشيح دائري غير مسموح'}}});
+  expect(await post(B,A)).toEqual({status:409,json:{error:{code:'conflict',message:'مينفعش تضيف الترشيح ده لأنه بيرجّع لنفس الأسرة. اختار أسرة مرشِّحة تانية.'}}});
   expect(await counts()).toEqual(stable);
   expect(await n('SELECT COUNT(*) AS n FROM referrals WHERE deleted_at IS NULL')).toBe(1);
   // The existing all-scope admin can still connect families assigned to different sales staff.

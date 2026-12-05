@@ -51,7 +51,7 @@ export function settingsTabs(p: { admin: boolean; owner: boolean; oldChats: bool
   ];
 }
 
-export function Settings({ canEdit, canManageMeta = false, canImportOldChats = false, onOpenFamily, onOpenUsers, me }: { canEdit: boolean; canManageMeta?: boolean; canImportOldChats?: boolean; onOpenFamily?: (id: string) => void; onOpenUsers?: () => void; me?: Me }) {
+export function Settings({ canEdit, canManageMeta = false, canImportOldChats = false, onOpenFamily, onOpenUsers, onOpenPermissions, me }: { canEdit: boolean; canManageMeta?: boolean; canImportOldChats?: boolean; onOpenFamily?: (id: string) => void; onOpenUsers?: () => void; onOpenPermissions?: () => void; me?: Me }) {
   const admin = !!me && canEditFinanceSettings(me);
   const tabs = settingsTabs({ admin, owner: canManageMeta, oldChats: canImportOldChats });
   // الرجوع من صفحة موافقة جوجل لازم يفتح الشاشة اللي هتكمّل الربط، وإلا الكود بيضيع.
@@ -68,6 +68,7 @@ export function Settings({ canEdit, canManageMeta = false, canImportOldChats = f
           <p>كل قسم بيتحفظ لوحده، وكل تغيير بيتسجل باسمك وتاريخه.</p>
         </div>
         {onOpenUsers && <button type="button" className="billing-secondary" onClick={onOpenUsers}>المستخدمين والصلاحيات</button>}
+        {onOpenPermissions && <button type="button" className="billing-secondary" onClick={onOpenPermissions}>صلاحيات الأدوار</button>}
       </header>
       {tabs.length > 1 && (
         <nav className="reports-tabs settings-tabs" aria-label="أقسام الإعدادات">
@@ -130,13 +131,12 @@ function StageLabels({ canEdit }: { canEdit: boolean }) {
       {resource.status === 'loading' && <LoadingState />}
       {resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
       {resource.status === 'ready' && labels.length === 0 && <EmptyState message="مفيش مراحل متسجلة لسه." />}
-      {labels.length > 0 && <div className="screen-table-scroll"><table aria-label="أسماء المراحل">
+      {labels.length > 0 && <div className="screen-table-scroll"><table className="settings-labels-table" aria-label="أسماء المراحل">
         <thead>
           <tr>
             <th>المرحلة</th>
             <th>الاسم المعروض</th>
-            <th>الافتراضي</th>
-            <th />
+            <th>حفظ</th>
           </tr>
         </thead>
         <tbody>
@@ -146,8 +146,8 @@ function StageLabels({ canEdit }: { canEdit: boolean }) {
               <td>
                 <input aria-label={`الاسم المعروض لـ ${l.default_label}`} value={draft[l.key] ?? ''} maxLength={60} disabled={!canEdit || saving !== null} onChange={(e) => setDraft({ ...draft, [l.key]: e.target.value })} />
               </td>
-              <td className="hint">{l.default_label}{l.customized ? ' · معدَّل' : ''}</td>
               <td>
+                {l.customized && <span className="hint">معدَّل · الافتراضي: {l.default_label}</span>}{' '}
                 {canEdit && draft[l.key] !== undefined && draft[l.key] !== l.label && (
                   <button type="button" disabled={saving !== null || !draft[l.key]?.trim()} onClick={() => void save(l.key)}>
                     {saving === l.key ? 'بيتحفظ…' : 'حفظ'}

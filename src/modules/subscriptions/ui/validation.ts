@@ -1,6 +1,6 @@
 import { CAIRO_TZ, addDays, canonicalZone, isIanaZone, isIsoDate, isLocalTime, localDate } from '../../../shared/time';
 import { CURRENCIES, type Currency } from '../../../contracts/types';
-import { CAPACITY_OVERRIDE_KEYS, CONFLICT_REASON_KEYS, CHANGED_BY_PARTY_KEYS, LESSON_MINUTES, LESSON_STATUS_KEYS, LESSONS_PER_WEEK, LIST_LIMIT_MAX, NOTE_MAX, hasPhoneLike, PACKAGE_KEYS, validJoinUrl, STOP_REASON_KEYS, SYSTEM_STOP_REASONS, SUBSCRIPTION_STATUS_KEYS } from '../keys';
+import { CAPACITY_OVERRIDE_KEYS, CONFLICT_REASON_KEYS, CHANGED_BY_PARTY_KEYS, LESSON_MINUTES, LESSON_STATUS_KEYS, LIST_LIMIT_MAX, NOTE_MAX, hasPhoneLike, validJoinUrl, STOP_REASON_KEYS, SYSTEM_STOP_REASONS, SUBSCRIPTION_STATUS_KEYS } from '../keys';
 import { HttpError } from '../../../web/api';
 import type { Teacher } from '../../teachers/ui/client';
 import type { ConflictAction, ConflictIntent, ConflictQuery, ConflictSubscription, LessonConflict, LifecycleAction, LifecycleIntent, LifecycleKind, BookingCapacity, BookingDraft, BookingFamily, BookingPlan, BookingSlot, Package, LessonAction, LessonIntent, Lesson, LessonQuery, LocalSide, PackageRef, Price, Schedule, Subscription, SubscriptionQuery } from './types';
@@ -33,8 +33,10 @@ export function parseSide(v:unknown):LocalSide {
 }
 export function parseCairo(v:unknown):LocalSide{const s=parseSide(v);if(s.tz!==CAIRO_TZ)throw malformed();return s;}
 export function parsePackageRef(v:unknown):PackageRef {
-  if(!record(v)||!nonempty(v.id)||!oneOf(v.key,PACKAGE_KEYS)||!oneOf(v.lesson_minutes,LESSON_MINUTES)||!oneOf(v.lessons_per_week,LESSONS_PER_WEEK)||v.key!=='m'+v.lesson_minutes+'_w'+v.lessons_per_week)throw malformed();
-  return {id:v.id,key:v.key,lesson_minutes:v.lesson_minutes,lessons_per_week:v.lessons_per_week};
+  // عيب QA 5 ديسمبر: باقة بـ7 حصص في الأسبوع (مفتاحها مش في القائمة المقفولة) كانت بتخرّب قايمة الباقات كلها وتخفي
+  // حقل «الباقة» من فورم الاشتراك مع بانر خطأ عام. المفتاح بقى بيتشتق من الأرقام ويتأكد إنه مطابق لها.
+  if(!record(v)||!nonempty(v.id)||!oneOf(v.lesson_minutes,LESSON_MINUTES)||!Number.isInteger(v.lessons_per_week)||(v.lessons_per_week as number)<1||(v.lessons_per_week as number)>7||v.key!=='m'+v.lesson_minutes+'_w'+v.lessons_per_week)throw malformed();
+  return {id:v.id,key:v.key as string,lesson_minutes:v.lesson_minutes,lessons_per_week:v.lessons_per_week as number};
 }
 export function parsePrice(v:unknown):Price{
   if(!record(v)||!nonempty(v.id)||!validMoney(v.amount)||!validCurrency(v.currency)||!isIsoDate(v.effective_from))throw malformed();

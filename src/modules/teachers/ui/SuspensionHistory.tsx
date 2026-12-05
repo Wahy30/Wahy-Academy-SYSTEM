@@ -1,0 +1,32 @@
+import { useResource } from '../../../web/useResource';
+import { DataTable, EmptyState, ErrorState, LoadingState } from '../../../web/components';
+import { formatInstant } from '../../../web/format';
+import { labelFor } from '../../../web/labels';
+import type { Me } from '../../../web/api';
+import { listSuspensions, type Suspension, type TeacherLabels } from './client';
+
+// سجل تعليق الطوارئ: آخر تعليق (السبب والملاحظة ومين وامتى) + التعليقات السابقة. المصدر teacher_suspensions،
+// والسجلات القديمة اللي قبل 0170 بتيجي من audit_log — عشان كده فيه سطر «سجل قديم» بدل ما نعرض سبب فاضي.
+function ReasonText({s,labels}:{s:Suspension;labels:TeacherLabels}){
+  if(s.reason_key)return <>{labelFor(labels.teacher_suspend_reasons,s.reason_key)}</>;
+  return <>سبب التعليق مش مسجل{s.legacy?' (سجل قديم)':''}</>;
+}
+export function SuspensionHistory({me,teacherId,active,labels}:{me:Me;teacherId:string;active:boolean;labels:TeacherLabels}){
+  const {resource,reload}=useResource(teacherId+':suspensions',s=>listSuspensions(me,teacherId,s));
+  if(resource.status==='error')return <section className="card"><h3>سجل تعليق الطوارئ</h3><ErrorState message={resource.message} retry={reload}/></section>;
+  if(resource.status!=='ready')return <section className="card"><h3>سجل تعليق الطوارئ</h3><LoadingState/></section>;
+  const rows=resource.data,last=rows[0];
+  if(!last)return active?null:<section className="card"><h3>سجل تعليق الطوارئ</h3><p className="hint">الملف مش نشط، ومفيش تعليق مسجل. كمّل بيانات التعليق من «تعديل الملف» أو راجع الإدارة.</p></section>;
+  return <section className="card"><h3>سجل تعليق الطوارئ</h3>
+    {!active&&<dl className="coordination-details">
+      <dt>سبب التعليق</dt><dd><ReasonText s={last} labels={labels}/></dd>
+      <dt>الملاحظة</dt><dd>{last.note??'مش متاح'}</dd>
+      <dt>اللي عمله</dt><dd>{last.actor_name??'الإدارة'}</dd>
+      <dt>وقت التعليق</dt><dd>{formatInstant(last.at)}</dd>
+      <dt>حالة التعليق</dt><dd>{last.lifted_at?'اتشال في '+formatInstant(last.lifted_at):'لسه شغال'}</dd>
+    </dl>}
+    {rows.length>1||active?<DataTable label="سجل تعليقات الطوارئ"><thead><tr><th>وقت التعليق</th><th>السبب</th><th>الملاحظة</th><th>اللي عمله</th><th>الحالة</th></tr></thead><tbody>
+      {rows.map(r=><tr key={r.id}><td>{formatInstant(r.at)}</td><td><ReasonText s={r} labels={labels}/></td><td>{r.note??'مش متاح'}</td><td>{r.actor_name??'الإدارة'}</td><td>{r.lifted_at?'اتشال في '+formatInstant(r.lifted_at):'لسه شغال'}</td></tr>)}
+    </tbody></DataTable>:null}
+  </section>;
+}

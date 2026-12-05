@@ -19,7 +19,7 @@ export function LineChart({ points, ariaLabel, format }: { points: readonly Poin
   const [scrolls, setScrolls] = useState(false);
   const count = points.length;
   useEffect(() => { const el = box.current; if (!el) return; const over = el.scrollWidth > el.clientWidth + 1; setScrolls(over); if (over) el.scrollLeft = el.scrollWidth; }, [count, nums.length]);
-  if (nums.length === 0) return <p className="chart-unavailable" role="status">غير متاح</p>;
+  if (nums.length === 0) return <p className="chart-unavailable" role="status">مش متاح</p>;
   const longest = Math.max(...nums.map(v => format(v).length), format(Math.max(1, ...nums)).length, 1), PX = Math.max(44, Math.ceil(longest * 7.5) + 14);
   const max = Math.max(1, ...nums), min = Math.min(0, ...nums), n = points.length, span = max - min;
   const x = (i: number) => n === 1 ? W / 2 : PX + (i * (W - PX - PR)) / (n - 1), y = (v: number) => PT + (1 - (v - min) / span) * (H - PT - PB), zeroY = y(0);

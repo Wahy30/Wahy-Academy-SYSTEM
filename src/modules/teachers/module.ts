@@ -19,6 +19,7 @@ export const def: ModuleDef = {
     { method: 'PATCH', path: '/teachers/:id', handler: 'update', permission: 'teachers.write' },
     // M-06: تعليق طوارئ (الإدارة/المالك) — بيوقف الوصول والحجز الجديد فورًا ويسيب الحجوزات للتوزيع.
     { method: 'POST', path: '/teachers/:id/suspend', handler: 'suspend', permission: 'teachers.write' },
+    { method: 'GET', path: '/teachers/:id/suspensions', handler: 'suspensions', permission: 'teachers.write' },
     // الإتاحة: المدرس يعدّل إتاحته هو بس (own)، والتنسيق والإدارة الكل. الملف نفسه teachers.write (الإدارة بس).
     // الإتاحة: مواعيد فعلية لكل تاريخ بتوقيت مصر + العميل (?from=YYYY-MM-DD&days=&client_tz= أو family_id=)
     { method: 'GET', path: '/teachers/:id/availability', handler: 'occurrences', permission: 'teachers.read' },

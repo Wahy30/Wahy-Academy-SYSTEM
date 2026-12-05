@@ -10,11 +10,11 @@ import { MoneyDisplay } from './MoneyDisplay';
 import { SubscriptionSchedule } from './SubscriptionSchedule';
 import type { FamilyNames, Subscription, SubscriptionLabels } from './types';
 export function SubscriptionDetail({me,subscription:s,labels,family,familyPending=false}:{me:Me;subscription:Subscription;labels:SubscriptionLabels;family:FamilyNames|null;familyPending?:boolean}){
-  const dir=useDirectory(me,[]),teacherName=dir.teacher(s.teacher_id),wait=<span className="muted" role="status">جارٍ التحميل…</span>,unavailable=(id:string)=><span title={id}>غير متاح</span>;
+  const dir=useDirectory(me,[]),teacherName=dir.teacher(s.teacher_id),wait=<span className="muted" role="status">جارٍ التحميل…</span>,unavailable=(id:string)=><span title={id}>مش متاح</span>;
   const visible=family&&family.id===s.family_id&&readFamilyNames(me)&&inFamilyNamesScope(me,family)?family:null;
   return <><section className="card"><h3>تفاصيل الاشتراك</h3><dl className="sub-details">
     <dt>الاشتراك</dt><dd><bdi dir="auto" title={s.id}>{s.package?labelFor(labels.packages,s.package.key):'اشتراك'}</bdi></dd><dt>الأسرة</dt><dd><NameText>{visible ? (visible.parent_name??'بدون اسم') : familyPending?wait:unavailable(s.family_id)}</NameText></dd><dt>الطفل</dt><dd><NameText>{visible?.children.find(c=>c.id===s.child_id)?.name??(visible===null&&familyPending?wait:unavailable(s.child_id))}</NameText></dd><dt>المدرس</dt><dd>{teacherName?<bdi>{teacherName}</bdi>:dir.teachersReady?unavailable(s.teacher_id):wait}</dd>
-    <dt>الباقة</dt><dd>{s.package?labelFor(labels.packages,s.package.key):'غير متاح'}</dd><dt>الحالة</dt><dd><StatusBadge>{labelFor(labels.subscription_statuses,s.status)}</StatusBadge></dd><dt>المصدر</dt><dd>{s.source==='manual'?'يدوي':'استيراد'}</dd>
+    <dt>الباقة</dt><dd>{s.package?labelFor(labels.packages,s.package.key):'مش متاح'}</dd><dt>الحالة</dt><dd><StatusBadge>{labelFor(labels.subscription_statuses,s.status)}</StatusBadge></dd><dt>المصدر</dt><dd>{s.source==='manual'?'يدوي':'استيراد'}</dd>
     <dt>البداية</dt><dd>{formatDate(s.start_date)}</dd>{s.end_date&&<><dt>النهاية (غير شاملة)</dt><dd>{formatDate(s.end_date)}</dd></>}<dt>المنطقة الزمنية</dt><dd dir="ltr">{s.schedule_tz}</dd>{s.replaces_subscription_id&&<><dt>الاشتراك السابق</dt><dd><span title={s.replaces_subscription_id}>اشتراك سابق</span></dd></>}{s.lessons_generated_until&&<><dt>الحصص متجهزة لحد</dt><dd>{formatDate(s.lessons_generated_until)}</dd></>}
     {seeMoney(me)&&<><dt>المبلغ المتفق عليه</dt><dd><MoneyDisplay me={me} amount={s.agreed_amount} currency={s.currency}/></dd></>}
     <PauseReservation subscription={s}/>

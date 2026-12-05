@@ -129,6 +129,8 @@
 }
 .wahy-odoo-panel .control-panel-pager button { width: 34px; padding: 0; }
 .wahy-odoo-panel .control-panel-pager button span {
+  /* span فاضي جوه زرار: من غير display الأبعاد والحدود مش بتترسم فالسهم مايظهرش (QA 5 ديسمبر) */
+  display: inline-block;
   width: 6px;
   height: 6px;
   border-block-start: 1.5px solid currentColor;

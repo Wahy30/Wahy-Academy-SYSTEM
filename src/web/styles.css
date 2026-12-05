@@ -633,6 +633,16 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .table-scroll > table { min-width: 520px; }
 .invoice-route .table-scroll > table { width: 100%; }
 
+/* QA 5 ديسمبر 2026: كتلة مجاميع الفاتورة كانت بتخرج برة كارت الصفحة. بقت شبكة بعمود واحد مرن جوه حدود الكارت،
+   وكل سطر: التسمية في البداية والمبلغ في النهاية، وبتلف على 390 بدل ما تمدّ الصفحة. */
+.invoice-route .invoice-totals { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin: .9rem 0 0; padding: .3rem .9rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); min-inline-size: 0; max-inline-size: 100%; }
+.invoice-route .invoice-totals > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .2rem 1rem; padding-block: .4rem; border-block-end: 1px solid var(--border); min-inline-size: 0; }
+.invoice-route .invoice-totals > div:last-child { border-block-end: 0; }
+.invoice-route .invoice-totals dt { color: var(--muted); font-size: .87rem; font-weight: 600; min-inline-size: 0; }
+.invoice-route .invoice-totals dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; min-inline-size: 0; overflow-wrap: anywhere; }
+.invoice-route .invoice-totals > div:last-child dd { font-size: 1.15rem; }
+@media (max-width: 480px) { .invoice-route .invoice-totals { padding-inline: .6rem; } .invoice-route .invoice-totals > div { gap: .1rem .5rem; } }
+
 .lv-table tbody tr.lv-selected { background: var(--brand-soft); }
 .lv-table td.lv-end, .lv-table th.lv-end { text-align: end; font-variant-numeric: tabular-nums; }
 .lv-table .lv-check { width: 2.4rem; padding-inline-start: .5rem; }

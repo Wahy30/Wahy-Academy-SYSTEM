@@ -106,7 +106,7 @@ export function ShellBar({ me, page, args, familyId, onNavigate, onLogout }: { m
   const profile = <div className="shell-user">
     <button type="button" className="shell-user-btn" aria-haspopup="menu" aria-expanded={user} onClick={(e) => { opener.current = e.currentTarget; setUser(o => !o); setOpenMenu(null); setPanel(false); }}>
       <span className="avatar" aria-hidden="true">{me.user.name.trim().charAt(0)}</span>
-      <span className="who">{me.user.name}<small>{ROLE_LABELS[me.user.role]}</small></span>
+      <span className="who"><span className="shell-user-name" title={me.user.name}>{me.user.name}</span><small>{ROLE_LABELS[me.user.role]}</small></span>
     </button>
     <div className="shell-drop shell-user-menu" role="menu" hidden={!user}>
       <button type="button" role="menuitem" onClick={() => { setUser(false); onNavigate('account'); }}>الملف الشخصي</button>

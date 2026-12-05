@@ -51,6 +51,13 @@
   font-size: .875rem;
 }
 .wahy-odoo-panel .wahy-odoo-search:has(> label + details) input[type=search] { border-start-end-radius: 0; border-end-end-radius: 0; }
+/* بند 3: الشرائح جوه إطار البحث — الإطار بقى على الحاوية، والإنبت جواه من غير حدود.
+   ولازم الحاوية تفضل مرنة على الموبايل: كانت بتاخد 26rem فبتزق «فلاتر» بره الشاشة. */
+.wahy-odoo-panel .wahy-odoo-search > .cp-search-field { flex: 1 1 auto; min-inline-size: 0; padding: 0 .25rem; gap: .35rem; border: 1px solid var(--border-strong); border-radius: var(--radius); }
+.wahy-odoo-panel .wahy-odoo-search > .cp-search-field:focus-within { border-color: var(--brand); }
+.wahy-odoo-panel .wahy-odoo-search .cp-search-field > .cp-search { flex: 1 1 auto; min-inline-size: 0; }
+.wahy-odoo-panel .wahy-odoo-search .cp-search-field input[type=search] { border: 0; padding-inline: 0; background: transparent; }
+.wahy-odoo-panel .wahy-odoo-search .cp-search-field .cp-facets { flex: 0 1 auto; flex-wrap: nowrap; overflow: hidden; }
 /* طلب أحمد 5 ديسمبر: مفيش حلقة خضرا حوالين خانة البحث — إطار محايد رفيع بدلها. */
 .wahy-odoo-panel .wahy-odoo-search input[type=search]:focus,
 .wahy-odoo-panel .wahy-odoo-search input[type=search]:focus-visible {
@@ -120,6 +127,8 @@
 .wahy-odoo-panel .oi-fw { display: inline-block; width: 14px; height: 14px; vertical-align: middle; }
 .wahy-odoo-panel .wahy-view-auto { border: 1px solid currentColor; border-radius: 2px; background: linear-gradient(currentColor,currentColor) center / 1px 100% no-repeat; }
 .wahy-odoo-panel .wahy-view-list { background: repeating-linear-gradient(to bottom, currentColor 0 2px, transparent 2px 5px) center / 100% 12px no-repeat; }
+/* أيقونة «نموذج»: ورقة بحقول — شكل مختلف عن القائمة والكانبان */
+.wahy-odoo-panel .wahy-view-form { border: 1px solid currentColor; border-radius: 2px; background: linear-gradient(currentColor,currentColor) 2px 3px / 10px 1px no-repeat, linear-gradient(currentColor,currentColor) 2px 7px / 10px 1px no-repeat, linear-gradient(currentColor,currentColor) 2px 11px / 6px 1px no-repeat; }
 .wahy-odoo-panel .wahy-view-cards {
   background: linear-gradient(currentColor,currentColor) left top / 6px 6px no-repeat,
     linear-gradient(currentColor,currentColor) right top / 6px 6px no-repeat,

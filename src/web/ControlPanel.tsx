@@ -10,7 +10,8 @@ import { SearchInput } from './search';
 import type { PanelConfig, ViewMode } from './shell/ControlPanel';
 
 // أسماء طرق العرض زي أودو 19: list / kanban / form — نفس اللي في شريط React المشترك.
-const views = [{ value: 'list', label: text.views.list }, { value: 'kanban', label: text.views.kanban }, { value: 'form', label: text.views.form }];
+// زي أودو، الشريط بيعرض بس الطرق اللي الشاشة بتعلنها في cfg.view.available.
+const allViews = [{ value: 'list', label: text.views.list }, { value: 'kanban', label: text.views.kanban }, { value: 'form', label: text.views.form }];
 
 export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
   cfg: PanelConfig; breadcrumbs: ReactNode; innerRef?: Ref<HTMLElement>;
@@ -23,7 +24,10 @@ export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
   const state = useRef(cfg);
   state.current = cfg;
   const view = cfg.view?.mode;
-  const layout = () => ({ view: state.current.view?.mode ?? '', views: state.current.view ? views : [], labels: text });
+  const layout = () => {
+    const available = state.current.view?.available ?? (['list', 'kanban'] as ViewMode[]);
+    return { view: state.current.view?.mode ?? '', views: state.current.view ? allViews.filter(view => available.includes(view.value as ViewMode)) : [], labels: text };
+  };
 
   useEffect(() => {
     if (!host.current) return;
@@ -57,8 +61,18 @@ export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
     </button>}
     {cfg.export?.reason && <DisabledReason id={exportId}>{cfg.export.reason}</DisabledReason>}
   </div></>;
+  // شرائح الفلاتر النشطة جوه إطار البحث نفسه (بند 3) — نفس اللي في شريط React المشترك.
   const search = <>
-    {cfg.search && <SearchInput {...cfg.search} />}
+    <div className="cp-search-field">
+      {cfg.search && <SearchInput {...cfg.search} />}
+      {!!cfg.facets?.length && <div className="cp-facets" aria-label={text.activeFilters}>
+        {cfg.facets.map(facet => <span className="cp-facet" key={facet.id}>
+          <span className="cp-facet-label">{facet.label}</span>
+          {facet.value && <span className="cp-facet-value"><bdi>{facet.value}</bdi></span>}
+          <button type="button" className="cp-facet-x" aria-label={text.removeFilter(facet.label)} onClick={facet.onRemove}>×</button>
+        </span>)}
+      </div>}
+    </div>
     {(cfg.filters || cfg.grouping) && <details className="control-panel-filter-menu" ref={filterMenu}>
       <summary aria-label={text.filterMenu}><Icon name="funnel" size={16} />{text.filters}</summary>
       {/* طلب أحمد 5 ديسمبر: القايمة تتقفل بعد ما يختار فلتر، ويتفتحها تاني لو عايز يختار غيره. */}
@@ -84,14 +98,9 @@ export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
     </> : failed ? <div className="control-panel-fallback">
       {actions}{search}{pager}
       {cfg.view && <label>{text.view}<select value={view} onChange={event => cfg.view?.onChange(event.target.value as ViewMode)}>
-        {views.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+        {allViews.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
       </select></label>}
     </div> : null}
-    {!!cfg.facets?.length && <div className="wahy-odoo-facets" aria-label={text.activeFilters}>
-      {cfg.facets.map(facet => <span key={facet.id}>{facet.label} {facet.value && <bdi>{facet.value}</bdi>}
-        <button type="button" className="link" aria-label={text.removeFilter(facet.label)} onClick={facet.onRemove}>×</button>
-      </span>)}
-    </div>}
   </section>;
 }
 

@@ -229,6 +229,9 @@ const LEDGER_ENTRIES_SQL = `SELECT j.id,j.posting_date,j.currency,j.posting_kind
     OR (j.source_type='credit_note' AND j.source_id IN (SELECT n.id FROM credit_notes n WHERE n.invoice_id=?1))
     -- QA 5 ديسمبر (ك10): قيد العكس (journal_reversal) بيتسجل على مصدر الفاتورة الأصلي، وكان مش داخل في التاب خالص.
     OR (j.source_type='journal_reversal' AND j.source_id IN (SELECT je.id FROM journal_entries je WHERE je.source_type='invoice' AND je.source_id=?1))
+    -- QA 5 ديسمبر (I09): قيد خروج الكاش بتاع المرتجع (source_type='refund') مكانش ظاهر في أي شاشة،
+    -- فالفلوس كانت بتخرج من الحساب ومفيش مستند بيوريها على الفاتورة.
+    OR (j.source_type='refund' AND j.source_id IN (SELECT r.id FROM refunds r WHERE r.payment_id IN (SELECT a.payment_id FROM payment_allocations a WHERE a.invoice_id=?1 AND a.deleted_at IS NULL)))
   ) ORDER BY j.posting_date DESC,j.id DESC LIMIT 100`;
 const LEDGER_LINES_SQL = `SELECT l.entry_id,l.debit,l.credit,a.code AS account_code,a.number AS account_number,a.label AS account_label
   FROM journal_lines l LEFT JOIN ledger_accounts a ON a.id=l.account_id

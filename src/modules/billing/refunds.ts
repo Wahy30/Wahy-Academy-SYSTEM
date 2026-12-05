@@ -152,6 +152,7 @@ export async function createRefundApproval(ctx:Ctx,input:unknown):Promise<{appro
 }
 function replay(r:RefundRow,a:Approval,actor:string){
   if(r.approval_id!==a.id||r.created_by!==actor||r.payment_id!==a.payment_id||r.amount!==a.amount||r.currency!==a.currency||r.reason_code!==a.reason_code||r.allocations_json!==a.allocations_json||r.credit_lot_id!==a.credit_lot_id)return conflict('refund replay conflicts with existing records','record_changed');
+  // an idempotent retry mirrors the first response: journal_id is only returned when that call posted the entry
   return {refund_id:r.id};
 }
 /** M28: cancel an approval no refund has used yet (wrong recorder named, or no longer needed). The approver, the named recorder or an owner may cancel; a reason is required. */
@@ -170,7 +171,7 @@ export async function cancelRefundApproval(ctx:Ctx,input:unknown):Promise<{appro
   return {approval_id:approvalId,cancelled:true};
 }
 /** Records an externally completed fictional refund; never transfers funds or changes original financial rows. */
-export async function recordRefund(ctx:Ctx,input:unknown):Promise<{refund_id:string}>{
+export async function recordRefund(ctx:Ctx,input:unknown):Promise<{refund_id:string;journal_id?:string}>{
   const role=await authorizeRefund(ctx),v=obj(input,['approval_id','idempotency_key']),approvalId=id(v.approval_id),key=await keyHash(v.idempotency_key);
   const a=await approvalById(ctx.db,approvalId);
   if(!a)return conflict('refund approval unavailable','refund_approval_unavailable');
@@ -198,7 +199,9 @@ export async function recordRefund(ctx:Ctx,input:unknown):Promise<{refund_id:str
     if(winner){await authorizeRefund(ctx);await requireOther(ctx,a.created_by);await livePayment(ctx,a.payment_id,a.currency);return replay(winner,a,ctx.tx.actor);}
     return conflict('refund conflicts with existing records','record_changed');
   }
-  return {refund_id:refundId};
+  // QA 5 ديسمبر (I09): قيد المرتجع (خروج الكاش) كان بيتعمل ومش بيرجع في الرد، فمفيش أي شاشة تقدر توصله.
+  const journal=await ctx.db.prepare("SELECT id FROM journal_entries WHERE source_type='refund' AND source_id=?1 AND status='posted' AND reversal_of IS NULL").bind(refundId).first<{id:string}>();
+  return {refund_id:refundId,...(journal?{journal_id:journal.id}:{})};
 }
 
 /** QA-I18 (رِلي المنسق 3:51:27 م، خطة متقبولة 4:14:31 م): إلغاء مرتجع مسجل — للمالك فقط زي إبطال الفاتورة. قيد عكسي مش مسح، والمرتجع الرصيدي بيرجّع الرصيد المستهلك. إعادة النداء بترجع نفس النتيجة. */

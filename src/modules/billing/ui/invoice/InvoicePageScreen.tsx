@@ -12,6 +12,7 @@ import { actorDisplayName, describeEvent } from '../LedgerAudit';
 import { OpenInvoice } from './OpenInvoice';
 import { Chatter, type ChatterExtra } from '../../../chatter/ui/Chatter';
 import { recordPanel, useToolbar } from '../../../../web/shell/ControlPanel';
+import { InvoiceStatusBar, type InvoiceState } from './InvoiceStatusBar';
 
 /**
  * صفحة الفاتورة (التصميم المقفول #18، مواصفة كودكس). كل الأرقام والأهلية من قراءة واحدة:
@@ -105,9 +106,11 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   const mergedCredit = !isDraft && creditChip && data?.invoice?.status === 'partial';
   const settleText = mergedCredit ? PARTIAL_WITH_CREDIT_LABEL : settleBadge;
   // الشارات في سطر واحد بفاصلة ومسافة (كانت بتتلزق «صادرة،مسددة جزئيًا»).
+  // الحالة اللي شريط الحالة بيعرضها: المسودة مسودة، والملغاة/المرتجعة ملغاة، والباقي من حالة السداد على الخادم.
+  const statusState: InvoiceState = isDraft ? 'draft' : data?.invoice?.status === 'void' ? 'void' : ((data?.invoice?.status as InvoiceState | undefined) ?? 'open');
   const badges = [docBadge, settleBadge ? settleText : null, creditChip && !mergedCredit ? CREDIT_CHIP_LABEL : null, !isDraft && data?.review ? 'تمت المراجعة' : null].filter((b): b is string => !!b);
   return <section className="invoice-route" aria-label="صفحة الفاتورة">
-      {data && doc && <div className="invoice-actionbar">
+      {data && doc && <InvoiceStatusBar state={statusState}>
         {isDraft && onEditDraft && doc && btn('edit_draft', 'تعديل المسودة', () => onEditDraft(doc.family_id, (data as { draft: DraftDoc }).draft.id), 'primary-action')}
         {isDraft && btn('confirm_draft', 'إصدار الفاتورة', () => void act(async () => {
           // نفس نصوص تعارض الإصدار اللي المعالج بيستخدمها: تعارض الفترة بيقول السبب الحقيقي مش «السجل ده موجود قبل كده».
@@ -123,7 +126,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
         {!isDraft && btn('review', 'تمت المراجعة', () => void act(() => api('POST', '/billing/invoices/' + id + '/review', {}), 'اتسجلت المراجعة.'))}
         {!isDraft && btn('preview', 'معاينة الصورة', () => setPreview(true))}
         <button type="button" className="link" onClick={onClose}>إغلاق</button>
-      </div>}
+      </InvoiceStatusBar>}
     {/* قاعدة 5 ديسمبر: الفعل اللي الحساب مايقدرش يعمله يختفي مع سطر بيقول مين المسؤول (QA: المحاسب شاف زر تسجيل دفعة وضغطه فرجع 403). */}
     {!isDraft && data && !canRecord(me) && <RecordPaymentNote where="على الفاتورة دي"/>}
     {/* QA 5 ديسمبر: بعد «تأكيد وإصدار» الصفحة بتاخد ثواني لحد ما التحميل يخلص — هيكل تحميل بدل نص «جارٍ تحميل» أو «غير متاح». */}

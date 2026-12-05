@@ -55,7 +55,9 @@ it('مسودة: شارة «مسودة»، مفيش سداد ولا أزرار ف
     actions: { edit_draft: { visible: true, allowed: true }, confirm_draft: { visible: true, allowed: true }, cancel_draft: { visible: true, allowed: true }, note: { visible: false } },
     balances: null, payments: null, credit_notes: null, chatter: [], notes: [] });
   expect(host.textContent).toContain('مسودة');
-  expect(host.textContent).not.toContain('مسددة');
+  // شريط الحالة بيعرض المسار كامل زي أودو، فالتأكيد على شارات المستند نفسها: المسودة مالها حالة سداد.
+  expect(host.querySelector('.invoice-badges')?.textContent).toContain('لا ينطبق');
+  expect(host.querySelector('.invoice-badges')?.textContent).not.toContain('مسددة جزئيًا');
   expect(button('إصدار الفاتورة')?.disabled).toBe(false);
   expect(button('تسجيل دفعة')).toBeUndefined();
   expect(host.textContent).toContain('دي مسودة ولسه ما اتصدرتش.');
@@ -231,4 +233,18 @@ it('فاتورة مسددة: سبب «الفاتورة مسددة.» يظهر م
   }));
   const hits = (host.textContent ?? '').match(/الفاتورة مسددة\./g) ?? [];
   expect(hits.length).toBe(1);
+});
+
+// شريط حالة الفاتورة (بند 1 من قايمة إصدار الفاتورة): الحالات الخمسة في سطر واحد والحالية مضغوطة،
+// والأزرار بتتغير بحسب الحالة.
+it('شريط الحالة بيعلّم الحالة الحالية وأزرارها بس', { timeout: 20000 }, async () => {
+  await open(issued());
+  const states = [...host.querySelectorAll('.inv-state')];
+  expect(states.map(s => s.textContent)).toEqual(['مسودة', 'غير مسددة', 'مسددة جزئيًا', 'مسددة', 'ملغاة']);
+  expect(states.filter(s => s.className.includes('active')).map(s => s.textContent)).toEqual(['مسددة جزئيًا']);
+  expect(host.querySelector('.inv-state.active')?.getAttribute('aria-current')).toBe('step');
+  // الأزرار على نفس سطر الحالة
+  const bar = host.querySelector('.invoice-statusbar')!;
+  expect([...bar.querySelectorAll('button')].map(b => b.textContent)).toContain('تسجيل دفعة');
+  expect([...bar.querySelectorAll('button')].map(b => b.textContent)).not.toContain('إصدار الفاتورة');
 });

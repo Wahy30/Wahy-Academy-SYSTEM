@@ -324,3 +324,18 @@
 .invoice-credit-lots .credit-lot-source { font-weight: 600; }
 .invoice-credit-lots time { color: var(--muted); font-size: .78rem; }
 .invoice-credit-lots li button { margin-inline-start: auto; }
+
+/* شريط حالة الفاتورة على نمط أودو 19: الحالات في سطر واحد، الحالية مضغوطة، والأزرار على نفس السطر. */
+.invoice-statusbar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; margin-bottom: .6rem; }
+.inv-states { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; margin: 0; padding: 0; list-style: none; }
+.inv-state { padding: .2rem .7rem; border: 1px solid var(--border-strong); border-inline-start-width: 0; font-size: .78rem; color: var(--ink-2, #44564f); background: var(--surface); }
+.inv-state:first-child { border-start-start-radius: 6px; border-end-start-radius: 6px; border-inline-start-width: 1px; }
+.inv-state:last-child { border-start-end-radius: 6px; border-end-end-radius: 6px; }
+/* الحالة الحالية: زي أودو — غامقة ومليانة، والباقي فاتح. */
+.inv-state.active { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 700; }
+.inv-state-actions { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+@media (max-width: 475px) {
+  .invoice-statusbar { flex-wrap: nowrap; overflow-x: auto; }
+  .inv-state { white-space: nowrap; }
+  .inv-state-actions { flex-wrap: nowrap; }
+}

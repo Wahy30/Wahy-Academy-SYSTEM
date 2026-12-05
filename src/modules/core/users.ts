@@ -1,4 +1,5 @@
 // شاشة المستخدمين (المالك بس — users.manage) + حسابي (account.self). جزء من service وحدة core.
+import { REASON_TEXT } from '../../shared/reason-text';
 import { MAX_NAME_UNITS, normalizedText } from '../../shared/text';
 import { assertNoAssignments } from '../../worker/teacher-assignments';
 import { ApiError } from '../../contracts/api';
@@ -134,7 +135,7 @@ export async function updateUser(db: D1Database, tx: Tx, actorUserId: string, id
   if (email && email !== before.email && await emailTaken(db, email, id)) throw new ApiError('conflict', 'email already used'); // الاستعادة بتحتاج تطابق حساب واحد بالظبط
   if (id === actorUserId && (role !== before.role || !active)) throw new ApiError('validation', 'you cannot change your own role or deactivate yourself');
   const losesOwner = before.role === 'owner' && before.active && (role !== 'owner' || !active);
-  if (losesOwner && (await activeOwners(db)) <= 1) throw new ApiError('conflict', 'at least one active owner is required');
+  if (losesOwner && (await activeOwners(db)) <= 1) throw new ApiError('conflict', REASON_TEXT.last_owner, 'last_owner');
 
   // M-06 (مراجعة PR #8): حساب مدرس مربوط بملف نشط عليه حجوزات جاية ← تعطيله أو تغيير دوره ممنوع (409 بالعدد) لحد ما
   // الحجوزات تتنقل. الطوارئ: تعليق الملف من /teachers/:id/suspend الأول (فوري)، وبعدها تعطيل الحساب هنا بيعدي.
@@ -271,7 +272,7 @@ export async function changeOwnPassword(db: D1Database, tx: Tx, req: Request, us
   if (typeof input.current !== 'string' || !(await verifyPassword(input.current, row.password_hash))) {
     recordFailure(tx, keys, now, 'bad_current_password');
     await tx.commit();
-    throw new ApiError('validation', 'current password is wrong');
+    throw new ApiError('validation', REASON_TEXT.wrong_password, 'wrong_password', 'current_password');
   }
   const next = checkPassword(input.next);
   // t22 audit: commit only if the hash we verified is still current, so an in-flight change can't overwrite a concurrent owner reset.

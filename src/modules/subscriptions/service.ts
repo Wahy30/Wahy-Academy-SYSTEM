@@ -6,6 +6,7 @@
 // - «المدرس/الطفل مشغول» من الواجهة المشتركة src/worker/teacher-busy.ts (قبل الكتابة + tx.assert جوه نفس الـ batch).
 // - قاعدة الـ race: أي UPDATE بيعتمد على قيمة اتقرت ← tx.expect + `WHERE updated_at = ?`.
 // - مفيش مهام هنا (tasks بتعملها من الأحداث). مفيش log لأي بيانات شخصية.
+import { REASON_TEXT } from '../../shared/reason-text';
 import { normalizedText } from '../../shared/text';
 import { ApiError, type Authorization } from '../../contracts/api';
 import type { Tx } from '../../contracts/module';
@@ -302,7 +303,7 @@ export async function create(ctx: Ctx, input: Input) {
     schedules: schedulesInput(input.schedules, pkg.lessons_per_week),
   };
   const price = await currentPrice(db, pkg.id, currency, startDate);
-  if (!price) throw new ApiError('conflict', `no price in price_list for ${pkg.key} in ${currency}`);
+  if (!price) throw new ApiError('conflict', REASON_TEXT.price_missing, 'price_missing');
   tx.assert(PRICE_CURRENT_SQL, [price.id, pkg.id, currency, startDate, price.amount]);
   await checkPlan(ctx, p);
   const { subId, capacity: cap } = await insertSubscription(ctx, p, { priceId: price.id, amount: price.amount, currency }, input);
@@ -354,7 +355,7 @@ export async function change(ctx: Ctx, subId: string, input: Input, returningRel
   if (pkg.id === old.package_id) money = { priceId: old.price_list_id, amount: old.agreed_amount, currency: old.currency };
   else {
     const price = await currentPrice(db, pkg.id, old.currency, effective);
-    if (!price) throw new ApiError('conflict', `no price in price_list for ${pkg.key} in ${old.currency}`);
+    if (!price) throw new ApiError('conflict', REASON_TEXT.price_missing, 'price_missing');
     tx.assert(PRICE_CURRENT_SQL, [price.id, pkg.id, old.currency, effective, price.amount]);
     money = { priceId: price.id, amount: price.amount, currency: old.currency };
   }

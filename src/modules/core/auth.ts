@@ -1,5 +1,6 @@
 // الدخول + 2FA + الجلسات + rate limit (CLAUDE.md §١١ «الدخول»). جزء من service وحدة core.
 // ممنوع log لأي كلمة سر أو كود أو توكن أو سر TOTP — ولا في audit_log.
+import { REASON_TEXT } from '../../shared/reason-text';
 import type { Context } from 'hono';
 import { ApiError, SESSION_COOKIE, SERVICE_TOKEN_SCHEME, type Principal } from '../../contracts/api';
 import type { AppEnv, RouteGuard, Tx } from '../../contracts/module';
@@ -392,7 +393,7 @@ export async function enrollStart(c: Context<AppEnv>, now: Date): Promise<{ secr
   if (!s) throw new ApiError('unauthorized', 'login first');
   const user = await sessionUser(c.env.DB, s);
   if (!user) throw new ApiError('unauthorized', 'login first');
-  if (user.totp_secret_enc) throw new ApiError('conflict', '2FA already enabled; ask the owner to reset it');
+  if (user.totp_secret_enc) throw new ApiError('conflict', REASON_TEXT.totp_state, 'totp_state');
   const raw = randomBytes(20);
   const sealed = await encryptSecret(raw, c.env.TOTP_ENC_KEY, user.id);
   c.var.tx.run(`UPDATE users SET totp_pending_enc = ?2, updated_at = ?3 WHERE id = ?1`, [user.id, sealed, now.toISOString()], {
@@ -411,7 +412,7 @@ export async function enrollConfirm(c: Context<AppEnv>, code: unknown, now: Date
   if (!s) throw new ApiError('unauthorized', 'login first');
   const user = await sessionUser(c.env.DB, s);
   if (!user) throw new ApiError('unauthorized', 'login again');
-  if (!user.totp_pending_enc) throw new ApiError('conflict', 'start 2FA setup first');
+  if (!user.totp_pending_enc) throw new ApiError('conflict', REASON_TEXT.totp_state, 'totp_state');
   const secret = await decryptSecret(user.totp_pending_enc, c.env.TOTP_ENC_KEY, user.id);
   const step = await verifyTotp(secret, String(code ?? ''), now, null);
   if (step === null) return failCode(c, user, now, 'bad_totp_enroll');

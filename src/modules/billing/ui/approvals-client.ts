@@ -2,7 +2,7 @@
 import { api, HttpError, type Me } from '../../../web/api';
 import { permissionScope } from '../../../web/access';
 
-export type ApprovalOperation = 'payroll' | 'expense' | 'credit_note' | 'refund';
+export type ApprovalOperation = 'payroll' | 'expense' | 'credit_note' | 'refund' | 'invoice';
 export interface ApprovalRow {
   request_id: string; operation_type: ApprovalOperation; operation_id: string; operation_version: number;
   currency: string; amount_minor: number; amount_egp_minor: number; limit_egp_minor: number;
@@ -32,3 +32,16 @@ export function parseSummary(json: string | null): ApprovalSummary | null {
     return v as ApprovalSummary;
   } catch { return null; }
 }
+
+export type RequestableOperation = 'payroll' | 'expense' | 'credit_note' | 'invoice';
+export interface ApprovalRequestResult { request_id: string; operation_type: RequestableOperation; operation_id: string; required_role: 'owner' | 'admin'; locked: boolean }
+/** المحاسب (أو صانع المسودة) يطلب الاعتماد: المسودة بتتقفل للتعديل، والاعتماد للمالك أو الإدارة. */
+export async function requestApproval(me: Me, operation_type: RequestableOperation, operation_id: string, signal: AbortSignal): Promise<ApprovalRequestResult> {
+  if (!['owner', 'admin', 'accountant'].includes(me.user.role)) throw new HttpError(403, 'forbidden');
+  const r = await api<ApprovalRequestResult>('POST', '/billing/approvals/request', { operation_type, operation_id }, signal);
+  if (!r || typeof r.request_id !== 'string' || r.locked !== true) throw new HttpError(500, 'internal');
+  return r;
+}
+/** المحاسب مش بيأكد/يرحّل بنفسه: الزر بيتعطّل وسببه بيتعرض. */
+export const ACCOUNTANT_CONFIRM_REASON = 'الاعتماد للمالك أو الإدارة. ابعت «طلب الاعتماد» وهما يعتمدوا.';
+export const isAccountant = (me: Me) => me.user.role === 'accountant';

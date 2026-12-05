@@ -71,7 +71,7 @@ export function canOpenPage(me: Me, page: Page): boolean {
     case 'lessons': { const scope = permissionScope(me, 'subscriptions.read'); return scope === 'all' || scope === 'own'; }
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     case 'tasks': { const scope=permissionScope(me,'tasks.read'); return ((me.user.role==='sales'&&scope==='own')||(['owner','admin','coordinator'].includes(me.user.role)&&scope==='all'))&&permissionScope(me,'families.read')===scope&&permissionScope(me,'teachers.read')==='all'&&permissionScope(me,'subscriptions.read')==='all'; }
-    case 'issueInvoice': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
+    case 'issueInvoice': return (me.user.role==='owner'||me.user.role==='admin'||me.user.role==='accountant')&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
     case 'ledgerAudit':
     case 'ledgerTreasury':
     case 'fxSettings':
@@ -90,7 +90,7 @@ export function canOpenPage(me: Me, page: Page): boolean {
     case 'billing': return can(me, 'billing.read') && permissionScope(me, 'billing.read') === 'all';
     // نفس شرط شاشة الفواتير بالحرف: الشاشة المستقلة متبقاش أخف من القسم اللي جواه (طلب مراجعة 5 ديسمبر).
     case 'billingStatement': return can(me, 'billing.read') && permissionScope(me, 'billing.read') === 'all';
-    case 'corrections': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
+    case 'corrections': return (me.user.role==='owner'||me.user.role==='admin'||me.user.role==='accountant')&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
     case 'expenses': return expenseUiGrant(me)||manualAdUiGrant(me);
     case 'payroll': return permissionScope(me,'payroll.read')==='all'&&permissionScope(me,'payroll.manage')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
     // منطق أودو (5 ديسمبر): «استحقاقات المدرسين» عرض قراءة مستقله، مش بديل لحساب بيقدر يفتح شاشة المرتبات كاملة.

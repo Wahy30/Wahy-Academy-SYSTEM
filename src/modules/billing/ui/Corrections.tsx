@@ -1,5 +1,7 @@
 // Ahmed 29 Nov 2026: overdue invoices, payment reversal and refunds on one screen (owner/admin).
 // The API re-checks every rule; this screen only collects exact facts and shows results.
+import { RequestApprovalButton } from './RequestApprovalButton';
+import { isAccountant,ACCOUNTANT_CONFIRM_REASON } from './approvals-client';
 import './billing.css';
 import { useEffect, useRef, useState } from 'react';
 import type { Currency } from '../../../contracts/types';
@@ -215,7 +217,7 @@ function CreditNoteSection({ me }: { me: Me }) {
       {i && <p className="hint">فاتورة بإجمالي <Money amount={i.total} currency={i.currency} />، المسدد منها <Money amount={i.settled} currency={i.currency} />، عليها إشعارات دائنة متأكدة بـ <Money amount={data!.credited} currency={i.currency} />، وفاضل يتعمل عليها لحد <Money amount={data!.creditable} currency={i.currency} />.{i.managed ? '' : ' الفاتورة دي مش متأكدة في الحسابات (فاتورة قديمة)، فالمرتجع عليها بيتعمل مباشرة من قسم المرتجعات.'}</p>}
       {data && data.notes.length > 0 && <Table label="الإشعارات الدائنة على الفاتورة"><thead><tr><th scope="col">الرقم</th><th scope="col">المبلغ</th><th scope="col">السبب</th><th scope="col">الحالة</th><th scope="col">اتشال من الدين</th><th scope="col">بقى رصيد</th><th scope="col">إجراء</th></tr></thead>
         <tbody>{data.notes.map((n) => { const mine = n.created_by === 'user:' + me.user.id; return <tr key={n.id}><td>{n.reference ? <bdi dir="ltr">{n.reference}</bdi> : n.status === 'confirmed' ? <UnavailableInline /> : 'لسه ما اتصدرش'}</td><td><Money amount={n.amount} currency={n.currency} /></td><td>{CREDIT_REASONS[n.reason_code] ?? n.reason_code}</td><td>{NOTE_STATUS[n.status]}</td><td>{n.status === 'confirmed' ? <Money amount={n.debt_reduction} currency={n.currency} /> : 'لسه ما اتأكدش'}</td><td>{n.status === 'confirmed' ? <Money amount={n.credit_amount} currency={n.currency} /> : 'لسه ما اتأكدش'}</td>
-          <td>{n.status === 'draft' ? <><button type="button" disabled={busy || mine} title={mine ? 'اللي عمل المسودة ميأكدهاش' : undefined} onClick={() => void confirm(n)}>أكّد</button> <button type="button" className="billing-secondary" disabled={busy} onClick={() => void cancel(n)}>الغي</button>{mine && <span className="hint"> لازم حد تاني يأكّدها</span>}</> : ''}</td></tr>; })}</tbody></Table>}
+          <td>{n.status === 'draft' ? <> <button type="button" disabled={busy || mine || isAccountant(me)} title={isAccountant(me) ? ACCOUNTANT_CONFIRM_REASON : mine ? 'اللي عمل المسودة ميأكدهاش' : undefined} onClick={() => void confirm(n)}>أكّد</button> <RequestApprovalButton me={me} type="credit_note" id={n.id} onDone={() => void load()} /> <button type="button" className="billing-secondary" disabled={busy} onClick={() => void cancel(n)}>الغي</button>{mine && <span className="hint"> لازم حد تاني يأكّدها</span>}</> : ''}</td></tr>; })}</tbody></Table>}
       {i?.managed && <><div className="billing-fields">
         <label>مبلغ الإشعار ({i.currency})<input dir="ltr" inputMode="decimal" value={amountText} onChange={(e) => setAmount(e.target.value)} aria-invalid={amountText !== '' && !canCreate} /></label>
         <label>السبب<select value={reason} onChange={(e) => setReason(e.target.value)}>{(data!.reasons ?? []).map((r) => <option key={r} value={r}>{CREDIT_REASONS[r] ?? r}</option>)}</select></label>

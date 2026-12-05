@@ -11,7 +11,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../../web/components';
 import { Money, UnavailableInline } from './parts';
 import { canReadApprovals, loadApprovals, parseSummary, type ApprovalRow } from './approvals-client';
 
-const OP_LABELS: Record<ApprovalRow['operation_type'], string> = { payroll: 'مرتبة', expense: 'مصروف', credit_note: 'إشعار دائن', refund: 'مرتجع' };
+const OP_LABELS: Record<ApprovalRow['operation_type'], string> = { payroll: 'مرتبة', expense: 'مصروف', credit_note: 'إشعار دائن', refund: 'مرتجع', invoice: 'فاتورة' };
 const FIELD_LABELS: Record<string, string> = { amount: 'المبلغ', currency: 'العملة', category_code: 'التصنيف', period_start: 'بداية الفترة', period_end: 'نهاية الفترة', teacher_id: 'المدرس', expense_date: 'تاريخ المصروف', payee_label: 'المستفيد', description: 'الوصف', receipt_ref: 'مرجع الإيصال', invoice_id: 'الفاتورة', reason_code: 'سبب الإشعار' };
 const shown = (v: unknown) => v === null || v === undefined || v === '' ? 'فاضي' : String(v);
 /** ملخص التغيير: لو نسخة أولى بنعرض الحقول، ولو معدّلة بنعرض الفرق عن النسخة اللي قبلها (قبل ← بعد). */

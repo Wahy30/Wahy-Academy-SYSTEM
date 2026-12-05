@@ -21,7 +21,7 @@ const object=(v:unknown):Record<string,unknown>|null=>v!==null&&typeof v==='obje
 const path=(id:string)=>{if(!validId(id))throw new HttpError(400,'validation');return '/billing/invoice-drafts/'+encodeURIComponent(id);};
 export async function policy(me:Me,signal:AbortSignal):Promise<Policy>{
   guard(me);const r=object(await api<unknown>('GET','/billing/invoice-discount-policy',undefined,signal));
-  if(!r||r.actor_role!==me.user.role||(r.actor_role!=='owner'&&r.actor_role!=='admin')||!cap(r.cap_bps)||!cap(r.standard_cap_bps)||(r.actor_role==='admin'&&r.cap_bps!==r.standard_cap_bps))throw bad();
+  if(!r||r.actor_role!==(me.user.role==='accountant'?'admin':me.user.role)||(r.actor_role!=='owner'&&r.actor_role!=='admin')||!cap(r.cap_bps)||!cap(r.standard_cap_bps)||(r.actor_role==='admin'&&r.cap_bps!==r.standard_cap_bps))throw bad();
   const terms=typeof r.payment_terms_days==='number'&&Number.isSafeInteger(r.payment_terms_days)&&r.payment_terms_days>=0&&r.payment_terms_days<=120?r.payment_terms_days:0; // شروط الدفع من الإعدادات (0 = دفع فوري)
   return {actor_role:r.actor_role,cap_bps:r.cap_bps,standard_cap_bps:r.standard_cap_bps,payment_terms_days:terms,...(sibling(r.sibling)?{sibling:r.sibling}:{})};
 }

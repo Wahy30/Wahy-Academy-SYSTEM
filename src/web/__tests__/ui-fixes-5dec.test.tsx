@@ -7,10 +7,9 @@ import { cairoDateToUtc } from '../format';
 // إصلاحات الواجهات (ملاحظة QA 5 ديسمبر).
 const css = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
 
-it('lays the mobile shell bar on two rows instead of clipping the last tab', () => {
-  // «حسابي» كان ظاهر «حـ» على 390 — الشريط بقى بيلف والمنيو بيلف معاه بدل السكرول الأفقي
-  expect(css).toMatch(/@media \(max-width: 900px\)[\s\S]*?\.shell-bar \{ flex-wrap: wrap/);
-  expect(css).toMatch(/\.shell-menu \{ flex: 1 0 100%; order: 3; overflow-x: visible; flex-wrap: wrap/);
+it('lays the mobile shell bar on one row instead of clipping the last tab', () => {
+  // «حسابي» كان ظاهر «حـ» على 390 — الشريط بقى صف واحد (الأقسام + اسم القسم + زر القايمة) بدل السكرول الأفقي (مواصفة أحمد 5 ديسمبر، بند 2)
+  expect(css).toMatch(/@media \(max-width: 900px\)[\s\S]*?\.shell-bar \{ flex-wrap: nowrap/);
 });
 
 it('wraps the breadcrumb title on a phone instead of cutting it mid-word', () => {

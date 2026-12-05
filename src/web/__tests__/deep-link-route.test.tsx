@@ -12,8 +12,9 @@ const me = (role: Role): Me => ({ user: { id: 'fictional-user-' + role, name: '�
 const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 let host: HTMLDivElement, root: Root;
 const render = async (el: React.ReactElement) => { await act(async () => { root.render(el); }); };
-// صفحة الأقسام مالهاش كنترول بانل (طلب أحمد)، فالعنوان بييجي من عنوان الصفحة نفسه
-const title = () => host.querySelector('.topbar-title strong')?.textContent ?? host.querySelector('.launcher-title')?.textContent;
+// عنوان الصفحة نفسه: اللانشر عنوانه «أكاديمية وحي» (وبقى فوقه breadcrumb «الأقسام» في الشريط الرفيع — بند 5)، والباقي من الـbreadcrumb.
+// مقيد بـ .launcher-shell عشان محتوى اللانشر بيفضل في الـDOM لحظة تحميل الشاشة الكسولة الجديدة.
+const title = () => host.querySelector('.launcher-shell .launcher-title')?.textContent ?? host.querySelector('.topbar-title strong')?.textContent;
 const boot = (role: Role) => vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/api/auth/me' ? response(me(role)) : response({ error: { code: 'not_found' } }, 404)));
 
 beforeEach(() => {

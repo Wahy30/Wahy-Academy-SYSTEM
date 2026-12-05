@@ -6,7 +6,7 @@ import { canManagePayroll,canReadOwnPayroll,createPayrollDraft,revisePayrollDraf
 import { cairoToday } from '../../shared/time';
 import { moneyText } from '../../modules/billing/ui/money';
 import { canOpenPage } from '../access';
-import { Navigation } from '../Navigation';
+import { SECTIONS, visibleItems } from '../shell/sections';
 import type { Me,Role } from '../api';
 import { ROLE_GRANTS } from '../../contracts/permissions';
 const teacherId='01ARZ3NDEKTSV4RRFFQ69G5FAV',otherId='01ARZ3NDEKTSV4RRFFQ69G5FAW',id='01ARZ3NDEKTSV4RRFFQ69G5FAX',journal='01ARZ3NDEKTSV4RRFFQ69G5FAY',key='00000000-0000-4000-8000-000000000001';
@@ -58,7 +58,8 @@ describe('manual payroll pilot (proposed routes, fake transport)',()=>{
     expect(canManagePayroll(me('admin'))).toBe(true);expect(canManagePayroll(t)).toBe(false);expect(canReadOwnPayroll(t)).toBe(true);
     expect(canOpenPage(readOnly,'payroll')).toBe(false);expect(canOpenPage(readOnly,'payrollRead')).toBe(true);expect(canOpenPage(sales,'payroll')).toBe(false);
     await render(t);expect(transport).not.toHaveBeenCalled();await expect(listPayroll(t,new AbortController().signal)).rejects.toMatchObject({status:403});await expect(createPayrollDraft(sales,{payroll:facts,idempotency_key:key},new AbortController().signal)).rejects.toMatchObject({status:403});
-    await act(async()=>root.render(<Navigation me={t} page="home" onNavigate={vi.fn()} onLogout={vi.fn()}/>));expect(button('مرتباتي')).toBeDefined();expect(button('مرتبات المدرسين')).toBeUndefined();expect(transport).not.toHaveBeenCalled();
+    // شجرة الشل (sections.ts): المدرس بيشوف «مرتباتي» بس من مجموعة المرتبات — مش «المرتبات» ولا «استحقاقات المدرسين»
+    const navLabels=visibleItems(t,SECTIONS.find(s=>s.key==='accounts')!).flatMap(i=>[i.label,...(i.children??[]).map(c=>c.label)]);expect(navLabels).toContain('مرتباتي');expect(navLabels).not.toContain('استحقاقات المدرسين');expect(navLabels.filter(l=>l==='المرتبات')).toHaveLength(1);expect(transport).not.toHaveBeenCalled();
   });
   it('validates safe exact minor units, currency, future and reversed dates, and stable changed-fact key',()=>{
     const input={...facts,amount:'4500٫01'};expect(parsePayrollInput(input,'2026-01-31')).toEqual(facts);

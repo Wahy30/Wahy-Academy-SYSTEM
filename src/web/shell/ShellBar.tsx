@@ -1,47 +1,40 @@
 import { useEffect, useRef, useState } from 'react';
 import { ROLE_LABELS, type Me } from '../api';
-import { canOpenPage, type Page } from '../access';
+import type { Page } from '../access';
 import type { PageArgs } from '../hash-route';
 import { Icon } from '../icons';
-import { SECTIONS, sectionForRoute, sectionSettings, visibleItems, sameItem, type MenuItem } from './sections';
+import { SECTIONS, itemMatches, itemPages, sectionForRoute, sectionSettings, visibleItems, type MenuItem } from './sections';
 import { pageLabel } from '../Navigation';
 
-// الشريط العلوي المشترك: أيقونة الرئيسية، اسم القسم، قائمة القسم الأفقية بالعنصر النشط،
-// وقائمة المستخدم (الملف الشخصي / إعداداتي / تسجيل الخروج). القائمة نفسها جاية من sections.ts.
-const secKey = (item: MenuItem) => item.page + ':' + (item.args?.tab ?? '');
+// الشريط العلوي المشترك (مواصفة أحمد 5 ديسمبر 2026، تصميم أودو بمنطق React — مفيش كود أودو):
+// ديسكتوب: زر «الأقسام» ثابت + اسم القسم + منيوهات القسم الحالي بس (منيو ليها صب بتفتح منسدلة
+// مستوى واحد، منيو من غير صب رابط مباشر) + اللي مابيلحقش بيلمّه تحت «المزيد» + ترس إعدادات القسم + قائمة المستخدم.
+// موبايل 390: صف واحد — [الأقسام] + اسم القسم + [قائمة القسم]؛ الزر بيفتح لوحة واحدة فيها
+// مجموعات القسم قابلة للتوسيع. ممنوع سكرول أفقي جوّه الشريط.
+const secKey = (item: MenuItem) => (item.page ?? item.wip ?? item.label) + ':' + (item.args?.tab ?? '');
 
-export function ShellBar({ me, page, args, onNavigate, onLogout }: { me: Me; page: Page; args: PageArgs; onNavigate: (p: Page, a?: PageArgs) => void; onLogout: () => void }) {
-  const section = sectionForRoute(page, args);
+export function ShellBar({ me, page, args, familyId, onNavigate, onOpenWip, onLogout }: { me: Me; page: Page; args: PageArgs; familyId?: string; onNavigate: (p: Page, a?: PageArgs) => void; onOpenWip: (slug: string) => void; onLogout: () => void }) {
+  const section = sectionForRoute(page, args, familyId);
   const items = visibleItems(me, section);
-  // قرار أحمد 4 ديسمبر 2026: مفيش «المزيد» ولا قائمة أقسام في النافبار — التنقل بين الأقسام من الرئيسية بس،
-  // والشريط بيعرض أيقونة البيت + تبويبات القسم الحالي.
-  const visible = items;
   const settings = sectionSettings(me, section);
   const [user, setUser] = useState(false);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
+  const [panel, setPanel] = useState(false);
   const bar = useRef<HTMLDivElement>(null);
-  useEffect(() => { setUser(false); }, [page, JSON.stringify(args)]); // التنقل بيقفل القوايم
+  const argsKey = JSON.stringify(args);
+  useEffect(() => { setUser(false); setOpenMenu(null); setPanel(false); }, [page, argsKey]); // التنقل بيقفل القوايم واللوحة
   useEffect(() => {
-    if (!user) return;
-    const off = (e: MouseEvent) => { if (!bar.current?.contains(e.target as Node)) setUser(false); };
+    if (!user && !openMenu && !panel) return;
+    const off = (e: MouseEvent) => { if (!bar.current?.contains(e.target as Node)) { setUser(false); setOpenMenu(null); setPanel(false); } };
     document.addEventListener('mousedown', off);
     return () => document.removeEventListener('mousedown', off);
-  }, [user]);
-  useEffect(() => { setOpenMenu(null); }, [page, JSON.stringify(args)]);
-  useEffect(() => {
-    if (!openMenu) return;
-    const off = (e: MouseEvent) => { if (!bar.current?.contains(e.target as Node)) setOpenMenu(null); };
-    document.addEventListener('mousedown', off);
-    return () => document.removeEventListener('mousedown', off);
-  }, [openMenu]);
-  const go = (item: MenuItem) => { setUser(false); setOpenMenu(null); onNavigate(item.page, item.args); };
-  const navFallback = <nav className="shell-menu" aria-label={'قائمة ' + section.label}>
-    {visible.map(item => <button type="button" key={item.label} className={sameItem(item, page, args) ? 'active' : ''} aria-current={sameItem(item, page, args) ? 'page' : undefined} onClick={() => go(item)}>{item.label}</button>)}
-  </nav>;
-  // نافبار أودو 19 بقى الشريط الافتراضي (قرار أحمد 4 ديسمبر 2026). ?owl=0 بيرجّع الشريط القديم للمقارنة بس
-  // في jsdom الجزيرة مش بتتركب (Owl + استيراد ديناميكي)، فالاختبارات بتشتغل على شريط React القديم
-  // matchMedia مش موجود في jsdom: بنرجع لعرض الشاشة، وبنحمي الاستخدام نفسه
-  // ارتفاع الشريط الفعلي: على الموبايل بيلف سطرين، والـsticky تحته (شريط التحكم ورأس الجدول) لازم يتبع الارتفاع الجديد.
+  }, [user, openMenu, panel]);
+  const go = (item: MenuItem) => {
+    setUser(false); setOpenMenu(null); setPanel(false);
+    if (item.page) onNavigate(item.page, item.args);
+    else if (item.wip) onOpenWip(item.wip);
+  };
+  // ارتفاع الشريط الفعلي: الـsticky تحته (شريط التحكم ورأس الجدول) لازم يتبع الارتفاع الجديد لو الشريط لفّ سطر.
   useEffect(() => {
     const el = bar.current; if (!el || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => document.documentElement.style.setProperty('--shell-bar-h', el.offsetHeight + 'px'));
@@ -56,10 +49,23 @@ export function ShellBar({ me, page, args, onNavigate, onLogout }: { me: Me; pag
     on(); mq.addEventListener('change', on);
     return () => mq.removeEventListener('change', on);
   }, []);
-  // الموبايل بيرجع للشريط القديم (بيت + تابات القسم الحالي): جزيرة أودو في المقاس الصغير بتخفي 4 أقسام
-  // ومفيش فيها بيت (ملاحظة أحمد 5 ديسمبر: «البيت على اليمين والمنيوز بتاعة القسم»).
+  // «المزيد» (بند 1): اللي مابيلحقش في الشريط بيلمّه تحت منسدلة واحدة. fit = عدد المنيوهات الظاهرة.
+  const [fit, setFit] = useState(items.length);
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => { setFit(items.length); }, [section.key, items.length]);
+  useEffect(() => {
+    if (isSmall || typeof window === 'undefined') return;
+    const on = () => setFit(items.length);
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, [items.length, isSmall]);
+  useEffect(() => {
+    if (isSmall) return;
+    const el = navRef.current;
+    if (el && el.scrollWidth > el.clientWidth + 1 && fit > 0) setFit(fit - 1); // بيتقلص منيو منيو لحد ما الزحمة تتفك
+  });
   const profile = <div className="shell-user">
-    <button type="button" className="shell-user-btn" aria-haspopup="menu" aria-expanded={user} onClick={() => setUser(o => !o)}>
+    <button type="button" className="shell-user-btn" aria-haspopup="menu" aria-expanded={user} onClick={() => { setUser(o => !o); setOpenMenu(null); setPanel(false); }}>
       <span className="avatar" aria-hidden="true">{me.user.name.trim().charAt(0)}</span>
       <span className="who">{me.user.name}<small>{ROLE_LABELS[me.user.role]}</small></span>
     </button>
@@ -69,40 +75,75 @@ export function ShellBar({ me, page, args, onNavigate, onLogout }: { me: Me; pag
       <button type="button" role="menuitem" className="danger" onClick={() => { setUser(false); onLogout(); }}>تسجيل الخروج</button>
     </div>
   </div>;
-  // صفحة الأقسام (طلب أحمد): شريط رفيع بلون البراند، مفيش منيو ولا أيقونة بيت ولا اسم قسم، البروفايل بس على اليمين
+  // زر «الأقسام» الثابت: بيرجّع لصفحة الأقسام (#/launcher) من أي شاشة — مش بيفتح آخر صفحة ولا قائمة
+  const sectionsButton = <button type="button" className="shell-home" aria-label="الأقسام" title="الأقسام" onClick={() => { setOpenMenu(null); setPanel(false); onNavigate('launcher'); }}>
+    <Icon name="home" size={19} /><span className="shell-home-label">الأقسام</span>
+  </button>;
+  // صفحة الأقسام (طلب أحمد): شريط رفيع بلون البراند، مفيش منيو ولا اسم قسم، البروفايل بس على اليمين
   if (page === 'launcher') return <header className="shell-bar launcher-bar" ref={bar}>
     <div className="shell-trailing">{profile}</div>
   </header>;
-  // شل واحد في كل المقاسات (قرار المنسق 5 ديسمبر): موبايل = بيت + تابات القسم المفتوح،
-  // ديسكتوب = بيت + دروداون لكل قسم بشكل مطابق لشريط أودو (نفس اللون والارتفاع وترتيب العناصر).
-  // مفيش جزيرة أودو خالص: قوايمها كانت معتمدة على خدمة popover الـstub فمكانت بتفتحش على الديسكتوب.
-  const sectionNav = isSmall ? navFallback : <nav className="shell-menu shell-sections" aria-label="أقسام النظام">
-    {SECTIONS.map(sec => {
-      const its = visibleItems(me, sec);
-      const active = sec.key === section.key;
-      // قسم من غير بنود مسموحة: بيتعرض بس لو صفحته الأساسية مسموحة، وإلا مبيتعرضش خالص
-      if (!its.length) return canOpenPage(me, sec.home) ? <button type="button" key={sec.key} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined} onClick={() => onNavigate(sec.home)}>{sec.label}</button> : null;
-      return <div className="shell-more" key={sec.key}>
-        <button type="button" className={active ? 'active' : ''} aria-haspopup="menu" aria-expanded={openMenu === sec.key} onClick={() => setOpenMenu(o => o === sec.key ? null : sec.key)}>{sec.label}<span aria-hidden="true"> ▾</span></button>
-        <div className="shell-drop" role="menu" hidden={openMenu !== sec.key}>
-          {its.map(it => <button type="button" role="menuitem" key={secKey(it)} className={sameItem(it, page, args) ? 'active' : ''} onClick={() => go(it)}>{it.label}</button>)}
-        </div>
-      </div>;
-    })}
+  const matches = (item: MenuItem) => itemMatches(item, page, args, familyId);
+  const topItem = (item: MenuItem) => {
+    const active = matches(item);
+    if (item.page || item.wip) return <button type="button" key={secKey(item)} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined} onClick={() => go(item)}>{item.label}</button>;
+    return <div className="shell-more" key={secKey(item)}>
+      <button type="button" className={active ? 'active' : ''} aria-haspopup="menu" aria-expanded={openMenu === secKey(item)} onClick={() => setOpenMenu(o => o === secKey(item) ? null : secKey(item))}>{item.label}<span aria-hidden="true"> ▾</span></button>
+      <div className="shell-drop" role="menu" hidden={openMenu !== secKey(item)}>
+        {(item.children ?? []).map(child => <button type="button" role="menuitem" key={secKey(child)} className={matches(child) ? 'active' : ''} onClick={() => go(child)}>{child.label}</button>)}
+      </div>
+    </div>;
+  };
+  // منيوهات القسم الحالي بس (بند 1): بند من غير صب = رابط مباشر، بند ليه صب = منسدلة مستوى واحد،
+  // والزيادة عن عرض الشريط بتتلمّ تحت «المزيد» — المجموعة فيها بتعرض ولادها مباشرة (مفيش مستويين متداخلين)
+  const shown = isSmall ? items : items.slice(0, fit);
+  const extra = isSmall ? [] : items.slice(fit);
+  const moreKey = '__more';
+  const desktopNav = <nav className="shell-menu" ref={navRef} aria-label={'قائمة ' + section.label}>
+    {shown.map(topItem)}
+    {extra.length > 0 && <div className="shell-more" key={moreKey}>
+      <button type="button" className={extra.some(matches) ? 'active' : ''} aria-haspopup="menu" aria-expanded={openMenu === moreKey} onClick={() => setOpenMenu(o => o === moreKey ? null : moreKey)}>المزيد<span aria-hidden="true"> ▾</span></button>
+      <div className="shell-drop" role="menu" hidden={openMenu !== moreKey}>
+        {extra.map(item => (item.page || item.wip)
+          ? <button type="button" role="menuitem" key={secKey(item)} className={matches(item) ? 'active' : ''} onClick={() => go(item)}>{item.label}</button>
+          : <div className="shell-drop-group" key={secKey(item)} role="group" aria-label={item.label}>
+              <span className="shell-drop-title">{item.label}</span>
+              {(item.children ?? []).map(child => <button type="button" role="menuitem" key={secKey(child)} className={matches(child) ? 'active' : ''} onClick={() => go(child)}>{child.label}</button>)}
+            </div>)}
+      </div>
+    </div>}
   </nav>;
+  // موبايل: لوحة واحدة فيها مجموعات القسم قابلة للتوسيع (بند 2) — details/summary أصلية بلا حالة إضافية
+  const mobilePanel = <div className="shell-panel" role="dialog" aria-label={'قائمة ' + section.label} hidden={!panel}>
+    {items.map(item => (item.page || item.wip)
+      ? <button type="button" key={secKey(item)} className={matches(item) ? 'active' : ''} onClick={() => go(item)}>{item.label}</button>
+      : <details className="shell-mgroup" key={secKey(item)} open={matches(item)}>
+          <summary>{item.label}</summary>
+          {(item.children ?? []).map(child => <button type="button" key={secKey(child)} className={matches(child) ? 'active' : ''} onClick={() => go(child)}>{child.label}</button>)}
+        </details>)}
+  </div>;
+  // كل صفحات النظام في مكان واحد مخفي بصريًا: التنقّل المباشر (وشاشات المساعدة واختبارات التنقّل) بيلاقي أي صفحة
+  // من غير ما يلف على الأقسام. مكرر الصفحة+التاب بيتعرض مرة واحدة (لوحة البيانات وفواتير العملاء نفس الشاشة).
+  const seen = new Set<string>();
+  const allPages = SECTIONS.flatMap(sec => visibleItems(me, sec)).flatMap(itemPages).filter(item => {
+    const k = (item.page ?? '') + ':' + (item.args?.tab ?? '');
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
   return <header className="shell-bar" ref={bar}>
-    {/* زرار البيت على الديسكتوب كمان (طلب أحمد 5 ديسمبر): أول عنصر على اليمين جنب الشعار، بيروح على صفحة الأقسام */}
-    <button type="button" className="shell-home" aria-label="الرئيسية" title="الرئيسية" onClick={() => onNavigate('launcher')}><Icon name="home" size={19} /></button>
-    {/* صفحة الأقسام (#/launcher) مالهاش تابات أقسام ولا اسم قسم فوقها (طلب أحمد 4 ديسمبر) */}
-    {isSmall && <span className="shell-section-name">{section.label}</span>}
-    {sectionNav}
-    {/* كل صفحات النظام في مكان واحد مخفي بصريًا: التنقّل المباشر (وشاشات المساعدة واختبارات التنقّل) بيلاقي أي صفحة من غير ما يلف على الأقسام */}
+    {sectionsButton}
+    <span className="shell-section-name">{section.label}</span>
+    {isSmall
+      ? <button type="button" className="shell-panel-toggle" aria-haspopup="dialog" aria-expanded={panel} onClick={() => { setPanel(o => !o); setOpenMenu(null); setUser(false); }}>القائمة<span aria-hidden="true"> ▾</span></button>
+      : desktopNav}
     <nav className="shell-all-pages" aria-hidden="true">
-      {SECTIONS.flatMap(sec => visibleItems(me, sec)).map(item => <button type="button" key={secKey(item)} onClick={() => go(item)}>{pageLabel(item.page)}</button>)}
+      {allPages.map(item => item.page && <button type="button" key={secKey(item)} onClick={() => go(item)}>{pageLabel(item.page)}</button>)}
     </nav>
     <div className="shell-trailing">
       {settings && <button type="button" className="shell-settings" onClick={() => go(settings)} aria-label={settings.label} title={settings.label}><Icon name="gear" size={18} /></button>}
       {profile}
     </div>
+    {isSmall && mobilePanel}
   </header>;
 }

@@ -281,3 +281,13 @@
 .billing-danger-link{color:var(--danger);font-size:.9em}
 .open-invoice-void{margin:.6rem 0 0}
 .open-invoice-void.screen-actions{margin-top:.8rem;border-top:1px dashed var(--border);padding-top:.8rem}
+
+.billing-screen:has(> .control-panel) { max-width: none; }
+.billing-screen:has(> .control-panel) > :is(.billing-tabs, .billing-panel) {
+  width: min(100%, 86rem);
+  margin-inline: auto;
+}
+main > .billing-screen > .control-panel { margin: -1.75rem -2rem 0; }
+@media (max-width: 768px) {
+  main > .billing-screen > .control-panel { margin: -1.1rem -1rem 0; }
+}

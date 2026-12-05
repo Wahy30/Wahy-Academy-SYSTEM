@@ -1,5 +1,7 @@
 import './control-panel.css';
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { mountControlPanel, type OdooSlots } from './odoo-control-panel/mount';
 import { DisabledReason, reasonAttrs } from './disabled-reason';
 import { SearchInput, useDebouncedValue } from './search';
 
@@ -111,30 +113,77 @@ export function groupControlPanelRows<Row, Key>(rows: readonly Row[], keyOf: (ro
 }
 
 type Panel = ReturnType<typeof useControlPanel>;
-export function ControlPanel({ panel, label, actions, pagination }: {
+export function ControlPanel({ panel, label, title, actions, pagination, onFocusResults }: {
   panel: Panel;
   label: string;
+  title: string;
   actions?: ReactNode;
+  onFocusResults?: () => void;
   pagination?: { nextCursor: string | null; loading?: boolean };
 }) {
   const { config, selection } = panel;
+  const [slots, setSlots] = useState<OdooSlots>();
+  const [failed, setFailed] = useState(false);
+  const host = useRef<HTMLDivElement>(null);
+  const instance = useRef<ReturnType<typeof mountControlPanel> | null>(null);
+  const state = useRef({ layout: { title, view: selection.view, views: config.views ?? [] }, setView: panel.setView, onFocusResults });
+  state.current = { layout: { title, view: selection.view, views: config.views ?? [] }, setView: panel.setView, onFocusResults };
+
+  useEffect(() => {
+    const element = host.current;
+    if (!element) return;
+    let disposed = false;
+    const mounted = mountControlPanel(element, state.current.layout, {
+      switchView: value => state.current.setView(value),
+      focusView: () => state.current.onFocusResults?.(),
+    });
+    instance.current = mounted;
+    void mounted.ready.then(targets => {
+      if (!disposed) setSlots(targets);
+    }, error => {
+      if (disposed) return;
+      console.error('Could not mount the Odoo control panel', error);
+      setFailed(true);
+    });
+    return () => {
+      disposed = true;
+      instance.current = null;
+      mounted.destroy();
+    };
+  }, []);
+
+  useEffect(() => {
+    instance.current?.update(state.current.layout);
+  }, [title, selection.view, config.views]);
+
+  const search = <>
+    {config.search && <SearchInput {...config.search} value={panel.searchInput} onChange={panel.setSearch} />}
+    {(!!config.filters?.length || !!config.groups?.length || config.favoritesKey) && <details className="control-panel-filter-menu">
+      <summary title="الفلاتر والتجميع والمفضلة" aria-label="الفلاتر والتجميع والمفضلة">▾</summary>
+      <div className="control-panel-filter-options">
+        {config.filters?.map(field => <Select key={field.key} label={field.label} options={field.options}
+          value={selection.filters[field.key] ?? ''} emptyLabel={field.emptyLabel ?? 'الكل'}
+          onChange={value => panel.setFilter(field.key, value)} />)}
+        {!!config.groups?.length && <Select label="تجميع حسب" options={config.groups} value={selection.groupBy}
+          emptyLabel="بدون تجميع" onChange={panel.setGroupBy} />}
+        {config.favoritesKey && <Favorites key={config.favoritesKey} storageKey={config.favoritesKey} panel={panel} />}
+      </div>
+    </details>}
+  </>;
+  const pager = pagination && <ControlPanelPager page={panel.page} nextCursor={pagination.nextCursor}
+    loading={pagination.loading} onPrevious={panel.previous} onNext={panel.next} />;
+
   return <section className="control-panel" aria-label={label}>
-    <div className="control-panel-fields">
-      {config.search && <SearchInput {...config.search} value={panel.searchInput} onChange={panel.setSearch} />}
-      {config.filters?.map(field => <Select key={field.key} label={field.label} options={field.options}
-        value={selection.filters[field.key] ?? ''} emptyLabel={field.emptyLabel ?? 'الكل'}
-        onChange={value => panel.setFilter(field.key, value)} />)}
-      {!!config.groups?.length && <Select label="تجميع حسب" options={config.groups} value={selection.groupBy}
-        emptyLabel="بدون تجميع" onChange={panel.setGroupBy} />}
+    <div ref={host} />
+    {slots ? <>
+      {createPortal(actions, slots.actions)}
+      {createPortal(search, slots.search)}
+      {createPortal(pager, slots.pager)}
+    </> : failed ? <div className="control-panel-fallback">
+      <h2>{title}</h2>{actions}{search}{pager}
       {!!config.views?.length && <Select label="طريقة العرض" options={config.views} value={selection.view}
         onChange={panel.setView} />}
-      {actions}
-    </div>
-    {(config.favoritesKey || pagination) && <div className="control-panel-footer">
-      {config.favoritesKey && <Favorites key={config.favoritesKey} storageKey={config.favoritesKey} panel={panel} />}
-      {pagination && <ControlPanelPager page={panel.page} nextCursor={pagination.nextCursor}
-        loading={pagination.loading} onPrevious={panel.previous} onNext={panel.next} />}
-    </div>}
+    </div> : null}
   </section>;
 }
 

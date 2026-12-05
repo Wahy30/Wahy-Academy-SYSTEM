@@ -1,5 +1,5 @@
 import './billing.css';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Me } from '../../../web/api';
 import { accessKey } from '../../../web/access';
 import { EmptyState, LoadingState, PageHeader } from '../../../web/components';
@@ -28,6 +28,7 @@ function Screen({me,initialInvoiceId,onOpenDraftEditor}:{me:Me;initialInvoiceId?
   const familyPage=useResource(readFamilies(me)?'billing-families':null,s=>listFamilies(me,{stage:'',phone:''},s));
   // اسم الأسرة: المخزن في سجل الفاتورة أولًا (الدليل أول صفحة بس)، وبعدين حالة الـ API: مخفي بطلب صاحبه (erased) ≠ أسرة بدون اسم (unnamed) ≠ غير متاح (الدليل لسه ما اتحمّلش أو الأسرة مش فيه).
   const name=(id:string,fromRow?:string|null,state?:string|null)=>{const t=fromRow?.trim();if(t)return t==='[REDACTED]'?'مخفي بطلب صاحبه':t;if(state==='erased')return'مخفي بطلب صاحبه';if(state==='unnamed')return'أسرة بدون اسم';if(familyPage.resource.status!=='ready')return'غير متاح';const f=familyPage.resource.data.families.find(f=>f.id===id&&inFamilyScope(me,f));return f?f.parent_name?.trim()||'أسرة بدون اسم':'غير متاح';};
+  const results = useRef<HTMLElement>(null);
   const panel = useControlPanel({
     search: { label: 'بحث برقم الفاتورة', placeholder: 'INV/2026/00001' },
     filters: [{
@@ -57,19 +58,27 @@ function Screen({me,initialInvoiceId,onOpenDraftEditor}:{me:Me;initialInvoiceId?
   // طلب أحمد 2:20 ص: اسم/رقم الفاتورة نفسه لينك بينفتح — مسودة ← شاشة الإصدار للتعديل، صادرة ← صورة الفاتورة
   const openDraftEditor=(fam:string,draft?:string)=>{setOpenId(null);onOpenDraftEditor?.(fam,draft);};
   function change(){setRevision(v=>v+1);}
-  return <section className="billing-screen" dir="rtl"><PageHeader title="الفواتير والمدفوعات" action={!form&&canRecord(me)?<div className="screen-actions"><button type="button" className="primary-action" onClick={()=>setForm({mode:'record'})}>+ تسجيل دفعة</button>{canRequest(me)&&<button type="button" className="billing-secondary" onClick={()=>setForm({mode:'request'})}>طلب تسجيل</button>}</div>:undefined}><p className="billing-intro">إدارة مستحقات الأسر والدفعات المسجلة ومراجعة الطلبات.</p></PageHeader>
-    {form?<PaymentForm me={me} mode={form.mode} initialInvoice={form.invoice} onSaved={change} onClose={()=>{setForm(null);change();}}/>:<><nav className="billing-tabs" aria-label="أقسام الفواتير والمدفوعات">{([['invoices','الفواتير'],['payments','المدفوعات'],...(admin(me)?[['requests','طلبات الدفع']]:[])] as [Tab,string][]).map(([key,label])=><button type="button" key={key} aria-pressed={tab===key} onClick={()=>navigate(key)}>{label}</button>)}</nav>
-      <section className="billing-panel"><header className="billing-panel-heading billing-list-heading"><div><h3>{tab==='invoices'?'سجل الفواتير':tab==='payments'?'سجل المدفوعات':'مراجعة طلبات الدفع'}</h3><p className="hint">{tab==='invoices'?'تابع حالة كل فاتورة واستحقاقها.':tab==='payments'?'دفعات مسجلة بالفعل؛ كل عملة معروضة بشكل مستقل.':'الطلب المعلق لا يعتبر إيرادًا أو دفعة مؤكدة.'}</p></div>{tab==='payments'&&<button type="button" className="billing-secondary" onClick={paymentPage.reload}>تحديث</button>}</header>
-      {tab === 'invoices' && <>
-        <ControlPanel panel={panel} label="أدوات سجل الفواتير"
-          actions={<button type="button" className="secondary" onClick={() => {
+  return <section className="billing-screen" dir="rtl">{!form&&tab==='invoices' ? <ControlPanel panel={panel} label="أدوات سجل الفواتير" title="الفواتير والمدفوعات"
+          onFocusResults={() => {
+            const target = results.current?.querySelector<HTMLElement>('[tabindex="0"]') ?? results.current;
+            target?.focus();
+          }}
+          actions={<>
+            {canRecord(me) && <button type="button" className="primary-action"
+              onClick={() => setForm({mode:'record'})}>تسجيل دفعة</button>}
+            {canRequest(me) && <button type="button" className="secondary"
+              onClick={() => setForm({mode:'request'})}>طلب تسجيل</button>}
+            <button type="button" className="secondary" onClick={() => {
             invoicePage.reload();
             draftsRes.reload();
-          }}>تحديث</button>}
+          }}>تحديث</button></>}
           pagination={{
             nextCursor: invoicePage.resource.status === 'ready' ? invoicePage.resource.data.next_cursor : null,
             loading: panel.searchPending || invoicePage.resource.status === 'loading',
-          }} />
+          }} /> : <PageHeader title="الفواتير والمدفوعات" action={!form&&canRecord(me)?<div className="screen-actions"><button type="button" className="primary-action" onClick={()=>setForm({mode:'record'})}>+ تسجيل دفعة</button>{canRequest(me)&&<button type="button" className="billing-secondary" onClick={()=>setForm({mode:'request'})}>طلب تسجيل</button>}</div>:undefined}><p className="billing-intro">إدارة مستحقات الأسر والدفعات المسجلة ومراجعة الطلبات.</p></PageHeader>}
+    {form?<PaymentForm me={me} mode={form.mode} initialInvoice={form.invoice} onSaved={change} onClose={()=>{setForm(null);change();}}/>:<><nav className="billing-tabs" aria-label="أقسام الفواتير والمدفوعات">{([['invoices','الفواتير'],['payments','المدفوعات'],...(admin(me)?[['requests','طلبات الدفع']]:[])] as [Tab,string][]).map(([key,label])=><button type="button" key={key} aria-pressed={tab===key} onClick={()=>navigate(key)}>{label}</button>)}</nav>
+      <section ref={results} className="billing-panel" tabIndex={-1}><header className="billing-panel-heading billing-list-heading"><div><h3>{tab==='invoices'?'سجل الفواتير':tab==='payments'?'سجل المدفوعات':'مراجعة طلبات الدفع'}</h3><p className="hint">{tab==='invoices'?'تابع حالة كل فاتورة واستحقاقها.':tab==='payments'?'دفعات مسجلة بالفعل؛ كل عملة معروضة بشكل مستقل.':'الطلب المعلق لا يعتبر إيرادًا أو دفعة مؤكدة.'}</p></div>{tab==='payments'&&<button type="button" className="billing-secondary" onClick={paymentPage.reload}>تحديث</button>}</header>
+      {tab === 'invoices' && <>
         {panel.searchPending ? <LoadingState /> : invalidSearch ? (
           <EmptyState message="اكتب رقم الفاتورة كامل، زي INV/2026/00001." />
         ) : <Result resource={invoicePage.resource} reload={invoicePage.reload}>{page => {

@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@fontsource/cairo": "^5.3.0",
+    "@odoo/owl": "2.8.3",
     "hono": "^4.13.21",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

@@ -13,9 +13,11 @@ export function toCsv<T>(columns: CsvColumn<T>[], rows: T[]): string {
   return [head, ...body].join('\r\n');
 }
 
-/** BOM عشان إكسل يقرأ العربي صح، والفاصلة زي ما هي. */
+/** BOM (U+FEFF) في أول الملف عشان إكسل ويندوز يقرأ العربي صح بدل رموز. */
+export const csvText = (csv: string): string => '\uFEFF' + csv;
+
 export function downloadCsv(filename: string, csv: string): void {
-  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
+  const blob = new Blob([csvText(csv)], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

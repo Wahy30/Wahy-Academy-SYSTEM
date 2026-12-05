@@ -7,6 +7,7 @@ import { ListView, useDefaultView, type ListColumn, type SortState } from '../..
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { billingGaps, canRecord, canReturn, invoiceDrafts, invoices, type DraftRow, type Invoice, type InvoiceStatus } from './client';
 import { listPageSize } from '../../../web/list/page-size';
+import { exportRowsFor } from './export-rows';
 import { csvFilename, downloadCsv, toCsv } from '../../../web/list/csv';
 import type { Facet } from '../../../web/shell/ControlPanel';
 import { moneyText } from './money';
@@ -140,6 +141,7 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
   const draftPages = Math.max(1, Math.ceil(draftList.length / pageSize));
   const draftIndex = Math.min(draftPage, draftPages - 1);
   const draftWindow = draftList.slice(draftIndex * pageSize, draftIndex * pageSize + pageSize);
+  const exportRows: Row[] = exportRowsFor(status, sorted, draftWindow);
   const from = cursors.length * pageSize + 1;
   const to = invoicesRows.length ? cursors.length * pageSize + invoicesRows.length : from;
   useToolbar({
@@ -152,8 +154,10 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
     export: {
       // لحد ما endpoint التصدير الكامل يتبني (بيلد ج)، النص بيقول إنه بيصدّر الظاهر بس — محدش يفتكره بيصدّر الكل.
       label: 'تصدير الصفحة الظاهرة CSV',
-      reason: rows.length || draftWindow.length ? null : 'مفيش صفوف ظاهرة للتصدير بالفلاتر الحالية.',
-      onExport: () => downloadCsv(csvFilename('invoices'), toCsv(csvColumns, [...draftWindow, ...sorted])),
+      // التصدير بياخد نفس الصفوف اللي على الشاشة بعد الفلاتر: جدول الفواتير، أو صفحة المسودات لو الفلتر «مسودات».
+      // مش الاتنين مع بعض — ده اللي طلّع 160 صف بدل 80 (عيب QA 5 ديسمبر).
+      reason: exportRows.length ? null : 'مفيش صفوف ظاهرة للتصدير بالفلاتر الحالية.',
+      onExport: () => downloadCsv(csvFilename('invoices'), toCsv(csvColumns, exportRows)),
     },
     filters: <>
       {QUICK.filter(q => q.key !== 'draft' || canRecord(me)).map(q => <button type="button" key={q.key} className="cp-chip" aria-pressed={status === q.key} onClick={() => { setStatus(q.key); setCursors([]); setSelected([]); }}>{q.label}</button>)}

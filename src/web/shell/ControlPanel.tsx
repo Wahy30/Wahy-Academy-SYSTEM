@@ -6,6 +6,7 @@ import { pageLabel } from '../Navigation';
 import { DisabledReason, reasonAttrs } from '../disabled-reason';
 import { sectionForRoute, wipOwner } from './sections';
 import { pageRange } from '../list/page-size';
+import { Icon } from '../icons';
 import { controlPanelLabels as text } from '../labels';
 const OdooControlPanel = lazy(() => import('../ControlPanel'));
 
@@ -13,7 +14,9 @@ const OdooControlPanel = lazy(() => import('../ControlPanel'));
 // كل قسم بيعلن محتواه فقط؛ مفيش قسم بيكتب نسخة من الشريط عنده.
 export type Crumb = { label: string; page?: Page; args?: PageArgs };
 export type PagerInfo = { from: number; to: number; total?: number; /** شرح الفرق بين عدد الصفوف والإجمالي (مثال: مسودات فوق القائمة) */ note?: string; canPrev: boolean; canNext: boolean; onPrev: () => void; onNext: () => void; prevReason?: string | null; nextReason?: string | null };
-export type ViewMode = 'rows' | 'cards';
+/** طرق العرض الثلاثة زي أودو 19 (بند 3 عند أحمد): قائمة (جدول) / كانبان (كروت) / نموذج (سجل مفتوح). */
+export type ViewMode = 'list' | 'kanban' | 'form';
+const VIEW_ORDER: ViewMode[] = ['list', 'kanban', 'form'];
 /** شريحة فلتر نشط: بتظهر في الشريط باسم الفلتر وقيمته، و× بيشيل الفلتر ده بس (مش كل الفلاتر). */
 export type Facet = { id: string; label: string; value?: string; onRemove: () => void };
 /** تصدير CSV: بيصدّر الصفوف الظاهرة بعد الفلاتر، ومفيش تصدير من غير سبب واضح لو مش متاح. */
@@ -29,8 +32,22 @@ export type PanelConfig = {
   facets?: Facet[];
   export?: ExportInfo;
   pager?: PagerInfo;
-  view?: { mode: ViewMode; onChange: (m: ViewMode) => void };
+  /** المبدّل بيعرض بس الطرق اللي الشاشة بتعلنها؛ غير كده بيظهر معطّل بسبب مكتوب (قاعدة أسباب التعطيل عند أحمد). */
+  view?: { mode: ViewMode; available?: ViewMode[]; onChange: (m: ViewMode) => void };
 };
+
+/**
+ * شريط شاشة السجل (الفاتورة المفتوحة / بطاقة الأسرة): المسار بياخد اسم السجل الحقيقي، والمبدّل بيبدأ على
+ * «نموذج» ومعه «قائمة» بترجّع للقايمة — نفس اللي بيعمله أودو لما تفتح سجل.
+ * التسمية null معناها إن السجل لسه بيحمّل: بنسيب الشريط من غير مسار سجل بدل ما نعرض معرّف خام.
+ */
+export function recordPanel(label: string | null, onBackToList: () => void, options: { variant?: 'odoo' } = {}): PanelConfig {
+  return {
+    ...(options.variant ? { variant: options.variant } : {}),
+    ...(label ? { record: { label } } : {}),
+    view: { mode: 'form', available: ['form', 'list'], onChange: m => { if (m === 'list') onBackToList(); } },
+  };
+}
 
 type Store = { set: (c: PanelConfig | null) => void };
 const PanelCtx = createContext<Store | null>(null);
@@ -87,20 +104,38 @@ export function ControlPanel({ page, args, familyId, cfg, onNavigate, innerRef, 
   if (cfg?.variant === 'odoo') return <Suspense fallback={null}>
     <OdooControlPanel cfg={cfg} breadcrumbs={breadcrumbs} innerRef={innerRef} />
   </Suspense>;
-  return <section className="control-panel" aria-label="شريط التحكم" ref={innerRef}>
-    <div className="cp-top">
-      {breadcrumbs}
-      {cfg?.search
-        ? <label className="cp-search"><span className="cp-search-label">{cfg.search.label}</span><input type="search" value={cfg.search.value} placeholder={cfg.search.placeholder} inputMode={cfg.search.numeric ? 'numeric' : undefined} onChange={e => cfg.search!.onChange(e.target.value)} /></label>
-        : <span className="cp-search-empty" aria-hidden="true" />}
-    </div>
-    {cfg?.facets && cfg.facets.length > 0 && <div className="cp-facets" aria-label="الفلاتر النشطة">
+  // الشرائح بقت جوه خانة البحث نفسها زي أودو (بند 3): المستخدم بيشوف الفلتر النشط جنب اللي بيكتبه،
+  // مش سطر منفصل تحته. الخانة بتفضل واحدة سواء فيه بحث أو شرائح أو الاتنين.
+  const facets = cfg?.facets && cfg.facets.length > 0 ? <div className="cp-facets" aria-label="الفلاتر النشطة">
       {cfg.facets.map(f => <span className="cp-facet" key={f.id}>
         <span className="cp-facet-label">{f.label}</span>
         {f.value && <span className="cp-facet-value">{f.value}</span>}
         <button type="button" className="cp-facet-x" aria-label={'حذف فلتر ' + f.label} onClick={f.onRemove}>×</button>
       </span>)}
-    </div>}
+    </div> : null;
+  // زي أودو: المبدّل بيعرض بس طرق العرض اللي الشاشة دي بتدعمها (قائمة + كانبان على القوايم،
+  // ونموذج + قائمة على شاشة السجل). طريقة مش مدعومة مش بتظهر معطّلة — بتغيب زي ما بتغيب في أودو.
+  const switcher = (() => {
+    if (!cfg?.view) return null;
+    const available = cfg.view.available ?? (['list', 'kanban'] as ViewMode[]);
+    if (available.length < 2) return null;
+    const icons: Record<ViewMode, string> = { list: 'listView', kanban: 'kanbanView', form: 'formView' };
+    return <div className="cp-views" role="group" aria-label={text.view}>
+      {VIEW_ORDER.filter(mode => available.includes(mode)).map(mode =>
+        <button type="button" key={mode} aria-pressed={cfg.view!.mode === mode} aria-label={text.views[mode]} title={text.views[mode]}
+          onClick={() => cfg.view!.onChange(mode)}><Icon name={icons[mode]} size={16} /></button>)}
+    </div>;
+  })();
+  return <section className="control-panel" aria-label="شريط التحكم" ref={innerRef}>
+    <div className="cp-top">
+      {breadcrumbs}
+      {cfg?.search || facets
+        ? <div className="cp-search-field">
+          {cfg?.search && <label className="cp-search"><span className="cp-search-label">{cfg.search.label}</span><input type="search" value={cfg.search.value} placeholder={cfg.search.placeholder} inputMode={cfg.search.numeric ? 'numeric' : undefined} onChange={e => cfg.search!.onChange(e.target.value)} /></label>}
+          {facets}
+        </div>
+        : <span className="cp-search-empty" aria-hidden="true" />}
+    </div>
     <div className="cp-bottom">
       {cfg?.actions && <div className="cp-actions">{cfg.actions}</div>}
       <div className="cp-controls">
@@ -110,10 +145,7 @@ export function ControlPanel({ page, args, familyId, cfg, onNavigate, innerRef, 
         {cfg?.export?.reason && <DisabledReason id="cp-export-reason">{cfg.export.reason}</DisabledReason>}
       </div>
       <div className="cp-trailing">
-        {cfg?.view && <div className="cp-views" role="group" aria-label="طريقة العرض">
-          <button type="button" aria-pressed={cfg.view.mode === 'rows'} onClick={() => cfg.view!.onChange('rows')}>صفوف</button>
-          <button type="button" aria-pressed={cfg.view.mode === 'cards'} onClick={() => cfg.view!.onChange('cards')}>كروت</button>
-        </div>}
+        {switcher}
         {cfg?.pager && <div className="cp-pager">
           <button type="button" aria-label="الصفحة السابقة" disabled={!cfg.pager.canPrev} {...reasonAttrs(cfg.pager.prevReason ?? null, 'cp-prev-reason')} onClick={cfg.pager.onPrev}>‹</button>
           <span className="cp-range" dir="ltr">{range(cfg.pager)}</span>{cfg.pager.note && <span className="cp-range-note">{cfg.pager.note}</span>}

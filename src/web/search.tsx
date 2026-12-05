@@ -17,7 +17,9 @@ export function SearchInput({ label, value, onChange, placeholder, numeric = fal
   label: string; value: string; onChange: (value: string) => void; placeholder?: string; numeric?: boolean; disabled?: boolean;
 }) {
   const clean = (raw: string) => (numeric ? normalizeDigits(raw).replace(/[^\d+]/g, '') : raw);
-  return <label>{label}<input {...{ [SEARCH_INPUT_MARK]: '' }} value={value} disabled={disabled} dir={numeric ? 'ltr' : undefined}
+  // العنوان مخفي بصريًا زي باقي شاشات البحث (`.cp-search-label`): الـplaceholder هو اللي بيتقرا،
+  // وكان الاتنين بيظهروا فوق بعض في شريط أودو (ملاحظة أحمد 5 ديسمبر).
+  return <label><span className="cp-search-label">{label}</span><input {...{ [SEARCH_INPUT_MARK]: '' }} value={value} disabled={disabled} dir={numeric ? 'ltr' : undefined}
     inputMode={numeric ? 'numeric' : undefined} type={numeric ? 'tel' : 'search'} placeholder={placeholder} autoComplete="off"
     onChange={(e) => onChange(clean(e.target.value))} /></label>;
 }

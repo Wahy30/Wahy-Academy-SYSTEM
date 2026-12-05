@@ -191,7 +191,7 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
       options: [{ value: '', label: text.noGrouping }, { value: 'status', label: text.settlementStatus }, { value: 'currency', label: text.currency }],
       onChange: setGroupBy,
     },
-    view: { mode: view === 'kanban' ? 'cards' : 'rows', onChange: m => setViewOverride(m === 'cards' ? 'kanban' : 'list') },
+    view: { mode: view, available: ['list', 'kanban'], onChange: m => setViewOverride(m === 'kanban' ? 'kanban' : 'list') },
     // QA 5 ديسمبر: المسودات بقت في نفس جدول الفواتير (شيب «مسودات» بس)، فبقى ليها ندّافة زيها زي الفواتير.
     pager: status === 'draft' ? (draftList.length ? {
       from: draftIndex * pageSize + 1, to: Math.min(draftIndex * pageSize + pageSize, draftList.length), total: draftList.length,

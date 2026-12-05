@@ -18,7 +18,8 @@ export function mountControlPanel(element, initial, callbacks) {
     const media = window.matchMedia?.('(max-width: 767px)');
     const layout = reactive({ isSmall: media?.matches ?? false });
     const config = reactive({ breadcrumbs: [], viewType: '', viewSwitcherEntries: [] });
-    const icons = { auto: 'wahy-view-auto', table: 'wahy-view-list', rows: 'wahy-view-list', cards: 'wahy-view-cards' };
+    // أسماء أودو 19 (list / kanban / form) + الأسماء القديمة (rows / cards).
+    const icons = { auto: 'wahy-view-auto', table: 'wahy-view-list', list: 'wahy-view-list', rows: 'wahy-view-list', kanban: 'wahy-view-cards', cards: 'wahy-view-cards', form: 'wahy-view-form' };
 
     function update({ title, view, views }) {
         config.breadcrumbs.splice(0, config.breadcrumbs.length, ...(title ? [title] : []));

@@ -54,7 +54,8 @@ export function normalizeDraft(input:unknown,cap:number,today:string=cairoToday(
     invoice_date=v.invoice_date===undefined?today:date(v.invoice_date);
   if(period_end<=period_start||!CURRENCIES.includes(v.currency as Currency)||!Array.isArray(v.lines)||v.lines.length<1||v.lines.length>20)return invalid('invalid invoice draft','field_invalid_format');
   // QA 5 ديسمبر (C3/V4): الاستحقاق مينفعش يسبق بداية الفترة — فحص على السيرفر، مش على الواجهة بس.
-  if(due_date<period_start)return invalid('invoice due date precedes the period start','field_invalid_format','due_date');
+  // منطق أودو (قرار أحمد 5 ديسمبر): تاريخ الاستحقاق مش مربوط ببداية الفترة — أودو بيسمح بيه.
+  // اللي بيحصل دلوقتي: الواجهة بتنبه لو الاستحقاق قبل بداية الفترة، لكن الحفظ مش بيترفض.
   const currency=v.currency as Currency,d=discount(v.discount),seen=new Set<string>();
   let subtotal=0,lineTotal=0;
   const lines=Array.from(v.lines,(raw:unknown):DraftLine=>{

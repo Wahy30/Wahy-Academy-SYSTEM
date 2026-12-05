@@ -12,11 +12,14 @@ export function decimalMinor(input:string):number|null{
 export function decimalText(n:number){const b=BigInt(n);return String(b/100n)+'.'+String(b%100n).padStart(2,'0');}
 export const percent=(n:number)=>decimalText(n)+'%';
 export function currentPeriod(now=new Date()){const start=todayInCairo(now).slice(0,7)+'-01',end=new Date(Date.UTC(Number(start.slice(0,4)),Number(start.slice(5,7)),1)).toISOString().slice(0,10);return {start,end};}
+// منطق أودو: invoice_date_due = invoice_date + شروط الدفع. تاريخ الفاتورة هنا = يوم الإصدار،
+// والشروط لسه مش متخزنة على الأسرة، فالافتراضي «دفع فوري» (صفر يوم) — والحقل قابل للتعديل دايمًا.
+export const PAYMENT_TERMS_DAYS=0;
+export function defaultDueDate(termsDays=PAYMENT_TERMS_DAYS,now=new Date()){const d=new Date(todayInCairo(now)+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+termsDays);return d.toISOString().slice(0,10);}
 export const overlaps=(start:string,end:string|null,from:string,to:string)=>isIsoDate(from)&&isIsoDate(to)&&from<to&&start<to&&(end===null||end>from)&&(end===null||end>start);
 export function dateProblem(from:string,to:string,due:string):string|null{
   if(!isIsoDate(due))return 'تاريخ الاستحقاق إجباري ولازم يكون تاريخ صحيح.';
   if(!isIsoDate(from)||!isIsoDate(to)||to<=from)return 'نهاية الفترة لازم تكون بعد البداية، والتاريخين صح.';
-  if(due<from)return 'تاريخ الاستحقاق لا يسبق بداية الفترة.';
   return null;
 }
 export const CAP_EXCEEDED='إجمالي الخصم أكتر من الحد المسموح للحساب الحالي. راجع المسودة وسياسة الخصم.';

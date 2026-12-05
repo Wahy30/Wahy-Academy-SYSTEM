@@ -2,11 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, errorText, type Me } from '../../../../web/api';
 import { formatDate, formatInstant } from '../../../../web/format';
 import { ltrIsolate } from '../../../../web/components';
-import { Money, RecordPaymentNote, UnavailableInline, noInvoiceReference, settlementLabels } from '../parts';
+import { Money, RecordPaymentNote, UnavailableInline, noInvoiceReference, settlementLabels, PARTIAL_WITH_CREDIT_LABEL, CREDIT_CHIP_LABEL } from '../parts';
 import { returnToDraft, validId, draftIssueFailure, canRecord } from '../client';
 import { CONFIRM_CONFLICTS } from './client';
 import { parseMinor } from '../money';
 import { PACKAGE_LABELS } from '../../../subscriptions/keys';
+import { periodShiftedText } from '../../../../shared/arabic';
 import { actorDisplayName, describeEvent } from '../LedgerAudit';
 import { OpenInvoice } from './OpenInvoice';
 import { Chatter, type ChatterExtra } from '../../../chatter/ui/Chatter';
@@ -74,6 +75,8 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   // QA 5 ديسمبر: تاريخ الفاتورة منفصل عن تاريخ الترحيل (قرار الأغلبية 5) — الاتنين بيتعرضوا في بيانات المستند.
   const invoiceDate = (doc as { invoice_date?: string | null } | null)?.invoice_date ?? null;
   const postingDate = (data as { posting_date?: string | null } | null)?.posting_date ?? (data as { invoice?: { posting_date?: string | null } } | null)?.invoice?.posting_date ?? null;
+  // QA 5 ديسمبر: بانر الزحزحة — تاريخ القيد اتزحزح عن تاريخ الفاتورة، بنفس نص الخادم (periodShiftedText).
+  const shiftNote = !isDraft && invoiceDate && postingDate && postingDate !== invoiceDate ? periodShiftedText(invoiceDate, postingDate) : null;
   const chatterId = data && 'draft' in data ? data.draft.id : id;
   const chatterExtra = useMemo<ChatterExtra[]>(() => (data?.chatter ?? []).map(c => c.kind === 'note'
     ? { id: c.id, at: c.at, text: noteAuthor(c) + ' — ' + c.body, note: true }
@@ -90,7 +93,9 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   const creditChip = !isDraft && data?.credit_notes?.some(n => n.status === 'confirmed');
   // صياغة معتمدة (5 ديسمبر): «مسددة جزئيًا بإشعار دائن» شارة واحدة بدل شارتين ورا بعض.
   const mergedCredit = !isDraft && creditChip && data?.invoice?.status === 'partial';
-  const settleText = mergedCredit ? 'مسددة جزئيًا بإشعار دائن' : settleBadge;
+  const settleText = mergedCredit ? PARTIAL_WITH_CREDIT_LABEL : settleBadge;
+  // الشارات في سطر واحد بفاصلة ومسافة (كانت بتتلزق «صادرة،مسددة جزئيًا»).
+  const badges = [docBadge, settleBadge ? settleText : null, creditChip && !mergedCredit ? CREDIT_CHIP_LABEL : null, !isDraft && data?.review ? 'تمت المراجعة' : null].filter((b): b is string => !!b);
   return <section className="invoice-route" aria-label="صفحة الفاتورة">
       {data && doc && <div className="invoice-actionbar">
         {isDraft && onEditDraft && doc && btn('edit_draft', 'تعديل المسودة', () => onEditDraft(doc.family_id, (data as { draft: DraftDoc }).draft.id), 'primary-action')}
@@ -117,13 +122,11 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
     {error && <><p role="alert" className="billing-notice">{error}</p><div className="screen-actions"><button type="button" className="link" onClick={onClose}>إغلاق</button></div></>}
     {data && doc && <div className="invoice-doc-layout">
       <div className="invoice-main-col">
+      {shiftNote && <p className="billing-notice" role="status">{shiftNote}</p>}
       <h3>{isDraft ? 'مسودة' : <>فاتورة {ref0 ? <bdi dir="ltr">{ref0}</bdi> : noInvoiceReference}</>}</h3>
       <p>الأسرة: {family ?? 'مش متاح'}</p>
       <p className="invoice-badges">
-        <span className="billing-status">{docBadge}</span>
-        {settleBadge && <span className="billing-status">{settleText}</span>}
-        {creditChip && !mergedCredit && <span className="billing-status">بإشعار دائن</span>}
-        {!isDraft && data?.review && <span className="billing-status">تمت المراجعة</span>}
+        {badges.map((b, i) => <span key={i} className="billing-status">{i > 0 ? '، ' : ''}{b}</span>)}
       </p>
       {!isDraft && data?.review && <p className="hint" role="status">اتراجعت في {formatInstant(data.review.reviewed_at)} — {data.review.reviewer_name ?? 'مستخدم غير معروف'}{data.review.note ? ' · ' + data.review.note : ''}</p>}
       {!isDraft && blocked('review') && actions.review?.visible && <p className="billing-notice" role="note">{blocked('review')}</p>}

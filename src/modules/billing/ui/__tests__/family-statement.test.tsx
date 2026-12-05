@@ -83,3 +83,34 @@ it('كروت إجماليات الكشف: شبكة auto-fit مفيش فيها ب
   } finally { style.remove(); }
 });
 
+
+describe('family statement date filter',()=>{
+  let root:Root,host:HTMLDivElement,transport:ReturnType<typeof vi.fn>;
+  const set=(el:Element,v:string)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}));};
+  beforeEach(()=>{
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);host=document.createElement('div');document.body.append(host);root=createRoot(host);
+    transport=vi.fn(async (url:string)=>response({...body,range:{from:null,to:null}}));vi.stubGlobal('fetch',transport);
+  });
+  afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.restoreAllMocks();vi.unstubAllGlobals();});
+  it('sends from/to to the server and shows the range',async()=>{
+    await act(async()=>root.render(<FamilyStatement me={me('owner')} familyId={id}/>));
+    await act(async()=>{await new Promise(r=>setTimeout(r,0));});
+    expect(transport).toHaveBeenCalledTimes(1);
+    await act(async()=>{set(host.querySelector('input[aria-label="من تاريخ الترحيل"]')!,'2026-01-01');});
+    await act(async()=>{await new Promise(r=>setTimeout(r,0));});
+    const urls=transport.mock.calls.map(c=>String(c[0]));
+    expect(urls.some(u=>u.includes('from=2026-01-01'))).toBe(true);
+    expect(host.textContent).toContain('الكشف مفلتر بتاريخ الترحيل');
+    // مسح الفلتر بيرجّع الطلب من غير مدى
+    await act(async()=>{[...host.querySelectorAll('button')].find(b=>b.textContent==='مسح الفلتر')!.click();});
+    await act(async()=>{await new Promise(r=>setTimeout(r,0));});
+    const last=String(transport.mock.calls.at(-1)![0]);
+    expect(last.includes('from=')).toBe(false);
+  });
+  it('shows a message instead of a blank screen when the id is not valid',async()=>{
+    await act(async()=>root.render(<FamilyStatement me={me('owner')} familyId="not-an-id"/>));
+    await act(async()=>{await new Promise(r=>setTimeout(r,0));});
+    expect(host.textContent).toContain('رقم الأسرة في الرابط مش صالح');
+    expect(transport).not.toHaveBeenCalled();
+  });
+});

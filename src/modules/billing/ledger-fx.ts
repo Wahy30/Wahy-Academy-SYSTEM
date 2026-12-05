@@ -3,6 +3,7 @@
 // clearing down at the reference rate, the difference to the actual EGP received booked to fx_difference: debit = loss, credit = gain).
 // Reference rate = latest USD to EGP rate on or before the posting date; without one the conversion is refused (record the rate first).
 import { cairoToday } from '../../shared/time';
+import { ledgerSourceOff } from '../../shared/reason-text';
 import { isId,invalid,conflict } from './validation';
 import type { Ctx } from './service';
 import { fields,date,ledgerAuth,guardActor,ledgerConflict } from './ledger-common';
@@ -15,8 +16,10 @@ interface Acct{id:string;code:string;account_type:string;active:number;is_cash_t
 // حسابات «تحت التحصيل لدى البوابات» (in-transit) مش بتتستخدم كطرف في تحويل عملة يدوي: الفلوس لسه ما وصلتش خزنة.
 const IN_TRANSIT_CODE='gateway';
 const amt=(v:unknown,what:string):number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>0?v:invalid(what+' must be a positive integer in minor units');
+// أسماء عربية لمصادر اليومية: الرسالة مالهاش أي معرّف إنجليزي ظاهر للموظف (قاعدة أحمد في رسائل الخطأ).
+const SOURCE_LABEL:Record<string,string>={fx_conversion:'تحويل عملة',opening_balance:'رصيد افتتاحي',account_transfer:'تحويل بين حسابين',gateway_fee:'رسوم البوابة',owner_drawings:'سحب المالك',owner_contributions:'إيداع المالك'};
 async function requireSource(ctx:Ctx,code:string){
-  if(!await ctx.db.prepare('SELECT 1 FROM financial_source_types WHERE code=?1 AND active=1').bind(code).first())return conflict('ledger source "'+code+'" is switched off; the owner enables it in the ledger sources screen');
+  if(!await ctx.db.prepare('SELECT 1 FROM financial_source_types WHERE code=?1 AND active=1').bind(code).first())return conflict(ledgerSourceOff(SOURCE_LABEL[code]??'اليومية'),'ledger_source_switched_off');
 }
 async function cashAccount(ctx:Ctx,id:unknown,what:string,opts:{noInTransit?:boolean}={}):Promise<string>{
   if(typeof id!=='string'||!id)return invalid(what+' account required');

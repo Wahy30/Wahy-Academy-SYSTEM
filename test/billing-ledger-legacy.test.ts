@@ -432,9 +432,10 @@ describe('M8/M9/M10 gateway fee, opening balances, internal transfers',()=>{
   it('every treasury posting is refused while its source is switched off (production gate)',async()=>{
     await run("UPDATE financial_source_types SET active=0 WHERE code IN ('opening_balance','account_transfer','gateway_fee')");
     const bank=(await env.DB.prepare("SELECT id FROM ledger_accounts WHERE code='bank'").first<{id:string}>())!.id;
-    await expect(setOpeningBalance(ctx(owner),{account_id:bank,currency:'EGP',amount:5})).rejects.toThrow(/switched off/);
-    await expect(transferBetweenAccounts(ctx(admin),{transfer_id:ulid(),from_account_id:bank,to_account_id:bank,currency:'EGP',amount:5,posting_date:'2026-01-10'})).rejects.toThrow(/switched off/);
-    await expect(recordGatewayFee(ctx(admin),{payment_id:ulid(),amount:5})).rejects.toThrow(/switched off/);
+    await expect(setOpeningBalance(ctx(owner),{account_id:bank,currency:'EGP',amount:5})).rejects.toThrow(/مقفول/);
+    // قاعدة أحمد في رسائل الخطأ: عربي، بيسمّي المصدر، ومعه سبب مسجّل — مفيش رد إنجليزي خام ولا رسالة صامتة.
+    await expect(transferBetweenAccounts(ctx(admin),{transfer_id:ulid(),from_account_id:bank,to_account_id:bank,currency:'EGP',amount:5,posting_date:'2026-01-10'})).rejects.toMatchObject({code:'conflict',reasonCode:'ledger_source_switched_off',message:expect.stringContaining('تحويل بين حسابين')});
+    await expect(recordGatewayFee(ctx(admin),{payment_id:ulid(),amount:5})).rejects.toThrow(/مقفول/);
   });
   const bal=async(id:string,cur='EGP')=>(await env.DB.prepare("SELECT COALESCE(SUM(l.debit-l.credit),0) AS b FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id WHERE l.account_id=?1 AND e.status='posted' AND l.currency=?2").bind(id,cur).first<{b:number}>())!.b;
   const acct=async(code:string)=>(await env.DB.prepare('SELECT id FROM ledger_accounts WHERE code=?1').bind(code).first<{id:string}>())!.id;
@@ -605,8 +606,8 @@ describe('M32 FX conversion and M33 owner current account',()=>{
   it('is refused while the sources are switched off (production gate)',async()=>{
     await run("UPDATE financial_source_types SET active=0 WHERE code IN ('fx_conversion','owner_drawing','owner_contribution')");
     const cash=await acct('cash');
-    await expect(recordOwnerDrawing(ctx(owner),{transaction_id:ulid(),account_id:cash,currency:'EGP',amount:1,posting_date:'2026-01-10'})).rejects.toThrow(/switched off/);
-    await expect(convertCurrency(ctx(admin),{conversion_id:ulid(),usd_account_id:cash,egp_account_id:await acct('bank'),usd_amount:1,egp_amount:1,posting_date:'2026-01-10'})).rejects.toThrow(/switched off/);
+    await expect(recordOwnerDrawing(ctx(owner),{transaction_id:ulid(),account_id:cash,currency:'EGP',amount:1,posting_date:'2026-01-10'})).rejects.toThrow(/مقفول/);
+    await expect(convertCurrency(ctx(admin),{conversion_id:ulid(),usd_account_id:cash,egp_account_id:await acct('bank'),usd_amount:1,egp_amount:1,posting_date:'2026-01-10'})).rejects.toThrow(/مقفول/);
   });
 });
 

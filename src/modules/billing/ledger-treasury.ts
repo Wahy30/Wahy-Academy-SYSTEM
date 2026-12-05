@@ -1,6 +1,7 @@
 // M8 gateway fee, M9 opening balance, M10 internal transfer: fixed-shape journals built here, never free-form input.
 // Each posts through postJournal (period locks, balance and account rules apply). Totals stay in integer minor units per currency.
 import { CURRENCIES,type Currency } from '../../contracts/types';
+import { ledgerSourceOff } from '../../shared/reason-text';
 import { cairoToday } from '../../shared/time';
 import { ulid } from '../../shared/ulid';
 import { invalid,conflict,isId } from './validation';
@@ -18,8 +19,10 @@ async function cashAccount(ctx:Ctx,id:unknown,what:string):Promise<Acct>{
   if(!a||a.active!==1||a.account_type!=='asset'||a.is_cash_type!==1)return conflict(what+' account must be an active cash, bank or gateway account');
   return a;
 }
+// أسماء عربية لمصادر اليومية: الرسالة مالهاش أي معرّف إنجليزي ظاهر للموظف (قاعدة أحمد في رسائل الخطأ).
+const SOURCE_LABEL:Record<string,string>={fx_conversion:'تحويل عملة',opening_balance:'رصيد افتتاحي',account_transfer:'تحويل بين حسابين',gateway_fee:'رسوم البوابة',owner_drawings:'سحب المالك',owner_contributions:'إيداع المالك'};
 async function requireSource(ctx:Ctx,code:string){
-  if(!await ctx.db.prepare('SELECT 1 FROM financial_source_types WHERE code=?1 AND active=1').bind(code).first())return conflict('ledger source "'+code+'" is switched off; the owner enables it in the ledger sources screen');
+  if(!await ctx.db.prepare('SELECT 1 FROM financial_source_types WHERE code=?1 AND active=1').bind(code).first())return conflict(ledgerSourceOff(SOURCE_LABEL[code]??'اليومية'),'ledger_source_switched_off');
 }
 const line=(account_id:string,currency:Currency,debit:number,credit:number,category_version_id:string|null=null)=>({account_id,category_version_id,currency,debit,credit,reverses_line_id:null});
 

@@ -1,5 +1,7 @@
 /* نظام تصميم وحي (نوفمبر ٢٠٢٦): أخضر زمردي للأفعال، ذهبي من اللوجو للمسات، خط Cairo محلي (من غير تحميل من برّا). */
 :root {
+  /* المساحة المحجوزة لزر المساعد في أي بار علوي — مصدر واحد، مفيش رقم مكرر. */
+  --shell-fab-slot: 46px;
   /* مبنية على tokens.css — متغيرش الألوان هنا، غيّرها هناك. */
   --brand: var(--wahy-primary);
   --brand-hover: var(--wahy-container);
@@ -485,7 +487,7 @@ th.cell-actions { background: var(--surface-2); }
 .app-shell { display: flex; flex-direction: column; min-height: 100vh; min-width: 0; }
 html, body { overflow-x: clip; max-width: 100%; }
 html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
-.shell-bar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: .7rem; height: var(--shell-bar-h); padding: 0 16px; padding-inline-end: 46px; background: var(--brand); color: #fff; }
+.shell-bar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: .7rem; height: var(--shell-bar-h); padding: 0 16px; padding-inline-end: var(--shell-fab-slot); background: var(--brand); color: #fff; }
 /* بند 2 (مراجعة Gemini 5 ديسمبر): مؤشر الفوكس جوّه الشريط كان بلون البراند نفسه (صفر تباين، مش باين خالص).
    إطار أبيض جوّه الزر + توهج أبيض بره، عشان يبان على خلفية الشريط الغامقة. */
 .shell-bar :focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
@@ -540,7 +542,7 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .shell-route-notice { margin: .6rem auto 0; max-width: 34rem; background: var(--danger-soft, #fde8e8); color: var(--danger, #b3261e); border: 1px solid currentColor; border-radius: 10px; padding: .5rem .9rem; font-size: .88rem; font-weight: 600; }
 
 /* صفحة الأقسام: شريط رفيع بلون البراند، البروفايل بس على اليمين (لقطة أحمد 4 ديسمبر) */
-.launcher-bar { height: 34px; padding: 0 12px; gap: 0; }
+.launcher-bar { height: 34px; padding: 0 12px; padding-inline-end: var(--shell-fab-slot); gap: 0; }
 .launcher-bar { justify-content: flex-end; }
 .launcher-bar .shell-trailing { margin-inline-start: 0; }
 .launcher-bar .shell-user-btn { background: transparent; border: 0; box-shadow: none; padding: 0; gap: .4rem; min-height: 0; border-radius: 8px; }
@@ -806,7 +808,8 @@ main table.lv-table { overflow: visible; }
    ممنوع سكرول أفقي جوّه الشريط: اسم القسم بيتقص بنقاط، والقوايم كلها جوّه اللوحة. */
 @media (max-width: 900px) {
   /* قرار أحمد 5 ديسمبر: المساعد على الموبايل أيقونة في الشريط العلوي — بنحجز مكانها في آخر الشريط */
-  .shell-bar { flex-wrap: nowrap; height: var(--shell-bar-h); min-height: 46px; padding: 0 10px; padding-inline-end: 44px; gap: .45rem; }
+  :root { --shell-fab-slot: 44px; }
+  .shell-bar { flex-wrap: nowrap; height: var(--shell-bar-h); min-height: 46px; padding: 0 10px; padding-inline-end: var(--shell-fab-slot); gap: .45rem; }
   .shell-section-name { flex: 1 1 auto; min-width: 0; border-inline-end: 0; padding-inline-end: 0; }
   .shell-bar .shell-home { padding: 0 .45rem; }
 }

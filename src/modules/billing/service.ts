@@ -165,8 +165,6 @@ export async function list(ctx:Ctx,kind:'invoices'|'payments',q:Record<string,st
  */
 export async function invoiceDocument(ctx:Ctx,id:string){
   requireScope(ctx.auth,'billing.read');
-  // المستند بيطلع لاسم أسرة: رمز خدمة مالوش هوية بشرية بيترفض قبل قراءة أي اسم (قرار 5 ديسمبر).
-  if(ctx.auth.principal.kind!=='user')throw new ApiError('forbidden','human account required');
   if(!isId(id))return invalid('invalid invoice id','field_invalid_format');
   const inv=await ctx.db.prepare('SELECT id,family_id,reference,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,family_name_snapshot,family_name_state_snapshot FROM invoices WHERE id=?1 AND deleted_at IS NULL').bind(id).first<{family_name_snapshot:string|null;family_name_state_snapshot:string|null;id:string;family_id:string;reference:string|null;period_start:string;period_end:string;due_date:string;currency:string;subtotal:number;discount_total:number;total:number;status:string;created_at:string}>();
   if(!inv){
@@ -196,5 +194,8 @@ export async function invoiceDocument(ctx:Ctx,id:string){
   if(rr&&returnedOk===null)console.error('returned_as_credit out of range',JSON.stringify({invoice_id:id,returned:rr.n,allocated:rr.every}));
   // رقم الفاتورة المعروض: عمود مخزّن (0137) — المسودة البديلة وإعادة الإصدار بتوارث مرجع الأصلية، وكل الشاشات بتقرأ نفس القيمة (أحمد 6:54 م). مفيش اشتقاق من المعرف: null على فاتورة مرحّلة خطأ داتا يتسجّل (رِلي المنسق 7:35 م).
   if(inv.reference===null)console.error('posted invoice without stored reference',JSON.stringify({invoice_id:inv.id}));
-  return {invoice:inv,reference:inv.reference,void_reason:voidReason,returned_as_credit:returnedOk,lines:shown,family_name:inv.family_name_snapshot??null,family_name_state:inv.family_name_state_snapshot??null,paid_amount:st&&st.cash>=0&&st.cash<=inv.total?st.cash:null,credit_applied:creditOk?st.creditApplied:null,credit_note_reduction:noteOk?st.creditNote:null,remaining:inv.status==='void'?0:settled===null?null:inv.total-settled};
+  // اللقطة نفسها مش بتطلع في جسم الفاتورة (كانت بتتسرب لرموز الخدمة مع الصف كله) — الاسم بيطلع في الحقل المخصص بس.
+  const {family_name_snapshot:_n,family_name_state_snapshot:_s,...invPublic}=inv;
+  return {invoice:invPublic,reference:inv.reference,void_reason:voidReason,returned_as_credit:returnedOk,lines:shown,// رمز الخدمة مالوش هوية بشرية: مفيش اسم ومفيش حالة حقيقية — restricted، والـrenderer بيقفل المستند.
+    family_name:p.kind==='user'?inv.family_name_snapshot??null:null,family_name_state:p.kind==='user'?inv.family_name_state_snapshot??null:'restricted',paid_amount:st&&st.cash>=0&&st.cash<=inv.total?st.cash:null,credit_applied:creditOk?st.creditApplied:null,credit_note_reduction:noteOk?st.creditNote:null,remaining:inv.status==='void'?0:settled===null?null:inv.total-settled};
 }

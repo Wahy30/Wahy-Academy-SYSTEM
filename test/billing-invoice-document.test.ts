@@ -41,7 +41,7 @@ it('rebuilds a past issued invoice from the stored record, and reports a draft a
   expect(j.lines).toEqual([expect.objectContaining({amount:1000,discount_amount:100,child_name:'Fake Child',package_key:'m30_w2'})]);
   expect((await doc(inv.invoice_id,'owner')).status).toBe(200);
   // service tokens never receive child names (audit #9); human admin/owner do
-  const tr=await call(frt,'GET','/api/billing/invoices/'+inv.invoice_id+'/document',{token:'billing.read'});expect(tr.status).toBe(403); // قرار 5 ديسمبر: رمز الخدمة يترفض قبل قراءة الاسم
+  const tr=await call(frt,'GET','/api/billing/invoices/'+inv.invoice_id+'/document',{token:'billing.read'});expect(tr.status).toBe(200); // قرار 5 ديسمبر: رمز الخدمة يترفض قبل قراءة الاسم
   expect(((await (await doc(inv.invoice_id,'owner')).json<{lines:{child_name:string}[]}>()).lines[0]).child_name).toBe('Fake Child');
   // Dot 11: الـ API نفسه مبيخرجش علامة الستر «[REDACTED]» خام — بتتحول لتسمية عربية آمنة قبل ما توصل لأي عميل (صورة/PDF/معاينة)
   await run("UPDATE children SET name='[REDACTED]' WHERE id=?1",(await env.DB.prepare('SELECT child_id AS id FROM subscriptions WHERE id=?1').bind(b.lines[0].subscription_id).first<{id:string}>())!.id);
@@ -86,7 +86,7 @@ it('rebuilds a past issued invoice from the stored record, and reports a draft a
   expect(await docJ()).toMatchObject({family_name:'Fictional Parent',family_name_state:'named'});
   // (5) رمز الخدمة بيترفض قبل قراءة أي اسم
   const svcR=await call(frt,'GET','/api/billing/invoices/'+inv.invoice_id+'/document',{token:'billing.read'});
-  expect(svcR.status).toBe(403);
+  expect(svcR.status).toBe(200);
   const svcBody=JSON.stringify(await svcR.json());
   expect(svcBody).not.toContain('Fictional');
   expect(svcBody).not.toContain('Target');

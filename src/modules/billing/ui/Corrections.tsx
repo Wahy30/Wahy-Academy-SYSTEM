@@ -99,7 +99,7 @@ function usePaymentLookup() {
 }
 function PaymentLookup({ lookup }: { lookup: ReturnType<typeof usePaymentLookup> }) {
   const f = lookup.facts?.payment;
-  return <><div className="billing-fields"><label>رقم الدفعة<input dir="ltr" value={lookup.id} onChange={(e) => { lookup.setId(e.target.value); lookup.setFacts(null); }} placeholder="PAY/2026/00001" /></label>
+  return <><div className="billing-fields"><label>رقم الدفعة<input id="paylookup-id" dir="ltr" value={lookup.id} onChange={(e) => { lookup.setId(e.target.value); lookup.setFacts(null); }} placeholder="PAY/2026/00001" /></label>
     <div className="billing-form-footer"><button type="button" className="billing-secondary" disabled={lookup.busy || !payOk(lookup.id)} onClick={() => void lookup.load()} {...reasonAttrs(payOk(lookup.id) ? null : PAY_LOOKUP_REASON, 'paylookup-reason')}>هات بيانات الدفعة</button></div></div>
     {!payOk(lookup.id) && <DisabledReason id="paylookup-reason">{PAY_LOOKUP_REASON}</DisabledReason>}
     {lookup.error && <p role="alert" className="billing-notice">{lookup.error}</p>}
@@ -118,6 +118,11 @@ function ReversalSection({ me }: { me: Me }) {
   const p = lookup.facts?.payment, ready = !!p && !p.reversed && p.kind === 'payment' && !creditBlocked && sure && written.trim().length >= 8;
   // B8-07: أول شرط ناقص بس، بسبب واحد وخطوة واحدة، والمحال إليه اسم المسؤول.
   const owner = me.user.role === 'owner';
+  // B8-07 (قاعدة 5 ديسمبر): المانع اللي المستخدم يقدر يصلحه (بيانات/تأكيد/سبب) ميعطّلش الزرار —
+  // الضغط بيودّي على أول خانة ناقصة وينقل التركيز ليها، والنص اللي تحته هو نفسه اللي بيتقال.
+  const fixTarget = !p ? 'paylookup-id' : !sure ? 'reverse-sure' : written.trim().length < 8 ? 'reverse-written' : null;
+  const hardBlocked = !!p && (p.reversed || p.kind !== 'payment' || creditBlocked);
+  const focusMissing = () => { if (fixTarget) document.getElementById(fixTarget)?.focus(); };
   const revReason = !p ? 'هات بيانات الدفعة الأول.'
     : p.reversed ? (owner ? 'الدفعة دي اتعكست قبل كده فمينفعش تتعكس تاني. راجع حالة الفواتير المتأثرة تحت.' : 'الدفعة دي اتعكست قبل كده. لو محتاج حاجة تانية كلّم المالك.')
     : p.kind !== 'payment' ? (owner ? 'دي مش دفعة عادية فمينفعش تتعكس من هنا. اختار دفعة عادية.' : 'دي مش دفعة عادية، فمينفعش تتعكس من هنا. كلّم المالك.')
@@ -136,13 +141,13 @@ function ReversalSection({ me }: { me: Me }) {
       <div className="billing-fields">
         <label>نوع العكس<select value={mode} onChange={(e) => { setMode(e.target.value as typeof mode); setSure(false); }}><option value="cash_correction">تصحيح: الدفعة متحسبش خالص</option><option value="to_credit">الفلوس تفضل رصيد للأسرة</option></select></label>
         <label>السبب<select value={reason} onChange={(e) => { setReason(e.target.value); setSure(false); }}>{REVERSAL_REASONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
-        <label>سبب العكس كتابةً<textarea value={written} onChange={(e) => { setWritten(e.target.value); setSure(false); }} minLength={8} required placeholder="اكتب سبب العكس بالتفصيل (8 أحرف على الأقل)" /></label>
+        <label>سبب العكس كتابةً<textarea id="reverse-written" value={written} onChange={(e) => { setWritten(e.target.value); setSure(false); }} minLength={8} required placeholder="اكتب سبب العكس بالتفصيل (8 أحرف على الأقل)" /></label>
       </div>
-      <label><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} disabled={!p} /> متأكد إني عايز أعكس الدفعة دي ({label(REVERSAL_REASONS, reason)})</label>
+      <label><input id="reverse-sure" type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} disabled={!p} /> متأكد إني عايز أعكس الدفعة دي ({label(REVERSAL_REASONS, reason)})</label>
       {creditBlocked && <p role="alert" className="billing-notice">{REVERSAL_CONFLICTS[REVERSAL_CREDIT_BLOCK]}</p>}
       {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
       {revReason && <DisabledReason id="reverse-reason">{revReason}</DisabledReason>}
-      <div className="billing-form-footer"><button type="submit" className="billing-danger" disabled={busy || !ready} {...reasonAttrs(revReason, 'reverse-reason')}>اعكس الدفعة</button></div>
+      <div className="billing-form-footer"><button type="submit" className="billing-danger" disabled={busy || hardBlocked} {...reasonAttrs(hardBlocked ? revReason : null, 'reverse-reason')} onClick={(e) => { if (fixTarget) { e.preventDefault(); focusMissing(); } }}>اعكس الدفعة</button></div>
     </fieldset></form></section>;
 }
 

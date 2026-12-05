@@ -54,6 +54,19 @@ describe('شاشة العاملين', () => {
     const form = host.querySelector('form')!;
     expect(form.contains(document.activeElement)).toBe(true);
   });
+  it('تغيير القسم مبيقفلش فورم الإضافة (QA 5 ديسمبر: الفورم كان بيختفي أول ما تختار القسم)', async () => {
+    mock();
+    await act(async () => root.render(<Staff me={me('owner')} />));
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    await act(async () => button('إضافة عامل')!.click());
+    const select = host.querySelector('select')!;
+    const setSel = (el: HTMLSelectElement, v: string) => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(el, v); el.dispatchEvent(new Event('change', { bubbles: true })); };
+    await act(async () => { setSel(select, 'sales'); });
+    await act(async () => { await Promise.resolve(); });
+    expect(host.querySelector('form')).not.toBeNull();
+    expect(host.querySelector('form')!.textContent).toContain('عامل جديد');
+    expect(select.value).toBe('sales');
+  });
   it('إضافة عامل مكتمل بيبعت البودي الصح للقسم المختار', async () => {
     const { calls } = mock();
     await act(async () => root.render(<Staff me={me('owner')} />));

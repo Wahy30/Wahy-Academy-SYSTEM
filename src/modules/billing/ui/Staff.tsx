@@ -61,7 +61,8 @@ export function Staff({ me }: { me: Me }) {
     <div className="screen-heading"><div><h2>العاملين</h2><p className="billing-intro">بطاقة كل عامل: القسم والوظيفة والتليفون وتاريخ التعيين والحالة. المرتب بيتسجل في مرتبات العاملين، مش هنا.</p></div></div>
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <Result resource={departments.resource} reload={departments.reload}>{(depts) => <>
-      <div className="billing-fields"><label>القسم<select value={list} onChange={(e) => { setDepartment(e.target.value); setEditing(null); setAdding(false); }}>{depts.map((x) => <option key={x.code} value={x.code}>{x.label_ar}</option>)}</select></label></div>
+      {/* QA 5 ديسمبر: تغيير القسم مبيقفلش فورم الإضافة — الفورم كان بيختفي أول ما تختار القسم */}
+      <div className="billing-fields"><label>القسم<select value={list} onChange={(e) => { setDepartment(e.target.value); setEditing(null); }}>{depts.map((x) => <option key={x.code} value={x.code}>{x.label_ar}</option>)}</select></label></div>
       {!canEdit && <p className="hint">تعديل بطاقات العاملين للمالك والأدمن بس. كلّم المالك لو فيه بيانات ناقصة.</p>}
       {canEdit && !adding && <button type="button" className="primary-action" disabled={busy} onClick={() => { setAdding(true); setEditing(null); }}>إضافة عامل</button>}
       {canEdit && adding && <StaffForm title="عامل جديد" canEdit={canEdit} busy={busy} onCancel={() => setAdding(false)} onSave={(body) => void act(() => createStaffMember(me, { department_code: list, ...body }), 'اتضافت بطاقة العامل.')} />}

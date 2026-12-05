@@ -2,6 +2,7 @@
 // وبلوك بعرض الشاشة تحت المحتوى على الموبايل — مطوي افتراضيًا لأن الفورم أهم من السجل على شاشة صغيرة.
 import { useEffect, useState } from 'react';
 import type { Me } from '../../../web/api';
+import { can } from '../../../web/access';
 import { Chatter, type ChatterExtra } from './Chatter';
 
 const WIDE = '(min-width: 1024px)';
@@ -9,6 +10,9 @@ const WIDE = '(min-width: 1024px)';
 export function ChatterAside({ me, entityType, entityId, extra, title }: {
   me: Me; entityType: string; entityId: string; extra?: ChatterExtra[]; title?: string;
 }) {
+  // QA 5 ديسمبر 2026: المبيعات مالهاش chatter.read، فالسجل كان بيتبعت وياخد 403 ويطلع برسالة
+  // «حسابك ملوش صلاحية يعمل العملية دي» — اللي بتتقري كأنها محاولة تنفيذ فاشلة. السطح ده بيتخفي بالكامل.
+  if (!can(me, 'chatter.read')) return null;
   const [wide, setWide] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.(WIDE).matches);
   useEffect(() => {
     const mq = window.matchMedia?.(WIDE);

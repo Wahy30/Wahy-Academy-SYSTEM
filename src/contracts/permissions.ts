@@ -47,6 +47,8 @@ export const PERMISSIONS = [
   'billing.notes',
   // مراجعة الفواتير (أحمد 5 ديسمبر، المجموعة 2): علامة «تمت المراجعة» — مستقلة عن أي صلاحية فلوس تتحرك.
   'billing.review',
+  // إقفال الفترات (أحمد 5 ديسمبر): إعادة الفتح تفضل للمالك فقط بسبب إلزامي، والصلاحية دي للإقفال.
+  'billing.periodClose',
   'billing.readLedger',
   'billing.revenueAggregate',
   // أجور المدرسين والمصاريف
@@ -117,6 +119,23 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     delete g['imports.oldChats.manage']; // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     return g;
   })(),
+  // المصفوفة النهائية لدور المحاسب (قرار أحمد 5 ديسمبر، تصويت 2/2): قراءة كل المالية + تسجيل وتسوية المدفوعات
+  // + إلغاء المسودات + الإشعارات الدائنة والمرتجعات + القيود اليدوية + إقفال الفترات.
+  // ممنوع: إعادة فتح فترة، دليل الحسابات وإعداداته، أسعار العملات وإعادة الترقيم، إلغاء فاتورة مرحّلة، وحذف/تعديل قيد مرحّل.
+  accountant: {
+    'account.self': 'all',
+    'families.read': 'all',
+    'billing.read': 'all',
+    'billing.readLedger': 'all',
+    'billing.revenueAggregate': 'all',
+    'billing.notes': 'all',
+    'billing.review': 'all',
+    'billing.recordPayment': 'all',
+    'billing.periodClose': 'all',
+    'payroll.read': 'all',
+    'adSpend.read': 'all',
+    'reports.read': 'all',
+  },
   marketing: {
     'account.self': 'all',
     'families.read': 'all',

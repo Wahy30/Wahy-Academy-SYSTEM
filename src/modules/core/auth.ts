@@ -13,7 +13,7 @@ import { readJsonObject } from '../../shared/body';
 import { TEACHER_LOGIN_ALLOWED_SQL, TEACHER_SESSION_VALID_SQL } from '../teachers/queries';
 
 /** 2FA إجباري للأدوار دي (CLAUDE.md §١١). اختياري للباقي. */
-export const MFA_REQUIRED_ROLES: readonly Role[] = ['owner', 'admin'];
+export const MFA_REQUIRED_ROLES: readonly Role[] = ['owner', 'admin', 'accountant']; // المحاسب بيمسك فلوس، فبيدخل بنفس تشديد الإدارة
 export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 /** جلسة نص الطريق (مستني كود 2FA أو تفعيله). */
 export const PARTIAL_SESSION_TTL_MS = 10 * 60 * 1000;
@@ -92,7 +92,7 @@ export async function resolvePrincipal(req: Request, env: Env): Promise<Principa
   const token = readCookie(req, SESSION_COOKIE.name);
   if (!token) return null;
   const row = await env.DB.prepare(
-    `SELECT u.id AS user_id, u.role AS role, s.mfa_at AS mfa_at
+    `SELECT u.id AS user_id, COALESCE(u.role_key,u.role) AS role, s.mfa_at AS mfa_at
        FROM user_sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = ?1 AND s.stage = 'full' AND s.deleted_at IS NULL AND s.expires_at > ?2
         AND u.active = 1 AND u.deleted_at IS NULL AND s.auth_version = u.auth_version AND ${TEACHER_LOGIN_ALLOWED_SQL}

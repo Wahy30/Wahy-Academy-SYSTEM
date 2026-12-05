@@ -12,7 +12,7 @@ import { listPageSize } from '../../../web/list/page-size';
 import { exportRowsFor, nameStateLabel } from './export-rows';
 import { csvFilename, downloadCsv, toCsv } from '../../../web/list/csv';
 import { moneyText } from './money';
-import { Badge, Money, ReturnedVoidNote, SettlementBadge, UnavailableInline, noInvoiceReference } from './parts';
+import { Badge, Money, RECORD_PAYMENT_NOTE, ReturnedVoidNote, SettlementBadge, UnavailableInline, noInvoiceReference } from './parts';
 
 // شاشة الفواتير بالليست الموحد (مواصفة 4 ديسمبر 2026): شريط التحكم بيملك البحث والفلاتر والندّافة،
 // والليست كثيفة زي أودو (صف 31-34px، checkbox أول عمود، أعمدة قابلة للترتيب، 80 صف للصفحة، وكانبان على الموبايل).
@@ -168,7 +168,7 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
     variant: 'odoo',
     onFocusResults: () => results.current?.focus(),
     actions: <>
-      {canRecord(me) && <button type="button" className="primary-action" onClick={onNewPayment}>{text.recordPayment}</button>}
+      {canRecord(me) ? <button type="button" className="primary-action" onClick={onNewPayment}>{text.recordPayment}</button> : <span className="billing-notice" role="note">{RECORD_PAYMENT_NOTE()}</span>}
       {canRequestPayment && onRequestPayment && <button type="button" className="billing-secondary" onClick={onRequestPayment}>{text.requestPayment}</button>}
       <button type="button" className="billing-secondary" onClick={invoicePage.reload}>{text.refreshList}</button>
     </>,

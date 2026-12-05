@@ -18,8 +18,9 @@ export function Field({label,invalid,children}:{label:string;invalid?:boolean;ch
   return <label>{label}{cloneElement(children,{'aria-invalid':invalid||undefined})}</label>;
 }
 /** قاعدة 5 ديسمبر: الفعل اللي الحساب مايقدرش يعمله يختفي مع سطر بيقول مين المسؤول — نفس السطر في كل شاشة فيها «تسجيل دفعة» عشان الاختفاء ما يبقاش صامت. */
+export const RECORD_PAYMENT_NOTE=(where?:string)=>`تسجيل الدفعات متاح للمالك والإدارة. لو محتاج تسجيل دفعة${where?' '+where:''}، كلّمهم.`;
 export function RecordPaymentNote({where}:{where?:string}){
-  return <p className="billing-notice" role="note">تسجيل الدفعات متاح للمالك والإدارة. لو محتاج تسجيل دفعة{where?' '+where:''}، كلّمهم.</p>;
+  return <p className="billing-notice" role="note">{RECORD_PAYMENT_NOTE(where)}</p>;
 }
 export function Money({amount,currency}:{amount:unknown;currency:unknown}){return <bdi className="billing-money" dir="ltr">{moneyText(amount,currency)}</bdi>;}
 export function Unavailable({children}:{children:ReactNode}){return <span className="billing-unavailable"><span className="billing-unavailable-title">مش متاح حاليًا</span><small>{children}</small></span>;}

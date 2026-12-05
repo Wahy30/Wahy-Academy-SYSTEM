@@ -78,7 +78,7 @@ export function describeEvent(e: AuditEvent): string {
   }
   if (e.entity === 'credit_applications') {
     const amt = typeof e.after?.amount === 'number' ? ` المبلغ: ${moneyText(e.after.amount, e.after.currency)}.` : '';
-    if (e.action === 'create') return `تطبيق رصيد دائن على فاتورة: اتسجل.${amt}`;
+    if (e.action === 'create' || e.action === 'apply') return `تطبيق رصيد دائن على فاتورة: اتسجل.${amt}`;
     return `تطبيق رصيد دائن على فاتورة: حدث غير موصوف في السجل. التفاصيل غير متاحة.`;
   }
   // P10-تكملة (QA المرحلة 2): إنشاء وتأكيد الإشعار الدائن كانوا ناقصين من السجل.
@@ -88,7 +88,7 @@ export function describeEvent(e: AuditEvent): string {
     return `إشعار دائن: حدث غير موصوف في السجل. التفاصيل غير متاحة.`;
   }
   if (e.entity === 'credit_note_history') {
-    const amt = typeof e.after?.credit_amount === 'number' ? ` المبلغ: ${moneyText(e.after.credit_amount, e.after.currency)}.` : '';
+    const amt = typeof e.after?.credit_amount === 'number' && e.after.currency ? ` المبلغ: ${moneyText(e.after.credit_amount, e.after.currency)}.` : '';
     if (e.action === 'draft') return 'إشعار دائن: اتحفظ كمسودة.';
     if (e.action === 'confirmed') return `إشعار دائن: اتأكد واتطبق على الفاتورة.${amt}`;
     if (e.action === 'cancelled') return 'إشعار دائن: اتلغى.';

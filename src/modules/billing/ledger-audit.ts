@@ -45,6 +45,7 @@ async function auditPage(ctx:Ctx,limit:unknown,after:unknown,filter:Filter|null,
    AND NOT (a.entity='invoices' AND a.action IN ('update','merge'))
    AND NOT (a.entity='invoice_draft_history' AND a.action='draft')
    AND NOT (a.entity='credit_notes' AND a.action='update')
+   AND NOT (a.entity='credit_note_history' AND a.action='draft')
    ORDER BY a.at DESC,a.id DESC LIMIT ?3`).bind(...binds).all<Row>();
   return {events:r.results.slice(0,limit).map(x=>({id:x.id,at:x.at,actor:x.actor,actor_name:x.actor_name,entity:x.entity,action:x.action,source_code:x.source_code,account_code:x.account_code,reference:x.invoice_ref,before:(restrict?safeValues(parse(x.before_json)):parse(x.before_json)),after:(restrict?safeValues(parse(x.after_json)):parse(x.after_json)),reason:x.reason})),next_cursor:r.results.length>limit?r.results[limit-1]!.at+'|'+r.results[limit-1]!.id:null};
 }

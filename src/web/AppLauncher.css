@@ -54,7 +54,8 @@
 .launcher-link:focus-visible .launcher-disc, .launcher-link:active .launcher-disc { --launcher-outer-ring: var(--launcher-active-ring); }
 @media (max-width: 820px) { .launcher-grid { grid-template-columns: repeat(3, minmax(72px, 132px)); } }
 @media (max-width: 640px) {
-  .launcher-page { --launcher-disc-size: 62px; --launcher-image-size: 38px; padding: 24px 18px;
+  /* أحمد: أيقونات الموبايل أكبر من الديسكتوب مش أصغر — 44px جوه دائرة 66. */
+  .launcher-page { --launcher-disc-size: 66px; --launcher-image-size: 44px; padding: 24px 18px;
     background-image: linear-gradient(165deg, color-mix(in srgb, var(--wahy-primary) 7%, #fff), #fff 62%); }
   .launcher-content { margin-block-start: 2vh; }
   .launcher-label { white-space: nowrap; }

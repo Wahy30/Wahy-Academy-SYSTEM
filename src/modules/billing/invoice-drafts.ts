@@ -51,14 +51,16 @@ export function normalizeDraft(input:unknown,cap:number,today:string=cairoToday(
   const keys=['family_id','period_start','period_end','due_date','currency','discount','lines'],
     v=fields(input,present(input,'invoice_date')?[...keys,'invoice_date']:keys),family_id=sourceId(v.family_id),period_start=date(v.period_start),period_end=date(v.period_end),due_date=date(v.due_date),
     // تاريخ الفاتورة = تاريخ القيد (قرار 5 ديسمبر). افتراضيًا النهاردة بتوقيت القاهرة، وقابل للتعديل.
-    // لو المستدعي مكتبش تاريخ إصدار: الافتراضي = النهاردة، وبحد أقصى تاريخ الاستحقاق — عشان مسودة قديمة
-    // استحقاقها فات متبقاش «تاريخ إصدار مستقبلي»، والقاعدة (الاستحقاق بين الإصدار وسنة) تفضل محفوظة.
-    invoice_date=v.invoice_date===undefined?(due_date<today?due_date:today):date(v.invoice_date);
+    // قرار المالك 5 ديسمبر (أ — منطق أودو، بعد مراجعة المحاسب): تاريخ الإصدار هو **يوم الإصدار الفعلي**
+    // دايمًا، والاستحقاق قبله مسموح وطبيعي (تحذير في الواجهة بس). ممنوع نزوّر تاريخ المستند لمصلحة الاستحقاق:
+    // الإيراد لازم يترحّل في شهر المستند، ولو شهر الاستحقاق مقفول فالترحيل هيتزحزح لوحده.
+    invoice_date=v.invoice_date===undefined?today:date(v.invoice_date);
   if(period_end<=period_start||!CURRENCIES.includes(v.currency as Currency)||!Array.isArray(v.lines)||v.lines.length<1||v.lines.length>20)return invalid('invalid invoice draft','field_invalid_format');
-  // قرار 5 ديسمبر: تاريخ الإصدار ممنوع في المستقبل، والاستحقاق من تاريخ الفاتورة لسنة بعده (مسودات وصادرة — نفس الحارس).
+  // قرار 5 ديسمبر: تاريخ الإصدار ممنوع في المستقبل. الاستحقاق قبله **مسموح** (زي أودو) وبتحذير في الواجهة بس،
+  // والسقف الوحيد إن الاستحقاق ميبعدش عن تاريخ الإصدار بأكتر من سنة.
   if(invoice_date>today)return invalid('تاريخ الفاتورة مينفعش يكون في المستقبل.','field_invalid_format');
   const maxDue=(()=>{const d=new Date(invoice_date+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+365);return d.toISOString().slice(0,10);})();
-  if(due_date<invoice_date||due_date>maxDue)return invalid('تاريخ الاستحقاق لازم يكون بين تاريخ الفاتورة وسنة بعده.','field_invalid_format');
+  if(due_date>maxDue)return invalid('تاريخ الاستحقاق مينفعش يكون بعد تاريخ الفاتورة بأكتر من سنة.','field_invalid_format');
   // QA 5 ديسمبر (C3/V4): الاستحقاق مينفعش يسبق بداية الفترة — فحص على السيرفر، مش على الواجهة بس.
   // منطق أودو (قرار أحمد 5 ديسمبر): تاريخ الاستحقاق مش مربوط ببداية الفترة — أودو بيسمح بيه.
   // اللي بيحصل دلوقتي: الواجهة بتنبه لو الاستحقاق قبل بداية الفترة، لكن الحفظ مش بيترفض.

@@ -21,10 +21,10 @@ export const overlaps=(start:string,end:string|null,from:string,to:string)=>isIs
 // قرار 5 ديسمبر: تاريخ الفاتورة = يوم الإصدار (النهار بتوقيت القاهرة) وممنوع في المستقبل،
 // والاستحقاق بين تاريخ الفاتورة وسنة بعده. نفس قواعد الخادم (invoice-drafts.ts) عشان الفورم يمنع قبل الإرسال.
 export const DUE_MAX_DAYS=365;
-// مسودة قديمة من غير تاريخ إصدار (اتحفظت قبل العمود) بتاخد الأقدم بين النهاردة وتاريخ الاستحقاق —
-// نفس افتراضي السيرفر، وإلا الاستحقاق القديم كان هيبقى «قبل تاريخ الفاتورة» والمسودة تتقفل.
-export function defaultInvoiceDate(due:string,now=new Date()){const t=todayDate(now);return isIsoDate(due)&&due<t?due:t;}
-export function dueBounds(issued:string){return isIsoDate(issued)?{min:issued,max:dueMaxDate(issued)}:{min:undefined,max:undefined};}
+// قرار المالك 5 ديسمبر (أ — زي أودو): تاريخ الإصدار = يوم الإصدار الفعلي. الاستحقاق قبله مسموح
+// وبانر تحذير بس — عمرنا ما بنغيّر تاريخ المستند عشان الاستحقاق.
+export function dueBeforeIssue(due:string,invoiceDate:string){return isIsoDate(due)&&isIsoDate(invoiceDate)&&due<invoiceDate?'تاريخ الاستحقاق قبل تاريخ الإصدار. مسموح، بس راجعه: الفاتورة هتترحّل في شهر تاريخ الإصدار.':null;}
+export function dueBounds(issued:string){return isIsoDate(issued)?{max:dueMaxDate(issued)}:{max:undefined};}
 export function dueMaxDate(issued:string){const d=new Date(issued+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+DUE_MAX_DAYS);return d.toISOString().slice(0,10);}
 export function dateProblem(from:string,to:string,due:string,invoiceDate?:string):string|null{
   if(!isIsoDate(due))return 'تاريخ الاستحقاق إجباري ولازم يكون تاريخ صحيح.';
@@ -34,7 +34,8 @@ export function dateProblem(from:string,to:string,due:string,invoiceDate?:string
   if(invoiceDate===undefined)return null;
   if(!isIsoDate(invoiceDate))return 'تاريخ الفاتورة مش صحيح. اكتب تاريخ حقيقي يوم/شهر/سنة.';
   if(invoiceDate>todayDate())return 'تاريخ الفاتورة مينفعش يكون في المستقبل.';
-  if(due<invoiceDate||due>dueMaxDate(invoiceDate))return 'تاريخ الاستحقاق لازم يكون بين تاريخ الفاتورة وسنة بعده.';
+  // الاستحقاق قبل الإصدار مسموح (قرار 5 ديسمبر أ) — السقف بس سنة من تاريخ الإصدار.
+  if(due>dueMaxDate(invoiceDate))return 'تاريخ الاستحقاق مينفعش يكون بعد تاريخ الفاتورة بأكتر من سنة.';
   return null;
 }
 export const CAP_EXCEEDED='إجمالي الخصم أكتر من الحد المسموح للحساب الحالي. راجع المسودة وسياسة الخصم.';

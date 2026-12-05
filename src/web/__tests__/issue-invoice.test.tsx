@@ -356,11 +356,15 @@ expect(host.textContent).not.toContain(moneyText(0,'USD'));expect(host.textConte
     await click('حفظ كمسودة');
     const body=posts(fetch).map(c=>JSON.parse(String(c[1]?.body)) as {idempotency_key?:string;invoice_date?:string}).find(b=>b.idempotency_key);expect(body?.invoice_date).toBe('2026-11-30');
   });
-  it('a due date before the invoice date is rejected with the owner rule (5 ديسمبر)',async()=>{
-    // القاعدة القديمة كانت «تحذير ومنعش» لتاريخ استحقاق قبل بداية الفترة. قرار المالك 5 ديسمبر:
-    // الاستحقاق بين تاريخ الفاتورة وسنة بعده، فالتاريخ قبل تاريخ الإصدار مرفوض قبل الحفظ.
-    const fetch=await start();await choose(0);await change(input('تاريخ الاستحقاق'),'2019-01-01');await click('معاينة الفاتورة');
-    expect(host.textContent).toContain('تاريخ الاستحقاق لازم يكون بين تاريخ الفاتورة وسنة بعده');expect(posts(fetch)).toHaveLength(0);
+  it('a due date before the invoice date is ALLOWED with a warning (قرار 5 ديسمبر أ — زي أودو)',async()=>{
+    // قرار المالك 5 ديسمبر (أ): تاريخ الإصدار = يوم الإصدار الفعلي، والاستحقاق قبله مسموح وطبيعي.
+    // الواجهة بتحذّر ومش بتمنع، وتاريخ المستند ما بيتغيّرش عشان الاستحقاق.
+    const fetch=await start();await choose(0);await change(input('تاريخ الاستحقاق'),'2019-01-01');
+    expect(host.textContent).toContain('تاريخ الاستحقاق قبل تاريخ الإصدار');
+    expect(input('تاريخ الفاتورة').value).toBe(todayDate()); // تاريخ المستند ما اتحركش
+    await click('معاينة الفاتورة');
+    await click('حفظ كمسودة');
+    expect(posts(fetch).length).toBeGreaterThan(0); // الاستحقاق القديم مش بيمنع الحفظ
   });
   it('rejects impossible ISO dates at the adapter validation boundary',()=>{
     const p:DraftInput={family_id:family,period_start:'2026-11-01',period_end:'2026-12-01',due_date:'2026-02-30',currency:'USD',discount:{mode:'amount',value:0},lines:[{subscription_id:first,currency:'USD',amount:4800,discount:{mode:'amount',value:0}}]};

@@ -65,6 +65,9 @@ export async function readDraft(me:Me,id:string,signal:AbortSignal):Promise<Draf
   if(!r||r.id!==id||!['draft','superseded','cancelled','confirmed','voided','returned'].includes(r.status)||!minor(r.version,1)||!cap(r.cap_bps)||!Array.isArray(r.lines)||!r.lines.every(l=>l&&typeof l==='object')||(r.invoice_id!==null&&!validId(r.invoice_id))||(r.status==='confirmed'&&!r.invoice_id))throw bad();
   const p:Policy={actor_role:me.user.role==='owner'?'owner':'admin',cap_bps:r.cap_bps,standard_cap_bps:r.cap_bps};
   const check=preview({family_id:r.family_id,period_start:r.period_start,period_end:r.period_end,due_date:r.due_date,currency:r.currency,discount:{mode:r.discount_mode,value:r.discount_value},lines:r.lines.map(l=>({subscription_id:l.subscription_id,currency:l.currency,amount:l.amount,discount:{mode:l.discount_mode,value:l.discount_value}}))},p);
-  if(!check.ok||!sameFacts(check.facts,r))throw bad();
+  // منطق أودو (قرار أحمد 5 ديسمبر 4:39): المستند اللي فيه تعارض بيتفتح وبيتنبّه، مش بيرمي «الخدمة مش متاحة».
+  // القيم المعروضة هي المحفوظة في النظام (الدليل)، والفرق بيتعرض في تنبيه فوق الفورم.
+  const mismatch=!check.ok||!sameFacts(check.facts,r);
+  if(mismatch)return {...r,recomputed_mismatch:true};
   return {...check.facts,id:r.id,status:r.status,version:r.version,invoice_id:r.invoice_id,standard_cap_bps:cap(r.standard_cap_bps)?r.standard_cap_bps:null,owner_override:r.owner_override===0||r.owner_override===1?r.owner_override:null};
 }

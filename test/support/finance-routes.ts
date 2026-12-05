@@ -1,3 +1,4 @@
+import { seedUsdEgpRate } from './fx';
 // Finance routes pilot: shared fictional fixtures/helpers for the new HTTP route tests only.
 import { env } from 'cloudflare:test';
 import { expect } from 'vitest';
@@ -60,6 +61,8 @@ export async function wipe(guards: string[], tables: string[], extra: D1Prepared
   const db = env.DB, defs = await Promise.all(guards.map((n) => db.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?1").bind(n).first<{ sql: string }>()));
   if (defs.some((d) => !d?.sql)) throw Error('missing test cleanup guard');
   await db.batch([...guards.map((n) => db.prepare('DROP TRIGGER ' + n)), ...tables.map((t) => db.prepare('DELETE FROM ' + t)), ...defs.map((d) => db.prepare(d!.sql)), ...extra]);
+  // قرار 3 (6 ديسمبر 2026): الاعتماد بالدولار محتاج سعر صرف مثبّت — بنزرع واحد مرة واحدة لو مفيش.
+  if (!await db.prepare("SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' LIMIT 1").first()) await seedUsdEgpRate(db);
 }
 export const LEDGER_GUARDS = ['ledger_journal_lines_no_delete', 'ledger_journal_entries_no_delete', 'ledger_period_actions_no_delete', 'ledger_period_locks_no_delete'];
 export const uuid = () => crypto.randomUUID();

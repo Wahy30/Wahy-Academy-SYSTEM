@@ -65,7 +65,7 @@ describe('PAY-01/04 list + detail', () => {
     expect((await ok<{ confirmation_block: unknown }>(http('GET', pp(other), { role: 'admin' }))).confirmation_block).toBeNull();
     expect(await ok(http('GET', pp(egp), { role: 'admin' }))).toMatchObject({ confirmation_block: { kind: 'overlap' } });
     const d = await ok<{ row: Record<string, unknown>; confirmation_block: unknown }>(http('GET', pp(first), { role: 'admin' }));
-    expect(d).toEqual({ row: { payroll_id: first, version: 2, status: 'confirmed', teacher_id: teacherId, category_code: 'teacher_pay', category_label: expect.any(String), period_start: '2026-10-01', period_end: '2026-10-31', amount: 1000, currency: 'USD', posting_date: '2026-10-31', paid_amount: 0, outstanding: 1000 }, confirmation_block: null });
+    expect(d).toEqual({ row: { payroll_id: first, version: 2, status: 'confirmed', teacher_id: teacherId, teacher_name: expect.any(String), category_code: 'teacher_pay', category_label: expect.any(String), period_start: '2026-10-01', period_end: '2026-10-31', amount: 1000, currency: 'USD', posting_date: '2026-10-31', paid_amount: 0, outstanding: 1000 }, confirmation_block: null });
     await expectError(snapshot, () => confirm(touching), 409, 'conflict');
     await expectError(snapshot, () => confirm(egp), 409, 'conflict');
     await ok(confirm(disjoint));

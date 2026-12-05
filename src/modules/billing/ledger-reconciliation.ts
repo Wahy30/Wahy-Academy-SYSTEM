@@ -3,7 +3,8 @@ import type { Ctx } from './service';
 import { CURRENCIES,type Currency } from '../../contracts/types';
 import { invalid,conflict } from './validation';
 import { fields,sourceId,ledgerAuth,guardActor,ledgerConflict,paymentIdFrom } from './ledger-common';
-import { legacyType,sourceEnabled,sourceIssues,stageLegacy,type LegacyIssue } from './ledger-legacy';
+import { LEGACY_SOURCE_LABEL,legacyType,sourceEnabled,sourceIssues,stageLegacy,type LegacyIssue } from './ledger-legacy';
+import { ledgerSourceOff } from '../../shared/reason-text';
 import { backfillAdSpend } from './ad-spend-ledger';
 
 // D1's compound SELECT limit: do not UNION these views in SQL.
@@ -65,7 +66,7 @@ export async function readLedgerHealth(ctx:Ctx){
  */
 export async function backfillLedgerSource(ctx:Ctx,input:unknown,why?:{reason:string;owner:boolean}){
   const actor=await ledgerAuth(ctx,why?.owner===true),v=fields(input,['source_type','source_id']),type=legacyType(v.source_type),id=sourceId(v.source_id);
-  if(!await sourceEnabled(ctx.db,type))return conflict('legacy source disabled');
+  if(!await sourceEnabled(ctx.db,type))return conflict(ledgerSourceOff(LEGACY_SOURCE_LABEL[type]??'اليومية'),'ledger_source_switched_off');
   guardActor(ctx,actor);
   const result=await stageLegacy(ctx,type,id,undefined,true);
   if(ctx.tx.pending===0)return result;
@@ -73,11 +74,11 @@ export async function backfillLedgerSource(ctx:Ctx,input:unknown,why?:{reason:st
   try{await ctx.tx.commit();}catch(e){
     if(!ledgerConflict(e)&&!/billing_(payment|refund)_deferral_conflict/i.test(String(e)))throw e;
     if((await sourceIssues(ctx.db,type,id)).length===0){
-      await ledgerAuth(ctx);if(!await sourceEnabled(ctx.db,type))return conflict('legacy source disabled');
+      await ledgerAuth(ctx);if(!await sourceEnabled(ctx.db,type))return conflict(ledgerSourceOff(LEGACY_SOURCE_LABEL[type]??'اليومية'),'ledger_source_switched_off');
       // A concurrent exact posting won. The immutable posted row is validated by stageLegacy's read-only replay path.
       return stageLegacy(ctx,type,id);
     }
-    return conflict('legacy backfill conflicts with existing records');
+    return conflict('القيد مش هيتسجل: فيه سجلات متعارضة على نفس المستند. راجع «المطابقة الشهرية» في «الأرصدة والتحويلات» وصلّح الفرق، وبعدها جرّب ترحيل القيد تاني.');
   }
   return result;
 }

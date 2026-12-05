@@ -20,7 +20,7 @@ import { reversePayment } from '../src/modules/billing/payment-reversals';
 import { createInvoiceDraft } from '../src/modules/billing/invoice-drafts';
 import { confirmInvoiceDraft } from '../src/modules/billing/invoice-lifecycle';
 import { setFinancialSourceActive,reviseFinancialCategory } from '../src/modules/billing/ledger-catalog';
-import { reconcileLedger,backfillLedgerSource } from '../src/modules/billing/ledger-reconciliation';
+import { reconcileLedger,backfillLedgerSource,postMissingJournal } from '../src/modules/billing/ledger-reconciliation';
 import { changePeriodLock,readPeriodState } from '../src/modules/billing/ledger-periods';
 import { isPeriodLocked,postJournal } from '../src/modules/billing/ledger-posting';
 import { ulid } from '../src/shared/ulid';
@@ -305,12 +305,18 @@ describe('Phase B mutation hardening — fictional fixtures, unconfirmed',()=>{
       await setFinancialSourceActive(ctx(),{source_type:type,active:false,expected_updated_at:s!.updated_at});
     };
     await disable('invoice');
-    const stable=await snapshot();await expect(backfill('invoice',f.invoice)).rejects.toMatchObject({code:'conflict',message:'legacy source disabled'});expect(await snapshot()).toEqual(stable);
+    const stable=await snapshot();await expect(backfill('invoice',f.invoice)).rejects.toMatchObject({code:'conflict',reasonCode:'ledger_source_switched_off',message:expect.stringContaining('الفواتير')});expect(await snapshot()).toEqual(stable);
     const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
     let settled:Awaited<ReturnType<typeof snapshot>>|undefined;
     proxy.batch=async stmts=>{await backfill('payment',f.payment);await disable('payment');settled=await snapshot();return real.batch(stmts);};
-    await expect(backfillLedgerSource(ctx(admin,proxy),{source_type:'payment',source_id:f.payment})).rejects.toMatchObject({code:'conflict',message:'legacy source disabled'});
+    await expect(backfillLedgerSource(ctx(admin,proxy),{source_type:'payment',source_id:f.payment})).rejects.toMatchObject({code:'conflict',reasonCode:'ledger_source_switched_off',message:expect.stringContaining('الدفعات')});
     expect(settled).toBeDefined();expect(await snapshot()).toEqual(settled);
+  });
+  it('the post-missing-journal path names the closed source in Arabic with the reason code',async()=>{
+    const f=await fixture();await enable('payment');
+    const s=await env.DB.prepare('SELECT updated_at FROM financial_source_types WHERE code=?1').bind('payment').first<{updated_at:string}>();
+    await setFinancialSourceActive(ctx(),{source_type:'payment',active:false,expected_updated_at:s!.updated_at});
+    await expect(postMissingJournal(ctx(),{source_type:'payment',source_id:f.payment,reason:'تجربة المصدر المقفول'})).rejects.toMatchObject({code:'conflict',reasonCode:'ledger_source_switched_off',message:expect.stringContaining('الدفعات')});
   });
   it('rejects a still-valid legacy source whose accounting facts changed just before commit',async()=>{
     const f=await fixture('USD',true);await enable('invoice');const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);

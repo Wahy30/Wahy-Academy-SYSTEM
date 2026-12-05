@@ -68,7 +68,7 @@ export async function stageLegacy(ctx:LedgerStageCtx,type:LegacyType,id:string,e
   const r=type==='payment'?await stagePaymentLedger(ctx,d,expectedLines,allowDeferral):type==='refund'?await stageRefundLedger(ctx,d,expectedLines,allowDeferral):await stageMappedLegacy(ctx,d,day,expectedLines);
   return {...r,inserted:true};
 }
-const LEGACY_SOURCE_LABEL:Record<string,string>={payment:'الدفعات',refund:'المرتجعات',invoice:'الفواتير'};
+export const LEGACY_SOURCE_LABEL:Record<string,string>={payment:'الدفعات',refund:'المرتجعات',invoice:'الفواتير'};
 const handlerCtx=(ctx:HandlerCtx):LedgerStageCtx=>({db:ctx.env.DB,tx:ctx.tx,now:ctx.now});
 // emittedBy is an ActorRef, not a module name. Authoritative source rows, not the envelope actor, supply posting facts.
 export async function onLedgerInvoiceIssued(e:EventEnvelope<'invoice.issued'>,ctx:HandlerCtx){

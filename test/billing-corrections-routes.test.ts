@@ -118,6 +118,7 @@ describe('detailed Arabic business messages survive the API error body', () => {
     expect(res.status).toBe(409);
     expect(res.json.error.reason).toBe('ledger_source_switched_off');
     expect(res.json.error.message).toContain('تحويل بين حسابين');
-    expect(res.json.error.message).not.toBe('مصدر اليومية اللي العملية دي بتحتاجه مقفول على النظام دلوقتي. المالك هو اللي بيفتحه من شاشة «مصادر اليومية» في الإعدادات، وبعد ما يفتحه جرّب تاني.');
+    expect(res.json.error.message).toContain('إعدادات الحسابات');
+    expect(res.json.error.message).toContain('مصادر دفتر الحسابات');
   }, 60000);
 });

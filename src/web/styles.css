@@ -763,3 +763,28 @@ main table.lv-table { overflow: visible; }
 .shell-drop-group { display: grid; gap: .1rem; }
 .shell-drop-title { padding: .45rem .6rem .1rem; font-size: .75rem; font-weight: 700; color: var(--muted); }
 .shell-drop-group button { padding-inline-start: 1.2rem; }
+
+/* ---------- الشاتر الموحد (قرار الأغلبية 5 ديسمبر 2026): عمود يمين فوق 1400px، وتحت الفورم تحت كده ---------- */
+.invoice-doc-layout { display: block; }
+.invoice-doc-layout > .invoice-chatter-col { margin-block-start: 1rem; }
+@media (min-width: 1401px) {
+  .invoice-doc-layout { display: grid; grid-template-columns: 360px minmax(0, 1fr); align-items: start; gap: 1rem; }
+  /* في RTL أول مسار جريد على اليمين: الشاتر في المسار الأول والفورم في التاني، وترتيب الـDOM بيفضل الفورم الأول */
+  .invoice-doc-layout > .invoice-chatter-col { grid-column: 1; grid-row: 1; margin-block-start: 0; }
+  .invoice-doc-layout > .invoice-main-col { grid-column: 2; grid-row: 1; min-width: 0; }
+  .invoice-chatter-col .chatter { position: sticky; top: calc(var(--shell-bar-h) + .75rem); }
+}
+.chatter { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: .75rem; display: grid; gap: .6rem; }
+.chatter h4 { margin: 0; font-size: .95rem; }
+.chatter-composer { display: grid; gap: .5rem; }
+.chatter-tabs { display: flex; gap: .4rem; flex-wrap: wrap; }
+.chatter-tabs button { min-height: 32px; padding: .3rem .7rem; font-size: .82rem; }
+.chatter-field { display: grid; gap: .25rem; font-size: .82rem; color: var(--ink-2); }
+.chatter-field textarea { min-height: 76px; resize: vertical; }
+.chatter-actions { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.chatter-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; max-height: 60vh; overflow-y: auto; }
+.chatter-item { display: grid; gap: .15rem; padding-block-end: .5rem; border-block-end: 1px solid var(--border); font-size: .85rem; }
+.chatter-item:last-child { border-block-end: 0; padding-block-end: 0; }
+.chatter-item time { color: var(--muted); font-size: .75rem; }
+.chatter-note .chatter-body { background: #fff8dd; border-inline-start: 3px solid var(--gold, #d4a72c); padding-inline-start: .45rem; display: block; }
+.chatter-kind { font-size: .72rem; color: var(--muted); }

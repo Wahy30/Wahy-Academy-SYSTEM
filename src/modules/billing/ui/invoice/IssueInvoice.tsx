@@ -18,6 +18,7 @@ import { siblingLineDiscounts } from '../../../../shared/sibling-discount';
 import type { Discount,DraftInput,DraftView,Facts,FamilyData,InvoiceSubscription,LineEdit,Policy,Reason } from './types';
 import { loadLocalDraft,storeLocalDraft,dropLocalDraft } from '../../../../web/local-drafts';
 import { parseHash,toHash } from '../../../../web/hash-route';
+import { Chatter } from '../../../chatter/ui/Chatter';
 function Unavailable({retry}:{retry?:()=>void}){return <div className="invoice-state invoice-unavailable" role="alert"><h3>خدمة إصدار الفواتير مش متاحة</h3><p>مش قادرين نوصل للبيانات المطلوبة، أو الخدمة مش مفعّلة لحسابك دلوقتي. ما اتفترضتش أي مبالغ.</p>{retry&&<button type="button" className="invoice-secondary" onClick={retry}>تحديث البيانات</button>}</div>;}
 const reasons:Record<Reason,string>={correction:'تصحيح',duplicate:'فاتورة مكررة',service_cancelled:'إلغاء الخدمة',other:'سبب تاني'};
 function ReadFailure({code,message,retry}:{code:ApiErrorCode;message:string;retry:()=>void}){return ['forbidden','not_found','csrf','unauthorized','internal'].includes(code)?<Unavailable retry={retry}/>:<ErrorState message={code==='conflict'?RECORD_CONFLICT:message} retry={retry}/>;}
@@ -170,7 +171,10 @@ function Editor({me,data,policy:p,back,fromDraft,onIssued}:{me:Me;data:FamilyDat
   if(issued&&saved)return <InvoiceReceipt id={issued} reference={fromDraft?.reference??undefined} facts={saved.facts} data={data} edits={edits} headingRef={heading}/>;
   if(issuedElsewhere)return <section className="invoice-state" role="alert"><h4>الفاتورة اتصدرت من مكان آخر</h4><p>اتأكدت واتصدرت فاتورة للأسرة دي والفترة دي من جهاز أو مستخدم تاني. ممنوع تصدر فاتورة تانية لنفس الفترة من هنا.</p><p>رقم الفاتورة: <bdi className="invoice-id" dir="ltr">{issuedElsewhere}</bdi></p><button type="button" className="invoice-secondary" onClick={()=>{setIssuedElsewhere(null);back();}}>العودة لاختيار أسرة</button></section>;
   if(cancelled)return <section className="invoice-state"><h3 ref={heading} tabIndex={-1} role="status">المسودة اتلغت</h3><button type="button" className="invoice-secondary" onClick={back}>اختيار أسرة</button></section>;
-  return <><InvoiceSteps step={editing?2:3}/>
+  // قرار الأغلبية 5 ديسمبر: الشاتر عمود يمين فوق 1400px وتحت الفورم تحت كده — نفس ترتيب صفحة الفاتورة.
+  const chatterDraftId = saved?.id ?? fromDraft?.id ?? null;
+  return <div className="invoice-doc-layout">
+    <div className="invoice-main-col"><InvoiceSteps step={editing?2:3}/>
     <section className="invoice-panel" aria-busy={mutation.pending}><h3 ref={editing&&!review?heading:undefined} tabIndex={-1}>{data.family.name??'مش متاح'}</h3>{fromDraft?.reference&&<p className="invoice-note">المسودة دي رجعت للتعديل بعد الإصدار، والفاتورة هتصدر بنفس رقم الأصلية <bdi dir="ltr">{fromDraft.reference}</bdi>.</p>}<p className="invoice-note">أقصى خصم <bdi dir="ltr">{percent(p.cap_bps)}</bdi> (العادي <bdi dir="ltr">{percent(p.standard_cap_bps)}</bdi>، والمالك ليه حد تاني). سعر الاشتراك ممكن يكون فيه خصم سابق، فمتكررهوش.</p>
       {restoredAt&&!receipt&&!cancelled&&<div className="invoice-state" role="status">اتفتحت مسودة محفوظة على الجهاز ده من {formatInstant(restoredAt)}. راجعها كويس قبل ما تكمل. <button type="button" className="invoice-secondary" onClick={discardRestored}>تجاهلها وابدأ من جديد</button></div>}
       {drifted.length>0&&<div className="invoice-warn" role="alert">سعر {drifted.length===1?'بند':'بنود ('+drifted.length+')'} اتغير من وقت ما اتخزنت المسودة — القيمة المعروضة هي القديمة، راجعها قبل الإصدار.</div>}
@@ -185,5 +189,11 @@ function Editor({me,data,policy:p,back,fromDraft,onIssued}:{me:Me;data:FamilyDat
         <DiscountFields label="الخصم الإضافي" mode={mode} value={discount} onMode={v=>{setDirty(true);setMode(v);setDiscount('0');}} onValue={v=>{setDirty(true);setDiscount(v);}}/>
         {saved&&<ReasonSelect value={reason} onChange={setReason}/>}<button type="button" className="primary-action" onClick={prepare}>معاينة الفاتورة</button>
       </fieldset>:editing&&review?<><h4 ref={heading} tabIndex={-1}>معاينة قبل حفظ المسودة</h4><InvoicePreview facts={review.facts} data={data} edits={edits}/><p className="invoice-warn">حفظ المسودة عملية كتابة، وليست إصدارًا للفاتورة. {saved?'هتتعمل نسخة بديلة من غير تعديل السجل القديم.':''}</p><div className="invoice-actions"><button type="button" className="primary-action" disabled={locked} onClick={()=>void persist()}>{saved?'حفظ تعديل المسودة':'حفظ كمسودة'}</button><button type="button" className="invoice-secondary" disabled={locked} onClick={()=>setReview(null)}>رجوع للتعديل</button></div></>:saved?<><h4 ref={heading} tabIndex={-1}>المسودة المحفوظة، مراجعة قبل الإصدار</h4>{read.resource.status==='error'?<ReadFailure code={read.resource.code} message={read.resource.message} retry={read.reload}/>:read.resource.status!=='ready'?<LoadingState/>:!matched||remote?.status!=='draft'?<div className="invoice-state" role="alert">بيانات المسودة أو حالتها مختلفة عن المعاينة. الإصدار موقوف. راجع السجل المحاسبي.</div>:<><InvoicePreview facts={remote} data={data} edits={edits}/><p className="invoice-warn">بعد تأكيد وإصدار الفاتورة مينفعش تتعدّل. التصحيح بقيد عكسي أو إشعار دائن حسب الحالة.</p>{confirmProblem&&<p className="invoice-warn" role="alert">{confirmProblem}</p>}<button type="button" className="primary-action" disabled={locked||!!confirmProblem} onClick={()=>void issue()}>تأكيد وإصدار</button><div className="invoice-actions"><button type="button" className="invoice-secondary" disabled={locked} onClick={()=>{setEditing(true);setReason('');setMessage(null);}}>تعديل المسودة</button></div></>}{remote?.status==='draft'&&<fieldset disabled={locked}><ReasonSelect value={reason} onChange={setReason}/><button type="button" className="invoice-secondary" disabled={!reason} onClick={()=>void cancel()}>تأكيد إلغاء المسودة</button></fieldset>}<details><summary>مرجع المسودة</summary><bdi className="named-id invoice-id" dir="ltr" title={saved.id}>{saved.id}</bdi></details></>:null}
-    </section></>;
+    </section></div>
+    <aside className="invoice-chatter-col">
+      {chatterDraftId
+        ? <Chatter me={me} entityType="invoice_draft" entityId={chatterDraftId} emptyHint="مفيش تعليقات أو ملاحظات على المسودة دي لسه." />
+        : <p className="hint">سجل التغييرات والملاحظات بيفتح بعد ما المسودة تتحفظ.</p>}
+    </aside>
+  </div>;
 }

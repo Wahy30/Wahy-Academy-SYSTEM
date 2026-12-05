@@ -817,3 +817,11 @@ main table.lv-table { overflow: visible; }
 @media (min-width: 1024px) { .record-layout { grid-template-columns: minmax(0, 1fr) 360px; } }
 .record-main, .record-aside { min-width: 0; }
 .record-aside-toggle { width: 100%; text-align: start; }
+
+/* رأس جدول ثابت (زي أودو 19): على الديسكتوب القايمة بتاخد باقي الشاشة تحت شريط التحكم والسكرول جوّاها،
+   فالـthead بيلزق على top:0 جوه الحاوية دي (مش على ارتفاع الشريط، لأن الصفحة نفسها مش بتسكرول هنا).
+   الموبايل زي ما هو: كروت، مفيش حاجة تتغير. */
+@media (min-width: 1024px) {
+  .list-view[data-view="list"] { max-height: calc(100dvh - var(--shell-bar-h) - var(--cp-h, 71px) - 2rem); overflow-y: auto; overscroll-behavior: contain; }
+  .list-view[data-view="list"] .lv-table thead th { top: 0; }
+}

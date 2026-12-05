@@ -43,6 +43,29 @@ describe('staff payroll draft routes over HTTP (payroll.* scope)', () => {
     expect(r.json.members.map((m: { id: string }) => m.id)).toContain(id);
     expect((await req('GET', '/billing/staff-members', 'admin')).status).toBe(400);
   });
+  // QA 5 ديسمبر (P1): «إنشاء عامل» من الشاشة كان بيرجع 403 not_permitted للمالك.
+  // السبب: راوت الـPOST كان بيبني سياق payroll.manage والخدمة بتفوّض على ledgerAuth اللي بيطلب سياق
+  // billing.recordPayment، فالطلب كان بيتمسك في requireScope قبل أي فحص دور. التست ده بيمشي على HTTP حقيقي
+  // (مش مستوى الخدمة) عشان يمسك الراوت نفسه لو رجع للغلط.
+  it('owner and admin create and revise a staff member over HTTP; other roles are refused', async () => {
+    const body = { user_id: null, teacher_id: null, department_code: 'marketing', display_label: 'Fictional HTTP Staff', job_title: 'Fictional Role', phone: '01000000001', hire_date: null, active: true };
+    // السيرفر بيطلب user_id/teacher_id صريحين — الفورم بيبعتهم null (عامل مش مربوط).
+    expect((await req('POST', '/billing/staff-members', 'owner', { ...body, user_id: undefined, teacher_id: undefined })).status).toBe(400);
+    const created = await req('POST', '/billing/staff-members', 'owner', body);
+    expect(created.status).toBe(201);
+    const id = created.json.id as string;
+    expect(created.json.version).toBe(1);
+    expect((await req('GET', '/billing/staff-members?department=marketing', 'owner')).json.members.map((m: { id: string }) => m.id)).toContain(id);
+    const revised = await req('PATCH', `/billing/staff-members/${id}`, 'admin', { expected_version: 1, job_title: 'Fictional Role 2', active: true });
+    expect(revised.status).toBe(200);
+    expect(revised.json).toEqual({ id, version: 2 });
+    // مسودة مرتبات على العامل الجديد بتشتغل (الرابط بين الشاشتين)
+    expect((await req('POST', '/billing/staff-payroll', 'admin', { payroll: facts(id), idempotency_key: crypto.randomUUID() })).status).toBe(201);
+    for (const role of ['sales', 'coordinator', 'teacher'] as const) {
+      expect((await req('POST', '/billing/staff-members', role, body)).status).toBe(403);
+      expect((await req('PATCH', `/billing/staff-members/${id}`, role, { expected_version: 2, job_title: 'x', active: true })).status).toBe(403);
+    }
+  });
   it('rejects bad query fields, bad month, bad limit and stale versions', async () => {
     expect((await req('GET', '/billing/staff-payroll?x=1', 'admin')).status).toBe(400);
     expect((await req('GET', '/billing/staff-payroll?month=2026-1', 'admin')).status).toBe(400);

@@ -327,6 +327,8 @@
 
 /* شريط حالة الفاتورة على نمط أودو 19: الحالات في سطر واحد، الحالية مضغوطة، والأزرار على نفس السطر. */
 .invoice-statusbar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; margin-bottom: .6rem; }
+/* زرار «إجراءات» للموبايل بس — على الديسكتوب الأزرار ظاهرة كلها على سطر الحالة. */
+.inv-actions-toggle { display: none; }
 .inv-states { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; margin: 0; padding: 0; list-style: none; }
 .inv-state { padding: .2rem .7rem; border: 1px solid var(--border-strong); border-inline-start-width: 0; font-size: .78rem; color: var(--ink-2, #44564f); background: var(--surface); }
 .inv-state:first-child { border-start-start-radius: 6px; border-end-start-radius: 6px; border-inline-start-width: 1px; }
@@ -335,19 +337,30 @@
 .inv-state.active { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 700; }
 .inv-state-actions { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
 @media (max-width: 475px) {
-  .invoice-statusbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+  .invoice-statusbar { flex-wrap: wrap; overflow: visible; row-gap: .5rem; }
   .inv-state { white-space: nowrap; }
-  .inv-state-actions { flex-wrap: nowrap; }
-  /* عيب QA 5 ديسمبر على 390: الأزرار كانت بتنضغط لـ22–37px والنص بيطلع بره الزرار ويتراكب.
-     ممنوع أي عنصر في الشريط ينضغط — الشريط نفسه هو اللي بيتحرك أفقيًا. */
-  .inv-states, .inv-state-actions, .inv-state-actions > * { flex: 0 0 auto; }
-  .inv-state-actions > * { white-space: nowrap; }
+  /* عيب QA الموبايل 5 ديسمبر: 7 أزرار عرضهم 1163px جوه شاشة 390px (و329px للشريط) — 7 أزرار بره الشاشة.
+     الحل: زرار «إجراءات» واحد بيفتح شيت من تحت. مفيش أي إجراء بيطلع بره الشاشة، ومفيش زرار بينضغط. */
+  .inv-actions-toggle { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; min-height: 40px; padding: .35rem .9rem; white-space: nowrap; }
+  .inv-states { flex: 1 1 auto; min-width: 0; }
+  .inv-state-actions { display: none; }
+  .invoice-statusbar[data-actions="open"] .inv-state-actions {
+    display: grid; position: fixed; inset-inline: 0; bottom: 0; z-index: 80;
+    gap: .5rem; padding: .85rem .9rem calc(.9rem + env(safe-area-inset-bottom, 0px));
+    background: var(--surface); border-block-start: 1px solid var(--border-strong);
+    border-start-start-radius: 14px; border-start-end-radius: 14px;
+    box-shadow: 0 -10px 30px rgba(0,0,0,.18); max-height: 70vh; overflow-y: auto;
+  }
+  .inv-state-actions > * { width: 100%; min-height: 44px; justify-content: center; white-space: nowrap; }
 }
 
 /* أودو 19: رقم الفاتورة باهت في الهيدر (خلف العنوان، مش نص مقروء) — مؤشر بصري مش محتوى. */
 .invoice-title-wrap { position:relative; isolation:isolate; }
-.invoice-ghost-ref { position:absolute; inset-inline-start:0; top:-.28em; z-index:-1; font-size:clamp(2.4rem,7vw,4rem); font-weight:700; line-height:1; letter-spacing:-.02em; color:var(--ink); opacity:.07; pointer-events:none; user-select:none; white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
-@media (max-width:475px){ .invoice-ghost-ref { font-size:2.1rem; opacity:.09; } }
+/* عيب QA الموبايل 5 ديسمبر: العلامة المائية كانت ورا العنوان فبتراكبه. بقت خلفية الكارت نفسه
+   (تحت المحتوى في ركن الكارت)، فمستحيل تتراكب مع أي نص مقروء. */
+.invoice-main-col { position:relative; isolation:isolate; }
+.invoice-ghost-ref { position:absolute; inset-inline-end:.6rem; bottom:.6rem; z-index:-1; font-size:clamp(1.5rem,5.5vw,2.8rem); font-weight:700; line-height:1; letter-spacing:-.02em; color:var(--ink); opacity:.06; pointer-events:none; user-select:none; white-space:nowrap; max-width:calc(100% - 1.2rem); overflow:hidden; text-overflow:ellipsis; }
+@media (max-width:475px){ .invoice-ghost-ref { font-size:1.6rem; opacity:.07; } }
 @media (prefers-contrast:more){ .invoice-ghost-ref { opacity:.16; } }
 
 /* طباعة PDF (بند 6): منطقة الطباعة هي الصورة لوحدها على ورقة A4، وكل حاجة تانية مخفية وقت الطباعة. */

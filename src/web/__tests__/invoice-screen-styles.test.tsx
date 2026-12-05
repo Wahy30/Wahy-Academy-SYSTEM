@@ -11,26 +11,38 @@ const rule = (selector: string) => {
   return css.slice(i, css.indexOf('}', i) + 1);
 };
 
-it('شريط الحالة: قواعد الحالة النشطة والصف الواحد على الموبايل', () => {
+it('شريط الحالة: قواعد الحالة النشطة، وإجراءات الموبايل في شيت واحد مش سطر بيتحرك', () => {
   expect(rule('.invoice-statusbar')).not.toBeNull();
   expect(rule('.inv-states')).not.toBeNull();
   expect(rule('.inv-state.active')).toMatch(/background|color/);
   expect(rule('.inv-state-actions')).not.toBeNull();
+  // زرار «إجراءات» مخفي على الديسكتوب وظاهر على الموبايل بس.
+  expect(rule('.inv-actions-toggle')).toMatch(/display:\s*none/);
   const mobile = css.slice(css.indexOf('@media (max-width: 475px)'));
   expect(mobile).toContain('.invoice-statusbar');
   expect(mobile).toContain('.inv-state-actions');
-  expect(mobile).toMatch(/overflow-x:\s*auto/);
-  expect(mobile).toMatch(/flex-wrap:\s*nowrap/);
-  // عيب QA 5 ديسمبر (390): ممنوع أي زرار ينضغط والنص يطلع بره — الشريط هو اللي بيتحرك.
-  expect(mobile).toMatch(/flex:\s*0 0 auto/);
+  expect(mobile).toContain('.inv-actions-toggle');
+  // عيب QA الموبايل 5 ديسمبر: 7 أزرار بره الشاشة (1163px جوه 329px). الحل شيت من تحت،
+  // ومفيش تمرير أفقي ولا أزرار بتنضغط.
+  expect(mobile).not.toMatch(/overflow-x:\s*auto/);
+  expect(mobile).toMatch(/\[data-actions="open"\]\s*\.inv-state-actions\s*\{[^}]*position:\s*fixed/);
+  expect(mobile).toMatch(/\[data-actions="open"\]\s*\.inv-state-actions\s*\{[^}]*bottom:\s*0/);
+  expect(mobile).toMatch(/\[data-actions="open"\]\s*\.inv-state-actions\s*\{[^}]*max-height:\s*70vh/);
+  expect(mobile).toMatch(/\.inv-state-actions\s*>\s*\*\s*\{[^}]*min-height:\s*44px/);
   expect(mobile).toMatch(/white-space:\s*nowrap/);
 });
 
-it('الرقم الباهت: شفاف، مش قابل للتحديد، وبيزيد وضوحه لو الجهاز طلب تباين أعلى', () => {
+it('الرقم الباهت: خلفية الكارت مش ورا العنوان، شفاف، ومش قابل للتحديد', () => {
   const ghost = rule('.invoice-ghost-ref');
   expect(ghost).toMatch(/opacity:\s*\.\d+/);
   expect(ghost).toMatch(/pointer-events:\s*none/);
   expect(ghost).toMatch(/user-select:\s*none/);
+  // عيب QA الموبايل 5 ديسمبر: العلامة المائية كانت بتراكب عنوان الفاتورة. بقت ملزوقة في ركن الكارت
+  // (inset-inline-end + bottom) ومش مربوطة بـ top زي الأول.
+  expect(ghost).toMatch(/inset-inline-end:/);
+  expect(ghost).toMatch(/bottom:/);
+  expect(ghost).not.toMatch(/top:\s*-/);
+  expect(rule('.invoice-main-col')).toMatch(/position:\s*relative/);
   expect(css).toContain('prefers-contrast:more');
 });
 

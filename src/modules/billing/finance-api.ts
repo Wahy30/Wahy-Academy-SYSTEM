@@ -89,8 +89,12 @@ export const listStaffMembersRoute: RouteHandler = async (c) => { const ctx = aw
 // شاشة العاملين: قايمة الأقسام لفورم الإنشاء (كود + اسم عربي).
 export const listDepartmentsRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PR'); noQuery(c); return c.json({ departments: await listDepartments(ctx) }); };
 // شاشة العاملين (5 ديسمبر): إنشاء بطاقة عامل وتعديلها — صلاحية payroll.manage، والمحرك بيتحقق من الأدوار والحارس.
-export const createStaffMemberRoute: RouteHandler = async (c) => { const ctx = await staffPayrollCtx(c, true); noQuery(c); return c.json(await createStaffMember(ctx, await readJson(c.req.raw)), 201); };
-export const reviseStaffMemberRoute: RouteHandler = async (c) => { const ctx = await staffPayrollCtx(c, true); noQuery(c); return c.json(await reviseStaffMember(ctx, { ...(await readJson(c.req.raw)) as Record<string, unknown>, id: pathId(c) })); };
+// QA 5 ديسمبر (P1): «إنشاء عامل» للمالك كان بيرجع 403 not_permitted. السبب: الخدمة بتفوّض على `ledgerAuth`
+// اللي بيطلب سياق billing.recordPayment، بينما `staffPayrollCtx` بيبني سياق payroll.manage — فالطلب كان بيتمسك
+// في `requireScope` قبل أي فحص دور. البوابة هي هي (PW: owner/admin + payroll.read/manage + billing.recordPayment)،
+// بس السياق اللي الخدمة بتتوقعه هو سياق financeCtx. نفس البوابة، سياق صح.
+export const createStaffMemberRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PW'); noQuery(c); return c.json(await createStaffMember(ctx, await readJson(c.req.raw)), 201); };
+export const reviseStaffMemberRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PW'); noQuery(c); return c.json(await reviseStaffMember(ctx, { ...(await readJson(c.req.raw)) as Record<string, unknown>, id: pathId(c) })); };
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 export const readPriceConfirmationRoute:RouteHandler=async c=>{const ctx=await financeCtx(c,'I');noQuery(c);return c.json(await readPriceConfirmation(ctx,c.req.param('id')));};
 export const confirmPriceRoute:RouteHandler=async c=>{const ctx=await financeCtx(c,'I');noQuery(c);return c.json(await confirmPrice(ctx,c.req.param('id'),await readJson(c.req.raw)));};

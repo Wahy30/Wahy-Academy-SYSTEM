@@ -161,8 +161,9 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
       <div className="invoice-main-col">
       {shiftNote && <p className="billing-notice" role="status">{shiftNote}</p>}
       {/* أودو 19: رقم المستند باهت وكبير في هيدر الفورم، والعنوان فوقه. مسودة مالهاش رقم ← مفيش شبح. */}
+      {/* العلامة المائية خلفية الكارت (تحت المحتوى في ركنه)، مش ورا العنوان — QA الموبايل: كانت بتراكب العنوان. */}
+      {!isDraft && ref0 && <span className="invoice-ghost-ref" aria-hidden="true" dir="ltr">{ref0}</span>}
       <div className="invoice-title-wrap">
-        {!isDraft && ref0 && <span className="invoice-ghost-ref" aria-hidden="true" dir="ltr">{ref0}</span>}
         <h3>{isDraft ? 'مسودة' : <>فاتورة {ref0 ? <bdi dir="ltr">{ref0}</bdi> : noInvoiceReference}</>}</h3>
       </div>
       <p>الأسرة: {family ?? 'مش متاح'}</p>

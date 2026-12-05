@@ -10,5 +10,7 @@ export async function loadDepartments(_me: Me, signal?: AbortSignal): Promise<De
 export async function loadStaff(_me: Me, department: string, signal?: AbortSignal): Promise<StaffMemberView[]> {
   return array(await api<unknown>('GET', '/billing/staff-members?department=' + encodeURIComponent(department), undefined, signal), 'members') as StaffMemberView[];
 }
-export const createStaffMember = (_me: Me, body: StaffMemberBody) => api<{ id: string; version: number }>('POST', '/billing/staff-members', body);
+// QA 5 ديسمبر (P1): السيرفر بيطلب user_id و teacher_id صريحين (null = عامل مش مربوط بحساب ولا مدرس)،
+// فالفورم اللي بيبعت الاسم والقسم بس كان هيرجع 400 «خانة مطلوبة» حتى بعد ما الـ403 اتصلح.
+export const createStaffMember = (_me: Me, body: StaffMemberBody) => api<{ id: string; version: number }>('POST', '/billing/staff-members', { user_id: null, teacher_id: null, ...body });
 export const reviseStaffMember = (_me: Me, id: string, version: number, body: Omit<StaffMemberBody, 'department_code'>) => api<{ id: string; version: number }>('PATCH', '/billing/staff-members/' + encodeURIComponent(id), { expected_version: version, ...body });

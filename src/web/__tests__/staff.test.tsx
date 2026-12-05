@@ -79,6 +79,8 @@ describe('شاشة العاملين', () => {
     await act(async () => button('إضافة العامل')!.click());
     const post = calls.find((c) => c.method === 'POST')!;
     expect(post.url).toBe('/api/billing/staff-members');
-    expect(post.body).toEqual({ department_code: 'administration', display_label: 'عامل جديد', job_title: 'مسؤول', phone: '+201111111111', hire_date: '2026-02-01', active: 1 });
+    // QA 5 ديسمبر (P1): السيرفر بيطلب user_id/teacher_id صريحين — من غيرهم الطلب بيرجع 400 «خانة مطلوبة»
+    // حتى لو الصلاحية تمام. الفورم بيبعتهم null (عامل مش مربوط بحساب ولا مدرس).
+    expect(post.body).toEqual({ user_id: null, teacher_id: null, department_code: 'administration', display_label: 'عامل جديد', job_title: 'مسؤول', phone: '+201111111111', hire_date: '2026-02-01', active: 1 });
   });
 });

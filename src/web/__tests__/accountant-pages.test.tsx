@@ -19,7 +19,7 @@ describe('المحاسب — بوابات الصفحات على الصلاحيا
     for (const page of ['ledgerAccounts', 'exchangeRates'] as const) {
       expect(canOpenPage(me('accountant'), page)).toBe(true);
       expect(canOpenPage(me('owner'), page)).toBe(true);
-      for (const r of ['teacher', 'coordinator', 'sales', 'marketing'] as const) expect(canOpenPage(me(r), page)).toBe(false);
+      for (const r of ['admin', 'teacher', 'coordinator', 'sales', 'marketing'] as const) expect(canOpenPage(me(r), page)).toBe(false);
     }
   });
   it('صفحة تقارير الحسابات وإقفال الشهر بتفتح للمحاسب، ومقفولة لدور مالوش الصلاحية', () => {

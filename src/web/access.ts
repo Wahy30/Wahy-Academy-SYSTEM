@@ -71,7 +71,8 @@ export function canOpenPage(me: Me, page: Page): boolean {
     case 'fxSettings':
     // قرار 5 ديسمبر 2026، تصويت 4-0: دليل الحسابات وأسعار الصرف قراءة للمالك والمحاسب (والإدارة في الأسعار زي ما هي)، والكتابة جوه الشاشة للمالك بس.
     case 'ledgerAccounts': return ['owner','accountant'].includes(me.user.role)&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
-    case 'exchangeRates': return ['owner','admin','accountant'].includes(me.user.role)&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
+    // قرار 5 ديسمبر: المحاسب يقرأ أسعار الصرف، والمالك هو اللي بيكتب. الإدارة وباقي الأدوار مخفيين (والسيرفر بيرفضهم 403).
+    case 'exchangeRates': return ['owner','accountant'].includes(me.user.role)&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
     // قرار 5 ديسمبر 2026 (QA المحاسب): إقفال الفترة كان مقفول على اسم الدور — المحاسب عنده billing.periodClose وbilling.read وbilling.recordPayment، فالصفحة تفتح له بالصلاحية. فتح الشهر لسه للمالك جوه الشاشة.
     case 'ledgerReports': return permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
     case 'financeSettings': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'settings.manage')==='all';

@@ -29,8 +29,21 @@ it('شريط أزرار القايمة صندوق سحب على العرض ال�
   expect(body).toMatch(/overflow-x:\s*auto/);
   expect(body).toMatch(/max-width:\s*100%/);
   expect(body).toMatch(/min-width:\s*0/);
-  // أثر مرئي للتمرير: فيد على الحافة أو شريط رفيع — مش مخفي
-  expect(body).toMatch(/mask-image|scrollbar-width:\s*thin/);
+  // أثر مرئي للتمرير: شريط رفيع ظاهر + عنصر فيد حقيقي في الـDOM (مش mask-image)
+  expect(body).toMatch(/scrollbar-width:\s*thin/);
+  expect(panel).toMatch(/\.wahy-odoo-actions-fade \{/);
+  expect(panel).not.toMatch(/mask-image/);
   expect(body).not.toMatch(/scrollbar-width:\s*none/);
   expect(block).toMatch(/\.wahy-odoo-actions > \* \{ flex: 0 0 auto/);
+});
+
+it('«تصدير CSV» أول زرار في شريط التحكم (أقصى اليمين في RTL) فبيبان عند الراحة', () => {
+  const source = readFileSync(new NodeURL('../ControlPanel.tsx', import.meta.url), 'utf8');
+  const actions = source.slice(source.indexOf('const actions = <>'));
+  const exportAt = actions.indexOf('className="secondary"');
+  const restAt = actions.indexOf('{cfg.actions}');
+  expect(exportAt).toBeGreaterThan(-1);
+  expect(restAt).toBeGreaterThan(-1);
+  expect(exportAt).toBeLessThan(restAt);
+  expect(source).toMatch(/data-testid="actions-fade"/);
 });

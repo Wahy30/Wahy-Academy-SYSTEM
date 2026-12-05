@@ -52,14 +52,32 @@ export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
   }, []);
 
   useEffect(() => { instance.current?.update(layout()); }, [view]);
+  // أثر التمرير: عنصر فيد حقيقي بيظهر بس لما الشريط محتواه أعرض من عرضه.
+  const actionsRef = useRef<HTMLDivElement | null>(null);
+  const [actionsScroll, setActionsScroll] = useState(false);
+  useEffect(() => {
+    const el = actionsRef.current;
+    if (!el) return;
+    const sync = () => setActionsScroll(el.scrollWidth - el.clientWidth > 1);
+    sync();
+    el.addEventListener('scroll', sync, { passive: true });
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(sync);
+    observer?.observe(el);
+    return () => { el.removeEventListener('scroll', sync); observer?.disconnect(); };
+  }, []);
   const exportId = useId();
-  const actions = <>{breadcrumbs}<div className="wahy-odoo-actions">
-    {cfg.actions}
-    {cfg.export && <button type="button" className="secondary" disabled={!!cfg.export.reason}
-      {...reasonAttrs(cfg.export.reason ?? null, exportId)} onClick={cfg.export.onExport}>
-      {cfg.export.label ?? text.exportVisible}
-    </button>}
-    {cfg.export?.reason && <DisabledReason id={exportId}>{cfg.export.reason}</DisabledReason>}
+  // قرار الأب 5 ديسمبر: «تصدير CSV» أول زرار في الشريط (أقصى اليمين في RTL) فيبان عند الراحة من غير أي لاصق،
+  // وباقي الأزرار بترتيبها. وأثر التمرير بقى عنصر حقيقي في الـDOM (مش mask) بيظهر بس لما يبقى فيه محتوى مخفي.
+  const actions = <>{breadcrumbs}<div className="wahy-odoo-actions-wrap">
+    <div className="wahy-odoo-actions" ref={actionsRef}>
+      {cfg.export && <button type="button" className="secondary" disabled={!!cfg.export.reason}
+        {...reasonAttrs(cfg.export.reason ?? null, exportId)} onClick={cfg.export.onExport}>
+        {cfg.export.label ?? text.exportVisible}
+      </button>}
+      {cfg.export?.reason && <DisabledReason id={exportId}>{cfg.export.reason}</DisabledReason>}
+      {cfg.actions}
+    </div>
+    {actionsScroll && <span className="wahy-odoo-actions-fade" aria-hidden="true" data-testid="actions-fade" />}
   </div></>;
   // شرائح الفلاتر النشطة جوه إطار البحث نفسه (بند 3) — نفس اللي في شريط React المشترك.
   const search = <>

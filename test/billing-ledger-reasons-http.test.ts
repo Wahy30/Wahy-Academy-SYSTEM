@@ -62,3 +62,21 @@ describe('أسباب الرفض في إشعارات الائتمان', () => {
     expect(late).toBeTruthy();
   });
 });
+
+// QA 5 ديسمبر: المفاتيح الصح للتخصيص جوه الدفعة، والرفض لما التخصيص يعدّي المتبقي.
+describe('أسباب الرفض في تسجيل الدفعات', () => {
+  it('تخصيص أكبر من المتبقي ← conflict و insufficient_balance', async () => {
+    const { f, id } = await invoice((await createCard('+12025550195')).family.id);
+    const r = await req('POST', '/billing/payments', 'admin', { family_id: f, amount: 1500, currency: 'USD', paid_at: late, idempotency_key: crypto.randomUUID(), txn_ref: null, allocations: [{ invoice_id: id, amount: 1500 }] });
+    const e = body(r);
+    expect(e.error.code).toBe('conflict');
+    expect(e.error.reason).toBe('insufficient_balance');
+    expect(r.status).toBe(409);
+  });
+  it('مفتاح تخصيص مش من العقد ← 400 field_unknown', async () => {
+    const { f, id } = await invoice((await createCard('+12025550196')).family.id);
+    const r = await req('POST', '/billing/payments', 'admin', { family_id: f, amount: 1000, currency: 'USD', paid_at: late, idempotency_key: crypto.randomUUID(), txn_ref: null, lines: [{ invoice_id: id, amount: 1000 }] });
+    expect(r.status).toBe(400);
+    expect(body(r).error.reason).toBe('field_unknown');
+  });
+});

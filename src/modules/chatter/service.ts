@@ -141,7 +141,7 @@ export async function remove(ctx: Ctx, entityType: EntityType, entityId: string,
   if (!mine && role !== 'owner' && role !== 'admin') throw new ApiError('forbidden', 'only the author, an owner or an admin can delete a comment', 'not_permitted');
   const at = ctx.now.toISOString();
   ctx.tx.run('UPDATE entity_messages SET deleted_at=?2, deleted_by=?3 WHERE id=?1', [messageId, at, ctx.tx.actor],
-    { entity: 'entity_messages', entityId: messageId, action: 'delete', before: { kind: row.kind, body: row.body, created_by: row.created_by } });
+    { entity: 'entity_messages', entityId: messageId, action: 'delete', before: { kind: row.kind, body: row.body, created_by: row.created_by }, after: { deleted_at: at, deleted_by: ctx.tx.actor } });
   await ctx.tx.commit();
   return { id: messageId, deleted: true };
 }

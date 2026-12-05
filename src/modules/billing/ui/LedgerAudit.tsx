@@ -123,6 +123,14 @@ export function describeEvent(e: AuditEvent): string {
     const reason = why ? ` السبب: ${why}.` : '';
     return e.action === 'close' ? `اتقفل شهر ${m} للترحيل.${reason}` : `اتفتح شهر ${m} للترحيل من جديد.${reason}`;
   }
+  if (e.entity === 'entity_messages') {
+    // حذف تعليق/ملاحظة من الشاتر: قبل/بعد بيتقالوا بالعربي، ومحتوى التعليق نفسه هو اللي بيفرق.
+    const kind = e.before?.kind === 'note' ? 'ملاحظة داخلية' : e.before?.kind === 'system' ? 'سطر نظام' : 'تعليق';
+    const body = typeof e.before?.body === 'string' && e.before.body ? ` النص: «${e.before.body}».` : '';
+    const author = typeof e.before?.created_by === 'string' && e.before.created_by.startsWith('user:') ? ' كاتبه موظف.' : '';
+    if (e.action === 'delete') return `${kind} اتشالت من سجل التغييرات والملاحظات.${body}${author}`;
+    return `${kind}: حدث غير موصوف في السجل. التفاصيل مش متاحة.`;
+  }
   if (e.entity === 'ledger_accounts') {
     if (e.action === 'create') {
       const type = typeof e.after?.account_type === 'string' ? (TYPES[e.after.account_type] ?? 'مش محدد') : 'مش محدد';

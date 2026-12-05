@@ -48,3 +48,22 @@ describe('ledger audit covers payments', () => {
     expect(payment.after).toMatchObject({ amount: 1000, currency: 'USD' });
   });
 });
+
+// حذف تعليق من الشاتر (QA 5 ديسمبر): الصف كان بيتكتب في audit_log ومحدش يقدر يشوفه، والإنشاء مبيتكررش في السجل.
+describe('ledger audit covers chatter deletions', () => {
+  it('a deleted comment shows up with its before/after, and the chatter create row does not flood the log', async () => {
+    const fam = (await createCard('+12025550171')).family.id;
+    const post = await req('POST', `/chatter/family/${fam}`, 'owner', { kind: 'note', body: 'ملاحظة هتتشال من السجل' });
+    expect(post.status).toBe(201);
+    const id = post.json.id as string;
+    expect((await req('DELETE', `/chatter/family/${fam}/${id}`, 'owner')).status).toBe(200);
+    const r = await req('GET', '/billing/ledger/audit?limit=50', 'owner');
+    expect(r.status).toBe(200);
+    const ev: Ev[] = r.json.events;
+    const del = ev.find((e) => e.entity === 'entity_messages' && e.action === 'delete')!;
+    expect(del).toBeTruthy();
+    expect(del.before).toMatchObject({ kind: 'note', body: 'ملاحظة هتتشال من السجل' });
+    expect(del.after).toMatchObject({ deleted_at: expect.any(String) });
+    expect(ev.some((e) => e.entity === 'entity_messages' && e.action === 'create')).toBe(false);
+  });
+});

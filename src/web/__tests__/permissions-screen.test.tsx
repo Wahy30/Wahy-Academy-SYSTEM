@@ -74,6 +74,8 @@ it('المفاتيح المقفولة بسياسة سيرفر ثابتة: معط
   expect(ownerBox.disabled).toBe(true);
   expect(box('المبيعات — إلغاء فاتورة صادرة').disabled).toBe(true);
   expect(host.querySelector<HTMLSelectElement>('select[aria-label="نطاق إلغاء فاتورة صادرة لـالمالك"]')?.disabled).toBe(true);
+  // المقفول كليًا مفيهوش أيقونة «أثر جزئي» — القفل هو الإشارة
+  expect(host.querySelector('.perm-cell-warn')).toBeNull();
   expect(host.textContent).toContain('مقفولة');
   expect(host.textContent).toContain('للمالك والإدارة بس');
 });
@@ -105,6 +107,11 @@ it('مفاتيح نصف-مقيدة: الخلية قابلة للتعديل بس 
   expect(host.textContent).toContain('أثر جزئي');
   expect(host.textContent).toContain('بيمشي بالمنح');
   expect(host.textContent).toContain('لسه مقفول بالسيرفر');
+  // الإشارة في مكان القرار نفسه: ⚠️ صغيرة جوه الخلية جنب الـcheckbox لكل دور، بـaria-label واضح
+  const icons = host.querySelectorAll('td .perm-cell-warn[aria-label="جزء من الصلاحية لسه مقفول بالسيرفر"]');
+  expect(icons.length).toBe(7);
+  const ownerCell = box('المالك — إعدادات النظام').closest('td')!;
+  expect(ownerCell.querySelector('.perm-cell-warn')).not.toBeNull();
   await act(async () => { box('المبيعات — إعدادات النظام').click(); });
   expect(box('المبيعات — إعدادات النظام').checked).toBe(true);
 });

@@ -125,12 +125,13 @@ export function Permissions({ me }: { me: Me }) {
                 </th>
                 {perms.map(p => {
                   const scope = current[r]?.[p] ?? null, def = view.defaults[r]?.[p] ?? null;
-                  const changed = scope !== def, locked = !!PERMISSION_LOCKS[p];
+                  const changed = scope !== def, locked = !!PERMISSION_LOCKS[p], partial = !locked && !!PERMISSION_WARNINGS[p];
                   return <td key={p} className={changed ? 'perm-cell changed' : 'perm-cell'}>
                     <label className="perm-check">
                       <input type="checkbox" checked={!!scope} disabled={!canEdit || busy || locked} aria-label={ROLE_LABEL[r] + ' — ' + PERMISSION_LABELS[p]}
                         onChange={e => setCell(r, p, e.target.checked ? (def ?? 'all') : null)} />
                     </label>
+                    {partial && <span className="perm-cell-warn" role="img" aria-label="جزء من الصلاحية لسه مقفول بالسيرفر" title="جزء من الصلاحية لسه مقفول بالسيرفر">⚠️</span>}
                     {scope && <select aria-label={'نطاق ' + PERMISSION_LABELS[p] + ' لـ' + ROLE_LABEL[r]} value={scope} disabled={!canEdit || busy || locked} onChange={e => setCell(r, p, e.target.value as Scope)}>
                       {SCOPES.map(s => <option key={s} value={s}>{SCOPE_LABEL[s]}</option>)}
                     </select>}

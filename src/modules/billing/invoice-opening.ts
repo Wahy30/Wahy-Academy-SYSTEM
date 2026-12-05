@@ -31,7 +31,7 @@ WHERE i.deleted_at IS NULL AND i.status <> 'void'
 
 /** سجل الافتتاحيات المسجلة — قراءة للمالك والمحاسب. */
 export async function listInvoiceOpeningBalances(ctx: Ctx) {
-  await ledgerAuth(ctx, true);
+  await ledgerAuth(ctx);
   const rows = (await ctx.db.prepare(
     'SELECT invoice_id,family_id,currency,amount,journal_id,posting_date,created_at,created_by FROM invoice_opening_balances ORDER BY created_at DESC LIMIT 200',
   ).all()).results;

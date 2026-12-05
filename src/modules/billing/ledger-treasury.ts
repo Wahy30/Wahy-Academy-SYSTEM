@@ -44,9 +44,9 @@ export async function setOpeningBalance(ctx:Ctx,input:unknown){
   try{await ctx.tx.commit();}catch(e){if(ledgerConflict(e))return conflict('opening balance changed meanwhile; reload and retry');throw e;}
   return {journal_id:r.journal_id,changed:true,amount};
 }
-/** Read: current opening balances (net of opening journals) per account and currency. */
+/** Read: current opening balances (net of opening journals) per account and currency. قراءة للمالك والمحاسب. */
 export async function listOpeningBalances(ctx:Ctx){
-  await ledgerAuth(ctx,true);
+  await ledgerAuth(ctx);
   const rows=(await ctx.db.prepare(`SELECT l.account_id,e.currency,SUM(l.debit-l.credit) AS amount FROM journal_entries e JOIN journal_lines l ON l.entry_id=e.id
     WHERE e.source_type='opening_balance' AND e.status='posted' AND l.account_id<>'la_opening_equity' GROUP BY l.account_id,e.currency HAVING SUM(l.debit-l.credit)<>0 ORDER BY l.account_id,e.currency LIMIT 200`).all()).results;
   return {opening_date:OPENING_DATE,balances:rows};

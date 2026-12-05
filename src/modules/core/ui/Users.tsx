@@ -105,7 +105,7 @@ export function Users({ meId }: { meId: string }) {
   const patch = (u: User, body: Partial<User>) => {
     if (needsReload) return;
     // تأكيد صريح بالاسم قبل تعطيل حساب — التعطيل بيقفل الجلسات فورًا
-    if (body.active === false && u.active && !window.confirm(`تعطيل حساب ${u.name} (${ROLE_LABELS[u.role]})؟ هيتقفل فورًا وكل جلساته هتتنهي.`)) return;
+    if (body.active === false && u.active && !window.confirm(`إيقاف حساب ${u.name} (${ROLE_LABELS[u.role]})؟ هيتقفل فورًا وكل جلساته هتتنهي.`)) return;
     return withPatchLock(() => act(() => api('PATCH', `/users/${u.id}`, { ...body, expected_updated_at: u.updated_at }, undefined, EMAIL_ERRORS), 'اتحفظ.', true));
   };
   const saveEmail = (u: User) => {
@@ -182,9 +182,9 @@ export function Users({ meId }: { meId: string }) {
               </td>
               <td>{u.totp_enabled ? 'مفعّل' : u.mfa_required ? 'مطلوب أول دخول' : 'غير مفعّل'}</td>
               <td className="cell-nowrap">
-                <StatusBadge>{u.active ? 'نشط' : 'غير نشط'}</StatusBadge>{' '}
+                <StatusBadge>{u.active ? 'نشط' : 'موقوف'}</StatusBadge>{' '}
                 <button type="button" className="link" disabled={u.id === meId || patching || needsReload} {...reasonAttrs(u.id === meId ? 'مش ممكن تغيّر حالة حسابك بنفسك.' : patching || needsReload ? 'فيه تحديث شغال، استنى لما يخلص.' : null, 'user-toggle-' + u.id)} onClick={() => void patch(u, { active: !u.active })}>
-                  {u.active ? 'تعطيل' : 'تفعيل'}
+                  {u.active ? 'إيقاف' : 'تفعيل'}
                 </button>
                 {(u.id === meId || patching || needsReload) && <DisabledReason id={'user-toggle-' + u.id}>{u.id === meId ? 'مش ممكن تغيّر حالة حسابك بنفسك.' : 'فيه تحديث شغال، استنى لما يخلص.'}</DisabledReason>}
               </td>

@@ -24,7 +24,7 @@ export function PayPalConnection() {
   });
   return <section className="billing-panel" aria-labelledby="paypal-h">
     <h3 id="paypal-h">رابطات الدفع (PayPal)</h3>
-    <p className="hint">السيستم بيعمل فاتورة PayPal برابط دفع لفاتورة الدولار. لما PayPal يأكد إن الفلوس وصلت، بتظهر «طلب دفعة» في شاشة طلبات الدفع وتأكدها الإدارة بنفسها. مفيش بيانات كارت بتعدي على السيستم.</p>
+    <p className="hint">السيستم بيعمل فاتورة PayPal برابط دفع لفاتورة الدولار. لما PayPal يأكد إن الفلوس وصلت، بتظهر «طلب دفعة» في شاشة طلبات الدفع وتأكدها الإدارة بنفسها. مفيش بيانات بطاقة بتعدي على السيستم.</p>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {d && <dl className="backup-status">
       <dt>الحالة</dt><dd>{d.configured ? (d.enabled ? 'متفعل' : 'متسجل ومش متفعل') : 'مش مربوط'} · {d.mode === 'live' ? 'حقيقي (Live)' : 'تجربة (Sandbox)'}</dd>

@@ -22,6 +22,7 @@ const META: Record<string, { label: string; kind: Kind; hint?: string }> = {
   'subscription.pause_reminder_days_before': { label: 'التنبيه قبل رجوع الإيقاف المؤقت بكام يوم', kind: 'int', hint: 'مهمة للمسؤول عن الأسرة عشان يفكّرها بميعاد الرجوع.' },
   'subscription.retry_key_retention_hours': { label: 'مدة حفظ مفاتيح إعادة المحاولة للاشتراكات (ساعة)', kind: 'int' },
   'crm_sales.reply_sla_minutes': { label: 'أقصى وقت رد على ولي الأمر (دقيقة شغل)', kind: 'int', hint: 'بعده بطاقة الأسرة بيتصعّد بمهمة للمسؤول.' },
+  'finance.payment_terms_days': { label: 'شروط الدفع الافتراضية للفاتورة (يوم)', kind: 'int', hint: 'تاريخ الاستحقاق = تاريخ الفاتورة + الأيام دي. صفر يعني دفع فوري.' },
   'crm_sales.work_start_hour': { label: 'بداية الشغل (ساعة بتوقيت القاهرة)', kind: 'int' },
   'crm_sales.work_end_hour': { label: 'نهاية الشغل (ساعة بتوقيت القاهرة)', kind: 'int' },
   'crm_sales.referral_ask_cooldown_days': { label: 'طلب ترشيح من نفس الأسرة مرة كل كام يوم', kind: 'int' },

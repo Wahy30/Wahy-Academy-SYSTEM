@@ -265,6 +265,10 @@ expect(host.textContent).not.toContain(moneyText(0,'USD'));expect(host.textConte
     const fetch=await start();await choose(0);const due=input('تاريخ الاستحقاق');expect(due.required).toBe(true);expect(due.value).toBe(defaultDueDate());await change(due,'');await click('معاينة الفاتورة');expect(host.textContent).toContain('تاريخ الاستحقاق إجباري');expect(button('حفظ كمسودة')).toBeUndefined();
     await change(due,currentPeriod().end);await change(input('نهاية الفترة (مش شاملة)'),currentPeriod().start);await click('معاينة الفاتورة');expect(host.textContent).toContain('نهاية الفترة لازم تكون بعد البداية');expect(button('حفظ كمسودة')).toBeUndefined();await change(input('نهاية الفترة (مش شاملة)'),'2019-01-01');await click('معاينة الفاتورة');expect(host.textContent).toContain('نهاية الفترة لازم تكون بعد البداية');expect(posts(fetch)).toHaveLength(0);
   });
+  it('defaults the due date to the invoice date plus the payment terms from settings',async()=>{
+    await start(fake({policy:{...capPolicy,payment_terms_days:30}}));await choose(0);
+    expect(input('تاريخ الاستحقاق').value).toBe(defaultDueDate(30));
+  });
   it('warns when the due date is before the period start instead of blocking (Odoo logic)',async()=>{
     const fetch=await start();await choose(0);await change(input('تاريخ الاستحقاق'),'2019-01-01');await click('معاينة الفاتورة');
     expect(host.textContent).toContain('تاريخ الاستحقاق قبل بداية الفترة');expect(host.textContent).not.toContain('تاريخ الاستحقاق لا يسبق');expect(button('حفظ كمسودة')).toBeDefined();

@@ -19,9 +19,9 @@ import { siblingPolicyFrom } from '../../shared/sibling-discount';
 const actorArgs = (ctx: Ctx) => { const p = ctx.auth.principal; if (p.kind !== 'user') throw new ApiError('forbidden', 'ledger administration required'); return [p.userId, p.role]; };
 export async function invoicePolicy(ctx: Ctx) {
   const p = await discountPolicy(readShim(ctx), actorArgs(ctx));
-  const c = await readConfigs(ctx.db, ['finance.sibling_discount_mode', 'finance.sibling_discount_bps', 'finance.sibling_discount_fixed_usd', 'finance.sibling_discount_fixed_egp', 'finance.sibling_discount_scope']);
+  const c = await readConfigs(ctx.db, ['finance.sibling_discount_mode', 'finance.sibling_discount_bps', 'finance.sibling_discount_fixed_usd', 'finance.sibling_discount_fixed_egp', 'finance.sibling_discount_scope', 'finance.payment_terms_days']);
   const sibling = siblingPolicyFrom({ mode: c['finance.sibling_discount_mode'], bps: c['finance.sibling_discount_bps'], usd: c['finance.sibling_discount_fixed_usd'], egp: c['finance.sibling_discount_fixed_egp'], scope: c['finance.sibling_discount_scope'] });
-  return { actor_role: p.actor_role, cap_bps: p.cap_bps, standard_cap_bps: p.standard_cap_bps, sibling };
+  return { actor_role: p.actor_role, cap_bps: p.cap_bps, standard_cap_bps: p.standard_cap_bps, sibling, payment_terms_days: c['finance.payment_terms_days'] };
 }
 /** Scoped missing = 404 without revealing whether a non-live family's draft exists. */
 async function liveDraft(ctx: Ctx, id: string): Promise<DraftRow> {

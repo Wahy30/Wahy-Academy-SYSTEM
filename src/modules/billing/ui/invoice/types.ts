@@ -1,7 +1,7 @@
 import type { Currency } from '../../../../contracts/types';
 import type { SiblingPolicy } from '../../../../shared/sibling-discount';
 export type Discount={mode:'amount'|'bps';value:number};
-export type Policy={actor_role:'owner'|'admin';cap_bps:number;standard_cap_bps:number;sibling?:SiblingPolicy};
+export type Policy={actor_role:'owner'|'admin';cap_bps:number;standard_cap_bps:number;sibling?:SiblingPolicy;payment_terms_days?:number}; // شروط الدفع من الإعدادات: الاستحقاق = تاريخ الفاتورة + الأيام
 export type Reason='correction'|'duplicate'|'service_cancelled'|'other';
 export type LineInput={subscription_id:string;currency:Currency;amount:number;discount:Discount};
 export type DraftInput={family_id:string;period_start:string;period_end:string;due_date:string;currency:Currency;discount:Discount;lines:LineInput[]};

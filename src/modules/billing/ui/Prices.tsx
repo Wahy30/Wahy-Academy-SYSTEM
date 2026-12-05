@@ -65,7 +65,7 @@ function AddPrice({ me, data, busy, onSave }: { me: Me; data: PricesData; busy: 
   const minor = parseMinor(amount), valid = !!pkg && minor !== null && from >= data.today;
   // B8-08: أول شرط ناقص بس.
   const reason = !pkg ? 'اختار الباقة.' : minor === null ? 'اكتب مبلغ صحيح أكبر من صفر.'
-    : from < data.today ? (me.user.role === 'owner' ? 'تاريخ بداية السعر لازم يكون النهارده أو بعده. السعر مش بينسحب لتاريخ فات من الشاشة دي.' : 'تاريخ بداية السعر لازم يكون النهارده أو بعده. لو السعر لازم ينسحب لتاريخ فات، كلّم المالك.')
+    : from < data.today ? (me.user.role === 'owner' ? 'تاريخ بداية السعر لازم يكون النهارده أو بعده. لو السعر لازم ينسحب لتاريخ فات، كلّم المالك.' : 'تاريخ بداية السعر لازم يكون النهارده أو بعده. لو السعر لازم ينسحب لتاريخ فات، كلّم المالك.')
     : null;
   return <form noValidate className="billing-form billing-panel" onSubmit={(e) => { e.preventDefault(); if (valid) onSave({ package_id: pkg, currency, amount: minor!, effective_from: from }); }}>
     <fieldset><legend>سعر جديد</legend><div className="billing-fields">

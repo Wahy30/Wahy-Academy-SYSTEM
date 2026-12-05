@@ -170,6 +170,12 @@ describe('billing screen pilot',()=>{
     await act(async()=>{setValue.call(search,'inv-Q69G5FAX');search.dispatchEvent(new Event('input',{bubbles:true}));});await act(async()=>{});
     expect(fetch.mock.calls.map(c=>String(c[0])).some(u=>u.includes('reference=INV-Q69G5FAX'))).toBe(true);
     expect(panel.querySelector('.wahy-odoo-range')?.textContent).toBe('1-1 من 1');
+    // قايمة الفلاتر تتقفل بعد ما يختار فلتر (طلب أحمد 5 ديسمبر) — في الكومبوننت المشترك نفسه
+    const menu = panel.querySelector('details.control-panel-filter-menu') as HTMLDetailsElement;
+    menu.open = true;
+    const all = [...panel.querySelectorAll('.wahy-odoo-filter-chip')].find(b => b.textContent === 'الكل') as HTMLButtonElement;
+    await act(async () => all.click());
+    expect(menu.open).toBe(false);
   });
   it('shows historical allocation gap without calling a fictional endpoint',async()=>{const fetch=vi.fn(async(url:string)=>url.includes('/billing/invoice-drafts')?response({rows:[]}):response({rows:url.includes('/billing/payments')?[{id:payment,family_id:family,kind:'payment',amount:4800,currency:'USD',paid_at:'2026-11-12T12:00:00.000Z'}]:[invoice],next_cursor:null}));vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<Billing me={owner}/>));const click=async(label:string)=>{const b=Array.from(host.querySelectorAll('button')).find(b=>b.textContent===label);expect(b).toBeDefined();await act(async()=>b!.click());};await act(async()=>root.render(<Billing me={owner} initialTab="payments"/>));await act(async()=>{});await click('عرض التخصيص');expect(host.textContent).toContain('تفاصيل تخصيص الدفعات السابقة');expect(fetch.mock.calls.filter(c=>!String(c[0]).includes('/billing/invoice-drafts'))).toHaveLength(2);});
   it('forbids self-decision and sales decision before fetching',async()=>{const row:PaymentRequest={id,family_id:family,amount:4800,currency:'USD',paid_at:'2026-11-12T12:00:00.000Z',status:'pending',created_by:'user:'+owner.user.id,reason_code:null,confirmed_payment_id:null,allocations:[{invoice_id:id,amount:4800}]};const fetch=vi.fn();vi.stubGlobal('fetch',fetch);await expect(decide(owner,row,'confirm',{},new AbortController().signal)).rejects.toMatchObject({status:403});await expect(decide(sales,row,'reject',{reason_code:'other'},new AbortController().signal)).rejects.toMatchObject({status:403});expect(fetch).not.toHaveBeenCalled();});

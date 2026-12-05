@@ -50,6 +50,13 @@
   font-size: .875rem;
 }
 .wahy-odoo-panel .wahy-odoo-search:has(> label + details) input[type=search] { border-start-end-radius: 0; border-end-end-radius: 0; }
+/* طلب أحمد 5 ديسمبر: مفيش حلقة خضرا حوالين خانة البحث — إطار محايد رفيع بدلها. */
+.wahy-odoo-panel .wahy-odoo-search input[type=search]:focus,
+.wahy-odoo-panel .wahy-odoo-search input[type=search]:focus-visible {
+  outline: 1px solid var(--border-strong);
+  outline-offset: 0;
+  box-shadow: none;
+}
 .wahy-odoo-panel :is(.control-panel-filter-menu, .wahy-odoo-dropdown) > summary {
   display: flex;
   align-items: center;

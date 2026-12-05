@@ -167,10 +167,11 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
   useToolbar({
     variant: 'odoo',
     onFocusResults: () => results.current?.focus(),
-    actions: (canRecord(me) || (canRequestPayment && onRequestPayment)) ? <>
+    actions: <>
       {canRecord(me) && <button type="button" className="primary-action" onClick={onNewPayment}>{text.recordPayment}</button>}
       {canRequestPayment && onRequestPayment && <button type="button" className="billing-secondary" onClick={onRequestPayment}>{text.requestPayment}</button>}
-    </> : undefined,
+      <button type="button" className="billing-secondary" onClick={invoicePage.reload}>{text.refreshList}</button>
+    </>,
     search: { label: text.invoiceSearch, value: search, onChange: updateSearch, placeholder: text.invoicePlaceholder },
     facets,
     export: {
@@ -184,7 +185,6 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
     filters: <>
       {QUICK.filter(([key]) => key !== 'draft' || canRecord(me)).map(([key, label]) =>
         <button type="button" key={key} className="secondary wahy-odoo-filter-chip" aria-pressed={status === key} onClick={() => updateStatus(key)}>{label}</button>)}
-      <button type="button" className="link" onClick={invoicePage.reload}>{text.refresh}</button>
     </>,
     grouping: {
       value: groupBy,

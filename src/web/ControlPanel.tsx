@@ -16,6 +16,7 @@ export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
   const [slots, setSlots] = useState<OdooSlots>();
   const [failed, setFailed] = useState(false);
   const host = useRef<HTMLDivElement>(null);
+  const filterMenu = useRef<HTMLDetailsElement>(null);
   const instance = useRef<ReturnType<typeof mountControlPanel> | null>(null);
   const state = useRef(cfg);
   state.current = cfg;
@@ -56,9 +57,12 @@ export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
   </div></>;
   const search = <>
     {cfg.search && <SearchInput {...cfg.search} />}
-    {(cfg.filters || cfg.grouping) && <details className="control-panel-filter-menu">
+    {(cfg.filters || cfg.grouping) && <details className="control-panel-filter-menu" ref={filterMenu}>
       <summary aria-label={text.filterMenu}><Icon name="funnel" size={16} />{text.filters}</summary>
-      <div className="control-panel-filter-options">
+      {/* طلب أحمد 5 ديسمبر: القايمة تتقفل بعد ما يختار فلتر، ويتفتحها تاني لو عايز يختار غيره. */}
+      <div className="control-panel-filter-options" onClick={event => {
+        if ((event.target as HTMLElement).closest('button')) filterMenu.current?.removeAttribute('open');
+      }}>
         {cfg.filters && <div className="wahy-odoo-filter-buttons">{cfg.filters}</div>}
         {cfg.grouping && <label>{text.grouping}<select value={cfg.grouping.value}
           onChange={event => cfg.grouping?.onChange(event.target.value)}>

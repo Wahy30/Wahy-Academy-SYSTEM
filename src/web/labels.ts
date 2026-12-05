@@ -109,6 +109,7 @@ export const controlPanelLabels = {
   exportVisible: 'تصدير الصفحة الظاهرة CSV',
   exportEmpty: 'مفيش صفوف ظاهرة للتصدير بالفلاتر الحالية.',
   refresh: 'تحديث',
+  refreshList: 'تحديث القائمة',
   invoiceSearch: 'بحث برقم الفاتورة',
   invoicePlaceholder: 'ابحث برقم الفاتورة…',
   recordPayment: 'تسجيل دفعة',

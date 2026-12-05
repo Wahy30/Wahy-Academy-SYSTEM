@@ -1,12 +1,13 @@
-import { createContext, Fragment, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { createContext, Fragment, lazy, Suspense, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { canOpenPage, type Page } from '../access';
 import type { Me } from '../api';
 import type { PageArgs } from '../hash-route';
 import { pageLabel } from '../Navigation';
-import { Icon } from '../icons';
 import { DisabledReason, reasonAttrs } from '../disabled-reason';
 import { sectionForRoute } from './sections';
 import { pageRange } from '../list/page-size';
+import { controlPanelLabels as text } from '../labels';
+const OdooControlPanel = lazy(() => import('../ControlPanel'));
 
 // «شريط التحكم» — مكوّن واحد في الكور: المسار + صف الأزرار + البحث + فلاتر/تجميع حسب/المفضلة + الندّافة.
 // كل قسم بيعلن محتواه فقط؛ مفيش قسم بيكتب نسخة من الشريط عنده.
@@ -18,12 +19,13 @@ export type Facet = { id: string; label: string; value?: string; onRemove: () =>
 /** تصدير CSV: بيصدّر الصفوف الظاهرة بعد الفلاتر، ومفيش تصدير من غير سبب واضح لو مش متاح. */
 export type ExportInfo = { label?: string; onExport: () => void; reason?: string | null };
 export type PanelConfig = {
+  variant?: 'odoo';
+  onFocusResults?: () => void;
   record?: Crumb;
   actions?: ReactNode;
   search?: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; numeric?: boolean };
   filters?: ReactNode;
   grouping?: { value: string; options: { value: string; label: string }[]; onChange: (v: string) => void };
-  favorites?: { reason: string; onSave?: () => void };
   facets?: Facet[];
   export?: ExportInfo;
   pager?: PagerInfo;
@@ -42,21 +44,21 @@ export function useToolbar(cfg: PanelConfig, key: string) {
 }
 
 export function PanelHost({ page, args, onNavigate, me, children }: { page: Page; args: PageArgs; onNavigate: (p: Page, a?: PageArgs) => void; me?: Me; children: ReactNode }) {
-  const [cfg, setCfg] = useState<PanelConfig | null>(null);
-  const [store] = useState<Store>(() => ({ set: setCfg })); // مرجع ثابت: لو اتغير كل رندر هيحصل حلقة تحديث
   const route = page + ':' + JSON.stringify(args);
-  useEffect(() => { setCfg(null); }, [route]); // صفحة جديدة = شريط جديد (مفيش شريط صفحة قديمة)
+  const [registration, setRegistration] = useState<{ route: string; cfg: PanelConfig | null }>();
+  const store = useMemo<Store>(() => ({ set: cfg => setRegistration({ route, cfg }) }), [route]);
+  const cfg = registration?.route === route ? registration.cfg : null;
   // ارتفاع شريط التحكم الثابت: رأس الجدول الثابت والـscroll-padding بيقفوا تحته بالظبط (بيتغير لو الشريط لفّ سطر).
-  const panel = useRef<HTMLElement>(null);
+  const [panel, setPanel] = useState<HTMLElement | null>(null);
   useEffect(() => {
-    const el = panel.current; if (!el || typeof ResizeObserver === 'undefined') return;
+    const el = panel; if (!el || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => document.documentElement.style.setProperty('--cp-h', el.offsetHeight + 'px'));
     ro.observe(el); return () => ro.disconnect();
-  }, []);
+  }, [panel]);
   // صفحة الأقسام مالهاش شريط كنترول بانل خالص (طلب أحمد 4 ديسمبر)
   if (page === 'launcher') return <PanelCtx.Provider value={store}>{children}</PanelCtx.Provider>;
   return <PanelCtx.Provider value={store}>
-    <ControlPanel innerRef={panel} page={page} args={args} cfg={cfg} onNavigate={onNavigate} me={me} />
+    <ControlPanel innerRef={setPanel} page={page} args={args} cfg={cfg} onNavigate={onNavigate} me={me} />
     {children}
   </PanelCtx.Provider>;
 }
@@ -64,7 +66,7 @@ export function PanelHost({ page, args, onNavigate, me, children }: { page: Page
 // «من-إلى من الإجمالي»؛ لو الـAPI لسه ما بيرجّعش الإجمالي بنعرض «من-إلى» بس بدل علامة استفهام.
 const range = (p: PagerInfo) => pageRange(p.from, p.to, p.total);
 
-export function ControlPanel({ page, args, cfg, onNavigate, innerRef, me }: { page: Page; args: PageArgs; cfg: PanelConfig | null; onNavigate: (p: Page, a?: PageArgs) => void; innerRef?: RefObject<HTMLElement | null>; me?: Me }) {
+export function ControlPanel({ page, args, cfg, onNavigate, innerRef, me }: { page: Page; args: PageArgs; cfg: PanelConfig | null; onNavigate: (p: Page, a?: PageArgs) => void; innerRef?: Ref<HTMLElement>; me?: Me }) {
   const section = sectionForRoute(page, args);
   // المسار بيعرض بس الصفحات اللي الحساب ده يقدر يفتحها (طلب مراجعة 4 ديسمبر) — مفيش لينك بيوصل لصفحة غير مصرح بها
   const allowed = (p?: Page) => !me || !p || canOpenPage(me, p);
@@ -73,14 +75,17 @@ export function ControlPanel({ page, args, cfg, onNavigate, innerRef, me }: { pa
     { label: pageLabel(page), page, args },
     ...(cfg?.record ? [cfg.record] : []),
   ];
-  const favReason = cfg?.favorites?.reason ?? null;
-  return <section className="control-panel" aria-label="شريط التحكم" ref={innerRef}>
-    <div className="cp-top">
-      <nav className="cp-crumbs" aria-label="مسار التنقل">
+  const breadcrumbs = <nav className="cp-crumbs" aria-label={text.breadcrumbs}>
         {crumbs.map((c, i) => i === crumbs.length - 1
           ? <span className="topbar-title" key={'c' + i} aria-current="page"><strong>{c.label}</strong></span>
           : <Fragment key={'c' + i}><button type="button" className="cp-crumb" onClick={() => c.page && onNavigate(c.page, c.args)}>{c.label}</button><span className="cp-sep" aria-hidden="true">›</span></Fragment>)}
-      </nav>
+      </nav>;
+  if (cfg?.variant === 'odoo') return <Suspense fallback={null}>
+    <OdooControlPanel cfg={cfg} breadcrumbs={breadcrumbs} innerRef={innerRef} />
+  </Suspense>;
+  return <section className="control-panel" aria-label="شريط التحكم" ref={innerRef}>
+    <div className="cp-top">
+      {breadcrumbs}
       {cfg?.search
         ? <label className="cp-search"><span className="cp-search-label">{cfg.search.label}</span><input type="search" value={cfg.search.value} placeholder={cfg.search.placeholder} inputMode={cfg.search.numeric ? 'numeric' : undefined} onChange={e => cfg.search!.onChange(e.target.value)} /></label>
         : <span className="cp-search-empty" aria-hidden="true" />}
@@ -97,7 +102,6 @@ export function ControlPanel({ page, args, cfg, onNavigate, innerRef, me }: { pa
       <div className="cp-controls">
         {cfg?.filters && <details className="cp-pop"><summary>فلاتر</summary><div className="cp-pop-body">{cfg.filters}</div></details>}
         {cfg?.grouping && <label className="cp-grouping"><span>تجميع حسب</span><select value={cfg.grouping.value} onChange={e => cfg.grouping!.onChange(e.target.value)}>{cfg.grouping.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>}
-        {cfg?.favorites?.onSave && <button type="button" className="cp-btn" {...reasonAttrs(favReason, 'cp-fav-reason')} onClick={() => cfg.favorites!.onSave!()}><Icon name="tag" size={16} />المفضلة</button>}
         {cfg?.export && <button type="button" className="cp-btn" disabled={!!cfg.export.reason} {...reasonAttrs(cfg.export.reason ?? null, 'cp-export-reason')} onClick={() => { if (!cfg.export!.reason) cfg.export!.onExport(); }}>{cfg.export.label ?? 'تصدير الصفحة الظاهرة CSV'}</button>}
         {cfg?.export?.reason && <DisabledReason id="cp-export-reason">{cfg.export.reason}</DisabledReason>}
       </div>

@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 // رأس ثابت، checkbox أول عمود، أعمدة قابلة للترتيب، وكانبان بنفس البيانات على الشاشات الضيقة.
 export type SortState = { key: string; dir: 'asc' | 'desc' };
 export type ListColumn<T> = { key: string; label: string; render: (row: T) => ReactNode; sortable?: boolean; width?: string; align?: 'start' | 'end' };
-export type KanbanCard = { title: string; date?: string; amount?: string; badge?: ReactNode; sub?: string };
+export type KanbanCard = { title: string; date?: string; amount?: string; badge?: ReactNode; sub?: string; actions?: ReactNode };
 export type ListViewProps<T> = {
   label: string;
   rows: T[];
@@ -68,7 +68,7 @@ export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, 
         return <div role="listitem" key={rowKey(row)} className="lv-card" tabIndex={onOpen ? 0 : undefined} onClick={onOpen ? () => onOpen(row) : undefined} onKeyDown={onOpen ? e => { if (e.key === 'Enter') onOpen(row); } : undefined}>
           <div className="lv-card-top"><strong>{card.title}</strong>{card.date && <span className="lv-card-date">{card.date}</span>}</div>
           {card.amount && <div className="lv-card-amount">{card.amount}</div>}
-          <div className="lv-card-bottom">{card.badge}{card.sub && <span className="lv-card-sub">{card.sub}</span>}</div>
+          <div className="lv-card-bottom">{card.badge}{card.sub && <span className="lv-card-sub">{card.sub}</span>}{card.actions}</div>
         </div>;
       })())}
     </div>;

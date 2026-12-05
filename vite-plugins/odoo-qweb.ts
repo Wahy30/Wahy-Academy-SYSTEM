@@ -45,7 +45,7 @@ export function odooQweb(): Plugin {
         }
         return { code: `import { register as __owlRegister } from '@odoo/inline';\n` + out, map: null };
       }
-      if (!id.endsWith('.xml') || !id.includes('/src/odoo-ported/')) return null;
+      if (!id.endsWith('.xml') || !['/src/odoo-ported/', '/src/web/odoo-control-panel/'].some(root => id.includes(root))) return null;
       const xmlText: string = require('node:fs').readFileSync(id, 'utf8');
       const doc: any = new jsdom.JSDOM(xmlText, { contentType: 'text/xml' }).window.document;
       const entries: string[] = [];
@@ -58,4 +58,3 @@ export function odooQweb(): Plugin {
     },
   };
 }
-

@@ -1,3 +1,5 @@
+import { controlPanelLabels } from '../labels';
+
 // حجم الصفحة في القوائم: رقم واحد لكل شاشة، ومن مكان واحد.
 // مواصفة أودو 14 (§5): أودو نفسه مبيقدمش إعداد «عدد السجلات في الصفحة» للمستخدم — الحجم سمة ثابتة على الشاشة (80 هناك).
 // عندنا 25 على الموبايل عشان الصف يفضل مقروء، و80 على الديسكتوب. اللي بيقرأ الرقم ده لازم يكون هو اللي بيبنيه
@@ -13,5 +15,5 @@ export function listPageSize(): number {
 
 /** «من-إلى من الإجمالي» — لو الإجمالي مش متاح بعد بنعرض المدى بس بدل علامة استفهام. */
 export function pageRange(from: number, to: number, total?: number): string {
-  return total === undefined ? `${from}-${to}` : `${from}-${to} من ${total}`;
+  return total === undefined ? `${from}-${to}` : controlPanelLabels.rangeWithTotal(from, to, total);
 }

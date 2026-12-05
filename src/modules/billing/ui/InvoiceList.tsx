@@ -1,15 +1,16 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Me } from '../../../web/api';
 import { EmptyState, ErrorState, LoadingState } from '../../../web/components';
 import { formatDate } from '../../../web/format';
 import { useResource } from '../../../web/useResource';
 import { ListView, useDefaultView, type ListColumn, type SortState } from '../../../web/list/ListView';
-import { useToolbar } from '../../../web/shell/ControlPanel';
-import { billingGaps, canRecord, canReturn, invoiceDrafts, invoices, type DraftRow, type Invoice, type InvoiceStatus } from './client';
+import { useToolbar, type Facet } from '../../../web/shell/ControlPanel';
+import { controlPanelLabels as text } from '../../../web/labels';
+import { normalizeDigits } from '../../../shared/search';
+import { billingGaps, canRecord, canReturn, invoiceDrafts, invoices, validInvoiceReference, type DraftRow, type Invoice, type InvoiceStatus } from './client';
 import { listPageSize } from '../../../web/list/page-size';
 import { exportRowsFor, nameStateLabel } from './export-rows';
 import { csvFilename, downloadCsv, toCsv } from '../../../web/list/csv';
-import type { Facet } from '../../../web/shell/ControlPanel';
 import { moneyText } from './money';
 import { Badge, Money, ReturnedVoidNote, SettlementBadge, UnavailableInline, noInvoiceReference } from './parts';
 
@@ -17,17 +18,11 @@ import { Badge, Money, ReturnedVoidNote, SettlementBadge, UnavailableInline, noI
 // والليست كثيفة زي أودو (صف 31-34px، checkbox أول عمود، أعمدة قابلة للترتيب، 80 صف للصفحة، وكانبان على الموبايل).
 type Row = { kind: 'invoice'; inv: Invoice } | { kind: 'draft'; draft: DraftRow };
 const rowId = (r: Row) => r.kind === 'invoice' ? r.inv.id : r.draft.id;
-const isRef = (v: string) => /^(INV-[A-Za-z0-9]{8}|INV\/\d{4}\/\d{5})$/.test(v);
-const QUICK: { key: InvoiceStatus | 'draft' | 'review' | ''; label: string }[] = [
-  { key: '', label: 'الكل' },
-  { key: 'open', label: 'غير مسددة' },
-  { key: 'partial', label: 'مسددة جزئيًا' },
-  { key: 'paid', label: 'مسددة' },
-  { key: 'draft', label: 'مسودات' },
-  { key: 'void', label: 'ملغاة' },
-  // فلتر «مراجعة مطلوبة» (QA المحاسب 5 ديسمبر): الفواتير الصادرة اللي لسه ما اتقالتلهاش «تمت المراجعة» — الفلترة على السيرفر.
-  { key: 'review', label: 'مراجعة مطلوبة' },
-];
+const QUICK = Object.entries(text.invoiceFilters) as [keyof typeof text.invoiceFilters, string][];
+function subscribePageSize(notify: () => void) {
+  window.addEventListener('resize', notify);
+  return () => window.removeEventListener('resize', notify);
+}
 
 export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, onRecordPayment, onNewPayment, onReturnToDraft, onRequestPayment, canRequestPayment }: {
   me: Me; revision: number;
@@ -41,7 +36,7 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
   canRequestPayment?: boolean;
 }) {
   const [status, setStatus] = useState<InvoiceStatus | 'draft' | 'review' | ''>('');
-  const [cursors, setCursors] = useState<string[]>([]);
+  const [cursors, setCursors] = useState<{ id: string; offset: number }[]>([]);
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<SortState | null>({ key: 'due_date', dir: 'desc' });
   const [groupBy, setGroupBy] = useState('');
@@ -50,11 +45,25 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
   const defaultView = useDefaultView();
   const [viewOverride, setViewOverride] = useState<'list' | 'kanban' | null>(null);
   const view = viewOverride ?? defaultView;
-  const typed = search.trim();
-  const reference = isRef(typed) ? typed : undefined;
+  const pageSize = useSyncExternalStore(subscribePageSize, listPageSize, listPageSize);
+  const results = useRef<HTMLDivElement>(null);
+  const typed = normalizeDigits(search.trim()).replace(/^inv(?=[/-])/i, 'INV');
+  const reference = validInvoiceReference(typed) ? typed : undefined;
+  const updateSearch = (value: string) => {
+    setSearch(value);
+    setCursors([]);
+    setSelected([]);
+    setDraftPage(0);
+  };
+  const updateStatus = (value: typeof status) => {
+    setStatus(value);
+    setCursors([]);
+    setSelected([]);
+    setDraftPage(0);
+  };
   // البحث بيمشي على السيرفر (q) — نفس مسار الفلاتر، فالعدّاد والندّافة بيتقاسوا عليه.
   const serverSearch = typed && !reference ? typed : undefined;
-  const invoicePage = useResource(JSON.stringify([cursors, revision, status, reference ?? null, serverSearch ?? null]), s => invoices(me, s, cursors.at(-1), undefined, status && status !== 'draft' && status !== 'review' ? status : undefined, reference, status === 'review' ? 'required' : undefined, serverSearch));
+  const invoicePage = useResource(status === 'draft' ? null : JSON.stringify([pageSize, cursors, revision, status, reference ?? null, serverSearch ?? null]), s => invoices(me, s, cursors.at(-1)?.id, undefined, status && status !== 'draft' && status !== 'review' ? status : undefined, reference, status === 'review' ? 'required' : undefined, serverSearch));
   const draftsRes = useResource(canRecord(me) ? JSON.stringify(['drafts', revision]) : null, s => invoiceDrafts(me, s));
 
   const page = invoicePage.resource.status === 'ready' ? invoicePage.resource.data : null;
@@ -63,11 +72,11 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
   // المسودات بتظهر في أول صفحة بس، ومع فلتر «مسودات» أو «الكل»
   const draftRows = cursors.length === 0 && (!status || status === 'draft') && draftsRes.resource.status === 'ready' ? draftsRes.resource.data : [];
   // المسودات مش في طلب السيرفر، فبحثها محلي؛ الفواتير بتيجي مفلترة من السيرفر.
-  const partial = typed && !reference ? (r: Row) => (r.kind === 'invoice' ? true : (r.draft.reference ?? '').includes(typed)) : null;
-  // قرار المنسق 5 ديسمبر: المسودات بلوك لوحدها فوق جدول الفواتير بعدّادها، والجدول فيه الفواتير بس
-  // عشان عدّاد الصفحة (1-80/159) يطابق عدد الصفوف الظاهرة.
-  const draftList: Row[] = draftRows.map(draft => ({ kind: 'draft' as const, draft })).filter(r => !partial || partial(r));
-  const rows: Row[] = invoicesRows.map(inv => ({ kind: 'invoice' as const, inv })).filter(r => !partial || partial(r));
+  // Drafts have their own page and never count toward the issued invoice total.
+  const draftList: Row[] = draftRows.filter(draft => !typed || (reference
+    ? draft.reference === reference : (draft.reference ?? '').includes(typed)))
+    .map(draft => ({ kind: 'draft', draft }));
+  const rows: Row[] = invoicesRows.map(inv => ({ kind: 'invoice', inv }));
 
   const value = (r: Row) => r.kind === 'invoice' ? {
     family: name(r.inv.family_id, r.inv.family_name, r.inv.family_name_state),
@@ -98,6 +107,11 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
     });
   }, [rows, sort]);
 
+  const returnAction = (row: Row) => row.kind === 'invoice' && canReturn(me) && row.inv.status !== 'void'
+    ? <button type="button" className="link billing-return-to-draft"
+      onClick={event => { event.stopPropagation(); onReturnToDraft(row.inv.id); }}
+      onKeyDown={event => event.stopPropagation()}>{text.returnToDraft}</button>
+    : null;
   const columns: ListColumn<Row>[] = [
     { key: 'family', label: 'الأسرة / الفاتورة', sortable: true, render: r => {
       const v = value(r);
@@ -110,6 +124,7 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
           ? (v.reference !== 'مسودة' ? <button type="button" className="link billing-invoice-link" onClick={() => onEditDraft(r.draft.family_id, r.draft.id)}><bdi dir="ltr">{v.reference}</bdi></button> : null)
           : <button type="button" className="link billing-invoice-link" onClick={() => onOpenInvoice(r.inv.id)}>فاتورة <bdi dir="ltr">{v.reference}</bdi></button>}
         {r.kind === 'draft' ? (r.draft.returned && <span className="billing-note"> · رجعت لمسودة</span>) : <ReturnedVoidNote row={r.inv}/>}
+        {returnAction(r)}
       </div>;
     } },
     { key: 'total', label: 'قيمة الفاتورة', align: 'end', sortable: true, render: r => { const v = value(r); return <Money amount={v.total} currency={v.currency}/>; } },
@@ -123,17 +138,17 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
   ];
 
   // الشرائح: الفلاتر النشطة ظاهرة في الشريط، و× بيشيل الفلتر ده بس.
-  const statusLabel = QUICK.find(q => q.key === status)?.label;
+  const statusLabel = text.invoiceFilters[status];
   const facets: Facet[] = [
-    ...(status && statusLabel ? [{ id: 'status', label: 'حالة السداد', value: statusLabel, onRemove: () => { setStatus(''); setCursors([]); setSelected([]); } }] : []),
-    ...(typed ? [{ id: 'search', label: 'بحث', value: typed, onRemove: () => setSearch('') }] : []),
+    ...(status && statusLabel ? [{ id: 'status', label: text.settlementStatus, value: statusLabel, onRemove: () => updateStatus('') }] : []),
+    ...(typed ? [{ id: 'search', label: text.search, value: typed, onRemove: () => updateSearch('') }] : []),
   ];
   const csvColumns = [
     { key: 'family', label: 'الأسرة', value: (r: Row) => value(r).family },
     { key: 'reference', label: 'رقم الفاتورة', value: (r: Row) => value(r).reference },
     { key: 'total', label: 'قيمة الفاتورة', value: (r: Row) => moneyText(value(r).total, value(r).currency) },
     { key: 'due', label: 'الاستحقاق', value: (r: Row) => formatDate(value(r).due, 'مش محدد') },
-    { key: 'status', label: 'حالة السداد', value: (r: Row) => r.kind === 'draft' ? 'مسودة' : (QUICK.find(q => q.key === r.inv.status)?.label ?? r.inv.status) },
+    { key: 'status', label: 'حالة السداد', value: (r: Row) => r.kind === 'draft' ? 'مسودة' : (text.invoiceFilters[r.inv.status]) },
     // حالة الاسم في الملف بس — مش عمود في الجدول (قرار المنسق 5 ديسمبر).
     { key: 'name_state', label: 'حالة الاسم', value: (r: Row) => r.kind === 'draft' ? 'مسودة' : nameStateLabel(r.inv.family_name_state) },
     { key: 'remaining', label: 'المتبقي', value: (r: Row) => { if (r.kind === 'draft') return 'لسه ما اتحسبش'; const rem = billingGaps.remaining(r.inv); return rem === null ? 'مش متاح' : moneyText(rem, r.inv.currency); } },
@@ -141,57 +156,66 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
 
   const total = page?.total;
   // حجم واحد للصفحة على الشاشة (موبايل 25 / ديسكتوب 80) — الفواتير والمسودات بنفس الرقم.
-  const pageSize = listPageSize();
   // المسودات بتترقّم بنفس الحجم بدل ما تتفتح كلها مرة واحدة (كانت بتطلع 1-80 جنب 1-25 في نفس الشاشة).
   const draftPages = Math.max(1, Math.ceil(draftList.length / pageSize));
   const draftIndex = Math.min(draftPage, draftPages - 1);
   const draftWindow = draftList.slice(draftIndex * pageSize, draftIndex * pageSize + pageSize);
   const exportRows: Row[] = exportRowsFor(status, sorted, draftWindow);
-  const from = cursors.length * pageSize + 1;
-  const to = invoicesRows.length ? cursors.length * pageSize + invoicesRows.length : from;
+  const offset = cursors.at(-1)?.offset ?? 0;
+  const from = invoicesRows.length ? offset + 1 : 0;
+  const to = invoicesRows.length ? offset + invoicesRows.length : 0;
   useToolbar({
+    variant: 'odoo',
+    onFocusResults: () => results.current?.focus(),
     actions: (canRecord(me) || (canRequestPayment && onRequestPayment)) ? <>
-      {canRecord(me) && <button type="button" className="primary-action" onClick={onNewPayment}>تسجيل دفعة</button>}
-      {canRequestPayment && onRequestPayment && <button type="button" className="billing-secondary" onClick={onRequestPayment}>طلب تسجيل دفعة دفعة</button>}
+      {canRecord(me) && <button type="button" className="primary-action" onClick={onNewPayment}>{text.recordPayment}</button>}
+      {canRequestPayment && onRequestPayment && <button type="button" className="billing-secondary" onClick={onRequestPayment}>{text.requestPayment}</button>}
     </> : undefined,
-    search: { label: 'بحث برقم الفاتورة', value: search, onChange: setSearch, placeholder: 'INV-…' },
+    search: { label: text.invoiceSearch, value: search, onChange: updateSearch, placeholder: text.invoicePlaceholder },
     facets,
     export: {
       // لحد ما endpoint التصدير الكامل يتبني (بيلد ج)، النص بيقول إنه بيصدّر الظاهر بس — محدش يفتكره بيصدّر الكل.
-      label: 'تصدير الصفحة الظاهرة CSV',
+      label: text.exportVisible,
       // التصدير بياخد نفس الصفوف اللي على الشاشة بعد الفلاتر: جدول الفواتير، أو صفحة المسودات لو الفلتر «مسودات».
       // مش الاتنين مع بعض — ده اللي طلّع 160 صف بدل 80 (عيب QA 5 ديسمبر).
-      reason: exportRows.length ? null : 'مفيش صفوف ظاهرة للتصدير بالفلاتر الحالية.',
+      reason: exportRows.length ? null : text.exportEmpty,
       onExport: () => downloadCsv(csvFilename('invoices'), toCsv(csvColumns, exportRows)),
     },
     filters: <>
-      {QUICK.filter(q => q.key !== 'draft' || canRecord(me)).map(q => <button type="button" key={q.key} className="cp-chip" aria-pressed={status === q.key} onClick={() => { setStatus(q.key); setCursors([]); setSelected([]); }}>{q.label}</button>)}
-      <button type="button" className="link" onClick={invoicePage.reload}>تحديث</button>
+      {QUICK.filter(([key]) => key !== 'draft' || canRecord(me)).map(([key, label]) =>
+        <button type="button" key={key} className="secondary wahy-odoo-filter-chip" aria-pressed={status === key} onClick={() => updateStatus(key)}>{label}</button>)}
+      <button type="button" className="link" onClick={invoicePage.reload}>{text.refresh}</button>
     </>,
     grouping: {
       value: groupBy,
-      options: [{ value: '', label: 'بدون تجميع' }, { value: 'status', label: 'حالة السداد' }, { value: 'currency', label: 'العملة' }],
+      options: [{ value: '', label: text.noGrouping }, { value: 'status', label: text.settlementStatus }, { value: 'currency', label: text.currency }],
       onChange: setGroupBy,
     },
     view: { mode: view === 'kanban' ? 'cards' : 'rows', onChange: m => setViewOverride(m === 'cards' ? 'kanban' : 'list') },
-    pager: {
+    pager: status !== 'draft' && page ? {
       from, to, total,
-      note: draftList.length ? draftList.length.toLocaleString('ar-EG-u-nu-latn') + ' مسودة في بلوك المسودات فوق' : undefined,
+      note: draftList.length ? text.draftsNote(draftList.length) : undefined,
       canPrev: cursors.length > 0, canNext: !!page?.next_cursor,
-      prevReason: cursors.length ? null : 'دي أول صفحة.',
-      nextReason: page?.next_cursor ? null : 'مفيش صفحة تالية.',
+      prevReason: cursors.length ? null : text.firstPage,
+      nextReason: page?.next_cursor ? null : text.lastPage,
       onPrev: () => { setCursors(c => c.slice(0, -1)); setSelected([]); },
-      onNext: () => { const n = page?.next_cursor; if (n) { setCursors(c => [...c, n]); setSelected([]); } },
-    },
-  }, JSON.stringify([cursors.length, revision, status, reference ?? null, groupBy, sort, view, rows.length, total ?? null, page?.next_cursor ?? null, selected.length, draftIndex, draftWindow.length]));
+      onNext: () => { const n = page?.next_cursor; if (n) { setCursors(c => [...c, { id: n, offset: to }]); setSelected([]); } },
+    } : undefined,
+  }, JSON.stringify([cursors, pageSize, revision, status, search, groupBy, sort, view, page?.rows, total, page?.next_cursor,
+    selected, draftIndex, draftList]));
 
   const groupLabel = groupBy === 'status' ? (r: Row) => value(r).status === 'open' ? 'غير مسددة' : value(r).status === 'partial' ? 'مسددة جزئيًا' : value(r).status === 'paid' ? 'مسددة' : value(r).status === 'void' ? 'ملغاة' : 'مسودات'
     : groupBy === 'currency' ? (r: Row) => value(r).currency
     : undefined;
 
-  return <>
+  return <div ref={results} tabIndex={-1}>
     {invoicePage.resource.status === 'loading' && !page && <LoadingState/>}
     {invoicePage.resource.status === 'error' && <ErrorState message={invoicePage.resource.message} retry={invoicePage.reload}/>}
+    {status === 'draft' && draftsRes.resource.status === 'loading' && <LoadingState />}
+    {status === 'draft' && draftsRes.resource.status === 'error' &&
+      <ErrorState message={draftsRes.resource.message} retry={draftsRes.reload} />}
+    {status === 'draft' && draftsRes.resource.status === 'ready' && !draftList.length &&
+      <EmptyState message="لا توجد مسودات مطابقة." />}
     {draftList.length > 0 && <section className="billing-drafts-block" aria-label="مسودات">
       <h3>مسودات <span className="billing-drafts-count">{draftList.length.toLocaleString('ar-EG-u-nu-latn')} مسودة</span>
         {draftPages > 1 && <span className="billing-drafts-pager">
@@ -232,10 +256,11 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
         date: formatDate(v.due, 'مش محدد'),
         amount: moneyText(v.total, v.currency),
         badge: r.kind === 'draft' ? <Badge status="draft"/> : <SettlementBadge status={r.inv.status}/>,
+        actions: returnAction(r),
         sub: r.kind === 'draft' ? (v.reference !== 'مسودة' ? v.reference : undefined) : 'فاتورة ' + v.reference,
       }; }}
       empty={<EmptyState message={status || typed ? 'لا توجد فواتير مطابقة للفلتر الحالي.' : 'لا توجد فواتير مسجلة.'}/>}
     />}
     {invoicesRows.some(i => billingGaps.remaining(i) === null) && <p className="billing-table-note">الرصيد مش متاح من النظام دلوقتي. «مش متاح» مش معناها إن الرصيد صفر.</p>}
-  </>;
+  </div>;
 }

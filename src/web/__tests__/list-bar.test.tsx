@@ -87,9 +87,11 @@ describe('list bar', () => {
     const fetch = vi.fn(async (url: string) => url.includes('/billing/invoice-drafts') ? response({ rows: [] }) : response({ rows, next_cursor: null, total: 3 }));
     vi.stubGlobal('fetch', fetch);
     await act(async () => root.render(<PanelHost page="billing" args={{}} onNavigate={() => {}}><Billing me={owner} /></PanelHost>));
-    await act(async () => {});
-    const panel = host.querySelector('.control-panel')!;
-    const select = () => panel.querySelector('.cp-grouping select') as HTMLSelectElement;
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(host.querySelector('.wahy-odoo-panel .control-panel-filter-options select')).toBeTruthy();
+    });
+    const select = () => host.querySelector('.wahy-odoo-panel .control-panel-filter-options select') as HTMLSelectElement;
     const pick = async (v: string) => { const el = select(); await act(async () => { el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); }); await act(async () => {}); };
     const heads = () => [...host.querySelectorAll('.lv-table .lv-group-row td')].map(td => td.textContent);
     const bodyRows = () => host.querySelectorAll('.lv-table tbody tr').length;

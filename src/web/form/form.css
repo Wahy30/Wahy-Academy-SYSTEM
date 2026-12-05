@@ -18,7 +18,8 @@
 .wahy-form-grid-item { grid-column: 1 / -1; min-inline-size: 0; }
 .wahy-form-field { display: grid; grid-template-columns: minmax(0,.7fr) minmax(0,1.3fr); gap: var(--wahy-form-field-gap); align-items: start; min-inline-size: 0; }
 .wahy-form-field-label, .wahy-form-field-value { min-inline-size: 0; overflow-wrap: anywhere; }
-.wahy-form-field-label { font-weight: 600; }
+/* Override the global label grid so the caption and required marker share one line. */
+.wahy-form-field-label { display: block; font-size: inherit; line-height: inherit; font-weight: 600; }
 .wahy-form-field-value > :where(input:not([type=checkbox]):not([type=radio]), select, textarea) { inline-size: 100%; min-inline-size: 0; max-inline-size: 100%; font-size: inherit; line-height: inherit; }
 .wahy-form-field-help { color: var(--muted); }
 .wahy-form-field-required, .wahy-form-field-error { color: var(--danger); }

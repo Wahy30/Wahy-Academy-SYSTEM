@@ -23,7 +23,7 @@ export const SERVICE_TOKEN_SCHEME = 'Bearer';
 
 /** مين بيكلم الـ API. */
 export type Principal =
-  | { kind: 'user'; userId: Ulid; role: Role }
+  | { kind: 'user'; userId: Ulid; role: Role; /** الصلاحيات الفعلية (الافتراضي + تعديلات شاشة الصلاحيات) — بتتحمّل مع الجلسة */ grants?: Partial<Record<Permission, Scope>> }
   | { kind: 'service'; tokenId: Ulid; scopes: Permission[] };
 
 /** اللي الـ RBAC middleware بيحطه في الـ context لكل طلب مسموح. */

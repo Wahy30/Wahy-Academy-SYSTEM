@@ -27,6 +27,7 @@ import { Home } from './Home';
 import { Login, takeResetLink, type ResetLink } from '../modules/core/ui/Login';
 import { Users } from '../modules/core/ui/Users';
 import { Settings } from '../modules/core/ui/Settings';
+import { Permissions } from '../modules/permissions/ui/Permissions';
 import { isDriveReturn } from '../modules/core/ui/BackupSettings';
 import { isGmailReturn } from '../modules/email/ui/GmailConnection';
 import { Account } from '../modules/core/ui/Account';
@@ -101,8 +102,9 @@ function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor,
     case 'payrollOwn': return <Payroll me={me} mode="own" />;
     case 'tasks': return <Tasks me={me} onOpenFamily={openFamily} />;
     case 'users': return <Users meId={me.user.id} />;
+    case 'permissions': return <Permissions me={me} />;
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-    case 'settings': return <Settings canEdit={can(me, 'settings.manage')} canManageMeta={me.user.role==='owner'&&can(me,'settings.manage')} canImportOldChats={me.user.role==='owner'&&can(me,'imports.oldChats.manage')&&can(me,'settings.manage')} onOpenFamily={openFamily} onOpenUsers={canOpenPage(me, 'users') ? () => navigate('users') : undefined} me={me} />;
+    case 'settings': return <Settings canEdit={can(me, 'settings.manage')} canManageMeta={me.user.role==='owner'&&can(me,'settings.manage')} canImportOldChats={me.user.role==='owner'&&can(me,'imports.oldChats.manage')&&can(me,'settings.manage')} onOpenFamily={openFamily} onOpenUsers={canOpenPage(me, 'users') ? () => navigate('users') : undefined} onOpenPermissions={canOpenPage(me, 'permissions') ? () => navigate('permissions') : undefined} me={me} />;
     case 'account': return <Account me={me} onChanged={refresh} />;
     case 'imports': return <Imports userId={me.user.id} />;
     case 'wip': return <WipScreen label={wipOwner(familyId)?.item.label ?? pageLabel('wip')} />;

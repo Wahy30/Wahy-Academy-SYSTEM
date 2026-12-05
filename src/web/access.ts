@@ -42,6 +42,7 @@ export const PAGES = [
   { key: 'payrollRead', label: 'استحقاقات المدرسين' },
   { key: 'payrollOwn', label: 'مرتباتي' },
   { key: 'users', label: 'المستخدمين' },
+  { key: 'permissions', label: 'صلاحيات الأدوار' },
   { key: 'systemHealth', label: 'صحة السيستم' },
   { key: 'settings', label: 'الإعدادات' },
   { key: 'imports', label: 'الاستيراد' },
@@ -91,6 +92,8 @@ export function canOpenPage(me: Me, page: Page): boolean {
     case 'payrollRead': return permissionScope(me,'payroll.read')==='all';
     case 'payrollOwn': return me.user.role==='teacher'&&permissionScope(me,'payroll.read')==='own';
     case 'users': return can(me, 'users.manage');
+    // شاشة صلاحيات الأدوار (أحمد 6 ديسمبر): المالك بس — نفس صلاحية إدارة المستخدمين.
+    case 'permissions': return can(me, 'users.manage');
     case 'systemHealth': return (me.user.role === 'owner' || me.user.role === 'admin') && permissionScope(me, 'system.health') === 'all';
     // Preserve the authenticated-shell entry points; the API still enforces account.self.
     case 'settings': case 'account': return true;

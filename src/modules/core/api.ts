@@ -7,6 +7,7 @@ import { endPreviewSessionOnStaffLogout } from '../portal/service';
 import { clearSessionCookie, currentSessionId, enrollConfirm, enrollStart, login, logout, sessionCookie, verifySecondFactor } from './auth';
 import { changeOwnPassword, createUser, getUserView, issueResetCode, listUsers, redeemResetCode, requestPasswordReset, resetTwoFactor, updateUser } from './users';
 import { getLabels, setLabel } from './labels';
+import { resolveGrants } from './role-permissions';
 import { listConfig, setConfig } from './config-api';
 import { ROLE_GRANTS } from '../../contracts/permissions';
 import { TxImpl } from '../../worker/tx';
@@ -116,7 +117,8 @@ export const authLogout: RouteHandler = async (c) => {
 export const authMe: RouteHandler = async (c) => {
   const me = await getUserView(c.env.DB, meId(c));
   if (!me) throw new ApiError('unauthorized', 'login required');
-  return c.json({ user: me, permissions: Object.keys(ROLE_GRANTS[me.role]) });
+  // الفعلي مش الافتراضي: لو المالك قفل صلاحية من شاشة الصلاحيات، الواجهة تخفيها فورًا.
+  return c.json({ user: me, permissions: Object.keys(await resolveGrants(c.env.DB, me.role)) });
 };
 
 /** POST /api/auth/password — account.self. */

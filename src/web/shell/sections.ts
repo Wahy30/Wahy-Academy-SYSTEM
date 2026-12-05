@@ -16,7 +16,7 @@ export const SECTIONS: Section[] = [
   { key: 'dashboard', label: 'الداشبورد', home: 'home', items: [] },
   {
     key: 'sales', label: 'المبيعات والعملاء', home: 'families', items: [
-      { label: 'الأسر والعملاء', page: 'families' },
+      { label: 'الأسر', page: 'families' },
       { label: 'مراحل المبيعات', page: 'pipeline' },
       { label: 'المحادثات', children: [
         { label: 'المحادثات', page: 'conversations' },
@@ -36,33 +36,34 @@ export const SECTIONS: Section[] = [
   },
   {
     key: 'accounts', label: 'الحسابات', home: 'billing', items: [
+      // التسميات من جدول المقارنة المعتمد 5 ديسمبر 2026 (ملف التسميات النهائي) — أسماء أودو حرفيًا، ممنوع نخترع.
       // «لوحة البيانات» → رئيسية القسم (حاليًا الفواتير، وتتوجّه لداشبورد الحسابات أول ما توصل من المنفّذ)
       { label: 'لوحة البيانات', page: 'billing' },
       { label: 'العملاء', children: [
-        { label: 'فواتير العملاء', page: 'billing' },
+        { label: 'فواتير الأسر', page: 'billing' },
         // إضافة وهّابي معتمدة: في أودو زرار جوه شاشة الفواتير، عندنا بند ظاهر لحد ما الشاشة تتظبط
         { label: 'إصدار فاتورة', page: 'issueInvoice' },
-        { label: 'إشعارات دائنة', wip: 'credit-notes' },
-        { label: 'الدفعات', page: 'billing', args: { tab: 'payments' } },
-        { label: 'المنتجات', page: 'prices' },
-        { label: 'العملاء', wip: 'customers' }, // صفحة «الأسر والعملاء» موجودة تحت قسم المبيعات بصلاحياتها
+        { label: 'إشعارات دائنة', page: 'corrections' }, // الإشعارات الدائنة جوّه شاشة المدينين المتأخرين
+        { label: 'المدفوعات', page: 'billing', args: { tab: 'payments' } },
+        { label: 'الباقات والأسعار', page: 'prices' },
+        { label: 'الأسر', page: 'families' }, // نفس صفحة قسم المبيعات — زي أودو: العملاء في المنيوهين
       ] },
       { label: 'الموردون', children: [
-        { label: 'الفواتير', wip: 'vendor-bills' },
-        { label: 'الاستردادات', wip: 'vendor-refunds' },
-        { label: 'الدفعات', wip: 'vendor-payments' },
-        { label: 'المنتجات', wip: 'vendor-products' },
+        { label: 'فواتير الموردين', wip: 'vendor-bills' },
+        { label: 'مستردات الموردين', wip: 'vendor-refunds' },
+        { label: 'مدفوعات الموردين', wip: 'vendor-payments' },
+        { label: 'الخدمات المشتراة', wip: 'vendor-products' },
         { label: 'الموردون', wip: 'vendors' },
       ] },
       { label: 'المحاسبة', children: [
-        { label: 'العمليات', page: 'ledgerTreasury' }, // أقرب صفحة لحركة الحسابات عندنا
-        { label: 'فود اليومية', wip: 'journal-entries' },
+        { label: 'العمليات', page: 'ledgerTreasury' }, // أقرب صفحة موجودة لحركة الحسابات
+        { label: 'قيود اليومية', wip: 'journal-entries' },
         { label: 'الأصول والالتزامات', wip: 'assets-liabilities' },
         { label: 'أصول', wip: 'assets' },
         { label: 'الفروض', wip: 'loans' },
         { label: 'جاري الشريك', wip: 'partner-current' },
         { label: 'تسوية', wip: 'reconcile' },
-        { label: 'الإقرارات الضريبية', wip: 'tax-returns' },
+        { label: 'الإقرارات الضريبية', wip: 'tax-returns' }, // قرار المنسق 5 ديسمبر: الضرائب تفضل ظاهرة «قيد التنفيذ»
         { label: 'شروط الإغلاق', wip: 'closing-terms' },
       ] },
       { label: 'مراجعة', children: [
@@ -77,30 +78,30 @@ export const SECTIONS: Section[] = [
         { label: 'المحتوى', wip: 'review-content' },
         { label: 'تقسيم المحتوى', wip: 'content-split' },
         { label: 'القيود', wip: 'review-entries' },
-        { label: 'الفروض التجريبية', wip: 'demo-loans' },
-        { label: 'فروق العملات غير المحققة', wip: 'unrealized-fx' },
+        { label: 'ميزان المراجعة', page: 'ledgerReports' },
+        { label: 'فروق العملة غير المحققة', wip: 'unrealized-fx' },
         { label: 'الإيرادات المؤجلة', wip: 'deferred-revenue' },
         { label: 'النفقات المؤجلة', wip: 'deferred-expenses' },
         { label: 'المدفوعات', page: 'billing', args: { tab: 'payments' } },
-        { label: 'الفواتير المستحقة الدفع', page: 'corrections' },
-        { label: 'تم إصدار الفاتورة ولم يتم استلام الدفع', wip: 'issued-unpaid' },
-        { label: 'الفواتير الصادرة', wip: 'issued-invoices' },
+        { label: 'الفواتير المستحقة الدفع', wip: 'bills-to-pay' },
+        { label: 'فواتير صادرة غير مسددة', page: 'billing' }, // الفلتر نفسه جوه شاشة الفواتير
+        { label: 'الفواتير الصادرة', page: 'billing' },
         { label: 'الفواتير الموثقة ولم يتم تسليمها', wip: 'documented-undelivered' },
       ] },
       { label: 'إعداد التقارير', children: [
         { label: 'فحص الحساب', wip: 'account-review' },
         { label: 'الميزانية العمومية', wip: 'balance-sheet' },
-        { label: 'الأرباح والخسائر', wip: 'profit-loss' },
+        { label: 'الأرباح والخسائر', page: 'ledgerReports' },
         { label: 'كشف التدفقات النقدية', wip: 'cash-flow' },
         { label: 'دفتر اليومية', wip: 'journal-report' },
         { label: 'جدول الإهلاك', wip: 'depreciation-schedule' },
         { label: 'دفتر الأستاذ', wip: 'rep-ledger' },
-        { label: 'ميزان المراجعة', wip: 'trial-balance' },
+        { label: 'ميزان المراجعة', page: 'ledgerReports' },
         { label: 'دفتر الأستاذ العام', wip: 'general-ledger' },
         { label: 'دفتر الشركات', wip: 'companies-ledger' },
-        { label: 'كشف حساب العميل', wip: 'customer-statement' },
-        { label: 'المدينون المتأخرون', page: 'corrections' }, // فواتير الأسر المتأخرة عندنا
-        { label: 'حسابات دائمة متأخرة', wip: 'aged-payables' },
+        { label: 'كشف حساب الأسرة', wip: 'customer-statement' },
+        { label: 'المدينون المتأخرون', page: 'corrections' }, // فواتير الأسر المتأخرة + الإشعارات الدائنة
+        { label: 'حسابات دائنة متأخرة', wip: 'aged-payables' },
         { label: 'الضرائب والشؤون المالية', wip: 'tax-finance' },
         { label: 'التقرير الضريبي', wip: 'tax-report' },
         { label: 'التقرير المالي', page: 'ledgerReports' },
@@ -119,13 +120,13 @@ export const SECTIONS: Section[] = [
         { label: 'شجرة الحسابات', page: 'ledgerAccounts' },
         { label: 'الضرائب', wip: 'cfg-taxes' },
         { label: 'دفتر اليومية', wip: 'cfg-journal' },
-        { label: 'الحسابات', wip: 'cfg-accounts' },
+        { label: 'الحسابات', page: 'ledgerAccounts' },
         { label: 'الأصول المالية', wip: 'financial-assets' },
         { label: 'دفتر الأستاذ المتعدد', wip: 'multi-ledger' },
-        { label: 'المدفوعات', wip: 'cfg-payments' },
+        { label: 'المدفوعات', page: 'billing', args: { tab: 'payments' } },
         { label: 'نماذج الاستهلاك', wip: 'depreciation-models' },
         { label: 'أنواع الإيرادات', wip: 'revenue-types' },
-        { label: 'تذكيرات الفاتورة', page: 'billing', args: { tab: 'requests' } }, // آلية التذكير بالدفع عندنا
+        { label: 'تذكيرات الفاتورة', page: 'billing', args: { tab: 'requests' } },
         { label: 'العملة', page: 'exchangeRates' },
         // إضافة وهّابي معتمدة تحت «العملة»
         { label: 'مصدر سعر الصرف', page: 'fxSettings' },
@@ -140,7 +141,7 @@ export const SECTIONS: Section[] = [
         { label: 'مرتباتي', page: 'payrollOwn' },
       ] },
     ],
-    settings: { label: 'الإعدادات المالية', page: 'financeSettings' },
+    settings: { label: 'إعدادات الحسابات', page: 'financeSettings' },
   },
   {
     key: 'reports', label: 'التقارير', home: 'reports', items: [

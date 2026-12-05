@@ -37,7 +37,7 @@ export const PERMISSIONS = [
   // الإرسال لشريحة
   'broadcasts.draft',
   'broadcasts.approve',
-  // الفواتير والمدفوعات
+  // فواتير الأسر
   'billing.read',
   'billing.recordPayment',
   // الخيار أ (قرار أحمد، 1:06 ص): إلغاء/إرجاع فاتورة صادرة صلاحية صريحة — المالك والإدارة بس، ومفيش إلغاء مباشر للصادرة.

@@ -42,7 +42,7 @@ describe('لينك مباشر في الهاش', () => {
       window.history.replaceState(null, '', '/#/ledgerAccounts');
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     });
-    expect(title()).toBe('الحسابات المالية');
+    expect(title()).toBe('شجرة الحسابات');
   });
 
   it('D-ADD-01: تنقّل الهاش في تاب مفتوح بيجيب popstate كمان — الشاشة تتغيّر والهاش يفضل زي ما هو', async () => {
@@ -56,7 +56,7 @@ describe('لينك مباشر في الهاش', () => {
       window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     });
-    expect(title()).toBe('الأسر والعملاء');
+    expect(title()).toBe('الأسر');
     expect(window.location.hash).toBe('#/families');
   });
 

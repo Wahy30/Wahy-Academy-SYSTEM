@@ -36,7 +36,7 @@ function declaration(rules:CSSStyleRule[],selector:string,property:string){
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 it.each([
-  ['الأسر والعملاء','الأسر'],
+  ['الأسر','الأسر'],
   ['التجارب','قائمة التجارب'],
   ['المدرسين','قائمة المدرسين'],
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it

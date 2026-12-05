@@ -80,7 +80,7 @@ describe('ledger reports screen', () => {
     expect(host.querySelector('[data-account-names-error]')).toBeNull();
   });
 
-  it('عمود «الرقم» في ميزان المراجعة وقائمة الدخل، والاسم بيتطبع مرة واحدة لو الفئة نفس الحساب (بنود ٤ و٥)', async () => {
+  it('عمود «الرقم» في ميزان المراجعة والأرباح والخسائر، والاسم بيتطبع مرة واحدة لو الفئة نفس الحساب (بنود ٤ و٥)', async () => {
     const twice = { ...report, rows: [{ ...report.rows[0], key: '["d"]', account_code: 'discount', account_number: '5020', account_label: 'خصم مسموح به', category_code: 'discount', category_label: 'خصم مسموح به', source_type: 'invoice' }] };
     const fetch = vi.fn(async (u: string) => String(u).includes('/billing/ledger/accounts') ? json({ accounts: [] }) : String(u).includes('/checklist') ? json(checklist(false)) : String(u).includes('/reports') ? json(twice) : json({}));
     vi.stubGlobal('fetch', fetch);

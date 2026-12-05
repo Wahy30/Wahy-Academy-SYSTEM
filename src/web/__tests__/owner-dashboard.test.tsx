@@ -75,7 +75,7 @@ describe('every dashboard number = the number on its detail screen', () => {
     await render(<Reports me={owner} initialTab="weekly" />);
     expect(metric('أسر دخلت مرحلة تجربة محجوزة')).toContain(d!);
   });
-  it('overdue count and balance = المتأخرات والتصحيحات (USD)', async () => {
+  it('overdue count and balance = المدينون المتأخرون (USD)', async () => {
     await render(<OwnerDashboard me={owner} onNavigate={() => {}} />);
     const d = kpi('overdue'), dashText = host.querySelector('[data-kpi="overdue"] .dash-money > span')?.textContent;
     expect(d).toBe('3');

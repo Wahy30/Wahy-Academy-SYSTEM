@@ -66,7 +66,7 @@ export function systemRow(input: {
   if (body.length < 1 || body.length > BODY_MAX) throw new Error('system chatter row needs a body');
   const id = ulid(), at = input.at ?? new Date().toISOString();
   return {
-    sql: 'INSERT INTO entity_messages(id,entity_type,entity_id,kind,body,meta_json,author,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)',
+    sql: 'INSERT INTO entity_messages(id,entity_type,entity_id,kind,body,meta_json,created_by,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)',
     params: [id, input.entityType, input.entityId, 'system', body, input.meta?.length ? JSON.stringify(input.meta) : null, input.actor, at],
     audit: { entity: 'entity_messages', entityId: id, action: 'create', after: { entity_type: input.entityType, entity_id: input.entityId, kind: 'system', body } },
   };
@@ -77,8 +77,8 @@ export async function list(ctx: Ctx, entityType: EntityType, entityId: string, b
   requireScope(ctx.auth, DOMAIN[entityType].read);
   const take = Math.min(Math.max(Number.isSafeInteger(limit) ? limit : 50, 1), 200);
   const rows = (await ctx.db.prepare(
-    `SELECT m.id,m.entity_type,m.entity_id,m.kind,m.body,m.meta_json,m.author,m.created_at,
-            CASE WHEN m.author GLOB 'user:*' THEN (SELECT u.name FROM users u WHERE u.id = substr(m.author,6)) ELSE NULL END AS author_name
+    `SELECT m.id,m.entity_type,m.entity_id,m.kind,m.body,m.meta_json,m.created_by AS author,m.created_at,
+            CASE WHEN m.created_by GLOB 'user:*' THEN (SELECT u.name FROM users u WHERE u.id = substr(m.created_by,6)) ELSE NULL END AS author_name
        FROM entity_messages m
       WHERE m.entity_type=?1 AND m.entity_id=?2 ${before ? 'AND (m.created_at, m.id) < (?3, ?4)' : ''}
       ORDER BY m.created_at DESC, m.id DESC LIMIT ?${before ? '5' : '3'}`,
@@ -102,7 +102,7 @@ export async function post(ctx: Ctx, entityType: EntityType, entityId: string, i
   if (!raw) throw new ApiError('validation', 'body is required', 'field_required', 'body');
   if (raw.length > BODY_MAX) throw new ApiError('validation', 'body is too long', 'field_invalid_format', 'body');
   const id = ulid(), at = ctx.now.toISOString();
-  ctx.tx.run('INSERT INTO entity_messages(id,entity_type,entity_id,kind,body,meta_json,author,created_at) VALUES(?1,?2,?3,?4,?5,NULL,?6,?7)',
+  ctx.tx.run('INSERT INTO entity_messages(id,entity_type,entity_id,kind,body,meta_json,created_by,created_at) VALUES(?1,?2,?3,?4,?5,NULL,?6,?7)',
     [id, entityType, entityId, kind, raw, ctx.tx.actor, at],
     { entity: 'entity_messages', entityId: id, action: 'create', after: { entity_type: entityType, entity_id: entityId, kind } });
   await ctx.tx.commit();

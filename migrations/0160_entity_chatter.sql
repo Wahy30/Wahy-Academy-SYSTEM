@@ -7,7 +7,8 @@ CREATE TABLE entity_messages (
   kind          TEXT NOT NULL CHECK (kind IN ('message','note','system')),
   body          TEXT NOT NULL CHECK (length(body) BETWEEN 1 AND 4000),
   meta_json     TEXT CHECK (meta_json IS NULL OR json_valid(meta_json)),
-  author        TEXT NOT NULL CHECK (length(author) BETWEEN 3 AND 80),
+  -- قاعدة أحمد (1 ديسمبر): كل سجل بيحمل مين عمله وامتى. الجدول append-only، فمحتاج created_* بس.
+  created_by    TEXT NOT NULL CHECK (length(created_by) BETWEEN 3 AND 80),
   created_at    TEXT NOT NULL
 );
 CREATE INDEX idx_entity_messages_thread ON entity_messages(entity_type, entity_id, created_at, id);
@@ -29,6 +30,7 @@ CREATE TABLE entity_activities (
   done_at       TEXT,
   created_at    TEXT NOT NULL,
   created_by    TEXT NOT NULL CHECK (created_by GLOB 'user:?*'),
-  updated_at    TEXT NOT NULL
+  updated_at    TEXT NOT NULL,
+  updated_by    TEXT NOT NULL CHECK (updated_by GLOB 'user:?*')
 );
 CREATE INDEX idx_entity_activities_open ON entity_activities(entity_type, entity_id, state, due_date);

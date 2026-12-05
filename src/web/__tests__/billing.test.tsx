@@ -18,7 +18,7 @@ describe('billing screen pilot',()=>{
   let host:HTMLDivElement,root:Root;
   beforeEach(()=>{vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);host=document.createElement('div');document.body.append(host);root=createRoot(host);});
   afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();});
-  it('converts exact minor units and never negative zero',()=>{expect(parseMinor('48٫01')).toBe(4801);expect(parseMinor('0.009')).toBeNull();expect(parseMinor('90071992547409.91')).toBe(Number.MAX_SAFE_INTEGER);expect(parseMinor('90071992547409.92')).toBeNull();expect(parseMinor('-0')).toBeNull();expect(moneyText(-0,'EGP')).toBe(moneyText(0,'EGP'));expect(moneyText(4800,'USD')).toContain('USD');expect(moneyText(1.2,'USD')).toBe('غير متاح');expect(splitMatches(4800,[{invoice_id:id,amount:4800}])).toBe(true);expect(splitMatches(4800,[{invoice_id:id,amount:2400},{invoice_id:id,amount:2400}])).toBe(false);});
+  it('converts exact minor units and never negative zero',()=>{expect(parseMinor('48٫01')).toBe(4801);expect(parseMinor('0.009')).toBeNull();expect(parseMinor('90071992547409.91')).toBe(Number.MAX_SAFE_INTEGER);expect(parseMinor('90071992547409.92')).toBeNull();expect(parseMinor('-0')).toBeNull();expect(moneyText(-0,'EGP')).toBe(moneyText(0,'EGP'));expect(moneyText(4800,'USD')).toContain('USD');expect(moneyText(1.2,'USD')).toBe('مش متاح');expect(splitMatches(4800,[{invoice_id:id,amount:4800}])).toBe(true);expect(splitMatches(4800,[{invoice_id:id,amount:2400},{invoice_id:id,amount:2400}])).toBe(false);});
   it('hides the page and reads for sales and aggregate-only actors',async()=>{const fetch=vi.fn();vi.stubGlobal('fetch',fetch);expect(canOpenPage(sales,'billing')).toBe(false);expect(canOpenPage({...sales,user:{...sales.user,role:'marketing'},permissions:['billing.revenueAggregate']},'billing')).toBe(false);await act(async()=>root.render(<Billing me={sales}/>));expect(fetch).not.toHaveBeenCalled();await expect(invoices(sales,new AbortController().signal)).rejects.toMatchObject({status:403});});
   it('renders actual amounts and status, with explicit missing data',async()=>{const fetch=noDrafts(()=>response({rows:[invoice],next_cursor:null}));vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<Billing me={owner}/>));expect(host.textContent).toContain(moneyText(4800,'USD'));expect(host.textContent).toContain('مسددة جزئيًا');expect(host.textContent).toContain('الرصيد مش متاح');expect(billingGaps.remaining(invoice)).toBeNull();expect(fetch.mock.calls.filter(c=>!String(c[0]).includes('/billing/invoice-drafts'))).toHaveLength(1);});
   it('invoice row carries the void / return-to-draft entry point (moved out of the image dialog)',async()=>{
@@ -68,9 +68,9 @@ describe('billing screen pilot',()=>{
     vi.stubGlobal('fetch',fetch);
     await act(async()=>root.render(<Billing me={meF}/>));await act(async()=>{});
     const famCells=()=>Array.from(host.querySelectorAll('.billing-family')).map(e=>e.textContent);
-    expect(famCells().some(h=>h==='أسرة بدون اسم')).toBe(true);expect(famCells().some(h=>h?.includes('غير متاح'))).toBe(false);
+    expect(famCells().some(h=>h==='أسرة بدون اسم')).toBe(true);expect(famCells().some(h=>h?.includes('مش متاح'))).toBe(false);
     await act(async()=>root.render(<Billing me={meF} initialTab="payments"/>));await act(async()=>{});
-    expect(famCells().some(h=>h==='أسرة بدون اسم')).toBe(true);expect(famCells().some(h=>h?.includes('غير متاح'))).toBe(false);
+    expect(famCells().some(h=>h==='أسرة بدون اسم')).toBe(true);expect(famCells().some(h=>h?.includes('مش متاح'))).toBe(false);
   });
   it('family name on cards: stored record first; erased/unnamed/unknown are three different words',async()=>{
     const meF:Me={...owner,permissions:[...owner.permissions,'families.read']};

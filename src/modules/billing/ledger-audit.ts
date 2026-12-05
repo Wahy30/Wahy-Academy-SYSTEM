@@ -26,7 +26,8 @@ export async function readLedgerAudit(ctx:Ctx,input:unknown){
 /** أحداث فاتورة واحدة لشاتر صفحة الفاتورة: صلاحية قراءة القيد المستقلة (billing.readLedger) — المالك أو أدمن مستوفي بوابة الحسابات. */
 export async function readInvoiceActivity(ctx:Ctx,invoiceId:string,limit=30){
   const p=ctx.auth.principal;
-  if(p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin')||scopeFor(p.role,'billing.readLedger')!=='all')throw new ApiError('forbidden','ledger read requires billing.readLedger');
+  // قرار 5 ديسمبر 2026 (فحص QA للمحاسب): البوابة على الصلاحية مش على اسم الدور — المحاسب عنده billing.readLedger بس كان بياخد 403 على سجل الفاتورة.
+  if(p.kind!=='user'||scopeFor(p.role,'billing.readLedger')!=='all')throw new ApiError('forbidden','ledger read requires billing.readLedger');
   return invoiceActivityPage(ctx,limit,invoiceId);
 }
 /** سجل الفاتورة الشامل (QA المرحلة 2، 5 ديسمبر): أحداث الفاتورة نفسها + الدفعات وتخصيصاتها وتطبيقات الرصيد والإشعارات الدائن المرتبطة بيها. */

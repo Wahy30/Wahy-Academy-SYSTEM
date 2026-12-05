@@ -53,7 +53,8 @@ function grants(ctx: Ctx) {
   const user = p.kind === 'user';
   const role = user ? p.role : null;
   const scope = (perm: Permission) => (role ? scopeFor(role, perm) : null);
-  const financeRole = role === 'owner' || role === 'admin';
+  // قرار 5 ديسمبر 2026 (فحص QA للمحاسب): كل بوابات صفحة الفاتورة على الصلاحية بس، مش على اسم الدور —
+  // المحاسب عنده billing.readLedger/billing.notes من المصفوفة المعتمدة وكان السجل بيبان له فاضي.
   return {
     role,
     read: ctx.auth.permission === 'billing.read' && ctx.auth.scope === 'all',
@@ -61,10 +62,10 @@ function grants(ctx: Ctx) {
     // المحاسب بيقرأ كل حاجة مالية من غير ما يمسك فلوس (قرار أحمد 5 ديسمبر).
     moneyRead: scope('billing.read') === 'all',
     review: scope('billing.review') === 'all',
-    finance: financeRole && scope('billing.read') === 'all' && scope('billing.recordPayment') === 'all',
-    voidInvoice: financeRole && scope('billing.voidInvoice') === 'all',
-    ledger: financeRole && scope('billing.readLedger') === 'all',
-    notes: financeRole && scope('billing.notes') === 'all',
+    finance: scope('billing.read') === 'all' && scope('billing.recordPayment') === 'all',
+    voidInvoice: scope('billing.voidInvoice') === 'all',
+    ledger: scope('billing.readLedger') === 'all',
+    notes: scope('billing.notes') === 'all',
   };
 }
 

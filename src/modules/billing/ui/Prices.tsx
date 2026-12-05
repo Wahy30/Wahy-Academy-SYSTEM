@@ -64,7 +64,8 @@ function PackageGroup({ me, minutes, packages, rows, busy, onToggle, onConfirm, 
 function AddPackage({ me, busy, onSave }: { me: Me; busy: boolean; onSave: (body: { lesson_minutes: number; lessons_per_week: number }) => void }) {
   const [minutes, setMinutes] = useState(30), [lessons, setLessons] = useState(2);
   // قاعدة أحمد 5 ديسمبر: إجراء مش من دور الحساب ما يختفيش في صمت — يظهر سطر واحد بيقول لمين.
-  if (!canTogglePackages(me)) return <p className="hint">إنشاء باقة جديدة متاح للمالك بس.</p>;
+  // الصلاحية الحقيقية: settings.manage بنطاق كامل — المالك والإدارة. النص لازم يطابق الصلاحية مش العكس.
+  if (!canTogglePackages(me)) return <p className="hint">إنشاء باقة جديدة متاح للمالك والإدارة.</p>;
   return <form noValidate className="billing-form billing-panel" onSubmit={(e) => { e.preventDefault(); onSave({ lesson_minutes: minutes, lessons_per_week: lessons }); }}>
     <fieldset disabled={busy}><legend>باقة جديدة</legend>
       <div className="billing-fields">

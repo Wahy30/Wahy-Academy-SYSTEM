@@ -52,6 +52,14 @@ describe('packages and prices screen', () => {
     expect(document.activeElement).toBe(priceForm().querySelectorAll('select')[0]);
     expect(host.textContent).toContain('اختار الباقة.');
   });
+  it('حساب من غير settings.manage: بلوك «باقة جديدة» بيظهر بسطر بيقول لمين، مش بيختفي ولا بيدّعي إنه للمالك بس', async () => {
+    const fetch = vi.fn(async (_url: string, init?: RequestInit) => init?.method === 'POST' ? json({}, 201) : json(data));
+    vi.stubGlobal('fetch', fetch);
+    await act(async () => root.render(<Prices me={me('admin', ['billing.read', 'billing.recordPayment', 'account.self'])} />));
+    expect(host.textContent).toContain('إنشاء باقة جديدة متاح للمالك والإدارة.');
+    expect(host.textContent).not.toContain('للمالك بس');
+    expect(buttons('إضافة الباقة')).toHaveLength(0);
+  });
   it('owner can confirm the exact displayed price version', async () => {
     const fetch = vi.fn(async (_url: string, init?: RequestInit) => init?.method === 'POST' ? json({}) : json(data));
     vi.stubGlobal('fetch', fetch);

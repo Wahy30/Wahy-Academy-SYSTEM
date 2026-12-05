@@ -75,8 +75,8 @@ export async function stageApprovalRequest(ctx: Ctx, input: ApprovalRequestInput
   const row: ApprovalRequestRow = { id, operation_type: input.operation_type, operation_id, operation_version: input.operation_version, currency: input.currency, amount_minor: input.amount_minor, egp_rate_scaled, amount_egp_minor, limit_egp_minor, required_role, prepared_by: input.prepared_by, created_at: ctx.now.toISOString() };
   const summary_json = input.summary === undefined ? null : JSON.stringify(input.summary);
   row.requested_by = input.requested_by ?? null; row.summary_json = summary_json;
-  ctx.tx.run('INSERT INTO finance_approval_requests(id,operation_type,operation_id,operation_version,currency,amount_minor,egp_rate_scaled,amount_egp_minor,limit_egp_minor,required_role,prepared_by,created_at,requested_by,summary_json) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)',
-    [id, row.operation_type, operation_id, row.operation_version, row.currency, row.amount_minor, egp_rate_scaled, amount_egp_minor, limit_egp_minor, required_role, input.prepared_by, row.created_at, row.requested_by, summary_json],
+  ctx.tx.run('INSERT INTO finance_approval_requests(id,operation_type,operation_id,operation_version,currency,amount_minor,egp_rate_scaled,amount_egp_minor,limit_egp_minor,required_role,prepared_by,created_at,requested_by,summary_json,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)',
+    [id, row.operation_type, operation_id, row.operation_version, row.currency, row.amount_minor, egp_rate_scaled, amount_egp_minor, limit_egp_minor, required_role, input.prepared_by, row.created_at, row.requested_by, summary_json, ctx.tx.actor],
     { entity: 'finance_approval_requests', entityId: id, action: 'request', after: { operation_type: row.operation_type, operation_id, operation_version: row.operation_version, currency: row.currency, amount_minor: row.amount_minor, amount_egp_minor, limit_egp_minor, required_role } });
   return row;
 }
@@ -105,7 +105,7 @@ export async function decideApproval(ctx: Ctx, input: DecisionInput, staged?: Ap
   if (p.role !== 'owner' && request.operation_type !== 'invoice' && reason.length < 3 && code.length < 3) return invalid('سبب الموافقة مطلوب (3 حروف على الأقل).', 'field_required', 'reason_text');
   if (reason.length > 500) return invalid('reason_text is too long', 'field_invalid_format', 'reason_text');
   const id = ulid();
-  ctx.tx.run('INSERT INTO finance_approvals(id,request_id,decision,reason_code,reason_text,decided_by,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7)',
+  ctx.tx.run('INSERT INTO finance_approvals(id,request_id,decision,reason_code,reason_text,decided_by,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?6)',
     [id, request_id, input.decision, input.reason_code ?? null, reason || null, actor, ctx.now.toISOString()],
     { entity: 'finance_approvals', entityId: id, action: input.decision, after: { request_id, decision: input.decision, reason_code: input.reason_code ?? null, reason_text: reason || null } });
   return { approval_id: id, request_id, decision: input.decision };

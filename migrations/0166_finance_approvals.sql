@@ -15,6 +15,7 @@ CREATE TABLE finance_approval_requests (
   required_role TEXT NOT NULL CHECK(required_role IN ('owner','admin')),
   prepared_by TEXT NOT NULL,
   created_at TEXT NOT NULL,
+  created_by TEXT NOT NULL CHECK(created_by GLOB 'user:?*'),
   UNIQUE(operation_type, operation_id, operation_version)
 );
 CREATE INDEX idx_finance_approval_requests_open ON finance_approval_requests(operation_type, operation_id, created_at);
@@ -25,7 +26,8 @@ CREATE TABLE finance_approvals (
   reason_code TEXT,
   reason_text TEXT,
   decided_by TEXT NOT NULL,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  created_by TEXT NOT NULL CHECK(created_by GLOB 'user:?*')
 );
 CREATE TRIGGER finance_approval_requests_no_delete BEFORE DELETE ON finance_approval_requests
 BEGIN SELECT RAISE(ABORT,'finance_approval_immutable'); END;

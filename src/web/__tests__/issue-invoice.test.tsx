@@ -280,6 +280,17 @@ expect(host.textContent).not.toContain(moneyText(0,'USD'));expect(host.textConte
     if(button('تعديل المسودة'))await click('تعديل المسودة');
     expect(input('تاريخ الفاتورة').value).toBe(todayDate());
   });
+  it('warns that a draft invoice date came from the period end (old backfilled draft) until the user sets the real issue date',async()=>{
+    const start='2026-10-01',end='2026-11-01';
+    const legacy={id:draft,input:{family_id:family,period_start:start,period_end:end,due_date:end,invoice_date:end,currency:'USD' as const,discount:{mode:'amount' as const,value:0},lines:[{subscription_id:first,currency:'USD' as const,amount:4800,discount:{mode:'amount' as const,value:0}}]}};
+    const fetch=fake({seedDraft:legacy});vi.stubGlobal('fetch',fetch);
+    await act(async()=>root.render(<IssueInvoice me={actor('admin')} initialFamilyId={family} initialDraftId={draft}/>));
+    await act(async()=>{await new Promise(r=>setTimeout(r,30));});
+    if(button('تعديل المسودة'))await click('تعديل المسودة');
+    expect(host.textContent).toContain('تاريخ الفاتورة ده تاريخ نهاية الفترة (مسودة قديمة)');
+    await change(input('تاريخ الفاتورة'),todayDate());
+    expect(host.textContent).not.toContain('تاريخ نهاية الفترة (مسودة قديمة)');
+  });
   it('shows the academy terms that will print under the invoice',async()=>{
     await start(fake({terms:'الشروط: الدفع خلال 7 أيام من تاريخ الفاتورة.'}));await choose(0);
     await act(async()=>{await new Promise(r=>setTimeout(r,20));});

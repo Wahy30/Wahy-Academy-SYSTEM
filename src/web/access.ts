@@ -91,10 +91,13 @@ export function canOpenPage(me: Me, page: Page): boolean {
     case 'payroll': return permissionScope(me,'payroll.read')==='all'&&permissionScope(me,'payroll.manage')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
     // منطق أودو (5 ديسمبر): «استحقاقات المدرسين» عرض قراءة مستقله، مش بديل لحساب بيقدر يفتح شاشة المرتبات كاملة.
     // كان فيها استثناء `!canOpenPage('payroll')` فالمالك كان بيشوف بند واحد بس في منيو المرتبات.
-    case 'payrollRead': return permissionScope(me,'payroll.read')==='all';
+    // QA 5 ديسمبر (P1، جيميناي): المحاسب كان شايف «العاملين» و«استحقاقات المدرسين» وبياخد 403 من السيرفر.
+    // بوابة السيرفر (PR) بتشترط الدور owner/admin + payroll.read + billing.recordPayment كلهم all — فالصفحة بتتبع نفس الشرط،
+    // مش مفتاح payroll.read لوحده (المحاسب عنده payroll.read ومش من حقّه يشوف شاشات المرتبات الإدارية).
+    case 'payrollRead': return ['owner','admin'].includes(me.user.role)&&permissionScope(me,'payroll.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
     case 'payrollOwn': return me.user.role==='teacher'&&permissionScope(me,'payroll.read')==='own';
     // شاشة العاملين: قراءة الدليل لمن عنده payroll.read كامل، والتعديل بيتخفي جوّه الشاشة لغير المالك/الأدمن.
-    case 'staff': return permissionScope(me,'payroll.read')==='all';
+    case 'staff': return ['owner','admin'].includes(me.user.role)&&permissionScope(me,'payroll.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
     case 'users': return can(me, 'users.manage');
     // شاشة صلاحيات الأدوار (أحمد 6 ديسمبر): المالك بس — نفس صلاحية إدارة المستخدمين.
     case 'permissions': return can(me, 'users.manage');

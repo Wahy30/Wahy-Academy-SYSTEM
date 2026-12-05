@@ -34,14 +34,14 @@ export function Conversations({ me, onOpenFamily }: { me: Me; onOpenFamily?: (id
     {resource.status === 'loading' && <LoadingState />}
     {resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {resource.status === 'ready' && (items(resource.data).length === 0 ? <EmptyState message={view === 'awaiting' ? 'مفيش حد مستني رد.' : 'مفيش محادثات لسه.'} /> :
-      <DataTable label="المحادثات" mobileCards><thead><tr><th>ولي الأمر</th><th>آخر رسالة</th><th>مستني من</th><th>نافذة الـ24 ساعة</th><th></th></tr></thead>
+      <DataTable label="المحادثات" mobileCards><thead><tr><th>ولي الأمر</th><th>آخر رسالة</th><th>مستني من</th><th>نافذة الرد</th><th></th></tr></thead>
         <tbody>{items(resource.data).map(i => {
           const late = i.waiting_work_minutes !== null && i.waiting_work_minutes >= resource.data.sla_minutes;
           return <tr key={i.family_id} className={late ? 'convo-late' : undefined}>
             <td data-label="ولي الأمر"><NameText>{i.parent_name}</NameText>{i.escalated_at && <> <StatusBadge>اتصعّد</StatusBadge></>}</td>
             <td data-label="آخر رسالة"><bdi dir="auto">{i.last_body ?? 'رسالة ميديا'}</bdi></td>
             <td data-label="مستني من">{i.waiting_work_minutes == null ? 'مش متاح' : `${i.waiting_work_minutes} دقيقة شغل`}{late && <> <StatusBadge>متأخر</StatusBadge></>}</td>
-            <td data-label="نافذة الـ24 ساعة">{i.window_24h_until ? formatInstant(i.window_24h_until) : 'مقفول'}</td>
+            <td data-label="نافذة الرد">{i.window_24h_until ? formatInstant(i.window_24h_until) : 'مقفول'}</td>
             <td><button type="button" className="link" onClick={() => setOpen(i.family_id)}>فتح</button></td>
           </tr>;
         })}</tbody></DataTable>)}

@@ -83,7 +83,7 @@ interface SelectionStats{line_count:number;debit:number|null;credit:number|null;
  * Cursor is live, not a durable snapshot across requests.
  */
 export async function readLedgerReport(ctx:Ctx,input:unknown){
-  await ledgerAuth(ctx);const v=fields(input,['kind','period_start','period_end','currency','limit','after']),kind=v.kind as Kind,cur=currency(v.currency),end=date(v.period_end),start=v.period_start===null?null:date(v.period_start),limit=v.limit,after=v.after;
+  await ledgerAuth(ctx,false,false,true);const v=fields(input,['kind','period_start','period_end','currency','limit','after']),kind=v.kind as Kind,cur=currency(v.currency),end=date(v.period_end),start=v.period_start===null?null:date(v.period_start),limit=v.limit,after=v.after;
   if(!KINDS.includes(kind)||(kind==='balances')!==(start===null)||start!==null&&start>end)return invalid('invalid ledger report period or kind');
   if(typeof limit!=='number'||!Number.isSafeInteger(limit)||limit<1||limit>100||after!==null&&(typeof after!=='string'||after.length>512))return invalid('invalid ledger report page');
   const sel=SELECTION(kind),binds=[cur,start,end];

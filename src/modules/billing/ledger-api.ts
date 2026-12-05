@@ -18,7 +18,7 @@ const page = (q: Record<string, string[]>, def: number) => {
 const period = (c: Parameters<RouteHandler>[0]) => c.req.param('period');
 /** GET /billing/ledger/reports?kind&currency&period_end[&period_start][&limit][&after]. Balances take no period_start. */
 export const ledgerReportRoute: RouteHandler = async (c) => {
-  const ctx = await financeCtx(c, 'I'), q = noQuery(c, ['kind', 'currency', 'period_start', 'period_end', 'limit', 'after']);
+  const ctx = await financeReadCtx(c, 'IR'), q = noQuery(c, ['kind', 'currency', 'period_start', 'period_end', 'limit', 'after']);
   return c.json(await readLedgerReport(ctx, { kind: one(q, 'kind'), currency: one(q, 'currency'), period_start: one(q, 'period_start'), period_end: one(q, 'period_end'), limit: page(q, 50), after: one(q, 'after') }));
 };
 /** GET /billing/ledger/reports/export?kind&currency&period_start&period_end&format=csv|xlsx — كل الحركات المطابقة للفلاتر، مش المعروض بس. */

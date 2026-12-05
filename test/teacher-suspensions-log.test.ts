@@ -60,6 +60,20 @@ describe('سجل تعليق الطوارئ', () => {
     expect(rows[1].reason_key).toBe('security_concern');
   });
 
+  it('الملاحظة بتتمسح عند إخفاء الهوية (NULL) لكن ممنوع أي تعديل تاني عليها', async () => {
+    const owner = await seedUser('owner', { totp: true });
+    const cookie = await loginFull(owner);
+    const at = await insertTeacher('tch_susp_4', null);
+    expect((await send('POST', '/teachers/tch_susp_4/suspend', { cookie, body: { expected_updated_at: at, reason_key: 'other', note: 'ملاحظة فيها اسم' } })).status).toBe(200);
+    const id = (await env.DB.prepare("SELECT id FROM teacher_suspensions WHERE teacher_id='tch_susp_4'").first<{ id: string }>())!.id;
+    // الإخفاء: note → NULL مسموح
+    await env.DB.prepare('UPDATE teacher_suspensions SET note = NULL WHERE id = ?1').bind(id).run();
+    expect((await env.DB.prepare('SELECT note FROM teacher_suspensions WHERE id = ?1').bind(id).first<{ note: string | null }>())!.note).toBeNull();
+    // أي تعديل تاني مرفوض: من NULL لنص، وتغيير السبب
+    await expect(env.DB.prepare("UPDATE teacher_suspensions SET note = 'نص تاني' WHERE id = ?1").bind(id).run()).rejects.toThrow(/append_only/);
+    await expect(env.DB.prepare("UPDATE teacher_suspensions SET reason_key = 'conduct' WHERE id = ?1").bind(id).run()).rejects.toThrow(/append_only/);
+  });
+
   it('الصلاحية: حساب مش مالك/إدارة مش بيقرا السجل', async () => {
     await insertTeacher('tch_susp_3', null);
     const sales = await seedUser('sales');

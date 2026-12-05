@@ -20,9 +20,11 @@ export function useResource<T>(key: string | null, load: (signal: AbortSignal) =
     if (key === null) { setResult(null); return; }
     const seq = ++generation.current, abort = new AbortController(); controller.current = abort;
     const fresh = readFresh<T>(key, staleMs);
-    // أداء (قرار 5 ديسمبر): SWR — النسخة المخزنة بتتعرض فورًا، والطلب بيمشي في الخلفية ويحدّث الشاشة لما يرجع.
-    // من غير كده أي staleMs كبير معناه بيانات قديمة معروضة لحد ما المدة تخلص من غير أي تحديث.
+    // أداء (قرار 5 ديسمبر، بعد قياس QA): طالما النسخة المخزنة لسه في زمن صلاحيتها، مفيش طلب تاني خالص.
+    // SWR اللي كان قبل كده كان بيعرض المخزن **ويعيد الطلب** في الخلفية، فالتنقّل billing ← families ← billing
+    // كان بيعمل نداءين للقائمة في نفس الثانية. دلوقتي: طازة = عرض من الكاش من غير شبكة؛ منتهية = طلب جديد.
     setResult({ key, revision, resource: fresh ? { status: 'ready', data: fresh.data } : { status: 'loading' } });
+    if (fresh) return;
     void (async () => {
       try {
         const data = await loader.current(abort.signal);

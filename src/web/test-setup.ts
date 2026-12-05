@@ -12,3 +12,9 @@ if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
     dispatchEvent: () => false,
   }) as unknown as MediaQueryList;
 }
+
+// كاش الموارد بقى بيمنع إعادة الطلب داخل زمن الصلاحية (قرار الأداء)، فبيتسرّب بين الاختبارات:
+// كل اختبار بيبدأ بكاش فاضي عشان بيانات اختبار ما تظهرش في اختبار تاني.
+import { beforeEach as _beforeEach } from 'vitest';
+import { clearResourceCache as _clearResourceCache } from './resource-cache';
+_beforeEach(() => { _clearResourceCache(); });

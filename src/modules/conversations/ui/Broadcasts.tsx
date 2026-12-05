@@ -1,5 +1,5 @@
 // الإرسال لشريحة: شرائح من فلاتر ثابتة ← معاينة بالعدد وأسباب الاستبعاد ← موافقة (إدارة/مالك) ← إرسال بدفعات.
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { api, type Me } from '../../../web/api';
 import { can } from '../../../web/access';
@@ -51,6 +51,10 @@ export function Broadcasts({ me }: { me: Me }) {
   const sendReason = !segment ? 'اختار الشريحة.' : !msgReady ? 'اكتب الرسالة أو اختار قالب.' : null;
   // سبب «حفظ كمسودة» بعد ما الشريحة والرسالة يبقوا جاهزين: المعاينة لسه ناقصة. سطر ظاهر بـid مستقل.
   const draftReason = sendReason ?? (preview ? null : 'اعمل معاينة الأول، وبعدها احفظ كمسودة.');
+  // B8-11 (حالة 1): كل مانع هنا بيانات ناقصة → الزرار شغال والضغط بيودّي على أول خانة ناقصة (أو زرار المعاينة).
+  const segFormRef = useRef<HTMLFormElement | null>(null);
+  function focusSegment() { const root = segFormRef.current; if (!root) return; const el = [...root.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select')].find((x) => !x.disabled && !x.value); (el ?? root.querySelector<HTMLElement>('input, select'))?.focus(); }
+  function focusSend() { const id = !segment ? 'broadcast-segment' : !msgReady ? (tpl ? 'broadcast-template' : 'broadcast-text') : 'broadcast-preview'; document.getElementById(id)?.focus(); }
   return <section className="conversations" dir="rtl">
     <PageHeader title="الإرسال لشريحة"><p className="hint">كل مستلم بيتفحص بنفس قواعد الإرسال: طلب عدم التواصل، نافذة الرد، ومنع القوالب التسويقية لأرقام أمريكا. الإرسال بيبدأ بعد الموافقة بس.</p></PageHeader>
     <section className="card"><h3>الشرائح</h3>
@@ -58,26 +62,26 @@ export function Broadcasts({ me }: { me: Me }) {
       {segs.resource.status === 'ready' && (items(segs.resource.data).length === 0 ? <EmptyState message="مفيش شرائح لسه." /> :
         <ul className="convo-list">{items(segs.resource.data).map(s => <li key={s.id}><b>{s.name}</b> · {s.filter_label}{typeof s.params.stage_key === 'string' && stages.resource.status === 'ready' && `: ${stages.resource.data.find(l => l.key === s.params.stage_key)?.label ?? s.params.stage_key}`}
           {approver && <button type="button" className="link" disabled={busy} onClick={() => { if (window.confirm('حذف الشريحة؟')) void act('DELETE', '/conversations/segments/' + encodeURIComponent(s.id), {}, 'اتحذفت الشريحة.'); }}>حذف</button>}</li>)}</ul>)}
-      <form noValidate className="convo-send" onSubmit={createSegment}>
+      <form ref={segFormRef} noValidate className="convo-send" onSubmit={(e) => { if (!f || !name.trim()) { e.preventDefault(); focusSegment(); return; } void createSegment(e); }}>
         <label>اسم الشريحة<input value={name} maxLength={80} required disabled={busy} onChange={e => setName(e.target.value)} /></label>
         <label>الفلتر<select value={filter} required disabled={busy} onChange={e => setFilter(e.target.value)}><option value="">اختار</option>{filters.map(x => <option key={x.key} value={x.key}>{x.label}</option>)}</select></label>
         {f?.params.includes('days') && <label>عدد الأيام{days.trim() ? ` (${days.trim()})` : ''}<input dir="ltr" type="number" min={1} max={365} value={days} required disabled={busy} onChange={e => setDays(e.target.value)} /></label>}
         {f?.params.includes('stage_key') && <label>المرحلة<select value={stage} required disabled={busy} onChange={e => setStage(e.target.value)}><option value="">اختار</option>{stages.resource.status === 'ready' && stages.resource.data.map(l => <option key={l.key} value={l.key}>{l.label}</option>)}</select></label>}
         {/* B8-11: أول شرط ناقص بس. */}
         {segmentReason && <DisabledReason id="segment-reason">{segmentReason}</DisabledReason>}
-        <button type="submit" disabled={busy || !f || !name.trim()} {...reasonAttrs(segmentReason, 'segment-reason')}>حفظ الشريحة</button>
+        <button type="submit" disabled={busy} onClick={(e) => { if (!f || !name.trim()) { e.preventDefault(); focusSegment(); } }} {...reasonAttrs(segmentReason, 'segment-reason')}>حفظ الشريحة</button>
       </form>
     </section>
 
     <section className="card"><h3>إضافة إرسال</h3>
       <div className="convo-send">
-        <label>الشريحة<select value={segment} disabled={busy} onChange={e => { setSegment(e.target.value); setPreview(null); }}><option value="">اختار</option>{segs.resource.status === 'ready' && items(segs.resource.data).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-        <label>قالب<select value={tpl} disabled={busy} onChange={e => { setTpl(e.target.value); setPreview(null); }}><option value="">رسالة حرة (للي نافذة الرد بتاعتهم مفتوحة بس)</option>{tplList.map(t => <option key={t.id} value={t.id}>{templateLabel(t, stages.resource.status === 'ready' ? stages.resource.data : null)}</option>)}</select></label>
-        {!tpl && <label>الرسالة<textarea rows={3} maxLength={1024} value={text} disabled={busy} onChange={e => { setText(e.target.value); setPreview(null); }} /></label>}
+        <label>الشريحة<select id="broadcast-segment" value={segment} disabled={busy} onChange={e => { setSegment(e.target.value); setPreview(null); }}><option value="">اختار</option>{segs.resource.status === 'ready' && items(segs.resource.data).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+        <label>قالب<select id="broadcast-template" value={tpl} disabled={busy} onChange={e => { setTpl(e.target.value); setPreview(null); }}><option value="">رسالة حرة (للي نافذة الرد بتاعتهم مفتوحة بس)</option>{tplList.map(t => <option key={t.id} value={t.id}>{templateLabel(t, stages.resource.status === 'ready' ? stages.resource.data : null)}</option>)}</select></label>
+        {!tpl && <label>الرسالة<textarea id="broadcast-text" rows={3} maxLength={1024} value={text} disabled={busy} onChange={e => { setText(e.target.value); setPreview(null); }} /></label>}
         {sendReason && <DisabledReason id="send-reason">{sendReason}</DisabledReason>}
         {draftReason && draftReason !== sendReason && <DisabledReason id="draft-reason">{draftReason}</DisabledReason>}
-        <div className="screen-actions"><button type="button" disabled={busy || !segment || !msgReady} onClick={() => void doPreview()} {...reasonAttrs(sendReason, 'send-reason')}>معاينة</button>
-          <button type="button" className="primary-action" disabled={busy || !segment || !msgReady || !preview} onClick={() => void createBroadcast()} {...reasonAttrs(draftReason, draftReason === sendReason ? 'send-reason' : 'draft-reason')}>حفظ كمسودة</button></div>
+        <div className="screen-actions"><button type="button" id="broadcast-preview" disabled={busy} onClick={() => { if (!segment || !msgReady) { focusSend(); return; } void doPreview(); }} {...reasonAttrs(sendReason, 'send-reason')}>معاينة</button>
+          <button type="button" className="primary-action" disabled={busy} onClick={() => { if (draftReason) { focusSend(); return; } void createBroadcast(); }} {...reasonAttrs(draftReason, draftReason === sendReason ? 'send-reason' : 'draft-reason')}>حفظ كمسودة</button></div>
       </div>
       {preview && <PreviewBox p={preview} />}
     </section>

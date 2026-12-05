@@ -6,12 +6,12 @@ import register from '../docs/DECISIONS.md?raw';
 // Lazy raw imports only enumerate filenames, without executing other test suites.
 const testPaths=Object.keys(import.meta.glob('./*.test.ts',{query:'?raw',import:'default'})).map(p=>'test/'+p.slice(2));
 const entries=register.split(/\r?\n/).filter(line=>/^Q\d+\b/.test(line.trim())).map(line=>line.split('|').map(cell=>cell.trim()));
-const expected=Array.from({length:49},(_,i)=>'Q'+(i+1)); // Q48 شروط الدفع، Q49 دين تقني (5 ديسمبر)
+const expected=Array.from({length:50},(_,i)=>'Q'+(i+1)); // Q48 شروط الدفع، Q49 دين تقني (5 ديسمبر)، Q50 حد المالك للاعتماد (6 ديسمبر)
 const statusAtom='(?:implemented|designed|planned|blocked-claude-code|needs-owner)(?: \\([^()]+\\))?';
 const statusPattern=new RegExp('^'+statusAtom+'(?:[,;] '+statusAtom+')*$');
 const escapeRegex=(s:string)=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 describe('central decision register',()=>{
-  it('contains exactly Q1 through Q49 once, with eight nonempty columns',()=>{
+  it('contains exactly Q1 through Q50 once, with eight nonempty columns',()=>{
     expect(entries.map(e=>e[0])).toEqual(expected);
     for(const row of entries){expect(row,row[0]).toHaveLength(8);expect(row.every(cell=>cell.length>0),row[0]).toBe(true);}
   });

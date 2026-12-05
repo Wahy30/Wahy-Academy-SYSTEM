@@ -39,7 +39,7 @@ export const CONFIG_REGISTRY=[
   {key:'finance.invoice_discount_cap_bps',group:'finance',type:'int',min:0,max:10000,default:2000,sensitive:true,approval:false,class:2,decision:'Q38'},
   {key:'finance.invoice_discount_owner_cap_bps',group:'finance',type:'int',min:0,max:10000,default:10000,sensitive:true,approval:false,class:2,decision:'Q38'},
   /** قرار الأغلبية 6 ديسمبر 2026 (قرار 3): حد المالك بالجنيه — العملية اللي فوقه محتاجة موافقة المالك، واللي عنده أو تحته الإدارة تعتمدها بشروط. */
-  {key:'finance.owner_approval_limit_egp',group:'finance',type:'int',min:0,max:100000000,default:5000,sensitive:true,approval:false,class:2,decision:'Q49'},
+  {key:'finance.owner_approval_limit_egp',group:'finance',type:'int',min:0,max:100000000,default:5000,sensitive:true,approval:false,class:2,decision:'Q50'},
   /** 0 off · 1 percent (sibling_discount_bps) · 2 fixed amount per line (sibling_discount_fixed_<currency>). */
   {key:'finance.sibling_discount_mode',group:'finance',type:'int',min:0,max:2,default:0,sensitive:true,approval:false,class:2,decision:'Q39'},
   {key:'finance.sibling_discount_bps',group:'finance',type:'int',min:0,max:10000,default:0,sensitive:true,approval:false,class:2,decision:'Q39'},

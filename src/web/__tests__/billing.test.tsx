@@ -56,7 +56,7 @@ describe('billing screen pilot',()=>{
     // المسودة صف في نفس الليست (مش كارت ولا عدّاد فوق الجدول)، والفلتر السريع في شريط التحكم
     expect(host.querySelectorAll('.lv-table tbody tr')).toHaveLength(2);
     const chips=[...host.querySelectorAll<HTMLButtonElement>('.cp-chip')].map(b=>b.textContent);
-    expect(chips).toEqual(['الكل','مش مسددة','مسددة جزئيًا','مسددة','مسودات','ملغاة']);
+    expect(chips).toEqual(['الكل','مش مسددة','مسددة جزئيًا','مسددة','مسودات','ملغاة','مراجعة مطلوبة']);
     const draftChip=[...host.querySelectorAll<HTMLButtonElement>('.cp-chip')].find(b=>b.textContent==='مسودات')!;
     await act(async()=>draftChip.click());await act(async()=>{});
     expect(host.textContent).toContain('أسرة مسودة');expect(host.textContent).not.toContain('فتح الفاتورة / صورة');
@@ -120,7 +120,7 @@ describe('billing screen pilot',()=>{
     const panel=host.querySelector('.control-panel')!;
     expect(panel).not.toBeNull();
     expect(panel.textContent).toContain('بحث برقم الفاتورة');
-    expect([...panel.querySelectorAll('.cp-chip')].map(b=>b.textContent)).toEqual(['الكل','مش مسددة','مسددة جزئيًا','مسددة','مسودات','ملغاة']);
+    expect([...panel.querySelectorAll('.cp-chip')].map(b=>b.textContent)).toEqual(['الكل','مش مسددة','مسددة جزئيًا','مسددة','مسودات','ملغاة','مراجعة مطلوبة']);
     // كروت العدادات القديمة اتشالت من الصفحة
     expect(host.querySelector('.billing-summary')).toBeNull();
     expect(host.querySelector('.billing-filter-bar, .billing-list-heading select')).toBeNull();

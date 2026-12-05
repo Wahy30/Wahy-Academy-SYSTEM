@@ -105,8 +105,10 @@ it('مفاتيح نصف-مقيدة: الخلية قابلة للتعديل بس 
   expect(box('المالك — إعدادات النظام').disabled).toBe(false);
   expect(box('المبيعات — إعدادات النظام').disabled).toBe(false);
   expect(host.textContent).toContain('أثر جزئي');
-  expect(host.textContent).toContain('بيمشي بالمنح');
-  expect(host.textContent).toContain('لسه مقفول بالسيرفر');
+  // السطر في الرأس قصير، والتفصيل الكامل (إيه اللي بيمشي وإيه اللي مقفول) محفوظ في الـtitle
+  const warnLine = host.querySelector('.perm-warn')!;
+  expect(warnLine.getAttribute('title')).toContain('بيمشي بالمنح');
+  expect(warnLine.getAttribute('title')).toContain('لسه مقفول بالسيرفر');
   // الإشارة في مكان القرار نفسه: ⚠️ صغيرة جوه الخلية جنب الـcheckbox لكل دور، بـaria-label واضح
   const icons = host.querySelectorAll('td .perm-cell-warn[aria-label="جزء من الصلاحية لسه مقفول بالسيرفر"]');
   expect(icons.length).toBe(7);

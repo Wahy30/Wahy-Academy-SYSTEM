@@ -66,7 +66,10 @@ export async function api<T>(method: string, path: string, body?: unknown, signa
       for (const listener of expiredListeners) listener();
     }
     // Optional exact allowlist supplied by the caller; never keep or display the raw server message.
-    const detail=data?.error?.message, mapped=((res.status===409&&code==='conflict')||(res.status===403&&code==='forbidden'&&(detail===MAKER_CHECKER_REASON||detail===REVERSAL_SELF_REASON)))&&typeof detail==='string'&&conflictMessages&&Object.hasOwn(conflictMessages,detail)?conflictMessages[detail]:undefined;
+    const detail=data?.error?.message, reasonCode=data?.error?.reason;
+    // E-8: السيرفر بقى يبعت سبب منظم، فالمطابقة بتبدأ بالسبب (reason) وبعدها بالنص القديم للتوافق الخلفي — بدل ما نستنى نص إنجليزي قديم مبقاش يوصل.
+    const mapKey=(res.status===409&&code==='conflict')||(res.status===403&&code==='forbidden'&&(detail===MAKER_CHECKER_REASON||detail===REVERSAL_SELF_REASON||reasonCode===MAKER_CHECKER_REASON||reasonCode===REVERSAL_SELF_REASON))?[reasonCode,detail].find(k=>typeof k==='string'&&conflictMessages&&Object.hasOwn(conflictMessages,k)):undefined;
+    const mapped=typeof mapKey==='string'&&conflictMessages?conflictMessages[mapKey]:undefined;
     // قرار أحمد 4 Dec 2026: سبب منظم من السيرفر ← نص عربي فيه السبب وخطوة الإصلاح، وبعده النص العربي الحالي، وبعده الرسالة العامة.
     const reason = reasonText(data?.error?.reason, data?.error?.field);
     // QA 5 ديسمبر: رسالة الـAPI المفصّلة (اسم المصدر/اسم الموظف) هي اللي تظهر زي ما هي، والقاموس احتياطي — نفس ترتيب errorBody على السيرفر.

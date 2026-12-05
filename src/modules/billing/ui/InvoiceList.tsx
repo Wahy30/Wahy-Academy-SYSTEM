@@ -216,7 +216,7 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
     {status === 'draft' && draftsRes.resource.status === 'ready' && !draftList.length &&
       <EmptyState message="لا توجد مسودات مطابقة." />}
     {draftList.length > 0 && <section className="billing-drafts-block" aria-label="مسودات">
-      <h3>مسودات <span className="billing-drafts-count">{draftList.length.toLocaleString('ar-EG-u-nu-latn')} مسودة</span>
+      <h3>مسودات
         {draftPages > 1 && <span className="billing-drafts-pager">
           <button type="button" className="link" aria-label="مسودات: الصفحة السابقة" disabled={draftIndex === 0} onClick={() => setDraftPage(draftIndex - 1)}>‹</button>
           <span className="cp-range"><NumRange from={(draftIndex * pageSize + 1).toLocaleString('ar-EG-u-nu-latn')} to={(draftIndex * pageSize + draftWindow.length).toLocaleString('ar-EG-u-nu-latn')} total={draftList.length.toLocaleString('ar-EG-u-nu-latn')} /></span>

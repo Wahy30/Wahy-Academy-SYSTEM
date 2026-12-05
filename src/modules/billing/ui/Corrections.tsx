@@ -29,6 +29,9 @@ export const REVERSAL_CONFLICTS: Readonly<Record<string, string>> = {
 };
 // QA-I15: server names why a refund is blocked; show it in plain words instead of the generic conflict text.
 export const REFUND_CONFLICTS: Readonly<Record<string, string>> = {
+  // E-8: نفس النصوص مربوطة بسبب السيرفر الجديد، لأن النص الإنجليزي القديم مبقاش يوصل.
+  refund_needs_credit_note: 'الفاتورة دي متأكدة في الحسابات، فالمرتجع عليها لازم يكون من رصيد إشعار دائن. اعمل إشعار دائن وأكّده من القسم اللي فوق، وبعدين اختار رصيده هنا.',
+  refund_credit_unavailable: 'رصيد الإشعار الدائن مش كفاية أو مش متاح للمبلغ ده، أو مش على نفس الفاتورة اللي الدفعة متخصصة عليها.',
   'refund blocked: confirmed invoice needs a credit note first': 'الفاتورة دي متأكدة في الحسابات، فالمرتجع عليها لازم يكون من رصيد إشعار دائن. اعمل إشعار دائن وأكّده من القسم اللي فوق، وبعدين اختار رصيده هنا.',
   'refund credit unavailable': 'رصيد الإشعار الدائن مش كفاية أو مش متاح للمبلغ ده.',
   'refund credit does not match allocation': 'رصيد الإشعار الدائن ده مش على نفس الفاتورة اللي الدفعة متخصصة عليها.',

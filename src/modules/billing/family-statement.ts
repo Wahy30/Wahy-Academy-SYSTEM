@@ -14,6 +14,8 @@ const ALLOCATED = '(' + CASH + '+' + CREDIT + ')';
 
 export interface StatementInvoice {
   id: string; reference: string | null; period_start: string; period_end: string; due_date: string;
+  // تاريخ الترحيل = قيد الإصدار المرحّل. الفاتورة بتتحسب في الشهر ده، والفترة حاجة تانية (قرار 5 ديسمبر).
+  posted_on: string | null;
   currency: Currency; total: number; status: string; cash: number; credit: number; allocated: number; remaining: number;
 }
 export interface StatementPayment {
@@ -26,10 +28,17 @@ export interface StatementCreditNote {
 export interface StatementRefund {
   id: string; payment_reference: string | null; created_at: string; amount: number; currency: Currency; reason_code: string;
 }
+// عكس الدفعة حركة مستقلة (قرار أحمد 5 ديسمبر): التخصيصات بتاعت الدفعة المعكوسة مستثناة أصلًا من CASH،
+// فالعكس بيتعرض كسطر حركة ومابيتخصمش تاني من المتبقي.
+export interface StatementReversal {
+  id: string; payment_reference: string | null; created_at: string; amount: number; currency: Currency;
+  mode: string; reason_code: string; reversal_reason: string | null;
+}
 export interface StatementTotal {
   // الحساب مقفول: invoiced − paid − credited = remaining بالظبط.
   // المرتجعات (refunds) برة المعادلة: بترجع فلوس للأسرة ومابتغيّرش المتبقي على الفاتورة، وبتتعرض في كارت لوحده.
-  currency: Currency; invoiced: number; paid: number; credited: number; remaining: number; refunds: number;
+  // العكس (reversals) كمان برة المعادلة: تخصيصاته متستثناة من paid، فخصمه تاني كان هيخصم المبلغ مرتين.
+  currency: Currency; invoiced: number; paid: number; credited: number; remaining: number; refunds: number; reversals: number;
 }
 export interface FamilyStatement {
   family: { id: string; name: string | null; state: string };
@@ -37,6 +46,7 @@ export interface FamilyStatement {
   payments: StatementPayment[];
   credit_notes: StatementCreditNote[];
   refunds: StatementRefund[];
+  reversals: StatementReversal[];
   totals: StatementTotal[];
   truncated: boolean;
 }
@@ -53,10 +63,11 @@ export async function readFamilyStatement(ctx: Ctx, familyId: string): Promise<F
   const args = [familyId];
   const invoices = (await ctx.db.prepare(
     `SELECT i.id,i.reference,i.period_start,i.period_end,i.due_date,i.currency,i.total,i.status,
+      (SELECT MIN(j.posting_date) FROM journal_entries j WHERE j.source_type='invoice' AND j.source_id=i.id AND j.posting_kind='issue' AND j.status='posted') AS posted_on,
       ${CASH} AS cash,${CREDIT} AS credit,${ALLOCATED} AS allocated
      FROM invoices i
      WHERE i.family_id IN ${FAMILY_AND_MERGED_SQL} AND i.deleted_at IS NULL
-     ORDER BY i.period_start DESC, i.id DESC LIMIT ${LIMIT + 1}`,
+     ORDER BY COALESCE(posted_on,'') DESC, i.period_start DESC, i.id DESC LIMIT ${LIMIT + 1}`,
   ).bind(...args).all<Omit<StatementInvoice, 'remaining'>>()).results;
 
   const payments = (await ctx.db.prepare(
@@ -82,7 +93,17 @@ export async function readFamilyStatement(ctx: Ctx, familyId: string): Promise<F
      ORDER BY r.created_at DESC, r.id DESC LIMIT ${LIMIT + 1}`,
   ).bind(...args).all<StatementRefund>()).results;
 
-  const truncated = invoices.length > LIMIT || payments.length > LIMIT || notes.length > LIMIT || refunds.length > LIMIT;
+  // العكس المؤكد بس (اللي له إيصال) — نفس شرط ALLOCATED، فالسطور دي بتفسر الفرق في عمود المدفوع.
+  const reversals = (await ctx.db.prepare(
+    `SELECT v.id,p.reference AS payment_reference,v.created_at,v.amount,v.currency,v.mode,v.reason_code,v.reversal_reason
+     FROM payment_reversals v
+     JOIN payment_reversal_receipts s ON s.id=v.id
+     JOIN payments p ON p.id=v.payment_id
+     WHERE p.family_id IN ${FAMILY_AND_MERGED_SQL} AND p.deleted_at IS NULL
+     ORDER BY v.created_at DESC, v.id DESC LIMIT ${LIMIT + 1}`,
+  ).bind(...args).all<StatementReversal>()).results;
+
+  const truncated = invoices.length > LIMIT || payments.length > LIMIT || notes.length > LIMIT || refunds.length > LIMIT || reversals.length > LIMIT;
   const invoiceRows: StatementInvoice[] = invoices.slice(0, LIMIT).map((r) => ({
     ...r,
     remaining: r.status === 'void' ? 0 : Math.max(0, r.total - r.allocated),
@@ -95,15 +116,16 @@ export async function readFamilyStatement(ctx: Ctx, familyId: string): Promise<F
     payments: paymentRows,
     credit_notes: notes.slice(0, LIMIT),
     refunds: refunds.slice(0, LIMIT),
-    totals: totalsOf(invoiceRows, refunds.slice(0, LIMIT)),
+    reversals: reversals.slice(0, LIMIT),
+    totals: totalsOf(invoiceRows, refunds.slice(0, LIMIT), reversals.slice(0, LIMIT)),
     truncated,
   };
 }
 
 /** الإجماليات لكل عملة لوحدها — مفيش جمع بين USD وEGP (قرار أحمد 1 ديسمبر، ق6). */
-function totalsOf(invoices: StatementInvoice[], refunds: StatementRefund[]): StatementTotal[] {
+function totalsOf(invoices: StatementInvoice[], refunds: StatementRefund[], reversals: StatementReversal[]): StatementTotal[] {
   const out = new Map<Currency, StatementTotal>();
-  const get = (c: Currency): StatementTotal => { const found = out.get(c); if (found) return found; const fresh: StatementTotal = { currency: c, invoiced: 0, paid: 0, credited: 0, remaining: 0, refunds: 0 }; out.set(c, fresh); return fresh; };
+  const get = (c: Currency): StatementTotal => { const found = out.get(c); if (found) return found; const fresh: StatementTotal = { currency: c, invoiced: 0, paid: 0, credited: 0, remaining: 0, refunds: 0, reversals: 0 }; out.set(c, fresh); return fresh; };
   for (const i of invoices) {
     if (i.status === 'void') continue;
     // كل الأرقام من نفس صف الفاتورة: المحصّل = كاش + رصيد مطبّق، والمتبقي = الإجمالي − المحصّل.
@@ -113,5 +135,7 @@ function totalsOf(invoices: StatementInvoice[], refunds: StatementRefund[]): Sta
   }
   // المرتجعات كارت لوحده ومش مطروحة من المحصّل، عشان الأرقام تتجمع لنفس المتبقي.
   for (const r of refunds) get(r.currency).refunds += r.amount;
-  return [...out.values()].filter((t) => t.invoiced || t.paid || t.credited || t.remaining || t.refunds);
+  // العكس حركة مستقلة: بيتجمع في عموده وبس، ومش مطروح من paid ولا من remaining.
+  for (const v of reversals) get(v.currency).reversals += v.amount;
+  return [...out.values()].filter((t) => t.invoiced || t.paid || t.credited || t.remaining || t.refunds || t.reversals);
 }

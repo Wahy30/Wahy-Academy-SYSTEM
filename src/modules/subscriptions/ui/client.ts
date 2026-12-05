@@ -240,6 +240,8 @@ export const BOOKING_CONFLICTS:Readonly<Record<string,string>>=Object.fromEntrie
   ['family was anonymized','الأسرة اتعمل لها إخفاء بيانات.'],
   ['family is being merged; retry','الأسرة بتتدمج دلوقتي. جرّب بعد شوية.'],
   ['subscription changed since you loaded it; reload','الاشتراك اتغير بعد ما فتحته. حدّث الصفحة.'],
+  // QA 5 ديسمبر: رفض سعة المدرس كان بياخد رسالة عامة ويقفل الفورم ويوقف قايمة سبب الاستثناء. السبب من السيرفر، والتصحيح في نفس الشاشة.
+  ['teacher_at_capacity','المدرس وصل لحد ساعاته الأسبوعية. اختار مدرس تاني، أو قلّل عدد الحصص، أو اكتب سبب استثناء السعة لو حسابك يسمح.'],
 ].flatMap(([k,v])=>[[k,v],[k+DST,v]]));
 export async function writeSubscription(me:Me,d:BookingDraft,f:BookingFamily,t:Teacher,p:Package,signal:AbortSignal,old?:Subscription,now=new Date()):Promise<BookingResult>{
   if(!canBookSubscription(me)||(old&&!canChangeSubscription(me,old)))throw denied();

@@ -1,7 +1,7 @@
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Me } from '../../../../web/api';
+import { HttpError, type Me } from '../../../../web/api';
 import * as familyClient from '../../../families/ui/client';
 import * as teacherClient from '../../../teachers/ui/client';
 import * as client from '../client';
@@ -197,6 +197,25 @@ describe('booking DOM, loader gates and submit',()=>{
   it.each(['owner','admin','coordinator','sales'] as const)('capacity override role %s and keys',async role=>{
     await render(<CapacityOverride me={me(role)} value="" disabled={false} onChange={vi.fn()}/>);
     expect(Array.from(host.querySelectorAll('option')).map(o=>o.value)).toEqual(role==='owner'||role==='admin'?['',...CAPACITY_OVERRIDE_KEYS]:[]);
+  });
+  it('رفض سعة المدرس بيبان بسببه وخطوته، والفورم بيفضل مفتوح مش «البيانات اتغيّرت»',async()=>{
+    loaders();
+    vi.spyOn(client,'writeSubscription').mockRejectedValue(new HttpError(409,'conflict',undefined,client.BOOKING_CONFLICTS['teacher_at_capacity']));
+    vi.spyOn(client,'bookingSnapshot').mockResolvedValue({rows:[],limitReached:false});
+    await render(form(me('owner')));
+    await set('الأسرة',family.id);await set('الطفل',draft.child_id);await set('المدرس',teacher.id);await set('الباقة',pkg.id);
+    await set('تاريخ البداية',draft.start_date);await set('المنطقة الزمنية',draft.tz);await set('عملة الاشتراك','EGP');
+    for(let i=0;i<slots.length;i++){
+      await click('إضافة موعد');
+      const row=host.querySelectorAll('.booking-slot')[i]!;
+      const day=row.querySelector<HTMLSelectElement>('select')!,time=row.querySelector<HTMLInputElement>('input[type=time]')!;
+      await act(async()=>{day.value=String(slots[i]!.weekday);day.dispatchEvent(new Event('change',{bubbles:true}));});
+      await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(time,slots[i]!.start_local);time.dispatchEvent(new Event('input',{bubbles:true}));});
+    }
+    await click('تأكيد إنشاء الاشتراك');
+    expect(host.textContent).toContain('المدرس وصل لحد ساعاته الأسبوعية');
+    expect(host.textContent).not.toContain('البيانات اتغيّرت');
+    expect(button('تأكيد إنشاء الاشتراك')!.disabled).toBe(false);
   });
   it('create requires explicitly chosen currency even when all other fields valid and server at limit',async()=>{
     const spy=loaders(),save=vi.fn(),write=vi.spyOn(client,'writeSubscription').mockResolvedValue({subscription:created,capacity}),snapshot=vi.spyOn(client,'bookingSnapshot').mockResolvedValue({rows:[],limitReached:false});

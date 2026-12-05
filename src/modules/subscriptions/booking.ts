@@ -61,7 +61,7 @@ export async function checkCapacity(ctx: Ctx, teacherId: string, addMinutes: num
   let override: string | null = null;
   if (total > t.max_weekly_minutes && total > before) {
     if (!isAdmin(ctx.auth) || input.capacity_override_reason_key === undefined) {
-      throw new BookingError('conflict', `teacher_at_capacity: ${total}/${t.max_weekly_minutes} weekly minutes; only admin can override with capacity_override_reason_key`, 'teacher_at_capacity');
+      throw new BookingError('conflict', `teacher_at_capacity: ${total}/${t.max_weekly_minutes} weekly minutes; only admin can override with capacity_override_reason_key`, 'teacher_at_capacity', 'teacher_at_capacity');
     }
     override = oneOf(input.capacity_override_reason_key, CAPACITY_OVERRIDE_KEYS, 'capacity_override_reason_key');
   }

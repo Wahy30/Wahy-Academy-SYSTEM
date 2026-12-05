@@ -51,7 +51,7 @@ describe('list bar', () => {
   it('keeps the CSV export button out of reach when there is nothing to export, and says why', async () => {
     const onExport = vi.fn();
     await act(async () => root.render(<ControlPanel page="billing" args={{}} onNavigate={() => {}} cfg={{ export: { onExport, reason: 'مفيش صفوف ظاهرة للتصدير بالفلاتر الحالية.' } }} />));
-    const button = [...host.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === 'تصدير CSV')!;
+    const button = [...host.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === 'تصدير الصفحة الظاهرة CSV')!;
     expect(button.disabled).toBe(true);
     await act(async () => button.click());
     expect(onExport).not.toHaveBeenCalled();

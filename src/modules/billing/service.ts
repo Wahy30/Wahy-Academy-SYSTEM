@@ -143,9 +143,18 @@ export async function list(ctx:Ctx,kind:'invoices'|'payments',q:Record<string,st
   const rows=await listRows(ctx.db,kind,family,cursor,limit+1,status,ref,review),page=rows.slice(0,limit) as ({id:string;family_id:string;total?:number;status?:string;allocated?:number})[];
   // Family names for any human user who holds billing.read (route-guarded: owner, admin, accountant). Decision 5 Dec: whoever may view the invoice sees the name.
   // Service tokens get null with state 'restricted'. Anonymized cards give null with state 'erased'.
-  const p=ctx.auth.principal,human=p.kind==='user',fams=human?await familyNameStates(ctx.db,page.map(r=>r.family_id)):new Map<string,{name:string|null;state:string}>();
+  const p=ctx.auth.principal,human=p.kind==='user';
+  // الفاتورة الصادرة مستند: اسمها وحالتها من اللقطة المخزنة وقت الإصدار، من نفس المصدر اللي /document بيقرا منه.
+  // الاسم الحالي بيتبدل بإعادة تسمية الأسرة، فمينفعش يظهر جنب رقم فاتورة صادرة (عيب QA 5 ديسمبر).
+  const fams=human&&kind!=='invoices'?await familyNameStates(ctx.db,page.map(r=>r.family_id)):new Map<string,{name:string|null;state:string}>();
   const shaped=page.map(r=>{
-    const fam=fams.get(r.family_id),base={...r,family_name:human?fam?.name??null:null,family_name_state:human?fam?.state??'unknown':'restricted'};
+    const row=r as typeof r & {family_name_snapshot?:string|null;family_name_state_snapshot?:string|null};
+    // الأعمدة المخزنة نفسها مبتطلعش في جسم الرد — القايمة بتاخد الاسم والحالة بس.
+    const {family_name_snapshot,family_name_state_snapshot,...plain}=row;
+    const live=fams.get(r.family_id);
+    const name=kind==='invoices'?family_name_snapshot??null:live?.name??null;
+    const state=kind==='invoices'?family_name_state_snapshot??'unknown':live?.state??'unknown';
+    const base={...plain,family_name:human?name:null,family_name_state:human?state:'restricted'};
     if(kind!=='invoices')return base;
     if((base as {reference?:string|null}).reference==null)console.error('posted invoice without stored reference',JSON.stringify({invoice_id:r.id}));
     const {allocated,cash,...rest}=base as typeof base & {cash?:number},total=r.total!;

@@ -98,7 +98,7 @@ export function ControlPanel({ page, args, cfg, onNavigate, innerRef, me }: { pa
         {cfg?.filters && <details className="cp-pop"><summary>فلاتر</summary><div className="cp-pop-body">{cfg.filters}</div></details>}
         {cfg?.grouping && <label className="cp-grouping"><span>تجميع حسب</span><select value={cfg.grouping.value} onChange={e => cfg.grouping!.onChange(e.target.value)}>{cfg.grouping.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>}
         {cfg?.favorites?.onSave && <button type="button" className="cp-btn" {...reasonAttrs(favReason, 'cp-fav-reason')} onClick={() => cfg.favorites!.onSave!()}><Icon name="tag" size={16} />المفضلة</button>}
-        {cfg?.export && <button type="button" className="cp-btn" disabled={!!cfg.export.reason} {...reasonAttrs(cfg.export.reason ?? null, 'cp-export-reason')} onClick={() => { if (!cfg.export!.reason) cfg.export!.onExport(); }}>{cfg.export.label ?? 'تصدير CSV'}</button>}
+        {cfg?.export && <button type="button" className="cp-btn" disabled={!!cfg.export.reason} {...reasonAttrs(cfg.export.reason ?? null, 'cp-export-reason')} onClick={() => { if (!cfg.export!.reason) cfg.export!.onExport(); }}>{cfg.export.label ?? 'تصدير الصفحة الظاهرة CSV'}</button>}
         {cfg?.export?.reason && <DisabledReason id="cp-export-reason">{cfg.export.reason}</DisabledReason>}
       </div>
       <div className="cp-trailing">

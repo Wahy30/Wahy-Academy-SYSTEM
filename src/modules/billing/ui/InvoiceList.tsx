@@ -150,7 +150,8 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
     search: { label: 'بحث برقم الفاتورة', value: search, onChange: setSearch, placeholder: 'INV-…' },
     facets,
     export: {
-      label: 'تصدير CSV',
+      // لحد ما endpoint التصدير الكامل يتبني (بيلد ج)، النص بيقول إنه بيصدّر الظاهر بس — محدش يفتكره بيصدّر الكل.
+      label: 'تصدير الصفحة الظاهرة CSV',
       reason: rows.length || draftWindow.length ? null : 'مفيش صفوف ظاهرة للتصدير بالفلاتر الحالية.',
       onExport: () => downloadCsv(csvFilename('invoices'), toCsv(csvColumns, [...draftWindow, ...sorted])),
     },

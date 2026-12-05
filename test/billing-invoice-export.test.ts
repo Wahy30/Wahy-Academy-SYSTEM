@@ -34,10 +34,13 @@ describe('invoice list export', () => {
     expect([bytes[0], bytes[1], bytes[2]]).toEqual([0xEF, 0xBB, 0xBF]); // BOM في البايتات (res.text() بيشيله)
     const body = await r.text();
     const lines = body.replace(/^\uFEFF/, '').trimEnd().split('\r\n');
-    expect(lines[0]).toBe('الأسرة,رقم الفاتورة,قيمة الفاتورة,الاستحقاق,حالة السداد,حالة الاسم,المتبقي');
+    expect(lines[0]).toBe('الأسرة,رقم الفاتورة,قيمة الفاتورة,العملة,الاستحقاق,حالة السداد,اسم الأسرة في الفاتورة,المتبقي');
     expect(lines).toHaveLength(3);
     // المبلغ رقم مش نص (مش «856.00 ج.م») عشان إكسل يجمعه
-    expect(lines[1]!.split(',')[2]).toMatch(/^\d+(\.\d+)?$/);
+    const cells = lines[1]!.split(',');
+    expect(cells[2]).toMatch(/^\d+\.\d{2}$/);
+    expect(cells[3]).toMatch(/^(USD|EGP)$/);
+    expect(body.endsWith('\r\n')).toBe(false);
   });
 
   it('the filter is applied on the server: a status with no match exports the header only', async () => {

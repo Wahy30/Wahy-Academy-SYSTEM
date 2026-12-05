@@ -5,9 +5,10 @@ export type Cell = string | number | null | undefined;
 const encoder = new TextEncoder();
 
 /** CSV بفاصلة، مع BOM في الأول عشان Excel يقرا العربي صح. أي خانة فيها فاصلة/سطر/اقتباس بتتقفل بين علامات اقتباس. */
-export function toCsv(header: readonly string[], rows: readonly (readonly Cell[])[]): Uint8Array {
+export function toCsv(header: readonly string[], rows: readonly (readonly Cell[])[], opts: { trailingNewline?: boolean } = {}): Uint8Array {
   const line = (cells: readonly Cell[]) => cells.map((v) => (typeof v === 'string' ? neutraliseFormula(v) : cellText(v))).map(escapeCsv).join(',');
-  const text = [line(header), ...rows.map(line)].join('\r\n') + '\r\n';
+  // سطر أخير فاضي بيخلي عدّ الصفوف غلط في أي أداة بتعد السطور (QA 5 ديسمبر: 184 مقابل 183).
+  const text = [line(header), ...rows.map(line)].join('\r\n') + (opts.trailingNewline === false ? '' : '\r\n');
   return encoder.encode('\uFEFF' + text);
 }
 

@@ -130,7 +130,7 @@ function StageLabels({ canEdit }: { canEdit: boolean }) {
       {resource.status === 'loading' && <LoadingState />}
       {resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
       {resource.status === 'ready' && labels.length === 0 && <EmptyState message="مفيش مراحل متسجلة لسه." />}
-      {labels.length > 0 && <div className="screen-table-scroll"><table aria-label="أسماء المراحل">
+      {labels.length > 0 && <div className="screen-table-scroll"><table className="settings-labels-table" aria-label="أسماء المراحل">
         <thead>
           <tr>
             <th>المرحلة</th>

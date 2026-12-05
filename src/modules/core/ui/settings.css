@@ -30,3 +30,12 @@
   .integrations-grid { grid-template-columns: minmax(0, 1fr); }
   .integration-card > button { align-self: stretch; }
 }
+
+/* موبايل (QA 5 ديسمبر): جدول أسماء المراحل يتحوّل كروت عشان خانة «الاسم المعروض» ما تتقصّش. */
+@media (max-width: 600px) {
+  .settings-labels-table, .settings-labels-table tbody, .settings-labels-table tr, .settings-labels-table td { display: block; width: 100%; }
+  .settings-labels-table thead { display: none; }
+  .settings-labels-table tr { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: .65rem .75rem; margin-block-end: .6rem; background: var(--surface); }
+  .settings-labels-table td { padding: .22rem 0; border: 0; min-width: 0; }
+  .settings-labels-table td input { width: 100%; min-width: 0; }
+}

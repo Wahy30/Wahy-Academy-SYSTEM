@@ -280,7 +280,7 @@
 /* بلوك المسودات فوق جدول الفواتير (قرار المنسق 5 ديسمبر): عدّاد خاص، والجدول تحته فواتير بس */
 .billing-drafts-block { margin: 0 0 1rem; padding: .6rem .75rem; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-soft, #f7f9f8); }
 .billing-drafts-block h3 { display: flex; align-items: center; gap: .5rem; margin: 0 0 .5rem; font-size: .95rem; }
-.billing-drafts-count { font-weight: 600; font-size: .8rem; padding: .1rem .5rem; border-radius: 999px; background: var(--brand-soft); color: var(--brand-hover); }
+.billing-drafts-count { font-weight: 600; font-size: .8rem; padding: .1rem .5rem; border-radius: 999px; background: var(--brand-soft); color: var(--brand-hover); white-space: nowrap; flex: 0 0 auto; }
 /* QA (5 ديسمبر، 390px): كروت المسودات كانت بتزاحم رقم الفاتورة على اسم الأسرة وتقطع «رجعت لمسودة» — كل عنصر سطر لوحده */
 @media (max-width: 640px) {
   .billing-drafts-block .billing-cell { display: flex; flex-direction: column; align-items: flex-start; gap: .2rem; min-width: 0; }
@@ -294,3 +294,16 @@
 .family-statement-total .sales-details { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (min-width: 1280px) { .family-statement-total .sales-details { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .family-statement-total .sales-details { grid-template-columns: minmax(0, 1fr); } }
+
+/* موبايل (QA 5 ديسمبر): جدول بنود الفاتورة يتحوّل كروت بدل تمرير أفقي وقص عمود الخصم. */
+@media (max-width: 640px) {
+  .invoice-lines thead { display: none; }
+  .invoice-lines, .invoice-lines tbody, .invoice-lines tr, .invoice-lines td { display: block; width: 100%; }
+  .invoice-lines tr { border: 1px solid var(--border); border-radius: 12px; padding: .6rem .75rem; margin-block-end: .6rem; background: var(--surface); }
+  .invoice-lines td { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; padding: .22rem 0; border: 0; text-align: start; min-width: 0; }
+  .invoice-lines td::before { content: attr(data-label); color: var(--muted); font-size: .83rem; flex: 0 0 auto; }
+  .invoice-lines td[colspan] { justify-content: flex-start; }
+  .invoice-lines td[colspan]::before { content: none; }
+  /* زر مساعد وحي العايم بيغطي أول خانة في نموذج تسجيل الدفعة — النموذج ياخد مساحة تحت. */
+  .billing-form { padding-block-end: 4.5rem; }
+}

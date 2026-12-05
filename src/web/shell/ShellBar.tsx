@@ -12,6 +12,12 @@ import { pageLabel } from '../Navigation';
 // موبايل 390: صف واحد — [الأقسام] + اسم القسم + [قائمة القسم]؛ الزر بيفتح لوحة واحدة فيها
 // مجموعات القسم قابلة للتوسيع. ممنوع سكرول أفقي جوّه الشريط.
 const secKey = (item: MenuItem) => (item.page ?? item.wip ?? item.label) + ':' + (item.args?.tab ?? '');
+// موضع المنسدلة بالبكسل: .shell-menu عليه overflow-x:auto فبيقُص أي منسدلة absolute جوّاه، فبنتحسبها fixed
+const menuPos = (el: HTMLElement) => {
+  const r = el.getBoundingClientRect();
+  const w = Math.min(240, Math.max(0, window.innerWidth - 16));
+  return { top: Math.round(r.bottom + 6), left: Math.round(Math.max(8, Math.min(r.left, window.innerWidth - w - 8))) };
+};
 
 export function ShellBar({ me, page, args, familyId, onNavigate, onOpenWip, onLogout }: { me: Me; page: Page; args: PageArgs; familyId?: string; onNavigate: (p: Page, a?: PageArgs) => void; onOpenWip: (slug: string) => void; onLogout: () => void }) {
   const section = sectionForRoute(page, args, familyId);
@@ -21,7 +27,9 @@ export function ShellBar({ me, page, args, familyId, onNavigate, onOpenWip, onLo
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   // موضع المنسدلة بالبكسل (fixed): .shell-menu عليه overflow-x:auto فبيقُص أي منسدلة absolute جوّاه
   const [menuAt, setMenuAt] = useState<{ top: number; left: number } | null>(null);
-  const placeMenu = (el: HTMLElement) => { const r = el.getBoundingClientRect(); const w = Math.min(240, Math.max(0, window.innerWidth - 16)); setMenuAt({ top: Math.round(r.bottom + 6), left: Math.round(Math.max(8, Math.min(r.left, window.innerWidth - w - 8))) }); };
+  // الزر اللي فتح المنسدلة أو اللوحة: Escape بيرجّع الفوكس عليه (بند 1 في مراجعة Gemini 5 ديسمبر)
+  const opener = useRef<HTMLElement | null>(null);
+  const placeMenu = (el: HTMLElement) => { opener.current = el; setMenuAt(menuPos(el)); };
   const [panel, setPanel] = useState(false);
   const bar = useRef<HTMLDivElement>(null);
   const argsKey = JSON.stringify(args);
@@ -32,6 +40,35 @@ export function ShellBar({ me, page, args, familyId, onNavigate, onOpenWip, onLo
     document.addEventListener('mousedown', off);
     return () => document.removeEventListener('mousedown', off);
   }, [user, openMenu, panel]);
+  // بند 1 (مراجعة Gemini): مفيش أي طريقة تقفل القوايم بلوحة المفاتيح — Escape بيقفل المفتوح ويرجّع الفوكس على الزر اللي فتحه.
+  const anyOpen = user || openMenu !== null || panel;
+  useEffect(() => {
+    if (!anyOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const target = opener.current;
+      setUser(false); setOpenMenu(null); setPanel(false);
+      if (target && document.contains(target)) target.focus();
+      opener.current = null;
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [anyOpen]);
+  // بند 3 (مراجعة Gemini): المنسدلة fixed وموضعها كان بيتحسب مرة واحدة لحظة الفتح، فأي resize بيسيبها بره الشاشة.
+  // بنعيد الحساب من نفس الزر على resize وأي سكرول، ولو الزر خرج من الشاشة أو اتشال بنقفل القائمة.
+  useEffect(() => {
+    if (openMenu === null) return;
+    const reposition = () => {
+      const el = opener.current;
+      if (!el || !document.contains(el)) { setOpenMenu(null); return; }
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.bottom < 0 || r.top > window.innerHeight) { setOpenMenu(null); return; }
+      setMenuAt(menuPos(el));
+    };
+    window.addEventListener('resize', reposition);
+    window.addEventListener('scroll', reposition, true);
+    return () => { window.removeEventListener('resize', reposition); window.removeEventListener('scroll', reposition, true); };
+  }, [openMenu]);
   const go = (item: MenuItem) => {
     setUser(false); setOpenMenu(null); setPanel(false);
     if (item.page) onNavigate(item.page, item.args);
@@ -68,7 +105,7 @@ export function ShellBar({ me, page, args, familyId, onNavigate, onOpenWip, onLo
     if (el && el.scrollWidth > el.clientWidth + 1 && fit > 0) setFit(fit - 1); // بيتقلص منيو منيو لحد ما الزحمة تتفك
   });
   const profile = <div className="shell-user">
-    <button type="button" className="shell-user-btn" aria-haspopup="menu" aria-expanded={user} onClick={() => { setUser(o => !o); setOpenMenu(null); setPanel(false); }}>
+    <button type="button" className="shell-user-btn" aria-haspopup="menu" aria-expanded={user} onClick={(e) => { opener.current = e.currentTarget; setUser(o => !o); setOpenMenu(null); setPanel(false); }}>
       <span className="avatar" aria-hidden="true">{me.user.name.trim().charAt(0)}</span>
       <span className="who">{me.user.name}<small>{ROLE_LABELS[me.user.role]}</small></span>
     </button>
@@ -138,7 +175,7 @@ export function ShellBar({ me, page, args, familyId, onNavigate, onOpenWip, onLo
     {sectionsButton}
     <span className="shell-section-name">{section.label}</span>
     {isSmall
-      ? <button type="button" className="shell-panel-toggle" aria-haspopup="dialog" aria-expanded={panel} onClick={() => { setPanel(o => !o); setOpenMenu(null); setUser(false); }}>القائمة<span aria-hidden="true"> ▾</span></button>
+      ? <button type="button" className="shell-panel-toggle" aria-haspopup="dialog" aria-expanded={panel} onClick={(e) => { opener.current = e.currentTarget; setPanel(o => !o); setOpenMenu(null); setUser(false); }}>القائمة<span aria-hidden="true"> ▾</span></button>
       : desktopNav}
     <nav className="shell-all-pages" aria-hidden="true">
       {allPages.map(item => item.page && <button type="button" key={secKey(item)} onClick={() => go(item)}>{pageLabel(item.page)}</button>)}

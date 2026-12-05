@@ -474,6 +474,10 @@ th.cell-actions { background: var(--surface-2); }
 html, body { overflow-x: clip; max-width: 100%; }
 html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .shell-bar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: .7rem; height: var(--shell-bar-h); padding: 0 16px; background: var(--brand); color: #fff; }
+/* بند 2 (مراجعة Gemini 5 ديسمبر): مؤشر الفوكس جوّه الشريط كان بلون البراند نفسه (صفر تباين، مش باين خالص).
+   إطار أبيض جوّه الزر + توهج أبيض بره، عشان يبان على خلفية الشريط الغامقة. */
+.shell-bar :focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
+.shell-bar button:focus-visible, .shell-bar a:focus-visible { box-shadow: 0 0 0 3px #ffffff8c; }
 /* زر «الأقسام» الثابت (مواصفة 5 ديسمبر): أيقونة + نص، بيرجّع للانشر من أي شاشة */
 .shell-bar .shell-home { flex: none; min-height: 34px; padding: 0 .6rem; display: inline-flex; align-items: center; gap: .35rem; background: #ffffff1f; border: 1px solid #ffffff2e; color: #fff; border-radius: 9px; box-shadow: none; font-weight: 700; font-size: .85rem; white-space: nowrap; }
 .shell-bar .shell-home:hover:not(:disabled) { background: #ffffff33; color: #fff; }

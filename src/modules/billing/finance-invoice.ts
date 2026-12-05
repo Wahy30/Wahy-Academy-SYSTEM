@@ -42,6 +42,9 @@ export async function readDraftView(ctx: Ctx, id: string) {
   // البديلة بقت بلا رقم (قرار 4 Dec)، فبوابة المرجع كانت بتخفي زر «الأصلية الملغاة» في المسودة البديلة — بنربط بالسلسلة على طول.
   return {
     id: d.id, status: d.status, version: d.version, invoice_id: d.invoice_id ?? null, reference: d.reference ?? null, origin_invoice_id: origin, standard_cap_bps: d.standard_cap_bps ?? null, owner_override: d.owner_override ?? null,
+    // عيب فلوس 5 ديسمبر: الحقل ده كان ناقص من الرد، فالواجهة كانت بتقارن المسودة (بلا تاريخ فاتورة) بالمعاينة
+    // (بتاريخ) وتعتبرها «مختلفة» وتمنع الإصدار للأبد بعد أي حفظ. تاريخ الفاتورة جزء من المسودة ولازم يرجع.
+    invoice_date: d.invoice_date,
     family_id: d.family_id, period_start: d.period_start, period_end: d.period_end, due_date: d.due_date, currency: d.currency,
     subtotal: d.subtotal, discount_mode: d.discount_mode, discount_value: d.discount_value, invoice_discount: d.invoice_discount, discount_total: d.discount_total, total: d.total, cap_bps: d.cap_bps,
     lines: lines.map((l) => ({ subscription_id: l.subscription_id, currency: l.currency, amount: l.amount, discount_mode: l.discount_mode, discount_value: l.discount_value, line_discount: l.line_discount, invoice_discount: l.invoice_discount })),

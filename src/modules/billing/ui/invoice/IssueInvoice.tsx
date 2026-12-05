@@ -146,7 +146,8 @@ function Editor({me,data,policy:p,back,fromDraft,onIssued}:{me:Me;data:FamilyDat
   useEffect(()=>{if(message)alertRef.current?.scrollIntoView?.({block:'center'});},[message]);
   function prepare(){
     setMessage(null);if(locked){setMessage(unavailable?'خدمة الفواتير مش متاحة دلوقتي. حاول تاني بعد شوية.':createConflict?'فيه فاتورة أو مسودة موجودة لنفس الأسرة والفترة. افتحها بدل ما تعمل واحدة جديدة.':'فيه عملية جارية، استنى لحظة وحاول تاني.');return;}const dates=dateProblem(period.start,period.end,due,invoiceDate);if(dates){setMessage(dates);return;}
-    if(!currency||!chosen.length||chosen.some(s=>!eligible(s)||s.currency!==currency)){setMessage('اختار اشتراكات جوه الفترة وبعملة واحدة.');return;}
+    if(!chosen.length){setMessage('اختار اشتراك الأول عشان تعمل معاينة للفاتورة.');return;} // عيب QA 5 ديسمبر: الضغط من غير اشتراك مكانش بيرد برسالة واضحة
+    if(!currency||chosen.some(s=>!eligible(s)||s.currency!==currency)){setMessage('اختار اشتراكات جوه الفترة وبعملة واحدة.');return;}
     if(saved&&(currency!==saved.facts.currency||period.start!==saved.facts.period_start||period.end!==saved.facts.period_end||!reason)){setMessage('راجع سبب التعديل. مينفعش تغيّر الأسرة أو العملة أو الفترة في مسودة محفوظة.');return;}
     const value=decimalMinor(discount),lines=chosen.map(s=>({subscription_id:s.id,currency:s.currency!,amount:decimalMinor(edits[s.id]!.amount),discount:{mode:edits[s.id]!.discountMode,value:decimalMinor(edits[s.id]!.discountValue)}}));
     if(value===null||lines.some(l=>l.amount===null||l.discount.value===null)){setMessage('راجع المبالغ والخصومات. القيمة الناقصة مش صفر.');return;}

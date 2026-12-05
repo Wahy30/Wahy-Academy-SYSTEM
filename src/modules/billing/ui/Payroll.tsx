@@ -32,7 +32,7 @@ function Facts({row,name,category}:{row:PayrollFacts;name:string;category:string
 function Balances({row}:{row:PayrollRow}){return <dl className="payroll-facts"><div><dt>المصروف</dt><dd><Money amount={row.paid_amount} currency={row.currency}/></dd></div><div><dt>المتبقي للصرف</dt><dd>{row.status==='confirmed'?<Money amount={row.outstanding} currency={row.currency}/>:'مش مستحق للصرف'}</dd></div></dl>;}
 function Row({row,name,own,onOpen}:{row:PayrollRow;name:string;own:boolean;onOpen?:()=>void}){return <article className="billing-row-card payroll-card" role={onOpen||own?'listitem':undefined}><header className="payroll-card-heading"><strong>{own?'استحقاق مرتب':name}</strong><StatusBadge>{statusLabel[row.status]}</StatusBadge></header><Facts row={row} name={name} category={row.category_label??'مش متاح'}/><Balances row={row}/>{onOpen&&<footer><button type="button" className="billing-secondary" aria-label={'فتح التفاصيل: '+name+' — '+row.period_start+' إلى '+row.period_end} onClick={onOpen}>فتح التفاصيل</button></footer>}</article>;}
 export function Payroll({me,mode='manage'}:{me:Me;mode?:'manage'|'read'|'own'}){
-  if(mode==='own'?!canReadOwnPayroll(me):mode==='manage'?!canManagePayroll(me):!canReadPayroll(me))return <Unavailable>الصفحة غير متاحة لحسابك.</Unavailable>;
+  if(mode==='own'?!canReadOwnPayroll(me):mode==='manage'?!canManagePayroll(me):!canReadPayroll(me))return <Unavailable>الصفحة مش متاحة لحسابك.</Unavailable>;
   return <Screen key={me.user.id+accessKey(me)+mode} me={me} mode={mode}/>;
 }
 function Screen({me,mode}:{me:Me;mode:'manage'|'read'|'own'}){

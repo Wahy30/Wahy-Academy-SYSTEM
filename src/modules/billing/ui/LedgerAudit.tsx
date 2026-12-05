@@ -76,30 +76,30 @@ export function describeEvent(e: AuditEvent): string {
   if (e.entity === 'payment_allocations') {
     const amt = typeof e.after?.amount === 'number' ? ` المبلغ: ${moneyText(e.after.amount, e.after.currency)}.` : '';
     if (e.action === 'create') return `تخصيص دفعة على فاتورة: اتسجل.${amt}`;
-    return `تخصيص دفعة على فاتورة: حدث غير موصوف في السجل. التفاصيل غير متاحة.`;
+    return `تخصيص دفعة على فاتورة: حدث غير موصوف في السجل. التفاصيل مش متاحة.`;
   }
   if (e.entity === 'credit_applications') {
     const amt = typeof e.after?.amount === 'number' ? ` المبلغ: ${moneyText(e.after.amount, e.after.currency)}.` : '';
     if (e.action === 'create' || e.action === 'apply') return `تطبيق رصيد دائن على فاتورة: اتسجل.${amt}`;
-    return `تطبيق رصيد دائن على فاتورة: حدث غير موصوف في السجل. التفاصيل غير متاحة.`;
+    return `تطبيق رصيد دائن على فاتورة: حدث غير موصوف في السجل. التفاصيل مش متاحة.`;
   }
   // P10-تكملة (QA المرحلة 2): إنشاء وتأكيد الإشعار الدائن كانوا ناقصين من السجل.
   if (e.entity === 'credit_notes') {
     const amt = typeof e.after?.amount === 'number' ? ` المبلغ: ${moneyText(e.after.amount, e.after.currency)}.` : '';
     if (e.action === 'create') return `إشعار دائن: اتحفظ كمسودة.${amt}`;
-    return `إشعار دائن: حدث غير موصوف في السجل. التفاصيل غير متاحة.`;
+    return `إشعار دائن: حدث غير موصوف في السجل. التفاصيل مش متاحة.`;
   }
   if (e.entity === 'credit_note_history') {
     const amt = typeof e.after?.credit_amount === 'number' && e.after.currency ? ` المبلغ: ${moneyText(e.after.credit_amount, e.after.currency)}.` : '';
     if (e.action === 'draft') return 'إشعار دائن: اتحفظ كمسودة.';
     if (e.action === 'confirmed') return `إشعار دائن: اتأكد واتطبق على الفاتورة.${amt}`;
     if (e.action === 'cancelled') return 'إشعار دائن: اتلغى.';
-    return 'إشعار دائن: حدث غير موصوف في السجل. التفاصيل غير متاحة.';
+    return 'إشعار دائن: حدث غير موصوف في السجل. التفاصيل مش متاحة.';
   }
   if (e.entity === 'invoice_drafts') {
     // P10: حفظ المسودة كان مش ظاهر في السجل خالص (الكيان ماكانش في قايمة المسموح).
     if (e.action === 'create') return 'مسودة فاتورة: اتحفظت.';
-    return 'مسودة فاتورة: حدث غير موصوف في السجل. التفاصيل غير متاحة.';
+    return 'مسودة فاتورة: حدث غير موصوف في السجل. التفاصيل مش متاحة.';
   }
   if (e.entity === 'invoice_draft_history') {
     if (e.action === 'cancelled') return 'مسودة فاتورة: اتلغت.';
@@ -107,7 +107,7 @@ export function describeEvent(e: AuditEvent): string {
     if (e.action === 'returned') return 'مسودة فاتورة: رجعت مسودة بعد المراجعة.';
     if (e.action === 'confirmed') return 'مسودة فاتورة: اتأكدت واتصدرت.';
     if (e.action === 'voided') return 'مسودة فاتورة: اتلغت بعد الإصدار.';
-    return 'مسودة فاتورة: حدث غير موصوف في السجل. التفاصيل غير متاحة.';
+    return 'مسودة فاتورة: حدث غير موصوف في السجل. التفاصيل مش متاحة.';
   }
   if (e.entity === 'financial_source_types') {
     const head = `مصدر ${entityName(e, e.source_code, SOURCE_LABELS)}`;

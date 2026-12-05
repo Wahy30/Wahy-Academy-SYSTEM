@@ -28,7 +28,7 @@ const invoiceCsvColumns: CsvColumn<StatementInvoice>[] = [
   { key: 'total', label: 'الإجمالي', value: (i) => moneyText(i.total, i.currency) },
   { key: 'allocated', label: 'المسدد', value: (i) => moneyText(i.allocated, i.currency) },
   { key: 'remaining', label: 'المتبقي', value: (i) => moneyText(i.remaining, i.currency) },
-  { key: 'status', label: 'الحالة', value: (i) => statusLabels[i.status] ?? 'غير متاحة' },
+  { key: 'status', label: 'الحالة', value: (i) => statusLabels[i.status] ?? 'مش متاحة' },
   { key: 'future', label: 'مستقبلي', value: (i) => (isFuture(i) ? 'نعم' : 'لا') },
 ];
 

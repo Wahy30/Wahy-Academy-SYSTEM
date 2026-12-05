@@ -1,4 +1,4 @@
-// Owner charts built only from the same responses as their tables. USD and EGP are always separate; unavailable stays «غير متاح».
+// Owner charts built only from the same responses as their tables. USD and EGP are always separate; unavailable stays «مش متاح».
 import type { StageKey } from '../../../contracts/types';
 import { FUNNEL_STAGES } from '../../pipeline/keys';
 import { Bars, numberText } from './ReportComponents';
@@ -11,7 +11,7 @@ const CURRENCIES = ['USD', 'EGP'] as const;
 const cell = (series: RevenueSeries, month: string, currency: 'USD' | 'EGP') => series.months.find(m => m.month === month)?.currencies?.find(c => c.currency === currency) ?? null;
 const net = (series: RevenueSeries, month: string, currency: 'USD' | 'EGP') => series.months.find(m => m.month === month)?.currencies?.find(c => c.currency === currency)?.net ?? null;
 // قرار أحمد (رِلي المنسق 5:06 ص): رقم الكارت = مجموع آخر 12 شهر، مش آخر شهر. نفس الجمع اللي في جدول «عرض البيانات».
-// لو أي شهر غير متاح (مفيش قيد، أو مردود بصيغة قديمة) المجموع بيبقى «غير متاح» بدل رقم ناقص يبان كأنه كامل.
+// لو أي شهر مش متاح (مفيش قيد، أو مردود بصيغة قديمة) المجموع بيبقى «مش متاح» بدل رقم ناقص يبان كأنه كامل.
 const total12 = (series: RevenueSeries, currency: 'USD' | 'EGP'): number | null => {
   let sum = 0;
   for (const m of series.months) {
@@ -35,7 +35,7 @@ export function RevenueSeriesChart({ series }: { series: RevenueSeries }) {
       <LineChart ariaLabel={`صافي الإيراد الشهري بعملة ${c}`} format={v => formatMetric(v, 'minor', c)}
         points={series.months.map(m => ({ label: monthLabel(m.month), value: m.recorded ? net(series, m.month, c) : null }))} /></section>; })}
     {series.months.some(m => m.unsupported) && <p className="chart-note" role="status">شهر أو أكتر ({series.months.filter(m => m.unsupported).map(m => m.month).join('، ')}) فيه مردودات قديمة بصيغة غير مدعومة، فرقمه مش متاح والباقي حقيقي.</p>}
-    <p className="chart-note">الصافي = المقبوض − المردود − الدفعات الملغية (تصحيح نقدي أو تحويل لرصيد أسرة)، كل حاجة في شهر حدوثها. الرصيد المحوّل بيتخصم من الإيراد وبيتعرض لوحده، والمرتجع النقدي من الرصيد ده بيتعرض لوحده ومبيتحسمش من الإيراد تاني. كل عملة بمقياسها. الشهور قبل أول دفعة مسجلة غير متاحة (مش صفر).{partial ? ' الشهر الأخير لسه مش كامل.' : ''}</p>
+    <p className="chart-note">الصافي = المقبوض − المردود − الدفعات الملغية (تصحيح نقدي أو تحويل لرصيد أسرة)، كل حاجة في شهر حدوثها. الرصيد المحوّل بيتخصم من الإيراد وبيتعرض لوحده، والمرتجع النقدي من الرصيد ده بيتعرض لوحده ومبيتحسمش من الإيراد تاني. كل عملة بمقياسها. الشهور قبل أول دفعة مسجلة مش متاحة (مش صفر).{partial ? ' الشهر الأخير لسه مش كامل.' : ''}</p>
   </ChartFrame>;
 }
 

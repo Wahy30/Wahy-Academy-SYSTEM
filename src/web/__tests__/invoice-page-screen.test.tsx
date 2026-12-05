@@ -40,7 +40,7 @@ it('فاتورة صادرة: شارة «صادرة» وشارة السداد م�
   expect(host.textContent).toContain('المتبقي للتحصيل');
   expect(host.textContent).toContain('5.00 USD');
   expect(host.textContent).toContain('يوسف');
-  expect(host.textContent).toContain('الرصيد غير متاح حاليًا.');
+  expect(host.textContent).toContain('الرصيد مش متاح حاليًا.');
   expect(host.textContent).toContain('ملاحظة داخلية');
 });
 

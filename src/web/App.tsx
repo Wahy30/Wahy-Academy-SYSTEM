@@ -59,6 +59,7 @@ const LedgerReports = lazy(() => import('../modules/billing/ui/LedgerReports').t
 const ExchangeRates = lazy(() => import('../modules/billing/ui/ExchangeRates').then(m => ({ default: m.ExchangeRates }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
 const LedgerAccounts = lazy(() => import('../modules/billing/ui/LedgerAccounts').then(m => ({ default: m.LedgerAccounts }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
 const LedgerTreasury = lazy(() => import('../modules/billing/ui/LedgerTreasury').then(m => ({ default: m.LedgerTreasury }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
+const AgingReport = lazy(() => import('../modules/billing/ui/AgingReport').then(m => ({ default: m.AgingReport }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
 const LedgerAudit = lazy(() => import('../modules/billing/ui/LedgerAudit').then(m => ({ default: m.LedgerAudit }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
 const Reports = lazy(() => import('../modules/reports/ui/Reports').then(m => ({ default: m.Reports }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
 const SystemHealth = lazy(() => import('../modules/reports/ui/SystemHealth').then(m => ({ default: m.SystemHealth }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
@@ -92,6 +93,7 @@ function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor,
     case 'ledgerAccounts': return <LedgerAccounts me={me} />;
     case 'ledgerTreasury': return <LedgerTreasury me={me} />;
     case 'fxSettings': return <FxRateSettings me={me} />;
+    case 'aging': return <AgingReport me={me} />;
     case 'ledgerAudit': return <LedgerAudit me={me} />;
     case 'corrections': return <Corrections me={me} />;
     // R1 (QA 5 ديسمبر): بعد الإصدار نروح لصفحة الفاتورة الجديدة — الرابط والهيدر يبقوا للفاتورة الصادرة، مش للمسودة القديمة.

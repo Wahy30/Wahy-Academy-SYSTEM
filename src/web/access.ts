@@ -36,6 +36,7 @@ export const PAGES = [
   { key: 'ledgerAccounts', label: 'شجرة الحسابات' },
   { key: 'ledgerTreasury', label: 'الأرصدة والتحويلات' },
   { key: 'fxSettings', label: 'مصدر سعر الصرف' },
+  { key: 'aging', label: 'أعمار الديون' }, // بند م20: تقرير قراءة للمالك والمحاسب
   { key: 'ledgerAudit', label: 'سجل المراجعة' },
   { key: 'expenses', label: 'المصروفات والصرف الإعلاني' },
   { key: 'payroll', label: 'مرتبات المدرسين' },
@@ -79,6 +80,8 @@ export function canOpenPage(me: Me, page: Page): boolean {
     case 'exchangeRates': return ['owner','accountant'].includes(me.user.role)&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
     // قرار 5 ديسمبر 2026 (QA المحاسب): إقفال الفترة كان مقفول على اسم الدور — المحاسب عنده billing.periodClose وbilling.read وbilling.recordPayment، فالصفحة تفتح له بالصلاحية. فتح الشهر لسه للمالك جوه الشاشة.
     case 'ledgerReports': return permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
+    // قرار الأغلبية 5 ديسمبر 2026: تقرير أعمار الديون قراءة للمالك والمحاسب بس (نفس بوابة الراوت على السيرفر).
+    case 'aging': return ['owner','accountant'].includes(me.user.role)&&permissionScope(me,'billing.read')==='all';
     case 'financeSettings': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'settings.manage')==='all';
     case 'prices': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
     case 'billing': return can(me, 'billing.read') && permissionScope(me, 'billing.read') === 'all';

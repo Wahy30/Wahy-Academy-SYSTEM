@@ -20,7 +20,7 @@
 }
 .launcher-page {
   --launcher-disc-size: 96px;
-  --launcher-image-size: 56px;
+  --launcher-image-size: 64px;
   --launcher-inner-ring: color-mix(in srgb, var(--wahy-gold-light) 66%, transparent);
   --launcher-active-ring: color-mix(in srgb, var(--wahy-gold) 30%, var(--wahy-gold-light));
   box-sizing: border-box;
@@ -37,14 +37,14 @@
 }
 .launcher-shell .launcher-outlet > main { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; padding: 0; }
 .launcher-shell .launcher-page { flex: 1 1 auto; min-height: 0; }
-.launcher-content { display: grid; justify-items: center; gap: 28px; width: 100%; max-width: 1040px; margin-block-start: 6vh; }
+.launcher-content { display: grid; justify-items: center; gap: 20px; width: 100%; max-width: 1040px; margin-block-start: 3vh; }
 .launcher-heading { display: grid; justify-items: center; gap: 4px; text-align: center; }
 .launcher-title, .launcher-hint { margin: 0; font-family: inherit; }
 .launcher-title { color: var(--wahy-primary); font-size: 22px; font-weight: 600; line-height: 1.4; }
 .launcher-hint { color: var(--muted); font-size: 13px; font-weight: 400; line-height: 1.5; }
-.launcher-grid { position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(6, minmax(72px, 132px)); justify-content: center; gap: 28px 36px; width: 100%; }
+.launcher-grid { position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(6, minmax(72px, 132px)); justify-content: center; gap: 18px 36px; width: 100%; }
 .launcher-grid::before { position: absolute; z-index: -1; inset: -36px 0; background: radial-gradient(ellipse at center, color-mix(in srgb, var(--surface) 86%, transparent), transparent 72%); pointer-events: none; content: ""; }
-.launcher-link { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 72px; color: var(--muted); font-family: inherit; font-size: 11px; font-weight: 400; line-height: 1.5; text-align: center; text-decoration: none; }
+.launcher-link { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 72px; color: var(--muted); font-family: inherit; font-size: 13px; font-weight: 400; line-height: 1.5; text-align: center; text-decoration: none; }
 /* الديسك الفاتح اتشال (مراجعة التصميم): الأيقونة على خلفية الصفحة مباشرة */
 .launcher-disc { position: relative; box-sizing: border-box; display: grid; flex: none; place-items: center; width: var(--launcher-disc-size); height: var(--launcher-disc-size); border: 0; border-radius: 50%; background: none; box-shadow: none; }
 .launcher-image { display: block; width: var(--launcher-image-size); height: var(--launcher-image-size); object-fit: contain; }
@@ -55,7 +55,7 @@
 @media (max-width: 820px) { .launcher-grid { grid-template-columns: repeat(3, minmax(72px, 132px)); } }
 @media (max-width: 640px) {
   /* أحمد: أيقونات الموبايل أكبر من الديسكتوب مش أصغر — 44px جوه دائرة 66. */
-  .launcher-page { --launcher-disc-size: 76px; --launcher-image-size: 46px; padding: 24px 18px;
+  .launcher-page { --launcher-disc-size: 80px; --launcher-image-size: 48px; padding: 24px 18px;
     background-image: linear-gradient(165deg, color-mix(in srgb, var(--wahy-primary) 7%, #fff), #fff 62%); }
   .launcher-content { margin-block-start: 2vh; }
   .launcher-label { white-space: nowrap; }

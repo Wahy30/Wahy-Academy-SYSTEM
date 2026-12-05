@@ -71,7 +71,6 @@ export const SECTIONS: Section[] = [
       ] },
       { label: 'البيانات', children: [
         { label: 'الإعدادات', page: 'financeSettings' },
-        // قرار المنسق 5 ديسمبر: أحمد بيرفض الزرار اللي بيوعد ومابيوصلش — معطّل بشارة «قريب» بدل صفحة «قيد التنفيذ».
         { label: 'شجرة الحسابات', page: 'ledgerAccounts' },
         { label: 'الحسابات', page: 'ledgerAccounts' },
         { label: 'المدفوعات', page: 'billing', args: { tab: 'payments' } },

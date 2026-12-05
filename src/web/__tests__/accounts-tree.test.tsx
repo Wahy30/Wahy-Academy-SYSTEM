@@ -3,8 +3,9 @@ import { SECTIONS, visibleItems } from '../shell/sections';
 import { ROLE_GRANTS } from '../../contracts/permissions';
 import type { Me, Role } from '../api';
 
-// شجرة شريط الحسابات المعتمدة 5 ديسمبر 2026 (3:06 م): مطابقة لقسم المحاسبة في أودو 19 بالترتيب،
-// والبنود غير المبنية ظاهرة وتفتح «قيد التنفيذ». 1099 الأمريكي اتشال بقرار صريح.
+// شجرة شريط الحسابات المعتمدة 5 ديسمبر 2026 (3:06 م): مطابقة لقسم المحاسبة في أودو 19 بالترتيب.
+// البنود غير المبنية اتشالت من الشجرة بالكامل (قرار أحمد 5 ديسمبر: «شيل جميع الشاشات الغير مستخدمة»).
+// 1099 الأمريكي اتشال بقرار صريح.
 const me = (role: Role): Me => ({ user: { id: 'fictional-' + role, name: 'تجريبي', username: 'fake', role, totp_enabled: true, mfa_required: true }, permissions: Object.keys(ROLE_GRANTS[role]) });
 const accounts = SECTIONS.find(s => s.key === 'accounts')!;
 const labels = (m: Me) => visibleItems(m, accounts).flatMap(i => [i.label, ...(i.children ?? []).map(c => c.label)]);
@@ -44,7 +45,7 @@ describe('شجرة شريط الحسابات (مطابقة أودو 19)', () => 
     expect(teacherLabels).toContain('مرتباتي');
   });
 
-  it('تسميات جدول المقارنة المعتمد: ميزان المراجعة والأرباح والخسائر على تقارير الحسابات، والضرائب ظاهرة قيد التنفيذ', () => {
+  it('تسميات جدول المقارنة المعتمد: ميزان المراجعة والأرباح والخسائر على تقارير الحسابات، والضرائب مش في الشجرة', () => {
     const kids = accounts.items.flatMap(i => i.children ?? []);
     const trial = kids.filter(c => c.label === 'ميزان المراجعة');
     expect(trial.length).toBe(2); // مراجعة + إعداد التقارير — نفس الصفحة الموجودة

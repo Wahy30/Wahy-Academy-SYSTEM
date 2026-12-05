@@ -497,10 +497,6 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .shell-drop button.active { background: var(--brand-soft); color: var(--brand-hover); }
 .shell-drop button.danger { color: var(--danger); }
 .shell-drop button.danger:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
-/* بند «قريب» (قرار المنسق 5 ديسمبر): باين إنه معطّل + شارة، مش زرار شكله شغال */
-.shell-menu button.soon, .shell-drop button.soon, .shell-panel button.soon { opacity: .55; cursor: not-allowed; display: inline-flex; align-items: center; gap: .35rem; }
-.shell-menu button.soon:hover, .shell-drop button.soon:hover, .shell-panel button.soon:hover { background: transparent; color: var(--ink); }
-.soon-badge { font-size: .68rem; font-weight: 700; padding: .05rem .35rem; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); background: var(--surface-2, #f3f5f4); }
 .shell-drop[hidden] { display: none; }
 /* منسدلة المجموعة في شريط القسم: .shell-menu عليه overflow-x:auto فبيقُص أي منسدلة absolute جوّاه،
    فالمنسدلة بتترسم fixed بموضع محسوب من الزرار (ShellBar.placeMenu). نفس مشكلة قايمة «المزيد». */
@@ -811,10 +807,6 @@ main table.lv-table { overflow: visible; }
   .cp-crumbs .topbar-title strong { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.25; }
 }
 
-/* صفحة «قيد التنفيذ» (قرار أحمد 5 ديسمبر 2026): بند ظاهر في الشجرة لسه مش مبني */
-.wip-screen { max-width: 34rem; margin: 3rem auto; text-align: center; background: var(--surface); border: 1px dashed var(--border); border-radius: 14px; padding: 2rem 1.4rem; }
-.wip-screen h2 { margin: 0 0 .5rem; color: var(--brand); }
-.wip-screen p { margin: 0; color: var(--muted); font-weight: 600; }
 /* منسدلة «المزيد»: مجموعة منسدلة تحتها بعنوان صغير وولادها مباشرة (مفيش مستويين متداخلين) */
 .shell-drop-group { display: grid; gap: .1rem; }
 .shell-drop-title { padding: .45rem .6rem .1rem; font-size: .75rem; font-weight: 700; color: var(--muted); }

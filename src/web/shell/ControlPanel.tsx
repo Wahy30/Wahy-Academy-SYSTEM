@@ -89,7 +89,6 @@ const range = (p: PagerInfo) => pageRange(p.from, p.to, p.total);
 
 export function ControlPanel({ page, args, familyId, cfg, onNavigate, innerRef, me }: { page: Page; args: PageArgs; familyId?: string; cfg: PanelConfig | null; onNavigate: (p: Page, a?: PageArgs) => void; innerRef?: Ref<HTMLElement>; me?: Me }) {
   const section = sectionForRoute(page, args);
-  // صفحة «قيد التنفيذ» عنوانها اسم البند من الشجرة (مش «قيد التنفيذ» العام) — الباقي عنوان الصفحة
   const currentLabel = pageLabel(page);
   // المسار بيعرض بس الصفحات اللي الحساب ده يقدر يفتحها (طلب مراجعة 4 ديسمبر) — مفيش لينك بيوصل لصفحة غير مصرح بها
   const allowed = (p?: Page) => !me || !p || canOpenPage(me, p);

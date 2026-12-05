@@ -54,7 +54,8 @@ export function canOpenPage(me: Me, page: Page): boolean {
     case 'decisionMetrics': return (me.user.role === 'owner' || me.user.role === 'admin') && permissionScope(me, 'reports.read') === 'all' && permissionScope(me, 'billing.read') === 'all' && permissionScope(me, 'adSpend.read') === 'all';
     case 'reports': return permissionScope(me, 'reports.read') === 'all';
     case 'families': case 'pipeline': return can(me, 'families.read');
-    case 'conversations': return can(me, 'families.read');
+    // قرار الإدارة (5 ديسمبر 2026): المحاسب مالوش صلاحية محادثات، فاللينك يختفي عنه بدل ما يفتحله شاشة ممنوعة.
+    case 'conversations': return can(me, 'families.read') && me.user.role !== 'accountant';
     case 'broadcasts': return can(me, 'broadcasts.draft');
     case 'progressReports': return can(me, 'progressReports.read');
     case 'teachers': return can(me, 'teachers.read');

@@ -21,7 +21,7 @@ it('pages follow the role grants', async () => {
   let actor = me('owner');
   vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/api/auth/me' ? response(actor) : response({ items: [], labels: [] })));
   await act(async () => root.render(<App />));
-  const expected: Record<Role, [boolean, boolean, boolean]> = { owner: [true, true, true], admin: [true, true, true], marketing: [true, true, false], sales: [true, true, true], coordinator: [true, false, true], accountant: [true, false, false], teacher: [false, false, true] };
+  const expected: Record<Role, [boolean, boolean, boolean]> = { owner: [true, true, true], admin: [true, true, true], marketing: [true, true, false], sales: [true, true, true], coordinator: [true, false, true], accountant: [false, false, false], teacher: [false, false, true] };
   for (const role of Object.keys(expected) as Role[]) {
     actor = me(role); await act(async () => window.dispatchEvent(new Event('focus')));
     expect([Boolean(await menuItem(host,'المحادثات',act)), Boolean(await menuItem(host,'الإرسال لشريحة',act)), Boolean(await menuItem(host,'تقارير التقدم',act))]).toEqual(expected[role]);

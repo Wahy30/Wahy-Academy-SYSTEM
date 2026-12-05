@@ -1,4 +1,5 @@
 // AUD-012 — explicit credit note detail projection and replay controls; fictional data.
+import { seedUsdEgpRate } from './support/fx';
 import { env } from 'cloudflare:test';
 import { expect,it } from 'vitest';
 import type { Principal } from '../src/contracts/api';
@@ -41,7 +42,7 @@ async function invoice(f:Fixture,n=1000,start='2026-01-01',end='2026-02-01'){
 const sales:Principal={kind:'user',userId:'u_sales',role:'sales'};
 // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
 it('AUD-012 confirmed and cancelled note details expose only approved facts and preserve exact replay',async()=>{
-  await resetFamilies();await enable('invoice','credit_note');const f=await fixture(),i=await invoice(f);
+  await resetFamilies();await seedUsdEgpRate(env.DB);await enable('invoice','credit_note');const f=await fixture(),i=await invoice(f);
   const input={invoice_id:i.id,amount:100,currency:'USD',reason_code:'correction',idempotency_key:crypto.randomUUID()};
   const n=await createCreditNote(ctx(),input),id=n.credit_note_id;
   const expected={id,invoice_id:i.id,amount:100,currency:'USD',reason_code:'correction',created_at:at,created_by:'user:u_admin'};

@@ -1,4 +1,5 @@
 // P01 services: approved inputs, internal references and historical transitions without rewriting facts.
+import { seedUsdEgpRate } from './support/fx';
 import { env } from 'cloudflare:test';
 import { expect,it } from 'vitest';
 import type { Principal } from '../src/contracts/api';
@@ -30,7 +31,7 @@ async function historical(){
 }
 async function enable(source_type:string){const s=await stmt('SELECT updated_at FROM financial_source_types WHERE code=?1',source_type).first<{updated_at:string}>();await setFinancialSourceActive(ctx(owner),{source_type,active:true,expected_updated_at:s!.updated_at});}
 it('P01 services reject arbitrary metadata, generate a bound receipt, preserve replay and suppress only new legacy snapshots',async()=>{
- await resetFamilies();for(const s of ['expense','expense_payment','journal_reversal'])await enable(s);
+ await resetFamilies();await seedUsdEgpRate(env.DB);for(const s of ['expense','expense_payment','journal_reversal'])await enable(s);
  for(const change of [{payee_label:'Fake Person'},{description:'fictional.person@example.test'},{receipt_ref:'2025550199'},{receipt_ref:'receipt_'+ulid()},{payee_label:'legacy_payee'}]){
   const before=await snap();await expect(createExpense(ctx(),{expense:{...facts,...change},idempotency_key:crypto.randomUUID()})).rejects.toMatchObject({code:'validation'});expect(await snap()).toEqual(before);
  }

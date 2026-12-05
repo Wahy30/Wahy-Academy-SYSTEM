@@ -1,4 +1,5 @@
 // AUD-013/014: deferred owner policy acceptance probes from 3642ef9. Fictional data only.
+import { seedUsdEgpRate } from './support/fx';
 import { env } from 'cloudflare:test';
 import { beforeAll,expect,it } from 'vitest';
 import { ApiError,type Principal } from '../src/contracts/api';
@@ -22,7 +23,7 @@ const expenseFacts={category_code:'software',currency:'USD',amount:100,expense_d
 async function expense(){const e=await createExpense(ctx(),{expense:expenseFacts,idempotency_key:crypto.randomUUID()});return e.expense_id;}
 let reasonExpense:string;
 beforeAll(async()=>{
-  await resetFamilies();
+  await resetFamilies();await seedUsdEgpRate(env.DB);
   for(const source_type of ['expense','journal_reversal']){
     const s=await stmt('SELECT active,updated_at FROM financial_source_types WHERE code=?1',source_type).first<{active:number;updated_at:string}>();if(!s)throw Error('missing source');
     if(!s.active)await setFinancialSourceActive(ctx(owner),{source_type,active:true,expected_updated_at:s.updated_at});

@@ -1,6 +1,7 @@
 // كشف حساب الأسرة (طلب أحمد 5 ديسمبر 8:30 ص، المجموعة 1): شاشة كاملة فيها الفواتير والدفعات
 // والإشعارات الدائنة والمرتجعات والرصيد لكل عملة. قراءة بس، من نفس جداول المحاسبة الموجودة.
 import { ApiError } from '../../contracts/api';
+import { LOTS_SQL } from './invoice-page';
 import type { Currency } from '../../contracts/types';
 import { isUlid } from '../../shared/ulid';
 import { FAMILY_AND_MERGED_SQL, familyNameStates } from '../families/queries';
@@ -55,10 +56,15 @@ export interface FamilyStatement {
   refunds: StatementRefund[];
   reversals: StatementReversal[];
   totals: StatementTotal[];
+  /** أرصدة الأسرة الدائنة (دائن متاح/محجوز) لكل عملة لوحدها — إضافة بس. */
+  balances?: FamilyBalance[];
   truncated: boolean;
 }
 
 const LIMIT = 200;
+/** رصيد الأسرة الدائن المتاح — نفس استعلام أرصدة صفحة الفاتورة بالحرف (LOTS_SQL) لكل عملة على حدة،
+ *  عشان الرقم اللي في الكشف هو نفسه اللي في كارت رصيد الأسرة على الفاتورة. مفيش جمع بين عملتين. */
+export interface FamilyBalance { currency: string; balance: number | null; reserved: number | null; available: number | null }
 
 export async function readFamilyStatement(ctx: Ctx, familyId: string): Promise<FamilyStatement> {
   if (!isUlid(familyId)) throw new ApiError('validation', 'family id must be a ULID', 'field_invalid_format', 'family_id');
@@ -118,6 +124,16 @@ export async function readFamilyStatement(ctx: Ctx, familyId: string): Promise<F
   }));
 
   const paymentRows: StatementPayment[] = payments.slice(0, LIMIT).map((p) => ({ ...p, reversed: p.reversed === 1 }));
+  const balances: FamilyBalance[] = [];
+  for (const currency of ['USD', 'EGP'] as const) {
+    const lots = (await ctx.db.prepare(LOTS_SQL).bind(familyId, currency).all<{ balance: number; reserved: number }>()).results;
+    if (lots.length === 0) continue;
+    // بيانات غير صالحة = «غير متاح» (null)، مش أصفار — نفس قاعدة صفحة الفاتورة.
+    const safe = lots.every((l) => Number.isSafeInteger(l.balance) && Number.isSafeInteger(l.reserved) && l.balance >= 0 && l.reserved >= 0 && l.reserved <= l.balance);
+    const balance = safe ? lots.reduce((t, l) => t + l.balance, 0) : null;
+    const reserved = safe ? lots.reduce((t, l) => t + l.reserved, 0) : null;
+    balances.push({ currency, balance, reserved, available: balance !== null && reserved !== null ? balance - reserved : null });
+  }
   const exceptions = statementExceptions(invoiceRows);
   return {
     family: { id: familyId, name: fam.name, state: fam.state },
@@ -128,6 +144,7 @@ export async function readFamilyStatement(ctx: Ctx, familyId: string): Promise<F
     refunds: refunds.slice(0, LIMIT),
     reversals: reversals.slice(0, LIMIT),
     totals: totalsOf(invoiceRows, refunds.slice(0, LIMIT), reversals.slice(0, LIMIT)),
+    balances,
     truncated,
   };
 }

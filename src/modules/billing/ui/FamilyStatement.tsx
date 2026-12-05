@@ -65,6 +65,17 @@ export function FamilyStatement({ me, familyId, onOpenInvoice, onOpenFull, onLoa
             </dl>
             <p className="hint">المفوتر ناقص المحصّل وناقص المخصوم بإشعارات دائنة يساوي المتبقي. المرتجع مابيتخصمش من المتبقي لأنه فلوس رجعت للأسرة مش دين على فاتورة. عكس الدفعة بيظهر كحركة مستقلة ومابيتخصمش تاني، لأن تخصيصاته أصلًا مش محسوبة في المحصّل.</p>
           </section>)}</div>}
+        {(d.balances ?? []).length > 0 && <div className="family-statement-totals">
+          {(d.balances ?? []).map((b) => <section className="family-statement-total" key={'bal' + b.currency} aria-label="رصيد الأسرة المتاح">
+            <h4>رصيد الأسرة المتاح <bdi dir="ltr">{b.currency}</bdi></h4>
+            <dl className="sales-details">
+              <div><dt>المتاح</dt><dd>{b.available === null ? <UnavailableInline /> : <Money amount={b.available} currency={b.currency} />}</dd></div>
+              <div><dt>المحجوز (موافقات استرجاع لسه ما اتنفذتش)</dt><dd>{b.reserved === null ? <UnavailableInline /> : <Money amount={b.reserved} currency={b.currency} />}</dd></div>
+              <div><dt>الرصيد الدائن</dt><dd>{b.balance === null ? <UnavailableInline /> : <Money amount={b.balance} currency={b.currency} />}</dd></div>
+            </dl>
+            <p className="hint">نفس أرقام كارت رصيد الأسرة على شاشة الفاتورة. سقف التطبيق بيتحدد على الفاتورة نفسها.</p>
+          </section>)}
+        </div>}
         {(d.exceptions ?? []).length > 0 && <div className="family-statement-exceptions" role="status">
           <h4>سطور استثناء</h4>
           <ul>{(d.exceptions ?? []).map((e) => <li key={e.invoice_id}>فاتورة {e.reference ?? 'مش متاح'}: مخصص لها أكتر من إجماليها بمقدار <Money amount={e.amount} currency={e.currency} />. راجع التخصيصات قبل أي إجراء.</li>)}</ul>

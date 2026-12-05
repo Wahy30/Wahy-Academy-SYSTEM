@@ -26,7 +26,7 @@ const PAYMENTS_SQL = `SELECT p.id,p.reference,p.paid_at,p.amount,p.currency,p.ki
 const CREDIT_NOTES_SQL = `SELECT n.id,n.reference,n.amount,n.currency,n.reason_code,n.created_at,n.created_by,h.status,h.debt_reduction,h.credit_amount
   FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id AND h.version=(SELECT MAX(x.version) FROM credit_note_history x WHERE x.note_id=n.id)
   WHERE n.invoice_id=?1 ORDER BY n.created_at,n.id LIMIT 50`;
-const LOTS_SQL = `SELECT l.id,l.source_type,l.source_id,l.currency,l.original_amount,l.balance,COALESCE((SELECT c.created_at FROM credit_ledger c WHERE c.id=l.id),'') AS created_at,
+export const LOTS_SQL = `SELECT l.id,l.source_type,l.source_id,l.currency,l.original_amount,l.balance,COALESCE((SELECT c.created_at FROM credit_ledger c WHERE c.id=l.id),'') AS created_at,
   COALESCE((SELECT SUM(a.amount) FROM refund_approvals a WHERE a.credit_lot_id=l.id AND NOT EXISTS(SELECT 1 FROM refunds r WHERE r.approval_id=a.id) AND NOT EXISTS(SELECT 1 FROM refund_approval_cancellations c WHERE c.approval_id=a.id)),0) AS reserved
   FROM credit_balance_lots l WHERE l.family_id=?1 AND l.currency=?2 ORDER BY l.id LIMIT 201`;
 const MANAGED_SQL = "SELECT 1 FROM invoice_draft_history h WHERE h.invoice_id=?1 AND h.status='confirmed' AND NOT EXISTS(SELECT 1 FROM invoice_draft_history x WHERE x.draft_id=h.draft_id AND x.version=3)";

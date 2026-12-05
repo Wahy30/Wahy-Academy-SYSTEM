@@ -135,6 +135,7 @@ describe('billing privacy and reads',()=>{
     const b=await (await get('payments?limit=1&cursor='+a.next_cursor)).json<any>();expect(b.rows).toHaveLength(1);expect(b.rows[0].id).not.toBe(a.rows[0].id);
     const filtered=await (await get('payments?family_id='+f)).json<any>();expect(filtered.rows).toHaveLength(1);expect(filtered.rows[0]).toMatchObject({family_id:f,amount:100});
     expect(JSON.stringify(filtered)).not.toMatch(/hash|created_by|txn_ref|idempotency/);
-    expect((await get('payments?limit=101')).status).toBe(400);expect((await get('invoices?scope=all')).status).toBe(400);
+    // سقف الترقيم على السيرفر (5 ديسمبر 2026): 101 بيتقص لـ100 مش بيترفض.
+    const capped=await (await get('payments?limit=101')).json<any>();expect(capped.rows.length).toBeLessThanOrEqual(100);expect((await get('invoices?scope=all')).status).toBe(400);
   });
 });

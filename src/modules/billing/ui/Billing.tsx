@@ -17,7 +17,7 @@ type Tab='invoices'|'payments'|'requests';
 const tabOf=(v?:string):Tab=>v==='payments'?'payments':v==='requests'?'requests':'invoices';
 export function Billing({me,initialInvoiceId,initialTab,onOpenDraftEditor,onOpenInvoice}:{me:Me;initialInvoiceId?:string;initialTab?:string;onOpenDraftEditor?:(familyId:string,draftId?:string)=>void;onOpenInvoice?:(invoiceId:string)=>void}){
   if(!readBilling(me))return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
-  return <Screen key={me.user.id+accessKey(me)} me={me} initialInvoiceId={initialInvoiceId} initialTab={initialTab} onOpenDraftEditor={onOpenDraftEditor}/>;
+  return <Screen key={me.user.id+accessKey(me)} me={me} initialInvoiceId={initialInvoiceId} initialTab={initialTab} onOpenDraftEditor={onOpenDraftEditor} onOpenInvoice={onOpenInvoice}/>;
 }
 function Screen({me,initialInvoiceId,initialTab,onOpenDraftEditor,onOpenInvoice}:{me:Me;initialInvoiceId?:string;initialTab?:string;onOpenDraftEditor?:(familyId:string,draftId?:string)=>void;onOpenInvoice?:(invoiceId:string)=>void}){
   const [tab,setTab]=useState<Tab>(tabOf(initialTab)),[cursors,setCursors]=useState<string[]>([]),[detail,setDetail]=useState<string|null>(null),[form,setForm]=useState<{mode:Mode;invoice?:Invoice}|null>(null),[revision,setRevision]=useState(0),[lifecycleId,setLifecycleId]=useState<string|null>(null),[openId,setOpenIdState]=useState<string|null>(initialInvoiceId&&validId(initialInvoiceId)?initialInvoiceId:null);

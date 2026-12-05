@@ -71,6 +71,9 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   const lines = useMemo(() => (isDraft ? (data as { draft: DraftDoc } | null)?.draft.lines : (data as IssuedDoc | null)?.lines) ?? [], [data, isDraft]);
   const actions = data?.actions ?? {};
   // الشاتر الموحد: نفس الخط الزمني اللي كان بيتعرض (سجل المراجعة + الملاحظات القديمة) بيتدمج مع صفوف الشاتر.
+  // QA 5 ديسمبر: تاريخ الفاتورة منفصل عن تاريخ الترحيل (قرار الأغلبية 5) — الاتنين بيتعرضوا في بيانات المستند.
+  const invoiceDate = (doc as { invoice_date?: string | null } | null)?.invoice_date ?? null;
+  const postingDate = (data as { posting_date?: string | null } | null)?.posting_date ?? (data as { invoice?: { posting_date?: string | null } } | null)?.invoice?.posting_date ?? null;
   const chatterId = data && 'draft' in data ? data.draft.id : id;
   const chatterExtra = useMemo<ChatterExtra[]>(() => (data?.chatter ?? []).map(c => c.kind === 'note'
     ? { id: c.id, at: c.at, text: noteAuthor(c) + ' — ' + c.body, note: true }
@@ -124,6 +127,8 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
       <dl className="invoice-meta">
         <div><dt>الفترة</dt><dd>{ltrIsolate(formatDate(doc.period_start, 'غير متاح'))} إلى {ltrIsolate(formatDate(doc.period_end, 'غير متاح'))}</dd></div>
         <div><dt>تاريخ الاستحقاق</dt><dd>{formatDate(doc.due_date, 'غير متاح')}</dd></div>
+        <div><dt>تاريخ الفاتورة</dt><dd>{formatDate(invoiceDate, 'غير متاح')}</dd></div>
+        <div><dt>تاريخ الترحيل</dt><dd>{postingDate ? formatDate(postingDate, 'غير متاح') : 'لسه ما اترحّلش'}</dd></div>
       </dl>
       {isDraft && <p className="hint">دي مسودة ولسه ما اتصدرتش.</p>}
       {!isDraft && data?.invoice?.status === 'void' && <p className="billing-notice">الفاتورة ملغاة.</p>}

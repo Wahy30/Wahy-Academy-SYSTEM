@@ -39,7 +39,7 @@ const PAYMENT_LINK_SQL = "SELECT 1 FROM payment_links WHERE invoice_id=?1 AND st
 // المسودة البديلة: صف reissue في سجل التدقيق بيربط الفاتورة الأصلية بالبديلة (نفس اللي بيتعرض في السجل).
 const REPLACEMENT_SQL = "SELECT json_extract(after_json,'$.draft_id') AS draft_id FROM audit_log WHERE entity='invoices' AND entity_id=?1 AND action='reissue' AND json_extract(after_json,'$.draft_id') IS NOT NULL ORDER BY at DESC,id DESC LIMIT 1";
 const LOCKED_PERIOD_SQL = 'SELECT 1 FROM period_locks WHERE period IN (substr(?1,1,7),substr(?2,1,7),substr(?3,1,7)) LIMIT 1';
-const DRAFT_SQL = `SELECT d.id,d.family_id,d.reference,d.period_start,d.period_end,d.due_date,d.currency,d.subtotal,d.discount_total,d.total,
+const DRAFT_SQL = `SELECT d.id,d.family_id,d.reference,d.period_start,d.period_end,d.due_date,d.invoice_date,d.currency,d.subtotal,d.discount_total,d.total,
   (SELECT st.status FROM invoice_draft_state st WHERE st.draft_id=d.id) AS status,
   (SELECT c2.invoice_id FROM invoice_draft_history c2 JOIN invoice_drafts d2 ON d2.id=c2.draft_id WHERE c2.status='confirmed' AND d2.root_id=d.root_id ORDER BY c2.created_at ASC,c2.id ASC LIMIT 1) AS origin_invoice_id
   FROM invoice_drafts d WHERE d.id=?1`;
@@ -105,7 +105,7 @@ function chatterOf(activity: Record<string, unknown>[] | null, notes: { id: stri
 /** صفحة المسودة: نفس شكل صفحة الفاتورة (مستند + أهلية كل فعل + شاتر) عشان الشاشة تشتغل عليها بنفس الكود. */
 async function readDraftPage(ctx: Ctx, id: string, base: { status: string; invoice_id: string | null; family_id: string; reference: string | null }) {
   const g = grants(ctx);
-  const d = await ctx.db.prepare(DRAFT_SQL).bind(id).first<{ id: string; family_id: string; reference: string | null; period_start: string; period_end: string; due_date: string; currency: string; subtotal: number; discount_total: number; total: number; status: string | null; origin_invoice_id: string | null }>();
+  const d = await ctx.db.prepare(DRAFT_SQL).bind(id).first<{ id: string; family_id: string; reference: string | null; period_start: string; period_end: string; due_date: string; invoice_date: string | null; currency: string; subtotal: number; discount_total: number; total: number; status: string | null; origin_invoice_id: string | null }>();
   if (!d) throw new ApiError('not_found', 'invoice not found');
   const p = ctx.auth.principal, human = p.kind === 'user';
   const fam = human ? (await familyNameStates(ctx.db, [d.family_id])).get(d.family_id) : undefined;
@@ -191,7 +191,9 @@ export async function readInvoicePage(ctx: Ctx, id: string) {
   const activity = g.ledger ? (await readInvoiceActivity(ctx, id, 30)).events : null;
   // الشاتر الموحّد: أحداث المستند + الملاحظات في تيار واحد مرتب بالأحدث. المحجوب كليًا لا يُعدّ ولا يظهر،
   // والحد الأقصى 50 عنصر، والملاحظة تظهر بنصها لمن عنده billing.notes بس.
-  return { ...doc, actions, managed, pending_request: pendingRequest, replacement_draft_id: replacement, returned: replacement !== null && status === 'void', payments, credit_notes: creditNotes, balances, notes, activity, chatter: chatterOf(activity, notes), review };
+  // QA 5 ديسمبر 2026: تاريخ الفاتورة وتاريخ الترحيل لازم يبانوا في القراءة، مش في التأكيد بس.
+  const dates = await ctx.db.prepare("SELECT i.invoice_date,(SELECT j.posting_date FROM journal_entries j WHERE j.source_type='invoice' AND j.source_id=i.id AND j.posting_kind='issue' AND j.status='posted') AS posting_date FROM invoices i WHERE i.id=?1").bind(id).first<{ invoice_date: string | null; posting_date: string | null }>();
+  return { ...doc, invoice: { ...inv, invoice_date: dates?.invoice_date ?? null, posting_date: dates?.posting_date ?? null }, posting_date: dates?.posting_date ?? null, actions, managed, pending_request: pendingRequest, replacement_draft_id: replacement, returned: replacement !== null && status === 'void', payments, credit_notes: creditNotes, balances, notes, activity, chatter: chatterOf(activity, notes), review };
 }
 
 /** ملاحظة داخلية على الفاتورة: صلاحية billing.notes مستقلة — مش لازم معاها أي صلاحية فلوس. append-only ومسجّلة في audit_log. */

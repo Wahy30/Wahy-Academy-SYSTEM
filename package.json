@@ -15,7 +15,8 @@
     "deploy:api:production": "wrangler deploy --env production --var BUILD_SHA:$(git rev-parse --short=12 HEAD)",
     "test": "vitest run && npm run test:web",
     "typecheck": "tsc -p tsconfig.worker.json && tsc -p tsconfig.web.json",
-    "test:web": "vitest run --config vitest.web.config.ts"
+    "test:web": "vitest run --config vitest.web.config.ts",
+    "predeploy:check": "node scripts/predeploy-check.mjs"
   },
   "dependencies": {
     "@fontsource/cairo": "^5.3.0",

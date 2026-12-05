@@ -2,7 +2,7 @@
 import type { Ctx } from './service';
 import { CURRENCIES,type Currency } from '../../contracts/types';
 import { invalid,conflict } from './validation';
-import { fields,sourceId,ledgerAuth,guardActor,ledgerConflict } from './ledger-common';
+import { fields,sourceId,ledgerAuth,guardActor,ledgerConflict,paymentIdFrom } from './ledger-common';
 import { legacyType,sourceEnabled,sourceIssues,stageLegacy,type LegacyIssue } from './ledger-legacy';
 import { backfillAdSpend } from './ad-spend-ledger';
 
@@ -86,7 +86,7 @@ export async function backfillLedgerSource(ctx:Ctx,input:unknown,why?:{reason:st
 export async function postMissingJournal(ctx:Ctx,input:unknown){
   const v=fields(input,['source_type','source_id','reason']);
   if(typeof v.reason!=='string'||v.reason.trim().length<3||v.reason.length>500)return invalid('reason of 3 to 500 characters required');
-  if(v.source_type==='payment')return backfillLedgerSource(ctx,{source_type:v.source_type,source_id:v.source_id},{reason:v.reason.trim(),owner:false});
+  if(v.source_type==='payment')return backfillLedgerSource(ctx,{source_type:v.source_type,source_id:await paymentIdFrom(ctx,v.source_id,'source_id')},{reason:v.reason.trim(),owner:false});
   if(v.source_type==='ad_spend')return backfillAdSpend(ctx,v.source_id,{reason:v.reason.trim()});
   return invalid('only payments and ad spend can be posted this way');
 }

@@ -6,7 +6,7 @@ import { cairoToday } from '../../shared/time';
 import { ulid } from '../../shared/ulid';
 import { invalid,conflict,isId } from './validation';
 import type { Ctx } from './service';
-import { fields,date,ledgerAuth,guardActor,ledgerConflict } from './ledger-common';
+import { fields,date,ledgerAuth,guardActor,ledgerConflict,paymentIdFrom } from './ledger-common';
 import { postJournal,stageJournal } from './ledger-posting';
 
 export const OPENING_DATE='2026-12-01';
@@ -67,11 +67,12 @@ export async function transferBetweenAccounts(ctx:Ctx,input:unknown){
 export async function recordGatewayFee(ctx:Ctx,input:unknown){
   await ledgerAuth(ctx);await requireSource(ctx,'gateway_fee');
   const v=fields(input,['payment_id','amount']);
-  if(!isId(v.payment_id))return invalid('payment_id must be a ULID');
+  // QA 5 ديسمبر: «رسوم البوابة» و«ترحيل قيد» بيقبلوا رقم الدفعة الظاهر PAY/YYYY/NNNNN زي الـULID الداخلي.
+  const paymentId=await paymentIdFrom(ctx,v.payment_id,'payment_id');
   const amount=amt(v.amount);
   const p=await ctx.db.prepare(`SELECT p.id,p.amount,p.currency,p.paid_at,COALESCE(p.account_id,'la_cash') AS account_id,
     EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=p.id) AS reversed
-    FROM payments p WHERE p.id=?1 AND p.deleted_at IS NULL`).bind(v.payment_id).first<{id:string;amount:number;currency:Currency;paid_at:string;account_id:string;reversed:number}>();
+    FROM payments p WHERE p.id=?1 AND p.deleted_at IS NULL`).bind(paymentId).first<{id:string;amount:number;currency:Currency;paid_at:string;account_id:string;reversed:number}>();
   if(!p||p.reversed)return conflict('payment unavailable for a gateway fee');
   if(amount>p.amount)return invalid('fee cannot exceed the payment');
   const cat=await ctx.db.prepare("SELECT id FROM financial_category_history WHERE category_id='fc_gateway_fees' AND active=1 ORDER BY version DESC LIMIT 1").first<{id:string}>();

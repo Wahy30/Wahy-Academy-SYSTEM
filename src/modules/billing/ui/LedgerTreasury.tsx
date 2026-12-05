@@ -138,9 +138,9 @@ export function LedgerTreasury({ me }: { me: Me }) {
       </section>
       <section className="billing-panel" aria-label="ترحيل قيد ناقص">
         <h3>ترحيل قيد ناقص لدفعة</h3>
-        <p className="hint">لدفعة اتسجلت والمصدر مقفول فملهاش قيد في دفتر الحسابات (بتظهر «ناقصة» في المطابقة وتمنع قفل الشهر). المصدر «الدفعات» لازم يكون مفتوح. العملية بتتسجل بالسبب.</p>
+        <p className="hint">لدفعة اتسجلت والمصدر مقفول فملهاش قيد في دفتر الحسابات (بتظهر «ناقصة» في المطابقة وتمنع قفل الشهر). المصدر «الدفعات» لازم يكون مفتوح. العملية بتتسجل بالسبب. اكتب رقم الدفعة زي ما هو معروض في شاشة المدفوعات، مثال PAY/2026/00001.</p>
         <div className="billing-fields">
-          <label>رقم الدفعة<input dir="ltr" value={mPay} onChange={(e) => setMPay(e.target.value.trim())} /></label>
+          <label>رقم الدفعة<input dir="ltr" placeholder="PAY/2026/00001" value={mPay} onChange={(e) => setMPay(e.target.value.trim())} /></label>
           <label>السبب<input value={mWhy} onChange={(e) => setMWhy(e.target.value)} /></label>
         </div>
         <MissingLine busy={busy} items={[!mPay && 'رقم الدفعة', mWhy.trim().length < 3 && 'السبب (٣ حروف على الأقل)']} />
@@ -149,7 +149,7 @@ export function LedgerTreasury({ me }: { me: Me }) {
       <section className="billing-panel" aria-label="رسوم البوابة">
         <h3>رسوم البوابة أو البنك على دفعة</h3>
         <div className="billing-fields">
-          <label>رقم الدفعة<input dir="ltr" value={fPay} onChange={(e) => setFPay(e.target.value.trim())} /></label>
+          <label>رقم الدفعة<input dir="ltr" placeholder="PAY/2026/00001" value={fPay} onChange={(e) => setFPay(e.target.value.trim())} /></label>
           <label>الرسوم<input dir="ltr" inputMode="decimal" value={fAmt} onChange={(e) => setFAmt(e.target.value)} /></label>
         </div>
         <MissingLine busy={busy} items={[!fPay && 'رقم الدفعة', !(typeof f === 'number' && f > 0) && 'قيمة الرسوم']} />

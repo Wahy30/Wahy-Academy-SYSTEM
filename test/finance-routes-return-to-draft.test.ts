@@ -121,7 +121,7 @@ describe('POST /billing/invoices/:id/return-to-draft', () => {
     const res = await ret(invoice_id, 'owner', { reason: REASON });
     expect(res.status).toBe(409);
     const body = await res.json() as { error: { message: string } };
-    expect(body.error.message).toContain('اعكس الدفعة الأول');
+    expect(body.error.message).toBe('الفاتورة عليها دفعات. مسار الإلغاء المعتمد: إشعار دائن. ارجع لصفحة الفاتورة واعمل إشعار دائن.');
     expect((await env.DB.prepare('SELECT status FROM invoices WHERE id=?1').bind(invoice_id).first<{ status: string }>())!.status).not.toBe('void');
   });
   it('a locked issue month blocks the return with the Arabic guard', async () => {

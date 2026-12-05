@@ -14,13 +14,15 @@ import { Badge, Money, ReturnedVoidNote, SettlementBadge, UnavailableInline, noI
 type Row = { kind: 'invoice'; inv: Invoice } | { kind: 'draft'; draft: DraftRow };
 const rowId = (r: Row) => r.kind === 'invoice' ? r.inv.id : r.draft.id;
 const isRef = (v: string) => /^(INV-[A-Za-z0-9]{8}|INV\/\d{4}\/\d{5})$/.test(v);
-const QUICK: { key: InvoiceStatus | 'draft' | ''; label: string }[] = [
+const QUICK: { key: InvoiceStatus | 'draft' | 'review' | ''; label: string }[] = [
   { key: '', label: 'الكل' },
   { key: 'open', label: 'مش مسددة' },
   { key: 'partial', label: 'مسددة جزئيًا' },
   { key: 'paid', label: 'مسددة' },
   { key: 'draft', label: 'مسودات' },
   { key: 'void', label: 'ملغاة' },
+  // فلتر «مراجعة مطلوبة» (QA المحاسب 5 ديسمبر): الفواتير الصادرة اللي لسه ما اتقالتلهاش «تمت المراجعة» — الفلترة على السيرفر.
+  { key: 'review', label: 'مراجعة مطلوبة' },
 ];
 
 export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, onRecordPayment, onNewPayment, onReturnToDraft, onRequestPayment, canRequestPayment }: {
@@ -34,7 +36,7 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
   onRequestPayment?: () => void;
   canRequestPayment?: boolean;
 }) {
-  const [status, setStatus] = useState<InvoiceStatus | 'draft' | ''>('');
+  const [status, setStatus] = useState<InvoiceStatus | 'draft' | 'review' | ''>('');
   const [cursors, setCursors] = useState<string[]>([]);
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<SortState | null>({ key: 'due_date', dir: 'desc' });
@@ -45,12 +47,12 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
   const view = viewOverride ?? defaultView;
   const typed = search.trim();
   const reference = isRef(typed) ? typed : undefined;
-  const invoicePage = useResource(JSON.stringify([cursors, revision, status, reference ?? null]), s => invoices(me, s, cursors.at(-1), undefined, status && status !== 'draft' ? status : undefined, reference));
+  const invoicePage = useResource(JSON.stringify([cursors, revision, status, reference ?? null]), s => invoices(me, s, cursors.at(-1), undefined, status && status !== 'draft' && status !== 'review' ? status : undefined, reference, status === 'review' ? 'required' : undefined));
   const draftsRes = useResource(canRecord(me) ? JSON.stringify(['drafts', revision]) : null, s => invoiceDrafts(me, s));
 
   const page = invoicePage.resource.status === 'ready' ? invoicePage.resource.data : null;
   // فلتر «مسودات» بيعرض المسودات بس — الصفوف الصادرة بتتشال، والعكس.
-  const invoicesRows = (page?.rows ?? []).filter(r => status === 'draft' ? false : (!status || r.status === status));
+  const invoicesRows = (page?.rows ?? []).filter(r => status === 'draft' ? false : status === 'review' ? true : (!status || r.status === status));
   // المسودات بتظهر في أول صفحة بس، ومع فلتر «مسودات» أو «الكل»
   const draftRows = cursors.length === 0 && (!status || status === 'draft') && draftsRes.resource.status === 'ready' ? draftsRes.resource.data : [];
   const partial = typed && !reference ? (r: Row) => (r.kind === 'invoice' ? (r.inv.reference ?? '') : (r.draft.reference ?? '')).includes(typed) : null;

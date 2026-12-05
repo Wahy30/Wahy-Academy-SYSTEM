@@ -71,7 +71,8 @@ export function canOpenPage(me: Me, page: Page): boolean {
     case 'fxSettings':
     case 'ledgerAccounts': return me.user.role==='owner'&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
     case 'exchangeRates':
-    case 'ledgerReports': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
+    // قرار 5 ديسمبر 2026 (QA المحاسب): إقفال الفترة كان مقفول على اسم الدور — المحاسب عنده billing.periodClose وbilling.read وbilling.recordPayment، فالصفحة تفتح له بالصلاحية. فتح الشهر لسه للمالك جوه الشاشة.
+    case 'ledgerReports': return permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all'&&permissionScope(me,'billing.periodClose')==='all';
     case 'financeSettings': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'settings.manage')==='all';
     case 'prices': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
     case 'billing': return can(me, 'billing.read') && permissionScope(me, 'billing.read') === 'all';

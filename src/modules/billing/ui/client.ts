@@ -57,8 +57,8 @@ export function billingPageSize():number{
   const w=typeof window==='undefined'?0:window.innerWidth;
   return w>0&&w<=BILLING_MOBILE_MAX_WIDTH?BILLING_PAGE_SIZE_MOBILE:BILLING_PAGE_SIZE_DESKTOP;
 }
-function query(cursor?:string,family?:string,status?:RequestStatus|InvoiceStatus,reference?:string,withCount=true){
-  const q=new URLSearchParams({limit:String(billingPageSize())});if(withCount)q.set('count','1');if(cursor)q.set('cursor',cursor);if(family)q.set('family_id',family);if(status)q.set('status',status);if(reference)q.set('reference',reference);return '?'+q;
+function query(cursor?:string,family?:string,status?:RequestStatus|InvoiceStatus,reference?:string,withCount=true,review?:'required'){
+  const q=new URLSearchParams({limit:String(billingPageSize())});if(withCount)q.set('count','1');if(cursor)q.set('cursor',cursor);if(family)q.set('family_id',family);if(status)q.set('status',status);if(reference)q.set('reference',reference);if(review)q.set('review',review);return '?'+q;
 }
 async function page<T>(path:string,signal:AbortSignal,check:(row:T)=>boolean):Promise<Page<T>>{
   const p=await api<Page<T>>('GET',path,undefined,signal);
@@ -73,9 +73,9 @@ async function pageWithTotal<T>(build:(withCount:boolean)=>string,signal:AbortSi
   try{return await page<T>(build(true),signal,check);}
   catch(e){if((e as {status?:number}).status===400){countSupported=false;return page<T>(build(false),signal,check);}throw e;}
 }
-export async function invoices(me:Me,signal:AbortSignal,cursor?:string,family?:string,status?:InvoiceStatus,reference?:string){
+export async function invoices(me:Me,signal:AbortSignal,cursor?:string,family?:string,status?:InvoiceStatus,reference?:string,review?:'required'){
   if(!readBilling(me))throw denied();
-  return pageWithTotal<Invoice>(withCount=>'/billing/invoices'+query(cursor,family,status,reference,withCount),signal,r=>facts(r)&&(!status||r.status===status)&&(!reference||r.reference===reference)&&optionalName(r.family_name)&&Number.isSafeInteger(r.total)&&r.total>=0&&invoiceStatuses.includes(r.status)&&typeof r.due_date==='string'&&(!family||r.family_id===family));
+  return pageWithTotal<Invoice>(withCount=>'/billing/invoices'+query(cursor,family,status,reference,withCount,review),signal,r=>facts(r)&&(!status||r.status===status)&&(!reference||r.reference===reference)&&optionalName(r.family_name)&&Number.isSafeInteger(r.total)&&r.total>=0&&invoiceStatuses.includes(r.status)&&typeof r.due_date==='string'&&(!family||r.family_id===family));
 }
 export type InvoiceDocument={void_reason?:string|null;returned_as_credit?:number|null;reference?:string|null;family_name_state?:string|null;invoice:{id:string;family_id:string;period_start:string;period_end:string;due_date:string;currency:Currency;subtotal:number;discount_total:number;total:number;status:InvoiceStatus};family_name:string|null;paid_amount?:number|null;credit_applied?:number|null;credit_note_reduction?:number|null;remaining?:number|null;lines:{subscription_id:string;amount:number;discount_amount:number;child_name:string|null;package_key:string|null}[]}|{draft:{status:string;invoice_id:string|null;family_id?:string;reference?:string|null}};
 /** صورة الفاتورة بتتبني من السجل المخزن على السيرفر (مش من الذاكرة)، فبتشتغل لأي فاتورة قديمة. */

@@ -73,3 +73,11 @@ describe('المحاسب — سجل الفاتورة (activity) مفتوح با�
     expect(j.chatter.length).toBeGreaterThan(0);
   });
 });
+
+describe('المحاسب — إقفال الفترة بالصلاحية', () => {
+  it('صفحة تقارير الحسابات وإقفال الشهر بتفتح للمحاسب (billing.periodClose) ومقفولة لدور مالوش الصلاحية', () => {
+    expect(canOpenPage(me('accountant'), 'ledgerReports')).toBe(true);
+    expect(canOpenPage(me('owner'), 'ledgerReports')).toBe(true);
+    expect(canOpenPage(me('sales'), 'ledgerReports')).toBe(false);
+  });
+});

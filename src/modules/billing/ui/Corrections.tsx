@@ -282,7 +282,7 @@ function RefundApprove({ setup }: { setup: Setup }) {
     {error && <p role="alert" className="billing-notice">{error}</p>}
     {code && <p role="status" className="billing-notice">اتوافق على المرتجع. ابعت الكود ده للي هيسجّله: <bdi dir="ltr" className="cell-id">{code}</bdi></p>}
     <div className="billing-form-footer">{!key || code
-      ? <button type="button" disabled={busy} onClick={fresh}>موافقة جديدة</button>
+      ? <button type="button" disabled={busy} onClick={fresh}>إعادة ضبط الموافقة</button>
       : <button type="submit" disabled={busy || !valid}>وافق على المرتجع</button>}</div>
   </fieldset></form>;
 }

@@ -174,7 +174,9 @@ export async function recordRefund(ctx:Ctx,input:unknown):Promise<{refund_id:str
   const role=await authorizeRefund(ctx),v=obj(input,['approval_id','idempotency_key']),approvalId=id(v.approval_id),key=await keyHash(v.idempotency_key);
   const a=await approvalById(ctx.db,approvalId);
   if(!a)return conflict('refund approval unavailable','refund_approval_unavailable');
-  if(a.idempotency_key_hash!==key)return conflict('refund idempotency key differs from the approval','refund_approval_unavailable');
+  // نفس الرسالة المفصّلة بالاسم: الموظف محتاج يعرف مين اعتمد قبل ما يدوّر بنفسه (QA 5 ديسمبر)
+  if(a.idempotency_key_hash!==key){const who=await actorName(ctx.db,a.requester_actor);
+    return conflict(`الموافقة دي مسجلة باسم «${who}»، والمفتاح اللي بتبعته مش هو مفتاحها. نفّذ المرتجع من نفس شاشة الموافقة اللي ظهرت لـ${who}، أو اطلب منه يعتمد موافقة جديدة بنفس البيانات.`,'refund_approval_unavailable');}
   // QA 5 Dec: الموظف لازم يشوف اسم اللي المفروض ينفّذ — ده اللي بيوقفه فعليًا.
   if(a.requester_actor!==ctx.tx.actor){const who=await actorName(ctx.db,a.requester_actor);
     return conflict(`الموافقة دي مسجلة باسم «${who}». لازم تدخل بحساب ${who} وتنفّذ المرتجع بنفس مفتاح الموافقة. لو ${who} مش متاح، اطلب من اللي اعتمد الموافقة يلغيها ويعتمد واحدة باسم موظف تاني.`,'refund_approval_unavailable');}

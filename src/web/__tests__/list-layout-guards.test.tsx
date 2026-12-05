@@ -48,6 +48,16 @@ it('من 1024 وطلع جدول قايمة الفواتير بيدخل الحا�
   expect(block).toMatch(/nth-child\(5\)[^{]*\{\s*width:\s*7\.5rem/);
   expect(block).toMatch(/padding-inline:\s*\.4rem/);
 });
+it('على 1024–1279 خلية «الأسرة / الفاتورة» بتلف على سطرين وأعمدة الفلوس أضيق (منع تراكب «إرجاع لمسودة»)', () => {
+  const styles = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
+  const i = styles.indexOf('@media (min-width: 1024px) and (max-width: 1279px) {');
+  expect(i).toBeGreaterThan(-1);
+  const block = styles.slice(i, styles.indexOf('}', styles.indexOf('.billing-cell > *', i)) + 1);
+  expect(block).toMatch(/\.lv-end[^{]*\{\s*width:\s*8rem/);
+  expect(block).toMatch(/nth-child\(5\)[^{]*\{\s*width:\s*6\.5rem/);
+  expect(block).toMatch(/\.billing-cell \{[^}]*flex-direction:\s*column/);
+  expect(block).toMatch(/\.billing-cell > \* \{[^}]*text-overflow:\s*ellipsis/);
+});
 it('«تصدير CSV» أول زرار في شريط التحكم (أقصى اليمين في RTL) فبيبان عند الراحة', () => {
   const source = readFileSync(new NodeURL('../ControlPanel.tsx', import.meta.url), 'utf8');
   const actions = source.slice(source.indexOf('const actions = <>'));

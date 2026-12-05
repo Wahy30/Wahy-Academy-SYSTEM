@@ -27,6 +27,13 @@ export function cairoDateTimeInput(value: string): string {
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find(p => p.type === type)?.value ?? '';
   return part('year') + '-' + part('month') + '-' + part('day') + 'T' + part('hour') + ':' + part('minute');
 }
+/** تاريخ القاهرة (YYYY-MM-DD) → لحظة منتصف ليل القاهرة. للتواريخ اللي مش محتاجة ساعة (تاريخ الدفع). */
+export function cairoDateToUtc(value: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  try { return zonedToUtc(value, '00:00', CAIRO_TZ).toISOString(); }
+  catch { return null; }
+}
+
 export function cairoInputToUtc(value: string): string | null {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return null;
   try { const instant = zonedToUtc(value.slice(0, 10), value.slice(11), CAIRO_TZ).toISOString(); return cairoDateTimeInput(instant) === value ? instant : null; }

@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
-import { CairoDateTimeField, ConfirmDialog, ErrorState } from '../../../web/components';
-import { cairoDateTimeInput, cairoInputToUtc } from '../../../web/format';
+import { CairoDateField, ConfirmDialog, ErrorState } from '../../../web/components';
+import { cairoDateToUtc, todayInCairo } from '../../../web/format';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 /** B8-04: سبب تعطيل حذف التخصيص الوحيد. */
 const ALLOC_MIN_REASON='لازم تفضل جهة واحدة على الأقل للدفعة. ضيف تخصيص تاني لو عايز تحذف ده.';
@@ -20,7 +20,7 @@ export function PaymentForm(props:Props){
   return <Form {...props}/>;
 }
 function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
-  const privileged=canRecord(me),[family,setFamily]=useState(fixedFamily?.id??initialInvoice?.family_id??''),[pickedName,setFamilyName]=useState(fixedFamily?.parent_name??''),[currency,setCurrency]=useState<Currency|''>(initialInvoice?.currency??''),[amount,setAmount]=useState(''),[date,setDate]=useState(()=>cairoDateTimeInput(new Date().toISOString())),[lines,setLines]=useState<Line[]>([{id:'0',invoice:initialInvoice?.id??'',amount:''}]);
+  const privileged=canRecord(me),[family,setFamily]=useState(fixedFamily?.id??initialInvoice?.family_id??''),[pickedName,setFamilyName]=useState(fixedFamily?.parent_name??''),[currency,setCurrency]=useState<Currency|''>(initialInvoice?.currency??''),[amount,setAmount]=useState(''),[date,setDate]=useState(()=>todayInCairo()),[lines,setLines]=useState<Line[]>([{id:'0',invoice:initialInvoice?.id??'',amount:''}]);
   const [familyCursors,setFamilyCursors]=useState<string[]>([]),[invoiceCursors,setInvoiceCursors]=useState<string[]>([]),[review,setReview]=useState<Draft|null>(null),[receipt,setReceipt]=useState<Receipt|RequestAck|null>(null),[error,setError]=useState(''),[retryReviewed,setRetryReviewed]=useState(false),[duplicate,setDuplicate]=useState<Draft|null>(null),[separate,setSeparate]=useState(false);
   const sequence=useRef(1),attempt=useRef<Draft|null>(null),mutation=useMutation(),busy=mutation.pending||mutation.uncertain||!!review||!!receipt;
   const [accountId,setAccountId]=useState(''),accounts=useResource(mode==='record'&&privileged?'cash-accounts':null,s=>cashAccounts(s));
@@ -41,7 +41,7 @@ function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
   function resetLines(){setLines([{id:String(sequence.current++),invoice:'',amount:''}]);setInvoiceCursors([]);}
   function changeLine(id:string,patch:Partial<Line>){setLines(old=>old.map(l=>l.id===id?{...l,...patch}:l));}
   function prepare(e:FormEvent){e.preventDefault();if(busy)return;setError('');setDuplicate(null);
-    const total=parseMinor(amount),paidAt=cairoInputToUtc(date),allocations=lines.map(l=>({invoice_id:l.invoice.trim(),amount:parseMinor(l.amount)??0,...(invoiceRef(l.invoice.trim())?{invoice_reference:invoiceRef(l.invoice.trim())}:{})}));
+    const total=parseMinor(amount),paidAt=cairoDateToUtc(date),allocations=lines.map(l=>({invoice_id:l.invoice.trim(),amount:parseMinor(l.amount)??0,...(invoiceRef(l.invoice.trim())?{invoice_reference:invoiceRef(l.invoice.trim())}:{})}));
     if(!validId(family)||!currency||total===null||!paidAt||allocations.some(a=>!validId(a.invoice_id))||!splitMatches(total,allocations)){setError('راجع الأسرة والعملة والتاريخ والمبالغ. مجموع التخصيصات لازم يساوي مبلغ الدفعة.');return;}
     // QA المرحلة 2 (5 ديسمبر): تخصيص أكبر من المتبقي كان بيرجع رسالة حالة عامة. الرسالة بقت تقول المتبقي بالرقم.
     const rows=choices.resource.status==='ready'?choices.resource.data.rows:[];
@@ -75,7 +75,7 @@ function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
       {fixedFamily?<label>الأسرة<input value={fixedFamily.parent_name??'أسرة بدون اسم'} readOnly/></label>:<div><label>الأسرة<select required value={family} onChange={e=>{setFamily(e.target.value);setFamilyName(e.target.selectedOptions[0]?.text??'');resetLines();}}><option value="">اختار الأسرة</option>{family&&(families.resource.status!=='ready'||!families.resource.data.families.some(f=>f.id===family))&&<option value={family}>{familyName||'أسرة بدون اسم'}</option>}{families.resource.status==='ready'&&families.resource.data.families.filter(f=>inFamilyScope(me,f)).map(f=><option key={f.id} value={f.id}>{f.parent_name??'أسرة بدون اسم'}</option>)}</select></label><Result resource={families.resource} reload={families.reload}>{p=><Pager count={familyCursors.length} next={p.next_cursor} onBack={()=>setFamilyCursors(c=>c.slice(0,-1))} onNext={c=>setFamilyCursors(old=>[...old,c])}/>}</Result></div>}
       <label>العملة<select required value={currency} onChange={e=>{setCurrency(e.target.value as Currency|'');resetLines();}}><option value="">اختار العملة</option>{CURRENCIES.map(c=><option key={c} value={c}>{c}</option>)}</select></label>
       <label>المبلغ المستلم (بالعملة المختارة)<input required dir="ltr" inputMode="decimal" value={amount} onChange={e=>setAmount(e.target.value)} placeholder="0.00"/></label>
-      <CairoDateTimeField label="تاريخ ووقت الدفع (القاهرة)" required value={date} onChange={setDate}/>
+      <CairoDateField label="تاريخ الدفع (القاهرة)" required value={date} onChange={setDate}/>
       {mode==='record'?<label className="billing-full">الحساب المستلِم (نقدي، بنك، بوابة، محفظة)<select value={accountId} onChange={e=>setAccountId(e.target.value)}><option value="">الافتراضي (كاش)</option>{accounts.resource.status==='ready'&&accounts.resource.data.map(a=><option key={a.account_id} value={a.account_id}>{a.number?a.number+' '+a.label:a.label}</option>)}</select></label>:<div className="billing-full"><span className="billing-field-label">وسيلة الدفع</span><Unavailable>الـ API الحالي لا يدعم تسجيل الوسيلة.</Unavailable></div>}
     </div></fieldset><fieldset disabled={busy}><legend>توزيع الدفعة على الفواتير</legend><p className="hint">ادخل مبلغ كل تخصيص. النظام بيتحقق من الرصيد والعملة والحالة قبل الحفظ.</p>
       {!privileged&&!salesChoices&&<Unavailable>اختيار الفواتير للمبيعات لسه غير متاح. استخدم معرّف فاتورة معروف للأسرة فقط؛ بدون عرض أسعار أو أرصدة.</Unavailable>}

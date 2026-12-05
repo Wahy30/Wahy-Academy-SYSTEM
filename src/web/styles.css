@@ -710,3 +710,16 @@ main table.lv-table { overflow: visible; }
 .o_main_navbar .o_menu_sections { display: flex !important; flex-direction: row !important; align-items: center; flex-wrap: nowrap; min-width: 0; overflow: hidden; }
 .o_main_navbar .o_menu_sections > * { flex: 0 0 auto; white-space: nowrap; }
 .o_main_navbar .o_menu_sections .dropdown-toggle { display: inline-flex; align-items: center; gap: .25rem; }
+
+/* mo-bar-wrap: موبايل — شريط الشل بيلف على سطرين بدل ما آخر تاب يتقص أو يتحرك أفقي.
+   ملاحظة QA 5 ديسمبر: «حسابي» كان ظاهر «حـ» على 390. */
+@media (max-width: 900px) {
+  .shell-bar { flex-wrap: wrap; height: auto; min-height: 46px; padding: .35rem 12px; row-gap: .3rem; }
+  .shell-menu { flex: 1 0 100%; order: 3; overflow-x: visible; flex-wrap: wrap; row-gap: .15rem; }
+  .shell-menu > button { white-space: normal; }
+}
+/* mo-crumb-wrap: عنوان المسار بيلف بدل ما يتقص في نص الكلمة (#/expenses و#/reports على 390). */
+@media (max-width: 700px) {
+  .cp-crumbs { flex-wrap: wrap; row-gap: .15rem; }
+  .cp-crumbs .topbar-title strong { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.25; }
+}

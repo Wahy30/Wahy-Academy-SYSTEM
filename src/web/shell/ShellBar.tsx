@@ -41,6 +41,12 @@ export function ShellBar({ me, page, args, onNavigate, onLogout }: { me: Me; pag
   // نافبار أودو 19 بقى الشريط الافتراضي (قرار أحمد 4 ديسمبر 2026). ?owl=0 بيرجّع الشريط القديم للمقارنة بس
   // في jsdom الجزيرة مش بتتركب (Owl + استيراد ديناميكي)، فالاختبارات بتشتغل على شريط React القديم
   // matchMedia مش موجود في jsdom: بنرجع لعرض الشاشة، وبنحمي الاستخدام نفسه
+  // ارتفاع الشريط الفعلي: على الموبايل بيلف سطرين، والـsticky تحته (شريط التحكم ورأس الجدول) لازم يتبع الارتفاع الجديد.
+  useEffect(() => {
+    const el = bar.current; if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => document.documentElement.style.setProperty('--shell-bar-h', el.offsetHeight + 'px'));
+    ro.observe(el); return () => ro.disconnect();
+  }, []);
   const [isSmall, setIsSmall] = useState(() => typeof window !== 'undefined'
     && (typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 900px)').matches : window.innerWidth < 900));
   useEffect(() => {

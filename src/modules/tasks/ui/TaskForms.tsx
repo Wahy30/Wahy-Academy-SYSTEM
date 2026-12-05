@@ -19,7 +19,7 @@ export function TaskCreateForm({me,busy,onSubmit,onCancel}:{me:Me;busy:boolean;o
     : scope==='teacher'&&!teacher ? 'اختار المدرس المتعلق بالمهمة.'
     : !validAssignee(assignee) ? 'اختار المسؤول عن المهمة.'
     : !when ? 'حدد موعد التنفيذ.'
-    : !validInstant(body.due_at) ? 'الموعد مش صالح بتوقيت القاهرة.'
+    : !validInstant(body.due_at) ? 'الموعد مش صالح بتوقيت القاهرة. اكتب موعد حقيقي.'
     : !valid ? (type==='followup'&&scope!=='family'?'نوع «متابعة» للأسرة بس، غيّر النوع أو النطاق.':'اختار الأسرة أو المدرس من القائمة تاني.')
     : null;
   function changeScope(next:TaskScope){

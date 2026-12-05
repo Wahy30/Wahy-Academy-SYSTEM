@@ -1,5 +1,6 @@
 // AUD-001 — ported paid-invoice probe, with raw DB and positive lifecycle controls.
 // Fictional data only. This file has one test and isolated Workers Vitest storage.
+import { seedUsdEgpRate } from './support/fx';
 import { env } from 'cloudflare:test';
 import { expect,it } from 'vitest';
 import type { Principal } from '../src/contracts/api';
@@ -75,7 +76,7 @@ async function checkVoid(i:Invoice){
 }
 // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
 it('AUD-001 refuses generic reversal of a paid invoice journal, including late finalize, while preserving sanctioned void and replay',async()=>{
-  await resetFamilies();await enable('invoice','payment','journal_reversal','credit_note','credit_application','payment_reversal');
+  await resetFamilies();await seedUsdEgpRate(env.DB);await enable('invoice','payment','journal_reversal','credit_note','credit_application','payment_reversal');
   const f=await fixture(),i=await invoice(f),p=await paid(f.f,i.id,1000);await backfill(p.payment_id);
   expect(await sourceIssues(env.DB,'invoice',i.id)).toEqual([]);await blocked(i,'paid');
   const partial=await invoice(f,1000,'2026-02-01','2026-03-01'),pp=await paid(f.f,partial.id,1);await backfill(pp.payment_id);await blocked(partial,'partial');

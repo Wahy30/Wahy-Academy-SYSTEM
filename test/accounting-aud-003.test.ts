@@ -1,6 +1,7 @@
 // AUD-003 — ported from evidence branch 3642ef9; fictional data and isolated storage.
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Equal receipts in this older scenario are intentional; acknowledge only the specified writes.
+import { seedUsdEgpRate } from './support/fx';
 import { env } from 'cloudflare:test';
 import { expect,it } from 'vitest';
 import type { Principal } from '../src/contracts/api';
@@ -58,7 +59,7 @@ const backfill=(p:string)=>backfillLedgerSource(ctx(),{source_type:'payment',sou
 async function note(i:string,n:number){const d=await createCreditNote(ctx(),{invoice_id:i,amount:n,currency:'USD',reason_code:'correction',idempotency_key:crypto.randomUUID()});await confirmCreditNote(ctx(owner),d.credit_note_id);return d.credit_note_id;}
 // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
 it('AUD-003 refuses moving a recorded allocation to ordinary or credited invoices',async()=>{
-    await resetFamilies();await enable('invoice','payment','credit_note');const f=await fixture(),a=await invoice(f),b=await invoice(f,1000,'2026-02-01','2026-03-01'),c=await invoice(f,1000,'2026-03-01','2026-04-01');
+    await resetFamilies();await seedUsdEgpRate(env.DB);await enable('invoice','payment','credit_note');const f=await fixture(),a=await invoice(f),b=await invoice(f,1000,'2026-02-01','2026-03-01'),c=await invoice(f,1000,'2026-03-01','2026-04-01');
     await note(c.id,100);
     // Prepare both independently before either update, so one failed invariant cannot poison the next setup.
     const p1=await paid(f.f,a.id,100),p2=await paid(f.f,a.id,100,at,true);await backfill(p1.payment_id);await backfill(p2.payment_id);

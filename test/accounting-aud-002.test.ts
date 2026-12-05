@@ -1,4 +1,5 @@
 // AUD-002 — exact Cairo calendar and historical reconciliation; fictional data only.
+import { seedUsdEgpRate } from './support/fx';
 import { env } from 'cloudflare:test';
 import { expect,it } from 'vitest';
 import type { Principal } from '../src/contracts/api';
@@ -110,7 +111,7 @@ async function refund(payment_id:string,currency:Currency,instant:string,histori
   finally{if(historical)await enable('refund');}
 }
 it('AUD-002 ported midnight probe: exact dates, historical mismatches and atomic close refusal',async()=>{
-  await resetFamilies();await enable('invoice','payment','refund');
+  await resetFamilies();await seedUsdEgpRate(env.DB);await enable('invoice','payment','refund');
   await run('INSERT INTO settings(id,key,value_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?4)',ulid(),REFUND_ENABLE_KEY,'true',at);
   const cases=[
     {instant:'2026-01-31T21:30:00.000Z',correct:'2026-01-31',wrong:'2026-02-01',offset:120},

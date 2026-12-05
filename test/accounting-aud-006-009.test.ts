@@ -1,4 +1,5 @@
 // AUD-006–009 — real D1 boundary probes ported from 3642ef9; fictional data only.
+import { seedUsdEgpRate } from './support/fx';
 import { env } from 'cloudflare:test';
 import { afterEach,beforeAll,beforeEach,describe,expect,it } from 'vitest';
 import { ApiError,type Principal } from '../src/contracts/api';
@@ -55,7 +56,7 @@ async function cleanCheck(){
   for(const t of tables)expect(await count('SELECT COUNT(*) AS n FROM '+t),'fixture isolation: '+t+' must be empty').toBe(0);
   expect(await sourceState()).toEqual(sources);expect(await triggers()).toEqual(baseline);
 }
-beforeEach(async()=>{await cleanCheck();try{await resetFamilies();}finally{await restore();}},timeout);
+beforeEach(async()=>{await cleanCheck();try{await resetFamilies();await seedUsdEgpRate(env.DB);}finally{await restore();}},timeout);
 afterEach(async()=>{
   const guards=baseline.filter(t=>tables.includes(t.tbl_name)&&/BEFORE\s+DELETE\s+ON/i.test(t.sql));
   try{

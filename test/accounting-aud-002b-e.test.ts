@@ -1,4 +1,5 @@
 // AUD-002b-e: mutate only the staged posting day before the real atomic D1 batch. Fictional data only.
+import { seedUsdEgpRate } from './support/fx';
 import { env } from 'cloudflare:test';
 import { expect,it } from 'vitest';
 import type { Principal } from '../src/contracts/api';
@@ -74,7 +75,7 @@ async function check(edge:Edge,operation:(c:Ctx)=>Promise<unknown>,history?:'exp
 }
 // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
 it('AUD-002b-e rejects the other offset on every correction and void, and accepts the exact Cairo day',async()=>{
-  await resetFamilies();
+  await resetFamilies();await seedUsdEgpRate(env.DB);
   for(const s of ['invoice','payment','credit_note','payment_reversal','credit_application','refund','expense','payroll_accrual','journal_reversal'])await enable(s);
   await run('INSERT INTO settings(id,key,value_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?4)',ulid(),REFUND_ENABLE_KEY,'true',at);
   const edges:Edge[]=[{instant:'2026-01-31T21:30:00.000Z',correct:'2026-01-31',wrong:'2026-02-01'},{instant:'2026-04-24T21:30:00.000Z',correct:'2026-04-25',wrong:'2026-04-24'}];
@@ -94,7 +95,7 @@ it('AUD-002b-e rejects the other offset on every correction and void, and accept
     await confirmExpense(ctx(owner),{expense_id:e.expense_id,expected_version:1,deferral_reason:null});
     await check(edge,c=>voidExpense(c,{expense_id:e.expense_id,expected_version:2,reason_code:'correction'}),'expense_history');
     const h=await createPayroll(ctx(owner),{payroll:{teacher_id:f.t,category_code:'teacher_pay',currency:'USD',amount:1000,period_start:'2026-01-01',period_end:day},idempotency_key:key()});
-    await confirmPayroll(ctx(),{payroll_id:h.payroll_id,expected_version:1,deferral_reason:null});
+    await confirmPayroll(ctx(),{payroll_id:h.payroll_id,expected_version:1,deferral_reason:null,approval_reason:'مراجعة المرتب'});
     await check(edge,c=>voidPayroll(c,{payroll_id:h.payroll_id,expected_version:2,reason_code:'correction'}),'payroll_history');
   }
 },120000);

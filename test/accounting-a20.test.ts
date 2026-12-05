@@ -1,4 +1,5 @@
 // A20: force a wrong reason into otherwise valid staged DML; DB must abort the whole batch.
+import { seedUsdEgpRate } from './support/fx';
 import { env } from 'cloudflare:test';
 import { expect,it } from 'vitest';
 import type { Principal } from '../src/contracts/api';
@@ -29,7 +30,7 @@ async function reject(table:string,index:number,value:unknown,operation:(c:Ctx)=
 async function enable(source_type:string){const s=await stmt('SELECT updated_at FROM financial_source_types WHERE code=?1',source_type).first<{updated_at:string}>();await setFinancialSourceActive(ctx(owner),{source_type,active:true,expected_updated_at:s!.updated_at});}
 // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
 it('A20 DB guards reject cross-operation, numeric and null reasons without partial writes',async()=>{
- await resetFamilies();for(const s of ['expense','payroll_accrual','journal_reversal','ad_spend'])await enable(s);
+ await resetFamilies();await seedUsdEgpRate(env.DB);for(const s of ['expense','payroll_accrual','journal_reversal','ad_spend'])await enable(s);
  const t=ulid();await run("INSERT INTO teachers(id,name,gender,max_weekly_minutes,created_at,updated_at) VALUES(?1,'Fake teacher','male',600,?2,?2)",t,at);
  const expense=async()=>(await createExpense(ctx(),{expense:{category_code:'software',currency:'USD',amount:100,expense_date:day,payee_label:'software_provider',description:'software_subscription',receipt_ref:null},idempotency_key:crypto.randomUUID()})).expense_id;
  const payroll=async()=>(await createPayroll(ctx(owner),{payroll:{category_code:'teacher_pay',currency:'USD',amount:100,period_start:'2026-01-01',period_end:day,teacher_id:t},idempotency_key:crypto.randomUUID()})).payroll_id;
@@ -55,7 +56,7 @@ it('A20 DB guards reject cross-operation, numeric and null reasons without parti
  expect((await readExpenseDraft(ctx(),legacy)).reason_code).toBe('legacy_reason');
 
  await run("INSERT INTO period_locks(id,period,created_at,created_by) VALUES(?1,'2026-01',?2,'user:u_owner')",ulid(),at);
- const e2=await expense(),p2=await payroll(),ed={expense_id:e2,expected_version:1,deferral_reason:'late_expense'},pd={payroll_id:p2,expected_version:1,deferral_reason:'late_salary'};
+ const e2=await expense(),p2=await payroll(),ed={expense_id:e2,expected_version:1,deferral_reason:'late_expense'},pd={payroll_id:p2,expected_version:1,deferral_reason:'late_salary',approval_reason:'مراجعة المرتب'};
  await reject('expense_history',14,'late_salary',c=>confirmExpense(c,ed),owner);await reject('payroll_history',13,'late_expense',c=>confirmPayroll(c,pd));
  await confirmExpense(ctx(owner),ed);await confirmPayroll(ctx(),pd);
  const ev={expense_id:e2,expected_version:2,reason_code:'correction'},pv={payroll_id:p2,expected_version:2,reason_code:'incorrect_calculation'};

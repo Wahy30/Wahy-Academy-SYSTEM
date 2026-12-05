@@ -21,7 +21,8 @@ export function FamilyDetail({me,id,labels,onBack,onOpenInvoice}:{me:Me;id:strin
   const {resource,reload}=useResource(readFamilies(me)?id:null,s=>getFamily(me,id,s));
   // شريط التحكم على بطاقة الأسرة: المسار «الأسر › اسم الأسرة»، والمبدّل بيبدأ على «نموذج» و«قائمة» بترجّع للقايمة.
   // التسمية اسم الأسرة الحقيقي (والأسرة من غير اسم بتتسمى «أسرة بدون اسم» زي باقي الشاشات).
-  const familyName = resource.status==='ready' ? (resource.data.family.parent_name ?? 'أسرة بدون اسم') : null;
+  // نفس قاعدة شاشة الفاتورة: «…» وقت التحميل بدل مسار ناقص، ومن غير مسار سجل لو القراءة فشلت.
+  const familyName = resource.status==='ready' ? (resource.data.family.parent_name ?? 'أسرة بدون اسم') : (resource.status==='loading' ? '…' : null);
   useToolbar(recordPanel(familyName, onBack), JSON.stringify([resource.status, familyName]));
   const formRef=useRef<HTMLDivElement>(null);
   const mutation=useMutation(),[editing,setEditing]=useState(false),[notice,setNotice]=useState<string|null>(null),[reviewing,setReviewing]=useState(false);
@@ -51,9 +52,13 @@ export function FamilyDetail({me,id,labels,onBack,onOpenInvoice}:{me:Me;id:strin
         if(f.ads_opt_out){const evidence=window.prompt('دليل رجوع الموافقة على الإعلانات (إجباري):');if(!evidence||!evidence.trim())return;void submit({method:'POST',suffix:'/opt-out',body:versioned(f.updated_at,{opt_out:false,channel:'ads',evidence:evidence.trim()})});}
         else if(window.confirm('استبعاد الأسرة من الإعلانات؟'))void submit({method:'POST',suffix:'/opt-out',body:versioned(f.updated_at,{opt_out:true,channel:'ads'})});
       }}>{f.ads_opt_out?'السماح بالإعلانات':'إيقاف الإعلانات'}</button>}
-      </section>{writable&&editing&&<div ref={formRef} className="family-form-anchor"><FamilyForm me={me} labels={labels} original={f} busy={busy} onSave={body=>void submit({method:'PATCH',suffix:'',body})} onCancel={()=>setEditing(false)}/></div>}
-      {/* كشف حساب الأسرة (أحمد 5 ديسمبر، المجموعة 1): الفواتير والرصيد على بطاقة الأسرة نفسها. */}
-      <FamilyStatement me={me} familyId={f.id} onOpenInvoice={onOpenInvoice}/>
+      </section>{writable&&editing&&<div ref={formRef} className="family-form-anchor"><FamilyForm me={me} labels={labels} original={f} busy={busy} onSave={body=>void submit({method:'PATCH',suffix:'',body})} onCancel={()=>setEditing(false)}/></div>}</>;
+    })()}
+    {/* أداء (بند 2، 5 ديسمبر): كشف الحساب بيبدأ طلبه بالتوازي مع قراءة بطاقة الأسرة — مش مستني البطاقة،
+        لأن اللي محتاجه هو معرّف الأسرة اللي في المسار أصلًا. قبل كده كان تسلسل: بطاقة (≈310ms) ثم كشف (≈590ms). */}
+    <FamilyStatement me={me} familyId={id} onOpenInvoice={onOpenInvoice}/>
+    {resource.status==='ready'&&(()=>{const {family:f,contacts,children,qualification_answers,objections}=resource.data,phones=seePhones(me),writable=editFamily(me,f)&&phones,busy=mutation.pending||mutation.uncertain;
+      return <>
       <FamilyPaymentRequest me={me} family={f}/>
       {!f.anonymized_at&&!f.merged_into_id&&<FamilyPayLinks me={me} familyId={f.id}/>}
       <FamilyContacts contacts={contacts} phones={phones} writable={writable} busy={busy} onChange={c=>void submit(c)}/>

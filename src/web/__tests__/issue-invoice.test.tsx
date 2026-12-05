@@ -7,7 +7,7 @@ import { SECTIONS, visibleItems } from '../shell/sections';
 import type { Me,Role } from '../api';
 import { IssueInvoice } from '../../modules/billing/ui/invoice/IssueInvoice';
 import { policy,saveDraft,confirmDraft,reviseDraft } from '../../modules/billing/ui/invoice/client';
-import { currentPeriod,defaultDueDate,preview,decimalMinor,confirmationProblem } from '../../modules/billing/ui/invoice/validation';
+import { currentPeriod,defaultDueDate,todayDate,preview,decimalMinor,confirmationProblem } from '../../modules/billing/ui/invoice/validation';
 import type { DraftInput,DraftView,Facts,Policy } from '../../modules/billing/ui/invoice/types';
 import { moneyText } from '../../modules/billing/ui/money';
 const family='01ARZ3NDEKTSV4RRFFQ69G5FAV',first='01ARZ3NDEKTSV4RRFFQ69G5FAW',second='01ARZ3NDEKTSV4RRFFQ69G5FAX',third='01ARZ3NDEKTSV4RRFFQ69G5FAY',draft='01ARZ3NDEKTSV4RRFFQ69G5FAZ',invoice='01ARZ3NDEKTSV4RRFFQ69G5FB0',revised='01ARZ3NDEKTSV4RRFFQ69G5FB3';
@@ -268,6 +268,14 @@ expect(host.textContent).not.toContain(moneyText(0,'USD'));expect(host.textConte
   it('defaults the due date to the invoice date plus the payment terms from settings',async()=>{
     await start(fake({policy:{...capPolicy,payment_terms_days:30}}));await choose(0);
     expect(input('تاريخ الاستحقاق').value).toBe(defaultDueDate(30));
+  });
+  it('defaults the invoice date to today and saves an edited invoice date with the draft',async()=>{
+    const fetch=await start();await choose(0);
+    const field=input('تاريخ الفاتورة');expect(field).toBeTruthy();expect(field.value).toBe(todayDate());
+    await change(field,'2026-11-30');await change(input('تاريخ الاستحقاق'),currentPeriod().end);await click('معاينة الفاتورة');
+    expect(host.textContent).toContain('تاريخ الفاتورة');
+    await click('حفظ كمسودة');
+    const body=posts(fetch).map(c=>JSON.parse(String(c[1]?.body)) as {idempotency_key?:string;invoice_date?:string}).find(b=>b.idempotency_key);expect(body?.invoice_date).toBe('2026-11-30');
   });
   it('warns when the due date is before the period start instead of blocking (Odoo logic)',async()=>{
     const fetch=await start();await choose(0);await change(input('تاريخ الاستحقاق'),'2019-01-01');await click('معاينة الفاتورة');

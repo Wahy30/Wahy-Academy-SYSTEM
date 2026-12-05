@@ -11,6 +11,7 @@ export function decimalMinor(input:string):number|null{
 }
 export function decimalText(n:number){const b=BigInt(n);return String(b/100n)+'.'+String(b%100n).padStart(2,'0');}
 export const percent=(n:number)=>decimalText(n)+'%';
+export function todayDate(now=new Date()){return todayInCairo(now);}
 export function currentPeriod(now=new Date()){const start=todayInCairo(now).slice(0,7)+'-01',end=new Date(Date.UTC(Number(start.slice(0,4)),Number(start.slice(5,7)),1)).toISOString().slice(0,10);return {start,end};}
 // منطق أودو: invoice_date_due = invoice_date + شروط الدفع. تاريخ الفاتورة هنا = يوم الإصدار،
 // والشروط لسه مش متخزنة على الأسرة، فالافتراضي «دفع فوري» (صفر يوم) — والحقل قابل للتعديل دايمًا.
@@ -35,7 +36,7 @@ const discountOk=(d:Discount)=>minor(d.value)&&(d.mode==='amount'||d.mode==='bps
 function discountAmount(d:Discount,base:number){return d.mode==='amount'?d.value:Number((BigInt(base)*BigInt(d.value)+5000n)/10000n);}
 export function preview(input:DraftInput,policy:Policy):Preview{
   if(!cap(policy.cap_bps)||!cap(policy.standard_cap_bps))return fail('سياسة الخصم مش متاحة.');
-  const dates=dateProblem(input.period_start,input.period_end,input.due_date);if(dates)return fail(dates);if(!validId(input.family_id))return fail('راجع الأسرة.');
+  const dates=dateProblem(input.period_start,input.period_end,input.due_date);if(dates)return fail(dates);if(input.invoice_date!==undefined&&!isIsoDate(input.invoice_date))return fail('تاريخ الفاتورة لازم يكون تاريخ صحيح.');if(!validId(input.family_id))return fail('راجع الأسرة.');
   if(!validCurrency(input.currency)||input.lines.some(l=>l.currency!==input.currency))return fail('مينفعش تجمع اشتراكات بعملات مختلفة في فاتورة واحدة.');
   if(input.lines.length<1||input.lines.length>20||!discountOk(input.discount))return fail('اختار من اشتراك واحد لحد 20 اشتراك وراجع الخصم.');
   const seen=new Set<string>();let subtotal=0,lineTotal=0;
@@ -51,7 +52,7 @@ export function preview(input:DraftInput,policy:Policy):Preview{
   if(BigInt(discount_total)*10000n>BigInt(subtotal)*BigInt(policy.cap_bps))return fail('إجمالي الخصم أكتر من الحد المسموح من النظام.');
   // قاعدة توزيع خصم الفاتورة الحالية: بالترتيب (ترتيب البنود في الفاتورة)، كل بند بياخد لحد قيمته بعد خصم البند، والباقي بيروح للي بعده. مش بالنسبة؛ لو حد عايز توزيع نسبي ده قرار منتج.
   let left=invoice_discount;for(const l of lines){l.invoice_discount=Math.min(left,l.amount-l.line_discount);left-=l.invoice_discount;}
-  return {ok:true,facts:{family_id:input.family_id,period_start:input.period_start,period_end:input.period_end,due_date:input.due_date,currency:input.currency,subtotal,discount_mode:input.discount.mode,discount_value:input.discount.value,invoice_discount,discount_total,total,cap_bps:policy.cap_bps,lines}};
+  return {ok:true,facts:{family_id:input.family_id,period_start:input.period_start,period_end:input.period_end,due_date:input.due_date,invoice_date:input.invoice_date,currency:input.currency,subtotal,discount_mode:input.discount.mode,discount_value:input.discount.value,invoice_discount,discount_total,total,cap_bps:policy.cap_bps,lines}};
 }
 // Compare normalized fields explicitly rather than depending on server property order.
-export function sameFacts(a:Facts,b:Facts){return a.family_id===b.family_id&&a.period_start===b.period_start&&a.period_end===b.period_end&&a.due_date===b.due_date&&a.currency===b.currency&&a.subtotal===b.subtotal&&a.discount_mode===b.discount_mode&&a.discount_value===b.discount_value&&a.invoice_discount===b.invoice_discount&&a.discount_total===b.discount_total&&a.total===b.total&&a.cap_bps===b.cap_bps&&a.lines.length===b.lines.length&&a.lines.every((l,i)=>{const r=b.lines[i];return r&&l.subscription_id===r.subscription_id&&l.currency===r.currency&&l.amount===r.amount&&l.discount_mode===r.discount_mode&&l.discount_value===r.discount_value&&l.line_discount===r.line_discount&&l.invoice_discount===r.invoice_discount;});}
+export function sameFacts(a:Facts,b:Facts){return a.family_id===b.family_id&&a.period_start===b.period_start&&a.period_end===b.period_end&&a.due_date===b.due_date&&a.invoice_date===b.invoice_date&&a.currency===b.currency&&a.subtotal===b.subtotal&&a.discount_mode===b.discount_mode&&a.discount_value===b.discount_value&&a.invoice_discount===b.invoice_discount&&a.discount_total===b.discount_total&&a.total===b.total&&a.cap_bps===b.cap_bps&&a.lines.length===b.lines.length&&a.lines.every((l,i)=>{const r=b.lines[i];return r&&l.subscription_id===r.subscription_id&&l.currency===r.currency&&l.amount===r.amount&&l.discount_mode===r.discount_mode&&l.discount_value===r.discount_value&&l.line_discount===r.line_discount&&l.invoice_discount===r.invoice_discount;});}

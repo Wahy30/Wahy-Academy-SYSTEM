@@ -41,6 +41,18 @@ it('فاتورة صادرة: شارة «صادرة» وشارة السداد م�
   expect(host.textContent).toContain('ملاحظة داخلية');
 });
 
+it('رقم الفاتورة باهت في هيدر الفاتورة الصادرة، ومفيش رقم باهت للمسودة', { timeout: 20000 }, async () => {
+  await open(issued());
+  const ghost = host.querySelector('.invoice-ghost-ref');
+  expect(ghost?.textContent).toBe('INV/2026/00161');
+  expect(ghost?.getAttribute('aria-hidden')).toBe('true');
+  await act(async () => { root.unmount(); host.remove(); });
+  await open({ draft: { id: '01M8ZKTKX8X225JVQSEYE2SSG0', family_id: FAM, reference: null, period_start: '2026-11-01', period_end: '2026-12-01', due_date: '2026-11-05', currency: 'USD', subtotal: 1000, discount_total: 0, total: 1000, status: 'draft', family_name: 'أسرة محمد', lines: [], returned: false },
+    actions: { edit_draft: { visible: true, allowed: true }, confirm_draft: { visible: true, allowed: true }, cancel_draft: { visible: true, allowed: true }, note: { visible: false } },
+    balances: null, payments: null, credit_notes: null, chatter: [], notes: [] });
+  expect(host.querySelector('.invoice-ghost-ref')).toBeNull();
+});
+
 it('الفعل المصرّح به غير المؤهل يظهر معطّل بسبب عربي، وغير المصرّح به مخفي', { timeout: 20000 }, async () => {
   await open(issued());
   const ret = button('إرجاع لمسودة')!;

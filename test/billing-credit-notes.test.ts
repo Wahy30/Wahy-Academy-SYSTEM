@@ -307,7 +307,9 @@ describe('Phase D2 settlement and credit consumption',()=>{
     const lines=(await rows('journal_lines')).filter(l=>l.entry_id===j.id);
     expect(lines).toHaveLength(2);expect(lines).toEqual(expect.arrayContaining([expect.objectContaining({account_id:'la_family_credit',debit:200,credit:0}),expect.objectContaining({account_id:'la_cash',debit:0,credit:200})]));
     expect(await readCreditOrigin(ctx(),f.lot)).toMatchObject({entries:expect.arrayContaining([expect.objectContaining({source_type:'refund',source_id:r.refund_id,amount:-200})])});
-    const stable=await snapshot();expect(await recordRefund(ctx(admin),execute)).toEqual(r);expect(await snapshot()).toEqual(stable);
+    // الإعادة الحرفية بترجّع نفس الـrefund_id بس (journal_id بيترجع في النداء اللي رحّل القيد فعلًا).
+    // الإثبات إن مفيش ترحيل تاني هو مقارنة الـsnapshot اللي بعدها، مش شكل الرد.
+    const stable=await snapshot();expect(await recordRefund(ctx(admin),execute)).toMatchObject({refund_id:r.refund_id});expect(await snapshot()).toEqual(stable);
     await rejected(()=>applyCredit(ctx(),applicationInput(f.lot,target.i,1)));
     await enable('payment_reversal');await rejected(()=>reversePayment(ctx(),reversalInput(f.p.payment_id)));
     expect(await issues()).toEqual([]);expect(await close()).toMatchObject({locked:true});

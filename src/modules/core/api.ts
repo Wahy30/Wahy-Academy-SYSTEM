@@ -131,7 +131,7 @@ export const usersList: RouteHandler = async (c) => c.json({ users: await listUs
 // t22 audit: a service token with users.manage must never create or manage OWNER accounts (token theft = owner takeover).
 const requireHumanForOwner = async (c: Parameters<RouteHandler>[0], targetId?: string, bodyRole?: unknown) => {
   if (c.var.principal?.kind === 'user') return;
-  const role = bodyRole ?? (targetId ? (await c.env.DB.prepare('SELECT role FROM users WHERE id = ?1 AND deleted_at IS NULL').bind(targetId).first<{ role: string }>())?.role : undefined);
+  const role = bodyRole ?? (targetId ? (await c.env.DB.prepare('SELECT COALESCE(role_key, role) AS role FROM users WHERE id = ?1 AND deleted_at IS NULL').bind(targetId).first<{ role: string }>())?.role : undefined);
   if (role === 'owner') throw new ApiError('forbidden', 'owner accounts require a signed-in user, not a service token');
 };
 export const usersCreate: RouteHandler = async (c) => {

@@ -144,7 +144,6 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
               onClick={() => { setCreditLot(l.id); setCreditAmount((avail / 100).toFixed(2)); setCreditOpen(true); }}>إضافة</button>}
           </li>;
         })}</ul>
-        {blocked('apply_credit') && <p className="hint">{blocked('apply_credit')}</p>}
       </section>}
       {!isDraft && data.balances && <section className="invoice-balances" aria-label="رصيد الأسرة">
         <h4>رصيد الأسرة</h4>

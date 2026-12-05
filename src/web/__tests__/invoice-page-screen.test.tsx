@@ -222,3 +222,13 @@ it('سطر المراجعة يقرأ «اتراجعت في» ومش «ات را�
   expect(line.textContent).toContain('اتراجعت في');
   expect(host.textContent).not.toContain('ات راجعت');
 });
+
+it('فاتورة مسددة: سبب «الفاتورة مسددة.» يظهر مرة واحدة مش مرتين', { timeout: 20000 }, async () => {
+  await open(issued({
+    invoice: { ...issued().invoice, status: 'paid' },
+    actions: { ...issued().actions, record_payment: { visible: true, allowed: false, reason: 'الفاتورة مسددة.' }, apply_credit: { visible: true, allowed: false, reason: 'الفاتورة مسددة.' } },
+    balances: { currency: 'USD', balance: 30000, reserved: 0, available: 30000, max_apply: 30000, lots: [lot()] },
+  }));
+  const hits = (host.textContent ?? '').match(/الفاتورة مسددة\./g) ?? [];
+  expect(hits.length).toBe(1);
+});

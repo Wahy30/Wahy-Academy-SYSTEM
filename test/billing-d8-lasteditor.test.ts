@@ -1,5 +1,6 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Fictional fixtures; modelled, not D1, owner unconfirmed. Credit notes have no revise operation (0037:11–18,27–35).
+import { seedUsdEgpRate } from './support/fx';
 import { beforeAll,it,expect } from 'vitest';
 import type { Principal } from '../src/contracts/api';
 import { env,ctx,admin,owner,jan,resetFamilies,active,invoice,teacher,ulid,stmt,run,snapshot,rows } from './support/accounting-review-2';
@@ -15,7 +16,7 @@ async function person(role:'admin'|'owner'):Promise<Principal>{
  const id=ulid();await run("INSERT INTO users(id,name,username,password_hash,role,active,created_at,updated_at) VALUES(?1,'Fake D8 user',?1,'x',?2,1,?3,?3)",id,role,at);return {kind:'user',userId:id,role};
 }
 const owners=()=>stmt("SELECT COUNT(*) AS n FROM users WHERE role='owner' AND active=1 AND deleted_at IS NULL").first<{n:number}>();
-beforeAll(async()=>{await resetFamilies();await active('invoice','credit_note','payroll_accrual');},timeout);
+beforeAll(async()=>{await resetFamilies();await seedUsdEgpRate(env.DB);await active('invoice','credit_note','payroll_accrual');},timeout);
 async function refused(action:()=>Promise<unknown>){
  const before=await snapshot();await expect(action()).rejects.toMatchObject({code:'forbidden',message});expect(await snapshot()).toEqual(before);
 }
@@ -37,7 +38,7 @@ async function revisedPayroll(a:Principal,b:Principal){
  expect(await revisePayroll(c(b),{payroll_id:id,expected_version:1,payroll:{...payroll,amount:1200}})).toEqual({payroll_id:id,version:2});
  expect(await stmt('SELECT created_by FROM payroll_documents WHERE id=?1',id).first()).toEqual({created_by:actor(a)});
  expect(await stmt('SELECT version,created_by,amount,status FROM payroll_state WHERE payroll_id=?1',id).first()).toEqual({version:2,created_by:actor(b),amount:1200,status:'draft'});
- return {payroll_id:id,expected_version:2,deferral_reason:null};
+ return {payroll_id:id,expected_version:2,deferral_reason:null,approval_reason:'مراجعة المرتب'};
 }
 const posted=async(type:string,id:string)=>stmt("SELECT COUNT(*) AS n FROM journal_entries WHERE source_type=?1 AND source_id=?2 AND status='posted'",type,id).first();
 it.sequential('D8 credit note: different draft author cannot confirm; original creator cannot confirm either (modelled history, no revise API)',async()=>{

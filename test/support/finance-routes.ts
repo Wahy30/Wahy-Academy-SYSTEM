@@ -62,7 +62,7 @@ export async function wipe(guards: string[], tables: string[], extra: D1Prepared
   if (defs.some((d) => !d?.sql)) throw Error('missing test cleanup guard');
   await db.batch([...guards.map((n) => db.prepare('DROP TRIGGER ' + n)), ...tables.map((t) => db.prepare('DELETE FROM ' + t)), ...defs.map((d) => db.prepare(d!.sql)), ...extra]);
   // قرار 3 (6 ديسمبر 2026): الاعتماد بالدولار محتاج سعر صرف مثبّت — بنزرع واحد مرة واحدة لو مفيش.
-  if (!await db.prepare("SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' LIMIT 1").first()) await seedUsdEgpRate(db);
+  if (!tables.includes('exchange_rates') && !await db.prepare("SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' LIMIT 1").first()) await seedUsdEgpRate(db);
 }
 export const LEDGER_GUARDS = ['ledger_journal_lines_no_delete', 'ledger_journal_entries_no_delete', 'ledger_period_actions_no_delete', 'ledger_period_locks_no_delete'];
 export const uuid = () => crypto.randomUUID();

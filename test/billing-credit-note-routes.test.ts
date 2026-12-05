@@ -1,11 +1,12 @@
 // Ahmed 1 Dec 2026 (QA-I15 option A): credit note routes and a refund from the note's credit, end to end over HTTP.
 // Fictional data and local D1 only.
+import { seedUsdEgpRate } from './support/fx';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { active, env, invoice, late, refundGate, run } from './support/accounting-review-2';
 import { createCard, req, resetFamilies } from './support/families-harness';
 import { expectErrorBody } from './support/reason-body';
 
-beforeAll(async () => { await resetFamilies(); await active('invoice', 'payment', 'credit_note', 'refund'); });
+beforeAll(async () => { await resetFamilies();await seedUsdEgpRate(env.DB); await active('invoice', 'payment', 'credit_note', 'refund'); });
 beforeEach(async () => { await run("DELETE FROM settings WHERE key='finance.refunds_enabled'"); });
 const Z = '01HZZZZZZZZZZZZZZZZZZZZZZZ';
 /** الخيار أ (قرار أحمد): مفيش إلغاء مباشر للصادرة — إرجاع لمسودة (بيعكس قيد الإصدار ويحوّل الأصل لـ void). */

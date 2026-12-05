@@ -11,8 +11,8 @@ describe('المحاسب — بوابات الصفحات على الصلاحيا
   it('شاشة المصروفات بتفتح للمحاسب (billing.recordPayment = all)', () => {
     expect(canOpenPage(me('accountant'), 'expenses')).toBe(true);
   });
-  it('شاشة المرتبات (إدارة) لسه مقفولة للمحاسب لأنه مالوش payroll.manage، ومفتوحة للمالك', () => {
-    expect(canOpenPage(me('accountant'), 'payroll')).toBe(false);
+  it('قرار 6 ديسمبر: شاشة المرتبات بتفتح للمحاسب (payroll.manage) للتجهيز وطلب الاعتماد، ومفتوحة للمالك', () => {
+    expect(canOpenPage(me('accountant'), 'payroll')).toBe(true);
     expect(canOpenPage(me('owner'), 'payroll')).toBe(true);
   });
   it('قرار 5 ديسمبر (4-0): دليل الحسابات وأسعار الصرف بيفتحوا للمحاسب، ومخفيين عن باقي الأدوار', () => {

@@ -1,5 +1,5 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
 import type { TaskScope } from '../../../contracts/types';
 import { CairoDateTimeField } from '../../../web/components';
@@ -28,7 +28,12 @@ export function TaskCreateForm({me,busy,onSubmit,onCancel}:{me:Me;busy:boolean;o
   function submit(e:FormEvent){
     e.preventDefault();if(!busy&&valid)onSubmit(body);
   }
-  return <form noValidate className="card sales-form" aria-label="إنشاء مهمة" onSubmit={submit} autoComplete="off">
+  // B8-13 (قاعدة 5 ديسمبر): خانة ناقصة = مانع يقدر المستخدم يصلحه، فالزرار شغال والضغط بيودّي على أول خانة ناقصة.
+  const formRef=useRef<HTMLFormElement|null>(null);
+  const focusMissing=()=>{const root=formRef.current;if(!root)return;
+    const fields=[...root.querySelectorAll<HTMLInputElement|HTMLSelectElement>('select, input:not([type="checkbox"]):not([type="hidden"])')].filter(el=>!el.disabled&&!el.value);
+    (fields[0]??root.querySelector<HTMLElement>('select, input'))?.focus();};
+  return <form noValidate className="card sales-form" aria-label="إنشاء مهمة" onSubmit={submit} autoComplete="off" ref={formRef}>
     <h3>بيانات المهمة</h3>
     <fieldset disabled={busy}>
       <div className="sales-fields">
@@ -48,7 +53,7 @@ export function TaskCreateForm({me,busy,onSubmit,onCancel}:{me:Me;busy:boolean;o
     <p className="hint">المهام المرتبطة بالفواتير والتجارب والإنذارات بتتولد من السيستم، مش من شاشة الإنشاء اليدوي.</p>
     {reason && <DisabledReason id="task-create-reason">{reason}</DisabledReason>}
     <div className="screen-actions">
-      <button className="primary-action" type="submit" disabled={busy||!valid} {...reasonAttrs(reason, 'task-create-reason')}>{busy?'الطلب قيد المراجعة…':'إنشاء المهمة'}</button>
+      <button className="primary-action" type="submit" disabled={busy} onClick={(e)=>{if(!valid){e.preventDefault();focusMissing();}}} {...reasonAttrs(reason, 'task-create-reason')}>{busy?'الطلب قيد المراجعة…':'إنشاء المهمة'}</button>
       <button className="link" type="button" disabled={busy} onClick={onCancel}>إلغاء الإنشاء</button>
     </div>
   </form>;

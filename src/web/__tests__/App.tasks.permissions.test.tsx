@@ -157,7 +157,10 @@ describe('task workspace permissions, requests and session fences',()=>{
   });
   it.each(['owner','admin'] as const)('%s can create a system task with the exact Slice 1 body',async(role)=>{
     current=me(role);await openCreate();expectArabicControlNames(host,4);
-    expect(button('إنشاء المهمة')?.disabled).toBe(true);
+    expect(button('إنشاء المهمة')?.disabled).toBe(false);
+    await click('إنشاء المهمة');
+    expect(writes()).toHaveLength(0);
+    expect(host.contains(document.activeElement)).toBe(true);
     await fillSystem();await click('إنشاء المهمة');
     expect(writes()).toHaveLength(1);expect(writes()[0]![0]).toBe('/api/tasks');
     expect(bodyAt(0)).toEqual({idempotency_key:expect.stringMatching(/^[0-9a-f-]{36}$/i),scope:'system',type_key:'next_step',family_id:null,teacher_id:null,assignee_id:current.user.id,due_at:'2027-01-17T13:00:00.000Z'});
@@ -187,11 +190,15 @@ describe('task workspace permissions, requests and session fences',()=>{
     await openCreate();
     await field('مرجع الأسرة','not-a-valid-id');
     await field('موعد المهمة بتوقيت القاهرة','2027-01-17T15:00');
-    expect(button('إنشاء المهمة')?.disabled).toBe(true);
+    expect(button('إنشاء المهمة')?.disabled).toBe(false);
+    await click('إنشاء المهمة');
+    expect(writes()).toHaveLength(0);
     await field('مرجع الأسرة',familyId);
     await field('موعد المهمة بتوقيت القاهرة','');
-    expect(button('إنشاء المهمة')?.disabled).toBe(true);
+    expect(button('إنشاء المهمة')?.disabled).toBe(false);
+    await click('إنشاء المهمة');
     expect(writes()).toHaveLength(0);
+    expect(host.contains(document.activeElement)).toBe(true);
   });
   it('reuses the same create body and UUID after uncertain delivery and explicit review',async()=>{
     await openCreate();await fillSystem();writeError=500;

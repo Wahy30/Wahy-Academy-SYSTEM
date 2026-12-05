@@ -9,9 +9,9 @@ import { dispatchEvent } from '../src/worker/outbox';
 import { def,module } from '../src/modules/billing/module';
 import { module as chatterModule } from '../src/modules/chatter/module';
 import { record,type Ctx } from '../src/modules/billing/service';
-import { createInvoiceDraft,reviseInvoiceDraft,cancelInvoiceDraft,readInvoiceDraft,normalizeDraft,DISCOUNT_CAP_KEY,OWNER_DISCOUNT_CAP_KEY } from '../src/modules/billing/invoice-drafts';
+import { createInvoiceDraft,reviseInvoiceDraft,cancelInvoiceDraft,deleteInvoiceDraft,readInvoiceDraft,normalizeDraft,DISCOUNT_CAP_KEY,OWNER_DISCOUNT_CAP_KEY } from '../src/modules/billing/invoice-drafts';
 import { list as listBilling } from '../src/modules/billing/service';
-import { voidInvoice } from '../src/modules/billing/finance-invoice';
+import { voidInvoice,listOpenDrafts } from '../src/modules/billing/finance-invoice';
 import { reversePayment } from '../src/modules/billing/payment-reversals';
 import { confirmInvoiceDraft,returnInvoiceToDraft,voidConfirmedInvoice,reissueInvoice,readConfirmedInvoicePayments } from '../src/modules/billing/invoice-lifecycle';
 import { issueInvoice } from '../src/modules/billing/invoice-issuance';
@@ -94,6 +94,30 @@ describe('draft snapshots and discounts',()=>{
       await expect(run(sql,id)).rejects.toThrow(/billing_draft_(immutable|conflict)/);
     await expect(run('UPDATE invoice_drafts SET family_id=?2 WHERE id=?1',id,other)).rejects.toThrow(/billing_draft_immutable/);
     expect(await snapshot()).toEqual(before);
+  });
+});
+describe('deleting a draft (item 7)',()=>{
+  it('hides the draft from reads and the open list, keeps its history and audit row, and refuses a confirmed one',async()=>{
+    const {body}=await fixture(),id=await draft(body),live=await listOpenDrafts(ctx());
+    expect(live.rows.map(d=>d.id)).toContain(id);
+    await deleteInvoiceDraft(ctx(),id);
+    // الصف واللقطات لسه موجودين — الحذف إخفاء مش مسح (حراس append-only ماتلمستش).
+    expect(await env.DB.prepare('SELECT deleted_at FROM invoice_drafts WHERE id=?1').bind(id).first()).toMatchObject({deleted_at:at});
+    expect((await rows('invoice_draft_history')).filter(h=>h.draft_id===id)).toHaveLength(1);
+    expect((await listOpenDrafts(ctx())).rows.map(d=>d.id)).not.toContain(id);
+    await expect(readInvoiceDraft(ctx(),id)).rejects.toMatchObject({code:'conflict'});
+    await expect(cancelInvoiceDraft(ctx(),correction(id))).rejects.toMatchObject({code:'conflict'});
+    await expect(deleteInvoiceDraft(ctx(),id)).rejects.toMatchObject({code:'conflict'});
+    const audit=(await env.DB.prepare("SELECT actor,action FROM audit_log WHERE entity='invoice_drafts' AND entity_id=?1 AND action='delete'").bind(id).all()).results;
+    expect(audit).toHaveLength(1);
+  });
+  it('refuses a draft that was confirmed before, so the document chain is never cut',async()=>{
+    const {body}=await fixture();await enable();
+    const id=await draft(body);await confirm(id);
+    await expect(deleteInvoiceDraft(ctx(),id)).rejects.toMatchObject({code:'conflict'});
+    expect(await env.DB.prepare('SELECT deleted_at FROM invoice_drafts WHERE id=?1').bind(id).first()).toMatchObject({deleted_at:null});
+    // والحارس على مستوى الداتابيز بيمنع نفس المحاولة لو حد لفّ حوالين الخدمة.
+    await expect(run('UPDATE invoice_drafts SET deleted_at=?2 WHERE id=?1',id,at)).rejects.toThrow(/billing_draft_conflict/);
   });
 });
 describe('atomic confirmation and corrections',()=>{

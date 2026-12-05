@@ -3,6 +3,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 
+vi.mock('../../modules/billing/ui/invoice/invoice-render', () => ({ renderInvoiceBlob: async () => new Blob(['png'], { type: 'image/png' }) }));
+
 const ID = '01JABCDEFGHJKMNPQRSTVW1234', FAM = '01JFAMABCDEFGHJKMNPQRSTVWX';
 let host: HTMLDivElement, root: Root;
 afterEach(() => { act(() => root?.unmount()); host?.remove(); vi.unstubAllGlobals(); vi.resetModules(); });
@@ -17,14 +19,14 @@ const issued = (over: Record<string, unknown> = {}) => ({
   credit_notes: [], chatter: [{ kind: 'note', id: 'N1', at: '2026-11-12T09:00:00.000Z', body: 'ملاحظة داخلية' }], notes: [],
   ...over,
 });
-async function open(page: unknown) {
+async function open(page: unknown, onClose: () => void = () => {}) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(page), { status: 200, headers: { 'content-type': 'application/json' } })));
   HTMLDialogElement.prototype.showModal ||= function (this: HTMLDialogElement) { this.setAttribute('open', ''); };
   HTMLDialogElement.prototype.close ||= function (this: HTMLDialogElement) { this.removeAttribute('open'); };
   const { InvoicePageScreen } = await import('../../modules/billing/ui/invoice/InvoicePageScreen');
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
-  await act(async () => { root.render(<InvoicePageScreen me={{ user: { role: 'admin' }, permissions: ['billing.read', 'billing.recordPayment'] } as never} id={ID} onClose={() => {}} onRecordPayment={() => {}} />); });
+  await act(async () => { root.render(<InvoicePageScreen me={{ user: { role: 'admin' }, permissions: ['billing.read', 'billing.recordPayment'] } as never} id={ID} onClose={onClose} onRecordPayment={() => {}} />); });
   await act(async () => { await new Promise(r => setTimeout(r, 20)); });
 }
 const button = (t: string) => [...host.querySelectorAll('button')].find(b => b.textContent === t) as HTMLButtonElement | undefined;
@@ -41,6 +43,62 @@ it('فاتورة صادرة: شارة «صادرة» وشارة السداد م�
   expect(host.textContent).toContain('ملاحظة داخلية');
 });
 
+it('حذف المسودة: تأكيد صريح، وبعد الحذف الشاشة بتقفل والقايمة بترجع، والمسودة المؤكدة قبل كده بتتقال لها السبب', { timeout: 20000 }, async () => {
+  const draftPage = (actions: Record<string, unknown>) => ({ draft: { id: '01M8ZKTKX8X225JVQSEYE2SSG0', family_id: FAM, reference: null, period_start: '2026-11-01', period_end: '2026-12-01', due_date: '2026-11-05', currency: 'USD', subtotal: 1000, discount_total: 0, total: 1000, status: 'draft', family_name: 'أسرة محمد', lines: [], returned: false },
+    actions: { edit_draft: { visible: true, allowed: true }, confirm_draft: { visible: true, allowed: true }, cancel_draft: { visible: true, allowed: true }, delete_draft: { visible: true, allowed: true }, note: { visible: false }, ...actions },
+    balances: null, payments: null, credit_notes: null, chatter: [], notes: [] });
+  const closed = vi.fn();
+  const fetch = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify(draftPage({})), { status: 200, headers: { 'content-type': 'application/json' } }));
+  vi.stubGlobal('fetch', fetch);
+  HTMLDialogElement.prototype.showModal ||= function (this: HTMLDialogElement) { this.setAttribute('open', ''); };
+  HTMLDialogElement.prototype.close ||= function (this: HTMLDialogElement) { this.removeAttribute('open'); };
+  const { InvoicePageScreen } = await import('../../modules/billing/ui/invoice/InvoicePageScreen');
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  await act(async () => { root.render(<InvoicePageScreen me={{ user: { role: 'admin' }, permissions: ['billing.read', 'billing.recordPayment'] } as never} id="01M8ZKTKX8X225JVQSEYE2SSG0" onClose={closed} onRecordPayment={() => {}} />); });
+  await act(async () => { await new Promise(r => setTimeout(r, 20)); });
+  expect(button('حذف المسودة')).toBeDefined();
+  expect(fetch.mock.calls.filter(c => c[1]?.method === 'DELETE')).toHaveLength(0);
+  await act(async () => { button('حذف المسودة')!.click(); });
+  expect(host.textContent).toContain('الحذف نهائي');
+  await act(async () => { button('تأكيد الحذف')!.click(); });
+  await act(async () => { await new Promise(r => setTimeout(r, 20)); });
+  expect(fetch.mock.calls.filter(c => c[1]?.method === 'DELETE')).toHaveLength(1);
+  expect(closed).toHaveBeenCalled();
+});
+
+it('زر طباعة PDF بيجهّز صورة الفاتورة ويفتح حوار الطباعة، والمسودة مالهاش زرار طباعة', { timeout: 20000 }, async () => {
+  const created: string[] = [];
+  (URL as unknown as { createObjectURL: (b: Blob) => string }).createObjectURL = () => { created.push('blob:print'); return 'blob:print'; };
+  (URL as unknown as { revokeObjectURL: (u: string) => void }).revokeObjectURL = () => {};
+  const printed = vi.fn();
+  Object.defineProperty(window, 'print', { value: printed, writable: true, configurable: true });
+  await open(issued());
+  const print = button('طباعة PDF')!;
+  expect(print).toBeDefined();
+  await act(async () => { print.click(); });
+  await act(async () => { await new Promise(r => setTimeout(r, 150)); });
+  expect(created).toHaveLength(1);
+  expect(host.querySelector('.invoice-print-area img')?.getAttribute('src')).toBe('blob:print');
+  expect(printed).toHaveBeenCalledTimes(1);
+  await act(async () => { root.unmount(); host.remove(); });
+  await open({ draft: { id: '01M8ZKTKX8X225JVQSEYE2SSG0', family_id: FAM, reference: null, period_start: '2026-11-01', period_end: '2026-12-01', due_date: '2026-11-05', currency: 'USD', subtotal: 1000, discount_total: 0, total: 1000, status: 'draft', family_name: 'أسرة محمد', lines: [], returned: false },
+    actions: { edit_draft: { visible: true, allowed: true }, confirm_draft: { visible: true, allowed: true }, cancel_draft: { visible: true, allowed: true }, note: { visible: false } },
+    balances: null, payments: null, credit_notes: null, chatter: [], notes: [] });
+  expect(button('طباعة PDF')).toBeUndefined();
+});
+
+it('رقم الفاتورة باهت في هيدر الفاتورة الصادرة، ومفيش رقم باهت للمسودة', { timeout: 20000 }, async () => {
+  await open(issued());
+  const ghost = host.querySelector('.invoice-ghost-ref');
+  expect(ghost?.textContent).toBe('INV/2026/00161');
+  expect(ghost?.getAttribute('aria-hidden')).toBe('true');
+  await act(async () => { root.unmount(); host.remove(); });
+  await open({ draft: { id: '01M8ZKTKX8X225JVQSEYE2SSG0', family_id: FAM, reference: null, period_start: '2026-11-01', period_end: '2026-12-01', due_date: '2026-11-05', currency: 'USD', subtotal: 1000, discount_total: 0, total: 1000, status: 'draft', family_name: 'أسرة محمد', lines: [], returned: false },
+    actions: { edit_draft: { visible: true, allowed: true }, confirm_draft: { visible: true, allowed: true }, cancel_draft: { visible: true, allowed: true }, note: { visible: false } },
+    balances: null, payments: null, credit_notes: null, chatter: [], notes: [] });
+  expect(host.querySelector('.invoice-ghost-ref')).toBeNull();
+});
+
 it('الفعل المصرّح به غير المؤهل يظهر معطّل بسبب عربي، وغير المصرّح به مخفي', { timeout: 20000 }, async () => {
   await open(issued());
   const ret = button('إرجاع لمسودة')!;
@@ -55,7 +113,9 @@ it('مسودة: شارة «مسودة»، مفيش سداد ولا أزرار ف
     actions: { edit_draft: { visible: true, allowed: true }, confirm_draft: { visible: true, allowed: true }, cancel_draft: { visible: true, allowed: true }, note: { visible: false } },
     balances: null, payments: null, credit_notes: null, chatter: [], notes: [] });
   expect(host.textContent).toContain('مسودة');
-  expect(host.textContent).not.toContain('مسددة');
+  // شريط الحالة بيعرض المسار كامل زي أودو، فالتأكيد على شارات المستند نفسها: المسودة مالها حالة سداد.
+  expect(host.querySelector('.invoice-badges')?.textContent).toContain('لا ينطبق');
+  expect(host.querySelector('.invoice-badges')?.textContent).not.toContain('مسددة جزئيًا');
   expect(button('إصدار الفاتورة')?.disabled).toBe(false);
   expect(button('تسجيل دفعة')).toBeUndefined();
   expect(host.textContent).toContain('دي مسودة ولسه ما اتصدرتش.');
@@ -231,4 +291,18 @@ it('فاتورة مسددة: سبب «الفاتورة مسددة.» يظهر م
   }));
   const hits = (host.textContent ?? '').match(/الفاتورة مسددة\./g) ?? [];
   expect(hits.length).toBe(1);
+});
+
+// شريط حالة الفاتورة (بند 1 من قايمة إصدار الفاتورة): الحالات الخمسة في سطر واحد والحالية مضغوطة،
+// والأزرار بتتغير بحسب الحالة.
+it('شريط الحالة بيعلّم الحالة الحالية وأزرارها بس', { timeout: 20000 }, async () => {
+  await open(issued());
+  const states = [...host.querySelectorAll('.inv-state')];
+  expect(states.map(s => s.textContent)).toEqual(['مسودة', 'غير مسددة', 'مسددة جزئيًا', 'مسددة', 'ملغاة']);
+  expect(states.filter(s => s.className.includes('active')).map(s => s.textContent)).toEqual(['مسددة جزئيًا']);
+  expect(host.querySelector('.inv-state.active')?.getAttribute('aria-current')).toBe('step');
+  // الأزرار على نفس سطر الحالة
+  const bar = host.querySelector('.invoice-statusbar')!;
+  expect([...bar.querySelectorAll('button')].map(b => b.textContent)).toContain('تسجيل دفعة');
+  expect([...bar.querySelectorAll('button')].map(b => b.textContent)).not.toContain('إصدار الفاتورة');
 });

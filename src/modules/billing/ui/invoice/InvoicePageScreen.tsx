@@ -12,6 +12,7 @@ import { actorDisplayName, describeEvent } from '../LedgerAudit';
 import { OpenInvoice } from './OpenInvoice';
 import { Chatter, type ChatterExtra } from '../../../chatter/ui/Chatter';
 import { recordPanel, useToolbar } from '../../../../web/shell/ControlPanel';
+import { InvoiceStatusBar, type InvoiceState } from './InvoiceStatusBar';
 
 /**
  * صفحة الفاتورة (التصميم المقفول #18، مواصفة كودكس). كل الأرقام والأهلية من قراءة واحدة:
@@ -46,9 +47,31 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   const [data, setData] = useState<PageData | null>(null), [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false), [flash, setFlash] = useState<string | null>(null), [reload, setReload] = useState(0);
   const saved = useRef(false);
   const [tab, setTab] = useState<'payments' | 'credit_notes' | 'ledger'>('payments'), [preview, setPreview] = useState(false), [returnOpen, setReturnOpen] = useState(false), [reason, setReason] = useState('');
+  const [printUrl, setPrintUrl] = useState<string | null>(null), [printing, setPrinting] = useState(false), [printNote, setPrintNote] = useState<string | null>(null), [deleteOpen, setDeleteOpen] = useState(false);
   const [creditOpen, setCreditOpen] = useState(false), [creditLot, setCreditLot] = useState(''), [creditAmount, setCreditAmount] = useState('');
   const [cnOpen, setCnOpen] = useState(false), [cnAmount, setCnAmount] = useState(''), [cnReason, setCnReason] = useState(''), [cnData, setCnData] = useState<{ creditable: number; reasons: string[] | null } | null>(null);
   const [ledger, setLedger] = useState<LedgerView | null>(null), [ledgerError, setLedgerError] = useState(false);
+  // طباعة PDF (بند 6): بنرسم نفس صورة الفاتورة المعتمدة، بنعرضها في منطقة طباعة مخفية، وبنفتح حوار الطباعة —
+  // منه «حفظ كـ PDF» أو الطابعة. مفيش مستند تاني بيتولّد، فالمطبوع هو نفس اللي العميل بيشوفه.
+  async function printNow() {
+    if (printing) return;
+    setPrinting(true); setPrintNote(null);
+    try {
+      const { renderInvoiceBlob } = await import('./invoice-render');
+      const blob = await renderInvoiceBlob(me, id, 'ar');
+      if (!blob) { setPrintNote('المسودة مالهاش نسخة للطباعة قبل الإصدار.'); return; }
+      setPrintUrl(URL.createObjectURL(blob));
+    } catch { setPrintNote('تعذر تجهيز نسخة الطباعة، حاول تاني.'); }
+    finally { setPrinting(false); }
+  }
+  useEffect(() => {
+    if (!printUrl) return;
+    const url = printUrl;
+    const after = () => { URL.revokeObjectURL(url); setPrintUrl(null); };
+    const timer = setTimeout(() => { try { window.print(); } catch { setPrintNote('المتصفح مش بيسمح بالطباعة من هنا.'); after(); } }, 80);
+    window.addEventListener('afterprint', after);
+    return () => { clearTimeout(timer); window.removeEventListener('afterprint', after); };
+  }, [printUrl]);
   useEffect(() => { const ac = new AbortController(); setData(null); setError(null); (async () => {
     if (!validId(id)) { setError('فتح الصفحة دي مش متاح لحسابك. لو محتاج تستخدمها، راجع المالك.'); return; }
     try { const r = await api<PageData>('GET', '/billing/invoices/' + id + '/page', undefined, ac.signal); if (!ac.signal.aborted) setData(r); }
@@ -105,9 +128,11 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   const mergedCredit = !isDraft && creditChip && data?.invoice?.status === 'partial';
   const settleText = mergedCredit ? PARTIAL_WITH_CREDIT_LABEL : settleBadge;
   // الشارات في سطر واحد بفاصلة ومسافة (كانت بتتلزق «صادرة،مسددة جزئيًا»).
+  // الحالة اللي شريط الحالة بيعرضها: المسودة مسودة، والملغاة/المرتجعة ملغاة، والباقي من حالة السداد على الخادم.
+  const statusState: InvoiceState = isDraft ? 'draft' : data?.invoice?.status === 'void' ? 'void' : ((data?.invoice?.status as InvoiceState | undefined) ?? 'open');
   const badges = [docBadge, settleBadge ? settleText : null, creditChip && !mergedCredit ? CREDIT_CHIP_LABEL : null, !isDraft && data?.review ? 'تمت المراجعة' : null].filter((b): b is string => !!b);
   return <section className="invoice-route" aria-label="صفحة الفاتورة">
-      {data && doc && <div className="invoice-actionbar">
+      {data && doc && <InvoiceStatusBar state={statusState}>
         {isDraft && onEditDraft && doc && btn('edit_draft', 'تعديل المسودة', () => onEditDraft(doc.family_id, (data as { draft: DraftDoc }).draft.id), 'primary-action')}
         {isDraft && btn('confirm_draft', 'إصدار الفاتورة', () => void act(async () => {
           // نفس نصوص تعارض الإصدار اللي المعالج بيستخدمها: تعارض الفترة بيقول السبب الحقيقي مش «السجل ده موجود قبل كده».
@@ -117,13 +142,15 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
           return r;
         }, 'الفاتورة اتصدرت.'), 'primary-action')}
         {isDraft && btn('cancel_draft', 'إلغاء المسودة', () => void act(() => api('POST', '/billing/invoice-drafts/' + (data as { draft: DraftDoc }).draft.id + '/cancel', { reason_code: 'correction' }), 'المسودة اتلغت.'))}
+        {isDraft && btn('delete_draft', 'حذف المسودة', () => setDeleteOpen(true), 'billing-danger')}
         {!isDraft && onRecordPayment && canRecord(me) && btn('record_payment', 'تسجيل دفعة', () => onRecordPayment({ id, family_id: doc.family_id, family_name: family, currency }))}
         {!isDraft && btn('credit_note', 'إضافة إشعار دائن', () => { setCnOpen(true); void api<{ creditable: number; reasons: string[] | null }>('GET', '/billing/invoices/' + id + '/credit').then(d => { setCnData({ creditable: d.creditable, reasons: d.reasons }); setCnReason(d.reasons?.[0] ?? ''); }).catch(() => setCnData(null)); })}
         {!isDraft && btn('return_to_draft', 'إرجاع لمسودة', () => setReturnOpen(true))}
         {!isDraft && btn('review', 'تمت المراجعة', () => void act(() => api('POST', '/billing/invoices/' + id + '/review', {}), 'اتسجلت المراجعة.'))}
         {!isDraft && btn('preview', 'معاينة الصورة', () => setPreview(true))}
+        {!isDraft && <button type="button" className="invoice-secondary" disabled={printing} onClick={() => void printNow()}>{printing ? 'بيتجهز للطباعة…' : 'طباعة PDF'}</button>}
         <button type="button" className="link" onClick={onClose}>إغلاق</button>
-      </div>}
+      </InvoiceStatusBar>}
     {/* قاعدة 5 ديسمبر: الفعل اللي الحساب مايقدرش يعمله يختفي مع سطر بيقول مين المسؤول (QA: المحاسب شاف زر تسجيل دفعة وضغطه فرجع 403). */}
     {!isDraft && data && !canRecord(me) && <RecordPaymentNote where="على الفاتورة دي"/>}
     {/* QA 5 ديسمبر: بعد «تأكيد وإصدار» الصفحة بتاخد ثواني لحد ما التحميل يخلص — هيكل تحميل بدل نص «جارٍ تحميل» أو «غير متاح». */}
@@ -133,7 +160,11 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
     {data && doc && <div className="invoice-doc-layout">
       <div className="invoice-main-col">
       {shiftNote && <p className="billing-notice" role="status">{shiftNote}</p>}
-      <h3>{isDraft ? 'مسودة' : <>فاتورة {ref0 ? <bdi dir="ltr">{ref0}</bdi> : noInvoiceReference}</>}</h3>
+      {/* أودو 19: رقم المستند باهت وكبير في هيدر الفورم، والعنوان فوقه. مسودة مالهاش رقم ← مفيش شبح. */}
+      <div className="invoice-title-wrap">
+        {!isDraft && ref0 && <span className="invoice-ghost-ref" aria-hidden="true" dir="ltr">{ref0}</span>}
+        <h3>{isDraft ? 'مسودة' : <>فاتورة {ref0 ? <bdi dir="ltr">{ref0}</bdi> : noInvoiceReference}</>}</h3>
+      </div>
       <p>الأسرة: {family ?? 'مش متاح'}</p>
       <p className="invoice-badges">
         {badges.map((b, i) => <span key={i} className="billing-status">{i > 0 ? '، ' : ''}{b}</span>)}
@@ -203,11 +234,21 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
       </form>}
       {flash && <p role="status" className="billing-notice">{flash}</p>}
       {returnOpen && <div className="screen-actions" role="group" aria-label="إرجاع الفاتورة لمسودة"><label>سبب الإرجاع<input value={reason} onChange={e => setReason(e.target.value)} /></label><button type="button" className="billing-danger" disabled={reason.trim().length < 3 || busy} onClick={() => void act(async () => { const r = await returnToDraft(me, id, reason.trim()); if (onEditDraft) onEditDraft(doc!.family_id, r.draft_id); return r; }, 'الفاتورة رجعت لمسودة.').then(() => { setReturnOpen(false); setReason(''); })}>تأكيد الإرجاع لمسودة</button><button type="button" className="link" onClick={() => setReturnOpen(false)}>تراجع</button></div>}
+      {deleteOpen && isDraft && <div className="screen-actions" role="group" aria-label="حذف المسودة">
+        <p className="billing-notice">الحذف نهائي: المسودة هتتشال من القايمة ومش هترجع. لو عايز تحتفظ بأثرها في السجل، استخدم «إلغاء المسودة». الأثر بيسيب صف تدقيق باسم اللي حذف والوقت.</p>
+        <button type="button" className="billing-danger" disabled={busy} onClick={() => void act(async () => {
+          const r = await api<{ deleted?: unknown }>('DELETE', '/billing/invoice-drafts/' + (data as { draft: DraftDoc }).draft.id);
+          return r;
+        }, 'المسودة اتحذفت.').then(() => { setDeleteOpen(false); onClose(); })}>تأكيد الحذف</button>
+        <button type="button" className="link" onClick={() => setDeleteOpen(false)}>تراجع</button>
+      </div>}
+      {printNote && <p className="billing-notice" role="status">{printNote}</p>}
       {preview && <OpenInvoice me={me} id={id} onClose={() => setPreview(false)} onEditDraft={onEditDraft} />}
       </div>
       <aside className="invoice-chatter-col">
         <Chatter me={me} entityType={isDraft ? 'invoice_draft' : 'invoice'} entityId={chatterId} extra={chatterExtra} />
       </aside>
     </div>}
+      {printUrl && <div className="invoice-print-area"><img src={printUrl} alt="" /></div>}
   </section>;
 }

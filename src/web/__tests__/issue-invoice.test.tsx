@@ -7,7 +7,7 @@ import { SECTIONS, visibleItems } from '../shell/sections';
 import type { Me,Role } from '../api';
 import { IssueInvoice } from '../../modules/billing/ui/invoice/IssueInvoice';
 import { policy,saveDraft,confirmDraft,reviseDraft } from '../../modules/billing/ui/invoice/client';
-import { currentPeriod,defaultDueDate,preview,decimalMinor,confirmationProblem } from '../../modules/billing/ui/invoice/validation';
+import { currentPeriod,defaultDueDate,todayDate,preview,decimalMinor,confirmationProblem } from '../../modules/billing/ui/invoice/validation';
 import type { DraftInput,DraftView,Facts,Policy } from '../../modules/billing/ui/invoice/types';
 import { moneyText } from '../../modules/billing/ui/money';
 const family='01ARZ3NDEKTSV4RRFFQ69G5FAV',first='01ARZ3NDEKTSV4RRFFQ69G5FAW',second='01ARZ3NDEKTSV4RRFFQ69G5FAX',third='01ARZ3NDEKTSV4RRFFQ69G5FAY',draft='01ARZ3NDEKTSV4RRFFQ69G5FAZ',invoice='01ARZ3NDEKTSV4RRFFQ69G5FB0',revised='01ARZ3NDEKTSV4RRFFQ69G5FB3';
@@ -18,10 +18,12 @@ const response=(body:unknown,status=200)=>new Response(JSON.stringify(body),{sta
 const row={id:first,child_id:'fake-child-one',family_id:family,package:{key:'m30_w2'},currency:'USD',agreed_amount:4800,start_date:'2020-01-01',end_date:null,notes:'FICTIONAL_PRIVATE'};
 const rows=[row,{...row,id:second,child_id:'fake-child-two',currency:'EGP'},{...row,id:third,child_id:'fake-child-three',agreed_amount:null}];
 const detail={family:{id:family,parent_name:'أسرة تجريبية',deleted_at:null,anonymized_at:null,merged_into_id:null},children:[{id:'fake-child-one',name:'طالب تجريبي أول'},{id:'fake-child-two',name:'طالب تجريبي ثان'},{id:'fake-child-three',name:'طالب تجريبي ثالث'}]};
-function fake(options:{badFamilyId?:boolean;policyStatus?:number;writeStatus?:number;confirmStatus?:number;uncertainConfirm?:boolean;badDraft?:boolean;holdSave?:Promise<void>;ownerOverride?:boolean;confirmCap?:number;uncertainSave?:boolean;writeMessage?:string;confirmMessage?:string;confirmCode?:string;policy?:Policy;forbiddenDraftId?:string;confirmedInitially?:boolean;seedDraft?:{id:string;input:DraftInput}}={}){
+function fake(options:{badFamilyId?:boolean;policyStatus?:number;writeStatus?:number;confirmStatus?:number;uncertainConfirm?:boolean;badDraft?:boolean;holdSave?:Promise<void>;ownerOverride?:boolean;confirmCap?:number;uncertainSave?:boolean;writeMessage?:string;confirmMessage?:string;confirmCode?:string;policy?:Policy;forbiddenDraftId?:string;confirmedInitially?:boolean;seedDraft?:{id:string;input:DraftInput};terms?:string;locked?:boolean}={}){
   let facts:Facts|null=null,confirmed=!!options.confirmedInitially,policyCalls=0,saveCalls=0,revisedFacts:Facts|null=null,revisedConfirmed=false;
   return vi.fn(async(url:string,init?:RequestInit)=>{
     const u=new URL(url,'https://fictional.invalid'),method=init?.method;
+    if(u.pathname==='/api/settings/academy')return response({name:'أكاديمية تجريبية',name_en:'Test Academy',logo_url:'/logo.png',whatsapp:'',email:'',website:'',address:'',payment_details:'',invoice_notes:options.terms??''});
+    if(u.pathname.startsWith('/api/billing/ledger/periods/'))return response({period:u.pathname.split('/').pop(),version:1,locked:!!options.locked});
     if(u.pathname==='/api/billing/invoice-discount-policy'){if(options.policyStatus===0)throw new Error('FICTIONAL_PRIVATE');policyCalls++;return options.policyStatus?response(options.policyStatus===409?{error:{code:'conflict',message:'invalid invoice discount cap'}}:{},options.policyStatus):response(policyCalls>1&&options.confirmCap!==undefined?{...capPolicy,cap_bps:options.confirmCap,standard_cap_bps:options.confirmCap}:options.policy??capPolicy);}
     if(u.pathname==='/api/families')return response({families:[...(options.badFamilyId?[{id:'01M9PORTALTESTQA0000000001',parent_name:'QA Portal Test'}]:[]),{id:family,parent_name:detail.family.parent_name}],next_cursor:null});
     if(u.pathname==='/api/families/'+family)return response(detail);
@@ -268,6 +270,51 @@ expect(host.textContent).not.toContain(moneyText(0,'USD'));expect(host.textConte
   it('defaults the due date to the invoice date plus the payment terms from settings',async()=>{
     await start(fake({policy:{...capPolicy,payment_terms_days:30}}));await choose(0);
     expect(input('تاريخ الاستحقاق').value).toBe(defaultDueDate(30));
+  });
+  it('opens a legacy draft that has no invoice date on the server without a mismatch block, and fills today when revised',async()=>{
+    const legacy={id:draft,input:{family_id:family,period_start:currentPeriod().start,period_end:currentPeriod().end,due_date:currentPeriod().end,currency:'USD' as const,discount:{mode:'amount' as const,value:0},lines:[{subscription_id:first,currency:'USD' as const,amount:4800,discount:{mode:'amount' as const,value:0}}]}};
+    const fetch=fake({seedDraft:legacy});vi.stubGlobal('fetch',fetch);
+    await act(async()=>root.render(<IssueInvoice me={actor('admin')} initialFamilyId={family} initialDraftId={draft}/>));
+    await act(async()=>{await new Promise(r=>setTimeout(r,30));});
+    expect(host.textContent).not.toContain('مختلفة عن إعادة الحساب');
+    if(button('تعديل المسودة'))await click('تعديل المسودة');
+    expect(input('تاريخ الفاتورة').value).toBe(todayDate());
+  });
+  it('warns that a draft invoice date came from the period end (old backfilled draft) until the user sets the real issue date',async()=>{
+    const start='2026-10-01',end='2026-11-01';
+    const legacy={id:draft,input:{family_id:family,period_start:start,period_end:end,due_date:end,invoice_date:end,currency:'USD' as const,discount:{mode:'amount' as const,value:0},lines:[{subscription_id:first,currency:'USD' as const,amount:4800,discount:{mode:'amount' as const,value:0}}]}};
+    const fetch=fake({seedDraft:legacy});vi.stubGlobal('fetch',fetch);
+    await act(async()=>root.render(<IssueInvoice me={actor('admin')} initialFamilyId={family} initialDraftId={draft}/>));
+    await act(async()=>{await new Promise(r=>setTimeout(r,30));});
+    if(button('تعديل المسودة'))await click('تعديل المسودة');
+    expect(host.textContent).toContain('تاريخ الفاتورة ده تاريخ نهاية الفترة (مسودة قديمة)');
+    await change(input('تاريخ الفاتورة'),todayDate());
+    expect(host.textContent).not.toContain('تاريخ نهاية الفترة (مسودة قديمة)');
+  });
+  it('shows the academy terms that will print under the invoice',async()=>{
+    await start(fake({terms:'الشروط: الدفع خلال 7 أيام من تاريخ الفاتورة.'}));await choose(0);
+    await act(async()=>{await new Promise(r=>setTimeout(r,20));});
+    expect(host.textContent).toContain('الشروط والأحكام');
+    expect(host.textContent).toContain('الدفع خلال 7 أيام من تاريخ الفاتورة.');
+  });
+  it('warns that the invoice month is closed in the accounts instead of staying silent',async()=>{
+    await start(fake({locked:true}));await choose(0);
+    await act(async()=>{await new Promise(r=>setTimeout(r,20));});
+    expect(host.textContent).toContain('مقفول في الحسابات');
+    expect(host.textContent).toContain('تاريخ الفاتورة نفسه ما بيتغيّرش');
+  });
+  it('shows no locked-period banner when the month is open',async()=>{
+    await start(fake({locked:false}));await choose(0);
+    await act(async()=>{await new Promise(r=>setTimeout(r,20));});
+    expect(host.textContent).not.toContain('مقفول في الحسابات');
+  });
+  it('defaults the invoice date to today and saves an edited invoice date with the draft',async()=>{
+    const fetch=await start();await choose(0);
+    const field=input('تاريخ الفاتورة');expect(field).toBeTruthy();expect(field.value).toBe(todayDate());
+    await change(field,'2026-11-30');await change(input('تاريخ الاستحقاق'),currentPeriod().end);await click('معاينة الفاتورة');
+    expect(host.textContent).toContain('تاريخ الفاتورة');
+    await click('حفظ كمسودة');
+    const body=posts(fetch).map(c=>JSON.parse(String(c[1]?.body)) as {idempotency_key?:string;invoice_date?:string}).find(b=>b.idempotency_key);expect(body?.invoice_date).toBe('2026-11-30');
   });
   it('warns when the due date is before the period start instead of blocking (Odoo logic)',async()=>{
     const fetch=await start();await choose(0);await change(input('تاريخ الاستحقاق'),'2019-01-01');await click('معاينة الفاتورة');

@@ -324,3 +324,39 @@
 .invoice-credit-lots .credit-lot-source { font-weight: 600; }
 .invoice-credit-lots time { color: var(--muted); font-size: .78rem; }
 .invoice-credit-lots li button { margin-inline-start: auto; }
+
+/* شريط حالة الفاتورة على نمط أودو 19: الحالات في سطر واحد، الحالية مضغوطة، والأزرار على نفس السطر. */
+.invoice-statusbar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; margin-bottom: .6rem; }
+.inv-states { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; margin: 0; padding: 0; list-style: none; }
+.inv-state { padding: .2rem .7rem; border: 1px solid var(--border-strong); border-inline-start-width: 0; font-size: .78rem; color: var(--ink-2, #44564f); background: var(--surface); }
+.inv-state:first-child { border-start-start-radius: 6px; border-end-start-radius: 6px; border-inline-start-width: 1px; }
+.inv-state:last-child { border-start-end-radius: 6px; border-end-end-radius: 6px; }
+/* الحالة الحالية: زي أودو — غامقة ومليانة، والباقي فاتح. */
+.inv-state.active { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 700; }
+.inv-state-actions { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+@media (max-width: 475px) {
+  .invoice-statusbar { flex-wrap: nowrap; overflow-x: auto; }
+  .inv-state { white-space: nowrap; }
+  .inv-state-actions { flex-wrap: nowrap; }
+}
+
+/* أودو 19: رقم الفاتورة باهت في الهيدر (خلف العنوان، مش نص مقروء) — مؤشر بصري مش محتوى. */
+.invoice-title-wrap { position:relative; isolation:isolate; }
+.invoice-ghost-ref { position:absolute; inset-inline-start:0; top:-.28em; z-index:-1; font-size:clamp(2.4rem,7vw,4rem); font-weight:700; line-height:1; letter-spacing:-.02em; color:var(--ink); opacity:.07; pointer-events:none; user-select:none; white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+@media (max-width:475px){ .invoice-ghost-ref { font-size:2.1rem; opacity:.09; } }
+@media (prefers-contrast:more){ .invoice-ghost-ref { opacity:.16; } }
+
+/* طباعة PDF (بند 6): منطقة الطباعة هي الصورة لوحدها على ورقة A4، وكل حاجة تانية مخفية وقت الطباعة. */
+.invoice-print-area { display:none; }
+@media print {
+  @page { size:A4; margin:0; }
+  body * { visibility:hidden !important; }
+  .invoice-print-area, .invoice-print-area img { visibility:visible !important; }
+  .invoice-print-area { display:block; position:fixed; inset:0; margin:0; background:#fff; }
+  .invoice-print-area img { display:block; width:100%; height:auto; }
+}
+
+/* الشروط والأحكام (بند 5): نص الإعدادات زي ما هيطبع أسفل الفاتورة، مقروء مش قابل للتعديل من المستند. */
+.invoice-terms { margin-top:12px; padding:10px 12px; border:1px solid var(--border); background:var(--neutral-soft); border-radius:8px; }
+.invoice-terms h4 { margin:0 0 4px; font-size:14px; color:var(--ink); }
+.invoice-terms-text { margin:0; white-space:pre-wrap; color:var(--ink); font-size:13px; }

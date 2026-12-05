@@ -169,7 +169,7 @@ describe('payment number is checked before sending', () => {
   beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
   afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
   it('marks the field, shows the reason and keeps both buttons off for PAY/2026/100', async () => {
-    const fetch = vi.fn(async (u: string) => json(String(u).includes('reconciliations') ? { period: '2026-12', accounts: [] } : String(u).includes('opening') ? { opening_date: '2026-12-01', balances: [] } : accts));
+    const fetch = vi.fn(async (u: string, _init?: RequestInit) => json(String(u).includes('reconciliations') ? { period: '2026-12', accounts: [] } : String(u).includes('opening') ? { opening_date: '2026-12-01', balances: [] } : accts));
     vi.stubGlobal('fetch', fetch);
     await act(async () => root.render(<LedgerTreasury me={me('owner')} />));
     const miss = host.querySelector('section[aria-label="ترحيل قيد ناقص"]')!;

@@ -51,7 +51,7 @@ export function settingsTabs(p: { admin: boolean; owner: boolean; oldChats: bool
   ];
 }
 
-export function Settings({ canEdit, canManageMeta = false, canImportOldChats = false, onOpenFamily, onOpenUsers, me }: { canEdit: boolean; canManageMeta?: boolean; canImportOldChats?: boolean; onOpenFamily?: (id: string) => void; onOpenUsers?: () => void; me?: Me }) {
+export function Settings({ canEdit, canManageMeta = false, canImportOldChats = false, onOpenFamily, onOpenUsers, onOpenPermissions, me }: { canEdit: boolean; canManageMeta?: boolean; canImportOldChats?: boolean; onOpenFamily?: (id: string) => void; onOpenUsers?: () => void; onOpenPermissions?: () => void; me?: Me }) {
   const admin = !!me && canEditFinanceSettings(me);
   const tabs = settingsTabs({ admin, owner: canManageMeta, oldChats: canImportOldChats });
   // الرجوع من صفحة موافقة جوجل لازم يفتح الشاشة اللي هتكمّل الربط، وإلا الكود بيضيع.
@@ -68,6 +68,7 @@ export function Settings({ canEdit, canManageMeta = false, canImportOldChats = f
           <p>كل قسم بيتحفظ لوحده، وكل تغيير بيتسجل باسمك وتاريخه.</p>
         </div>
         {onOpenUsers && <button type="button" className="billing-secondary" onClick={onOpenUsers}>المستخدمين والصلاحيات</button>}
+        {onOpenPermissions && <button type="button" className="billing-secondary" onClick={onOpenPermissions}>صلاحيات الأدوار</button>}
       </header>
       {tabs.length > 1 && (
         <nav className="reports-tabs settings-tabs" aria-label="أقسام الإعدادات">

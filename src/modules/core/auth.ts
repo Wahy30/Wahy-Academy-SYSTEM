@@ -5,6 +5,7 @@ import type { Context } from 'hono';
 import { ApiError, SESSION_COOKIE, SERVICE_TOKEN_SCHEME, type Principal } from '../../contracts/api';
 import type { AppEnv, RouteGuard, Tx } from '../../contracts/module';
 import { isPermission, scopeFor, type Permission } from '../../contracts/permissions';
+import { resolveGrants } from './role-permissions';
 import type { Role } from '../../contracts/types';
 import type { Env } from '../../worker/env';
 import { DUMMY_PASSWORD_HASH, decryptSecret, encryptSecret, randomBytes, randomToken, sha256Hex, verifyPassword } from '../../shared/crypto';
@@ -114,7 +115,7 @@ export async function resolvePrincipal(req: Request, env: Env): Promise<Principa
     .first<{ user_id: string; username: string; role: Role; mfa_at: string | null }>();
   if (!row) return null;
   if (MFA_REQUIRED_ROLES.includes(row.role) && !row.mfa_at && !mfaStagingExempt(row.username, env.APP_ENV)) return null; // دفاع إضافي
-  return { kind: 'user', userId: row.user_id, role: row.role };
+  return { kind: 'user', userId: row.user_id, role: row.role, grants: await resolveGrants(env.DB, row.role) };
 }
 
 // ---------- rate limit ----------

@@ -31,9 +31,13 @@ export async function paymentView(db:D1Database,p:PaymentRow):Promise<PaymentVie
 }
 const CHAIN_ROOT_COL=(alias:string)=>`(SELECT dd.root_id FROM invoice_drafts dd JOIN invoice_draft_history hh ON hh.draft_id=dd.id AND hh.status='confirmed' WHERE hh.invoice_id=${alias}.id)`;
 // الفلتر المشترك بين القايمة والعدّ: نفس الشرط بالحرف، عشان «1-80 / الإجمالي» يتحسب على نفس الفلاتر بالظبط.
-function listFilter(kind:'invoices'|'payments',family:string|null,status:string|null,ref:string|null,offset:number,review:string|null=null){
+// بحث نصي على السيرفر (q): رقم الفاتورة أو اسم الأسرة المسجّل وقت الإصدار. بيدخل في نفس الفلتر
+// عشان العدّاد والندّافة يتحسبوا على نفس الشرط (عيب QA 5 ديسمبر: البحث كان بيفلتر الصفوف محليًا).
+const likePattern=(v:string)=>'%'+v.replace(/[%_\\]/g,' ')+'%';
+function listFilter(kind:'invoices'|'payments',family:string|null,status:string|null,ref:string|null,offset:number,review:string|null=null,q:string|null=null){
   const binds:string[]=[];
   let sql='i.deleted_at IS NULL';
+  if(q!==null&&q!==''){binds.push(likePattern(q));sql+=' AND (i.reference LIKE ?'+(offset+binds.length)+(kind==='invoices'?" OR i.family_name_snapshot LIKE ?"+(offset+binds.length):'')+')';}
   if(family!==null){binds.push(family);sql+=' AND i.family_id=?'+(offset+binds.length);}
   if(status!==null){binds.push(status);sql+=' AND i.status=?'+(offset+binds.length);}
   if(ref!==null){binds.push(ref);sql+=' AND i.reference=?'+(offset+binds.length);}
@@ -46,12 +50,12 @@ function listFilter(kind:'invoices'|'payments',family:string|null,status:string|
   return {sql,binds};
 }
 /** عدّ الصفوف على نفس فلاتر القايمة (من غير cursor/limit) — للندّافة «1-80 / الإجمالي». */
-export async function countRows(db:D1Database,kind:'invoices'|'payments',family:string|null,status:string|null=null,ref:string|null=null,review:string|null=null){
-  const f=listFilter(kind,family,status,ref,0,review);
+export async function countRows(db:D1Database,kind:'invoices'|'payments',family:string|null,status:string|null=null,ref:string|null=null,review:string|null=null,q:string|null=null){
+  const f=listFilter(kind,family,status,ref,0,review,q);
   const row=await db.prepare('SELECT COUNT(*) AS n FROM '+kind+' i WHERE '+f.sql).bind(...f.binds).first<{n:number}>();
   return Number(row?.n??0);
 }
-export async function listRows(db:D1Database,kind:'invoices'|'payments',family:string|null,cursor:string,limit:number,status:string|null=null,ref:string|null=null,review:string|null=null){
+export async function listRows(db:D1Database,kind:'invoices'|'payments',family:string|null,cursor:string,limit:number,status:string|null=null,ref:string|null=null,review:string|null=null,q:string|null=null){
   // Invoices carry the settled amount (same ALLOCATED as the payment guards) so screens can show what is still due.
   // FIN-47: القايمة بترجع النقدي والمسدد منفصلين. قبل كده كانت بترجع المسدد باسم paid_amount، فأي عميل جديد كان هياخد ٧٠
   // لمكان ٣٠ في نفس الفاتورة اللي صورة الفاتورة بتقول عليها ٣٠ نقدي.
@@ -64,7 +68,7 @@ export async function listRows(db:D1Database,kind:'invoices'|'payments',family:s
 const cols=kind==='invoices'?`i.id,i.family_id,i.reference,i.period_start,i.period_end,i.due_date,i.currency,i.subtotal,i.discount_total,i.total,i.status,${CASH} AS cash,${ALLOCATED} AS allocated,i.family_name_snapshot,i.family_name_state_snapshot`+ORIGIN+WAS_RETURNED+REPLACEMENT:'i.id,i.family_id,i.reference,i.kind,i.amount,i.currency,i.paid_at';
   // Newest first: ULID order tracks creation order, so a fresh invoice or payment lands on page 1, not the last page.
   // 0140 (أحمد 12:48 ص): البحث برقم الفاتورة المخزّن — الشاشات بتقبل الرقم أو المعرّف الداخلي، والمعرّف مايتعرضش للموظف.
-  const f=listFilter(kind,family,status,ref,2,review);
+  const f=listFilter(kind,family,status,ref,2,review,q);
   const sql='SELECT '+cols+' FROM '+kind+' i WHERE (?1=\'\' OR i.id<?1) AND '+f.sql+' ORDER BY i.id DESC LIMIT ?2';
   return (await db.prepare(sql).bind(cursor,limit,...f.binds).all<{id:string}>()).results;
 }

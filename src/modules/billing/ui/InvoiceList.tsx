@@ -7,7 +7,7 @@ import { ListView, useDefaultView, type ListColumn, type SortState } from '../..
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { billingGaps, canRecord, canReturn, invoiceDrafts, invoices, type DraftRow, type Invoice, type InvoiceStatus } from './client';
 import { listPageSize } from '../../../web/list/page-size';
-import { exportRowsFor } from './export-rows';
+import { exportRowsFor, nameStateLabel } from './export-rows';
 import { csvFilename, downloadCsv, toCsv } from '../../../web/list/csv';
 import type { Facet } from '../../../web/shell/ControlPanel';
 import { moneyText } from './money';
@@ -52,7 +52,9 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
   const view = viewOverride ?? defaultView;
   const typed = search.trim();
   const reference = isRef(typed) ? typed : undefined;
-  const invoicePage = useResource(JSON.stringify([cursors, revision, status, reference ?? null]), s => invoices(me, s, cursors.at(-1), undefined, status && status !== 'draft' && status !== 'review' ? status : undefined, reference, status === 'review' ? 'required' : undefined));
+  // البحث بيمشي على السيرفر (q) — نفس مسار الفلاتر، فالعدّاد والندّافة بيتقاسوا عليه.
+  const serverSearch = typed && !reference ? typed : undefined;
+  const invoicePage = useResource(JSON.stringify([cursors, revision, status, reference ?? null, serverSearch ?? null]), s => invoices(me, s, cursors.at(-1), undefined, status && status !== 'draft' && status !== 'review' ? status : undefined, reference, status === 'review' ? 'required' : undefined, serverSearch));
   const draftsRes = useResource(canRecord(me) ? JSON.stringify(['drafts', revision]) : null, s => invoiceDrafts(me, s));
 
   const page = invoicePage.resource.status === 'ready' ? invoicePage.resource.data : null;
@@ -60,7 +62,8 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
   const invoicesRows = (page?.rows ?? []).filter(r => status === 'draft' ? false : status === 'review' ? true : (!status || r.status === status));
   // المسودات بتظهر في أول صفحة بس، ومع فلتر «مسودات» أو «الكل»
   const draftRows = cursors.length === 0 && (!status || status === 'draft') && draftsRes.resource.status === 'ready' ? draftsRes.resource.data : [];
-  const partial = typed && !reference ? (r: Row) => (r.kind === 'invoice' ? (r.inv.reference ?? '') : (r.draft.reference ?? '')).includes(typed) : null;
+  // المسودات مش في طلب السيرفر، فبحثها محلي؛ الفواتير بتيجي مفلترة من السيرفر.
+  const partial = typed && !reference ? (r: Row) => (r.kind === 'invoice' ? true : (r.draft.reference ?? '').includes(typed)) : null;
   // قرار المنسق 5 ديسمبر: المسودات بلوك لوحدها فوق جدول الفواتير بعدّادها، والجدول فيه الفواتير بس
   // عشان عدّاد الصفحة (1-80/159) يطابق عدد الصفوف الظاهرة.
   const draftList: Row[] = draftRows.map(draft => ({ kind: 'draft' as const, draft })).filter(r => !partial || partial(r));
@@ -131,6 +134,8 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
     { key: 'total', label: 'قيمة الفاتورة', value: (r: Row) => moneyText(value(r).total, value(r).currency) },
     { key: 'due', label: 'الاستحقاق', value: (r: Row) => formatDate(value(r).due, 'مش محدد') },
     { key: 'status', label: 'حالة السداد', value: (r: Row) => r.kind === 'draft' ? 'مسودة' : (QUICK.find(q => q.key === r.inv.status)?.label ?? r.inv.status) },
+    // حالة الاسم في الملف بس — مش عمود في الجدول (قرار المنسق 5 ديسمبر).
+    { key: 'name_state', label: 'حالة الاسم', value: (r: Row) => r.kind === 'draft' ? 'مسودة' : nameStateLabel(r.inv.family_name_state) },
     { key: 'remaining', label: 'المتبقي', value: (r: Row) => { if (r.kind === 'draft') return 'لسه ما اتحسبش'; const rem = billingGaps.remaining(r.inv); return rem === null ? 'مش متاح' : moneyText(rem, r.inv.currency); } },
   ];
 

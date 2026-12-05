@@ -129,7 +129,7 @@ export async function record(ctx:Ctx,input:unknown):Promise<PaymentView>{
 }
 export async function list(ctx:Ctx,kind:'invoices'|'payments',q:Record<string,string[]|undefined>){
   requireScope(ctx.auth,'billing.read');
-  if(Object.keys(q).some(k=>!['family_id','limit','cursor','status','reference','count','review'].includes(k)||q[k]?.length!==1))return invalid('invalid query parameters','field_unknown');
+  if(Object.keys(q).some(k=>!['family_id','limit','cursor','status','reference','count','review','q'].includes(k)||q[k]?.length!==1))return invalid('invalid query parameters','field_unknown');
   const status=q.status?.[0]??null,family=q.family_id?.[0]??null,cursor=q.cursor?.[0]??'',raw=q.limit?.[0]??'50',limit=Number(raw);
   if((family!==null&&!isId(family))||(q.cursor!==undefined&&!isId(cursor)))return invalid('invalid family or cursor','field_invalid_format');
   if(status!==null&&(kind!=='invoices'||!['open','partial','paid','void'].includes(status)))return invalid('invalid status','field_invalid_format','status');
@@ -140,7 +140,10 @@ export async function list(ctx:Ctx,kind:'invoices'|'payments',q:Record<string,st
   const ref=q.reference?.[0]??null;
   if(ref!==null&&(kind!=='invoices'||!/^(INV-[A-Za-z0-9]{8}|INV\/\d{4}\/\d{5})$/.test(ref)))return invalid('invalid invoice reference','field_invalid_format');
   if(!/^[1-9][0-9]*$/.test(raw)||!Number.isSafeInteger(limit)||limit>MAX_PAGE_SIZE)return invalid('invalid page size','field_invalid_format','limit');
-  const rows=await listRows(ctx.db,kind,family,cursor,limit+1,status,ref,review),page=rows.slice(0,limit) as ({id:string;family_id:string;total?:number;status?:string;allocated?:number})[];
+  // بحث نصي على السيرفر: بيدخل في نفس فلتر القايمة والعدّ، فالندّافة والعدّاد بيتقاسوا عليه (عيب QA 5 ديسمبر).
+  const qRaw=q.q?.[0]??null,search=qRaw===null?null:qRaw.trim();
+  if(search!==null&&(search.length===0||search.length>60))return invalid('invalid search','field_invalid_format','q');
+  const rows=await listRows(ctx.db,kind,family,cursor,limit+1,status,ref,review,search),page=rows.slice(0,limit) as ({id:string;family_id:string;total?:number;status?:string;allocated?:number})[];
   // Family names for any human user who holds billing.read (route-guarded: owner, admin, accountant). Decision 5 Dec: whoever may view the invoice sees the name.
   // Service tokens get null with state 'restricted'. Anonymized cards give null with state 'erased'.
   const p=ctx.auth.principal,human=p.kind==='user';
@@ -164,7 +167,7 @@ export async function list(ctx:Ctx,kind:'invoices'|'payments',q:Record<string,st
   });
   // «1-80 / الإجمالي»: العدّ بيتحسب على نفس الفلاتر، وبيتبعت بس لما الشاشة تطلبه (count=1) عشان شكل الرد القديم ما يتغيرش.
   const wantTotal=q.count?.[0]==='1';
-  const total=wantTotal?await countRows(ctx.db,kind,family,status,ref,review):undefined;
+  const total=wantTotal?await countRows(ctx.db,kind,family,status,ref,review,search):undefined;
   return {rows:shaped,next_cursor:rows.length>limit?page[page.length-1]!.id:null,...(total===undefined?{}:{total})};
 }
 

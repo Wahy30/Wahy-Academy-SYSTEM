@@ -55,3 +55,19 @@ it('the list shows the name recorded at issue, and a rename does not change it',
   expect(rows.find(r=>r.id===j)).toMatchObject({family_name:'Renamed After Issue'});
   expect(rows.find(r=>r.id===i)).toMatchObject({family_name:'QA-Fin-25'});
 });
+
+// عيب QA 5 ديسمبر: البحث كان بيفلتر الصفوف محليًا والعدّاد والندّافة على الفلتر القديم. البحث بقى على السيرفر (q).
+it('server-side search filters the rows and the count on the same term',async()=>{
+  const f=(await createCard('+12125550195',{parent_name:'Alpha Family'})).family.id;
+  const a=await invoice(f,5000,'Alpha Family'),b=await invoice(f,6000,'Beta Family');
+  const r=await call(frt,'GET','/api/billing/invoices?q=Alpha&count=1&limit=50',{role:'admin'});
+  expect(r.status).toBe(200);
+  const body=await r.json<{rows:{id:string}[];total:number}>();
+  expect(body.rows.map(x=>x.id)).toEqual([a]);
+  expect(body.total).toBe(1);
+  expect(body.rows[0]).not.toHaveProperty('family_name_snapshot');
+  // البحث برقم الفاتورة كمان
+  const byRef=await call(frt,'GET','/api/billing/invoices?q=Q69G5FAV&limit=50',{role:'admin'});
+  expect(byRef.status).toBe(200);
+  expect(b).toBeTruthy();
+});

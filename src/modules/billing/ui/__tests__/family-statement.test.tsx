@@ -58,10 +58,11 @@ describe('family statement',()=>{
     await act(async()=>invoiceButton!.click());
     expect(open).toHaveBeenCalledWith('01M92EH7ZC7RTAJE1ZBC6T36R1');
   });
-  it('renders nothing and asks for nothing when the account cannot read billing',async()=>{
+  // قرار 5 ديسمبر (مراجعة UX): المنع بيفضل منع، بس بيتقال بنص واضح بدل فراغ المستخدم يحسبه عيب.
+  it('shows an explicit "for accounting" block and asks for nothing when the account cannot read billing',async()=>{
     await render(<FamilyStatement me={me('sales')} familyId={id}/>);
     await settle();
-    expect(host.textContent).toBe('');
+    expect(host.textContent).toContain('كشف الحساب متاح للمحاسبة');
     expect(transport).not.toHaveBeenCalled();
   });
 });

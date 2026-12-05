@@ -1,4 +1,4 @@
-// بند «تقارير التقدم»: بحث بالطالب/الأسرة/المدرس، اسم الأسرة في الصف، حالة «الراجع»، وترقيم بمؤشر. بيانات تجريبية.
+// بند «تقارير التقدم»: بحث بالطالب/الأسرة/المدرس، اسم الأسرة في الصف، حالة «اتراجع»، وترقيم بمؤشر. بيانات تجريبية.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -28,12 +28,12 @@ const searchBox = () => host.querySelector<HTMLInputElement>('[data-search-input
 const button = (t: string) => Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b => b.textContent === t);
 const queryOf = (url: string) => new URL(url, 'http://x').searchParams;
 
-it('القائمة بتعرض اسم الأسرة وحالة «الراجع»، والبحث بيوصل للسيرفر كـq', async () => {
+it('القائمة بتعرض اسم الأسرة وحالة «اتراجع»، والبحث بيوصل للسيرفر كـq', async () => {
   vi.stubGlobal('fetch', backend());
   await act(async () => root.render(<ProgressReports me={me('owner')} />)); await act(async () => {});
   expect(host.textContent).toContain('أسرة تجريبية');
-  expect(host.textContent).toContain('الراجع');
-  expect(host.textContent).not.toContain('اتراجع');
+  expect(host.textContent).toContain('اتراجع');
+  expect(host.textContent).not.toContain('الراجع');
   // أسرة بلا اسم بتتكتب «أسرة بدون اسم» مش فراغ
   expect(host.textContent).toContain('الأسرة');
 

@@ -6,5 +6,5 @@ import { validCurrency, validMoney } from './validation';
 export function MoneyDisplay({me,amount,currency}:{me:Me;amount:unknown;currency:unknown}){
   if(!seeMoney(me))return null;
   const ok=validMoney(amount)&&validCurrency(currency);
-  return <span className="sub-money">{ok?<span className="money" dir="ltr">{moneyText(amount,currency)}</span>:'غير متاح'}</span>;
+  return <span className="sub-money">{ok?<span className="money" dir="ltr">{moneyText(amount,currency)}</span>:'مش متاح'}</span>;
 }

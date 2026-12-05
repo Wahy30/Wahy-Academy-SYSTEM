@@ -3,15 +3,17 @@ import { clearResourceCache } from './resource-cache';
 import { API_ERROR_CODES, type ApiErrorCode } from '../contracts/api';
 import { reasonText } from './error-text';
 
+// E-3: نص 403 العام بيقول مين يتكلم معاه — ومستخدم كمان في حراسات الواجهة اللي بترفض إجراء.
+export const FORBIDDEN_TEXT = 'حسابك ملوش صلاحية يعمل الإجراء ده. كلّم المالك أو المحاسب المسؤول.';
 const MESSAGES: Record<ApiErrorCode, string> = {
-  unauthorized: 'البيانات غلط أو الجلسة انتهت.',
-  forbidden: 'مش مسموحلك بتنفيذ الإجراء ده.',
-  csrf: 'الطلب غير مسموح. حدّث الصفحة.',
-  not_found: 'البيانات المطلوبة مش متاحة.',
+  unauthorized: 'الجلسة انتهت أو بيانات الدخول مش مقبولة، فالنظام مش عارف ينفّذ العملية دي. سجّل الدخول تاني وارجع لنفس الشاشة. أي حاجة في الصفحة مش محفوظة مش هتترجع لوحدها.',
+  forbidden: FORBIDDEN_TEXT,
+  csrf: 'الصفحة قديمة فالنظام رفض الطلب. حدّث الصفحة وجرّب تاني.',
+  not_found: 'السجل المطلوب مش موجود في النظام، يا إما اتمسح يا إما الرابط قديم. ارجع للقائمة وافتحه من هناك، ولو لسه مش لاقيه كلّم المسؤول.',
   validation: 'فيه بيانات ناقصة أو مش صح. راجع الخانات المعلّمة.',
   conflict: 'البيانات اتغيّرت من وقت ما فتحت الصفحة. حدّثها وراجع التغيير قبل ما تأكّد تاني.',
-  rate_limited: 'محاولات كتير. جرّب بعد شوية.',
-  internal: 'حصل خطأ مش متوقع. اتأكد إن العملية ما اتسجلتش قبل ما تحاول تاني، ولو بتتكرر كلّم الإدارة.',
+  rate_limited: 'عملت محاولات كتير ورا بعض. استنى شوية وجرّب تاني.',
+  internal: 'حصل خطأ مش متوقع في النظام، والعملية دي مش مضمون إنها اتسجلت. اتأكد من السجل قبل ما تحاول تاني، ولو بتتكرر كلّم الإدارة وابعتلها وقت المحاولة.',
 };
 // The one server reason a 403 may map to client text (maker-checker); any other 403 text is never shown.
 export const MAKER_CHECKER_REASON = 'المنشئ لا يعتمد بنفسه';
@@ -20,14 +22,16 @@ export const REVERSAL_SELF_REASON = 'مسجل السداد لا يعكسه بن�
 const safeCode = (value: unknown): ApiErrorCode => typeof value === 'string' && (API_ERROR_CODES as readonly string[]).includes(value) ? value as ApiErrorCode : 'internal';
 export class HttpError extends Error {
   readonly code: ApiErrorCode;
-  constructor(readonly status: number, code: unknown, _ignoredServerMessage?: string, readonly safeConflictMessage?: string, readonly businessText?: string) {
+  constructor(readonly status: number, code: unknown, _ignoredServerMessage?: string, readonly safeConflictMessage?: string, readonly businessText?: string, readonly field?: string) {
     const safe = safeCode(code);
     super(businessText ?? MESSAGES[safe]); this.code = safe;
   }
 }
 // قرار أحمد 4 Dec 2026: نص قاعدة العمل العربي اللي السيرفر بيرجعه (400/409) بيتعرض زي ما هو؛
 // الرسالة العامة بتفضل للحالات اللي السيرفر مش بيرجع فيها سبب. أي نص مش عربي (كود داخلي إنجليزي) ميظهرش.
-export const BUSINESS_MESSAGE_STATUSES = [400, 409] as const;
+// E-3 (جرد رسائل الخطأ §6): 403 كمان — الرسالة العربية المكتوبة في المسار (مين بس اللي يقدر يعمل الإجراء)
+// كانت بتتلغي والواجهة تعرض النص العام. الفلتر العربي وحد الـ300 حرف لسه شغالين.
+export const BUSINESS_MESSAGE_STATUSES = [400, 403, 409] as const;
 export function businessMessage(status: number, detail: unknown): string | undefined {
   if (!(BUSINESS_MESSAGE_STATUSES as readonly number[]).includes(status)) return undefined;
   if (typeof detail !== 'string') return undefined;
@@ -62,24 +66,38 @@ export async function api<T>(method: string, path: string, body?: unknown, signa
       for (const listener of expiredListeners) listener();
     }
     // Optional exact allowlist supplied by the caller; never keep or display the raw server message.
-    const detail=data?.error?.message, mapped=((res.status===409&&code==='conflict')||(res.status===403&&code==='forbidden'&&(detail===MAKER_CHECKER_REASON||detail===REVERSAL_SELF_REASON)))&&typeof detail==='string'&&conflictMessages&&Object.hasOwn(conflictMessages,detail)?conflictMessages[detail]:undefined;
+    const detail=data?.error?.message, reasonCode=data?.error?.reason;
+    // E-8: السيرفر بقى يبعت سبب منظم، فالمطابقة بتبدأ بالسبب (reason) وبعدها بالنص القديم للتوافق الخلفي — بدل ما نستنى نص إنجليزي قديم مبقاش يوصل.
+    const mapKey=(res.status===409&&code==='conflict')||(res.status===403&&code==='forbidden'&&(detail===MAKER_CHECKER_REASON||detail===REVERSAL_SELF_REASON||reasonCode===MAKER_CHECKER_REASON||reasonCode===REVERSAL_SELF_REASON))?[reasonCode,detail,typeof detail==='string'?detail.replace(/\s*\([^)]*\)\s*$/,''):undefined].find(k=>typeof k==='string'&&conflictMessages&&Object.hasOwn(conflictMessages,k)):undefined;
+    const mapped=typeof mapKey==='string'&&conflictMessages?conflictMessages[mapKey]:undefined;
     // قرار أحمد 4 Dec 2026: سبب منظم من السيرفر ← نص عربي فيه السبب وخطوة الإصلاح، وبعده النص العربي الحالي، وبعده الرسالة العامة.
     const reason = reasonText(data?.error?.reason, data?.error?.field);
-    throw new HttpError(res.status, code, undefined, mapped, mapped ? undefined : reason ?? businessMessage(res.status, detail));
+    // QA 5 ديسمبر: رسالة الـAPI المفصّلة (اسم المصدر/اسم الموظف) هي اللي تظهر زي ما هي، والقاموس احتياطي — نفس ترتيب errorBody على السيرفر.
+    const detailed = businessMessage(res.status, detail);
+    const field = typeof data?.error?.field === 'string' ? data.error.field : undefined;
+    throw new HttpError(res.status, code, undefined, mapped, mapped ? undefined : detailed ?? reason, field);
   }
   if (data === null) throw new RequestError();
   return data as T;
 }
 
-export type Role = 'owner' | 'admin' | 'marketing' | 'sales' | 'coordinator' | 'teacher';
+export type Role = 'owner' | 'admin' | 'accountant' | 'marketing' | 'sales' | 'coordinator' | 'teacher';
 export const ROLE_LABELS: Record<Role, string> = {
-  owner: 'المالك', admin: 'الإدارة', marketing: 'التسويق', sales: 'المبيعات والمتابعة', coordinator: 'التنسيق', teacher: 'المدرس',
+  owner: 'المالك', admin: 'الإدارة', accountant: 'المحاسب', marketing: 'التسويق', sales: 'المبيعات والمتابعة', coordinator: 'التنسيق', teacher: 'المدرس',
 };
 export interface Me {
   user: { id: string; name: string; username: string; role: Role; totp_enabled: boolean; mfa_required: boolean };
   permissions: string[];
 }
 /** Never display arbitrary server, transport, or exception text. */
+/** نص فشل قراءة: مفيش عملية كتابة اتعملت، فممنوع نقول للمستخدم «العملية مش مضمون إنها اتسجّلت». */
+export const READ_FAIL_TEXT = 'مش قادر أعرض البيانات دلوقتي. حدّث الصفحة وجرّب تاني، ولو بتتكرر كلّم الإدارة.';
+export const READ_OFFLINE_TEXT = 'مش قادر أوصل للنظام دلوقتي. اتأكد من الاتصال وجرّب تحديث الصفحة.';
+export function readErrorText(e: unknown): string {
+  if (e instanceof HttpError && e.code === 'internal') return READ_FAIL_TEXT;
+  if (e instanceof RequestError) return READ_OFFLINE_TEXT;
+  return errorText(e);
+}
 export function errorText(e: unknown): string {
   // نص قاعدة العمل العربي (أو الترجمة المعتمدة للرسالة) بيتعرض قبل الرسالة العامة.
   if (e instanceof HttpError) return (((e.status===409&&e.code==='conflict')||(e.status===403&&e.code==='forbidden'))&&e.safeConflictMessage)||e.businessText||MESSAGES[safeCode(e.code)];

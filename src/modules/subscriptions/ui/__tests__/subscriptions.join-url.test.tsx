@@ -60,7 +60,12 @@ it('coordinator saves an https link; http is blocked before any request', async 
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
   await act(async () => { setter.call(input, 'http://meet.example.test/x'); input.dispatchEvent(new Event('input', { bubbles: true })); });
   const save = [...host.querySelectorAll('button')].find((b) => b.textContent === 'حفظ الرابط')!;
-  expect(save.disabled).toBe(true); expect(host.querySelector('#link-reason')).not.toBeNull();
+  // قاعدة 5 ديسمبر (B8-05): الرابط الغلط مانع يقدر المستخدم يصلحه — الزرار شغال والضغط بيرجّع التركيز للخانة.
+  expect(save.disabled).toBe(false); expect(host.querySelector('#link-reason')).not.toBeNull();
+  const postsBefore = fetcher.mock.calls.filter(c => String(c[0]).includes('/join-url')).length;
+  await act(async () => save.click());
+  expect(document.activeElement).toBe(input);
+  expect(fetcher.mock.calls.filter(c => String(c[0]).includes('/join-url')).length).toBe(postsBefore);
   await act(async () => { setter.call(input, LINK); input.dispatchEvent(new Event('input', { bubbles: true })); });
   expect(save.disabled).toBe(false);
   await act(async () => save.click());

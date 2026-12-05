@@ -13,7 +13,7 @@ const me = (role: Role): Me => ({ user: { id: 'fictional-user', name: 'اسم ت
 let host: HTMLDivElement, root: Root;
 beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); sessionStorage.clear(); window.history.replaceState(null, '', '/'); });
-const button = (label: string) => [...host.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === label);
+const button = (label: string) => [...host.querySelectorAll<HTMLButtonElement | HTMLAnchorElement>('button, a.launcher-link')].find(b => b.textContent === label);
 const click = async (label: string) => { const b = button(label); expect(b, label).toBeDefined(); await act(async () => b!.click()); };
 const tabs = () => [...host.querySelectorAll<HTMLButtonElement>('.settings-tabs button')].map(b => b.textContent);
 const stages = { labels: [{ key: 'new_conversation', label: 'محادثة جديدة', default_label: 'محادثة جديدة', customized: false }] };
@@ -33,9 +33,12 @@ describe('tabs follow the role', () => {
     actor = me('admin'); await act(async () => window.dispatchEvent(new Event('focus')));
     expect(tabs()).toEqual(['أسماء المراحل', 'التشغيل والمتابعة', 'قوالب الرسايل', 'النسخ الاحتياطي']);
     expect(button('المستخدمين والصلاحيات')).toBeUndefined();
+    // QA 5 ديسمبر 2026 (عيب ٤): الإعدادات بقت تتبع بوابة السيرفر مفتاح بمفتاح — المدرس مالوش settings.manage
+    // فالصفحة بتقفل برسالة «الصفحة مش متاحة لحسابك» بدل ما تفتح بمدخلات معطّلة وتجيب 403 من /settings/config.
     actor = me('teacher'); await act(async () => window.dispatchEvent(new Event('focus')));
     expect(host.querySelector('.settings-tabs')).toBeNull();
-    expect(host.querySelector<HTMLInputElement>('table input')?.disabled).toBe(true);
+    expect(host.querySelector('table input')).toBeNull();
+    expect(host.querySelector('main [role="alert"]')?.textContent).toContain('الصفحة مش متاحة لحسابك');
   });
 });
 

@@ -330,7 +330,7 @@ describe('الأطفال والتأهيل والاعتراضات والترشي�
     // The admin created this referral; the refusal is separation of duties, not a blanket admin ban.
     const before = await env.DB.prepare('SELECT * FROM referrals WHERE id=?1').bind(ref.id).first();
     const auditBefore = await n('SELECT COUNT(*) AS n FROM audit_log'), eventsBefore = await n('SELECT COUNT(*) AS n FROM events');
-    expect(await req('PATCH', `/referrals/${ref.id}/reward`, 'admin', body)).toMatchObject({status:409,json:{error:{code:'conflict',message:'لازم اعتماد المكافأة من غير المنشئ'}}});
+    expect(await req('PATCH', `/referrals/${ref.id}/reward`, 'admin', body)).toMatchObject({status:409,json:{error:{code:'conflict',message:'مينفعش تعتمد مكافأة انت أنشأتها. خلّي حد تاني يعتمدها.'}}});
     expect(await env.DB.prepare('SELECT * FROM referrals WHERE id=?1').bind(ref.id).first()).toEqual(before);
     expect(await n('SELECT COUNT(*) AS n FROM audit_log')).toBe(auditBefore);
     expect(await n('SELECT COUNT(*) AS n FROM events')).toBe(eventsBefore);

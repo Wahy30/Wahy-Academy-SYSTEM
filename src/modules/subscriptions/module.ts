@@ -19,6 +19,7 @@ export const def: ModuleDef = {
     { method: 'GET', path: '/imports/subscriptions/:id', handler: 'subscriptionImportStatus', permission: 'imports.manage' },
     { method: 'GET', path: '/subscriptions/packages', handler: 'packages', permission: 'subscriptions.read' },
     // تفعيل/إيقاف بيع باقة — المالك والإدارة (شاشة الباقات والأسعار).
+    { method: 'POST', path: '/subscriptions/packages', handler: 'createPackage', permission: 'settings.manage' },
     { method: 'PATCH', path: '/subscriptions/packages/:id', handler: 'setPackageActive', permission: 'settings.manage' },
     // الساعات الشهرية/المضافة/الواقفة (?month=YYYY-MM) — أرقام مجمعة.
     { method: 'GET', path: '/subscriptions/hours', handler: 'hours', permission: 'subscriptions.aggregate' },
@@ -31,6 +32,7 @@ export const def: ModuleDef = {
     { method: 'POST', path: '/subscriptions/:id/pause', handler: 'pause', permission: 'subscriptions.write' },
     { method: 'POST', path: '/subscriptions/:id/resume', handler: 'resume', permission: 'subscriptions.write' },
     { method: 'POST', path: '/subscriptions/:id/stop', handler: 'stop', permission: 'subscriptions.write' },
+    { method: 'POST', path: '/subscriptions/generate-lessons', handler: 'generateLessonsRoute', permission: 'subscriptions.write' },
     { method: 'GET', path: '/lessons', handler: 'lessons', permission: 'subscriptions.read' },
     { method: 'POST', path: '/lessons/:id/attendance', handler: 'attendance', permission: 'subscriptions.attendance' },
     { method: 'POST', path: '/lessons/:id/substitute', handler: 'substitute', permission: 'subscriptions.write' },

@@ -127,6 +127,7 @@ const schedule=(basis:FunnelBasis):DailyHook=>async({env,tx,today})=>{
   tx.enqueueJob(type,{first:first<floor?first:floor,last});
 };
 export const scheduleFunnelBackfill=schedule('event_date'),scheduleCohortBackfill=schedule('first_conversation');
+const BACKFILL_WINDOWS_PER_TICK=8, BACKFILL_BUDGET_MS=15_000;
 const backfill=(basis:FunnelBasis):JobRunner=>async(job,{env,tx})=>{
   const p=job.payload as {first?:unknown;last?:unknown}|null;
   if(!p||!isIsoDate(p.first)||!isIsoDate(p.last)||p.first>p.last)throw Error('invalid daily stats job');
@@ -137,9 +138,17 @@ const backfill=(basis:FunnelBasis):JobRunner=>async(job,{env,tx})=>{
     day=match[1]!;length=Number(match[2]);
     if(length<1||length>MAX_DAYS)throw Error('invalid daily stats cursor');
   }
-  await writeFunnelSummary(env.DB,tx,shift(day,1-length),shift(day,1),basis);
-  const done=day===p.first&&length===MAX_DAYS;
-  const next=length===MAX_DAYS?shift(day,-1)+':1':day+':'+(length+1);
-  return {cursor:done?null:next,done,processed:1};
+  // ٥ ديسمبر ٢٠٢٦ (قرار أحمد/المنسق): نافذة واحدة كل ٥ دقايق كانت بتخلّي المدى الكامل ~٩٦٠ نافذة ≈ ٨٠ ساعة.
+  // دلوقتي لحد BACKFILL_WINDOWS_PER_TICK نافذة في التشغيلة بميزانية زمنية، **بنفس الحساب حرفيًا** (مفيش تغيير
+  // في أي نافذة ولا في طريقة حسابها) — بس الـjob بيخلص أسرع.
+  const started=Date.now();
+  let processed=0;
+  for(;;){
+    await writeFunnelSummary(env.DB,tx,shift(day,1-length),shift(day,1),basis);
+    processed++;
+    if(day===p.first&&length===MAX_DAYS)return {cursor:null,done:true,processed};
+    if(length===MAX_DAYS){day=shift(day,-1);length=1;}else{length++;}
+    if(processed>=BACKFILL_WINDOWS_PER_TICK||Date.now()-started>=BACKFILL_BUDGET_MS)return {cursor:day+':'+length,done:false,processed};
+  }
 };
 export const runFunnelBackfill=backfill('event_date'),runCohortBackfill=backfill('first_conversation');

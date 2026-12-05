@@ -40,7 +40,7 @@ export const fxRatesDaily:DailyHook=async ctx=>{
   if(d.status==='accepted'){await insert('accepted',d.rate_scaled,d.sources.join('+'),null);return;}
   const held=valid[0]?.rate_scaled;
   if(d.reason==='jump_over_3pct_needs_owner'&&held&&!await db.prepare("SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND status='held' LIMIT 1").bind(today).first())await insert('held',held,valid[0]!.code,null);
-  await alert(d.reason,d.reason==='jump_over_3pct_needs_owner'?'سعر الصرف اتغيّر أكتر من ٣٪ — محتاج تأكيد المالك قبل ما يتستخدم':'سعر الصرف التلقائي مجاش أو المصادر مش متفقة — السعر السابق مستمر');
+  await alert(d.reason,d.reason==='jump_over_3pct_needs_owner'?'سعر الصرف اتغيّر أكتر من ٣٪. محتاج تأكيد المالك قبل ما يتستخدم.':'سعر الصرف التلقائي مجاش أو المصادر مش متفقة — السعر السابق مستمر');
   // Carry the last usable rate forward so reports keep working; a carried row never replaces a real or manual rate for that day.
   // A carried row already recorded for today stays as is (a recovered accepted rate above supersedes it); re-running never duplicates it.
   if(last&&today_row?.status!=='carried'&&d.reason!=='jump_over_3pct_needs_owner'&&!isStale(origin,today))await insert('carried',last.rate_scaled,'carried',origin);

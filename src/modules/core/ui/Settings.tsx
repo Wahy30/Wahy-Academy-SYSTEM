@@ -9,6 +9,7 @@ import { MetaConnection } from '../../meta/ui/MetaConnection';
 import { RespondioConnection } from '../../conversations/ui/RespondioConnection';
 import { MetaCapi } from '../../meta/ui/MetaCapi';
 import { Templates } from '../../conversations/ui/Templates';
+import { PreapprovedMessages } from '../../families/ui/PreapprovedMessages';
 import { OldChats } from '../../imports/ui/OldChats';
 import type { Me } from '../../../web/api';
 import { ConfigGroup } from '../../billing/ui/FinanceSettings';
@@ -82,7 +83,7 @@ export function Settings({ canEdit, canManageMeta = false, canImportOldChats = f
           <section className="billing-panel" aria-labelledby="sub-settings-h"><h3 id="sub-settings-h">الاشتراكات</h3><ConfigGroup me={me} group="subscription" /></section>
           <section className="billing-panel" aria-labelledby="p2-settings-h"><h3 id="p2-settings-h">المحادثات والمتابعة والمساعد الذكي</h3><ConfigGroup me={me} group="crm_sales" /><ConfigGroup me={me} group="academic" /><ConfigGroup me={me} group="integrations" /></section>
         </>}
-        {active === 'templates' && <><Templates /><EmailTemplates /></>}
+        {active === 'templates' && <><Templates /><PreapprovedMessages /><EmailTemplates /></>}
         {active === 'integrations' && canManageMeta && <>
           <IntegrationsOverview selected={integration} onSelect={pick} />
           {integration === null && <p className="hint settings-pick">اختار ربط من فوق عشان تظبطه أو تختبره.</p>}

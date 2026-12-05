@@ -126,24 +126,29 @@ function fakeViewport(initial: boolean) {
   vi.stubGlobal('matchMedia', () => ({ get matches() { return matches; }, addEventListener: (_: string, fn: () => void) => listeners.add(fn), removeEventListener: (_: string, fn: () => void) => listeners.delete(fn) }));
   return async (value: boolean) => { await act(async () => { matches = value; listeners.forEach(fn => fn()); }); };
 }
-it('ChatterAside keeps the same composer, kind and DOM across width changes and manual collapse', async () => {
+it('ChatterAside preserves composer and scroll, refreshes on actual reopen, not on a resize while open', async () => {
   const resize = fakeViewport(false);
   await render(<ChatterAside me={me()} entityType="family" entityId="f1" />);
   expect(calls).toHaveLength(0);
   await click(host.querySelector('.record-aside-toggle')!);
   await click(btnByText('ملاحظة داخلية')); await type('مسودة غير محفوظة');
   const area = host.querySelector('textarea'), list = host.querySelector('.chatter-list');
-  if (list) list.scrollTop = 20;
+  if (list) await act(async () => { list.scrollTop = 20; list.dispatchEvent(new Event('scroll')); });
   const count = calls.length;
-  await resize(true); await resize(false);
+  await resize(true);
+  expect(host.querySelector('textarea')).toBe(area); expect(host.querySelector('.chatter-list')).toBe(list);
+  expect(calls).toHaveLength(count);
+  await resize(false); expect(calls).toHaveLength(count);
   expect(host.querySelector('.record-aside-toggle')?.getAttribute('aria-expanded')).toBe('false');
   await click(host.querySelector('.record-aside-toggle')!);
   expect(host.querySelector('textarea')).toBe(area); expect(area?.value).toBe('مسودة غير محفوظة');
   expect(btnByText('ملاحظة داخلية').getAttribute('aria-pressed')).toBe('true');
   expect(host.querySelector('.chatter-list')).toBe(list); if (list) expect(list.scrollTop).toBe(20);
-  expect(calls).toHaveLength(count);
-  await click(host.querySelector('.record-aside-toggle')!); await click(host.querySelector('.record-aside-toggle')!);
-  expect(host.querySelector('textarea')).toBe(area); expect(calls).toHaveLength(count);
+  expect(calls).toHaveLength(count + 1);
+  await click(host.querySelector('.record-aside-toggle')!); expect(calls).toHaveLength(count + 1);
+  await click(host.querySelector('.record-aside-toggle')!);
+  expect(host.querySelector('textarea')).toBe(area); expect(calls).toHaveLength(count + 2);
+  expect(calls.every(c => c.method === 'GET' && c.url === '/api/chatter/family/f1')).toBe(true);
 });
 it('permission changes can mount/unmount the aside without hook-order failures or unauthorized reads', async () => {
   fakeViewport(true);
@@ -173,4 +178,59 @@ it('StrictMode effect replay does not discard the live response', async () => {
   const { StrictMode } = await import('react');
   await render(<StrictMode><Chatter me={me()} entityType="invoice" entityId="i1" /></StrictMode>);
   expect(host.textContent).toContain('تعليق قديم على الفاتورة');
+});
+
+const timelineRow = (id: string, body: string) => ({ id, kind:'message', body, author:'user:u1', author_name:'منى', created_at:'2026-12-04T09:00:00.000Z', meta:null });
+const timelineResponse = (...rows: ReturnType<typeof timelineRow>[]) => json({rows,next:null});
+it('reopen fetches fresh timeline, hides stale rows during loading, and preserves the editable draft', async () => {
+  fakeViewport(false);
+  const pending: { resolve: (response: Response) => void; signal?: AbortSignal | null }[] = [];
+  vi.stubGlobal('fetch', vi.fn((_: string, init?: RequestInit) => new Promise<Response>(resolve => pending.push({resolve,signal:init?.signal}))));
+  await render(<ChatterAside me={me()} entityType="family" entityId="f1" />);
+  const toggle = () => host.querySelector('.record-aside-toggle')!;
+  await click(toggle()); expect(pending).toHaveLength(1);
+  await act(async () => pending[0]!.resolve(timelineResponse(timelineRow('old','السجل القديم'))));
+  await click(btnByText('ملاحظة داخلية')); await type('مسودة محفوظة في الذاكرة');
+  await click(toggle()); await click(toggle()); expect(pending).toHaveLength(2);
+  expect(host.textContent).not.toContain('السجل القديم');
+  expect(host.textContent).toContain('جارٍ تحميل السجل'); expect(btnByText('إضافة الملاحظة').disabled).toBe(true);
+  expect(host.querySelector('textarea')?.value).toBe('مسودة محفوظة في الذاكرة');
+  await click(toggle()); expect(pending[1]!.signal?.aborted).toBe(true);
+  await click(toggle()); expect(pending).toHaveLength(3);
+  await act(async () => pending[2]!.resolve(timelineResponse(timelineRow('new','السجل الحديث'))));
+  await act(async () => pending[1]!.resolve(timelineResponse(timelineRow('late','رد متأخر'))));
+  expect(host.textContent).toContain('السجل الحديث'); expect(host.textContent).not.toContain('رد متأخر');
+  expect(host.querySelector('textarea')?.value).toBe('مسودة محفوظة في الذاكرة'); expect(btnByText('ملاحظة داخلية').getAttribute('aria-pressed')).toBe('true');
+  expect(btnByText('إضافة الملاحظة').disabled).toBe(false);
+});
+it('failed refresh hides previous rows, exposes an error and retries at the next reopen', async () => {
+  fakeViewport(false);
+  let reads = 0;
+  vi.stubGlobal('fetch', vi.fn(async () => { reads++; if (reads === 2) return json({error:{code:'internal'}},500); return timelineResponse(timelineRow(String(reads),'سجل ' + reads)); }));
+  await render(<ChatterAside me={me()} entityType="family" entityId="f1" />);
+  const toggle = () => host.querySelector('.record-aside-toggle')!;
+  await click(toggle()); await type('نص لم يرسل'); expect(host.textContent).toContain('سجل 1');
+  await click(toggle()); await click(toggle());
+  expect(host.querySelector('[role="alert"]')?.textContent).toBeTruthy(); expect(host.textContent).not.toContain('سجل 1'); expect(host.querySelector('textarea')?.value).toBe('نص لم يرسل');
+  await click(toggle()); await click(toggle()); expect(reads).toBe(3); expect(host.querySelector('[role="alert"]')).toBeNull(); expect(host.textContent).toContain('سجل 3');
+});
+it.each(['POST','DELETE'] as const)('reopen waits for pending %s before refreshing and cannot resurrect a stale row', async method => {
+  fakeViewport(false);
+  let reads = 0, finish: ((response: Response) => void) | undefined;
+  const original = timelineRow('original','تعليق سابق'), added = timelineRow('added','تعليق جديد');
+  vi.stubGlobal('fetch', vi.fn((_: string, init?: RequestInit) => {
+    if (init?.method === method) return new Promise<Response>(resolve => { finish = resolve; });
+    reads++; return Promise.resolve(reads === 1 ? timelineResponse(original) : method === 'POST' ? timelineResponse(added,original) : timelineResponse());
+  }));
+  await render(<ChatterAside me={me()} entityType="family" entityId="f1" />);
+  const toggle = () => host.querySelector('.record-aside-toggle')!;
+  await click(toggle()); await type('تعليق جديد');
+  await click(method === 'POST' ? btnByText('إرسال التعليق') : host.querySelector('.chatter-delete')!);
+  expect(finish).toBeDefined();
+  await click(toggle()); await click(toggle());
+  expect(reads).toBe(1); expect(host.textContent).not.toContain('تعليق سابق'); expect(btnByText('إرسال التعليق').disabled).toBe(true);
+  await act(async () => finish!(method === 'POST' ? json(added,201) : json({id:'original',deleted:true})));
+  expect(reads).toBe(2);
+  if (method === 'POST') { expect(host.querySelector('textarea')?.value).toBe(''); expect(host.querySelectorAll('.chatter-item')).toHaveLength(2); expect(host.textContent).toContain('تعليق جديد'); }
+  else { expect(host.querySelector('textarea')?.value).toBe('تعليق جديد'); expect(host.textContent).not.toContain('تعليق سابق'); expect(host.querySelectorAll('.chatter-item')).toHaveLength(0); }
 });

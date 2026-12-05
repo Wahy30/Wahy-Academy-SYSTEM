@@ -99,7 +99,7 @@ it('refuses to open a draft that belongs to a different family',async()=>{
 it('after a revision the browser hash follows the new draft id, so a reload reopens the revised draft',async()=>{
   localStorage.clear();vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);vi.stubGlobal('crypto',{randomUUID:vi.fn().mockReturnValue(uuid2)});
   window.location.hash='#/issueInvoice/'+family+'?draft='+draft;
-  const seed:DraftInput={family_id:family,period_start:'2020-01-01',period_end:'2020-02-01',due_date:'2020-02-10',currency:'USD',discount:{mode:'amount',value:0},lines:[{subscription_id:first,currency:'USD',amount:4800,discount:{mode:'amount',value:0}}]};
+  const seed:DraftInput={family_id:family,period_start:'2020-01-01',period_end:'2020-02-01',due_date:'2020-02-10',invoice_date:'2020-01-01',currency:'USD',discount:{mode:'amount',value:0},lines:[{subscription_id:first,currency:'USD',amount:4800,discount:{mode:'amount',value:0}}]};
   const h=document.createElement('div');document.body.append(h);const r=createRoot(h);
   vi.stubGlobal('fetch',fake({seedDraft:{id:draft,input:seed}}));
   await act(async()=>r.render(<IssueInvoice me={actor('admin')} initialFamilyId={family} initialDraftId={draft}/>));
@@ -356,9 +356,11 @@ expect(host.textContent).not.toContain(moneyText(0,'USD'));expect(host.textConte
     await click('حفظ كمسودة');
     const body=posts(fetch).map(c=>JSON.parse(String(c[1]?.body)) as {idempotency_key?:string;invoice_date?:string}).find(b=>b.idempotency_key);expect(body?.invoice_date).toBe('2026-11-30');
   });
-  it('warns when the due date is before the period start instead of blocking (Odoo logic)',async()=>{
+  it('a due date before the invoice date is rejected with the owner rule (5 ديسمبر)',async()=>{
+    // القاعدة القديمة كانت «تحذير ومنعش» لتاريخ استحقاق قبل بداية الفترة. قرار المالك 5 ديسمبر:
+    // الاستحقاق بين تاريخ الفاتورة وسنة بعده، فالتاريخ قبل تاريخ الإصدار مرفوض قبل الحفظ.
     const fetch=await start();await choose(0);await change(input('تاريخ الاستحقاق'),'2019-01-01');await click('معاينة الفاتورة');
-    expect(host.textContent).toContain('تاريخ الاستحقاق قبل بداية الفترة');expect(host.textContent).not.toContain('تاريخ الاستحقاق لا يسبق');expect(button('حفظ كمسودة')).toBeDefined();
+    expect(host.textContent).toContain('تاريخ الاستحقاق لازم يكون بين تاريخ الفاتورة وسنة بعده');expect(posts(fetch)).toHaveLength(0);
   });
   it('rejects impossible ISO dates at the adapter validation boundary',()=>{
     const p:DraftInput={family_id:family,period_start:'2026-11-01',period_end:'2026-12-01',due_date:'2026-02-30',currency:'USD',discount:{mode:'amount',value:0},lines:[{subscription_id:first,currency:'USD',amount:4800,discount:{mode:'amount',value:0}}]};
@@ -478,7 +480,8 @@ describe('invoice local drafts (UX ask 2: refresh never loses half-written work)
     expect(localStorage.getItem(draftKey)).toBeNull();
   });
   it('a restored line whose live subscription price moved shows a drift warning (A3)',async()=>{
-    localStorage.setItem(draftKey,JSON.stringify({v:1,at:new Date().toISOString(),period:{start:'2020-01-01',end:'2020-02-01'},due:'2020-02-10',edits:{[first]:{amount:'40.00',source:'subscription',discountMode:'amount',discountValue:'0',auto:true}},mode:'amount',discount:'0',saved:null,editing:true})); // السعر الحي 48.00
+    localStorage.clear(); // من غير اختيار أسرة محفوظ من تست سابق — الويزارد يبدأ باختيار الأسرة
+    localStorage.setItem(draftKey,JSON.stringify({v:1,at:new Date().toISOString(),period:currentPeriod(),due:currentPeriod().end,invoiceDate:todayDate(),edits:{[first]:{amount:'40.00',source:'subscription',discountMode:'amount',discountValue:'0',auto:true}},mode:'amount',discount:'0',saved:null,editing:true})); // السعر الحي 48.00
     await start();await click('اختيار الأسرة');
     expect(host.textContent).toContain('اتغير من وقت ما اتخزنت المسودة');
   });

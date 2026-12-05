@@ -45,7 +45,11 @@ async function family(phone = '+12125550180') {
 /** فاتورة صادرة فعلًا (مسودة + تأكيد) بتاريخ استحقاق محدد. */
 async function invoice(due: string, phone?: string) {
   const { f, body } = await family(phone);
-  const d = await createInvoiceDraft(ctx(admin), { ...body, due_date: due });
+  // قرار 5 ديسمبر: الاستحقاق بين تاريخ الفاتورة وسنة بعده، وتاريخ الإصدار مش في المستقبل.
+  // فتاريخ الإصدار = الاستحقاق −5 أيام، وبحد أقصى «النهاردة» بتاع الفيكستشر.
+  const today = at.slice(0, 10), inv = new Date(due + 'T00:00:00Z'); inv.setUTCDate(inv.getUTCDate() - 5);
+  const iso = inv.toISOString().slice(0, 10), invoiceDate = iso > today ? today : iso;
+  const d = await createInvoiceDraft(ctx(admin), { ...body, due_date: due, invoice_date: invoiceDate });
   const r = await confirmInvoiceDraft(ctx(admin), { draft_id: d.draft_id });
   return { family_id: f, invoice_id: r.invoice_id };
 }

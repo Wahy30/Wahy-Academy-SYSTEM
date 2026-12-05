@@ -26,10 +26,12 @@ export function dueMaxDate(issued:string){const d=new Date(issued+'T00:00:00Z');
 export function dateProblem(from:string,to:string,due:string,invoiceDate?:string):string|null{
   if(!isIsoDate(due))return 'تاريخ الاستحقاق إجباري ولازم يكون تاريخ صحيح.';
   if(!isIsoDate(from)||!isIsoDate(to)||to<=from)return 'نهاية الفترة لازم تكون بعد البداية، والتاريخين صح.';
-  const issued=invoiceDate??todayDate();
-  if(!isIsoDate(issued))return 'تاريخ الفاتورة مش صحيح. اكتب تاريخ حقيقي يوم/شهر/سنة.';
-  if(issued>todayDate())return 'تاريخ الفاتورة مينفعش يكون في المستقبل.';
-  if(due<issued||due>dueMaxDate(issued))return 'تاريخ الاستحقاق لازم يكون بين تاريخ الفاتورة وسنة بعده.';
+  // القواعد دي بتتطبق على تاريخ إصدار **معروف**. مسودة قديمة من غير تاريخ إصدار على السيرفر
+  // (اتحفظت قبل العمود) مش معناها إن «النهاردة» هو تاريخها — فما نرفضهاش؛ الواجهة بتحذّر وتعرض قيم النظام.
+  if(invoiceDate===undefined)return null;
+  if(!isIsoDate(invoiceDate))return 'تاريخ الفاتورة مش صحيح. اكتب تاريخ حقيقي يوم/شهر/سنة.';
+  if(invoiceDate>todayDate())return 'تاريخ الفاتورة مينفعش يكون في المستقبل.';
+  if(due<invoiceDate||due>dueMaxDate(invoiceDate))return 'تاريخ الاستحقاق لازم يكون بين تاريخ الفاتورة وسنة بعده.';
   return null;
 }
 export const CAP_EXCEEDED='إجمالي الخصم أكتر من الحد المسموح للحساب الحالي. راجع المسودة وسياسة الخصم.';

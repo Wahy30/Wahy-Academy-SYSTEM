@@ -49,7 +49,7 @@ export async function guardRequestIdentity(ctx:Ctx,key:string,ref:string|null,ex
 export async function checkPayment(ctx:Ctx,v:PaymentFacts){
   // 3D1: configurable clock skew, with an invariant five-minute ceiling. Exact replays bypass this check.
   const skew=Math.min(5,await readConfig(ctx.db,'finance.future_skew_minutes'));
-  if(Date.parse(v.paid_at)>ctx.now.getTime()+skew*60*1000)return invalid('paid_at must not be more than '+skew+' minutes in the future','field_invalid_format','date');
+  if(Date.parse(v.paid_at)>ctx.now.getTime()+skew*60*1000)return invalid('paid_at must not be more than '+skew+' minutes in the future','paid_at_future','date');
   const live=await ctx.db.prepare(LIVE_FAMILY_SQL).bind(v.family_id).first();
   if(!live)return conflict('family unavailable','invalid_state');
   const rows=await invoiceRows(ctx.db,v.allocations.map(a=>a.invoice_id)),byId=new Map(rows.map(r=>[r.id,r]));

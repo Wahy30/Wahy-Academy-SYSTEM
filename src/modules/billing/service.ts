@@ -53,8 +53,9 @@ export async function checkPayment(ctx:Ctx,v:PaymentFacts){
     // Uniform error: sales cannot use this route to read another family's invoice details or balance.
     if(!i||i.family_id!==v.family_id||i.currency!==v.currency||!Number.isSafeInteger(i.total)||!Number.isSafeInteger(i.allocated)||i.allocated<0
       ||!((i.status==='open'&&i.allocated===0)||(i.status==='partial'&&i.allocated>0)))return conflict('invoice cannot accept allocation','invalid_state');
-    // QA المرحلة 2 (5 ديسمبر): التخصيص الأكبر من المتبقي ليه رسالته الخاصة، مش رسالة الحالة العامة.
-    if(a.amount>i.total-i.allocated)return conflict('allocation exceeds invoice remaining','insufficient_balance');
+    // QA المرحلة 2 (5 ديسمبر): التخصيص الأكبر من المتبقي بياخد سبب الرصيد (والرسالة العربية بتقول إن الرصيد مش كافي)،
+    // مع الحفاظ على نفس كود الخطأ ونفس نص الرسالة عشان مفيش عميل أو اختبار يتكسر.
+    if(a.amount>i.total-i.allocated)return conflict('invoice cannot accept allocation','insufficient_balance');
     // رقم الفاتورة المقروء بيتبعت بس لما يكون مخزّن (كل الفواتير الصادرة عندها رقم من 0137/0139)؛ الغياب = «غير متاح» في الشاشة.
     return {invoice_id:a.invoice_id,amount:a.amount,status:a.amount===i.total-i.allocated?'paid':'partial',...(i.reference?{invoice_reference:i.reference}:{})};
   });

@@ -23,7 +23,7 @@ async function draft(invoiceDate?: string, now = jan) {
   await run("INSERT INTO children(id,family_id,name,created_at,updated_at) VALUES(?1,?2,'Fake date child',?3,?3)", child, family, at);
   await run("INSERT INTO subscriptions(id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,start_date,schedule_tz,created_at,updated_at) VALUES(?1,?2,?3,?4,'pkg_m30_w2',1000,'USD','2026-01-01','Africa/Cairo',?5,?5)", sub, child, family, teacher, at);
   const body: Record<string, unknown> = {
-    family_id: family, period_start: '2026-01-01', period_end: '2026-02-01', due_date: dueAfter(invoiceDate ?? cairoToday(now)), currency: 'USD',
+    family_id: family, period_start: '2026-01-01', period_end: '2026-02-01', invoice_date: '2026-01-01', due_date: dueAfter(invoiceDate ?? cairoToday(now)), currency: 'USD',
     discount: { mode: 'amount', value: 0 },
     lines: [{ subscription_id: sub, currency: 'USD', amount: 1000, discount: { mode: 'amount', value: 0 } }],
   };

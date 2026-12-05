@@ -51,7 +51,9 @@ export function normalizeDraft(input:unknown,cap:number,today:string=cairoToday(
   const keys=['family_id','period_start','period_end','due_date','currency','discount','lines'],
     v=fields(input,present(input,'invoice_date')?[...keys,'invoice_date']:keys),family_id=sourceId(v.family_id),period_start=date(v.period_start),period_end=date(v.period_end),due_date=date(v.due_date),
     // تاريخ الفاتورة = تاريخ القيد (قرار 5 ديسمبر). افتراضيًا النهاردة بتوقيت القاهرة، وقابل للتعديل.
-    invoice_date=v.invoice_date===undefined?today:date(v.invoice_date);
+    // لو المستدعي مكتبش تاريخ إصدار: الافتراضي = النهاردة، وبحد أقصى تاريخ الاستحقاق — عشان مسودة قديمة
+    // استحقاقها فات متبقاش «تاريخ إصدار مستقبلي»، والقاعدة (الاستحقاق بين الإصدار وسنة) تفضل محفوظة.
+    invoice_date=v.invoice_date===undefined?(due_date<today?due_date:today):date(v.invoice_date);
   if(period_end<=period_start||!CURRENCIES.includes(v.currency as Currency)||!Array.isArray(v.lines)||v.lines.length<1||v.lines.length>20)return invalid('invalid invoice draft','field_invalid_format');
   // قرار 5 ديسمبر: تاريخ الإصدار ممنوع في المستقبل، والاستحقاق من تاريخ الفاتورة لسنة بعده (مسودات وصادرة — نفس الحارس).
   if(invoice_date>today)return invalid('تاريخ الفاتورة مينفعش يكون في المستقبل.','field_invalid_format');

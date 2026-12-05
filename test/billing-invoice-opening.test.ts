@@ -34,7 +34,7 @@ async function fixture(postedAt: string) {
   await run("INSERT INTO subscriptions(id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,start_date,schedule_tz,created_at,updated_at) VALUES(?1,?2,?3,?4,'pkg_m30_w2',900,'USD','2026-01-01','Africa/Cairo',?5,?5)", s, c, f, t, at);
   // تاريخ الترحيل بييجي من ساعة السياق (قيد الإصدار بيوم الإصدار)، فبنبني الفاتورة بساعة التاريخ المطلوب.
   const when = new Date(postedAt + 'T12:00:00.000Z');
-  const d = await createInvoiceDraft(ctxAt(admin, when), { family_id: f, period_start: '2026-01-01', period_end: '2026-02-01', due_date: '2026-01-05', currency: 'USD', discount: { mode: 'amount', value: 0 }, lines: [{ subscription_id: s, currency: 'USD', amount: 900, discount: { mode: 'amount', value: 0 } }] } as never);
+  const d = await createInvoiceDraft(ctxAt(admin, when), { family_id: f, period_start: '2026-01-01', period_end: '2026-02-01', due_date: postedAt, invoice_date: postedAt, currency: 'USD', discount: { mode: 'amount', value: 0 }, lines: [{ subscription_id: s, currency: 'USD', amount: 900, discount: { mode: 'amount', value: 0 } }] } as never);
   const inv = await confirmInvoiceDraft(ctxAt(admin, when), { draft_id: d.draft_id });
   return { family_id: f, invoice_id: inv.invoice_id };
 }

@@ -28,7 +28,7 @@ async function fixture(currency:'USD'|'EGP'='USD'){
   await run("INSERT INTO teachers(id,name,gender,max_weekly_minutes,created_at,updated_at) VALUES(?1,'Fake T','male',600,?2,?2)",t,at);
   await run("INSERT INTO children(id,family_id,name,created_at,updated_at) VALUES(?1,?2,'Fake Child',?3,?3)",c,f,at);
   await run("INSERT INTO subscriptions(id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,start_date,schedule_tz,created_at,updated_at) VALUES(?1,?2,?3,?4,'pkg_m30_w2',1000,?5,'2026-01-01','Africa/Cairo',?6,?6)",s,c,f,t,currency,at);
-  const b={family_id:f,period_start:'2026-01-01',period_end:'2026-02-01',due_date:'2026-01-05',currency,discount:{mode:'amount',value:100},lines:[{subscription_id:s,currency,amount:1000,discount:{mode:'amount',value:0}}]};
+  const b={family_id:f,period_start:'2026-01-01',period_end:'2026-02-01',due_date:'2026-11-15',invoice_date:'2026-11-15',currency,discount:{mode:'amount',value:100},lines:[{subscription_id:s,currency,amount:1000,discount:{mode:'amount',value:0}}]};
   const d=await createInvoiceDraft(ctx(),b as never),inv=await confirmInvoiceDraft(ctx(),{draft_id:d.draft_id});
   return {family_id:f,invoice_id:inv.invoice_id};
 }

@@ -40,7 +40,7 @@ async function family(phone = '+12125550180') {
   await run("INSERT INTO teachers(id,name,gender,max_weekly_minutes,created_at,updated_at) VALUES(?1,'Fake Teacher','male',600,?2,?2)", t, at);
   await run("INSERT INTO children(id,family_id,name,created_at,updated_at) VALUES(?1,?2,'Fake Child',?3,?3)", child, f, at);
   await run("INSERT INTO subscriptions(id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,start_date,schedule_tz,created_at,updated_at) VALUES(?1,?2,?3,?4,'pkg_m30_w2',1000,'USD','2026-01-01','Africa/Cairo',?5,?5)", sub, child, f, t, at);
-  return { f, body: { family_id: f, period_start: '2026-01-01', period_end: '2026-02-01', due_date: '2026-01-05', currency: 'USD', discount: { mode: 'bps', value: 500 }, lines: [{ subscription_id: sub, currency: 'USD', amount: 1001, discount: { mode: 'amount', value: 100 } }] } };
+  return { f, body: { family_id: f, period_start: '2026-01-01', period_end: '2026-02-01', invoice_date: '2026-01-01', due_date: '2026-01-05', currency: 'USD', discount: { mode: 'bps', value: 500 }, lines: [{ subscription_id: sub, currency: 'USD', amount: 1001, discount: { mode: 'amount', value: 100 } }] } };
 }
 /** فاتورة صادرة فعلًا (مسودة + تأكيد) بتاريخ استحقاق محدد. */
 async function invoice(due: string, phone?: string) {

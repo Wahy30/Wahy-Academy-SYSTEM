@@ -16,6 +16,14 @@ describe('ledger report and period routes', () => {
     for (const p of READS.filter((x) => !x.includes('/journals/'))) expect((await req('GET', p, 'admin')).status, p).toBe(200);
     expect((await req('POST', '/billing/ledger/periods/2026-01/lock', 'admin', { action: 'close', expected_version: 0, expected_locked: false })).status).toBe(403);
   });
+  it('المحاسب يفتح قايمة إقفال الفترة وميقفلش (قرار 5 ديسمبر: بيجهّز، المالك بيقفل)', async () => {
+    await run("INSERT OR REPLACE INTO users(id,name,username,password_hash,role,role_key,active,created_at,updated_at) VALUES('u_accountant','Fake accountant','u_accountant','x','coordinator','accountant',1,'2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z')");
+    const cl = await req('GET', '/billing/ledger/periods/2026-01/checklist', 'accountant');
+    expect(cl.status).toBe(200);
+    const lock = await req('POST', '/billing/ledger/periods/2026-01/lock', 'accountant', { action: 'close', expected_version: 0, expected_locked: false });
+    expect(lock.status).toBe(403);
+    expect((await req('GET', '/billing/ledger/periods/2026-01/checklist', 'owner')).status).toBe(200);
+  });
   it('rejects bad kind, extra query fields, bad limit and bad cursor', async () => {
     const base = 'currency=USD&period_end=2026-12-31&period_start=2026-01-01';
     expect((await req('GET', `/billing/ledger/reports?kind=nope&${base}`, 'owner')).status).toBe(400);

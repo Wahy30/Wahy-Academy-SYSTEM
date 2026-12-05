@@ -10,6 +10,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Me } from '../api';
 import { ROLE_GRANTS } from '../../contracts/permissions';
 import { Chatter } from '../../modules/chatter/ui/Chatter';
+import { ChatterAside } from '../../modules/chatter/ui/ChatterAside';
 
 const me = (): Me => ({ user: { id: 'fictional-owner', name: 'اسم تجريبي', username: 'fake', role: 'owner', totp_enabled: true, mfa_required: false }, permissions: Object.keys(ROLE_GRANTS.owner) });
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
@@ -117,4 +118,59 @@ it('زر حذف بيبعت DELETE وبيشيل الصف من الخط الزمن
   expect(call.url).toBe('/api/chatter/invoice/inv-1/m1');
   expect(host.textContent).not.toContain('تعليق قديم على الفاتورة');
   expect(host.textContent).toContain('التعليق اتشال من السجل.');
+});
+
+function fakeViewport(initial: boolean) {
+  let matches = initial;
+  const listeners = new Set<() => void>();
+  vi.stubGlobal('matchMedia', () => ({ get matches() { return matches; }, addEventListener: (_: string, fn: () => void) => listeners.add(fn), removeEventListener: (_: string, fn: () => void) => listeners.delete(fn) }));
+  return async (value: boolean) => { await act(async () => { matches = value; listeners.forEach(fn => fn()); }); };
+}
+it('ChatterAside keeps the same composer, kind and DOM across width changes and manual collapse', async () => {
+  const resize = fakeViewport(false);
+  await render(<ChatterAside me={me()} entityType="family" entityId="f1" />);
+  expect(calls).toHaveLength(0);
+  await click(host.querySelector('.record-aside-toggle')!);
+  await click(btnByText('ملاحظة داخلية')); await type('مسودة غير محفوظة');
+  const area = host.querySelector('textarea'), list = host.querySelector('.chatter-list');
+  if (list) list.scrollTop = 20;
+  const count = calls.length;
+  await resize(true); await resize(false);
+  expect(host.querySelector('.record-aside-toggle')?.getAttribute('aria-expanded')).toBe('false');
+  await click(host.querySelector('.record-aside-toggle')!);
+  expect(host.querySelector('textarea')).toBe(area); expect(area?.value).toBe('مسودة غير محفوظة');
+  expect(btnByText('ملاحظة داخلية').getAttribute('aria-pressed')).toBe('true');
+  expect(host.querySelector('.chatter-list')).toBe(list); if (list) expect(list.scrollTop).toBe(20);
+  expect(calls).toHaveLength(count);
+  await click(host.querySelector('.record-aside-toggle')!); await click(host.querySelector('.record-aside-toggle')!);
+  expect(host.querySelector('textarea')).toBe(area); expect(calls).toHaveLength(count);
+});
+it('permission changes can mount/unmount the aside without hook-order failures or unauthorized reads', async () => {
+  fakeViewport(true);
+  const denied = { ...me(), permissions: [] };
+  await render(<ChatterAside me={denied} entityType="family" entityId="f1" />);
+  expect(host.querySelector('aside')).toBeNull(); expect(calls).toHaveLength(0);
+  await render(<ChatterAside me={me()} entityType="family" entityId="f1" />);
+  expect(calls).toHaveLength(1); await type('سر خاص بالسجل');
+  await render(<ChatterAside me={denied} entityType="family" entityId="f1" />);
+  expect(host.querySelector('aside')).toBeNull(); expect(calls).toHaveLength(1);
+  await render(<ChatterAside me={me()} entityType="family" entityId="f1" />);
+  expect(host.querySelector('textarea')?.value).toBe('');
+});
+it('record change resets composer and ignores a late GET for the previous record', async () => {
+  const pending: ((response: Response) => void)[] = [];
+  vi.stubGlobal('fetch', vi.fn((_: string, _init?: RequestInit) => new Promise<Response>(resolve => pending.push(resolve))));
+  await render(<Chatter me={me()} entityType="invoice" entityId="old" />);
+  await type('مسودة قديمة'); await click(btnByText('ملاحظة داخلية'));
+  await render(<Chatter me={me()} entityType="invoice" entityId="new" />);
+  expect(host.querySelector('textarea')?.value).toBe(''); expect(btnByText('تعليق عام').getAttribute('aria-pressed')).toBe('true');
+  expect(pending).toHaveLength(2);
+  await act(async () => pending[1]!(json({rows:[],next:null})));
+  await act(async () => pending[0]!(json({rows:[{id:'old',kind:'message',body:'بيانات السجل القديم',author:'user:u1',author_name:'قديم',created_at:'2026-12-04T09:00:00.000Z',meta:null}],next:null})));
+  expect(host.textContent).not.toContain('بيانات السجل القديم');
+});
+it('StrictMode effect replay does not discard the live response', async () => {
+  const { StrictMode } = await import('react');
+  await render(<StrictMode><Chatter me={me()} entityType="invoice" entityId="i1" /></StrictMode>);
+  expect(host.textContent).toContain('تعليق قديم على الفاتورة');
 });

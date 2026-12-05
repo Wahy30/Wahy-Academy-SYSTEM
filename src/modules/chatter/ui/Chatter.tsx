@@ -1,7 +1,7 @@
 // الشاتر الموحد (طلب أحمد 3 ديسمبر 2026، تصميم أودو): عمود واحد فيه سجل التغييرات + الملاحظات،
 // ومعه composer بيتكلم في نفس المسار (/api/chatter/:entityType/:entityId). التعليق العام (message)
 // والملاحظة الداخلية (note) نفس الجدول وفرقهم `kind` زي mail.mt_comment / mail.mt_note في أودو.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { formatInstant } from '../../../web/format';
 
@@ -16,25 +16,29 @@ export type ChatterExtra = { id: string; at: string; text: string; note: boolean
 const KIND_LABEL: Record<ChatterRow['kind'], string | null> = { message: null, note: 'ملاحظة داخلية', system: 'تغيير في النظام' };
 const RTL = { dir: 'rtl' as const };
 
-export function Chatter({ me, entityType, entityId, extra, title = 'سجل التغييرات والملاحظات', emptyHint = 'مفيش تعليقات أو ملاحظات لسه.' }: {
-  me: Me; entityType: string; entityId: string; extra?: ChatterExtra[]; title?: string; emptyHint?: string;
-}) {
+type ChatterProps = { me: Me; entityType: string; entityId: string; extra?: ChatterExtra[]; title?: string; emptyHint?: string };
+
+export function Chatter(props: ChatterProps) {
+  // Same record stays mounted across layout changes; switching actor/record starts fresh.
+  return <RecordChatter key={JSON.stringify([props.me.user.id,props.entityType,props.entityId])} {...props} />;
+}
+function RecordChatter({ me, entityType, entityId, extra, title = 'سجل التغييرات والملاحظات', emptyHint = 'مفيش تعليقات أو ملاحظات لسه.' }: ChatterProps) {
   const [rows, setRows] = useState<ChatterRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [kind, setKind] = useState<'message' | 'note'>('message');
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
-  const live = useRef(true);
-  useEffect(() => () => { live.current = false; }, []);
-
-  const load = useCallback(() => {
-    setError(null);
-    api<{ rows: ChatterRow[]; next: string | null }>('GET', '/chatter/' + entityType + '/' + entityId)
-      .then(r => { if (live.current) setRows(r.rows ?? []); })
-      .catch((e: unknown) => { if (live.current) { setRows([]); setError(errorText(e)); } });
+  const live = useRef(false);
+  useEffect(() => {
+    live.current = true;
+    const controller = new AbortController();
+    setRows(null); setError(null);
+    api<{ rows: ChatterRow[]; next: string | null }>('GET', '/chatter/' + entityType + '/' + entityId, undefined, controller.signal)
+      .then(r => { if (live.current && !controller.signal.aborted) setRows(r.rows ?? []); })
+      .catch((e: unknown) => { if (live.current && !controller.signal.aborted) { setRows([]); setError(errorText(e)); } });
+    return () => { live.current = false; controller.abort(); };
   }, [entityType, entityId]);
-  useEffect(() => { setRows(null); load(); }, [load]);
 
   const send = async () => {
     const body = text.trim();
@@ -42,10 +46,11 @@ export function Chatter({ me, entityType, entityId, extra, title = 'سجل ال�
     setBusy(true); setFlash(null);
     try {
       const r = await api<ChatterRow>('POST', '/chatter/' + entityType + '/' + entityId, { kind, body });
+      if (!live.current) return;
       setRows(prev => [{ ...r, author_name: r.author_name ?? me.user.name }, ...(prev ?? [])]);
       setText('');
       setFlash(kind === 'note' ? 'الملاحظة اتضافت.' : 'التعليق اتحفظ.');
-    } catch (e) { setFlash(errorText(e)); } finally { setBusy(false); }
+    } catch (e) { if (live.current) setFlash(errorText(e)); } finally { if (live.current) setBusy(false); }
   };
 
   // الخط الزمني: صفوف الشاتر + البنود الجاهزة من بره. لو فيه بنود من بره، صفوف النظام بتتخطى
@@ -56,9 +61,10 @@ export function Chatter({ me, entityType, entityId, extra, title = 'سجل ال�
     setBusy(true); setFlash(null);
     try {
       await api('DELETE', '/chatter/' + entityType + '/' + entityId + '/' + id);
+      if (!live.current) return;
       setRows(prev => (prev ?? []).filter(r => r.id !== id));
       setFlash('التعليق اتشال من السجل.');
-    } catch (e) { setFlash(errorText(e)); } finally { setBusy(false); }
+    } catch (e) { if (live.current) setFlash(errorText(e)); } finally { if (live.current) setBusy(false); }
   };
   const hasExtra = !!extra?.length;
   const timeline = [

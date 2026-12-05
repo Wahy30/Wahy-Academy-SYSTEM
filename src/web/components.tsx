@@ -31,8 +31,14 @@ export function ErrorState({ message, retry }: { message: string; retry?: () => 
     setClosed(false);
     const el = ref.current;
     if (!el) return;
-    if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    el.focus({ preventScroll: true });
+    // التنبيه لازم يبقى في الشاشة بعد أي خطأ (QA الموبايل 5 ديسمبر). السكرول بيتم بعد ما الصفحة ترسم،
+    // والتركيز بيتاخد بس لو مفيش حاجة تانية متحددة: تحقق الحقول بيحدد الخانة الناقصة، فمنسحبهاش منه.
+    const timer = setTimeout(() => {
+      if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      const active = document.activeElement;
+      if (!active || active === document.body || active === el) el.focus({ preventScroll: true });
+    }, 0);
+    return () => clearTimeout(timer);
   }, [message]);
   if (closed) return null;
   return <div className="screen-error" role="alert" tabIndex={-1} ref={ref}>

@@ -63,7 +63,8 @@ function PackageGroup({ me, minutes, packages, rows, busy, onToggle, onConfirm, 
 /** طلب أحمد 5 ديسمبر: باقة جديدة بشكل جديد (مدة الحصة + عدد الحصص). شكل الباقة القائمة مقفول، فالتغيير = باقة جديدة. */
 function AddPackage({ me, busy, onSave }: { me: Me; busy: boolean; onSave: (body: { lesson_minutes: number; lessons_per_week: number }) => void }) {
   const [minutes, setMinutes] = useState(30), [lessons, setLessons] = useState(2);
-  if (!canTogglePackages(me)) return null;
+  // قاعدة أحمد 5 ديسمبر: إجراء مش من دور الحساب ما يختفيش في صمت — يظهر سطر واحد بيقول لمين.
+  if (!canTogglePackages(me)) return <p className="hint">إنشاء باقة جديدة متاح للمالك بس.</p>;
   return <form noValidate className="billing-form billing-panel" onSubmit={(e) => { e.preventDefault(); onSave({ lesson_minutes: minutes, lessons_per_week: lessons }); }}>
     <fieldset disabled={busy}><legend>باقة جديدة</legend>
       <div className="billing-fields">

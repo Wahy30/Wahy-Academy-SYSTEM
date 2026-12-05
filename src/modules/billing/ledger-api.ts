@@ -8,6 +8,7 @@ import { readInvoiceLedger } from './invoice-page';
 import { readPeriodState, changePeriodLock } from './ledger-periods';
 import { readPeriodCloseChecklist } from './ledger-close-checklist';
 import { readAgingReport } from './aging';
+import { decideApproval, listApprovals } from './finance-approvals';
 import { invalid, readJson } from './validation';
 import { readJson as readGeneralJson } from '../../shared/body';
 
@@ -132,3 +133,18 @@ import { previewCsv, applyCsvRow } from './ledger-csv-import';
 export const ledgerCsvPreviewRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await previewCsv(ctx, body(await readJson(c.req.raw)))); };
 export const ledgerCsvApplyRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await applyCsvRow(ctx, body(await readJson(c.req.raw)))); };
 // ── QA-I28: post the missing journal for a payment/refund/invoice (owner only, reason required, audited). ──
+/** GET /billing/approvals — سجل طلبات الموافقة وقراراتها (قرار 3 و4، قراءة للمالك والمحاسب والإدارة). */
+export const approvalsListRoute: RouteHandler = async (c) => {
+  const ctx = await financeReadCtx(c, 'IR'), q = noQuery(c, ['limit']);
+  return c.json(await listApprovals(ctx, page(q, 50)));
+};
+/** POST /billing/approvals/:id/decide — قرار موافقة بسبب مكتوب (الإدارة تحت الحد، والمالك فوقه). */
+export const approvalDecideRoute: RouteHandler = async (c) => {
+  const ctx = await financeCtx(c, 'IR');
+  const id = pathId(c);
+  const input = body(await readGeneralJson(c.req.raw));
+  if (typeof input.decision !== 'string') return invalid('decision required');
+  const result = await decideApproval(ctx, { request_id: id, decision: input.decision as 'approved' | 'rejected', reason_code: input.reason_code as string | null | undefined, reason_text: input.reason_text as string | null | undefined });
+  await ctx.tx.commit();
+  return c.json(result);
+};

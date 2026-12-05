@@ -51,7 +51,7 @@ it('الفعل المصرّح به غير المؤهل يظهر معطّل بس�
 });
 
 it('مسودة: شارة «مسودة»، مفيش سداد ولا أزرار فلوس، وأزرار المسودة ظاهرة', { timeout: 20000 }, async () => {
-  await open({ draft: { id: 'D1', family_id: FAM, reference: null, period_start: '2026-11-01', period_end: '2026-12-01', due_date: '2026-11-05', currency: 'USD', subtotal: 1000, discount_total: 0, total: 1000, status: 'draft', family_name: 'أسرة محمد', lines: [], returned: false },
+  await open({ draft: { id: '01M8ZKTKX8X225JVQSEYE2SSG0', family_id: FAM, reference: null, period_start: '2026-11-01', period_end: '2026-12-01', due_date: '2026-11-05', currency: 'USD', subtotal: 1000, discount_total: 0, total: 1000, status: 'draft', family_name: 'أسرة محمد', lines: [], returned: false },
     actions: { edit_draft: { visible: true, allowed: true }, confirm_draft: { visible: true, allowed: true }, cancel_draft: { visible: true, allowed: true }, note: { visible: false } },
     balances: null, payments: null, credit_notes: null, chatter: [], notes: [] });
   expect(host.textContent).toContain('مسودة');
@@ -59,6 +59,26 @@ it('مسودة: شارة «مسودة»، مفيش سداد ولا أزرار ف
   expect(button('إصدار الفاتورة')?.disabled).toBe(false);
   expect(button('تسجيل دفعة')).toBeUndefined();
   expect(host.textContent).toContain('دي مسودة ولسه ما اتصدرتش.');
+});
+
+// R1 (QA 5 ديسمبر): الإصدار من زرار «إصدار الفاتورة» جوه صفحة المسودة لازم ينقل لصفحة الفاتورة الجديدة.
+it('إصدار المسودة من صفحة المسودة ينقل لمعرّف الفاتورة الجديدة مش مسار المسودة', { timeout: 20000 }, async () => {
+  const NEW_ID = '01M91SVDN3KPDRCYMNC28K7BH0';
+  const issuedIds: string[] = [];
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    const u = String(url);
+    if (u.includes('/confirm') && init?.method === 'POST') return new Response(JSON.stringify({ invoice_id: NEW_ID }), { status: 200, headers: { 'content-type': 'application/json' } });
+    return new Response(JSON.stringify({ draft: { id: '01M8ZKTKX8X225JVQSEYE2SSG0', family_id: FAM, reference: null, period_start: '2026-11-01', period_end: '2026-12-01', due_date: '2026-11-05', currency: 'USD', subtotal: 1000, discount_total: 0, total: 1000, status: 'draft', family_name: 'أسرة محمد', lines: [], returned: false }, actions: { confirm_draft: { visible: true, allowed: true }, cancel_draft: { visible: true, allowed: true }, note: { visible: false } }, balances: null, payments: null, credit_notes: null, chatter: [], notes: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
+  }));
+  const { InvoicePageScreen } = await import('../../modules/billing/ui/invoice/InvoicePageScreen');
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  await act(async () => root.render(<InvoicePageScreen me={{ user: { id: 'u_owner', name: 'المالك', username: 'o', role: 'owner', totp_enabled: true, mfa_required: true }, permissions: ['billing.read', 'billing.voidInvoice', 'billing.recordPayment', 'billing.notes', 'billing.readLedger'] } as never} id="01M8ZKTKX8X225JVQSEYE2SSG0" onClose={() => {}} onIssued={(id) => issuedIds.push(id)} />));
+  await act(async () => { for (let i = 0; i < 6; i += 1) await Promise.resolve(); });
+  const confirmBtn = button('إصدار الفاتورة');
+  expect(confirmBtn, host.textContent?.slice(0, 200)).toBeDefined();
+  await act(async () => { confirmBtn!.click(); for (let i = 0; i < 6; i += 1) await Promise.resolve(); });
+  expect(issuedIds).toEqual([NEW_ID]);
 });
 
 it('المعالجات جوه الصفحة: استخدام رصيد الأسرة وإضافة إشعار دائن والقيود', { timeout: 20000 }, async () => {
@@ -130,7 +150,7 @@ it('فاتورة صادرة بأرصدة: القسم ظاهر بالمبلغ و�
 });
 
 it('مسودة بأرصدة: نفس القسم ظاهر', { timeout: 20000 }, async () => {
-  await open({ draft: { id: 'D1', family_id: FAM, reference: null, period_start: '2026-11-01', period_end: '2026-12-01', due_date: '2026-11-05', currency: 'USD', subtotal: 1000, discount_total: 0, total: 1000, family_name: 'أسرة محمد', lines: [] },
+  await open({ draft: { id: '01M8ZKTKX8X225JVQSEYE2SSG0', family_id: FAM, reference: null, period_start: '2026-11-01', period_end: '2026-12-01', due_date: '2026-11-05', currency: 'USD', subtotal: 1000, discount_total: 0, total: 1000, family_name: 'أسرة محمد', lines: [] },
     actions: { edit_draft: { visible: true, allowed: true }, confirm_draft: { visible: true, allowed: true }, cancel_draft: { visible: true, allowed: true }, apply_credit: { visible: true, allowed: true } },
     balances: { currency: 'USD', balance: 30000, reserved: 0, available: 30000, max_apply: 30000, lots: [lot()] }, payments: null, credit_notes: null, chatter: [], notes: [] });
   expect(host.querySelector('section.invoice-credit-lots')).toBeTruthy();

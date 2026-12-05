@@ -33,7 +33,7 @@ const noteAuthor = (c: { created_by_name?: string | null; created_by?: string })
 const DRAFT_LABELS: Record<string, string> = { draft: 'مسودة', returned: 'رجعت لمسودة', confirmed: 'صادرة', cancelled: 'ملغي', voided: 'ملغي', superseded: 'مستبدلة' };
 const note = (v: number | null | undefined, currency: 'USD' | 'EGP') => (typeof v === 'number' ? <Money amount={v} currency={currency} /> : <UnavailableInline />);
 
-export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPayment }: { me: Me; id: string; onClose: () => void; onEditDraft?: (familyId: string, draftId: string) => void; onRecordPayment?: (invoice: { id: string; family_id: string; family_name?: string | null; currency: 'USD' | 'EGP' }) => void }) {
+export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPayment, onIssued }: { me: Me; id: string; onClose: () => void; onEditDraft?: (familyId: string, draftId: string) => void; onIssued?: (invoiceId: string) => void; onRecordPayment?: (invoice: { id: string; family_id: string; family_name?: string | null; currency: 'USD' | 'EGP' }) => void }) {
   const [data, setData] = useState<PageData | null>(null), [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false), [flash, setFlash] = useState<string | null>(null), [reload, setReload] = useState(0);
   const saved = useRef(false);
   const [tab, setTab] = useState<'payments' | 'credit_notes' | 'ledger'>('payments'), [noteText, setNoteText] = useState(''), [preview, setPreview] = useState(false), [returnOpen, setReturnOpen] = useState(false), [reason, setReason] = useState('');
@@ -51,9 +51,11 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
     (async () => { try { setLedger(await api('GET', '/billing/invoices/' + id + '/ledger', undefined, ac.signal)); } catch { if (!ac.signal.aborted) setLedgerError(true); } })();
     return () => ac.abort();
   }, [tab, id, ledger]);
+  // R1 (QA 5 ديسمبر): الإصدار من صفحة المسودة لازم ينقل لصفحة الفاتورة الجديدة — مفيش إعادة تحميل لمسار المسودة بعد كده.
+  const leaving = useRef(false);
   const act = async (fn: () => Promise<unknown>, ok: string) => {
     if (busy) return; setBusy(true); setFlash('جارٍ التنفيذ…');
-    try { await fn(); saved.current = true; setFlash(ok); setReload(n => n + 1); }
+    try { await fn(); saved.current = true; setFlash(ok); if (!leaving.current) setReload(n => n + 1); }
     catch (e) { setFlash(errorText(e)); }
     finally { setBusy(false); }
   };
@@ -78,7 +80,12 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
     <p className="hint">الحسابات ← الفواتير ← {ref0 ? <bdi dir="ltr">{ref0}</bdi> : 'غير متاح'}</p>
       {data && doc && <div className="invoice-actionbar">
         {isDraft && onEditDraft && doc && btn('edit_draft', 'تعديل المسودة', () => onEditDraft(doc.family_id, (data as { draft: DraftDoc }).draft.id), 'primary-action')}
-        {isDraft && btn('confirm_draft', 'إصدار الفاتورة', () => void act(() => api('POST', '/billing/invoice-drafts/' + (data as { draft: DraftDoc }).draft.id + '/confirm', {}), 'الفاتورة اتصدرت.'), 'primary-action')}
+        {isDraft && btn('confirm_draft', 'إصدار الفاتورة', () => void act(async () => {
+          const r = await api<{ invoice_id?: unknown }>('POST', '/billing/invoice-drafts/' + (data as { draft: DraftDoc }).draft.id + '/confirm', {});
+          const newId = typeof r?.invoice_id === 'string' ? r.invoice_id : null;
+          if (newId && validId(newId) && onIssued) { leaving.current = true; onIssued(newId); }
+          return r;
+        }, 'الفاتورة اتصدرت.'), 'primary-action')}
         {isDraft && btn('cancel_draft', 'إلغاء المسودة', () => void act(() => api('POST', '/billing/invoice-drafts/' + (data as { draft: DraftDoc }).draft.id + '/cancel', { reason_code: 'correction' }), 'المسودة اتلغت.'))}
         {!isDraft && onRecordPayment && btn('record_payment', 'تسجيل دفعة', () => onRecordPayment({ id, family_id: doc.family_id, family_name: family, currency }))}
         {!isDraft && btn('credit_note', 'إضافة إشعار دائن', () => { setCnOpen(true); void api<{ creditable: number; reasons: string[] | null }>('GET', '/billing/invoices/' + id + '/credit').then(d => { setCnData({ creditable: d.creditable, reasons: d.reasons }); setCnReason(d.reasons?.[0] ?? ''); }).catch(() => setCnData(null)); })}

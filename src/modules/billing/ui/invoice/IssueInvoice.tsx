@@ -61,8 +61,7 @@ function FamilyScreen({me,id,draftId,policy:p,back,onIssued}:{me:Me;id:string;dr
     const draft=d.resource.data;
     if(draft.family_id!==id)return <section className="invoice-state" role="alert"><h4>المسودة دي مش للأسرة دي</h4><p>الرابط ده بتاع مسودة لأسرة تانية. الإصدار موقوف. افتح المسودة من قائمة الفواتير.</p><button type="button" className="invoice-secondary" onClick={back}>اختيار أسرة أخرى</button></section>; // Gemini 16/ChatGPT 11: من غير المطابقة دي جهاز تاني كان ممكن يفتح شاشة إصدار على مسودة غلط
     if(draft.status!=='draft')return <section className="invoice-state" role="alert"><h4>المسودة ما بقتش متاحة</h4><p>المسودة دي اتقفلت أو اتأكدت من مكان آخر. ممنوع تعديلها من هنا.</p><button type="button" className="invoice-secondary" onClick={back}>اختيار أسرة أخرى</button></section>;
-    const note=draft.recomputed_mismatch?<div className="billing-notice" role="status">قيم المسودة المحفوظة مختلفة عن إعادة الحساب الحالية — مثل مبلغ بند اتغيّر بعد الحفظ، أو تاريخ استحقاق قبل بداية الفترة. الشاشة فتحت بقيم المسودة زي ما اتحفظت في النظام؛ راجعها قبل التأكيد.</div>:null;
-    return <>{note}<Editor me={me} data={r.resource.data} policy={p} back={back} fromDraft={draft} onIssued={onIssued}/></>;
+    return <Editor me={me} data={r.resource.data} policy={p} back={back} fromDraft={draft} onIssued={onIssued}/>;
   }
   return <Editor me={me} data={r.resource.data} policy={p} back={back} onIssued={onIssued}/>;
 }

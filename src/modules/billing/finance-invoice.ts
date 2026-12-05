@@ -7,6 +7,7 @@ import type { Role } from '../../contracts/types';
 import type { Ctx } from './service';
 import { LIVE_FAMILY_SQL } from './queries';
 import { conflict, sha256 } from './validation';
+import { cairoToday } from '../../shared/time';
 import { correctionKey } from './correction-common';
 import { ledgerAuth, guardActor } from './ledger-common';
 import { draftRow, draftLines, discountPolicy, enforceCap, normalizeDraft, stageDraft, commitDraft, reviseInvoiceDraft, cancelInvoiceDraft, type DraftFacts, type DraftRow } from './invoice-drafts';
@@ -58,9 +59,9 @@ async function replay(ctx: Ctx, key: string, hash: string) {
 export async function createDraftIdempotent(ctx: Ctx, input: unknown) {
   const { idempotency_key, ...draft } = body(input), key = await correctionKey('invoice_draft', idempotency_key);
   // Fingerprint independent of the live cap so a replay after a cap change still resolves to the original acknowledgement.
-  const hash = await fingerprint(normalizeDraft(draft, 10000));
+  const hash = await fingerprint(normalizeDraft(draft, 10000, cairoToday(ctx.now)));
   const old = await replay(ctx, key, hash); if (old) return old;
-  const actor = await ledgerAuth(ctx), policy = await discountPolicy(ctx, actor), facts = normalizeDraft(draft, policy.cap_bps);
+  const actor = await ledgerAuth(ctx), policy = await discountPolicy(ctx, actor), facts = normalizeDraft(draft, policy.cap_bps, cairoToday(ctx.now));
   guardActor(ctx, actor);
   const r = await stageDraft(ctx, facts, policy);
   ctx.tx.run('INSERT INTO invoice_draft_requests(key_hash,draft_id,request_hash,created_by,created_at) VALUES(?1,?2,?3,?4,?5)', [key, r.draft_id, hash, ctx.tx.actor, ctx.now.toISOString()],
@@ -89,7 +90,9 @@ export async function cancelDraft(ctx: Ctx, id: string, input: unknown) {
 export async function confirmDraft(ctx: Ctx, id: string, input: unknown) {
   const v = bindId(body(input), 'draft_id', id, false), d = await liveDraft(ctx, id);
   if (d.status === 'draft') { const policy = await discountPolicy(readShim(ctx), actorArgs(ctx));enforceCap(d.discount_total, d.subtotal, policy.cap_bps);ownerOverrideGuard(ctx, d); }
-  return { invoice_id: (await confirmInvoiceDraft(ctx, v)).invoice_id };
+  // تاريخ القيد = تاريخ الفاتورة، والزحزحة (لو الشهر مقفول) بترجع للواجهة عشان تعرض بانر.
+  const r = await confirmInvoiceDraft(ctx, v);
+  return { invoice_id: r.invoice_id, posting_date: r.posting_date, shifted_from: r.shifted_from };
 }
 
 /**

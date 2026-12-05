@@ -13,7 +13,7 @@ export const HARD_MAX_ALLOCATIONS=50, MAX_BODY_BYTES=PAYMENT_BODY_BYTES, MAX_PAG
 export async function allocationLimit(db:D1Database){return Math.min(HARD_MAX_ALLOCATIONS,await readConfig(db,'finance.max_allocations'));}
 export function checkAllocationLimit(count:number,limit:number){if(count<1||count>Math.min(limit,HARD_MAX_ALLOCATIONS))return invalid('expected 1–'+Math.min(limit,HARD_MAX_ALLOCATIONS)+' allocations','field_invalid_format','allocations');}
 export const invalid=(message:string,reasonCode?:ApiErrorReason,field?:string):never=>{throw new ApiError('validation',message,reasonCode,field);};
-export const conflict=(message='payment conflicts with existing records',reasonCode?:ApiErrorReason):never=>{throw new ApiError('conflict',message,reasonCode);};
+export const conflict=(message='payment conflicts with existing records',reasonCode?:ApiErrorReason,field?:string):never=>{throw new ApiError('conflict',message,reasonCode,field);};
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function object(v:unknown,keys:readonly string[]):Record<string,unknown>{
   if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!keys.includes(k)))return invalid('invalid payment fields','field_unknown');

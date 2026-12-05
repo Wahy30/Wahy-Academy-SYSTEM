@@ -3,9 +3,11 @@ import { clearResourceCache } from './resource-cache';
 import { API_ERROR_CODES, type ApiErrorCode } from '../contracts/api';
 import { reasonText } from './error-text';
 
+// E-3: نص 403 العام بيقول مين يتكلم معاه — ومستخدم كمان في حراسات الواجهة اللي بترفض إجراء.
+export const FORBIDDEN_TEXT = 'حسابك ملوش صلاحية يعمل الإجراء ده. كلّم المالك أو المحاسب المسؤول.';
 const MESSAGES: Record<ApiErrorCode, string> = {
   unauthorized: 'البيانات غلط أو الجلسة انتهت.',
-  forbidden: 'مش مسموحلك بتنفيذ الإجراء ده.',
+  forbidden: FORBIDDEN_TEXT,
   csrf: 'الطلب غير مسموح. حدّث الصفحة.',
   not_found: 'البيانات المطلوبة مش متاحة.',
   validation: 'فيه بيانات ناقصة أو مش صح. راجع الخانات المعلّمة.',

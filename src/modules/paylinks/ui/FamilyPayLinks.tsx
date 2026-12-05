@@ -20,7 +20,7 @@ export function FamilyPayLinks({ me, familyId }: { me: Me; familyId: string }) {
   useEffect(() => { if (!pending) return; const t = setTimeout(reload, 3000); return () => clearTimeout(t); }, [pending, reload, d]);
   // QA: القسم كان بيرجع null وهو بيتحمّل أو لما الطلب يفشل، فكان بيختفي من الكارت من غير أي أثر.
   if (!allowed) return null;
-  if (resource.status === 'error') return <section className="card billing-panel" role="alert"><h3>روابط الدفع</h3><p>مش قادرين نجيب رابطات الدفع دلوقتي: {resource.message}</p><button type="button" className="billing-secondary" onClick={reload}>حاول تاني</button></section>;
+  if (resource.status === 'error') return <section className="card billing-panel" role="alert"><h3>روابط الدفع</h3><p>مش قادرين نجيب روابط الدفع دلوقتي: {resource.message}</p><button type="button" className="billing-secondary" onClick={reload}>حاول تاني</button></section>;
   if (!d) return <section className="card billing-panel" aria-busy="true"><h3>روابط الدفع</h3><p className="hint">بيتحمّل…</p></section>;
   if (!Array.isArray(d.links)) return <section className="card billing-panel" role="alert"><h3>روابط الدفع</h3><p>الرد وصل بشكل مش متوقع، فمش بنعرض بيانات ناقصة.</p><button type="button" className="billing-secondary" onClick={reload}>حاول تاني</button></section>;
   if (!d.enabled && !d.links.length) return <section className="card billing-panel"><h3>روابط الدفع</h3><p className="hint">ربط PayPal مش متظبط في الإعدادات، فمفيش روابط دفع تتفتح.</p></section>;

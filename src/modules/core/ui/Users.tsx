@@ -21,6 +21,9 @@ const EMAIL_ERRORS: Record<string, string> = { 'email required': 'الإيميل
 
 /** رسالة الخادم بتتوجه للخانة المسؤولة عنها، عشان الخطأ يظهر جنبها مش فوق الجدول. */
 function fieldForError(e: unknown, shown: string): 'name' | 'username' | 'email' | 'password' {
+  // E-5: السيرفر بقى يبعت اسم الخانة مع أي سبب (مش field_* بس) — اسم الخانة من السيرفر بيسبق التخمين من النص.
+  const fromServer = e instanceof HttpError ? e.field : undefined;
+  if (fromServer === 'name' || fromServer === 'username' || fromServer === 'email' || fromServer === 'password') return fromServer;
   const raw = [shown, e instanceof HttpError ? String(e.code ?? '') : '', e instanceof HttpError ? (e.businessText ?? '') : ''].join(' ');
   if (/username|اسم المستخدم/i.test(raw)) return 'username';
   if (/email|mail|الإيميل|البريد/i.test(raw)) return 'email';

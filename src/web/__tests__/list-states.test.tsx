@@ -89,7 +89,7 @@ it.each([...cases,taskCase])('$nav: loading, designed empty state, safe Arabic e
   await click(Array.from(host.querySelectorAll('button')).find(b=>b.textContent===refresh)); // «تحديث» بقت في شريط التحكم في الكور، مش جوه main
   expect(reads).toBe(2);expect(status(loadingText)).toBeDefined();expect(status(emptyText)).toBeUndefined();
   await act(async()=>failure.resolve(response({error:{code:'forbidden',message:RAW}},403)));
-  await click(checkError('مش مسموحلك بتنفيذ الإجراء ده.',label));
+  await click(checkError('حسابك ملوش صلاحية يعمل الإجراء ده. كلّم المالك أو المحاسب المسؤول.',label));
   expect(reads).toBe(3);
   await click(checkError('حصل خطأ مش متوقع. اتأكد إن العملية ما اتسجلتش قبل ما تحاول تاني، ولو بتتكرر كلّم الإدارة.',label));
   expect(reads).toBe(4);

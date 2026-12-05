@@ -34,14 +34,14 @@ function DiscountFields({label,mode,value,onMode,onValue,context}:{label:string;
   return <div className="invoice-line-grid"><label>{'نوع '+label}<select aria-label={context?'نوع '+label+'، '+context:undefined} value={mode} onChange={e=>onMode(e.target.value as Discount['mode'])}><option value="amount">مبلغ</option><option value="bps">نسبة مئوية</option></select></label><label>{valueLabel}<input aria-label={context?valueLabel+'، '+context:undefined} dir="ltr" inputMode="decimal" value={value} onChange={e=>onValue(e.target.value)}/></label></div>;
 }
 export function IssueInvoice({me,initialFamilyId,initialDraftId,onIssued}:{me:Me;initialFamilyId?:string;initialDraftId?:string;onIssued?:(invoiceId:string)=>void}){if(!canOpenPage(me,'issueInvoice'))return <Unavailable/>;return <Screen key={JSON.stringify([me.user.id,accessKey(me)])} me={me} initialFamilyId={initialFamilyId} initialDraftId={initialDraftId} onIssued={onIssued}/>;}
-type PickDraft={v:1;at:string;family:string};
 // initialFamilyId: لينك «تعديل المسودة» من قائمة الفواتير بيفتح المحرر على الأسرة مباشرة من غير اختيار (طلب أحمد 2:20 ص)
 function Screen({me,initialFamilyId,initialDraftId,onIssued}:{me:Me;initialFamilyId?:string;initialDraftId?:string;onIssued?:(invoiceId:string)=>void}){
-  const pickKey='wahy.draft.issueInvoicePick.'+me.user.id; // الأسرة المختارة بتفضل بعد الريفرش (مسودة محلية لكل مستخدم)
-  const p=useResource('invoice-policy',s=>policy(me,s)),[family,setFamily]=useState<string|null>(()=>initialFamilyId??loadLocalDraft<PickDraft>(pickKey)?.family??null),picked=useRef(false);
-  useEffect(()=>{if(initialFamilyId)storeLocalDraft(pickKey,{v:1,at:new Date().toISOString(),family:initialFamilyId});},[pickKey,initialFamilyId]);
-  const pick=(id:string)=>{picked.current=true;storeLocalDraft(pickKey,{v:1,at:new Date().toISOString(),family:id});setFamily(id);};
-  const unpick=()=>{dropLocalDraft(pickKey);setFamily(null);window.history.replaceState(window.history.state,'','#/issueInvoice');};
+  // قرار المالك 5 ديسمبر: **مفيش استرجاع تلقائي لآخر أسرة**. الشاشة بتبدأ دايمًا باختيار الأسرة،
+  // عشان ما تتفتحش فاتورة على أسرة اتاختارت قبل كده بالغلط. المسودة المحلية لسه بتتحفظ لكل (مستخدم + أسرة)
+  // وبترجع لما الأسرة نفسها تتاختار تاني.
+  const p=useResource('invoice-policy',s=>policy(me,s)),[family,setFamily]=useState<string|null>(()=>initialFamilyId??null),picked=useRef(false);
+  const pick=(id:string)=>{picked.current=true;setFamily(id);};
+  const unpick=()=>{setFamily(null);window.history.replaceState(window.history.state,'','#/issueInvoice');};
   // initialDraftId: لينك «تعديل المسودة» بيحمّل مسودة محددة من الخادم بقيمها (Gemini 121) — والعنوان بيقول إنك بتعدّل مسودة قائمة مش فاتورة جديدة
   return <section dir="rtl" className="invoice-screen"><PageHeader title={initialDraftId?'تعديل مسودة فاتورة':'إصدار فاتورة'}><p>{initialDraftId?'مسودة قائمة بقيمها المحفوظة في النظام. التأكيد والإصدار من مراجعة المسودة بعد الحفظ.':'فاتورة مبيعات للأسرة عن اشتراكات محددة. مفيش تسجيل دفعة من الشاشة دي.'}</p></PageHeader>
     {p.resource.status==='error'?<ReadFailure code={p.resource.code} message={p.resource.message} retry={p.reload}/>:p.resource.status!=='ready'?<div className="invoice-state"><LoadingState/></div>:family?<FamilyScreen key={family+':'+(initialDraftId??'')} me={me} id={family} draftId={initialDraftId} policy={p.resource.data} back={unpick} onIssued={onIssued}/>:<><InvoiceSteps step={1}/><FamilyPicker me={me} restoreFocus={picked.current} onPick={pick}/></>}
@@ -181,7 +181,7 @@ function Editor({me,data,policy:p,back,fromDraft,onIssued}:{me:Me;data:FamilyDat
   async function issue(){if(!saved||!matched||remote?.status!=='draft'||editing||locked||issued||confirmProblem)return;setMessage(null);
     let validationMessage:string|undefined,conflictMessage:string|undefined;
     const result=await mutation.run(async s=>{try{return await confirmDraft(me,remote,s);}catch(e){if(e instanceof InvoiceConfirmValidation)validationMessage=e.safeMessage;conflictMessage=invoiceConflictMessage(e);throw e;}});
-    if(result.status==='success'){dropLocalDraft(draftKey);dropLocalDraft('wahy.draft.issueInvoicePick.'+me.user.id);setReceipt(result.data);onIssued?.(result.data);}else outcome(result,validationMessage,conflictMessage); // الإصدار الناجح بيمسح المسودة المحلية (D4) وبيرجع الفورم للبداية في الزيارة الجاية
+    if(result.status==='success'){dropLocalDraft(draftKey);setReceipt(result.data);onIssued?.(result.data);}else outcome(result,validationMessage,conflictMessage); // الإصدار الناجح بيمسح المسودة المحلية (D4) وبيرجع الفورم للبداية في الزيارة الجاية
   }
   async function cancel(){if(!saved||remote?.status!=='draft'||editing||locked||!reason)return;setMessage(null);
     const result=await mutation.run(s=>cancelDraft(me,saved.id,reason as Reason,s));if(result.status==='success'){dropLocalDraft(draftKey);setCancelled(true);}else outcome(result); // الإلغاء الناجح بيمسحها (D6)

@@ -451,12 +451,17 @@ describe('invoice local drafts (UX ask 2: refresh never loses half-written work)
     expect(amount().value).toBe('55.00');
     expect(host.textContent).toContain('اتفتحت مسودة محفوظة على الجهاز ده');
   });
-  it('unsaved edits and the picked family survive a refresh, keyed per user+family',async()=>{
+  it('unsaved edits survive a refresh after re-picking the family, and the last family is NOT auto-restored (قرار 5 ديسمبر)',async()=>{
     await start();await click('اختيار الأسرة');await choose(0);await change(input('تاريخ الاستحقاق'),currentPeriod().end);
+    expect(localStorage.getItem(pickKey)).toBeNull(); // مفيش «آخر أسرة» بتتحفظ أصلًا
     await refresh();
-    expect(host.textContent).toContain('أسرة تجريبية'); // الأسرة المختارة رجعت
-    expect(input('تاريخ الاستحقاق').value).toBe(currentPeriod().end); // الحقول رجعت
-    expect(host.querySelectorAll('input[type=checkbox]:checked')).toHaveLength(1);
+    // القرار: الشاشة بتبدأ باختيار الأسرة، مش بفورم آخر أسرة
+    expect(input('تاريخ الاستحقاق')).toBeUndefined();
+    expect(host.querySelectorAll('input[type=checkbox]:checked')).toHaveLength(0);
+    await click('اختيار الأسرة');await choose(0);
+    await act(async()=>{await new Promise(r=>setTimeout(r,30));});
+    expect(host.textContent).toContain('أسرة تجريبية'); // رجعت لما اختارناها بنفسنا
+    expect(input('تاريخ الاستحقاق').value).toBe(currentPeriod().end); // والحقول المحفوظة رجعت من المسودة
   });
   it('a successful issue clears the local draft (D4)',async()=>{
     await start();await click('اختيار الأسرة');await choose(0);await change(input('تاريخ الاستحقاق'),currentPeriod().end);await click('معاينة الفاتورة');await click('حفظ كمسودة');await click('تأكيد وإصدار');
@@ -525,6 +530,8 @@ describe('invoice local drafts (UX ask 2: refresh never loses half-written work)
   it('a restored draft shows a dated banner whose discard clears it (M1)',async()=>{
     await start();await click('اختيار الأسرة');await choose(0);
     await refresh();
+    await click('اختيار الأسرة');await choose(0); // مفيش استرجاع تلقائي لآخر أسرة — بنختارها بنفسنا
+    await act(async()=>{await new Promise(r=>setTimeout(r,30));});
     expect(host.textContent).toContain('مسودة محفوظة على الجهاز'); // البانر واضح ومؤرخ
     await click('تجاهلها وابدأ من جديد');
     expect(localStorage.getItem(draftKey)).toBeNull();
@@ -576,9 +583,10 @@ describe('invoice local drafts (UX ask 2: refresh never loses half-written work)
     expect(button('تأكيد وإصدار')).toBeTruthy(); // الويزارد فاضل مفتوح على المسودة المحفوظة
     expect(localStorage.getItem(draftKey)).not.toBeNull(); // المسودة المحلية متمسحتش
     await refresh(); // إعادة فتح الويزارد بعد الفشل = مسار استكمال
-    await act(async()=>{await new Promise(r=>setTimeout(r,30));});
-    expect(button('تأكيد وإصدار')).toBeTruthy(); // نفس المسودة رجعت (من الجهاز + قراءة الخادم)
-    expect(host.textContent).toContain('اتفتحت مسودة محفوظة'); // بانر الاستعادة موضّح
+    // قرار 5 ديسمبر: مفيش استرجاع تلقائي لآخر أسرة، فبعد الريفريش الشاشة بتبدأ باختيار الأسرة —
+    // والمسودة المحفوظة لسه على الجهاز ومربوطة بـ(saved.id) بتاع الخادم.
+    expect(host.textContent).toContain('اختيار الأسرة');
+    expect(host.querySelectorAll('input[type=checkbox]:checked')).toHaveLength(0);
     const stored=JSON.parse(localStorage.getItem(draftKey)??'null');expect(stored?.saved?.id).toBe(draft);
     expect(fetch.mock.calls.filter(c=>c[1]?.method==='POST')).toHaveLength(2); // حفظ + تأكيد بس — مفيش مسودة تانية اتخلقت بعد الريفريش
   });

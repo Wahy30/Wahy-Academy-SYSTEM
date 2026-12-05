@@ -290,7 +290,8 @@ export async function renderInvoicePng(model: InvoiceImageModel, logo?: HTMLImag
     const maxW = W - 2 * PAD - 30;
     for (const item of model.terms.items) {
       const words = item.split(' '); let line = '';
-      const flush = () => { if (line) { text('• ' + line, W - PAD, y, 24, '#5A6B66', '400', 'right', maxW); y += 34; line = ''; } };
+      // النقطة بترسم على هامش البداية لوحدها والنص بيتزح 26px — قبل كده كانت جوه نص RTL فطلعت في آخر السطر.
+      const flush = () => { if (line) { c.direction = rtl ? 'rtl' : 'ltr'; c.font = '400 24px ' + FONT; c.fillStyle = '#5A6B66'; c.textAlign = rtl ? 'right' : 'left'; c.fillText('•', rtl ? W - PAD : PAD, y); text(line, W - PAD - 26, y, 24, '#5A6B66', '400', 'right', maxW - 26); y += 34; line = ''; } };
       for (const w of words) {
         const cand = line ? line + ' ' + w : w;
         c.font = '400 24px ' + FONT;

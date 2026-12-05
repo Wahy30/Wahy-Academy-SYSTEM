@@ -140,7 +140,7 @@ describe('INV-06 confirm', () => {
   it('issues invoice + journal + history atomically and replays the same invoice_id', async () => {
     const { draft } = await fixture(), id = await createOk(draft());
     const r = await ok<{ invoice_id: string }>(http('POST', p(id, 'confirm'), { role: 'admin', body: {} }));
-    expect(Object.keys(r)).toEqual(['invoice_id']);
+    expect(Object.keys(r)).toEqual(['invoice_id','posting_date','shifted_from']); // عقد 0161: الواجهة محتاجة تاريخ القيد والزحزحة للبانر
     const stable = await business();
     expect(await ok(http('POST', p(id, 'confirm'), { role: 'owner', body: { draft_id: id } }))).toEqual(r);
     expect(await business()).toEqual(stable);
@@ -165,7 +165,14 @@ describe('INV-06 confirm', () => {
   it('closed posting period (server Cairo today) = 409 with no invoice/journal/history; disabled source = 409', async () => {
     const { draft } = await fixture(), id = await createOk(draft());
     await closeMonth(cairoToday(new Date()).slice(0, 7));
-    await expectError(snapshot, () => http('POST', p(id, 'confirm'), { role: 'admin', body: {} }), 409, 'conflict');
+    // قرار 5 ديسمبر: الشهر المقفول مش بيرفض الفاتورة — القيد بيتزحزح. الرفض بيحصل بس لما مفيش شهر مفتوح جاهز،
+    // والرسالة بقت تفصيلية (بتسمّي الشهر المقفول وتاريخ أول فترة مفتوحة)، فمش بنقارنها بنص القاموس العام.
+    const closedBefore = await snapshot();
+    const closedRes = await http('POST', p(id, 'confirm'), { role: 'admin', body: {} });
+    const closedText = await closedRes.text();
+    expect(closedRes.status).toBe(409);
+    expect(closedText).toContain('مقفول');
+    expect(await snapshot()).toEqual(closedBefore);
     expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM invoices').first('n')).toBe(0);
     const id2 = await createOk(draft({ due_date: '2026-01-08' }));
     await setSource('invoice', false);

@@ -30,6 +30,9 @@ CREATE VIEW ledger_legacy_invoice_posting_mismatches AS
 SELECT j.id AS journal_id,d.id AS source_id FROM journal_entries j JOIN invoices d ON d.id=j.source_id
  WHERE j.source_type='invoice' AND j.source_id=d.id AND j.status='posted'
  AND (j.posting_kind<>'issue' OR j.currency<>d.currency OR j.reversal_of IS NOT NULL
+ OR (j.posting_date IS NOT COALESCE(d.invoice_date,(SELECT date(d.created_at,printf('%+d minutes',c.offset_minutes)) FROM ledger_cairo_utc_offsets_v1 c WHERE d.created_at>=c.start_utc AND d.created_at<c.end_utc))
+     AND NOT (substr(j.posting_date,9,2)='01' AND d.invoice_date IS NOT NULL AND j.posting_date>d.invoice_date
+       AND EXISTS(SELECT 1 FROM ledger_effective_period_locks p WHERE p.period>=substr(d.invoice_date,1,7) AND p.period<substr(j.posting_date,1,7))))
  OR (SELECT COUNT(*) FROM journal_lines l WHERE l.entry_id=j.id)<>(SELECT COUNT(*) FROM ledger_legacy_invoice_expected_lines e WHERE e.source_id=d.id)
  OR EXISTS(SELECT 1 FROM ledger_legacy_invoice_expected_lines e WHERE e.source_id=d.id AND NOT EXISTS(
  SELECT 1 FROM ledger_legacy_actual_lines l WHERE l.entry_id=j.id AND l.currency=e.currency AND l.role_code=e.role_code AND l.is_category=e.is_category AND l.debit=e.debit AND l.credit=e.credit AND l.mapping_valid=1 AND l.reverses_line_id IS NULL)));

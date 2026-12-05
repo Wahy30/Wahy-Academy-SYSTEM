@@ -8,9 +8,12 @@ import { createCard } from './support/families-harness';
 import { ulid } from '../src/shared/ulid';
 import { createInvoiceDraft } from '../src/modules/billing/invoice-drafts';
 import { confirmInvoiceDraft } from '../src/modules/billing/invoice-lifecycle';
+import { cairoToday } from '../src/shared/time';
 
 const at = jan.toISOString();
 let seq = 0;
+/** استحقاق بعد تاريخ الفاتورة بـ5 أيام — القاعدة: الاستحقاق من تاريخ الفاتورة لسنة بعده (قرار 5 ديسمبر). */
+const dueAfter = (from: string) => { const d = new Date(from + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 5); return d.toISOString().slice(0, 10); };
 
 /** عميل fictional ببند واحد، ومسودة فاتورة بتاريخ فاتورة صريح (أو من غيره = النهاردة بتوقيت القاهرة). */
 async function draft(invoiceDate?: string, now = jan) {
@@ -20,7 +23,7 @@ async function draft(invoiceDate?: string, now = jan) {
   await run("INSERT INTO children(id,family_id,name,created_at,updated_at) VALUES(?1,?2,'Fake date child',?3,?3)", child, family, at);
   await run("INSERT INTO subscriptions(id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,start_date,schedule_tz,created_at,updated_at) VALUES(?1,?2,?3,?4,'pkg_m30_w2',1000,'USD','2026-01-01','Africa/Cairo',?5,?5)", sub, child, family, teacher, at);
   const body: Record<string, unknown> = {
-    family_id: family, period_start: '2026-01-01', period_end: '2026-02-01', due_date: '2026-01-05', currency: 'USD',
+    family_id: family, period_start: '2026-01-01', period_end: '2026-02-01', due_date: dueAfter(invoiceDate ?? cairoToday(now)), currency: 'USD',
     discount: { mode: 'amount', value: 0 },
     lines: [{ subscription_id: sub, currency: 'USD', amount: 1000, discount: { mode: 'amount', value: 0 } }],
   };
@@ -50,10 +53,10 @@ beforeAll(async () => { await resetFamilies(); await active('invoice', 'payment'
 
 describe('تاريخ الفاتورة = تاريخ القيد', () => {
   it('تاريخ الفاتورة الصريح هو اللي بيتسجل في دفتر اليومية، مش تاريخ النهاردة', async () => {
-    const r = await issue('2026-01-20');
-    expect(r.row.invoice_date).toBe('2026-01-20');
-    expect((await journal('invoice', r.invoice_id)).posting_date).toBe('2026-01-20');
-    expect(r.posting_date).toBe('2026-01-20');
+    const r = await issue('2026-01-10');
+    expect(r.row.invoice_date).toBe('2026-01-10');
+    expect((await journal('invoice', r.invoice_id)).posting_date).toBe('2026-01-10');
+    expect(r.posting_date).toBe('2026-01-10');
     expect(r.shifted_from).toBeNull();
     // وctx.now في الاختبار 2026-01-15 — يعني التاريخ جه من الفاتورة نفسها.
     expect((await journal('invoice', r.invoice_id)).posting_date).not.toBe('2026-01-15');
@@ -65,16 +68,16 @@ describe('تاريخ الفاتورة = تاريخ القيد', () => {
     expect((await journal('invoice', r.invoice_id)).posting_date).toBe('2026-01-15');
   }, 120000);
 
-  it('تاريخ مستقبلي مسموح (التحذير في الواجهة بس)', async () => {
-    const r = await issue('2026-01-31');
-    expect(r.row.invoice_date).toBe('2026-01-31');
-    expect((await journal('invoice', r.invoice_id)).posting_date).toBe('2026-01-31');
+  it('تاريخ فاتورة في المستقبل مرفوض (قرار 5 ديسمبر — كان مسموح قبل كده)', async () => {
+    await expect(draft('2026-01-31')).rejects.toThrow(/تاريخ الفاتورة مينفعش يكون في المستقبل/);
+    // والنهاردة نفسها مسموحة
+    expect((await issue()).row.invoice_date).toBe('2026-01-15');
   }, 120000);
 
   it('شرط إلزامي: الـbackfill ما بيحرّكش أي قيد قديم ولا بيغيّر تاريخ أي فاتورة', async () => {
-    const r = await issue('2026-01-20');
+    const r = await issue('2026-01-10');
     const before = await journal('invoice', r.invoice_id);
-    expect(before.posting_date).toBe('2026-01-20');
+    expect(before.posting_date).toBe('2026-01-10');
     // حالة «قبل الـmigration» (عمود فاضي على فاتورة مُرحّلة) بقت مستحيلة بالتصميم — التريجر بيرفضها.
     await expect(run('UPDATE invoices SET invoice_date=NULL WHERE id=?1', r.invoice_id)).rejects.toThrow(/billing_invoice_date_conflict/);
     // الفحص الحقيقي: مفيش فاتورة تاريخها مختلف عن تاريخ قيدها، وقبل وبعد الـbackfill نفس القيود بنفس التواريخ.
@@ -87,7 +90,7 @@ describe('تاريخ الفاتورة = تاريخ القيد', () => {
     expect(after.id).toBe(before.id);
     expect((await stmt(drifted).first<{ n: number }>())!.n).toBe(0);
     expect((await stmt('SELECT COUNT(*) AS n, COALESCE(SUM(length(id)),0) AS s FROM journal_entries').first<{ n: number; s: number }>())!.s).toBe(journals.s);
-    expect((await stmt('SELECT invoice_date FROM invoices WHERE id=?1', r.invoice_id).first<{ invoice_date: string }>())!.invoice_date).toBe('2026-01-20');
+    expect((await stmt('SELECT invoice_date FROM invoices WHERE id=?1', r.invoice_id).first<{ invoice_date: string }>())!.invoice_date).toBe('2026-01-10');
     expect(r.row.period_end).toBe('2026-02-01'); // العمود اتملى من القيد الفعلي، مش من period_end
   }, 120000);
 
@@ -112,13 +115,13 @@ describe('تاريخ الفاتورة = تاريخ القيد', () => {
   }, 120000);
 
   it('فاتورة مُرحّلة: تعديل تاريخها مرفوض على مستوى الجدول', async () => {
-    const r = await issue('2026-01-20');
-    await expect(run('UPDATE invoices SET invoice_date=?2 WHERE id=?1', r.invoice_id, '2026-01-21')).rejects.toThrow(/billing_invoice_date_conflict/);
-    expect((await stmt('SELECT invoice_date FROM invoices WHERE id=?1', r.invoice_id).first<{ invoice_date: string }>())!.invoice_date).toBe('2026-01-20');
+    const r = await issue('2026-01-10');
+    await expect(run('UPDATE invoices SET invoice_date=?2 WHERE id=?1', r.invoice_id, '2026-01-11')).rejects.toThrow(/billing_invoice_date_conflict/);
+    expect((await stmt('SELECT invoice_date FROM invoices WHERE id=?1', r.invoice_id).first<{ invoice_date: string }>())!.invoice_date).toBe('2026-01-10');
   }, 120000);
 
   it('شهر مقفول: القيد بيتزحزح لأول فترة مفتوحة + بانر، وتاريخ الفاتورة ما بيتغيّرش', async () => {
-    const { draft_id } = await draft('2026-01-20');
+    const { draft_id } = await draft('2026-01-20', mar);
     expect(await close('2026-01', mar)).toMatchObject({ locked: true });
     const r = await confirmInvoiceDraft(ctx(admin, env.DB, mar), { draft_id });
     expect(r.posting_date).toBe('2026-02-01');

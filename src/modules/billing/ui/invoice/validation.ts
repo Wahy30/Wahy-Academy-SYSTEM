@@ -18,9 +18,18 @@ export function currentPeriod(now=new Date()){const start=todayInCairo(now).slic
 export const PAYMENT_TERMS_DAYS=0;
 export function defaultDueDate(termsDays=PAYMENT_TERMS_DAYS,now=new Date()){const d=new Date(todayInCairo(now)+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+termsDays);return d.toISOString().slice(0,10);}
 export const overlaps=(start:string,end:string|null,from:string,to:string)=>isIsoDate(from)&&isIsoDate(to)&&from<to&&start<to&&(end===null||end>from)&&(end===null||end>start);
-export function dateProblem(from:string,to:string,due:string):string|null{
+// قرار 5 ديسمبر: تاريخ الفاتورة = يوم الإصدار (النهار بتوقيت القاهرة) وممنوع في المستقبل،
+// والاستحقاق بين تاريخ الفاتورة وسنة بعده. نفس قواعد الخادم (invoice-drafts.ts) عشان الفورم يمنع قبل الإرسال.
+export const DUE_MAX_DAYS=365;
+export function dueBounds(issued:string){return isIsoDate(issued)?{min:issued,max:dueMaxDate(issued)}:{min:undefined,max:undefined};}
+export function dueMaxDate(issued:string){const d=new Date(issued+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+DUE_MAX_DAYS);return d.toISOString().slice(0,10);}
+export function dateProblem(from:string,to:string,due:string,invoiceDate?:string):string|null{
   if(!isIsoDate(due))return 'تاريخ الاستحقاق إجباري ولازم يكون تاريخ صحيح.';
   if(!isIsoDate(from)||!isIsoDate(to)||to<=from)return 'نهاية الفترة لازم تكون بعد البداية، والتاريخين صح.';
+  const issued=invoiceDate??todayDate();
+  if(!isIsoDate(issued))return 'تاريخ الفاتورة مش صحيح. اكتب تاريخ حقيقي يوم/شهر/سنة.';
+  if(issued>todayDate())return 'تاريخ الفاتورة مينفعش يكون في المستقبل.';
+  if(due<issued||due>dueMaxDate(issued))return 'تاريخ الاستحقاق لازم يكون بين تاريخ الفاتورة وسنة بعده.';
   return null;
 }
 export const CAP_EXCEEDED='إجمالي الخصم أكتر من الحد المسموح للحساب الحالي. راجع المسودة وسياسة الخصم.';
@@ -36,7 +45,7 @@ const discountOk=(d:Discount)=>minor(d.value)&&(d.mode==='amount'||d.mode==='bps
 function discountAmount(d:Discount,base:number){return d.mode==='amount'?d.value:Number((BigInt(base)*BigInt(d.value)+5000n)/10000n);}
 export function preview(input:DraftInput,policy:Policy):Preview{
   if(!cap(policy.cap_bps)||!cap(policy.standard_cap_bps))return fail('سياسة الخصم مش متاحة للحساب ده. كلّم المالك.');
-  const dates=dateProblem(input.period_start,input.period_end,input.due_date);if(dates)return fail(dates);if(input.invoice_date!==undefined&&!isIsoDate(input.invoice_date))return fail('تاريخ الفاتورة مش صحيح. اكتب تاريخ حقيقي يوم/شهر/سنة.');if(!validId(input.family_id))return fail('راجع الأسرة.');
+  if(input.invoice_date!==undefined&&!isIsoDate(input.invoice_date))return fail('تاريخ الفاتورة مش صحيح. اكتب تاريخ حقيقي يوم/شهر/سنة.');const dates=dateProblem(input.period_start,input.period_end,input.due_date,input.invoice_date);if(dates)return fail(dates);if(!validId(input.family_id))return fail('راجع الأسرة.');
   if(!validCurrency(input.currency)||input.lines.some(l=>l.currency!==input.currency))return fail('مينفعش تجمع اشتراكات بعملات مختلفة في فاتورة واحدة. اعمل فاتورة منفصلة لكل عملة.');
   if(input.lines.length<1||input.lines.length>20||!discountOk(input.discount))return fail('اختار من اشتراك واحد لحد 20 اشتراك وراجع الخصم.');
   const seen=new Set<string>();let subtotal=0,lineTotal=0;

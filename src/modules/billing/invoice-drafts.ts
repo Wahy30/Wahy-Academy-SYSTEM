@@ -53,6 +53,10 @@ export function normalizeDraft(input:unknown,cap:number,today:string=cairoToday(
     // تاريخ الفاتورة = تاريخ القيد (قرار 5 ديسمبر). افتراضيًا النهاردة بتوقيت القاهرة، وقابل للتعديل.
     invoice_date=v.invoice_date===undefined?today:date(v.invoice_date);
   if(period_end<=period_start||!CURRENCIES.includes(v.currency as Currency)||!Array.isArray(v.lines)||v.lines.length<1||v.lines.length>20)return invalid('invalid invoice draft','field_invalid_format');
+  // قرار 5 ديسمبر: تاريخ الإصدار ممنوع في المستقبل، والاستحقاق من تاريخ الفاتورة لسنة بعده (مسودات وصادرة — نفس الحارس).
+  if(invoice_date>today)return invalid('تاريخ الفاتورة مينفعش يكون في المستقبل.','field_invalid_format');
+  const maxDue=(()=>{const d=new Date(invoice_date+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+365);return d.toISOString().slice(0,10);})();
+  if(due_date<invoice_date||due_date>maxDue)return invalid('تاريخ الاستحقاق لازم يكون بين تاريخ الفاتورة وسنة بعده.','field_invalid_format');
   // QA 5 ديسمبر (C3/V4): الاستحقاق مينفعش يسبق بداية الفترة — فحص على السيرفر، مش على الواجهة بس.
   // منطق أودو (قرار أحمد 5 ديسمبر): تاريخ الاستحقاق مش مربوط ببداية الفترة — أودو بيسمح بيه.
   // اللي بيحصل دلوقتي: الواجهة بتنبه لو الاستحقاق قبل بداية الفترة، لكن الحفظ مش بيترفض.

@@ -14,7 +14,7 @@ import { api } from '../../../../web/api';
 import { loadAcademy } from './academy';
 import { useMutation,type MutationResult } from '../../../../web/useMutation';
 import { policy,families,familyData,saveDraft,readDraft,reviseDraft,cancelDraft,confirmDraft,InvoiceConfirmValidation,invoiceConflictMessage,CREATE_CONFLICT,RECORD_CONFLICT } from './client';
-import { currentPeriod,defaultDueDate,todayDate,decimalMinor,decimalText,overlaps,percent,preview,sameFacts,dateProblem,confirmationProblem } from './validation';
+import { currentPeriod,defaultDueDate,todayDate,decimalMinor,decimalText,overlaps,percent,preview,sameFacts,dateProblem,dueBounds,confirmationProblem } from './validation';
 import { InvoicePreview } from './InvoicePreview';
 import { InvoiceReceipt } from './InvoiceReceipt';
 import { siblingLineDiscounts } from '../../../../shared/sibling-discount';
@@ -145,7 +145,7 @@ function Editor({me,data,policy:p,back,fromDraft,onIssued}:{me:Me;data:FamilyDat
   // الرسالة فوق والزر تحت؛ على الموبايل كانت بتتكتب برا الشاشة والزر يبان ميت. بنوصّل المستخدم لها.
   useEffect(()=>{if(message)alertRef.current?.scrollIntoView?.({block:'center'});},[message]);
   function prepare(){
-    setMessage(null);if(locked){setMessage(unavailable?'خدمة الفواتير مش متاحة دلوقتي. حاول تاني بعد شوية.':createConflict?'فيه فاتورة أو مسودة موجودة لنفس الأسرة والفترة. افتحها بدل ما تعمل واحدة جديدة.':'فيه عملية جارية، استنى لحظة وحاول تاني.');return;}const dates=dateProblem(period.start,period.end,due);if(dates){setMessage(dates);return;}
+    setMessage(null);if(locked){setMessage(unavailable?'خدمة الفواتير مش متاحة دلوقتي. حاول تاني بعد شوية.':createConflict?'فيه فاتورة أو مسودة موجودة لنفس الأسرة والفترة. افتحها بدل ما تعمل واحدة جديدة.':'فيه عملية جارية، استنى لحظة وحاول تاني.');return;}const dates=dateProblem(period.start,period.end,due,invoiceDate);if(dates){setMessage(dates);return;}
     if(!currency||!chosen.length||chosen.some(s=>!eligible(s)||s.currency!==currency)){setMessage('اختار اشتراكات جوه الفترة وبعملة واحدة.');return;}
     if(saved&&(currency!==saved.facts.currency||period.start!==saved.facts.period_start||period.end!==saved.facts.period_end||!reason)){setMessage('راجع سبب التعديل. مينفعش تغيّر الأسرة أو العملة أو الفترة في مسودة محفوظة.');return;}
     const value=decimalMinor(discount),lines=chosen.map(s=>({subscription_id:s.id,currency:s.currency!,amount:decimalMinor(edits[s.id]!.amount),discount:{mode:edits[s.id]!.discountMode,value:decimalMinor(edits[s.id]!.discountValue)}}));
@@ -201,7 +201,7 @@ function Editor({me,data,policy:p,back,fromDraft,onIssued}:{me:Me;data:FamilyDat
       {message&&<div className="invoice-state" role="alert" tabIndex={-1} ref={alertRef}>{message}</div>}{unavailable&&<Unavailable/>}{mutation.uncertain&&!saved&&attempt.current&&!createConflict&&!unavailable&&<div className="invoice-state"><p>هيتبعت نفس الطلب بنفس المفتاح بس. متعدّلش البيانات ومتسيبش الشاشة قبل ما النتيجة ترجع.</p><button type="button" className="invoice-secondary" disabled={mutation.pending} onClick={()=>void persist(true)}>إعادة نفس محاولة الحفظ</button></div>}{mutation.uncertain&&saved&&<div className="invoice-state"><button type="button" className="invoice-secondary" onClick={read.reload}>مراجعة حالة المسودة من النظام</button><p className="invoice-note">مفيش حاجة هتتكتب تاني تلقائيًا.</p></div>}
       {editing&&!review?<fieldset disabled={locked}>
         {!saved&&<button type="button" className="invoice-secondary" onClick={()=>{dropLocalDraft(draftKey);back();}}>اختيار أسرة أخرى</button>}
-        <div className="invoice-grid"><label>بداية الفترة<input type="date" dir="ltr" required value={period.start} disabled={!!saved} onChange={e=>{setDirty(true);setPeriod(old=>({...old,start:e.target.value}));}}/></label><label>نهاية الفترة (مش شاملة)<input type="date" dir="ltr" required value={period.end} disabled={!!saved} onChange={e=>{setDirty(true);setPeriod(old=>({...old,end:e.target.value}));}}/></label><label>تاريخ الاستحقاق<input type="date" dir="ltr" required value={due} onChange={e=>{setDirty(true);setDue(e.target.value);}}/></label><label>تاريخ الفاتورة<input type="date" dir="ltr" required value={invoiceDate} onChange={e=>{setDirty(true);setInvoiceDate(e.target.value);}}/></label></div>
+        <div className="invoice-grid"><label>بداية الفترة<input type="date" dir="ltr" required value={period.start} disabled={!!saved} onChange={e=>{setDirty(true);setPeriod(old=>({...old,start:e.target.value}));}}/></label><label>نهاية الفترة (مش شاملة)<input type="date" dir="ltr" required value={period.end} disabled={!!saved} onChange={e=>{setDirty(true);setPeriod(old=>({...old,end:e.target.value}));}}/></label><label>تاريخ الاستحقاق<input type="date" dir="ltr" required {...dueBounds(invoiceDate)} value={due} onChange={e=>{setDirty(true);setDue(e.target.value);}}/></label><label>تاريخ الفاتورة<input type="date" dir="ltr" required max={todayDate()} value={invoiceDate} onChange={e=>{setDirty(true);setInvoiceDate(e.target.value);}}/></label></div>
         <div className="invoice-terms">
           <h4>الشروط والأحكام</h4>
           {terms===null?<p className="invoice-note">الشروط مش متاحة للقراءة دلوقتي. اللي هيتطبع هو نص إعدادات الأكاديمية.</p>

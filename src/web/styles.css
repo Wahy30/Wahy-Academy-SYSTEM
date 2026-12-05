@@ -260,6 +260,15 @@ button.kpi:hover:not(:disabled) { background: var(--surface); border-color: var(
 .coordination-subscriptions .subscription-booking-form fieldset { display: grid; gap: .65rem; }
 .coordination-subscriptions .booking-slot { display: flex; flex-wrap: wrap; align-items: end; gap: .65rem; }
 .coordination-subscriptions .booking-slot label { flex: 1 1 8rem; }
+/* QA 6 ديسمبر 2026 (768): جدول الاشتراكات 798px وجدول التجارب 768px جوه 704px، وعمود الإجراء (آخر عمود)
+   كان بيتقص على حد الحاوية — زر «فتح الاشتراك» x=-33 و«فتح التجربة» x=-3. عمود الإجراء بيتثبت على حد الحاوية
+   في المقاسات المتوسطة (فوق كروت الموبايل اللي بتبدأ من 640px)، فالإجراء الأساسي يفضل ظاهر مهما كان السحب. */
+@media (min-width: 641px) and (max-width: 960px) {
+  .coordination-subscriptions .screen-table-scroll th:last-child,
+  .coordination-subscriptions .screen-table-scroll td:last-child,
+  .coordination-trials .screen-table-scroll th:last-child,
+  .coordination-trials .screen-table-scroll td:last-child { position: sticky; inset-inline-end: 0; z-index: 2; background: var(--surface); box-shadow: 6px 0 8px -6px #00000033; }
+}
 .cell-main { display: block; font-weight: 700; color: var(--ink); }
 .cell-sub { display: block; font-size: .78rem; color: var(--muted); }
 .money { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }

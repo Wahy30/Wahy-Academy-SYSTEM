@@ -32,9 +32,11 @@ it('service tokens get no family name',async()=>{
   expect((await list('admin','billing.read'))[0]).toMatchObject({family_name:null,remaining:5000,paid_amount:0});
 });
 
-it('family_name only for owner/admin, even if another role were given billing.read',async()=>{
+it('family_name for any human user who holds billing.read (decision 5 Dec); service tokens get null + restricted',async()=>{
   const f=(await createCard('+12125550193',{parent_name:'Fictional Parent'})).family.id;await invoice(f,5000);
   const ctx=(role:'admin'|'sales'):Ctx=>({db:env.DB,now:new Date(),tx:undefined as never,auth:{principal:{kind:'user',userId:'u_'+role,role},permission:'billing.read',scope:'all'}});
-  expect((await listBilling(ctx('admin'),'invoices',{})).rows[0]).toMatchObject({family_name:'Fictional Parent'});
-  expect((await listBilling(ctx('sales'),'invoices',{})).rows[0]).toMatchObject({family_name:null});
+  expect((await listBilling(ctx('admin'),'invoices',{})).rows[0]).toMatchObject({family_name:'Fictional Parent',family_name_state:'named'});
+  expect((await listBilling(ctx('sales'),'invoices',{})).rows[0]).toMatchObject({family_name:'Fictional Parent',family_name_state:'named'});
+  const svc:Ctx={db:env.DB,now:new Date(),tx:undefined as never,auth:{principal:{kind:'service',tokenId:'t_1',scopes:['billing.read']} as never,permission:'billing.read',scope:'all'}};
+  expect((await listBilling(svc,'invoices',{})).rows[0]).toMatchObject({family_name:null,family_name_state:'restricted'});
 });

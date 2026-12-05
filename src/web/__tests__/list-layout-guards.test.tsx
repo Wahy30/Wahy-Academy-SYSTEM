@@ -37,9 +37,9 @@ it('شريط أزرار القايمة صندوق سحب على العرض ال�
   expect(block).toMatch(/\.wahy-odoo-actions > \* \{ flex: 0 0 auto/);
 });
 
-it('من 1280 وطلع جدول قايمة الفواتير بيدخل الحاوية بدون سحب (عيب القص 17px)', () => {
+it('من 1024 وطلع جدول قايمة الفواتير بيدخل الحاوية بدون سحب (عيب 1280 وعيب 1024)', () => {
   const styles = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
-  const i = styles.indexOf('@media (min-width: 1280px) {');
+  const i = styles.indexOf('@media (min-width: 1024px) {');
   expect(i).toBeGreaterThan(-1);
   const block = styles.slice(i, styles.indexOf('}', styles.indexOf('nth-child(5)')) + 1);
   expect(block).toMatch(/table-layout:\s*fixed/);

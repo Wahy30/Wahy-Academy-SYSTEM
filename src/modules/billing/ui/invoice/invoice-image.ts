@@ -17,15 +17,33 @@ export interface InvoiceImageModel {
   academy: string; logoHasName: boolean; title: string; family: string; reference: string; issued: string;
   period: string; due: string; currency: string;
   lines: InvoiceImageRow[]; totals: InvoiceImageRow[]; footer: InvoiceFooterRow[];
+  /** بلوك الشروط والأحكام على المستند — نص معتمد من فريق الصياغة (5 ديسمبر 2026)، بينزل حرفيًا في اللغتين. */
+  terms: { title: string; items: string[] };
   /** بطاقة الرصيد: بتظهر بس لو السجل فيه تسوية معروفة. الحالة مدعومة بالسجل، والمتأخر مؤشر زيادة. */
   balance?: { kind: 'unpaid' | 'partial' | 'paid' | 'void'; pill: string; overdue?: string; amountLabel: string; amount: string; dueLabel: string; due: string; voidNotice?: string };
   asOf?: string;
 }
 const TEXT = {
   ar: { na: 'غير متاح', fam: 'أسرة بدون اسم', hidden: 'مخفي بطلب صاحبه', title: 'فاتورة اشتراك', billedTo: 'الفاتورة صادرة إلى', reference: 'رقم الفاتورة', issued: 'تاريخ الإصدار', due: 'تاريخ الاستحقاق', period: 'فترة الاشتراك', price: 'السعر', discount: 'الخصم',
-    subtotal: 'إجمالي البنود', discounts: 'إجمالي الخصومات', total: 'إجمالي الفاتورة بعد الخصم', totalPlain: 'إجمالي الفاتورة', notReceipt: 'هذه فاتورة اشتراك وليست إيصال سداد', payment: 'بيانات الدفع', amountDue: 'المبلغ المستحق', paid: 'المدفوع', paidCash: 'المدفوع', creditSettled: 'مسدد من رصيد الأسرة', creditNote: 'مخصوم بإشعار دائن', overdue: 'متأخرة', voidNotice: 'هذه الفاتورة ملغاة ولا يوجد مبلغ مستحق.', asOf: 'حالة السداد حتى' },
+    subtotal: 'إجمالي البنود', discounts: 'إجمالي الخصومات', total: 'إجمالي الفاتورة بعد الخصم', totalPlain: 'إجمالي الفاتورة', notReceipt: 'هذه فاتورة اشتراك وليست إيصال سداد', payment: 'بيانات الدفع', amountDue: 'المبلغ المستحق', paid: 'المدفوع', paidCash: 'المدفوع', creditSettled: 'مسدد من رصيد الأسرة', creditNote: 'مخصوم بإشعار دائن', overdue: 'متأخرة', voidNotice: 'هذه الفاتورة ملغاة ولا يوجد مبلغ مستحق.', asOf: 'حالة السداد حتى',
+    termsTitle: 'الشروط والأحكام',
+    terms: [
+      'هذه فاتورة اشتراك شهري لدى أكاديمية وحي عن الفترة الموضحة بها.',
+      'تُصدر الفاتورة قبل السداد، ولا تُعد إيصالًا أو إثباتًا للسداد.',
+      'يُقبل السداد بالوسائل المعتمدة لدى الأكاديمية.',
+      'عند الموافقة على طلب الاسترداد، تُسوّى القيمة المعتمدة بإشعار دائن.',
+      'تُراعى في الإلغاء والاسترداد الحقوق المقررة للمستهلك وفقًا للقانون.',
+    ] },
   en: { na: 'N/A', fam: 'Unnamed family', hidden: "Hidden at the owner's request", title: 'Subscription Invoice', billedTo: 'Billed to', reference: 'Invoice no.', issued: 'Issue date', due: 'Due date', period: 'Subscription period', price: 'Price', discount: 'Discount',
-    subtotal: 'Subtotal', discounts: 'Total discounts', total: 'Invoice total after discount', totalPlain: 'Invoice total', notReceipt: 'This is a subscription invoice, not a payment receipt', payment: 'Payment details', amountDue: 'Amount due', paid: 'Amount paid', paidCash: 'Paid', creditSettled: 'Settled from credit', creditNote: 'Reduced by credit note', unpaid: 'Unpaid', partly: 'Partially paid', paidFull: 'Paid', voided: 'Void', overdue: 'Overdue', voidNotice: 'This invoice is void. No amount is due.', asOf: 'Payment status as of' },
+    subtotal: 'Subtotal', discounts: 'Total discounts', total: 'Invoice total after discount', totalPlain: 'Invoice total', notReceipt: 'This is a subscription invoice, not a payment receipt', payment: 'Payment details', amountDue: 'Amount due', paid: 'Amount paid', paidCash: 'Paid', creditSettled: 'Settled from credit', creditNote: 'Reduced by credit note', unpaid: 'Unpaid', partly: 'Partially paid', paidFull: 'Paid', voided: 'Void', overdue: 'Overdue', voidNotice: 'This invoice is void. No amount is due.', asOf: 'Payment status as of',
+    termsTitle: 'Terms and Conditions',
+    terms: [
+      'This is a monthly subscription invoice issued by Wahy Academy for the period shown on it.',
+      'The invoice is issued before payment. It is not a payment receipt and is not proof of payment.',
+      'Payment is accepted through the methods approved by the Academy.',
+      'When a refund request is approved, the approved amount is settled by a credit note.',
+      'Cancellations and refunds are subject to the rights granted to consumers under applicable law.',
+    ] },
 } as const;
 /** اسم اتمسح بطلب صاحبه (القيمة المخزنة '[REDACTED]'): نفس تسمية الواجهة (NameText) على صورة الفاتورة والـ PDF بكل اللغات — ممنوع يتطبع خام (Dot round 10). */
 const nameOr = (n: string | null | undefined, T: { na: string; hidden: string }) => n === '[REDACTED]' ? T.hidden : n ?? T.na;
@@ -107,7 +125,7 @@ function shell(lang: InvoiceLang, academy: AcademyInfo, id: string, family: stri
   // المرجع من العمود بس (رِلي المنسق 7:35 م): مفيش رقم مخترع من المعرف. فاتورة مرحّلة بلا مرجع = خطأ داتا يتسجّل بوضوح، ومكان الرقم بيبقى الشرطة noInvoiceReference.
   if (ref === undefined) console.error('invoice without stored reference', JSON.stringify({ invoice_id: id }));
   return { lang, labels: { billedTo: T.billedTo, reference: T.reference, issued: T.issued, due: T.due, period: T.period, price: T.price, discount: T.discount }, academy: name, logoHasName: academy.logo_has_name, title: T.title,
-    family: familyOr(family, T, familyState), reference: ref ?? noInvoiceReference, issued: issued === 'غير متاح' ? na : issued, period: range.replaceAll('غير متاح', na), due: longDate(due, lang).replace('غير متاح', na), currency, footer: buildFooter(academy, lang) };
+    family: familyOr(family, T, familyState), reference: ref ?? noInvoiceReference, issued: issued === 'غير متاح' ? na : issued, period: range.replaceAll('غير متاح', na), due: longDate(due, lang).replace('غير متاح', na), currency, footer: buildFooter(academy, lang), terms: { title: T.termsTitle, items: [...T.terms] } };
 }
 function totalsRows(lang: InvoiceLang, subtotal: number, discount: number, total: number, m: (n: number) => string): InvoiceImageRow[] {
   const T = TEXT[lang];
@@ -203,7 +221,8 @@ export async function renderInvoicePng(model: InvoiceImageModel, logo?: HTMLImag
   if (model.lines.length > MAX_IMAGE_LINES) throw new Error('too many lines');
   try { await Promise.all(['700 32px Cairo', '400 32px Cairo'].map(f => document.fonts?.load(f))); await document.fonts?.ready; } catch { /* خط النظام */ }
   const rtl = model.lang === 'ar', L = model.labels, VO = rtl ? 220 : 330, DV = rtl ? 490 : 540, rows = model.lines.length;
-  const H = 640 + (model.balance ? 190 : 0) + rows * 150 + model.totals.length * 80 + model.footer.length * 44 + (model.asOf ? 44 : 0);
+  const termsH = model.terms.items.length ? 70 + model.terms.items.length * 70 : 0; // مساحة كفاية: كل بند ممكن ياخد سطرين في أي لغة
+  const H = 640 + (model.balance ? 190 : 0) + rows * 150 + model.totals.length * 80 + model.footer.length * 44 + termsH + (model.asOf ? 44 : 0);
   const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
   const c = canvas.getContext('2d'); if (!c) throw new Error('canvas unavailable');
   c.direction = rtl ? 'rtl' : 'ltr'; c.textBaseline = 'alphabetic';
@@ -264,6 +283,23 @@ export async function renderInvoicePng(model: InvoiceImageModel, logo?: HTMLImag
     y += 80;
   }
   y += 20;
+  // بلوك الشروط والأحكام فوق الفوتر: بيطلع في الصورة وفي الطباعة/PDF (الـPDF صورة الفاتورة نفسها).
+  if (model.terms.items.length) {
+    text(model.terms.title, W - PAD, y + 6, 30, '#172B26', '700', 'right');
+    y += 46;
+    const maxW = W - 2 * PAD - 30;
+    for (const item of model.terms.items) {
+      const words = item.split(' '); let line = '';
+      const flush = () => { if (line) { text('• ' + line, W - PAD, y, 24, '#5A6B66', '400', 'right', maxW); y += 34; line = ''; } };
+      for (const w of words) {
+        const cand = line ? line + ' ' + w : w;
+        c.font = '400 24px ' + FONT;
+        if (line && c.measureText(cand).width > maxW - 40) { flush(); line = w; } else line = cand;
+      }
+      flush();
+    }
+    y += 18;
+  }
   for (const f of model.footer) {
     if (!f.icon) { text(iso(f.text), W / 2, y, f.title ? 26 : 26, f.title ? '#172B26' : '#5A6B66', f.title ? '700' : '400', 'center'); y += 44; continue; }
     // أيقونة + نص في مجموعة واحدة متوسطة السطر

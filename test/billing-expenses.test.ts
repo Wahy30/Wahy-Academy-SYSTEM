@@ -1,6 +1,7 @@
 // Phase E fictional data only. Unconfirmed; money logic reviewed by ChatGPT only.
 import { env } from 'cloudflare:test';
 import { seedUsdEgpRate } from './support/fx';
+import { approveWithinLimit } from '../src/modules/billing/finance-approvals';
 import { afterEach,beforeEach,describe,expect,it } from 'vitest';
 import type { Principal } from '../src/contracts/api';
 import { authorize } from '../src/worker/rbac';
@@ -441,4 +442,14 @@ describe('Phase E guard hardening — fictional fixtures',()=>{
     await expect(readExpense(ctx(),id)).rejects.toMatchObject({code:'conflict',message:'expense drill-down requires reviewed export'});
     expect(await report('2026-01-01','2026-01-13')).toMatchObject({recognized_amount:0,paid_amount:0});
   },30000);
+});
+
+describe('قرار 4: قفل مسودة المصروف بعد طلب الاعتماد',()=>{
+  it('المسودة بتتقفل للتعديل بعد تسجيل طلب الاعتماد',async()=>{
+    const id=await draft();
+    const c=ctx(owner);
+    await approveWithinLimit(c,{operation_type:'expense',operation_id:id,operation_version:1,currency:'USD',amount_minor:1000,prepared_by:'user:u_admin',on_date:day});
+    await c.tx.commit();
+    await expect(reviseExpense(ctx(),{expense_id:id,expected_version:1,expense:facts('software','USD',1200)})).rejects.toMatchObject({code:'conflict',message:'المسودة اتقدمت للاعتماد ومقفولة للتعديل. أي تعديل محتاج مسودة جديدة بطلب موافقة جديد.'});
+  });
 });

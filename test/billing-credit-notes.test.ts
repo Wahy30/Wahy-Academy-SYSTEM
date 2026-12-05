@@ -19,6 +19,7 @@ import { amount as correctionAmount,enabledSource,openDay } from '../src/modules
 import { changePeriodLock } from '../src/modules/billing/ledger-periods';
 import { ulid } from '../src/shared/ulid';
 import { createCreditNote,confirmCreditNote,cancelCreditNote,readFamilyCredit,readCreditNote,CREDIT_REASON_KEY } from '../src/modules/billing/credit-notes';
+import { OWNER_APPROVAL_LIMIT_KEY } from '../src/modules/billing/finance-approvals';
 import { reversePayment,readPaymentReversal } from '../src/modules/billing/payment-reversals';
 import { applyCredit,readCreditOrigin,readInvoiceCredit } from '../src/modules/billing/credit-applications';
 import { cancelRefundApproval,createRefundApproval,recordRefund,REFUND_ENABLE_KEY } from '../src/modules/billing/refunds';
@@ -576,5 +577,18 @@ describe('Accountant Q6: payment with the ledger source OFF',()=>{
   it('gives no warning when the payment source is ON',async()=>{
     const f=await confirmed('USD',true),p=await pay(f.f,f.i,856);
     expect(p).not.toHaveProperty('ledger_warning');
+  });
+});
+
+describe('قرار 4: بوابة الموافقات على تدفق الإشعارات الدائنة',()=>{
+  it('المنشئ لا يعتمد إشعاره الدائن بنفسه',async()=>{
+    const f=await confirmed(),id=await note(f.i,200);
+    await rejectedMessage(()=>confirmCreditNote(ctx(admin),id),'المنشئ لا يعتمد بنفسه','forbidden');
+  });
+  it('الإدارة فوق حد المالك تترفض برسالة واضحة والعملية تستنى المالك',async()=>{
+    // حد المالك متظبط على جنيه واحد من الإعدادات — إشعار 856 دولار (428 جنيه بسعر الاختبار) فوقه.
+    await cap(1,OWNER_APPROVAL_LIMIT_KEY);
+    const f=await confirmed(),id=(await createCreditNote(ctx(owner),noteInput(f.i,856))).credit_note_id;
+    await rejectedMessage(()=>confirmCreditNote(ctx(admin),id),'العملية فوق حد المالك — محتاجة موافقة المالك نفسه.','forbidden');
   });
 });

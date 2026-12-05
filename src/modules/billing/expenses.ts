@@ -9,6 +9,7 @@ import { requireAccountingReason,historyReason } from './accounting-reasons';
 import { newExpenseFacts,safeExpenseMetadata,normalizeExpenseReceipt } from './expense-labels';
 import { invalid,conflict } from './validation';
 import { amount,currency,correctionKey } from './correction-common';
+import { guardDraftApprovalLock } from './finance-approvals';
 export interface ExpenseFacts{category_code:string;currency:Currency;amount:number;expense_date:string;payee_label:string;description:string;receipt_ref:string|null}
 export interface ExpenseState extends ExpenseFacts{id:string;expense_id:string;version:number;status:'draft'|'confirmed'|'cancelled'|'voided';journal_id:string|null;category_version_id:string|null;posting_date:string|null;reason_code:string|null;created_by:string;created_at:string}
 export interface ExpensePayment{id:string;expense_id:string;currency:Currency;amount:number;payment_date:string;journal_id:string;created_by:string;created_at:string}
@@ -63,6 +64,7 @@ function expenseNotDraft(e:ExpenseState|null,version:number):never{
 export async function reviseExpense(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),v=fields(input,['expense_id','expected_version','expense']),id=sourceId(v.expense_id),version=expenseVersion(v.expected_version),f=expenseFacts(ctx,v.expense),e=await expenseState(ctx.db,id);
   if(!e||e.status!=='draft'||e.version!==version)return expenseNotDraft(e,version);
+  await guardDraftApprovalLock(ctx,'expense',id,version);
   await expenseCategory(ctx,f.category_code);if(sameFacts(e,f))return {expense_id:id,version};
   const stored=newExpenseFacts(f,id,true);if(sameFacts(e,stored))return {expense_id:id,version};
   guardActor(ctx,actor);guardExpense(ctx,e);stageExpenseHistory(ctx,id,version+1,'draft',stored);await commitExpense(ctx);return {expense_id:id,version:version+1};

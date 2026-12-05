@@ -72,7 +72,7 @@ describe('refund service: disabled by default, explicit approval and immutable f
     expect(JSON.parse(String(refunds[0]!.allocations_json))).toEqual([...body.allocations].sort((x,y)=>x.allocation_id.localeCompare(y.allocation_id)));
     const emitted=await events();expect(emitted).toHaveLength(1);expect(JSON.parse(String(emitted[0]!.payload_json))).toEqual({paymentId:body.payment_id,familyId:f,amountMinor:500,currency:'USD'});
     const ids=new Set(base.map(a=>a.id)),delta=(await rows('audit_log')).filter(a=>!ids.has(a.id));
-    expect(delta.map(a=>a.entity).sort()).toEqual(['refund_approvals','refunds']);expect(JSON.stringify(delta)).not.toContain(body.idempotency_key);
+    expect(delta.map(a=>a.entity).sort()).toEqual(['finance_approval_requests','finance_approvals','refund_approvals','refunds']);expect(JSON.stringify(delta)).not.toContain(body.idempotency_key);
     const settled=await snapshot();expect(await execute(a.approval_id)).toEqual(r);expect(await approve(body)).toEqual(a);expect(await snapshot()).toEqual(settled);
   });
   it('rejects invalid amount, currency, reason, key, duplicate or mismatched allocation sums, and injected approval flag',async()=>{

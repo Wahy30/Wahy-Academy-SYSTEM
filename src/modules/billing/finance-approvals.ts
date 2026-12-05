@@ -105,6 +105,14 @@ export async function decideApproval(ctx: Ctx, input: DecisionInput, staged?: Ap
   return { approval_id: id, request_id, decision: input.decision };
 }
 
+/** قفل المسودة بعد طلب الاعتماد (قرار 4): لو فيه طلب موافقة متسجل على نسخة المسودة الحالية، التعديل ممنوع.
+ * وأي تعديل فعلي بينشئ نسخة جديدة من غير طلب — يعني المراجعة بتتصفّر تلقائيًا والتأكيد بيطلب اعتمادًا جديدًا على النسخة الجديدة. */
+export async function guardDraftApprovalLock(ctx: Ctx, operation_type: ApprovalOperation, operation_id: string, operation_version: number) {
+  const existing = await ctx.db.prepare('SELECT 1 FROM finance_approval_requests WHERE operation_type=?1 AND operation_id=?2 AND operation_version=?3').bind(operation_type, operation_id, operation_version).first();
+  if (existing) return conflict('المسودة اتقدمت للاعتماد ومقفولة للتعديل. أي تعديل محتاج مسودة جديدة بطلب موافقة جديد.', 'invalid_state');
+  return true;
+}
+
 /** بوابة الاعتماد داخل مسارات maker-checker: بتسجّل الطلب وتتحقق من صلاحية المعتمد وتكتب القرار في نفس المعاملة. */
 export async function approveWithinLimit(ctx: Ctx, input: ApprovalRequestInput & { reason_text?: string | null; reason_code?: string | null }) {
   const request = await stageApprovalRequest(ctx, input);

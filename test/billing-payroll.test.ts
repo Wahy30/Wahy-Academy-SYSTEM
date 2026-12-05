@@ -15,6 +15,7 @@ import { reconcileLedger } from '../src/modules/billing/ledger-reconciliation';
 import { createFinancialCategory,reviseFinancialCategory,setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
 import { resetFamilies } from './support/families-harness';
 import { seedUsdEgpRate } from './support/fx';
+import { approveWithinLimit } from '../src/modules/billing/finance-approvals';
 const at='2026-01-15T12:00:00.000Z',now=new Date(at),day='2026-01-14';
 const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'},sales:Principal={kind:'user',userId:'u_sales',role:'sales'};
 function ctx(p:Principal=admin,db=env.DB,clock=now):Ctx{return {db,now:clock,auth:authorize(p,'billing.recordPayment')!,tx:new TxImpl({db,module:def,actor:p.kind==='user'?`user:${p.userId}`:`service:${p.tokenId}`,now:()=>clock})};}
@@ -167,5 +168,36 @@ describe('Phase F2 payroll accounting',()=>{
     const id=await draft();await enable();
     const r=await postJournal(ctx(),{source_type:'payroll_accrual',source_id:id,posting_kind:'confirm',posting_date:day,currency:'USD',reversal_of:null,lines:[{account_id:'la_teacher_pay',category_version_id:'fv_teacher_pay_1',currency:'USD',debit:1000,credit:0,reverses_line_id:null},{account_id:'la_salary_payable',category_version_id:null,currency:'USD',debit:0,credit:1000,reverses_line_id:null}]});
     expect(await issues()).toContainEqual({source_type:'payroll_accrual',source_id:id,issue:'orphan'});await rejected(()=>close('2026-01'));expect((await confirm(id)).journal_id).toBe(r.journal_id);expect(await issues()).toEqual([]);expect(await close('2026-01')).toMatchObject({locked:true});
+  });
+});
+
+describe('قرار 4: بوابة الموافقات على تدفق المرتبات',()=>{
+  it('المنشئ لا يعتمد بنفسه مهما كان المبلغ',async()=>{
+    const id=await draft();
+    await rejectedMessage(()=>confirmPayroll(ctx(admin),confirmInput(id)),'المنشئ لا يعتمد بنفسه','forbidden');
+  });
+  it('الإدارة فوق حد المالك تترفض برسالة واضحة والعملية تستنى المالك',async()=>{
+    // USD 20000 = 10,000 جنيه بسعر الاختبار (50 جنيه للدولار) — فوق حد 5000 جنيه.
+    const id=(await createPayroll(ctx(owner),input(facts('teacher_pay','USD',20000)))).payroll_id;
+    await rejectedMessage(()=>confirmPayroll(ctx(admin),{...confirmInput(id),approval_reason:'مرتب يناير'}),'العملية فوق حد المالك — محتاجة موافقة المالك نفسه.','forbidden');
+  });
+  it('الإدارة تحت الحد محتاجة سبب مكتوب، وبسبب مكتوب الاعتماد بيمشي',async()=>{
+    // USD 1000 = 500 جنيه — تحت الحد.
+    const id=(await createPayroll(ctx(owner),input())).payroll_id;
+    await rejectedMessage(()=>confirmPayroll(ctx(admin),confirmInput(id)),'سبب الموافقة مطلوب (3 حروف على الأقل).','validation');
+    await enable();
+    const r=await confirmPayroll(ctx(admin),{...confirmInput(id),approval_reason:'مرتب شهر يناير — المالك مسافر'});
+    expect(r.version).toBe(2);
+    const req=await env.DB.prepare("SELECT * FROM finance_approval_requests WHERE operation_type='payroll' AND operation_id=?1").bind(id).first() as Record<string,unknown>;
+    expect(req).toMatchObject({required_role:'admin',prepared_by:'user:u_owner',amount_minor:1000,amount_egp_minor:50000,egp_rate_scaled:50000000});
+    const dec=await env.DB.prepare('SELECT * FROM finance_approvals WHERE request_id=?1').bind(req.id).first() as Record<string,unknown>;
+    expect(dec).toMatchObject({decision:'approved',decided_by:'user:u_admin',reason_text:'مرتب شهر يناير — المالك مسافر'});
+  });
+  it('المسودة بتتقفل للتعديل بعد تسجيل طلب الاعتماد',async()=>{
+    const id=await draft();
+    const c=ctx(owner);
+    await approveWithinLimit(c,{operation_type:'payroll',operation_id:id,operation_version:1,currency:'USD',amount_minor:1000,prepared_by:'user:u_admin',on_date:day});
+    await c.tx.commit();
+    await rejectedMessage(()=>revisePayroll(ctx(),{payroll_id:id,expected_version:1,payroll:facts('teacher_pay','USD',1200)}),'المسودة اتقدمت للاعتماد ومقفولة للتعديل. أي تعديل محتاج مسودة جديدة بطلب موافقة جديد.');
   });
 });

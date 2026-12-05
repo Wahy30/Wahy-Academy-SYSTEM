@@ -7,6 +7,7 @@ import { invalid,conflict,isId,sha256 } from './validation';
 import { requireScope,type Ctx } from './service';
 import { creditLot,stageCreditEntry,stageCorrection,correctionConflict,openDay } from './correction-common';
 import { stageJournal } from './ledger-posting';
+import { approveWithinLimit } from './finance-approvals';
 import { sourceEnabled,stageNewRefundLedger } from './ledger-legacy';
 
 export const REFUND_ENABLE_KEY='finance.refunds_enabled'; // Pilot gate only, NOT a registered config or exposed write API.
@@ -140,6 +141,8 @@ export async function createRefundApproval(ctx:Ctx,input:unknown):Promise<{appro
   if(existing)return sameApproval(existing,v,ctx.tx.actor);
   await refundBlocker(ctx,v);await checkCreditRefund(ctx,v,p);await checkAllocationCover(ctx,v);guard(ctx,role,p,v.requester_actor);
   const approvalId=ulid(),at=ctx.now.toISOString();
+  // قرار 3 و4 (6 ديسمبر 2026): المرتجعات جوه بوابة الموافقات — الإدارة تعتمد تحت حد المالك بسبب مكتوب، وفوقه للمالك بس.
+  await approveWithinLimit(ctx,{operation_type:'refund',operation_id:approvalId,operation_version:1,currency:v.currency,amount_minor:v.amount,prepared_by:v.requester_actor,reason_code:v.reason_code});
   ctx.tx.run('INSERT INTO refund_approvals(id,payment_id,amount,currency,reason_code,allocations_json,idempotency_key_hash,created_at,created_by,requester_actor,credit_lot_id) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)',
     [approvalId,v.payment_id,v.amount,v.currency,v.reason_code,v.allocations_json,v.idempotency_key_hash,at,ctx.tx.actor,v.requester_actor,v.credit_lot_id],{entity:'refund_approvals',entityId:approvalId,action:'create',after:{...auditFacts(v),requester_actor:v.requester_actor}});
   try{await ctx.tx.commit();}catch(e){

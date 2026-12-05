@@ -56,7 +56,7 @@ describe('manual payroll pilot (proposed routes, fake transport)',()=>{
   it('requires grants and roles, gives teachers own navigation only',async()=>{
     const t=me('teacher'),sales=me('sales'),readOnly={...me('admin'),permissions:['payroll.read','teachers.read']};
     expect(canManagePayroll(me('admin'))).toBe(true);expect(canManagePayroll(t)).toBe(false);expect(canReadOwnPayroll(t)).toBe(true);
-    expect(canOpenPage(readOnly,'payroll')).toBe(false);expect(canOpenPage(readOnly,'payrollRead')).toBe(true);expect(canOpenPage(sales,'payroll')).toBe(false);
+    expect(canOpenPage(readOnly,'payroll')).toBe(false);/* بوابة السيرفر (PR) بتشترط billing.recordPayment كمان، فالصفحة بتتبعها بدل ما تفتح وتاخد 403 */expect(canOpenPage(readOnly,'payrollRead')).toBe(false);expect(canOpenPage(sales,'payroll')).toBe(false);
     await render(t);expect(transport).not.toHaveBeenCalled();await expect(listPayroll(t,new AbortController().signal)).rejects.toMatchObject({status:403});await expect(createPayrollDraft(sales,{payroll:facts,idempotency_key:key},new AbortController().signal)).rejects.toMatchObject({status:403});
     // شجرة الشل (sections.ts): المدرس بيشوف «مرتباتي» بس من مجموعة المرتبات — مش «المرتبات» ولا «استحقاقات المدرسين»
     const navLabels=visibleItems(t,SECTIONS.find(s=>s.key==='accounts')!).flatMap(i=>[i.label,...(i.children??[]).map(c=>c.label)]);expect(navLabels).toContain('مرتباتي');expect(navLabels).not.toContain('استحقاقات المدرسين');
@@ -117,7 +117,7 @@ describe('manual payroll pilot (proposed routes, fake transport)',()=>{
 
   it('requires billing.recordPayment in addition to payroll.manage for every write and manage entry',async()=>{
     const actor={...me('admin'),permissions:me('admin').permissions.filter(p=>p!=='billing.recordPayment')},s=new AbortController().signal;
-    expect(canManagePayroll(actor)).toBe(false);expect(canOpenPage(actor,'payroll')).toBe(false);expect(canOpenPage(actor,'payrollRead')).toBe(true);
+    expect(canManagePayroll(actor)).toBe(false);expect(canOpenPage(actor,'payroll')).toBe(false);/* من غير billing.recordPayment السيرفر بيرفض قراءة المرتبات الإدارية (gate PR) — فالصفحة مقفولة */expect(canOpenPage(actor,'payrollRead')).toBe(false);
     await render(actor);expect(button('+ إضافة استحقاق')).toBeUndefined();expect(transport).not.toHaveBeenCalled();
     for(const call of [()=>createPayrollDraft(actor,{payroll:facts,idempotency_key:key},s),()=>revisePayrollDraft(actor,draft,facts,s),()=>confirmPayrollDraft(actor,{row:draft,confirmation_block:null},s),()=>cancelPayrollDraft(actor,draft,'correction',s)])await expect(call()).rejects.toMatchObject({status:403});
     expect(transport).not.toHaveBeenCalled();rows=[draft];await render(actor,'read');await click('فتح التفاصيل');expect(button('مراجعة الاعتماد')).toBeUndefined();expect(button('تعديل المسودة')).toBeUndefined();expect(button('إلغاء المسودة')).toBeUndefined();

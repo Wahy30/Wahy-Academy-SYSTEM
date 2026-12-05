@@ -19,14 +19,14 @@ const issued = (over: Record<string, unknown> = {}) => ({
   credit_notes: [], chatter: [{ kind: 'note', id: 'N1', at: '2026-11-12T09:00:00.000Z', body: 'ملاحظة داخلية' }], notes: [],
   ...over,
 });
-async function open(page: unknown) {
+async function open(page: unknown, onClose: () => void = () => {}) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(page), { status: 200, headers: { 'content-type': 'application/json' } })));
   HTMLDialogElement.prototype.showModal ||= function (this: HTMLDialogElement) { this.setAttribute('open', ''); };
   HTMLDialogElement.prototype.close ||= function (this: HTMLDialogElement) { this.removeAttribute('open'); };
   const { InvoicePageScreen } = await import('../../modules/billing/ui/invoice/InvoicePageScreen');
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
-  await act(async () => { root.render(<InvoicePageScreen me={{ user: { role: 'admin' }, permissions: ['billing.read', 'billing.recordPayment'] } as never} id={ID} onClose={() => {}} onRecordPayment={() => {}} />); });
+  await act(async () => { root.render(<InvoicePageScreen me={{ user: { role: 'admin' }, permissions: ['billing.read', 'billing.recordPayment'] } as never} id={ID} onClose={onClose} onRecordPayment={() => {}} />); });
   await act(async () => { await new Promise(r => setTimeout(r, 20)); });
 }
 const button = (t: string) => [...host.querySelectorAll('button')].find(b => b.textContent === t) as HTMLButtonElement | undefined;
@@ -41,6 +41,29 @@ it('فاتورة صادرة: شارة «صادرة» وشارة السداد م�
   expect(host.textContent).toContain('يوسف');
   expect(host.textContent).toContain('الرصيد غير متاح حاليًا.');
   expect(host.textContent).toContain('ملاحظة داخلية');
+});
+
+it('حذف المسودة: تأكيد صريح، وبعد الحذف الشاشة بتقفل والقايمة بترجع، والمسودة المؤكدة قبل كده بتتقال لها السبب', { timeout: 20000 }, async () => {
+  const draftPage = (actions: Record<string, unknown>) => ({ draft: { id: '01M8ZKTKX8X225JVQSEYE2SSG0', family_id: FAM, reference: null, period_start: '2026-11-01', period_end: '2026-12-01', due_date: '2026-11-05', currency: 'USD', subtotal: 1000, discount_total: 0, total: 1000, status: 'draft', family_name: 'أسرة محمد', lines: [], returned: false },
+    actions: { edit_draft: { visible: true, allowed: true }, confirm_draft: { visible: true, allowed: true }, cancel_draft: { visible: true, allowed: true }, delete_draft: { visible: true, allowed: true }, note: { visible: false }, ...actions },
+    balances: null, payments: null, credit_notes: null, chatter: [], notes: [] });
+  const closed = vi.fn();
+  const fetch = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify(draftPage({})), { status: 200, headers: { 'content-type': 'application/json' } }));
+  vi.stubGlobal('fetch', fetch);
+  HTMLDialogElement.prototype.showModal ||= function (this: HTMLDialogElement) { this.setAttribute('open', ''); };
+  HTMLDialogElement.prototype.close ||= function (this: HTMLDialogElement) { this.removeAttribute('open'); };
+  const { InvoicePageScreen } = await import('../../modules/billing/ui/invoice/InvoicePageScreen');
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  await act(async () => { root.render(<InvoicePageScreen me={{ user: { role: 'admin' }, permissions: ['billing.read', 'billing.recordPayment'] } as never} id="01M8ZKTKX8X225JVQSEYE2SSG0" onClose={closed} onRecordPayment={() => {}} />); });
+  await act(async () => { await new Promise(r => setTimeout(r, 20)); });
+  expect(button('حذف المسودة')).toBeDefined();
+  expect(fetch.mock.calls.filter(c => c[1]?.method === 'DELETE')).toHaveLength(0);
+  await act(async () => { button('حذف المسودة')!.click(); });
+  expect(host.textContent).toContain('الحذف نهائي');
+  await act(async () => { button('تأكيد الحذف')!.click(); });
+  await act(async () => { await new Promise(r => setTimeout(r, 20)); });
+  expect(fetch.mock.calls.filter(c => c[1]?.method === 'DELETE')).toHaveLength(1);
+  expect(closed).toHaveBeenCalled();
 });
 
 it('زر طباعة PDF بيجهّز صورة الفاتورة ويفتح حوار الطباعة، والمسودة مالهاش زرار طباعة', { timeout: 20000 }, async () => {

@@ -16,7 +16,7 @@ import { firstReturnGuard, RETURN_GUARD_MESSAGES } from './finance-invoice';
 import { draftIssueBlock } from './invoice-issuance';
 
 export interface ActionView { visible: boolean; allowed: boolean; reason?: string }
-type Actions = Record<'edit_draft' | 'confirm_draft' | 'cancel_draft' | 'record_payment' | 'apply_credit' | 'credit_note' | 'return_to_draft' | 'preview' | 'note' | 'ledger' | 'review', ActionView>;
+type Actions = Record<'edit_draft' | 'confirm_draft' | 'cancel_draft' | 'delete_draft' | 'record_payment' | 'apply_credit' | 'credit_note' | 'return_to_draft' | 'preview' | 'note' | 'ledger' | 'review', ActionView>;
 
 const PAYMENTS_SQL = `SELECT p.id,p.reference,p.paid_at,p.amount,p.currency,p.kind,
   EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=p.id) AS reversed
@@ -78,6 +78,7 @@ const show = (allowed: boolean, reason?: string): ActionView => ({ visible: true
 /** سبب آمن بالعربي: بيتقال للموظف من غير ما يكشف بيانات مالية أو داخلية. */
 const REASONS = {
   draftOnly: 'الإجراء ده على المسودة بس.',
+  issuedBefore: 'المسودة دي اتأكدت قبل كده — استخدم «إلغاء المسودة» بدل الحذف عشان السجل يفضل موجود.',
   issuedOnly: 'الإجراء ده على الفاتورة الصادرة بس.',
   // نفس تسمية قاموس الحالة (settlementLabels.paid = «مسددة») عشان مفيش صياغة موازية في الشاشة.
   settled: 'الفاتورة مسددة.',
@@ -119,6 +120,8 @@ async function readDraftPage(ctx: Ctx, id: string, base: { status: string; invoi
     edit_draft: g.finance ? (open ? show(true) : show(false, REASONS.draftOnly)) : hidden,
     confirm_draft: g.finance ? (open ? (issueBlock ? show(false, issueBlock) : show(true)) : show(false, REASONS.draftOnly)) : hidden,
     cancel_draft: g.finance ? (open ? show(true) : show(false, REASONS.draftOnly)) : hidden,
+    // بند 7: الحذف للمسودة اللي مااتأكدتش ولا مرة بس؛ اللي اتأكدت بتتلغي (سجل) مش بتتحذف.
+    delete_draft: g.finance ? (!open ? show(false, REASONS.draftOnly) : base.invoice_id ? show(false, REASONS.issuedBefore) : show(true)) : hidden,
     record_payment: hidden, apply_credit: hidden, credit_note: hidden, return_to_draft: hidden, preview: hidden,
     note: hidden, // الملاحظات على الفواتير الصادرة بس؛ مسار الكتابة بيرفض المسودة، فالمحرر ميظهرش أصلاً
     ledger: g.ledger ? show(true) : hidden,
@@ -175,7 +178,7 @@ export async function readInvoicePage(ctx: Ctx, id: string) {
   const actions: Actions = {
     edit_draft: hidden,
     confirm_draft: hidden,
-    cancel_draft: hidden,
+    cancel_draft: hidden, delete_draft: hidden,
     record_payment: g.finance && g.canRecordPayment ? (issued && status !== 'paid' && managed ? show(true) : show(false, status === 'void' ? REASONS.void : status === 'paid' ? REASONS.settled : REASONS.notManaged)) : hidden,
     apply_credit: g.finance ? (issued && status !== 'paid' && managed && (balances?.max_apply ?? 0) > 0 ? show(true) : show(false, status === 'void' ? REASONS.void : status === 'paid' ? REASONS.settled : !managed ? REASONS.notManaged : REASONS.noCredit)) : hidden,
     credit_note: g.finance ? (issued && managed ? show(true) : show(false, status === 'void' ? REASONS.void : REASONS.notManaged)) : hidden,

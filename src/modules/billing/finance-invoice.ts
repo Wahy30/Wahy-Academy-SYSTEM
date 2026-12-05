@@ -10,7 +10,7 @@ import { conflict, sha256 } from './validation';
 import { cairoToday } from '../../shared/time';
 import { correctionKey } from './correction-common';
 import { ledgerAuth, guardActor } from './ledger-common';
-import { draftRow, draftLines, discountPolicy, enforceCap, normalizeDraft, stageDraft, commitDraft, reviseInvoiceDraft, cancelInvoiceDraft, type DraftFacts, type DraftRow } from './invoice-drafts';
+import { draftRow, draftLines, discountPolicy, enforceCap, normalizeDraft, stageDraft, commitDraft, reviseInvoiceDraft, cancelInvoiceDraft, deleteInvoiceDraft, type DraftFacts, type DraftRow } from './invoice-drafts';
 import { confirmInvoiceDraft, returnInvoiceToDraft } from './invoice-lifecycle';
 import { body, bindId, notFound, readShim } from './finance-auth';
 import { readConfigs } from '../../config/read';
@@ -31,7 +31,7 @@ async function liveDraft(ctx: Ctx, id: string): Promise<DraftRow> {
 }
 /** المسودات المفتوحة (آخر حالة = draft) لقايمة الفواتير. بتتعد برا الإجماليات والأعمار. أحدث ٢٠٠. المسودة البديلة بتحمل مرجع فاتورتها الأصلية (0137) ومرجعها origin_invoice_id عشان الشاشة توصّلها. */
 export async function listOpenDrafts(ctx: Ctx) {
-  const rows = (await ctx.db.prepare(`SELECT d.id,d.family_id,d.reference,(SELECT c2.invoice_id FROM invoice_draft_history c2 JOIN invoice_drafts d2 ON d2.id=c2.draft_id WHERE c2.status='confirmed' AND d2.root_id=d.root_id ORDER BY c2.created_at ASC,c2.id ASC LIMIT 1) AS origin_invoice_id,(SELECT 1 FROM invoice_draft_history hr JOIN invoice_drafts dr ON dr.id=hr.draft_id WHERE hr.status='returned' AND dr.root_id=d.root_id LIMIT 1) AS was_returned,d.period_start,d.period_end,d.due_date,d.currency,d.total,d.created_at FROM invoice_drafts d JOIN invoice_draft_state s ON s.draft_id=d.id WHERE s.status='draft' ORDER BY d.id DESC LIMIT 200`).all<{ id: string; family_id: string; reference: string | null; origin_invoice_id: string | null; was_returned: number | null; period_start: string; period_end: string; due_date: string; currency: string; total: number; created_at: string }>()).results;
+  const rows = (await ctx.db.prepare(`SELECT d.id,d.family_id,d.reference,(SELECT c2.invoice_id FROM invoice_draft_history c2 JOIN invoice_drafts d2 ON d2.id=c2.draft_id WHERE c2.status='confirmed' AND d2.root_id=d.root_id ORDER BY c2.created_at ASC,c2.id ASC LIMIT 1) AS origin_invoice_id,(SELECT 1 FROM invoice_draft_history hr JOIN invoice_drafts dr ON dr.id=hr.draft_id WHERE hr.status='returned' AND dr.root_id=d.root_id LIMIT 1) AS was_returned,d.period_start,d.period_end,d.due_date,d.currency,d.total,d.created_at FROM invoice_drafts d JOIN invoice_draft_state s ON s.draft_id=d.id WHERE s.status='draft' AND d.deleted_at IS NULL ORDER BY d.id DESC LIMIT 200`).all<{ id: string; family_id: string; reference: string | null; origin_invoice_id: string | null; was_returned: number | null; period_start: string; period_end: string; due_date: string; currency: string; total: number; created_at: string }>()).results;
   const names = await familyNames(ctx.db, rows.map((r) => r.family_id));
   // قرار محاسبي 4 Dec 2026: البديلة مبقتش بتحمل مرجع الأصل، فـ«مرجوعة من فاتورة» بتتحدد من سجل السلسلة نفسها مش من المرجع.
   return { rows: rows.map((r) => ({ ...r, status: 'draft' as const, returned: r.was_returned === 1, family_name: names.get(r.family_id) ?? null })) };
@@ -86,6 +86,8 @@ export async function cancelDraft(ctx: Ctx, id: string, input: unknown) {
   ctx.tx.assert(LIVE_FAMILY_SQL, [d.family_id]); // I04: family liveness re-checked inside the cancel batch
   return { draft_id: (await cancelInvoiceDraft(ctx, v)).draft_id };
 }
+/** بند 7 (أودو 19 «Delete»): حذف مسودة مااتأكدتش ولا مرة — غير «إلغاء المسودة» اللي بيسيب السجل. */
+export async function deleteDraft(ctx: Ctx, id: string) { return deleteInvoiceDraft(ctx, id); }
 /** INV-06: confirmInvoiceDraft only. I01: the confirming actor's cap is checked first (400), then the owner-override rule (403). */
 export async function confirmDraft(ctx: Ctx, id: string, input: unknown) {
   const v = bindId(body(input), 'draft_id', id, false), d = await liveDraft(ctx, id);

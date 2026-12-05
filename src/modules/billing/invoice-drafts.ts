@@ -70,7 +70,7 @@ export function normalizeDraft(input:unknown,cap:number,today:string=cairoToday(
   let left=invoice_discount;for(const l of lines){l.invoice_discount=Math.min(left,l.amount-l.line_discount);left-=l.invoice_discount;}
   return {family_id,period_start,period_end,due_date,invoice_date,currency,subtotal,discount_mode:d.mode,discount_value:d.value,invoice_discount,discount_total,total,cap_bps:cap,lines};
 }
-export const draftRow=(db:D1Database,id:string)=>db.prepare("SELECT d.*,h.status,h.version,(SELECT issued.invoice_id FROM invoice_draft_history issued WHERE issued.draft_id=d.id AND issued.status='confirmed') AS invoice_id FROM invoice_drafts d JOIN invoice_draft_state h ON h.draft_id=d.id WHERE d.id=?1").bind(id).first<DraftRow>();
+export const draftRow=(db:D1Database,id:string)=>db.prepare("SELECT d.*,h.status,h.version,(SELECT issued.invoice_id FROM invoice_draft_history issued WHERE issued.draft_id=d.id AND issued.status='confirmed') AS invoice_id FROM invoice_drafts d JOIN invoice_draft_state h ON h.draft_id=d.id WHERE d.id=?1 AND d.deleted_at IS NULL").bind(id).first<DraftRow>();
 export const draftLines=async(db:D1Database,id:string)=>(await db.prepare('SELECT subscription_id,currency,amount,discount_mode,discount_value,line_discount,invoice_discount FROM invoice_draft_lines WHERE draft_id=?1 ORDER BY subscription_id').bind(id).all<DraftLine>()).results;
 export const draftInput=(d:DraftRow,lines:DraftLine[])=>({family_id:d.family_id,period_start:d.period_start,period_end:d.period_end,due_date:d.due_date,invoice_date:d.invoice_date,currency:d.currency,discount:{mode:d.discount_mode,value:d.discount_value},lines:lines.map(l=>({subscription_id:l.subscription_id,currency:l.currency,amount:l.amount,discount:{mode:l.discount_mode,value:l.discount_value}}))});
 export function guardDraft(ctx:Ctx,d:DraftRow){
@@ -117,6 +117,24 @@ export async function cancelInvoiceDraft(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),x=fields(input,['draft_id','reason_code']),id=sourceId(x.draft_id),why=reason(x.reason_code),d=await draftRow(ctx.db,id);
   if(!d||d.status!=='draft')return conflict('draft unavailable','invalid_state');
   guardActor(ctx,actor);guardDraft(ctx,d);history(ctx,id,2,'cancelled',null,why);await commitDraft(ctx);return {draft_id:id};
+}
+/**
+ * حذف مسودة (بند 7، خيار «ج» زي أودو 19): «إلغاء» بيسيب السجل، و«حذف» بيشيل المسودة من القايمة.
+ * محصور في مسودة لسه في حالة draft ومااتأكدتش ولا مرة (مفيش سجل تأكيد ولا فاتورة مرتبطة) —
+ * أي مسودة اتأكدت ولو مرة بتتلغي مش بتتحذف، عشان سلسلة المستند ماتتقطعش.
+ * الأثر مايضيعش: صف تدقيق في سجل التدقيق فيه هوية المسودة وملخص محتواها قبل الحذف.
+ */
+export async function deleteInvoiceDraft(ctx:Ctx,input:unknown){
+  const actor=await ledgerAuth(ctx),id=sourceId(input),d=await draftRow(ctx.db,id);
+  if(!d||d.status!=='draft')return conflict('draft unavailable','invalid_state');
+  // مسودة اتأكدت ولو مرة بتتلغي مش بتتحذف — سلسلة المستند ماتتقطعش (نفس الشرط في trigger billing_draft_soft_delete_guard).
+  if(d.invoice_id)return conflict('draft was issued before and cannot be deleted','invalid_state');
+  const confirmed=await ctx.db.prepare("SELECT 1 FROM invoice_draft_history WHERE draft_id=?1 AND status='confirmed' LIMIT 1").bind(id).first();
+  if(confirmed)return conflict('draft was issued before and cannot be deleted','invalid_state');
+  guardActor(ctx,actor);guardDraft(ctx,d);
+  const lines=await draftLines(ctx.db,id);
+  ctx.tx.run('UPDATE invoice_drafts SET deleted_at=?2 WHERE id=?1 AND deleted_at IS NULL',[id,ctx.now.toISOString()],{entity:'invoice_drafts',entityId:id,action:'delete',before:{family_id:d.family_id,period_start:d.period_start,period_end:d.period_end,invoice_date:d.invoice_date,currency:d.currency,subtotal:d.subtotal,discount_total:d.discount_total,total:d.total,version:d.version,lines:lines.map(l=>({subscription_id:l.subscription_id,amount:l.amount,discount_value:l.discount_value}))}});
+  await commitDraft(ctx);return {draft_id:id,deleted:true};
 }
 export async function readInvoiceDraft(ctx:Ctx,input:unknown){
   await ledgerAuth(ctx);const id=sourceId(input),d=await draftRow(ctx.db,id);if(!d)return conflict('draft unavailable','invalid_state');return {...d,lines:await draftLines(ctx.db,id)};

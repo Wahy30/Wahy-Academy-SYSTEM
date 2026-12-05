@@ -47,7 +47,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   const [data, setData] = useState<PageData | null>(null), [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false), [flash, setFlash] = useState<string | null>(null), [reload, setReload] = useState(0);
   const saved = useRef(false);
   const [tab, setTab] = useState<'payments' | 'credit_notes' | 'ledger'>('payments'), [preview, setPreview] = useState(false), [returnOpen, setReturnOpen] = useState(false), [reason, setReason] = useState('');
-  const [printUrl, setPrintUrl] = useState<string | null>(null), [printing, setPrinting] = useState(false), [printNote, setPrintNote] = useState<string | null>(null);
+  const [printUrl, setPrintUrl] = useState<string | null>(null), [printing, setPrinting] = useState(false), [printNote, setPrintNote] = useState<string | null>(null), [deleteOpen, setDeleteOpen] = useState(false);
   const [creditOpen, setCreditOpen] = useState(false), [creditLot, setCreditLot] = useState(''), [creditAmount, setCreditAmount] = useState('');
   const [cnOpen, setCnOpen] = useState(false), [cnAmount, setCnAmount] = useState(''), [cnReason, setCnReason] = useState(''), [cnData, setCnData] = useState<{ creditable: number; reasons: string[] | null } | null>(null);
   const [ledger, setLedger] = useState<LedgerView | null>(null), [ledgerError, setLedgerError] = useState(false);
@@ -142,6 +142,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
           return r;
         }, 'الفاتورة اتصدرت.'), 'primary-action')}
         {isDraft && btn('cancel_draft', 'إلغاء المسودة', () => void act(() => api('POST', '/billing/invoice-drafts/' + (data as { draft: DraftDoc }).draft.id + '/cancel', { reason_code: 'correction' }), 'المسودة اتلغت.'))}
+        {isDraft && btn('delete_draft', 'حذف المسودة', () => setDeleteOpen(true), 'billing-danger')}
         {!isDraft && onRecordPayment && canRecord(me) && btn('record_payment', 'تسجيل دفعة', () => onRecordPayment({ id, family_id: doc.family_id, family_name: family, currency }))}
         {!isDraft && btn('credit_note', 'إضافة إشعار دائن', () => { setCnOpen(true); void api<{ creditable: number; reasons: string[] | null }>('GET', '/billing/invoices/' + id + '/credit').then(d => { setCnData({ creditable: d.creditable, reasons: d.reasons }); setCnReason(d.reasons?.[0] ?? ''); }).catch(() => setCnData(null)); })}
         {!isDraft && btn('return_to_draft', 'إرجاع لمسودة', () => setReturnOpen(true))}
@@ -233,6 +234,14 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
       </form>}
       {flash && <p role="status" className="billing-notice">{flash}</p>}
       {returnOpen && <div className="screen-actions" role="group" aria-label="إرجاع الفاتورة لمسودة"><label>سبب الإرجاع<input value={reason} onChange={e => setReason(e.target.value)} /></label><button type="button" className="billing-danger" disabled={reason.trim().length < 3 || busy} onClick={() => void act(async () => { const r = await returnToDraft(me, id, reason.trim()); if (onEditDraft) onEditDraft(doc!.family_id, r.draft_id); return r; }, 'الفاتورة رجعت لمسودة.').then(() => { setReturnOpen(false); setReason(''); })}>تأكيد الإرجاع لمسودة</button><button type="button" className="link" onClick={() => setReturnOpen(false)}>تراجع</button></div>}
+      {deleteOpen && isDraft && <div className="screen-actions" role="group" aria-label="حذف المسودة">
+        <p className="billing-notice">الحذف نهائي: المسودة هتتشال من القايمة ومش هترجع. لو عايز تحتفظ بأثرها في السجل، استخدم «إلغاء المسودة». الأثر بيسيب صف تدقيق باسم اللي حذف والوقت.</p>
+        <button type="button" className="billing-danger" disabled={busy} onClick={() => void act(async () => {
+          const r = await api<{ deleted?: unknown }>('DELETE', '/billing/invoice-drafts/' + (data as { draft: DraftDoc }).draft.id);
+          return r;
+        }, 'المسودة اتحذفت.').then(() => { setDeleteOpen(false); onClose(); })}>تأكيد الحذف</button>
+        <button type="button" className="link" onClick={() => setDeleteOpen(false)}>تراجع</button>
+      </div>}
       {printNote && <p className="billing-notice" role="status">{printNote}</p>}
       {preview && <OpenInvoice me={me} id={id} onClose={() => setPreview(false)} onEditDraft={onEditDraft} />}
       </div>

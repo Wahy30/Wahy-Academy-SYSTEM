@@ -16,6 +16,7 @@ import { parseLimit } from '../../shared/limit';
 import { addDays, CAIRO_TZ, cairoToday, canonicalZone, isIanaZone, isIsoDate, localDate, utcToZoned, weekdayOf, zonedToUtc } from '../../shared/time';
 import { assertChildFree, assertTeacherFree } from '../../worker/teacher-busy';
 import { scopeFor } from '../../contracts/permissions';
+import { invoiceMismatches } from '../billing/invoice-mismatch';
 import { canonicalFamilyId, CANONICAL_FAMILY_SQL, familyTimezones, getChildRef, getFamily, nonAnonymizedFamilyIds } from '../families/queries';
 import { availabilityOf, BOOKABLE_TEACHER_SQL, expandAvailability, getTeacher, OWN_ACTIVE_TEACHER_SQL, SLOT_UNCHANGED_SQL, teacherDefaultJoinUrls, teacherIdByUser } from '../teachers/queries';
 import { CHANGED_BY_PARTY_KEYS, CONFLICT_RESOLVE_ACTIONS, LESSON_STATUS_KEYS, LIST_LIMIT_MAX, NOTE_MAX, hasPhoneLike, validJoinUrl, STOP_REASON_KEYS, SYSTEM_STOP_REASON, SYSTEM_STOP_REASONS, type ChangedByParty } from './keys';
@@ -202,7 +203,9 @@ export async function packages(ctx: Ctx) {
 
 export async function getOne(ctx: Ctx, subId: string) {
   const s = await getSubscriptionScoped(ctx.db, ctx.auth, subId);
-  return { subscription: (await subscriptionViews(ctx.db, ctx.auth, [s], ctx.now))[0]! };
+  const subscription = (await subscriptionViews(ctx.db, ctx.auth, [s], ctx.now))[0]!;
+  // Q51: فاتورة قائمة بمبلغ مختلف عن اتفاق الاشتراك — تنبيه قراءة بس، ومفيش أي حركة فلوس أو تعديل مستند.
+  return canSeeMoney(ctx.auth) ? { subscription, invoice_mismatch: await invoiceMismatches(ctx.db, { subscriptionId: s.id }) } : { subscription };
 }
 
 /** القائمة جوه النطاق. فلاتر: child_id، family_id، teacher_id، status. */

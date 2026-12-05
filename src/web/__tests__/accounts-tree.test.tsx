@@ -11,14 +11,15 @@ const labels = (m: Me) => visibleItems(m, accounts).flatMap(i => [i.label, ...(i
 
 describe('شجرة شريط الحسابات (مطابقة أودو 19)', () => {
   it('المنيوهات الرئيسية بالترتيب المعتمد + بنود وهّابي بعد الستة', () => {
-    expect(accounts.items.map(i => i.label)).toEqual(['لوحة البيانات', 'العملاء', 'الموردون', 'المحاسبة', 'مراجعة', 'إعداد التقارير', 'البيانات', 'المصروفات', 'المرتبات']);
-    expect(accounts.items[1]!.children!.map(c => c.label)).toEqual(['فواتير الأسر', 'إصدار فاتورة', 'إشعارات دائنة', 'المدفوعات', 'الباقات والأسعار', 'الأسر']);
-    expect(accounts.items[2]!.children!.map(c => c.label)).toEqual(['فواتير الموردين', 'مستردات الموردين', 'مدفوعات الموردين', 'الخدمات المشتراة', 'الموردون']);
-    expect(accounts.items[3]!.children!.map(c => c.label)).toEqual(['العمليات', 'قيود اليومية', 'الأصول والالتزامات', 'أصول', 'الفروض', 'جاري الشريك', 'تسوية', 'الإقرارات الضريبية', 'شروط الإغلاق']);
-    expect(accounts.items[4]!.children!).toHaveLength(20);
-    expect(accounts.items[5]!.children!).toHaveLength(23); // 23 بند أودو − 1099 الأمريكي + «أعمار الديون» (بند م20، مواصفة أحمد)
-    expect(accounts.items[6]!.children!).toHaveLength(17); // 16 بند أودو + «مصدر سعر الصرف» تحت «العملة»
-    expect(accounts.items[8]!.children!.map(c => c.label)).toEqual(['العاملين', 'المرتبات', 'استحقاقات المدرسين', 'مرتباتي']);
+    // «الباقات والأسعار» اتشالت من جوه «العملاء» وبقت بند ظاهر تحت الحسابات (قرار المنسق 5 ديسمبر: القدرة كانت موجودة ومحدش لاقاها)
+    expect(accounts.items.map(i => i.label)).toEqual(['لوحة البيانات', 'الباقات والأسعار', 'العملاء', 'الموردون', 'المحاسبة', 'مراجعة', 'إعداد التقارير', 'البيانات', 'المصروفات', 'المرتبات']);
+    expect(accounts.items[2]!.children!.map(c => c.label)).toEqual(['فواتير الأسر', 'إصدار فاتورة', 'إشعارات دائنة', 'المدفوعات', 'الأسر']);
+    expect(accounts.items[3]!.children!.map(c => c.label)).toEqual(['فواتير الموردين', 'مستردات الموردين', 'مدفوعات الموردين', 'الخدمات المشتراة', 'الموردون']);
+    expect(accounts.items[4]!.children!.map(c => c.label)).toEqual(['العمليات', 'قيود اليومية', 'الأصول والالتزامات', 'أصول', 'الفروض', 'جاري الشريك', 'تسوية', 'الإقرارات الضريبية', 'شروط الإغلاق']);
+    expect(accounts.items[5]!.children!).toHaveLength(20);
+    expect(accounts.items[6]!.children!).toHaveLength(23); // 23 بند أودو − 1099 الأمريكي + «أعمار الديون» (بند م20، مواصفة أحمد)
+    expect(accounts.items[7]!.children!).toHaveLength(17); // 16 بند أودو + «مصدر سعر الصرف» تحت «العملة»
+    expect(accounts.items[9]!.children!.map(c => c.label)).toEqual(['العاملين', 'المرتبات', 'استحقاقات المدرسين', 'مرتباتي']);
     expect(accounts.settings?.label).toBe('إعدادات الحسابات');
     expect(JSON.stringify(accounts)).not.toContain('1099');
   });
@@ -40,11 +41,19 @@ describe('شجرة شريط الحسابات (مطابقة أودو 19)', () => 
     expect(wipOwner(undefined)).toBeNull();
   });
 
-  it('بنود «قيد التنفيذ» ظاهرة لقارئ القسم ومخفية عمّن ما يقدرش يفتحه، والمبنية محكومة بصلاحياتها', () => {
+  it('التنقّل مبيعرضش أي بند «قيد التنفيذ»: بيتشال، والمجموعة اللي كلها wip بتبقى معطّلة بشارة «قريب»', () => {
     const ownerLabels = labels(me('owner'));
     expect(ownerLabels).toContain('إشعارات دائنة'); // مبني (جوّه المدينين المتأخرين)
-    expect(ownerLabels).toContain('الموردون'); // مجموعة wip بالكامل
     expect(ownerLabels).toContain('فواتير الأسر'); // مبني
+    // مجموعة كلها wip (الموردون) بتبقى بند معطّل بشارة «قريب»، مش بند شغال بيفتح صفحة فاضية
+    const vendors = visibleItems(me('owner'), accounts).find(i => i.label === 'الموردون');
+    expect(vendors?.soon).toBe(true);
+    expect(vendors?.children).toEqual([]);
+    // صفر بند wip ممكن يوصلك من التنقّل لأي دور
+    for (const role of ['owner', 'admin', 'accountant', 'sales', 'coordinator', 'teacher'] as const) {
+      const reachable = SECTIONS.flatMap(s => visibleItems(me(role), s)).flatMap(i => [i, ...(i.children ?? [])]);
+      expect(reachable.filter(i => i.wip), role).toEqual([]);
+    }
     const teacherLabels = labels(me('teacher'));
     expect(teacherLabels).not.toContain('إشعارات دائنة');
     expect(teacherLabels).not.toContain('الموردون');

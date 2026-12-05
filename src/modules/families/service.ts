@@ -1,3 +1,5 @@
+import { scopeFor } from '../../contracts/permissions';
+import { invoiceMismatches } from '../billing/invoice-mismatch';
 import { MAX_NAME_UNITS, normalizedMultilineText } from '../../shared/text';
 import { nameSearchClause, phoneSearchClause } from '../../shared/search';
 // منطق وحدة families — الكاتب الوحيد لجداولها.
@@ -127,7 +129,11 @@ export async function getCard(ctx: Ctx, id: string) {
       .bind(id),
     ctx.db.prepare('SELECT * FROM ads_attribution WHERE family_id = ?1 AND deleted_at IS NULL ORDER BY clicked_at').bind(id),
   ]);
+  // Q51: تنبيه عدم تطابق اتفاق الاشتراك مع فاتورة قائمة — للمين بيشوف الفلوس بس (billing.read)، قراءة بحتة.
+  const seesMoney = ctx.auth.principal.kind === 'user' ? scopeFor(ctx.auth.principal.role, 'billing.read') !== null : ctx.auth.principal.scopes.includes('billing.read');
+  const invoiceMismatch = seesMoney ? await invoiceMismatches(ctx.db, { familyId: f.id }) : [];
   return {
+    invoice_mismatch: invoiceMismatch,
     family: familyView(marketing ? { ...f, email: null, notes: null } : f),
     contacts: (contacts!.results as unknown as ContactRow[]).map((c) => contactView(c, phones)),
     children: marketing ? children!.results.map(c => ({ ...c, name: null })) : children!.results,

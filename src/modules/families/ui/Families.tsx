@@ -13,7 +13,7 @@ import { FamilyDetail } from './FamilyDetail';
 import { autoOpenMatch, createFamily, FAMILY_PAGE_SIZE, familyLabels, inFamilyScope, listFamilies, lostFamilies, lookupPhone, readFamilies, seePhones, writeFamilies, PRIORITY_LABELS, type FamilyLabels } from './client';
 
 function FamilyList({me,labels,onOpen,onCreate,onImport}:{me:Me;labels:FamilyLabels|null;onOpen:(id:string)=>void;onCreate:()=>void;onImport:()=>void}){
-  const phones=seePhones(me),[stage,setStage]=useState(''),[nameInput,setNameInput]=useState(''),[phoneInput,setPhoneInput]=useState(''),[cursors,setCursors]=useState<string[]>([]),[mode,setMode]=useState<ViewMode>('list');
+  const phones=seePhones(me),canImport=me.permissions.includes('imports.manage'),[stage,setStage]=useState(''),[nameInput,setNameInput]=useState(''),[phoneInput,setPhoneInput]=useState(''),[cursors,setCursors]=useState<string[]>([]),[mode,setMode]=useState<ViewMode>('list');
   const cursor=cursors.at(-1);
   // بحث الاسم والرقم بالكومبوننت المشترك: debounce واحد، والفلترة على السيرفر على كل الأسر.
   const nameSearch=useDebouncedValue(nameInput.trim()),phoneSearch=useDebouncedValue(phones?phoneInput:'');
@@ -36,7 +36,8 @@ function FamilyList({me,labels,onOpen,onCreate,onImport}:{me:Me;labels:FamilyLab
   const rowsReady = (pageData?.families ?? []).filter(f=>inFamilyScope(me,f)); // استجابة ناقصة من الـAPI ما تكسرش الصفحة
   const pageNo = cursors.length, pageSize = rowsReady.length || FAMILY_PAGE_SIZE;
   useToolbar({
-    actions: <><button type="button" className="primary-action" onClick={onCreate}>إضافة أسرة</button><button type="button" className="billing-secondary" onClick={onImport}>استيراد</button></>,
+    // قرار المنسق 5 ديسمبر: الاستيراد الجماعي مالك/أدمن بس — الزرار بيختفي عن المبيعات (بإذن imports.manage) مش بيتعطّل.
+    actions: <><button type="button" className="primary-action" onClick={onCreate}>إضافة أسرة</button>{canImport&&<button type="button" className="billing-secondary" onClick={onImport}>استيراد</button>}</>,
     search: { label: 'بحث باسم الأسرة أو الطفل', value: nameInput, onChange: setNameInput, placeholder: 'اكتب اسم الأسرة أو الطفل' },
     filters: <>{labels&&<LabelSelect label="المرحلة" value={stage} options={labels.stages} onChange={v=>setStage(v)}/>}{phones&&<SearchInput label="بحث برقم التواصل" value={phoneInput} onChange={setPhoneInput} numeric placeholder="اكتب جزء من الرقم"/>}<button type="button" className="link" onClick={reload}>تحديث</button></>,
     view: { mode, available: ['list', 'kanban'], onChange: setMode },

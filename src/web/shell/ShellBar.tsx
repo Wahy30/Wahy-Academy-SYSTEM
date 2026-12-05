@@ -124,13 +124,16 @@ export function ShellBar({ me, page, args, familyId, onNavigate, onOpenWip, onLo
     <div className="shell-trailing">{profile}</div>
   </header>;
   const matches = (item: MenuItem) => itemMatches(item, page, args, familyId);
+  // بند «قريب» (قرار المنسق 5 ديسمبر): الزرار ظاهر بس باين إنه معطّل + شارة «قريب»، ومش بيفتح صفحة فاضية.
+  const soonButton = (item: MenuItem, role?: 'menuitem') => <button type="button" key={secKey(item)} role={role} className="soon" disabled aria-disabled="true" title="قريب">{item.label}<span className="soon-badge">قريب</span></button>;
   const topItem = (item: MenuItem) => {
     const active = matches(item);
+    if (item.soon) return soonButton(item);
     if (item.page || item.wip) return <button type="button" key={secKey(item)} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined} onClick={() => go(item)}>{item.label}</button>;
     return <div className="shell-more" key={secKey(item)}>
       <button type="button" className={active ? 'active' : ''} aria-haspopup="menu" aria-expanded={openMenu === secKey(item)} onClick={(e) => { placeMenu(e.currentTarget); setOpenMenu(o => o === secKey(item) ? null : secKey(item)); }}>{item.label}<span aria-hidden="true"> ▾</span></button>
       <div className="shell-drop shell-drop-fixed" role="menu" hidden={openMenu !== secKey(item)} style={menuAt ? { top: menuAt.top, left: menuAt.left } : undefined}>
-        {(item.children ?? []).map(child => <button type="button" role="menuitem" key={secKey(child)} className={matches(child) ? 'active' : ''} onClick={() => go(child)}>{child.label}</button>)}
+        {(item.children ?? []).map(child => child.soon ? soonButton(child, 'menuitem') : <button type="button" role="menuitem" key={secKey(child)} className={matches(child) ? 'active' : ''} onClick={() => go(child)}>{child.label}</button>)}
       </div>
     </div>;
   };
@@ -144,22 +147,22 @@ export function ShellBar({ me, page, args, familyId, onNavigate, onOpenWip, onLo
     {extra.length > 0 && <div className="shell-more" key={moreKey}>
       <button type="button" className={extra.some(matches) ? 'active' : ''} aria-haspopup="menu" aria-expanded={openMenu === moreKey} onClick={(e) => { placeMenu(e.currentTarget); setOpenMenu(o => o === moreKey ? null : moreKey); }}>المزيد<span aria-hidden="true"> ▾</span></button>
       <div className="shell-drop shell-drop-fixed" role="menu" hidden={openMenu !== moreKey} style={menuAt ? { top: menuAt.top, left: menuAt.left } : undefined}>
-        {extra.map(item => (item.page || item.wip)
+        {extra.map(item => item.soon ? soonButton(item, 'menuitem') : (item.page || item.wip)
           ? <button type="button" role="menuitem" key={secKey(item)} className={matches(item) ? 'active' : ''} onClick={() => go(item)}>{item.label}</button>
           : <div className="shell-drop-group" key={secKey(item)} role="group" aria-label={item.label}>
               <span className="shell-drop-title">{item.label}</span>
-              {(item.children ?? []).map(child => <button type="button" role="menuitem" key={secKey(child)} className={matches(child) ? 'active' : ''} onClick={() => go(child)}>{child.label}</button>)}
+              {(item.children ?? []).map(child => child.soon ? soonButton(child, 'menuitem') : <button type="button" role="menuitem" key={secKey(child)} className={matches(child) ? 'active' : ''} onClick={() => go(child)}>{child.label}</button>)}
             </div>)}
       </div>
     </div>}
   </nav>;
   // موبايل: لوحة واحدة فيها مجموعات القسم قابلة للتوسيع (بند 2) — details/summary أصلية بلا حالة إضافية
   const mobilePanel = <div className="shell-panel" role="dialog" aria-label={'قائمة ' + section.label} hidden={!panel}>
-    {items.map(item => (item.page || item.wip)
+    {items.map(item => item.soon ? soonButton(item) : (item.page || item.wip)
       ? <button type="button" key={secKey(item)} className={matches(item) ? 'active' : ''} onClick={() => go(item)}>{item.label}</button>
       : <details className="shell-mgroup" key={secKey(item)} open={matches(item)}>
           <summary>{item.label}</summary>
-          {(item.children ?? []).map(child => <button type="button" key={secKey(child)} className={matches(child) ? 'active' : ''} onClick={() => go(child)}>{child.label}</button>)}
+          {(item.children ?? []).map(child => child.soon ? soonButton(child) : <button type="button" key={secKey(child)} className={matches(child) ? 'active' : ''} onClick={() => go(child)}>{child.label}</button>)}
         </details>)}
   </div>;
   // كل صفحات النظام في مكان واحد مخفي بصريًا: التنقّل المباشر (وشاشات المساعدة واختبارات التنقّل) بيلاقي أي صفحة

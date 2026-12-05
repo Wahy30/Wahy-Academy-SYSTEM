@@ -8,7 +8,7 @@ import type { PageArgs } from '../hash-route';
 // البند اللي لسه مش مبني يفضل ظاهر (wip) ويفتح صفحة «قيد التنفيذ» بدل ما يختفي — الشكل الكامل من أول يوم.
 // ممنوع تكرار الشجرة دي في أي ملف تاني.
 export type SectionKey = 'dashboard' | 'sales' | 'education' | 'accounts' | 'reports' | 'settings';
-export type MenuItem = { label: string; page?: Page; args?: PageArgs; /** بند «قيد التنفيذ»: slug فريد بيفتح #/wip/<slug> */ wip?: string; children?: MenuItem[] };
+export type MenuItem = { label: string; page?: Page; args?: PageArgs; /** بند «قيد التنفيذ»: slug فريد بيفتح #/wip/<slug> */ wip?: string; /** بند «قريب»: زرار معطّل بشارة «قريب» بدل صفحة فاضية (قرار المنسق 5 ديسمبر) */ soon?: boolean; children?: MenuItem[] };
 export type Section = { key: SectionKey; label: string; home: Page; items: MenuItem[]; settings?: MenuItem };
 
 export const SECTIONS: Section[] = [
@@ -39,13 +39,15 @@ export const SECTIONS: Section[] = [
       // التسميات من جدول المقارنة المعتمد 5 ديسمبر 2026 (ملف التسميات النهائي) — أسماء أودو حرفيًا، ممنوع نخترع.
       // «لوحة البيانات» → رئيسية القسم (حاليًا الفواتير، وتتوجّه لداشبورد الحسابات أول ما توصل من المنفّذ)
       { label: 'لوحة البيانات', page: 'billing' },
+      // قرار المنسق 5 ديسمبر 2026: الشاشة كانت موجودة بس مدفونة جوه «العملاء» فمحدش لاقاها — بند ظاهر تحت الحسابات
+      // (الباقات الأول والأسعار تحتها جوه الشاشة نفسها). الظهور للمالك والأدمن بس بحكم صلاحية الصفحة نفسها.
+      { label: 'الباقات والأسعار', page: 'prices' },
       { label: 'العملاء', children: [
         { label: 'فواتير الأسر', page: 'billing' },
         // إضافة وهّابي معتمدة: في أودو زرار جوه شاشة الفواتير، عندنا بند ظاهر لحد ما الشاشة تتظبط
         { label: 'إصدار فاتورة', page: 'issueInvoice' },
         { label: 'إشعارات دائنة', page: 'corrections' }, // الإشعارات الدائنة جوّه شاشة المدينين المتأخرين
         { label: 'المدفوعات', page: 'billing', args: { tab: 'payments' } },
-        { label: 'الباقات والأسعار', page: 'prices' },
         { label: 'الأسر', page: 'families' }, // نفس صفحة قسم المبيعات — زي أودو: العملاء في المنيوهين
       ] },
       { label: 'الموردون', children: [
@@ -119,7 +121,8 @@ export const SECTIONS: Section[] = [
       { label: 'البيانات', children: [
         { label: 'الإعدادات', page: 'financeSettings' },
         { label: 'المدفوعات غير المنتظمة', wip: 'irregular-payments' },
-        { label: 'المحاسبة', wip: 'cfg-accounting' },
+        // قرار المنسق 5 ديسمبر: أحمد بيرفض الزرار اللي بيوعد ومابيوصلش — معطّل بشارة «قريب» بدل صفحة «قيد التنفيذ».
+        { label: 'المحاسبة', wip: 'cfg-accounting', soon: true },
         { label: 'شجرة الحسابات', page: 'ledgerAccounts' },
         { label: 'الضرائب', wip: 'cfg-taxes' },
         { label: 'دفتر اليومية', wip: 'cfg-journal' },
@@ -195,14 +198,19 @@ export function wipOwner(slug: string | undefined): { section: Section; item: Me
   return null;
 }
 /** منيوهات القسم المسموحة للحساب: البنود المبنية الممنوعة بتتشال، والمجموعة اللي كل ولادها ممنوعين بتتشال.
- *  بنود «قيد التنفيذ» بتظهر لأي حد يقدر يفتح القسم نفسه (قرار المنسق 5 ديسمبر: الشكل الكامل من أول يوم). */
+ *  قرار المنسق 5 ديسمبر 2026 (بيلغي عرض «قيد التنفيذ» من 3:06 م): التنقّل مبيعرضش أي بند بيوصل لصفحة «قيد التنفيذ».
+ *  بند «قيد التنفيذ» بيتشال من المنيو (التعريف بيفضل في الشجرة للرابط المباشر والتقارير)، والمجموعة اللي كل ولادها
+ *  «قيد التنفيذ» بتتحول لزرار معطّل بشارة «قريب» — مش بند شغال بيوعد بحاجة مش موجودة. */
 export function visibleItems(me: Me, section: Section): MenuItem[] {
   const canSection = canOpenPage(me, section.home);
-  const childVisible = (c: MenuItem) => (c.page ? canOpenPage(me, c.page) : !!c.wip && canSection);
+  const childVisible = (c: MenuItem) => !!c.page && canOpenPage(me, c.page);
   return section.items.flatMap(item => {
-    if (item.page || item.wip) return childVisible(item) ? [item] : [];
+    if (item.page) return canOpenPage(me, item.page) ? [item] : [];
+    if (item.wip) return [];
     const children = (item.children ?? []).filter(childVisible);
-    return children.length ? [{ ...item, children }] : [];
+    if (children.length) return [{ ...item, children }];
+    // مجموعة كل ولادها لسه مش مبنية: معطّلة بشارة «قريب» بدل ما تختفي أو تفتح صفحة فاضية.
+    return canSection && (item.children ?? []).length ? [{ ...item, children: [], soon: true }] : [];
   });
 }
 export const sectionSettings = (me: Me, section: Section) => (section.settings && canOpenPage(me, section.settings.page!) ? section.settings : null);

@@ -15,6 +15,8 @@ export interface Gate { route: Permission[]; grants: Permission[]; roles: Role[]
 /** I invoice · E expense (addendum: route key billing.recordPayment, not payroll.manage) · A manual ad spend (owner only) · PR/PW payroll admin. */
 export const GATES = {
   I: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
+  /** IR: قراءة حالة الشهر والعدّادات — صلاحية قراءة بس (المحاسب يقرأ، والإقفال والفتح على Gate L للمالك). roles فاضية = أي دور عنده الـgrants. */
+  IR: { route: ['billing.read', 'billing.recordPayment'], grants: ['billing.read'], roles: [], ownerOnly: false },
   /** C: invoice void / credit note corrections (spec §11) — same effective access as I. */
   C: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
   E: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
@@ -45,7 +47,7 @@ export function assertGate(gate: Gate, auth: Authorization, lookup: (role: Role,
   if (p.kind !== 'user') return denied();
   if (!gate.route.includes(auth.permission)) return denied();
   if (auth.scope !== 'all') return denied();
-  if (!gate.roles.includes(p.role)) return denied();
+  if (gate.roles.length > 0 && !gate.roles.includes(p.role)) return denied();
   for (const g of gate.grants) if (lookup(p.role, g) !== 'all') return denied();
   return p;
 }
@@ -58,6 +60,11 @@ export async function gateCtx(c: C, gate: Gate, lookup?: (role: Role, p: Permiss
   return ctx;
 }
 export const financeCtx = (c: C, name: GateName) => gateCtx(c, GATES[name]);
+/** قراءة مالية: نفس بوابة الصلاحية من غير شرط الدور ومن غير ledgerAuth الإداري — الخدمة نفسها بتفحص المستخدم الحقيقي (ledgerAuth anyRole). */
+export async function financeReadCtx(c: C, name: GateName, lookup?: (role: Role, p: Permission) => string | null): Promise<Ctx> {
+  const p = assertGate(GATES[name], routeAuth(c), lookup);
+  return { db: c.env.DB, tx: c.var.tx, now: new Date(), appEnv: c.env.APP_ENV, auth: { principal: p, permission: 'billing.recordPayment', scope: 'all' } };
+}
 // م229 (رِلي المنسق 3:21:01 م، بند 4): سياق مرتبات العاملين بصلاحية payroll.* — gate زي المدرسين بس الـ ctx نفسه payroll مش billing.
 export async function staffPayrollCtx(c: C, write: boolean): Promise<Ctx> {
   const p = assertGate(write ? GATES.PW : GATES.PR, routeAuth(c));

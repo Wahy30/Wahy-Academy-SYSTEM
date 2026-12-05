@@ -1,7 +1,7 @@
 // M2-M4 (master plan batch 1): HTTP adapters over the existing ledger report, journal, period state, close checklist and lock services.
 // Gate I (owner/admin) for reads, gate L (owner only) to close or reopen. The services re-check ledgerAuth themselves.
 import type { RouteHandler } from '../../contracts/module';
-import { financeCtx, noQuery, body, pathId } from './finance-auth';
+import { financeCtx, financeReadCtx, noQuery, body, pathId } from './finance-auth';
 import { readLedgerReport, readLedgerJournal, readLedgerExportLines } from './ledger-reports';
 import { toCsv, toXlsx } from '../../shared/export-format';
 import { readInvoiceLedger } from './invoice-page';
@@ -44,10 +44,10 @@ export const ledgerExportRoute: RouteHandler = async (c) => {
 export const ledgerJournalRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await readLedgerJournal(ctx, c.req.param('id'))); };
 /** تبويب «القيود» في صفحة الفاتورة (تصميم #18): نفس بوابة billing.readLedger. */
 export const invoiceLedgerRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await readInvoiceLedger(ctx, pathId(c))); };
-export const ledgerPeriodStateRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await readPeriodState(ctx, period(c))); };
+export const ledgerPeriodStateRoute: RouteHandler = async (c) => { const ctx = await financeReadCtx(c, 'IR'); noQuery(c); return c.json(await readPeriodState(ctx, period(c))); };
 /** GET /billing/ledger/periods/:period/checklist[?limit&after] where after is the JSON cursor returned as next_cursor. */
 export const ledgerCloseChecklistRoute: RouteHandler = async (c) => {
-  const ctx = await financeCtx(c, 'I'), q = noQuery(c, ['limit', 'after']), raw = one(q, 'after');
+  const ctx = await financeReadCtx(c, 'IR'), q = noQuery(c, ['limit', 'after']), raw = one(q, 'after');
   let after: unknown = null;
   if (raw !== null) { try { after = JSON.parse(raw); } catch { return invalid('invalid cursor'); } }
   return c.json(await readPeriodCloseChecklist(ctx, { period: period(c), limit: page(q, 50), after }));

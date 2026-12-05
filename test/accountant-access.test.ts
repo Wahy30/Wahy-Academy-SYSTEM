@@ -4,6 +4,7 @@ import { ROLE_GRANTS } from '../src/contracts/permissions';
 import type { Role } from '../src/contracts/types';
 import { canOpenPage } from '../src/web/access';
 import type { Me } from '../src/web/api';
+import { assertGate, GATES } from '../src/modules/billing/finance-auth';
 import { call } from './support/harness';
 import { frt } from './support/families-harness';
 
@@ -79,5 +80,16 @@ describe('المحاسب — إقفال الفترة بالصلاحية', () => 
     expect(canOpenPage(me('accountant'), 'ledgerReports')).toBe(true);
     expect(canOpenPage(me('owner'), 'ledgerReports')).toBe(true);
     expect(canOpenPage(me('sales'), 'ledgerReports')).toBe(false);
+  });
+});
+
+describe('المحاسب — قراءة حالة إقفال الشهر من غير قدرة على الإقفال', () => {
+  // الحالة والعدّادات على Gate IR (صلاحية قراءة)، والإقفال والفتح على Gate L (المالك بس). الفحص على طبقة البوابات لأنها المكان اللي بيحدد مين يعدي.
+  it('بوابة القراءة بتقبل المحاسب، وبوابة الإقفال بترفضه', () => {
+    const as = (role: Role, perm: 'billing.read' | 'billing.recordPayment') => authorize({ kind: 'user', userId: 'u_test', role } as Principal, perm)!;
+    expect(assertGate(GATES.IR, as('accountant', 'billing.read')).role).toBe('accountant');
+    expect(assertGate(GATES.IR, as('owner', 'billing.read')).role).toBe('owner');
+    expect(() => assertGate(GATES.L, as('accountant', 'billing.recordPayment'))).toThrow();
+    expect(() => assertGate(GATES.IR, as('sales', 'billing.read'))).toThrow();
   });
 });

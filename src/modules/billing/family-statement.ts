@@ -27,7 +27,9 @@ export interface StatementRefund {
   id: string; payment_reference: string | null; created_at: string; amount: number; currency: Currency; reason_code: string;
 }
 export interface StatementTotal {
-  currency: Currency; invoiced: number; paid: number; credited: number; remaining: number;
+  // الحساب مقفول: invoiced − paid − credited = remaining بالظبط.
+  // المرتجعات (refunds) برة المعادلة: بترجع فلوس للأسرة ومابتغيّرش المتبقي على الفاتورة، وبتتعرض في كارت لوحده.
+  currency: Currency; invoiced: number; paid: number; credited: number; remaining: number; refunds: number;
 }
 export interface FamilyStatement {
   family: { id: string; name: string | null; state: string };
@@ -93,22 +95,23 @@ export async function readFamilyStatement(ctx: Ctx, familyId: string): Promise<F
     payments: paymentRows,
     credit_notes: notes.slice(0, LIMIT),
     refunds: refunds.slice(0, LIMIT),
-    totals: totalsOf(invoiceRows, paymentRows, refunds.slice(0, LIMIT)),
+    totals: totalsOf(invoiceRows, refunds.slice(0, LIMIT)),
     truncated,
   };
 }
 
 /** الإجماليات لكل عملة لوحدها — مفيش جمع بين USD وEGP (قرار أحمد 1 ديسمبر، ق6). */
-function totalsOf(invoices: StatementInvoice[], payments: StatementPayment[], refunds: StatementRefund[]): StatementTotal[] {
+function totalsOf(invoices: StatementInvoice[], refunds: StatementRefund[]): StatementTotal[] {
   const out = new Map<Currency, StatementTotal>();
-  const get = (c: Currency) => { let t = out.get(c); if (!t) { t = { currency: c, invoiced: 0, paid: 0, credited: 0, remaining: 0 }; out.set(c, t); } return t; };
+  const get = (c: Currency): StatementTotal => { const found = out.get(c); if (found) return found; const fresh: StatementTotal = { currency: c, invoiced: 0, paid: 0, credited: 0, remaining: 0, refunds: 0 }; out.set(c, fresh); return fresh; };
   for (const i of invoices) {
+    if (i.status === 'void') continue;
+    // كل الأرقام من نفس صف الفاتورة: المحصّل = كاش + رصيد مطبّق، والمتبقي = الإجمالي − المحصّل.
+    // فالمعادلة على الشاشة مقفولة: المفوتر − المحصّل − المخصوم = المتبقي.
     const t = get(i.currency);
-    if (i.status !== 'void') { t.invoiced += i.total; t.remaining += i.remaining; }
-    t.credited += i.credit;
+    t.invoiced += i.total; t.paid += i.cash; t.credited += i.credit; t.remaining += i.remaining;
   }
-  // المدخول = الدفعات اللي لسه قايمة ناقص المرتجعات (المرتجع مش دفعة في الجدول، له صف في refunds).
-  for (const p of payments) if (!p.reversed) get(p.currency).paid += p.amount;
-  for (const r of refunds) get(r.currency).paid -= r.amount;
-  return [...out.values()].filter((t) => t.invoiced || t.paid || t.credited || t.remaining);
+  // المرتجعات كارت لوحده ومش مطروحة من المحصّل، عشان الأرقام تتجمع لنفس المتبقي.
+  for (const r of refunds) get(r.currency).refunds += r.amount;
+  return [...out.values()].filter((t) => t.invoiced || t.paid || t.credited || t.remaining || t.refunds);
 }

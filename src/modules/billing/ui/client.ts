@@ -164,7 +164,7 @@ export interface StatementInvoice{id:string;reference:string|null;period_start:s
 export interface StatementPayment{id:string;reference:string|null;paid_at:string;amount:number;currency:Currency;kind:string;reversed:boolean}
 export interface StatementCreditNote{id:string;reference:string|null;invoice_reference:string|null;created_at:string;amount:number;currency:Currency;status:string;debt_reduction:number;credit_amount:number}
 export interface StatementRefund{id:string;payment_reference:string|null;created_at:string;amount:number;currency:Currency;reason_code:string}
-export interface StatementTotal{currency:Currency;invoiced:number;paid:number;credited:number;remaining:number}
+export interface StatementTotal{currency:Currency;invoiced:number;paid:number;credited:number;remaining:number;refunds:number}
 export interface FamilyStatement{family:{id:string;name:string|null;state:string};invoices:StatementInvoice[];payments:StatementPayment[];credit_notes:StatementCreditNote[];refunds:StatementRefund[];totals:StatementTotal[];truncated:boolean}
 export async function familyStatement(me:Me,familyId:string,signal:AbortSignal):Promise<FamilyStatement>{
   if(!readBilling(me))throw denied();if(!validId(familyId))throw malformed();

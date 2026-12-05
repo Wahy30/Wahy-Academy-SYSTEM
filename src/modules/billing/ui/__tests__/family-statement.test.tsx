@@ -11,7 +11,7 @@ const response=(data:unknown,status=200)=>new Response(JSON.stringify(data),{sta
 const body={family:{id,name:'أسرة تجريبية',state:'named'},
   invoices:[{id:'01M92EH7ZC7RTAJE1ZBC6T36R1',reference:'INV/2026/00001',period_start:'2026-01-01',period_end:'2026-02-01',due_date:'2026-01-05',currency:'USD',total:900,status:'partial',cash:300,credit:0,allocated:300,remaining:600}],
   payments:[{id:'01M92EH7ZC7RTAJE1ZBC6T36R2',reference:'PAY/2026/00001',paid_at:'2026-01-03T10:00:00.000Z',amount:300,currency:'USD',kind:'payment',reversed:false}],
-  credit_notes:[],refunds:[],totals:[{currency:'USD',invoiced:900,paid:300,credited:0,remaining:600}],truncated:false};
+  credit_notes:[],refunds:[],totals:[{currency:'USD',invoiced:900,paid:300,credited:0,remaining:600,refunds:0}],truncated:false};
 describe('family statement',()=>{
   let root:Root,host:HTMLDivElement,transport:ReturnType<typeof vi.fn>;
   beforeEach(()=>{

@@ -5,7 +5,7 @@ import { EmptyState, ErrorState, LoadingState, StatusBadge } from '../../../web/
 import { formatDate, formatInstant } from '../../../web/format';
 import { useResource } from '../../../web/useResource';
 import { familyStatement, readBilling, validId } from './client';
-import { Badge, Money, Table, Unavailable } from './parts';
+import { Badge, Money, Table, Unavailable, UnavailableInline } from './parts';
 
 const currencyLabel: Record<string, string> = { USD: 'الدولار الأمريكي', EGP: 'الجنيه المصري' };
 const refundReason: Record<string, string> = { duplicate_payment: 'دفعة مكررة', service_cancelled: 'خدمة ملغية', other: 'سبب آخر' };
@@ -29,10 +29,12 @@ export function FamilyStatement({ me, familyId, onOpenInvoice }: { me: Me; famil
             <h4>{currencyLabel[t.currency] ?? t.currency} <bdi dir="ltr">{t.currency}</bdi></h4>
             <dl className="sales-details">
               <div><dt>إجمالي المفوتر</dt><dd><Money amount={t.invoiced} currency={t.currency} /></dd></div>
-              <div><dt>المحصّل</dt><dd><Money amount={t.paid} currency={t.currency} /></dd></div>
+              <div><dt>المحصّل (كاش على الفواتير)</dt><dd><Money amount={t.paid} currency={t.currency} /></dd></div>
               <div><dt>المخصوم بإشعارات دائنة</dt><dd><Money amount={t.credited} currency={t.currency} /></dd></div>
               <div><dt>المتبقي على الأسرة</dt><dd><Money amount={t.remaining} currency={t.currency} /></dd></div>
+              <div><dt>مرتجع للأسرة</dt><dd><Money amount={t.refunds} currency={t.currency} /></dd></div>
             </dl>
+            <p className="hint">المفوتر ناقص المحصّل وناقص المخصوم بإشعارات دائنة يساوي المتبقي. المرتجع مابيتخصمش من المتبقي لأنه فلوس رجعت للأسرة مش دين على فاتورة.</p>
           </section>)}</div>}
         <h4>الفواتير</h4>
         {d.invoices.length === 0 ? <p className="hint">مفيش فواتير للأسرة.</p> : <Table label="فواتير الأسرة" mobileCards><thead><tr><th>رقم الفاتورة</th><th>الفترة</th><th>الاستحقاق</th><th>الإجمالي</th><th>المسدد</th><th>المتبقي</th><th>الحالة</th></tr></thead>
@@ -53,23 +55,26 @@ export function FamilyStatement({ me, familyId, onOpenInvoice }: { me: Me; famil
             <td data-label="المبلغ"><Money amount={p.amount} currency={p.currency} /></td>
             <td data-label="الحالة">{p.reversed ? <StatusBadge>معكوسة</StatusBadge> : 'دفعة قايمة'}</td>
           </tr>)}</tbody></Table>}
-        {d.credit_notes.length > 0 && <><h4>الإشعارات الدائنة</h4><Table label="إشعارات الأسرة الدائنة" mobileCards><thead><tr><th>رقم الإشعار</th><th>الفاتورة</th><th>التاريخ (القاهرة)</th><th>المبلغ</th><th>تخفيض الدين</th><th>رصيد دائن</th><th>الحالة</th></tr></thead>
+        <h4>الإشعارات الدائنة</h4>
+        {d.credit_notes.length === 0 ? <p className="hint">مفيش إشعارات دائنة على الأسرة.</p> : <Table label="إشعارات الأسرة الدائنة" mobileCards><thead><tr><th>رقم الإشعار</th><th>الفاتورة</th><th>التاريخ (القاهرة)</th><th>المبلغ</th><th>تخفيض الدين</th><th>رصيد دائن</th><th>الحالة</th></tr></thead>
           <tbody>{d.credit_notes.map((n) => <tr key={n.id}>
             <td data-label="رقم الإشعار">{ref(n.reference)}</td>
             <td data-label="الفاتورة">{ref(n.invoice_reference)}</td>
             <td data-label="التاريخ (القاهرة)">{formatInstant(n.created_at)}</td>
             <td data-label="المبلغ"><Money amount={n.amount} currency={n.currency} /></td>
-            <td data-label="تخفيض الدين"><Money amount={n.debt_reduction} currency={n.currency} /></td>
-            <td data-label="رصيد دائن"><Money amount={n.credit_amount} currency={n.currency} /></td>
+            {/* المسودة لسه مالهاش رقم ولا تخفيض دين ولا رصيد — الرقم بيتولد وقت التأكيد. */}
+            <td data-label="تخفيض الدين">{n.status === 'confirmed' ? <Money amount={n.debt_reduction} currency={n.currency} /> : <UnavailableInline />}</td>
+            <td data-label="رصيد دائن">{n.status === 'confirmed' ? <Money amount={n.credit_amount} currency={n.currency} /> : <UnavailableInline />}</td>
             <td data-label="الحالة"><StatusBadge>{n.status === 'confirmed' ? 'مؤكدة' : n.status === 'void' ? 'ملغية' : 'مسودة'}</StatusBadge></td>
-          </tr>)}</tbody></Table></>}
-        {d.refunds.length > 0 && <><h4>المرتجعات</h4><Table label="مرتجعات الأسرة" mobileCards><thead><tr><th>الدفعة</th><th>التاريخ (القاهرة)</th><th>المبلغ</th><th>السبب</th></tr></thead>
+          </tr>)}</tbody></Table>}
+        <h4>المرتجعات</h4>
+        {d.refunds.length === 0 ? <p className="hint">مفيش مرتجعات مسجلة.</p> : <Table label="مرتجعات الأسرة" mobileCards><thead><tr><th>الدفعة</th><th>التاريخ (القاهرة)</th><th>المبلغ</th><th>السبب</th></tr></thead>
           <tbody>{d.refunds.map((r) => <tr key={r.id}>
             <td data-label="الدفعة">{ref(r.payment_reference)}</td>
             <td data-label="التاريخ (القاهرة)">{formatInstant(r.created_at)}</td>
             <td data-label="المبلغ"><Money amount={r.amount} currency={r.currency} /></td>
             <td data-label="السبب">{refundReason[r.reason_code] ?? 'سبب غير متاح'}</td>
-          </tr>)}</tbody></Table></>}
+          </tr>)}</tbody></Table>}
         {d.truncated && <Unavailable>الكشف بيعرض أول 200 حركة من كل نوع. فيه حركات أقدم مش ظاهرة هنا؛ استخدم سجل الفواتير والمدفوعات للباقي.</Unavailable>}
       </>;
     })()}

@@ -217,3 +217,25 @@ describe('FIN-37: draft rejections name the real cause per line', () => {
     await ok(create(body(f, 'USD', sub)));
   });
 });
+
+// قرار 5 ديسمبر: «منها N فواتير لفترات مستقبلية» — العدّ من السيرفر على نفس الفلاتر، مش من الصفحة المحمّلة.
+describe('INV list: future period line', () => {
+  it('counts only invoices whose period month is after the posting month, per currency', async () => {
+    const { draft } = await fixture();
+    const now = await createOk(draft());
+    await ok(http('POST', p(now, 'confirm'), { role: 'admin', body: {} }));
+    const fut = await createOk(draft({ period_start: '2027-01-01', period_end: '2027-02-01', due_date: '2027-01-05' }));
+    await ok(http('POST', p(fut, 'confirm'), { role: 'admin', body: {} }));
+    const list = await ok<{ future_total?: { currency: string; count: number; total: number }[] }>(http('GET', '/billing/invoices?count=1&limit=80', { role: 'admin' }));
+    expect(list.future_total).toHaveLength(1);
+    expect(list.future_total![0]).toMatchObject({ currency: 'USD', count: 1 });
+    expect(list.future_total![0]!.total).toBeGreaterThan(0);
+  });
+  it('says nothing when every invoice is in the posting month', async () => {
+    const { draft } = await fixture();
+    const id = await createOk(draft());
+    await ok(http('POST', p(id, 'confirm'), { role: 'admin', body: {} }));
+    const list = await ok<{ future_total?: unknown[] }>(http('GET', '/billing/invoices?count=1&limit=80', { role: 'admin' }));
+    expect(list.future_total).toEqual([]);
+  });
+});

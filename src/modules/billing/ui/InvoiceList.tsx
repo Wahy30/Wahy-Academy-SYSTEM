@@ -7,7 +7,7 @@ import { ListView, useDefaultView, type ListColumn, type SortState } from '../..
 import { useToolbar, type Facet } from '../../../web/shell/ControlPanel';
 import { controlPanelLabels as text } from '../../../web/labels';
 import { normalizeDigits } from '../../../shared/search';
-import { billingGaps, canRecord, canReturn, invoiceDrafts, invoices, validInvoiceReference, type DraftRow, type Invoice, type InvoiceStatus } from './client';
+import { billingGaps, canRecord, canReturn, invoiceDrafts, invoices, validCurrency, validInvoiceReference, type DraftRow, type Invoice, type InvoiceStatus, type Page } from './client';
 import { listPageSize } from '../../../web/list/page-size';
 import { exportRowsFor, nameStateLabel } from './export-rows';
 import { csvFilename, downloadCsv, toCsv } from '../../../web/list/csv';
@@ -262,5 +262,13 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
       empty={<EmptyState message={status || typed ? 'لا توجد فواتير مطابقة للفلتر الحالي.' : 'لا توجد فواتير مسجلة.'}/>}
     />}
     {invoicesRows.some(i => billingGaps.remaining(i) === null) && <p className="billing-table-note">الرصيد مش متاح من النظام دلوقتي. «مش متاح» مش معناها إن الرصيد صفر.</p>}
+    {futureLine(page?.future_total).map(f => <p className="billing-table-note" key={f.currency}>منها {futureCount(f.count)} لفترات مستقبلية بإجمالي <Money amount={f.total} currency={f.currency} />. الفترات دي التزام عن سنة جاية، عشان كده بتظهر في الختامي من غير ما تغيّر حساب الفترة الحالية.</p>)}
   </div>;
+}
+
+// «منها N فواتير لفترات مستقبلية» — العدّ والإجمالي من السيرفر على نفس الفلاتر، مش من الصفحة المحمّلة.
+const futureCount = (n: number) => (n === 1 ? 'فاتورة واحدة' : n === 2 ? 'فاتورتين' : n <= 10 ? n + ' فواتير' : n + ' فاتورة');
+function futureLine(rows: Page<Invoice>['future_total']) {
+  if (!Array.isArray(rows)) return [];
+  return rows.filter(f => f && validCurrency(f.currency) && Number.isSafeInteger(f.count) && f.count > 0 && Number.isSafeInteger(f.total) && f.total >= 0);
 }

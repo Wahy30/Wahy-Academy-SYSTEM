@@ -55,6 +55,16 @@ export async function countRows(db:D1Database,kind:'invoices'|'payments',family:
   const row=await db.prepare('SELECT COUNT(*) AS n FROM '+kind+' i WHERE '+f.sql).bind(...f.binds).first<{n:number}>();
   return Number(row?.n??0);
 }
+/** الفواتير «المستقبلية»: فترتها بعد شهر ترحيل قيد الإصدار — نفس قاعدة كشف الحساب (قرار 5 ديسمبر).
+ *  الإجمالي لكل عملة على نفس فلاتر القايمة، عشان السطر يطابق اللي المستخدم شايفه مش الصفحة المحمّلة. */
+export async function futureInvoiceTotals(db:D1Database,family:string|null,status:string|null=null,ref:string|null=null,review:string|null=null,q:string|null=null){
+  const f=listFilter('invoices',family,status,ref,0,review,q);
+  const rows=await db.prepare(`SELECT i.currency AS currency,COUNT(*) AS n,COALESCE(SUM(i.total),0) AS total FROM invoices i WHERE ${f.sql}
+    AND i.status<>'void' AND substr(i.period_start,1,7)>(SELECT substr(MIN(j.posting_date),1,7) FROM journal_entries j
+      WHERE j.source_type='invoice' AND j.source_id=i.id AND j.posting_kind='issue' AND j.status='posted')
+    GROUP BY i.currency`).bind(...f.binds).all<{currency:string;n:number;total:number}>();
+  return rows.results.map(r=>({currency:r.currency,count:Number(r.n),total:Number(r.total)}));
+}
 export async function listRows(db:D1Database,kind:'invoices'|'payments',family:string|null,cursor:string,limit:number,status:string|null=null,ref:string|null=null,review:string|null=null,q:string|null=null){
   // Invoices carry the settled amount (same ALLOCATED as the payment guards) so screens can show what is still due.
   // FIN-47: القايمة بترجع النقدي والمسدد منفصلين. قبل كده كانت بترجع المسدد باسم paid_amount، فأي عميل جديد كان هياخد ٧٠

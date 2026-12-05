@@ -86,9 +86,12 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
   // لقطة اسم الأسرة على الفاتورة الصادرة: بيانات شخصية. عمود الحالة ميتاداتا عن الاسم فبيتصنّف معاه مش لوحده.
   // المسح = تصفير الاسم عند نهاية مدة الاحتفاظ (إعداد في settings، مش رقم في الكود) أو عند الإخفاء؛
   // والأرقام والمفاتيح والتواريخ بتفضل. الحارس: trigger invoices_family_name_anonymized_* (0158).
-  invoices: { owner: 'billing', personal: { family_name_snapshot: { cleared: 'null', guarded: true }, family_name_state_snapshot: { cleared: 'null', guarded: false } }, other: [...BASE, 'family_id', 'reference', 'journal', 'period_start', 'period_end', 'due_date', 'currency', 'subtotal', 'discount_total', 'total', 'status'] },
+  // لقطة اسم الأسرة على الفاتورة الصادرة: بيانات شخصية، لكنها متجمدة عند الإصدار ومحكومة بمدة الاحتفاظ (إعداد في settings)
+  // مش بمسار إخفاء الهوية — سطور الفواتير إثبات مالي ممنوع يتغير عند مسح الكارت (R3-09). الحجب وقت العرض من
+  // family_name_hides، والتصفير من مسار الاحتفاظ. الحارس: trigger invoices_family_name_anonymized_* (0158).
+  invoices: { owner: 'billing', personal: {}, other: [...BASE, 'family_id', 'reference', 'journal', 'period_start', 'period_end', 'due_date', 'currency', 'subtotal', 'discount_total', 'total', 'status', 'family_name_snapshot', 'family_name_state_snapshot'] },
   // سجل إخفاء اسم الأسرة: append-only (مفيش تعديل ولا حذف)، ومفيهوش أعمدة شخصية — الأسرة والسبب والمعتمِد.
-  family_name_hides: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'family_id', 'reason', 'approved_by', 'approved_at', 'state', 'created_at', 'updated_at'] },
+  family_name_hides: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'family_id', 'reason', 'approved_by', 'approved_at', 'state', 'created_at', 'created_by', 'updated_at', 'updated_by'] },
   invoice_issuances: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'invoice_id', 'idempotency_key_hash', 'request_hash', 'created_at', 'created_by'] },
   invoice_lines: { owner: 'billing', personal: {}, other: [...BASE, 'invoice_id', 'subscription_id', 'currency', 'amount', 'discount_amount', 'kind'] },
   payment_posting_deferrals: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','payment_id','journal_id','original_date','posting_date','reason_code','period_lock_action_id','created_at','created_by'] },

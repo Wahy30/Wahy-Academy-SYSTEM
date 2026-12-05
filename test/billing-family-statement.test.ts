@@ -44,7 +44,7 @@ it('lists the family invoices, payments and per-currency balance in one read',as
   expect(j.invoices).toHaveLength(1);
   expect(j.invoices[0]).toMatchObject({id:b.invoice_id,total:900,allocated:300,remaining:600,status:'partial'});
   expect(j.payments.map(p=>[p.id,p.amount,p.reversed])).toEqual([[pid,300,false]]);
-  expect(j.totals).toEqual([{currency:'USD',invoiced:900,paid:300,credited:0,remaining:600,refunds:0,reversals:0}]);
+  expect(j.totals).toEqual([{currency:'USD',invoiced:900,paid:300,credited:0,remaining:600,refunds:0,reversals:0,over_allocated:0}]);
   expect(j).toMatchObject({credit_notes:[],refunds:[],reversals:[],truncated:false});
   expect((await statement(b.family_id,'owner')).status).toBe(200);
   expect((await call(frt,'GET','/api/billing/families/'+b.family_id+'/statement',{token:'families.read'})).status).toBe(403);

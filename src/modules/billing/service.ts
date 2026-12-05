@@ -40,6 +40,11 @@ export async function guardRequestIdentity(ctx:Ctx,key:string,ref:string|null,ex
   await checkRequestIdentity(ctx.db,key,ref,exceptId);
   ctx.tx.assert(NO_OTHER_REQUEST,[key,ref,exceptId]);
 }
+// دين تقني (قرار أحمد 5 ديسمبر): الدفعة الأكبر من المستحق بتترفض، والرصيد الدائن غير المخصص غير مدعوم.
+// السبب إن طبقة المطابقة بتشترط amount = Σallocations: ledger_legacy_payment_facts (0038:341) و
+// ledger_legacy_payment_expected_lines (0095:46) وتريجرات billing_payment_reversal_allocated/_payment (0038:70,79)
+// كلها بتفرض إن العكس = مبلغ الدفعة = مجموع التخصيصات، فمفيش مسار يحوّل جزء من دفعة لرصيد دائن.
+// الحل المطلوب: credit_ledger.source_type='payment' + تعديل الأربعة كائنات دول، في بيلد مستقل بخطة ترحيل.
 // Read and guard the same current balances for request creation and actual recording. No business writes here.
 export async function checkPayment(ctx:Ctx,v:PaymentFacts){
   // 3D1: configurable clock skew, with an invariant five-minute ceiling. Exact replays bypass this check.
@@ -55,7 +60,7 @@ export async function checkPayment(ctx:Ctx,v:PaymentFacts){
       ||!((i.status==='open'&&i.allocated===0)||(i.status==='partial'&&i.allocated>0)))return conflict('invoice cannot accept allocation','invalid_state');
     // QA المرحلة 2 (5 ديسمبر): التخصيص الأكبر من المتبقي بياخد سبب الرصيد (والرسالة العربية بتقول إن الرصيد مش كافي)،
     // مع الحفاظ على نفس كود الخطأ ونفس نص الرسالة عشان مفيش عميل أو اختبار يتكسر.
-    if(a.amount>i.total-i.allocated)return conflict('invoice cannot accept allocation','insufficient_balance');
+    if(a.amount>i.total-i.allocated)return conflict('invoice cannot accept allocation','amount_exceeds_due');
     // رقم الفاتورة المقروء بيتبعت بس لما يكون مخزّن (كل الفواتير الصادرة عندها رقم من 0137/0139)؛ الغياب = «غير متاح» في الشاشة.
     return {invoice_id:a.invoice_id,amount:a.amount,status:a.amount===i.total-i.allocated?'paid':'partial',...(i.reference?{invoice_reference:i.reference}:{})};
   });

@@ -43,10 +43,11 @@ export function normalize(input:unknown,limit=MAX_ALLOCATIONS,replayCandidate=fa
   const allocations=v.allocations.map((item:unknown)=>{
     const a=object(item,['invoice_id','amount']),invoice_id=id(a.invoice_id,'invoice_id'),n=amount(a.amount);
     if(seen.has(invoice_id))return invalid('duplicate invoice allocation','field_invalid_format','allocations');
-    if(n>remaining)return invalid('allocations must equal payment amount','field_invalid_format','allocations');
+    if(n>remaining)return invalid('allocations must equal payment amount','amount_exceeds_due','allocations');
     seen.add(invoice_id);remaining-=n;return {invoice_id,amount:n};
   }).sort((a,b)=>a.invoice_id.localeCompare(b.invoice_id));
-  if(remaining!==0)return invalid('allocations must equal payment amount','field_invalid_format','allocations');
+  // مجموع التخصيصات لازم يساوي مبلغ الدفعة: الباقي غير المخصص مالوش lot رصيد دائن (شوف التعليق في service.ts).
+  if(remaining!==0)return invalid('allocations must equal payment amount','amount_exceeds_due','allocations');
   return {family_id,amount:total,currency:v.currency as Currency,paid_at,idempotency_key,txn_ref,allocations,...(ack?{duplicate_ack:true}:{}),...(typeof v.account_id==='string'?{account_id:v.account_id}:{})};
 }
 export async function sha256(v:string):Promise<string>{

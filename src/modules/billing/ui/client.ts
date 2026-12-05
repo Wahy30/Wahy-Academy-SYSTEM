@@ -166,8 +166,10 @@ export interface StatementPayment{id:string;reference:string|null;paid_at:string
 export interface StatementCreditNote{id:string;reference:string|null;invoice_reference:string|null;created_at:string;amount:number;currency:Currency;status:string;debt_reduction:number;credit_amount:number}
 export interface StatementRefund{id:string;payment_reference:string|null;created_at:string;amount:number;currency:Currency;reason_code:string}
 export interface StatementReversal{id:string;payment_reference:string|null;created_at:string;amount:number;currency:Currency;mode:string;reason_code:string;reversal_reason:string|null}
-export interface StatementTotal{currency:Currency;invoiced:number;paid:number;credited:number;remaining:number;refunds:number;reversals:number}
-export interface FamilyStatement{family:{id:string;name:string|null;state:string};invoices:StatementInvoice[];payments:StatementPayment[];credit_notes:StatementCreditNote[];refunds:StatementRefund[];reversals:StatementReversal[];totals:StatementTotal[];truncated:boolean}
+export interface StatementTotal{currency:Currency;invoiced:number;paid:number;credited:number;remaining:number;refunds:number;reversals:number;over_allocated:number}
+// سطر استثناء: بيانات متناقضة بتتعرض بدل ما تتقصّ (السالب في المتبقي مش بيتشال).
+export interface StatementException{code:'over_allocated_invoice';invoice_id:string;reference:string|null;amount:number;currency:Currency}
+export interface FamilyStatement{family:{id:string;name:string|null;state:string};exceptions?:StatementException[];invoices:StatementInvoice[];payments:StatementPayment[];credit_notes:StatementCreditNote[];refunds:StatementRefund[];reversals:StatementReversal[];totals:StatementTotal[];truncated:boolean}
 export async function familyStatement(me:Me,familyId:string,signal:AbortSignal):Promise<FamilyStatement>{
   if(!readBilling(me))throw denied();if(!validId(familyId))throw malformed();
   const r=await api<FamilyStatement>('GET','/billing/families/'+encodeURIComponent(familyId)+'/statement',undefined,signal);

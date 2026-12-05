@@ -38,10 +38,17 @@ export interface StatementTotal {
   // الحساب مقفول: invoiced − paid − credited = remaining بالظبط.
   // المرتجعات (refunds) برة المعادلة: بترجع فلوس للأسرة ومابتغيّرش المتبقي على الفاتورة، وبتتعرض في كارت لوحده.
   // العكس (reversals) كمان برة المعادلة: تخصيصاته متستثناة من paid، فخصمه تاني كان هيخصم المبلغ مرتين.
-  currency: Currency; invoiced: number; paid: number; credited: number; remaining: number; refunds: number; reversals: number;
+  // over_allocated = مجموع السالب (فاتورة مخصص لها أكتر من إجماليها). مش بيتخصم من remaining عشان الرقم
+  // اللي على الأسرة يفضل صح، وبيتعرض كسطر استثناء لوحده (قرار أحمد 5 ديسمبر: السالب يبان، ميتقصّش).
+  currency: Currency; invoiced: number; paid: number; credited: number; remaining: number; refunds: number; reversals: number; over_allocated: number;
+}
+// سطر استثناء: بيانات متناقضة لازم تبان للمستخدم بدل ما تتقصّ لصفر. المبلغ موجب هنا (قيمة الزيادة).
+export interface StatementException {
+  code: 'over_allocated_invoice'; invoice_id: string; reference: string | null; amount: number; currency: Currency;
 }
 export interface FamilyStatement {
   family: { id: string; name: string | null; state: string };
+  exceptions: StatementException[];
   invoices: StatementInvoice[];
   payments: StatementPayment[];
   credit_notes: StatementCreditNote[];
@@ -106,12 +113,15 @@ export async function readFamilyStatement(ctx: Ctx, familyId: string): Promise<F
   const truncated = invoices.length > LIMIT || payments.length > LIMIT || notes.length > LIMIT || refunds.length > LIMIT || reversals.length > LIMIT;
   const invoiceRows: StatementInvoice[] = invoices.slice(0, LIMIT).map((r) => ({
     ...r,
-    remaining: r.status === 'void' ? 0 : Math.max(0, r.total - r.allocated),
+    // مفيش Math.max: السالب معناه تخصيص أكتر من الإجمالي (عيب بيانات) وبيظهر زي ما هو + سطر استثناء تحت.
+    remaining: r.status === 'void' ? 0 : r.total - r.allocated,
   }));
 
   const paymentRows: StatementPayment[] = payments.slice(0, LIMIT).map((p) => ({ ...p, reversed: p.reversed === 1 }));
+  const exceptions = statementExceptions(invoiceRows);
   return {
     family: { id: familyId, name: fam.name, state: fam.state },
+    exceptions,
     invoices: invoiceRows,
     payments: paymentRows,
     credit_notes: notes.slice(0, LIMIT),
@@ -122,20 +132,26 @@ export async function readFamilyStatement(ctx: Ctx, familyId: string): Promise<F
   };
 }
 
+// سطور الاستثناء من صفوف الفواتير: كل فاتورة مخصص لها أكتر من إجماليها (remaining سالب) بتطلع سطر بالمبلغ الموجب.
+export function statementExceptions(rows: StatementInvoice[]): StatementException[] {
+  return rows.filter((i) => i.remaining < 0).map((i) => ({ code: 'over_allocated_invoice' as const, invoice_id: i.id, reference: i.reference, amount: -i.remaining, currency: i.currency }));
+}
 /** الإجماليات لكل عملة لوحدها — مفيش جمع بين USD وEGP (قرار أحمد 1 ديسمبر، ق6). */
-function totalsOf(invoices: StatementInvoice[], refunds: StatementRefund[], reversals: StatementReversal[]): StatementTotal[] {
+export function totalsOf(invoices: StatementInvoice[], refunds: StatementRefund[], reversals: StatementReversal[]): StatementTotal[] {
   const out = new Map<Currency, StatementTotal>();
-  const get = (c: Currency): StatementTotal => { const found = out.get(c); if (found) return found; const fresh: StatementTotal = { currency: c, invoiced: 0, paid: 0, credited: 0, remaining: 0, refunds: 0, reversals: 0 }; out.set(c, fresh); return fresh; };
+  const get = (c: Currency): StatementTotal => { const found = out.get(c); if (found) return found; const fresh: StatementTotal = { currency: c, invoiced: 0, paid: 0, credited: 0, remaining: 0, refunds: 0, reversals: 0, over_allocated: 0 }; out.set(c, fresh); return fresh; };
   for (const i of invoices) {
     if (i.status === 'void') continue;
     // كل الأرقام من نفس صف الفاتورة: المحصّل = كاش + رصيد مطبّق، والمتبقي = الإجمالي − المحصّل.
     // فالمعادلة على الشاشة مقفولة: المفوتر − المحصّل − المخصوم = المتبقي.
     const t = get(i.currency);
-    t.invoiced += i.total; t.paid += i.cash; t.credited += i.credit; t.remaining += i.remaining;
+    t.invoiced += i.total; t.paid += i.cash; t.credited += i.credit;
+    // السالب مبيتخصمش من المتبقي (كان بيخفّض دين حقيقي على الأسرة)؛ بيتجمع في over_allocated ويتعرض كاستثناء.
+    if (i.remaining < 0) t.over_allocated += -i.remaining; else t.remaining += i.remaining;
   }
   // المرتجعات كارت لوحده ومش مطروحة من المحصّل، عشان الأرقام تتجمع لنفس المتبقي.
   for (const r of refunds) get(r.currency).refunds += r.amount;
   // العكس حركة مستقلة: بيتجمع في عموده وبس، ومش مطروح من paid ولا من remaining.
   for (const v of reversals) get(v.currency).reversals += v.amount;
-  return [...out.values()].filter((t) => t.invoiced || t.paid || t.credited || t.remaining || t.refunds || t.reversals);
+  return [...out.values()].filter((t) => t.invoiced || t.paid || t.credited || t.remaining || t.refunds || t.reversals || t.over_allocated);
 }

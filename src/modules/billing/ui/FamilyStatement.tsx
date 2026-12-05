@@ -51,11 +51,16 @@ export function FamilyStatement({ me, familyId, onOpenInvoice }: { me: Me; famil
               <div><dt>المحصّل (كاش على الفواتير)</dt><dd><Money amount={t.paid} currency={t.currency} /></dd></div>
               <div><dt>المخصوم بإشعارات دائنة</dt><dd><Money amount={t.credited} currency={t.currency} /></dd></div>
               <div><dt>المتبقي على الأسرة</dt><dd><Money amount={t.remaining} currency={t.currency} /></dd></div>
+              {t.over_allocated > 0 && <div><dt>مخصص أكتر من إجمالي الفاتورة (استثناء)</dt><dd><Money amount={t.over_allocated} currency={t.currency} /></dd></div>}
               <div><dt>مرتجع للأسرة</dt><dd><Money amount={t.refunds} currency={t.currency} /></dd></div>
               <div><dt>عكس دفعات (حركة مستقلة)</dt><dd><Money amount={t.reversals} currency={t.currency} /></dd></div>
             </dl>
             <p className="hint">المفوتر ناقص المحصّل وناقص المخصوم بإشعارات دائنة يساوي المتبقي. المرتجع مابيتخصمش من المتبقي لأنه فلوس رجعت للأسرة مش دين على فاتورة. عكس الدفعة بيظهر كحركة مستقلة ومابيتخصمش تاني، لأن تخصيصاته أصلًا مش محسوبة في المحصّل.</p>
           </section>)}</div>}
+        {(d.exceptions ?? []).length > 0 && <div className="family-statement-exceptions" role="status">
+          <h4>سطور استثناء</h4>
+          <ul>{(d.exceptions ?? []).map((e) => <li key={e.invoice_id}>فاتورة {e.reference ?? 'مش متاح'}: مخصص لها أكتر من إجماليها بمقدار <Money amount={e.amount} currency={e.currency} />. راجع التخصيصات قبل أي إجراء.</li>)}</ul>
+        </div>}
         <div className="billing-panel-heading">
           <h4>الفواتير</h4>
           {d.invoices.length > 0 && <button type="button" className="billing-secondary" onClick={() => downloadCsv(csvFilename('family-statement'), toCsv(invoiceCsvColumns, d.invoices))}>تصدير الفواتير CSV</button>}

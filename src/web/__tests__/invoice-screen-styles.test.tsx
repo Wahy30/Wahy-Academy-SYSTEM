@@ -5,30 +5,31 @@ import { URL as NodeURL } from 'node:url';
 import { expect, it } from 'vitest';
 
 const css = readFileSync(new NodeURL('../../modules/billing/ui/billing.css', import.meta.url), 'utf8');
-const rule = (selector: string) => {
-  const i = css.indexOf(selector + ' {');
+const statusCss = readFileSync(new NodeURL('../form/statusbar.css', import.meta.url), 'utf8');
+const rule = (selector: string, source = css) => {
+  const i = source.indexOf(selector + ' {');
   if (i < 0) return null;
-  return css.slice(i, css.indexOf('}', i) + 1);
+  return source.slice(i, source.indexOf('}', i) + 1);
 };
 
 it('شريط الحالة: قواعد الحالة النشطة، وإجراءات الموبايل في شيت واحد مش سطر بيتحرك', () => {
-  expect(rule('.invoice-statusbar')).not.toBeNull();
-  expect(rule('.inv-states')).not.toBeNull();
-  expect(rule('.inv-state.active')).toMatch(/background|color/);
-  expect(rule('.inv-state-actions')).not.toBeNull();
+  expect(rule('.wahy-form-statusbar', statusCss)).not.toBeNull();
+  expect(rule('.wahy-form-states', statusCss)).not.toBeNull();
+  expect(rule('.wahy-form-state.active', statusCss)).toMatch(/background|color/);
+  expect(rule('.wahy-form-state-actions', statusCss)).not.toBeNull();
   // زرار «إجراءات» مخفي على الديسكتوب وظاهر على الموبايل بس.
-  expect(rule('.inv-actions-toggle')).toMatch(/display:\s*none/);
-  const mobile = css.slice(css.indexOf('@media (max-width: 475px)'));
-  expect(mobile).toContain('.invoice-statusbar');
-  expect(mobile).toContain('.inv-state-actions');
-  expect(mobile).toContain('.inv-actions-toggle');
+  expect(rule('.wahy-form-actions-toggle', statusCss)).toMatch(/display:\s*none/);
+  const mobile = statusCss.slice(statusCss.indexOf('@media (max-width: 475px)'));
+  expect(mobile).toContain('.wahy-form-statusbar');
+  expect(mobile).toContain('.wahy-form-state-actions');
+  expect(mobile).toContain('.wahy-form-actions-toggle');
   // عيب QA الموبايل 5 ديسمبر: 7 أزرار بره الشاشة (1163px جوه 329px). الحل شيت من تحت،
   // ومفيش تمرير أفقي ولا أزرار بتنضغط.
   expect(mobile).not.toMatch(/overflow-x:\s*auto/);
-  expect(mobile).toMatch(/\[data-actions="open"\]\s*\.inv-state-actions\s*\{[^}]*position:\s*fixed/);
-  expect(mobile).toMatch(/\[data-actions="open"\]\s*\.inv-state-actions\s*\{[^}]*bottom:\s*0/);
-  expect(mobile).toMatch(/\[data-actions="open"\]\s*\.inv-state-actions\s*\{[^}]*max-height:\s*70vh/);
-  expect(mobile).toMatch(/\.inv-state-actions\s*>\s*\*\s*\{[^}]*min-height:\s*44px/);
+  expect(mobile).toMatch(/\[data-actions="open"\]\s*\.wahy-form-state-actions\s*\{[^}]*position:\s*fixed/);
+  expect(mobile).toMatch(/\[data-actions="open"\]\s*\.wahy-form-state-actions\s*\{[^}]*bottom:\s*0/);
+  expect(mobile).toMatch(/\[data-actions="open"\]\s*\.wahy-form-state-actions\s*\{[^}]*max-height:\s*70vh/);
+  expect(mobile).toMatch(/\.wahy-form-state-actions\s*>\s*\*\s*\{[^}]*min-height:\s*44px/);
   expect(mobile).toMatch(/white-space:\s*nowrap/);
 });
 

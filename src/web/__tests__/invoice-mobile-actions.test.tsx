@@ -7,6 +7,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { InvoiceStatusBar } from '../../modules/billing/ui/invoice/InvoiceStatusBar';
+import { FormStatusbar } from '../form/FormStatusbar';
 
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
@@ -21,8 +22,8 @@ const labels = ['تسجيل دفعة', 'إضافة إشعار دائن', 'إرج
 const render = async () => act(async () => {
   root.render(<InvoiceStatusBar state="paid">{labels.map(l => <button key={l} type="button">{l}</button>)}</InvoiceStatusBar>);
 });
-const toggle = () => host.querySelector<HTMLButtonElement>('.inv-actions-toggle')!;
-const bar = () => host.querySelector<HTMLElement>('.invoice-statusbar')!;
+const toggle = () => host.querySelector<HTMLButtonElement>('.wahy-form-actions-toggle')!;
+const bar = () => host.querySelector<HTMLElement>('.wahy-form-statusbar')!;
 
 it('الشريط بيبدأ مقفول، وكل الإجراءات موجودة جوه الشيت مش على سطر بيتحرك', async () => {
   await render();
@@ -30,7 +31,7 @@ it('الشريط بيبدأ مقفول، وكل الإجراءات موجودة 
   expect(toggle().getAttribute('aria-expanded')).toBe('false');
   expect(toggle().textContent).toBe('إجراءات');
   // كل الأفعال لسه في الشجرة — اللم بيتعمل بـCSS، مفيش فعل اتشال
-  const sheet = host.querySelector<HTMLElement>('.inv-state-actions')!;
+  const sheet = host.querySelector<HTMLElement>('.wahy-form-state-actions')!;
   expect([...sheet.querySelectorAll('button')].map(b => b.textContent)).toEqual(labels);
   expect(toggle().getAttribute('aria-controls')).toBe(sheet.id);
   expect(sheet.id.length).toBeGreaterThan(0);
@@ -58,7 +59,22 @@ it('Escape بيقفل الشيت', async () => {
 
 it('شريط بلا أزرار (مسودة بلا إجراءات) مبيطلعش زرار «إجراءات» أصلاً', async () => {
   await act(async () => { root.render(<InvoiceStatusBar state="void" />); });
-  expect(host.querySelector('.inv-actions-toggle')).toBeNull();
-  expect(host.querySelector('.inv-state-actions')).toBeNull();
-  expect([...host.querySelectorAll('.inv-state')].map(s => s.textContent)).toEqual(['مسودة', 'غير مسددة', 'مسددة جزئيًا', 'مسددة', 'ملغاة']);
+  expect(host.querySelector('.wahy-form-actions-toggle')).toBeNull();
+  expect(host.querySelector('.wahy-form-state-actions')).toBeNull();
+  expect([...host.querySelectorAll('.wahy-form-state')].map(s => s.textContent)).toEqual(['مسودة', 'غير مسددة', 'مسددة جزئيًا', 'مسددة', 'ملغاة']);
+});
+
+it('generic statusbar is independent from billing, preserves readonly states and caller-owned action semantics', async () => {
+  const onAction = vi.fn();
+  await act(async () => { root.render(<FormStatusbar states={[{key:'pending',label:'قيد المراجعة'},{key:'approved',label:'معتمد'}]} activeKey="pending" statusLabel="حالة التقرير" actionsLabel="إجراءات التقرير"><button type="button" disabled onClick={onAction}>اعتماد</button></FormStatusbar>); });
+  expect(host.querySelector('ol')?.getAttribute('aria-label')).toBe('حالة التقرير');
+  expect(host.querySelector('[aria-current="step"]')?.textContent).toBe('قيد المراجعة');
+  expect(host.querySelector('ol button')).toBeNull();
+  const action = host.querySelector<HTMLButtonElement>('.wahy-form-state-actions button')!;
+  expect(action.disabled).toBe(true); await act(async () => action.click()); expect(onAction).not.toHaveBeenCalled();
+  expect(host.querySelector('.wahy-form-state-actions')?.getAttribute('aria-label')).toBe('إجراءات التقرير');
+  await act(async () => toggle().click());
+  await act(async () => { root.render(<FormStatusbar states={[{key:'pending',label:'قيد المراجعة'},{key:'approved',label:'معتمد'}]} activeKey="approved" statusLabel="حالة التقرير" actionsLabel="إجراءات التقرير" />); });
+  expect(toggle()).toBeNull(); expect(bar().getAttribute('data-actions')).toBe('closed');
+  expect(host.querySelector('[aria-current="step"]')?.textContent).toBe('معتمد');
 });

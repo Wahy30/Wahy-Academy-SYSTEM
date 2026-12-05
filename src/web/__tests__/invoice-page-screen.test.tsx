@@ -70,7 +70,7 @@ it('إخفاء المسودة: تأكيد صريح، وبعد الحذف الش�
 it('فاتورة ملغاة: «ملغاة» هي الحالة النشطة، والسداد «لا ينطبق»، ومفيش تسجيل دفعة', { timeout: 20000 }, async () => {
   const page = issued();
   await open({ ...page, invoice: { ...(page.invoice as Record<string, unknown>), status: 'void' }, actions: { ...(page.actions as Record<string, unknown>), record_payment: { visible: false, allowed: false } } });
-  const active = host.querySelector('.inv-state.active');
+  const active = host.querySelector('.wahy-form-state.active');
   expect(active?.textContent).toContain('ملغاة');
   expect(host.querySelector('.invoice-badges')?.textContent).toContain('لا ينطبق');
   expect(button('تسجيل دفعة')).toBeUndefined();
@@ -339,12 +339,12 @@ it('فاتورة مسددة: سبب «الفاتورة مسددة.» يظهر م
 // والأزرار بتتغير بحسب الحالة.
 it('شريط الحالة بيعلّم الحالة الحالية وأزرارها بس', { timeout: 20000 }, async () => {
   await open(issued());
-  const states = [...host.querySelectorAll('.inv-state')];
+  const states = [...host.querySelectorAll('.wahy-form-state')];
   expect(states.map(s => s.textContent)).toEqual(['مسودة', 'غير مسددة', 'مسددة جزئيًا', 'مسددة', 'ملغاة']);
   expect(states.filter(s => s.className.includes('active')).map(s => s.textContent)).toEqual(['مسددة جزئيًا']);
-  expect(host.querySelector('.inv-state.active')?.getAttribute('aria-current')).toBe('step');
+  expect(host.querySelector('.wahy-form-state.active')?.getAttribute('aria-current')).toBe('step');
   // الأزرار على نفس سطر الحالة
-  const bar = host.querySelector('.invoice-statusbar')!;
+  const bar = host.querySelector('.wahy-form-statusbar')!;
   expect([...bar.querySelectorAll('button')].map(b => b.textContent)).toContain('تسجيل دفعة');
   expect([...bar.querySelectorAll('button')].map(b => b.textContent)).not.toContain('إصدار الفاتورة');
 });

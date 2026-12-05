@@ -91,6 +91,7 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
   // family_name_hides، والتصفير من مسار الاحتفاظ. الحارس: trigger invoices_family_name_anonymized_* (0158).
   invoices: { owner: 'billing', personal: {}, other: [...BASE, 'family_id', 'reference', 'journal', 'period_start', 'period_end', 'due_date', 'invoice_date', 'currency', 'subtotal', 'discount_total', 'total', 'status', 'family_name_snapshot', 'family_name_state_snapshot'] },
   // سجل إخفاء اسم الأسرة: append-only (مفيش تعديل ولا حذف)، ومفيهوش أعمدة شخصية — الأسرة والسبب والمعتمِد.
+  invoice_opening_balances: { owner: 'billing', personal: {}, appendOnly: true, other: ['invoice_id', 'family_id', 'currency', 'amount', 'journal_id', 'posting_date', 'created_at', 'created_by'] },
   family_name_hides: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'family_id', 'reason', 'approved_by', 'approved_at', 'state', 'created_at', 'created_by', 'updated_at', 'updated_by'] },
   invoice_issuances: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'invoice_id', 'idempotency_key_hash', 'request_hash', 'created_at', 'created_by'] },
   invoice_lines: { owner: 'billing', personal: {}, other: [...BASE, 'invoice_id', 'subscription_id', 'currency', 'amount', 'discount_amount', 'kind'] },

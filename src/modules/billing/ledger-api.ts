@@ -95,8 +95,10 @@ export const ledgerAuditRoute: RouteHandler = async (c) => {
 };
 
 // ── M8/M9/M10: owner-entered gateway fee, opening balances and internal transfers. ──
+import { postInvoiceOpeningBalance } from './invoice-opening';
 import { setOpeningBalance, listOpeningBalances, transferBetweenAccounts, recordGatewayFee, reconcileAccount, listReconciliations } from './ledger-treasury';
 export const openingBalancesRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await listOpeningBalances(ctx)); };
+export const postInvoiceOpeningBalanceRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await postInvoiceOpeningBalance(ctx, body(await readJson(c.req.raw)))); };
 export const setOpeningBalanceRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await setOpeningBalance(ctx, body(await readJson(c.req.raw)))); };
 export const accountTransferRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await transferBetweenAccounts(ctx, body(await readJson(c.req.raw)))); };
 export const gatewayFeeRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await recordGatewayFee(ctx, body(await readJson(c.req.raw)))); };

@@ -177,8 +177,7 @@
      العرض بقى من الشاشة مش من الزرار، والمرساة على حرف الـdetails عشان ما يتزحلقش بره. */
   /* أحمد 5 ديسمبر: أزرار الشريط كانت بتتراص عمودي (4 سطور على 390) فبتاكل نص الشاشة.
      بقت صف واحد بيتزحلق أفقيًا، والزرار نفسه أقصر. */
-  .wahy-odoo-panel .wahy-odoo-actions { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .wahy-odoo-panel .wahy-odoo-actions::-webkit-scrollbar { display: none; }
+  .wahy-odoo-panel .wahy-odoo-actions { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; max-width: 100%; min-width: 0; }
   .wahy-odoo-panel .wahy-odoo-actions > * { flex: 0 0 auto; }
   .wahy-odoo-panel .wahy-odoo-actions button { min-height: 34px; padding: .2rem .55rem; font-size: .78rem; }
   .wahy-odoo-panel .control-panel-filter-options {
@@ -200,3 +199,17 @@
 .wahy-odoo-panel .wahy-odoo-facets button { min-height: 28px; padding: 0 .35rem; }
 .wahy-odoo-panel .wahy-odoo-range { white-space: nowrap; }
 .wahy-odoo-panel .wahy-odoo-actions { align-items: center; }
+
+/* عيب QA 5 ديسمبر (390): زرار «تصدير CSV» كان بيطلع من x=-13 لـ59 والشريط نفسه بيبدأ عند 158 — يعني
+   الزرار كان بره صندوق الشريط والتمرير مخفي (scrollbar-width:none) فمفيش أي إشارة إن فيه حاجة على الشمال.
+   القاعدة دي مش معتمدة على container query: الشريط نفسه صندوق سحب، أول زرار ظاهر عند الراحة،
+   والتمرير له أثر مرئي (فيد على الحافة + شريط رفيع). قرار أحمد 4 ديسمبر (صف واحد مش أربع سطور) زي ما هو. */
+@media (max-width: 900px) {
+  .wahy-odoo-panel .wahy-odoo-actions {
+    flex-wrap: nowrap; overflow-x: auto; max-width: 100%; min-width: 0;
+    scrollbar-width: thin; overscroll-behavior-x: contain;
+    -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 1.25rem), transparent 100%);
+    mask-image: linear-gradient(to left, #000 calc(100% - 1.25rem), transparent 100%);
+  }
+  .wahy-odoo-panel .wahy-odoo-actions > * { flex: 0 0 auto; }
+}

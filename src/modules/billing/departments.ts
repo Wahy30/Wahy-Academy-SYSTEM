@@ -3,7 +3,7 @@
 // Design §2: requested existing admin_pay mappings are shared unconfirmed seeds only.
 import { ulid } from '../../shared/ulid';
 import type { Ctx } from './service';
-import { fields,code,label,flag,ledgerAuth,guardActor,ledgerConflict,sourceId } from './ledger-common';
+import { fields,fieldsOptional,code,label,flag,ledgerAuth,guardActor,ledgerConflict,sourceId } from './ledger-common';
 import type { EventHandler } from '../../contracts/module';
 import { REDACTED,redactAudit } from '../../worker/audit-redaction';
 import { PRIVACY_REGISTRY } from '../../worker/privacy';
@@ -52,22 +52,46 @@ export async function listDepartments(ctx:Ctx){
   if(rows.length>500)return conflict('department list exceeds limit');return rows;
 }
 function optionalId(v:unknown){if(v===null)return null;if(typeof v!=='string'||!/^[a-zA-Z0-9_:-]{1,128}$/.test(v))return invalid('invalid staff reference');return v;}
+// شاشة العاملين (5 ديسمبر): التليفون والوظيفة وتاريخ التعيين اختيارية، والفاضي = null.
+const optionalText=(v:unknown,max:number)=>{if(v===undefined||v===null)return null;if(typeof v!=='string')return invalid('invalid staff text');const s=v.trim();if(!s)return null;if(s.length>max)return invalid('invalid staff text');return s;};
+const optionalPhone=(v:unknown)=>{const s=optionalText(v,32);if(s===null)return null;if(!/^\+?[0-9][0-9 +()-]{4,30}$/.test(s))return invalid('invalid staff phone');return s;};
+const optionalDay=(v:unknown)=>{if(v===undefined||v===null)return null;if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))return invalid('invalid staff hire date');const d=new Date(v+'T00:00:00Z');if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==v)return invalid('invalid staff hire date');return v;};
 export async function createStaffMember(ctx:Ctx,input:unknown){
-  const actor=await ledgerAuth(ctx),v=fields(input,['user_id','teacher_id','display_label','department_code','active']),user=optionalId(v.user_id),teacher=optionalId(v.teacher_id),department=code(v.department_code),active=flag(v.active);
+  const actor=await ledgerAuth(ctx),v=fieldsOptional(input,['user_id','teacher_id','display_label','department_code','active'],['phone','job_title','hire_date']),user=optionalId(v.user_id),teacher=optionalId(v.teacher_id),department=code(v.department_code),active=flag(v.active);
+  const phone=optionalPhone(v.phone),jobTitle=optionalText(v.job_title,80),hireDate=optionalDay(v.hire_date);
   const name=user!==null||teacher!==null?(v.display_label===null?null:invalid('linked staff uses canonical name')):label(v.display_label);
   const d=await byCode(ctx,department);if(!d||d.active!==1)return conflict('department unavailable');
   if((d.payroll_backend==='teacher')!==(teacher!==null))return conflict('staff backend mismatch');
   const id=ulid(),at=ctx.now.toISOString();guardActor(ctx,actor);
   ctx.tx.assert('SELECT 1 FROM departments WHERE code=?1 AND version=?2 AND active=1',[department,d.version]);
   // Identity, uniqueness and linked-user consistency are checked atomically by the insert trigger.
-  ctx.tx.run('INSERT INTO staff_members(id,user_id,teacher_id,display_label,department_code,active,version,created_at,created_by,updated_at,updated_by) VALUES(?1,?2,?3,?4,?5,?6,1,?7,?8,?7,?8)',
-    [id,user,teacher,name,department,active,at,ctx.tx.actor],{entity:'staff_members',entityId:id,action:'create',after:{department_code:department,active,version:1}});
+  ctx.tx.run('INSERT INTO staff_members(id,user_id,teacher_id,display_label,department_code,active,phone,job_title,hire_date,version,created_at,created_by,updated_at,updated_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,1,?10,?11,?10,?11)',
+    [id,user,teacher,name,department,active,phone,jobTitle,hireDate,at,ctx.tx.actor],{entity:'staff_members',entityId:id,action:'create',after:{department_code:department,active,job_title:jobTitle,hire_date:hireDate,phone_set:phone!==null,version:1}});
   await commit(ctx);return {id,version:1};
+}
+/** تعديل بطاقة العامل: الحالة والوظيفة والتليفون وتاريخ التعيين، والاسم للعامل غير المرتبط بحساب بس.
+ *  القسم والهوية مش بيتغيروا هنا (trigger 0066 بيمنعهم) — نقل القسم عملية تانية. */
+export async function reviseStaffMember(ctx:Ctx,input:unknown){
+  const actor=await ledgerAuth(ctx),v=fieldsOptional(input,['id','expected_version','active'],['display_label','phone','job_title','hire_date']),
+    id=sourceId(v.id),n=version(v.expected_version);
+  const has=(k:string)=>Object.prototype.hasOwnProperty.call(v,k);
+  const old=await ctx.db.prepare('SELECT id,user_id,teacher_id,display_label,department_code,active,phone,job_title,hire_date,anonymized_at,version FROM staff_members WHERE id=?1').bind(id).first<{id:string;user_id:string|null;teacher_id:string|null;display_label:string|null;department_code:string;active:number;phone:string|null;job_title:string|null;hire_date:string|null;anonymized_at:string|null;version:number}>();
+  if(!old||old.version!==n)return conflict('staff directory changed');
+  if(old.anonymized_at!==null)return conflict('staff member is anonymized');
+  const unlinked=old.user_id===null&&old.teacher_id===null;
+  const name=unlinked?(has('display_label')?label(v.display_label):old.display_label):null;
+  const active=flag(v.active),phone=has('phone')?optionalPhone(v.phone):old.phone,jobTitle=has('job_title')?optionalText(v.job_title,80):old.job_title,hireDate=has('hire_date')?optionalDay(v.hire_date):old.hire_date;
+  if(active===old.active&&name===old.display_label&&phone===old.phone&&jobTitle===old.job_title&&hireDate===old.hire_date)return {id,version:n};
+  guardActor(ctx,actor);
+  ctx.tx.run('UPDATE staff_members SET display_label=?2,active=?3,phone=?4,job_title=?5,hire_date=?6,version=?7,updated_at=?8,updated_by=?9 WHERE id=?1 AND version=?10',
+    [id,name,active,phone,jobTitle,hireDate,n+1,ctx.now.toISOString(),ctx.tx.actor,n],
+    {entity:'staff_members',entityId:id,action:'revise',before:{active:old.active,job_title:old.job_title,hire_date:old.hire_date,phone_set:old.phone!==null,version:n},after:{active,job_title:jobTitle,hire_date:hireDate,phone_set:phone!==null,version:n+1}});
+  await commit(ctx);return {id,version:n+1};
 }
 // No identity data escapes these owner/admin-only directory reads; no writes on read.
 export async function listStaffMembers(ctx:Ctx,departmentCode:unknown){
   await ledgerAuth(ctx);const c=code(departmentCode);if(!await byCode(ctx,c))return conflict('department unavailable');
-  const rows=(await ctx.db.prepare("SELECT s.id,s.user_id,s.teacher_id,CASE WHEN s.anonymized_at IS NOT NULL THEN NULL WHEN s.teacher_id IS NOT NULL THEN t.name WHEN s.user_id IS NOT NULL THEN u.name ELSE s.display_label END AS display_label,s.department_code,s.active,s.version,s.anonymized_at FROM staff_members s LEFT JOIN teachers t ON t.id=s.teacher_id AND t.deleted_at IS NULL LEFT JOIN users u ON u.id=s.user_id AND u.deleted_at IS NULL WHERE s.department_code=?1 ORDER BY s.id LIMIT 501").bind(c).all()).results;
+  const rows=(await ctx.db.prepare("SELECT s.id,s.user_id,s.teacher_id,CASE WHEN s.anonymized_at IS NOT NULL THEN NULL WHEN s.teacher_id IS NOT NULL THEN t.name WHEN s.user_id IS NOT NULL THEN u.name ELSE s.display_label END AS display_label,s.department_code,s.active,s.phone,s.job_title,s.hire_date,s.version,s.anonymized_at FROM staff_members s LEFT JOIN teachers t ON t.id=s.teacher_id AND t.deleted_at IS NULL LEFT JOIN users u ON u.id=s.user_id AND u.deleted_at IS NULL WHERE s.department_code=?1 ORDER BY s.id LIMIT 501").bind(c).all()).results;
   if(rows.length>500)return conflict('staff list exceeds limit');return rows;
 }
 

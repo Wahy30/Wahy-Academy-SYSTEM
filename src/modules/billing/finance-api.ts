@@ -8,7 +8,7 @@ import * as inv from './finance-invoice';
 import * as exp from './finance-expense';
 import * as pay from './finance-payroll';
 import * as sp from './staff-payroll';
-import { listStaffMembers } from './departments';
+import { listStaffMembers, createStaffMember, reviseStaffMember } from './departments';
 import { listFinancialSources, setFinancialSourceActive } from './ledger-catalog';
 import { code as ledgerCode } from './ledger-common';
 import { isInvoiceNumberRace } from './correction-common';
@@ -86,6 +86,9 @@ export const reviseStaffPayrollRoute: RouteHandler = async (c) => { const ctx = 
 export const cancelStaffPayrollRoute: RouteHandler = async (c) => { const ctx = await staffPayrollCtx(c, true); noQuery(c); return c.json(await sp.cancelStaffPayroll(ctx, { ...(await readJson(c.req.raw)) as Record<string, unknown>, payroll_id: pathId(c) })); };
 // قائمة الأعضاء خدمة أقسام أصلية (ledgerAuth/billing) — ctx مثل باقي مسارات القراءة؛ صلاحية المسار payroll.read.
 export const listStaffMembersRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PR'); const q = noQuery(c, ['department']); return c.json({ members: await listStaffMembers(ctx, q.department?.[0]) }); };
+// شاشة العاملين (5 ديسمبر): إنشاء بطاقة عامل وتعديلها — صلاحية payroll.manage، والمحرك بيتحقق من الأدوار والحارس.
+export const createStaffMemberRoute: RouteHandler = async (c) => { const ctx = await staffPayrollCtx(c, true); noQuery(c); return c.json(await createStaffMember(ctx, await readJson(c.req.raw)), 201); };
+export const reviseStaffMemberRoute: RouteHandler = async (c) => { const ctx = await staffPayrollCtx(c, true); noQuery(c); return c.json(await reviseStaffMember(ctx, { ...(await readJson(c.req.raw)) as Record<string, unknown>, id: pathId(c) })); };
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 export const readPriceConfirmationRoute:RouteHandler=async c=>{const ctx=await financeCtx(c,'I');noQuery(c);return c.json(await readPriceConfirmation(ctx,c.req.param('id')));};
 export const confirmPriceRoute:RouteHandler=async c=>{const ctx=await financeCtx(c,'I');noQuery(c);return c.json(await confirmPrice(ctx,c.req.param('id'),await readJson(c.req.raw)));};

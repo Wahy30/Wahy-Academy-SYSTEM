@@ -124,6 +124,8 @@ export const def: ModuleDef = {
     { method:'POST', path:'/billing/ad-spend/manual', handler:'manualAdSpendRoute', permission:'adSpend.manage' },
     { method:'GET', path:'/billing/payroll', handler:'listPayrollRoute', permission:'payroll.read' },
     { method:'GET', path:'/billing/staff-members', handler:'listStaffMembersRoute', permission:'payroll.read' },
+    { method:'POST', path:'/billing/staff-members', handler:'createStaffMemberRoute', permission:'payroll.manage' },
+    { method:'PATCH', path:'/billing/staff-members/:id', handler:'reviseStaffMemberRoute', permission:'payroll.manage' },
     { method:'GET', path:'/billing/staff-payroll', handler:'listStaffPayrollRoute', permission:'payroll.read' },
     { method:'GET', path:'/billing/staff-payroll/:id', handler:'readStaffPayrollRoute', permission:'payroll.read' },
     { method:'POST', path:'/billing/staff-payroll', handler:'createStaffPayrollRoute', permission:'payroll.manage' },

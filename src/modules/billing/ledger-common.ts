@@ -16,6 +16,16 @@ export function fields(input:unknown,keys:readonly string[]):Record<string,unkno
   if(missing)return invalid(REASON_TEXT.field_required,'field_required',missing);
   return input as Record<string,unknown>;
 }
+/** زي fields بس بيفرق بين المطلوب والاختياري: المفتاح الاختياري ممكن ييجي أو ما ييجيش، وغير المعروف بيترفض. */
+export function fieldsOptional(input:unknown,required:readonly string[],optional:readonly string[]):Record<string,unknown>{
+  if(!input||typeof input!=='object'||Array.isArray(input))return invalid(REASON_TEXT.field_required,'field_required');
+  const allowed=[...required,...optional];
+  const unknown=Object.keys(input).find(k=>!allowed.includes(k));
+  if(unknown)return invalid(REASON_TEXT.field_unknown,'field_unknown');
+  const missing=required.find(k=>!Object.prototype.hasOwnProperty.call(input,k));
+  if(missing)return invalid(REASON_TEXT.field_required,'field_required',missing);
+  return input as Record<string,unknown>;
+}
 export function code(v:unknown):string{if(typeof v!=='string'||!/^[a-z0-9_]{1,64}$/.test(v))return invalid(REASON_TEXT.field_invalid_format,'field_invalid_format','code');return v;}
 export function ref(v:unknown):string{if(typeof v!=='string'||!(isId(v)||/^(la|fc|fv|fs)_[a-z0-9_]{1,100}$/.test(v)))return invalid(REASON_TEXT.field_invalid_format,'field_invalid_format','reference');return v;}
 export function sourceId(v:unknown):string{if(!isId(v))return invalid(REASON_TEXT.field_invalid_format,'field_invalid_format','source_id');return v;}

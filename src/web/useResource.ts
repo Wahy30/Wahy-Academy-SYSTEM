@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorText, HttpError } from './api';
 import type { ApiErrorCode } from '../contracts/api';
-import { dropFresh, readFresh, shareRequest, writeFresh } from './resource-cache';
+import { acquireRequest, dropFresh, readFresh, writeFresh } from './resource-cache';
 
 /** كاش للقوايم الثابتة (لابلز وقوائم مرجعية) جوّ الجلسة: بتتغير نادرًا، وأي تغيير بيتمسح مع تغيير الجلسة أو reload(). */
 export const LABELS_STALE_MS = 60_000;
@@ -28,18 +28,20 @@ export function useResource<T>(key: string | null, load: (signal: AbortSignal) =
     // كان بيعمل نداءين للقائمة في نفس الثانية. دلوقتي: طازة = عرض من الكاش من غير شبكة؛ منتهية = طلب جديد.
     setResult({ key, revision, resource: fresh ? { status: 'ready', data: fresh.data } : { status: 'loading' } });
     if (fresh) return;
+    let request: { promise: Promise<T>; release: () => void } | null = null;
     void (async () => {
       try {
         // الطلب بيتشارك مع أي تركيب تاني لنفس المفتاح والنطاق: أول تحميل بارد = نداء واحد مش 3.
-        // الإلغاء بقى بالـgeneration (النتيجة بتتجاهل لو الشاشة اتغيّرت)، عشان إلغاء تركيب ميكسرش اللي بيشاركه.
-        const data = await shareRequest(key, () => loader.current(new AbortController().signal));
+        // آخر شاشة بتخرج هي اللي بتلغي الطلب، فالحراسة (إلغاء القراءة عند الخروج/سحب الصلاحية) زي ما هي.
+        request = acquireRequest(key, s => loader.current(s));
+        const data = await request.promise;
         if (seq === generation.current) { writeFresh(key, staleMs, data); setResult({ key, revision, resource: { status: 'ready', data } }); }
       } catch (e) {
         // فشل إعادة التحقق ومعروض نسخة مخزنة: بنسيب البيانات القديمة بدل ما نقلب الشاشة لخطأ.
         if (seq === generation.current && !fresh) setResult({ key, revision, resource: { status: 'error', message: errorText(e), code: e instanceof HttpError ? e.code : 'internal' } });
       }
     })();
-    return () => { generation.current++; abort.abort(); if (controller.current === abort) controller.current = null; };
+    return () => { generation.current++; abort.abort(); if (controller.current === abort) controller.current = null; request?.release(); };
   }, [key, revision]);
   return { resource: key === null ? { status: 'idle' } : result?.key === key && result.revision === revision ? result.resource : { status: 'loading' }, reload };
 }

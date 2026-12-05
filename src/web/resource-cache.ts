@@ -16,22 +16,31 @@ export function readFresh<T>(key: string, staleMs: number): { data: T } | undefi
   return hit && Date.now() - hit.at < staleMs ? { data: hit.data as T } : undefined;
 }
 export function writeFresh(key: string, staleMs: number, data: unknown) { if (staleMs > 0) entries.set(scoped(key), { at: Date.now(), data }); }
-export function dropFresh(key: string) { entries.delete(scoped(key)); pending.delete(scoped(key)); tokens.delete(scoped(key)); }
+export function dropFresh(key: string) { entries.delete(scoped(key)); const live = inflight.get(scoped(key)); if (live) { inflight.delete(scoped(key)); live.controller.abort(); } }
 // منع التكرار (قرار 5 ديسمبر بعد قياس الـQA): أول تحميل بارد كان بيعمل نفس النداء 3 مرات لأن الشاشة بتترمي
 // وتترجع قبل ما أول رد يوصل، والكاش بيتكتب بعد النجاح بس. الطلبات الجارية بتتشارك بنفس المفتاح والنطاق.
-const pending = new Map<string, Promise<unknown>>();
-const tokens = new Map<string, number>();
-let ticket = 0;
-export function shareRequest<T>(key: string, run: () => Promise<T>): Promise<T> {
+// منع التكرار (قرار 5 ديسمبر بعد قياس الـQA): أول تحميل بارد كان بيعمل نفس النداء 3 مرات لأن الشاشة بتترمي
+// وتترجع قبل ما أول رد يوصل، والكاش بيتكتب بعد النجاح بس. الطلبات الجارية بتتشارك بنفس المفتاح والنطاق،
+// وكل شاشة بتحرّر حصتها عند الخروج: آخر واحد بيسيب الطلب هو اللي بيلغيه (فإلغاء القراءة على الخروج/سحب
+// الصلاحية زي ما هو بالظبط، ومش بنلغي طلب شاشة تانية لسه محتاجاه).
+type Shared = { controller: AbortController; promise: Promise<unknown>; waiters: number };
+const inflight = new Map<string, Shared>();
+export function acquireRequest<T>(key: string, run: (signal: AbortSignal) => Promise<T>): { promise: Promise<T>; release: () => void } {
   const k = scoped(key);
-  const existing = pending.get(k);
-  if (existing) return existing as Promise<T>;
-  const mine = ++ticket;
-  tokens.set(k, mine);
-  const promise = (async () => {
-    try { return await run(); } finally { if (tokens.get(k) === mine) { pending.delete(k); tokens.delete(k); } }
-  })();
-  pending.set(k, promise);
-  return promise;
+  let entry = inflight.get(k);
+  if (!entry) {
+    const controller = new AbortController();
+    const created: Shared = { controller, waiters: 0, promise: Promise.resolve() };
+    created.promise = (async () => { try { return await run(controller.signal); } finally { if (inflight.get(k) === created) inflight.delete(k); } })();
+    inflight.set(k, created);
+    entry = created;
+  }
+  const shared = entry;
+  shared.waiters++;
+  let released = false;
+  return {
+    promise: shared.promise as Promise<T>,
+    release: () => { if (released) return; released = true; shared.waiters--; if (shared.waiters <= 0) { shared.controller.abort(); if (inflight.get(k) === shared) inflight.delete(k); } },
+  };
 }
-export function clearResourceCache() { entries.clear(); pending.clear(); tokens.clear(); }
+export function clearResourceCache() { entries.clear(); inflight.clear(); }

@@ -7,7 +7,7 @@ import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { api, errorText, MAKER_CHECKER_REASON, REVERSAL_SELF_REASON, RequestError, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { useDirectory } from '../../../web/directory';
-import {  formatDate, invoicesText, overdueInvoicesText } from '../../../web/format';
+import { cairoDay, formatDate, invoicesText, overdueInvoicesText } from '../../../web/format';
 import { parseMinor } from './money';
 import { REFUND_CREDIT_BLOCK, REVERSAL_CREDIT_BLOCK } from '../credit-block';
 import { Money, Result, Table, UnavailableInline, noInvoiceReference, statusLabels } from './parts';
@@ -107,7 +107,7 @@ function PaymentLookup({ lookup }: { lookup: ReturnType<typeof usePaymentLookup>
     <div className="billing-form-footer"><button type="button" className="billing-secondary" disabled={lookup.busy || !payOk(lookup.id)} onClick={() => void lookup.load()} {...reasonAttrs(payOk(lookup.id) ? null : PAY_LOOKUP_REASON, 'paylookup-reason')}>هات بيانات الدفعة</button></div></div>
     {!payOk(lookup.id) && <DisabledReason id="paylookup-reason">{PAY_LOOKUP_REASON}</DisabledReason>}
     {lookup.error && <p role="alert" className="billing-notice">{lookup.error}</p>}
-    {f && <p className="hint">دفعة بمبلغ <Money amount={f.amount} currency={f.currency} /> بتاريخ {formatDate(f.paid_at.slice(0, 10))}، متخصصة على {invoicesText(lookup.facts!.allocations.length)}{f.reversed ? ' · الدفعة دي اتعكست قبل كده' : ''}{f.refunded ? <> · اترجع منها <Money amount={f.refunded} currency={f.currency} /></> : null}.</p>}
+    {f && <p className="hint">دفعة بمبلغ <Money amount={f.amount} currency={f.currency} /> بتاريخ {formatDate(cairoDay(f.paid_at))}، متخصصة على {invoicesText(lookup.facts!.allocations.length)}{f.reversed ? ' · الدفعة دي اتعكست قبل كده' : ''}{f.refunded ? <> · اترجع منها <Money amount={f.refunded} currency={f.currency} /></> : null}.</p>}
     {f && lookup.facts!.allocations.length > 0 && <ul className="hint">{lookup.facts!.allocations.map((a) => <li key={a.id}>فاتورة {a.invoice_reference ?? noInvoiceReference}: {statusLabels[a.invoice_status] ?? 'مش متاحة'} · المتبقي <Money amount={a.invoice_balance} currency={f.currency} /></li>)}</ul>}</>;
 }
 

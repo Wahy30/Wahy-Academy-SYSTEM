@@ -5,7 +5,7 @@ import { api, errorText, HttpError, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { Result, Table } from './parts';
 import { canChangePeriodLock, canReadLedgerReports } from './ledger-reports-client';
-import { formatDate } from '../../../web/format';
+import { cairoDay, formatDate } from '../../../web/format';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 
 export interface RateRow { id: string; from_currency: string; to_currency: string; effective_date: string; rate_scaled: number; rate_scale: number; created_by: string; created_at: string }
@@ -48,7 +48,7 @@ export function ExchangeRates({ me }: { me: Me }) {
       <div className="billing-fields"><label>من عملة<select value={from} onChange={(e) => setFrom(e.target.value)}>{CUR.map((c) => <option key={c} value={c}>{c}</option>)}</select></label><label>إلى<input value={to} readOnly dir="ltr" /></label></div>
       <Result resource={resource} reload={reload}>{(r) => r.rates.length === 0 ? <p className="billing-notice" role="status">مفيش أسعار مسجلة للزوج ده.</p> : <Table label="أسعار الصرف">
         <thead><tr><th scope="col">ساري من</th><th scope="col">السعر</th><th scope="col">اتسجل</th></tr></thead>
-        <tbody>{(() => { const aligned = alignRates(r.rates); return r.rates.map((x, i) => <tr key={x.id}><td data-label="ساري من">{formatDate(x.effective_date)}</td><td data-label="السعر" dir="ltr">1 {x.from_currency} = {aligned[i]} {x.to_currency}</td><td data-label="اتسجل" title="يوم التسجيل بتوقيت UTC، مش بتوقيت القاهرة">{formatDate(x.created_at.slice(0, 10))}</td></tr>); })()}</tbody>
+        <tbody>{(() => { const aligned = alignRates(r.rates); return r.rates.map((x, i) => <tr key={x.id}><td data-label="ساري من">{formatDate(x.effective_date)}</td><td data-label="السعر" dir="ltr">1 {x.from_currency} = {aligned[i]} {x.to_currency}</td><td data-label="اتسجل">{formatDate(cairoDay(x.created_at))}</td></tr>); })()}</tbody>
       </Table>}</Result>
     </section>
     {owner ? <section className="billing-panel" aria-label="تسجيل سعر">

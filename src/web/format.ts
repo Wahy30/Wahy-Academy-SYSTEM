@@ -21,6 +21,13 @@ export function formatDate(value: string | null | undefined, fallback = 'مش م
   if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) return fallback;
   return new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'UTC', dateStyle: 'long' }).format(date);
 }
+/** يوم القاهرة (YYYY-MM-DD) من لحظة UTC — أي عرض لتاريخ دفعة/حركة لازم يعدّي من هنا، مش `slice(0, 10)`. */
+export function cairoDay(value: string | null | undefined): string {
+  if (!value || !isInstant(value)) return '';
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: CAIRO_TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(value));
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find(p => p.type === type)?.value ?? '';
+  return part('year') + '-' + part('month') + '-' + part('day');
+}
 export function cairoDateTimeInput(value: string): string {
   if (!isInstant(value)) return '';
   const parts = new Intl.DateTimeFormat('en-GB', { timeZone: CAIRO_TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(value));

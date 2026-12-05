@@ -3,11 +3,12 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 
-vi.mock('../../modules/billing/ui/invoice/invoice-render', () => ({ renderInvoiceBlob: async () => new Blob(['png'], { type: 'image/png' }) }));
+const renderBlob = vi.hoisted(() => vi.fn(async () => new Blob(['png'], { type: 'image/png' }) as Blob | null));
+vi.mock('../../modules/billing/ui/invoice/invoice-render', () => ({ renderInvoiceBlob: renderBlob }));
 
 const ID = '01JABCDEFGHJKMNPQRSTVW1234', FAM = '01JFAMABCDEFGHJKMNPQRSTVWX';
 let host: HTMLDivElement, root: Root;
-afterEach(() => { act(() => root?.unmount()); host?.remove(); vi.unstubAllGlobals(); vi.resetModules(); });
+afterEach(() => { act(() => root?.unmount()); host?.remove(); vi.unstubAllGlobals(); vi.resetModules(); renderBlob.mockReset(); renderBlob.mockImplementation(async () => new Blob(['png'], { type: 'image/png' })); });
 
 const issued = (over: Record<string, unknown> = {}) => ({
   invoice: { id: ID, family_id: FAM, period_start: '2026-11-01', period_end: '2026-12-01', due_date: '2026-11-05', currency: 'USD', subtotal: 1000, discount_total: 100, total: 900, status: 'partial' },
@@ -39,11 +40,11 @@ it('فاتورة صادرة: شارة «صادرة» وشارة السداد م�
   expect(host.textContent).toContain('المتبقي للتحصيل');
   expect(host.textContent).toContain('5.00 USD');
   expect(host.textContent).toContain('يوسف');
-  expect(host.textContent).toContain('الرصيد مش متاح حاليًا.');
+  expect(host.textContent).toContain('الرصيد غير متاح حاليًا.');
   expect(host.textContent).toContain('ملاحظة داخلية');
 });
 
-it('إخفاء المسودة: تأكيد صريح، وبعد الإخفاء الشاشة بتقفل والقايمة بترجع، والمسودة المؤكدة قبل كده بتتقال لها السبب', { timeout: 20000 }, async () => {
+it('إخفاء المسودة: تأكيد صريح، وبعد الحذف الشاشة بتقفل والقايمة بترجع، والمسودة المؤكدة قبل كده بتتقال لها السبب', { timeout: 20000 }, async () => {
   const draftPage = (actions: Record<string, unknown>) => ({ draft: { id: '01M8ZKTKX8X225JVQSEYE2SSG0', family_id: FAM, reference: null, period_start: '2026-11-01', period_end: '2026-12-01', due_date: '2026-11-05', currency: 'USD', subtotal: 1000, discount_total: 0, total: 1000, status: 'draft', family_name: 'أسرة محمد', lines: [], returned: false },
     actions: { edit_draft: { visible: true, allowed: true }, confirm_draft: { visible: true, allowed: true }, cancel_draft: { visible: true, allowed: true }, delete_draft: { visible: true, allowed: true }, note: { visible: false }, ...actions },
     balances: null, payments: null, credit_notes: null, chatter: [], notes: [] });
@@ -59,11 +60,52 @@ it('إخفاء المسودة: تأكيد صريح، وبعد الإخفاء ا�
   expect(button('إخفاء المسودة')).toBeDefined();
   expect(fetch.mock.calls.filter(c => c[1]?.method === 'DELETE')).toHaveLength(0);
   await act(async () => { button('إخفاء المسودة')!.click(); });
-  expect(host.textContent).toContain('الإخفاء مش حذف');
+  expect(host.textContent).toContain('الإخفاء بيشيل المسودة من القايمة');
   await act(async () => { button('تأكيد الإخفاء')!.click(); });
   await act(async () => { await new Promise(r => setTimeout(r, 20)); });
   expect(fetch.mock.calls.filter(c => c[1]?.method === 'DELETE')).toHaveLength(1);
   expect(closed).toHaveBeenCalled();
+});
+
+it('فاتورة ملغاة: «ملغاة» هي الحالة النشطة، والسداد «لا ينطبق»، ومفيش تسجيل دفعة', { timeout: 20000 }, async () => {
+  const page = issued();
+  await open({ ...page, invoice: { ...(page.invoice as Record<string, unknown>), status: 'void' }, actions: { ...(page.actions as Record<string, unknown>), record_payment: { visible: false, allowed: false } } });
+  const active = host.querySelector('.inv-state.active');
+  expect(active?.textContent).toContain('ملغاة');
+  expect(host.querySelector('.invoice-badges')?.textContent).toContain('لا ينطبق');
+  expect(button('تسجيل دفعة')).toBeUndefined();
+});
+
+it('فاتورة بلا رقم: مفيش رقم باهت ومفيش رقم مخترع في العنوان', { timeout: 20000 }, async () => {
+  const page = issued();
+  await open({ ...page, reference: null });
+  expect(host.querySelector('.invoice-ghost-ref')).toBeNull();
+  expect(host.querySelector('.invoice-title-wrap bdi')).toBeNull();
+});
+
+it('طباعة PDF: سبب واضح لو التجهيز فشل، ورسالة للمسودة لو المستند بقى مسودة، وتنضيف بعد إغلاق حوار الطباعة', { timeout: 20000 }, async () => {
+  let revoked = 0;
+  (URL as unknown as { createObjectURL: (b: Blob) => string }).createObjectURL = () => 'blob:print';
+  (URL as unknown as { revokeObjectURL: (u: string) => void }).revokeObjectURL = () => { revoked += 1; };
+  const printed = vi.fn();
+  Object.defineProperty(window, 'print', { value: printed, writable: true, configurable: true });
+  renderBlob.mockRejectedValueOnce(new Error('boom'));
+  await open(issued());
+  await act(async () => { button('طباعة PDF')!.click(); });
+  await act(async () => { await new Promise(r => setTimeout(r, 60)); });
+  expect(host.textContent).toContain('تعذر تجهيز نسخة الطباعة');
+  expect(printed).not.toHaveBeenCalled();
+  renderBlob.mockResolvedValueOnce(null);
+  await act(async () => { button('طباعة PDF')!.click(); });
+  await act(async () => { await new Promise(r => setTimeout(r, 60)); });
+  expect(host.textContent).toContain('المسودة مالهاش نسخة للطباعة قبل الإصدار.');
+  await act(async () => { button('طباعة PDF')!.click(); });
+  await act(async () => { await new Promise(r => setTimeout(r, 150)); });
+  expect(printed).toHaveBeenCalledTimes(1);
+  expect(host.querySelector('.invoice-print-area')).not.toBeNull();
+  await act(async () => { window.dispatchEvent(new Event('afterprint')); });
+  expect(host.querySelector('.invoice-print-area')).toBeNull();
+  expect(revoked).toBe(1);
 });
 
 it('زر طباعة PDF بيجهّز صورة الفاتورة ويفتح حوار الطباعة، والمسودة مالهاش زرار طباعة', { timeout: 20000 }, async () => {

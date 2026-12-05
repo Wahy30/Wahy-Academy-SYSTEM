@@ -111,6 +111,45 @@ describe('deleting a draft (item 7)',()=>{
     const audit=(await env.DB.prepare("SELECT actor,action FROM audit_log WHERE entity='invoice_drafts' AND entity_id=?1 AND action='delete'").bind(id).all()).results;
     expect(audit).toHaveLength(1);
   });
+  it('refuses a cancelled, superseded or missing draft, and a role without the write grant',async()=>{
+    const {body}=await fixture(),id=await draft(body);
+    const edited=await reviseInvoiceDraft(ctx(admin),{draft_id:id,reason_code:'correction',draft:body});
+    // المسودة الأصلية بقت superseded، والبديلة هتتلغي — الاتنين مش في حالة draft فالحذف بيترفض.
+    await expect(deleteInvoiceDraft(ctx(),id)).rejects.toMatchObject({code:'conflict'});
+    await cancelInvoiceDraft(ctx(),correction(edited.draft_id));
+    await expect(deleteInvoiceDraft(ctx(),edited.draft_id)).rejects.toMatchObject({code:'conflict'});
+    await expect(deleteInvoiceDraft(ctx(),'01ARZ3NDEKTSV4RRFFQ69G5FAV')).rejects.toMatchObject({code:'conflict'});
+    await expect(deleteInvoiceDraft(ctx(sales),edited.draft_id)).rejects.toMatchObject({code:'forbidden'});
+    expect((await rows('invoice_drafts')).every(d=>d.deleted_at===null)).toBe(true);
+  });
+  it('leaves the ledger untouched and writes one audit row carrying the draft summary',async()=>{
+    const {body}=await fixture(),id=await draft(body);
+    await deleteInvoiceDraft(ctx(),id);
+    expect(await rows('invoices')).toEqual([]);
+    expect(await rows('journal_entries')).toEqual([]);
+    expect(await rows('invoice_lines')).toEqual([]);
+    const audit=(await env.DB.prepare("SELECT entity,entity_id,action,actor,before_json FROM audit_log WHERE entity_id=?1 AND action='delete'").bind(id).all<{entity:string;entity_id:string;action:string;actor:string;before_json:string}>()).results;
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({entity_id:id,actor:'user:u_owner'});
+    const before=JSON.parse(audit[0]!.before_json) as {family_id:string;total:number;lines:{subscription_id:string;amount:number}[]};
+    expect(before.family_id).toBe(body.family_id);
+    expect(before.total).toBe(856);
+    expect(before.lines).toHaveLength(1);
+  });
+  it('deleting a draft in a closed period is allowed: a draft has no ledger effect yet',async()=>{
+    const {body}=await fixture();await enable();
+    await close();
+    const id=await draft(body);
+    await deleteInvoiceDraft(ctx(),id);
+    expect(await env.DB.prepare('SELECT deleted_at FROM invoice_drafts WHERE id=?1').bind(id).first()).toMatchObject({deleted_at:at});
+    expect(await rows('journal_entries')).toEqual([]);
+  });
+  it('the database guard also blocks a second soft delete and a raw delete of a draft row',async()=>{
+    const {body}=await fixture(),id=await draft(body);
+    await deleteInvoiceDraft(ctx(),id);
+    await expect(run('UPDATE invoice_drafts SET deleted_at=?2 WHERE id=?1',id,'2026-02-01T00:00:00.000Z')).rejects.toThrow(/billing_draft_conflict/);
+    await expect(run('DELETE FROM invoice_drafts WHERE id=?1',id)).rejects.toThrow(/billing_draft_(no_delete|immutable)/);
+  });
   it('refuses a draft that was confirmed before, so the document chain is never cut',async()=>{
     const {body}=await fixture();await enable();
     const id=await draft(body);await confirm(id);

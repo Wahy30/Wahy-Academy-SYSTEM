@@ -18,12 +18,12 @@ const response=(body:unknown,status=200)=>new Response(JSON.stringify(body),{sta
 const row={id:first,child_id:'fake-child-one',family_id:family,package:{key:'m30_w2'},currency:'USD',agreed_amount:4800,start_date:'2020-01-01',end_date:null,notes:'FICTIONAL_PRIVATE'};
 const rows=[row,{...row,id:second,child_id:'fake-child-two',currency:'EGP'},{...row,id:third,child_id:'fake-child-three',agreed_amount:null}];
 const detail={family:{id:family,parent_name:'أسرة تجريبية',deleted_at:null,anonymized_at:null,merged_into_id:null},children:[{id:'fake-child-one',name:'طالب تجريبي أول'},{id:'fake-child-two',name:'طالب تجريبي ثان'},{id:'fake-child-three',name:'طالب تجريبي ثالث'}]};
-function fake(options:{badFamilyId?:boolean;policyStatus?:number;writeStatus?:number;confirmStatus?:number;uncertainConfirm?:boolean;badDraft?:boolean;holdSave?:Promise<void>;ownerOverride?:boolean;confirmCap?:number;uncertainSave?:boolean;writeMessage?:string;confirmMessage?:string;confirmCode?:string;policy?:Policy;forbiddenDraftId?:string;confirmedInitially?:boolean;seedDraft?:{id:string;input:DraftInput};terms?:string;locked?:boolean}={}){
+function fake(options:{badFamilyId?:boolean;policyStatus?:number;writeStatus?:number;confirmStatus?:number;uncertainConfirm?:boolean;badDraft?:boolean;holdSave?:Promise<void>;ownerOverride?:boolean;confirmCap?:number;uncertainSave?:boolean;writeMessage?:string;confirmMessage?:string;confirmCode?:string;policy?:Policy;forbiddenDraftId?:string;confirmedInitially?:boolean;seedDraft?:{id:string;input:DraftInput};terms?:string;locked?:boolean;lockedMonths?:string[];settingsStatus?:number}={}){
   let facts:Facts|null=null,confirmed=!!options.confirmedInitially,policyCalls=0,saveCalls=0,revisedFacts:Facts|null=null,revisedConfirmed=false;
   return vi.fn(async(url:string,init?:RequestInit)=>{
     const u=new URL(url,'https://fictional.invalid'),method=init?.method;
-    if(u.pathname==='/api/settings/academy')return response({name:'أكاديمية تجريبية',name_en:'Test Academy',logo_url:'/logo.png',whatsapp:'',email:'',website:'',address:'',payment_details:'',invoice_notes:options.terms??''});
-    if(u.pathname.startsWith('/api/billing/ledger/periods/'))return response({period:u.pathname.split('/').pop(),version:1,locked:!!options.locked});
+    if(u.pathname==='/api/settings/academy'){if(options.settingsStatus)return response({error:{code:'not_found'}},options.settingsStatus);return response({name:'أكاديمية تجريبية',name_en:'Test Academy',logo_url:'/logo.png',whatsapp:'',email:'',website:'',address:'',payment_details:'',invoice_notes:options.terms??''});}
+    if(u.pathname.startsWith('/api/billing/ledger/periods/')){const m=u.pathname.split('/').pop()!;return response({period:m,version:1,locked:options.lockedMonths?options.lockedMonths.includes(m):!!options.locked});}
     if(u.pathname==='/api/billing/invoice-discount-policy'){if(options.policyStatus===0)throw new Error('FICTIONAL_PRIVATE');policyCalls++;return options.policyStatus?response(options.policyStatus===409?{error:{code:'conflict',message:'invalid invoice discount cap'}}:{},options.policyStatus):response(policyCalls>1&&options.confirmCap!==undefined?{...capPolicy,cap_bps:options.confirmCap,standard_cap_bps:options.confirmCap}:options.policy??capPolicy);}
     if(u.pathname==='/api/families')return response({families:[...(options.badFamilyId?[{id:'01M9PORTALTESTQA0000000001',parent_name:'QA Portal Test'}]:[]),{id:family,parent_name:detail.family.parent_name}],next_cursor:null});
     if(u.pathname==='/api/families/'+family)return response(detail);
@@ -290,6 +290,46 @@ expect(host.textContent).not.toContain(moneyText(0,'USD'));expect(host.textConte
     expect(host.textContent).toContain('تاريخ الفاتورة ده تاريخ نهاية الفترة (مسودة قديمة)');
     await change(input('تاريخ الفاتورة'),todayDate());
     expect(host.textContent).not.toContain('تاريخ نهاية الفترة (مسودة قديمة)');
+  });
+  it('shows no terms text and says so when the academy has none',async()=>{
+    await start(fake({terms:''}));await choose(0);
+    await act(async()=>{await new Promise(r=>setTimeout(r,20));});
+    expect(host.textContent).toContain('مفيش شروط مكتوبة في إعدادات الأكاديمية');
+  });
+  it('says the terms are unreadable when academy settings fail, instead of implying there are none',async()=>{
+    await start(fake({settingsStatus:404}));await choose(0);
+    await act(async()=>{await new Promise(r=>setTimeout(r,20));});
+    expect(host.textContent).toContain('الشروط مش متاحة للقراءة دلوقتي');
+    expect(host.textContent).not.toContain('مفيش شروط مكتوبة');
+  });
+  it('keeps the locked-period banner in step with the invoice date month',async()=>{
+    await start(fake({lockedMonths:['2026-10']}));await choose(0);
+    await act(async()=>{await new Promise(r=>setTimeout(r,20));});
+    await change(input('تاريخ الفاتورة'),'2026-10-15');
+    await act(async()=>{await new Promise(r=>setTimeout(r,20));});
+    expect(host.textContent).toContain('مقفول في الحسابات');
+    await change(input('تاريخ الفاتورة'),'2026-12-15');
+    await act(async()=>{await new Promise(r=>setTimeout(r,20));});
+    expect(host.textContent).not.toContain('مقفول في الحسابات');
+  });
+  it('rejects an empty invoice date before preview and shows the date in the preview when it is valid',async()=>{
+    await start(fake());await choose(0);
+    await change(input('تاريخ الفاتورة'),'');await change(input('تاريخ الاستحقاق'),currentPeriod().end);await click('معاينة الفاتورة');
+    expect(host.textContent).toContain('تاريخ الفاتورة لازم يكون تاريخ صحيح.');
+    await change(input('تاريخ الفاتورة'),'2026-11-30');await click('معاينة الفاتورة');
+    expect(host.textContent).toContain('معاينة قبل حفظ المسودة');
+    const terms=Array.from(host.querySelectorAll('dt')).find(d=>d.textContent==='تاريخ الفاتورة');
+    expect(terms?.nextElementSibling?.textContent).toBeTruthy();
+  });
+  it('restores an edited invoice date from the device draft after a reload',async()=>{
+    const fetch=fake();await start(fetch);await choose(0);
+    await change(input('تاريخ الفاتورة'),'2026-11-11');
+    await act(async()=>root.unmount());
+    root=createRoot(host);
+    await act(async()=>root.render(<IssueInvoice me={actor('admin')}/>));
+    await act(async()=>{await new Promise(r=>setTimeout(r,20));});
+    if(button('اختيار الأسرة')){await click('اختيار الأسرة');await choose(0);await act(async()=>{await new Promise(r=>setTimeout(r,20));});}
+    expect(input('تاريخ الفاتورة').value).toBe('2026-11-11');
   });
   it('shows the academy terms that will print under the invoice',async()=>{
     await start(fake({terms:'الشروط: الدفع خلال 7 أيام من تاريخ الفاتورة.'}));await choose(0);

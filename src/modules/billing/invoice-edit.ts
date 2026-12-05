@@ -21,7 +21,11 @@ interface InvoiceRow {
   terms: string | null; invoice_date: string | null;
 }
 
-/** اللي عنده صلاحية تعديل بيانات الفاتورة بس (billing.notes) — المحاسب والمالك والإدارة، من غير صلاحية فلوس. */
+/**
+ * اللي عنده صلاحية تعديل بيانات الفاتورة بس (billing.notes) — المحاسب والمالك والإدارة، من غير صلاحية فلوس.
+ * ملاحظة للمستقبل (قرار المنسق 5 ديسمبر 2026): `billing.notes` مرشحة تبقى صلاحية مستقلة `billing.editInvoice`
+ * لما شاشة الصلاحيات تتبني بحصرها الكامل — دلوقتي مفيش صلاحية جديدة عشان الشغل ما يتعملش مرتين.
+ */
 function canEdit(ctx: Ctx): boolean {
   const p = ctx.auth.principal;
   // الدور الفعلي: COALESCE(role_key, role) (migration 0156) — عمود role القديم مش مصدر الحقيقة لوحده.

@@ -70,6 +70,7 @@ export const SECTIONS: Section[] = [
         { label: 'التسوية', wip: 'review-reconcile' },
         { label: 'عناصر اليومية', wip: 'journal-items' },
         { label: 'سجل المراجعة', page: 'ledgerAudit' },
+        { label: 'الموافقات', page: 'approvals' }, // قرار 3 و4 (6 ديسمبر 2026): سجل بوابة الاعتماد
         { label: 'تدقيق دفتر اليومية', wip: 'journal-audit' },
         { label: 'تدقيق', wip: 'audit' },
         { label: 'ملفات العمل', wip: 'work-files' },

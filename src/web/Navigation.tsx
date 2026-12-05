@@ -11,7 +11,7 @@ export const groupIconSrc = (title: string, variant: 'dark' | 'light') => `/nav/
 export const PAGE_ICONS: Record<Page, string> = {
   home: 'home',
   launcher: 'home', decisionMetrics: 'pie', reports: 'chart', families: 'users', pipeline: 'funnel', conversations: 'chat', broadcasts: 'send', progressReports: 'report', teachers: 'teacher', trials: 'trial',
-  subscriptions: 'sub', lessons: 'lesson', tasks: 'task', billing: 'invoice', billingStatement: 'invoice', corrections: 'undo', issueInvoice: 'plus', prices: 'tag', financeSettings: 'sliders', ledgerReports: 'report', exchangeRates: 'tag', ledgerAccounts: 'sliders', ledgerTreasury: 'invoice', fxSettings: 'tag', aging: 'report', ledgerAudit: 'report',
+  subscriptions: 'sub', lessons: 'lesson', tasks: 'task', billing: 'invoice', billingStatement: 'invoice', corrections: 'undo', issueInvoice: 'plus', prices: 'tag', financeSettings: 'sliders', ledgerReports: 'report', exchangeRates: 'tag', ledgerAccounts: 'sliders', ledgerTreasury: 'invoice', fxSettings: 'tag', aging: 'report', ledgerAudit: 'report', approvals: 'report',
   expenses: 'wallet', payroll: 'cash', payrollRead: 'cash', payrollOwn: 'cash', users: 'userCog', permissions: 'userCog', systemHealth: 'pulse', settings: 'gear', imports: 'upload', account: 'user', wip: 'task',
 };
 export const pageLabel = (page: Page) => PAGES.find(p => p.key === page)?.label ?? '';

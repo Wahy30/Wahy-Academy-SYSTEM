@@ -38,6 +38,7 @@ export const PAGES = [
   { key: 'fxSettings', label: 'مصدر سعر الصرف' },
   { key: 'aging', label: 'أعمار الديون' }, // بند م20: تقرير قراءة للمالك والمحاسب
   { key: 'ledgerAudit', label: 'سجل المراجعة' },
+  { key: 'approvals', label: 'الموافقات' },
   { key: 'expenses', label: 'المصروفات والصرف الإعلاني' },
   { key: 'payroll', label: 'مرتبات المدرسين' },
   { key: 'payrollRead', label: 'استحقاقات المدرسين' },
@@ -82,6 +83,8 @@ export function canOpenPage(me: Me, page: Page): boolean {
     case 'ledgerReports': return permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
     // قرار الأغلبية 5 ديسمبر 2026: تقرير أعمار الديون قراءة للمالك والمحاسب بس (نفس بوابة الراوت على السيرفر).
     case 'aging': return ['owner','accountant'].includes(me.user.role)&&permissionScope(me,'billing.read')==='all';
+    // قرار 3 و4 (6 ديسمبر 2026): سجل الموافقات قراءة لكل من عنده قراءة الحسابات كاملة — نفس شرط راوت GET /billing/approvals.
+    case 'approvals': return can(me,'billing.read')&&permissionScope(me,'billing.read')==='all';
     case 'financeSettings': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'settings.manage')==='all';
     case 'prices': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
     case 'billing': return can(me, 'billing.read') && permissionScope(me, 'billing.read') === 'all';

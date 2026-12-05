@@ -345,6 +345,19 @@ describe('invoice local drafts (UX ask 2: refresh never loses half-written work)
     await act(async()=>root.unmount());host.remove();host=document.createElement('div');document.body.append(host);root=createRoot(host);
     await act(async()=>root.render(<IssueInvoice me={me}/>));
   };
+  it('edits to a saved server draft survive a refresh and come back with the restore notice (QA ك8)',async()=>{
+    const seedInput:DraftInput={family_id:family,period_start:'2020-01-01',period_end:'2020-02-01',due_date:'2020-02-10',currency:'USD',discount:{mode:'amount',value:0},lines:[{subscription_id:first,currency:'USD',amount:5000,discount:{mode:'amount',value:0}}]};
+    const open=async()=>{vi.stubGlobal('fetch',fake({seedDraft:{id:draft,input:seedInput}}));await act(async()=>root.render(<IssueInvoice me={me} initialFamilyId={family} initialDraftId={draft}/>));};
+    await open();
+    const amount=()=>host.querySelector<HTMLInputElement>('input[aria-label^="قيمة البند"]')!;
+    expect(amount().value).toBe('50.00');
+    await change(amount(),'55.00');
+    expect(amount().value).toBe('55.00');
+    await act(async()=>root.unmount());host.remove();host=document.createElement('div');document.body.append(host);root=createRoot(host);
+    await open();
+    expect(amount().value).toBe('55.00');
+    expect(host.textContent).toContain('اتفتحت مسودة محفوظة على الجهاز ده');
+  });
   it('unsaved edits and the picked family survive a refresh, keyed per user+family',async()=>{
     await start();await click('اختيار الأسرة');await choose(0);await change(input('تاريخ الاستحقاق'),currentPeriod().end);
     await refresh();

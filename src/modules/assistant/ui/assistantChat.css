@@ -62,6 +62,15 @@
 .assistant-send:hover:not(:disabled) { background: var(--brand-hover); transform: scale(1.05); }
 .assistant-send:disabled { background: #b9c7c2; cursor: default; }
 
+/* قرار أحمد 5 ديسمبر 2026: على الموبايل المساعد أيقونة في الشريط العلوي مش زر طافي —
+   الزر الطافي كان بيغطي المحتوى أثناء السكرول (أودو نفسها مفيهاش زر طافي). الديسكتوب زي ما هو. */
+@media (max-width: 900px) {
+  .assistant-chat { top: 6px; bottom: auto; left: auto; inset-inline-end: 6px; z-index: 70; }
+  .assistant-fab { width: 34px; height: 34px; border-radius: 10px; color: var(--ink); background: transparent; box-shadow: none; }
+  .assistant-fab:hover { transform: none; box-shadow: none; background: color-mix(in srgb, var(--brand) 10%, transparent); }
+  .assistant-fab svg { width: 18px; height: 18px; }
+  .assistant-chat:not(.is-open) .assistant-fab::after { animation: none; box-shadow: none; }
+}
 @media (max-width: 560px) {
   .assistant-chat { left: 12px; bottom: 12px; }
   .assistant-fab { width: 44px; height: 44px; }

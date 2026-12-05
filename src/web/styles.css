@@ -575,12 +575,14 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .cp-bottom .disabled-reason { position: absolute; }
 @media (max-width: 900px) {
   /* الموبايل (قرار أحمد 4 ديسمبر): شريط التحكم صف واحد مضغوط — مسار + بحث + فلاتر، والندّافة سطر تحته، الارتفاع الكلي ≤ 110px */
-  .control-panel { padding: 3px 12px; display: grid; grid-template-columns: minmax(0,1fr) minmax(110px,1.1fr) auto auto; grid-template-areas: "crumbs search pop pop" "actions actions actions actions" "pager pager pager pager"; align-items: center; gap: 2px 6px; }
+  .control-panel { padding: 3px 12px; display: grid; grid-template-columns: minmax(0,1.45fr) minmax(96px,1fr) auto auto; grid-template-areas: "crumbs search pop pop" "actions actions actions actions" "pager pager pager pager"; align-items: center; gap: 2px 6px; }
   .cp-top, .cp-bottom, .cp-controls { display: contents; }
   .cp-crumbs { grid-area: crumbs; min-width: 0; overflow: hidden; }
   .cp-crumbs .topbar-title { flex: 0 1 auto; min-width: 0; }
-  /* على الموبايل عنوان الصفحة بياخد عرض الشريط كله: «الفواتير والمدفوعات» كان مقصوص (QA 5 ديسمبر) */
-  .cp-crumbs .cp-crumb, .cp-crumbs .cp-sep { display: none; }
+  /* قرار أحمد 5 ديسمبر: مستوى المسار لازم يبان على الموبايل زي الديسكتوب — «الحسابات › فواتير الأسر».
+     المساحة اتوسّعت للكسروم، ولو ضاقت بيتقص الاسم بنقاط بدل ما المستوى يختفي. */
+  .cp-crumbs .cp-crumb, .cp-crumbs .cp-sep { display: inline; font-size: .72rem; color: var(--muted); }
+  .cp-crumbs .cp-crumb { min-height: 20px; padding: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
   .cp-crumbs .topbar-title strong { font-size: 14px; }
   .cp-search, .cp-search-empty { grid-area: search; min-width: 0; flex: none; }
   .cp-search-label { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -747,7 +749,8 @@ main table.lv-table { overflow: visible; }
 /* موبايل (مواصفة أحمد 5 ديسمبر، بند 2): صف واحد — [الأقسام] + اسم القسم + [قائمة القسم].
    ممنوع سكرول أفقي جوّه الشريط: اسم القسم بيتقص بنقاط، والقوايم كلها جوّه اللوحة. */
 @media (max-width: 900px) {
-  .shell-bar { flex-wrap: nowrap; height: var(--shell-bar-h); min-height: 46px; padding: 0 10px; gap: .45rem; }
+  /* قرار أحمد 5 ديسمبر: المساعد على الموبايل أيقونة في الشريط العلوي — بنحجز مكانها في آخر الشريط */
+  .shell-bar { flex-wrap: nowrap; height: var(--shell-bar-h); min-height: 46px; padding: 0 10px; padding-inline-end: 44px; gap: .45rem; }
   .shell-section-name { flex: 1 1 auto; min-width: 0; border-inline-end: 0; padding-inline-end: 0; }
   .shell-bar .shell-home { padding: 0 .45rem; }
 }

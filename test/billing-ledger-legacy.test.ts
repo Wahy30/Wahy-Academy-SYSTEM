@@ -50,6 +50,7 @@ const deleteOrder=['staff_pay_categories','invoice_draft_requests','invoice_draf
 const guardNames=['billing_staff_pay_categories_insert_guard','billing_staff_pay_categories_update_guard','billing_staff_pay_categories_no_delete','billing_draft_requests_no_update','billing_draft_requests_no_delete','billing_draft_no_delete','billing_draft_lines_no_delete','billing_draft_history_no_delete','billing_account_reconciliations_no_update','billing_account_reconciliations_no_delete','billing_refund_cancel_no_update','billing_refund_cancel_no_delete','ledger_journal_lines_no_delete','ledger_journal_entries_no_delete','ledger_period_actions_no_delete','ledger_period_locks_no_delete','ledger_financial_category_history_no_delete','ledger_financial_categories_no_delete','ledger_ledger_accounts_no_delete','ledger_financial_source_types_no_delete','billing_payment_reversal_receipts_no_update','billing_payment_reversal_receipts_no_delete','billing_payment_allocation_reversals_no_update','billing_payment_allocation_reversals_no_delete','billing_payment_reversals_no_update','billing_payment_reversals_no_delete','billing_refunds_no_delete','billing_refund_approvals_no_delete','billing_issuance_no_delete'];
 let baseline:Awaited<ReturnType<typeof rows>>[]=[];
 beforeAll(async()=>{baseline=await Promise.all(catalogTables.map(rows));});
+async function unseedRate(){const g=(await env.DB.prepare("SELECT sql FROM sqlite_master WHERE name='billing_exchange_rates_no_delete'").first<{sql:string}>())!.sql;await env.DB.batch([env.DB.prepare('DROP TRIGGER billing_exchange_rates_no_delete'),env.DB.prepare("DELETE FROM exchange_rates WHERE idempotency_key_hash LIKE 'fx_%'"),env.DB.prepare(g)]);}
 async function cleanup(){
   const db=env.DB,guards=await Promise.all(guardNames.map(n=>db.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?1").bind(n).first<{sql:string}>()));
   if(guards.some(g=>!g?.sql)||baseline.length!==catalogTables.length)throw Error('missing isolated test baseline or guard');
@@ -57,7 +58,7 @@ async function cleanup(){
     const keys=Object.keys(row);return db.prepare('INSERT INTO '+table+'('+keys.join(',')+') VALUES('+keys.map((_,j)=>'?'+(j+1)).join(',')+')').bind(...keys.map(k=>row[k]));
   }));
   await db.batch([...guardNames.map(n=>db.prepare('DROP TRIGGER '+n)),db.prepare('UPDATE payments SET account_id=NULL WHERE account_id IS NOT NULL'),...deleteOrder.map(t=>db.prepare('DELETE FROM '+t)),...restore,...guards.map(g=>db.prepare(g!.sql)),db.prepare('DELETE FROM settings WHERE key=?1').bind(REFUND_ENABLE_KEY)]);}
-beforeEach(async()=>{await cleanup();await resetFamilies();await seedUsdEgpRate(env.DB);});
+beforeEach(async()=>{await cleanup();await resetFamilies();});
 afterEach(cleanup);
 async function enable(type:Source|Treasury|'payment_reversal'){
   const s=await env.DB.prepare('SELECT updated_at FROM financial_source_types WHERE code=?1').bind(type).first<{updated_at:string}>();
@@ -116,7 +117,7 @@ const close=(version=0,locked=false,db=env.DB,p:Principal=owner)=>changePeriodLo
 const reopen=(version=0)=>changePeriodLock(ctx(),{period:'2026-01',action:'reopen',expected_version:version,expected_locked:true});
 
 describe('legacy outbox posting adapters',()=>{
-  it.each(TYPES)('%s posts correct semantic lines, Cairo date and one source journal on duplicate events',async(type)=>{
+beforeEach(async()=>{await seedUsdEgpRate(env.DB);});afterEach(unseedRate);  it.each(TYPES)('%s posts correct semantic lines, Cairo date and one source journal on duplicate events',async(type)=>{
     const f=await fixture(type==='payment'?'EGP':'USD');await enable(type);const id=await eventId(eventName[type]),before=await facts();
     expect((await env.DB.prepare('SELECT emitted_by FROM events WHERE id=?1').bind(id).first<{emitted_by:string}>())?.emitted_by).toMatch(/^user:/);
     expect(await dispatch(id)).toBe('done');expect(await handled(id,type)).toBe(true);
@@ -184,7 +185,7 @@ async function enableAll(){for(const type of TYPES)await enable(type);}
 async function fill(f:Awaited<ReturnType<typeof fixture>>){for(const type of TYPES)await backfill(type,f[type]);}
 
 describe('legacy reconciliation and bounded backfill',()=>{
-  it('missing, duplicate, amount mismatch, orphan and unfinished draft detected; stable cursor/read-only',async()=>{
+beforeEach(async()=>{await seedUsdEgpRate(env.DB);});afterEach(unseedRate);  it('missing, duplicate, amount mismatch, orphan and unfinished draft detected; stable cursor/read-only',async()=>{
     const f=await fixture();await enableAll();await backfill('invoice',f.invoice);
     await rawJournal('invoice',f.invoice,'second_issue',900,true,true);
     await rawJournal('payment',f.payment,'record',599);
@@ -232,7 +233,7 @@ describe('legacy reconciliation and bounded backfill',()=>{
 });
 
 describe('owner close/reopen and atomic reconciliation guard',()=>{
-  it('refuses closure for missing documents, then closes/reopens/recloses after backfill with immutable audit history',async()=>{
+beforeEach(async()=>{await seedUsdEgpRate(env.DB);});afterEach(unseedRate);  it('refuses closure for missing documents, then closes/reopens/recloses after backfill with immutable audit history',async()=>{
     const f=await fixture(),before=await snapshot();
     await expect(close()).rejects.toMatchObject({code:'conflict'});expect(await snapshot()).toEqual(before);
     await enableAll();await fill(f);const clean=await snapshot();
@@ -276,7 +277,7 @@ describe('owner close/reopen and atomic reconciliation guard',()=>{
 });
 
 describe('Phase B mutation hardening — fictional fixtures, unconfirmed',()=>{
-  it('rejects noncanonical timestamps through source validity before JS date conversion',async()=>{
+beforeEach(async()=>{await seedUsdEgpRate(env.DB);});afterEach(unseedRate);  it('rejects noncanonical timestamps through source validity before JS date conversion',async()=>{
     const f=await fixture('USD',true);await enable('invoice');
     expect(await env.DB.prepare('SELECT valid FROM ledger_legacy_invoice_facts WHERE source_id=?1').bind(f.invoice).first()).toEqual({valid:1});
     await run('UPDATE invoices SET created_at=?2 WHERE id=?1',f.invoice,'2026-01-15T24:00:00.000Z');

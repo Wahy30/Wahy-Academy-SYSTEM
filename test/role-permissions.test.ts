@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../src/contracts/api';
 import { ROLE_GRANTS } from '../src/contracts/permissions';
-import { effectiveGrants } from '../src/modules/core/role-permissions';
+import { effectiveGrants, ownerLockoutError } from '../src/modules/core/role-permissions';
 import { authorize } from '../src/worker/rbac';
 
 const owner = { kind: 'user' as const, userId: 'u_owner', role: 'owner' as const };
@@ -35,5 +35,15 @@ describe('صلاحيات الأدوار — التطبيق على الـ RBAC', 
   it('من غير grants (توكن خدمة أو مسار قديم) بيفضل على المصفوفة الثابتة', () => {
     expect(authorize(owner as never, 'users.manage')?.scope).toBe('all');
     expect(() => authorize({ kind: 'user', userId: 'u_acc', role: 'accountant' } as never, 'users.manage')).toThrow(ApiError);
+  });
+});
+
+describe('حارس المالك — مايقفلش الشاشة على نفسه', () => {
+  it('شيل users.manage من المالك مرفوض، وأي حاجة تانية مسموحة', () => {
+    expect(ownerLockoutError('owner', { 'users.manage': null })).toBeInstanceOf(ApiError);
+    expect(ownerLockoutError('owner', { 'users.manage': 'own' })).toBeInstanceOf(ApiError);
+    expect(ownerLockoutError('owner', { 'users.manage': 'all' })).toBeNull();
+    expect(ownerLockoutError('owner', { 'billing.read': null })).toBeNull();
+    expect(ownerLockoutError('accountant', { 'users.manage': null })).toBeNull();
   });
 });

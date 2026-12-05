@@ -87,6 +87,14 @@ const ownerOnly = (principal: Principal | null | undefined) => {
   if (!principal || principal.kind !== 'user' || principal.role !== 'owner') throw new ApiError('forbidden', 'role permissions are owner-only', 'not_permitted');
 };
 
+/** المالك مينفعش يشيل من نفسه users.manage: الشاشة والـ API الاتنين بيقفلوا عليه، ومفيش رجوع من الشاشة. */
+export function ownerLockoutError(role: Role, grants: Record<string, Scope | null>): ApiError | null {
+  if (role !== 'owner') return null;
+  const scope = grants['users.manage'];
+  if (scope === undefined || scope === 'all') return null;
+  return new ApiError('validation', 'مينفعش تشيل صلاحية إدارة المستخدمين من المالك — ده هيقفل الشاشة على نفسك', 'field_invalid_format', 'grants');
+}
+
 /** GET /api/permissions/roles — المصفوفة الافتراضية والفعّالة لكل دور. */
 export const rolePermissionsGet: RouteHandler = async c => {
   ownerOnly(c.var.principal);
@@ -113,6 +121,8 @@ export const rolePermissionsPut: RouteHandler = async c => {
     else if (typeof value === 'string' && (SCOPES as string[]).includes(value)) clean[key] = value as Scope;
     else throw invalid();
   }
+  const lockout = ownerLockoutError(role, clean);
+  if (lockout) throw lockout;
   const before = await readOverrides(c.env.DB);
   const after: Overrides = { ...before, [role]: clean };
   const at = new Date().toISOString(), tx = c.var.tx;

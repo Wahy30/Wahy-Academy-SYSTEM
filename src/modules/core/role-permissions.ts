@@ -91,8 +91,11 @@ const ownerOnly = (principal: Principal | null | undefined) => {
 export function ownerLockoutError(role: Role, grants: Record<string, Scope | null>): ApiError | null {
   if (role !== 'owner') return null;
   const scope = grants['users.manage'];
-  if (scope === undefined || scope === 'all') return null;
-  return new ApiError('validation', 'مينفعش تشيل صلاحية إدارة المستخدمين من المالك — ده هيقفل الشاشة على نفسك', 'field_invalid_format', 'grants');
+  if (scope !== undefined && scope !== 'all') return new ApiError('validation', 'مينفعش تشيل صلاحية إدارة المستخدمين من المالك — ده هيقفل الشاشة على نفسك', 'field_invalid_format', 'grants');
+  // منع صريح (null) على أي صلاحية أساسية للمالك = الشاشة تتقفل على المالك نفسه (حصلت فعلًا على ستيدج 5 ديسمبر).
+  const core = Object.keys(ROLE_GRANTS.owner as Record<string, Scope | null>).filter((key) => grants[key] === null);
+  if (core.length) return new ApiError('validation', 'مينفعش تشيل صلاحية ' + core[0] + ' من المالك — ده هيقفل الشاشة على نفسك', 'field_invalid_format', 'grants');
+  return null;
 }
 
 /** GET /api/permissions/roles — المصفوفة الافتراضية والفعّالة لكل دور. */
@@ -128,7 +131,7 @@ export const rolePermissionsPut: RouteHandler = async c => {
   const at = new Date().toISOString(), tx = c.var.tx;
   tx.run('INSERT INTO settings(id,key,value_json,created_at,created_by,updated_at,deleted_at) VALUES(?1,?2,?3,?4,?5,?4,NULL) ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at,deleted_at=NULL',
     [ulid(), ROLE_PERMISSION_SETTING, JSON.stringify(after), at, tx.actor],
-    { entity: 'settings', entityId: ROLE_PERMISSION_SETTING, action: 'update', before: before[role] ?? {}, after: clean });
+    { entity: 'settings', entityId: ROLE_PERMISSION_SETTING + ':' + role, action: 'update', before: before[role] ?? {}, after: clean });
   await commitStage(tx);
   forgetOverrides();
   return c.json(await view(c.env.DB));

@@ -43,7 +43,11 @@ describe('حارس المالك — مايقفلش الشاشة على نفسه'
     expect(ownerLockoutError('owner', { 'users.manage': null })).toBeInstanceOf(ApiError);
     expect(ownerLockoutError('owner', { 'users.manage': 'own' })).toBeInstanceOf(ApiError);
     expect(ownerLockoutError('owner', { 'users.manage': 'all' })).toBeNull();
-    expect(ownerLockoutError('owner', { 'billing.read': null })).toBeNull();
+    // أي صلاحية أساسية للمالك: منعها الصريح بيقفل الشاشة على المالك (حصلت على ستيدج 5 ديسمبر مع families.read)
+    expect(ownerLockoutError('owner', { 'billing.read': null })).toBeInstanceOf(ApiError);
+    expect(ownerLockoutError('owner', { 'families.read': null })).toBeInstanceOf(ApiError);
+    expect(ownerLockoutError('owner', { 'families.read': 'all' })).toBeNull();
+    expect(ownerLockoutError('admin', { 'families.read': null })).toBeNull();
     expect(ownerLockoutError('accountant', { 'users.manage': null })).toBeNull();
   });
 });

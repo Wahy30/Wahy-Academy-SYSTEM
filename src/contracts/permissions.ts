@@ -176,6 +176,9 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     'broadcasts.draft': 'all',
     // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
     'billing.recordPayment': 'own',
+    // قرار المالك 5 ديسمبر 2026 (Q55، معيار أودو): الشاتر بيظهر لأي حد عنده قراءة على السجل،
+    // والمبيعات بتفتح أسرها فلازم تشوف سجلها. قراءة بس — مفيش chatter.post.
+    'chatter.read': 'own',
     'adSpend.read': 'all',
     'reports.read': 'team',
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it

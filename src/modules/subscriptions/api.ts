@@ -14,6 +14,7 @@ const ctx = (c: C): s.Ctx => {
 };
 const p = (c: C, k: string) => c.req.param(k)!;
 
+export const generateLessonsRoute: RouteHandler = async (c) => c.json(await s.enqueueLessonGeneration(ctx(c)));
 export const packages: RouteHandler = async (c) => c.json(await s.packages(ctx(c)));
 export const setPackageActive: RouteHandler = async (c) => c.json(await s.setPackageActive(ctx(c), p(c, 'id'), await body(c)));
 export const createPackage: RouteHandler = async (c) => c.json(await s.createPackage(ctx(c), await body(c)), 201);

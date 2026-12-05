@@ -32,6 +32,7 @@ export const def: ModuleDef = {
     { method: 'POST', path: '/subscriptions/:id/pause', handler: 'pause', permission: 'subscriptions.write' },
     { method: 'POST', path: '/subscriptions/:id/resume', handler: 'resume', permission: 'subscriptions.write' },
     { method: 'POST', path: '/subscriptions/:id/stop', handler: 'stop', permission: 'subscriptions.write' },
+    { method: 'POST', path: '/subscriptions/generate-lessons', handler: 'generateLessonsRoute', permission: 'subscriptions.write' },
     { method: 'GET', path: '/lessons', handler: 'lessons', permission: 'subscriptions.read' },
     { method: 'POST', path: '/lessons/:id/attendance', handler: 'attendance', permission: 'subscriptions.attendance' },
     { method: 'POST', path: '/lessons/:id/substitute', handler: 'substitute', permission: 'subscriptions.write' },

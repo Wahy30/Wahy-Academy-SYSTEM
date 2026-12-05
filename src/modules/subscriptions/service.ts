@@ -1,3 +1,4 @@
+import { GENERATE_BATCH, GENERATE_JOB } from './keys';
 // منطق وحدة subscriptions — الكاتب الوحيد لـ packages و subscriptions و schedules و lessons.
 // - الاشتراك على مستوى الطفل، بسعر **متنسخ** من price_list وقت الاشتراك (agreed_amount) — تغيير القائمة بعد كده مبيغيرهوش.
 // - الجدول متكرر (وقت محلي + IANA): التضارب والاحتواء في الإتاحة بيتفحصوا على كل فترات التوقيت الصيفي في السنة
@@ -190,6 +191,20 @@ async function getLessonScoped(db: D1Database, auth: Authorization, lessonId: st
 // ---------- القراءة ----------
 
 /** الباقات (المفتاح + المدة)، والأسعار السارية النهارده للي معاه billing.read بس. */
+/** قرار المالك 5 ديسمبر 2026: الأدمن يزنق توليد الحصص من غير ما يستنى الـCron (5 الفجر القاهرة).
+ *  نفس الـjob بتاع الـCron، وبيمنع طلب تاني وهو شغال — زي daily بالحرف. */
+export async function enqueueLessonGeneration(ctx: Ctx): Promise<{ queued: boolean; batch_size: number }> {
+  const p = ctx.auth.principal;
+  if (ctx.auth.permission !== 'subscriptions.write' || ctx.auth.scope !== 'all' || p.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin')) {
+    throw new ApiError('forbidden', 'lesson generation can only be queued by an owner or an admin', 'not_permitted');
+  }
+  const running = await ctx.db.prepare("SELECT 1 FROM jobs WHERE type = ?1 AND status IN ('queued','running')").bind(GENERATE_JOB).first();
+  if (running) return { queued: false, batch_size: GENERATE_BATCH };
+  ctx.tx.enqueueJob(GENERATE_JOB, { date: cairoToday(ctx.now) });
+  await commit(ctx.tx);
+  return { queued: true, batch_size: GENERATE_BATCH };
+}
+
 export async function packages(ctx: Ctx) {
   const pk = await listPackages(ctx.db);
   const prices = canSeeMoney(ctx.auth) ? await currentPrices(ctx.db, cairoToday(ctx.now)) : null;

@@ -60,6 +60,8 @@ export function describeEvent(e: AuditEvent): string {
     if (e.action === 'payment_reversal') return `${head}: اتعكست دفعة.${statusTransition(e)}`;
     if (e.action === 'credit_note') return `${head}: اتعمل إشعار دائن.${statusTransition(e)}`;
     if (e.action === 'credit_application') return `${head}: اتطبّق عليها رصيد دائن.${statusTransition(e)}`;
+    // «تمت المراجعة» (أحمد 5 ديسمبر، المجموعة 2).
+    if (e.action === 'review') return `${head}: اتراجعت.`;
     return `${head}: حدث غير موصوف في السجل. التفاصيل غير متاحة.`;
   }
   // P10-تكملة (QA المرحلة 2): الدفعات وتخصيصها وتطبيق الرصيد بقت تظهر في السجل بوصف عربي كامل.

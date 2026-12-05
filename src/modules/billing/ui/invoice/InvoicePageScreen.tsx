@@ -27,6 +27,7 @@ type PageData = (DraftDoc extends never ? never : { draft: DraftDoc } | IssuedDo
   credit_notes: { id: string; reference: string | null; amount: number; currency: 'USD' | 'EGP'; status: string; debt_reduction: number; credit_amount: number; created_by?: string | null }[] | null;
   chatter: ({ kind: 'event'; id: string; at: string; action?: string; actor?: string; actor_name?: string | null } | { kind: 'note'; id: string; at: string; body: string; created_by?: string; created_by_name?: string | null })[] | null;
   notes: { id: string; body: string; created_at: string }[] | null;
+  review?: { invoice_id: string; reviewed_at: string; reviewed_by: string; reviewer_name: string | null; note: string | null } | null;
 };
 
 // P10-تكملة: كاتب الملاحظة بالاسم؛ معرّف خام ممنوع.
@@ -92,6 +93,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
         {!isDraft && onRecordPayment && btn('record_payment', 'تسجيل دفعة', () => onRecordPayment({ id, family_id: doc.family_id, family_name: family, currency }))}
         {!isDraft && btn('credit_note', 'إضافة إشعار دائن', () => { setCnOpen(true); void api<{ creditable: number; reasons: string[] | null }>('GET', '/billing/invoices/' + id + '/credit').then(d => { setCnData({ creditable: d.creditable, reasons: d.reasons }); setCnReason(d.reasons?.[0] ?? ''); }).catch(() => setCnData(null)); })}
         {!isDraft && btn('return_to_draft', 'إرجاع لمسودة', () => setReturnOpen(true))}
+        {!isDraft && btn('review', 'تمت المراجعة', () => void act(() => api('POST', '/billing/invoices/' + id + '/review', {}), 'اتسجلت المراجعة.'))}
         {!isDraft && btn('preview', 'معاينة الصورة', () => setPreview(true))}
         <button type="button" className="link" onClick={onClose}>إغلاق</button>
       </div>}
@@ -106,7 +108,10 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
         <span className="billing-status">{docBadge}</span>
         {settleBadge && <span className="billing-status">{settleBadge}</span>}
         {creditChip && <span className="billing-status">عليها إشعار دائن</span>}
+        {!isDraft && data?.review && <span className="billing-status">تمت المراجعة</span>}
       </p>
+      {!isDraft && data?.review && <p className="hint" role="status">ات راجعت في {formatInstant(data.review.reviewed_at)} — {data.review.reviewer_name ?? 'مستخدم غير معروف'}{data.review.note ? ' · ' + data.review.note : ''}</p>}
+      {!isDraft && blocked('review') && actions.review?.visible && <p className="billing-notice" role="note">{blocked('review')}</p>}
       <dl className="invoice-meta">
         <div><dt>الفترة</dt><dd>{formatDate(doc.period_start, 'غير متاح')} إلى {formatDate(doc.period_end, 'غير متاح')}</dd></div>
         <div><dt>تاريخ الاستحقاق</dt><dd>{formatDate(doc.due_date, 'غير متاح')}</dd></div>

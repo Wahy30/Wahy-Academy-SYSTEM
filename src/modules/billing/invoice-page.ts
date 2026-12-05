@@ -10,12 +10,13 @@ import type { Ctx } from './service';
 import { invoiceDocument } from './service';
 import { invalid, isId } from './validation';
 import { readInvoiceActivity } from './ledger-audit';
+import { readInvoiceReview } from './invoice-reviews';
 import { familyNameStates } from '../families/queries';
 import { firstReturnGuard, RETURN_GUARD_MESSAGES } from './finance-invoice';
 import { draftIssueBlock } from './invoice-issuance';
 
 export interface ActionView { visible: boolean; allowed: boolean; reason?: string }
-type Actions = Record<'edit_draft' | 'confirm_draft' | 'cancel_draft' | 'record_payment' | 'apply_credit' | 'credit_note' | 'return_to_draft' | 'preview' | 'note' | 'ledger', ActionView>;
+type Actions = Record<'edit_draft' | 'confirm_draft' | 'cancel_draft' | 'record_payment' | 'apply_credit' | 'credit_note' | 'return_to_draft' | 'preview' | 'note' | 'ledger' | 'review', ActionView>;
 
 const PAYMENTS_SQL = `SELECT p.id,p.reference,p.paid_at,p.amount,p.currency,p.kind,
   EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=p.id) AS reversed
@@ -56,6 +57,10 @@ function grants(ctx: Ctx) {
   return {
     role,
     read: ctx.auth.permission === 'billing.read' && ctx.auth.scope === 'all',
+    // قراءة الفلوس (مدفوعات/إشعارات/أرصدة) بتتبع billing.read نفسها، مش صلاحية تسجيل الدفع:
+    // المحاسب بيقرأ كل حاجة مالية من غير ما يمسك فلوس (قرار أحمد 5 ديسمبر).
+    moneyRead: scope('billing.read') === 'all',
+    review: scope('billing.review') === 'all',
     finance: financeRole && scope('billing.read') === 'all' && scope('billing.recordPayment') === 'all',
     voidInvoice: financeRole && scope('billing.voidInvoice') === 'all',
     ledger: financeRole && scope('billing.readLedger') === 'all',
@@ -80,6 +85,7 @@ const REASONS = {
   locked: RETURN_GUARD_MESSAGES.lockedPeriod,
   noCredit: 'مفيش رصيد متاح للتطبيق على الفاتورة دي.',
   notManaged: 'الفاتورة مش مُدارة من النظام، فالإجراءات المالية مقفولة.',
+  alreadyReviewed: 'الفاتورة دي اتراجعت خلاص.',
 } as const;
 
 type ChatterItem = { kind: 'event' | 'note'; id: string; at: string } & Record<string, unknown>;
@@ -111,6 +117,7 @@ async function readDraftPage(ctx: Ctx, id: string, base: { status: string; invoi
     record_payment: hidden, apply_credit: hidden, credit_note: hidden, return_to_draft: hidden, preview: hidden,
     note: hidden, // الملاحظات على الفواتير الصادرة بس؛ مسار الكتابة بيرفض المسودة، فالمحرر ميظهرش أصلاً
     ledger: g.ledger ? show(true) : hidden,
+    review: hidden, // المراجعة على الفاتورة الصادرة بس، مش على المسودة
   };
   const notes = g.notes ? (await ctx.db.prepare(INVOICE_NOTES_SQL).bind(d.origin_invoice_id ?? id).all<{ id: string; body: string; created_by: string; created_by_name: string | null; created_at: string }>()).results : null;
   const activity = g.ledger && d.origin_invoice_id ? (await readInvoiceActivity(ctx, d.origin_invoice_id, 30)).events : null;
@@ -135,11 +142,11 @@ export async function readInvoicePage(ctx: Ctx, id: string) {
   const paid = doc.paid_amount, creditApplied = doc.credit_applied, noteReduction = doc.credit_note_reduction, remaining = doc.remaining;
   const noMoney = paid === 0 && creditApplied === 0 && noteReduction === 0;
 
-  const payments = g.finance ? (await ctx.db.prepare(PAYMENTS_SQL).bind(id).all<{ id: string; reference: string | null; paid_at: string; amount: number; currency: string; kind: string; reversed: number }>()).results.map(p => ({ ...p, reversed: p.reversed === 1 })) : null;
-  const creditNotes = g.finance ? (await ctx.db.prepare(CREDIT_NOTES_SQL).bind(id).all().then(r => r.results)) : null;
+  const payments = g.moneyRead ? (await ctx.db.prepare(PAYMENTS_SQL).bind(id).all<{ id: string; reference: string | null; paid_at: string; amount: number; currency: string; kind: string; reversed: number }>()).results.map(p => ({ ...p, reversed: p.reversed === 1 })) : null;
+  const creditNotes = g.moneyRead ? (await ctx.db.prepare(CREDIT_NOTES_SQL).bind(id).all().then(r => r.results)) : null;
   // الأرصدة: لكل لوت — الرصيد، المحجوز (موافقة استرجاع قائمة لم تُنفّذ ولم تُلغَ)، والمتاح بعده. مفيش جمع بين عملات.
   let balances: { currency: string; balance: number | null; reserved: number | null; available: number | null; max_apply: number | null; lots: Record<string, unknown>[] } | null = null;
-  if (g.finance) {
+  if (g.moneyRead) {
     const lots = (await ctx.db.prepare(LOTS_SQL).bind(inv.family_id, inv.currency).all<{ id: string; source_type: string; source_id: string; currency: string; original_amount: number; balance: number; reserved: number; created_at: string }>()).results;
     const noteIds = lots.filter(l => l.source_type === 'credit_note').map(l => l.source_id);
     const revIds = lots.filter(l => l.source_type === 'payment_reversal').map(l => l.source_id);
@@ -158,6 +165,7 @@ export async function readInvoicePage(ctx: Ctx, id: string) {
     if (!safe) balances = { currency: inv.currency, balance: null, reserved: null, available: null, max_apply: null, lots: [] };
   }
 
+  const review = await readInvoiceReview(ctx, id);
   const returnBlock = issued && status !== 'paid' && managed ? (await firstReturnGuard(ctx.db, id)) ?? (locked ? REASONS.locked : null) : null;
   const actions: Actions = {
     edit_draft: hidden,
@@ -171,13 +179,14 @@ export async function readInvoicePage(ctx: Ctx, id: string) {
     preview: g.read ? show(true) : hidden,
     note: g.notes ? show(true) : hidden,
     ledger: g.ledger ? show(true) : hidden,
+    review: g.review ? (issued && !review ? show(true) : show(false, status === 'void' ? REASONS.void : review ? REASONS.alreadyReviewed : REASONS.issuedOnly)) : hidden,
   };
   const notes = g.notes ? (await ctx.db.prepare(INVOICE_NOTES_SQL).bind(id).all<{ id: string; body: string; created_by: string; created_by_name: string | null; created_at: string }>()).results : null;
   // الشاتر: أحداث المستند من audit_log (بفلتر الكيان) + الملاحظات الداخلية، لمن عنده قراءة القيد.
   const activity = g.ledger ? (await readInvoiceActivity(ctx, id, 30)).events : null;
   // الشاتر الموحّد: أحداث المستند + الملاحظات في تيار واحد مرتب بالأحدث. المحجوب كليًا لا يُعدّ ولا يظهر،
   // والحد الأقصى 50 عنصر، والملاحظة تظهر بنصها لمن عنده billing.notes بس.
-  return { ...doc, actions, managed, pending_request: pendingRequest, replacement_draft_id: replacement, returned: replacement !== null && status === 'void', payments, credit_notes: creditNotes, balances, notes, activity, chatter: chatterOf(activity, notes) };
+  return { ...doc, actions, managed, pending_request: pendingRequest, replacement_draft_id: replacement, returned: replacement !== null && status === 'void', payments, credit_notes: creditNotes, balances, notes, activity, chatter: chatterOf(activity, notes), review };
 }
 
 /** ملاحظة داخلية على الفاتورة: صلاحية billing.notes مستقلة — مش لازم معاها أي صلاحية فلوس. append-only ومسجّلة في audit_log. */

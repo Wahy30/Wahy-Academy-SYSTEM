@@ -21,6 +21,8 @@ import { parseHash,toHash } from '../../../../web/hash-route';
 import { Chatter } from '../../../chatter/ui/Chatter';
 function Unavailable({retry}:{retry?:()=>void}){return <div className="invoice-state invoice-unavailable" role="alert"><h3>خدمة إصدار الفواتير مش متاحة</h3><p>مش قادرين نوصل للبيانات المطلوبة، أو الخدمة مش مفعّلة لحسابك دلوقتي. ما اتفترضتش أي مبالغ.</p>{retry&&<button type="button" className="invoice-secondary" onClick={retry}>تحديث البيانات</button>}</div>;}
 const reasons:Record<Reason,string>={correction:'تصحيح',duplicate:'فاتورة مكررة',service_cancelled:'إلغاء الخدمة',other:'سبب تاني'};
+// QA 5 ديسمبر (P2): الرسالة كانت بتقول «اتلغت من مكان تاني» في حالات عادية (مثلاً بعد الإرجاع لمسودة). كل حالة ليها كلامها: إيه حصل + أعمل إيه.
+function deadDraftMessage(status?:string){switch(status){case 'cancelled':return 'المسودة دي اتلغت، فمفيش حاجة قابلة للتعديل هنا. لو محتاج، ابدأ مسودة جديدة.';case 'returned':return 'الفاتورة دي اترجعت لمسودة (اتعمل لها قيد عكسي)، فمش بتتعدل من الشاشة دي. راجع الفواتير وابدأ مسودة جديدة لو محتاج تعديل.';case 'superseded':return 'المسودة دي اتحل محلها إصدار أحدث، فمش بتتعدل من هنا. افتح الإصدار الأحدث.';case 'voided':return 'الفاتورة دي ملغية، فمش بتتعدل من هنا.';default:return 'المسودة دي مبقاش فيها مسودة قابلة للتعديل. فتحنالك فورم جديد.';}}
 function ReadFailure({code,message,retry}:{code:ApiErrorCode;message:string;retry:()=>void}){return ['forbidden','not_found','csrf','unauthorized','internal'].includes(code)?<Unavailable retry={retry}/>:<ErrorState message={code==='conflict'?RECORD_CONFLICT:message} retry={retry}/>;}
 function InvoiceSteps({step}:{step:1|2|3}){return <ol className="invoice-steps" aria-label="خطوات إصدار الفاتورة">{['1 الأسرة','2 إعداد ومعاينة','3 تأكيد وإصدار'].map((label,i)=><li key={label} aria-current={step===i+1?'step':undefined}>{label}</li>)}</ol>;}
 function ReasonSelect({value,onChange}:{value:Reason|'';onChange:(v:Reason|'')=>void}){return <label>سبب التعديل أو الإلغاء<select value={value} onChange={e=>onChange(e.target.value as Reason|'')}><option value="">اختار السبب</option>{Object.entries(reasons).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>;}
@@ -102,7 +104,7 @@ function Editor({me,data,policy:p,back,fromDraft,onIssued}:{me:Me;data:FamilyDat
     }
     const dead=(st.status==='error'&&(st.code==='not_found'||st.code==='validation'))||(st.status==='ready'&&remote&&remote.status!=='draft'&&remote.status!=='confirmed'); // validation: المُعرّف نفسه ميت. forbidden مش موت: تغيير صلاحية ميمسحش شغل المستخدم — بيظهر خطأ القراءة والمسودة بتفضل (A1d)
     if(!dead)return;
-    dropLocalDraft(draftKey);setSaved(null);setEditing(true);setReview(null);setReason('');setMessage('المسودة المحفوظة ما بقتش متاحة (اتلغت من مكان تاني). فتحنالك فورم جديد.');setDirty(false);setRestoredAt(null);
+    dropLocalDraft(draftKey);setSaved(null);setEditing(true);setReview(null);setReason('');setMessage(deadDraftMessage(remote?.status));setDirty(false);setRestoredAt(null);
   },[read.resource,remote,matched,saved,draftKey,receipt]);
   const confirmProblem=remote?.status==='draft'?confirmationProblem(remote,p):null;
   const heading=useFinanceHeadingFocus(issued?'issued':cancelled?'cancelled':editing?review?'preview':'edit':'saved',true);

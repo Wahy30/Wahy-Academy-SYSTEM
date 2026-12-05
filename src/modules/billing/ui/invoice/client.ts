@@ -44,7 +44,9 @@ export async function familyData(me:Me,id:string,signal:AbortSignal):Promise<Fam
     seen.add(s.id);const child=card.children.find(c=>c.id===s.child_id),pkg=object(s.package),key=text(pkg?.key);
     if(!child)throw bad();subscriptions.push({id:s.id,childName:text(child.name),packageKey:key&&Object.hasOwn(PACKAGE_LABELS,key)?key:null,packageName:key&&Object.hasOwn(PACKAGE_LABELS,key)?PACKAGE_LABELS[key]??null:null,currency:validCurrency(s.currency)?s.currency:null,agreedAmount:minor(s.agreed_amount,1)?s.agreed_amount:null,start:s.start_date,end:s.end_date});
   }
-  return {family:{id,name:text(card.family.parent_name)},subscriptions,limitReached:r.subscriptions.length===LIST_LIMIT_MAX};
+  // «بدون اسم» يعني الـ API قال null أو نص فاضي صراحة. حقل ناقص أو نوعه غلط = رد تالف، مش أسرة بدون اسم (fail closed).
+  const pn:unknown=(card.family as {parent_name?:unknown}).parent_name;if(pn!==null&&typeof pn!=='string')throw bad();
+  return {family:{id,name:text(pn)},subscriptions,limitReached:r.subscriptions.length===LIST_LIMIT_MAX};
 }
 function ack(r:unknown,key:'draft_id'|'invoice_id'){const o=object(r),id=o?.[key];if(!validId(id))throw bad();return id;}
 export async function saveDraft(me:Me,input:DraftInput,p:Policy,key:string,signal:AbortSignal){guard(me);if(!preview(input,p).ok||typeof key!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(key))throw new HttpError(400,'validation');return ack(await request<unknown>('POST','/billing/invoice-drafts',{...input,idempotency_key:key.toLowerCase()},signal),'draft_id');}

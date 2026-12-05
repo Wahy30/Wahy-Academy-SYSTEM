@@ -83,7 +83,9 @@ export function canOpenPage(me: Me, page: Page): boolean {
     case 'corrections': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
     case 'expenses': return expenseUiGrant(me)||manualAdUiGrant(me);
     case 'payroll': return permissionScope(me,'payroll.read')==='all'&&permissionScope(me,'payroll.manage')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
-    case 'payrollRead': return permissionScope(me,'payroll.read')==='all'&&!canOpenPage(me,'payroll');
+    // منطق أودو (5 ديسمبر): «استحقاقات المدرسين» عرض قراءة مستقله، مش بديل لحساب بيقدر يفتح شاشة المرتبات كاملة.
+    // كان فيها استثناء `!canOpenPage('payroll')` فالمالك كان بيشوف بند واحد بس في منيو المرتبات.
+    case 'payrollRead': return permissionScope(me,'payroll.read')==='all';
     case 'payrollOwn': return me.user.role==='teacher'&&permissionScope(me,'payroll.read')==='own';
     case 'users': return can(me, 'users.manage');
     case 'systemHealth': return (me.user.role === 'owner' || me.user.role === 'admin') && permissionScope(me, 'system.health') === 'all';

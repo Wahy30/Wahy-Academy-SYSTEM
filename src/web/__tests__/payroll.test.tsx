@@ -59,7 +59,9 @@ describe('manual payroll pilot (proposed routes, fake transport)',()=>{
     expect(canOpenPage(readOnly,'payroll')).toBe(false);expect(canOpenPage(readOnly,'payrollRead')).toBe(true);expect(canOpenPage(sales,'payroll')).toBe(false);
     await render(t);expect(transport).not.toHaveBeenCalled();await expect(listPayroll(t,new AbortController().signal)).rejects.toMatchObject({status:403});await expect(createPayrollDraft(sales,{payroll:facts,idempotency_key:key},new AbortController().signal)).rejects.toMatchObject({status:403});
     // شجرة الشل (sections.ts): المدرس بيشوف «مرتباتي» بس من مجموعة المرتبات — مش «المرتبات» ولا «استحقاقات المدرسين»
-    const navLabels=visibleItems(t,SECTIONS.find(s=>s.key==='accounts')!).flatMap(i=>[i.label,...(i.children??[]).map(c=>c.label)]);expect(navLabels).toContain('مرتباتي');expect(navLabels).not.toContain('استحقاقات المدرسين');expect(navLabels.filter(l=>l==='المرتبات')).toHaveLength(1);expect(transport).not.toHaveBeenCalled();
+    const navLabels=visibleItems(t,SECTIONS.find(s=>s.key==='accounts')!).flatMap(i=>[i.label,...(i.children??[]).map(c=>c.label)]);expect(navLabels).toContain('مرتباتي');expect(navLabels).not.toContain('استحقاقات المدرسين');
+    // QA 390/منيو المرتبات (5 ديسمبر): المالك كان بيشوف بند واحد بس — «استحقاقات المدرسين» بقت عرض قراءة مستقل مش بديل.
+    const owner=me('owner'),ownerNav=visibleItems(owner,SECTIONS.find(s=>s.key==='accounts')!).flatMap(i=>[i.label,...(i.children??[]).map(c=>c.label)]);expect(ownerNav).toContain('المرتبات');expect(ownerNav).toContain('استحقاقات المدرسين');expect(ownerNav).not.toContain('مرتباتي');expect(navLabels.filter(l=>l==='المرتبات')).toHaveLength(1);expect(transport).not.toHaveBeenCalled();
   });
   it('validates safe exact minor units, currency, future and reversed dates, and stable changed-fact key',()=>{
     const input={...facts,amount:'4500٫01'};expect(parsePayrollInput(input,'2026-01-31')).toEqual(facts);

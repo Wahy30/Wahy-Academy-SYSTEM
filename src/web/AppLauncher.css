@@ -19,8 +19,8 @@
   padding: 0;
 }
 .launcher-page {
-  --launcher-disc-size: 75px;
-  --launcher-image-size: 44px;
+  --launcher-disc-size: 96px;
+  --launcher-image-size: 56px;
   --launcher-inner-ring: color-mix(in srgb, var(--wahy-gold-light) 66%, transparent);
   --launcher-active-ring: color-mix(in srgb, var(--wahy-gold) 30%, var(--wahy-gold-light));
   box-sizing: border-box;
@@ -55,7 +55,7 @@
 @media (max-width: 820px) { .launcher-grid { grid-template-columns: repeat(3, minmax(72px, 132px)); } }
 @media (max-width: 640px) {
   /* أحمد: أيقونات الموبايل أكبر من الديسكتوب مش أصغر — 44px جوه دائرة 66. */
-  .launcher-page { --launcher-disc-size: 66px; --launcher-image-size: 44px; padding: 24px 18px;
+  .launcher-page { --launcher-disc-size: 76px; --launcher-image-size: 46px; padding: 24px 18px;
     background-image: linear-gradient(165deg, color-mix(in srgb, var(--wahy-primary) 7%, #fff), #fff 62%); }
   .launcher-content { margin-block-start: 2vh; }
   .launcher-label { white-space: nowrap; }

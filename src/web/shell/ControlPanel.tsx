@@ -55,13 +55,9 @@ export function PanelHost({ page, args, familyId, onNavigate, me, children }: { 
     const ro = new ResizeObserver(() => document.documentElement.style.setProperty('--cp-h', el.offsetHeight + 'px'));
     ro.observe(el); return () => ro.disconnect();
   }, [panel]);
-  // صفحة الأقسام: مفيش شريط تحكم، بس الـbreadcrumb بيفضل موجود في كل الصفحات (بند 5 من مواصفة 5 ديسمبر)
-  // وعلى اللانشر بيبقى «الأقسام» بس.
-  if (page === 'launcher') return <PanelCtx.Provider value={store}>
-    <section className="control-panel control-panel-crumbs-only" ref={setPanel}>
-      <nav className="cp-crumbs" aria-label={text.breadcrumbs}><span className="topbar-title" aria-current="page"><strong>الأقسام</strong></span></nav>
-    </section>
-    {children}
+  // صفحة الأقسام (قرار أحمد 5 ديسمبر 2026): مفيش شريط تحكم خالص — لا قوائم ولا شريط فتات.
+  // الصفحة أيقونات الأقسام بس، والمزوّد بيفضل عشان أي شاشة جوه تقدر تسجّل إعداداتها.
+  if (page === 'launcher') return <PanelCtx.Provider value={store}>{children}
   </PanelCtx.Provider>;
   return <PanelCtx.Provider value={store}>
     <ControlPanel innerRef={setPanel} page={page} args={args} familyId={familyId} cfg={cfg} onNavigate={onNavigate} me={me} />

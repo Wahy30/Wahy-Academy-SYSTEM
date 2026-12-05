@@ -36,7 +36,7 @@ export function GmailConnection() {
     if (clientId.trim()) body.client_id = clientId.trim();
     if (secret.trim()) body.client_secret = secret.trim();
     await api('POST', '/email/connection/client', body);
-    setSecret(''); setEdit(false); setNotice({ ok: true, text: 'اتحفظ. دوس «اربط Gmail» ووافق من حساب الأكاديمية.' });
+    setSecret(''); setEdit(false); setNotice({ ok: true, text: 'اتحفظ. اضغط «اربط Gmail» ووافق من حساب الأكاديمية.' });
   });
   const start = () => act(async () => { const r = await api<{ url: string }>('POST', '/email/connection/start', { redirect_uri: redirectUri }); sessionStorage.setItem(RETURN_FLAG, '1'); window.location.assign(r.url); });
   const copy = (v: string) => { void navigator.clipboard?.writeText(v); setNotice({ ok: true, text: 'اتنسخ.' }); };
@@ -47,7 +47,7 @@ export function GmailConnection() {
     {d && <dl className="backup-status">
       <dt>الحالة</dt><dd>{d.linked ? `مربوط${d.linked_at ? ' من ' + formatInstant(d.linked_at) : ''} · بيبعت من ${d.from_address}` : d.linking ? 'بنكمل الربط…' : 'مش مربوط'}</dd>
       <dt>الإيميلات</dt><dd>{Object.entries(d.emails ?? {}).map(([k, v]) => `${k}: ${v}`).join(' · ') || 'لسه مفيش'}</dd>
-      {d.test_status !== 'not_tested' && <><dt>آخر اختبار</dt><dd>{TEST[d.test_status] ?? 'غير معروف'}{d.test_error ? ' · مشكلة غير معروفة' : ''}</dd></>}
+      {d.test_status !== 'not_tested' && <><dt>آخر اختبار</dt><dd>{TEST[d.test_status] ?? 'مش معروف'}{d.test_error ? ' · مشكلة غير معروفة' : ''}</dd></>}
     </dl>}
     {d?.error && <p role="alert" className="billing-notice">{d.error}</p>}
     {d && (!d.client_saved || edit) && <div className="drive-link">

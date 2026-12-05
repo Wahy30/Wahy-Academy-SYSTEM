@@ -28,12 +28,12 @@ export function PayPalConnection() {
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {d && <dl className="backup-status">
       <dt>الحالة</dt><dd>{d.configured ? (d.enabled ? 'متفعل' : 'متسجل ومش متفعل') : 'مش مربوط'} · {d.mode === 'live' ? 'حقيقي (Live)' : 'تجربة (Sandbox)'}</dd>
-      <dt>اختبار الاتصال</dt><dd>{TEST[d.test_status] ?? 'غير معروف'}{d.test_error ? ' · ' + (ERR[d.test_error] ?? 'مشكلة غير معروفة') : ''}{d.tested_at ? ' · ' + formatInstant(d.tested_at) : ''}</dd>
+      <dt>اختبار الاتصال</dt><dd>{TEST[d.test_status] ?? 'مش معروف'}{d.test_error ? ' · ' + (ERR[d.test_error] ?? 'مشكلة مش معروفة') : ''}{d.tested_at ? ' · ' + formatInstant(d.tested_at) : ''}</dd>
       <dt>الرابطات</dt><dd>{Object.entries(d.links ?? {}).map(([k, v]) => `${k}: ${v}`).join(' · ') || 'لسه مفيش'}</dd>
     </dl>}
     {d && !d.key_available && <p role="alert">النظام مش متظبط للتشغيل: مفتاح التشفير ناقص. كلّم الإدارة.</p>}
     {d && <div className="drive-fields">
-      <p className="hint">من <a href="https://developer.paypal.com/dashboard/applications" target="_blank" rel="noreferrer">PayPal Developer</a> اعمل App (ابدأ بـ Sandbox)، وانسخ Client ID و Secret هنا. القيم بتتشفر ومبترجعش للشاشة.</p>
+      <p className="hint">من <a href="https://developer.paypal.com/dashboard/applications" target="_blank" rel="noreferrer">PayPal Developer</a> اعمل تطبيق (App) في PayPal وابدأ بـ Sandbox، وانسخ معرّف التطبيق والمفتاح السري للتطبيق هنا. القيم بتتشفر ومبترجعش للشاشة.</p>
       <label>Client ID<input dir="ltr" value={clientId} onChange={(e) => setClientId(e.target.value)} autoComplete="off" placeholder={d.configured ? 'محفوظ — اكتب جديد للاستبدال' : ''} /></label>
       <label>Secret<input dir="ltr" type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" /></label>
       <label>البيئة<select value={mode || d.mode} onChange={(e) => setMode(e.target.value as 'sandbox' | 'live')}><option value="sandbox">تجربة (Sandbox)</option><option value="live">حقيقي (Live)</option></select></label>

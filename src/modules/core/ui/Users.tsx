@@ -16,8 +16,8 @@ interface User {
   updated_at: string;
 }
 const ROLES = Object.keys(ROLE_LABELS) as Role[];
-const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' }) : 'لم يدخل بعد');
-const EMAIL_ERRORS: Record<string, string> = { 'email required': 'الإيميل مطلوب — ضيف إيميل الموظف (بيستخدمه في استعادة كلمة السر).', 'enter a valid email': 'اكتب إيميل صحيح.', 'username already taken': 'اسم المستخدم ده متاخد قبل كده. اختار اسم تاني.' };
+const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' }) : 'لسه ما دخلش');
+const EMAIL_ERRORS: Record<string, string> = { 'email required': 'الإيميل مطلوب. ضيف إيميل الموظف (بيستخدمه في استعادة كلمة السر).', 'enter a valid email': 'اكتب إيميل صحيح.', 'username already taken': 'اسم المستخدم ده متاخد قبل كده. اختار اسم تاني.' };
 
 /** رسالة الخادم بتتوجه للخانة المسؤولة عنها، عشان الخطأ يظهر جنبها مش فوق الجدول. */
 function fieldForError(e: unknown, shown: string): 'name' | 'username' | 'email' | 'password' {
@@ -120,10 +120,10 @@ export function Users({ meId }: { meId: string }) {
     void act(async () => {
       const r = await api<{ code: string; expires_at: string }>('POST', `/users/${u.id}/password-reset-code`);
       setIssuedCode({ name: u.name, code: r.code, expires_at: r.expires_at });
-    }, 'اتصدر الكود — سلّمه للشخص نفسه.');
+    }, 'اتصدر الكود. سلّمه للشخص نفسه.');
   };
   const reset2fa = (u: User) => {
-    if (window.confirm(`مسح التحقق بخطوتين لـ ${u.name}؟ هيحتاج يفعله تاني.`)) void act(() => api('POST', `/users/${u.id}/2fa/reset`), 'اتمسح.');
+    if (window.confirm(`إلغاء التحقق بخطوتين لـ ${u.name}؟ هيحتاج يفعله تاني.`)) void act(() => api('POST', `/users/${u.id}/2fa/reset`), 'اتلغى.');
   };
 
   return (

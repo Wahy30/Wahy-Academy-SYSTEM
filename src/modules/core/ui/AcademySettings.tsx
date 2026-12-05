@@ -18,14 +18,14 @@ const FIELDS: { key: Exclude<keyof AcademyInfo, 'logo_has_name'>; label: string;
 /** بيانات الأكاديمية: المصدر الوحيد لاسم الأكاديمية والشعار والتواصل في الفواتير. للمالك فقط. الحقل الفاضي مش بيظهر في أي مستند. */
 export function AcademySettings({ canEdit }: { canEdit: boolean }) {
   const [form, setForm] = useState<AcademyInfo | null>(null), [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null), [busy, setBusy] = useState(false);
-  useEffect(() => { const ac = new AbortController(); api<unknown>('GET', '/settings/academy', undefined, ac.signal).then(v => { if (!ac.signal.aborted) setForm(normalizeAcademy(v)); }).catch(() => { if (!ac.signal.aborted) setMsg({ ok: false, text: 'تعذر تحميل بيانات الأكاديمية، أعد المحاولة.' }); }); return () => ac.abort(); }, []);
+  useEffect(() => { const ac = new AbortController(); api<unknown>('GET', '/settings/academy', undefined, ac.signal).then(v => { if (!ac.signal.aborted) setForm(normalizeAcademy(v)); }).catch(() => { if (!ac.signal.aborted) setMsg({ ok: false, text: 'معرفتش أحمّل بيانات الأكاديمية، حاول تاني.' }); }); return () => ac.abort(); }, []);
   async function save(e: FormEvent) {
     e.preventDefault(); if (!form || busy || !canEdit) return;
     const bad = profileProblem(form);
-    if (bad) { const f = FIELDS.find(x => x.key === bad); setMsg({ ok: false, text: f ? 'القيمة في حقل «' + f.label + '» غير صالحة. ' + (f.hint ?? 'راجع الصيغة والطول.') : 'راجع القيم المدخلة.' }); return; }
+    if (bad) { const f = FIELDS.find(x => x.key === bad); setMsg({ ok: false, text: f ? 'القيمة في حقل «' + f.label + '» مش صالحة. ' + (f.hint ?? 'راجع الصيغة والطول.') : 'راجع القيم المدخلة.' }); return; }
     setBusy(true); setMsg(null);
-    try { setForm(normalizeAcademy(await api<unknown>('PATCH', '/settings/academy', form))); setMsg({ ok: true, text: 'تم الحفظ. الفواتير الجديدة هتقرأ البيانات دي.' }); }
-    catch { setMsg({ ok: false, text: 'لم يتم الحفظ. راجع القيم: البريد والرقم والموقع بصيغة صحيحة والمسار يبدأ بـ /.' }); }
+    try { setForm(normalizeAcademy(await api<unknown>('PATCH', '/settings/academy', form))); setMsg({ ok: true, text: 'اتحفظ. الفواتير الجديدة هتقرأ البيانات دي.' }); }
+    catch { setMsg({ ok: false, text: 'ما اتحفظش. راجع القيم: البريد والرقم والموقع بصيغة صحيحة والمسار يبدأ بـ /.' }); }
     finally { setBusy(false); }
   }
   const [logoBusy, setLogoBusy] = useState(false);
@@ -40,7 +40,7 @@ export function AcademySettings({ canEdit }: { canEdit: boolean }) {
       const after = normalizeAcademy(await api<unknown>('POST', '/settings/academy/logo', { data_base64 }, undefined, { 'image must be PNG, JPG or WebP': 'الشعار لازم يكون PNG أو JPG أو WebP.', 'image too large': 'حجم الشعار أكبر من 512 كيلوبايت.', 'body too large': 'حجم الشعار أكبر من المسموح.' }));
       setForm(after);
       setMsg({ ok: true, text: 'اترفع الشعار الجديد وبيظهر دلوقتي في الفاتورة وصفحة دخول ولي الأمر وهيدر النظام.' });
-    } catch { setMsg({ ok: false, text: 'تعذر رفع الشعار، حاول مرة أخرى.' }); }
+    } catch { setMsg({ ok: false, text: 'معرفتش أرفع الشعار، حاول تاني.' }); }
     finally { setLogoBusy(false); }
   }
   return <section className="billing-panel" aria-labelledby="academy-h"><h3 id="academy-h">بيانات الأكاديمية</h3>

@@ -54,7 +54,7 @@ export function Account({ me, onChanged }: { me: Me; onChanged: () => void }) {
       <div className="card">
         <h3>التحقق بخطوتين</h3>
         {me.user.totp_enabled ? (
-          <p>مفعّل. لو الموبايل ضاع، المالك يقدر يمسحه من شاشة المستخدمين.</p>
+          <p>مفعّل. لو الموبايل ضاع، المالك يقدر يلغيه من شاشة المستخدمين.</p>
         ) : enroll ? (
           <form noValidate className="inline-form" onSubmit={confirm}>
             <p>حط المفتاح ده في تطبيق التحقق (إدخال يدوي):</p>
@@ -64,7 +64,7 @@ export function Account({ me, onChanged }: { me: Me; onChanged: () => void }) {
             <button type="submit">تأكيد</button>
           </form>
         ) : (
-          <><p>الحالة: غير مفعّل</p><button type="button" onClick={() => void run(async () => setEnroll(await api('POST', '/auth/2fa/enroll')), '')}>
+          <><p>الحالة: مش مفعّل</p><button type="button" onClick={() => void run(async () => setEnroll(await api('POST', '/auth/2fa/enroll')), '')}>
             تفعيل التحقق بخطوتين
           </button></>
         )}

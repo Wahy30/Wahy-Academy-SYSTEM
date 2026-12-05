@@ -58,6 +58,8 @@ export const PERMISSIONS = [
   // أجور المدرسين والمصاريف
   'payroll.read',
   'payroll.manage',
+  // قرار الأغلبية 6 ديسمبر 2026: المرتبات إجمالي فقط — أسماء الموظفين ورا الصلاحية دي (المالك والإدارة).
+  'payroll.names.read',
   // الصرف الإعلاني
   'adSpend.read',
   'adSpend.manage',
@@ -142,6 +144,7 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     'chatter.read': 'all',
     'chatter.post': 'all',
     'payroll.read': 'all',
+    // ممنوع صراحةً (قرار 6 ديسمبر): المحاسب يشوف إجماليات المرتبات من غير أسماء.
     'adSpend.read': 'all',
     'reports.read': 'all',
   },
@@ -255,6 +258,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   'billing.revenueAggregate': 'أرقام الإيرادات المجمعة',
   'payroll.read': 'قراءة المرتبات',
   'payroll.manage': 'إدارة المرتبات',
+  'payroll.names.read': 'أسماء الموظفين في المرتبات',
   'adSpend.read': 'قراءة الصرف الإعلاني',
   'adSpend.manage': 'إدارة الصرف الإعلاني',
   'reports.read': 'قراءة التقارير',
@@ -308,6 +312,7 @@ export const PERMISSION_AREA: Record<Permission, string> = {
   'billing.revenueAggregate': 'الفواتير والحسابات',
   'payroll.read': 'المرتبات',
   'payroll.manage': 'المرتبات',
+  'payroll.names.read': 'المرتبات',
   'adSpend.read': 'الصرف الإعلاني',
   'adSpend.manage': 'الصرف الإعلاني',
   'reports.read': 'التقارير',

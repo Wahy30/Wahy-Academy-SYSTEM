@@ -63,6 +63,19 @@ describe('manual payroll pilot (proposed routes, fake transport)',()=>{
     // QA 390/منيو المرتبات (5 ديسمبر): المالك كان بيشوف بند واحد بس — «استحقاقات المدرسين» بقت عرض قراءة مستقل مش بديل.
     const owner=me('owner'),ownerNav=visibleItems(owner,SECTIONS.find(s=>s.key==='accounts')!).flatMap(i=>[i.label,...(i.children??[]).map(c=>c.label)]);expect(ownerNav).toContain('المرتبات');expect(ownerNav).toContain('استحقاقات المدرسين');expect(ownerNav).not.toContain('مرتباتي');expect(navLabels.filter(l=>l==='المرتبات')).toHaveLength(1);expect(transport).not.toHaveBeenCalled();
   });
+  // قرار الأغلبية 6 ديسمبر 2026: المرتبات إجمالي فقط للمحاسب — مفيش أسماء ومفيش طلب لقائمة المدرسين.
+  it('shows totals only for an accountant without payroll.names.read',async()=>{
+    rows=[draft];const accountant=me('accountant');
+    expect(accountant.permissions).not.toContain('payroll.names.read');
+    await render(accountant,'read');
+    expect(transport.mock.calls.some(([u])=>String(u).includes('/api/teachers'))).toBe(false);
+    expect(host.textContent).not.toContain(teacher.name);
+    expect(button('+ إضافة استحقاق')).toBeUndefined();
+    // والمالك (عنده الصلاحية) بيشوف الاسم زي الأول.
+    act(()=>root.unmount());root=createRoot(host);
+    await render(me('owner'),'read');
+    expect(transport.mock.calls.some(([u])=>String(u).includes('/api/teachers'))).toBe(true);
+  });
   it('validates safe exact minor units, currency, future and reversed dates, and stable changed-fact key',()=>{
     const input={...facts,amount:'4500٫01'};expect(parsePayrollInput(input,'2026-01-31')).toEqual(facts);
     for(const amount of ['-0','0','1.001','90071992547409.92','-5'])expect(parsePayrollInput({...input,amount},'2026-01-31')).toBeNull();

@@ -8,7 +8,8 @@ import { parseMinor } from './money';
 import { getMyTeacher } from '../../teachers/ui/client';
 export interface PayrollFacts {teacher_id:string;category_code:string;period_start:string;period_end:string;amount:number;currency:Currency}
 export type PayrollStatus='draft'|'confirmed'|'cancelled'|'voided';
-export interface PayrollRow extends PayrollFacts {payroll_id:string;version:number;status:PayrollStatus;posting_date:string|null;paid_amount:number|null;outstanding:number|null;category_label:string|null}
+// teacher_name بييجي من السيرفر بس لما الحساب عنده payroll.names.read (قرار 6 ديسمبر 2026).
+export interface PayrollRow extends PayrollFacts {payroll_id:string;version:number;status:PayrollStatus;posting_date:string|null;paid_amount:number|null;outstanding:number|null;category_label:string|null;teacher_name?:string|null}
 export type ConfirmBlock={kind:'closed_period'}|{kind:'overlap';period_start:string;period_end:string};
 export interface PayrollDetail {row:PayrollRow;confirmation_block:ConfirmBlock|null}
 export interface PayrollCategory {code:string;label:string;number?:string|null}

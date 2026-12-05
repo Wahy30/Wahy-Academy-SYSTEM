@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from 're
 import { createPortal } from 'react-dom';
 import { DisabledReason, reasonAttrs } from './disabled-reason';
 import { Icon } from './icons';
+import { NumRange } from './components';
 import { controlPanelLabels as text } from './labels';
 import { mountControlPanel, type OdooSlots } from './odoo-control-panel/mount';
 import { SearchInput } from './search';
@@ -103,7 +104,7 @@ function ControlPanelPager({ pager }: { pager: NonNullable<PanelConfig['pager']>
     {pager.total === 0
       // مفيش نتائج: «0-0 من 0» بتقرا كأنها رقم غلط، فنقولها بالعربي الصريح (قاعدة تطابق الأرقام)
       ? <span className="wahy-odoo-range" dir="rtl">{text.noResults}</span>
-      : <span className="wahy-odoo-range" dir="rtl"><bdi dir="ltr">{pager.from}-{pager.to}</bdi>{pager.total === undefined ? null : <> {text.rangeSeparator} <bdi dir="ltr">{pager.total}</bdi></>}</span>}
+      : <span className="wahy-odoo-range" dir="rtl"><NumRange from={pager.from} to={pager.to} total={pager.total} separator={text.rangeSeparator} /></span>}
     <button type="button" className="secondary control-panel-next" aria-label={text.next} disabled={!pager.canNext}
       {...reasonAttrs(pager.nextReason ?? null, nextId)} onClick={pager.onNext}><span aria-hidden="true" /></button>
     {pager.note && <span className="wahy-odoo-pager-note">{pager.note}</span>}

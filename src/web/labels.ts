@@ -118,6 +118,5 @@ export const controlPanelLabels = {
   settlementStatus: 'حالة السداد',
   currency: 'العملة',
   returnToDraft: 'إرجاع لمسودة',
-  draftsNote: (count: number) => `${count.toLocaleString('ar-EG-u-nu-latn')} مسودة في بلوك المسودات فوق`,
   invoiceFilters: { '': 'الكل', open: 'غير مسددة', partial: 'مسددة جزئيًا', paid: 'مسددة', draft: 'مسودات', void: 'ملغاة', review: 'مراجعة مطلوبة' },
 } as const;

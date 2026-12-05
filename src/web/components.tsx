@@ -47,6 +47,13 @@ export function ErrorState({ message, retry }: { message: string; retry?: () => 
     <button type="button" className="link" aria-label="إغلاق التنبيه" onClick={() => setClosed(true)}>إغلاق</button>
   </div>;
 }
+/** عزل اتجاه لمدى رقمي (طلب أحمد 5 ديسمبر): «1-80 من 181» كانت بتتقرا «80-1» لأن الرقمين والشرطة واقعين في نص عربي.
+ *  LRI (U+2066) و PDI (U+2069) بيعزلوا الرقم فترتيبه بيتحسب لوحده جوه أي اتجاه، من غير ما نغيّر اتجاه السطر. */
+export const ltrIsolate = (value: string | number) => `\u2066${value}\u2069`;
+/** أي مدى رقمي في السيستم يترسم من هنا: «من» و«إجمالي» برة العزل، والرقمين جواه. */
+export function NumRange({ from, to, total, separator = 'من', suffix }: { from: string | number; to: string | number; total?: string | number; separator?: string; suffix?: string }) {
+  return <span className="num-range">{ltrIsolate(`${from}-${to}`)}{total === undefined ? null : ` ${separator} ${ltrIsolate(total)}`}{suffix ? ` ${suffix}` : null}</span>;
+}
 export function LabelSelect({ label, value, options, onChange, required, disabled, id, message }: { label: string; value: string; options: readonly Label[]; onChange: (value: string) => void; required?: boolean; disabled?: boolean; id?: string; message?: string }) {
   return <label>{label}<select id={id} value={value} required={required} disabled={disabled} aria-invalid={message ? true : undefined} onChange={e => onChange(e.target.value)}><option value="">اختار</option>{options.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}</select>{message && <span className="field-error">{message}</span>}</label>;
 }

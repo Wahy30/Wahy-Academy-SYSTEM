@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Me } from '../../../web/api';
-import { EmptyState, ErrorState, LoadingState } from '../../../web/components';
+import { EmptyState, ErrorState, LoadingState, NumRange } from '../../../web/components';
 import { formatDate } from '../../../web/format';
 import { useResource } from '../../../web/useResource';
 import { ListView, useDefaultView, type ListColumn, type SortState } from '../../../web/list/ListView';
@@ -194,7 +194,6 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
     view: { mode: view === 'kanban' ? 'cards' : 'rows', onChange: m => setViewOverride(m === 'cards' ? 'kanban' : 'list') },
     pager: status !== 'draft' && page ? {
       from, to, total,
-      note: draftList.length ? text.draftsNote(draftList.length) : undefined,
       canPrev: cursors.length > 0, canNext: !!page?.next_cursor,
       prevReason: cursors.length ? null : text.firstPage,
       nextReason: page?.next_cursor ? null : text.lastPage,
@@ -220,7 +219,7 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
       <h3>مسودات <span className="billing-drafts-count">{draftList.length.toLocaleString('ar-EG-u-nu-latn')} مسودة</span>
         {draftPages > 1 && <span className="billing-drafts-pager">
           <button type="button" className="link" aria-label="مسودات: الصفحة السابقة" disabled={draftIndex === 0} onClick={() => setDraftPage(draftIndex - 1)}>‹</button>
-          <span className="cp-range" dir="ltr">{(draftIndex * pageSize + 1).toLocaleString('ar-EG-u-nu-latn')}-{(draftIndex * pageSize + draftWindow.length).toLocaleString('ar-EG-u-nu-latn')} من {draftList.length.toLocaleString('ar-EG-u-nu-latn')}</span>
+          <span className="cp-range"><NumRange from={(draftIndex * pageSize + 1).toLocaleString('ar-EG-u-nu-latn')} to={(draftIndex * pageSize + draftWindow.length).toLocaleString('ar-EG-u-nu-latn')} total={draftList.length.toLocaleString('ar-EG-u-nu-latn')} /></span>
           <button type="button" className="link" aria-label="مسودات: الصفحة التالية" disabled={draftIndex >= draftPages - 1} onClick={() => setDraftPage(draftIndex + 1)}>›</button>
         </span>}
       </h3>
@@ -241,6 +240,8 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
       label="الفواتير"
       rows={sorted}
       rowKey={rowId}
+      numbered
+      rowOffset={offset}
       columns={columns}
       onRowClick={r => r.kind === 'draft' ? onEditDraft(r.draft.family_id, r.draft.id) : onOpenInvoice(r.inv.id)}
       onOpen={r => r.kind === 'draft' ? onEditDraft(r.draft.family_id, r.draft.id) : onOpenInvoice(r.inv.id)}

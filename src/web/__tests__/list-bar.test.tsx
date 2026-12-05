@@ -6,6 +6,7 @@ import { ControlPanel, PanelHost } from '../shell/ControlPanel';
 import type { Me } from '../api';
 import { csvFilename, toCsv } from '../list/csv';
 import { LIST_PAGE_SIZE_DESKTOP, LIST_PAGE_SIZE_MOBILE, listPageSize, pageRange } from '../list/page-size';
+import { visible } from './bidi-text';
 
 // حزمة الشريط (مواصفة أودو 14 المرفقة، البنود 1-6 بدون المفضلة):
 // شرائح للفلاتر النشطة، تجميع بعدّاد، حجم صفحة واحد من مصدر واحد، وندّافة «من-إلى من الإجمالي»، وتصدير CSV.
@@ -69,11 +70,11 @@ describe('list bar', () => {
     // نفس الرقم في طلب الفواتير وفي ترقيم المسودات
     expect(fetch.mock.calls.map(c => String(c[0])).some(u => u.includes('limit=' + LIST_PAGE_SIZE_MOBILE))).toBe(true);
     const pager = host.querySelector('.billing-drafts-pager')!;
-    expect(pager.textContent).toContain('1-25 من 30');
+    expect(visible(pager.textContent)).toContain('1-25 من 30');
     // الصفحة التانية بتعرض الباقي بنفس الحجم
     const next = [...pager.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'مسودات: الصفحة التالية') as HTMLButtonElement;
     await act(async () => next.click());
-    expect(host.querySelector('.billing-drafts-pager')?.textContent).toContain('26-30 من 30');
+    expect(visible(host.querySelector('.billing-drafts-pager')?.textContent)).toContain('26-30 من 30');
     expect(host.querySelectorAll('.billing-drafts-block .lv-table tbody tr')).toHaveLength(5);
   });
 

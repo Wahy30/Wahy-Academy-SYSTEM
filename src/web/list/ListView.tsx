@@ -23,6 +23,10 @@ export type ListViewProps<T> = {
   /** تجميع حقيقي: بيرجّع اسم المجموعة لكل صف، والمكوّن بيرسم رأس مجموعة قبل صفوفها. */
   groupBy?: (row: T) => string | null;
   empty?: ReactNode;
+  /** عمود «#» بأرقام الصفوف (طلب أحمد 5 ديسمبر) — بيتثبت مع الهيدر وقت السكرول الأفقي. */
+  numbered?: boolean;
+  /** رقم أول صف في الصفحة (offset) عشان الترقيم يكمّل عبر الصفحات. */
+  rowOffset?: number;
 };
 
 /** الافتراضي: ليست على الكمبيوتر وكانبان على الموبايل — نفس المكوّن، القرار على عرض الشاشة. */
@@ -38,7 +42,7 @@ export function useDefaultView(): 'list' | 'kanban' {
   return view;
 }
 
-export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, selectable, selected = [], onSelect, sort, onSort, view = 'list', kanban, groupBy, empty }: ListViewProps<T>) {
+export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, selectable, selected = [], onSelect, sort, onSort, view = 'list', kanban, groupBy, empty, numbered, rowOffset = 0 }: ListViewProps<T>) {
   const toggle = (id: string) => onSelect?.(selected.includes(id) ? selected.filter(x => x !== id) : [...selected, id]);
   const allSelected = rows.length > 0 && rows.every(r => selected.includes(rowKey(r)));
   const nextSort = (key: string): SortState => ({ key, dir: sort?.key === key && sort.dir === 'asc' ? 'desc' : 'asc' });
@@ -73,19 +77,24 @@ export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, 
       })())}
     </div>;
   }
+  // رقم كل صف على الشاشة (مع offset الصفحة) — صفوف المجموعات مش بتاخد رقم.
+  const numberOf = new Map<string, number>();
+  { let seq = rowOffset; for (const item of items) if (!('g' in item)) numberOf.set(rowKey(item.r), ++seq); }
   return <div className="list-view" data-view="list">
     <table className="lv-table" aria-label={label}>
       <thead><tr>
         {selectable && <th className="lv-check"><input type="checkbox" aria-label="تحديد كل الصفوف" checked={allSelected} onChange={() => onSelect?.(allSelected ? [] : rows.map(rowKey))} /></th>}
+        {numbered && <th className="lv-num" scope="col">#</th>}
         {columns.map(c => <th key={c.key} style={c.width ? { width: c.width } : undefined} className={c.align === 'end' ? 'lv-end' : undefined} aria-sort={sort?.key === c.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
           {c.sortable && onSort ? <button type="button" className="lv-sort" onClick={() => onSort(nextSort(c.key))}>{c.label}{sort?.key === c.key && <span aria-hidden="true">{sort.dir === 'asc' ? ' ↑' : ' ↓'}</span>}</button> : c.label}
         </th>)}
       </tr></thead>
       <tbody>
-        {items.map(item => 'g' in item ? <tr key={'g:' + item.g} className="lv-group-row"><td colSpan={columns.length + (selectable ? 1 : 0)}>{groupText(item.g)}</td></tr> : (() => {
+        {items.map(item => 'g' in item ? <tr key={'g:' + item.g} className="lv-group-row"><td colSpan={columns.length + (selectable ? 1 : 0) + (numbered ? 1 : 0)}>{groupText(item.g)}</td></tr> : (() => {
           const row = item.r, id = rowKey(row);
           return <tr key={id} className={[selected.includes(id) ? 'lv-selected' : '', onRowClick ? 'lv-clickable' : ''].join(' ').trim() || undefined} onClick={onRowClick ? () => onRowClick(row) : undefined}>
             {selectable && <td className="lv-check"><input type="checkbox" aria-label="تحديد الصف" checked={selected.includes(id)} onChange={() => toggle(id)} /></td>}
+            {numbered && <td className="lv-num">{numberOf.get(id)}</td>}
             {columns.map((c, i) => <td key={c.key} className={c.align === 'end' ? 'lv-end' : undefined}>
               {i === 0 && onOpen && !onRowClick ? <button type="button" className="link" onClick={() => onOpen(row)}>{c.render(row)}</button> : c.render(row)}
             </td>)}

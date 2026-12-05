@@ -4,7 +4,7 @@ import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { api, type Me } from '../../../web/api';
 import { can } from '../../../web/access';
 import { useResource } from '../../../web/useResource';
-import { DataTable, EmptyState, ErrorState, LoadingState, PageHeader, StatusBadge } from '../../../web/components';
+import { DataTable, EmptyState, ErrorState, LoadingState, PageHeader, StatusBadge, ltrIsolate } from '../../../web/components';
 import { formatInstant } from '../../../web/format';
 import { loadLabels, type Label } from '../../../web/labels';
 import { blockText, templateLabel, useAct, type Template, items } from './shared';
@@ -87,7 +87,7 @@ export function Broadcasts({ me }: { me: Me }) {
       {list.resource.status === 'ready' && (items(list.resource.data).length === 0 ? <EmptyState message="مفيش إرسالات لسه." /> :
         <DataTable label="الإرسالات" mobileCards><thead><tr><th>الشريحة</th><th>الرسالة</th><th>الحالة</th><th>اتبعت / اتستبعد / فشل</th><th>تاريخ الإنشاء</th><th></th></tr></thead>
           <tbody>{items(list.resource.data).map(b => <tr key={b.id}><td data-label="الشريحة">{b.segment_name}</td><td data-label="الرسالة">{b.template_step_key ? `قالب ${b.template_step_key}` : <bdi dir="auto">{(b.body ?? '').slice(0, 60)}</bdi>}</td>
-            <td data-label="الحالة"><StatusBadge>{STATUS[b.status] ?? 'مش معروف'}</StatusBadge></td><td data-label="النتيجة">{b.sent_count} / {b.skipped_count} / {b.failed_count} من {b.recipients_count}</td><td data-label="تاريخ الإنشاء">{formatInstant(b.created_at)}</td>
+            <td data-label="الحالة"><StatusBadge>{STATUS[b.status] ?? 'مش معروف'}</StatusBadge></td><td data-label="النتيجة">{ltrIsolate(`${b.sent_count} / ${b.skipped_count} / ${b.failed_count}`)} من {ltrIsolate(b.recipients_count)}</td><td data-label="تاريخ الإنشاء">{formatInstant(b.created_at)}</td>
             <td><button type="button" className="link" onClick={() => setOpen(open === b.id ? null : b.id)}>{open === b.id ? 'قفل' : 'تفاصيل'}</button></td></tr>)}</tbody></DataTable>)}
       {open && <BroadcastDetail key={open} id={open} approver={approver} act={act} busy={busy} />}
     </section>
@@ -97,7 +97,7 @@ export function Broadcasts({ me }: { me: Me }) {
 
 function PreviewBox({ p }: { p: Preview }) {
   const skipped = Object.entries(p.skipped);
-  return <div className="convo-preview" role="status"><p>{p.total===0?'الشريحة دي فاضية: مفيش حد يتبعتله.':p.sendable===0?`مفيش حد هيتبعتله من ${p.total}.`:`${p.sendable} هيتبعتلهم من ${p.total}.`}{p.truncated && ` (الشريحة أكبر من ${p.max}، هنعرض أول ${p.max} بس)`}</p>
+  return <div className="convo-preview" role="status"><p>{p.total===0?'الشريحة دي فاضية: مفيش حد يتبعتله.':p.sendable===0?`مفيش حد هيتبعتله من ${ltrIsolate(p.total)}.`:`${ltrIsolate(p.sendable)} هيتبعتلهم من ${ltrIsolate(p.total)}.`}{p.truncated && ` (الشريحة أكبر من ${ltrIsolate(p.max)}، هنعرض أول ${ltrIsolate(p.max)} بس)`}</p>
     {skipped.length > 0 && <ul>{skipped.map(([k, v]) => <li key={k}>{v.label || blockText(k)}: {v.count}</li>)}</ul>}</div>;
 }
 

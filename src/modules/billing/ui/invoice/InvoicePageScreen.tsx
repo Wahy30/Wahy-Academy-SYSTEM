@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, errorText, type Me } from '../../../../web/api';
 import { formatDate, formatInstant } from '../../../../web/format';
+import { ltrIsolate } from '../../../../web/components';
 import { Money, RecordPaymentNote, UnavailableInline, noInvoiceReference, settlementLabels } from '../parts';
 import { returnToDraft, validId, draftIssueFailure, canRecord } from '../client';
 import { CONFIRM_CONFLICTS } from './client';
@@ -115,7 +116,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
       {!isDraft && data?.review && <p className="hint" role="status">اتراجعت في {formatInstant(data.review.reviewed_at)} — {data.review.reviewer_name ?? 'مستخدم غير معروف'}{data.review.note ? ' · ' + data.review.note : ''}</p>}
       {!isDraft && blocked('review') && actions.review?.visible && <p className="billing-notice" role="note">{blocked('review')}</p>}
       <dl className="invoice-meta">
-        <div><dt>الفترة</dt><dd>{formatDate(doc.period_start, 'غير متاح')} إلى {formatDate(doc.period_end, 'غير متاح')}</dd></div>
+        <div><dt>الفترة</dt><dd>{ltrIsolate(formatDate(doc.period_start, 'غير متاح'))} إلى {ltrIsolate(formatDate(doc.period_end, 'غير متاح'))}</dd></div>
         <div><dt>تاريخ الاستحقاق</dt><dd>{formatDate(doc.due_date, 'غير متاح')}</dd></div>
       </dl>
       {isDraft && <p className="hint">دي مسودة ولسه ما اتصدرتش.</p>}

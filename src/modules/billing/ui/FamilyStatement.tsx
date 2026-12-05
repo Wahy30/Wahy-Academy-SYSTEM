@@ -1,7 +1,7 @@
 // كشف حساب الأسرة (طلب أحمد 5 ديسمبر 8:30 ص، المجموعة 1): الفواتير والدفعات والإشعارات والمرتجعات
 // والرصيد المتبقي في مكان واحد. الجنيه والدولار منفصلين ومبيجموش مع بعض.
 import type { Me } from '../../../web/api';
-import { EmptyState, ErrorState, LoadingState, StatusBadge } from '../../../web/components';
+import { EmptyState, ErrorState, LoadingState, StatusBadge, ltrIsolate } from '../../../web/components';
 import { formatDate, formatInstant } from '../../../web/format';
 import { csvFilename, downloadCsv, toCsv, type CsvColumn } from '../../../web/list/csv';
 import { useResource } from '../../../web/useResource';
@@ -70,7 +70,7 @@ export function FamilyStatement({ me, familyId, onOpenInvoice }: { me: Me; famil
           <tbody>{d.invoices.map((i) => <tr key={i.id}>
             <td data-label="رقم الفاتورة">{i.reference && onOpenInvoice ? <button type="button" className="link" onClick={() => onOpenInvoice(i.id)}>{ref(i.reference)}</button> : ref(i.reference)}</td>
             <td data-label="تاريخ الترحيل">{i.posted_on ? formatDate(i.posted_on) : <UnavailableInline />}</td>
-            <td data-label="الفترة">{formatDate(i.period_start)} إلى {formatDate(i.period_end)}{isFuture(i) && <> <StatusBadge>مستقبلي</StatusBadge></>}</td>
+            <td data-label="الفترة">{ltrIsolate(formatDate(i.period_start))} إلى {ltrIsolate(formatDate(i.period_end))}{isFuture(i) && <> <StatusBadge>مستقبلي</StatusBadge></>}</td>
             <td data-label="الاستحقاق">{formatDate(i.due_date)}</td>
             <td data-label="الإجمالي"><Money amount={i.total} currency={i.currency} /></td>
             <td data-label="المسدد"><Money amount={i.allocated} currency={i.currency} /></td>

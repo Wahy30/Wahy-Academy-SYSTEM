@@ -648,6 +648,12 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .lv-table tbody tr.lv-selected { background: var(--brand-soft); }
 .lv-table td.lv-end, .lv-table th.lv-end { text-align: end; font-variant-numeric: tabular-nums; }
 .lv-table .lv-check { width: 2.4rem; padding-inline-start: .5rem; }
+/* عمود «#» (طلب أحمد 5 ديسمبر): رقم الصف وبيتثبت مع الهيدر وقت السكرول الأفقي. */
+.lv-table .lv-num { width: 3.1rem; min-width: 3.1rem; text-align: end; font-variant-numeric: tabular-nums; color: var(--muted); background: var(--surface); }
+.lv-table thead th.lv-num { z-index: 4; inset-inline-start: 0; }
+.lv-table tbody td.lv-num { position: sticky; inset-inline-start: 0; z-index: 1; }
+.lv-table tbody tr:hover td.lv-num { background: var(--brand-soft); }
+.lv-table tbody tr.lv-selected td.lv-num { background: var(--brand-soft); }
 .lv-table .lv-check input { width: 15px; height: 15px; }
 .lv-table .lv-sort { background: transparent; border: 0; box-shadow: none; padding: 0; color: inherit; font: inherit; font-weight: 700; min-height: 0; display: inline-flex; gap: .2rem; }
 .lv-table .lv-sort:hover:not(:disabled) { color: var(--brand-hover); background: transparent; }

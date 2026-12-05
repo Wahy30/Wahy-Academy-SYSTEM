@@ -8,6 +8,7 @@ import { PanelHost } from '../shell/ControlPanel';
 import type { Me } from '../api';
 import { billingGaps, decide, invoices, record, requests, type Draft, type Invoice, type PaymentRequest } from '../../modules/billing/ui/client';
 import { moneyText, parseMinor, splitMatches } from '../../modules/billing/ui/money';
+import { visible } from './bidi-text';
 const id='01ARZ3NDEKTSV4RRFFQ69G5FAV',family='01ARZ3NDEKTSV4RRFFQ69G5FAW',payment='01ARZ3NDEKTSV4RRFFQ69G5FAX';
 const owner:Me={user:{id:'fictional-owner',name:'مالك تجريبي',username:'fake',role:'owner',totp_enabled:true,mfa_required:true},permissions:['billing.read','billing.recordPayment','settings.manage']};
 const sales:Me={...owner,user:{...owner.user,id:'fictional-sales',role:'sales'},permissions:['billing.recordPayment','families.read']};
@@ -32,7 +33,7 @@ describe('billing screen pilot',()=>{
       : response({ rows: [invoice], next_cursor: null }));
     vi.stubGlobal('fetch', fetch);
     await act(async () => root.render(<Billing me={owner} />));
-    expect(host.querySelectorAll('.lv-table thead th')).toHaveLength(6);
+    expect(host.querySelectorAll('.lv-table thead th')).toHaveLength(7); // + عمود «#» (طلب أحمد 5 ديسمبر)
     const originalShow = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal');
     const originalClose = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'close');
     Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value() { this.setAttribute('open', ''); } });
@@ -152,10 +153,11 @@ describe('billing screen pilot',()=>{
     expect(host.querySelector('.billing-summary')).toBeNull();
     expect(host.querySelector('.billing-filter-bar, .billing-list-heading select')).toBeNull();
     // الندّافة: من-إلى من الإجمالي على نفس الفلاتر (شكل أودو §5)
-    expect(panel.querySelector('.wahy-odoo-range')?.textContent).toBe('1-2 من 183');
+    expect(visible(panel.querySelector('.wahy-odoo-range')?.textContent)).toBe('1-2 من 183');
     // الترتيب في العربي: الحاوية rtl والأرقام معزولة ltr، وإلا النطاق بيتقلب (QA 5 ديسمبر)
     expect(panel.querySelector('.wahy-odoo-range')?.getAttribute('dir')).toBe('rtl');
-    expect(panel.querySelector('.wahy-odoo-range bdi')?.getAttribute('dir')).toBe('ltr');
+    // المدى الرقمي معزول بـLRI/PDI جوه نص عربي (طلب أحمد 5 ديسمبر) — الترتيب مبيقلبش.
+ expect(panel.querySelector('.wahy-odoo-range')?.textContent).toContain('\u2066');
     // تجميع حقيقي: اختيار «حالة السداد» بيرسم رؤوس مجموعات
     const group=panel.querySelector('.control-panel-filter-options select') as HTMLSelectElement;
     expect([...group.querySelectorAll('option')].map(o=>o.textContent)).toEqual(['بدون تجميع','حالة السداد','العملة']);
@@ -169,7 +171,7 @@ describe('billing screen pilot',()=>{
     const setValue=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!;
     await act(async()=>{setValue.call(search,'inv-Q69G5FAX');search.dispatchEvent(new Event('input',{bubbles:true}));});await act(async()=>{});
     expect(fetch.mock.calls.map(c=>String(c[0])).some(u=>u.includes('reference=INV-Q69G5FAX'))).toBe(true);
-    expect(panel.querySelector('.wahy-odoo-range')?.textContent).toBe('1-1 من 1');
+    expect(visible(panel.querySelector('.wahy-odoo-range')?.textContent)).toBe('1-1 من 1');
     // قايمة الفلاتر تتقفل بعد ما يختار فلتر (طلب أحمد 5 ديسمبر) — في الكومبوننت المشترك نفسه
     const menu = panel.querySelector('details.control-panel-filter-menu') as HTMLDetailsElement;
     menu.open = true;

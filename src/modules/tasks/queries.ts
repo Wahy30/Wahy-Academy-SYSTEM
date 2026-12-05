@@ -73,14 +73,14 @@ function readWhere(auth: Authorization, filters: TaskReadFilters, id?: string) {
   // Actor role and active status remain current at the same SQL snapshot as the rows.
   if(p.kind!=='user') where.push('1=0');
   else {
-    where.push(`EXISTS (SELECT 1 FROM users actor WHERE actor.id=? AND actor.role=? AND actor.id IN (${ACTIVE_USER_IDS_SQL}))`);
+    where.push(`EXISTS (SELECT 1 FROM users actor WHERE actor.id=? AND COALESCE(actor.role_key, actor.role)=? AND actor.id IN (${ACTIVE_USER_IDS_SQL}))`);
     params.push(p.userId,p.role);
     if(p.role==='sales' && auth.scope==='own'){
       const taskScope=scopeWhere(auth,'t.assignee_id'), familyScope=scopeWhere(auth,'f.assignee_id');
       where.push("t.scope='family'",taskScope.sql,familyScope.sql,'a.id IS NOT NULL','t.type_key IN (SELECT value FROM json_each(?))');
       params.push(...taskScope.params,...familyScope.params,JSON.stringify(OPERATIONAL_TYPES));
     }else if(p.role==='coordinator' && auth.scope==='all'){
-      where.push("t.scope IN ('family','teacher')","(t.assignee_id=? OR a.role IN ('owner','admin','sales','coordinator'))",'t.type_key IN (SELECT value FROM json_each(?))');
+      where.push("t.scope IN ('family','teacher')","(t.assignee_id=? OR COALESCE(a.role_key, a.role) IN ('owner','admin','sales','coordinator'))",'t.type_key IN (SELECT value FROM json_each(?))');
       params.push(FALLBACK_ASSIGNEE,JSON.stringify(OPERATIONAL_TYPES));
     }else if(!((p.role==='owner'||p.role==='admin')&&auth.scope==='all'))where.push('1=0');
   }

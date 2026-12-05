@@ -76,7 +76,7 @@ export const refundSetup: RouteHandler = async (c) => {
   const ctx = readShim(await financeCtx(c, 'C')); noQuery(c);
   const p = ctx.auth.principal as { userId: string };
   const enabled = !!await ctx.db.prepare("SELECT 1 FROM settings WHERE key=?1 AND deleted_at IS NULL AND value_json='true'").bind(REFUND_ENABLE_KEY).first();
-  const people = (await ctx.db.prepare("SELECT id,name,role FROM users WHERE active=1 AND deleted_at IS NULL AND role IN ('owner','admin') AND id<>?1 ORDER BY name LIMIT 20").bind(p.userId).all<{ id: string; name: string; role: string }>()).results;
+  const people = (await ctx.db.prepare("SELECT id,name,COALESCE(role_key, role) AS role FROM users WHERE active=1 AND deleted_at IS NULL AND COALESCE(role_key, role) IN ('owner','admin') AND id<>?1 ORDER BY name LIMIT 20").bind(p.userId).all<{ id: string; name: string; role: string }>()).results;
   const mine = (await ctx.db.prepare(`SELECT a.id,a.payment_id,a.amount,a.currency,a.reason_code,a.created_at,u.name AS approved_by
       FROM refund_approvals a LEFT JOIN users u ON 'user:'||u.id=a.created_by
       WHERE a.requester_actor=?1 AND NOT EXISTS(SELECT 1 FROM refunds r WHERE r.approval_id=a.id) AND NOT EXISTS(SELECT 1 FROM refund_approval_cancellations x WHERE x.approval_id=a.id) ORDER BY a.created_at DESC LIMIT 20`).bind('user:' + p.userId).all()).results;

@@ -115,7 +115,7 @@ export async function createUser(db: D1Database, tx: Tx, input: Record<string, u
 }
 
 async function activeOwners(db: D1Database): Promise<number> {
-  return (await db.prepare(`SELECT COUNT(*) AS n FROM users WHERE role = 'owner' AND active = 1 AND deleted_at IS NULL`).first<{ n: number }>())!.n;
+  return (await db.prepare(`SELECT COUNT(*) AS n FROM users WHERE COALESCE(role_key, role) = 'owner' AND active = 1 AND deleted_at IS NULL`).first<{ n: number }>())!.n;
 }
 
 /** تعديل الاسم/الدور/التفعيل. تغيير الدور أو التعطيل بيقفل كل جلسات المستخدم. */
@@ -148,7 +148,7 @@ export async function updateUser(db: D1Database, tx: Tx, actorUserId: string, id
   }
   // S1 fix proposal: both guards run first in the same batch as the UPDATE, so a stale read cannot commit.
   tx.expect('users', id, before.updated_at);
-  if (losesOwner) tx.assert("SELECT 1 WHERE (SELECT COUNT(*) FROM users WHERE role = 'owner' AND active = 1 AND deleted_at IS NULL AND id <> ?1) >= 1", [id]);
+  if (losesOwner) tx.assert("SELECT 1 WHERE (SELECT COUNT(*) FROM users WHERE COALESCE(role_key, role) = 'owner' AND active = 1 AND deleted_at IS NULL AND id <> ?1) >= 1", [id]);
   const at = now.toISOString();
   tx.run(
     `UPDATE users SET name = ?2, role = ?8, role_key = ?3, email = ?4, active = ?5, updated_at = ?6 WHERE id = ?1 AND updated_at = ?7`,
@@ -304,7 +304,7 @@ export async function requestPasswordReset(db: D1Database, tx: Tx, req: Request,
   await assertNotLocked(db, [resetKey], now);
   recordFailure(tx, [resetKey], now, 'password_reset_request');
   const at = now.toISOString();
-  const users = (await db.prepare('SELECT id, role FROM users WHERE lower(trim(email)) = ?1 AND active = 1 AND deleted_at IS NULL LIMIT 2').bind(email).all<{ id: string; role: Role }>()).results;
+  const users = (await db.prepare('SELECT id, COALESCE(role_key, role) AS role FROM users WHERE lower(trim(email)) = ?1 AND active = 1 AND deleted_at IS NULL LIMIT 2').bind(email).all<{ id: string; role: Role }>()).results;
   if (users.length === 1) {
     const u = users[0]!;
     const cutoff = new Date(now.getTime() - RESET_REQUEST_COOLDOWN_MS).toISOString();

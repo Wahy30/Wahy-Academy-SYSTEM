@@ -24,7 +24,7 @@ export async function jobAuth(db: D1Database, createdBy: string | null): Promise
   return u?.active && (u.role === 'owner' || u.role === 'admin') ? { principal: { kind: 'user', userId: id, role: u.role }, permission: 'imports.manage', scope: 'all' } : null;
 }
 export function assertImporter(tx: HandlerTx, userId: string) {
-  tx.assert("SELECT 1 FROM users WHERE id=?1 AND active=1 AND deleted_at IS NULL AND role IN ('owner','admin')", [userId]);
+  tx.assert("SELECT 1 FROM users WHERE id=?1 AND active=1 AND deleted_at IS NULL AND COALESCE(role_key, role) IN ('owner','admin')", [userId]);
 }
 function object(v: unknown): Input {
   if (!v || typeof v !== 'object' || Array.isArray(v)) throw invalid();

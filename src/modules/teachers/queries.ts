@@ -97,7 +97,7 @@ export const BOOKABLE_TEACHER_SQL = `SELECT 1 FROM teachers WHERE id = ?1 AND ac
  * core بتقراه بس (قراءة من queries.ts) — الكتابة في users/user_sessions لسه core لوحدها.
  */
 export const TEACHER_LOGIN_ALLOWED_SQL = `(NOT EXISTS (SELECT 1 FROM teacher_suspensions x WHERE x.user_id = u.id AND x.lifted_at IS NULL AND x.deleted_at IS NULL)
-  AND (u.role <> 'teacher'
+  AND (COALESCE(u.role_key, u.role) <> 'teacher'
     OR NOT EXISTS (SELECT 1 FROM teachers t WHERE t.user_id = u.id AND t.deleted_at IS NULL)
     OR EXISTS (SELECT 1 FROM teachers t WHERE t.user_id = u.id AND t.active = 1 AND t.deleted_at IS NULL)))`;
 

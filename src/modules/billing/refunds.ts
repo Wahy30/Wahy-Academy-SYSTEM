@@ -19,7 +19,7 @@ interface RefundRow{id:string;approval_id:string;payment_id:string;amount:number
 interface Payment{id:string;family_id:string;currency:Currency;amount:number;account_id:string|null}
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const GATE="SELECT 1 FROM settings WHERE key=?1 AND deleted_at IS NULL AND value_json='true'";
-const ACTOR="SELECT 1 FROM users WHERE 'user:'||id=?1 AND active=1 AND deleted_at IS NULL AND role IN ('owner','admin')";
+const ACTOR="SELECT 1 FROM users WHERE 'user:'||id=?1 AND active=1 AND deleted_at IS NULL AND COALESCE(role_key, role) IN ('owner','admin')";
 const EXACT_ACTOR=ACTOR+" AND role=?2";
 const PAYMENT="SELECT p.id,p.family_id,p.currency,p.amount,p.account_id FROM payments p JOIN families f ON f.id=p.family_id WHERE p.id=?1 AND p.kind='payment' AND p.deleted_at IS NULL AND f.deleted_at IS NULL AND f.merged_into_id IS NULL AND f.anonymized_at IS NULL";
 const PAYMENT_GUARD=PAYMENT+" AND p.family_id=?2 AND p.currency=?3 AND p.amount=?4 AND p.account_id IS ?5";

@@ -12,7 +12,7 @@ import { ARCHIVE_LIMIT, archiveKeyValid, CHUNK_LIMIT, digest, uploadChat, type U
 import { providerClassifier, classificationSignals, ProviderUnavailable } from '../../integrations/old-chat-classifier';
 // The original generated-range endpoint remains local only; uploaded rows have a distinct owner-only path.
 function local(env:{APP_ENV:string}){if(env.APP_ENV!=='local')throw new ApiError('forbidden','synthetic old chats are local only');}
-const activeStaff="SELECT 1 FROM users WHERE id=?1 AND role<>'teacher' AND active=1 AND deleted_at IS NULL";
+const activeStaff="SELECT 1 FROM users WHERE id=?1 AND COALESCE(role_key, role)<>'teacher' AND active=1 AND deleted_at IS NULL";
 interface ChatRow { id:string; external_id:string; batch_id:string; family_id:string|null; job_id:string|null; phone_e164:string|null; parent_name:string|null; raw_text:string|null; ai_category:string|null; priority:string|null; status:string; updated_at:string; created_by:string|null; assignee_id:string; archive_key:string|null; ai_reserved_day:string|null; ai_reserved_neurons:number }
 const rowSql='SELECT r.*,b.assignee_id,b.archive_key FROM old_chats r JOIN old_chat_batches b ON b.id=r.batch_id WHERE r.id=?1 AND r.deleted_at IS NULL AND b.deleted_at IS NULL';
 async function readRow(db:D1Database,id:string){return db.prepare(rowSql).bind(id).first<ChatRow>();}

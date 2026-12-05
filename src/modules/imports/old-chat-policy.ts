@@ -12,7 +12,7 @@ export function ownerId(auth:Authorization|null,permission:'imports.oldChats.man
   if(auth?.permission!==permission||auth.scope!=='all'||p?.kind!=='user'||p.role!=='owner')throw new ApiError('forbidden','owner session required');
   return p.userId;
 }
-export function assertOwner(tx:HandlerTx,id:string){tx.assert("SELECT 1 FROM users WHERE id=?1 AND active=1 AND deleted_at IS NULL AND role='owner'",[id]);}
+export function assertOwner(tx:HandlerTx,id:string){tx.assert("SELECT 1 FROM users WHERE id=?1 AND active=1 AND deleted_at IS NULL AND COALESCE(role_key, role)='owner'",[id]);}
 export function deploymentReady(env:Env){return env.APP_ENV==='staging'&&env.OLD_CHAT_REAL_ENABLED==='yes'&&env.OLD_CHAT_FREE_PLAN_CONFIRMED==='yes'&&!!env.AI;}
 export function configValid(v:unknown):v is OldChatConfig {
   if(!v||typeof v!=='object'||Array.isArray(v))return false;

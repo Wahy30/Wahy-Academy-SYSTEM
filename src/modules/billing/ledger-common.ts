@@ -60,7 +60,7 @@ export async function ledgerAuth(ctx:Ctx,ownerOnly=false,allowStaged=false,anyRo
 export async function ledgerReadAuth(ctx:Ctx,allowStaged=false){return ledgerAuth(ctx,false,allowStaged,true);}
 export function guardActor(ctx:Ctx,args:string[]){ctx.tx.assert(ACTOR,args);}
 // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
-const SOLE_OWNER="SELECT 1 FROM users WHERE id=?1 AND role='owner' AND active=1 AND deleted_at IS NULL AND (SELECT COUNT(*) FROM users WHERE role='owner' AND active=1 AND deleted_at IS NULL)=1";
+const SOLE_OWNER="SELECT 1 FROM users WHERE id=?1 AND COALESCE(role_key, role)='owner' AND active=1 AND deleted_at IS NULL AND (SELECT COUNT(*) FROM users WHERE COALESCE(role_key, role)='owner' AND active=1 AND deleted_at IS NULL)=1";
 // Ahmed has NOT confirmed the sole-owner self-approval exception as a rule; keep it OFF.
 // The maker/checker database triggers (0107, 0109) have no exception path either - enabling this needs new migrations.
 export const SOLE_OWNER_SELF_APPROVAL=false;

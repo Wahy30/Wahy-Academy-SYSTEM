@@ -203,7 +203,7 @@ export class TxImpl implements Tx {
     this.guard();
     const db = this.o.db, userId = this.o.userId;
     if (this.o.module.name !== 'core' || !userId || this.actor !== 'user:' + userId || this.o.runtimeCommitOnly) throw new ApiError('forbidden', 'للإدارة والمالك فقط');
-    const staff = "SELECT 1 FROM users WHERE id=?1 AND active=1 AND deleted_at IS NULL AND role IN ('owner','admin')";
+    const staff = "SELECT 1 FROM users WHERE id=?1 AND active=1 AND deleted_at IS NULL AND COALESCE(role_key, role) IN ('owner','admin')";
     if (!await db.prepare(staff).bind(userId).first()) throw new ApiError('forbidden', 'للإدارة والمالك فقط');
     const row = await db.prepare('SELECT status, attempts, locked_until, updated_at, failure_kind, json_valid(payload_json) AS valid_payload FROM events WHERE id=?1').bind(id).first<{status:string; attempts:number; locked_until:string|null; updated_at:string; failure_kind:string|null; valid_payload:number}>();
     if (!row) throw new ApiError('not_found', 'الحدث مش متاح');

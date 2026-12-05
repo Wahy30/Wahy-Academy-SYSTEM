@@ -80,7 +80,7 @@ export const importFamily: JobRunner = async (job,ctx) => {
     // An overdue next step remains a validation failure, not a guessed replacement date.
     id=await queueFamily({db,tx,auth,now},{contacts:phones.map(phone=>({phone})),source_key:r.source_key,next_step:r.next_step,next_step_at:r.next_step_at,assignee_id:r.assignee_id,parent_name:r.parent_name,email:r.email,timezone:r.timezone});
   } catch(e) { if(!(e instanceof ApiError)) throw Error('family import failed');finish(tx,FAMILY,r.id,now,'failed','invalid_family');return done(); }
-  tx.assert("SELECT 1 FROM users WHERE id=?1 AND role<>'teacher' AND active=1 AND deleted_at IS NULL",[r.assignee_id]);
+  tx.assert("SELECT 1 FROM users WHERE id=?1 AND COALESCE(role_key, role)<>'teacher' AND active=1 AND deleted_at IS NULL",[r.assignee_id]);
   finish(tx,FAMILY,r.id,now,'succeeded',null,{family_id:id});return done();
 };
 export const importChild:JobRunner=async(job,ctx)=>{

@@ -374,7 +374,7 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
   const id = (job.payload as { chatId?: unknown } | null)?.chatId;
   if (typeof id !== 'string') return { cursor: 'invalid', done: true };
   const db = ctx.env.DB;
-  const row = await db.prepare(`SELECT c.id, c.user_id, c.question, c.page, c.status, u.role, u.active, u.deleted_at AS user_deleted_at FROM assistant_chats c JOIN users u ON u.id = c.user_id WHERE c.id = ?1 AND c.deleted_at IS NULL`).bind(id).first<{ id: string; user_id: string; question: string; page: string | null; status: string; role: string; active: number; user_deleted_at: string | null }>();
+  const row = await db.prepare(`SELECT c.id, c.user_id, c.question, c.page, c.status, COALESCE(u.role_key, u.role) AS role, u.active, u.deleted_at AS user_deleted_at FROM assistant_chats c JOIN users u ON u.id = c.user_id WHERE c.id = ?1 AND c.deleted_at IS NULL`).bind(id).first<{ id: string; user_id: string; question: string; page: string | null; status: string; role: string; active: number; user_deleted_at: string | null }>();
   if (!row || row.status !== 'pending') return { cursor: 'skipped', done: true };
   const at = ctx.now.toISOString();
   const finish = (status: 'ready' | 'failed', answer: string | null, safe: string | null = null, reason: ChatFailureReason | null = null): JobBatchResult => {

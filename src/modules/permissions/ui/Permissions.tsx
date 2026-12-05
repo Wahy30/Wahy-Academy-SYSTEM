@@ -8,13 +8,20 @@ import { PERMISSION_AREA, PERMISSION_LABELS, PERMISSIONS, ROLE_GRANTS, type Perm
 import { ROLES, type Role } from '../../../contracts/types';
 import './permissions.css';
 
-type Grants = Partial<Record<Permission, Scope>>;
+type Grants = Partial<Record<Permission, Scope | null>>;
 type View = { roles: Role[]; permissions: Permission[]; defaults: Record<Role, Grants>; grants: Record<Role, Grants>; updated_at: string | null };
 const ROLE_LABEL: Record<Role, string> = { owner: 'المالك', admin: 'الإدارة', accountant: 'المحاسب', marketing: 'التسويق', sales: 'المبيعات', coordinator: 'التنسيق', teacher: 'المدرس' };
 const SCOPE_LABEL: Record<Scope, string> = { all: 'الكل', own: 'صفوفه', team: 'الفريق', active_only: 'الساري فقط' };
 const SCOPES: Scope[] = ['all', 'own', 'team', 'active_only'];
 const sorted = (g: Grants) => Object.keys(g).sort().map(k => [k, g[k as Permission]]);
-const same = (a: Grants, b: Grants) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+// القيمة الفعّالة: مفتاح موجود = قيمته (وnull معناها ممنوع)، مفتاح غايب = الافتراضي.
+const eff = (g: Grants, d: Grants, p: Permission): Scope | null => (p in g ? g[p] ?? null : d[p] ?? null);
+// مقارنة فعّالة على اتحاد المفاتيح: «معدّل» و«فيه تعديلات» لازم يتحسبوا من القيم نفسها مش من flag.
+const sameEff = (a: Grants, b: Grants, d: Grants) => {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b), ...Object.keys(d)]);
+  for (const k of keys) if (eff(a, d, k as Permission) !== eff(b, d, k as Permission)) return false;
+  return true;
+};
 
 export function Permissions({ me }: { me: Me }) {
   const [view, setView] = useState<View | null>(null), [error, setError] = useState<string | null>(null);
@@ -39,13 +46,13 @@ export function Permissions({ me }: { me: Me }) {
   const current = draft ?? view?.grants ?? null;
   const dirty = useMemo(() => {
     if (!view || !current) return [] as Role[];
-    return ROLES.filter(r => !same(current[r] ?? {}, view.defaults[r] ?? {}));
+    return ROLES.filter(r => !sameEff(current[r] ?? {}, view.grants[r] ?? {}, view.defaults[r] ?? {}));
   }, [view, current]);
 
   const setCell = (r: Role, p: Permission, scope: Scope | null) => setDraft(d => {
     const base = { ...(d ?? view?.grants ?? {}) } as Record<Role, Grants>;
     const row: Grants = { ...(base[r] ?? {}) };
-    if (scope === null) delete row[p]; else row[p] = scope;
+    row[p] = scope;
     base[r] = row;
     return base;
   });
@@ -63,11 +70,13 @@ export function Permissions({ me }: { me: Me }) {
         const row = current[r] ?? {};
         // بنبعت الفرق عن الافتراضي بس: الممنوح = النطاق، والممنوع = null.
         const grants: Record<string, Scope | null> = {};
-        const keys = new Set([...Object.keys(row), ...Object.keys(view.defaults[r] ?? {})]);
+        const defs = view.defaults[r] ?? {}, onServer = view.grants[r] ?? {};
+        const keys = new Set([...Object.keys(row), ...Object.keys(onServer), ...Object.keys(defs)]);
         for (const k of keys) {
-          const now = row[k as Permission] ?? null, def = (view.defaults[r] ?? {})[k as Permission] ?? null;
-          if (now !== def) grants[k] = now;
+          const now = eff(row, defs, k as Permission), before = eff(onServer, defs, k as Permission);
+          if (now !== before) grants[k] = now;
         }
+        if (!Object.keys(grants).length) continue;
         await api('PATCH', '/permissions/roles/' + r, { grants });
       }
       setFlash('اتحفظ. الصلاحيات بتتطبق على الـAPI فورًا.');
@@ -114,7 +123,7 @@ export function Permissions({ me }: { me: Me }) {
           <table className="perm-table">
             <thead><tr><th className="perm-role-col">الدور</th>{perms.map(p => <th key={p} title={p}><span className="perm-name">{PERMISSION_LABELS[p]}</span><code>{p}</code></th>)}</tr></thead>
             <tbody>{roles.map(r => {
-              const isDefault = same(current[r] ?? {}, view.defaults[r] ?? {});
+              const isDefault = sameEff(current[r] ?? {}, view.defaults[r] ?? {}, view.defaults[r] ?? {});
               return <tr key={r}>
                 <th scope="row" className="perm-role-col">
                   <span>{ROLE_LABEL[r]}</span>
@@ -122,7 +131,7 @@ export function Permissions({ me }: { me: Me }) {
                   {canEdit && !isDefault && <button type="button" className="link perm-reset" disabled={busy} onClick={() => resetRole(r)}>إعادة تعيين للافتراضي</button>}
                 </th>
                 {perms.map(p => {
-                  const scope = current[r]?.[p] ?? null, def = view.defaults[r]?.[p] ?? null;
+                  const def = view.defaults[r]?.[p] ?? null, scope = eff(current[r] ?? {}, view.defaults[r] ?? {}, p);
                   const changed = scope !== def;
                   return <td key={p} className={changed ? 'perm-cell changed' : 'perm-cell'}>
                     <label className="perm-check">

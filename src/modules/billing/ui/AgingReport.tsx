@@ -50,7 +50,7 @@ export function AgingReport({ me }: { me: Me }) {
 function RowView({ row, currency }: { row: AgingRow; currency: AgingCur }) {
   return <tr>
     <th scope="row">{row.family_name ?? 'مش متاح'}</th>
-    {AGING_BUCKETS.map((b) => <td key={b}>{row.amounts[b] ? <Money amount={row.amounts[b]} currency={currency} /> : <span className="hint">—</span>}</td>)}
+    {AGING_BUCKETS.map((b) => <td key={b}><Money amount={row.amounts[b]} currency={currency} /></td>)}
     <td><Money amount={row.total} currency={currency} /></td>
     <td>{row.invoices.toLocaleString('en-US')}</td>
   </tr>;

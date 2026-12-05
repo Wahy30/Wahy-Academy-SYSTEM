@@ -827,7 +827,7 @@ export async function mergeFamilies(ctx: Ctx, targetId: string, input: Input) {
   const target = await getFamilyScoped(db, auth, targetId);
   const source = await getFamilyScoped(db, auth, sourceId);
   const tExp = expected(input.expected_updated_at);
-  const sExp = expected(input.source_expected_updated_at);
+  const sExp = expected(input.source_expected_updated_at, 'source_expected_updated_at');
   if (target.anonymized_at || source.anonymized_at) throw new ApiError('conflict', 'cannot merge an anonymized card');
   const at = now.toISOString();
   const T = targetId;

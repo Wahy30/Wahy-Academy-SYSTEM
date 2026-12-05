@@ -61,8 +61,10 @@ export function bool(v: unknown, field: string): boolean {
   return v as boolean;
 }
 
-export function expected(v: unknown): string {
-  if (typeof v !== 'string' || !v) fail('expected_updated_at required (reload the card)');
+export function expected(v: unknown, field = 'expected_updated_at'): string {
+  // عيب QA 5 ديسمبر: رسالة الدمج كانت بتقول «expected_updated_at required» والحقل الناقص كان
+  // `source_expected_updated_at` — فاللي بيقرا الرسالة بيعيد إرسال نفس الحقل اللي هو مبعوته أصلًا.
+  if (typeof v !== 'string' || !v) fail(`${field} required (reload the card)`);
   return v as string;
 }
 

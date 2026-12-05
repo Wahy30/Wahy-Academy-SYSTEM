@@ -72,9 +72,10 @@
   .assistant-chat:not(.is-open) .assistant-fab::after { animation: none; box-shadow: none; }
 }
 @media (max-width: 560px) {
-  .assistant-chat { left: 12px; bottom: 12px; }
-  .assistant-fab { width: 44px; height: 44px; }
-  .assistant-fab svg { width: 20px; height: 20px; }
+  /* قرار أحمد 5 ديسمبر: المساعد أيقونة في الشريط العلوي مش زر طافي. القاعدة القديمة هنا كانت بتحط
+     left:12px/bottom:12px، وtop:6px من قاعدة 900 كان بيكسب، فالأيقونة طلعت عند (12, 6) 44×44 فوق الشريط
+     ومغطياه (قياس 390: elementFromPoint(12,20) = assistant-fab، الشريط ارتفاعه 46). الحل: مفيش موضع هنا،
+     الأيقونة تفضل 34×34 جوه الشريط على inline-end زي قاعدة 900 بالحرف. */
   .assistant-chat.is-open .assistant-fab { display: none; }
   .assistant-panel { position: fixed; inset: 0; width: auto; height: auto; border-radius: 0; bottom: 0; }
 }

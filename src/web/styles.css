@@ -410,7 +410,7 @@ td a.start-lesson { margin-top: 0; min-height: 36px; padding: .35rem .9rem; }
   button.ref-link { min-width: 64px; min-height: 44px !important; }
   /* one shared tap-target rule: buttons, tabs, links used as buttons, inputs and selects are at least 44px */
   main button, main a.link, main [role="tab"], main input:not([type="checkbox"]):not([type="radio"]), main select, .tabs button { min-height: 44px; min-width: 44px; }
-  .assistant-chat { bottom: 12px; left: 12px; }
+  /* المساعد على الموبايل أيقونة في الشريط العلوي (قرار أحمد 5 ديسمبر) — مفيش زر طافي، فمفيش موضع هنا. */
   .invoice-choice { min-height: 44px; display: flex; align-items: center; gap: .6rem; }
   .invoice-choice input[type="checkbox"] { width: 28px; height: 28px; flex: none; }
   .bidi-ltr { direction: ltr; unicode-bidi: isolate; display: inline-block; }

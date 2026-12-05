@@ -1,6 +1,7 @@
 // 0140: تحقق الميجريشن نفسه — بيتحقق بإعادة تطبيق نصه على قاعدة مملوءة بمراجع قديمة بصيغة 0139 (INV-%08d)
 // وإشعار دائن بلا مرجع (محاكاة الحالة قبل الميجريشن) — لازم يتحولوا مع الحفاظ على قيمة التسلسل والسنة من تاريخ الإصدار.
 // ملف مستقل عشان قاعدة معزولة: الترقيم القديم المُحاكى (00001/00002) ميختلطش بأرقام اختبارات الترقيم الحي.
+import { seedUsdEgpRate } from './support/fx';
 import { env } from 'cloudflare:test';
 import { expect,it } from 'vitest';
 import type { Principal } from '../src/contracts/api';
@@ -43,7 +44,7 @@ async function fixture(f:string){
 const issue=async(f:string,at:string)=>{const b=await fixture(f),d=await createInvoiceDraft(ctxAt(at),b as never),inv=await confirmInvoiceDraft(ctxAt(at),{draft_id:d.draft_id});return {draftId:d.draft_id,invoiceId:inv.invoice_id};};
 
 it('migrates old INV-%08d references to INV/year/seq preserving the sequence value, with audit, unique indexes and a gap view',async()=>{
-  if(!booted){booted=true;await resetFamilies();}
+  if(!booted){booted=true;await resetFamilies();await seedUsdEgpRate(env.DB);}
   await enable('invoice');await enable('journal_reversal');await enable('credit_note');
   // سلسلتان حقيقيتان بخدمات النظام + إشعار دائن مؤكد
   const a=await issue(await family(),'2026-12-03T10:00:00.000Z');

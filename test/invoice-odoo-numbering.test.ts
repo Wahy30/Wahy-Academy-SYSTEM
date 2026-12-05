@@ -2,6 +2,7 @@
 // التسلسل لكل (journal, سنة تاريخ الإصدار بتوقيت القاهرة) وبيتصفّر كل سنة؛ الرقم بيتاخد عند الإصدار بس، المسودات بلا رقم،
 // الرجوع لمسودة بيحافظ على الرقم، وإعادة الإصدار في سنة مختلفة عن سنة الرقم ممنوعة برسالة واضحة. بيانات وهمية بالكامل.
 // الميجريشن بيتحقق بإعادة تطبيق نصه على قاعدة مملوءة بمراجع قديمة بصيغة 0139 (INV-%08d) — لازم تتحول مع الحفاظ على قيمة التسلسل.
+import { seedUsdEgpRate } from './support/fx';
 import { env } from 'cloudflare:test';
 import { expect,it } from 'vitest';
 import type { Principal } from '../src/contracts/api';
@@ -35,7 +36,7 @@ async function fixture(f:string){
 const issue=async(f:string,at:string)=>{const b=await fixture(f),d=await createInvoiceDraft(ctxAt(at),b as never),inv=await confirmInvoiceDraft(ctxAt(at),{draft_id:d.draft_id});return {draftId:d.draft_id,invoiceId:inv.invoice_id};};
 
 it('issues INV/year/seq per Cairo year with annual reset, gives a reissue a new number, and keeps the number on the original invoice',async()=>{
-  if(!booted){booted=true;await resetFamilies();}
+  if(!booted){booted=true;await resetFamilies();await seedUsdEgpRate(env.DB);}
   await enable('invoice');await enable('journal_reversal');
   // إصداران في نفس يوم القاهرة: تسلسل متتابع بالصيغة الجديدة
   const a=await issue(await family(),'2026-12-03T10:00:00.000Z');

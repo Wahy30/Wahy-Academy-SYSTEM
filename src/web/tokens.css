@@ -27,3 +27,16 @@
   --list-head-h: 34px;
   --list-font: 13px;
 }
+
+/* Form View — layout only; existing brand and list tokens are unchanged. Breakpoints live in form/form.css (CSS query conditions cannot read var()). */
+:root {
+  --wahy-form-sheet-max-width: 1140px;
+  --wahy-form-statusbar-min-height: 33px;
+  --wahy-form-padding-inline: 16px;
+  --wahy-form-padding-block: 24px;
+  --wahy-form-grid-columns: 12;
+  --wahy-form-main-track: 2fr;
+  --wahy-form-aside-track: 1fr;
+  --wahy-form-grid-gap: 12px;
+  --wahy-form-field-gap: 8px;
+}

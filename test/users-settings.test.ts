@@ -25,7 +25,7 @@ describe('الأدوار الستة وشاشة المستخدمين (المال�
     for (const role of ROLES) {
       const r = await send('POST', '/users', { cookie, body: { name: `Fake ${role}`, username: `fake.${role}`, email: `fake.${role}@example.test`, role, password: PW } });
       expect(r.status).toBe(201);
-      expect(r.json.user).toMatchObject({ role, active: true, totp_enabled: false, mfa_required: role === 'owner' || role === 'admin' });
+      expect(r.json.user).toMatchObject({ role, active: true, totp_enabled: false, mfa_required: role === 'owner' || role === 'admin' || role === 'accountant' });
       expect(r.json.user.password_hash).toBeUndefined();
     }
     const list = await send('GET', '/users', { cookie });

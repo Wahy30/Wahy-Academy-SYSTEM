@@ -74,7 +74,7 @@ describe('INV-02/03 create + read', () => {
     expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM invoices').first('n')).toBe(0);
     expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM journal_entries').first('n')).toBe(0);
     const v = await ok<Record<string, unknown>>(http('GET', p(id), { role: 'owner' }));
-    expect(v).toEqual({ id, status: 'draft', version: 1, invoice_id: null, standard_cap_bps: 2000, owner_override: 0, reference: null, origin_invoice_id: null, family_id: f, period_start: '2026-01-01', period_end: '2026-02-01', due_date: '2026-01-05', currency: 'USD',
+    expect(v).toEqual({ id, status: 'draft', version: 1, invoice_id: null, standard_cap_bps: 2000, owner_override: 0, reference: null, origin_invoice_id: null, family_id: f, period_start: '2026-01-01', period_end: '2026-02-01', due_date: '2026-01-05', invoice_date: '2026-01-05', currency: 'USD',
       subtotal: 1001, discount_mode: 'bps', discount_value: 500, invoice_discount: 45, discount_total: 145, total: 856, cap_bps: 2000,
       lines: [{ subscription_id: sub, currency: 'USD', amount: 1001, discount_mode: 'amount', discount_value: 100, line_discount: 100, invoice_discount: 45 }] });
   });

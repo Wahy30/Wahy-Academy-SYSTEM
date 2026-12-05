@@ -21,6 +21,9 @@ export const overlaps=(start:string,end:string|null,from:string,to:string)=>isIs
 // قرار 5 ديسمبر: تاريخ الفاتورة = يوم الإصدار (النهار بتوقيت القاهرة) وممنوع في المستقبل،
 // والاستحقاق بين تاريخ الفاتورة وسنة بعده. نفس قواعد الخادم (invoice-drafts.ts) عشان الفورم يمنع قبل الإرسال.
 export const DUE_MAX_DAYS=365;
+// مسودة قديمة من غير تاريخ إصدار (اتحفظت قبل العمود) بتاخد الأقدم بين النهاردة وتاريخ الاستحقاق —
+// نفس افتراضي السيرفر، وإلا الاستحقاق القديم كان هيبقى «قبل تاريخ الفاتورة» والمسودة تتقفل.
+export function defaultInvoiceDate(due:string,now=new Date()){const t=todayDate(now);return isIsoDate(due)&&due<t?due:t;}
 export function dueBounds(issued:string){return isIsoDate(issued)?{min:issued,max:dueMaxDate(issued)}:{min:undefined,max:undefined};}
 export function dueMaxDate(issued:string){const d=new Date(issued+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+DUE_MAX_DAYS);return d.toISOString().slice(0,10);}
 export function dateProblem(from:string,to:string,due:string,invoiceDate?:string):string|null{

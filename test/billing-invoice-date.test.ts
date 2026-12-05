@@ -27,7 +27,8 @@ async function draft(invoiceDate?: string, now = jan) {
     discount: { mode: 'amount', value: 0 },
     lines: [{ subscription_id: sub, currency: 'USD', amount: 1000, discount: { mode: 'amount', value: 0 } }],
   };
-  if (invoiceDate !== undefined) body.invoice_date = invoiceDate;
+  // من غير تاريخ صريح لازم العمود يفضل غايب خالص، وإلا المسودة بتاخد تاريخ الفيكستشر (2026-01-01) ومش الافتراضي.
+  if (invoiceDate === undefined) delete body.invoice_date; else body.invoice_date = invoiceDate;
   const d = await createInvoiceDraft(ctx(admin, env.DB, now), body);
   return { draft_id: d.draft_id as string, family };
 }

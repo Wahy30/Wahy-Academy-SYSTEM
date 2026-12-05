@@ -11,6 +11,8 @@ export interface Checklist { period: string; version: number; locked: boolean; i
 // QA المحاسب 5 ديسمبر: قراءة الحالة والعدّادات بالصلاحية (billing.read + billing.recordPayment + billing.periodClose)، والإقفال والفتح لسه للمالك (canChangePeriodLock).
 export const canReadLedgerReports = (me: Me) => permissionScope(me, 'billing.read') === 'all' && permissionScope(me, 'billing.recordPayment') === 'all';
 export const canChangePeriodLock = (me: Me) => me.user.role === 'owner' && canReadLedgerReports(me);
+// قراءة الشاشات دي للمالك والمحاسب بس (نفس شرط الراوت في access.ts) — قفل الفترة مالوش علاقة بالقراءة.
+export const canReadLedgerScreen = (me: Me) => ['owner', 'accountant'].includes(me.user.role) && canReadLedgerReports(me);
 const bad = () => new HttpError(500, 'internal');
 const int = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v);
 export async function loadReport(me: Me, p: { kind: ReportKind; currency: Cur; start: string | null; end: string; after: string | null }, signal: AbortSignal): Promise<Report> {

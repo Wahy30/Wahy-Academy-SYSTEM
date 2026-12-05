@@ -7,7 +7,7 @@ import { SOURCE_LABELS } from './FinanceSettings';
 import { TYPES } from './LedgerAccounts';
 import { useResource } from '../../../web/useResource';
 import { Pager, Result, Table } from './parts';
-import { canChangePeriodLock } from './ledger-reports-client';
+import { canReadLedgerScreen } from './ledger-reports-client';
 import { periodMonthText } from '../../../web/format';
 import { moneyText } from './money';
 
@@ -144,11 +144,11 @@ const when = (iso: string) => new Date(iso).toLocaleString('ar-EG-u-nu-latn', { 
 // عمود «مين» (قرار المنسق 7:26 م): الاسم لو موجود؛ فاعل النظام «النظام»؛ مستخدم بلا اسم (اتمسح أو اتخفى) «مستخدم غير معروف». معرّف خام ممنوع — موجود في audit_log لمن يتبع.
 export const actorDisplayName = (e: AuditEvent): string => e.actor_name ?? (e.actor.startsWith('user:') ? 'مستخدم مش معروف' : 'النظام');
 export function LedgerAudit({ me }: { me: Me }) {
-  if (!canChangePeriodLock(me)) return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
+  if (!canReadLedgerScreen(me)) return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
   const [cursors, setCursors] = useState<string[]>([]), after = cursors.length ? cursors[cursors.length - 1]! : null;
   const { resource, reload } = useResource(['ledger-audit', me.user.id, after ?? ''].join(':'), (s) => api<{ events: AuditEvent[]; next_cursor: string | null }>('GET', '/billing/ledger/audit?limit=50' + (after ? '&after=' + encodeURIComponent(after) : ''), undefined, s));
   return <section className="billing-screen">
-    <div className="screen-heading"><div><h2>سجل المراجعة</h2><p className="billing-intro">مين غيّر إيه وإمتى: تشغيل وإيقاف مصادر الدفتر، وقفل وفتح الشهر بالسبب، وتعديل الحسابات. للقراءة بس والمالك بس.</p></div></div>
+    <div className="screen-heading"><div><h2>سجل المراجعة</h2><p className="billing-intro">مين غيّر إيه وإمتى: تشغيل وإيقاف مصادر الدفتر، وقفل وفتح الشهر بالسبب، وتعديل الحسابات. للقراءة بس: المالك والمحاسب.</p></div></div>
     <section className="billing-panel" aria-label="السجل">
       <Result resource={resource} reload={reload}>{(r) => <>
         {r.events.length === 0 ? <p className="billing-notice" role="status">مفيش تغييرات مسجلة.</p> : <Table label="سجل التغييرات">

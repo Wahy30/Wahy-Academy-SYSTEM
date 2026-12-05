@@ -43,7 +43,7 @@ it('فاتورة صادرة: شارة «صادرة» وشارة السداد م�
   expect(host.textContent).toContain('ملاحظة داخلية');
 });
 
-it('حذف المسودة: تأكيد صريح، وبعد الحذف الشاشة بتقفل والقايمة بترجع، والمسودة المؤكدة قبل كده بتتقال لها السبب', { timeout: 20000 }, async () => {
+it('إخفاء المسودة: تأكيد صريح، وبعد الإخفاء الشاشة بتقفل والقايمة بترجع، والمسودة المؤكدة قبل كده بتتقال لها السبب', { timeout: 20000 }, async () => {
   const draftPage = (actions: Record<string, unknown>) => ({ draft: { id: '01M8ZKTKX8X225JVQSEYE2SSG0', family_id: FAM, reference: null, period_start: '2026-11-01', period_end: '2026-12-01', due_date: '2026-11-05', currency: 'USD', subtotal: 1000, discount_total: 0, total: 1000, status: 'draft', family_name: 'أسرة محمد', lines: [], returned: false },
     actions: { edit_draft: { visible: true, allowed: true }, confirm_draft: { visible: true, allowed: true }, cancel_draft: { visible: true, allowed: true }, delete_draft: { visible: true, allowed: true }, note: { visible: false }, ...actions },
     balances: null, payments: null, credit_notes: null, chatter: [], notes: [] });
@@ -56,11 +56,11 @@ it('حذف المسودة: تأكيد صريح، وبعد الحذف الشاش�
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
   await act(async () => { root.render(<InvoicePageScreen me={{ user: { role: 'admin' }, permissions: ['billing.read', 'billing.recordPayment'] } as never} id="01M8ZKTKX8X225JVQSEYE2SSG0" onClose={closed} onRecordPayment={() => {}} />); });
   await act(async () => { await new Promise(r => setTimeout(r, 20)); });
-  expect(button('حذف المسودة')).toBeDefined();
+  expect(button('إخفاء المسودة')).toBeDefined();
   expect(fetch.mock.calls.filter(c => c[1]?.method === 'DELETE')).toHaveLength(0);
-  await act(async () => { button('حذف المسودة')!.click(); });
-  expect(host.textContent).toContain('الحذف نهائي');
-  await act(async () => { button('تأكيد الحذف')!.click(); });
+  await act(async () => { button('إخفاء المسودة')!.click(); });
+  expect(host.textContent).toContain('الإخفاء مش حذف');
+  await act(async () => { button('تأكيد الإخفاء')!.click(); });
   await act(async () => { await new Promise(r => setTimeout(r, 20)); });
   expect(fetch.mock.calls.filter(c => c[1]?.method === 'DELETE')).toHaveLength(1);
   expect(closed).toHaveBeenCalled();

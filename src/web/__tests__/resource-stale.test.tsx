@@ -19,24 +19,25 @@ async function mount(load: () => Promise<string>, staleMs?: number) {
 afterEach(() => { advanceApiSession(); });
 
 describe('useResource staleMs', () => {
-  it('SWR: النسخة المخزنة بتظهر فورًا وبتتحدث لما إعادة التحقق ترجع', async () => {
+  // قرار 5 ديسمبر بعد قياس QA: جوه زمن الصلاحية مفيش طلب جديد خالص (مش SWR اللي كان بيعيد الطلب في الخلفية).
+  it('جوه زمن الصلاحية: النسخة المخزنة بتتعرض من غير أي طلب جديد', async () => {
     const load = vi.fn(async () => 'v1');
     const a = await mount(load, 60_000); expect(a.host.textContent).toBe('v1'); await act(async () => a.root.unmount());
-    let resolve!: (v: string) => void;
-    const slow = vi.fn(() => new Promise<string>(r => { resolve = r; }));
-    const b = await mount(slow, 60_000);
-    expect(b.host.textContent).toBe('v1'); // المخزن ظهر قبل ما الطلب يخلص
-    await act(async () => { resolve('v2'); });
-    expect(b.host.textContent).toBe('v2'); // واتحدث في الخلفية
-    expect(slow).toHaveBeenCalledTimes(1);
-  });
-  it('فشل إعادة التحقق بيسيب النسخة المخزنة معروضة بدل شاشة خطأ', async () => {
-    const load = vi.fn(async () => 'v1');
-    const a = await mount(load, 60_000); await act(async () => a.root.unmount());
-    const bad = vi.fn(async () => { throw new Error('boom'); });
-    const b = await mount(bad, 60_000);
+    const second = vi.fn(async () => 'v2');
+    const b = await mount(second, 60_000);
     expect(b.host.textContent).toBe('v1');
-    expect(bad).toHaveBeenCalledTimes(1);
+    expect(second).not.toHaveBeenCalled();
+  });
+  it('بعد انتهاء الصلاحية وفشل الطلب: شاشة خطأ، مش نسخة قديمة', async () => {
+    vi.useFakeTimers(); try {
+      const load = vi.fn(async () => 'v1');
+      const a = await mount(load, 1000); await act(async () => a.root.unmount());
+      vi.setSystemTime(Date.now() + 1500);
+      const bad = vi.fn(async () => { throw new Error('boom'); });
+      const b = await mount(bad, 1000);
+      expect(bad).toHaveBeenCalledTimes(1);
+      expect(b.host.textContent).toBe('error');
+    } finally { vi.useRealTimers(); }
   });
   it('without staleMs every mount requests again (old behaviour)', async () => {
     const load = vi.fn(async () => 'v');

@@ -1,4 +1,5 @@
 import { act } from 'react';
+import { clearResourceCache } from '../../../../web/resource-cache';
 import { expectArabicControlNames } from '../../../../web/__tests__/arabic-control-names';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -83,6 +84,8 @@ describe('families sales guards',()=>{
     await render('owner');
     expect(host.querySelector('td[data-label="الحالة"]')!.textContent).toBe('بدون علامات');
     current={...current,family:{...current.family,contact_opt_out:true,out_of_market:false}};
+    // الرندر التاني بيحاكي زيارة تانية بعد ما زمن صلاحية القايمة يخلص (الكاش بقى بيمنع إعادة الطلب جوه الزمن).
+    clearResourceCache();
     await act(async()=>root.unmount());root=createRoot(host);await render('owner');
     const t=host.querySelector('td[data-label="الحالة"]')!.textContent??'';
     expect(t).toContain('عدم التواصل');expect(t).not.toContain('بدون علامات');

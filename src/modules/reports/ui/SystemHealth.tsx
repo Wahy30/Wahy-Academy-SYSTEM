@@ -7,11 +7,11 @@ import { useResource } from '../../../web/useResource';
 import { canReadSystemHealth, loadSystemHealth, type CronSignal, type HealthStatus } from './client';
 import { NumberValue, ReportResult } from './ReportComponents';
 
-const STATUS_LABEL:Record<HealthStatus,string>={ok:'سليم',stale:'متأخر',failed:'فيه فشل',unknown:'غير معروف'};
+const STATUS_LABEL:Record<HealthStatus,string>={ok:'سليم',stale:'متأخر',failed:'فيه فشل',unknown:'مش معروف'};
 const Status=({s,label}:{s:HealthStatus;label?:string})=><span className={'health-status health-'+s}><StatusBadge>{label??STATUS_LABEL[s]}</StatusBadge></span>;
 const hours=(ms:number|null)=>ms===null?null:Math.round(ms/36e5*10)/10;
 function CronRow({label,c}:{label:string;c:CronSignal}){
-  return <tr><th scope="row">{label}</th><td><Status s={c.status}/></td><td>{c.lastSuccessAt?formatInstant(c.lastSuccessAt):'غير متاح'}</td><td><NumberValue value={hours(c.ageMs)} unit="ساعة"/></td><td><NumberValue value={hours(c.thresholdMs)} unit="ساعة"/></td></tr>;
+  return <tr><th scope="row">{label}</th><td><Status s={c.status}/></td><td>{c.lastSuccessAt?formatInstant(c.lastSuccessAt):'مش متاح'}</td><td><NumberValue value={hours(c.ageMs)} unit="ساعة"/></td><td><NumberValue value={hours(c.thresholdMs)} unit="ساعة"/></td></tr>;
 }
 export function SystemHealth({me}:{me:Me}){
   if(!canReadSystemHealth(me))return <p role="alert">الصفحة مش متاحة لحسابك.</p>;

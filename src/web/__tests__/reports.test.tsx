@@ -35,7 +35,7 @@ describe('reports dashboard pilot',()=>{
     const actor=me('marketing'),fetch=vi.fn(async(url:string)=>url==='/api/auth/me'?response(actor):backend(url));vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<App/>));
     const click=async(label:string)=>{const b=await menuItem(host,label,act);expect(b).toBeDefined();await act(async()=>b!.click());};
     await menuItem(host,'التقارير',act,'reports').then(async b=>{expect(b).toBeDefined();await act(async()=>b!.click());});expect(host.textContent).toContain('مؤهل تجريبي');expect(host.textContent).toContain('عينة صغيرة');expect(host.textContent).not.toContain('FICTIONAL_PRIVATE');
-    await click('الساعات والنمو');expect(host.textContent).toContain('غير متاح');expect(host.textContent).not.toContain(numberText(9999999));
+    await click('الساعات والنمو');expect(host.textContent).toContain('مش متاح');expect(host.textContent).not.toContain(numberText(9999999));
     await click('أسباب التوقف');expect(host.querySelector('.reports-desktop-reasons table')).not.toBeNull();expect(host.querySelector('.reports-mobile-reasons .reports-reason-card')?.textContent).toContain('سبب تجريبي');
     expect(reportCalls(fetch).map(c=>new URL(String(c[0]),'https://fictional.invalid').pathname)).toEqual(['/api/reports/funnel','/api/reports/hours','/api/reports/stop-reasons']);
     expect(fetch.mock.calls.every(([url])=>url==='/api/auth/me'||url.startsWith('/api/reports/')||url.startsWith('/api/settings/labels/')||url==='/api/settings/academy')).toBe(true);
@@ -61,12 +61,12 @@ describe('reports dashboard pilot',()=>{
     await act(async()=>root.render(<Reports me={me('marketing')} initialBasis="event_date"/>));
     const tab=host.querySelector('.reports-tabs button[aria-pressed=true]');expect(tab?.textContent).toBe('مراحل التحويل');
     const labels=Array.from(host.querySelectorAll('.reports-bar-header > span:first-child')).map(el=>el.textContent);
-    expect(labels).toEqual(['محادثة جديدة',available?'مؤهل تجريبي':'عميل مؤهل','تجربة محجوزة','تجربة حضرت','عرض اتقدم','مشترك (مستني الدفع)','مدفوع','مستمر','خسارة','غير مؤهل']);
+    expect(labels).toEqual(['محادثة جديدة',available?'مؤهل تجريبي':'عميل مؤهل','تجربة محجوزة','تجربة حضرت','عرض اتقدم','مشترك (مستني الدفع)','مدفوع','مستمر','خسارة','مش مؤهل']);
     expect(host.textContent).not.toContain('أسماء المراحل غير متاحة');
   });
   it('preserves explicit zero, distinguishes missing and never formats negative zero',async()=>{
     vi.stubGlobal('fetch',vi.fn(async(url:string)=>backend(url)));const signal=new AbortController().signal,actor=me('owner'),f=await loadFunnel(actor,'2026-11-01','2026-12-01',signal),h=await loadHours(actor,'2026-11',signal);
-    expect(f.entered.active).toBe(0);expect(f.entered.paid).toBeNull();expect(h.metrics.closing_hours).toBe(0);expect(h.metrics.added_hours).toBeNull();expect(h.metrics.hours_churn_percent).toBeNull();expect(h.metrics.student_churn_percent).toBe(0);expect(numberText(null)).toBe('غير متاح');expect(numberText(-0)).toBe(numberText(0));expect(numberText(-.001,true)).toBe(numberText(0));
+    expect(f.entered.active).toBe(0);expect(f.entered.paid).toBeNull();expect(h.metrics.closing_hours).toBe(0);expect(h.metrics.added_hours).toBeNull();expect(h.metrics.hours_churn_percent).toBeNull();expect(h.metrics.student_churn_percent).toBe(0);expect(numberText(null)).toBe('مش متاح');expect(numberText(-0)).toBe(numberText(0));expect(numberText(-.001,true)).toBe(numberText(0));
     expect(validRange('2026-11-01','2026-12-02')).toBe(true);expect(validRange('2026-11-01','2026-12-03')).toBe(false);expect(validRange('2026-02-30','2026-03-02')).toBe(false);expect(validMonth('2026-13')).toBe(false);
   });
   it('Gemini 171: an unavailable funnel summary shows one honest notice, not a wall of «غير متاح» cells',async()=>{
@@ -82,11 +82,11 @@ describe('reports dashboard pilot',()=>{
   });
   it('shows loading and safe error without raw server text',async()=>{
     let finish:(r:Response)=>void=()=>{};const deferred=new Promise<Response>(r=>{finish=r;});vi.stubGlobal('fetch',vi.fn(async(url:string)=>url.startsWith('/api/reports/')?deferred:backend(url)));
-    await act(async()=>root.render(<Reports me={me('owner')}/>));expect(host.textContent).toContain('جاري التحميل');await act(async()=>finish(response({error:{code:'internal',message:'FICTIONAL_SECRET'}},500)));expect(host.textContent).toContain('تعذر تحميل التقرير');expect(host.textContent).not.toContain('FICTIONAL_SECRET');
+    await act(async()=>root.render(<Reports me={me('owner')}/>));expect(host.textContent).toContain('جاري التحميل');await act(async()=>finish(response({error:{code:'internal',message:'FICTIONAL_SECRET'}},500)));expect(host.textContent).toContain('معرفتش أحمّل التقرير. حدّث الصفحة وجرّب تاني.');expect(host.textContent).not.toContain('FICTIONAL_SECRET');
   });
   it('shows empty reason report without making a synthetic row',async()=>{
     vi.stubGlobal('fetch',vi.fn(async(url:string)=>{if(!url.startsWith('/api/reports/stop-reasons'))return backend(url);const month=new URL(url,'https://fictional.invalid').searchParams.get('month')!,[y,m]=month.split('-').map(Number);return response({...meta,month,previous_month:m===1?(y-1)+'-12':y+'-'+String(m-1).padStart(2,'0'),reasons:[],samples:{current:{count:0,small_sample:true},previous:{count:0,small_sample:true}}});}));
-    await act(async()=>root.render(<Reports me={me('owner')}/>));const b=(await menuItem(host,'أسباب التوقف',act))!;await act(async()=>b.click());expect(host.textContent).toContain('لا توجد أسباب توقف مسجلة');expect(host.querySelector('.reports-reason-card')).toBeNull();
+    await act(async()=>root.render(<Reports me={me('owner')}/>));const b=(await menuItem(host,'أسباب التوقف',act))!;await act(async()=>b.click());expect(host.textContent).toContain('مفيش أسباب توقف مسجلة');expect(host.querySelector('.reports-reason-card')).toBeNull();
   });
   it('revoking marketing scope hides page and drops pending data',async()=>{
     let actor=me('marketing'),finish:(r:Response)=>void=()=>{};const pending=new Promise<Response>(r=>{finish=r;});const fetch=vi.fn(async(url:string,init?:RequestInit)=>url==='/api/auth/me'?response(actor):url.startsWith('/api/reports/')?pending:backend(url));vi.stubGlobal('fetch',fetch);

@@ -131,7 +131,7 @@ describe('no fake numbers', () => {
     }));
     await render(<OwnerDashboard me={me('owner')} onNavigate={() => {}} />);
     const t = host.querySelector('[data-kpi="hours-churn"]')?.textContent ?? '';
-    expect(t).toContain('غير متاح');
+    expect(t).toContain('مش متاح');
     expect(t).toContain('مفيش ساعات افتتاحية');
     expect(t).not.toContain('%');
   });

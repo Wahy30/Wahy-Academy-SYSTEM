@@ -19,7 +19,7 @@ export interface TaskCreate {
 }
 export interface TaskAck {task_id:string}
 export const scopeLabels:Record<TaskScope,string>={family:'أسرة',teacher:'مدرس',system:'النظام'};
-export const statusLabels:Record<TaskStatus,string>={open:'مفتوحة',done:'مكتملة',cancelled:'ملغي'};
+export const statusLabels:Record<TaskStatus,string>={open:'مفتوحة',done:'مكتملة',cancelled:'ملغاة'};
 export const canReadTasks=(me:Me)=>canOpenPage(me,'tasks');
 export const canWriteTasks=(me:Me)=>canReadTasks(me)&&['owner','admin'].includes(me.user.role)&&permissionScope(me,'tasks.write')==='all';
 const denied=()=>new HttpError(403,'forbidden'),invalid=()=>new HttpError(400,'validation'),malformed=()=>new RequestError();

@@ -21,7 +21,7 @@ function MetricCard({ metric, currency }: { metric: DecisionMetric; currency: De
   const available = metricAvailable(metric);
   const basis = basisLabel(metric.basis);
   return <article className={available ? 'card decision-metric' : 'decision-metric decision-metric--unavailable'} data-metric={metric.key}><h3>{meta.label}</h3>
-    <p className="decision-value">{available ? <bdi dir="ltr">{formatMetric(metric.value!, metric.unit, currency)}</bdi> : 'غير متاح'}</p>
+    <p className="decision-value">{available ? <bdi dir="ltr">{formatMetric(metric.value!, metric.unit, currency)}</bdi> : 'مش متاح'}</p>
     {!available && <p className="hint">{suppressed ? reasonLabel('privacy_suppressed') : reasonLabel(metric.reason_code)}</p>}
     {smallSample(metric) && <StatusBadge>عينة صغيرة</StatusBadge>}
     {available && basis && <p className="hint">{basis}</p>}
@@ -32,9 +32,9 @@ function MetricCard({ metric, currency }: { metric: DecisionMetric; currency: De
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 function SpendCoverage({coverage:c}:{coverage?:SpendDayCoverage|null}) {
   if(!c||c.basis!=='day_coverage_assumed_complete'||!Number.isSafeInteger(c.observed_days)||!Number.isSafeInteger(c.expected_days)||c.expected_days<28||c.expected_days>31||c.observed_days<0||c.observed_days>c.expected_days||c.day_coverage_complete!==(c.observed_days===c.expected_days)||c.reason_code!==(c.day_coverage_complete?null:c.observed_days===0?'missing_source':'incomplete_period'))
-    return <p className="note decision-period" data-spend-coverage>تغطية أيام الإنفاق: غير متاحة</p>;
+    return <p className="note decision-period" data-spend-coverage>تغطية أيام الإنفاق: مش متاحة</p>;
   return <><ProgressBar label="أيام مسجلة" value={c.observed_days} max={c.expected_days} text={`${c.observed_days}/${c.expected_days}`} /><p className="chart-note">أيام مسجلة، مش دليل على دقة بيانات ميتا.</p>
-    <p className="note decision-period" data-spend-coverage>تغطية أيام الإنفاق: <bdi dir="ltr">{c.observed_days}/{c.expected_days}</bdi> · {c.day_coverage_complete?'كل الأيام مرصودة (اكتمال مفترض)':c.observed_days===0?'لا توجد أيام مرصودة':'أيام ناقصة'}</p></>;
+    <p className="note decision-period" data-spend-coverage>تغطية أيام الإنفاق: <bdi dir="ltr">{c.observed_days}/{c.expected_days}</bdi> · {c.day_coverage_complete?'كل الأيام مرصودة (اكتمال مفترض)':c.observed_days===0?'مفيش أيام مرصودة':'أيام ناقصة'}</p></>;
 }
 function CacLtvChart({ currency, metrics }: { currency: DecisionCurrency; metrics: DecisionMetric[] }) {
   const parts = (['cac_full', 'ltv_cash'] as const).map(key => ({ key, m: metrics.find(x => x.key === key) }));
@@ -45,7 +45,7 @@ function CacLtvChart({ currency, metrics }: { currency: DecisionCurrency; metric
   return <section className="decision-chart" aria-label="تكلفة الاكتساب مقابل قيمة العميل" data-chart="cac-ltv">
     <h4>تكلفة الاكتساب مقابل قيمة العميل</h4>
     {ready ? <ChartFrame id={'cac-ltv-' + currency} table={table}><CompareBars ariaLabel={'تكلفة الاكتساب مقابل قيمة العميل ' + currency} items={rows} /></ChartFrame>
-      : <div data-unavailable><p className="decision-value">غير متاح</p>{parts.filter(p => !p.m || !metricAvailable(p.m)).map(p => <p className="hint" key={p.key}>{METRICS[p.key].label}: {reason(p.m)}</p>)}</div>}
+      : <div data-unavailable><p className="decision-value">مش متاح</p>{parts.filter(p => !p.m || !metricAvailable(p.m)).map(p => <p className="hint" key={p.key}>{METRICS[p.key].label}: {reason(p.m)}</p>)}</div>}
   </section>;
 }
 function CurrencyMetrics({ currency, metrics, coverage }: { currency: DecisionCurrency; metrics: DecisionMetric[]; coverage?:SpendDayCoverage|null }) {
@@ -58,7 +58,7 @@ function CurrencyMetrics({ currency, metrics, coverage }: { currency: DecisionCu
     <SpendCoverage coverage={coverage} />
     <CacLtvChart currency={currency} metrics={normalized} />
     <section className="decision-available" aria-label="المؤشرات المتاحة"><h4>المؤشرات المتاحة</h4>{available.length ? <div className="decision-grid">{available.map(metric => <MetricCard key={metric.key} currency={currency} metric={metric} />)}</div> : <p className="hint">مفيش مؤشرات متاحة دلوقتي.</p>}</section>
-    {unavailable.length > 0 && <details className="decision-unavailable"><summary>غير متاحة الآن</summary><div className="decision-unavailable-list">{unavailable.map(metric => <MetricCard key={metric.key} currency={currency} metric={metric} />)}</div></details>}
+    {unavailable.length > 0 && <details className="decision-unavailable"><summary>مش متاحة الآن</summary><div className="decision-unavailable-list">{unavailable.map(metric => <MetricCard key={metric.key} currency={currency} metric={metric} />)}</div></details>}
   </section>;
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -82,7 +82,7 @@ export function DecisionMetrics() {
     {(resource.status === 'idle' || resource.status === 'loading') && <div className="card"><LoadingState /></div>}
     {resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {data && <>
-      <p className="decision-period hint">{formatDate(data.period.from, '') && formatDate(data.period.to, '') && <>الفترة: <bdi>{formatDate(data.period.from)}</bdi> إلى <bdi>{formatDate(data.period.to)}</bdi> (النهاية غير شاملة)</>}{formatInstant(data.as_of, undefined, '') && <>{formatDate(data.period.from, '') && formatDate(data.period.to, '') ? ' · ' : ''}آخر رصد: <bdi>{formatInstant(data.as_of)}</bdi> بتوقيت القاهرة</>}</p>
+      <p className="decision-period hint">{formatDate(data.period.from, '') && formatDate(data.period.to, '') && <>الفترة: <bdi>{formatDate(data.period.from)}</bdi> إلى <bdi>{formatDate(data.period.to)}</bdi> النهاية مش شاملة</>}{formatInstant(data.as_of, undefined, '') && <>{formatDate(data.period.from, '') && formatDate(data.period.to, '') ? ' · ' : ''}آخر رصد: <bdi>{formatInstant(data.as_of)}</bdi> بتوقيت القاهرة</>}</p>
       <p className="note">كل عملة لوحدها. مفيش إجماليات مشتركة ولا تحويل عملات. المؤشرات بتيجي من النظام حسب البيانات المتاحة. اكتمال الإنفاق مفترض من وجود بيانات لكل يوم، مش إثبات مستقل.</p>
       {data.meta_spend && <section className="card" aria-label="إنفاق ميتا المحفوظ">
         <h3>إنفاق ميتا المحفوظ</h3>
@@ -91,9 +91,9 @@ export function DecisionMetrics() {
         {data.meta_spend.observed_days > 0 && <p className="hint">{data.meta_spend.observed_days} يوم محفوظ من السحب التلقائي بالدولار.</p>}
         <p className="hint">الإنفاق يدخل في حساب تكلفة الاكتساب لما تكتمل بياناتها. قيمة العميل (LTV) تعتمد على بيانات العملاء والمدفوعات في وحي.</p>
       </section>}
-      {groups.length === 0 && !hasTrials && <div className="card"><EmptyState message="لا توجد مؤشرات للفترة المحددة." /></div>}
+      {groups.length === 0 && !hasTrials && <div className="card"><EmptyState message="مفيش مؤشرات للفترة المحددة." /></div>}
       {groups.map(({ currency, metrics }) => <CurrencyMetrics key={currency} currency={currency} metrics={metrics} coverage={data.spend_coverage?.[currency]} />)}
-      {trials && <section className="card decision-trials" aria-label="الترجمات"><h3>الترجمات</h3><p className="hint">التجارب الحاضرة</p><p className="decision-value">{hasTrials ? <bdi dir="ltr">{new Intl.NumberFormat('en-US').format(trials.value!)}</bdi> : 'غير متاح'}</p>{!hasTrials && <p className="hint">{reasonLabel(trials.reason_code)}</p>}</section>}
+      {trials && <section className="card decision-trials" aria-label="الترجمات"><h3>الترجمات</h3><p className="hint">التجارب الحاضرة</p><p className="decision-value">{hasTrials ? <bdi dir="ltr">{new Intl.NumberFormat('en-US').format(trials.value!)}</bdi> : 'مش متاح'}</p>{!hasTrials && <p className="hint">{reasonLabel(trials.reason_code)}</p>}</section>}
     </>}
   </section>;
 }

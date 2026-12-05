@@ -20,7 +20,7 @@ function RatioMetric({label,r}:{label:string;r:Ratio}){
 }
 function FunnelSummary({p}:{p:PeriodFunnel}){
   const f=p.funnel;
-  return <>{!f.available&&<p className="reports-notice" role="status">ملخص الفترة لسه بيتحسب؛ الأرقام غير متاحة مش صفر.</p>}
+  return <>{!f.available&&<p className="reports-notice" role="status">ملخص الفترة لسه بيتحسب. الأرقام مش متاحة، مش صفر.</p>}
     <div className="reports-metric-grid">
       <Metric label="أسر دخلت مرحلة تجربة محجوزة" value={f.entered.trial_booked} unit="أسرة" sample={f.stageSamples.trial_booked}/>
       <Metric label="أسر حضرت التجربة" value={f.entered.trial_attended} unit="أسرة" sample={f.stageSamples.trial_attended}/>
@@ -28,7 +28,7 @@ function FunnelSummary({p}:{p:PeriodFunnel}){
       <RatioMetric label="اتحوّلوا ÷ حضروا التجربة" r={p.perAttended}/>
       <RatioMetric label="المدفوع ÷ المحادثات الجديدة" r={p.perNewConversation}/>
     </div>
-    <p className="reports-note">نسب حركة الفترة بتاريخ الحدث، مش فوج متطابق؛ ممكن تعدي 100%. التجديد ممكن يتحسب في المدفوع.</p></>;
+    <p className="reports-note">نسب حركة الفترة بتاريخ الحدث، مش فوج متطابق. ممكن</p></>;
 }
 export function WeeklyReport({me}:{me:Me}){
   const data=useResource('weekly',s=>loadWeekly(me,s));
@@ -42,9 +42,9 @@ export function MonthlyReport({me}:{me:Me}){
   const name=(key:string)=>labels.resource.status==='ready'&&labels.resource.data.some(l=>l.key===key)?labelFor(labels.resource.data,key):key;
   return <><header className="reports-panel-heading"><h3>تقرير المالك الشهري</h3><p>شهر كامل مقارنة بالشهر اللي قبله: الفانل والساعات وأسباب التوقف.</p></header><MonthFilter month={month} onApply={setMonth} onRefresh={data.reload}/>
     <ReportResult resource={data.resource} reload={data.reload}>{r=><><Period month={r.month}/>
-      <section className="reports-subsection"><h3>الفانل — <bdi>{r.month}</bdi></h3><FunnelSummary p={r.current}/></section>
-      <section className="reports-subsection"><h3>الفانل — الشهر اللي فات <bdi>{r.previousMonth}</bdi></h3><FunnelSummary p={r.previous}/></section>
-      <section className="reports-subsection"><h3>الساعات</h3>{r.current.hours===null?<p className="reports-notice">بيانات الساعات أكبر من حد القراءة الآمن؛ غير متاحة.</p>:
+      <section className="reports-subsection"><h3>الفانل <bdi>{r.month}</bdi></h3><FunnelSummary p={r.current}/></section>
+      <section className="reports-subsection"><h3>الفانل: الشهر اللي فات <bdi>{r.previousMonth}</bdi></h3><FunnelSummary p={r.previous}/></section>
+      <section className="reports-subsection"><h3>الساعات</h3>{r.current.hours===null?<p className="reports-notice">بيانات الساعات أكبر من حد القراءة الآمن، فمش متاحة.</p>:
         <div className="reports-metric-grid">
           <Metric label="الساعات المضافة" value={r.current.hours.metrics.added_hours} unit="ساعة" tone="positive"/>
           <Metric label="الساعات الواقفة" value={r.current.hours.metrics.stopped_hours} unit="ساعة" tone="warning"/>
@@ -54,7 +54,7 @@ export function MonthlyReport({me}:{me:Me}){
           <Metric label="عدد التغييرات" value={r.current.hours.changes}/>
           <Metric label="الساعات الواقفة الشهر اللي فات" value={r.previous.hours?.metrics.stopped_hours??null} unit="ساعة"/>
         </div>}</section>
-      <section className="reports-subsection"><h3>أكتر أسباب التوقف</h3>{r.stopReasons===null?<p className="reports-notice">غير متاح.</p>:!r.stopReasons.reasons.length?<p>مفيش توقف مسجل في الشهرين.</p>:
+      <section className="reports-subsection"><h3>أكتر أسباب التوقف</h3>{r.stopReasons===null?<p className="reports-notice">مش متاح.</p>:!r.stopReasons.reasons.length?<p>مفيش توقف مسجل في الشهرين.</p>:
         <ol className="reports-reason-list">{r.stopReasons.reasons.map(a=><li key={a.key}><strong>{name(a.key)}</strong>: <NumberValue value={a.count}/> حالة · <NumberValue value={a.hours}/> ساعة (الشهر اللي فات <NumberValue value={a.previousCount}/>)</li>)}</ol>}
         {r.stopReasons&&<SampleView sample={r.stopReasons.currentSample}/>}</section></>}</ReportResult></>;
 }

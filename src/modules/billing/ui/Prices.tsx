@@ -80,6 +80,8 @@ function AddPackage({ me, busy, onSave }: { me: Me; busy: boolean; onSave: (body
 function AddPrice({ me, data, busy, onSave }: { me: Me; data: PricesData; busy: boolean; onSave: (b: { package_id: string; currency: Currency; amount: number; effective_from: string }) => void }) {
   const active = data.packages.filter((p) => p.active);
   const [pkg, setPkg] = useState(''), [currency, setCurrency] = useState<Currency>('USD'), [amount, setAmount] = useState(''), [from, setFrom] = useState(data.today);
+  // عيب QA 5 ديسمبر: التلميح البرتقالي كان بيظهر من أول ما الشاشة تفتح. بقى يظهر بعد محاولة حفظ أو بعد ما حد يلمس خانة ويسيبها.
+  const [shown, setShown] = useState(false);
   const minor = parseMinor(amount), valid = !!pkg && minor !== null && from >= data.today;
   // B8-08 (حالة 1): الزرار شغال لو المانع بيانات ناقصة، والضغط بيودّي على أول خانة ناقصة. تاريخ فات = قاعدة → معطّل.
   const formRef = useRef<HTMLFormElement | null>(null);
@@ -89,14 +91,14 @@ function AddPrice({ me, data, busy, onSave }: { me: Me; data: PricesData; busy: 
   const reason = !pkg ? 'اختار الباقة.' : minor === null ? 'اكتب مبلغ صحيح أكبر من صفر.'
     : from < data.today ? (me.user.role === 'owner' ? 'تاريخ بداية السعر لازم يكون النهارده أو بعده. لو السعر لازم ينسحب لتاريخ فات، كلّم المالك.' : 'تاريخ بداية السعر لازم يكون النهارده أو بعده. لو السعر لازم ينسحب لتاريخ فات، كلّم المالك.')
     : null;
-  return <form ref={formRef} noValidate className="billing-form billing-panel" onSubmit={(e) => { e.preventDefault(); if (!valid) { focusMissing(); return; } onSave({ package_id: pkg, currency, amount: minor!, effective_from: from }); }}>
+  return <form ref={formRef} noValidate className="billing-form billing-panel" onBlur={() => setShown(true)} onSubmit={(e) => { e.preventDefault(); if (!valid) { setShown(true); focusMissing(); return; } onSave({ package_id: pkg, currency, amount: minor!, effective_from: from }); }}>
     <fieldset><legend>سعر جديد</legend><div className="billing-fields">
       <label>الباقة<select value={pkg} required onChange={(e) => setPkg(e.target.value)}><option value="">اختار</option>{active.map((p) => <option key={p.id} value={p.id}>{packageName(p)}</option>)}</select></label>
       <label>العملة<select value={currency} onChange={(e) => setCurrency(e.target.value as Currency)}>{CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
       <label>السعر الشهري<input inputMode="decimal" dir="ltr" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" aria-invalid={amount !== '' && minor === null} /></label>
       <label>يبدأ من (القاهرة)<input type="date" min={data.today} value={from} onChange={(e) => setFrom(e.target.value)} /></label>
     </div>
-    {reason && <DisabledReason id="price-reason">{reason}</DisabledReason>}
-    <div className="billing-form-footer"><button type="submit" disabled={busy || (!!reason && !fixable)} onClick={(e) => { if (!valid) { e.preventDefault(); focusMissing(); } }} {...reasonAttrs(reason, 'price-reason')}>حفظ السعر</button></div></fieldset>
+    {shown && reason && <DisabledReason id="price-reason">{reason}</DisabledReason>}
+    <div className="billing-form-footer"><button type="submit" disabled={busy || (!!reason && !fixable)} onClick={(e) => { if (!valid) { e.preventDefault(); setShown(true); focusMissing(); } }} {...reasonAttrs(reason, 'price-reason')}>حفظ السعر</button></div></fieldset>
   </form>;
 }

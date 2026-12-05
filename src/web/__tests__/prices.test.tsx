@@ -44,6 +44,8 @@ describe('packages and prices screen', () => {
     vi.stubGlobal('fetch', fetch);
     await act(async () => root.render(<Prices me={me('admin')} />));
     const save = buttons('حفظ السعر')[0]!;
+    // عيب QA 5 ديسمبر: مفيش تلميح قبل أي محاولة — يظهر بعد الضغط بس.
+    expect(host.textContent).not.toContain('اختار الباقة.');
     expect(save.disabled).toBe(false);
     await act(async () => save.click());
     expect(fetch.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0);

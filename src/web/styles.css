@@ -491,6 +491,9 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .shell-drop button.danger { color: var(--danger); }
 .shell-drop button.danger:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
 .shell-drop[hidden] { display: none; }
+/* منسدلة المجموعة في شريط القسم: .shell-menu عليه overflow-x:auto فبيقُص أي منسدلة absolute جوّاه،
+   فالمنسدلة بتترسم fixed بموضع محسوب من الزرار (ShellBar.placeMenu). نفس مشكلة قايمة «المزيد». */
+.shell-drop.shell-drop-fixed { position: fixed; inset-inline-start: auto; inset-inline-end: auto; right: auto; bottom: auto; z-index: 60; max-width: calc(100vw - 16px); max-height: 70vh; overflow-y: auto; }
 /* ديسكتوب: دروداون لكل قسم في نفس الشريط الأخضر (قرار المنسق 5 ديسمبر) */
 .shell-menu.shell-sections { gap: .15rem; }
 .shell-menu.shell-sections > button, .shell-menu.shell-sections .shell-more > button { color: #e4f0ec; }

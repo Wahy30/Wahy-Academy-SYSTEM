@@ -19,6 +19,9 @@ export function ShellBar({ me, page, args, familyId, onNavigate, onOpenWip, onLo
   const settings = sectionSettings(me, section);
   const [user, setUser] = useState(false);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
+  // موضع المنسدلة بالبكسل (fixed): .shell-menu عليه overflow-x:auto فبيقُص أي منسدلة absolute جوّاه
+  const [menuAt, setMenuAt] = useState<{ top: number; left: number } | null>(null);
+  const placeMenu = (el: HTMLElement) => { const r = el.getBoundingClientRect(); const w = Math.min(240, Math.max(0, window.innerWidth - 16)); setMenuAt({ top: Math.round(r.bottom + 6), left: Math.round(Math.max(8, Math.min(r.left, window.innerWidth - w - 8))) }); };
   const [panel, setPanel] = useState(false);
   const bar = useRef<HTMLDivElement>(null);
   const argsKey = JSON.stringify(args);
@@ -88,8 +91,8 @@ export function ShellBar({ me, page, args, familyId, onNavigate, onOpenWip, onLo
     const active = matches(item);
     if (item.page || item.wip) return <button type="button" key={secKey(item)} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined} onClick={() => go(item)}>{item.label}</button>;
     return <div className="shell-more" key={secKey(item)}>
-      <button type="button" className={active ? 'active' : ''} aria-haspopup="menu" aria-expanded={openMenu === secKey(item)} onClick={() => setOpenMenu(o => o === secKey(item) ? null : secKey(item))}>{item.label}<span aria-hidden="true"> ▾</span></button>
-      <div className="shell-drop" role="menu" hidden={openMenu !== secKey(item)}>
+      <button type="button" className={active ? 'active' : ''} aria-haspopup="menu" aria-expanded={openMenu === secKey(item)} onClick={(e) => { placeMenu(e.currentTarget); setOpenMenu(o => o === secKey(item) ? null : secKey(item)); }}>{item.label}<span aria-hidden="true"> ▾</span></button>
+      <div className="shell-drop shell-drop-fixed" role="menu" hidden={openMenu !== secKey(item)} style={menuAt ? { top: menuAt.top, left: menuAt.left } : undefined}>
         {(item.children ?? []).map(child => <button type="button" role="menuitem" key={secKey(child)} className={matches(child) ? 'active' : ''} onClick={() => go(child)}>{child.label}</button>)}
       </div>
     </div>;
@@ -102,8 +105,8 @@ export function ShellBar({ me, page, args, familyId, onNavigate, onOpenWip, onLo
   const desktopNav = <nav className="shell-menu" ref={navRef} aria-label={'قائمة ' + section.label}>
     {shown.map(topItem)}
     {extra.length > 0 && <div className="shell-more" key={moreKey}>
-      <button type="button" className={extra.some(matches) ? 'active' : ''} aria-haspopup="menu" aria-expanded={openMenu === moreKey} onClick={() => setOpenMenu(o => o === moreKey ? null : moreKey)}>المزيد<span aria-hidden="true"> ▾</span></button>
-      <div className="shell-drop" role="menu" hidden={openMenu !== moreKey}>
+      <button type="button" className={extra.some(matches) ? 'active' : ''} aria-haspopup="menu" aria-expanded={openMenu === moreKey} onClick={(e) => { placeMenu(e.currentTarget); setOpenMenu(o => o === moreKey ? null : moreKey); }}>المزيد<span aria-hidden="true"> ▾</span></button>
+      <div className="shell-drop shell-drop-fixed" role="menu" hidden={openMenu !== moreKey} style={menuAt ? { top: menuAt.top, left: menuAt.left } : undefined}>
         {extra.map(item => (item.page || item.wip)
           ? <button type="button" role="menuitem" key={secKey(item)} className={matches(item) ? 'active' : ''} onClick={() => go(item)}>{item.label}</button>
           : <div className="shell-drop-group" key={secKey(item)} role="group" aria-label={item.label}>

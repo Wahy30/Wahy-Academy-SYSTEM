@@ -8,6 +8,9 @@ export const LABELS_STALE_MS = 60_000;
 /** قرار 5 ديسمبر (بند الأداء 1): زمن صلاحية واحد لقوايم الشاشات (SWR). شاشات الأخطاء/السياسات بتفضل على 0
  *  عشان نسخة مخزنة متغطّيش خطأ حقيقي زي 403 أو تعارض سياسة. */
 export const LIST_STALE_MS = 30_000;
+/** قرار 5 ديسمبر (الأب): الشاشات المالية (الفواتير، الأسر، الخزينة) بزمن صلاحية ثوانٍ مش دقايق — الفلوس بتتغيّر
+ *  بسرعة، ونسخة مخزّنة قديمة على شاشة مالية أخطر من نداء زيادة. الإبطال الصريح بعد أي كتابة بيفضل الأساس. */
+export const FINANCE_STALE_MS = 5_000;
 export type Resource<T> = { status: 'idle' | 'loading' } | { status: 'ready'; data: T } | { status: 'error'; message: string; code: ApiErrorCode };
 /** key must change when the request's identity or filters change. Data lives only in this mounted screen. */
 export function useResource<T>(key: string | null, load: (signal: AbortSignal) => Promise<T>, staleMs = 0): { resource: Resource<T>; reload: () => void } {

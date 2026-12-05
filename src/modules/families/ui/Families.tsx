@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { SearchInput, useDebouncedValue } from '../../../web/search';
 import type { Me } from '../../../web/api';
 import { useMutation } from '../../../web/useMutation';
-import { LABELS_STALE_MS, LIST_STALE_MS, useResource } from '../../../web/useResource';
+import { LABELS_STALE_MS, FINANCE_STALE_MS, useResource } from '../../../web/useResource';
 import { NameText, DataTable, EmptyState, ErrorState, FilterBar, LabelSelect, LoadingState, PageHeader, StatusBadge } from '../../../web/components';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { useToolbar, type ViewMode } from '../../../web/shell/ControlPanel';
@@ -18,7 +18,7 @@ function FamilyList({me,labels,onOpen,onCreate,onImport}:{me:Me;labels:FamilyLab
   // بحث الاسم والرقم بالكومبوننت المشترك: debounce واحد، والفلترة على السيرفر على كل الأسر.
   const nameSearch=useDebouncedValue(nameInput.trim()),phoneSearch=useDebouncedValue(phones?phoneInput:'');
   useEffect(()=>{setCursors([]);},[stage,nameSearch,phoneSearch]);
-  const {resource,reload}=useResource(readFamilies(me)?JSON.stringify([stage,nameSearch,phoneSearch,cursor??null]):null,s=>listFamilies(me,{stage,name:nameSearch,phone:phoneSearch,cursor},s),LIST_STALE_MS);
+  const {resource,reload}=useResource(readFamilies(me)?JSON.stringify([stage,nameSearch,phoneSearch,cursor??null]):null,s=>listFamilies(me,{stage,name:nameSearch,phone:phoneSearch,cursor},s),FINANCE_STALE_MS);
   const filtering=!!(stage||nameSearch||phoneSearch);
   // نتيجة واحدة بس هي اللي تفتح لوحدها (قرار ٤/٤) — ممنوع فتح أول نتيجة من قايمة.
   const autoOpened=useRef('');

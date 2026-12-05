@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { advanceApiSession, api, HttpError, onSessionExpired, ROLE_LABELS, type Me } from './api';
+import { setResourceScope } from './resource-cache';
 import { clearLogoutPending, hasLogoutPending, markLogoutPending } from './logout-pending';
 import { accessKey, can, canOpenPage, type Page } from './access';
 import { parseHash, toHash, type PageArgs, type RouteState } from './hash-route';
@@ -182,6 +183,8 @@ export function App() {
   const commitSession = useCallback((next: Me | null) => {
     const old = current.current;
     if (old?.user.id !== next?.user.id || (old && next && accessKey(old) !== accessKey(next))) advanceApiSession();
+    // قرار 5 ديسمبر (الأب): نطاق كاش الشاشات = المستخدم + صلاحياته. بيتغيّر مع أي تغيير صلاحيات، والكاش بيتفضى معاه.
+    setResourceScope(next ? next.user.id + '|' + accessKey(next) : '');
     if (old && old.user.id !== next?.user.id) window.history.replaceState(next ? { who: next.user.id } : null, '', '/'); // تغيير المستخدم/الخروج بيرجع للرئيسية: مفيش بيانات شاشة المستخدم السابق (الريفرش لنفس المستخدم بيحافظ على الشاشة)
     if (!next) dropAllLocalDrafts(); // M3 (الافتراضي الأأمن لحد قرار المالك): أي خروج — صريح أو انتهاء جلسة، حتى لو اتكشف عند الإقلاع — يمسح المسودات المحلية؛ المسودة فيها أسر ومبالغ ومتسيبهاش على جهاز مشترك
     current.current = next; setMe(next);

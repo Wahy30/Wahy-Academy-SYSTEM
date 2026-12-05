@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Me } from '../../../web/api';
 import { EmptyState, ErrorState, LoadingState, NumRange } from '../../../web/components';
 import { formatDate } from '../../../web/format';
-import { useResource, LIST_STALE_MS } from '../../../web/useResource';
+import { useResource, FINANCE_STALE_MS } from '../../../web/useResource';
 import { ListView, useDefaultView, type ListColumn, type SortState } from '../../../web/list/ListView';
 import { useToolbar, type Facet } from '../../../web/shell/ControlPanel';
 import { controlPanelLabels as text } from '../../../web/labels';
@@ -64,8 +64,8 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
   };
   // البحث بيمشي على السيرفر (q) — نفس مسار الفلاتر، فالعدّاد والندّافة بيتقاسوا عليه.
   const serverSearch = typed && !reference ? typed : undefined;
-  const invoicePage = useResource(status === 'draft' ? null : JSON.stringify([pageSize, cursors, revision, status, reference ?? null, serverSearch ?? null]), s => invoices(me, s, cursors.at(-1)?.id, undefined, status && status !== 'draft' && status !== 'review' ? status : undefined, reference, status === 'review' ? 'required' : undefined, serverSearch),LIST_STALE_MS);
-  const draftsRes = useResource(canRecord(me) ? JSON.stringify(['drafts', revision]) : null, s => invoiceDrafts(me, s),LIST_STALE_MS);
+  const invoicePage = useResource(status === 'draft' ? null : JSON.stringify([pageSize, cursors, revision, status, reference ?? null, serverSearch ?? null]), s => invoices(me, s, cursors.at(-1)?.id, undefined, status && status !== 'draft' && status !== 'review' ? status : undefined, reference, status === 'review' ? 'required' : undefined, serverSearch),FINANCE_STALE_MS);
+  const draftsRes = useResource(canRecord(me) ? JSON.stringify(['drafts', revision]) : null, s => invoiceDrafts(me, s),FINANCE_STALE_MS);
 
   const page = invoicePage.resource.status === 'ready' ? invoicePage.resource.data : null;
   // فلتر «مسودات» بيعرض المسودات بس — الصفوف الصادرة بتتشال، والعكس.

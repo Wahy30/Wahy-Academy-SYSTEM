@@ -37,7 +37,8 @@
   padding: .4rem .75rem;
   box-shadow: none;
 }
-.wahy-odoo-panel .wahy-odoo-search { position: relative; gap: 0; }
+/* الحقل ماينزلش تحت 240px في أي breakpoint — كان بينزل 190px فالـplaceholder يتقص لـ«…INV» */
+.wahy-odoo-panel .wahy-odoo-search { position: relative; gap: 0; min-inline-size: min(100%, 15rem); }
 .wahy-odoo-panel .wahy-odoo-search > label { flex: 1; min-inline-size: 0; margin: 0; gap: 0; font-size: 0; }
 .wahy-odoo-panel .wahy-odoo-search input[type=search] {
   width: 100%;

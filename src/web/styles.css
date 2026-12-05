@@ -144,7 +144,9 @@ dl { margin: 0; }
 .shell :focus-visible, .screen-dialog :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 
 /* ---------- الجداول (مرقمة تلقائيًا) ---------- */
-.screen-table-scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }
+/* scrollbar-gutter ثابت: صندوق فيه سكرول راسي كان بيخسر 15px من عرضه فحواف الجداول في نفس الصفحة
+   مش بتستوي (1131 مقابل 1146) — عيب جيميناي 5 ديسمبر. */
+.screen-table-scroll { overflow-x: auto; scrollbar-gutter: stable; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }
 .screen-table-scroll table { min-width: 36rem; }
 table { width: 100%; border-collapse: collapse; background: var(--surface); font-size: .9rem; }
 th, td { padding: .75rem .9rem; border-bottom: 1px solid var(--border); text-align: start; vertical-align: middle; }

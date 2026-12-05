@@ -54,9 +54,10 @@ async function page<T>(path:string,signal:AbortSignal,check:(row:T)=>boolean):Pr
   if(!p||!Array.isArray(p.rows)||p.rows.some(r=>!r||!check(r))||(p.next_cursor!==null&&!validId(p.next_cursor)))throw malformed();return p;
 }
 const facts=(r:{id:string;family_id:string;currency:Currency})=>validId(r.id)&&validId(r.family_id)&&validCurrency(r.currency);
-export async function invoices(me:Me,signal:AbortSignal,cursor?:string,family?:string,status?:InvoiceStatus){
+export async function invoices(me:Me,signal:AbortSignal,cursor?:string,family?:string,status?:InvoiceStatus,reference?:string){
   if(!readBilling(me))throw denied();
-  return page<Invoice>('/billing/invoices'+query(cursor,family,status),signal,r=>facts(r)&&(!status||r.status===status)&&optionalName(r.family_name)&&Number.isSafeInteger(r.total)&&r.total>=0&&invoiceStatuses.includes(r.status)&&typeof r.due_date==='string'&&(!family||r.family_id===family));
+  const path = '/billing/invoices' + query(cursor,family,status);
+  return page<Invoice>(reference ? path + '&reference=' + encodeURIComponent(reference) : path,signal,r=>facts(r)&&(!status||r.status===status)&&(!reference||r.reference===reference)&&optionalName(r.family_name)&&Number.isSafeInteger(r.total)&&r.total>=0&&invoiceStatuses.includes(r.status)&&typeof r.due_date==='string'&&(!family||r.family_id===family));
 }
 export type InvoiceDocument={void_reason?:string|null;returned_as_credit?:number|null;reference?:string|null;family_name_state?:string|null;invoice:{id:string;family_id:string;period_start:string;period_end:string;due_date:string;currency:Currency;subtotal:number;discount_total:number;total:number;status:InvoiceStatus};family_name:string|null;paid_amount?:number|null;credit_applied?:number|null;credit_note_reduction?:number|null;remaining?:number|null;lines:{subscription_id:string;amount:number;discount_amount:number;child_name:string|null;package_key:string|null}[]}|{draft:{status:string;invoice_id:string|null;family_id?:string;reference?:string|null}};
 /** صورة الفاتورة بتتبني من السجل المخزن على السيرفر (مش من الذاكرة)، فبتشتغل لأي فاتورة قديمة. */

@@ -1,0 +1,27 @@
+.control-panel {
+  margin-block-end: 1rem;
+  padding: .85rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+.control-panel-fields, .control-panel-footer, .control-panel-pager,
+.control-panel-favorites form, .control-panel-favorites li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .6rem;
+}
+.control-panel-fields > label { flex: 1 1 9rem; min-inline-size: 0; }
+.control-panel-fields input, .control-panel-fields select { inline-size: 100%; }
+.control-panel-footer {
+  margin-block-start: .75rem;
+  padding-block-start: .75rem;
+  border-block-start: 1px solid var(--border);
+  align-items: start;
+  justify-content: space-between;
+}
+.control-panel-favorites summary { cursor: pointer; color: var(--wahy-primary); font-weight: 700; }
+.control-panel-favorites ul { padding-inline-start: 0; }
+.control-panel-favorites li { margin-block-end: .35rem; }
+.control-panel-pager { align-items: center; color: var(--muted); font-size: .875rem; margin-inline-start: auto; }

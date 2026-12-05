@@ -20,6 +20,74 @@ describe('billing screen pilot',()=>{
   it('converts exact minor units and never negative zero',()=>{expect(parseMinor('48٫01')).toBe(4801);expect(parseMinor('0.009')).toBeNull();expect(parseMinor('90071992547409.91')).toBe(Number.MAX_SAFE_INTEGER);expect(parseMinor('90071992547409.92')).toBeNull();expect(parseMinor('-0')).toBeNull();expect(moneyText(-0,'EGP')).toBe(moneyText(0,'EGP'));expect(moneyText(4800,'USD')).toContain('USD');expect(moneyText(1.2,'USD')).toBe('غير متاح');expect(splitMatches(4800,[{invoice_id:id,amount:4800}])).toBe(true);expect(splitMatches(4800,[{invoice_id:id,amount:2400},{invoice_id:id,amount:2400}])).toBe(false);});
   it('hides the page and reads for sales and aggregate-only actors',async()=>{const fetch=vi.fn();vi.stubGlobal('fetch',fetch);expect(canOpenPage(sales,'billing')).toBe(false);expect(canOpenPage({...sales,user:{...sales.user,role:'marketing'},permissions:['billing.revenueAggregate']},'billing')).toBe(false);await act(async()=>root.render(<Billing me={sales}/>));expect(fetch).not.toHaveBeenCalled();await expect(invoices(sales,new AbortController().signal)).rejects.toMatchObject({status:403});});
   it('renders actual amounts and status, with explicit missing data',async()=>{const fetch=noDrafts(()=>response({rows:[invoice],next_cursor:null}));vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<Billing me={owner}/>));expect(host.textContent).toContain(moneyText(4800,'USD'));expect(host.textContent).toContain('مدفوعة جزئيًا');expect(host.textContent).toContain('الرصيد غير متوفر');expect(billingGaps.remaining(invoice)).toBeNull();expect(fetch.mock.calls.filter(c=>!String(c[0]).includes('/billing/invoice-drafts'))).toHaveLength(1);});
+  it('shares invoice search, filters, grouping, view and cursor state through the control panel', async () => {
+    const favoriteKey = `wahy.control-panel.billing-invoices.${owner.user.id}`;
+    const reference = 'INV/2026/00001';
+    const fetch = noDrafts(url => {
+      const params = new URL(url, 'https://example.test').searchParams;
+      return response({
+        rows: [{ ...invoice, reference }],
+        next_cursor: params.has('cursor') || params.has('reference') ? null : payment,
+      });
+    });
+    const params = () => fetch.mock.calls.filter(([url]) => url.includes('/billing/invoices'))
+      .map(([url]) => new URL(url, 'https://example.test').searchParams);
+    const setInput = (input: HTMLInputElement, value: string) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    const select = (index: number, value: string) => {
+      const field = host.querySelectorAll('select')[index]!;
+      field.value = value;
+      field.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    const button = (label: string) => [...host.querySelectorAll('button')].find(node => node.textContent === label)!;
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', fetch);
+    try {
+      await act(async () => root.render(<Billing me={owner} />));
+      await act(async () => button('التالية').click());
+      expect(params().at(-1)?.get('cursor')).toBe(payment);
+
+      await act(async () => setInput(host.querySelector('input[type=search]')!, 'inv/٢٠٢٦/٠٠٠٠١'));
+      expect(params().at(-1)?.get('cursor')).toBe(payment);
+      await act(async () => vi.advanceTimersByTimeAsync(350));
+      expect(params().at(-1)?.get('reference')).toBe(reference);
+      expect(params().at(-1)?.has('cursor')).toBe(false);
+
+      await act(async () => select(0, 'partial'));
+      expect(params().at(-1)?.get('status')).toBe('partial');
+      await act(async () => select(1, 'status'));
+      await act(async () => select(2, 'cards'));
+      expect(host.querySelector('.billing-invoice-group h4')?.textContent).toBe('مدفوعة جزئيًا');
+      expect(host.querySelector('.billing-row-card')).toBeTruthy();
+      expect(host.querySelector('.billing-desktop-rows')).toBeNull();
+
+      await act(async () => {
+        host.querySelector('details')!.open = true;
+        setInput(host.querySelector('.control-panel-favorites input')!, 'الفواتير الجزئية');
+      });
+      await act(async () => button('حفظ').click());
+      expect(localStorage.getItem(favoriteKey)).not.toContain(reference);
+      await act(async () => select(2, 'table'));
+      expect(host.querySelector('.billing-row-card')).toBeNull();
+      await act(async () => button('الفواتير الجزئية').click());
+      await act(async () => vi.advanceTimersByTimeAsync(350));
+      expect(host.querySelector('input[type=search]')).toHaveProperty('value', '');
+      expect(host.querySelector('.billing-row-card')).toBeTruthy();
+      expect(params().at(-1)?.has('reference')).toBe(false);
+
+      await act(async () => root.render(null));
+      await act(async () => root.render(<Billing me={owner} />));
+      await act(async () => button('الفواتير الجزئية').click());
+      expect(host.querySelectorAll('select')[0]).toHaveProperty('value', 'partial');
+      expect(host.querySelector('.billing-row-card')).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+      localStorage.removeItem(favoriteKey);
+    }
+  });
+
   it('invoice row carries the void / return-to-draft entry point (moved out of the image dialog)',async()=>{
     // قرار أحمد 3 Dec 2026 (رِلي المنسق 1:02 ص): النافذة للعرض بس، والإجراءين على صف الفاتورة لحد ما صفحة الفاتورة تتشال.
     const fetch=noDrafts(()=>response({rows:[invoice],next_cursor:null}));vi.stubGlobal('fetch',fetch);

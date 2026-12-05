@@ -20,11 +20,48 @@ export function Result<T>({resource,reload,children}:{resource:Resource<T>;reloa
   return <LoadingState/>;
 }
 export function Table({label,children,className,mobileCards}:{label:string;children:ReactNode;className?:string;mobileCards?:boolean}){return <div className={'billing-scroll'+(className?' '+className:'')} role="region" aria-label={label} tabIndex={0}><DataTable label={label} mobileCards={mobileCards}>{children}</DataTable></div>;}
-// CSS selects exactly one presentation; both use the same row values and actions.
-export type ResponsiveRow={id:string;familyId:string;heading:ReactNode;values:readonly ReactNode[];action?:ReactNode;noId?:boolean};
-export function ResponsiveRows({label,headingLabel,columns,actionLabel,rows}:{label:string;headingLabel:string;columns:readonly string[];actionLabel?:string;rows:readonly ResponsiveRow[]}){
-  return <><div className="billing-desktop-rows"><Table label={label}><thead><tr><th scope="col">{headingLabel}</th>{columns.map(c=><th key={c} scope="col">{c}</th>)}{actionLabel&&<th scope="col">{actionLabel}</th>}</tr></thead><tbody>{rows.map(r=><tr key={r.id}><td data-id={r.noId?undefined:r.id} data-family-id={r.noId?undefined:r.familyId}>{r.heading}</td>{columns.map((c,i)=><td key={c}>{r.values[i]}</td>)}{actionLabel&&<td>{r.action??null}</td>}</tr>)}</tbody></Table></div>
-    <div className="billing-mobile-rows" role="list" aria-label={label}>{rows.map(r=><article className="billing-row-card" role="listitem" key={r.id}><header className="billing-row-card-heading">{r.heading}</header><dl>{columns.map((c,i)=><div key={c}><dt>{c}</dt><dd>{r.values[i]}</dd></div>)}</dl>{r.action!=null&&<footer className="billing-card-actions">{r.action}</footer>}</article>)}</div></>;
+// Automatic mode uses the responsive styles. An explicit view renders only that presentation.
+export type ResponsiveRow = {
+  id: string;
+  familyId: string;
+  heading: ReactNode;
+  values: readonly ReactNode[];
+  action?: ReactNode;
+  noId?: boolean;
+};
+export function ResponsiveRows({ label, headingLabel, columns, actionLabel, rows, view }: {
+  label: string;
+  headingLabel: string;
+  columns: readonly string[];
+  actionLabel?: string;
+  rows: readonly ResponsiveRow[];
+  view?: 'table' | 'cards';
+}) {
+  return <>
+    {view !== 'cards' && <div className="billing-desktop-rows" data-view={view}>
+      <Table label={label}>
+        <thead><tr>
+          <th scope="col">{headingLabel}</th>
+          {columns.map(column => <th key={column} scope="col">{column}</th>)}
+          {actionLabel && <th scope="col">{actionLabel}</th>}
+        </tr></thead>
+        <tbody>{rows.map(row => <tr key={row.id}>
+          <td data-id={row.noId ? undefined : row.id} data-family-id={row.noId ? undefined : row.familyId}>
+            {row.heading}
+          </td>
+          {columns.map((column, index) => <td key={column}>{row.values[index]}</td>)}
+          {actionLabel && <td>{row.action ?? null}</td>}
+        </tr>)}</tbody>
+      </Table>
+    </div>}
+    {view !== 'table' && <div className="billing-mobile-rows" data-view={view} role="list" aria-label={label}>
+      {rows.map(row => <article className="billing-row-card" role="listitem" key={row.id}>
+        <header className="billing-row-card-heading">{row.heading}</header>
+        <dl>{columns.map((column, index) => <div key={column}><dt>{column}</dt><dd>{row.values[index]}</dd></div>)}</dl>
+        {row.action != null && <footer className="billing-card-actions">{row.action}</footer>}
+      </article>)}
+    </div>}
+  </>;
 }
 export function UnavailableInline(){return <span className="billing-unavailable-inline">غير متاح</span>;}
 export function Pager({count,next,onBack,onNext}:{count:number;next:string|null;onBack:()=>void;onNext:(cursor:string)=>void}){

@@ -10,7 +10,7 @@ import { useResource,type Resource } from '../../../web/useResource';
 import { useMutation } from '../../../web/useMutation';
 import { CURRENCIES,type Currency } from '../../../contracts/types';
 import { AddManualAdAccount, MetaSpend } from './MetaSpend';
-import { Money,Unavailable } from './parts';
+import { Field,Money,Unavailable } from './parts';
 import { UnsavedPrompt } from '../../../web/unsaved-prompt';
 import { parseMinor } from './money';
 import { expenseGrant,adGrant,payees,descriptions,cancelReasons,adReasons,optionLabel,validDay,parseSpendMinor,minorInput,categories,accounts,drafts,readExpense,createExpenseWriter,load,validFacts,type Loaded,type Category,type Account,type ExpenseFacts,type ExpenseView,type ExpenseAck,type Intent,type ManualSpend } from './expense-client';
@@ -39,7 +39,7 @@ export function Expenses({me}:{me:Me}){
  return <Screen key={me.user.id+accessKey(me)} me={me}/>;
 }
 function Screen({me}:{me:Me}){
- const [tab,setTab]=useState<Tab>(expenseGrant(me)?'expense':'ad'),[input,setInput]=useState(initialExpense),[ad,setAd]=useState(initialAd),[record,setRecord]=useState<(ExpenseAck&{terminal:boolean})|null>(null),[editing,setEditing]=useState(true),[cancelReason,setCancelReason]=useState(''),[review,setReview]=useState<Intent|null>(null),[adReceipt,setAdReceipt]=useState<{spend:ManualSpend;entry_id:string;label:string}|null>(null),[feedback,setFeedback]=useState<{unavailable:boolean;message:string}|null>(null),[retryChecked,setRetryChecked]=useState(false),[reconcile,setReconcile]=useState(false),[pendingTab,setPendingTab]=useState<Tab|null>(null),[base,setBase]=useState<ExpenseInput>(initialExpense);
+ const [tab,setTab]=useState<Tab>(expenseGrant(me)?'expense':'ad'),[input,setInput]=useState(initialExpense),[ad,setAd]=useState(initialAd),[record,setRecord]=useState<(ExpenseAck&{terminal:boolean})|null>(null),[editing,setEditing]=useState(true),[cancelReason,setCancelReason]=useState(''),[review,setReview]=useState<Intent|null>(null),[adReceipt,setAdReceipt]=useState<{spend:ManualSpend;entry_id:string;label:string}|null>(null),[feedback,setFeedback]=useState<{unavailable:boolean;message:string}|null>(null),[retryChecked,setRetryChecked]=useState(false),[badField,setBadField]=useState<string|null>(null),[reconcile,setReconcile]=useState(false),[pendingTab,setPendingTab]=useState<Tab|null>(null),[base,setBase]=useState<ExpenseInput>(initialExpense);
  const [write]=useState(()=>createExpenseWriter(me));
  const mutation=useMutation(),reviewRef=useRef<Intent|null>(null),uncertainRef=useRef(false);
  const catalog=useResource(tab==='expense'&&expenseGrant(me)?'expense-catalog':null,s=>load(()=>categories(me,s)));
@@ -58,7 +58,18 @@ function Screen({me}:{me:Me}){
  function switchTab(next:Tab){if(busy||reviewRef.current||next===tab)return;if(dirty){setPendingTab(next);return;}setTab(next);setFeedback(null);}
  function leaveTo(next:Tab){setPendingTab(null);setBase(initialExpense());setInput(initialExpense());setAd(initialAd());setTab(next);setFeedback(null);}
  function buildExpenseIntent():Intent|null{setFeedback(null);const n=parseMinor(input.amount);
-  if(n===null||!input.currency||!cats.some(c=>c.code===input.category)||!validDay(input.date)){setFeedback({unavailable:false,message:'راجع التصنيف والعملة والمبلغ والتاريخ. التاريخ المستقبلي مش مسموح.'});return null;}
+  // QA 5 ديسمبر (بند 82): رسالة واحدة لأربع احتمالات = المستخدم مش عارف الغلط فين. كل حقل له رسالته وعلامته.
+  const problem:[string,string]|null=
+    !cats.some(c=>c.code===input.category)?['category','اختار تصنيف المصروف من القايمة.']
+    :!input.currency?['currency','اختار العملة (جنيه أو دولار).']
+    :n===null||n<=0?['amount','المبلغ لازم يكون رقم أكبر من صفر. صحّح خانة المبلغ.']
+    :!input.date?['date','اكتب تاريخ المصروف.']
+    :!validDay(input.date)?['date','التاريخ لازم يكون يوم موجود في التقويم، ومش في المستقبل.']
+    :null;
+  if(problem){setBadField(problem[0]);setFeedback({unavailable:false,message:problem[1]});return null;}
+  setBadField(null);
+  // الفحص فوق خلص؛ السطرين دول بيثبتوا النوع لمترجم TypeScript بس.
+  if(!input.currency||n===null)return null;
   const facts:ExpenseFacts={category_code:input.category,payee_label:input.payee,description:input.description,currency:input.currency,amount:n,expense_date:input.date,receipt_ref:input.receipt?'internal_receipt':null};
   if(!validFacts(facts)||record&&(!row||row.status!=='draft'||record.terminal)){setFeedback({unavailable:false,message:'راجع بيانات المسودة وحالتها الحالية.'});return null;}
   try{return record&&row?{kind:'revise',facts,id:row.expense_id,version:row.version}:{kind:'create',facts,key:crypto.randomUUID()};}catch{setFeedback({unavailable:false,message:'معرفتش أعمل معرّف آمن للعملية.'});return null;}
@@ -115,11 +126,11 @@ function Screen({me}:{me:Me}){
    {r.status==='draft'&&!record.terminal&&!editing?<ResourceView resource={catalog.resource} reload={catalog.reload}>{list=><div className="expense-draft-actions"><div className="screen-actions"><button type="button" className="primary-action" disabled={busy||!list.some(c=>c.code===r.category_code)||!validDay(r.expense_date)} onClick={()=>start({kind:'confirm',row:r})}>مراجعة ترحيل المصروف</button><button type="button" className="billing-secondary" disabled={busy} onClick={()=>{const next=expenseInput(r);setBase(next);setInput(next);setEditing(true);setFeedback(null);}}>تعديل المسودة</button></div><div className="expense-cancel"><label>سبب إلغاء المسودة<select required value={cancelReason} onChange={e=>setCancelReason(e.target.value)}><Options items={cancelReasons}/></select></label><button type="button" className="billing-secondary" disabled={busy||!Object.hasOwn(cancelReasons,cancelReason)} onClick={()=>start({kind:'cancel',row:r,reason:cancelReason})} {...reasonAttrs(Object.hasOwn(cancelReasons,cancelReason)?null:'اختار سبب الإلغاء.','cancel-reason')}>مراجعة الإلغاء</button>{!Object.hasOwn(cancelReasons,cancelReason)&&<DisabledReason id="cancel-reason">اختار سبب الإلغاء.</DisabledReason>}</div></div>}</ResourceView>:r.status!=='draft'?<><p className="hint">السجل مينفعش يتعدل. التصحيح بيتم بعكس مستقل لو مسموح.</p><button type="button" className="billing-secondary" onClick={newExpense}>مصروف جديد</button></>:null}
    </article>}</ResourceView>}
   {editing&&editable&&<section className="billing-panel billing-form"><header className="billing-panel-heading"><h3 ref={stage==='expense-form'?heading:undefined} tabIndex={-1}>{record?'تعديل بيانات المسودة':'تسجيل مصروف جديد'}</h3><p>البيانات تبقى محلية لحد تأكيد حفظ المسودة. متكتبش بيانات شخصية.</p></header><ResourceView resource={catalog.resource} reload={catalog.reload}>{list=>list.length?<form noValidate onSubmit={prepareExpense} autoComplete="off"><fieldset disabled={busy}><legend>بيانات المصروف</legend><div className="billing-fields">
-   <label>تصنيف المصروف<select required value={input.category} onChange={e=>setInput(v=>({...v,category:e.target.value}))}><option value="">اختار</option>{list.map(c=><option value={c.code} key={c.code}>{c.number?c.number+' '+c.label:c.label}</option>)}</select></label>
+   <Field label="تصنيف المصروف" invalid={badField==='category'}><select required value={input.category} onChange={e=>setInput(v=>({...v,category:e.target.value}))}><option value="">اختار</option>{list.map(c=><option value={c.code} key={c.code}>{c.number?c.number+' '+c.label:c.label}</option>)}</select></Field>
    <label>الجهة المستفيدة<select required value={input.payee} onChange={e=>setInput(v=>({...v,payee:e.target.value}))}><Options items={payees}/></select></label>
-   <label>العملة<select required value={input.currency} onChange={e=>setInput(v=>({...v,currency:e.target.value as Currency|''}))}><option value="">اختار العملة</option>{CURRENCIES.map(c=><option key={c}>{c}</option>)}</select></label>
-   <label>المبلغ<input required inputMode="decimal" dir="ltr" value={input.amount} onChange={e=>setInput(v=>({...v,amount:e.target.value}))}/></label>
-   <label>تاريخ المصروف (القاهرة)<input required type="date" dir="ltr" max={todayInCairo()} value={input.date} onChange={e=>setInput(v=>({...v,date:e.target.value}))}/></label>
+   <Field label="العملة" invalid={badField==='currency'}><select required value={input.currency} onChange={e=>setInput(v=>({...v,currency:e.target.value as Currency|''}))}><option value="">اختار العملة</option>{CURRENCIES.map(c=><option key={c}>{c}</option>)}</select></Field>
+   <Field label="المبلغ" invalid={badField==='amount'}><input required inputMode="decimal" dir="ltr" value={input.amount} onChange={e=>setInput(v=>({...v,amount:e.target.value}))}/></Field>
+   <Field label="تاريخ المصروف (القاهرة)" invalid={badField==='date'}><input required type="date" dir="ltr" max={todayInCairo()} value={input.date} onChange={e=>setInput(v=>({...v,date:e.target.value}))}/></Field>
    <label>وصف المصروف<select required value={input.description} onChange={e=>setInput(v=>({...v,description:e.target.value}))}><Options items={descriptions}/></select></label>
    <label className="billing-check billing-full"><input type="checkbox" checked={input.receipt} onChange={e=>setInput(v=>({...v,receipt:e.target.checked}))}/>مرجع إيصال داخلي (اختياري)</label>
    </div></fieldset>{showFeedback}<div className="billing-form-footer"><Money amount={parseMinor(input.amount)} currency={input.currency}/><div className="screen-actions"><button type="submit" className="primary-action" disabled={busy}>مراجعة المصروف</button>{record&&<button type="button" className="billing-secondary" onClick={()=>{setEditing(false);setFeedback(null);}}>إلغاء التعديل المحلي</button>}</div></div></form>:<EmptyState message="مفيش تصنيفات مصروفات نشطة متاحة من النظام."/>}</ResourceView></section>}

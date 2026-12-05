@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, errorText, type Me } from '../../../../web/api';
 import { formatDate, formatInstant } from '../../../../web/format';
 import { Money, UnavailableInline, noInvoiceReference, settlementLabels } from '../parts';
-import { returnToDraft, validId, draftIssueFailure } from '../client';
+import { returnToDraft, validId, draftIssueFailure, canRecord } from '../client';
 import { CONFIRM_CONFLICTS } from './client';
 import { parseMinor } from '../money';
 import { PACKAGE_LABELS } from '../../../subscriptions/keys';
@@ -90,13 +90,15 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
           return r;
         }, 'الفاتورة اتصدرت.'), 'primary-action')}
         {isDraft && btn('cancel_draft', 'إلغاء المسودة', () => void act(() => api('POST', '/billing/invoice-drafts/' + (data as { draft: DraftDoc }).draft.id + '/cancel', { reason_code: 'correction' }), 'المسودة اتلغت.'))}
-        {!isDraft && onRecordPayment && btn('record_payment', 'تسجيل دفعة', () => onRecordPayment({ id, family_id: doc.family_id, family_name: family, currency }))}
+        {!isDraft && onRecordPayment && canRecord(me) && btn('record_payment', 'تسجيل دفعة', () => onRecordPayment({ id, family_id: doc.family_id, family_name: family, currency }))}
         {!isDraft && btn('credit_note', 'إضافة إشعار دائن', () => { setCnOpen(true); void api<{ creditable: number; reasons: string[] | null }>('GET', '/billing/invoices/' + id + '/credit').then(d => { setCnData({ creditable: d.creditable, reasons: d.reasons }); setCnReason(d.reasons?.[0] ?? ''); }).catch(() => setCnData(null)); })}
         {!isDraft && btn('return_to_draft', 'إرجاع لمسودة', () => setReturnOpen(true))}
         {!isDraft && btn('review', 'تمت المراجعة', () => void act(() => api('POST', '/billing/invoices/' + id + '/review', {}), 'اتسجلت المراجعة.'))}
         {!isDraft && btn('preview', 'معاينة الصورة', () => setPreview(true))}
         <button type="button" className="link" onClick={onClose}>إغلاق</button>
       </div>}
+    {/* قاعدة 5 ديسمبر: الفعل اللي الحساب مايقدرش يعمله يختفي مع سطر بيقول مين المسؤول (QA: المحاسب شاف زر تسجيل دفعة وضغطه فرجع 403). */}
+    {!isDraft && data && !canRecord(me) && <p className="billing-notice" role="note">تسجيل الدفعات متاح للمالك والإدارة. لو محتاج تسجيل دفعة على الفاتورة دي، كلّمهم.</p>}
     {/* QA 5 ديسمبر: بعد «تأكيد وإصدار» الصفحة بتاخد ثواني لحد ما التحميل يخلص — هيكل تحميل بدل نص «جارٍ تحميل» أو «غير متاح». */}
     {isDraft && blocked('confirm_draft') && <p className="billing-notice" role="note">{blocked('confirm_draft')}</p>}
     {!data && !error && <div className="invoice-skeleton" role="status" aria-busy="true" aria-label="جارٍ تحميل الفاتورة"><span className="invoice-skeleton-bar w40" /><span className="invoice-skeleton-bar w70" /><span className="invoice-skeleton-bar w55" /><span className="invoice-skeleton-bar w90" /><span className="invoice-skeleton-bar w65" /></div>}

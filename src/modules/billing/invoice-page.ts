@@ -63,6 +63,9 @@ function grants(ctx: Ctx) {
     moneyRead: scope('billing.read') === 'all',
     review: scope('billing.review') === 'all',
     finance: scope('billing.read') === 'all' && scope('billing.recordPayment') === 'all',
+    // قرار المنسق 5 ديسمبر (تصميم، مش فتح صلاحية): تسجيل الدفعات للمالك والإدارة بس — الخدمة بترفض أي دور تاني
+    // (service.ts record)، فالمصفوفة متسقة مع الكود والزر يختفي بدل ما يفشل بعد الضغط.
+    canRecordPayment: scope('billing.read') === 'all' && scope('billing.recordPayment') === 'all' && (ctx.auth.principal.kind !== 'user' || ctx.auth.principal.role === 'owner' || ctx.auth.principal.role === 'admin'),
     voidInvoice: scope('billing.voidInvoice') === 'all',
     ledger: scope('billing.readLedger') === 'all',
     notes: scope('billing.notes') === 'all',
@@ -173,7 +176,7 @@ export async function readInvoicePage(ctx: Ctx, id: string) {
     edit_draft: hidden,
     confirm_draft: hidden,
     cancel_draft: hidden,
-    record_payment: g.finance ? (issued && status !== 'paid' && managed ? show(true) : show(false, status === 'void' ? REASONS.void : status === 'paid' ? REASONS.settled : REASONS.notManaged)) : hidden,
+    record_payment: g.finance && g.canRecordPayment ? (issued && status !== 'paid' && managed ? show(true) : show(false, status === 'void' ? REASONS.void : status === 'paid' ? REASONS.settled : REASONS.notManaged)) : hidden,
     apply_credit: g.finance ? (issued && status !== 'paid' && managed && (balances?.max_apply ?? 0) > 0 ? show(true) : show(false, status === 'void' ? REASONS.void : status === 'paid' ? REASONS.settled : !managed ? REASONS.notManaged : REASONS.noCredit)) : hidden,
     credit_note: g.finance ? (issued && managed ? show(true) : show(false, status === 'void' ? REASONS.void : REASONS.notManaged)) : hidden,
     // DEF-2: نفس الحراسات بنفس الترتيب اللي السيرفر بيرفض بيه (firstReturnGuard)، فالسبب المعروض هو السبب اللي هيظهر فعلًا.

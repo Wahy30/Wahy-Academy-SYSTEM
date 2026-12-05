@@ -188,3 +188,26 @@ describe('expense screen, proposed endpoints only',()=>{
   fetch.mockImplementation(async()=>response(read(confirmed,{payment_status:'paid',paid_amount:4801,outstanding:0})));expect((await readExpense(me,id,2,signal())).payment_status).toBe('paid');
  });
 });
+
+// QA 5 ديسمبر (بند 82): «مراجعة المصروف» كانت بتطلع رسالة واحدة لأربع احتمالات. كل حقل بقى له رسالته وعلامته.
+describe('expense review names the wrong field', () => {
+  let host: HTMLDivElement, root: Root;
+  beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); vi.stubGlobal('crypto', { randomUUID: () => key }); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
+  afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
+  const button = (label: string) => Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b => b.textContent === label)!;
+  const field = (label: string) => Array.from(host.querySelectorAll('label')).find(l => l.firstChild?.textContent === label)?.querySelector<HTMLInputElement | HTMLSelectElement>('input,select');
+  const value = async (label: string, v: string) => { const el = field(label)!; const sel = el instanceof HTMLSelectElement, proto = sel ? HTMLSelectElement.prototype : HTMLInputElement.prototype; await act(async () => { Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, v); el.dispatchEvent(new Event(sel ? 'change' : 'input', { bubbles: true })); }); };
+  it('an empty form names the category and marks it, and a zero amount names the amount', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => response(catalog)));
+    await act(async () => root.render(<Expenses me={actor('owner')} />));
+    await act(async () => button('مراجعة المصروف').click());
+    expect(host.querySelector('[role=alert]')?.textContent).toContain('اختار تصنيف المصروف');
+    expect(field('تصنيف المصروف')!.getAttribute('aria-invalid')).toBe('true');
+    expect(field('المبلغ')!.getAttribute('aria-invalid')).toBeNull();
+    await value('تصنيف المصروف', facts.category_code); await value('الجهة المستفيدة', facts.payee_label); await value('العملة', 'USD'); await value('تاريخ المصروف (القاهرة)', day); await value('وصف المصروف', facts.description); await value('المبلغ', '0');
+    await act(async () => button('مراجعة المصروف').click());
+    expect(host.querySelector('[role=alert]')?.textContent).toContain('المبلغ لازم يكون رقم أكبر من صفر');
+    expect(field('المبلغ')!.getAttribute('aria-invalid')).toBe('true');
+    expect(field('تصنيف المصروف')!.getAttribute('aria-invalid')).toBeNull();
+  });
+});

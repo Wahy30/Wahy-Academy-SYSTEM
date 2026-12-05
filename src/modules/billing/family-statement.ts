@@ -116,6 +116,32 @@ export async function readFamilyStatement(ctx: Ctx, familyId: string): Promise<F
      ORDER BY v.created_at DESC, v.id DESC LIMIT ${LIMIT + 1}`,
   ).bind(...args).all<StatementReversal>()).results;
 
+  // عيب فلوس (5 ديسمبر): الإجماليات كانت بتتحسب من أول 200 صف معروض، فأي أسرة عدّت 200 فاتورة كان
+  // «إجمالي المفوتر» و«المتبقي» بيطلعوا أقل من الحقيقة. دلوقتي الإجماليات من استعلام SUM مستقل على كل الأسرة،
+  // والـLIMIT للعرض بس. نفس تعريفات CASH/CREDIT/ALLOCATED بالحرف — مفيش تعريف تاني للمحصّل.
+  const aggInvoices = (await ctx.db.prepare(
+    `SELECT i.currency AS currency, SUM(i.total) AS invoiced, SUM(${CASH}) AS paid, SUM(${CREDIT}) AS credited,
+       SUM(CASE WHEN i.total-(${ALLOCATED}) < 0 THEN 0 ELSE i.total-(${ALLOCATED}) END) AS remaining,
+       SUM(CASE WHEN i.total-(${ALLOCATED}) < 0 THEN (${ALLOCATED})-i.total ELSE 0 END) AS over_allocated
+     FROM invoices i
+     WHERE i.family_id IN ${FAMILY_AND_MERGED_SQL} AND i.deleted_at IS NULL AND i.status <> 'void'
+     GROUP BY i.currency`,
+  ).bind(...args).all<{ currency: Currency; invoiced: number; paid: number; credited: number; remaining: number; over_allocated: number }>()).results;
+  const aggRefunds = (await ctx.db.prepare(
+    `SELECT r.currency AS currency, SUM(r.amount) AS total FROM refunds r JOIN payments p ON p.id=r.payment_id
+     WHERE p.family_id IN ${FAMILY_AND_MERGED_SQL} AND p.deleted_at IS NULL GROUP BY r.currency`,
+  ).bind(...args).all<{ currency: Currency; total: number }>()).results;
+  const aggReversals = (await ctx.db.prepare(
+    `SELECT v.currency AS currency, SUM(v.amount) AS total FROM payment_reversals v
+     JOIN payment_reversal_receipts s ON s.id=v.id JOIN payments p ON p.id=v.payment_id
+     WHERE p.family_id IN ${FAMILY_AND_MERGED_SQL} AND p.deleted_at IS NULL GROUP BY v.currency`,
+  ).bind(...args).all<{ currency: Currency; total: number }>()).results;
+  const emptyTotal = (currency: Currency): StatementTotal => ({ currency, invoiced: 0, paid: 0, credited: 0, remaining: 0, refunds: 0, reversals: 0, over_allocated: 0 });
+  const totalsMap = new Map<Currency, StatementTotal>();
+  for (const a of aggInvoices) totalsMap.set(a.currency, { currency: a.currency, invoiced: a.invoiced, paid: a.paid, credited: a.credited, remaining: a.remaining, refunds: 0, reversals: 0, over_allocated: a.over_allocated });
+  for (const r of aggRefunds) { const t = totalsMap.get(r.currency) ?? emptyTotal(r.currency); t.refunds = r.total; totalsMap.set(r.currency, t); }
+  for (const v of aggReversals) { const t = totalsMap.get(v.currency) ?? emptyTotal(v.currency); t.reversals = v.total; totalsMap.set(v.currency, t); }
+  const totals = [...totalsMap.values()].filter((t) => t.invoiced || t.paid || t.credited || t.remaining || t.refunds || t.reversals || t.over_allocated);
   const truncated = invoices.length > LIMIT || payments.length > LIMIT || notes.length > LIMIT || refunds.length > LIMIT || reversals.length > LIMIT;
   const invoiceRows: StatementInvoice[] = invoices.slice(0, LIMIT).map((r) => ({
     ...r,
@@ -143,7 +169,7 @@ export async function readFamilyStatement(ctx: Ctx, familyId: string): Promise<F
     credit_notes: notes.slice(0, LIMIT),
     refunds: refunds.slice(0, LIMIT),
     reversals: reversals.slice(0, LIMIT),
-    totals: totalsOf(invoiceRows, refunds.slice(0, LIMIT), reversals.slice(0, LIMIT)),
+    totals,
     balances,
     truncated,
   };

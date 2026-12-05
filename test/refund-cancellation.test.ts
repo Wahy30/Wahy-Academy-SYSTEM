@@ -1,4 +1,5 @@
 // QA-I18 (رِلي المنسق 3:51:27 م، خطة متقبولة 4:14:31 م، إعادة عمل إضافية بحكم دوت رِلي 4:49:33 م): إلغاء مرتجع مسجل — قيد عكسي مش مسح، للمالك فقط، ويكتمل بإيصال بيربط المالك والقيد والاسترجاع. بيانات وهمية فقط.
+import { seedUsdEgpRate } from './support/fx';
 import { env } from 'cloudflare:test';
 import { beforeAll,expect,it } from 'vitest';
 import type { Principal } from '../src/contracts/api';
@@ -42,7 +43,7 @@ async function disable(source_type:string){
   const s=await stmt('SELECT active,updated_at FROM financial_source_types WHERE code=?1',source_type).first<{active:number;updated_at:string}>();if(!s)throw Error('missing source');
   if(s.active)await setFinancialSourceActive(ctx(owner),{source_type,active:false,expected_updated_at:s.updated_at});
 }
-beforeAll(resetFamilies,120000);
+beforeAll(async()=>{await resetFamilies();await seedUsdEgpRate(env.DB);},120000);
 async function setup(){
   for(const s of ['invoice','payment','payment_reversal','refund','journal_reversal','credit_note','credit_application'])await enable(s);
   if(!(await stmt('SELECT 1 FROM settings WHERE key=?1 AND deleted_at IS NULL',REFUND_ENABLE_KEY).first()))await run('INSERT INTO settings(id,key,value_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?4)',ulid(),REFUND_ENABLE_KEY,'true',at);

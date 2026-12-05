@@ -1,4 +1,5 @@
 // دوت round62 بند 1 (رِلي المنسق 4:34:10 م): حجز المرتجع على مستوى تخصيص الفاتورة — الموافقات المعلقة بتتحسب من الغطاء، والإلغاء بيفرّجه. بيانات وهمية فقط.
+import { seedUsdEgpRate } from './support/fx';
 import { env } from 'cloudflare:test';
 import { beforeAll,expect,it } from 'vitest';
 import type { Principal } from '../src/contracts/api';
@@ -20,7 +21,7 @@ const stmt=(sql:string,...args:unknown[])=>env.DB.prepare(sql).bind(...args);
 const run=(sql:string,...args:unknown[])=>stmt(sql,...args).run();
 const key=()=>crypto.randomUUID();
 let phone=310;
-beforeAll(resetFamilies,120000);
+beforeAll(async()=>{await resetFamilies();await seedUsdEgpRate(env.DB);},120000);
 async function enable(source_type:string){
   const s=await stmt('SELECT active,updated_at FROM financial_source_types WHERE code=?1',source_type).first<{active:number;updated_at:string}>();if(!s)throw Error('missing source');
   if(!s.active)await setFinancialSourceActive(ctx(owner),{source_type,active:true,expected_updated_at:s.updated_at});

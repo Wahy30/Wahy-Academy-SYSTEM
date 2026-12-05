@@ -1,4 +1,5 @@
 // بند 2 من round62 (رِلي المنسق 4:47:39 م) بعد تصحيح دوت على 90d5c7b (رِلي 5:15:47 م): مفتاح الاعتماد يتولّد مرة واحدة عند فتح نموذج المرتجع (مش من المحتوى) — إعادة الإرسال بعد timeout بترجع نفس الاعتماد، وفتحة جديدة بنفس البيانات بتاخد مفتاح جديد واعتماد جديد مسموح. بيانات وهمية فقط.
+import { seedUsdEgpRate } from './support/fx';
 import { env } from 'cloudflare:test';
 import { beforeAll,expect,it } from 'vitest';
 import type { Principal } from '../src/contracts/api';
@@ -18,7 +19,7 @@ function ctx(p:Principal=owner):Ctx{
 }
 const stmt=(sql:string,...args:unknown[])=>env.DB.prepare(sql).bind(...args);
 const run=(sql:string,...args:unknown[])=>stmt(sql,...args).run();
-beforeAll(resetFamilies,120000);
+beforeAll(async()=>{await resetFamilies();await seedUsdEgpRate(env.DB);},120000);
 async function setup(){
   for(const s of ['invoice','payment','payment_reversal','refund','journal_reversal']){
     const r=await stmt('SELECT active,updated_at FROM financial_source_types WHERE code=?1',s).first<{active:number;updated_at:string}>();if(!r)throw Error('missing source');

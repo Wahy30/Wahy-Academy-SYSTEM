@@ -4,18 +4,18 @@ export { CAIRO_TZ };
 export const todayInCairo = (now = new Date()) => cairoToday(now);
 const isInstant = (value: string): boolean => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/.test(value) && Number.isFinite(Date.parse(value));
 /** fallback: ما يتعرض لما القيمة مش موجودة فعلًا (الافتراضي «غير متاح»)؛ قيمة موجودة ما بتتبدلش أبدًا. */
-export function formatInstant(value: string | null | undefined, tz = CAIRO_TZ, fallback = 'غير متاح'): string {
+export function formatInstant(value: string | null | undefined, tz = CAIRO_TZ, fallback = 'مش متاح'): string {
   if (!value || !isInstant(value)) return fallback;
   try { return new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: tz, dateStyle: 'long', timeStyle: 'short' }).format(new Date(value)); }
   catch { return fallback; }
 }
 /** نسخة مضغوطة للجداول: يوم وشهر + ساعة، في سطر واحد (طلب الأب 4 Dec: صف الأسر تحت 90px). */
-export function formatInstantShort(value: string | null | undefined, tz = CAIRO_TZ, fallback = 'غير متاح'): string {
+export function formatInstantShort(value: string | null | undefined, tz = CAIRO_TZ, fallback = 'مش متاح'): string {
   if (!value || !isInstant(value)) return fallback;
   try { return new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: tz, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(value)); }
   catch { return fallback; }
 }
-export function formatDate(value: string | null | undefined, fallback = 'غير متاح'): string {
+export function formatDate(value: string | null | undefined, fallback = 'مش متاح'): string {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return fallback;
   const date = new Date(value + 'T00:00:00.000Z');
   if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) return fallback;
@@ -54,7 +54,7 @@ export function clock12Text(hhmm: string): string {
 }
 
 /** شهر محاسبي «YYYY-MM» بيتعرض بالاسم — تحليل نصي مثبت على UTC، مفيش تحويل لحظة (مقترح دوت لسجل التغييرات). */
-export function periodMonthText(period: string, fallback = 'غير متاح'): string {
+export function periodMonthText(period: string, fallback = 'مش متاح'): string {
   if (!/^\d{4}-\d{2}$/.test(period)) return fallback;
   const d = new Date(period + '-01T00:00:00.000Z');
   if (!Number.isFinite(d.getTime())) return fallback;

@@ -105,7 +105,7 @@ describe('expense screen, proposed endpoints only',()=>{
     expect.objectContaining({method: 'GET'}));
   const report = host.querySelector('[aria-label="تقرير صرف Meta"]')!;
   expect(report.textContent).toContain(moneyText(1244,'USD'));
-  expect(report.textContent).toContain('غير متاح');
+  expect(report.textContent).toContain('مش متاح');
   expect(report.textContent).toContain('تقديري');
   expect(report.textContent).toContain('فالتقرير لحد اليوم ده');
  });

@@ -52,7 +52,7 @@ export function Chatter({ me, entityType, entityId, extra, title = 'سجل ال�
   // لأنها بتوصف نفس الحدث اللي سجل المراجعة بيوصفه (وإلا كل تغيير كان بيظهر مرتين).
   const hasExtra = !!extra?.length;
   const timeline = [
-    ...(rows ?? []).filter(r => !(hasExtra && r.kind === 'system')).map(r => ({ key: r.kind + r.id, at: r.created_at, kind: r.kind, text: r.body, author: r.author_name ?? (r.kind === 'system' ? 'النظام' : 'مستخدم غير معروف') })),
+    ...(rows ?? []).filter(r => !(hasExtra && r.kind === 'system')).map(r => ({ key: r.kind + r.id, at: r.created_at, kind: r.kind, text: r.body, author: r.author_name ?? (r.kind === 'system' ? 'النظام' : 'مستخدم مش معروف') })),
     ...(extra ?? []).map(x => ({ key: 'x' + x.id, at: x.at, kind: (x.note ? 'note' : 'event') as 'note' | 'event', text: x.text, author: null })),
   ].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
 
@@ -77,7 +77,7 @@ export function Chatter({ me, entityType, entityId, extra, title = 'سجل ال�
       : rows === null ? <p className="hint" role="status">جارٍ تحميل السجل…</p>
         : timeline.length === 0 ? <p className="hint">{emptyHint}</p>
           : <ol className="chatter-list">{timeline.map(item => <li key={item.key} className={'chatter-item chatter-' + item.kind}>
-              <time dateTime={item.at}>{formatInstant(item.at, undefined, 'غير متاح')}</time>
+              <time dateTime={item.at}>{formatInstant(item.at, undefined, 'مش متاح')}</time>
               {KIND_LABEL[item.kind as ChatterRow['kind']] && <span className="chatter-kind">{KIND_LABEL[item.kind as ChatterRow['kind']]}</span>}
               <span className="chatter-body">{item.author ? <><b>{item.author}</b> — </> : null}{item.text}</span>
             </li>)}</ol>}

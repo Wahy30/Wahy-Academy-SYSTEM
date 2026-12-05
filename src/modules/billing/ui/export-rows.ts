@@ -18,6 +18,6 @@ export function nameStateLabel(state?: string | null): string {
     case 'erased': return 'اسم ممسوح (أسرة محذوفة)';
     case 'unnamed': return 'بدون اسم';
     case 'restricted': return 'محجوب';
-    default: return 'غير معروف';
+    default: return 'مش معروف';
   }
 }

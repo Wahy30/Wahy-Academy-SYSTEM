@@ -27,7 +27,7 @@ function ReleasedForm({me,subscription:s,labels,locked,onSubmit,onCancel}:{me:Me
   if(!allowed)return <><ErrorState message="صلاحية قراءة المدرسين مش متاحة."/><button type="button" disabled={locked} onClick={onCancel}>رجوع</button></>;
   return <form noValidate className="subscription-lifecycle-form" onSubmit={e=>{e.preventDefault();if(locked||!allowed||cap.resource.status!=='ready'||!teacher||!lifecycleRequest(s,action,canOverrideCapacity(me),teacher))return;onSubmit(action,teacher);}}>
     <p className="hint">المكان اتحرر. إعادة الحجز هتنشئ اشتراك جديد مرتبط بالقديم بنفس الباقة، بعد فحص النظام للمواعيد والسعة.</p>
-    <p>الباقة: {s.package?labelFor(labels.packages,s.package.key):'غير متاح'}</p>
+    <p>الباقة: {s.package?labelFor(labels.packages,s.package.key):'مش متاح'}</p>
     {teachers.resource.status==='error'?<ErrorState message={teachers.resource.message} retry={teachers.reload}/>:teachers.resource.status!=='ready'?<LoadingState/>:<label>المدرس<select value={teacherId} disabled={locked} onChange={e=>{setTeacher(e.target.value);setReason('');}}><option value="">اختار المدرس</option>{teachers.resource.data.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>}
     <ScheduleEditor slots={slots} count={s.package?.lessons_per_week??0} tz={tz} disabled={locked} onChange={setSlots} onZone={setTz}/>
     {cap.resource.status==='ready'?<CapacityWarning capacity={cap.resource.data}/>:cap.resource.status==='error'?<ErrorState message={cap.resource.message} retry={cap.reload}/>:teacher?<LoadingState/>:null}

@@ -22,7 +22,7 @@ export const canReadPayroll=(me:Me)=>['owner','admin'].includes(me.user.role)&&p
 export const canManagePayroll=(me:Me)=>canOpenPage(me,'payroll');
 export const canReadOwnPayroll=(me:Me)=>me.user.role==='teacher'&&permissionScope(me,'payroll.read')==='own';
 const denied=()=>new HttpError(403,'forbidden'),bad=()=>new HttpError(500,'internal'),invalid=()=>new HttpError(400,'validation'),conflict=()=>new HttpError(409,'conflict');
-export class NoLinkedTeacher extends Error { constructor(){super('لا يوجد ملف مدرس نشط مرتبط بحسابك');} }
+export class NoLinkedTeacher extends Error { constructor(){super('مفيش ملف مدرس نشط مرتبط بحسابك');} }
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const code=(v:unknown):v is string=>typeof v==='string'&&/^[a-z0-9_]{1,64}$/.test(v);
 const version=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>0;

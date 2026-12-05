@@ -12,7 +12,7 @@ export const payees={software_provider:'مزود برامج',advertising_platfor
 export const descriptions={software_subscription:'اشتراك برنامج',hosting_service:'استضافة',advertising_cost:'تكلفة إعلان',content_production:'إنتاج محتوى',design_service:'خدمة تصميم',training_cost:'تدريب',communication_cost:'اتصالات',transaction_fees:'رسوم معاملات',tax_payment:'ضريبة',equipment_purchase:'شراء معدات',operational_service:'خدمة تشغيل',charitable_expense:'مصروف خيري'};
 export const cancelReasons={correction:'تصحيح',duplicate:'تكرار',expense_cancelled:'إلغاء المصروف',retired_category:'تصنيف مش نشط'};
 export const adReasons={correction:'تصحيح',recording_error:'خطأ في التسجيل',platform_credit:'رصيد من المنصة'};
-export const optionLabel=(options:Record<string,string>,key:string)=>Object.hasOwn(options,key)?options[key]!: 'غير متاح';
+export const optionLabel=(options:Record<string,string>,key:string)=>Object.hasOwn(options,key)?options[key]!: 'مش متاح';
 const has=(options:object,key:unknown):key is string=>typeof key==='string'&&Object.hasOwn(options,key);
 const code=(v:unknown):v is string=>typeof v==='string'&&/^[a-z0-9_]{1,64}$/.test(v);
 const label=(v:unknown):v is string=>typeof v==='string'&&v.trim()===v&&v.length>0&&v.length<=120&&!/[\x00-\x1f\x7f]/.test(v);

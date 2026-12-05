@@ -136,7 +136,7 @@ describe('billing screen pilot',()=>{
     await act(async()=>issuedLink!.click());
     expect(window.location.hash).toBe('#/billing/'+id);
   });
-  it('sales form never calls invoice or payment lists',async()=>{const fetch=vi.fn();vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<PaymentForm me={sales} mode="request" fixedFamily={{id:family,parent_name:'أسرة تجريبية'}}/>));expect(host.textContent).toContain('اختيار الفواتير للمبيعات لسه غير متاح');expect(host.textContent).toContain('وسيلة الدفع');expect(fetch).not.toHaveBeenCalled();await expect(requests(sales,new AbortController().signal)).rejects.toMatchObject({status:403});});
+  it('sales form never calls invoice or payment lists',async()=>{const fetch=vi.fn();vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<PaymentForm me={sales} mode="request" fixedFamily={{id:family,parent_name:'أسرة تجريبية'}}/>));expect(host.textContent).toContain('اختيار الفواتير للمبيعات لسه مش متاح');expect(host.textContent).toContain('وسيلة الدفع');expect(fetch).not.toHaveBeenCalled();await expect(requests(sales,new AbortController().signal)).rejects.toMatchObject({status:403});});
 
   // شريط التحكم على شاشة الفواتير: بحث برقم الفاتورة، فلاتر سريعة بدل كروت العدادات، تجميع حقيقي، وندّافة 1-80 / الإجمالي.
   it('invoices control panel: reference search, quick filters, real grouping, pager with the total',async()=>{

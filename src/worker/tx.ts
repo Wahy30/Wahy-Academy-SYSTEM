@@ -206,7 +206,7 @@ export class TxImpl implements Tx {
     const staff = "SELECT 1 FROM users WHERE id=?1 AND active=1 AND deleted_at IS NULL AND role IN ('owner','admin')";
     if (!await db.prepare(staff).bind(userId).first()) throw new ApiError('forbidden', 'للإدارة والمالك فقط');
     const row = await db.prepare('SELECT status, attempts, locked_until, updated_at, failure_kind, json_valid(payload_json) AS valid_payload FROM events WHERE id=?1').bind(id).first<{status:string; attempts:number; locked_until:string|null; updated_at:string; failure_kind:string|null; valid_payload:number}>();
-    if (!row) throw new ApiError('not_found', 'الحدث غير متاح');
+    if (!row) throw new ApiError('not_found', 'الحدث مش متاح');
     if (row.status !== 'failed' || row.attempts < MAX_EVENT_ATTEMPTS) throw new ApiError('conflict', 'الحدث مش فشل نهائي');
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     const now = this.nowIso();

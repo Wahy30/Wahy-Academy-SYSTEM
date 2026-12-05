@@ -35,7 +35,7 @@ describe('الأدوار الستة وشاشة المستخدمين (المال�
     // المالك والإدارة الجداد ← لازم يفعلوا 2FA · الباقي يدخل على طول
     for (const role of ROLES) {
       const r = await send('POST', '/auth/login', { body: { username: `fake.${role}`, password: PW }, ip: `10.0.0.${ROLES.indexOf(role) + 1}` });
-      expect(r.json.next).toBe(role === 'owner' || role === 'admin' ? 'enroll' : 'done');
+      expect(r.json.next).toBe(role === 'owner' || role === 'admin' || role === 'accountant' ? 'enroll' : 'done');
     }
   });
 

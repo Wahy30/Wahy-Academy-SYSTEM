@@ -1,4 +1,5 @@
 // Cash refund of the family credit left by a reversed payment (voided paid invoice). Fictional data only.
+import { seedUsdEgpRate } from './support/fx';
 import { env } from 'cloudflare:test';
 import { expect,it } from 'vitest';
 import type { Principal } from '../src/contracts/api';
@@ -56,7 +57,7 @@ async function paid(f:Fixture,i:string){
 }
 
 it('credit left by a reversed payment can be refunded in cash: debit family credit, credit cash, balance drops, over-refund and same-user are rejected',async()=>{
-  await resetFamilies();
+  await resetFamilies();await seedUsdEgpRate(env.DB);
   for(const s of ['invoice','payment','payment_reversal','refund','journal_reversal'])await enable(s);
   await run('INSERT INTO settings(id,key,value_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?4)',ulid(),REFUND_ENABLE_KEY,'true',at);
   const f=await fixture(),i=await invoice(f),p=await paid(f,i);

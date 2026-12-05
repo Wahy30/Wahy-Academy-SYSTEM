@@ -1,5 +1,6 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Real D1 and existing owning-module services, fictional financial facts only.
+import { seedUsdEgpRate } from './support/fx';
 import { it } from 'vitest';
 import type { Currency } from '../src/contracts/types';
 import { cohortFacts } from '../src/modules/reports/cohort-facts';
@@ -27,7 +28,7 @@ async function touch(f:string,account:'usd'|'egp',clicked:string,kind:'first'|'s
 }
 const fact=(month:string,currency:Currency,families:number,net_cash_minor:number,revenue_minor:number|null,mature:boolean,paid_families_attributed:number)=>({month,currency,families,net_cash_minor,revenue_minor,mature,paid_families_attributed});
 it('Cairo first-receipt cohorts retain refunded members, signed posted facts, root dedupe and native currencies',async()=>{
-  await resetFamilies();await active('invoice','payment','refund','credit_note');await refundGate();
+  await resetFamilies();await seedUsdEgpRate(env.DB);await active('invoice','payment','refund','credit_note');await refundGate();
   const a=await family('+12025550180'),b=await family('+12025550181'),c=await family('+12025550182'),d=await family('+12025550183');
   const ai=await legacy(a,'USD',10000),bi=await legacy(b,'USD',30000),ci=await legacy(c,'USD',10000),di=await legacy(d,'USD',50000);
   const eg=await legacy(b,'EGP',2000,'2026-02-01','2026-03-01');

@@ -177,7 +177,8 @@ it('R3-10 seeded 50-operation ledger sequence preserves monetary invariants afte
       const x=await stmt("SELECT id FROM credit_ledger WHERE source_type='credit_note' AND source_id=?1 AND origin_id IS NULL",noteId).first<{id:string}>();if(!x)throw Error('missing confirmed credit origin');lot=x.id;});
     add('apply note credit',async()=>{await spend(lot,1,applied);lane.credit-=applied;lane.outstanding[1]=lane.outstanding[1]!-applied;});
     add('approve linked refund',async()=>{refundKey=uuid();approvalId=(await createRefundApproval(approveClock(),{payment_id:paidId,amount:refund,currency:cur,reason_code:'service_cancelled',allocations:[{allocation_id:allocationId,amount:refund}],idempotency_key:refundKey,requester_user_id:'u_admin',credit_lot_id:lot})).approval_id;});
-    deny('approver cannot execute own refund','conflict','refund approval unavailable',()=>recordRefund(approveClock(),{approval_id:approvalId,idempotency_key:refundKey}));
+    // الرسالة بقت عربية وفيها اسم المنفّذ المطلوب (تفصيل رسائل المرتجع، 5 ديسمبر) — بنقفل السبب مش النص.
+    add('approver cannot execute own refund',async()=>{let reason='';try{await recordRefund(approveClock(),{approval_id:approvalId,idempotency_key:refundKey});}catch(e){reason=(e as {reasonCode?:string}).reasonCode??'';}if(reason!=='refund_approval_unavailable')throw Error('approver executed own refund or wrong reason: '+reason);});
     add('execute linked refund',async()=>{await recordRefund(clock(),{approval_id:approvalId,idempotency_key:refundKey});lane.credit-=refund;});
     add('partial cash after credit',async()=>{await payOne(1,part);lane.outstanding[1]=lane.outstanding[1]!-part;});
     deny('overpay by one minor unit','conflict','invoice cannot accept allocation',()=>payOne(1,lane.outstanding[1]!+1));

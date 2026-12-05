@@ -31,6 +31,8 @@ export const def: ModuleDef = {
     { method: 'POST', path: '/imports/:importId/complete', handler: 'completeImport', permission: 'imports.manage' },
     { method: 'GET', path: '/imports/:importId/report', handler: 'importReport', permission: 'imports.manage' },
     { method: 'GET', path: '/health', handler: 'health', permission: PUBLIC },
+    // فحص خارجي للـcron والجوبز: عام، قراءة بس، ومن غير أسماء hooks أو نصوص أخطاء.
+    { method: 'GET', path: '/system/jobs-status', handler: 'jobsStatus', permission: PUBLIC },
     { method: 'POST', path: '/system/health-check', handler: 'healthCheck', permission: 'system.health' },
     // QA-I38: تفريغ يدوي لطابور الـ jobs على staging لما الـ cron الخمس دقايق مقفول — staging بس ومالك بس (الفحص جوه الـ handler).
     { method: 'POST', path: '/system/jobs/run-once', handler: 'jobsRunOnce', permission: 'system.health' },

@@ -12,6 +12,7 @@ import { listConfig, setConfig } from './config-api';
 import { ROLE_GRANTS } from '../../contracts/permissions';
 import { TxImpl } from '../../worker/tx';
 import { countDeadEvents, listDeadEvents } from './dead-events';
+import { readCronHealth, readJobHealthCounts } from './health-queries';
 
 /** GET /api/health — عام، قراءة بس (مبيكتبش في D1). */
 export const health: RouteHandler = async (c) => {
@@ -23,6 +24,33 @@ export const health: RouteHandler = async (c) => {
   const build = /^[0-9a-f]{7,40}$/.test(c.env.BUILD_SHA ?? '') ? c.env.BUILD_SHA : 'unknown';
   // QA 4 Dec 2026: الـQA بتستخدم env كدليل إن البناء staging مش production، فبقى ظاهر لكل نداء (اسم البيئة مش سر).
   return c.json({ ok, env: c.env.APP_ENV, build });
+};
+
+/** GET /api/system/jobs-status — عام، قراءة بس: هل الـcron (ومعه مولّد الحصص اليومي) والجوبز شغالين؟
+ *  من غير أسماء hooks ولا نصوص أخطاء ولا payload (الراوت عام). بيرجّع 200 دايمًا مع ok:false لما فيه مشكلة،
+ *  عشان الفحص الخارجي يتعرف على المشكلة من غير تفاصيل داخلية. العتبات المعتمدة: every5m > 30 دقيقة، daily > 26 ساعة. */
+const EVERY5M_STALE_SECONDS = 1800, DAILY_STALE_SECONDS = 93600;
+export const jobsStatus: RouteHandler = async (c) => {
+  const now = new Date();
+  const [cron, jobs] = await Promise.all([readCronHealth(c.env.DB, now), readJobHealthCounts(c.env.DB)]);
+  const signal = (h: typeof cron.every5m, staleAfter: number) => {
+    const never = h.at === null;
+    return {
+      last_run_at: h.at, age_seconds: h.age_seconds, last_success_at: h.last_success_at,
+      result: never ? 'unknown' : (h.result === 'success' || h.result === 'failed' ? h.result : 'unknown'),
+      failed_hooks_count: h.failed_hooks.length,
+      stale: !never && (h.age_seconds ?? 0) > staleAfter,
+    };
+  };
+  const every5m = signal(cron.every5m, EVERY5M_STALE_SECONDS), daily = signal(cron.daily, DAILY_STALE_SECONDS);
+  const problems: string[] = [];
+  if (every5m.last_run_at === null || daily.last_run_at === null) problems.push('cron_never_ran');
+  if (every5m.stale) problems.push('every5m_stale');
+  if (daily.stale) problems.push('daily_stale');
+  if (every5m.result === 'failed' || daily.result === 'failed') problems.push('cron_failed');
+  if (jobs.failed_count > 0) problems.push('jobs_failed');
+  const build = /^[0-9a-f]{7,40}$/.test(c.env.BUILD_SHA ?? '') ? c.env.BUILD_SHA : 'unknown';
+  return c.json({ ok: problems.length === 0, env: c.env.APP_ENV, build, checked_at: now.toISOString(), cron: { every5m, daily }, jobs: { queued_count: jobs.queued_count, running_count: jobs.running_count, failed_count: jobs.failed_count }, problems });
 };
 
 /** POST /api/system/health-check — system.health: audited D1 probe for authorized principals. */

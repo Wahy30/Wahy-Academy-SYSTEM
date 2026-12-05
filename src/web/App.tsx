@@ -9,8 +9,7 @@ import { pageLabel } from './Navigation';
 import { ShellBar } from './shell/ShellBar';
 import { PanelHost } from './shell/ControlPanel';
 import AppLauncher, { DEFAULT_SECTIONS, type LauncherSection } from './AppLauncher';
-import { SECTIONS, visibleItems, wipOwner, type SectionKey } from './shell/sections';
-import { WipScreen } from './shell/WipScreen';
+import { SECTIONS, visibleItems, type SectionKey } from './shell/sections';
 import { rememberPage, resolveSectionTarget } from './shell/last-page';
 // الرئيسية (App Launcher): ست أيقونات بترتيب أحمد من DEFAULT_SECTIONS، مفلترة بالصلاحية، والداشبورد آخر واحدة.
 // اختيار قسم بيفتح آخر صفحة صالحة للمستخدم فيه (بند 4 من مواصفة 5 ديسمبر)، مش صفحة ثابتة.
@@ -112,7 +111,6 @@ function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor,
     case 'settings': return <Settings canEdit={can(me, 'settings.manage')} canManageMeta={me.user.role==='owner'&&can(me,'settings.manage')} canImportOldChats={me.user.role==='owner'&&can(me,'imports.oldChats.manage')&&can(me,'settings.manage')} onOpenFamily={openFamily} onOpenUsers={canOpenPage(me, 'users') ? () => navigate('users') : undefined} onOpenPermissions={canOpenPage(me, 'permissions') ? () => navigate('permissions') : undefined} me={me} />;
     case 'account': return <Account me={me} onChanged={refresh} />;
     case 'imports': return <Imports userId={me.user.id} />;
-    case 'wip': return <WipScreen label={wipOwner(familyId)?.item.label ?? pageLabel('wip')} />;
   }
 }
 function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; logout: () => void }) {
@@ -121,7 +119,6 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
   // بند 3 (مواصفة 5 ديسمبر): الهاش مصدر الحقيقة — رابط مش معروف ← الانشر برسالة واضحة، مش رجوع صامت.
   const [unknownLink, setUnknownLink] = useState(false);
   const guarded = (r: RouteState | null): RouteState => {
-    if (r && r.page === 'wip' && !wipOwner(r.familyId)) r = null; // بند «قيد التنفيذ» اتشال أو اتسمّى ← زي الرابط المجهول
     if (r) return r;
     const raw = window.location.hash.replace(/^#\/?/, '');
     if (raw) setUnknownLink(true); // هاش مش فاضي ولا معروف
@@ -145,7 +142,6 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
   // كشف حساب الأسرة شاشة مستقلة (طلب أحمد 5 ديسمبر): رابط من القسم على البطاقة + لينك مباشر.
   const openStatement = (id: string) => { if (canOpenPage(me, 'billingStatement')) push({ page: 'billingStatement', familyId: id, args: {} }); };
   const openDraftEditor = (id: string, draftId?: string) => { if (canOpenPage(me, 'issueInvoice')) push({ page: 'issueInvoice', familyId: id, args: draftId ? { draft: draftId } : {} }); }; // «تعديل المسودة» من قائمة الفواتير (طلب أحمد 2:20 ص) — بمُعرّف المسودة نفسه (Gemini 121)
-  const openWip = (slug: string) => push({ page: 'wip', familyId: slug, args: {} }); // بند «قيد التنفيذ»: #/wip/<slug>
   useEffect(() => { // Back/Forward ولينك اتلزق في نفس التاب: المتصفح بيغير الهاش والشل بيتبعه — مفيش خروج ولا شاشة دخول في النص
     const follow = () => setRoute(guarded(parseHash(window.location.hash)));
     const onPop = () => {
@@ -168,11 +164,11 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
   const go = (next: Page, nextArgs?: PageArgs) => { navigate(next, nextArgs); window.scrollTo?.({ top: 0 }); };
   // صفحة الأقسام: الشل بيبقى .launcher-shell والمحتوى .launcher-outlet (ستايل أحمد)
   return <div className={page === 'launcher' ? 'shell app-shell launcher-shell' : 'shell app-shell'}>
-    <ShellBar me={me} page={page} args={args} familyId={familyId} onNavigate={go} onOpenWip={openWip} onLogout={logout} />
+    <ShellBar me={me} page={page} args={args} familyId={familyId} onNavigate={go} onLogout={logout} />
     <div className={page === 'launcher' ? 'content launcher-outlet' : 'content'}>
       {page === 'launcher' && unknownLink && <p role="alert" className="shell-route-notice">الرابط اللي اتفتح مش معروف. اتنقلت لصفحة الأقسام — اختار القسم من تحت.</p>}
       <PanelHost page={page} args={args} familyId={familyId} onNavigate={go} me={me}>
-        <main>{(page === 'wip' ? !!wipOwner(familyId) && canOpenPage(me, wipOwner(familyId)!.section.home) : canOpenPage(me, page)) ? <Suspense fallback={<p role="status">جاري التحميل…</p>}><PageContent key={accessKey(me) + ':' + page + ':' + (familyId ?? '') + ':' + JSON.stringify(args)} page={page} args={args} me={me} refresh={refresh} familyId={familyId} openFamily={openFamily} openDraftEditor={openDraftEditor} openInvoice={openInvoice} openStatement={openStatement} navigate={go} /></Suspense> : <p role="alert">الصفحة مش متاحة لحسابك. لو محتاجها كلّم المالك أو المحاسب المسؤول.</p>}</main>
+        <main>{canOpenPage(me, page) ? <Suspense fallback={<p role="status">جاري التحميل…</p>}><PageContent key={accessKey(me) + ':' + page + ':' + (familyId ?? '') + ':' + JSON.stringify(args)} page={page} args={args} me={me} refresh={refresh} familyId={familyId} openFamily={openFamily} openDraftEditor={openDraftEditor} openInvoice={openInvoice} openStatement={openStatement} navigate={go} /></Suspense> : <p role="alert">الصفحة مش متاحة لحسابك. لو محتاجها كلّم المالك أو المحاسب المسؤول.</p>}</main>
       </PanelHost>
     </div>
     <AssistantChat page={pageLabel(page)} />

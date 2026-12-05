@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SECTIONS, itemMatches, visibleItems, wipOwner } from '../shell/sections';
+import { SECTIONS, visibleItems } from '../shell/sections';
 import { ROLE_GRANTS } from '../../contracts/permissions';
 import type { Me, Role } from '../api';
 
@@ -10,16 +10,16 @@ const accounts = SECTIONS.find(s => s.key === 'accounts')!;
 const labels = (m: Me) => visibleItems(m, accounts).flatMap(i => [i.label, ...(i.children ?? []).map(c => c.label)]);
 
 describe('شجرة شريط الحسابات (مطابقة أودو 19)', () => {
-  it('المنيوهات الرئيسية بالترتيب المعتمد + بنود وهّابي بعد الستة', () => {
-    // «الباقات والأسعار» اتشالت من جوه «العملاء» وبقت بند ظاهر تحت الحسابات (قرار المنسق 5 ديسمبر: القدرة كانت موجودة ومحدش لاقاها)
-    expect(accounts.items.map(i => i.label)).toEqual(['لوحة البيانات', 'الباقات والأسعار', 'العملاء', 'الموردون', 'المحاسبة', 'مراجعة', 'إعداد التقارير', 'البيانات', 'المصروفات', 'المرتبات']);
+  it('المنيوهات الرئيسية بالترتيب المعتمد، ومفيش مجموعة فاضية بعد حذف الشاشات غير المستخدمة', () => {
+    expect(accounts.items.map(i => i.label)).toEqual(['لوحة البيانات', 'الباقات والأسعار', 'العملاء', 'المحاسبة', 'مراجعة', 'إعداد التقارير', 'البيانات', 'المصروفات', 'المرتبات']);
+    for (const item of accounts.items) {
+      if (item.page) continue;
+      expect(item.children!.length, item.label).toBeGreaterThan(0);
+      for (const child of item.children!) expect(child.page, item.label + ':' + child.label).toBeTruthy();
+    }
     expect(accounts.items[2]!.children!.map(c => c.label)).toEqual(['فواتير الأسر', 'إصدار فاتورة', 'إشعارات دائنة', 'المدفوعات', 'الأسر']);
-    expect(accounts.items[3]!.children!.map(c => c.label)).toEqual(['فواتير الموردين', 'مستردات الموردين', 'مدفوعات الموردين', 'الخدمات المشتراة', 'الموردون']);
-    expect(accounts.items[4]!.children!.map(c => c.label)).toEqual(['العمليات', 'قيود اليومية', 'الأصول والالتزامات', 'أصول', 'الفروض', 'جاري الشريك', 'تسوية', 'الإقرارات الضريبية', 'شروط الإغلاق']);
-    expect(accounts.items[5]!.children!).toHaveLength(20);
-    expect(accounts.items[6]!.children!).toHaveLength(23); // 23 بند أودو − 1099 الأمريكي + «أعمار الديون» (بند م20، مواصفة أحمد)
-    expect(accounts.items[7]!.children!).toHaveLength(17); // 16 بند أودو + «مصدر سعر الصرف» تحت «العملة»
-    expect(accounts.items[9]!.children!.map(c => c.label)).toEqual(['العاملين', 'المرتبات', 'استحقاقات المدرسين', 'مرتباتي']);
+    expect(accounts.items[3]!.children!.map(c => c.label)).toEqual(['العمليات']);
+    expect(accounts.items[4]!.children!.map(c => c.label)).toEqual(['سجل المراجعة', 'ميزان المراجعة', 'المدفوعات', 'فواتير صادرة غير مسددة', 'الفواتير الصادرة']);
     expect(accounts.settings?.label).toBe('إعدادات الحسابات');
     expect(JSON.stringify(accounts)).not.toContain('1099');
   });
@@ -30,35 +30,18 @@ describe('شجرة شريط الحسابات (مطابقة أودو 19)', () => 
       expect(pages.has(p as never), p).toBe(true);
   });
 
-  it('كل بند «قيد التنفيذ» ليه slug فريد وبيتوجّه لقسمه، والمجهول بيرجع null', () => {
-    const slugs = SECTIONS.flatMap(s => s.items).flatMap(i => [i, ...(i.children ?? [])]).filter(i => i.wip).map(i => i.wip!);
-    expect(slugs.length).toBeGreaterThan(40);
-    expect(new Set(slugs).size).toBe(slugs.length);
-    expect(wipOwner('vendor-bills')?.section.key).toBe('accounts');
-    expect(wipOwner('vendor-bills')?.item.label).toBe('فواتير الموردين');
-    expect(wipOwner('vendors')?.item.label).toBe('الموردون');
-    expect(wipOwner('nope')).toBeNull();
-    expect(wipOwner(undefined)).toBeNull();
-  });
-
-  it('التنقّل مبيعرضش أي بند «قيد التنفيذ»: بيتشال، والمجموعة اللي كلها wip بتبقى معطّلة بشارة «قريب»', () => {
+  it('التنقّل فيه الشاشات الشغالة بس: مفيش بند فاضي ولا بند «قريب»', () => {
     const ownerLabels = labels(me('owner'));
-    expect(ownerLabels).toContain('إشعارات دائنة'); // مبني (جوّه المدينين المتأخرين)
-    expect(ownerLabels).toContain('فواتير الأسر'); // مبني
-    // مجموعة كلها wip (الموردون) بتبقى بند معطّل بشارة «قريب»، مش بند شغال بيفتح صفحة فاضية
-    const vendors = visibleItems(me('owner'), accounts).find(i => i.label === 'الموردون');
-    expect(vendors?.soon).toBe(true);
-    expect(vendors?.children).toEqual([]);
-    // صفر بند wip ممكن يوصلك من التنقّل لأي دور
+    expect(ownerLabels).toContain('إشعارات دائنة');
+    expect(ownerLabels).toContain('فواتير الأسر');
+    expect(ownerLabels).not.toContain('الموردون'); // مجموعة كلها شاشات مش مستخدمة → اتشالت بالكامل
     for (const role of ['owner', 'admin', 'accountant', 'sales', 'coordinator', 'teacher'] as const) {
       const reachable = SECTIONS.flatMap(s => visibleItems(me(role), s)).flatMap(i => [i, ...(i.children ?? [])]);
-      expect(reachable.filter(i => i.wip), role).toEqual([]);
+      expect(reachable.filter(i => !i.page && !(i.children ?? []).length), role).toEqual([]);
     }
     const teacherLabels = labels(me('teacher'));
     expect(teacherLabels).not.toContain('إشعارات دائنة');
-    expect(teacherLabels).not.toContain('الموردون');
-    expect(teacherLabels).toContain('مرتباتي'); // صلاحيته الحالية مش بتتأثر
-    expect(teacherLabels).not.toContain('استحقاقات المدرسين');
+    expect(teacherLabels).toContain('مرتباتي');
   });
 
   it('تسميات جدول المقارنة المعتمد: ميزان المراجعة والأرباح والخسائر على تقارير الحسابات، والضرائب ظاهرة قيد التنفيذ', () => {
@@ -67,16 +50,9 @@ describe('شجرة شريط الحسابات (مطابقة أودو 19)', () => 
     expect(trial.length).toBe(2); // مراجعة + إعداد التقارير — نفس الصفحة الموجودة
     for (const t of trial) expect(t.page).toBe('ledgerReports');
     expect(kids.find(c => c.label === 'الأرباح والخسائر')?.page).toBe('ledgerReports');
-    expect(kids.find(c => c.label === 'قيود اليومية')?.wip).toBe('journal-entries');
-    for (const tax of ['الإقرارات الضريبية', 'الضرائب والشؤون المالية', 'التقرير الضريبي', 'الضرائب'])
-      expect(kids.find(c => c.label === tax)?.wip, tax).toBeTruthy();
+    // الشاشات غير المستخدمة اتشالت من الشجرة بالكامل (قرار أحمد 5 ديسمبر)
+    expect(kids.find(c => c.label === 'قيود اليومية')).toBeUndefined();
+    expect(kids.find(c => c.label === 'الضرائب')).toBeUndefined();
     expect(accounts.settings?.label).toBe('إعدادات الحسابات');
-  });
-
-  it('مسار #/wip/<slug> بيطابق البند والمجموعة الأم', () => {
-    const wipItem = wipOwner('vendor-bills')!.item;
-    expect(itemMatches(wipItem, 'wip', {}, 'vendor-bills')).toBe(true);
-    expect(itemMatches(wipItem, 'wip', {}, 'vendors')).toBe(false);
-    expect(itemMatches(wipItem, 'billing', {})).toBe(false);
   });
 });

@@ -4,7 +4,7 @@ import type { Me } from '../api';
 import type { PageArgs } from '../hash-route';
 import { pageLabel } from '../Navigation';
 import { DisabledReason, reasonAttrs } from '../disabled-reason';
-import { sectionForRoute, wipOwner } from './sections';
+import { sectionForRoute } from './sections';
 import { pageRange } from '../list/page-size';
 import { Icon } from '../icons';
 import { controlPanelLabels as text } from '../labels';
@@ -88,9 +88,9 @@ export function PanelHost({ page, args, familyId, onNavigate, me, children }: { 
 const range = (p: PagerInfo) => pageRange(p.from, p.to, p.total);
 
 export function ControlPanel({ page, args, familyId, cfg, onNavigate, innerRef, me }: { page: Page; args: PageArgs; familyId?: string; cfg: PanelConfig | null; onNavigate: (p: Page, a?: PageArgs) => void; innerRef?: Ref<HTMLElement>; me?: Me }) {
-  const section = sectionForRoute(page, args, familyId);
+  const section = sectionForRoute(page, args);
   // صفحة «قيد التنفيذ» عنوانها اسم البند من الشجرة (مش «قيد التنفيذ» العام) — الباقي عنوان الصفحة
-  const currentLabel = page === 'wip' ? (wipOwner(familyId)?.item.label ?? pageLabel(page)) : pageLabel(page);
+  const currentLabel = pageLabel(page);
   // المسار بيعرض بس الصفحات اللي الحساب ده يقدر يفتحها (طلب مراجعة 4 ديسمبر) — مفيش لينك بيوصل لصفحة غير مصرح بها
   const allowed = (p?: Page) => !me || !p || canOpenPage(me, p);
   const crumbs: Crumb[] = cfg?.crumbs ?? [

@@ -22,7 +22,7 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
 const render = async (node: React.ReactNode) => { await act(async () => root.render(node)); await act(async () => {}); };
-const bar = () => render(<ShellBar me={me('owner')} page="billing" args={{}} onNavigate={() => {}} onOpenWip={() => {}} onLogout={() => {}} />);
+const bar = () => render(<ShellBar me={me('owner')} page="billing" args={{}} onNavigate={() => {}} onLogout={() => {}} />);
 const escape = async () => { await act(async () => { document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); }); };
 
 // قاعدة CSS المقروءة من الملف (نفس أسلوب shell-sticky.test.tsx)

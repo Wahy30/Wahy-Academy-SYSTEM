@@ -16,7 +16,7 @@ type Stored = { page: Page; args?: PageArgs };
  *  بنخزّن الصفحة والفلاتر (tab/status) بس من غير familyId: «آخر صفحة» تعني الشاشة، مش سجل بعينه. */
 export function rememberPage(userId: string, route: RouteState): void {
   if (route.page === 'launcher') return;
-  const section = sectionForRoute(route.page, route.args, route.familyId); // familyId بيحمل slug بند «قيد التنفيذ» في مسار #/wip/<slug>
+  const section = sectionForRoute(route.page, route.args); // familyId بيحمل slug بند «قيد التنفيذ» في مسار #/wip/<slug>
   const stored: Stored = { page: route.page, args: route.args ?? {} };
   try { localStorage.setItem(key(userId, section.key), JSON.stringify(stored)); } catch { /* تخزين ممتلئ أو مقفول — آخر صفحة رفاهية مش شرط */ }
 }

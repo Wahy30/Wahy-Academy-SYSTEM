@@ -73,7 +73,7 @@ export function Staff({ me }: { me: Me }) {
           <td dir="ltr">{m.phone ?? 'مش متاح'}</td>
           <td>{m.hire_date ? formatDate(m.hire_date) : 'مش متاح'}</td>
           <td>{m.active === 1 ? 'شغال' : 'موقوف'}</td>
-          <td>{canEdit && !m.anonymized_at ? <button type="button" className="billing-secondary" disabled={busy} onClick={() => { setEditing(editing === m.id ? null : m.id); setAdding(false); }}>{editing === m.id ? 'إغلاق' : 'تعديل'}</button> : '—'}</td>
+          <td>{canEdit && !m.anonymized_at ? <button type="button" className="billing-secondary" disabled={busy} onClick={() => { setEditing(editing === m.id ? null : m.id); setAdding(false); }}>{editing === m.id ? 'إغلاق' : 'تعديل'}</button> : null}</td>
         </tr>)}</tbody></Table>}</Result>
       {canEdit && editing && (() => { const m = staff.resource.status === 'ready' ? staff.resource.data.find((x) => x.id === editing) : undefined; return m ? <StaffForm key={m.id} title={'تعديل بطاقة ' + (m.display_label ?? '')} member={m} canEdit={canEdit} busy={busy} onCancel={() => setEditing(null)} onSave={(body) => void act(() => reviseStaffMember(me, m.id, m.version, body), 'اتحفظت بطاقة العامل.')} /> : null; })()}
     </>}</Result>

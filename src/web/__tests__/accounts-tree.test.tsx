@@ -18,7 +18,7 @@ describe('شجرة شريط الحسابات (مطابقة أودو 19)', () => 
     expect(accounts.items[4]!.children!).toHaveLength(20);
     expect(accounts.items[5]!.children!).toHaveLength(23); // 23 بند أودو − 1099 الأمريكي + «أعمار الديون» (بند م20، مواصفة أحمد)
     expect(accounts.items[6]!.children!).toHaveLength(17); // 16 بند أودو + «مصدر سعر الصرف» تحت «العملة»
-    expect(accounts.items[8]!.children!.map(c => c.label)).toEqual(['المرتبات', 'استحقاقات المدرسين', 'مرتباتي']);
+    expect(accounts.items[8]!.children!.map(c => c.label)).toEqual(['العاملين', 'المرتبات', 'استحقاقات المدرسين', 'مرتباتي']);
     expect(accounts.settings?.label).toBe('إعدادات الحسابات');
     expect(JSON.stringify(accounts)).not.toContain('1099');
   });

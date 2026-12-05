@@ -5,6 +5,8 @@ import { ulid } from '../src/shared/ulid';
 import { getUserRef } from '../src/modules/core/queries';
 import { resolveAssignee } from '../src/modules/tasks/service';
 import { FALLBACK_ASSIGNEE, FALLBACK_COORDINATOR_SETTING } from '../src/modules/tasks/keys';
+import { call } from './support/harness';
+import { frt } from './support/families-harness';
 
 const at = '2026-12-05T07:00:00.000Z';
 async function user(role: string, roleKey: string) {
@@ -30,5 +32,15 @@ describe('الدور الفعلي من role_key', () => {
     const coord = await user('coordinator', 'coordinator');
     await setFallback(coord);
     expect(await resolveAssignee(env.DB, null)).toBe(coord);
+  });
+});
+
+describe('المحاسب — تقرير مسموح له', () => {
+  // /reports/hours بيطلب باراميترات، فالرد 400 معناه إن البوابة عدّت — المهم إنه مش 403.
+  it('بيعدي بوابة تقرير الساعات (مش 403) زي أي دور عنده reports.read بنطاق all', async () => {
+    expect((await call(frt, 'GET', '/api/reports/hours', { role: 'accountant' })).status).not.toBe(403);
+  });
+  it('دور مالوش الصلاحية لسه بيترفض من نفس المسار', async () => {
+    expect((await call(frt, 'GET', '/api/reports/hours', { role: 'teacher' })).status).toBe(403);
   });
 });

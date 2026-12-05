@@ -14,6 +14,7 @@ import { changePeriodLock } from '../src/modules/billing/ledger-periods';
 import { reconcileLedger } from '../src/modules/billing/ledger-reconciliation';
 import { createFinancialCategory,reviseFinancialCategory,setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
 import { resetFamilies } from './support/families-harness';
+import { seedUsdEgpRate } from './support/fx';
 const at='2026-01-15T12:00:00.000Z',now=new Date(at),day='2026-01-14';
 const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'},sales:Principal={kind:'user',userId:'u_sales',role:'sales'};
 function ctx(p:Principal=admin,db=env.DB,clock=now):Ctx{return {db,now:clock,auth:authorize(p,'billing.recordPayment')!,tx:new TxImpl({db,module:def,actor:p.kind==='user'?`user:${p.userId}`:`service:${p.tokenId}`,now:()=>clock})};}
@@ -31,7 +32,7 @@ let teacherId:string;
 async function teacher(active=1){
   const id=ulid();await run("INSERT INTO teachers(id,name,gender,max_weekly_minutes,active,created_at,updated_at) VALUES(?1,'Fictional teacher','male',600,?2,?3,?3)",id,active,at);return id;
 }
-beforeEach(async()=>{await cleanup();await resetFamilies();teacherId=await teacher();});afterEach(cleanup);
+beforeEach(async()=>{await cleanup();await resetFamilies();await seedUsdEgpRate(env.DB);teacherId=await teacher();});afterEach(cleanup);
 const facts=(category_code='teacher_pay',currency='USD',amount=1000,teacher_id=teacherId)=>({category_code,currency,amount,period_start:'2026-01-01',period_end:day,teacher_id});
 const input=(payroll=facts())=>({payroll,idempotency_key:crypto.randomUUID()});
 const draft=async(payroll=facts())=>(await createPayroll(ctx(),input(payroll))).payroll_id;

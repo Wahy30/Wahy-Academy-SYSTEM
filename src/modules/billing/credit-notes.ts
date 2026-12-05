@@ -1,4 +1,5 @@
 // Phase D1: explicit net credit notes, no cash refund or payment mutation.
+import { approveWithinLimit } from './finance-approvals';
 import { ulid } from '../../shared/ulid';
 import { cairoToday } from '../../shared/time';
 import type { Currency } from '../../contracts/types';
@@ -86,6 +87,8 @@ export async function confirmCreditNote(ctx:Ctx,input:unknown){
     if(ids.length>20)return conflict('credit payment reconciliation requires bounded review');
     for(const p of ids){const q="SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_legacy_payment_issues WHERE source_id=?1)";if(!await ctx.db.prepare(q).bind(p.payment_id).first())return conflict('payment must reconcile before credit');ctx.tx.assert(q,[p.payment_id]);}}
   guardActor(ctx,actor);guardInvoice(ctx,i);
+  // قرار 3 و4 (6 ديسمبر 2026): تأكيد الإشعار بيسجّل موافقة بسعر مثبّت ويطبّق حد المالك على إجمالي الإشعار.
+  await approveWithinLimit(ctx,{operation_type:'credit_note',operation_id:id,operation_version:n.version,currency:n.currency,amount_minor:n.amount,prepared_by:n.created_by,reason_code:n.reason_code});
   ctx.tx.assert('SELECT 1 WHERE ('+CREDITED.replace(' AS amount','')+')=?2',[i.id,prior]);
   ctx.tx.assert('SELECT 1 WHERE NOT EXISTS('+REFUNDED+')',[i.id]);
   const j=await stageCorrection(ctx,'credit_note',id,'confirm',n.currency,[{role:'returns',debit:n.amount,credit:0},{role:'receivable',debit:0,credit:debt},{role:'family_credit',debit:0,credit}]);

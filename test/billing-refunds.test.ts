@@ -1,5 +1,6 @@
 // Fictional local D1, no transfers or real data. Real billing transactions and database guards.
 import { env } from 'cloudflare:test';
+import { seedUsdEgpRate } from './support/fx';
 import { afterEach,beforeEach,describe,expect,it } from 'vitest';
 import type { Principal } from '../src/contracts/api';
 import { authorize } from '../src/worker/rbac';
@@ -32,7 +33,7 @@ async function cleanup(){
   await env.DB.batch([...names.map(n=>env.DB.prepare('DROP TRIGGER '+n)),env.DB.prepare('DELETE FROM refunds'),env.DB.prepare('DELETE FROM refund_approvals'),...guards.map(g=>env.DB.prepare(g!.sql))]);
   await gate(null);
 }
-beforeEach(async()=>{await cleanup();await env.DB.batch(['payment_allocations','invoice_lines','payments','invoices'].map(t=>env.DB.prepare('DELETE FROM '+t)));await resetFamilies();});
+beforeEach(async()=>{await cleanup();await env.DB.batch(['payment_allocations','invoice_lines','payments','invoices'].map(t=>env.DB.prepare('DELETE FROM '+t)));await resetFamilies();await seedUsdEgpRate(env.DB);});
 afterEach(cleanup);
 async function fixture(phone='+12125550180'){
   const f=(await createCard(phone)).family.id,ids=[ulid(),ulid()];

@@ -1,5 +1,6 @@
 // Phase E fictional data only. Unconfirmed; money logic reviewed by ChatGPT only.
 import { env } from 'cloudflare:test';
+import { seedUsdEgpRate } from './support/fx';
 import { afterEach,beforeEach,describe,expect,it } from 'vitest';
 import type { Principal } from '../src/contracts/api';
 import { authorize } from '../src/worker/rbac';
@@ -28,7 +29,7 @@ async function cleanup(){
   if(defs.some(d=>!d?.sql))throw Error('missing expense fixture guard');
   await db.batch([...names.map(n=>db.prepare('DROP TRIGGER '+n)),...tables.map(t=>db.prepare('DELETE FROM '+t)),db.prepare("DELETE FROM journal_lines WHERE entry_id IN (SELECT id FROM journal_entries WHERE source_type IN ('expense','expense_payment') OR (source_type='journal_reversal' AND reversal_of IN (SELECT id FROM journal_entries WHERE source_type='expense')))"),db.prepare("DELETE FROM journal_entries WHERE source_type IN ('expense','expense_payment') OR (source_type='journal_reversal' AND reversal_of IN (SELECT id FROM journal_entries WHERE source_type='expense'))"),db.prepare('DELETE FROM period_lock_actions'),db.prepare('DELETE FROM period_locks'),db.prepare("UPDATE financial_source_types SET active=0,updated_at='2026-01-01T00:00:00.000Z' WHERE code IN ('expense','expense_payment','journal_reversal')"),db.prepare("DELETE FROM financial_category_history WHERE category_id IN (SELECT id FROM financial_categories WHERE code GLOB 'fake_expense_*')"),db.prepare("DELETE FROM financial_categories WHERE code GLOB 'fake_expense_*'"),...defs.map(d=>db.prepare(d!.sql))]);
 }
-beforeEach(async()=>{await cleanup();await resetFamilies();});afterEach(cleanup);
+beforeEach(async()=>{await cleanup();await resetFamilies();await seedUsdEgpRate(env.DB);});afterEach(cleanup);
 const facts=(category_code='software',currency='USD',amount=1000)=>({category_code,currency,amount,expense_date:day,payee_label:'software_provider',description:'software_subscription',receipt_ref:null as string|null});
 const input=(expense=facts())=>({expense,idempotency_key:crypto.randomUUID()});
 const draft=async(expense=facts())=>(await createExpense(ctx(),input(expense))).expense_id;
@@ -174,7 +175,7 @@ it('an earlier editor of the draft can confirm when they are neither creator nor
   await reviseExpense(ctx(admin2),{expense_id:id,expected_version:1,expense:{...facts(),amount:1100}}); // earlier editor (v2 draft)
   await reviseExpense(ctx(admin3),{expense_id:id,expected_version:2,expense:{...facts(),amount:1200}}); // last editor (v3 draft)
   await expect(confirmExpense(ctx(admin3),confirmInput(id,3))).rejects.toMatchObject({code:'forbidden'}); // last editor cannot confirm
-  await expect(confirmExpense(ctx(admin2),confirmInput(id,3))).resolves.toMatchObject({expense_id:id,version:4}); // earlier editor CAN confirm today
+  await expect(confirmExpense(ctx(admin2),{...confirmInput(id,3),approval_reason:'مراجعة المصروف خلصت'})).resolves.toMatchObject({expense_id:id,version:4}); // earlier editor CAN confirm today (بقرار 4: بموافقة مكتوبة السبب)
 });
 it('void replay by the confirmer after someone else voided is the read-only replay and writes nothing',async()=>{
   await enable();await enable('journal_reversal');

@@ -5,6 +5,7 @@ import { ulid } from '../../shared/ulid';
 import { cairoToday } from '../../shared/time';
 import type { Ctx } from './service';
 import { fields,sourceId,code,date,ledgerAuth,guardActor,guardDistinctConfirmer } from './ledger-common';
+import { approveWithinLimit } from './finance-approvals';
 import { requireAccountingReason } from './accounting-reasons';
 import { conflict,invalid } from './validation';
 import { currency,correctionKey,enabledSource } from './correction-common';
@@ -28,7 +29,8 @@ async function guardOriginal(ctx:Ctx,e:PayrollState,unreversed=true){
 }
 async function readReplay(ctx:Ctx,e:PayrollState){if(!await ctx.db.prepare(VALID).bind(e.payroll_id).first())return conflict('payroll does not reconcile');return payrollResult(e);}
 export async function confirmPayroll(ctx:Ctx,input:unknown){
-  const actor=await ledgerAuth(ctx),v=fields(input,['payroll_id','expected_version','deferral_reason']),id=sourceId(v.payroll_id),version=payrollVersion(v.expected_version),reason=v.deferral_reason===null?null:code(v.deferral_reason),e=await payrollState(ctx.db,id);
+  const { approval_reason, ...rest } = (input && typeof input==='object' && !Array.isArray(input) ? input : {}) as Record<string,unknown>;
+  const actor=await ledgerAuth(ctx),v=fields(rest,['payroll_id','expected_version','deferral_reason']),id=sourceId(v.payroll_id),version=payrollVersion(v.expected_version),reason=v.deferral_reason===null?null:code(v.deferral_reason),e=await payrollState(ctx.db,id);
   if(e?.status==='confirmed'&&e.version===version+1&&e.reason_code===reason)return readReplay(ctx,e);
   if(!e||e.status!=='draft'||e.version!==version)return conflict('payroll draft changed');
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -36,6 +38,8 @@ export async function confirmPayroll(ctx:Ctx,input:unknown){
   const document=await ctx.db.prepare('SELECT created_by FROM payroll_documents WHERE id=?1').bind(id).first<{created_by:string}>();
   if(!document)return conflict('payroll draft changed');
   const soleOwner=await guardDistinctConfirmer(ctx,document.created_by,e.created_by,'payroll');
+  // قرار 3 و4 (6 ديسمبر 2026): الاعتماد بيسجّل طلب موافقة بسعر صرف مثبّت ويطبّق حد المالك على إجمالي الاستحقاق.
+  await approveWithinLimit(ctx,{operation_type:'payroll',operation_id:id,operation_version:version+1,currency:e.currency,amount_minor:e.amount,prepared_by:document.created_by,on_date:e.period_end,reason_text:typeof approval_reason==='string'?approval_reason:null});
   if(reason!==null)requireAccountingReason('payroll_defer',reason);
   await enabledSource(ctx,'payroll_accrual');const today=cairoToday(ctx.now);
   if(e.period_end>today)return conflict('payroll date is in the future');

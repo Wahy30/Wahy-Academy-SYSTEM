@@ -34,8 +34,10 @@ export async function egpEquivalent(db: D1Database, currency: string, amountMino
   const rate = await db.prepare("SELECT rate_scaled FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date<=?1 ORDER BY effective_date DESC, id DESC LIMIT 1").bind(onDate).first<{ rate_scaled: number }>();
   if (!rate || !Number.isSafeInteger(rate.rate_scaled) || rate.rate_scaled <= 0)
     return conflict('مفيش سعر صرف مثبت للدولار قبل تاريخ العملية. سجّل سعر الصرف في «أسعار الصرف» وبعدها أعد المحاولة.','invalid_state');
-  const egp = Math.round((amountMinor * rate.rate_scaled) / SCALE);
-  if (!Number.isSafeInteger(egp)) return conflict('approval amount is too large');
+  // المبالغ الكبيرة جدًا بتتحسب بالـBigInt وتتقصّ عند أكبر عدد آمن — النتيجة إنها «فوق الحد» أكيد،
+  // ومن غير ما نفشل عملية صحيحة بسبب حدود الحساب.
+  const raw = (BigInt(amountMinor) * BigInt(rate.rate_scaled) + BigInt(SCALE / 2)) / BigInt(SCALE);
+  const egp = raw > BigInt(Number.MAX_SAFE_INTEGER) ? Number.MAX_SAFE_INTEGER : Number(raw);
   return { amount_egp_minor: egp, egp_rate_scaled: rate.rate_scaled };
 }
 
@@ -92,7 +94,9 @@ export async function decideApproval(ctx: Ctx, input: DecisionInput, staged?: Ap
     if (request.prepared_by === actor) throw new ApiError('forbidden', 'المنشئ لا يعتمد بنفسه', 'maker_checker');
   }
   const reason = typeof input.reason_text === 'string' ? input.reason_text.trim() : '';
-  if (p.role !== 'owner' && (reason.length < 3 || reason.length > 500)) return invalid('سبب الموافقة مطلوب (3 حروف على الأقل).', 'field_required', 'reason_text');
+  const code = typeof input.reason_code === 'string' ? input.reason_code.trim() : '';
+  // السبب المكتوب: نص حر أو كود من قاموس الأسباب المعتمد — الاتنين مسجّلين في finance_approvals.
+  if (p.role !== 'owner' && reason.length < 3 && code.length < 3) return invalid('سبب الموافقة مطلوب (3 حروف على الأقل).', 'field_required', 'reason_text');
   if (reason.length > 500) return invalid('reason_text is too long', 'field_invalid_format', 'reason_text');
   const id = ulid();
   ctx.tx.run('INSERT INTO finance_approvals(id,request_id,decision,reason_code,reason_text,decided_by,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7)',
@@ -102,9 +106,9 @@ export async function decideApproval(ctx: Ctx, input: DecisionInput, staged?: Ap
 }
 
 /** بوابة الاعتماد داخل مسارات maker-checker: بتسجّل الطلب وتتحقق من صلاحية المعتمد وتكتب القرار في نفس المعاملة. */
-export async function approveWithinLimit(ctx: Ctx, input: ApprovalRequestInput & { reason_text?: string | null }) {
+export async function approveWithinLimit(ctx: Ctx, input: ApprovalRequestInput & { reason_text?: string | null; reason_code?: string | null }) {
   const request = await stageApprovalRequest(ctx, input);
-  const result = await decideApproval(ctx, { request_id: request.id, decision: 'approved', reason_text: input.reason_text ?? null }, request);
+  const result = await decideApproval(ctx, { request_id: request.id, decision: 'approved', reason_text: input.reason_text ?? null, reason_code: input.reason_code ?? null }, request);
   return { request, ...result };
 }
 

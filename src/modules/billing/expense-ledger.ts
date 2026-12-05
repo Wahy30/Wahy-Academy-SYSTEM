@@ -5,6 +5,7 @@ import { ulid } from '../../shared/ulid';
 import { cairoToday } from '../../shared/time';
 import type { Ctx } from './service';
 import { fields,sourceId,code,date,ledgerAuth,guardActor,guardDistinctConfirmer,SOLE_OWNER_SELF_APPROVAL } from './ledger-common';
+import { approveWithinLimit } from './finance-approvals';
 import { ApiError } from '../../contracts/api';
 import { requireAccountingReason } from './accounting-reasons';
 import { conflict,invalid } from './validation';
@@ -35,7 +36,8 @@ async function guardOriginal(ctx:Ctx,e:ExpenseState,unreversed=true){
 }
 async function readReplay(ctx:Ctx,e:ExpenseState){if(!await ctx.db.prepare(VALID).bind(e.expense_id).first())return conflict('expense does not reconcile','invalid_state');return expenseResult(e);}
 export async function confirmExpense(ctx:Ctx,input:unknown){
-  const actor=await ledgerAuth(ctx),v=fields(input,['expense_id','expected_version','deferral_reason']),id=sourceId(v.expense_id),version=expenseVersion(v.expected_version),reason=v.deferral_reason===null?null:code(v.deferral_reason),e=await expenseState(ctx.db,id);
+  const { approval_reason, ...rest } = (input && typeof input==='object' && !Array.isArray(input) ? input : {}) as Record<string,unknown>;
+  const actor=await ledgerAuth(ctx),v=fields(rest,['expense_id','expected_version','deferral_reason']),id=sourceId(v.expense_id),version=expenseVersion(v.expected_version),reason=v.deferral_reason===null?null:code(v.deferral_reason),e=await expenseState(ctx.db,id);
   if(e?.status==='confirmed'&&e.version===version+1&&e.reason_code===reason)return readReplay(ctx,e);
   if(!e||e.status!=='draft'||e.version!==version)return conflict('expense draft changed','record_changed');
   // t21: the creator or last editor cannot confirm their own draft (sole-owner exception OFF in ledger-common).
@@ -55,6 +57,8 @@ export async function confirmExpense(ctx:Ctx,input:unknown){
   if(e.expense_date>today)return conflict('expense date is in the future','field_invalid_format');
   if(reason===null&&await isPeriodLocked(ctx.db,e.expense_date))return conflict('expense period locked; explicit deferral required','period_locked');
   const day=reason===null?e.expense_date:await deferralDay(ctx,e.expense_date),category=await expenseCategory(ctx,e.category_code);
+  // قرار 3 و4 (6 ديسمبر 2026): اعتماد المصروف بيسجّل طلب موافقة بسعر مثبّت ويطبّق حد المالك على إجمالي المصروف.
+  await approveWithinLimit(ctx,{operation_type:'expense',operation_id:id,operation_version:version+1,currency:e.currency,amount_minor:e.amount,prepared_by:creator.created_by,on_date:e.expense_date,reason_text:typeof approval_reason==='string'?approval_reason:null});
   guardActor(ctx,actor);guardExpense(ctx,e);
   const j=await stageExpenseAccrual(ctx,'expense',id,'confirm',day,e.currency,e.amount,category);
   stageExpenseHistory(ctx,id,version+1,'confirmed',e,j.journal_id,category.version_id,day,reason,soleOwner);

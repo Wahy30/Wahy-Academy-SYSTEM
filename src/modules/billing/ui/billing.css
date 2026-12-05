@@ -307,3 +307,11 @@
   /* زر مساعد وحي العايم بيغطي أول خانة في نموذج تسجيل الدفعة — النموذج ياخد مساحة تحت. */
   .billing-form { padding-block-end: 4.5rem; }
 }
+
+/* عيبة 4أ (باص 390، 5 ديسمبر): البنود بقت كروت، بس الخلية كانت 494px جوه حاوية 329 لأن
+   .table-scroll > table بيفرض min-width:520px. هنا بنلغي السكرول الأفقي جوه الكارت والخلية تاخد عرض الحاوية. */
+@media (max-width: 640px) {
+  .invoice-lines-wrap { overflow-x: visible; }
+  .table-scroll > table.invoice-lines { min-width: 0; width: 100%; max-width: 100%; }
+  .invoice-lines td { width: auto; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
+}

@@ -78,7 +78,7 @@ describe('أسباب الرفض في تسجيل الدفعات', () => {
     const { f, id } = await invoice((await createCard('+12025550197')).family.id);
     const r = await req('POST', '/billing/payments', 'admin', { family_id: f, amount: 1500, currency: 'USD', paid_at: late, idempotency_key: crypto.randomUUID(), txn_ref: null, allocations: [{ invoice_id: id, amount: 1000 }] });
     expect(r.status).toBe(400);
-    expect(body(r).error.reason).toBe('amount_exceeds_due');
+    expect(body(r).error.reason).toBe('allocation_total_mismatch');
     expect(body(r).error.field).toBe('allocations');
   });
   it('مفتاح تخصيص مش من العقد ← 400 field_unknown', async () => {

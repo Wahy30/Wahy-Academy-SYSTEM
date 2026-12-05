@@ -12,7 +12,7 @@ import { OpenInvoice } from './OpenInvoice';
 /**
  * صفحة الفاتورة (التصميم المقفول #18، مواصفة كودكس). كل الأرقام والأهلية من قراءة واحدة:
  * GET /billing/invoices/:id/page. الفعل غير المصرّح به مخفي، والمصرّح به غير المؤهل معطّل بسبب آمن.
- * الشارات: المستند «مسودة/صادرة/ملغاة/رجعت لمسودة»، والسداد «غير مسددة/مسددة جزئيًا/مسددة بالكامل».
+ * الشارات: المستند «مسودة/صادرة/ملغاة/رجعت لمسودة»، والسداد «غير مسددة/مسددة جزئيًا/مسددة» (قاموس واحد).
  */
 type Action = { visible: boolean; allowed: boolean; reason?: string };
 type Line = { subscription_id: string; amount: number; discount_amount: number; child_name: string | null; package_key: string | null };
@@ -118,7 +118,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
       </dl>
       {isDraft && <p className="hint">دي مسودة ولسه ما اتصدرتش.</p>}
       {!isDraft && data?.invoice?.status === 'void' && <p className="billing-notice">الفاتورة ملغاة.</p>}
-      <div className="table-scroll"><table className="invoice-lines"><caption>البنود</caption><thead><tr><th>الطالب</th><th>الباقة</th><th>المبلغ</th><th>الخصم</th><th>الصافي</th></tr></thead>
+      <div className="table-scroll invoice-lines-wrap"><table className="invoice-lines"><caption>البنود</caption><thead><tr><th>الطالب</th><th>الباقة</th><th>المبلغ</th><th>الخصم</th><th>الصافي</th></tr></thead>
         <tbody>{lines.length === 0 ? <tr><td colSpan={5}>مفيش بنود معروضة.</td></tr> : lines.map(l => <tr key={l.subscription_id}><td data-label="الطالب">{l.child_name ?? 'مش متاح'}</td><td data-label="الباقة">{l.package_key ? PACKAGE_LABELS[l.package_key as keyof typeof PACKAGE_LABELS] ?? 'مش متاح' : 'مش متاح'}</td><td data-label="المبلغ"><Money amount={l.amount} currency={currency} /></td><td data-label="الخصم">{l.discount_amount>0?<Money amount={l.discount_amount} currency={currency} />:null}</td><td data-label="الصافي"><Money amount={l.amount - l.discount_amount} currency={currency} /></td></tr>)}</tbody></table></div>
       <dl className="invoice-totals">
         <div><dt>الإجمالي قبل الخصم</dt><dd>{note(doc.subtotal, currency)}</dd></div>

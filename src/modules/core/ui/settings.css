@@ -39,3 +39,11 @@
   .settings-labels-table td { padding: .22rem 0; border: 0; min-width: 0; }
   .settings-labels-table td input { width: 100%; min-width: 0; }
 }
+
+/* عيبة 4ب (باص 390، 5 ديسمبر): .screen-table-scroll table بيفرض min-width:36rem، فخانة «الاسم المعروض»
+   كانت 550px جوه حاوية 330. الكروت محتاجة الجدول ياخد عرض الحاوية والسكرول الأفقي يتشال. */
+@media (max-width: 640px) {
+  .screen-table-scroll:has(> table.settings-labels-table) { overflow-x: visible; }
+  .screen-table-scroll > table.settings-labels-table { min-width: 0; width: 100%; max-width: 100%; }
+  .settings-labels-table input, .settings-labels-table select { max-width: 100%; box-sizing: border-box; }
+}

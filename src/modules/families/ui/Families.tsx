@@ -39,7 +39,6 @@ function FamilyList({me,labels,onOpen,onCreate,onImport}:{me:Me;labels:FamilyLab
     actions: <><button type="button" className="primary-action" onClick={onCreate}>إضافة أسرة</button><button type="button" className="billing-secondary" onClick={onImport}>استيراد</button></>,
     search: { label: 'بحث باسم الأسرة أو الطفل', value: nameInput, onChange: setNameInput, placeholder: 'اكتب اسم الأسرة أو الطفل' },
     filters: <>{labels&&<LabelSelect label="المرحلة" value={stage} options={labels.stages} onChange={v=>setStage(v)}/>}{phones&&<SearchInput label="بحث برقم التواصل" value={phoneInput} onChange={setPhoneInput} numeric placeholder="اكتب جزء من الرقم"/>}<button type="button" className="link" onClick={reload}>تحديث</button></>,
-    grouping: { value: 'none', options: [{ value: 'none', label: 'بدون تجميع' }], onChange: () => {} },
     view: { mode, available: ['list', 'kanban'], onChange: setMode },
     pager: { from: pageNo*FAMILY_PAGE_SIZE + 1, to: pageNo*FAMILY_PAGE_SIZE + rowsReady.length, total: pageData?.total, canPrev: cursors.length>0, canNext: !!pageData?.next_cursor, prevReason: cursors.length?null:'دي أول صفحة.', nextReason: pageData?.next_cursor?null:'مفيش صفحة تالية.', onPrev: () => setCursors(c=>c.slice(0,-1)), onNext: () => { const n=pageData?.next_cursor; if(n) setCursors(c=>[...c,n]); } },
   }, JSON.stringify([stage, nameInput, phoneInput, cursors.length, resource.status, rowsReady.length, pageData?.total ?? null, pageData?.next_cursor ?? null, mode, !!labels]));

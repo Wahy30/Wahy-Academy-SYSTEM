@@ -39,6 +39,22 @@ function cronSignal(name:CronName,h:CronReading,now:Date){
   return {status,at:h.at,last_success_at:h.last_success_at,duration_ms:h.duration_ms,last_success_age_ms,threshold_ms,stale};
 }
 
+// حماية الجدول (5 ديسمبر): المولّد لازم يفضل قدام الأكاديمية. لو اشتراك نشط مالوش ولا حصة
+// في الأسبوع الجاي، معناه إن الجدول هيفضى — تنبيه صريح في «صحة النظام» بدل ما المستخدم يكتشفه يوم الحصة.
+export const SCHEDULE_LOOKAHEAD_DAYS=7;
+async function readSchedulingHealth(db:Ctx['db'],now:Date){
+  const from=now.toISOString(),until=zonedToUtc(addDays(cairoToday(now),SCHEDULE_LOOKAHEAD_DAYS),'00:00',CAIRO_TZ).toISOString();
+  const row=await db.prepare(`SELECT
+    (SELECT COUNT(*) FROM subscriptions WHERE status='active' AND deleted_at IS NULL) AS active_total,
+    (SELECT COUNT(*) FROM subscriptions s WHERE s.status='active' AND s.deleted_at IS NULL
+      AND NOT EXISTS(SELECT 1 FROM lessons l WHERE l.subscription_id=s.id AND l.status<>'cancelled' AND l.starts_at>=?1 AND l.starts_at<?2)) AS stale_active,
+    (SELECT MAX(starts_at) FROM lessons WHERE status<>'cancelled') AS last_lesson`)
+    .bind(from,until).first<{active_total:number;stale_active:number;last_lesson:string|null}>();
+  const stale_active=row?.stale_active??0;
+  const status:HealthStatus=row===null?'unknown':stale_active>0?'stale':'ok';
+  return {status,lookahead_days:SCHEDULE_LOOKAHEAD_DAYS,active_total:row?.active_total??0,stale_active,last_lesson:row?.last_lesson??null};
+}
+
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // GET is observational only. It never writes, refreshes caches, creates alerts or dispatches work.
 export async function readSystemHealth(ctx:Ctx,q:URLSearchParams,now=new Date()){
@@ -48,8 +64,8 @@ export async function readSystemHealth(ctx:Ctx,q:URLSearchParams,now=new Date())
   // قرار 4 Dec 2026 (Odoo): «غير معروف» اتشالت من التنبيهات المفتوحة — الحالة بتتحسب من تاريخ الاستحقاق
   // بتوقيت القاهرة: المتأخر + المستحق النهارده = «يحتاج انتباه»، والمخطط بيتعرض لوحده.
   const dayStart=zonedToUtc(today,'00:00',CAIRO_TZ).toISOString(),nextDayStart=zonedToUtc(addDays(today,1),'00:00',CAIRO_TZ).toISOString();
-  const [heartbeat,failed_count,retryable_failed_count,jobs,stats,open_count,buckets]=await Promise.all([
-    readCronHealth(db,now),countDeadEvents(db),countRetryableFailedEvents(db),readJobHealthCounts(db),readCurrentFunnelFreshness(db,today),countOpenSystemAlerts(db),countOpenSystemAlertBuckets(db,dayStart,nextDayStart)
+  const [heartbeat,failed_count,retryable_failed_count,jobs,stats,open_count,buckets,scheduling]=await Promise.all([
+    readCronHealth(db,now),countDeadEvents(db),countRetryableFailedEvents(db),readJobHealthCounts(db),readCurrentFunnelFreshness(db,today),countOpenSystemAlerts(db),countOpenSystemAlertBuckets(db,dayStart,nextDayStart),readSchedulingHealth(db,now)
   ]);
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   const eventStatus:HealthStatus=failed_count>0?'failed':retryable_failed_count>0?'unknown':'ok';
@@ -74,7 +90,8 @@ export async function readSystemHealth(ctx:Ctx,q:URLSearchParams,now=new Date())
     events:{status:eventStatus,failed_count,retryable_failed_count,max_attempts:MAX_EVENT_ATTEMPTS},
     jobs:{status:jobStatus,...jobs,backlog_status,failed_status},
     daily_stats:{status:statsStatus,window:'current_month_to_date' as const,window_days:stats.window_days,metrics},
-    system_alerts:{status:alertStatus,open_count,due_today:buckets.due_today,overdue:buckets.overdue,planned:buckets.planned,undated:buckets.undated,due_total}
+    system_alerts:{status:alertStatus,open_count,due_today:buckets.due_today,overdue:buckets.overdue,planned:buckets.planned,undated:buckets.undated,due_total},
+    scheduling
   };
 }
 

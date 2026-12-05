@@ -50,10 +50,20 @@ export function Chatter({ me, entityType, entityId, extra, title = 'سجل ال�
 
   // الخط الزمني: صفوف الشاتر + البنود الجاهزة من بره. لو فيه بنود من بره، صفوف النظام بتتخطى
   // لأنها بتوصف نفس الحدث اللي سجل المراجعة بيوصفه (وإلا كل تغيير كان بيظهر مرتين).
+  const myHandle = 'user:' + me.user.id;
+  const mayDelete = (r: ChatterRow) => r.kind !== 'system' && (r.author === myHandle || me.user.role === 'owner' || me.user.role === 'admin');
+  const del = async (id: string) => {
+    setBusy(true); setFlash(null);
+    try {
+      await api('DELETE', '/chatter/' + entityType + '/' + entityId + '/' + id);
+      setRows(prev => (prev ?? []).filter(r => r.id !== id));
+      setFlash('التعليق اتشال من السجل.');
+    } catch (e) { setFlash(errorText(e)); } finally { setBusy(false); }
+  };
   const hasExtra = !!extra?.length;
   const timeline = [
-    ...(rows ?? []).filter(r => !(hasExtra && r.kind === 'system')).map(r => ({ key: r.kind + r.id, at: r.created_at, kind: r.kind, text: r.body, author: r.author_name ?? (r.kind === 'system' ? 'النظام' : 'مستخدم مش معروف') })),
-    ...(extra ?? []).map(x => ({ key: 'x' + x.id, at: x.at, kind: (x.note ? 'note' : 'event') as 'note' | 'event', text: x.text, author: null })),
+    ...(rows ?? []).filter(r => !(hasExtra && r.kind === 'system')).map(r => ({ key: r.kind + r.id, id: r.id as string | null, canDelete: mayDelete(r), at: r.created_at, kind: r.kind, text: r.body, author: r.author_name ?? (r.kind === 'system' ? 'النظام' : 'مستخدم مش معروف') })),
+    ...(extra ?? []).map(x => ({ key: 'x' + x.id, id: null as string | null, canDelete: false, at: x.at, kind: (x.note ? 'note' : 'event') as 'note' | 'event', text: x.text, author: null })),
   ].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
 
   return <section className="chatter" {...RTL} aria-label={title}>
@@ -80,6 +90,7 @@ export function Chatter({ me, entityType, entityId, extra, title = 'سجل ال�
               <time dateTime={item.at}>{formatInstant(item.at, undefined, 'مش متاح')}</time>
               {KIND_LABEL[item.kind as ChatterRow['kind']] && <span className="chatter-kind">{KIND_LABEL[item.kind as ChatterRow['kind']]}</span>}
               <span className="chatter-body">{item.author ? <><b>{item.author}</b> — </> : null}{item.text}</span>
+              {item.canDelete && item.id && <button type="button" className="link chatter-delete" disabled={busy} onClick={() => void del(item.id!)}>حذف</button>}
             </li>)}</ol>}
   </section>;
 }

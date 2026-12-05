@@ -8,6 +8,7 @@ export const def: ModuleDef = {
   routes: [
     { method: 'GET', path: '/chatter/:entityType/:entityId', handler: 'list', permission: 'chatter.read' },
     { method: 'POST', path: '/chatter/:entityType/:entityId', handler: 'post', permission: 'chatter.post' },
+    { method: 'DELETE', path: '/chatter/:entityType/:entityId/:messageId', handler: 'remove', permission: 'chatter.post' },
   ],
   tables: ['entity_messages', 'entity_activities'],
   emits: [],

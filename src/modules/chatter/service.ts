@@ -98,7 +98,7 @@ export async function list(ctx: Ctx, entityType: EntityType, entityId: string, b
     `SELECT m.id,m.entity_type,m.entity_id,m.kind,m.body,m.meta_json,m.created_by AS author,m.created_at,
             CASE WHEN m.created_by GLOB 'user:*' THEN (SELECT u.name FROM users u WHERE u.id = substr(m.created_by,6)) ELSE NULL END AS author_name
        FROM entity_messages m
-      WHERE m.entity_type=?1 AND m.entity_id=?2 ${before ? 'AND (m.created_at, m.id) < (?3, ?4)' : ''}
+      WHERE m.entity_type=?1 AND m.entity_id=?2 AND m.deleted_at IS NULL ${before ? 'AND (m.created_at, m.id) < (?3, ?4)' : ''}
       ORDER BY m.created_at DESC, m.id DESC LIMIT ?${before ? '5' : '3'}`,
   ).bind(...(before ? [entityType, entityId, before.slice(0, 40), before.slice(41), take + 1] : [entityType, entityId, take + 1])).all<{
     id: string; entity_type: EntityType; entity_id: string; kind: Kind; body: string; meta_json: string | null;
@@ -125,4 +125,23 @@ export async function post(ctx: Ctx, entityType: EntityType, entityId: string, i
     { entity: 'entity_messages', entityId: id, action: 'create', after: { entity_type: entityType, entity_id: entityId, kind } });
   await ctx.tx.commit();
   return { id, entity_type: entityType, entity_id: entityId, kind, body: raw, meta: null, author: ctx.tx.actor, author_name: null, created_at: at };
+}
+
+/** حذف تعليق أو ملاحظة (زي unlink في أودو): الكاتب أو المالك/المدير. بيتشال من العرض مش من الجدول. */
+export async function remove(ctx: Ctx, entityType: EntityType, entityId: string, messageId: string): Promise<{ id: string; deleted: true }> {
+  requireScope(ctx.auth, DOMAIN[entityType].post);
+  const row = await ctx.db.prepare('SELECT id,entity_type,entity_id,kind,body,created_by,deleted_at FROM entity_messages WHERE id=?1').bind(messageId).first<{
+    id: string; entity_type: EntityType; entity_id: string; kind: Kind; body: string; created_by: string; deleted_at: string | null;
+  }>();
+  if (!row || row.entity_type !== entityType || row.entity_id !== entityId) throw new ApiError('not_found', 'message not found');
+  if (row.deleted_at) return { id: messageId, deleted: true };
+  if (row.kind === 'system') throw new ApiError('forbidden', 'system entries cannot be deleted', 'not_permitted');
+  const role = ctx.auth.principal.kind === 'user' ? ctx.auth.principal.role : null;
+  const mine = row.created_by === ctx.tx.actor;
+  if (!mine && role !== 'owner' && role !== 'admin') throw new ApiError('forbidden', 'only the author, an owner or an admin can delete a comment', 'not_permitted');
+  const at = ctx.now.toISOString();
+  ctx.tx.run('UPDATE entity_messages SET deleted_at=?2, deleted_by=?3 WHERE id=?1', [messageId, at, ctx.tx.actor],
+    { entity: 'entity_messages', entityId: messageId, action: 'delete', before: { kind: row.kind, body: row.body, created_by: row.created_by } });
+  await ctx.tx.commit();
+  return { id: messageId, deleted: true };
 }

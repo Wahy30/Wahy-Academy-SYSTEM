@@ -23,6 +23,7 @@ beforeEach(() => {
     const method = (init?.method ?? 'GET').toUpperCase();
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ url, method, body });
+    if (method === 'DELETE') return json({ id: url.split('/').at(-1), deleted: true });
     if (method === 'GET') return json({ rows: [
       { id: 'm1', kind: 'message', body: 'تعليق قديم على الفاتورة', author: 'user:u1', author_name: 'منى', created_at: '2026-12-04T09:00:00.000Z', meta: null },
       { id: 's1', kind: 'system', body: 'الفاتورة اتصدرت', author: 'system', author_name: null, created_at: '2026-12-03T09:00:00.000Z', meta: null },
@@ -105,4 +106,15 @@ it('صفحة الفاتورة ومحرر المسودة الاتنين بيرك�
   // الفورم قبل الشاتر في الـDOM في الحالتين (الترتيب البصري بيتحكم فيه الجريد مش الـDOM)
   expect(page.indexOf('invoice-main-col')).toBeLessThan(page.indexOf('invoice-chatter-col'));
   expect(editor.indexOf('invoice-main-col')).toBeLessThan(editor.indexOf('invoice-chatter-col'));
+});
+
+it('زر حذف بيبعت DELETE وبيشيل الصف من الخط الزمني', async () => {
+  await render(<Chatter me={me()} entityType="invoice" entityId="inv-1" />);
+  const del = host.querySelector('.chatter-delete')!;
+  expect(del.textContent).toBe('حذف');
+  await click(del);
+  const call = calls.find(c => c.method === 'DELETE')!;
+  expect(call.url).toBe('/api/chatter/invoice/inv-1/m1');
+  expect(host.textContent).not.toContain('تعليق قديم على الفاتورة');
+  expect(host.textContent).toContain('التعليق اتشال من السجل.');
 });

@@ -18,3 +18,8 @@ export const post = secure(async (c) => {
   const t = s.parseTarget(c.req.param('entityType'), c.req.param('entityId'));
   return c.json(await s.post(ctx(c), t.entityType, t.entityId, await readJsonObject(c.req.raw)), 201);
 });
+
+export const remove = secure(async (c) => {
+  const t = s.parseTarget(c.req.param('entityType'), c.req.param('entityId'));
+  return c.json(await s.remove(ctx(c), t.entityType, t.entityId, String(c.req.param('messageId') ?? '')));
+});

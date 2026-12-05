@@ -94,3 +94,47 @@ it('السجل append-only: التعديل والمسح مرفوضين على م
   await expect(env.DB.prepare("UPDATE entity_messages SET body='x'").run()).rejects.toThrow(/append-only/);
   await expect(env.DB.prepare('DELETE FROM entity_messages').run()).rejects.toThrow(/append-only/);
 });
+
+// ===== حذف تعليق (5 ديسمبر 2026) =====
+const post = async (body = 'تعليق للاختبار') => {
+  const r = await call(rt, 'POST', path(), { role: 'owner', body: { body } });
+  return (await r.json() as { id: string }).id;
+};
+
+it('الكاتب بيشيل تعليقه: بيختفي من الخط الزمني والصف بيفضل في الجدول بـdeleted_at', async () => {
+  const id = await post('ملاحظة هتتشال');
+  const del = await call(rt, 'DELETE', path() + '/' + id, { role: 'owner' });
+  expect(del.status).toBe(200);
+  expect(await del.json()).toEqual({ id, deleted: true });
+
+  const list = await call(rt, 'GET', path(), { role: 'owner' });
+  expect(((await list.json()) as { rows: unknown[] }).rows).toHaveLength(0);
+
+  const row = await env.DB.prepare('SELECT body,deleted_by,deleted_at FROM entity_messages WHERE id=?1').bind(id).first<{ body: string; deleted_by: string; deleted_at: string }>();
+  expect(row!.body).toBe('ملاحظة هتتشال');
+  expect(row!.deleted_by).toBe('user:u_owner');
+  expect(row!.deleted_at).toBeTruthy();
+});
+
+it('المالك بيشيل تعليق حد تاني، واللي مش كاتب ومش مالك بيترفض', async () => {
+  await env.DB.prepare("INSERT INTO users (id,name,username,password_hash,role,active,created_at,updated_at) VALUES ('u_sales','مبيعات تجريبي','t_sales','x','coordinator',1,'2026-12-05T00:00:00.000Z','2026-12-05T00:00:00.000Z')").run();
+  const other = await env.DB.prepare("INSERT INTO entity_messages (id,entity_type,entity_id,kind,body,meta_json,created_by,created_at) VALUES ('m_sales','invoice','inv_1','message','تعليق من مبيعات',NULL,'user:u_sales','2026-12-05T00:00:00.000Z')").run();
+  expect(other.success).toBe(true);
+
+  const denied = await call(rt, 'DELETE', path() + '/m_sales', { role: 'sales' });
+  expect(denied.status).toBe(403);
+  expect(await env.DB.prepare("SELECT deleted_at FROM entity_messages WHERE id='m_sales'").first<{ deleted_at: string | null }>()).toEqual({ deleted_at: null });
+
+  const ok = await call(rt, 'DELETE', path() + '/m_sales', { role: 'owner' });
+  expect(ok.status).toBe(200);
+});
+
+it('صف النظام مبيتشالش، ورسالة مش موجودة بترجع 404', async () => {
+  await env.DB.prepare("INSERT INTO entity_messages (id,entity_type,entity_id,kind,body,meta_json,created_by,created_at) VALUES ('m_sys','invoice','inv_1','system','الفاتورة اتصدرت',NULL,'module:billing','2026-12-05T00:00:00.000Z')").run();
+  const sys = await call(rt, 'DELETE', path() + '/m_sys', { role: 'owner' });
+  expect(sys.status).toBe(403);
+  expect(await env.DB.prepare("SELECT deleted_at FROM entity_messages WHERE id='m_sys'").first<{ deleted_at: string | null }>()).toEqual({ deleted_at: null });
+
+  const missing = await call(rt, 'DELETE', path() + '/nope_1', { role: 'owner' });
+  expect(missing.status).toBe(404);
+});

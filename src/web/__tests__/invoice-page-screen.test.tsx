@@ -3,6 +3,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 
+vi.mock('../../modules/billing/ui/invoice/invoice-render', () => ({ renderInvoiceBlob: async () => new Blob(['png'], { type: 'image/png' }) }));
+
 const ID = '01JABCDEFGHJKMNPQRSTVW1234', FAM = '01JFAMABCDEFGHJKMNPQRSTVWX';
 let host: HTMLDivElement, root: Root;
 afterEach(() => { act(() => root?.unmount()); host?.remove(); vi.unstubAllGlobals(); vi.resetModules(); });
@@ -39,6 +41,27 @@ it('فاتورة صادرة: شارة «صادرة» وشارة السداد م�
   expect(host.textContent).toContain('يوسف');
   expect(host.textContent).toContain('الرصيد غير متاح حاليًا.');
   expect(host.textContent).toContain('ملاحظة داخلية');
+});
+
+it('زر طباعة PDF بيجهّز صورة الفاتورة ويفتح حوار الطباعة، والمسودة مالهاش زرار طباعة', { timeout: 20000 }, async () => {
+  const created: string[] = [];
+  (URL as unknown as { createObjectURL: (b: Blob) => string }).createObjectURL = () => { created.push('blob:print'); return 'blob:print'; };
+  (URL as unknown as { revokeObjectURL: (u: string) => void }).revokeObjectURL = () => {};
+  const printed = vi.fn();
+  Object.defineProperty(window, 'print', { value: printed, writable: true, configurable: true });
+  await open(issued());
+  const print = button('طباعة PDF')!;
+  expect(print).toBeDefined();
+  await act(async () => { print.click(); });
+  await act(async () => { await new Promise(r => setTimeout(r, 150)); });
+  expect(created).toHaveLength(1);
+  expect(host.querySelector('.invoice-print-area img')?.getAttribute('src')).toBe('blob:print');
+  expect(printed).toHaveBeenCalledTimes(1);
+  await act(async () => { root.unmount(); host.remove(); });
+  await open({ draft: { id: '01M8ZKTKX8X225JVQSEYE2SSG0', family_id: FAM, reference: null, period_start: '2026-11-01', period_end: '2026-12-01', due_date: '2026-11-05', currency: 'USD', subtotal: 1000, discount_total: 0, total: 1000, status: 'draft', family_name: 'أسرة محمد', lines: [], returned: false },
+    actions: { edit_draft: { visible: true, allowed: true }, confirm_draft: { visible: true, allowed: true }, cancel_draft: { visible: true, allowed: true }, note: { visible: false } },
+    balances: null, payments: null, credit_notes: null, chatter: [], notes: [] });
+  expect(button('طباعة PDF')).toBeUndefined();
 });
 
 it('رقم الفاتورة باهت في هيدر الفاتورة الصادرة، ومفيش رقم باهت للمسودة', { timeout: 20000 }, async () => {

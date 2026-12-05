@@ -16,29 +16,29 @@ export interface AuditEvent { id: string; at: string; actor: string; actor_name:
 // كل سطر يبدأ بالكيان والكود بعد الاسم معزول LTR؛ الانتقالات «من … إلى …»؛ الاسم وقت الحدث من لقطة الحدث فقط —
 // لو مش متسجل، الكود مرة واحدة مع «الاسم وقت الحدث غير مسجّل»، مش اسم القاموس الحالي.
 const LRI = '\u2066', PDI = '\u2069';
-const on = (v: unknown) => (v === 1 || v === true ? 'نشط' : v === 0 || v === false ? 'مقفول' : 'غير محدد'); // مصادر الدفتر: نشط/مقفول — قيمة ناقصة ≠ مقفول (رِلي المنسق 2:41:30 م)
-const onAcc = (v: unknown) => (v === 1 || v === true ? 'نشط' : v === 0 || v === false ? 'غير نشط' : 'غير محدد'); // الحسابات: نشط/غير نشط
+const on = (v: unknown) => (v === 1 || v === true ? 'نشط' : v === 0 || v === false ? 'مقفول' : 'مش محدد'); // مصادر الدفتر: نشط/مقفول — قيمة ناقصة ≠ مقفول (رِلي المنسق 2:41:30 م)
+const onAcc = (v: unknown) => (v === 1 || v === true ? 'نشط' : v === 0 || v === false ? 'مش نشط' : 'مش محدد'); // الحسابات: نشط/مش نشط
 const eventLabel = (e: AuditEvent): string | null => (typeof e.after?.label === 'string' ? e.after.label : typeof e.before?.label === 'string' ? e.before.label : null);
 // اسم الكيان: الاسم العربي بس (قرار المنسق 7:25 م — الكود متاح في audit_log لمن يتبع مشكلة، مش على شاشة المالك).
 // لقطة الحدث أولًا؛ لو ناقصة، اسم القاموس العربي للنوع + «الاسم وقت الحدث غير مسجّل»؛ كود خام ممنوع يوصل للمستخدم.
 const entityName = (e: AuditEvent, code: string | null, dict?: Record<string, string>): string => {
   const label = eventLabel(e);
   if (label) return label;
-  if (code && dict?.[code]) return `${dict[code]} — الاسم وقت الحدث غير مسجّل`;
-  return 'الاسم وقت الحدث غير مسجّل';
+  if (code && dict?.[code]) return `${dict[code]}: الاسم وقت الحدث مش مسجّل`;
+  return 'الاسم وقت الحدث مش مسجّل';
 };
 // أحداث الفاتورة (رِلي المنسق 7:13 م): المرجع معزول LTR، والسبب من النص الحر أولًا ثم تسمية الكود العربية — كود خام ممنوع.
 // المرجع المعروض (رِلي المنسق 7:22 م): اللي اتسجّل جوه الحدث نفسه أولًا، وبعده الحالي من الجدول، ولو الاتنين غايبين «المرجع وقت الحدث غير مسجّل». ممنوع نشتق رقم من الـ id.
 const refOf = (e: AuditEvent): string | null => (typeof e.after?.reference === 'string' && e.after.reference ? e.after.reference : null) ?? (e.reference ? e.reference : null);
-const invoiceHead = (e: AuditEvent, kind: string): string => `${kind} ${refOf(e) ? `${LRI}${refOf(e)}${PDI}` : '— المرجع وقت الحدث غير مسجّل'}`;
+const invoiceHead = (e: AuditEvent, kind: string): string => `${kind} ${refOf(e) ? `${LRI}${refOf(e)}${PDI}` : 'المرجع وقت الحدث مش مسجّل'}`;
 // حالات الفاتورة بالعربي؛ قيمة ناقصة ≠ حالة معروفة.
-const INVOICE_STATUS: Record<string, string> = { open: 'مفتوحة', partial: 'مسددة جزئيًا', paid: 'مسددة', void: 'ملغي' };
+const INVOICE_STATUS: Record<string, string> = { open: 'مفتوحة', partial: 'مسددة جزئيًا', paid: 'مسددة', void: 'ملغاة' };
 const statusTransition = (e: AuditEvent): string => {
   const b = typeof e.before?.status === 'string' ? INVOICE_STATUS[e.before.status] ?? null : null;
   const a = typeof e.after?.status === 'string' ? INVOICE_STATUS[e.after.status] ?? null : null;
   if (b && a && b !== a) return ` الحالة اتغيّرت من ${b} إلى ${a}.`;
   if (a) return ` الحالة بعد التغيير: ${a}.`;
-  return ' تفاصيل الحالة غير متاحة.';
+  return ' تفاصيل الحالة مش متاحة.';
 };
 const reasonPart = (e: AuditEvent): string => {
   const t = typeof e.after?.reason_text === 'string' && e.after.reason_text ? e.after.reason_text : null;
@@ -62,7 +62,7 @@ export function describeEvent(e: AuditEvent): string {
     if (e.action === 'credit_application') return `${head}: اتطبّق عليها رصيد دائن.${statusTransition(e)}`;
     // «تمت المراجعة» (أحمد 5 ديسمبر، المجموعة 2).
     if (e.action === 'review') return `${head}: اتراجعت.`;
-    return `${head}: حدث غير موصوف في السجل. التفاصيل غير متاحة.`;
+    return `${head}: حدث مش موصوف في السجل. التفاصيل مش متاحة.`;
   }
   // P10-تكملة (QA المرحلة 2): الدفعات وتخصيصها وتطبيق الرصيد بقت تظهر في السجل بوصف عربي كامل.
   if (e.entity === 'payments') {
@@ -71,7 +71,7 @@ export function describeEvent(e: AuditEvent): string {
     const amt = typeof e.after?.amount === 'number' ? ` المبلغ: ${moneyText(e.after.amount, e.after.currency)}.` : '';
     if (e.action === 'create') return `${head}: اتسجلت.${amt}`;
     if (e.action === 'reverse') return `${head}: اتعكست.${amt}`;
-    return `${head}: حدث غير موصوف في السجل. التفاصيل غير متاحة.`;
+    return `${head}: حدث مش موصوف في السجل. التفاصيل مش متاحة.`;
   }
   if (e.entity === 'payment_allocations') {
     const amt = typeof e.after?.amount === 'number' ? ` المبلغ: ${moneyText(e.after.amount, e.after.currency)}.` : '';
@@ -113,9 +113,9 @@ export function describeEvent(e: AuditEvent): string {
     const head = `مصدر ${entityName(e, e.source_code, SOURCE_LABELS)}`;
     if (e.action === 'create') return `${head}: اتسجّل كمصدر ${on(e.after?.active)}.`;
     const b = on(e.before?.active), a = on(e.after?.active);
-    if (b !== 'غير محدد' && a !== 'غير محدد') return `${head}: الحالة اتغيّرت من ${b} إلى ${a}.`;
-    if (a !== 'غير محدد') return `${head}: الحالة بعد التغيير: ${a}. الحالة السابقة غير متاحة.`;
-    return `${head}: الحالة اتغيّرت. تفاصيل الحالة غير متاحة.`;
+    if (b !== 'مش محدد' && a !== 'مش محدد') return `${head}: الحالة اتغيّرت من ${b} إلى ${a}.`;
+    if (a !== 'مش محدد') return `${head}: الحالة بعد التغيير: ${a}. الحالة السابقة مش متاحة.`;
+    return `${head}: الحالة اتغيّرت. تفاصيل الحالة مش متاحة.`;
   }
   if (e.entity === 'period_lock_actions') {
     const m = periodMonthText(String(e.after?.period ?? e.before?.period ?? ''));
@@ -125,7 +125,7 @@ export function describeEvent(e: AuditEvent): string {
   }
   if (e.entity === 'ledger_accounts') {
     if (e.action === 'create') {
-      const type = typeof e.after?.account_type === 'string' ? (TYPES[e.after.account_type] ?? 'غير محدد') : 'غير محدد';
+      const type = typeof e.after?.account_type === 'string' ? (TYPES[e.after.account_type] ?? 'مش محدد') : 'مش محدد';
       const cash = e.after?.is_cash_type === 1 || e.after?.is_cash_type === true ? '، نقدي' : ''; // «نقدي» بس لو العلامة نفسها محفوظة
       return `حساب ${entityName(e, e.account_code)}: اتضاف كحساب ${type}${cash}، حالته ${onAcc(e.after?.active)}.`;
     }
@@ -133,7 +133,7 @@ export function describeEvent(e: AuditEvent): string {
     const afterLabel = typeof e.after?.label === 'string' ? e.after.label : null;
     const head = `حساب ${beforeLabel !== null ? beforeLabel : entityName(e, e.account_code)}`;
     const b = onAcc(e.before?.active), a = onAcc(e.after?.active);
-    const statePart = b !== 'غير محدد' && a !== 'غير محدد' && b !== a ? ` الحالة اتغيّرت من ${b} إلى ${a}.` : '';
+    const statePart = b !== 'مش محدد' && a !== 'مش محدد' && b !== a ? ` الحالة اتغيّرت من ${b} إلى ${a}.` : '';
     if (beforeLabel !== null && afterLabel !== null && beforeLabel !== afterLabel) return `${head}: الاسم اتغيّر من «${beforeLabel}» إلى «${afterLabel}».${statePart}`;
     if (statePart) return `${head}:${statePart}`;
     return `${head}: اتعدّل.`;
@@ -142,7 +142,7 @@ export function describeEvent(e: AuditEvent): string {
 }
 const when = (iso: string) => new Date(iso).toLocaleString('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo' });
 // عمود «مين» (قرار المنسق 7:26 م): الاسم لو موجود؛ فاعل النظام «النظام»؛ مستخدم بلا اسم (اتمسح أو اتخفى) «مستخدم غير معروف». معرّف خام ممنوع — موجود في audit_log لمن يتبع.
-export const actorDisplayName = (e: AuditEvent): string => e.actor_name ?? (e.actor.startsWith('user:') ? 'مستخدم غير معروف' : 'النظام');
+export const actorDisplayName = (e: AuditEvent): string => e.actor_name ?? (e.actor.startsWith('user:') ? 'مستخدم مش معروف' : 'النظام');
 export function LedgerAudit({ me }: { me: Me }) {
   if (!canChangePeriodLock(me)) return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
   const [cursors, setCursors] = useState<string[]>([]), after = cursors.length ? cursors[cursors.length - 1]! : null;

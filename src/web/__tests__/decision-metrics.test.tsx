@@ -36,7 +36,7 @@ it('loads the exact GET, then renders two independent currency sections and eigh
 });
 it('explains unavailable data, withholds small sensitive samples and never leaks exact n', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => response(decisionFixture))); await render();
-  for (const [key, reason] of [['cac_full','تكلفة المبيعات غير محددة'], ['ltv_cash','الدفعة لم تكتمل فترة نضجها'], ['ltv_revenue','عينة صغيرة'], ['roas','نقص أو عدم اكتمال بيانات الإنفاق'], ['payback_months','لا يوجد مقام']] as const) {
+  for (const [key, reason] of [['cac_full','تكلفة المبيعات مش محددة'], ['ltv_cash','فترة نضج الدفعة ماكتملتش'], ['ltv_revenue','عينة صغيرة'], ['roas','نقص أو عدم اكتمال بيانات الإنفاق'], ['payback_months','مفيش مقام']] as const) {
     expect(value('EGP', key)).toBe('غير متاح'); expect(card('EGP', key).textContent).toContain(reason);
   }
   expect(card('EGP','ltv_to_cac').querySelector('.screen-badge')?.textContent).toBe('عينة صغيرة'); expect(value('EGP','ltv_to_cac')).toBe('غير متاح'); expect(card('EGP','ltv_to_cac').textContent).not.toContain('19');
@@ -57,7 +57,7 @@ it('groups display-available headlines before compact unavailable rows per curre
   expect([...details.querySelectorAll('.decision-metric--unavailable[data-metric]')].map(m => m.getAttribute('data-metric'))).toEqual(['cac_full', 'ltv_cash', 'ltv_revenue', 'roas', 'payback_months', 'ltv_to_cac']);
   expect(details.querySelector('.card[data-metric]')).toBeNull(); expect(details.querySelector('bdi')).toBeNull(); expect(value('EGP', 'roi')).toBe('0.00%');
   await act(async () => details.querySelector('summary')!.click()); expect(details.open).toBe(true);
-  expect(card('EGP', 'cac_full').textContent).toContain('تكلفة المبيعات غير محددة'); expect(card('EGP', 'ltv_to_cac').textContent).not.toContain('2.30x');
+  expect(card('EGP', 'cac_full').textContent).toContain('تكلفة المبيعات مش محددة'); expect(card('EGP', 'ltv_to_cac').textContent).not.toContain('2.30x');
   await act(async () => details.querySelector('summary')!.click()); expect(details.open).toBe(false);
 });
 it('groups missing, duplicate, invalid and all-unavailable metrics without inventing values', async () => {
@@ -68,7 +68,7 @@ it('groups missing, duplicate, invalid and all-unavailable metrics without inven
   expect(usd.querySelector('.decision-available')?.textContent).toContain('مفيش مؤشرات متاحة دلوقتي.'); expect(usd.querySelector('.decision-grid')).toBeNull();
   expect(details.open).toBe(false); expect(details.querySelectorAll('.decision-metric--unavailable')).toHaveLength(8);
   expect([...details.querySelectorAll('.decision-value')].map(v => v.textContent)).toEqual(Array(8).fill('غير متاح'));
-  expect(card('USD', 'cac_full').textContent).toContain('البيانات المطلوبة غير مكتملة'); expect(card('USD', 'roas').textContent).toContain('البيانات المطلوبة غير مكتملة');
+  expect(card('USD', 'cac_full').textContent).toContain('البيانات المطلوبة مش مكتملة'); expect(card('USD', 'roas').textContent).toContain('البيانات المطلوبة مش مكتملة');
   expect(host.querySelector('[data-currency="EGP"]')).toBeNull();
 });
 it('renders empty and unavailable trials separately', async () => {

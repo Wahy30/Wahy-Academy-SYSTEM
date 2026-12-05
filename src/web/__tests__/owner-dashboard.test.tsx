@@ -138,7 +138,7 @@ describe('no fake numbers', () => {
   it('a failing source shows its own error, not zero', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => url.includes('/reports/hours') ? response({ error: { code: 'internal' } }, 500) : backend(url)));
     await render(<OwnerDashboard me={me('owner')} onNavigate={() => {}} />);
-    expect(host.querySelector('[data-kpi="hours-churn"]')?.textContent).toContain('تعذر التحميل');
+    expect(host.querySelector('[data-kpi="hours-churn"]')?.textContent).toContain('معرفتش أحمّل. حدّث الصفحة وجرّب تاني.');
     expect(kpi('active-subs')).toBe('7');
   });
   it('م214: the conversion KPI is named by what it divides, says it can pass 100%, and the revenue entry is no longer listed as a gap', async () => {
@@ -150,7 +150,7 @@ describe('no fake numbers', () => {
   it('م214: over 100% the conversion KPI says why', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => { const r = await backend(url); if (!url.includes('/reports/monthly')) return r; const j = await r.json() as any; j.current.event_flow_ratios.converted_per_attended.percent = 120; return response(j); }));
     await render(<OwnerDashboard me={me('owner')} onNavigate={() => {}} />);
-    expect(host.querySelector('[data-kpi="conversion"]')?.textContent).toContain('أكتر من 100% — فيه تسجيل بعد التجربة');
+    expect(host.querySelector('[data-kpi="conversion"]')?.textContent).toContain('أكتر من 100%، فيه تسجيل بعد التجربة');
   });
   it('م214: active subscriptions at the page limit show «N+», open tasks show the server total or the row count, never blank', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {

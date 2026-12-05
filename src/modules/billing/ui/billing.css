@@ -355,3 +355,8 @@
   .invoice-print-area { display:block; position:fixed; inset:0; margin:0; background:#fff; }
   .invoice-print-area img { display:block; width:100%; height:auto; }
 }
+
+/* الشروط والأحكام (بند 5): نص الإعدادات زي ما هيطبع أسفل الفاتورة، مقروء مش قابل للتعديل من المستند. */
+.invoice-terms { margin-top:12px; padding:10px 12px; border:1px solid var(--border); background:var(--neutral-soft); border-radius:8px; }
+.invoice-terms h4 { margin:0 0 4px; font-size:14px; color:var(--ink); }
+.invoice-terms-text { margin:0; white-space:pre-wrap; color:var(--ink); font-size:13px; }

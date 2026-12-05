@@ -11,6 +11,7 @@ import { useResource } from '../../../../web/useResource';
 import { formatInstant } from '../../../../web/format';
 import { arabicDateText } from '../../../../shared/arabic';
 import { api } from '../../../../web/api';
+import { loadAcademy } from './academy';
 import { useMutation,type MutationResult } from '../../../../web/useMutation';
 import { policy,families,familyData,saveDraft,readDraft,reviseDraft,cancelDraft,confirmDraft,InvoiceConfirmValidation,invoiceConflictMessage,CREATE_CONFLICT,RECORD_CONFLICT } from './client';
 import { currentPeriod,defaultDueDate,todayDate,decimalMinor,decimalText,overlaps,percent,preview,sameFacts,dateProblem,confirmationProblem } from './validation';
@@ -132,6 +133,10 @@ function Editor({me,data,policy:p,back,fromDraft,onIssued}:{me:Me;data:FamilyDat
     return out;
   }
   function change(id:string,patch:Partial<LineEdit>){setDirty(true);setEdits(old=>{const next={...old,[id]:{...old[id]!,...patch,...('discountValue' in patch||'discountMode' in patch?{auto:false}:{})}};return 'amount' in patch?withSibling(next):next;});setMessage(null);}
+  // بند 5: الشروط والأحكام اللي هتطبع أسفل الفاتورة — نفس نص إعدادات الأكاديمية (invoice_notes)، معروض هنا
+  // عشان المستخدم يشوف المستند كامل قبل الإصدار. التعديل من إعدادات الأكاديمية، مش من المستند.
+  const [terms,setTerms]=useState<string|null>(null);
+  useEffect(()=>{const ac=new AbortController();loadAcademy(ac.signal).then(a=>{if(!ac.signal.aborted)setTerms(a.invoice_notes.trim());}).catch(()=>{if(!ac.signal.aborted)setTerms(null);});return()=>ac.abort();},[]);
   // بند 4: بانر الفترة المقفولة — لو شهر تاريخ الفاتورة مقفول في الحسابات، القيد بيتسجل في أول فترة مفتوحة
   // وتاريخ الفاتورة ما بيتغيّرش (نفس سلوك الخادم). بنسأل حالة الفترة، والفشل بيسكت (مفيش ادعاء إنها مفتوحة).
   const [periodLocked,setPeriodLocked]=useState(false);
@@ -196,6 +201,13 @@ function Editor({me,data,policy:p,back,fromDraft,onIssued}:{me:Me;data:FamilyDat
       {editing&&!review?<fieldset disabled={locked}>
         {!saved&&<button type="button" className="invoice-secondary" onClick={()=>{dropLocalDraft(draftKey);back();}}>اختيار أسرة أخرى</button>}
         <div className="invoice-grid"><label>بداية الفترة<input type="date" dir="ltr" required value={period.start} disabled={!!saved} onChange={e=>{setDirty(true);setPeriod(old=>({...old,start:e.target.value}));}}/></label><label>نهاية الفترة (مش شاملة)<input type="date" dir="ltr" required value={period.end} disabled={!!saved} onChange={e=>{setDirty(true);setPeriod(old=>({...old,end:e.target.value}));}}/></label><label>تاريخ الاستحقاق<input type="date" dir="ltr" required value={due} onChange={e=>{setDirty(true);setDue(e.target.value);}}/></label><label>تاريخ الفاتورة<input type="date" dir="ltr" required value={invoiceDate} onChange={e=>{setDirty(true);setInvoiceDate(e.target.value);}}/></label></div>
+        <div className="invoice-terms">
+          <h4>الشروط والأحكام</h4>
+          {terms===null?<p className="invoice-note">الشروط مش متاحة للقراءة دلوقتي. اللي هيتطبع هو نص إعدادات الأكاديمية.</p>
+            :terms?<p className="invoice-terms-text">{terms}</p>
+            :<p className="invoice-note">مفيش شروط مكتوبة في إعدادات الأكاديمية، فمفيش سطر شروط هيطبع أسفل الفاتورة.</p>}
+          <p className="invoice-note">النص ده بيتطبع أسفل الفاتورة، وبيتعدّل من إعدادات الأكاديمية.</p>
+        </div>
         {data.limitReached&&<p className="invoice-warn">وصلنا لحد 200 اشتراك في القراءة. القائمة ممكن تكون ناقصة.</p>}
         {!data.subscriptions.some(eligible)&&<EmptyState message="مفيش اشتراكات داخلة في الفترة المحددة ضمن النتائج."/>}
         <div className="invoice-cards">{data.subscriptions.filter(s=>eligible(s)||Object.hasOwn(edits,s.id)).map(s=>{const line=edits[s.id];return <article className="invoice-line" key={s.id}><label className="invoice-choice"><input type="checkbox" aria-label={'اختيار اشتراك '+(s.childName??'طفل بدون اسم')+'، '+(s.packageName??'مش متاح')} checked={!!line} disabled={!s.currency||(!line&&!eligible(s))} onChange={()=>toggle(s)}/>{s.childName??'طفل بدون اسم'}</label><span className="invoice-note">{s.packageName??'مش متاح'} · العملة: {s.currency??'مش متاح'}</span>{!eligible(s)&&<p className="invoice-warn">البند برا الفترة. شيل اختياره.</p>}{line?<><label>قيمة البند ({s.currency})<input required aria-label={'قيمة البند ('+s.currency+')، '+(s.childName??'طفل بدون اسم')+'، '+(s.packageName??'مش متاح')} dir="ltr" inputMode="decimal" value={line.amount} placeholder="مش متاح" onChange={e=>change(s.id,{amount:e.target.value,source:'manual'})}/></label><span className="invoice-note">{line.amount?line.source==='subscription'?'من الاشتراك':'مُدخل يدويًا':'مش متاح'}</span><DiscountFields label="خصم البند" context={(s.childName??'طفل بدون اسم')+'، '+(s.packageName??'مش متاح')} mode={line.discountMode} value={line.discountValue} onMode={v=>change(s.id,{discountMode:v,discountValue:'0'})} onValue={v=>change(s.id,{discountValue:v})}/></>:<span className="invoice-note">قيمة البند: {s.agreedAmount===null?'مش متاح':decimalText(s.agreedAmount)+' '+(s.currency??'مش متاح')}</span>}<details><summary>معرّف الاشتراك</summary><bdi className="named-id invoice-id" dir="ltr" title={s.id}>{s.id}</bdi></details></article>;})}</div>

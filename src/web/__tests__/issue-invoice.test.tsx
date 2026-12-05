@@ -280,6 +280,12 @@ expect(host.textContent).not.toContain(moneyText(0,'USD'));expect(host.textConte
     if(button('تعديل المسودة'))await click('تعديل المسودة');
     expect(input('تاريخ الفاتورة').value).toBe(todayDate());
   });
+  it('shows the academy terms that will print under the invoice',async()=>{
+    await start(fake({terms:'الشروط: الدفع خلال 7 أيام من تاريخ الفاتورة.'}));await choose(0);
+    await act(async()=>{await new Promise(r=>setTimeout(r,20));});
+    expect(host.textContent).toContain('الشروط والأحكام');
+    expect(host.textContent).toContain('الدفع خلال 7 أيام من تاريخ الفاتورة.');
+  });
   it('warns that the invoice month is closed in the accounts instead of staying silent',async()=>{
     await start(fake({locked:true}));await choose(0);
     await act(async()=>{await new Promise(r=>setTimeout(r,20));});

@@ -269,6 +269,15 @@ expect(host.textContent).not.toContain(moneyText(0,'USD'));expect(host.textConte
     await start(fake({policy:{...capPolicy,payment_terms_days:30}}));await choose(0);
     expect(input('تاريخ الاستحقاق').value).toBe(defaultDueDate(30));
   });
+  it('opens a legacy draft that has no invoice date on the server without a mismatch block, and fills today when revised',async()=>{
+    const legacy={id:draft,input:{family_id:family,period_start:currentPeriod().start,period_end:currentPeriod().end,due_date:currentPeriod().end,currency:'USD' as const,discount:{mode:'amount' as const,value:0},lines:[{subscription_id:first,currency:'USD' as const,amount:4800,discount:{mode:'amount' as const,value:0}}]}};
+    const fetch=fake({seedDraft:legacy});vi.stubGlobal('fetch',fetch);
+    await act(async()=>root.render(<IssueInvoice me={actor('admin')} initialFamilyId={family} initialDraftId={draft}/>));
+    await act(async()=>{await new Promise(r=>setTimeout(r,30));});
+    expect(host.textContent).not.toContain('مختلفة عن إعادة الحساب');
+    if(button('تعديل المسودة'))await click('تعديل المسودة');
+    expect(input('تاريخ الفاتورة').value).toBe(todayDate());
+  });
   it('defaults the invoice date to today and saves an edited invoice date with the draft',async()=>{
     const fetch=await start();await choose(0);
     const field=input('تاريخ الفاتورة');expect(field).toBeTruthy();expect(field.value).toBe(todayDate());

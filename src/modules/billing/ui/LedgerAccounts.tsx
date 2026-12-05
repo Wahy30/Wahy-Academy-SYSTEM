@@ -33,13 +33,13 @@ export function LedgerAccounts({ me }: { me: Me }) {
     : name.trim().length === 0 ? 'الاسم مطلوب.'
     : name.trim().length > 120 ? 'الاسم أطول من ١٢٠ حرف.' : '';
   return <section className="billing-screen">
-    <div className="screen-heading"><div><h2>الحسابات المالية</h2><p className="billing-intro">الحسابات اللي الفلوس بتتحرك فيها (كاش، بنك، بوابة دفع، محافظ). مفيش مسح: الحساب بيتوقف بس، وحركاته القديمة تفضل. المالك بس.</p></div></div>
+    <div className="screen-heading"><div><h2>الحسابات المالية</h2><p className="billing-intro">الحسابات اللي الفلوس بتتحرك فيها (نقدية، بنك، بوابة دفع، محافظ). مفيش حذف: الحساب بيتوقف بس، وحركاته القديمة تفضل. المالك بس.</p></div></div>
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <section className="billing-panel" aria-label="الحسابات">
       <div className="billing-search"><SearchInput label="بحث بالرقم أو الاسم" value={q} onChange={setQ} placeholder="1040 أو مدينو الرسوم" /></div>
       <Result resource={resource} reload={reload}>{(r) => { const needle = browserSearchKey(q); const rows = needle === '' ? r.accounts : r.accounts.filter((a) => browserSearchKey((a.number ?? '') + ' ' + (a.label ?? '')).includes(needle)); return <Table label="الحسابات المالية">
         <thead><tr><th scope="col">الرقم</th><th scope="col">الاسم</th><th scope="col">النوع</th><th scope="col">الحالة</th><th scope="col" /></tr></thead>
-        <tbody>{rows.map((a) => <tr key={a.account_id}><td dir="ltr">{a.number ?? 'غير متاح'}</td><td>{a.label && a.label.trim() ? a.label : 'غير متاح'}</td><td>{TYPES[a.account_type] ?? 'نوع آخر'}{a.is_cash_type ? ' (حساب نقدي)' : ''}</td><td>{a.active ? 'نشط' : 'غير نشط'}</td><td><button type="button" className="billing-secondary" disabled={busy} onClick={() => void toggle(a)}>{a.active ? 'إيقاف' : 'تشغيل'}</button></td></tr>)}</tbody>
+        <tbody>{rows.map((a) => <tr key={a.account_id}><td dir="ltr">{a.number ?? 'مش متاح'}</td><td>{a.label && a.label.trim() ? a.label : 'مش متاح'}</td><td>{TYPES[a.account_type] ?? 'نوع آخر'}{a.is_cash_type ? ' (حساب نقدي)' : ''}</td><td>{a.active ? 'نشط' : 'مش نشط'}</td><td><button type="button" className="billing-secondary" disabled={busy} onClick={() => void toggle(a)}>{a.active ? 'إيقاف' : 'تشغيل'}</button></td></tr>)}</tbody>
       </Table>; }}</Result>
     </section>
     <section className="billing-panel" aria-label="إضافة حساب">
@@ -49,7 +49,7 @@ export function LedgerAccounts({ me }: { me: Me }) {
         <label>الكود الداخلي (حروف إنجليزي صغيرة وأرقام و_)<input dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} placeholder="vodafone_cash" /></label>
         <label>الاسم<input value={name} maxLength={120} onChange={(e) => setName(e.target.value)} /></label>
         <label>النوع<select value={type} onChange={(e) => setType(e.target.value)}>{Object.keys(TYPES).map((k) => <option key={k} value={k}>{TYPES[k]}</option>)}</select></label>
-        {type === 'asset' && <label className="billing-check"><input type="checkbox" checked={cashType} onChange={(e) => setCashType(e.target.checked)} />حساب نقدي (بيستقبل ويدفع فلوس: كاش، بنك، بوابة، محفظة)</label>}
+        {type === 'asset' && <label className="billing-check"><input type="checkbox" checked={cashType} onChange={(e) => setCashType(e.target.checked)} />حساب نقدي (بيستقبل ويدفع فلوس: نقدية، بنك، بوابة، محفظة)</label>}
       </div>
       {code !== '' && !validCode(code) && <p role="alert" className="billing-notice">الكود حروف إنجليزي صغيرة وأرقام و_ بس.</p>}
       {why !== '' && <p className="hint" role="status">الزر مقفول: {why}</p>}

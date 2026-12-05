@@ -10,14 +10,14 @@ export const REPORT_LABELS: Record<ReportKind, string> = { trial_balance: 'مي�
 const SOURCES: Record<string, string> = { invoice: 'فواتير', payment: 'دفعات', refund: 'مرتجعات', credit_note: 'إشعارات دائنة', credit_application: 'استخدام رصيد', payment_reversal: 'عكس دفعة', expense: 'مصروفات', expense_payment: 'سداد مصروفات', payroll_accrual: 'استحقاق مدرسين', payroll_payment: 'صرف مرتبات', ad_spend: 'صرف إعلاني' };
 const srcName = (s: string) => SOURCES[s] ?? 'مصدر آخر';
 // الأسماء من الداتا بس (ledger_accounts.label)؛ مش موجود = «غير متاح»، وممنوع الكود يظهر كبديل.
-const acctName = (acct: Record<string, string>, code: string) => acct[code] ?? 'غير متاح';
+const acctName = (acct: Record<string, string>, code: string) => acct[code] ?? 'مش متاح';
 // بند ٥: عمود رقم في ميزان المراجعة وقائمة الدخل بس.
 const NUM_COL: Record<string, boolean> = { trial_balance: true, income_statement: true, cash_movements: true, balances: true };
 // الرقم والاسم من صف التقرير نفسه (مسار التقارير المحمي) — مش من كتالوج الحسابات المخصص للمالك.
 // الاسم مرة واحدة: لو اسم الفئة نفس اسم الحساب منعرضهوش مرتين (قرار أحمد، بند ٤).
 const name = (r: ReportRow) => {
   if (r.source_type && !r.account_code) return srcName(r.source_type);
-  const account = r.account_label && r.account_label.trim() ? r.account_label : r.account_code ? 'غير متاح' : '';
+  const account = r.account_label && r.account_label.trim() ? r.account_label : r.account_code ? 'مش متاح' : '';
   const category = r.category_label ?? '';
   const shown = category && category !== account ? account + ' / ' + category : account;
   return shown + (r.source_type ? ' (' + srcName(r.source_type) + ')' : '');
@@ -76,7 +76,7 @@ function Reports({ me }: { me: Me }) {
 }
 function RowView({ kind, cur, row, open, onToggle, onJournal, acct }: { kind: ReportKind; cur: Cur; row: ReportRow; open: boolean; onToggle: () => void; onJournal: (id: string) => void; acct: Record<string, string> }) {
   return <><tr>
-    {NUM_COL[kind] && <td dir="ltr">{row.account_number ?? 'غير متاح'}</td>}<th scope="row">{name(row)}</th>
+    {NUM_COL[kind] && <td dir="ltr">{row.account_number ?? 'مش متاح'}</td>}<th scope="row">{name(row)}</th>
     {kind === 'trial_balance' && <><td><Money amount={row.debit} currency={cur} /></td><td><Money amount={row.credit} currency={cur} /></td></>}
     {kind === 'income_statement' && <><td><Money amount={row.revenue} currency={cur} /></td><td><Money amount={row.expense} currency={cur} /></td></>}
     {kind === 'cash_movements' && <><td><Money amount={row.cash_in} currency={cur} /></td><td><Money amount={row.cash_out} currency={cur} /></td><td><Money amount={row.cash_net} currency={cur} /></td></>}

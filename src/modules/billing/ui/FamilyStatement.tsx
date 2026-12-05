@@ -9,7 +9,7 @@ import { Badge, Money, Table, Unavailable, UnavailableInline } from './parts';
 
 const currencyLabel: Record<string, string> = { USD: 'الدولار الأمريكي', EGP: 'الجنيه المصري' };
 const refundReason: Record<string, string> = { duplicate_payment: 'دفعة مكررة', service_cancelled: 'خدمة ملغية', other: 'سبب آخر' };
-const ref = (value: string | null) => (value ? <bdi className="billing-id" dir="ltr">{value}</bdi> : <span className="billing-unavailable-inline">غير متاح</span>);
+const ref = (value: string | null) => (value ? <bdi className="billing-id" dir="ltr">{value}</bdi> : <span className="billing-unavailable-inline">مش متاح</span>);
 
 export function FamilyStatement({ me, familyId, onOpenInvoice }: { me: Me; familyId: string; onOpenInvoice?: (invoiceId: string) => void }) {
   const allowed = readBilling(me) && validId(familyId);
@@ -17,7 +17,7 @@ export function FamilyStatement({ me, familyId, onOpenInvoice }: { me: Me; famil
   if (!allowed) return null;
   return <section className="billing-panel family-statement" aria-labelledby="family-statement-title">
     <header className="billing-panel-heading"><div><h3 id="family-statement-title">كشف حساب الأسرة</h3><p className="hint">كل حركة مالية مسجلة للأسرة. الجنيه والدولار منفصلين ومبيجموش مع بعض.</p></div><button type="button" className="billing-secondary" onClick={reload}>تحديث الكشف</button></header>
-    {resource.status === 'idle' && <EmptyState message="الكشف غير متاح لحسابك." />}
+    {resource.status === 'idle' && <EmptyState message="الكشف مش متاح لحسابك." />}
     {resource.status === 'loading' && <LoadingState />}
     {resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {resource.status === 'ready' && (() => {
@@ -73,7 +73,7 @@ export function FamilyStatement({ me, familyId, onOpenInvoice }: { me: Me; famil
             <td data-label="الدفعة">{ref(r.payment_reference)}</td>
             <td data-label="التاريخ (القاهرة)">{formatInstant(r.created_at)}</td>
             <td data-label="المبلغ"><Money amount={r.amount} currency={r.currency} /></td>
-            <td data-label="السبب">{refundReason[r.reason_code] ?? 'سبب غير متاح'}</td>
+            <td data-label="السبب">{refundReason[r.reason_code] ?? 'سبب مش متاح'}</td>
           </tr>)}</tbody></Table>}
         {d.truncated && <Unavailable>الكشف بيعرض أول 200 حركة من كل نوع. فيه حركات أقدم مش ظاهرة هنا؛ استخدم سجل الفواتير والمدفوعات للباقي.</Unavailable>}
       </>;

@@ -20,7 +20,7 @@ describe('billing screen pilot',()=>{
   afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();});
   it('converts exact minor units and never negative zero',()=>{expect(parseMinor('48٫01')).toBe(4801);expect(parseMinor('0.009')).toBeNull();expect(parseMinor('90071992547409.91')).toBe(Number.MAX_SAFE_INTEGER);expect(parseMinor('90071992547409.92')).toBeNull();expect(parseMinor('-0')).toBeNull();expect(moneyText(-0,'EGP')).toBe(moneyText(0,'EGP'));expect(moneyText(4800,'USD')).toContain('USD');expect(moneyText(1.2,'USD')).toBe('غير متاح');expect(splitMatches(4800,[{invoice_id:id,amount:4800}])).toBe(true);expect(splitMatches(4800,[{invoice_id:id,amount:2400},{invoice_id:id,amount:2400}])).toBe(false);});
   it('hides the page and reads for sales and aggregate-only actors',async()=>{const fetch=vi.fn();vi.stubGlobal('fetch',fetch);expect(canOpenPage(sales,'billing')).toBe(false);expect(canOpenPage({...sales,user:{...sales.user,role:'marketing'},permissions:['billing.revenueAggregate']},'billing')).toBe(false);await act(async()=>root.render(<Billing me={sales}/>));expect(fetch).not.toHaveBeenCalled();await expect(invoices(sales,new AbortController().signal)).rejects.toMatchObject({status:403});});
-  it('renders actual amounts and status, with explicit missing data',async()=>{const fetch=noDrafts(()=>response({rows:[invoice],next_cursor:null}));vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<Billing me={owner}/>));expect(host.textContent).toContain(moneyText(4800,'USD'));expect(host.textContent).toContain('مسددة جزئيًا');expect(host.textContent).toContain('الرصيد غير متوفر');expect(billingGaps.remaining(invoice)).toBeNull();expect(fetch.mock.calls.filter(c=>!String(c[0]).includes('/billing/invoice-drafts'))).toHaveLength(1);});
+  it('renders actual amounts and status, with explicit missing data',async()=>{const fetch=noDrafts(()=>response({rows:[invoice],next_cursor:null}));vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<Billing me={owner}/>));expect(host.textContent).toContain(moneyText(4800,'USD'));expect(host.textContent).toContain('مسددة جزئيًا');expect(host.textContent).toContain('الرصيد مش متاح');expect(billingGaps.remaining(invoice)).toBeNull();expect(fetch.mock.calls.filter(c=>!String(c[0]).includes('/billing/invoice-drafts'))).toHaveLength(1);});
   it('invoice row carries the void / return-to-draft entry point (moved out of the image dialog)',async()=>{
     // قرار أحمد 3 Dec 2026 (رِلي المنسق 1:02 ص): النافذة للعرض بس، والإجراءين على صف الفاتورة لحد ما صفحة الفاتورة تتشال.
     const fetch=noDrafts(()=>response({rows:[invoice],next_cursor:null}));vi.stubGlobal('fetch',fetch);
@@ -44,7 +44,7 @@ describe('billing screen pilot',()=>{
     expect(host.querySelectorAll('.lv-table tbody tr')).toHaveLength(2);
     expect(host.textContent).not.toContain(id);expect(host.textContent).toContain('فاتورة INV-Q69G5FAV');
     expect(host.querySelectorAll('.lv-table thead th input[type="checkbox"]')).toHaveLength(1);
-    expect(host.querySelector('.billing-table-note')?.textContent).toContain('الرصيد غير متوفر');
+    expect(host.querySelector('.billing-table-note')?.textContent).toContain('الرصيد مش متاح');
     await click('المدفوعات');expect(host.querySelector('.billing-desktop-rows table')?.getAttribute('aria-label')).toBe('المدفوعات');expect(labels(cards()[0]!)).toEqual(['رقم الدفعة','المبلغ','تاريخ الدفع (القاهرة)','النوع']);expect(host.querySelector('.billing-list-heading button')?.textContent).toBe('تحديث');expect(cards()[0]?.querySelector('footer button')?.textContent).toBe('عرض التخصيص');
     await click('طلبات الدفع');expect(host.querySelector('.billing-desktop-rows table')?.getAttribute('aria-label')).toBe('طلبات الدفع');expect(labels(cards()[0]!)).toEqual(['المبلغ','تاريخ الدفع (القاهرة)','الحالة']);expect(Array.from(cards()[0]!.querySelectorAll('footer button')).map(b=>b.textContent)).toEqual(['التفاصيل','تأكيد','رفض']);
   });
@@ -56,7 +56,7 @@ describe('billing screen pilot',()=>{
     // المسودة صف في نفس الليست (مش كارت ولا عدّاد فوق الجدول)، والفلتر السريع في شريط التحكم
     expect(host.querySelectorAll('.lv-table tbody tr')).toHaveLength(2);
     const chips=[...host.querySelectorAll<HTMLButtonElement>('.cp-chip')].map(b=>b.textContent);
-    expect(chips).toEqual(['الكل','غير مسددة','مسددة جزئيًا','مسددة','مسودات','ملغاة']);
+    expect(chips).toEqual(['الكل','مش مسددة','مسددة جزئيًا','مسددة','مسودات','ملغاة']);
     const draftChip=[...host.querySelectorAll<HTMLButtonElement>('.cp-chip')].find(b=>b.textContent==='مسودات')!;
     await act(async()=>draftChip.click());await act(async()=>{});
     expect(host.textContent).toContain('أسرة مسودة');expect(host.textContent).not.toContain('فتح الفاتورة / صورة');
@@ -93,7 +93,7 @@ describe('billing screen pilot',()=>{
     expect(famCells()).toContain('مخفي بطلب صاحبه');
     // صف واحد لكل فاتورة في الليست الموحد
     expect(famCells().filter(h=>h==='أسرة بدون اسم')).toHaveLength(1);
-    expect(famCells().filter(h=>h==='غير متاح')).toHaveLength(1);
+    expect(famCells().filter(h=>h==='مش متاح')).toHaveLength(1);
     expect(famCells().filter(h=>h==='مخفي بطلب صاحبه')).toHaveLength(1);
   });
   // Ahmed 2:20: the invoice title itself must be tappable — a draft opens the draft editor, an issued invoice opens its detail dialog.
@@ -104,7 +104,7 @@ describe('billing screen pilot',()=>{
     const headings=()=>Array.from(host.querySelectorAll<HTMLButtonElement>('button.billing-heading-link'));
     const draftLink=headings().find(b=>b.textContent==='أسرة مسودة');expect(draftLink).toBeDefined();
     await act(async()=>draftLink!.click());expect(spy).toHaveBeenCalledWith(family,draftId);
-    const issuedLink=headings().find(b=>b.textContent==='غير متاح');expect(issuedLink).toBeDefined();
+    const issuedLink=headings().find(b=>b.textContent==='مش متاح');expect(issuedLink).toBeDefined();
     HTMLDialogElement.prototype.showModal||=function(this:HTMLDialogElement){this.setAttribute('open','');};HTMLDialogElement.prototype.close||=function(this:HTMLDialogElement){this.removeAttribute('open');};
     await act(async()=>issuedLink!.click());
     expect(window.location.hash).toBe('#/billing/'+id);
@@ -120,7 +120,7 @@ describe('billing screen pilot',()=>{
     const panel=host.querySelector('.control-panel')!;
     expect(panel).not.toBeNull();
     expect(panel.textContent).toContain('بحث برقم الفاتورة');
-    expect([...panel.querySelectorAll('.cp-chip')].map(b=>b.textContent)).toEqual(['الكل','غير مسددة','مسددة جزئيًا','مسددة','مسودات','ملغاة']);
+    expect([...panel.querySelectorAll('.cp-chip')].map(b=>b.textContent)).toEqual(['الكل','مش مسددة','مسددة جزئيًا','مسددة','مسودات','ملغاة']);
     // كروت العدادات القديمة اتشالت من الصفحة
     expect(host.querySelector('.billing-summary')).toBeNull();
     expect(host.querySelector('.billing-filter-bar, .billing-list-heading select')).toBeNull();

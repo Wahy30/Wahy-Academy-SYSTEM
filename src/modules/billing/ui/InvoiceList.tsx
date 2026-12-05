@@ -16,7 +16,7 @@ const rowId = (r: Row) => r.kind === 'invoice' ? r.inv.id : r.draft.id;
 const isRef = (v: string) => /^(INV-[A-Za-z0-9]{8}|INV\/\d{4}\/\d{5})$/.test(v);
 const QUICK: { key: InvoiceStatus | 'draft' | ''; label: string }[] = [
   { key: '', label: 'الكل' },
-  { key: 'open', label: 'غير مسددة' },
+  { key: 'open', label: 'مش مسددة' },
   { key: 'partial', label: 'مسددة جزئيًا' },
   { key: 'paid', label: 'مسددة' },
   { key: 'draft', label: 'مسودات' },
@@ -103,7 +103,7 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
       </div>;
     } },
     { key: 'total', label: 'قيمة الفاتورة', align: 'end', sortable: true, render: r => { const v = value(r); return <Money amount={v.total} currency={v.currency}/>; } },
-    { key: 'due_date', label: 'الاستحقاق', sortable: true, render: r => formatDate(value(r).due, 'غير محدد') },
+    { key: 'due_date', label: 'الاستحقاق', sortable: true, render: r => formatDate(value(r).due, 'مش محدد') },
     { key: 'status', label: 'حالة السداد', sortable: true, render: r => r.kind === 'draft' ? <Badge status="draft"/> : <SettlementBadge status={r.inv.status}/> },
     { key: 'remaining', label: 'المتبقي', align: 'end', sortable: true, render: r => {
       if (r.kind === 'draft') return <span className="billing-note">لسه ما اتحسبش</span>;
@@ -119,8 +119,8 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
   const to = invoicesRows.length ? cursors.length * pageSize + invoicesRows.length : from;
   useToolbar({
     actions: (canRecord(me) || (canRequestPayment && onRequestPayment)) ? <>
-      {canRecord(me) && <button type="button" className="primary-action" onClick={onNewPayment}>+ تسجيل دفعة</button>}
-      {canRequestPayment && onRequestPayment && <button type="button" className="billing-secondary" onClick={onRequestPayment}>طلب تسجيل</button>}
+      {canRecord(me) && <button type="button" className="primary-action" onClick={onNewPayment}>تسجيل دفعة</button>}
+      {canRequestPayment && onRequestPayment && <button type="button" className="billing-secondary" onClick={onRequestPayment}>طلب تسجيل دفعة</button>}
     </> : undefined,
     search: { label: 'بحث برقم الفاتورة', value: search, onChange: setSearch, placeholder: 'INV-…' },
     filters: <>
@@ -144,7 +144,7 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
     },
   }, JSON.stringify([cursors.length, revision, status, reference ?? null, groupBy, sort, view, rows.length, total ?? null, page?.next_cursor ?? null, selected.length]));
 
-  const groupLabel = groupBy === 'status' ? (r: Row) => value(r).status === 'open' ? 'غير مسددة' : value(r).status === 'partial' ? 'مسددة جزئيًا' : value(r).status === 'paid' ? 'مسددة' : value(r).status === 'void' ? 'ملغاة' : 'مسودات'
+  const groupLabel = groupBy === 'status' ? (r: Row) => value(r).status === 'open' ? 'مش مسددة' : value(r).status === 'partial' ? 'مسددة جزئيًا' : value(r).status === 'paid' ? 'مسددة' : value(r).status === 'void' ? 'ملغاة' : 'مسودات'
     : groupBy === 'currency' ? (r: Row) => value(r).currency
     : undefined;
 
@@ -182,13 +182,13 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
       groupBy={groupLabel}
       kanban={r => { const v = value(r); return {
         title: v.family,
-        date: formatDate(v.due, 'غير محدد'),
+        date: formatDate(v.due, 'مش محدد'),
         amount: moneyText(v.total, v.currency),
         badge: r.kind === 'draft' ? <Badge status="draft"/> : <SettlementBadge status={r.inv.status}/>,
         sub: r.kind === 'draft' ? (v.reference !== 'مسودة' ? v.reference : undefined) : 'فاتورة ' + v.reference,
       }; }}
       empty={<EmptyState message={status || typed ? 'لا توجد فواتير مطابقة للفلتر الحالي.' : 'لا توجد فواتير مسجلة.'}/>}
     />}
-    {invoicesRows.some(i => billingGaps.remaining(i) === null) && <p className="billing-table-note">الرصيد غير متوفر من النظام حاليًا؛ «غير متاح» لا يعني أن الرصيد صفر.</p>}
+    {invoicesRows.some(i => billingGaps.remaining(i) === null) && <p className="billing-table-note">الرصيد مش متاح من النظام دلوقتي. «مش متاح» مش معناها إن الرصيد صفر.</p>}
   </>;
 }

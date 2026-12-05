@@ -102,7 +102,7 @@ describe('ledger treasury screen', () => {
     await act(async () => btn('معاينة')!.click());
     await act(async () => btn('تسجيل كل الصفوف')!.click());
     const text = host.textContent ?? '';
-    expect(text).toContain('1 صف جديد و1 صف كان مطبّق قبل كده — مفيش قيود مكررة.');
+    expect(text).toContain('1 صف جديد و1 صف كان مطبّق قبل كده، مفيش قيود مكررة.');
     expect(text).not.toContain('اتسجّلت الصفوف.');
   });
 

@@ -192,7 +192,15 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
       onChange: setGroupBy,
     },
     view: { mode: view === 'kanban' ? 'cards' : 'rows', onChange: m => setViewOverride(m === 'cards' ? 'kanban' : 'list') },
-    pager: status !== 'draft' && page ? {
+    // QA 5 ديسمبر: المسودات بقت في نفس جدول الفواتير (شيب «مسودات» بس)، فبقى ليها ندّافة زيها زي الفواتير.
+    pager: status === 'draft' ? (draftList.length ? {
+      from: draftIndex * pageSize + 1, to: Math.min(draftIndex * pageSize + pageSize, draftList.length), total: draftList.length,
+      canPrev: draftIndex > 0, canNext: draftIndex < draftPages - 1,
+      prevReason: draftIndex > 0 ? null : text.firstPage,
+      nextReason: draftIndex < draftPages - 1 ? null : text.lastPage,
+      onPrev: () => setDraftPage(draftIndex - 1),
+      onNext: () => setDraftPage(draftIndex + 1),
+    } : undefined) : page ? {
       from, to, total,
       canPrev: cursors.length > 0, canNext: !!page?.next_cursor,
       prevReason: cursors.length ? null : text.firstPage,
@@ -213,41 +221,18 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
     {status === 'draft' && draftsRes.resource.status === 'loading' && <LoadingState />}
     {status === 'draft' && draftsRes.resource.status === 'error' &&
       <ErrorState message={draftsRes.resource.message} retry={draftsRes.reload} />}
-    {status === 'draft' && draftsRes.resource.status === 'ready' && !draftList.length &&
-      <EmptyState message="لا توجد مسودات مطابقة." />}
-    {draftList.length > 0 && <section className="billing-drafts-block" aria-label="مسودات">
-      <h3>مسودات
-        {draftPages > 1 && <span className="billing-drafts-pager">
-          <button type="button" className="link" aria-label="مسودات: الصفحة السابقة" disabled={draftIndex === 0} onClick={() => setDraftPage(draftIndex - 1)}>‹</button>
-          <span className="cp-range"><NumRange from={(draftIndex * pageSize + 1).toLocaleString('ar-EG-u-nu-latn')} to={(draftIndex * pageSize + draftWindow.length).toLocaleString('ar-EG-u-nu-latn')} total={draftList.length.toLocaleString('ar-EG-u-nu-latn')} /></span>
-          <button type="button" className="link" aria-label="مسودات: الصفحة التالية" disabled={draftIndex >= draftPages - 1} onClick={() => setDraftPage(draftIndex + 1)}>›</button>
-        </span>}
-      </h3>
-      <ListView
-        label="مسودات"
-        rows={draftWindow}
-        rowKey={rowId}
-        numbered
-        rowOffset={draftIndex * pageSize}
-        columns={columns}
-        onRowClick={r => r.kind === 'draft' ? onEditDraft(r.draft.family_id, r.draft.id) : onOpenInvoice(r.inv.id)}
-        onOpen={r => r.kind === 'draft' ? onEditDraft(r.draft.family_id, r.draft.id) : onOpenInvoice(r.inv.id)}
-        view={view}
-        empty={<EmptyState message="لا توجد مسودات."/>}
-      />
-      <p className="hint">المسودات مش محسوبة في إجمالي الفواتير تحت.</p>
-    </section>}
     {selected.length > 0 && <p className="hint" role="status">{selected.length} محددة. <button type="button" className="link" onClick={() => setSelected([])}>إلغاء التحديد</button></p>}
-    {page && <ListView
-      label="الفواتير"
-      rows={sorted}
+    {status === 'draft' && draftList.length > 0 && <p className="hint">المسودات مش محسوبة في إجمالي الفواتير.</p>}
+    {(page || status === 'draft') && <ListView
+      label={status === 'draft' ? 'مسودات' : 'الفواتير'}
+      rows={status === 'draft' ? draftWindow : sorted}
       rowKey={rowId}
       numbered
-      rowOffset={offset}
+      rowOffset={status === 'draft' ? draftIndex * pageSize : offset}
       columns={columns}
       onRowClick={r => r.kind === 'draft' ? onEditDraft(r.draft.family_id, r.draft.id) : onOpenInvoice(r.inv.id)}
       onOpen={r => r.kind === 'draft' ? onEditDraft(r.draft.family_id, r.draft.id) : onOpenInvoice(r.inv.id)}
-      selectable
+      selectable={status !== 'draft'}
       selected={selected}
       onSelect={setSelected}
       sort={sort}
@@ -262,7 +247,7 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
         actions: returnAction(r),
         sub: r.kind === 'draft' ? (v.reference !== 'مسودة' ? v.reference : undefined) : 'فاتورة ' + v.reference,
       }; }}
-      empty={<EmptyState message={status || typed ? 'لا توجد فواتير مطابقة للفلتر الحالي.' : 'لا توجد فواتير مسجلة.'}/>}
+      empty={<EmptyState message={status === 'draft' ? 'لا توجد مسودات مطابقة.' : status || typed ? 'لا توجد فواتير مطابقة للفلتر الحالي.' : 'لا توجد فواتير مسجلة.'}/>}
     />}
     {invoicesRows.some(i => billingGaps.remaining(i) === null) && <p className="billing-table-note">الرصيد مش متاح من النظام دلوقتي. «مش متاح» مش معناها إن الرصيد صفر.</p>}
     {futureLine(page?.future_total).map(f => <p className="billing-table-note" key={f.currency}>منها {futureCount(f.count)} لفترات مستقبلية بإجمالي <Money amount={f.total} currency={f.currency} />. الفترات دي التزام عن سنة جاية، عشان كده بتظهر في الختامي من غير ما تغيّر حساب الفترة الحالية.</p>)}

@@ -63,23 +63,31 @@ describe('list bar', () => {
     width(390);
     expect(listPageSize()).toBe(LIST_PAGE_SIZE_MOBILE);
     const drafts = Array.from({ length: 30 }, (_, i) => ({ id: ulid(i + 1), family_id: family, family_name: 'أسرة ' + (i + 1), due_date: '2026-12-10', currency: 'USD', total: 9000, reference: null, returned: false, origin_invoice_id: null }));
-    const fetch = vi.fn(async (url: string) => url.includes('/billing/invoice-drafts') ? response({ rows: drafts }) : response({ rows: [], next_cursor: null, total: 0 }));
+    const one = { id: ulid(31), family_id: family, family_name: 'أسرة 31', period_start: '2026-11-01', period_end: '2026-12-01', due_date: '2026-12-10', total: 4800, currency: 'USD', reference: 'INV-Q69G5FAV', status: 'open' };
+    const fetch = vi.fn(async (url: string) => url.includes('/billing/invoice-drafts') ? response({ rows: drafts }) : response({ rows: [one], next_cursor: null, total: 1 }));
     vi.stubGlobal('fetch', fetch);
-    await act(async () => root.render(<Billing me={owner} />));
+    await act(async () => root.render(<PanelHost page="billing" args={{}} onNavigate={() => {}}><Billing me={owner} /></PanelHost>));
     await act(async () => {});
     // نفس الرقم في طلب الفواتير وفي ترقيم المسودات
     expect(fetch.mock.calls.map(c => String(c[0])).some(u => u.includes('limit=' + LIST_PAGE_SIZE_MOBILE))).toBe(true);
-    const pager = host.querySelector('.billing-drafts-pager')!;
-    expect(visible(pager.textContent)).toContain('1-25 من 30');
-    // الصفحة التانية بتعرض الباقي بنفس الحجم
-    const next = [...pager.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'مسودات: الصفحة التالية') as HTMLButtonElement;
+    // QA 5 ديسمبر (قرار أ): جدول واحد — المسودات جوه جدول الفواتير مع فلتر الحالة «مسودات»، مفيش بلوك مسودات منفصل فوق الجدول.
+    expect(host.querySelector('.billing-drafts-block')).toBeNull();
+    await vi.waitFor(() => expect(host.querySelector('.lv-table')).not.toBeNull());
+    // الشريط (الفلاتر والندّافة) بيرندر في سلوت بره حاوية القايمة، فبنقراه من الصفحة كلها.
+    await vi.waitFor(() => expect(document.querySelectorAll('button[aria-pressed]').length).toBeGreaterThan(0));
+    const chip = [...document.querySelectorAll('button[aria-pressed]')].find(b => b.textContent === 'مسودات') as HTMLButtonElement;
+    await act(async () => chip.click());
+    await act(async () => {});
+    expect(visible(document.body.textContent)).toContain('1-25 من 30');
+    const next = [...document.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'الصفحة التالية') as HTMLButtonElement;
     await act(async () => next.click());
-    expect(visible(host.querySelector('.billing-drafts-pager')?.textContent)).toContain('26-30 من 30');
-  // جدول المسودات كمان فيه عمود «#» (طلب أحمد 5 ديسمبر) ورقمه بيكمّل من offset صفحة المسودات.
-  const draftTable = host.querySelectorAll('.lv-table')[0];
-  expect([...(draftTable?.querySelectorAll('thead th') ?? [])].map(t => t.textContent)).toContain('#');
-  expect((draftTable?.querySelector('tbody td.lv-num')?.textContent) ?? '').not.toBe('');
-    expect(host.querySelectorAll('.billing-drafts-block .lv-table tbody tr')).toHaveLength(5);
+    await act(async () => {});
+    expect(visible(document.body.textContent)).toContain('26-30 من 30');
+    // جدول المسودات فيه عمود «#» (طلب أحمد 5 ديسمبر) ورقمه بيكمّل من offset صفحة المسودات.
+    const draftTable = host.querySelector('.lv-table')!;
+    expect([...draftTable.querySelectorAll('thead th')].map(t => t.textContent)).toContain('#');
+    expect(draftTable.querySelector('tbody td.lv-num')?.textContent ?? '').not.toBe('');
+    expect(draftTable.querySelectorAll('tbody tr')).toHaveLength(5);
   });
 
   it('draws one header per group and replaces the grouping when another one is picked', async () => {

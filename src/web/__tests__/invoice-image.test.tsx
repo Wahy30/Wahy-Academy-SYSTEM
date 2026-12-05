@@ -120,6 +120,23 @@ it('logo_has_name: with a logo the header does not repeat the academy name; off 
   vi.restoreAllMocks(); vi.unstubAllGlobals();
 });
 
+it('terms: نقطة واحدة لكل بند على هامش بدايته، وسطور التكملة من غير نقطة', async () => {
+  const drawn: string[] = [];
+  const ctx = new Proxy({ measureText: (t: string) => ({ width: t.length * 40 }), fillText: (t: string) => { drawn.push(t); }, roundRect() {}, drawImage() {}, save() {}, restore() {}, translate() {}, scale() {}, beginPath() {}, fill() {}, stroke() {}, fillRect() {} } as Record<string, unknown>, { get: (t, k) => k in t ? t[k as string] : () => {}, set: (t, k, v) => { t[k as string] = v; return true; } });
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as never);
+  vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(cb => cb(new Blob(['x'])));
+  vi.stubGlobal('Path2D', class {});
+  for (const lang of ['ar', 'en'] as const) {
+    drawn.length = 0;
+    const model = buildInvoiceImageModel(facts, data, '01JABCDEFGHJKMNPQRSTVW1234', { lang, academy });
+    await renderInvoicePng(model, null);
+    const lines = drawn.filter(t => model.terms.items.some(i => t.trim().length > 3 && i.includes(t.trim())));
+    expect(model.terms.items.length).toBe(5);
+    expect(drawn.filter(t => t === '•').length).toBe(5);
+    expect(lines.length).toBeGreaterThan(5);
+  }
+  vi.restoreAllMocks(); vi.unstubAllGlobals();
+});
 const stored = (o: Record<string, unknown>) => ({ id: '01JABCDEFGHJKMNPQRSTVW1234', period_start: '2027-02-01', period_end: '2027-03-01', due_date: '2027-02-10', currency: 'USD' as const, subtotal: 6000, discount_total: 0, total: 6000, family_name: 'Fictional Family', lines: [{ amount: 6000, discount_amount: 0, child_name: 'Child', package_key: 'm30_w2' }], ...o });
 const NOW = new Date('2027-02-20T10:30:00Z');
 it('balance card: status is backed by the record, overdue is extra, void replaces the card, unknown balance blocks the export', () => {

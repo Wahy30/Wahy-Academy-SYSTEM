@@ -287,15 +287,25 @@ export async function renderInvoicePng(model: InvoiceImageModel, logo?: HTMLImag
   if (model.terms.items.length) {
     text(model.terms.title, W - PAD, y + 6, 30, '#172B26', '700', 'right');
     y += 46;
-    const maxW = W - 2 * PAD - 30;
+    const maxW = W - 2 * PAD - 30, textW = maxW - 26;
     for (const item of model.terms.items) {
-      const words = item.split(' '); let line = '';
-      // النقطة بترسم على هامش البداية لوحدها والنص بيتزح 26px — قبل كده كانت جوه نص RTL فطلعت في آخر السطر.
-      const flush = () => { if (line) { c.direction = rtl ? 'rtl' : 'ltr'; c.font = '400 24px ' + FONT; c.fillStyle = '#5A6B66'; c.textAlign = rtl ? 'right' : 'left'; c.fillText('•', rtl ? W - PAD : PAD, y); text(line, W - PAD - 26, y, 24, '#5A6B66', '400', 'right', maxW - 26); y += 34; line = ''; } };
+      const words = item.split(' '); let line = '', first = true;
+      // النقطة مرة واحدة لكل بند على هامش بدايته (يمين RTL / شمال LTR)، والنص بيتزح 26px.
+      // سطور التكملة بتطلع من غير نقطة — قبل كده كل سطر ملفوف كان بياخد نقطة فالبند الواحد كان بيتقري بنود.
+      const flush = () => {
+        if (!line) return;
+        if (first) {
+          first = false;
+          c.direction = rtl ? 'rtl' : 'ltr'; c.font = '400 24px ' + FONT; c.fillStyle = '#5A6B66';
+          c.textAlign = rtl ? 'right' : 'left'; c.fillText('•', rtl ? W - PAD : PAD, y);
+        }
+        text(line, W - PAD - 26, y, 24, '#5A6B66', '400', 'right', textW);
+        y += 34; line = '';
+      };
       for (const w of words) {
         const cand = line ? line + ' ' + w : w;
         c.font = '400 24px ' + FONT;
-        if (line && c.measureText(cand).width > maxW - 40) { flush(); line = w; } else line = cand;
+        if (line && c.measureText(cand).width > textW) { flush(); line = w; } else line = cand;
       }
       flush();
     }

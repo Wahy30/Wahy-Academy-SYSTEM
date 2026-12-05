@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorText, HttpError } from './api';
 import type { ApiErrorCode } from '../contracts/api';
-import { dropFresh, readFresh, writeFresh } from './resource-cache';
+import { dropFresh, readFresh, shareRequest, writeFresh } from './resource-cache';
 
 /** كاش للقوايم الثابتة (لابلز وقوائم مرجعية) جوّ الجلسة: بتتغير نادرًا، وأي تغيير بيتمسح مع تغيير الجلسة أو reload(). */
 export const LABELS_STALE_MS = 60_000;
@@ -30,7 +30,9 @@ export function useResource<T>(key: string | null, load: (signal: AbortSignal) =
     if (fresh) return;
     void (async () => {
       try {
-        const data = await loader.current(abort.signal);
+        // الطلب بيتشارك مع أي تركيب تاني لنفس المفتاح والنطاق: أول تحميل بارد = نداء واحد مش 3.
+        // الإلغاء بقى بالـgeneration (النتيجة بتتجاهل لو الشاشة اتغيّرت)، عشان إلغاء تركيب ميكسرش اللي بيشاركه.
+        const data = await shareRequest(key, () => loader.current(new AbortController().signal));
         if (seq === generation.current) { writeFresh(key, staleMs, data); setResult({ key, revision, resource: { status: 'ready', data } }); }
       } catch (e) {
         // فشل إعادة التحقق ومعروض نسخة مخزنة: بنسيب البيانات القديمة بدل ما نقلب الشاشة لخطأ.

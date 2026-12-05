@@ -27,6 +27,19 @@ describe('قياس نداءات useResource عند الرجوع لنفس الش�
     await mountOnce(load);           // رجوع لنفس الشاشة بعد < 1.5 ثانية
     expect(load).toHaveBeenCalledTimes(1);
   });
+  it('تلات تركيبات متزامنة لنفس المفتاح = نداء واحد (منع التكرار في التحميل البارد)', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>(r => { release = r; });
+    const load = vi.fn(async () => { await gate; return { rows: [] }; });
+    const a = createRoot(host), b = document.createElement('div'), c = document.createElement('div');
+    document.body.append(b, c);
+    const rb = createRoot(b), rc = createRoot(c);
+    await act(async () => { a.render(<Screen load={load} />); rb.render(<Screen load={load} />); rc.render(<Screen load={load} />); });
+    await act(async () => { release(); await Promise.resolve(); });
+    expect(load).toHaveBeenCalledTimes(1);
+    await act(async () => { a.unmount(); rb.unmount(); rc.unmount(); });
+    b.remove(); c.remove();
+  });
   it('نفس المفتاح بمستخدم بصلاحيات مختلفة بيعمل نداءه الخاص (مفيش تسريب من الكاش)', async () => {
     const load = vi.fn(async () => ({ rows: [] }));
     await mountOnce(load);

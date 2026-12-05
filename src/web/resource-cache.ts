@@ -16,5 +16,16 @@ export function readFresh<T>(key: string, staleMs: number): { data: T } | undefi
   return hit && Date.now() - hit.at < staleMs ? { data: hit.data as T } : undefined;
 }
 export function writeFresh(key: string, staleMs: number, data: unknown) { if (staleMs > 0) entries.set(scoped(key), { at: Date.now(), data }); }
-export function dropFresh(key: string) { entries.delete(scoped(key)); }
-export function clearResourceCache() { entries.clear(); }
+export function dropFresh(key: string) { entries.delete(scoped(key)); pending.delete(scoped(key)); }
+// منع التكرار (قرار 5 ديسمبر بعد قياس الـQA): أول تحميل بارد كان بيعمل نفس النداء 3 مرات لأن الشاشة بتترمي
+// وتترجع قبل ما أول رد يوصل، والكاش بيتكتب بعد النجاح بس. الطلبات الجارية بتتشارك بنفس المفتاح والنطاق.
+const pending = new Map<string, Promise<unknown>>();
+export function shareRequest<T>(key: string, run: () => Promise<T>): Promise<T> {
+  const k = scoped(key);
+  const existing = pending.get(k);
+  if (existing) return existing as Promise<T>;
+  const promise = (async () => { try { return await run(); } finally { if (pending.get(k) === promise) pending.delete(k); } })();
+  pending.set(k, promise);
+  return promise;
+}
+export function clearResourceCache() { entries.clear(); pending.clear(); }

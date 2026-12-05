@@ -1,5 +1,5 @@
 export type OdooLayoutConfig = {
-  title: string;
+  title?: string;
   view: string;
   views: readonly { value: string; label: string }[];
 };

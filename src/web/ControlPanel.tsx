@@ -1,6 +1,7 @@
 import './control-panel.css';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { Icon } from './icons';
 import { mountControlPanel, type OdooSlots } from './odoo-control-panel/mount';
 import { DisabledReason, reasonAttrs } from './disabled-reason';
 import { SearchInput, useDebouncedValue } from './search';
@@ -116,7 +117,7 @@ type Panel = ReturnType<typeof useControlPanel>;
 export function ControlPanel({ panel, label, title, actions, pagination, onFocusResults }: {
   panel: Panel;
   label: string;
-  title: string;
+  title?: string;
   actions?: ReactNode;
   onFocusResults?: () => void;
   pagination?: { nextCursor: string | null; loading?: boolean };
@@ -156,10 +157,15 @@ export function ControlPanel({ panel, label, title, actions, pagination, onFocus
     instance.current?.update(state.current.layout);
   }, [title, selection.view, config.views]);
 
+  const activeFilters = Object.values(selection.filters).filter(Boolean).length + Number(Boolean(selection.groupBy));
   const search = <>
     {config.search && <SearchInput {...config.search} value={panel.searchInput} onChange={panel.setSearch} />}
     {(!!config.filters?.length || !!config.groups?.length || config.favoritesKey) && <details className="control-panel-filter-menu">
-      <summary title="الفلاتر والتجميع والمفضلة" aria-label="الفلاتر والتجميع والمفضلة">▾</summary>
+      <summary title="الفلاتر والتجميع والمفضلة" aria-label="الفلاتر والتجميع والمفضلة">
+        <Icon name="funnel" size={16} />
+        <span>فلاتر</span>
+        {activeFilters > 0 && <span className="control-panel-filter-count" aria-label={`${activeFilters} مفعّلة`}>{activeFilters}</span>}
+      </summary>
       <div className="control-panel-filter-options">
         {config.filters?.map(field => <Select key={field.key} label={field.label} options={field.options}
           value={selection.filters[field.key] ?? ''} emptyLabel={field.emptyLabel ?? 'الكل'}
@@ -180,7 +186,7 @@ export function ControlPanel({ panel, label, title, actions, pagination, onFocus
       {createPortal(search, slots.search)}
       {createPortal(pager, slots.pager)}
     </> : failed ? <div className="control-panel-fallback">
-      <h2>{title}</h2>{actions}{search}{pager}
+      {title && <h2>{title}</h2>}{actions}{search}{pager}
       {!!config.views?.length && <Select label="طريقة العرض" options={config.views} value={selection.view}
         onChange={panel.setView} />}
     </div> : null}
@@ -237,11 +243,11 @@ function ControlPanelPager({ page, nextCursor, loading, onPrevious, onNext }: {
   const nextReason = !nextCursor ? 'مفيش صفحة تالية.' : null;
   const why = loading ? 'جاري تحميل الصفحة…' : page === 1 && !nextCursor ? 'مفيش صفحات تانية.' : previousReason ?? nextReason;
   return <nav className="control-panel-pager" aria-label="التنقل بين الصفحات" aria-busy={loading}>
-    <button type="button" className="secondary" disabled={loading || page === 1}
-      {...reasonAttrs(loading || page === 1 ? why : null, id)} onClick={onPrevious}>السابقة</button>
+    <button type="button" className="secondary control-panel-previous" aria-label="السابقة" disabled={loading || page === 1}
+      {...reasonAttrs(loading || page === 1 ? why : null, id)} onClick={onPrevious}><span aria-hidden="true" /></button>
     <span>صفحة {page.toLocaleString('ar-EG-u-nu-latn')}</span>
-    <button type="button" className="secondary" disabled={loading || !nextCursor}
-      {...reasonAttrs(loading || !nextCursor ? why : null, id)} onClick={() => { if (nextCursor) onNext(nextCursor); }}>التالية</button>
+    <button type="button" className="secondary control-panel-next" aria-label="التالية" disabled={loading || !nextCursor}
+      {...reasonAttrs(loading || !nextCursor ? why : null, id)} onClick={() => { if (nextCursor) onNext(nextCursor); }}><span aria-hidden="true" /></button>
     {why && <DisabledReason id={id}>{why}</DisabledReason>}
   </nav>;
 }

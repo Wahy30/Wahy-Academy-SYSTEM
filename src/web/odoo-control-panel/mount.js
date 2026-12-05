@@ -21,7 +21,8 @@ export function mountControlPanel(element, initial, callbacks) {
     const icons = { auto: 'wahy-view-auto', table: 'wahy-view-list', cards: 'wahy-view-cards' };
 
     function update({ title, view, views }) {
-        config.breadcrumbs.splice(0, config.breadcrumbs.length, title);
+        config.breadcrumbs.splice(0, config.breadcrumbs.length, ...(title ? [title] : []));
+        config.noBreadcrumbs = !title;
         config.viewType = view;
         config.viewSwitcherEntries = views.map(option => ({
             type: option.value,

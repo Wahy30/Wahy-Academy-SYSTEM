@@ -30,7 +30,7 @@ function Screen({me,initialInvoiceId,onOpenDraftEditor}:{me:Me;initialInvoiceId?
   const name=(id:string,fromRow?:string|null,state?:string|null)=>{const t=fromRow?.trim();if(t)return t==='[REDACTED]'?'مخفي بطلب صاحبه':t;if(state==='erased')return'مخفي بطلب صاحبه';if(state==='unnamed')return'أسرة بدون اسم';if(familyPage.resource.status!=='ready')return'غير متاح';const f=familyPage.resource.data.families.find(f=>f.id===id&&inFamilyScope(me,f));return f?f.parent_name?.trim()||'أسرة بدون اسم':'غير متاح';};
   const results = useRef<HTMLElement>(null);
   const panel = useControlPanel({
-    search: { label: 'بحث برقم الفاتورة', placeholder: 'INV/2026/00001' },
+    search: { label: 'بحث برقم الفاتورة', placeholder: 'ابحث برقم الفاتورة…' },
     filters: [{
       key: 'status', label: 'حالة الفاتورة', emptyLabel: 'كل الحالات',
       options: [...issuedStatuses, ...(canRecord(me) ? ['draft'] : [])].map(value => ({ value, label: statusLabels[value] })),
@@ -58,7 +58,7 @@ function Screen({me,initialInvoiceId,onOpenDraftEditor}:{me:Me;initialInvoiceId?
   // طلب أحمد 2:20 ص: اسم/رقم الفاتورة نفسه لينك بينفتح — مسودة ← شاشة الإصدار للتعديل، صادرة ← صورة الفاتورة
   const openDraftEditor=(fam:string,draft?:string)=>{setOpenId(null);onOpenDraftEditor?.(fam,draft);};
   function change(){setRevision(v=>v+1);}
-  return <section className="billing-screen" dir="rtl">{!form&&tab==='invoices' ? <ControlPanel panel={panel} label="أدوات سجل الفواتير" title="الفواتير والمدفوعات"
+  return <section className="billing-screen" dir="rtl">{!form&&tab==='invoices' ? <ControlPanel panel={panel} label="أدوات سجل الفواتير"
           onFocusResults={() => {
             const target = results.current?.querySelector<HTMLElement>('[tabindex="0"]') ?? results.current;
             target?.focus();

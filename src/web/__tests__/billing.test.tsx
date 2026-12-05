@@ -44,7 +44,7 @@ describe('billing screen pilot',()=>{
       field.value = value;
       field.dispatchEvent(new Event('change', { bubbles: true }));
     };
-    const button = (label: string) => [...host.querySelectorAll('button')].find(node => node.textContent === label)!;
+    const button = (label: string) => [...host.querySelectorAll('button')].find(node => (node.getAttribute('aria-label') ?? node.textContent) === label)!;
     vi.stubGlobal('fetch', fetch);
     try {
       await act(async () => root.render(<Billing me={owner} />));

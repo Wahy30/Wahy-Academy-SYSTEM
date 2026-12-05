@@ -77,7 +77,9 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   const actions = data?.actions ?? {};
   // شريط التحكم على شاشة السجل (بند 3، 5 ديسمبر): المسار «الحسابات › فواتير الأسر › رقم الفاتورة»، والمبدّل
   // بيبدأ على «نموذج» و«قائمة» بترجّع للقايمة.
-  const recordLabel = !data ? null : invoiceRecordLabel(isDraft, ref0);
+  // QA 5 ديسمبر: في التحميل المباشر المسار كان بيبان ناقص لحظة ما البيانات لسه بتوصل — بنعرض «…» مكان الرقم
+  // بدل ما يبان المسار مقطوع. لو الطلب فشل بنشيل مسار السجل خالص (مفيش رقم نعرضه).
+  const recordLabel = data ? invoiceRecordLabel(isDraft, ref0) : (error ? null : '…');
   useToolbar(recordPanel(recordLabel, onClose, { variant: 'odoo' }), 'record:' + recordLabel);
   // الشاتر الموحد: نفس الخط الزمني اللي كان بيتعرض (سجل المراجعة + الملاحظات القديمة) بيتدمج مع صفوف الشاتر.
   // QA 5 ديسمبر: تاريخ الفاتورة منفصل عن تاريخ الترحيل (قرار الأغلبية 5) — الاتنين بيتعرضوا في بيانات المستند.

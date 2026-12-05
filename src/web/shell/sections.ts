@@ -99,6 +99,7 @@ export const SECTIONS: Section[] = [
         { label: 'ميزان المراجعة', page: 'ledgerReports' },
         { label: 'دفتر الأستاذ العام', wip: 'general-ledger' },
         { label: 'دفتر الشركات', wip: 'companies-ledger' },
+        // مؤقت (اعتماد المنسق 5 ديسمبر): المنفّذ بيبني كشف حساب الأسرة كصفحة مستقلة — يتربط بصفحة حقيقية أول ما تخلص، مش placeholder دائم
         { label: 'كشف حساب الأسرة', wip: 'customer-statement' },
         { label: 'المدينون المتأخرون', page: 'corrections' }, // فواتير الأسر المتأخرة + الإشعارات الدائنة
         { label: 'حسابات دائنة متأخرة', wip: 'aged-payables' },

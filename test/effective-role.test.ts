@@ -52,7 +52,7 @@ describe('المحاسب — تقرير مسموح له', () => {
 });
 
 describe('قراءة الدفاتر للمحاسب (QA 5 ديسمبر)', () => {
-  const ctxFor = (p: Principal): Ctx => ({ db: env.DB, now: new Date(at), auth: authorize(p, 'billing.recordPayment')!, tx: new TxImpl({ db: env.DB, module: def, actor: ('user:' + p.userId) as never, now: () => new Date(at) }) });
+  const ctxFor = (p: Principal): Ctx => ({ db: env.DB, now: new Date(at), auth: authorize(p, 'billing.recordPayment')!, tx: new TxImpl({ db: env.DB, module: def, actor: ('user:' + (p.kind === 'user' ? p.userId : '')) as never, now: () => new Date(at) }) });
   it('ledgerAuth بمسار القراءة بيعدي المحاسب، والمسار الإداري لسه بيرفضه', async () => {
     const id = await user('coordinator', 'accountant');
     const ctx = ctxFor({ kind: 'user', userId: id, role: 'accountant' });

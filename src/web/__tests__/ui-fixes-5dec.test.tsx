@@ -36,7 +36,10 @@ it('docks the assistant into the top bar on every width and reserves its space',
   expect(assistantCss).toMatch(/\.assistant-chat \{ position: fixed; top: calc\(\(var\(--shell-bar-h\) - 34px\) \/ 2\); inset-inline-end: 8px/);
   expect(assistantCss).not.toMatch(/\.assistant-chat \{[^}]*bottom: 24px/);
   expect(assistantCss).toMatch(/\.assistant-fab \{ width: 34px; height: 34px; border-radius: 10px/);
-  expect(css).toMatch(/\.shell-bar \{[^}]*padding-inline-end: 46px/);
+  // المساحة المحجوزة بقت ملكية واحدة: متغيّر مشترك، والشريطين بيقروا منه — مش رقم مكرر في كل بار.
+  expect(css).toMatch(/:root \{[^}]*--shell-fab-slot: 46px/);
+  expect(css).toMatch(/\.shell-bar \{[^}]*padding-inline-end: var\(--shell-fab-slot\)/);
+  expect(css).toMatch(/\.launcher-bar \{[^}]*padding-inline-end: var\(--shell-fab-slot\)/);
 });
 
 it('gives every available-credit row its own card instead of glued rows', () => {

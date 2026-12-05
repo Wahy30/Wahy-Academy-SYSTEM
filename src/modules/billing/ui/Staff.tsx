@@ -1,0 +1,81 @@
+import './billing.css';
+import { useRef, useState } from 'react';
+import { errorText, type Me } from '../../../web/api';
+import { useResource } from '../../../web/useResource';
+import { EmptyState } from '../../../web/components';
+import { Result, Table } from './parts';
+import { formatDate } from '../../../web/format';
+import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
+import { createStaffMember, loadDepartments, loadStaff, reviseStaffMember, type StaffMemberBody, type StaffMemberView } from './staff-client';
+
+type Draft = { name: string; job: string; phone: string; hire: string; active: boolean };
+const empty: Draft = { name: '', job: '', phone: '', hire: '', active: true };
+const HIRE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const PHONE_RE = /^\+?[0-9][0-9 +()-]{4,30}$/;
+
+function StaffForm({ title, member, canEdit, busy, onSave, onCancel }: { title: string; member?: StaffMemberView; canEdit: boolean; busy: boolean; onSave: (body: Omit<StaffMemberBody, 'department_code'>) => void; onCancel?: () => void }) {
+  const linked = !!member && (member.user_id !== null || member.teacher_id !== null);
+  const [d, setD] = useState<Draft>(member ? { name: member.display_label ?? '', job: member.job_title ?? '', phone: member.phone ?? '', hire: member.hire_date ?? '', active: member.active === 1 } : empty);
+  const formRef = useRef<HTMLFormElement | null>(null);
+  // أول شرط ناقص بس، بسبب واحد وخطوة واحدة. كل الموانع هنا بيانات → الزرار شغال والضغط بيودّي على الخانة.
+  const reason = !linked && !d.name.trim() ? 'اكتب اسم العامل.' : d.phone.trim() && !PHONE_RE.test(d.phone.trim()) ? 'التليفون مش بالشكل الصح. اكتب أرقام، وممكن + ومسافات.' : d.hire.trim() && !HIRE_RE.test(d.hire.trim()) ? 'تاريخ التعيين لازم يكون بالشكل 2026-01-31.' : null;
+  function focusMissing() {
+    const root = formRef.current; if (!root) return;
+    const emptyEl = [...root.querySelectorAll<HTMLInputElement>('input')].find((el) => !el.disabled && !el.value);
+    (emptyEl ?? root.querySelector<HTMLElement>('input'))?.focus();
+  }
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (reason) { focusMissing(); return; }
+    onSave({ display_label: linked ? undefined : d.name.trim(), job_title: d.job.trim() || null, phone: d.phone.trim() || null, hire_date: d.hire.trim() || null, active: d.active ? 1 : 0 });
+  }
+  return <form ref={formRef} noValidate className="billing-form billing-panel" onSubmit={submit}>
+    <fieldset disabled={!canEdit || busy}><legend>{title}</legend>
+      <div className="billing-fields">
+        <label>اسم العامل<input value={d.name} disabled={linked} maxLength={120} onChange={(e) => setD((s) => ({ ...s, name: e.target.value }))} /></label>
+        <label>الوظيفة<input value={d.job} maxLength={80} onChange={(e) => setD((s) => ({ ...s, job: e.target.value }))} /></label>
+        <label>التليفون<input dir="ltr" value={d.phone} maxLength={32} onChange={(e) => setD((s) => ({ ...s, phone: e.target.value }))} /></label>
+        <label>تاريخ التعيين<input type="date" value={d.hire} onChange={(e) => setD((s) => ({ ...s, hire: e.target.value }))} /></label>
+        <label className="billing-check"><input type="checkbox" checked={d.active} onChange={(e) => setD((s) => ({ ...s, active: e.target.checked }))} /> شغال</label>
+      </div>
+      {reason && <DisabledReason id="staff-reason">{reason}</DisabledReason>}
+      <div className="billing-form-footer">
+        <button type="submit" disabled={!canEdit || busy} {...reasonAttrs(reason, 'staff-reason')}>{member ? 'حفظ التعديل' : 'إضافة العامل'}</button>
+        {onCancel && <button type="button" className="billing-secondary" disabled={busy} onClick={onCancel}>إلغاء</button>}
+      </div>
+    </fieldset>
+  </form>;
+}
+
+export function Staff({ me }: { me: Me }) {
+  const departments = useResource('staff-departments:' + me.user.id, (s) => loadDepartments(me, s));
+  const [department, setDepartment] = useState(''), [editing, setEditing] = useState<string | null>(null), [adding, setAdding] = useState(false), [busy, setBusy] = useState(false), [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const list = departments.resource.status === 'ready' && (department || departments.resource.data[0]?.code) ? (department || departments.resource.data[0]!.code) : '';
+  const staff = useResource(list ? 'staff:' + me.user.id + ':' + list : null, (s) => loadStaff(me, list, s));
+  const canEdit = me.user.role === 'owner' || me.user.role === 'admin';
+  async function act(fn: () => Promise<unknown>, done: string) {
+    setBusy(true); setNotice(null);
+    try { await fn(); setNotice({ ok: true, text: done }); setAdding(false); setEditing(null); staff.reload(); } catch (e) { setNotice({ ok: false, text: errorText(e) }); } finally { setBusy(false); }
+  }
+  return <section className="billing-screen">
+    <div className="screen-heading"><div><h2>العاملين</h2><p className="billing-intro">بطاقة كل عامل: القسم والوظيفة والتليفون وتاريخ التعيين والحالة. المرتب بيتسجل في مرتبات العاملين، مش هنا.</p></div></div>
+    {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
+    <Result resource={departments.resource} reload={departments.reload}>{(depts) => <>
+      <div className="billing-fields"><label>القسم<select value={list} onChange={(e) => { setDepartment(e.target.value); setEditing(null); setAdding(false); }}>{depts.map((x) => <option key={x.code} value={x.code}>{x.label_ar}</option>)}</select></label></div>
+      {!canEdit && <p className="hint">تعديل بطاقات العاملين للمالك والأدمن بس. كلّم المالك لو فيه بيانات ناقصة.</p>}
+      {canEdit && !adding && <button type="button" className="primary-action" disabled={busy} onClick={() => { setAdding(true); setEditing(null); }}>إضافة عامل</button>}
+      {canEdit && adding && <StaffForm title="عامل جديد" canEdit={canEdit} busy={busy} onCancel={() => setAdding(false)} onSave={(body) => void act(() => createStaffMember(me, { department_code: list, ...body }), 'اتضافت بطاقة العامل.')} />}
+      <Result resource={staff.resource} reload={staff.reload}>{(rows) => rows.length === 0 ? <EmptyState message="مفيش عاملين في القسم ده." /> : <Table label="العاملين">
+        <thead><tr><th scope="col">الاسم</th><th scope="col">الوظيفة</th><th scope="col">التليفون</th><th scope="col">تاريخ التعيين</th><th scope="col">الحالة</th><th scope="col">إجراءات</th></tr></thead>
+        <tbody>{rows.map((m) => <tr key={m.id}>
+          <td>{m.anonymized_at ? 'مخفي بطلب صاحبه' : m.display_label ?? 'مش متاح'}</td>
+          <td>{m.job_title ?? 'مش متاح'}</td>
+          <td dir="ltr">{m.phone ?? 'مش متاح'}</td>
+          <td>{m.hire_date ? formatDate(m.hire_date) : 'مش متاح'}</td>
+          <td>{m.active === 1 ? 'شغال' : 'موقوف'}</td>
+          <td>{canEdit && !m.anonymized_at ? <button type="button" className="billing-secondary" disabled={busy} onClick={() => { setEditing(editing === m.id ? null : m.id); setAdding(false); }}>{editing === m.id ? 'إغلاق' : 'تعديل'}</button> : '—'}</td>
+        </tr>)}</tbody></Table>}</Result>
+      {canEdit && editing && (() => { const m = staff.resource.status === 'ready' ? staff.resource.data.find((x) => x.id === editing) : undefined; return m ? <StaffForm key={m.id} title={'تعديل بطاقة ' + (m.display_label ?? '')} member={m} canEdit={canEdit} busy={busy} onCancel={() => setEditing(null)} onSave={(body) => void act(() => reviseStaffMember(me, m.id, m.version, body), 'اتحفظت بطاقة العامل.')} /> : null; })()}
+    </>}</Result>
+  </section>;
+}

@@ -139,6 +139,7 @@ export const SECTIONS: Section[] = [
       // بنود وهّابي مش موجودة في أودو — بعد الستة (اعتماد المنسق 5 ديسمبر 3:06 م)
       { label: 'المصروفات', page: 'expenses' },
       { label: 'المرتبات', children: [
+        { label: 'العاملين', page: 'staff' },
         { label: 'المرتبات', page: 'payroll' },
         { label: 'استحقاقات المدرسين', page: 'payrollRead' },
         { label: 'مرتباتي', page: 'payrollOwn' },

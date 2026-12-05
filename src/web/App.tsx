@@ -55,7 +55,8 @@ const DecisionMetrics = lazy(() => import('../modules/reports/ui/DecisionMetrics
 const Billing = lazy(() => import('../modules/billing/ui/Billing').then(m => ({ default: m.Billing }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
 const Expenses = lazy(() => import('../modules/billing/ui/Expenses').then(m => ({ default: m.Expenses }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
 const Payroll = lazy(() => import('../modules/billing/ui/Payroll').then(m => ({ default: m.Payroll }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
-const Prices = lazy(() => import('../modules/billing/ui/Prices').then(m => ({ default: m.Prices }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
+const Prices = lazy(() => import('../modules/billing/ui/Prices').then(m => ({ default: m.Prices })));
+const Staff = lazy(() => import('../modules/billing/ui/Staff').then(m => ({ default: m.Staff }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
 const LedgerReports = lazy(() => import('../modules/billing/ui/LedgerReports').then(m => ({ default: m.LedgerReports }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
 const ExchangeRates = lazy(() => import('../modules/billing/ui/ExchangeRates').then(m => ({ default: m.ExchangeRates }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
 const LedgerAccounts = lazy(() => import('../modules/billing/ui/LedgerAccounts').then(m => ({ default: m.LedgerAccounts }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
@@ -100,6 +101,7 @@ function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor,
     // R1 (QA 5 ديسمبر): بعد الإصدار نروح لصفحة الفاتورة الجديدة — الرابط والهيدر يبقوا للفاتورة الصادرة، مش للمسودة القديمة.
     case 'issueInvoice': return <IssueInvoice me={me} initialFamilyId={familyId} initialDraftId={args.draft} onIssued={openInvoice} />;
     case 'expenses': return <Expenses me={me} />;
+    case 'staff': return <Staff me={me} />;
     case 'payroll': return <Payroll me={me} />;
     case 'payrollRead': return <Payroll me={me} mode="read" />;
     case 'payrollOwn': return <Payroll me={me} mode="own" />;

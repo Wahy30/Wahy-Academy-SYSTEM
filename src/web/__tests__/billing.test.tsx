@@ -72,14 +72,16 @@ describe('billing screen pilot',()=>{
     const draftId='01ARZ3NDEKTSV4RRFFQ69G5FB1';
     const fetch=vi.fn(async(url:string)=>url.includes('/billing/invoice-drafts')?response({rows:[{id:draftId,family_id:family,family_name:'أسرة مسودة',due_date:'2026-12-10',currency:'USD',total:9000,status:'draft'}]}):response({rows:[{...invoice,status:'open'}],next_cursor:null}));vi.stubGlobal('fetch',fetch);
     await act(async()=>root.render(<PanelHost page="billing" args={{}} onNavigate={()=>{}}><Billing me={owner}/></PanelHost>));
-    expect(host.textContent).toContain('أسرة مسودة');expect(host.textContent).toContain('مسودة');expect(host.textContent).not.toContain('INV-'+draftId.slice(-8));expect(host.textContent).toContain('لسه ما اتحسبش');expect(host.textContent).not.toContain('مسودة، لسه ما اتحسبش');expect(host.textContent).not.toContain(draftId);
-    // المسودة صف في نفس الليست (مش كارت ولا عدّاد فوق الجدول)، والفلتر السريع في شريط التحكم
-    expect(host.querySelectorAll('.lv-table tbody tr')).toHaveLength(2);
     await waitForToolbar();
     const chips=[...host.querySelectorAll<HTMLButtonElement>('.wahy-odoo-filter-chip')].map(b=>b.textContent);
     expect(chips).toEqual(['الكل','غير مسددة','مسددة جزئيًا','مسددة','مسودات','ملغاة','مراجعة مطلوبة']);
+    // قرار (أ) 5 ديسمبر: جدول واحد — المسودة صف جوه جدول الفواتير بس مع فلتر «مسودات»، مفيش بلوك منفصل فوق الجدول.
+    expect(host.querySelector('.billing-drafts-block')).toBeNull();
+    expect(host.textContent).not.toContain('أسرة مسودة');
     const draftChip=[...host.querySelectorAll<HTMLButtonElement>('.wahy-odoo-filter-chip')].find(b=>b.textContent==='مسودات')!;
     await act(async()=>draftChip.click());await act(async()=>{});
+    expect(host.textContent).toContain('أسرة مسودة');expect(host.textContent).toContain('مسودة');expect(host.textContent).not.toContain('INV-'+draftId.slice(-8));expect(host.textContent).not.toContain(draftId);
+    expect(host.querySelectorAll('.lv-table tbody tr')).toHaveLength(1);
     expect(host.textContent).toContain('أسرة مسودة');expect(host.textContent).not.toContain('فتح الفاتورة / صورة');
   });
   it('a family without a name reads «أسرة بدون اسم» on the invoice and payment cards, never «غير متاح»',async()=>{
@@ -121,10 +123,14 @@ describe('billing screen pilot',()=>{
   it('invoice titles are tappable: draft opens the editor, issued opens the detail dialog',async()=>{
     const draftId='01ARZ3NDEKTSV4RRFFQ69G5FB2',spy=vi.fn();
     const fetch=vi.fn(async(url:string)=>url.includes('/billing/invoice-drafts')?response({rows:[{id:draftId,family_id:family,family_name:'أسرة مسودة',due_date:'2026-12-10',currency:'USD',total:9000,status:'draft'}]}):response({rows:[{...invoice,status:'open'}],next_cursor:null}));vi.stubGlobal('fetch',fetch);
-    await act(async()=>root.render(<Billing me={owner} onOpenDraftEditor={spy}/>));
+    await act(async()=>root.render(<PanelHost page="billing" args={{}} onNavigate={()=>{}}><Billing me={owner} onOpenDraftEditor={spy}/></PanelHost>));
+    await waitForToolbar();
+    // قرار (أ): المسودة بتظهر في الجدول مع فلتر «مسودات» بس.
+    await act(async()=>[...host.querySelectorAll<HTMLButtonElement>('.wahy-odoo-filter-chip')].find(b=>b.textContent==='مسودات')!.click());await act(async()=>{});
     const headings=()=>Array.from(host.querySelectorAll<HTMLButtonElement>('button.billing-heading-link'));
     const draftLink=headings().find(b=>b.textContent==='أسرة مسودة');expect(draftLink).toBeDefined();
     await act(async()=>draftLink!.click());expect(spy).toHaveBeenCalledWith(family,draftId);
+    await act(async()=>[...host.querySelectorAll<HTMLButtonElement>('.wahy-odoo-filter-chip')].find(b=>b.textContent==='الكل')!.click());await act(async()=>{});
     const issuedLink=headings().find(b=>b.textContent==='مش متاح');expect(issuedLink).toBeDefined();
     HTMLDialogElement.prototype.showModal||=function(this:HTMLDialogElement){this.setAttribute('open','');};HTMLDialogElement.prototype.close||=function(this:HTMLDialogElement){this.removeAttribute('open');};
     await act(async()=>issuedLink!.click());

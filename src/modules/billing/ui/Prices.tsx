@@ -8,7 +8,7 @@ import { Money, Result } from './parts';
 import { parseMinor } from './money';
 import { formatDate } from '../../../web/format';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
-import { canConfirmPrices, canTogglePackages, confirmPrice, createPrice, loadPrices, setPackageActive, withdrawPrice, type PackageView, type PriceView, type PricesData } from './prices-client';
+import { canConfirmPrices, canTogglePackages, confirmPrice, createPackage, createPrice, loadPrices, setPackageActive, withdrawPrice, type PackageView, type PriceView, type PricesData } from './prices-client';
 
 const STATE_LABEL = { current: 'ساري', scheduled: 'هيبدأ', past: 'قديم' } as const;
 const packageName = (p: PackageView) => `${p.lesson_minutes} دقيقة × ${p.lessons_per_week} في الأسبوع`;
@@ -24,6 +24,7 @@ export function Prices({ me }: { me: Me }) {
     <div className="screen-heading"><div><h2>الباقات والأسعار</h2><p className="billing-intro">كل سعر بيتسجل كنسخة جديدة بتاريخ بداية، والقديم بيفضل في السجل. الاشتراك بياخد السعر الساري يوم بدايته، والفاتورة في التشغيل الفعلي محتاجة سعر متأكد من المالك.</p></div></div>
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <Result resource={resource} reload={reload}>{(d) => <>
+      <AddPackage me={me} busy={busy} onSave={(body) => act(() => createPackage(me, body), 'الباقة اتضافت. ضيف لها سعر من «سعر جديد».')} />
       <AddPrice me={me} data={d} busy={busy} onSave={(body) => act(() => createPrice(me, body), 'السعر اتسجل. محتاج تأكيد المالك.')} />
       {d.packages.length ? [...new Set(d.packages.map((p) => p.lesson_minutes))].sort((a, b) => a - b).map((minutes) => <PackageGroup key={minutes} me={me} minutes={minutes} packages={d.packages.filter((p) => p.lesson_minutes === minutes).sort((a, b) => a.lessons_per_week - b.lessons_per_week)} rows={d.rows} busy={busy}
         onToggle={(p, active) => act(() => setPackageActive(me, p, active), active ? 'الباقة اتفعلت.' : 'الباقة اتوقف بيعها. الاشتراكات القائمة متأثرتش.')}
@@ -57,6 +58,22 @@ function PackageGroup({ me, minutes, packages, rows, busy, onToggle, onConfirm, 
       </tr>; })}</tbody>
     </table></div>
   </article>;
+}
+
+/** طلب أحمد 5 ديسمبر: باقة جديدة بشكل جديد (مدة الحصة + عدد الحصص). شكل الباقة القائمة مقفول، فالتغيير = باقة جديدة. */
+function AddPackage({ me, busy, onSave }: { me: Me; busy: boolean; onSave: (body: { lesson_minutes: number; lessons_per_week: number }) => void }) {
+  const [minutes, setMinutes] = useState(30), [lessons, setLessons] = useState(2);
+  if (!canTogglePackages(me)) return null;
+  return <form noValidate className="billing-form billing-panel" onSubmit={(e) => { e.preventDefault(); onSave({ lesson_minutes: minutes, lessons_per_week: lessons }); }}>
+    <fieldset disabled={busy}><legend>باقة جديدة</legend>
+      <div className="billing-fields">
+        <label>مدة الحصة<select value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>{[30, 45, 60].map((m) => <option key={m} value={m}>{m} دقيقة</option>)}</select></label>
+        <label>حصص في الأسبوع<select value={lessons} onChange={(e) => setLessons(Number(e.target.value))}>{[1, 2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
+      </div>
+      <p className="hint">الباقة الجديدة بتتعمل بحالتها شغالة، وبعدها تضيف لها سعر من «سعر جديد». الباقة القديمة لو مش عايز بيعها، وقّفها من «⋯».</p>
+      <div className="billing-form-footer"><button type="submit" disabled={busy}>إضافة الباقة</button></div>
+    </fieldset>
+  </form>;
 }
 
 function AddPrice({ me, data, busy, onSave }: { me: Me; data: PricesData; busy: boolean; onSave: (b: { package_id: string; currency: Currency; amount: number; effective_from: string }) => void }) {

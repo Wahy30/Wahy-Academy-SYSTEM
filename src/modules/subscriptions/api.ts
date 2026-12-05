@@ -16,6 +16,7 @@ const p = (c: C, k: string) => c.req.param(k)!;
 
 export const packages: RouteHandler = async (c) => c.json(await s.packages(ctx(c)));
 export const setPackageActive: RouteHandler = async (c) => c.json(await s.setPackageActive(ctx(c), p(c, 'id'), await body(c)));
+export const createPackage: RouteHandler = async (c) => c.json(await s.createPackage(ctx(c), await body(c)), 201);
 export const list: RouteHandler = async (c) => c.json(await s.list(ctx(c), c.req.query()));
 export const hours: RouteHandler = async (c) => c.json(await s.hours(ctx(c), c.req.query()));
 export const capacity: RouteHandler = async (c) => c.json(await s.capacity(ctx(c), c.req.query()));

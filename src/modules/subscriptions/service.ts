@@ -700,6 +700,30 @@ export async function resolveConflict(ctx: Ctx, conflictId: string, input: Input
  * تفعيل/إيقاف بيع باقة. المدة وعدد الحصص ثابتين (trigger packages_shape_locked)، والاشتراكات القائمة متتأثرش:
  * الإيقاف بيمنع اشتراك جديد بالباقة دي بس. المالك والإدارة بس (settings.manage).
  */
+/**
+ * إنشاء باقة جديدة (طلب أحمد 5 ديسمبر: تسجيل أسعار الباقات الحقيقية في السيستم).
+ * شكل الباقة القائمة مقفول (trigger packages_shape_locked)، فأي مدة/حصص جديدة = باقة جديدة، والقديمة تتوقف عن البيع.
+ * المالك والإدارة بس، وبصلاحية كاملة.
+ */
+export async function createPackage(ctx: Ctx, input: Input) {
+  const p = ctx.auth.principal;
+  if (p.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin') || ctx.auth.scope !== 'all') throw new ApiError('forbidden', 'owner or admin required');
+  const allowed = ['lesson_minutes', 'lessons_per_week', 'active'];
+  if (Object.keys(input).some(k => !allowed.includes(k)) || !('lesson_minutes' in input) || !('lessons_per_week' in input)) fail('body must be {lesson_minutes, lessons_per_week, active?}');
+  const minutes = input.lesson_minutes, lessons = input.lessons_per_week;
+  if (minutes !== 30 && minutes !== 45 && minutes !== 60) fail('lesson_minutes must be 30, 45 or 60');
+  if (typeof lessons !== 'number' || !Number.isInteger(lessons) || lessons < 1 || lessons > 7) fail('lessons_per_week must be 1..7');
+  if (input.active !== undefined && typeof input.active !== 'boolean') fail('active must be boolean');
+  const key = 'm' + minutes + '_w' + lessons;
+  if (await ctx.db.prepare('SELECT id FROM packages WHERE key = ?1').bind(key).first<{ id: string }>()) throw new ApiError('conflict', 'package already exists');
+  const id = ulid(), at = ctx.now.toISOString(), active = input.active === false ? 0 : 1;
+  ctx.tx.run('INSERT INTO packages(id, key, lesson_minutes, lessons_per_week, active, created_at, created_by, updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?6)',
+    [id, key, minutes, lessons, active, at, ctx.tx.actor],
+    { entity: 'packages', entityId: id, action: 'create', after: { key, lesson_minutes: minutes, lessons_per_week: lessons, active: active === 1 } });
+  await commit(ctx.tx);
+  return { id, key, lesson_minutes: minutes, lessons_per_week: lessons, active: active === 1, updated_at: at };
+}
+
 export async function setPackageActive(ctx: Ctx, id: string, input: Input) {
   const p = ctx.auth.principal;
   if (p.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin') || ctx.auth.scope !== 'all') throw new ApiError('forbidden', 'owner or admin required');

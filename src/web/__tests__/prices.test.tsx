@@ -16,6 +16,8 @@ describe('packages and prices screen', () => {
   beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
   afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
   const buttons = (text: string) => Array.from(host.querySelectorAll('button')).filter((b) => b.textContent === text);
+  // الشاشة بقت فيها فورمين (باقة جديدة + سعر جديد) — استعلامات السعر بتتقفل على فورم السعر.
+  const priceForm = () => Array.from(host.querySelectorAll('form')).find((f) => f.textContent?.includes('حفظ السعر'))!;
   it('only owner and admin can open the page', () => {
     for (const role of ['owner', 'admin'] as const) expect(canOpenPage(me(role), 'prices')).toBe(true);
     for (const role of ['sales', 'marketing', 'coordinator', 'teacher'] as const) expect(canOpenPage(me(role), 'prices')).toBe(false);
@@ -28,7 +30,7 @@ describe('packages and prices screen', () => {
     expect(host.textContent).toContain('موقوفة');
     expect(buttons('تأكيد السعر')).toHaveLength(0);
     expect(buttons('سحب')).toHaveLength(1);
-    const [pkg, currency] = Array.from(host.querySelectorAll('select'));
+    const [pkg, currency] = Array.from(priceForm().querySelectorAll('select'));
     const amount = host.querySelector<HTMLInputElement>('input[inputmode=decimal]')!;
     const set = (el: HTMLInputElement | HTMLSelectElement, v: string) => { const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, v); el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true })); };
     await act(async () => { set(pkg!, 'pkg_m30_w2'); set(currency!, 'EGP'); set(amount, '1200٫5'); });
@@ -45,7 +47,7 @@ describe('packages and prices screen', () => {
     expect(save.disabled).toBe(false);
     await act(async () => save.click());
     expect(fetch.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0);
-    expect(document.activeElement).toBe(host.querySelectorAll('select')[0]);
+    expect(document.activeElement).toBe(priceForm().querySelectorAll('select')[0]);
     expect(host.textContent).toContain('اختار الباقة.');
   });
   it('owner can confirm the exact displayed price version', async () => {

@@ -124,7 +124,7 @@ function PeriodClose({ me }: { me: Me }) {
     {ok && <Result resource={resource} reload={reload}>{(c) => <>
       <p>الحالة: <strong>{c.locked ? 'مقفول' : 'مفتوح'}</strong> · مشاكل مطابقة: <strong>{c.issue_count}</strong> · قيود مسودة: <strong>{c.draft_journal_count}</strong>{!c.locked && <> · {c.ready ? 'جاهز للإقفال' : 'مش جاهز للإقفال'}</>}</p> {/* حكم الجاهزية لشهر مفتوح بس — شهر مقفول مالهوش جاهزية إقفال (دفعة أرقام المالك 1، رِلي المنسق 2:39:39 م) */}
       {/* B8-09/B8-10: فتح الشهر للمالك بس في الإصدار الأول، والسطر بيقول المحال إليه. */}
-      {!owner && <p className="hint">{c.locked ? 'فتح الشهر للمالك بس.' : 'إقفال الشهر للمالك بس.'}</p>}
+      {!owner && <p className="hint">{c.locked ? 'فتح الشهر للمالك بس. كلّم المالك لو لازم يتفتح.' : 'إقفال الشهر للمالك بس. كلّم المالك.'}</p>}
       {owner && !c.locked && <>
         <button type="button" disabled={busy || !c.can_close} onClick={() => setConfirm('close')} {...reasonAttrs(closeReason(c, owner), 'close-reason')}>إقفال الشهر</button>
         {closeReason(c, owner) && <DisabledReason id="close-reason">{closeReason(c, owner)}</DisabledReason>}

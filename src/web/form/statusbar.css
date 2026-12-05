@@ -1,0 +1,28 @@
+/* Shared FormStatusbar — same existing workflow and mobile sheet behavior. */
+.wahy-form-statusbar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; margin-bottom: .6rem; min-block-size: var(--wahy-form-statusbar-min-height); min-inline-size: 0; }
+/* زرار «إجراءات» للموبايل بس — على الديسكتوب الأزرار ظاهرة كلها على سطر الحالة. */
+.wahy-form-actions-toggle { display: none; }
+.wahy-form-states { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; margin: 0; padding: 0; list-style: none; }
+.wahy-form-state { padding: .2rem .7rem; border: 1px solid var(--border-strong); border-inline-start-width: 0; font-size: .78rem; color: var(--ink-2, #44564f); background: var(--surface); }
+.wahy-form-state:first-child { border-start-start-radius: 6px; border-end-start-radius: 6px; border-inline-start-width: 1px; }
+.wahy-form-state:last-child { border-start-end-radius: 6px; border-end-end-radius: 6px; }
+/* الحالة الحالية: زي أودو — غامقة ومليانة، والباقي فاتح. */
+.wahy-form-state.active { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 700; }
+.wahy-form-state-actions { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+@media (max-width: 475px) {
+  .wahy-form-statusbar { flex-wrap: wrap; overflow: visible; row-gap: .5rem; }
+  .wahy-form-state { white-space: nowrap; }
+  /* عيب QA الموبايل 5 ديسمبر: 7 أزرار عرضهم 1163px جوه شاشة 390px (و329px للشريط) — 7 أزرار بره الشاشة.
+     الحل: زرار «إجراءات» واحد بيفتح شيت من تحت. مفيش أي إجراء بيطلع بره الشاشة، ومفيش زرار بينضغط. */
+  .wahy-form-actions-toggle { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; min-height: 40px; padding: .35rem .9rem; white-space: nowrap; }
+  .wahy-form-states { flex: 1 1 auto; min-width: 0; }
+  .wahy-form-state-actions { display: none; }
+  .wahy-form-statusbar[data-actions="open"] .wahy-form-state-actions {
+    display: grid; position: fixed; inset-inline: 0; bottom: 0; z-index: 80;
+    gap: .5rem; padding: .85rem .9rem calc(.9rem + env(safe-area-inset-bottom, 0px));
+    background: var(--surface); border-block-start: 1px solid var(--border-strong);
+    border-start-start-radius: 14px; border-start-end-radius: 14px;
+    box-shadow: 0 -10px 30px rgba(0,0,0,.18); max-height: 70vh; overflow-y: auto;
+  }
+  .wahy-form-state-actions > * { width: 100%; min-height: 44px; justify-content: center; white-space: nowrap; }
+}

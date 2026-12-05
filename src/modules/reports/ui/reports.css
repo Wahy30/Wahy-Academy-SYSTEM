@@ -141,8 +141,12 @@
 .chart-frame > * { min-width: 0; max-width: 100%; }
 .chart-currency { min-width: 0; max-width: 100%; }
 .chart-frame-head { display: flex; justify-content: flex-end; }
-.chart-line { width: 100%; overflow-x: auto; overflow-y: hidden; min-width: 0; max-width: 100%; }
+.chart-line { width: 100%; overflow-x: auto; overflow-y: hidden; min-width: 0; max-width: 100%; container-type: inline-size; }
 .chart-line svg { width: 100%; min-width: 560px; height: auto; display: block; max-height: 260px; }
+/* QA 6 ديسمبر 2026 (390): الرسم كان 560px جوه كارت 330px، فالكارت كان بيسحب أفقيًا جوه نفسه.
+   القرار بالحاوية مش بالشاشة: لو عرض صندوق الرسم نفسه أقل من 600px، الرسم بيدخل بعرض الحاوية (min-width 100%).
+   ليه container query: فوق 960px لوحة المالك شبكة عمودين، فكل كارت ~470px — media query للشاشة مش هتكشف ده. */
+@container (max-width: 600px) { .chart-line svg { min-width: 100%; } }
 .chart-axis { stroke: #cdbf9f; stroke-width: 1; }
 .chart-path { stroke: var(--brand); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
 .chart-dot { fill: var(--gold); stroke: #fff; stroke-width: 1.5; }

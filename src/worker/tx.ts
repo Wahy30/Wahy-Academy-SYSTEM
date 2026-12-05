@@ -8,6 +8,9 @@ import { isIsoDate } from '../shared/time';
 import { ApiError } from '../contracts/api';
 import { findPersonalKey } from './personal-fields';
 
+/** الجداول اللي الوحدة تقدر تكتب فيها: بتاعتها + الجداول المشتركة اللي بتتكتب بدالة الوحدة المالكة (`appends`). */
+const writable = (m: Pick<ModuleDef, 'tables' | 'appends'>): string[] => [...m.tables, ...(m.appends ?? []).map((a) => a.table)].map((t) => t.toLowerCase());
+
 /**
  * استثناءات الـ audit (كتابات بنية تحتية مش «مين عدّل إيه»، فمبتسجلش audit_log):
  * - outbox: حالة الأحداث (events.status/attempts/locked_until) وعلامات event_handlers_done — الـ events نفسه هو السجل.
@@ -89,7 +92,7 @@ export class TxImpl implements Tx {
     const table = writeTarget(sql);
     if (!table) throw new TxError(`tx.run accepts a single INSERT/UPDATE/DELETE statement only: ${sql.slice(0, 60)}`);
     if ((INFRA_TABLES as readonly string[]).includes(table)) throw new TxError(`table "${table}" is infrastructure-only`);
-    if (!this.o.module.tables.map((t) => t.toLowerCase()).includes(table)) {
+    if (!writable(this.o.module).includes(table)) {
       throw new TxError(`module "${this.o.module.name}" cannot write table "${table}"`);
     }
     if (!audit || !audit.entity || !audit.entityId || !audit.action) throw new TxError('every write needs an audit entry');
@@ -132,7 +135,7 @@ export class TxImpl implements Tx {
   expect(table: string, id: string, expectedUpdatedAt: string): Tx {
     this.guard();
     const t = table.toLowerCase();
-    if (!IDENT.test(t) || !this.o.module.tables.map((x) => x.toLowerCase()).includes(t)) {
+    if (!IDENT.test(t) || !writable(this.o.module).includes(t)) {
       throw new TxError(`module "${this.o.module.name}" cannot expect on table "${table}"`);
     }
     // صف مش موجود/اتغير/اتمسح ← INSERT NULL في عمود NOT NULL ← الـ batch كله يترفض.
@@ -203,7 +206,7 @@ export class TxImpl implements Tx {
     const staff = "SELECT 1 FROM users WHERE id=?1 AND active=1 AND deleted_at IS NULL AND role IN ('owner','admin')";
     if (!await db.prepare(staff).bind(userId).first()) throw new ApiError('forbidden', 'للإدارة والمالك فقط');
     const row = await db.prepare('SELECT status, attempts, locked_until, updated_at, failure_kind, json_valid(payload_json) AS valid_payload FROM events WHERE id=?1').bind(id).first<{status:string; attempts:number; locked_until:string|null; updated_at:string; failure_kind:string|null; valid_payload:number}>();
-    if (!row) throw new ApiError('not_found', 'الحدث غير متاح');
+    if (!row) throw new ApiError('not_found', 'الحدث مش متاح');
     if (row.status !== 'failed' || row.attempts < MAX_EVENT_ATTEMPTS) throw new ApiError('conflict', 'الحدث مش فشل نهائي');
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     const now = this.nowIso();

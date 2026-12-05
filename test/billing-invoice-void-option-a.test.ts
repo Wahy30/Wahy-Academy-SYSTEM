@@ -47,8 +47,25 @@ describe('الخيار أ: مفيش إلغاء مباشر للفاتورة ال�
     expect(pay.status).toBe(200);
     const back = await returnRoute(id, 'owner');
     expect(back.status).toBe(409);
-    expect(back.json.error.message).toContain('اعكس الدفعة الأول');
+    expect(back.json.error.message).toBe('الفاتورة عليها دفعات. مسار الإلغاء المعتمد: إشعار دائن. ارجع لصفحة الفاتورة واعمل إشعار دائن.');
     expect((await voidRoute(id, 'owner')).status).toBe(409);
     expect(await status(id)).toBe('paid');
+  });
+  // قرار 5 ديسمبر 2026 (ق3): الحالات التلاتة — مدفوعة كليًا وجزئيًا مرفوضتين بنفس الرسالة، وغير المدفوعة مسموحة.
+  it('فاتورة مدفوعة جزئيًا: الإرجاع لمسودة مرفوض بنفس رسالة الإشعار الدائن', async () => {
+    const { f, id } = await issued('+12025550206');
+    const pay = await req('POST', '/billing/payments', 'admin', { family_id: f, amount: 400, currency: 'USD', paid_at: late, idempotency_key: crypto.randomUUID(), txn_ref: null, allocations: [{ invoice_id: id, amount: 400 }] });
+    expect(pay.status).toBe(200);
+    expect(await status(id)).toBe('partial');
+    const back = await returnRoute(id, 'owner');
+    expect(back.status).toBe(409);
+    expect(back.json.error.message).toBe('الفاتورة عليها دفعات. مسار الإلغاء المعتمد: إشعار دائن. ارجع لصفحة الفاتورة واعمل إشعار دائن.');
+    expect(await status(id)).toBe('partial');
+  });
+  it('فاتورة من غير أي دفعة: الإرجاع لمسودة مسموح زي ما هو', async () => {
+    const { id } = await issued('+12025550207');
+    const back = await returnRoute(id, 'owner');
+    expect(back.status).toBe(200);
+    expect(await status(id)).toBe('void');
   });
 });

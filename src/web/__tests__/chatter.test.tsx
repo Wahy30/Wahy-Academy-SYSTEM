@@ -1,0 +1,236 @@
+/// <reference types="vite/client" />
+// الشاتر الموحد (قرار الأغلبية 5 ديسمبر 2026): عمود يمين فوق 1400px وتحت الفورم تحت كده، ومعه composer
+// بيتكلم في نفس مسار الشاتر — تعليق عام (message) وملاحظة داخلية (note). الاختبار ده بيثبت السلوك
+// (القراءة والكتابة بالنوع الصح) والقاعدة البصرية (البريك بوينت + ترتيب العمود في RTL).
+import { readFileSync } from 'node:fs';
+import { URL as NodeURL } from 'node:url';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { Me } from '../api';
+import { ROLE_GRANTS } from '../../contracts/permissions';
+import { Chatter } from '../../modules/chatter/ui/Chatter';
+import { ChatterAside } from '../../modules/chatter/ui/ChatterAside';
+
+const me = (): Me => ({ user: { id: 'fictional-owner', name: 'اسم تجريبي', username: 'fake', role: 'owner', totp_enabled: true, mfa_required: false }, permissions: Object.keys(ROLE_GRANTS.owner) });
+const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
+
+let host: HTMLDivElement, root: Root;
+const calls: { url: string; method: string; body: unknown }[] = [];
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  calls.length = 0;
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    const method = (init?.method ?? 'GET').toUpperCase();
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    calls.push({ url, method, body });
+    if (method === 'DELETE') return json({ id: url.split('/').at(-1), deleted: true });
+    if (method === 'GET') return json({ rows: [
+      { id: 'm1', kind: 'message', body: 'تعليق قديم على الفاتورة', author: 'user:u1', author_name: 'منى', created_at: '2026-12-04T09:00:00.000Z', meta: null },
+      { id: 's1', kind: 'system', body: 'الفاتورة اتصدرت', author: 'system', author_name: null, created_at: '2026-12-03T09:00:00.000Z', meta: null },
+    ], next: null });
+    return json({ id: 'new1', kind: (body as { kind: string }).kind, body: (body as { body: string }).body, author: 'user:fictional-owner', author_name: null, created_at: '2026-12-05T10:00:00.000Z', meta: null }, 201);
+  }));
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
+const render = async (node: React.ReactNode) => { await act(async () => root.render(node)); await act(async () => {}); };
+const type = async (value: string) => {
+  const area = host.querySelector('textarea')!;
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')!.set!;
+  await act(async () => { setter.call(area, value); area.dispatchEvent(new window.Event('input', { bubbles: true })); });
+};
+const click = async (el: Element) => { await act(async () => { (el as HTMLElement).click(); }); };
+const btnByText = (text: string) => [...host.querySelectorAll('button')].find(b => b.textContent?.trim() === text)!;
+
+it('بيعرض الخط الزمني من مسار الشاتر', async () => {
+  await render(<Chatter me={me()} entityType="invoice" entityId="inv-1" />);
+  expect(host.textContent).toContain('تعليق قديم على الفاتورة');
+  expect(host.textContent).toContain('منى');
+  expect(host.textContent).toContain('الفاتورة اتصدرت');
+  expect(calls[0]!.url).toBe('/api/chatter/invoice/inv-1');
+});
+
+it('التعليق العام بيتبعت بنوع message والملاحظة الداخلية بنوع note', async () => {
+  await render(<Chatter me={me()} entityType="invoice" entityId="inv-1" />);
+  await type('سؤال للأسرة عن الدفعة');
+  await click(btnByText('إرسال التعليق'));
+  const post = calls.find(c => c.method === 'POST')!;
+  expect(post.url).toBe('/api/chatter/invoice/inv-1');
+  expect(post.body).toEqual({ kind: 'message', body: 'سؤال للأسرة عن الدفعة' });
+  expect(host.textContent).toContain('التعليق اتحفظ.');
+
+  await click(btnByText('ملاحظة داخلية'));
+  await type('العميل وعد بالدفع الأسبوع الجاي');
+  await click(btnByText('إضافة الملاحظة'));
+  const posts = calls.filter(c => c.method === 'POST');
+  expect(posts.at(-1)!.body).toEqual({ kind: 'note', body: 'العميل وعد بالدفع الأسبوع الجاي' });
+  expect(host.textContent).toContain('الملاحظة اتضافت.');
+});
+
+it('مابيبعتش نص فاضي، وبيرجع رسالة مفهومة لو الكتابة اترفضت', async () => {
+  let posts = 0;
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+    if ((init?.method ?? 'GET').toUpperCase() === 'GET') return json({ rows: [], next: null });
+    posts += 1;
+    return json({ error: { code: 'forbidden', message: 'x' } }, 403);
+  }));
+  await render(<Chatter me={me()} entityType="invoice" entityId="inv-1" />);
+  expect(btnByText('إرسال التعليق').disabled).toBe(true);
+  await click(btnByText('إرسال التعليق'));
+  expect(posts).toBe(0); // زرار معطّل: مفيش نص يتبعت
+  await type('تعليق');
+  await click(btnByText('إرسال التعليق'));
+  expect(posts).toBe(1);
+  expect(host.querySelector('[role="status"]')?.textContent ?? '').not.toBe('');
+});
+
+// القاعدة البصرية: فوق 1400px الشاتر عمود على اليمين (أول مسار جريد في RTL)، وتحت كده تحت الفورم
+const css = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
+it('الشاتر عمود يمين فوق 1400px وتحت الفورم تحت كده', () => {
+  expect(css).toMatch(/@media \(min-width: 1401px\) \{[\s\S]*?\.invoice-doc-layout \{ display: grid; grid-template-columns: 360px minmax\(0, 1fr\)/);
+  expect(css).toMatch(/@media \(min-width: 1401px\) \{[\s\S]*?\.invoice-doc-layout > \.invoice-chatter-col \{ grid-column: 1; grid-row: 1/);
+  // تحت البريك بوينت: بلوك واحد والشاتر بيجي بعد الفورم
+  expect(css).toMatch(/\.invoice-doc-layout \{ display: block; \}/);
+  expect(css).toMatch(/\.invoice-doc-layout > \.invoice-chatter-col \{ margin-block-start: 1rem; \}/);
+});
+
+it('صفحة الفاتورة ومحرر المسودة الاتنين بيركّبوا عمود الشاتر', () => {
+  const page = readFileSync(new NodeURL('../../modules/billing/ui/invoice/InvoicePageScreen.tsx', import.meta.url), 'utf8');
+  const editor = readFileSync(new NodeURL('../../modules/billing/ui/invoice/IssueInvoice.tsx', import.meta.url), 'utf8');
+  expect(page).toContain('invoice-chatter-col');
+  expect(page).toMatch(/entityType=\{isDraft \? 'invoice_draft' : 'invoice'\}/);
+  expect(editor).toContain('invoice-chatter-col');
+  expect(editor).toMatch(/entityType="invoice_draft"/);
+  // الفورم قبل الشاتر في الـDOM في الحالتين (الترتيب البصري بيتحكم فيه الجريد مش الـDOM)
+  expect(page.indexOf('invoice-main-col')).toBeLessThan(page.indexOf('invoice-chatter-col'));
+  expect(editor.indexOf('invoice-main-col')).toBeLessThan(editor.indexOf('invoice-chatter-col'));
+});
+
+it('زر حذف بيبعت DELETE وبيشيل الصف من الخط الزمني', async () => {
+  await render(<Chatter me={me()} entityType="invoice" entityId="inv-1" />);
+  const del = host.querySelector('.chatter-delete')!;
+  expect(del.textContent).toBe('حذف');
+  await click(del);
+  const call = calls.find(c => c.method === 'DELETE')!;
+  expect(call.url).toBe('/api/chatter/invoice/inv-1/m1');
+  expect(host.textContent).not.toContain('تعليق قديم على الفاتورة');
+  expect(host.textContent).toContain('التعليق اتشال من السجل.');
+});
+
+function fakeViewport(initial: boolean) {
+  let matches = initial;
+  const listeners = new Set<() => void>();
+  vi.stubGlobal('matchMedia', () => ({ get matches() { return matches; }, addEventListener: (_: string, fn: () => void) => listeners.add(fn), removeEventListener: (_: string, fn: () => void) => listeners.delete(fn) }));
+  return async (value: boolean) => { await act(async () => { matches = value; listeners.forEach(fn => fn()); }); };
+}
+it('ChatterAside preserves composer and scroll, refreshes on actual reopen, not on a resize while open', async () => {
+  const resize = fakeViewport(false);
+  await render(<ChatterAside me={me()} entityType="family" entityId="f1" />);
+  expect(calls).toHaveLength(0);
+  await click(host.querySelector('.record-aside-toggle')!);
+  await click(btnByText('ملاحظة داخلية')); await type('مسودة غير محفوظة');
+  const area = host.querySelector('textarea'), list = host.querySelector('.chatter-list');
+  if (list) await act(async () => { list.scrollTop = 20; list.dispatchEvent(new Event('scroll')); });
+  const count = calls.length;
+  await resize(true);
+  expect(host.querySelector('textarea')).toBe(area); expect(host.querySelector('.chatter-list')).toBe(list);
+  expect(calls).toHaveLength(count);
+  await resize(false); expect(calls).toHaveLength(count);
+  expect(host.querySelector('.record-aside-toggle')?.getAttribute('aria-expanded')).toBe('false');
+  await click(host.querySelector('.record-aside-toggle')!);
+  expect(host.querySelector('textarea')).toBe(area); expect(area?.value).toBe('مسودة غير محفوظة');
+  expect(btnByText('ملاحظة داخلية').getAttribute('aria-pressed')).toBe('true');
+  expect(host.querySelector('.chatter-list')).toBe(list); if (list) expect(list.scrollTop).toBe(20);
+  expect(calls).toHaveLength(count + 1);
+  await click(host.querySelector('.record-aside-toggle')!); expect(calls).toHaveLength(count + 1);
+  await click(host.querySelector('.record-aside-toggle')!);
+  expect(host.querySelector('textarea')).toBe(area); expect(calls).toHaveLength(count + 2);
+  expect(calls.every(c => c.method === 'GET' && c.url === '/api/chatter/family/f1')).toBe(true);
+});
+it('permission changes can mount/unmount the aside without hook-order failures or unauthorized reads', async () => {
+  fakeViewport(true);
+  const denied = { ...me(), permissions: [] };
+  await render(<ChatterAside me={denied} entityType="family" entityId="f1" />);
+  expect(host.querySelector('aside')).toBeNull(); expect(calls).toHaveLength(0);
+  await render(<ChatterAside me={me()} entityType="family" entityId="f1" />);
+  expect(calls).toHaveLength(1); await type('سر خاص بالسجل');
+  await render(<ChatterAside me={denied} entityType="family" entityId="f1" />);
+  expect(host.querySelector('aside')).toBeNull(); expect(calls).toHaveLength(1);
+  await render(<ChatterAside me={me()} entityType="family" entityId="f1" />);
+  expect(host.querySelector('textarea')?.value).toBe('');
+});
+it('record change resets composer and ignores a late GET for the previous record', async () => {
+  const pending: ((response: Response) => void)[] = [];
+  vi.stubGlobal('fetch', vi.fn((_: string, _init?: RequestInit) => new Promise<Response>(resolve => pending.push(resolve))));
+  await render(<Chatter me={me()} entityType="invoice" entityId="old" />);
+  await type('مسودة قديمة'); await click(btnByText('ملاحظة داخلية'));
+  await render(<Chatter me={me()} entityType="invoice" entityId="new" />);
+  expect(host.querySelector('textarea')?.value).toBe(''); expect(btnByText('تعليق عام').getAttribute('aria-pressed')).toBe('true');
+  expect(pending).toHaveLength(2);
+  await act(async () => pending[1]!(json({rows:[],next:null})));
+  await act(async () => pending[0]!(json({rows:[{id:'old',kind:'message',body:'بيانات السجل القديم',author:'user:u1',author_name:'قديم',created_at:'2026-12-04T09:00:00.000Z',meta:null}],next:null})));
+  expect(host.textContent).not.toContain('بيانات السجل القديم');
+});
+it('StrictMode effect replay does not discard the live response', async () => {
+  const { StrictMode } = await import('react');
+  await render(<StrictMode><Chatter me={me()} entityType="invoice" entityId="i1" /></StrictMode>);
+  expect(host.textContent).toContain('تعليق قديم على الفاتورة');
+});
+
+const timelineRow = (id: string, body: string) => ({ id, kind:'message', body, author:'user:u1', author_name:'منى', created_at:'2026-12-04T09:00:00.000Z', meta:null });
+const timelineResponse = (...rows: ReturnType<typeof timelineRow>[]) => json({rows,next:null});
+it('reopen fetches fresh timeline, hides stale rows during loading, and preserves the editable draft', async () => {
+  fakeViewport(false);
+  const pending: { resolve: (response: Response) => void; signal?: AbortSignal | null }[] = [];
+  vi.stubGlobal('fetch', vi.fn((_: string, init?: RequestInit) => new Promise<Response>(resolve => pending.push({resolve,signal:init?.signal}))));
+  await render(<ChatterAside me={me()} entityType="family" entityId="f1" />);
+  const toggle = () => host.querySelector('.record-aside-toggle')!;
+  await click(toggle()); expect(pending).toHaveLength(1);
+  await act(async () => pending[0]!.resolve(timelineResponse(timelineRow('old','السجل القديم'))));
+  await click(btnByText('ملاحظة داخلية')); await type('مسودة محفوظة في الذاكرة');
+  await click(toggle()); await click(toggle()); expect(pending).toHaveLength(2);
+  expect(host.textContent).not.toContain('السجل القديم');
+  expect(host.textContent).toContain('جارٍ تحميل السجل'); expect(btnByText('إضافة الملاحظة').disabled).toBe(true);
+  expect(host.querySelector('textarea')?.value).toBe('مسودة محفوظة في الذاكرة');
+  await click(toggle()); expect(pending[1]!.signal?.aborted).toBe(true);
+  await click(toggle()); expect(pending).toHaveLength(3);
+  await act(async () => pending[2]!.resolve(timelineResponse(timelineRow('new','السجل الحديث'))));
+  await act(async () => pending[1]!.resolve(timelineResponse(timelineRow('late','رد متأخر'))));
+  expect(host.textContent).toContain('السجل الحديث'); expect(host.textContent).not.toContain('رد متأخر');
+  expect(host.querySelector('textarea')?.value).toBe('مسودة محفوظة في الذاكرة'); expect(btnByText('ملاحظة داخلية').getAttribute('aria-pressed')).toBe('true');
+  expect(btnByText('إضافة الملاحظة').disabled).toBe(false);
+});
+it('failed refresh hides previous rows, exposes an error and retries at the next reopen', async () => {
+  fakeViewport(false);
+  let reads = 0;
+  vi.stubGlobal('fetch', vi.fn(async () => { reads++; if (reads === 2) return json({error:{code:'internal'}},500); return timelineResponse(timelineRow(String(reads),'سجل ' + reads)); }));
+  await render(<ChatterAside me={me()} entityType="family" entityId="f1" />);
+  const toggle = () => host.querySelector('.record-aside-toggle')!;
+  await click(toggle()); await type('نص لم يرسل'); expect(host.textContent).toContain('سجل 1');
+  await click(toggle()); await click(toggle());
+  expect(host.querySelector('[role="alert"]')?.textContent).toBeTruthy(); expect(host.textContent).not.toContain('سجل 1'); expect(host.querySelector('textarea')?.value).toBe('نص لم يرسل');
+  await click(toggle()); await click(toggle()); expect(reads).toBe(3); expect(host.querySelector('[role="alert"]')).toBeNull(); expect(host.textContent).toContain('سجل 3');
+});
+it.each(['POST','DELETE'] as const)('reopen waits for pending %s before refreshing and cannot resurrect a stale row', async method => {
+  fakeViewport(false);
+  let reads = 0, finish: ((response: Response) => void) | undefined;
+  const original = timelineRow('original','تعليق سابق'), added = timelineRow('added','تعليق جديد');
+  vi.stubGlobal('fetch', vi.fn((_: string, init?: RequestInit) => {
+    if (init?.method === method) return new Promise<Response>(resolve => { finish = resolve; });
+    reads++; return Promise.resolve(reads === 1 ? timelineResponse(original) : method === 'POST' ? timelineResponse(added,original) : timelineResponse());
+  }));
+  await render(<ChatterAside me={me()} entityType="family" entityId="f1" />);
+  const toggle = () => host.querySelector('.record-aside-toggle')!;
+  await click(toggle()); await type('تعليق جديد');
+  await click(method === 'POST' ? btnByText('إرسال التعليق') : host.querySelector('.chatter-delete')!);
+  expect(finish).toBeDefined();
+  await click(toggle()); await click(toggle());
+  expect(reads).toBe(1); expect(host.textContent).not.toContain('تعليق سابق'); expect(btnByText('إرسال التعليق').disabled).toBe(true);
+  await act(async () => finish!(method === 'POST' ? json(added,201) : json({id:'original',deleted:true})));
+  expect(reads).toBe(2);
+  if (method === 'POST') { expect(host.querySelector('textarea')?.value).toBe(''); expect(host.querySelectorAll('.chatter-item')).toHaveLength(2); expect(host.textContent).toContain('تعليق جديد'); }
+  else { expect(host.querySelector('textarea')?.value).toBe('تعليق جديد'); expect(host.textContent).not.toContain('تعليق سابق'); expect(host.querySelectorAll('.chatter-item')).toHaveLength(0); }
+});

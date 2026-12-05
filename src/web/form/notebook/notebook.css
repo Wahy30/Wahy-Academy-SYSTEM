@@ -1,0 +1,9 @@
+/* Layer 1 content tabs. Independent of the form layout and feature CSS. */
+.wahy-notebook, .wahy-notebook-panel { min-inline-size: 0; }
+.wahy-notebook { font-size: var(--font-size-body); line-height: var(--line-height-body); }
+.wahy-notebook-tabs { display: flex; flex-wrap: wrap; align-items: end; border-block-end: 1px solid var(--border); min-inline-size: 0; }
+.wahy-notebook-tabs .wahy-notebook-tab { min-inline-size: 0; max-inline-size: 100%; min-block-size: var(--list-row-h); font-size: inherit; padding: .35rem .75rem; border: 1px solid var(--border); border-block-end: 0; border-radius: var(--radius) var(--radius) 0 0; background: var(--surface-2); color: var(--ink-2); box-shadow: none; white-space: normal; overflow-wrap: anywhere; }
+.wahy-notebook-tabs .wahy-notebook-tab:hover:not(:disabled) { background: var(--surface); color: var(--brand); border-color: var(--border-strong); }
+.wahy-notebook-tabs .wahy-notebook-tab[aria-selected=true] { background: var(--surface); color: var(--brand); border-block-start: 2px solid var(--brand); }
+.wahy-notebook-tabs .wahy-notebook-tab:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; box-shadow: none; }
+.wahy-notebook-panel[hidden] { display: none; }

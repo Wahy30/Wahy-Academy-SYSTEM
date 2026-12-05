@@ -1,0 +1,36 @@
+/* Shared form layout. The container's available CSS width controls distribution, never React state. */
+.wahy-form-view, .wahy-form-sheet, .wahy-form-field { font-size: var(--font-size-body); line-height: var(--line-height-body); }
+.wahy-form-sheet :where(h1) { font-size: var(--font-size-h1); }
+.wahy-form-sheet :where(h2) { font-size: var(--font-size-h2); }
+.wahy-form-sheet :where(h3) { font-size: var(--font-size-h3); }
+.wahy-form-view { container: wahy-form / inline-size; inline-size: 100%; min-inline-size: 0; }
+.wahy-form-layout { display: grid; grid-template-columns: minmax(0,1fr); grid-template-areas: "main" "aside"; align-items: start; direction: ltr; min-inline-size: 0; }
+.wahy-form-main { grid-area: main; min-inline-size: 0; }
+.wahy-form-aside { grid-area: aside; min-inline-size: 0; inline-size: calc(100% - var(--wahy-form-padding-inline) - var(--wahy-form-padding-inline)); max-inline-size: var(--wahy-form-sheet-max-width); margin: 0 auto var(--wahy-form-padding-inline); }
+.wahy-form-statusbar-slot { min-block-size: var(--wahy-form-statusbar-min-height); background: var(--surface); min-inline-size: 0; }
+.wahy-form-sheet-background { min-inline-size: 0; background: var(--page); padding: var(--wahy-form-grid-gap) var(--wahy-form-padding-inline); }
+.wahy-form-sheet { box-sizing: border-box; inline-size: 100%; max-inline-size: var(--wahy-form-sheet-max-width); min-inline-size: 0; margin-inline: auto; padding: var(--wahy-form-padding-block) var(--wahy-form-padding-inline); border: 1px solid var(--border); background: var(--surface); overflow-wrap: anywhere; }
+.wahy-form-grid { container: wahy-form / inline-size; min-inline-size: 0; }
+/* Top-level form grids follow the layout width; standalone and nested grids follow their own width. */
+.wahy-form-view .wahy-form-grid { container-type: normal; container-name: none; }
+.wahy-form-view .wahy-form-grid .wahy-form-grid { container: wahy-form / inline-size; }
+.wahy-form-grid-tracks { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--wahy-form-grid-gap); min-inline-size: 0; align-items: start; }
+.wahy-form-grid-item { grid-column: 1 / -1; min-inline-size: 0; }
+.wahy-form-field { display: grid; grid-template-columns: minmax(0,.7fr) minmax(0,1.3fr); gap: var(--wahy-form-field-gap); align-items: start; min-inline-size: 0; }
+.wahy-form-field-label, .wahy-form-field-value { min-inline-size: 0; overflow-wrap: anywhere; }
+/* Override the global label grid so the caption and required marker share one line. */
+.wahy-form-field-label { display: block; font-size: inherit; line-height: inherit; font-weight: 600; }
+.wahy-form-field-value > :where(input:not([type=checkbox]):not([type=radio]), select, textarea) { inline-size: 100%; min-inline-size: 0; max-inline-size: 100%; font-size: inherit; line-height: inherit; }
+.wahy-form-field-help { color: var(--muted); }
+.wahy-form-field-required, .wahy-form-field-error { color: var(--danger); }
+@container wahy-form (min-width: 768px) {
+  .wahy-form-grid-tracks { grid-template-columns: repeat(var(--wahy-form-grid-columns),minmax(0,1fr)); }
+  /* Never fall back to an unbounded span: unsupported math must degrade to full width. */
+  @supports (grid-column: span min(2,1)) {
+    .wahy-form-grid-item[data-span=true] { grid-column: span min(var(--wahy-form-span),var(--wahy-form-grid-columns)); }
+  }
+}
+@container wahy-form (min-width: 1534px) {
+  .wahy-form-layout[data-has-aside=true] { grid-template-columns: minmax(0,var(--wahy-form-main-track)) minmax(0,var(--wahy-form-aside-track)); grid-template-areas: "main aside"; }
+  .wahy-form-layout[data-has-aside=true] > .wahy-form-aside { inline-size: 100%; max-inline-size: none; margin: 0; }
+}

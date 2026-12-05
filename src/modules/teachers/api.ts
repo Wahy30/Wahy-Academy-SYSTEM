@@ -20,6 +20,7 @@ export const get: RouteHandler = async (c) => c.json(await s.getProfile(ctx(c), 
 export const create: RouteHandler = async (c) => c.json(await s.createTeacher(ctx(c), await body(c)), 201);
 export const update: RouteHandler = async (c) => c.json(await s.updateTeacher(ctx(c), p(c, 'id'), await body(c)));
 export const suspend: RouteHandler = async (c) => c.json(await s.suspendTeacher(ctx(c), p(c, 'id'), await body(c)));
+export const suspensions: RouteHandler = async (c) => c.json(await s.listTeacherSuspensions(ctx(c), p(c, 'id')));
 
 export const occurrences: RouteHandler = async (c) => c.json(await s.getOccurrences(ctx(c), p(c, 'id'), c.req.query()));
 export const defaultJoinUrl: RouteHandler = async (c) => c.json(await s.setDefaultJoinUrl(ctx(c), p(c, 'id'), await body(c)));

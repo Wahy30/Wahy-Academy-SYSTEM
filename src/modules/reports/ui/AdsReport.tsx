@@ -15,11 +15,11 @@ interface Row {
 }
 interface Report { level: string; rows: Row[]; total: Row }
 export const canReadAdsReport = (me: Me) => ['owner', 'admin', 'marketing'].includes(me.user.role);
-const usd = (m: number | null | undefined) => m == null || !Number.isFinite(m) ? 'غير متاح' : '$' + (m / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
-const REASON: Record<string, string> = { zero_denominator: 'غير متاح', missing_exchange_rate: 'ناقص سعر صرف', sales_cost_missing: 'ناقص مرتبات المبيعات والتسويق' };
+const usd = (m: number | null | undefined) => m == null || !Number.isFinite(m) ? 'مش متاح' : '$' + (m / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
+const REASON: Record<string, string> = { zero_denominator: 'مش متاح', missing_exchange_rate: 'ناقص سعر صرف', sales_cost_missing: 'ناقص مرتبات المبيعات والتسويق' };
 function M({ m, kind = 'usd' }: { m?: Metric; kind?: 'usd' | 'ratio' | 'pct' }) {
-  if (!m) return <>غير متاح</>;
-  const v = m.value == null ? (REASON[m.reason ?? ''] ?? 'غير متاح') : kind === 'usd' ? usd(m.value) : kind === 'pct' ? Math.round(m.value * 100) + '%' : m.value.toFixed(2) + '×';
+  if (!m) return <>مش متاح</>;
+  const v = m.value == null ? (REASON[m.reason ?? ''] ?? 'مش متاح') : kind === 'usd' ? usd(m.value) : kind === 'pct' ? Math.round(m.value * 100) + '%' : m.value.toFixed(2) + '×';
   return <>{v}{m.small_sample && m.value !== null && <span className="reports-small"> <StatusBadge>عينة صغيرة</StatusBadge></span>}</>;
 }
 const monthStart = () => todayInCairo().slice(0, 8) + '01';

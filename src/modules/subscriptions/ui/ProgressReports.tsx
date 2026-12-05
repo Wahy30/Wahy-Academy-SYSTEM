@@ -11,7 +11,7 @@ import { useAct, items } from '../../conversations/ui/shared';
 
 interface Pending { month: string; items: { subscription_id: string; child_name: string | null; teacher_name: string }[] }
 interface Report { id: string; subscription_id: string; family_id: string; family_name: string | null; child_name: string | null; teacher_name: string; month: string; memorized_from: string | null; memorized_to: string | null; rating: number; surah_completed: number; teacher_notes: string | null; status: 'submitted' | 'reviewed' | 'sent'; submitted_at: string; sent_to_parent_at: string | null; updated_at: string }
-const STATUS: Record<Report['status'], string> = { submitted: 'اتكتب', reviewed: 'الراجع', sent: 'اتبعت للأهل' };
+const STATUS: Record<Report['status'], string> = { submitted: 'اتكتب', reviewed: 'اتراجع', sent: 'اتبعت للأهل' };
 const STATUS_OPTIONS = [{ value: '', label: 'كل الحالات' }, { value: 'submitted', label: STATUS.submitted }, { value: 'reviewed', label: STATUS.reviewed }, { value: 'sent', label: STATUS.sent }];
 /** آخر 12 شهر كخيارات فلتر الشهر (YYYY-MM) — الشهر الحالي أول واحد. */
 function monthOptions(now: Date): { value: string; label: string }[] {

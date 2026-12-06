@@ -4,7 +4,7 @@ import type { Currency } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
 import { cairoToday } from '../../shared/time';
 import type { Ctx } from './service';
-import { fields,sourceId,code,date,ledgerAuth,guardActor,guardDistinctConfirmer } from './ledger-common';
+import { fields,sourceId,code,date,ledgerAuth,ledgerReadAuth,guardActor,guardDistinctConfirmer } from './ledger-common';
 import { requireAccountingReason } from './accounting-reasons';
 import { conflict,invalid } from './validation';
 import { currency,correctionKey,enabledSource } from './correction-common';
@@ -77,6 +77,7 @@ export async function recordPayrollPayment(ctx:Ctx,input:unknown){
 }
 interface OriginalLine{id:string;account_id:string;category_version_id:string|null;currency:Currency;debit:number;credit:number}
 export async function voidPayroll(ctx:Ctx,input:unknown){
+  // عكس الاعتماد بيتفتح من مسار واحد (POST /billing/payroll/:id/void) وبوابته PV مالك بس؛ الخدمة نفسها زي ما كانت (مالك/أدمن).
   const actor=await ledgerAuth(ctx),v=fields(input,['payroll_id','expected_version','reason_code']),id=sourceId(v.payroll_id),version=payrollVersion(v.expected_version),reason=code(v.reason_code),e=await payrollState(ctx.db,id);
   if(e?.status==='voided'&&e.version===version+1&&e.reason_code===reason)return readReplay(ctx,e);
   if(!e||e.status!=='confirmed'||e.version!==version||!e.journal_id||!e.category_version_id||!e.posting_date)return conflict('confirmed payroll unavailable for void');
@@ -113,7 +114,8 @@ interface Movement{journal_id:string;payroll_id:string;source_type:string;source
 function add(a:number,b:number){const n=a+b;if(!Number.isSafeInteger(a)||!Number.isSafeInteger(b)||!Number.isSafeInteger(n))return conflict('payroll period total exceeds safe integer');return n;}
 /** Ledger posting-date report (inclusive start/end), per explicit currency; draft and original service dates are not GL dates. */
 export async function readPayrollByPeriod(ctx:Ctx,input:unknown){
-  await ledgerAuth(ctx);const v=fields(input,['period_start','period_end','currency','category_code']),start=date(v.period_start),end=date(v.period_end),cur=currency(v.currency),category=v.category_code===null?null:code(v.category_code);
+  // تقرير قراءة: المحاسب يقرأه (ledgerReadAuth) زي تقارير الدفتر التانية، والبوابة PR هي اللي بتحدد مين بيوصل.
+  await ledgerReadAuth(ctx);const v=fields(input,['period_start','period_end','currency','category_code']),start=date(v.period_start),end=date(v.period_end),cur=currency(v.currency),category=v.category_code===null?null:code(v.category_code);
   if(end<start)return invalid('invalid payroll report period');
   const movements=(await ctx.db.prepare(`SELECT j.id AS journal_id,c.payroll_id,j.source_type,j.source_id,j.posting_date,j.currency,c.category_code,c.category_version_id,k.label AS category_label,c.period_start,c.period_end,c.teacher_id,
     CASE WHEN h.status='confirmed' THEN c.amount WHEN h.status='voided' THEN -c.amount ELSE 0 END AS recognized_amount,COALESCE(p.amount,0) AS paid_amount

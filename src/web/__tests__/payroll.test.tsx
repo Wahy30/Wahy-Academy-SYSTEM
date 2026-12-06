@@ -40,6 +40,7 @@ describe('manual payroll pilot (proposed routes, fake transport)',()=>{
         const special=writeOverride?.(p,init);if(special)return special;
         if(p==='/api/billing/payroll'){current=draft;rows=[current];return response({payroll_id:id,version:1});}
         if(p.endsWith('/confirm')){current=confirmed;rows=[current];return response({payroll_id:id,version:2,journal_id:journal});}
+        if(p.endsWith('/void')){current={...current,status:'voided',version:3,paid_amount:0,outstanding:0};rows=[current];return response({payroll_id:id,version:3,journal_id:journal});}
         if(p.endsWith('/cancel')){const payload=JSON.parse(String(init.body));current={...current,status:'cancelled',version:payload.expected_version+1};rows=[current];return response({payroll_id:id,version:current.version});}
         if(init.method==='PATCH'){const payload=JSON.parse(String(init.body));current={...draft,...payload.payroll,version:2};rows=[current];return response({payroll_id:id,version:2});}
       }
@@ -120,7 +121,29 @@ describe('manual payroll pilot (proposed routes, fake transport)',()=>{
     expect(canManagePayroll(actor)).toBe(false);expect(canOpenPage(actor,'payroll')).toBe(false);/* من غير billing.recordPayment السيرفر بيرفض قراءة المرتبات الإدارية (gate PR) — فالصفحة مقفولة */expect(canOpenPage(actor,'payrollRead')).toBe(false);
     await render(actor);expect(button('+ إضافة استحقاق')).toBeUndefined();expect(transport).not.toHaveBeenCalled();
     for(const call of [()=>createPayrollDraft(actor,{payroll:facts,idempotency_key:key},s),()=>revisePayrollDraft(actor,draft,facts,s),()=>confirmPayrollDraft(actor,{row:draft,confirmation_block:null},s),()=>cancelPayrollDraft(actor,draft,'correction',s)])await expect(call()).rejects.toMatchObject({status:403});
-    expect(transport).not.toHaveBeenCalled();rows=[draft];await render(actor,'read');await click('فتح التفاصيل');expect(button('مراجعة الاعتماد')).toBeUndefined();expect(button('تعديل المسودة')).toBeUndefined();expect(button('إلغاء المسودة')).toBeUndefined();
+    expect(transport).not.toHaveBeenCalled();// عقد Phase F (F5): شاشة القراءة بقت تتبع بوابة السيرفر PR مفتاح بمفتاح — من غير billing.recordPayment الصفحة مقفولة
+    // بدل ما تفتح وتجيب 403 جوه التفاصيل. (قبل كده كانت canReadPayroll بتقبل أي أدمن عنده payroll.read بس.)
+    rows=[draft];await render(actor,'read');expect(host.textContent).toContain('الصفحة مش متاحة لحسابك.');expect(button('مراجعة الاعتماد')).toBeUndefined();expect(button('تعديل المسودة')).toBeUndefined();expect(button('إلغاء المسودة')).toBeUndefined();
+  });
+  it('عكس الاعتماد مالك بس: الأدمن بيشوف الزر معطّل بسبب يسمّي المالك، والمالك بيكمّل بسبب إلزامي',async()=>{
+    rows=[confirmed];current=confirmed;
+    await render(me('admin'));await click('فتح التفاصيل');
+    const adminButton=button('مراجعة عكس الاعتماد');expect(adminButton).toBeDefined();expect(adminButton!.disabled).toBe(true);
+    expect(host.textContent).toContain('عكس الاعتماد مسموح للمالك فقط');
+    await render(me('owner'));await click('فتح التفاصيل');
+    const ownerButton=button('مراجعة عكس الاعتماد');expect(ownerButton).toBeDefined();expect(ownerButton!.disabled).toBe(false);
+    expect(host.textContent).not.toContain('عكس الاعتماد مسموح للمالك فقط');
+    await click('مراجعة عكس الاعتماد');
+    expect(button('عكس الاعتماد')).toBeDefined();
+    // السبب إلزامي: مفيش أي كتابة قبل اختياره
+    expect(writes()).toHaveLength(0);
+    await change('سبب العكس','correction');
+    await click('عكس الاعتماد');
+    expect(writes()).toHaveLength(1);
+    const call=writes().at(-1)!;
+    expect(new URL(String(call[0]),'https://fictional.test').pathname).toBe('/api/billing/payroll/'+id+'/void');
+    expect(body(call)).toEqual({payroll_id:id,expected_version:2,reason_code:'correction'});
+    expect(host.textContent).toContain('معكوس');
   });
   it('treats teachers/me 404 as no linked teacher without requesting payroll',async()=>{
     profileMissing=true;await render(me('teacher'),'own');expect(host.textContent).toContain('مفيش ملف مدرس نشط مرتبط بحسابك');expect(host.textContent).toContain('مش متاح حاليًا');expect(transport.mock.calls.map(([url])=>url)).toEqual(['/api/teachers/me']);

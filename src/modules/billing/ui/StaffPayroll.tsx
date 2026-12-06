@@ -1,0 +1,100 @@
+// م230/F4: شاشة مرتبات العاملين — قايمة، تفاصيل، اعتماد، عكس، وتسجيل صرف.
+// البوابات زي السيرفر بالحرف (PR قراءة / PS اعتماد وعكس للمالك / PP صرف للمالك والأدمن).
+// المحاسب بيقرأ بس: مفيش أي زرار إجراء في الشاشة، وفيه سطر بيقول مين بيعمل الإجراء.
+import './billing.css';
+import { useState } from 'react';
+import { errorText, type Me } from '../../../web/api';
+import { useResource } from '../../../web/useResource';
+import { EmptyState } from '../../../web/components';
+import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
+import { cairoToday } from '../../../shared/time';
+import { Money, Result, Table } from './parts';
+import { voidReasons, type VoidReason } from './payroll-client';
+import { canPayStaffPayroll, canSettleStaffPayroll, confirmStaffPayroll, listStaffPayroll, payStaffPayroll, staffPayrollDetail, voidStaffPayroll, type StaffPayrollDetail, type StaffPayrollRow } from './staff-payroll-client';
+
+const statusLabel: Record<StaffPayrollRow['status'], string> = { draft: 'مسودة', confirmed: 'معتمد', cancelled: 'ملغي', voided: 'معكوس' };
+export const SETTLE_OWNER_ONLY = 'اعتماد الاستحقاق وعكس الاعتماد مسموحين للمالك فقط.';
+const READ_ONLY = 'القراءة فقط: اعتماد المرتبات وعكسها للمالك، وتسجيل الصرف للمالك والأدمن. كلّم المالك لو فيه استحقاق محتاج إجراء.';
+const iso = (d: string) => <bdi dir="ltr">{d}</bdi>;
+
+function Actions({ me, d, onDone }: { me: Me; d: StaffPayrollDetail; onDone: () => void }) {
+  const settle = canSettleStaffPayroll(me), pay = canPayStaffPayroll(me);
+  const [review, setReview] = useState<'confirm' | 'void' | null>(null), [reason, setReason] = useState<VoidReason>('correction');
+  const [amount, setAmount] = useState(''), [date, setDate] = useState(cairoToday(new Date())), [busy, setBusy] = useState(false), [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  if (!settle && !pay) return null; // المحاسب: مفيش أزرار خالص
+  async function act(fn: () => Promise<unknown>, done: string) {
+    setBusy(true); setNotice(null);
+    try { await fn(); setNotice({ ok: true, text: done }); setReview(null); setAmount(''); onDone(); }
+    catch (e) { setNotice({ ok: false, text: errorText(e) }); }
+    finally { setBusy(false); }
+  }
+  const signal = () => new AbortController().signal;
+  return <>
+    {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
+    {d.status === 'draft' && <>
+      {!settle && <><button type="button" className="primary-action" disabled {...reasonAttrs(SETTLE_OWNER_ONLY, 'staff-payroll-settle-reason')}>اعتماد الاستحقاق</button><DisabledReason id="staff-payroll-settle-reason">{SETTLE_OWNER_ONLY}</DisabledReason></>}
+      {settle && review !== 'confirm' && <button type="button" className="primary-action" disabled={busy} onClick={() => setReview('confirm')}>مراجعة الاعتماد</button>}
+      {settle && review === 'confirm' && <div className="payroll-review"><h4>تأكيد اعتماد استحقاق العامل</h4>
+        <p className="hint">الاعتماد بيرحّل قيد استحقاق في دفتر الحسابات على تاريخ نهاية الفترة. مينفعش يتراجع بعد كده غير بعكس.</p>
+        <div className="screen-actions"><button type="button" className="primary-action" disabled={busy} onClick={() => void act(() => confirmStaffPayroll(me, d, signal()), 'اتعمد الاستحقاق واترحّل القيد.')}>اعتماد الاستحقاق</button><button type="button" className="billing-secondary" disabled={busy} onClick={() => setReview(null)}>رجوع</button></div></div>}
+    </>}
+    {d.status === 'confirmed' && <>
+      {!settle && <><button type="button" className="billing-secondary" disabled {...reasonAttrs(SETTLE_OWNER_ONLY, 'staff-payroll-settle-reason')}>عكس الاعتماد</button><DisabledReason id="staff-payroll-settle-reason">{SETTLE_OWNER_ONLY}</DisabledReason></>}
+      {settle && review !== 'void' && <button type="button" className="billing-secondary" disabled={busy} onClick={() => setReview('void')}>مراجعة عكس الاعتماد</button>}
+      {settle && review === 'void' && <div className="payroll-review"><h4>تأكيد عكس اعتماد الاستحقاق</h4>
+        <label>سبب العكس<select value={reason} disabled={busy} onChange={(e) => setReason(e.target.value as VoidReason)}>{voidReasons.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+        <p className="hint">العكس مسموح لاستحقاق لسه عليه صرف صفر. لو فيه صرف مسجّل، اعكس الصرف الأول.</p>
+        <div className="screen-actions"><button type="button" className="primary-action" disabled={busy || !reason} onClick={() => void act(() => voidStaffPayroll(me, d, reason, signal()), 'اتعمل عكس الاعتماد.')}>عكس الاعتماد</button><button type="button" className="billing-secondary" disabled={busy} onClick={() => setReview(null)}>رجوع</button></div></div>}
+      {pay && d.outstanding > 0 && <form className="billing-panel" onSubmit={(e) => { e.preventDefault(); void act(() => payStaffPayroll(me, d, { amount, payment_date: date }, signal()), 'اتسجّل الصرف.'); }}>
+        <fieldset disabled={busy}><legend>تسجيل صرف</legend>
+          <div className="billing-fields">
+            <label>المبلغ<input required dir="ltr" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
+            <label>تاريخ الصرف<input required type="date" dir="ltr" value={date} onChange={(e) => setDate(e.target.value)} /></label>
+          </div>
+          <p className="hint">المتبقي: <Money amount={d.outstanding} currency={d.currency} /></p>
+          <button type="submit" className="primary-action" disabled={busy || !amount}>تسجيل الصرف</button>
+        </fieldset></form>}
+      {pay && d.outstanding === 0 && <p className="hint">الاستحقاق مصروف بالكامل.</p>}
+    </>}
+  </>;
+}
+
+function Panel({ me, id, onClose }: { me: Me; id: string; onClose: () => void }) {
+  const res = useResource('staff-payroll-detail:' + me.user.id + ':' + id, (s) => staffPayrollDetail(me, id, s));
+  return <section className="billing-panel" aria-label="تفاصيل استحقاق العامل">
+    <Result resource={res.resource} reload={res.reload}>{(d) => <>
+      <dl className="payroll-facts">
+        <div><dt>العامل</dt><dd>{d.member_label ?? d.staff_member_id}</dd></div>
+        <div><dt>القسم</dt><dd>{d.department_label ?? d.department_code}</dd></div>
+        <div><dt>الفترة</dt><dd>{iso(d.period_start)} ← {iso(d.period_end)}</dd></div>
+        <div><dt>المبلغ</dt><dd><Money amount={d.amount} currency={d.currency} /></dd></div>
+        <div><dt>الحالة</dt><dd>{statusLabel[d.status]}</dd></div>
+        <div><dt>المصروف</dt><dd><Money amount={d.paid_amount} currency={d.currency} /></dd></div>
+        <div><dt>المتبقي</dt><dd><Money amount={d.outstanding} currency={d.currency} /></dd></div>
+      </dl>
+      {d.payments.length > 0 && <Table label="دفعات الاستحقاق"><thead><tr><th scope="col">التاريخ</th><th scope="col">المبلغ</th></tr></thead>
+        <tbody>{d.payments.map((p) => <tr key={p.payment_id}><td>{iso(p.payment_date)}</td><td><Money amount={p.amount} currency={p.currency} /></td></tr>)}</tbody></Table>}
+      <Actions me={me} d={d} onDone={res.reload} />
+    </>}</Result>
+    <div className="screen-actions"><button type="button" className="billing-secondary" onClick={onClose}>رجوع للقايمة</button></div>
+  </section>;
+}
+
+export function StaffPayroll({ me }: { me: Me }) {
+  const list = useResource('staff-payroll:' + me.user.id, (s) => listStaffPayroll(me, s));
+  const [open, setOpen] = useState<string | null>(null);
+  const actions = canSettleStaffPayroll(me) || canPayStaffPayroll(me);
+  return <section className="billing-screen">
+    <div className="screen-heading"><div><h2>مرتبات العاملين</h2><p className="billing-intro">استحقاق كل عامل بالفترة وحالته والمصروف والمتبقي. الاعتماد والعكس للمالك، وتسجيل الصرف للمالك والأدمن.</p></div></div>
+    {!actions && <p className="hint" role="note">{READ_ONLY}</p>}
+    {open ? <Panel me={me} id={open} onClose={() => setOpen(null)} /> : <Result resource={list.resource} reload={list.reload}>{(p) => p.rows.length === 0 ? <EmptyState message="مفيش استحقاقات مرتبات عاملين مسجّلة." /> : <Table label="مرتبات العاملين">
+      <thead><tr><th scope="col">العامل</th><th scope="col">القسم</th><th scope="col">الفترة</th><th scope="col">المبلغ</th><th scope="col">الحالة</th><th scope="col">إجراءات</th></tr></thead>
+      <tbody>{p.rows.map((r) => <tr key={r.payroll_id}>
+        <td>{r.member_label ?? r.staff_member_id}</td><td>{r.department_label ?? r.department_code}</td>
+        <td>{iso(r.period_start)} ← {iso(r.period_end)}</td>
+        <td><Money amount={r.amount} currency={r.currency} /></td>
+        <td>{statusLabel[r.status]}</td>
+        <td><button type="button" className="billing-secondary" onClick={() => setOpen(r.payroll_id)} aria-label={'فتح تفاصيل استحقاق ' + (r.member_label ?? r.staff_member_id)}>التفاصيل</button></td>
+      </tr>)}</tbody></Table>}</Result>}
+  </section>;
+}

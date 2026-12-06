@@ -1,13 +1,15 @@
 // HTTP adapters for the finance screens (docs/CLAUDE-CODE-API-REQUESTS.md). No business logic: gate → strict input → service.
 import type { RouteHandler } from '../../contracts/module';
 import { readJson, invalid } from './validation';
-import { financeCtx, staffPayrollCtx, ownTeacher, pathId, noQuery, body } from './finance-auth';
+import { financeCtx, staffPayrollCtx, ownTeacher, pathId, noQuery, body, bindId } from './finance-auth';
 import { readPriceConfirmation,confirmPrice } from './price-confirmation';
 import { listPrices, createPrice, withdrawPrice } from './prices';
 import * as inv from './finance-invoice';
 import * as exp from './finance-expense';
 import * as pay from './finance-payroll';
 import * as sp from './staff-payroll';
+import { voidPayroll as voidTeacherPayroll, readPayrollByPeriod } from './payroll-ledger';
+import { confirmStaffPayroll, voidStaffPayroll, recordStaffPayrollPayment, readStaffPayrollLedger } from './staff-payroll-ledger';
 import { listStaffMembers, createStaffMember, reviseStaffMember, listDepartments } from './departments';
 import { listFinancialSources, setFinancialSourceActive } from './ledger-catalog';
 import { code as ledgerCode } from './ledger-common';
@@ -75,16 +77,61 @@ export const payPayrollRoute: RouteHandler = async (c) => { const ctx = await fi
 // قرار مثبت (بند 5): staff_member_id بيفضل ظاهر — إخفاء هوية (pseudonymization) مش إخفاء كامل، وربط استحقاقات الشخص المخفي ببعضها مقبول.
 const staffPayrollOut = (r: Record<string, unknown>) => ({
   payroll_id: r.payroll_id, version: r.version, status: r.status, staff_member_id: r.staff_member_id, pay_type: r.pay_type,
-  member_label: r.member_label ?? null, department_code: r.department_code, category_code: r.category_code,
+  member_label: r.member_label ?? null, department_code: r.department_code, department_label: r.department_label ?? null, category_code: r.category_code,
   currency: r.currency, amount: r.amount, period_start: r.period_start, period_end: r.period_end,
   reason_code: r.reason_code, created_at: r.created_at,
 });
+// ── Phase F: عكس اعتماد مرتب مدرس (Gate PV: مالك بس) + تقرير الفترة (Gate PR: قراءة للمالك والأدمن والمحاسب) ──
+// عكس الاعتماد قيد عكسي في الدفتر مش تصحيح مسودة، فالمالك بس اللي بيعمله — والأدمن بيشوفه معطّل بسبب مكتوب في الشاشة.
+export const voidPayrollRoute: RouteHandler = async (c) => {
+  const ctx = await financeCtx(c, 'PV'); noQuery(c); const id = pathId(c);
+  const v = bindId(body(await readJson(c.req.raw)), 'payroll_id', id, false);
+  if (Object.keys(v).some((k) => !['payroll_id', 'expected_version', 'reason_code'].includes(k))) return invalid('invalid payroll request fields');
+  const r = await voidTeacherPayroll(ctx, v);
+  return c.json({ payroll_id: r.payroll_id, version: r.version, journal_id: r.journal_id });
+};
+// تقرير الفترة: تاريخ الترحيل المحاسبي (مش تاريخ الخدمة)، بعملة صريحة، ومجموع لكل تصنيف.
+export const payrollPeriodRoute: RouteHandler = async (c) => {
+  const ctx = await financeCtx(c, 'PR');
+  const q = noQuery(c, ['period_start', 'period_end', 'currency', 'category_code']);
+  return c.json(await readPayrollByPeriod(ctx, { period_start: q.period_start?.[0], period_end: q.period_end?.[0], currency: q.currency?.[0], category_code: q.category_code?.[0] ?? null }));
+};
 // ── Staff payroll (م229: مسار المسودات بس — الاعتماد/العكس/الصرف للمالك والمحاسب في م230؛ scope payroll.* بند 4 من رِلي المنسق 3:21:01 م) ──
 export const listStaffPayrollRoute: RouteHandler = async (c) => { const ctx = await staffPayrollCtx(c, false); const r = await sp.listStaffPayroll(ctx, noQuery(c, ['limit', 'cursor', 'month', 'department'])); return c.json({ payrolls: r.payrolls.map((p) => staffPayrollOut(p as unknown as Record<string, unknown>)), next_cursor: r.next_cursor }); };
-export const readStaffPayrollRoute: RouteHandler = async (c) => { const ctx = await staffPayrollCtx(c, false); noQuery(c); return c.json(staffPayrollOut((await sp.readStaffPayrollDraft(ctx, pathId(c))) as unknown as Record<string, unknown>)); };
+// م230: التفاصيل بقت تعرض المصروف والمتبقي والدفعات — نفس إسقاط الأعمدة، ومفيش created_by/journal_id بره.
+export const readStaffPayrollRoute: RouteHandler = async (c) => {
+  const ctx = await staffPayrollCtx(c, false); noQuery(c);
+  const d = await readStaffPayrollLedger(ctx, pathId(c));
+  return c.json({
+    ...staffPayrollOut(d.payroll as unknown as Record<string, unknown>),
+    paid_amount: d.paid_amount, outstanding: d.outstanding,
+    payments: d.payments.map((p) => ({ payment_id: p.id, currency: p.currency, amount: p.amount, payment_date: p.payment_date, created_at: p.created_at })),
+  });
+};
 export const createStaffPayrollRoute: RouteHandler = async (c) => { const ctx = await staffPayrollCtx(c, true); noQuery(c); return c.json(await sp.createStaffPayroll(ctx, await readJson(c.req.raw)), 201); };
 export const reviseStaffPayrollRoute: RouteHandler = async (c) => { const ctx = await staffPayrollCtx(c, true); noQuery(c); return c.json(await sp.reviseStaffPayroll(ctx, { ...(await readJson(c.req.raw)) as Record<string, unknown>, payroll_id: pathId(c) })); };
 export const cancelStaffPayrollRoute: RouteHandler = async (c) => { const ctx = await staffPayrollCtx(c, true); noQuery(c); return c.json(await sp.cancelStaffPayroll(ctx, { ...(await readJson(c.req.raw)) as Record<string, unknown>, payroll_id: pathId(c) })); };
+// م230/F3: اعتماد وعكس مرتب عامل — مالك بس (Gate PS)، والترايجرات في 0131 هي الحارس الأخير.
+export const confirmStaffPayrollRoute: RouteHandler = async (c) => {
+  const ctx = await financeCtx(c, 'PS'); noQuery(c); const id = pathId(c);
+  const v = bindId(body(await readJson(c.req.raw)), 'payroll_id', id, false);
+  if (Object.keys(v).some((k) => !['payroll_id', 'expected_version'].includes(k))) return invalid('invalid staff payroll request fields');
+  return c.json(await confirmStaffPayroll(ctx, v));
+};
+export const voidStaffPayrollRoute: RouteHandler = async (c) => {
+  const ctx = await financeCtx(c, 'PS'); noQuery(c); const id = pathId(c);
+  const v = bindId(body(await readJson(c.req.raw)), 'payroll_id', id, false);
+  if (Object.keys(v).some((k) => !['payroll_id', 'expected_version', 'reason_code'].includes(k))) return invalid('invalid staff payroll request fields');
+  return c.json(await voidStaffPayroll(ctx, v));
+};
+// م230/F6: تسجيل صرف على استحقاق عامل معتمد — مالك وأدمن، زي payroll_payments للمدرسين.
+export const payStaffPayrollRoute: RouteHandler = async (c) => {
+  const ctx = await financeCtx(c, 'PP'); noQuery(c); const id = pathId(c);
+  const v = bindId(body(await readJson(c.req.raw)), 'payroll_id', id, false);
+  if (Object.keys(v).some((k) => !['payroll_id', 'currency', 'amount', 'payment_date', 'idempotency_key'].includes(k))) return invalid('invalid staff payroll payment fields');
+  const r = await recordStaffPayrollPayment(ctx, v);
+  return c.json({ staff_payroll_payment_id: r.staff_payroll_payment_id });
+};
 // قائمة الأعضاء خدمة أقسام أصلية (ledgerAuth/billing) — ctx مثل باقي مسارات القراءة؛ صلاحية المسار payroll.read.
 export const listStaffMembersRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PR'); const q = noQuery(c, ['department']); return c.json({ members: await listStaffMembers(ctx, q.department?.[0]) }); };
 // شاشة العاملين: قايمة الأقسام لفورم الإنشاء (كود + اسم عربي).

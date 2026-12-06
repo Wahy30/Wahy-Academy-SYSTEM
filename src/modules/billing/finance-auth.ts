@@ -5,6 +5,7 @@ import { ApiError, type ApiErrorReason, type Authorization } from '../../contrac
 import type { RouteHandler, Tx } from '../../contracts/module';
 import { scopeFor, type Permission } from '../../contracts/permissions';
 import { EXPENSE_ACCESS } from '../../contracts/expense-access';
+import { PAYROLL_ACCESS } from '../../contracts/payroll-access';
 import type { Role } from '../../contracts/types';
 import { TEACHER_IDS_OF_USER_SQL } from '../teachers/queries';
 import { ledgerAuth } from './ledger-common';
@@ -25,7 +26,8 @@ export const GATES = {
   /** QA-I31 (ruling relayed by the parent): admin may READ the manual ad-spend accounts; every write stays gate A (owner only). */
   AR: { route: ['adSpend.read'], grants: ['adSpend.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
   A: { route: ['adSpend.read', 'adSpend.manage'], grants: ['adSpend.read', 'adSpend.manage', 'billing.recordPayment'], roles: ['owner'], ownerOnly: true },
-  PR: { route: ['payroll.read'], grants: ['payroll.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
+  /** PR: قراءة المرتبات ومرتبات العاملين — السياسة كلها في contracts/payroll-access (المحاسب يقرأ بس، قرار المالك 6 ديسمبر). */
+  PR: { route: ['payroll.read'], grants: [...PAYROLL_ACCESS.read.grants], roles: [...PAYROLL_ACCESS.read.roles], ownerOnly: false, anyRole: true },
   /** V: void / return-to-draft of an issued invoice (Ahmed option A, 1:06 ص) — explicit permission, owner + admin. */
   V: { route: ['billing.voidInvoice'], grants: ['billing.read', 'billing.recordPayment', 'billing.voidInvoice'], roles: ['owner', 'admin'], ownerOnly: false },
   /** AC: قراءة دليل الحسابات — قرار 5 ديسمبر 2026 (تصويت 4-0): المالك والمحاسب. الكتابة والإعدادات Gate L للمالك. */
@@ -34,12 +36,19 @@ export const GATES = {
   AF: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'accountant'], ownerOnly: false, anyRole: true },
   /** L: ledger source switches (A05) — owner only, human session, audited by the service. */
   L: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner'], ownerOnly: true },
-  PW: { route: ['payroll.manage'], grants: ['payroll.read', 'payroll.manage', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
+  PW: { route: ['payroll.manage'], grants: [...PAYROLL_ACCESS.manage.grants], roles: [...PAYROLL_ACCESS.manage.roles], ownerOnly: false },
+  /** PV: عكس اعتماد مرتب مدرس — مالك بس، لأنه قيد عكسي في دفتر الحسابات. الأدمن بيعمل باقي المرتبات. */
+  PV: { route: ['payroll.manage'], grants: [...PAYROLL_ACCESS.settle.grants], roles: [...PAYROLL_ACCESS.settle.roles], ownerOnly: true },
+  /** PS: اعتماد/عكس مرتب عامل — مالك بس، زي ترايجر billing_staff_payroll_settle_owner (0131). */
+  PS: { route: ['payroll.manage'], grants: [...PAYROLL_ACCESS.settle.grants], roles: [...PAYROLL_ACCESS.settle.roles], ownerOnly: true },
+  /** PP: تسجيل صرف مرتب عامل على سجل معتمد — مالك وأدمن، زي payroll_payments وbilling_staff_payroll_payments_actor. */
+  PP: { route: ['payroll.manage'], grants: [...PAYROLL_ACCESS.pay.grants], roles: [...PAYROLL_ACCESS.pay.roles], ownerOnly: false },
   /** X: تصدير دفتر الحركات — مفتاح صلاحية لوحده `export.full` (قرار أحمد)، بنفس بوابة قراءة الدفتر. */
   X: { route: ['export.full'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
 } as const satisfies Record<string, Gate>;
 export type GateName = keyof typeof GATES;
-const denied = (): never => { throw new ApiError('forbidden', 'ledger administration required'); };
+// سبب مكتوب (not_permitted) عشان رسالة الـ403 تكون عربية من reason-text مش تفصيل إنجليزي — عقد خطأ الـAPI الموحّد.
+const denied = (): never => { throw new ApiError('forbidden', 'ledger administration required', 'not_permitted'); };
 export const notFound = (message: string, reason?: ApiErrorReason): never => { throw new ApiError('not_found', message, reason); };
 
 function routeAuth(c: C): Authorization {

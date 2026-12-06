@@ -10,6 +10,8 @@
 .wahy-form-statusbar-slot { min-block-size: var(--wahy-form-statusbar-min-height); background: var(--surface); min-inline-size: 0; }
 .wahy-form-sheet-background { min-inline-size: 0; background: var(--page); padding: var(--wahy-form-grid-gap) var(--wahy-form-padding-inline); }
 .wahy-form-sheet { box-sizing: border-box; inline-size: 100%; max-inline-size: var(--wahy-form-sheet-max-width); min-inline-size: 0; margin-inline: auto; padding: var(--wahy-form-padding-block) var(--wahy-form-padding-inline); border: 1px solid var(--border); background: var(--surface); overflow-wrap: anywhere; }
+.wahy-form-content { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--wahy-form-grid-gap); min-inline-size: 0; }
+.wahy-form-content > :where(h1,h2,h3,h4,p) { margin-block: 0; }
 .wahy-form-grid { container: wahy-form / inline-size; min-inline-size: 0; }
 /* Top-level form grids follow the layout width; standalone and nested grids follow their own width. */
 .wahy-form-view .wahy-form-grid { container-type: normal; container-name: none; }
@@ -20,6 +22,8 @@
 .wahy-form-field-label, .wahy-form-field-value { min-inline-size: 0; overflow-wrap: anywhere; }
 /* Override the global label grid so the caption and required marker share one line. */
 .wahy-form-field-label { display: block; font-size: inherit; line-height: inherit; font-weight: 600; }
+/* Feature-level label defaults must not reintroduce grid labels or change form typography. */
+.wahy-form-field > .wahy-form-field-label { display: block; font-size: inherit; }
 .wahy-form-field-value > :where(input:not([type=checkbox]):not([type=radio]), select, textarea) { inline-size: 100%; min-inline-size: 0; max-inline-size: 100%; font-size: inherit; line-height: inherit; }
 .wahy-form-field-help { color: var(--muted); }
 .wahy-form-field-required, .wahy-form-field-error { color: var(--danger); }

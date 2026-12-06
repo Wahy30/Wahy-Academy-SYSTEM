@@ -42,6 +42,15 @@ it('فاتورة صادرة: شارة «صادرة» وشارة السداد م�
   expect(host.textContent).toContain('يوسف');
   expect(host.textContent).toContain('الرصيد مش متاح حاليًا.');
   expect(host.textContent).toContain('ملاحظة داخلية');
+  const layout = host.querySelector('.wahy-form-layout')!, main = layout.querySelector('.wahy-form-main')!, aside = layout.querySelector('.wahy-form-aside')!;
+  expect(main.querySelector('.wahy-form-statusbar-slot .wahy-form-statusbar')).not.toBeNull();
+  expect(main.querySelector('.wahy-form-sheet .invoice-lines')).not.toBeNull();
+  expect(aside.querySelector('.chatter')).not.toBeNull();expect(aside.querySelector('.wahy-form-statusbar')).toBeNull();
+  expect(main.querySelectorAll('.wahy-form-grid-item')).toHaveLength(4);
+  const notes = Array.from(main.querySelectorAll<HTMLButtonElement>('.wahy-notebook-tab')).find(b => b.textContent === 'الإشعارات الدائنة')!;
+  expect(main.querySelector('[role="tabpanel"]:not([hidden])')?.textContent).toContain('PAY/2026/00089');
+  await act(async () => notes.click());expect(notes.getAttribute('aria-selected')).toBe('true');
+  expect(main.querySelector('[role="tabpanel"]:not([hidden])')?.textContent).toContain('مفيش إشعارات دائنة');expect(main.textContent).not.toContain('PAY/2026/00089');
 });
 
 it('إخفاء المسودة: تأكيد صريح، وبعد الحذف الشاشة بتقفل والقايمة بترجع، والمسودة المؤكدة قبل كده بتتقال لها السبب', { timeout: 20000 }, async () => {
@@ -129,11 +138,10 @@ it('زر طباعة PDF بيجهّز صورة الفاتورة ويفتح حوا
   expect(button('طباعة PDF')).toBeUndefined();
 });
 
-it('رقم الفاتورة باهت في هيدر الفاتورة الصادرة، ومفيش رقم باهت للمسودة', { timeout: 20000 }, async () => {
+it('رقم الفاتورة الحقيقي يظهر في العنوان فقط دون علامة مائية، والمسودة بلا رقم مخترع', { timeout: 20000 }, async () => {
   await open(issued());
-  const ghost = host.querySelector('.invoice-ghost-ref');
-  expect(ghost?.textContent).toBe('INV/2026/00161');
-  expect(ghost?.getAttribute('aria-hidden')).toBe('true');
+  expect(host.querySelector('.invoice-ghost-ref')).toBeNull();
+  expect(host.querySelector('.invoice-title-wrap bdi')?.textContent).toBe('INV/2026/00161');
   await act(async () => { root.unmount(); host.remove(); });
   await open({ draft: { id: '01M8ZKTKX8X225JVQSEYE2SSG0', family_id: FAM, reference: null, period_start: '2026-11-01', period_end: '2026-12-01', due_date: '2026-11-05', currency: 'USD', subtotal: 1000, discount_total: 0, total: 1000, status: 'draft', family_name: 'أسرة محمد', lines: [], returned: false },
     actions: { edit_draft: { visible: true, allowed: true }, confirm_draft: { visible: true, allowed: true }, cancel_draft: { visible: true, allowed: true }, note: { visible: false } },

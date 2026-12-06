@@ -121,3 +121,8 @@ export function WeekdaySelect({label,value,onChange,placeholder='اختار',emp
 export function LocalStartTimeField({label,value,onChange,required,dir}:{label:string;value:string;onChange:(value:string)=>void;required?:boolean;dir?:'ltr'|'rtl'|'auto'}){
   return <label>{label}<input type="time" step={60} required={required} dir={dir} value={value} onChange={e=>onChange(e.target.value)}/></label>;
 }
+
+/** Controlled section navigation. Callers own allowed choices and screen state; not a record Notebook. */
+export function SectionTabs<T extends string>({label,className,choices,active,onChange}:{label:string;className:string;choices:readonly (readonly [T,string])[];active:T;onChange:(value:T)=>void}){
+  return <nav className={className} aria-label={label}>{choices.map(([key,text])=><button key={key} type="button" aria-pressed={active===key} onClick={()=>onChange(key)}>{text}</button>)}</nav>;
+}

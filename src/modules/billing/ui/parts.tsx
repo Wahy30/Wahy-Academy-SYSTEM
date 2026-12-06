@@ -1,6 +1,5 @@
 import { cloneElement, type ReactElement, type ReactNode } from 'react';
 import { DataTable, EmptyState, StatusBadge } from '../../../web/components';
-import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { moneyText } from './money';
 /** رِلي المنسق 7:36 م: فاتورة مرحّلة مرجعها null = خطأ داتا يتسجّل في السيرفر، ومكان الرقم شرطة طويلة منفردة (مش رقم مخترع). الاستثناء الوحيد المسموح به لقاعدة م216. */
 export const noInvoiceReference = '\u2014';
@@ -35,11 +34,7 @@ export function ResponsiveRows({label,headingLabel,columns,actionLabel,rows}:{la
     <div className="billing-mobile-rows" role="list" aria-label={label}>{rows.map(r=><article className="billing-row-card" role="listitem" key={r.id}><header className="billing-row-card-heading">{r.heading}</header><dl>{columns.map((c,i)=><div key={c}><dt>{c}</dt><dd>{r.values[i]}</dd></div>)}</dl>{r.action!=null&&<footer className="billing-card-actions">{r.action}</footer>}</article>)}</div></>;
 }
 export function UnavailableInline(){return <span className="billing-unavailable-inline">مش متاح</span>;}
-export function Pager({count,next,onBack,onNext}:{count:number;next:string|null;onBack:()=>void;onNext:(cursor:string)=>void}){
-  // سبب التعطيل مكتوب في سطر ظاهر (B8) — واحد بس في المرة.
-  const why = count === 0 && !next ? 'مفيش صفحات تانية.' : count === 0 ? 'دي أول صفحة.' : !next ? 'مفيش صفحة تالية.' : null;
-  return <div className="billing-pager"><button type="button" className="billing-secondary" disabled={count===0} {...reasonAttrs(why, 'pager-reason')} onClick={onBack}>السابقة</button><span>صفحة {(count+1).toLocaleString('ar-EG-u-nu-latn')}</span><button type="button" className="billing-secondary" disabled={!next} {...reasonAttrs(why, 'pager-reason')} onClick={()=>{if(next)onNext(next);}}>التالية</button>{why && <DisabledReason id="pager-reason">{why}</DisabledReason>}</div>;
-}
+export { BillingCursorPager as Pager } from '../../../web/control-panel/CursorPager';
 // رقم الفاتورة المقروء بدل المعرّف الداخلي؛ ولو مش موجود «غير متاح» (أحمد 1:11 ص).
 export function AllocationList({items,currency,label='تخصيصات الدفعة'}:{items:readonly {invoice_id:string;invoice_reference?:string|null;amount:number;status?:string}[];currency:string;label?:string}){
   return items.length?<Table label={label}><thead><tr><th scope="col">الفاتورة</th><th scope="col">المبلغ المخصص</th><th scope="col">الحالة بعد التسجيل</th></tr></thead><tbody>{items.map(a=><tr key={a.invoice_id}><td>{a.invoice_reference?<bdi className="billing-id" dir="ltr">{a.invoice_reference}</bdi>:<UnavailableInline/>}</td><td><Money amount={a.amount} currency={currency}/></td><td>{a.status?<SettlementBadge status={a.status}/>:null}</td></tr>)}</tbody></Table>:<EmptyState message="مفيش تخصيصات معروضة."/>;

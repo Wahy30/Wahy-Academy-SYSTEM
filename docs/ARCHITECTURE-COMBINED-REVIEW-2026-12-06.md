@@ -37,3 +37,9 @@ Review B/C interaction first; then D/E/F/G; H checks and I inventory; evaluate c
 
 ## G2a — shared document delivery
 Extracted browser file delivery and native-share fallback to `src/web/documents/download.ts`; CSV and invoice exports reuse it. Existing names, BOM, content types, cancellation, download fallback delay, server permission response and invoice availability checks remain. URL/anchor cleanup also occurs on click failure. Shared-layer guard and regression tests added. ConfigGroup CSS decoupling is still pending because shared billing and global stylesheet rules have cascade dependencies; do not claim visual equivalence before browser comparison. J–T explicitly deferred until A–I review.
+
+## C3 / F2 / G2b — candidate continuation
+- Cursor pagination presentation consolidated for tasks and finance lists in `src/web/control-panel/CursorPager.tsx`. Preserves opaque server cursor, page count, original button classes, combined finance reason versus separate task reasons, and existing filter-reset callbacks. No server query or domain mutation changed. This is not a conversion to offset paging or a full toolbar migration.
+- Shared controlled `SectionTabs` used by Reports and Settings. Preserves nav/aria-pressed, displayed labels, role-filtered choices, existing CSS classes and selected-section state. No permission changes. Existing record Notebook remains distinct.
+- Added focused component regressions. The last verified green integrated SHA remains d2bce2a8d101f734572de855253731f63b8022fb. GitHub branch actions listing had no runs for dfb41da0 or d0f75ff6 when checked; final-head CI must be explicitly verified before further closure. No workflow configuration changed.
+- Settings CSS still shares billing and global rules; isolate only after cascade and browser proof. J–T deferred. No integration merge, staging or production change.

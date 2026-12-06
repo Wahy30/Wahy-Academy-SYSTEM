@@ -4,7 +4,7 @@ import { clearLabelCache } from '../../../web/labels';
 import { useEffect, useState } from 'react';
 import { api, errorText } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
-import { EmptyState, ErrorState, LoadingState } from '../../../web/components';
+import { EmptyState, ErrorState, LoadingState, SectionTabs } from '../../../web/components';
 import { MetaConnection } from '../../meta/ui/MetaConnection';
 import { RespondioConnection } from '../../conversations/ui/RespondioConnection';
 import { MetaCapi } from '../../meta/ui/MetaCapi';
@@ -72,9 +72,7 @@ export function Settings({ canEdit, canManageMeta = false, canImportOldChats = f
         {onOpenPermissions && <button type="button" className="billing-secondary" onClick={onOpenPermissions}>صلاحيات الأدوار</button>}
       </header>
       {tabs.length > 1 && (
-        <nav className="reports-tabs settings-tabs" aria-label="أقسام الإعدادات">
-          {tabs.map((t) => <button type="button" key={t} aria-pressed={active === t} onClick={() => setTab(t)}>{TAB_LABELS[t]}</button>)}
-        </nav>
+        <SectionTabs<SettingsTab> label="أقسام الإعدادات" className="reports-tabs settings-tabs" choices={tabs.map(t=>[t,TAB_LABELS[t]] as const)} active={active} onChange={setTab}/>
       )}
       <div className="settings-body">
         {active === 'stages' && <StageLabels canEdit={canEdit} />}

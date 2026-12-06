@@ -5,7 +5,7 @@ import { accessKey, canOpenPage, permissionScope } from '../../../web/access';
 import { isUlid } from '../../../shared/ulid';
 import { EmptyState, ErrorState, FilterBar, LoadingState, PageHeader, StatusBadge } from '../../../web/components';
 import { ListView } from '../../../web/list/ListView';
-import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
+import { CursorPager } from '../../../web/control-panel/CursorPager';
 import { formatInstant } from '../../../web/format';
 import { useResource } from '../../../web/useResource';
 import { useMutation } from '../../../web/useMutation';
@@ -52,13 +52,7 @@ function TaskList({me,onOpen}:{me:Me;onOpen:(id:string)=>void}){
     {resource.status==='ready'&&<>
       {resource.data.total!==undefined&&<p className="hint" role="status">الإجمالي بالفلتر الحالي: {new Intl.NumberFormat('ar-EG-u-nu-latn').format(resource.data.total)} مهمة.</p>}
       <TaskTable rows={resource.data.rows} me={me} onOpen={onOpen}/>
-      <div className="screen-actions task-pagination">
-        <button type="button" className="link" disabled={!cursors.length} {...reasonAttrs(!cursors.length ? 'دي أول صفحة.' : null, 'tasks-prev-reason')} onClick={()=>setCursors(c=>c.slice(0,-1))}>السابقة</button>
-        <span>صفحة {new Intl.NumberFormat('ar-EG-u-nu-latn').format(cursors.length+1)}</span>
-        <button type="button" disabled={!resource.data.next_cursor} {...reasonAttrs(!resource.data.next_cursor ? 'مفيش صفحة تالية.' : null, 'tasks-next-reason')} onClick={()=>{const next=resource.data.next_cursor;if(next)setCursors(c=>[...c,next]);}}>التالية</button>
-        {!cursors.length && <DisabledReason id="tasks-prev-reason">دي أول صفحة.</DisabledReason>}
-        {!resource.data.next_cursor && <DisabledReason id="tasks-next-reason">مفيش صفحة تالية.</DisabledReason>}
-      </div>
+      <CursorPager count={cursors.length} next={resource.data.next_cursor} onBack={()=>setCursors(c=>c.slice(0,-1))} onNext={next=>setCursors(c=>[...c,next])} className="screen-actions task-pagination" previousClassName="link" reasonPrefix="tasks"/>
     </>}
   </>;
 }

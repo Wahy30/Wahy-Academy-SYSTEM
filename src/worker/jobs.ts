@@ -1,7 +1,7 @@
 // Jobs runner (CLAUDE.md §٥ «CPU»): الشغل التقيل بيتقسم دفعات صغيرة، والـ Cron بيكمل دفعة كل مرة.
 // أثر الدفعة + تقدم الـ cursor بيتكتبوا في نفس الـ batch — الدفعة متتعملش مرتين لو التشغيلة اتقطعت.
 import type { Env } from './env';
-import type { JobBatchResult, JobRecord } from '../contracts/module';
+import type { HandlerTx, JobBatchResult, JobRecord } from '../contracts/module';
 import type { Runtime } from './registry';
 import { TxImpl } from './tx';
 import { systemAlertStatements } from './alerts';
@@ -66,7 +66,10 @@ export async function runJobBatch(env: Env, rt: Runtime, jobId: string, now: Dat
     try {payload=row.payload_json===null?null:JSON.parse(row.payload_json);}catch{invalidPayload=true;throw new Error('invalid job payload');}
     job={id:row.id,type:row.type,cursor:row.cursor,payload,progress:row.progress,attempts:row.attempts};
     const tx = newTx();
-    const res = await reg.fn(job, { env, tx, now });
+    const checkpoint = reg.fn.deliveryCheckpoint ? async (write: (tx: HandlerTx) => void) => {
+      const durable = newTx(); durable.assert(fence, fenceArgs); write(durable); await durable.commitByRuntime();
+    } : undefined;
+    const res = await reg.fn(job, { env, tx, now, ...(checkpoint ? { checkpoint } : {}) });
     // P0 (5 ديسمبر 2026): job بيرجع نفس الـcursor بنفس عدد المعالجة = مش بيتقدم. قبل كده كان بيفضل
     // 'running' للأبد وياخد مكانه في أول الطابور كل تشغيلة، فباقي الـjobs مكانتش بتتقدم خالص.
     // دلوقتي الوقفة بتتحسب محاولة، فبعد MAX_JOB_ATTEMPTS الـjob بيفشل ويسيب الطابور يمشي.

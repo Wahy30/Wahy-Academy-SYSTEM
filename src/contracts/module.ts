@@ -151,7 +151,12 @@ export interface JobBatchResult {
 }
 /** دفعة واحدة صغيرة (٥٠–١٠٠ صف). الأثر + تقدم الـ cursor بيتكتبوا في نفس الـ batch. */
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-export type JobRunner = ((job: JobRecord, ctx: HandlerCtx) => Promise<JobBatchResult>) & {
+export interface JobContext extends HandlerCtx {
+  /** Explicit opt-in for durable delivery checkpoints. The runtime owns the commit and lease fence. */
+  checkpoint?: (write: (tx: HandlerTx) => void) => Promise<void>;
+}
+export type JobRunner = ((job: JobRecord, ctx: JobContext) => Promise<JobBatchResult>) & {
+  deliveryCheckpoint?: true;
   isolate?: (job: JobRecord, ctx: Omit<HandlerCtx, 'tx'>) => Promise<{cursor: string; run: (tx: HandlerTx) => Promise<JobBatchResult>} | null>;
 };
 

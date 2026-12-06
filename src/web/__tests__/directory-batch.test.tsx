@@ -63,3 +63,15 @@ it('after a remount (e.g. list reload after a reschedule) known names show on th
   expect(seen[0]).toBe('اسمأول');
   vi.unstubAllEnvs();
 });
+
+it('an empty or fully filtered family batch makes no request and exposes no cached names', async () => {
+  const fetch=vi.fn(async (_url:string)=>response({names:{empty_test_family:{parent_name:'اسم تجريبي',children:{empty_test_child:'طفل تجريبي'}}}}));
+  vi.stubGlobal('fetch',fetch);
+  const who=me('owner','fictional-empty-directory');
+  function P({ids}:{ids:(string|null|undefined)[]}) {const d=useDirectory(who,ids,false);return <p>{d.family('empty_test_family')?.parent_name??'empty'}|{d.child('empty_test_family','empty_test_child')??'empty'}</p>;}
+  const render=async(ids:(string|null|undefined)[])=>{await act(async()=>root.render(<P ids={ids}/>));await act(async()=>{});};
+  await render([]); expect(fetch).not.toHaveBeenCalled(); expect(host.textContent).toBe('empty|empty');
+  await render([null,undefined,'bad id!']); expect(fetch).not.toHaveBeenCalled(); expect(host.textContent).toBe('empty|empty');
+  await render(['empty_test_family']); expect(fetch).toHaveBeenCalledTimes(1); expect(String(fetch.mock.calls[0]![0])).toMatch(/ids=empty_test_family$/); expect(host.textContent).toBe('اسم تجريبي|طفل تجريبي');
+  await render([]); expect(fetch).toHaveBeenCalledTimes(1); expect(host.textContent).toBe('empty|empty');
+});

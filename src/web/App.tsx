@@ -49,6 +49,7 @@ import { Corrections } from '../modules/billing/ui/Corrections';
 import { Tasks } from '../modules/tasks/ui/Tasks';
 const Imports = lazy(() => import('../modules/imports/ui/Imports').then(m => ({ default: m.Imports }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
 const ProgressReports = lazy(() => import('../modules/subscriptions/ui/ProgressReports').then(m => ({ default: m.ProgressReports }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
+const ProgressReportPage = lazy(() => import('../modules/subscriptions/ui/ProgressReportPage').then(m => ({ default: m.ProgressReportPage })));
 const Conversations = lazy(() => import('../modules/conversations/ui/Conversations').then(m => ({ default: m.Conversations }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
 const Broadcasts = lazy(() => import('../modules/conversations/ui/Broadcasts').then(m => ({ default: m.Broadcasts }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
 const DecisionMetrics = lazy(() => import('../modules/reports/ui/DecisionMetrics').then(m => ({ default: m.DecisionMetrics }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
@@ -70,7 +71,7 @@ const SystemHealth = lazy(() => import('../modules/reports/ui/SystemHealth').the
 
 /** فتح شاشة على قسم أو فلتر معين (من كروت لوحة المالك). */
 export type { PageArgs } from './hash-route';
-function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor, openInvoice, openStatement, navigate, args = {} }: { page: Page; me: Me; refresh: () => void; familyId?: string; openFamily: (id: string) => void; openDraftEditor: (familyId: string, draftId?: string) => void; openInvoice: (id: string) => void; openStatement: (id: string) => void; navigate: (page: Page, args?: PageArgs) => void; args?: PageArgs }) {
+function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor, openInvoice, openStatement, openReport, navigate, args = {} }: { page: Page; me: Me; refresh: () => void; familyId?: string; openFamily: (id: string) => void; openDraftEditor: (familyId: string, draftId?: string) => void; openInvoice: (id: string) => void; openStatement: (id: string) => void; openReport: (reportId: string, month?: string) => void; navigate: (page: Page, args?: PageArgs) => void; args?: PageArgs }) {
   switch (page) {
     case 'launcher': return <AppLauncher sections={launcherSections(me)} onNavigate={(section) => { const key = LAUNCHER_SECTION[section.id]; if (key) { const t = resolveSectionTarget(me, me.user.id, sectionByKey(key)); navigate(t.page, t.args); } }} />;
     case 'home': return <Home me={me} onNavigate={navigate} />;
@@ -84,7 +85,8 @@ function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor,
     case 'trials': return <Trials me={me} />;
     case 'subscriptions': return <Subscriptions me={me} initialStatus={args.status} />;
     case 'lessons': return <Lessons me={me} />;
-    case 'progressReports': return <ProgressReports me={me} />;
+    case 'progressReports': return <ProgressReports me={me} onOpen={openReport} />;
+    case 'progressReport': return <ProgressReportPage me={me} reportId={familyId} sub={args.sub} month={args.month} onBack={() => navigate('progressReports')} />;
     case 'conversations': return <Conversations me={me} onOpenFamily={openFamily} />;
     case 'broadcasts': return <Broadcasts me={me} />;
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -146,6 +148,12 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
   const openInvoice = (id: string) => { if (canOpenPage(me, 'billing')) push({ page: 'billing', familyId: id, args: {} }); };
   // كشف حساب الأسرة شاشة مستقلة (طلب أحمد 5 ديسمبر): رابط من القسم على البطاقة + لينك مباشر.
   const openStatement = (id: string) => { if (canOpenPage(me, 'billingStatement')) push({ page: 'billingStatement', familyId: id, args: {} }); };
+  // صفحة كتابة تقرير التقدم (قرار 4: صفحة كاملة): موجود ← #/progressReport/<id>، جديد ← #/progressReport?sub=..&month=..
+  const openReport = (reportId: string, month?: string) => {
+    if (!canOpenPage(me, 'progressReport')) return;
+    if (reportId.startsWith('new:')) push({ page: 'progressReport', args: { sub: reportId.slice(4), ...(month ? { month } : {}) } });
+    else push({ page: 'progressReport', familyId: reportId, args: {} });
+  };
   const openDraftEditor = (id: string, draftId?: string) => { if (canOpenPage(me, 'issueInvoice')) push({ page: 'issueInvoice', familyId: id, args: draftId ? { draft: draftId } : {} }); }; // «تعديل المسودة» من قائمة الفواتير (طلب أحمد 2:20 ص) — بمُعرّف المسودة نفسه (Gemini 121)
   useEffect(() => { // Back/Forward ولينك اتلزق في نفس التاب: المتصفح بيغير الهاش والشل بيتبعه — مفيش خروج ولا شاشة دخول في النص
     const follow = () => setRoute(guarded(parseHash(window.location.hash)));
@@ -175,7 +183,7 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
       <PanelHost page={page} args={args} familyId={familyId} onNavigate={go} me={me}>
         <main>{/* مسار الصفحة (قرار 06/12/2026): كومبوننت واحد هنا = كل صفحة مسجّلة بتعرضه، ومبني من الرابط فبيرجع بعد الريفرش */}
         <Breadcrumb me={me} route={route} onNavigate={go} />
-        {canOpenPage(me, page) ? <Suspense fallback={<p role="status">جاري التحميل…</p>}><PageContent key={accessKey(me) + ':' + page + ':' + (familyId ?? '') + ':' + JSON.stringify(args)} page={page} args={args} me={me} refresh={refresh} familyId={familyId} openFamily={openFamily} openDraftEditor={openDraftEditor} openInvoice={openInvoice} openStatement={openStatement} navigate={go} /></Suspense> : <p role="alert">الصفحة مش متاحة لحسابك. لو محتاجها كلّم المالك أو المحاسب المسؤول.</p>}</main>
+        {canOpenPage(me, page) ? <Suspense fallback={<p role="status">جاري التحميل…</p>}><PageContent key={accessKey(me) + ':' + page + ':' + (familyId ?? '') + ':' + JSON.stringify(args)} page={page} args={args} me={me} refresh={refresh} familyId={familyId} openFamily={openFamily} openDraftEditor={openDraftEditor} openInvoice={openInvoice} openStatement={openStatement} openReport={openReport} navigate={go} /></Suspense> : <p role="alert">الصفحة مش متاحة لحسابك. لو محتاجها كلّم المالك أو المحاسب المسؤول.</p>}</main>
       </PanelHost>
     </div>
   </div>;

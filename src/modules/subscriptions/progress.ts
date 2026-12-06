@@ -159,6 +159,25 @@ export async function submitReport(ctx: Ctx, input: Record<string, unknown>) {
   return { id, content_state: 'draft' as const, send_state: 'not_sent' as const };
 }
 
+/** تفاصيل تقرير واحد لصفحة الكتابة: التقرير + أرقام الحصص + أسماء العرض (نفس مصدر القايمة). */
+export async function reportDetail(ctx: Omit<Ctx, 'tx'>, id: string) {
+  const r = await getProgressReport(ctx.db, id);
+  if (!r) throw new ApiError('not_found', 'report not found');
+  const mine = await myTeacherId(ctx);
+  if (mine && r.teacher_id !== mine) throw new ApiError('not_found', 'report not found');
+  const own = salesFamilyScope(ctx.auth, 'x');
+  if (own) {
+    const ok = await ctx.db.prepare(`SELECT 1 FROM families x WHERE x.id = ?1 AND x.assignee_id = ?2 AND x.deleted_at IS NULL`).bind(r.family_id, own.params[0]).first();
+    if (!ok) throw new ApiError('not_found', 'report not found');
+  }
+  const names = await ctx.db.prepare(
+    `SELECT c.name AS child_name, f.parent_name AS family_name, t.name AS teacher_name FROM progress_reports p
+     JOIN children c ON c.id = p.child_id JOIN teachers t ON t.id = p.teacher_id LEFT JOIN families f ON f.id = p.family_id WHERE p.id = ?1`,
+  ).bind(id).first<{ child_name: string | null; family_name: string | null; teacher_name: string | null }>();
+  const numbers = await reportNumbers(ctx.db, r.subscription_id, r.month);
+  return { report: r, numbers, ...names };
+}
+
 async function reviewable(ctx: Ctx, id: string, input: Record<string, unknown>) {
   if (isTeacher(ctx.auth)) throw new ApiError('forbidden', 'teachers cannot send reports to parents');
   const r = await getProgressReport(ctx.db, id);
@@ -208,7 +227,9 @@ export async function correctReport(ctx: Ctx, id: string, input: Record<string, 
   const reason = normalizedText(input.correction_reason, 'correction_reason', 500, true, 'multiline');
   const at = ctx.now.toISOString(), newId = ulid(), version = r.version + 1;
   ctx.tx.assert(CANONICAL_FAMILY_SQL + ' AND anonymized_at IS NULL', [r.family_id]);
-  // الترتيب مهم: الفهرس الحيّ بيسمح بصف واحد لكل (اشتراك، شهر)، فبنقفل القديمة الأول وبعدها بنضيف الجديدة.
+  // ⚠ شرط مش اختياري (قرار الأب 06/12/2026): القفل والإضافة في نفس الترنزاكشن، وبالترتيب ده —
+  // الفهرس الحيّ ux_progress_reports_live بيسمح بصف واحد لكل (اشتراك، شهر)، فقفل القديمة الأول هو اللي بيسمح
+  // بإضافة الجديدة. أي تعديل بعد كده لازم يحافظ على الشرطين دول مع بعض.
   ctx.tx.run(`UPDATE progress_reports SET superseded_by_id = ?2, updated_at = ?3 WHERE id = ?1`,
     [r.id, newId, at], { entity: 'progress_reports', entityId: r.id, action: 'supersede', after: { superseded_by_id: newId } });
   ctx.tx.run(

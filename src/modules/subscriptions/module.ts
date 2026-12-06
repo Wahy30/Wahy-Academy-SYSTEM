@@ -45,6 +45,7 @@ export const def: ModuleDef = {
     // مرحلة ٢: تقرير التقدم الشهري — المدرس بيكتب لطلابه، المتابعة بتراجع وتبعت.
     { method: 'GET', path: '/progress-reports', handler: 'progressReports', permission: 'progressReports.read' },
     { method: 'GET', path: '/progress-reports/pending', handler: 'progressPending', permission: 'progressReports.read' },
+    { method: 'GET', path: '/progress-reports/:id', handler: 'progressReportDetail', permission: 'progressReports.read' }, // صفحة الكتابة الكاملة
     { method: 'POST', path: '/progress-reports', handler: 'progressSubmit', permission: 'progressReports.write' },
     { method: 'POST', path: '/progress-reports/:id/approve', handler: 'progressReview', permission: 'progressReports.review' }, // الاعتماد = المشرف الأكاديمي
     { method: 'POST', path: '/progress-reports/:id/review', handler: 'progressReview', permission: 'progressReports.review' }, // نفس المعالج (اسم قديم)

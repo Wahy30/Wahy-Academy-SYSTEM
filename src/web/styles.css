@@ -668,3 +668,18 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .page-crumbs a:hover, .page-crumbs a:focus-visible { color: var(--fg, #12212f); }
 .page-crumbs .crumb-sep { opacity: .55; }
 .page-crumbs .crumb-here { color: var(--fg, #12212f); font-weight: 600; }
+
+/* صفحة تقرير التقدم (قرار 06/12/2026): صفحة كاملة — حقائق الشهر، أرقام الحصص للقراءة، وفورم منظم.
+   الموبايل: عمود واحد وكل رقم تحت اسمه. */
+.report-page .report-head { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; justify-content: space-between; }
+.report-page .report-facts, .report-page .report-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .5rem .9rem; margin: 0; }
+.report-page .report-facts > div, .report-page .report-numbers > div { background: var(--surface-2, #f6f8fa); border-radius: 8px; padding: .45rem .6rem; }
+.report-page dt { font-size: .78rem; color: var(--muted, #5b6472); margin: 0 0 .15rem; }
+.report-page dd { margin: 0; font-weight: 600; }
+.report-page .report-badges { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+.report-page .report-form { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem .9rem; }
+.report-page .report-form label { display: flex; flex-direction: column; gap: .25rem; font-size: .9rem; }
+.report-page .report-form label:nth-of-type(n+4), .report-page .report-form .screen-actions { grid-column: 1 / -1; }
+@media (max-width: 720px) {
+  .report-page .report-form { grid-template-columns: 1fr; }
+}

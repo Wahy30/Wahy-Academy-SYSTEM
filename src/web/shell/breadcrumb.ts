@@ -18,8 +18,13 @@ function findItem(items: MenuItem[], page: Page, args: PageArgs, parent?: MenuIt
   for (const item of items) { if (item.children) { const hit = findItem(item.children, page, {}, parent ?? item); if (hit) return hit; } }
   return null;
 }
+/** صفحات تفاصيل بتتبع صفحة قايمة معروفة (مش بنود منيو): مسارها = مسار القايمة + اسمها. */
+const PARENT_PAGE: Partial<Record<Page, Page>> = { progressReport: 'progressReports', billingStatement: 'billing' };
+
 /** مسار الصفحة الحالية: القسم ← الأب (لو موجود) ← الصفحة. صفحة مش في الشجرة = اسمها لوحدها. */
 export function crumbTrail(route: RouteState): Crumb[] {
+  const parent = PARENT_PAGE[route.page];
+  if (parent) return [...crumbTrail({ page: parent, args: {} }).slice(0, -1), { label: pageLabelOf(parent), page: parent, args: {} }, { label: pageLabelOf(route.page) }];
   const section = SECTIONS.find((s) => s.home === route.page || findItem(s.items, route.page, route.args));
   const here = pageLabelOf(route.page);
   if (!section) return [{ label: here }];

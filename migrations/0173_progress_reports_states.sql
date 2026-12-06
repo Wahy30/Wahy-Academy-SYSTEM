@@ -39,6 +39,8 @@ CREATE TABLE progress_reports_new (
   version INTEGER NOT NULL DEFAULT 1 CHECK (typeof(version) = 'integer' AND version >= 1),
   -- supersedes_id: الـFK بيتأكد إن النسخة القديمة موجودة. superseded_by_id: مؤشر بس من غير FK،
   -- لأن قفل القديمة وكتابة الجديدة بيحصلوا في نفس الترنزاكشن والاتنين مش ممكن يتأكدوا لحظيًا (الترتيب دائري).
+  -- ⚠ شرط مش اختياري: أي تصحيح لازم يقفل القديمة (superseded_by_id) ويضيف الجديدة في **نفس الترنزاكشن**،
+  -- وبالترتيب ده (قفل الأول ثم إضافة) لأن الفهرس الحيّ بيسمح بصف واحد لكل (اشتراك، شهر).
   supersedes_id TEXT REFERENCES progress_reports (id),
   superseded_by_id TEXT,
   correction_reason TEXT CHECK (correction_reason IS NULL OR length(correction_reason) <= 500),

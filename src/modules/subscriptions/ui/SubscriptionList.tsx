@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
 import { EmptyState, ErrorState, FilterBar, StatusBadge, ltrIsolate } from '../../../web/components';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
+import { useToolbar } from '../../../web/shell/ControlPanel';
 import { formatDate } from '../../../web/format';
 import { useDirectory } from '../../../web/directory';
 import { labelFor } from '../../../web/labels';
@@ -15,10 +16,12 @@ export function SubscriptionFilters({me,query,labels,onApply}:{me?:Me;query:Subs
   const [draft,setDraft]=useState(query),[invalid,setInvalid]=useState(false);
   function update<K extends keyof SubscriptionQuery>(k:K,v:SubscriptionQuery[K]){setDraft(d=>({...d,[k]:v}));}
   function submit(e:FormEvent){e.preventDefault();if(!validSubscriptionQuery(draft)){setInvalid(true);return;}setInvalid(false);onApply(draft);}
-  return <form noValidate onSubmit={submit}><FilterBar><label>الحالة<select value={draft.status} onChange={e=>update('status',e.target.value)}><option value="">كل الحالات</option>{SUBSCRIPTION_STATUS_KEYS.map(k=><option key={k} value={k}>{labelFor(labels.subscription_statuses,k)}</option>)}</select></label>
+  const filters = <form noValidate onSubmit={submit}><FilterBar><label>الحالة<select value={draft.status} onChange={e=>update('status',e.target.value)}><option value="">كل الحالات</option>{SUBSCRIPTION_STATUS_KEYS.map(k=><option key={k} value={k}>{labelFor(labels.subscription_statuses,k)}</option>)}</select></label>
     <label>حجز المكان<select value={draft.pause_reservation_state} onChange={e=>update('pause_reservation_state',e.target.value)}><option value="">الكل</option><option value="held">محجوز</option><option value="released">اتحرر</option></select></label>
     {teachers.length>0?<label>المدرس<select value={draft.teacher_id} onChange={e=>update('teacher_id',e.target.value)}><option value="">كل المدرسين</option>{teachers.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}{draft.teacher_id&&!teachers.some(t=>t.id===draft.teacher_id)&&<option value={draft.teacher_id}>المدرس المختار مش في القايمة</option>}</select></label>:<label>معرف المدرس<input dir="ltr" value={draft.teacher_id} onChange={e=>update('teacher_id',e.target.value)}/></label>}{(['child_id','family_id'] as const).map((k,i)=><label key={k}>{['معرف الطفل','معرف الأسرة'][i]}<input dir="ltr" value={draft[k]} onChange={e=>update(k,e.target.value)}/></label>)}
     <label>حد النتائج<input type="number" min={1} max={LIST_LIMIT_MAX} value={draft.limit} onChange={e=>update('limit',Number(e.target.value))}/></label><button type="submit" className="primary-action">عرض النتائج</button></FilterBar>{invalid&&<ErrorState message="راجع الفلاتر وحد النتائج."/>}</form>;
+  const registered = useToolbar({ filters }, JSON.stringify([draft, invalid, labels.subscription_statuses, teachers]));
+  return registered ? null : filters;
 }
 export function SubscriptionList({me,data,labels,onOpen}:{me:Me;data:Limited<Subscription>;labels:SubscriptionLabels;onOpen:(id:string)=>void}){
   const names=useDirectory(me,data.rows.map(s=>s.family_id));

@@ -174,3 +174,8 @@ it('preserves row header semantics, accessible row names and caller-owned table 
   await act(async()=>root.render(<ListView label="كشف" rows={rows} rowKey={r=>r.id} tableRowLabel={r=>r.name} tableLayout="plain" columns={[{key:'name',label:'الأسرة',headerScope:'col',rowHeader:true,render:r=>r.name},{key:'amount',label:'المبلغ',headerScope:'col',render:r=>r.amount}]} footer={<tr><th scope="row">الإجمالي العام</th><td>2000</td></tr>}/>));
   const table=host.querySelector('table')!;expect(table.querySelectorAll('thead th[scope="col"]')).toHaveLength(2);expect(table.querySelector('tbody tr')?.getAttribute('aria-label')).toBe(rows[0]!.name);expect(table.querySelectorAll('tbody th[scope="row"]')).toHaveLength(2);expect(table.querySelector('tfoot th[scope="row"]')?.textContent).toBe('الإجمالي العام');expect(table.querySelector('tfoot td')?.textContent).toBe('2000');
 });
+
+it('expanded details are separate rows spanning the actual visible columns and never selected or counted as records',async()=>{
+  const open=vi.fn(),select=vi.fn();await act(async()=>root.render(<ListView label="سجلات" rows={rows} rowKey={r=>r.id} columns={columns} selectable numbered onSelect={select} onRowClick={open} rowDetail={r=>r.id==='a'?<button type="button">تفاصيل</button>:null}/>));
+  const trs=host.querySelectorAll('tbody tr');expect(trs).toHaveLength(3);expect(trs[1]!.querySelector('td')?.colSpan).toBe(4);expect(trs[1]!.querySelector('input')).toBeNull();expect([...host.querySelectorAll('tbody .lv-num')].map(x=>x.textContent)).toEqual(['1','2']);await act(async()=>trs[1]!.querySelector('button')!.click());expect(open).not.toHaveBeenCalled();expect(select).not.toHaveBeenCalled();
+});

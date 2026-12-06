@@ -29,6 +29,7 @@ describe('ledger reports screen', () => {
     expect(host.textContent).toContain('1 حسابًا محاسبيًا · 2 سطر قيد');
     await act(async () => { (host.querySelector('button[aria-expanded]') as HTMLButtonElement).click(); });
     expect(host.textContent).toContain('معروض أول 1 سطر بس');
+    const table=host.querySelector('table[aria-label="ميزان المراجعة"]')!;expect(table.querySelectorAll('thead th')).toHaveLength(5);expect(table.querySelectorAll('tbody tr')).toHaveLength(2);expect(table.querySelector('tbody tr:nth-child(2) td')?.getAttribute('colspan')).toBe('5');expect(table.querySelector('tfoot th[scope="row"]')?.textContent).toBe('الإجمالي');await act(async()=>table.querySelector<HTMLButtonElement>('button[aria-expanded="true"]')!.click());expect(table.querySelectorAll('tbody tr')).toHaveLength(1);
   });
   it('a locked month shows «مقفول» with no readiness verdict; the verdict only shows for an open month (owner numbers 1: التناقض)', async () => {
     vi.stubGlobal('fetch', fetchFor(true));

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type MouseEvent, type KeyboardEvent, type ComponentType } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type MouseEvent, type KeyboardEvent, type ComponentType } from 'react';
 import './list.css'; // CSS الليست والجداول والكانبان — منقول من styles.css (6 ديسمبر 2026)
 import { DataTable } from '../components';
 
@@ -38,6 +38,8 @@ export type ListViewProps<T> = {
   tableRowLabel?: (row:T)=>string|undefined;
   /** Domain-supplied summary cells; never aggregate a paged list implicitly. */
   footer?: ReactNode;
+  /** Expanded details occupy a separate non-selectable row spanning the actual visible columns. */
+  rowDetail?: (row:T)=>ReactNode;
   /** Legacy table presentation adapter; ListView still owns every row and cell. Used only in non-compact layouts. */
   tableAdapter?: ComponentType<{ label: string; mobileCards: boolean; children: ReactNode }>;
 };
@@ -64,7 +66,7 @@ function openOnKey(event: KeyboardEvent<HTMLElement>, open: () => void) {
   event.preventDefault(); open();
 }
 
-export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, selectable, selected = [], onSelect, sort, onSort, view = 'list', kanban, groupBy, empty, showEmptyTable = false, numbered, rowOffset = 0, tableLayout = 'compact', tableRowClassName, tableRowLabel, footer, tableAdapter: TableAdapter = DataTable }: ListViewProps<T>) {
+export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, selectable, selected = [], onSelect, sort, onSort, view = 'list', kanban, groupBy, empty, showEmptyTable = false, numbered, rowOffset = 0, tableLayout = 'compact', tableRowClassName, tableRowLabel, footer, rowDetail, tableAdapter: TableAdapter = DataTable }: ListViewProps<T>) {
   const toggle = (id: string) => onSelect?.(selected.includes(id) ? selected.filter(x => x !== id) : [...selected, id]);
   const selectedSet = new Set(selected), pageIds = rows.map(rowKey), pageIdSet = new Set(pageIds);
   const allSelected = rows.length > 0 && pageIds.every(id => selectedSet.has(id));
@@ -116,14 +118,14 @@ export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, 
       </tr></thead>
       <tbody>
         {items.map(item => 'g' in item ? <tr key={'g:' + item.g} className="lv-group-row"><td colSpan={columns.length + (selectable ? 1 : 0) + (numbered ? 1 : 0)}>{groupText(item.g)}</td></tr> : (() => {
-          const row = item.r, id = rowKey(row), extraClass = tableRowClassName?.(row);
-          return <tr key={id} aria-label={tableRowLabel?.(row)} className={[selected.includes(id) ? 'lv-selected' : '', onRowClick ? 'lv-clickable' : '', extraClass ?? ''].join(' ').trim() || (extraClass === '' ? '' : undefined)} tabIndex={onRowClick ? 0 : undefined} onClick={onRowClick ? e => { if (isSurfaceClick(e)) onRowClick(row); } : undefined} onKeyDown={onRowClick ? e => openOnKey(e, () => onRowClick(row)) : undefined}>
+          const row = item.r, id = rowKey(row), extraClass = tableRowClassName?.(row), detail=rowDetail?.(row);
+          return <Fragment key={id}><tr aria-label={tableRowLabel?.(row)} className={[selected.includes(id) ? 'lv-selected' : '', onRowClick ? 'lv-clickable' : '', extraClass ?? ''].join(' ').trim() || (extraClass === '' ? '' : undefined)} tabIndex={onRowClick ? 0 : undefined} onClick={onRowClick ? e => { if (isSurfaceClick(e)) onRowClick(row); } : undefined} onKeyDown={onRowClick ? e => openOnKey(e, () => onRowClick(row)) : undefined}>
             {selectable && <td className="lv-check"><input type="checkbox" aria-label="تحديد الصف" checked={selected.includes(id)} onChange={() => toggle(id)} /></td>}
             {numbered && <td className="lv-num">{numberOf.get(id)}</td>}
             {columns.map((c, i) => {const Cell=c.rowHeader?'th':'td';return <Cell scope={c.rowHeader?'row':undefined} key={c.key} data-label={c.mobileLabel === null ? undefined : c.mobileLabel ?? (responsive ? c.label : undefined)} dir={c.dir} className={[c.align === 'end' ? 'lv-end' : '', c.cellClassName ?? ''].filter(Boolean).join(' ') || undefined}>
               {i === 0 && onOpen && !onRowClick ? <button type="button" className="link" onClick={() => onOpen(row)}>{c.render(row)}</button> : c.render(row)}
             </Cell>;})}
-          </tr>;
+          </tr>{detail!=null&&detail!==false&&<tr><td colSpan={columns.length+(selectable?1:0)+(numbered?1:0)}>{detail}</td></tr>}</Fragment>;
         })())}
       </tbody>
       {footer!==undefined&&<tfoot>{footer}</tfoot>}

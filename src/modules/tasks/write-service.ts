@@ -1,12 +1,12 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 import { ApiError, type Authorization } from '../../contracts/api';
 import type { Tx } from '../../contracts/module';
-import { scopeFor } from '../../contracts/permissions';
 import { effectiveScope } from '../../contracts/effective-grants';
 import { TASK_SCOPES, TASK_TYPE_KEYS, type TaskScope, type TaskTypeKey } from '../../contracts/types';
 import { sha256Hex } from '../../shared/crypto';
 import { isUlid, ulid } from '../../shared/ulid';
 import { ACTIVE_USER_WITH_ROLE_SQL, getUserRef } from '../core/queries';
+import { effectiveGrants, readOverrides } from '../core/role-permissions';
 import { CONTACT_TASK_TYPES } from './keys';
 import { CONTACTABLE_FAMILY_SQL, OPEN_FAMILY_SQL, NO_OPEN_FAMILY_FOLLOWUP_SQL, createTask, completeOpenTasks } from './service';
 import { getTaskRow, taskWriteFence, OPERATIONAL_TYPES, type TaskReadRow } from './queries';
@@ -105,7 +105,8 @@ async function assertAssignee(ctx:WriteCtx,id:string,scope:TaskScope,type:string
       ctx.tx.assert(sql,[family,id]);
     }
   }else if(user.role!=='owner'&&user.role!=='admin')return invalid();
-  if(scopeFor(user.role,'tasks.read')===null)return invalid();
+  // H-02: the assignee's role must still hold tasks.read in the owner-edited matrix (fresh read, not the default matrix).
+  if(!effectiveGrants(user.role,await readOverrides(ctx.db))['tasks.read'])return invalid();
   ctx.tx.assert(ACTIVE_USER_WITH_ROLE_SQL,[id,user.role]);
 }
 

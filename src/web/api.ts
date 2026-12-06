@@ -1,6 +1,7 @@
 // Same-origin /api; the HttpOnly session cookie is never read by the client.
 import { clearResourceCache } from './resource-cache';
 import { API_ERROR_CODES, type ApiErrorCode } from '../contracts/api';
+import type { Permission, Scope } from '../contracts/permissions';
 import { errorText as coreErrorText, FORBIDDEN_TEXT, READ_FAIL_TEXT, READ_OFFLINE_TEXT, reasonText } from './error-text';
 
 // مسار الرسائل انتقل لـ src/web/error-text.ts (مرحلة D) — التصدير من هنا بيفضل زي ما هو للشاشات.
@@ -78,6 +79,8 @@ export const ROLE_LABELS: Record<Role, string> = {
 export interface Me {
   user: { id: string; name: string; username: string; role: Role; totp_enabled: boolean; mfa_required: boolean };
   permissions: string[];
+  /** Effective server scopes; absent only for compatibility with older responses. */
+  scopes?: Partial<Record<Permission,Scope>>;
 }
 /** Never display arbitrary server, transport, or exception text. */
 export function errorText(e: unknown): string {

@@ -1,4 +1,4 @@
-import { scopeFor } from '../../contracts/permissions';
+import { effectiveScope } from '../../contracts/effective-grants';
 import { invoiceMismatches } from '../billing/invoice-mismatch';
 import { MAX_NAME_UNITS, normalizedMultilineText } from '../../shared/text';
 import { nameSearchClause, phoneSearchClause } from '../../shared/search';
@@ -30,7 +30,7 @@ import {
   SOURCE_KEYS,
   TEACHER_GENDER_PREFS,
 } from './keys';
-import { canonicalFamilyId, CANONICAL_FAMILY_SQL, canSeePhones, FAMILY_AND_MERGED_SQL, getFamilyScoped, MERGED_CHAIN_SQL, scopeWhere, type ContactRow, type FamilyRow } from './queries';
+import { canonicalFamilyId, CANONICAL_FAMILY_SQL, canSeePhones, phoneScopeWhere, FAMILY_AND_MERGED_SQL, getFamilyScoped, MERGED_CHAIN_SQL, scopeWhere, type ContactRow, type FamilyRow } from './queries';
 
 type Input = Record<string, unknown>;
 
@@ -118,7 +118,7 @@ export async function familyNames(ctx: Ctx, rawIds: string | undefined) {
 
 export async function getCard(ctx: Ctx, id: string) {
   const f = await getFamilyScoped(ctx.db, ctx.auth, id);
-  const phones = canSeePhones(ctx.auth);
+  const phones = canSeePhones(ctx.auth,f.assignee_id);
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   const marketing = ctx.auth.principal.kind === 'user' && ctx.auth.principal.role === 'marketing';
   const [contacts, children, answers, objections, referrals, attribution] = await ctx.db.batch<Record<string, unknown>>([
@@ -132,7 +132,7 @@ export async function getCard(ctx: Ctx, id: string) {
     ctx.db.prepare('SELECT * FROM ads_attribution WHERE family_id = ?1 AND deleted_at IS NULL ORDER BY clicked_at').bind(id),
   ]);
   // Q51: تنبيه عدم تطابق اتفاق الاشتراك مع فاتورة قائمة — للمين بيشوف الفلوس بس (billing.read)، قراءة بحتة.
-  const seesMoney = ctx.auth.principal.kind === 'user' ? scopeFor(ctx.auth.principal.role, 'billing.read') !== null : ctx.auth.principal.scopes.includes('billing.read');
+  const seesMoney = effectiveScope(ctx.auth.principal,'billing.read')==='all';
   const invoiceMismatch = seesMoney ? await invoiceMismatches(ctx.db, { familyId: f.id }) : [];
   return {
     invoice_mismatch: invoiceMismatch,
@@ -160,6 +160,7 @@ export async function listFamilies(ctx: Ctx, q: { limit?: string; cursor?: strin
   const nameClause = q.name ? nameSearchClause('f.parent_name', q.name) : null;
   const childClause = q.name ? nameSearchClause('c.name', q.name) : null;
   // طلب المالك ٤/١٢ (ب): نفس الخانة تدوّر كمان بآخر أرقام الموبايل — بنفس الـscope وبنفس صلاحية الأرقام.
+  const phoneScope=phoneScopeWhere(ctx.auth,'f.assignee_id');
   const phoneInName = q.name && canSeePhones(ctx.auth) ? phoneSearchClause('phone_e164', q.name) : null;
   if (nameClause || phoneInName) {
     const ors: string[] = [];
@@ -168,8 +169,8 @@ export async function listFamilies(ctx: Ctx, q: { limit?: string; cursor?: strin
       params.push(...nameClause.params, ...childClause!.params);
     }
     if (phoneInName) {
-      ors.push(`f.id IN (SELECT family_id FROM family_contacts WHERE deleted_at IS NULL AND ${phoneInName.sql})`);
-      params.push(...phoneInName.params);
+      ors.push(`(${phoneScope.sql} AND f.id IN (SELECT family_id FROM family_contacts WHERE deleted_at IS NULL AND ${phoneInName.sql}))`);
+      params.push(...phoneScope.params,...phoneInName.params);
     }
     where.push(`(${ors.join(' OR ')})`);
   }
@@ -177,8 +178,8 @@ export async function listFamilies(ctx: Ctx, q: { limit?: string; cursor?: strin
     if (!canSeePhones(ctx.auth)) throw new ApiError('forbidden', 'phone search needs families.phones.read');
     const phoneClause = phoneSearchClause('phone_e164', q.phone);
     if (!phoneClause) fail('رقم البحث قصير');
-    where.push(`f.id IN (SELECT family_id FROM family_contacts WHERE deleted_at IS NULL AND ${phoneClause!.sql})`);
-    params.push(...phoneClause!.params);
+    where.push(`(${phoneScope.sql} AND f.id IN (SELECT family_id FROM family_contacts WHERE deleted_at IS NULL AND ${phoneClause!.sql}))`);
+    params.push(...phoneScope.params,...phoneClause!.params);
   }
   // بند 5 من دفعة الأرقام (رِلي المنسق): إجمالي حقيقي بنفس الفلاتر من غير مؤشر الصفحة، زي المهام.
   const total = (await ctx.db.prepare(`SELECT COUNT(*) AS n FROM families f WHERE ${where.join(' AND ')}`).bind(...params).first<{ n: number }>())!.n;
@@ -194,10 +195,10 @@ export async function listFamilies(ctx: Ctx, q: { limit?: string; cursor?: strin
     .prepare(
       `SELECT f.id, f.parent_name, f.source_key, f.stage_key, f.priority, f.next_step, f.next_step_at, f.assignee_id,
               f.out_of_market, f.contact_opt_out, f.timezone, f.updated_at
-              ${phones ? ', (SELECT phone_e164 FROM family_contacts c WHERE c.family_id = f.id AND c.is_primary = 1 AND c.deleted_at IS NULL) AS primary_phone' : ''}
+              ${phones ? `, CASE WHEN ${phoneScope.sql} THEN (SELECT phone_e164 FROM family_contacts c WHERE c.family_id = f.id AND c.is_primary = 1 AND c.deleted_at IS NULL) ELSE NULL END AS primary_phone` : ''}
        FROM families f WHERE ${where.join(' AND ')} ORDER BY f.id DESC LIMIT ?`,
     )
-    .bind(...params, limit)
+    .bind(...(phones?phoneScope.params:[]),...params,limit)
     .all<{ id: string; out_of_market: number; contact_opt_out: number }>();
   // اسم الطفل المطابق (لو المطابقة جت من الطفل) — استعلام واحد للصفحة كلها، مش استعلام لكل صف.
   const matchedChild = new Map<string, string>();
@@ -232,7 +233,7 @@ export async function lookupPhone(ctx: Ctx, raw: unknown) {
   const finalId = r.merged_into_id ? await canonicalFamilyId(ctx.db, r.id) : r.id;
   const final = r.merged_into_id ? await ctx.db.prepare('SELECT assignee_id, deleted_at, anonymized_at FROM families WHERE id = ?1').bind(finalId).first<Pick<FamilyRow, 'assignee_id' | 'deleted_at' | 'anonymized_at'>>() : r;
   if (!final || final.deleted_at !== null || final.anonymized_at !== null) return { phone_e164: e164, exists: false, family_id: null };
-  const visible = ctx.auth.scope === 'all' || final.assignee_id === me(ctx.auth);
+  const visible = (ctx.auth.scope === 'all' || ctx.auth.scope==='own'&&final.assignee_id===me(ctx.auth))&&canSeePhones(ctx.auth,final.assignee_id);
   return { phone_e164: e164, exists: true, family_id: visible ? finalId : null };
 }
 

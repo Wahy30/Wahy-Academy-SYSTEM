@@ -6,6 +6,9 @@ import { ApiError } from '../src/contracts/api';
 import { PERMISSION_LOCKS, ROLE_GRANTS, type Permission, type Scope } from '../src/contracts/permissions';
 import { assertNoLockedKeys, effectiveGrants, ownerLockoutError } from '../src/modules/core/role-permissions';
 import { authorize } from '../src/worker/rbac';
+import { effectiveScope } from '../src/contracts/effective-grants';
+import { canSeePhones,phoneScopeWhere } from '../src/modules/families/queries';
+import type { Authorization,Principal } from '../src/contracts/api';
 
 const owner = { kind: 'user' as const, userId: 'u_owner', role: 'owner' as const };
 
@@ -74,4 +77,11 @@ describe('صلاحيات الأدوار — المفاتيح المقفولة ب
     expect(() => assertNoLockedKeys({ 'billing.read': 'own', 'families.read': null })).not.toThrow();
     expect(() => assertNoLockedKeys({ 'billing.read': 'own', 'export.full': 'all' })).toThrow(ApiError);
   });
+});
+
+it('keeps effective permission resolution identical to route authorization, including explicit empty maps',()=>{
+  const p:Principal={kind:'user',userId:'fixture',role:'owner',grants:{'families.read':'all','families.phones.read':'own'}};
+  expect(effectiveScope(p,'families.read')).toBe(authorize(p,'families.read')?.scope);expect(effectiveScope(p,'billing.read')).toBeNull();
+  const a:Authorization={principal:p,permission:'families.read',scope:'all'};expect(canSeePhones(a,'fixture')).toBe(true);expect(canSeePhones(a,'other')).toBe(false);expect(phoneScopeWhere(a,'f.assignee_id')).toEqual({sql:'f.assignee_id = ?',params:['fixture']});
+  expect(canSeePhones({...a,principal:{...p,grants:{}}})).toBe(false);expect(effectiveScope({kind:'service',tokenId:'fixture',scopes:['users.manage']},'users.manage')).toBeNull();
 });

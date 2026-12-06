@@ -146,7 +146,9 @@ export const authMe: RouteHandler = async (c) => {
   const me = await getUserView(c.env.DB, meId(c));
   if (!me) throw new ApiError('unauthorized', 'login required');
   // الفعلي مش الافتراضي: لو المالك قفل صلاحية من شاشة الصلاحيات، الواجهة تخفيها فورًا.
-  return c.json({ user: me, permissions: Object.keys(await resolveGrants(c.env.DB, me.role)) });
+  const principal=c.var.principal;
+  const scopes=principal?.kind==='user'&&principal.userId===me.id&&principal.role===me.role&&principal.grants!==undefined?principal.grants:await resolveGrants(c.env.DB,me.role);
+  return c.json({user:me,permissions:Object.keys(scopes),scopes});
 };
 
 /** POST /api/auth/password — account.self. */

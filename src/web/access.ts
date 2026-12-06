@@ -5,7 +5,7 @@ import { payrollAllowed } from '../contracts/payroll-access';
 import { adSpendAllowed } from '../contracts/ad-spend-access';
 
 export const can = (me: Me, permission: Permission): boolean => me.permissions.includes(permission);
-export const permissionScope = (me: Me, permission: Permission) => can(me, permission) ? scopeFor(me.user.role, permission) : null;
+export const permissionScope = (me: Me, permission: Permission) => can(me,permission)?(me.scopes===undefined?scopeFor(me.user.role,permission):me.scopes[permission]??null):null;
 // UI only: live ledgerAuth additionally verifies an active, non-deleted human actor and a fresh transaction.
 // قرار 5 ديسمبر 2026 (فحص QA للمحاسب): البوابة على الصلاحية نفسها مش على اسم الدور — أي دور عنده billing.recordPayment بنطاق all بيفتح الشاشة.
 export const ledgerUiGrant = (me: Me): boolean => permissionScope(me,'billing.recordPayment')==='all';
@@ -123,4 +123,4 @@ export function canOpenPage(me: Me, page: Page): boolean {
     default: return false;
   }
 }
-export const accessKey = (me: Me): string => JSON.stringify([me.user.role, [...me.permissions].sort()]);
+export const accessKey = (me: Me): string => JSON.stringify([me.user.role,[...me.permissions].sort(),me.scopes===undefined?null:Object.entries(me.scopes).sort(([a],[b])=>a.localeCompare(b))]);

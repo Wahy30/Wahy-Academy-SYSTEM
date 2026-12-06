@@ -4,8 +4,9 @@ import type { Me } from '../../../web/api';
 import { permissionScope } from '../../../web/access';
 import { LABELS_STALE_MS, useResource } from '../../../web/useResource';
 import { useMutation } from '../../../web/useMutation';
-import { NameText, DataTable, EmptyState, ErrorState, FilterBar, LoadingState, PageHeader, StatusBadge } from '../../../web/components';
+import { NameText, EmptyState, ErrorState, FilterBar, LoadingState, PageHeader, StatusBadge } from '../../../web/components';
 import { ListView } from '../../../web/list/ListView';
+import { useToolbar } from '../../../web/shell/ControlPanel';
 import { labelFor } from '../../../web/labels';
 import { useDirectory } from '../../../web/directory';
 import { addDays, CAIRO_TZ, localDate } from '../../../shared/time';
@@ -57,24 +58,31 @@ export function Trials({me}:{me:Me}){
   function action(a:Action){if(!current||!canAct(me,current,own,a.kind))return;void submit(s=>changeTrial(me,current,own,a,s),null);}
   function review(){if(!mutation.uncertain||mutation.pending)return;setReviewing(true);setAck(null);if(reviewQuery)reviewRead.reload();if(detailId)detail.reload();}
   function finishReview(){if(!reviewed||mutation.pending)return;mutation.resetAfterReview();setReviewing(false);setRevision(r=>r+1);if(reviewQuery){setView({kind:'list'});setQuery(reviewQuery);list.reload();}setReviewQuery(null);}
+  const familyOptions = familyChoices.resource.status === 'ready' ? familyChoices.resource.data.families : undefined;
+  const filters = scopeReady && view.kind === 'list' && catalogs ? <FilterBar><label>من (القاهرة)<input type="date" value={query.from} disabled={busy} onChange={e=>changeFilter('from',e.target.value)}/></label><label>إلى قبل (القاهرة)<input type="date" value={query.to} disabled={busy} onChange={e=>changeFilter('to',e.target.value)}/></label>
+      <label>الحالة<select value={query.status} disabled={busy} onChange={e=>changeFilter('status',e.target.value)}><option value="">كل الحالات</option>{catalogs.trial_statuses.map(l=><option value={l.key} key={l.key}>{l.label}</option>)}</select></label>
+      {!ownScope&&readTeachers(me)&&<label>المدرس<select value={query.teacher_id} disabled={busy} onChange={e=>changeFilter('teacher_id',e.target.value)}><option value="">كل المدرسين</option>{teachers.map(t=><option dir="auto" value={t.id} key={t.id}>{t.name}</option>)}</select></label>}
+      {familyOptions&&<label>الأسرة (الأسر المتاحة في الصفحة الأولى)<select value={query.family_id} disabled={busy} onChange={e=>changeFilter('family_id',e.target.value)}><option value="">كل الأسر</option>{familyOptions.map(f=><option dir="auto" value={f.id} key={f.id}>{f.parent_name??'بدون اسم'}</option>)}</select></label>}
+      <label className="trial-check"><input type="checkbox" disabled={busy} checked={query.waiting_group_link==='true'} onChange={e=>changeFilter('waiting_group_link',e.target.checked?'true':'')}/>مستني جروب واتساب التجربة</label><button type="button" className="link" disabled={busy} onClick={list.reload}>تحديث التجارب</button></FilterBar> : undefined;
+  const registered = useToolbar({ filters }, JSON.stringify([allowed, scopeReady, view.kind, query, busy, catalogs, teachers, familyOptions, ownScope, readTeachers(me)]));
   if(!allowed)return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
   return <section className="coordination-trials"><PageHeader title="التجارب" action={view.kind==='list'&&bookable?<button type="button" className="primary-action" disabled={busy} onClick={()=>navigate({kind:'create'})}>حجز تجربة</button>:undefined}/>
     {me.user.role==='sales'&&<p className="hint">التجارب الحالية بتظهر لكل الأسر. الحجز الجديد وتفاصيل الأسرة في نطاق الأسر المسندة لحسابك فقط. إعادة الحجز والإجراءات على التجارب الموجودة تفضل حسب صلاحياتك.</p>}
     {notice&&<p role="status">{notice}</p>}{mutation.message&&<ErrorState message={mutation.message}/>}
     {mutation.uncertain&&<section className="card"><h3>مراجعة نتيجة العملية</h3><p>راجع البيانات الحالية قبل أي محاولة تانية. متكررش إجراء ممكن يكون اتنفذ.</p><button type="button" className="primary-action" disabled={mutation.pending} onClick={review}>مراجعة البيانات من السيستم</button>
       {reviewing&&reviewQuery&&reviewRead.resource.status==='loading'&&<LoadingState/>}{reviewing&&reviewQuery&&reviewRead.resource.status==='error'&&<ErrorState message={reviewRead.resource.message} retry={review}/>}
-      {reviewing&&reviewQuery&&reviewRead.resource.status==='ready'&&<><p className="hint">نتائج يوم الحجز والمدرس المطلوبين. الحد 200. عدم ظهور تجربة مش دليل إن الحجز فشل.</p><DataTable label="مراجعة الحجوزات"><thead><tr><th>التجربة (القاهرة)</th><th>الطفل</th><th>الحالة</th></tr></thead><tbody>{reviewRead.resource.data.map(t=><tr key={t.id}><td><TimeSide side={t.cairo}/></td><td><NameText>{t.child_name??'مش متاح'}</NameText></td><td>{catalogs?labelFor(catalogs.trial_statuses,t.status):'مش متاح'}</td></tr>)}</tbody></DataTable></>}
+      {reviewing&&reviewQuery&&reviewRead.resource.status==='ready'&&<><p className="hint">نتائج يوم الحجز والمدرس المطلوبين. الحد 200. عدم ظهور تجربة مش دليل إن الحجز فشل.</p><ListView label="مراجعة الحجوزات" rows={reviewRead.resource.data} rowKey={trial=>trial.id} tableLayout="responsive" showEmptyTable columns={[
+        { key: 'cairo', label: 'التجربة (القاهرة)', render: trial => <TimeSide side={trial.cairo}/> },
+        { key: 'child', label: 'الطفل', render: trial => <NameText>{trial.child_name??'مش متاح'}</NameText> },
+        { key: 'status', label: 'الحالة', render: trial => catalogs ? labelFor(catalogs.trial_statuses,trial.status) : 'مش متاح' },
+      ]}/></>}
       {reviewed&&<button type="button" className="link" onClick={finishReview}>راجعت البيانات، السماح بالتعديل</button>}</section>}
     {view.kind!=='list'&&<button type="button" className="link" disabled={busy} onClick={()=>navigate({kind:'list'})}>رجوع للتجارب</button>}
     {ownRead.resource.status==='loading'&&<LoadingState/>}{ownRead.resource.status==='error'&&<ErrorState message={ownRead.resource.message} retry={ownRead.reload}/>}
     {labels.resource.status==='loading'&&<LoadingState/>}{labels.resource.status==='error'&&<ErrorState message={labels.resource.message} retry={labels.reload}/>}
     {teacherRead.resource.status==='error'&&<ErrorState message={teacherRead.resource.message} retry={teacherRead.reload}/>}
     {scopeReady&&view.kind==='list'&&catalogs&&<><p className="hint">الفترة الافتراضية اليوم إلى +7 أيام بتوقيت القاهرة. تاريخ النهاية مش شامل. حد القائمة {query.limit} تجربة.</p>
-      <FilterBar><label>من (القاهرة)<input type="date" value={query.from} disabled={busy} onChange={e=>changeFilter('from',e.target.value)}/></label><label>إلى قبل (القاهرة)<input type="date" value={query.to} disabled={busy} onChange={e=>changeFilter('to',e.target.value)}/></label>
-      <label>الحالة<select value={query.status} disabled={busy} onChange={e=>changeFilter('status',e.target.value)}><option value="">كل الحالات</option>{catalogs.trial_statuses.map(l=><option value={l.key} key={l.key}>{l.label}</option>)}</select></label>
-      {!ownScope&&readTeachers(me)&&<label>المدرس<select value={query.teacher_id} disabled={busy} onChange={e=>changeFilter('teacher_id',e.target.value)}><option value="">كل المدرسين</option>{teachers.map(t=><option dir="auto" value={t.id} key={t.id}>{t.name}</option>)}</select></label>}
-      {familyChoices.resource.status==='ready'&&<label>الأسرة (الأسر المتاحة في الصفحة الأولى)<select value={query.family_id} disabled={busy} onChange={e=>changeFilter('family_id',e.target.value)}><option value="">كل الأسر</option>{familyChoices.resource.data.families.map(f=><option dir="auto" value={f.id} key={f.id}>{f.parent_name??'بدون اسم'}</option>)}</select></label>}
-      <label className="trial-check"><input type="checkbox" disabled={busy} checked={query.waiting_group_link==='true'} onChange={e=>changeFilter('waiting_group_link',e.target.checked?'true':'')}/>مستني جروب واتساب التجربة</label><button type="button" className="link" disabled={busy} onClick={list.reload}>تحديث التجارب</button></FilterBar>
+      {!registered && filters}
       {!validList(query)&&<ErrorState message="راجع فلاتر البحث والتواريخ."/>}{list.resource.status==='loading'&&<LoadingState/>}{list.resource.status==='error'&&<ErrorState message={list.resource.message} retry={list.reload}/>}
       {list.resource.status==='ready'&&<>{rows.length>=query.limit&&<p className="hint">النتائج محدودة. ضيّق فترة البحث أو الفلاتر لعرض باقي التجارب.</p>}{!rows.length?<EmptyState/>:<ListView label="قائمة التجارب" rows={rows} rowKey={t=>t.id} tableLayout="responsive" columns={[
       { key:'child_family', label:'الطفل / الأسرة', render:t=><>{names.child(t.family_id,t.child_id)?<><span className="cell-main"><bdi>{names.child(t.family_id,t.child_id)}</bdi></span>{names.family(t.family_id)?.parent_name&&<span className="cell-sub">أسرة <bdi>{names.family(t.family_id)!.parent_name}</bdi></span>}</>:<span data-id={t.family_id+' / '+t.child_id}>مش متاح</span>}</> },

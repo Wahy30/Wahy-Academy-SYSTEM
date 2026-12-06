@@ -84,3 +84,14 @@ External QA report supplied by the owner: 37 routes × 390/768/1440 = 111 screen
 
 ## I3b — candidate adoption review, inspected at ab9cdd0f (updated with B7)
 The current PageContent and PAGES still cover the same 40 route keys. Rechecked specific descendants and remaining direct table users: InvoicePageScreen (FormViewLayout/FormSheet/FormField/Notebook/Chatter, four document-internal tables), FamilyDetail (FamilyForm/FamilyContacts/FamilyChildren/FamilyQualification/FamilyPhase2), TeacherProfile (TeacherForm/WeeklyAvailability/AvailabilityPreview/SuspendTeacherDialog/TeacherLinkForm/SuspensionHistory), SubscriptionDetail and LessonDetail (domain-specific actions/schedules/forms), ExpenseList (ListView), PaymentRequests (ConfirmDialog/Result), ProgressReports (legacy responsive DataTable; separate PR #64 must be reconciled), DecisionMetrics (chart comparison fallback), Permissions (specialized permission matrix), Payroll (category summary table). B7 now migrates LedgerReports and StaffPayroll, including expandable rows, journal totals and payment history. Purpose-built matrices, document-internal tables, chart fallback tables and category summaries are not automatically equivalent to a paged ListView. Their continued use needs explicit independent review/acceptance, not a blanket compliant status. Nested form, field, action and dialog adoption across all routes is not fully certified. All source markers are lexical, not browser coverage. The current candidate also includes the shared lazy LoadingState and responsive ControlPanel/ListView work; the historical QA images are not final-SHA visual proof.
+
+## Education screens on the candidate branch
+
+| Flow | Shared components adopted | Domain behavior retained |
+|---|---|---|
+| Subscriptions | Control Panel registration, ListView for packages and weekly schedule, Form View for record details | Package pricing visibility, submitted filters, recurring dates, lifecycle actions |
+| Lessons | Control Panel registration and Form View for record details | Submitted filters, opaque cursor, lesson links and mutation handling |
+| Teachers | Form View for teacher profile, ListView for weekly availability, availability preview and suspension history | Date and timezone inputs, end-of-day display, permitted edit and suspension actions |
+| Trials | Control Panel registration, Form View for trial details, ListView for booking windows and booking review | Booking window bounds, permission gates, review and uncertainty handling |
+
+The table describes adoption in these flows. Nested editor fields, role-by-role browser acceptance and the separate progress report PR remain tracked for review.

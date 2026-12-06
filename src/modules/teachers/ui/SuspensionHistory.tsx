@@ -1,5 +1,6 @@
 import { useResource } from '../../../web/useResource';
-import { DataTable, EmptyState, ErrorState, LoadingState } from '../../../web/components';
+import { ErrorState, LoadingState } from '../../../web/components';
+import { ListView } from '../../../web/list/ListView';
 import { formatInstant } from '../../../web/format';
 import { labelFor } from '../../../web/labels';
 import type { Me } from '../../../web/api';
@@ -25,8 +26,12 @@ export function SuspensionHistory({me,teacherId,active,labels}:{me:Me;teacherId:
       <dt>وقت التعليق</dt><dd>{formatInstant(last.at)}</dd>
       <dt>حالة التعليق</dt><dd>{last.lifted_at?'اتشال في '+formatInstant(last.lifted_at):'لسه شغال'}</dd>
     </dl>}
-    {rows.length>1||active?<DataTable label="سجل تعليقات الطوارئ"><thead><tr><th>وقت التعليق</th><th>السبب</th><th>الملاحظة</th><th>اللي عمله</th><th>الحالة</th></tr></thead><tbody>
-      {rows.map(r=><tr key={r.id}><td>{formatInstant(r.at)}</td><td><ReasonText s={r} labels={labels}/></td><td>{r.note??'مش متاح'}</td><td>{r.actor_name??'الإدارة'}</td><td>{r.lifted_at?'اتشال في '+formatInstant(r.lifted_at):'لسه شغال'}</td></tr>)}
-    </tbody></DataTable>:null}
+    {(rows.length>1||active)&&<ListView label="سجل تعليقات الطوارئ" rows={rows} rowKey={row=>row.id} tableLayout="responsive" columns={[
+      { key: 'at', label: 'وقت التعليق', render: row => formatInstant(row.at) },
+      { key: 'reason', label: 'السبب', render: row => <ReasonText s={row} labels={labels}/> },
+      { key: 'note', label: 'الملاحظة', render: row => row.note??'مش متاح' },
+      { key: 'actor', label: 'اللي عمله', render: row => row.actor_name??'الإدارة' },
+      { key: 'status', label: 'الحالة', render: row => row.lifted_at ? 'اتشال في '+formatInstant(row.lifted_at) : 'لسه شغال' },
+    ]}/>}
   </section>;
 }

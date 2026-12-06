@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { ConfirmDialog, DataTable, EmptyState, ErrorState, WeekdaySelect, LocalStartTimeField } from '../../../web/components';
+import { ConfirmDialog, EmptyState, ErrorState, WeekdaySelect, LocalStartTimeField } from '../../../web/components';
+import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { clock12Text } from '../../../web/format';
 import { orderedSlots, slotChange, slotDraft, WEEKDAYS, type Profile, type Slot, type SlotDraft } from './validation';
 export function WeeklyAvailability({profile,writable,busy,onSave,onDelete}:{profile:Profile;writable:boolean;busy:boolean;onSave:(draft:SlotDraft,slot?:Slot)=>void;onDelete:(slot:Slot)=>void}){
@@ -8,8 +9,18 @@ export function WeeklyAvailability({profile,writable,busy,onSave,onDelete}:{prof
   const open=(slot?:Slot)=>{setInvalid(false);setEditor({slot,draft:slotDraft(slots,slot)});};
   const update=(key:keyof SlotDraft,value:string)=>setEditor(e=>e?{...e,draft:{...e.draft,[key]:value}}:null);
   function submit(e:FormEvent){e.preventDefault();if(!editor||!writable||busy)return;if(!slotChange(editor.draft,slots,editor.slot)){setInvalid(true);return;}onSave(editor.draft,editor.slot);}
+  const columns: ListColumn<Slot>[] = [
+    { key: 'day', label: 'اليوم', render: slot => WEEKDAYS[slot.weekday] },
+    { key: 'from', label: 'من', render: slot => clock12Text(slot.start_local) },
+    { key: 'to', label: 'إلى', render: slot => slot.end_local === '24:00' ? 'آخر اليوم' : clock12Text(slot.end_local) },
+    { key: 'timezone', label: 'المنطقة الزمنية', dir: 'ltr', render: slot => slot.tz },
+  ];
+  if (writable) columns.push({ key: 'actions', label: 'الإجراءات', render: slot => <>
+    <button type="button" className="link" disabled={busy||!!editor||!!remove} onClick={()=>open(slot)}>تعديل الفترة</button>
+    <button type="button" className="link" disabled={busy||!!editor||!!remove} onClick={()=>setRemove(slot)}>حذف الفترة</button>
+  </> });
   return <section className="card"><div className="screen-heading"><div><h3>أوقات التدريس الأسبوعية</h3><p className="hint">بداية العرض بالأحد. التوقيت: {slots[0]?.tz??'غير محدد'}</p></div>{writable&&<button className="primary-action" type="button" disabled={busy||!!editor||!!remove} onClick={()=>open()}>إضافة فترة</button>}</div>
-    {slots.length===0?<EmptyState message="مفيش فترات إتاحة مسجلة."/>:<DataTable label="فترات أوقات التدريس الأسبوعية"><thead><tr><th>اليوم</th><th>من</th><th>إلى</th><th>المنطقة الزمنية</th>{writable&&<th>الإجراءات</th>}</tr></thead><tbody>{slots.map(s=><tr key={s.id}><td>{WEEKDAYS[s.weekday]}</td><td>{clock12Text(s.start_local)}</td><td>{s.end_local==='24:00'?'آخر اليوم':clock12Text(s.end_local)}</td><td dir="ltr">{s.tz}</td>{writable&&<td><button type="button" className="link" disabled={busy||!!editor||!!remove} onClick={()=>open(s)}>تعديل الفترة</button><button type="button" className="link" disabled={busy||!!editor||!!remove} onClick={()=>setRemove(s)}>حذف الفترة</button></td>}</tr>)}</tbody></DataTable>}
+    <ListView label="فترات أوقات التدريس الأسبوعية" rows={slots} rowKey={slot=>slot.id} tableLayout="responsive" empty={<EmptyState message="مفيش فترات إتاحة مسجلة."/>} columns={columns}/>
     {writable&&editor&&<form noValidate className="coordination-form" onSubmit={submit}><h4>{editor.slot?'تعديل فترة':'إضافة فترة'}</h4>{invalid&&<ErrorState message="راجع اليوم والأوقات والمنطقة الزمنية. مينفعش تتداخل الفترات أو تتجاوز الحد المسموح."/>}<fieldset disabled={busy}>
       <WeekdaySelect label="اليوم" required value={editor.draft.weekday} onChange={v=>update('weekday',v)}/>
       <LocalStartTimeField label="بداية الفترة" required dir="ltr" value={editor.draft.start_local} onChange={v=>update('start_local',v)}/>

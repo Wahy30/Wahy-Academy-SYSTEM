@@ -14,6 +14,7 @@ import { Chatter,canReadChatter,type ChatterExtra } from '../../../chatter/ui/Ch
 import { recordPanel, useToolbar } from '../../../../web/shell/ControlPanel';
 import { InvoiceStatusBar, type InvoiceState } from './InvoiceStatusBar';
 import { FormViewLayout, FormSheet, FormGrid, FormField } from '../../../../web/form';
+import { useDocumentPrint } from '../../../../web/documents/print';
 import { Notebook } from '../../../../web/form/notebook/Notebook';
 
 /**
@@ -49,31 +50,13 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   const [data, setData] = useState<PageData | null>(null), [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false), [flash, setFlash] = useState<string | null>(null), [reload, setReload] = useState(0);
   const saved = useRef(false);
   const [tab, setTab] = useState<'payments' | 'credit_notes' | 'ledger'>('payments'), [preview, setPreview] = useState(false), [returnOpen, setReturnOpen] = useState(false), [reason, setReason] = useState('');
-  const [printUrl, setPrintUrl] = useState<string | null>(null), [printing, setPrinting] = useState(false), [printNote, setPrintNote] = useState<string | null>(null), [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteOpen,setDeleteOpen]=useState(false);
   const [creditOpen, setCreditOpen] = useState(false), [creditLot, setCreditLot] = useState(''), [creditAmount, setCreditAmount] = useState('');
   const [cnOpen, setCnOpen] = useState(false), [cnAmount, setCnAmount] = useState(''), [cnReason, setCnReason] = useState(''), [cnData, setCnData] = useState<{ creditable: number; reasons: string[] | null } | null>(null);
   const [ledger, setLedger] = useState<LedgerView | null>(null), [ledgerError, setLedgerError] = useState(false);
   // طباعة PDF (بند 6): بنرسم نفس صورة الفاتورة المعتمدة، بنعرضها في منطقة طباعة مخفية، وبنفتح حوار الطباعة —
   // منه «حفظ كـ PDF» أو الطابعة. مفيش مستند تاني بيتولّد، فالمطبوع هو نفس اللي العميل بيشوفه.
-  async function printNow() {
-    if (printing) return;
-    setPrinting(true); setPrintNote(null);
-    try {
-      const { renderInvoiceBlob } = await import('./invoice-render');
-      const blob = await renderInvoiceBlob(me, id, 'ar');
-      if (!blob) { setPrintNote('المسودة مالهاش نسخة للطباعة قبل الإصدار.'); return; }
-      setPrintUrl(URL.createObjectURL(blob));
-    } catch { setPrintNote('تعذر تجهيز نسخة الطباعة، حاول تاني.'); }
-    finally { setPrinting(false); }
-  }
-  useEffect(() => {
-    if (!printUrl) return;
-    const url = printUrl;
-    const after = () => { URL.revokeObjectURL(url); setPrintUrl(null); };
-    const timer = setTimeout(() => { try { window.print(); } catch { setPrintNote('المتصفح مش بيسمح بالطباعة من هنا.'); after(); } }, 80);
-    window.addEventListener('afterprint', after);
-    return () => { clearTimeout(timer); window.removeEventListener('afterprint', after); };
-  }, [printUrl]);
+  const {url:printUrl,printing,note:printNote,print:printNow}=useDocumentPrint(async()=>{const {renderInvoiceBlob}=await import('./invoice-render');return renderInvoiceBlob(me,id,'ar');},{unavailable:'المسودة مالهاش نسخة للطباعة قبل الإصدار.',failed:'تعذر تجهيز نسخة الطباعة، حاول تاني.',blocked:'المتصفح مش بيسمح بالطباعة من هنا.'});
   useEffect(() => { const ac = new AbortController(); setData(null); setError(null); (async () => {
     if (!validId(id)) { setError('فتح الصفحة دي مش متاح لحسابك. لو محتاج تستخدمها، راجع المالك.'); return; }
     try { const r = await api<PageData>('GET', '/billing/invoices/' + id + '/page', undefined, ac.signal); if (!ac.signal.aborted) setData(r); }
@@ -150,7 +133,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
         {!isDraft && btn('return_to_draft', 'إرجاع لمسودة', () => setReturnOpen(true))}
         {!isDraft && btn('review', 'تمت المراجعة', () => void act(() => api('POST', '/billing/invoices/' + id + '/review', {}), 'اتسجلت المراجعة.'))}
         {!isDraft && btn('preview', 'معاينة الصورة', () => setPreview(true))}
-        {!isDraft && <button type="button" className="invoice-secondary" disabled={printing} onClick={() => void printNow()}>{printing ? 'بيتجهز للطباعة…' : 'طباعة PDF'}</button>}
+        {!isDraft && <button type="button" className="invoice-secondary" disabled={printing||!!printUrl} onClick={() => void printNow()}>{printing ? 'بيتجهز للطباعة…' : 'طباعة PDF'}</button>}
         <button type="button" className="link" onClick={onClose}>إغلاق</button>
       </InvoiceStatusBar>} aside={data && doc && canReadChatter(me,isDraft?'invoice_draft':'invoice') && <aside><Chatter me={me} entityType={isDraft ? 'invoice_draft' : 'invoice'} entityId={chatterId} extra={chatterExtra} /></aside>}><FormSheet>
     {/* قاعدة 5 ديسمبر: الفعل اللي الحساب مايقدرش يعمله يختفي مع سطر بيقول مين المسؤول (QA: المحاسب شاف زر تسجيل دفعة وضغطه فرجع 403). */}

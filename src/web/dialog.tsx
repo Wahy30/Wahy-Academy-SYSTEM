@@ -2,10 +2,10 @@
 // عشان التأكيد يبقى جزء من الشاشة: اسم اللي بيتأثر، سبب مكتوب لما العملية محتاجة توثيق، وإرجاع الفوكس لمكانه.
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
-export type DialogProps = { title: ReactNode; children?: ReactNode; actions?: ReactNode; onClose: () => void; busy?: boolean; className?: string };
+export type DialogProps = { title: ReactNode; children?: ReactNode; actions?: ReactNode; onClose: () => void; busy?: boolean; className?: string; ariaLabel?: string };
 
 /** حوار مشروط (showModal) مع إرجاع الفوكس لصاحبه لما يقفل. Esc بيقفل لو مش مشغول. */
-export function Dialog({ title, children, actions, onClose, busy = false, className }: DialogProps) {
+export function Dialog({ title, children, actions, onClose, busy = false, className, ariaLabel }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null), titleId = useId();
   useEffect(() => {
     const dialog = ref.current, previous = document.activeElement;
@@ -17,7 +17,7 @@ export function Dialog({ title, children, actions, onClose, busy = false, classN
       if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
     };
   }, []);
-  return <dialog ref={ref} className={className ? 'screen-dialog ' + className : 'screen-dialog'} aria-labelledby={titleId} onCancel={e => { e.preventDefault(); if (!busy) onClose(); }}>
+  return <dialog ref={ref} className={className ? 'screen-dialog ' + className : 'screen-dialog'} aria-labelledby={ariaLabel?undefined:titleId} aria-label={ariaLabel} onCancel={e => { e.preventDefault(); if (!busy) onClose(); }}>
     <h3 id={titleId}>{title}</h3>{children}{actions != null && <div className="screen-actions">{actions}</div>}
   </dialog>;
 }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { downloadBlob, shareOrDownload } from '../documents/download';
+import { downloadBlob, shareOrDownload,objectUrlLease } from '../documents/download';
 import { downloadCsv, downloadServerFile } from '../list/csv';
 import { shareOrDownload as legacyShare } from '../../modules/billing/ui/invoice/invoice-image';
 let create:ReturnType<typeof vi.fn<(blob:Blob)=>string>>, revoke:ReturnType<typeof vi.fn<(url:string)=>void>>;let click:ReturnType<typeof vi.spyOn>;
@@ -28,3 +28,5 @@ it('server CSV respects 403, encoded filename and malformed-header failure',asyn
   const fetch=vi.fn().mockResolvedValueOnce(new Response('',{status:403})).mockResolvedValueOnce(new Response('x',{headers:{'content-disposition':"attachment; filename*=UTF-8''report%20one.csv"}})).mockResolvedValueOnce(new Response('x',{headers:{'content-disposition':"attachment; filename*=UTF-8''%XX"}}));
   vi.stubGlobal('fetch',fetch);expect(await downloadServerFile('/api/export','fallback.csv')).toContain('صلاحية');expect(create).not.toHaveBeenCalled();expect(await downloadServerFile('/api/export','fallback.csv')).toBeNull();expect(delivered).toEqual([{name:'report one.csv',rel:'noopener'}]);expect(await downloadServerFile('/api/export','fallback.csv')).toContain('حاول تاني');expect(create).toHaveBeenCalledTimes(1);
 });
+
+it('shared object URL ownership releases exactly once even when multiple cleanup paths run',()=>{const lease=objectUrlLease(new Blob(['fixture']));expect(lease.url).toBe('blob:fixture');lease.release();lease.release();expect(revoke).toHaveBeenCalledTimes(1);expect(revoke).toHaveBeenCalledWith(lease.url);});

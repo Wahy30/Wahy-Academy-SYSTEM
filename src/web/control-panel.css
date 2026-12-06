@@ -319,7 +319,10 @@
   /* قرار أحمد 5 ديسمبر: مستوى المسار لازم يبان على الموبايل زي الديسكتوب — «الحسابات › فواتير الأسر».
      المساحة اتوسّعت للكسروم، ولو ضاقت بيتقص الاسم بنقاط بدل ما المستوى يختفي. */
   .cp-crumbs .cp-crumb, .cp-crumbs .cp-sep { display: inline; font-size: .72rem; color: var(--muted); }
-  .cp-crumbs .cp-crumb { min-height: 20px; padding: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
+  /* عيب QA 6 ديسمبر 2026 (390): سقف 45% كان بيقص اسم القسم نفسه — .cp-crumb كان 75px والنص محتاج 87px
+     جوه مسار عرضه 166px. السقف بقى 100% فالبند ياخد اللي محتاجه؛ النقاط تفضل كملاذ أخير لاسم أطول من السطر
+     كله، وقرار أحمد 5 ديسمبر (مستوى المسار يفضل ظاهر) زي ما هو. */
+  .cp-crumbs .cp-crumb { min-height: 20px; padding: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .cp-crumbs .topbar-title strong { font-size: 14px; }
   .cp-search, .cp-search-empty, .cp-search-field { grid-area: search; min-width: 0; flex: none; }
   .cp-search-field { padding: 0 4px; }

@@ -37,6 +37,8 @@ it('شريط التحكم ثابت تحت النافبار، ورأس الجدو
   expect(decl('.control-panel', 'z-index')).toBe('25');
   expect(decl('.shell-bar', 'position')).toBe('sticky');
   expect(decl('.shell-bar', 'top')).toBe('0');
+  expect(decl('.shell-bar', 'min-height')).toBe('46px');
+  expect(css).not.toMatch(/(?:^|\n)\s*\.(?:shell-bar|launcher-bar)\s*\{[^}]*\bheight:\s*var\(--shell-bar-h\)/);
   expect(decl('.lv-table thead th', 'top')).toBe('0');
   expect(decl('html', 'scroll-padding-top')).toBe('calc(var(--shell-bar-h) + var(--cp-h, 71px))');
 });

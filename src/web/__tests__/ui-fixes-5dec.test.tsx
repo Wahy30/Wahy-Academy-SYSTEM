@@ -9,9 +9,12 @@ const css = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
 const assistantCss = readFileSync(new NodeURL('../../modules/assistant/ui/assistantChat.css', import.meta.url), 'utf8');
 const billingCss = readFileSync(new NodeURL('../../modules/billing/ui/billing.css', import.meta.url), 'utf8');
 
-it('lays the mobile shell bar on one row instead of clipping the last tab', () => {
-  // «حسابي» كان ظاهر «حـ» على 390 — الشريط بقى صف واحد (الأقسام + اسم القسم + زر القايمة) بدل السكرول الأفقي (مواصفة أحمد 5 ديسمبر، بند 2)
-  expect(css).toMatch(/@media \(max-width: 900px\)[\s\S]*?\.shell-bar \{ flex-wrap: nowrap/);
+it('keeps the full section name and permits wrapping only when the row does not fit', () => {
+  expect(css).toMatch(/@media \(max-width: 900px\)[\s\S]*?\.shell-bar \{ flex-wrap: wrap/);
+  expect(css).toMatch(/\.shell-section-name \{[^}]*white-space: normal; overflow-wrap: anywhere;[^}]*max-width: 100%; flex: 0 0 auto/);
+  expect(css).toMatch(/@media \(max-width: 900px\)[\s\S]*?\.shell-section-name \{ flex: 1 0 auto/);
+  expect(css).not.toMatch(/\.shell-section-name\s*\{[^}]*text-overflow:\s*ellipsis/);
+  expect(css).toMatch(/@media \(min-width: 901px\) \{ \.shell-bar\.launcher-bar \{ min-height: 34px; \} \}/);
 });
 
 it('wraps the breadcrumb title on a phone instead of cutting it mid-word', () => {
@@ -31,15 +34,16 @@ it('keeps the breadcrumb parent level on a phone instead of hiding it', () => {
   expect(css).not.toMatch(/\.cp-crumbs \.cp-crumb, \.cp-crumbs \.cp-sep \{ display: none/);
 });
 
-it('docks the assistant into the top bar on every width and reserves its space', () => {
-  // اختيار أحمد (ب): أيقونة في الشريط العلوي بدل الزر الطافي اللي كان بيغطي المحتوى — على كل المقاسات.
-  expect(assistantCss).toMatch(/\.assistant-chat \{ position: fixed; top: calc\(\(var\(--shell-bar-h\) - 34px\) \/ 2\); inset-inline-end: 8px/);
-  expect(assistantCss).not.toMatch(/\.assistant-chat \{[^}]*bottom: 24px/);
+it('keeps the assistant trigger in the top bar flow and only the dialog in the overlay layer', () => {
+  expect(assistantCss).toMatch(/\.assistant-chat \{ display: flex; align-items: center; flex: none/);
+  expect(assistantCss).not.toMatch(/\.assistant-(?:chat|fab)\s*\{[^}]*position:\s*(?:fixed|absolute)/);
   expect(assistantCss).toMatch(/\.assistant-fab \{ width: 34px; height: 34px; border-radius: 10px/);
-  // المساحة المحجوزة بقت ملكية واحدة: متغيّر مشترك، والشريطين بيقروا منه — مش رقم مكرر في كل بار.
-  expect(css).toMatch(/:root \{[^}]*--shell-fab-slot: 46px/);
-  expect(css).toMatch(/\.shell-bar \{[^}]*padding-inline-end: var\(--shell-fab-slot\)/);
-  expect(css).toMatch(/\.launcher-bar \{[^}]*padding-inline-end: var\(--shell-fab-slot\)/);
+  expect(assistantCss).toMatch(/\.assistant-panel \{ position: fixed; z-index: 70/);
+  expect(assistantCss).toContain('@media print { .assistant-chat, .assistant-panel { display: none; } }');
+  expect(css).not.toContain('--shell-fab-slot');
+  expect(css).toMatch(/\.shell-trailing \{ display: flex; align-items: center; gap: \.5rem/);
+  expect(css).toMatch(/@media \(max-width: 480px\)[\s\S]*?\.shell-home-label, \.shell-panel-label \{ display: none/);
+  expect(css).toMatch(/@media \(max-width: 480px\)[\s\S]*?\.shell-panel-icon \{ display: grid/);
 });
 
 it('gives every available-credit row its own card instead of glued rows', () => {

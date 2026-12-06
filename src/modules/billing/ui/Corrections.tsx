@@ -1,5 +1,6 @@
 // Ahmed 29 Nov 2026: overdue invoices, payment reversal and refunds on one screen (owner/admin).
 // The API re-checks every rule; this screen only collects exact facts and shows results.
+import { useConfirm } from '../../../web/dialog';
 import './billing.css';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Currency } from '../../../contracts/types';
@@ -316,6 +317,7 @@ function RefundApprove({ setup }: { setup: Setup }) {
 }
 function RefundRecord({ setup, onDone }: { setup: Setup; onDone: () => void }) {
   const [pick, setPick] = useState(''), [code, setCode] = useState(''), [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null), [busy, setBusy] = useState(false);
+  const { askReason, node: reasonNode } = useConfirm();
   const submit = async () => {
     setBusy(true); setNotice(null);
     try { await api('POST', '/billing/refunds', { approval_id: pick, idempotency_key: code.trim() }); setNotice({ ok: true, text: 'اتسجل المرتجع.' }); setPick(''); setCode(''); onDone(); }
@@ -323,12 +325,13 @@ function RefundRecord({ setup, onDone }: { setup: Setup; onDone: () => void }) {
   };
   // M28: an approval that names the wrong recorder can be cancelled (with a reason) instead of staying stuck.
   const cancel = async () => {
-    const reason = window.prompt('سبب إلغاء الموافقة (3 حروف على الأقل)')?.trim(); if (!pick || !reason) return;
+    if (!pick) return;
+    const reason = (await askReason({ title: 'إلغاء موافقة المرتجع', label: 'سبب إلغاء الموافقة (3 حروف على الأقل)', confirmLabel: 'إلغاء الموافقة', maxLength: 200 }))?.trim(); if (!reason) return;
     setBusy(true); setNotice(null);
     try { await api('POST', `/billing/refund-approvals/${pick}/cancel`, { reason }); setNotice({ ok: true, text: 'اتلغت الموافقة. اعمل موافقة جديدة وحدد الشخص الصح.' }); setPick(''); setCode(''); onDone(); }
     catch (e) { setNotice({ ok: false, text: errorText(e) }); } finally { setBusy(false); }
   };
-  return <form noValidate className="billing-form" onSubmit={(e) => { e.preventDefault(); if (pick && code.trim()) void submit(); }}><fieldset><legend>2. تسجيل مرتجع اتوافق عليه</legend>
+  return <form noValidate className="billing-form" onSubmit={(e) => { e.preventDefault(); if (pick && code.trim()) void submit(); }}><fieldset><legend>2. تسجيل مرتجع اتوافق عليه</legend>{reasonNode}
     {setup.pending.length === 0 ? <p className="hint">مفيش مرتجعات مستنياك.</p> : <>
       <div className="billing-fields"><label>المرتجع<select value={pick} onChange={(e) => setPick(e.target.value)}><option value="">اختار</option>{setup.pending.map((a) => <option key={a.id} value={a.id}>{(a.amount / 100).toFixed(2)} {a.currency} · {label(REFUND_REASONS, a.reason_code)}{a.approved_by ? ' · وافق ' + a.approved_by : ''}</option>)}</select></label>
         <label>كود الموافقة<input dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} /></label></div>

@@ -4,7 +4,10 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 
-const converted = ['src/modules/core/ui/Users.tsx', 'src/modules/families/ui/FamilyDetail.tsx', 'src/modules/families/ui/FamilyChildren.tsx'];
+const converted = ['src/modules/core/ui/Users.tsx', 'src/modules/families/ui/FamilyDetail.tsx', 'src/modules/families/ui/FamilyChildren.tsx',
+  // D-01 (PR #73): remaining screens; ProgressReports.tsx waits for PR #64.
+  'src/modules/families/ui/FamilyContacts.tsx', 'src/modules/conversations/ui/Broadcasts.tsx', 'src/modules/assistant/ui/AssistantChat.tsx',
+  'src/modules/teachers/ui/TeacherForm.tsx', 'src/modules/billing/ui/Corrections.tsx', 'src/modules/families/ui/FamilyPhase2.tsx'];
 const NATIVE = /\bwindow\.(confirm|prompt|alert)\s*\(/;
 /** التعليقات بتتكلم عن window.confirm عادي؛ الحارس بيمنع النداء نفسه. */
 const strip = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');

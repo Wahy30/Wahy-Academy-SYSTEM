@@ -8,6 +8,7 @@ import { EmptyState, ErrorState, LoadingState, PageHeader, StatusBadge, ltrIsola
 import { ListView } from '../../../web/list/ListView';
 import { formatInstant } from '../../../web/format';
 import { loadLabels, type Label } from '../../../web/labels';
+import { useConfirm } from '../../../web/dialog';
 import { blockText, templateLabel, useAct, type Template, items } from './shared';
 import './conversations.css';
 
@@ -20,6 +21,7 @@ const STATUS: Record<string, string> = { draft: 'مسودة', approved: 'اتو�
 const R_STATUS: Record<string, string> = { queued: 'مستني', sent: 'اتبعت', skipped: 'اتستبعد', failed: 'فشلت' };
 
 export function Broadcasts({ me }: { me: Me }) {
+  const { ask, node: confirmNode } = useConfirm();
   const segs = useResource<{ filters: Filter[]; items: Segment[] }>('segments', s => api('GET', '/conversations/segments', undefined, s));
   const list = useResource<{ items: Broadcast[] }>('broadcasts', s => api('GET', '/conversations/broadcasts', undefined, s));
   const templates = useResource<{ items: Template[] }>('templates', s => api('GET', '/conversations/templates', undefined, s));
@@ -56,13 +58,13 @@ export function Broadcasts({ me }: { me: Me }) {
   const segFormRef = useRef<HTMLFormElement | null>(null);
   function focusSegment() { const root = segFormRef.current; if (!root) return; const el = [...root.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select')].find((x) => !x.disabled && !x.value); (el ?? root.querySelector<HTMLElement>('input, select'))?.focus(); }
   function focusSend() { const id = !segment ? 'broadcast-segment' : !msgReady ? (tpl ? 'broadcast-template' : 'broadcast-text') : 'broadcast-preview'; document.getElementById(id)?.focus(); }
-  return <section className="conversations" dir="rtl">
+  return <section className="conversations" dir="rtl">{confirmNode}
     <PageHeader title="الإرسال لشريحة"><p className="hint">كل مستلم بيتفحص بنفس قواعد الإرسال: طلب عدم التواصل، نافذة الرد، ومنع القوالب التسويقية لأرقام أمريكا. الإرسال بيبدأ بعد الموافقة بس.</p></PageHeader>
     <section className="card"><h3>الشرائح</h3>
       {segs.resource.status === 'loading' && <LoadingState />}{segs.resource.status === 'error' && <ErrorState message={segs.resource.message} retry={segs.reload} />}
       {segs.resource.status === 'ready' && (items(segs.resource.data).length === 0 ? <EmptyState message="مفيش شرائح لسه." /> :
         <ul className="convo-list">{items(segs.resource.data).map(s => <li key={s.id}><b>{s.name}</b> · {s.filter_label}{typeof s.params.stage_key === 'string' && stages.resource.status === 'ready' && `: ${stages.resource.data.find(l => l.key === s.params.stage_key)?.label ?? s.params.stage_key}`}
-          {approver && <button type="button" className="link" disabled={busy} onClick={() => { if (window.confirm('حذف الشريحة؟')) void act('DELETE', '/conversations/segments/' + encodeURIComponent(s.id), {}, 'اتحذفت الشريحة.'); }}>حذف</button>}</li>)}</ul>)}
+          {approver && <button type="button" className="link" disabled={busy} onClick={async () => { if (await ask({ title: 'حذف الشريحة؟', body: s.name, confirmLabel: 'حذف' })) void act('DELETE', '/conversations/segments/' + encodeURIComponent(s.id), {}, 'اتحذفت الشريحة.'); }}>حذف</button>}</li>)}</ul>)}
       <form ref={segFormRef} noValidate className="convo-send" onSubmit={(e) => { if (!f || !name.trim()) { e.preventDefault(); focusSegment(); return; } void createSegment(e); }}>
         <label>اسم الشريحة<input value={name} maxLength={80} required disabled={busy} onChange={e => setName(e.target.value)} /></label>
         <label>الفلتر<select value={filter} required disabled={busy} onChange={e => setFilter(e.target.value)}><option value="">اختار</option>{filters.map(x => <option key={x.key} value={x.key}>{x.label}</option>)}</select></label>
@@ -111,16 +113,17 @@ function PreviewBox({ p }: { p: Preview }) {
 }
 
 function BroadcastDetail({ id, approver, act, busy }: { id: string; approver: boolean; act: ReturnType<typeof useAct>['act']; busy: boolean }) {
+  const { ask, node: confirmNode } = useConfirm();
   const { resource, reload } = useResource<Detail>('broadcast:' + id, s => api('GET', '/conversations/broadcasts/' + encodeURIComponent(id), undefined, s));
   if (resource.status === 'loading') return <LoadingState />;
   if (resource.status === 'error') return <ErrorState message={resource.message} retry={reload} />;
   if (resource.status !== 'ready') return null;
   const b = resource.data, url = '/conversations/broadcasts/' + encodeURIComponent(id);
-  return <div className="convo-detail">
+  return <div className="convo-detail">{confirmNode}
     {b.preview && <PreviewBox p={b.preview} />}
     {b.breakdown.length > 0 && <ul>{b.breakdown.map((r, i) => <li key={i}>{R_STATUS[r.status] ?? 'مش معروف'}{r.label && ` · ${r.label}`}: {r.n}</li>)}</ul>}
     {approver && <div className="screen-actions">
-      {b.status === 'draft' && <button type="button" className="primary-action" disabled={busy} onClick={() => { if (window.confirm('الموافقة وبدء الإرسال؟')) void act('POST', url + '/approve', { expected_updated_at: b.updated_at }, 'اتوافق عليها. الإرسال بيمشي بدفعات.').then(reload); }}>موافقة وإرسال</button>}
+      {b.status === 'draft' && <button type="button" className="primary-action" disabled={busy} onClick={async () => { if (await ask({ title: 'الموافقة وبدء الإرسال؟', body: b.segment_name, confirmLabel: 'موافقة وإرسال' })) void act('POST', url + '/approve', { expected_updated_at: b.updated_at }, 'اتوافق عليها. الإرسال بيمشي بدفعات.').then(reload); }}>موافقة وإرسال</button>}
       {(b.status === 'draft' || b.status === 'approved' || b.status === 'sending') && <button type="button" className="link" disabled={busy} onClick={() => void act('POST', url + '/cancel', {}, 'اتلغى الإرسال.').then(reload)}>إلغاء</button>}
       <button type="button" className="link" onClick={reload}>تحديث</button></div>}
   </div>;

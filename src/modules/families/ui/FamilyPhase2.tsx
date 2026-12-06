@@ -1,5 +1,6 @@
 // على كارت الأسرة: موافقات آراء الأهالي وطلبات الترشيح (المرحلة 2).
 import { useState, type FormEvent } from 'react';
+import { useConfirm } from '../../../web/dialog';
 import { api, type Me } from '../../../web/api';
 import { can, permissionScope } from '../../../web/access';
 import { useResource } from '../../../web/useResource';
@@ -32,19 +33,20 @@ function Consents({ me, familyId, closed }: { me: Me; familyId: string; closed: 
   const { resource, reload } = useResource<{ items: Consent[] }>('consents:' + familyId, s => api('GET', base, undefined, s));
   const { act, busy, Feedback } = useAct(reload);
   const recorder = can(me, 'consents.record') && !closed, full = permissionScope(me, 'consents.read') === 'all';
+  const { ask, node: confirmNode } = useConfirm();
   const [scope, setScope] = useState('ads'), [method, setMethod] = useState('whatsapp'), [given, setGiven] = useState(''), [evidence, setEvidence] = useState(''), [content, setContent] = useState(''), [media, setMedia] = useState(false);
   async function add(e: FormEvent) {
     e.preventDefault();
     const at = cairoInputToUtc(given); if (!at) return;
     if (await act('POST', base, { scope, method, consent_given_at: at, evidence_ref: evidence.trim(), content_ref: content.trim() || null, includes_child_media: media }, 'اتسجلت الموافقة.')) { setEvidence(''); setContent(''); setGiven(''); setMedia(false); }
   }
-  return <section className="card"><h3>موافقات آراء الأهالي</h3>
+  return <section className="card"><h3>موافقات آراء الأهالي</h3>{confirmNode}
     <p className="hint">الرأي ممنوع يتعلم «متاح» لنطاق من غير موافقة سارية عليه. السحب بيوقف الاستخدام من تاريخه. صور أو صوت الطفل محتاجين موافقة صريحة لوحدهم.</p>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {resource.status === 'ready' && (items(resource.data).length === 0 ? <EmptyState message="مفيش موافقات مسجلة." /> :
       <ul className="convo-list">{items(resource.data).map(c => <li key={c.id}><b>{SCOPE[c.scope] ?? 'مش معروف'}</b> · {METHOD[c.method] ?? 'مش معروف'} · {formatInstant(c.consent_given_at)} {c.withdrawn_at ? <StatusBadge>اتسحبت {formatInstant(c.withdrawn_at)}</StatusBadge> : <StatusBadge>سارية</StatusBadge>}{c.includes_child_media ? ' · تشمل صور/صوت الطفل' : ''}
         {full && c.evidence_ref && <div className="hint">الدليل: <bdi dir="auto">{c.evidence_ref}</bdi></div>}{c.content_ref && <div><bdi dir="auto">{c.content_ref}</bdi></div>}
-        {recorder && !c.withdrawn_at && <button type="button" className="link" disabled={busy} onClick={() => { if (window.confirm('تسجيل سحب الموافقة؟')) void act('POST', base + '/' + encodeURIComponent(c.id) + '/withdraw', {}, 'اتسجل السحب.'); }}>سحب الموافقة</button>}</li>)}</ul>)}
+        {recorder && !c.withdrawn_at && <button type="button" className="link" disabled={busy} onClick={async () => { if (await ask({ title: 'تسجيل سحب الموافقة؟', confirmLabel: 'تسجيل السحب' })) void act('POST', base + '/' + encodeURIComponent(c.id) + '/withdraw', {}, 'اتسجل السحب.'); }}>سحب الموافقة</button>}</li>)}</ul>)}
     {recorder && <form noValidate className="convo-send" onSubmit={add}>
       <label>النطاق<select value={scope} disabled={busy} onChange={e => setScope(e.target.value)}>{Object.entries(SCOPE).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
       <label>طريقة الموافقة<select value={method} disabled={busy} onChange={e => setMethod(e.target.value)}>{Object.entries(METHOD).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>

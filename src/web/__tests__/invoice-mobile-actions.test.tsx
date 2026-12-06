@@ -78,3 +78,16 @@ it('generic statusbar is independent from billing, preserves readonly states and
   expect(toggle()).toBeNull(); expect(bar().getAttribute('data-actions')).toBe('closed');
   expect(host.querySelector('[aria-current="step"]')?.textContent).toBe('معتمد');
 });
+
+it('Escape جوه حوار مفتوح من الشيت بيقفل الحوار بس والشيت يفضل مفتوح عشان التركيز يرجع لزرار الإجراء (G-02)', async () => {
+  await render();
+  await act(async () => { toggle().click(); });
+  const dlg = document.createElement('dialog'); dlg.setAttribute('open', ''); const inner = document.createElement('button'); dlg.appendChild(inner); document.body.appendChild(dlg);
+  inner.focus();
+  await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
+  expect(bar().getAttribute('data-actions')).toBe('open');
+  dlg.remove();
+  host.querySelector<HTMLButtonElement>('.wahy-form-state-actions button')!.focus();
+  await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
+  expect(bar().getAttribute('data-actions')).toBe('closed');
+});

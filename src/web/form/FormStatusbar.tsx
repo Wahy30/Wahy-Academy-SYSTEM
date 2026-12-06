@@ -14,8 +14,11 @@ export function FormStatusbar<K extends string>({ states, activeKey, statusLabel
     const doc = toggle.current?.ownerDocument; if (!doc) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
+      // Escape جوه حوار فتحه إجراء (معاينة، تأكيد) بيقفل الحوار بس: لو قفلنا القايمة كمان الزرار اللي فتح الحوار بيستخبى والتركيز بيضيع للقايمة الجانبية (G-02، عرض 390).
+      const inActions = !!doc.getElementById(actionsId)?.contains(doc.activeElement), onToggle = doc.activeElement === toggle.current;
+      if (!inActions && !onToggle && doc.activeElement?.closest('dialog[open]')) return;
       setOpen(false);
-      if (toggle.current?.getClientRects().length && doc.getElementById(actionsId)?.contains(doc.activeElement)) toggle.current.focus();
+      if (toggle.current?.getClientRects().length && inActions) toggle.current.focus();
     };
     doc.addEventListener('keydown', onKey);
     return () => doc.removeEventListener('keydown', onKey);

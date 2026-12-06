@@ -314,6 +314,8 @@
   .invoice-lines-wrap { overflow-x: visible; }
   .table-scroll > table.invoice-lines { min-width: 0; width: 100%; max-width: 100%; }
   .invoice-lines td { width: auto; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
+  /* B-01 (Chromium 390, b712f49): once the table is display:block the caption kept table-caption and shrank to one glyph per line. */
+  .invoice-lines caption { display: block; inline-size: 100%; text-align: start; }
 }
 
 /* «أرصدة متاحة» في صفحة الفاتورة: كل رصيد كارت بسطر لوحده (كانت الصفوف ملزوقة — QA 5 ديسمبر) */

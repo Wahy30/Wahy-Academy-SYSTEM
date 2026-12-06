@@ -55,3 +55,8 @@ it('الشروط والأحكام: بلوك مقروء وبيحافظ على س�
   expect(rule('.invoice-terms')).not.toBeNull();
   expect(rule('.invoice-terms-text')).toMatch(/white-space:pre-wrap/);
 });
+
+it('B-01: on mobile the invoice-lines caption leaves table-caption layout so it is not squeezed to one glyph per line', () => {
+  const mobile = css.slice(css.lastIndexOf('@media (max-width: 640px)'));
+  expect(rule('  .invoice-lines caption', mobile)).toMatch(/display:\s*block/);
+});

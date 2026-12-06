@@ -121,7 +121,7 @@ it.each(['responsive','plain'] as const)('matches the original DataTable DOM in 
 
 it('legacy presentation adapter preserves the single accessible table and its cell values', async () => {
   const Adapter = ({label,mobileCards,children}: {label:string;mobileCards:boolean;children:React.ReactNode}) => <div className="billing-scroll" role="region" aria-label={label} tabIndex={0}><DataTable label={label} mobileCards={mobileCards}>{children}</DataTable></div>;
-  await act(async()=>root.render(<Adapter label="كشف" mobileCards><thead><tr><th>الأسرة</th><th>المبلغ</th></tr></thead><tbody>{rows.map(r=><tr key={r.id}><td data-label="الأسرة">{r.name}</td><td className="lv-end" data-label="المبلغ">{r.amount}</td></tr>)}</tbody></Adapter>));
+  await act(async()=>root.render(<Adapter label="كشف" mobileCards><thead><tr><th>الأسرة</th><th className="lv-end">المبلغ</th></tr></thead><tbody>{rows.map(r=><tr key={r.id}><td data-label="الأسرة">{r.name}</td><td className="lv-end" data-label="المبلغ">{r.amount}</td></tr>)}</tbody></Adapter>));
   const original=host.firstElementChild!.cloneNode(true);
   await act(async()=>root.render(<ListView label="كشف" rows={rows} rowKey={r=>r.id} columns={columns} tableLayout="responsive" tableAdapter={Adapter}/>));
   expect(host.firstElementChild!.isEqualNode(original)).toBe(true);

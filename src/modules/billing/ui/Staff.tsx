@@ -47,7 +47,7 @@ function StaffForm({ title, member, canEdit, busy, onSave, onCancel }: { title: 
   </form>;
 }
 
-export function Staff({ me }: { me: Me }) {
+export function Staff({ me, onOpenPayroll }: { me: Me; onOpenPayroll?: () => void }) {
   const departments = useResource('staff-departments:' + me.user.id, (s) => loadDepartments(me, s));
   const [department, setDepartment] = useState(''), [editing, setEditing] = useState<string | null>(null), [adding, setAdding] = useState(false), [busy, setBusy] = useState(false), [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const list = departments.resource.status === 'ready' && (department || departments.resource.data[0]?.code) ? (department || departments.resource.data[0]!.code) : '';
@@ -58,7 +58,7 @@ export function Staff({ me }: { me: Me }) {
     try { await fn(); setNotice({ ok: true, text: done }); setAdding(false); setEditing(null); staff.reload(); } catch (e) { setNotice({ ok: false, text: errorText(e) }); } finally { setBusy(false); }
   }
   return <section className="billing-screen">
-    <div className="screen-heading"><div><h2>العاملين</h2><p className="billing-intro">بطاقة كل عامل: القسم والوظيفة والتليفون وتاريخ التعيين والحالة. المرتب بيتسجل في مرتبات العاملين، مش هنا.</p></div></div>
+    <div className="screen-heading"><div><h2>العاملين</h2><p className="billing-intro">بطاقة كل عامل: القسم والوظيفة والتليفون وتاريخ التعيين والحالة. المرتب بيتسجل في مرتبات العاملين، مش هنا.</p>{onOpenPayroll && <button type="button" className="billing-secondary" onClick={onOpenPayroll}>فتح مرتبات العاملين</button>}</div></div>
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <Result resource={departments.resource} reload={departments.reload}>{(depts) => <>
       {/* QA 5 ديسمبر: تغيير القسم مبيقفلش فورم الإضافة — الفورم كان بيختفي أول ما تختار القسم */}

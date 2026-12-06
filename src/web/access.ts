@@ -46,6 +46,7 @@ export const PAGES = [
   { key: 'payrollRead', label: 'استحقاقات المدرسين' },
   { key: 'payrollOwn', label: 'مرتباتي' },
   { key: 'staff', label: 'العاملين' },
+  { key: 'staffPayroll', label: 'مرتبات العاملين' },
   { key: 'users', label: 'المستخدمين' },
   { key: 'permissions', label: 'صلاحيات الأدوار' },
   { key: 'systemHealth', label: 'صحة السيستم' },
@@ -103,6 +104,8 @@ export function canOpenPage(me: Me, page: Page): boolean {
     case 'payrollOwn': return me.user.role==='teacher'&&permissionScope(me,'payroll.read')==='own';
     // شاشة العاملين: قراءة الدليل لمن عنده payroll.read كامل، والتعديل بيتخفي جوّه الشاشة لغير المالك/الأدمن.
     case 'staff': return payrollAllowed('read',me.user.role,p=>permissionScope(me,p));
+    // م230/F4: شاشة مرتبات العاملين — نفس بوابة القراءة (PR)، والمحاسب بيقرأ بس.
+    case 'staffPayroll': return payrollAllowed('read',me.user.role,p=>permissionScope(me,p));
     case 'users': return can(me, 'users.manage');
     // شاشة صلاحيات الأدوار (أحمد 6 ديسمبر): المالك بس — نفس صلاحية إدارة المستخدمين.
     case 'permissions': return can(me, 'users.manage');

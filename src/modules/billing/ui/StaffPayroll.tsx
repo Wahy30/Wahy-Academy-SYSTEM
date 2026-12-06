@@ -65,7 +65,7 @@ function Panel({ me, id, onClose }: { me: Me; id: string; onClose: () => void })
     <Result resource={res.resource} reload={res.reload}>{(d) => <>
       <dl className="payroll-facts">
         <div><dt>العامل</dt><dd>{d.member_label ?? d.staff_member_id}</dd></div>
-        <div><dt>القسم</dt><dd>{d.department_code}</dd></div>
+        <div><dt>القسم</dt><dd>{d.department_label ?? d.department_code}</dd></div>
         <div><dt>الفترة</dt><dd>{iso(d.period_start)} ← {iso(d.period_end)}</dd></div>
         <div><dt>المبلغ</dt><dd><Money amount={d.amount} currency={d.currency} /></dd></div>
         <div><dt>الحالة</dt><dd>{statusLabel[d.status]}</dd></div>
@@ -90,7 +90,7 @@ export function StaffPayroll({ me }: { me: Me }) {
     {open ? <Panel me={me} id={open} onClose={() => setOpen(null)} /> : <Result resource={list.resource} reload={list.reload}>{(p) => p.rows.length === 0 ? <EmptyState message="مفيش استحقاقات مرتبات عاملين مسجّلة." /> : <Table label="مرتبات العاملين">
       <thead><tr><th scope="col">العامل</th><th scope="col">القسم</th><th scope="col">الفترة</th><th scope="col">المبلغ</th><th scope="col">الحالة</th><th scope="col">إجراءات</th></tr></thead>
       <tbody>{p.rows.map((r) => <tr key={r.payroll_id}>
-        <td>{r.member_label ?? r.staff_member_id}</td><td>{r.department_code}</td>
+        <td>{r.member_label ?? r.staff_member_id}</td><td>{r.department_label ?? r.department_code}</td>
         <td>{iso(r.period_start)} ← {iso(r.period_end)}</td>
         <td><Money amount={r.amount} currency={r.currency} /></td>
         <td>{statusLabel[r.status]}</td>

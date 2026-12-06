@@ -349,6 +349,23 @@ describe('0172 — تغيير الـview إضافي بحت، والمصادر ا
     expect(typeof m.category_label).toBe('string');
     expect((m.category_label as string).length).toBeGreaterThan(0);
   });
+  it('تسمية العامل والقسم واحدة في القايمة والتفاصيل، والقسم باسمه العربي مش بكوده', async () => {
+    const id = await staffDraft();
+    const list = await ok<{ payrolls: Record<string, unknown>[] }>(http('GET', '/billing/staff-payroll?limit=25', { role: 'accountant' }));
+    const detail = await ok<Record<string, unknown>>(http('GET', sp(id), { role: 'accountant' }));
+    const row = list.payrolls.find((p) => p.payroll_id === id)!;
+    expect(row, 'list row').toBeDefined();
+    // نفس التسميتين بالحرف في الاتنين — أي اختلاف بين المسارين بيفشل هنا.
+    expect(detail.member_label).toBe(row.member_label);
+    expect(detail.department_label).toBe(row.department_label);
+    expect(detail.department_code).toBe(row.department_code);
+    // والقسم اسمه العربي من جدول الأقسام، مش الكود.
+    const label = await env.DB.prepare('SELECT label_ar FROM departments WHERE code=?1').bind(row.department_code as string).first<{ label_ar: string }>();
+    expect(row.department_label).toBe(label!.label_ar);
+    expect(row.department_label).not.toBe(row.department_code);
+    expect(typeof row.member_label).toBe('string');
+    expect((row.member_label as string).length).toBeGreaterThan(0);
+  });
   it('مصدر staff_payroll_accrual مقفول = مفيش قيد خالص، والحالة تفضل مسودة', async () => {
     await setSource('staff_payroll_accrual', false);
     const id = await staffDraft();

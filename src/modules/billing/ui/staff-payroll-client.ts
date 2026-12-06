@@ -15,7 +15,7 @@ export const canSettleStaffPayroll = (me: Me) => payrollAllowed('settle', me.use
 export const canPayStaffPayroll = (me: Me) => payrollAllowed('pay', me.user.role, (p) => permissionScope(me, p));
 
 export type StaffPayrollStatus = 'draft' | 'confirmed' | 'cancelled' | 'voided';
-export interface StaffPayrollRow { payroll_id: string; version: number; status: StaffPayrollStatus; staff_member_id: string; pay_type: string; member_label: string | null; department_code: string; category_code: string; currency: Currency; amount: number; period_start: string; period_end: string; reason_code: string | null; created_at: string }
+export interface StaffPayrollRow { payroll_id: string; version: number; status: StaffPayrollStatus; staff_member_id: string; pay_type: string; member_label: string | null; department_code: string; department_label: string | null; category_code: string; currency: Currency; amount: number; period_start: string; period_end: string; reason_code: string | null; created_at: string }
 export interface StaffPayrollPayment { payment_id: string; currency: Currency; amount: number; payment_date: string; created_at: string }
 export interface StaffPayrollDetail extends StaffPayrollRow { paid_amount: number; outstanding: number; payments: StaffPayrollPayment[] }
 export interface StaffPayrollPage { rows: StaffPayrollRow[]; next_cursor: string | null }
@@ -27,8 +27,8 @@ const statuses: StaffPayrollStatus[] = ['draft', 'confirmed', 'cancelled', 'void
 const text = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 200;
 const day = (v: unknown): v is string => typeof v === 'string' && isIsoDate(v);
 function row(v: unknown): StaffPayrollRow {
-  if (!object(v) || !validId(v.payroll_id) || !validId(v.staff_member_id) || !nonneg(v.version) || v.version < 1 || typeof v.status !== 'string' || !statuses.includes(v.status as StaffPayrollStatus) || !text(v.pay_type) || !text(v.department_code) || !text(v.category_code) || !validCurrency(v.currency) || !nonneg(v.amount) || !day(v.period_start) || !day(v.period_end) || !(v.reason_code === null || typeof v.reason_code === 'string') || typeof v.created_at !== 'string') throw bad();
-  return { payroll_id: v.payroll_id, version: v.version, status: v.status as StaffPayrollStatus, staff_member_id: v.staff_member_id, pay_type: v.pay_type, member_label: typeof v.member_label === 'string' ? v.member_label : null, department_code: v.department_code, category_code: v.category_code, currency: v.currency, amount: v.amount, period_start: v.period_start, period_end: v.period_end, reason_code: v.reason_code as string | null, created_at: v.created_at };
+  if (!object(v) || !validId(v.payroll_id) || !validId(v.staff_member_id) || !nonneg(v.version) || v.version < 1 || typeof v.status !== 'string' || !statuses.includes(v.status as StaffPayrollStatus) || !text(v.pay_type) || !text(v.department_code) || !text(v.category_code) || !validCurrency(v.currency) || !nonneg(v.amount) || !day(v.period_start) || !day(v.period_end) || !(v.reason_code === null || typeof v.reason_code === 'string') || !(v.department_label === null || typeof v.department_label === 'string') || typeof v.created_at !== 'string') throw bad();
+  return { payroll_id: v.payroll_id, version: v.version, status: v.status as StaffPayrollStatus, staff_member_id: v.staff_member_id, pay_type: v.pay_type, member_label: typeof v.member_label === 'string' ? v.member_label : null, department_code: v.department_code, department_label: v.department_label as string | null, category_code: v.category_code, currency: v.currency, amount: v.amount, period_start: v.period_start, period_end: v.period_end, reason_code: v.reason_code as string | null, created_at: v.created_at };
 }
 function page(v: unknown): StaffPayrollPage {
   if (!object(v) || !Array.isArray(v.payrolls) || v.payrolls.length > 100 || !(v.next_cursor === null || validId(v.next_cursor))) throw bad();

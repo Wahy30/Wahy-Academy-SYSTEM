@@ -8,7 +8,7 @@ import type { Me, Role } from '../../../../web/api';
 import { ROLE_GRANTS } from '../../../../contracts/permissions';
 const id = '01ARZ3NDEKTSV4RRFFQ69G5FAX', member = '01ARZ3NDEKTSV4RRFFQ69G5FAM', journal = '01ARZ3NDEKTSV4RRFFQ69G5FAY', pay = '01ARZ3NDEKTSV4RRFFQ69G5FAP';
 const me = (role: Role): Me => ({ user: { id: 'fake-' + role, name: 'حساب تجريبي', username: 'fake', role, totp_enabled: true, mfa_required: true }, permissions: Object.keys(ROLE_GRANTS[role]) });
-const base = { payroll_id: id, version: 1, status: 'draft' as const, staff_member_id: member, pay_type: 'monthly', member_label: 'عامل تجريبي', department_code: 'ops', category_code: 'staff_salary', currency: 'EGP' as const, amount: 450001, period_start: '2026-11-01', period_end: '2026-11-30', reason_code: null, created_at: '2026-12-01T10:00:00.000Z' };
+const base = { payroll_id: id, version: 1, status: 'draft' as const, staff_member_id: member, pay_type: 'monthly', member_label: 'عامل تجريبي', department_code: 'ops', department_label: 'الإدارة', category_code: 'staff_salary', currency: 'EGP' as const, amount: 450001, period_start: '2026-11-01', period_end: '2026-11-30', reason_code: null, created_at: '2026-12-01T10:00:00.000Z' };
 const response = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } });
 describe('مرتبات العاملين: البوابات والأزرار', () => {
   let host: HTMLDivElement, root: Root, confirmed: boolean, transport: ReturnType<typeof vi.fn<(url: string, init?: RequestInit) => Promise<Response>>>;
@@ -61,6 +61,9 @@ describe('مرتبات العاملين: البوابات والأزرار', () 
   it('المحاسب: بيقرأ التفاصيل ومفيش أي زرار إجراء في الشاشة', async () => {
     confirmed = true; await render(me('accountant')); await openDetail();
     expect(host.textContent).toContain('عامل تجريبي');
+    // القسم باسمه العربي في التفاصيل، مش الكود
+    expect(host.textContent).toContain('الإدارة');
+    expect(host.textContent).not.toContain('ops');
     expect(texts()).not.toContain('اعتماد الاستحقاق');
     expect(texts()).not.toContain('عكس الاعتماد');
     expect(texts()).not.toContain('مراجعة عكس الاعتماد');

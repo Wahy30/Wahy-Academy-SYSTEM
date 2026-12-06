@@ -5,6 +5,7 @@ import { ulid } from '../../shared/ulid';
 import { cairoToday } from '../../shared/time';
 import type { Ctx } from './service';
 import { fields,sourceId,code,date,ledgerAuth,guardActor,guardDistinctConfirmer } from './ledger-common';
+import { staffPayrollRowWithLabels } from './staff-payroll';
 import { requireAccountingReason } from './accounting-reasons';
 import { conflict } from './validation';
 import { currency,amount,correctionKey,enabledSource } from './correction-common';
@@ -97,7 +98,7 @@ export async function recordStaffPayrollPayment(ctx:Ctx,raw:unknown){
 }
 /** تفاصيل مرتب عامل للسجل: الحالة + المصروف + الدفعات + تاريخ الترحيل. قراءة بس (Gate PR). */
 export async function readStaffPayrollLedger(ctx:Ctx,id:string){
-  const e=await staffPayrollState(ctx.db,id);
+  const e=await staffPayrollRowWithLabels(ctx.db,id);
   if(!e)return conflict('staff payroll unavailable');
   const payments=(await ctx.db.prepare('SELECT id,payroll_id,currency,amount,payment_date,journal_id,created_at,created_by FROM staff_payroll_payments WHERE payroll_id=?1 ORDER BY payment_date,id LIMIT 101').bind(id).all<StaffPayrollPayment>()).results;
   if(payments.length>100)return conflict('staff payroll payments require reviewed export');

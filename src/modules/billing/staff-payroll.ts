@@ -42,6 +42,13 @@ const INPUT=['staff_member_id','pay_type','currency','amount','period_start','pe
 const CONFIG=['staff_member_version','department_code','department_version','counts_as_acquisition_cost','category_code'] as const;
 const STATE='SELECT * FROM staff_payroll_state WHERE payroll_id=?1';
 export const staffPayrollState=(db:D1Database,id:string)=>db.prepare(STATE).bind(id).first<StaffPayrollState>();
+// تسمية العضو والقسم للعرض، في مكان واحد: القايمة والتفاصيل بيقروا نفس التعبير، فالعميل عمره ما بيشوف
+// كود قسم ('administration') ولا معرّف عامل خام — ولا واحد من الاتنين بيتحسب في الواجهة.
+export interface StaffPayrollLabels{member_label:string|null;department_label:string|null}
+const LABELS=`CASE WHEN m.anonymized_at IS NOT NULL THEN NULL WHEN u.name IS NOT NULL THEN u.name ELSE m.display_label END AS member_label, d.label_ar AS department_label`;
+const LABEL_JOINS=`JOIN staff_members m ON m.id=s.staff_member_id LEFT JOIN users u ON u.id=m.user_id AND u.deleted_at IS NULL LEFT JOIN departments d ON d.code=s.department_code`;
+/** صف واحد بالتسميات — نفس الشكل اللي القايمة بترجعه، عشان التفاصيل والقايمة مايختلفوش أبدًا. */
+export const staffPayrollRowWithLabels=(db:D1Database,id:string)=>db.prepare(`SELECT s.*, ${LABELS} FROM staff_payroll_state s ${LABEL_JOINS} WHERE s.payroll_id=?1`).bind(id).first<StaffPayrollState&StaffPayrollLabels>();
 const firstByKey=(db:D1Database,key:string)=>db.prepare('SELECT h.* FROM staff_payroll_documents d JOIN staff_payroll_history h ON h.payroll_id=d.id AND h.version=1 WHERE d.idempotency_key_hash=?1').bind(key).first<StaffPayrollState>();
 const isConflict=(e:unknown)=>ledgerConflict(e)||/billing_staff_payroll_(conflict|immutable)|UNIQUE constraint failed: staff_payroll_/i.test(String(e));
 async function commit(ctx:Ctx){try{await ctx.tx.commit();}catch(e){if(isConflict(e))return conflict('staff payroll changed; reload');throw e;}}
@@ -134,7 +141,7 @@ export async function readStaffPayrollDraft(ctx:Ctx,id:unknown){
   await staffPayrollRead(ctx);const e=await staffPayrollState(ctx.db,sourceId(id));if(!e)return conflict('staff payroll unavailable');return {...e,reason_code:historyReason('payroll',e.status,e.reason_code)};
 }
 
-export interface StaffPayrollRow extends StaffPayrollState{member_label:string|null}
+export interface StaffPayrollRow extends StaffPayrollState,StaffPayrollLabels{}
 // م229: قائمة المسودات/الحالات بالشهر والقسم مع تسمية العضو (مخفي الهوية ← NULL ← «مخفي بطلب صاحبه» في الواجهة).
 export async function listStaffPayroll(ctx:Ctx,raw:unknown){
   await staffPayrollRead(ctx);
@@ -149,7 +156,7 @@ export async function listStaffPayroll(ctx:Ctx,raw:unknown){
   if(v.month!==undefined){const m=one(v.month);if(typeof m!=='string'||!/^\d{4}-\d{2}$/.test(m))return invalid('invalid staff payroll month');where.push("substr(s.period_start,1,7)=?");args.push(m);}
   if(v.department!==undefined){where.push('s.department_code=?');args.push(code(one(v.department)));}
   if(v.cursor!==undefined){where.push('s.payroll_id<?');args.push(sourceId(one(v.cursor)));}
-  const r=await ctx.db.prepare(`SELECT s.*, CASE WHEN m.anonymized_at IS NOT NULL THEN NULL WHEN u.name IS NOT NULL THEN u.name ELSE m.display_label END AS member_label FROM staff_payroll_state s JOIN staff_members m ON m.id=s.staff_member_id LEFT JOIN users u ON u.id=m.user_id AND u.deleted_at IS NULL ${where.length?'WHERE '+where.join(' AND '):''} ORDER BY s.payroll_id DESC LIMIT ?`).bind(...args,limit+1).all<StaffPayrollRow>();
+  const r=await ctx.db.prepare(`SELECT s.*, ${LABELS} FROM staff_payroll_state s ${LABEL_JOINS} ${where.length?'WHERE '+where.join(' AND '):''} ORDER BY s.payroll_id DESC LIMIT ?`).bind(...args,limit+1).all<StaffPayrollRow>();
   const page=r.results.slice(0,limit);
   return {payrolls:page.map(e=>({...e,reason_code:historyReason('payroll',e.status,e.reason_code)})),next_cursor:r.results.length>limit?page[page.length-1]!.payroll_id:null};
 }

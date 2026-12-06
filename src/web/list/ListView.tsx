@@ -1,6 +1,7 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type MouseEvent, type KeyboardEvent, type ComponentType } from 'react';
+import { Fragment, useEffect, useState, type ReactNode, type MouseEvent, type KeyboardEvent, type ComponentType } from 'react';
 import './list.css'; // CSS الليست والجداول والكانبان — منقول من styles.css (6 ديسمبر 2026)
 import { DataTable } from '../components';
+import { TableScroll } from './TableScroll';
 
 // الليست الموحد (مواصفة 4 ديسمبر 2026): مكوّن واحد لكل الشاشات — صف 31-34px، خط 13px،
 // رأس ثابت، checkbox أول عمود، أعمدة قابلة للترتيب، وكانبان بنفس البيانات على الشاشات الضيقة.
@@ -134,9 +135,4 @@ export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, 
     : <TableAdapter label={label} mobileCards={responsive}>{content}</TableAdapter>;
 }
 
-/** Measure the actual scrollport and table, including data changes and container resizes. */
-function CompactListTable({label,children}:{label:string;children:ReactNode}){
-  const box=useRef<HTMLDivElement>(null),table=useRef<HTMLTableElement>(null);const [overflow,setOverflow]=useState(false);
-  useLayoutEffect(()=>{const el=box.current;if(!el)return;const measure=()=>setOverflow(el.scrollWidth-el.clientWidth>1);measure();const observer=typeof ResizeObserver==='undefined'?null:new ResizeObserver(measure);observer?.observe(el);if(table.current)observer?.observe(table.current);window.addEventListener('resize',measure);return()=>{observer?.disconnect();window.removeEventListener('resize',measure);};},[children]);
-  return <>{overflow&&<p className="lv-scroll-hint">اسحب الجدول أفقيًا لعرض باقي الأعمدة.</p>}<div className="list-view" data-view="list" ref={box} role={overflow?'region':undefined} aria-label={overflow?label:undefined} tabIndex={overflow?0:undefined}><table className="lv-table" ref={table} aria-label={label}>{children}</table></div></>;
-}
+function CompactListTable({label,children}:{label:string;children:ReactNode}){return <TableScroll label={label} className="list-view" view="list"><table className="lv-table" aria-label={label}>{children}</table></TableScroll>;}

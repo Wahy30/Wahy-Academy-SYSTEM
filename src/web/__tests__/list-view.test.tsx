@@ -6,6 +6,7 @@ import { URL as NodeURL } from 'node:url';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ListView, type SortState } from '../list/ListView';
 import { DataTable } from '../components';
+import { Table as BillingTable } from '../../modules/billing/ui/parts';
 
 const css = (readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../list/list.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../control-panel.css', import.meta.url), 'utf8')).replace(/\s+/g, ' ');
 const tokens = readFileSync(new NodeURL('../tokens.css', import.meta.url), 'utf8').replace(/\s+/g, ' ');
@@ -178,4 +179,15 @@ it('preserves row header semantics, accessible row names and caller-owned table 
 it('expanded details are separate rows spanning the actual visible columns and never selected or counted as records',async()=>{
   const open=vi.fn(),select=vi.fn();await act(async()=>root.render(<ListView label="سجلات" rows={rows} rowKey={r=>r.id} columns={columns} selectable numbered onSelect={select} onRowClick={open} rowDetail={r=>r.id==='a'?<button type="button">تفاصيل</button>:null}/>));
   const trs=host.querySelectorAll('tbody tr');expect(trs).toHaveLength(3);expect(trs[1]!.querySelector('td')?.colSpan).toBe(4);expect(trs[1]!.querySelector('input')).toBeNull();expect([...host.querySelectorAll('tbody .lv-num')].map(x=>x.textContent)).toEqual(['1','2']);await act(async()=>trs[1]!.querySelector('button')!.click());expect(open).not.toHaveBeenCalled();expect(select).not.toHaveBeenCalled();
+});
+
+it('plain and billing table adapters share overflow measurement and never nest focusable regions',async()=>{
+  const content=<><thead><tr><th>الاسم</th></tr></thead><tbody><tr><td>أسرة</td></tr></tbody></>;
+  for(const billing of [false,true]){
+    await act(async()=>root.render(billing?<BillingTable label="سجلات">{content}</BillingTable>:<DataTable label="سجلات">{content}</DataTable>));
+    const box=host.querySelector<HTMLElement>(billing?'.billing-scroll':'.screen-table-scroll')!;let width=300;
+    Object.defineProperty(box,'clientWidth',{configurable:true,get:()=>width});Object.defineProperty(box,'scrollWidth',{configurable:true,get:()=>600});
+    await act(async()=>window.dispatchEvent(new Event('resize')));expect(host.querySelectorAll('[role="region"]')).toHaveLength(1);expect(box.tabIndex).toBe(0);expect(host.querySelector('.lv-scroll-hint')).not.toBeNull();expect(box.querySelectorAll('td')).toHaveLength(1);
+    width=600;await act(async()=>window.dispatchEvent(new Event('resize')));expect(host.querySelector('.lv-scroll-hint')).toBeNull();expect(box.hasAttribute('tabindex')).toBe(billing);
+  }
 });

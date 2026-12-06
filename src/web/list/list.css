@@ -221,3 +221,6 @@ main table.lv-table { overflow: visible; }
 .list-view[data-view="list"] { max-inline-size: 100%; overscroll-behavior-x: contain; scrollbar-color: var(--border-strong) transparent; }
 .list-view[data-view="list"]:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 .lv-scroll-hint { margin: .2rem 0; color: var(--muted); font-size: .75rem; }
+
+:is(.screen-table-scroll,.billing-scroll,.table-scroll)[role=region] { overscroll-behavior-x: contain; }
+:is(.screen-table-scroll,.billing-scroll,.table-scroll)[role=region]:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }

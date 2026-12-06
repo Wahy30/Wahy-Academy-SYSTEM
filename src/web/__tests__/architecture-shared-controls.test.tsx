@@ -59,7 +59,7 @@ it('report wrappers preserve error retry and loading skeleton while sharing reso
 });
 
 it('shared wall-clock range preserves midnight, timezone captions and domain empty labels',()=>{
-  const side={date:'2026-12-06',start:'23:30',end:'24:00',end_date:'2026-12-07',tz:'Africa/Cairo'};
+  const side={date:'2026-12-06',weekday:0,start:'23:30',end:'24:00',end_date:'2026-12-07',tz:'Africa/Cairo'};
   const trial=renderToStaticMarkup(<TrialTimeSide side={side}/>),subscription=renderToStaticMarkup(<SubscriptionTimeSide side={side}/>);
   expect(trial).toBe(renderToStaticMarkup(<TimeRange side={side} showZone missing="مش محدد"/>));expect(subscription).toBe(renderToStaticMarkup(<TimeRange side={side} isolated showZone/>));
   expect(trial).toContain('11:30 م – 24:00');expect(trial).toContain('data-tz="Africa/Cairo"');expect(trial).toContain('بتوقيت القاهرة');expect(trial).toContain(' · ');

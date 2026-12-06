@@ -47,4 +47,3 @@ export function AgingReport({ me }: { me: Me }) {
     </section>
   </section>;
 }
-

@@ -74,15 +74,14 @@ describe('list bar', () => {
     expect(host.querySelector('.billing-drafts-block')).toBeNull();
     await vi.waitFor(() => expect(host.querySelector('.lv-table')).not.toBeNull());
     // الشريط (الفلاتر والندّافة) بيرندر في سلوت بره حاوية القايمة، فبنقراه من الصفحة كلها.
-    await vi.waitFor(() => expect(document.querySelectorAll('button[aria-pressed]').length).toBeGreaterThan(0));
-    const chip = [...document.querySelectorAll('button[aria-pressed]')].find(b => b.textContent === 'مسودات') as HTMLButtonElement;
-    await act(async () => chip.click());
-    await act(async () => {});
-    expect(visible(document.body.textContent)).toContain('1-25 من 30');
-    const next = [...document.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'الصفحة التالية') as HTMLButtonElement;
-    await act(async () => next.click());
-    await act(async () => {});
-    expect(visible(document.body.textContent)).toContain('26-30 من 30');
+    const draftChip = () => [...host.querySelectorAll<HTMLButtonElement>('.wahy-odoo-filter-buttons button[aria-pressed]')].find(b => b.textContent === 'مسودات');
+    // Owl's view switcher can mount before React's filter portal; wait for the actual draft filter.
+    await vi.waitFor(async () => { await act(async () => {}); expect(draftChip()).toBeDefined(); expect(draftChip()?.disabled).toBe(false); });
+    await act(async () => draftChip()!.click());
+    const nextButton = () => host.querySelector<HTMLButtonElement>('button[aria-label="الصفحة التالية"]');
+    await vi.waitFor(async () => { await act(async () => {}); expect(visible(document.body.textContent)).toContain('1-25 من 30'); expect(nextButton()?.disabled).toBe(false); });
+    await act(async () => nextButton()!.click());
+    await vi.waitFor(async () => { await act(async () => {}); expect(visible(document.body.textContent)).toContain('26-30 من 30'); });
     // جدول المسودات فيه عمود «#» (طلب أحمد 5 ديسمبر) ورقمه بيكمّل من offset صفحة المسودات.
     const draftTable = host.querySelector('.lv-table')!;
     expect([...draftTable.querySelectorAll('thead th')].map(t => t.textContent)).toContain('#');

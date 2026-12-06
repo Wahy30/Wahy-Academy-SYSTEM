@@ -9,7 +9,7 @@ export type Range={weekday:number;start_local:string;end_local:string;tz:string}
 export type SlotDraft={weekday:string;start_local:string;end_local:string;tz:string};
 export type TeacherBody={name:string;gender:string;subjects:string[];languages:string[];max_weekly_minutes:number;active:boolean;user_id?:string|null;expected_updated_at?:string};
 export const MAX_RANGES=100; // Server technical limit, teachers/service.ts.
-export const WEEKDAYS=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'] as const;
+export { WEEKDAYS } from '../../../web/labels';
 const hasKey=(keys:readonly string[],value:string)=>keys.includes(value);
 const keysIn=(values:string[],keys:readonly string[])=>values.every(v=>keys.includes(v));
 export const compareText=(a:string,b:string)=>a<b?-1:a>b?1:0;

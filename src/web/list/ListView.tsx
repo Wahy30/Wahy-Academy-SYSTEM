@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode, type MouseEvent, type KeyboardEvent } from 'react';
+import { useEffect, useState, type ReactNode, type MouseEvent, type KeyboardEvent, type ComponentType } from 'react';
 import './list.css'; // CSS الليست والجداول والكانبان — منقول من styles.css (6 ديسمبر 2026)
 import { DataTable } from '../components';
 
@@ -31,6 +31,8 @@ export type ListViewProps<T> = {
   rowOffset?: number;
   /** Reuse DataTable's existing DOM: responsive = mobileCards, plain = original default. */
   tableLayout?: 'compact' | 'responsive' | 'plain';
+  /** Legacy table presentation adapter; ListView still owns every row and cell. Used only in non-compact layouts. */
+  tableAdapter?: ComponentType<{ label: string; mobileCards: boolean; children: ReactNode }>;
 };
 
 /** الافتراضي: ليست على الكمبيوتر وكانبان على الموبايل — نفس المكوّن، القرار على عرض الشاشة. */
@@ -55,7 +57,7 @@ function openOnKey(event: KeyboardEvent<HTMLElement>, open: () => void) {
   event.preventDefault(); open();
 }
 
-export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, selectable, selected = [], onSelect, sort, onSort, view = 'list', kanban, groupBy, empty, numbered, rowOffset = 0, tableLayout = 'compact' }: ListViewProps<T>) {
+export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, selectable, selected = [], onSelect, sort, onSort, view = 'list', kanban, groupBy, empty, numbered, rowOffset = 0, tableLayout = 'compact', tableAdapter: TableAdapter = DataTable }: ListViewProps<T>) {
   const toggle = (id: string) => onSelect?.(selected.includes(id) ? selected.filter(x => x !== id) : [...selected, id]);
   const selectedSet = new Set(selected), pageIds = rows.map(rowKey), pageIdSet = new Set(pageIds);
   const allSelected = rows.length > 0 && pageIds.every(id => selectedSet.has(id));
@@ -119,5 +121,5 @@ export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, 
       </tbody>
   </>;
   return tableLayout === 'compact' ? <div className="list-view" data-view="list"><table className="lv-table" aria-label={label}>{content}</table></div>
-    : <DataTable label={label} mobileCards={responsive}>{content}</DataTable>;
+    : <TableAdapter label={label} mobileCards={responsive}>{content}</TableAdapter>;
 }

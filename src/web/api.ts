@@ -1,20 +1,10 @@
 // Same-origin /api; the HttpOnly session cookie is never read by the client.
 import { clearResourceCache } from './resource-cache';
 import { API_ERROR_CODES, type ApiErrorCode } from '../contracts/api';
-import { reasonText } from './error-text';
+import { errorText as coreErrorText, FORBIDDEN_TEXT, READ_FAIL_TEXT, READ_OFFLINE_TEXT, reasonText } from './error-text';
 
-// E-3: نص 403 العام بيقول مين يتكلم معاه — ومستخدم كمان في حراسات الواجهة اللي بترفض إجراء.
-export const FORBIDDEN_TEXT = 'حسابك ملوش صلاحية يعمل الإجراء ده. كلّم المالك أو المحاسب المسؤول.';
-const MESSAGES: Record<ApiErrorCode, string> = {
-  unauthorized: 'الجلسة انتهت أو بيانات الدخول مش مقبولة، فالنظام مش عارف ينفّذ العملية دي. سجّل الدخول تاني وارجع لنفس الشاشة. أي حاجة في الصفحة مش محفوظة مش هتترجع لوحدها.',
-  forbidden: FORBIDDEN_TEXT,
-  csrf: 'الصفحة قديمة فالنظام رفض الطلب. حدّث الصفحة وجرّب تاني.',
-  not_found: 'السجل المطلوب مش موجود في النظام، يا إما اتمسح يا إما الرابط قديم. ارجع للقائمة وافتحه من هناك، ولو لسه مش لاقيه كلّم المسؤول.',
-  validation: 'فيه بيانات ناقصة أو مش صح. راجع الخانات المعلّمة.',
-  conflict: 'البيانات اتغيّرت من وقت ما فتحت الصفحة. حدّثها وراجع التغيير قبل ما تأكّد تاني.',
-  rate_limited: 'عملت محاولات كتير ورا بعض. استنى شوية وجرّب تاني.',
-  internal: 'حصل خطأ مش متوقع في النظام، والعملية دي مش مضمون إنها اتسجلت. اتأكد من السجل قبل ما تحاول تاني، ولو بتتكرر كلّم الإدارة وابعتلها وقت المحاولة.',
-};
+// مسار الرسائل انتقل لـ src/web/error-text.ts (مرحلة D) — التصدير من هنا بيفضل زي ما هو للشاشات.
+export { FORBIDDEN_TEXT, READ_FAIL_TEXT, READ_OFFLINE_TEXT };
 // The one server reason a 403 may map to client text (maker-checker); any other 403 text is never shown.
 export const MAKER_CHECKER_REASON = 'المنشئ لا يعتمد بنفسه';
 /** exact server text when the payment's recorder tries to reverse it (also reached by voiding a paid invoice) */
@@ -24,7 +14,7 @@ export class HttpError extends Error {
   readonly code: ApiErrorCode;
   constructor(readonly status: number, code: unknown, _ignoredServerMessage?: string, readonly safeConflictMessage?: string, readonly businessText?: string, readonly field?: string) {
     const safe = safeCode(code);
-    super(businessText ?? MESSAGES[safe]); this.code = safe;
+    super(businessText ?? coreErrorText({ code: safe })); this.code = safe;
   }
 }
 // قرار أحمد 4 Dec 2026: نص قاعدة العمل العربي اللي السيرفر بيرجعه (400/409) بيتعرض زي ما هو؛
@@ -90,17 +80,16 @@ export interface Me {
   permissions: string[];
 }
 /** Never display arbitrary server, transport, or exception text. */
-/** نص فشل قراءة: مفيش عملية كتابة اتعملت، فممنوع نقول للمستخدم «العملية مش مضمون إنها اتسجّلت». */
-export const READ_FAIL_TEXT = 'مش قادر أعرض البيانات دلوقتي. حدّث الصفحة وجرّب تاني، ولو بتتكرر كلّم الإدارة.';
-export const READ_OFFLINE_TEXT = 'مش قادر أوصل للنظام دلوقتي. اتأكد من الاتصال وجرّب تحديث الصفحة.';
-export function readErrorText(e: unknown): string {
-  if (e instanceof HttpError && e.code === 'internal') return READ_FAIL_TEXT;
-  if (e instanceof RequestError) return READ_OFFLINE_TEXT;
-  return errorText(e);
-}
 export function errorText(e: unknown): string {
-  // نص قاعدة العمل العربي (أو الترجمة المعتمدة للرسالة) بيتعرض قبل الرسالة العامة.
-  if (e instanceof HttpError) return (((e.status===409&&e.code==='conflict')||(e.status===403&&e.code==='forbidden'))&&e.safeConflictMessage)||e.businessText||MESSAGES[safeCode(e.code)];
-  if (e instanceof RequestError) return 'حصلت مشكلة في الاتصال. جرّب تاني.';
-  return MESSAGES.internal;
+  if (e instanceof HttpError) return coreErrorText({
+    status: e.status, code: e.code, businessText: e.businessText,
+    screenText: ((e.status === 409 && e.code === 'conflict') || (e.status === 403 && e.code === 'forbidden')) ? e.safeConflictMessage : undefined,
+  });
+  if (e instanceof RequestError) return coreErrorText({ network: true });
+  return coreErrorText({});
+}
+export function readErrorText(e: unknown): string {
+  if (e instanceof HttpError) return coreErrorText({ read: true, status: e.status, code: e.code, businessText: e.businessText });
+  if (e instanceof RequestError) return coreErrorText({ read: true, network: true });
+  return errorText(e);
 }

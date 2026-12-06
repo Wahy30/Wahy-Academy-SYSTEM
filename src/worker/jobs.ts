@@ -39,14 +39,8 @@ export async function runJobBatch(env: Env, rt: Runtime, jobId: string, now: Dat
   if (!row) return 'skipped';
 
   const reg = rt.jobs.get(row.type);
-  const job: JobRecord = {
-    id: row.id,
-    type: row.type,
-    cursor: row.cursor,
-    payload: row.payload_json ? JSON.parse(row.payload_json) : null,
-    progress: row.progress,
-    attempts: row.attempts,
-  };
+  let job: JobRecord | undefined;
+  let invalidPayload=false;
 
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   const fence = "SELECT 1 FROM jobs WHERE id = ?1 AND locked_until = ?2 AND cursor IS ?3 AND progress = ?4 AND attempts = ?5 AND status = 'running'";
@@ -68,6 +62,9 @@ export async function runJobBatch(env: Env, rt: Runtime, jobId: string, now: Dat
   };
   try {
     if (!reg) throw new Error(`unknown job type "${row.type}"`);
+    let payload:unknown;
+    try {payload=row.payload_json===null?null:JSON.parse(row.payload_json);}catch{invalidPayload=true;throw new Error('invalid job payload');}
+    job={id:row.id,type:row.type,cursor:row.cursor,payload,progress:row.progress,attempts:row.attempts};
     const tx = newTx();
     const res = await reg.fn(job, { env, tx, now });
     // P0 (5 ديسمبر 2026): job بيرجع نفس الـcursor بنفس عدد المعالجة = مش بيتقدم. قبل كده كان بيفضل
@@ -79,7 +76,7 @@ export async function runJobBatch(env: Env, rt: Runtime, jobId: string, now: Dat
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     if (!await ownsLease()) return 'skipped';
     // Retry only the first candidate in a fresh transaction after the failed batch.
-    if (reg?.fn.isolate) {
+    if (job && reg?.fn.isolate) {
       try {
         const item = await reg.fn.isolate(job, { env, now });
         if (!item) return await commitProgress(newTx(), {cursor: row.cursor, done: true});
@@ -100,11 +97,11 @@ export async function runJobBatch(env: Env, rt: Runtime, jobId: string, now: Dat
       }
     }
     const attempts = row.attempts + 1;
-    const final = attempts >= MAX_JOB_ATTEMPTS || !reg;
+    const final = attempts >= MAX_JOB_ATTEMPTS || !reg || invalidPayload;
     const update = db
       .prepare(`UPDATE jobs SET attempts = ?2, error = ?3, status = ?4, locked_until = NULL, updated_at = ?5 WHERE id = ?1`)
       // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-      .bind(row.id, attempts, row.type==='imports.oldChatClassify'?'old chat classification failed':String((e as Error)?.message ?? e).slice(0, 2000), final ? 'failed' : 'running', nowIso);
+      .bind(row.id, attempts, invalidPayload?'invalid job payload':row.type==='imports.oldChatClassify'?'old chat classification failed':String((e as Error)?.message ?? e).slice(0, 2000), final ? 'failed' : 'running', nowIso);
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     const failureTx = newTx();
     failureTx.assert(fence, fenceArgs);

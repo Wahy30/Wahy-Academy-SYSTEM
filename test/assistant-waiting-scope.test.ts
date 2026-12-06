@@ -18,3 +18,9 @@ it('المبيعات (نطاق own) بتشوف المستنيين على عمل�
   expect(sales).toContain(': 1');
   expect(owner).toContain(': 2');
 });
+
+it('assistant tools use current role grants rather than default grants',async()=>{
+  const at=new Date().toISOString();
+  await env.DB.prepare("INSERT INTO settings(id,key,value_json,created_at,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,deleted_at=NULL").bind('fixture_role_settings','role_permissions',JSON.stringify({sales:{'families.read':null},owner:{'billing.read':'own'}}),at,at).run();
+  try{expect(await runTool(env.DB,{id:'u_sales',role:'sales'},'waiting',{},new Date())).toContain('مش مسموح');expect(await runTool(env.DB,{id:'u_owner',role:'owner'},'revenue',{},new Date())).toContain('مش مسموح');}finally{await env.DB.prepare("DELETE FROM settings WHERE key='role_permissions'").run();}
+});

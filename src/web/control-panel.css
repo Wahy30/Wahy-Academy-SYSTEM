@@ -212,6 +212,8 @@
   background: linear-gradient(to var(--fade-dir, left), color-mix(in srgb, var(--surface, #fff) 92%, transparent), transparent);
 }
 @media (max-width: 900px) {
+  .wahy-odoo-panel .o_control_panel_main { grid-template-columns: minmax(0,1fr); grid-template-areas: "search" "actions" "navigation"; }
+  .wahy-odoo-panel .wahy-odoo-action-slot > .cp-crumbs { grid-area: auto; }
   /* Stretch every ancestor of the scroller, not only its immediate wrapper. */
   .wahy-odoo-panel .o_control_panel_breadcrumbs { min-inline-size: 0; max-inline-size: 100%; }
   .wahy-odoo-panel .o_control_panel_main_buttons, .wahy-odoo-panel .wahy-odoo-action-slot { flex: 1 1 0; min-inline-size: 0; max-inline-size: 100%; }
@@ -312,7 +314,7 @@
   /* الموبايل (قرار أحمد 4 ديسمبر): شريط التحكم صف واحد مضغوط — مسار + بحث + فلاتر، والندّافة سطر تحته، الارتفاع الكلي ≤ 110px */
   .control-panel { padding: 3px 12px; display: grid; grid-template-columns: minmax(0,1.45fr) minmax(96px,1fr) auto auto; grid-template-areas: "crumbs search pop pop" "actions actions actions actions" "pager pager pager pager"; align-items: center; gap: 2px 6px; }
   .cp-top, .cp-bottom, .cp-controls { display: contents; }
-  .cp-crumbs { grid-area: crumbs; min-width: 0; overflow: hidden; }
+  .control-panel .cp-crumbs { grid-area: crumbs; min-width: 0; overflow: hidden; }
   .cp-crumbs .topbar-title { flex: 0 1 auto; min-width: 0; }
   /* Keep section and page readable; wrap if the available inline space is insufficient. */
   .cp-crumbs .cp-crumb, .cp-crumbs .cp-sep { display: inline; font-size: .72rem; color: var(--muted); }

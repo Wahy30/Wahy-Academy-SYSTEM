@@ -10,6 +10,10 @@ export type SectionKey = 'dashboard' | 'sales' | 'education' | 'accounts' | 'rep
 export type MenuItem = { label: string; page?: Page; args?: PageArgs; children?: MenuItem[] };
 export type Section = { key: SectionKey; label: string; home: Page; items: MenuItem[]; settings?: MenuItem };
 
+// مفتاح React لأي بند منيو — المصدر الوحيد (6 ديسمبر 2026). كان (page + tab) وبس، وبندين
+// بيوصلوا لنفس الصفحة في نفس المجموعة كانوا بياخدوا نفس المفتاح؛ الليبل بيفرّقهم.
+export const menuKey = (item: MenuItem): string => (item.page ?? '') + ':' + (item.args?.tab ?? '') + ':' + item.label;
+
 export const SECTIONS: Section[] = [
   // الداشبورد: مفيش منيوهات (الشجرة المعتمدة)
   { key: 'dashboard', label: 'الداشبورد', home: 'home', items: [] },

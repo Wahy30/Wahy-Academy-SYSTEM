@@ -2,6 +2,8 @@
 // بيانات وهمية بس، D1 محلي، وكل الحراس المالية بتتجرّب على الـDB نفسه مش على الخدمة بس (طلب المالك 6 ديسمبر 4:57 ص).
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+// نص الترحيل نفسه، عشان حارس الانحدار يقارن تعريف الـview الحي بالملف حرف بحرف.
+import VIEW_MIGRATION from '../migrations/0172_staff_payroll_payments.sql?raw';
 import { ulid } from '../src/shared/ulid';
 import { storedRoleOf } from './support/auth-harness';
 import { resetFamilies } from './support/families-harness';
@@ -241,5 +243,118 @@ describe('F5 — سياسة المرتبات الواحدة', () => {
     expect(payrollAllowed('settle', 'owner', (p) => scopeFor('owner', p))).toBe(true);
     expect(payrollAllowed('pay', 'admin', (p) => scopeFor('admin', p))).toBe(true);
     expect(payrollAllowed('read', 'teacher', (p) => scopeFor('teacher', p))).toBe(false);
+  });
+});
+
+// نص 0095 القديم حرفيًا — مرجع للمقارنة: تغييري في 0172 لازم يكون **إضافي بس**.
+const OLD_JOURNAL_ISSUES = `CREATE VIEW test_old_journal_issues AS
+SELECT j.source_type,j.source_id,issue.value AS issue
+FROM ledger_legacy_journal_counts j CROSS JOIN json_each('["duplicate","orphan","unposted_draft","unsupported_source"]') issue
+WHERE CASE issue.value
+ WHEN 'duplicate' THEN j.source_type IN ('invoice','payment','refund','credit_note','payment_reversal','credit_application','ad_spend','expense','expense_payment','payroll_accrual','payroll_payment','gateway_fee','account_transfer','opening_balance') AND j.posted_count>1
+ WHEN 'orphan' THEN j.posted_count>0 AND CASE j.source_type
+  WHEN 'invoice' THEN NOT EXISTS(SELECT 1 FROM invoices i WHERE i.id=j.source_id)
+  WHEN 'payment' THEN NOT EXISTS(SELECT 1 FROM payments p WHERE p.id=j.source_id)
+  WHEN 'refund' THEN NOT EXISTS(SELECT 1 FROM refunds r WHERE r.id=j.source_id)
+  WHEN 'credit_note' THEN NOT EXISTS(SELECT 1 FROM credit_note_history h WHERE h.note_id=j.source_id AND h.status='confirmed')
+  WHEN 'payment_reversal' THEN NOT EXISTS(SELECT 1 FROM payment_reversal_receipts s WHERE s.id=j.source_id)
+  WHEN 'credit_application' THEN NOT EXISTS(SELECT 1 FROM credit_applications a WHERE a.id=j.source_id)
+  WHEN 'ad_spend' THEN NOT EXISTS(SELECT 1 FROM ad_spend_postings p WHERE p.id=j.source_id)
+  WHEN 'expense' THEN NOT EXISTS(SELECT 1 FROM expense_history h WHERE h.expense_id=j.source_id AND h.status='confirmed')
+  WHEN 'expense_payment' THEN NOT EXISTS(SELECT 1 FROM expense_payments p WHERE p.id=j.source_id)
+  WHEN 'payroll_accrual' THEN NOT EXISTS(SELECT 1 FROM payroll_history h WHERE h.payroll_id=j.source_id AND h.status='confirmed')
+  WHEN 'payroll_payment' THEN NOT EXISTS(SELECT 1 FROM payroll_payments p WHERE p.id=j.source_id)
+  WHEN 'gateway_fee' THEN NOT EXISTS(SELECT 1 FROM payments p WHERE p.id=j.source_id AND p.deleted_at IS NULL)
+  ELSE 0 END
+ WHEN 'unposted_draft' THEN j.draft_count>0
+ WHEN 'unsupported_source' THEN CASE
+  WHEN j.posted_count=0 OR j.source_type IN ('invoice','payment','refund','credit_note','payment_reversal','credit_application','ad_spend','expense','expense_payment','payroll_accrual','payroll_payment','gateway_fee','account_transfer','opening_balance') THEN 0
+  WHEN j.source_type='journal_reversal' AND j.posted_count=1 THEN CASE
+   WHEN EXISTS(SELECT 1 FROM journal_entries r JOIN expense_history v ON v.journal_id=r.id AND v.status='voided' JOIN expense_history h ON h.expense_id=v.expense_id AND h.status='confirmed' AND h.journal_id=r.reversal_of WHERE r.source_type=j.source_type AND r.source_id=j.source_id AND r.status='posted' AND r.posting_kind='reverse' AND NOT EXISTS(SELECT 1 FROM expense_payments p WHERE p.expense_id=v.expense_id)) THEN 0
+   WHEN EXISTS(SELECT 1 FROM journal_entries r JOIN payroll_history v ON v.journal_id=r.id AND v.status='voided' JOIN payroll_history h ON h.payroll_id=v.payroll_id AND h.status='confirmed' AND h.journal_id=r.reversal_of WHERE r.source_type=j.source_type AND r.source_id=j.source_id AND r.status='posted' AND r.posting_kind='reverse' AND NOT EXISTS(SELECT 1 FROM payroll_payments p WHERE p.payroll_id=v.payroll_id)) THEN 0
+   WHEN EXISTS(SELECT 1 FROM journal_entries r JOIN journal_entries original ON original.id=r.reversal_of JOIN invoices i ON i.id=original.source_id JOIN invoice_draft_history h ON h.invoice_id=i.id AND h.status='confirmed' JOIN invoice_draft_state t ON t.draft_id=h.draft_id WHERE r.source_type=j.source_type AND r.source_id=j.source_id AND r.status='posted' AND original.source_type='invoice' AND original.posting_kind='issue' AND original.status='posted' AND i.status='void' AND i.deleted_at IS NULL AND t.status IN ('voided','returned') AND NOT EXISTS(SELECT 1 FROM payment_allocations a WHERE a.invoice_id=i.id AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=a.payment_id))) THEN 0 ELSE 1 END
+  ELSE 1 END
+ ELSE 0 END`;
+
+/** قيد مسودة حقيقي بنوع مصدر موجود + سطرين متوازنين على حسابين أصول، وبيترحّل بـUPDATE (زي الخدمة بالحرف). */
+async function postedJournal(sourceType: string, sourceId: string, day = '2026-08-10') {
+  const accounts = (await env.DB.prepare("SELECT id FROM ledger_accounts WHERE account_type='asset' AND active=1 ORDER BY code LIMIT 2").all<{ id: string }>()).results;
+  const id = ulid();
+  await run('INSERT INTO journal_entries(id,source_type,source_id,posting_kind,posting_date,currency,reversal_of,status,posted_at,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,?5,?6,NULL,?7,NULL,?8,?9,?8)', id, sourceType, sourceId, 'confirm', day, 'USD', 'draft', at, 'user:u_owner');
+  await run("INSERT INTO journal_lines(id,entry_id,account_id,category_version_id,currency,debit,credit,reverses_line_id,created_at,created_by) VALUES(?1,?2,?3,NULL,'USD',100,0,NULL,?4,'user:u_owner')", ulid(), id, accounts[0]!.id, at);
+  await run("INSERT INTO journal_lines(id,entry_id,account_id,category_version_id,currency,debit,credit,reverses_line_id,created_at,created_by) VALUES(?1,?2,?3,NULL,'USD',0,100,NULL,?4,'user:u_owner')", ulid(), id, accounts[1]!.id, at);
+  await run("UPDATE journal_entries SET status='posted',posted_at=?1,updated_at=?1 WHERE id=?2", at, id);
+  return id;
+}
+
+describe('0172 — تغيير الـview إضافي بحت، والمصادر الجديدة مقفولة بتمنع الترحيل', () => {
+  it('كل صف موجود بيتصنّف زي ما كان بالحرف (مقارنة القديم بالجديد على قاعدة فيها مصادر موجودة)', async () => {
+    await setSource('payment', true);
+    await setSource('expense', true);
+    // (1) استحقاق مرتب مدرس حقيقي مرحّل
+    const t = ulid();
+    await run("INSERT INTO teachers(id,name,gender,max_weekly_minutes,created_at,updated_at) VALUES(?1,'Fictional view teacher','male',600,?2,?2)", t, at);
+    const created = await ok<{ payroll_id: string }>(http('POST', '/billing/payroll', { role: 'admin', body: { payroll: { teacher_id: t, category_code: 'teacher_pay', period_start: '2026-08-01', period_end: '2026-08-31', amount: 500, currency: 'USD' }, idempotency_key: uuid() } }));
+    await ok(http('POST', '/billing/payroll/' + created.payroll_id + '/confirm', { role: 'owner', body: { payroll_id: created.payroll_id, expected_version: 1, deferral_reason: null } }));
+    // (2) مسودة قيد على مصدر موجود (payment) — بند unposted_draft.
+    //     'expense' مرفوض هنا من billing_expense_journal_source (0042) لأنه بيشترط expense_history مسودة حقيقية؛
+    //     'payment' مفيش عليه بوابة مصدر، فالسطر بيدخل من غير ما نلفّ حارس.
+    await run("INSERT INTO journal_entries(id,source_type,source_id,posting_kind,posting_date,currency,reversal_of,status,posted_at,created_at,created_by,updated_at) VALUES(?1,'payment',?2,'confirm','2026-08-11','USD',NULL,'draft',NULL,?3,'user:u_owner',?3)", ulid(), ulid(), at);
+    // (3) قيد payment مرحّل على دفعة مش موجودة — بند orphan
+    await postedJournal('payment', ulid());
+    await env.DB.prepare(OLD_JOURNAL_ISSUES).run();
+    try {
+      const before = (await env.DB.prepare('SELECT issue,COUNT(*) AS n FROM test_old_journal_issues GROUP BY issue').all<{ issue: string; n: number }>()).results;
+      const classes = Object.fromEntries(before.map((r) => [r.issue, r.n]));
+      // الفيكستشر بيغطي أكتر من بند، مش صفر صفوف
+      expect(classes.orphan ?? 0).toBeGreaterThan(0);
+      expect(classes.unposted_draft ?? 0).toBeGreaterThan(0);
+      const newOnly = await env.DB.prepare("SELECT source_type,source_id,issue FROM ledger_legacy_journal_issues WHERE source_type NOT IN ('staff_payroll_accrual','staff_payroll_payment') EXCEPT SELECT source_type,source_id,issue FROM test_old_journal_issues").all();
+      const oldOnly = await env.DB.prepare("SELECT source_type,source_id,issue FROM test_old_journal_issues EXCEPT SELECT source_type,source_id,issue FROM ledger_legacy_journal_issues WHERE source_type NOT IN ('staff_payroll_accrual','staff_payroll_payment')").all();
+      expect({ newOnly: newOnly.results, oldOnly: oldOnly.results }).toEqual({ newOnly: [], oldOnly: [] });
+      // ونفس الصفوف بالحرف ظاهرة في الـunion اللي إقفال الشهر بيقراه
+      const union = await env.DB.prepare("SELECT source_type,source_id,issue FROM ledger_legacy_issues WHERE source_type IN ('payroll_accrual','expense','payment') EXCEPT SELECT source_type,source_id,issue FROM test_old_journal_issues").all();
+      expect(union.results).toEqual([]);
+    } finally { await run('DROP VIEW IF EXISTS test_old_journal_issues'); }
+  });
+  it('حارس الانحدار: تعريف الـview في القاعدة مطابق حرفيًا لملف الترحيل 0172', async () => {
+    const norm = (x: string) => x.replace(/\s+/g, ' ').trim().replace(/;$/, '');
+    const live = (await env.DB.prepare("SELECT sql FROM sqlite_master WHERE type='view' AND name='ledger_legacy_journal_issues'").first<{ sql: string }>())!.sql;
+    const file = VIEW_MIGRATION.slice(VIEW_MIGRATION.indexOf('CREATE VIEW ledger_legacy_journal_issues'));
+    expect(norm(live)).toBe(norm(file));
+  });
+  it('حارس الانحدار: allowlist الحي بيغطي كل نوع مصدر مسجّل + فرع إلغاء الاسترداد موجود', async () => {
+    const live = (await env.DB.prepare("SELECT sql FROM sqlite_master WHERE type='view' AND name='ledger_legacy_journal_issues'").first<{ sql: string }>())!.sql.replace(/\s+/g, ' ');
+    // (أ) كل نوع مصدر مسجّل لازم يكون في قائمة unsupported_source؛ نسخة قديمة من الـview (زي 0095) بتسقط
+    //     fx_conversion/owner_drawing/owner_contribution وبتفشل هنا فورًا.
+    const list = live.match(/WHEN j\.posted_count=0 OR j\.source_type IN \(([^)]*)\)/)![1]!;
+    const allowed = new Set(list.split(',').map((x) => x.replace(/'/g, '').trim()));
+    const registered = (await env.DB.prepare('SELECT code FROM financial_source_types').all<{ code: string }>()).results.map((r) => r.code);
+    expect(registered.filter((c) => c !== 'journal_reversal' && !allowed.has(c))).toEqual([]);
+    // (ب) فرع 0138 (إلغاء استرداد مكتمل) لازم يفضل موجود — نسخة من 0104 أو أقدم بتسقطه.
+    expect(live).toContain('refund_cancellation_receipts');
+  });
+  it('مصدر staff_payroll_accrual مقفول = مفيش قيد خالص، والحالة تفضل مسودة', async () => {
+    await setSource('staff_payroll_accrual', false);
+    const id = await staffDraft();
+    const r = await confirmStaff(id);
+    expect(r.status).toBe(409);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM journal_entries WHERE source_type='staff_payroll_accrual'").first<{ n: number }>())!.n).toBe(0);
+    expect((await env.DB.prepare('SELECT status FROM staff_payroll_state WHERE payroll_id=?1').bind(id).first<{ status: string }>())!.status).toBe('draft');
+    await setSource('staff_payroll_accrual', true);
+    expect((await confirmStaff(id)).status).toBe(200);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM journal_entries WHERE source_type='staff_payroll_accrual'").first<{ n: number }>())!.n).toBe(1);
+  });
+  it('رفض عكس الاعتماد للأدمن رفض نظيف 403 برسالة عربية', async () => {
+    const t = ulid();
+    await run("INSERT INTO teachers(id,name,gender,max_weekly_minutes,created_at,updated_at) VALUES(?1,'Fictional 403 teacher','male',600,?2,?2)", t, at);
+    const created = await ok<{ payroll_id: string }>(http('POST', '/billing/payroll', { role: 'admin', body: { payroll: { teacher_id: t, category_code: 'teacher_pay', period_start: '2026-09-01', period_end: '2026-09-30', amount: 700, currency: 'USD' }, idempotency_key: uuid() } }));
+    await ok(http('POST', '/billing/payroll/' + created.payroll_id + '/confirm', { role: 'owner', body: { payroll_id: created.payroll_id, expected_version: 1, deferral_reason: null } }));
+    const r = await http('POST', '/billing/payroll/' + created.payroll_id + '/void', { role: 'admin', body: { expected_version: 2, reason_code: 'correction' } });
+    expect(r.status).toBe(403);
+    const j = await r.json<{ error: { code: string; message: string } }>();
+    expect(j.error.code).toBe('forbidden');
+    expect(j.error.message).toMatch(/[\u0600-\u06FF]/);
+    expect((await env.DB.prepare('SELECT status FROM payroll_state WHERE payroll_id=?1').bind(created.payroll_id).first<{ status: string }>())!.status).toBe('confirmed');
   });
 });

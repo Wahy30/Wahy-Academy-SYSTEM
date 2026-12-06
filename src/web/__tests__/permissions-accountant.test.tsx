@@ -4,14 +4,25 @@
 import { describe, expect, it } from 'vitest';
 import { canOpenPage, permissionScope } from '../access';
 import { ROLE_GRANTS } from '../../contracts/permissions';
+import { payrollAllowed } from '../../contracts/payroll-access';
 import type { Me, Role } from '../api';
 
 const me = (role: Role): Me => ({ user: { id: 'fictional-' + role, name: 'تجريبي', username: 'fake', role, totp_enabled: true, mfa_required: false }, permissions: Object.keys(ROLE_GRANTS[role]) });
 
-describe('شاشات المرتبات الإدارية: المحاسب مش من حقّه', () => {
-  it('العاملين واستحقاقات المدرسين مخفيين عن المحاسب (السيرفر بيرفضه بـ403)', () => {
-    expect(canOpenPage(me('accountant'), 'staff')).toBe(false);
-    expect(canOpenPage(me('accountant'), 'payrollRead')).toBe(false);
+// قرار المالك 6 ديسمبر (Phase F): المحاسب بقى له قراءة المرتبات الإدارية — الشاشة تفتح،
+// وكل زرار كتابة/اعتماد/عكس يظهر معطّل بسبب مكتوب باسم المالك. الاختبار القديم (QA 5 ديسمبر)
+// كان بيثبت العكس، فاتحدّث للعقد الجديد بدل ما يتشال.
+describe('شاشات المرتبات الإدارية: المحاسب يقرأ فقط', () => {
+  it('العاملين واستحقاقات المدرسين بيفتحوا للمحاسب للقراءة', () => {
+    expect(canOpenPage(me('accountant'), 'staff')).toBe(true);
+    expect(canOpenPage(me('accountant'), 'payrollRead')).toBe(true);
+  });
+  it('المحاسب داخل وضع القراءة بس: مش إنشاء ولا اعتماد/عكس ولا صرف', () => {
+    const scope = (role: Role) => (p: Parameters<typeof permissionScope>[1]) => permissionScope(me(role), p);
+    expect(payrollAllowed('read', 'accountant', scope('accountant'))).toBe(true);
+    for (const mode of ['manage', 'settle', 'pay'] as const) {
+      expect(payrollAllowed(mode, 'accountant', scope('accountant')), mode).toBe(false);
+    }
   });
   it('المالك والأدمن بيفتحوهم', () => {
     for (const role of ['owner', 'admin'] as const) {

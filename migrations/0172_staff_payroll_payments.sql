@@ -35,6 +35,11 @@ INSERT INTO financial_source_types(id,code,active,created_at,created_by,updated_
 -- نفس نمط 0035/0037/0038/0040/0095: مصدر جديد = إعادة تعريف view مطابقة القيود، وإلا كل قيد مرتب عامل
 -- يظهر `unsupported_source` في `ledger_legacy_issues` ويقفل إقفال الشهر. القيود العكسية لمرتب عامل مسموحة
 -- بنفس شرط مرتب المدرس: مسجّل معكوس، والاعتماد الأصلي مرحّل، ومفيش أي دفعة على السجل.
+-- Phase F: two new ledger source types (staff payroll accrual and payment) are seeded active=0, so they must be
+-- recognized by the legacy issue view the moment they are enabled: added to the duplicate allowlist, the orphan
+-- map and the unsupported_source allowlist, and a staff payroll void (reversal of a posted staff accrual with no
+-- payment on that payroll) is recognized like the teacher payroll void. Built on 0138 (the latest definition), so
+-- 0104 fx_conversion/owner_drawing/owner_contribution and the 0138 refund-cancellation branch are preserved.
 DROP VIEW ledger_legacy_journal_issues;
 CREATE VIEW ledger_legacy_journal_issues AS
 SELECT j.source_type,j.source_id,issue.value AS issue
@@ -59,11 +64,12 @@ WHERE CASE issue.value
   ELSE 0 END
  WHEN 'unposted_draft' THEN j.draft_count>0
  WHEN 'unsupported_source' THEN CASE
-  WHEN j.posted_count=0 OR j.source_type IN ('invoice','payment','refund','credit_note','payment_reversal','credit_application','ad_spend','expense','expense_payment','payroll_accrual','payroll_payment','gateway_fee','account_transfer','opening_balance','staff_payroll_accrual','staff_payroll_payment') THEN 0
+  WHEN j.posted_count=0 OR j.source_type IN ('invoice','payment','refund','credit_note','payment_reversal','credit_application','ad_spend','expense','expense_payment','payroll_accrual','payroll_payment','gateway_fee','account_transfer','opening_balance','fx_conversion','owner_drawing','owner_contribution','staff_payroll_accrual','staff_payroll_payment') THEN 0
   WHEN j.source_type='journal_reversal' AND j.posted_count=1 THEN CASE
    WHEN EXISTS(SELECT 1 FROM journal_entries r JOIN expense_history v ON v.journal_id=r.id AND v.status='voided' JOIN expense_history h ON h.expense_id=v.expense_id AND h.status='confirmed' AND h.journal_id=r.reversal_of WHERE r.source_type=j.source_type AND r.source_id=j.source_id AND r.status='posted' AND r.posting_kind='reverse' AND NOT EXISTS(SELECT 1 FROM expense_payments p WHERE p.expense_id=v.expense_id)) THEN 0
    WHEN EXISTS(SELECT 1 FROM journal_entries r JOIN payroll_history v ON v.journal_id=r.id AND v.status='voided' JOIN payroll_history h ON h.payroll_id=v.payroll_id AND h.status='confirmed' AND h.journal_id=r.reversal_of WHERE r.source_type=j.source_type AND r.source_id=j.source_id AND r.status='posted' AND r.posting_kind='reverse' AND NOT EXISTS(SELECT 1 FROM payroll_payments p WHERE p.payroll_id=v.payroll_id)) THEN 0
    WHEN EXISTS(SELECT 1 FROM journal_entries r JOIN staff_payroll_history v ON v.journal_id=r.id AND v.status='voided' JOIN staff_payroll_history h ON h.payroll_id=v.payroll_id AND h.status='confirmed' AND h.journal_id=r.reversal_of WHERE r.source_type=j.source_type AND r.source_id=j.source_id AND r.status='posted' AND r.posting_kind='reverse' AND NOT EXISTS(SELECT 1 FROM staff_payroll_payments p WHERE p.payroll_id=v.payroll_id)) THEN 0
-   WHEN EXISTS(SELECT 1 FROM journal_entries r JOIN journal_entries original ON original.id=r.reversal_of JOIN invoices i ON i.id=original.source_id JOIN invoice_draft_history h ON h.invoice_id=i.id AND h.status='confirmed' JOIN invoice_draft_state t ON t.draft_id=h.draft_id WHERE r.source_type=j.source_type AND r.source_id=j.source_id AND r.status='posted' AND original.source_type='invoice' AND original.posting_kind='issue' AND original.status='posted' AND i.status='void' AND i.deleted_at IS NULL AND t.status IN ('voided','returned') AND NOT EXISTS(SELECT 1 FROM payment_allocations a WHERE a.invoice_id=i.id AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=a.payment_id))) THEN 0 ELSE 1 END
+   WHEN EXISTS(SELECT 1 FROM journal_entries r JOIN journal_entries original ON original.id=r.reversal_of JOIN invoices i ON i.id=original.source_id JOIN invoice_draft_history h ON h.invoice_id=i.id AND h.status='confirmed' JOIN invoice_draft_state t ON t.draft_id=h.draft_id WHERE r.source_type=j.source_type AND r.source_id=j.source_id AND r.status='posted' AND original.source_type='invoice' AND original.posting_kind='issue' AND original.status='posted' AND i.status='void' AND i.deleted_at IS NULL AND t.status IN ('voided','returned') AND NOT EXISTS(SELECT 1 FROM payment_allocations a WHERE a.invoice_id=i.id AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=a.payment_id))) THEN 0
+   WHEN EXISTS(SELECT 1 FROM journal_entries r JOIN journal_entries original ON original.id=r.reversal_of JOIN refunds rf ON rf.id=original.source_id JOIN refund_cancellation_receipts x ON x.refund_id=rf.id AND x.journal_id=r.id WHERE r.source_type=j.source_type AND r.source_id=j.source_id AND r.status='posted' AND r.posting_kind='reverse' AND original.source_type='refund' AND original.status='posted') THEN 0 ELSE 1 END
   ELSE 1 END
  ELSE 0 END;

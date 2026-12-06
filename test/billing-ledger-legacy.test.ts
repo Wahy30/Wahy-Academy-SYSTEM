@@ -795,7 +795,7 @@ describe('month-close treasury allowlist regression (0104 covers Codex PR #24 re
     await changePeriodLock(ctx(owner),{period:'2026-01',action:'reopen',expected_version:closed.version,expected_locked:true,reason:'regression test cleanup'});
   });
   it('lint: every registered financial_source_types code is in the unsupported_source allowlist',async()=>{
-    const allowed=new Set(['invoice','payment','refund','credit_note','payment_reversal','credit_application','ad_spend','expense','expense_payment','payroll_accrual','payroll_payment','gateway_fee','account_transfer','opening_balance','fx_conversion','owner_drawing','owner_contribution','journal_reversal']);
+    const allowed=new Set(['invoice','payment','refund','credit_note','payment_reversal','credit_application','ad_spend','expense','expense_payment','payroll_accrual','payroll_payment','gateway_fee','account_transfer','opening_balance','fx_conversion','owner_drawing','owner_contribution','journal_reversal','staff_payroll_accrual','staff_payroll_payment']);
     const registered=(await env.DB.prepare('SELECT code FROM financial_source_types').all<{code:string}>()).results.map(r=>r.code);
     expect(registered.filter(c=>!allowed.has(c))).toEqual([]);
   });

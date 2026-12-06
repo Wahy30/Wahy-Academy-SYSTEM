@@ -47,7 +47,8 @@ export const GATES = {
   X: { route: ['export.full'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
 } as const satisfies Record<string, Gate>;
 export type GateName = keyof typeof GATES;
-const denied = (): never => { throw new ApiError('forbidden', 'ledger administration required'); };
+// سبب مكتوب (not_permitted) عشان رسالة الـ403 تكون عربية من reason-text مش تفصيل إنجليزي — عقد خطأ الـAPI الموحّد.
+const denied = (): never => { throw new ApiError('forbidden', 'ledger administration required', 'not_permitted'); };
 export const notFound = (message: string, reason?: ApiErrorReason): never => { throw new ApiError('not_found', message, reason); };
 
 function routeAuth(c: C): Authorization {

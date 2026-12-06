@@ -5,7 +5,7 @@ import { Icon } from './icons';
 import { controlPanelLabels as text } from './labels';
 import { mountControlPanel, type OdooSlots } from './odoo-control-panel/mount';
 import { PanelPageRange, PanelSearchField, panelViewChoices } from './control-panel/PanelParts';
-import type { PanelConfig } from './shell/ControlPanel';
+import type { PanelConfig } from './control-panel/types';
 
 export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
   cfg: PanelConfig; breadcrumbs: ReactNode; innerRef?: Ref<HTMLElement>;

@@ -7,36 +7,14 @@ import { pageLabel } from '../Navigation';
 import { DisabledReason, reasonAttrs } from '../disabled-reason';
 import { sectionForRoute } from './sections';
 import { PanelPageRange, PanelSearchField, panelViewChoices } from '../control-panel/PanelParts';
+import type { Crumb, PanelConfig, ViewMode } from '../control-panel/types';
 import { Icon } from '../icons';
 import { controlPanelLabels as text } from '../labels';
 const OdooControlPanel = lazy(() => import('../ControlPanel'));
 
 // «شريط التحكم» — مكوّن واحد في الكور: المسار + صف الأزرار + البحث + فلاتر/تجميع حسب/المفضلة + الندّافة.
 // كل قسم بيعلن محتواه فقط؛ مفيش قسم بيكتب نسخة من الشريط عنده.
-export type Crumb = { label: string; page?: Page; args?: PageArgs };
-export type PagerInfo = { from: number; to: number; total?: number; /** شرح الفرق بين عدد الصفوف والإجمالي (مثال: مسودات فوق القائمة) */ note?: string; canPrev: boolean; canNext: boolean; onPrev: () => void; onNext: () => void; prevReason?: string | null; nextReason?: string | null };
-/** طرق العرض الثلاثة زي أودو 19 (بند 3 عند أحمد): قائمة (جدول) / كانبان (كروت) / نموذج (سجل مفتوح). */
-export type ViewMode = 'list' | 'kanban' | 'form';
-/** شريحة فلتر نشط: بتظهر في الشريط باسم الفلتر وقيمته، و× بيشيل الفلتر ده بس (مش كل الفلاتر). */
-export type Facet = { id: string; label: string; value?: string; onRemove: () => void };
-/** تصدير CSV: بيصدّر الصفوف الظاهرة بعد الفلاتر، ومفيش تصدير من غير سبب واضح لو مش متاح. */
-export type ExportInfo = { label?: string; onExport: () => void; reason?: string | null };
-export type PanelConfig = {
-  variant?: 'odoo';
-  onFocusResults?: () => void;
-  record?: Crumb;
-  /** مسار مخصص (شاشات أعمق من «صفحة + سجل»)، بيحل محل المسار الافتراضي كله. */
-  crumbs?: Crumb[];
-  actions?: ReactNode;
-  search?: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; numeric?: boolean };
-  filters?: ReactNode;
-  grouping?: { value: string; options: { value: string; label: string }[]; onChange: (v: string) => void };
-  facets?: Facet[];
-  export?: ExportInfo;
-  pager?: PagerInfo;
-  /** المبدّل بيعرض بس الطرق اللي الشاشة بتعلنها؛ غير كده بيظهر معطّل بسبب مكتوب (قاعدة أسباب التعطيل عند أحمد). */
-  view?: { mode: ViewMode; available?: ViewMode[]; onChange: (m: ViewMode) => void };
-};
+export type { Crumb, PagerInfo, ViewMode, Facet, ExportInfo, PanelConfig } from '../control-panel/types';
 
 /**
  * شريط شاشة السجل (الفاتورة المفتوحة / بطاقة الأسرة): المسار بياخد اسم السجل الحقيقي، والمبدّل بيبدأ على

@@ -1,7 +1,7 @@
 import { NumRange } from '../components';
 import { controlPanelLabels as text } from '../labels';
 import { SearchInput } from '../search';
-import type { PanelConfig, PagerInfo, ViewMode } from '../shell/ControlPanel';
+import type { PanelConfig, PagerInfo, ViewMode } from './types';
 
 /** One behavior contract for the existing React and Odoo layout adapters. */
 const VIEW_ORDER: readonly ViewMode[] = ['list', 'kanban', 'form'];

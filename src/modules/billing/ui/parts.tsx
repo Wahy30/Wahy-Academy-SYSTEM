@@ -1,4 +1,4 @@
-import { cloneElement, useState, type ReactElement, type ReactNode } from 'react';
+import { cloneElement, type ReactElement, type ReactNode } from 'react';
 import { DataTable, EmptyState, ErrorState, LoadingState, StatusBadge } from '../../../web/components';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import type { Resource } from '../../../web/useResource';
@@ -55,30 +55,5 @@ export function ReturnedVoidNote({ row }: { row: { status: string; was_returned?
   return <span className="billing-note"> · اترجعت لمسودة{row.replacement_reference ? <> ، بديلتها رقم <bdi dir="ltr">{row.replacement_reference}</bdi></> : null}</span>;
 }
 
-/** تاريخ بالمصري: العرض dd/mm/yyyy واللي بيتخزن ISO. حقل التاريخ الأصلي كان بيعرض mm/dd/yyyy حسب لغة المتصفح (QA 4 Dec 2026).
- *  مشترك بين كل شاشات الحسابات — نسخة واحدة بس (Phase G: شاشة الصرف الإعلاني بقت تستخدمه). */
-export const dmy = (isoDate: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate); return m ? `${m[3]}/${m[2]}/${m[1]}` : isoDate; };
-/** تاريخ موجود فعلًا في التقويم: 31/02 مش تاريخ، ولازم مايتكتبش في الدفاتر (QA 5 ديسمبر). */
-export const realDate = (iso: string) => {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  if (!m) return false;
-  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  const probe = new Date(Date.UTC(y, mo - 1, d));
-  return probe.getUTCFullYear() === y && probe.getUTCMonth() === mo - 1 && probe.getUTCDate() === d;
-};
-export const toIso = (text: string) => {
-  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(text.trim());
-  if (!m) return '';
-  const iso = `${m[3]}-${m[2]}-${m[1]}`;
-  return realDate(iso) ? iso : '';
-};
-export function DateField({ label, value, onChange }: { label: string; value: string; onChange: (isoDate: string) => void }) {
-  const [text, setText] = useState(dmy(value));
-  const typed = text.trim().length > 0, bad = typed && !toIso(text);
-  return <label>{label}<input dir="ltr" inputMode="numeric" placeholder="dd/mm/yyyy" pattern="\d{2}/\d{2}/\d{4}" aria-label={label} value={text}
-    onChange={(e) => { const v = e.target.value; setText(v); onChange(toIso(v)); }}
-    onBlur={() => { if (!toIso(text)) setText(dmy(value)); }} />
-    {/* QA 5 ديسمبر: الصيغة مش مفهومة أو اليوم مش موجود — الرسالة مقروءة لقارئ الشاشة كمان */}
-    <span className="hint" role={bad ? 'alert' : undefined} aria-live="polite">{bad ? 'التاريخ ده مش موجود في التقويم. اكتب تاريخ حقيقي يوم/شهر/سنة زي 05/12/2026.' : 'يوم/شهر/سنة — مثال 05/12/2026'}</span>
-  </label>;
-}
+// Compatibility exports: the date widget and parser now live in the global UI layer.
+export { DateField, dmy, realDate, toIso } from '../../../web/components';

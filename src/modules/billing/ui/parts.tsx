@@ -1,6 +1,7 @@
 import { cloneElement, type ReactElement, type ReactNode } from 'react';
 import { DataTable, EmptyState, StatusBadge } from '../../../web/components';
 import { moneyText } from './money';
+import { ListView } from '../../../web/list/ListView';
 /** رِلي المنسق 7:36 م: فاتورة مرحّلة مرجعها null = خطأ داتا يتسجّل في السيرفر، ومكان الرقم شرطة طويلة منفردة (مش رقم مخترع). الاستثناء الوحيد المسموح به لقاعدة م216. */
 export const noInvoiceReference = '\u2014';
 export const statusLabels:Record<string,string>={open:'غير مسددة',partial:'مسددة جزئيًا',paid:'مسددة',void:'ملغاة',draft:'مسودة',pending:'قيد المراجعة',confirmed:'مؤكدة',rejected:'مرفوضة'};
@@ -37,7 +38,11 @@ export function UnavailableInline(){return <span className="billing-unavailable-
 export { BillingCursorPager as Pager } from '../../../web/control-panel/CursorPager';
 // رقم الفاتورة المقروء بدل المعرّف الداخلي؛ ولو مش موجود «غير متاح» (أحمد 1:11 ص).
 export function AllocationList({items,currency,label='تخصيصات الدفعة'}:{items:readonly {invoice_id:string;invoice_reference?:string|null;amount:number;status?:string}[];currency:string;label?:string}){
-  return items.length?<Table label={label}><thead><tr><th scope="col">الفاتورة</th><th scope="col">المبلغ المخصص</th><th scope="col">الحالة بعد التسجيل</th></tr></thead><tbody>{items.map(a=><tr key={a.invoice_id}><td>{a.invoice_reference?<bdi className="billing-id" dir="ltr">{a.invoice_reference}</bdi>:<UnavailableInline/>}</td><td><Money amount={a.amount} currency={currency}/></td><td>{a.status?<SettlementBadge status={a.status}/>:null}</td></tr>)}</tbody></Table>:<EmptyState message="مفيش تخصيصات معروضة."/>;
+  return items.length?<ListView label={label} rows={items} rowKey={a=>a.invoice_id} tableLayout="plain" tableAdapter={Table} columns={[
+    {key:'invoice',label:'الفاتورة',headerScope:'col',render:a=>a.invoice_reference?<bdi className="billing-id" dir="ltr">{a.invoice_reference}</bdi>:<UnavailableInline/>},
+    {key:'amount',label:'المبلغ المخصص',headerScope:'col',render:a=><Money amount={a.amount} currency={currency}/>},
+    {key:'status',label:'الحالة بعد التسجيل',headerScope:'col',render:a=>a.status?<SettlementBadge status={a.status}/>:null}
+  ]}/>:<EmptyState message="مفيش تخصيصات معروضة."/>;
 }
 /** QA: الأصلية الملغاة اللي اترجعت لمسودة لازم تبان في فلتر «ملغاة» بعلامة وبديلتها، مش تختفي. */
 export function ReturnedVoidNote({ row }: { row: { status: string; was_returned?: boolean | null; replacement_reference?: string | null } }) {

@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { Result, Table } from './parts';
+import { ListView } from '../../../web/list/ListView';
 import { canChangePeriodLock, canReadLedgerReports } from './ledger-reports-client';
 
 /** أسماء الحسابات عربي (دفعة التعريب، بند ٢). الحساب المعروف بيتعرض باسمه العربي؛ وغير المعروف باسمه المخزّن، وممنوع الكود النصي. */
@@ -40,10 +41,13 @@ export function LedgerAccounts({ me }: { me: Me }) {
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <section className="billing-panel" aria-label="الحسابات">
       <div className="billing-search"><SearchInput label="بحث بالرقم أو الاسم" value={q} onChange={setQ} placeholder="1040 أو مدينو الرسوم" /></div>
-      <Result resource={resource} reload={reload}>{(r) => { const needle = browserSearchKey(q); const rows = needle === '' ? r.accounts : r.accounts.filter((a) => browserSearchKey((a.number ?? '') + ' ' + (a.label ?? '')).includes(needle)); return <Table label="شجرة الحسابات">
-        <thead><tr><th scope="col">الرقم</th><th scope="col">الاسم</th><th scope="col">النوع</th><th scope="col">الحالة</th><th scope="col" /></tr></thead>
-        <tbody>{rows.map((a) => <tr key={a.account_id}><td dir="ltr">{a.number ?? 'مش متاح'}</td><td>{a.label && a.label.trim() ? a.label : 'مش متاح'}</td><td>{TYPES[a.account_type] ?? 'نوع آخر'}{a.is_cash_type ? ' (حساب نقدي)' : ''}</td><td>{a.active ? 'نشط' : 'مش نشط'}</td><td>{owner ? <button type="button" className="billing-secondary" disabled={busy} onClick={() => void toggle(a)}>{a.active ? 'إيقاف' : 'تشغيل'}</button> : null}</td></tr>)}</tbody>
-      </Table>; }}</Result>
+      <Result resource={resource} reload={reload}>{(r) => { const needle = browserSearchKey(q); const rows = needle === '' ? r.accounts : r.accounts.filter((a) => browserSearchKey((a.number ?? '') + ' ' + (a.label ?? '')).includes(needle)); return <ListView label="شجرة الحسابات" rows={rows} rowKey={a=>a.account_id} tableLayout="plain" tableAdapter={Table} showEmptyTable columns={[
+        {key:'number',label:'الرقم',headerScope:'col',dir:'ltr',render:a=>a.number ?? 'مش متاح'},
+        {key:'name',label:'الاسم',headerScope:'col',render:a=>a.label && a.label.trim() ? a.label : 'مش متاح'},
+        {key:'type',label:'النوع',headerScope:'col',render:a=><>{TYPES[a.account_type] ?? 'نوع آخر'}{a.is_cash_type ? ' (حساب نقدي)' : ''}</>},
+        {key:'status',label:'الحالة',headerScope:'col',render:a=>a.active ? 'نشط' : 'مش نشط'},
+        {key:'action',label:'',headerScope:'col',render:a=>owner ? <button type="button" className="billing-secondary" disabled={busy} onClick={() => void toggle(a)}>{a.active ? 'إيقاف' : 'تشغيل'}</button> : null}
+      ]}/>; }}</Result>
     </section>
     {!owner && <p className="hint" role="note">إضافة حساب أو إيقافه للمالك بس.</p>}
     {owner && <section className="billing-panel" aria-label="إضافة حساب">

@@ -9,7 +9,7 @@ export type ListColumn<T> = { key: string; label: string; render: (row: T) => Re
 export type KanbanCard = { title: string; date?: string; amount?: string; badge?: ReactNode; sub?: string; actions?: ReactNode };
 export type ListViewProps<T> = {
   label: string;
-  rows: T[];
+  rows: readonly T[];
   rowKey: (row: T) => string;
   columns: ListColumn<T>[];
   onOpen?: (row: T) => void;
@@ -25,6 +25,8 @@ export type ListViewProps<T> = {
   /** تجميع حقيقي: بيرجّع اسم المجموعة لكل صف، والمكوّن بيرسم رأس مجموعة قبل صفوفها. */
   groupBy?: (row: T) => string | null;
   empty?: ReactNode;
+  /** Opt in only when a legacy list must retain its header and empty tbody. */
+  showEmptyTable?: boolean;
   /** عمود «#» بأرقام الصفوف (طلب أحمد 5 ديسمبر) — بيتثبت مع الهيدر وقت السكرول الأفقي. */
   numbered?: boolean;
   /** رقم أول صف في الصفحة (offset) عشان الترقيم يكمّل عبر الصفحات. */
@@ -59,7 +61,7 @@ function openOnKey(event: KeyboardEvent<HTMLElement>, open: () => void) {
   event.preventDefault(); open();
 }
 
-export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, selectable, selected = [], onSelect, sort, onSort, view = 'list', kanban, groupBy, empty, numbered, rowOffset = 0, tableLayout = 'compact', tableRowClassName, tableAdapter: TableAdapter = DataTable }: ListViewProps<T>) {
+export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, selectable, selected = [], onSelect, sort, onSort, view = 'list', kanban, groupBy, empty, showEmptyTable = false, numbered, rowOffset = 0, tableLayout = 'compact', tableRowClassName, tableAdapter: TableAdapter = DataTable }: ListViewProps<T>) {
   const toggle = (id: string) => onSelect?.(selected.includes(id) ? selected.filter(x => x !== id) : [...selected, id]);
   const selectedSet = new Set(selected), pageIds = rows.map(rowKey), pageIdSet = new Set(pageIds);
   const allSelected = rows.length > 0 && pageIds.every(id => selectedSet.has(id));
@@ -67,7 +69,7 @@ export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, 
   const selectPage = () => onSelect?.(allSelected ? selected.filter(id => !pageIdSet.has(id)) : [...new Set([...selected, ...pageIds])]);
   const responsive = tableLayout === 'responsive';
   const nextSort = (key: string): SortState => ({ key, dir: sort?.key === key && sort.dir === 'asc' ? 'desc' : 'asc' });
-  if (!rows.length) return <div className="list-view" data-view={view}>{empty ?? <p className="list-empty">مفيش بيانات.</p>}</div>;
+  if (!rows.length && !(showEmptyTable && view === 'list')) return <div className="list-view" data-view={view}>{empty ?? <p className="list-empty">مفيش بيانات.</p>}</div>;
   // عدّاد كل مجموعة (مواصفة أودو §3: الرأس بيعرض «اسم المجموعة (العدد)»)
   const groupCount = new Map<string, number>();
   if (groupBy) for (const row of rows) { const g = groupBy(row); if (g) groupCount.set(g, (groupCount.get(g) ?? 0) + 1); }
@@ -115,7 +117,7 @@ export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, 
           return <tr key={id} className={[selected.includes(id) ? 'lv-selected' : '', onRowClick ? 'lv-clickable' : '', tableRowClassName?.(row) ?? ''].join(' ').trim() || undefined} tabIndex={onRowClick ? 0 : undefined} onClick={onRowClick ? e => { if (isSurfaceClick(e)) onRowClick(row); } : undefined} onKeyDown={onRowClick ? e => openOnKey(e, () => onRowClick(row)) : undefined}>
             {selectable && <td className="lv-check"><input type="checkbox" aria-label="تحديد الصف" checked={selected.includes(id)} onChange={() => toggle(id)} /></td>}
             {numbered && <td className="lv-num">{numberOf.get(id)}</td>}
-            {columns.map((c, i) => <td key={c.key} data-label={responsive ? (c.mobileLabel === null ? undefined : c.mobileLabel ?? c.label) : undefined} dir={c.dir} className={c.align === 'end' ? 'lv-end' : undefined}>
+            {columns.map((c, i) => <td key={c.key} data-label={c.mobileLabel === null ? undefined : c.mobileLabel ?? (responsive ? c.label : undefined)} dir={c.dir} className={c.align === 'end' ? 'lv-end' : undefined}>
               {i === 0 && onOpen && !onRowClick ? <button type="button" className="link" onClick={() => onOpen(row)}>{c.render(row)}</button> : c.render(row)}
             </td>)}
           </tr>;

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { api, errorText, HttpError, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { Result, Table } from './parts';
+import { ListView } from '../../../web/list/ListView';
 import { canChangePeriodLock, canReadLedgerReports } from './ledger-reports-client';
 import { cairoDay, formatDate } from '../../../web/format';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
@@ -46,10 +47,11 @@ export function ExchangeRates({ me }: { me: Me }) {
     <div className="screen-heading"><div><h2>أسعار الصرف</h2><p className="billing-intro">للمرجع بس: الدولار والجنيه بيفضلوا منفصلين ومفيش جمع بينهم. السعر بيتسجل ومش بيتعدل. لو غلط سجّل سعر جديد بنفس التاريخ وهو اللي يتحسب.</p></div></div>
     <section className="billing-panel" aria-label="الأسعار">
       <div className="billing-fields"><label>من عملة<select value={from} onChange={(e) => setFrom(e.target.value)}>{CUR.map((c) => <option key={c} value={c}>{c}</option>)}</select></label><label>إلى<input value={to} readOnly dir="ltr" /></label></div>
-      <Result resource={resource} reload={reload}>{(r) => r.rates.length === 0 ? <p className="billing-notice" role="status">مفيش أسعار مسجلة للزوج ده.</p> : <Table label="أسعار الصرف">
-        <thead><tr><th scope="col">ساري من</th><th scope="col">السعر</th><th scope="col">اتسجل</th></tr></thead>
-        <tbody>{(() => { const aligned = alignRates(r.rates); return r.rates.map((x, i) => <tr key={x.id}><td data-label="ساري من">{formatDate(x.effective_date)}</td><td data-label="السعر" dir="ltr">1 {x.from_currency} = {aligned[i]} {x.to_currency}</td><td data-label="اتسجل">{formatDate(cairoDay(x.created_at))}</td></tr>); })()}</tbody>
-      </Table>}</Result>
+      <Result resource={resource} reload={reload}>{(r) => r.rates.length === 0 ? <p className="billing-notice" role="status">مفيش أسعار مسجلة للزوج ده.</p> : (() => { const aligned = alignRates(r.rates); const rows = r.rates.map((rate,i)=>({rate,aligned:aligned[i]})); return <ListView label="أسعار الصرف" rows={rows} rowKey={x=>x.rate.id} tableLayout="plain" tableAdapter={Table} columns={[
+        {key:'date',label:'ساري من',headerScope:'col',mobileLabel:'ساري من',render:x=>formatDate(x.rate.effective_date)},
+        {key:'rate',label:'السعر',headerScope:'col',mobileLabel:'السعر',dir:'ltr',render:x=><>1 {x.rate.from_currency} = {x.aligned} {x.rate.to_currency}</>},
+        {key:'created',label:'اتسجل',headerScope:'col',mobileLabel:'اتسجل',render:x=>formatDate(cairoDay(x.rate.created_at))}
+      ]}/>; })()}</Result>
     </section>
     {owner ? <section className="billing-panel" aria-label="تسجيل سعر">
       <h3>تسجيل سعر جديد</h3>

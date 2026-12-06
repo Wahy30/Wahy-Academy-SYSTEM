@@ -27,6 +27,7 @@ describe('exchange rate screen', () => {
     const fetch = vi.fn(async (_u: string, init?: RequestInit) => init?.method === 'POST' ? json({ ...rate }) : json({ rates: [rate] })); vi.stubGlobal('fetch', fetch);
     await act(async () => root.render(<ExchangeRates me={me('accountant')} />));
     expect(host.textContent).toContain('1 USD = 51.25 EGP'); expect(host.querySelector('[aria-label="تسجيل سعر"]')).toBeNull();
+    const table=host.querySelector('table[aria-label="أسعار الصرف"]')!;expect(table).not.toBeNull();expect([...table.querySelectorAll('th[scope="col"]')].map(h=>h.textContent)).toEqual(['ساري من','السعر','اتسجل']);expect(table.querySelector('td[data-label="السعر"][dir="ltr"]')?.textContent).toBe('1 USD = 51.25 EGP');
     act(() => root.unmount()); root = createRoot(host);
     await act(async () => root.render(<ExchangeRates me={me('owner')} />));
     const input = host.querySelector('input[placeholder="51.25"]') as HTMLInputElement, refInput = host.querySelector('input[placeholder="مثال: نشرة البنك المركزي"]') as HTMLInputElement, btn = [...host.querySelectorAll('button')].find((b) => b.textContent === 'تسجيل') as HTMLButtonElement;

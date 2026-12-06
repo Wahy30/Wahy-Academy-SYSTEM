@@ -142,3 +142,12 @@ it('retains explicit column-header scope in an accessible plain financial table'
   await act(async()=>root.render(<DataTable label="سجلات"><thead><tr>{cols.map(c=><th scope="col" key={c.key}>{c.label}</th>)}</tr></thead><tbody>{rows.map(r=><tr key={r.id}><td>{r.name}</td><td dir="ltr">{r.id}</td></tr>)}</tbody></DataTable>));
   const original=host.firstElementChild!.cloneNode(true);await act(async()=>root.render(<ListView label="سجلات" rows={rows} rowKey={r=>r.id} columns={cols} tableLayout="plain"/>));expect(host.firstElementChild!.isEqualNode(original)).toBe(true);
 });
+
+it('retains the legacy empty table and explicit plain-table cell labels without changing default empty behavior',async()=>{
+  const cols=[{key:'name',label:'الاسم',headerScope:'col' as const,mobileLabel:'الاسم',render:(r:Row)=>r.name}];
+  await act(async()=>root.render(<DataTable label="سجلات"><thead><tr><th scope="col">الاسم</th></tr></thead><tbody/></DataTable>));
+  const original=host.firstElementChild!.cloneNode(true);
+  await act(async()=>root.render(<ListView<Row> label="سجلات" rows={[]} rowKey={r=>r.id} columns={cols} tableLayout="plain" showEmptyTable/>));expect(host.firstElementChild!.isEqualNode(original)).toBe(true);
+  await act(async()=>root.render(<ListView label="سجلات" rows={rows} rowKey={r=>r.id} columns={cols} tableLayout="plain"/>));expect(host.querySelector('td')?.getAttribute('data-label')).toBe('الاسم');
+  await act(async()=>root.render(<ListView<Row> label="سجلات" rows={[]} rowKey={r=>r.id} columns={cols} tableLayout="plain"/>));expect(host.querySelector('table')).toBeNull();expect(host.textContent).toContain('مفيش بيانات.');
+});

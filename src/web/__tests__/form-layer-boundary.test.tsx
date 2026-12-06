@@ -11,7 +11,7 @@ const slash = (p: string) => p.split(sep).join('/');
 const extensions = ['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts', '.mjs', '.cjs', '.d.ts'];
 const foundation = new Set(['access.ts','api.ts','directory.ts','error-text.ts','format.ts','hash-route.ts','labels.ts','local-drafts.ts','logout-pending.ts','resource-cache.ts','useMutation.ts','useResource.ts']);
 const composition = new Set(['App.tsx','Home.tsx','OwnerDashboard.tsx','PublicPages.tsx','main.tsx','ownerDashboard.css']);
-const globals = new Set(['components.tsx','ControlPanel.tsx','Navigation.tsx','icons.tsx','search.tsx','disabled-reason.tsx','unsaved-prompt.tsx','AppLauncher.tsx','AppLauncher.css','control-panel.css','styles.css']);
+const globals = new Set(['components.tsx','ViewContainer.tsx','ViewContainer.css','ControlPanel.tsx','Navigation.tsx','icons.tsx','search.tsx','disabled-reason.tsx','unsaved-prompt.tsx','AppLauncher.tsx','AppLauncher.css','control-panel.css','styles.css']);
 function layer(p: string): number {
   if (/^src\/(shared|contracts)\//.test(p)) return 0;
   if (p === 'src/web/tokens.css' || foundation.has(p.replace(/^src\/web\//,''))) return 0;

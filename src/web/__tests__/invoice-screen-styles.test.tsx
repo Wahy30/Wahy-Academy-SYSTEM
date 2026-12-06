@@ -33,18 +33,13 @@ it('شريط الحالة: قواعد الحالة النشطة، وإجراءا
   expect(mobile).toMatch(/white-space:\s*nowrap/);
 });
 
-it('الرقم الباهت: خلفية الكارت مش ورا العنوان، شفاف، ومش قابل للتحديد', () => {
-  const ghost = rule('.invoice-ghost-ref');
-  expect(ghost).toMatch(/opacity:\s*\.\d+/);
-  expect(ghost).toMatch(/pointer-events:\s*none/);
-  expect(ghost).toMatch(/user-select:\s*none/);
-  // عيب QA الموبايل 5 ديسمبر: العلامة المائية كانت بتراكب عنوان الفاتورة. بقت ملزوقة في ركن الكارت
-  // (inset-inline-end + bottom) ومش مربوطة بـ top زي الأول.
-  expect(ghost).toMatch(/inset-inline-end:/);
-  expect(ghost).toMatch(/bottom:/);
-  expect(ghost).not.toMatch(/top:\s*-/);
-  expect(rule('.invoice-main-col')).toMatch(/position:\s*relative/);
-  expect(css).toContain('prefers-contrast:more');
+it('العلامة المائية لا تُركّب في فورم الفاتورة أو في المكونات المركزية', () => {
+  const source = readFileSync(new NodeURL('../../modules/billing/ui/invoice/InvoicePageScreen.tsx', import.meta.url), 'utf8');
+  const layout = readFileSync(new NodeURL('../form/FormViewLayout.tsx', import.meta.url), 'utf8');
+  const formCss = readFileSync(new NodeURL('../form/form.css', import.meta.url), 'utf8');
+  expect(source).not.toContain('invoice-ghost-ref');
+  expect(layout).not.toContain('invoice-ghost-ref');expect(formCss).not.toContain('invoice-ghost-ref');
+  expect(source).toContain('فاتورة {ref0 ? <bdi dir="ltr">{ref0}</bdi> : noInvoiceReference}');
 });
 
 it('الطباعة: ورقة A4، ومنطقة الطباعة هي الظاهر الوحيد وقت الطباعة', () => {

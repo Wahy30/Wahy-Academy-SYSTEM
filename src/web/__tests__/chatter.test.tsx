@@ -87,26 +87,23 @@ it('مابيبعتش نص فاضي، وبيرجع رسالة مفهومة لو �
   expect(host.querySelector('[role="status"]')?.textContent ?? '').not.toBe('');
 });
 
-// القاعدة البصرية: فوق 1400px الشاتر عمود على اليمين (أول مسار جريد في RTL)، وتحت كده تحت الفورم
-const css = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
-it('الشاتر عمود يمين فوق 1400px وتحت الفورم تحت كده', () => {
-  expect(css).toMatch(/@media \(min-width: 1401px\) \{[\s\S]*?\.invoice-doc-layout \{ display: grid; grid-template-columns: 360px minmax\(0, 1fr\)/);
-  expect(css).toMatch(/@media \(min-width: 1401px\) \{[\s\S]*?\.invoice-doc-layout > \.invoice-chatter-col \{ grid-column: 1; grid-row: 1/);
-  // تحت البريك بوينت: بلوك واحد والشاتر بيجي بعد الفورم
-  expect(css).toMatch(/\.invoice-doc-layout \{ display: block; \}/);
-  expect(css).toMatch(/\.invoice-doc-layout > \.invoice-chatter-col \{ margin-block-start: 1rem; \}/);
+// The shared CSS owns geometry; feature files supply the same record identities as before.
+const css = readFileSync(new NodeURL('../form/form.css', import.meta.url), 'utf8');
+it('الشاتر يمين عند عرض حاوية 1534 وتحت الفورم قبل كده', () => {
+  expect(css).toMatch(/\.wahy-form-layout\s*\{[^}]*grid-template-areas:\s*"main"\s*"aside"/);
+  expect(css).toMatch(/\.wahy-form-layout\s*\{[^}]*direction:\s*ltr/);
+  expect(css).toMatch(/@container wahy-form \(min-width: 1534px\)\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0,var\(--wahy-form-main-track\)\) minmax\(0,var\(--wahy-form-aside-track\)\)/);
+  expect(css).toMatch(/grid-template-areas:\s*"main aside"/);
 });
-
-it('صفحة الفاتورة ومحرر المسودة الاتنين بيركّبوا عمود الشاتر', () => {
+it('صفحة الفاتورة ومحرر المسودة الاتنين بيركّبوا عمود الشاتر المركزي', () => {
   const page = readFileSync(new NodeURL('../../modules/billing/ui/invoice/InvoicePageScreen.tsx', import.meta.url), 'utf8');
   const editor = readFileSync(new NodeURL('../../modules/billing/ui/invoice/IssueInvoice.tsx', import.meta.url), 'utf8');
-  expect(page).toContain('invoice-chatter-col');
+  expect(page).toMatch(/<FormViewLayout[\s\S]*?aside=\{data && doc && <aside><Chatter/);
   expect(page).toMatch(/entityType=\{isDraft \? 'invoice_draft' : 'invoice'\}/);
-  expect(editor).toContain('invoice-chatter-col');
+  expect(editor).toMatch(/<FormViewLayout[\s\S]*?aside=\{<aside>\{chatterDraftId/);
   expect(editor).toMatch(/entityType="invoice_draft"/);
-  // الفورم قبل الشاتر في الـDOM في الحالتين (الترتيب البصري بيتحكم فيه الجريد مش الـDOM)
-  expect(page.indexOf('invoice-main-col')).toBeLessThan(page.indexOf('invoice-chatter-col'));
-  expect(editor.indexOf('invoice-main-col')).toBeLessThan(editor.indexOf('invoice-chatter-col'));
+  const layout = readFileSync(new NodeURL('../form/FormViewLayout.tsx', import.meta.url), 'utf8');
+  expect(layout.indexOf('wahy-form-main')).toBeLessThan(layout.indexOf('wahy-form-aside'));
 });
 
 it('زر حذف بيبعت DELETE وبيشيل الصف من الخط الزمني', async () => {

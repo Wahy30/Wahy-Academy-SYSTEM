@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { DataTable, EmptyState } from '../../../web/components';
-import { clock12Text, formatDate, formatInstant } from '../../../web/format';
+import { formatInstant } from '../../../web/format';
+import { TimeRange } from '../../../web/schedule/TimeRange';
 import type { LocalSide, Window, SlotResult } from './validation';
-export function TimeSide({side}:{side:LocalSide|null}){return side?<>{formatDate(side.date)} <span dir="ltr">{clock12Text(side.start)} – {clock12Text(side.end)}</span>{side.end_date!==side.date&&<> · {formatDate(side.end_date)}</>} <span data-tz={side.tz}>({side.tz==='Africa/Cairo'?'بتوقيت القاهرة':'بتوقيت الأسرة'})</span></>:<>مش محدد</>;}
+export function TimeSide({side}:{side:LocalSide|null}){return <TimeRange side={side} showZone missing="مش محدد"/>;}
 export function windowBounds(w:Window,duration:number,now:Date){const first=Math.max(Math.ceil(Date.parse(w.starts_at)/60_000),Math.floor(now.getTime()/60_000)+1)*60_000,last=Math.floor((Date.parse(w.ends_at)-duration*60_000)/60_000)*60_000;return {first,last};}
 export function TrialSlots({result,duration,selected,busy,onSelect}:{result:SlotResult;duration:number;selected:string;busy:boolean;onSelect:(start:string)=>void}){
   const [windowId,setWindowId]=useState(''),[offset,setOffset]=useState('0');

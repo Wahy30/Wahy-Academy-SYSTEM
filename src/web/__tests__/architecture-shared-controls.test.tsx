@@ -1,4 +1,8 @@
 import { act } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { TimeRange } from '../schedule/TimeRange';
+import { TimeSide as TrialTimeSide } from '../../modules/trials/ui/TrialSlots';
+import { TimeSide as SubscriptionTimeSide } from '../../modules/subscriptions/ui/TimeSide';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { ResourceResult, WeekdaySelect, LocalStartTimeField } from '../components';
@@ -52,4 +56,13 @@ it('report wrappers preserve error retry and loading skeleton while sharing reso
     await act(async()=>root.render(<ReportResult resource={{status:'ready',data:12.5}} reload={reload}>{renderData}</ReportResult>));expect(host.querySelector('.reports-metric-value')?.textContent).toBe('12.5%');expect(host.querySelector('.reports-sample')?.textContent).toContain('مش متاح');expect(host.querySelector('.reports-state')).toBeNull();
     await act(async()=>root.render(<MetricFrame label="مؤشر" sample={{count:1,small_sample:true}}>عينة صغيرة جداً</MetricFrame>));expect(host.querySelector('.reports-metric.reports-tone-neutral h4')?.textContent).toBe('مؤشر');expect(host.querySelector('.reports-metric-value')?.textContent).toBe('عينة صغيرة جداً');expect(host.querySelector('.reports-sample')?.textContent).toContain('عينة صغيرة');
   }finally{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();}
+});
+
+it('shared wall-clock range preserves midnight, timezone captions and domain empty labels',()=>{
+  const side={date:'2026-12-06',start:'23:30',end:'24:00',end_date:'2026-12-07',tz:'Africa/Cairo'};
+  const trial=renderToStaticMarkup(<TrialTimeSide side={side}/>),subscription=renderToStaticMarkup(<SubscriptionTimeSide side={side}/>);
+  expect(trial).toBe(renderToStaticMarkup(<TimeRange side={side} showZone missing="مش محدد"/>));expect(subscription).toBe(renderToStaticMarkup(<TimeRange side={side} isolated showZone/>));
+  expect(trial).toContain('11:30 م – 24:00');expect(trial).toContain('data-tz="Africa/Cairo"');expect(trial).toContain('بتوقيت القاهرة');expect(trial).toContain(' · ');
+  expect(renderToStaticMarkup(<TimeRange side={{...side,end_date:side.date}}/>)).not.toContain(' · ');expect(renderToStaticMarkup(<TimeRange side={side}/>)).not.toContain('data-tz');
+  expect(renderToStaticMarkup(<TrialTimeSide side={null}/>)).toBe('مش محدد');expect(renderToStaticMarkup(<SubscriptionTimeSide side={null}/>)).toBe('غير محدد');
 });

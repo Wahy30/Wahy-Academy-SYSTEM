@@ -1,6 +1,6 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Fictional data only; never imported by the production screen.
-import { METRICS, type DecisionMetric, type DecisionMetricKey, type DecisionMetricsDto } from '../../modules/reports/ui/decisionMetrics';
+import { METRICS, type DecisionMetric, type DecisionMetricKey, type DecisionMetricsDto } from '../../modules/reports/ui/decision-metrics-model';
 const metric = (key: DecisionMetricKey, value: number | null, overrides: Partial<DecisionMetric> = {}): DecisionMetric => ({ key, value, unit: METRICS[key].unit, availability: value === null ? 'unavailable' : 'available', reason_code: value === null ? 'missing_input' : null, n: value === null ? null : 20, small_sample: value === null ? null : false, basis: 'matched_cohort', ...overrides });
 export const decisionFixture: DecisionMetricsDto = {
   as_of: '2026-11-25T09:00:00Z', period: { from: '2026-10-01', to: '2026-11-01' },

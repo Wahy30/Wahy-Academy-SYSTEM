@@ -7,9 +7,10 @@ import type { Role } from '../../contracts/types';
 import type { Ctx } from './service';
 import { LIVE_FAMILY_SQL } from './queries';
 import { conflict, sha256 } from './validation';
+import { cairoToday } from '../../shared/time';
 import { correctionKey } from './correction-common';
 import { ledgerAuth, guardActor } from './ledger-common';
-import { draftRow, draftLines, discountPolicy, enforceCap, normalizeDraft, stageDraft, commitDraft, reviseInvoiceDraft, cancelInvoiceDraft, type DraftFacts, type DraftRow } from './invoice-drafts';
+import { draftRow, draftLines, discountPolicy, enforceCap, normalizeDraft, stageDraft, commitDraft, reviseInvoiceDraft, cancelInvoiceDraft, deleteInvoiceDraft, type DraftFacts, type DraftRow } from './invoice-drafts';
 import { confirmInvoiceDraft, returnInvoiceToDraft } from './invoice-lifecycle';
 import { body, bindId, notFound, readShim } from './finance-auth';
 import { readConfigs } from '../../config/read';
@@ -18,9 +19,9 @@ import { siblingPolicyFrom } from '../../shared/sibling-discount';
 const actorArgs = (ctx: Ctx) => { const p = ctx.auth.principal; if (p.kind !== 'user') throw new ApiError('forbidden', 'ledger administration required'); return [p.userId, p.role]; };
 export async function invoicePolicy(ctx: Ctx) {
   const p = await discountPolicy(readShim(ctx), actorArgs(ctx));
-  const c = await readConfigs(ctx.db, ['finance.sibling_discount_mode', 'finance.sibling_discount_bps', 'finance.sibling_discount_fixed_usd', 'finance.sibling_discount_fixed_egp', 'finance.sibling_discount_scope']);
+  const c = await readConfigs(ctx.db, ['finance.sibling_discount_mode', 'finance.sibling_discount_bps', 'finance.sibling_discount_fixed_usd', 'finance.sibling_discount_fixed_egp', 'finance.sibling_discount_scope', 'finance.payment_terms_days']);
   const sibling = siblingPolicyFrom({ mode: c['finance.sibling_discount_mode'], bps: c['finance.sibling_discount_bps'], usd: c['finance.sibling_discount_fixed_usd'], egp: c['finance.sibling_discount_fixed_egp'], scope: c['finance.sibling_discount_scope'] });
-  return { actor_role: p.actor_role, cap_bps: p.cap_bps, standard_cap_bps: p.standard_cap_bps, sibling };
+  return { actor_role: p.actor_role, cap_bps: p.cap_bps, standard_cap_bps: p.standard_cap_bps, sibling, payment_terms_days: c['finance.payment_terms_days'] };
 }
 /** Scoped missing = 404 without revealing whether a non-live family's draft exists. */
 async function liveDraft(ctx: Ctx, id: string): Promise<DraftRow> {
@@ -30,7 +31,7 @@ async function liveDraft(ctx: Ctx, id: string): Promise<DraftRow> {
 }
 /** المسودات المفتوحة (آخر حالة = draft) لقايمة الفواتير. بتتعد برا الإجماليات والأعمار. أحدث ٢٠٠. المسودة البديلة بتحمل مرجع فاتورتها الأصلية (0137) ومرجعها origin_invoice_id عشان الشاشة توصّلها. */
 export async function listOpenDrafts(ctx: Ctx) {
-  const rows = (await ctx.db.prepare(`SELECT d.id,d.family_id,d.reference,(SELECT c2.invoice_id FROM invoice_draft_history c2 JOIN invoice_drafts d2 ON d2.id=c2.draft_id WHERE c2.status='confirmed' AND d2.root_id=d.root_id ORDER BY c2.created_at ASC,c2.id ASC LIMIT 1) AS origin_invoice_id,(SELECT 1 FROM invoice_draft_history hr JOIN invoice_drafts dr ON dr.id=hr.draft_id WHERE hr.status='returned' AND dr.root_id=d.root_id LIMIT 1) AS was_returned,d.period_start,d.period_end,d.due_date,d.currency,d.total,d.created_at FROM invoice_drafts d JOIN invoice_draft_state s ON s.draft_id=d.id WHERE s.status='draft' ORDER BY d.id DESC LIMIT 200`).all<{ id: string; family_id: string; reference: string | null; origin_invoice_id: string | null; was_returned: number | null; period_start: string; period_end: string; due_date: string; currency: string; total: number; created_at: string }>()).results;
+  const rows = (await ctx.db.prepare(`SELECT d.id,d.family_id,d.reference,(SELECT c2.invoice_id FROM invoice_draft_history c2 JOIN invoice_drafts d2 ON d2.id=c2.draft_id WHERE c2.status='confirmed' AND d2.root_id=d.root_id ORDER BY c2.created_at ASC,c2.id ASC LIMIT 1) AS origin_invoice_id,(SELECT 1 FROM invoice_draft_history hr JOIN invoice_drafts dr ON dr.id=hr.draft_id WHERE hr.status='returned' AND dr.root_id=d.root_id LIMIT 1) AS was_returned,d.period_start,d.period_end,d.due_date,d.currency,d.total,d.created_at FROM invoice_drafts d JOIN invoice_draft_state s ON s.draft_id=d.id WHERE s.status='draft' AND d.deleted_at IS NULL ORDER BY d.id DESC LIMIT 200`).all<{ id: string; family_id: string; reference: string | null; origin_invoice_id: string | null; was_returned: number | null; period_start: string; period_end: string; due_date: string; currency: string; total: number; created_at: string }>()).results;
   const names = await familyNames(ctx.db, rows.map((r) => r.family_id));
   // قرار محاسبي 4 Dec 2026: البديلة مبقتش بتحمل مرجع الأصل، فـ«مرجوعة من فاتورة» بتتحدد من سجل السلسلة نفسها مش من المرجع.
   return { rows: rows.map((r) => ({ ...r, status: 'draft' as const, returned: r.was_returned === 1, family_name: names.get(r.family_id) ?? null })) };
@@ -41,6 +42,9 @@ export async function readDraftView(ctx: Ctx, id: string) {
   // البديلة بقت بلا رقم (قرار 4 Dec)، فبوابة المرجع كانت بتخفي زر «الأصلية الملغاة» في المسودة البديلة — بنربط بالسلسلة على طول.
   return {
     id: d.id, status: d.status, version: d.version, invoice_id: d.invoice_id ?? null, reference: d.reference ?? null, origin_invoice_id: origin, standard_cap_bps: d.standard_cap_bps ?? null, owner_override: d.owner_override ?? null,
+    // عيب فلوس 5 ديسمبر: الحقل ده كان ناقص من الرد، فالواجهة كانت بتقارن المسودة (بلا تاريخ فاتورة) بالمعاينة
+    // (بتاريخ) وتعتبرها «مختلفة» وتمنع الإصدار للأبد بعد أي حفظ. تاريخ الفاتورة جزء من المسودة ولازم يرجع.
+    invoice_date: d.invoice_date,
     family_id: d.family_id, period_start: d.period_start, period_end: d.period_end, due_date: d.due_date, currency: d.currency,
     subtotal: d.subtotal, discount_mode: d.discount_mode, discount_value: d.discount_value, invoice_discount: d.invoice_discount, discount_total: d.discount_total, total: d.total, cap_bps: d.cap_bps,
     lines: lines.map((l) => ({ subscription_id: l.subscription_id, currency: l.currency, amount: l.amount, discount_mode: l.discount_mode, discount_value: l.discount_value, line_discount: l.line_discount, invoice_discount: l.invoice_discount })),
@@ -58,9 +62,9 @@ async function replay(ctx: Ctx, key: string, hash: string) {
 export async function createDraftIdempotent(ctx: Ctx, input: unknown) {
   const { idempotency_key, ...draft } = body(input), key = await correctionKey('invoice_draft', idempotency_key);
   // Fingerprint independent of the live cap so a replay after a cap change still resolves to the original acknowledgement.
-  const hash = await fingerprint(normalizeDraft(draft, 10000));
+  const hash = await fingerprint(normalizeDraft(draft, 10000, cairoToday(ctx.now)));
   const old = await replay(ctx, key, hash); if (old) return old;
-  const actor = await ledgerAuth(ctx), policy = await discountPolicy(ctx, actor), facts = normalizeDraft(draft, policy.cap_bps);
+  const actor = await ledgerAuth(ctx), policy = await discountPolicy(ctx, actor), facts = normalizeDraft(draft, policy.cap_bps, cairoToday(ctx.now));
   guardActor(ctx, actor);
   const r = await stageDraft(ctx, facts, policy);
   ctx.tx.run('INSERT INTO invoice_draft_requests(key_hash,draft_id,request_hash,created_by,created_at) VALUES(?1,?2,?3,?4,?5)', [key, r.draft_id, hash, ctx.tx.actor, ctx.now.toISOString()],
@@ -85,11 +89,15 @@ export async function cancelDraft(ctx: Ctx, id: string, input: unknown) {
   ctx.tx.assert(LIVE_FAMILY_SQL, [d.family_id]); // I04: family liveness re-checked inside the cancel batch
   return { draft_id: (await cancelInvoiceDraft(ctx, v)).draft_id };
 }
+/** بند 7 (أودو 19 «Delete»): حذف مسودة مااتأكدتش ولا مرة — غير «إلغاء المسودة» اللي بيسيب السجل. */
+export async function deleteDraft(ctx: Ctx, id: string) { return deleteInvoiceDraft(ctx, id); }
 /** INV-06: confirmInvoiceDraft only. I01: the confirming actor's cap is checked first (400), then the owner-override rule (403). */
 export async function confirmDraft(ctx: Ctx, id: string, input: unknown) {
   const v = bindId(body(input), 'draft_id', id, false), d = await liveDraft(ctx, id);
   if (d.status === 'draft') { const policy = await discountPolicy(readShim(ctx), actorArgs(ctx));enforceCap(d.discount_total, d.subtotal, policy.cap_bps);ownerOverrideGuard(ctx, d); }
-  return { invoice_id: (await confirmInvoiceDraft(ctx, v)).invoice_id };
+  // تاريخ القيد = تاريخ الفاتورة، والزحزحة (لو الشهر مقفول) بترجع للواجهة عشان تعرض بانر.
+  const r = await confirmInvoiceDraft(ctx, v);
+  return { invoice_id: r.invoice_id, posting_date: r.posting_date, shifted_from: r.shifted_from };
 }
 
 /**
@@ -111,10 +119,11 @@ export async function confirmDraft(ctx: Ctx, id: string, input: unknown) {
  *  locked original or reversal month. Repeating the same call after success reopens the same replacement draft. */
 /** رسائل حراسة الإرجاع لمسودة — مصدر واحد يستخدمه التنفيذ وصفحة الفاتورة، عشان الأهلية المعروضة تطابق اللي بيحصل فعلًا. */
 export const RETURN_GUARD_MESSAGES = {
-  payment: 'مش هينفع ترجع الفاتورة لمسودة لأن عليها دفعة سارية. اعكس الدفعة الأول من «المتأخرات والتصحيحات» ← «عكس دفعة» بموظف مخوّل (بترجع رصيد للأسرة)، وبعدها ارجع الفاتورة لمسودة.',
+  // قرار 5 ديسمبر 2026 (ق3): الفاتورة اللي عليها دفعات مسارها إشعار دائن، مش إرجاع لمسودة. الحارس نفسه زي ما هو — النص بس اتغيّر.
+  payment: 'الفاتورة عليها دفعات. مسار الإلغاء المعتمد: إشعار دائن. ارجع لصفحة الفاتورة واعمل إشعار دائن.',
   creditApplied: 'مينفعش تلغي الفاتورة أو ترجعها لمسودة، لأن اتطبق عليها رصيد من الأسرة. عكس تطبيق الرصيد مش متاح حاليًا.',
   creditNote: 'مش هينفع ترجع الفاتورة لمسودة لأن عليها إشعار دائن مؤكد. التصحيح في الحالة دي بيتعمل بمسار التصحيحات من شاشة التصحيحات.',
-  paymentLink: 'مش هينفع ترجع الفاتورة لمسودة لأن في لينك دفع شغّال عليها. افتح كارت الأسرة، وفي قسم «رابطات الدفع» اضغط «إلغاء» على اللينك، وبعدها ارجع الفاتورة لمسودة. ولو اللينك واقف على «بيتلغي…» اضغط «إعادة محاولة الإلغاء»، ولو فضل واقف المالك أو أمين الحسابات يقدر «ينهيه يدويًا» من نفس القسم.',
+  paymentLink: 'مش هينفع ترجع الفاتورة لمسودة لأن في لينك دفع شغّال عليها. افتح كارت الأسرة، وفي قسم «روابط الدفع» اضغط «إلغاء» على اللينك، وبعدها ارجع الفاتورة لمسودة. ولو اللينك واقف على «بيتلغي…» اضغط «إعادة محاولة الإلغاء»، ولو فضل واقف المالك أو أمين الحسابات يقدر «ينهيه يدويًا» من نفس القسم.',
   pendingRequest: 'مش هينفع ترجع الفاتورة لمسودة لأن في طلب دفع معلق عليها. اعتمد الطلب أو ارفضه الأول من شاشة طلبات الدفع، وبعدها تقدر ترجعها.',
   lockedPeriod: 'مش هينفع ترجع الفاتورة لمسودة لأن شهر إصدارها اتقفل محاسبيًا. التعديل في الحالة دي بيتعمل بمسار التصحيح المحاسبي من شاشة التصحيحات.',
 } as const;
@@ -136,9 +145,9 @@ export async function firstReturnGuard(db: D1Database, invoiceId: string): Promi
 export async function returnToDraft(ctx: Ctx, invoiceId: string, input: unknown) {
   // قرار المنسق (رِلي 6:31 م): الإرجاع لمسودة للمالك أو أمين الحسابات، مش المالك بس — الحراسات والسبب الإجباري والتدقيق بيمنعوا سوء الاستخدام.
   const role = actorArgs(ctx)[1];
-  if (role !== 'owner' && role !== 'admin') throw new ApiError('forbidden', 'الإرجاع لمسودة للمالك أو أمين الحسابات بس.');
+  if (role !== 'owner' && role !== 'admin') throw new ApiError('forbidden', 'مينفعش ترجّع الفاتورة لمسودة بحسابك. الإجراء ده للمالك أو أمين الحسابات، كلّم واحد منهم.');
   const v = body(input), why = v.reason;
-  if (typeof why !== 'string' || why.trim() !== why || why.length < 3 || why.length > 300) throw new ApiError('validation', 'لازم تكتب سبب الإرجاع (من ٣ حروف لـ٣٠٠ حرف). السبب هيظهر في سجل التغييرات.');
+  if (typeof why !== 'string' || why.trim() !== why || why.length < 3 || why.length > 300) throw new ApiError('validation', 'سبب الإرجاع ناقص. اكتب سبب من ٣ حروف لحد ٣٠٠ حرف، وهيظهر في سجل التغييرات.');
   const h = await ctx.db.prepare("SELECT draft_id FROM invoice_draft_history WHERE invoice_id=?1 AND status='confirmed'").bind(invoiceId).first<{ draft_id: string }>();
   // replay أولًا: صف returned مش شايل invoice_id فبيتلاقى من خلال المسودة المؤكدة؛ وفاتورة اترجعت قبل كده بتفتح نفس المسودة البديلة بدل ما تفشل — حتى لو حالتها void دلوقتي.
   if (h) {
@@ -187,7 +196,7 @@ export async function returnToDraft(ctx: Ctx, invoiceId: string, input: unknown)
  *  الفاتورة اللي عليها دفعة سارية بتتعكس الدفعة الأول من شاشة المدفوعات بموظف مخوّل تاني، وبعدها الإرجاع يبقى متاح. */
 export async function voidInvoice(ctx: Ctx, invoiceId: string, input: unknown) {
   const role = actorArgs(ctx)[1] as Role;
-  if (!scopeFor(role, 'billing.voidInvoice')) throw new ApiError('forbidden', 'إلغاء الفاتورة للمالك أو أمين الحسابات بصلاحية إلغاء صريحة بس.');
+  if (!scopeFor(role, 'billing.voidInvoice')) throw new ApiError('forbidden', 'مينفعش تلغي الفاتورة بحسابك. الإلغاء للمالك أو أمين الحسابات اللي معاه صلاحية الإلغاء، كلّم واحد منهم.');
   body(input);
   const issued = await ctx.db.prepare("SELECT 1 AS x FROM invoice_draft_history WHERE invoice_id=?1 AND status='confirmed'").bind(invoiceId).first();
   if (issued) return conflict('الإلغاء المباشر للفاتورة الصادرة مقفول. المسار المعتمد: ارجع الفاتورة لمسودة، وبعدها الغي المسودة البديلة. ولو عليها دفعة سارية، اعكس الدفعة الأول من شاشة المدفوعات.','invalid_state');

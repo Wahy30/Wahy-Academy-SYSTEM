@@ -2,17 +2,19 @@
 import { type Currency } from '../../../contracts/types';
 import { isIsoDate } from '../../../shared/time';
 import { api,HttpError,RequestError,errorText,type Me } from '../../../web/api';
-import { expenseUiGrant,manualAdUiGrant } from '../../../web/access';
+import { expenseUiGrant,expenseReadUiGrant,manualAdUiGrant } from '../../../web/access';
 import { todayInCairo } from '../../../web/format';
 import { validId,validCurrency,validAmount } from './client';
 import { parseMinor } from './money';
-export const expenseGrant=expenseUiGrant,adGrant=manualAdUiGrant;
+export const expenseGrant=expenseUiGrant,expenseReadGrant=expenseReadUiGrant,adGrant=manualAdUiGrant;
+export const expenseStates={draft:'مسودة محفوظة',confirmed:'مصروف مؤكد',cancelled:'مسودة ملغاة',voided:'مصروف معكوس'} as const;
 // Browser-safe mirrors of accounting-review-11 expense-labels.ts and accounting-reasons.ts; codes, not free text.
 export const payees={software_provider:'مزود برامج',advertising_platform:'منصة إعلانية',marketing_provider:'مزود تسويق',training_provider:'مزود تدريب',telecom_provider:'مزود اتصالات',financial_provider:'مزود خدمات مالية',government_entity:'جهة حكومية',operational_supplier:'مورد تشغيل',charity_organization:'جهة خيرية'};
 export const descriptions={software_subscription:'اشتراك برنامج',hosting_service:'استضافة',advertising_cost:'تكلفة إعلان',content_production:'إنتاج محتوى',design_service:'خدمة تصميم',training_cost:'تدريب',communication_cost:'اتصالات',transaction_fees:'رسوم معاملات',tax_payment:'ضريبة',equipment_purchase:'شراء معدات',operational_service:'خدمة تشغيل',charitable_expense:'مصروف خيري'};
-export const cancelReasons={correction:'تصحيح',duplicate:'تكرار',expense_cancelled:'إلغاء المصروف',retired_category:'تصنيف غير نشط'};
-export const adReasons={correction:'تصحيح',recording_error:'خطأ في التسجيل',platform_credit:'رصيد من المنصة'};
-export const optionLabel=(options:Record<string,string>,key:string)=>Object.hasOwn(options,key)?options[key]!: 'غير متاح';
+export const cancelReasons={correction:'تصحيح',duplicate:'تكرار',expense_cancelled:'إلغاء المصروف',retired_category:'تصنيف مش نشط'};
+export const voidReasons={correction:'تصحيح',duplicate:'تكرار',expense_cancelled:'إلغاء المصروف'};
+export const adReasons={correction:'تصحيح',recording_error:'المصروف ما اتسجلش. راجع الخانات وجرّب تاني.',platform_credit:'رصيد من المنصة'};
+export const optionLabel=(options:Record<string,string>,key:string)=>Object.hasOwn(options,key)?options[key]!: 'مش متاح';
 const has=(options:object,key:unknown):key is string=>typeof key==='string'&&Object.hasOwn(options,key);
 const code=(v:unknown):v is string=>typeof v==='string'&&/^[a-z0-9_]{1,64}$/.test(v);
 const label=(v:unknown):v is string=>typeof v==='string'&&v.trim()===v&&v.length>0&&v.length<=120&&!/[\x00-\x1f\x7f]/.test(v);
@@ -32,17 +34,17 @@ export interface ExpenseFacts{category_code:string;currency:Currency;amount:numb
 export interface ManualSpend{account_id:string;day:string;campaign_key:'account';currency:Currency;amount:number;kind:'base'|'adjustment';reason_code:string|null;idempotency_key:string}
 export interface ExpenseAck{expense_id:string;version:number}
 export interface ExpenseView{expense_id:string;version:number;status:'draft'|'confirmed'|'cancelled'|'voided';category_code:string;currency:Currency;amount:number;expense_date:string;payee_label:string;description:string;receipt_ref:string|null;journal_id:string|null;posting_date:string|null;payment_status:'paid'|'partial'|'unpaid'|'not_payable'|null;paid_amount:number|null;outstanding:number|null}
-export type Intent={kind:'create';facts:ExpenseFacts;key:string}|{kind:'revise';facts:ExpenseFacts;id:string;version:number}|{kind:'confirm';row:ExpenseView}|{kind:'cancel';row:ExpenseView;reason:string}|{kind:'ad';spend:ManualSpend};
+export type Intent={kind:'create';facts:ExpenseFacts;key:string}|{kind:'revise';facts:ExpenseFacts;id:string;version:number}|{kind:'confirm';row:ExpenseView}|{kind:'cancel';row:ExpenseView;reason:string}|{kind:'void';row:ExpenseView;reason:string}|{kind:'ad';spend:ManualSpend};
 export type WriteResult={kind:'expense';ack:ExpenseAck;terminal:boolean}|{kind:'ad';entry_id:string};
 export type Loaded<T>={kind:'ready';value:T}|{kind:'unavailable'|'error';message:string};
 const denied=()=>new HttpError(403,'forbidden'),invalid=()=>new HttpError(400,'validation'),malformed=()=>new HttpError(500,'internal');
 function object(v:unknown):Record<string,unknown>{if(!v||typeof v!=='object'||Array.isArray(v))throw malformed();return v as Record<string,unknown>;}
-export const EXPENSE_CONFLICTS:Readonly<Record<string,string>>={"expense replay differs":"تختلف بيانات إعادة الطلب عن الطلب الأصلي. راجع السجل المحاسبي قبل إنشاء طلب آخر.","expense draft changed":"تغيرت بيانات المسودة. أعد تحميل البيانات قبل المحاولة.","expense period locked; explicit deferral required":"الفترة المحاسبية مغلقة. لا يمكن ترحيل المصروف؛ لا يوجد تأجيل تلقائي.","ad spend period locked":"الفترة المحاسبية مغلقة. لا يمكن تسجيل الصرف الإعلاني لهذا اليوم.","manual spend replay differs":"تختلف بيانات إعادة الطلب عن الطلب الأصلي. راجع سجل الصرف الإعلاني.","manual base not permitted":"اليوم ده داخل فترة المزامنة التلقائية من ميتا للحساب، فالصرف بييجي منها بس ومينفعش يتسجّل يدوي.","manual base already recorded for this day: use an adjustment":"في صرف أساسي متسجل قبل كده لنفس الحساب واليوم والحملة، والأساسي بيتسجل مرة واحدة بس. لو الرقم محتاج تعديل سجّل «تسوية» بالفرق مع السبب.","ad spend changed; retry exact request":"سجل الصرف اتغيّر أثناء الحفظ. حدّث الصفحة وراجع الأرقام الأول؛ لو في صرف أساسي اتسجل خلاص سجّل «تسوية» بالفرق بدل ما تعيد الأساسي.","adjustment requires existing base":"التسوية تحتاج سجل صرف أساسيًا مؤهلًا. راجع السجل.","correction ledger source disabled":"الترحيل لدفتر الحسابات مقفول لنوع العملية دي، فمفيش حاجة اتسجلت. المالك يقدر يشغّله من «إعدادات الفلوس» ← «مصادر دفتر الحسابات».","expense ledger source disabled":"مصدر «المصروفات» مقفول في دفتر الحسابات، فمفيش حاجة اتسجلت. المالك يقدر يشغّله من «إعدادات الفلوس» ← «مصادر دفتر الحسابات».","expense_payment ledger source disabled":"مصدر «دفع المصروفات» مقفول في دفتر الحسابات، فمفيش حاجة اتسجلت. المالك يقدر يشغّله من «إعدادات الفلوس» ← «مصادر دفتر الحسابات».","journal_reversal ledger source disabled":"مصدر «عكس القيود» مقفول في دفتر الحسابات، فمفيش حاجة اتسجلت. المالك يقدر يشغّله من «إعدادات الفلوس» ← «مصادر دفتر الحسابات»."};
-export const EXPENSE_RECORD_CONFLICT='تعذر إكمال العملية بسبب تعارض في السجل. أعد تحميل البيانات قبل المحاولة.';
+export const EXPENSE_CONFLICTS:Readonly<Record<string,string>>={maker_checker:'مينفعش تعتمد أو تعكس العملية بنفسك. خلّي مالك أو مسؤول إدارة تاني مستوفي لشروط الاعتماد يراجعها.',"paid expense cannot be voided":"المصروف عليه سداد، فالعكس مش متاح. راجع المحاسب المسؤول قبل التصحيح.","expense void period locked or unavailable":"تاريخ العكس غير متاح أو الفترة مقفولة. راجع الفترة مع المالك قبل المحاولة.","expense replay differs":"تختلف بيانات إعادة الطلب عن الطلب الأصلي. راجع السجل المحاسبي قبل إنشاء طلب آخر.","expense draft changed":"تغيرت بيانات المسودة. أعد تحميل البيانات قبل المحاولة.","expense period locked; explicit deferral required":"الفترة المحاسبية مقفولة. مينفعش ترحّل المصروف ومفيش تأجيل تلقائي. كلّم المالك لو لازم تسجّله.","ad spend period locked":"الفترة المحاسبية مقفولة. مينفعش تسجّل الصرف الإعلاني لليوم ده. كلّم المالك لو لازم تسجّله.","manual spend replay differs":"تختلف بيانات إعادة الطلب عن الطلب الأصلي. راجع سجل الصرف الإعلاني.","manual base not permitted":"اليوم ده داخل فترة المزامنة التلقائية من ميتا للحساب، فالصرف بييجي منها بس ومينفعش يتسجّل يدوي.","manual base already recorded for this day: use an adjustment":"في صرف أساسي متسجل قبل كده لنفس الحساب واليوم والحملة، والأساسي بيتسجل مرة واحدة بس. لو الرقم محتاج تعديل سجّل «تسوية» بالفرق مع السبب.","ad spend changed; retry exact request":"سجل الصرف اتغيّر أثناء الحفظ. حدّث الصفحة وراجع الأرقام الأول؛ لو في صرف أساسي اتسجل خلاص سجّل «تسوية» بالفرق بدل ما تعيد الأساسي.","adjustment requires existing base":"التسوية تحتاج سجل صرف أساسيًا مؤهلًا. راجع السجل.","correction ledger source disabled":"الترحيل لدفتر الحسابات مقفول لنوع العملية دي، فمفيش حاجة اتسجلت. المالك يقدر يشغّله من «إعدادات الحسابات» ← «مصادر دفتر الحسابات».","expense ledger source disabled":"مصدر «المصروفات» مقفول في دفتر الحسابات، فمفيش حاجة اتسجلت. المالك يقدر يشغّله من «إعدادات الحسابات» ← «مصادر دفتر الحسابات».","expense_payment ledger source disabled":"مصدر «دفع المصروفات» مقفول في دفتر الحسابات، فمفيش حاجة اتسجلت. المالك يقدر يشغّله من «إعدادات الحسابات» ← «مصادر دفتر الحسابات».","journal_reversal ledger source disabled":"مصدر «عكس القيود» مقفول في دفتر الحسابات، فمفيش حاجة اتسجلت. المالك يقدر يشغّله من «إعدادات الحسابات» ← «مصادر دفتر الحسابات»."};
+export const EXPENSE_RECORD_CONFLICT='معرفتش أكمّل العملية بسبب تعارض في السجل. حمّل البيانات تاني وحاول.';
 async function call(method:string,path:string,body:unknown,signal:AbortSignal):Promise<unknown>{
- try{return await api<unknown>(method,path,body,signal,EXPENSE_CONFLICTS);}catch(e){if(e instanceof HttpError){if(e.status===403)throw new HttpError(403,'forbidden');if(e.status===404)throw new HttpError(404,'not_found');if(e.status===400)throw invalid();if(e.status===409)throw new HttpError(409,'conflict',undefined,e.safeConflictMessage??EXPENSE_RECORD_CONFLICT);}throw e;}
+ try{return await api<unknown>(method,path,body,signal,EXPENSE_CONFLICTS);}catch(e){if(e instanceof HttpError){if(e.status===403)throw new HttpError(403,'forbidden',undefined,e.safeConflictMessage);if(e.status===404)throw new HttpError(404,'not_found');if(e.status===400)throw invalid();if(e.status===409)throw new HttpError(409,'conflict',undefined,e.safeConflictMessage??EXPENSE_RECORD_CONFLICT);}throw e;}
 }
-export async function load<T>(fn:()=>Promise<T>):Promise<Loaded<T>>{try{return {kind:'ready',value:await fn()};}catch(e){return e instanceof RequestError||e instanceof HttpError&&(e.status===403||e.status===404)?{kind:'unavailable',message:'الخدمة غير متاحة حاليًا. مفيش بيانات مؤكدة وصلت من النظام لسه.'}:{kind:'error',message:errorText(e)};}}
+export async function load<T>(fn:()=>Promise<T>):Promise<Loaded<T>>{try{return {kind:'ready',value:await fn()};}catch(e){return e instanceof RequestError||e instanceof HttpError&&(e.status===403||e.status===404)?{kind:'unavailable',message:'الخدمة مش متاحة دلوقتي ومفيش بيانات مؤكدة وصلت. حدّث الصفحة بعد شوية، ولو فضلت كده كلّم الإدارة.'}:{kind:'error',message:errorText(e)};}}
 function rows<T>(raw:unknown,decode:(v:unknown)=>T,key:(v:T)=>string):T[]{if(!Array.isArray(raw)||raw.length>500)throw malformed();const all=raw.map(decode);if(new Set(all.map(key)).size!==all.length)throw malformed();return all;}
 export async function categories(me:Me,s:AbortSignal){if(!expenseGrant(me))throw denied();const p=object(await call('GET','/billing/expense-categories',undefined,s));if(p.can_manage!==true)throw denied();
  return rows<Category>(p.rows,v=>{const x=object(v);if(!code(x.code)||!label(x.label))throw malformed();return {code:x.code,label:x.label,number:typeof x.number==='string'?x.number:null};},v=>v.code);
@@ -64,6 +66,25 @@ export async function drafts(me:Me,s:AbortSignal){
  return {rows:list,truncated:p.truncated};
 }
 const exactKeys=(v:unknown,keys:readonly string[])=>!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
+export interface ExpenseDocumentRow extends DraftRow {status:ExpenseView['status'];category_label:string;posting_date:string|null}
+export type ExpenseFilters={q:string;status:string;currency:string;category:string;payee:string;description:string;from:string;to:string};
+export const emptyExpenseFilters:ExpenseFilters={q:'',status:'',currency:'',category:'',payee:'',description:'',from:'',to:''};
+export interface ExpenseDocumentPage {rows:ExpenseDocumentRow[];total:number;offset:number;limit:number}
+const documentKeys=[...draftKeys,'status','category_label','posting_date'] as const;
+export async function expenseDocuments(me:Me,filters:ExpenseFilters,offset:number,limit:number,s:AbortSignal):Promise<ExpenseDocumentPage>{
+ if(!expenseReadGrant(me))throw denied();
+ if(!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(limit)||limit<1||limit>80||filters.q.length>64||filters.status&&!Object.hasOwn(expenseStates,filters.status)||filters.currency&&!validCurrency(filters.currency)||filters.category&&!code(filters.category)||filters.payee&&!has(payees,filters.payee)||filters.description&&!has(descriptions,filters.description)||filters.from&&!isIsoDate(filters.from)||filters.to&&!isIsoDate(filters.to)||filters.from&&filters.to&&filters.from>filters.to)throw invalid();
+ const query=new URLSearchParams({limit:String(limit),offset:String(offset)});
+ for(const [k,v] of Object.entries(filters))if(v.trim())query.set(k,v.trim());
+ const p=object(await call('GET','/billing/expense-documents?'+query,undefined,s)),total=p.total;
+ if(!exactKeys(p,['rows','total','offset','limit'])||typeof total!=='number'||!Number.isSafeInteger(total)||total<0||p.offset!==offset||p.limit!==limit||!Array.isArray(p.rows)||p.rows.length!==Math.min(limit,Math.max(0,total-offset)))throw malformed();
+ const list=rows<ExpenseDocumentRow>(p.rows,v=>{const x=object(v),status=x.status;
+   if(!exactKeys(x,documentKeys)||!validId(x.expense_id)||!version(x.version)||!code(x.category_code)||!label(x.category_label)||!validCurrency(x.currency)||!validAmount(x.amount)||!isIsoDate(x.expense_date)||!(has(payees,x.payee_label)||x.payee_label==='legacy_payee')||!(has(descriptions,x.description)||x.description==='legacy_description')||(status!=='draft'&&status!=='confirmed'&&status!=='cancelled'&&status!=='voided')||((status==='draft'||status==='cancelled')?x.posting_date!==null:!isIsoDate(x.posting_date)))throw malformed();
+   if(filters.status&&status!==filters.status||filters.currency&&x.currency!==filters.currency||filters.category&&x.category_code!==filters.category||filters.payee&&x.payee_label!==filters.payee||filters.description&&x.description!==filters.description||filters.from&&x.expense_date<filters.from||filters.to&&x.expense_date>filters.to||filters.q.trim()&&!x.expense_id.toLowerCase().includes(filters.q.trim().toLowerCase())&&!x.category_code.toLowerCase().includes(filters.q.trim().toLowerCase()))throw malformed();
+   return {expense_id:x.expense_id,version:x.version,category_code:x.category_code,category_label:x.category_label,currency:x.currency,amount:x.amount,expense_date:x.expense_date,payee_label:x.payee_label,description:x.description,status,posting_date:x.posting_date as string|null};
+ },r=>r.expense_id);
+ return {rows:list,total,offset,limit};
+}
 const factKeys=['category_code','currency','amount','expense_date','payee_label','description','receipt_ref'] as const;
 const spendKeys=['account_id','day','campaign_key','currency','amount','kind','reason_code','idempotency_key'] as const;
 export function validFacts(f:ExpenseFacts){return exactKeys(f,factKeys)&&code(f.category_code)&&validCurrency(f.currency)&&validAmount(f.amount)&&validDay(f.expense_date)&&has(payees,f.payee_label)&&has(descriptions,f.description)&&(f.receipt_ref===null||f.receipt_ref==='internal_receipt');}
@@ -72,7 +93,7 @@ const pathFor=(id:string)=>'/billing/expenses/'+encodeURIComponent(id);
 function ack(raw:unknown,id?:string,previous?:number,allowUnchanged=false):ExpenseAck{const x=object(raw);if(!validId(x.expense_id)||id!==undefined&&x.expense_id!==id||!version(x.version)||(previous===undefined?x.version!==1:x.version!==previous+1&&(!allowUnchanged||x.version!==previous)))throw malformed();return {expense_id:x.expense_id,version:x.version};}
 const nullableMinor=(v:unknown):number|null=>{if(v===null||v===undefined)return null;if(typeof v!=='number'||!Number.isSafeInteger(v)||v<0||Object.is(v,-0))throw malformed();return v;};
 export async function readExpense(me:Me,id:string,minVersion:number,s:AbortSignal):Promise<ExpenseView>{
- if(!expenseGrant(me))throw denied();if(!validId(id)||!version(minVersion))throw invalid();const data=object(await call('GET',pathFor(id),undefined,s)),e=object(data.expense);
+ if(!expenseReadGrant(me))throw denied();if(!validId(id)||!version(minVersion))throw invalid();const data=object(await call('GET',pathFor(id),undefined,s)),e=object(data.expense);
  const status=e.status;if(status!=='draft'&&status!=='confirmed'&&status!=='cancelled'&&status!=='voided')throw malformed();
  if(e.expense_id!==id||!version(e.version)||e.version<minVersion||!code(e.category_code)||!validCurrency(e.currency)||!validAmount(e.amount)||!isIsoDate(e.expense_date)||typeof e.payee_label!=='string'||typeof e.description!=='string'||!(e.receipt_ref===null||e.receipt_ref==='receipt_'+id)||!(e.journal_id===null||validId(e.journal_id))||!(e.posting_date===null||isIsoDate(e.posting_date)))throw malformed();
  if((status==='confirmed'||status==='voided')?e.journal_id===null||e.posting_date===null:e.journal_id!==null||e.posting_date!==null)throw malformed();
@@ -86,8 +107,10 @@ export async function execute(me:Me,intent:Intent,s:AbortSignal):Promise<WriteRe
  if(!expenseGrant(me))throw denied();
  if(intent.kind==='create'){if(!validFacts(intent.facts)||!uuid(intent.key))throw invalid();return {kind:'expense',ack:ack(await call('POST','/billing/expenses',{expense:intent.facts,idempotency_key:intent.key},s)),terminal:false};}
  if(intent.kind==='revise'){if(!validId(intent.id)||!version(intent.version)||!validFacts(intent.facts))throw invalid();return {kind:'expense',ack:ack(await call('PATCH',pathFor(intent.id),{expense_id:intent.id,expected_version:intent.version,expense:intent.facts},s),intent.id,intent.version,true),terminal:false};}
- const row=intent.row;if(row.status!=='draft'||!validId(row.expense_id)||!version(row.version))throw invalid();
+ const row=intent.row;if(!validId(row.expense_id)||!version(row.version))throw invalid();
  const body={expense_id:row.expense_id,expected_version:row.version},path=pathFor(row.expense_id);
+ if(intent.kind==='void'){if(row.status!=='confirmed'||row.paid_amount!==0||!has(voidReasons,intent.reason))throw invalid();const raw=object(await call('POST',path+'/void',{...body,reason_code:intent.reason},s));if(!validId(raw.journal_id))throw malformed();return {kind:'expense',ack:ack(raw,row.expense_id,row.version),terminal:true};}
+ if(row.status!=='draft')throw invalid();
  if(intent.kind==='cancel'){if(!has(cancelReasons,intent.reason))throw invalid();return {kind:'expense',ack:ack(await call('POST',path+'/cancel',{...body,reason_code:intent.reason},s),row.expense_id,row.version),terminal:true};}
  if(!validDay(row.expense_date))throw invalid();
  const raw=object(await call('POST',path+'/confirm',{...body,deferral_reason:null},s));if(!validId(raw.journal_id))throw malformed();return {kind:'expense',ack:ack(raw,row.expense_id,row.version),terminal:true};

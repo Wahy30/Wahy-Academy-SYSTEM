@@ -4,7 +4,10 @@ import type { Ctx } from './service';
 import { conflict, invalid } from './validation';
 import { categoryLabel } from './account-labels';
 import { EXPENSE_CATEGORY_LIST_SQL, expenseState, createExpense, reviseExpense, cancelExpense } from './expenses';
-import { confirmExpense, readExpense, voidExpense } from './expense-ledger';
+import { confirmExpense, readExpenseDocument, voidExpense, requireExpenseRead } from './expense-ledger';
+import { safeExpenseMetadata, EXPENSE_PAYEES, EXPENSE_DESCRIPTIONS } from './expense-labels';
+import { isIsoDate } from '../../shared/time';
+import type { ExpenseState } from './expenses';
 import { createAdSpendAccount, enterManualAdSpend } from './ad-spend';
 import { body, bindId, notFound } from './finance-auth';
 
@@ -31,9 +34,42 @@ export async function listExpenseDrafts(ctx: Ctx) {
   const truncated = rows.length > 100;
   return { truncated, rows: rows.slice(0, 100) };
 }
+/** One statement gives the exact filtered count and page in the same SQLite snapshot.
+ * No aggregate money is inferred from a document list or across currencies. */
+export async function listExpenseDocuments(ctx: Ctx, q: Record<string, string | undefined>) {
+  await requireExpenseRead(ctx);
+  const search = q.q?.trim() ?? '', status = q.status ?? '', currency = q.currency ?? '', category = q.category ?? '', from = q.from ?? '', to = q.to ?? '', payee = q.payee ?? '', description = q.description ?? '';
+  const int = (v: string | undefined, fallback: number, min: number, max: number) => {
+    if (v === undefined) return fallback;
+    if (!/^\d{1,15}$/.test(v) || !Number.isSafeInteger(Number(v)) || Number(v)<min || Number(v)>max) return invalid('invalid expense list page','field_invalid_format');
+    return Number(v);
+  };
+  const limit = int(q.limit,80,1,80), offset = int(q.offset,0,0,Number.MAX_SAFE_INTEGER);
+  if (search.length>64 || /[\x00-\x1f\x7f]/.test(search) || status && !['draft','confirmed','cancelled','voided'].includes(status) || currency && !['USD','EGP'].includes(currency) || category && !/^[a-z0-9_]{1,64}$/.test(category) || from && !isIsoDate(from) || to && !isIsoDate(to) || from && to && from>to || payee && !EXPENSE_PAYEES.includes(payee as typeof EXPENSE_PAYEES[number]) || description && !EXPENSE_DESCRIPTIONS.includes(description as typeof EXPENSE_DESCRIPTIONS[number])) return invalid('invalid expense list filters','field_invalid_format');
+  type Row = Pick<ExpenseState,'expense_id'|'version'|'status'|'category_code'|'currency'|'amount'|'expense_date'|'payee_label'|'description'|'receipt_ref'|'posting_date'> & {category_label: string | null; total: number};
+  const result = (await ctx.db.prepare(`WITH filtered AS (
+    SELECT s.expense_id,s.version,s.status,s.category_code,s.currency,s.amount,s.expense_date,s.payee_label,s.description,s.receipt_ref,s.posting_date,
+      COALESCE((SELECT h.label FROM financial_category_history h WHERE h.id=s.category_version_id),
+      (SELECT h.label FROM financial_categories c JOIN financial_category_history h ON h.category_id=c.id WHERE c.code=s.category_code ORDER BY h.version DESC LIMIT 1)) AS category_label
+    FROM expense_state s WHERE (?1='' OR instr(lower(s.expense_id),lower(?1))>0 OR instr(lower(s.category_code),lower(?1))>0)
+      AND (?2='' OR s.status=?2) AND (?3='' OR s.currency=?3) AND (?4='' OR s.category_code=?4)
+      AND (?5='' OR s.expense_date>=?5) AND (?6='' OR s.expense_date<=?6)
+      AND (?9='' OR s.payee_label=?9) AND (?10='' OR s.description=?10)
+  ), paged AS (SELECT * FROM filtered ORDER BY expense_date DESC,expense_id DESC LIMIT ?7 OFFSET ?8),
+  counted AS (SELECT COUNT(*) AS total FROM filtered)
+  SELECT counted.total,paged.* FROM counted LEFT JOIN paged ON 1=1 ORDER BY paged.expense_date DESC,paged.expense_id DESC`).bind(search,status,currency,category,from,to,limit,offset,payee,description).all<Row>()).results;
+  const total=result[0]?.total;
+  if(typeof total!=='number'||!Number.isSafeInteger(total)||total<0) return conflict('expense count unavailable','invalid_state');
+  const rows=result.filter(r=>r.expense_id!==null).map(r=>{
+    if(!Number.isSafeInteger(r.amount)||r.amount<=0||!Number.isSafeInteger(r.version)||r.version<1) return conflict('expense document invalid','invalid_state');
+    const safe=safeExpenseMetadata(r,r.expense_id);
+    return {expense_id:r.expense_id,version:r.version,status:r.status,category_code:r.category_code,category_label:categoryLabel(r.category_code,r.category_label)??'غير متاح',currency:r.currency,amount:r.amount,expense_date:r.expense_date,payee_label:safe.payee_label,description:safe.description,posting_date:r.posting_date};
+  });
+  return {rows,total,offset,limit};
+}
 export async function readExpenseRoute(ctx: Ctx, id: string) {
   await existing(ctx, id);
-  const r = await readExpense(ctx, id), e = r.expense, confirmed = e.status === 'confirmed';
+  const r = await readExpenseDocument(ctx, id), e = r.expense, confirmed = e.status === 'confirmed';
   return {
     expense: { expense_id: e.expense_id, version: e.version, status: e.status, category_code: e.category_code, currency: e.currency, amount: e.amount, expense_date: e.expense_date, payee_label: e.payee_label, description: e.description, receipt_ref: e.receipt_ref,
       journal_id: e.status === 'draft' || e.status === 'cancelled' ? null : e.journal_id, posting_date: e.status === 'draft' || e.status === 'cancelled' ? null : e.posting_date },

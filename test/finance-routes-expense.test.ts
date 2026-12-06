@@ -6,6 +6,7 @@ import { cairoToday } from '../src/shared/time';
 import { createAdSpendAccount } from '../src/modules/billing/ad-spend';
 import { resetFamilies } from './support/families-harness';
 import { ROLES, http, ok, expectError, run, snapshotOf, businessOf, setSource, closeMonth, wipe, LEDGER_GUARDS, uuid, sctx } from './support/finance-routes';
+import { storedRoleOf } from './support/auth-harness';
 
 const tables = ['expenses', 'expense_history', 'expense_payments', 'ad_spend_accounts', 'ad_spend_account_history', 'ad_spend_entries', 'ad_spend_observations', 'ad_spend_postings', 'period_lock_actions'];
 const snapshot = snapshotOf(tables), business = businessOf(tables);
@@ -159,4 +160,20 @@ describe('AD-01/02 manual ad spend (owner only, AC-AD0)', () => {
     const a = await account(today());
     await expectError(snapshot, () => http('POST', '/billing/ad-spend/manual', { role: 'owner', body: spend(a) }), 409, 'conflict');
   });
+});
+
+it('accountant can read a real expense but cannot create, revise, confirm, cancel, void or use the write-only catalog/drafts', async () => {
+  const acct=storedRoleOf('accountant'); // users.role CHECK allows six roles only (migration 0005); the accountant is stored as coordinator with role_key='accountant' (migration 0156)
+  await run("INSERT INTO users(id,name,username,email,password_hash,role,role_key,active,created_at,updated_at) VALUES('u_accountant','Fake Accountant','fake_acct','fake_acct@example.test','x',?1,?2,1,?3,?3)",acct.stored,acct.key,new Date().toISOString());
+  const id=await draft();
+  const read=await ok<{expense:{expense_id:string}}>(http('GET',e(id),{role:'accountant'}));
+  expect(read.expense.expense_id).toBe(id);
+  for(const [method,path,body] of [
+    ['POST','/billing/expenses',{expense:facts(),idempotency_key:uuid()}],
+    ['PATCH',e(id),{expense_id:id,expected_version:1,expense:facts({amount:2000})}],
+    ['POST',e(id,'confirm'),{expense_id:id,expected_version:1,deferral_reason:null}],
+    ['POST',e(id,'cancel'),{expense_id:id,expected_version:1,reason_code:'duplicate'}],
+    ['POST',e(id,'void'),{expense_id:id,expected_version:1,reason_code:'correction'}],
+    ['GET','/billing/expense-categories',undefined],['GET','/billing/expenses',undefined],
+  ] as [string,string,unknown][]) await expectError(snapshot,()=>http(method,path,{role:'accountant',body}),403,'forbidden');
 });

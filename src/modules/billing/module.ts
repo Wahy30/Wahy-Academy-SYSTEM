@@ -1,3 +1,4 @@
+import { appendSystemMessage } from '../chatter/service';
 // Partial Task 9 — Billing Slice 1 (A), UNREVIEWED. No live deployment before B and owner review.
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import * as api from './api';
@@ -19,6 +20,8 @@ export const def: ModuleDef = {
     { method:'POST', path:'/billing/prices/:id/withdraw', handler:'withdrawPriceRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/prices/:id/confirm', handler:'confirmPriceRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/invoices', handler:'invoices', permission:'billing.read' },
+    // تصدير قايمة الفواتير من السيرفر (عيب QA 5 ديسمبر): كل المطابق للفلتر، بصلاحية تصدير لوحدها.
+    { method:'GET', path:'/billing/invoices/export', handler:'exportInvoicesRoute', permission:'export.full' },
     { method:'GET', path:'/billing/payments', handler:'payments', permission:'billing.read' },
     // Ahmed 29 Nov 2026: overdue, reversal and refund screens (gate C re-checks owner/admin with the full finance grant set).
     { method:'GET', path:'/billing/overdue', handler:'overdueList', permission:'billing.recordPayment' },
@@ -36,7 +39,11 @@ export const def: ModuleDef = {
     { method:'GET', path:'/billing/invoices/:id/document', handler:'invoiceDocument', permission:'billing.read' },
     // صفحة الفاتورة (التصميم #18): قراءة واحدة للمستند والدفعات والإشعارات والأرصدة وأهلية الأفعال. قرار أحمد 1:40 ص.
     { method:'GET', path:'/billing/invoices/:id/page', handler:'invoicePage', permission:'billing.read' },
+    // كشف حساب الأسرة (أحمد 5 ديسمبر، المجموعة 1): شاشة كاملة لكل حركة الأسرة ورصيدها.
+    { method:'GET', path:'/billing/families/:id/statement', handler:'familyStatement', permission:'billing.read' },
     { method:'POST', path:'/billing/invoices/:id/notes', handler:'addInvoiceNote', permission:'billing.notes' },
+    // «تمت المراجعة» (أحمد 5 ديسمبر، المجموعة 2): مراجعة الفاتورة الصادرة، صلاحية مستقلة عن الفلوس.
+    { method:'POST', path:'/billing/invoices/:id/review', handler:'reviewInvoice', permission:'billing.review' },
     { method:'GET', path:'/billing/invoices/:id/credit', handler:'invoiceCredit', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/credit-notes', handler:'createCreditNoteRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/credit-notes/:id/confirm', handler:'confirmCreditNoteRoute', permission:'billing.recordPayment' },
@@ -65,6 +72,8 @@ export const def: ModuleDef = {
     { method:'GET', path:'/billing/ledger/cash-accounts', handler:'cashAccountsRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/ledger/opening-balances', handler:'openingBalancesRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/ledger/opening-balances', handler:'setOpeningBalanceRoute', permission:'billing.recordPayment' },
+    // افتتاحي لكل فاتورة قبل 2026-12-01 (المتبقي، 1040/3010) — المالك بس من جوه الخدمة.
+    { method:'POST', path:'/billing/ledger/invoice-opening-balances', handler:'postInvoiceOpeningBalanceRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/ledger/reconciliations', handler:'accountReconciliationsRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/ledger/reconciliations', handler:'reconcileAccountRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/ledger/post-missing-journal', handler:'postMissingJournalRoute', permission:'billing.recordPayment' },
@@ -77,9 +86,12 @@ export const def: ModuleDef = {
     { method:'POST', path:'/billing/ledger/accounts', handler:'createLedgerAccountRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/ledger/accounts/:id', handler:'updateLedgerAccountRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/ledger/reports', handler:'ledgerReportRoute', permission:'billing.recordPayment' },
+    // أعمار الديون (بند م20): قراءة بحتة للمالك والمحاسب — بوابة IR (billing.read).
+    { method:'GET', path:'/billing/aging', handler:'agingReportRoute', permission:'billing.read' },
+    { method:'GET', path:'/billing/ledger/reports/export', handler:'ledgerExportRoute', permission:'export.full' },
     { method:'GET', path:'/billing/ledger/journals/:id', handler:'ledgerJournalRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/ledger/periods/:period', handler:'ledgerPeriodStateRoute', permission:'billing.recordPayment' },
-    { method:'GET', path:'/billing/ledger/periods/:period/checklist', handler:'ledgerCloseChecklistRoute', permission:'billing.recordPayment' },
+    { method:'GET', path:'/billing/ledger/periods/:period/checklist', handler:'ledgerCloseChecklistRoute', permission:'billing.read' },
     { method:'POST', path:'/billing/ledger/periods/:period/lock', handler:'ledgerPeriodLockRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/payment-requests', handler:'createRequest', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/payment-requests/:id/confirm', handler:'confirmRequest', permission:'billing.recordPayment' },
@@ -96,11 +108,13 @@ export const def: ModuleDef = {
     { method:'GET', path:'/billing/invoice-drafts/:id', handler:'readInvoiceDraftRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/invoice-drafts/:id/revise', handler:'reviseInvoiceDraftRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/invoice-drafts/:id/cancel', handler:'cancelInvoiceDraftRoute', permission:'billing.recordPayment' },
+    { method:'DELETE', path:'/billing/invoice-drafts/:id', handler:'deleteInvoiceDraftRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/invoices/:id/void', handler:'voidInvoiceRoute', permission:'billing.voidInvoice' },
     { method:'POST', path:'/billing/invoices/:id/return-to-draft', handler:'returnToDraftRoute', permission:'billing.voidInvoice' },
     { method:'POST', path:'/billing/invoice-drafts/:id/confirm', handler:'confirmInvoiceDraftRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/expense-categories', handler:'expenseCategoriesRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/expenses', handler:'listExpenseDraftsRoute', permission:'billing.recordPayment' },
+    { method:'GET', path:'/billing/expense-documents', handler:'listExpenseDocumentsRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/expenses', handler:'createExpenseRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/expenses/:id', handler:'readExpenseRoute', permission:'billing.recordPayment' },
     { method:'PATCH', path:'/billing/expenses/:id', handler:'reviseExpenseRoute', permission:'billing.recordPayment' },
@@ -110,14 +124,30 @@ export const def: ModuleDef = {
     { method:'GET', path:'/billing/ad-spend/accounts', handler:'adSpendAccountsRoute', permission:'adSpend.read' },
     { method:'POST', path:'/billing/ad-spend/accounts', handler:'createManualAdSpendAccountRoute', permission:'adSpend.manage' },
     { method:'POST', path:'/billing/ad-spend/manual', handler:'manualAdSpendRoute', permission:'adSpend.manage' },
+    // م230/G: مستندات الصرف الإعلاني — قراءة (GR) وترحيل/تأجيل (GW، مالك بس). المسارات التلاتة القديمة زي ما هي.
+    { method:'GET', path:'/billing/ad-spend/entries', handler:'adSpendEntriesRoute', permission:'adSpend.read' },
+    { method:'GET', path:'/billing/ad-spend/entries/:id', handler:'adSpendEntryRoute', permission:'adSpend.read' },
+    { method:'GET', path:'/billing/ad-spend/day', handler:'adSpendDayRoute', permission:'adSpend.read' },
+    { method:'GET', path:'/billing/ad-spend/defer-reasons', handler:'adSpendDeferReasonsRoute', permission:'adSpend.read' },
+    { method:'POST', path:'/billing/ad-spend/entries/:id/post', handler:'postAdSpendEntryRoute', permission:'adSpend.manage' },
+    { method:'POST', path:'/billing/ad-spend/entries/:id/defer', handler:'deferAdSpendEntryRoute', permission:'adSpend.manage' },
     { method:'GET', path:'/billing/payroll', handler:'listPayrollRoute', permission:'payroll.read' },
     { method:'GET', path:'/billing/staff-members', handler:'listStaffMembersRoute', permission:'payroll.read' },
+    { method:'GET', path:'/billing/departments', handler:'listDepartmentsRoute', permission:'payroll.read' },
+    { method:'POST', path:'/billing/staff-members', handler:'createStaffMemberRoute', permission:'payroll.manage' },
+    { method:'PATCH', path:'/billing/staff-members/:id', handler:'reviseStaffMemberRoute', permission:'payroll.manage' },
     { method:'GET', path:'/billing/staff-payroll', handler:'listStaffPayrollRoute', permission:'payroll.read' },
     { method:'GET', path:'/billing/staff-payroll/:id', handler:'readStaffPayrollRoute', permission:'payroll.read' },
     { method:'POST', path:'/billing/staff-payroll', handler:'createStaffPayrollRoute', permission:'payroll.manage' },
     { method:'PATCH', path:'/billing/staff-payroll/:id', handler:'reviseStaffPayrollRoute', permission:'payroll.manage' },
     { method:'POST', path:'/billing/staff-payroll/:id/cancel', handler:'cancelStaffPayrollRoute', permission:'payroll.manage' },
+    // م230/F3+F6: اعتماد وعكس (مالك بس) وتسجيل صرف (مالك وأدمن) لمرتبات العاملين.
+    { method:'POST', path:'/billing/staff-payroll/:id/confirm', handler:'confirmStaffPayrollRoute', permission:'payroll.manage' },
+    { method:'POST', path:'/billing/staff-payroll/:id/void', handler:'voidStaffPayrollRoute', permission:'payroll.manage' },
+    { method:'POST', path:'/billing/staff-payroll/:id/payments', handler:'payStaffPayrollRoute', permission:'payroll.manage' },
     { method:'GET', path:'/billing/payroll/mine', handler:'listOwnPayrollRoute', permission:'payroll.read' },
+    // م230/F2: تقرير الفترة — مسار ثابت قبل /:id.
+    { method:'GET', path:'/billing/payroll/period', handler:'payrollPeriodRoute', permission:'payroll.read' },
     { method:'GET', path:'/billing/payroll/categories', handler:'payrollCategoriesRoute', permission:'payroll.manage' },
     { method:'GET', path:'/billing/payroll/:id', handler:'readPayrollRoute', permission:'payroll.read' },
     { method:'POST', path:'/billing/payroll', handler:'createPayrollRoute', permission:'payroll.manage' },
@@ -125,9 +155,13 @@ export const def: ModuleDef = {
     { method:'POST', path:'/billing/payroll/:id/confirm', handler:'confirmPayrollRoute', permission:'payroll.manage' },
     { method:'POST', path:'/billing/payroll/:id/cancel', handler:'cancelPayrollRoute', permission:'payroll.manage' },
     { method:'POST', path:'/billing/payroll/:id/payments', handler:'payPayrollRoute', permission:'payroll.manage' },
+    // م230/F1: عكس اعتماد مرتب مدرس (مالك بس).
+    { method:'POST', path:'/billing/payroll/:id/void', handler:'voidPayrollRoute', permission:'payroll.manage' },
   ],
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  tables:['departments','staff_members','staff_payroll_documents','staff_payroll_history','price_list','invoices','invoice_lines','payments','payment_posting_deferrals','refund_posting_deferrals','payment_allocations','payment_requests','payment_request_allocations','payment_rejection_reasons','invoice_issuances','refund_approvals','refund_approval_cancellations','refund_cancellations','refund_cancellation_receipts','credit_lot_restores','account_reconciliations','refunds','ledger_accounts','financial_categories','financial_category_history','financial_source_types','period_locks','period_lock_actions','journal_entries','journal_lines','invoice_drafts','invoice_draft_lines','invoice_draft_history','invoice_notes','credit_notes','credit_note_history','credit_ledger','payment_reversals','payment_allocation_reversals','payment_reversal_receipts','credit_applications','ad_spend_accounts','ad_spend_account_history','ad_spend_observations','ad_spend_entries','ad_spend_postings','expenses','expense_history','expense_payments','payroll_documents','payroll_history','payroll_payments','invoice_draft_requests','exchange_rates','fx_conversion_rates','fx_source_settings'],
+  tables:['departments','staff_members','staff_payroll_documents','staff_payroll_history','staff_payroll_payments','price_list','invoices','family_name_hides','invoice_lines','payments','payment_posting_deferrals','refund_posting_deferrals','payment_allocations','payment_requests','payment_request_allocations','payment_rejection_reasons','invoice_issuances','refund_approvals','refund_approval_cancellations','refund_cancellations','refund_cancellation_receipts','credit_lot_restores','account_reconciliations','refunds','ledger_accounts','financial_categories','financial_category_history','financial_source_types','period_locks','period_lock_actions','journal_entries','journal_lines','invoice_reviews','invoice_drafts','invoice_draft_lines','invoice_draft_history','invoice_notes','credit_notes','credit_note_history','credit_ledger','payment_reversals','payment_allocation_reversals','payment_reversal_receipts','credit_applications','ad_spend_accounts','ad_spend_account_history','ad_spend_observations','ad_spend_entries','ad_spend_postings','expenses','expense_history','expense_payments','payroll_documents','payroll_history','payroll_payments','invoice_draft_requests','exchange_rates','fx_conversion_rates','fx_source_settings','invoice_opening_balances'],
+  // الشاتر مشترك: الوحدة بتكتب صفوف النظام في جدول مملوك لوحدة chatter، في نفس ترانزاكشن الإجراء.
+  appends:[{table:'entity_messages',append:'chatter.systemMessage',fn:appendSystemMessage}],
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   emits:['payment.recorded','invoice.issued','payment.refunded','staff.anonymized','invoice.overdue'],
   handles:{'staff.anonymized':'onStaffAnonymized','family.merged':'onFamilyMerged','family.anonymized':'onFamilyAnonymized','invoice.issued':'onLedgerInvoiceIssued','payment.recorded':'onLedgerPaymentRecorded','payment.refunded':'onLedgerPaymentRefunded','paylink.paid':'onPaylinkPaid'},

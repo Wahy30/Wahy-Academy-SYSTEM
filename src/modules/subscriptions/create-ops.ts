@@ -18,6 +18,7 @@ export function bookingBuffer(target: HandlerTx) {
     assertAfter(sql:string,params:readonly unknown[]){ops.push(()=>{target.assertAfter(sql,params);});return tx;},
     expect(table:string,id:string,at:string){ops.push(()=>{target.expect(table,id,at);});return tx;},
     emit<N extends EventName>(name:N,payload:EventPayloads[N]){ops.push(()=>{target.emit(name,payload);});writes++;return ulid();},
+    append(){throw Error('booking preparation cannot append to shared tables');},
     enqueueJob(){throw Error('booking preparation cannot enqueue jobs');},
     async commit(){throw Error('booking preparation cannot commit');},
   };

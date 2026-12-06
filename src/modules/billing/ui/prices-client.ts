@@ -46,3 +46,8 @@ export function setPackageActive(me: Me, pkg: PackageView, active: boolean) {
   if (!canTogglePackages(me) || pkg.updated_at === null) throw denied();
   return api('PATCH', '/subscriptions/packages/' + encodeURIComponent(pkg.id), { active, expected_updated_at: pkg.updated_at });
 }
+/** إنشاء باقة جديدة (طلب أحمد 5 ديسمبر): الشكل الجديد = باقة جديدة، والباقة القديمة تتوقف عن البيع. */
+export function createPackage(me: Me, body: { lesson_minutes: number; lessons_per_week: number }) {
+  if (!canTogglePackages(me)) throw denied();
+  return api('POST', '/subscriptions/packages', body);
+}

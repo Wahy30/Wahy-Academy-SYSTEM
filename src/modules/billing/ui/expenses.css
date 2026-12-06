@@ -1,0 +1,8 @@
+/* Feature-scoped only; list and form geometry remains in the shared components. */
+.expense-documents { min-inline-size:0; margin-block:.5rem 1rem; }
+.expense-documents .billing-money { white-space:nowrap; }
+.expense-screen .wahy-form-sheet .expense-record { min-inline-size:0; }
+.expense-screen .expense-cancel .disabled-reason { grid-column:1 / -1; }
+/* تاب الصرف الإعلاني للقراءة: عمود واحد يبدأ من اليمين في RTL، ومايتمدّدش على عرض الشاشة. */
+.expense-ad-readonly { display:flex; flex-direction:column; align-items:flex-start; gap:.5rem; inline-size:fit-content; max-inline-size:100%; }
+.expense-ad-readonly h3, .expense-ad-readonly p { margin:0; text-align:start; }

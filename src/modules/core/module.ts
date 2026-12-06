@@ -9,6 +9,7 @@ import { onTeacherSuspended, onMergeAuditRedaction } from './handlers';
 import { authRetentionCleanup } from './auth-cleanup';
 import { academyProfileGet, academyProfileSet, academyLogoUpload, academyLogoServe } from './academy-profile';
 import { oldChatSettingsGet, oldChatSettingsSet } from './old-chat-settings';
+import { rolePermissionsGet, rolePermissionsPut, rolePermissionsReset } from './role-permissions';
 import { DRIVE_BACKUP_JOB, driveBackupDaily, runDriveBackup } from './drive-backup';
 import { backupStatusGet, backupRunNow } from './backup-api';
 import { DRIVE_LINK_JOB, driveClientSave, driveLinkFinish, driveLinkStart, driveUnlink, runDriveLink } from './drive-link';
@@ -30,6 +31,8 @@ export const def: ModuleDef = {
     { method: 'POST', path: '/imports/:importId/complete', handler: 'completeImport', permission: 'imports.manage' },
     { method: 'GET', path: '/imports/:importId/report', handler: 'importReport', permission: 'imports.manage' },
     { method: 'GET', path: '/health', handler: 'health', permission: PUBLIC },
+    // فحص خارجي للـcron والجوبز: عام، قراءة بس، ومن غير أسماء hooks أو نصوص أخطاء.
+    { method: 'GET', path: '/system/jobs-status', handler: 'jobsStatus', permission: PUBLIC },
     { method: 'POST', path: '/system/health-check', handler: 'healthCheck', permission: 'system.health' },
     // QA-I38: تفريغ يدوي لطابور الـ jobs على staging لما الـ cron الخمس دقايق مقفول — staging بس ومالك بس (الفحص جوه الـ handler).
     { method: 'POST', path: '/system/jobs/run-once', handler: 'jobsRunOnce', permission: 'system.health' },
@@ -53,6 +56,10 @@ export const def: ModuleDef = {
     { method: 'POST', path: '/auth/password-reset/redeem', handler: 'authRedeemResetCode', permission: PUBLIC_GUARDED, guard: 'login_rate_limit', bodyMedia: 'application/json' },
     { method: 'POST', path: '/auth/password-reset/request', handler: 'authRequestPasswordReset', permission: PUBLIC_GUARDED, guard: 'login_rate_limit', bodyMedia: 'application/json' },
     // المستخدمين (المالك بس)
+    // شاشة صلاحيات الأدوار (أحمد 6 ديسمبر): قراءة المصفوفة وتعديلها للمالك بس — نفس صلاحية المستخدمين.
+    { method: 'GET', path: '/permissions/roles', handler: 'rolePermissionsGet', permission: 'users.manage' },
+    { method: 'PATCH', path: '/permissions/roles/:role', handler: 'rolePermissionsPut', permission: 'users.manage', bodyMedia: 'application/json' },
+    { method: 'POST', path: '/permissions/roles/:role/reset', handler: 'rolePermissionsReset', permission: 'users.manage' },
     { method: 'GET', path: '/users', handler: 'usersList', permission: 'users.manage' },
     { method: 'POST', path: '/users', handler: 'usersCreate', permission: 'users.manage' },
     { method: 'PATCH', path: '/users/:id', handler: 'usersUpdate', permission: 'users.manage' },
@@ -85,6 +92,6 @@ export const def: ModuleDef = {
   },
 };
 
-export const module: ModuleImpl = { def, api: { ...api, createImport, rejectImportRow, sealImport, completeImport, importReport, oldChatSettingsGet, oldChatSettingsSet, academyProfileGet, academyProfileSet, academyLogoUpload, academyLogoServe, backupStatusGet, backupRunNow, driveClientSave, driveLinkStart, driveLinkFinish, driveUnlink }, handlers: { onTeacherSuspended, onMergeAuditRedaction }, guards: { login_rate_limit: loginRateLimitGuard, logout_session: logoutSessionGuard },
+export const module: ModuleImpl = { def, api: { ...api, rolePermissionsGet, rolePermissionsPut, rolePermissionsReset, createImport, rejectImportRow, sealImport, completeImport, importReport, oldChatSettingsGet, oldChatSettingsSet, academyProfileGet, academyProfileSet, academyLogoUpload, academyLogoServe, backupStatusGet, backupRunNow, driveClientSave, driveLinkStart, driveLinkFinish, driveUnlink }, handlers: { onTeacherSuspended, onMergeAuditRedaction }, guards: { login_rate_limit: loginRateLimitGuard, logout_session: logoutSessionGuard },
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   every5m: { importAutoComplete }, daily: { authRetention: authRetentionCleanup, driveBackup: driveBackupDaily }, jobs: { [DRIVE_BACKUP_JOB]: runDriveBackup, [DRIVE_LINK_JOB]: runDriveLink, [PASSWORD_RESET_EMAIL_JOB]: runSendPasswordReset } };

@@ -4,7 +4,7 @@ name: CI
 
 on:
   push:
-    branches: ['pilot/**']
+    branches: ['pilot/**', 'chatgpt/architecture-b-i-review-candidate-2026-12-06']
   pull_request:
 
 permissions:
@@ -16,6 +16,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - name: Verify checkout
+        run: git rev-parse HEAD && git rev-parse HEAD^{tree} && test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - uses: actions/setup-node@v4
         with:
           node-version: 22

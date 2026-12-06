@@ -8,7 +8,7 @@ beforeEach(resetFamilies);
 it('rejects malformed and empty family cursors, accepts the cursor returned by page one',async()=>{
   const a=await createCard('+12125550190'),b=await createCard('+12125550191'),ids=[a.family.id,b.family.id].sort().reverse();
   for(const cursor of ['','junk','A'.repeat(26),'0'+'I'.repeat(25),'0'+'a'.repeat(25),ids[0]+'\n']){
-    expect(await req('GET','/families?cursor='+encodeURIComponent(cursor),'admin')).toMatchObject({status:400,json:{error:{code:'validation',message:'مؤشر الصفحة غير صالح'}}});
+    expect(await req('GET','/families?cursor='+encodeURIComponent(cursor),'admin')).toMatchObject({status:400,json:{error:{code:'validation',message:'مؤشر الصفحة مش صالح. ارجع لأول القائمة وافتح الصفحة تاني.'}}});
   }
   const first=await req('GET','/families?limit=1','admin');expect(first.status).toBe(200);
   expect(first.json.families.map((x:{id:string})=>x.id)).toEqual([ids[0]]);expect(first.json.next_cursor).toBe(ids[0]);

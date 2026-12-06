@@ -77,6 +77,11 @@ describe('booking mutation: independent synchronous lock, rejection and read-onl
     await render();expect(await run(changedDraft,old)).toBeNull();expect(hook.phase).toBe('uncertain');expect(await review()).toBeNull();expect(hook.phase).toBe('uncertain');
     expect(await review()).toEqual(changed);expect(hook.phase).toBe('complete');expect(writes(f)).toHaveLength(1);
   });
+  it('a 409 that carries a known server reason explains itself and leaves the form open',async()=>{
+    const f=bookingBackend(()=>response({error:{code:'conflict',message:'price missing for this package',reason:'price_missing'}},409));await render();
+    expect(await run()).toBeNull();expect(hook.phase).toBe('idle');expect(hook.locked).toBe(false);expect(hook.message).toContain('الباقات والأسعار');
+    expect(writes(f)).toHaveLength(1);expect(reads(f)).toHaveLength(1);
+  });
   it('409 no price plain safe error, locked until complete child reread then explicit retry only',async()=>{
     let fail=true;const f=bookingBackend(()=>fail?conflictResponse():response(ack));await render();
     expect(await run()).toBeNull();expect(hook.phase).toBe('rejected');expect(hook.message).toBe('البيانات اتغيّرت من وقت ما فتحت الصفحة. حدّثها وراجع التغيير قبل ما تأكّد تاني.');expect(hook.message).not.toContain('fictional');

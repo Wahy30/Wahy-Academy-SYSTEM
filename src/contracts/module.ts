@@ -12,8 +12,8 @@ import type { RoutePermission } from './permissions';
  */
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // logout_session permits only session revocation, with same-origin CSRF still required.
-// المرحلة ٤: signed_link = لينك موقّع HMAC (إلغاء اشتراك الإيميل ولينك دخول بوابة ولي الأمر) · portal_session = كوكي جلسة ولي الأمر (منفصلة عن جلسات الموظفين).
-export const GUARD_NAMES = ['login_rate_limit', 'webhook_signature', 'logout_session', 'signed_link', 'portal_session'] as const;
+// المرحلة ٤: signed_link = لينك موقّع HMAC (إلغاء اشتراك الإيميل) · portal_verify = فتح لينك البوابة: حد محاولات ذري قبل فحص التوقيع · portal_session = كوكي جلسة ولي الأمر (منفصلة عن جلسات الموظفين).
+export const GUARD_NAMES = ['login_rate_limit', 'webhook_signature', 'logout_session', 'signed_link', 'portal_session', 'portal_verify'] as const;
 export type GuardName = (typeof GUARD_NAMES)[number];
 /** guards بتعدي الـ CSRF لأنها بتتحقق من الطلب بطريقة تانية (توقيع). */
 export const CSRF_EXEMPT_GUARDS: readonly GuardName[] = ['webhook_signature'];
@@ -42,6 +42,12 @@ export interface ModuleDef {
   routes: RouteDef[];
   /** الجداول اللي الوحدة دي بس تكتب فيها. */
   tables: string[];
+  /**
+   * جداول **مملوكة لوحدة تانية** والوحدة دي بتضيف فيها صفوف من خلال **دالة الوحدة المالكة** بس.
+   * مفيش كتابة SQL خام من بره: `append` هي الدالة المعلنة في الوحدة المالكة، وهي اللي بتحدد الأكواد المسموحة
+   * والتحقق. الحالة الوحيدة: صف نظام للشاتر في **نفس ترانزاكشن** الإجراء اللي بيوصفه.
+   */
+  appends?: { table: string; append: string; fn: Appender }[];
   emits: EventName[];
   /** اسم الـ handler في handlers.ts */
   handles: Partial<Record<EventName, string>>;
@@ -65,9 +71,15 @@ export interface AuditEntry {
  * - `run` بيرفض أي جدول مش في `ModuleDef.tables` بتاعة الوحدة.
  * - `emit` بيرفض أي حدث مش في `ModuleDef.emits`.
  */
+export interface AppendWriter {
+  run(sql: string, params: readonly unknown[], audit: AuditEntry): void;
+}
+export type Appender = (writer: AppendWriter, payload: unknown) => unknown;
+
 export interface Tx {
   readonly actor: ActorRef;
   run(sql: string, params: readonly unknown[], audit: AuditEntry): Tx;
+  append(name: string, payload: unknown): unknown;
   /** حدث audit من غير كتابة جدول — لحدث بيزنس حقيقي وقائم على كتابة اتعملت في نفس الـ batch (مثال: صف ربط reissue على الفاتورة الأصلية لما المسودة البديلة بتتسجل بحدث create خاص بيها). */
   audit(entry: AuditEntry): Tx;
   /**
@@ -145,7 +157,12 @@ export interface JobBatchResult {
 }
 /** دفعة واحدة صغيرة (٥٠–١٠٠ صف). الأثر + تقدم الـ cursor بيتكتبوا في نفس الـ batch. */
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-export type JobRunner = ((job: JobRecord, ctx: HandlerCtx) => Promise<JobBatchResult>) & {
+export interface JobContext extends HandlerCtx {
+  /** Explicit opt-in for durable delivery checkpoints. The runtime owns the commit and lease fence. */
+  checkpoint?: (write: (tx: HandlerTx) => void) => Promise<void>;
+}
+export type JobRunner = ((job: JobRecord, ctx: JobContext) => Promise<JobBatchResult>) & {
+  deliveryCheckpoint?: true;
   isolate?: (job: JobRecord, ctx: Omit<HandlerCtx, 'tx'>) => Promise<{cursor: string; run: (tx: HandlerTx) => Promise<JobBatchResult>} | null>;
 };
 
@@ -169,4 +186,9 @@ export interface ModuleImpl {
   every5m?: Record<string, PeriodicHook>;
   /** تنفيذ guards الـ public_guarded (مهمة ٢: rate limit الدخول، توقيع الـ webhooks). */
   guards?: Partial<Record<GuardName, RouteGuard>>;
+  /**
+   * الدوال المعلنة اللي وحدات تانية بتضيف بيها في جداول الوحدة دي (`ModuleDef.appends`).
+   * الاسم هنا هو اللي بيتكتب في العقد، والـregistry بيتحقق وقت البناء إن `table` مطابق للجدول اللي الدالة بتكتب فيه.
+   */
+  appenders?: Record<string, { table: string; fn: Appender }>;
 }

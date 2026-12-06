@@ -1,0 +1,2 @@
+/* Only record forms opt into the full available shell width. Existing list geometry is unchanged. */
+.wahy-view-container[data-view="form"] { inline-size:100%; max-inline-size:none; max-width:none; min-inline-size:0; }

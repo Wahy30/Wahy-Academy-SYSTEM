@@ -16,6 +16,8 @@ describe('packages and prices screen', () => {
   beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
   afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
   const buttons = (text: string) => Array.from(host.querySelectorAll('button')).filter((b) => b.textContent === text);
+  // الشاشة بقت فيها فورمين (باقة جديدة + سعر جديد) — استعلامات السعر بتتقفل على فورم السعر.
+  const priceForm = () => Array.from(host.querySelectorAll('form')).find((f) => f.textContent?.includes('حفظ السعر'))!;
   it('only owner and admin can open the page', () => {
     for (const role of ['owner', 'admin'] as const) expect(canOpenPage(me(role), 'prices')).toBe(true);
     for (const role of ['sales', 'marketing', 'coordinator', 'teacher'] as const) expect(canOpenPage(me(role), 'prices')).toBe(false);
@@ -25,10 +27,14 @@ describe('packages and prices screen', () => {
     vi.stubGlobal('fetch', fetch);
     await act(async () => root.render(<Prices me={me('admin')} />));
     expect(host.textContent).toContain('30 دقيقة × 2 في الأسبوع');
-    expect(host.textContent).toContain('موقوفة');
+    // قرار 5 ديسمبر: الباقة بلا سعر مسودة مش «موقوفة» — والعرض بيقول السبب والخطوة.
+    expect(host.textContent).toContain('مسودة');
+    expect(host.textContent).toContain('الباقة دي مسودة — حدّد سعرها عشان تبقى نشطة.');
+    expect(host.textContent).not.toContain('موقوفة');
+    const tables=host.querySelectorAll('table.price-table');expect(tables).toHaveLength(2);expect(tables[0]!.querySelector('tbody tr')?.getAttribute('aria-label')).toBe('30 دقيقة × 2 في الأسبوع');expect(tables[0]!.querySelectorAll('thead th')).toHaveLength(6);
     expect(buttons('تأكيد السعر')).toHaveLength(0);
     expect(buttons('سحب')).toHaveLength(1);
-    const [pkg, currency] = Array.from(host.querySelectorAll('select'));
+    const [pkg, currency] = Array.from(priceForm().querySelectorAll('select'));
     const amount = host.querySelector<HTMLInputElement>('input[inputmode=decimal]')!;
     const set = (el: HTMLInputElement | HTMLSelectElement, v: string) => { const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, v); el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true })); };
     await act(async () => { set(pkg!, 'pkg_m30_w2'); set(currency!, 'EGP'); set(amount, '1200٫5'); });
@@ -36,6 +42,27 @@ describe('packages and prices screen', () => {
     const post = fetch.mock.calls.find(([, init]) => init?.method === 'POST')!;
     expect(post[0]).toBe('/api/billing/prices');
     expect(JSON.parse(String(post[1]!.body))).toEqual({ package_id: 'pkg_m30_w2', currency: 'EGP', amount: 120050, effective_from: '2026-11-29' });
+  });
+  it('B8-08 (حالة 1): «حفظ السعر» شغال مع خانة ناقصة، بيرجّع التركيز لأول خانة ناقصة، ومفيش POST', async () => {
+    const fetch = vi.fn(async (_url: string, init?: RequestInit) => init?.method === 'POST' ? json({}, 201) : json(data));
+    vi.stubGlobal('fetch', fetch);
+    await act(async () => root.render(<Prices me={me('admin')} />));
+    const save = buttons('حفظ السعر')[0]!;
+    // عيب QA 5 ديسمبر: مفيش تلميح قبل أي محاولة — يظهر بعد الضغط بس.
+    expect(host.textContent).not.toContain('اختار الباقة.');
+    expect(save.disabled).toBe(false);
+    await act(async () => save.click());
+    expect(fetch.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0);
+    expect(document.activeElement).toBe(priceForm().querySelectorAll('select')[0]);
+    expect(host.textContent).toContain('اختار الباقة.');
+  });
+  it('حساب من غير settings.manage: بلوك «باقة جديدة» بيظهر بسطر بيقول لمين، مش بيختفي ولا بيدّعي إنه للمالك بس', async () => {
+    const fetch = vi.fn(async (_url: string, init?: RequestInit) => init?.method === 'POST' ? json({}, 201) : json(data));
+    vi.stubGlobal('fetch', fetch);
+    await act(async () => root.render(<Prices me={me('admin', ['billing.read', 'billing.recordPayment', 'account.self'])} />));
+    expect(host.textContent).toContain('إنشاء باقة جديدة متاح للمالك والإدارة.');
+    expect(host.textContent).not.toContain('للمالك بس');
+    expect(buttons('إضافة الباقة')).toHaveLength(0);
   });
   it('owner can confirm the exact displayed price version', async () => {
     const fetch = vi.fn(async (_url: string, init?: RequestInit) => init?.method === 'POST' ? json({}) : json(data));

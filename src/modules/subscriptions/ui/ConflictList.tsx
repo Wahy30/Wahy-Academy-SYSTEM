@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { DataTable, EmptyState, ErrorState, FilterBar, StatusBadge } from '../../../web/components';
+import { EmptyState, ErrorState, FilterBar, StatusBadge } from '../../../web/components';
+import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { formatInstant } from '../../../web/format';
 import { CONFLICT_STATUSES, validConflictQuery } from './validation';
 import { TimeSide } from './TimeSide';
@@ -16,5 +17,12 @@ export function ConflictFilters({query,onApply}:{query:ConflictQuery;onApply:(q:
   </FilterBar>{invalid&&<ErrorState message="راجع الفلاتر."/>}</form>;
 }
 export function ConflictList({data,onOpen}:{data:Limited<LessonConflict>;onOpen:(c:LessonConflict)=>void}){
-  return <>{data.limitReached&&<p role="status" className="hint">تم الوصول لحد النتائج، النتائج ممكن تكون غير كاملة.</p>}{!data.rows.length?<EmptyState/>:<DataTable label="تضاربات الحصص"><thead><tr><th>التضارب</th><th>الاشتراك</th><th>المدرس</th><th>الموعد الأصلي (القاهرة)</th><th>الدقائق</th><th>السبب</th><th>الحالة</th><th>الحل</th><th>تاريخ الحل</th><th>الحصة الناتجة</th></tr></thead><tbody>{data.rows.map(c=><tr key={c.id}><td dir="ltr"><button type="button" className="link" onClick={()=>onOpen(c)}>{c.id}</button></td><td dir="ltr"><span className="named-id" title={c.subscription_id}>{c.subscription_id}</span></td><td dir="ltr"><span className="named-id" title={c.teacher_id}>{c.teacher_id}</span></td><td><TimeSide side={c.cairo}/></td><td>{c.duration_min}</td><td>{conflictReasons[c.reason_key]}</td><td><StatusBadge>{conflictStatuses[c.status]}</StatusBadge></td><td>{c.resolution_key?conflictResolutions[c.resolution_key]:'لسه ما اتحلتش'}</td><td>{formatInstant(c.resolved_at,undefined,'لسه ما اتحلتش')}</td><td dir="ltr">{c.resolved_lesson_id??(c.resolved_at?'لم تُنشأ حصة بديلة':'لسه ما اتحلتش')}</td></tr>)}</tbody></DataTable>}</>;
+  const columns: ListColumn<LessonConflict>[] = [
+    {key:'conflict',label:'التضارب',dir:'ltr',render:c=><button type="button" className="link" onClick={()=>onOpen(c)}>{c.id}</button>},
+    {key:'subscription',label:'الاشتراك',dir:'ltr',render:c=><span className="named-id" title={c.subscription_id}>{c.subscription_id}</span>}, {key:'teacher',label:'المدرس',dir:'ltr',render:c=><span className="named-id" title={c.teacher_id}>{c.teacher_id}</span>},
+    {key:'time',label:'الموعد الأصلي (القاهرة)',render:c=><TimeSide side={c.cairo}/>}, {key:'duration',label:'الدقائق',render:c=>c.duration_min}, {key:'reason',label:'السبب',render:c=>conflictReasons[c.reason_key]},
+    {key:'status',label:'الحالة',render:c=><StatusBadge>{conflictStatuses[c.status]}</StatusBadge>}, {key:'resolution',label:'الحل',render:c=>c.resolution_key?conflictResolutions[c.resolution_key]:'لسه ما اتحلتش'},
+    {key:'resolved',label:'تاريخ الحل',render:c=>formatInstant(c.resolved_at,undefined,'لسه ما اتحلتش')}, {key:'result',label:'الحصة الناتجة',dir:'ltr',render:c=>c.resolved_lesson_id??(c.resolved_at?'لم تُنشأ حصة بديلة':'لسه ما اتحلتش')},
+  ];
+  return <>{data.limitReached&&<p role="status" className="hint">تم الوصول لحد النتائج، النتائج ممكن تكون غير كاملة.</p>}{!data.rows.length?<EmptyState/>:<ListView label="تضاربات الحصص" rows={data.rows} rowKey={c=>c.id} columns={columns} tableLayout="plain"/>}</>;
 }

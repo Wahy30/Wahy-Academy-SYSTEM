@@ -1,9 +1,14 @@
 import { act } from 'react';
+import { readFileSync } from 'node:fs';
+import { URL as NodeURL } from 'node:url';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { canOpenPage } from '../access';
 import type { Me, Role } from '../api';
-import { FinanceSettings } from '../../modules/billing/ui/FinanceSettings';
+import { FinanceSettings, ConfigGroup as LegacyConfigGroup } from '../../modules/billing/ui/FinanceSettings';
+import { ConfigGroup } from '../../modules/core/ui/ConfigGroup';
+import { canEditFinanceSettings as legacyCanEdit } from '../../modules/billing/ui/finance-settings-client';
+import { canEditFinanceSettings } from '../../modules/core/ui/config-settings-client';
 const me = (role: Role): Me => ({ user: { id: 'fictional-' + role, name: 'تجريبي', username: 'fake', role, totp_enabled: true, mfa_required: true }, permissions: ['settings.manage', 'account.self'] });
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
 const data = { settings: [
@@ -15,6 +20,15 @@ describe('finance settings screen', () => {
   beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
   afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
   const set = (el: HTMLInputElement | HTMLSelectElement, v: string) => { const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, v); el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true })); };
+  it('uses the core config group and permission predicate for non-finance settings',async()=>{
+    expect(LegacyConfigGroup).toBe(ConfigGroup);expect(legacyCanEdit).toBe(canEditFinanceSettings);
+    const fetch=vi.fn(async (_u:string,_init?:RequestInit)=>json({settings:[{key:'subscription.pause_reminder_days_before',min:1,max:30,default:3,value:3,customized:false}]}));vi.stubGlobal('fetch',fetch);
+    await act(async()=>root.render(<ConfigGroup me={me('sales')} group="subscription"/>));expect(fetch).not.toHaveBeenCalled();
+    await act(async()=>root.render(<ConfigGroup me={me('admin')} group="subscription"/>));expect(fetch.mock.calls[0]?.[0]).toBe('/api/settings/config?group=subscription');
+    const form=host.querySelector('form')!,[val,reason]=Array.from(form.querySelectorAll('input'));expect(form.textContent).toContain('التنبيه قبل رجوع الإيقاف المؤقت');
+    await act(async()=>set(val!,'4'));await act(async()=>set(reason!,'اختبار'));await act(async()=>form.querySelector('button')!.click());
+    const call=fetch.mock.calls.find(([,i])=>i?.method==='PATCH')!;expect(call[0]).toBe('/api/settings/config/subscription.pause_reminder_days_before');expect(JSON.parse(String(call[1]!.body))).toEqual({value:4,expected_value:3,reason:'اختبار'});
+  });
   it('only owner and admin can open it', () => {
     for (const r of ['owner', 'admin'] as const) expect(canOpenPage(me(r), 'financeSettings')).toBe(true);
     for (const r of ['sales', 'marketing', 'coordinator', 'teacher'] as const) expect(canOpenPage(me(r), 'financeSettings')).toBe(false);
@@ -49,4 +63,13 @@ describe('finance settings screen', () => {
     await act(async () => save.click());
     expect(patches()).toBe(0); expect(form.querySelector('[role="alert"]')!.textContent).toBe('القيمة زي الحالية، مفيش حاجة تتغير.');
   });
+});
+
+it('core backup settings imports the canonical configuration component rather than the finance compatibility facade',()=>{
+  const source=readFileSync(new NodeURL('../../modules/core/ui/BackupSettings.tsx',import.meta.url),'utf8');expect(source).toContain("import { ConfigGroup } from './ConfigGroup';");expect(source).not.toContain("../../billing/ui/FinanceSettings");
+});
+
+it('core settings and backup use neutral presentation classes, with no billing stylesheet import',()=>{
+  for(const name of ['ConfigGroup','Settings','BackupSettings','AcademySettings']){const source=readFileSync(new NodeURL('../../modules/core/ui/'+name+'.tsx',import.meta.url),'utf8');expect(source).not.toMatch(/import[^\n]*billing\.css/);expect(source).not.toMatch(/className="[^"]*billing-(?:form|panel|notice|secondary|fields)/);}
+  const css=readFileSync(new NodeURL('../config.css',import.meta.url),'utf8');expect(css).toContain('.config-fields');expect(css).not.toContain('@import');
 });

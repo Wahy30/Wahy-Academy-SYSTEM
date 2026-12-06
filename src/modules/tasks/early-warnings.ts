@@ -50,7 +50,9 @@ export const onLessonScheduleChanged: EventHandler<'lesson.cancelled' | 'lesson.
   // Use the current window, not delivery order or lessons.updated_at (merge changes it).
   const args = [f.id, since(now.toISOString()), now.toISOString(), threshold];
   const current = (await db.prepare(FAMILY_CHANGE_WINDOW_SQL).bind(...args).all<{ id: string; at: string }>()).results;
-  if (current.length !== threshold) return;
+  // FAMILY_CHANGE_WINDOW_SQL بياخد LIMIT ?4 = threshold، فالطول هو min(عدد التغييرات, العتبة).
+  // يعني الشرط ده معناه «أقل من العتبة» — والإنذار بيطلع عند العتبة أو أكتر، مرة واحدة بس (NO_OPEN_WARNING تحت).
+  if (current.length < threshold) return;
   const anchor = current[0]!; // newest change in the window: a later change after a closed warning gets a new dedupe key
   if (!await db.prepare(NO_OPEN_WARNING).bind(f.id).first()) return;
   tx.assert(NUMBER_SETTING_EQUALS_SQL, [COUNT_SETTING, COUNT_DEFAULT, threshold]);

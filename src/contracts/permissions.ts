@@ -37,7 +37,7 @@ export const PERMISSIONS = [
   // الإرسال لشريحة
   'broadcasts.draft',
   'broadcasts.approve',
-  // الفواتير والمدفوعات
+  // فواتير الأسر
   'billing.read',
   'billing.recordPayment',
   // الخيار أ (قرار أحمد، 1:06 ص): إلغاء/إرجاع فاتورة صادرة صلاحية صريحة — المالك والإدارة بس، ومفيش إلغاء مباشر للصادرة.
@@ -45,6 +45,14 @@ export const PERMISSIONS = [
   // قرار أحمد (رِلي المنسق 1:40 ص): ملاحظات داخلية على الفاتورة، وقراءة القيد — صلاحيتان مستقلتان.
   // الموظف اللي بيكتب ملاحظات مش لازم يمسك فلوس، وقراءة القيد مش لازم تكون معاها صلاحية تسجيل دفع.
   'billing.notes',
+  // الشاتر الموحد (5 ديسمبر): قراءة الخط الزمني وكتابة رسالة/ملاحظة. الصلاحية دي بتفتح الراوت بس —
+  // والـ service بيشترط صلاحية المجال نفسه (billing.read/billing.notes… إلخ) لكل نوع كيان، فمفيش توسيع.
+  'chatter.read',
+  'chatter.post',
+  // مراجعة الفواتير (أحمد 5 ديسمبر، المجموعة 2): علامة «تمت المراجعة» — مستقلة عن أي صلاحية فلوس تتحرك.
+  'billing.review',
+  // إقفال الفترات (أحمد 5 ديسمبر): إعادة الفتح تفضل للمالك فقط بسبب إلزامي، والصلاحية دي للإقفال.
+  'billing.periodClose',
   'billing.readLedger',
   'billing.revenueAggregate',
   // أجور المدرسين والمصاريف
@@ -115,6 +123,29 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     delete g['imports.oldChats.manage']; // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     return g;
   })(),
+  // المصفوفة النهائية لدور المحاسب (قرار أحمد 5 ديسمبر، تصويت 2/2): قراءة كل المالية + تسجيل وتسوية المدفوعات
+  // + إلغاء المسودات + الإشعارات الدائنة والمرتجعات + القيود اليدوية + إقفال الفترات.
+  // قرار 5 ديسمبر 2026، تصويت 4-0 (شات جي بي تي، جيميناي، كودكس، دوت): القراءة مسموحة للمحاسب — يقرأ دليل الحسابات (الكود والاسم والنوع والحالة)
+  // وأسعار الصرف وتاريخ السعر المرتبط بالقيد. الكتابة والإعدادات للمالك بس.
+  // ممنوع: إعادة فتح فترة، تعديل/إعداد دليل الحسابات (إضافة/تعديل/إيقاف حساب، الحسابات الافتراضية، قواعد الترحيل)،
+  // تعديل أسعار العملات وإعادة الترقيم، إلغاء فاتورة مرحّلة، وحذف/تعديل قيد مرحّل.
+  accountant: {
+    'account.self': 'all',
+    'families.read': 'all',
+    'billing.read': 'all',
+    'billing.readLedger': 'all',
+    'billing.revenueAggregate': 'all',
+    'billing.notes': 'all',
+    'billing.review': 'all',
+    'billing.recordPayment': 'all',
+    // قرار المنسق 5 ديسمبر (Q53): إقفال الفترة مش من شغل المحاسب — المصفوفة كانت بتدّي المفتاح
+    // والسيرفر بيرفضه (Gate L للمالك)، فالظاهر كان بيقول حاجة والتطبيق حاجة تانية. المفتاح اتشال.
+    'chatter.read': 'all',
+    'chatter.post': 'all',
+    'payroll.read': 'all',
+    'adSpend.read': 'all',
+    'reports.read': 'all',
+  },
   marketing: {
     'account.self': 'all',
     'families.read': 'all',
@@ -145,6 +176,9 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     'broadcasts.draft': 'all',
     // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
     'billing.recordPayment': 'own',
+    // قرار المالك 5 ديسمبر 2026 (Q55، معيار أودو): الشاتر بيظهر لأي حد عنده قراءة على السجل،
+    // والمبيعات بتفتح أسرها فلازم تشوف سجلها. قراءة بس — مفيش chatter.post.
+    'chatter.read': 'own',
     'adSpend.read': 'all',
     'reports.read': 'team',
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -185,6 +219,154 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     'payroll.read': 'own',
   },
 };
+
+
+/** الاسم العربي لكل صلاحية — قاموس واحد بتقرأ منه شاشة صلاحيات الأدوار. */
+export const PERMISSION_LABELS: Record<Permission, string> = {
+  'families.read': 'قراءة الأسر',
+  'families.write': 'تعديل الأسر',
+  'families.phones.read': 'قراءة أرقام التواصل',
+  'families.merge': 'دمج الأسر',
+  'families.anonymize': 'إخفاء هوية الأسرة',
+  'referrals.approveReward': 'اعتماد مكافأة الترشيح',
+  'teachers.read': 'قراءة المدرسين',
+  'teachers.hours.read': 'قراءة ساعات المدرسين',
+  'teachers.write': 'ملف المدرس وربط الحساب',
+  'teachers.availability.write': 'تعديل إتاحة المدرسين',
+  'trials.read': 'قراءة التجارب',
+  'trials.write': 'حجز وتعديل التجارب',
+  'trials.report': 'تقرير التجربة',
+  'subscriptions.read': 'قراءة الاشتراكات',
+  'subscriptions.write': 'تعديل الاشتراكات',
+  'subscriptions.attendance': 'تسجيل الحضور',
+  'subscriptions.aggregate': 'أرقام الاشتراكات المجمعة',
+  'progressReports.read': 'قراءة تقارير التقدم',
+  'progressReports.write': 'كتابة تقارير التقدم',
+  'progressReports.review': 'اعتماد تقارير التقدم',
+  'consents.read': 'قراءة موافقات الآراء',
+  'consents.record': 'تسجيل موافقات الآراء',
+  'broadcasts.draft': 'إعداد الإرسال لشريحة',
+  'broadcasts.approve': 'اعتماد الإرسال لشريحة',
+  'billing.read': 'قراءة الفواتير',
+  'billing.recordPayment': 'تسجيل المدفوعات',
+  'billing.voidInvoice': 'إلغاء فاتورة صادرة',
+  'billing.notes': 'ملاحظات الفاتورة',
+  'chatter.read': 'قراءة الشاتر',
+  'chatter.post': 'الكتابة في الشاتر',
+  'billing.review': 'مراجعة الفواتير',
+  'billing.periodClose': 'إقفال الفترات',
+  'billing.readLedger': 'قراءة القيود',
+  'billing.revenueAggregate': 'أرقام الإيرادات المجمعة',
+  'payroll.read': 'قراءة المرتبات',
+  'payroll.manage': 'إدارة المرتبات',
+  'adSpend.read': 'قراءة الصرف الإعلاني',
+  'adSpend.manage': 'إدارة الصرف الإعلاني',
+  'reports.read': 'قراءة التقارير',
+  'tasks.read': 'قراءة المهام',
+  'tasks.write': 'إدارة المهام',
+  'settings.manage': 'إعدادات النظام',
+  'imports.manage': 'الاستيراد',
+  'imports.oldChats.manage': 'أرشيف المحادثات القديمة',
+  'export.full': 'تصدير البيانات كاملة',
+  'export.aggregate': 'تصدير الأرقام المجمعة',
+  'users.manage': 'المستخدمين والصلاحيات',
+  'system.health': 'صحة السيستم',
+  'account.self': 'حسابي',
+};
+
+/** القسم اللي الصلاحية بتتحكم فيه — بيجمّع الأعمدة في شاشة الصلاحيات. */
+export const PERMISSION_AREA: Record<Permission, string> = {
+  'families.read': 'الأسر والعملاء',
+  'families.write': 'الأسر والعملاء',
+  'families.phones.read': 'الأسر والعملاء',
+  'families.merge': 'الأسر والعملاء',
+  'families.anonymize': 'الأسر والعملاء',
+  'referrals.approveReward': 'أخرى',
+  'teachers.read': 'المدرسين',
+  'teachers.hours.read': 'المدرسين',
+  'teachers.write': 'المدرسين',
+  'teachers.availability.write': 'المدرسين',
+  'trials.read': 'التجارب',
+  'trials.write': 'التجارب',
+  'trials.report': 'التجارب',
+  'subscriptions.read': 'الاشتراكات والحضور',
+  'subscriptions.write': 'الاشتراكات والحضور',
+  'subscriptions.attendance': 'الاشتراكات والحضور',
+  'subscriptions.aggregate': 'الاشتراكات والحضور',
+  'progressReports.read': 'تقارير التقدم',
+  'progressReports.write': 'تقارير التقدم',
+  'progressReports.review': 'تقارير التقدم',
+  'consents.read': 'موافقات الآراء',
+  'consents.record': 'موافقات الآراء',
+  'broadcasts.draft': 'الإرسال لشريحة',
+  'broadcasts.approve': 'الإرسال لشريحة',
+  'billing.read': 'الفواتير والحسابات',
+  'billing.recordPayment': 'الفواتير والحسابات',
+  'billing.voidInvoice': 'الفواتير والحسابات',
+  'billing.notes': 'الفواتير والحسابات',
+  'chatter.read': 'الشارتر',
+  'chatter.post': 'الشارتر',
+  'billing.review': 'الفواتير والحسابات',
+  'billing.periodClose': 'الفواتير والحسابات',
+  'billing.readLedger': 'الفواتير والحسابات',
+  'billing.revenueAggregate': 'الفواتير والحسابات',
+  'payroll.read': 'المرتبات',
+  'payroll.manage': 'المرتبات',
+  'adSpend.read': 'الصرف الإعلاني',
+  'adSpend.manage': 'الصرف الإعلاني',
+  'reports.read': 'التقارير',
+  'tasks.read': 'المهام',
+  'tasks.write': 'المهام',
+  'settings.manage': 'الإعدادات والاستيراد',
+  'imports.manage': 'أخرى',
+  'imports.oldChats.manage': 'أخرى',
+  'export.full': 'أخرى',
+  'export.aggregate': 'أخرى',
+  'users.manage': 'المستخدمين والصلاحيات',
+  'system.health': 'تشغيل السيستم',
+  'account.self': 'الحساب',
+};
+
+export const permissionLabel = (p: Permission): string => PERMISSION_LABELS[p] ?? p;
+
+/**
+ * مفاتيح مقفولة بسياسة ثابتة في السيرفر (تدقيق 6 ديسمبر): كل مسار حقيقي تحت المفتاح بيفحص الدور
+ * فحص ثابت أضيق من المصفوفة، فأي تعديل من شاشة الصلاحيات ملوش أثر عليها. الشاشة بتعرضها مقفولة
+ * وممنوع تعديلها، والسطر بيقول مين اللي قافلها. القفل ده توثيق للسيرفر زي ما هو، مش قرار جديد.
+ */
+export const PERMISSION_LOCKS: Partial<Record<Permission, string>> = {
+  'tasks.write': 'الكتابة للمالك والإدارة بس، بفحص ثابت في السيرفر (requireWrite)',
+  'imports.manage': 'الاستيراد للمالك والإدارة بس، بفحص ثابت في السيرفر (importUser)',
+  'imports.oldChats.manage': 'الأرشيف القديم للمالك بس، بفحص ثابت في السيرفر (ownerId)',
+  'billing.voidInvoice': 'الإلغاء والإرجاع للمالك والإدارة بس، ببوابة مالية ثابتة (Gate V)',
+  'export.full': 'التصدير الكامل للمالك والإدارة بس، ببوابة مالية ثابتة (Gate X)',
+};
+
+/**
+ * مفاتيح نصف-مقيدة (تدقيق 6 ديسمبر): المنح من الشاشة ليه أثر على بعض المسارات، بس مسارات تانية تحت نفس
+ * المفتاح مقفولة بفحص دور ثابت في السيرفر. السطر بيقول بالظبط إيه اللي بيمشي بالمنح وإيه اللي لسه مقفول.
+ */
+export const PERMISSION_WARNINGS: Partial<Record<Permission, string>> = {
+  'settings.manage': 'بيمشي بالمنح: الإعدادات العامة والتسميات وملف الأكاديمية. لسه مقفول بالسيرفر: ربط جوجل درايف وميتا والبريد والمحادثات وروابط الدفع (للمالك بس)، وتشغيل النسخ الاحتياطي (للمالك والإدارة)، ومفاتيح إعدادات محددة (للمالك بس)',
+  'system.health': 'بيمشي بالمنح: فحص الصحة وفحص الكاش. لسه مقفول بالسيرفر: تشغيل الـjobs اليدوي (للمالك بس)، وقراءة الأحداث الميتة وإعادة جدولتها (للمالك والإدارة)، وتقرير صحة السيستم (للمالك والإدارة)',
+  'adSpend.manage': 'بيمشي بالمنح: تسجيل الصرف اليدوي واستيراد CSV على ميتا. لسه مقفول بالسيرفر: حسابات الصرف اليدوية والتسجيل فيها (للمالك بس، Gate A)',
+  'adSpend.read': 'بيمشي بالمنح: قراءة الصرف على ميتا. لسه مقفول بالسيرفر: حسابات الصرف اليدوية (للمالك والإدارة، Gate AR) وتقرير القرار (للمالك والإدارة)',
+  'billing.read': 'بيمشي بالمنح: قراءة الفواتير والحسابات. لسه مقفول بالسيرفر: تقرير القرار (للمالك والإدارة)، ودليل الحسابات وأسعار الصرف (للمالك والمحاسب)',
+  'billing.recordPayment': 'بيمشي بالمنح: تسجيل المدفوعات وتسويتها. لسه مقفول بالسيرفر: الأسعار والمسودات والمصاريف والإشعارات الدائنة والمرتجعات (للمالك والإدارة)، وإقفال الفترات وإعدادات الدفتر (للمالك بس)، ودليل الحسابات وأسعار الصرف (للمالك والمحاسب)',
+  'subscriptions.write': 'بيمشي بالمنح: تعديل الاشتراكات. لسه مقفول بالسيرفر: تجاوز سعة المجموعة (للمالك والإدارة)',
+  'payroll.manage': 'بيمشي بالمنح: إضافة أجور المدرسين. لسه مقفول بالسيرفر: مرتبات العاملين والمرتبات إنشاءً وتعديلًا وإلغاءً وصرفًا (للمالك والإدارة، Gate PW)، واعتماد مرتب العامل وعكسه للمالك بس (Gate PS)',
+  'payroll.read': 'بيمشي بالمنح: قراءة أجور المدرسين حسب النطاق. لسه مقفول بالسيرفر: كشوف المرتبات والعاملين وتقرير الفترة (للمالك والإدارة والمحاسب قراءةً بس، Gate PR)، وشاشة «مرتبي» (للمدرس نفسه بس)',
+  'reports.read': 'بيمشي بالمنح: لوحات الأرقام والتقارير. لسه مقفول بالسيرفر: تقرير القرار (للمالك والإدارة)',
+  'users.manage': 'بيمشي بالمنح: إدارة المستخدمين. لسه مقفول بالسيرفر: شاشة صلاحيات الأدوار نفسها ومعاينة بوابة الأهل (للمالك بس)',
+  'tasks.read': 'بيمشي بالمنح: قراءة المهام حسب النطاق. لسه مقفول بالسيرفر: بعض القراءات المجمعة (للمالك والإدارة)',
+};
+
+/**
+ * مفاتيح معلنة في العقد بس لسه مش مستخدمة: السيرفر مش بيقرأها على أي مسار فعلي (تدقيق 6 ديسمبر: 49 مدخل،
+ * 47 مقروء فعلًا). بتفضل معلنة لأن الميزة جاية (billing.periodClose قرار 5 ديسمبر)، والشاشة بتعرضهم
+ * في سطر معلومات بس، مش كصلاحيات قابلة للتعديل.
+ */
+export const PERMISSIONS_NO_EFFECT: readonly Permission[] = ['billing.periodClose', 'export.aggregate'];
 
 /** النطاق الممنوح للدور، أو null لو ممنوع. */
 export function scopeFor(role: Role, permission: Permission): Scope | null {

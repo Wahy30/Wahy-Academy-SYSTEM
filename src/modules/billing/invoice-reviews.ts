@@ -2,7 +2,7 @@
 // سجل ملحق بس — مين راجع وامتى ونص اختياري. الصلاحية مستقلة (billing.review) عشان المحاسب يراجع
 // من غير أي صلاحية فلوس تتحرك.
 import { ApiError } from '../../contracts/api';
-import { scopeFor } from '../../contracts/permissions';
+import { effectiveScope } from '../../contracts/effective-grants';
 import type { Role } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
 import type { Ctx } from './service';
@@ -19,8 +19,8 @@ export const reviewRole = (ctx: Ctx): Role | null => {
   return p.kind === 'user' ? p.role : null;
 };
 export const canReview = (ctx: Ctx): boolean => {
-  const role = reviewRole(ctx);
-  return role !== null && scopeFor(role, 'billing.review') === 'all';
+  const principal = ctx.auth.principal;
+  return principal.kind === 'user' && effectiveScope(principal, 'billing.review') === 'all';
 };
 export async function readInvoiceReview(ctx: Ctx, invoiceId: string): Promise<InvoiceReview | null> {
   return (await ctx.db.prepare(REVIEW_SQL).bind(invoiceId).first<InvoiceReview>()) ?? null;

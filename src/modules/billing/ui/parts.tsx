@@ -1,8 +1,8 @@
 import { cloneElement, type ReactElement, type ReactNode } from 'react';
-import { DataTable, EmptyState, ErrorState, LoadingState, StatusBadge } from '../../../web/components';
-import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
-import type { Resource } from '../../../web/useResource';
+import { DataTable, EmptyState, StatusBadge } from '../../../web/components';
 import { moneyText } from './money';
+import { ListView } from '../../../web/list/ListView';
+import { TableScroll } from '../../../web/list/TableScroll';
 /** رِلي المنسق 7:36 م: فاتورة مرحّلة مرجعها null = خطأ داتا يتسجّل في السيرفر، ومكان الرقم شرطة طويلة منفردة (مش رقم مخترع). الاستثناء الوحيد المسموح به لقاعدة م216. */
 export const noInvoiceReference = '\u2014';
 export const statusLabels:Record<string,string>={open:'غير مسددة',partial:'مسددة جزئيًا',paid:'مسددة',void:'ملغاة',draft:'مسودة',pending:'قيد المراجعة',confirmed:'مؤكدة',rejected:'مرفوضة'};
@@ -27,12 +27,8 @@ export function RecordPaymentNote({where}:{where?:string}){
 }
 export function Money({amount,currency}:{amount:unknown;currency:unknown}){return <bdi className="billing-money" dir="ltr">{moneyText(amount,currency)}</bdi>;}
 export function Unavailable({children}:{children:ReactNode}){return <span className="billing-unavailable"><span className="billing-unavailable-title">مش متاح حاليًا</span><small>{children}</small></span>;}
-export function Result<T>({resource,reload,children}:{resource:Resource<T>;reload:()=>void;children:(data:T)=>ReactNode}){
-  if(resource.status==='error')return <ErrorState message={resource.message} retry={reload}/>;
-  if(resource.status==='ready')return <>{children(resource.data)}</>;
-  return <LoadingState/>;
-}
-export function Table({label,children,className,mobileCards}:{label:string;children:ReactNode;className?:string;mobileCards?:boolean}){return <div className={'billing-scroll'+(className?' '+className:'')} role="region" aria-label={label} tabIndex={0}><DataTable label={label} mobileCards={mobileCards}>{children}</DataTable></div>;}
+export { ResourceResult as Result } from '../../../web/components';
+export function Table({label,children,className,mobileCards}:{label:string;children:ReactNode;className?:string;mobileCards?:boolean}){return <TableScroll className={'billing-scroll'+(className?' '+className:'')} label={label} alwaysFocusable><DataTable label={label} mobileCards={mobileCards} embedded>{children}</DataTable></TableScroll>;}
 // CSS selects exactly one presentation; both use the same row values and actions.
 export type ResponsiveRow={id:string;familyId:string;heading:ReactNode;values:readonly ReactNode[];action?:ReactNode;noId?:boolean};
 export function ResponsiveRows({label,headingLabel,columns,actionLabel,rows}:{label:string;headingLabel:string;columns:readonly string[];actionLabel?:string;rows:readonly ResponsiveRow[]}){
@@ -40,14 +36,14 @@ export function ResponsiveRows({label,headingLabel,columns,actionLabel,rows}:{la
     <div className="billing-mobile-rows" role="list" aria-label={label}>{rows.map(r=><article className="billing-row-card" role="listitem" key={r.id}><header className="billing-row-card-heading">{r.heading}</header><dl>{columns.map((c,i)=><div key={c}><dt>{c}</dt><dd>{r.values[i]}</dd></div>)}</dl>{r.action!=null&&<footer className="billing-card-actions">{r.action}</footer>}</article>)}</div></>;
 }
 export function UnavailableInline(){return <span className="billing-unavailable-inline">مش متاح</span>;}
-export function Pager({count,next,onBack,onNext}:{count:number;next:string|null;onBack:()=>void;onNext:(cursor:string)=>void}){
-  // سبب التعطيل مكتوب في سطر ظاهر (B8) — واحد بس في المرة.
-  const why = count === 0 && !next ? 'مفيش صفحات تانية.' : count === 0 ? 'دي أول صفحة.' : !next ? 'مفيش صفحة تالية.' : null;
-  return <div className="billing-pager"><button type="button" className="billing-secondary" disabled={count===0} {...reasonAttrs(why, 'pager-reason')} onClick={onBack}>السابقة</button><span>صفحة {(count+1).toLocaleString('ar-EG-u-nu-latn')}</span><button type="button" className="billing-secondary" disabled={!next} {...reasonAttrs(why, 'pager-reason')} onClick={()=>{if(next)onNext(next);}}>التالية</button>{why && <DisabledReason id="pager-reason">{why}</DisabledReason>}</div>;
-}
+export { BillingCursorPager as Pager } from '../../../web/control-panel/CursorPager';
 // رقم الفاتورة المقروء بدل المعرّف الداخلي؛ ولو مش موجود «غير متاح» (أحمد 1:11 ص).
 export function AllocationList({items,currency,label='تخصيصات الدفعة'}:{items:readonly {invoice_id:string;invoice_reference?:string|null;amount:number;status?:string}[];currency:string;label?:string}){
-  return items.length?<Table label={label}><thead><tr><th scope="col">الفاتورة</th><th scope="col">المبلغ المخصص</th><th scope="col">الحالة بعد التسجيل</th></tr></thead><tbody>{items.map(a=><tr key={a.invoice_id}><td>{a.invoice_reference?<bdi className="billing-id" dir="ltr">{a.invoice_reference}</bdi>:<UnavailableInline/>}</td><td><Money amount={a.amount} currency={currency}/></td><td>{a.status?<SettlementBadge status={a.status}/>:null}</td></tr>)}</tbody></Table>:<EmptyState message="مفيش تخصيصات معروضة."/>;
+  return items.length?<ListView label={label} rows={items} rowKey={a=>a.invoice_id} tableLayout="plain" tableAdapter={Table} columns={[
+    {key:'invoice',label:'الفاتورة',headerScope:'col',render:a=>a.invoice_reference?<bdi className="billing-id" dir="ltr">{a.invoice_reference}</bdi>:<UnavailableInline/>},
+    {key:'amount',label:'المبلغ المخصص',headerScope:'col',render:a=><Money amount={a.amount} currency={currency}/>},
+    {key:'status',label:'الحالة بعد التسجيل',headerScope:'col',render:a=>a.status?<SettlementBadge status={a.status}/>:null}
+  ]}/>:<EmptyState message="مفيش تخصيصات معروضة."/>;
 }
 /** QA: الأصلية الملغاة اللي اترجعت لمسودة لازم تبان في فلتر «ملغاة» بعلامة وبديلتها، مش تختفي. */
 export function ReturnedVoidNote({ row }: { row: { status: string; was_returned?: boolean | null; replacement_reference?: string | null } }) {

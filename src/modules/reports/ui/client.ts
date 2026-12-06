@@ -1,5 +1,6 @@
 import { STAGE_KEYS, type StageKey } from '../../../contracts/types';
 import { isIsoDate } from '../../../shared/time';
+import { previousMonth } from './periods';
 import { permissionScope } from '../../../web/access';
 import { api, HttpError, type Me } from '../../../web/api';
 export const canReadReports=(me:Me)=>permissionScope(me,'reports.read')==='all';
@@ -18,7 +19,7 @@ export type ReportGaps={cohortConversion:null;firstPayment:null;conversionRate:n
 export const reportGaps:ReportGaps={cohortConversion:null,firstPayment:null,conversionRate:null,subscriptionChanges:null,billableHours:null,teacherCapacity:null,dataCompleteness:null,weeklyReport:null,ownerReport:null};
 export const validRange=(from:string,to:string)=>isIsoDate(from)&&isIsoDate(to)&&Date.parse(to)>Date.parse(from)&&Date.parse(to)-Date.parse(from)<=31*86400000;
 export const validMonth=(month:string)=>/^\d{4}-(0[1-9]|1[0-2])$/.test(month)&&month>='1001-01'&&month<='9998-12';
-export function previousMonth(month:string){const [y,m]=month.split('-').map(Number);return m===1?(y-1)+'-12':y+'-'+String(m-1).padStart(2,'0');}
+export { previousMonth } from './periods';
 const object=(value:unknown):Record<string,unknown>|null=>value!==null&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:null;
 const value=(v:unknown,signed=false,integer=false):Measure=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=Number.MAX_SAFE_INTEGER&&(signed||v>=0)&&(!integer||Number.isSafeInteger(v))?(v===0?0:v):null;
 const flag=(v:unknown):boolean|null=>typeof v==='boolean'?v:null;

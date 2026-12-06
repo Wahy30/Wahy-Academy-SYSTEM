@@ -1,7 +1,9 @@
 // أدوات قراءة بس للشات العائم. كل أداة بتتشغل بصلاحية المستخدم نفسه (نفس فلترة الصفوف بتاعة الـ API)،
 // ومفيش تليفونات ولا إيميلات ولا SQL حر — الموديل بيختار أداة من القائمة دي وبس.
 import type { Authorization, Principal } from '../../contracts/api';
-import { scopeFor, type Permission } from '../../contracts/permissions';
+import type { Permission } from '../../contracts/permissions';
+import { effectiveScope } from '../../contracts/effective-grants';
+import { effectiveGrants,readOverrides } from '../core/role-permissions';
 import type { Role } from '../../contracts/types';
 import { addDays, zonedToUtc, CAIRO_TZ } from '../../shared/time';
 import { getLabels } from '../core/labels';
@@ -24,11 +26,9 @@ export const TOOL_LIST = [
   'waiting {} — عدد الأهالي المستنيين رد دلوقتي',
 ].join('\n');
 
-const auth = (userId: string, role: Role, permission: Permission): Authorization | null => {
-  const scope = scopeFor(role, permission);
-  if (!scope) return null;
-  const principal: Principal = { kind: 'user', userId, role };
-  return { principal, permission, scope };
+const auth=(principal:Principal,permission:Permission):Authorization|null=>{
+  const scope=effectiveScope(principal,permission);
+  return scope?{principal,permission,scope}:null;
 };
 const DENIED = 'الدور بتاعك مش مسموحله بالبيانات دي.';
 const clampDays = (v: unknown, def: number) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? Math.min(Math.floor(n), 365) : def; };
@@ -36,10 +36,11 @@ const cairoToday = (now: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: C
 const dayStart = (d: string) => zonedToUtc(d, '00:00', CAIRO_TZ).toISOString();
 
 export async function runTool(db: D1Database, user: { id: string; role: Role }, tool: string, args: Record<string, unknown>, now: Date): Promise<string> {
+  const principal:Principal={kind:'user',userId:user.id,role:user.role,grants:effectiveGrants(user.role,await readOverrides(db))};
   const today = cairoToday(now);
   switch (tool) {
     case 'find_family': {
-      const a = auth(user.id, user.role, 'families.read'); if (!a) return DENIED;
+      const a = auth(principal, 'families.read'); if (!a) return DENIED;
       const name = typeof args.name === 'string' ? args.name.trim().slice(0, 60) : '';
       if (name.length < 2) return 'محتاج جزء من الاسم (حرفين على الأقل).';
       const rows = await searchFamiliesForAssistant(db, a, name, 5);
@@ -54,40 +55,40 @@ export async function runTool(db: D1Database, user: { id: string; role: Role }, 
       return out.join('\n');
     }
     case 'stage_counts': {
-      const a = auth(user.id, user.role, 'families.read'); if (!a) return DENIED;
+      const a = auth(principal, 'families.read'); if (!a) return DENIED;
       const counts = await countByStage(db, a), stages = await getLabels(db, 'stages');
       return stages.map((l) => `${l.label}: ${counts[l.key] ?? 0}`).join('\n') + (a.scope === 'own' ? '\n(الكروت اللي عليك بس)' : '');
     }
     case 'trials': {
-      const a = auth(user.id, user.role, 'trials.read'); if (!a) return DENIED;
+      const a = auth(principal, 'trials.read'); if (!a) return DENIED;
       const back = clampDays(args.days, 7), ahead = clampDays(args.ahead, 0);
       const c = await trialCountsForAssistant(db, a, dayStart(addDays(today, -back)), dayStart(addDays(today, ahead + 1)));
       const L: Record<string, string> = { booked: 'محجوزة', attended: 'حضرت', no_show: 'محضرتش', rescheduled: 'اتأجلت', cancelled: 'اتلغت' };
       return `التجارب من ${addDays(today, -back)} لحد ${addDays(today, ahead)}: ` + (Object.entries(c).map(([k, n]) => `${L[k] ?? k} ${n}`).join('، ') || 'مفيش');
     }
     case 'subscriptions': {
-      const a = auth(user.id, user.role, 'subscriptions.read'); if (!a) return DENIED;
+      const a = auth(principal, 'subscriptions.read'); if (!a) return DENIED;
       const c = await subscriptionCountsForAssistant(db, a);
       return `اشتراكات نشطة: ${c.active ?? 0}، موقوفة مؤقتًا: ${c.paused ?? 0}`;
     }
     case 'revenue': {
-      if (scopeFor(user.role, 'billing.read') !== 'all') return DENIED;
+      if (effectiveScope(principal, 'billing.read') !== 'all') return DENIED;
       const days = clampDays(args.days, 30) || 30;
       const rows = await monthlyRevenueRows(db, dayStart(addDays(today, -days + 1)), dayStart(addDays(today, 1)));
       return `الإيراد آخر ${days} يوم (بتاريخ الدفع): ` + (rows.map((r) => `${(Number(r.net) / 100).toFixed(2)} ${r.currency} (مرتجعات ${(Number(r.refunded) / 100).toFixed(2)})`).join('، ') || 'مفيش دفعات');
     }
     case 'overdue': {
-      if (scopeFor(user.role, 'billing.read') !== 'all') return DENIED;
+      if (effectiveScope(principal, 'billing.read') !== 'all') return DENIED;
       const rows = await overdueSummaryForAssistant(db, today);
       return rows.length ? rows.map((r) => `${overdueInvoicesText(r.n)} بإجمالي ${(Number(r.total) / 100).toFixed(2)} ${r.currency}`).join('، ') : 'مفيش فواتير متأخرة.';
     }
     case 'my_tasks': {
-      const a = auth(user.id, user.role, 'tasks.read'); if (!a) return DENIED;
+      const a = auth(principal, 'tasks.read'); if (!a) return DENIED;
       const rows = await listTaskRows(db, a, { status: 'open', assignee: user.id }, 10);
       return rows.length ? `${rows.length}${rows.length === 10 ? '+' : ''} مهمة مفتوحة عليك:\n` + rows.map((t) => `- ${t.type_key} — ميعادها ${t.due_at.slice(0, 16).replace('T', ' ')} UTC`).join('\n') : 'مفيش مهام مفتوحة عليك.';
     }
     case 'waiting': {
-      const a = auth(user.id, user.role, 'families.read'); if (!a) return DENIED;
+      const a = auth(principal, 'families.read'); if (!a) return DENIED;
       return `أهالي مستنيين رد دلوقتي: ${await awaitingCount(db, scopeWhere(a, 'f.assignee_id'))}`; // بنطاق صلاحية المستخدم (عملاؤه بس لو نطاقه own)
     }
     default: return '';

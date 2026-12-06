@@ -4,6 +4,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { formatInstant } from '../../../web/format';
+import { accessKey,permissionScope } from '../../../web/access';
+import { chatterCapability } from '../../../contracts/chatter-access';
+export const canReadChatter=(me:Me,entity:string)=>chatterCapability(entity,p=>permissionScope(me,p));
+export const canWriteChatter=(me:Me,entity:string)=>chatterCapability(entity,p=>permissionScope(me,p),true);
 
 export type ChatterRow = {
   id: string; kind: 'message' | 'note' | 'system'; body: string;
@@ -20,9 +24,11 @@ type ChatterProps = { me: Me; entityType: string; entityId: string; extra?: Chat
 
 export function Chatter(props: ChatterProps) {
   // Same record stays mounted across layout changes; switching actor/record starts fresh.
-  return <RecordChatter key={JSON.stringify([props.me.user.id,props.entityType,props.entityId])} {...props} />;
+  if(!canReadChatter(props.me,props.entityType))return null;
+  return <RecordChatter key={JSON.stringify([props.me.user.id,accessKey(props.me),props.entityType,props.entityId])} {...props} />;
 }
 function RecordChatter({ me, entityType, entityId, extra, title = 'سجل التغييرات والملاحظات', emptyHint = 'مفيش تعليقات أو ملاحظات لسه.', visible = true, refreshVersion = 0 }: ChatterProps) {
+  const writable=canWriteChatter(me,entityType);
   const [rows, setRows] = useState<ChatterRow[] | null>(null);
   const [next, setNext] = useState<string | null>(null), [olderBusy, setOlderBusy] = useState(false), [olderError, setOlderError] = useState<string | null>(null);
   const olderRequest = useRef<AbortController | null>(null);
@@ -72,7 +78,7 @@ function RecordChatter({ me, entityType, entityId, extra, title = 'سجل الت
   };
 
   const send = async () => {
-    if (!visible || loading || writing.current || olderRequest.current) return;
+    if (!writable || !visible || loading || writing.current || olderRequest.current) return;
     const body = text.trim();
     if (!body) { setFlash(kind === 'note' ? 'اكتب الملاحظة الأول.' : 'اكتب التعليق الأول.'); return; }
     writing.current = true; setBusy(true); setFlash(null);
@@ -88,9 +94,9 @@ function RecordChatter({ me, entityType, entityId, extra, title = 'سجل الت
   // الخط الزمني: صفوف الشاتر + البنود الجاهزة من بره. لو فيه بنود من بره، صفوف النظام بتتخطى
   // لأنها بتوصف نفس الحدث اللي سجل المراجعة بيوصفه (وإلا كل تغيير كان بيظهر مرتين).
   const myHandle = 'user:' + me.user.id;
-  const mayDelete = (r: ChatterRow) => r.kind !== 'system' && (r.author === myHandle || me.user.role === 'owner' || me.user.role === 'admin');
+  const mayDelete = (r: ChatterRow) => writable && r.kind !== 'system' && (r.author === myHandle || me.user.role === 'owner' || me.user.role === 'admin');
   const del = async (id: string) => {
-    if (!visible || loading || writing.current || olderRequest.current) return;
+    if (!writable || !visible || loading || writing.current || olderRequest.current) return;
     writing.current = true; setBusy(true); setFlash(null);
     try {
       await api('DELETE', '/chatter/' + entityType + '/' + entityId + '/' + id);
@@ -107,7 +113,7 @@ function RecordChatter({ me, entityType, entityId, extra, title = 'سجل الت
 
   return <section className="chatter" {...RTL} aria-label={title}>
     <h4>{title}</h4>
-    <div className="chatter-composer">
+    {writable&&<div className="chatter-composer">
       <div className="chatter-tabs" role="group" aria-label="نوع المدخل">
         <button type="button" aria-pressed={kind === 'message'} className={kind === 'message' ? 'primary-action' : 'billing-secondary'} disabled={busy} onClick={() => setKind('message')}>تعليق عام</button>
         <button type="button" aria-pressed={kind === 'note'} className={kind === 'note' ? 'primary-action' : 'billing-secondary'} disabled={busy} onClick={() => setKind('note')}>ملاحظة داخلية</button>
@@ -121,7 +127,7 @@ function RecordChatter({ me, entityType, entityId, extra, title = 'سجل الت
         {text && !busy && <button type="button" className="link" onClick={() => { setText(''); setFlash(null); }}>مسح</button>}
       </div>
       {flash && <p role="status" className="hint">{flash}</p>}
-    </div>
+    </div>}
     {loading ? <p className="hint" role="status">جارٍ تحميل السجل…</p>
       : error ? <p role="alert" className="billing-notice">{error}</p>
         : timeline.length === 0 ? <p className="hint">{emptyHint}</p> : null}

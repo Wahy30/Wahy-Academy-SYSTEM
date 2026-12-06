@@ -1,10 +1,11 @@
 // شاشة الإعدادات مقسومة أقسام (تابات) بدل صفحة طويلة واحدة. كل قسم بيظهر بس للدور اللي يقدر يستخدمه،
 // وكل قسم بيحفظ لوحده زي ما هو (مفيش «حفظ الكل» — كل إعداد ليه سبب وسجل في audit_log).
 import { clearLabelCache } from '../../../web/labels';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { api, errorText } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
-import { EmptyState, ErrorState, LoadingState } from '../../../web/components';
+import { EmptyState, ErrorState, LoadingState, SectionTabs } from '../../../web/components';
+import { ListView } from '../../../web/list/ListView';
 import { MetaConnection } from '../../meta/ui/MetaConnection';
 import { RespondioConnection } from '../../conversations/ui/RespondioConnection';
 import { MetaCapi } from '../../meta/ui/MetaCapi';
@@ -68,20 +69,18 @@ export function Settings({ canEdit, canManageMeta = false, canImportOldChats = f
           <h2>الإعدادات</h2>
           <p>كل قسم بيتحفظ لوحده، وكل تغيير بيتسجل باسمك وتاريخه.</p>
         </div>
-        {onOpenUsers && <button type="button" className="billing-secondary" onClick={onOpenUsers}>المستخدمين والصلاحيات</button>}
-        {onOpenPermissions && <button type="button" className="billing-secondary" onClick={onOpenPermissions}>صلاحيات الأدوار</button>}
+        {onOpenUsers && <button type="button" className="config-secondary" onClick={onOpenUsers}>المستخدمين والصلاحيات</button>}
+        {onOpenPermissions && <button type="button" className="config-secondary" onClick={onOpenPermissions}>صلاحيات الأدوار</button>}
       </header>
       {tabs.length > 1 && (
-        <nav className="reports-tabs settings-tabs" aria-label="أقسام الإعدادات">
-          {tabs.map((t) => <button type="button" key={t} aria-pressed={active === t} onClick={() => setTab(t)}>{TAB_LABELS[t]}</button>)}
-        </nav>
+        <SectionTabs<SettingsTab> label="أقسام الإعدادات" className="section-tabs settings-tabs" choices={tabs.map(t=>[t,TAB_LABELS[t]] as const)} active={active} onChange={setTab}/>
       )}
       <div className="settings-body">
         {active === 'stages' && <StageLabels canEdit={canEdit} />}
         {active === 'academy' && <AcademySettings canEdit={canManageMeta} />}
         {active === 'operations' && me && <>
-          <section className="billing-panel" aria-labelledby="sub-settings-h"><h3 id="sub-settings-h">الاشتراكات</h3><ConfigGroup me={me} group="subscription" /></section>
-          <section className="billing-panel" aria-labelledby="p2-settings-h"><h3 id="p2-settings-h">المحادثات والمتابعة والمساعد الذكي</h3><ConfigGroup me={me} group="crm_sales" /><ConfigGroup me={me} group="academic" /><ConfigGroup me={me} group="integrations" /></section>
+          <section className="config-panel" aria-labelledby="sub-settings-h"><h3 id="sub-settings-h">الاشتراكات</h3><ConfigGroup me={me} group="subscription" /></section>
+          <section className="config-panel" aria-labelledby="p2-settings-h"><h3 id="p2-settings-h">المحادثات والمتابعة والمساعد الذكي</h3><ConfigGroup me={me} group="crm_sales" /><ConfigGroup me={me} group="academic" /><ConfigGroup me={me} group="integrations" /></section>
         </>}
         {active === 'templates' && <><Templates /><PreapprovedMessages /><EmailTemplates /></>}
         {active === 'integrations' && canManageMeta && <>
@@ -101,6 +100,9 @@ export function Settings({ canEdit, canManageMeta = false, canImportOldChats = f
     </section>
   );
 }
+
+/** Legacy settings table shell: keep mobile card CSS and the same accessible markup. ListView owns all rows/cells. */
+function StageLabelsTable({label,children}:{label:string;children:ReactNode}){return <div className="screen-table-scroll"><table className="settings-labels-table" aria-label={label}>{children}</table></div>;}
 
 /** الأسماء المعروضة للمراحل. المفتاح ثابت (بيظهر للعلم بس) — اللي بيتغير الاسم بس. */
 function StageLabels({ canEdit }: { canEdit: boolean }) {
@@ -125,40 +127,23 @@ function StageLabels({ canEdit }: { canEdit: boolean }) {
   };
 
   return (
-    <section className="billing-panel" aria-labelledby="stage-labels-h">
+    <section className="config-panel" aria-labelledby="stage-labels-h">
       <h3 id="stage-labels-h">أسماء المراحل</h3>
       <p className="hint">تغيير الاسم المعروض مبيغيرش المفتاح ولا أي منطق. التقارير والربط الخارجي بالمفتاح.</p>
       {msg && <p role={msg.ok ? 'status' : 'alert'} className="note">{msg.text}</p>}
       {resource.status === 'loading' && <LoadingState />}
       {resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
       {resource.status === 'ready' && labels.length === 0 && <EmptyState message="مفيش مراحل متسجلة لسه." />}
-      {labels.length > 0 && <div className="screen-table-scroll"><table className="settings-labels-table" aria-label="أسماء المراحل">
-        <thead>
-          <tr>
-            <th>المرحلة</th>
-            <th>الاسم المعروض</th>
-            <th>حفظ</th>
-          </tr>
-        </thead>
-        <tbody>
-          {labels.map((l) => (
-            <tr key={l.key}>
-              <td>{l.default_label}</td>
-              <td>
-                <input aria-label={`الاسم المعروض لـ ${l.default_label}`} value={draft[l.key] ?? ''} maxLength={60} disabled={!canEdit || saving !== null} onChange={(e) => setDraft({ ...draft, [l.key]: e.target.value })} />
-              </td>
-              <td>
-                {l.customized && <span className="hint">معدَّل · الافتراضي: {l.default_label}</span>}{' '}
+      {labels.length > 0 && <ListView label="أسماء المراحل" rows={labels} rowKey={l=>l.key} tableLayout="plain" tableAdapter={StageLabelsTable} columns={[
+        {key:'stage',label:'المرحلة',render:l=><>{l.default_label}</>},
+        {key:'name',label:'الاسم المعروض',render:l=><><input aria-label={`الاسم المعروض لـ ${l.default_label}`} value={draft[l.key] ?? ''} maxLength={60} disabled={!canEdit || saving !== null} onChange={(e) => setDraft({ ...draft, [l.key]: e.target.value })} /></>},
+        {key:'save',label:'حفظ',render:l=><>{l.customized && <span className="hint">معدَّل · الافتراضي: {l.default_label}</span>}{' '}
                 {canEdit && draft[l.key] !== undefined && draft[l.key] !== l.label && (
                   <button type="button" disabled={saving !== null || !draft[l.key]?.trim()} onClick={() => void save(l.key)}>
                     {saving === l.key ? 'بيتحفظ…' : 'حفظ'}
                   </button>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table></div>}
+                )}</>}
+      ]}/>}
     </section>
   );
 }

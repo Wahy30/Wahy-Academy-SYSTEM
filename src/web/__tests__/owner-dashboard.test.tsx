@@ -164,6 +164,22 @@ describe('no fake numbers', () => {
     expect(host.querySelector('[data-kpi="active-subs"] [data-value]')?.textContent).toMatch(/^\d+$|^\d+\+$/);
     expect(host.querySelector('#dash-tasks-h ~ * [data-showing], [data-showing]')?.textContent).toContain('أول 6');
   });
+  it('uses filtered server totals rather than the visible subscription page, and retains the paused table columns', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const u = new URL(url, 'https://fictional.invalid');
+      if (u.pathname === '/api/subscriptions' && u.searchParams.get('status') === 'active') return response({ subscriptions: subs('active', 7), total: 27 });
+      if (u.pathname === '/api/subscriptions' && u.searchParams.get('status') === 'paused') return response({ subscriptions: subs('paused', 10).map(r => ({ ...r, paused_at: '2026-11-20T10:00:00.000Z', pause_hold_until: '2026-12-25', pause_warning_on: '2026-12-18' })), total: 23 });
+      return backend(url);
+    }));
+    await render(<OwnerDashboard me={me('owner')} onNavigate={() => {}} />);
+    expect(kpi('active-subs')).toBe('27');
+    expect(host.querySelector('[data-kpi="active-subs"] [data-value]')?.textContent).toBe('27');
+    const panel=host.querySelector('#dash-paused-h')!.closest('section')!;
+    expect([...panel.querySelectorAll('th')].map(th=>th.textContent)).toEqual(['الأسرة','الطفل','منطقة الجدول','الرجوع المتوقع','المتفق عليه']);
+    expect(panel.querySelectorAll('tbody tr')).toHaveLength(8);
+    expect(panel.querySelector('[data-showing]')?.textContent).toContain('أول 8 من 23');
+    expect(panel.querySelector('tbody td:nth-child(3)')?.getAttribute('dir')).toBe('ltr');
+  });
   it('م214: the paused table gives empty names and fields real words and says how many rows it shows', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       const u = new URL(url, 'https://fictional.invalid');

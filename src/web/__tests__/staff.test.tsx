@@ -39,6 +39,7 @@ describe('شاشة العاملين', () => {
     expect(host.textContent).toContain('عامل تجريبي');
     expect(host.textContent).toContain('محاسب');
     expect(host.textContent).toContain('+201000000000');
+    const table=host.querySelector('table[aria-label="العاملين"]')!;expect(table).not.toBeNull();expect(table.closest('[role="region"]')?.getAttribute('tabindex')).toBe('0');expect([...table.querySelectorAll('th[scope="col"]')].map(h=>h.textContent)).toEqual(['الاسم','الوظيفة','التليفون','تاريخ التعيين','الحالة','إجراءات']);expect(table.querySelector('td[dir="ltr"]')?.textContent).toBe('+201000000000');expect(button('تعديل')).toBeTruthy();
     expect(calls.some((c) => c.url.includes('/billing/staff-members?department=administration'))).toBe(true);
   });
   it('إضافة عامل: الزرار شغال مع اسم ناقص، بيرجّع التركيز للاسم، ومفيش POST', async () => {

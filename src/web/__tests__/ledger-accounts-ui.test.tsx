@@ -51,6 +51,7 @@ describe('ledger accounts screen', () => {
     // الاسم من الداتا: كود معروف من غير خريطة واجهة، فالبحث بيستخدم الاسم المخزّن.
     await act(async () => { setValue('النقدية'); search.dispatchEvent(new Event('input', { bubbles: true })); });
     expect(host.querySelector('tbody')!.textContent).toBe('');
+    expect(host.querySelectorAll('th[scope="col"]')).toHaveLength(5);expect(host.querySelectorAll('tbody tr')).toHaveLength(0);expect(host.querySelector('table[aria-label="شجرة الحسابات"]')?.closest('[role="region"]')?.getAttribute('tabindex')).toBe('0');
   });
 
   it('بند ٦ و٧: المسافة بتتشال من خانة الرقم، والزر بيفضل مقفول بسبب مكتوب', async () => {

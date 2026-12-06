@@ -314,6 +314,8 @@
   .invoice-lines-wrap { overflow-x: visible; }
   .table-scroll > table.invoice-lines { min-width: 0; width: 100%; max-width: 100%; }
   .invoice-lines td { width: auto; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
+  /* B-01 (Chromium 390, b712f49): once the table is display:block the caption kept table-caption and shrank to one glyph per line. */
+  .invoice-lines caption { display: block; inline-size: 100%; text-align: start; }
 }
 
 /* «أرصدة متاحة» في صفحة الفاتورة: كل رصيد كارت بسطر لوحده (كانت الصفوف ملزوقة — QA 5 ديسمبر) */
@@ -334,14 +336,20 @@
 @media (max-width:475px){ .invoice-ghost-ref { font-size:1.6rem; opacity:.07; } }
 @media (prefers-contrast:more){ .invoice-ghost-ref { opacity:.16; } }
 
-/* طباعة PDF (بند 6): منطقة الطباعة هي الصورة لوحدها على ورقة A4، وكل حاجة تانية مخفية وقت الطباعة. */
+/* طباعة PDF (بند 6): منطقة الطباعة هي الصورة لوحدها على ورق A4، وكل حاجة تانية مشالة وقت الطباعة.
+   عيب 6 ديسمبر: كانت position:fixed وباقي الصفحة visibility:hidden، فالصورة الأطول من الورقة كانت بتتقص من تحت
+   وبتتكرر في صفحة تانية. دلوقتي المنطقة عنصر عادي في body، وكل صفحة جزء من الصورة (print-pages.ts) بيتقطع عند مكان آمن. */
 .invoice-print-area { display:none; }
 @media print {
   @page { size:A4; margin:0; }
-  body * { visibility:hidden !important; }
-  .invoice-print-area, .invoice-print-area img { visibility:visible !important; }
-  .invoice-print-area { display:block; position:fixed; inset:0; margin:0; background:#fff; }
-  .invoice-print-area img { display:block; width:100%; height:auto; }
+  html, body { margin:0 !important; padding:0 !important; background:#fff !important; min-height:0 !important; height:auto !important; }
+  body > :not(.invoice-print-area) { display:none !important; }
+  .invoice-print-area { display:block; margin:0; background:#fff; }
+  .invoice-print-page { width:210mm; height:296mm; overflow:hidden; break-after:page; break-inside:avoid; background:#fff; }
+  .invoice-print-page:last-child { break-after:auto; }
+  .invoice-print-page + .invoice-print-page { box-sizing:border-box; padding-top:8mm; }
+  .invoice-print-slice { overflow:hidden; margin:0 auto; }
+  .invoice-print-page img { display:block; width:100%; height:auto; }
 }
 
 /* الشروط والأحكام (بند 5): نص الإعدادات زي ما هيطبع أسفل الفاتورة، مقروء مش قابل للتعديل من المستند. */

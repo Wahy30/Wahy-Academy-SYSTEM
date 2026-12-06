@@ -1,15 +1,16 @@
-import { useEffect, useState, type ReactNode, type MouseEvent, type KeyboardEvent, type ComponentType } from 'react';
+import { Fragment, useEffect, useState, type ReactNode, type MouseEvent, type KeyboardEvent, type ComponentType } from 'react';
 import './list.css'; // CSS الليست والجداول والكانبان — منقول من styles.css (6 ديسمبر 2026)
 import { DataTable } from '../components';
+import { TableScroll } from './TableScroll';
 
 // الليست الموحد (مواصفة 4 ديسمبر 2026): مكوّن واحد لكل الشاشات — صف 31-34px، خط 13px،
 // رأس ثابت، checkbox أول عمود، أعمدة قابلة للترتيب، وكانبان بنفس البيانات على الشاشات الضيقة.
 export type SortState = { key: string; dir: 'asc' | 'desc' };
-export type ListColumn<T> = { key: string; label: string; render: (row: T) => ReactNode; sortable?: boolean; width?: string; align?: 'start' | 'end'; dir?: 'ltr' | 'rtl' | 'auto' };
+export type ListColumn<T> = { key: string; label: string; render: (row: T) => ReactNode; sortable?: boolean; width?: string; align?: 'start' | 'end'; dir?: 'ltr' | 'rtl' | 'auto'; mobileLabel?: string | null; headerScope?: 'col'; rowHeader?: boolean; headerClassName?: string; cellClassName?: string };
 export type KanbanCard = { title: string; date?: string; amount?: string; badge?: ReactNode; sub?: string; actions?: ReactNode };
 export type ListViewProps<T> = {
   label: string;
-  rows: T[];
+  rows: readonly T[];
   rowKey: (row: T) => string;
   columns: ListColumn<T>[];
   onOpen?: (row: T) => void;
@@ -25,12 +26,21 @@ export type ListViewProps<T> = {
   /** تجميع حقيقي: بيرجّع اسم المجموعة لكل صف، والمكوّن بيرسم رأس مجموعة قبل صفوفها. */
   groupBy?: (row: T) => string | null;
   empty?: ReactNode;
+  /** Opt in only when a legacy list must retain its header and empty tbody. */
+  showEmptyTable?: boolean;
   /** عمود «#» بأرقام الصفوف (طلب أحمد 5 ديسمبر) — بيتثبت مع الهيدر وقت السكرول الأفقي. */
   numbered?: boolean;
   /** رقم أول صف في الصفحة (offset) عشان الترقيم يكمّل عبر الصفحات. */
   rowOffset?: number;
   /** Reuse DataTable's existing DOM: responsive = mobileCards, plain = original default. */
   tableLayout?: 'compact' | 'responsive' | 'plain';
+  /** Preserve domain row emphasis without moving domain predicates into the shared table. */
+  tableRowClassName?: (row:T)=>string|undefined;
+  tableRowLabel?: (row:T)=>string|undefined;
+  /** Domain-supplied summary cells; never aggregate a paged list implicitly. */
+  footer?: ReactNode;
+  /** Expanded details occupy a separate non-selectable row spanning the actual visible columns. */
+  rowDetail?: (row:T)=>ReactNode;
   /** Legacy table presentation adapter; ListView still owns every row and cell. Used only in non-compact layouts. */
   tableAdapter?: ComponentType<{ label: string; mobileCards: boolean; children: ReactNode }>;
 };
@@ -57,7 +67,7 @@ function openOnKey(event: KeyboardEvent<HTMLElement>, open: () => void) {
   event.preventDefault(); open();
 }
 
-export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, selectable, selected = [], onSelect, sort, onSort, view = 'list', kanban, groupBy, empty, numbered, rowOffset = 0, tableLayout = 'compact', tableAdapter: TableAdapter = DataTable }: ListViewProps<T>) {
+export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, selectable, selected = [], onSelect, sort, onSort, view = 'list', kanban, groupBy, empty, showEmptyTable = false, numbered, rowOffset = 0, tableLayout = 'compact', tableRowClassName, tableRowLabel, footer, rowDetail, tableAdapter: TableAdapter = DataTable }: ListViewProps<T>) {
   const toggle = (id: string) => onSelect?.(selected.includes(id) ? selected.filter(x => x !== id) : [...selected, id]);
   const selectedSet = new Set(selected), pageIds = rows.map(rowKey), pageIdSet = new Set(pageIds);
   const allSelected = rows.length > 0 && pageIds.every(id => selectedSet.has(id));
@@ -65,7 +75,7 @@ export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, 
   const selectPage = () => onSelect?.(allSelected ? selected.filter(id => !pageIdSet.has(id)) : [...new Set([...selected, ...pageIds])]);
   const responsive = tableLayout === 'responsive';
   const nextSort = (key: string): SortState => ({ key, dir: sort?.key === key && sort.dir === 'asc' ? 'desc' : 'asc' });
-  if (!rows.length) return <div className="list-view" data-view={view}>{empty ?? <p className="list-empty">مفيش بيانات.</p>}</div>;
+  if (!rows.length && !(showEmptyTable && view === 'list')) return <div className="list-view" data-view={view}>{empty ?? <p className="list-empty">مفيش بيانات.</p>}</div>;
   // عدّاد كل مجموعة (مواصفة أودو §3: الرأس بيعرض «اسم المجموعة (العدد)»)
   const groupCount = new Map<string, number>();
   if (groupBy) for (const row of rows) { const g = groupBy(row); if (g) groupCount.set(g, (groupCount.get(g) ?? 0) + 1); }
@@ -92,7 +102,7 @@ export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, 
       {items.map(item => 'g' in item ? <p key={'g:' + item.g} className="lv-group" role="presentation">{groupText(item.g)}</p> : (() => {
         const row = item.r, card = kanban(row);
         return <div role="listitem" key={rowKey(row)} className="lv-card" tabIndex={onOpen ? 0 : undefined} onClick={onOpen ? e => { if (isSurfaceClick(e)) onOpen(row); } : undefined} onKeyDown={onOpen ? e => openOnKey(e, () => onOpen(row)) : undefined}>
-          <div className="lv-card-top">{selectable && <input type="checkbox" aria-label="تحديد الصف" checked={selectedSet.has(rowKey(row))} onChange={() => toggle(rowKey(row))} />}{numbered && <span className="lv-card-num">{numberOf.get(rowKey(row))}</span>}<strong>{card.title}</strong>{card.date && <span className="lv-card-date">{card.date}</span>}</div>
+          <div className="lv-card-top">{selectable && <label className="lv-card-select"><input type="checkbox" aria-label="تحديد الصف" checked={selectedSet.has(rowKey(row))} onChange={() => toggle(rowKey(row))}/></label>}{numbered && <span className="lv-card-num">{numberOf.get(rowKey(row))}</span>}<strong>{card.title}</strong>{card.date && <span className="lv-card-date">{card.date}</span>}</div>
           {card.amount && <div className="lv-card-amount">{card.amount}</div>}
           <div className="lv-card-bottom">{card.badge}{card.sub && <span className="lv-card-sub">{card.sub}</span>}{card.actions}</div>
         </div>;
@@ -103,23 +113,26 @@ export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, 
       <thead><tr>
         {selectable && <th className="lv-check"><input type="checkbox" aria-label="تحديد كل الصفوف" checked={allSelected} ref={el => { if (el) el.indeterminate = someSelected && !allSelected; }} onChange={selectPage} /></th>}
         {numbered && <th className="lv-num" scope="col">#</th>}
-        {columns.map(c => <th key={c.key} style={c.width ? { width: c.width } : undefined} className={c.align === 'end' ? 'lv-end' : undefined} aria-sort={sort?.key === c.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
+        {columns.map(c => <th key={c.key} scope={c.headerScope} style={c.width ? { width: c.width } : undefined} className={[c.align === 'end' ? 'lv-end' : '', c.headerClassName ?? ''].filter(Boolean).join(' ') || undefined} aria-sort={sort?.key === c.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
           {c.sortable && onSort ? <button type="button" className="lv-sort" onClick={() => onSort(nextSort(c.key))}>{c.label}{sort?.key === c.key && <span aria-hidden="true">{sort.dir === 'asc' ? ' ↑' : ' ↓'}</span>}</button> : c.label}
         </th>)}
       </tr></thead>
       <tbody>
         {items.map(item => 'g' in item ? <tr key={'g:' + item.g} className="lv-group-row"><td colSpan={columns.length + (selectable ? 1 : 0) + (numbered ? 1 : 0)}>{groupText(item.g)}</td></tr> : (() => {
-          const row = item.r, id = rowKey(row);
-          return <tr key={id} className={[selected.includes(id) ? 'lv-selected' : '', onRowClick ? 'lv-clickable' : ''].join(' ').trim() || undefined} tabIndex={onRowClick ? 0 : undefined} onClick={onRowClick ? e => { if (isSurfaceClick(e)) onRowClick(row); } : undefined} onKeyDown={onRowClick ? e => openOnKey(e, () => onRowClick(row)) : undefined}>
+          const row = item.r, id = rowKey(row), extraClass = tableRowClassName?.(row), detail=rowDetail?.(row);
+          return <Fragment key={id}><tr aria-label={tableRowLabel?.(row)} className={[selected.includes(id) ? 'lv-selected' : '', onRowClick ? 'lv-clickable' : '', extraClass ?? ''].join(' ').trim() || (extraClass === '' ? '' : undefined)} tabIndex={onRowClick ? 0 : undefined} onClick={onRowClick ? e => { if (isSurfaceClick(e)) onRowClick(row); } : undefined} onKeyDown={onRowClick ? e => openOnKey(e, () => onRowClick(row)) : undefined}>
             {selectable && <td className="lv-check"><input type="checkbox" aria-label="تحديد الصف" checked={selected.includes(id)} onChange={() => toggle(id)} /></td>}
             {numbered && <td className="lv-num">{numberOf.get(id)}</td>}
-            {columns.map((c, i) => <td key={c.key} data-label={responsive ? c.label : undefined} dir={c.dir} className={c.align === 'end' ? 'lv-end' : undefined}>
+            {columns.map((c, i) => {const Cell=c.rowHeader?'th':'td';return <Cell scope={c.rowHeader?'row':undefined} key={c.key} data-label={c.mobileLabel === null ? undefined : c.mobileLabel ?? (responsive ? c.label : undefined)} dir={c.dir} className={[c.align === 'end' ? 'lv-end' : '', c.cellClassName ?? ''].filter(Boolean).join(' ') || undefined}>
               {i === 0 && onOpen && !onRowClick ? <button type="button" className="link" onClick={() => onOpen(row)}>{c.render(row)}</button> : c.render(row)}
-            </td>)}
-          </tr>;
+            </Cell>;})}
+          </tr>{detail!=null&&detail!==false&&<tr><td colSpan={columns.length+(selectable?1:0)+(numbered?1:0)}>{detail}</td></tr>}</Fragment>;
         })())}
       </tbody>
+      {footer!==undefined&&<tfoot>{footer}</tfoot>}
   </>;
-  return tableLayout === 'compact' ? <div className="list-view" data-view="list"><table className="lv-table" aria-label={label}>{content}</table></div>
+  return tableLayout === 'compact' ? <CompactListTable label={label}>{content}</CompactListTable>
     : <TableAdapter label={label} mobileCards={responsive}>{content}</TableAdapter>;
 }
+
+function CompactListTable({label,children}:{label:string;children:ReactNode}){return <TableScroll label={label} className="list-view" view="list"><table className="lv-table" aria-label={label}>{children}</table></TableScroll>;}

@@ -4,7 +4,8 @@
 // الصلاحيات: billing.read للمستند (زي شاشة الفاتورة الحالية)، وbilling.recordPayment لبيانات الفلوس،
 // billing.voidInvoice للإلغاء/الإرجاع، billing.readLedger للقيود، billing.notes للملاحظات. الفعل غير المصرّح به مبيتبعتش أصلاً.
 import { ApiError } from '../../contracts/api';
-import { scopeFor, type Permission } from '../../contracts/permissions';
+import type { Permission } from '../../contracts/permissions';
+import { effectiveScope } from '../../contracts/effective-grants';
 import { ulid } from '../../shared/ulid';
 import type { Ctx } from './service';
 import { invoiceDocument } from './service';
@@ -52,7 +53,7 @@ function grants(ctx: Ctx) {
   const p = ctx.auth.principal;
   const user = p.kind === 'user';
   const role = user ? p.role : null;
-  const scope = (perm: Permission) => (role ? scopeFor(role, perm) : null);
+  const scope = (perm: Permission) => user ? effectiveScope(p,perm) : null;
   // قرار 5 ديسمبر 2026 (فحص QA للمحاسب): كل بوابات صفحة الفاتورة على الصلاحية بس، مش على اسم الدور —
   // المحاسب عنده billing.readLedger/billing.notes من المصفوفة المعتمدة وكان السجل بيبان له فاضي.
   return {

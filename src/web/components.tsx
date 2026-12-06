@@ -2,8 +2,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Permission } from '../contracts/permissions';
 import type { Me } from './api';
 import { can } from './access';
-import type { Label } from './labels';
+import { WEEKDAYS, type Label } from './labels';
+import type { Resource } from './useResource';
 import { SkeletonRows } from './pending';
+import { TableScroll } from './list/TableScroll';
 
 export function PermissionGate({ me, permission, children }: { me: Me; permission: Permission; children: ReactNode }) {
   return can(me, permission) ? <>{children}</> : null;
@@ -17,7 +19,7 @@ export function PageHeader({ title, action, children }: { title: string; action?
 export function NamedId({ name, id }: { name?: string | null; id: string }) { return name ? <><bdi dir="auto">{name}</bdi> <small className="cell-id named-id" dir="ltr" title={id}>{id}</small></> : <span className="cell-id named-id named-id-only" dir="ltr" title={id}>{id}</span>; }
 export function NameText({ children }: { children: ReactNode }) { return <bdi dir="auto">{children === '[REDACTED]' ? 'مخفي بطلب صاحبه' : (children ?? 'بدون اسم')}</bdi>; } // '[REDACTED]' = القيمة المخزنة لأسرة اتمسحت بطلب (Gemini 78)
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-export function DataTable({ children, label, mobileCards = false }: { children: ReactNode; label: string; mobileCards?: boolean }) { return <div className={mobileCards ? "screen-table-scroll mobile-cards" : "screen-table-scroll"}><table aria-label={label}>{children}</table></div>; }
+export function DataTable({children,label,mobileCards=false,embedded=false}:{children:ReactNode;label:string;mobileCards?:boolean;embedded?:boolean}){const className=mobileCards?'screen-table-scroll mobile-cards':'screen-table-scroll',table=<table aria-label={label}>{children}</table>;return embedded?<div className={className}>{table}</div>:<TableScroll label={label} className={className}>{table}</TableScroll>;}
 export function FilterBar({ children }: { children: ReactNode }) { return <div className="screen-filters">{children}</div>; }
 export function StatusBadge({ children }: { children: ReactNode }) { return <span className="screen-badge">{children}</span>; }
 /** نفس الشكل بالحرف — الصفوف بقت من SkeletonRows المشتركة (مرحلة D) عشان أي جدول يستخدمها لوحده. */
@@ -98,4 +100,23 @@ export function DateField({ label, value, onChange }: { label: string; value: st
     {/* QA 5 ديسمبر: الصيغة مش مفهومة أو اليوم مش موجود — الرسالة مقروءة لقارئ الشاشة كمان */}
     <span className="hint" role={bad ? 'alert' : undefined} aria-live="polite">{bad ? 'التاريخ ده مش موجود في التقويم. اكتب تاريخ حقيقي يوم/شهر/سنة زي 05/12/2026.' : 'يوم/شهر/سنة — مثال 05/12/2026'}</span>
   </label>;
+}
+
+/** Shared resource presentation; does not change fetch, retry or domain visibility policies. */
+export function ResourceResult<T>({resource,reload,children,wrapError,wrapLoading}:{resource:Resource<T>;reload:()=>void;children:(data:T)=>ReactNode;wrapError?:(state:ReactNode)=>ReactNode;wrapLoading?:(state:ReactNode)=>ReactNode}){
+  if(resource.status==='error'){const state=<ErrorState message={resource.message} retry={reload}/>;return <>{wrapError?wrapError(state):state}</>;}
+  if(resource.status==='ready')return <>{children(resource.data)}</>;
+  const state=<LoadingState/>;return <>{wrapLoading?wrapLoading(state):state}</>;
+}
+/** Local wall-clock fields; no timezone conversion or validation is performed here. Domain owns sentinels and validation. */
+export function WeekdaySelect({label,value,onChange,placeholder='اختار',emptyValue='',required}:{label:string;value:string|number;onChange:(value:string)=>void;placeholder?:string;emptyValue?:string|number;required?:boolean}){
+  return <label>{label}<select value={value} required={required} onChange={e=>onChange(e.target.value)}><option value={emptyValue}>{placeholder}</option>{WEEKDAYS.map((day,i)=><option key={i} value={i}>{day}</option>)}</select></label>;
+}
+export function LocalStartTimeField({label,value,onChange,required,dir}:{label:string;value:string;onChange:(value:string)=>void;required?:boolean;dir?:'ltr'|'rtl'|'auto'}){
+  return <label>{label}<input type="time" step={60} required={required} dir={dir} value={value} onChange={e=>onChange(e.target.value)}/></label>;
+}
+
+/** Controlled section navigation. Callers own allowed choices and screen state; not a record Notebook. */
+export function SectionTabs<T extends string>({label,className,choices,active,onChange}:{label:string;className:string;choices:readonly (readonly [T,string])[];active:T;onChange:(value:T)=>void}){
+  return <nav className={className} aria-label={label}>{choices.map(([key,text])=><button key={key} type="button" aria-pressed={active===key} onClick={()=>onChange(key)}>{text}</button>)}</nav>;
 }

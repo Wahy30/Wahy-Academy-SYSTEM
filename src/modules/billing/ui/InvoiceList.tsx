@@ -24,8 +24,21 @@ function subscribePageSize(notify: () => void) {
   return () => window.removeEventListener('resize', notify);
 }
 
-export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, onRecordPayment, onNewPayment, onReturnToDraft, onRequestPayment, canRequestPayment }: {
-  me: Me; revision: number;
+export function useInvoiceListState(){
+  const [status, setStatus] = useState<InvoiceStatus | 'draft' | 'review' | ''>('');
+  const [cursors, setCursors] = useState<{ id: string; offset: number }[]>([]);
+  const [search, setSearch] = useState('');
+  const [sort, setSort] = useState<SortState | null>({ key: 'due_date', dir: 'desc' });
+  const [groupBy, setGroupBy] = useState('');
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [draftPage, setDraftPage] = useState(0);
+  const [viewOverride, setViewOverride] = useState<'list' | 'kanban' | null>(null);
+  return {status,setStatus,cursors,setCursors,search,setSearch,sort,setSort,groupBy,setGroupBy,exportError,setExportError,selected,setSelected,draftPage,setDraftPage,viewOverride,setViewOverride};
+}
+
+export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDraft, onRecordPayment, onNewPayment, onReturnToDraft, onRequestPayment, canRequestPayment }: {
+  state: ReturnType<typeof useInvoiceListState>; me: Me; revision: number;
   name: (id: string, fromRow?: string | null, state?: string | null) => string;
   onOpenInvoice: (id: string) => void;
   onEditDraft: (familyId: string, draftId?: string) => void;
@@ -35,16 +48,8 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
   onRequestPayment?: () => void;
   canRequestPayment?: boolean;
 }) {
-  const [status, setStatus] = useState<InvoiceStatus | 'draft' | 'review' | ''>('');
-  const [cursors, setCursors] = useState<{ id: string; offset: number }[]>([]);
-  const [search, setSearch] = useState('');
-  const [sort, setSort] = useState<SortState | null>({ key: 'due_date', dir: 'desc' });
-  const [groupBy, setGroupBy] = useState('');
-  const [exportError, setExportError] = useState<string | null>(null);
-  const [selected, setSelected] = useState<string[]>([]);
-  const [draftPage, setDraftPage] = useState(0);
-  const defaultView = useDefaultView();
-  const [viewOverride, setViewOverride] = useState<'list' | 'kanban' | null>(null);
+  const {status,setStatus,cursors,setCursors,search,setSearch,sort,setSort,groupBy,setGroupBy,exportError,setExportError,selected,setSelected,draftPage,setDraftPage,viewOverride,setViewOverride}=state;
+  const defaultView=useDefaultView();
   const view = viewOverride ?? defaultView;
   const pageSize = useSyncExternalStore(subscribePageSize, listPageSize, listPageSize);
   const results = useRef<HTMLDivElement>(null);

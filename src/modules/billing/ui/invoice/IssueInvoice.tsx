@@ -23,7 +23,7 @@ import { siblingLineDiscounts } from '../../../../shared/sibling-discount';
 import type { Discount,DraftInput,DraftView,Facts,FamilyData,InvoiceSubscription,LineEdit,Policy,Reason } from './types';
 import { loadLocalDraft,storeLocalDraft,dropLocalDraft } from '../../../../web/local-drafts';
 import { parseHash,toHash } from '../../../../web/hash-route';
-import { Chatter } from '../../../chatter/ui/Chatter';
+import { Chatter,canReadChatter } from '../../../chatter/ui/Chatter';
 function Unavailable({retry}:{retry?:()=>void}){return <div className="invoice-state invoice-unavailable" role="alert"><h3>خدمة إصدار الفواتير مش متاحة</h3><p>مش قادرين نوصل للبيانات المطلوبة، أو الخدمة مش مفعّلة لحسابك دلوقتي. ما اتفترضتش أي مبالغ.</p>{retry&&<button type="button" className="invoice-secondary" onClick={retry}>تحديث البيانات</button>}</div>;}
 const reasons:Record<Reason,string>={correction:'تصحيح',duplicate:'فاتورة مكررة',service_cancelled:'إلغاء الخدمة',other:'سبب تاني'};
 // QA 5 ديسمبر (P2): الرسالة كانت بتقول «اتلغت من مكان تاني» في حالات عادية (مثلاً بعد الإرجاع لمسودة). كل حالة ليها كلامها: إيه حصل + أعمل إيه.
@@ -194,9 +194,7 @@ function Editor({me,data,policy:p,back,fromDraft,onIssued}:{me:Me;data:FamilyDat
   if(issuedElsewhere)return <section className="invoice-state" role="alert"><h4>الفاتورة اتصدرت من مكان آخر</h4><p>اتأكدت واتصدرت فاتورة للأسرة دي والفترة دي من جهاز أو مستخدم تاني. ممنوع تصدر فاتورة تانية لنفس الفترة من هنا.</p><p>رقم الفاتورة: <bdi className="invoice-id" dir="ltr">{issuedElsewhere}</bdi></p><button type="button" className="invoice-secondary" onClick={()=>{setIssuedElsewhere(null);back();}}>العودة لاختيار أسرة</button></section>;
   if(cancelled)return <section className="invoice-state"><h3 ref={heading} tabIndex={-1} role="status">المسودة اتلغت</h3><button type="button" className="invoice-secondary" onClick={back}>اختيار أسرة</button></section>;
   const chatterDraftId = saved?.id ?? fromDraft?.id ?? null;
-  return <FormViewLayout statusbar={<InvoiceSteps step={editing?2:3}/>} aside={<aside>{chatterDraftId
-    ? <Chatter me={me} entityType="invoice_draft" entityId={chatterDraftId} emptyHint="مفيش تعليقات أو ملاحظات على المسودة دي لسه." />
-    : <p className="hint">سجل التغييرات والملاحظات بيفتح بعد ما المسودة تتحفظ.</p>}</aside>}><FormSheet>
+  return <FormViewLayout statusbar={<InvoiceSteps step={editing?2:3}/>} aside={chatterDraftId&&canReadChatter(me,'invoice_draft')?<aside><Chatter me={me} entityType="invoice_draft" entityId={chatterDraftId} emptyHint="مفيش تعليقات أو ملاحظات على المسودة دي لسه." /></aside>:null}><FormSheet>
     <section className="wahy-form-content" aria-busy={mutation.pending}><h3 ref={editing&&!review?heading:undefined} tabIndex={-1}>{data.family.name??'مش متاح'}</h3>{fromDraft?.reference&&<p className="invoice-note">المسودة دي رجعت للتعديل بعد الإصدار، والفاتورة هتصدر بنفس رقم الأصلية <bdi dir="ltr">{fromDraft.reference}</bdi>.</p>}<p className="invoice-note">أقصى خصم <bdi dir="ltr">{percent(p.cap_bps)}</bdi> (العادي <bdi dir="ltr">{percent(p.standard_cap_bps)}</bdi>، والمالك ليه حد تاني). سعر الاشتراك ممكن يكون فيه خصم سابق، فمتكررهوش.</p>
       {restoredAt&&!receipt&&!cancelled&&<div className="invoice-state" role="status">اتفتحت مسودة محفوظة على الجهاز ده من {formatInstant(restoredAt)}. راجعها كويس قبل ما تكمل. <button type="button" className="invoice-secondary" onClick={discardRestored}>تجاهلها وابدأ من جديد</button></div>}
       {due&&period.start&&due<period.start&&<div className="invoice-warn" role="alert">تاريخ الاستحقاق قبل بداية الفترة. مسموح زي أودو، بس راجع التاريخين قبل الحفظ.</div>}

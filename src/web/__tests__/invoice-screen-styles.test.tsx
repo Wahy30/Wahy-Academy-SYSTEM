@@ -46,12 +46,22 @@ it('الطباعة: ورقة A4، ومنطقة الطباعة هي الظاهر 
   const print = css.slice(css.indexOf('@media print'));
   expect(print).toContain('@page');
   expect(print).toContain('size:A4');
-  expect(print).toMatch(/body \* \{ visibility:hidden/);
-  expect(print).toMatch(/\.invoice-print-area img \{ visibility:visible/);
+  // عيب 6 ديسمبر: مفيش position:fixed ولا visibility:hidden (كانوا بيقصّوا الصورة ويكرروها). باقي الصفحة display:none، وكل جزء صفحة لوحده.
+  expect(print).toMatch(/body > :not\(\.invoice-print-area\) \{ display:none !important/);
+  expect(print).not.toMatch(/position:fixed/);
+  expect(print).not.toMatch(/visibility:hidden/);
+  expect(print).toMatch(/\.invoice-print-page \{ width:210mm; height:296mm; overflow:hidden; break-after:page/);
+  expect(print).toMatch(/\.invoice-print-page:last-child \{ break-after:auto/);
+  expect(print).toMatch(/\.invoice-print-page \+ \.invoice-print-page \{ box-sizing:border-box; padding-top:8mm/);
   expect(rule('.invoice-print-area')).toMatch(/display:none/);
 });
 
 it('الشروط والأحكام: بلوك مقروء وبيحافظ على سطور النص', () => {
   expect(rule('.invoice-terms')).not.toBeNull();
   expect(rule('.invoice-terms-text')).toMatch(/white-space:pre-wrap/);
+});
+
+it('B-01: on mobile the invoice-lines caption leaves table-caption layout so it is not squeezed to one glyph per line', () => {
+  const mobile = css.slice(css.lastIndexOf('@media (max-width: 640px)'));
+  expect(rule('  .invoice-lines caption', mobile)).toMatch(/display:\s*block/);
 });

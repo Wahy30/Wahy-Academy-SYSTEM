@@ -1,11 +1,11 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 import { useState } from 'react';
 import { api } from '../../../web/api';
-import { addDays,cairoToday } from '../../../shared/time';
+import { completedReportMonth } from './periods';
 import { PageHeader, LoadingState, EmptyState, ErrorState, StatusBadge } from '../../../web/components';
 import { formatDate, formatInstant } from '../../../web/format';
 import { useResource } from '../../../web/useResource';
-import { METRICS, basisLabel, formatMetric, reasonLabel, smallSample, suppressSample, validValue, type DecisionCurrency, type DecisionMetric, type DecisionMetricKey, type DecisionMetricsDto } from './decisionMetrics';
+import { METRICS, basisLabel, formatMetric, reasonLabel, smallSample, suppressSample, validValue, type DecisionCurrency, type DecisionMetric, type DecisionMetricKey, type DecisionMetricsDto } from './decision-metrics-model';
 import type { SpendDayCoverage } from '../../../contracts/report-coverage';
 import { ChartFrame, CompareBars, ProgressBar } from './Charts';
 import './decisionMetrics.css';
@@ -67,7 +67,7 @@ function CurrencyMetrics({ currency, metrics, coverage }: { currency: DecisionCu
 // The supplied endpoint DTO is newer; it is read-only, server-controlled and has no client-side totals.
 export function DecisionMetrics() {
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  const [month,setMonth]=useState(()=>addDays(cairoToday(new Date()).slice(0,7)+'-01',-1).slice(0,7));
+  const [month,setMonth]=useState(()=>completedReportMonth());
   const { resource, reload } = useResource<DecisionMetricsDto>(month?'decision-metrics:'+month:null, signal => api('GET', '/reports/decision-metrics?month='+encodeURIComponent(month), undefined, signal));
   const data = resource.status === 'ready' ? resource.data : null;
   const groups = currencies.flatMap(currency => {

@@ -2,7 +2,7 @@ import { ApiError } from '../../contracts/api';
 // Phase B: read-only reconciliation and one-document bounded backfill. Unconfirmed, owner to confirm.
 import type { Ctx } from './service';
 import { CURRENCIES,type Currency } from '../../contracts/types';
-import { scopeFor } from '../../contracts/permissions';
+import { effectiveScope } from '../../contracts/effective-grants';
 import { adSpendAllowed } from '../../contracts/ad-spend-access';
 import { invalid,conflict } from './validation';
 import { fields,sourceId,ledgerAuth,guardActor,ledgerConflict,paymentIdFrom } from './ledger-common';
@@ -95,7 +95,7 @@ export async function postMissingJournal(ctx:Ctx,input:unknown){
     // Phase G: الصرف الإعلاني بيمر على سياسته في contracts/ad-spend-access حتى من المسار العام ده — مفيش باب تاني.
     // البوابة L مالك بس النهاردة، والفحص ده بيمنع إن أي توسيع مستقبلي يفتح طريق جانبى للصرف الإعلاني.
     const p=ctx.auth.principal;
-    if(p.kind!=='user'||!adSpendAllowed('write',p.role,x=>scopeFor(p.role,x)))throw new ApiError('forbidden','ad spend write policy required','not_permitted');
+    if(p.kind!=='user'||!adSpendAllowed('write',p.role,x=>effectiveScope(p,x)))throw new ApiError('forbidden','ad spend write policy required','not_permitted');
     return backfillAdSpend(ctx,v.source_id,{reason:v.reason.trim()});
   }
   return invalid('only payments and ad spend can be posted this way');

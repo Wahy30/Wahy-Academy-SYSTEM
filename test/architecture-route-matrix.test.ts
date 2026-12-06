@@ -32,6 +32,22 @@ describe('H2 registered route authorization matrix (route-level only)', () => {
       expect(result({...principal,grants:{}},permission),label).toBe('forbidden');
     }
   });
+  it.each(roles)('%s: explicit effective grants override defaults only for the granted permission', role => {
+    const scopes=['all','own','team','active_only'] as const;
+    const permissions=[...new Set(runtime.routes.map(({route})=>route.permission))].filter(p=>p!==PUBLIC&&p!==PUBLIC_GUARDED);
+    for(const permission of permissions) {
+      const label=role+' '+permission, other=permissions.find(p=>p!==permission);
+      for(const scope of scopes) {
+        const principal:Principal={kind:'user',userId:'fictional-user',role,grants:{[permission]:scope}};
+        expect(result(principal,permission),label+' '+scope).toBe(scope);
+        if(other)expect(result(principal,other),label+' ungranted '+other).toBe('forbidden');
+      }
+    }
+  });
+  it('public route permissions return no authorization and do not substitute for the registered guard',()=>{
+    const principals: (Principal|null)[]=[null,{kind:'user',userId:'fictional-user',role:'teacher',grants:{}},{kind:'service',tokenId:'fictional-token',scopes:[]}];
+    for(const principal of principals)for(const permission of [PUBLIC,PUBLIC_GUARDED])expect(authorize(principal,permission)).toBeNull();
+  });
   it('rejects anonymous and unscoped service access, and never grants service user administration', () => {
     for (const {route} of runtime.routes) {
       const permission = route.permission, label = route.method + ' ' + route.path;

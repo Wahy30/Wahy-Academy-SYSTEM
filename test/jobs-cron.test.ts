@@ -102,6 +102,23 @@ describe('مهمة ١ — jobs runner: الشغل التقيل دفعات', () =
     expect(await env.DB.prepare('SELECT status FROM jobs WHERE id = ?1').bind(waiting).first()).toEqual({ status: 'done' });
   });
 
+  it('a malformed stored payload fails safely without stopping later jobs in the same tick',async()=>{
+    const bad=await enqueue('batcher.fill',{total:10}),good=await enqueue('batcher.fill',{total:3});
+    await env.DB.prepare("UPDATE jobs SET payload_json=?,created_at=? WHERE id=?").bind('{fixture invalid','2026-11-24T00:00:00.000Z',bad).run();
+    const summary=await runJobs(env,rt,tick(1));expect(summary.failed).toBe(1);expect(summary.done).toBe(1);
+    expect(await env.DB.prepare('SELECT status,error,locked_until FROM jobs WHERE id=?').bind(bad).first()).toEqual({status:'failed',error:'invalid job payload',locked_until:null});
+    expect(await count('SELECT COUNT(*) AS n FROM demo_rows')).toBe(3);expect(await env.DB.prepare('SELECT status FROM jobs WHERE id=?').bind(good).first()).toEqual({status:'done'});
+    expect(await count("SELECT COUNT(*) AS n FROM tasks WHERE dedupe_key=?",`job_failed:${bad}`)).toBe(1);
+  });
+  it('an unexpected exception outside a job retry path does not stop later jobs in the same tick',async()=>{
+    const broken=await enqueue('fixture.registry.throws',null),good=await enqueue('batcher.fill',{total:3});
+    await env.DB.prepare('UPDATE jobs SET created_at=? WHERE id=?').bind('2026-11-24T00:00:00.000Z',broken).run();
+    const jobs=rt.jobs,get=jobs.get.bind(jobs);
+    jobs.get=((type:string)=>{if(type==='fixture.registry.throws')throw new Error('fixture registry failure');return get(type);}) as typeof jobs.get;
+    try{const summary=await runJobs(env,rt,tick(1));expect(summary.error).toBe(1);expect(summary.done).toBe(1);}finally{jobs.get=get;}
+    expect(await env.DB.prepare('SELECT status FROM jobs WHERE id=?').bind(good).first()).toEqual({status:'done'});
+    expect(await count('SELECT COUNT(*) AS n FROM demo_rows')).toBe(3);
+  });
   it('نوع job مش متسجل ← failed فورًا + تنبيه', async () => {
     const id = await enqueue('nobody.handles.this', null);
     await runJobs(env, rt, tick(1));

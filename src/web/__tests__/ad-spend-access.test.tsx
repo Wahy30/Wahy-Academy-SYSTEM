@@ -59,6 +59,7 @@ describe('شاشة الصرف الإعلاني', () => {
     await render(me('marketing'));
     expect(host.textContent).toContain('القراءة فقط');
     expect(host.textContent).toContain('ميتا · fake_101');
+    const table=host.querySelector('table[aria-label="مستندات الصرف الإعلاني"]')!;expect(table).not.toBeNull();expect(table.closest('[role="region"]')?.getAttribute('tabindex')).toBe('0');expect([...table.querySelectorAll('th[scope="col"]')].map(h=>h.textContent)).toEqual(['اليوم','الحساب الإعلاني','المبلغ','النوع','المصدر','الحالة','إجراءات']);expect(table.querySelectorAll('tbody tr')).toHaveLength(1);
     expect(host.textContent).toContain('مش مترحّل');
     expect(host.textContent).toContain('صفحة 1');
     expect(host.textContent).toContain('حجم الصفحة');

@@ -25,6 +25,7 @@ describe('ledger treasury screen', () => {
     const fetch = vi.fn(async (u: string, init?: RequestInit) => init?.method === 'POST' ? json({ journal_id: 'j' }) : json(String(u).includes('reconciliations') ? { period: '2026-12', accounts: [{ account_id: 'la_bank', label: 'بنك', currency: 'EGP', ledger_balance: 12500, check: { statement_balance: 12000, difference: -500, reconciled: false, checked_at: '2026-12-01T10:00:00.000Z', stale: false } }] } : String(u).includes('opening') ? { opening_date: '2026-12-01', balances: [{ account_id: 'la_bank', currency: 'EGP', amount: 12500 }] } : accts)); vi.stubGlobal('fetch', fetch);
     await act(async () => root.render(<LedgerTreasury me={me('owner')} />));
     expect(host.textContent).toContain('بنك'); expect(host.textContent).toContain('فيه فرق');
+    const openings=host.querySelector('table[aria-label="الأرصدة الافتتاحية"]')!,recon=host.querySelector('table[aria-label="المطابقة الشهرية"]')!;expect(openings.querySelectorAll('th[scope="col"]')).toHaveLength(2);expect(openings.querySelectorAll('tbody td[dir="ltr"]')).toHaveLength(1);expect(recon.querySelectorAll('th[scope="col"]')).toHaveLength(5);expect(recon.querySelectorAll('tbody td[dir="ltr"]')).toHaveLength(3);
     const sel = (l: string) => host.querySelector(`section[aria-label="تحويل بين حسابين"] label:nth-of-type(${l}) select`)!;
     const btn = () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'تحويل') as HTMLButtonElement;
     const sec = host.querySelector('section[aria-label="تحويل بين حسابين"]')!;

@@ -15,7 +15,7 @@ import { fromRange, occurrencesIn, offsetRegimes, outsideAvailability, transitio
 import { assertNoAssignments } from '../../worker/teacher-assignments';
 import { authorize } from '../../worker/rbac';
 import { ACTIVE_USER_WITH_ROLE_SQL } from '../core/queries';
-import { scopeFor } from '../../contracts/permissions';
+import { effectiveScope } from '../../contracts/effective-grants';
 import { validJoinUrl } from '../subscriptions/keys';
 import { bool, expected, fail, has, keyList, minutes, oneOf, queueTeacher, teacherUser, text, zone } from './create-ops';
 import { canonicalFamilyId, getFamilyScoped } from '../families/queries';
@@ -82,12 +82,14 @@ export async function listTeachers(ctx: Ctx, q: { active?: string; name?: string
   return { teachers: results.map(teacherView) };
 }
 
-const canSeeJoinUrl = (auth: Authorization) =>
-  auth.principal.kind === 'user' ? scopeFor(auth.principal.role, 'subscriptions.attendance') !== null : auth.principal.scopes.includes('subscriptions.attendance');
+const canSeeJoinUrl=(auth:Authorization,t:TeacherRow)=>{
+  const scope=effectiveScope(auth.principal,'subscriptions.attendance');
+  return scope==='all'||(scope==='own'&&auth.principal.kind==='user'&&auth.principal.role==='teacher'&&t.user_id===auth.principal.userId&&t.active===1);
+};
 
 export async function getProfile(ctx: Ctx, id: string) {
   const t = await getTeacherScoped(ctx.db, ctx.auth, id);
-  return { teacher: teacherView(t), availability: (await availabilityOf(ctx.db, id)).map(slotView), ...(canSeeJoinUrl(ctx.auth) ? { default_join_url: t.default_join_url ?? null } : {}) };
+  return { teacher: teacherView(t), availability: (await availabilityOf(ctx.db, id)).map(slotView), ...(canSeeJoinUrl(ctx.auth,t) ? { default_join_url: t.default_join_url ?? null } : {}) };
 }
 
 /** 0092 — الرابط الافتراضي لحصص المدرس: المدرس لنفسه (own)، والتنسيق والإدارة (all) — نفس صلاحية الإتاحة. */

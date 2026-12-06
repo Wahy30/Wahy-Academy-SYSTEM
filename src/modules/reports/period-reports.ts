@@ -1,7 +1,7 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // T10-06: read-only composition of existing operational reports.
 import { ApiError } from '../../contracts/api';
-import { scopeFor } from '../../contracts/permissions';
+import { effectiveScope } from '../../contracts/effective-grants';
 import { CAIRO_TZ, cairoToday, addDays } from '../../shared/time';
 import { getUserRef } from '../core/queries';
 import { hoursReport, HoursReportLimitError } from '../subscriptions/queries';
@@ -35,7 +35,7 @@ export function monthlyPeriod(now:Date):Period {
 async function authorize(ctx:Ctx) {
   requireAll(ctx.auth);
   const p=ctx.auth.principal;
-  if(p.kind!=='user'||!['owner','admin','marketing'].includes(p.role)||scopeFor(p.role,'reports.read')!=='all')
+  if(p.kind!=='user'||!['owner','admin','marketing'].includes(p.role)||effectiveScope(p,'reports.read')!=='all')
     throw new ApiError('forbidden','التقرير ده مش متاح لدور حسابك. كلّم المالك لو محتاجه.');
   const user=await getUserRef(ctx.db,p.userId);
   if(!user?.active||user.role!==p.role)throw new ApiError('forbidden','التقرير ده مش متاح لدور حسابك. كلّم المالك لو محتاجه.');

@@ -3,7 +3,8 @@
 // builds a billing.recordPayment/all service context only after that check, and then runs ledgerAuth (live users row).
 import { ApiError, type ApiErrorReason, type Authorization } from '../../contracts/api';
 import type { RouteHandler, Tx } from '../../contracts/module';
-import { scopeFor, type Permission } from '../../contracts/permissions';
+import type { Permission } from '../../contracts/permissions';
+import { effectiveScope } from '../../contracts/effective-grants';
 import { EXPENSE_ACCESS } from '../../contracts/expense-access';
 import { PAYROLL_ACCESS } from '../../contracts/payroll-access';
 import { AD_SPEND_ACCESS } from '../../contracts/ad-spend-access';
@@ -63,13 +64,13 @@ function routeAuth(c: C): Authorization {
   return auth;
 }
 /** Pure gate check (unit-testable layer by layer): route key, scope all, human role, every grant on the real role. No DB access. */
-export function assertGate(gate: Gate, auth: Authorization, lookup: (role: Role, p: Permission) => string | null = scopeFor) {
+export function assertGate(gate: Gate, auth: Authorization, lookup?: (role: Role, p: Permission) => string | null) {
   const p = auth.principal;
   if (p.kind !== 'user') return denied();
   if (!gate.route.includes(auth.permission)) return denied();
   if (auth.scope !== 'all') return denied();
   if (gate.roles.length > 0 && !gate.roles.includes(p.role)) return denied();
-  for (const g of gate.grants) if (lookup(p.role, g) !== 'all') return denied();
+  for (const g of gate.grants) if ((lookup ? lookup(p.role, g) : effectiveScope(p, g)) !== 'all') return denied();
   return p;
 }
 /** Administrative finance context: gate verified on the real principal, then live ledgerAuth (ownerOnly per gate) before any financial read. */
@@ -95,15 +96,15 @@ export async function staffPayrollCtx(c: C, write: boolean): Promise<Ctx> {
 /** GET handlers run on a read-only Tx; services that stage read assertions (discountPolicy) get a discard shim, never committed. */
 export function readShim(ctx: Ctx): Ctx {
   const actor = ctx.tx.actor, no = (): never => { throw new ApiError('internal', 'internal error'); };
-  const tx: Tx = { actor, pending: 0, assert() { return tx; }, run: no, expect: no, emit: no, enqueueJob: no, commit: no } as unknown as Tx;
+  const tx: Tx = { actor, pending: 0, assert() { return tx; }, run: no, append: no, expect: no, emit: no, enqueueJob: no, commit: no } as unknown as Tx;
   return { ...ctx, tx };
 }
 const OWN_USER = "SELECT 1 FROM users WHERE id=?1 AND role='teacher' AND active=1 AND deleted_at IS NULL";
 const OPEN_SUSPENSION = 'SELECT 1 FROM teacher_suspensions WHERE user_id=?1 AND lifted_at IS NULL AND deleted_at IS NULL LIMIT 1';
 /** PO: teacher-own payroll. Never ledgerAuth and never a fabricated admin principal; teacher_id comes from the session only. */
-export async function ownTeacher(c: C, lookup: (role: Role, p: Permission) => string | null = scopeFor): Promise<{ db: D1Database; teacherId: string }> {
+export async function ownTeacher(c: C, lookup?: (role: Role, p: Permission) => string | null): Promise<{ db: D1Database; teacherId: string }> {
   const auth = routeAuth(c), p = auth.principal;
-  if (p.kind !== 'user' || p.role !== 'teacher' || auth.permission !== 'payroll.read' || auth.scope !== 'own' || lookup(p.role, 'payroll.read') !== 'own') return denied();
+  if (p.kind !== 'user' || p.role !== 'teacher' || auth.permission !== 'payroll.read' || auth.scope !== 'own' || (lookup ? lookup(p.role, 'payroll.read') : effectiveScope(p, 'payroll.read')) !== 'own') return denied();
   const db = c.env.DB;
   if (!await db.prepare(OWN_USER).bind(p.userId).first() || await db.prepare(OPEN_SUSPENSION).bind(p.userId).first()) return denied();
   const rows = (await db.prepare(TEACHER_IDS_OF_USER_SQL + ' LIMIT 2').bind(p.userId).all<{ id: string }>()).results;

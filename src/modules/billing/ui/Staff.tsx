@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { EmptyState } from '../../../web/components';
+import { ListView } from '../../../web/list/ListView';
 import { Result, Table } from './parts';
 import { formatDate } from '../../../web/format';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
@@ -66,16 +67,14 @@ export function Staff({ me, onOpenPayroll }: { me: Me; onOpenPayroll?: () => voi
       {!canEdit && <p className="hint">تعديل بطاقات العاملين للمالك والأدمن بس. كلّم المالك لو فيه بيانات ناقصة.</p>}
       {canEdit && !adding && <button type="button" className="primary-action" disabled={busy} onClick={() => { setAdding(true); setEditing(null); }}>إضافة عامل</button>}
       {canEdit && adding && <StaffForm title="عامل جديد" canEdit={canEdit} busy={busy} onCancel={() => setAdding(false)} onSave={(body) => void act(() => createStaffMember(me, { department_code: list, ...body }), 'اتضافت بطاقة العامل.')} />}
-      <Result resource={staff.resource} reload={staff.reload}>{(rows) => rows.length === 0 ? <EmptyState message="مفيش عاملين في القسم ده." /> : <Table label="العاملين">
-        <thead><tr><th scope="col">الاسم</th><th scope="col">الوظيفة</th><th scope="col">التليفون</th><th scope="col">تاريخ التعيين</th><th scope="col">الحالة</th><th scope="col">إجراءات</th></tr></thead>
-        <tbody>{rows.map((m) => <tr key={m.id}>
-          <td>{m.anonymized_at ? 'مخفي بطلب صاحبه' : m.display_label ?? 'مش متاح'}</td>
-          <td>{m.job_title ?? 'مش متاح'}</td>
-          <td dir="ltr">{m.phone ?? 'مش متاح'}</td>
-          <td>{m.hire_date ? formatDate(m.hire_date) : 'مش متاح'}</td>
-          <td>{m.active === 1 ? 'شغال' : 'موقوف'}</td>
-          <td>{canEdit && !m.anonymized_at ? <button type="button" className="billing-secondary" disabled={busy} onClick={() => { setEditing(editing === m.id ? null : m.id); setAdding(false); }}>{editing === m.id ? 'إغلاق' : 'تعديل'}</button> : null}</td>
-        </tr>)}</tbody></Table>}</Result>
+      <Result resource={staff.resource} reload={staff.reload}>{(rows) => rows.length === 0 ? <EmptyState message="مفيش عاملين في القسم ده." /> : <ListView label="العاملين" rows={rows} rowKey={m=>m.id} tableLayout="plain" tableAdapter={Table} columns={[
+        {key:'name',label:'الاسم',headerScope:'col',render:m=><>{m.anonymized_at ? 'مخفي بطلب صاحبه' : m.display_label ?? 'مش متاح'}</>},
+        {key:'job',label:'الوظيفة',headerScope:'col',render:m=><>{m.job_title ?? 'مش متاح'}</>},
+        {key:'phone',label:'التليفون',headerScope:'col',dir:'ltr',render:m=><>{m.phone ?? 'مش متاح'}</>},
+        {key:'hire',label:'تاريخ التعيين',headerScope:'col',render:m=><>{m.hire_date ? formatDate(m.hire_date) : 'مش متاح'}</>},
+        {key:'status',label:'الحالة',headerScope:'col',render:m=><>{m.active === 1 ? 'شغال' : 'موقوف'}</>},
+        {key:'action',label:'إجراءات',headerScope:'col',render:m=><>{canEdit && !m.anonymized_at ? <button type="button" className="billing-secondary" disabled={busy} onClick={() => { setEditing(editing === m.id ? null : m.id); setAdding(false); }}>{editing === m.id ? 'إغلاق' : 'تعديل'}</button> : null}</>}
+      ]}/>}</Result>
       {canEdit && editing && (() => { const m = staff.resource.status === 'ready' ? staff.resource.data.find((x) => x.id === editing) : undefined; return m ? <StaffForm key={m.id} title={'تعديل بطاقة ' + (m.display_label ?? '')} member={m} canEdit={canEdit} busy={busy} onCancel={() => setEditing(null)} onSave={(body) => void act(() => reviseStaffMember(me, m.id, m.version, body), 'اتحفظت بطاقة العامل.')} /> : null; })()}
     </>}</Result>
   </section>;

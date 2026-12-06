@@ -56,8 +56,8 @@ button:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--brand-ring); }
 .primary-action, button.primary-action { background: var(--brand); border-color: var(--brand); color: #fff; }
 button.link { background: transparent; border-color: transparent; color: var(--brand); box-shadow: none; padding: .45rem .7rem; min-height: 36px; text-decoration: none; }
 button.link:hover:not(:disabled) { background: var(--brand-soft); border-color: transparent; color: var(--brand-hover); }
-.billing-secondary, .invoice-secondary, button.billing-secondary, button.invoice-secondary, .followup-secondary, button.secondary { background: var(--surface) !important; color: var(--ink-2) !important; border: 1px solid var(--border-strong) !important; }
-.billing-secondary:hover:not(:disabled), .invoice-secondary:hover:not(:disabled), button.secondary:hover:not(:disabled) { background: var(--surface-2) !important; border-color: var(--brand) !important; color: var(--brand) !important; }
+.config-secondary, button.config-secondary, .billing-secondary, .invoice-secondary, button.billing-secondary, button.invoice-secondary, .followup-secondary, button.secondary { background: var(--surface) !important; color: var(--ink-2) !important; border: 1px solid var(--border-strong) !important; }
+.config-secondary:hover:not(:disabled), .billing-secondary:hover:not(:disabled), .invoice-secondary:hover:not(:disabled), button.secondary:hover:not(:disabled) { background: var(--surface-2) !important; border-color: var(--brand) !important; color: var(--brand) !important; }
 .billing-danger, button.billing-danger, button.danger { background: var(--surface) !important; color: var(--danger) !important; border: 1px solid #efc4bf !important; }
 .billing-danger:hover:not(:disabled), button.danger:hover:not(:disabled) { background: var(--danger-soft) !important; }
 
@@ -272,23 +272,23 @@ button.kpi:hover:not(:disabled) { background: var(--surface); border-color: var(
 table > tfoot > tr::before { content: ''; display: table-cell; border-bottom: 1px solid var(--border); }
 
 /* ---------- توحيد شاشات الفلوس والتقارير مع نظام التصميم ---------- */
-:is(.billing-screen, .billing-form, .billing-dialog, .invoice-screen, .expense-screen, .payroll-screen, .reports-screen, .followup-screen, .decision-screen) { --page: var(--surface-2); --surface: #fff; --ink: #17211e; --muted: #687571; --border: #e2e7e5; --primary: var(--brand); --danger: #b3261e; --success-soft: #e5f4ec; --warning-soft: #fff5d6; --neutral-soft: #f4f6f5; }
+:is(.config-form, .billing-screen, .billing-form, .billing-dialog, .invoice-screen, .expense-screen, .payroll-screen, .reports-screen, .followup-screen, .decision-screen) { --page: var(--surface-2); --surface: #fff; --ink: #17211e; --muted: #687571; --border: #e2e7e5; --primary: var(--brand); --danger: #b3261e; --success-soft: #e5f4ec; --warning-soft: #fff5d6; --neutral-soft: #f4f6f5; }
 .billing-screen .screen-heading h2, .billing-form .screen-heading h2, .reports-screen .screen-heading h2, .followup-screen .screen-heading h2, .decision-screen .screen-heading h2 { font-size: 1.55rem; color: var(--ink); }
-.billing-panel, .reports-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow); }
-.billing-panel h3, .billing-form legend { color: var(--ink); }
+.config-panel, .billing-panel, .reports-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow); }
+.config-panel h3, .config-form legend, .billing-panel h3, .billing-form legend { color: var(--ink); }
 .billing-screen label, .billing-dialog label, .billing-field-label { color: var(--ink-2); }
 .billing-screen input, .billing-screen select, .billing-form input, .billing-form select, .billing-dialog select, .billing-dialog textarea { border-color: var(--border-strong); border-radius: var(--radius); min-height: 40px; }
-.billing-screen button, .billing-form button, .billing-dialog button { min-height: 40px; }
-.billing-tabs, .reports-tabs, .old-chat-tabs { display: inline-flex; flex-wrap: wrap; gap: .25rem; padding: .3rem; background: #e9eeec; border: 0; border-radius: 12px; }
-.billing-tabs button, .reports-tabs button, .old-chat-tabs button { background: transparent; color: var(--ink-2); border: 0; box-shadow: none; min-height: 36px; padding: .45rem 1rem; }
-.billing-tabs button:hover:not(:disabled), .reports-tabs button:hover:not(:disabled) { background: #ffffff99; color: var(--ink); }
-.billing-tabs button[aria-pressed=true], .reports-tabs button[aria-pressed=true] { background: #fff; color: var(--brand); box-shadow: var(--shadow-sm); }
+.config-form button, .billing-screen button, .billing-form button, .billing-dialog button { min-height: 40px; }
+.section-tabs, .billing-tabs, .reports-tabs, .old-chat-tabs { display: inline-flex; flex-wrap: wrap; gap: .25rem; padding: .3rem; background: #e9eeec; border: 0; border-radius: 12px; }
+.section-tabs button, .billing-tabs button, .reports-tabs button, .old-chat-tabs button { background: transparent; color: var(--ink-2); border: 0; box-shadow: none; min-height: 36px; padding: .45rem 1rem; }
+.section-tabs button:hover:not(:disabled), .billing-tabs button:hover:not(:disabled), .reports-tabs button:hover:not(:disabled) { background: #ffffff99; color: var(--ink); }
+.section-tabs button[aria-pressed=true], .billing-tabs button[aria-pressed=true], .reports-tabs button[aria-pressed=true] { background: #fff; color: var(--brand); box-shadow: var(--shadow-sm); }
 .billing-summary > div { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }
 .billing-summary strong { color: var(--ink); }
 .billing-scroll { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
 .billing-scroll th { background: var(--surface-2) !important; color: var(--muted) !important; font-size: .78rem; }
 .billing-scroll tbody tr:hover, .billing-scroll tbody tr:focus-within { background: #f6faf8; }
-.billing-detail, .billing-gap, .billing-notice, .reports-period, .reports-state { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); }
+.config-notice, .billing-detail, .billing-gap, .billing-notice, .reports-period, .reports-state { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); }
 .billing-status-paid .screen-badge, .billing-status-confirmed .screen-badge { background: var(--success-soft); color: var(--success); border-color: #bfe0cd; }
 .billing-status-open .screen-badge { background: var(--info-soft); color: var(--info); border-color: #cfe0ee; }
 .billing-status-partial .screen-badge, .billing-status-pending .screen-badge { background: var(--warning-soft); color: var(--warning); border-color: #f0dc9c; }
@@ -299,8 +299,8 @@ table > tfoot > tr::before { content: ''; display: table-cell; border-bottom: 1p
 .cell-id { display: block; font-size: .7rem; color: #98a39f; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .01em; overflow-wrap: anywhere; margin-top: .15rem; font-weight: 400; }
 label:has(> input[type=checkbox]), label:has(> input[type=radio]) { display: inline-flex; flex-direction: row; align-items: center; gap: .5rem; flex: 0 0 auto !important; align-self: center; }
 .screen-filters label:has(> input[type=number]) { flex: 0 1 8rem; }
-.billing-panel.billing-form fieldset { border: 0; padding: 0; margin: 0; }
-.billing-panel.billing-form legend { font-size: 1.1rem; padding: 0; margin-bottom: .75rem; }
+.config-panel.config-form fieldset, .billing-panel.billing-form fieldset { border: 0; padding: 0; margin: 0; }
+.config-panel.config-form legend, .billing-panel.billing-form legend { font-size: 1.1rem; padding: 0; margin-bottom: .75rem; }
 main table { box-shadow: 0 0 0 1px var(--border), var(--shadow-sm); border-radius: var(--radius-lg); overflow: hidden; }
 button.ref-link { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .74rem !important; font-weight: 600 !important; letter-spacing: .01em; padding: .2rem .45rem !important; min-height: 28px !important; background: var(--surface-2); border: 1px solid var(--border) !important; color: var(--brand); white-space: normal; word-break: break-all; max-width: 15rem; }
 button.ref-link:hover:not(:disabled) { background: var(--brand-soft) !important; border-color: #bcd8cf !important; }

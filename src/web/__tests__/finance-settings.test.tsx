@@ -1,4 +1,6 @@
 import { act } from 'react';
+import { readFileSync } from 'node:fs';
+import { URL as NodeURL } from 'node:url';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { canOpenPage } from '../access';
@@ -61,4 +63,13 @@ describe('finance settings screen', () => {
     await act(async () => save.click());
     expect(patches()).toBe(0); expect(form.querySelector('[role="alert"]')!.textContent).toBe('القيمة زي الحالية، مفيش حاجة تتغير.');
   });
+});
+
+it('core backup settings imports the canonical configuration component rather than the finance compatibility facade',()=>{
+  const source=readFileSync(new NodeURL('../../modules/core/ui/BackupSettings.tsx',import.meta.url),'utf8');expect(source).toContain("import { ConfigGroup } from './ConfigGroup';");expect(source).not.toContain("../../billing/ui/FinanceSettings");
+});
+
+it('core settings and backup use neutral presentation classes, with no billing stylesheet import',()=>{
+  for(const name of ['ConfigGroup','Settings','BackupSettings','AcademySettings']){const source=readFileSync(new NodeURL('../../modules/core/ui/'+name+'.tsx',import.meta.url),'utf8');expect(source).not.toMatch(/import[^\n]*billing\.css/);expect(source).not.toMatch(/className="[^"]*billing-(?:form|panel|notice|secondary|fields)/);}
+  const css=readFileSync(new NodeURL('../config.css',import.meta.url),'utf8');expect(css).toContain('.config-fields');expect(css).not.toContain('@import');
 });

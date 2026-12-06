@@ -6,6 +6,7 @@ import { URL as NodeURL } from 'node:url';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ListView, type SortState } from '../list/ListView';
 import { DataTable } from '../components';
+import { Table as BillingTable } from '../../modules/billing/ui/parts';
 
 const css = (readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../list/list.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../control-panel.css', import.meta.url), 'utf8')).replace(/\s+/g, ' ');
 const tokens = readFileSync(new NodeURL('../tokens.css', import.meta.url), 'utf8').replace(/\s+/g, ' ');
@@ -126,4 +127,67 @@ it('legacy presentation adapter preserves the single accessible table and its ce
   await act(async()=>root.render(<ListView label="كشف" rows={rows} rowKey={r=>r.id} columns={columns} tableLayout="responsive" tableAdapter={Adapter}/>));
   expect(host.firstElementChild!.isEqualNode(original)).toBe(true);
   expect(host.querySelectorAll('table')).toHaveLength(1);
+});
+
+it('preserves legacy row emphasis and mobile labels distinct from table headings',async()=>{
+  const action=vi.fn(),cols=[{key:'name',label:'الاسم',mobileLabel:'الأسرة',render:(r:Row)=>r.name},{key:'action',label:'',mobileLabel:null,render:(r:Row)=><button type="button" className="link" onClick={()=>action(r.id)}>فتح</button>}];
+  await act(async()=>root.render(<DataTable label="السجلات" mobileCards><thead><tr><th>الاسم</th><th></th></tr></thead><tbody>{rows.map(r=><tr key={r.id} className={r.id==='a'?'convo-late':undefined}><td data-label="الأسرة">{r.name}</td><td>{cols[1]!.render(r)}</td></tr>)}</tbody></DataTable>));
+  const old=host.firstElementChild!.cloneNode(true);
+  await act(async()=>root.render(<ListView label="السجلات" rows={rows} rowKey={r=>r.id} tableLayout="responsive" columns={cols} tableRowClassName={r=>r.id==='a'?'convo-late':undefined}/>));
+  expect(host.firstElementChild!.isEqualNode(old)).toBe(true);
+  await act(async()=>host.querySelector<HTMLButtonElement>('tbody button')!.click());expect(action).toHaveBeenCalledWith('a');expect(action).toHaveBeenCalledTimes(1);
+});
+
+it('retains explicit column-header scope in an accessible plain financial table',async()=>{
+  const cols=[{key:'name',label:'الاسم',headerScope:'col' as const,render:(r:Row)=>r.name},{key:'id',label:'المعرف',headerScope:'col' as const,dir:'ltr' as const,render:(r:Row)=>r.id}];
+  await act(async()=>root.render(<DataTable label="سجلات"><thead><tr>{cols.map(c=><th scope="col" key={c.key}>{c.label}</th>)}</tr></thead><tbody>{rows.map(r=><tr key={r.id}><td>{r.name}</td><td dir="ltr">{r.id}</td></tr>)}</tbody></DataTable>));
+  const original=host.firstElementChild!.cloneNode(true);await act(async()=>root.render(<ListView label="سجلات" rows={rows} rowKey={r=>r.id} columns={cols} tableLayout="plain"/>));expect(host.firstElementChild!.isEqualNode(original)).toBe(true);
+});
+
+it('retains the legacy empty table and explicit plain-table cell labels without changing default empty behavior',async()=>{
+  const cols=[{key:'name',label:'الاسم',headerScope:'col' as const,mobileLabel:'الاسم',render:(r:Row)=>r.name}];
+  await act(async()=>root.render(<DataTable label="سجلات"><thead><tr><th scope="col">الاسم</th></tr></thead><tbody/></DataTable>));
+  const original=host.firstElementChild!.cloneNode(true);
+  await act(async()=>root.render(<ListView<Row> label="سجلات" rows={[]} rowKey={r=>r.id} columns={cols} tableLayout="plain" showEmptyTable/>));expect(host.firstElementChild!.isEqualNode(original)).toBe(true);
+  await act(async()=>root.render(<ListView label="سجلات" rows={rows} rowKey={r=>r.id} columns={cols} tableLayout="plain"/>));expect(host.querySelector('td')?.getAttribute('data-label')).toBe('الاسم');
+  await act(async()=>root.render(<ListView<Row> label="سجلات" rows={[]} rowKey={r=>r.id} columns={cols} tableLayout="plain"/>));expect(host.querySelector('table')).toBeNull();expect(host.textContent).toContain('مفيش بيانات.');
+});
+
+it('retains specialized header and cell classes, explicit empty row class, and row action behavior',async()=>{
+  const action=vi.fn(),cols=[{key:'name',label:'الاسم',cellClassName:'cell-wrap',dir:'ltr' as const,render:(r:Row)=>r.name},{key:'action',label:'إجراءات',headerClassName:'cell-actions',cellClassName:'cell-actions',render:(r:Row)=><button type="button" onClick={()=>action(r.id)}>فتح</button>}];
+  await act(async()=>root.render(<DataTable label="سجلات"><thead><tr><th>الاسم</th><th className="cell-actions">إجراءات</th></tr></thead><tbody>{rows.map(r=><tr key={r.id} className={r.id==='a'?'':'muted'}><td className="cell-wrap" dir="ltr">{r.name}</td><td className="cell-actions">{cols[1]!.render(r)}</td></tr>)}</tbody></DataTable>));
+  const original=host.firstElementChild!.cloneNode(true);
+  await act(async()=>root.render(<ListView label="سجلات" rows={rows} rowKey={r=>r.id} columns={cols} tableLayout="plain" tableRowClassName={r=>r.id==='a'?'':'muted'}/>));expect(host.firstElementChild!.isEqualNode(original)).toBe(true);
+  await act(async()=>host.querySelector<HTMLButtonElement>('tbody button')!.click());expect(action).toHaveBeenCalledExactlyOnceWith('a');
+});
+
+it('compact list exposes a keyboard-focusable scrollport only while measured content overflows, retaining all columns',async()=>{
+  await act(async()=>root.render(<ListView label="السجلات" rows={rows} rowKey={r=>r.id} columns={columns}/>));const box=host.querySelector<HTMLElement>('.list-view')!;let width=300;
+  Object.defineProperty(box,'clientWidth',{configurable:true,get:()=>width});Object.defineProperty(box,'scrollWidth',{configurable:true,get:()=>600});
+  await act(async()=>window.dispatchEvent(new Event('resize')));expect(box.getAttribute('role')).toBe('region');expect(box.tabIndex).toBe(0);expect(host.querySelector('.lv-scroll-hint')?.textContent).toContain('باقي الأعمدة');expect(box.querySelectorAll('thead th')).toHaveLength(2);expect(box.querySelectorAll('tbody td')).toHaveLength(4);
+  width=600;await act(async()=>window.dispatchEvent(new Event('resize')));expect(box.hasAttribute('tabindex')).toBe(false);expect(host.querySelector('.lv-scroll-hint')).toBeNull();
+});
+it('kanban selection uses a dedicated touch target without opening the card',async()=>{
+  const select=vi.fn(),open=vi.fn();await act(async()=>root.render(<ListView label="سجلات" rows={rows} rowKey={r=>r.id} columns={columns} selectable onSelect={select} onOpen={open} view="kanban" kanban={r=>({title:r.name})}/>));const target=host.querySelector<HTMLLabelElement>('.lv-card-select')!;expect(target.querySelector('input[type="checkbox"]')).not.toBeNull();await act(async()=>target.click());expect(select).toHaveBeenCalledExactlyOnceWith(['a']);expect(open).not.toHaveBeenCalled();
+});
+
+it('preserves row header semantics, accessible row names and caller-owned table totals',async()=>{
+  await act(async()=>root.render(<ListView label="كشف" rows={rows} rowKey={r=>r.id} tableRowLabel={r=>r.name} tableLayout="plain" columns={[{key:'name',label:'الأسرة',headerScope:'col',rowHeader:true,render:r=>r.name},{key:'amount',label:'المبلغ',headerScope:'col',render:r=>r.amount}]} footer={<tr><th scope="row">الإجمالي العام</th><td>2000</td></tr>}/>));
+  const table=host.querySelector('table')!;expect(table.querySelectorAll('thead th[scope="col"]')).toHaveLength(2);expect(table.querySelector('tbody tr')?.getAttribute('aria-label')).toBe(rows[0]!.name);expect(table.querySelectorAll('tbody th[scope="row"]')).toHaveLength(2);expect(table.querySelector('tfoot th[scope="row"]')?.textContent).toBe('الإجمالي العام');expect(table.querySelector('tfoot td')?.textContent).toBe('2000');
+});
+
+it('expanded details are separate rows spanning the actual visible columns and never selected or counted as records',async()=>{
+  const open=vi.fn(),select=vi.fn();await act(async()=>root.render(<ListView label="سجلات" rows={rows} rowKey={r=>r.id} columns={columns} selectable numbered onSelect={select} onRowClick={open} rowDetail={r=>r.id==='a'?<button type="button">تفاصيل</button>:null}/>));
+  const trs=host.querySelectorAll('tbody tr');expect(trs).toHaveLength(3);expect(trs[1]!.querySelector('td')?.colSpan).toBe(4);expect(trs[1]!.querySelector('input')).toBeNull();expect([...host.querySelectorAll('tbody .lv-num')].map(x=>x.textContent)).toEqual(['1','2']);await act(async()=>trs[1]!.querySelector('button')!.click());expect(open).not.toHaveBeenCalled();expect(select).not.toHaveBeenCalled();
+});
+
+it('plain and billing table adapters share overflow measurement and never nest focusable regions',async()=>{
+  const content=<><thead><tr><th>الاسم</th></tr></thead><tbody><tr><td>أسرة</td></tr></tbody></>;
+  for(const billing of [false,true]){
+    await act(async()=>root.render(billing?<BillingTable label="سجلات">{content}</BillingTable>:<DataTable label="سجلات">{content}</DataTable>));
+    const box=host.querySelector<HTMLElement>(billing?'.billing-scroll':'.screen-table-scroll')!;let width=300;
+    Object.defineProperty(box,'clientWidth',{configurable:true,get:()=>width});Object.defineProperty(box,'scrollWidth',{configurable:true,get:()=>600});
+    await act(async()=>window.dispatchEvent(new Event('resize')));expect(host.querySelectorAll('[role="region"]')).toHaveLength(1);expect(box.tabIndex).toBe(0);expect(host.querySelector('.lv-scroll-hint')).not.toBeNull();expect(box.querySelectorAll('td')).toHaveLength(1);
+    width=600;await act(async()=>window.dispatchEvent(new Event('resize')));expect(host.querySelector('.lv-scroll-hint')).toBeNull();expect(box.hasAttribute('tabindex')).toBe(billing);
+  }
 });

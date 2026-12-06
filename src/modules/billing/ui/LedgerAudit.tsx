@@ -7,6 +7,7 @@ import { SOURCE_LABELS } from './FinanceSettings';
 import { TYPES } from './LedgerAccounts';
 import { useResource } from '../../../web/useResource';
 import { Pager, Result, Table } from './parts';
+import { ListView } from '../../../web/list/ListView';
 import { canReadLedgerScreen } from './ledger-reports-client';
 import { periodMonthText } from '../../../web/format';
 import { moneyText } from './money';
@@ -159,10 +160,11 @@ export function LedgerAudit({ me }: { me: Me }) {
     <div className="screen-heading"><div><h2>سجل المراجعة</h2><p className="billing-intro">مين غيّر إيه وإمتى: تشغيل وإيقاف مصادر الدفتر، وقفل وفتح الشهر بالسبب، وتعديل الحسابات. للقراءة بس: المالك والمحاسب.</p></div></div>
     <section className="billing-panel" aria-label="السجل">
       <Result resource={resource} reload={reload}>{(r) => <>
-        {r.events.length === 0 ? <p className="billing-notice" role="status">مفيش تغييرات مسجلة.</p> : <Table label="سجل التغييرات">
-          <thead><tr><th scope="col">الوقت (القاهرة)</th><th scope="col">مين</th><th scope="col">إيه اللي حصل</th></tr></thead>
-          <tbody>{r.events.map((e) => <tr key={e.id}><td>{when(e.at)}</td><td>{actorDisplayName(e)}</td><td>{describeEvent(e)}</td></tr>)}</tbody>
-        </Table>}
+        {r.events.length === 0 ? <p className="billing-notice" role="status">مفيش تغييرات مسجلة.</p> : <ListView label="سجل التغييرات" rows={r.events} rowKey={e=>e.id} tableLayout="plain" tableAdapter={Table} columns={[
+          {key:'at',label:'الوقت (القاهرة)',headerScope:'col',render:e=><>{when(e.at)}</>},
+          {key:'actor',label:'مين',headerScope:'col',render:e=><>{actorDisplayName(e)}</>},
+          {key:'event',label:'إيه اللي حصل',headerScope:'col',render:e=><>{describeEvent(e)}</>}
+        ]}/>}
         <Pager count={cursors.length} next={r.next_cursor} onBack={() => setCursors(cursors.slice(0, -1))} onNext={(c) => setCursors([...cursors, c])}/>
       </>}</Result>
     </section>

@@ -6,6 +6,7 @@ import { controlPanelLabels as text } from './labels';
 import { mountControlPanel, type OdooSlots } from './odoo-control-panel/mount';
 import { PanelPageRange, PanelSearchField, panelViewChoices, PanelGroupingSelect, panelExportProps, panelPagerButtonProps } from './control-panel/PanelParts';
 import type { PanelConfig } from './control-panel/types';
+import { CursorPager } from './control-panel/CursorPager';
 
 export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
   cfg: PanelConfig; breadcrumbs: ReactNode; innerRef?: Ref<HTMLElement>;
@@ -67,7 +68,12 @@ export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
   // قرار الأب 5 ديسمبر: «تصدير CSV» أول زرار في الشريط (أقصى اليمين في RTL) فيبان عند الراحة من غير أي لاصق،
   // وباقي الأزرار بترتيبها. وأثر التمرير بقى عنصر حقيقي في الـDOM (مش mask) بيظهر بس لما يبقى فيه محتوى مخفي.
   const actions = <>{breadcrumbs}<div className="wahy-odoo-actions-wrap">
-    <div className="wahy-odoo-actions" ref={attachActions}>
+    <div className="wahy-odoo-actions" ref={attachActions} onFocusCapture={event => {
+      const target=event.target, region=event.currentTarget;
+      if (target===region || !(target instanceof HTMLElement) || region.scrollWidth<=region.clientWidth+1) return;
+      const a=region.getBoundingClientRect(), b=target.getBoundingClientRect(), left=b.left<a.left?b.left-a.left:b.right>a.right?b.right-a.right:0;
+      if (left) region.scrollBy({left,behavior:'instant'});
+    }} role={actionsScroll?'region':undefined} aria-label={actionsScroll?'إجراءات قابلة للتمرير أفقيًا':undefined} tabIndex={actionsScroll?0:undefined}>
       {cfg.export && <button type="button" className="secondary" {...panelExportProps(cfg.export, exportId)}>
         {cfg.export.label ?? text.exportVisible}
       </button>}
@@ -91,7 +97,7 @@ export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
     </details>}
   </>;
   const hasSearch = !!cfg.search || !!cfg.facets?.length || !!cfg.filters || !!cfg.grouping;
-  const pager = cfg.pager && <ControlPanelPager pager={cfg.pager} />;
+  const pager = cfg.pager ? <ControlPanelPager pager={cfg.pager} /> : cfg.cursorPager ? <CursorPager {...cfg.cursorPager} className="cp-cursor-pager" reasonPrefix="cp-cursor"/> : null;
 
   return <section className="wahy-odoo-panel" aria-label={text.region} ref={innerRef}>
     <div ref={host} />

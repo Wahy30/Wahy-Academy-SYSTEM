@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { api, errorText } from '../../../web/api';
+import { useConfirm } from '../../../web/dialog';
 import './assistantChat.css';
 
 interface Msg { id: string; question: string; answer: string | null; status: 'pending' | 'ready' | 'failed'; created_at: string; updated_at?: string }
@@ -41,6 +42,7 @@ const TrashIcon = () => <svg viewBox="0 0 24 24" width="18" height="18" aria-hid
 const CloseIcon = () => <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M18.3 5.7L12 12l6.3 6.3-1.4 1.4L10.6 13.4 4.3 19.7 2.9 18.3 9.2 12 2.9 5.7 4.3 4.3l6.3 6.3 6.3-6.3z" /></svg>;
 
 export function AssistantChat({ page }: { page: string }) {
+  const { ask: confirmAsk, node: confirmNode } = useConfirm();
   const [open, setOpen] = useState(false), [items, setItems] = useState<Msg[]>([]), [text, setText] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
   const panelId = useId(), trigger = useRef<HTMLButtonElement>(null), wasOpen = useRef(false);
   const list = useRef<HTMLDivElement>(null), input = useRef<HTMLTextAreaElement>(null), polls = useRef(0);
@@ -69,11 +71,11 @@ export function AssistantChat({ page }: { page: string }) {
   }
   const send = (e: FormEvent) => { e.preventDefault(); void ask(text); };
   async function clear() {
-    if (!window.confirm('حذف المحادثة مع المساعد؟')) return;
+    if (!(await confirmAsk({ title: 'حذف المحادثة مع المساعد؟', confirmLabel: 'حذف المحادثة' }))) return;
     try { await api('POST', '/assistant/chat/clear', {}); setItems([]); } catch (err) { setError(errorText(err)); }
   }
   let lastDay = '';
-  return <div className={open ? 'assistant-chat is-open' : 'assistant-chat'} dir="rtl">
+  return <div className={open ? 'assistant-chat is-open' : 'assistant-chat'} dir="rtl">{confirmNode}
     {open && createPortal(<section id={panelId} className="assistant-panel" dir="rtl" role="dialog" aria-label="مساعد وحي">
       <header className="assistant-head">
         <span className="assistant-avatar"><Sparkle /></span>

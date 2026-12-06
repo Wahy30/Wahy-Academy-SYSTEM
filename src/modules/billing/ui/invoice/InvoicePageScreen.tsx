@@ -1,19 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { api, errorText, type Me } from '../../../../web/api';
 import { formatDate, formatInstant } from '../../../../web/format';
 import { ltrIsolate } from '../../../../web/components';
+import { TableScroll } from '../../../../web/list/TableScroll';
 import { Money, RecordPaymentNote, UnavailableInline, noInvoiceReference, settlementLabels, PARTIAL_WITH_CREDIT_LABEL, CREDIT_CHIP_LABEL } from '../parts';
 import { returnToDraft, validId, draftIssueFailure, canRecord } from '../client';
 import { CONFIRM_CONFLICTS } from './client';
+import { InvoicePrintPages } from './InvoicePrintPages';
+import type { InvoiceImageLayout } from './invoice-image';
 import { parseMinor } from '../money';
 import { PACKAGE_LABELS } from '../../../subscriptions/keys';
 import { periodShiftedText } from '../../../../shared/arabic';
 import { actorDisplayName, describeEvent } from '../LedgerAudit';
 import { OpenInvoice } from './OpenInvoice';
-import { Chatter, type ChatterExtra } from '../../../chatter/ui/Chatter';
+import { Chatter,canReadChatter,type ChatterExtra } from '../../../chatter/ui/Chatter';
 import { recordPanel, useToolbar } from '../../../../web/shell/ControlPanel';
 import { InvoiceStatusBar, type InvoiceState } from './InvoiceStatusBar';
 import { FormViewLayout, FormSheet, FormGrid, FormField } from '../../../../web/form';
+import { useDocumentPrint } from '../../../../web/documents/print';
 import { Notebook } from '../../../../web/form/notebook/Notebook';
 
 /**
@@ -49,31 +54,14 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   const [data, setData] = useState<PageData | null>(null), [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false), [flash, setFlash] = useState<string | null>(null), [reload, setReload] = useState(0);
   const saved = useRef(false);
   const [tab, setTab] = useState<'payments' | 'credit_notes' | 'ledger'>('payments'), [preview, setPreview] = useState(false), [returnOpen, setReturnOpen] = useState(false), [reason, setReason] = useState('');
-  const [printUrl, setPrintUrl] = useState<string | null>(null), [printing, setPrinting] = useState(false), [printNote, setPrintNote] = useState<string | null>(null), [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteOpen,setDeleteOpen]=useState(false);
   const [creditOpen, setCreditOpen] = useState(false), [creditLot, setCreditLot] = useState(''), [creditAmount, setCreditAmount] = useState('');
   const [cnOpen, setCnOpen] = useState(false), [cnAmount, setCnAmount] = useState(''), [cnReason, setCnReason] = useState(''), [cnData, setCnData] = useState<{ creditable: number; reasons: string[] | null } | null>(null);
   const [ledger, setLedger] = useState<LedgerView | null>(null), [ledgerError, setLedgerError] = useState(false);
   // طباعة PDF (بند 6): بنرسم نفس صورة الفاتورة المعتمدة، بنعرضها في منطقة طباعة مخفية، وبنفتح حوار الطباعة —
   // منه «حفظ كـ PDF» أو الطابعة. مفيش مستند تاني بيتولّد، فالمطبوع هو نفس اللي العميل بيشوفه.
-  async function printNow() {
-    if (printing) return;
-    setPrinting(true); setPrintNote(null);
-    try {
-      const { renderInvoiceBlob } = await import('./invoice-render');
-      const blob = await renderInvoiceBlob(me, id, 'ar');
-      if (!blob) { setPrintNote('المسودة مالهاش نسخة للطباعة قبل الإصدار.'); return; }
-      setPrintUrl(URL.createObjectURL(blob));
-    } catch { setPrintNote('تعذر تجهيز نسخة الطباعة، حاول تاني.'); }
-    finally { setPrinting(false); }
-  }
-  useEffect(() => {
-    if (!printUrl) return;
-    const url = printUrl;
-    const after = () => { URL.revokeObjectURL(url); setPrintUrl(null); };
-    const timer = setTimeout(() => { try { window.print(); } catch { setPrintNote('المتصفح مش بيسمح بالطباعة من هنا.'); after(); } }, 80);
-    window.addEventListener('afterprint', after);
-    return () => { clearTimeout(timer); window.removeEventListener('afterprint', after); };
-  }, [printUrl]);
+  const printLayout=useRef<InvoiceImageLayout>({height:0,breaks:[]});
+  const {url:printUrl,printing,note:printNote,print:printNow}=useDocumentPrint(async()=>{const {renderInvoiceBlob}=await import('./invoice-render');const layout:InvoiceImageLayout={height:0,breaks:[]};const blob=await renderInvoiceBlob(me,id,'ar',layout);printLayout.current=layout;return blob;},{unavailable:'المسودة مالهاش نسخة للطباعة قبل الإصدار.',failed:'تعذر تجهيز نسخة الطباعة، حاول تاني.',blocked:'المتصفح مش بيسمح بالطباعة من هنا.'});
   useEffect(() => { const ac = new AbortController(); setData(null); setError(null); (async () => {
     if (!validId(id)) { setError('فتح الصفحة دي مش متاح لحسابك. لو محتاج تستخدمها، راجع المالك.'); return; }
     try { const r = await api<PageData>('GET', '/billing/invoices/' + id + '/page', undefined, ac.signal); if (!ac.signal.aborted) setData(r); }
@@ -150,9 +138,9 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
         {!isDraft && btn('return_to_draft', 'إرجاع لمسودة', () => setReturnOpen(true))}
         {!isDraft && btn('review', 'تمت المراجعة', () => void act(() => api('POST', '/billing/invoices/' + id + '/review', {}), 'اتسجلت المراجعة.'))}
         {!isDraft && btn('preview', 'معاينة الصورة', () => setPreview(true))}
-        {!isDraft && <button type="button" className="invoice-secondary" disabled={printing} onClick={() => void printNow()}>{printing ? 'بيتجهز للطباعة…' : 'طباعة PDF'}</button>}
+        {!isDraft && <button type="button" className="invoice-secondary" disabled={printing||!!printUrl} onClick={() => void printNow()}>{printing ? 'بيتجهز للطباعة…' : 'طباعة PDF'}</button>}
         <button type="button" className="link" onClick={onClose}>إغلاق</button>
-      </InvoiceStatusBar>} aside={data && doc && <aside><Chatter me={me} entityType={isDraft ? 'invoice_draft' : 'invoice'} entityId={chatterId} extra={chatterExtra} /></aside>}><FormSheet>
+      </InvoiceStatusBar>} aside={data && doc && canReadChatter(me,isDraft?'invoice_draft':'invoice') && <aside><Chatter me={me} entityType={isDraft ? 'invoice_draft' : 'invoice'} entityId={chatterId} extra={chatterExtra} /></aside>}><FormSheet>
     {/* قاعدة 5 ديسمبر: الفعل اللي الحساب مايقدرش يعمله يختفي مع سطر بيقول مين المسؤول (QA: المحاسب شاف زر تسجيل دفعة وضغطه فرجع 403). */}
     {!isDraft && data && !canRecord(me) && <RecordPaymentNote where="على الفاتورة دي"/>}
     {/* QA 5 ديسمبر: بعد «تأكيد وإصدار» الصفحة بتاخد ثواني لحد ما التحميل يخلص — هيكل تحميل بدل نص «جارٍ تحميل» أو «مش متاح». */}
@@ -178,8 +166,8 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
       ]} />
       {isDraft && <p className="hint">دي مسودة ولسه ما اتصدرتش.</p>}
       {!isDraft && data?.invoice?.status === 'void' && <p className="billing-notice">الفاتورة ملغاة.</p>}
-      <div className="table-scroll invoice-lines-wrap"><table className="invoice-lines"><caption>البنود</caption><thead><tr><th>الطالب</th><th>الباقة</th><th>المبلغ</th><th>الخصم</th><th>الصافي</th></tr></thead>
-        <tbody>{lines.length === 0 ? <tr><td colSpan={5}>مفيش بنود معروضة.</td></tr> : lines.map(l => <tr key={l.subscription_id}><td data-label="الطالب">{l.child_name ?? 'مش متاح'}</td><td data-label="الباقة">{l.package_key ? PACKAGE_LABELS[l.package_key as keyof typeof PACKAGE_LABELS] ?? 'مش متاح' : 'مش متاح'}</td><td data-label="المبلغ"><Money amount={l.amount} currency={currency} /></td><td data-label="الخصم">{l.discount_amount>0?<Money amount={l.discount_amount} currency={currency} />:'مفيش خصم'}</td><td data-label="الصافي"><Money amount={l.amount - l.discount_amount} currency={currency} /></td></tr>)}</tbody></table></div>
+      <TableScroll label="بنود الفاتورة" className="table-scroll invoice-lines-wrap"><table className="invoice-lines"><caption>البنود</caption><thead><tr><th>الطالب</th><th>الباقة</th><th>المبلغ</th><th>الخصم</th><th>الصافي</th></tr></thead>
+        <tbody>{lines.length === 0 ? <tr><td colSpan={5}>مفيش بنود معروضة.</td></tr> : lines.map(l => <tr key={l.subscription_id}><td data-label="الطالب">{l.child_name ?? 'مش متاح'}</td><td data-label="الباقة">{l.package_key ? PACKAGE_LABELS[l.package_key as keyof typeof PACKAGE_LABELS] ?? 'مش متاح' : 'مش متاح'}</td><td data-label="المبلغ"><Money amount={l.amount} currency={currency} /></td><td data-label="الخصم">{l.discount_amount>0?<Money amount={l.discount_amount} currency={currency} />:'مفيش خصم'}</td><td data-label="الصافي"><Money amount={l.amount - l.discount_amount} currency={currency} /></td></tr>)}</tbody></table></TableScroll>
       <dl className="invoice-totals">
         <div><dt>الإجمالي قبل الخصم</dt><dd>{note(doc.subtotal, currency)}</dd></div>
         {doc.discount_total>0&&<div><dt>الخصم</dt><dd>{note(doc.discount_total, currency)}</dd></div>}
@@ -216,9 +204,9 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
         {blocked('apply_credit') && <p className="hint">{blocked('apply_credit')}</p>}
       </section>}
       <Notebook<'payments' | 'credit_notes' | 'ledger'> label="تفاصيل الفاتورة" activeKey={tab} onChange={setTab} tabs={[
-        { key: 'payments', label: 'الدفعات', content: (!data.payments ? <p>{doc.status === 'draft' ? 'مفيش دفعات على المسودة.' : 'الدفعات مش متاحة لحسابك.'}</p> : data.payments.length === 0 ? <p>مفيش دفعات على الفاتورة.</p> : <div className="table-scroll"><table className="billing-table"><thead><tr><th>الرقم</th><th>التاريخ</th><th>إجمالي الدفعة</th><th>الحالة</th></tr></thead><tbody>{data.payments.map(p => <tr key={p.id}><td>{p.reference ? <bdi dir="ltr">{p.reference}</bdi> : <UnavailableInline />}</td><td>{formatInstant(p.paid_at, undefined, 'مش متاح')}</td><td><Money amount={p.amount} currency={p.currency} /></td><td>{p.reversed ? 'معكوسة' : 'غير معكوسة'}</td></tr>)}</tbody></table></div>) },
-        { key: 'credit_notes', label: 'الإشعارات الدائنة', content: (!data.credit_notes ? <p>الإشعارات مش متاحة لحسابك.</p> : data.credit_notes.length === 0 ? <p>مفيش إشعارات دائنة.</p> : <div className="table-scroll"><table className="billing-table"><thead><tr><th>الرقم</th><th>المبلغ</th><th>الحالة</th><th>اتخصم من المستحق</th><th>اتضاف لرصيد الأسرة</th></tr></thead><tbody>{data.credit_notes.map(n => <tr key={n.id}><td>{n.reference ? <bdi dir="ltr">{n.reference}</bdi> : <UnavailableInline />}</td><td><Money amount={n.amount} currency={n.currency} /></td><td>{n.status === 'confirmed' ? 'مؤكد' : n.status === 'cancelled' || n.status === 'void' ? 'ملغاة' : <>مسودة {n.created_by !== `user:${me.user.id}` && <button type="button" className="link" disabled={busy} onClick={() => void act(() => api('POST', '/billing/credit-notes/' + n.id + '/confirm', {}), 'الإشعار اتأكد.')}>تأكيد الإشعار</button>} <button type="button" className="link" disabled={busy} onClick={() => void act(() => api('POST', '/billing/credit-notes/' + n.id + '/cancel', {}), 'مسودة الإشعار اتلغت.')}>إلغاء المسودة</button></>}</td><td><Money amount={n.debt_reduction} currency={n.currency} /></td><td><Money amount={n.credit_amount} currency={n.currency} /></td></tr>)}</tbody></table></div>) },
-        ...(actions.ledger?.visible ? [{ key: 'ledger' as const, label: 'القيود', content: (actions.ledger?.visible ? (ledgerError ? <p>القيود ما اتحمّلتش. حدّث الصفحة.</p> : !ledger ? <p>جارٍ تحميل القيود…</p> : ledger.entries.length === 0 ? <p>مفيش قيود معروضة.</p> : <div className="table-scroll"><table className="billing-table"><thead><tr><th>التاريخ</th><th>النوع</th><th>المبلغ</th><th>الحسابات</th></tr></thead><tbody>{ledger.entries.map(e => <tr key={e.id}><td>{formatDate(e.posting_date, 'مش متاح')}</td><td>{e.source_type === 'invoice' ? 'فاتورة' : e.source_type === 'payment' ? 'دفعة' : e.source_type === 'credit_note' ? 'إشعار دائن' : e.source_type === 'journal_reversal' ? 'قيد عكسي (إرجاع لمسودة)' : e.source_type === 'refund' ? 'مرتجع (خروج كاش)' : 'قيد'}</td><td><Money amount={e.amount} currency={e.currency} /></td><td>{e.lines.map(l => `${(l.account_number ? l.account_number + ' ' : '') + (l.account_label ?? l.account_code ?? 'مش متاح')} ${(l.debit / 100).toFixed(2)}/${(l.credit / 100).toFixed(2)}`).join(' · ') || 'مش متاح'}</td></tr>)}</tbody></table></div>) : null) }] : []),
+        { key: 'payments', label: 'الدفعات', content: (!data.payments ? <p>{doc.status === 'draft' ? 'مفيش دفعات على المسودة.' : 'الدفعات مش متاحة لحسابك.'}</p> : data.payments.length === 0 ? <p>مفيش دفعات على الفاتورة.</p> : <TableScroll label="الدفعات" className="table-scroll"><table className="billing-table"><thead><tr><th>الرقم</th><th>التاريخ</th><th>إجمالي الدفعة</th><th>الحالة</th></tr></thead><tbody>{data.payments.map(p => <tr key={p.id}><td>{p.reference ? <bdi dir="ltr">{p.reference}</bdi> : <UnavailableInline />}</td><td>{formatInstant(p.paid_at, undefined, 'مش متاح')}</td><td><Money amount={p.amount} currency={p.currency} /></td><td>{p.reversed ? 'معكوسة' : 'غير معكوسة'}</td></tr>)}</tbody></table></TableScroll>) },
+        { key: 'credit_notes', label: 'الإشعارات الدائنة', content: (!data.credit_notes ? <p>الإشعارات مش متاحة لحسابك.</p> : data.credit_notes.length === 0 ? <p>مفيش إشعارات دائنة.</p> : <TableScroll label="الإشعارات الدائنة" className="table-scroll"><table className="billing-table"><thead><tr><th>الرقم</th><th>المبلغ</th><th>الحالة</th><th>اتخصم من المستحق</th><th>اتضاف لرصيد الأسرة</th></tr></thead><tbody>{data.credit_notes.map(n => <tr key={n.id}><td>{n.reference ? <bdi dir="ltr">{n.reference}</bdi> : <UnavailableInline />}</td><td><Money amount={n.amount} currency={n.currency} /></td><td>{n.status === 'confirmed' ? 'مؤكد' : n.status === 'cancelled' || n.status === 'void' ? 'ملغاة' : <>مسودة {n.created_by !== `user:${me.user.id}` && <button type="button" className="link" disabled={busy} onClick={() => void act(() => api('POST', '/billing/credit-notes/' + n.id + '/confirm', {}), 'الإشعار اتأكد.')}>تأكيد الإشعار</button>} <button type="button" className="link" disabled={busy} onClick={() => void act(() => api('POST', '/billing/credit-notes/' + n.id + '/cancel', {}), 'مسودة الإشعار اتلغت.')}>إلغاء المسودة</button></>}</td><td><Money amount={n.debt_reduction} currency={n.currency} /></td><td><Money amount={n.credit_amount} currency={n.currency} /></td></tr>)}</tbody></table></TableScroll>) },
+        ...(actions.ledger?.visible ? [{ key: 'ledger' as const, label: 'القيود', content: (actions.ledger?.visible ? (ledgerError ? <p>القيود ما اتحمّلتش. حدّث الصفحة.</p> : !ledger ? <p>جارٍ تحميل القيود…</p> : ledger.entries.length === 0 ? <p>مفيش قيود معروضة.</p> : <TableScroll label="القيود" className="table-scroll"><table className="billing-table"><thead><tr><th>التاريخ</th><th>النوع</th><th>المبلغ</th><th>الحسابات</th></tr></thead><tbody>{ledger.entries.map(e => <tr key={e.id}><td>{formatDate(e.posting_date, 'مش متاح')}</td><td>{e.source_type === 'invoice' ? 'فاتورة' : e.source_type === 'payment' ? 'دفعة' : e.source_type === 'credit_note' ? 'إشعار دائن' : e.source_type === 'journal_reversal' ? 'قيد عكسي (إرجاع لمسودة)' : e.source_type === 'refund' ? 'مرتجع (خروج كاش)' : 'قيد'}</td><td><Money amount={e.amount} currency={e.currency} /></td><td>{e.lines.map(l => `${(l.account_number ? l.account_number + ' ' : '') + (l.account_label ?? l.account_code ?? 'مش متاح')} ${(l.debit / 100).toFixed(2)}/${(l.credit / 100).toFixed(2)}`).join(' · ') || 'مش متاح'}</td></tr>)}</tbody></table></TableScroll>) : null) }] : []),
       ]} />
       {creditOpen && <form noValidate className="screen-actions" role="group" aria-label="استخدام رصيد الأسرة" onSubmit={e => { e.preventDefault(); const amt = parseMinor(creditAmount); const lot = (data.balances?.lots ?? []).find(l => l.id === creditLot); const max = Math.min(data.balances?.max_apply ?? 0, lot?.available ?? lot?.balance ?? 0); if (amt === null || amt <= 0 || amt > max) { setFlash('المبلغ لازم يكون أكبر من صفر وفي حدود المتاح.'); return; } void act(() => api('POST', '/billing/credit-applications', { origin_id: creditLot, invoice_id: id, amount: amt, currency, idempotency_key: crypto.randomUUID() }), 'الرصيد اتطبق على الفاتورة.').then(() => { setCreditOpen(false); setCreditAmount(''); }); }}>
         <label>المصدر<select value={creditLot} onChange={e => setCreditLot(e.target.value)}>{(data.balances?.lots ?? []).map(l => <option key={l.id} value={l.id}>{l.reference ?? 'رصيد الأسرة'}، متاح {((l.available ?? 0) / 100).toFixed(2)} {currency}</option>)}</select></label>
@@ -246,6 +234,6 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
       {preview && <OpenInvoice me={me} id={id} onClose={() => setPreview(false)} onEditDraft={onEditDraft} />}
     </div>}
     </FormSheet></FormViewLayout>
-      {printUrl && <div className="invoice-print-area"><img src={printUrl} alt="" /></div>}
+      {printUrl && createPortal(<InvoicePrintPages url={printUrl} layout={printLayout.current} />, document.body)}
   </section>;
 }

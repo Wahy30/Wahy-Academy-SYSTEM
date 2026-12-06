@@ -98,10 +98,13 @@ it('الشاتر يمين عند عرض حاوية 1534 وتحت الفورم ق
 it('صفحة الفاتورة ومحرر المسودة الاتنين بيركّبوا عمود الشاتر المركزي', () => {
   const page = readFileSync(new NodeURL('../../modules/billing/ui/invoice/InvoicePageScreen.tsx', import.meta.url), 'utf8');
   const editor = readFileSync(new NodeURL('../../modules/billing/ui/invoice/IssueInvoice.tsx', import.meta.url), 'utf8');
-  expect(page).toMatch(/<FormViewLayout[\s\S]*?aside=\{data && doc && <aside><Chatter/);
+  expect(page).toMatch(/<FormViewLayout[\s\S]*?aside=\{data && doc && canReadChatter\(me,[^)]*\) && <aside><Chatter/);
   expect(page).toMatch(/entityType=\{isDraft \? 'invoice_draft' : 'invoice'\}/);
-  expect(editor).toMatch(/<FormViewLayout[\s\S]*?aside=\{<aside>\{chatterDraftId/);
+  expect(editor).toMatch(/<FormViewLayout[\s\S]*?aside=\{chatterDraftId&&canReadChatter\(me,'invoice_draft'\)/);
   expect(editor).toMatch(/entityType="invoice_draft"/);
+  const family = readFileSync(new NodeURL('../../modules/families/ui/FamilyDetail.tsx', import.meta.url), 'utf8');
+  expect(family).toMatch(/<FormViewLayout aside=\{resource\.status==='ready'&&canReadChatter\(me,'family'\)&&<ChatterAside/);
+  expect(family).toContain('<FormSheet>');expect(family).not.toContain('className="record-layout"');
   const layout = readFileSync(new NodeURL('../form/FormViewLayout.tsx', import.meta.url), 'utf8');
   expect(layout.indexOf('wahy-form-main')).toBeLessThan(layout.indexOf('wahy-form-aside'));
 });
@@ -257,4 +260,11 @@ it('failed older-page request keeps current messages and permits retry; a refres
   await show(1); expect(signal?.aborted).toBe(true);
   await act(async()=>finish!(timelineResponse(timelineRow('late','صفحة قديمة متأخرة'))));
   expect(host.textContent).toContain('السجل الجديد'); expect(host.textContent).not.toContain('صفحة قديمة متأخرة'); expect(host.querySelector('[role="alert"]')).toBeNull();
+});
+
+it('read-only and revoked record grants hide editing and remove timeline without another request',async()=>{
+  const actor=me(),readOnly={...actor,permissions:['chatter.read','billing.read']};
+  await render(<Chatter me={actor} entityType="invoice" entityId="fixture"/>);await type('fixture draft');
+  await render(<Chatter me={readOnly} entityType="invoice" entityId="fixture"/>);expect(host.textContent).toContain('تعليق قديم على الفاتورة');expect(host.querySelector('.chatter-composer,.chatter-delete')).toBeNull();
+  const n=calls.length;await render(<Chatter me={{...readOnly,permissions:['chatter.read']}} entityType="invoice" entityId="fixture"/>);expect(host.querySelector('.chatter')).toBeNull();expect(calls).toHaveLength(n);expect(calls.every(c=>c.method==='GET')).toBe(true);
 });

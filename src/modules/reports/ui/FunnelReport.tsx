@@ -1,3 +1,4 @@
+import { ListView } from '../../../web/list/ListView';
 import { useState } from 'react';
 import type { Me } from '../../../web/api';
 import { can } from '../../../web/access';
@@ -44,8 +45,11 @@ export function StageFamiliesPanel({ me, from, to, stage, stageName, onClose }: 
     <ReportResult resource={res.resource} reload={res.reload}>{d => <>
       <p className="reports-note">نفس رقم المرحلة من نفس الاستعلام: {numberText(d.count)} أسرة.{d.returned < d.count ? ' بنعرض أول ' + numberText(d.returned) + ' بس، والباقي بنفس الترتيب.' : ''}</p>
       {d.families.length === 0 ? <p role="status" className="reports-notice">مفيش أسر في المرحلة دي خلال الفترة.</p> :
-        <div className="reports-table-scroll"><table aria-label="أسر المرحلة"><thead><tr><th>الأسرة</th><th>المرحلة الحالية</th><th>مصدر الدخول</th></tr></thead>
-          <tbody>{d.families.map(f => <tr key={f.id}><td>{f.name ? <bdi dir="auto">{f.name}</bdi> : <>أسرة بدون اسم <span className="reports-note" dir="ltr">{f.id.slice(-4)}</span></>}</td><td>{stageName(f.current_stage)}</td><td>{SOURCE_LABELS[f.entry_source]}</td></tr>)}</tbody></table></div>}
+        <ListView label="أسر المرحلة" rows={d.families} rowKey={family=>family.id} tableLayout="responsive" columns={[
+          { key: 'family', label: 'الأسرة', render: family => family.name ? <bdi dir="auto">{family.name}</bdi> : <>أسرة بدون اسم <span className="reports-note" dir="ltr">{family.id.slice(-4)}</span></> },
+          { key: 'stage', label: 'المرحلة الحالية', render: family => stageName(family.current_stage) },
+          { key: 'source', label: 'مصدر الدخول', render: family => SOURCE_LABELS[family.entry_source] },
+        ]}/>}
     </>}</ReportResult>
   </section>;
 }

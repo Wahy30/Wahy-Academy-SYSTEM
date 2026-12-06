@@ -8,7 +8,7 @@ export const GMAIL_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 
 export class GmailError extends Error {
-  constructor(readonly code: string, readonly retryable: boolean) { super(code); }
+  constructor(readonly code: string, readonly retryable: boolean, readonly deliveryUncertain = false) { super(code); }
 }
 export type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
 export interface GmailCredential { clientId: string; clientSecret: string; refreshToken: string }
@@ -83,7 +83,13 @@ export function gmailClient(cred: GmailCredential, fetcher: Fetcher = (u, i) => 
   return {
     async send(m) {
       const raw = b64(new TextEncoder().encode(buildMime(m))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-      const r = await call(fetcher, SEND_URL, { method: 'POST', headers: { Authorization: 'Bearer ' + (await accessToken()), 'Content-Type': 'application/json' }, body: JSON.stringify({ raw }) });
+      const access = await accessToken();
+      let r: Record<string, unknown>;
+      try { r = await call(fetcher, SEND_URL, { method: 'POST', headers: { Authorization: 'Bearer ' + access, 'Content-Type': 'application/json' }, body: JSON.stringify({ raw }) }); }
+      catch (e) {
+        if (e instanceof GmailError && e.retryable && e.code !== 'rate_limited') throw new GmailError(e.code, e.retryable, true);
+        throw e;
+      }
       return { id: typeof r.id === 'string' && /^[A-Za-z0-9]{1,64}$/.test(r.id) ? r.id : null };
     },
   };

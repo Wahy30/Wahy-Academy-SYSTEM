@@ -5,6 +5,7 @@ import './billing.css';
 import { useState } from 'react';
 import { errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
+import { ListView } from '../../../web/list/ListView';
 import { EmptyState } from '../../../web/components';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { cairoToday } from '../../../shared/time';
@@ -72,8 +73,10 @@ function Panel({ me, id, onClose }: { me: Me; id: string; onClose: () => void })
         <div><dt>المصروف</dt><dd><Money amount={d.paid_amount} currency={d.currency} /></dd></div>
         <div><dt>المتبقي</dt><dd><Money amount={d.outstanding} currency={d.currency} /></dd></div>
       </dl>
-      {d.payments.length > 0 && <Table label="دفعات الاستحقاق"><thead><tr><th scope="col">التاريخ</th><th scope="col">المبلغ</th></tr></thead>
-        <tbody>{d.payments.map((p) => <tr key={p.payment_id}><td>{iso(p.payment_date)}</td><td><Money amount={p.amount} currency={p.currency} /></td></tr>)}</tbody></Table>}
+      {d.payments.length > 0 && <ListView label="دفعات الاستحقاق" rows={d.payments} rowKey={p=>p.payment_id} tableLayout="plain" tableAdapter={Table} columns={[
+        {key:'date',label:'التاريخ',headerScope:'col',render:p=><>{iso(p.payment_date)}</>},
+        {key:'amount',label:'المبلغ',headerScope:'col',render:p=><><Money amount={p.amount} currency={p.currency} /></>}
+      ]}/>}
       <Actions me={me} d={d} onDone={res.reload} />
     </>}</Result>
     <div className="screen-actions"><button type="button" className="billing-secondary" onClick={onClose}>رجوع للقايمة</button></div>
@@ -87,14 +90,13 @@ export function StaffPayroll({ me }: { me: Me }) {
   return <section className="billing-screen">
     <div className="screen-heading"><div><h2>مرتبات العاملين</h2><p className="billing-intro">استحقاق كل عامل بالفترة وحالته والمصروف والمتبقي. الاعتماد والعكس للمالك، وتسجيل الصرف للمالك والأدمن.</p></div></div>
     {!actions && <p className="hint" role="note">{READ_ONLY}</p>}
-    {open ? <Panel me={me} id={open} onClose={() => setOpen(null)} /> : <Result resource={list.resource} reload={list.reload}>{(p) => p.rows.length === 0 ? <EmptyState message="مفيش استحقاقات مرتبات عاملين مسجّلة." /> : <Table label="مرتبات العاملين">
-      <thead><tr><th scope="col">العامل</th><th scope="col">القسم</th><th scope="col">الفترة</th><th scope="col">المبلغ</th><th scope="col">الحالة</th><th scope="col">إجراءات</th></tr></thead>
-      <tbody>{p.rows.map((r) => <tr key={r.payroll_id}>
-        <td>{r.member_label ?? r.staff_member_id}</td><td>{r.department_label ?? r.department_code}</td>
-        <td>{iso(r.period_start)} ← {iso(r.period_end)}</td>
-        <td><Money amount={r.amount} currency={r.currency} /></td>
-        <td>{statusLabel[r.status]}</td>
-        <td><button type="button" className="billing-secondary" onClick={() => setOpen(r.payroll_id)} aria-label={'فتح تفاصيل استحقاق ' + (r.member_label ?? r.staff_member_id)}>التفاصيل</button></td>
-      </tr>)}</tbody></Table>}</Result>}
+    {open ? <Panel me={me} id={open} onClose={() => setOpen(null)} /> : <Result resource={list.resource} reload={list.reload}>{(p) => p.rows.length === 0 ? <EmptyState message="مفيش استحقاقات مرتبات عاملين مسجّلة." /> : <ListView label="مرتبات العاملين" rows={p.rows} rowKey={r=>r.payroll_id} tableLayout="plain" tableAdapter={Table} columns={[
+        {key:'member',label:'العامل',headerScope:'col',render:r=><>{r.member_label ?? r.staff_member_id}</>},
+        {key:'department',label:'القسم',headerScope:'col',render:r=><>{r.department_label ?? r.department_code}</>},
+        {key:'period',label:'الفترة',headerScope:'col',render:r=><>{iso(r.period_start)} ← {iso(r.period_end)}</>},
+        {key:'amount',label:'المبلغ',headerScope:'col',render:r=><><Money amount={r.amount} currency={r.currency} /></>},
+        {key:'status',label:'الحالة',headerScope:'col',render:r=><>{statusLabel[r.status]}</>},
+        {key:'actions',label:'إجراءات',headerScope:'col',render:r=><><button type="button" className="billing-secondary" onClick={() => setOpen(r.payroll_id)} aria-label={'فتح تفاصيل استحقاق ' + (r.member_label ?? r.staff_member_id)}>التفاصيل</button></>}
+      ]}/>}</Result>}
   </section>;
 }

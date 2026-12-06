@@ -12,7 +12,7 @@ import { expenseCategory } from './expenses';
 import { requireAccountingReason,historyReason } from './accounting-reasons';
 import { invalid,conflict } from './validation';
 import { payrollAllowed } from '../../contracts/payroll-access';
-import { scopeFor } from '../../contracts/permissions';
+import { effectiveScope } from '../../contracts/effective-grants';
 
 // قرارات المنسق (رِلي 3:21:01 م): بند 4 — نطاق مستقل payroll.* بدل billing.recordPayment؛ بند 2 — الأدمن مسودة بس (إنشاء/تعديل/إلغاء/قراءة)، والاعتماد/العكس/الصرف للمالك والمحاسب في م230.
 // قرار المنسق 3:26:36 م: م230 يمشي بالمالك بس للاعتماد/العكس/الصرف — دور «accountant» مش موجود في ROLES وإضافته مؤجلة لصف م233 لحد وجود محاسب فعلي.
@@ -20,7 +20,7 @@ function staffScope(ctx:Ctx,permission:'payroll.read'|'payroll.manage'){if(ctx.a
 async function staffPayrollWrite(ctx:Ctx){
   staffScope(ctx,'payroll.manage');
   const p=ctx.auth.principal;
-  if(p.kind!=='user'||!payrollAllowed('manage',p.role,q=>scopeFor(p.role,q))||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden','staff payroll administration required');
+  if(p.kind!=='user'||!payrollAllowed('manage',p.role,q=>effectiveScope(p,q))||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden','staff payroll administration required');
   const args=[p.userId,p.role];
   if(!await ctx.db.prepare("SELECT 1 FROM users WHERE id=?1 AND role=?2 AND active=1 AND deleted_at IS NULL").bind(...args).first())throw new ApiError('forbidden','staff payroll actor unavailable');
   return args;
@@ -28,7 +28,7 @@ async function staffPayrollWrite(ctx:Ctx){
 async function staffPayrollRead(ctx:Ctx){
   staffScope(ctx,'payroll.read');
   const p=ctx.auth.principal;
-  if(p.kind!=='user'||!payrollAllowed('read',p.role,q=>scopeFor(p.role,q)))throw new ApiError('forbidden','staff payroll read required');
+  if(p.kind!=='user'||!payrollAllowed('read',p.role,q=>effectiveScope(p,q)))throw new ApiError('forbidden','staff payroll read required');
 }
 // 0068 (قرار المنسق 3:34:20 م): نوع الاستحقاق — حصص/مرتب ثابت/عمولة/مكافأة. التصنيف بيتحدد من (القسم، pay_type) عبر staff_pay_categories.
 export const STAFF_PAY_TYPES=['sessions','fixed_salary','commission','bonus'] as const;

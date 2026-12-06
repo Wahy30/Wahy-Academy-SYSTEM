@@ -39,6 +39,7 @@ describe('aging report screen', () => {
     expect(host.textContent!.indexOf('غير مستحقة')).toBeLessThan(host.textContent!.indexOf('0–30 يوم'));
     expect(host.textContent).toContain('أسرة النور'); expect(host.textContent).toContain('أسرة الأمل');
     expect(host.textContent).toContain('الإجمالي العام');
+    const table=host.querySelector('table[aria-label="أعمار الديون"]')!;expect(table.querySelectorAll('thead th[scope="col"]')).toHaveLength(8);expect(table.querySelectorAll('tbody th[scope="row"]')).toHaveLength(2);expect(table.querySelector('tfoot th[scope="row"]')?.textContent).toBe('الإجمالي العام');expect(table.querySelectorAll('tfoot td')).toHaveLength(7);
     expect(host.textContent).toContain('2 فاتورة غير مسددة');
     // الشاشة قراءة بس: مفيش أي زرار كتابة أو حفظ.
     expect(Array.from(host.querySelectorAll('button')).length).toBe(0);

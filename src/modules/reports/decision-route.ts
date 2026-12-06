@@ -2,7 +2,7 @@
 // Delegated pilot, observed period-flow CPA and first-receipt LTV. No certified release or matched CAC cohort.
 // Money logic reviewed by ChatGPT only, not an independent human review.
 import { ApiError } from '../../contracts/api';
-import { scopeFor } from '../../contracts/permissions';
+import { effectiveScope } from '../../contracts/effective-grants';
 import { CURRENCIES,type Currency } from '../../contracts/types';
 import { CAIRO_TZ,cairoToday,zonedToUtc } from '../../shared/time';
 import { getUserRef } from '../core/queries';
@@ -48,7 +48,7 @@ export async function decisionMetrics(ctx:Ctx,q:Params,now=new Date()):Promise<D
   const p=ctx.auth.principal;
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // Same live-human composite authorization as web/access.ts:26, with current database role verification.
-  if(p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin')||scopeFor(p.role,'billing.read')!=='all'||scopeFor(p.role,'adSpend.read')!=='all')throw new ApiError('forbidden','التقرير ده مش متاح لدور حسابك. كلّم المالك لو محتاجه.');
+  if(p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin')||effectiveScope(p,'billing.read')!=='all'||effectiveScope(p,'adSpend.read')!=='all')throw new ApiError('forbidden','التقرير ده مش متاح لدور حسابك. كلّم المالك لو محتاجه.');
   const user=await getUserRef(ctx.db,p.userId);
   if(!user?.active||user.role!==p.role)throw new ApiError('forbidden','التقرير ده مش متاح لدور حسابك. كلّم المالك لو محتاجه.');
   const month=monthParam(q),y=Number(month.slice(0,4)),m=Number(month.slice(5)),from=month+'-01',to=m===12?(y+1)+'-01-01':y+'-'+String(m+1).padStart(2,'0')+'-01';

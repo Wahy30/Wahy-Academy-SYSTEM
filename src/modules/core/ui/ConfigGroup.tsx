@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
-import { LoadingState, ErrorState } from '../../../web/components';
+import { ResourceResult } from '../../../web/components';
 import { canEditFinanceSettings, loadFinanceSettings, saveFinanceSetting, type ConfigItem } from './config-settings-client';
-import '../../billing/ui/billing.css'; // Preserve existing presentation until the shared settings CSS migration.
+import '../../../web/config.css';
 
 type Kind = 'bps' | 'money' | 'mode' | 'scope' | 'int' | 'toggle';
 /** Display meta for known keys; unknown finance keys still show as plain integers. */
@@ -64,9 +64,9 @@ export function ConfigGroup({ me, group }: { me: Me; group: string }) {
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   if (!canEditFinanceSettings(me)) return null;
   return <>
-    {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
-    {resource.status==='error'?<ErrorState message={resource.message} retry={reload}/>:resource.status==='ready'?<div className="billing-settings">{[...resource.data].sort((a, b) => (ORDER.indexOf(a.key) + 1 || 99) - (ORDER.indexOf(b.key) + 1 || 99)).map((it) =>
-      <SettingRow key={it.key + ':' + it.value} item={it} onSave={async (v, reason) => { setNotice(null); try { await saveFinanceSetting(me, it, v, reason); setNotice({ ok: true, text: 'اتحفظ.' }); reload(); } catch (e) { setNotice({ ok: false, text: errorText(e) }); } }} />)}</div>:<LoadingState/>}
+    {notice && <p role={notice.ok ? 'status' : 'alert'} className="config-notice">{notice.text}</p>}
+    <ResourceResult resource={resource} reload={reload}>{items=><div className="config-settings">{[...items].sort((a, b) => (ORDER.indexOf(a.key) + 1 || 99) - (ORDER.indexOf(b.key) + 1 || 99)).map((it) =>
+      <SettingRow key={it.key + ':' + it.value} item={it} onSave={async (v, reason) => { setNotice(null); try { await saveFinanceSetting(me, it, v, reason); setNotice({ ok: true, text: 'اتحفظ.' }); reload(); } catch (e) { setNotice({ ok: false, text: errorText(e) }); } }} />)}</div>}</ResourceResult>
   </>;
 }
 function SettingRow({ item, onSave }: { item: ConfigItem; onSave: (v: number, reason: string) => Promise<void> }) {
@@ -77,11 +77,11 @@ function SettingRow({ item, onSave }: { item: ConfigItem; onSave: (v: number, re
   const input = m.kind === 'mode' || m.kind === 'scope' || m.kind === 'toggle'
     ? <select value={text} onChange={(e) => setText(e.target.value)}>{choices(m.kind).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
     : <input dir="ltr" inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} aria-invalid={v === null || v < item.min || v > item.max} />;
-  return <form noValidate className="billing-form billing-panel" aria-label={m.label} onSubmit={async (e) => { e.preventDefault(); setTried(true); if (!valid) return; setTried(false); setBusy(true); try { await onSave(v!, reason.trim()); } finally { setBusy(false); } }}>
+  return <form noValidate className="config-form config-panel" aria-label={m.label} onSubmit={async (e) => { e.preventDefault(); setTried(true); if (!valid) return; setTried(false); setBusy(true); try { await onSave(v!, reason.trim()); } finally { setBusy(false); } }}>
     <fieldset><legend>{m.label}</legend>{m.hint && <p className="hint">{m.hint}</p>}
       <p className="hint">الحالي: <bdi dir="ltr">{shown(m.kind, item.value)}</bdi>{item.customized ? '' : ' (الافتراضي)'}</p>
-      <div className="billing-fields"><label>القيمة الجديدة{m.kind === 'bps' ? ' (%)' : ''}{input}</label><label>السبب<input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} /></label></div>
-      <div className="billing-form-footer">{tried && problem && <p role="alert" className="billing-notice">{problem}</p>}<button type="submit" disabled={busy}>حفظ</button></div>
+      <div className="config-fields"><label>القيمة الجديدة{m.kind === 'bps' ? ' (%)' : ''}{input}</label><label>السبب<input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} /></label></div>
+      <div className="config-footer">{tried && problem && <p role="alert" className="config-notice">{problem}</p>}<button type="submit" disabled={busy}>حفظ</button></div>
     </fieldset>
   </form>;
 }

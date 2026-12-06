@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Dialog } from '../../../../web/dialog';
 import { errorText, type Me } from '../../../../web/api';
 import { canReturn, invoiceDocument, returnToDraft, type InvoiceDocument } from '../client';
 
@@ -8,10 +9,8 @@ import { canReturn, invoiceDocument, returnToDraft, type InvoiceDocument } from 
  * إرجاع الفاتورة لمسودة من هنا ← إلغاء المسودة البديلة. السيرفر لسه بيحرس على الرصيد المطبق/الإشعار الدائن.
  */
 export function InvoiceLifecycle({me,id,onClose,onChanged,onEditDraft}:{me:Me;id:string;onClose:()=>void;onChanged?:()=>void;onEditDraft?:(familyId:string,draftId:string)=>void}){
-  const ref=useRef<HTMLDialogElement>(null);
   const [doc,setDoc]=useState<Extract<InvoiceDocument,{invoice:unknown}>|null>(null),[status,setStatus]=useState<string|null>(null),[loadError,setLoadError]=useState<string|null>(null),[note,setNote]=useState('');
   const [retOpen,setRetOpen]=useState(false),[retReason,setRetReason]=useState(''),[retBusy,setRetBusy]=useState(false);
-  useEffect(()=>{const d=ref.current;if(d&&!d.open)d.showModal();return()=>{if(d?.open)d.close();};},[]);
   useEffect(()=>{const ac=new AbortController();setDoc(null);setStatus(null);setLoadError(null);(async()=>{try{
     const r=await invoiceDocument(me,id,ac.signal);
     if(ac.signal.aborted)return;
@@ -29,15 +28,14 @@ export function InvoiceLifecycle({me,id,onClose,onChanged,onEditDraft}:{me:Me;id
     if(doc&&onEditDraft){onEditDraft(doc.invoice.family_id,r.draft_id);return;}
     setNote('الفاتورة رجعت لمسودة.');onChanged?.();
   }catch(e){setNote(errorText(e));}finally{setRetBusy(false);}};
-  return <dialog ref={ref} className="screen-dialog open-invoice" aria-label="إرجاع الفاتورة لمسودة" onCancel={e=>{e.preventDefault();onClose();}}>
-    <h3>إرجاع الفاتورة لمسودة</h3>
+  return <Dialog title="إرجاع الفاتورة لمسودة" ariaLabel="إرجاع الفاتورة لمسودة" className="open-invoice" busy={retBusy} onClose={onClose}>
     {status!==null&&<p role="status">دي مسودة، مش فاتورة صادرة — مفيش حاجة تترجع من هنا.</p>}
     {loadError&&<p role="alert" className="billing-notice">{loadError}</p>}
     {ready&&!canReturnNow&&<p className="hint">مفيش إجراء متاح للفاتورة دي بحسابك الحالي{hasCredit?'، لأن اتطبق عليها رصيد من الأسرة':''}{hasPay&&!hasCredit?'، لأن عليها دفعات مسجلة':''}.</p>}
-    {canReturnNow&&(retOpen?<div className="screen-actions open-invoice-void" role="group" aria-label="إرجاع الفاتورة لمسودة"><label>سبب الإرجاع (من 3 لـ300 حرف — هيظهر في سجل التغييرات)<input value={retReason} onChange={e=>setRetReason(e.target.value)}/></label><button type="button" className="billing-danger" disabled={retReason.trim().length<3||retBusy} onClick={doReturn}>تأكيد الإرجاع لمسودة</button><button type="button" className="link" onClick={()=>setRetOpen(false)}>تراجع</button></div>:<p className="open-invoice-void"><button type="button" className="link" onClick={()=>setRetOpen(true)}>إرجاع لمسودة</button></p>)}
+    {canReturnNow&&(retOpen?<div className="screen-actions open-invoice-void" role="group" aria-label="إرجاع الفاتورة لمسودة"><label>سبب الإرجاع (من 3 لـ300 حرف — هيظهر في سجل التغييرات)<input value={retReason} onChange={e=>setRetReason(e.target.value)}/></label><button type="button" className="billing-danger" disabled={retReason.trim().length<3||retBusy} onClick={doReturn}>تأكيد الإرجاع لمسودة</button><button type="button" className="link" disabled={retBusy} onClick={()=>setRetOpen(false)}>تراجع</button></div>:<p className="open-invoice-void"><button type="button" className="link" onClick={()=>setRetOpen(true)}>إرجاع لمسودة</button></p>)}
     {hasPay&&!hasCredit&&<p className="hint" data-pay-block>الفاتورة عليها دفعات. مسار الإلغاء المعتمد: إشعار دائن. ارجع لصفحة الفاتورة واعمل إشعار دائن.</p>}
     {hasCredit&&<p className="hint" data-void-credit>مينفعش ترجع الفاتورة لمسودة، لأن اتطبق عليها رصيد من الأسرة. عكس تطبيق الرصيد مش متاح حاليًا.</p>}
     {note&&<p role="status" className="billing-notice">{note}</p>}
-    <div className="screen-actions"><button type="button" className="link" onClick={onClose}>إغلاق</button></div>
-  </dialog>;
+    <div className="screen-actions"><button type="button" className="link" disabled={retBusy} onClick={onClose}>إغلاق</button></div>
+  </Dialog>;
 }

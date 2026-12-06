@@ -16,7 +16,7 @@ import { ulid } from '../../shared/ulid';
 import { parseLimit } from '../../shared/limit';
 import { addDays, CAIRO_TZ, cairoToday, canonicalZone, isIanaZone, isIsoDate, localDate, utcToZoned, weekdayOf, zonedToUtc } from '../../shared/time';
 import { assertChildFree, assertTeacherFree } from '../../worker/teacher-busy';
-import { scopeFor } from '../../contracts/permissions';
+import { effectiveScope } from '../../contracts/effective-grants';
 import { invoiceMismatches } from '../billing/invoice-mismatch';
 import { canonicalFamilyId, CANONICAL_FAMILY_SQL, familyTimezones, getChildRef, getFamily, nonAnonymizedFamilyIds } from '../families/queries';
 import { availabilityOf, BOOKABLE_TEACHER_SQL, expandAvailability, getTeacher, OWN_ACTIVE_TEACHER_SQL, SLOT_UNCHANGED_SQL, teacherDefaultJoinUrls, teacherIdByUser } from '../teachers/queries';
@@ -78,7 +78,7 @@ async function commit(tx: Tx): Promise<void> {
 
 /** الحقول المالية بتتشال من الرد لو الدور مش مسموحله (CLAUDE.md §١١) — agreed_amount للي معاه billing.read بس. */
 const canSeeMoney = (auth: Authorization) =>
-  auth.principal.kind === 'user' ? scopeFor(auth.principal.role, 'billing.read') !== null : auth.principal.scopes.includes('billing.read');
+  effectiveScope(auth.principal,'billing.read')==='all';
 
 function localSide(startIso: string, endIso: string, tz: string) {
   const s = utcToZoned(new Date(startIso), tz);
@@ -88,7 +88,7 @@ function localSide(startIso: string, endIso: string, tz: string) {
 
 /** L-05: ملاحظات الإيقاف (نص حر شخصي) للإدارة والتنسيق بس (subscriptions.write على الكل) — المدرس والمبيعات والتسويق لأ. */
 const canSeeNotes = (auth: Authorization) =>
-  auth.principal.kind === 'user' ? scopeFor(auth.principal.role, 'subscriptions.write') === 'all' : auth.principal.scopes.includes('subscriptions.write');
+  effectiveScope(auth.principal,'subscriptions.write')==='all';
 
 /** L-03: الباقات والجداول لكل القائمة بقراية واحدة (batch) بدل اتنين لكل اشتراك. */
 async function subscriptionViews(db: D1Database, auth: Authorization, rows: readonly SubscriptionRow[], now: Date) {
@@ -144,7 +144,7 @@ function subscriptionView(auth: Authorization, s: SubscriptionRow, pkg: PackageR
 /** 0091: رابط الحصة لأصحاب subscriptions.attendance بس (المالك، الإدارة، التنسيق، والمدرس لحصصه — الفلترة بالصفوف في lessonScopeWhere).
  * المبيعات والتسويق مبيشوفوهوش. وكارت متخفي ← مفيش رابط. */
 const canSeeJoinUrl = (auth: Authorization) =>
-  auth.principal.kind === 'user' ? scopeFor(auth.principal.role, 'subscriptions.attendance') !== null : auth.principal.scopes.includes('subscriptions.attendance');
+  effectiveScope(auth.principal,'subscriptions.attendance')==='all'||(effectiveScope(auth.principal,'subscriptions.attendance')==='own'&&isTeacherOwn(auth));
 
 async function lessonViews(db: D1Database, auth: Authorization, rows: LessonRow[]) {
   const showLink = canSeeJoinUrl(auth);

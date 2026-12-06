@@ -5,7 +5,9 @@ import { accessKey, canOpenPage, permissionScope } from '../../../web/access';
 import { isUlid } from '../../../shared/ulid';
 import { EmptyState, ErrorState, FilterBar, LoadingState, PageHeader, StatusBadge } from '../../../web/components';
 import { ListView } from '../../../web/list/ListView';
-import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
+import { CursorPager } from '../../../web/control-panel/CursorPager';
+import { useToolbar } from '../../../web/shell/ControlPanel';
+import { FilterSelect, filterFacets, optionLabel, type FilterOption } from '../../../web/control-panel/FilterControls';
 import { formatInstant } from '../../../web/format';
 import { useResource } from '../../../web/useResource';
 import { useMutation } from '../../../web/useMutation';
@@ -31,34 +33,31 @@ function TaskTable({rows,me,onOpen}:{rows:TaskView[];me:Me;onOpen?:(id:string)=>
       { key:'status', label:'الحالة', render:row=><><StatusBadge>{statusLabels[row.status]??unavailable}</StatusBadge></> }
     ]}/>;
 }
-function TaskList({me,onOpen}:{me:Me;onOpen:(id:string)=>void}){
+function TaskList({me,onOpen,onCreate}:{me:Me;onOpen:(id:string)=>void;onCreate:()=>void}){
   const [status,setStatus]=useState<TaskFilters['status']>('open'),[scope,setScope]=useState<TaskFilters['scope']>(''),[cursors,setCursors]=useState<string[]>([]);
   const cursor=cursors.at(-1);
   const {resource,reload}=useResource(canReadTasks(me)?JSON.stringify([status,scope,cursor??null]):null,s=>listTasks(me,{status,scope,cursor},s));
-  return <>
-    <FilterBar>
-      <label>حالة المهمة<select value={status} onChange={e=>{setStatus(e.target.value as TaskFilters['status']);setCursors([]);}}>
-        <option value="open">مفتوحة</option><option value="done">مكتملة</option><option value="cancelled">ملغاة</option><option value="all">كل الحالات</option>
-      </select></label>
-      <label>نطاق المهمة<select value={scope} onChange={e=>{setScope(e.target.value as TaskFilters['scope']);setCursors([]);}}>
-        <option value="">كل المهام المتاحة</option><option value="family">أسرة</option>
-        {me.user.role!=='sales'&&<option value="teacher">مدرس</option>}
-        {['owner','admin'].includes(me.user.role)&&<option value="system">السيستم</option>}
-      </select></label>
-      <button type="button" className="link" onClick={reload}>تحديث المهام</button>
-    </FilterBar>
+  const statusOptions:FilterOption[]=[{value:'open',label:'مفتوحة'},{value:'done',label:'مكتملة'},{value:'cancelled',label:'ملغاة'},{value:'all',label:'كل الحالات'}];
+  const scopeOptions:FilterOption[]=[{value:'family',label:'أسرة'},...(me.user.role!=='sales'?[{value:'teacher',label:'مدرس'}]:[]),...(['owner','admin'].includes(me.user.role)?[{value:'system',label:'السيستم'}]:[])];
+  const changeStatus=(v:string)=>{setStatus(v as TaskFilters['status']);setCursors([]);},changeScope=(v:string)=>{setScope(v as TaskFilters['scope']);setCursors([]);};
+  const filters=<>
+      <FilterSelect label="حالة المهمة" value={status} options={statusOptions} onChange={changeStatus}/>
+      <FilterSelect label="نطاق المهمة" value={scope} options={scopeOptions} allLabel="كل المهام المتاحة" onChange={changeScope}/>
+    </>;
+  const facets=filterFacets([
+    {id:'status',label:'حالة المهمة',value:status,defaultValue:'open',display:optionLabel(statusOptions,status),onRemove:()=>changeStatus('open')},
+    {id:'scope',label:'نطاق المهمة',value:scope,display:optionLabel(scopeOptions,scope),onRemove:()=>changeScope('')},
+  ]);
+  const actions=<>{canWriteTasks(me)&&<button className="primary-action" type="button" onClick={onCreate}>مهمة جديدة</button>}<button type="button" className="link" onClick={reload}>تحديث المهام</button></>;
+  const cursorPager=resource.status==='ready'?{count:cursors.length,next:resource.data.next_cursor,onBack:()=>setCursors(c=>c.slice(0,-1)),onNext:(next:string)=>setCursors(c=>[...c,next])}:undefined;
+  const registered=useToolbar({filters,facets,actions,cursorPager},JSON.stringify([status,scope,cursors,resource.status,cursorPager?.next,canWriteTasks(me),me.user.role]));
+  return <>{!registered&&<FilterBar>{filters}{actions}</FilterBar>}
     {resource.status==='loading'&&<LoadingState/>}
     {resource.status==='error'&&<ErrorState message={resource.message} retry={reload}/>}
     {resource.status==='ready'&&<>
       {resource.data.total!==undefined&&<p className="hint" role="status">الإجمالي بالفلتر الحالي: {new Intl.NumberFormat('ar-EG-u-nu-latn').format(resource.data.total)} مهمة.</p>}
       <TaskTable rows={resource.data.rows} me={me} onOpen={onOpen}/>
-      <div className="screen-actions task-pagination">
-        <button type="button" className="link" disabled={!cursors.length} {...reasonAttrs(!cursors.length ? 'دي أول صفحة.' : null, 'tasks-prev-reason')} onClick={()=>setCursors(c=>c.slice(0,-1))}>السابقة</button>
-        <span>صفحة {new Intl.NumberFormat('ar-EG-u-nu-latn').format(cursors.length+1)}</span>
-        <button type="button" disabled={!resource.data.next_cursor} {...reasonAttrs(!resource.data.next_cursor ? 'مفيش صفحة تالية.' : null, 'tasks-next-reason')} onClick={()=>{const next=resource.data.next_cursor;if(next)setCursors(c=>[...c,next]);}}>التالية</button>
-        {!cursors.length && <DisabledReason id="tasks-prev-reason">دي أول صفحة.</DisabledReason>}
-        {!resource.data.next_cursor && <DisabledReason id="tasks-next-reason">مفيش صفحة تالية.</DisabledReason>}
-      </div>
+      {!registered&&cursorPager&&<CursorPager {...cursorPager} className="screen-actions task-pagination" previousClassName="link" reasonPrefix="tasks"/>}
     </>}
   </>;
 }
@@ -176,10 +175,10 @@ function TaskWorkspace({me,onOpenFamily}:{me:Me;onOpenFamily:(id:string)=>void})
   const back=()=>setScreen({kind:'list'}),open=(id:string)=>{if(isUlid(id))setScreen({kind:'detail',id});};
   const title=screen.kind==='detail'?'تفاصيل المهمة':screen.kind==='create'?'إنشاء مهمة جديدة':'المهام';
   return <section className="task-workspace">
-    <PageHeader title={title} action={screen.kind==='list'&&canWriteTasks(me)?<button className="primary-action" type="button" onClick={()=>setScreen({kind:'create'})}>مهمة جديدة</button>:undefined}>
+    <PageHeader title={title}>
       <p className="hint">متابعة المهام ومواعيدها حسب صلاحيات حسابك.</p>
     </PageHeader>
-    {screen.kind==='list'&&<TaskList me={me} onOpen={open}/>}
+    {screen.kind==='list'&&<TaskList me={me} onOpen={open} onCreate={()=>setScreen({kind:'create'})}/>}
     {screen.kind==='detail'&&<TaskDetail key={screen.id} me={me} id={screen.id} onBack={back} onOpenFamily={onOpenFamily}/>}
     {screen.kind==='create'&&canWriteTasks(me)&&<CreateTaskScreen me={me} onCreated={open} onBack={back}/>}
   </section>;

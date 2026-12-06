@@ -2,16 +2,16 @@
 // keep the same composer mounted, but refresh the timeline on every actual reopen.
 import { useEffect, useId, useState } from 'react';
 import type { Me } from '../../../web/api';
-import { can } from '../../../web/access';
-import { Chatter, type ChatterExtra } from './Chatter';
+import { accessKey } from '../../../web/access';
+import { Chatter,canReadChatter,type ChatterExtra } from './Chatter';
 
 const WIDE = '(min-width: 1024px)';
 type Props = { me: Me; entityType: string; entityId: string; extra?: ChatterExtra[]; title?: string };
 
 export function ChatterAside(props: Props) {
   // The permission boundary owns no hooks; losing read access unmounts all record data.
-  if (!can(props.me, 'chatter.read')) return null;
-  return <ReadableAside key={JSON.stringify([props.me.user.id,props.entityType,props.entityId])} {...props} />;
+  if(!canReadChatter(props.me,props.entityType))return null;
+  return <ReadableAside key={JSON.stringify([props.me.user.id,accessKey(props.me),props.entityType,props.entityId])} {...props} />;
 }
 function ReadableAside({ me, entityType, entityId, extra, title }: Props) {
   const panelId = useId();

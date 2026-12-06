@@ -151,3 +151,11 @@ it('retains the legacy empty table and explicit plain-table cell labels without 
   await act(async()=>root.render(<ListView label="سجلات" rows={rows} rowKey={r=>r.id} columns={cols} tableLayout="plain"/>));expect(host.querySelector('td')?.getAttribute('data-label')).toBe('الاسم');
   await act(async()=>root.render(<ListView<Row> label="سجلات" rows={[]} rowKey={r=>r.id} columns={cols} tableLayout="plain"/>));expect(host.querySelector('table')).toBeNull();expect(host.textContent).toContain('مفيش بيانات.');
 });
+
+it('retains specialized header and cell classes, explicit empty row class, and row action behavior',async()=>{
+  const action=vi.fn(),cols=[{key:'name',label:'الاسم',cellClassName:'cell-wrap',dir:'ltr' as const,render:(r:Row)=>r.name},{key:'action',label:'إجراءات',headerClassName:'cell-actions',cellClassName:'cell-actions',render:(r:Row)=><button type="button" onClick={()=>action(r.id)}>فتح</button>}];
+  await act(async()=>root.render(<DataTable label="سجلات"><thead><tr><th>الاسم</th><th className="cell-actions">إجراءات</th></tr></thead><tbody>{rows.map(r=><tr key={r.id} className={r.id==='a'?'':'muted'}><td className="cell-wrap" dir="ltr">{r.name}</td><td className="cell-actions">{cols[1]!.render(r)}</td></tr>)}</tbody></DataTable>));
+  const original=host.firstElementChild!.cloneNode(true);
+  await act(async()=>root.render(<ListView label="سجلات" rows={rows} rowKey={r=>r.id} columns={cols} tableLayout="plain" tableRowClassName={r=>r.id==='a'?'':'muted'}/>));expect(host.firstElementChild!.isEqualNode(original)).toBe(true);
+  await act(async()=>host.querySelector<HTMLButtonElement>('tbody button')!.click());expect(action).toHaveBeenCalledExactlyOnceWith('a');
+});

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, errorText, HttpError, ROLE_LABELS, type Role } from '../../../web/api';
-import { DataTable, NameText, StatusBadge } from '../../../web/components';
+import { NameText, StatusBadge } from '../../../web/components';
+import { ListView } from '../../../web/list/ListView';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { useConfirm } from '../../../web/dialog';
 
@@ -151,22 +152,9 @@ export function Users({ meId }: { meId: string }) {
         </div>
       )}
       {needsReload && <button type="button" disabled={patching} onClick={() => void reloadAfterConflict()}>تحديث البيانات</button>}
-      <div className="users-table"><DataTable label="المستخدمين">
-        <thead>
-          <tr>
-            <th>الاسم</th>
-            <th>الإيميل</th>
-            <th>الدور</th>
-            <th>التحقق بخطوتين</th>
-            <th>الحالة</th>
-            <th className="cell-actions">إجراءات</th>
-          </tr>
-        </thead>
-        <tbody>
-          {users.map((u) => (
-            <tr key={u.id} className={u.active ? '' : 'muted'}>
-              <td><NameText>{u.name}</NameText><div className="hint" dir="ltr">{u.username}</div><div className="hint">آخر دخول: {fmt(u.last_login_at)}</div></td>
-              <td dir="ltr" className="cell-wrap">{u.email ?? ''}{!u.email && (emailDraft?.id === u.id ? (
+      <div className="users-table"><ListView label="المستخدمين" rows={users} rowKey={u=>u.id} tableLayout="plain" showEmptyTable tableRowClassName={u=>u.active?'':'muted'} columns={[
+        {key:'name',label:'الاسم',render:u=><><NameText>{u.name}</NameText><div className="hint" dir="ltr">{u.username}</div><div className="hint">آخر دخول: {fmt(u.last_login_at)}</div></>},
+        {key:'email',label:'الإيميل',cellClassName:'cell-wrap',dir:'ltr',render:u=><>{u.email ?? ''}{!u.email && (emailDraft?.id === u.id ? (
                 <span>
                   <input aria-label={`إيميل ${u.name}`} placeholder="الإيميل" dir="ltr" value={emailDraft.value} onChange={(e) => setEmailDraft({ id: u.id, value: e.target.value })} />
                   <button type="button" className="link" disabled={patching || needsReload} onClick={() => void saveEmail(u)}>حفظ</button>
@@ -174,8 +162,8 @@ export function Users({ meId }: { meId: string }) {
                 </span>
               ) : (
                 <span><button type="button" className="link" onClick={() => setEmailDraft({ id: u.id, value: '' })}>ضيف الإيميل</button><span className="hint">مطلوب لاستعادة كلمة السر</span></span>
-              ))}</td>
-              <td>
+              ))}</>},
+        {key:'role',label:'الدور',render:u=><>
                 {roleEdit === u.id && u.id !== meId ? (
                   <select autoFocus aria-label={`دور المستخدم: ${u.name}`} value={u.role} disabled={patching || needsReload} onChange={(e) => { setRoleEdit(null); void patch(u, { role: e.target.value as Role }); }} onBlur={() => setRoleEdit(null)}>
                     {ROLES.map((r) => (
@@ -190,16 +178,16 @@ export function Users({ meId }: { meId: string }) {
                     {u.id !== meId && <button type="button" className="link row-link" disabled={patching || needsReload} onClick={() => setRoleEdit(u.id)}>تغيير</button>}
                   </>
                 )}
-              </td>
-              <td>{u.totp_enabled ? 'مفعّل' : u.mfa_required ? 'مطلوب أول دخول' : 'مش مفعّل'}</td>
-              <td className="cell-nowrap">
+              </>},
+        {key:'mfa',label:'التحقق بخطوتين',render:u=><>{u.totp_enabled ? 'مفعّل' : u.mfa_required ? 'مطلوب أول دخول' : 'مش مفعّل'}</>},
+        {key:'status',label:'الحالة',cellClassName:'cell-nowrap',render:u=><>
                 <StatusBadge>{u.active ? 'نشط' : 'موقوف'}</StatusBadge>{' '}
                 <button type="button" className="link" disabled={u.id === meId || patching || needsReload} {...reasonAttrs(u.id === meId ? 'مش ممكن تغيّر حالة حسابك بنفسك.' : patching || needsReload ? 'فيه تحديث شغال، استنى لما يخلص.' : null, 'user-toggle-' + u.id)} onClick={() => void patch(u, { active: !u.active })}>
                   {u.active ? 'إيقاف' : 'تفعيل'}
                 </button>
                 {(u.id === meId || patching || needsReload) && <DisabledReason id={'user-toggle-' + u.id}>{u.id === meId ? 'مش ممكن تغيّر حالة حسابك بنفسك.' : 'فيه تحديث شغال، استنى لما يخلص.'}</DisabledReason>}
-              </td>
-              <td className="cell-actions">
+              </>},
+        {key:'actions',label:'إجراءات',headerClassName:'cell-actions',cellClassName:'cell-actions',render:u=><>
                 <details className="row-menu">
                   <summary aria-label={`إجراءات ${u.name}`}>⋯</summary>
                   <div className="row-menu-panel">
@@ -207,11 +195,8 @@ export function Users({ meId }: { meId: string }) {
                     {u.totp_enabled && <button type="button" className="link" onClick={() => reset2fa(u)}>إلغاء التحقق بخطوتين</button>}
                   </div>
                 </details>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </DataTable></div>
+              </>}
+      ]}/></div>
 
       <form noValidate className="card inline-form" onSubmit={create}>
         <h3>مستخدم جديد</h3>

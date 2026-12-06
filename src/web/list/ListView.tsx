@@ -5,7 +5,7 @@ import { DataTable } from '../components';
 // الليست الموحد (مواصفة 4 ديسمبر 2026): مكوّن واحد لكل الشاشات — صف 31-34px، خط 13px،
 // رأس ثابت، checkbox أول عمود، أعمدة قابلة للترتيب، وكانبان بنفس البيانات على الشاشات الضيقة.
 export type SortState = { key: string; dir: 'asc' | 'desc' };
-export type ListColumn<T> = { key: string; label: string; render: (row: T) => ReactNode; sortable?: boolean; width?: string; align?: 'start' | 'end'; dir?: 'ltr' | 'rtl' | 'auto'; mobileLabel?: string | null; headerScope?: 'col' };
+export type ListColumn<T> = { key: string; label: string; render: (row: T) => ReactNode; sortable?: boolean; width?: string; align?: 'start' | 'end'; dir?: 'ltr' | 'rtl' | 'auto'; mobileLabel?: string | null; headerScope?: 'col'; headerClassName?: string; cellClassName?: string };
 export type KanbanCard = { title: string; date?: string; amount?: string; badge?: ReactNode; sub?: string; actions?: ReactNode };
 export type ListViewProps<T> = {
   label: string;
@@ -107,17 +107,17 @@ export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, 
       <thead><tr>
         {selectable && <th className="lv-check"><input type="checkbox" aria-label="تحديد كل الصفوف" checked={allSelected} ref={el => { if (el) el.indeterminate = someSelected && !allSelected; }} onChange={selectPage} /></th>}
         {numbered && <th className="lv-num" scope="col">#</th>}
-        {columns.map(c => <th key={c.key} scope={c.headerScope} style={c.width ? { width: c.width } : undefined} className={c.align === 'end' ? 'lv-end' : undefined} aria-sort={sort?.key === c.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
+        {columns.map(c => <th key={c.key} scope={c.headerScope} style={c.width ? { width: c.width } : undefined} className={[c.align === 'end' ? 'lv-end' : '', c.headerClassName ?? ''].filter(Boolean).join(' ') || undefined} aria-sort={sort?.key === c.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
           {c.sortable && onSort ? <button type="button" className="lv-sort" onClick={() => onSort(nextSort(c.key))}>{c.label}{sort?.key === c.key && <span aria-hidden="true">{sort.dir === 'asc' ? ' ↑' : ' ↓'}</span>}</button> : c.label}
         </th>)}
       </tr></thead>
       <tbody>
         {items.map(item => 'g' in item ? <tr key={'g:' + item.g} className="lv-group-row"><td colSpan={columns.length + (selectable ? 1 : 0) + (numbered ? 1 : 0)}>{groupText(item.g)}</td></tr> : (() => {
-          const row = item.r, id = rowKey(row);
-          return <tr key={id} className={[selected.includes(id) ? 'lv-selected' : '', onRowClick ? 'lv-clickable' : '', tableRowClassName?.(row) ?? ''].join(' ').trim() || undefined} tabIndex={onRowClick ? 0 : undefined} onClick={onRowClick ? e => { if (isSurfaceClick(e)) onRowClick(row); } : undefined} onKeyDown={onRowClick ? e => openOnKey(e, () => onRowClick(row)) : undefined}>
+          const row = item.r, id = rowKey(row), extraClass = tableRowClassName?.(row);
+          return <tr key={id} className={[selected.includes(id) ? 'lv-selected' : '', onRowClick ? 'lv-clickable' : '', extraClass ?? ''].join(' ').trim() || (extraClass === '' ? '' : undefined)} tabIndex={onRowClick ? 0 : undefined} onClick={onRowClick ? e => { if (isSurfaceClick(e)) onRowClick(row); } : undefined} onKeyDown={onRowClick ? e => openOnKey(e, () => onRowClick(row)) : undefined}>
             {selectable && <td className="lv-check"><input type="checkbox" aria-label="تحديد الصف" checked={selected.includes(id)} onChange={() => toggle(id)} /></td>}
             {numbered && <td className="lv-num">{numberOf.get(id)}</td>}
-            {columns.map((c, i) => <td key={c.key} data-label={c.mobileLabel === null ? undefined : c.mobileLabel ?? (responsive ? c.label : undefined)} dir={c.dir} className={c.align === 'end' ? 'lv-end' : undefined}>
+            {columns.map((c, i) => <td key={c.key} data-label={c.mobileLabel === null ? undefined : c.mobileLabel ?? (responsive ? c.label : undefined)} dir={c.dir} className={[c.align === 'end' ? 'lv-end' : '', c.cellClassName ?? ''].filter(Boolean).join(' ') || undefined}>
               {i === 0 && onOpen && !onRowClick ? <button type="button" className="link" onClick={() => onOpen(row)}>{c.render(row)}</button> : c.render(row)}
             </td>)}
           </tr>;

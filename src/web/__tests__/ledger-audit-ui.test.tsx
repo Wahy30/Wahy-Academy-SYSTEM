@@ -51,6 +51,7 @@ describe('ledger audit screen', () => {
     act(() => root.unmount()); root = createRoot(host);
     await act(async () => root.render(<LedgerAudit me={me('owner')} />));
     expect(host.textContent).toContain('مالك تجريبي'); expect(host.textContent).toContain('الحالة اتغيّرت من مقفول إلى نشط');
+    const table=host.querySelector('table[aria-label="سجل التغييرات"]')!;expect(table).not.toBeNull();expect([...table.querySelectorAll('th[scope="col"]')].map(h=>h.textContent)).toEqual(['الوقت (القاهرة)','مين','إيه اللي حصل']);expect(table.querySelectorAll('tbody tr')).toHaveLength(1);
   });
 });
 

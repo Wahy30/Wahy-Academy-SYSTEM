@@ -45,3 +45,33 @@ describe('02n drafts list', () => {
     await expectError(snapshot, () => http('GET', '/billing/expenses?status=confirmed', { role: 'admin' }), 400, 'validation');
   });
 });
+
+describe('complete expense documents',()=>{
+  const documents='/billing/expense-documents';
+  it('preserves every status and gives an exact filtered total beyond the page and beyond 100',async()=>{
+    const first=await draft({amount:9000}),confirmed=await draft({amount:2000}),cancelled=await draft({amount:3000});
+    await setSource('expense',true);
+    await ok(http('POST',e(confirmed,'confirm'),{role:'owner',body:{expense_id:confirmed,expected_version:1,deferral_reason:null}}));
+    await ok(http('POST',e(cancelled,'cancel'),{role:'admin',body:{expense_id:cancelled,expected_version:1,reason_code:'duplicate'}}));
+    for(let i=0;i<101;i++) await draft({currency:'EGP',amount:1000+i});
+    type Page={total:number;offset:number;limit:number;rows:{expense_id:string;status:string;currency:string}[]};
+    const page=(q='')=>ok<Page>(http('GET',documents+q,{role:'owner'}));
+    const a=await page('?currency=EGP&limit=80');expect(a.total).toBe(101);expect(a.rows).toHaveLength(80);
+    const b=await page('?currency=EGP&limit=80&offset=80');expect(b.total).toBe(101);expect(b.rows).toHaveLength(21);
+    expect(new Set([...a.rows,...b.rows].map(r=>r.expense_id)).size).toBe(101);
+    expect(await page('?currency=EGP&offset=999')).toMatchObject({total:101,rows:[]});
+    const states=await page('?currency=USD');expect(states.total).toBe(3);expect(Object.fromEntries(states.rows.map(r=>[r.expense_id,r.status]))).toEqual({[first]:'draft',[confirmed]:'confirmed',[cancelled]:'cancelled'});
+    expect(await page('?status=confirmed')).toMatchObject({total:1,rows:[{expense_id:confirmed,status:'confirmed'}]});
+    expect(await page('?q='+encodeURIComponent(first))).toMatchObject({total:1,rows:[{expense_id:first}]});
+    expect(await page('?from='+today()+'&to='+today()+'&category=software')).toMatchObject({total:104});
+    expect(Object.keys(states.rows[0]!).sort()).toEqual(['amount','category_code','category_label','currency','description','expense_date','expense_id','payee_label','posting_date','status','version']);
+  },120000);
+  it('allows accountant read only and rejects unauthorized roles, tokens and invalid query parameters',async()=>{
+    await run("INSERT INTO users(id,name,username,email,password_hash,role,active,created_at,updated_at) VALUES('u_accountant','Fake Accountant','fake_acct','fake_acct@example.test','x','accountant',1,?1,?1)",new Date().toISOString());
+    const id=await draft();
+    expect(await ok(http('GET',documents,{role:'accountant'}))).toMatchObject({total:1,rows:[{expense_id:id}]});
+    for(const role of ['sales','marketing','coordinator','teacher'] as const) await expectError(snapshot,()=>http('GET',documents,{role}),403,'forbidden');
+    await expectError(snapshot,()=>http('GET',documents,{token:'billing.recordPayment'}),403,'forbidden');
+    for(const q of ['?status=bad','?limit=81','?offset=-1','?currency=EUR','?from=2026-02-30','?to=2026-01-01&from=2026-02-01','?limit=1&limit=2','?extra=1']) await expectError(snapshot,()=>http('GET',documents+q,{role:'admin'}),400,'validation');
+  });
+});

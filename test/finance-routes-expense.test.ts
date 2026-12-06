@@ -160,3 +160,18 @@ describe('AD-01/02 manual ad spend (owner only, AC-AD0)', () => {
     await expectError(snapshot, () => http('POST', '/billing/ad-spend/manual', { role: 'owner', body: spend(a) }), 409, 'conflict');
   });
 });
+
+it('accountant can read a real expense but cannot create, revise, confirm, cancel, void or use the write-only catalog/drafts', async () => {
+  await run("INSERT INTO users(id,name,username,email,password_hash,role,active,created_at,updated_at) VALUES('u_accountant','Fake Accountant','fake_acct','fake_acct@example.test','x','accountant',1,?1,?1)",new Date().toISOString());
+  const id=await draft();
+  const read=await ok<{expense:{expense_id:string}}>(http('GET',e(id),{role:'accountant'}));
+  expect(read.expense.expense_id).toBe(id);
+  for(const [method,path,body] of [
+    ['POST','/billing/expenses',{expense:facts(),idempotency_key:uuid()}],
+    ['PATCH',e(id),{expense_id:id,expected_version:1,expense:facts({amount:2000})}],
+    ['POST',e(id,'confirm'),{expense_id:id,expected_version:1,deferral_reason:null}],
+    ['POST',e(id,'cancel'),{expense_id:id,expected_version:1,reason_code:'duplicate'}],
+    ['POST',e(id,'void'),{expense_id:id,expected_version:1,reason_code:'correction'}],
+    ['GET','/billing/expense-categories',undefined],['GET','/billing/expenses',undefined],
+  ] as [string,string,unknown][]) await expectError(snapshot,()=>http(method,path,{role:'accountant',body}),403,'forbidden');
+});

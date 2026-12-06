@@ -6,6 +6,8 @@ import { cairoToday } from '../../shared/time';
 import type { Ctx } from './service';
 import { fields,sourceId,code,date,ledgerAuth,guardActor,guardDistinctConfirmer,SOLE_OWNER_SELF_APPROVAL } from './ledger-common';
 import { ApiError } from '../../contracts/api';
+import { expenseAllowed } from '../../contracts/expense-access';
+import { scopeFor } from '../../contracts/permissions';
 import { requireAccountingReason } from './accounting-reasons';
 import { conflict,invalid } from './validation';
 import { currency,correctionKey,enabledSource } from './correction-common';
@@ -112,6 +114,20 @@ export async function voidExpense(ctx:Ctx,input:unknown){
 function balance(e:ExpenseState,paid:number){
   if(paid>e.amount||e.status!=='confirmed'&&paid!==0)return conflict('expense balance invalid','invalid_state');
   return {paid_amount:paid,outstanding:e.status==='confirmed'?e.amount-paid:0,payment_status:e.status!=='confirmed'?'not_payable':paid===e.amount?'paid':paid===0?'unpaid':'partial'};
+}
+/** Separate least-privilege detail read; the original ledger drill-down and every write retain ledgerAuth. */
+export async function requireExpenseRead(ctx: Ctx) {
+  const p=ctx.auth.principal;
+  if(p.kind!=='user'||!expenseAllowed('read',p.role,permission=>scopeFor(p.role,permission))) throw new ApiError('forbidden','ledger administration required');
+  await ledgerAuth(ctx,false,false,true);
+}
+export async function readExpenseDocument(ctx: Ctx,input: unknown) {
+  await requireExpenseRead(ctx);
+  const id=sourceId(input),e=await ctx.db.prepare('SELECT s.*, (SELECT COALESCE(SUM(p.amount),0) FROM expense_payments p WHERE p.expense_id=s.expense_id) AS paid FROM expense_state s WHERE s.expense_id=?1').bind(id).first<ExpenseState & {paid:number}>();
+  if(!e) return conflict('expense unavailable','invalid_state');
+  const {paid,...facts}=e;
+  if(!Number.isSafeInteger(paid)||paid<0) return conflict('expense balance invalid','invalid_state');
+  return {expense:visibleExpenseState(facts),...balance(facts,paid)};
 }
 /** Restricted drill-down; non-personal text is not emitted to audit or aggregate reads. */
 export async function readExpense(ctx:Ctx,input:unknown){

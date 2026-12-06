@@ -113,6 +113,7 @@ export const def: ModuleDef = {
     { method:'POST', path:'/billing/invoice-drafts/:id/confirm', handler:'confirmInvoiceDraftRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/expense-categories', handler:'expenseCategoriesRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/expenses', handler:'listExpenseDraftsRoute', permission:'billing.recordPayment' },
+    { method:'GET', path:'/billing/expense-documents', handler:'listExpenseDocumentsRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/expenses', handler:'createExpenseRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/expenses/:id', handler:'readExpenseRoute', permission:'billing.recordPayment' },
     { method:'PATCH', path:'/billing/expenses/:id', handler:'reviseExpenseRoute', permission:'billing.recordPayment' },

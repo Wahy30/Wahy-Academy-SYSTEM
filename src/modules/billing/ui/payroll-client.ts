@@ -2,6 +2,7 @@
 import type { Currency } from '../../../contracts/types';
 import { api,HttpError,RequestError,type Me } from '../../../web/api';
 import { canOpenPage,permissionScope } from '../../../web/access';
+import { payrollAllowed } from '../../../contracts/payroll-access';
 import { cairoToday,isIsoDate } from '../../../shared/time';
 import { validId,validCurrency,validAmount } from './client';
 import { parseMinor } from './money';
@@ -17,7 +18,13 @@ export interface PayrollAck {payroll_id:string;version:number}
 export interface PayrollDraftInput {teacher_id:string;category_code:string;period_start:string;period_end:string;amount:string;currency:string}
 export const cancelReasons=[['correction','تصحيح البيانات'],['duplicate','تسجيل مكرر'],['incorrect_calculation','حساب مش صحيح'],['retired_category','تصنيف مش متاح']] as const;
 export type CancelReason=typeof cancelReasons[number][0];
-export const canReadPayroll=(me:Me)=>['owner','admin'].includes(me.user.role)&&permissionScope(me,'payroll.read')==='all';
+// أسباب العكس المسموحة في السيرفر (payroll_void) — retired_category مش منها.
+export const voidReasons=[['correction','تصحيح البيانات'],['duplicate','تسجيل مكرر'],['incorrect_calculation','حساب مش صحيح']] as const;
+export type VoidReason=typeof voidReasons[number][0];
+// سياسة واحدة في contracts/payroll-access: المحاسب بيقرأ بس (قرار المالك 6 ديسمبر 4:57 ص).
+export const canReadPayroll=(me:Me)=>payrollAllowed('read',me.user.role,p=>permissionScope(me,p));
+// عكس الاعتماد مالك فقط — الأدمن بيشوف الإجراء معطّل مع سبب مكتوب.
+export const canVoidPayroll=(me:Me)=>payrollAllowed('settle',me.user.role,p=>permissionScope(me,p));
 // Keep the navigation and all write calls on the same grant/role boundary. Active actor is checked by the backend.
 export const canManagePayroll=(me:Me)=>canOpenPage(me,'payroll');
 export const canReadOwnPayroll=(me:Me)=>me.user.role==='teacher'&&permissionScope(me,'payroll.read')==='own';
@@ -119,5 +126,24 @@ export async function recordPayrollPaymentDraft(me:Me,r:PayrollRow,amount:number
   if(r.status!=='confirmed'||!validId(r.payroll_id)||r.outstanding===null||!Number.isSafeInteger(amount)||amount<=0||amount>r.outstanding||!isIsoDate(paymentDate)||paymentDate>cairoToday(new Date())||(r.posting_date!==null&&paymentDate<r.posting_date))throw invalid();
   const v=await write('POST',path(r.payroll_id)+'/payments',{payroll_id:r.payroll_id,currency:r.currency,amount,payment_date:paymentDate,idempotency_key:key},signal);
   if(!object(v)||!validId(v.payroll_payment_id))throw bad();return {payroll_payment_id:v.payroll_payment_id as string};
+}
+export async function voidPayrollDraft(me:Me,r:PayrollRow,reason:VoidReason,signal:AbortSignal){
+  if(!canVoidPayroll(me))throw denied();
+  if(r.status!=='confirmed'||!validId(r.payroll_id)||!version(r.version)||!voidReasons.some(([key])=>key===reason))throw invalid();
+  const v=await write('POST',path(r.payroll_id)+'/void',{payroll_id:r.payroll_id,expected_version:r.version,reason_code:reason},signal);
+  const a=ack(v,r.payroll_id,r.version+1);if(!object(v)||!validId(v.journal_id))throw bad();return {...a,journal_id:v.journal_id};
+}
+export interface PayrollPeriodRow{category_code:string;category_label:string;recognized_amount:number;paid_amount:number}
+export interface PayrollPeriodReport{period_start:string;period_end:string;currency:Currency;recognized_amount:number;paid_amount:number;categories:PayrollPeriodRow[]}
+const signed=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v);
+/** تقرير الفترة: تاريخ الترحيل المحاسبي، بعملة صريحة، ومجموع لكل تصنيف. */
+export async function payrollPeriodReport(me:Me,input:{period_start:string;period_end:string;currency:string},signal:AbortSignal):Promise<PayrollPeriodReport>{
+  if(!canReadPayroll(me))throw denied();
+  if(!isIsoDate(input.period_start)||!isIsoDate(input.period_end)||input.period_start>input.period_end||!validCurrency(input.currency))throw invalid();
+  const q=new URLSearchParams({period_start:input.period_start,period_end:input.period_end,currency:input.currency});
+  const v=await api<unknown>('GET','/billing/payroll/period?'+q,undefined,signal);
+  if(!object(v)||!isIsoDate(v.period_start)||!isIsoDate(v.period_end)||!validCurrency(v.currency)||!signed(v.recognized_amount)||!signed(v.paid_amount)||!Array.isArray(v.categories)||v.categories.length>200)throw bad();
+  const categories=v.categories.map((c:unknown)=>{if(!object(c)||!code(c.category_code)||!signed(c.recognized_amount)||!signed(c.paid_amount)||typeof c.category_label!=='string')throw bad();return {category_code:c.category_code,category_label:c.category_label,recognized_amount:c.recognized_amount,paid_amount:c.paid_amount};});
+  return {period_start:v.period_start,period_end:v.period_end,currency:v.currency,recognized_amount:v.recognized_amount,paid_amount:v.paid_amount,categories};
 }
 export function unavailable(e:unknown){return e instanceof RequestError||e instanceof HttpError&&[403,404].includes(e.status);}

@@ -120,7 +120,9 @@ describe('manual payroll pilot (proposed routes, fake transport)',()=>{
     expect(canManagePayroll(actor)).toBe(false);expect(canOpenPage(actor,'payroll')).toBe(false);/* من غير billing.recordPayment السيرفر بيرفض قراءة المرتبات الإدارية (gate PR) — فالصفحة مقفولة */expect(canOpenPage(actor,'payrollRead')).toBe(false);
     await render(actor);expect(button('+ إضافة استحقاق')).toBeUndefined();expect(transport).not.toHaveBeenCalled();
     for(const call of [()=>createPayrollDraft(actor,{payroll:facts,idempotency_key:key},s),()=>revisePayrollDraft(actor,draft,facts,s),()=>confirmPayrollDraft(actor,{row:draft,confirmation_block:null},s),()=>cancelPayrollDraft(actor,draft,'correction',s)])await expect(call()).rejects.toMatchObject({status:403});
-    expect(transport).not.toHaveBeenCalled();rows=[draft];await render(actor,'read');await click('فتح التفاصيل');expect(button('مراجعة الاعتماد')).toBeUndefined();expect(button('تعديل المسودة')).toBeUndefined();expect(button('إلغاء المسودة')).toBeUndefined();
+    expect(transport).not.toHaveBeenCalled();// عقد Phase F (F5): شاشة القراءة بقت تتبع بوابة السيرفر PR مفتاح بمفتاح — من غير billing.recordPayment الصفحة مقفولة
+    // بدل ما تفتح وتجيب 403 جوه التفاصيل. (قبل كده كانت canReadPayroll بتقبل أي أدمن عنده payroll.read بس.)
+    rows=[draft];await render(actor,'read');expect(host.textContent).toContain('الصفحة مش متاحة لحسابك.');expect(button('مراجعة الاعتماد')).toBeUndefined();expect(button('تعديل المسودة')).toBeUndefined();expect(button('إلغاء المسودة')).toBeUndefined();
   });
   it('treats teachers/me 404 as no linked teacher without requesting payroll',async()=>{
     profileMissing=true;await render(me('teacher'),'own');expect(host.textContent).toContain('مفيش ملف مدرس نشط مرتبط بحسابك');expect(host.textContent).toContain('مش متاح حاليًا');expect(transport.mock.calls.map(([url])=>url)).toEqual(['/api/teachers/me']);

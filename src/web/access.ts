@@ -1,6 +1,7 @@
 import { scopeFor, type Permission } from '../contracts/permissions';
 import type { Me } from './api';
 import { expenseAllowed } from '../contracts/expense-access';
+import { payrollAllowed } from '../contracts/payroll-access';
 
 export const can = (me: Me, permission: Permission): boolean => me.permissions.includes(permission);
 export const permissionScope = (me: Me, permission: Permission) => can(me, permission) ? scopeFor(me.user.role, permission) : null;
@@ -90,16 +91,18 @@ export function canOpenPage(me: Me, page: Page): boolean {
     case 'billingStatement': return can(me, 'billing.read') && permissionScope(me, 'billing.read') === 'all';
     case 'corrections': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
     case 'expenses': return expenseReadUiGrant(me)||manualAdUiGrant(me);
-    case 'payroll': return permissionScope(me,'payroll.read')==='all'&&permissionScope(me,'payroll.manage')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
+    // كل صفحات المرتبات بتقرأ من contracts/payroll-access — نفس مفاتيح بوابات السيرفر (PR/PW/PS/PP) حرف بحرف.
+    case 'payroll': return payrollAllowed('manage',me.user.role,p=>permissionScope(me,p));
     // منطق أودو (5 ديسمبر): «استحقاقات المدرسين» عرض قراءة مستقله، مش بديل لحساب بيقدر يفتح شاشة المرتبات كاملة.
     // كان فيها استثناء `!canOpenPage('payroll')` فالمالك كان بيشوف بند واحد بس في منيو المرتبات.
     // QA 5 ديسمبر (P1، جيميناي): المحاسب كان شايف «العاملين» و«استحقاقات المدرسين» وبياخد 403 من السيرفر.
     // بوابة السيرفر (PR) بتشترط الدور owner/admin + payroll.read + billing.recordPayment كلهم all — فالصفحة بتتبع نفس الشرط،
     // مش مفتاح payroll.read لوحده (المحاسب عنده payroll.read ومش من حقّه يشوف شاشات المرتبات الإدارية).
-    case 'payrollRead': return ['owner','admin'].includes(me.user.role)&&permissionScope(me,'payroll.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
+    // قرار المالك 6 ديسمبر: المحاسب بيقرأ المرتبات — بوابة PR نفسها بقت بتقبله، فالصفحة بتقبله بنفس السياسة (من غير أي زر إجراء).
+    case 'payrollRead': return payrollAllowed('read',me.user.role,p=>permissionScope(me,p));
     case 'payrollOwn': return me.user.role==='teacher'&&permissionScope(me,'payroll.read')==='own';
     // شاشة العاملين: قراءة الدليل لمن عنده payroll.read كامل، والتعديل بيتخفي جوّه الشاشة لغير المالك/الأدمن.
-    case 'staff': return ['owner','admin'].includes(me.user.role)&&permissionScope(me,'payroll.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
+    case 'staff': return payrollAllowed('read',me.user.role,p=>permissionScope(me,p));
     case 'users': return can(me, 'users.manage');
     // شاشة صلاحيات الأدوار (أحمد 6 ديسمبر): المالك بس — نفس صلاحية إدارة المستخدمين.
     case 'permissions': return can(me, 'users.manage');

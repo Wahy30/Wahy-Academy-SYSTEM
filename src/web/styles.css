@@ -660,3 +660,11 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 @media (min-width: 1024px) { .record-layout { grid-template-columns: minmax(0, 1fr) 360px; } }
 .record-main, .record-aside { min-width: 0; }
 .record-aside-toggle { width: 100%; text-align: start; }
+
+/* مسار الصفحة (قرار 06/12/2026): مسار بس، مفيش تابات ثابتة. سطر واحد فوق محتوى كل صفحة. */
+.page-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin: 0 0 .6rem; font-size: .85rem; color: var(--muted, #5b6472); }
+.page-crumbs .crumb-step { display: inline-flex; align-items: center; gap: .35rem; }
+.page-crumbs a { color: inherit; text-decoration: none; border-bottom: 1px dotted currentColor; }
+.page-crumbs a:hover, .page-crumbs a:focus-visible { color: var(--fg, #12212f); }
+.page-crumbs .crumb-sep { opacity: .55; }
+.page-crumbs .crumb-here { color: var(--fg, #12212f); font-weight: 600; }

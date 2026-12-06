@@ -168,7 +168,7 @@ describe('no fake numbers', () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       const u = new URL(url, 'https://fictional.invalid');
       if (u.pathname === '/api/subscriptions' && u.searchParams.get('status') === 'active') return response({ subscriptions: subs('active', 7), total: 27 });
-      if (u.pathname === '/api/subscriptions' && u.searchParams.get('status') === 'paused') return response({ subscriptions: subs('paused', 10), total: 23 });
+      if (u.pathname === '/api/subscriptions' && u.searchParams.get('status') === 'paused') return response({ subscriptions: subs('paused', 10).map(r => ({ ...r, paused_at: '2026-11-20T10:00:00.000Z', pause_hold_until: '2026-12-25', pause_warning_on: '2026-12-18' })), total: 23 });
       return backend(url);
     }));
     await render(<OwnerDashboard me={me('owner')} onNavigate={() => {}} />);

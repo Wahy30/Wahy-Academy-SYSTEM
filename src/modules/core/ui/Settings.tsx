@@ -1,10 +1,11 @@
 // شاشة الإعدادات مقسومة أقسام (تابات) بدل صفحة طويلة واحدة. كل قسم بيظهر بس للدور اللي يقدر يستخدمه،
 // وكل قسم بيحفظ لوحده زي ما هو (مفيش «حفظ الكل» — كل إعداد ليه سبب وسجل في audit_log).
 import { clearLabelCache } from '../../../web/labels';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { api, errorText } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { EmptyState, ErrorState, LoadingState, SectionTabs } from '../../../web/components';
+import { ListView } from '../../../web/list/ListView';
 import { MetaConnection } from '../../meta/ui/MetaConnection';
 import { RespondioConnection } from '../../conversations/ui/RespondioConnection';
 import { MetaCapi } from '../../meta/ui/MetaCapi';
@@ -100,6 +101,9 @@ export function Settings({ canEdit, canManageMeta = false, canImportOldChats = f
   );
 }
 
+/** Legacy settings table shell: keep mobile card CSS and the same accessible markup. ListView owns all rows/cells. */
+function StageLabelsTable({label,children}:{label:string;children:ReactNode}){return <div className="screen-table-scroll"><table className="settings-labels-table" aria-label={label}>{children}</table></div>;}
+
 /** الأسماء المعروضة للمراحل. المفتاح ثابت (بيظهر للعلم بس) — اللي بيتغير الاسم بس. */
 function StageLabels({ canEdit }: { canEdit: boolean }) {
   const { resource, reload } = useResource<{ labels: Label[] }>('stage-labels', (s) => api('GET', '/settings/labels/stages', undefined, s));
@@ -130,33 +134,16 @@ function StageLabels({ canEdit }: { canEdit: boolean }) {
       {resource.status === 'loading' && <LoadingState />}
       {resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
       {resource.status === 'ready' && labels.length === 0 && <EmptyState message="مفيش مراحل متسجلة لسه." />}
-      {labels.length > 0 && <div className="screen-table-scroll"><table className="settings-labels-table" aria-label="أسماء المراحل">
-        <thead>
-          <tr>
-            <th>المرحلة</th>
-            <th>الاسم المعروض</th>
-            <th>حفظ</th>
-          </tr>
-        </thead>
-        <tbody>
-          {labels.map((l) => (
-            <tr key={l.key}>
-              <td>{l.default_label}</td>
-              <td>
-                <input aria-label={`الاسم المعروض لـ ${l.default_label}`} value={draft[l.key] ?? ''} maxLength={60} disabled={!canEdit || saving !== null} onChange={(e) => setDraft({ ...draft, [l.key]: e.target.value })} />
-              </td>
-              <td>
-                {l.customized && <span className="hint">معدَّل · الافتراضي: {l.default_label}</span>}{' '}
+      {labels.length > 0 && <ListView label="أسماء المراحل" rows={labels} rowKey={l=>l.key} tableLayout="plain" tableAdapter={StageLabelsTable} columns={[
+        {key:'stage',label:'المرحلة',render:l=><>{l.default_label}</>},
+        {key:'name',label:'الاسم المعروض',render:l=><><input aria-label={`الاسم المعروض لـ ${l.default_label}`} value={draft[l.key] ?? ''} maxLength={60} disabled={!canEdit || saving !== null} onChange={(e) => setDraft({ ...draft, [l.key]: e.target.value })} /></>},
+        {key:'save',label:'حفظ',render:l=><>{l.customized && <span className="hint">معدَّل · الافتراضي: {l.default_label}</span>}{' '}
                 {canEdit && draft[l.key] !== undefined && draft[l.key] !== l.label && (
                   <button type="button" disabled={saving !== null || !draft[l.key]?.trim()} onClick={() => void save(l.key)}>
                     {saving === l.key ? 'بيتحفظ…' : 'حفظ'}
                   </button>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table></div>}
+                )}</>}
+      ]}/>}
     </section>
   );
 }

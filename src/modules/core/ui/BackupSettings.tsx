@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { formatInstant } from '../../../web/format';
-import { ConfigGroup } from '../../billing/ui/FinanceSettings';
+import { ConfigGroup } from './ConfigGroup';
 import { ErrorState, LoadingState } from '../../../web/components';
 
 type Link = { source: 'secrets' | 'screen' | null; client_saved: boolean; client_id: string | null; linked: boolean; linking: boolean; error: string | null; linked_at: string | null };

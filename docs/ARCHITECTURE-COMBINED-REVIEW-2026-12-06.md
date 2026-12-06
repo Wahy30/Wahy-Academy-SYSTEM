@@ -99,3 +99,12 @@ Verified PR head 2808b36965da333874b90190780bb896e31d8914 before editing. Owner 
 - D (dialogs): the remaining native `confirm`/`prompt` calls in family contacts, broadcasts, assistant chat, teacher form, refund-approval cancel (reason 3–200, same as the server) and family phase-2 moved to the shared `useConfirm` dialog. The only native call left is in progress reports, which overlaps PR #64.
 - G-02 (preview/print): Chromium at 1440/390 shows one object URL per print, `window.print` called once, URL revoked on `afterprint`, the button disabled while printing, a modal preview that closes on Escape, and nothing left alive after leaving the page. At 390, Escape inside the preview also collapsed the actions sheet and lost focus; fixed in `FormStatusbar`, and focus now returns to the preview button.
 - Targeted worker re-run for affected routes (refunds and corrections, chatter scope, task writes, jobs, lessons, trials, subscriptions): 14 files passed.
+
+### Claude continuation, batch 3 (code-only, 6 Dec, branch claude/project-thread-7rsmki)
+Base: integration 044315a (PR #73 merged) + PR #64 merged in. Owner asked for the code part only; browser checks and `npm run qa:all` run locally by Ahmed.
+- PR #64 migration renumbered 0173 → 0174 (notifications bell keeps 0173, already on staging). Progress reports rebased onto ListView, shared toolbar/filters/pager, shared path crumbs (PR #64's separate Breadcrumb removed) and useConfirm for send.
+- B–D: last hand-built tables (imports, payroll categories, payment requests, ResponsiveRows desktop) on ListView; teachers list on the shared toolbar.
+- G: settings panels off billing/invoice classes, value-for-value.
+- H: `canReceiveTasks` shared by the task write check and the assignee list (`receives_tasks` on GET /users); progress-report delivery moved to an event owned by subscriptions; send-state index in 0174; cross-module writer import guard.
+- I: per-route inventory with roles, tabs, dialogs, exceptions and evidence in ARCHITECTURE-I1 (section I4).
+No merge, deploy or migration applied.

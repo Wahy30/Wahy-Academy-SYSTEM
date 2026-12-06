@@ -95,3 +95,70 @@ The current PageContent and PAGES still cover the same 40 route keys. Rechecked 
 | Trials | Control Panel registration, Form View for trial details, ListView for booking windows and booking review | Booking window bounds, permission gates, review and uncertainty handling |
 
 The table describes adoption in these flows. Nested editor fields, role-by-role browser acceptance and the separate progress report PR remain tracked for review.
+
+## I4 — code inventory after the Claude B–I batch (6 Dec 2026)
+Branch `claude/project-thread-7rsmki`, on top of integration `044315a` plus PR #64. 41 route keys now (PR #64 adds `progressReport`). Columns come from a script that follows each route's component and its local imports inside `src/modules` (lexical, not browser proof). Roles are `canOpenPage` evaluated with the default role matrix for each of the seven roles; an owner-edited matrix can change them. "Tabs" and "Dialogs" list the files in that route that use a tab strip (SectionTabs, Notebook/Chatter tabs, tab buttons) or the shared dialog (useConfirm, Dialog, ConfirmDialog). No native confirm/prompt is left in any route.
+
+| Route | Roles that can open (default matrix) | Tabs | Dialogs | Lists / toolbar / form | Status and evidence |
+|---|---|---|---|---|---|
+| launcher | مالك، إدارة، محاسب، تسويق، مبيعات، تنسيق، مدرس | — | — | — | N/A — icon grid, no list/toolbar by owner decision (5 Dec). Evidence: App.permissions, nav-permission-walk |
+| home | مالك، إدارة، محاسب، تسويق، مبيعات، تنسيق، مدرس | — | — | — | Section cards + OwnerDashboard charts; no list. Evidence: owner-dashboard, owner-charts |
+| decisionMetrics | مالك، إدارة | — | — | — | Exception: 2-row chart fallback table (key/value), not a list. Evidence: decision-metrics |
+| reports | مالك، إدارة، محاسب، تسويق | Reports.tsx | — | ListView | SectionTabs (shared) for report sections; OwnerCharts fallback table = exception (chart alt). Evidence: reports, cursor-pager-section-tabs |
+| systemHealth | مالك، إدارة | — | — | ListView | ListView (B6). Evidence: reports-period-health |
+| families | مالك، إدارة، محاسب، تسويق، مبيعات، تنسيق | Chatter.tsx | FamilyChildren.tsx, FamilyContacts.tsx, FamilyDetail.tsx, FamilyPhase2.tsx, PaymentForm.tsx | ListView, toolbar, FormView | ListView+toolbar; record: FormView, Chatter tabs, useConfirm dialogs; payment-request history now ListView (B8). Evidence: families, chatter, dialog-migrated-screens, architecture-b8-lists |
+| pipeline | مالك، إدارة، محاسب، تسويق، مبيعات، تنسيق | — | — | — | Grouped kanban board (B2); no table. Evidence: pipeline, kanban-board |
+| teachers | مالك، إدارة، مبيعات، تنسيق، مدرس | — | SuspendTeacherDialog.tsx, TeacherForm.tsx, WeeklyAvailability.tsx | ListView, toolbar, FormView | ListView + shared toolbar (search, status filter, refresh) — new; profile = record crumb; dialogs useConfirm/Dialog. Evidence: teachers, App.teachers.permissions |
+| trials | مالك، إدارة، تسويق، مبيعات، تنسيق، مدرس | — | TrialActions.tsx | ListView, toolbar, FormView | ListView+toolbar; FormView detail; dialog in TrialActions. Evidence: trials, App.trials.permissions |
+| subscriptions | مالك، إدارة، مبيعات، تنسيق | — | — | ListView, toolbar, FormView | ListView+toolbar; FormView detail. Evidence: subscriptions.read, App.subscriptions.permissions |
+| lessons | مالك، إدارة، مبيعات، تنسيق، مدرس | — | — | ListView, toolbar, FormView | ListView+toolbar; FormView detail. Evidence: subscriptions.lessons |
+| progressReports | مالك، إدارة، مبيعات، تنسيق، مدرس | — | ProgressReportPage.tsx | ListView, toolbar | Rebased from PR #64: ListView (responsive), FilterSelect+facets, search and CursorPager in shared toolbar. Evidence: progress-reports-list |
+| progressReport | مالك، إدارة، مبيعات، تنسيق، مدرس | — | ProgressReportPage.tsx | toolbar | New route from PR #64: record crumb through shared panel (section › list › report); send via useConfirm. Evidence: progress-report-page, progress-report-crumbs |
+| conversations | مالك، إدارة، تسويق، مبيعات، تنسيق | — | — | ListView | ListView; thread detail specialised. Evidence: phase2, list-view |
+| broadcasts | مالك، إدارة، تسويق، مبيعات | — | Broadcasts.tsx | ListView | ListView; send confirm via useConfirm. Evidence: phase2, dialog-migrated-screens |
+| billing | مالك، إدارة، محاسب | Chatter.tsx, InvoicePageScreen.tsx | InvoiceLifecycle.tsx, OpenInvoice.tsx, PaymentForm.tsx, PaymentRequests.tsx | ListView, toolbar, FormView | ViewContainer + InvoiceList toolbar; payments desktop rows now ListView (B8); invoice document tables = exception (printed document layout). Evidence: billing, invoice-page-screen, invoice-print-pages, architecture-b8-lists |
+| billingStatement | مالك، إدارة، محاسب | — | — | ListView, toolbar | ListView + toolbar. Evidence: family-statement |
+| prices | مالك، إدارة | — | — | ListView | ListView with price-table adapter (B6). Evidence: prices |
+| financeSettings | مالك، إدارة | — | — | ListView | ConfigGroup + ListView. Evidence: finance-settings |
+| ledgerReports | مالك، إدارة، محاسب | — | — | ListView | ListView + rowDetail (B7). Evidence: ledger-reports-ui |
+| exchangeRates | مالك، محاسب | — | — | ListView | ListView (B4). Evidence: exchange-rates-ui |
+| ledgerAccounts | مالك، محاسب | — | — | ListView | ListView (B4). Evidence: ledger-accounts-ui, accounts-tree |
+| ledgerTreasury | مالك، محاسب | — | — | ListView | ListView (B5). Evidence: ledger-treasury-ui |
+| fxSettings | مالك، محاسب | — | — | ListView | ListView (B6). Evidence: fx-rate-settings-ui |
+| aging | مالك، محاسب | — | — | ListView | ListView with footer totals (B6). Evidence: aging-report-ui |
+| ledgerAudit | مالك، محاسب | — | — | ListView | ListView (B5). Evidence: ledger-audit-ui |
+| corrections | مالك، إدارة | — | Corrections.tsx | ListView | ListView overdue + credit notes (B6); useConfirm for refund cancel. Evidence: corrections-credit-notes, corrections-reversal |
+| issueInvoice | مالك، إدارة | Chatter.tsx | — | FormView | FormViewLayout + notebook tabs. Evidence: issue-invoice |
+| expenses | مالك، إدارة، محاسب | Expenses.tsx | — | ListView, toolbar, FormView | ListView + toolbar; FormView record; view tabs. Evidence: expenses |
+| adSpend | مالك، إدارة، محاسب، تسويق | — | — | ListView | ListView (B3). Evidence: ad-spend-access |
+| staff | مالك، إدارة، محاسب | — | — | ListView | ListView (B3). Evidence: staff |
+| staffPayroll | مالك، إدارة، محاسب | — | — | ListView | ListView (B7). Evidence: staff-payroll |
+| payroll | مالك، إدارة | — | — | ListView | ListView; category summary now ListView with caption adapter (B8). Evidence: payroll, architecture-b8-lists |
+| payrollRead | مالك، إدارة، محاسب | — | — | ListView | Same component as payroll, read mode. Evidence: payroll, architecture-b8-lists |
+| payrollOwn | مدرس | — | — | ListView | Same component as payroll, own mode. Evidence: payroll, architecture-b8-lists |
+| tasks | مالك، إدارة، مبيعات، تنسيق | — | — | ListView, toolbar | ListView + toolbar; assignee list now follows the effective matrix (H). Evidence: tasks, task-assignee-candidates, tasks-assignee-effective-grants |
+| users | مالك | — | Users.tsx | ListView | ListView (B5); deactivate via useConfirm. Evidence: users-disable-confirm, users-a11y |
+| permissions | مالك | — | — | toolbar | Exception: role × permission edit matrix (checkbox + scope per cell, header with locks) — a pivot editor, not a record list; toolbar registered. Evidence: permissions-screen, permissions-accountant |
+| settings | مالك، إدارة | OldChats.tsx, Settings.tsx | — | ListView | SectionTabs; ConfigGroup; stage labels ListView with adapter; panels off billing classes (G). Evidence: finance-settings (G guard), academy-settings |
+| account | مالك، إدارة، محاسب، تسويق، مبيعات، تنسيق، مدرس | — | — | — | Own account form; no list. Evidence: account-a11y |
+| imports | مالك، إدارة | — | — | — | Wizard; preview/report tables now ListView with import-scroll adapter (B8); lazy fallback LoadingState. Evidence: workflow (imports), architecture-b8-lists |
+
+### Accepted exceptions (kept specialised on purpose)
+| Where | Why it is not a ListView | Evidence |
+|---|---|---|
+| Permissions matrix (`permissions`) | Role × permission editor: every cell is a checkbox plus a scope select, and headers carry lock notes. It is a pivot editor, not a list of records. Toolbar is registered. | permissions-screen |
+| Invoice document tables (`billing` → InvoicePageScreen) | Part of the printed invoice layout; the same markup is the print/PDF. | invoice-print-pages, invoice-page-screen |
+| Chart fallback tables (DecisionMetrics, OwnerCharts) | Text alternative for a chart (accessibility), two columns, no rows to page or sort. | decision-metrics, owner-charts |
+| Imports wizard steps (`imports`) | Mapping and upload steps are a form wizard; only the preview and report tables are lists, and those now use ListView. | workflow (imports), architecture-b8-lists |
+
+### What this batch changed (code only)
+- B/D: imports preview/report, payroll category summary, family payment-request history and the desktop half of `ResponsiveRows` moved to ListView with adapters that keep the old wrapper DOM; `ListColumn.cellData` keeps `data-id` on the cell. Teachers list registers search, status filter and refresh in the shared control panel.
+- PR #64: merged, migration renamed to `0174_progress_reports_states.sql` (0173 belongs to the notifications bell, already applied on staging). Its page-level breadcrumb is removed; the shared control panel shows section › تقارير التقدم › report through `DETAIL_PARENT`. List uses ListView, FilterSelect/facets, shared search and CursorPager.
+- G: settings panels (core, Gmail, email templates, PayPal, integrations overview, academy) use config classes only. `config-note` and `config-upload` copy the exact values the borrowed `invoice-note` / `invoice-secondary` resolved to. `billing-panel`/`billing-notice`/`billing-secondary` → `config-*` are equal because `styles.css` loads after `billing.css` in the entry chunk; the old classes could also pick up `reports.css` values when that lazy chunk loaded later, the new ones cannot.
+- H: one rule `canReceiveTasks` for task assignees on the server and in the UI (`GET /users` returns `receives_tasks` from the effective matrix). Progress-report send result moved from a cross-module write to the `progressReport.delivery` event. 0174 gets an index for the send-state filter. Guard test against cross-module writer imports.
+
+### Still open (needs a person or a browser)
+- Visual comparison of settings screens against the reference, at 390/768/1440.
+- Real-browser checks listed in the thread checklist (family form, read-only shutter, comment draft across widths, lessons across midnight, owner dashboard around Cairo midnight).
+- `npm run qa:all` (PR #76) on this branch.
+- Migration 0174 is not applied anywhere; it needs Ahmed's approval first.

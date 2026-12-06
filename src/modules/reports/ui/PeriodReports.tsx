@@ -2,11 +2,11 @@
 import { useState } from 'react';
 import type { Me } from '../../../web/api';
 import { can } from '../../../web/access';
-import { todayInCairo } from '../../../web/format';
+import { completedReportMonth } from './periods';
 import { loadLabels, labelFor } from '../../../web/labels';
 import { useResource } from '../../../web/useResource';
-import { loadMonthly, loadWeekly, previousMonth, type PeriodFunnel, type Ratio } from './client';
-import { Metric, MonthFilter, NumberValue, Period, ReportResult, SampleView } from './ReportComponents';
+import { loadMonthly, loadWeekly, type PeriodFunnel, type Ratio } from './client';
+import { Metric, MetricFrame, MonthFilter, NumberValue, Period, ReportResult, SampleView } from './ReportComponents';
 
 /** العينة صغيرة؟ (نفس القاعدة في شاشة التقارير وكارت الرئيسية — الرقم لازم يبقى واحد في الاتنين). */
 export const isSmallRatio=(r:{denominator:number|null;smallSample:boolean|null})=>r.smallSample===true||(r.denominator!==null&&r.denominator<5);
@@ -15,7 +15,7 @@ function RatioMetric({label,r}:{label:string;r:Ratio}){
   const sample=r.denominator===null||r.smallSample===null?null:{count:r.denominator,small_sample:r.smallSample};
   // QA 4 Dec 2026: نسبة على عينة ١ طلعت «4,200%» — رقم مش مفهوم. العينة الصغيرة بتتكتب صريحة بدل نسبة.
   if(isSmallRatio(r))
-    return <article className="reports-metric reports-tone-neutral"><h4>{label}</h4><div className="reports-metric-value">{SMALL_SAMPLE_TEXT}</div><SampleView sample={sample}/></article>;
+    return <MetricFrame label={label} sample={sample}>{SMALL_SAMPLE_TEXT}</MetricFrame>;
   return <Metric label={label} value={r.percent} unit="%" sample={sample}/>;
 }
 function FunnelSummary({p}:{p:PeriodFunnel}){
@@ -37,7 +37,7 @@ export function WeeklyReport({me}:{me:Me}){
     <ReportResult resource={data.resource} reload={data.reload}>{r=><><Period from={r.from} to={r.to}/><FunnelSummary p={r.current}/></>}</ReportResult></>;
 }
 export function MonthlyReport({me}:{me:Me}){
-  const [month,setMonth]=useState(()=>previousMonth(todayInCairo().slice(0,7))),data=useResource(month,s=>loadMonthly(me,month,s)),
+  const [month,setMonth]=useState(()=>completedReportMonth()),data=useResource(month,s=>loadMonthly(me,month,s)),
     labels=useResource(can(me,'account.self')?'report-stop-labels':null,s=>loadLabels('stop_reasons',s));
   const name=(key:string)=>labels.resource.status==='ready'&&labels.resource.data.some(l=>l.key===key)?labelFor(labels.resource.data,key):key;
   return <><header className="reports-panel-heading"><h3>تقرير المالك الشهري</h3><p>شهر كامل مقارنة بالشهر اللي قبله: الفانل والساعات وأسباب التوقف.</p></header><MonthFilter month={month} onApply={setMonth} onRefresh={data.reload}/>

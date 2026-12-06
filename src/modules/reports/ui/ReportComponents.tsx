@@ -1,18 +1,16 @@
 import { useState, type ReactNode, type FormEvent } from 'react';
-import { EmptyState, ErrorState, FilterBar, LoadingState, StatusBadge, ltrIsolate } from '../../../web/components';
-import { formatDate, todayInCairo, numberText } from '../../../web/format';
-import { addDays } from '../../../shared/time';
+import { EmptyState, ErrorState, FilterBar, ResourceResult, StatusBadge, ltrIsolate } from '../../../web/components';
+import { formatDate, numberText } from '../../../web/format';
 import type { Resource } from '../../../web/useResource';
 import { validMonth, validRange, type Measure, type Sample } from './client';
 export { numberText, percentText } from '../../../web/format';
 export function NumberValue({value,unit,signed=false}:{value:Measure|undefined;unit?:string;signed?:boolean}){return typeof value!=="number"||!Number.isFinite(value)?<span className="reports-unavailable">مش متاح</span>:<span className="reports-number">{unit==='%'?<bdi>{numberText(value,signed)+'%'}</bdi>:<><bdi>{numberText(value,signed)}</bdi>{unit&&<small>{unit}</small>}</>}</span>;}
 export function SampleView({sample}:{sample:Sample|null|undefined}){return sample?<span className="reports-sample"><span>العينة: <NumberValue value={sample.count}/></span>{sample.small_sample&&<span className="reports-small"><StatusBadge>عينة صغيرة</StatusBadge></span>}</span>:<span className="reports-sample">حجم العينة: <span className="reports-unavailable">مش متاح</span></span>;}
-export function Metric({label,value,unit,sample,tone='neutral'}:{label:string;value:Measure;unit?:string;sample?:Sample|null;tone?:'neutral'|'positive'|'warning'}){return <article className={'reports-metric reports-tone-'+tone}><h4>{label}</h4><div className="reports-metric-value"><NumberValue value={value} unit={unit}/></div>{sample!==undefined&&<SampleView sample={sample}/>}</article>;}
+export function MetricFrame({label,children,sample,tone='neutral'}:{label:string;children:ReactNode;sample?:Sample|null;tone?:'neutral'|'positive'|'warning'}){return <article className={'reports-metric reports-tone-'+tone}><h4>{label}</h4><div className="reports-metric-value">{children}</div>{sample!==undefined&&<SampleView sample={sample}/>}</article>;}
+export function Metric({label,value,unit,sample,tone='neutral'}:{label:string;value:Measure;unit?:string;sample?:Sample|null;tone?:'neutral'|'positive'|'warning'}){return <MetricFrame label={label} sample={sample} tone={tone}><NumberValue value={value} unit={unit}/></MetricFrame>;}
 export function GapPanel({items}:{items:readonly {label:string;value:null;why:string}[]}){return <section className="reports-gaps"><h3>مؤشرات لسه مش متاحة</h3><div className="reports-gap-grid">{items.map(item=><div key={item.label}><strong>{item.label}</strong><NumberValue value={item.value}/><p>{item.why}</p></div>)}</div></section>;}
 export function ReportResult<T>({resource,reload,children}:{resource:Resource<T>;reload:()=>void;children:(data:T)=>ReactNode}){
-  if(resource.status==='error')return <div className="reports-state reports-state-error"><h3>معرفتش أحمّل التقرير. حدّث الصفحة وجرّب تاني.</h3><ErrorState message={resource.message} retry={reload}/></div>;
-  if(resource.status==='ready')return <>{children(resource.data)}</>;
-  return <div className="reports-state"><LoadingState/><div className="reports-skeleton" aria-hidden="true"><span/><span/><span/></div></div>;
+  return <ResourceResult resource={resource} reload={reload} wrapError={state=><div className="reports-state reports-state-error"><h3>معرفتش أحمّل التقرير. حدّث الصفحة وجرّب تاني.</h3>{state}</div>} wrapLoading={state=><div className="reports-state">{state}<div className="reports-skeleton" aria-hidden="true"><span/><span/><span/></div></div>}>{children}</ResourceResult>;
 }
 export function ReportEmpty({message}:{message:string}){return <div className="reports-state"><strong>مفيش بيانات للفترة</strong><EmptyState message={message}/></div>;}
 export function MonthFilter({month,onApply,onRefresh}:{month:string;onApply:(month:string)=>void;onRefresh:()=>void}){
@@ -20,7 +18,7 @@ export function MonthFilter({month,onApply,onRefresh}:{month:string;onApply:(mon
   function apply(e:FormEvent){e.preventDefault();if(!validMonth(draft)){setError(true);return;}setError(false);if(draft===month)onRefresh();else onApply(draft);}
   return <form noValidate onSubmit={apply}><FilterBar><label>الشهر (القاهرة)<input type="month" min="1001-01" max="9998-12" value={draft} required onChange={e=>{setDraft(e.target.value);setError(false);}}/></label><button className="primary-action" type="submit">عرض التقرير</button></FilterBar>{error&&<ErrorState message="اختار شهر صحيح."/>}</form>;
 }
-export function defaultRange(){const today=todayInCairo();return {from:addDays(today,-29),to:addDays(today,1)};}
+export { defaultRange } from './periods';
 export function RangeFilter({range,onApply,onRefresh}:{range:{from:string;to:string};onApply:(range:{from:string;to:string})=>void;onRefresh:()=>void}){
   const [from,setFrom]=useState(range.from),[to,setTo]=useState(range.to),[error,setError]=useState(false);
   function apply(e:FormEvent){e.preventDefault();if(!validRange(from,to)){setError(true);return;}setError(false);if(from===range.from&&to===range.to)onRefresh();else onApply({from,to});}

@@ -102,10 +102,10 @@ export function DateField({ label, value, onChange }: { label: string; value: st
 }
 
 /** Shared resource presentation; does not change fetch, retry or domain visibility policies. */
-export function ResourceResult<T>({resource,reload,children}:{resource:Resource<T>;reload:()=>void;children:(data:T)=>ReactNode}){
-  if(resource.status==='error')return <ErrorState message={resource.message} retry={reload}/>;
+export function ResourceResult<T>({resource,reload,children,wrapError,wrapLoading}:{resource:Resource<T>;reload:()=>void;children:(data:T)=>ReactNode;wrapError?:(state:ReactNode)=>ReactNode;wrapLoading?:(state:ReactNode)=>ReactNode}){
+  if(resource.status==='error'){const state=<ErrorState message={resource.message} retry={reload}/>;return <>{wrapError?wrapError(state):state}</>;}
   if(resource.status==='ready')return <>{children(resource.data)}</>;
-  return <LoadingState/>;
+  const state=<LoadingState/>;return <>{wrapLoading?wrapLoading(state):state}</>;
 }
 /** Local wall-clock fields; no timezone conversion or validation is performed here. Domain owns sentinels and validation. */
 export function WeekdaySelect({label,value,onChange,placeholder='اختار',emptyValue='',required}:{label:string;value:string|number;onChange:(value:string)=>void;placeholder?:string;emptyValue?:string|number;required?:boolean}){

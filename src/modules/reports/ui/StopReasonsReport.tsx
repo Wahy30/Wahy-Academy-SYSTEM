@@ -2,13 +2,13 @@ import { useState } from 'react';
 import type { Me } from '../../../web/api';
 import { can } from '../../../web/access';
 import { DataTable, StatusBadge } from '../../../web/components';
-import { todayInCairo } from '../../../web/format';
+import { currentReportMonth } from './periods';
 import { loadLabels, labelFor } from '../../../web/labels';
 import { useResource } from '../../../web/useResource';
 import { loadStopReasons } from './client';
 import { MonthFilter, NumberValue, Period, ReportEmpty, ReportResult, SampleView } from './ReportComponents';
 export function StopReasonsReport({me}:{me:Me}){
-  const [month,setMonth]=useState(()=>todayInCairo().slice(0,7)),data=useResource(month,s=>loadStopReasons(me,month,s)),labels=useResource(can(me,'account.self')?'report-stop-labels':null,s=>loadLabels('stop_reasons',s));
+  const [month,setMonth]=useState(()=>currentReportMonth()),data=useResource(month,s=>loadStopReasons(me,month,s)),labels=useResource(can(me,'account.self')?'report-stop-labels':null,s=>loadLabels('stop_reasons',s));
   const name=(key:string)=>labels.resource.status==='ready'&&labels.resource.data.some(l=>l.key===key)?labelFor(labels.resource.data,key):key;
   const mark=(small:boolean|null)=>small===true?<span className="reports-small"><StatusBadge>عينة صغيرة</StatusBadge></span>:small===null?<span className="reports-unavailable">مش متاح</span>:null;
   return <><header className="reports-panel-heading"><h3>أسباب التوقف</h3><p>عدد الحالات والساعات المفقودة بالإيقاف والتخفيض لكل سبب، مقارنة بالشهر السابق.</p></header><MonthFilter month={month} onApply={setMonth} onRefresh={()=>{data.reload();labels.reload();}}/>

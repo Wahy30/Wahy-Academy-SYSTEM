@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import type { Me } from '../../../web/api';
-import { todayInCairo } from '../../../web/format';
+import { currentReportMonth } from './periods';
 import { useResource } from '../../../web/useResource';
 import { loadHours, reportGaps, type HourKey } from './client';
 import { Bars, GapPanel, Metric, MonthFilter, NumberValue, Period, ReportEmpty, ReportResult } from './ReportComponents';
 const volumes:readonly {key:HourKey;label:string;tone?:'neutral'|'positive'|'warning'}[]=[{key:'opening_hours',label:'الساعات الافتتاحية'},{key:'closing_hours',label:'الساعات الختامية',tone:'positive'},{key:'added_hours',label:'الساعات المضافة',tone:'positive'},{key:'stopped_hours',label:'الساعات المفقودة بالإيقاف والتخفيض',tone:'warning'}];
 const breakdown:readonly {key:HourKey;label:string}[]=[{key:'new_hours',label:'ساعات الاشتراكات الجديدة'},{key:'upgrade_hours',label:'ساعات الترقيات'},{key:'lost_hours',label:'الساعات المفقودة بالتوقف'},{key:'lost_from_opening_hours',label:'  منها: كانت في الافتتاحي (بتدخل في معدل الفقد)'.trim()},{key:'lost_in_month_hours',label:'  منها: بدأت واتوقفت في نفس الشهر (مش في المعدل)'.trim()},{key:'reduction_from_opening_hours',label:'تقليلات من الافتتاحي (بتدخل في المعدل)'},{key:'reduction_hours',label:'ساعات التخفيض'},{key:'erased_hours',label:'الساعات الناتجة عن إخفاء الهوية'},{key:'reserved_hours',label:'الساعات المحجوزة'},{key:'taught_hours',label:'الساعات المنفذة'}];
 export function HoursReport({me}:{me:Me}){
-  const [month,setMonth]=useState(()=>todayInCairo().slice(0,7)),data=useResource(month,s=>loadHours(me,month,s));
+  const [month,setMonth]=useState(()=>currentReportMonth()),data=useResource(month,s=>loadHours(me,month,s));
   return <><header className="reports-panel-heading"><h3>الساعات والنمو والاحتفاظ</h3><p>حركة ساعات الاشتراكات خلال الشهر، مع الحصص المنفذة ومعدلات الفقد.</p></header><MonthFilter month={month} onApply={setMonth} onRefresh={data.reload}/>
     <ReportResult resource={data.resource} reload={data.reload}>{r=>{const m=r.metrics;return <><Period month={r.month}/>{Object.values(m).every(n=>n===0||n===null)&&m.opening_hours===0&&m.closing_hours===0&&m.taught_hours===0&&m.added_hours===0&&m.stopped_hours===0&&<ReportEmpty message="مفيش ساعات افتتاحية أو مضافة أو مفقودة أو منفذة في بيانات الشهر."/>}<div className="reports-metric-grid">{volumes.map(v=><Metric key={v.key} label={v.label} value={m[v.key]} unit="ساعة" tone={v.tone} sample={r.volumeSamples[v.key]??null}/>)}
         {/* QA 5 ديسمبر: ساعات «إخفاء الهوية» كانت بتتحسب في الختامي وبرّه الكروت، فالمعادلة مكانت مطابقة على الشاشة. */}

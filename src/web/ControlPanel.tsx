@@ -4,7 +4,7 @@ import { DisabledReason, reasonAttrs } from './disabled-reason';
 import { Icon } from './icons';
 import { controlPanelLabels as text } from './labels';
 import { mountControlPanel, type OdooSlots } from './odoo-control-panel/mount';
-import { PanelPageRange, PanelSearchField, panelViewChoices } from './odoo-control-panel/PanelParts';
+import { PanelPageRange, PanelSearchField, panelViewChoices } from './control-panel/PanelParts';
 import type { PanelConfig } from './shell/ControlPanel';
 
 export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {

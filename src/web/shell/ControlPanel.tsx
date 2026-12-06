@@ -6,7 +6,7 @@ import type { PageArgs } from '../hash-route';
 import { pageLabel } from '../Navigation';
 import { DisabledReason, reasonAttrs } from '../disabled-reason';
 import { sectionForRoute } from './sections';
-import { PanelPageRange, PanelSearchField, panelViewChoices } from '../odoo-control-panel/PanelParts';
+import { PanelPageRange, PanelSearchField, panelViewChoices } from '../control-panel/PanelParts';
 import { Icon } from '../icons';
 import { controlPanelLabels as text } from '../labels';
 const OdooControlPanel = lazy(() => import('../ControlPanel'));
@@ -69,19 +69,23 @@ export function PanelHost({ page, args, familyId, onNavigate, me, children }: { 
   const cfg = registration?.route === route ? registration.cfg : null;
   // ارتفاع شريط التحكم الثابت: رأس الجدول الثابت والـscroll-padding بيقفوا تحته بالظبط (بيتغير لو الشريط لفّ سطر).
   const [panel, setPanel] = useState<HTMLElement | null>(null);
+  const noPanel = page === 'launcher';
   useLayoutEffect(() => {
-    const el = panel; if (!el) return;
     const style = document.documentElement.style;
+    const el = panel;
+    // An existing host without a panel owns an explicit zero. Removing the variable here
+    // would activate the legacy 71px scroll-padding fallback on the launcher.
+    if (noPanel || !el) { style.setProperty('--cp-h', '0px'); return () => style.removeProperty('--cp-h'); }
     let active = true;
     const measure = () => { if (active) style.setProperty('--cp-h', el.offsetHeight + 'px'); };
     measure();
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
     ro?.observe(el); window.addEventListener('resize', measure);
     return () => { active = false; ro?.disconnect(); window.removeEventListener('resize', measure); style.removeProperty('--cp-h'); };
-  }, [panel]);
+  }, [panel, noPanel]);
   // صفحة الأقسام (قرار أحمد 5 ديسمبر 2026): مفيش شريط تحكم خالص — لا قوائم ولا شريط فتات.
   // الصفحة أيقونات الأقسام بس، والمزوّد بيفضل عشان أي شاشة جوه تقدر تسجّل إعداداتها.
-  if (page === 'launcher') return <PanelCtx.Provider value={store}>{children}
+  if (noPanel) return <PanelCtx.Provider value={store}>{children}
   </PanelCtx.Provider>;
   return <PanelCtx.Provider value={store}>
     <ControlPanel innerRef={setPanel} page={page} args={args} familyId={familyId} cfg={cfg} onNavigate={onNavigate} me={me} />

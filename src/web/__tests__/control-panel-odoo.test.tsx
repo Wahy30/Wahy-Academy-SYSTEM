@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { URL as NodeURL } from 'node:url';
-import { ControlPanel } from '../shell/ControlPanel';
+import { ControlPanel, PanelHost } from '../shell/ControlPanel';
 import OdooControlPanel from '../ControlPanel';
 
 const stylesCss = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
@@ -123,5 +123,36 @@ describe('shared control panel contract', () => {
     expect(host.querySelector('.cp-range')?.textContent).toBe('مفيش نتائج');
     await act(async () => root.render(<OdooControlPanel breadcrumbs={<span>السجلات</span>} cfg={{pager}}/>));
     await vi.waitFor(() => expect(host.querySelector('.wahy-odoo-range')?.textContent).toBe('مفيش نتائج'));
+  });
+});
+
+describe('control panel review regressions', () => {
+  let host: HTMLDivElement, root: Root;
+  beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host=document.createElement('div'); document.body.append(host); root=createRoot(host); });
+  afterEach(async () => { await act(async()=>root.unmount()); host.remove(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+  it('keeps the correct measured offset through launcher navigation and ignores a retired observer', async () => {
+    let height=72; vi.spyOn(HTMLElement.prototype,'offsetHeight','get').mockImplementation(()=>height);
+    const callbacks: ResizeObserverCallback[]=[]; const disconnect=vi.fn();
+    vi.stubGlobal('ResizeObserver',class { constructor(callback:ResizeObserverCallback){callbacks.push(callback);} observe(){} disconnect(){disconnect();} });
+    const style=document.documentElement.style, render=(page:'billing'|'launcher')=>act(async()=>root.render(<PanelHost page={page} args={{}} onNavigate={()=>{}}><div>محتوى</div></PanelHost>));
+    await render('billing'); expect(style.getPropertyValue('--cp-h')).toBe('72px'); expect(callbacks.length).toBeGreaterThan(0);
+    const retired=callbacks.at(-1)!; height=91;
+    await act(async()=>window.dispatchEvent(new Event('resize'))); expect(style.getPropertyValue('--cp-h')).toBe('91px');
+    await render('launcher'); expect(host.querySelector('.control-panel')).toBeNull(); expect(style.getPropertyValue('--cp-h')).toBe('0px'); expect(disconnect).toHaveBeenCalled();
+    retired([],{} as ResizeObserver); expect(style.getPropertyValue('--cp-h')).toBe('0px');
+    height=65; await render('billing'); expect(style.getPropertyValue('--cp-h')).toBe('65px');
+    await act(async()=>root.render(null)); expect(style.getPropertyValue('--cp-h')).toBe('');
+  });
+  it('uses one shared search input and preserves the numeric range contract in the React adapter', async () => {
+    const onChange=vi.fn(), pager={from:26,to:50,total:183,canPrev:true,canNext:true,onPrev:vi.fn(),onNext:vi.fn()};
+    const render=(numeric:boolean)=>act(async()=>root.render(<ControlPanel page="families" args={{}} onNavigate={()=>{}} cfg={{search:{label:'بحث',value:'',onChange,numeric},pager}}/>));
+    await render(false); const input=host.querySelector<HTMLInputElement>('[data-search-input]')!;
+    expect(input.type).toBe('search'); expect(input.closest('label')?.textContent).toBe('بحث');
+    const range=host.querySelector('.cp-range')!;
+    expect(range.getAttribute('dir')).toBe('rtl'); expect(range.textContent).toBe('\u206626-50\u2069 من \u2066183\u2069');
+    await render(true); const phone=host.querySelector<HTMLInputElement>('[data-search-input]')!;
+    expect(phone.type).toBe('tel'); expect(phone.dir).toBe('ltr');
+    await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(phone,'+١٢٣ abc'); phone.dispatchEvent(new Event('input',{bubbles:true}));});
+    expect(onChange).toHaveBeenLastCalledWith('+123');
   });
 });

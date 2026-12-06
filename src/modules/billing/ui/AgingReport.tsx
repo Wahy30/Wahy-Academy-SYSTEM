@@ -34,14 +34,13 @@ export function AgingReport({ me }: { me: Me }) {
       </div>
       <p className="hint">«من/إلى» بيفلتروا على تاريخ ترحيل الفاتورة في الدفتر. من غيرهم التقرير بيشمل كل الفواتير الصادرة لحد اليوم اللي فوق.</p>
       {!valid && <p role="alert" className="billing-notice">اختار تواريخ صحيحة (البداية قبل النهاية).</p>}
-      {valid && <Result resource={resource} reload={reload}>{(r) => <>
+      {valid && <Result resource={resource} reload={reload}>{(r) => r.truncated ? <p role="alert" className="billing-notice">التقرير غير متاح لأن البيانات مش كاملة. ضيّق فترة الترحيل واعرض التقرير تاني.</p> : <>
         <p className="hint">{r.invoice_count.toLocaleString('en-US')} فاتورة غير مسددة · {r.rows.length.toLocaleString('en-US')} أسرة · التقرير لحد <bdi dir="ltr">{r.as_of}</bdi>.</p>
         {r.rows.length === 0 ? <p className="billing-notice" role="status">مفيش فواتير غير مسددة في الفترة دي.</p> : <Table label="أعمار الديون">
           <thead><tr><th scope="col">الأسرة</th>{AGING_BUCKETS.map((b) => <th key={b} scope="col">{BUCKET_LABELS[b]}</th>)}<th scope="col">الإجمالي</th><th scope="col">الفواتير</th></tr></thead>
           <tbody>{r.rows.map((x) => <RowView key={x.family_id} row={x} currency={currency} />)}</tbody>
           <tfoot><tr><th scope="row">الإجمالي العام</th>{AGING_BUCKETS.map((b) => <td key={b}><Money amount={r.totals[b]} currency={currency} /></td>)}<td><Money amount={r.totals.total} currency={currency} /></td><td>{r.invoice_count.toLocaleString('en-US')}</td></tr></tfoot>
         </Table>}
-        {r.truncated && <p role="alert" className="billing-notice">عدد الأسر أكبر من 500، فمعروض أول 500 بس والإجمالي العام شامل الباقي. ضيّق الفترة عشان تشوف الكل.</p>}
       </>}</Result>}
     </section>
   </section>;

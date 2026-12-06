@@ -24,6 +24,8 @@ export function Chatter(props: ChatterProps) {
 }
 function RecordChatter({ me, entityType, entityId, extra, title = 'سجل التغييرات والملاحظات', emptyHint = 'مفيش تعليقات أو ملاحظات لسه.', visible = true, refreshVersion = 0 }: ChatterProps) {
   const [rows, setRows] = useState<ChatterRow[] | null>(null);
+  const [next, setNext] = useState<string | null>(null), [olderBusy, setOlderBusy] = useState(false), [olderError, setOlderError] = useState<string | null>(null);
+  const olderRequest = useRef<AbortController | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [kind, setKind] = useState<'message' | 'note'>('message');
   const [text, setText] = useState('');
@@ -34,6 +36,11 @@ function RecordChatter({ me, entityType, entityId, extra, title = 'سجل الت
   const loading = readVersion !== refreshVersion;
   const listRef = useRef<HTMLOListElement>(null), scrollTop = useRef(0);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+  // Older pages belong to one visible snapshot only. A close, reopen or unmount invalidates them.
+  useLayoutEffect(() => {
+    setOlderBusy(false); setOlderError(null);
+    return () => { olderRequest.current?.abort(); olderRequest.current = null; };
+  }, [visible, refreshVersion]);
   // A new opening invalidates the prior snapshot synchronously; fetch only when visible
   // and no write is pending. Never let a superseded read overwrite a later mutation.
   useEffect(() => {
@@ -41,16 +48,31 @@ function RecordChatter({ me, entityType, entityId, extra, title = 'سجل الت
     const controller = new AbortController();
     setError(null);
     api<{ rows: ChatterRow[]; next: string | null }>('GET', '/chatter/' + entityType + '/' + entityId, undefined, controller.signal)
-      .then(r => { if (live.current && !controller.signal.aborted) { setRows(r.rows ?? []); setError(null); setReadVersion(refreshVersion); } })
-      .catch((e: unknown) => { if (live.current && !controller.signal.aborted) { setRows([]); setError(errorText(e)); setReadVersion(refreshVersion); } });
+      .then(r => { if (live.current && !controller.signal.aborted) { setRows(r.rows ?? []); setNext(r.next ?? null); setError(null); setReadVersion(refreshVersion); } })
+      .catch((e: unknown) => { if (live.current && !controller.signal.aborted) { setRows([]); setNext(null); setError(errorText(e)); setReadVersion(refreshVersion); } });
     return () => controller.abort();
   }, [entityType, entityId, visible, refreshVersion, busy, loading]);
   useLayoutEffect(() => {
     if (visible && !loading && !error && listRef.current) listRef.current.scrollTop = scrollTop.current;
   }, [visible, loading, error]);
 
+  const loadOlder = async () => {
+    if (!visible || loading || error || !next || writing.current || olderRequest.current) return;
+    const cursor = next, controller = new AbortController();
+    olderRequest.current = controller; setOlderBusy(true); setOlderError(null);
+    const active = () => live.current && olderRequest.current === controller && !controller.signal.aborted;
+    try {
+      const r = await api<{rows: ChatterRow[]; next: string | null}>('GET', '/chatter/' + entityType + '/' + entityId + '?before=' + encodeURIComponent(cursor), undefined, controller.signal);
+      if (!active()) return;
+      if (!Array.isArray(r.rows) || r.next === cursor) { setOlderError('تعذر تحميل الرسائل الأقدم. جرّب تاني.'); return; }
+      setRows(prev => { const merged = new Map((prev ?? []).map(row => [row.id, row])); for (const row of r.rows) if (!merged.has(row.id)) merged.set(row.id,row); return [...merged.values()]; });
+      setNext(r.next ?? null);
+    } catch (e) { if (active()) setOlderError(errorText(e)); }
+    finally { if (active()) { olderRequest.current = null; setOlderBusy(false); } }
+  };
+
   const send = async () => {
-    if (!visible || loading || writing.current) return;
+    if (!visible || loading || writing.current || olderRequest.current) return;
     const body = text.trim();
     if (!body) { setFlash(kind === 'note' ? 'اكتب الملاحظة الأول.' : 'اكتب التعليق الأول.'); return; }
     writing.current = true; setBusy(true); setFlash(null);
@@ -68,7 +90,7 @@ function RecordChatter({ me, entityType, entityId, extra, title = 'سجل الت
   const myHandle = 'user:' + me.user.id;
   const mayDelete = (r: ChatterRow) => r.kind !== 'system' && (r.author === myHandle || me.user.role === 'owner' || me.user.role === 'admin');
   const del = async (id: string) => {
-    if (!visible || loading || writing.current) return;
+    if (!visible || loading || writing.current || olderRequest.current) return;
     writing.current = true; setBusy(true); setFlash(null);
     try {
       await api('DELETE', '/chatter/' + entityType + '/' + entityId + '/' + id);
@@ -95,7 +117,7 @@ function RecordChatter({ me, entityType, entityId, extra, title = 'سجل الت
         <textarea value={text} maxLength={4000} disabled={busy} placeholder={kind === 'note' ? 'ملاحظة للفريق، مش بتظهر للأسرة.' : 'تعليق مسجل على المستند.'} onChange={e => setText(e.target.value)} />
       </label>
       <div className="chatter-actions">
-        <button type="button" className="primary-action" disabled={busy || loading || !text.trim()} onClick={() => void send()}>{kind === 'note' ? 'إضافة الملاحظة' : 'إرسال التعليق'}</button>
+        <button type="button" className="primary-action" disabled={busy || olderBusy || loading || !text.trim()} onClick={() => void send()}>{kind === 'note' ? 'إضافة الملاحظة' : 'إرسال التعليق'}</button>
         {text && !busy && <button type="button" className="link" onClick={() => { setText(''); setFlash(null); }}>مسح</button>}
       </div>
       {flash && <p role="status" className="hint">{flash}</p>}
@@ -109,7 +131,9 @@ function RecordChatter({ me, entityType, entityId, extra, title = 'سجل الت
               <time dateTime={item.at}>{formatInstant(item.at, undefined, 'مش متاح')}</time>
               {KIND_LABEL[item.kind as ChatterRow['kind']] && <span className="chatter-kind">{KIND_LABEL[item.kind as ChatterRow['kind']]}</span>}
               <span className="chatter-body">{item.author ? <><b>{item.author}</b> — </> : null}{item.text}</span>
-              {item.canDelete && item.id && <button type="button" className="link chatter-delete" disabled={busy || loading} onClick={() => void del(item.id!)}>حذف</button>}
+              {item.canDelete && item.id && <button type="button" className="link chatter-delete" disabled={busy || olderBusy || loading} onClick={() => void del(item.id!)}>حذف</button>}
             </li>)}</ol>}
+    {!loading && !error && next && <button type="button" className="link" disabled={!visible || busy || olderBusy} onClick={() => void loadOlder()}>{olderBusy ? 'جارٍ تحميل الأقدم…' : 'عرض الرسائل الأقدم'}</button>}
+    {!loading && !error && olderError && <p role="alert" className="billing-notice">{olderError}</p>}
   </section>;
 }

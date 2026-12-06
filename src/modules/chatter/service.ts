@@ -94,13 +94,20 @@ export function appendSystemMessage(tx: Tx, payload: unknown): { id: string } {
 export async function list(ctx: Ctx, entityType: EntityType, entityId: string, before?: string | null, limit = 50): Promise<{ rows: Message[]; next: string | null }> {
   requireScope(ctx.auth, DOMAIN[entityType].read);
   const take = Math.min(Math.max(Number.isSafeInteger(limit) ? limit : 50, 1), 200);
+  let cursor: [string, string] | null = null;
+  if (before !== undefined && before !== null) {
+    const parts = before.split('|'), [at, id] = parts;
+    // The cursor is the exact stored timestamp and ID, not a fixed-width string.
+    if (parts.length !== 2 || !at || at.length > 40 || !Number.isFinite(Date.parse(at)) || !idOk(id)) throw new ApiError('validation', 'invalid chatter cursor', 'field_invalid_format', 'before');
+    cursor = [at, id];
+  }
   const rows = (await ctx.db.prepare(
     `SELECT m.id,m.entity_type,m.entity_id,m.kind,m.body,m.meta_json,m.created_by AS author,m.created_at,
             CASE WHEN m.created_by GLOB 'user:*' THEN (SELECT u.name FROM users u WHERE u.id = substr(m.created_by,6)) ELSE NULL END AS author_name
        FROM entity_messages m
-      WHERE m.entity_type=?1 AND m.entity_id=?2 AND m.deleted_at IS NULL ${before ? 'AND (m.created_at, m.id) < (?3, ?4)' : ''}
-      ORDER BY m.created_at DESC, m.id DESC LIMIT ?${before ? '5' : '3'}`,
-  ).bind(...(before ? [entityType, entityId, before.slice(0, 40), before.slice(41), take + 1] : [entityType, entityId, take + 1])).all<{
+      WHERE m.entity_type=?1 AND m.entity_id=?2 AND m.deleted_at IS NULL ${cursor ? 'AND (m.created_at, m.id) < (?3, ?4)' : ''}
+      ORDER BY m.created_at DESC, m.id DESC LIMIT ?${cursor ? '5' : '3'}`,
+  ).bind(...(cursor ? [entityType, entityId, ...cursor, take + 1] : [entityType, entityId, take + 1])).all<{
     id: string; entity_type: EntityType; entity_id: string; kind: Kind; body: string; meta_json: string | null;
     author: string; created_at: string; author_name: string | null;
   }>()).results;

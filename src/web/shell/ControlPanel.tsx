@@ -5,7 +5,7 @@ import type { Me } from '../api';
 import type { PageArgs } from '../hash-route';
 import { pageLabel } from '../Navigation';
 import { DisabledReason } from '../disabled-reason';
-import { sectionForRoute } from './sections';
+import { DETAIL_PARENT, sectionForRoute } from './sections';
 import { PanelPageRange, PanelSearchField, panelViewChoices, PanelGroupingSelect, panelExportProps, panelPagerButtonProps } from '../control-panel/PanelParts';
 import type { Crumb, PanelConfig, ViewMode } from '../control-panel/types';
 import { CursorPager } from '../control-panel/CursorPager';
@@ -78,11 +78,17 @@ export function ControlPanel({ page, args, familyId, cfg, onNavigate, innerRef, 
   const currentLabel = pageLabel(page);
   // المسار بيعرض بس الصفحات اللي الحساب ده يقدر يفتحها (طلب مراجعة 4 ديسمبر) — مفيش لينك بيوصل لصفحة غير مصرح بها
   const allowed = (p?: Page) => !me || !p || canOpenPage(me, p);
-  const crumbs: Crumb[] = cfg?.crumbs ?? [
+  // صفحة سجل ليها قايمة أب (تقرير تقدم): القسم › القايمة › السجل — والرجوع للقايمة من المسار المشترك نفسه.
+  const parent = DETAIL_PARENT[page];
+  const crumbs: Crumb[] = cfg?.crumbs ?? (parent ? [
+    ...(allowed(section.home) && section.home !== parent ? [{ label: section.label, page: section.home }] : []),
+    ...(allowed(parent) ? [{ label: pageLabel(parent), page: parent }] : []),
+    cfg?.record ?? { label: currentLabel },
+  ] : [
     ...(allowed(section.home) ? [{ label: section.label, page: section.home }] : []),
     { label: currentLabel, page, args },
     ...(cfg?.record ? [cfg.record] : []),
-  ];
+  ]);
   const breadcrumbs = <nav className="cp-crumbs" aria-label={text.breadcrumbs}>
         {crumbs.map((c, i) => i === crumbs.length - 1
           ? <span className="topbar-title" key={'c' + i} aria-current="page"><strong>{c.label}</strong></span>

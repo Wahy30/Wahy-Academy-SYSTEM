@@ -9,10 +9,12 @@ let host: HTMLDivElement, root: Root;
 beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
 
-const report = (id: string, status: 'submitted' | 'reviewed' | 'sent', familyName: string | null) => ({
+// العقد الجديد (06/12/2026): حالتين منفصلتين بدل status واحدة — محتوى (مسودة/معتمد) وإرسال (متبعتش/اتبعت/فشل).
+const report = (id: string, content: 'draft' | 'approved', send: 'not_sent' | 'sent' | 'failed', familyName: string | null) => ({
   id, subscription_id: 'sub_' + id, family_id: 'fam_1', family_name: familyName, child_name: 'طفل تجريبي ' + id, teacher_name: 'مدرس تجريبي',
   month: '2026-11', memorized_from: 'الفاتحة', memorized_to: 'الناس', rating: 4, surah_completed: 0, teacher_notes: null,
-  status, submitted_at: '2026-11-20T10:00:00.000Z', sent_to_parent_at: null, updated_at: '2026-11-20T10:00:00.000Z',
+  support_points: null, next_month_plan: null, content_state: content, send_state: send, version: 1,
+  submitted_at: '2026-11-20T10:00:00.000Z', sent_to_parent_at: null, updated_at: '2026-11-20T10:00:00.000Z',
 });
 const CURSOR = '2026-11|2026-11-20T10:00:00.000Z|r1';
 const calls: string[] = [];
@@ -21,19 +23,19 @@ function backend(nextCursor: string | null = null) {
     calls.push(url);
     const u = new URL(url, 'http://x');
     if (u.pathname.endsWith('/progress-reports/pending')) return new Response(JSON.stringify({ month: '2026-12', items: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
-    return new Response(JSON.stringify({ items: [report('r1', 'reviewed', 'أسرة تجريبية')], next_cursor: nextCursor }), { status: 200, headers: { 'content-type': 'application/json' } });
+    return new Response(JSON.stringify({ items: [report('r1', 'approved', 'not_sent', 'أسرة تجريبية')], next_cursor: nextCursor }), { status: 200, headers: { 'content-type': 'application/json' } });
   });
 }
 const searchBox = () => host.querySelector<HTMLInputElement>('[data-search-input]')!;
 const button = (t: string) => Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b => b.textContent === t);
 const queryOf = (url: string) => new URL(url, 'http://x').searchParams;
 
-it('القائمة بتعرض اسم الأسرة وحالة «اتراجع»، والبحث بيوصل للسيرفر كـq', async () => {
+it('القائمة بتعرض اسم الأسرة والحالتين (معتمد + متبعتش)، والبحث بيوصل للسيرفر كـq', async () => {
   vi.stubGlobal('fetch', backend());
-  await act(async () => root.render(<ProgressReports me={me('owner')} />)); await act(async () => {});
+  await act(async () => root.render(<ProgressReports me={me('owner')} onOpen={() => {}} />)); await act(async () => {});
   expect(host.textContent).toContain('أسرة تجريبية');
-  expect(host.textContent).toContain('اتراجع');
-  expect(host.textContent).not.toContain('الراجع');
+  expect(host.textContent).toContain('معتمد');
+  expect(host.textContent).toContain('متبعتش');
   // أسرة بلا اسم بتتكتب «أسرة بدون اسم» مش فراغ
   expect(host.textContent).toContain('الأسرة');
 
@@ -44,8 +46,7 @@ it('القائمة بتعرض اسم الأسرة وحالة «اتراجع»، 
 
 it('الترقيم: «تالية» بتظهر لما فيه مؤشر وبتعتبر المؤشر نفسه، و«السابقة» بترجع لصفحة 1', async () => {
   vi.stubGlobal('fetch', backend(CURSOR));
-  await act(async () => root.render(<ProgressReports me={me('owner')} />)); await act(async () => {});
-  console.log('TEXT2', host.textContent);
+  await act(async () => root.render(<ProgressReports me={me('owner')} onOpen={() => {}} />)); await act(async () => {});
   const next = button('التالية')!;
   expect(next.disabled).toBe(false);
   expect(button('السابقة')!.disabled).toBe(true);

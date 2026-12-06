@@ -118,7 +118,11 @@ const tabOf = (args: PageArgs | undefined) => (args?.tab ?? '');
 export const sameItem = (item: MenuItem, page: Page, args: PageArgs) =>
   item.page !== undefined && item.page === page && tabOf(item.args) === tabOf(args);
 /** القسم اللي بيحتوي الصفحة الحالية — لشريط الشل (نفس منطق المسار القديم). */
+/** صفحات سجل مفتوح بتتبع صفحة قايمة (مش بنود منيو): القسم والمسار بييجوا من القايمة. */
+export const DETAIL_PARENT: Partial<Record<Page, Page>> = { progressReport: 'progressReports' };
 export function sectionForRoute(page: Page, args: PageArgs): Section {
+  const parent = DETAIL_PARENT[page];
+  if (parent) return sectionForRoute(parent, {});
   const exact = SECTIONS.find(s => s.items.some(i => itemMatches(i, page, args)));
   if (exact) return exact;
   return SECTIONS.find(s => s.items.some(i => itemPages(i).some(l => l.page === page)) || s.settings?.page === page) ?? SECTIONS[0]!;

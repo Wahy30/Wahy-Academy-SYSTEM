@@ -2,7 +2,7 @@
 // وBack/Forward بيتنقلوا جوه التطبيق بدل ما يخرجوا منه أو يوصلوا لشاشة الدخول (طلب أحمد 3).
 import { PAGES, type Page } from './access';
 
-export type PageArgs = { tab?: string; status?: string; basis?: string; draft?: string };
+export type PageArgs = { tab?: string; status?: string; basis?: string; draft?: string; sub?: string; month?: string };
 export type RouteState = { page: Page; familyId?: string; args: PageArgs };
 const KNOWN = new Set<string>(PAGES.map((p) => p.key));
 /** روابط قديمة/خارجية بتوصل بصفحة مش موجودة بالاسم ده ← الصفحة الصح (QA 5 ديسمبر: /invoices → #/billing). */
@@ -23,6 +23,8 @@ export function parseHash(hash: string): RouteState | null {
   if (status) args.status = status;
   if (q.get('basis') === 'first_conversation') args.basis = 'first_conversation';
   const draft = q.get('draft'); if (draft) args.draft = draft; // مسودة محددة في شاشة الإصدار (Gemini 121)
+  const sub = q.get('sub'); if (sub) args.sub = sub; // تقرير تقدم جديد: اشتراك الشهر
+  const month = q.get('month'); if (month && /^\d{4}-(0[1-9]|1[0-2])$/.test(month)) args.month = month;
   // كشف حساب الأسرة شاشة مستقلة: #/billing/families/<familyId>/statement
   if (page === 'billing' && segs[1] === 'families' && segs[2] && segs[3] === 'statement') {
     try { return { page: 'billingStatement', familyId: decodeURIComponent(segs[2]), args }; } catch { return null; }
@@ -46,6 +48,8 @@ export function toHash(route: RouteState): string {
   if (route.args.status) q.set('status', route.args.status);
   if (route.args.basis) q.set('basis', route.args.basis);
   if (route.args.draft) q.set('draft', route.args.draft);
+  if (route.args.sub) q.set('sub', route.args.sub);
+  if (route.args.month) q.set('month', route.args.month);
   const s = q.toString();
   return s ? h + '?' + s : h;
 }

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Permission } from '../contracts/permissions';
 import type { Me } from './api';
 import { can } from './access';
@@ -67,14 +67,5 @@ export function CairoDateField({ label, value, onChange, disabled, required }: {
   return <label>{label}<input type="date" dir="ltr" required={required} disabled={disabled} value={value} onChange={(e) => onChange(e.target.value)} /></label>;
 }
 
-export function ConfirmDialog({ title, children, busy = false, confirmDisabled = false, onCancel, onConfirm, confirmLabel = 'تأكيد' }: { title: string; children: ReactNode; busy?: boolean; confirmDisabled?: boolean; onCancel: () => void; onConfirm: () => void; confirmLabel?: string }) {
-  const ref = useRef<HTMLDialogElement>(null), titleId = useId();
-  useEffect(() => {
-    const dialog = ref.current, previous = document.activeElement;
-    if (dialog && !dialog.open) dialog.showModal();
-    return () => { if (dialog?.open) dialog.close(); if (previous instanceof HTMLElement && previous.isConnected) previous.focus(); };
-  }, []);
-  return <dialog ref={ref} className="screen-dialog" aria-labelledby={titleId} onCancel={e => { e.preventDefault(); if (!busy) onCancel(); }}>
-    <h3 id={titleId}>{title}</h3>{children}<div className="screen-actions"><button type="button" disabled={busy || confirmDisabled} className="primary-action" onClick={onConfirm}>{confirmLabel}</button><button type="button" className="link" disabled={busy} onClick={onCancel}>رجوع</button></div>
-  </dialog>;
-}
+// الحوار انتقل لـ src/web/dialog.tsx (مرحلة D)؛ التصدير من هنا بيفضل زي ما هو للشاشات اللي بتستورده.
+export { ConfirmDialog } from './dialog';

@@ -25,18 +25,22 @@ it('reloads users on 409 and sends the fresh version on explicit retry', async (
     throw new Error('Unexpected fictional request');
   });
   vi.stubGlobal('fetch', fetchMock);
-  vi.stubGlobal('confirm', vi.fn(() => true)); // حوار تأكيد التعطيل الجديد (م111) — موافقة دائمة في الاختبار
+  // عقد مرحلة D: التأكيد بقى حوار في الشاشة (مش window.confirm) — الاختبار بيدوس زرار التأكيد جوه الحوار.
   const toggle = () => Array.from(host.querySelectorAll<HTMLButtonElement>('tbody button')).find((b) => b.textContent === 'إيقاف')!;
+  const confirmToggle = () => Array.from(host.querySelectorAll<HTMLButtonElement>('dialog button')).find((b) => b.textContent === 'إيقاف الحساب')!;
   try {
     await act(async () => root.render(<Users meId="u_owner_fake" />));
     expect(reads).toBe(1);
     await act(async () => toggle().click());
+    expect(patches).toHaveLength(0); // مفيش PATCH قبل التأكيد
+    await act(async () => confirmToggle().click());
     expect(reads).toBe(2); expect(toggle().disabled).toBe(true);
     expect(patches).toEqual([{ active: false, expected_updated_at: old }]);
     await act(async () => release(response({ users: [{ ...user, updated_at: fresh }] })));
     expect(host.textContent).toContain('اتغيّر من حد تاني، حدّثنا القائمة، راجع وجرّب تاني');
     expect(toggle().disabled).toBe(false);
     await act(async () => toggle().click());
+    await act(async () => confirmToggle().click());
     expect(patches).toEqual([{ active: false, expected_updated_at: old }, { active: false, expected_updated_at: fresh }]);
     expect(reads).toBe(3);
   } finally { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); }

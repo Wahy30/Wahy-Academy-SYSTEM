@@ -3,6 +3,7 @@ import { NameText, ErrorState, LabelSelect } from '../../../web/components';
 import { formatInstant } from '../../../web/format';
 import { GENDER_LABELS, TEACHER_GENDER_PREFS, itemPath, versioned, type Child, type Change, type FamilyLabels } from './client';
 import { labelFor } from '../../../web/labels';
+import { useConfirm } from '../../../web/dialog';
 /** عيب QA 5 ديسمبر: طفل عنده سنة ميلاد كان بيتعرض «السن مش محدد». الجدول فيه سنة الميلاد بس (مفيش تاريخ ميلاد كامل)،
  *  فالسن بيتحسب من سنة الميلاد كل مرة من غير ما يتخزن — يعني بيتحدث لوحده مع الوقت، ومكتوب إنه تقريبي (± سنة). */
 export function childAgeText(c: { birth_year: number | null; age_at: number | null; age_recorded_at: string | null }, year = new Date().getFullYear()): string {
@@ -29,13 +30,14 @@ export function childChange(d:ChildDraft,labels:FamilyLabels,c?:Child):Change|nu
 }
 export function FamilyChildren({children,labels,privateFields,writable,busy,onChange}:{children:Child[];labels:FamilyLabels;privateFields:boolean;writable:boolean;busy:boolean;onChange:(c:Change)=>void}) {
   const [editing,setEditing]=useState<string|null>(null),[draft,setDraft]=useState<ChildDraft>(childDraft),[invalid,setInvalid]=useState(false);
+  const {ask,node:dialogNode}=useConfirm();
   const current=children.find(c=>c.id===editing);
   const open=(id:string,c?:Child)=>{setEditing(id);setDraft(childDraft(c));setInvalid(false);};
   const change=(k:keyof ChildDraft,v:string)=>setDraft(d=>({...d,[k]:v}));
   function submit(e:FormEvent){e.preventDefault();if(!writable||busy)return;const body=childChange(draft,labels,current);if(!body){setInvalid(true);return;}onChange(body);}
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   return <section className="card"><h3>الأطفال ({children.length})</h3>{children.length===0&&<p className="hint">مفيش أطفال متسجلين.</p>}
-    {children.map(c=><div className="sales-row" key={c.id}><div><b><NameText>{c.name??'مش متاح'}</NameText></b><p className="hint">{childAgeText(c)}</p><p>{c.level_key?labelFor(labels.child_levels,c.level_key):'مستوى مش محدد'} · {c.goal_key?labelFor(labels.child_goals,c.goal_key):'هدف مش محدد'} · {c.teacher_gender_pref?GENDER_LABELS[c.teacher_gender_pref]??'مش محدد':'بدون تفضيل'}</p>{privateFields&&c.notes&&<p>{c.notes}</p>}</div>{writable&&<div className="screen-actions"><button className="link" type="button" disabled={busy} onClick={()=>open(c.id,c)}>تعديل الطفل</button><button className="link" type="button" disabled={busy} onClick={()=>{if(window.confirm('حذف بيانات الطفل؟'))onChange({method:'DELETE',suffix:itemPath('children',c.id),body:versioned(c.updated_at)});}}>حذف الطفل</button></div>}</div>)}
+    {children.map(c=><div className="sales-row" key={c.id}><div><b><NameText>{c.name??'مش متاح'}</NameText></b><p className="hint">{childAgeText(c)}</p><p>{c.level_key?labelFor(labels.child_levels,c.level_key):'مستوى مش محدد'} · {c.goal_key?labelFor(labels.child_goals,c.goal_key):'هدف مش محدد'} · {c.teacher_gender_pref?GENDER_LABELS[c.teacher_gender_pref]??'مش محدد':'بدون تفضيل'}</p>{privateFields&&c.notes&&<p>{c.notes}</p>}</div>{writable&&<div className="screen-actions"><button className="link" type="button" disabled={busy} onClick={()=>open(c.id,c)}>تعديل الطفل</button><button className="link" type="button" disabled={busy} onClick={()=>{void (async()=>{if(await ask({title:'حذف بيانات الطفل',body:`بيانات ${c.name??'الطفل'} هتتشال من البطاقة. الخطوة دي بتتسجل في سجل التغييرات.`,confirmLabel:'حذف الطفل'}))onChange({method:'DELETE',suffix:itemPath('children',c.id),body:versioned(c.updated_at)});})();}}>حذف الطفل</button></div>}</div>)}
     {writable&&<button type="button" disabled={busy} onClick={()=>open('new')}>إضافة طفل</button>}
     {writable&&editing!==null&&<form noValidate className="sales-form" onSubmit={submit} autoComplete="off"><fieldset disabled={busy}><div className="sales-fields">
       <label>اسم الطفل<input required maxLength={120} value={draft.name} onChange={e=>change('name',e.target.value)}/></label>
@@ -46,5 +48,6 @@ export function FamilyChildren({children,labels,privateFields,writable,busy,onCh
       <label>تفضيل المدرس<select value={draft.teacher_gender_pref} onChange={e=>change('teacher_gender_pref',e.target.value)}><option value="">بدون تحديد</option>{TEACHER_GENDER_PREFS.map(g=><option key={g} value={g}>{GENDER_LABELS[g]}</option>)}</select></label>
       <label className="sales-wide">ملاحظات الطفل<textarea maxLength={1000} value={draft.notes} onChange={e=>change('notes',e.target.value)}/></label>
     </div></fieldset>{invalid&&<ErrorState message="راجع اسم الطفل والسن وسنة الميلاد."/>}<div className="screen-actions"><button className="primary-action" type="submit" disabled={busy}>حفظ الطفل</button><button className="link" type="button" disabled={busy} onClick={()=>setEditing(null)}>إلغاء</button></div></form>}
+    {dialogNode}
   </section>;
 }

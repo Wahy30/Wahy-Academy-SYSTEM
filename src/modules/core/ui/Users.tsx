@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, errorText, HttpError, ROLE_LABELS, type Role } from '../../../web/api';
 import { DataTable, NameText, StatusBadge } from '../../../web/components';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
+import { useConfirm } from '../../../web/dialog';
 
 interface User {
   id: string;
@@ -38,6 +39,8 @@ export function Users({ meId }: { meId: string }) {
   const [form, setForm] = useState({ name: '', username: '', email: '', role: 'sales' as Role, password: '' });
   const [emailDraft, setEmailDraft] = useState<{ id: string; value: string } | null>(null);
   const [roleEdit, setRoleEdit] = useState<string | null>(null);
+  // تأكيد داخل الشاشة بدل window.confirm (مرحلة D): الاسم بيتقرا في الحوار، والرجوع مالوش أثر.
+  const { ask, node: confirmNode } = useConfirm();
 
   const [patching, setPatching] = useState(false), [needsReload, setNeedsReload] = useState(false);
   const patchLock = useRef(false);
@@ -105,10 +108,10 @@ export function Users({ meId }: { meId: string }) {
     patchLock.current = true; setPatching(true);
     try { await fn(); } finally { patchLock.current = false; setPatching(false); }
   };
-  const patch = (u: User, body: Partial<User>) => {
+  const patch = async (u: User, body: Partial<User>) => {
     if (needsReload) return;
     // تأكيد صريح بالاسم قبل تعطيل حساب — التعطيل بيقفل الجلسات فورًا
-    if (body.active === false && u.active && !window.confirm(`إيقاف حساب ${u.name} (${ROLE_LABELS[u.role]})؟ هيتقفل فورًا وكل جلساته هتتنهي.`)) return;
+    if (body.active === false && u.active && !(await ask({ title: `إيقاف حساب ${u.name}`, body: `${ROLE_LABELS[u.role]} · هيتقفل فورًا وكل جلساته هتتنهي.`, confirmLabel: 'إيقاف الحساب' }))) return;
     return withPatchLock(() => act(() => api('PATCH', `/users/${u.id}`, { ...body, expected_updated_at: u.updated_at }, undefined, EMAIL_ERRORS), 'اتحفظ.', true));
   };
   const saveEmail = (u: User) => {
@@ -119,14 +122,19 @@ export function Users({ meId }: { meId: string }) {
   const [issuedCode, setIssuedCode] = useState<{ name: string; code: string; expires_at: string } | null>(null);
   const resetPw = (u: User) => {
     // كود استعادة مرة واحدة بيوصل للشخص نفسه — الإدارة مبتحطش كلمة سر لحد (تشديد أمني، بند الاستعادة 1)
-    if (!window.confirm(`إصدار كود استعادة كلمة سر لـ ${u.name}؟ الكود هيظهر مرة واحدة بس، وصالح لمدة 30 دقيقة، وكل إصدار بيرفع تنبيه.`)) return;
-    void act(async () => {
-      const r = await api<{ code: string; expires_at: string }>('POST', `/users/${u.id}/password-reset-code`);
-      setIssuedCode({ name: u.name, code: r.code, expires_at: r.expires_at });
-    }, 'اتصدر الكود. سلّمه للشخص نفسه.');
+    void (async () => {
+      if (!(await ask({ title: `إصدار كود استعادة لـ ${u.name}`, body: 'الكود هيظهر مرة واحدة بس، وصالح لمدة 30 دقيقة، وكل إصدار بيرفع تنبيه.', confirmLabel: 'إصدار الكود' }))) return;
+      await act(async () => {
+        const r = await api<{ code: string; expires_at: string }>('POST', `/users/${u.id}/password-reset-code`);
+        setIssuedCode({ name: u.name, code: r.code, expires_at: r.expires_at });
+      }, 'اتصدر الكود. سلّمه للشخص نفسه.');
+    })();
   };
   const reset2fa = (u: User) => {
-    if (window.confirm(`إلغاء التحقق بخطوتين لـ ${u.name}؟ هيحتاج يفعله تاني.`)) void act(() => api('POST', `/users/${u.id}/2fa/reset`), 'اتلغى.');
+    void (async () => {
+      if (!(await ask({ title: `إلغاء التحقق بخطوتين لـ ${u.name}`, body: 'هيحتاج يفعله تاني.', confirmLabel: 'إلغاء التحقق' }))) return;
+      await act(() => api('POST', `/users/${u.id}/2fa/reset`), 'اتلغى.');
+    })();
   };
 
   return (
@@ -221,6 +229,7 @@ export function Users({ meId }: { meId: string }) {
         <label>كلمة سر مؤقتة<input ref={fieldRefs.password} type="password" aria-label="كلمة سر مؤقتة" placeholder="كلمة سر مؤقتة" dir="ltr" autoComplete="new-password" minLength={10} aria-invalid={invalid('password')} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />{fieldError('password')}</label>
         <button type="submit" disabled={creating}>إضافة</button>
       </form>
+      {confirmNode}
     </section>
   );
 }

@@ -56,7 +56,11 @@ describe('sales own-family scope on lessons, subscriptions and progress reports'
     const upd = (id: string) => env.DB.prepare('SELECT updated_at FROM progress_reports WHERE id = ?1').bind(id).first<any>().then((r) => r.updated_at);
     expect((await req('POST', `/progress-reports/${rb}/review`, 'sales', { expected_updated_at: await upd(rb) })).status).toBe(404);
     expect((await req('POST', `/progress-reports/${rb}/send`, 'sales', { expected_updated_at: await upd(rb) })).status).toBe(404);
-    expect((await req('POST', `/progress-reports/${ra}/review`, 'sales', { expected_updated_at: await upd(ra) })).status).toBe(200);
+    // عقد 06/12/2026: الاعتماد للمشرف الأكاديمي (مالك/أدمن) بس — السيلز بيسلّم مسودة ومبيعتمدش،
+    // بس نطاقه لسه شغال: تقرير أسرة مش بتاعته بياخد 404 مش 403 (اختبرناه فوق).
+    const salesReview = await req('POST', `/progress-reports/${ra}/review`, 'sales', { expected_updated_at: await upd(ra) });
+    expect(salesReview.status).toBe(403);
+    expect(salesReview.json.error.reason).toBe('report_approver_role');
   });
 
   it('after reassignment the other rep sees the records and the first rep loses them (both sales accounts)', async () => {

@@ -26,7 +26,7 @@ async function familySub(phone: string, t: string, time: string, assignee: strin
 }
 async function report(f: { familyId: string; childId: string; subId: string }, t: string) {
   const at = new Date().toISOString(), id = 'pr_' + f.subId;
-  await env.DB.prepare(`INSERT INTO progress_reports (id, subscription_id, family_id, child_id, teacher_id, month, rating, surah_completed, status, submitted_at, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, '2027-01', 4, 0, 'submitted', ?6, ?6, ?6)`).bind(id, f.subId, f.familyId, f.childId, t, at).run();
+  await env.DB.prepare(`INSERT INTO progress_reports (id, subscription_id, family_id, child_id, teacher_id, month, rating, surah_completed, submitted_at, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, '2027-01', 4, 0, ?6, ?6, ?6)`).bind(id, f.subId, f.familyId, f.childId, t, at).run();
   return id;
 }
 
@@ -68,8 +68,8 @@ describe('sales own-family scope on lessons, subscriptions and progress reports'
     const ra = await report(a, t), rb = await report(b, t);
     expect(((await req('GET', '/progress-reports', 'sales')).json.items as any[]).map((i) => i.id)).toEqual([rb]);
     const upd = await env.DB.prepare('SELECT updated_at FROM progress_reports WHERE id = ?1').bind(ra).first<any>();
-    const before = await env.DB.prepare('SELECT status FROM progress_reports WHERE id = ?1').bind(ra).first<any>();
+    const before = await env.DB.prepare('SELECT content_state, send_state FROM progress_reports WHERE id = ?1').bind(ra).first<any>();
     expect((await req('POST', `/progress-reports/${ra}/send`, 'sales', { expected_updated_at: upd.updated_at })).status).toBe(404);
-    expect(await env.DB.prepare('SELECT status FROM progress_reports WHERE id = ?1').bind(ra).first<any>()).toEqual(before);
+    expect(await env.DB.prepare('SELECT content_state, send_state FROM progress_reports WHERE id = ?1').bind(ra).first<any>()).toEqual(before);
   });
 });

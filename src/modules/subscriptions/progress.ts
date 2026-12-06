@@ -35,7 +35,7 @@ function reportCursor(raw: string | undefined): [string, string, string] | null 
   return [month, submittedAt, id];
 }
 
-/** القائمة: المدرس تقاريره بس. فلاتر: status، month، subscription_id، وبحث q في الطالب/الأسرة/المدرس. ترقيم بمؤشر. */
+/** القائمة: المدرس تقاريره بس. فلتر الحالة على الحالتين (محتوى: draft/approved · إرسال: not_sent/sent/failed). */
 export async function listReports(ctx: Omit<Ctx, 'tx'>, q: Record<string, string | undefined>) {
   const mine = await myTeacherId(ctx);
   const where = ['p.deleted_at IS NULL'], params: unknown[] = [];
@@ -43,8 +43,9 @@ export async function listReports(ctx: Omit<Ctx, 'tx'>, q: Record<string, string
   const own = salesFamilyScope(ctx.auth, 'p');
   if (own) (where.push(own.sql), params.push(...own.params));
   if (q.status) {
-    if (!['submitted', 'reviewed', 'sent'].includes(q.status)) invalid('status: submitted / reviewed / sent');
-    where.push('p.status = ?'); params.push(q.status);
+    if (!['draft', 'approved', 'not_sent', 'sent', 'failed'].includes(q.status)) invalid('status: draft / approved / not_sent / sent / failed');
+    if (q.status === 'draft' || q.status === 'approved') { where.push('p.content_state = ?'); params.push(q.status); }
+    else { where.push('p.send_state = ?'); params.push(q.status); }
   }
   if (q.month) {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(q.month)) invalid('month must be YYYY-MM');
@@ -65,7 +66,8 @@ export async function listReports(ctx: Omit<Ctx, 'tx'>, q: Record<string, string
   }
   const { results } = await ctx.db.prepare(
     `SELECT p.id, p.subscription_id, p.family_id, f.parent_name AS family_name, p.child_id, c.name AS child_name, p.teacher_id, t.name AS teacher_name, p.month, p.memorized_from, p.memorized_to,
-       p.level_key, p.rating, p.surah_completed, p.teacher_notes, p.status, p.submitted_at, p.reviewed_by, p.reviewed_at, p.sent_to_parent_at, p.sent_by, p.updated_at
+       p.level_key, p.rating, p.surah_completed, p.teacher_notes, p.support_points, p.next_month_plan, p.content_state, p.send_state,
+       p.approved_by, p.approved_at, p.send_error, p.version, p.submitted_at, p.reviewed_by, p.reviewed_at, p.sent_to_parent_at, p.sent_by, p.updated_at
      FROM progress_reports p JOIN children c ON c.id = p.child_id JOIN teachers t ON t.id = p.teacher_id
        LEFT JOIN families f ON f.id = p.family_id AND f.deleted_at IS NULL
      WHERE ${where.join(' AND ')} ORDER BY p.month DESC, p.submitted_at DESC, p.id DESC LIMIT ${limit + 1}`,
@@ -121,28 +123,29 @@ export async function submitReport(ctx: Ctx, input: Record<string, unknown>) {
   ctx.tx.assert(CANONICAL_FAMILY_SQL + ' AND anonymized_at IS NULL', [sub.family_id]);
   let id: string;
   if (old) {
-    if (old.status === 'sent') throw new ApiError('conflict', REASON_TEXT.report_already_sent, 'report_already_sent');
+    if (old.send_state === 'sent') throw new ApiError('conflict', REASON_TEXT.report_already_sent, 'report_already_sent');
     if (typeof input.expected_updated_at !== 'string') invalid('expected_updated_at required (reload)');
     ctx.tx.expect('progress_reports', old.id, input.expected_updated_at as string);
     ctx.tx.run(
       `UPDATE progress_reports SET memorized_from = ?2, memorized_to = ?3, level_key = ?4, rating = ?5, surah_completed = ?6, teacher_notes = ?7,
-         status = 'submitted', reviewed_by = NULL, reviewed_at = NULL, submitted_at = ?8, updated_at = ?8 WHERE id = ?1 AND status <> 'sent'`,
+         content_state = 'draft', approved_by = NULL, approved_at = NULL, reviewed_by = NULL, reviewed_at = NULL, submitted_at = ?8, updated_at = ?8
+       WHERE id = ?1 AND send_state <> 'sent'`,
       [old.id, v.memorized_from, v.memorized_to, v.level_key, v.rating, v.surah_completed, v.teacher_notes, at],
-      { entity: 'progress_reports', entityId: old.id, action: 'update', before: { rating: old.rating, surah_completed: old.surah_completed, status: old.status }, after: { rating: v.rating, surah_completed: v.surah_completed } },
+      { entity: 'progress_reports', entityId: old.id, action: 'update', before: { rating: old.rating, surah_completed: old.surah_completed, content_state: old.content_state }, after: { rating: v.rating, surah_completed: v.surah_completed } },
     );
     id = old.id;
   } else {
     id = ulid();
     ctx.tx.run(
       `INSERT INTO progress_reports (id, subscription_id, family_id, child_id, teacher_id, month, memorized_from, memorized_to, level_key, rating, surah_completed, teacher_notes,
-         status, submitted_at, created_at, created_by, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 'submitted', ?13, ?13, ?14, ?13)`,
+         content_state, send_state, submitted_at, created_at, created_by, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 'draft', 'not_sent', ?13, ?13, ?14, ?13)`,
       [id, sub.id, sub.family_id, sub.child_id, sub.teacher_id, v.month, v.memorized_from, v.memorized_to, v.level_key, v.rating, v.surah_completed, v.teacher_notes, at, ctx.tx.actor],
       { entity: 'progress_reports', entityId: id, action: 'create', after: { subscription_id: sub.id, month: v.month, rating: v.rating, surah_completed: v.surah_completed } },
     );
   }
   ctx.tx.emit('progressReport.submitted', { reportId: id, subscriptionId: sub.id });
   await ctx.tx.commit();
-  return { id, status: 'submitted' as const };
+  return { id, content_state: 'draft' as const, send_state: 'not_sent' as const };
 }
 
 async function reviewable(ctx: Ctx, id: string, input: Record<string, unknown>) {
@@ -162,26 +165,28 @@ async function reviewable(ctx: Ctx, id: string, input: Record<string, unknown>) 
 /** المراجعة (المتابعة/التنسيق): ممكن تصلح الصياغة قبل الإرسال. */
 export async function reviewReport(ctx: Ctx, id: string, input: Record<string, unknown>) {
   const r = await reviewable(ctx, id, input);
-  if (r.status === 'sent') throw new ApiError('conflict', REASON_TEXT.report_already_sent, 'report_already_sent');
+  if (r.send_state === 'sent') throw new ApiError('conflict', REASON_TEXT.report_already_sent, 'report_already_sent');
   const notes = Object.prototype.hasOwnProperty.call(input, 'teacher_notes') ? normalizedText(input.teacher_notes, 'teacher_notes', 1000, false, 'multiline') : r.teacher_notes;
   const at = ctx.now.toISOString();
   ctx.tx.expect('progress_reports', r.id, input.expected_updated_at as string);
-  ctx.tx.run(`UPDATE progress_reports SET status = 'reviewed', teacher_notes = ?2, reviewed_by = ?3, reviewed_at = ?4, updated_at = ?4 WHERE id = ?1 AND status <> 'sent'`,
-    [r.id, notes, userOf(ctx.auth), at], { entity: 'progress_reports', entityId: r.id, action: 'review', before: { status: r.status }, after: { status: 'reviewed', notes_edited: notes !== r.teacher_notes } });
+  ctx.tx.run(`UPDATE progress_reports SET content_state = 'approved', approved_by = ?3, approved_at = ?4, teacher_notes = ?2, reviewed_by = ?3, reviewed_at = ?4, updated_at = ?4
+     WHERE id = ?1 AND send_state <> 'sent'`,
+    [r.id, notes, userOf(ctx.auth), at], { entity: 'progress_reports', entityId: r.id, action: 'review', before: { content_state: r.content_state }, after: { content_state: 'approved', notes_edited: notes !== r.teacher_notes } });
   await ctx.tx.commit();
-  return { id: r.id, status: 'reviewed' as const };
+  return { id: r.id, content_state: 'approved' as const };
 }
 
 /** الإرسال لولي الأمر: الحالة sent + حدث (المحادثات بتبعت الرسالة بعد الطلب) + اقتراح طلب ترشيح لو التقرير كويس. */
 export async function sendReport(ctx: Ctx, id: string, input: Record<string, unknown>) {
   const r = await reviewable(ctx, id, input);
-  if (r.status === 'sent') throw new ApiError('conflict', REASON_TEXT.report_already_sent, 'report_already_sent');
+  if (r.send_state === 'sent') throw new ApiError('conflict', REASON_TEXT.report_already_sent, 'report_already_sent');
   const at = ctx.now.toISOString();
   ctx.tx.expect('progress_reports', r.id, input.expected_updated_at as string);
   ctx.tx.assert(CANONICAL_FAMILY_SQL + ' AND anonymized_at IS NULL', [r.family_id]);
   ctx.tx.run(
-    `UPDATE progress_reports SET status = 'sent', reviewed_by = COALESCE(reviewed_by, ?2), reviewed_at = COALESCE(reviewed_at, ?3), sent_to_parent_at = ?3, sent_by = ?2, updated_at = ?3 WHERE id = ?1 AND status <> 'sent'`,
-    [r.id, userOf(ctx.auth), at], { entity: 'progress_reports', entityId: r.id, action: 'send', before: { status: r.status }, after: { status: 'sent' } },
+    `UPDATE progress_reports SET send_state = 'sent', send_error = NULL, reviewed_by = COALESCE(reviewed_by, ?2), reviewed_at = COALESCE(reviewed_at, ?3), sent_to_parent_at = ?3, sent_by = ?2, updated_at = ?3
+     WHERE id = ?1 AND send_state <> 'sent'`,
+    [r.id, userOf(ctx.auth), at], { entity: 'progress_reports', entityId: r.id, action: 'send', before: { send_state: r.send_state }, after: { send_state: 'sent' } },
   );
   ctx.tx.emit('progressReport.sent', { reportId: r.id, familyId: r.family_id });
   const good = await readConfig(ctx.db, 'academic.progress_report_good_rating');
@@ -189,5 +194,5 @@ export async function sendReport(ctx: Ctx, id: string, input: Record<string, unk
     ctx.tx.emit('referral.askSuggested', { familyId: r.family_id, reportId: r.id, trigger: r.surah_completed ? 'surah_completed' : 'good_progress' });
   }
   await ctx.tx.commit();
-  return { id: r.id, status: 'sent' as const };
+  return { id: r.id, send_state: 'sent' as const };
 }

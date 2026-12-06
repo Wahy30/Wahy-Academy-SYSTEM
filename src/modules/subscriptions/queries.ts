@@ -563,7 +563,11 @@ export const SEGMENT_STOPPED_SINCE_SQL = `SELECT family_id FROM subscriptions WH
 export interface ProgressReportRow {
   id: string; subscription_id: string; family_id: string; child_id: string; teacher_id: string; month: string;
   memorized_from: string | null; memorized_to: string | null; level_key: string | null; rating: number; surah_completed: number;
-  teacher_notes: string | null; status: 'submitted' | 'reviewed' | 'sent'; submitted_at: string; reviewed_by: string | null; reviewed_at: string | null;
+  teacher_notes: string | null; support_points: string | null; next_month_plan: string | null;
+  content_state: 'draft' | 'approved'; send_state: 'not_sent' | 'sent' | 'failed';
+  approved_by: string | null; approved_at: string | null; send_error: string | null;
+  version: number; supersedes_id: string | null; superseded_by_id: string | null; correction_reason: string | null;
+  submitted_at: string; reviewed_by: string | null; reviewed_at: string | null;
   sent_to_parent_at: string | null; sent_by: string | null; created_at: string; updated_at: string;
 }
 export const getProgressReport = (db: D1Database, id: string) => db.prepare('SELECT * FROM progress_reports WHERE id = ?1 AND deleted_at IS NULL').bind(id).first<ProgressReportRow>();
@@ -572,7 +576,7 @@ export const getProgressReport = (db: D1Database, id: string) => db.prepare('SEL
 export async function progressReportMessage(db: D1Database, reportId: string): Promise<{ familyId: string; text: string } | null> {
   const r = await db.prepare(
     `SELECT p.family_id, p.month, p.memorized_from, p.memorized_to, p.rating, p.surah_completed, p.teacher_notes, c.name AS child_name
-     FROM progress_reports p JOIN children c ON c.id = p.child_id WHERE p.id = ?1 AND p.deleted_at IS NULL AND p.status = 'sent'`,
+     FROM progress_reports p JOIN children c ON c.id = p.child_id WHERE p.id = ?1 AND p.deleted_at IS NULL AND p.send_state = 'sent'`,
   ).bind(reportId).first<{ family_id: string; month: string; memorized_from: string | null; memorized_to: string | null; rating: number; surah_completed: number; teacher_notes: string | null; child_name: string | null }>();
   if (!r) return null;
   const first = (r.child_name ?? '').trim().split(/\s+/)[0] || '';
@@ -599,7 +603,7 @@ export async function subscriptionsMissingReport(db: D1Database, month: string, 
 }
 /** تقارير اتكتبت ومتبعتتش من قبل الحد. */
 export async function unsentReportsBefore(db: D1Database, beforeIso: string, limit = 100) {
-  const r = await db.prepare(`SELECT id, family_id FROM progress_reports WHERE status <> 'sent' AND deleted_at IS NULL AND submitted_at < ?1 ORDER BY submitted_at LIMIT ?2`)
+  const r = await db.prepare(`SELECT id, family_id FROM progress_reports WHERE send_state <> 'sent' AND deleted_at IS NULL AND submitted_at < ?1 ORDER BY submitted_at LIMIT ?2`)
     .bind(beforeIso, limit).all<{ id: string; family_id: string }>();
   return r.results;
 }

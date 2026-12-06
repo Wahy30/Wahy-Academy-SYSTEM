@@ -41,7 +41,7 @@ export const onProgressSubmitted: EventHandler<'progressReport.submitted'> = asy
   const r = await getProgressReport(env.DB, event.payload.reportId);
   if (!r) return;
   completeOpenTasks(tx, [`progress_report_fill:${r.subscription_id}:${r.month}`], 'submitted', now);
-  if (r.status === 'sent') return;
+  if (r.send_state === 'sent') return;
   const f = await getFamily(env.DB, r.family_id);
   if (!f) return;
   const days = await readConfig(env.DB, 'academic.progress_report_send_days');

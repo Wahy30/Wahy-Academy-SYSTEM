@@ -97,10 +97,16 @@ export const onFamilyAnonymized: EventHandler<'family.anonymized'> = async (even
     [familyId, at],
     { entity: 'lessons', entityId: familyId, action: 'anonymize', after: { cleared: ['note'] } },
   );
+  // النصوص الحرة في التقرير كلها بتتمسح في نفس الـUPDATE: التريجر بيرفض أي كتابة نص حر بعد إخفاء الهوية،
+  // فلو سبنا نقاط الدعم أو خطة الشهر أو سبب التصحيح بنصهم كان الـUPDATE نفسه هيرجع family_anonymized.
   tx.run(
-    `UPDATE progress_reports SET teacher_notes = '${REDACTED}', updated_at = ?2 WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND ${live('teacher_notes')}`,
+    `UPDATE progress_reports SET teacher_notes = '${REDACTED}', support_points = '${REDACTED}', next_month_plan = '${REDACTED}', correction_reason = '${REDACTED}',
+       attendance_json = NULL, metrics_json = NULL, updated_at = ?2
+     WHERE family_id IN ${FAMILY_AND_MERGED_SQL}
+       AND (${live('teacher_notes')} OR ${live('support_points')} OR ${live('next_month_plan')} OR ${live('correction_reason')}
+         OR attendance_json IS NOT NULL OR metrics_json IS NOT NULL)`,
     [familyId, at],
-    { entity: 'progress_reports', entityId: familyId, action: 'anonymize', after: { cleared: ['teacher_notes'] } },
+    { entity: 'progress_reports', entityId: familyId, action: 'anonymize', after: { cleared: ['teacher_notes', 'support_points', 'next_month_plan', 'correction_reason', 'attendance_json', 'metrics_json'] } },
   );
   tx.run(
     `UPDATE lesson_conflicts SET note = '${REDACTED}', updated_at = ?2 WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND ${live('note')}`,

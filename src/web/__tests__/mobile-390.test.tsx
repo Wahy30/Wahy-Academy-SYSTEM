@@ -12,7 +12,7 @@ import type { Trial } from '../../modules/trials/ui/validation';
 import { menuItem } from './shell-nav';
 
 // Vitest 4.1.12 disables CSS imports by default, including .css?raw. Read the real file in this Node-backed test.
-const css=readFileSync(new NodeURL('../styles.css',import.meta.url),'utf8');
+const css=readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../list/list.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../control-panel.css', import.meta.url), 'utf8');
 const width=390;
 const sample:FamilySummary={...family,source_key:'website',stage_key:'new_conversation',priority:null,next_step:'Fake followup',next_step_at:stamp,timezone:null,updated_at:stamp,primary_phone:'+12025550101',out_of_market:false,contact_opt_out:false,ads_opt_out:false};
 const end=new Date(Date.parse(start)+30*60_000).toISOString();

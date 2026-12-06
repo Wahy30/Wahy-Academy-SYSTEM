@@ -5,7 +5,7 @@ import { expect, it } from 'vitest';
 
 // QA جيميناي 4 ديسمبر 2026: الصفحة كانت بتتوسّع لـ533px على 390 بسبب الدرج المخفي وأزرار الهيدر،
 // وشريط التحكم كان بيختفي مع السكرول. القواعد دي مثبتة هنا.
-const css = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
+const css = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../list/list.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../control-panel.css', import.meta.url), 'utf8');
 const rules = (() => {
   const sheet = css.replace(/\/\*[\s\S]*?\*\//g, '');
   return sheet.split('}').map(chunk => {

@@ -8,6 +8,7 @@ import { http, ok, run, setSource, wipe, LEDGER_GUARDS, uuid } from './support/f
 import { ctx, admin } from './support/accounting-review-2';
 import { createAdSpendAccount, ingestAdSpend } from '../src/modules/billing/ad-spend';
 import { AD_SPEND_CATEGORY_KEY } from '../src/modules/billing/ad-spend-ledger';
+import { ACCOUNTING_REASONS } from '../src/modules/billing/accounting-reasons';
 
 const DAY = '2026-10-14';
 const TABLES = ['ad_spend_postings', 'ad_spend_entries', 'ad_spend_observations', 'ad_spend_account_history', 'ad_spend_accounts'];
@@ -139,5 +140,33 @@ describe('Phase G — الصرف الإعلاني', () => {
       const r = await http('POST', '/billing/ad-spend/entries/' + ulid() + '/post', { role });
       expect(r.status, role).toBe(403);
     }
+  });
+  // 7) أسباب التأجيل: القايمة اللي الشاشة بتعرضها هي بالحرف اللي السيرفر بيقبله — والاسم المعروض للحساب واحد في القايمة والتفاصيل.
+  it('G7: أسباب التأجيل من السيرفر كلها مقبولة، والحساب الإعلاني واحد في القايمة والتفاصيل', async () => {
+    const a = await account(null);
+    const reasons = await ok<{ reasons: { code: string; label: string }[] }>(http('GET', '/billing/ad-spend/defer-reasons', { role: 'marketing' }));
+    expect(reasons.reasons.map((r) => r.code)).toEqual([...ACCOUNTING_REASONS.ad_defer]);
+    expect(reasons.reasons.every((r) => r.label.trim().length > 0 && /[\u0600-\u06FF]/.test(r.label))).toBe(true);
+    // مستند لكل سبب + واحد زيادة للكود اللي مش في القايمة، كلهن قبل قفل الشهر (الإدخال اليدوي بيرفض شهر مقفول).
+    const ids: string[] = [];
+    for (let i = 0; i < reasons.reasons.length + 1; i++) {
+      const day = '2026-10-' + String(10 + i).padStart(2, '0');
+      ids.push((await ok<{ entry_id: string }>(http('POST', '/billing/ad-spend/manual', { role: 'owner', body: manual(a, 500, { day }) }))).entry_id);
+    }
+    await lockPeriod('2026-10');
+    for (let i = 0; i < reasons.reasons.length; i++) {
+      const posted = await ok<{ journal_id: string }>(http('POST', '/billing/ad-spend/entries/' + ids[i] + '/defer', { role: 'owner', body: { reason_code: reasons.reasons[i]!.code } }));
+      expect(posted.journal_id).toBeTruthy();
+    }
+    // كود مش في القايمة (سبب عكس مصروف) مرفوض — يعني مفيش كود الشاشة تقدر تبعته والسيرفر يرفضه
+    const bogus = await http('POST', '/billing/ad-spend/entries/' + ids[ids.length - 1] + '/defer', { role: 'owner', body: { reason_code: 'expense_cancelled' } });
+    expect(bogus.status).toBe(400);
+    // الاسم المعروض للحساب بييجي من السيرفر ونفسه في القايمة والتفاصيل، ومفتاح الحملة مش هو الاسم
+    const list = await ok<{ entries: { id: string; account_label: string; campaign_key: string }[] }>(http('GET', '/billing/ad-spend/entries?limit=25', { role: 'marketing' }));
+    const row = list.entries.find((e) => e.id === ids[0])!;
+    expect(row.account_label).toContain('ميتا');
+    expect(row.account_label).not.toBe(row.campaign_key);
+    const detail = await ok<{ account_label: string }>(http('GET', '/billing/ad-spend/entries/' + ids[0], { role: 'marketing' }));
+    expect(detail.account_label).toBe(row.account_label);
   });
 });

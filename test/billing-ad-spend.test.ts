@@ -271,7 +271,9 @@ describe('Phase G mutation coverage — independent fictional fixtures',()=>{
     const a=await account(),b=await account();await enableSpend();
     await close('2026-01');await close('2026-02',feb);await close('2026-03',mar);
     const id=(await ingestAdSpend(ctx(admin,env.DB,mar),[api(a,100)]))[0]!.entry_id!,other=(await ingestAdSpend(ctx(admin,env.DB,mar),[api(b,200)]))[0]!.entry_id!;
-    await rejectedMessage(()=>backfillAdSpend(ctx(admin,env.DB,mar),id),'ad spend period locked; explicit deferral required');
+    // Phase G: الفترة المقفولة بقت بترجع سبب عربي للمستخدم (الشهر مقفول + إن التأجيل هو الطريق) مع reason=period_locked،
+    // بدل الرسالة الإنجليزية الداخلية اللي كانت بتضيع في الشاشة. العقد الجديد: كود السبب هو اللي بيتحفظ.
+    await expect(backfillAdSpend(ctx(admin,env.DB,mar),id)).rejects.toMatchObject({code:'conflict',reasonCode:'period_locked'});
     await rejectedMessage(()=>defer(id,mar),'no eligible next open period within review limit');
     await defer(id,apr);expect((await rows('ad_spend_postings')).find(p=>p.id===id)).toMatchObject({posting_date:'2026-04-01',reason_code:'late_restatement'});
     const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);let stable:Awaited<ReturnType<typeof snapshot>>|undefined;

@@ -1,5 +1,6 @@
 // Phase G: الصرف الإعلاني — المبيعات مستثناة في السياسة (contracts/ad-spend-access) وفي القايمة وفي الشاشة،
 // والرابط المباشر لمستخدم مبيعات بيترفض في الشاشة نفسها مش بيتخفي بس.
+// + الشاشة بتقرا القايمة من السيرفر: الترقيم، فتح المستند، وأسباب التأجيل بتيجي من GET /billing/ad-spend/defer-reasons.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +12,8 @@ import { ROLE_GRANTS } from '../../contracts/permissions';
 
 const me = (role: Role): Me => ({ user: { id: 'fake-' + role, name: 'حساب تجريبي', username: 'fake', role, totp_enabled: true, mfa_required: true }, permissions: Object.keys(ROLE_GRANTS[role]) });
 const navLabels = (role: Role) => visibleItems(me(role), SECTIONS.find((s) => s.key === 'accounts')!).flatMap((i) => [i.label, ...(i.children ?? []).map((c) => c.label)]);
+const ROW = { id: '01M94QA546MF92V45MQG5HAK97', account_id: '01M94QA546MF92V45MQG5HAK98', account_version: 1, day: '2026-10-14', campaign_key: 'account', currency: 'USD', amount: 12300, kind: 'base', source: 'manual', reason_code: null, observed_at: '2026-10-15T09:00:00.000Z', journal_id: null, posting_date: null, posting_reason: null, account_label: 'ميتا · fake_101' };
+const REASONS = [{ code: 'late_restatement', label: 'تصحيح متأخر لفترة اتقفلت' }, { code: 'late_ad_spend', label: 'صرف إعلاني اتسجل بعد قفل الشهر' }];
 
 describe('الصرف الإعلاني: المبيعات مستثناة', () => {
   it('الصفحة تفتح للمالك والأدمن والمحاسب والتسويق، ومقفولة للمبيعات في الشل والقايمة', () => {
@@ -22,25 +25,54 @@ describe('الصرف الإعلاني: المبيعات مستثناة', () => {
 });
 
 describe('شاشة الصرف الإعلاني', () => {
-  let host: HTMLDivElement, root: Root, transport: ReturnType<typeof vi.fn<(url: string, init?: RequestInit) => Promise<Response>>>;
+  let host: HTMLDivElement, root: Root, transport: ReturnType<typeof vi.fn>;
   const buttons = () => Array.from(host.querySelectorAll<HTMLButtonElement>('button')).map((b) => b.textContent);
+  const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
   async function render(actor: Me) { await act(async () => root.render(<AdSpend me={actor} />)); }
+  const click = async (label: string) => {
+    const target = Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent === label);
+    expect(target, label).toBeTruthy();
+    await act(async () => { target!.click(); });
+  };
   beforeEach(() => {
-    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host);
-    transport = vi.fn(async () => new Response(JSON.stringify({ entries: [], next_cursor: null }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+    transport = vi.fn(async (url: string) => {
+      if (url.includes('/billing/ad-spend/defer-reasons')) return json({ reasons: REASONS });
+      if (/\/billing\/ad-spend\/entries\/[^?]+$/.test(url)) return json({ ...ROW, journal: null });
+      return json({ entries: [ROW], next_cursor: null });
+    });
     vi.stubGlobal('fetch', transport);
   });
   afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
+
   it('مستخدم مبيعات على الرابط المباشر: الصفحة بترفضه ومفيش أي نداء للسيرفر', async () => {
     await render(me('sales'));
     expect(host.textContent).toContain('الصفحة مش متاحة لحسابك');
     expect(transport).not.toHaveBeenCalled();
   });
-  it('التسويق: قراءة بس — مفيش زرار ترحيل ولا تأجيل', async () => {
+
+  it('التسويق: قراءة بس — القايمة بتيجي من السيرفر باسم الحساب وحالة الترحيل، ومفيش زرار ترحيل', async () => {
     await render(me('marketing'));
     expect(host.textContent).toContain('القراءة فقط');
+    expect(host.textContent).toContain('ميتا · fake_101');
+    expect(host.textContent).toContain('مش مترحّل');
+    expect(host.textContent).toContain('صفحة 1');
+    expect(host.textContent).toContain('حجم الصفحة');
     expect(buttons()).not.toContain('ترحيل');
     expect(buttons()).not.toContain('ترحيل مؤجل');
+    expect(buttons()).toContain('فتح المستند');
     expect(transport).toHaveBeenCalled();
+  });
+
+  it('المالك: المستند بيفتح بتفاصيله، وأسباب التأجيل هي قايمة السيرفر بالحرف', async () => {
+    await render(me('owner'));
+    await click('فتح المستند');
+    expect(host.textContent).toContain('القيد المحاسبي');
+    expect(host.textContent).toContain('مفيش قيد');
+    const select = Array.from(host.querySelectorAll<HTMLSelectElement>('select')).find((s) => Array.from(s.options).some((o) => o.value === 'late_ad_spend'));
+    expect(select, 'select أسباب التأجيل').toBeTruthy();
+    expect(Array.from(select!.options).map((o) => o.value)).toEqual(REASONS.map((r) => r.code));
+    expect(Array.from(select!.options).map((o) => o.textContent)).toEqual(REASONS.map((r) => r.label));
   });
 });

@@ -83,4 +83,7 @@ it('G: every settings panel (core and the integration panels shown inside Settin
   const css=readFileSync(new NodeURL('../config.css',import.meta.url),'utf8');
   expect(css).toContain('.config-note{font-size:13px;color:var(--muted);margin:.3rem 0;}');
   expect(css).toContain('.config-upload{background:var(--surface)!important;color:var(--ink-2)!important;border:1px solid var(--border-strong)!important;}');
+  // billing-panel / billing-notice as they resolved in the build (billing.css loads after styles.css): 16px + card shadow, 12px + neutral-soft.
+  expect(css).toContain('.config-card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:clamp(.85rem,2.3vw,1.6rem);box-shadow:0 5px 22px #6245170a;min-width:0;}');
+  expect(css).toContain('.config-callout{background:var(--neutral-soft);border:1px solid var(--border);border-radius:12px;padding:1rem;margin-block:1rem;overflow-wrap:anywhere;}');
 });

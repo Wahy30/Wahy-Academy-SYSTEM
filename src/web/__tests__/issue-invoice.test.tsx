@@ -10,6 +10,7 @@ import { policy,saveDraft,confirmDraft,reviseDraft } from '../../modules/billing
 import { currentPeriod,defaultDueDate,todayDate,preview,decimalMinor,confirmationProblem } from '../../modules/billing/ui/invoice/validation';
 import type { DraftInput,DraftView,Facts,Policy } from '../../modules/billing/ui/invoice/types';
 import { moneyText } from '../../modules/billing/ui/money';
+const labelInput=(root:HTMLElement,label:string)=>Array.from(root.querySelectorAll('label')).find(l=>l.textContent?.replace(/\s*\*$/,'')===label)?.control as HTMLInputElement;
 const family='01ARZ3NDEKTSV4RRFFQ69G5FAV',first='01ARZ3NDEKTSV4RRFFQ69G5FAW',second='01ARZ3NDEKTSV4RRFFQ69G5FAX',third='01ARZ3NDEKTSV4RRFFQ69G5FAY',draft='01ARZ3NDEKTSV4RRFFQ69G5FAZ',invoice='01ARZ3NDEKTSV4RRFFQ69G5FB0',revised='01ARZ3NDEKTSV4RRFFQ69G5FB3';
 const actor=(role:Role):Me=>({user:{id:'fictional-'+role,name:'تجريبي',username:'fake',role,totp_enabled:true,mfa_required:true},permissions:Object.keys(ROLE_GRANTS[role])});
 const uuid1='12345678-1234-4234-8234-123456789abc',uuid2='12345678-1234-4234-8234-123456789abd';
@@ -58,7 +59,7 @@ it('opens the editor directly for an initial family id, skipping the picker',asy
   vi.stubGlobal('fetch',fake());
   await act(async()=>root2.render(<IssueInvoice me={actor('admin')} initialFamilyId={family}/>));
   expect(host2.textContent).not.toContain('1 · اختيار الأسرة');
-  expect(host2.querySelector('.invoice-steps [aria-current="step"]')?.textContent).toBe('2 إعداد ومعاينة');
+  expect(host2.querySelector('.wahy-form-statusbar [aria-current="step"]')?.textContent).toBe('2 إعداد ومعاينة');
   await act(async()=>root2.unmount());host2.remove();vi.unstubAllGlobals();
 });
 // Gemini 121 (HIGH): «تعديل المسودة» لازم يفتح المحرر على قيم المسودة نفسها — مسودتان مختلفتان تفتحان بقيمتيهما.
@@ -75,11 +76,11 @@ it('opens a saved draft with its own period, due date, extra discount and lines 
     vi.stubGlobal('fetch',fake({seedDraft:{id:draftId,input:seed}}));
     await act(async()=>r.render(<IssueInvoice me={actor('admin')} initialFamilyId={family} initialDraftId={draftId}/>));
     expect(h.textContent).toContain('تعديل مسودة فاتورة');
-    const field=(label:string)=>Array.from(h.querySelectorAll('label')).find(l=>l.textContent===label)?.querySelector('input') as HTMLInputElement;
+    const field=(label:string)=>labelInput(h,label);
     expect(field('بداية الفترة').value).toBe(want.start);
     expect(field('نهاية الفترة (مش شاملة)').value).toBe(want.end);
     expect(field('تاريخ الاستحقاق').value).toBe(want.due);
-    const extra=Array.from(h.querySelectorAll('label')).find(l=>l.textContent?.startsWith('مبلغ الخصم الإضافي')||l.textContent?.startsWith('نسبة الخصم الإضافي'))?.querySelector('input') as HTMLInputElement;
+    const extra=Array.from(h.querySelectorAll('label')).find(l=>l.textContent?.startsWith('مبلغ الخصم الإضافي')||l.textContent?.startsWith('نسبة الخصم الإضافي'))?.control as HTMLInputElement;
     expect(extra.value).toBe(want.extra);
     expect(h.querySelectorAll('input[type=checkbox]:checked')).toHaveLength(want.checked);
     await act(async()=>r.unmount());h.remove();
@@ -142,7 +143,7 @@ describe('sales invoice pilot',()=>{
   afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();});
   const button=(label:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===label)!;
   const click=async(label:string)=>{expect(button(label)).toBeTruthy();await act(async()=>button(label).click());};
-  const input=(label:string)=>Array.from(host.querySelectorAll('label')).find(l=>l.textContent===label)?.querySelector('input') as HTMLInputElement;
+  const input=(label:string)=>labelInput(host,label);
   const change=async(el:HTMLInputElement,v:string)=>{expect(el).toBeTruthy();await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));});};
   const choose=async(index:number)=>{const el=host.querySelectorAll<HTMLInputElement>('input[type=checkbox]')[index]!;expect(el).toBeTruthy();await act(async()=>el.click());};
   async function start(fetch= fake()){vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<IssueInvoice me={actor('admin')}/>));await click('اختيار الأسرة');return fetch;}
@@ -185,9 +186,11 @@ describe('sales invoice pilot',()=>{
   it('moves focus through family, preview, saved draft and receipt with RTL and named controls',async()=>{
     const fetch=fake();vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<IssueInvoice me={actor('admin')}/>));
     expect(host.querySelector('.invoice-screen')?.getAttribute('dir')).toBe('rtl');expect(host.querySelector('[aria-current=step]')?.textContent).toContain('الأسرة');expect(button('اختيار الأسرة').getAttribute('aria-label')).toContain('اختيار الأسرة، ');
-    await click('اختيار الأسرة');expect(document.activeElement).toBe(host.querySelector('.invoice-panel h3'));expect(host.querySelector('[aria-current=step]')?.textContent).toContain('إعداد');
+    await click('اختيار الأسرة');expect(document.activeElement).toBe(host.querySelector('.wahy-form-content h3'));expect(host.querySelector('[aria-current=step]')?.textContent).toContain('إعداد');
+    expect(host.querySelector('[data-view="form"] .wahy-form-main .wahy-form-statusbar-slot')).not.toBeNull();expect(host.querySelector('.wahy-form-sheet .wahy-form-grid')).not.toBeNull();expect(host.querySelector('.wahy-form-aside')?.querySelector('.wahy-form-sheet')).toBeNull();
+    expect(input('بداية الفترة').labels?.[0]?.classList.contains('wahy-form-field-label')).toBe(true);expect(input('بداية الفترة').labels?.[0]?.querySelector('.wahy-form-field-required')?.textContent).toContain('*');
     expect(input('بداية الفترة').dir).toBe('ltr');expect(input('تاريخ الاستحقاق').required).toBe(true);await choose(0);expect(host.querySelector('input[inputmode=decimal][aria-label^="قيمة البند"]')).not.toBeNull();
-    await change(input('تاريخ الاستحقاق'),currentPeriod().end);await click('معاينة الفاتورة');expect(document.activeElement?.textContent).toBe('معاينة قبل حفظ المسودة');await click('رجوع للتعديل');expect(document.activeElement).toBe(host.querySelector('.invoice-panel h3'));await click('معاينة الفاتورة');await click('حفظ كمسودة');expect(document.activeElement?.textContent).toContain('المسودة المحفوظة');expect(host.querySelector('[aria-current=step]')?.textContent).toContain('إصدار');expect(host.querySelector<HTMLSelectElement>('.invoice-panel select')?.required).toBe(false);expect(button('تأكيد إلغاء المسودة').disabled).toBe(true);await click('تأكيد وإصدار');expect(document.activeElement?.textContent).toBe('تم إصدار الفاتورة');
+    await change(input('تاريخ الاستحقاق'),currentPeriod().end);await click('معاينة الفاتورة');expect(document.activeElement?.textContent).toBe('معاينة قبل حفظ المسودة');await click('رجوع للتعديل');expect(document.activeElement).toBe(host.querySelector('.wahy-form-content h3'));await click('معاينة الفاتورة');await click('حفظ كمسودة');expect(document.activeElement?.textContent).toContain('المسودة المحفوظة');expect(host.querySelector('[aria-current=step]')?.textContent).toContain('إصدار');expect(host.querySelector<HTMLSelectElement>('.wahy-form-content select')?.required).toBe(false);expect(button('تأكيد إلغاء المسودة').disabled).toBe(true);await click('تأكيد وإصدار');expect(document.activeElement?.textContent).toBe('تم إصدار الفاتورة');
     expect(Array.from(host.querySelectorAll<HTMLElement>('[tabindex]')).every(el=>el.tabIndex<=0)).toBe(true);expect(posts(fetch)).toHaveLength(2);
   });
   it('requires separate save and issue, shows exact persisted amounts, rejects duplicate submits and leaves a read-only receipt',async()=>{
@@ -430,7 +433,7 @@ describe('invoice local drafts (UX ask 2: refresh never loses half-written work)
   const draftKey='wahy.draft.issueInvoice.'+me.user.id+'.'+family,pickKey='wahy.draft.issueInvoicePick.'+me.user.id;
   const button=(label:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===label)!;
   const click=async(label:string)=>{expect(button(label)).toBeTruthy();await act(async()=>button(label).click());};
-  const input=(label:string)=>Array.from(host.querySelectorAll('label')).find(l=>l.textContent===label)?.querySelector('input') as HTMLInputElement;
+  const input=(label:string)=>labelInput(host,label);
   const change=async(el:HTMLInputElement,v:string)=>{expect(el).toBeTruthy();await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));});};
   const choose=async(index:number)=>{const el=host.querySelectorAll<HTMLInputElement>('input[type=checkbox]')[index]!;expect(el).toBeTruthy();await act(async()=>el.click());};
   const start=async(f=fake())=>{vi.stubGlobal('fetch',f);await act(async()=>root.render(<IssueInvoice me={me}/>));return f;};

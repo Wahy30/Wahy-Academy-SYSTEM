@@ -13,6 +13,7 @@ import { confirmStaffPayroll, voidStaffPayroll, recordStaffPayrollPayment, readS
 import { listStaffMembers, createStaffMember, reviseStaffMember, listDepartments } from './departments';
 import { listFinancialSources, setFinancialSourceActive } from './ledger-catalog';
 import { listAdSpendEntries, readAdSpendEntry } from './ad-spend';
+import { adDeferReasons } from './accounting-reasons';
 import { readAdSpendDay, backfillAdSpend, postDeferredAdSpend } from './ad-spend-ledger';
 import { code as ledgerCode } from './ledger-common';
 import { isInvoiceNumberRace } from './correction-common';
@@ -75,6 +76,8 @@ export const adSpendDayRoute: RouteHandler = async (c) => {
   const q = noQuery(c, ['account_id', 'day', 'campaign_key']);
   return c.json(await readAdSpendDay(ctx, { account_id: q.account_id?.[0] ?? null, day: q.day?.[0] ?? null, campaign_key: q.campaign_key?.[0] ?? null }));
 };
+/** أسباب التأجيل: القايمة اللي الشاشة بتعرضها هي بالحرف نفس اللي السيرفر بيقبلها (مفيش قايمة تانية في المكوّن). */
+export const adSpendDeferReasonsRoute: RouteHandler = async (c) => { await financeCtx(c, 'GR'); noQuery(c); return c.json({ reasons: adDeferReasons() }); };
 export const postAdSpendEntryRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'GW'); noQuery(c); return c.json(await backfillAdSpend(ctx, pathId(c))); };
 export const deferAdSpendEntryRoute: RouteHandler = async (c) => {
   const ctx = await financeCtx(c, 'GW'); noQuery(c); const id = pathId(c);

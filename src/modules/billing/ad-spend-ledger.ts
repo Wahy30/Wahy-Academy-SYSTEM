@@ -35,7 +35,7 @@ async function post(ctx:Ctx,id:string,reason:string|null,why?:{reason:string}){
   if(reason!==null)requireAccountingReason('ad_defer',reason);
   if(e.amount===0){if(reason!==null)return conflict('zero spend needs no deferral');return {journal_id:null,inserted:false};}
   await enabledSource(ctx,'ad_spend');
-  if(reason===null&&await isPeriodLocked(ctx.db,e.day))return conflict('ad spend period locked; explicit deferral required');
+  if(reason===null&&await isPeriodLocked(ctx.db,e.day))return conflict('الشهر اللي فيه يوم الصرف مقفول، فالمستند مش هيترحّل ترحيل عادي. استخدم «ترحيل مؤجل»: بيرحّل في أول شهر مفتوح وبيحفظ يوم الصرف الأصلي زي ما هو.','period_locked');
   const day=reason===null?e.day:await deferralDay(ctx,e.day);
   const {category,payable}=await mapping(ctx);guardActor(ctx,actor);
   ctx.tx.assert('SELECT 1 FROM ad_spend_entries WHERE id=?1 AND amount=?2 AND currency=?3 AND day=?4',[id,e.amount,e.currency,e.day]);

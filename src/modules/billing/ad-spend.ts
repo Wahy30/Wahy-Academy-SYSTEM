@@ -111,10 +111,12 @@ export async function readAdSpendAccount(ctx:Ctx,input:unknown){await ledgerAuth
 
 // ── Phase G: قايمة وتفاصيل مستندات الصرف الإعلاني (قراءة بس — البوابة GR) ──
 // العملة محفوظة في كل صف زي ما هي: مفيش جمع بين عملتين ومفيش تحويل ضمني في أي مستوى.
-export interface AdSpendEntryView extends Omit<AdSpendEntry,'idempotency_key_hash'>{journal_id:string|null;posting_date:string|null;posting_reason:string|null}
-const LIST_SQL=`SELECT e.id,e.account_id,e.account_version,e.day,e.campaign_key,e.currency,e.amount,e.kind,e.source,e.reason_code,e.observation_id,e.observed_at,e.created_by,
-  p.journal_id,p.posting_date,p.reason_code AS posting_reason
-  FROM ad_spend_entries e LEFT JOIN ad_spend_postings p ON p.id=e.id
+export interface AdSpendEntryView extends Omit<AdSpendEntry,'idempotency_key_hash'>{journal_id:string|null;posting_date:string|null;posting_reason:string|null;account_label:string}
+// اسم الحساب الإعلاني عرض من السيرفر: تعبير واحد تستخدمه القايمة والتفاصيل، عشان الشاشة متبنيش خريطة أسماء بنفسها
+// (نفس قاعدة أسماء الأقسام في F). مفتاح الحملة مبيظهرش للمستخدم — «account» مش اسم.
+const ACCOUNT_LABEL=`CASE a.platform WHEN 'meta' THEN 'ميتا' WHEN 'google' THEN 'جوجل' WHEN 'tiktok' THEN 'تيك توك' WHEN 'snapchat' THEN 'سناب شات' WHEN 'x' THEN 'إكس' ELSE a.platform END || ' · ' || a.platform_account_id`;
+const ENTRY_SELECT=`SELECT e.id,e.account_id,e.account_version,e.day,e.campaign_key,e.currency,e.amount,e.kind,e.source,e.reason_code,e.observation_id,e.observed_at,e.created_by,\n  p.journal_id,p.posting_date,p.reason_code AS posting_reason,${ACCOUNT_LABEL} AS account_label\n  FROM ad_spend_entries e LEFT JOIN ad_spend_postings p ON p.id=e.id LEFT JOIN ad_spend_accounts a ON a.id=e.account_id`;
+const LIST_SQL=`${ENTRY_SELECT}
   WHERE (?1 IS NULL OR e.account_id=?1) AND (?2 IS NULL OR e.day>=?2) AND (?3 IS NULL OR e.day<=?3)
     AND (?4 IS NULL OR e.kind=?4) AND (?5 IS NULL OR e.source=?5) AND (?6 IS NULL OR e.campaign_key=?6)
     AND (?7 IS NULL OR (?7='posted')=(p.journal_id IS NOT NULL)) AND (?8 IS NULL OR e.id<?8)
@@ -142,9 +144,7 @@ export async function listAdSpendEntries(ctx:Ctx,input:unknown){
 export async function readAdSpendEntry(ctx:Ctx,input:unknown){
   await ledgerReadAuth(ctx);
   const id=sourceId(input);
-  const row=await ctx.db.prepare(`SELECT e.id,e.account_id,e.account_version,e.day,e.campaign_key,e.currency,e.amount,e.kind,e.source,e.reason_code,e.observation_id,e.observed_at,e.created_by,
-    p.journal_id,p.posting_date,p.reason_code AS posting_reason
-    FROM ad_spend_entries e LEFT JOIN ad_spend_postings p ON p.id=e.id WHERE e.id=?1`).bind(id).first<AdSpendEntryView>();
+  const row=await ctx.db.prepare(`${ENTRY_SELECT} WHERE e.id=?1`).bind(id).first<AdSpendEntryView>();
   if(!row)return conflict('ad spend entry unavailable');
   const journal=row.journal_id===null?null:await ctx.db.prepare('SELECT id,posting_date,currency,status FROM journal_entries WHERE id=?1').bind(row.journal_id).first<{id:string;posting_date:string;currency:Currency;status:string}>();
   return {...row,journal};

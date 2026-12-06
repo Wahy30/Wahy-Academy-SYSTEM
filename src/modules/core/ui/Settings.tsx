@@ -69,18 +69,18 @@ export function Settings({ canEdit, canManageMeta = false, canImportOldChats = f
           <h2>الإعدادات</h2>
           <p>كل قسم بيتحفظ لوحده، وكل تغيير بيتسجل باسمك وتاريخه.</p>
         </div>
-        {onOpenUsers && <button type="button" className="billing-secondary" onClick={onOpenUsers}>المستخدمين والصلاحيات</button>}
-        {onOpenPermissions && <button type="button" className="billing-secondary" onClick={onOpenPermissions}>صلاحيات الأدوار</button>}
+        {onOpenUsers && <button type="button" className="config-secondary" onClick={onOpenUsers}>المستخدمين والصلاحيات</button>}
+        {onOpenPermissions && <button type="button" className="config-secondary" onClick={onOpenPermissions}>صلاحيات الأدوار</button>}
       </header>
       {tabs.length > 1 && (
-        <SectionTabs<SettingsTab> label="أقسام الإعدادات" className="reports-tabs settings-tabs" choices={tabs.map(t=>[t,TAB_LABELS[t]] as const)} active={active} onChange={setTab}/>
+        <SectionTabs<SettingsTab> label="أقسام الإعدادات" className="section-tabs settings-tabs" choices={tabs.map(t=>[t,TAB_LABELS[t]] as const)} active={active} onChange={setTab}/>
       )}
       <div className="settings-body">
         {active === 'stages' && <StageLabels canEdit={canEdit} />}
         {active === 'academy' && <AcademySettings canEdit={canManageMeta} />}
         {active === 'operations' && me && <>
-          <section className="billing-panel" aria-labelledby="sub-settings-h"><h3 id="sub-settings-h">الاشتراكات</h3><ConfigGroup me={me} group="subscription" /></section>
-          <section className="billing-panel" aria-labelledby="p2-settings-h"><h3 id="p2-settings-h">المحادثات والمتابعة والمساعد الذكي</h3><ConfigGroup me={me} group="crm_sales" /><ConfigGroup me={me} group="academic" /><ConfigGroup me={me} group="integrations" /></section>
+          <section className="config-panel" aria-labelledby="sub-settings-h"><h3 id="sub-settings-h">الاشتراكات</h3><ConfigGroup me={me} group="subscription" /></section>
+          <section className="config-panel" aria-labelledby="p2-settings-h"><h3 id="p2-settings-h">المحادثات والمتابعة والمساعد الذكي</h3><ConfigGroup me={me} group="crm_sales" /><ConfigGroup me={me} group="academic" /><ConfigGroup me={me} group="integrations" /></section>
         </>}
         {active === 'templates' && <><Templates /><PreapprovedMessages /><EmailTemplates /></>}
         {active === 'integrations' && canManageMeta && <>
@@ -127,7 +127,7 @@ function StageLabels({ canEdit }: { canEdit: boolean }) {
   };
 
   return (
-    <section className="billing-panel" aria-labelledby="stage-labels-h">
+    <section className="config-panel" aria-labelledby="stage-labels-h">
       <h3 id="stage-labels-h">أسماء المراحل</h3>
       <p className="hint">تغيير الاسم المعروض مبيغيرش المفتاح ولا أي منطق. التقارير والربط الخارجي بالمفتاح.</p>
       {msg && <p role={msg.ok ? 'status' : 'alert'} className="note">{msg.text}</p>}

@@ -68,3 +68,8 @@ describe('finance settings screen', () => {
 it('core backup settings imports the canonical configuration component rather than the finance compatibility facade',()=>{
   const source=readFileSync(new NodeURL('../../modules/core/ui/BackupSettings.tsx',import.meta.url),'utf8');expect(source).toContain("import { ConfigGroup } from './ConfigGroup';");expect(source).not.toContain("../../billing/ui/FinanceSettings");
 });
+
+it('core settings and backup use neutral presentation classes, with no billing stylesheet import',()=>{
+  for(const name of ['ConfigGroup','Settings','BackupSettings','AcademySettings']){const source=readFileSync(new NodeURL('../../modules/core/ui/'+name+'.tsx',import.meta.url),'utf8');expect(source).not.toMatch(/import[^\n]*billing\.css/);expect(source).not.toMatch(/className="[^"]*billing-(?:form|panel|notice|secondary|fields)/);}
+  const css=readFileSync(new NodeURL('../config.css',import.meta.url),'utf8');expect(css).toContain('.config-fields');expect(css).not.toContain('@import');
+});

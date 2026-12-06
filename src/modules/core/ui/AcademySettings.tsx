@@ -43,7 +43,7 @@ export function AcademySettings({ canEdit }: { canEdit: boolean }) {
     } catch { setMsg({ ok: false, text: 'معرفتش أرفع الشعار، حاول تاني.' }); }
     finally { setLogoBusy(false); }
   }
-  return <section className="billing-panel" aria-labelledby="academy-h"><h3 id="academy-h">بيانات الأكاديمية</h3>
+  return <section className="config-panel" aria-labelledby="academy-h"><h3 id="academy-h">بيانات الأكاديمية</h3>
     <p className="invoice-note">الفواتير بتقرأ الاسم والشعار والتواصل من هنا. الحقل الفاضي مش بيظهر. التعديل للمالك بس.</p>
     {form && <form noValidate onSubmit={save} className="academy-form">
       {FIELDS.map(f => <label key={f.key}>{f.label}{f.area

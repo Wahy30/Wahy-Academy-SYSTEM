@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { EmptyState, ErrorState, FilterBar, StatusBadge, ltrIsolate } from '../../../web/components';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { useToolbar } from '../../../web/shell/ControlPanel';
+import { FilterSelect, filterFacets, optionLabel, type FilterOption } from '../../../web/control-panel/FilterControls';
 import { labelFor } from '../../../web/labels';
 import { clock12Text, formatDate } from '../../../web/format';
 import { useDirectory } from '../../../web/directory';
@@ -15,10 +16,20 @@ export function LessonFilters({query,labels,own,onApply}:{query:LessonQuery;labe
   const [draft,setDraft]=useState(query),[invalid,setInvalid]=useState(false);
   function update<K extends keyof LessonQuery>(k:K,v:LessonQuery[K]){setDraft(d=>({...d,[k]:v}));}
   function submit(e:FormEvent){e.preventDefault();if(!validLessonQuery(draft)){setInvalid(true);return;}setInvalid(false);onApply(draft);}
+  const statusOptions:FilterOption[]=LESSON_STATUS_KEYS.map(k=>({value:k,label:labelFor(labels.lesson_statuses,k)}));
+  // Active applied filters as removable chips; removing one re-applies the rest (server query unchanged).
+  const clear=(k:'status'|'from'|'to'|'teacher_id'|'subscription_id')=>()=>{const q={...query,[k]:''};setDraft(q);onApply(q);};
+  const facets=filterFacets([
+    {id:'status',label:'الحالة',value:query.status,display:optionLabel(statusOptions,query.status),onRemove:clear('status')},
+    {id:'from',label:'من (القاهرة)',value:query.from,onRemove:clear('from')},
+    {id:'to',label:'إلى (غير شامل)',value:query.to,onRemove:clear('to')},
+    ...(own?[]:[{id:'teacher_id',label:'معرف المدرس',value:query.teacher_id,onRemove:clear('teacher_id')}]),
+    {id:'subscription_id',label:'معرف الاشتراك',value:query.subscription_id,onRemove:clear('subscription_id')},
+  ]);
   const filters = <form noValidate onSubmit={submit}><FilterBar><label>من (القاهرة)<input type="date" value={draft.from} onChange={e=>update('from',e.target.value)}/></label><label>إلى (غير شامل)<input type="date" value={draft.to} onChange={e=>update('to',e.target.value)}/></label>
-    <label>الحالة<select value={draft.status} onChange={e=>update('status',e.target.value)}><option value="">كل الحالات</option>{LESSON_STATUS_KEYS.map(k=><option key={k} value={k}>{labelFor(labels.lesson_statuses,k)}</option>)}</select></label>
+    <FilterSelect label="الحالة" value={draft.status} options={statusOptions} allLabel="كل الحالات" onChange={v=>update('status',v)}/>
     {!own&&<label>معرف المدرس<input dir="ltr" value={draft.teacher_id} onChange={e=>update('teacher_id',e.target.value)}/></label>}<label>معرف الاشتراك<input dir="ltr" value={draft.subscription_id} onChange={e=>update('subscription_id',e.target.value)}/></label><label>حد النتائج<input type="number" min={1} max={LIST_LIMIT_MAX} value={draft.limit} onChange={e=>update('limit',Number(e.target.value))}/></label><button type="submit" className="primary-action">عرض النتائج</button></FilterBar>{invalid&&<ErrorState message="راجع التواريخ والفلاتر."/>}</form>;
-  const registered = useToolbar({ filters }, JSON.stringify([draft, invalid, labels.lesson_statuses, own]));
+  const registered = useToolbar({ filters, facets }, JSON.stringify([draft, query, invalid, labels.lesson_statuses, own]));
   return registered ? null : filters;
 }
 const rowTitle=(l:Lesson)=>(l.child_name?l.child_name+' · ':'حصة ')+(l.cairo.date?formatDate(l.cairo.date)+' '+clock12Text(l.cairo.start):'مش متاح');

@@ -7,6 +7,7 @@ import { useMutation } from '../../../web/useMutation';
 import { NameText, EmptyState, ErrorState, FilterBar, LoadingState, PageHeader, StatusBadge } from '../../../web/components';
 import { ListView } from '../../../web/list/ListView';
 import { useToolbar } from '../../../web/shell/ControlPanel';
+import { FilterSelect, filterFacets, optionLabel, type FilterOption } from '../../../web/control-panel/FilterControls';
 import { labelFor } from '../../../web/labels';
 import { useDirectory } from '../../../web/directory';
 import { addDays, CAIRO_TZ, localDate } from '../../../shared/time';
@@ -59,12 +60,22 @@ export function Trials({me}:{me:Me}){
   function review(){if(!mutation.uncertain||mutation.pending)return;setReviewing(true);setAck(null);if(reviewQuery)reviewRead.reload();if(detailId)detail.reload();}
   function finishReview(){if(!reviewed||mutation.pending)return;mutation.resetAfterReview();setReviewing(false);setRevision(r=>r+1);if(reviewQuery){setView({kind:'list'});setQuery(reviewQuery);list.reload();}setReviewQuery(null);}
   const familyOptions = familyChoices.resource.status === 'ready' ? familyChoices.resource.data.families : undefined;
+  const statusOptions:FilterOption[]=catalogs?catalogs.trial_statuses.map(l=>({value:l.key,label:l.label})):[];
+  const teacherOptions:FilterOption[]=teachers.map(t=>({value:t.id,label:t.name,dir:'auto'}));
+  const familyFilterOptions:FilterOption[]=(familyOptions??[]).map(f=>({value:f.id,label:f.parent_name??'بدون اسم',dir:'auto'}));
+  const showTeacher=!ownScope&&readTeachers(me);
+  const facets=scopeReady&&view.kind==='list'&&catalogs?filterFacets([
+    {id:'status',label:'الحالة',value:query.status,display:optionLabel(statusOptions,query.status),onRemove:()=>changeFilter('status','')},
+    ...(showTeacher?[{id:'teacher_id',label:'المدرس',value:query.teacher_id,display:optionLabel(teacherOptions,query.teacher_id),onRemove:()=>changeFilter('teacher_id','')}]:[]),
+    ...(familyOptions?[{id:'family_id',label:'الأسرة',value:query.family_id,display:optionLabel(familyFilterOptions,query.family_id),onRemove:()=>changeFilter('family_id','')}]:[]),
+    {id:'waiting_group_link',label:'مستني جروب واتساب التجربة',value:query.waiting_group_link,display:'نعم',onRemove:()=>changeFilter('waiting_group_link','')},
+  ]):undefined;
   const filters = scopeReady && view.kind === 'list' && catalogs ? <FilterBar><label>من (القاهرة)<input type="date" value={query.from} disabled={busy} onChange={e=>changeFilter('from',e.target.value)}/></label><label>إلى قبل (القاهرة)<input type="date" value={query.to} disabled={busy} onChange={e=>changeFilter('to',e.target.value)}/></label>
-      <label>الحالة<select value={query.status} disabled={busy} onChange={e=>changeFilter('status',e.target.value)}><option value="">كل الحالات</option>{catalogs.trial_statuses.map(l=><option value={l.key} key={l.key}>{l.label}</option>)}</select></label>
-      {!ownScope&&readTeachers(me)&&<label>المدرس<select value={query.teacher_id} disabled={busy} onChange={e=>changeFilter('teacher_id',e.target.value)}><option value="">كل المدرسين</option>{teachers.map(t=><option dir="auto" value={t.id} key={t.id}>{t.name}</option>)}</select></label>}
-      {familyOptions&&<label>الأسرة (الأسر المتاحة في الصفحة الأولى)<select value={query.family_id} disabled={busy} onChange={e=>changeFilter('family_id',e.target.value)}><option value="">كل الأسر</option>{familyOptions.map(f=><option dir="auto" value={f.id} key={f.id}>{f.parent_name??'بدون اسم'}</option>)}</select></label>}
+      <FilterSelect label="الحالة" value={query.status} disabled={busy} options={statusOptions} allLabel="كل الحالات" onChange={v=>changeFilter('status',v)}/>
+      {showTeacher&&<FilterSelect label="المدرس" value={query.teacher_id} disabled={busy} options={teacherOptions} allLabel="كل المدرسين" onChange={v=>changeFilter('teacher_id',v)}/>}
+      {familyOptions&&<FilterSelect label="الأسرة (الأسر المتاحة في الصفحة الأولى)" value={query.family_id} disabled={busy} options={familyFilterOptions} allLabel="كل الأسر" onChange={v=>changeFilter('family_id',v)}/>}
       <label className="trial-check"><input type="checkbox" disabled={busy} checked={query.waiting_group_link==='true'} onChange={e=>changeFilter('waiting_group_link',e.target.checked?'true':'')}/>مستني جروب واتساب التجربة</label><button type="button" className="link" disabled={busy} onClick={list.reload}>تحديث التجارب</button></FilterBar> : undefined;
-  const registered = useToolbar({ filters }, JSON.stringify([allowed, scopeReady, view.kind, query, busy, catalogs, teachers, familyOptions, ownScope, readTeachers(me)]));
+  const registered = useToolbar({ filters, facets }, JSON.stringify([allowed, scopeReady, view.kind, query, busy, catalogs, teachers, familyOptions, ownScope, readTeachers(me)]));
   if(!allowed)return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
   return <section className="coordination-trials"><PageHeader title="التجارب" action={view.kind==='list'&&bookable?<button type="button" className="primary-action" disabled={busy} onClick={()=>navigate({kind:'create'})}>حجز تجربة</button>:undefined}/>
     {me.user.role==='sales'&&<p className="hint">التجارب الحالية بتظهر لكل الأسر. الحجز الجديد وتفاصيل الأسرة في نطاق الأسر المسندة لحسابك فقط. إعادة الحجز والإجراءات على التجارب الموجودة تفضل حسب صلاحياتك.</p>}

@@ -568,15 +568,44 @@ export interface ProgressReportRow {
   approved_by: string | null; approved_at: string | null; send_error: string | null;
   version: number; supersedes_id: string | null; superseded_by_id: string | null; correction_reason: string | null;
   submitted_at: string; reviewed_by: string | null; reviewed_at: string | null;
-  sent_to_parent_at: string | null; sent_by: string | null; created_at: string; updated_at: string;
+  sent_to_parent_at: string | null; sent_by: string | null; created_by: string | null; created_at: string; updated_at: string;
 }
+/** أرقام التقرير المسحوبة من الحصص — النظام بيحسبها، المدرس مش بيكتبها (قرار 06/12/2026).
+ *  الشهر بالتاريخ المحلي للحصة (local_date) لأنه نفس الشهر اللي المدرس بيكتب عنه. */
+export interface ReportNumbers {
+  attendance: { held: number; student_absent: number; teacher_absent: number; cancelled: number; rescheduled: number; minutes: number };
+  metrics: { lessons_total: number };
+}
+export async function reportNumbers(db: D1Database, subscriptionId: string, month: string): Promise<ReportNumbers> {
+  const r = await db.prepare(
+    `SELECT
+       SUM(CASE WHEN status = 'held' THEN 1 ELSE 0 END) AS held,
+       SUM(CASE WHEN status = 'student_absent' THEN 1 ELSE 0 END) AS student_absent,
+       SUM(CASE WHEN status = 'teacher_absent' THEN 1 ELSE 0 END) AS teacher_absent,
+       SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled,
+       SUM(CASE WHEN status = 'rescheduled' THEN 1 ELSE 0 END) AS rescheduled,
+       SUM(CASE WHEN status = 'held' THEN duration_min ELSE 0 END) AS minutes,
+       COUNT(*) AS lessons_total
+     FROM lessons
+     WHERE subscription_id = ?1 AND deleted_at IS NULL
+       AND substr(COALESCE(local_date, substr(starts_at, 1, 10)), 1, 7) = ?2`,
+  ).bind(subscriptionId, month).first<{ held: number | null; student_absent: number | null; teacher_absent: number | null; cancelled: number | null; rescheduled: number | null; minutes: number | null; lessons_total: number | null }>();
+  return {
+    attendance: {
+      held: r?.held ?? 0, student_absent: r?.student_absent ?? 0, teacher_absent: r?.teacher_absent ?? 0,
+      cancelled: r?.cancelled ?? 0, rescheduled: r?.rescheduled ?? 0, minutes: r?.minutes ?? 0,
+    },
+    metrics: { lessons_total: r?.lessons_total ?? 0 },
+  };
+}
+
 export const getProgressReport = (db: D1Database, id: string) => db.prepare('SELECT * FROM progress_reports WHERE id = ?1 AND deleted_at IS NULL').bind(id).first<ProgressReportRow>();
 
 /** نص رسالة التقرير لولي الأمر (المحادثات بتبعته). الاسم الأول للطفل بس. */
 export async function progressReportMessage(db: D1Database, reportId: string): Promise<{ familyId: string; text: string } | null> {
   const r = await db.prepare(
     `SELECT p.family_id, p.month, p.memorized_from, p.memorized_to, p.rating, p.surah_completed, p.teacher_notes, c.name AS child_name
-     FROM progress_reports p JOIN children c ON c.id = p.child_id WHERE p.id = ?1 AND p.deleted_at IS NULL AND p.send_state = 'sent'`,
+     FROM progress_reports p JOIN children c ON c.id = p.child_id WHERE p.id = ?1 AND p.deleted_at IS NULL AND p.content_state = 'approved'`,
   ).bind(reportId).first<{ family_id: string; month: string; memorized_from: string | null; memorized_to: string | null; rating: number; surah_completed: number; teacher_notes: string | null; child_name: string | null }>();
   if (!r) return null;
   const first = (r.child_name ?? '').trim().split(/\s+/)[0] || '';
@@ -603,7 +632,7 @@ export async function subscriptionsMissingReport(db: D1Database, month: string, 
 }
 /** تقارير اتكتبت ومتبعتتش من قبل الحد. */
 export async function unsentReportsBefore(db: D1Database, beforeIso: string, limit = 100) {
-  const r = await db.prepare(`SELECT id, family_id FROM progress_reports WHERE send_state <> 'sent' AND deleted_at IS NULL AND submitted_at < ?1 ORDER BY submitted_at LIMIT ?2`)
+  const r = await db.prepare(`SELECT id, family_id FROM progress_reports WHERE send_state <> 'sent' AND deleted_at IS NULL AND superseded_by_id IS NULL AND submitted_at < ?1 ORDER BY submitted_at LIMIT ?2`)
     .bind(beforeIso, limit).all<{ id: string; family_id: string }>();
   return r.results;
 }

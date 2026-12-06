@@ -41,5 +41,6 @@ import * as pr from './progress';
 export const progressReports: RouteHandler = async (c) => c.json(await pr.listReports(ctx(c), c.req.query()));
 export const progressPending: RouteHandler = async (c) => c.json(await pr.pendingReports(ctx(c)));
 export const progressSubmit: RouteHandler = async (c) => c.json(await pr.submitReport(ctx(c), await body(c)), 201);
-export const progressReview: RouteHandler = async (c) => c.json(await pr.reviewReport(ctx(c), p(c, 'id'), await body(c)));
+export const progressReview: RouteHandler = async (c) => c.json(await pr.approveReport(ctx(c), p(c, 'id'), await body(c)));
+export const progressCorrect: RouteHandler = async (c) => c.json(await pr.correctReport(ctx(c), p(c, 'id'), await body(c)));
 export const progressSend: RouteHandler = async (c) => c.json(await pr.sendReport(ctx(c), p(c, 'id'), await body(c)));

@@ -3,6 +3,7 @@ import type { EventHandler, HandlerCtx, JobBatchResult, JobRecord } from '../../
 import { CANONICAL_FAMILY_SQL, FAMILY_AND_MERGED_SQL, familySendContact, isAnonymized, mergePath } from '../families/queries';
 import { getLabels } from '../core/labels';
 import { progressReportMessage } from '../subscriptions/queries';
+import { recordSendResult } from '../subscriptions/progress';
 import { RespondioError } from '../../integrations/respondio';
 import { readStored, storedClient } from './connection';
 import { getMessage } from './queries';
@@ -113,8 +114,11 @@ export const onProgressReportSent: EventHandler<'progressReport.sent'> = async (
   if (await env.DB.prepare('SELECT 1 FROM message_log WHERE family_id = ?1 AND body = ?2 AND sent_via = ?3 AND created_at >= ?4').bind(r.familyId, r.text, 'system', event.at).first()) return;
   const tpl = await env.DB.prepare("SELECT id, category, body FROM message_templates WHERE step_key = 'progress_report' AND active = 1 AND provider_name IS NOT NULL AND deleted_at IS NULL LIMIT 1")
     .first<{ id: string; category: 'marketing' | 'utility' | 'service'; body: string }>();
-  await queueSystemMessage(env.DB, tx, r.familyId, [
+  const queued = await queueSystemMessage(env.DB, tx, r.familyId, [
     { kind: 'text', body: r.text, category: null, templateId: null },
     ...(tpl ? [{ kind: 'template' as const, body: tpl.body, category: tpl.category, templateId: tpl.id }] : []),
   ], now);
+  // حالة الإرسال الحقيقية: قناة الإرسال قبلت الرسالة ← sent، اترفضت (شباك مقفول/رقم مش مسموح) ← failed بالسبب.
+  // «sent» معناها اتبعتت، مش إن ولي الأمر قراها — الليبل في الشاشة «اتبعت».
+  await recordSendResult(env.DB, event.payload.reportId, queued.status === 'queued', queued.status === 'queued' ? undefined : (queued.block ?? 'send_blocked'));
 };

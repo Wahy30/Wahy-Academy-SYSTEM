@@ -46,7 +46,9 @@ export const def: ModuleDef = {
     { method: 'GET', path: '/progress-reports', handler: 'progressReports', permission: 'progressReports.read' },
     { method: 'GET', path: '/progress-reports/pending', handler: 'progressPending', permission: 'progressReports.read' },
     { method: 'POST', path: '/progress-reports', handler: 'progressSubmit', permission: 'progressReports.write' },
-    { method: 'POST', path: '/progress-reports/:id/review', handler: 'progressReview', permission: 'progressReports.review' },
+    { method: 'POST', path: '/progress-reports/:id/approve', handler: 'progressReview', permission: 'progressReports.review' }, // الاعتماد = المشرف الأكاديمي
+    { method: 'POST', path: '/progress-reports/:id/review', handler: 'progressReview', permission: 'progressReports.review' }, // نفس المعالج (اسم قديم)
+    { method: 'POST', path: '/progress-reports/:id/correct', handler: 'progressCorrect', permission: 'progressReports.write' },
     { method: 'POST', path: '/progress-reports/:id/send', handler: 'progressSend', permission: 'progressReports.review' },
   ],
   tables: ['packages', 'subscriptions', 'schedules', 'lessons', 'lesson_conflicts', 'import_subscription_rows', 'progress_reports'],

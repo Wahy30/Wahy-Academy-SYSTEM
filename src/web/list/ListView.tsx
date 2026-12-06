@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode, type MouseEvent, type KeyboardEvent } from 'react';
 import './list.css';
+import { DataTable } from '../components';
 
 // الليست الموحد (مواصفة 4 ديسمبر 2026): مكوّن واحد لكل الشاشات — صف 31-34px، خط 13px،
 // رأس ثابت، checkbox أول عمود، أعمدة قابلة للترتيب، وكانبان بنفس البيانات على الشاشات الضيقة.
@@ -28,8 +29,8 @@ export type ListViewProps<T> = {
   numbered?: boolean;
   /** رقم أول صف في الصفحة (offset) عشان الترقيم يكمّل عبر الصفحات. */
   rowOffset?: number;
-  /** Responsive record tables retain their existing table/card layout and domain actions. */
-  tableLayout?: 'compact' | 'responsive';
+  /** Reuse DataTable's existing DOM: responsive = mobileCards, plain = original default. */
+  tableLayout?: 'compact' | 'responsive' | 'plain';
 };
 
 /** الافتراضي: ليست على الكمبيوتر وكانبان على الموبايل — نفس المكوّن، القرار على عرض الشاشة. */
@@ -96,8 +97,7 @@ export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, 
       })())}
     </div>;
   }
-  return <div className={responsive ? 'screen-table-scroll mobile-cards' : 'list-view'} data-view="list">
-    <table className={responsive ? undefined : 'lv-table'} aria-label={label}>
+  const content = <>
       <thead><tr>
         {selectable && <th className="lv-check"><input type="checkbox" aria-label="تحديد كل الصفوف" checked={allSelected} ref={el => { if (el) el.indeterminate = someSelected && !allSelected; }} onChange={selectPage} /></th>}
         {numbered && <th className="lv-num" scope="col">#</th>}
@@ -117,6 +117,7 @@ export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, 
           </tr>;
         })())}
       </tbody>
-    </table>
-  </div>;
+  </>;
+  return tableLayout === 'compact' ? <div className="list-view" data-view="list"><table className="lv-table" aria-label={label}>{content}</table></div>
+    : <DataTable label={label} mobileCards={responsive}>{content}</DataTable>;
 }

@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { URL as NodeURL } from 'node:url';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ListView, type SortState } from '../list/ListView';
+import { DataTable } from '../components';
 
 const css = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8').replace(/\s+/g, ' ');
 const tokens = readFileSync(new NodeURL('../tokens.css', import.meta.url), 'utf8').replace(/\s+/g, ' ');
@@ -105,4 +106,15 @@ it('responsive records keep a single semantic table, matching cell labels and di
   expect(host.querySelectorAll('.screen-table-scroll.mobile-cards table')).toHaveLength(1);
   expect([...host.querySelectorAll('tbody tr:first-child td')].map(td=>td.getAttribute('data-label'))).toEqual(['الأسرة','المبلغ','المعرف']);
   expect(host.querySelector('td[data-label="المعرف"]')?.getAttribute('dir')).toBe('ltr');
+});
+
+it.each(['responsive','plain'] as const)('matches the original DataTable DOM in %s mode', async tableLayout => {
+  const cards=tableLayout==='responsive';
+  const cols=[{key:'name',label:'الأسرة',render:(r:Row)=><button type="button" className="link">{r.name}</button>},{key:'id',label:'المعرف',dir:'ltr' as const,render:(r:Row)=>r.id}];
+  await act(async()=>root.render(<DataTable label="السجلات" mobileCards={cards}><thead><tr>{cols.map(c=><th key={c.key}>{c.label}</th>)}</tr></thead><tbody>{rows.map(r=><tr key={r.id}>{cols.map(c=><td key={c.key} dir={c.dir} data-label={cards?c.label:undefined}>{c.render(r)}</td>)}</tr>)}</tbody></DataTable>));
+  const original=host.firstElementChild!.cloneNode(true);
+  await act(async()=>root.render(<ListView label="السجلات" rows={rows} rowKey={r=>r.id} columns={cols} tableLayout={tableLayout}/>));
+  expect(host.firstElementChild!.isEqualNode(original)).toBe(true);
+  expect(host.querySelector('table')?.parentElement?.className).toBe(cards?'screen-table-scroll mobile-cards':'screen-table-scroll');
+  expect(host.querySelectorAll('table')).toHaveLength(1);
 });

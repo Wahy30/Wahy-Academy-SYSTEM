@@ -24,5 +24,5 @@ export function ConflictList({data,onOpen}:{data:Limited<LessonConflict>;onOpen:
     {key:'status',label:'الحالة',render:c=><StatusBadge>{conflictStatuses[c.status]}</StatusBadge>}, {key:'resolution',label:'الحل',render:c=>c.resolution_key?conflictResolutions[c.resolution_key]:'لسه ما اتحلتش'},
     {key:'resolved',label:'تاريخ الحل',render:c=>formatInstant(c.resolved_at,undefined,'لسه ما اتحلتش')}, {key:'result',label:'الحصة الناتجة',dir:'ltr',render:c=>c.resolved_lesson_id??(c.resolved_at?'لم تُنشأ حصة بديلة':'لسه ما اتحلتش')},
   ];
-  return <>{data.limitReached&&<p role="status" className="hint">تم الوصول لحد النتائج، النتائج ممكن تكون غير كاملة.</p>}{!data.rows.length?<EmptyState/>:<ListView label="تضاربات الحصص" rows={data.rows} rowKey={c=>c.id} columns={columns} tableLayout="responsive"/>}</>;
+  return <>{data.limitReached&&<p role="status" className="hint">تم الوصول لحد النتائج، النتائج ممكن تكون غير كاملة.</p>}{!data.rows.length?<EmptyState/>:<ListView label="تضاربات الحصص" rows={data.rows} rowKey={c=>c.id} columns={columns} tableLayout="plain"/>}</>;
 }

@@ -12,7 +12,7 @@ const snapshot = snapshotOf(tables), business = businessOf(tables);
 async function cleanup() {
   const t = ['expense_payments', 'expense_history', 'expenses', 'ad_spend_postings', 'ad_spend_entries', 'ad_spend_observations', 'ad_spend_account_history', 'ad_spend_accounts'];
   await wipe([...LEDGER_GUARDS, ...t.map((x) => 'billing_' + x + '_no_delete')], [...t, 'journal_lines', 'journal_entries', 'period_lock_actions', 'period_locks']);
-  await setSource('expense', false);
+  await setSource('expense', false); await setSource('journal_reversal', false);
 }
 beforeEach(async () => { await cleanup(); await resetFamilies(); });
 afterEach(cleanup);
@@ -49,10 +49,13 @@ describe('02n drafts list', () => {
 describe('complete expense documents',()=>{
   const documents='/billing/expense-documents';
   it('preserves every status and gives an exact filtered total beyond the page and beyond 100',async()=>{
-    const first=await draft({amount:9000}),confirmed=await draft({amount:2000}),cancelled=await draft({amount:3000});
+    const first=await draft({amount:9000}),confirmed=await draft({amount:2000}),cancelled=await draft({amount:3000}),voided=await draft({amount:4000});
     await setSource('expense',true);
     await ok(http('POST',e(confirmed,'confirm'),{role:'owner',body:{expense_id:confirmed,expected_version:1,deferral_reason:null}}));
     await ok(http('POST',e(cancelled,'cancel'),{role:'admin',body:{expense_id:cancelled,expected_version:1,reason_code:'duplicate'}}));
+    await ok(http('POST',e(voided,'confirm'),{role:'owner',body:{expense_id:voided,expected_version:1,deferral_reason:null}}));
+    await setSource('journal_reversal',true);
+    await ok(http('POST',e(voided,'void'),{role:'admin',body:{expense_id:voided,expected_version:2,reason_code:'correction'}}));
     for(let i=0;i<101;i++) await draft({currency:'EGP',amount:1000+i});
     type Page={total:number;offset:number;limit:number;rows:{expense_id:string;status:string;currency:string}[]};
     const page=(q='')=>ok<Page>(http('GET',documents+q,{role:'owner'}));
@@ -60,10 +63,10 @@ describe('complete expense documents',()=>{
     const b=await page('?currency=EGP&limit=80&offset=80');expect(b.total).toBe(101);expect(b.rows).toHaveLength(21);
     expect(new Set([...a.rows,...b.rows].map(r=>r.expense_id)).size).toBe(101);
     expect(await page('?currency=EGP&offset=999')).toMatchObject({total:101,rows:[]});
-    const states=await page('?currency=USD');expect(states.total).toBe(3);expect(Object.fromEntries(states.rows.map(r=>[r.expense_id,r.status]))).toEqual({[first]:'draft',[confirmed]:'confirmed',[cancelled]:'cancelled'});
+    const states=await page('?currency=USD');expect(states.total).toBe(4);expect(Object.fromEntries(states.rows.map(r=>[r.expense_id,r.status]))).toEqual({[first]:'draft',[confirmed]:'confirmed',[cancelled]:'cancelled',[voided]:'voided'});
     expect(await page('?status=confirmed')).toMatchObject({total:1,rows:[{expense_id:confirmed,status:'confirmed'}]});
     expect(await page('?q='+encodeURIComponent(first))).toMatchObject({total:1,rows:[{expense_id:first}]});
-    expect(await page('?from='+today()+'&to='+today()+'&category=software')).toMatchObject({total:104});
+    expect(await page('?from='+today()+'&to='+today()+'&category=software')).toMatchObject({total:105});
     expect(Object.keys(states.rows[0]!).sort()).toEqual(['amount','category_code','category_label','currency','description','expense_date','expense_id','payee_label','posting_date','status','version']);
   },120000);
   it('allows accountant read only and rejects unauthorized roles, tokens and invalid query parameters',async()=>{

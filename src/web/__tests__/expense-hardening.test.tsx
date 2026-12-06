@@ -21,7 +21,7 @@ describe('expense hardening, fictional UI and proposed HTTP boundary',()=>{
  let host:HTMLDivElement,root:Root;
  beforeEach(()=>{vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);vi.stubGlobal('crypto',{randomUUID:()=>key});host=document.createElement('div');document.body.append(host);root=createRoot(host);});
  afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();});
- const render=async(me=actor('owner'))=>{await act(async()=>root.render(<Expenses me={me}/>));};
+ const render=async(me=actor('owner'))=>{await act(async()=>root.render(<Expenses initialView="new" me={me}/>));};
  const button=(label:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===label);
  const click=async(label:string)=>{const b=button(label);expect(b).toBeDefined();expect(b!.disabled).toBe(false);await act(async()=>b!.click());};
  async function set(label:string,value:string){const el=Array.from(host.querySelectorAll('label')).find(l=>l.firstChild?.textContent===label)?.querySelector<HTMLInputElement|HTMLSelectElement>('input,select');expect(el).toBeTruthy();const select=el instanceof HTMLSelectElement;await act(async()=>{Object.getOwnPropertyDescriptor(select?HTMLSelectElement.prototype:HTMLInputElement.prototype,'value')!.set!.call(el,value);el!.dispatchEvent(new Event(select?'change':'input',{bubbles:true}));});}
@@ -38,14 +38,14 @@ describe('expense hardening, fictional UI and proposed HTTP boundary',()=>{
  });
  it('rejects non-ledger roles and missing grants before every write or catalog request',async()=>{
   const fetch=vi.fn();vi.stubGlobal('fetch',fetch);
-  for(const me of [actor('sales'),actor('marketing'),{...actor('owner'),permissions:['payroll.manage']},{...actor('admin'),permissions:[]}]){
+  for(const me of [actor('sales'),actor('marketing'),{...actor('owner'),permissions:['payroll.manage']},{...actor('owner'),permissions:['billing.recordPayment']},{...actor('admin'),permissions:[]}]){
    await expect(categories(me,signal())).rejects.toMatchObject({status:403});await expect(execute(me,{kind:'create',facts,key},signal())).rejects.toMatchObject({status:403});
   }
   for(const me of [actor('admin'),actor('marketing'),actor('sales'),{...actor('owner'),permissions:['adSpend.manage','adSpend.read']}]){await expect(accounts(me,signal())).rejects.toMatchObject({status:403});await expect(execute(me,{kind:'ad',spend},signal())).rejects.toMatchObject({status:403});}
   expect(fetch).not.toHaveBeenCalled();
  });
  it.each(['owner','admin'] as const)('allows general expense routes for %s without payroll.manage and preserves separate ad grants',async role=>{
-  const me={...actor(role),permissions:['billing.recordPayment']},fetch=vi.fn(async(url:string,init?:RequestInit)=>{
+  const me={...actor(role),permissions:['billing.read','billing.recordPayment']},fetch=vi.fn(async(url:string,init?:RequestInit)=>{
    if(url.endsWith('/expense-categories'))return response(catalog);
    if(init?.method==='GET')return response({expense:draft,payment_status:null,paid_amount:null,outstanding:null});
    if(url.endsWith('/confirm'))return response({expense_id:id,version:2,journal_id:entry});
@@ -74,7 +74,7 @@ describe('expense hardening, fictional UI and proposed HTTP boundary',()=>{
   const fetch=vi.fn(async(url:string,init?:RequestInit)=>response(catalog));vi.stubGlobal('fetch',fetch);
   await render(actor('admin'));await click('الصرف الإعلاني');expect(host.textContent).toContain('مش متاح حاليًا');expect(button('مراجعة الصرف')).toBeUndefined();
   await render(actor('marketing'));expect(host.querySelector('form')).toBeNull();expect(button('الصرف الإعلاني')).toBeUndefined();
-  expect(fetch.mock.calls.map(([url])=>url)).toEqual(['/api/billing/expense-categories','/api/billing/expenses']);
+  expect(fetch.mock.calls.map(([url])=>url)).toEqual(['/api/billing/expense-categories']); // New form no longer embeds the legacy draft list.
  });
  it('requires a UUIDv4 for both create and manual spend before any fetch',async()=>{
   const me=actor('owner'),fetch=vi.fn();vi.stubGlobal('fetch',fetch);

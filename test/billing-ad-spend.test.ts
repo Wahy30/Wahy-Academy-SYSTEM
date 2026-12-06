@@ -263,7 +263,8 @@ describe('Phase G mutation coverage — independent fictional fixtures',()=>{
     const a=await account(),z=await entry(a,0),id=await entry(await account(),100);
     await rejectedMessage(()=>backfillAdSpend(ctx(),id),'ad_spend ledger source disabled');
     await rejectedMessage(()=>defer(z,now),'zero spend needs no deferral');
-    await enableSpend();await rejectedMessage(()=>defer(id,feb),'original ad spend period is open');
+    // Phase G: التأجيل في شهر مفتوح بقى بيرجع سبب صريح invalid_state (المستند بيترحّل عادي)، مش رسالة إنجليزية داخلية.
+    await enableSpend();await expect(defer(id,feb)).rejects.toMatchObject({code:'conflict',reasonCode:'invalid_state'});
     const stable=await snapshot();expect(await backfillAdSpend(ctx(),z)).toEqual({journal_id:null,inserted:false});expect(await snapshot()).toEqual(stable);
     await backfillAdSpend(ctx(),id);expect(await reconcile()).toEqual([]);
   });

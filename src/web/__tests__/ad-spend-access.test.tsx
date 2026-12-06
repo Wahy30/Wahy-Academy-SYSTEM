@@ -34,12 +34,15 @@ describe('شاشة الصرف الإعلاني', () => {
     expect(target, label).toBeTruthy();
     await act(async () => { target!.click(); });
   };
+  // الحالة اللي بيرجعها السيرفر للمستند الواحد: الشهر مفتوح (ترحيل عادي) أو مقفول (تأجيل)، ومعاه القيد لو اترحّل.
+  let detail: Record<string, unknown> = { ...ROW, journal: null, period_locked: false };
   beforeEach(() => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+    detail = { ...ROW, journal: null, period_locked: false };
     transport = vi.fn(async (url: string) => {
       if (url.includes('/billing/ad-spend/defer-reasons')) return json({ reasons: REASONS });
-      if (/\/billing\/ad-spend\/entries\/[^?]+$/.test(url)) return json({ ...ROW, journal: null });
+      if (/\/billing\/ad-spend\/entries\/[^?]+$/.test(url)) return json(detail);
       return json({ entries: [ROW], next_cursor: null });
     });
     vi.stubGlobal('fetch', transport);
@@ -66,6 +69,7 @@ describe('شاشة الصرف الإعلاني', () => {
   });
 
   it('المالك: المستند بيفتح بتفاصيله، وأسباب التأجيل هي قايمة السيرفر بالحرف', async () => {
+    detail = { ...ROW, journal: null, period_locked: true };
     await render(me('owner'));
     await click('فتح المستند');
     expect(host.textContent).toContain('القيد المحاسبي');
@@ -74,5 +78,30 @@ describe('شاشة الصرف الإعلاني', () => {
     expect(select, 'select أسباب التأجيل').toBeTruthy();
     expect(Array.from(select!.options).map((o) => o.value)).toEqual(REASONS.map((r) => r.code));
     expect(Array.from(select!.options).map((o) => o.textContent)).toEqual(REASONS.map((r) => r.label));
+  });
+  it('شهر الصرف مفتوح: الشاشة بتعرض «ترحيل» بس — مفيش تأجيل يترفض بـ409', async () => {
+    await render(me('owner'));
+    await click('فتح المستند');
+    expect(buttons()).toContain('ترحيل');
+    expect(buttons()).not.toContain('ترحيل مؤجل');
+  });
+
+  it('شهر الصرف مقفول: الشاشة بتعرض التأجيل بأسباب السيرفر بس، ومعاها سبب إن الترحيل العادي مش متاح', async () => {
+    detail = { ...ROW, journal: null, period_locked: true };
+    await render(me('owner'));
+    await click('فتح المستند');
+    expect(host.textContent).toContain('شهر الصرف مقفول في الحسابات');
+    expect(buttons()).toContain('ترحيل مؤجل');
+    expect(buttons()).not.toContain('ترحيل');
+  });
+
+  it('القيد المحاسبي بيتقري كمرجع: تاريخ وحالة بالعربي، والمعرّف الداخلي في السمة بس', async () => {
+    detail = { ...ROW, journal_id: '01M94QA546MF92V45MQG5HAK99', posting_date: '2026-11-01', posting_reason: 'late_ad_spend', journal: { id: '01M94QA546MF92V45MQG5HAK99', posting_date: '2026-11-01', currency: 'USD', status: 'posted' }, period_locked: true };
+    await render(me('owner'));
+    await click('فتح المستند');
+    expect(host.textContent).toContain('قيد يوم 01/11/2026');
+    expect(host.textContent).toContain('مرحّل');
+    expect(host.textContent).not.toContain('01M94QA546MF92V45MQG5HAK99');
+    expect(host.querySelector('[data-journal-id="01M94QA546MF92V45MQG5HAK99"]')).toBeTruthy();
   });
 });

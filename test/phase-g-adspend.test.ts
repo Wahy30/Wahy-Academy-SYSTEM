@@ -73,6 +73,11 @@ describe('Phase G — الصرف الإعلاني', () => {
     await lockPeriod();
     const refused = await http('POST', '/billing/ad-spend/entries/' + entry_id + '/post', { role: 'owner' });
     expect(refused.status).toBe(409);
+    // الرسالة بتسمّي الشهر المقفول بالاسم (من القفل نفسه)، مش بتسيب المستخدم يحسبه من يوم الصرف.
+    const refusal = (await refused.json() as { error: { reason?: string; message?: string } }).error;
+    expect(refusal.reason).toBe('period_locked');
+    expect(refusal.message).toContain('أكتوبر 2026');
+    expect((await ok<{ period_locked: boolean }>(http('GET', '/billing/ad-spend/entries/' + entry_id, { role: 'owner' }))).period_locked).toBe(true);
     expect(await count('SELECT COUNT(*) AS n FROM ad_spend_postings WHERE id=?1', entry_id)).toBe(0);
     const deferred = await ok<{ journal_id: string }>(http('POST', '/billing/ad-spend/entries/' + entry_id + '/defer', { role: 'owner', body: { reason_code: 'late_ad_spend' } }));
     expect(deferred.journal_id).toBeTruthy();
@@ -168,5 +173,19 @@ describe('Phase G — الصرف الإعلاني', () => {
     expect(row.account_label).not.toBe(row.campaign_key);
     const detail = await ok<{ account_label: string }>(http('GET', '/billing/ad-spend/entries/' + ids[0], { role: 'marketing' }));
     expect(detail.account_label).toBe(row.account_label);
+  });
+  // 8) التأجيل في شهر مفتوح: الإجراء غلط على الحالة، مش «البيانات اتغيّرت» — سبب صريح إن الترحيل العادي هو الصح.
+  it('G8: التأجيل في شهر مفتوح بيرجع سبب صريح إن الترحيل عادي، والشاشة بتعرضه زي ما هو', async () => {
+    const a = await account(null);
+    const { entry_id } = await ok<{ entry_id: string }>(http('POST', '/billing/ad-spend/manual', { role: 'owner', body: manual(a, 800) }));
+    expect((await ok<{ period_locked: boolean }>(http('GET', '/billing/ad-spend/entries/' + entry_id, { role: 'owner' }))).period_locked).toBe(false);
+    const refused = await http('POST', '/billing/ad-spend/entries/' + entry_id + '/defer', { role: 'owner', body: { reason_code: 'late_ad_spend' } });
+    expect(refused.status).toBe(409);
+    const refusal = (await refused.json() as { error: { reason?: string; message?: string } }).error;
+    expect(refusal.reason).toBe('invalid_state');
+    expect(refusal.message).toContain('ترحيل عادي');
+    expect(await count('SELECT COUNT(*) AS n FROM ad_spend_postings WHERE id=?1', entry_id)).toBe(0);
+    await ok(http('POST', '/billing/ad-spend/entries/' + entry_id + '/post', { role: 'owner' }));
+    expect(await count("SELECT COUNT(*) AS n FROM journal_entries WHERE source_type='ad_spend' AND source_id=?1 AND status='posted'", entry_id)).toBe(1);
   });
 });

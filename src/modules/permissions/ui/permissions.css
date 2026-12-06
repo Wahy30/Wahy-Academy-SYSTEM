@@ -1,0 +1,16 @@
+/* شاشة صلاحيات الأدوار — نفس مفردات أودو: كارت لكل مجال، جدول بكثافة القايمة، والعمود الأول ثابت. */
+.permissions-screen { display: grid; gap: .75rem; }
+.perm-area h3 { margin: 0 0 .5rem; font-size: .95rem; }
+.perm-table { width: 100%; border-collapse: collapse; font-size: .78rem; }
+.perm-table th, .perm-table td { border-bottom: 1px solid var(--border); padding: .3rem .4rem; vertical-align: middle; }
+.perm-table thead th { text-align: start; font-weight: 600; background: var(--surface-2, #f3f6f5); }
+.perm-table thead th .perm-name { display: block; white-space: nowrap; }
+.perm-table thead th code { display: block; font-size: .62rem; color: var(--muted); direction: ltr; text-align: start; }
+.perm-role-col { position: sticky; inset-inline-start: 0; background: var(--surface); z-index: 1; min-width: 8.5rem; text-align: start; white-space: nowrap; }
+.perm-table thead .perm-role-col { z-index: 2; }
+.perm-cell { text-align: center; }
+.perm-cell.changed { background: var(--brand-soft); }
+.perm-check { display: inline-flex; margin: 0; }
+.perm-cell select { font-size: .68rem; padding: 0 .2rem; min-height: 24px; }
+.perm-changed { display: inline-block; margin-inline-start: .3rem; font-size: .62rem; font-weight: 700; color: var(--brand); }
+.perm-reset { display: block; font-size: .66rem; }

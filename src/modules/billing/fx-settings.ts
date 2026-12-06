@@ -1,6 +1,6 @@
 // M44: FX source settings. Owner only, audited. The source list is fixed in code (fx-rate-sources.ts); only on/off is stored. Test connection is one live fetch and writes nothing.
 import type { Ctx } from './service';
-import { fields,ledgerAuth,guardActor } from './ledger-common';
+import { fields,ledgerAuth,ledgerReadAuth,guardActor } from './ledger-common';
 import { invalid,conflict } from './validation';
 import { FX_SOURCES } from './fx-rate-sources';
 import { fetchOne } from '../../integrations/fx-rates';
@@ -9,7 +9,7 @@ interface Row{code:string;enabled:number;updated_at:string;updated_by:string}
 const known=(v:unknown)=>typeof v==='string'&&FX_SOURCES.some(s=>s.code===v)?v:invalid('unknown rate source');
 /** The fixed list with each source's on/off state, plus the newest automatic rate facts. Owner or admin read. */
 export async function listFxSources(ctx:Ctx){
-  await ledgerAuth(ctx);
+  await ledgerReadAuth(ctx);
   const rows=(await ctx.db.prepare('SELECT code,enabled,updated_at,updated_by FROM fx_source_settings').all<Row>()).results,by=new Map(rows.map(r=>[r.code,r]));
   const last=await ctx.db.prepare("SELECT effective_date,rate_scaled,status,source FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND status<>'held' ORDER BY effective_date DESC,id DESC LIMIT 1").first();
   return {sources:FX_SOURCES.map(s=>{const r=by.get(s.code);return {code:s.code,label:s.label,url:s.url,attribution:s.attribution??null,enabled:r?r.enabled===1:false,updated_at:r?.updated_at??null,updated_by:r?.updated_by??null};}),last_rate:last??null};

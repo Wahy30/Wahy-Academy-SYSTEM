@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { errorText, HttpError, type Me } from '../../../web/api';
+import { errorText, FORBIDDEN_TEXT, HttpError, type Me } from '../../../web/api';
 import type { Teacher } from '../../teachers/ui/client';
 import { ErrorState, LoadingState } from '../../../web/components';
 import { PauseForm } from './PauseForm';
@@ -68,7 +68,7 @@ export function useLifecycleMutation(me:Me){
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;controller.current?.abort();controller.current=null;};},[]);
   const run=useCallback(async(row:Subscription,action:LifecycleAction,teacher?:Teacher):Promise<LifecycleResult|null>=>{
     if(!mounted.current||lock.current!=='idle')return null;
-    if(!canLifecycle(me,row,action.kind)||(action.kind==='rereserve'&&!canLoadRereserve(me,row))){setMessage('مش مسموحلك بتنفيذ الإجراء ده.');return null;}
+    if(!canLifecycle(me,row,action.kind)||(action.kind==='rereserve'&&!canLoadRereserve(me,row))){setMessage(FORBIDDEN_TEXT);return null;}
     const now=new Date(),request=lifecycleRequest(row,action,canOverrideCapacity(me),teacher,now);
     if(!request){setMessage('راجع بيانات الاشتراك.');return null;}
     const abort=new AbortController();controller.current=abort;transition('pending');setMessage(null);
@@ -108,7 +108,7 @@ export function SubscriptionActions({me,subscription,onChange,onLifecycle}:{me:M
 }
 export function LifecycleEditor({me,subscription,kind,labels,onCancel,onSaved}:{me:Me;subscription:Subscription;kind:LifecycleKind;labels:SubscriptionLabels;onCancel:()=>void;onSaved:(r:LifecycleResult)=>void}){
   const mutation=useLifecycleMutation(me);
-  if(!canLifecycle(me,subscription,kind))return <><ErrorState message="الإجراء مش متاح لحسابك أو لحالة الاشتراك."/><button type="button" onClick={onCancel}>رجوع</button></>;
+  if(!canLifecycle(me,subscription,kind))return <><ErrorState message="الإجراء ده مش متاح لحسابك أو لحالة الاشتراك دلوقتي. راجع حالة الاشتراك، ولو سليمة كلّم المالك."/><button type="button" onClick={onCancel}>رجوع</button></>;
   async function submit(a:LifecycleAction,t?:Teacher){if(a.kind!==kind||!canLifecycle(me,subscription,kind))return;const result=await mutation.run(subscription,a,t);if(result)onSaved(result);}
   async function review(){const result=await mutation.review();if(result)onSaved(result);}
   const props={locked:mutation.locked,onCancel,onSubmit:(a:LifecycleAction,t?:Teacher)=>void submit(a,t)};

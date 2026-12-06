@@ -176,7 +176,7 @@ export async function updateTeacher(ctx: Ctx, id: string, input: Input) {
   // (لحد قرار صريح). الجلسات القديمة ميتة في كل الأحوال (لازم دخول جديد).
   const liftUser = (fields.includes('user_id') ? set.user_id : before.user_id) as string | null;
   if (fields.includes('active') && set.active === 1 && liftUser) {
-    tx.run(`UPDATE teacher_suspensions SET lifted_at = ?3, updated_at = ?3 WHERE teacher_id = ?1 AND user_id = ?2 AND lifted_at IS NULL`, [id, liftUser, now.toISOString()], {
+    tx.run(`UPDATE teacher_suspensions SET lifted_at = ?3, updated_at = ?3 WHERE teacher_id = ?1 AND lifted_at IS NULL AND (user_id = ?2 OR (user_id IS NULL AND ?2 IS NULL))`, [id, liftUser, now.toISOString()], {
       entity: 'teacher_suspensions', entityId: id, action: 'lift', after: { teacher_id: id, user_id: liftUser },
     });
   }
@@ -346,6 +346,29 @@ async function protectAssignments(db: D1Database, tx: Tx, teacherId: string, now
  * في core + سطر teacher_suspensions)؛ الحدث teacher.suspended ← core بيلغي الجلسات نفسها (auth_version — تنضيف)، وtasks بتعمل
  * مهمة إعادة توزيع واحدة للتنسيق.
  */
+/** سجل تعليق الطوارئ للمدرس: السبب والملاحظة ومين عمله وامتى.
+ *  المصدر: teacher_suspensions (سطر لكل تعليق، مربوط بحساب أو لأ). السجلات القديمة اللي اتكتبت قبل 0170
+ *  ملهاش سبب في الجدول، فبنكمّلها من audit_log. صلاحية teachers.write بنطاق كامل: بيانات إدارية حساسة. */
+export async function listTeacherSuspensions(ctx: Ctx, id: string) {
+  const { db, auth } = ctx;
+  const p = auth.principal;
+  if (p.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin') || auth.scope !== 'all') throw new ApiError('forbidden', 'owner or admin required');
+  await getTeacherScoped(db, auth, id);
+  const rows = (await db.prepare("SELECT s.id, s.user_id, s.suspended_at, s.lifted_at, s.reason_key, s.note, s.actor, u.name AS actor_name FROM teacher_suspensions s LEFT JOIN users u ON u.id = substr(s.actor, 6) WHERE s.teacher_id = ?1 AND s.deleted_at IS NULL ORDER BY s.suspended_at DESC LIMIT 50").bind(id).all()).results as { id: string; user_id: string | null; suspended_at: string; lifted_at: string | null; reason_key: string | null; note: string | null; actor: string | null; actor_name: string | null }[];
+  // مطابقة بالثانية: سطر الجدول والـaudit بيتكتبوا في نفس اللحظة، لكن ممكن يختلفوا في أجزاء الثانية.
+  const known = new Set(rows.map((r) => r.suspended_at.slice(0, 19)));
+  const legacy = (await db.prepare("SELECT a.id, a.at, a.actor, a.after_json, u.name AS actor_name FROM audit_log a LEFT JOIN users u ON u.id = substr(a.actor, 6) WHERE a.entity='teachers' AND a.entity_id=?1 AND a.action='emergency_suspend' ORDER BY a.at DESC LIMIT 50").bind(id).all()).results as { id: string; at: string; actor: string; after_json: string | null; actor_name: string | null }[];
+  const out = rows.map((r) => ({ id: r.id, at: r.suspended_at, lifted_at: r.lifted_at, actor_name: r.actor_name, reason_key: r.reason_key, note: r.note, linked_account: r.user_id !== null, legacy: false }));
+  for (const r of legacy) {
+    if (known.has(r.at.slice(0, 19))) continue;
+    let a: Record<string, unknown> = {};
+    try { a = r.after_json ? JSON.parse(r.after_json) as Record<string, unknown> : {}; } catch { a = {}; }
+    out.push({ id: r.id, at: r.at, lifted_at: null, actor_name: r.actor_name, reason_key: typeof a.reason_key === 'string' ? a.reason_key : null, note: typeof a.note === 'string' ? a.note : null, linked_account: typeof a.user_id === 'string', legacy: true });
+  }
+  out.sort((x, y) => (x.at < y.at ? 1 : x.at > y.at ? -1 : 0));
+  return out;
+}
+
 export async function suspendTeacher(ctx: Ctx, id: string, input: Input) {
   const { db, tx, auth, now } = ctx;
   const before = await getTeacherScoped(db, auth, id);
@@ -362,12 +385,13 @@ export async function suspendTeacher(ctx: Ctx, id: string, input: Input) {
   tx.run(`UPDATE teachers SET active = 0, updated_at = ?2 WHERE id = ?1 AND updated_at = ?3`, [id, at, exp], {
     entity: 'teachers', entityId: id, action: 'emergency_suspend', before: { active: 1 }, after: { active: 0, reason_key: reasonKey, note, user_id: before.user_id },
   });
-  if (before.user_id) {
+  // كل تعليق بيسيب سطر — مربوط بحساب أو لأ — ومعاه السبب والملاحظة ومين عمله (المصدر الدائم للحقيقة).
+  {
     const sid = ulid();
     tx.run(
-      `INSERT INTO teacher_suspensions (id, teacher_id, user_id, suspended_at, created_at, created_by, updated_at) VALUES (?1, ?2, ?3, ?4, ?4, ?5, ?4)`,
-      [sid, id, before.user_id, at, tx.actor],
-      { entity: 'teacher_suspensions', entityId: sid, action: 'create', after: { teacher_id: id, user_id: before.user_id } },
+      `INSERT INTO teacher_suspensions (id, teacher_id, user_id, suspended_at, reason_key, note, actor, created_at, created_by, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?4, ?7, ?4)`,
+      [sid, id, before.user_id, at, reasonKey, note, tx.actor],
+      { entity: 'teacher_suspensions', entityId: sid, action: 'create', after: { teacher_id: id, user_id: before.user_id, reason_key: reasonKey } },
     );
   }
   tx.emit('teacher.suspended', { teacherId: id, userId: before.user_id, reasonKey, suspendedAt: at });

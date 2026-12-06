@@ -22,11 +22,11 @@ describe('family form missing fields (B8-15)',()=>{
     expect(button('حفظ الأسرة').disabled).toBe(false);
     expect(host.textContent).toContain('الخانات اللي عليها * لازم تتملى.');
     await click('حفظ الأسرة');
-    expect(host.textContent).toContain('في خانات لازم تتملى قبل الحفظ: اسم ولي الأمر، الخطوة التالية، المصدر، موعد المتابعة، رقم الهاتف.');
+    expect(host.textContent).toContain('فيه خانات لازم تتملى قبل الحفظ: اسم ولي الأمر، الخطوة التالية، المصدر، موعد المتابعة، رقم الهاتف.');
     expect(host.textContent).toContain('اكتب اسم ولي الأمر، 120 حرف كحد أقصى.');
     expect(document.activeElement).toBe(host.querySelector('#family-parent_name'));
     await set('family-parent_name','ولي أمر تجريبي');await click('حفظ الأسرة');
-    expect(host.textContent).toContain('في خانات لازم تتملى قبل الحفظ: الخطوة التالية، المصدر، موعد المتابعة، رقم الهاتف.');
+    expect(host.textContent).toContain('فيه خانات لازم تتملى قبل الحفظ: الخطوة التالية، المصدر، موعد المتابعة، رقم الهاتف.');
     expect(host.textContent).not.toContain('اكتب اسم ولي الأمر، 120 حرف كحد أقصى.');
     expect(document.activeElement).toBe(host.querySelector('#family-next_step'));
     expect(saved).toHaveLength(0);

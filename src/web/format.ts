@@ -4,16 +4,29 @@ export { CAIRO_TZ };
 export const todayInCairo = (now = new Date()) => cairoToday(now);
 const isInstant = (value: string): boolean => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/.test(value) && Number.isFinite(Date.parse(value));
 /** fallback: ما يتعرض لما القيمة مش موجودة فعلًا (الافتراضي «غير متاح»)؛ قيمة موجودة ما بتتبدلش أبدًا. */
-export function formatInstant(value: string | null | undefined, tz = CAIRO_TZ, fallback = 'غير متاح'): string {
+export function formatInstant(value: string | null | undefined, tz = CAIRO_TZ, fallback = 'مش متاح'): string {
   if (!value || !isInstant(value)) return fallback;
   try { return new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: tz, dateStyle: 'long', timeStyle: 'short' }).format(new Date(value)); }
   catch { return fallback; }
 }
-export function formatDate(value: string | null | undefined, fallback = 'غير متاح'): string {
+/** نسخة مضغوطة للجداول: يوم وشهر + ساعة، في سطر واحد (طلب الأب 4 Dec: صف الأسر تحت 90px). */
+export function formatInstantShort(value: string | null | undefined, tz = CAIRO_TZ, fallback = 'مش متاح'): string {
+  if (!value || !isInstant(value)) return fallback;
+  try { return new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: tz, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(value)); }
+  catch { return fallback; }
+}
+export function formatDate(value: string | null | undefined, fallback = 'مش متاح'): string {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return fallback;
   const date = new Date(value + 'T00:00:00.000Z');
   if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) return fallback;
   return new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'UTC', dateStyle: 'long' }).format(date);
+}
+/** يوم القاهرة (YYYY-MM-DD) من لحظة UTC — أي عرض لتاريخ دفعة/حركة لازم يعدّي من هنا، مش `slice(0, 10)`. */
+export function cairoDay(value: string | null | undefined): string {
+  if (!value || !isInstant(value)) return '';
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: CAIRO_TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(value));
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find(p => p.type === type)?.value ?? '';
+  return part('year') + '-' + part('month') + '-' + part('day');
 }
 export function cairoDateTimeInput(value: string): string {
   if (!isInstant(value)) return '';
@@ -21,6 +34,13 @@ export function cairoDateTimeInput(value: string): string {
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find(p => p.type === type)?.value ?? '';
   return part('year') + '-' + part('month') + '-' + part('day') + 'T' + part('hour') + ':' + part('minute');
 }
+/** تاريخ القاهرة (YYYY-MM-DD) → لحظة منتصف ليل القاهرة. للتواريخ اللي مش محتاجة ساعة (تاريخ الدفع). */
+export function cairoDateToUtc(value: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  try { return zonedToUtc(value, '00:00', CAIRO_TZ).toISOString(); }
+  catch { return null; }
+}
+
 export function cairoInputToUtc(value: string): string | null {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return null;
   try { const instant = zonedToUtc(value.slice(0, 10), value.slice(11), CAIRO_TZ).toISOString(); return cairoDateTimeInput(instant) === value ? instant : null; }
@@ -41,7 +61,7 @@ export function clock12Text(hhmm: string): string {
 }
 
 /** شهر محاسبي «YYYY-MM» بيتعرض بالاسم — تحليل نصي مثبت على UTC، مفيش تحويل لحظة (مقترح دوت لسجل التغييرات). */
-export function periodMonthText(period: string, fallback = 'غير متاح'): string {
+export function periodMonthText(period: string, fallback = 'مش متاح'): string {
   if (!/^\d{4}-\d{2}$/.test(period)) return fallback;
   const d = new Date(period + '-01T00:00:00.000Z');
   if (!Number.isFinite(d.getTime())) return fallback;

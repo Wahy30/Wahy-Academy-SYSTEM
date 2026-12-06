@@ -74,4 +74,4 @@ export function useDirectory(me: Me | undefined, familyIds: (string | null | und
     child: (fid, cid) => (fid && cid && families[fid]?.children[cid]) || null,
   };
 }
-export const shortId = (id: string | null | undefined) => id ? '…' + id.slice(-6) : 'غير متاح';
+export const shortId = (id: string | null | undefined) => id ? '…' + id.slice(-6) : 'مش متاح';

@@ -129,7 +129,10 @@ describe('Phase G2 accounting adapter',()=>{
     expect(await reconcile()).toContainEqual({source_type:'ad_spend',source_id:id,issue:'missing'});
     await expect(postMissingJournal(ctx(sales),input)).rejects.toMatchObject({code:'forbidden'});
     await expect(postMissingJournal(ctx(owner),{...input,reason:''})).rejects.toMatchObject({code:'validation'});
-    const r=await postMissingJournal(ctx(admin),input);expect(r).toMatchObject({inserted:true,journal_id:expect.any(String)});
+    // Phase G: الصرف الإعلاني بقى سياسة لوحده (src/contracts/ad-spend-access.ts) — الترحيل للمالك بس،
+    // فالأدمن اللي كان بيترحّل قبل كده بقى مرفوض بـ forbidden/not_permitted. العقد اتغيّر مش التست اتضعّف.
+    await expect(postMissingJournal(ctx(admin),input)).rejects.toMatchObject({code:'forbidden'});
+    const r=await postMissingJournal(ctx(owner),input);expect(r).toMatchObject({inserted:true,journal_id:expect.any(String)});
     expect((await reconcile()).filter(i=>i.source_id===id)).toEqual([]);
     const audit=(await env.DB.prepare("SELECT after_json FROM audit_log WHERE entity='ad_spend_postings' AND entity_id=?1").bind(id).all<{after_json:string}>()).results;
     expect(audit).toHaveLength(1);expect(audit[0]!.after_json).toContain('الإعلان اتسجل');expect(audit[0]!.after_json).toContain('backfill_reason');

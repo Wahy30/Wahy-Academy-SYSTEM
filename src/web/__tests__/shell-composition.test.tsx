@@ -22,6 +22,7 @@ const render = async (page: Page) => { await act(async () => root.render(<ShellB
 const button = () => host.querySelector<HTMLButtonElement>('.assistant-fab')!;
 const panel = () => document.body.querySelector<HTMLElement>('.assistant-panel');
 const click = async (el: HTMLElement) => { await act(async () => el.click()); };
+const assistantCalls = () => vi.mocked(fetch).mock.calls.filter(([url]) => !String(url).startsWith('/api/system/notifications'));
 
 it('uses one header and trailing action group in both variants without a second assistant mount', async () => {
   await render('launcher');
@@ -31,8 +32,9 @@ it('uses one header and trailing action group in both variants without a second 
   await render('billing');
   expect(host.querySelector('.shell-bar')).toBe(header); expect(host.querySelector('.shell-trailing')).toBe(actions);
   expect(host.querySelector('.shell-user-btn')).toBe(profile); expect(button()).toBe(assistant);
-  expect(Array.from(actions.children).map(x => x.className)).toEqual(['shell-settings', 'shell-user', 'shell-assistant-slot']);
-  expect(host.querySelectorAll('.assistant-fab')).toHaveLength(1); expect(fetch).not.toHaveBeenCalled();
+  expect(Array.from(actions.children).map(x => x.className)).toEqual(['shell-settings', 'shell-notif', 'shell-user', 'shell-assistant-slot']);
+  // جرس الإشعارات (للمالك) بيقرا عداده بس؛ المساعد نفسه لسه ما بيطلبش حاجة قبل ما يتفتح.
+  expect(host.querySelectorAll('.assistant-fab')).toHaveLength(1); expect(assistantCalls()).toHaveLength(0);
 });
 it('portals the dialog, preserves its DOM and unsent text through navigation and resizing, and sends the current page', async () => {
   await render('launcher'); const trigger = button(); await click(trigger);
@@ -44,7 +46,7 @@ it('portals the dialog, preserves its DOM and unsent text through navigation and
   await act(async () => { small = true; media.dispatchEvent(new Event('change')); window.dispatchEvent(new Event('resize')); });
   expect(host.querySelector('.shell-panel-toggle')).not.toBeNull(); expect(host.querySelector('.shell-section-name')?.textContent).toBe('المبيعات والعملاء');
   expect(button()).toBe(trigger); expect(panel()).toBe(dialog); expect(dialog.querySelector('textarea')).toBe(input); expect(input.value).toBe('سؤال تجريبي');
-  expect(vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'GET')).toHaveLength(1);
+  expect(assistantCalls().filter(([, init]) => init?.method === 'GET')).toHaveLength(1);
   const send = dialog.querySelector<HTMLButtonElement>('.assistant-send')!; expect(send.disabled).toBe(false); await click(send);
   const post = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'POST');
   expect(post?.[0]).toBe('/api/assistant/chat'); expect(JSON.parse(String(post?.[1]?.body))).toEqual({ question: 'سؤال تجريبي', page: 'families' });

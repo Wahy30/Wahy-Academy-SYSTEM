@@ -63,7 +63,7 @@ function Panel({ me, id, onClose }: { me: Me; id: string; onClose: () => void })
   const res = useResource('staff-payroll-detail:' + me.user.id + ':' + id, (s) => staffPayrollDetail(me, id, s));
   return <section className="billing-panel" aria-label="تفاصيل استحقاق العامل">
     <Result resource={res.resource} reload={res.reload}>{(d) => <>
-      <dl className="payroll-facts">
+      <dl className="payroll-facts staff-payroll-facts">
         <div><dt>العامل</dt><dd>{d.member_label ?? d.staff_member_id}</dd></div>
         <div><dt>القسم</dt><dd>{d.department_label ?? d.department_code}</dd></div>
         <div><dt>الفترة</dt><dd>{iso(d.period_start)} ← {iso(d.period_end)}</dd></div>

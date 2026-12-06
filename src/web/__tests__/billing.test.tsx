@@ -199,16 +199,16 @@ describe('billing screen pilot',()=>{
   });
   it('forbids self-decision and sales decision before fetching',async()=>{const row:PaymentRequest={id,family_id:family,amount:4800,currency:'USD',paid_at:'2026-11-12T12:00:00.000Z',status:'pending',created_by:'user:'+owner.user.id,reason_code:null,confirmed_payment_id:null,allocations:[{invoice_id:id,amount:4800}]};const fetch=vi.fn();vi.stubGlobal('fetch',fetch);await expect(decide(owner,row,'confirm',{},new AbortController().signal)).rejects.toMatchObject({status:403});await expect(decide(sales,row,'reject',{reason_code:'other'},new AbortController().signal)).rejects.toMatchObject({status:403});expect(fetch).not.toHaveBeenCalled();});
   it('record requires admin and validates allocation acknowledgement',async()=>{const draft:Draft={family_id:family,amount:4800,currency:'USD',paid_at:'2026-11-12T12:00:00.000Z',idempotency_key:'00000000-0000-4000-8000-000000000001',allocations:[{invoice_id:id,amount:4800}]};const fetch=vi.fn(async()=>response({payment_id:payment,amount:4800,currency:'USD',allocations:[{invoice_id:id,amount:4700,status:'paid'}]}));vi.stubGlobal('fetch',fetch);await expect(record(sales,draft,new AbortController().signal)).rejects.toMatchObject({status:403});expect(fetch).not.toHaveBeenCalled();await expect(record(owner,draft,new AbortController().signal)).rejects.toMatchObject({status:500});});
-});
 
-it('managed invoice route restores list search, quick filter and view when the shell returns from a record',async()=>{
+  it('managed invoice route restores list search, quick filter and view when the shell returns from a record',async()=>{
   const open=vi.fn(),close=vi.fn(),row={...invoice,status:'open' as const};
   vi.stubGlobal('fetch',noDrafts(url=>response(url.includes('/page')?{}:{rows:[row],next_cursor:null,total:1})));
-  const render=async(record?:string)=>{await act(async()=>root.render(<PanelHost page="billing" args={{}} familyId={record} onNavigate={()=>{}}><Billing me={owner} initialInvoiceId={record} onOpenInvoice={open} onCloseInvoice={close}/></PanelHost>));await waitForToolbar();};
+  const render=async(record?:string)=>{await act(async()=>root.render(<PanelHost page="billing" args={{}} familyId={record} onNavigate={()=>{}}><Billing me={owner} initialInvoiceId={record} onOpenInvoice={open} onCloseInvoice={close}/></PanelHost>));if(!record)await waitForToolbar();};
   await render();await act(async()=>[...host.querySelectorAll<HTMLButtonElement>('.wahy-odoo-filter-chip')].find(b=>b.textContent==='غير مسددة')!.click());
   const input=host.querySelector<HTMLInputElement>('.wahy-odoo-panel input[type="search"]')!;
   await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,'INV-Q69G5FAV');input.dispatchEvent(new Event('input',{bubbles:true}));});
   await act(async()=>host.querySelector<HTMLButtonElement>('button.billing-heading-link')!.click());expect(open).toHaveBeenCalledWith(id);
   await render(id);await render();
   expect(host.querySelector<HTMLInputElement>('.wahy-odoo-panel input[type="search"]')?.value).toBe('INV-Q69G5FAV');expect([...host.querySelectorAll('.wahy-odoo-filter-chip')].find(b=>b.textContent==='غير مسددة')?.getAttribute('aria-pressed')).toBe('true');
+});
 });

@@ -27,3 +27,10 @@ All earlier phase heads passed independent CI. The newer B/H/I commits and this 
 
 ## Review order
 Review B/C interaction first; then D/E/F/G; H checks and I inventory; evaluate combined diff and CI. Reconcile with separate progress-report PR #64 before integration. Reject any change that weakens accounting, authorization, test assertions, or existing responsive behavior. Record exact tested SHA and outstanding findings. Do not deploy.
+
+## Candidate-only continuation (after combined head 2b77b73b)
+- Initial combined head 2b77b73b8e8dc9e27b3c33e884995ecb1e5d0c4d and B2 follow-up 08e6a80a completed CI and Tests (sharded) successfully (runs 47630428661/47630428672 and 47630316994/47630316914).
+- d2bce2a8d101f734572de855253731f63b8022fb: shared ResourceResult adopted by billing and core settings; shared weekday/start-time inputs adopted in subscription editor and teacher availability; non-currency metric formatting shared by dashboard and reports; existing compatibility exports retained. New regression tests. CI successful, sharded tests were queued at last check. No behavioral changes to scheduling or accounting calculations intended.
+- Next commit: Conversations and Broadcasts main lists use ListView, preserving late-row emphasis, mobile labels (including blank action label), original columns and callbacks. Generic DOM-equivalence test added. Separate thread/detail and sending flows untouched. Remaining user/security tables and financial record forms remain open.
+- H follow-up: see H1 review doc for explicit transaction/outbox/jobs/privacy evidence and unresolved risks. No server-side runtime change.
+- All candidate-only changes are on PR #73, not the eight source PRs. Review the final head, not just the initial combined commit.

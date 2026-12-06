@@ -5,7 +5,7 @@ import { DataTable } from '../components';
 // الليست الموحد (مواصفة 4 ديسمبر 2026): مكوّن واحد لكل الشاشات — صف 31-34px، خط 13px،
 // رأس ثابت، checkbox أول عمود، أعمدة قابلة للترتيب، وكانبان بنفس البيانات على الشاشات الضيقة.
 export type SortState = { key: string; dir: 'asc' | 'desc' };
-export type ListColumn<T> = { key: string; label: string; render: (row: T) => ReactNode; sortable?: boolean; width?: string; align?: 'start' | 'end'; dir?: 'ltr' | 'rtl' | 'auto' };
+export type ListColumn<T> = { key: string; label: string; render: (row: T) => ReactNode; sortable?: boolean; width?: string; align?: 'start' | 'end'; dir?: 'ltr' | 'rtl' | 'auto'; mobileLabel?: string | null };
 export type KanbanCard = { title: string; date?: string; amount?: string; badge?: ReactNode; sub?: string; actions?: ReactNode };
 export type ListViewProps<T> = {
   label: string;
@@ -31,6 +31,8 @@ export type ListViewProps<T> = {
   rowOffset?: number;
   /** Reuse DataTable's existing DOM: responsive = mobileCards, plain = original default. */
   tableLayout?: 'compact' | 'responsive' | 'plain';
+  /** Preserve domain row emphasis without moving domain predicates into the shared table. */
+  tableRowClassName?: (row:T)=>string|undefined;
   /** Legacy table presentation adapter; ListView still owns every row and cell. Used only in non-compact layouts. */
   tableAdapter?: ComponentType<{ label: string; mobileCards: boolean; children: ReactNode }>;
 };
@@ -57,7 +59,7 @@ function openOnKey(event: KeyboardEvent<HTMLElement>, open: () => void) {
   event.preventDefault(); open();
 }
 
-export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, selectable, selected = [], onSelect, sort, onSort, view = 'list', kanban, groupBy, empty, numbered, rowOffset = 0, tableLayout = 'compact', tableAdapter: TableAdapter = DataTable }: ListViewProps<T>) {
+export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, selectable, selected = [], onSelect, sort, onSort, view = 'list', kanban, groupBy, empty, numbered, rowOffset = 0, tableLayout = 'compact', tableRowClassName, tableAdapter: TableAdapter = DataTable }: ListViewProps<T>) {
   const toggle = (id: string) => onSelect?.(selected.includes(id) ? selected.filter(x => x !== id) : [...selected, id]);
   const selectedSet = new Set(selected), pageIds = rows.map(rowKey), pageIdSet = new Set(pageIds);
   const allSelected = rows.length > 0 && pageIds.every(id => selectedSet.has(id));
@@ -110,10 +112,10 @@ export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, 
       <tbody>
         {items.map(item => 'g' in item ? <tr key={'g:' + item.g} className="lv-group-row"><td colSpan={columns.length + (selectable ? 1 : 0) + (numbered ? 1 : 0)}>{groupText(item.g)}</td></tr> : (() => {
           const row = item.r, id = rowKey(row);
-          return <tr key={id} className={[selected.includes(id) ? 'lv-selected' : '', onRowClick ? 'lv-clickable' : ''].join(' ').trim() || undefined} tabIndex={onRowClick ? 0 : undefined} onClick={onRowClick ? e => { if (isSurfaceClick(e)) onRowClick(row); } : undefined} onKeyDown={onRowClick ? e => openOnKey(e, () => onRowClick(row)) : undefined}>
+          return <tr key={id} className={[selected.includes(id) ? 'lv-selected' : '', onRowClick ? 'lv-clickable' : '', tableRowClassName?.(row) ?? ''].join(' ').trim() || undefined} tabIndex={onRowClick ? 0 : undefined} onClick={onRowClick ? e => { if (isSurfaceClick(e)) onRowClick(row); } : undefined} onKeyDown={onRowClick ? e => openOnKey(e, () => onRowClick(row)) : undefined}>
             {selectable && <td className="lv-check"><input type="checkbox" aria-label="تحديد الصف" checked={selected.includes(id)} onChange={() => toggle(id)} /></td>}
             {numbered && <td className="lv-num">{numberOf.get(id)}</td>}
-            {columns.map((c, i) => <td key={c.key} data-label={responsive ? c.label : undefined} dir={c.dir} className={c.align === 'end' ? 'lv-end' : undefined}>
+            {columns.map((c, i) => <td key={c.key} data-label={responsive ? (c.mobileLabel === null ? undefined : c.mobileLabel ?? c.label) : undefined} dir={c.dir} className={c.align === 'end' ? 'lv-end' : undefined}>
               {i === 0 && onOpen && !onRowClick ? <button type="button" className="link" onClick={() => onOpen(row)}>{c.render(row)}</button> : c.render(row)}
             </td>)}
           </tr>;

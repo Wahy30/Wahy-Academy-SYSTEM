@@ -46,3 +46,16 @@ H1 only reads central runtime sources and registered module declarations. It doe
 
 ## H2a — executable route-level matrix
 Added `test/architecture-route-matrix.test.ts` against `buildRuntime(MODULES)` and every registered route. Checks unique method/path, actual handler binding, declared public guard, default grants for every role, explicit empty effective grants, anonymous requests, service scopes and human-only user administration. This is a route-level authorization matrix, not an HTTP/CSRF or resource-level own/team/active_only proof. No policy was changed. CI must verify the new test; H2 resource access, H3–H7 and independent review remain open.
+
+## H3/H6 — transaction, outbox and job source review (candidate continuation)
+Inspected src/worker/tx.ts, outbox.ts, jobs.ts, cron.ts, privacy.ts, personal-fields.ts, audit-reason.ts and audit-redaction.ts at d2bce2a8d101f734572de855253731f63b8022fb. Observations below are source review, not reproduced incidents.
+| Area | Evidence | Remaining action |
+|---|---|---|
+| Transaction guards | tx.ts:117–147, 229–263: guarded SELECT before/after writes, batch, conflict translation and runtime-only commit | Verify all finance paths use the appropriate guards; inspect raw D1 writes and approved appender exceptions |
+| Event delivery | outbox.ts:51–59 lease; 63–86 completion marker committed with effects; 93–117 lease-conditional final status/backoff | Existing outbox, backoff and poison tests; test long-running external provider effect and replay independently; database dedup is not proof of exactly-once network delivery |
+| Job progress | jobs.ts:52–67 cursor/progress/attempt fence; 73–76 no-progress detection; 102–121 guarded failure commit; reapExpiredLeases | Existing job fence/cron/run-once tests; inspect payload validation and provider-side idempotency |
+| Malformed job payload | jobs.ts:42–49 parses JSON after lease acquisition but before try at line 69 | Reproduce with synthetic malformed fixture, inspect DB constraints first, then decide whether parsing must enter guarded failure path. Do not assert existing corrupt rows or change retry policy based on source alone. |
+| PII | tx.ts:150–195 rejects known personal field keys; event strings get extra lexical validation; privacy registry and audit-redaction enforce recorded field policies | Review job payload/error strings and redaction coverage per event/job; key matching alone does not prove absence of personal data. No real payloads or customer data inspected. |
+| Infrastructure exceptions | tx.ts:223–226 addInfra accepts prepared statements; cron/outbox/job/redaction own direct D1 writes | Inventory callers and document exact approved exceptions; no broad runtime tightening before evidence |
+
+Relevant existing test files: test/accounting-aud-011b-job-fence.test.ts, test/jobs-cron.test.ts, test/jobs-run-once.test.ts, test/outbox.test.ts, test/outbox-backoff.test.ts, test/outbox-poison.test.ts, test/privacy-registry.test.ts, test/audit-redaction-strict.test.ts. H2a matrix is green on its own head; H3–H7 remain open until call-site and test evidence is complete.

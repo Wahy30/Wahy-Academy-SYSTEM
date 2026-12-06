@@ -127,3 +127,12 @@ it('legacy presentation adapter preserves the single accessible table and its ce
   expect(host.firstElementChild!.isEqualNode(original)).toBe(true);
   expect(host.querySelectorAll('table')).toHaveLength(1);
 });
+
+it('preserves legacy row emphasis and mobile labels distinct from table headings',async()=>{
+  const action=vi.fn(),cols=[{key:'name',label:'الاسم',mobileLabel:'الأسرة',render:(r:Row)=>r.name},{key:'action',label:'',mobileLabel:null,render:(r:Row)=><button type="button" className="link" onClick={()=>action(r.id)}>فتح</button>}];
+  await act(async()=>root.render(<DataTable label="السجلات" mobileCards><thead><tr><th>الاسم</th><th></th></tr></thead><tbody>{rows.map(r=><tr key={r.id} className={r.id==='a'?'convo-late':undefined}><td data-label="الأسرة">{r.name}</td><td>{cols[1]!.render(r)}</td></tr>)}</tbody></DataTable>));
+  const old=host.firstElementChild!.cloneNode(true);
+  await act(async()=>root.render(<ListView label="السجلات" rows={rows} rowKey={r=>r.id} tableLayout="responsive" columns={cols} tableRowClassName={r=>r.id==='a'?'convo-late':undefined}/>));
+  expect(host.firstElementChild!.isEqualNode(old)).toBe(true);
+  await act(async()=>host.querySelector<HTMLButtonElement>('tbody button')!.click());expect(action).toHaveBeenCalledWith('a');expect(action).toHaveBeenCalledTimes(1);
+});

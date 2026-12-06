@@ -4,7 +4,8 @@ import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { api, type Me } from '../../../web/api';
 import { can } from '../../../web/access';
 import { useResource } from '../../../web/useResource';
-import { DataTable, EmptyState, ErrorState, LoadingState, PageHeader, StatusBadge, ltrIsolate } from '../../../web/components';
+import { EmptyState, ErrorState, LoadingState, PageHeader, StatusBadge, ltrIsolate } from '../../../web/components';
+import { ListView } from '../../../web/list/ListView';
 import { formatInstant } from '../../../web/format';
 import { loadLabels, type Label } from '../../../web/labels';
 import { blockText, templateLabel, useAct, type Template, items } from './shared';
@@ -89,10 +90,14 @@ export function Broadcasts({ me }: { me: Me }) {
     <section className="card"><h3>الإرسالات</h3>
       {list.resource.status === 'loading' && <LoadingState />}{list.resource.status === 'error' && <ErrorState message={list.resource.message} retry={list.reload} />}
       {list.resource.status === 'ready' && (items(list.resource.data).length === 0 ? <EmptyState message="مفيش إرسالات لسه." /> :
-        <DataTable label="الإرسالات" mobileCards><thead><tr><th>الشريحة</th><th>الرسالة</th><th>الحالة</th><th>اتبعت / اتستبعد / فشل</th><th>تاريخ الإنشاء</th><th></th></tr></thead>
-          <tbody>{items(list.resource.data).map(b => <tr key={b.id}><td data-label="الشريحة">{b.segment_name}</td><td data-label="الرسالة">{b.template_step_key ? `قالب ${b.template_step_key}` : <bdi dir="auto">{(b.body ?? '').slice(0, 60)}</bdi>}</td>
-            <td data-label="الحالة"><StatusBadge>{STATUS[b.status] ?? 'مش معروف'}</StatusBadge></td><td data-label="النتيجة">{ltrIsolate(`${b.sent_count} / ${b.skipped_count} / ${b.failed_count}`)} من {ltrIsolate(b.recipients_count)}</td><td data-label="تاريخ الإنشاء">{formatInstant(b.created_at)}</td>
-            <td><button type="button" className="link" onClick={() => setOpen(open === b.id ? null : b.id)}>{open === b.id ? 'قفل' : 'تفاصيل'}</button></td></tr>)}</tbody></DataTable>)}
+        <ListView label="الإرسالات" rows={items(list.resource.data)} rowKey={b=>b.id} tableLayout="responsive" columns={[
+          {key:'segment',label:'الشريحة',render:b=>b.segment_name},
+          {key:'message',label:'الرسالة',render:b=>b.template_step_key ? `قالب ${b.template_step_key}` : <bdi dir="auto">{(b.body ?? '').slice(0, 60)}</bdi>},
+          {key:'status',label:'الحالة',render:b=><StatusBadge>{STATUS[b.status] ?? 'مش معروف'}</StatusBadge>},
+          {key:'result',label:'اتبعت / اتستبعد / فشل',mobileLabel:'النتيجة',render:b=><>{ltrIsolate(`${b.sent_count} / ${b.skipped_count} / ${b.failed_count}`)} من {ltrIsolate(b.recipients_count)}</>},
+          {key:'created',label:'تاريخ الإنشاء',render:b=>formatInstant(b.created_at)},
+          {key:'action',label:'',mobileLabel:null,render:b=><button type="button" className="link" onClick={()=>setOpen(open===b.id?null:b.id)}>{open===b.id?'قفل':'تفاصيل'}</button>}
+        ]}/>)}
       {open && <BroadcastDetail key={open} id={open} approver={approver} act={act} busy={busy} />}
     </section>
     <Feedback />

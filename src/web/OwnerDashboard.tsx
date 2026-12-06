@@ -11,6 +11,7 @@ import { useResource, type Resource } from './useResource';
 import { formatDate, formatInstant, invoicesText, numberText, percentText } from './format';
 import { useDirectory } from './directory';
 import { EmptyState, ResourceResult } from './components';
+import { ListView } from './list/ListView';
 import { canReadPeriodReports, canReadReports, canReadRevenueSeries, loadRevenueSeries, canReadSystemHealth, loadFunnel, loadHours, loadMonthly, loadSystemHealth, loadWeekly, type HealthStatus } from '../modules/reports/ui/client';
 import { currentReportMonth, completedReportMonth, defaultRange } from '../modules/reports/ui/periods';
 import { SMALL_SAMPLE_TEXT, isSmallRatio } from '../modules/reports/ui/PeriodReports';
@@ -94,7 +95,7 @@ export function OwnerDashboard({ me, onNavigate }: { me: Me; onNavigate: Nav }) 
       {period && <Kpi id="trials-week" label="تجارب اتحجزت" sub="آخر 7 أيام كاملة" tone="gold" r={weekly.resource} why={d => typeof d.current.funnel.entered.trial_booked !== 'number' ? 'مش متاح: ملخص الأسبوع لسه ما اتحسبش، وبيتحسب من الشغل اليومي. التجارب المحجوزة نفسها شوفها في صفحة التجارب.' : null} open={() => onNavigate('reports', { tab: 'weekly' })}
         value={d => { const f = d.current.funnel.entered; return <span data-value={numberText(f.trial_booked)}>{numberText(f.trial_booked)}</span>; }} />}
       {subs && <Kpi id="active-subs" label="اشتراكات نشطة" sub="اشتراكات نشطة (بتشمل اللي بتبدأ قريب)" tone="info" r={active.resource} open={() => onNavigate('subscriptions', { status: 'active' })}
-        value={d => { return <span data-value={d.rows.length}>{d.rows.length}{d.limitReached ? '+' : ''}</span>; }} />}
+        value={d => <span data-value={d.total ?? d.rows.length}>{d.total ?? d.rows.length}{d.total === undefined && d.limitReached ? '+' : ''}</span>} />}
       {tasks && <Kpi id="open-tasks" label="مهام مفتوحة" sub="محتاجة حد يخلّصها" tone="warn" r={openTasks.resource} open={() => onNavigate('tasks')}
         value={d => { return <span data-value={typeof d.total === 'number' ? d.total : d.rows.length}>{typeof d.total === 'number' ? d.total : (d.next_cursor ? d.rows.length + '+' : d.rows.length)}</span>; }} />}
     </section>
@@ -116,8 +117,10 @@ export function OwnerDashboard({ me, onNavigate }: { me: Me; onNavigate: Nav }) 
 
       {subs && <Panel id="dash-paused-h" title="اشتراكات محتاجة متابعة" hint="الاشتراكات الموقوفة مؤقتًا: ميعاد الرجوع بتوقيت القاهرة، ومنطقة الجدول جنبه" action={<button type="button" className="link" onClick={() => onNavigate('subscriptions', { status: 'paused' })}>التفاصيل</button>}>
         <ResourceResult resource={paused.resource} reload={paused.reload}>{d => d.rows.length === 0 ? <EmptyState message="مفيش اشتراكات موقوفة مؤقتًا." /> :
-          <div className="screen-table-scroll"><table aria-label="اشتراكات محتاجة متابعة"><thead><tr><th>الأسرة</th><th>الطفل</th><th>منطقة الجدول</th><th>الرجوع المتوقع</th><th>المتفق عليه</th></tr></thead>
-            <tbody>{d.rows.slice(0, 8).map(r => <tr key={r.id}><td><bdi>{dir.family(r.family_id)?.parent_name ?? 'أسرة بدون اسم'}</bdi></td><td><bdi>{dir.child(r.family_id, r.child_id) ?? 'طفل بدون اسم'}</bdi></td><td dir="ltr">{r.schedule_tz || 'مش محدد'}</td><td>{formatDate(r.pause_return_date, 'مش محدد')}</td><td>{r.agreed_amount !== undefined && r.currency ? <Money amount={r.agreed_amount} currency={r.currency} /> : 'مش محدد'}</td></tr>)}</tbody></table>{d.rows.length > 8 && <p className="hint" data-showing>بيعرض أول 8 من {numberText(d.rows.length)}{d.limitReached ? '+' : ''} اشتراك.</p>}</div>}</ResourceResult>
+          <><ListView label="اشتراكات محتاجة متابعة" rows={d.rows.slice(0, 8)} rowKey={r=>r.id} tableLayout="plain" columns={[
+            {key:'family',label:'الأسرة',render:r=><bdi>{dir.family(r.family_id)?.parent_name ?? 'أسرة بدون اسم'}</bdi>},{key:'child',label:'الطفل',render:r=><bdi>{dir.child(r.family_id,r.child_id) ?? 'طفل بدون اسم'}</bdi>},
+            {key:'zone',label:'منطقة الجدول',dir:'ltr',render:r=>r.schedule_tz || 'مش محدد'},{key:'return',label:'الرجوع المتوقع',render:r=>formatDate(r.pause_return_date,'مش محدد')},{key:'amount',label:'المتفق عليه',render:r=>r.agreed_amount !== undefined && r.currency ? <Money amount={r.agreed_amount} currency={r.currency}/> : 'مش محدد'}
+          ]}/>{(d.total ?? d.rows.length)>8 && <p className="hint" data-showing>بيعرض أول {Math.min(8,d.rows.length)} من {numberText(d.total ?? d.rows.length)}{d.total === undefined && d.limitReached ? '+' : ''} اشتراك.</p>}</>}</ResourceResult>
       </Panel>}
 
       {health && <Panel id="dash-health-h" title="تنبيهات السيستم" hint="المهام المجدولة والأحداث" action={<button type="button" className="link" onClick={() => onNavigate('systemHealth')}>صحة السيستم</button>}>

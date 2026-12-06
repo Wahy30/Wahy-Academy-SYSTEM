@@ -1,7 +1,8 @@
+import { ListView } from '../../../web/list/ListView';
 import { useState } from 'react';
 import type { Me } from '../../../web/api';
 import { can } from '../../../web/access';
-import { DataTable, StatusBadge } from '../../../web/components';
+import { StatusBadge } from '../../../web/components';
 import { currentReportMonth } from './periods';
 import { loadLabels, labelFor } from '../../../web/labels';
 import { useResource } from '../../../web/useResource';
@@ -14,7 +15,15 @@ export function StopReasonsReport({me}:{me:Me}){
   return <><header className="reports-panel-heading"><h3>أسباب التوقف</h3><p>عدد الحالات والساعات المفقودة بالإيقاف والتخفيض لكل سبب، مقارنة بالشهر السابق.</p></header><MonthFilter month={month} onApply={setMonth} onRefresh={()=>{data.reload();labels.reload();}}/>
     <ReportResult resource={data.resource} reload={data.reload}>{r=><><Period month={r.month}/><div className="reports-compare-period"><div><strong>الشهر الحالي <bdi>{r.month}</bdi></strong><SampleView sample={r.currentSample}/></div><div><strong>الشهر السابق <bdi>{r.previousMonth}</bdi></strong><SampleView sample={r.previousSample}/></div></div>
       {labels.resource.status!=='ready'&&<p className="reports-note">أسماء الأسباب مش متاحة دلوقتي، فبنعرض المفاتيح الأصلية بدلها.</p>}
-      {!r.reasons.length?<ReportEmpty message="مفيش أسباب توقف مسجلة في الشهر الحالي أو اللي فات."/>:<><div className="reports-desktop-reasons"><DataTable label="مقارنة أسباب التوقف"><thead><tr><th scope="col">السبب</th><th scope="col">الحالات الآن</th><th scope="col">الساعات الآن</th><th scope="col">الحالات سابقًا</th><th scope="col">الساعات سابقًا</th><th scope="col">فرق الحالات</th><th scope="col">فرق الساعات</th></tr></thead><tbody>{r.reasons.map(a=><tr key={a.key}><th scope="row">{name(a.key)}</th><td><NumberValue value={a.count}/>{mark(a.smallSample)}</td><td><NumberValue value={a.hours}/></td><td><NumberValue value={a.previousCount}/>{mark(a.previousSmallSample)}</td><td><NumberValue value={a.previousHours}/></td><td><NumberValue value={a.countDelta} signed/></td><td><NumberValue value={a.hoursDelta} signed/></td></tr>)}</tbody></DataTable></div>
+      {!r.reasons.length?<ReportEmpty message="مفيش أسباب توقف مسجلة في الشهر الحالي أو اللي فات."/>:<><div className="reports-desktop-reasons"><ListView label="مقارنة أسباب التوقف" rows={r.reasons} rowKey={reason=>reason.key} tableLayout="plain" columns={[
+        { key: 'reason', label: 'السبب', headerScope: 'col', rowHeader: true, render: reason => name(reason.key) },
+        { key: 'count', label: 'الحالات الآن', headerScope: 'col', render: reason => <><NumberValue value={reason.count}/>{mark(reason.smallSample)}</> },
+        { key: 'hours', label: 'الساعات الآن', headerScope: 'col', render: reason => <NumberValue value={reason.hours}/> },
+        { key: 'previousCount', label: 'الحالات سابقًا', headerScope: 'col', render: reason => <><NumberValue value={reason.previousCount}/>{mark(reason.previousSmallSample)}</> },
+        { key: 'previousHours', label: 'الساعات سابقًا', headerScope: 'col', render: reason => <NumberValue value={reason.previousHours}/> },
+        { key: 'countDelta', label: 'فرق الحالات', headerScope: 'col', render: reason => <NumberValue value={reason.countDelta} signed/> },
+        { key: 'hoursDelta', label: 'فرق الساعات', headerScope: 'col', render: reason => <NumberValue value={reason.hoursDelta} signed/> },
+      ]}/></div>
       <div className="reports-mobile-reasons" role="list" aria-label="مقارنة أسباب التوقف">{r.reasons.map(a=><article role="listitem" key={a.key} className="reports-reason-card"><h4>{name(a.key)}</h4><dl>{[{label:'الحالات الآن',value:a.count,small:a.smallSample},{label:'الساعات الآن',value:a.hours},{label:'الحالات سابقًا',value:a.previousCount,small:a.previousSmallSample},{label:'الساعات سابقًا',value:a.previousHours},{label:'فرق الحالات',value:a.countDelta,signed:true},{label:'فرق الساعات',value:a.hoursDelta,signed:true}].map(v=><div key={v.label}><dt>{v.label}</dt><dd><NumberValue value={v.value} signed={v.signed}/>{v.small!==undefined&&mark(v.small)}</dd></div>)}</dl></article>)}</div></>}
       <p className="reports-note">عدد الحالات هو عدد سجلات التوقف حسب السبب، مش بالضرورة عدد طلاب مختلفين. الفرق = الحالي ناقص السابق. العينة الصغيرة أقل من 20 حالة.</p></>}</ReportResult>
   </>;

@@ -60,3 +60,15 @@ it('الترقيم: «تالية» بتظهر لما فيه مؤشر وبتعت�
   expect(host.textContent).toContain('صفحة 1');
   expect(host.textContent).toContain('دي أول صفحة.');
 });
+
+it('«اكتب التقرير» بيفتح التقرير الجديد بالاشتراك والشهر بتاع القايمة (من غير الشهر الحفظ كان بيترفض)', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    const u = new URL(url, 'http://x');
+    if (u.pathname.endsWith('/progress-reports/pending')) return new Response(JSON.stringify({ month: '2026-12', items: [{ subscription_id: 'sub_9', child_name: 'طفل تجريبي', teacher_name: 'مدرس تجريبي' }] }), { status: 200, headers: { 'content-type': 'application/json' } });
+    return new Response(JSON.stringify({ items: [], next_cursor: null }), { status: 200, headers: { 'content-type': 'application/json' } });
+  }));
+  const onOpen = vi.fn();
+  await act(async () => root.render(<ProgressReports me={me('teacher')} onOpen={onOpen} />)); await act(async () => {});
+  await act(async () => button('اكتب التقرير')!.click());
+  expect(onOpen).toHaveBeenCalledWith('new:sub_9', '2026-12');
+});

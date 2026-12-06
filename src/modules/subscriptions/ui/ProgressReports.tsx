@@ -24,8 +24,9 @@ function monthOptions(now: Date): FilterOption[] {
   return out;
 }
 
-export function ProgressReports({ me, onOpen }: { me: Me; onOpen: (reportId: string) => void }) {
+export function ProgressReports({ me, onOpen }: { me: Me; onOpen: (reportId: string, month?: string) => void }) {
   const pending = useResource<Pending>('progress-pending', s => api('GET', '/progress-reports/pending', undefined, s));
+  const pendingMonth = pending.resource.status === 'ready' ? pending.resource.data.month : undefined;
   const [nameInput, setNameInput] = useState(''), [statusFilter, setStatusFilter] = useState(''), [monthFilter, setMonthFilter] = useState(''), [cursors, setCursors] = useState<string[]>([]);
   const search = useDebouncedValue(nameInput.trim()), cursor = cursors.at(-1);
   useEffect(() => { setCursors([]); }, [search, statusFilter, monthFilter]);
@@ -62,7 +63,8 @@ export function ProgressReports({ me, onOpen }: { me: Me; onOpen: (reportId: str
       {pending.resource.status === 'loading' && <LoadingState />}{pending.resource.status === 'error' && <ErrorState message={pending.resource.message} retry={pending.reload} />}
       {pending.resource.status === 'ready' && (items(pending.resource.data).length === 0 ? <EmptyState message="كل الطلاب ليهم تقرير الشهر ده." /> :
         <ul className="convo-list">{items(pending.resource.data).map(p => <li key={p.subscription_id}><NameText>{p.child_name}</NameText> · {p.teacher_name}
-          <button type="button" className="link" disabled={busy} onClick={() => onOpen('new:' + p.subscription_id)}>اكتب التقرير</button></li>)}</ul>)}
+          {/* الشهر لازم يتبعت مع الاشتراك: صفحة التقرير الجديد مبتعرفش الشهر من غيره، والحفظ كان بيترفض (اختبار القبول 7 ديسمبر). */}
+          <button type="button" className="link" disabled={busy} onClick={() => onOpen('new:' + p.subscription_id, pendingMonth)}>اكتب التقرير</button></li>)}</ul>)}
     </section>}
     <section className="card"><h3>التقارير</h3>
       {!registered && <FilterBar><SearchInput {...searchCfg} />{filters}{actions}</FilterBar>}

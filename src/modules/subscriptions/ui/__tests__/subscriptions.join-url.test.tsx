@@ -74,3 +74,10 @@ it('coordinator saves an https link; http is blocked before any request', async 
   expect(JSON.parse(String(init!.body))).toEqual({ join_url: LINK, expected_updated_at: lesson.updated_at });
   expect(onUpdated).toHaveBeenCalledWith(expect.objectContaining({ join_url: LINK }));
 });
+
+it('تفاصيل الحصة مفيهاش مفتاحين متكررين بين فورم الرابط والإجراءات (اختبار القبول 7 ديسمبر)', async () => {
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+  await act(async () => root.render(<LessonDetail me={me('coordinator')} lesson={{ ...lesson, join_url: null }} own={null} labels={lessonLabels} locked={false} onSubmit={() => {}} onUpdated={() => {}} />));
+  expect(errors.mock.calls.filter(c => String(c[0]).includes('same key'))).toEqual([]);
+  errors.mockRestore();
+});

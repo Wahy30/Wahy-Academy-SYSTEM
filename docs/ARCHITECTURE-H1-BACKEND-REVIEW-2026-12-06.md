@@ -43,3 +43,6 @@ Source: each registered module's module.ts. Route numbers are lexical method dec
 | H8 | Closure | independent review, full CI and worker shards on final SHA; document outstanding exceptions and staging QA |
 
 H1 only reads central runtime sources and registered module declarations. It does not read every handler/service, execute D1, test production, certify authorization, or approve merging. No high-severity defect is asserted from static markers alone.
+
+## H2a — executable route-level matrix
+Added `test/architecture-route-matrix.test.ts` against `buildRuntime(MODULES)` and every registered route. Checks unique method/path, actual handler binding, declared public guard, default grants for every role, explicit empty effective grants, anonymous requests, service scopes and human-only user administration. This is a route-level authorization matrix, not an HTTP/CSRF or resource-level own/team/active_only proof. No policy was changed. CI must verify the new test; H2 resource access, H3–H7 and independent review remain open.

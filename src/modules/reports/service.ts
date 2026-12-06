@@ -8,7 +8,7 @@ import { firstConversationCounts, funnelStageEvidence, funnelStageFamilies, undo
 import { INITIAL_STAGE } from '../pipeline/keys';
 import { hoursReport } from '../subscriptions/queries';
 import { acquisitionQuery } from './acquisition';
-import { scopeFor } from '../../contracts/permissions';
+import { effectiveScope } from '../../contracts/effective-grants';
 import { getUserRef } from '../core/queries';
 import { monthlyRevenueRows } from '../billing/queries';
 
@@ -155,7 +155,7 @@ export function stopReasonsView(month: string, previous_month: string, current: 
 export async function acquisition(ctx: Ctx, q: Params, now = new Date()) {
   requireAll(ctx.auth);
   const p=ctx.auth.principal;
-  if(p.kind!=='user'||!['owner','admin'].includes(p.role)||scopeFor(p.role,'adSpend.read')!=='all'||scopeFor(p.role,'trials.read')!=='all')throw new ApiError('forbidden','التقرير ده مش متاح لدور حسابك. كلّم المالك لو محتاجه.');
+  if(p.kind!=='user'||!['owner','admin'].includes(p.role)||effectiveScope(p,'adSpend.read')!=='all'||effectiveScope(p,'trials.read')!=='all')throw new ApiError('forbidden','التقرير ده مش متاح لدور حسابك. كلّم المالك لو محتاجه.');
   const user=await getUserRef(ctx.db,p.userId);
   if(!user?.active||user.role!==p.role)throw new ApiError('forbidden','التقرير ده مش متاح لدور حسابك. كلّم المالك لو محتاجه.');
   exactParams(q, ['from', 'to']);
@@ -169,7 +169,7 @@ export async function acquisition(ctx: Ctx, q: Params, now = new Date()) {
 async function requireRevenueReader(ctx:Ctx){
   requireAll(ctx.auth);
   const p=ctx.auth.principal;
-  if(p.kind!=='user'||!['owner','admin'].includes(p.role)||scopeFor(p.role,'reports.read')!=='all'||scopeFor(p.role,'billing.read')!=='all'||scopeFor(p.role,'billing.revenueAggregate')!=='all')throw new ApiError('forbidden','التقرير ده مش متاح لدور حسابك. كلّم المالك لو محتاجه.');
+  if(p.kind!=='user'||!['owner','admin'].includes(p.role)||effectiveScope(p,'reports.read')!=='all'||effectiveScope(p,'billing.read')!=='all'||effectiveScope(p,'billing.revenueAggregate')!=='all')throw new ApiError('forbidden','التقرير ده مش متاح لدور حسابك. كلّم المالك لو محتاجه.');
   const user=await getUserRef(ctx.db,p.userId);
   if(!user?.active||user.role!==p.role)throw new ApiError('forbidden','التقرير ده مش متاح لدور حسابك. كلّم المالك لو محتاجه.');
 }

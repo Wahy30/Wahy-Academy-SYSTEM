@@ -1,6 +1,6 @@
 // M25 (master plan): owner-only read of the existing audit log for ledger source switches, month lock/reopen and account catalog changes.
 import { ApiError } from '../../contracts/api';
-import { scopeFor } from '../../contracts/permissions';
+import { effectiveScope } from '../../contracts/effective-grants';
 import type { Ctx } from './service';
 import { fields,ledgerReadAuth } from './ledger-common';
 import { invalid } from './validation';
@@ -29,7 +29,7 @@ export async function readLedgerAudit(ctx:Ctx,input:unknown){
 export async function readInvoiceActivity(ctx:Ctx,invoiceId:string,limit=30){
   const p=ctx.auth.principal;
   // قرار 5 ديسمبر 2026 (فحص QA للمحاسب): البوابة على الصلاحية مش على اسم الدور — المحاسب عنده billing.readLedger بس كان بياخد 403 على سجل الفاتورة.
-  if(p.kind!=='user'||scopeFor(p.role,'billing.readLedger')!=='all')throw new ApiError('forbidden','ledger read requires billing.readLedger');
+  if(p.kind!=='user'||effectiveScope(p,'billing.readLedger')!=='all')throw new ApiError('forbidden','ledger read requires billing.readLedger');
   return invoiceActivityPage(ctx,limit,invoiceId);
 }
 /** سجل الفاتورة الشامل (QA المرحلة 2، 5 ديسمبر): أحداث الفاتورة نفسها + الدفعات وتخصيصاتها وتطبيقات الرصيد والإشعارات الدائن المرتبطة بيها. */

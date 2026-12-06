@@ -2,6 +2,7 @@
 import { ApiError, type Authorization } from '../../contracts/api';
 import type { Tx } from '../../contracts/module';
 import { scopeFor } from '../../contracts/permissions';
+import { effectiveScope } from '../../contracts/effective-grants';
 import { TASK_SCOPES, TASK_TYPE_KEYS, type TaskScope, type TaskTypeKey } from '../../contracts/types';
 import { sha256Hex } from '../../shared/crypto';
 import { isUlid, ulid } from '../../shared/ulid';
@@ -40,7 +41,7 @@ function knownType(v:string):v is TaskTypeKey{return (TASK_TYPE_KEYS as readonly
 
 async function requireWrite(ctx:WriteCtx){
   const p=ctx.auth.principal;
-  if(p.kind!=='user'||!['owner','admin'].includes(p.role)||ctx.auth.permission!=='tasks.write'||ctx.auth.scope!=='all'||scopeFor(p.role,'tasks.write')!=='all'||scopeFor(p.role,'tasks.read')!=='all'||ctx.tx.actor!=='user:'+p.userId)return denied();
+  if(p.kind!=='user'||!['owner','admin'].includes(p.role)||ctx.auth.permission!=='tasks.write'||ctx.auth.scope!=='all'||effectiveScope(p,'tasks.write')!=='all'||effectiveScope(p,'tasks.read')!=='all'||ctx.tx.actor!=='user:'+p.userId)return denied();
   const live=await getUserRef(ctx.db,p.userId);
   if(!live?.active||live.role!==p.role)return denied();
   return p;

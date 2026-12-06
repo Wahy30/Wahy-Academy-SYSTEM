@@ -4,7 +4,7 @@
 // families returns small_sample with no amount; when exactly one campaign of a currency is hidden, the next smallest is hidden too so the hidden
 // one cannot be recovered by subtracting from the month total.
 import { ApiError } from '../../contracts/api';
-import { scopeFor } from '../../contracts/permissions';
+import { effectiveScope } from '../../contracts/effective-grants';
 import { CAIRO_TZ,zonedToUtc } from '../../shared/time';
 import { getUserRef } from '../core/queries';
 import { firstTouchCte } from './acquisition';
@@ -30,7 +30,7 @@ UNION ALL SELECT 'campaign',campaign,currency,${families?'COUNT(DISTINCT root)':
 export const SQL_PAY=q(PAY_SRC,'p',true),SQL_REF=q(REF_SRC,'rf',false),SQL_UNDO=q(UNDO_SRC,'rf',false),SQL_LEGACY=q(LEGACY_SRC,'p',false);
 export async function requireReportsReader(ctx:Ctx){
   const a=ctx.auth,p=a.principal;
-  if(a.permission!=='reports.read'||p.kind!=='user'||!['owner','admin','marketing'].includes(p.role)||!scopeFor(p.role,'reports.read'))throw new ApiError('forbidden','التقرير ده مش متاح لدور حسابك. كلّم المالك لو محتاجه.');
+  if(a.permission!=='reports.read'||p.kind!=='user'||!['owner','admin','marketing'].includes(p.role)||effectiveScope(p,'reports.read')!=='all')throw new ApiError('forbidden','التقرير ده مش متاح لدور حسابك. كلّم المالك لو محتاجه.');
   const u=await getUserRef(ctx.db,p.userId);
   if(!u?.active||u.role!==p.role)throw new ApiError('forbidden','التقرير ده مش متاح لدور حسابك. كلّم المالك لو محتاجه.');
 }

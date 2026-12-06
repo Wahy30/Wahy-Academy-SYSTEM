@@ -1,6 +1,6 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 import { ApiError } from '../../contracts/api';
-import { scopeFor } from '../../contracts/permissions';
+import { effectiveScope } from '../../contracts/effective-grants';
 import { addDays,CAIRO_TZ,cairoToday,zonedToUtc } from '../../shared/time';
 import { MAX_EVENT_ATTEMPTS } from '../../contracts/events';
 import { CRON_STALE_AFTER_MS } from '../../worker/cron-health-policy';
@@ -21,7 +21,7 @@ type CronReading=Awaited<ReturnType<typeof readCronHealth>>[CronName];
 // Human-only operational diagnostics; never broaden the existing permission matrix.
 async function requireHealthAccess({db,auth}:Ctx){
   const p=auth.principal;
-  if(auth.permission!=='system.health'||auth.scope!=='all'||p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin')||scopeFor(p.role,'system.health')!=='all')
+  if(auth.permission!=='system.health'||auth.scope!=='all'||p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin')||effectiveScope(p,'system.health')!=='all')
     throw new ApiError('forbidden','system health is not available for this role');
   const user=await getUserRef(db,p.userId);
   if(!user?.active||user.role!==p.role)throw new ApiError('forbidden','system health is not available for this role');

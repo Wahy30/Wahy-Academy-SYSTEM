@@ -8,7 +8,7 @@
 import { DIRECTION_BOUNDS } from '../billing/exchange-rates';
 import { cashCorrectedExists, POSTED_NOW } from './cash-corrected';
 import { ApiError, type Authorization } from '../../contracts/api';
-import { scopeFor } from '../../contracts/permissions';
+import { effectiveScope } from '../../contracts/effective-grants';
 import { STAGE_KEYS } from '../../contracts/types';
 import { getUserRef } from '../core/queries';
 import { addDays, CAIRO_TZ, isIsoDate, localDate, zonedToUtc } from '../../shared/time';
@@ -74,7 +74,7 @@ async function requireAdsReader(db: D1Database, auth: Authorization) {
   // الصرف الإعلاني وتقاريره (CLAUDE.md §١١): المالك والإدارة بس. التسويق ياخد سطح الأرقام الإعلانية فقط
   // /reports/marketing-ads (التقرير ده فيه CAC كامل وتكلفة مبيعات ← ممنوع على التسويق).
   // المبيعات «أرقام الفريق» بس ← ممنوع هنا.
-  if (p.kind !== 'user' || !['owner', 'admin'].includes(p.role) || scopeFor(p.role, 'adSpend.read') !== 'all') throw new ApiError('forbidden', 'التقرير ده مش متاح لدور حسابك. كلّم المالك لو محتاجه.');
+  if (p.kind !== 'user' || !['owner', 'admin'].includes(p.role) || effectiveScope(p, 'adSpend.read') !== 'all') throw new ApiError('forbidden', 'التقرير ده مش متاح لدور حسابك. كلّم المالك لو محتاجه.');
   const u = await getUserRef(db, p.userId);
   if (!u?.active || u.role !== p.role) throw new ApiError('forbidden', 'التقرير ده مش متاح لدور حسابك. كلّم المالك لو محتاجه.');
 }

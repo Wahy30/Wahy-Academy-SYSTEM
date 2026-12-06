@@ -7,7 +7,7 @@ import type { Ctx } from './service';
 import { fields,sourceId,code,date,ledgerAuth,guardActor,guardDistinctConfirmer,SOLE_OWNER_SELF_APPROVAL } from './ledger-common';
 import { ApiError } from '../../contracts/api';
 import { expenseAllowed } from '../../contracts/expense-access';
-import { scopeFor } from '../../contracts/permissions';
+import { effectiveScope } from '../../contracts/effective-grants';
 import { requireAccountingReason } from './accounting-reasons';
 import { conflict,invalid } from './validation';
 import { currency,correctionKey,enabledSource } from './correction-common';
@@ -118,7 +118,7 @@ function balance(e:ExpenseState,paid:number){
 /** Separate least-privilege detail read; the original ledger drill-down and every write retain ledgerAuth. */
 export async function requireExpenseRead(ctx: Ctx) {
   const p=ctx.auth.principal;
-  if(p.kind!=='user'||!expenseAllowed('read',p.role,permission=>scopeFor(p.role,permission))) throw new ApiError('forbidden','ledger administration required');
+  if(p.kind!=='user'||!expenseAllowed('read',p.role,permission=>effectiveScope(p,permission))) throw new ApiError('forbidden','ledger administration required');
   await ledgerAuth(ctx,false,false,true);
 }
 export async function readExpenseDocument(ctx: Ctx,input: unknown) {

@@ -6,6 +6,7 @@ import { cairoToday } from '../src/shared/time';
 import { createAdSpendAccount } from '../src/modules/billing/ad-spend';
 import { resetFamilies } from './support/families-harness';
 import { ROLES, http, ok, expectError, run, snapshotOf, businessOf, setSource, closeMonth, wipe, LEDGER_GUARDS, uuid, sctx } from './support/finance-routes';
+import { storedRoleOf } from './support/auth-harness';
 
 const tables = ['expenses', 'expense_history', 'expense_payments', 'ad_spend_accounts', 'ad_spend_account_history', 'ad_spend_entries', 'ad_spend_observations', 'ad_spend_postings', 'period_lock_actions'];
 const snapshot = snapshotOf(tables), business = businessOf(tables);
@@ -70,7 +71,8 @@ describe('complete expense documents',()=>{
     expect(Object.keys(states.rows[0]!).sort()).toEqual(['amount','category_code','category_label','currency','description','expense_date','expense_id','payee_label','posting_date','status','version']);
   },120000);
   it('allows accountant read only and rejects unauthorized roles, tokens and invalid query parameters',async()=>{
-    await run("INSERT INTO users(id,name,username,email,password_hash,role,role_key,active,created_at,updated_at) VALUES('u_accountant','Fake Accountant','fake_acct','fake_acct@example.test','x','coordinator','accountant',1,?1,?1)",new Date().toISOString()); // migration 0156: users.role CHECK allows six roles only; the accountant is stored as coordinator with role_key='accountant'
+    const acct=storedRoleOf('accountant'); // users.role CHECK allows six roles only (migration 0005); the accountant is stored as coordinator with role_key='accountant' (migration 0156)
+    await run("INSERT INTO users(id,name,username,email,password_hash,role,role_key,active,created_at,updated_at) VALUES('u_accountant','Fake Accountant','fake_acct','fake_acct@example.test','x',?1,?2,1,?3,?3)",acct.stored,acct.key,new Date().toISOString());
     const id=await draft();
     expect(await ok(http('GET',documents,{role:'accountant'}))).toMatchObject({total:1,rows:[{expense_id:id}]});
     for(const role of ['sales','marketing','coordinator','teacher'] as const) await expectError(snapshot,()=>http('GET',documents,{role}),403,'forbidden');

@@ -55,7 +55,7 @@ describe('expense hardening, fictional UI and proposed HTTP boundary',()=>{
   expect(ledgerUiGrant(me)).toBe(true);expect(expenseUiGrant(me)).toBe(true);expect(canOpenPage(me,'expenses')).toBe(true);expect(manualAdUiGrant(me)).toBe(false);
   // بند «المصروفات» ظاهر في شجرة الحسابات للحساب ده من غير أي طلب شبكة
   expect(visibleItems(me,SECTIONS.find(s=>s.key==='accounts')!).map(i=>i.label)).toContain('المصروفات');expect(fetch).not.toHaveBeenCalled();
-  await render(me);expect(host.querySelector('form')).not.toBeNull();await click('الصرف الإعلاني');expect(host.textContent).toContain('مش متاح حاليًا');expect(button('مراجعة الصرف')!.disabled).toBe(true);expect(host.textContent).toContain('adSpend.manage للمالك أو الإدارة'); // العقد الجديد: التاب ظاهر للكل، والإجراء معطّل بسبب مكتوب بيسمّي المالك والإدارة
+  await render(me);expect(host.querySelector('form')).not.toBeNull();await click('الصرف الإعلاني');expect(host.textContent).toContain('مش متاح حاليًا');expect(button('مراجعة الصرف')!.disabled).toBe(true);expect(host.textContent).toContain('صلاحية إدارة الصرف الإعلاني للمالك أو الإدارة'); // العقد الجديد: التاب ظاهر للكل، والإجراء معطّل بسبب مكتوب بيسمّي المالك والإدارة
   await expect(categories(me,signal())).resolves.toEqual(catalog.rows);const row=await readExpense(me,id,1,signal());
   await execute(me,{kind:'create',facts,key},signal());await execute(me,{kind:'revise',id,version:1,facts:{...facts,amount:4802}},signal());
   await execute(me,{kind:'confirm',row},signal());await execute(me,{kind:'cancel',row,reason:'correction'},signal());
@@ -72,7 +72,7 @@ describe('expense hardening, fictional UI and proposed HTTP boundary',()=>{
  });
  it('المحاسب بيشوف تاب الصرف الإعلاني للقراءة بس، والإجراء معطّل بسبب مكتوب بيسمّي المالك والإدارة',async()=>{
   const fetch=vi.fn(async(url:string)=>response(url.endsWith('expense-categories')?catalog:{}));vi.stubGlobal('fetch',fetch);
-  await render(actor('accountant'));await click('الصرف الإعلاني');expect(host.textContent).toContain('مش متاح حاليًا');expect(button('مراجعة الصرف')!.disabled).toBe(true);expect(host.textContent).toContain('adSpend.manage للمالك أو الإدارة');
+  await render(actor('accountant'));await click('الصرف الإعلاني');expect(host.textContent).toContain('مش متاح حاليًا');expect(button('مراجعة الصرف')!.disabled).toBe(true);expect(host.textContent).toContain('صلاحية إدارة الصرف الإعلاني للمالك أو الإدارة');
  });
  it('keeps admin and marketing away from manual ad entry and never calls the Meta path',async()=>{
   const fetch=vi.fn(async(url:string,init?:RequestInit)=>response(catalog));vi.stubGlobal('fetch',fetch);

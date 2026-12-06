@@ -14,6 +14,8 @@ const me = (role: Role): Me => ({ user: { id: 'u1', name: 'موظف', username: 
 
 /** بوابة السيرفر لكل صفحة، مكتوبة من الراوت نفسه (module.ts). الصفحة متبقاش أخف من الراوت. */
 const SERVER_GATE: Partial<Record<Page, string[]>> = {
+  progressReports: ['progressReports.read'], // GET /progress-reports
+  progressReport: ['progressReports.read'], // GET /progress-reports/:id (صفحة الكتابة)
   settings: ['settings.manage'],
   users: ['users.manage'],
   permissions: ['users.manage'],
@@ -61,7 +63,8 @@ describe('navigation is driven by the permission matrix only', () => {
     const listed = new Set(SECTIONS.flatMap(s => visibleItems(me('owner'), s)).flatMap(itemPages).map(i => i.page));
     // صفحات مش بنود منيو بحكم التصميم: الشل (الأقسام/الرئيسية/حسابي)، «مرتباتي» (للمدرس، بتظهر له في قسم الحسابات)،
     // لوحة القرارات، كشف حساب الأسرة (زر جوه صفحة الأسرة)، وصلاحيات الأدوار (من جوه الإعدادات).
-    const allowed = new Set<Page>(['launcher', 'home', 'account', 'payrollOwn', 'decisionMetrics', 'billingStatement', 'permissions']);
+    // صفحة كتابة تقرير التقدم كمان: بتتفتح من صف في القايمة (#/progressReport/<id>) مش بند منيو.
+    const allowed = new Set<Page>(['launcher', 'home', 'account', 'payrollOwn', 'decisionMetrics', 'billingStatement', 'permissions', 'progressReport']);
     for (const { key } of PAGES) {
       if (allowed.has(key)) continue;
       expect({ page: key, listed: listed.has(key) }).toEqual({ page: key, listed: true });

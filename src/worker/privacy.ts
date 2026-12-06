@@ -266,12 +266,15 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
     other: [...BASE, 'broadcast_id', 'family_id', 'status', 'skip_reason', 'message_id'],
   },
   progress_reports: {
-    // ملاحظات المدرس نص حر ← شخصي. الحفظ والتقييم بيفضلوا للتقارير.
+    // نصوص المدرس والمشرف الحرة ← شخصية (ملاحظات، نقاط تحتاج دعم، خطة الشهر الجاي، سبب التصحيح).
+    // الحفظ والتقييم والحالتين والأرقام المسحوبة من الحصص بيفضلوا للتقارير.
     owner: 'subscriptions',
-    personal: { teacher_notes: R },
+    personal: { teacher_notes: R, support_points: R, next_month_plan: R, correction_reason: R },
     other: [
       ...BASE, 'subscription_id', 'family_id', 'child_id', 'teacher_id', 'month', 'memorized_from', 'memorized_to', 'level_key', 'rating', 'surah_completed',
-      'status', 'submitted_at', 'reviewed_by', 'reviewed_at', 'sent_to_parent_at', 'sent_by', 'message_id',
+      'attendance_json', 'metrics_json', 'content_state', 'send_state', 'approved_by', 'approved_at', 'send_error',
+      'submitted_at', 'reviewed_by', 'reviewed_at', 'sent_to_parent_at', 'sent_by', 'message_id',
+      'version', 'supersedes_id', 'superseded_by_id',
     ],
   },
   referral_asks: {

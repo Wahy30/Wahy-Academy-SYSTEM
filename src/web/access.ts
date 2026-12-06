@@ -27,6 +27,7 @@ export const PAGES = [
   { key: 'subscriptions', label: 'الاشتراكات' },
   { key: 'lessons', label: 'الحصص' },
   { key: 'progressReports', label: 'تقارير التقدم' },
+  { key: 'progressReport', label: 'تقرير تقدم' }, // صفحة الكتابة الكاملة (قرار 4: صفحة مش لوحة تحت القايمة)
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   { key: 'tasks', label: 'المهام' },
   { key: 'billing', label: 'فواتير الأسر' },
@@ -69,6 +70,7 @@ export function canOpenPage(me: Me, page: Page): boolean {
     case 'conversations': return can(me, 'families.read') && me.user.role !== 'accountant';
     case 'broadcasts': return can(me, 'broadcasts.draft');
     case 'progressReports': return can(me, 'progressReports.read');
+    case 'progressReport': return can(me, 'progressReports.read');
     case 'teachers': return can(me, 'teachers.read');
     case 'trials': return can(me, 'trials.read');
     case 'subscriptions': return permissionScope(me, 'subscriptions.read') === 'all';

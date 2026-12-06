@@ -111,9 +111,9 @@ it('طباعة PDF: سبب واضح لو التجهيز فشل، ورسالة ل
   await act(async () => { button('طباعة PDF')!.click(); });
   await act(async () => { await new Promise(r => setTimeout(r, 150)); });
   expect(printed).toHaveBeenCalledTimes(1);
-  expect(host.querySelector('.invoice-print-area')).not.toBeNull();
+  expect(document.querySelector('.invoice-print-area')).not.toBeNull();
   await act(async () => { window.dispatchEvent(new Event('afterprint')); });
-  expect(host.querySelector('.invoice-print-area')).toBeNull();
+  expect(document.querySelector('.invoice-print-area')).toBeNull();
   expect(revoked).toBe(1);
 });
 
@@ -129,7 +129,7 @@ it('زر طباعة PDF بيجهّز صورة الفاتورة ويفتح حوا
   await act(async () => { print.click(); });
   await act(async () => { await new Promise(r => setTimeout(r, 150)); });
   expect(created).toHaveLength(1);
-  expect(host.querySelector('.invoice-print-area img')?.getAttribute('src')).toBe('blob:print');
+  expect(document.querySelector('.invoice-print-area img')?.getAttribute('src')).toBe('blob:print');
   expect(printed).toHaveBeenCalledTimes(1);
   await act(async () => { root.unmount(); host.remove(); });
   await open({ draft: { id: '01M8ZKTKX8X225JVQSEYE2SSG0', family_id: FAM, reference: null, period_start: '2026-11-01', period_end: '2026-12-01', due_date: '2026-11-05', currency: 'USD', subtotal: 1000, discount_total: 0, total: 1000, status: 'draft', family_name: 'أسرة محمد', lines: [], returned: false },

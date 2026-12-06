@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { api, errorText, type Me } from '../../../../web/api';
 import { formatDate, formatInstant } from '../../../../web/format';
 import { ltrIsolate } from '../../../../web/components';
@@ -6,6 +7,8 @@ import { TableScroll } from '../../../../web/list/TableScroll';
 import { Money, RecordPaymentNote, UnavailableInline, noInvoiceReference, settlementLabels, PARTIAL_WITH_CREDIT_LABEL, CREDIT_CHIP_LABEL } from '../parts';
 import { returnToDraft, validId, draftIssueFailure, canRecord } from '../client';
 import { CONFIRM_CONFLICTS } from './client';
+import { InvoicePrintPages } from './InvoicePrintPages';
+import type { InvoiceImageLayout } from './invoice-image';
 import { parseMinor } from '../money';
 import { PACKAGE_LABELS } from '../../../subscriptions/keys';
 import { periodShiftedText } from '../../../../shared/arabic';
@@ -57,7 +60,8 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   const [ledger, setLedger] = useState<LedgerView | null>(null), [ledgerError, setLedgerError] = useState(false);
   // طباعة PDF (بند 6): بنرسم نفس صورة الفاتورة المعتمدة، بنعرضها في منطقة طباعة مخفية، وبنفتح حوار الطباعة —
   // منه «حفظ كـ PDF» أو الطابعة. مفيش مستند تاني بيتولّد، فالمطبوع هو نفس اللي العميل بيشوفه.
-  const {url:printUrl,printing,note:printNote,print:printNow}=useDocumentPrint(async()=>{const {renderInvoiceBlob}=await import('./invoice-render');return renderInvoiceBlob(me,id,'ar');},{unavailable:'المسودة مالهاش نسخة للطباعة قبل الإصدار.',failed:'تعذر تجهيز نسخة الطباعة، حاول تاني.',blocked:'المتصفح مش بيسمح بالطباعة من هنا.'});
+  const printLayout=useRef<InvoiceImageLayout>({height:0,breaks:[]});
+  const {url:printUrl,printing,note:printNote,print:printNow}=useDocumentPrint(async()=>{const {renderInvoiceBlob}=await import('./invoice-render');const layout:InvoiceImageLayout={height:0,breaks:[]};const blob=await renderInvoiceBlob(me,id,'ar',layout);printLayout.current=layout;return blob;},{unavailable:'المسودة مالهاش نسخة للطباعة قبل الإصدار.',failed:'تعذر تجهيز نسخة الطباعة، حاول تاني.',blocked:'المتصفح مش بيسمح بالطباعة من هنا.'});
   useEffect(() => { const ac = new AbortController(); setData(null); setError(null); (async () => {
     if (!validId(id)) { setError('فتح الصفحة دي مش متاح لحسابك. لو محتاج تستخدمها، راجع المالك.'); return; }
     try { const r = await api<PageData>('GET', '/billing/invoices/' + id + '/page', undefined, ac.signal); if (!ac.signal.aborted) setData(r); }
@@ -230,6 +234,6 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
       {preview && <OpenInvoice me={me} id={id} onClose={() => setPreview(false)} onEditDraft={onEditDraft} />}
     </div>}
     </FormSheet></FormViewLayout>
-      {printUrl && <div className="invoice-print-area"><img src={printUrl} alt="" /></div>}
+      {printUrl && createPortal(<InvoicePrintPages url={printUrl} layout={printLayout.current} />, document.body)}
   </section>;
 }

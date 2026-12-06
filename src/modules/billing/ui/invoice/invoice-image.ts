@@ -1,4 +1,5 @@
 import { moneyText } from '../money';
+import { INVOICE_IMAGE_WIDTH } from './print-pages';
 import { noInvoiceReference, settlementLabels } from '../parts';
 import type { Facts, FamilyData } from './types';
 
@@ -207,7 +208,7 @@ export function buildStoredInvoiceModel(inv: StoredInvoice, packageLabels: Recor
   };
 }
 
-const W = 1080, PAD = 56, FONT = '"Cairo","IBM Plex Sans Arabic","Noto Naskh Arabic",Tahoma,sans-serif';
+const W = INVOICE_IMAGE_WIDTH, PAD = 56, FONT = '"Cairo","IBM Plex Sans Arabic","Noto Naskh Arabic",Tahoma,sans-serif';
 // اسم الملف من المرجع المخزن (0137) — نفس الرقم اللي على الصورة، مش اشتقاق جديد من المعرف.
 export function invoiceFileName(reference: string, ext: 'png' | 'pdf' = 'png', lang: InvoiceLang = 'en') { return 'Wahy_' + reference + '-' + lang.toUpperCase() + '.' + ext; }
 
@@ -227,7 +228,11 @@ function drawIcon(c: CanvasRenderingContext2D, icon: FooterIcon, x: number, y: n
   c.restore();
 }
 
-export async function renderInvoicePng(model: InvoiceImageModel, logo?: HTMLImageElement | null): Promise<Blob> {
+/** مكان آمن لقطع الصفحة في الطباعة: بين البنود والإجماليات وسطور الشروط والختام. الرسم نفسه مبيتغيرش. */
+export type InvoiceImageLayout = { height: number; breaks: number[] };
+
+export async function renderInvoicePng(model: InvoiceImageModel, logo?: HTMLImageElement | null, layout?: InvoiceImageLayout): Promise<Blob> {
+  const brk = (v: number) => { if (layout) layout.breaks.push(Math.round(v)); };
   if (model.lines.length > MAX_IMAGE_LINES) throw new Error('too many lines');
   try { await Promise.all(['700 32px Cairo', '400 32px Cairo'].map(f => document.fonts?.load(f))); await document.fonts?.ready; } catch { /* خط النظام */ }
   const rtl = model.lang === 'ar', L = model.labels, VO = rtl ? 220 : 330, DV = rtl ? 490 : 540, rows = model.lines.length;
@@ -270,7 +275,7 @@ export async function renderInvoicePng(model: InvoiceImageModel, logo?: HTMLImag
     }
     y = 400;
   }
-  text(L.billedTo, W - PAD, y, 28, '#5A6B66'); y += 50;
+  brk(y - 34); text(L.billedTo, W - PAD, y, 28, '#5A6B66'); y += 50;
   text(iso(model.family), W - PAD, y, 44, '#172B26', '700', 'right', 960); y += 56;
   text(L.reference, W - PAD, y, 28, '#5A6B66'); text(ltr(model.reference), W - PAD - VO, y, 32, '#172B26', '700', 'right', 600); y += 44;
   text(L.issued, W - PAD, y, 28, '#5A6B66'); text(model.issued, W - PAD - VO, y, 30, '#172B26', '600', 'right', 600); y += 44;
@@ -278,6 +283,7 @@ export async function renderInvoicePng(model: InvoiceImageModel, logo?: HTMLImag
   text(L.period, W - PAD, y, 28, '#5A6B66'); text(model.period, W - PAD - VO, y, 30, '#172B26', '600', 'right', 640 - VO + 220); y += 30;
   c.fillStyle = '#E3E8E6'; c.fillRect(PAD, y, W - 2 * PAD, 2); y += 60;
   for (const r of model.lines) {
+    brk(y - 46);
     text(iso(r.label), W - PAD, y, 34, '#172B26', '700', 'right', 640); text(ltr(r.value), PAD, y, 34, '#172B26', '700', 'left', 340);
     if (r.sub) text(iso(r.sub), W - PAD, y + 40, 28, '#5A6B66', '400', 'right', 700);
     text(L.price, W - PAD, y + 84, 26, '#5A6B66'); text(ltr(r.price ?? ''), W - PAD - 90, y + 84, 26, '#172B26', '500', 'right', 260);
@@ -286,6 +292,7 @@ export async function renderInvoicePng(model: InvoiceImageModel, logo?: HTMLImag
   }
   c.fillStyle = '#E3E8E6'; c.fillRect(PAD, y - 60, W - 2 * PAD, 2);
   for (const r of model.totals) {
+    brk(y - 44);
     const big = !!r.strong;
     if (big) { c.fillStyle = '#E6F3EE'; c.beginPath(); c.roundRect(PAD - 16, y - 34, W - 2 * PAD + 32, 84, 14); c.fill(); }
     text(r.label, W - PAD, y + 20, big ? 40 : 32, big ? '#004335' : '#172B26', big ? '700' : '400', 'right', 600);
@@ -295,6 +302,7 @@ export async function renderInvoicePng(model: InvoiceImageModel, logo?: HTMLImag
   y += 20;
   // بلوك الشروط والأحكام فوق الفوتر: بيطلع في الصورة وفي الطباعة/PDF (الـPDF صورة الفاتورة نفسها).
   if (model.terms.items.length) {
+    brk(y - 26);
     text(model.terms.title, W - PAD, y + 6, 30, '#172B26', '700', 'right');
     y += 46;
     const maxW = W - 2 * PAD - 30, textW = maxW - 26;
@@ -304,6 +312,7 @@ export async function renderInvoicePng(model: InvoiceImageModel, logo?: HTMLImag
       // سطور التكملة بتطلع من غير نقطة — قبل كده كل سطر ملفوف كان بياخد نقطة فالبند الواحد كان بيتقري بنود.
       const flush = () => {
         if (!line) return;
+        brk(y - 28);
         if (first) {
           first = false;
           c.direction = rtl ? 'rtl' : 'ltr'; c.font = '400 24px ' + FONT; c.fillStyle = '#5A6B66';
@@ -322,6 +331,7 @@ export async function renderInvoicePng(model: InvoiceImageModel, logo?: HTMLImag
     y += 18;
   }
   for (const f of model.footer) {
+    brk(y - 34);
     if (!f.icon) { text(iso(f.text), W / 2, y, f.title ? 26 : 26, f.title ? '#172B26' : '#5A6B66', f.title ? '700' : '400', 'center'); y += 44; continue; }
     // أيقونة + نص في مجموعة واحدة متوسطة السطر
     const sp = splitIsolate(f.text, rtl ? 'rtl' : 'ltr'); c.direction = sp.dir; c.font = '400 26px ' + FONT; const tw = Math.min(c.measureText(sp.text).width, W - 2 * PAD - ICON - 16), total = ICON + 14 + tw, x0 = (W - total) / 2;
@@ -329,9 +339,10 @@ export async function renderInvoicePng(model: InvoiceImageModel, logo?: HTMLImag
     c.font = '400 26px ' + FONT; c.fillStyle = '#5A6B66'; c.textAlign = 'left'; c.fillText(sp.text, x0 + ICON + 14, y, W - 2 * PAD - ICON - 16); c.direction = rtl ? 'rtl' : 'ltr';
     y += 44;
   }
-  if (model.asOf) { text(model.asOf, W / 2, y, 24, '#5A6B66', '400', 'center'); y += 44; }
+  if (model.asOf) { brk(y - 30); text(model.asOf, W / 2, y, 24, '#5A6B66', '400', 'center'); y += 44; }
   // قص الفراغ الزيادة تحت آخر سطر
   const out = document.createElement('canvas'); out.width = W; out.height = Math.min(H, y + 30);
+  if (layout) layout.height = out.height;
   const o = out.getContext('2d'); if (!o) throw new Error('canvas unavailable'); o.drawImage(canvas, 0, 0);
   return await new Promise<Blob>((res, rej) => out.toBlob(b => b ? res(b) : rej(new Error('encode failed')), 'image/png'));
 }

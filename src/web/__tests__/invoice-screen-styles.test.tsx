@@ -46,8 +46,13 @@ it('الطباعة: ورقة A4، ومنطقة الطباعة هي الظاهر 
   const print = css.slice(css.indexOf('@media print'));
   expect(print).toContain('@page');
   expect(print).toContain('size:A4');
-  expect(print).toMatch(/body \* \{ visibility:hidden/);
-  expect(print).toMatch(/\.invoice-print-area img \{ visibility:visible/);
+  // عيب 6 ديسمبر: مفيش position:fixed ولا visibility:hidden (كانوا بيقصّوا الصورة ويكرروها). باقي الصفحة display:none، وكل جزء صفحة لوحده.
+  expect(print).toMatch(/body > :not\(\.invoice-print-area\) \{ display:none !important/);
+  expect(print).not.toMatch(/position:fixed/);
+  expect(print).not.toMatch(/visibility:hidden/);
+  expect(print).toMatch(/\.invoice-print-page \{ width:210mm; height:296mm; overflow:hidden; break-after:page/);
+  expect(print).toMatch(/\.invoice-print-page:last-child \{ break-after:auto/);
+  expect(print).toMatch(/\.invoice-print-page \+ \.invoice-print-page \{ box-sizing:border-box; padding-top:8mm/);
   expect(rule('.invoice-print-area')).toMatch(/display:none/);
 });
 

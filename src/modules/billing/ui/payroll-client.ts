@@ -143,7 +143,14 @@ export async function payrollPeriodReport(me:Me,input:{period_start:string;perio
   const q=new URLSearchParams({period_start:input.period_start,period_end:input.period_end,currency:input.currency});
   const v=await api<unknown>('GET','/billing/payroll/period?'+q,undefined,signal);
   if(!object(v)||!isIsoDate(v.period_start)||!isIsoDate(v.period_end)||!validCurrency(v.currency)||!signed(v.recognized_amount)||!signed(v.paid_amount)||!Array.isArray(v.categories)||v.categories.length>200)throw bad();
-  const categories=v.categories.map((c:unknown)=>{if(!object(c)||!code(c.category_code)||!signed(c.recognized_amount)||!signed(c.paid_amount)||typeof c.category_label!=='string')throw bad();return {category_code:c.category_code,category_label:c.category_label,recognized_amount:c.recognized_amount,paid_amount:c.paid_amount};});
+  // السيرفر بيرجّع التصنيف كـ{category_code,recognized_amount,paid_amount,movements[]} والاسم جوّه كل حركة
+  // (movements[].category_label). كان العميل بيطلب category_label على مستوى التصنيف فيرمي bad() ويعرض البانر
+  // الأحمر على أي فترة فيها حركات مرحّلة — الفيكس على العميل زي عقد السيرفر، وعقد التاني مايتغيّرش.
+  const categories=v.categories.map((c:unknown)=>{
+    if(!object(c)||!code(c.category_code)||!signed(c.recognized_amount)||!signed(c.paid_amount)||!Array.isArray(c.movements))throw bad();
+    const label=c.movements.map((m:unknown)=>object(m)?m.category_label:null).find((l:unknown)=>typeof l==='string'&&l.length>0);
+    return {category_code:c.category_code,category_label:typeof label==='string'?label:c.category_code,recognized_amount:c.recognized_amount,paid_amount:c.paid_amount};
+  });
   return {period_start:v.period_start,period_end:v.period_end,currency:v.currency,recognized_amount:v.recognized_amount,paid_amount:v.paid_amount,categories};
 }
 export function unavailable(e:unknown){return e instanceof RequestError||e instanceof HttpError&&[403,404].includes(e.status);}

@@ -334,6 +334,21 @@ describe('0172 — تغيير الـview إضافي بحت، والمصادر ا
     // (ب) فرع 0138 (إلغاء استرداد مكتمل) لازم يفضل موجود — نسخة من 0104 أو أقدم بتسقطه.
     expect(live).toContain('refund_cancellation_receipts');
   });
+  it('عقد تقرير الفترة: التصنيف بيرجّع movements والاسم العربي جوّه الحركة، مش على مستوى التصنيف', async () => {
+    await setSource('payroll_accrual', true);
+    const t = ulid();
+    await run("INSERT INTO teachers(id,name,gender,max_weekly_minutes,created_at,updated_at) VALUES(?1,'Fictional period teacher','male',600,?2,?2)", t, at);
+    const created = await ok<{ payroll_id: string }>(http('POST', '/billing/payroll', { role: 'admin', body: { payroll: { teacher_id: t, category_code: 'teacher_pay', period_start: '2026-08-01', period_end: '2026-08-31', amount: 500, currency: 'USD' }, idempotency_key: uuid() } }));
+    await ok(http('POST', '/billing/payroll/' + created.payroll_id + '/confirm', { role: 'owner', body: { payroll_id: created.payroll_id, expected_version: 1, deferral_reason: null } }));
+    const r = await ok<{ categories: Record<string, unknown>[] }>(http('GET', '/billing/payroll/period?period_start=2026-08-01&period_end=2026-08-31&currency=USD', { role: 'accountant' }));
+    const c = r.categories[0]!;
+    // ده الشكل اللي العميل بيفكه (payroll-client): أي تغيير هنا لازم يتغيّر معاه الاختبار ده واختبار العقد في الويب.
+    expect(Object.keys(c).sort()).toEqual(['category_code', 'movements', 'paid_amount', 'recognized_amount']);
+    const m = (c.movements as Record<string, unknown>[])[0]!;
+    expect(m.category_code).toBe(c.category_code);
+    expect(typeof m.category_label).toBe('string');
+    expect((m.category_label as string).length).toBeGreaterThan(0);
+  });
   it('مصدر staff_payroll_accrual مقفول = مفيش قيد خالص، والحالة تفضل مسودة', async () => {
     await setSource('staff_payroll_accrual', false);
     const id = await staffDraft();

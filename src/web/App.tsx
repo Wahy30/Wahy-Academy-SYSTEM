@@ -164,14 +164,13 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
   const go = (next: Page, nextArgs?: PageArgs) => { navigate(next, nextArgs); window.scrollTo?.({ top: 0 }); };
   // صفحة الأقسام: الشل بيبقى .launcher-shell والمحتوى .launcher-outlet (ستايل أحمد)
   return <div className={page === 'launcher' ? 'shell app-shell launcher-shell' : 'shell app-shell'}>
-    <ShellBar me={me} page={page} args={args} familyId={familyId} onNavigate={go} onLogout={logout} />
+    <ShellBar me={me} page={page} args={args} familyId={familyId} onNavigate={go} onLogout={logout} assistant={<AssistantChat page={pageLabel(page)} />} />
     <div className={page === 'launcher' ? 'content launcher-outlet' : 'content'}>
       {page === 'launcher' && unknownLink && <p role="alert" className="shell-route-notice">الرابط اللي اتفتح مش معروف. اتنقلت لصفحة الأقسام — اختار القسم من تحت.</p>}
       <PanelHost page={page} args={args} familyId={familyId} onNavigate={go} me={me}>
         <main>{canOpenPage(me, page) ? <Suspense fallback={<p role="status">جاري التحميل…</p>}><PageContent key={accessKey(me) + ':' + page + ':' + (familyId ?? '') + ':' + JSON.stringify(args)} page={page} args={args} me={me} refresh={refresh} familyId={familyId} openFamily={openFamily} openDraftEditor={openDraftEditor} openInvoice={openInvoice} openStatement={openStatement} navigate={go} /></Suspense> : <p role="alert">الصفحة مش متاحة لحسابك. لو محتاجها كلّم المالك أو المحاسب المسؤول.</p>}</main>
       </PanelHost>
     </div>
-    <AssistantChat page={pageLabel(page)} />
   </div>;
 }
 export function App() {

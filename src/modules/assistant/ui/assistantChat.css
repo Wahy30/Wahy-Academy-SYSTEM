@@ -1,6 +1,6 @@
 /* قرار أحمد 5 ديسمبر 2026: المساعد أيقونة في الشريط العلوي على كل المقاسات — مفيش زر طافي. */
-.assistant-chat { position: fixed; top: calc((var(--shell-bar-h) - 34px) / 2); inset-inline-end: 8px; z-index: 70; font-family: inherit; }
-.assistant-fab { width: 34px; height: 34px; border-radius: 10px; border: none; display: grid; place-items: center; color: #fff; cursor: pointer;
+.assistant-chat { display: flex; align-items: center; flex: none; font-family: inherit; }
+.assistant-fab { width: 34px; height: 34px; border-radius: 10px; min-height: 34px; padding: 0; flex: none; border: none; display: grid; place-items: center; color: #fff; cursor: pointer;
   background: transparent; box-shadow: none; transition: background .15s; }
 .assistant-fab svg { width: 18px; height: 18px; }
 .assistant-fab:hover { background: #ffffff22; }
@@ -8,7 +8,8 @@
 .assistant-chat:not(.is-open) .assistant-fab::after { content: none; }
 @keyframes assistant-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 33%, transparent); } 70% { box-shadow: 0 0 0 14px color-mix(in srgb, var(--brand) 0%, transparent); } 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 0%, transparent); } }
 
-.assistant-panel { position: fixed; top: calc(var(--shell-bar-h) + 6px); inset-inline-end: 10px; width: min(400px, calc(100vw - 20px)); height: min(620px, calc(100dvh - var(--shell-bar-h) - 24px)); display: flex; flex-direction: column; overflow: hidden;
+/* Keep the stale-build reload alert (90) above this dialog, as before. */
+.assistant-panel { position: fixed; z-index: 70; top: calc(var(--shell-bar-h) + 6px); inset-inline-end: 10px; width: min(400px, calc(100vw - 20px)); height: min(620px, calc(100dvh - var(--shell-bar-h) - 24px)); display: flex; flex-direction: column; overflow: hidden;
   background: #f6f8f7; border-radius: 18px; border: 1px solid color-mix(in srgb, var(--brand) 12%, transparent); box-shadow: 0 24px 60px #0b2e2640, 0 4px 14px #0002; animation: assistant-in .22s ease-out; }
 @keyframes assistant-in { from { opacity: 0; transform: translateY(12px) scale(.98); } to { opacity: 1; transform: none; } }
 
@@ -66,8 +67,8 @@
 
 @media (max-width: 560px) {
   /* على الموبايل: البانل بياخد الشاشة كلها، والأيقونة بتختفي وهي مفتوحة. مكان الأيقونة من القاعدة فوق. */
-  .assistant-chat.is-open .assistant-fab { display: none; }
+  .assistant-chat.is-open .assistant-fab { visibility: hidden; }
   .assistant-panel { position: fixed; inset: 0; width: auto; height: auto; border-radius: 0; bottom: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .assistant-panel, .assistant-bubble, .assistant-fab::after, .assistant-bubble.typing span { animation: none !important; } }
-@media print { .assistant-chat { display: none; } }
+@media print { .assistant-chat, .assistant-panel { display: none; } }

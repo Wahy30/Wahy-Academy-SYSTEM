@@ -1,6 +1,7 @@
-// زرار المساعد العائم: شات بيقرا من بيانات السيستم بأدوات قراءة بصلاحية المستخدم.
+// المساعد: أيقونة داخل الشريط، ونافذة مستقلة عن طبقات الشريط.
 // الرد بيتكتب في الخلفية (job) والواجهة بتتابعه؛ مفيش اتصال بالموديل جوه الطلب.
-import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { api, errorText } from '../../../web/api';
 import './assistantChat.css';
 
@@ -41,9 +42,13 @@ const CloseIcon = () => <svg viewBox="0 0 24 24" width="18" height="18" aria-hid
 
 export function AssistantChat({ page }: { page: string }) {
   const [open, setOpen] = useState(false), [items, setItems] = useState<Msg[]>([]), [text, setText] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
+  const panelId = useId(), trigger = useRef<HTMLButtonElement>(null), wasOpen = useRef(false);
   const list = useRef<HTMLDivElement>(null), input = useRef<HTMLTextAreaElement>(null), polls = useRef(0);
   const load = async () => { try { const r = await api<{ items: Msg[] }>('GET', '/assistant/chat'); setItems(r.items ?? []); } catch (e) { setError(errorText(e)); } };
-  useEffect(() => { if (open) { setError(null); void load(); setTimeout(() => input.current?.focus(), 50); } }, [open]);
+  useEffect(() => {
+    if (open) { wasOpen.current = true; setError(null); void load(); const t = setTimeout(() => input.current?.focus(), 50); return () => clearTimeout(t); }
+    if (wasOpen.current) { wasOpen.current = false; trigger.current?.focus(); }
+  }, [open]);
   const pending = items.some(m => m.status === 'pending');
   useEffect(() => {
     if (!open || !pending) { polls.current = 0; return; }
@@ -69,7 +74,7 @@ export function AssistantChat({ page }: { page: string }) {
   }
   let lastDay = '';
   return <div className={open ? 'assistant-chat is-open' : 'assistant-chat'} dir="rtl">
-    {open && <section className="assistant-panel" role="dialog" aria-label="مساعد وحي">
+    {open && createPortal(<section id={panelId} className="assistant-panel" dir="rtl" role="dialog" aria-label="مساعد وحي">
       <header className="assistant-head">
         <span className="assistant-avatar"><Sparkle /></span>
         <div className="assistant-title"><strong>مساعد وحي</strong><span><i className="assistant-dot" />{pending ? 'بيكتب…' : 'بيقرا من بيانات السيستم حسب صلاحيتك'}</span></div>
@@ -103,7 +108,7 @@ export function AssistantChat({ page }: { page: string }) {
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void ask(text); } }} aria-label="رسالتك للمساعد" />
         <button type="submit" className="assistant-send" aria-label="إرسال" disabled={busy || pending || !text.trim()}><SendIcon /></button>
       </form>
-    </section>}
-    <button type="button" className="assistant-fab" aria-label={open ? 'قفل مساعد وحي' : 'مساعد وحي'} aria-expanded={open} onClick={() => setOpen(o => !o)}>{open ? <CloseIcon /> : <Sparkle />}</button>
+    </section>, document.body)}
+    <button ref={trigger} type="button" className="assistant-fab" aria-label={open ? 'قفل مساعد وحي' : 'مساعد وحي'} aria-controls={open ? panelId : undefined} aria-expanded={open} onClick={() => setOpen(o => !o)}>{open ? <CloseIcon /> : <Sparkle />}</button>
   </div>;
 }

@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { SearchInput, useDebouncedValue } from '../../../web/search';
 import { permissionScope } from '../../../web/access';
 import type { Me } from '../../../web/api';
-import { NameText, DataTable, EmptyState, ErrorState, FilterBar, LoadingState, PageHeader, StatusBadge } from '../../../web/components';
+import { NameText, EmptyState, ErrorState, FilterBar, LoadingState, PageHeader, StatusBadge } from '../../../web/components';
+import { ListView } from '../../../web/list/ListView';
 import { useMutation } from '../../../web/useMutation';
 import { LABELS_STALE_MS, useResource } from '../../../web/useResource';
 import { labelFor } from '../../../web/labels';
@@ -48,7 +49,12 @@ export function Teachers({me}:{me:Me}){
     {labels.resource.status==='loading'&&<LoadingState/>}{labels.resource.status==='error'&&<ErrorState message={labels.resource.message} retry={labels.reload}/>}
     {catalogs&&view.kind==='list'&&<><FilterBar><SearchInput label="بحث بالاسم" value={nameInput} onChange={setNameInput} disabled={busy} placeholder="اكتب اسم المدرس"/><label>الحالة<select value={active} disabled={busy} onChange={e=>setActive(e.target.value)}><option value="">كل الحالات</option><option value="true">نشط</option><option value="false">مش نشط</option></select></label><button type="button" className="link" disabled={busy} onClick={list.reload}>تحديث البيانات</button></FilterBar>
       {list.resource.status==='loading'&&<LoadingState/>}{list.resource.status==='error'&&<ErrorState message={list.resource.message} retry={list.reload}/>}
-      {list.resource.status==='ready'&&(()=>{const rows=list.resource.data;return <>{list.resource.data.length>=500&&<p className="hint">القائمة بتعرض أول 500 نتيجة بس. البحث بيشمل كل المدرسين.</p>}{rows.length===0?<EmptyState/>:<DataTable label="قائمة المدرسين" mobileCards><thead><tr><th>المدرس</th><th>المواد</th><th>الحالة</th><th>الملف</th></tr></thead><tbody>{rows.map(t=><tr key={t.id}><td data-label="المدرس"><NameText>{t.name}</NameText></td><td data-label="المواد">{t.subjects.map(k=>labelFor(catalogs.teacher_subjects,k)).join('، ')||'غير محدد'}</td><td data-label="الحالة"><StatusBadge>{t.active?'نشط':'مش نشط'}</StatusBadge></td><td data-label="الملف"><button type="button" className="link" disabled={busy} onClick={()=>navigate({kind:'profile',id:t.id})}>فتح الملف</button></td></tr>)}</tbody></DataTable>}</>;})()}</>}
+      {list.resource.status==='ready'&&(()=>{const rows=list.resource.data;return <>{list.resource.data.length>=500&&<p className="hint">القائمة بتعرض أول 500 نتيجة بس. البحث بيشمل كل المدرسين.</p>}{rows.length===0?<EmptyState/>:<ListView label="قائمة المدرسين" rows={rows} rowKey={t=>t.id} tableLayout="responsive" columns={[
+      { key:'teacher', label:'المدرس', render:t=><><NameText>{t.name}</NameText></> },
+      { key:'subjects', label:'المواد', render:t=><>{t.subjects.map(k=>labelFor(catalogs.teacher_subjects,k)).join('، ')||'غير محدد'}</> },
+      { key:'status', label:'الحالة', render:t=><><StatusBadge>{t.active?'نشط':'مش نشط'}</StatusBadge></> },
+      { key:'profile', label:'الملف', render:t=><><button type="button" className="link" disabled={busy} onClick={()=>navigate({kind:'profile',id:t.id})}>فتح الملف</button></> }
+    ]}/>}</>;})()}</>}
     {labels.resource.status==='ready'&&view.kind==='create'&&writer&&<><TeacherForm key={revision} me={me} labels={labels.resource.data} busy={busy} onSave={save} onCancel={()=>navigate({kind:'list'})}/>{reviewing&&list.resource.status==='loading'&&<LoadingState/>}{reviewing&&list.resource.status==='error'&&<ErrorState message={list.resource.message} retry={review}/>}
     {reviewing&&list.resource.status==='ready'&&<section className="card"><h3>راجع المدرسين المسجلين</h3>{list.resource.data.length>=500&&<p className="hint">النتائج محدودة. لو الملف ما ظهرش، ده مش معناه إن الحفظ فشل.</p>}{list.resource.data.map(t=><p key={t.id}><NameText>{t.name}</NameText></p>)}</section>}</>}
     {(view.kind==='profile'||view.kind==='mine')&&<><button type="button" className="link" disabled={busy} onClick={()=>{setRevision(r=>r+1);detail.reload();}}>تحديث الملف</button>{detail.resource.status==='loading'&&<LoadingState/>}{detail.resource.status==='error'&&<ErrorState message={detail.resource.message} retry={mutation.uncertain?review:detail.reload}/>}

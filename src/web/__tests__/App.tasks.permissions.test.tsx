@@ -99,6 +99,7 @@ describe('task workspace permissions, requests and session fences',()=>{
   it('lists, pages, filters and opens details without exposing raw fields',async()=>{
     await openList();expectArabicControlNames(host,2);
     expect(host.querySelector('table[aria-label="قائمة المهام"]')).not.toBeNull();
+    const taskTable=host.querySelector('table[aria-label="قائمة المهام"]')!;expect(taskTable.parentElement?.classList.contains('mobile-cards')).toBe(true);const heads=[...taskTable.querySelectorAll('thead th')].map(th=>th.textContent);expect(heads).toEqual(['المهمة','الأسرة','النطاق','الموعد (القاهرة)','المسؤول','الحالة']);for(const row of taskTable.querySelectorAll('tbody tr'))expect([...row.querySelectorAll('td')].map(td=>td.getAttribute('data-label'))).toEqual(heads);
     await click('التالية');
     expect(new URL(reads().at(-1)![0],'https://fictional.test').searchParams.get('cursor')).toBe(cursor);
     expect(host.textContent).toContain('الخطوة الجاية');

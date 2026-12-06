@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { URL as NodeURL } from 'node:url';
 import { expect, it } from 'vitest';
 
-const reports = readFileSync(new NodeURL('../../modules/reports/ui/reports.css', import.meta.url), 'utf8').replace(/\s+/g, ' ');
+const reports = readFileSync(new NodeURL('../charts/charts.css', import.meta.url), 'utf8').replace(/\s+/g, ' ');
 const styles = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8').replace(/\s+/g, ' ');
 const dash = readFileSync(new NodeURL('../ownerDashboard.css', import.meta.url), 'utf8').replace(/\s+/g, ' ');
 

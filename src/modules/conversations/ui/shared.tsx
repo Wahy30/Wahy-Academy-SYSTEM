@@ -1,22 +1,28 @@
 // أدوات مشتركة لشاشات المرحلة التانية: تنفيذ كتابة واحدة في المرة + رسالة نتيجة.
-import { useState } from 'react';
+// مرحلة D: الرسالة بترسم من NoticeLine المشتركة، ولو الشاشة جوه NoticeProvider بتتقال في المنطقة الموحدة
+// (نفس الأدوار: status للنجاح وalert للفشل) بدل نسخة محلية في كل شاشة. الشاشة اللي لوحدها بتفضل زي الأول.
+import { useEffect, useState } from 'react';
 import { api } from '../../../web/api';
 import { useMutation } from '../../../web/useMutation';
+import { NoticeLine, useOptionalNotice } from '../../../web/notice';
 import './conversations.css';
 
 export function useAct(reload: () => void) {
   const mutation = useMutation(), [notice, setNotice] = useState<string | null>(null);
+  const shared = useOptionalNotice();
   const act = async <T,>(method: string, url: string, body: unknown, ok: string): Promise<T | null> => {
     setNotice(null);
     const r = await mutation.run(signal => api<T>(method, url, body, signal));
-    if (r.status === 'success') { setNotice(ok); reload(); return r.data; }
+    if (r.status === 'success') { if (shared) shared.notify('success', ok); else setNotice(ok); reload(); return r.data; }
     if (r.status === 'error' && r.code === 'conflict') reload();
     return null;
   };
+  const failure = mutation.message;
+  useEffect(() => { if (shared && failure) shared.notify('error', failure); }, [shared, failure]);
   const busy = mutation.pending || mutation.uncertain;
   const Feedback = () => <>
-    {notice && <p role="status" className="note">{notice}</p>}
-    {mutation.message && <p role="alert" className="error">{mutation.message}</p>}
+    {!shared && notice && <NoticeLine kind="success" text={notice} />}
+    {!shared && failure && <NoticeLine kind="error" text={failure} />}
     {mutation.uncertain && <button type="button" className="link" onClick={() => { mutation.resetAfterReview(); setNotice(null); reload(); }}>راجعت الحالة، السماح بمحاولة جديدة</button>}
   </>;
   return { act, busy, Feedback, setNotice };

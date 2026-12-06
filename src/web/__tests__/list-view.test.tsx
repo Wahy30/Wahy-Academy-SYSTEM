@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ListView, type SortState } from '../list/ListView';
 import { DataTable } from '../components';
 
-const css = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8').replace(/\s+/g, ' ');
+const css = (readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../list/list.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../control-panel.css', import.meta.url), 'utf8')).replace(/\s+/g, ' ');
 const tokens = readFileSync(new NodeURL('../tokens.css', import.meta.url), 'utf8').replace(/\s+/g, ' ');
 
 type Row = { id: string; name: string; amount: number };

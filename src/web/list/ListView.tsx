@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode, type MouseEvent, type KeyboardEvent } from 'react';
-import './list.css';
+import './list.css'; // CSS الليست والجداول والكانبان — منقول من styles.css (6 ديسمبر 2026)
 import { DataTable } from '../components';
 
 // الليست الموحد (مواصفة 4 ديسمبر 2026): مكوّن واحد لكل الشاشات — صف 31-34px، خط 13px،

@@ -5,7 +5,7 @@ import { expect, it } from 'vitest';
 import { cairoDateToUtc } from '../format';
 
 // إصلاحات الواجهات (ملاحظة QA 5 ديسمبر).
-const css = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
+const css = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../list/list.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../control-panel.css', import.meta.url), 'utf8');
 const assistantCss = readFileSync(new NodeURL('../../modules/assistant/ui/assistantChat.css', import.meta.url), 'utf8');
 const billingCss = readFileSync(new NodeURL('../../modules/billing/ui/billing.css', import.meta.url), 'utf8');
 

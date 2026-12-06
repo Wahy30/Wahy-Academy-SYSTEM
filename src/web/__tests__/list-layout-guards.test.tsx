@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { URL as NodeURL } from 'node:url';
 import { expect, it } from 'vitest';
 
-const styles = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
+const styles = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../list/list.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../control-panel.css', import.meta.url), 'utf8');
 const panel = readFileSync(new NodeURL('../control-panel.css', import.meta.url), 'utf8');
 const rule = (css: string, selector: string) => {
   const i = css.indexOf(selector + ' {');
@@ -38,7 +38,7 @@ it('شريط أزرار القايمة صندوق سحب على العرض ال�
 });
 
 it('من 1024 وطلع جدول قايمة الفواتير بيدخل الحاوية بدون سحب (عيب 1280 وعيب 1024)', () => {
-  const styles = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
+  const styles = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../list/list.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../control-panel.css', import.meta.url), 'utf8');
   const i = styles.indexOf('@media (min-width: 1024px) {');
   expect(i).toBeGreaterThan(-1);
   const block = styles.slice(i, styles.indexOf('}', styles.indexOf('nth-child(5)')) + 1);
@@ -49,7 +49,7 @@ it('من 1024 وطلع جدول قايمة الفواتير بيدخل الحا�
   expect(block).toMatch(/padding-inline:\s*\.4rem/);
 });
 it('رقم الفاتورة ما بيتقصّش بنقاط على 1280 و1366 — القص على اسم الأسرة بس (عيب QA 5 ديسمبر)', () => {
-  const styles = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
+  const styles = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../list/list.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../control-panel.css', import.meta.url), 'utf8');
   const i = styles.indexOf('@media (min-width: 1024px) {');
   const block = styles.slice(i, styles.indexOf('\n}', i));
   const link = block.slice(block.indexOf('.billing-cell > .billing-invoice-link {'));
@@ -63,7 +63,7 @@ it('رقم الفاتورة ما بيتقصّش بنقاط على 1280 و1366 �
   expect(fbody).toMatch(/min-width:\s*0/);
 });
 it('على 1024–1279 خلية «الأسرة / الفاتورة» بتلف على سطرين وأعمدة الفلوس أضيق (منع تراكب «إرجاع لمسودة»)', () => {
-  const styles = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
+  const styles = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../list/list.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../control-panel.css', import.meta.url), 'utf8');
   const i = styles.indexOf('@media (min-width: 1024px) and (max-width: 1279px) {');
   expect(i).toBeGreaterThan(-1);
   const block = styles.slice(i, styles.indexOf('\n}', i));
@@ -72,7 +72,7 @@ it('على 1024–1279 خلية «الأسرة / الفاتورة» بتلف ع�
   expect(block).toMatch(/\.billing-cell \{[^}]*flex-direction:\s*column/);
 });
 it('رأس الجدول الثابت بيلتصق بـ0 جوه حاويته، مش بإزاحة ثابتة تحت شريط الصفحة (QA 5 ديسمبر)', () => {
-  const styles = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
+  const styles = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../list/list.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../control-panel.css', import.meta.url), 'utf8');
   const i = styles.indexOf('.screen-table-scroll thead th,');
   expect(i).toBeGreaterThan(-1);
   const block = styles.slice(i, styles.indexOf('}', i) + 1);
@@ -82,7 +82,7 @@ it('رأس الجدول الثابت بيلتصق بـ0 جوه حاويته، م
   expect(styles.slice(lv, styles.indexOf('}', lv))).toMatch(/top:\s*0/);
 });
 it('اسم الأسرة الطويل بيتقص بنقاط على كل المقاسات من 1024 وطلع', () => {
-  const styles = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
+  const styles = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../list/list.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../control-panel.css', import.meta.url), 'utf8');
   const rule = '.billing-cell > * { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }';
   expect(styles.split(rule)).toHaveLength(2);
   const at = styles.indexOf(rule), wide = styles.lastIndexOf('@media (min-width: 1024px) {', at);

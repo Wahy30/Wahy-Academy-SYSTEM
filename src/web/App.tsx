@@ -99,7 +99,7 @@ function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor,
     case 'corrections': return <Corrections me={me} />;
     // R1 (QA 5 ديسمبر): بعد الإصدار نروح لصفحة الفاتورة الجديدة — الرابط والهيدر يبقوا للفاتورة الصادرة، مش للمسودة القديمة.
     case 'issueInvoice': return <IssueInvoice me={me} initialFamilyId={familyId} initialDraftId={args.draft} onIssued={openInvoice} />;
-    case 'expenses': return <Expenses me={me} />;
+    case 'expenses': return <Expenses me={me} initialView={args.tab==='new'?'new':'list'} />;
     case 'staff': return <Staff me={me} />;
     case 'payroll': return <Payroll me={me} />;
     case 'payrollRead': return <Payroll me={me} mode="read" />;

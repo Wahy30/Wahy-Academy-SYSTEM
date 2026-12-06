@@ -1,7 +1,5 @@
 /* نظام تصميم وحي (نوفمبر ٢٠٢٦): أخضر زمردي للأفعال، ذهبي من اللوجو للمسات، خط Cairo محلي (من غير تحميل من برّا). */
 :root {
-  /* المساحة المحجوزة لزر المساعد في أي بار علوي — مصدر واحد، مفيش رقم مكرر. */
-  --shell-fab-slot: 46px;
   /* مبنية على tokens.css — متغيرش الألوان هنا، غيّرها هناك. */
   --brand: var(--wahy-primary);
   --brand-hover: var(--wahy-container);
@@ -487,7 +485,7 @@ th.cell-actions { background: var(--surface-2); }
 .app-shell { display: flex; flex-direction: column; min-height: 100vh; min-width: 0; }
 html, body { overflow-x: clip; max-width: 100%; }
 html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
-.shell-bar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: .7rem; height: var(--shell-bar-h); padding: 0 16px; padding-inline-end: var(--shell-fab-slot); background: var(--brand); color: #fff; }
+.shell-bar { position: sticky; top: 0; z-index: 30; display: flex; flex: none; align-items: center; gap: .7rem; min-height: 46px; padding: 0 16px; background: var(--brand); color: #fff; }
 /* بند 2 (مراجعة Gemini 5 ديسمبر): مؤشر الفوكس جوّه الشريط كان بلون البراند نفسه (صفر تباين، مش باين خالص).
    إطار أبيض جوّه الزر + توهج أبيض بره، عشان يبان على خلفية الشريط الغامقة. */
 .shell-bar :focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
@@ -495,7 +493,7 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 /* زر «الأقسام» الثابت (مواصفة 5 ديسمبر): أيقونة + نص، بيرجّع للانشر من أي شاشة */
 .shell-bar .shell-home { flex: none; min-height: 34px; padding: 0 .6rem; display: inline-flex; align-items: center; gap: .35rem; background: #ffffff1f; border: 1px solid #ffffff2e; color: #fff; border-radius: 9px; box-shadow: none; font-weight: 700; font-size: .85rem; white-space: nowrap; }
 .shell-bar .shell-home:hover:not(:disabled) { background: #ffffff33; color: #fff; }
-.shell-section-name { font-weight: 700; font-size: .92rem; color: #fff; white-space: nowrap; padding-inline-end: .7rem; border-inline-end: 1px solid #ffffff33; min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: none; }
+.shell-section-name { font-weight: 700; font-size: .92rem; color: #fff; white-space: normal; overflow-wrap: anywhere; padding-inline-end: .7rem; border-inline-end: 1px solid #ffffff33; min-width: 0; max-width: 100%; flex: 0 0 auto; }
 .shell-menu { display: flex; align-items: center; gap: .1rem; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .shell-menu::-webkit-scrollbar { display: none; }
 .shell-bar .shell-menu > button, .shell-bar .shell-more > button { flex: none; background: transparent; border: 0; box-shadow: none; color: #e4f0ec; font-weight: 600; font-size: .85rem; padding: .35rem .55rem; min-height: 34px; border-radius: 8px; white-space: nowrap; }
@@ -517,6 +515,7 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .shell-menu.shell-sections > button, .shell-menu.shell-sections .shell-more > button { color: #e4f0ec; }
 .shell-menu.shell-sections > button.active, .shell-menu.shell-sections .shell-more > button.active { background: #ffffff29; color: #fff; font-weight: 700; box-shadow: inset 0 -2px 0 var(--gold); }
 .shell-trailing { display: flex; align-items: center; gap: .5rem; flex: none; }
+.shell-assistant-slot { display: flex; align-items: center; flex: none; }
 .shell-bar .shell-settings { width: 34px; min-height: 34px; padding: 0; display: grid; place-items: center; background: #ffffff1f; border: 1px solid #ffffff2e; color: #fff; border-radius: 9px; box-shadow: none; }
 .shell-bar .shell-settings:hover:not(:disabled) { background: #ffffff33; color: #fff; }
 .shell-user { position: relative; }
@@ -525,11 +524,13 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .shell-user-btn .avatar { width: 26px; height: 26px; font-size: .78rem; background: #ffffff; color: var(--brand); }
 .shell-user-btn .who { color: #fff; font-size: .8rem; }
 .shell-user-btn .who small { color: #cfe3dd; font-size: .7rem; }
-.shell-user-menu { inset-inline-start: auto; inset-inline-end: 0; }
+.shell-user-menu { inset-inline-start: auto; inset-inline-end: 0; max-width: min(20rem, calc(100vw - 16px)); }
+.shell-user-menu-name { padding: .45rem .6rem; color: var(--ink); font-size: .85rem; font-weight: 600; overflow-wrap: anywhere; white-space: normal; }
 
 /* زر قائمة القسم على الموبايل (بند 2): بيفتح لوحة واحدة فيها مجموعات القسم قابلة للتوسيع */
 .shell-panel-toggle { flex: none; background: #ffffff1f; border: 1px solid #ffffff2e; color: #fff; border-radius: 9px; box-shadow: none; font-weight: 700; font-size: .85rem; min-height: 34px; padding: 0 .6rem; white-space: nowrap; }
 .shell-panel-toggle:hover:not(:disabled) { background: #ffffff33; }
+.shell-panel-icon { display: none; }
 .shell-panel { position: absolute; top: 100%; inset-inline: 0; background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: var(--shadow-md, 0 10px 24px #0f2d251f); padding: .4rem .6rem; display: grid; gap: .1rem; z-index: 45; max-height: 70vh; overflow-y: auto; }
 .shell-panel[hidden] { display: none; }
 .shell-panel > button, .shell-mgroup > button { background: transparent; border: 0; box-shadow: none; color: var(--ink); text-align: start; font-weight: 600; font-size: .92rem; padding: .5rem .6rem; min-height: 44px; border-radius: 8px; }
@@ -541,8 +542,9 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 /* رسالة الرابط المجهول على اللانشر (بند 3) */
 .shell-route-notice { margin: .6rem auto 0; max-width: 34rem; background: var(--danger-soft, #fde8e8); color: var(--danger, #b3261e); border: 1px solid currentColor; border-radius: 10px; padding: .5rem .9rem; font-size: .88rem; font-weight: 600; }
 
-/* صفحة الأقسام: شريط رفيع بلون البراند، البروفايل بس على اليمين (لقطة أحمد 4 ديسمبر) */
-.launcher-bar { height: 34px; padding: 0 12px; padding-inline-end: var(--shell-fab-slot); gap: 0; }
+/* صفحة الأقسام: نفس الشريط والإجراءات، من غير قوائم القسم. */
+.launcher-bar { padding: 0 12px; gap: 0; }
+@media (min-width: 901px) { .shell-bar.launcher-bar { min-height: 34px; } }
 .launcher-bar { justify-content: flex-end; }
 .launcher-bar .shell-trailing { margin-inline-start: 0; }
 .launcher-bar .shell-user-btn { background: transparent; border: 0; box-shadow: none; padding: 0; gap: .4rem; min-height: 0; border-radius: 8px; }
@@ -811,14 +813,18 @@ main table.lv-table { overflow: visible; }
 .o_main_navbar .o_menu_sections { display: flex !important; flex-direction: row !important; align-items: center; flex-wrap: nowrap; min-width: 0; overflow: hidden; }
 .o_main_navbar .o_menu_sections > * { flex: 0 0 auto; white-space: nowrap; }
 
-/* موبايل (مواصفة أحمد 5 ديسمبر، بند 2): صف واحد — [الأقسام] + اسم القسم + [قائمة القسم].
-   ممنوع سكرول أفقي جوّه الشريط: اسم القسم بيتقص بنقاط، والقوايم كلها جوّه اللوحة. */
+/* Mobile: compact controls fit on one row when space allows; never clip the section name when space is tighter. */
 @media (max-width: 900px) {
-  /* قرار أحمد 5 ديسمبر: المساعد على الموبايل أيقونة في الشريط العلوي — بنحجز مكانها في آخر الشريط */
-  :root { --shell-fab-slot: 44px; }
-  .shell-bar { flex-wrap: nowrap; height: var(--shell-bar-h); min-height: 46px; padding: 0 10px; padding-inline-end: var(--shell-fab-slot); gap: .45rem; }
-  .shell-section-name { flex: 1 1 auto; min-width: 0; border-inline-end: 0; padding-inline-end: 0; }
+  .shell-bar { flex-wrap: wrap; padding: 0 10px; gap: .45rem; }
+  .shell-section-name { flex: 1 0 auto; min-width: 0; border-inline-end: 0; padding-inline-end: 0; }
+  .shell-trailing { max-width: 100%; flex-wrap: wrap; }
   .shell-bar .shell-home { padding: 0 .45rem; }
+}
+@media (max-width: 480px) {
+  .shell-bar .shell-home, .shell-panel-toggle, .shell-bar:not(.launcher-bar) .shell-user-btn { width: 34px; min-width: 34px; padding: 0; justify-content: center; }
+  .shell-home-label, .shell-panel-label { display: none; }
+  .shell-panel-toggle { display: grid; place-items: center; }
+  .shell-panel-icon { display: grid; place-items: center; }
 }
 /* mo-crumb-wrap: عنوان المسار بيلف بدل ما يتقص في نص الكلمة (#/expenses و#/reports على 390). */
 @media (max-width: 700px) {

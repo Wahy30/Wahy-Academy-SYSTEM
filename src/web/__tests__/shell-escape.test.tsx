@@ -54,6 +54,22 @@ it('Escape بيقفل قائمة المستخدم وبيرجّع الفوكس ع
   expect(document.activeElement).toBe(btn);
 });
 
+it('keeps the same profile button and Escape contract when switching to the launcher', async () => {
+  await bar();
+  const btn = host.querySelector<HTMLButtonElement>('.shell-user-btn')!;
+  await act(async () => btn.click());
+  await render(<ShellBar me={me('owner')} page="launcher" args={{}} onNavigate={() => {}} onLogout={() => {}} />);
+  expect(host.querySelector('.launcher-bar .shell-user-btn')).toBe(btn);
+  expect(btn.getAttribute('aria-expanded')).toBe('false');
+  await act(async () => btn.click());
+  expect(host.querySelector<HTMLElement>('.shell-user-menu')?.hidden).toBe(false);
+  expect(host.querySelector('.shell-user-menu-name')?.textContent).toBe(me('owner').user.name);
+  await escape();
+  expect(btn.getAttribute('aria-expanded')).toBe('false');
+  expect(host.querySelector<HTMLElement>('.shell-user-menu')?.hidden).toBe(true);
+  expect(document.activeElement).toBe(btn);
+});
+
 it('Escape بيقفل منسدلة مجموعة في الشريط ويرجّع الفوكس على زرار المجموعة', async () => {
   await bar();
   const group = host.querySelector<HTMLButtonElement>('.shell-menu > .shell-more > button[aria-haspopup="menu"]')!;

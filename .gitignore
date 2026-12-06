@@ -8,3 +8,7 @@ dist/
 *.log
 !.dev.vars.example
 node_modules
+
+# QA suite output and throwaway local DB
+qa/.state/
+qa/out/

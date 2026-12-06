@@ -16,7 +16,9 @@
     "test": "vitest run && npm run test:web",
     "typecheck": "tsc -p tsconfig.worker.json && tsc -p tsconfig.web.json",
     "test:web": "vitest run --config vitest.web.config.ts",
-    "predeploy:check": "node scripts/predeploy-check.mjs"
+    "predeploy:check": "node scripts/predeploy-check.mjs",
+    "qa:all": "node qa/run.mjs",
+    "qa:serve": "node qa/setup-local.mjs && node qa/serve-local.mjs"
   },
   "dependencies": {
     "@fontsource/cairo": "^5.3.0",

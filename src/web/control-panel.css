@@ -215,9 +215,9 @@
   /* Stretch every ancestor of the scroller, not only its immediate wrapper. */
   .wahy-odoo-panel .o_control_panel_breadcrumbs { min-inline-size: 0; max-inline-size: 100%; }
   .wahy-odoo-panel .o_control_panel_main_buttons, .wahy-odoo-panel .wahy-odoo-action-slot { flex: 1 1 0; min-inline-size: 0; max-inline-size: 100%; }
-  .wahy-odoo-panel .wahy-odoo-actions-wrap, .wahy-odoo-panel .wahy-odoo-actions { inline-size: 100%; min-inline-size: 0; max-inline-size: 100%; }
+  .wahy-odoo-panel .wahy-odoo-actions-wrap { inline-size: 100%; min-inline-size: 0; max-inline-size: 100%; }
   .wahy-odoo-panel .wahy-odoo-actions {
-    flex-wrap: nowrap; overflow-x: auto; max-width: 100%; min-width: 0;
+    inline-size: 100%; min-inline-size: 0; max-inline-size: 100%; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; min-width: 0;
     scrollbar-width: thin; overscroll-behavior-x: contain;
   }
   .wahy-odoo-panel .wahy-odoo-actions > * { flex: 0 0 auto; }

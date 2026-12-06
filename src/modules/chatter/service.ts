@@ -11,7 +11,7 @@ import { scopeWhere } from '../families/queries';
 import { subscriptionScopeWhere } from '../subscriptions/queries';
 import { trialScopeWhere } from '../trials/queries';
 import { teacherScopeWhere } from '../teachers/queries';
-import type { AuditEntry, Tx } from '../../contracts/module';
+import type { AppendWriter, AuditEntry, Tx } from '../../contracts/module';
 import { ulid } from '../../shared/ulid';
 
 import {ENTITY_TYPES,CHATTER_DOMAIN,isChatterEntity,type EntityType} from '../../contracts/chatter-access';
@@ -91,7 +91,7 @@ export type SystemSource = (typeof SYSTEM_SOURCES)[number];
  * **الدالة الوحيدة** اللي وحدات تانية بتضيف بيها صف نظام في الشاتر، جوه ترانزاكشن الإجراء نفسه.
  * مفيش SQL خام من بره: الكود والنص والمصدر كلهم متحققين هنا، و`created_by` بيبقى اسم الوحدة مش اسم المستخدم.
  */
-export function appendSystemMessage(tx: Tx, payload: unknown): { id: string } {
+export function appendSystemMessage(tx: AppendWriter, payload: unknown): { id: string } {
   const p = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>;
   const code = p.code as SystemCode;
   if (!Object.prototype.hasOwnProperty.call(SYSTEM_BODIES, code)) throw new Error('unknown system chatter code');

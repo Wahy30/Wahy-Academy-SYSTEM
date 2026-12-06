@@ -8,9 +8,6 @@ import { isIsoDate } from '../shared/time';
 import { ApiError } from '../contracts/api';
 import { findPersonalKey } from './personal-fields';
 
-/** الجداول اللي الوحدة تقدر تكتب فيها: بتاعتها + الجداول المشتركة اللي بتتكتب بدالة الوحدة المالكة (`appends`). */
-const writable = (m: Pick<ModuleDef, 'tables' | 'appends'>): string[] => [...m.tables, ...(m.appends ?? []).map((a) => a.table)].map((t) => t.toLowerCase());
-
 /**
  * استثناءات الـ audit (كتابات بنية تحتية مش «مين عدّل إيه»، فمبتسجلش audit_log):
  * - outbox: حالة الأحداث (events.status/attempts/locked_until) وعلامات event_handlers_done — الـ events نفسه هو السجل.
@@ -38,7 +35,7 @@ export class TxError extends Error {}
 
 export interface TxOptions {
   db: D1Database;
-  module: Pick<ModuleDef, 'name' | 'tables' | 'emits'>;
+  module: Pick<ModuleDef, 'name' | 'tables' | 'emits' | 'appends'>;
   actor: ActorRef;
   userId?: string | null;
   requestId?: string | null;
@@ -88,18 +85,42 @@ export class TxImpl implements Tx {
   }
 
   run(sql: string, params: readonly unknown[], audit: AuditEntry): Tx {
+    this.stageWrite(sql, params, audit);
+    return this;
+  }
+
+  private stageWrite(sql: string, params: readonly unknown[], audit: AuditEntry, appendTable?: string): void {
     this.guard();
     const table = writeTarget(sql);
     if (!table) throw new TxError(`tx.run accepts a single INSERT/UPDATE/DELETE statement only: ${sql.slice(0, 60)}`);
     if ((INFRA_TABLES as readonly string[]).includes(table)) throw new TxError(`table "${table}" is infrastructure-only`);
-    if (!writable(this.o.module).includes(table)) {
+    if (appendTable ? table !== appendTable || !/^\s*INSERT\s+INTO\b/i.test(sql) : !this.ownsTable(table)) {
       throw new TxError(`module "${this.o.module.name}" cannot write table "${table}"`);
     }
     if (!audit || !audit.entity || !audit.entityId || !audit.action) throw new TxError('every write needs an audit entry');
     this.stmts.push(this.o.db.prepare(sql).bind(...params));
     this.pushAudit(audit);
     this.writes++;
-    return this;
+  }
+
+  private ownsTable(table: string): boolean {
+    return this.o.module.tables.some(owned => owned.toLowerCase() === table);
+  }
+
+  append(name: string, payload: unknown): unknown {
+    this.guard();
+    const appender = this.o.module.appends?.find(entry => entry.append === name);
+    if (!appender) throw new TxError(`module "${this.o.module.name}" does not declare appender "${name}"`);
+    type Statement = { sql: string; params: readonly unknown[]; audit: AuditEntry };
+    const pending: { statement?: Statement } = {};
+    const result = appender.fn({ run: (sql, params, audit) => {
+      if (pending.statement) throw new TxError('appender must stage exactly one insert');
+      pending.statement = { sql, params, audit };
+    } }, payload);
+    const statement = pending.statement;
+    if (!statement) throw new TxError('appender must stage exactly one insert');
+    this.stageWrite(statement.sql, statement.params, statement.audit, appender.table.toLowerCase());
+    return result;
   }
 
   audit(entry: AuditEntry): Tx {
@@ -135,7 +156,7 @@ export class TxImpl implements Tx {
   expect(table: string, id: string, expectedUpdatedAt: string): Tx {
     this.guard();
     const t = table.toLowerCase();
-    if (!IDENT.test(t) || !writable(this.o.module).includes(t)) {
+    if (!IDENT.test(t) || !this.ownsTable(t)) {
       throw new TxError(`module "${this.o.module.name}" cannot expect on table "${table}"`);
     }
     // صف مش موجود/اتغير/اتمسح ← INSERT NULL في عمود NOT NULL ← الـ batch كله يترفض.

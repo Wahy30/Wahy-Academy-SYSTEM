@@ -1,3 +1,4 @@
+import { appendSystemMessage } from '../chatter/service';
 // Partial Task 9 — Billing Slice 1 (A), UNREVIEWED. No live deployment before B and owner review.
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import * as api from './api';
@@ -160,7 +161,7 @@ export const def: ModuleDef = {
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   tables:['departments','staff_members','staff_payroll_documents','staff_payroll_history','staff_payroll_payments','price_list','invoices','family_name_hides','invoice_lines','payments','payment_posting_deferrals','refund_posting_deferrals','payment_allocations','payment_requests','payment_request_allocations','payment_rejection_reasons','invoice_issuances','refund_approvals','refund_approval_cancellations','refund_cancellations','refund_cancellation_receipts','credit_lot_restores','account_reconciliations','refunds','ledger_accounts','financial_categories','financial_category_history','financial_source_types','period_locks','period_lock_actions','journal_entries','journal_lines','invoice_reviews','invoice_drafts','invoice_draft_lines','invoice_draft_history','invoice_notes','credit_notes','credit_note_history','credit_ledger','payment_reversals','payment_allocation_reversals','payment_reversal_receipts','credit_applications','ad_spend_accounts','ad_spend_account_history','ad_spend_observations','ad_spend_entries','ad_spend_postings','expenses','expense_history','expense_payments','payroll_documents','payroll_history','payroll_payments','invoice_draft_requests','exchange_rates','fx_conversion_rates','fx_source_settings','invoice_opening_balances'],
   // الشاتر مشترك: الوحدة بتكتب صفوف النظام في جدول مملوك لوحدة chatter، في نفس ترانزاكشن الإجراء.
-  appends:[{table:'entity_messages',append:'chatter.systemMessage'}],
+  appends:[{table:'entity_messages',append:'chatter.systemMessage',fn:appendSystemMessage}],
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   emits:['payment.recorded','invoice.issued','payment.refunded','staff.anonymized','invoice.overdue'],
   handles:{'staff.anonymized':'onStaffAnonymized','family.merged':'onFamilyMerged','family.anonymized':'onFamilyAnonymized','invoice.issued':'onLedgerInvoiceIssued','payment.recorded':'onLedgerPaymentRecorded','payment.refunded':'onLedgerPaymentRefunded','paylink.paid':'onPaylinkPaid'},

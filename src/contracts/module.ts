@@ -47,7 +47,7 @@ export interface ModuleDef {
    * مفيش كتابة SQL خام من بره: `append` هي الدالة المعلنة في الوحدة المالكة، وهي اللي بتحدد الأكواد المسموحة
    * والتحقق. الحالة الوحيدة: صف نظام للشاتر في **نفس ترانزاكشن** الإجراء اللي بيوصفه.
    */
-  appends?: { table: string; append: string }[];
+  appends?: { table: string; append: string; fn: Appender }[];
   emits: EventName[];
   /** اسم الـ handler في handlers.ts */
   handles: Partial<Record<EventName, string>>;
@@ -71,9 +71,15 @@ export interface AuditEntry {
  * - `run` بيرفض أي جدول مش في `ModuleDef.tables` بتاعة الوحدة.
  * - `emit` بيرفض أي حدث مش في `ModuleDef.emits`.
  */
+export interface AppendWriter {
+  run(sql: string, params: readonly unknown[], audit: AuditEntry): void;
+}
+export type Appender = (writer: AppendWriter, payload: unknown) => unknown;
+
 export interface Tx {
   readonly actor: ActorRef;
   run(sql: string, params: readonly unknown[], audit: AuditEntry): Tx;
+  append(name: string, payload: unknown): unknown;
   /** حدث audit من غير كتابة جدول — لحدث بيزنس حقيقي وقائم على كتابة اتعملت في نفس الـ batch (مثال: صف ربط reissue على الفاتورة الأصلية لما المسودة البديلة بتتسجل بحدث create خاص بيها). */
   audit(entry: AuditEntry): Tx;
   /**
@@ -184,5 +190,5 @@ export interface ModuleImpl {
    * الدوال المعلنة اللي وحدات تانية بتضيف بيها في جداول الوحدة دي (`ModuleDef.appends`).
    * الاسم هنا هو اللي بيتكتب في العقد، والـregistry بيتحقق وقت البناء إن `table` مطابق للجدول اللي الدالة بتكتب فيه.
    */
-  appenders?: Record<string, { table: string; fn: (tx: Tx, payload: unknown) => unknown }>;
+  appenders?: Record<string, { table: string; fn: Appender }>;
 }

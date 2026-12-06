@@ -6,6 +6,7 @@ import { createCard,resetFamilies } from './support/families-harness';
 import { createApp } from '../src/worker/app';
 import type { Principal } from '../src/contracts/api';
 import { TxImpl } from '../src/worker/tx';
+import { def as billingDef } from '../src/modules/billing/module';
 import { def as chatterDef } from '../src/modules/chatter/module';
 import { authorize } from '../src/worker/rbac';
 import { post as postMessage, ENTITY_TYPES } from '../src/modules/chatter/service';
@@ -76,12 +77,14 @@ it('دور من غير صلاحية الشاتر بياخد 403', async () => {
 });
 
 it('صف نظام بيتكتب بالدالة الوحيدة: kind=system، meta منظمة، وcreated_by باسم الوحدة', async () => {
-  const calls: { sql: string; params: readonly unknown[] }[] = [];
-  const tx = { run: (sql: string, params: readonly unknown[]) => { calls.push({ sql, params }); return tx; } } as unknown as Tx;
-  appendSystemMessage(tx, { source: 'billing', code: 'invoice.created', entityType: 'invoice', entityId: 'inv_1', meta: [{ field: 'state', label: 'الحالة', from: 'draft', to: 'posted' }] });
-  expect(calls).toHaveLength(1);
-  expect(calls[0]!.params).toContain('module:billing');
-  await env.DB.prepare(calls[0]!.sql).bind(...calls[0]!.params).run();
+  const tx = new TxImpl({ db: env.DB, module: billingDef, actor: 'module:billing' });
+  tx.append('chatter.systemMessage', {
+    source: 'billing', code: 'invoice.created', entityType: 'invoice', entityId: 'inv_1',
+    meta: [{ field: 'state', label: 'الحالة', from: 'draft', to: 'posted' }],
+  });
+  expect(tx.pending).toBe(1);
+  expect(tx.auditCount).toBe(1);
+  await tx.commit();
   const list = await call(rt, 'GET', path(), { role: 'owner' });
   const body = await list.json() as { rows: { kind: string; body: string; author: string; meta: { field: string; to: string }[] | null }[] };
   expect(body.rows[0]!.kind).toBe('system');

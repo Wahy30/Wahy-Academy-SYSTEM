@@ -96,7 +96,7 @@ export async function staffPayrollCtx(c: C, write: boolean): Promise<Ctx> {
 /** GET handlers run on a read-only Tx; services that stage read assertions (discountPolicy) get a discard shim, never committed. */
 export function readShim(ctx: Ctx): Ctx {
   const actor = ctx.tx.actor, no = (): never => { throw new ApiError('internal', 'internal error'); };
-  const tx: Tx = { actor, pending: 0, assert() { return tx; }, run: no, expect: no, emit: no, enqueueJob: no, commit: no } as unknown as Tx;
+  const tx: Tx = { actor, pending: 0, assert() { return tx; }, run: no, append: no, expect: no, emit: no, enqueueJob: no, commit: no } as unknown as Tx;
   return { ...ctx, tx };
 }
 const OWN_USER = "SELECT 1 FROM users WHERE id=?1 AND role='teacher' AND active=1 AND deleted_at IS NULL";

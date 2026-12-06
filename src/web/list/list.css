@@ -213,3 +213,7 @@ main table.lv-table { overflow: visible; }
     background: var(--surface-2);
   }
 }
+
+/* Only new shared interaction rules; legacy geometry remains in styles.css until ownership is released. */
+.list-view :is(.lv-clickable, .lv-card)[tabindex="0"]:focus-visible { outline: 2px solid var(--brand, var(--wahy-primary)); outline-offset: -2px; }
+.list-view .lv-card-top > input[type="checkbox"] { flex: 0 0 auto; }

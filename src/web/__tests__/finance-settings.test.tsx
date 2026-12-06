@@ -73,3 +73,14 @@ it('core settings and backup use neutral presentation classes, with no billing s
   for(const name of ['ConfigGroup','Settings','BackupSettings','AcademySettings']){const source=readFileSync(new NodeURL('../../modules/core/ui/'+name+'.tsx',import.meta.url),'utf8');expect(source).not.toMatch(/import[^\n]*billing\.css/);expect(source).not.toMatch(/className="[^"]*billing-(?:form|panel|notice|secondary|fields)/);}
   const css=readFileSync(new NodeURL('../config.css',import.meta.url),'utf8');expect(css).toContain('.config-fields');expect(css).not.toContain('@import');
 });
+
+it('G: every settings panel (core and the integration panels shown inside Settings) uses config classes only, never billing or invoice classes',()=>{
+  const files=['core/ui/ConfigGroup','core/ui/Settings','core/ui/BackupSettings','core/ui/AcademySettings','core/ui/IntegrationsOverview','email/ui/GmailConnection','email/ui/EmailTemplates','paylinks/ui/PayPalConnection'];
+  for(const name of files){const source=readFileSync(new NodeURL('../../modules/'+name+'.tsx',import.meta.url),'utf8');
+    expect(source,name).not.toMatch(/import[^\n]*billing\.css/);
+    expect(source,name).not.toMatch(/className=(?:"[^"]*|\{[^}]*['"`][^'"`]*)\b(?:billing|invoice)-[a-z]/);}
+  // The replacements carry the exact declarations the borrowed classes resolved to.
+  const css=readFileSync(new NodeURL('../config.css',import.meta.url),'utf8');
+  expect(css).toContain('.config-note{font-size:13px;color:var(--muted);margin:.3rem 0;}');
+  expect(css).toContain('.config-upload{background:var(--surface)!important;color:var(--ink-2)!important;border:1px solid var(--border-strong)!important;}');
+});

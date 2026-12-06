@@ -1,4 +1,5 @@
 // المرحلة 4: نصوص الإيميلات (المالك والإدارة). الإيميل التسويقي لازم يفضل فيه {unsubscribe_link}.
+import '../../../web/config.css'; // عناصر الإعدادات المشتركة (G): من غير اعتماد على ستايل الفواتير
 import { useState } from 'react';
 import { api, errorText } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
@@ -12,19 +13,19 @@ export function EmailTemplates() {
   const [busy, setBusy] = useState(false), [notice, setNotice] = useState<string | null>(null);
   const list = resource.status === 'ready' && Array.isArray(resource.data?.templates) ? resource.data.templates : [];
   const save = async (key: string) => { setBusy(true); setNotice(null); try { await api('PATCH', '/email/templates/' + key, draft); setOpen(null); setNotice('اتحفظ.'); reload(); } catch (e) { setNotice(errorText(e)); } finally { setBusy(false); } };
-  return <section className="billing-panel" aria-labelledby="email-tpl-h">
+  return <section className="config-panel" aria-labelledby="email-tpl-h">
     <h3 id="email-tpl-h">نصوص الإيميلات</h3>
     <p className="hint">المتغيرات: {'{parent_first_name}'} {'{amount}'} {'{link}'} {'{due_date}'} {'{unsubscribe_link}'}. أهالي أمريكا بيتكلموا إنجليزي غالبًا، فالنصوص الافتراضية إنجليزي.</p>
     <ul className="plain-list">{list.map((t) => <li key={t.template_key}>
       <strong>{NAMES[t.template_key] ?? 'قالب بدون اسم'}</strong> {t.category === 'marketing' ? '(تسويقي)' : '(خدمي)'} · <span dir="ltr">{t.subject}</span>{' '}
-      {open !== t.template_key && <button type="button" className="billing-secondary" onClick={() => { setOpen(t.template_key); setDraft({ subject: t.subject, body: t.body }); }}>تعديل</button>}
+      {open !== t.template_key && <button type="button" className="config-secondary" onClick={() => { setOpen(t.template_key); setDraft({ subject: t.subject, body: t.body }); }}>تعديل</button>}
       {open === t.template_key && <div className="drive-fields">
         <label>العنوان<input dir="ltr" value={draft.subject} maxLength={150} onChange={(e) => setDraft({ ...draft, subject: e.target.value })} /></label>
         <label>النص<textarea dir="ltr" rows={8} value={draft.body} maxLength={4000} onChange={(e) => setDraft({ ...draft, body: e.target.value })} /></label>
         <button type="button" disabled={busy} onClick={() => void save(t.template_key)}>احفظ</button>
-        <button type="button" className="billing-secondary" onClick={() => setOpen(null)}>إلغاء</button>
+        <button type="button" className="config-secondary" onClick={() => setOpen(null)}>إلغاء</button>
       </div>}
     </li>)}</ul>
-    {notice && <p role="status" className="billing-notice">{notice}</p>}
+    {notice && <p role="status" className="config-notice">{notice}</p>}
   </section>;
 }

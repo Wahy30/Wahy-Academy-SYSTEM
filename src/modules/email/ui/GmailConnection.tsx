@@ -1,4 +1,5 @@
 // المرحلة 4: ربط Gmail للإرسال (OAuth بصلاحية الإرسال بس) من الإعدادات — للمالك. نفس طريقة ربط Google Drive.
+import '../../../web/config.css'; // عناصر الإعدادات المشتركة (G): من غير اعتماد على ستايل الفواتير
 import { useEffect, useRef, useState } from 'react';
 import { api, errorText } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
@@ -40,7 +41,7 @@ export function GmailConnection() {
   });
   const start = () => act(async () => { const r = await api<{ url: string }>('POST', '/email/connection/start', { redirect_uri: redirectUri }); sessionStorage.setItem(RETURN_FLAG, '1'); window.location.assign(r.url); });
   const copy = (v: string) => { void navigator.clipboard?.writeText(v); setNotice({ ok: true, text: 'اتنسخ.' }); };
-  return <section className="billing-panel" aria-labelledby="gmail-h">
+  return <section className="config-panel" aria-labelledby="gmail-h">
     <h3 id="gmail-h">الإيميل (Gmail)</h3>
     <p className="hint">الإيميلات بتتبعت من حساب Gmail بتاع الأكاديمية (مجاني). السيستم بياخد صلاحية «إرسال» بس، ومبيقراش أي إيميل.</p>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
@@ -49,13 +50,13 @@ export function GmailConnection() {
       <dt>الإيميلات</dt><dd>{Object.entries(d.emails ?? {}).map(([k, v]) => `${k}: ${v}`).join(' · ') || 'لسه مفيش'}</dd>
       {d.test_status !== 'not_tested' && <><dt>آخر اختبار</dt><dd>{TEST[d.test_status] ?? 'مش معروف'}{d.test_error ? ' · مشكلة مش معروفة' : ''}</dd></>}
     </dl>}
-    {d?.error && <p role="alert" className="billing-notice">{d.error}</p>}
+    {d?.error && <p role="alert" className="config-notice">{d.error}</p>}
     {d && (!d.client_saved || edit) && <div className="drive-link">
       <ol className="drive-steps">
         <li>في <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noreferrer">Google Cloud</a> بحساب الأكاديمية (ممكن نفس مشروع النسخ الاحتياطي)، فعّل <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noreferrer">Gmail API</a>.</li>
         <li>في شاشة الموافقة (OAuth consent) اعمل Publish app عشان الربط ميقفش بعد 7 أيام.</li>
         <li>اعمل OAuth client من نوع Web application، وفي Authorized redirect URIs حط:
-          <div className="drive-copy"><code dir="ltr">{redirectUri}</code><button type="button" className="billing-secondary" onClick={() => copy(redirectUri)}>انسخ</button></div></li>
+          <div className="drive-copy"><code dir="ltr">{redirectUri}</code><button type="button" className="config-secondary" onClick={() => copy(redirectUri)}>انسخ</button></div></li>
       </ol>
       <div className="drive-fields">
         <label>معرّف التطبيق<input dir="ltr" value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder={d.client_id ?? '1234-abc.apps.googleusercontent.com'} autoComplete="off" /></label>
@@ -63,15 +64,15 @@ export function GmailConnection() {
         <label>إيميل الإرسال (نفس حساب Gmail)<input dir="ltr" value={from} onChange={(e) => setFrom(e.target.value)} placeholder={d.from_address ?? 'admin@wahyacademy.online'} /></label>
         <label>اسم المرسل<input value={name} onChange={(e) => setName(e.target.value)} placeholder={d.from_name ?? 'Wahy Academy'} maxLength={60} /></label>
         <button type="button" disabled={busy} onClick={() => void saveClient()}>احفظ</button>
-        {edit && <button type="button" className="billing-secondary" onClick={() => setEdit(false)}>إلغاء</button>}
+        {edit && <button type="button" className="config-secondary" onClick={() => setEdit(false)}>إلغاء</button>}
       </div>
     </div>}
     {d?.client_saved && !edit && <div className="drive-actions">
       {!d.linked && <button type="button" disabled={busy || d.linking} onClick={() => void start()}>اربط Gmail</button>}
-      {d.linked && <button type="button" className="billing-secondary" disabled={busy} onClick={() => void act(async () => { await api('POST', '/email/connection/test', {}); setNotice({ ok: true, text: 'بعتنا إيميل تجربة لعنوان الإرسال.' }); })}>ابعت إيميل تجربة</button>}
-      {d.linked && <button type="button" className="billing-secondary" disabled={busy} onClick={() => void act(async () => { await api('DELETE', '/email/connection'); setNotice({ ok: true, text: 'اتفك الربط.' }); })}>فك الربط</button>}
-      <button type="button" className="billing-secondary" disabled={busy} onClick={() => setEdit(true)}>غيّر البيانات</button>
+      {d.linked && <button type="button" className="config-secondary" disabled={busy} onClick={() => void act(async () => { await api('POST', '/email/connection/test', {}); setNotice({ ok: true, text: 'بعتنا إيميل تجربة لعنوان الإرسال.' }); })}>ابعت إيميل تجربة</button>}
+      {d.linked && <button type="button" className="config-secondary" disabled={busy} onClick={() => void act(async () => { await api('DELETE', '/email/connection'); setNotice({ ok: true, text: 'اتفك الربط.' }); })}>فك الربط</button>}
+      <button type="button" className="config-secondary" disabled={busy} onClick={() => setEdit(true)}>غيّر البيانات</button>
     </div>}
-    {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
+    {notice && <p role={notice.ok ? 'status' : 'alert'} className="config-notice">{notice.text}</p>}
   </section>;
 }

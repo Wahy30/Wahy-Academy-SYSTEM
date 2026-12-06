@@ -1,4 +1,5 @@
 // المرحلة 4: ربط PayPal من الإعدادات (قاعدة v2.3) — للمالك بس. القيم السرية مبترجعش للشاشة أبدًا.
+import '../../../web/config.css'; // عناصر الإعدادات المشتركة (G): من غير اعتماد على ستايل الفواتير
 import { useState } from 'react';
 import { api, errorText } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
@@ -22,7 +23,7 @@ export function PayPalConnection() {
     await api('POST', '/paylinks/connection', body);
     setSecret(''); setClientId(''); setNotice({ ok: true, text: 'اتحفظ.' });
   });
-  return <section className="billing-panel" aria-labelledby="paypal-h">
+  return <section className="config-panel" aria-labelledby="paypal-h">
     <h3 id="paypal-h">روابط الدفع (PayPal)</h3>
     <p className="hint">السيستم بيعمل فاتورة PayPal برابط دفع لفاتورة الدولار. لما PayPal يأكد إن الفلوس وصلت، بتظهر «طلب دفعة» في شاشة طلبات الدفع وتأكدها الإدارة بنفسها. مفيش بيانات بطاقة بتعدي على السيستم.</p>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
@@ -40,10 +41,10 @@ export function PayPalConnection() {
       <button type="button" disabled={busy || (!d.configured && (!clientId.trim() || !secret.trim()))} onClick={() => void save()}>احفظ</button>
     </div>}
     {d?.configured && <div className="drive-actions">
-      <button type="button" className="billing-secondary" disabled={busy || d.test_status === 'testing'} onClick={() => void act(async () => { await api('POST', '/paylinks/connection/test'); setNotice({ ok: true, text: 'الاختبار بدأ، ثواني وحدّث.' }); })}>اختبر الاتصال</button>
-      <button type="button" className="billing-secondary" disabled={busy} onClick={() => void save({ enabled: !d.enabled })}>{d.enabled ? 'إيقاف الروابط' : 'فعّل الروابط'}</button>
-      <button type="button" className="billing-secondary" disabled={busy} onClick={() => void act(async () => { await api('DELETE', '/paylinks/connection'); setNotice({ ok: true, text: 'اتفك الربط.' }); })}>فك الربط</button>
+      <button type="button" className="config-secondary" disabled={busy || d.test_status === 'testing'} onClick={() => void act(async () => { await api('POST', '/paylinks/connection/test'); setNotice({ ok: true, text: 'الاختبار بدأ، ثواني وحدّث.' }); })}>اختبر الاتصال</button>
+      <button type="button" className="config-secondary" disabled={busy} onClick={() => void save({ enabled: !d.enabled })}>{d.enabled ? 'إيقاف الروابط' : 'فعّل الروابط'}</button>
+      <button type="button" className="config-secondary" disabled={busy} onClick={() => void act(async () => { await api('DELETE', '/paylinks/connection'); setNotice({ ok: true, text: 'اتفك الربط.' }); })}>فك الربط</button>
     </div>}
-    {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
+    {notice && <p role={notice.ok ? 'status' : 'alert'} className="config-notice">{notice.text}</p>}
   </section>;
 }

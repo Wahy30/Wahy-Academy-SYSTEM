@@ -11,6 +11,9 @@ import { cairoToday } from '../../../shared/time';
 import { CURRENCIES } from '../../../contracts/types';
 import { listTeachers,type Teacher } from '../../teachers/ui/client';
 import { Money,Pager } from './parts';
+import { ListView } from '../../../web/list/ListView';
+/** ملخص التصنيفات: نفس جدول billing-table بعنوانه (caption)، والصفوف من الليست الموحد. */
+function CategoryTable({label,children}:{label:string;children:ReactNode}){return <table className="billing-table"><caption>{label}</caption>{children}</table>;}
 import { canReadPayroll,canManagePayroll,canReadOwnPayroll,canVoidPayroll,listPayroll,listOwnPayroll,payrollDetail,payrollCategories,parsePayrollInput,validPayrollPeriod,PAYROLL_PERIOD_ERROR,draftAttempt,createPayrollDraft,revisePayrollDraft,confirmPayrollDraft,cancelPayrollDraft,voidPayrollDraft,cancelReasons,voidReasons,payrollPeriodReport,unavailable,NoLinkedTeacher,parsePaymentAmount,recordPayrollPaymentDraft,type PayrollFacts,type PayrollRow,type PayrollDetail,type PayrollDraftInput,type CancelReason,type VoidReason,type PayrollPeriodReport } from './payroll-client';
 import { formatDate } from '../../../web/format';
 type Load<T>={kind:'data';data:T}|{kind:'unavailable'}|{kind:'not_teacher'};
@@ -97,7 +100,10 @@ function PeriodReport({me}:{me:Me}){
   return <section className="billing-panel payroll-period" aria-busy={busy}><h3>تقرير الفترة</h3><p className="hint">المجموع بيتحسب على تاريخ الترحيل المحاسبي، مش على تاريخ الخدمة. الاعتماد بيضيف، والعكس بيطرح.</p>
     <form className="payroll-form" onSubmit={load} noValidate><fieldset disabled={busy}><div className="payroll-fields"><label>من<input required type="date" dir="ltr" value={start} onChange={e=>setStart(e.target.value)}/></label><label>إلى<input required type="date" dir="ltr" value={end} onChange={e=>setEnd(e.target.value)}/></label><label>العملة<select required value={currency} onChange={e=>setCurrency(e.target.value)}>{CURRENCIES.map(c=><option key={c}>{c}</option>)}</select></label></div><button type="submit" className="billing-secondary">عرض التقرير</button></fieldset></form>
     {error&&<ErrorState message={error}/>}
-    {report&&<><dl className="payroll-facts"><div><dt>إجمالي المستحق</dt><dd><Money amount={report.recognized_amount} currency={report.currency}/></dd></div><div><dt>إجمالي المصروف</dt><dd><Money amount={report.paid_amount} currency={report.currency}/></dd></div></dl>{report.categories.length?<table className="billing-table"><caption>حسب التصنيف</caption><thead><tr><th>التصنيف</th><th>المستحق</th><th>المصروف</th></tr></thead><tbody>{report.categories.map(c=><tr key={c.category_code}><td>{c.category_label}</td><td><Money amount={c.recognized_amount} currency={report.currency}/></td><td><Money amount={c.paid_amount} currency={report.currency}/></td></tr>)}</tbody></table>:<EmptyState message="مفيش حركات مرتبات مرحّلة في الفترة دي."/>}</>}
+    {report&&<><dl className="payroll-facts"><div><dt>إجمالي المستحق</dt><dd><Money amount={report.recognized_amount} currency={report.currency}/></dd></div><div><dt>إجمالي المصروف</dt><dd><Money amount={report.paid_amount} currency={report.currency}/></dd></div></dl>{report.categories.length?<ListView label="حسب التصنيف" rows={report.categories} rowKey={c=>c.category_code} tableLayout="plain" tableAdapter={CategoryTable} columns={[
+      {key:'category',label:'التصنيف',render:c=><>{c.category_label}</>},
+      {key:'recognized',label:'المستحق',render:c=><Money amount={c.recognized_amount} currency={report.currency}/>},
+      {key:'paid',label:'المصروف',render:c=><Money amount={c.paid_amount} currency={report.currency}/>}]}/>:<EmptyState message="مفيش حركات مرتبات مرحّلة في الفترة دي."/>}</>}
   </section>;
 }
 /** Slice D (Ahmed, 29 Nov 2026): the administration records each salary payment by hand. The system never transfers money. */

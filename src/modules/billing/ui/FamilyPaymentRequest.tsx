@@ -9,6 +9,7 @@ import { inFamilyScope } from '../../families/ui/client';
 import { canRequest, requests } from './client';
 import { PaymentForm } from './PaymentForm';
 import { Badge, Money, Pager, Result, Table } from './parts';
+import { ListView } from '../../../web/list/ListView';
 export function FamilyPaymentRequest({me,family}:{me:Me;family:Family}){
   if(me.user.role!=='sales'||!canRequest(me)||!inFamilyScope(me,family)||family.anonymized_at||family.merged_into_id||family.deleted_at)return null;
   return <SalesRequest key={me.user.id+':'+family.id} me={me} family={family}/>;
@@ -16,5 +17,8 @@ export function FamilyPaymentRequest({me,family}:{me:Me;family:Family}){
 function SalesRequest({me,family}:{me:Me;family:Family}){
   const [open,setOpen]=useState(false),[history,setHistory]=useState(false),[cursors,setCursors]=useState<string[]>([]);
   const list=useResource(history?JSON.stringify(cursors):null,s=>requests(me,s,cursors.at(-1),undefined,family.id,true));
-  return <section className="billing-screen billing-panel"><h3>طلب تسجيل دفعة</h3><p className="hint">سجل مبلغ وصل من الأسرة للمراجعة. مفيش وصول للفواتير أو الإيرادات من حساب المبيعات.</p>{open?<PaymentForm me={me} mode="request" fixedFamily={family} onClose={()=>setOpen(false)} onSaved={list.reload}/>:<button type="button" className="primary-action" onClick={()=>setOpen(true)}>طلب تسجيل دفعة</button>}<button type="button" className="link" aria-expanded={history} onClick={()=>setHistory(v=>!v)}>طلباتي لهذه الأسرة</button>{history&&<Result resource={list.resource} reload={list.reload}>{p=><>{p.rows.length?<Table label="طلباتي لهذه الأسرة"><thead><tr><th scope="col">تاريخ الطلب</th><th scope="col">المبلغ المرسل</th><th scope="col">الحالة</th></tr></thead><tbody>{p.rows.map(r=><tr key={r.id}><td>{formatDate(r.paid_at)}</td><td><Money amount={r.amount} currency={r.currency}/></td><td><Badge status={r.status}/></td></tr>)}</tbody></Table>:<EmptyState message="مفيش طلبات سجلتها للأسرة دي."/>}<Pager count={cursors.length} next={p.next_cursor} onBack={()=>setCursors(c=>c.slice(0,-1))} onNext={c=>setCursors(old=>[...old,c])}/></>}</Result>}</section>;
+  return <section className="billing-screen billing-panel"><h3>طلب تسجيل دفعة</h3><p className="hint">سجل مبلغ وصل من الأسرة للمراجعة. مفيش وصول للفواتير أو الإيرادات من حساب المبيعات.</p>{open?<PaymentForm me={me} mode="request" fixedFamily={family} onClose={()=>setOpen(false)} onSaved={list.reload}/>:<button type="button" className="primary-action" onClick={()=>setOpen(true)}>طلب تسجيل دفعة</button>}<button type="button" className="link" aria-expanded={history} onClick={()=>setHistory(v=>!v)}>طلباتي لهذه الأسرة</button>{history&&<Result resource={list.resource} reload={list.reload}>{p=><>{p.rows.length?<ListView label="طلباتي لهذه الأسرة" rows={p.rows} rowKey={r=>r.id} tableLayout="plain" tableAdapter={Table} columns={[
+  {key:'paid_at',label:'تاريخ الطلب',headerScope:'col',render:r=><>{formatDate(r.paid_at)}</>},
+  {key:'amount',label:'المبلغ المرسل',headerScope:'col',render:r=><Money amount={r.amount} currency={r.currency}/>},
+  {key:'status',label:'الحالة',headerScope:'col',render:r=><Badge status={r.status}/>}]}/>:<EmptyState message="مفيش طلبات سجلتها للأسرة دي."/>}<Pager count={cursors.length} next={p.next_cursor} onBack={()=>setCursors(c=>c.slice(0,-1))} onNext={c=>setCursors(old=>[...old,c])}/></>}</Result>}</section>;
 }

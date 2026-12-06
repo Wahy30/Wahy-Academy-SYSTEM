@@ -1,3 +1,4 @@
+import '../../../web/config.css'; // عناصر الإعدادات المشتركة (G): من غير اعتماد على ستايل الفواتير
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../../../web/api';
 import type { AcademyInfo } from '../../billing/ui/invoice/invoice-image';
@@ -44,7 +45,7 @@ export function AcademySettings({ canEdit }: { canEdit: boolean }) {
     finally { setLogoBusy(false); }
   }
   return <section className="config-panel" aria-labelledby="academy-h"><h3 id="academy-h">بيانات الأكاديمية</h3>
-    <p className="invoice-note">الفواتير بتقرأ الاسم والشعار والتواصل من هنا. الحقل الفاضي مش بيظهر. التعديل للمالك بس.</p>
+    <p className="config-note">الفواتير بتقرأ الاسم والشعار والتواصل من هنا. الحقل الفاضي مش بيظهر. التعديل للمالك بس.</p>
     {form && <form noValidate onSubmit={save} className="academy-form">
       {FIELDS.map(f => <label key={f.key}>{f.label}{f.area
         ? <textarea value={form[f.key]} maxLength={400} disabled={!canEdit || busy} onChange={e => setForm({ ...form, [f.key]: e.target.value })} />
@@ -52,7 +53,7 @@ export function AcademySettings({ canEdit }: { canEdit: boolean }) {
       <label><span><input type="checkbox" checked={form.logo_has_name} disabled={!canEdit || busy} onChange={e => setForm({ ...form, logo_has_name: e.target.checked })} /> الشعار فيه اسم الأكاديمية</span><small>لو مفعّلة مش بيتكرر الاسم جنب الشعار في الفاتورة.</small></label>
       <div className="academy-logo-upload">
         <span>الشعار الحالي:</span> <img src={form.logo_url} alt="الشعار الحالي" style={{ maxHeight: 48, verticalAlign: 'middle' }} />
-        {canEdit && <label className="invoice-secondary" style={{ display: 'inline-block' }}>{logoBusy ? 'بيترفع…' : 'رفع شعار جديد'}<input type="file" accept="image/png,image/jpeg,image/webp" hidden disabled={logoBusy || busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void uploadLogo(f); }} /></label>}
+        {canEdit && <label className="config-upload" style={{ display: 'inline-block' }}>{logoBusy ? 'بيترفع…' : 'رفع شعار جديد'}<input type="file" accept="image/png,image/jpeg,image/webp" hidden disabled={logoBusy || busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void uploadLogo(f); }} /></label>}
         <small>PNG أو JPG أو WebP بحد أقصى 512 كيلوبايت. PNG شفاف هو الأفضل. الافتراضي الشعار الشفاف للأكاديمية.</small>
       </div>
       {canEdit && <button type="submit" className="primary-action" disabled={busy}>{busy ? 'بيتحفظ…' : 'حفظ'}</button>}

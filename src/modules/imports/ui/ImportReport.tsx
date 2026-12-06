@@ -1,6 +1,8 @@
 import { KINDS } from './mapping-model';
 import { safeReason, type Report } from './import-client';
 import { KIND_LABELS } from './MappingEditor';
+import { ImportTable } from './ImportTable';
+import { ListView } from '../../../web/list/ListView';
 const reasonLabels:Record<string,string>={client_invalid:'المعاينة فشلت. ارفع الملف تاني، ولو اتكررت كلّم الإدارة.',server_rejected:'السيستم رفض الصف قبل إدراجه',dependency_failed:'مرجع السطر ده فشل. راجع المرجع في الملف وارفعه تاني.',duplicate_or_ambiguous_teacher:'مدرس مكرر أو ملتبس',duplicate_or_ambiguous_child:'طفل مكرر أو ملتبس',duplicate_or_ambiguous_subscription:'اشتراك مكرر أو ملتبس',no_list_price:'مفيش سعر مطابق في القائمة',importer_inactive:'حسابك اللي بيستورد مش نشط. كلّم المالك يفعّله وبعدها ابدأ الاستيراد تاني.',teacher_account_inactive:'حساب المدرس مش نشط. فعّله أو شيل سطره من الملف.',existing_teacher:'مدرس موجود مطابق',existing_teacher_differs:'مدرس موجود ببيانات مختلفة',invalid_teacher:'بيانات المدرس مش صالحة. راجع سطره في الملف وارفعه تاني.',invalid_family:'بيانات الأسرة مش صالحة. راجع سطرها في الملف وارفعه تاني.',family_contact_conflict:'تعارض في مراجع الأسرة',existing_family_differs:'أسرة موجودة ببيانات مختلفة',existing_family:'أسرة موجودة',family_closed:'أسرة مقفولة',invalid_child:'بيانات الطفل مش صالحة. راجع سطره في الملف وارفعه تاني.',family_or_child_invalid:'مرجع الأسرة أو الطفل مش صالح. راجعه في الملف وارفعه تاني.',invalid_subscription:'بيانات الاشتراك مش صالحة. راجع سطره في الملف وارفعه تاني.',teacher_at_capacity:'المدرس بلغ حد الساعات',teacher_unavailable:'المدرس مش متاح للاشتراك ده. اختار مدرس تاني في الملف وارفعه تاني.',schedule_conflict:'تعارض في المواعيد',teacher_not_bookable:'المدرس مش قابل للحجز',job_failed_or_expired:'مهمة الاستيراد فشلت أو انتهت. ابدأ الاستيراد من الأول.',family_erased:'اتخفت هوية الأسرة',contact_removed:'اتحذفت وسيلة الاتصال',unknown_reason:'سبب مش معروف'};
 // كود السبب الإنجليزي مبيظهرش للموظف (معيار رسائل الخطأ 5 ديسمبر): النص العربي بس، والكود في اللوج.
 const reasonText=(v:unknown)=>{const code=safeReason(v);console.info('import row reason',JSON.stringify({code}));return reasonLabels[code]??'سبب مش معروف';};
@@ -14,7 +16,22 @@ export function ImportReport({report,onNext,onRefresh,busy}:{report:Report;onNex
   {report.status!=='completed'&&<p role="alert">{notSent?`الاستيراد مكملش: وصل للسيستم ${report.total} صف من ${expected}، و${notSent} صف لسه متبعتش خالص. الأرقام دي جزئية. كمّل الاستيراد بنفس الملف ونفس رقم الجلسة.`:'الاستيراد لسه مكملش، فالأرقام دي جزئية لحد ما يبقى «مكتمل».'}</p>}
   <p role="status">المتوقع من الملف: {dash(expected)} · وصل للسيستم: {report.total} · اتعمل جديد: {report.succeeded-report.existing} · كان موجود قبل كده (اتربط من غير تعديل): {report.existing} · فشل: {report.failed} · منتظر: {report.pending} · لسه متبعتش: {dash(notSent)}</p>
   <p>مكرر مرفوض (ضمن الفاشل): {report.duplicates_rejected} · بدون سعر مطابق (ضمن الجديد): {report.no_list_price}</p>
-  <div className="import-scroll"><table><thead><tr><th>النوع</th><th>المتوقع</th><th>وصل</th><th>اتعمل جديد</th><th>كان موجود</th><th>فشل</th><th>منتظر</th><th>لسه متبعتش</th><th>مكرر مرفوض</th><th>بدون سعر مطابق</th></tr></thead><tbody>{KINDS.map(k=>{const c=report.by_kind[k];return <tr key={k}><td>{KIND_LABELS[k]}</td><td>{dash(report.declared[k])}</td><td>{c.total}</td><td>{c.succeeded-c.existing}</td><td>{c.existing}</td><td>{c.failed}</td><td>{c.pending}</td><td>{dash(missing(report.declared[k],c.total))}</td><td>{c.duplicates_rejected}</td><td>{c.no_list_price}</td></tr>;})}</tbody></table></div>
-  <div className="import-scroll"><table><thead><tr><th>النوع</th><th>الصف</th><th>الحالة</th><th>السبب الثابت</th><th>المصدر</th></tr></thead><tbody>{report.rows.map(r=><tr key={r.kind+':'+r.row_number}><td>{KIND_LABELS[r.kind]}</td><td>{r.row_number}</td><td>{{pending:'منتظر',succeeded:'نجح',failed:'فشل',erased:'محذوف'}[r.status]}</td><td>{r.reason_key===null?'مش محدد':reasonText(r.reason_key)}</td><td>{r.origin==='client'?'الواجهة (مش مؤكد من السيستم)':'السيستم'}</td></tr>)}</tbody></table></div>
+  <ListView label="الأعداد حسب النوع" rows={KINDS} rowKey={k=>k} tableLayout="plain" tableAdapter={ImportTable} columns={[
+    {key:'kind',label:'النوع',render:k=><>{KIND_LABELS[k]}</>},
+    {key:'declared',label:'المتوقع',render:k=><>{dash(report.declared[k])}</>},
+    {key:'total',label:'وصل',render:k=><>{report.by_kind[k].total}</>},
+    {key:'created',label:'اتعمل جديد',render:k=><>{report.by_kind[k].succeeded-report.by_kind[k].existing}</>},
+    {key:'existing',label:'كان موجود',render:k=><>{report.by_kind[k].existing}</>},
+    {key:'failed',label:'فشل',render:k=><>{report.by_kind[k].failed}</>},
+    {key:'pending',label:'منتظر',render:k=><>{report.by_kind[k].pending}</>},
+    {key:'not_sent',label:'لسه متبعتش',render:k=><>{dash(missing(report.declared[k],report.by_kind[k].total))}</>},
+    {key:'duplicates',label:'مكرر مرفوض',render:k=><>{report.by_kind[k].duplicates_rejected}</>},
+    {key:'no_price',label:'بدون سعر مطابق',render:k=><>{report.by_kind[k].no_list_price}</>}]}/>
+  <ListView label="صفوف التقرير" rows={report.rows} rowKey={r=>r.kind+':'+r.row_number} tableLayout="plain" tableAdapter={ImportTable} showEmptyTable columns={[
+    {key:'kind',label:'النوع',render:r=><>{KIND_LABELS[r.kind]}</>},
+    {key:'row',label:'الصف',render:r=><>{r.row_number}</>},
+    {key:'status',label:'الحالة',render:r=><>{{pending:'منتظر',succeeded:'نجح',failed:'فشل',erased:'محذوف'}[r.status]}</>},
+    {key:'reason',label:'السبب الثابت',render:r=><>{r.reason_key===null?'مش محدد':reasonText(r.reason_key)}</>},
+    {key:'origin',label:'المصدر',render:r=><>{r.origin==='client'?'الواجهة (مش مؤكد من السيستم)':'السيستم'}</>}]}/>
   <div className="import-actions"><button disabled={busy} onClick={onRefresh}>تحديث / أول صفحة</button><button disabled={busy||!report.next} onClick={onNext}>التالية</button></div></section>;
 }

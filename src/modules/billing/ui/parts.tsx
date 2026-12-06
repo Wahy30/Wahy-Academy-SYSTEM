@@ -1,7 +1,7 @@
 import { cloneElement, type ReactElement, type ReactNode } from 'react';
 import { DataTable, EmptyState, StatusBadge } from '../../../web/components';
 import { moneyText } from './money';
-import { ListView } from '../../../web/list/ListView';
+import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { TableScroll } from '../../../web/list/TableScroll';
 /** رِلي المنسق 7:36 م: فاتورة مرحّلة مرجعها null = خطأ داتا يتسجّل في السيرفر، ومكان الرقم شرطة طويلة منفردة (مش رقم مخترع). الاستثناء الوحيد المسموح به لقاعدة م216. */
 export const noInvoiceReference = '\u2014';
@@ -32,7 +32,11 @@ export function Table({label,children,className,mobileCards}:{label:string;child
 // CSS selects exactly one presentation; both use the same row values and actions.
 export type ResponsiveRow={id:string;familyId:string;heading:ReactNode;values:readonly ReactNode[];action?:ReactNode;noId?:boolean};
 export function ResponsiveRows({label,headingLabel,columns,actionLabel,rows}:{label:string;headingLabel:string;columns:readonly string[];actionLabel?:string;rows:readonly ResponsiveRow[]}){
-  return <><div className="billing-desktop-rows"><Table label={label}><thead><tr><th scope="col">{headingLabel}</th>{columns.map(c=><th key={c} scope="col">{c}</th>)}{actionLabel&&<th scope="col">{actionLabel}</th>}</tr></thead><tbody>{rows.map(r=><tr key={r.id}><td data-id={r.noId?undefined:r.id} data-family-id={r.noId?undefined:r.familyId}>{r.heading}</td>{columns.map((c,i)=><td key={c}>{r.values[i]}</td>)}{actionLabel&&<td>{r.action??null}</td>}</tr>)}</tbody></Table></div>
+  // سطح الكمبيوتر بيرسمه الليست الموحد (B): نفس الأعمدة والـ data-id على الخلية، والكروت تحت للموبايل زي ما هي.
+  const cols:ListColumn<ResponsiveRow>[]=[{key:'heading',label:headingLabel,headerScope:'col',cellData:r=>r.noId?{}:{'data-id':r.id,'data-family-id':r.familyId},render:r=><>{r.heading}</>},
+    ...columns.map((c,i):ListColumn<ResponsiveRow>=>({key:'v'+i,label:c,headerScope:'col',render:r=><>{r.values[i]}</>})),
+    ...(actionLabel?[{key:'action',label:actionLabel,headerScope:'col' as const,render:(r:ResponsiveRow)=><>{r.action??null}</>}]:[])];
+  return <><div className="billing-desktop-rows"><ListView label={label} rows={rows} rowKey={r=>r.id} tableLayout="plain" tableAdapter={Table} showEmptyTable columns={cols}/></div>
     <div className="billing-mobile-rows" role="list" aria-label={label}>{rows.map(r=><article className="billing-row-card" role="listitem" key={r.id}><header className="billing-row-card-heading">{r.heading}</header><dl>{columns.map((c,i)=><div key={c}><dt>{c}</dt><dd>{r.values[i]}</dd></div>)}</dl>{r.action!=null&&<footer className="billing-card-actions">{r.action}</footer>}</article>)}</div></>;
 }
 export function UnavailableInline(){return <span className="billing-unavailable-inline">مش متاح</span>;}

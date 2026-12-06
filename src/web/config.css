@@ -15,3 +15,7 @@
 .config-secondary{border-radius:9px;padding:.45rem .85rem;}
 @media(max-width:600px){.config-footer>button{width:100%;}}
 @media(max-width:640px){.config-form{padding-block-end:4.5rem;}}
+/* G (6 ديسمبر): بدائل الإعدادات لكلاسات الفواتير اللي كانت مستعارة — نفس القيم بالحرف، فالشكل مبيتغيرش. */
+.config-note{font-size:13px;color:var(--muted);margin:.3rem 0;}
+.config-upload{background:var(--surface)!important;color:var(--ink-2)!important;border:1px solid var(--border-strong)!important;}
+.config-upload:hover:not(:disabled){background:var(--surface-2)!important;border-color:var(--brand)!important;color:var(--brand)!important;}

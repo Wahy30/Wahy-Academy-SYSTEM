@@ -112,7 +112,7 @@ function Screen({me,initialView}:{me:Me;initialView:'list'|'new'}){
  async function saveAndReturn(){if(busy||reviewRef.current)return;const i=buildExpenseIntent();if(!i){setPendingList(false);return;}reviewRef.current=i;setReview(i);const ok=await send();if(ok)leaveList();else setPendingList(false);}
  const busyReason=busy?'في عملية لسه نتيجتها مش مؤكدة أو جاري تنفيذها. راجع نتيجتها الأول.':null;
  const backBlocked=busyReason??(review?'اقفل مراجعة العملية أو أكّدها قبل الرجوع.':null);
- const recordCategory=(r:ExpenseView)=>cats.find(c=>c.code===r.category_code)?.label??(record?.categoryCode===r.category_code?record.categoryLabel:undefined)??r.category_code;
+ const recordCategory=(r:ExpenseView)=>cats.find(c=>c.code===r.category_code)?.label??(record?.categoryCode===r.category_code?record.categoryLabel:undefined)??'غير متاح';
  const showFeedback=feedback&&(feedback.unavailable?<UnavailablePanel message={feedback.message}/>:<ErrorState message={feedback.message}/>);
  const editable=expenseGrant(me)&&(!record||row?.status==='draft'&&!record.terminal);
  const reviewBlocked=mutation.pending?'جاري إرسال الطلب.':reconcile?'راجع السجل واتأكد من نتيجة الطلب السابق.':mutation.uncertain&&!retryChecked?'راجع السجل واختار إعادة نفس الطلب.':feedback?.unavailable&&!mutation.uncertain?'الإجراء غير متاح. راجع السبب المكتوب قبل المحاولة.':null;
@@ -120,7 +120,7 @@ function Screen({me,initialView}:{me:Me;initialView:'list'|'new'}){
   const isAd=i.kind==='ad',f=i.kind==='create'||i.kind==='revise'?i.facts:i.kind==='ad'?null:i.row,spend=i.kind==='ad'?i.spend:null;
   const amount=spend?.amount??f?.amount,currency=spend?.currency??f?.currency;
   return <section className="billing-panel expense-review" aria-label="مراجعة العملية" aria-busy={mutation.pending}><h3 tabIndex={-1} ref={heading}>{intentTitle[i.kind]}</h3><p className="hint">راجع القيمة والعملة والبيانات قبل إرسال الطلب.</p><div className="expense-total"><span>المبلغ بالعملة المختارة</span><Money amount={amount} currency={currency}/></div>
-   {f&&<Facts facts={f} label={cats.find(c=>c.code===f.category_code)?.label??f.category_code}/>}
+   {f&&<Facts facts={f} label={cats.find(c=>c.code===f.category_code)?.label??'غير متاح'}/>}
    {spend&&<FieldValues items={[[ 'الحساب',adAccounts.find(a=>a.id===spend.account_id)?.label??'مش متاح'],['اليوم (القاهرة)',formatDate(spend.day)],['نوع السجل',spend.kind==='base'?'إجمالي أساسي':'تسوية'],['السبب',spend.reason_code?optionLabel(adReasons,spend.reason_code):'مش مطلوب']]}/>}
    {i.kind==='cancel'&&<p>سبب الإلغاء: {optionLabel(cancelReasons,i.reason)}</p>}{i.kind==='void'&&<p>سبب العكس: {optionLabel(voidReasons,i.reason)}</p>}
    <p className="billing-notice">{isAd?'تسجيل سجل صرف بس. الترحيل لدفتر الأستاذ مش داخل في العملية دي.':i.kind==='confirm'?'هيتسجل المصروف مقابل التزام مستحق ومش هيتسدد نقدي. بعد التأكيد مينفعش يتعدل.':i.kind==='cancel'?'إلغاء المسودة فقط، دون ترحيل.':i.kind==='void'?'هيتسجل قيد عكسي مستقل للمصروف غير المسدد، والقيد الأصلي هيفضل محفوظ.':'حفظ مسودة فقط، دون ترحيل أو سداد.'}</p>

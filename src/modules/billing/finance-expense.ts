@@ -62,7 +62,7 @@ export async function listExpenseDocuments(ctx: Ctx, q: Record<string, string | 
   const rows=result.filter(r=>r.expense_id!==null).map(r=>{
     if(!Number.isSafeInteger(r.amount)||r.amount<=0||!Number.isSafeInteger(r.version)||r.version<1) return conflict('expense document invalid','invalid_state');
     const safe=safeExpenseMetadata(r,r.expense_id);
-    return {expense_id:r.expense_id,version:r.version,status:r.status,category_code:r.category_code,category_label:categoryLabel(r.category_code,r.category_label)??r.category_code,currency:r.currency,amount:r.amount,expense_date:r.expense_date,payee_label:safe.payee_label,description:safe.description,posting_date:r.posting_date};
+    return {expense_id:r.expense_id,version:r.version,status:r.status,category_code:r.category_code,category_label:categoryLabel(r.category_code,r.category_label)??'غير متاح',currency:r.currency,amount:r.amount,expense_date:r.expense_date,payee_label:safe.payee_label,description:safe.description,posting_date:r.posting_date};
   });
   return {rows,total,offset,limit};
 }

@@ -77,7 +77,7 @@ it('دور من غير صلاحية الشاتر بياخد 403', async () => {
 });
 
 it('صف نظام بيتكتب بالدالة الوحيدة: kind=system، meta منظمة، وcreated_by باسم الوحدة', async () => {
-  const tx = new TxImpl({ db: env.DB, module: billingDef, actor: 'module:billing' });
+  const tx = new TxImpl({ db: env.DB, module: billingDef, actor: 'user:fixture-invoice-issuer' });
   tx.append('chatter.systemMessage', {
     source: 'billing', code: 'invoice.created', entityType: 'invoice', entityId: 'inv_1',
     meta: [{ field: 'state', label: 'الحالة', from: 'draft', to: 'posted' }],

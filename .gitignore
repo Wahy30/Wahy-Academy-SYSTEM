@@ -7,3 +7,4 @@ dist/
 .env.*
 *.log
 !.dev.vars.example
+node_modules

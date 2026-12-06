@@ -1,17 +1,11 @@
-import './control-panel.css';
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { DisabledReason, reasonAttrs } from './disabled-reason';
 import { Icon } from './icons';
-import { NumRange } from './components';
 import { controlPanelLabels as text } from './labels';
 import { mountControlPanel, type OdooSlots } from './odoo-control-panel/mount';
-import { SearchInput } from './search';
-import type { PanelConfig, ViewMode } from './shell/ControlPanel';
-
-// أسماء طرق العرض زي أودو 19: list / kanban / form — نفس اللي في شريط React المشترك.
-// زي أودو، الشريط بيعرض بس الطرق اللي الشاشة بتعلنها في cfg.view.available.
-const allViews = [{ value: 'list', label: text.views.list }, { value: 'kanban', label: text.views.kanban }, { value: 'form', label: text.views.form }];
+import { PanelPageRange, PanelSearchField, panelViewChoices } from './control-panel/PanelParts';
+import type { PanelConfig } from './control-panel/types';
 
 export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
   cfg: PanelConfig; breadcrumbs: ReactNode; innerRef?: Ref<HTMLElement>;
@@ -23,17 +17,15 @@ export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
   const instance = useRef<ReturnType<typeof mountControlPanel> | null>(null);
   const state = useRef(cfg);
   state.current = cfg;
-  const view = cfg.view?.mode;
-  const layout = () => {
-    const available = state.current.view?.available ?? (['list', 'kanban'] as ViewMode[]);
-    return { view: state.current.view?.mode ?? '', views: state.current.view ? allViews.filter(view => available.includes(view.value as ViewMode)) : [], labels: text };
-  };
+  const view = cfg.view?.mode, choices = panelViewChoices(cfg.view);
+  const availableKey = choices.map(choice => choice.value).join(',');
+  const layout = () => ({ view: state.current.view?.mode ?? '', views: panelViewChoices(state.current.view), labels: text });
 
   useEffect(() => {
     if (!host.current) return;
     let disposed = false;
     const mounted = mountControlPanel(host.current, layout(), {
-      switchView: value => { if (value === 'list' || value === 'kanban' || value === 'form') state.current.view?.onChange(value); },
+      switchView: value => { const choice = panelViewChoices(state.current.view).find(option => option.value === value); if (choice) state.current.view?.onChange(choice.value); },
       focusView: () => state.current.onFocusResults?.(),
     });
     instance.current = mounted;
@@ -51,7 +43,7 @@ export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
     };
   }, []);
 
-  useEffect(() => { instance.current?.update(layout()); }, [view]);
+  useEffect(() => { instance.current?.update(layout()); }, [view, availableKey]);
   // أثر التمرير: عنصر فيد حقيقي بيظهر بس لما الشريط محتواه أعرض من عرضه.
   // عيب QA 5 ديسمبر: الشريط بيتعمل في slot بيتحرّك بعد الـmount، فالـeffect بـ[] كان بيلاقي ref.current = null
   // وبيرجع من غير ما يسمع أي حاجة، فالفيد ماكانش بيترندر أصلًا. callback ref بيسمع أول ما العنصر يتعلّق فعلًا.
@@ -87,21 +79,12 @@ export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
   </div></>;
   // شرائح الفلاتر النشطة جوه إطار البحث نفسه (بند 3) — نفس اللي في شريط React المشترك.
   const search = <>
-    <div className="cp-search-field">
-      {cfg.search && <SearchInput {...cfg.search} />}
-      {!!cfg.facets?.length && <div className="cp-facets" aria-label={text.activeFilters}>
-        {cfg.facets.map(facet => <span className="cp-facet" key={facet.id}>
-          <span className="cp-facet-label">{facet.label}</span>
-          {facet.value && <span className="cp-facet-value"><bdi>{facet.value}</bdi></span>}
-          <button type="button" className="cp-facet-x" aria-label={text.removeFilter(facet.label)} onClick={facet.onRemove}>×</button>
-        </span>)}
-      </div>}
-    </div>
+    <PanelSearchField search={cfg.search} facets={cfg.facets}/>
     {(cfg.filters || cfg.grouping) && <details className="control-panel-filter-menu" ref={filterMenu}>
       <summary aria-label={text.filterMenu}><Icon name="funnel" size={16} />{text.filters}</summary>
       {/* طلب أحمد 5 ديسمبر: القايمة تتقفل بعد ما يختار فلتر، ويتفتحها تاني لو عايز يختار غيره. */}
       <div className="control-panel-filter-options" onClick={event => {
-        if ((event.target as HTMLElement).closest('button')) filterMenu.current?.removeAttribute('open');
+        if (event.target instanceof Element && event.target.closest('button')) filterMenu.current?.removeAttribute('open');
       }}>
         {cfg.filters && <div className="wahy-odoo-filter-buttons">{cfg.filters}</div>}
         {cfg.grouping && <label>{text.grouping}<select value={cfg.grouping.value}
@@ -111,7 +94,7 @@ export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
       </div>
     </details>}
   </>;
-  const hasSearch = !!cfg.search || !!cfg.facets?.length;
+  const hasSearch = !!cfg.search || !!cfg.facets?.length || !!cfg.filters || !!cfg.grouping;
   const pager = cfg.pager && <ControlPanelPager pager={cfg.pager} />;
 
   return <section className="wahy-odoo-panel" aria-label={text.region} ref={innerRef}>
@@ -122,9 +105,9 @@ export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
       {hasSearch && createPortal(search, slots.search)}
       {createPortal(pager, slots.pager)}
     </> : failed ? <div className="control-panel-fallback">
-      {actions}{search}{pager}
-      {cfg.view && <label>{text.view}<select value={view} onChange={event => cfg.view?.onChange(event.target.value as ViewMode)}>
-        {allViews.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+      {actions}{hasSearch && search}{pager}
+      {cfg.view && choices.length > 1 && <label>{text.view}<select value={view} onChange={event => { const choice = choices.find(option => option.value === event.target.value); if (choice) cfg.view?.onChange(choice.value); }}>
+        {choices.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
       </select></label>}
     </div> : null}
   </section>;
@@ -137,10 +120,7 @@ function ControlPanelPager({ pager }: { pager: NonNullable<PanelConfig['pager']>
     <button type="button" className="secondary control-panel-previous" aria-label={text.previous} disabled={!pager.canPrev}
       {...reasonAttrs(pager.prevReason ?? null, previousId)} onClick={pager.onPrev}><span aria-hidden="true" /></button>
     {/* QA 5 ديسمبر: النطاق كان بيتقلب في العربي لأن الرقمين و«من» في نص واحد باتجاه واحد. بنفصلهم بعناصر صريحة الترتيب. */}
-    {pager.total === 0
-      // مفيش نتائج: «0-0 من 0» بتقرا كأنها رقم غلط، فنقولها بالعربي الصريح (قاعدة تطابق الأرقام)
-      ? <span className="wahy-odoo-range" dir="rtl">{text.noResults}</span>
-      : <span className="wahy-odoo-range" dir="rtl"><NumRange from={pager.from} to={pager.to} total={pager.total} separator={text.rangeSeparator} /></span>}
+    <span className="wahy-odoo-range" dir="rtl"><PanelPageRange pager={pager}/></span>
     <button type="button" className="secondary control-panel-next" aria-label={text.next} disabled={!pager.canNext}
       {...reasonAttrs(pager.nextReason ?? null, nextId)} onClick={pager.onNext}><span aria-hidden="true" /></button>
     {pager.note && <span className="wahy-odoo-pager-note">{pager.note}</span>}

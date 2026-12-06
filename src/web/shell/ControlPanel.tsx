@@ -1,42 +1,20 @@
-import { createContext, Fragment, lazy, Suspense, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import '../control-panel.css';
+import { createContext, Fragment, lazy, Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { canOpenPage, type Page } from '../access';
 import type { Me } from '../api';
 import type { PageArgs } from '../hash-route';
 import { pageLabel } from '../Navigation';
 import { DisabledReason, reasonAttrs } from '../disabled-reason';
 import { sectionForRoute } from './sections';
-import { pageRange } from '../list/page-size';
+import { PanelPageRange, PanelSearchField, panelViewChoices } from '../control-panel/PanelParts';
+import type { Crumb, PanelConfig, ViewMode } from '../control-panel/types';
 import { Icon } from '../icons';
 import { controlPanelLabels as text } from '../labels';
 const OdooControlPanel = lazy(() => import('../ControlPanel'));
 
 // «شريط التحكم» — مكوّن واحد في الكور: المسار + صف الأزرار + البحث + فلاتر/تجميع حسب/المفضلة + الندّافة.
 // كل قسم بيعلن محتواه فقط؛ مفيش قسم بيكتب نسخة من الشريط عنده.
-export type Crumb = { label: string; page?: Page; args?: PageArgs };
-export type PagerInfo = { from: number; to: number; total?: number; /** شرح الفرق بين عدد الصفوف والإجمالي (مثال: مسودات فوق القائمة) */ note?: string; canPrev: boolean; canNext: boolean; onPrev: () => void; onNext: () => void; prevReason?: string | null; nextReason?: string | null };
-/** طرق العرض الثلاثة زي أودو 19 (بند 3 عند أحمد): قائمة (جدول) / كانبان (كروت) / نموذج (سجل مفتوح). */
-export type ViewMode = 'list' | 'kanban' | 'form';
-const VIEW_ORDER: ViewMode[] = ['list', 'kanban', 'form'];
-/** شريحة فلتر نشط: بتظهر في الشريط باسم الفلتر وقيمته، و× بيشيل الفلتر ده بس (مش كل الفلاتر). */
-export type Facet = { id: string; label: string; value?: string; onRemove: () => void };
-/** تصدير CSV: بيصدّر الصفوف الظاهرة بعد الفلاتر، ومفيش تصدير من غير سبب واضح لو مش متاح. */
-export type ExportInfo = { label?: string; onExport: () => void; reason?: string | null };
-export type PanelConfig = {
-  variant?: 'odoo';
-  onFocusResults?: () => void;
-  record?: Crumb;
-  /** مسار مخصص (شاشات أعمق من «صفحة + سجل»)، بيحل محل المسار الافتراضي كله. */
-  crumbs?: Crumb[];
-  actions?: ReactNode;
-  search?: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; numeric?: boolean };
-  filters?: ReactNode;
-  grouping?: { value: string; options: { value: string; label: string }[]; onChange: (v: string) => void };
-  facets?: Facet[];
-  export?: ExportInfo;
-  pager?: PagerInfo;
-  /** المبدّل بيعرض بس الطرق اللي الشاشة بتعلنها؛ غير كده بيظهر معطّل بسبب مكتوب (قاعدة أسباب التعطيل عند أحمد). */
-  view?: { mode: ViewMode; available?: ViewMode[]; onChange: (m: ViewMode) => void };
-};
+export type { Crumb, PagerInfo, ViewMode, Facet, ExportInfo, PanelConfig } from '../control-panel/types';
 
 /**
  * شريط شاشة السجل (الفاتورة المفتوحة / بطاقة الأسرة): المسار بياخد اسم السجل الحقيقي، والمبدّل بيبدأ على
@@ -63,29 +41,35 @@ export function useToolbar(cfg: PanelConfig, key: string) {
 }
 
 export function PanelHost({ page, args, familyId, onNavigate, me, children }: { page: Page; args: PageArgs; familyId?: string; onNavigate: (p: Page, a?: PageArgs) => void; me?: Me; children: ReactNode }) {
-  const route = page + ':' + JSON.stringify(args);
+  const route = JSON.stringify([page, args, familyId ?? null]);
   const [registration, setRegistration] = useState<{ route: string; cfg: PanelConfig | null }>();
   const store = useMemo<Store>(() => ({ set: cfg => setRegistration({ route, cfg }) }), [route]);
   const cfg = registration?.route === route ? registration.cfg : null;
   // ارتفاع شريط التحكم الثابت: رأس الجدول الثابت والـscroll-padding بيقفوا تحته بالظبط (بيتغير لو الشريط لفّ سطر).
   const [panel, setPanel] = useState<HTMLElement | null>(null);
-  useEffect(() => {
-    const el = panel; if (!el || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => document.documentElement.style.setProperty('--cp-h', el.offsetHeight + 'px'));
-    ro.observe(el); return () => ro.disconnect();
-  }, [panel]);
+  const noPanel = page === 'launcher';
+  useLayoutEffect(() => {
+    const style = document.documentElement.style;
+    const el = panel;
+    // An existing host without a panel owns an explicit zero. Removing the variable here
+    // would activate the legacy 71px scroll-padding fallback on the launcher.
+    if (noPanel || !el) { style.setProperty('--cp-h', '0px'); return () => style.removeProperty('--cp-h'); }
+    let active = true;
+    const measure = () => { if (active) style.setProperty('--cp-h', el.offsetHeight + 'px'); };
+    measure();
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    ro?.observe(el); window.addEventListener('resize', measure);
+    return () => { active = false; ro?.disconnect(); window.removeEventListener('resize', measure); style.removeProperty('--cp-h'); };
+  }, [panel, noPanel]);
   // صفحة الأقسام (قرار أحمد 5 ديسمبر 2026): مفيش شريط تحكم خالص — لا قوائم ولا شريط فتات.
   // الصفحة أيقونات الأقسام بس، والمزوّد بيفضل عشان أي شاشة جوه تقدر تسجّل إعداداتها.
-  if (page === 'launcher') return <PanelCtx.Provider value={store}>{children}
+  if (noPanel) return <PanelCtx.Provider value={store}>{children}
   </PanelCtx.Provider>;
   return <PanelCtx.Provider value={store}>
     <ControlPanel innerRef={setPanel} page={page} args={args} familyId={familyId} cfg={cfg} onNavigate={onNavigate} me={me} />
     {children}
   </PanelCtx.Provider>;
 }
-
-// «من-إلى من الإجمالي»؛ لو الـAPI لسه ما بيرجّعش الإجمالي بنعرض «من-إلى» بس بدل علامة استفهام.
-const range = (p: PagerInfo) => pageRange(p.from, p.to, p.total);
 
 export function ControlPanel({ page, args, familyId, cfg, onNavigate, innerRef, me }: { page: Page; args: PageArgs; familyId?: string; cfg: PanelConfig | null; onNavigate: (p: Page, a?: PageArgs) => void; innerRef?: Ref<HTMLElement>; me?: Me }) {
   const section = sectionForRoute(page, args);
@@ -107,35 +91,23 @@ export function ControlPanel({ page, args, familyId, cfg, onNavigate, innerRef, 
   </Suspense>;
   // الشرائح بقت جوه خانة البحث نفسها زي أودو (بند 3): المستخدم بيشوف الفلتر النشط جنب اللي بيكتبه،
   // مش سطر منفصل تحته. الخانة بتفضل واحدة سواء فيه بحث أو شرائح أو الاتنين.
-  const facets = cfg?.facets && cfg.facets.length > 0 ? <div className="cp-facets" aria-label="الفلاتر النشطة">
-      {cfg.facets.map(f => <span className="cp-facet" key={f.id}>
-        <span className="cp-facet-label">{f.label}</span>
-        {f.value && <span className="cp-facet-value">{f.value}</span>}
-        <button type="button" className="cp-facet-x" aria-label={'حذف فلتر ' + f.label} onClick={f.onRemove}>×</button>
-      </span>)}
-    </div> : null;
   // زي أودو: المبدّل بيعرض بس طرق العرض اللي الشاشة دي بتدعمها (قائمة + كانبان على القوايم،
   // ونموذج + قائمة على شاشة السجل). طريقة مش مدعومة مش بتظهر معطّلة — بتغيب زي ما بتغيب في أودو.
   const switcher = (() => {
     if (!cfg?.view) return null;
-    const available = cfg.view.available ?? (['list', 'kanban'] as ViewMode[]);
-    if (available.length < 2) return null;
+    const choices = panelViewChoices(cfg.view);
+    if (choices.length < 2) return null;
     const icons: Record<ViewMode, string> = { list: 'listView', kanban: 'kanbanView', form: 'formView' };
     return <div className="cp-views" role="group" aria-label={text.view}>
-      {VIEW_ORDER.filter(mode => available.includes(mode)).map(mode =>
-        <button type="button" key={mode} aria-pressed={cfg.view!.mode === mode} aria-label={text.views[mode]} title={text.views[mode]}
+      {choices.map(({value: mode, label}) =>
+        <button type="button" key={mode} aria-pressed={cfg.view!.mode === mode} aria-label={label} title={label}
           onClick={() => cfg.view!.onChange(mode)}><Icon name={icons[mode]} size={16} /></button>)}
     </div>;
   })();
   return <section className="control-panel" aria-label="شريط التحكم" ref={innerRef}>
     <div className="cp-top">
       {breadcrumbs}
-      {cfg?.search || facets
-        ? <div className="cp-search-field">
-          {cfg?.search && <label className="cp-search"><span className="cp-search-label">{cfg.search.label}</span><input type="search" value={cfg.search.value} placeholder={cfg.search.placeholder} inputMode={cfg.search.numeric ? 'numeric' : undefined} onChange={e => cfg.search!.onChange(e.target.value)} /></label>}
-          {facets}
-        </div>
-        : <span className="cp-search-empty" aria-hidden="true" />}
+      {cfg?.search || cfg?.facets?.length ? <PanelSearchField search={cfg?.search} facets={cfg?.facets}/> : <span className="cp-search-empty" aria-hidden="true" />}
     </div>
     <div className="cp-bottom">
       {cfg?.actions && <div className="cp-actions">{cfg.actions}</div>}
@@ -149,7 +121,7 @@ export function ControlPanel({ page, args, familyId, cfg, onNavigate, innerRef, 
         {switcher}
         {cfg?.pager && <div className="cp-pager">
           <button type="button" aria-label="الصفحة السابقة" disabled={!cfg.pager.canPrev} {...reasonAttrs(cfg.pager.prevReason ?? null, 'cp-prev-reason')} onClick={cfg.pager.onPrev}>‹</button>
-          <span className="cp-range" dir="ltr">{range(cfg.pager)}</span>{cfg.pager.note && <span className="cp-range-note">{cfg.pager.note}</span>}
+          <span className="cp-range" dir="rtl"><PanelPageRange pager={cfg.pager}/></span>{cfg.pager.note && <span className="cp-range-note">{cfg.pager.note}</span>}
           <button type="button" aria-label="الصفحة التالية" disabled={!cfg.pager.canNext} {...reasonAttrs(cfg.pager.nextReason ?? null, 'cp-next-reason')} onClick={cfg.pager.onNext}>›</button>
           {/* سبب تعطيل السهم في نفس سطر الندّافة، مش سطر لوحده تحتها (ملاحظة أحمد 4 ديسمبر) */}
           {(cfg.pager.prevReason || cfg.pager.nextReason) && <span className="cp-reasons">

@@ -15,7 +15,7 @@ const globals = new Set(['components.tsx','ViewContainer.tsx','ViewContainer.css
 function layer(p: string): number {
   if (/^src\/(shared|contracts)\//.test(p)) return 0;
   if (p === 'src/web/tokens.css' || foundation.has(p.replace(/^src\/web\//,''))) return 0;
-  if (/^src\/web\/(shell|list|odoo-control-panel|form\/notebook)\//.test(p) || globals.has(p.replace(/^src\/web\//,''))) return 1;
+  if (/^src\/web\/(shell|list|odoo-control-panel|control-panel|form\/notebook)\//.test(p) || globals.has(p.replace(/^src\/web\//,''))) return 1;
   if (p.startsWith('src/web/form/')) return 2;
   // App/Home/PublicPages and feature/server modules are not shared UI; do not make
   // existing feature-to-feature dependencies a migration prerequisite.
@@ -165,4 +165,21 @@ it('guard rejects deliberate violations and handles current relative, barrel and
   const a = 'src/web/form/FormSheet.tsx', b = 'src/web/form/index.ts';
   expect(cycles([{from:a,to:b,typeOnly:false},{from:b,to:a,typeOnly:false}])).toHaveLength(1);
   expect(cycles([{from:a,to:b,typeOnly:true},{from:b,to:a,typeOnly:false}])).toEqual([]);
+});
+
+it('control-panel contracts and parts never depend on shell, even through type-only imports or aliases', async () => {
+  const dir = 'src/web/control-panel/', sources = files(join(root,dir));
+  expect(sources).toContain(dir + 'types.ts');
+  const config = await resolveConfig({ root, configFile: join(root,'vite.config.ts') },'serve','test');
+  const ts = readTsPaths(join(root,'tsconfig.web.json'));
+  const errors: string[] = [];
+  for (const from of sources) {
+    expect(layer(from)).toBe(1);
+    const parsed = dependencies(from,readFileSync(join(root,from),'utf8')); errors.push(...parsed.problems);
+    for (const dep of parsed.imports) {
+      const to = resolveDependency(from,dep.specifier,config.resolve.alias,ts);
+      if (to?.startsWith('src/web/shell/')) errors.push(from + ' -> ' + to);
+    }
+  }
+  expect(errors).toEqual([]);
 });

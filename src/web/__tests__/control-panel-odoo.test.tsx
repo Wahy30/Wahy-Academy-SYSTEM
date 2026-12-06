@@ -3,7 +3,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { URL as NodeURL } from 'node:url';
-import { ControlPanel } from '../shell/ControlPanel';
+import { ControlPanel, PanelHost } from '../shell/ControlPanel';
+import OdooControlPanel from '../ControlPanel';
 
 const stylesCss = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../list/list.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../control-panel.css', import.meta.url), 'utf8');
 
@@ -78,7 +79,8 @@ describe('control panel — Odoo 19 shape', () => {
     await act(async () => root.render(<ControlPanel page="billing" args={{}} onNavigate={() => {}} cfg={{
       search: { label: 'بحث برقم الفاتورة', value: '', onChange: () => {}, placeholder: 'ابحث برقم الفاتورة...' },
     }} />));
-    const search = host.querySelector('.cp-search-field .cp-search')!;
+    const search = host.querySelector('.cp-search-field .cp-search > label')!;
+    expect(search.querySelector('[data-search-input]')).not.toBeNull();
     const label = search.querySelector('.cp-search-label')!;
     expect(label.textContent).toBe('بحث برقم الفاتورة');
     // العنوان عنصر مخفي بصريًا (مش نص حر جوه اللابل)، فاللي بيتقرا هو الـplaceholder بس
@@ -86,5 +88,71 @@ describe('control panel — Odoo 19 shape', () => {
     expect((search.querySelector('input[type=search]') as HTMLInputElement).placeholder).toBe('ابحث برقم الفاتورة...');
     // نفس القاعدة اللي بتخفي العنوان في باقي الشاشات
     expect(stylesCss).toMatch(/\.cp-search-label \{[^}]*position: absolute[^}]*clip-path: inset\(50%\)/);
+  });
+});
+
+describe('shared control panel contract', () => {
+  let host: HTMLDivElement, root: Root;
+  beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
+  afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
+  it('Odoo adapter renders filters and grouping without an empty search box', async () => {
+    const filter = vi.fn(), grouping = vi.fn();
+    await act(async () => root.render(<OdooControlPanel breadcrumbs={<span>السجلات</span>} cfg={{ filters:<button type="button" onClick={filter}>نشط</button>, grouping:{value:'',options:[{value:'',label:'بدون'},{value:'status',label:'الحالة'}],onChange:grouping} }}/>));
+    await vi.waitFor(() => expect(host.querySelector('.control-panel-filter-menu')).not.toBeNull());
+    expect(host.querySelector('.cp-search-field')).toBeNull();
+    const menu = host.querySelector<HTMLDetailsElement>('.control-panel-filter-menu')!; menu.open = true;
+    await act(async () => menu.querySelector<HTMLButtonElement>('button')!.click());
+    expect(filter).toHaveBeenCalledTimes(1); expect(menu.open).toBe(false);
+    const select = menu.querySelector('select')!;
+    await act(async () => { select.value='status'; select.dispatchEvent(new Event('change',{bubbles:true})); });
+    expect(grouping).toHaveBeenCalledWith('status');
+  });
+  it('updates allowed view choices even when the active view stays the same', async () => {
+    const onChange = vi.fn();
+    const render = (available: ('list'|'kanban'|'form')[]) => act(async () => root.render(<OdooControlPanel breadcrumbs={<span>السجلات</span>} cfg={{ view:{mode:'list',available,onChange} }}/>));
+    await render(['list','kanban']);
+    await vi.waitFor(() => expect(host.querySelectorAll('.o_switch_view')).toHaveLength(2));
+    await render(['list','form']);
+    await vi.waitFor(() => expect([...host.querySelectorAll('.o_switch_view')].map(el=>el.getAttribute('aria-label'))).toEqual(['قائمة','نموذج']));
+    await act(async () => host.querySelector<HTMLButtonElement>('.o_switch_view[aria-label="نموذج"]')!.click());
+    expect(onChange).toHaveBeenCalledWith('form');
+  });
+  it('both layouts show the same explicit zero-results message', async () => {
+    const pager={from:1,to:0,total:0,canPrev:false,canNext:false,onPrev:vi.fn(),onNext:vi.fn()};
+    await act(async () => root.render(<ControlPanel page="billing" args={{}} onNavigate={()=>{}} cfg={{pager}}/>));
+    expect(host.querySelector('.cp-range')?.textContent).toBe('مفيش نتائج');
+    await act(async () => root.render(<OdooControlPanel breadcrumbs={<span>السجلات</span>} cfg={{pager}}/>));
+    await vi.waitFor(() => expect(host.querySelector('.wahy-odoo-range')?.textContent).toBe('مفيش نتائج'));
+  });
+});
+
+describe('control panel review regressions', () => {
+  let host: HTMLDivElement, root: Root;
+  beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host=document.createElement('div'); document.body.append(host); root=createRoot(host); });
+  afterEach(async () => { await act(async()=>root.unmount()); host.remove(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+  it('keeps the correct measured offset through launcher navigation and ignores a retired observer', async () => {
+    let height=72; vi.spyOn(HTMLElement.prototype,'offsetHeight','get').mockImplementation(()=>height);
+    const callbacks: ResizeObserverCallback[]=[]; const disconnect=vi.fn();
+    vi.stubGlobal('ResizeObserver',class { constructor(callback:ResizeObserverCallback){callbacks.push(callback);} observe(){} disconnect(){disconnect();} });
+    const style=document.documentElement.style, render=(page:'billing'|'launcher')=>act(async()=>root.render(<PanelHost page={page} args={{}} onNavigate={()=>{}}><div>محتوى</div></PanelHost>));
+    await render('billing'); expect(style.getPropertyValue('--cp-h')).toBe('72px'); expect(callbacks.length).toBeGreaterThan(0);
+    const retired=callbacks.at(-1)!; height=91;
+    await act(async()=>window.dispatchEvent(new Event('resize'))); expect(style.getPropertyValue('--cp-h')).toBe('91px');
+    await render('launcher'); expect(host.querySelector('.control-panel')).toBeNull(); expect(style.getPropertyValue('--cp-h')).toBe('0px'); expect(disconnect).toHaveBeenCalled();
+    retired([],{} as ResizeObserver); expect(style.getPropertyValue('--cp-h')).toBe('0px');
+    height=65; await render('billing'); expect(style.getPropertyValue('--cp-h')).toBe('65px');
+    await act(async()=>root.render(null)); expect(style.getPropertyValue('--cp-h')).toBe('');
+  });
+  it('uses one shared search input and preserves the numeric range contract in the React adapter', async () => {
+    const onChange=vi.fn(), pager={from:26,to:50,total:183,canPrev:true,canNext:true,onPrev:vi.fn(),onNext:vi.fn()};
+    const render=(numeric:boolean)=>act(async()=>root.render(<ControlPanel page="families" args={{}} onNavigate={()=>{}} cfg={{search:{label:'بحث',value:'',onChange,numeric},pager}}/>));
+    await render(false); const input=host.querySelector<HTMLInputElement>('[data-search-input]')!;
+    expect(input.type).toBe('search'); expect(input.closest('label')?.textContent).toBe('بحث');
+    const range=host.querySelector('.cp-range')!;
+    expect(range.getAttribute('dir')).toBe('rtl'); expect(range.textContent).toBe('\u206626-50\u2069 من \u2066183\u2069');
+    await render(true); const phone=host.querySelector<HTMLInputElement>('[data-search-input]')!;
+    expect(phone.type).toBe('tel'); expect(phone.dir).toBe('ltr');
+    await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(phone,'+١٢٣ abc'); phone.dispatchEvent(new Event('input',{bubbles:true}));});
+    expect(onChange).toHaveBeenLastCalledWith('+123');
   });
 });

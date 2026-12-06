@@ -5,6 +5,7 @@ import type { Me } from '../../../web/api';
 import { EmptyState, ErrorState, LoadingState, StatusBadge, ltrIsolate } from '../../../web/components';
 import { formatDate, formatInstant } from '../../../web/format';
 import { csvFilename, downloadCsv, toCsv, type CsvColumn } from '../../../web/list/csv';
+import { ListView } from '../../../web/list/ListView';
 import { useResource } from '../../../web/useResource';
 import { familyStatement, readBilling, validId, type StatementInvoice } from './client';
 import { moneyText } from './money';
@@ -94,56 +95,51 @@ export function FamilyStatement({ me, familyId, onOpenInvoice, onOpenFull, onLoa
           {d.invoices.length > 0 && <button type="button" className="billing-secondary" onClick={() => downloadCsv(csvFilename('family-statement'), toCsv(invoiceCsvColumns, d.invoices))}>تصدير الفواتير CSV</button>}
         </div>
         {d.invoices.length === 0 ? <p className="hint">مفيش فواتير للأسرة.</p> : <>
-          <Table label="فواتير الأسرة" mobileCards><thead><tr><th>رقم الفاتورة</th><th>تاريخ الترحيل</th><th>الفترة</th><th>الاستحقاق</th><th>الإجمالي</th><th>المسدد</th><th>المتبقي</th><th>الحالة</th></tr></thead>
-          <tbody>{d.invoices.map((i) => <tr key={i.id}>
-            <td data-label="رقم الفاتورة">{i.reference && onOpenInvoice ? <button type="button" className="link" onClick={() => onOpenInvoice(i.id)}>{ref(i.reference)}</button> : ref(i.reference)}</td>
-            <td data-label="تاريخ الترحيل">{i.posted_on ? formatDate(i.posted_on) : <UnavailableInline />}</td>
-            <td data-label="الفترة">{ltrIsolate(formatDate(i.period_start))} إلى {ltrIsolate(formatDate(i.period_end))}{isFuture(i) && <> <StatusBadge>مستقبلي</StatusBadge></>}</td>
-            <td data-label="الاستحقاق">{formatDate(i.due_date)}</td>
-            <td data-label="الإجمالي"><Money amount={i.total} currency={i.currency} /></td>
-            <td data-label="المسدد"><Money amount={i.allocated} currency={i.currency} /></td>
-            <td data-label="المتبقي"><Money amount={i.remaining} currency={i.currency} /></td>
-            <td data-label="الحالة"><Badge status={i.status} /></td>
-          </tr>)}</tbody></Table>
+          <ListView label="فواتير الأسرة" rows={d.invoices} rowKey={i => i.id} tableLayout="responsive" tableAdapter={Table} columns={[
+            { key: 'reference', label: 'رقم الفاتورة', render: (i) => <>{i.reference && onOpenInvoice ? <button type="button" className="link" onClick={() => onOpenInvoice(i.id)}>{ref(i.reference)}</button> : ref(i.reference)}</> },
+            { key: 'posted_on', label: 'تاريخ الترحيل', render: (i) => <>{i.posted_on ? formatDate(i.posted_on) : <UnavailableInline />}</> },
+            { key: 'period', label: 'الفترة', render: (i) => <>{ltrIsolate(formatDate(i.period_start))} إلى {ltrIsolate(formatDate(i.period_end))}{isFuture(i) && <> <StatusBadge>مستقبلي</StatusBadge></>}</> },
+            { key: 'due_date', label: 'الاستحقاق', render: (i) => <>{formatDate(i.due_date)}</> },
+            { key: 'total', label: 'الإجمالي', render: (i) => <><Money amount={i.total} currency={i.currency} /></> },
+            { key: 'allocated', label: 'المسدد', render: (i) => <><Money amount={i.allocated} currency={i.currency} /></> },
+            { key: 'remaining', label: 'المتبقي', render: (i) => <><Money amount={i.remaining} currency={i.currency} /></> },
+            { key: 'status', label: 'الحالة', render: (i) => <><Badge status={i.status} /></> },
+          ]} />
           {futureTotals(d.invoices).map((f) => <p className="hint" key={f.currency}>منها {futureCount(f.count)} لفترات مستقبلية بإجمالي <Money amount={f.total} currency={f.currency} />. الفترات دي التزام عن سنة جاية، عشان كده بتظهر في الختامي من غير ما تغيّر حساب الفترة الحالية.</p>)}
         </>}
         <h4>الدفعات</h4>
-        {d.payments.length === 0 ? <p className="hint">مفيش دفعات مسجلة.</p> : <Table label="دفعات الأسرة" mobileCards><thead><tr><th>رقم الدفعة</th><th>تاريخ الدفع (القاهرة)</th><th>المبلغ</th><th>الحالة</th></tr></thead>
-          <tbody>{d.payments.map((p) => <tr key={p.id}>
-            <td data-label="رقم الدفعة">{ref(p.reference)}</td>
-            <td data-label="تاريخ الدفع (القاهرة)">{formatInstant(p.paid_at)}</td>
-            <td data-label="المبلغ"><Money amount={p.amount} currency={p.currency} /></td>
-            <td data-label="الحالة">{p.reversed ? <StatusBadge>معكوسة</StatusBadge> : 'دفعة قايمة'}</td>
-          </tr>)}</tbody></Table>}
+        {d.payments.length === 0 ? <p className="hint">مفيش دفعات مسجلة.</p> : <ListView label="دفعات الأسرة" rows={d.payments} rowKey={p => p.id} tableLayout="responsive" tableAdapter={Table} columns={[
+            { key: 'reference', label: 'رقم الدفعة', render: (p) => <>{ref(p.reference)}</> },
+            { key: 'paid_at', label: 'تاريخ الدفع (القاهرة)', render: (p) => <>{formatInstant(p.paid_at)}</> },
+            { key: 'amount', label: 'المبلغ', render: (p) => <><Money amount={p.amount} currency={p.currency} /></> },
+            { key: 'status', label: 'الحالة', render: (p) => <>{p.reversed ? <StatusBadge>معكوسة</StatusBadge> : 'دفعة قايمة'}</> },
+          ]} />}
         <h4>عكس الدفعات</h4>
-        {d.reversals.length === 0 ? <p className="hint">مفيش عكس دفعات مسجل.</p> : <Table label="عكس دفعات الأسرة" mobileCards><thead><tr><th>الدفعة</th><th>التاريخ (القاهرة)</th><th>المبلغ</th><th>نوع العكس</th><th>السبب</th></tr></thead>
-          <tbody>{d.reversals.map((v) => <tr key={v.id}>
-            <td data-label="الدفعة">{ref(v.payment_reference)}</td>
-            <td data-label="التاريخ (القاهرة)">{formatInstant(v.created_at)}</td>
-            <td data-label="المبلغ"><Money amount={v.amount} currency={v.currency} /></td>
-            <td data-label="نوع العكس">{reversalMode[v.mode] ?? 'نوع مش متاح'}</td>
-            <td data-label="السبب">{v.reversal_reason ? v.reversal_reason : <UnavailableInline />}</td>
-          </tr>)}</tbody></Table>}
+        {d.reversals.length === 0 ? <p className="hint">مفيش عكس دفعات مسجل.</p> : <ListView label="عكس دفعات الأسرة" rows={d.reversals} rowKey={v => v.id} tableLayout="responsive" tableAdapter={Table} columns={[
+            { key: 'payment_reference', label: 'الدفعة', render: (v) => <>{ref(v.payment_reference)}</> },
+            { key: 'created_at', label: 'التاريخ (القاهرة)', render: (v) => <>{formatInstant(v.created_at)}</> },
+            { key: 'amount', label: 'المبلغ', render: (v) => <><Money amount={v.amount} currency={v.currency} /></> },
+            { key: 'mode', label: 'نوع العكس', render: (v) => <>{reversalMode[v.mode] ?? 'نوع مش متاح'}</> },
+            { key: 'reason', label: 'السبب', render: (v) => <>{v.reversal_reason ? v.reversal_reason : <UnavailableInline />}</> },
+          ]} />}
         <h4>الإشعارات الدائنة</h4>
-        {d.credit_notes.length === 0 ? <p className="hint">مفيش إشعارات دائنة على الأسرة.</p> : <Table label="إشعارات الأسرة الدائنة" mobileCards><thead><tr><th>رقم الإشعار</th><th>الفاتورة</th><th>التاريخ (القاهرة)</th><th>المبلغ</th><th>تخفيض الدين</th><th>رصيد دائن</th><th>الحالة</th></tr></thead>
-          <tbody>{d.credit_notes.map((n) => <tr key={n.id}>
-            <td data-label="رقم الإشعار">{ref(n.reference)}</td>
-            <td data-label="الفاتورة">{ref(n.invoice_reference)}</td>
-            <td data-label="التاريخ (القاهرة)">{formatInstant(n.created_at)}</td>
-            <td data-label="المبلغ"><Money amount={n.amount} currency={n.currency} /></td>
-            {/* المسودة لسه مالهاش رقم ولا تخفيض دين ولا رصيد — الرقم بيتولد وقت التأكيد. */}
-            <td data-label="تخفيض الدين">{n.status === 'confirmed' ? <Money amount={n.debt_reduction} currency={n.currency} /> : <UnavailableInline />}</td>
-            <td data-label="رصيد دائن">{n.status === 'confirmed' ? <Money amount={n.credit_amount} currency={n.currency} /> : <UnavailableInline />}</td>
-            <td data-label="الحالة"><StatusBadge>{n.status === 'confirmed' ? 'مؤكدة' : n.status === 'void' ? 'ملغية' : 'مسودة'}</StatusBadge></td>
-          </tr>)}</tbody></Table>}
+        {d.credit_notes.length === 0 ? <p className="hint">مفيش إشعارات دائنة على الأسرة.</p> : <ListView label="إشعارات الأسرة الدائنة" rows={d.credit_notes} rowKey={n => n.id} tableLayout="responsive" tableAdapter={Table} columns={[
+            { key: 'reference', label: 'رقم الإشعار', render: (n) => <>{ref(n.reference)}</> },
+            { key: 'invoice_reference', label: 'الفاتورة', render: (n) => <>{ref(n.invoice_reference)}</> },
+            { key: 'created_at', label: 'التاريخ (القاهرة)', render: (n) => <>{formatInstant(n.created_at)}</> },
+            { key: 'amount', label: 'المبلغ', render: (n) => <><Money amount={n.amount} currency={n.currency} /></> },
+            // المسودة لسه مالهاش رقم ولا تخفيض دين ولا رصيد — الرقم بيتولد وقت التأكيد.
+            { key: 'debt_reduction', label: 'تخفيض الدين', render: (n) => <>{n.status === 'confirmed' ? <Money amount={n.debt_reduction} currency={n.currency} /> : <UnavailableInline />}</> },
+            { key: 'credit_amount', label: 'رصيد دائن', render: (n) => <>{n.status === 'confirmed' ? <Money amount={n.credit_amount} currency={n.currency} /> : <UnavailableInline />}</> },
+            { key: 'status', label: 'الحالة', render: (n) => <><StatusBadge>{n.status === 'confirmed' ? 'مؤكدة' : n.status === 'void' ? 'ملغية' : 'مسودة'}</StatusBadge></> },
+          ]} />}
         <h4>المرتجعات</h4>
-        {d.refunds.length === 0 ? <p className="hint">مفيش مرتجعات مسجلة.</p> : <Table label="مرتجعات الأسرة" mobileCards><thead><tr><th>الدفعة</th><th>التاريخ (القاهرة)</th><th>المبلغ</th><th>السبب</th></tr></thead>
-          <tbody>{d.refunds.map((r) => <tr key={r.id}>
-            <td data-label="الدفعة">{ref(r.payment_reference)}</td>
-            <td data-label="التاريخ (القاهرة)">{formatInstant(r.created_at)}</td>
-            <td data-label="المبلغ"><Money amount={r.amount} currency={r.currency} /></td>
-            <td data-label="السبب">{refundReason[r.reason_code] ?? 'سبب مش متاح'}</td>
-          </tr>)}</tbody></Table>}
+        {d.refunds.length === 0 ? <p className="hint">مفيش مرتجعات مسجلة.</p> : <ListView label="مرتجعات الأسرة" rows={d.refunds} rowKey={r => r.id} tableLayout="responsive" tableAdapter={Table} columns={[
+            { key: 'payment_reference', label: 'الدفعة', render: (r) => <>{ref(r.payment_reference)}</> },
+            { key: 'created_at', label: 'التاريخ (القاهرة)', render: (r) => <>{formatInstant(r.created_at)}</> },
+            { key: 'amount', label: 'المبلغ', render: (r) => <><Money amount={r.amount} currency={r.currency} /></> },
+            { key: 'reason', label: 'السبب', render: (r) => <>{refundReason[r.reason_code] ?? 'سبب مش متاح'}</> },
+          ]} />}
         {d.truncated && <Unavailable>الكشف بيعرض أول 200 حركة من كل نوع. فيه حركات أقدم مش ظاهرة هنا؛ استخدم سجل فواتير الأسر للباقي.</Unavailable>}
       </>;
     })()}

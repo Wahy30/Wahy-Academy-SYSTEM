@@ -1,0 +1,5 @@
+/* Feature-scoped only; list and form geometry remains in the shared components. */
+.expense-documents { min-inline-size:0; margin-block:.5rem 1rem; }
+.expense-documents .billing-money { white-space:nowrap; }
+.expense-screen .wahy-form-sheet .expense-record { min-inline-size:0; }
+.expense-screen .expense-cancel .disabled-reason { grid-column:1 / -1; }

@@ -64,3 +64,19 @@ it('a chip in the shared panel removes only its own filter', async () => {
   expect(host.querySelector('[data-state]')!.getAttribute('data-state')).toBe('open|family');
   expect(host.querySelectorAll('.cp-facet')).toHaveLength(1);
 });
+
+it('lessons: the required date range is never a removable chip; status chip re-applies a still-valid query', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const { LessonFilters } = await import('../../modules/subscriptions/ui/LessonList');
+  const { defaultLessons, validLessonQuery } = await import('../../modules/subscriptions/ui/validation');
+  const applied: unknown[] = [];
+  const query = { ...defaultLessons(new Date('2026-12-06T10:00:00Z')), status: 'scheduled' };
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  const labels = { lesson_statuses: [] } as never;
+  await act(async () => root.render(<PanelHost page="lessons" args={{}} onNavigate={() => {}}><LessonFilters query={query} labels={labels} own={false} onApply={q => applied.push(q)}/></PanelHost>));
+  const chips = [...host.querySelectorAll('.cp-facet-label')].map(f => f.textContent);
+  expect(chips).toEqual(['الحالة']);
+  await act(async () => host.querySelector<HTMLButtonElement>('.cp-facet-x')!.click());
+  expect(applied).toHaveLength(1);
+  expect(validLessonQuery(applied[0] as never)).toBe(true);
+});

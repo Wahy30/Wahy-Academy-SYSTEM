@@ -18,11 +18,10 @@ export function LessonFilters({query,labels,own,onApply}:{query:LessonQuery;labe
   function submit(e:FormEvent){e.preventDefault();if(!validLessonQuery(draft)){setInvalid(true);return;}setInvalid(false);onApply(draft);}
   const statusOptions:FilterOption[]=LESSON_STATUS_KEYS.map(k=>({value:k,label:labelFor(labels.lesson_statuses,k)}));
   // Active applied filters as removable chips; removing one re-applies the rest (server query unchanged).
-  const clear=(k:'status'|'from'|'to'|'teacher_id'|'subscription_id')=>()=>{const q={...query,[k]:''};setDraft(q);onApply(q);};
+  // الفترة (من/إلى) إجبارية في الاستعلام (validLessonQuery)، فمش شريحة قابلة للشيل — بتتغير من الفلاتر بس.
+  const clear=(k:'status'|'teacher_id'|'subscription_id')=>()=>{const q={...query,[k]:''};setDraft(q);onApply(q);};
   const facets=filterFacets([
     {id:'status',label:'الحالة',value:query.status,display:optionLabel(statusOptions,query.status),onRemove:clear('status')},
-    {id:'from',label:'من (القاهرة)',value:query.from,onRemove:clear('from')},
-    {id:'to',label:'إلى (غير شامل)',value:query.to,onRemove:clear('to')},
     ...(own?[]:[{id:'teacher_id',label:'معرف المدرس',value:query.teacher_id,onRemove:clear('teacher_id')}]),
     {id:'subscription_id',label:'معرف الاشتراك',value:query.subscription_id,onRemove:clear('subscription_id')},
   ]);

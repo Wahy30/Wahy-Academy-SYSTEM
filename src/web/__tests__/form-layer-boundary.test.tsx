@@ -105,7 +105,7 @@ function resolveDependency(from: string, specifier: string, aliases: readonly Al
     const wildcard = pattern.includes('*'), matches = wildcard ? spec.startsWith(prefix!) && spec.endsWith(suffix ?? '') && spec.length >= prefix!.length + (suffix?.length ?? 0) : spec === pattern;
     if (!matches) continue;
     const part = wildcard ? spec.slice(prefix!.length,spec.length-(suffix?.length ?? 0)) : '';
-    for (const target of targets) { const p = file(resolve(ts.base,target.replace('*',part))); if (p) return p; }
+    for (const target of targets) { const p = file(resolve(ts.base,target.replaceAll('*',part))); if (p) return p; }
     throw new Error(from + ': unresolved TS alias ' + specifier);
   }
   const baseTarget = file(resolve(ts.base,spec));

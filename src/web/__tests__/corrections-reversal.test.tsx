@@ -160,7 +160,7 @@ describe('overdue table invoice id (QA على 02l)', () => {
     }));
     await act(async () => root.render(<Corrections me={me} />));
     const rows = Array.from(host.querySelectorAll('.overdue-table tbody tr'));
-    const cell = (r: Element, l: string) => r.querySelector('td[data-label="' + l + '"]')!.textContent!.replace(/[^0-90-9]/g, '');
+    const cell = (r: Element, l: string) => r.querySelector('td[data-label="' + l + '"]')!.textContent!.replace(/[^0-9]/g, '');
     expect(rows).toHaveLength(2);
     expect(cell(rows[0], 'المسدد')).not.toBe(cell(rows[1], 'المسدد'));
     expect(cell(rows[0], 'المسدد')).not.toMatch(/^[00]+$/);

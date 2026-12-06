@@ -3,7 +3,7 @@ import { ROLE_LABELS, type Me } from '../api';
 import type { Page } from '../access';
 import type { PageArgs } from '../hash-route';
 import { Icon } from '../icons';
-import { SECTIONS, itemMatches, itemPages, sectionForRoute, sectionSettings, visibleItems, type MenuItem } from './sections';
+import { SECTIONS, itemMatches, itemPages, menuKey, sectionForRoute, sectionSettings, visibleItems, type MenuItem } from './sections';
 import { pageLabel } from '../Navigation';
 
 // الشريط العلوي المشترك (مواصفة أحمد 5 ديسمبر 2026، تصميم أودو بمنطق React — مفيش كود أودو):
@@ -11,7 +11,8 @@ import { pageLabel } from '../Navigation';
 // مستوى واحد، منيو من غير صب رابط مباشر) + اللي مابيلحقش بيلمّه تحت «المزيد» + ترس إعدادات القسم + قائمة المستخدم.
 // موبايل 390: صف واحد — [الأقسام] + اسم القسم + [قائمة القسم]؛ الزر بيفتح لوحة واحدة فيها
 // مجموعات القسم قابلة للتوسيع. ممنوع سكرول أفقي جوّه الشريط.
-const secKey = (item: MenuItem) => (item.page ?? item.label) + ':' + (item.args?.tab ?? '');
+// مفتاح البند من sections.ts — مصدر واحد؛ كان هنا (page + tab) وبس فالبندين اللي على نفس الصفحة كانوا بيتصادموا.
+const secKey = menuKey;
 // موضع المنسدلة بالبكسل: .shell-menu عليه overflow-x:auto فبيقُص أي منسدلة absolute جوّاه، فبنتحسبها fixed
 const menuPos = (el: HTMLElement) => {
   const r = el.getBoundingClientRect();

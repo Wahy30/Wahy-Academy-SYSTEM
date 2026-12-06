@@ -4,9 +4,9 @@ import { canOpenPage, type Page } from '../access';
 import type { Me } from '../api';
 import type { PageArgs } from '../hash-route';
 import { pageLabel } from '../Navigation';
-import { DisabledReason, reasonAttrs } from '../disabled-reason';
+import { DisabledReason } from '../disabled-reason';
 import { sectionForRoute } from './sections';
-import { PanelPageRange, PanelSearchField, panelViewChoices } from '../control-panel/PanelParts';
+import { PanelPageRange, PanelSearchField, panelViewChoices, PanelGroupingSelect, panelExportProps, panelPagerButtonProps } from '../control-panel/PanelParts';
 import type { Crumb, PanelConfig, ViewMode } from '../control-panel/types';
 import { Icon } from '../icons';
 import { controlPanelLabels as text } from '../labels';
@@ -113,16 +113,16 @@ export function ControlPanel({ page, args, familyId, cfg, onNavigate, innerRef, 
       {cfg?.actions && <div className="cp-actions">{cfg.actions}</div>}
       <div className="cp-controls">
         {cfg?.filters && <details className="cp-pop"><summary>فلاتر</summary><div className="cp-pop-body">{cfg.filters}</div></details>}
-        {cfg?.grouping && <label className="cp-grouping"><span>تجميع حسب</span><select value={cfg.grouping.value} onChange={e => cfg.grouping!.onChange(e.target.value)}>{cfg.grouping.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>}
-        {cfg?.export && <button type="button" className="cp-btn" disabled={!!cfg.export.reason} {...reasonAttrs(cfg.export.reason ?? null, 'cp-export-reason')} onClick={() => { if (!cfg.export!.reason) cfg.export!.onExport(); }}>{cfg.export.label ?? 'تصدير الصفحة الظاهرة CSV'}</button>}
+        {cfg?.grouping && <label className="cp-grouping"><span>تجميع حسب</span><PanelGroupingSelect grouping={cfg.grouping}/></label>}
+        {cfg?.export && <button type="button" className="cp-btn" {...panelExportProps(cfg.export, 'cp-export-reason')}>{cfg.export.label ?? text.exportVisible}</button>}
         {cfg?.export?.reason && <DisabledReason id="cp-export-reason">{cfg.export.reason}</DisabledReason>}
       </div>
       <div className="cp-trailing">
         {switcher}
         {cfg?.pager && <div className="cp-pager">
-          <button type="button" aria-label="الصفحة السابقة" disabled={!cfg.pager.canPrev} {...reasonAttrs(cfg.pager.prevReason ?? null, 'cp-prev-reason')} onClick={cfg.pager.onPrev}>‹</button>
+          <button type="button" {...panelPagerButtonProps(cfg.pager, 'prev', 'cp-prev-reason')}>‹</button>
           <span className="cp-range" dir="rtl"><PanelPageRange pager={cfg.pager}/></span>{cfg.pager.note && <span className="cp-range-note">{cfg.pager.note}</span>}
-          <button type="button" aria-label="الصفحة التالية" disabled={!cfg.pager.canNext} {...reasonAttrs(cfg.pager.nextReason ?? null, 'cp-next-reason')} onClick={cfg.pager.onNext}>›</button>
+          <button type="button" {...panelPagerButtonProps(cfg.pager, 'next', 'cp-next-reason')}>›</button>
           {/* سبب تعطيل السهم في نفس سطر الندّافة، مش سطر لوحده تحتها (ملاحظة أحمد 4 ديسمبر) */}
           {(cfg.pager.prevReason || cfg.pager.nextReason) && <span className="cp-reasons">
             {cfg.pager.prevReason && <DisabledReason id="cp-prev-reason">{cfg.pager.prevReason}</DisabledReason>}

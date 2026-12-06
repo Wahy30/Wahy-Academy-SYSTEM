@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
-import { DisabledReason, reasonAttrs } from './disabled-reason';
+import { DisabledReason } from './disabled-reason';
 import { Icon } from './icons';
 import { controlPanelLabels as text } from './labels';
 import { mountControlPanel, type OdooSlots } from './odoo-control-panel/mount';
-import { PanelPageRange, PanelSearchField, panelViewChoices } from './control-panel/PanelParts';
+import { PanelPageRange, PanelSearchField, panelViewChoices, PanelGroupingSelect, panelExportProps, panelPagerButtonProps } from './control-panel/PanelParts';
 import type { PanelConfig } from './control-panel/types';
 
 export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
@@ -68,8 +68,7 @@ export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
   // وباقي الأزرار بترتيبها. وأثر التمرير بقى عنصر حقيقي في الـDOM (مش mask) بيظهر بس لما يبقى فيه محتوى مخفي.
   const actions = <>{breadcrumbs}<div className="wahy-odoo-actions-wrap">
     <div className="wahy-odoo-actions" ref={attachActions}>
-      {cfg.export && <button type="button" className="secondary" disabled={!!cfg.export.reason}
-        {...reasonAttrs(cfg.export.reason ?? null, exportId)} onClick={cfg.export.onExport}>
+      {cfg.export && <button type="button" className="secondary" {...panelExportProps(cfg.export, exportId)}>
         {cfg.export.label ?? text.exportVisible}
       </button>}
       {cfg.export?.reason && <DisabledReason id={exportId}>{cfg.export.reason}</DisabledReason>}
@@ -87,10 +86,7 @@ export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
         if (event.target instanceof Element && event.target.closest('button')) filterMenu.current?.removeAttribute('open');
       }}>
         {cfg.filters && <div className="wahy-odoo-filter-buttons">{cfg.filters}</div>}
-        {cfg.grouping && <label>{text.grouping}<select value={cfg.grouping.value}
-          onChange={event => cfg.grouping?.onChange(event.target.value)}>
-          {cfg.grouping.options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select></label>}
+        {cfg.grouping && <label>{text.grouping}<PanelGroupingSelect grouping={cfg.grouping}/></label>}
       </div>
     </details>}
   </>;
@@ -117,12 +113,10 @@ function ControlPanelPager({ pager }: { pager: NonNullable<PanelConfig['pager']>
   const previousId = useId();
   const nextId = useId();
   return <nav className="control-panel-pager" aria-label={text.pagination}>
-    <button type="button" className="secondary control-panel-previous" aria-label={text.previous} disabled={!pager.canPrev}
-      {...reasonAttrs(pager.prevReason ?? null, previousId)} onClick={pager.onPrev}><span aria-hidden="true" /></button>
+    <button type="button" className="secondary control-panel-previous" {...panelPagerButtonProps(pager, 'prev', previousId)}><span aria-hidden="true" /></button>
     {/* QA 5 ديسمبر: النطاق كان بيتقلب في العربي لأن الرقمين و«من» في نص واحد باتجاه واحد. بنفصلهم بعناصر صريحة الترتيب. */}
     <span className="wahy-odoo-range" dir="rtl"><PanelPageRange pager={pager}/></span>
-    <button type="button" className="secondary control-panel-next" aria-label={text.next} disabled={!pager.canNext}
-      {...reasonAttrs(pager.nextReason ?? null, nextId)} onClick={pager.onNext}><span aria-hidden="true" /></button>
+    <button type="button" className="secondary control-panel-next" {...panelPagerButtonProps(pager, 'next', nextId)}><span aria-hidden="true" /></button>
     {pager.note && <span className="wahy-odoo-pager-note">{pager.note}</span>}
     {pager.prevReason && <DisabledReason id={previousId}>{pager.prevReason}</DisabledReason>}
     {pager.nextReason && <DisabledReason id={nextId}>{pager.nextReason}</DisabledReason>}

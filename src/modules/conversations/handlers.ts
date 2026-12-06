@@ -3,7 +3,6 @@ import type { EventHandler, HandlerCtx, JobBatchResult, JobRecord } from '../../
 import { CANONICAL_FAMILY_SQL, FAMILY_AND_MERGED_SQL, familySendContact, isAnonymized, mergePath } from '../families/queries';
 import { getLabels } from '../core/labels';
 import { progressReportMessage } from '../subscriptions/queries';
-import { recordSendResult } from '../subscriptions/progress';
 import { RespondioError } from '../../integrations/respondio';
 import { readStored, storedClient } from './connection';
 import { getMessage } from './queries';
@@ -120,5 +119,7 @@ export const onProgressReportSent: EventHandler<'progressReport.sent'> = async (
   ], now);
   // حالة الإرسال الحقيقية: قناة الإرسال قبلت الرسالة ← sent، اترفضت (شباك مقفول/رقم مش مسموح) ← failed بالسبب.
   // «sent» معناها اتبعتت، مش إن ولي الأمر قراها — الليبل في الشاشة «اتبعت».
-  await recordSendResult(env.DB, event.payload.reportId, queued.status === 'queued', queued.status === 'queued' ? undefined : (queued.block ?? 'send_blocked'));
+  // H (6 ديسمبر): المحادثات مبتكتبش في progress_reports (جدول الاشتراكات) — بتطلع حدث في نفس الـbatch مع سطر الرسالة،
+  // ووحدة الاشتراكات هي اللي بتكتب الحالة. كده الرسالة والنتيجة يا الاتنين يتسجلوا يا ولا واحد.
+  tx.emit('progressReport.delivery', { reportId: event.payload.reportId, ok: queued.status === 'queued', error: queued.status === 'queued' ? null : (queued.block ?? 'send_blocked') });
 };

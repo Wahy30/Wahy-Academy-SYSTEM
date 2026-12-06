@@ -27,3 +27,27 @@ it('the default matrix still allows the same assignment (role matrix unchanged)'
   const family = (await createCard('+12125550172', { assignee_id: 'u_sales' })).family.id;
   expect((await create(family)).status).toBe(201);
 });
+
+// H: قايمة المرشحين في الواجهة بتاخد receives_tasks من /users — نفس القاعدة اللي الكتابة بتتحقق بيها.
+const receives = async () => {
+  const r = await call(frt, 'GET', '/api/users', { role: 'owner' });
+  expect(r.status).toBe(200);
+  const body = await r.json() as { users: { id: string; receives_tasks: boolean }[] };
+  return new Map(body.users.map((u) => [u.id, u.receives_tasks]));
+};
+
+it('the users directory marks task receivers from the effective matrix, and flips with the override', async () => {
+  const family = (await createCard('+12125550173', { assignee_id: 'u_sales' })).family.id;
+  expect((await receives()).get('u_sales')).toBe(true);
+  await override({ sales: { 'tasks.read': null } });
+  expect((await receives()).get('u_sales')).toBe(false);
+  // the list and the write agree: the hidden candidate is also rejected on write
+  expect((await create(family)).status).toBe(400);
+});
+
+it('roles outside the task roles are never offered, whatever the matrix says', async () => {
+  await override({ marketing: { 'tasks.read': 'all' } });
+  const users = (await (await call(frt, 'GET', '/api/users', { role: 'owner' })).json() as { users: { role: string; receives_tasks: boolean }[] }).users;
+  expect(users.some((u) => u.role === 'marketing')).toBe(true);
+  for (const u of users.filter((x) => ['marketing', 'teacher', 'accountant'].includes(x.role))) expect(u.receives_tasks).toBe(false);
+});

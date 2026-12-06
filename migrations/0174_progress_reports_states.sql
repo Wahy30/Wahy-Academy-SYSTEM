@@ -74,6 +74,8 @@ CREATE INDEX idx_progress_reports_family ON progress_reports (family_id);
 CREATE INDEX idx_progress_reports_child ON progress_reports (child_id);
 CREATE INDEX idx_progress_reports_teacher_month ON progress_reports (teacher_id, month);
 CREATE INDEX idx_progress_reports_states ON progress_reports (content_state, send_state, month);
+-- فلتر الإرسال لوحده (متبعتش/اتبعت/فشل) مبيقدرش يستخدم الفهرس اللي فوق لأن content_state أوله (مراجعة H).
+CREATE INDEX idx_progress_reports_send_state ON progress_reports (send_state, month);
 CREATE INDEX idx_progress_reports_supersedes ON progress_reports (supersedes_id);
 
 CREATE TRIGGER progress_reports_family_closed BEFORE INSERT ON progress_reports

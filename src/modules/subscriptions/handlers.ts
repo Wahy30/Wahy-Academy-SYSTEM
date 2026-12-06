@@ -159,3 +159,13 @@ export const daily: DailyHook = async ({ env, tx, now, today }) => {
 export const generateLessons: JobRunner = async (job, { env, tx, now }) => generateBatch(env.DB, tx, job.cursor, now, GENERATE_BATCH);
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 generateLessons.isolate = (job, {env, now}) => isolateGeneration(env.DB, job.cursor, now);
+
+/** H (6 ديسمبر): نتيجة قناة الإرسال (من المحادثات كحدث) ← حالة الإرسال على التقرير. الكاتب الوحيد لـprogress_reports
+ *  هو وحدة الاشتراكات، والكتابة في نفس batch الـhandler مع سطر audit. idempotent: تقرير اتبعت مبيتغيرش تاني. */
+export const onProgressReportDelivery: EventHandler<'progressReport.delivery'> = async (event, { tx, now }) => {
+  const { reportId, ok, error } = event.payload, at = now.toISOString();
+  if (ok) tx.run(`UPDATE progress_reports SET send_state = 'sent', send_error = NULL, sent_to_parent_at = ?2, updated_at = ?2 WHERE id = ?1 AND send_state <> 'sent'`,
+    [reportId, at], { entity: 'progress_reports', entityId: reportId, action: 'send_result', after: { send_state: 'sent' } });
+  else tx.run(`UPDATE progress_reports SET send_state = 'failed', send_error = ?2, updated_at = ?3 WHERE id = ?1 AND send_state <> 'sent'`,
+    [reportId, (error ?? 'send_failed').slice(0, 200), at], { entity: 'progress_reports', entityId: reportId, action: 'send_result', after: { send_state: 'failed' } });
+};

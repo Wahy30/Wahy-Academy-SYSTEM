@@ -34,6 +34,7 @@ export const EVENT_NAMES = [
   'lesson.generationConflict',
   'progressReport.submitted', // مرحلة ٢
   'progressReport.sent', // مرحلة ٢
+  'progressReport.delivery', // H (6 ديسمبر): نتيجة قناة الإرسال — المحادثات بتطلعه، الاشتراكات بتكتب الحالة
   'consent.testimonialGiven', // مرحلة ٢
   'consent.testimonialWithdrawn', // مرحلة ٢
   'teacher.nearCapacity',
@@ -116,6 +117,8 @@ export interface EventPayloads {
   'lesson.generationConflict': { conflictId: Ulid; subscriptionId: Ulid; familyId: Ulid; teacherId: Ulid; status: 'open' | 'resolved' | 'cancelled'; openedAt: IsoDateTime };
   'progressReport.submitted': { reportId: Ulid; subscriptionId: Ulid };
   'progressReport.sent': { reportId: Ulid; familyId: Ulid };
+  /** نتيجة إرسال التقرير لولي الأمر: ok = قناة الإرسال قبلت الرسالة. error = مفتاح السبب لو اترفضت (مفيش نص الرسالة). */
+  'progressReport.delivery': { reportId: Ulid; ok: boolean; error: string | null };
   'consent.testimonialGiven': { consentId: Ulid; familyId: Ulid; scope: string };
   'consent.testimonialWithdrawn': { consentId: Ulid; familyId: Ulid; scope: string };
   'teacher.nearCapacity': { teacherId: Ulid; usedMinutes: number; maxMinutes: number };

@@ -247,7 +247,7 @@ export async function correctReport(ctx: Ctx, id: string, input: Record<string, 
 }
 
 /** الإرسال لولي الأمر: لازم يكون معتمد الأول. الحالة `sent` بتتسجل لما قناة الإرسال تقبل الرسالة
- *  (recordSendResult)، مش بمجرد الطلب — والليبل في الشاشة «اتبعت» مش «اتسلّم». */
+ *  (onProgressReportDelivery في handlers.ts)، مش بمجرد الطلب — والليبل في الشاشة «اتبعت» مش «اتسلّم». */
 export async function sendReport(ctx: Ctx, id: string, input: Record<string, unknown>) {
   const r = await reviewable(ctx, id, input);
   if (r.send_state === 'sent') throw new ApiError('conflict', REASON_TEXT.report_already_sent, 'report_already_sent');
@@ -267,14 +267,4 @@ export async function sendReport(ctx: Ctx, id: string, input: Record<string, unk
   }
   await ctx.tx.commit();
   return { id: r.id, send_state: 'not_sent' as const };
-}
-
-/** نتيجة الإرسال الحقيقية من قناة الإرسال: نجحت ← sent، فشلت ← failed + سبب عربي من القناة. */
-export async function recordSendResult(db: D1Database, reportId: string, ok: boolean, error?: string) {
-  const at = new Date().toISOString();
-  if (ok) {
-    await db.prepare(`UPDATE progress_reports SET send_state = 'sent', send_error = NULL, sent_to_parent_at = ?2, updated_at = ?2 WHERE id = ?1 AND send_state <> 'sent'`).bind(reportId, at).run();
-  } else {
-    await db.prepare(`UPDATE progress_reports SET send_state = 'failed', send_error = ?2, updated_at = ?3 WHERE id = ?1 AND send_state <> 'sent'`).bind(reportId, (error ?? 'send_failed').slice(0, 200), at).run();
-  }
 }

@@ -3,6 +3,8 @@ import { useState } from 'react';
 import type { Me } from '../../../web/api';
 import { permissionScope } from '../../../web/access';
 import { scopeFor } from '../../../contracts/permissions';
+import { canReceiveTasks } from '../../../contracts/task-assignee';
+import type { Role } from '../../../contracts/types';
 import type { TaskScope } from '../../../contracts/types';
 import { isUlid } from '../../../shared/ulid';
 import { ErrorState, LoadingState } from '../../../web/components';
@@ -20,10 +22,12 @@ function ChoiceSelect({label,choices,value,onChange,busy}:{label:string;choices:
     {choices.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
   </select></label>;
 }
+// H: السيرفر بيحسب receives_tasks من المصفوفة الفعلية بنفس قاعدة تحقق الكتابة؛ الافتراضي احتياطي لرد قديم بس.
+const receivesTasks=(u:{role:Role;receives_tasks?:boolean})=>u.receives_tasks??canReceiveTasks(u.role,{'tasks.read':scopeFor(u.role,'tasks.read')??undefined});
 export function AssigneeField({me,scope,value,onChange,busy}:FieldProps&{scope:TaskScope}){
   const allowed=canLoadStaff(me);
   const {resource,reload}=useResource(allowed?'task-staff':null,s=>staffList(me,s));
-  const candidates=resource.status==='ready'?resource.data.filter(u=>u.active&&validAssignee(u.id)&&scopeFor(u.role,'tasks.read')!==null&&(scope==='family'||u.role!=='sales')&&(scope!=='system'||['owner','admin'].includes(u.role))):[];
+  const candidates=resource.status==='ready'?resource.data.filter(u=>u.active&&validAssignee(u.id)&&receivesTasks(u)&&(scope==='family'||u.role!=='sales')&&(scope!=='system'||['owner','admin'].includes(u.role))):[];
   return <div className="task-field-group">
     {allowed&&resource.status==='ready'&&<ChoiceSelect label="اختيار المسؤول" choices={candidates} value={value} onChange={onChange} busy={busy}/>}
     {allowed&&resource.status==='loading'&&<LoadingState/>}

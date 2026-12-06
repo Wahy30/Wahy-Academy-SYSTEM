@@ -17,7 +17,7 @@ export interface FamilyCard { family: Family; contacts: Contact[]; children: Chi
 export interface FamilyPage { families: FamilySummary[]; next_cursor: string | null; total?: number }
 export interface LostFamily { id:string; parent_name:string|null; source_key:string; stage_key:string; next_step:string; next_step_at:string; assignee_id:string; lost_reason:'next_step_overdue'|'assignee_inactive' }
 export interface Lookup { exists: boolean; family_id: string | null; phone_e164: string }
-export interface Staff { id: string; name: string; role: Role; active: boolean }
+export interface Staff { id: string; name: string; role: Role; active: boolean; /** من السيرفر: يقدر يستلم مهمة حسب المصفوفة الفعلية (H). */ receives_tasks?: boolean }
 export const FAMILY_CATALOGS = ['stages','sources','qualification_questions','objections','child_levels','child_goals'] as const satisfies readonly LabelCatalog[];
 export type FamilyLabels = Record<(typeof FAMILY_CATALOGS)[number], Label[]>;
 export const readFamilies = (me: Me) => !!permissionScope(me, 'families.read');

@@ -7,7 +7,8 @@ import { endPreviewSessionOnStaffLogout } from '../portal/service';
 import { clearSessionCookie, currentSessionId, enrollConfirm, enrollStart, login, logout, sessionCookie, verifySecondFactor } from './auth';
 import { changeOwnPassword, createUser, getUserView, issueResetCode, listUsers, redeemResetCode, requestPasswordReset, resetTwoFactor, updateUser } from './users';
 import { getLabels, setLabel } from './labels';
-import { resolveGrants } from './role-permissions';
+import { effectiveGrants, readOverrides, resolveGrants } from './role-permissions';
+import { canReceiveTasks } from '../../contracts/task-assignee';
 import { listConfig, setConfig } from './config-api';
 import { ROLE_GRANTS } from '../../contracts/permissions';
 import { TxImpl } from '../../worker/tx';
@@ -159,7 +160,12 @@ export const authChangePassword: RouteHandler = async (c) => {
 };
 
 // ---------- المستخدمين (users.manage = المالك بس) ----------
-export const usersList: RouteHandler = async (c) => c.json({ users: await listUsers(c.env.DB, c.req.query('limit')) });
+// H: كل حساب معاه receives_tasks من نفس قاعدة تحقق كتابة المهام (المصفوفة الفعلية، قراءة جديدة) —
+// قايمة «اختيار المسؤول» في الواجهة بتمشي عليها بدل المصفوفة الافتراضية، فمفيش فرق بعد تعديل الصلاحيات.
+export const usersList: RouteHandler = async (c) => {
+  const [users, overrides] = await Promise.all([listUsers(c.env.DB, c.req.query('limit')), readOverrides(c.env.DB)]);
+  return c.json({ users: users.map(u => ({ ...u, receives_tasks: canReceiveTasks(u.role, effectiveGrants(u.role, overrides)) })) });
+};
 // t22 audit: a service token with users.manage must never create or manage OWNER accounts (token theft = owner takeover).
 const requireHumanForOwner = async (c: Parameters<RouteHandler>[0], targetId?: string, bodyRole?: unknown) => {
   if (c.var.principal?.kind === 'user') return;

@@ -7,6 +7,7 @@ import { sha256Hex } from '../../shared/crypto';
 import { isUlid, ulid } from '../../shared/ulid';
 import { ACTIVE_USER_WITH_ROLE_SQL, getUserRef } from '../core/queries';
 import { effectiveGrants, readOverrides } from '../core/role-permissions';
+import { canReceiveTasks } from '../../contracts/task-assignee';
 import { CONTACT_TASK_TYPES } from './keys';
 import { CONTACTABLE_FAMILY_SQL, OPEN_FAMILY_SQL, NO_OPEN_FAMILY_FOLLOWUP_SQL, createTask, completeOpenTasks } from './service';
 import { getTaskRow, taskWriteFence, OPERATIONAL_TYPES, type TaskReadRow } from './queries';
@@ -106,7 +107,7 @@ async function assertAssignee(ctx:WriteCtx,id:string,scope:TaskScope,type:string
     }
   }else if(user.role!=='owner'&&user.role!=='admin')return invalid();
   // H-02: the assignee's role must still hold tasks.read in the owner-edited matrix (fresh read, not the default matrix).
-  if(!effectiveGrants(user.role,await readOverrides(ctx.db))['tasks.read'])return invalid();
+  if(!canReceiveTasks(user.role,effectiveGrants(user.role,await readOverrides(ctx.db))))return invalid();
   ctx.tx.assert(ACTIVE_USER_WITH_ROLE_SQL,[id,user.role]);
 }
 

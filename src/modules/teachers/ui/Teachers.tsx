@@ -10,6 +10,10 @@ import { labelFor } from '../../../web/labels';
 import { deleteAvailability, getMyTeacher, getTeacherProfile, listTeachers, readTeachers, saveAvailability, saveTeacher, suspendTeacher, teacherLabels, writeAvailability, writeTeachers, type Profile, type Staff, type Slot } from './client';
 import { TeacherProfile } from './TeacherProfile';
 import { TeacherForm } from './TeacherForm';
+import { recordPanel, useToolbar } from '../../../web/shell/ControlPanel';
+import { FilterSelect, filterFacets, optionLabel, type FilterOption } from '../../../web/control-panel/FilterControls';
+
+const ACTIVE_OPTIONS:FilterOption[]=[{value:'true',label:'نشط'},{value:'false',label:'مش نشط'}];
 import type { TeacherDraft, SlotDraft } from './validation';
 type View={kind:'list'|'create'|'mine'}|{kind:'profile';id:string};
 export function Teachers({me}:{me:Me}){
@@ -22,6 +26,14 @@ export function Teachers({me}:{me:Me}){
   const list=useResource(allowed&&(view.kind==='list'||(view.kind==='create'&&reviewing))?JSON.stringify(['teachers',active,search]):null,s=>listTeachers(me,active,s,search));
   const detail=useResource(allowed&&view.kind==='mine'?'mine':allowed&&view.kind==='profile'?'teacher:'+view.id:null,s=>view.kind==='mine'?getMyTeacher(me,s):getTeacherProfile(me,view.kind==='profile'?view.id:'',s));
   const current=detail.resource.status==='ready'?detail.resource.data:null, catalogs=labels.resource.status==='ready'?labels.resource.data:null;
+  // شريط التحكم المشترك (C): البحث وفلتر الحالة والتحديث في الشريط على القايمة، والملف المفتوح بيظهر كسجل في المسار.
+  const listFilters=<FilterSelect label="الحالة" value={active} options={ACTIVE_OPTIONS} allLabel="كل الحالات" disabled={busy} onChange={setActive}/>;
+  const listActions=<button type="button" className="link" disabled={busy} onClick={list.reload}>تحديث البيانات</button>;
+  const searchCfg={label:'بحث بالاسم',value:nameInput,onChange:setNameInput,placeholder:'اكتب اسم المدرس'};
+  const listMode=view.kind==='list'&&!!catalogs;
+  const panel=listMode?{search:searchCfg,filters:listFilters,actions:listActions,facets:filterFacets([{id:'active',label:'الحالة',value:active,display:optionLabel(ACTIVE_OPTIONS,active),onRemove:()=>setActive('')}])}
+    :view.kind==='profile'&&!own?recordPanel(current?current.teacher.name:null,()=>navigate({kind:'list'})):{};
+  const registered=useToolbar(panel,JSON.stringify([view,listMode,nameInput,active,busy,current?.teacher.name??null]));
   function navigate(v:View){if(busy)return;setNotice('');setView(v);setRevision(r=>r+1);}
   async function submit(operation:(signal:AbortSignal)=>Promise<Profile>){
     if(mutation.uncertain||mutation.pending)return;
@@ -47,7 +59,7 @@ export function Teachers({me}:{me:Me}){
     {mutation.uncertain&&<><p className="hint">راجع البيانات من النظام قبل أي محاولة جديدة. لو الإجراء اتنفذ فعلًا، متكررهوش.</p><button type="button" onClick={review}>مراجعة البيانات من النظام</button>{reviewed&&<button type="button" onClick={()=>{mutation.resetAfterReview();setReviewing(false);if(view.kind==='create')setView({kind:'list'});}}>راجعت البيانات، السماح بالتعديل</button>}</>}
     {view.kind!=='list'&&!own&&<button type="button" className="link" disabled={busy} onClick={()=>navigate({kind:'list'})}>رجوع للمدرسين</button>}
     {labels.resource.status==='loading'&&<LoadingState/>}{labels.resource.status==='error'&&<ErrorState message={labels.resource.message} retry={labels.reload}/>}
-    {catalogs&&view.kind==='list'&&<><FilterBar><SearchInput label="بحث بالاسم" value={nameInput} onChange={setNameInput} disabled={busy} placeholder="اكتب اسم المدرس"/><label>الحالة<select value={active} disabled={busy} onChange={e=>setActive(e.target.value)}><option value="">كل الحالات</option><option value="true">نشط</option><option value="false">مش نشط</option></select></label><button type="button" className="link" disabled={busy} onClick={list.reload}>تحديث البيانات</button></FilterBar>
+    {catalogs&&view.kind==='list'&&<>{!registered&&<FilterBar><SearchInput {...searchCfg} disabled={busy}/>{listFilters}{listActions}</FilterBar>}
       {list.resource.status==='loading'&&<LoadingState/>}{list.resource.status==='error'&&<ErrorState message={list.resource.message} retry={list.reload}/>}
       {list.resource.status==='ready'&&(()=>{const rows=list.resource.data;return <>{list.resource.data.length>=500&&<p className="hint">القائمة بتعرض أول 500 نتيجة بس. البحث بيشمل كل المدرسين.</p>}{rows.length===0?<EmptyState/>:<ListView label="قائمة المدرسين" rows={rows} rowKey={t=>t.id} tableLayout="responsive" columns={[
       { key:'teacher', label:'المدرس', render:t=><><NameText>{t.name}</NameText></> },

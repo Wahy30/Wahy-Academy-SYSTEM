@@ -117,7 +117,7 @@ trial.booked · trial.rescheduled · trial.attended · trial.noShow · trial.rep
 subscription.created · subscription.changed · subscription.paused · subscription.resumed · subscription.stopped
 lesson.held · lesson.absent · lesson.cancelled · lesson.rescheduled · lesson.generationConflict   (مهمة ٧ — حصة اتخطت بتضارب/اتحل/اتلغى)
 teacher.suspended                                             (مهمة ٧ — تعليق طوارئ لملف مدرس)
-progressReport.submitted · progressReport.sent                (مرحلة ٢)
+progressReport.submitted · progressReport.sent · progressReport.delivery   (مرحلة ٢ — delivery: نتيجة قناة الإرسال، المحادثات بتطلعه والاشتراكات بتكتب)
 consent.testimonialGiven · consent.testimonialWithdrawn         (مرحلة ٢)
 teacher.nearCapacity
 invoice.issued · invoice.overdue · payment.recorded · payment.refunded

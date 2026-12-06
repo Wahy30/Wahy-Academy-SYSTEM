@@ -231,3 +231,30 @@ it.each(['POST','DELETE'] as const)('reopen waits for pending %s before refreshi
   if (method === 'POST') { expect(host.querySelector('textarea')?.value).toBe(''); expect(host.querySelectorAll('.chatter-item')).toHaveLength(2); expect(host.textContent).toContain('تعليق جديد'); }
   else { expect(host.querySelector('textarea')?.value).toBe('تعليق جديد'); expect(host.textContent).not.toContain('تعليق سابق'); expect(host.querySelectorAll('.chatter-item')).toHaveLength(0); }
 });
+
+it('loads older pages with the exact encoded cursor, retains newer rows and deduplicates IDs', async () => {
+  const a=timelineRow('m_b','الأحدث'), b=timelineRow('m_a','الأقدم'), cursor=a.created_at+'|'+a.id;
+  const fetch=vi.fn(async (url:string)=>url.includes('?before=')?json({rows:[a,b],next:null}):json({rows:[a],next:cursor}));
+  vi.stubGlobal('fetch',fetch);
+  await render(<Chatter me={me()} entityType="invoice" entityId="i1"/>);
+  await type('مسودة غير مرسلة'); await click(btnByText('عرض الرسائل الأقدم'));
+  expect(fetch.mock.calls.map(([url])=>url)).toEqual(['/api/chatter/invoice/i1','/api/chatter/invoice/i1?before='+encodeURIComponent(cursor)]);
+  expect(host.querySelectorAll('.chatter-item')).toHaveLength(2); expect(host.textContent).toContain('الأحدث'); expect(host.textContent).toContain('الأقدم');
+  expect(host.querySelector('textarea')?.value).toBe('مسودة غير مرسلة'); expect(btnByText('عرض الرسائل الأقدم')).toBeUndefined();
+});
+it('failed older-page request keeps current messages and permits retry; a refresh aborts stale older requests', async () => {
+  const latest=timelineRow('latest','السجل الحالي'), fresh=timelineRow('fresh','السجل الجديد'), cursor=latest.created_at+'|'+latest.id;
+  let attempts=0, reads=0; let finish:((r:Response)=>void)|undefined; let signal:AbortSignal|null|undefined;
+  vi.stubGlobal('fetch',vi.fn((url:string,init?:RequestInit)=>{
+    if (!url.includes('?before=')) return Promise.resolve(++reads===1?json({rows:[latest],next:cursor}):timelineResponse(fresh));
+    if (++attempts===1) return Promise.resolve(json({error:{code:'internal'}},500));
+    signal=init?.signal; return new Promise<Response>(resolve=>{finish=resolve;});
+  }));
+  const show=(refreshVersion:number)=>render(<Chatter me={me()} entityType="invoice" entityId="i1" refreshVersion={refreshVersion}/>);
+  await show(0); await click(btnByText('عرض الرسائل الأقدم'));
+  expect(host.querySelector('[role="alert"]')).not.toBeNull(); expect(host.textContent).toContain('السجل الحالي');
+  await click(btnByText('عرض الرسائل الأقدم')); expect(finish).toBeDefined();
+  await show(1); expect(signal?.aborted).toBe(true);
+  await act(async()=>finish!(timelineResponse(timelineRow('late','صفحة قديمة متأخرة'))));
+  expect(host.textContent).toContain('السجل الجديد'); expect(host.textContent).not.toContain('صفحة قديمة متأخرة'); expect(host.querySelector('[role="alert"]')).toBeNull();
+});

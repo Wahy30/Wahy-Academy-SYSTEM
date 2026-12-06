@@ -138,3 +138,18 @@ it('صف النظام مبيتشالش، ورسالة مش موجودة بترج
   const missing = await call(rt, 'DELETE', path() + '/nope_1', { role: 'owner' });
   expect(missing.status).toBe(404);
 });
+
+it('uses the exact timestamp and ID across pages, including identical timestamps', async () => {
+  const at='2026-12-05T09:30:00.000Z';
+  await env.DB.batch(['m_a','m_b'].map(id=>env.DB.prepare("INSERT INTO entity_messages(id,entity_type,entity_id,kind,body,created_by,created_at) VALUES(?1,'invoice','inv_1','message',?1,'user:u_owner',?2)").bind(id,at)));
+  await env.DB.prepare("INSERT INTO entity_messages(id,entity_type,entity_id,kind,body,created_by,created_at) VALUES('m_old','invoice','inv_1','message','old','user:u_owner','2026-12-05T09:29:59.000Z')").run();
+  async function page(before?: string) {
+    const r=await call(rt,'GET',path()+'?limit=1'+(before?'&before='+encodeURIComponent(before):''),{role:'owner'});
+    expect(r.status).toBe(200); return await r.json() as {rows:{id:string;created_at:string}[];next:string|null};
+  }
+  const first=await page(); expect(first.rows.map(x=>x.id)).toEqual(['m_b']); expect(first.next).toBe(at+'|m_b');
+  const second=await page(first.next!); expect(second.rows.map(x=>x.id)).toEqual(['m_a']); expect(second.next).toBe(at+'|m_a');
+  const third=await page(second.next!); expect(third.rows.map(x=>x.id)).toEqual(['m_old']); expect(third.next).toBeNull();
+  const invalid=await call(rt,'GET',path()+'?before='+encodeURIComponent(at+'|m_b|extra'),{role:'owner'});
+  expect(invalid.status).toBe(400); expect(await invalid.json()).toMatchObject({error:{code:'validation',field:'before'}});
+});

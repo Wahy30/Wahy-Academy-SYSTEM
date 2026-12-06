@@ -154,6 +154,12 @@ export async function runJobs(env: Env, rt: Runtime, now: Date = new Date(), max
     .bind(now.toISOString(), maxBatches)
     .all<{ id: string }>();
   const summary: Record<JobTickResult, number> = { advanced: 0, done: 0, error: 0, failed: 0, skipped: 0 };
-  for (const r of rows.results) summary[await runJobBatch(env, rt, r.id, now)]++;
+  // H-03: one job's unexpected infrastructure failure (outside its own retry path) must not stop the rest of the tick.
+  // The lease it holds expires and the reaper applies the normal attempt policy on a later tick.
+  for (const r of rows.results) {
+    let result: JobTickResult;
+    try { result = await runJobBatch(env, rt, r.id, now); } catch (e) { console.error('job tick failed', r.id, (e as Error)?.message ?? e); result = 'error'; }
+    summary[result]++;
+  }
   return summary;
 }

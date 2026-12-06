@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Me } from '../../../web/api';
 import { EmptyState, ErrorState, LoadingState, NumRange } from '../../../web/components';
 import { formatDate } from '../../../web/format';
@@ -229,6 +229,22 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
     : groupBy === 'currency' ? (r: Row) => value(r).currency
     : undefined;
 
+  // 768 (قرار الأب 6 ديسمبر 2026): الجدول أوسع من الشاشة، والتمرير الأفقي هو الحل المعتمد — ممنوع إخفاء أعمدة فلوس
+  // وممنوع تحويل الصفوف لكروت فوق 640. اللي كان ناقص إن المستخدم مايعرفش إن فيه محتوى على الشمال: فيد على الحافة
+  // + شريط تمرير رفيع ظاهر. الفيد بيترندر بس لما يبقى فيه محتوى مخفي فعلاً (scrollWidth - clientWidth > 1).
+  const listWrap = useRef<HTMLDivElement | null>(null);
+  const [listOverflow, setListOverflow] = useState(false);
+  useEffect(() => {
+    const wrap = listWrap.current;
+    const box = wrap?.querySelector<HTMLElement>('.list-view') ?? null;
+    if (!box) { setListOverflow(false); return; }
+    const measure = () => setListOverflow(box.scrollWidth - box.clientWidth > 1);
+    measure();
+    box.addEventListener('scroll', measure, { passive: true });
+    window.addEventListener('resize', measure);
+    return () => { box.removeEventListener('scroll', measure); window.removeEventListener('resize', measure); };
+  }, [page, view, groupBy, status]);
+
   return <div ref={results} tabIndex={-1}>
     {invoicePage.resource.status === 'loading' && !page && <LoadingState/>}
     {invoicePage.resource.status === 'error' && <ErrorState message={invoicePage.resource.message} retry={invoicePage.reload}/>}
@@ -237,7 +253,8 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
       <ErrorState message={draftsRes.resource.message} retry={draftsRes.reload} />}
     {selected.length > 0 && <p className="hint" role="status">{selected.length} محددة. <button type="button" className="link" onClick={() => setSelected([])}>إلغاء التحديد</button></p>}
     {status === 'draft' && draftList.length > 0 && <p className="hint">المسودات مش محسوبة في إجمالي الفواتير.</p>}
-    {(page || status === 'draft') && <ListView
+    {(page || status === 'draft') && <div className="billing-list-scroll" ref={listWrap}>
+    <ListView
       label={status === 'draft' ? 'مسودات' : 'الفواتير'}
       rows={status === 'draft' ? draftWindow : sorted}
       rowKey={rowId}
@@ -262,7 +279,9 @@ export function InvoiceList({ me, revision, name, onOpenInvoice, onEditDraft, on
         sub: r.kind === 'draft' ? (v.reference !== 'مسودة' ? v.reference : undefined) : 'فاتورة ' + v.reference,
       }; }}
       empty={<EmptyState message={status === 'draft' ? 'مفيش مسودات مطابقة.' : status || typed ? 'مفيش فواتير مطابقة للفلتر الحالي.' : 'مفيش فواتير مسجلة.'}/>}
-    />}
+    />
+    {listOverflow && <span className="billing-list-fade" aria-hidden="true" data-testid="billing-list-fade"/>}
+    </div>}
     {invoicesRows.some(i => billingGaps.remaining(i) === null) && <p className="billing-table-note">الرصيد مش متاح من النظام دلوقتي. «مش متاح» مش معناها إن الرصيد صفر.</p>}
     {futureLine(page?.future_total).map(f => <p className="billing-table-note" key={f.currency}>منها {futureCount(f.count)} لفترات مستقبلية بإجمالي <Money amount={f.total} currency={f.currency} />. الفترات دي التزام عن سنة جاية، عشان كده بتظهر في الختامي من غير ما تغيّر حساب الفترة الحالية.</p>)}
   </div>;

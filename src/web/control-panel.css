@@ -206,7 +206,13 @@
    والتمرير له أثر مرئي (فيد على الحافة + شريط رفيع). قرار أحمد 4 ديسمبر (صف واحد مش أربع سطور) زي ما هو. */
 /* قرار الأب 5 ديسمبر (بعد قياس الـQA): «تصدير CSV» أول زرار في الـDOM (أقصى اليمين في RTL) فبيبان عند الراحة
    من غير لاصق ولا تغطية لأزرار تحته. وأثر التمرير عنصر فيد حقيقي (span) بيظهر بس لما يبقى فيه محتوى مخفي. */
-.wahy-odoo-panel .wahy-odoo-actions-wrap { position: relative; min-width: 0; max-width: 100%; display: flex; }
+.wahy-odoo-panel .wahy-odoo-actions-wrap {
+  position: relative; min-width: 0; max-width: 100%; display: flex;
+  /* عيب QA 6 ديسمبر 2026 (390): الحاوية كانت 217.81px جوه سلوت 353px، فالصف (388px) كان بيتزحلق جوه صندوق
+     أضيق من المتاح والأزرار تطلع على x سالب. الحاوية بقت تاخد عرض السلوت كامل، والتمرير الأفقي بيحصل
+     جوه .wahy-odoo-actions زي ما هو — مش إعادة بناء للأزرار. */
+  flex: 1 1 auto; inline-size: 100%;
+}
 .wahy-odoo-panel .wahy-odoo-actions-fade {
   position: absolute; inset-block: 0; inset-inline-end: 0; inline-size: .9rem; pointer-events: none;
   background: linear-gradient(to var(--fade-dir, left), color-mix(in srgb, var(--surface, #fff) 92%, transparent), transparent);
@@ -313,7 +319,10 @@
   /* قرار أحمد 5 ديسمبر: مستوى المسار لازم يبان على الموبايل زي الديسكتوب — «الحسابات › فواتير الأسر».
      المساحة اتوسّعت للكسروم، ولو ضاقت بيتقص الاسم بنقاط بدل ما المستوى يختفي. */
   .cp-crumbs .cp-crumb, .cp-crumbs .cp-sep { display: inline; font-size: .72rem; color: var(--muted); }
-  .cp-crumbs .cp-crumb { min-height: 20px; padding: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
+  /* عيب QA 6 ديسمبر 2026 (390): سقف 45% كان بيقص اسم القسم نفسه — .cp-crumb كان 75px والنص محتاج 87px
+     جوه مسار عرضه 166px. السقف بقى 100% فالبند ياخد اللي محتاجه؛ النقاط تفضل كملاذ أخير لاسم أطول من السطر
+     كله، وقرار أحمد 5 ديسمبر (مستوى المسار يفضل ظاهر) زي ما هو. */
+  .cp-crumbs .cp-crumb { min-height: 20px; padding: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .cp-crumbs .topbar-title strong { font-size: 14px; }
   .cp-search, .cp-search-empty, .cp-search-field { grid-area: search; min-width: 0; flex: none; }
   .cp-search-field { padding: 0 4px; }

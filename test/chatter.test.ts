@@ -1,7 +1,14 @@
 // الشاتر الموحد (5 ديسمبر 2026): رسالة/ملاحظة/صف نظام، حارس الصلاحية، والسجل append-only. بيانات وهمية بس.
-import { env } from 'cloudflare:test';
+import { env,createExecutionContext,waitOnExecutionContext } from 'cloudflare:test';
 import { beforeEach, expect, it } from 'vitest';
-import { call, testRuntime } from './support/harness';
+import { call, testRuntime,ORIGIN } from './support/harness';
+import { createCard,resetFamilies } from './support/families-harness';
+import { createApp } from '../src/worker/app';
+import type { Principal } from '../src/contracts/api';
+import { TxImpl } from '../src/worker/tx';
+import { def as chatterDef } from '../src/modules/chatter/module';
+import { authorize } from '../src/worker/rbac';
+import { post as postMessage, ENTITY_TYPES } from '../src/modules/chatter/service';
 import { appendSystemMessage } from '../src/modules/chatter/service';
 import type { Tx } from '../src/contracts/module';
 
@@ -14,10 +21,12 @@ async function reset() {
     env.DB.prepare('DROP TRIGGER IF EXISTS entity_messages_no_update'),
     env.DB.prepare('DROP TRIGGER IF EXISTS entity_messages_no_delete'),
     env.DB.prepare('DELETE FROM entity_messages'),
-    env.DB.prepare("DELETE FROM users WHERE id IN ('u_owner','u_sales')"),
     ...trgs.map((t) => env.DB.prepare(t.sql)),
   ]);
-  await env.DB.prepare("INSERT INTO users (id,name,username,password_hash,role,active,created_at,updated_at) VALUES ('u_owner','مالك تجريبي','t_owner','x','owner',1,'2026-12-05T00:00:00.000Z','2026-12-05T00:00:00.000Z')").run();
+  await resetFamilies();
+  await env.DB.prepare("UPDATE users SET name='مالك تجريبي' WHERE id='u_owner'").run();
+  const f=await createCard('+12025550151');
+  await env.DB.prepare("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at) VALUES('inv_1',?,'2026-11-01','2026-12-01','2026-11-05','USD',1000,0,1000,'open','2026-12-05T00:00:00.000Z','2026-12-05T00:00:00.000Z')").bind(f.family.id).run();
 }
 beforeEach(reset);
 
@@ -117,7 +126,6 @@ it('الكاتب بيشيل تعليقه: بيختفي من الخط الزمن�
 });
 
 it('المالك بيشيل تعليق حد تاني، واللي مش كاتب ومش مالك بيترفض', async () => {
-  await env.DB.prepare("INSERT INTO users (id,name,username,password_hash,role,active,created_at,updated_at) VALUES ('u_sales','مبيعات تجريبي','t_sales','x','coordinator',1,'2026-12-05T00:00:00.000Z','2026-12-05T00:00:00.000Z')").run();
   const other = await env.DB.prepare("INSERT INTO entity_messages (id,entity_type,entity_id,kind,body,meta_json,created_by,created_at) VALUES ('m_sales','invoice','inv_1','message','تعليق من مبيعات',NULL,'user:u_sales','2026-12-05T00:00:00.000Z')").run();
   expect(other.success).toBe(true);
 
@@ -152,4 +160,38 @@ it('uses the exact timestamp and ID across pages, including identical timestamps
   const third=await page(second.next!); expect(third.rows.map(x=>x.id)).toEqual(['m_old']); expect(third.next).toBeNull();
   const invalid=await call(rt,'GET',path()+'?before='+encodeURIComponent(at+'|m_b|extra'),{role:'owner'});
   expect(invalid.status).toBe(400); expect(await invalid.json()).toMatchObject({error:{code:'validation',field:'before'}});
+});
+
+async function asPrincipal(p:Principal,method:string,url:string,body?:unknown){
+  const context=createExecutionContext(),app=createApp(rt,{resolvePrincipal:async()=>p});
+  const response=await app.fetch(new Request(ORIGIN+url,{method,headers:{origin:ORIGIN,'content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)}),env,context);
+  await waitOnExecutionContext(context);return response;
+}
+it('record lifecycle and scoped access remain consistent across the timeline operations',async()=>{
+  const a=await createCard('+12025550152',{assignee_id:'u_sales'}),b=await createCard('+12025550153',{assignee_id:'u_sales2'});
+  const p:Principal={kind:'user',userId:'u_sales',role:'sales',grants:{'chatter.read':'own','chatter.post':'own','families.read':'own','families.write':'own'}};
+  const own=path('family',a.family.id),other=path('family',b.family.id),created=await asPrincipal(p,'POST',own,{body:'fixture'});
+  expect(created.status).toBe(201);const {id}=await created.json<{id:string}>();
+  expect((await asPrincipal(p,'GET',own)).status).toBe(200);
+  expect((await asPrincipal(p,'GET',other)).status).toBe(404);expect((await asPrincipal(p,'POST',other,{body:'fixture'})).status).toBe(404);
+  expect((await asPrincipal(p,'DELETE',other+'/'+id)).status).toBe(404);
+  expect((await asPrincipal({...p,grants:{'chatter.read':'all'}},'GET',own)).status).toBe(403);
+  await env.DB.prepare('UPDATE families SET assignee_id=? WHERE id=?').bind('u_sales2',a.family.id).run();
+  expect((await asPrincipal(p,'GET',own)).status).toBe(404);expect((await asPrincipal(p,'DELETE',own+'/'+id)).status).toBe(404);
+  expect(await env.DB.prepare('SELECT deleted_at FROM entity_messages WHERE id=?').bind(id).first()).toEqual({deleted_at:null});
+});
+it('nonexistent parents cannot produce or expose timeline rows for any registered entity type',async()=>{
+  for(const entityType of ENTITY_TYPES){
+    const url=path(entityType,'fixture_missing');
+    expect((await call(rt,'GET',url,{role:'owner'})).status).toBe(404);expect((await call(rt,'POST',url,{role:'owner',body:{body:'fixture'}})).status).toBe(404);
+  }
+  expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM entity_messages WHERE entity_id='fixture_missing'").first()).toEqual({n:0});
+});
+it('a concurrent reassignment invalidates the commit guard without leaving a message',async()=>{
+  const f=await createCard('+12025550154',{assignee_id:'u_sales'}),p:Principal={kind:'user',userId:'u_sales',role:'sales',grants:{'chatter.read':'own','chatter.post':'own','families.read':'own','families.write':'own'}};
+  const tx=new TxImpl({db:env.DB,module:chatterDef,actor:'user:u_sales',now:()=>new Date()});
+  const commit=tx.commit.bind(tx);
+  tx.commit=async()=>{await env.DB.prepare('UPDATE families SET assignee_id=? WHERE id=?').bind('u_sales2',f.family.id).run();return commit();};
+  await expect(postMessage({db:env.DB,tx,auth:authorize(p,'chatter.post')!,now:new Date()},'family',f.family.id,{body:'fixture'})).rejects.toMatchObject({code:'conflict'});
+  expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM entity_messages WHERE entity_id=?').bind(f.family.id).first()).toEqual({n:0});
 });

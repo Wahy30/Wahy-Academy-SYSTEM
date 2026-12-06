@@ -5,7 +5,12 @@
 // - `meta` بيانات منظمة مش نص حر: `[{field,label,from,to}]` للعرض بنفس شكل أودو وتقدر تتقري آليًا.
 // - الشاتر مش لحظي (مفيش bus): الواجهة بتعيد الجلب بعد كل إجراء.
 import { ApiError, type Authorization } from '../../contracts/api';
-import { scopeFor, type Permission } from '../../contracts/permissions';
+import type { Permission } from '../../contracts/permissions';
+import { effectiveScope } from '../../contracts/effective-grants';
+import { scopeWhere } from '../families/queries';
+import { subscriptionScopeWhere } from '../subscriptions/queries';
+import { trialScopeWhere } from '../trials/queries';
+import { teacherScopeWhere } from '../teachers/queries';
 import type { AuditEntry, Tx } from '../../contracts/module';
 import { ulid } from '../../shared/ulid';
 
@@ -38,17 +43,43 @@ export interface Message {
 const isEntityType = (x: unknown): x is EntityType => typeof x === 'string' && (ENTITY_TYPES as readonly string[]).includes(x);
 const idOk = (x: unknown): x is string => typeof x === 'string' && x.length >= 1 && x.length <= 64 && /^[A-Za-z0-9:_-]+$/.test(x);
 
-function requireScope(auth: Authorization, permission: Permission) {
-  const scope = auth.principal.kind === 'user' ? scopeFor(auth.principal.role, permission) : 'all';
-  if (!scope) throw new ApiError('forbidden', `role lacks "${permission}"`, 'not_permitted');
-  return scope;
+function requireScope(auth: Authorization, permission: Permission): Authorization {
+  const scope=effectiveScope(auth.principal,permission);
+  if(!scope)throw new ApiError('forbidden',`role lacks "${permission}"`,'not_permitted');
+  return {principal:auth.principal,permission,scope};
 }
-
-export function canRead(auth: Authorization, entityType: EntityType): boolean {
-  try { requireScope(auth, DOMAIN[entityType].read); return true; } catch { return false; }
+function grants(auth:Authorization,entityType:EntityType,write:boolean):Authorization[]{
+  const domain=DOMAIN[entityType], scopes=[requireScope(auth,'chatter.read'),requireScope(auth,domain.read)];
+  if(write)scopes.push(requireScope(auth,'chatter.post'),requireScope(auth,domain.post));
+  return scopes;
 }
-export function canPost(auth: Authorization, entityType: EntityType): boolean {
-  try { requireScope(auth, DOMAIN[entityType].post); return true; } catch { return false; }
+/** Permission gate only; every operation also applies the record predicate below. */
+export function canRead(auth:Authorization,entityType:EntityType):boolean {try{grants(auth,entityType,false);return true;}catch{return false;}}
+export function canPost(auth:Authorization,entityType:EntityType):boolean {try{grants(auth,entityType,true);return true;}catch{return false;}}
+type Predicate={sql:string;params:unknown[]};
+const allOnly=(a:Authorization):Predicate=>({sql:a.scope==='all'?'1 = 1':'1 = 0',params:[]});
+/** Match the owning domain's row policy, intersecting every applicable scope. No SQL input is supplied by the caller. */
+function targetAccess(auth:Authorization,entityType:EntityType,entityId:string,write:boolean):Predicate{
+  const scopes=grants(auth,entityType,write);
+  let from:string,live:string,policy:(a:Authorization)=>Predicate;
+  switch(entityType){
+    case 'family':from='families e';live='e.deleted_at IS NULL AND e.anonymized_at IS NULL';policy=a=>scopeWhere(a,'e.assignee_id');break;
+    case 'child':from='children e JOIN families f ON f.id=e.family_id';live='e.deleted_at IS NULL AND f.deleted_at IS NULL AND f.anonymized_at IS NULL';policy=a=>scopeWhere(a,'f.assignee_id');break;
+    case 'subscription':from='subscriptions e JOIN families f ON f.id=e.family_id';live='e.deleted_at IS NULL AND f.anonymized_at IS NULL';policy=a=>subscriptionScopeWhere(a,'e');break;
+    case 'trial':from='trials e JOIN families f ON f.id=e.family_id';live='e.deleted_at IS NULL AND f.anonymized_at IS NULL';policy=a=>trialScopeWhere(a,'e');break;
+    case 'teacher':from='teachers e';live='e.deleted_at IS NULL';policy=a=>teacherScopeWhere(a,'e.user_id');break;
+    case 'invoice':from='invoices e JOIN families f ON f.id=e.family_id';live='e.deleted_at IS NULL AND f.anonymized_at IS NULL';policy=allOnly;break;
+    case 'invoice_draft':from='invoice_drafts e JOIN families f ON f.id=e.family_id';live='e.deleted_at IS NULL AND f.anonymized_at IS NULL';policy=allOnly;break;
+    case 'payment':from='payments e JOIN families f ON f.id=e.family_id';live='e.deleted_at IS NULL AND f.anonymized_at IS NULL';policy=allOnly;break;
+    case 'credit_note':from='credit_notes e JOIN invoices i ON i.id=e.invoice_id JOIN families f ON f.id=i.family_id';live='i.deleted_at IS NULL AND f.anonymized_at IS NULL';policy=allOnly;break;
+  }
+  const filters=scopes.map(policy);
+  return {sql:`SELECT 1 FROM ${from} WHERE e.id=? AND ${live} AND ${filters.map(p=>'('+p.sql+')').join(' AND ')}`,params:[entityId,...filters.flatMap(p=>p.params)]};
+}
+async function requireTarget(ctx:Ctx,entityType:EntityType,entityId:string,write:boolean):Promise<Predicate>{
+  const target=targetAccess(ctx.auth,entityType,entityId,write);
+  if(!await ctx.db.prepare(target.sql).bind(...target.params).first())throw new ApiError('not_found','record not found');
+  return target;
 }
 
 export function parseTarget(entityType: unknown, entityId: unknown): { entityType: EntityType; entityId: string } {
@@ -92,7 +123,7 @@ export function appendSystemMessage(tx: Tx, payload: unknown): { id: string } {
 
 /** قراءة الخط الزمني — الأحدث الأول، بحد أقصى 200، وpagination بـbefore (created_at+id). */
 export async function list(ctx: Ctx, entityType: EntityType, entityId: string, before?: string | null, limit = 50): Promise<{ rows: Message[]; next: string | null }> {
-  requireScope(ctx.auth, DOMAIN[entityType].read);
+  const target=await requireTarget(ctx,entityType,entityId,false);
   const take = Math.min(Math.max(Number.isSafeInteger(limit) ? limit : 50, 1), 200);
   let cursor: [string, string] | null = null;
   if (before !== undefined && before !== null) {
@@ -105,9 +136,9 @@ export async function list(ctx: Ctx, entityType: EntityType, entityId: string, b
     `SELECT m.id,m.entity_type,m.entity_id,m.kind,m.body,m.meta_json,m.created_by AS author,m.created_at,
             CASE WHEN m.created_by GLOB 'user:*' THEN (SELECT u.name FROM users u WHERE u.id = substr(m.created_by,6)) ELSE NULL END AS author_name
        FROM entity_messages m
-      WHERE m.entity_type=?1 AND m.entity_id=?2 AND m.deleted_at IS NULL ${cursor ? 'AND (m.created_at, m.id) < (?3, ?4)' : ''}
-      ORDER BY m.created_at DESC, m.id DESC LIMIT ?${cursor ? '5' : '3'}`,
-  ).bind(...(cursor ? [entityType, entityId, ...cursor, take + 1] : [entityType, entityId, take + 1])).all<{
+      WHERE m.entity_type=? AND m.entity_id=? AND m.deleted_at IS NULL AND EXISTS (${target.sql}) ${cursor ? 'AND (m.created_at, m.id) < (?, ?)' : ''}
+      ORDER BY m.created_at DESC, m.id DESC LIMIT ?`,
+  ).bind(entityType,entityId,...target.params,...(cursor??[]),take+1).all<{
     id: string; entity_type: EntityType; entity_id: string; kind: Kind; body: string; meta_json: string | null;
     author: string; created_at: string; author_name: string | null;
   }>()).results;
@@ -120,13 +151,14 @@ export async function list(ctx: Ctx, entityType: EntityType, entityId: string, b
 
 /** كتابة رسالة أو ملاحظة بشرية. الرسالة والملاحظة نفس الجدول وفرقهم `kind` (زي mail.mt_comment / mail.mt_note). */
 export async function post(ctx: Ctx, entityType: EntityType, entityId: string, input: { kind?: unknown; body?: unknown }): Promise<Message> {
-  requireScope(ctx.auth, DOMAIN[entityType].post);
+  const target=await requireTarget(ctx,entityType,entityId,true);
   const kind = input.kind ?? 'message';
   if (kind !== 'message' && kind !== 'note') throw new ApiError('validation', 'kind must be message or note', 'field_invalid_format', 'kind');
   const raw = typeof input.body === 'string' ? input.body.trim() : '';
   if (!raw) throw new ApiError('validation', 'body is required', 'field_required', 'body');
   if (raw.length > BODY_MAX) throw new ApiError('validation', 'body is too long', 'field_invalid_format', 'body');
   const id = ulid(), at = ctx.now.toISOString();
+  ctx.tx.assert(target.sql,target.params);
   ctx.tx.run('INSERT INTO entity_messages(id,entity_type,entity_id,kind,body,meta_json,created_by,created_at) VALUES(?1,?2,?3,?4,?5,NULL,?6,?7)',
     [id, entityType, entityId, kind, raw, ctx.tx.actor, at],
     { entity: 'entity_messages', entityId: id, action: 'create', after: { entity_type: entityType, entity_id: entityId, kind } });
@@ -136,7 +168,7 @@ export async function post(ctx: Ctx, entityType: EntityType, entityId: string, i
 
 /** حذف تعليق أو ملاحظة (زي unlink في أودو): الكاتب أو المالك/المدير. بيتشال من العرض مش من الجدول. */
 export async function remove(ctx: Ctx, entityType: EntityType, entityId: string, messageId: string): Promise<{ id: string; deleted: true }> {
-  requireScope(ctx.auth, DOMAIN[entityType].post);
+  const target=await requireTarget(ctx,entityType,entityId,true);
   const row = await ctx.db.prepare('SELECT id,entity_type,entity_id,kind,body,created_by,deleted_at FROM entity_messages WHERE id=?1').bind(messageId).first<{
     id: string; entity_type: EntityType; entity_id: string; kind: Kind; body: string; created_by: string; deleted_at: string | null;
   }>();
@@ -147,7 +179,9 @@ export async function remove(ctx: Ctx, entityType: EntityType, entityId: string,
   const mine = row.created_by === ctx.tx.actor;
   if (!mine && role !== 'owner' && role !== 'admin') throw new ApiError('forbidden', 'only the author, an owner or an admin can delete a comment', 'not_permitted');
   const at = ctx.now.toISOString();
-  ctx.tx.run('UPDATE entity_messages SET deleted_at=?2, deleted_by=?3 WHERE id=?1', [messageId, at, ctx.tx.actor],
+  ctx.tx.assert(target.sql,target.params);
+  ctx.tx.assert('SELECT 1 FROM entity_messages WHERE id=? AND entity_type=? AND entity_id=? AND deleted_at IS NULL',[messageId,entityType,entityId]);
+  ctx.tx.run('UPDATE entity_messages SET deleted_at=?2, deleted_by=?3 WHERE id=?1 AND deleted_at IS NULL', [messageId, at, ctx.tx.actor],
     { entity: 'entity_messages', entityId: messageId, action: 'delete', before: { kind: row.kind, body: row.body, created_by: row.created_by }, after: { deleted_at: at, deleted_by: ctx.tx.actor } });
   await ctx.tx.commit();
   return { id: messageId, deleted: true };

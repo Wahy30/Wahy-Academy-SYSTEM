@@ -136,3 +136,9 @@ it('preserves legacy row emphasis and mobile labels distinct from table headings
   expect(host.firstElementChild!.isEqualNode(old)).toBe(true);
   await act(async()=>host.querySelector<HTMLButtonElement>('tbody button')!.click());expect(action).toHaveBeenCalledWith('a');expect(action).toHaveBeenCalledTimes(1);
 });
+
+it('retains explicit column-header scope in an accessible plain financial table',async()=>{
+  const cols=[{key:'name',label:'الاسم',headerScope:'col' as const,render:(r:Row)=>r.name},{key:'id',label:'المعرف',headerScope:'col' as const,dir:'ltr' as const,render:(r:Row)=>r.id}];
+  await act(async()=>root.render(<DataTable label="سجلات"><thead><tr>{cols.map(c=><th scope="col" key={c.key}>{c.label}</th>)}</tr></thead><tbody>{rows.map(r=><tr key={r.id}><td>{r.name}</td><td dir="ltr">{r.id}</td></tr>)}</tbody></DataTable>));
+  const original=host.firstElementChild!.cloneNode(true);await act(async()=>root.render(<ListView label="سجلات" rows={rows} rowKey={r=>r.id} columns={cols} tableLayout="plain"/>));expect(host.firstElementChild!.isEqualNode(original)).toBe(true);
+});

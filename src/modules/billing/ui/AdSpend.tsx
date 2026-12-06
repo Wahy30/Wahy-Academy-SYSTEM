@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { EmptyState } from '../../../web/components';
+import { ListView } from '../../../web/list/ListView';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { DateField, Money, Pager, Result, Table } from './parts';
 import { AD_SPEND_PAGE_SIZES, adSpendDeferReasons, canReadAdSpend, canWriteAdSpend, deferAdSpendEntry, listAdSpendEntries, postAdSpendEntry, readAdSpendEntry, type AdSpendEntryRow, type AdSpendFilter } from './ad-spend-client';
@@ -43,15 +44,15 @@ export function AdSpend({ me }: { me: Me }) {
       <DateField label="إلى يوم" value={filter.to ?? ''} onChange={(d) => { setFilter((f) => ({ ...f, to: d || undefined })); setCursors([]); }} />
       <label>حجم الصفحة<select value={limit} onChange={(e) => { setLimit(Number(e.target.value)); setCursors([]); }}>{AD_SPEND_PAGE_SIZES.map((n) => <option key={n} value={n}>{n} مستند</option>)}</select></label>
     </div>
-    <Result resource={list.resource} reload={list.reload}>{(p) => p.rows.length === 0 ? <EmptyState message="مفيش مستندات صرف مطابقة." /> : <Table label="مستندات الصرف الإعلاني">
-      <thead><tr><th scope="col">اليوم</th><th scope="col">الحساب الإعلاني</th><th scope="col">المبلغ</th><th scope="col">النوع</th><th scope="col">المصدر</th><th scope="col">الحالة</th><th scope="col">إجراءات</th></tr></thead>
-      <tbody>{p.rows.map((r) => <tr key={r.id}>
-        <td>{iso(dmyText(r.day))}</td><td>{r.account_label}</td>
-        <td><Money amount={r.amount} currency={r.currency} /></td>
-        <td>{kindLabel[r.kind]}</td><td>{sourceLabel[r.source]}</td>
-        <td><PostingState row={r} /></td>
-        <td><button type="button" className="billing-secondary" onClick={() => setOpen(r.id)}>فتح المستند</button></td>
-      </tr>)}</tbody></Table>}</Result>
+    <Result resource={list.resource} reload={list.reload}>{(p) => p.rows.length === 0 ? <EmptyState message="مفيش مستندات صرف مطابقة." /> : <ListView label="مستندات الصرف الإعلاني" rows={p.rows} rowKey={r=>r.id} tableLayout="plain" tableAdapter={Table} columns={[
+        {key:'day',label:'اليوم',headerScope:'col',render:r=><>{iso(dmyText(r.day))}</>},
+        {key:'account',label:'الحساب الإعلاني',headerScope:'col',render:r=><>{r.account_label}</>},
+        {key:'amount',label:'المبلغ',headerScope:'col',render:r=><><Money amount={r.amount} currency={r.currency} /></>},
+        {key:'kind',label:'النوع',headerScope:'col',render:r=><>{kindLabel[r.kind]}</>},
+        {key:'source',label:'المصدر',headerScope:'col',render:r=><>{sourceLabel[r.source]}</>},
+        {key:'status',label:'الحالة',headerScope:'col',render:r=><><PostingState row={r} /></>},
+        {key:'action',label:'إجراءات',headerScope:'col',render:r=><><button type="button" className="billing-secondary" onClick={() => setOpen(r.id)}>فتح المستند</button></>}
+      ]}/>}</Result>
     {list.resource.status === 'ready' && <Pager count={cursors.length} next={list.resource.data.next_cursor} onBack={() => { setOpen(null); setCursors((c) => c.slice(0, -1)); }} onNext={(c) => { setOpen(null); setCursors((old) => [...old, c]); }} />}
     <p className="billing-table-note">الترحيل والتأجيل للمالك. التصحيح بيتم بمستند تسوية جديد، مش بتعديل مستند مرحّل.</p>
     {!write && <DisabledReason id="ad-spend-read-only">{OWNER_ONLY}</DisabledReason>}

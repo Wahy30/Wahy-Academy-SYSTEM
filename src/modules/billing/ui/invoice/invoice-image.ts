@@ -337,15 +337,4 @@ export async function renderInvoicePng(model: InvoiceImageModel, logo?: HTMLImag
 }
 
 /** مشاركة الملف الفعلي لو المتصفح بيدعمها، وإلا تنزيل. الإلغاء مش خطأ. مفيش ادعاء إن الرسالة اتسلمت. */
-export async function shareOrDownload(blob: Blob, name: string, mime = 'image/png'): Promise<'shared' | 'downloaded' | 'cancelled'> {
-  const file = new File([blob], name, { type: mime });
-  const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
-  if (nav.share && nav.canShare?.({ files: [file] })) {
-    try { await nav.share({ files: [file] }); return 'shared'; }
-    catch (e) { if ((e as DOMException)?.name === 'AbortError') return 'cancelled'; }
-  }
-  const url = URL.createObjectURL(blob), a = document.createElement('a');
-  a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  return 'downloaded';
-}
+export { shareOrDownload } from '../../../../web/documents/download';

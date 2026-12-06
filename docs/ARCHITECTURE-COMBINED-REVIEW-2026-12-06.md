@@ -34,3 +34,6 @@ Review B/C interaction first; then D/E/F/G; H checks and I inventory; evaluate c
 - Next commit: Conversations and Broadcasts main lists use ListView, preserving late-row emphasis, mobile labels (including blank action label), original columns and callbacks. Generic DOM-equivalence test added. Separate thread/detail and sending flows untouched. Remaining user/security tables and financial record forms remain open.
 - H follow-up: see H1 review doc for explicit transaction/outbox/jobs/privacy evidence and unresolved risks. No server-side runtime change.
 - All candidate-only changes are on PR #73, not the eight source PRs. Review the final head, not just the initial combined commit.
+
+## G2a — shared document delivery
+Extracted browser file delivery and native-share fallback to `src/web/documents/download.ts`; CSV and invoice exports reuse it. Existing names, BOM, content types, cancellation, download fallback delay, server permission response and invoice availability checks remain. URL/anchor cleanup also occurs on click failure. Shared-layer guard and regression tests added. ConfigGroup CSS decoupling is still pending because shared billing and global stylesheet rules have cascade dependencies; do not claim visual equivalence before browser comparison. J–T explicitly deferred until A–I review.

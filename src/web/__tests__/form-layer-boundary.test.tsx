@@ -15,7 +15,7 @@ const globals = new Set(['components.tsx','ViewContainer.tsx','ViewContainer.css
 function layer(p: string): number {
   if (/^src\/(shared|contracts)\//.test(p)) return 0;
   if (p === 'src/web/tokens.css' || foundation.has(p.replace(/^src\/web\//,''))) return 0;
-  if (/^src\/web\/(shell|list|charts|odoo-control-panel|control-panel|form\/notebook)\//.test(p) || globals.has(p.replace(/^src\/web\//,''))) return 1;
+  if (/^src\/web\/(shell|list|charts|documents|odoo-control-panel|control-panel|form\/notebook)\//.test(p) || globals.has(p.replace(/^src\/web\//,''))) return 1;
   if (p.startsWith('src/web/form/')) return 2;
   // App/Home/PublicPages and feature/server modules are not shared UI; do not make
   // existing feature-to-feature dependencies a migration prerequisite.

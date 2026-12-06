@@ -24,6 +24,8 @@ describe('App permission and session boundaries', () => {
   const focus = async () => { await act(async () => { window.dispatchEvent(new Event('focus')); }); };
   const render = async () => { await act(async () => { root.render(<App />); }); };
   beforeEach(() => {
+    // كارت القسم في صفحة الأقسام بقى بيفتح آخر صفحة للمستخدم في القسم (بند 4) — فكل تست بيبدأ من غير ذاكرة تست قبله.
+    localStorage.clear();
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); me = fakeMe('owner'); nextMe = null; nextLogout = null;
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
     fetchMock = vi.fn(async (url: string) => {

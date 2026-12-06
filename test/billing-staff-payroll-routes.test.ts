@@ -1,4 +1,5 @@
 // م229: مسارات مرتبات العاملين عبر HTTP حقيقي (طلب المنسق 3:26:36 م: المسارات الستة تتختبر HTTP مش مستوى خدمة بس). بيانات وهمية، D1 محلي فقط.
+import { env } from 'cloudflare:test';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ctx, admin, resetFamilies } from './support/accounting-review-2';
 import { req } from './support/families-harness';
@@ -42,6 +43,19 @@ describe('staff payroll draft routes over HTTP (payroll.* scope)', () => {
     expect(r.status).toBe(200);
     expect(r.json.members.map((m: { id: string }) => m.id)).toContain(id);
     expect((await req('GET', '/billing/staff-members', 'admin')).status).toBe(400);
+  });
+  // QA لوكال 6 ديسمبر: شاشة «العاملين» مفتوحة للمحاسب (قرار المالك: قراءة المرتبات) بس الأقسام والدليل كانوا بيرجعوا 403.
+  it('accountant reads departments and the staff directory, and still cannot write', async () => {
+    await env.DB.prepare("INSERT OR REPLACE INTO users(id,name,username,password_hash,role,role_key,active,created_at,updated_at) VALUES('u_accountant','Fake accountant','u_accountant','x','coordinator','accountant',1,'2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z')").run();
+    const id = await member('marketing');
+    const d = await req('GET', '/billing/departments', 'accountant');
+    expect(d.status).toBe(200);
+    expect(d.json.departments.map((x: { code: string }) => x.code)).toContain('marketing');
+    const m = await req('GET', '/billing/staff-members?department=marketing', 'accountant');
+    expect(m.status).toBe(200);
+    expect(m.json.members.map((x: { id: string }) => x.id)).toContain(id);
+    expect((await req('POST', '/billing/staff-members', 'accountant', { department_code: 'marketing', active: true, user_id: null, teacher_id: null, display_label: LABEL })).status).toBe(403);
+    expect((await req('PATCH', `/billing/staff-members/${id}`, 'accountant', { expected_version: 1, job_title: 'x', active: true })).status).toBe(403);
   });
   // QA 5 ديسمبر (P1): «إنشاء عامل» من الشاشة كان بيرجع 403 not_permitted للمالك.
   // السبب: راوت الـPOST كان بيبني سياق payroll.manage والخدمة بتفوّض على ledgerAuth اللي بيطلب سياق

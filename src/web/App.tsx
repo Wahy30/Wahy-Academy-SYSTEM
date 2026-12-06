@@ -10,21 +10,9 @@ import { ShellBar } from './shell/ShellBar';
 import { PanelHost } from './shell/ControlPanel';
 import { NoticeProvider } from './notice';
 import { LoadingState } from './components';
-import AppLauncher, { DEFAULT_SECTIONS, type LauncherSection } from './AppLauncher';
-import { SECTIONS, visibleItems, type SectionKey } from './shell/sections';
+import AppLauncher from './AppLauncher';
 import { rememberPage, resolveSectionTarget } from './shell/last-page';
-// الرئيسية (App Launcher): ست أيقونات بترتيب أحمد من DEFAULT_SECTIONS، مفلترة بالصلاحية، والداشبورد آخر واحدة.
-// اختيار قسم بيفتح آخر صفحة صالحة للمستخدم فيه (بند 4 من مواصفة 5 ديسمبر)، مش صفحة ثابتة.
-const LAUNCHER_SECTION: Record<string, SectionKey> = { sales: 'sales', accounting: 'accounts', education: 'education', reports: 'reports', settings: 'settings', dashboard: 'dashboard' };
-const sectionByKey = (key: SectionKey) => SECTIONS.find(s => s.key === key) ?? SECTIONS[0]!;
-function launcherSections(me: Me): LauncherSection[] {
-  return DEFAULT_SECTIONS.filter(s => {
-    const key = LAUNCHER_SECTION[s.id];
-    if (!key || s.id === 'dashboard') return true;
-    const sec = sectionByKey(key);
-    return canOpenPage(me, sec.home) || visibleItems(me, sec).length > 0;
-  });
-}
+import { LAUNCHER_SECTION, launcherSections, sectionByKey } from './shell/launcher-sections';
 import { Home } from './Home';
 import { Login, takeResetLink, type ResetLink } from '../modules/core/ui/Login';
 import { Users } from '../modules/core/ui/Users';

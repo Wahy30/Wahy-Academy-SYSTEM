@@ -86,6 +86,12 @@ export async function runFlows() {
     const next = { ...draftBody(ids.subscription, ids.family, 4000), period_start: day(31), period_end: day(61), due_date: day(36), invoice_date: day(0) };
     const dn = await step('billing', 'draft for the next period (valid, no overlap)', 'admin', 'POST', '/billing/invoice-drafts', next);
     if (dn?.draft_id) { const cn = await step('billing', 'issue next-period invoice (valid, no overlap)', 'owner', 'POST', `/billing/invoice-drafts/${dn.draft_id}/confirm`, {}); ids.invoice3 = cn?.invoice_id; }
+    // §١١ «المبيعات: تسجيل دفعة» = طلب دفعة بيتأكد من المالك/الإدارة (فصل اللي بيسجل عن اللي بيعتمد)، مش دفعة مباشرة.
+    if (ids.invoice3) {
+      const req = await step('billing', 'sales submits a payment request on their family', 'sales', 'POST', '/billing/payment-requests', { family_id: ids.family, amount: 4000, currency: 'USD', paid_at: new Date().toISOString(), idempotency_key: uuid(), txn_ref: uuid(), allocations: [{ invoice_id: ids.invoice3, amount: 4000 }] });
+      await step('billing', 'sales sees their own requests', 'sales', 'GET', '/billing/payment-requests/mine');
+      if (req?.request_id) await step('billing', 'admin confirms the sales payment request', 'admin', 'POST', `/billing/payment-requests/${req.request_id}/confirm`, {});
+    }
     const ds = await step('billing', 'draft for an already-issued period', 'admin', 'POST', '/billing/invoice-drafts', draftBody(ids.subscription, ids.family, 4000));
     if (ds?.draft_id) await step('billing', 'issuing an overlapping period is refused (409 expected)', 'owner', 'POST', `/billing/invoice-drafts/${ds.draft_id}/confirm`, {}, [409]);
   }

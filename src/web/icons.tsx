@@ -31,6 +31,7 @@ const P: Record<string, ReactNode> = {
   listView: <><path d="M8.5 6h12M8.5 12h12M8.5 18h12" /><circle cx="3.8" cy="6" r="1.2" /><circle cx="3.8" cy="12" r="1.2" /><circle cx="3.8" cy="18" r="1.2" /></>,
   kanbanView: <><rect x="3" y="4" width="5" height="16" rx="1.5" /><rect x="10" y="4" width="5" height="10" rx="1.5" /><rect x="17" y="4" width="4" height="13" rx="1.5" /></>,
   formView: <><rect x="4" y="3" width="16" height="18" rx="2.5" /><path d="M4 8h16M9 8v13" /></>,
+  bell: <><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2H4.5z" /><path d="M10 21h4" /></>,
   logout: <><path d="M15 4h3.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H15" /><path d="M10 17 5 12l5-5M5 12h11" /></>,
 };
 export type IconName = keyof typeof P;

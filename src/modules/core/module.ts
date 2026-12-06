@@ -14,6 +14,7 @@ import { DRIVE_BACKUP_JOB, driveBackupDaily, runDriveBackup } from './drive-back
 import { backupStatusGet, backupRunNow } from './backup-api';
 import { DRIVE_LINK_JOB, driveClientSave, driveLinkFinish, driveLinkStart, driveUnlink, runDriveLink } from './drive-link';
 import { PASSWORD_RESET_EMAIL_JOB, runSendPasswordReset } from './users';
+import { notificationsList, notificationsSummary, notificationsMarkRead } from './notifications';
 
 export const def: ModuleDef = {
   name: 'core',
@@ -40,6 +41,10 @@ export const def: ModuleDef = {
     { method: 'POST', path: '/system/outbox/:id/requeue', handler: 'outboxRequeue', permission: 'system.health' },
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     { method: 'GET', path: '/system/outbox/dead', handler: 'outboxDead', permission: 'system.health' },
+    // جرس إشعارات السيستم (0173): للمالك والإدارة بس — نفس بوابة صحة السيستم جوه الـ handler.
+    { method: 'GET', path: '/system/notifications', handler: 'notificationsList', permission: 'system.health' },
+    { method: 'GET', path: '/system/notifications/summary', handler: 'notificationsSummary', permission: 'system.health' },
+    { method: 'POST', path: '/system/notifications/read', handler: 'notificationsMarkRead', permission: 'system.health', bodyMedia: 'application/json' },
     // الدخول (عام بكتابة ← public_guarded + rate limit؛ الـ CSRF same-origin شغال عليها)
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     { method: 'POST', path: '/auth/login', handler: 'authLogin', permission: PUBLIC_GUARDED, guard: 'login_rate_limit', bodyMedia: 'application/json' },
@@ -84,6 +89,8 @@ export const def: ModuleDef = {
   tables: [
     'settings', 'settings_change_history', 'jobs', 'events', 'event_handlers_done', 'audit_log', 'audit_redactions',
     'users', 'user_sessions', 'api_tokens', 'login_attempts', 'imports', 'import_rejections', 'drive_credentials', 'password_reset_codes', 'academy_assets',
+    // جرس الإشعارات (0173): الإشعار بيتكتب من systemAlertStatements (بنية تحتية) والقراءة لكل مستخدم من هنا.
+    'system_notifications', 'system_notification_reads',
   ],
   emits: ['auth.resetCodeIssued', 'auth.resetCodeFlagged'],
   handles: {
@@ -92,6 +99,6 @@ export const def: ModuleDef = {
   },
 };
 
-export const module: ModuleImpl = { def, api: { ...api, rolePermissionsGet, rolePermissionsPut, rolePermissionsReset, createImport, rejectImportRow, sealImport, completeImport, importReport, oldChatSettingsGet, oldChatSettingsSet, academyProfileGet, academyProfileSet, academyLogoUpload, academyLogoServe, backupStatusGet, backupRunNow, driveClientSave, driveLinkStart, driveLinkFinish, driveUnlink }, handlers: { onTeacherSuspended, onMergeAuditRedaction }, guards: { login_rate_limit: loginRateLimitGuard, logout_session: logoutSessionGuard },
+export const module: ModuleImpl = { def, api: { ...api, notificationsList, notificationsSummary, notificationsMarkRead, rolePermissionsGet, rolePermissionsPut, rolePermissionsReset, createImport, rejectImportRow, sealImport, completeImport, importReport, oldChatSettingsGet, oldChatSettingsSet, academyProfileGet, academyProfileSet, academyLogoUpload, academyLogoServe, backupStatusGet, backupRunNow, driveClientSave, driveLinkStart, driveLinkFinish, driveUnlink }, handlers: { onTeacherSuspended, onMergeAuditRedaction }, guards: { login_rate_limit: loginRateLimitGuard, logout_session: logoutSessionGuard },
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   every5m: { importAutoComplete }, daily: { authRetention: authRetentionCleanup, driveBackup: driveBackupDaily }, jobs: { [DRIVE_BACKUP_JOB]: runDriveBackup, [DRIVE_LINK_JOB]: runDriveLink, [PASSWORD_RESET_EMAIL_JOB]: runSendPasswordReset } };

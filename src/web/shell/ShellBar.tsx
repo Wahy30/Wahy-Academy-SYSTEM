@@ -5,6 +5,7 @@ import type { PageArgs } from '../hash-route';
 import { Icon } from '../icons';
 import { SECTIONS, itemMatches, itemPages, menuKey, sectionForRoute, sectionSettings, visibleItems, type MenuItem } from './sections';
 import { pageLabel } from '../Navigation';
+import { NotificationBell } from './NotificationBell';
 
 // الشريط العلوي المشترك (مواصفة أحمد 5 ديسمبر 2026، تصميم أودو بمنطق React — مفيش كود أودو):
 // ديسكتوب: زر «الأقسام» ثابت + اسم القسم + منيوهات القسم الحالي بس (منيو ليها صب بتفتح منسدلة
@@ -184,6 +185,7 @@ export function ShellBar({ me, page, args, familyId, onNavigate, onLogout, assis
     </nav></>}
     <div className="shell-trailing">
       {!launcher && settings && <button type="button" className="shell-settings" onClick={() => go(settings)} aria-label={settings.label} title={settings.label}><Icon name="gear" size={18} /></button>}
+      <NotificationBell me={me} onNavigate={(p) => { setUser(false); setOpenMenu(null); setPanel(false); onNavigate(p); }} />
       {profile}
       {assistant && <div className="shell-assistant-slot" onClickCapture={e => { if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return; setUser(false); setOpenMenu(null); setPanel(false); }}>{assistant}</div>}
     </div>

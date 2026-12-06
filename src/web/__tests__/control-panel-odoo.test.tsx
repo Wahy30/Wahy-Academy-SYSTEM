@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { URL as NodeURL } from 'node:url';
 import { ControlPanel, PanelHost } from '../shell/ControlPanel';
 import OdooControlPanel from '../ControlPanel';
+import { panelExportProps, panelPagerButtonProps } from '../control-panel/PanelParts';
 
 const stylesCss = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../list/list.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../control-panel.css', import.meta.url), 'utf8');
 
@@ -116,6 +117,25 @@ describe('shared control panel contract', () => {
     await vi.waitFor(() => expect([...host.querySelectorAll('.o_switch_view')].map(el=>el.getAttribute('aria-label'))).toEqual(['قائمة','نموذج']));
     await act(async () => host.querySelector<HTMLButtonElement>('.o_switch_view[aria-label="نموذج"]')!.click());
     expect(onChange).toHaveBeenCalledWith('form');
+  });
+  it.each(['react','odoo'] as const)('shares export, paging and grouping behavior in %s layout', async adapter => {
+    const onExport=vi.fn(), onPrev=vi.fn(), onNext=vi.fn(), onGroup=vi.fn();
+    const render=(blocked:boolean)=>act(async()=>{const cfg={export:{onExport,reason:blocked?'مفيش صفوف':null},pager:{from:1,to:25,total:50,canPrev:!blocked,canNext:!blocked,onPrev,onNext,prevReason:blocked?'دي أول صفحة.':null,nextReason:blocked?'مفيش صفحة تالية.':null},grouping:{value:'',options:[{value:'',label:'بدون'},{value:'status',label:'الحالة'}],onChange:onGroup}};root.render(adapter==='react'?<ControlPanel page="billing" args={{}} onNavigate={()=>{}} cfg={cfg}/>:<OdooControlPanel breadcrumbs={<span>السجلات</span>} cfg={cfg}/>);});
+    const buttons=()=>({exportButton:[...host.querySelectorAll('button')].find(b=>b.textContent==='تصدير الصفحة الظاهرة CSV')!,previous:host.querySelector<HTMLButtonElement>('button[aria-label="الصفحة السابقة"]')!,next:host.querySelector<HTMLButtonElement>('button[aria-label="الصفحة التالية"]')!});
+    await render(true);await vi.waitFor(()=>expect(buttons().exportButton).toBeTruthy());
+    for(const button of Object.values(buttons())){expect(button.disabled).toBe(true);expect(button.getAttribute('aria-describedby')).toBeTruthy();await act(async()=>button.click());}
+    expect(onExport).not.toHaveBeenCalled();expect(onPrev).not.toHaveBeenCalled();expect(onNext).not.toHaveBeenCalled();
+    await render(false);await vi.waitFor(()=>expect(buttons().exportButton.disabled).toBe(false));
+    for(const button of Object.values(buttons())){expect(button.disabled).toBe(false);await act(async()=>button.click());}
+    expect(onExport).toHaveBeenCalledTimes(1);expect(onPrev).toHaveBeenCalledTimes(1);expect(onNext).toHaveBeenCalledTimes(1);
+    const select=host.querySelector<HTMLSelectElement>(adapter==='react'?'.cp-grouping select':'.control-panel-filter-options select')!;
+    await act(async()=>{select.value='status';select.dispatchEvent(new Event('change',{bubbles:true}));});expect(onGroup).toHaveBeenCalledWith('status');
+  });
+  it('guards action callbacks even when invoked without a native disabled button',()=>{
+    const action=vi.fn(),pager={from:1,to:0,total:0,canPrev:false,canNext:false,onPrev:action,onNext:action};
+    panelExportProps({onExport:action,reason:'ممنوع'},'export').onClick();
+    panelPagerButtonProps(pager,'prev','prev').onClick();panelPagerButtonProps(pager,'next','next').onClick();
+    expect(action).not.toHaveBeenCalled();
   });
   it('both layouts show the same explicit zero-results message', async () => {
     const pager={from:1,to:0,total:0,canPrev:false,canNext:false,onPrev:vi.fn(),onNext:vi.fn()};

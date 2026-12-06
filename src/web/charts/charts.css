@@ -1,0 +1,27 @@
+/* part 74: owner charts */
+.chart-frame { display: grid; gap: .5rem; min-width: 0; max-width: 100%; }
+.chart-frame > * { min-width: 0; max-width: 100%; }
+.chart-frame-head { display: flex; justify-content: flex-end; }
+.chart-line { width: 100%; overflow-x: auto; overflow-y: hidden; min-width: 0; max-width: 100%; container-type: inline-size; }
+.chart-line svg { width: 100%; min-width: 560px; height: auto; display: block; max-height: 260px; }
+/* QA 6 ديسمبر 2026 (390): الرسم كان 560px جوه كارت 330px، فالكارت كان بيسحب أفقيًا جوه نفسه.
+   القرار بالحاوية مش بالشاشة: لو عرض صندوق الرسم نفسه أقل من 600px، الرسم بيدخل بعرض الحاوية (min-width 100%).
+   ليه container query: فوق 960px لوحة المالك شبكة عمودين، فكل كارت ~470px — media query للشاشة مش هتكشف ده. */
+@container (max-width: 600px) { .chart-line svg { min-width: 100%; } }
+.chart-axis { stroke: #cdbf9f; stroke-width: 1; }
+.chart-path { stroke: var(--brand); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.chart-dot { fill: var(--gold); stroke: #fff; stroke-width: 1.5; }
+.chart-dot:focus { outline: 2px solid var(--brand); }
+.chart-tick { font-size: 11px; fill: #6d6455; }
+.chart-value { font-size: 12px; font-weight: 700; fill: var(--brand); }
+.chart-unavailable { color: #6d6455; margin: .5rem 0; }
+.chart-progress, .chart-compare-row { display: grid; gap: .3rem; }
+.chart-compare { display: grid; gap: .8rem; }
+.chart-progress-head { display: flex; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+.chart-progress-track { height: .8rem; border-radius: 6px; overflow: hidden; background: #f1e8d7; }
+.chart-progress-track > span { display: block; height: 100%; background: var(--brand); border-radius: 6px; }
+@media (max-width: 480px) { .chart-tick { font-size: 13px; } .chart-value { font-size: 14px; } }
+
+.chart-line-wrap { min-width: 0; max-width: 100%; }
+.chart-scroll-hint { display: none; margin: .2rem 0 0; font-size: .75rem; color: #6d6455; text-align: center; }
+@media (max-width: 600px) { .chart-scroll-hint { display: block; } }

@@ -58,6 +58,16 @@ describe('family statement',()=>{
     await act(async()=>invoiceButton!.click());
     expect(open).toHaveBeenCalledWith('01M92EH7ZC7RTAJE1ZBC6T36R1');
   });
+  it('keeps all five financial tables as single responsive, labelled tables, including draft credit and refund rows',async()=>{
+    transport.mockImplementation(async()=>response({...body,credit_notes:[{id:'credit-test',reference:null,invoice_reference:'INV/2026/00001',created_at:'2026-01-04T09:00:00.000Z',amount:100,currency:'USD',status:'draft',debt_reduction:100,credit_amount:0}],refunds:[{id:'refund-test',payment_reference:'PAY/2026/00001',created_at:'2026-01-04T09:00:00.000Z',amount:50,currency:'USD',reason_code:'duplicate_payment'}]}));
+    await render(<FamilyStatement me={me('owner')} familyId={id}/>);await settle();
+    const tables=[...host.querySelectorAll('.billing-scroll[role="region"] .screen-table-scroll.mobile-cards table')];
+    expect(tables.map(t=>t.getAttribute('aria-label'))).toEqual(['فواتير الأسرة','دفعات الأسرة','عكس دفعات الأسرة','إشعارات الأسرة الدائنة','مرتجعات الأسرة']);
+    for(const table of tables){const headings=[...table.querySelectorAll('thead th')].map(t=>t.textContent);for(const row of table.querySelectorAll('tbody tr'))expect([...row.querySelectorAll('td')].map(t=>t.getAttribute('data-label'))).toEqual(headings);}
+    expect(tables[3]!.querySelector('[data-label="تخفيض الدين"]')?.textContent).toBe('مش متاح');
+    expect(tables[3]!.querySelector('[data-label="رصيد دائن"]')?.textContent).toBe('مش متاح');
+    expect(tables[4]!.textContent).toContain('دفعة مكررة');
+  });
   // قرار 5 ديسمبر (مراجعة UX): المنع بيفضل منع، بس بيتقال بنص واضح بدل فراغ المستخدم يحسبه عيب.
   it('shows an explicit "for accounting" block and asks for nothing when the account cannot read billing',async()=>{
     await render(<FamilyStatement me={me('sales')} familyId={id}/>);

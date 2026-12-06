@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChartFrame, LineChart, ProgressBar } from '../../modules/reports/ui/Charts';
+import { ChartFrame as SharedChartFrame, LineChart as SharedLineChart, ProgressBar as SharedProgressBar } from '../charts/Charts';
 import { RevenueSeriesChart, FunnelChart } from '../../modules/reports/ui/OwnerCharts';
 import { DecisionMetrics } from '../../modules/reports/ui/DecisionMetrics';
 import { NumberValue, percentText } from '../../modules/reports/ui/ReportComponents';
@@ -215,3 +216,5 @@ describe('LineChart last value label', () => {
     expect(Number(v.getAttribute('y'))).toBeGreaterThan(Number(c.getAttribute('cy')));
   });
 });
+
+it('legacy chart exports resolve to the standalone shared components',()=>{expect(ChartFrame).toBe(SharedChartFrame);expect(LineChart).toBe(SharedLineChart);expect(ProgressBar).toBe(SharedProgressBar);});

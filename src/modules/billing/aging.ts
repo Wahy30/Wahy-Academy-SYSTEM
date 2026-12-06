@@ -6,7 +6,7 @@ import { cairoToday } from '../../shared/time';
 import { familyNames } from '../families/queries';
 import { ledgerReadAuth } from './ledger-common';
 import { INVOICE_ALLOCATED_SQL, LIVE_FAMILY_SQL } from './queries';
-import { invalid } from './validation';
+import { conflict, invalid } from './validation';
 import { date } from './ledger-common';
 
 /** الشرائح ثابتة ومعلنة للواجهة: غير مستحقة، 0–30، 31–60، 61–90، وأكثر من 90 يومًا. */
@@ -55,12 +55,12 @@ export async function readAgingReport(ctx: Ctx, input: unknown): Promise<AgingRe
         AND EXISTS (SELECT 1 FROM journal_entries j WHERE j.source_type='invoice' AND j.source_id=i.id AND j.posting_kind='issue' AND j.status='posted'
           AND (?3 IS NULL OR j.posting_date>=?3) AND (?4 IS NULL OR j.posting_date<=?4)))
     GROUP BY family_id ORDER BY family_id LIMIT 501`).bind(currency, as_of, start, end).all<{ family_id: string; bnd: number; b0: number; b1: number; b2: number; b3: number; invoices: number }>();
-  const truncated = results.length > 500;
-  const page = truncated ? results.slice(0, 500) : results;
-  const names = await familyNames(ctx.db, page.map((r) => r.family_id));
+  // Never publish a partial financial total as a complete report.
+  if (results.length > 500) return conflict('التقرير فيه أكتر من 500 أسرة، فالإجمالي غير متاح. ضيّق فترة الترحيل واعرض التقرير تاني.');
+  const names = await familyNames(ctx.db, results.map((r) => r.family_id));
   const totals = { not_due: 0, '0_30': 0, '31_60': 0, '61_90': 0, over_90: 0 } as Record<AgingBucket, number>;
   let invoice_count = 0;
-  const rows: AgingRow[] = page.map((r) => {
+  const rows: AgingRow[] = results.map((r) => {
     // أي رقم مش عدد صحيح آمن ← التقرير «غير متاح» بدل مجموع غلط.
     const amounts = { not_due: r.bnd, '0_30': r.b0, '31_60': r.b1, '61_90': r.b2, over_90: r.b3 } as Record<AgingBucket, number>;
     for (const b of AGING_BUCKETS) if (!ok(amounts[b])) return invalid('aging totals exceed safe integer', 'field_invalid_format');
@@ -72,8 +72,8 @@ export async function readAgingReport(ctx: Ctx, input: unknown): Promise<AgingRe
   });
   for (const b of AGING_BUCKETS) if (!ok(totals[b])) return invalid('aging totals exceed safe integer', 'field_invalid_format');
   const grand = AGING_BUCKETS.reduce((sum, b) => sum + totals[b], 0);
-  if (!ok(grand)) return invalid('aging totals exceed safe integer', 'field_invalid_format');
+  if (!ok(grand) || !ok(invoice_count)) return invalid('aging totals exceed safe integer', 'field_invalid_format');
   // الأعلى مديونية الأول، والفارغ في الآخر — نفس ترتيب شاشات التحصيل.
   rows.sort((a, b) => b.total - a.total || (a.family_id < b.family_id ? -1 : 1));
-  return { currency, as_of, period_start: start, period_end: end, buckets: AGING_BUCKETS, rows, totals: { ...totals, total: grand }, invoice_count, truncated };
+  return { currency, as_of, period_start: start, period_end: end, buckets: AGING_BUCKETS, rows, totals: { ...totals, total: grand }, invoice_count, truncated: false };
 }

@@ -137,3 +137,34 @@ describe('aging buckets', () => {
     expect(() => assertGate(GATES.IR, authorize(teacher, 'billing.read')!)).toThrow();
   });
 });
+
+it('returns exact totals at 500 distinct indebted families and rejects 501 instead of truncating', async () => {
+  const first = await invoice('2026-01-15');
+  const journal = await env.DB.prepare("SELECT id FROM journal_entries WHERE source_type='invoice' AND source_id=?1 AND posting_kind='issue' AND status='posted'").bind(first.invoice_id).first<{id:string}>();
+  expect(journal).not.toBeNull();
+  const lines = (await env.DB.prepare('SELECT id FROM journal_lines WHERE entry_id=?1').bind(journal!.id).all<{id:string}>()).results;
+  expect(lines.length).toBeGreaterThanOrEqual(2);
+  // Minimal read-report fixtures, with real families, invoices and balanced posted journals; no production guards dropped.
+  async function addFamilies(count: number, offset: number) {
+    let batch: D1PreparedStatement[] = [];
+    for (let n=0; n<count; n++) {
+      const f=ulid(), inv=ulid(), j=ulid(), seq=offset+n;
+      batch.push(
+        env.DB.prepare("INSERT INTO families(id,parent_name,source_key,next_step,next_step_at,assignee_id,created_at,updated_at) SELECT ?1,'Fake Family '||?2,source_key,next_step,next_step_at,assignee_id,created_at,updated_at FROM families WHERE id=?3").bind(f,seq,first.family_id),
+        env.DB.prepare("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,created_by,updated_at,reference,invoice_date) SELECT ?1,?2,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,created_by,updated_at,?3,invoice_date FROM invoices WHERE id=?4").bind(inv,f,'INV-'+String(seq+1).padStart(8,'0'),first.invoice_id),
+        env.DB.prepare("INSERT INTO journal_entries(id,source_type,source_id,posting_kind,posting_date,currency,status,created_at,created_by,updated_at) SELECT ?1,source_type,?2,posting_kind,posting_date,currency,'draft',created_at,created_by,created_at FROM journal_entries WHERE id=?3").bind(j,inv,journal!.id),
+        ...lines.map(l=>env.DB.prepare("INSERT INTO journal_lines(id,entry_id,currency,account_id,category_version_id,debit,credit,created_at,created_by) SELECT ?1,?2,currency,account_id,category_version_id,debit,credit,created_at,created_by FROM journal_lines WHERE id=?3").bind(ulid(),j,l.id)),
+        env.DB.prepare("UPDATE journal_entries SET status='posted',posted_at=?2,updated_at=?2 WHERE id=?1").bind(j,at),
+      );
+      if(batch.length>=60){await env.DB.batch(batch);batch=[];}
+    }
+    if(batch.length) await env.DB.batch(batch);
+  }
+  await addFamilies(499,1);
+  const full=await report();
+  expect(full.rows).toHaveLength(500); expect(full.invoice_count).toBe(500); expect(full.totals['31_60']).toBe(500*856); expect(full.totals.total).toBe(500*856); expect(full.truncated).toBe(false);
+  await addFamilies(1,500);
+  const count=await env.DB.prepare("SELECT COUNT(DISTINCT family_id) AS n FROM invoices WHERE status='open' AND currency='USD'").first<{n:number}>();
+  expect(count!.n).toBe(501);
+  await expect(report()).rejects.toMatchObject({code:'conflict',message:'التقرير فيه أكتر من 500 أسرة، فالإجمالي غير متاح. ضيّق فترة الترحيل واعرض التقرير تاني.'});
+},120_000);

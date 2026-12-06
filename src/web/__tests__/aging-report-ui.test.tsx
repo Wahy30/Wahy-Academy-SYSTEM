@@ -59,10 +59,14 @@ describe('aging report screen', () => {
     expect(host.textContent).toContain('مفيش فواتير غير مسددة في الفترة دي');
   });
 
-  it('warns that only 500 families are shown when the report is truncated', async () => {
+  it('rejects a legacy truncated report without displaying partial rows, counts or totals', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json(report({ truncated: true }))));
     await act(async () => root.render(<AgingReport me={me('owner')} />));
-    expect(host.textContent).toContain('معروض أول 500 بس');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('البيانات مش كاملة');
+    expect(host.querySelector('table')).toBeNull();
+    expect(host.textContent).not.toContain('الإجمالي العام');
+    expect(host.textContent).not.toContain('2 فاتورة غير مسددة');
+    expect(host.textContent).not.toContain('أسرة النور');
   });
 
   it('refuses a broken date range before it asks the server', async () => {
@@ -76,4 +80,14 @@ describe('aging report screen', () => {
     await act(async () => type(dates[2]!, '2026-12-01'));
     expect(host.textContent).toContain('اختار تواريخ صحيحة');
   });
+});
+
+it('shows the server limit message without any misleading total', async () => {
+  const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('fetch', vi.fn(async () => json({error:{code:'conflict',message:'التقرير فيه أكتر من 500 أسرة، فالإجمالي غير متاح. ضيّق فترة الترحيل واعرض التقرير تاني.'}},409)));
+  try {
+    await act(async () => root.render(<AgingReport me={me('owner')}/>));
+    expect(host.textContent).toContain('الإجمالي غير متاح'); expect(host.querySelector('table')).toBeNull();
+  } finally { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); }
 });

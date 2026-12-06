@@ -1,7 +1,8 @@
 import './billing.css';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { CURRENCIES, type Currency } from '../../../contracts/types';
 import { errorText, type Me } from '../../../web/api';
+import { ListView } from '../../../web/list/ListView';
 import { useResource } from '../../../web/useResource';
 import { EmptyState, StatusBadge } from '../../../web/components';
 import { Money, Result } from './parts';
@@ -34,20 +35,18 @@ export function Prices({ me }: { me: Me }) {
   </section>;
 }
 
+function PriceTable({label,children}:{label:string;children:ReactNode}){return <div className="screen-table-scroll"><table className="price-table" aria-label={label}>{children}</table></div>;}
+
 function PackageGroup({ me, minutes, packages, rows, busy, onToggle, onConfirm, onWithdraw }: { me: Me; minutes: number; packages: PackageView[]; rows: PriceView[]; busy: boolean; onToggle: (p: PackageView, active: boolean) => void; onConfirm: (r: PriceView) => void; onWithdraw: (r: PriceView) => void }) {
   return <article className="billing-panel" aria-label={`باقات ${minutes} دقيقة`}>
     <header className="billing-panel-heading"><h3>حصة {minutes} دقيقة</h3></header>
-    <div className="screen-table-scroll"><table className="price-table" aria-label={`أسعار باقات ${minutes} دقيقة`}>
-      <thead><tr><th>الباقة</th><th>البيع</th><th>السعر الشهري</th><th>يبدأ من</th><th>حالة السعر</th><th>إجراءات</th></tr></thead>
-      <tbody>{packages.map((p) => { const list = rows.filter((r) => r.package_id === p.id); return <tr key={p.id} aria-label={packageName(p)}>
-        <td><span className="cell-main">{p.lessons_per_week} حصص في الأسبوع</span><span className="cell-sub">{packageName(p)}</span></td>
-        {/* قرار 5 ديسمبر: الباقة بلا سعر مش باقة — بتتعرض مسودة مهما كانت علامة النشاط، ومش بتظهر في إنشاء الاشتراك. */}
-        <td>{list.length === 0 ? <StatusBadge>مسودة</StatusBadge> : p.active ? <StatusBadge>بتتباع</StatusBadge> : <StatusBadge>موقوفة</StatusBadge>}</td>
-        <td>{list.length ? list.map((r) => <div key={r.id}><Money amount={r.amount} currency={r.currency} /></div>) : <span className="hint">مفيش سعر. الباقة دي مسودة — حدّد سعرها عشان تبقى نشطة.</span>}</td>
-        <td>{list.map((r) => <div key={r.id}>{formatDate(r.effective_from)}</div>)}</td>
-        <td>{list.map((r) => <div key={r.id} className="screen-actions"><StatusBadge>{STATE_LABEL[r.state]}</StatusBadge>{r.confirmed ? <StatusBadge>متأكد</StatusBadge> : <StatusBadge>مش متأكد</StatusBadge>}</div>)}</td>
-        {/* مواصفة 4 Dec 2026: الأزرار بقت في «⋯» بدل ما تزحم الصف. */}
-        <td><details className="row-menu"><summary aria-label={`إجراءات ${packageName(p)}`}>⋯</summary>
+    <ListView label={`أسعار باقات ${minutes} دقيقة`} rows={packages.map(p=>({p,list:rows.filter(r=>r.package_id===p.id)}))} rowKey={x=>x.p.id} tableRowLabel={x=>packageName(x.p)} tableLayout="plain" tableAdapter={PriceTable} showEmptyTable columns={[
+      {key:'package',label:'الباقة',render:({p,list})=><><span className="cell-main">{p.lessons_per_week} حصص في الأسبوع</span><span className="cell-sub">{packageName(p)}</span></>},
+      {key:'sale',label:'البيع',render:({p,list})=><>{list.length === 0 ? <StatusBadge>مسودة</StatusBadge> : p.active ? <StatusBadge>بتتباع</StatusBadge> : <StatusBadge>موقوفة</StatusBadge>}</>},
+      {key:'price',label:'السعر الشهري',render:({p,list})=><>{list.length ? list.map((r) => <div key={r.id}><Money amount={r.amount} currency={r.currency} /></div>) : <span className="hint">مفيش سعر. الباقة دي مسودة — حدّد سعرها عشان تبقى نشطة.</span>}</>},
+      {key:'date',label:'يبدأ من',render:({p,list})=><>{list.map((r) => <div key={r.id}>{formatDate(r.effective_from)}</div>)}</>},
+      {key:'status',label:'حالة السعر',render:({p,list})=><>{list.map((r) => <div key={r.id} className="screen-actions"><StatusBadge>{STATE_LABEL[r.state]}</StatusBadge>{r.confirmed ? <StatusBadge>متأكد</StatusBadge> : <StatusBadge>مش متأكد</StatusBadge>}</div>)}</>},
+      {key:'actions',label:'إجراءات',render:({p,list})=><><details className="row-menu"><summary aria-label={`إجراءات ${packageName(p)}`}>⋯</summary>
           <div className="row-menu-panel">
             {list.map((r) => <span key={r.id} className="screen-actions">
               {!r.confirmed && canConfirmPrices(me) && <button type="button" disabled={busy} onClick={() => onConfirm(r)}>تأكيد السعر</button>}
@@ -55,9 +54,8 @@ function PackageGroup({ me, minutes, packages, rows, busy, onToggle, onConfirm, 
             </span>)}
             {canTogglePackages(me) && p.updated_at && <button type="button" className="billing-secondary" disabled={busy} onClick={() => onToggle(p, !p.active)}>{p.active ? 'إيقاف البيع' : 'تفعيل البيع'}</button>}
           </div>
-        </details></td>
-      </tr>; })}</tbody>
-    </table></div>
+        </details></>}
+    ]}/>
   </article>;
 }
 

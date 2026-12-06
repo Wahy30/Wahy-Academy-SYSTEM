@@ -169,3 +169,8 @@ it('compact list exposes a keyboard-focusable scrollport only while measured con
 it('kanban selection uses a dedicated touch target without opening the card',async()=>{
   const select=vi.fn(),open=vi.fn();await act(async()=>root.render(<ListView label="سجلات" rows={rows} rowKey={r=>r.id} columns={columns} selectable onSelect={select} onOpen={open} view="kanban" kanban={r=>({title:r.name})}/>));const target=host.querySelector<HTMLLabelElement>('.lv-card-select')!;expect(target.querySelector('input[type="checkbox"]')).not.toBeNull();await act(async()=>target.click());expect(select).toHaveBeenCalledExactlyOnceWith(['a']);expect(open).not.toHaveBeenCalled();
 });
+
+it('preserves row header semantics, accessible row names and caller-owned table totals',async()=>{
+  await act(async()=>root.render(<ListView label="كشف" rows={rows} rowKey={r=>r.id} tableRowLabel={r=>r.name} tableLayout="plain" columns={[{key:'name',label:'الأسرة',headerScope:'col',rowHeader:true,render:r=>r.name},{key:'amount',label:'المبلغ',headerScope:'col',render:r=>r.amount}]} footer={<tr><th scope="row">الإجمالي العام</th><td>2000</td></tr>}/>));
+  const table=host.querySelector('table')!;expect(table.querySelectorAll('thead th[scope="col"]')).toHaveLength(2);expect(table.querySelector('tbody tr')?.getAttribute('aria-label')).toBe(rows[0]!.name);expect(table.querySelectorAll('tbody th[scope="row"]')).toHaveLength(2);expect(table.querySelector('tfoot th[scope="row"]')?.textContent).toBe('الإجمالي العام');expect(table.querySelector('tfoot td')?.textContent).toBe('2000');
+});

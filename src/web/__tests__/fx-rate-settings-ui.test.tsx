@@ -25,6 +25,7 @@ describe('fx rate settings screen', () => {
     await act(async () => root.render(<FxRateSettings me={me('owner')} />));
     const a = host.querySelector('a[href="https://www.exchangerate-api.com"]') as HTMLAnchorElement;
     expect(a.textContent).toBe('Rates By Exchange Rate API'); expect(a.rel).toContain('noopener');
+    const table=host.querySelector('table[aria-label="مصادر سعر الصرف"]')!;expect(table.querySelectorAll('thead th[scope="col"]')).toHaveLength(3);expect(table.querySelectorAll('tbody tr')).toHaveLength(2);
     expect(host.textContent).toContain('1 USD = 48.5 EGP');
     await act(async () => ([...host.querySelectorAll('button')].find((b) => b.textContent === 'إقفال') as HTMLButtonElement).click());
     let post = fetch.mock.calls.find((c) => c[1]?.method === 'POST')!;

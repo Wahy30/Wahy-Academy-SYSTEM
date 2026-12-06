@@ -2,6 +2,7 @@
 import './billing.css';
 import { useState, useRef } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
+import { ListView } from '../../../web/list/ListView';
 import { useResource } from '../../../web/useResource';
 import { Result, Table } from './parts';
 import { canChangePeriodLock, canReadLedgerScreen } from './ledger-reports-client';
@@ -40,14 +41,11 @@ export function FxRateSettings({ me }: { me: Me }) {
       <section className="billing-panel" aria-label="المصادر">
         <h3>المصادر (قائمة ثابتة)</h3>
         <p className="hint">{d.last_rate ? 'آخر سعر: ' + d.last_rate.effective_date + ' — 1 USD = ' + showRate(d.last_rate.rate_scaled, 1_000_000) + ' EGP (' + (STATUS[d.last_rate.status] ?? 'مش معروف') + ')' : 'مفيش سعر لسه.'}</p>
-        <Table label="مصادر سعر الصرف">
-          <thead><tr><th scope="col">المصدر</th><th scope="col">الحالة</th><th scope="col">تجربة</th></tr></thead>
-          <tbody>{d.sources.map((s) => <tr key={s.code}>
-            <td>{s.label}{s.attribution && <><br /><a href={s.attribution.url} target="_blank" rel="noopener noreferrer">{s.attribution.text}</a></>}</td>
-            <td>{s.enabled ? 'نشط' : 'مش نشط'} <button type="button" disabled={!owner || busy || !s.updated_at} {...reasonAttrs(!owner || busy || !s.updated_at ? 'استنى لما التحديث يخلص.' : null, 'fx-source-' + s.code)} onClick={() => void run(() => api('POST', '/billing/fx-sources/enable', { code: s.code, enabled: !s.enabled, expected_updated_at: s.updated_at }), s.enabled ? 'اتقفل المصدر.' : 'اتفتح المصدر.')}>{s.enabled ? 'إقفال' : 'تشغيل'}</button>{(busy || !s.updated_at) && <DisabledReason id={'fx-source-' + s.code}>استنى لما التحديث يخلص.</DisabledReason>}</td>
-            <td><button type="button" onClick={() => void test(s.code)}>جرّب الاتصال</button> <span role="status">{tests[s.code]}</span></td>
-          </tr>)}</tbody>
-        </Table>
+        <ListView label="مصادر سعر الصرف" rows={d.sources} rowKey={s=>s.code} tableLayout="plain" tableAdapter={Table} showEmptyTable columns={[
+          {key:'source',label:'المصدر',headerScope:'col',render:s=><>{s.label}{s.attribution && <><br /><a href={s.attribution.url} target="_blank" rel="noopener noreferrer">{s.attribution.text}</a></>}</>},
+          {key:'status',label:'الحالة',headerScope:'col',render:s=><>{s.enabled ? 'نشط' : 'مش نشط'} <button type="button" disabled={!owner || busy || !s.updated_at} {...reasonAttrs(!owner || busy || !s.updated_at ? 'استنى لما التحديث يخلص.' : null, 'fx-source-' + s.code)} onClick={() => void run(() => api('POST', '/billing/fx-sources/enable', { code: s.code, enabled: !s.enabled, expected_updated_at: s.updated_at }), s.enabled ? 'اتقفل المصدر.' : 'اتفتح المصدر.')}>{s.enabled ? 'إقفال' : 'تشغيل'}</button>{(busy || !s.updated_at) && <DisabledReason id={'fx-source-' + s.code}>استنى لما التحديث يخلص.</DisabledReason>}</>},
+          {key:'test',label:'تجربة',headerScope:'col',render:s=><><button type="button" onClick={() => void test(s.code)}>جرّب الاتصال</button> <span role="status">{tests[s.code]}</span></>}
+        ]}/>
       </section>
       <section className="billing-panel" aria-label="سعر يدوي">
         <h3>سعر يدوي (لو الجلب التلقائي فشل)</h3>

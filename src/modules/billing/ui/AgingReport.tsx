@@ -3,6 +3,7 @@
 import './billing.css';
 import { useState } from 'react';
 import type { Me } from '../../../web/api';
+import { ListView } from '../../../web/list/ListView';
 import { useResource } from '../../../web/useResource';
 import { Money, Result, Table } from './parts';
 import { AGING_BUCKETS, canReadAging, loadAging, type AgingBucket, type AgingCur, type AgingRow } from './aging-client';
@@ -36,21 +37,14 @@ export function AgingReport({ me }: { me: Me }) {
       {!valid && <p role="alert" className="billing-notice">اختار تواريخ صحيحة (البداية قبل النهاية).</p>}
       {valid && <Result resource={resource} reload={reload}>{(r) => r.truncated ? <p role="alert" className="billing-notice">التقرير غير متاح لأن البيانات مش كاملة. ضيّق فترة الترحيل واعرض التقرير تاني.</p> : <>
         <p className="hint">{r.invoice_count.toLocaleString('en-US')} فاتورة غير مسددة · {r.rows.length.toLocaleString('en-US')} أسرة · التقرير لحد <bdi dir="ltr">{r.as_of}</bdi>.</p>
-        {r.rows.length === 0 ? <p className="billing-notice" role="status">مفيش فواتير غير مسددة في الفترة دي.</p> : <Table label="أعمار الديون">
-          <thead><tr><th scope="col">الأسرة</th>{AGING_BUCKETS.map((b) => <th key={b} scope="col">{BUCKET_LABELS[b]}</th>)}<th scope="col">الإجمالي</th><th scope="col">الفواتير</th></tr></thead>
-          <tbody>{r.rows.map((x) => <RowView key={x.family_id} row={x} currency={currency} />)}</tbody>
-          <tfoot><tr><th scope="row">الإجمالي العام</th>{AGING_BUCKETS.map((b) => <td key={b}><Money amount={r.totals[b]} currency={currency} /></td>)}<td><Money amount={r.totals.total} currency={currency} /></td><td>{r.invoice_count.toLocaleString('en-US')}</td></tr></tfoot>
-        </Table>}
+        {r.rows.length === 0 ? <p className="billing-notice" role="status">مفيش فواتير غير مسددة في الفترة دي.</p> : <ListView label="أعمار الديون" rows={r.rows} rowKey={x=>x.family_id} tableLayout="plain" tableAdapter={Table} columns={[
+          {key:'family',label:'الأسرة',headerScope:'col',rowHeader:true,render:(x:AgingRow)=>x.family_name??'مش متاح'},
+          ...AGING_BUCKETS.map(b=>({key:b,label:BUCKET_LABELS[b],headerScope:'col' as const,render:(x:AgingRow)=><Money amount={x.amounts[b]} currency={currency}/>})),
+          {key:'total',label:'الإجمالي',headerScope:'col',render:x=><Money amount={x.total} currency={currency}/>},
+          {key:'count',label:'الفواتير',headerScope:'col',render:x=>x.invoices.toLocaleString('en-US')}
+        ]} footer={<tr><th scope="row">الإجمالي العام</th>{AGING_BUCKETS.map((b) => <td key={b}><Money amount={r.totals[b]} currency={currency} /></td>)}<td><Money amount={r.totals.total} currency={currency} /></td><td>{r.invoice_count.toLocaleString('en-US')}</td></tr>}/>}
       </>}</Result>}
     </section>
   </section>;
 }
 
-function RowView({ row, currency }: { row: AgingRow; currency: AgingCur }) {
-  return <tr>
-    <th scope="row">{row.family_name ?? 'مش متاح'}</th>
-    {AGING_BUCKETS.map((b) => <td key={b}><Money amount={row.amounts[b]} currency={currency} /></td>)}
-    <td><Money amount={row.total} currency={currency} /></td>
-    <td>{row.invoices.toLocaleString('en-US')}</td>
-  </tr>;
-}

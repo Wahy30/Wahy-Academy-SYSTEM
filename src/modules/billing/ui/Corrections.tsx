@@ -1,10 +1,11 @@
 // Ahmed 29 Nov 2026: overdue invoices, payment reversal and refunds on one screen (owner/admin).
 // The API re-checks every rule; this screen only collects exact facts and shows results.
 import './billing.css';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Currency } from '../../../contracts/types';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { api, errorText, MAKER_CHECKER_REASON, REVERSAL_SELF_REASON, RequestError, type Me } from '../../../web/api';
+import { ListView } from '../../../web/list/ListView';
 import { useResource } from '../../../web/useResource';
 import { useDirectory } from '../../../web/directory';
 import { cairoDay, formatDate, invoicesText, overdueInvoicesText } from '../../../web/format';
@@ -56,6 +57,8 @@ export function Corrections({ me }: { me: Me }) {
   </section>;
 }
 
+function OverdueTable({label,mobileCards,children}:{label:string;mobileCards:boolean;children:ReactNode}){return <Table label={label} className="overdue-table" mobileCards={mobileCards}>{children}</Table>;}
+
 function OverdueSection({ me }: { me: Me }) {
   const [currency, setCurrency] = useState<Currency>('USD'), [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null), [busy, setBusy] = useState(false);
   const { resource, reload } = useResource('overdue:' + me.user.id + ':' + currency, (s) => loadOverdue(me, currency, s));
@@ -72,8 +75,15 @@ function OverdueSection({ me }: { me: Me }) {
         <button type="button" disabled={busy || resource.status !== 'ready' || !resource.data.invoices.some((i) => !i.marked)} onClick={() => void mark()}>سجّل المتأخرات وطلّع مهام المتابعة</button></div></header>
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <Result resource={resource} reload={reload}>{(d) => d.invoices.length === 0 ? <p className="hint">مفيش فواتير متأخرة بالـ {d.currency} (المهلة {d.grace_days} يوم).</p> :
-      <><OverdueTotal summary={overdueSummary(d)} /><Table label="الفواتير المتأخرة" className="overdue-table" mobileCards><thead><tr><th scope="col">الأسرة</th><th scope="col">الاستحقاق</th><th scope="col">الإجمالي</th><th scope="col">المسدد</th><th scope="col">المتبقي</th><th scope="col">الحالة</th><th scope="col">الفاتورة</th></tr></thead>
-        <tbody>{d.invoices.map((i) => <tr key={i.id}><td data-label="الأسرة">{dir.family(i.family_id)?.parent_name ?? 'أسرة بدون اسم'}</td><td className="cell-date" data-label="الاستحقاق">{formatDate(i.due_date,'مش محدد')}</td><td data-label="الإجمالي"><Money amount={i.total} currency={i.currency} /></td><td data-label="المسدد"><Money amount={i.allocated} currency={i.currency} /></td><td data-label="المتبقي"><strong><Money amount={i.balance} currency={i.currency} /></strong></td><td className="cell-status" data-label="الحالة">{i.marked ? 'متعلّمة متأخرة' : 'لسه ما اتعلّمتش كمتأخرة'}</td><td data-label="الفاتورة"><bdi className="cell-id" dir="ltr" title={i.reference ?? undefined}>{'فاتورة '+(i.reference ?? noInvoiceReference)}</bdi></td></tr>)}</tbody></Table></>}</Result>
+      <><OverdueTotal summary={overdueSummary(d)} /><ListView label="الفواتير المتأخرة" rows={d.invoices} rowKey={i=>i.id} tableLayout="responsive" tableAdapter={OverdueTable} showEmptyTable columns={[
+          {key:'family',label:'الأسرة',headerScope:'col',mobileLabel:'الأسرة',render:i=><>{dir.family(i.family_id)?.parent_name ?? 'أسرة بدون اسم'}</>},
+          {key:'due',label:'الاستحقاق',headerScope:'col',cellClassName:'cell-date',mobileLabel:'الاستحقاق',render:i=><>{formatDate(i.due_date,'مش محدد')}</>},
+          {key:'total',label:'الإجمالي',headerScope:'col',mobileLabel:'الإجمالي',render:i=><><Money amount={i.total} currency={i.currency} /></>},
+          {key:'allocated',label:'المسدد',headerScope:'col',mobileLabel:'المسدد',render:i=><><Money amount={i.allocated} currency={i.currency} /></>},
+          {key:'balance',label:'المتبقي',headerScope:'col',mobileLabel:'المتبقي',render:i=><><strong><Money amount={i.balance} currency={i.currency} /></strong></>},
+          {key:'state',label:'الحالة',headerScope:'col',cellClassName:'cell-status',mobileLabel:'الحالة',render:i=><>{i.marked ? 'متعلّمة متأخرة' : 'لسه ما اتعلّمتش كمتأخرة'}</>},
+          {key:'invoice',label:'الفاتورة',headerScope:'col',mobileLabel:'الفاتورة',render:i=><><bdi className="cell-id" dir="ltr" title={i.reference ?? undefined}>{'فاتورة '+(i.reference ?? noInvoiceReference)}</bdi></>}
+        ]}/></>}</Result>
   </section>;
 }
 
@@ -222,9 +232,15 @@ function CreditNoteSection({ me }: { me: Me }) {
       {!id.trim() && <DisabledReason id="invoice-lookup-reason">اكتب رقم الفاتورة.</DisabledReason>}
       {error && <p role="alert" className="billing-notice">{error}</p>}
       {i && <p className="hint">فاتورة بإجمالي <Money amount={i.total} currency={i.currency} />، المسدد منها <Money amount={i.settled} currency={i.currency} />، عليها إشعارات دائنة متأكدة بـ <Money amount={data!.credited} currency={i.currency} />، وفاضل يتعمل عليها لحد <Money amount={data!.creditable} currency={i.currency} />.{i.managed ? '' : ' الفاتورة دي مش متأكدة في الحسابات (فاتورة قديمة)، فالمرتجع عليها بيتعمل مباشرة من قسم المرتجعات.'}</p>}
-      {data && data.notes.length > 0 && <Table label="الإشعارات الدائنة على الفاتورة"><thead><tr><th scope="col">الرقم</th><th scope="col">المبلغ</th><th scope="col">السبب</th><th scope="col">الحالة</th><th scope="col">اتشال من الدين</th><th scope="col">بقى رصيد</th><th scope="col">إجراء</th></tr></thead>
-        <tbody>{data.notes.map((n) => { const mine = n.created_by === 'user:' + me.user.id; return <tr key={n.id}><td>{n.reference ? <bdi dir="ltr">{n.reference}</bdi> : n.status === 'confirmed' ? <UnavailableInline /> : 'لسه ما اتصدرش'}</td><td><Money amount={n.amount} currency={n.currency} /></td><td>{CREDIT_REASONS[n.reason_code] ?? n.reason_code}</td><td>{NOTE_STATUS[n.status]}</td><td>{n.status === 'confirmed' ? <Money amount={n.debt_reduction} currency={n.currency} /> : 'لسه ما اتأكدش'}</td><td>{n.status === 'confirmed' ? <Money amount={n.credit_amount} currency={n.currency} /> : 'لسه ما اتأكدش'}</td>
-          <td>{n.status === 'draft' ? <><button type="button" disabled={busy || mine} title={mine ? 'اللي عمل المسودة ميأكدهاش' : undefined} onClick={() => void confirm(n)}>أكّد</button> <button type="button" className="billing-secondary" disabled={busy} onClick={() => void cancel(n)}>الغي</button>{mine && <span className="hint"> لازم حد تاني يأكّدها</span>}</> : ''}</td></tr>; })}</tbody></Table>}
+      {data && data.notes.length > 0 && <ListView label="الإشعارات الدائنة على الفاتورة" rows={data.notes} rowKey={n=>n.id} tableLayout="plain" tableAdapter={Table} showEmptyTable columns={[
+          {key:'ref',label:'الرقم',headerScope:'col',render:n=><>{n.reference ? <bdi dir="ltr">{n.reference}</bdi> : n.status === 'confirmed' ? <UnavailableInline /> : 'لسه ما اتصدرش'}</>},
+          {key:'amount',label:'المبلغ',headerScope:'col',render:n=><><Money amount={n.amount} currency={n.currency} /></>},
+          {key:'reason',label:'السبب',headerScope:'col',render:n=><>{CREDIT_REASONS[n.reason_code] ?? n.reason_code}</>},
+          {key:'state',label:'الحالة',headerScope:'col',render:n=><>{NOTE_STATUS[n.status]}</>},
+          {key:'debt',label:'اتشال من الدين',headerScope:'col',render:n=><>{n.status === 'confirmed' ? <Money amount={n.debt_reduction} currency={n.currency} /> : 'لسه ما اتأكدش'}</>},
+          {key:'credit',label:'بقى رصيد',headerScope:'col',render:n=><>{n.status === 'confirmed' ? <Money amount={n.credit_amount} currency={n.currency} /> : 'لسه ما اتأكدش'}</>},
+          {key:'action',label:'إجراء',headerScope:'col',render:n=>{const mine=n.created_by==='user:'+me.user.id;return <>{n.status === 'draft' ? <><button type="button" disabled={busy || mine} title={mine ? 'اللي عمل المسودة ميأكدهاش' : undefined} onClick={() => void confirm(n)}>أكّد</button> <button type="button" className="billing-secondary" disabled={busy} onClick={() => void cancel(n)}>الغي</button>{mine && <span className="hint"> لازم حد تاني يأكّدها</span>}</> : ''}</>;}}
+        ]}/>}
       {i?.managed && <><div className="billing-fields">
         <label>مبلغ الإشعار ({i.currency})<input dir="ltr" inputMode="decimal" value={amountText} onChange={(e) => setAmount(e.target.value)} aria-invalid={amountText !== '' && !canCreate} /></label>
         <label>السبب<select value={reason} onChange={(e) => setReason(e.target.value)}>{(data!.reasons ?? []).map((r) => <option key={r} value={r}>{CREDIT_REASONS[r] ?? r}</option>)}</select></label>

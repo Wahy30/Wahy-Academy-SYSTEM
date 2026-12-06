@@ -10,7 +10,7 @@ import { PACKAGE_LABELS } from '../../../subscriptions/keys';
 import { periodShiftedText } from '../../../../shared/arabic';
 import { actorDisplayName, describeEvent } from '../LedgerAudit';
 import { OpenInvoice } from './OpenInvoice';
-import { Chatter, type ChatterExtra } from '../../../chatter/ui/Chatter';
+import { Chatter,canReadChatter,type ChatterExtra } from '../../../chatter/ui/Chatter';
 import { recordPanel, useToolbar } from '../../../../web/shell/ControlPanel';
 import { InvoiceStatusBar, type InvoiceState } from './InvoiceStatusBar';
 import { FormViewLayout, FormSheet, FormGrid, FormField } from '../../../../web/form';
@@ -152,7 +152,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
         {!isDraft && btn('preview', 'معاينة الصورة', () => setPreview(true))}
         {!isDraft && <button type="button" className="invoice-secondary" disabled={printing} onClick={() => void printNow()}>{printing ? 'بيتجهز للطباعة…' : 'طباعة PDF'}</button>}
         <button type="button" className="link" onClick={onClose}>إغلاق</button>
-      </InvoiceStatusBar>} aside={data && doc && <aside><Chatter me={me} entityType={isDraft ? 'invoice_draft' : 'invoice'} entityId={chatterId} extra={chatterExtra} /></aside>}><FormSheet>
+      </InvoiceStatusBar>} aside={data && doc && canReadChatter(me,isDraft?'invoice_draft':'invoice') && <aside><Chatter me={me} entityType={isDraft ? 'invoice_draft' : 'invoice'} entityId={chatterId} extra={chatterExtra} /></aside>}><FormSheet>
     {/* قاعدة 5 ديسمبر: الفعل اللي الحساب مايقدرش يعمله يختفي مع سطر بيقول مين المسؤول (QA: المحاسب شاف زر تسجيل دفعة وضغطه فرجع 403). */}
     {!isDraft && data && !canRecord(me) && <RecordPaymentNote where="على الفاتورة دي"/>}
     {/* QA 5 ديسمبر: بعد «تأكيد وإصدار» الصفحة بتاخد ثواني لحد ما التحميل يخلص — هيكل تحميل بدل نص «جارٍ تحميل» أو «مش متاح». */}

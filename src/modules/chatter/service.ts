@@ -14,24 +14,14 @@ import { teacherScopeWhere } from '../teachers/queries';
 import type { AuditEntry, Tx } from '../../contracts/module';
 import { ulid } from '../../shared/ulid';
 
-export const ENTITY_TYPES = ['invoice', 'invoice_draft', 'family', 'child', 'subscription', 'trial', 'teacher', 'payment', 'credit_note'] as const;
-export type EntityType = (typeof ENTITY_TYPES)[number];
+import {ENTITY_TYPES,CHATTER_DOMAIN,isChatterEntity,type EntityType} from '../../contracts/chatter-access';
+export {ENTITY_TYPES,type EntityType} from '../../contracts/chatter-access';
 export const KINDS = ['message', 'note', 'system'] as const;
 export type Kind = (typeof KINDS)[number];
 export const BODY_MAX = 4000;
 
 /** صلاحية القراءة/الكتابة لكل نوع كيان — نفس صلاحيات الشاشة اللي بيعرضها، مش صلاحية شاتر منفصلة تفتح باب أوسع. */
-const DOMAIN: Record<EntityType, { read: Permission; post: Permission }> = {
-  invoice: { read: 'billing.read', post: 'billing.notes' },
-  invoice_draft: { read: 'billing.read', post: 'billing.notes' },
-  payment: { read: 'billing.read', post: 'billing.notes' },
-  credit_note: { read: 'billing.read', post: 'billing.notes' },
-  family: { read: 'families.read', post: 'families.write' },
-  child: { read: 'families.read', post: 'families.write' },
-  subscription: { read: 'subscriptions.read', post: 'subscriptions.write' },
-  trial: { read: 'trials.read', post: 'trials.write' },
-  teacher: { read: 'teachers.read', post: 'teachers.write' },
-};
+
 
 export interface Ctx { db: D1Database; tx: Tx; auth: Authorization; now: Date }
 export interface MetaField { field: string; label: string; from: string | null; to: string | null }
@@ -40,7 +30,7 @@ export interface Message {
   meta: MetaField[] | null; author: string; author_name: string | null; created_at: string;
 }
 
-const isEntityType = (x: unknown): x is EntityType => typeof x === 'string' && (ENTITY_TYPES as readonly string[]).includes(x);
+const isEntityType=isChatterEntity;
 const idOk = (x: unknown): x is string => typeof x === 'string' && x.length >= 1 && x.length <= 64 && /^[A-Za-z0-9:_-]+$/.test(x);
 
 function requireScope(auth: Authorization, permission: Permission): Authorization {
@@ -49,7 +39,7 @@ function requireScope(auth: Authorization, permission: Permission): Authorizatio
   return {principal:auth.principal,permission,scope};
 }
 function grants(auth:Authorization,entityType:EntityType,write:boolean):Authorization[]{
-  const domain=DOMAIN[entityType], scopes=[requireScope(auth,'chatter.read'),requireScope(auth,domain.read)];
+  const domain=CHATTER_DOMAIN[entityType], scopes=[requireScope(auth,'chatter.read'),requireScope(auth,domain.read)];
   if(write)scopes.push(requireScope(auth,'chatter.post'),requireScope(auth,domain.post));
   return scopes;
 }

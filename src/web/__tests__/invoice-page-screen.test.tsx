@@ -27,7 +27,7 @@ async function open(page: unknown, onClose: () => void = () => {}) {
   HTMLDialogElement.prototype.close ||= function (this: HTMLDialogElement) { this.removeAttribute('open'); };
   const { InvoicePageScreen } = await import('../../modules/billing/ui/invoice/InvoicePageScreen');
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
-  await act(async () => { root.render(<InvoicePageScreen me={{ user: { role: 'admin' }, permissions: ['billing.read', 'billing.recordPayment'] } as never} id={ID} onClose={onClose} onRecordPayment={() => {}} />); });
+  await act(async () => { root.render(<InvoicePageScreen me={{ user: { role: 'admin' }, permissions: ['billing.read', 'billing.recordPayment','chatter.read','chatter.post','billing.notes'] } as never} id={ID} onClose={onClose} onRecordPayment={() => {}} />); });
   await act(async () => { await new Promise(r => setTimeout(r, 20)); });
 }
 const button = (t: string) => [...host.querySelectorAll('button')].find(b => b.textContent === t) as HTMLButtonElement | undefined;

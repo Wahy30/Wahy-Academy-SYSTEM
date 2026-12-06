@@ -54,7 +54,7 @@ export function ProgressReportPage({ me, reportId, sub, month, onBack }: { me: M
     if (await act('POST', '/progress-reports', saveBody(), 'اتحفظت المسودة.')) { if (!r) onBack(); else detail.reload(); }
   }
   return <section dir="rtl" className="report-page">
-    <PageHeader title={r ? 'تقرير ' + (detail.resource.status === 'ready' ? (detail.resource.data.child_name ?? '') : '') + ' — ' + r.month : 'تقرير جديد' + (reportMonth ? ' — ' + reportMonth : '')}>
+    <PageHeader title={r ? 'تقرير ' + (detail.resource.status === 'ready' ? (detail.resource.data.child_name ?? '') : '') + ' · ' + r.month : 'تقرير جديد' + (reportMonth ? ' · ' + reportMonth : '')}>
       <button type="button" className="link" onClick={onBack}>رجوع لقايمة التقارير</button>
     </PageHeader>
     {reportId && detail.resource.status === 'loading' && <LoadingState />}
@@ -62,11 +62,11 @@ export function ProgressReportPage({ me, reportId, sub, month, onBack }: { me: M
     {(!reportId || detail.resource.status === 'ready') && <>
       <section className="card report-head">
         <dl className="report-facts">
-          <div><dt>الطالب</dt><dd><NameText>{detail.resource.status === 'ready' ? detail.resource.data.child_name : '—'}</NameText></dd></div>
-          <div><dt>الأسرة</dt><dd><NameText>{detail.resource.status === 'ready' ? (detail.resource.data.family_name ?? 'أسرة بدون اسم') : '—'}</NameText></dd></div>
-          <div><dt>المدرس</dt><dd><NameText>{detail.resource.status === 'ready' ? detail.resource.data.teacher_name : '—'}</NameText></dd></div>
-          <div><dt>الفترة</dt><dd>{reportMonth || '—'}</dd></div>
-          {r && <div><dt>النسخة</dt><dd>{r.version}{r.correction_reason ? ' — تصحيح: ' + r.correction_reason : ''}</dd></div>}
+          <div><dt>الطالب</dt><dd><NameText>{detail.resource.status === 'ready' ? detail.resource.data.child_name : 'غير محدد'}</NameText></dd></div>
+          <div><dt>الأسرة</dt><dd><NameText>{detail.resource.status === 'ready' ? (detail.resource.data.family_name ?? 'أسرة بدون اسم') : 'غير محدد'}</NameText></dd></div>
+          <div><dt>المدرس</dt><dd><NameText>{detail.resource.status === 'ready' ? detail.resource.data.teacher_name : 'غير محدد'}</NameText></dd></div>
+          <div><dt>الفترة</dt><dd>{reportMonth || 'غير محدد'}</dd></div>
+          {r && <div><dt>النسخة</dt><dd>{r.version}{r.correction_reason ? ' · تصحيح: ' + r.correction_reason : ''}</dd></div>}
         </dl>
         {r && <div className="report-badges">
           <StatusBadge>{CONTENT_LABEL[r.content_state]}</StatusBadge>

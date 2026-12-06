@@ -1,4 +1,4 @@
-// Phase G: شاشة الصرف الإعلاني — قايمة المستندات، وترحيلها أو تأجيلها (مالك بس).
+// Phase G: شاشة الصرف الإعلاني — قايمة المستندات، ومستند واحد بترحيله وتأجيله (مالك بس).
 // المبيعات مستثناة في السياسة (contracts/ad-spend-access)، فالصفحة مش متاحة لهم حتى بالرابط المباشر.
 import './billing.css';
 import { useState } from 'react';
@@ -6,51 +6,93 @@ import { errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { EmptyState } from '../../../web/components';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
-import { Money, Result, Table } from './parts';
-import { canReadAdSpend, canWriteAdSpend, deferAdSpendEntry, listAdSpendEntries, postAdSpendEntry, type AdSpendEntryRow, type AdSpendFilter } from './ad-spend-client';
-import { voidReasons } from './payroll-client';
+import { DateField, Money, Pager, Result, Table } from './parts';
+import { AD_SPEND_PAGE_SIZES, adSpendDeferReasons, canReadAdSpend, canWriteAdSpend, deferAdSpendEntry, listAdSpendEntries, postAdSpendEntry, readAdSpendEntry, type AdSpendEntryRow, type AdSpendFilter } from './ad-spend-client';
 
 const OWNER_ONLY = 'ترحيل الصرف الإعلاني وتأجيله مسموحين للمالك فقط.';
 const READ_ONLY = 'القراءة فقط: الترحيل والتأجيل للمالك. كلّم المالك لو فيه مستند محتاج ترحيل.';
 const kindLabel: Record<AdSpendEntryRow['kind'], string> = { base: 'أساسي', adjustment: 'تسوية' };
 const sourceLabel: Record<AdSpendEntryRow['source'], string> = { api: 'من المنصة', manual: 'يدوي' };
 const iso = (d: string) => <bdi dir="ltr">{d}</bdi>;
+const dmyText = (d: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d); return m ? `${m[3]}/${m[2]}/${m[1]}` : d; };
+
+/** خانة الحالة: الترحيل مكانه هنا، والإجراءات في خانة الإجراءات. */
+function PostingState({ row }: { row: AdSpendEntryRow }) {
+  if (!row.journal_id) return <span className="billing-status">مش مترحّل</span>;
+  return <><span className="billing-status">اترحّل على الدفتر</span>
+    {row.posting_date && <div className="hint">{iso(dmyText(row.posting_date))}{row.posting_reason ? ' (مؤجل)' : ''}</div>}</>;
+}
 
 export function AdSpend({ me }: { me: Me }) {
   if (!canReadAdSpend(me)) return <p role="alert">الصفحة مش متاحة لحسابك. لو محتاجها كلّم المالك.</p>;
   const write = canWriteAdSpend(me);
   const [filter, setFilter] = useState<AdSpendFilter>({ posted: 'unposted' });
-  const [reason, setReason] = useState('correction');
-  const [busy, setBusy] = useState(false), [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
-  const list = useResource('ad-spend:' + me.user.id + ':' + JSON.stringify(filter), (s) => listAdSpendEntries(me, filter, s));
+  const [limit, setLimit] = useState<number>(50);
+  const [cursors, setCursors] = useState<string[]>([]);
+  const [open, setOpen] = useState<string | null>(null);
+  const cursor = cursors[cursors.length - 1];
+  const list = useResource('ad-spend:' + me.user.id + ':' + JSON.stringify(filter) + ':' + limit + ':' + (cursor ?? ''), (s) => listAdSpendEntries(me, filter, { limit, cursor }, s));
+  if (open) return <AdSpendDetail me={me} id={open} write={write} onBack={() => { setOpen(null); list.reload(); }} />;
+  return <section className="billing-screen">
+    <div className="screen-heading"><div><h2>الصرف الإعلاني</h2><p className="billing-intro">مستندات الصرف على حسابات المنصات: اليوم والحساب والمبلغ بعملته. الترحيل بيسجّل قيد المصروف في الدفتر.</p></div></div>
+    {!write && <p className="hint" role="note">{READ_ONLY}</p>}
+    <div className="billing-fields">
+      <label>الحالة<select value={filter.posted ?? ''} onChange={(e) => { setFilter((f) => ({ ...f, posted: e.target.value as AdSpendFilter['posted'] })); setCursors([]); }}><option value="unposted">مش مترحّل</option><option value="posted">مترحّل</option><option value="">الكل</option></select></label>
+      <DateField label="من يوم" value={filter.from ?? ''} onChange={(d) => { setFilter((f) => ({ ...f, from: d || undefined })); setCursors([]); }} />
+      <DateField label="إلى يوم" value={filter.to ?? ''} onChange={(d) => { setFilter((f) => ({ ...f, to: d || undefined })); setCursors([]); }} />
+      <label>حجم الصفحة<select value={limit} onChange={(e) => { setLimit(Number(e.target.value)); setCursors([]); }}>{AD_SPEND_PAGE_SIZES.map((n) => <option key={n} value={n}>{n} مستند</option>)}</select></label>
+    </div>
+    <Result resource={list.resource} reload={list.reload}>{(p) => p.rows.length === 0 ? <EmptyState message="مفيش مستندات صرف مطابقة." /> : <Table label="مستندات الصرف الإعلاني">
+      <thead><tr><th scope="col">اليوم</th><th scope="col">الحساب الإعلاني</th><th scope="col">المبلغ</th><th scope="col">النوع</th><th scope="col">المصدر</th><th scope="col">الحالة</th><th scope="col">إجراءات</th></tr></thead>
+      <tbody>{p.rows.map((r) => <tr key={r.id}>
+        <td>{iso(dmyText(r.day))}</td><td>{r.account_label}</td>
+        <td><Money amount={r.amount} currency={r.currency} /></td>
+        <td>{kindLabel[r.kind]}</td><td>{sourceLabel[r.source]}</td>
+        <td><PostingState row={r} /></td>
+        <td><button type="button" className="billing-secondary" onClick={() => setOpen(r.id)}>فتح المستند</button></td>
+      </tr>)}</tbody></Table>}</Result>
+    {list.resource.status === 'ready' && <Pager count={cursors.length} next={list.resource.data.next_cursor} onBack={() => { setOpen(null); setCursors((c) => c.slice(0, -1)); }} onNext={(c) => { setOpen(null); setCursors((old) => [...old, c]); }} />}
+    <p className="billing-table-note">الترحيل والتأجيل للمالك. التصحيح بيتم بمستند تسوية جديد، مش بتعديل مستند مرحّل.</p>
+    {!write && <DisabledReason id="ad-spend-read-only">{OWNER_ONLY}</DisabledReason>}
+    <span {...reasonAttrs(write ? null : OWNER_ONLY, 'ad-spend-read-only')} />
+  </section>;
+}
+
+function AdSpendDetail({ me, id, write, onBack }: { me: Me; id: string; write: boolean; onBack: () => void }) {
+  const detail = useResource(id, (s) => readAdSpendEntry(me, id, s));
+  const reasons = useResource(write ? 'ad-spend-reasons' : null, (s) => adSpendDeferReasons(me, s));
+  const [reason, setReason] = useState<string>('');
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const signal = () => new AbortController().signal;
+  const codes = reasons.resource.status === 'ready' ? reasons.resource.data : [];
+  const chosen = reason || codes[0]?.code || '';
   async function act(fn: () => Promise<unknown>, done: string) {
     setBusy(true); setNotice(null);
-    try { await fn(); setNotice({ ok: true, text: done }); list.reload(); }
+    try { await fn(); setNotice({ ok: true, text: done }); detail.reload(); }
     catch (e) { setNotice({ ok: false, text: errorText(e) }); }
     finally { setBusy(false); }
   }
-  const signal = () => new AbortController().signal;
   return <section className="billing-screen">
-    <div className="screen-heading"><div><h2>الصرف الإعلاني</h2><p className="billing-intro">مستندات الصرف على حسابات المنصات: اليوم والحملة والمبلغ بعملته. الترحيل بيسجّل قيد المصروف في الدفتر.</p></div></div>
-    {!write && <p className="hint" role="note">{READ_ONLY}</p>}
+    <div className="screen-heading"><div><h2>مستند صرف إعلاني</h2><p className="billing-intro">مستند واحد بقيده المحاسبي لو اترحّل.</p></div><button type="button" className="billing-secondary" onClick={onBack}>رجوع للقايمة</button></div>
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
-    <div className="billing-fields">
-      <label>الحالة<select value={filter.posted ?? ''} onChange={(e) => setFilter((f) => ({ ...f, posted: e.target.value as AdSpendFilter['posted'] }))}><option value="unposted">مش مترحّل</option><option value="posted">مترحّل</option><option value="">الكل</option></select></label>
-      <label>من يوم<input type="date" dir="ltr" value={filter.from ?? ''} onChange={(e) => setFilter((f) => ({ ...f, from: e.target.value || undefined }))} /></label>
-      <label>إلى يوم<input type="date" dir="ltr" value={filter.to ?? ''} onChange={(e) => setFilter((f) => ({ ...f, to: e.target.value || undefined }))} /></label>
-    </div>
-    {write && <div className="billing-fields"><label>سبب التأجيل<select value={reason} onChange={(e) => setReason(e.target.value)}>{voidReasons.map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></label></div>}
-    <Result resource={list.resource} reload={list.reload}>{(p) => p.rows.length === 0 ? <EmptyState message="مفيش مستندات صرف مطابقة." /> : <Table label="مستندات الصرف الإعلاني">
-      <thead><tr><th scope="col">اليوم</th><th scope="col">الحملة</th><th scope="col">المبلغ</th><th scope="col">النوع</th><th scope="col">المصدر</th><th scope="col">الترحيل</th><th scope="col">إجراءات</th></tr></thead>
-      <tbody>{p.rows.map((r) => <tr key={r.id}>
-        <td>{iso(r.day)}</td><td>{r.campaign_key}</td>
-        <td><Money amount={r.amount} currency={r.currency} /></td>
-        <td>{kindLabel[r.kind]}</td><td>{sourceLabel[r.source]}</td>
-        <td>{r.posting_date ? <>{iso(r.posting_date)}{r.posting_reason ? ' (مؤجل)' : ''}</> : 'لسه'}</td>
-        <td>{r.journal_id ? <span className="hint">اترحّل على الدفتر</span> : write ? <div className="screen-actions">
-          <button type="button" className="primary-action" disabled={busy} onClick={() => void act(() => postAdSpendEntry(me, r.id, signal()), 'اترحّل المستند.')}>ترحيل</button>
-          <button type="button" className="billing-secondary" disabled={busy} onClick={() => void act(() => deferAdSpendEntry(me, r.id, reason, signal()), 'اترحّل المستند مؤجل.')}>ترحيل مؤجل</button>
-        </div> : <><span className="hint">مش مترحّل</span><DisabledReason id={'ad-spend-' + r.id}>{OWNER_ONLY}</DisabledReason><span {...reasonAttrs(OWNER_ONLY, 'ad-spend-' + r.id)} /></>}</td>
-      </tr>)}</tbody></Table>}</Result>
+    <Result resource={detail.resource} reload={detail.reload}>{(r) => <>
+      <dl className="payroll-facts">
+        <div><dt>اليوم</dt><dd>{iso(dmyText(r.day))}</dd></div>
+        <div><dt>الحساب الإعلاني</dt><dd>{r.account_label}</dd></div>
+        <div><dt>المبلغ</dt><dd><Money amount={r.amount} currency={r.currency} /></dd></div>
+        <div><dt>النوع</dt><dd>{kindLabel[r.kind]}</dd></div>
+        <div><dt>المصدر</dt><dd>{sourceLabel[r.source]}</dd></div>
+        <div><dt>حالة الترحيل</dt><dd><PostingState row={r} /></dd></div>
+        <div><dt>القيد المحاسبي</dt><dd>{r.journal ? <><bdi className="billing-id" dir="ltr">{r.journal.id}</bdi><div className="hint">تاريخ الترحيل {iso(dmyText(r.journal.posting_date))} · {r.journal.currency} · {r.journal.status}</div></> : 'مفيش قيد — المستند لسه مش مترحّل.'}</dd></div>
+      </dl>
+      {write && !r.journal_id && <div className="screen-actions">
+        <button type="button" className="primary-action" disabled={busy} onClick={() => void act(() => postAdSpendEntry(me, r.id, signal()), 'اترحّل المستند على الدفتر.')}>ترحيل</button>
+        <label>سبب التأجيل<select value={chosen} onChange={(e) => setReason(e.target.value)} disabled={codes.length === 0}>{codes.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}</select></label>
+        <button type="button" className="billing-secondary" disabled={busy || !chosen} {...reasonAttrs(!chosen ? 'مفيش سبب تأجيل متاح من السيرفر دلوقتي. حمّل الصفحة تاني.' : null, 'ad-spend-defer-reason')} onClick={() => void act(() => deferAdSpendEntry(me, r.id, chosen, signal()), 'اترحّل المستند ترحيل مؤجل بيوم الصرف الأصلي محفوظ.')}>ترحيل مؤجل</button>
+        {!chosen && <DisabledReason id="ad-spend-defer-reason">مفيش سبب تأجيل متاح من السيرفر دلوقتي. حمّل الصفحة تاني.</DisabledReason>}
+      </div>}
+      {!write && <p className="hint" role="note">{READ_ONLY}</p>}
+    </>}</Result>
   </section>;
 }

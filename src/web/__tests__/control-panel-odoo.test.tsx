@@ -176,3 +176,8 @@ describe('control panel review regressions', () => {
     expect(onChange).toHaveBeenLastCalledWith('+123');
   });
 });
+
+it('Odoo action scrollport becomes keyboard focusable when measured overflowing and retains every action',async()=>{
+  const host=document.createElement('div');document.body.append(host);const root=createRoot(host);vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);const action=vi.fn();
+  try{await act(async()=>root.render(<OdooControlPanel breadcrumbs={<span>السجلات</span>} cfg={{actions:<><button onClick={action}>أول إجراء</button><button onClick={action}>آخر إجراء</button></>}}/>));await vi.waitFor(()=>expect(host.querySelector('.wahy-odoo-actions')).not.toBeNull());const el=host.querySelector<HTMLElement>('.wahy-odoo-actions')!;let width=200;Object.defineProperty(el,'clientWidth',{configurable:true,get:()=>width});Object.defineProperty(el,'scrollWidth',{configurable:true,get:()=>400});await act(async()=>el.dispatchEvent(new Event('scroll')));expect(el.tabIndex).toBe(0);expect(el.getAttribute('role')).toBe('region');expect(host.querySelector('[data-testid="actions-fade"]')).not.toBeNull();await act(async()=>el.querySelectorAll('button')[1]!.click());expect(action).toHaveBeenCalledTimes(1);width=400;await act(async()=>el.dispatchEvent(new Event('scroll')));expect(el.hasAttribute('tabindex')).toBe(false);expect(host.querySelector('[data-testid="actions-fade"]')).toBeNull();}finally{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();}
+});

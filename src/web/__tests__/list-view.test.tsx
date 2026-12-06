@@ -159,3 +159,13 @@ it('retains specialized header and cell classes, explicit empty row class, and r
   await act(async()=>root.render(<ListView label="سجلات" rows={rows} rowKey={r=>r.id} columns={cols} tableLayout="plain" tableRowClassName={r=>r.id==='a'?'':'muted'}/>));expect(host.firstElementChild!.isEqualNode(original)).toBe(true);
   await act(async()=>host.querySelector<HTMLButtonElement>('tbody button')!.click());expect(action).toHaveBeenCalledExactlyOnceWith('a');
 });
+
+it('compact list exposes a keyboard-focusable scrollport only while measured content overflows, retaining all columns',async()=>{
+  await act(async()=>root.render(<ListView label="السجلات" rows={rows} rowKey={r=>r.id} columns={columns}/>));const box=host.querySelector<HTMLElement>('.list-view')!;let width=300;
+  Object.defineProperty(box,'clientWidth',{configurable:true,get:()=>width});Object.defineProperty(box,'scrollWidth',{configurable:true,get:()=>600});
+  await act(async()=>window.dispatchEvent(new Event('resize')));expect(box.getAttribute('role')).toBe('region');expect(box.tabIndex).toBe(0);expect(host.querySelector('.lv-scroll-hint')?.textContent).toContain('باقي الأعمدة');expect(box.querySelectorAll('thead th')).toHaveLength(2);expect(box.querySelectorAll('tbody td')).toHaveLength(4);
+  width=600;await act(async()=>window.dispatchEvent(new Event('resize')));expect(box.hasAttribute('tabindex')).toBe(false);expect(host.querySelector('.lv-scroll-hint')).toBeNull();
+});
+it('kanban selection uses a dedicated touch target without opening the card',async()=>{
+  const select=vi.fn(),open=vi.fn();await act(async()=>root.render(<ListView label="سجلات" rows={rows} rowKey={r=>r.id} columns={columns} selectable onSelect={select} onOpen={open} view="kanban" kanban={r=>({title:r.name})}/>));const target=host.querySelector<HTMLLabelElement>('.lv-card-select')!;expect(target.querySelector('input[type="checkbox"]')).not.toBeNull();await act(async()=>target.click());expect(select).toHaveBeenCalledExactlyOnceWith(['a']);expect(open).not.toHaveBeenCalled();
+});

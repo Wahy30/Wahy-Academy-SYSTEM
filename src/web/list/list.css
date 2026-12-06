@@ -216,4 +216,8 @@ main table.lv-table { overflow: visible; }
 
 /* Only new shared interaction rules; legacy geometry remains in styles.css until ownership is released. */
 .list-view :is(.lv-clickable, .lv-card)[tabindex="0"]:focus-visible { outline: 2px solid var(--brand, var(--wahy-primary)); outline-offset: -2px; }
-.list-view .lv-card-top > input[type="checkbox"] { flex: 0 0 auto; }
+.list-view .lv-card-top .lv-card-select { display: grid; place-items: center; flex: 0 0 44px; inline-size: 44px; block-size: 44px; margin: 0; padding: 0; align-self: center; cursor: pointer; }
+.list-view .lv-card-top .lv-card-select input[type="checkbox"] { inline-size: 18px; block-size: 18px; min-inline-size: 18px; min-block-size: 18px; max-inline-size: 18px; margin: 0; padding: 0; }
+.list-view[data-view="list"] { max-inline-size: 100%; overscroll-behavior-x: contain; scrollbar-color: var(--border-strong) transparent; }
+.list-view[data-view="list"]:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.lv-scroll-hint { margin: .2rem 0; color: var(--muted); font-size: .75rem; }

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode, type MouseEvent, type KeyboardEvent, type ComponentType } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type MouseEvent, type KeyboardEvent, type ComponentType } from 'react';
 import './list.css'; // CSS الليست والجداول والكانبان — منقول من styles.css (6 ديسمبر 2026)
 import { DataTable } from '../components';
 
@@ -96,7 +96,7 @@ export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, 
       {items.map(item => 'g' in item ? <p key={'g:' + item.g} className="lv-group" role="presentation">{groupText(item.g)}</p> : (() => {
         const row = item.r, card = kanban(row);
         return <div role="listitem" key={rowKey(row)} className="lv-card" tabIndex={onOpen ? 0 : undefined} onClick={onOpen ? e => { if (isSurfaceClick(e)) onOpen(row); } : undefined} onKeyDown={onOpen ? e => openOnKey(e, () => onOpen(row)) : undefined}>
-          <div className="lv-card-top">{selectable && <input type="checkbox" aria-label="تحديد الصف" checked={selectedSet.has(rowKey(row))} onChange={() => toggle(rowKey(row))} />}{numbered && <span className="lv-card-num">{numberOf.get(rowKey(row))}</span>}<strong>{card.title}</strong>{card.date && <span className="lv-card-date">{card.date}</span>}</div>
+          <div className="lv-card-top">{selectable && <label className="lv-card-select"><input type="checkbox" aria-label="تحديد الصف" checked={selectedSet.has(rowKey(row))} onChange={() => toggle(rowKey(row))}/></label>}{numbered && <span className="lv-card-num">{numberOf.get(rowKey(row))}</span>}<strong>{card.title}</strong>{card.date && <span className="lv-card-date">{card.date}</span>}</div>
           {card.amount && <div className="lv-card-amount">{card.amount}</div>}
           <div className="lv-card-bottom">{card.badge}{card.sub && <span className="lv-card-sub">{card.sub}</span>}{card.actions}</div>
         </div>;
@@ -124,6 +124,13 @@ export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, 
         })())}
       </tbody>
   </>;
-  return tableLayout === 'compact' ? <div className="list-view" data-view="list"><table className="lv-table" aria-label={label}>{content}</table></div>
+  return tableLayout === 'compact' ? <CompactListTable label={label}>{content}</CompactListTable>
     : <TableAdapter label={label} mobileCards={responsive}>{content}</TableAdapter>;
+}
+
+/** Measure the actual scrollport and table, including data changes and container resizes. */
+function CompactListTable({label,children}:{label:string;children:ReactNode}){
+  const box=useRef<HTMLDivElement>(null),table=useRef<HTMLTableElement>(null);const [overflow,setOverflow]=useState(false);
+  useLayoutEffect(()=>{const el=box.current;if(!el)return;const measure=()=>setOverflow(el.scrollWidth-el.clientWidth>1);measure();const observer=typeof ResizeObserver==='undefined'?null:new ResizeObserver(measure);observer?.observe(el);if(table.current)observer?.observe(table.current);window.addEventListener('resize',measure);return()=>{observer?.disconnect();window.removeEventListener('resize',measure);};},[children]);
+  return <>{overflow&&<p className="lv-scroll-hint">اسحب الجدول أفقيًا لعرض باقي الأعمدة.</p>}<div className="list-view" data-view="list" ref={box} role={overflow?'region':undefined} aria-label={overflow?label:undefined} tabIndex={overflow?0:undefined}><table className="lv-table" ref={table} aria-label={label}>{children}</table></div></>;
 }

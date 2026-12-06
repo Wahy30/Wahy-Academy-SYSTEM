@@ -67,7 +67,7 @@ export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
   // قرار الأب 5 ديسمبر: «تصدير CSV» أول زرار في الشريط (أقصى اليمين في RTL) فيبان عند الراحة من غير أي لاصق،
   // وباقي الأزرار بترتيبها. وأثر التمرير بقى عنصر حقيقي في الـDOM (مش mask) بيظهر بس لما يبقى فيه محتوى مخفي.
   const actions = <>{breadcrumbs}<div className="wahy-odoo-actions-wrap">
-    <div className="wahy-odoo-actions" ref={attachActions}>
+    <div className="wahy-odoo-actions" ref={attachActions} role={actionsScroll?'region':undefined} aria-label={actionsScroll?'إجراءات قابلة للتمرير أفقيًا':undefined} tabIndex={actionsScroll?0:undefined}>
       {cfg.export && <button type="button" className="secondary" {...panelExportProps(cfg.export, exportId)}>
         {cfg.export.label ?? text.exportVisible}
       </button>}

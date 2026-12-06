@@ -3,7 +3,7 @@ import type { Currency } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
 import { cairoToday } from '../../shared/time';
 import type { Ctx } from './service';
-import { fields,sourceId,code,date,flag,ledgerAuth,guardActor,ledgerConflict } from './ledger-common';
+import { fields,sourceId,code,date,flag,ledgerAuth,guardActor,ledgerConflict,ledgerReadAuth } from './ledger-common';
 import { invalid,conflict } from './validation';
 import { currency,correctionKey } from './correction-common';
 import { isPeriodLocked } from './ledger-posting';
@@ -108,3 +108,44 @@ export async function enterManualAdSpend(ctx:Ctx,input:unknown,opts:{requireOpen
   const id=ulid();stageEntry(ctx,a,k,id,n,kind,'manual',reason,null,ctx.now.toISOString(),hash);await commit(ctx);return {entry_id:id};
 }
 export async function readAdSpendAccount(ctx:Ctx,input:unknown){await ledgerAuth(ctx);const a=await account(ctx.db,sourceId(input));if(!a)return conflict('ad account unavailable');return a;}
+
+// ── Phase G: قايمة وتفاصيل مستندات الصرف الإعلاني (قراءة بس — البوابة GR) ──
+// العملة محفوظة في كل صف زي ما هي: مفيش جمع بين عملتين ومفيش تحويل ضمني في أي مستوى.
+export interface AdSpendEntryView extends Omit<AdSpendEntry,'idempotency_key_hash'>{journal_id:string|null;posting_date:string|null;posting_reason:string|null}
+const LIST_SQL=`SELECT e.id,e.account_id,e.account_version,e.day,e.campaign_key,e.currency,e.amount,e.kind,e.source,e.reason_code,e.observation_id,e.observed_at,e.created_by,
+  p.journal_id,p.posting_date,p.reason_code AS posting_reason
+  FROM ad_spend_entries e LEFT JOIN ad_spend_postings p ON p.id=e.id
+  WHERE (?1 IS NULL OR e.account_id=?1) AND (?2 IS NULL OR e.day>=?2) AND (?3 IS NULL OR e.day<=?3)
+    AND (?4 IS NULL OR e.kind=?4) AND (?5 IS NULL OR e.source=?5) AND (?6 IS NULL OR e.campaign_key=?6)
+    AND (?7 IS NULL OR (?7='posted')=(p.journal_id IS NOT NULL)) AND (?8 IS NULL OR e.id<?8)
+  ORDER BY e.id DESC LIMIT ?9`;
+const optionalText=(v:unknown,max:number)=>{if(v===null||v===undefined)return null;if(typeof v!=='string')return invalid('invalid ad spend filter');const t=v.trim();if(!t)return null;if(t.length>max)return invalid('invalid ad spend filter');return t;};
+export async function listAdSpendEntries(ctx:Ctx,input:unknown){
+  await ledgerReadAuth(ctx);
+  const v=fields(input,['account_id','from','to','kind','source','campaign_key','posted','limit','cursor']);
+  const account_id=v.account_id===null?null:sourceId(v.account_id);
+  const from=v.from===null?null:date(v.from), to=v.to===null?null:date(v.to);
+  if(from!==null&&to!==null&&to<from)return invalid('invalid ad spend date range');
+  const kind=optionalText(v.kind,16);if(kind!==null&&kind!=='base'&&kind!=='adjustment')return invalid('invalid ad spend kind');
+  const source=optionalText(v.source,16);if(source!==null&&source!=='api'&&source!=='manual')return invalid('invalid ad spend source');
+  const campaign=optionalText(v.campaign_key,128);
+  if(campaign!==null&&!/^[a-zA-Z0-9_:-]{1,128}$/.test(campaign))return invalid('invalid campaign reference');
+  const posted=optionalText(v.posted,16);if(posted!==null&&posted!=='posted'&&posted!=='unposted')return invalid('invalid ad spend posting filter');
+  let limit=50;
+  if(v.limit!==null&&v.limit!==undefined){const raw=typeof v.limit==='number'?String(v.limit):v.limit;if(typeof raw!=='string'||!/^[1-9][0-9]{0,2}$/.test(raw)||Number(raw)>100)return invalid('invalid ad spend limit');limit=Number(raw);}
+  const cursor=v.cursor===null||v.cursor===undefined?null:sourceId(v.cursor);
+  const rows=(await ctx.db.prepare(LIST_SQL).bind(account_id,from,to,kind,source,campaign,posted,cursor,limit+1).all<AdSpendEntryView>()).results;
+  const page=rows.slice(0,limit);
+  return {entries:page,next_cursor:rows.length>limit?page[page.length-1]!.id:null};
+}
+/** مستند واحد: الصف + الترحيل المرتبط (لو اترحّل). */
+export async function readAdSpendEntry(ctx:Ctx,input:unknown){
+  await ledgerReadAuth(ctx);
+  const id=sourceId(input);
+  const row=await ctx.db.prepare(`SELECT e.id,e.account_id,e.account_version,e.day,e.campaign_key,e.currency,e.amount,e.kind,e.source,e.reason_code,e.observation_id,e.observed_at,e.created_by,
+    p.journal_id,p.posting_date,p.reason_code AS posting_reason
+    FROM ad_spend_entries e LEFT JOIN ad_spend_postings p ON p.id=e.id WHERE e.id=?1`).bind(id).first<AdSpendEntryView>();
+  if(!row)return conflict('ad spend entry unavailable');
+  const journal=row.journal_id===null?null:await ctx.db.prepare('SELECT id,posting_date,currency,status FROM journal_entries WHERE id=?1').bind(row.journal_id).first<{id:string;posting_date:string;currency:Currency;status:string}>();
+  return {...row,journal};
+}

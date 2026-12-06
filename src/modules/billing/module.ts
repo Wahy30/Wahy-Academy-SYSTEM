@@ -123,6 +123,12 @@ export const def: ModuleDef = {
     { method:'GET', path:'/billing/ad-spend/accounts', handler:'adSpendAccountsRoute', permission:'adSpend.read' },
     { method:'POST', path:'/billing/ad-spend/accounts', handler:'createManualAdSpendAccountRoute', permission:'adSpend.manage' },
     { method:'POST', path:'/billing/ad-spend/manual', handler:'manualAdSpendRoute', permission:'adSpend.manage' },
+    // م230/G: مستندات الصرف الإعلاني — قراءة (GR) وترحيل/تأجيل (GW، مالك بس). المسارات التلاتة القديمة زي ما هي.
+    { method:'GET', path:'/billing/ad-spend/entries', handler:'adSpendEntriesRoute', permission:'adSpend.read' },
+    { method:'GET', path:'/billing/ad-spend/entries/:id', handler:'adSpendEntryRoute', permission:'adSpend.read' },
+    { method:'GET', path:'/billing/ad-spend/day', handler:'adSpendDayRoute', permission:'adSpend.read' },
+    { method:'POST', path:'/billing/ad-spend/entries/:id/post', handler:'postAdSpendEntryRoute', permission:'adSpend.manage' },
+    { method:'POST', path:'/billing/ad-spend/entries/:id/defer', handler:'deferAdSpendEntryRoute', permission:'adSpend.manage' },
     { method:'GET', path:'/billing/payroll', handler:'listPayrollRoute', permission:'payroll.read' },
     { method:'GET', path:'/billing/staff-members', handler:'listStaffMembersRoute', permission:'payroll.read' },
     { method:'GET', path:'/billing/departments', handler:'listDepartmentsRoute', permission:'payroll.read' },

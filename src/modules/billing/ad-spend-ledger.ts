@@ -2,7 +2,7 @@
 import { cairoToday } from '../../shared/time';
 import type { Currency } from '../../contracts/types';
 import type { Ctx } from './service';
-import { fields,sourceId,code,date,ledgerAuth,guardActor } from './ledger-common';
+import { fields,sourceId,code,date,ledgerAuth,ledgerReadAuth,guardActor } from './ledger-common';
 import { conflict } from './validation';
 import { enabledSource } from './correction-common';
 import { deferralDay } from './ledger-deferral';
@@ -54,7 +54,7 @@ function safeAdd(a:number,b:number){const n=a+b;if(!Number.isSafeInteger(a)||!Nu
  * Ledger amount includes deferred postings by original spend day; posting_date remains visible for GL reports.
  */
 export async function readAdSpendDay(ctx:Ctx,input:unknown){
-  await ledgerAuth(ctx);const v=fields(input,['account_id','day','campaign_key']),id=sourceId(v.account_id);
+  await ledgerReadAuth(ctx);const v=fields(input,['account_id','day','campaign_key']),id=sourceId(v.account_id);
   const day=date(v.day);
   const campaign=v.campaign_key;if(campaign!==null&&(typeof campaign!=='string'||!/^[a-zA-Z0-9_:-]{1,128}$/.test(campaign)))return conflict('invalid campaign reference');
   const a=await ctx.db.prepare('SELECT id,currency,sync_start_date,active FROM ad_spend_account_state WHERE id=?1').bind(id).first<{id:string;currency:Currency;sync_start_date:string|null;active:number}>();

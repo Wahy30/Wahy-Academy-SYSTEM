@@ -32,7 +32,9 @@ it('marketing sees aggregate reports and native ad spend, never detailed revenue
   const ownerInvoices=await req('GET','/billing/invoices','owner');
   expect(ownerInvoices.status).toBe(200);expect(JSON.stringify(ownerInvoices.json)).toContain(inv.id);
   const before=await snapshot();
-  const protectedReads=frt.routes.filter(({module,route})=>route.method==='GET'&&(module.def.name==='billing'||module.def.name==='teachers'||(module.def.name==='subscriptions'&&route.path!=='/subscriptions/hours')||/^\/imports(?:\/|$)/.test(route.path)||['/meta/connection','/reports/acquisition','/reports/decision-metrics'].includes(route.path)));
+  // Phase G: مسارات قراءة الصرف الإعلاني بقت على سياسة adSpend.read، والتسويق قارئ فيها — مش 403.
+  // العقد اتغيّر بقرار المالك، فالتوقّع القديم اتشال من اللفة واتحطّ صريح تحت.
+  const protectedReads=frt.routes.filter(({module,route})=>route.method==='GET'&&!route.path.startsWith('/billing/ad-spend/')&&(module.def.name==='billing'||module.def.name==='teachers'||(module.def.name==='subscriptions'&&route.path!=='/subscriptions/hours')||/^\/imports(?:\/|$)/.test(route.path)||['/meta/connection','/reports/acquisition','/reports/decision-metrics'].includes(route.path)));
   expect(protectedReads.length).toBeGreaterThan(0);
   for(const {route} of protectedReads){
     const id=route.path.startsWith('/teachers/')?teacherId:route.path.startsWith('/billing/payroll/')?payrollId:route.path.startsWith('/subscriptions/')?sub!.id:inv.id;
@@ -41,6 +43,17 @@ it('marketing sees aggregate reports and native ad spend, never detailed revenue
     const r=await req('GET',path,'marketing');
     expect(r.status,path).toBe(403);expect(Object.keys(r.json),path).toEqual(['error']);expect(r.json.error.code,path).toBe('forbidden');
   }
+  // Phase G: الصرف الإعلاني — التسويق بيقرا، والكتابة والترحيل للمالك بس، والمبيعات ممنوعة من القراءة نفسها.
+  const adsRead=await req('GET','/billing/ad-spend/entries','marketing');
+  expect(adsRead.status).toBe(200);
+  const adsReadSales=await req('GET','/billing/ad-spend/entries','sales');
+  expect(adsReadSales.status).toBe(403);expect(adsReadSales.json.error.code).toBe('forbidden');
+  const adsPostMarketing=await req('POST',`/billing/ad-spend/entries/${inv.id}/post`,'marketing');
+  expect(adsPostMarketing.status).toBe(403);expect(adsPostMarketing.json.error.code).toBe('forbidden');
+  const adsDeferMarketing=await req('POST',`/billing/ad-spend/entries/${inv.id}/defer`,'marketing',{reason:'late_ad_spend'});
+  expect(adsDeferMarketing.status).toBe(403);expect(adsDeferMarketing.json.error.code).toBe('forbidden');
+  const adsPostSales=await req('POST',`/billing/ad-spend/entries/${inv.id}/post`,'sales');
+  expect(adsPostSales.status).toBe(403);expect(adsPostSales.json.error.code).toBe('forbidden');
   for(const path of ['/reports/funnel'+range,'/reports/hours'+mq,'/reports/stop-reasons'+mq,'/subscriptions/hours'+mq]){
     const r=await req('GET',path,'marketing');expect(r.status,path).toBe(200);
     const body=JSON.stringify(r.json);

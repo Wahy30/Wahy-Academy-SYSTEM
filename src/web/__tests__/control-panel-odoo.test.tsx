@@ -6,7 +6,7 @@ import { URL as NodeURL } from 'node:url';
 import { ControlPanel, PanelHost } from '../shell/ControlPanel';
 import OdooControlPanel from '../ControlPanel';
 
-const stylesCss = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
+const stylesCss = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../list/list.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../control-panel.css', import.meta.url), 'utf8');
 
 // بند 3 (شكل أودو 19): مسار القسم/القائمة/السجل، مبدّل عرض قائمة/كانبان/نموذج بالأيقونات،
 // وشرائح الفلاتر النشطة جوه خانة البحث نفسها بدل سطر منفصل تحتها.

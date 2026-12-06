@@ -17,12 +17,18 @@ import { rememberPage, resolveSectionTarget } from './shell/last-page';
 // اختيار قسم بيفتح آخر صفحة صالحة للمستخدم فيه (بند 4 من مواصفة 5 ديسمبر)، مش صفحة ثابتة.
 const LAUNCHER_SECTION: Record<string, SectionKey> = { sales: 'sales', accounting: 'accounts', education: 'education', reports: 'reports', settings: 'settings', dashboard: 'dashboard' };
 const sectionByKey = (key: SectionKey) => SECTIONS.find(s => s.key === key) ?? SECTIONS[0]!;
-function launcherSections(me: Me): LauncherSection[] {
+export function launcherSections(me: Me): LauncherSection[] {
+  // الرابط نفسه (href) بيشاور على نفس الصفحة اللي الضغطة بتفتحها لحساب ده — مش على صفحة القسم الافتراضية اللي ممكن تكون
+  // مقفولة عليه (QA قبول 7 ديسمبر: 10 أقسام كانت بتفتح «مش متاحة لحسابك»، ومنها فتح في تاب جديد).
   return DEFAULT_SECTIONS.filter(s => {
     const key = LAUNCHER_SECTION[s.id];
     if (!key || s.id === 'dashboard') return true;
     const sec = sectionByKey(key);
     return canOpenPage(me, sec.home) || visibleItems(me, sec).length > 0;
+  }).map(s => {
+    const key = LAUNCHER_SECTION[s.id];
+    if (!key || s.id === 'dashboard') return s;
+    return { ...s, href: toHash(resolveSectionTarget(me, me.user.id, sectionByKey(key))) };
   });
 }
 import { Home } from './Home';

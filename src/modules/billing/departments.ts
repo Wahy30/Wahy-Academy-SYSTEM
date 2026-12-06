@@ -3,7 +3,7 @@
 // Design §2: requested existing admin_pay mappings are shared unconfirmed seeds only.
 import { ulid } from '../../shared/ulid';
 import type { Ctx } from './service';
-import { fields,fieldsOptional,code,label,flag,ledgerAuth,guardActor,ledgerConflict,sourceId } from './ledger-common';
+import { fields,fieldsOptional,code,label,flag,ledgerAuth,ledgerReadAuth,guardActor,ledgerConflict,sourceId } from './ledger-common';
 import type { EventHandler } from '../../contracts/module';
 import { REDACTED,redactAudit } from '../../worker/audit-redaction';
 import { PRIVACY_REGISTRY } from '../../worker/privacy';
@@ -46,8 +46,10 @@ export async function reviseDepartment(ctx:Ctx,input:unknown){
     {entity:'departments',entityId:c,action:'revise',before:{label_ar:old.label_ar,expense_category_code:old.expense_category_code,counts_as_acquisition_cost:old.counts_as_acquisition_cost,active:old.active,version:n},after:{...f,version:n+1}});
   await commit(ctx);return {code:c,version:n+1};
 }
+// قراءة الأقسام ودليل العاملين: بوابة الراوت PR (contracts/payroll-access: المالك والأدمن والمحاسب) هي اللي بتحدد الأدوار،
+// زي قراءة مرتبات العاملين. قبل كده ledgerAuth (مالك/أدمن بس) كان بيرفض المحاسب وشاشة «العاملين» مفتوحاله (QA قبول 7 ديسمبر).
 export async function listDepartments(ctx:Ctx){
-  await ledgerAuth(ctx);
+  await ledgerReadAuth(ctx);
   const rows=(await ctx.db.prepare('SELECT code,label_ar,expense_category_code,counts_as_acquisition_cost,active,payroll_backend,version FROM departments ORDER BY code LIMIT 501').all()).results;
   if(rows.length>500)return conflict('department list exceeds limit');return rows;
 }
@@ -90,7 +92,7 @@ export async function reviseStaffMember(ctx:Ctx,input:unknown){
 }
 // No identity data escapes these owner/admin-only directory reads; no writes on read.
 export async function listStaffMembers(ctx:Ctx,departmentCode:unknown){
-  await ledgerAuth(ctx);const c=code(departmentCode);if(!await byCode(ctx,c))return conflict('department unavailable');
+  await ledgerReadAuth(ctx);const c=code(departmentCode);if(!await byCode(ctx,c))return conflict('department unavailable');
   // شاشة العاملين: القسم مطلوب (زي العقد الأصلي)، والرد بيضيف اسم القسم والتليفون والوظيفة وتاريخ التعيين.
   const rows=(await ctx.db.prepare("SELECT s.id,s.user_id,s.teacher_id,CASE WHEN s.anonymized_at IS NOT NULL THEN NULL WHEN s.teacher_id IS NOT NULL THEN t.name WHEN s.user_id IS NOT NULL THEN u.name ELSE s.display_label END AS display_label,s.department_code,d.label_ar AS department_label,s.active,s.phone,s.job_title,s.hire_date,s.version,s.anonymized_at FROM staff_members s JOIN departments d ON d.code=s.department_code LEFT JOIN teachers t ON t.id=s.teacher_id AND t.deleted_at IS NULL LEFT JOIN users u ON u.id=s.user_id AND u.deleted_at IS NULL WHERE s.department_code=?1 ORDER BY s.id LIMIT 501").bind(c).all()).results;
   if(rows.length>500)return conflict('staff list exceeds limit');return rows;

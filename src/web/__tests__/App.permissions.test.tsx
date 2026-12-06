@@ -24,6 +24,8 @@ describe('App permission and session boundaries', () => {
   const focus = async () => { await act(async () => { window.dispatchEvent(new Event('focus')); }); };
   const render = async () => { await act(async () => { root.render(<App />); }); };
   beforeEach(() => {
+    // كارت القسم بيرجع لآخر صفحة اتفتحت في القسم (last-page) — كل اختبار بيبدأ من غير ذاكرة اختبار قبله.
+    localStorage.clear();
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); me = fakeMe('owner'); nextMe = null; nextLogout = null;
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
     fetchMock = vi.fn(async (url: string) => {

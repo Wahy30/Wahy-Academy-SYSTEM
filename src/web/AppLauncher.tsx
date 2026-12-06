@@ -43,8 +43,10 @@ export default function AppLauncher({ sections = DEFAULT_SECTIONS, onNavigate }:
             return (
               <a key={section.id} className="launcher-link" href={section.href} aria-label={section.label} style={style}
                 onClick={(event) => {
-                  if (event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-                  onNavigate?.(section);
+                  if (event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !onNavigate) return;
+                  // التنقل بيحصل هنا (آخر صفحة مفتوحة في القسم)، فالرابط نفسه ميتبعش بعده ويغطي عليه.
+                  event.preventDefault();
+                  onNavigate(section);
                 }}>
                 <span className="launcher-disc">
                   <img className="launcher-image" src={section.iconSrc} alt="" draggable={false} />

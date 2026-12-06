@@ -42,7 +42,7 @@ it('weekly controls preserve domain sentinel values, required flag and wall-cloc
 it('report defaults use the same Cairo dates at month/year boundaries and preserve the exclusive range',()=>{
   const midnight=new Date('2026-12-31T22:00:00Z'),before=new Date('2026-12-31T21:59:59Z');
   expect(currentReportMonth(midnight)).toBe('2027-01');expect(completedReportMonth(midnight)).toBe('2026-12');expect(currentReportMonth(before)).toBe('2026-12');expect(completedReportMonth(before)).toBe('2026-11');
-  expect(previousMonth('2027-01')).toBe('2026-12');expect(legacyRange).toBe(defaultRange);expect(defaultRange(midnight)).toEqual({from:'2026-12-03',to:'2027-01-02'});expect(defaultRange(new Date('2026-07-31T21:00:00Z')).toEqual({from:'2026-07-03',to:'2026-08-02'});
+  expect(previousMonth('2027-01')).toBe('2026-12');expect(legacyRange).toBe(defaultRange);expect(defaultRange(midnight)).toEqual({from:'2026-12-03',to:'2027-01-02'});expect(defaultRange(new Date('2026-07-31T21:00:00Z'))).toEqual({from:'2026-07-03',to:'2026-08-02'});
 });
 it('report wrappers preserve error retry and loading skeleton while sharing resource branching and metric frames',async()=>{
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);const host=document.createElement('div');document.body.append(host);const root=createRoot(host),reload=vi.fn(),renderData=vi.fn((n:number)=><Metric label="مؤشر" value={n} unit="%" sample={null}/>);

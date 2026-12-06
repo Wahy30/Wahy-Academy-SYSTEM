@@ -79,3 +79,30 @@ it('عمود «#» بيرقّم الصفوف ويكمّل من offset الصفح
   await act(async () => root.render(<ListView label="فواتير" rows={rows} rowKey={r => r.id} columns={columns} numbered rowOffset={80} view="kanban" kanban={r => ({ title: r.name })} />));
   expect([...host.querySelectorAll('.lv-card-num')].map(t => t.textContent)).toEqual(['81', '82']);
 });
+
+it('checkbox and nested actions never open a row or card; keyboard opens the surface once', async () => {
+  const open = vi.fn(), action = vi.fn(), select = vi.fn();
+  const cols = [...columns, { key: 'action', label: 'إجراء', render: () => <button type="button" onClick={action}>إجراء</button> }];
+  await act(async () => root.render(<ListView label="السجلات" rows={rows} rowKey={r => r.id} columns={cols} selectable selected={['a', 'other-page']} onSelect={select} onOpen={open} onRowClick={open}/>));
+  const all = host.querySelector<HTMLInputElement>('thead input')!;
+  expect(all.indeterminate).toBe(true);
+  await act(async () => all.click()); expect(select).toHaveBeenLastCalledWith(['a', 'other-page', 'b']);
+  await act(async () => host.querySelector<HTMLInputElement>('tbody input')!.click());
+  await act(async () => host.querySelector<HTMLButtonElement>('tbody button')!.click());
+  expect(action).toHaveBeenCalledTimes(1); expect(open).not.toHaveBeenCalled();
+  const row = host.querySelector('tbody tr')!;
+  await act(async () => row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+  expect(open).toHaveBeenCalledTimes(1); open.mockClear();
+  await act(async () => root.render(<ListView label="السجلات" rows={rows} rowKey={r => r.id} columns={cols} view="kanban" selectable onSelect={select} onOpen={open} kanban={r=>({title:r.name,actions:<button type="button" onClick={action}>إجراء</button>})}/>));
+  await act(async () => host.querySelector<HTMLInputElement>('.lv-card input')!.click());
+  await act(async () => host.querySelector<HTMLButtonElement>('.lv-card button')!.click());
+  expect(action).toHaveBeenCalledTimes(2); expect(open).not.toHaveBeenCalled();
+  await act(async () => host.querySelector('.lv-card')!.dispatchEvent(new KeyboardEvent('keydown', {key:' ',bubbles:true})));
+  expect(open).toHaveBeenCalledTimes(1);
+});
+it('responsive records keep a single semantic table, matching cell labels and direction', async () => {
+  await act(async () => root.render(<ListView label="سجلات" rows={rows} rowKey={r=>r.id} columns={[...columns,{key:'id',label:'المعرف',dir:'ltr',render:r=>r.id}]} tableLayout="responsive"/>));
+  expect(host.querySelectorAll('.screen-table-scroll.mobile-cards table')).toHaveLength(1);
+  expect([...host.querySelectorAll('tbody tr:first-child td')].map(td=>td.getAttribute('data-label'))).toEqual(['الأسرة','المبلغ','المعرف']);
+  expect(host.querySelector('td[data-label="المعرف"]')?.getAttribute('dir')).toBe('ltr');
+});

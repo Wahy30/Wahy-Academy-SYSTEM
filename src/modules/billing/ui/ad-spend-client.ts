@@ -14,7 +14,7 @@ export const canWriteAdSpend = (me: Me) => adSpendAllowed('write', me.user.role,
 /** اسم الحساب الإعلاني بييجي من السيرفر (account_label) — الشاشة مبتعرفش أسماء منصات ولا بتبني خريطة. */
 export interface AdSpendEntryRow { id: string; account_id: string; account_version: number; day: string; campaign_key: string; currency: Currency; amount: number; kind: 'base' | 'adjustment'; source: 'api' | 'manual'; reason_code: string | null; observed_at: string; journal_id: string | null; posting_date: string | null; posting_reason: string | null; account_label: string }
 export interface AdSpendJournal { id: string; posting_date: string; currency: Currency; status: string }
-export interface AdSpendEntryDetail extends AdSpendEntryRow { journal: AdSpendJournal | null }
+export interface AdSpendEntryDetail extends AdSpendEntryRow { journal: AdSpendJournal | null; period_locked: boolean }
 export interface AdSpendPage { rows: AdSpendEntryRow[]; next_cursor: string | null }
 export interface AdSpendFilter { account_id?: string; from?: string; to?: string; posted?: '' | 'posted' | 'unposted' }
 export interface AdSpendDeferReason { code: string; label: string }
@@ -46,9 +46,11 @@ export async function readAdSpendEntry(me: Me, id: string, signal: AbortSignal):
   const v = await api<unknown>('GET', '/billing/ad-spend/entries/' + encodeURIComponent(id), undefined, signal);
   const base = row(v);
   const raw = object(v) ? v.journal : null;
-  if (raw === null || raw === undefined) return { ...base, journal: null };
+  const locked = object(v) ? v.period_locked : undefined;
+  if (typeof locked !== 'boolean') throw bad();
+  if (raw === null || raw === undefined) return { ...base, journal: null, period_locked: locked };
   if (!object(raw) || !validId(raw.id) || typeof raw.posting_date !== 'string' || !isIsoDate(raw.posting_date) || !validCurrency(raw.currency) || typeof raw.status !== 'string') throw bad();
-  return { ...base, journal: { id: raw.id, posting_date: raw.posting_date, currency: raw.currency, status: raw.status } };
+  return { ...base, journal: { id: raw.id, posting_date: raw.posting_date, currency: raw.currency, status: raw.status }, period_locked: locked };
 }
 /** أسباب التأجيل: القايمة من السيرفر (GET /billing/ad-spend/defer-reasons) — مفيش قايمة مكتوبة بإيد هنا. */
 export async function adSpendDeferReasons(me: Me, signal: AbortSignal): Promise<AdSpendDeferReason[]> {

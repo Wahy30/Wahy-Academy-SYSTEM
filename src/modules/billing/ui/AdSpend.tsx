@@ -13,6 +13,7 @@ const OWNER_ONLY = 'ترحيل الصرف الإعلاني وتأجيله مسم
 const READ_ONLY = 'القراءة فقط: الترحيل والتأجيل للمالك. كلّم المالك لو فيه مستند محتاج ترحيل.';
 const kindLabel: Record<AdSpendEntryRow['kind'], string> = { base: 'أساسي', adjustment: 'تسوية' };
 const sourceLabel: Record<AdSpendEntryRow['source'], string> = { api: 'من المنصة', manual: 'يدوي' };
+const journalStatus: Record<string, string> = { posted: 'مرحّل', draft: 'مسودة', void: 'ملغى' };
 const iso = (d: string) => <bdi dir="ltr">{d}</bdi>;
 const dmyText = (d: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d); return m ? `${m[3]}/${m[2]}/${m[1]}` : d; };
 
@@ -84,14 +85,19 @@ function AdSpendDetail({ me, id, write, onBack }: { me: Me; id: string; write: b
         <div><dt>النوع</dt><dd>{kindLabel[r.kind]}</dd></div>
         <div><dt>المصدر</dt><dd>{sourceLabel[r.source]}</dd></div>
         <div><dt>حالة الترحيل</dt><dd><PostingState row={r} /></dd></div>
-        <div><dt>القيد المحاسبي</dt><dd>{r.journal ? <><bdi className="billing-id" dir="ltr">{r.journal.id}</bdi><div className="hint">تاريخ الترحيل {iso(dmyText(r.journal.posting_date))} · {r.journal.currency} · {r.journal.status}</div></> : 'مفيش قيد — المستند لسه مش مترحّل.'}</dd></div>
+        <div><dt>القيد المحاسبي</dt><dd>{r.journal ? <><span data-journal-id={r.journal.id}>قيد يوم {iso(dmyText(r.journal.posting_date))}</span><div className="hint">{journalStatus[r.journal.status] ?? 'حالة مش معروفة'} · {r.journal.currency}</div></> : 'مفيش قيد — المستند لسه مش مترحّل.'}</dd></div>
       </dl>
-      {write && !r.journal_id && <div className="screen-actions">
+      {write && !r.journal_id && !r.period_locked && <div className="screen-actions">
         <button type="button" className="primary-action" disabled={busy} onClick={() => void act(() => postAdSpendEntry(me, r.id, signal()), 'اترحّل المستند على الدفتر.')}>ترحيل</button>
-        <label>سبب التأجيل<select value={chosen} onChange={(e) => setReason(e.target.value)} disabled={codes.length === 0}>{codes.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}</select></label>
-        <button type="button" className="billing-secondary" disabled={busy || !chosen} {...reasonAttrs(!chosen ? 'مفيش سبب تأجيل متاح من السيرفر دلوقتي. حمّل الصفحة تاني.' : null, 'ad-spend-defer-reason')} onClick={() => void act(() => deferAdSpendEntry(me, r.id, chosen, signal()), 'اترحّل المستند ترحيل مؤجل بيوم الصرف الأصلي محفوظ.')}>ترحيل مؤجل</button>
-        {!chosen && <DisabledReason id="ad-spend-defer-reason">مفيش سبب تأجيل متاح من السيرفر دلوقتي. حمّل الصفحة تاني.</DisabledReason>}
       </div>}
+      {write && !r.journal_id && r.period_locked && <>
+        <p className="hint" role="note">شهر الصرف مقفول في الحسابات، فالترحيل العادي مش متاح. التأجيل بيرحّل في أول شهر مفتوح وبيحفظ يوم الصرف الأصلي.</p>
+        <div className="screen-actions">
+          <label>سبب التأجيل<select value={chosen} onChange={(e) => setReason(e.target.value)} disabled={codes.length === 0}>{codes.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}</select></label>
+          <button type="button" className="billing-secondary" disabled={busy || !chosen} {...reasonAttrs(!chosen ? 'مفيش سبب تأجيل متاح من السيرفر دلوقتي. حمّل الصفحة تاني.' : null, 'ad-spend-defer-reason')} onClick={() => void act(() => deferAdSpendEntry(me, r.id, chosen, signal()), 'اترحّل المستند ترحيل مؤجل بيوم الصرف الأصلي محفوظ.')}>ترحيل مؤجل</button>
+          {!chosen && <DisabledReason id="ad-spend-defer-reason">مفيش سبب تأجيل متاح من السيرفر دلوقتي. حمّل الصفحة تاني.</DisabledReason>}
+        </div>
+      </>}
       {!write && <p className="hint" role="note">{READ_ONLY}</p>}
     </>}</Result>
   </section>;

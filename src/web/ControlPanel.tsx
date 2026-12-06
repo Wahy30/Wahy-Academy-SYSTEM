@@ -6,6 +6,7 @@ import { controlPanelLabels as text } from './labels';
 import { mountControlPanel, type OdooSlots } from './odoo-control-panel/mount';
 import { PanelPageRange, PanelSearchField, panelViewChoices, PanelGroupingSelect, panelExportProps, panelPagerButtonProps } from './control-panel/PanelParts';
 import type { PanelConfig } from './control-panel/types';
+import { CursorPager } from './control-panel/CursorPager';
 
 export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
   cfg: PanelConfig; breadcrumbs: ReactNode; innerRef?: Ref<HTMLElement>;
@@ -91,7 +92,7 @@ export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
     </details>}
   </>;
   const hasSearch = !!cfg.search || !!cfg.facets?.length || !!cfg.filters || !!cfg.grouping;
-  const pager = cfg.pager && <ControlPanelPager pager={cfg.pager} />;
+  const pager = cfg.pager ? <ControlPanelPager pager={cfg.pager} /> : cfg.cursorPager ? <CursorPager {...cfg.cursorPager} className="cp-cursor-pager" reasonPrefix="cp-cursor"/> : null;
 
   return <section className="wahy-odoo-panel" aria-label={text.region} ref={innerRef}>
     <div ref={host} />

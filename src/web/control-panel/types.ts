@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Page } from '../access';
 import type { PageArgs } from '../hash-route';
+import type { CursorPagerProps } from './CursorPager';
 
 export type Crumb = { label: string; page?: Page; args?: PageArgs };
 export type PagerInfo = { from: number; to: number; total?: number; /** شرح الفرق بين عدد الصفوف والإجمالي (مثال: مسودات فوق القائمة) */ note?: string; canPrev: boolean; canNext: boolean; onPrev: () => void; onNext: () => void; prevReason?: string | null; nextReason?: string | null };
@@ -23,6 +24,8 @@ export type PanelConfig = {
   facets?: Facet[];
   export?: ExportInfo;
   pager?: PagerInfo;
+  /** Opaque cursor history is supplied by the domain; no guessed offsets or totals. */
+  cursorPager?: CursorPagerProps;
   /** المبدّل بيعرض بس الطرق اللي الشاشة بتعلنها؛ غير كده بيظهر معطّل بسبب مكتوب (قاعدة أسباب التعطيل عند أحمد). */
   view?: { mode: ViewMode; available?: ViewMode[]; onChange: (m: ViewMode) => void };
 };

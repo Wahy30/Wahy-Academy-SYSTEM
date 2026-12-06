@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { URL as NodeURL } from 'node:url';
 import { App } from '../App';
 import { DecisionMetrics } from '../../modules/reports/ui/DecisionMetrics';
-import { formatMetric, reasonLabel } from '../../modules/reports/ui/decisionMetrics';
+import { formatMetric, reasonLabel } from '../../modules/reports/ui/decision-metrics-model';
 import { me, without, response, deferred } from '../../modules/subscriptions/ui/__tests__/fixtures';
 import { decisionFixture } from './decision-metrics.fixture';
 import { openPage } from './shell-nav';

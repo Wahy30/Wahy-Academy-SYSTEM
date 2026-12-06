@@ -17,6 +17,8 @@ import { FamilyPhase2 } from './FamilyPhase2';
 import { recordPanel, useToolbar } from '../../../web/shell/ControlPanel';
 import { useConfirm } from '../../../web/dialog';
 import { ChatterAside } from '../../chatter/ui/ChatterAside';
+import { canReadChatter } from '../../chatter/ui/Chatter';
+import { FormViewLayout, FormSheet } from '../../../web/form';
 import { changeFamily, editFamily, getFamily, readFamilies, seePhones, versioned, PRIORITY_LABELS, type Change, type FamilyLabels } from './client';
 
 export function FamilyDetail({me,id,labels,onBack,onOpenInvoice,onOpenStatement}:{me:Me;id:string;labels:FamilyLabels;onBack:()=>void;onOpenInvoice?:(invoiceId:string)=>void;onOpenStatement?:(familyId:string)=>void}){
@@ -38,7 +40,7 @@ export function FamilyDetail({me,id,labels,onBack,onOpenInvoice,onOpenStatement}
     if(result.status==='success'){setEditing(false);setNotice('اتحفظ.');reload();}
     if(result.status==='error'){setNotice(result.message);if(result.code==='conflict'){setEditing(false);reload();}}
   }
-  return <section><div className="record-layout"><div className="record-main"><div className="screen-actions"><button className="link" type="button" disabled={mutation.pending} onClick={onBack}>رجوع للأسر</button><button className="link" type="button" disabled={mutation.pending||mutation.uncertain} onClick={()=>{setNotice(null);setEditing(false);reload();}}>تحديث بطاقة الأسرة</button></div>
+  return <section><FormViewLayout aside={resource.status==='ready'&&canReadChatter(me,'family')&&<ChatterAside me={me} entityType="family" entityId={id}/>}><FormSheet><div className="screen-actions"><button className="link" type="button" disabled={mutation.pending} onClick={onBack}>رجوع للأسر</button><button className="link" type="button" disabled={mutation.pending||mutation.uncertain} onClick={()=>{setNotice(null);setEditing(false);reload();}}>تحديث بطاقة الأسرة</button></div>
     {notice&&<p className="note" role="status">{notice}</p>}
     {mutation.uncertain&&<ErrorState message={mutation.message??'نتيجة العملية مش مؤكدة.'}/>}
     {mutation.uncertain&&!reviewing&&<button type="button" onClick={()=>{setEditing(false);setReviewing(true);reload();}}>مراجعة البيانات من النظام</button>}
@@ -84,5 +86,5 @@ export function FamilyDetail({me,id,labels,onBack,onOpenInvoice,onOpenStatement}
       <FamilyQualification answers={qualification_answers} objections={objections} labels={labels} privateFields={phones} writable={writable} busy={busy} onChange={c=>void submit(c)}/>
       <FamilyPhase2 me={me} familyId={f.id} closed={!!f.anonymized_at}/></>;
     })()}
-  </div><ChatterAside me={me} entityType="family" entityId={id}/></div>{dialogNode}</section>;
+  </FormSheet></FormViewLayout>{dialogNode}</section>;
 }

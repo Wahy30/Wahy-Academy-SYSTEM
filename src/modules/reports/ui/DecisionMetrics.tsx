@@ -5,7 +5,7 @@ import { completedReportMonth } from './periods';
 import { PageHeader, LoadingState, EmptyState, ErrorState, StatusBadge } from '../../../web/components';
 import { formatDate, formatInstant } from '../../../web/format';
 import { useResource } from '../../../web/useResource';
-import { METRICS, basisLabel, formatMetric, reasonLabel, smallSample, suppressSample, validValue, type DecisionCurrency, type DecisionMetric, type DecisionMetricKey, type DecisionMetricsDto } from './decisionMetrics';
+import { METRICS, basisLabel, formatMetric, reasonLabel, smallSample, suppressSample, validValue, type DecisionCurrency, type DecisionMetric, type DecisionMetricKey, type DecisionMetricsDto } from './decision-metrics-model';
 import type { SpendDayCoverage } from '../../../contracts/report-coverage';
 import { ChartFrame, CompareBars, ProgressBar } from './Charts';
 import './decisionMetrics.css';

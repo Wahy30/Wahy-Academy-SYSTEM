@@ -102,6 +102,9 @@ it('صفحة الفاتورة ومحرر المسودة الاتنين بيرك�
   expect(page).toMatch(/entityType=\{isDraft \? 'invoice_draft' : 'invoice'\}/);
   expect(editor).toMatch(/<FormViewLayout[\s\S]*?aside=\{chatterDraftId&&canReadChatter\(me,'invoice_draft'\)/);
   expect(editor).toMatch(/entityType="invoice_draft"/);
+  const family = readFileSync(new NodeURL('../../modules/families/ui/FamilyDetail.tsx', import.meta.url), 'utf8');
+  expect(family).toMatch(/<FormViewLayout aside=\{resource\.status==='ready'&&canReadChatter\(me,'family'\)&&<ChatterAside/);
+  expect(family).toContain('<FormSheet>');expect(family).not.toContain('className="record-layout"');
   const layout = readFileSync(new NodeURL('../form/FormViewLayout.tsx', import.meta.url), 'utf8');
   expect(layout.indexOf('wahy-form-main')).toBeLessThan(layout.indexOf('wahy-form-aside'));
 });

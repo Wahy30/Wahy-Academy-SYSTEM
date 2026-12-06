@@ -3,7 +3,7 @@ import type { StageKey } from '../../../contracts/types';
 import { FUNNEL_STAGES } from '../../pipeline/keys';
 import { Bars, numberText } from './ReportComponents';
 import { ChartFrame, LineChart } from './Charts';
-import { formatMetric } from './decisionMetrics';
+import { formatMetric } from './decision-metrics-model';
 import { paidOverNew, type Funnel, type RevenueSeries } from './client';
 
 const monthLabel = (m: string) => m.slice(5) + '/' + m.slice(2, 4);

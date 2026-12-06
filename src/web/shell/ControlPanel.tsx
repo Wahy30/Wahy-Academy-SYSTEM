@@ -8,6 +8,7 @@ import { DisabledReason } from '../disabled-reason';
 import { sectionForRoute } from './sections';
 import { PanelPageRange, PanelSearchField, panelViewChoices, PanelGroupingSelect, panelExportProps, panelPagerButtonProps } from '../control-panel/PanelParts';
 import type { Crumb, PanelConfig, ViewMode } from '../control-panel/types';
+import { CursorPager } from '../control-panel/CursorPager';
 import { Icon } from '../icons';
 import { controlPanelLabels as text } from '../labels';
 const OdooControlPanel = lazy(() => import('../ControlPanel'));
@@ -38,6 +39,7 @@ export function useToolbar(cfg: PanelConfig, key: string) {
   const ref = useRef(cfg);
   ref.current = cfg;
   useEffect(() => { store?.set(ref.current); return () => store?.set(null); }, [store, key]);
+  return store !== null;
 }
 
 export function PanelHost({ page, args, familyId, onNavigate, me, children }: { page: Page; args: PageArgs; familyId?: string; onNavigate: (p: Page, a?: PageArgs) => void; me?: Me; children: ReactNode }) {
@@ -119,6 +121,7 @@ export function ControlPanel({ page, args, familyId, cfg, onNavigate, innerRef, 
       </div>
       <div className="cp-trailing">
         {switcher}
+        {cfg?.cursorPager && !cfg.pager && <CursorPager {...cfg.cursorPager} className="cp-cursor-pager" reasonPrefix="cp-cursor"/>}
         {cfg?.pager && <div className="cp-pager">
           <button type="button" {...panelPagerButtonProps(cfg.pager, 'prev', 'cp-prev-reason')}>‹</button>
           <span className="cp-range" dir="rtl"><PanelPageRange pager={cfg.pager}/></span>{cfg.pager.note && <span className="cp-range-note">{cfg.pager.note}</span>}

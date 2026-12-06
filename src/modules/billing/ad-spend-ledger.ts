@@ -6,9 +6,10 @@ import { fields,sourceId,code,date,ledgerAuth,ledgerReadAuth,guardActor } from '
 import { conflict } from './validation';
 import { enabledSource } from './correction-common';
 import { deferralDay } from './ledger-deferral';
-import { stageJournal,isPeriodLocked } from './ledger-posting';
+import { stageJournal } from './ledger-posting';
 import { adSpendConflict,type AdSpendEntry } from './ad-spend';
 import { requireAccountingReason,adEntryReason,visibleAccountingReason } from './accounting-reasons';
+import { arabicMonthText } from '../../shared/arabic';
 export const AD_SPEND_CATEGORY_KEY='finance.ad_spend_category_code';
 const ENTRY='SELECT * FROM ad_spend_entries WHERE id=?1';
 interface Receipt{id:string;journal_id:string;posting_date:string;category_version_id:string;reason_code:string|null}
@@ -27,6 +28,8 @@ async function checkReceipt(ctx:Ctx,e:AdSpendEntry,r:Receipt){
   if(issue||!await ctx.db.prepare("SELECT 1 FROM journal_entries WHERE id=?1 AND source_type='ad_spend' AND source_id=?2 AND status='posted'").bind(r.journal_id,e.id).first())return conflict('advertising posting does not reconcile');
   return {journal_id:r.journal_id,inserted:false};
 }
+// الشهر المقفول بالظبط (مش «أي شهر بعده مقفول»): رسالة المستخدم لازم تسمّي الشهر اللي فيه يوم الصرف.
+async function lockedMonth(ctx:Ctx,day:string){return (await ctx.db.prepare('SELECT period FROM ledger_effective_period_locks WHERE period=?1').bind(day.slice(0,7)).first<{period:string}>())?.period??null;}
 async function post(ctx:Ctx,id:string,reason:string|null,why?:{reason:string}){
   const actor=await ledgerAuth(ctx),e=await ctx.db.prepare(ENTRY).bind(id).first<AdSpendEntry>();
   if(!e||!Number.isSafeInteger(e.amount))return conflict('ad spend entry unavailable');
@@ -35,7 +38,11 @@ async function post(ctx:Ctx,id:string,reason:string|null,why?:{reason:string}){
   if(reason!==null)requireAccountingReason('ad_defer',reason);
   if(e.amount===0){if(reason!==null)return conflict('zero spend needs no deferral');return {journal_id:null,inserted:false};}
   await enabledSource(ctx,'ad_spend');
-  if(reason===null&&await isPeriodLocked(ctx.db,e.day))return conflict('الشهر اللي فيه يوم الصرف مقفول، فالمستند مش هيترحّل ترحيل عادي. استخدم «ترحيل مؤجل»: بيرحّل في أول شهر مفتوح وبيحفظ يوم الصرف الأصلي زي ما هو.','period_locked');
+  const locked=await lockedMonth(ctx,e.day);
+  // الترحيل العادي في شهر مقفول: الرسالة بتسمّي الشهر من القفل نفسه، والمستخدم مش محتاج يحسبه من يوم الصرف.
+  if(reason===null){if(locked!==null)return conflict(`شهر ${arabicMonthText(locked)} مقفول، فالمستند مش هيترحّل ترحيل عادي. استخدم «ترحيل مؤجل»: بيرحّل في أول شهر مفتوح وبيحفظ يوم الصرف الأصلي زي ما هو.`,'period_locked');}
+  // التأجيل في شهر مفتوح: الإجراء الغلط لنفس الحالة — سبب صريح، مش «البيانات اتغيّرت».
+  else if(locked===null)return conflict('شهر الصرف مفتوح، فالمستند بيترحّل ترحيل عادي. اضغط «ترحيل» بدل التأجيل.','invalid_state');
   const day=reason===null?e.day:await deferralDay(ctx,e.day);
   const {category,payable}=await mapping(ctx);guardActor(ctx,actor);
   ctx.tx.assert('SELECT 1 FROM ad_spend_entries WHERE id=?1 AND amount=?2 AND currency=?3 AND day=?4',[id,e.amount,e.currency,e.day]);

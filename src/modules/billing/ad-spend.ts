@@ -147,5 +147,7 @@ export async function readAdSpendEntry(ctx:Ctx,input:unknown){
   const row=await ctx.db.prepare(`${ENTRY_SELECT} WHERE e.id=?1`).bind(id).first<AdSpendEntryView>();
   if(!row)return conflict('ad spend entry unavailable');
   const journal=row.journal_id===null?null:await ctx.db.prepare('SELECT id,posting_date,currency,status FROM journal_entries WHERE id=?1').bind(row.journal_id).first<{id:string;posting_date:string;currency:Currency;status:string}>();
-  return {...row,journal};
+  // الشاشة بتعرض الإجراء اللي ينفع في الحالة دي بس: مقفول = تأجيل، مفتوح = ترحيل عادي.
+  const period_locked=!!await ctx.db.prepare('SELECT 1 FROM ledger_effective_period_locks WHERE period=?1').bind(row.day.slice(0,7)).first();
+  return {...row,journal,period_locked};
 }

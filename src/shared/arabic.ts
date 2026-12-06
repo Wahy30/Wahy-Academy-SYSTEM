@@ -12,6 +12,13 @@ export function overdueInvoicesText(n: number): string {
 }
 
 const AR_MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+/** 2026-11 ← «نوفمبر 2026»: اسم الشهر والسنة لرسالة الفترة المقفولة (Phase G). نص مش فترة بيرجع زي ما هو. */
+export function arabicMonthText(period: string): string {
+  const m = /^(\d{4})-(\d{2})$/.exec(period);
+  if (!m) return period;
+  const month = Number(m[2]);
+  return month >= 1 && month <= 12 ? `${AR_MONTHS[month - 1]} ${m[1]}` : period;
+}
 /** 2026-11-15 ← «15 نوفمبر 2026»: نفس صيغة باقي الشاشة، وأرقام لاتينية (قرار 5 ديسمبر). نص مش تاريخ بيرجع زي ما هو. */
 export function arabicDateText(iso: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);

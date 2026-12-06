@@ -18,18 +18,35 @@ const setup = () => {
   return { host, root, calls };
 };
 
-it('تعطيل مستخدم بيسأل تأكيد فيه اسمه، والرفض ميبعتش PATCH', async () => {
+// عقد مرحلة D (06/12/2026): التأكيد بقى حوار في الشاشة بدل window.confirm — نفس الشرط (اسم المستخدم ظاهر)
+// ونفس الأثر (مفيش PATCH غير بعد التأكيد)، والتأكيد بيبعت PATCH واحد.
+it('تعطيل مستخدم بيسأل تأكيد فيه اسمه في حوار الشاشة، والرجوع ميبعتش PATCH', async () => {
   const { host, root, calls } = setup();
-  const confirmMock = vi.fn((_msg?: unknown) => false);
-  vi.stubGlobal('confirm', confirmMock);
+  const proto = HTMLDialogElement.prototype;
+  const showDescriptor = Object.getOwnPropertyDescriptor(proto, 'showModal'), closeDescriptor = Object.getOwnPropertyDescriptor(proto, 'close');
+  Object.defineProperty(proto, 'showModal', { configurable: true, writable: true, value: function (this: HTMLDialogElement) { this.setAttribute('open', ''); } });
+  Object.defineProperty(proto, 'close', { configurable: true, writable: true, value: function (this: HTMLDialogElement) { this.removeAttribute('open'); } });
   try {
     await act(async () => root.render(<Users meId="u_owner_fake" />));
     const toggle = () => Array.from(host.querySelectorAll<HTMLButtonElement>('tbody button')).find((b) => b.textContent === 'إيقاف')!;
+    const dialogButton = (text: string) => Array.from(host.querySelectorAll<HTMLButtonElement>('dialog button')).find((b) => b.textContent === text)!;
     await act(async () => toggle().click());
-    expect(confirmMock).toHaveBeenCalledOnce();
-    expect(String(confirmMock.mock.calls[0][0])).toContain('Fake User');
+    const dialog = host.querySelector('dialog');
+    expect(dialog).not.toBeNull();
+    expect(dialog!.textContent).toContain('Fake User');
+    await act(async () => dialogButton('رجوع').click());
+    await act(async () => {});
+    expect(host.querySelector('dialog')).toBeNull();
     expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
-  } finally { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); }
+    await act(async () => toggle().click());
+    await act(async () => dialogButton('إيقاف الحساب').click());
+    await act(async () => {});
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1);
+  } finally {
+    if (showDescriptor) Object.defineProperty(proto, 'showModal', showDescriptor); else Reflect.deleteProperty(proto, 'showModal');
+    if (closeDescriptor) Object.defineProperty(proto, 'close', closeDescriptor); else Reflect.deleteProperty(proto, 'close');
+    await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals();
+  }
 });
 
 it('زر الإضافة بيتقفل أثناء الإرسال — ضغطة مزدوجة = طلب واحد', async () => {

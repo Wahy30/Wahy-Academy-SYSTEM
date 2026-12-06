@@ -32,6 +32,7 @@ async function loadTeachers(me: Me): Promise<Record<string, string>> {
 }
 /** One batched call (first names only, scope-filtered by the server). Ids missing from the answer are out of this account's scope. */
 async function loadFamilies(me: Me, ids: string[]): Promise<Record<string, FamilyName>> {
+  if (!ids.length) return {}; // Defensive: an empty batch never reaches the network or cache.
   const data = rec(await once('fn:' + me.user.id + ':' + [...ids].sort().join(','), () => api<unknown>('GET', '/families/names?ids=' + ids.map(encodeURIComponent).join(','))));
   const out: Record<string, FamilyName> = {};
   const names = rec(data?.names);
@@ -70,8 +71,8 @@ export function useDirectory(me: Me | undefined, familyIds: (string | null | und
     teacherList: () => Object.entries(teachers).map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'ar')),
     teachersReady: !teachersAllowed || tDone,
     teacher: id => (id && teachers[id]) || null,
-    family: id => (id && families[id]) || null,
-    child: (fid, cid) => (fid && cid && families[fid]?.children[cid]) || null,
+    family: id => (ids.length && id && families[id]) || null,
+    child: (fid, cid) => (ids.length && fid && cid && families[fid]?.children[cid]) || null,
   };
 }
 export const shortId = (id: string | null | undefined) => id ? '…' + id.slice(-6) : 'مش متاح';

@@ -92,6 +92,8 @@ const firstWord = (v: unknown): string | null => {
 /** One call for list screens: first names only (parent and children), only for families inside the caller's scope. Out-of-scope or unknown ids are simply absent. Marketing gets none (the card blanks names for that role). */
 export async function familyNames(ctx: Ctx, rawIds: string | undefined) {
   if ((rawIds ?? '').length > 100 * 65) throw new ApiError('validation', 'ids must be 1 to 100 comma-separated family ids');
+  // An explicitly empty batch has no names to resolve; keep the response envelope and route authorization.
+  if (rawIds !== undefined && rawIds.trim() === '') return { names: {} };
   const ids = [...new Set((rawIds ?? '').split(',').map((x) => x.trim()).filter(Boolean))];
   if (ids.length === 0 || ids.length > 100 || ids.some((x) => x.length > 64 || !/^[A-Za-z0-9_-]+$/.test(x))) throw new ApiError('validation', 'ids must be 1 to 100 comma-separated family ids');
   // Null-prototype maps: ids like "__proto__" are plain keys, never the object prototype.

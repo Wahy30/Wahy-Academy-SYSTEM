@@ -133,7 +133,13 @@ export const def: ModuleDef = {
     { method:'POST', path:'/billing/staff-payroll', handler:'createStaffPayrollRoute', permission:'payroll.manage' },
     { method:'PATCH', path:'/billing/staff-payroll/:id', handler:'reviseStaffPayrollRoute', permission:'payroll.manage' },
     { method:'POST', path:'/billing/staff-payroll/:id/cancel', handler:'cancelStaffPayrollRoute', permission:'payroll.manage' },
+    // م230/F3+F6: اعتماد وعكس (مالك بس) وتسجيل صرف (مالك وأدمن) لمرتبات العاملين.
+    { method:'POST', path:'/billing/staff-payroll/:id/confirm', handler:'confirmStaffPayrollRoute', permission:'payroll.manage' },
+    { method:'POST', path:'/billing/staff-payroll/:id/void', handler:'voidStaffPayrollRoute', permission:'payroll.manage' },
+    { method:'POST', path:'/billing/staff-payroll/:id/payments', handler:'payStaffPayrollRoute', permission:'payroll.manage' },
     { method:'GET', path:'/billing/payroll/mine', handler:'listOwnPayrollRoute', permission:'payroll.read' },
+    // م230/F2: تقرير الفترة — مسار ثابت قبل /:id.
+    { method:'GET', path:'/billing/payroll/period', handler:'payrollPeriodRoute', permission:'payroll.read' },
     { method:'GET', path:'/billing/payroll/categories', handler:'payrollCategoriesRoute', permission:'payroll.manage' },
     { method:'GET', path:'/billing/payroll/:id', handler:'readPayrollRoute', permission:'payroll.read' },
     { method:'POST', path:'/billing/payroll', handler:'createPayrollRoute', permission:'payroll.manage' },
@@ -141,9 +147,11 @@ export const def: ModuleDef = {
     { method:'POST', path:'/billing/payroll/:id/confirm', handler:'confirmPayrollRoute', permission:'payroll.manage' },
     { method:'POST', path:'/billing/payroll/:id/cancel', handler:'cancelPayrollRoute', permission:'payroll.manage' },
     { method:'POST', path:'/billing/payroll/:id/payments', handler:'payPayrollRoute', permission:'payroll.manage' },
+    // م230/F1: عكس اعتماد مرتب مدرس (مالك بس).
+    { method:'POST', path:'/billing/payroll/:id/void', handler:'voidPayrollRoute', permission:'payroll.manage' },
   ],
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  tables:['departments','staff_members','staff_payroll_documents','staff_payroll_history','price_list','invoices','family_name_hides','invoice_lines','payments','payment_posting_deferrals','refund_posting_deferrals','payment_allocations','payment_requests','payment_request_allocations','payment_rejection_reasons','invoice_issuances','refund_approvals','refund_approval_cancellations','refund_cancellations','refund_cancellation_receipts','credit_lot_restores','account_reconciliations','refunds','ledger_accounts','financial_categories','financial_category_history','financial_source_types','period_locks','period_lock_actions','journal_entries','journal_lines','invoice_reviews','invoice_drafts','invoice_draft_lines','invoice_draft_history','invoice_notes','credit_notes','credit_note_history','credit_ledger','payment_reversals','payment_allocation_reversals','payment_reversal_receipts','credit_applications','ad_spend_accounts','ad_spend_account_history','ad_spend_observations','ad_spend_entries','ad_spend_postings','expenses','expense_history','expense_payments','payroll_documents','payroll_history','payroll_payments','invoice_draft_requests','exchange_rates','fx_conversion_rates','fx_source_settings','invoice_opening_balances'],
+  tables:['departments','staff_members','staff_payroll_documents','staff_payroll_history','staff_payroll_payments','price_list','invoices','family_name_hides','invoice_lines','payments','payment_posting_deferrals','refund_posting_deferrals','payment_allocations','payment_requests','payment_request_allocations','payment_rejection_reasons','invoice_issuances','refund_approvals','refund_approval_cancellations','refund_cancellations','refund_cancellation_receipts','credit_lot_restores','account_reconciliations','refunds','ledger_accounts','financial_categories','financial_category_history','financial_source_types','period_locks','period_lock_actions','journal_entries','journal_lines','invoice_reviews','invoice_drafts','invoice_draft_lines','invoice_draft_history','invoice_notes','credit_notes','credit_note_history','credit_ledger','payment_reversals','payment_allocation_reversals','payment_reversal_receipts','credit_applications','ad_spend_accounts','ad_spend_account_history','ad_spend_observations','ad_spend_entries','ad_spend_postings','expenses','expense_history','expense_payments','payroll_documents','payroll_history','payroll_payments','invoice_draft_requests','exchange_rates','fx_conversion_rates','fx_source_settings','invoice_opening_balances'],
   // الشاتر مشترك: الوحدة بتكتب صفوف النظام في جدول مملوك لوحدة chatter، في نفس ترانزاكشن الإجراء.
   appends:[{table:'entity_messages',append:'chatter.systemMessage'}],
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it

@@ -11,6 +11,8 @@ import { payrollDay,payrollVersion } from './payroll';
 import { expenseCategory } from './expenses';
 import { requireAccountingReason,historyReason } from './accounting-reasons';
 import { invalid,conflict } from './validation';
+import { payrollAllowed } from '../../contracts/payroll-access';
+import { scopeFor } from '../../contracts/permissions';
 
 // قرارات المنسق (رِلي 3:21:01 م): بند 4 — نطاق مستقل payroll.* بدل billing.recordPayment؛ بند 2 — الأدمن مسودة بس (إنشاء/تعديل/إلغاء/قراءة)، والاعتماد/العكس/الصرف للمالك والمحاسب في م230.
 // قرار المنسق 3:26:36 م: م230 يمشي بالمالك بس للاعتماد/العكس/الصرف — دور «accountant» مش موجود في ROLES وإضافته مؤجلة لصف م233 لحد وجود محاسب فعلي.
@@ -18,7 +20,7 @@ function staffScope(ctx:Ctx,permission:'payroll.read'|'payroll.manage'){if(ctx.a
 async function staffPayrollWrite(ctx:Ctx){
   staffScope(ctx,'payroll.manage');
   const p=ctx.auth.principal;
-  if(p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin')||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden','staff payroll administration required');
+  if(p.kind!=='user'||!payrollAllowed('manage',p.role,q=>scopeFor(p.role,q))||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden','staff payroll administration required');
   const args=[p.userId,p.role];
   if(!await ctx.db.prepare("SELECT 1 FROM users WHERE id=?1 AND role=?2 AND active=1 AND deleted_at IS NULL").bind(...args).first())throw new ApiError('forbidden','staff payroll actor unavailable');
   return args;
@@ -26,7 +28,7 @@ async function staffPayrollWrite(ctx:Ctx){
 async function staffPayrollRead(ctx:Ctx){
   staffScope(ctx,'payroll.read');
   const p=ctx.auth.principal;
-  if(p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin'))throw new ApiError('forbidden','staff payroll read required');
+  if(p.kind!=='user'||!payrollAllowed('read',p.role,q=>scopeFor(p.role,q)))throw new ApiError('forbidden','staff payroll read required');
 }
 // 0068 (قرار المنسق 3:34:20 م): نوع الاستحقاق — حصص/مرتب ثابت/عمولة/مكافأة. التصنيف بيتحدد من (القسم، pay_type) عبر staff_pay_categories.
 export const STAFF_PAY_TYPES=['sessions','fixed_salary','commission','bonus'] as const;
@@ -35,7 +37,7 @@ const payType=(v:unknown):StaffPayType=>{if(typeof v!=='string'||!(STAFF_PAY_TYP
 export interface StaffPayrollInput{staff_member_id:string;pay_type:StaffPayType;currency:Currency;amount:number;period_start:string;period_end:string;source_ref:string|null}
 interface Membership{staff_member_version:number;department_code:string;department_version:number;counts_as_acquisition_cost:number;category_code:string}
 export type StaffPayrollFacts=StaffPayrollInput&Membership;
-export interface StaffPayrollState extends StaffPayrollFacts{id:string;payroll_id:string;version:number;status:'draft'|'cancelled'|'confirmed'|'voided';journal_id:string|null;category_version_id:string|null;posting_date:string|null;reason_code:string|null;created_at:string;created_by:string}
+export interface StaffPayrollState extends StaffPayrollFacts{id:string;payroll_id:string;version:number;status:'draft'|'cancelled'|'confirmed'|'voided';journal_id:string|null;category_version_id:string|null;posting_date:string|null;reason_code:string|null;created_at:string;created_by:string;confirmed_at:string|null;confirmed_by:string|null;sole_owner_exception:number|null}
 const INPUT=['staff_member_id','pay_type','currency','amount','period_start','period_end','source_ref'] as const;
 const CONFIG=['staff_member_version','department_code','department_version','counts_as_acquisition_cost','category_code'] as const;
 const STATE='SELECT * FROM staff_payroll_state WHERE payroll_id=?1';

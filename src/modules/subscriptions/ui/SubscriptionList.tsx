@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
-import { DataTable, EmptyState, ErrorState, FilterBar, StatusBadge, ltrIsolate } from '../../../web/components';
+import { EmptyState, ErrorState, FilterBar, StatusBadge, ltrIsolate } from '../../../web/components';
+import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { formatDate } from '../../../web/format';
 import { useDirectory } from '../../../web/directory';
 import { labelFor } from '../../../web/labels';
@@ -23,9 +24,13 @@ export function SubscriptionList({me,data,labels,onOpen}:{me:Me;data:Limited<Sub
   const names=useDirectory(me,data.rows.map(s=>s.family_id));
   // بند 4 Dec 2026: «معروض X من Y» من إجمالي السيرفر، والفلاتر بتحكم على الكل.
   const shown=data.rows.length, total=data.total;
-  return <>{total!==undefined&&total>shown&&<p role="status" className="hint">معروض {ltrIsolate(`${shown ? '1' : '0'}-${shown} / ${total}`)} اشتراك بالفلتر الحالي. ضيّق الفلاتر أو زوّد حد النتائج لعرض الباقي.</p>}{total===undefined&&data.limitReached&&<p role="status" className="hint">تم الوصول لحد النتائج: {shown ? 'معروض أول ' + shown + ' صف بس، و' : ''}ممكن فيه صفوف تانية مش ظاهرة. ضيّق الفلاتر أو زوّد حد النتائج.</p>}{!data.rows.length?<EmptyState/>:<DataTable mobileCards label="قائمة الاشتراكات"><thead><tr><th>الطالب</th><th>المدرس</th><th>الباقة</th><th>الحالة</th><th>البداية</th><th>النهاية</th>{seeMoney(me)&&<th>المبلغ المتفق عليه</th>}<th>رقم الاشتراك</th></tr></thead><tbody>{data.rows.map(s=>{const child=names.child(s.family_id,s.child_id),family=names.family(s.family_id),teacher=names.teacher(s.teacher_id),openLabel='فتح اشتراك '+(child??'مش متاح')+(s.package?' — '+labelFor(labels.packages,s.package.key):'');return <tr key={s.id}>
-    <td data-label="الطالب">{child?<><span className="cell-main"><bdi>{child}</bdi></span>{family?.parent_name&&<span className="cell-sub">أسرة <bdi>{family.parent_name}</bdi></span>}</>:<span className="muted" data-label="طفل" data-id={s.child_id}>مش متاح</span>}</td>
-    <td data-label="المدرس">{teacher?<bdi>{teacher}</bdi>:<span className="muted" data-label="مدرس" data-id={s.teacher_id}>مش متاح</span>}</td>
-    <td data-label="الباقة">{s.package?labelFor(labels.packages,s.package.key):'مش متاح'}</td><td data-label="الحالة"><StatusBadge>{labelFor(labels.subscription_statuses,s.status)}</StatusBadge></td><td data-label="البداية">{formatDate(s.start_date)}</td><td data-label="النهاية">{s.end_date?formatDate(s.end_date):'مفتوح'}</td>{seeMoney(me)&&<td data-label="المبلغ المتفق عليه"><MoneyDisplay me={me} amount={s.agreed_amount} currency={s.currency}/></td>}
-    <td data-label="رقم الاشتراك"><button type="button" className="link ref-link" data-id={s.id} title={openLabel} aria-label={openLabel} onClick={()=>onOpen(s.id)}>فتح الاشتراك</button></td></tr>;})}</tbody></DataTable>}</>;
+  const columns: ListColumn<Subscription>[] = [
+    {key:'child',label:'الطالب',render:s=>{const child=names.child(s.family_id,s.child_id),family=names.family(s.family_id);return child?<><span className="cell-main"><bdi>{child}</bdi></span>{family?.parent_name&&<span className="cell-sub">أسرة <bdi>{family.parent_name}</bdi></span>}</>:<span className="muted" data-label="طفل" data-id={s.child_id}>مش متاح</span>;}},
+    {key:'teacher',label:'المدرس',render:s=>{const teacher=names.teacher(s.teacher_id);return teacher?<bdi>{teacher}</bdi>:<span className="muted" data-label="مدرس" data-id={s.teacher_id}>مش متاح</span>;}},
+    {key:'package',label:'الباقة',render:s=>s.package?labelFor(labels.packages,s.package.key):'مش متاح'}, {key:'status',label:'الحالة',render:s=><StatusBadge>{labelFor(labels.subscription_statuses,s.status)}</StatusBadge>},
+    {key:'start',label:'البداية',render:s=>formatDate(s.start_date)}, {key:'end',label:'النهاية',render:s=>s.end_date?formatDate(s.end_date):'مفتوح'},
+  ];
+  if(seeMoney(me)) columns.push({key:'amount',label:'المبلغ المتفق عليه',render:s=><MoneyDisplay me={me} amount={s.agreed_amount} currency={s.currency}/>});
+  columns.push({key:'open',label:'رقم الاشتراك',render:s=>{const child=names.child(s.family_id,s.child_id),openLabel='فتح اشتراك '+(child??'مش متاح')+(s.package?' — '+labelFor(labels.packages,s.package.key):'');return <button type="button" className="link ref-link" data-id={s.id} title={openLabel} aria-label={openLabel} onClick={()=>onOpen(s.id)}>فتح الاشتراك</button>;}});
+  return <>{total!==undefined&&total>shown&&<p role="status" className="hint">معروض {ltrIsolate(`${shown ? '1' : '0'}-${shown} / ${total}`)} اشتراك بالفلتر الحالي. ضيّق الفلاتر أو زوّد حد النتائج لعرض الباقي.</p>}{total===undefined&&data.limitReached&&<p role="status" className="hint">تم الوصول لحد النتائج: {shown ? 'معروض أول ' + shown + ' صف بس، و' : ''}ممكن فيه صفوف تانية مش ظاهرة. ضيّق الفلاتر أو زوّد حد النتائج.</p>}{!data.rows.length?<EmptyState/>:<ListView label="قائمة الاشتراكات" rows={data.rows} rowKey={s=>s.id} columns={columns} tableLayout="responsive"/>}</>;
 }

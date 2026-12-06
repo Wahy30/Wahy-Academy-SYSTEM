@@ -120,3 +120,6 @@ export const controlPanelLabels = {
   returnToDraft: 'إرجاع لمسودة',
   invoiceFilters: { '': 'الكل', open: 'غير مسددة', partial: 'مسددة جزئيًا', paid: 'مسددة', draft: 'مسودات', void: 'ملغاة', review: 'مراجعة مطلوبة' },
 } as const;
+
+/** Weekly schedule convention: 0 = Sunday, 6 = Saturday; do not reorder persisted weekday keys. */
+export const WEEKDAYS = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'] as const;

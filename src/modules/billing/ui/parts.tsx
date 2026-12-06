@@ -1,7 +1,6 @@
 import { cloneElement, type ReactElement, type ReactNode } from 'react';
-import { DataTable, EmptyState, ErrorState, LoadingState, StatusBadge } from '../../../web/components';
+import { DataTable, EmptyState, StatusBadge } from '../../../web/components';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
-import type { Resource } from '../../../web/useResource';
 import { moneyText } from './money';
 /** رِلي المنسق 7:36 م: فاتورة مرحّلة مرجعها null = خطأ داتا يتسجّل في السيرفر، ومكان الرقم شرطة طويلة منفردة (مش رقم مخترع). الاستثناء الوحيد المسموح به لقاعدة م216. */
 export const noInvoiceReference = '\u2014';
@@ -27,11 +26,7 @@ export function RecordPaymentNote({where}:{where?:string}){
 }
 export function Money({amount,currency}:{amount:unknown;currency:unknown}){return <bdi className="billing-money" dir="ltr">{moneyText(amount,currency)}</bdi>;}
 export function Unavailable({children}:{children:ReactNode}){return <span className="billing-unavailable"><span className="billing-unavailable-title">مش متاح حاليًا</span><small>{children}</small></span>;}
-export function Result<T>({resource,reload,children}:{resource:Resource<T>;reload:()=>void;children:(data:T)=>ReactNode}){
-  if(resource.status==='error')return <ErrorState message={resource.message} retry={reload}/>;
-  if(resource.status==='ready')return <>{children(resource.data)}</>;
-  return <LoadingState/>;
-}
+export { ResourceResult as Result } from '../../../web/components';
 export function Table({label,children,className,mobileCards}:{label:string;children:ReactNode;className?:string;mobileCards?:boolean}){return <div className={'billing-scroll'+(className?' '+className:'')} role="region" aria-label={label} tabIndex={0}><DataTable label={label} mobileCards={mobileCards}>{children}</DataTable></div>;}
 // CSS selects exactly one presentation; both use the same row values and actions.
 export type ResponsiveRow={id:string;familyId:string;heading:ReactNode;values:readonly ReactNode[];action?:ReactNode;noId?:boolean};

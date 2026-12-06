@@ -70,3 +70,9 @@ export function periodMonthText(period: string, fallback = 'مش متاح'): str
 }
 
 export { invoicesText, overdueInvoicesText } from '../shared/arabic';
+
+/** Common non-currency metric formatting (no conversion, calculation or missing-value substitution). */
+const nf=new Intl.NumberFormat('ar-EG-u-nu-latn',{maximumFractionDigits:2});
+export function numberText(n:number|null|undefined,signed=false){if(typeof n!=='number'||!Number.isFinite(n))return 'مش متاح';const rounded=Math.abs(n)<.005?0:n;return (signed&&rounded>0?'+':'')+nf.format(rounded);}
+/** Percent text: the sign is added only when there is a value; unavailable stays plain «غير متاح». */
+export const percentText=(n:number|null|undefined)=>typeof n==='number'&&Number.isFinite(n)?numberText(n)+'%':'مش متاح';

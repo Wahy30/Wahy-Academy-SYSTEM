@@ -2,7 +2,8 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { Permission } from '../contracts/permissions';
 import type { Me } from './api';
 import { can } from './access';
-import type { Label } from './labels';
+import { WEEKDAYS, type Label } from './labels';
+import type { Resource } from './useResource';
 
 export function PermissionGate({ me, permission, children }: { me: Me; permission: Permission; children: ReactNode }) {
   return can(me, permission) ? <>{children}</> : null;
@@ -105,4 +106,18 @@ export function DateField({ label, value, onChange }: { label: string; value: st
     {/* QA 5 ديسمبر: الصيغة مش مفهومة أو اليوم مش موجود — الرسالة مقروءة لقارئ الشاشة كمان */}
     <span className="hint" role={bad ? 'alert' : undefined} aria-live="polite">{bad ? 'التاريخ ده مش موجود في التقويم. اكتب تاريخ حقيقي يوم/شهر/سنة زي 05/12/2026.' : 'يوم/شهر/سنة — مثال 05/12/2026'}</span>
   </label>;
+}
+
+/** Shared resource presentation; does not change fetch, retry or domain visibility policies. */
+export function ResourceResult<T>({resource,reload,children}:{resource:Resource<T>;reload:()=>void;children:(data:T)=>ReactNode}){
+  if(resource.status==='error')return <ErrorState message={resource.message} retry={reload}/>;
+  if(resource.status==='ready')return <>{children(resource.data)}</>;
+  return <LoadingState/>;
+}
+/** Local wall-clock fields; no timezone conversion or validation is performed here. Domain owns sentinels and validation. */
+export function WeekdaySelect({label,value,onChange,placeholder='اختار',emptyValue='',required}:{label:string;value:string|number;onChange:(value:string)=>void;placeholder?:string;emptyValue?:string|number;required?:boolean}){
+  return <label>{label}<select value={value} required={required} onChange={e=>onChange(e.target.value)}><option value={emptyValue}>{placeholder}</option>{WEEKDAYS.map((day,i)=><option key={i} value={i}>{day}</option>)}</select></label>;
+}
+export function LocalStartTimeField({label,value,onChange,required,dir}:{label:string;value:string;onChange:(value:string)=>void;required?:boolean;dir?:'ltr'|'rtl'|'auto'}){
+  return <label>{label}<input type="time" step={60} required={required} dir={dir} value={value} onChange={e=>onChange(e.target.value)}/></label>;
 }

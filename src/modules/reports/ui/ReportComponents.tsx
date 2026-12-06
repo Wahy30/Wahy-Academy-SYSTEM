@@ -1,13 +1,10 @@
 import { useState, type ReactNode, type FormEvent } from 'react';
 import { EmptyState, ErrorState, FilterBar, LoadingState, StatusBadge, ltrIsolate } from '../../../web/components';
-import { formatDate, todayInCairo } from '../../../web/format';
+import { formatDate, todayInCairo, numberText } from '../../../web/format';
 import { addDays } from '../../../shared/time';
 import type { Resource } from '../../../web/useResource';
 import { validMonth, validRange, type Measure, type Sample } from './client';
-const nf=new Intl.NumberFormat('ar-EG-u-nu-latn',{maximumFractionDigits:2});
-export function numberText(n:Measure|undefined,signed=false){if(typeof n!=='number'||!Number.isFinite(n))return 'مش متاح';const rounded=Math.abs(n)<.005?0:n;return (signed&&rounded>0?'+':'')+nf.format(rounded);}
-/** Percent text: the sign is added only when there is a value; unavailable stays plain «غير متاح». */
-export const percentText=(n:Measure|undefined)=>typeof n==='number'&&Number.isFinite(n)?numberText(n)+'%':'مش متاح';
+export { numberText, percentText } from '../../../web/format';
 export function NumberValue({value,unit,signed=false}:{value:Measure|undefined;unit?:string;signed?:boolean}){return typeof value!=="number"||!Number.isFinite(value)?<span className="reports-unavailable">مش متاح</span>:<span className="reports-number">{unit==='%'?<bdi>{numberText(value,signed)+'%'}</bdi>:<><bdi>{numberText(value,signed)}</bdi>{unit&&<small>{unit}</small>}</>}</span>;}
 export function SampleView({sample}:{sample:Sample|null|undefined}){return sample?<span className="reports-sample"><span>العينة: <NumberValue value={sample.count}/></span>{sample.small_sample&&<span className="reports-small"><StatusBadge>عينة صغيرة</StatusBadge></span>}</span>:<span className="reports-sample">حجم العينة: <span className="reports-unavailable">مش متاح</span></span>;}
 export function Metric({label,value,unit,sample,tone='neutral'}:{label:string;value:Measure;unit?:string;sample?:Sample|null;tone?:'neutral'|'positive'|'warning'}){return <article className={'reports-metric reports-tone-'+tone}><h4>{label}</h4><div className="reports-metric-value"><NumberValue value={value} unit={unit}/></div>{sample!==undefined&&<SampleView sample={sample}/>}</article>;}

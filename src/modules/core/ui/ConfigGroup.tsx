@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
-import { LoadingState, ErrorState } from '../../../web/components';
+import { ResourceResult } from '../../../web/components';
 import { canEditFinanceSettings, loadFinanceSettings, saveFinanceSetting, type ConfigItem } from './config-settings-client';
 import '../../billing/ui/billing.css'; // Preserve existing presentation until the shared settings CSS migration.
 
@@ -65,8 +65,8 @@ export function ConfigGroup({ me, group }: { me: Me; group: string }) {
   if (!canEditFinanceSettings(me)) return null;
   return <>
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
-    {resource.status==='error'?<ErrorState message={resource.message} retry={reload}/>:resource.status==='ready'?<div className="billing-settings">{[...resource.data].sort((a, b) => (ORDER.indexOf(a.key) + 1 || 99) - (ORDER.indexOf(b.key) + 1 || 99)).map((it) =>
-      <SettingRow key={it.key + ':' + it.value} item={it} onSave={async (v, reason) => { setNotice(null); try { await saveFinanceSetting(me, it, v, reason); setNotice({ ok: true, text: 'اتحفظ.' }); reload(); } catch (e) { setNotice({ ok: false, text: errorText(e) }); } }} />)}</div>:<LoadingState/>}
+    <ResourceResult resource={resource} reload={reload}>{items=><div className="billing-settings">{[...items].sort((a, b) => (ORDER.indexOf(a.key) + 1 || 99) - (ORDER.indexOf(b.key) + 1 || 99)).map((it) =>
+      <SettingRow key={it.key + ':' + it.value} item={it} onSave={async (v, reason) => { setNotice(null); try { await saveFinanceSetting(me, it, v, reason); setNotice({ ok: true, text: 'اتحفظ.' }); reload(); } catch (e) { setNotice({ ok: false, text: errorText(e) }); } }} />)}</div>}</ResourceResult>
   </>;
 }
 function SettingRow({ item, onSave }: { item: ConfigItem; onSave: (v: number, reason: string) => Promise<void> }) {

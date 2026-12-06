@@ -46,6 +46,11 @@ describe('App permission and session boundaries', () => {
       expect(Boolean(await menuItem(host,'الاستيراد',act))).toBe(role === 'owner' || role === 'admin');
     }
   });
+  it('blocks a direct expense URL for an unauthorized role before any expense request', async () => {
+    me=fakeMe('teacher');window.history.replaceState(null,'','/#/expenses');await render();
+    await vi.waitFor(()=>expect(host.querySelector('main [role="alert"]')?.textContent).toContain('الصفحة مش متاحة لحسابك'));
+    expect(fetchMock.mock.calls.some(([u])=>String(u).includes('/api/billing/expense'))).toBe(false);
+  });
   it('blocks_page_render_without_permission', async () => {
     await render(); await click('الأسر'); expect(host.querySelector('main h2')?.textContent).toBe('الأسر');
     me = fakeMe('teacher'); await focus();

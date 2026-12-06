@@ -45,7 +45,8 @@ export const confirmInvoiceDraftRoute: RouteHandler = async (c) => {
 export const expenseCategoriesRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); return c.json(await exp.expenseCategories(ctx)); };
 export const createExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); return c.json(await exp.createExpenseRoute(ctx, await readJson(c.req.raw))); };
 export const listExpenseDraftsRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); return c.json(await exp.listExpenseDrafts(ctx)); };
-export const readExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); return c.json(await exp.readExpenseRoute(ctx, pathId(c))); };
+export const listExpenseDocumentsRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'ER'); const q = noQuery(c, ['q','status','currency','category','from','to','limit','offset','payee','description']); return c.json(await exp.listExpenseDocuments(ctx, Object.fromEntries(Object.entries(q).map(([k,v]) => [k,v?.[0]])))); };
+export const readExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'ER'); noQuery(c); return c.json(await exp.readExpenseRoute(ctx, pathId(c))); };
 export const reviseExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); const id = pathId(c); return c.json(await exp.reviseExpenseRoute(ctx, id, await readJson(c.req.raw))); };
 export const confirmExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); const id = pathId(c); return c.json(await exp.confirmExpenseRoute(ctx, id, await readJson(c.req.raw))); };
 export const voidExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); const id = pathId(c); return c.json(await exp.voidExpenseRoute(ctx, id, await readJson(c.req.raw))); };

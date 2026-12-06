@@ -1,5 +1,7 @@
 // Regression: fallback string lists must never alias the registry's default array.
 import { describe, expect, it } from 'vitest';
+import { CONFIG_REGISTRY, EXPENSE_SCREEN_ACCESS } from '../src/config/registry';
+import { EXPENSE_ACCESS } from '../src/contracts/expense-access';
 import type { ConfigDefinition } from '../src/config/registry';
 import { resolveConfigValue } from '../src/config/read';
 
@@ -16,4 +18,11 @@ describe('config list default isolation',()=>{
     expect(resolveConfigValue(definition,'[1]')).toEqual(['first','second']);
     expect(first).toEqual(['first','second','changed']);expect(second).toEqual(['second']);
   });
+});
+
+it('expense screen access is fixed metadata, not a configurable security knob',()=>{
+  expect(EXPENSE_SCREEN_ACCESS).toBe(EXPENSE_ACCESS);
+  expect(EXPENSE_SCREEN_ACCESS.read.roles).toEqual(['owner','admin','accountant']);
+  expect(EXPENSE_SCREEN_ACCESS.write.roles).toEqual(['owner','admin']);
+  expect(CONFIG_REGISTRY.some(d=>String(d.key).startsWith('finance.expense_access'))).toBe(false);
 });

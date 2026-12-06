@@ -6,13 +6,14 @@ import { cairoToday } from '../src/shared/time';
 import { createAdSpendAccount } from '../src/modules/billing/ad-spend';
 import { resetFamilies } from './support/families-harness';
 import { ROLES, http, ok, expectError, run, snapshotOf, businessOf, setSource, closeMonth, wipe, LEDGER_GUARDS, uuid, sctx } from './support/finance-routes';
+import { storedRoleOf } from './support/auth-harness';
 
 const tables = ['expenses', 'expense_history', 'expense_payments', 'ad_spend_accounts', 'ad_spend_account_history', 'ad_spend_entries', 'ad_spend_observations', 'ad_spend_postings', 'period_lock_actions'];
 const snapshot = snapshotOf(tables), business = businessOf(tables);
 async function cleanup() {
   const t = ['expense_payments', 'expense_history', 'expenses', 'ad_spend_postings', 'ad_spend_entries', 'ad_spend_observations', 'ad_spend_account_history', 'ad_spend_accounts'];
   await wipe([...LEDGER_GUARDS, ...t.map((x) => 'billing_' + x + '_no_delete')], [...t, 'journal_lines', 'journal_entries', 'period_lock_actions', 'period_locks']);
-  await setSource('expense', false);
+  await setSource('expense', false); await setSource('journal_reversal', false);
 }
 beforeEach(async () => { await cleanup(); await resetFamilies(); });
 afterEach(cleanup);
@@ -43,5 +44,59 @@ describe('02n drafts list', () => {
   });
   it('الاستعلام (query string) مرفوض والعدد محدود', async () => {
     await expectError(snapshot, () => http('GET', '/billing/expenses?status=confirmed', { role: 'admin' }), 400, 'validation');
+  });
+});
+
+describe('complete expense documents',()=>{
+  const documents='/billing/expense-documents';
+  it('preserves every status and gives an exact filtered total beyond the page and beyond 100',async()=>{
+    const first=await draft({amount:9000}),confirmed=await draft({amount:2000}),cancelled=await draft({amount:3000}),voided=await draft({amount:4000});
+    await setSource('expense',true);
+    await ok(http('POST',e(confirmed,'confirm'),{role:'owner',body:{expense_id:confirmed,expected_version:1,deferral_reason:null}}));
+    await ok(http('POST',e(cancelled,'cancel'),{role:'admin',body:{expense_id:cancelled,expected_version:1,reason_code:'duplicate'}}));
+    await ok(http('POST',e(voided,'confirm'),{role:'owner',body:{expense_id:voided,expected_version:1,deferral_reason:null}}));
+    await setSource('journal_reversal',true);
+    await ok(http('POST',e(voided,'void'),{role:'admin',body:{expense_id:voided,expected_version:2,reason_code:'correction'}}));
+    for(let i=0;i<101;i++) await draft({currency:'EGP',amount:1000+i});
+    type Page={total:number;offset:number;limit:number;rows:{expense_id:string;status:string;currency:string}[]};
+    const page=(q='')=>ok<Page>(http('GET',documents+q,{role:'owner'}));
+    const a=await page('?currency=EGP&limit=80');expect(a.total).toBe(101);expect(a.rows).toHaveLength(80);
+    const b=await page('?currency=EGP&limit=80&offset=80');expect(b.total).toBe(101);expect(b.rows).toHaveLength(21);
+    expect(new Set([...a.rows,...b.rows].map(r=>r.expense_id)).size).toBe(101);
+    expect(await page('?currency=EGP&offset=999')).toMatchObject({total:101,rows:[]});
+    const states=await page('?currency=USD');expect(states.total).toBe(4);expect(Object.fromEntries(states.rows.map(r=>[r.expense_id,r.status]))).toEqual({[first]:'draft',[confirmed]:'confirmed',[cancelled]:'cancelled',[voided]:'voided'});
+    expect(await page('?status=confirmed')).toMatchObject({total:1,rows:[{expense_id:confirmed,status:'confirmed'}]});
+    expect(await page('?q='+encodeURIComponent(first))).toMatchObject({total:1,rows:[{expense_id:first}]});
+    expect(await page('?from='+today()+'&to='+today()+'&category=software')).toMatchObject({total:105});
+    expect(Object.keys(states.rows[0]!).sort()).toEqual(['amount','category_code','category_label','currency','description','expense_date','expense_id','payee_label','posting_date','status','version']);
+  },120000);
+  it('allows accountant read only and rejects unauthorized roles, tokens and invalid query parameters',async()=>{
+    const acct=storedRoleOf('accountant'); // users.role CHECK allows six roles only (migration 0005); the accountant is stored as coordinator with role_key='accountant' (migration 0156)
+    await run("INSERT INTO users(id,name,username,email,password_hash,role,role_key,active,created_at,updated_at) VALUES('u_accountant','Fake Accountant','fake_acct','fake_acct@example.test','x',?1,?2,1,?3,?3)",acct.stored,acct.key,new Date().toISOString());
+    const id=await draft();
+    expect(await ok(http('GET',documents,{role:'accountant'}))).toMatchObject({total:1,rows:[{expense_id:id}]});
+    for(const role of ['sales','marketing','coordinator','teacher'] as const) await expectError(snapshot,()=>http('GET',documents,{role}),403,'forbidden');
+    await expectError(snapshot,()=>http('GET',documents,{token:'billing.recordPayment'}),403,'forbidden');
+    for(const q of ['?status=bad','?limit=81','?offset=-1','?currency=EUR','?from=2026-02-30','?to=2026-01-01&from=2026-02-01','?limit=1&limit=2','?extra=1']) await expectError(snapshot,()=>http('GET',documents+q,{role:'admin'}),400,'validation');
+  });
+  it('filters by the fixed payee and description enums, counts the filtered set and rejects out-of-list values',async()=>{
+    const a=await draft({payee_label:'software_provider',description:'software_subscription'});
+    const b=await draft({payee_label:'advertising_platform',description:'advertising_cost'});
+    const c=await draft({payee_label:'software_provider',description:'hosting_service'});
+    type Page={total:number;rows:{expense_id:string;payee_label:string;description:string}[]};
+    const page=(q='')=>ok<Page>(http('GET',documents+q,{role:'admin'}));
+    expect((await page('')).total).toBe(3);
+    expect((await page('?payee=')).total).toBe(3); // empty value means no filter
+    const byPayee=await page('?payee=software_provider');
+    expect(byPayee.total).toBe(2);
+    expect(byPayee.rows.map(r=>r.expense_id).sort()).toEqual([a,c].sort());
+    const byDescription=await page('?description=advertising_cost');
+    expect(byDescription.total).toBe(1);
+    expect(byDescription.rows[0]!.expense_id).toBe(b);
+    const byBoth=await page('?payee=software_provider&description=hosting_service');
+    expect(byBoth.total).toBe(1);
+    expect(byBoth.rows[0]!.expense_id).toBe(c);
+    expect((await page('?payee=software_provider&limit=1')).total).toBe(2); // total is the filtered count, not the page length
+    for(const q of ['?payee=some_vendor','?payee=SOFTWARE_PROVIDER','?description=free_text','?description='+encodeURIComponent('وصف حر')]) await expectError(snapshot,()=>http('GET',documents+q,{role:'admin'}),400,'validation');
   });
 });

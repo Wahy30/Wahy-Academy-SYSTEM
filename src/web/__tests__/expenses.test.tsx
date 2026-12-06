@@ -2,7 +2,8 @@ import { act } from 'react';
 import { createRoot,type Root } from 'react-dom/client';
 import { afterEach,beforeEach,describe,expect,it,vi } from 'vitest';
 import { Expenses } from '../../modules/billing/ui/Expenses';
-import { adGrant,expenseGrant,categories,accounts,execute,readExpense,parseSpendMinor,validDay,type ExpenseFacts } from '../../modules/billing/ui/expense-client';
+import { PanelHost } from '../shell/ControlPanel';
+import { adGrant,expenseGrant,categories,accounts,execute,readExpense,parseSpendMinor,validDay,drafts,expenseDocuments,emptyExpenseFilters,type ExpenseFacts } from '../../modules/billing/ui/expense-client';
 import { moneyText } from '../../modules/billing/ui/money';
 import { canOpenPage } from '../access';
 import { ROLE_GRANTS } from '../../contracts/permissions';
@@ -21,7 +22,7 @@ describe('expense screen, proposed endpoints only',()=>{
  let host:HTMLDivElement,root:Root;
  beforeEach(()=>{vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);vi.stubGlobal('crypto',{randomUUID:()=>key});host=document.createElement('div');document.body.append(host);root=createRoot(host);});
  afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();});
- const render=async(me=actor('owner'))=>{await act(async()=>root.render(<Expenses me={me}/>));};
+ const render=async(me=actor('owner'))=>{await act(async()=>root.render(<Expenses initialView="new" me={me}/>));};
  const button=(label:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===label);
  const click=async(label:string)=>{const b=button(label);expect(b).toBeDefined();expect(b!.disabled).toBe(false);await act(async()=>b!.click());};
  const field=(label:string)=>Array.from(host.querySelectorAll('label')).find(l=>l.firstChild?.textContent===label)?.querySelector<HTMLInputElement|HTMLSelectElement>('input,select');
@@ -62,16 +63,58 @@ describe('expense screen, proposed endpoints only',()=>{
  it('distinguishes loading, actual empty, invalid response and explicit denial',async()=>{
   const pending=deferred<Response>(),fetch=vi.fn(async()=>pending.promise);vi.stubGlobal('fetch',fetch);await render();expect(host.textContent).toContain('جاري التحميل');expect(host.querySelector('form')).toBeNull();
   await act(async()=>pending.resolve(response({can_manage:true,rows:[]})));expect(host.textContent).toContain('مفيش تصنيفات');expect(host.textContent).not.toContain('مش متاح حاليًا');
-  fetch.mockImplementation(async()=>response({can_manage:true,rows:[{code:'bad!',label:'تجريبي'}]}));await act(async()=>root.render(<Expenses me={{...actor('owner'),user:{...actor('owner').user,id:'second-fake'}}}/>));expect(host.querySelector('form')).toBeNull();expect(host.querySelector('[role="alert"]')).not.toBeNull();
+  fetch.mockImplementation(async()=>response({can_manage:true,rows:[{code:'bad!',label:'تجريبي'}]}));await act(async()=>root.render(<Expenses initialView="new" me={{...actor('owner'),user:{...actor('owner').user,id:'second-fake'}}}/>));expect(host.querySelector('form')).toBeNull();expect(host.querySelector('[role="alert"]')).not.toBeNull();
   fetch.mockImplementation(async()=>response({can_manage:false,rows:catalog.rows}));await render(actor('admin'));expect(host.textContent).toContain('مش متاح حاليًا');expect(host.querySelector('form')).toBeNull();
  });
- it('02n: قائمة المسودات المحفوظة بتظهر وفتح مسودة بيعرضها، ورد معطوب مبيكسرش الشاشة',async()=>{
+ it('02n: preserves legacy draft decoding and rejects malformed saved rows',async()=>{
   const draftRow={expense_id:id,version:1,category_code:'software',currency:'USD',amount:4903,expense_date:'2026-12-01',payee_label:'software_provider',description:'software_subscription'};
-  const fetch=vi.fn(async(url:string)=>url.endsWith('expense-categories')?response(catalog):url.endsWith('/expenses')?response({truncated:false,rows:[draftRow]}):response(read()));vi.stubGlobal('fetch',fetch);await render();
-  expect(host.querySelector('.expense-drafts')).not.toBeNull();expect(host.textContent).toContain('المسودات المحفوظة');
-  await click('فتح');expect(host.textContent).toContain('مسودة محفوظة');expect(host.querySelector('.expense-drafts')).toBeNull();
-  fetch.mockImplementation(async(url:string)=>url.endsWith('expense-categories')?response(catalog):url.endsWith('/expenses')?response({truncated:false,rows:[{...draftRow,amount:-1}]}):response(read()));
-  await render({...actor('owner'),user:{...actor('owner').user,id:'third-fake'}});expect(host.textContent).toContain('معرفتش أحمّل المسودات المحفوظة');expect(host.querySelector('.expense-drafts')).toBeNull();expect(host.querySelector('form')).not.toBeNull();
+  const fetch=vi.fn(async()=>response({truncated:false,rows:[draftRow]}));vi.stubGlobal('fetch',fetch);
+  await expect(drafts(actor('owner'),signal())).resolves.toEqual({truncated:false,rows:[draftRow]});
+  fetch.mockImplementation(async()=>response({truncated:false,rows:[{...draftRow,amount:-1}]}));await expect(drafts(actor('owner'),signal())).rejects.toMatchObject({status:500});
+ });
+ it('complete list: opens saved records in the common form, retains all statuses, rejects malformed rows, and allows accountant read only',async()=>{
+  const {receipt_ref,...withoutReceipt}=facts;
+  const a={...withoutReceipt,expense_id:id,version:1,category_label:'تصنيف تجريبي',status:'draft',posting_date:null},b={...a,expense_id:journal,version:2,status:'confirmed',posting_date:day},c={...a,expense_id:account,version:2,status:'cancelled'};
+  let bad=false;
+  const fetch=vi.fn(async(url:string,init?:RequestInit)=>{
+   if(url.includes('/expense-documents?')){const q=new URL(url,'https://fixture.invalid').searchParams;const all=[a,b,c];return response({rows:bad?[{...a,amount:-1}]:all,total:bad?1:3,offset:Number(q.get('offset')),limit:Number(q.get('limit'))});}
+   if(url.endsWith('/expense-categories'))return response(catalog);
+   if(url.endsWith('/'+id))return response(read());
+   return failure(404,'not_found');
+  });vi.stubGlobal('fetch',fetch);
+  const open=async(me:Me)=>{await act(async()=>root.render(<PanelHost page="expenses" args={{}} onNavigate={()=>{}} me={me}><Expenses me={me}/></PanelHost>));};
+  await open(actor('accountant'));
+  await vi.waitFor(()=>expect(host.querySelectorAll('table[aria-label="قائمة المصروفات"] tbody tr')).toHaveLength(3));
+  expect(host.textContent).toContain('مسودة محفوظة');expect(host.textContent).toContain('مصروف مؤكد');expect(host.textContent).toContain('مسودة ملغاة');
+  expect(host.textContent).toContain('حسابك للقراءة فقط');expect(button('جديد')).toBeUndefined();
+  await act(async()=>host.querySelector<HTMLTableRowElement>('table[aria-label="قائمة المصروفات"] tbody tr')!.click());
+  await vi.waitFor(()=>expect(host.querySelector('.wahy-form-sheet .expense-record')).not.toBeNull());
+  expect(host.textContent).toContain('مسودة محفوظة');expect(button('تعديل المسودة')).toBeUndefined();expect(button('مراجعة ترحيل المصروف')).toBeUndefined();expect(button('مراجعة الإلغاء')).toBeUndefined();expect(button('مراجعة العكس')).toBeUndefined();expect(host.querySelector('form')).toBeNull();
+  expect(fetch.mock.calls.every(([u,i])=>i?.method==='GET'&&!u.includes('expense-categories')&&!u.includes('/chatter/'))).toBe(true);
+  await vi.waitFor(()=>expect(button('رجوع للقائمة')).toBeDefined());await click('رجوع للقائمة');
+  await vi.waitFor(()=>expect(host.querySelectorAll('table[aria-label="قائمة المصروفات"] tbody tr')).toHaveLength(3));
+  await open(actor('owner'));await vi.waitFor(()=>expect(button('جديد')).toBeDefined());expect(button('جديد')?.disabled).toBe(false);
+  await click('جديد');await vi.waitFor(()=>expect(host.querySelector('form')).not.toBeNull());
+  bad=true;await open({...actor('owner'),user:{...actor('owner').user,id:'bad-fixture-owner'}});
+  await vi.waitFor(()=>expect(host.querySelector('.expense-documents [role="alert"]')).not.toBeNull());
+  expect(host.querySelector('table[aria-label="قائمة المصروفات"]')).toBeNull();expect(host.querySelector('form')).toBeNull();
+ });
+ it('strict document decoder refuses inconsistent count, duplicate IDs, mismatched filters and private extra fields',async()=>{
+  const {receipt_ref,...rest}=facts;const row={...rest,expense_id:id,version:1,status:'draft',category_label:'تصنيف تجريبي',posting_date:null};
+  const me=actor('accountant');
+  for(const body of [{rows:[row],total:2,offset:0,limit:80},{rows:[row,row],total:2,offset:0,limit:80},{rows:[{...row,receipt_ref:'private'}],total:1,offset:0,limit:80},{rows:[{...row,currency:'EGP'}],total:1,offset:0,limit:80}]){
+   vi.stubGlobal('fetch',vi.fn(async()=>response(body)));await expect(expenseDocuments(me,{...emptyExpenseFilters,currency:'USD'},0,80,signal())).rejects.toMatchObject({status:500});
+  }
+ });
+ it('a confirmed unpaid expense can be reversed only after choosing a reason; accountant never sends a mutation',async()=>{
+  const me=actor('owner'),row={...baseRow,status:'confirmed',version:2,journal_id:journal,posting_date:day} as const;
+  const fetch=vi.fn(async(url:string,init?:RequestInit)=>response({expense_id:id,version:3,journal_id:entry}));vi.stubGlobal('fetch',fetch);
+  const confirmed={...row,payment_status:'unpaid' as const,paid_amount:0,outstanding:facts.amount};
+  await expect(execute(actor('accountant'),{kind:'void',row:confirmed,reason:'correction'},signal())).rejects.toMatchObject({status:403});
+  for(const paid_amount of [null,1])await expect(execute(me,{kind:'void',row:{...confirmed,paid_amount},reason:'correction'},signal())).rejects.toMatchObject({status:400});
+  await expect(execute(me,{kind:'void',row:confirmed,reason:''},signal())).rejects.toMatchObject({status:400});expect(fetch).not.toHaveBeenCalled();
+  await expect(execute(me,{kind:'void',row:confirmed,reason:'correction'},signal())).resolves.toMatchObject({ack:{expense_id:id,version:3},terminal:true});
+  expect(fetch.mock.calls[0]?.[0]).toBe('/api/billing/expenses/'+id+'/void');expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toEqual({expense_id:id,expected_version:2,reason_code:'correction'});
  });
  it('keeps the amount field focused across ordinary edits and uses the edited amount in preview',async()=>{
   const fetch=vi.fn(async(url:string)=>url.endsWith('expense-categories')?response(catalog):response(read()));vi.stubGlobal('fetch',fetch);await render();await fillExpense();
@@ -199,7 +242,7 @@ describe('expense review names the wrong field', () => {
   const value = async (label: string, v: string) => { const el = field(label)!; const sel = el instanceof HTMLSelectElement, proto = sel ? HTMLSelectElement.prototype : HTMLInputElement.prototype; await act(async () => { Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, v); el.dispatchEvent(new Event(sel ? 'change' : 'input', { bubbles: true })); }); };
   it('an empty form names the category and marks it, and a zero amount names the amount', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => response(catalog)));
-    await act(async () => root.render(<Expenses me={actor('owner')} />));
+    await act(async () => root.render(<Expenses initialView="new" me={actor('owner')} />));
     await act(async () => button('مراجعة المصروف').click());
     expect(host.querySelector('[role=alert]')?.textContent).toContain('اختار تصنيف المصروف');
     expect(field('تصنيف المصروف')!.getAttribute('aria-invalid')).toBe('true');

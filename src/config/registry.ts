@@ -97,3 +97,6 @@ export function isConfigValue<D extends ConfigDefinition>(definition:D,value:unk
     case 'string_list':return Array.isArray(value)&&value.every(v=>typeof v==='string');
   }
 }
+
+// Static screen permission metadata, deliberately outside editable CONFIG_REGISTRY.
+export { EXPENSE_ACCESS as EXPENSE_SCREEN_ACCESS } from '../contracts/expense-access';

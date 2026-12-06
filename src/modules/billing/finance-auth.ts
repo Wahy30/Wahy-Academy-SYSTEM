@@ -4,6 +4,7 @@
 import { ApiError, type ApiErrorReason, type Authorization } from '../../contracts/api';
 import type { RouteHandler, Tx } from '../../contracts/module';
 import { scopeFor, type Permission } from '../../contracts/permissions';
+import { EXPENSE_ACCESS } from '../../contracts/expense-access';
 import type { Role } from '../../contracts/types';
 import { TEACHER_IDS_OF_USER_SQL } from '../teachers/queries';
 import { ledgerAuth } from './ledger-common';
@@ -19,7 +20,8 @@ export const GATES = {
   IR: { route: ['billing.read', 'billing.recordPayment'], grants: ['billing.read'], roles: [], ownerOnly: false },
   /** C: invoice void / credit note corrections (spec §11) — same effective access as I. */
   C: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
-  E: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
+  E: { route: ['billing.recordPayment'], grants: [...EXPENSE_ACCESS.write.grants], roles: [...EXPENSE_ACCESS.write.roles], ownerOnly: false },
+  ER: { route: ['billing.recordPayment'], grants: [...EXPENSE_ACCESS.read.grants], roles: [...EXPENSE_ACCESS.read.roles], ownerOnly: false, anyRole: true },
   /** QA-I31 (ruling relayed by the parent): admin may READ the manual ad-spend accounts; every write stays gate A (owner only). */
   AR: { route: ['adSpend.read'], grants: ['adSpend.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
   A: { route: ['adSpend.read', 'adSpend.manage'], grants: ['adSpend.read', 'adSpend.manage', 'billing.recordPayment'], roles: ['owner'], ownerOnly: true },

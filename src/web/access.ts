@@ -1,12 +1,14 @@
 import { scopeFor, type Permission } from '../contracts/permissions';
 import type { Me } from './api';
+import { expenseAllowed } from '../contracts/expense-access';
 
 export const can = (me: Me, permission: Permission): boolean => me.permissions.includes(permission);
 export const permissionScope = (me: Me, permission: Permission) => can(me, permission) ? scopeFor(me.user.role, permission) : null;
 // UI only: live ledgerAuth additionally verifies an active, non-deleted human actor and a fresh transaction.
 // قرار 5 ديسمبر 2026 (فحص QA للمحاسب): البوابة على الصلاحية نفسها مش على اسم الدور — أي دور عنده billing.recordPayment بنطاق all بيفتح الشاشة.
 export const ledgerUiGrant = (me: Me): boolean => permissionScope(me,'billing.recordPayment')==='all';
-export const expenseUiGrant = ledgerUiGrant;
+export const expenseUiGrant = (me: Me): boolean => expenseAllowed('write',me.user.role,p=>permissionScope(me,p));
+export const expenseReadUiGrant = (me: Me): boolean => expenseAllowed('read',me.user.role,p=>permissionScope(me,p));
 export const manualAdUiGrant = (me: Me): boolean => ledgerUiGrant(me)&&me.user.role==='owner'&&permissionScope(me,'adSpend.manage')==='all'&&permissionScope(me,'adSpend.read')==='all';
 export const PAGES = [
   { key: 'launcher', label: 'الأقسام' },
@@ -87,7 +89,7 @@ export function canOpenPage(me: Me, page: Page): boolean {
     // نفس شرط شاشة الفواتير بالحرف: الشاشة المستقلة متبقاش أخف من القسم اللي جواه (طلب مراجعة 5 ديسمبر).
     case 'billingStatement': return can(me, 'billing.read') && permissionScope(me, 'billing.read') === 'all';
     case 'corrections': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
-    case 'expenses': return expenseUiGrant(me)||manualAdUiGrant(me);
+    case 'expenses': return expenseReadUiGrant(me)||manualAdUiGrant(me);
     case 'payroll': return permissionScope(me,'payroll.read')==='all'&&permissionScope(me,'payroll.manage')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
     // منطق أودو (5 ديسمبر): «استحقاقات المدرسين» عرض قراءة مستقله، مش بديل لحساب بيقدر يفتح شاشة المرتبات كاملة.
     // كان فيها استثناء `!canOpenPage('payroll')` فالمالك كان بيشوف بند واحد بس في منيو المرتبات.

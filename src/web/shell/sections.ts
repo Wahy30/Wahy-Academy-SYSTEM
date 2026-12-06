@@ -88,6 +88,7 @@ export const SECTIONS: Section[] = [
       { label: 'المرتبات', children: [
         { label: 'العاملين', page: 'staff' },
         { label: 'مرتبات العاملين', page: 'staffPayroll' },
+        { label: 'الصرف الإعلاني', page: 'adSpend' },
         { label: 'المرتبات', page: 'payroll' },
         { label: 'استحقاقات المدرسين', page: 'payrollRead' },
         { label: 'مرتباتي', page: 'payrollOwn' },

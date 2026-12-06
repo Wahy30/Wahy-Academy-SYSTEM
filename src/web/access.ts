@@ -2,6 +2,7 @@ import { scopeFor, type Permission } from '../contracts/permissions';
 import type { Me } from './api';
 import { expenseAllowed } from '../contracts/expense-access';
 import { payrollAllowed } from '../contracts/payroll-access';
+import { adSpendAllowed } from '../contracts/ad-spend-access';
 
 export const can = (me: Me, permission: Permission): boolean => me.permissions.includes(permission);
 export const permissionScope = (me: Me, permission: Permission) => can(me, permission) ? scopeFor(me.user.role, permission) : null;
@@ -42,6 +43,7 @@ export const PAGES = [
   { key: 'aging', label: 'أعمار الديون' }, // بند م20: تقرير قراءة للمالك والمحاسب
   { key: 'ledgerAudit', label: 'سجل المراجعة' },
   { key: 'expenses', label: 'المصروفات والصرف الإعلاني' },
+  { key: 'adSpend', label: 'الصرف الإعلاني' },
   { key: 'payroll', label: 'مرتبات المدرسين' },
   { key: 'payrollRead', label: 'استحقاقات المدرسين' },
   { key: 'payrollOwn', label: 'مرتباتي' },
@@ -91,6 +93,8 @@ export function canOpenPage(me: Me, page: Page): boolean {
     // نفس شرط شاشة الفواتير بالحرف: الشاشة المستقلة متبقاش أخف من القسم اللي جواه (طلب مراجعة 5 ديسمبر).
     case 'billingStatement': return can(me, 'billing.read') && permissionScope(me, 'billing.read') === 'all';
     case 'corrections': return (me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'billing.read')==='all'&&permissionScope(me,'billing.recordPayment')==='all';
+    // Phase G: الصرف الإعلاني — الأدوار من contracts/ad-spend-access (المبيعات مستثناة).
+    case 'adSpend': return adSpendAllowed('read',me.user.role,p=>permissionScope(me,p));
     case 'expenses': return expenseReadUiGrant(me)||manualAdUiGrant(me);
     // كل صفحات المرتبات بتقرأ من contracts/payroll-access — نفس مفاتيح بوابات السيرفر (PR/PW/PS/PP) حرف بحرف.
     case 'payroll': return payrollAllowed('manage',me.user.role,p=>permissionScope(me,p));

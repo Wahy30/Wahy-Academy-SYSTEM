@@ -1,5 +1,6 @@
 // A20 fixed lists mirrored by migration 0054. Do not broaden existing credit/refund policies.
 import { invalid } from './validation';
+import { ACCOUNTING_REASON_TEXT } from '../../shared/reason-text';
 export const ACCOUNTING_REASONS={
  expense_cancel:['correction','duplicate','expense_cancelled','retired_category'],
  expense_void:['correction','duplicate','expense_cancelled'],
@@ -20,3 +21,5 @@ export function historyReason(kind:'expense'|'payroll',status:unknown,value:unkn
  return visibleAccountingReason(op,value);
 }
 export function adEntryReason(kind:unknown,source:unknown,value:unknown):string|null{return visibleAccountingReason(kind==='adjustment'?(source==='api'?'ad_api':source==='manual'?'ad_manual':null):null,value);}
+/** أسباب تأجيل الصرف الإعلاني اللي الشاشة بتعرضها: نفس اللي السيرفر بيقبله بالحرف، من ACCOUNTING_REASONS. */
+export function adDeferReasons():{code:string;label:string}[]{return (ACCOUNTING_REASONS.ad_defer as readonly string[]).map(code=>({code,label:ACCOUNTING_REASON_TEXT[code]??code}));}

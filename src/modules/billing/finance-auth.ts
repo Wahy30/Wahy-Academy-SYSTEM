@@ -6,6 +6,7 @@ import type { RouteHandler, Tx } from '../../contracts/module';
 import { scopeFor, type Permission } from '../../contracts/permissions';
 import { EXPENSE_ACCESS } from '../../contracts/expense-access';
 import { PAYROLL_ACCESS } from '../../contracts/payroll-access';
+import { AD_SPEND_ACCESS } from '../../contracts/ad-spend-access';
 import type { Role } from '../../contracts/types';
 import { TEACHER_IDS_OF_USER_SQL } from '../teachers/queries';
 import { ledgerAuth } from './ledger-common';
@@ -43,6 +44,11 @@ export const GATES = {
   PS: { route: ['payroll.manage'], grants: [...PAYROLL_ACCESS.settle.grants], roles: [...PAYROLL_ACCESS.settle.roles], ownerOnly: true },
   /** PP: تسجيل صرف مرتب عامل على سجل معتمد — مالك وأدمن، زي payroll_payments وbilling_staff_payroll_payments_actor. */
   PP: { route: ['payroll.manage'], grants: [...PAYROLL_ACCESS.pay.grants], roles: [...PAYROLL_ACCESS.pay.roles], ownerOnly: false },
+  /** GR: قراءة مستندات الصرف الإعلاني — الأدوار كلها في contracts/ad-spend-access (المالك والأدمن والمحاسب والتسويق،
+   *  والمبيعات مستثناة). anyRole لأن المحاسب والتسويق مش owner/admin، والبوابة نفسها هي اللي بتحدد الأدوار. */
+  GR: { route: ['adSpend.read'], grants: [...AD_SPEND_ACCESS.read.grants], roles: [...AD_SPEND_ACCESS.read.roles], ownerOnly: false, anyRole: true },
+  /** GW: ترحيل/تأجيل/تسجيل صرف إعلاني — مالك بس (الترحيل قيد في الدفتر)، والترايجرات في 0039/0040 هي الحارس الأخير. */
+  GW: { route: ['adSpend.manage'], grants: [...AD_SPEND_ACCESS.write.grants], roles: [...AD_SPEND_ACCESS.write.roles], ownerOnly: true },
   /** X: تصدير دفتر الحركات — مفتاح صلاحية لوحده `export.full` (قرار أحمد)، بنفس بوابة قراءة الدفتر. */
   X: { route: ['export.full'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
 } as const satisfies Record<string, Gate>;

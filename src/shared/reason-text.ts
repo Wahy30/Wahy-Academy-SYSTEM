@@ -69,3 +69,20 @@ export const REASON_TEXT: Record<ApiErrorReason, string> = {
 /** مصدر يومية مقفول: الرسالة بتقول السبب (المصدر مقفول) ومين بيفتحه ومن فين — قاعدة أحمد في رسائل الخطأ.
  *  الاسم العربي للمصدر بييجي من الشاشة اللي حاولت، لأن نفس المصدر بيتنادى من أكتر من مسار. */
 export const ledgerSourceOff = (label: string) => `مصدر «${label}» مقفول على النظام دلوقتي، فالعملية دي مش هتتسجل. المالك هو اللي بيفتحه من شاشة «إعدادات الحسابات»، قسم «مصادر دفتر الحسابات»، وبعد ما يفتحه جرّب تاني.`;
+
+/** نصوص أسباب المحاسبة (مش أسباب أخطاء الـAPI): كود واحد -> جملة عربية واحدة.
+ *  السيرفر هو اللي بيبعت القايمة للشاشة (GET /billing/ad-spend/defer-reasons)، فمفيش قايمة مكتوبة بإيد في المكوّن. */
+export const ACCOUNTING_REASON_TEXT: Record<string, string> = {
+  correction: 'تصحيح بيانات',
+  duplicate: 'تسجيل مكرر',
+  incorrect_calculation: 'حساب مش صحيح',
+  retired_category: 'تصنيف اتوقف',
+  expense_cancelled: 'المصروف اتلغى',
+  late_expense: 'مصروف اتسجل بعد قفل الشهر',
+  late_salary: 'مرتب اتسجل بعد قفل الشهر',
+  late_restatement: 'تصحيح متأخر لفترة اتقفلت',
+  late_ad_spend: 'صرف إعلاني اتسجل بعد قفل الشهر',
+  recording_error: 'خطأ في التسجيل',
+  platform_credit: 'رصيد من المنصة',
+  platform_restatement: 'تصحيح من المنصة',
+};

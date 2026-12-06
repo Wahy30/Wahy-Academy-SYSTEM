@@ -1,6 +1,9 @@
+import { ApiError } from '../../contracts/api';
 // Phase B: read-only reconciliation and one-document bounded backfill. Unconfirmed, owner to confirm.
 import type { Ctx } from './service';
 import { CURRENCIES,type Currency } from '../../contracts/types';
+import { scopeFor } from '../../contracts/permissions';
+import { adSpendAllowed } from '../../contracts/ad-spend-access';
 import { invalid,conflict } from './validation';
 import { fields,sourceId,ledgerAuth,guardActor,ledgerConflict,paymentIdFrom } from './ledger-common';
 import { LEGACY_SOURCE_LABEL,legacyType,sourceEnabled,sourceIssues,stageLegacy,type LegacyIssue } from './ledger-legacy';
@@ -88,6 +91,12 @@ export async function postMissingJournal(ctx:Ctx,input:unknown){
   const v=fields(input,['source_type','source_id','reason']);
   if(typeof v.reason!=='string'||v.reason.trim().length<3||v.reason.length>500)return invalid('reason of 3 to 500 characters required');
   if(v.source_type==='payment')return backfillLedgerSource(ctx,{source_type:v.source_type,source_id:await paymentIdFrom(ctx,v.source_id,'source_id')},{reason:v.reason.trim(),owner:false});
-  if(v.source_type==='ad_spend')return backfillAdSpend(ctx,v.source_id,{reason:v.reason.trim()});
+  if(v.source_type==='ad_spend'){
+    // Phase G: الصرف الإعلاني بيمر على سياسته في contracts/ad-spend-access حتى من المسار العام ده — مفيش باب تاني.
+    // البوابة L مالك بس النهاردة، والفحص ده بيمنع إن أي توسيع مستقبلي يفتح طريق جانبى للصرف الإعلاني.
+    const p=ctx.auth.principal;
+    if(p.kind!=='user'||!adSpendAllowed('write',p.role,x=>scopeFor(p.role,x)))throw new ApiError('forbidden','ad spend write policy required','not_permitted');
+    return backfillAdSpend(ctx,v.source_id,{reason:v.reason.trim()});
+  }
   return invalid('only payments and ad spend can be posted this way');
 }

@@ -348,3 +348,7 @@
 .invoice-terms { margin-top:12px; padding:10px 12px; border:1px solid var(--border); background:var(--neutral-soft); border-radius:8px; }
 .invoice-terms h4 { margin:0 0 4px; font-size:14px; color:var(--ink); }
 .invoice-terms-text { margin:0; white-space:pre-wrap; color:var(--ink); font-size:13px; }
+
+/* م230/F4: على 390 سطر «المتبقي» كان العنوان والمبلغ بيتزاحموا عند الحافة اليمين — الصف بيستاك فوق بعضه
+   والقيمة بتلف بدل ما تطلع بره الخانة. القاعدة مقتصرة على شاشة مرتبات العاملين ومش بتلمس .payroll-facts العامة. */
+@media(max-width:480px){.staff-payroll-facts>div{grid-template-columns:minmax(0,1fr);gap:.15rem;}.staff-payroll-facts dd .billing-money{white-space:normal;overflow-wrap:anywhere;}}

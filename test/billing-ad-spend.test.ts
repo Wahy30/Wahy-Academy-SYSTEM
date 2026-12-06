@@ -129,7 +129,10 @@ describe('Phase G2 accounting adapter',()=>{
     expect(await reconcile()).toContainEqual({source_type:'ad_spend',source_id:id,issue:'missing'});
     await expect(postMissingJournal(ctx(sales),input)).rejects.toMatchObject({code:'forbidden'});
     await expect(postMissingJournal(ctx(owner),{...input,reason:''})).rejects.toMatchObject({code:'validation'});
-    const r=await postMissingJournal(ctx(admin),input);expect(r).toMatchObject({inserted:true,journal_id:expect.any(String)});
+    // Phase G: الصرف الإعلاني بقى سياسة لوحده (src/contracts/ad-spend-access.ts) — الترحيل للمالك بس،
+    // فالأدمن اللي كان بيترحّل قبل كده بقى مرفوض بـ forbidden/not_permitted. العقد اتغيّر مش التست اتضعّف.
+    await expect(postMissingJournal(ctx(admin),input)).rejects.toMatchObject({code:'forbidden'});
+    const r=await postMissingJournal(ctx(owner),input);expect(r).toMatchObject({inserted:true,journal_id:expect.any(String)});
     expect((await reconcile()).filter(i=>i.source_id===id)).toEqual([]);
     const audit=(await env.DB.prepare("SELECT after_json FROM audit_log WHERE entity='ad_spend_postings' AND entity_id=?1").bind(id).all<{after_json:string}>()).results;
     expect(audit).toHaveLength(1);expect(audit[0]!.after_json).toContain('الإعلان اتسجل');expect(audit[0]!.after_json).toContain('backfill_reason');
@@ -260,7 +263,8 @@ describe('Phase G mutation coverage — independent fictional fixtures',()=>{
     const a=await account(),z=await entry(a,0),id=await entry(await account(),100);
     await rejectedMessage(()=>backfillAdSpend(ctx(),id),'ad_spend ledger source disabled');
     await rejectedMessage(()=>defer(z,now),'zero spend needs no deferral');
-    await enableSpend();await rejectedMessage(()=>defer(id,feb),'original ad spend period is open');
+    // Phase G: التأجيل في شهر مفتوح بقى بيرجع سبب صريح invalid_state (المستند بيترحّل عادي)، مش رسالة إنجليزية داخلية.
+    await enableSpend();await expect(defer(id,feb)).rejects.toMatchObject({code:'conflict',reasonCode:'invalid_state'});
     const stable=await snapshot();expect(await backfillAdSpend(ctx(),z)).toEqual({journal_id:null,inserted:false});expect(await snapshot()).toEqual(stable);
     await backfillAdSpend(ctx(),id);expect(await reconcile()).toEqual([]);
   });
@@ -268,7 +272,9 @@ describe('Phase G mutation coverage — independent fictional fixtures',()=>{
     const a=await account(),b=await account();await enableSpend();
     await close('2026-01');await close('2026-02',feb);await close('2026-03',mar);
     const id=(await ingestAdSpend(ctx(admin,env.DB,mar),[api(a,100)]))[0]!.entry_id!,other=(await ingestAdSpend(ctx(admin,env.DB,mar),[api(b,200)]))[0]!.entry_id!;
-    await rejectedMessage(()=>backfillAdSpend(ctx(admin,env.DB,mar),id),'ad spend period locked; explicit deferral required');
+    // Phase G: الفترة المقفولة بقت بترجع سبب عربي للمستخدم (الشهر مقفول + إن التأجيل هو الطريق) مع reason=period_locked،
+    // بدل الرسالة الإنجليزية الداخلية اللي كانت بتضيع في الشاشة. العقد الجديد: كود السبب هو اللي بيتحفظ.
+    await expect(backfillAdSpend(ctx(admin,env.DB,mar),id)).rejects.toMatchObject({code:'conflict',reasonCode:'period_locked'});
     await rejectedMessage(()=>defer(id,mar),'no eligible next open period within review limit');
     await defer(id,apr);expect((await rows('ad_spend_postings')).find(p=>p.id===id)).toMatchObject({posting_date:'2026-04-01',reason_code:'late_restatement'});
     const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);let stable:Awaited<ReturnType<typeof snapshot>>|undefined;

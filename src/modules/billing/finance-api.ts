@@ -12,6 +12,9 @@ import { voidPayroll as voidTeacherPayroll, readPayrollByPeriod } from './payrol
 import { confirmStaffPayroll, voidStaffPayroll, recordStaffPayrollPayment, readStaffPayrollLedger } from './staff-payroll-ledger';
 import { listStaffMembers, createStaffMember, reviseStaffMember, listDepartments } from './departments';
 import { listFinancialSources, setFinancialSourceActive } from './ledger-catalog';
+import { listAdSpendEntries, readAdSpendEntry } from './ad-spend';
+import { adDeferReasons } from './accounting-reasons';
+import { readAdSpendDay, backfillAdSpend, postDeferredAdSpend } from './ad-spend-ledger';
 import { code as ledgerCode } from './ledger-common';
 import { isInvoiceNumberRace } from './correction-common';
 import { ApiError } from '../../contracts/api';
@@ -61,6 +64,27 @@ export const createManualAdSpendAccountRoute: RouteHandler = async c => {
   return c.json(await exp.createManualAdSpendAccount(ctx, await readJson(c.req.raw)), 201);
 };
 export const manualAdSpendRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'A'); noQuery(c); return c.json(await exp.manualAdSpend(ctx, await readJson(c.req.raw))); };
+// ── Phase G: مستندات الصرف الإعلاني — قراءة GR (المالك والأدمن والمحاسب والتسويق)، وترحيل/تأجيل GW (المالك بس) ──
+export const adSpendEntriesRoute: RouteHandler = async (c) => {
+  const ctx = await financeCtx(c, 'GR');
+  const q = noQuery(c, ['account_id', 'from', 'to', 'kind', 'source', 'campaign_key', 'posted', 'limit', 'cursor']);
+  return c.json(await listAdSpendEntries(ctx, { account_id: q.account_id?.[0] ?? null, from: q.from?.[0] ?? null, to: q.to?.[0] ?? null, kind: q.kind?.[0] ?? null, source: q.source?.[0] ?? null, campaign_key: q.campaign_key?.[0] ?? null, posted: q.posted?.[0] ?? null, limit: q.limit?.[0] ?? null, cursor: q.cursor?.[0] ?? null }));
+};
+export const adSpendEntryRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'GR'); noQuery(c); return c.json(await readAdSpendEntry(ctx, pathId(c))); };
+export const adSpendDayRoute: RouteHandler = async (c) => {
+  const ctx = await financeCtx(c, 'GR');
+  const q = noQuery(c, ['account_id', 'day', 'campaign_key']);
+  return c.json(await readAdSpendDay(ctx, { account_id: q.account_id?.[0] ?? null, day: q.day?.[0] ?? null, campaign_key: q.campaign_key?.[0] ?? null }));
+};
+/** أسباب التأجيل: القايمة اللي الشاشة بتعرضها هي بالحرف نفس اللي السيرفر بيقبلها (مفيش قايمة تانية في المكوّن). */
+export const adSpendDeferReasonsRoute: RouteHandler = async (c) => { await financeCtx(c, 'GR'); noQuery(c); return c.json({ reasons: adDeferReasons() }); };
+export const postAdSpendEntryRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'GW'); noQuery(c); return c.json(await backfillAdSpend(ctx, pathId(c))); };
+export const deferAdSpendEntryRoute: RouteHandler = async (c) => {
+  const ctx = await financeCtx(c, 'GW'); noQuery(c); const id = pathId(c);
+  const v = body(await readJson(c.req.raw));
+  if (Object.keys(v).some((k) => k !== 'reason_code')) return invalid('invalid ad spend deferral fields');
+  return c.json(await postDeferredAdSpend(ctx, { entry_id: id, reason_code: v.reason_code }));
+};
 
 // ── Payroll (PR read / PW write / PO teacher-own). Static routes are registered before /:id. ──
 export const listPayrollRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PR'); return c.json(await pay.listPayroll(ctx, noQuery(c, ['limit', 'cursor']))); };

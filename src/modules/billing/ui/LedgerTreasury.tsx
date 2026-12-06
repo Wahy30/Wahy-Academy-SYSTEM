@@ -3,43 +3,17 @@ import './billing.css';
 import { useEffect, useRef, useState } from 'react';
 import { HttpError, api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
-import { Field, Result, Table } from './parts';
+import { DateField, Field, Result, Table } from './parts';
 import { canChangePeriodLock, canReadLedgerScreen } from './ledger-reports-client';
 import { moneyText, parseMinor } from './money';
 import { isUlid } from '../../../shared/ulid';
 import { reasonText } from '../../../web/error-text';
 
 
-/** تاريخ بالمصري: العرض dd/mm/yyyy واللي بيتخزن ISO. حقل التاريخ الأصلي كان بيعرض mm/dd/yyyy حسب لغة المتصفح (QA 4 Dec 2026). */
+
 // رقم الدفعة المقبول في الخانتين: الرقم الظاهر PAY/RPAY-YYYY-NNNNN أو المعرّف الداخلي (نفس قاعدة السيرفر).
 const PAY_REF = /^(PAY|RPAY)\/\d{4}\/\d{5}$/;
 const paymentNumberOk = (v: string) => isUlid(v) || PAY_REF.test(v);
-const dmy = (isoDate: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate); return m ? `${m[3]}/${m[2]}/${m[1]}` : isoDate; };
-/** تاريخ موجود فعلًا في التقويم: 31/02 مش تاريخ، ولازم مايتكتبش في الدفاتر (QA 5 ديسمبر). */
-const realDate = (iso: string) => {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  if (!m) return false;
-  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  const probe = new Date(Date.UTC(y, mo - 1, d));
-  return probe.getUTCFullYear() === y && probe.getUTCMonth() === mo - 1 && probe.getUTCDate() === d;
-};
-const toIso = (text: string) => {
-  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(text.trim());
-  if (!m) return '';
-  const iso = `${m[3]}-${m[2]}-${m[1]}`;
-  return realDate(iso) ? iso : '';
-};
-function DateField({ label, value, onChange }: { label: string; value: string; onChange: (isoDate: string) => void }) {
-  const [text, setText] = useState(dmy(value));
-  const typed = text.trim().length > 0, bad = typed && !toIso(text);
-  return <label>{label}<input dir="ltr" inputMode="numeric" placeholder="dd/mm/yyyy" pattern="\d{2}/\d{2}/\d{4}" aria-label={label} value={text}
-    onChange={(e) => { const v = e.target.value; setText(v); onChange(toIso(v)); }}
-    onBlur={() => { if (!toIso(text)) setText(dmy(value)); }} />
-    {/* QA 5 ديسمبر: الصيغة مش مفهومة أو اليوم مش موجود — الرسالة مقروءة لقارئ الشاشة كمان */}
-    <span className="hint" role={bad ? 'alert' : undefined} aria-live="polite">{bad ? 'التاريخ ده مش موجود في التقويم. اكتب تاريخ حقيقي يوم/شهر/سنة زي 05/12/2026.' : 'يوم/شهر/سنة — مثال 05/12/2026'}</span>
-  </label>;
-}
-
 /** سطر واحد لكل فورم: بيقول ناقص إيه، وبيختفي لو فيه خطأ حقيقي في الفورم (زي نفس الحساب). */
 function MissingLine({ items, busy, blocked }: { items: (string | false | null | undefined)[]; busy: boolean; blocked?: boolean }) {
   const missing = items.filter((x): x is string => typeof x === 'string');

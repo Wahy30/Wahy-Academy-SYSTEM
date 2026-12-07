@@ -21,7 +21,7 @@ export function endOfMonth(day: string): string {
   return `${y}-${String(m).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
 }
 
-export interface DraftFacts { subId: string; familyId: string; currency: string; amount: number; startDate: string; /** مبلغ فترة الخدمة لو بدأت نص الشهر (بند خدمة، مش خصم) */ proration?: number }
+export interface DraftFacts { subId: string; familyId: string; currency: string; amount: number; startDate: string; /** مبلغ بند الخدمة لو الخدمة بدأت نص الشهر (بند خدمة، مش خصم) */ serviceAmount?: number; /** نهاية فترة الفاتورة لو المستخدم اختار مدة أطول من شهر */ periodEnd?: string }
 
 /**
  * مسودة فاتورة فترة البداية. المالك/الأدمن بس (زي إدخال اشتراك ماضي)، والفشل بيرجع استثناء —
@@ -36,9 +36,9 @@ export async function draftForBackdatedSubscription(ctx: Ctx, f: DraftFacts): Pr
   const dueDate = addDays(f.startDate, Math.max(0, terms));
   // حكم دوت 7 ديسمبر 2026: تناسب نص الشهر **بند خدمة بمبلغ متناسب**، مش خصم — الخصم للعروض بس،
   // و agreed_amount يفضل مرجع تعاقدي مخزّن في الاشتراك زي ما هو. مفيش أي حساب أيام تلقائي: الرقم من المستخدم.
-  const amount = f.proration ?? f.amount;
+  const amount = f.serviceAmount ?? f.amount;
   const body: Record<string, unknown> = {
-    family_id: f.familyId, period_start: f.startDate, period_end: endOfMonth(f.startDate),
+    family_id: f.familyId, period_start: f.startDate, period_end: f.periodEnd ?? endOfMonth(f.startDate),
     invoice_date: f.startDate, due_date: dueDate, currency: f.currency,
     discount: { mode: 'amount', value: 0 },
     lines: [{ subscription_id: f.subId, currency: f.currency, amount, discount: { mode: 'amount', value: 0 } }],

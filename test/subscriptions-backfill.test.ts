@@ -108,6 +108,21 @@ describe('مسودة فاتورة فترة البداية', () => {
     expect(n!.n).toBe(1);
   });
 
+  it('تناسب نص الشهر = بند خدمة بمبلغ (مش خصم)، والفترة تتبع اختيار المستخدم', async () => {
+    const t = await teacher(), childId = await family();
+    const periodEnd = addDays(PAST, 45);
+    const r = await req('POST', '/subscriptions', 'owner', body(childId, t, { start_date: PAST, backdate_reason: 'إدخال اشتراك جاري', service_amount: 4000, invoice_period_end: periodEnd }));
+    expect(r.status).toBe(201);
+    const draftId = (r.json.invoice_draft as { draft_id?: string }).draft_id;
+    expect(draftId).toBeTruthy();
+    const d = await env.DB.prepare('SELECT period_end, subtotal, discount_total, total FROM invoice_drafts WHERE id = ?1').bind(draftId!).first<{ period_end: string; subtotal: number; discount_total: number; total: number }>();
+    expect(d).toEqual({ period_end: periodEnd, subtotal: 4000, discount_total: 0, total: 4000 });
+    const line = await env.DB.prepare('SELECT amount, discount_mode, discount_value, line_discount FROM invoice_draft_lines WHERE draft_id = ?1').bind(draftId!).first<{ amount: number; discount_mode: string; discount_value: number; line_discount: number }>();
+    // حكم دوت: البند بيوصف اللي اتباع فعلًا — مفيش خصم على السطر ولا على الفاتورة.
+    expect(line).toMatchObject({ amount: 4000, line_discount: 0 });
+    expect(line!.discount_value).toBe(0);
+  });
+
   it('«متعملش فاتورة» (create_invoice:false) ← مفيش مسودة خالص', async () => {
     const t = await teacher(), childId = await family();
     const r = await req('POST', '/subscriptions', 'owner', body(childId, t, { start_date: PAST, backdate_reason: 'إدخال من غير فاتورة', create_invoice: false }));

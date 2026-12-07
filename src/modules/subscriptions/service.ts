@@ -358,7 +358,7 @@ export async function create(ctx: Ctx, input: Input) {
   const invoice_draft = startDate < today && input.create_invoice !== false
     ? await (async () => {
         try {
-          return { draft_id: await draftForBackdatedSubscription(ctx, { subId, familyId, currency, amount: price.amount, startDate, proration: prorationOf(input) }) };
+          return { draft_id: await draftForBackdatedSubscription(ctx, { subId, familyId, currency, amount: price.amount, startDate, serviceAmount: serviceAmountOf(input), periodEnd: periodEndOf(input, startDate) }) };
         } catch (e) {
           if (!(e instanceof ApiError)) throw e; // فشل D1/الشبكة ميتحوّلش لـ«مش متاح»
           const code = e.reasonCode ?? 'invalid_state';
@@ -369,12 +369,22 @@ export async function create(ctx: Ctx, input: Input) {
   return { ...(await getOne({ ...ctx, auth: { ...ctx.auth, scope: 'all' } }, subId)), capacity: cap, ...(invoice_draft ? { invoice_draft } : {}), ...(backfill_preview ? { backfill_preview } : {}) };
 }
 
-/** مبلغ فترة الخدمة (تناسب نص الشهر) اللي المستخدم كتبه — بند خدمة بالمبلغ، مش خصم ومش نسبة. */
-function prorationOf(input: Input): number | undefined {
-  const v = input.proration_discount;
+/**
+ * حكم دوت 7 ديسمبر 2026: تناسب نص الشهر **بند خدمة بمبلغ** (سطر في الفاتورة بوصف اللي اتباع فعلًا)،
+ * مش خصم — الخصم بيقلل سعر، والبند بيوصف خدمة. agreed_amount يفضل مرجع تعاقدي على الاشتراك.
+ */
+function serviceAmountOf(input: Input): number | undefined {
+  const v = input.service_amount;
   if (v === undefined || v === null) return undefined;
-  if (typeof v !== 'number' || !Number.isSafeInteger(v) || v <= 0) throw new ApiError('validation', 'مبلغ فترة الخدمة لازم يكون مبلغ صحيح أكبر من صفر (بالسنت/القرش).', 'field_invalid_format', 'proration_discount');
+  if (typeof v !== 'number' || !Number.isSafeInteger(v) || v <= 0) throw new ApiError('validation', 'مبلغ بند الخدمة لازم يكون مبلغ صحيح أكبر من صفر (بالسنت/القرش).', 'field_invalid_format', 'service_amount');
   return v;
+}
+/** نهاية فترة الفاتورة لو المستخدم اختار مدة أطول من شهر (لازم بعد البداية). */
+function periodEndOf(input: Input, startDate: string): string | undefined {
+  const v = input.invoice_period_end;
+  if (v === undefined || v === null) return undefined;
+  if (!isIsoDate(v) || v <= startDate) throw new ApiError('validation', 'نهاية فترة الفاتورة لازم تكون تاريخ بعد تاريخ البداية.', 'field_invalid_format', 'invoice_period_end');
+  return v as string;
 }
 
 async function loadSub(ctx: Ctx, subId: string, input: Input, allowed: readonly SubscriptionRow['status'][]) {

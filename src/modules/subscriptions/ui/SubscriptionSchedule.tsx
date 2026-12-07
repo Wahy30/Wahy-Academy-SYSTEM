@@ -11,8 +11,8 @@ export function SubscriptionSchedule({schedules}:{schedules:readonly Schedule[]}
     <ListView label="الجدول الأسبوعي" rows={schedules} rowKey={slot=>slot.id} tableLayout="responsive" empty={<EmptyState/>} columns={[
       { key: 'day', label: 'اليوم', render: slot => DAYS[slot.weekday] },
       { key: 'start', label: 'الوقت المحلي', dir: 'ltr', render: slot => <>{clock12Text(slot.start_local)} ({slot.tz})</> },
-      { key: 'local', label: 'توقيت الجدول', render: slot => <TimeSide side={slot.next.local}/> },
-      { key: 'cairo', label: 'توقيت القاهرة', render: slot => <TimeSide side={slot.next.cairo}/> },
+      { key: 'local', label: 'توقيت الجدول', render: slot => slot.next ? <TimeSide side={slot.next.local}/> : <span className="muted">مفيش موعد جاي</span> },
+      { key: 'cairo', label: 'توقيت القاهرة', render: slot => slot.next ? <TimeSide side={slot.next.cairo}/> : <span className="muted">—</span> },
     ]}/>
   </section>;
 }

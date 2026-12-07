@@ -5,7 +5,7 @@ export interface LocalSide { tz:string; date:string; weekday:number; start:strin
 export interface PackageRef { id:string; key:string; lesson_minutes:number; lessons_per_week:number }
 export interface Price { id:string; currency:Currency; amount:number; effective_from:string }
 export interface Package extends PackageRef { active:boolean; prices?:Price[] }
-export interface Schedule { id:string; weekday:number; start_local:string; tz:string; next:{starts_at:string;local:LocalSide;cairo:LocalSide} }
+export interface Schedule { id:string; weekday:number; start_local:string; tz:string; next:{starts_at:string;local:LocalSide;cairo:LocalSide}|null }
 export interface Subscription {
   id:string; child_id:string; family_id:string; teacher_id:string; package:PackageRef|null; source:'manual'|'import'; status:SubscriptionStatus;
   start_date:string; end_date:string|null; paused_at:string|null; pause_return_date:string|null; pause_reservation_state:'held'|'released'|null;

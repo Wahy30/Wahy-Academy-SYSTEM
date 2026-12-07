@@ -43,7 +43,10 @@ export function parsePrice(v:unknown):Price{
   return {id:v.id,amount:v.amount,currency:v.currency,effective_from:v.effective_from};
 }
 export function parseSchedule(v:unknown):Schedule{
-  if(!record(v)||!nonempty(v.id)||!validWeekday(v.weekday)||!isLocalTime(v.start_local)||!isIanaZone(v.tz)||!record(v.next)||!minute(v.next.starts_at))throw malformed();
+  if(!record(v)||!nonempty(v.id)||!validWeekday(v.weekday)||!isLocalTime(v.start_local)||!isIanaZone(v.tz))throw malformed();
+  // قرار ٧ ديسمبر ٢٠٢٦: الموعد الجاي بقى ممكن يكون null (اشتراك موقوف أو خلص تاريخه) والشاشة بتقول «مفيش موعد جاي».
+  if(v.next===null)return {id:v.id,weekday:v.weekday,start_local:v.start_local,tz:v.tz,next:null};
+  if(!record(v.next)||!minute(v.next.starts_at))throw malformed();
   const local=parseSide(v.next.local);if(local.tz!==v.tz)throw malformed();
   return {id:v.id,weekday:v.weekday,start_local:v.start_local,tz:v.tz,next:{starts_at:v.next.starts_at,local,cairo:parseCairo(v.next.cairo)}};
 }

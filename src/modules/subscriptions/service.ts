@@ -135,6 +135,8 @@ function subscriptionView(auth: Authorization, s: SubscriptionRow, pkg: PackageR
     schedules: schedules.map((sc) => {
       let d = from;
       while (weekdayOf(d) !== sc.weekday) d = addDays(d, 1);
+      // قرار ٧ ديسمبر ٢٠٢٦: اشتراك موقوف/موقوف مؤقتًا أو عدّى end_date مبقاش ليه «موعد جاي» — بيتقال صريح بدل موعد كدّاب.
+      if (s.status !== 'active' || (s.end_date !== null && d >= s.end_date)) return { id: sc.id, weekday: sc.weekday, start_local: sc.start_local, tz: sc.tz, next: null };
       const st = zonedToUtc(d, sc.start_local, sc.tz).toISOString();
       const en = new Date(Date.parse(st) + (pkg?.lesson_minutes ?? 0) * 60_000).toISOString();
       return { id: sc.id, weekday: sc.weekday, start_local: sc.start_local, tz: sc.tz, next: { starts_at: st, local: localSide(st, en, sc.tz), cairo: localSide(st, en, CAIRO_TZ) } };

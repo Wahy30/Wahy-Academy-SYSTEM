@@ -21,7 +21,7 @@ describe('booking acknowledgements: isolated valid-shape semantic mismatches',()
     ['start_date',{start_date:'2026-12-02'}],['zone',{schedule_tz:'America/New_York'}],['count',{schedules:created.schedules.slice(0,1)}],
     ['slot_time',{schedules:created.schedules.map((s,i)=>i===0?{...s,start_local:'14:00'}:s)}],
     ['slot_weekday',{schedules:created.schedules.map((s,i)=>i===0?{...s,weekday:2}:s)}],
-    ['slot_zone',{schedules:created.schedules.map((s,i)=>i===0?{...s,tz:'America/New_York',next:{...s.next,local:{...s.next.local,tz:'America/New_York'}}}:s)}],
+    ['slot_zone',{schedules:created.schedules.map((s,i)=>i===0?{...s,tz:'America/New_York',next:{...s.next!,local:{...s.next!.local,tz:'America/New_York'}}}:s)}],
     ['status',{status:'paused'}],['currency',{currency:'USD'}],['replaces',{replaces_subscription_id:old.id}]
   ];
   it.each(mismatches)('create rejects independent mismatch %s',async(_field,patch)=>{

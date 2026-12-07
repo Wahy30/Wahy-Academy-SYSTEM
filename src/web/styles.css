@@ -54,7 +54,7 @@ p { margin-block: .5rem; }
 ::selection { background: var(--brand-soft); }
 
 /* ---------- الأزرار ---------- */
-button { font: inherit; font-weight: 600; font-size: .92rem; line-height: 1.2; display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-height: 40px; padding: .55rem 1.1rem; border-radius: var(--radius); border: 1px solid var(--brand); background: var(--brand); color: #fff; cursor: pointer; transition: background .15s, border-color .15s, color .15s, box-shadow .15s; box-shadow: var(--shadow-sm); white-space: nowrap; text-align: center; }
+button { font: inherit; font-weight: 600; font-size: .92rem; line-height: 1.2; display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-height: var(--control-min-h, 40px); padding: .55rem 1.1rem; border-radius: var(--radius); border: 1px solid var(--brand); background: var(--brand); color: #fff; cursor: pointer; transition: background .15s, border-color .15s, color .15s, box-shadow .15s; box-shadow: var(--shadow-sm); white-space: nowrap; text-align: center; }
 button:hover:not(:disabled) { background: var(--brand-hover); border-color: var(--brand-hover); }
 button:active:not(:disabled) { transform: translateY(1px); }
 button:disabled { opacity: .5; cursor: not-allowed; box-shadow: none; }

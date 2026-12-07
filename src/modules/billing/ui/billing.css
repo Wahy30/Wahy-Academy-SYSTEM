@@ -400,7 +400,7 @@
 }
 /* الأرصدة المتاحة ورصيد الأسرة جنب المجاميع: سطور خفيفة مش كروت، وأرقام تسمية/قيمة، وزراير على قد كلامها. */
 .invoice-balances h4 { margin: 0 0 4px; font-size: .9rem; color: var(--ink); }
-:is(.invoice-credit-lots, .invoice-balances) button { min-height: 28px; padding: .15rem .7rem; font-size: .8rem; }
+:is(.invoice-credit-lots, .invoice-balances) button { padding: .15rem .7rem; font-size: .8rem; }
 .invoice-balances { display: grid; gap: 6px; justify-items: start; }
 .invoice-balances > p { margin: 0; font-size: .85rem; }
 .invoice-balance-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: 6px 16px; margin: 0; inline-size: 100%; }
@@ -434,7 +434,6 @@
 .invoice-screen .invoice-note { margin: 0; font-size: .8rem; }
 @media (min-width: 641px) {
   .invoice-screen :is(input:not([type=checkbox]), select, textarea) { min-height: 32px; padding-block: 3px; }
-  .invoice-screen :is(button, summary) { min-height: 32px; }
   .invoice-screen button:is(.primary-action, .invoice-secondary) { justify-self: start; inline-size: auto; padding: .25rem 1rem; }
   .invoice-screen fieldset { gap: 10px; }
   .invoice-screen fieldset > .invoice-terms { order: 1; }
@@ -450,10 +449,10 @@
   .invoice-screen .invoice-line label:not(.invoice-choice) { display: inline-flex; align-items: center; gap: 6px; font-size: .85rem; }
   .invoice-screen .invoice-line label:not(.invoice-choice) :is(input, select) { inline-size: 9rem; }
   .invoice-screen .invoice-choice { min-height: 32px; min-inline-size: 12rem; }
-  .invoice-screen .invoice-line details summary { min-height: 0; padding-block: 2px; }
+  .invoice-screen .invoice-line details summary { padding-block: 2px; }
   .invoice-screen .invoice-terms { margin: 0; padding: 6px 10px; border-radius: 4px; }
   .invoice-screen .invoice-terms h4 { font-size: .85rem; }
-  .invoice-screen .invoice-actions button { min-height: 32px; padding: .25rem 1rem; }
+  .invoice-screen .invoice-actions button { padding: .25rem 1rem; }
 }
 .journal-items > tfoot > tr::before { content: none; display: none; }
 .journal-items thead th.ji-num { text-align: end; }

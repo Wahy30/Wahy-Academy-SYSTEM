@@ -15,7 +15,8 @@ import { monthlyRevenueRows } from '../billing/queries';
 export interface Ctx { db: D1Database; auth: Authorization }
 type Params = Record<string, string[] | undefined>;
 const MAX_RANGE_DAYS = 31;
-const meta = { source: 'system', timezone: CAIRO_TZ, status: 'Partial Task 10 — UNREVIEWED' } as const;
+// علامة التطوير اتشالت من جسم الرد (7 ديسمبر 2026): الرد للمالك مش لوحة مهام داخلية.
+const meta = { source: 'system', timezone: CAIRO_TZ } as const;
 const sample = (count: number) => ({ count, small_sample: count < 20 });
 const fail = (message: string): never => { throw new ApiError('validation', message); };
 const round2 = (n: number) => Math.round(n * 100) / 100;

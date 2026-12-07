@@ -9,7 +9,7 @@ import { loadFunnel,loadHours,loadStopReasons,validRange,validMonth } from '../.
 import { numberText } from '../../modules/reports/ui/ReportComponents';
 import { menuItem } from './shell-nav';
 const me=(role:Role,permissions=['reports.read','account.self']):Me=>({user:{id:'fictional-'+role,name:'تجريبي',username:'fake',role,totp_enabled:true,mfa_required:true},permissions});
-const meta={source:'system',timezone:'Africa/Cairo',status:'Partial Task 10 — UNREVIEWED'};
+const meta={source:'system',timezone:'Africa/Cairo'};
 const sample={count:7,small_sample:true};
 const response=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}});
 const reportCalls=(f:{mock:{calls:readonly (readonly unknown[])[]}})=>f.mock.calls.filter(c=>String(c[0]).startsWith('/api/reports/'));

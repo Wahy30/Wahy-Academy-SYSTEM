@@ -8,7 +8,7 @@ import { formatDate, formatInstant } from '../../../web/format';
 import { useResource } from '../../../web/useResource';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { readFamilies, inFamilyScope } from '../../families/ui/client';
-import { validId, billingGaps, canRecord, canCreateRequest, canRequest, canReturn, payments, readBilling, admin, type Invoice, type Mode } from './client';
+import { validId, billingGaps, canRecord, canCreateRequest, canRequest, canReturn, payments, readBilling, canDecide, type Invoice, type Mode } from './client';
 import { AllocationList, Badge, Money, Pager, RecordPaymentNote, RequestsReviewNote, Result, ResponsiveRows, ReturnedVoidNote, SettlementBadge, Unavailable, UnavailableInline, noInvoiceReference, statusLabels } from './parts';
 import { InvoicePageScreen } from './invoice/InvoicePageScreen';
 import { InvoiceLifecycle } from './invoice/InvoiceLifecycle';
@@ -48,8 +48,11 @@ function Screen({me,initialInvoiceId,initialTab,onOpenDraftEditor,onOpenInvoice,
       {tab==='payments'&&!canRecord(me)&&<RecordPaymentNote/>}
       {tab==='invoices'&&<><InvoiceList state={listState} me={me} revision={revision} name={name} onOpenInvoice={id=>setOpenId(id)} onEditDraft={openDraftEditor} onRecordPayment={i=>setForm({mode:'record',invoice:i})} onNewPayment={()=>setForm({mode:'record'})} onReturnToDraft={id=>setLifecycleId(id)} onRequestPayment={()=>setForm({mode:'request'})} canRequestPayment={canRequest(me)&&canCreateRequest(me)}/>{lifecycleId&&<InvoiceLifecycle me={me} id={lifecycleId} onClose={()=>setLifecycleId(null)} onChanged={()=>{setLifecycleId(null);change();}} onEditDraft={onOpenDraftEditor?openDraftEditor:undefined}/>}</>}
       {tab==='payments'&&<><Result resource={paymentPage.resource} reload={paymentPage.reload}>{p=><>{!p.rows.length?<EmptyState message="مفيش دفعات مسجلة."/>:<><ResponsiveRows label="المدفوعات" headingLabel="تاريخ الدفع (القاهرة)" columns={['رقم الدفعة','الأسرة','النوع','المبلغ']} actionLabel="التخصيص" rows={p.rows.map(r=>({id:r.id,familyId:r.family_id,heading:<>{formatInstant(r.paid_at,undefined,'لسه ما اتدفعتش')}</>,values:[r.reference?<bdi className="billing-id" dir="ltr">{r.reference}</bdi>:<UnavailableInline/>,<span className="billing-family">{name(r.family_id,r.family_name,r.family_name_state)}</span>,r.kind==='refund'?'مرتجع':'دفعة',<Money amount={r.amount} currency={r.currency}/>],action:<button type="button" className="billing-secondary" aria-expanded={detail===r.id} onClick={()=>setDetail(detail===r.id?null:r.id)}>عرض التخصيص</button>}))}/><p className="billing-table-note">وسيلة الدفع مش مسجلة في النظام؛ الدفعة بتتسجل في الدفاتر من حساب القبض.</p></>}{p.rows.filter(r=>r.id===detail).map(r=>{const a=billingGaps.historicalAllocations(r);return <section className="billing-detail" key={r.id}><h3>تخصيص الدفعة {r.reference?<bdi className="billing-id" dir="ltr">{r.reference}</bdi>:null}</h3><Money amount={r.amount} currency={r.currency}/>{a===null?<Unavailable>تفاصيل تخصيص الدفعات السابقة مش متاحة حاليًا.</Unavailable>:<AllocationList items={a} currency={r.currency}/>}</section>;})}<Pager count={cursors.length} next={p.next_cursor} onBack={()=>{setDetail(null);setCursors(c=>c.slice(0,-1));}} onNext={c=>{setDetail(null);setCursors(old=>[...old,c]);}}/></>}</Result></>}
-      {tab==='requests'&&!admin(me)&&<RequestsReviewNote/>}
-      {tab==='requests'&&admin(me)&&<PaymentRequests me={me} familyName={name} onChanged={change}/>}
+      {/* عيب ٧ ديسمبر ٢٠٢٦: المحاسب اللي بيسجل الدفعات كان بياخد سطر وبعده صفحة بيضا. القايمة والعدّادات
+          بقت بتترسم لأي حد عنده `billing.read` بنطاق all (`readBilling` = نفس بوابة السيرفر)، والأزرار
+          لوحدها هي اللي بتختفي مع `canDecide` — مفيش استثناء لدور هنا. */}
+      {tab==='requests'&&!canDecide(me)&&<RequestsReviewNote/>}
+      {tab==='requests'&&readBilling(me)&&<PaymentRequests me={me} familyName={name} onChanged={change}/>}
       </section></>}
   </ViewContainer>;
 }

@@ -79,13 +79,25 @@ describe('E2 permissions, same-origin and decision route binding',()=>{
     }
     expect(await count('SELECT COUNT(*) AS n FROM payments')).toBe(manage?1:0);
   });
+  // قرار ٧ ديسمبر ٢٠٢٦ (تعديل): القايمة بقت متاحة للمحاسب للقراءة (بيسجل الدفعات فمحتاج يشوف المعلّق)،
+  // والقرار لسه مقفول على المالك والأدمن بنفس الحارس (`requireDecisionAdmin`).
+  it('accountant reads the list but never decides',async()=>{
+    const {body}=await fixture(),r=await create(body);
+    const p=await page('',{role:'accountant'});
+    expect(p.rows.map(x=>x.id)).toContain(r.request_id);
+    await fail(()=>decide(r.request_id,'confirm',{role:'accountant'},{duplicate_ack:true}),403,'forbidden',adminError);
+    await fail(()=>decide(r.request_id,'reject',{role:'accountant'}),403,'forbidden',adminError);
+    expect(await count('SELECT COUNT(*) AS n FROM payments')).toBe(0);
+  });
   it('anonymous and service token scope; record token can create but never decide or list',async()=>{
     const {body}=await fixture(),id=ulid();
     await fail(()=>post(body,{}),401,'unauthorized','login required');await fail(()=>get('',{}),401,'unauthorized','login required');
     for(const action of ['confirm','reject'] as const)await fail(()=>decide(id,action,{}),401,'unauthorized','login required');
     await fail(()=>post(body,{token:'billing.read'}),403,'forbidden','token lacks "billing.recordPayment"');
     await fail(()=>get('',{token:'billing.recordPayment'}),403,'forbidden','token lacks "billing.read"');
-    await fail(()=>get('',{token:'billing.read'}),403,'forbidden','payment request list requires administration');
+    // قرار ٧ ديسمبر ٢٠٢٦ (تعديل): لستة الأدوار اتشالت من `listRequests` — البوابة بقت `billing.read` بنطاق all.
+    // التوكن مش مستخدم بشري، فبيفضل مرفوض، لكن برسالة تانية.
+    await fail(()=>get('',{token:'billing.read'}),403,'forbidden','payment request list requires a staff user');
     const r=await create(body,{token:'billing.recordPayment',origin:null});expect(r.status).toBe('pending');
     for(const action of ['confirm','reject'] as const){
       await fail(()=>decide(r.request_id,action,{token:'billing.recordPayment',origin:null}),403,'forbidden',adminError);

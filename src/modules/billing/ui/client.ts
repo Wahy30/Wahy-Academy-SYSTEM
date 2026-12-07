@@ -109,7 +109,9 @@ function allocationsMatch(items:unknown,total:number):items is Allocation[]{
   return remaining===0;
 }
 export async function requests(me:Me,signal:AbortSignal,cursor?:string,status?:RequestStatus,family?:string,mine=false){
-  if(mine?!canRequest(me):!admin(me)||!readBilling(me))throw denied();
+  // قرار ٧ ديسمبر ٢٠٢٦ (تعديل): القايمة للقراءة لأي حساب عنده `billing.read` بنطاق all — نفس شرط
+  // السيرفر بالحرف (`requireScope` في `listRequests`). الاعتماد والرفض لسه للمالك والأدمن (`canDecide`).
+  if(mine?!canRequest(me):!readBilling(me))throw denied();
   // السيرفر بيرفض أي باراميتر غير family_id/status/limit/cursor — فمفيش count هنا (كان بيرجّع 400 field_unknown)
   const build=(withCount:boolean)=>'/billing/payment-requests'+(mine?'/mine':'')+query(cursor,family,status,undefined,false)+(withCount?(query(cursor,family,status,undefined,false)?'&':'?')+'count=1':'');
   return pageWithTotal<PaymentRequest>(build,signal,r=>facts(r)&&validAmount(r.amount)&&requestStatuses.includes(r.status)&&typeof r.created_by==='string'&&typeof r.paid_at==='string'&&typeof r.created_at==='string'&&(r.confirmed_payment_reference==null||validPaymentReference(r.confirmed_payment_reference))&&allocationsMatch(r.allocations,r.amount)&&(!family||r.family_id===family)&&(!status||r.status===status)&&(!mine||r.created_by==='user:'+me.user.id));

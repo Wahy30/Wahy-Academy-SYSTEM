@@ -23,9 +23,9 @@ export function Field({label,invalid,children}:{label:string;invalid?:boolean;ch
 /** قاعدة 5 ديسمبر: الفعل اللي الحساب مايقدرش يعمله يختفي مع سطر بيقول مين المسؤول — نفس السطر في كل شاشة فيها «تسجيل دفعة» عشان الاختفاء ما يبقاش صامت. */
 export const RECORD_PAYMENT_NOTE=(where?:string)=>`تسجيل الدفعات متاح للمالك والإدارة. لو محتاج تسجيل دفعة${where?' '+where:''}، كلّمهم.`;
 /** قرار ٧ ديسمبر ٢٠٢٦: شاشة طلبات الدفع كانت بتترسم لحساب المحاسب بعنوان وسطر ومفيش أي حاجة تحته —
- *  بانل شكله مكسور. القايمة نفسها للمالك والأدمن بنفس بوابة السيرفر بالحرف (`listRequests` بيرفض أي دور
- *  تاني بـ`not_permitted`)، فالسطر ده بيقول السبب ومين يقدر يعمل إيه بدل ما الشاشة تفضل فاضية. */
-export const REQUESTS_REVIEW_NOTE='قايمة طلبات الدفع للمالك أو الأدمن. الاعتماد والرفض بيتعملوا من حساب مسؤول — حسابك مش من ضمنهم.';
+ *  بانل شكله مكسور. القايمة والعدّادات بقت بتترسم لأي حساب عنده `billing.read` بنطاق all (نفس بوابة
+ *  السيرفر في `listRequests`)، فالسطر ده بقى بيقول اللي فاضل بس: مين بيعتمد ويرفض. */
+export const REQUESTS_REVIEW_NOTE='الاعتماد والرفض بيتعملوا من حساب مالك أو أدمن — حسابك مش من ضمنهم.';
 export function RequestsReviewNote(){return <p className="billing-notice" role="note">{REQUESTS_REVIEW_NOTE}</p>;}
 export function RecordPaymentNote({where}:{where?:string}){
   return <p className="billing-notice" role="note">{RECORD_PAYMENT_NOTE(where)}</p>;

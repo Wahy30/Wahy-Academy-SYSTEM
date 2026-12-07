@@ -144,12 +144,14 @@ export async function decide(ctx:Ctx,id:string,input:unknown):Promise<RequestVie
   return {...await view(ctx.db,{...r,status,confirmed_payment_id:paymentId}),...(ledgerWarning?{ledger_warning:ledgerWarning}:{})};
 }
 
-// Financial list is for human administrators only. Explicit projection never exposes internal hashes.
+// Financial list is for human staff with full read scope only. Explicit projection never exposes internal hashes.
 type ListRow=Pick<RequestRow,'id'|'family_id'|'amount'|'currency'|'paid_at'|'status'|'created_by'|'decided_by'|'decided_at'|'reason_code'|'confirmed_payment_id'>&{created_at:string;superseded_payment_id:string|null;system_note:string|null;confirmed_payment_reference:string|null};
 export async function listRequests(ctx:Ctx,q:Record<string,string[]|undefined>){
+  // قرار ٧ ديسمبر ٢٠٢٦ (تعديل): القراءة بقت على بوابة واحدة — `billing.read` بنطاق all، وهي نفس اللي
+  // `readBilling` في الواجهة بيستخدمها. المحاسب بيسجل الدفعات فمحتاج يشوف المعلّق عشان مايسجّلش نفس
+  // الدفعة تاني، و`requireDecisionAdmin` لوحده اللي بيمنع الاعتماد والرفض. مفيش لستة أدوار تانية هنا.
   requireScope(ctx.auth,'billing.read');
-  const p=ctx.auth.principal;
-  if(p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin'))throw new ApiError('forbidden','payment request list requires administration','not_permitted');
+  if(ctx.auth.principal.kind!=='user')throw new ApiError('forbidden','payment request list requires a staff user','not_permitted');
   return readRequestPage(ctx,q,null);
 }
 // The mine scope comes only from authenticated identity, never from a query parameter.

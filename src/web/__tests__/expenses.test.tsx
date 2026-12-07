@@ -234,6 +234,15 @@ describe('expense screen, proposed endpoints only',()=>{
   expect(await readExpense(me,id,2,signal())).toMatchObject({payment_status:null,paid_amount:null,outstanding:null});fetch.mockImplementation(async()=>response(read(confirmed,{payment_status:'paid',paid_amount:4800,outstanding:0})));await expect(readExpense(me,id,2,signal())).rejects.toMatchObject({status:500});
   fetch.mockImplementation(async()=>response(read(confirmed,{payment_status:'paid',paid_amount:4801,outstanding:0})));expect((await readExpense(me,id,2,signal())).payment_status).toBe('paid');
  });
+ it('سبب «اقفل مراجعة العملية» بيتكتب مرة واحدة على الشاشة (7 ديسمبر)',async()=>{
+  const fetch=vi.fn(async(url:string,init?:RequestInit)=>url.endsWith('expense-categories')?response(catalog):url.endsWith('/accounts')?response(adCatalog):init?.method==='POST'?response({expense_id:id,version:1}):response(read()));vi.stubGlobal('fetch',fetch);
+  await render();await prepareExpense();
+  const text=host.textContent??'';
+  expect(text.split('اقفل مراجعة العملية').length-1).toBe(1);
+  const ids=[...host.querySelectorAll('[id]')].map(e=>e.id);
+  expect(ids.filter((x,i)=>ids.indexOf(x)!==i)).toEqual([]);
+ });
+
 });
 
 // QA 5 ديسمبر (بند 82): «مراجعة المصروف» كانت بتطلع رسالة واحدة لأربع احتمالات. كل حقل بقى له رسالته وعلامته.
@@ -257,4 +266,5 @@ describe('expense review names the wrong field', () => {
     expect(field('المبلغ')!.getAttribute('aria-invalid')).toBe('true');
     expect(field('تصنيف المصروف')!.getAttribute('aria-invalid')).toBeNull();
   });
+
 });

@@ -5,7 +5,7 @@ import { ExpenseList,initialExpenseList } from './ExpenseList';
 import { FormViewLayout,FormSheet,FormStatusbar } from '../../../web/form';
 import { recordPanel,useToolbar } from '../../../web/shell/ControlPanel';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
-import { useRef,useState,type FormEvent,type ReactNode } from 'react';
+import { useId,useRef,useState,type FormEvent,type ReactNode } from 'react';
 import { useFinanceHeadingFocus } from './useFinanceHeadingFocus';
 import type { Me } from '../../../web/api';
 import { accessKey, permissionScope } from '../../../web/access';
@@ -37,12 +37,14 @@ function ResourceView<T>({resource,reload,children}:{resource:Resource<Loaded<T>
 }
 function FieldValues({items}:{items:readonly [string,ReactNode][]}){return <dl className="expense-values">{items.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;}
 function Facts({facts,label}:{facts:ExpenseFacts|ExpenseView;label:string}){return <FieldValues items={[[ 'التصنيف',label],['الجهة المستفيدة',optionLabel(payees,facts.payee_label)],['الوصف',optionLabel(descriptions,facts.description)],['تاريخ المصروف (القاهرة)',formatDate(facts.expense_date)],['مرجع إيصال داخلي',facts.receipt_ref?'مطلوب / محفوظ':'مش مضاف']]}/>;}
-function ExpenseRecordToolbar({label,onBack,blocked}:{label:string|null;onBack:()=>void;blocked:string|null}){
+function ExpenseRecordToolbar({label,onBack,blocked,reasonId}:{label:string|null;onBack:()=>void;blocked:string|null;reasonId:string}){
  const latest=useRef(onBack);latest.current=onBack;const back=()=>latest.current();
  // قرار 7 ديسمبر (مراجعة CSS): لما الرجوع متقفل بنشيل خيار «قائمة» بس، ومبنشيلش علامة النموذج.
  // شيل العلامة كان بيخلي الشل يحسب الصفحة ليست (layout.ts) فتاخد بادينج الليست وقواعد الجداول وهي عليها فورم.
  const panel=recordPanel(label,back),formOnly=blocked&&panel.view?{...panel.view,available:(panel.view.available??[]).filter(m=>m==='form')}:panel.view;
- useToolbar({...panel,view:formOnly,actions:<><button type="button" className="secondary" disabled={!!blocked} {...reasonAttrs(blocked,'expense-back-reason')} onClick={back}>رجوع للقائمة</button>{blocked&&<DisabledReason id="expense-back-reason">{blocked}</DisabledReason>}</>},JSON.stringify([label,blocked]));return null;
+ useToolbar({...panel,view:formOnly,// 7 ديسمبر 2026 (تكرار «اقفل مراجعة العملية…»): سطر السبب بيترسم مرة واحدة عند التابات، والزرار ده بيشاور عليه —
+ // قبل كده كان هو والتابات كل واحد بيرسم نسخة، فالجملة كانت بتتكتب مرتين على الشاشة.
+ actions:<><button type="button" className="secondary" disabled={!!blocked} {...reasonAttrs(blocked,reasonId)} onClick={back}>رجوع للقائمة</button></>},JSON.stringify([label,blocked]));return null;
 }
 export function Expenses({me,initialView='list'}:{me:Me;initialView?:'list'|'new'}){
  if(!expenseReadGrant(me)&&!adGrant(me))return <UnavailablePanel message="القسم مش متاح لحسابك. كلّم المالك لو محتاج صلاحية قراءة المصروفات."/>;
@@ -116,6 +118,8 @@ function Screen({me,initialView}:{me:Me;initialView:'list'|'new'}){
  async function saveAndReturn(){if(busy||reviewRef.current)return;const i=buildExpenseIntent();if(!i){setPendingList(false);return;}reviewRef.current=i;setReview(i);const ok=await send();if(ok)leaveList();else setPendingList(false);}
  const busyReason=busy?'في عملية لسه نتيجتها مش مؤكدة أو جاري تنفيذها. راجع نتيجتها الأول.':null;
  const backBlocked=busyReason??(review?'اقفل مراجعة العملية أو أكّدها قبل الرجوع.':null);
+ // معرّف واحد لسطر السبب: التابات وزرار الرجوع بيشاوروا عليه، والسطر نفسه بيترسم مرة واحدة.
+ const backReasonId=useId();
  const recordCategory=(r:ExpenseView)=>cats.find(c=>c.code===r.category_code)?.label??(record?.categoryCode===r.category_code?record.categoryLabel:undefined)??'غير متاح';
  const adEntryReason='إدخال الصرف الإعلاني محتاج صلاحية إدارة الصرف الإعلاني للمالك أو الإدارة.'; // سبب واحد، بيتطبع مرة واحدة في DisabledReason
  const showFeedback=feedback&&(feedback.unavailable?<UnavailablePanel message={feedback.message}/>:<ErrorState message={feedback.message}/>);
@@ -135,12 +139,12 @@ function Screen({me,initialView}:{me:Me;initialView:'list'|'new'}){
   </section>;
  }
  return <section className="billing-screen expense-screen" dir="rtl"><PageHeader title="المصروفات والصرف الإعلاني"><p className="billing-intro">تسجيل المصروفات ومراجعتها، والصرف الإعلاني لكل حساب وعملة. تسجيل السداد مش من الشاشة دي.</p></PageHeader>
- <nav className="billing-tabs" aria-label="أقسام المصروفات"><button type="button" aria-pressed={tab==='expense'} disabled={busy||!!review} {...reasonAttrs(backBlocked,'expense-tab-reason')} onClick={()=>switchTab('expense')}>المصروفات العامة</button><button type="button" aria-pressed={tab==='ad'} disabled={busy||!!review} {...reasonAttrs(backBlocked,'expense-tab-reason')} onClick={()=>switchTab('ad')}>الصرف الإعلاني</button></nav>{backBlocked&&<DisabledReason id="expense-tab-reason">{backBlocked}</DisabledReason>}
+ <nav className="billing-tabs" aria-label="أقسام المصروفات"><button type="button" aria-pressed={tab==='expense'} disabled={busy||!!review} {...reasonAttrs(backBlocked,backReasonId)} onClick={()=>switchTab('expense')}>المصروفات العامة</button><button type="button" aria-pressed={tab==='ad'} disabled={busy||!!review} {...reasonAttrs(backBlocked,backReasonId)} onClick={()=>switchTab('ad')}>الصرف الإعلاني</button></nav>{backBlocked&&<DisabledReason id={backReasonId}>{backBlocked}</DisabledReason>}
  {pendingTab&&!review&&<UnsavedPrompt busy={busy} canSave={expenseDirty&&expenseGrant(me)} saveNote="تسجيل الصرف الإعلاني محتاج مراجعة قبل الحفظ، فمفيش حفظ مباشر من هنا." onSave={()=>void saveAndLeave(pendingTab)} onDiscard={()=>leaveTo(pendingTab)} onStay={()=>setPendingTab(null)}/>}
  {pendingList&&!review&&<UnsavedPrompt busy={busy} canSave={editable} onSave={()=>void saveAndReturn()} onDiscard={leaveList} onStay={()=>setPendingList(false)}/>}
  {tab==='ad'&&!review&&adGrant(me)&&permissionScope(me,'settings.manage')==='all'&&<MetaSpend/>}
  {tab==='expense'?(!expenseReadGrant(me)?<UnavailablePanel message="قراءة المصروفات مش متاحة لحسابك. كلّم المالك لو محتاج الصلاحية."/>:listOpen?<ExpenseList me={me} state={listState} onState={setListState} onNew={newExpense} onOpen={openExpense}/>:<>
-  <ExpenseRecordToolbar label={row?states[row.status]:record?null:'مصروف جديد'} onBack={requestList} blocked={backBlocked}/>
+  <ExpenseRecordToolbar label={row?states[row.status]:record?null:'مصروف جديد'} onBack={requestList} blocked={backBlocked} reasonId={backReasonId}/>
   <FormViewLayout record statusbar={(!record||row)&&<FormStatusbar states={[{key:'draft',label:'مسودة'},{key:'confirmed',label:'مؤكد'},{key:'cancelled',label:'ملغى'},{key:'voided',label:'معكوس'}]} activeKey={row?.status??'draft'} statusLabel="حالة المصروف" actionsLabel="إجراءات المصروف"/>}><FormSheet>
   {review?renderReview(review):<>
   {record&&<ResourceView resource={stored.resource} reload={stored.reload}>{r=><article className="billing-panel expense-record"><header className="billing-panel-heading"><h3 ref={stage==='expense-record'?heading:undefined} tabIndex={-1}>{states[r.status]}</h3><p>الحالة والمبالغ من السجل.</p></header><div className="expense-total"><span>قيمة المصروف</span><Money amount={r.amount} currency={r.currency}/></div><Facts facts={r} label={recordCategory(r)}/><FieldValues items={[[ 'حالة السداد',r.payment_status?payments[r.payment_status]:'مش متاح'],['المبلغ المسدد',<Money amount={r.paid_amount} currency={r.currency}/>],['المتبقي',<Money amount={r.outstanding} currency={r.currency}/>],['تاريخ الترحيل',r.posting_date?formatDate(r.posting_date):'مش متاح']]}/>

@@ -40,7 +40,9 @@
   }
 }
 @container wahy-form (min-width: 1260px) {
-  .wahy-form-layout[data-has-aside=true] { grid-template-columns: minmax(0,var(--wahy-form-main-track)) minmax(0,var(--wahy-form-aside-track)); grid-template-areas: "main aside"; }
+  /* قرار 7 ديسمبر 2026: العمودين كانوا لازقين (main.right = aside.left، فرق 0px) والفصل كان بخط 1px
+     مخفي. الفصل بقى مسافة حقيقية بنفس توكن الشبكة، والخط بيفضل حافة العمود. */
+  .wahy-form-layout[data-has-aside=true] { grid-template-columns: minmax(0,var(--wahy-form-main-track)) minmax(0,var(--wahy-form-aside-track)); grid-template-areas: "main aside"; column-gap: var(--wahy-form-grid-gap); }
   .wahy-form-layout[data-has-aside=true] > .wahy-form-aside { inline-size: 100%; max-inline-size: none; margin: 0; }
 }
 
@@ -60,8 +62,10 @@ main:has(.wahy-form-view[data-record]) .screen-heading:not(.wahy-form-view *) { 
 .wahy-form-view[data-record] .wahy-form-main { display: flex; flex-direction: column; }
 .wahy-form-view[data-record] .wahy-form-statusbar-slot { position: relative; padding: 6px var(--wahy-form-padding-inline); border-block-end: 1px solid var(--border); background: var(--surface); }
 .wahy-form-view[data-record] .wahy-form-statusbar-slot .wahy-form-statusbar { margin: 0; }
-.wahy-form-view[data-record] .wahy-form-sheet-background { flex: 1 1 auto; padding: 12px var(--wahy-form-padding-inline) 24px; }
-.wahy-form-view[data-record] .wahy-form-sheet { margin-block: 0; padding: var(--wahy-form-padding-block) calc(var(--wahy-form-padding-inline) * 2); border-color: var(--border); box-shadow: 0 5px 20px -15px rgba(0,0,0,.55); }
+/* قياس 7 ديسمبر 2026 (1600×810): الفراغ الرمادي تحت الورقة كان 24px؛ 12px كفاية وبيوفّر 12px من
+   المساحة الرأسية اللي كانت بتطلّع شريط على عمود المستند. */
+.wahy-form-view[data-record] .wahy-form-sheet-background { flex: 1 1 auto; padding: 12px var(--wahy-form-padding-inline); }
+.wahy-form-view[data-record] .wahy-form-sheet { margin-block: 0; padding: var(--wahy-form-padding-block) calc(var(--wahy-form-padding-inline) * 2) var(--wahy-form-padding-block-end); border-color: var(--border); box-shadow: 0 5px 20px -15px rgba(0,0,0,.55); }
 /* الشاتر تحت الفورم (أقل من 1260px): بلوك بعرض الورقة على نفس الخلفية.
    قرار ٧ ديسمبر ٢٠٢٦: 24px بدل 96px — الـ96px كان الفراغ الزايد تحت الصفحة (قاعدة الموبايل ≤475px سايباها 96px). */
 .wahy-form-view[data-record] .wahy-form-aside { padding-block-end: 24px; }

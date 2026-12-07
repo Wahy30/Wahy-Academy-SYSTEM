@@ -655,9 +655,13 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 }
 /* قرار 7 ديسمبر 2026 (شريط سكرول بيظهر في عمود الشاتر على شاشة أحمد ومش في هيَدلس): كل مقاسات
    الشاتر بقت أعداد صحيحة — line-height/gap/padding بالبكسل — عشان مجموع ارتفاعات الأبناء مايطلعش
-   كسر بيكسل على DPR مش 1 (125%/150%) فالمتصفح يفتكر العمود محتاج سكرول وهو مش محتاج. */
+   كسر بيكسل على DPR مش 1 (125%/150%) فالمتصفح يفتكر العمود محتاج سكرول وهو مش محتاج.
+   وقياس 7 ديسمبر 2026 (1920×990): خط Cairo محتواه الحقيقي ≈1.9em، فأي line-height أقل منه بيطلع
+   السطر بره صندوقه — الـchatter-body كان 20/23 وtime 18/20 وh4 21/25، والـ٣ بكسل الزايدة كانت
+   بتطلع من آخر عنصر في القايمة لصندوق .chatter-list (154/157) وتتحوّل شريط في الـaside عند زوم ٩٠/١٠٠٪.
+   الأرقام تحت هي أصغر عدد صحيح بيدي scrollHeight = clientHeight لكل عنصر (مقيس في المتصفح). */
 .chatter { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: .75rem; display: grid; gap: 10px; }
-.chatter h4 { margin: 0; font-size: .95rem; line-height: 21px; }
+.chatter h4 { margin: 0; font-size: .95rem; line-height: 28px; }
 .chatter-composer { display: grid; gap: .5rem; }
 .chatter-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
 .chatter-tabs button { min-height: 32px; padding: .3rem .7rem; font-size: .82rem; }
@@ -667,9 +671,9 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 /* قرار أحمد 7 ديسمبر 2026: القايمة نفسها مالهاش سكرول — اللي بيسكرول هو عمود الشاتر (.wahy-form-aside).
    قبل كده max-height: 60vh و overflow-y: auto كانت بتعمل شريط تالت جوه عمود بيسكرول (3 بكسل على 1920). */
 .chatter-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; max-height: none; overflow: visible; }
-.chatter-item { display: grid; gap: 2px; padding-block-end: 8px; border-block-end: 1px solid var(--border); font-size: .85rem; line-height: 20px; }
+.chatter-item { display: grid; gap: 2px; padding-block-end: 8px; border-block-end: 1px solid var(--border); font-size: .85rem; line-height: 25px; }
 .chatter-item:last-child { border-block-end: 0; padding-block-end: 0; }
-.chatter-item time { color: var(--muted); font-size: .75rem; line-height: 18px; }
+.chatter-item time { color: var(--muted); font-size: .75rem; line-height: 22px; }
 .chatter-note .chatter-body { background: #fff8dd; border-inline-start: 3px solid var(--gold, #d4a72c); padding-inline-start: .45rem; display: block; }
 .chatter-kind { font-size: .72rem; line-height: 17px; color: var(--muted); }
 

@@ -155,7 +155,7 @@ function PeriodClose({ me }: { me: Me }) {
         <ListView label="تقرير الفروق" rows={c.issues} rowKey={(i:LedgerIssue)=>i.source_type+':'+i.source_id+':'+i.issue} tableLayout="plain" tableAdapter={Table} showEmptyTable columns={[
           {key:'source',label:'المصدر',headerScope:'col',rowHeader:true,render:(i:LedgerIssue)=><>{srcName(i.source_type)}</>},
           {key:'issue',label:'المشكلة',headerScope:'col',render:(i:LedgerIssue)=><>{ISSUE_LABELS[i.issue]??'مشكلة مطابقة'}</>},
-          {key:'document',label:'المستند',headerScope:'col',dir:'ltr',render:(i:LedgerIssue)=><>{i.source_id}{i.source_type==='ad_spend'&&<AdSpendIssueRow me={me} id={i.source_id}/>}</>},
+          {key:'document',label:'المستند',headerScope:'col',dir:'ltr',render:(i:LedgerIssue)=><><bdi dir="ltr" title={i.source_id}>{i.document_ref ?? '—'}</bdi>{i.source_type==='ad_spend'&&<AdSpendIssueRow me={me} id={i.source_id}/>}</>},
           // زرار القبول للكودين اللي مالهمش إعادة ترحيل بس، وسبب إلزامي (3–300) قبل ما يتأكد.
           {key:'accept',label:'إجراء',headerScope:'col',render:(i:LedgerIssue)=>canAccept && (i.issue==='amount_mismatch' || i.issue==='invalid_source')
             ? <button type="button" className="link" disabled={acceptBusy} aria-expanded={accepting?.source_id===i.source_id && accepting.issue===i.issue}
@@ -164,7 +164,7 @@ function PeriodClose({ me }: { me: Me }) {
         ]}/>
         {accepting && <div className="billing-panel-inner" aria-label="قبول بند مطابقة">
           <p className="hint">قبول البند معناه إن الفرق ده اتسوّى بمراجعة بشرية، مش إنه اتصلّح في الدفتر. البند بيفضل متسجّل باسمك وسببه، وبطّل يمنع الإقفال.</p>
-          <p><strong>{srcName(accepting.source_type)} · {ISSUE_LABELS[accepting.issue] ?? 'مشكلة مطابقة'} · <bdi dir="ltr">{accepting.source_id}</bdi></strong></p>
+          <p><strong>{srcName(accepting.source_type)} · {ISSUE_LABELS[accepting.issue] ?? 'مشكلة مطابقة'} · <bdi dir="ltr" title={accepting.source_id}>{accepting.document_ref ?? '—'}</bdi></strong></p>
           <label>سبب القبول<input id="accept-issue-reason" value={acceptReason} maxLength={300} onChange={(e) => setAcceptReason(e.target.value)} /></label>
           <div style={{ minHeight: '2.4em' }}>{!acceptReady && <DisabledReason id="accept-issue-reason-why" tone="warn">اكتب سبب القبول، 3 حروف على الأقل. السبب هيتسجل باسمك للأبد.</DisabledReason>}</div>
           <div className="billing-form-footer">
@@ -181,7 +181,7 @@ function PeriodClose({ me }: { me: Me }) {
         <ListView label="بنود مقبولة" rows={c.accepted_issues} rowKey={(a:AcceptedIssue)=>a.source_type+':'+a.source_id+':'+a.issue} tableLayout="plain" tableAdapter={Table} showEmptyTable columns={[
           {key:'source',label:'المصدر',headerScope:'col',rowHeader:true,render:(a:AcceptedIssue)=><>{srcName(a.source_type)}</>},
           {key:'issue',label:'المشكلة',headerScope:'col',render:(a:AcceptedIssue)=><>{ISSUE_LABELS[a.issue]??'مشكلة مطابقة'}</>},
-          {key:'document',label:'المستند',headerScope:'col',dir:'ltr',render:(a:AcceptedIssue)=><>{a.source_id}</>},
+          {key:'document',label:'المستند',headerScope:'col',dir:'ltr',render:(a:AcceptedIssue)=><><bdi dir="ltr" title={a.source_id}>{a.document_ref ?? '—'}</bdi></>},
           {key:'reason',label:'السبب',headerScope:'col',render:(a:AcceptedIssue)=><>{a.reason}</>},
           {key:'who',label:'مين وامتى',headerScope:'col',render:(a:AcceptedIssue)=><><bdi dir="ltr">{a.created_by.replace('user:','')}</bdi> · <bdi dir="ltr">{a.created_at.slice(0,16).replace('T',' ')}</bdi></>},
         ]}/>

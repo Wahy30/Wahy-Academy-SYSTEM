@@ -5,6 +5,7 @@ import { conflict } from './validation';
 import { readPeriodState } from './ledger-periods';
 import { RECONCILIATION_VIEWS,reconcileLedger } from './ledger-reconciliation';
 import { periodDraftJournalCount,periodIssueCount } from './ledger-period-issues';
+import { DOCUMENT_REF_SQL } from './reconciliation-issues-store';
 export async function readPeriodCloseChecklist(ctx:Ctx,input:unknown){
   await ledgerAuth(ctx,false,false,true);const v=fields(input,['period','limit','after']),state=await readPeriodState(ctx,v.period);
   const page=await reconcileLedger(ctx,{limit:v.limit,after:v.after,period:state.period});
@@ -35,7 +36,7 @@ export async function readPeriodCloseChecklist(ctx:Ctx,input:unknown){
     ctx.db.prepare("SELECT id FROM journal_entries WHERE status='draft' ORDER BY id LIMIT 100"),
     // البند المقبول بيختفي من قايمة المعلّق، بس بيفضل ظاهر بمين ومتى والسبب (قرار المنسق ٧ ديسمبر ٢٠٢٦) —
     // آخر ٥٠ قبول، والزيادة عليها معروض عليها accepted_truncated.
-    ctx.db.prepare('SELECT source_type,source_id,issue,reason,created_by,created_at FROM ledger_reconciliation_acceptances ORDER BY created_at DESC,id DESC LIMIT 51'),
+    ctx.db.prepare(`SELECT source_type,source_id,issue,reason,created_by,created_at,${DOCUMENT_REF_SQL} AS document_ref FROM ledger_reconciliation_acceptances ORDER BY created_at DESC,id DESC LIMIT 51`),
   ]);
   const countRows=((batched[0]?.results??[]) as {view:string|null;count:number}[]);
   // مصدر مش معروف لأي view = صف مالوش تقسيم؛ بنرفض بدل ما نخفيه من العدّاد (fail-closed).
@@ -52,7 +53,7 @@ export async function readPeriodCloseChecklist(ctx:Ctx,input:unknown){
   const drafts=(batched[1]?.results?.[0]??null) as {count:number}|null;
   if(!drafts||!Number.isSafeInteger(drafts.count)||drafts.count<0)return conflict('draft journal count unavailable');
   const draft_journal_ids=((batched[2]?.results??[]) as {id:string}[]).map(j=>j.id);
-  const accepted=((batched[3]?.results??[]) as {source_type:string;source_id:string;issue:string;reason:string;created_by:string;created_at:string}[]);
+  const accepted=((batched[3]?.results??[]) as {source_type:string;source_id:string;issue:string;reason:string;created_by:string;created_at:string;document_ref:string|null}[]);
   // issue_count = حالة الدفاتر دلوقتي (كل الداتا). issue_count_at_close = الرقم المتجمّد في صف الإقفال (null لشهر مفتوح أو قفل قديم مش مسجّل).
   // العدّاد العام (issue_count/counts/global_ready) للعرض؛ الفيتو (ready/can_close) على فترة الشهر المطلوب.
   // قرار المنسق ٧ ديسمبر ٢٠٢٦: ready بقى على نطاق الفترة زي can_close بالحرف (كان عام فبيطلع false مع can_close:true

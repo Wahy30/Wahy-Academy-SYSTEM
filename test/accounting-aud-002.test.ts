@@ -134,7 +134,8 @@ it('AUD-002 ported midnight probe: exact dates, historical mismatches and atomic
   const db=env.DB,proxy=Object.create(db) as D1Database;proxy.prepare=db.prepare.bind(db);let raced=false,settled:Awaited<ReturnType<typeof snapshot>>|undefined;
   proxy.batch=async stmts=>{raced=true;await run("UPDATE payments SET paid_at='2026-01-15T21:30:00.000Z' WHERE id=?1",p.payment_id);settled=await snapshot();return db.batch(stmts);};
   await expect(close(proxy)).rejects.toMatchObject({code:'conflict'});expect(raced).toBe(true);expect(await snapshot()).toEqual(settled);
-  expect((await reconcile()).issues).toEqual([{source_type:'payment',source_id:p.payment_id,issue:'amount_mismatch'}]);
+  // عقد جديد: صف البند بقى معاه مرجع المستند المقروء (PAY/…) بدل ما الشاشة تعرض الـULID الخام.
+  expect((await reconcile()).issues).toEqual([{source_type:'payment',source_id:p.payment_id,issue:'amount_mismatch',document_ref:expect.stringMatching(/^PAY\//)}]);
   const before=await snapshot();await expect(close()).rejects.toMatchObject({code:'conflict'});
   await expect(run("INSERT INTO period_lock_actions(id,period,version,action,created_at,created_by) VALUES(?1,'2026-01',1,'close',?2,'user:u_owner')",ulid(),at)).rejects.toThrow(/ledger_reconciliation_conflict/);expect(await snapshot()).toEqual(before);
   for(const {f,i,currency,c} of prepared){

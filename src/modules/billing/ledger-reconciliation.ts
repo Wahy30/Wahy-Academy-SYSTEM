@@ -9,7 +9,7 @@ import { fields,fieldsOptional,sourceId,ledgerAuth,guardActor,ledgerConflict,pay
 import { LEGACY_SOURCE_LABEL,legacyType,sourceEnabled,sourceIssues,stageLegacy,type LegacyIssue } from './ledger-legacy';
 import { ledgerSourceOff } from '../../shared/reason-text';
 import { ulid } from '../../shared/ulid';
-import { recomputeIfStale,periodScopeSql } from './reconciliation-issues-store';
+import { recomputeIfStale,periodScopeSql,DOCUMENT_REF_SQL } from './reconciliation-issues-store';
 import { backfillAdSpend } from './ad-spend-ledger';
 
 // D1's compound SELECT limit: do not UNION these views in SQL.
@@ -30,6 +30,8 @@ function cursor(v:unknown):LegacyIssue{
 /** All documents, even disabled/historical/done events; no mutation and no data outside opaque IDs/reason codes.
  * Cursor is a live view, not a stable snapshot across requests. Re-run from start before closure.
  */
+/** صف بند المطابقة زي ما بيوصل للشاشة: كود المصدر والمعرّف الداخلي، ومعاه مرجع المستند المقروء لو ليه رقم. */
+export interface IssueRow extends LegacyIssue{document_ref:string|null}
 export async function reconcileLedger(ctx:Ctx,input:unknown){
   await ledgerAuth(ctx,false,false,true);
   // قرار ٧ ديسمبر ٢٠٢٦: نفس الفلتر الواحد — الشاشة اللي بتعرض شهر معيّن لازم تعرض بنود الشهر ده بس.
@@ -40,11 +42,11 @@ export async function reconcileLedger(ctx:Ctx,input:unknown){
   // قبل القراءة بنتأكد إن الجدول مش أقدم من بصمة المصدر (كتابة برّه الـtx مش بتعدّي على الهوك).
   // نفس الفلتر والترتيب بالحرف: المقبول مستبعَد، والترتيب (source_type, source_id, issue) — TEXT بيتقارن بايت ببايت.
   await recomputeIfStale(ctx.db, ctx.now);
-  const rows=await ctx.db.prepare(`SELECT source_type,source_id,issue FROM reconciliation_issues
+  const rows=await ctx.db.prepare(`SELECT source_type,source_id,issue,${DOCUMENT_REF_SQL} AS document_ref FROM reconciliation_issues
     WHERE accepted=0 AND (?1 IS NULL OR (source_type,source_id,issue)>(?1,?2,?3)) AND (?5 IS NULL OR ${periodScopeSql('?5')})
     ORDER BY source_type,source_id,issue LIMIT ?4`)
-    .bind(after?.source_type??null,after?.source_id??null,after?.issue??null,limit+1,period).all<LegacyIssue>();
-  const page=(rows.results??[]) as LegacyIssue[];
+    .bind(after?.source_type??null,after?.source_id??null,after?.issue??null,limit+1,period).all<IssueRow>();
+  const page=(rows.results??[]) as IssueRow[];
   const issues=page.slice(0,limit);
   return {issues,next_cursor:page.length>limit?issues[issues.length-1]!:null};
 }

@@ -95,6 +95,16 @@ export async function recomputeAll(db: D1Database): Promise<void> {
  * فلتر الفترة الواحد: العدّاد والقايمة والحارس بيستخدموه بالحرف — «العدّاد والقايمة من مصدر واحد بفلتر واحد».
  * البند اللي تاريخه مش معروف (period_key فاضي) بيفضل يمنع — fail-closed زي الـviews.
  */
+/** مرجع المستند المقروء لصف البند (INV/… أو PAY/… أو RINV/…) — نفس التعبير لقايمة الفروق وللبنود المقبولة. */
+export const DOCUMENT_REF_SQL = `CASE source_type
+  WHEN 'invoice' THEN (SELECT reference FROM invoices WHERE id=source_id)
+  WHEN 'payment' THEN (SELECT reference FROM payments WHERE id=source_id)
+  WHEN 'credit_note' THEN (SELECT reference FROM credit_notes WHERE id=source_id)
+  WHEN 'allocation' THEN (SELECT p.reference FROM payment_allocations a JOIN payments p ON p.id=a.payment_id WHERE a.id=source_id)
+  WHEN 'refund' THEN (SELECT p.reference FROM refunds r JOIN payments p ON p.id=r.payment_id WHERE r.id=source_id)
+  WHEN 'payment_reversal' THEN (SELECT p.reference FROM payment_reversals v JOIN payments p ON p.id=v.payment_id WHERE v.id=source_id)
+  WHEN 'refund_cancellation' THEN (SELECT p.reference FROM refund_cancellation_receipts x JOIN refunds r ON r.id=x.refund_id JOIN payments p ON p.id=r.payment_id WHERE x.refund_id=source_id)
+  ELSE NULL END`;
 export const periodScopeSql = (param: string) => `(period_key=${param} OR posting_period_key=${param} OR period_key IS NULL)`;
 export const PERIOD_SCOPE_SQL = periodScopeSql('?1');
 export const PERIOD_FILTER_SQL = 'accepted=0 AND '+PERIOD_SCOPE_SQL;

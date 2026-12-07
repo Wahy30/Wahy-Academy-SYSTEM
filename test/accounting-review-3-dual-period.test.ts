@@ -54,6 +54,10 @@ it('R3-06 البند المزدوج: الحارس القديم بيقفل سبت
   const dec=await readPeriodCloseChecklist(ctx(owner),{period:'2026-12',limit:100,after:null});
   expect(dec.period_issue_count).toBe(1);
   expect(dec.issues.map(x=>x.source_id)).toEqual([p.payment_id]);
+  // قرار ٧ ديسمبر ٢٠٢٦: الشاشة بتعرض مرجع المستند المقروء (PAY/YYYY/NNNNN) مش المعرّف الداخلي الخام.
+  const payRef=(await stmt('SELECT reference FROM payments WHERE id=?1',p.payment_id).first<{reference:string|null}>())?.reference??null;
+  expect(payRef).toMatch(/^PAY\//);
+  expect(dec.issues.map(x=>x.document_ref)).toEqual([payRef]);
   // الشرط العام: عدّاد الشهر = طول قايمة الشهر، في كل شهر.
   for(const c of [sep,dec,aug]) expect(c.period_issue_count).toBe(c.issues.length);
   await expect(changePeriodLock(ctx(owner),{period:'2026-09',action:'close',expected_version:0,expected_locked:false}))

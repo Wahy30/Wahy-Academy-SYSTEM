@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { api } from '../../../web/api';
 import { completedReportMonth } from './periods';
-import { PageHeader, LoadingState, EmptyState, ErrorState, StatusBadge } from '../../../web/components';
+import { PageHeader, LoadingState, EmptyState, ErrorState, MonthField, StatusBadge } from '../../../web/components';
 import { formatDate, formatInstant } from '../../../web/format';
 import { useResource } from '../../../web/useResource';
 import { METRICS, basisLabel, formatMetric, reasonLabel, smallSample, suppressSample, validValue, type DecisionCurrency, type DecisionMetric, type DecisionMetricKey, type DecisionMetricsDto } from './decision-metrics-model';
@@ -78,7 +78,7 @@ export function DecisionMetrics() {
   const hasTrials = trials !== undefined && validValue(trials) && trials.value! >= 0;
   return <section className="decision-screen" dir="rtl" aria-label="لوحة القرارات">
     <PageHeader title="لوحة القرارات" action={<button type="button" className="link" onClick={reload}>تحديث المؤشرات</button>}><p className="hint">اقتصاد اكتساب الأسر وقيمتها المحققة</p></PageHeader>
-    <label>الشهر (بتوقيت القاهرة) <input type="month" value={month} onChange={e=>setMonth(e.target.value)} /></label>
+    <MonthField label="الشهر (بتوقيت القاهرة)" value={month} onChange={setMonth} />
     {(resource.status === 'idle' || resource.status === 'loading') && <div className="card"><LoadingState /></div>}
     {resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {data && <>

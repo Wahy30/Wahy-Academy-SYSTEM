@@ -6,6 +6,8 @@ import type { Me,Role } from '../api';
 import { Reports } from '../../modules/reports/ui/Reports';
 import { SystemHealth } from '../../modules/reports/ui/SystemHealth';
 import { loadFunnel,loadMonthly,loadSystemHealth,loadWeekly } from '../../modules/reports/ui/client';
+import { completedReportMonth } from '../../modules/reports/ui/periods';
+import { arabicMonthText } from '../../shared/arabic';
 const me=(role:Role,permissions=['reports.read','account.self','system.health']):Me=>({user:{id:'fictional-'+role,name:'تجريبي',username:'fake',role,totp_enabled:true,mfa_required:true},permissions});
 const meta={source:'system',timezone:'Africa/Cairo'};
 const s=(n:number)=>({count:n,small_sample:n<20});
@@ -37,6 +39,15 @@ describe('weekly, monthly and system health screens',()=>{
     const u=await loadFunnel(me('owner'),'2026-01-01','2026-01-31',signal(),'first_conversation');
     expect(u.available).toBe(false);expect(u.converted).toBeNull();expect(u.entered.trial_booked).toBeNull();expect(u.cohortSize).toBeNull();
     const e=await loadFunnel(me('owner'),'2026-11-01','2026-11-29',signal());expect(String(fetch.mock.calls[2]![0])).not.toContain('basis');expect(e.cohortSize).toBeNull();
+  });
+  it('شهر التقرير بيتعرض بالعربي (نوفمبر 2026) ومفيش منتقي شهر بلغة المتصفح',async()=>{
+    vi.stubGlobal('fetch',vi.fn(async(url:string)=>backend(url)));
+    await act(async()=>root.render(<Reports me={me('owner')}/>));
+    const tab=Array.from(host.querySelectorAll<HTMLButtonElement>('.reports-tabs button')).find(b=>b.textContent==='تقرير المالك الشهري');
+    await act(async()=>tab!.click());
+    expect(host.textContent).toContain(arabicMonthText(completedReportMonth()));
+    expect(host.querySelector('input[type="month"]')).toBeNull();
+    expect(host.querySelectorAll('.month-field select')).toHaveLength(2);
   });
   it.each(['owner','admin','marketing'] as const)('%s sees weekly and monthly tabs and both load',async role=>{
     vi.stubGlobal('fetch',vi.fn(async(url:string)=>backend(url)));

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { HttpError, api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { DateField, Field, Result, Table } from './parts';
+import { MonthField } from '../../../web/components';
 import { ListView } from '../../../web/list/ListView';
 import { canChangePeriodLock, canReadLedgerScreen } from './ledger-reports-client';
 import { moneyText, parseMinor } from './money';
@@ -146,7 +147,7 @@ export function LedgerTreasury({ me }: { me: Me }) {
       </section>
       <section className="billing-panel" aria-label="المطابقة الشهرية">
         <h3>تسوية لكل حساب</h3>
-        <div className="billing-fields"><label>الشهر<input dir="ltr" type="month" value={period} onChange={(e) => setPeriod(e.target.value)} /></label></div>
+        <div className="billing-fields"><MonthField label="الشهر" value={period} onChange={setPeriod} /></div>
         {validPeriod && <Result resource={recon.resource} reload={recon.reload}>{(d) => d.accounts.length === 0 ? <p className="hint">مفيش حركة على حسابات نقدية لحد الشهر ده.</p> : <ListView label="المطابقة الشهرية" rows={d.accounts} rowKey={x=>x.account_id + x.currency} tableLayout="plain" tableAdapter={Table} columns={[
           {key:'account',label:'الحساب',headerScope:'col',render:x=><>{x.number ? x.number + ' ' + x.label : x.label}{' (' + x.currency + ')'}</>},
           {key:'ledger',label:'رصيد الدفاتر',headerScope:'col',dir:'ltr',render:x=><>{moneyText(x.ledger_balance, x.currency)}</>},

@@ -3,6 +3,7 @@ import type { Permission } from '../contracts/permissions';
 import type { Me } from './api';
 import { can } from './access';
 import { WEEKDAYS, type Label } from './labels';
+import { ARABIC_MONTHS } from '../shared/arabic';
 import type { Resource } from './useResource';
 import { SkeletonRows } from './pending';
 import { TableScroll } from './list/TableScroll';
@@ -112,6 +113,20 @@ export function DateField({ label, value, onChange }: { label: string; value: st
     {/* QA 5 ديسمبر: الصيغة مش مفهومة أو اليوم مش موجود — الرسالة مقروءة لقارئ الشاشة كمان */}
     <span className="hint" role={bad ? 'alert' : undefined} aria-live="polite">{bad ? 'التاريخ ده مش موجود في التقويم. اكتب تاريخ حقيقي يوم/شهر/سنة زي 05/12/2026.' : 'يوم/شهر/سنة — مثال 05/12/2026'}</span>
   </label>;
+}
+
+/** اختيار الشهر بالعربي: «نوفمبر 2026» — القيمة `YYYY-MM`. بيحل إن المتصفح كان بيعرض الشهر بلغة الجهاز («November 2026») أو «2026-11». */
+export function MonthField({ label, value, onChange, from, to }: { label: string; value: string; onChange: (month: string) => void; from?: number; to?: number }) {
+  const m = /^(\d{4})-(\d{2})$/.exec(value);
+  const now = new Date(), year = m ? Number(m[1]) : now.getUTCFullYear();
+  const month = m ? Math.min(Math.max(Number(m[2]), 1), 12) : now.getUTCMonth() + 1;
+  const first = Math.min(from ?? now.getUTCFullYear() - 3, year), last = Math.max(to ?? now.getUTCFullYear() + 1, year);
+  const years: number[] = []; for (let y = first; y <= last; y++) years.push(y);
+  const set = (y: number, mo: number) => onChange(`${y}-${String(mo).padStart(2, '0')}`);
+  return <label>{label}<span className="month-field">
+    <select aria-label={label + ' — الشهر'} value={month} onChange={(e) => set(year, Number(e.target.value))}>{ARABIC_MONTHS.map((name, i) => <option key={name} value={i + 1}>{name}</option>)}</select>
+    <select aria-label={label + ' — السنة'} value={year} onChange={(e) => set(Number(e.target.value), month)}>{years.map((y) => <option key={y} value={y}>{y}</option>)}</select>
+  </span></label>;
 }
 
 /** Shared resource presentation; does not change fetch, retry or domain visibility policies. */

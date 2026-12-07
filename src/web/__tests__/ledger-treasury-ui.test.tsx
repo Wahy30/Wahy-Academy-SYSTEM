@@ -80,7 +80,9 @@ describe('ledger treasury screen', () => {
     const fetch = vi.fn(async (u: string, init?: RequestInit) => init?.method === 'POST' ? json({ reconciled: true }) : json(String(u).includes('reconciliations') ? { period: '2026-12', accounts: [] } : String(u).includes('opening') ? { opening_date: '2026-12-01', balances: [] } : accts)); vi.stubGlobal('fetch', fetch);
     await act(async () => root.render(<LedgerTreasury me={me('owner')} />));
     const sec = host.querySelector('section[aria-label="المطابقة الشهرية"]')!;
-    await act(async () => { set(sec.querySelector('select')!, 'la_bank'); set(sec.querySelectorAll('input')[1]!, '0'); });
+    // منتقي الشهر بقى MonthField (سيلكتات) بدل input type=month، فبنختار الحقول بأسمائها مش بترتيبها.
+    const byLabel = (start: string) => [...sec.querySelectorAll('label')].find((l) => l.textContent?.startsWith(start))!;
+    await act(async () => { set(byLabel('الحساب').querySelector('select')!, 'la_bank'); set(byLabel('رصيد الكشف').querySelector('input')!, '0'); });
     await act(async () => ([...sec.querySelectorAll('button')].find((b) => b.textContent === 'سجّل المطابقة') as HTMLButtonElement).click());
     const post = fetch.mock.calls.find((c) => c[1]?.method === 'POST')!;
     expect(post[0]).toBe('/api/billing/ledger/reconciliations');

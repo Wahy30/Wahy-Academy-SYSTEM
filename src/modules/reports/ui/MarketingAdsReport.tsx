@@ -1,7 +1,7 @@
 // شاشة التسويق للإعلانات: أرقام إعلانية فقط، شهر ثابت بتوقيت القاهرة (مصدرها /reports/marketing-ads). التقرير الكامل بـ CAC للمالك والإدارة بس.
 import { useState, type FormEvent } from 'react';
 import { api } from '../../../web/api';
-import { ErrorState, LoadingState, StatusBadge } from '../../../web/components';
+import { ErrorState, LoadingState, MonthField, StatusBadge } from '../../../web/components';
 import { currentReportMonth } from './periods';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { useResource } from '../../../web/useResource';
@@ -49,7 +49,7 @@ export function MarketingAdsReport() {
   return <>
     <header className="reports-panel-heading"><h3>الإعلانات (أرقام إعلانية فقط)</h3><p>شهر ثابت بتوقيت القاهرة. الأسر محسوبة بتاريخ <strong>أول محادثة من الإعلان</strong>. «تكلفة الأسرة الدافعة» هنا صرف إعلاني ÷ أسر دافعة، مش تكلفة الاكتساب الكاملة.</p></header>
     <form noValidate className="reports-filter" onSubmit={apply}>
-      <label>الشهر<input type="month" value={draft} onChange={e => setDraft(e.target.value)} /></label>
+      <MonthField label="الشهر" value={draft} onChange={setDraft} />
       <button type="submit">عرض</button><button type="button" className="link" onClick={reload}>تحديث</button>
     </form>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}

@@ -707,9 +707,10 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .notif-category select { min-height: 28px; padding: .1rem .4rem; font-size: 12px; }
 .notif-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
 .notif-day { padding: .45rem .8rem .2rem; font-size: 11px; font-weight: 700; color: #6b7a75; }
-.notif-list li > button { width: 100%; display: flex; align-items: flex-start; gap: .55rem; background: none; border: 0; border-radius: 0; padding: .55rem .8rem; min-height: 0; color: inherit; text-align: start; }
-.notif-list li > button:hover { background: #f4f8f6; }
-.notif-list li.unread > button { background: #f2f7ff; }
+.notif-list li > a { width: 100%; display: flex; align-items: flex-start; gap: .55rem; background: none; border: 0; border-radius: 0; padding: .55rem .8rem; min-height: 0; color: inherit; text-align: start; text-decoration: none; cursor: pointer; }
+.notif-list li > a:hover { background: #f4f8f6; }
+.notif-list li.unread > a { background: #f2f7ff; }
+.notif-list li > a[aria-disabled='true'] { cursor: default; }
 .notif-body { display: flex; flex-direction: column; gap: .15rem; min-width: 0; flex: 1; }
 .notif-title { font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere; }
 .notif-list li.unread .notif-title { font-weight: 700; }

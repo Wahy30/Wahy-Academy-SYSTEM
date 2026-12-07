@@ -6,8 +6,10 @@ export type NotificationSeverity = 'critical' | 'warning' | 'info';
 export type NotificationCategory = 'events' | 'cron' | 'jobs' | 'integrations' | 'privacy' | 'payments' | 'ledger' | 'business' | 'security' | 'system';
 /** صفحة الواجهة اللي التنبيه بيفتحها (مفاتيح `Page` في src/web/access.ts). الواجهة بتعرض اللينك لو الدور يقدر يفتحها بس. */
 export type NotificationLink = 'systemHealth' | 'settings' | 'billing' | 'ledgerReports' | 'fxSettings' | 'tasks';
+/** نوع المستند اللي الإشعار بيتكلم عنه — الـ id بتاعه هو اللي بعد البادئة في مفتاح التكرار. */
+export type NotificationDocumentKind = 'invoice' | 'payment';
 
-export interface NotificationRule { prefix: string; category: NotificationCategory; severity: NotificationSeverity; link: NotificationLink }
+export interface NotificationRule { prefix: string; category: NotificationCategory; severity: NotificationSeverity; link: NotificationLink; document?: NotificationDocumentKind }
 
 /** الترتيب مهم: أول prefix بيطابق هو اللي بيكسب. */
 export const NOTIFICATION_RULES: readonly NotificationRule[] = [
@@ -30,16 +32,16 @@ export const NOTIFICATION_RULES: readonly NotificationRule[] = [
   { prefix: 'payment_without_journal:', category: 'ledger', severity: 'warning', link: 'ledgerReports' },
   { prefix: 'fx_rate:', category: 'ledger', severity: 'warning', link: 'fxSettings' },
   { prefix: 'approval_requested:', category: 'business', severity: 'warning', link: 'tasks' },
-  { prefix: 'payment_reversed:', category: 'business', severity: 'warning', link: 'billing' },
-  { prefix: 'payment_refunded:', category: 'business', severity: 'warning', link: 'billing' },
+  { prefix: 'payment_reversed:', category: 'business', severity: 'warning', link: 'billing', document: 'payment' },
+  { prefix: 'payment_refunded:', category: 'business', severity: 'warning', link: 'billing', document: 'payment' },
   { prefix: 'reconciliation_diff:', category: 'business', severity: 'warning', link: 'ledgerReports' },
   { prefix: 'treasury_issue:', category: 'business', severity: 'critical', link: 'ledgerReports' },
   { prefix: 'permission_changed:', category: 'business', severity: 'warning', link: 'settings' },
   { prefix: 'period_reopened:', category: 'business', severity: 'critical', link: 'ledgerReports' },
   { prefix: 'ledger_unposted:', category: 'business', severity: 'warning', link: 'ledgerReports' },
   { prefix: 'posting_failed:', category: 'business', severity: 'critical', link: 'ledgerReports' },
-  { prefix: 'invoice_cancelled:', category: 'business', severity: 'warning', link: 'billing' },
-  { prefix: 'invoice_amount_changed:', category: 'business', severity: 'warning', link: 'billing' },
+  { prefix: 'invoice_cancelled:', category: 'business', severity: 'warning', link: 'billing', document: 'invoice' },
+  { prefix: 'invoice_amount_changed:', category: 'business', severity: 'warning', link: 'billing', document: 'invoice' },
   { prefix: 'family_stopped:', category: 'business', severity: 'warning', link: 'billing' },
   { prefix: 'attendance_expired_subscription:', category: 'business', severity: 'warning', link: 'billing' },
   { prefix: 'invoice_issue_failed:', category: 'business', severity: 'critical', link: 'billing' },
@@ -63,6 +65,18 @@ const FALLBACK: Omit<NotificationRule, 'prefix'> = { category: 'system', severit
 export function classifyNotification(dedupeKey: string): Omit<NotificationRule, 'prefix'> {
   const r = NOTIFICATION_RULES.find(rule => dedupeKey.startsWith(rule.prefix));
   return r ? { category: r.category, severity: r.severity, link: r.link } : FALLBACK;
+}
+
+/**
+ * المستند اللي الإشعار بيتكلم عنه: القاعدة بتقول نوعه، والـ id هو اللي بعد البادئة في مفتاح التكرار.
+ * الجرس بيستخدمه يفتح المستند نفسه (كشف حساب الأسرة) بدل ما يرمي المستخدم على أول الشاشة.
+ * مفتاح من غير id = مفيش مستند (بيفتح الصفحة بس)، عشان ميبقاش فيه لينك ميت.
+ */
+export function notificationDocument(dedupeKey: string): { kind: NotificationDocumentKind; id: string } | null {
+  const rule = NOTIFICATION_RULES.find(r => r.document !== undefined && dedupeKey.startsWith(r.prefix));
+  if (!rule?.document) return null;
+  const id = dedupeKey.slice(rule.prefix.length).trim();
+  return id ? { kind: rule.document, id } : null;
 }
 
 export const NOTIFICATION_CATEGORY_LABELS: Record<NotificationCategory, string> = {
@@ -114,6 +128,8 @@ export interface SystemNotification {
   state: NotificationState;
   unread: boolean;
   task_id: string | null;
+  /** المستند اللي الإشعار عنه، بعد ما الـ API يتأكد إنه لسه موجود. null = مفيش مستند أو اتمسح. */
+  document: { kind: NotificationDocumentKind; id: string; family_id: string | null } | null;
 }
 /** إشارة حية من صحة السيستم (مش متخزنة): بتختفي لوحدها لما المشكلة تتحل. */
 export interface LiveSignal { key: 'cron_every5m' | 'cron_daily' | 'dead_events' | 'retrying_events' | 'failed_jobs'; title: string; severity: NotificationSeverity; count: number; link: NotificationLink }

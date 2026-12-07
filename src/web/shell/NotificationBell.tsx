@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, readErrorText, type Me } from '../api';
 import { canOpenPage, type Page } from '../access';
+import { toHash } from '../hash-route';
 import { cairoDay, formatInstantShort } from '../format';
 import { Icon } from '../icons';
 import {
@@ -113,7 +114,19 @@ export function NotificationBell({ me, onNavigate }: { me: Me; onNavigate: (p: P
   if (!enabled) return null;
 
   const go = (link: NotificationLink) => { if (canOpenPage(me, link as Page)) { setOpen(false); onNavigate(link as Page); } };
-  const openItem = (item: SystemNotification) => { if (item.unread) void n.markRead({ ids: [item.id] }); go(item.link); };
+  /**
+   * لينك الإشعار: **مستنده** لو الـ API عرفه، وإلا صفحته. اللينك `href` حقيقي (مش زرار) عشان يفتح في تاب جديد،
+   * يتعمله مشاركة، ويعمل Back صح — والتطبيق بيتبعه من `hashchange`. فاتورة ← صفحة الفاتورة نفسها،
+   * دفعة/مرتجع ← كشف حساب الأسرة اللي الدفعة عليه.
+   */
+  const hrefFor = (item: SystemNotification): string | null => {
+    const doc = item.document;
+    if (doc?.kind === 'invoice' && canOpenPage(me, 'billing')) return toHash({ page: 'billing', familyId: doc.id, args: {} });
+    if (doc?.family_id && canOpenPage(me, 'billingStatement')) return toHash({ page: 'billingStatement', familyId: doc.family_id, args: {} });
+    return canOpenPage(me, item.link as Page) ? toHash({ page: item.link as Page, args: {} }) : null;
+  };
+  // تعليم المقروء بيحصل في الحالتين: ضغطة عادية (التطبيق بيتنقل من الهاش) وفتح في تاب جديد (اللينك بيتفتح هناك).
+  const openItem = (item: SystemNotification) => { if (item.unread) void n.markRead({ ids: [item.id] }); setOpen(false); };
   const live = [...(n.summary?.live ?? [])].sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]);
   const label = ['الإشعارات', n.badge > 0 ? `${n.badge} جديد` : '', n.liveCount > 0 ? `${n.liveCount} حالة دلوقتي` : ''].filter(Boolean).join(' · ');
   let lastDay = '';
@@ -149,9 +162,11 @@ export function NotificationBell({ me, onNavigate }: { me: Me; onNavigate: (p: P
       <ul className="notif-list" aria-busy={n.state === 'loading'}>
         {n.items.map(item => {
           const day = dayLabel(item.last_at), header = day !== lastDay ? day : null; lastDay = day;
+          const href = hrefFor(item);
           return <li key={item.id} className={item.unread ? 'unread' : ''}>
             {header && <div className="notif-day">{header}</div>}
-            <button type="button" onClick={() => openItem(item)} title={formatInstantShort(item.last_at)}>
+            <a className="notif-link" href={href ?? undefined} aria-disabled={href ? undefined : true}
+              onClick={e => { if (!href) e.preventDefault(); openItem(item); }} title={formatInstantShort(item.last_at)}>
               <SeverityDot severity={item.severity} />
               <span className="notif-body">
                 <span className="notif-title" dir="auto">{item.title}</span>
@@ -163,7 +178,7 @@ export function NotificationBell({ me, onNavigate }: { me: Me; onNavigate: (p: P
                 </small>
               </span>
               {item.unread && <span className="notif-unread" aria-label="غير مقروء" />}
-            </button>
+            </a>
           </li>;
         })}
         {n.state === 'ready' && n.items.length === 0 && <li className="notif-empty">{['مفيش إشعارات', n.filter === 'all' ? '' : FILTER_LABELS[n.filter], n.category === 'all' ? '' : 'في ' + NOTIFICATION_CATEGORY_LABELS[n.category]].filter(Boolean).join(' ')}</li>}

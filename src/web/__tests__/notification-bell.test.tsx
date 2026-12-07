@@ -11,8 +11,11 @@ const me = (role: Role): Me => ({ user: { id: 'fictional-' + role, name: 'اسم
 const now = new Date().toISOString();
 const summary: NotificationSummary = { unread: 2, unread_critical: 1, live: [{ key: 'dead_events', title: '3 حدث فشل نهائيًا ومستني إعادة تشغيل', severity: 'critical', count: 3, link: 'systemHealth' }] };
 const page: NotificationPage = { next_cursor: null, items: [
-  { id: 'n1', title: 'Job فشل نهائي: demo', category: 'jobs', severity: 'critical', link: 'systemHealth', occurrences: 1, first_at: now, last_at: now, state: 'open', unread: true, task_id: 't1' },
-  { id: 'n2', title: 'سعر صرف الشهر ناقص', category: 'ledger', severity: 'warning', link: 'fxSettings', occurrences: 4, first_at: now, last_at: now, state: 'recurred', unread: true, task_id: 't2' },
+  { id: 'n1', title: 'Job فشل نهائي: demo', category: 'jobs', severity: 'critical', link: 'systemHealth', occurrences: 1, first_at: now, last_at: now, state: 'open', unread: true, task_id: 't1', document: null },
+  { id: 'n2', title: 'سعر صرف الشهر ناقص', category: 'ledger', severity: 'warning', link: 'fxSettings', occurrences: 4, first_at: now, last_at: now, state: 'recurred', unread: true, task_id: 't2', document: null },
+  // إشعار على مستند: الفاتورة نفسها، والدفعة على كشف حساب الأسرة (قرار 7 ديسمبر: الإشعار بيفتح مستنده).
+  { id: 'n3', title: 'فاتورة اتلغت', category: 'business', severity: 'warning', link: 'billing', occurrences: 1, first_at: now, last_at: now, state: 'open', unread: true, task_id: null, document: { kind: 'invoice', id: 'inv-1', family_id: 'fam-1' } },
+  { id: 'n4', title: 'دفعة اترجعت', category: 'business', severity: 'warning', link: 'billing', occurrences: 1, first_at: now, last_at: now, state: 'open', unread: false, task_id: null, document: { kind: 'payment', id: 'pay-1', family_id: 'fam-1' } },
 ] };
 let host: HTMLDivElement, root: Root, calls: { url: string; method: string; body?: string }[];
 beforeEach(() => {
@@ -40,10 +43,17 @@ it('owner sees the bell with the unread count, a separate live indicator, critic
   await act(async () => btn.click()); await flush();
   const text = host.querySelector('.shell-notif-panel')!.textContent!;
   expect(text).toContain('3 حدث فشل نهائيًا'); expect(text).toContain('اتكرر 4 مرة'); expect(text).toContain('رجع تاني بعد الإغلاق'); expect(text).toContain('النهارده');
-  const item = [...host.querySelectorAll<HTMLButtonElement>('.notif-list li > button')].find(b => b.textContent!.includes('سعر صرف'))!;
+  // القايمة بقت لينكات حقيقية (كانت أزرار من غير href): الضغط بيفتح المستند نفسه والتطبيق بيتبعه من الهاش.
+  const links = [...host.querySelectorAll<HTMLAnchorElement>('.notif-list li > a')];
+  const hrefOf = (needle: string) => links.find(a => a.textContent!.includes(needle))!.getAttribute('href');
+  expect(hrefOf('فاتورة اتلغت')).toBe('#/billing/inv-1');
+  expect(hrefOf('دفعة اترجعت')).toBe('#/billing/families/fam-1/statement');
+  expect(hrefOf('سعر صرف')).toBe('#/fxSettings');
+  expect(hrefOf('Job فشل نهائي')).toBe('#/systemHealth');
+  const item = links.find(a => a.textContent!.includes('سعر صرف'))!;
   await act(async () => item.click()); await flush();
   expect(calls.some(c => c.url === '/api/system/notifications/read' && c.method === 'POST' && c.body === JSON.stringify({ ids: ['n2'] }))).toBe(true);
-  expect(nav).toHaveBeenCalledWith('fxSettings');
+  expect(window.location.hash).toBe('#/fxSettings');
 });
 
 it('mark all read posts {all:true}; Escape closes the panel', async () => {

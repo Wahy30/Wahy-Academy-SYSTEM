@@ -7,8 +7,8 @@ import { effectiveScope } from '../../contracts/effective-grants';
 import { readJsonObject } from '../../shared/body';
 import { ulid } from '../../shared/ulid';
 import {
-  categorySql, classifyNotification, notificationState, notificationTitle, NOTIFICATION_CATEGORY_FILTERS, NOTIFICATION_FILTERS, NOTIFICATION_PAGE_SIZE, notificationScopeSql, SYSTEM_NOTIFICATION_UPSERT,
-  type LiveSignal, type NotificationCategoryFilter, type NotificationFilter, type NotificationPage, type NotificationSummary, type SystemNotification,
+  categorySql, classifyNotification, notificationDocument, notificationState, notificationTitle, NOTIFICATION_CATEGORY_FILTERS, NOTIFICATION_FILTERS, NOTIFICATION_PAGE_SIZE, notificationScopeSql, SYSTEM_NOTIFICATION_UPSERT,
+  type LiveSignal, type NotificationCategoryFilter, type NotificationDocumentKind, type NotificationFilter, type NotificationPage, type NotificationSummary, type SystemNotification,
 } from '../../shared/system-notifications';
 import { CRON_STALE_AFTER_MS } from '../../worker/cron-health-policy';
 import { getUserRef } from './queries';
@@ -30,11 +30,35 @@ async function viewer(c: Ctx): Promise<string> {
 }
 
 interface Row { id: string; dedupe_key: string; title: string; occurrences: number; first_at: string; last_at: string; unread: number; task_id: string | null; task_status: string | null; task_deleted: string | null; task_updated_at: string | null }
-function toNotification(r: Row): SystemNotification {
+type Document = { kind: NotificationDocumentKind; id: string; family_id: string | null };
+const docKey = (kind: NotificationDocumentKind, id: string) => kind + ':' + id;
+
+/**
+ * مستندات الإشعارات في الصفحة الحالية: استعلام واحد لكل نوع على اللي في الصفحة بس (٣٠ صف كتير قليل).
+ * المستند اللي اتمسح مبيطلعش، فالإشعار بيفتح صفحته بدل لينك ميت.
+ */
+async function resolveDocuments(db: D1Database, rows: Row[]): Promise<Map<string, Document>> {
+  const ids: Record<NotificationDocumentKind, Set<string>> = { invoice: new Set(), payment: new Set() };
+  for (const r of rows) { const d = notificationDocument(r.dedupe_key); if (d) ids[d.kind].add(d.id); }
+  const out = new Map<string, Document>();
+  for (const kind of ['invoice', 'payment'] as const) {
+    const list = [...ids[kind]];
+    if (!list.length) continue;
+    const marks = list.map((_, i) => '?' + (i + 1)).join(',');
+    const table = kind === 'invoice' ? 'invoices' : 'payments';
+    const found = await db.prepare(`SELECT id, family_id FROM ${table} WHERE id IN (${marks})`).bind(...list).all<{ id: string; family_id: string | null }>();
+    for (const row of found.results) out.set(docKey(kind, row.id), { kind, id: row.id, family_id: row.family_id ?? null });
+  }
+  return out;
+}
+
+function toNotification(r: Row, documents: Map<string, Document>): SystemNotification {
+  const ref = notificationDocument(r.dedupe_key);
   return {
     id: r.id, title: notificationTitle(r.title), ...classifyNotification(r.dedupe_key), occurrences: r.occurrences,
     first_at: r.first_at, last_at: r.last_at, state: notificationState(r.task_status, r.task_deleted !== null, r.task_updated_at, r.last_at),
     unread: r.unread === 1, task_id: r.task_id,
+    document: ref ? documents.get(docKey(ref.kind, ref.id)) ?? null : null,
   };
 }
 
@@ -58,7 +82,8 @@ export async function listNotifications(db: D1Database, userId: string, filter: 
      WHERE ${where.join(' AND ')}
      ORDER BY n.last_at DESC, n.id DESC LIMIT ${NOTIFICATION_PAGE_SIZE + 1}`,
   ).bind(...(m ? [userId, m[1], m[2]] : [userId])).all<Row>()).results;
-  const items = rows.slice(0, NOTIFICATION_PAGE_SIZE).map(toNotification);
+  const page = rows.slice(0, NOTIFICATION_PAGE_SIZE), documents = await resolveDocuments(db, page);
+  const items = page.map(r => toNotification(r, documents));
   const last = items[items.length - 1];
   return { items, next_cursor: rows.length > NOTIFICATION_PAGE_SIZE && last ? last.last_at + '|' + last.id : null };
 }

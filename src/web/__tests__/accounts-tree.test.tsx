@@ -18,7 +18,8 @@ describe('شجرة شريط الحسابات (مطابقة أودو 19)', () => 
       expect(item.children!.length, item.label).toBeGreaterThan(0);
       for (const child of item.children!) expect(child.page, item.label + ':' + child.label).toBeTruthy();
     }
-    expect(accounts.items[2]!.children!.map(c => c.label)).toEqual(['فواتير الأسر', 'إصدار فاتورة', 'إشعارات دائنة', 'المدفوعات', 'الأسر']);
+    // قرار أحمد 7 ديسمبر 2026 (عيب ميوس): اسم البند = عنوان الشاشة «المدينون المتأخرون»، مش «إشعارات دائنة».
+    expect(accounts.items[2]!.children!.map(c => c.label)).toEqual(['فواتير الأسر', 'إصدار فاتورة', 'المدينون المتأخرون', 'المدفوعات', 'الأسر']);
     expect(accounts.items[3]!.children!.map(c => c.label)).toEqual(['العمليات']);
     // قرار المنسق ٧ ديسمبر ٢٠٢٦: بند «طلبات الدفع المعلّقة» (تبويب `billing?tab=requests`) انتقل من «البيانات»
     // لأول «مراجعة» وبقى باسمه الحقيقي — كان اسمه «تذكيرات الفاتورة» تحت «البيانات» فما حد لاقى شاشة الاعتماد.
@@ -35,7 +36,7 @@ describe('شجرة شريط الحسابات (مطابقة أودو 19)', () => 
 
   it('التنقّل فيه الشاشات الشغالة بس: مفيش بند فاضي ولا بند «قريب»', () => {
     const ownerLabels = labels(me('owner'));
-    expect(ownerLabels).toContain('إشعارات دائنة');
+    expect(ownerLabels).toContain('المدينون المتأخرون');
     expect(ownerLabels).toContain('فواتير الأسر');
     expect(ownerLabels).not.toContain('الموردون'); // مجموعة كلها شاشات مش مستخدمة → اتشالت بالكامل
     for (const role of ['owner', 'admin', 'accountant', 'sales', 'coordinator', 'teacher'] as const) {
@@ -43,7 +44,7 @@ describe('شجرة شريط الحسابات (مطابقة أودو 19)', () => 
       expect(reachable.filter(i => !i.page && !(i.children ?? []).length), role).toEqual([]);
     }
     const teacherLabels = labels(me('teacher'));
-    expect(teacherLabels).not.toContain('إشعارات دائنة');
+    expect(teacherLabels).not.toContain('المدينون المتأخرون');
     expect(teacherLabels).toContain('مرتباتي');
   });
 

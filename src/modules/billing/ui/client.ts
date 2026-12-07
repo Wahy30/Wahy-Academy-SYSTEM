@@ -10,7 +10,8 @@ export function draftIssueFailure(e:unknown):unknown{
   return e instanceof HttpError&&e.status===409&&e.code==='conflict'&&!e.safeConflictMessage?new HttpError(409,'conflict',undefined,DRAFT_NOT_ISSUABLE):e;
 }
 export interface Invoice {id:string;family_id:string;period_start:string;period_end:string;due_date:string;invoice_date?:string|null;currency:Currency;total:number;status:InvoiceStatus;family_name?:string|null;family_name_state?:string|null;paid_amount?:number|null;settled?:number|null;allocated?:number|null;remaining?:number|null;reference?:string|null;origin_invoice_id?:string|null;was_returned?:boolean;replacement_reference?:string|null}
-export interface Payment {id:string;family_id:string;reference?:string|null;kind:'payment'|'refund';amount:number;currency:Currency;paid_at:string;created_at?:string;family_name?:string|null;family_name_state?:string|null}
+// السيرفر بيرجّع `reversed` كائن (bool + mode + date + amount) على /billing/payments من 7 ديسمبر 2026.
+export interface Payment {id:string;family_id:string;reference?:string|null;kind:'payment'|'refund';amount:number;currency:Currency;paid_at:string;created_at?:string;family_name?:string|null;family_name_state?:string|null;reversed?:{reversed:boolean;reversal_mode:string|null;reversal_date:string|null;reversal_amount:number|null}|null}
 export interface Allocation {invoice_id:string;amount:number;/** رقم الفاتورة المقروء — المعرّف الداخلي مبيظهرش للموظف. */invoice_reference?:string|null}
 export interface RecordedAllocation extends Allocation {status:'partial'|'paid'}
 export interface Receipt {payment_id:string;reference?:string|null;amount:number;currency:Currency;allocations:RecordedAllocation[]}

@@ -87,7 +87,7 @@ describe('billing screen pilot',()=>{
     expect(host.textContent).not.toContain(id);expect(host.textContent).toContain('فاتورة INV-Q69G5FAV');
     expect(host.querySelectorAll('.lv-table thead th input[type="checkbox"]')).toHaveLength(1);
     expect(host.querySelector('.billing-table-note')?.textContent).toContain('الرصيد مش متاح');
-    await click('المدفوعات');expect(host.querySelector('.billing-desktop-rows table')?.getAttribute('aria-label')).toBe('المدفوعات');expect(labels(cards()[0]!)).toEqual(['رقم الدفعة','الأسرة','النوع','المبلغ']);expect(host.querySelector('.billing-list-heading button')?.textContent).toBe('تحديث');expect(cards()[0]?.querySelector('footer button')?.textContent).toBe('عرض التخصيص');
+    await click('المدفوعات');expect(host.querySelector('.billing-desktop-rows table')?.getAttribute('aria-label')).toBe('المدفوعات');expect(labels(cards()[0]!)).toEqual(['رقم الدفعة','الأسرة','النوع','المبلغ','الحالة']) // قرار أحمد 7 ديسمبر 2026: عمود حالة (معكوسة/مسجلة);expect(host.querySelector('.billing-list-heading button')?.textContent).toBe('تحديث');expect(cards()[0]?.querySelector('footer button')?.textContent).toBe('عرض التخصيص');
     await click('طلبات الدفع');expect(host.querySelector('.billing-desktop-rows table')?.getAttribute('aria-label')).toBe('طلبات الدفع');expect(labels(cards()[0]!)).toEqual(['المبلغ','تاريخ الدفع (القاهرة)','الحالة']);expect(Array.from(cards()[0]!.querySelectorAll('footer button')).map(b=>b.textContent)).toEqual(['التفاصيل','تأكيد','رفض']);
   });
   it('shows open drafts as «مسودة» rows with no number (a draft has no invoice number) and keeps them out of the invoice counts',async()=>{

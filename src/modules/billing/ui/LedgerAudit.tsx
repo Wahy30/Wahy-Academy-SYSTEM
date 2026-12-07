@@ -1,4 +1,5 @@
 // Audit view (master plan M25). Owner only: who switched a ledger source, closed or reopened a month (with the reason), or changed an account, and when.
+import { ISSUE_LABELS } from './LedgerReports';
 import './billing.css';
 import { useState } from 'react';
 import { api, type Me } from '../../../web/api';
@@ -50,6 +51,13 @@ const reasonPart = (e: AuditEvent): string => {
   const label = c ? VOID_REASONS.find((r) => r[0] === c)?.[1] ?? null : null;
   return label ? ` السبب: ${label}.` : '';
 };
+// نص حدث القبول المشترك للفاتورة والدفعة: البند بلابل عربي (مش كود النظام) والشهر والسبب المكتوب.
+const acceptancePart = (e: AuditEvent): string => {
+  const issue = typeof e.after?.issue === 'string' ? ISSUE_LABELS[e.after.issue] ?? null : null;
+  const month = typeof e.after?.month === 'string' && e.after.month ? e.after.month : null;
+  const reason = typeof e.after?.reason === 'string' && e.after.reason ? e.after.reason : null;
+  return ` اتقبل بند مطابقة${issue ? ` (${issue})` : ''}${month ? ` لشهر ${month}` : ''} كتسوية بشرية موثّقة.${reason ? ` السبب: ${reason}.` : ''}`;
+};
 export function describeEvent(e: AuditEvent): string {
   if (e.entity === 'invoices') {
     // الست أنواع الظاهرة في السجل (رِلي المنسق 7:23 م): إصدار، إلغاء، رجوع لمسودة، إعادة إصدار، عكس دفعة، إشعار دائن.
@@ -65,6 +73,8 @@ export function describeEvent(e: AuditEvent): string {
     if (e.action === 'credit_application') return `${head}: اتطبّق عليها رصيد دائن.${statusTransition(e)}`;
     // «تمت المراجعة» (أحمد 5 ديسمبر، المجموعة 2).
     if (e.action === 'review') return `${head}: اتراجعت.`;
+    // قرار أحمد 7 ديسمبر 2026: القبول بيتكتب حدث على المستند نفسه — وصفه هنا عشان مايطلعش «غير موصوف».
+    if (e.action === 'reconciliation_accept') return `${head}:${acceptancePart(e)}`;
     return `${head}: حدث مش موصوف في السجل. التفاصيل مش متاحة.`;
   }
   // P10-تكملة (QA المرحلة 2): الدفعات وتخصيصها وتطبيق الرصيد بقت تظهر في السجل بوصف عربي كامل.
@@ -74,6 +84,7 @@ export function describeEvent(e: AuditEvent): string {
     const amt = typeof e.after?.amount === 'number' ? ` المبلغ: ${moneyText(e.after.amount, e.after.currency)}.` : '';
     if (e.action === 'create') return `${head}: اتسجلت.${amt}`;
     if (e.action === 'reverse') return `${head}: اتعكست.${amt}`;
+    if (e.action === 'reconciliation_accept') return `${head}:${acceptancePart(e)}${amt}`;
     return `${head}: حدث مش موصوف في السجل. التفاصيل مش متاحة.`;
   }
   if (e.entity === 'payment_allocations') {

@@ -14,7 +14,10 @@ const cairoDayOfInstant = (table: string, column: string) => `(SELECT date(x.${c
 
 /** تاريخ المستند المحاسبي نفسه (تاريخ الإصدار/السداد/الاستحقاق…) — الأوقات UTC واليوم هو يوم القاهرة من جدول التعويضات الرسمي. */
 export const DOCUMENT_DAY = `CASE i.source_type
-  WHEN 'invoice' THEN ${cairoDayOfInstant('invoices','created_at')}
+  -- قرار الأب ٧ ديسمبر ٢٠٢٦: تاريخ الفاتورة هو invoice_date — نفس العمود اللي شرط posting_date_mismatch
+  -- في 0192 بيقارن بيه (COALESCE بين invoice_date ويوم created_at). قبل كده كان بياخد created_at،
+  -- فالشاشة كانت تقول «المستند بتاريخ» وهو تاريخ إنشاء الصف، والبند يتنسب لفترة الإنشاء.
+  WHEN 'invoice' THEN COALESCE((SELECT x.invoice_date FROM invoices x WHERE x.id=i.source_id),${cairoDayOfInstant('invoices','created_at')})
   WHEN 'payment' THEN ${cairoDayOfInstant('payments','paid_at')}
   WHEN 'refund' THEN ${cairoDayOfInstant('refunds','created_at')}
   WHEN 'expense' THEN (SELECT x.expense_date FROM expense_history x WHERE x.expense_id=i.source_id ORDER BY x.version DESC LIMIT 1)

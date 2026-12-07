@@ -1,7 +1,9 @@
 import type {Permission,Scope} from './permissions';
 // طلب أحمد ٧ ديسمبر ٢٠٢٦: الساتر لكل النظام مش الفواتير بس. النوع مش موجود هنا = مفيش ساتر خالص (رفض من أول لحظة).
 export const ENTITY_TYPES = ['invoice', 'invoice_draft', 'family', 'child', 'subscription', 'trial', 'teacher', 'payment', 'credit_note',
-  'expense', 'payroll_payment', 'staff_member', 'user', 'settings', 'period_lock', 'reconciliation_item', 'journal_entry', 'lesson', 'old_chat'] as const;
+  'expense', 'payroll_payment', 'staff_member', 'user', 'settings', 'period_lock', 'reconciliation_item', 'journal_entry', 'lesson', 'old_chat',
+  // المجموعة الأولى اللي اتقررت ٨ ديسمبر ٢٠٢٦: أحداث يومية على الفلوس والعلاقة
+  'payment_link', 'family_contact', 'task'] as const;
 export type EntityType = (typeof ENTITY_TYPES)[number];
 export const CHATTER_DOMAIN: Record<EntityType, { read: Permission; post: Permission }> = {
   invoice: { read: 'billing.read', post: 'billing.notes' },
@@ -25,10 +27,13 @@ export const CHATTER_DOMAIN: Record<EntityType, { read: Permission; post: Permis
   settings: { read: 'settings.manage', post: 'settings.manage' },
   lesson: { read: 'subscriptions.read', post: 'subscriptions.write' },
   old_chat: { read: 'imports.oldChats.manage', post: 'imports.oldChats.manage' },
+  payment_link: { read: 'billing.read', post: 'billing.notes' },
+  family_contact: { read: 'families.read', post: 'families.write' },
+  task: { read: 'tasks.read', post: 'tasks.write' },
 };
 /** أنواع مالهاش نطاق «own»: القراءة والكتابة على مستوى الصلاحية كلها، مش صفوف مسندة لصاحبها. */
 export const ALL_ONLY_ENTITIES: readonly EntityType[] = ['invoice', 'invoice_draft', 'payment', 'credit_note',
-  'expense', 'payroll_payment', 'staff_member', 'user', 'settings', 'period_lock', 'reconciliation_item', 'journal_entry', 'old_chat'];
+  'expense', 'payroll_payment', 'staff_member', 'user', 'settings', 'period_lock', 'reconciliation_item', 'journal_entry', 'old_chat', 'payment_link', 'task'];
 export function isChatterEntity(value:unknown):value is EntityType{return typeof value==='string'&&(ENTITY_TYPES as readonly string[]).includes(value);}
 /** UI capability only; the server still checks the record itself. Unsupported scopes never widen the domain. */
 export function chatterCapability(entity:unknown,scope:(permission:Permission)=>Scope|null,write=false):boolean{

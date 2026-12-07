@@ -238,7 +238,7 @@ button.kpi:hover:not(:disabled) { background: var(--surface); border-color: var(
   .coordination-trials .screen-table-scroll td:last-child { position: sticky; inset-inline-end: 0; z-index: 2; background: var(--surface); box-shadow: 6px 0 8px -6px color-mix(in srgb, var(--c-text-strong) 20%, transparent); }
 }
 .cell-main { display: block; font-weight: 700; color: var(--ink); }
-.cell-sub { display: block; font-size: .78rem; color: var(--muted); }
+.cell-sub { display: block; font-size: .78rem; color: var(--c-ghost); }
 .money { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* ---------- الأسعار ---------- */

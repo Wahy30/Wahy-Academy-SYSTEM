@@ -38,7 +38,8 @@ const isEntityType=isChatterEntity;
 const AUDIT_ENTITY: Partial<Record<EntityType,string>>={family:'families',child:'children',subscription:'subscriptions',trial:'trials',teacher:'teachers',invoice:'invoices',invoice_draft:'invoice_drafts',payment:'payments',credit_note:'credit_notes',
   // الأنواع اللي اتضافت ٨ ديسمبر ٢٠٢٦: اسم الجدول اللي سجل المراجعة بيكتب فيه
   expense:'expenses',payroll_payment:'payroll_payments',staff_member:'staff_members',user:'users',settings:'settings',
-  period_lock:'period_lock_actions',reconciliation_item:'reconciliation_issues',journal_entry:'journal_entries',lesson:'lessons',old_chat:'old_chats'};
+  period_lock:'period_lock_actions',reconciliation_item:'reconciliation_issues',journal_entry:'journal_entries',lesson:'lessons',old_chat:'old_chats',
+  payment_link:'payment_links',family_contact:'family_contacts',task:'tasks'};
 /**
  * نطاق سجل المراجعة لكل كيان شاتر: الكيان نفسه **+ أحداث مستنداته المرتبطة** (نمط أودو).
  * العلاقة من الجداول نفسها، مش نسخ ولا جدول جديد — والأسرة بتشوف فواتيرها ودفعاتها وإشعاراتها الدائنة واشتراكاتها وأطفالها.
@@ -136,6 +137,10 @@ function targetAccess(auth:Authorization,entityType:EntityType,entityId:string,w
     case 'journal_entry':from='journal_entries e';live='1 = 1';policy=allOnly;break;
     case 'lesson':from='lessons e';live='e.deleted_at IS NULL';policy=allOnly;break;
     case 'old_chat':from='old_chats e';live='e.deleted_at IS NULL';policy=allOnly;break;
+    case 'payment_link':from='payment_links e';live='1 = 1';policy=allOnly;break;
+    // رقم الأسرة بيتبع الأسرة نفسها في النطاق: اللي مش شايف الأسرة مش شايف أرقامها
+    case 'family_contact':from='family_contacts e JOIN families f ON f.id=e.family_id';live='e.deleted_at IS NULL AND f.deleted_at IS NULL AND f.anonymized_at IS NULL';policy=a=>scopeWhere(a,'f.assignee_id');break;
+    case 'task':from='tasks e';live='1 = 1';policy=a=>scopeWhere(a,'e.assignee_id');break;
   }
   const filters=scopes.map(policy);
   return {sql:`SELECT 1 FROM ${from} WHERE ${idCol}=? AND ${live} AND ${filters.map(p=>'('+p.sql+')').join(' AND ')}`,params:[entityId,...filters.flatMap(p=>p.params)]};

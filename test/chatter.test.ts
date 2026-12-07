@@ -301,3 +301,15 @@ it('صف نظام من غير اسم مايشيلش سطر السجل — الح
   expect(row).toBeDefined();
   expect(row!.author_name).toBe('مالك تجريبي');
 });
+
+it('شاتر رقم الأسرة: صف حقيقي بلافتة عربية واسم الفاعل', async () => {
+  const { contacts } = await createCard('+12025550163');
+  const contactId = String(contacts[0]!.id);
+  const res = await call(rt, 'GET', '/api/chatter/family_contact/' + contactId, { role: 'owner' });
+  expect(res.status).toBe(200);
+  const rows = (await res.json() as { rows: { id: string; kind: string; body: string; author_name: string | null }[] }).rows;
+  const created = rows.find((r) => r.id.startsWith('audit:'));
+  expect(created, 'سطر السجل بتاع إنشاء الرقم').toBeDefined();
+  expect(created!.body).toBe('اتسجل');
+  expect(created!.author_name).toBe('Fake admin');
+});

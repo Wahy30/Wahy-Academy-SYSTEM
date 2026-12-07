@@ -11,8 +11,8 @@ const root = fileURLToPath(new NodeURL('../', import.meta.url));
 /** ملفات مسموح لها تكتب لون صريح — كل واحد بسبب مكتوب. ممنوع الزيادة من غير قرار أحمد. */
 const ALLOWED: { path: string; literals?: string[]; reason: string }[] = [
   { path: 'src/web/tokens.css', reason: 'ده ملف التوكنز نفسه — هو المكان الوحيد اللي بيتكتب فيه اللون' },
-  { path: 'src/modules/billing/ui/invoice/invoice-image.ts', reason: 'بالِت صورة الفاتورة المطبوعة (SVG/HTML للطباعة) — منفصل عن توكنز الواجهة، ومحتاج قرار أحمد' },
-  { path: 'src/modules/billing/ui/invoice/invoice-pdf.ts', reason: 'fillStyle على canvas قبل ترميز JPEG — محتاج لون فعلي، مش var()' },
+  { path: 'src/web/design-tokens.ts', reason: 'مرآة القيم للي بيترسم على canvas — أي فرق بينها وبين tokens.css بيفشّل design-tokens-mirror.test.tsx' },
+  { path: 'src/modules/billing/ui/invoice/invoice-image.ts', literals: ['#1fa855'], reason: 'لون واتساب التجاري — علامة تجارية مش لون واجهة، ومش من بالِت الفاتورة' },
   { path: 'src/modules/billing/ui/billing.css', literals: ['#fff'], reason: 'ورق مطبوع: خلفية html/body جوه @media print لازم تفضل أبيض ثابت مهما تغيّر الثيم' },
 ];
 const allowedByPath = new Map(ALLOWED.map(entry => [entry.path, entry]));

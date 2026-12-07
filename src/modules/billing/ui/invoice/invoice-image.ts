@@ -1,3 +1,4 @@
+import { token } from '../../../../web/design-tokens';
 import { moneyText } from '../money';
 import { INVOICE_IMAGE_WIDTH } from './print-pages';
 import { noInvoiceReference, settlementLabels } from '../parts';
@@ -215,9 +216,9 @@ export function invoiceFileName(reference: string, ext: 'png' | 'pdf' = 'png', l
 /** أيقونات صغيرة inline (SVG paths على شبكة 24x24) بتترسم على الكانفس، فبتظهر في الـ PNG والـ PDF. من غير مكتبة ولا ملف خارجي. */
 const ICONS: Record<FooterIcon, { stroke: string[]; fill: string[]; color: string }> = {
   whatsapp: { stroke: ['M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z'], fill: ['M9 7.8c-.5.5-.7 1.5-.2 2.7 1 2.3 2.9 4 5.1 4.7 1 .3 1.8 0 2.3-.6.3-.4.1-.8-.2-1l-1.5-.8c-.3-.1-.6 0-.8.3l-.4.5c-1.2-.4-2.2-1.4-2.8-2.6l.5-.5c.2-.2.3-.5.1-.8L10.5 7.9c-.2-.3-.9-.4-1.5-.1z'], color: '#1FA855' },
-  email: { stroke: ['M3 5.5h18v13H3z', 'M3.5 6.5 12 13l8.5-6.5'], fill: [], color: '#004335' },
-  web: { stroke: ['M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18z', 'M3 12h18', 'M12 3c3.2 3 3.2 15 0 18', 'M12 3c-3.2 3-3.2 15 0 18'], fill: [], color: '#004335' },
-  pin: { stroke: ['M12 21s-6.5-5.7-6.5-10.5a6.5 6.5 0 0 1 13 0C18.5 15.3 12 21 12 21z', 'M12 8.2a2.3 2.3 0 1 0 0 4.6 2.3 2.3 0 1 0 0-4.6z'], fill: [], color: '#004335' },
+  email: { stroke: ['M3 5.5h18v13H3z', 'M3.5 6.5 12 13l8.5-6.5'], fill: [], color: token('printBrand') },
+  web: { stroke: ['M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18z', 'M3 12h18', 'M12 3c3.2 3 3.2 15 0 18', 'M12 3c-3.2 3-3.2 15 0 18'], fill: [], color: token('printBrand') },
+  pin: { stroke: ['M12 21s-6.5-5.7-6.5-10.5a6.5 6.5 0 0 1 13 0C18.5 15.3 12 21 12 21z', 'M12 8.2a2.3 2.3 0 1 0 0 4.6 2.3 2.3 0 1 0 0-4.6z'], fill: [], color: token('printBrand') },
 };
 const ICON = 34;
 function drawIcon(c: CanvasRenderingContext2D, icon: FooterIcon, x: number, y: number) {
@@ -241,69 +242,69 @@ export async function renderInvoicePng(model: InvoiceImageModel, logo?: HTMLImag
   const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
   const c = canvas.getContext('2d'); if (!c) throw new Error('canvas unavailable');
   c.direction = rtl ? 'rtl' : 'ltr'; c.textBaseline = 'alphabetic';
-  c.fillStyle = '#FFFFFF'; c.fillRect(0, 0, W, H);
-  c.fillStyle = '#004335'; c.fillRect(0, 0, W, 170);
-  c.fillStyle = '#B8892F'; c.fillRect(0, 170, W, 8);
+  c.fillStyle = token('printPaper'); c.fillRect(0, 0, W, H);
+  c.fillStyle = token('printBrand'); c.fillRect(0, 0, W, 170);
+  c.fillStyle = token('printRule'); c.fillRect(0, 170, W, 8);
   // كل الإحداثيات مكتوبة للتخطيط العربي (RTL). الإنجليزي نفس التخطيط متعاكس يمين/شمال.
   const X = (x: number) => rtl ? x : W - x, flip = (a: CanvasTextAlign): CanvasTextAlign => rtl || a === 'center' ? a : a === 'right' ? 'left' : 'right';
   const text = (t: string, x: number, y: number, size: number, color: string, weight = '400', align: CanvasTextAlign = 'right', max = W - 2 * PAD) => { const sp = splitIsolate(t, rtl ? 'rtl' : 'ltr'); t = sp.text; c.direction = sp.dir; let sz = size; c.font = weight + ' ' + sz + 'px ' + FONT; while (sz > 18 && c.measureText(t).width > max) { sz -= 2; c.font = weight + ' ' + sz + 'px ' + FONT; } c.fillStyle = color; c.textAlign = flip(align); c.fillText(t, X(x), y); c.direction = rtl ? 'rtl' : 'ltr'; };
   // اللوجو شفاف (كريمي وذهبي): بيترسم مباشرة على الشريط الأخضر بنسبته الأصلية، من غير مربع أبيض
   const LH = 136, LW = logo ? Math.round(LH * (logo.naturalWidth || 1) / (logo.naturalHeight || 1)) : 0;
   if (logo) c.drawImage(logo, rtl ? W - PAD - LW : PAD, 17, LW, LH);
-  if (model.academy && !(logo && model.logoHasName)) text(model.academy, W - PAD - (logo ? LW + 16 : 0), 100, 50, '#FFFFFF', '700', 'right', W - 2 * PAD - LW - 360);
-  text(model.title, PAD, 100, 40, '#F1D9A0', '700', 'left', 340);
+  if (model.academy && !(logo && model.logoHasName)) text(model.academy, W - PAD - (logo ? LW + 16 : 0), 100, 50, token('printPaper'), '700', 'right', W - 2 * PAD - LW - 360);
+  text(model.title, PAD, 100, 40, token('printGoldInk'), '700', 'left', 340);
   let y = 250;
   if (model.balance) {
     const b = model.balance;
     if (b.voidNotice) {
       // م219: ختم «ملغاة» أحمر في رأس الصورة تحت العنوان، وإشعار الإلغاء بخط أكبر بيلتف على سطرين-تلاتة بدل ما يتصغّر (المعاينة 306px كانت بتنزّله لـ ~7px).
       const chipW = 170, chipX = rtl ? PAD : W - PAD - chipW;
-      c.fillStyle = '#B42318'; c.beginPath(); c.roundRect(chipX, 116, chipW, 44, 22); c.fill();
-      text(b.pill, rtl ? chipX + chipW / 2 : W - (chipX + chipW / 2), 148, 30, '#FFFFFF', '700', 'center', chipW - 24);
+      c.fillStyle = token('printAlert'); c.beginPath(); c.roundRect(chipX, 116, chipW, 44, 22); c.fill();
+      text(b.pill, rtl ? chipX + chipW / 2 : W - (chipX + chipW / 2), 148, 30, token('printPaper'), '700', 'center', chipW - 24);
       const SZ = 38, MAXW = W - 2 * PAD - 48; c.font = '700 ' + SZ + 'px ' + FONT;
       const words = b.voidNotice.replace(/\u2066[^\u2069]*\u2069/g, m => m.replace(/ /g, '\u00a0')).split(' '), lines: string[] = [];
       let cur = ''; for (const w of words) { const nx = cur ? cur + ' ' + w : w; if (cur && c.measureText(nx.replace(/[\u2066-\u2069]/g, '')).width > MAXW) { lines.push(cur); cur = w; } else cur = nx; } if (cur) lines.push(cur);
       const LHT = 50, boxH = Math.min(190, 36 + lines.length * LHT);
-      c.fillStyle = '#F3F4F6'; c.beginPath(); c.roundRect(PAD, 200, W - 2 * PAD, boxH, 16); c.fill();
-      lines.forEach((ln, i) => text(ln, W / 2, 200 + 22 + SZ + i * LHT, SZ, '#374151', '700', 'center', W));
+      c.fillStyle = token('printNoteBg'); c.beginPath(); c.roundRect(PAD, 200, W - 2 * PAD, boxH, 16); c.fill();
+      lines.forEach((ln, i) => text(ln, W / 2, 200 + 22 + SZ + i * LHT, SZ, token('printInk'), '700', 'center', W));
     }
     else {
-      c.fillStyle = '#E6F3EE'; c.beginPath(); c.roundRect(PAD, 200, W - 2 * PAD, 150, 16); c.fill();
-      text(b.amountLabel, W - PAD - 24, 246, 28, '#5A6B66'); text(ltr(b.amount), W - PAD - 24, 312, 56, '#004335', '700', 'right', 520);
-      text(b.dueLabel, PAD + 24, 246, 26, '#5A6B66', '400', 'left', 300); text(b.due, PAD + 24, 290, 30, '#172B26', '700', 'left', 300);
-      text(b.pill + (b.overdue ? ' · ' + b.overdue : ''), PAD + 24, 332, 26, b.overdue ? '#B42318' : '#004335', '700', 'left', 360);
+      c.fillStyle = token('printPaidBg'); c.beginPath(); c.roundRect(PAD, 200, W - 2 * PAD, 150, 16); c.fill();
+      text(b.amountLabel, W - PAD - 24, 246, 28, token('printLabel')); text(ltr(b.amount), W - PAD - 24, 312, 56, token('printBrand'), '700', 'right', 520);
+      text(b.dueLabel, PAD + 24, 246, 26, token('printLabel'), '400', 'left', 300); text(b.due, PAD + 24, 290, 30, token('printInkStrong'), '700', 'left', 300);
+      text(b.pill + (b.overdue ? ' · ' + b.overdue : ''), PAD + 24, 332, 26, b.overdue ? token('printAlert') : token('printBrand'), '700', 'left', 360);
     }
     y = 400;
   }
-  brk(y - 34); text(L.billedTo, W - PAD, y, 28, '#5A6B66'); y += 50;
-  text(iso(model.family), W - PAD, y, 44, '#172B26', '700', 'right', 960); y += 56;
-  text(L.reference, W - PAD, y, 28, '#5A6B66'); text(ltr(model.reference), W - PAD - VO, y, 32, '#172B26', '700', 'right', 600); y += 44;
-  text(L.issued, W - PAD, y, 28, '#5A6B66'); text(model.issued, W - PAD - VO, y, 30, '#172B26', '600', 'right', 600); y += 44;
-  if (!model.balance) { text(L.due, W - PAD, y, 28, '#5A6B66'); text(model.due, W - PAD - VO, y, 30, '#172B26', '600', 'right', 600); y += 44; } // مع بطاقة الرصيد التاريخ فيها
-  text(L.period, W - PAD, y, 28, '#5A6B66'); text(model.period, W - PAD - VO, y, 30, '#172B26', '600', 'right', 640 - VO + 220); y += 30;
-  c.fillStyle = '#E3E8E6'; c.fillRect(PAD, y, W - 2 * PAD, 2); y += 60;
+  brk(y - 34); text(L.billedTo, W - PAD, y, 28, token('printLabel')); y += 50;
+  text(iso(model.family), W - PAD, y, 44, token('printInkStrong'), '700', 'right', 960); y += 56;
+  text(L.reference, W - PAD, y, 28, token('printLabel')); text(ltr(model.reference), W - PAD - VO, y, 32, token('printInkStrong'), '700', 'right', 600); y += 44;
+  text(L.issued, W - PAD, y, 28, token('printLabel')); text(model.issued, W - PAD - VO, y, 30, token('printInkStrong'), '600', 'right', 600); y += 44;
+  if (!model.balance) { text(L.due, W - PAD, y, 28, token('printLabel')); text(model.due, W - PAD - VO, y, 30, token('printInkStrong'), '600', 'right', 600); y += 44; } // مع بطاقة الرصيد التاريخ فيها
+  text(L.period, W - PAD, y, 28, token('printLabel')); text(model.period, W - PAD - VO, y, 30, token('printInkStrong'), '600', 'right', 640 - VO + 220); y += 30;
+  c.fillStyle = token('printHairline'); c.fillRect(PAD, y, W - 2 * PAD, 2); y += 60;
   for (const r of model.lines) {
     brk(y - 46);
-    text(iso(r.label), W - PAD, y, 34, '#172B26', '700', 'right', 640); text(ltr(r.value), PAD, y, 34, '#172B26', '700', 'left', 340);
-    if (r.sub) text(iso(r.sub), W - PAD, y + 40, 28, '#5A6B66', '400', 'right', 700);
-    text(L.price, W - PAD, y + 84, 26, '#5A6B66'); text(ltr(r.price ?? ''), W - PAD - 90, y + 84, 26, '#172B26', '500', 'right', 260);
-    if (r.discount) { text(L.discount, W - PAD - 400, y + 84, 26, '#5A6B66', '400', 'right', DV - 400 - 6); text(ltr(r.discount), W - PAD - DV, y + 84, 26, '#172B26', '500', 'right', 260); }
+    text(iso(r.label), W - PAD, y, 34, token('printInkStrong'), '700', 'right', 640); text(ltr(r.value), PAD, y, 34, token('printInkStrong'), '700', 'left', 340);
+    if (r.sub) text(iso(r.sub), W - PAD, y + 40, 28, token('printLabel'), '400', 'right', 700);
+    text(L.price, W - PAD, y + 84, 26, token('printLabel')); text(ltr(r.price ?? ''), W - PAD - 90, y + 84, 26, token('printInkStrong'), '500', 'right', 260);
+    if (r.discount) { text(L.discount, W - PAD - 400, y + 84, 26, token('printLabel'), '400', 'right', DV - 400 - 6); text(ltr(r.discount), W - PAD - DV, y + 84, 26, token('printInkStrong'), '500', 'right', 260); }
     y += 150;
   }
-  c.fillStyle = '#E3E8E6'; c.fillRect(PAD, y - 60, W - 2 * PAD, 2);
+  c.fillStyle = token('printHairline'); c.fillRect(PAD, y - 60, W - 2 * PAD, 2);
   for (const r of model.totals) {
     brk(y - 44);
     const big = !!r.strong;
-    if (big) { c.fillStyle = '#E6F3EE'; c.beginPath(); c.roundRect(PAD - 16, y - 34, W - 2 * PAD + 32, 84, 14); c.fill(); }
-    text(r.label, W - PAD, y + 20, big ? 40 : 32, big ? '#004335' : '#172B26', big ? '700' : '400', 'right', 600);
-    text(ltr(r.value), PAD, y + 20, big ? 48 : 34, big ? '#004335' : '#172B26', big ? '700' : '500', 'left', 400);
+    if (big) { c.fillStyle = token('printPaidBg'); c.beginPath(); c.roundRect(PAD - 16, y - 34, W - 2 * PAD + 32, 84, 14); c.fill(); }
+    text(r.label, W - PAD, y + 20, big ? 40 : 32, big ? token('printBrand') : token('printInkStrong'), big ? '700' : '400', 'right', 600);
+    text(ltr(r.value), PAD, y + 20, big ? 48 : 34, big ? token('printBrand') : token('printInkStrong'), big ? '700' : '500', 'left', 400);
     y += 80;
   }
   y += 20;
   // بلوك الشروط والأحكام فوق الفوتر: بيطلع في الصورة وفي الطباعة/PDF (الـPDF صورة الفاتورة نفسها).
   if (model.terms.items.length) {
     brk(y - 26);
-    text(model.terms.title, W - PAD, y + 6, 30, '#172B26', '700', 'right');
+    text(model.terms.title, W - PAD, y + 6, 30, token('printInkStrong'), '700', 'right');
     y += 46;
     const maxW = W - 2 * PAD - 30, textW = maxW - 26;
     for (const item of model.terms.items) {
@@ -315,10 +316,10 @@ export async function renderInvoicePng(model: InvoiceImageModel, logo?: HTMLImag
         brk(y - 28);
         if (first) {
           first = false;
-          c.direction = rtl ? 'rtl' : 'ltr'; c.font = '400 24px ' + FONT; c.fillStyle = '#5A6B66';
+          c.direction = rtl ? 'rtl' : 'ltr'; c.font = '400 24px ' + FONT; c.fillStyle = token('printLabel');
           c.textAlign = rtl ? 'right' : 'left'; c.fillText('•', rtl ? W - PAD : PAD, y);
         }
-        text(line, W - PAD - 26, y, 24, '#5A6B66', '400', 'right', textW);
+        text(line, W - PAD - 26, y, 24, token('printLabel'), '400', 'right', textW);
         y += 34; line = '';
       };
       for (const w of words) {
@@ -332,14 +333,14 @@ export async function renderInvoicePng(model: InvoiceImageModel, logo?: HTMLImag
   }
   for (const f of model.footer) {
     brk(y - 34);
-    if (!f.icon) { text(iso(f.text), W / 2, y, f.title ? 26 : 26, f.title ? '#172B26' : '#5A6B66', f.title ? '700' : '400', 'center'); y += 44; continue; }
+    if (!f.icon) { text(iso(f.text), W / 2, y, f.title ? 26 : 26, f.title ? token('printInkStrong') : token('printLabel'), f.title ? '700' : '400', 'center'); y += 44; continue; }
     // أيقونة + نص في مجموعة واحدة متوسطة السطر
     const sp = splitIsolate(f.text, rtl ? 'rtl' : 'ltr'); c.direction = sp.dir; c.font = '400 26px ' + FONT; const tw = Math.min(c.measureText(sp.text).width, W - 2 * PAD - ICON - 16), total = ICON + 14 + tw, x0 = (W - total) / 2;
     drawIcon(c, f.icon, x0, y - ICON + 6);
-    c.font = '400 26px ' + FONT; c.fillStyle = '#5A6B66'; c.textAlign = 'left'; c.fillText(sp.text, x0 + ICON + 14, y, W - 2 * PAD - ICON - 16); c.direction = rtl ? 'rtl' : 'ltr';
+    c.font = '400 26px ' + FONT; c.fillStyle = token('printLabel'); c.textAlign = 'left'; c.fillText(sp.text, x0 + ICON + 14, y, W - 2 * PAD - ICON - 16); c.direction = rtl ? 'rtl' : 'ltr';
     y += 44;
   }
-  if (model.asOf) { brk(y - 30); text(model.asOf, W / 2, y, 24, '#5A6B66', '400', 'center'); y += 44; }
+  if (model.asOf) { brk(y - 30); text(model.asOf, W / 2, y, 24, token('printLabel'), '400', 'center'); y += 44; }
   // قص الفراغ الزيادة تحت آخر سطر
   const out = document.createElement('canvas'); out.width = W; out.height = Math.min(H, y + 30);
   if (layout) layout.height = out.height;

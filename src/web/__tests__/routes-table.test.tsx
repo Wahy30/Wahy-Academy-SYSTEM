@@ -46,18 +46,32 @@ it('every route points at a real parent, and the trail ends with the route name'
   }
 });
 
+// مسار اتغيّر مكانه بالإيد في الشاشة قبل م١: كشف الحساب كان الشريط فيه «الداشبورد › كشف حساب الأسرة» لأن
+// الشاشة كانت بتكتب مصفوفتها بنفسها (وكان ناقص «الحسابات ›»). قرار أحمد 7 ديسمبر 2026 (8:28 م): المسار من
+// الراوتر، فبقى «الحسابات › فواتير الأسر › كشف حساب الأسرة» — متقفول عليه بالحرف تحت.
+const MOVED_ROUTES = new Set(['billingStatement']);
+
 it('the trail is the same as the bar before the change (zero visual change in م١)', () => {
   for (const r of ROUTES) {
     const args = r.args ?? {};
     // مسارات الحالة (`args` فيها '*') اتولدت في م٤، مالهاش خط أساس في م١ — بيتقفل عليها في تست لوحدها تحت.
     // مسارات السجل/الحالة اتولدت في م٤، مالهاش خط أساس في م١ (بيتقفل عليها في تستات م٤ فوق).
     if ('record' in args || Object.values(args).includes('*')) continue;
+    if (MOVED_ROUTES.has(r.key)) continue;
     // التابات بتعلن نفسها كسجل من الشاشة في المرحلة دي، فالشكل اللي بيتعرض هو «بسجل»؛ بدون سجل هي مسألة م٢.
     if (!r.args?.tab) expect(resolveTrail(r.page, args).map((c) => c.label), 'بدون سجل: ' + r.key).toEqual(legacyLabels(r.page, args));
     // الشاشة لسه بتمرر اسم السجل/التاب بنفسها في المرحلة دي، والنتيجة بالحرف زي الأول.
     expect(resolveTrail(r.page, args, { deeper: { label: 'سجل تجريبي' } }).map((c) => c.label), 'بسجل: ' + r.key)
       .toEqual(legacyLabels(r.page, args, 'سجل تجريبي'));
   }
+});
+
+it('كشف حساب الأسرة: مساره من الجدول — «الحسابات › فواتير الأسر › كشف حساب الأسرة»', () => {
+  // الشاشة مش بتمرر سجل: اسم الأسرة سطر وصف، مش جزء من المسار (كان بيدي «كشف الحساب» في الآخر).
+  const trail = resolveTrail('billingStatement', { record: 'f1' });
+  expect(trail.map((c) => c.label)).toEqual(['الحسابات', 'فواتير الأسر', 'كشف حساب الأسرة']);
+  // آخر جزء هوية الصفحة، ومطابق لعنوانها الكبير.
+  expect(trailTitle(trail)).toBe('كشف حساب الأسرة');
 });
 
 it('no two consecutive crumbs carry the same name and the same destination', () => {

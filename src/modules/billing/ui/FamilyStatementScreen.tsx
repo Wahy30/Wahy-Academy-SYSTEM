@@ -1,9 +1,8 @@
 // كشف حساب الأسرة كشاشة مستقلة (طلب أحمد 5 ديسمبر: «شاشة كاملة»): نفس محتوى القسم على بطاقة الأسرة،
-// بمسار خاص #/billing/families/:id/statement ومسار تنقّل «الحسابات › فواتير الأسر › اسم الأسرة › كشف الحساب».
+// بمسار خاص #/billing/families/:id/statement ومسار تنقّل «الحسابات › فواتير الأسر › كشف حساب الأسرة».
 import { useState } from 'react';
 import type { Me } from '../../../web/api';
 import { useToolbar } from '../../../web/shell/ControlPanel';
-import { pageLabel, routeLabel } from '../../../web/routes';
 import { canOpenPage } from '../../../web/access';
 import { FamilyStatement } from './FamilyStatement';
 
@@ -13,14 +12,12 @@ export function FamilyStatementScreen({ me, familyId, onOpenInvoice, onBack }: {
   const [name, setName] = useState<string | null>(null);
   // نفس شرط الشاشة في access.ts — لو الحساب مش مسموح له، الشل نفسه بيرفض قبل ما نوصل هنا.
   const allowed = !!familyId && canOpenPage(me, 'billingStatement');
-  // م٤: الأسماء من جدول المسارات — «فواتير الأسر» اسم صفحة الفواتير، و«كشف الحساب» اسم مسار الكشف.
-  // اسم الأسرة هو السجل (داتا)، وبيبقى في نص المسار: فواتير الأسر › اسم الأسرة › كشف الحساب.
+  // قرار أحمد 7 ديسمبر 2026 (8:28 م): المسار من الراوتر مش من الشاشة. المصفوفة المكتوبة بالإيد اتشالت —
+  // «الحسابات › فواتير الأسر › كشف حساب الأسرة» بتتولد من جدول المسارات زي باقي الشاشات، وآخر جزء
+  // هو نفسه عنوان الصفحة (كان «كشف الحساب» ومش مطابق للعنوان).
+  // اسم الأسرة داتا مش هوية مسار، فمكانه سطر الوصف تحت الشريط — مش آخر جزء في المسار.
   useToolbar({
-    crumbs: [
-      { label: pageLabel('billing'), page: 'billing' },
-      ...(name ? [{ label: name }] : []),
-      { label: routeLabel('billingStatement') },
-    ],
+    description: name ?? undefined,
     view: { mode: 'form', available: ['form', 'list'], onChange: m => { if (m === 'list') onBack(); } },
   }, 'statement:' + (familyId ?? '') + ':' + (name ?? ''));
   if (!allowed) return <section className="card"><p className="hint">كشف الحساب متاح للمحاسبة.</p></section>;

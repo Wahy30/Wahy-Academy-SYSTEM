@@ -26,6 +26,8 @@ export const MFA_STAGING_EXEMPT_USERNAMES: readonly string[] = [
   'qa_acct1', 'muse_owner',
   // أكونتات فحص الأدوار الخمسة (طلب أحمد 7 ديسمبر 2026): المختبر بيدخل بكل دور من غير authenticator على الستيدج بس.
   'qa_role_admin', 'qa_role_marketing', 'qa_role_sales', 'qa_role_coordinator', 'qa_role_teacher',
+  // فصل المهام: معتمد تاني غير المنشئ (qa_role_approver = coordinator + role_key accountant) — 7 ديسمبر 2026
+  'qa_role_approver',
 ];
 // 7 ديسمبر 2026 (طلب أحمد): اتضاف muse_owner — أكونت مالك لميوس على الستيدج بس، عشان يدخل من غير authenticator.
 // نفس القيد بالحرف: الاستثناء شغال لما APP_ENV === 'staging' فقط، والاتنين لازم يتشالوا قبل أي نشر للإنتاج.

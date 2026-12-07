@@ -9,6 +9,8 @@ import { StatusPill } from '../../../web/status/StatusPill';
 import { ListView } from '../../../web/list/ListView';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { DateField, Money, Pager, Result, Table } from './parts';
+import { useToolbar } from '../../../web/shell/ControlPanel';
+import { FilterSelect } from '../../../web/control-panel/FilterControls';
 import { AD_SPEND_PAGE_SIZES, adSpendDeferReasons, canReadAdSpend, canWriteAdSpend, deferAdSpendEntry, listAdSpendEntries, postAdSpendEntry, readAdSpendEntry, type AdSpendEntryRow, type AdSpendFilter } from './ad-spend-client';
 
 const OWNER_ONLY = 'ترحيل الصرف الإعلاني وتأجيله مسموحين للمالك فقط.';
@@ -36,16 +38,30 @@ export function AdSpend({ me }: { me: Me }) {
   const [open, setOpen] = useState<string | null>(null);
   const cursor = cursors[cursors.length - 1];
   const list = useResource('ad-spend:' + me.user.id + ':' + JSON.stringify(filter) + ':' + limit + ':' + (cursor ?? ''), (s) => listAdSpendEntries(me, filter, { limit, cursor }, s));
+  // الحاوية بتشيل الفلاتر والترقيم (قاعدة أحمد: حاوية واحدة لكل صفحة). الفلاتر هنا نفس الكومبوننتس المشتركة؛
+  // لو الصفحة اتفتحت من غير PanelHost (مسار قديم/اختبار) بترسمهم بنفسها في `.billing-fields` — مش نسخة تانية.
+  const offset = cursors.length * limit, rows = list.resource.status === 'ready' ? list.resource.data.rows : [];
+  const next = list.resource.status === 'ready' ? list.resource.data.next_cursor : null;
+  const filters = <>
+    <FilterSelect label="الحالة" value={filter.posted ?? ''} allLabel="الكل" options={[{ value: 'unposted', label: 'مش مترحّل' }, { value: 'posted', label: 'مترحّل' }]} onChange={(v) => { setFilter((f) => ({ ...f, posted: v as AdSpendFilter['posted'] })); setCursors([]); }} />
+    <DateField label="من يوم" value={filter.from ?? ''} onChange={(d) => { setFilter((f) => ({ ...f, from: d || undefined })); setCursors([]); }} />
+    <DateField label="إلى يوم" value={filter.to ?? ''} onChange={(d) => { setFilter((f) => ({ ...f, to: d || undefined })); setCursors([]); }} />
+    <FilterSelect label="حجم الصفحة" value={String(limit)} options={AD_SPEND_PAGE_SIZES.map((n) => ({ value: String(n), label: n + ' مستند' }))} onChange={(v) => { setLimit(Number(v)); setCursors([]); }} />
+  </>;
+  const registered = useToolbar({
+    filters,
+    pager: list.resource.status === 'ready' ? {
+      from: rows.length ? offset + 1 : 0, to: offset + rows.length,
+      canPrev: cursors.length > 0, canNext: !!next,
+      onPrev: () => { setOpen(null); setCursors((c) => c.slice(0, -1)); },
+      onNext: () => { if (next) { setOpen(null); setCursors((old) => [...old, next]); } },
+    } : undefined,
+  }, JSON.stringify([filter, limit, cursors, list.resource.status, next, rows.length]));
   if (open) return <AdSpendDetail me={me} id={open} write={write} onBack={() => { setOpen(null); list.reload(); }} />;
   return <section className="billing-screen">
     <div className="screen-heading"><div><h2>الصرف الإعلاني</h2><p className="billing-intro">مستندات الصرف على حسابات المنصات: اليوم والحساب والمبلغ بعملته. الترحيل بيسجّل قيد المصروف في الدفتر.</p></div></div>
     {!write && <p className="hint" role="note">{READ_ONLY}</p>}
-    <div className="billing-fields">
-      <label>الحالة<select value={filter.posted ?? ''} onChange={(e) => { setFilter((f) => ({ ...f, posted: e.target.value as AdSpendFilter['posted'] })); setCursors([]); }}><option value="unposted">مش مترحّل</option><option value="posted">مترحّل</option><option value="">الكل</option></select></label>
-      <DateField label="من يوم" value={filter.from ?? ''} onChange={(d) => { setFilter((f) => ({ ...f, from: d || undefined })); setCursors([]); }} />
-      <DateField label="إلى يوم" value={filter.to ?? ''} onChange={(d) => { setFilter((f) => ({ ...f, to: d || undefined })); setCursors([]); }} />
-      <label>حجم الصفحة<select value={limit} onChange={(e) => { setLimit(Number(e.target.value)); setCursors([]); }}>{AD_SPEND_PAGE_SIZES.map((n) => <option key={n} value={n}>{n} مستند</option>)}</select></label>
-    </div>
+    {!registered && <><div className="billing-fields">{filters}</div><Pager count={cursors.length} next={next} onBack={() => { setOpen(null); setCursors((c) => c.slice(0, -1)); }} onNext={() => { if (next) { setOpen(null); setCursors((old) => [...old, next]); } }} /></>}
     <Result resource={list.resource} reload={list.reload}>{(p) => p.rows.length === 0 ? <EmptyState message="مفيش مستندات صرف مطابقة." /> : <ListView label="مستندات الصرف الإعلاني" rows={p.rows} rowKey={r=>r.id} tableLayout="plain" tableAdapter={Table} columns={[
         {key:'day',label:'اليوم',headerScope:'col',render:r=><>{iso(dmyText(r.day))}</>},
         {key:'account',label:'الحساب الإعلاني',headerScope:'col',render:r=><>{r.account_label}</>},
@@ -55,7 +71,6 @@ export function AdSpend({ me }: { me: Me }) {
         {key:'status',label:'الحالة',headerScope:'col',render:r=><><PostingState row={r} /></>},
         {key:'action',label:'إجراءات',headerScope:'col',render:r=><><button type="button" className="billing-secondary" onClick={() => setOpen(r.id)}>فتح المستند</button></>}
       ]}/>}</Result>
-    {list.resource.status === 'ready' && <Pager count={cursors.length} next={list.resource.data.next_cursor} onBack={() => { setOpen(null); setCursors((c) => c.slice(0, -1)); }} onNext={(c) => { setOpen(null); setCursors((old) => [...old, c]); }} />}
     <p className="billing-table-note">الترحيل والتأجيل للمالك. التصحيح بيتم بمستند تسوية جديد، مش بتعديل مستند مرحّل.</p>
     {!write && <DisabledReason id="ad-spend-read-only">{OWNER_ONLY}</DisabledReason>}
     <span {...reasonAttrs(write ? null : OWNER_ONLY, 'ad-spend-read-only')} />

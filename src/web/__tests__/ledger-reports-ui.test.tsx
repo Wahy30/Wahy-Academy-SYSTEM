@@ -32,6 +32,23 @@ describe('ledger reports screen', () => {
     expect(host.textContent).toContain('معروض أول 1 سطر بس');
     const table=host.querySelector('table[aria-label="ميزان المراجعة"]')!;expect(table.querySelectorAll('thead th')).toHaveLength(5);expect(table.querySelectorAll('tbody tr')).toHaveLength(2);expect(table.querySelector('tbody tr:nth-child(2) td')?.getAttribute('colspan')).toBe('5');expect(table.querySelector('tfoot th[scope="row"]')?.textContent).toBe('الإجمالي');await act(async()=>table.querySelector<HTMLButtonElement>('button[aria-expanded="true"]')!.click());expect(table.querySelectorAll('tbody tr')).toHaveLength(1);
   });
+  // قرار الأب ٧ ديسمبر ٢٠٢٦: الرقم المجمّد والرقم الحالي بيتعرضوا الاتنين لو اختلفوا — الفرق معلومة محاسبية مش عيب يتخبّى.
+  it('شهر مقفول: الرقم المجمّد والرقم الحالي مع بعض لو اختلفوا، والزيادة بعد الإقفال بتظهر كخطر', async () => {
+    const screen = (extra: Record<string, unknown>) => vi.fn(async (u: string) => String(u).includes('/checklist') ? json({ ...checklist(true), ...extra }) : String(u).includes('/reports') ? json(report) : json({}));
+    vi.stubGlobal('fetch', screen({ issue_count_at_close: 4, period_issue_count: 2 }));
+    await act(async () => root.render(<LedgerReports me={me('owner')} />));
+    expect(host.textContent).toContain('وقت الإقفال: 4'); expect(host.textContent).toContain('دلوقتي: 2');
+    expect(host.textContent).not.toContain('بند مطابقة جديد في شهر مقفول');
+    act(() => root.unmount()); root = createRoot(host);
+    vi.stubGlobal('fetch', screen({ issue_count_at_close: 2, period_issue_count: 5 }));
+    await act(async () => root.render(<LedgerReports me={me('owner')} />));
+    expect(host.textContent).toContain('وقت الإقفال: 2'); expect(host.textContent).toContain('دلوقتي: 5');
+    expect(host.textContent).toContain('ظهر 3 بند مطابقة جديد في شهر مقفول');
+    act(() => root.unmount()); root = createRoot(host);
+    vi.stubGlobal('fetch', screen({ issue_count_at_close: 3, period_issue_count: 3 }));
+    await act(async () => root.render(<LedgerReports me={me('owner')} />));
+    expect(host.textContent).toContain('وقت الإقفال: 3'); expect(host.textContent).not.toContain('وقت الإقفال: 3 — دلوقتي:');
+  });
   it('a locked month shows «مقفول» with no readiness verdict; the verdict only shows for an open month (owner numbers 1: التناقض)', async () => {
     vi.stubGlobal('fetch', fetchFor(true));
     await act(async () => root.render(<LedgerReports me={me('owner')} />));

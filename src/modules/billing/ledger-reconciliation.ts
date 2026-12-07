@@ -9,7 +9,7 @@ import { fields,fieldsOptional,sourceId,ledgerAuth,guardActor,ledgerConflict,pay
 import { LEGACY_SOURCE_LABEL,legacyType,sourceEnabled,sourceIssues,stageLegacy,type LegacyIssue } from './ledger-legacy';
 import { ledgerSourceOff } from '../../shared/reason-text';
 import { ulid } from '../../shared/ulid';
-import { periodScopeSql,DOCUMENT_REF_SQL,recomputeWithDiff } from './reconciliation-issues-store';
+import { periodScopeSql,DOCUMENT_REF_SQL,recomputeWithDiff,markRecomputed } from './reconciliation-issues-store';
 import { acceptanceCode,ISSUE_CODES } from '../../shared/reconciliation-codes';
 export { ISSUE_CODES };
 import { DOCUMENT_DAY } from './ledger-issue-day';
@@ -64,6 +64,8 @@ export async function reconcileLedger(ctx:Ctx,input:unknown){
 export async function recomputeReconciliation(ctx:Ctx){
   const args=await ledgerAuth(ctx);
   const diff=await recomputeWithDiff(ctx.db);
+  // الختم بعد الحساب: البصمة/نسخة الاشتقاق بيتحفظوا عشان الـcron ميعيدهاش، وسطر «آخر إعادة حساب» يقول وقته هو.
+  await markRecomputed(ctx.db,ctx.now);
   const at=ctx.now.toISOString();
   await ctx.db.prepare(`INSERT INTO audit_log (id,user_id,actor,entity,entity_id,action,before_json,after_json,request_id,at)
     VALUES(?1,?2,?3,'ledger_reconciliation','all','recompute',?4,?5,NULL,?6)`)

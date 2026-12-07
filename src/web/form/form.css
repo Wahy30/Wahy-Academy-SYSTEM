@@ -133,6 +133,10 @@ main:has(.wahy-form-view[data-record]) .screen-heading:not(.wahy-form-view *) { 
      حاوية التمرير والشريط sticky جواها. زي أودو: شريط الحالة برّه التمرير، والورقة بس هي اللي بتتمرر،
      فالسكرول بار بيبدأ تحت الشريط ومفيش حاجة جنبه. */
   .wahy-form-view[data-record] .wahy-form-layout[data-has-aside=true] > .wahy-form-main { min-block-size: 0; overflow: clip; }
+  /* طلب أحمد 8 ديسمبر 2026 (12:04 ص): الفراغ اللي جنب شريط الحالة. العمودين في نفس الجريد وعليه column-gap،
+     فالشريط كان بيخلص قبل حد الشاتر بمسافة. شاشة السجل بس بتشيل الفاصل — الشاتر عنده حده وخلفيته،
+     والشريط بيخلص عند الحد بالظبط. باقي الشاشات سايبين الـgap زي ما هو. */
+  .wahy-form-view[data-record] .wahy-form-layout[data-has-aside=true] { column-gap: 0; }
   .wahy-form-view[data-record] .wahy-form-layout[data-has-aside=true] > .wahy-form-main > .wahy-form-sheet-background { min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; direction: ltr; }
   .wahy-form-view[data-record] .wahy-form-layout[data-has-aside=true] > .wahy-form-main[dir=rtl] > .wahy-form-sheet-background > * { direction: rtl; }
   /* إصلاح 7 ديسمبر 2026 (11:20 م): العمود بقى هو حاوية التمرير (overflow:hidden)، فـ sticky بيتحسب من حافته

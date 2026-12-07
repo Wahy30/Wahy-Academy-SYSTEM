@@ -43,24 +43,6 @@ export type BadgeTone = 'success' | 'warning' | 'danger' | 'info' | 'neutral';
 export function StatusBadge({ children, tone }: { children: ReactNode; tone?: BadgeTone }) { return <span className="screen-badge" data-tone={tone ?? 'neutral'}>{children}</span>; }
 /** نفس الشكل بالحرف — الصفوف بقت من SkeletonRows المشتركة (مرحلة D) عشان أي جدول يستخدمها لوحده. */
 export function LoadingState() { return <div className="loading-state"><p role="status">جاري التحميل…</p><SkeletonRows /></div>; }
-/**
- * زر إجراء واحد لكل الشاشات (قرار 7 ديسمبر 2026): الزر المعطّل لازم يقول سببه.
- * القاعدة في اللاير هنا مش في كل شاشة: أي زر معطّل لازم يمرّر `disabledReason`،
- * والسبب بيتعرض كنص مقروء (role=status) جنب الزر — مش tooltip ومش عنوان مخفي.
- */
-// قاعدة اللجنة 7 ديسمبر 2026: الـprimary حصري للإجراء الوحيد اللي بينقل السجل لحالته التالية.
-// التعديل/الحفظ صيانة = secondary، والـdefault هنا secondary مش primary — الـprimary اختيار صريح.
-// الحاوية (ActionBar) هي اللي تفرض «primary واحد»، مش الزرار.
-export function SimpleButton({ children, onClick, disabled, disabledReason, variant = 'secondary', type = 'button' }: {
-  children: ReactNode; onClick?: () => void; disabled?: boolean; disabledReason?: string | null; variant?: 'primary' | 'secondary' | 'link'; type?: 'button' | 'submit';
-}) {
-  const cls = variant === 'primary' ? 'primary-action' : variant === 'secondary' ? 'config-secondary' : 'link';
-  const reason = disabled && disabledReason ? disabledReason : null;
-  return <>
-    <button type={type} className={cls} disabled={disabled} onClick={onClick} aria-describedby={reason ? undefined : undefined}>{children}</button>
-    {reason ? <span className="hint" role="status">{reason}</span> : null}
-  </>;
-}
 /** م٤: نسخة سجل مخزنة معروضة والطلب شغّال في الخلفية — بنقولها صريح بدل skeleton أو سكوت. */
 export function UpdatingNotice({ show }: { show?: boolean }) {
   return show ? <p className="hint" role="status">بيتحدّث من النظام…</p> : null;

@@ -5,7 +5,7 @@
   display: flex;
   justify-content: space-between;
   padding-inline-start: 16px;
-  border-bottom: 1px solid #ced4da;
+  border-bottom: 1px solid var(--c-border-input);
   background-color: var(--c-surface);
 }
 .o_form_statusbar > .o_statusbar_status {
@@ -23,7 +23,7 @@
   font-weight: bold;
   position: relative;
   padding-inline-start: 22px;
-  color: #495057;
+  color: var(--c-ghost);
   border-width: 0;
   border-radius: 0;
   transition: all 0.1s ease 0s;
@@ -34,14 +34,14 @@
 }
 .o_statusbar_status > .o_arrow_button:last-child {
   padding-inline-start: 15px;
-  border-inline-start: 1px solid #ced4da;
+  border-inline-start: 1px solid var(--c-border-input);
 }
 .o_statusbar_status > .o_arrow_button:active { box-shadow: none; }
 .o_statusbar_status > .o_arrow_button.disabled {
   opacity: 1;
-  color: #adb5bd;
+  color: var(--c-muted);
   pointer-events: none;
-  border-inline-start: 1px solid #dee2e6;
+  border-inline-start: 1px solid var(--c-border);
 }
 .o_statusbar_status > .o_arrow_button:not(:first-child)::before,
 .o_statusbar_status > .o_arrow_button:not(:first-child)::after {
@@ -57,25 +57,25 @@
 }
 .o_statusbar_status > .o_arrow_button:not(:first-child)::before {
   inset-inline-end: -11px;
-  border-inline-start-color: #dee2e6;
+  border-inline-start-color: var(--c-border);
 }
 .o_statusbar_status > .o_arrow_button:not(.disabled):hover,
 .o_statusbar_status > .o_arrow_button:not(.disabled):active,
 .o_statusbar_status > .o_arrow_button:not(.disabled):focus {
-  color: #7C7BAD;
-  background-color: #e9ecef;
+  color: var(--c-primary);
+  background-color: var(--c-tray);
 }
 .o_statusbar_status > .o_arrow_button:not(.disabled):hover::after,
 .o_statusbar_status > .o_arrow_button:not(.disabled):active::after,
 .o_statusbar_status > .o_arrow_button:not(.disabled):focus::after {
-  border-inline-start-color: #e9ecef;
+  border-inline-start-color: var(--c-tray);
 }
 .o_statusbar_status > .o_arrow_button.btn-primary.disabled {
-  color: #7C7BAD;
+  color: var(--c-primary);
   font-size: 11px;
-  background-color: #e9ecef;
+  background-color: var(--c-tray);
   cursor: default;
 }
 .o_statusbar_status > .o_arrow_button.btn-primary.disabled::after {
-  border-inline-start-color: #e9ecef;
+  border-inline-start-color: var(--c-tray);
 }

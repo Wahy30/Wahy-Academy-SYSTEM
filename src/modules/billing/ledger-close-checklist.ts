@@ -6,17 +6,8 @@ import { readPeriodState } from './ledger-periods';
 import { RECONCILIATION_VIEWS,reconcileLedger } from './ledger-reconciliation';
 import { periodDraftJournalCount,periodIssueCount } from './ledger-period-issues';
 import { DOCUMENT_REF_SQL } from './reconciliation-issues-store';
-export async function readPeriodCloseChecklist(ctx:Ctx,input:unknown){
-  await ledgerAuth(ctx,false,false,true);const v=fields(input,['period','limit','after']),state=await readPeriodState(ctx,v.period);
-  const page=await reconcileLedger(ctx,{limit:v.limit,after:v.after,period:state.period});
-  // أداء: كل العدّادات + المسودات في batch واحد (رحلة D1 واحدة) بدل ١٥ رحلة.
-  const batched=await ctx.db.batch([
-    // العدّاد بيخصم البنود المقبولة عشان الشاشة تطابق حارس الإقفال بالحرف (قرار المنسق ٧ ديسمبر ٢٠٢٦).
-    // قرار الأب ٧ ديسمبر ٢٠٢٦: الـ١٣ عدّاد بقوا استعلام واحد على جدول البنود (GROUP BY على اسم الـview).
-    // UNION ALL للـ١٣ view مرفوض في D1 («too many terms in compound SELECT»)، والجدول محدّث قبل القراءة
-    // بـ`recomputeIfStale` جوه `reconcileLedger`. التقسيم بالمصدر: كل view ليها مصدر واحد،
-    // وview الأصلي للمرتجع بيتفرّق بـissue='orphan'.
-    ctx.db.prepare(`SELECT CASE
+/** استعلام عدّادات البنود المجمّع (١٣ view في استعلام واحد). مُصدَّر عشان تستات الحقن تشاور عليه بالاسم مش بالنص. */
+export const ISSUE_COUNTS_SQL = `SELECT CASE
       WHEN source_type IN ('invoice','payment','refund','allocation') THEN 'ledger_legacy_issues'
       WHEN source_type='payment_reversal' AND issue='orphan' THEN 'ledger_payment_reversal_original_issues'
       WHEN source_type='payment_reversal' THEN 'ledger_payment_reversal_issues'
@@ -31,7 +22,18 @@ export async function readPeriodCloseChecklist(ctx:Ctx,input:unknown){
       WHEN source_type='payroll_payment' THEN 'ledger_payroll_payment_issues'
       WHEN source_type='refund_cancellation' THEN 'refund_cancellation_issues'
       ELSE NULL END AS view, COUNT(*) AS count
-      FROM reconciliation_issues WHERE accepted=0 GROUP BY 1`),
+      FROM reconciliation_issues WHERE accepted=0 GROUP BY 1`;
+export async function readPeriodCloseChecklist(ctx:Ctx,input:unknown){
+  await ledgerAuth(ctx,false,false,true);const v=fields(input,['period','limit','after']),state=await readPeriodState(ctx,v.period);
+  const page=await reconcileLedger(ctx,{limit:v.limit,after:v.after,period:state.period});
+  // أداء: كل العدّادات + المسودات في batch واحد (رحلة D1 واحدة) بدل ١٥ رحلة.
+  const batched=await ctx.db.batch([
+    // العدّاد بيخصم البنود المقبولة عشان الشاشة تطابق حارس الإقفال بالحرف (قرار المنسق ٧ ديسمبر ٢٠٢٦).
+    // قرار الأب ٧ ديسمبر ٢٠٢٦: الـ١٣ عدّاد بقوا استعلام واحد على جدول البنود (GROUP BY على اسم الـview).
+    // UNION ALL للـ١٣ view مرفوض في D1 («too many terms in compound SELECT»)، والجدول محدّث قبل القراءة
+    // بـ`recomputeIfStale` جوه `reconcileLedger`. التقسيم بالمصدر: كل view ليها مصدر واحد،
+    // وview الأصلي للمرتجع بيتفرّق بـissue='orphan'.
+    ctx.db.prepare(ISSUE_COUNTS_SQL),
     ctx.db.prepare("SELECT COUNT(*) AS count FROM journal_entries WHERE status='draft'"),
     ctx.db.prepare("SELECT id FROM journal_entries WHERE status='draft' ORDER BY id LIMIT 100"),
     // البند المقبول بيختفي من قايمة المعلّق، بس بيفضل ظاهر بمين ومتى والسبب (قرار المنسق ٧ ديسمبر ٢٠٢٦) —
@@ -39,9 +41,14 @@ export async function readPeriodCloseChecklist(ctx:Ctx,input:unknown){
     ctx.db.prepare(`SELECT source_type,source_id,issue,reason,created_by,created_at,${DOCUMENT_REF_SQL} AS document_ref FROM ledger_reconciliation_acceptances ORDER BY created_at DESC,id DESC LIMIT 51`),
   ]);
   const countRows=((batched[0]?.results??[]) as {view:string|null;count:number}[]);
-  // مصدر مش معروف لأي view = صف مالوش تقسيم؛ بنرفض بدل ما نخفيه من العدّاد (fail-closed).
+  // صف مش سليم (null أو عدّاد مش عدد صحيح غير سالب) = قراءة فاسدة؛ بنرفض بدل ما نعتبرها صفر.
+  if(countRows.some(r=>!r||typeof r!=='object'||!Number.isSafeInteger((r as {count:unknown}).count)||(r as {count:number}).count<0))throw conflict('reconciliation count unavailable');
+  // مصدر مش معروف لأي view = صف مالوش تقسيم؛ بنرفض بدل ما نخفيه من العدّاد (fail-forward لصفر).
   const unknownView=countRows.find(r=>(r.view===null||r.view===undefined)&&typeof r.count==='number'&&r.count>0);
   if(unknownView)throw conflict('reconciliation count unavailable');
+  // view مش من الـ١٣: صفه مش بيتحسب في الإجمالي لو سيبناها — بنرفض بدل ما الرقم يطلع ناقص.
+  const knownViews:ReadonlySet<string>=new Set<string>(RECONCILIATION_VIEWS);
+  if(countRows.some(r=>typeof r.view==='string'&&!knownViews.has(r.view)))throw conflict('reconciliation count unavailable');
   const countByView=new Map(countRows.filter(r=>typeof r.view==='string').map(r=>[r.view as string,r.count]));
   // view من غير صفوف = صفر، مش «مش متاح».
   const counts=RECONCILIATION_VIEWS.map((view)=>{

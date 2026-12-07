@@ -95,6 +95,17 @@ it('الشاتر يمين عند عرض حاوية 1260 وتحت الفورم ق
   expect(css).toMatch(/@container wahy-form \(min-width: 1260px\)\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0,var\(--wahy-form-main-track\)\) minmax\(0,var\(--wahy-form-aside-track\)\)/);
   expect(css).toMatch(/grid-template-areas:\s*"main aside"/);
 });
+it('عمود الشاتر مستقل: ارتفاعه من الشاشة، واللي بيتمرر هو قايمته — مش المستند', () => {
+  // قرار أحمد 7 ديسمبر 2026 (فيديو 8:49 م، «الشاتر مستقل بنفسه»): قبل كده `max-height:none; overflow:visible`
+  // فبين 1260 و1533 العمود كان بيتمرر مع الصفحة (قياس على حاوية 1400: scrollTop 0→500 خلّى top الشاتر 0→−500).
+  expect(css).not.toMatch(/\.chatter-list\s*\{\s*max-height:\s*none;\s*overflow:\s*visible/);
+  expect(css).toMatch(/\.wahy-form-view\[data-record\] \.wahy-form-aside\s*\{[^}]*display:\s*flex[^}]*overflow:\s*hidden/);
+  expect(css).toMatch(/\.wahy-form-view\[data-record\] \.wahy-form-aside \.chatter\s*\{[^}]*flex:\s*1 1 auto[^}]*min-block-size:\s*0/);
+  expect(css).toMatch(/\.wahy-form-view\[data-record\] \.wahy-form-aside \.chatter-list\s*\{[^}]*overflow-y:\s*auto[^}]*flex:\s*1 1 auto/);
+  // ونفس نموذج التمرير المزدوج بقى من 1260 (كان 1534): المستند في عموده والشاتر في عموده.
+  expect(css).toMatch(/@container wahy-form \(min-width: 1260px\)\s*\{[\s\S]*?\.wahy-form-main\s*\{[^}]*overflow-y:\s*auto/);
+});
+
 it('صفحة الفاتورة ومحرر المسودة الاتنين بيركّبوا عمود الشاتر المركزي', () => {
   const page = readFileSync(new NodeURL('../../modules/billing/ui/invoice/InvoicePageScreen.tsx', import.meta.url), 'utf8');
   const editor = readFileSync(new NodeURL('../../modules/billing/ui/invoice/IssueInvoice.tsx', import.meta.url), 'utf8');

@@ -75,7 +75,14 @@ main:has(.wahy-form-view[data-record]) .screen-heading:not(.wahy-form-view *) { 
   /* الشاتر جنب الفورم: عمود أبيض بطول الشاشة وخط فاصل بينه وبين الفورم (الشاتر يمين زي ما هو). */
   .wahy-form-view[data-record] .wahy-form-layout[data-has-aside=true] > .wahy-form-aside { background: var(--surface); border-left: 1px solid var(--border); padding-block-end: 24px; }
   .wahy-form-view[data-record] .wahy-form-aside .chatter { border: 0; background: transparent; }
-  .wahy-form-view[data-record] .wahy-form-aside .chatter-list { max-height: none; overflow: visible; }
+  /* قرار أحمد 7 ديسمبر 2026 (فيديو 8:49 م، «الشاتر مستقل بنفسه»): عمود الشاتر مستقل عن تمرير المستند —
+     المستند بيتمرر في عموده، والشاتر ثابت في مكانه وبيسكرول جوه نفسه. قبل كده كان `max-height:none;
+     overflow:visible` (والتمرير الجوّه بيتفعّل من 1534px بس)، فبين 1260 و1533 العمود كان بيتمرر مع الصفحة
+     (قياس على 1400px: scrollTop 0→500 خلّى top الشاتر 0→−500). دلوقتي العمود بارتفاع الشاشة من 1260px،
+     ورأس الشاتر والمحرّر ثابتين، والقايمة هي اللي بتتمرر — مفيش قص ولا تغطية. */
+  .wahy-form-view[data-record] .wahy-form-aside { display: flex; flex-direction: column; min-block-size: 0; overflow: hidden; }
+  .wahy-form-view[data-record] .wahy-form-aside .chatter { display: flex; flex-direction: column; flex: 1 1 auto; min-block-size: 0; }
+  .wahy-form-view[data-record] .wahy-form-aside .chatter-list { max-height: none; overflow-y: auto; overscroll-behavior: contain; flex: 1 1 auto; min-block-size: 0; }
 }
 
 /* ---------- التمرير بشكل أودو (طلب أحمد 7 ديسمبر، 2:45 و2:54 م) ----------
@@ -91,10 +98,11 @@ main:has(.wahy-form-view[data-record]) .screen-heading:not(.wahy-form-view *) { 
   .wahy-form-view[data-record] > .wahy-form-layout { min-block-size: 0; }
   .wahy-form-view[data-record] .wahy-form-statusbar-slot { position: sticky; inset-block-start: 0; z-index: 6; }
 }
-@container wahy-form (min-width: 1534px) {
+@container wahy-form (min-width: 1260px) {
   .wahy-form-view[data-record] > .wahy-form-layout[data-has-aside=true] { flex: 1 1 0; block-size: 100%; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
   /* direction: ltr على الحاوية بس عشان السكرول بار ييجي على الحافة اللي جنب الشاتر؛ المحتوى نفسه بيفضل RTL. */
-  .wahy-form-view[data-record] .wahy-form-layout[data-has-aside=true] > :is(.wahy-form-main, .wahy-form-aside) { min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; direction: ltr; }
+  /* الشاتر مش في القايمة: عموده ثابت وبيتمرر جواه القايمة بس — لو دخل هنا بيبقى سكرولين على عمود واحد. */
+  .wahy-form-view[data-record] .wahy-form-layout[data-has-aside=true] > .wahy-form-main { min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; direction: ltr; }
   .wahy-form-view[data-record] .wahy-form-layout[data-has-aside=true] > :is(.wahy-form-main, .wahy-form-aside)[dir=rtl] > * { direction: rtl; }
 }
 @media (max-width: 475px) {

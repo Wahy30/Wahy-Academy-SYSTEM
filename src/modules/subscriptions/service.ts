@@ -361,12 +361,13 @@ export async function create(ctx: Ctx, input: Input) {
     ? await (async () => {
         try {
           const d = await draftForBackdatedSubscription(ctx, { subId, childId: child.id, familyId, currency, amount: price.amount, startDate, serviceAmount: serviceAmountOf(input, price.amount, draftDays), periodEnd: draftPeriodEnd });
-          return { draft_id: d.draft_id, ...(d.warning ? { warning: d.warning } : {}) };
+          return { draft_id: d.draft_id };
         } catch (e) {
           if (!(e instanceof ApiError)) throw e; // فشل D1/الشبكة ميتحوّلش لـ«مش متاح»
           const code = e.reasonCode ?? 'unexpected';
-          // منع صريح (فاتورة صادرة بتغطي نفس الفترة) برسالة فيها رقمها، مش «مش متاح».
-          if (code === 'duplicate_record') return { blocked: true as const, reason: code, field: e.field ?? null, message: e.message };
+          // منع صريح (فاتورة صادرة أو مسودة نشطة بتغطي نفس الفترة) برسالة فيها رقمها، مش «مش متاح»،
+          // ومعاها معرّف المستند الموجود عشان الشاشة تعرض رابط له (قرار اللجنة 7 ديسمبر 2026).
+          if (code === 'duplicate_record') return { blocked: true as const, reason: code, field: e.field ?? null, message: e.message, ...(e.details ? { existing: e.details } : {}) };
           return { unavailable: true as const, reason: code, field: e.field ?? null, message: REASON_TEXT[code] ?? REASON_TEXT.invalid_state };
         }
       })()

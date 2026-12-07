@@ -1,6 +1,7 @@
-// قرار الأب 7 ديسمبر 2026 (بند ٤ من مراجعة جيميناي v4): عند إنشاء مسودة فاتورة فترة البداية،
+// قرار اللجنة 7 ديسمبر 2026 (بند ٤ من مراجعة جيميناي v4 ثم حكم اللجنة): عند إنشاء مسودة فاتورة فترة البداية،
 // فاتورة **صادرة** بتغطي نفس الفترة لنفس الطفل = منع برسالة فيها رقمها،
-// ومسودة **نشطة** بتغطي نفس الفترة = تحذير برقمها والكمّل مسموح. الفحص عند الإصدار زي ما هو.
+// ومسودة **نشطة** بتغطي نفس الفترة = منع كذلك (الحارس على رأس الفاتورة في stageDraft).
+// التحذير اللي كان بيسمح بالتكرار اتشال: اللي بيمنع التكرار لازم يمنعه، مش ينبّه عليه.
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { addDays, CAIRO_TZ, localDate, weekdayOf } from '../src/shared/time';
@@ -57,22 +58,27 @@ describe('تعارض فترة المسودة عند إدخال اشتراك جا
   it('أول اشتراك ماضي بيعمل مسودة من غير تحذير', async () => {
     const t = await teacher(), f = await family();
     const r = ok(await req('POST', '/subscriptions', 'owner', body(f.childId, t, PAST)));
-    const d = r.invoice_draft as { draft_id?: string; warning?: unknown };
+    const d = r.invoice_draft as { draft_id?: string; warning?: unknown; blocked?: boolean };
     expect(typeof d.draft_id).toBe('string');
-    expect(d.warning).toBeUndefined();
+    expect(d.blocked).toBeUndefined();
   });
 
-  it('مسودة مفتوحة بتغطي نفس الفترة = تحذير برقم المسودة والإنشاء بيكمل', async () => {
+  it('مسودة نشطة بتغطي نفس الفترة = منع برقم المسودة، والاشتراك نفسه بيتسجل', async () => {
     const t = await teacher(), f = await family();
     const first = ok(await req('POST', '/subscriptions', 'owner', body(f.childId, t, PAST)));
     const firstDraft = (first.invoice_draft as { draft_id: string }).draft_id;
 
     const second = ok(await req('POST', '/subscriptions', 'owner', body(f.childId, t, addDays(PAST, 1), '17:00')));
     expect(typeof (second.subscription as { id: string }).id).toBe('string');
-    const d = second.invoice_draft as { draft_id?: string; warning?: { draft_id: string; message: string } };
-    expect(d.draft_id).toBeTruthy();
-    expect(d.warning?.draft_id).toBe(firstDraft);
-    expect(d.warning?.message).toContain(firstDraft);
+    const d = second.invoice_draft as { draft_id?: string; blocked?: boolean; reason?: string; message?: string; existing?: { existing_id?: string; existing_kind?: string } };
+    expect(d.blocked).toBe(true);
+    expect(d.reason).toBe('duplicate_record');
+    expect(d.draft_id).toBeUndefined();
+    expect(d.message).toContain(firstDraft);
+    expect(d.existing?.existing_id).toBe(firstDraft);
+    expect(d.existing?.existing_kind).toBe('draft');
+    const rows = await env.DB.prepare('SELECT count(*) AS n FROM invoice_draft_lines WHERE subscription_id = ?1').bind((second.subscription as { id: string }).id).first<{ n: number }>();
+    expect(rows!.n).toBe(0);
   });
 
   it('فاتورة صادرة بتغطي نفس الفترة = منع، والرسالة فيها رقم الفاتورة', async () => {

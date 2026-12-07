@@ -216,7 +216,9 @@ describe('atomic confirmation and corrections',()=>{
     await expect(run("UPDATE invoice_lines SET amount=amount+1 WHERE invoice_id=?1",r.invoice_id)).rejects.toThrow(/billing_draft_immutable/);
     // a voided period can be issued again; a second non-void invoice for the same period is still refused
     const again=await draft(body),second=await confirm(again);expect(second.invoice_id).not.toBe(r.invoice_id);expect(await issues()).toEqual([]);
-    const dup=await draft(body);await rejected(()=>confirm(dup));
+    // عقد جديد (حكم اللجنة 7 ديسمبر 2026): المسودة المتداخلة بتترفض عند الإنشاء نفسه،
+    // وحارس التأكيد فضل مكانه (اتغطّى في billing-invoice-error-reasons).
+    await rejected(()=>draft(body));
   });
   it('owner-only void by invoice id: admin refused, unknown reason refused, audit row written, paid blocked',async()=>{
     const {f,body}=await fixture(),id=await draft(body);await enable();await enable('journal_reversal');const r=await confirm(id);
@@ -356,11 +358,13 @@ describe('Phase C boundary and race coverage — fictional data',()=>{
     bad({lines:Array.from({length:21},()=>({...l,subscription_id:ulid()}))},'invalid invoice draft');
     bad({lines:[l,l]},'duplicate subscription or mixed currency');
     bad({lines:[{...l,currency:'EGP'},other]},'duplicate subscription or mixed currency');
-    bad({lines:[{...l,discount:{mode:'bps',value:10001}},other]},'invalid invoice discount');
-    bad({lines:[{...l,discount:{mode:'amount',value:101}},other]},'discount exceeds base');
+    // النص بقى عربي مفصّل بالسقف الحقيقي (قرار أحمد 4-5 ديسمبر: مفيش نص إنجليزي على الشاشة).
+    bad({lines:[{...l,discount:{mode:'bps',value:10001}},other]},'الحد المسموح');
+    // نفس السبب: النص بقى عربي مفصّل بالسقف (قرار 4-5 ديسمبر).
+    bad({lines:[{...l,discount:{mode:'amount',value:101}},other]},'أكبر من إجمالي بنود الفاتورة');
     bad({lines:[{...l,amount:Number.MAX_SAFE_INTEGER},other]},'invoice total exceeds safe integer');
     bad({discount:{mode:'amount',value:1100}},'invoice total must be positive');
-    expect(()=>normalizeDraft({...body,discount:{mode:'amount',value:221}},2000)).toThrow('invoice discount cap exceeded');
+    expect(()=>normalizeDraft({...body,discount:{mode:'amount',value:221}},2000)).toThrow('الحد المسموح');
     expect(normalizeDraft({...body,discount:{mode:'amount',value:220}},2000).total).toBe(880);
   });
   it('rounds half up and splits invoice discount across sorted lines without losing minor units',()=>{

@@ -26,14 +26,15 @@ export interface AppOptions {
   now?: () => Date;
 }
 
-function errorBody(code: ApiErrorBody['error']['code'], message: string, reason?: ApiErrorBody['error']['reason'], field?: string): ApiErrorBody {
+function errorBody(code: ApiErrorBody['error']['code'], message: string, reason?: ApiErrorBody['error']['reason'], field?: string, details?: Record<string, string>): ApiErrorBody {
   // قرار أحمد 4 Dec 2026: أي عميل API بيقرا message لازم يلاقي عربي مفهوم، مش رسالة إنجليزية داخلية.
   // الرسالة الأصلية تفضل للسجلات بس (logRejected)، والجسم بياخد نص السبب العربي من المصدر الواحد.
   // الرسالة المفصّلة اللي المسار بيبعتها (فيها اسم الموظف أو اسم المصدر) بتتغلب على نص القاموس العام،
   // والقايمة بتفضل احتياطي لما الرسالة تكون كود داخلي إنجليزي. من غير كده الاسم كان بيضيع في الرد (QA 5 ديسمبر).
   const detailed = /[\u0600-\u06FF]/.test(message ?? '');
   const shown = reason === undefined || detailed ? message : reasonText(reason);
-  return { error: reason === undefined ? { code, message: shown } : { code, message: shown, reason, ...(field === undefined ? {} : { field }) } };
+  const extra = details === undefined ? {} : { details };
+  return { error: reason === undefined ? { code, message: shown, ...extra } : { code, message: shown, reason, ...(field === undefined ? {} : { field }), ...extra } };
 }
 
 function actorOf(p: Principal | null): ActorRef {
@@ -68,7 +69,7 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
   app.onError((err, c) => {
     if (err instanceof ApiError) {
       if (REJECTION_CODES.has(err.code)) logRejected(c.req.raw, err.code, c.get('requestId') ?? ulid());
-      return c.json(errorBody(err.code, err.message, err.reasonCode, err.field), err instanceof BodyTooLarge ? 413 : API_ERROR_STATUS[err.code]);
+      return c.json(errorBody(err.code, err.message, err.reasonCode, err.field, err.details), err instanceof BodyTooLarge ? 413 : API_ERROR_STATUS[err.code]);
     }
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     if(c.req.path.startsWith('/api/imports/old-chats')||c.req.path==='/api/settings/old-chats')console.error('old chat request failed');

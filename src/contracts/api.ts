@@ -70,7 +70,7 @@ export const API_ERROR_REASONS = [
 export type ApiErrorReason = (typeof API_ERROR_REASONS)[number];
 
 export interface ApiErrorBody {
-  error: { code: ApiErrorCode; message: string; reason?: ApiErrorReason; field?: string };
+  error: { code: ApiErrorCode; message: string; reason?: ApiErrorReason; field?: string; details?: Record<string, string> };
 }
 
 export const API_ERROR_STATUS: Record<ApiErrorCode, 400 | 401 | 403 | 404 | 409 | 429 | 500> = {
@@ -93,6 +93,8 @@ export class ApiError extends Error {
     readonly reasonCode?: ApiErrorReason,
     /** اسم الحقل اللي فشل التحقق (لرسائل 400). */
     readonly field?: string,
+    /** بيانات منظمة إضافية للواجهة (مثال: معرّف المستند الموجود اللي بيمنع العملية) — نصوص بس، مفيش أسرار. */
+    readonly details?: Record<string, string>,
   ) {
     super(message);
     // كل خطأ داخلي بيحمل سبب «غير متوقع» تلقائيًا، فالواجهة تعرض النص الخامس بدل الرسالة العامة.

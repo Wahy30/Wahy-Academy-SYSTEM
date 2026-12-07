@@ -25,10 +25,12 @@ export interface DraftFacts { subId: string; childId: string; familyId: string; 
  * المستدعي بيحوّله لرسالة صريحة، مش بيسكته.
  */
 /**
- * قرار الأب 7 ديسمبر 2026: عند إنشاء المسودة، فاتورة **صادرة** بتغطي نفس الفترة = منع (برقمها)،
- * ومسودة **نشطة** بتغطيها = تحذير (برقمها) والكمّل مسموح. الفحص عند الإصدار زي ما هو.
+ * قرار اللجنة 7 ديسمبر 2026 (ب): منع إنشاء المسودة على رأس الفاتورة بقى حارس ذري في `stageDraft`
+ * (`invoice-drafts.ts`) — مسودة نشطة أو فاتورة غير ملغية بنفس (أسرة + عملة + فترة متداخلة) = رفض.
+ * فحص «مسودة نشطة = تحذير والكمّل» اتشال: التحذير اللي بيسمح بالتكرار هو نفس العيب اللي بنقفله.
+ * اللي فاضل هنا: فاتورة صادرة لنفس **الطفل** بفترة متداخلة — رسالة بتسمّي رقم الفاتورة.
  */
-async function periodGuards(ctx: Ctx, childId: string, start: string, end: string): Promise<{ draft_id: string; message: string } | null> {
+async function issuedPeriodGuard(ctx: Ctx, childId: string, start: string, end: string): Promise<void> {
   const issued = await ctx.db.prepare(
     `SELECT i.reference FROM invoice_lines l
        JOIN invoices i ON i.id=l.invoice_id
@@ -37,17 +39,9 @@ async function periodGuards(ctx: Ctx, childId: string, start: string, end: strin
         AND i.period_start<=?3 AND i.period_end>=?2 LIMIT 1`,
   ).bind(childId, start, end).first<{ reference: string | null }>();
   if (issued) throw new ApiError('conflict', 'فيه فاتورة صادرة (' + (issued.reference ?? 'من غير رقم') + ') بتغطي نفس فترة الاشتراك ده. راجعها بدل ما تعمل فاتورة تانية.', 'duplicate_record', 'period_start');
-  const draft = await ctx.db.prepare(
-    `SELECT d.id FROM invoice_draft_lines l
-       JOIN invoice_drafts d ON d.id=l.draft_id
-       JOIN invoice_draft_state st ON st.draft_id=d.id AND st.status='draft'
-       JOIN subscriptions s ON s.id=l.subscription_id
-      WHERE s.child_id=?1 AND d.period_start<=?3 AND d.period_end>=?2 LIMIT 1`,
-  ).bind(childId, start, end).first<{ id: string }>();
-  return draft ? { draft_id: draft.id, message: 'فيه مسودة مفتوحة (' + draft.id + ') بتغطي نفس الفترة. لو كملت هتبقى مسودتين لنفس المدة.' } : null;
 }
 
-export async function draftForBackdatedSubscription(ctx: Ctx, f: DraftFacts): Promise<{ draft_id: string; warning: { draft_id: string; message: string } | null }> {
+export async function draftForBackdatedSubscription(ctx: Ctx, f: DraftFacts): Promise<{ draft_id: string }> {
   const principal = ctx.auth.principal as Principal;
   if (principal.kind !== 'user') throw new ApiError('forbidden', 'إصدار فاتورة اشتراك جاري للموظفين بس.', 'not_permitted');
   const terms = await settingNumber(ctx.db, 'finance.payment_terms_days', 0);
@@ -61,8 +55,8 @@ export async function draftForBackdatedSubscription(ctx: Ctx, f: DraftFacts): Pr
     discount: { mode: 'amount', value: 0 },
     lines: [{ subscription_id: f.subId, currency: f.currency, amount, discount: { mode: 'amount', value: 0 } }],
   };
-  const warning = await periodGuards(ctx, f.childId, f.startDate, body.period_end as string);
+  await issuedPeriodGuard(ctx, f.childId, f.startDate, body.period_end as string);
   // الكتابة على البيلينج من نقطة واحدة في موديول البيلينج نفسه (مراجعة جيميناي v4).
   const r = await createDraftForPrincipal(ctx.db, principal, ctx.now, body);
-  return { draft_id: r.draft_id, warning };
+  return { draft_id: r.draft_id };
 }

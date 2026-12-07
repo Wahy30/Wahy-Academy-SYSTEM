@@ -49,6 +49,11 @@ function normalize(input:unknown,today:string):Input{
 const ACTOR_SQL="SELECT 1 FROM users WHERE id=?1 AND role=?2 AND active=1 AND deleted_at IS NULL";
 const NO_OVERLAP_SQL="SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM invoices WHERE family_id IN "+FAMILY_AND_MERGED_SQL+" AND currency=?6 AND status<>'void' AND period_start<?3 AND period_end>?2)";
 const LINE_SQL="SELECT 1 FROM subscriptions WHERE id=?1 AND family_id=?2 AND currency=?3 AND deleted_at IS NULL AND start_date<?5 AND (end_date IS NULL OR end_date>?4) AND (end_date IS NULL OR end_date>start_date)";
+/** حكم اللجنة 7 ديسمبر 2026 (أ): حارس الرأس بيفحص (أسرة + عملة + فترة متداخلة) بس، ومش بيبص على بند الاشتراك.
+ * الاستعلام ده بيمسك نفس الاشتراك في فاتورة غير ملغية بفترة متداخلة — استعلام واحد لكل إصدار (مش واحد لكل بند)،
+ * والبند المتفوتر مرتين فلوس مش تكرار شكلي. */
+const SUB_LINE_OVERLAP_SQL="SELECT l.subscription_id AS subscription_id,i.reference AS reference FROM invoice_lines l JOIN invoices i ON i.id=l.invoice_id WHERE l.subscription_id IN (SELECT value FROM json_each(?1)) AND l.deleted_at IS NULL AND i.deleted_at IS NULL AND i.status<>'void' AND i.period_start<?3 AND i.period_end>?2 LIMIT 1";
+const SUB_LINE_NO_OVERLAP_SQL="SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM invoice_lines l JOIN invoices i ON i.id=l.invoice_id WHERE l.subscription_id IN (SELECT value FROM json_each(?1)) AND l.deleted_at IS NULL AND i.deleted_at IS NULL AND i.status<>'void' AND i.period_start<?3 AND i.period_end>?2)";
 const byKey=(db:D1Database,key:string)=>db.prepare('SELECT r.invoice_id,r.request_hash,r.created_by,i.family_id,i.deleted_at FROM invoice_issuances r JOIN invoices i ON i.id=r.invoice_id WHERE r.idempotency_key_hash=?1').bind(key).first<Saved>();
 /** الرد الموحّد لأي إصدار/تأكيد: تاريخ الفاتورة وتاريخ القيد اللي اتسجل فعلاً، والفرق بينهم هو الزحزحة (بانر الفترة المقفولة). */
 export async function invoiceReceipt(db:D1Database,id:string,now?:Date):Promise<Receipt>{
@@ -138,10 +143,14 @@ async function stageInvoiceRows(ctx:Ctx,v:Input,key:string,hash:string,actorArgs
   await guardReconciledAncestors(ctx,overlaps.map(i=>i.id));
   const lineArgs=v.lines.map(l=>[l.subscription_id,family,v.currency,v.period_start,v.period_end]);
   for(const args of lineArgs)if(!await ctx.db.prepare(LINE_SQL).bind(...args).first())return conflict('invoice subscription unavailable or currency mismatch','invalid_state');
+  const subArgs=[JSON.stringify(v.lines.map(l=>l.subscription_id)),v.period_start,v.period_end];
+  const billed=await ctx.db.prepare(SUB_LINE_OVERLAP_SQL).bind(...subArgs).first<{subscription_id:string;reference:string|null}>();
+  if(billed)return conflict('الاشتراك ده متفوتر بالفعل في فاتورة ('+(billed.reference??'من غير رقم')+') بفترة متداخلة. راجع الفاتورة دي بدل ما تعمل فاتورة تانية.','duplicate_record','subscription_id',{existing_id:billed.subscription_id,...(billed.reference===null?{}:{existing_reference:billed.reference})});
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   await guardConfirmedInvoicePrices(ctx,v.lines.map(l=>l.subscription_id));
   ctx.tx.assert(ACTOR_SQL,actorArgs);ctx.tx.assert(LIVE_FAMILY_SQL,[family]);ctx.tx.assert(overlapSql,periodArgs);
   for(const args of lineArgs)ctx.tx.assert(LINE_SQL,args);
+  ctx.tx.assert(SUB_LINE_NO_OVERLAP_SQL,subArgs);
   const invoiceId=ulid(),at=ctx.now.toISOString(),receiptId=ulid();
   // الرقم واحد في كل مكان (أحمد 6:54 م): إعادة الإصدار بتوارث مرجع المسودة البديلة (= مرجع الأصلية). الإصدار الجديد (رِلي المنسق 8:03 م): مرجع تسلسلي فريد بيتخزن وقت الإصدار — ممنوع الاشتقاق من المعرف. التحقق من عدم التصادم جوه نفس المعاملة.
   const draftRef=draftId===undefined?null:(await ctx.db.prepare('SELECT reference FROM invoice_drafts WHERE id=?1').bind(draftId).first<{reference:string|null}>())?.reference??null;

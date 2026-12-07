@@ -35,7 +35,10 @@ export interface Message {
 const isEntityType=isChatterEntity;
 /** نوع الكيان في الشاتر ← اسم الجدول في audit_log (سجل المراجعة). الكيانات اللي مالهاش سجل مالهاش مدخل هنا. */
 /** جدول الكيان نفسه في audit_log (للتمييز بين «حدث الكيان» و«حدث مستند تابع» في نص السطر). */
-const AUDIT_ENTITY: Partial<Record<EntityType,string>>={family:'families',child:'children',subscription:'subscriptions',trial:'trials',teacher:'teachers',invoice:'invoices',invoice_draft:'invoice_drafts',payment:'payments',credit_note:'credit_notes'};
+const AUDIT_ENTITY: Partial<Record<EntityType,string>>={family:'families',child:'children',subscription:'subscriptions',trial:'trials',teacher:'teachers',invoice:'invoices',invoice_draft:'invoice_drafts',payment:'payments',credit_note:'credit_notes',
+  // الأنواع اللي اتضافت ٨ ديسمبر ٢٠٢٦: اسم الجدول اللي سجل المراجعة بيكتب فيه
+  expense:'expenses',payroll_payment:'payroll_payments',staff_member:'staff_members',user:'users',settings:'settings',
+  period_lock:'period_lock_actions',reconciliation_item:'reconciliation_issues',journal_entry:'journal_entries',lesson:'lessons',old_chat:'old_chats'};
 /**
  * نطاق سجل المراجعة لكل كيان شاتر: الكيان نفسه **+ أحداث مستنداته المرتبطة** (نمط أودو).
  * العلاقة من الجداول نفسها، مش نسخ ولا جدول جديد — والأسرة بتشوف فواتيرها ودفعاتها وإشعاراتها الدائنة واشتراكاتها وأطفالها.
@@ -109,7 +112,10 @@ const allOnly=(a:Authorization):Predicate=>({sql:a.scope==='all'?'1 = 1':'1 = 0'
 /** Match the owning domain's row policy, intersecting every applicable scope. No SQL input is supplied by the caller. */
 function targetAccess(auth:Authorization,entityType:EntityType,entityId:string,write:boolean):Predicate{
   const scopes=grants(auth,entityType,write);
-  let from:string,live:string,policy:(a:Authorization)=>Predicate;
+  // ساتر المطابقة مجمّع على 'all' بس (قرار ٨ ديسمبر ٢٠٢٦): الكاتب بيسجل entity_id='all'،
+  // فسجل البند الواحد هيرجع فاضي — والساتر الفاضي أسوأ من مفيش ساتر.
+  if(entityType==='reconciliation_item')return {sql:"SELECT 1 WHERE ?1 = 'all'",params:[entityId]};
+  let from:string,live:string,policy:(a:Authorization)=>Predicate,idCol='e.id';
   switch(entityType){
     case 'family':from='families e';live='e.deleted_at IS NULL AND e.anonymized_at IS NULL';policy=a=>scopeWhere(a,'e.assignee_id');break;
     case 'child':from='children e JOIN families f ON f.id=e.family_id';live='e.deleted_at IS NULL AND f.deleted_at IS NULL AND f.anonymized_at IS NULL';policy=a=>scopeWhere(a,'f.assignee_id');break;
@@ -120,9 +126,19 @@ function targetAccess(auth:Authorization,entityType:EntityType,entityId:string,w
     case 'invoice_draft':from='invoice_drafts e JOIN families f ON f.id=e.family_id';live='e.deleted_at IS NULL AND f.anonymized_at IS NULL';policy=allOnly;break;
     case 'payment':from='payments e JOIN families f ON f.id=e.family_id';live='e.deleted_at IS NULL AND f.anonymized_at IS NULL';policy=allOnly;break;
     case 'credit_note':from='credit_notes e JOIN invoices i ON i.id=e.invoice_id JOIN families f ON f.id=i.family_id';live='i.deleted_at IS NULL AND f.anonymized_at IS NULL';policy=allOnly;break;
+    // أنواع ٨ ديسمبر ٢٠٢٦: كلها على مستوى الصلاحية (allOnly) — مفيش صفوف «مسندة» في الحالات دي
+    case 'expense':from='expenses e';live='1 = 1';policy=allOnly;break;
+    case 'payroll_payment':from='payroll_payments e';live='1 = 1';policy=allOnly;break;
+    case 'staff_member':from='staff_members e';live='e.anonymized_at IS NULL';policy=allOnly;break;
+    case 'user':from='users e';live='e.deleted_at IS NULL';policy=allOnly;break;
+    case 'settings':from='settings e';live='e.deleted_at IS NULL';idCol='e.key';policy=allOnly;break;
+    case 'period_lock':from='period_lock_actions e';live='1 = 1';policy=allOnly;break;
+    case 'journal_entry':from='journal_entries e';live='1 = 1';policy=allOnly;break;
+    case 'lesson':from='lessons e';live='e.deleted_at IS NULL';policy=allOnly;break;
+    case 'old_chat':from='old_chats e';live='e.deleted_at IS NULL';policy=allOnly;break;
   }
   const filters=scopes.map(policy);
-  return {sql:`SELECT 1 FROM ${from} WHERE e.id=? AND ${live} AND ${filters.map(p=>'('+p.sql+')').join(' AND ')}`,params:[entityId,...filters.flatMap(p=>p.params)]};
+  return {sql:`SELECT 1 FROM ${from} WHERE ${idCol}=? AND ${live} AND ${filters.map(p=>'('+p.sql+')').join(' AND ')}`,params:[entityId,...filters.flatMap(p=>p.params)]};
 }
 async function requireTarget(ctx:Ctx,entityType:EntityType,entityId:string,write:boolean):Promise<Predicate>{
   const target=targetAccess(ctx.auth,entityType,entityId,write);

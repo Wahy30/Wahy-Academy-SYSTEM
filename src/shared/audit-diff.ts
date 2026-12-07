@@ -1,6 +1,6 @@
 // محرك الفروق المشترك: بيحوّل قبل/بعد من سجل المراجعة لنفس شكل `meta` اللي الساتر بيرسمه.
 // مفيش نص حر ومفيش نسخة تانية في أي شاشة — أي كيان بيكتب before/after بيظهر فرقه هنا تلقائيًا.
-import { HIDDEN_FIELDS, fieldLabel, formatAuditValue } from './audit-fields';
+import { HIDDEN_BY_ENTITY, HIDDEN_FIELDS, fieldLabel, formatAuditValue } from './audit-fields';
 
 export interface MetaField { field: string; label: string; from: string | null; to: string | null }
 
@@ -24,8 +24,9 @@ export function diffMeta(entity: string, before: unknown, after: unknown, limit 
   const siblings = { ...(b ?? {}), ...(a ?? {}) };
   const keys = [...new Set([...(a ? Object.keys(a) : []), ...(b ? Object.keys(b) : [])])];
   const out: MetaField[] = [];
+  const hidden = HIDDEN_BY_ENTITY[entity] ?? [];
   for (const field of keys) {
-    if (HIDDEN_FIELDS.has(field)) continue;
+    if (HIDDEN_FIELDS.has(field) || hidden.includes(field)) continue;
     const hasAfter = a !== null && Object.prototype.hasOwnProperty.call(a, field);
     const hasBefore = b !== null && Object.prototype.hasOwnProperty.call(b, field);
     const to = hasAfter ? a![field] : undefined;

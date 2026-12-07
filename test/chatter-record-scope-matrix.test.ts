@@ -34,8 +34,10 @@ async function insertCreditNote(id: string, invoice: string, hash: string) {
   ]);
 }
 
+/** الأنواع التسعة اللي ليها fixtures هنا؛ الأنواع المضافة ٨ ديسمبر بتتغطى في chatter-entity-scopes.test.ts. */
+const LEGACY: EntityType[] = ['invoice', 'invoice_draft', 'family', 'child', 'subscription', 'trial', 'teacher', 'payment', 'credit_note'];
 type Side = 'in' | 'out';
-type Ids = Record<EntityType, Record<Side, string>>;
+type Ids = Record<string, Record<Side, string>>;
 /** Two isolated copies of every chatter parent: "in" belongs to u_sales / u_teacher, "out" to u_sales2 / u_teacher2. */
 async function fixtures(): Promise<Ids> {
   const ids = {} as Ids;
@@ -50,8 +52,8 @@ async function fixtures(): Promise<Ids> {
     await run("INSERT INTO invoice_drafts(id,family_id,root_id,period_start,period_end,due_date,currency,subtotal,discount_mode,discount_value,invoice_discount,discount_total,total,cap_bps,created_at,created_by,updated_at) VALUES(?1,?2,?1,'2026-12-01','2027-01-01','2026-12-05','USD',1000,'amount',0,0,0,1000,0,?3,'user:u_owner',?3)", s('draft'), fam, AT);
     await run("INSERT INTO payments(id,family_id,kind,amount,currency,paid_at,idempotency_key_hash,request_hash,created_at,updated_at) VALUES(?1,?2,'payment',1000,'USD',?3,?4,?4,?3,?3)", s('pay'), fam, AT, (side === 'in' ? 'a' : 'b').repeat(64));
     await insertCreditNote(s('cn'), s('inv'), (side === 'in' ? 'c' : 'd').repeat(64));
-    const map: Record<EntityType, string> = { family: fam, child: s('child'), subscription: s('sub'), trial: s('trial'), teacher: s('teacher'), invoice: s('inv'), invoice_draft: s('draft'), payment: s('pay'), credit_note: s('cn') };
-    for (const t of ENTITY_TYPES) (ids[t] ??= {} as Record<Side, string>)[side] = map[t];
+    const map: Record<string, string> = { family: fam, child: s('child'), subscription: s('sub'), trial: s('trial'), teacher: s('teacher'), invoice: s('inv'), invoice_draft: s('draft'), payment: s('pay'), credit_note: s('cn') };
+    for (const t of LEGACY) (ids[t] ??= {} as Record<Side, string>)[side] = map[t]!;
   }
   return ids;
 }
@@ -64,8 +66,8 @@ function ctx(p: Principal, permission: Permission = 'chatter.read', now = new Da
 }
 /** Seed one human message per parent directly, so read/remove can be tested independently of the caller's post right. */
 async function seed(ids: Ids, author = 'user:u_owner') {
-  const out = {} as Record<EntityType, Record<Side, string>>;
-  for (const t of ENTITY_TYPES) for (const side of ['in', 'out'] as const) {
+  const out = {} as Record<string, Record<Side, string>>;
+  for (const t of LEGACY) for (const side of ['in', 'out'] as const) {
     const id = `msg_${t}_${side}`;
     await run("INSERT INTO entity_messages(id,entity_type,entity_id,kind,body,created_by,created_at) VALUES(?1,?2,?3,'message','fixture body',?4,?5)", id, t, ids[t][side], author, AT);
     (out[t] ??= {} as Record<Side, string>)[side] = id;
@@ -83,8 +85,8 @@ const OWNER: Principal = { kind: 'user', userId: 'u_owner', role: 'owner', grant
 const ADMIN: Principal = { kind: 'user', userId: 'u_admin', role: 'admin', grants: { ...full('admin'), 'chatter.read': 'all', 'chatter.post': 'all', 'billing.notes': 'all', 'billing.read': 'all' } };
 
 // Expected visibility of the "in"/"out" copy per actor. Finance parents never accept an own scope.
-const EXPECT: Record<string, Record<EntityType, [boolean, boolean]>> = {
-  owner: Object.fromEntries(ENTITY_TYPES.map((t) => [t, [true, true]])) as Record<EntityType, [boolean, boolean]>,
+const EXPECT: Record<string, Partial<Record<EntityType, [boolean, boolean]>>> = {
+  owner: Object.fromEntries(LEGACY.map((t) => [t, [true, true]])) as Partial<Record<EntityType, [boolean, boolean]>>,
   sales_own: { family: [true, false], child: [true, false], subscription: [true, false], trial: [true, false], teacher: [false, false], invoice: [false, false], invoice_draft: [false, false], payment: [false, false], credit_note: [false, false] },
   teacher_own: { family: [false, false], child: [false, false], subscription: [true, false], trial: [true, false], teacher: [true, false], invoice: [false, false], invoice_draft: [false, false], payment: [false, false], credit_note: [false, false] },
 };
@@ -98,8 +100,8 @@ describe('H-01 chatter record scope matrix', () => {
   for (const [name, p] of ACTORS) {
     it(`${name}: read, post and remove follow the parent record policy for every entity type`, async () => {
       const msg = await seed(ids);
-      for (const t of ENTITY_TYPES) for (const [i, side] of (['in', 'out'] as const).entries()) {
-        const allowed = EXPECT[name][t][i], want = allowed ? 'ok' : 'not_found', label = `${name} ${t} ${side}`;
+      for (const t of LEGACY) for (const [i, side] of (['in', 'out'] as const).entries()) {
+        const allowed = EXPECT[name]![t]![i], want = allowed ? 'ok' : 'not_found', label = `${name} ${t} ${side}`;
         const before = await messages();
         const read = await outcome(() => list(ctx(p), t, ids[t][side]));
         expect(read, label + ' read').toBe(want);
@@ -144,7 +146,7 @@ describe('H-01 chatter record scope matrix', () => {
   });
 
   it('the UI capability contract never widens the server decision for own scopes on finance parents', () => {
-    for (const t of ENTITY_TYPES) {
+    for (const t of LEGACY) {
       const finance = CHATTER_DOMAIN[t].read === 'billing.read';
       expect(chatterCapability(t, (perm) => effectiveScope(SALES_OWN, perm)), t).toBe(!finance);
       expect(chatterCapability(t, (perm) => effectiveScope(OWNER, perm), true), t).toBe(true);
@@ -154,7 +156,7 @@ describe('H-01 chatter record scope matrix', () => {
 
   it('revoking either the chatter grant or the owning domain grant denies every operation without side effects', async () => {
     const msg = await seed(ids);
-    for (const t of ENTITY_TYPES) {
+    for (const t of LEGACY) {
       const d = CHATTER_DOMAIN[t];
       for (const revoked of ['chatter.read', d.read, 'chatter.post', d.post] as Permission[]) {
         const grants = full('owner'); delete grants[revoked];

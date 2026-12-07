@@ -58,6 +58,11 @@ export const HIDDEN_FIELDS: ReadonlySet<string> = new Set([
   'created_at', 'updated_at',
 ]);
 
+/** حقول حساسة لكل كيان: مالهاش أي عرض في الساتر، حتى لصاحب أعلى صلاحية على الكيان. */
+export const HIDDEN_BY_ENTITY: Readonly<Record<string, readonly string[]>> = {
+  users: ['email', 'username', 'role', 'role_key', 'password_hash', 'totp_secret_enc', 'totp_pending_enc', 'totp_last_step', 'auth_version'],
+};
+
 /** حقول المبالغ: بتتقري بالوحدات الصغرى وبتتعرض بعملتها. */
 export const MONEY_FIELDS: ReadonlySet<string> = new Set([
   'amount', 'subtotal', 'discount_total', 'discount_amount', 'total', 'credit_amount', 'debt_reduction',

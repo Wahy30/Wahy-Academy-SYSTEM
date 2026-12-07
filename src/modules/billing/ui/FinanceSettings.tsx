@@ -5,9 +5,10 @@ import { useResource } from '../../../web/useResource';
 import { Result } from './parts';
 import { canEditFinanceSettings, canManageLedgerSources, loadLedgerSources, setLedgerSource, type LedgerSource } from './finance-settings-client';
 import { ConfigGroup } from '../../core/ui/ConfigGroup';
+import { UnavailablePage } from '../../../web/components';
 
 export function FinanceSettings({ me }: { me: Me }) {
-  if (!canEditFinanceSettings(me)) return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
+  if (!canEditFinanceSettings(me)) return <UnavailablePage title="إعدادات الحسابات" need="محتاجة صلاحية إدارة إعدادات الحسابات (المالك)." />;
   return <section className="billing-screen">
     <div className="screen-heading"><div><h2>إعدادات الحسابات</h2><p className="billing-intro">حدود الخصم وخصم الأخوات وباقي قيم الحسابات. كل تغيير محتاج سبب، وبيتسجل مين غيّره وإمتى.</p></div></div>
     <ConfigGroup me={me} group="finance" />

@@ -90,6 +90,15 @@ export function ErrorState({ message, retry }: { message: string; retry?: () => 
     <button type="button" className="link" aria-label="إغلاق التنبيه" onClick={() => setClosed(true)}>إغلاق</button>
   </div>;
 }
+/** صفحة/قسم مش متاح (بند ٤، ٨ ديسمبر ٢٠٢٦): صيغة واحدة لكل بلوك صلاحية في السيستم — السبب، وإيه اللي محتاجه
+ *  المستخدم. بتاخد شكل `.screen-error` المشترك (نفس الحدود والخلفية واللون من tokens.css)، لكن من غير زر إغلاق:
+ *  ده بلوك محتوى، وإغلاقه بيسيب الشاشة فاضية. «need» جوه نفس الصندوق تحت السبب — السبب والحل حاجة واحدة.
+ *  «need» بيسمّي الصلاحية بالاسم اللي في شاشة الصلاحيات، مش «محتاج صلاحية» عامة.
+ *  variant="section" للتاب/القسم اللي عنوانه من بره (مفيش <section> ولا عنوان)، و«title» للصفحة اللي عنوانها منها. */
+export function UnavailablePage({ title, reason = 'الصفحة مش متاحة لحسابك.', need, variant = 'page' }: { title?: string; reason?: string; need?: string; variant?: 'page' | 'section' }) {
+  const box = <div className="screen-error" role="alert"><p>{reason}</p>{need && <p>{need}</p>}</div>;
+  return variant === 'section' ? box : <section>{title && <h2>{title}</h2>}{box}</section>;
+}
 /** عزل اتجاه لمدى رقمي (طلب أحمد 5 ديسمبر): «1-80 من 181» كانت بتتقرا «80-1» لأن الرقمين والشرطة واقعين في نص عربي.
  *  LRI (U+2066) و PDI (U+2069) بيعزلوا الرقم فترتيبه بيتحسب لوحده جوه أي اتجاه، من غير ما نغيّر اتجاه السطر. */
 export const ltrIsolate = (value: string | number) => `\u2066${value}\u2069`;

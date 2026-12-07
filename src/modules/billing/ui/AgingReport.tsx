@@ -7,7 +7,7 @@ import { ListView } from '../../../web/list/ListView';
 import { useResource } from '../../../web/useResource';
 import { Money, Result, Table } from './parts';
 import { AGING_BUCKETS, canReadAging, loadAging, type AgingBucket, type AgingCur, type AgingRow } from './aging-client';
-import { DateField, PageHeader } from '../../../web/components';
+import { DateField, PageHeader, UnavailablePage } from '../../../web/components';
 import { formatDate } from '../../../web/format';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 
@@ -17,7 +17,7 @@ const cairoToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Ca
 const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 export function AgingReport({ me }: { me: Me }) {
-  if (!canReadAging(me)) return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
+  if (!canReadAging(me)) return <UnavailablePage title="أعمار الديون" need="محتاجة صلاحية قراءة أعمار الديون — للمالك والمحاسب." />;
   const [currency, setCurrency] = useState<AgingCur>('USD'), [asOf, setAsOf] = useState(cairoToday());
   const [start, setStart] = useState(''), [end, setEnd] = useState('');
   const valid = isDate(asOf) && (!start || isDate(start)) && (!end || isDate(end)) && (!start || !end || start <= end);

@@ -8,7 +8,7 @@ import { ListView } from '../../../web/list/ListView';
 import { canChangePeriodLock, canReadLedgerReports } from './ledger-reports-client';
 import { cairoDay, formatDate } from '../../../web/format';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
-import { DateField, LabelSelect, PageHeader } from '../../../web/components';
+import { DateField, LabelSelect, PageHeader, UnavailablePage } from '../../../web/components';
 
 export interface RateRow { id: string; from_currency: string; to_currency: string; effective_date: string; rate_scaled: number; rate_scale: number; created_by: string; created_at: string }
 const CUR = ['USD', 'EGP'] as const;
@@ -30,7 +30,7 @@ const FX_CONFLICTS: Record<string, string> = {
 };
 
 export function ExchangeRates({ me }: { me: Me }) {
-  if (!canReadLedgerReports(me)) return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
+  if (!canReadLedgerReports(me)) return <UnavailablePage title="أسعار الصرف" need="محتاجة صلاحية قراءة التقارير المحاسبية." />;
   const owner = canChangePeriodLock(me);
   const [from, setFrom] = useState<string>('USD'), [date, setDate] = useState(today()), [rate, setRate] = useState(''), [src, setSrc] = useState<'cbe' | 'bank' | 'other'>('cbe'), [reference, setReference] = useState(''), [busy, setBusy] = useState(false), [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null), [key, setKey] = useState(() => crypto.randomUUID()), [confirmLarge, setConfirmLarge] = useState(false), [askConfirm, setAskConfirm] = useState(false);
   const to = from === 'USD' ? 'EGP' : 'USD', scaled = scaleRate(rate), dateOk = /^\d{4}-\d{2}-\d{2}$/.test(date);

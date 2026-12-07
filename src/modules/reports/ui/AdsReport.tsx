@@ -1,7 +1,7 @@
 // المرحلة 3: مؤشرات الإعلانات ومطابقة ميتا بالأكاديمية — بتاريخ أول محادثة، بالدولار (المصري بسعر الصرف).
 import { useState, type FormEvent } from 'react';
 import { api, type Me } from '../../../web/api';
-import { ErrorState, LoadingState, StatusBadge } from '../../../web/components';
+import { ErrorState, LoadingState, StatusBadge, UnavailablePage } from '../../../web/components';
 import { DateField } from '../../../web/components';
 import { FilterSelect } from '../../../web/control-panel/FilterControls';
 import { todayInCairo } from '../../../web/format';
@@ -60,7 +60,7 @@ function FullAdsReport({ me }: { me: Me }) {
     { key: 'roas', label: 'ROAS أول شهر', render: ({ data }) => <M m={data.metrics.roas_first_month} kind="ratio"/> },
     { key: 'cac', label: 'CAC (تكلفة اكتساب الأسرة)', render: ({ data }) => data.metrics.cac === undefined ? null : <M m={data.metrics.cac}/> },
   ];
-  if (!canReadAdsReport(me)) return <p role="alert">التقرير متاح للمالك والإدارة والتسويق بس.</p>;
+  if (!canReadAdsReport(me)) return <UnavailablePage variant="section" reason="التقرير متاح للمالك والإدارة والتسويق بس." need="محتاجة صلاحية قراءة تقرير الإعلانات." />;
   return <>
     <header className="reports-panel-heading"><h3>الإعلانات: ميتا جنب الأكاديمية</h3><p>الأسر محسوبة بتاريخ <strong>أول محادثة من الإعلان</strong>، والصرف لنفس الفترة. التحويل النهائي = أول دفعة. كل المبالغ بالدولار (المصري شامل ضريبة القيمة المضافة VAT ومصاريف البنك بسعر صرف اليوم).</p></header>
     <form noValidate className="reports-filter" onSubmit={apply}>

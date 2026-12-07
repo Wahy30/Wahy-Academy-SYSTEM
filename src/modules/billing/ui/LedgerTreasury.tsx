@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { HttpError, api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { DateField, Field, Result, Table } from './parts';
-import { LabelSelect, MonthField } from '../../../web/components';
+import { LabelSelect, MonthField, UnavailablePage } from '../../../web/components';
 import { ListView } from '../../../web/list/ListView';
 import { canChangePeriodLock, canReadLedgerScreen } from './ledger-reports-client';
 import { moneyText, parseMinor } from './money';
@@ -30,7 +30,7 @@ interface Recon { account_id: string; number?: string | null; label: string; cur
 interface Opening { account_id: string; currency: string; amount: number }
 const CURS = ['EGP', 'USD'] as const;
 export function LedgerTreasury({ me }: { me: Me }) {
-  if (!canReadLedgerScreen(me)) return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
+  if (!canReadLedgerScreen(me)) return <UnavailablePage title="الأرصدة والتحويلات" need="محتاجة صلاحية قراءة دفتر الحسابات." />;
   const owner = canChangePeriodLock(me);
   const [busy, setBusy] = useState(false), [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   // اسم الحقل اللي الـAPI رجّع عليه خطأ (error.field) — الخانة بتاخد aria-invalid (QA 5 ديسمبر)

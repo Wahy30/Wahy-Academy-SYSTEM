@@ -8,7 +8,7 @@ import { Result, Table } from './parts';
 import { canChangePeriodLock, canReadLedgerScreen } from './ledger-reports-client';
 import { scaleRate, showRate } from './ExchangeRates';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
-import { DateField, EmptyState } from '../../../web/components';
+import { DateField, EmptyState, UnavailablePage } from '../../../web/components';
 
 interface Src { code: string; label: string; url: string; attribution: { text: string; url: string } | null; enabled: boolean; updated_at: string | null }
 interface Sources { sources: Src[]; last_rate: { effective_date: string; rate_scaled: number; status: string; source: string } | null }
@@ -16,7 +16,7 @@ const STATUS: Record<string, string> = { accepted: 'تلقائي', carried: 'م�
 const FROM: Record<string, string> = { cbe: 'البنك المركزي', bank: 'بنك', other: 'حاجة تانية' };
 const today = () => new Date().toISOString().slice(0, 10);
 export function FxRateSettings({ me }: { me: Me }) {
-  if (!canReadLedgerScreen(me)) return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
+  if (!canReadLedgerScreen(me)) return <UnavailablePage title="مصدر سعر الصرف" need="محتاجة صلاحية قراءة دفتر الحسابات." />;
   const owner = canChangePeriodLock(me);
   const [busy, setBusy] = useState(false), [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null), [tests, setTests] = useState<Record<string, string>>({});
   const [day, setDay] = useState(today()), [rate, setRate] = useState(''), [src, setSrc] = useState('cbe'), [ref, setRef] = useState(''), [big, setBig] = useState(false);

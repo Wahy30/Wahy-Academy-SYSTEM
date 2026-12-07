@@ -53,7 +53,10 @@ it('FormNotices: سطر لكل تنبيه بنوعه ودوره وزرار ال�
   expect(host.querySelector('.wahy-form-notices')).toBeNull();
 });
 
-it('الفاتورة: تنبيه الرصيد الدائن تحت الأزرار، و«استخدام الرصيد» بيفتح النموذج أول الورقة بأقل مبلغ مسموح', { timeout: 20000 }, async () => {
+// قرار ٧ ديسمبر ٢٠٢٦ (بعد مراجعة جيميناي على الستيدج): كان النموذج بيحط مبلغ أول مصدر بس، فطلب 5.00 على مصادر
+// 4.00 + 1.00 كان بيتطبق 4.00 والـ1.00 محتاج ضغطة تانية. العقد بقى «أقصى مبلغ قابل للتطبيق» = الأقل من
+// (مجموع المتاح، أقصى مبلغ للتطبيق، الباقي على الفاتورة)، والمصادر بتتستهلك بالترتيب في ضغطة واحدة.
+it('الفاتورة: تنبيه الرصيد الدائن تحت الأزرار، و«استخدام الرصيد» بيفتح النموذج أول الورقة بأقصى مبلغ قابل للتطبيق', { timeout: 20000 }, async () => {
   await openInvoice(page());
   const notice = [...host.querySelectorAll('.wahy-form-notice')].find(n => n.textContent?.includes('رصيد دائن'))!;
   expect(notice).toBeTruthy();
@@ -66,6 +69,28 @@ it('الفاتورة: تنبيه الرصيد الدائن تحت الأزرار
   expect(host.querySelector('.wahy-form-content')!.firstElementChild).toBe(form);
   // التنبيه بيختفي طول ما النموذج مفتوح.
   expect(host.textContent).not.toContain('تقدر تسدد بيه');
+});
+
+it('الفاتورة: أقصى مبلغ قابل للتطبيق = الأقل بين المتاح والباقي على الفاتورة', { timeout: 20000 }, async () => {
+  // رصيد الأسرة 500.00 والفاتورة باقي فيها 20.00 — النموذج ميحطش 500، يحط 20.
+  await openInvoice(page({ remaining: 2000, balances: { currency: 'USD', balance: 50000, reserved: 0, available: 50000, max_apply: 50000, lots: [{ ...lot, available: 50000, balance: 50000 }] } }));
+  const notice = [...host.querySelectorAll('.wahy-form-notice')].find(n => n.textContent?.includes('رصيد دائن'))!;
+  await act(async () => { (notice.querySelector('button') as HTMLButtonElement).click(); });
+  expect((host.querySelector('form[aria-label="استخدام رصيد الأسرة"] input') as HTMLInputElement).value).toBe('20.00');
+});
+
+it('الفاتورة: ضغطة واحدة بتستهلك المصادر بالترتيب بالمبلغ الكامل', { timeout: 20000 }, async () => {
+  const lots = [{ ...lot, id: 'L1', reference: 'PAY/2026/00086', available: 400, balance: 400 }, { ...lot, id: 'L2', reference: 'RINV/00013', available: 100, balance: 100 }];
+  await openInvoice(page({ balances: { currency: 'USD', balance: 500, reserved: 0, available: 500, max_apply: 500, lots } }));
+  const notice = [...host.querySelectorAll('.wahy-form-notice')].find(n => n.textContent?.includes('رصيد دائن'))!;
+  await act(async () => { (notice.querySelector('button') as HTMLButtonElement).click(); });
+  const form = host.querySelector('form[aria-label="استخدام رصيد الأسرة"]')!;
+  expect((form.querySelector('input') as HTMLInputElement).value).toBe('5.00');
+  await act(async () => { form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); await new Promise(r => setTimeout(r, 30)); });
+  const posts = (globalThis.fetch as unknown as { mock: { calls: [string, RequestInit?][] } }).mock.calls
+    .filter(([url]) => String(url).includes('/billing/credit-applications'))
+    .map(([, init]) => JSON.parse(String(init?.body)));
+  expect(posts.map((b: { origin_id: string; amount: number }) => [b.origin_id, b.amount])).toEqual([['L1', 400], ['L2', 100]]);
 });
 
 it('الفاتورة: مفيش تنبيه رصيد لو مفيش رصيد، أو الفاتورة مسددة، أو الحساب مايشوفش تطبيق الرصيد', { timeout: 20000 }, async () => {

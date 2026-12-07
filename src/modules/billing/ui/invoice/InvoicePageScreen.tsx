@@ -56,7 +56,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   const saved = useRef(false);
   const [tab, setTab] = useState<'payments' | 'credit_notes' | 'ledger'>('payments'), [preview, setPreview] = useState(false), [returnOpen, setReturnOpen] = useState(false), [reason, setReason] = useState('');
   const [deleteOpen,setDeleteOpen]=useState(false);
-  const [creditOpen, setCreditOpen] = useState(false), [creditLot, setCreditLot] = useState(''), [creditAmount, setCreditAmount] = useState('');
+  const [creditOpen, setCreditOpen] = useState(false), [creditAmount, setCreditAmount] = useState('');
   const [cnOpen, setCnOpen] = useState(false), [cnAmount, setCnAmount] = useState(''), [cnReason, setCnReason] = useState(''), [cnData, setCnData] = useState<{ creditable: number; reasons: string[] | null } | null>(null);
   const [ledger, setLedger] = useState<LedgerView | null>(null), [ledgerError, setLedgerError] = useState(false);
   // طباعة PDF (بند 6): بنرسم نفس صورة الفاتورة المعتمدة، بنعرضها في منطقة طباعة مخفية، وبنفتح حوار الطباعة —
@@ -129,9 +129,18 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   const creditAvail = data?.balances?.available ?? 0;
   const applyAction = actions.apply_credit;
   const firstLot = creditLots[0];
+  // قرار ٧ ديسمبر ٢٠٢٦ (بعد مراجعة جيميناي على الستيدج): «استخدام الرصيد» كان بيحسب المبلغ من أول مصدر بس،
+  // فطلب 5.00 على مصادر 4.00 + 1.00 كان بيحط 4.00 والـ1.00 محتاج ضغطة تانية — والبانر وعد بالـ5.00.
+  // أقصى مبلغ قابل للتطبيق = الأقل من (مجموع المتاح، أقصى مبلغ للتطبيق، الباقي على الفاتورة)،
+  // والتطبيق الواحد بيستهلك المصادر بالترتيب.
+  const applyCap = () => Math.min(
+    creditLots.reduce((sum, l) => sum + (l.available ?? 0), 0),
+    data?.balances?.max_apply ?? Number.POSITIVE_INFINITY,
+    typeof remaining === 'number' ? remaining : Number.POSITIVE_INFINITY);
+  const applyPlan = (amount: number) => { const plan: { id: string; amount: number }[] = []; let left = amount; for (const l of creditLots) { if (left <= 0) break; const take = Math.min(left, l.available ?? 0); if (take > 0) { plan.push({ id: l.id, amount: take }); left -= take; } } return plan; };
   const today = cairoDay(new Date().toISOString());
   const pastDue = open_ && typeof remaining === 'number' && remaining > 0 && !!doc?.due_date && !!today && doc.due_date < today;
-  const openCredit = () => { const avail = firstLot?.available ?? 0, cap = Math.min(avail, data?.balances?.max_apply ?? avail, typeof remaining === 'number' ? remaining : avail); setCreditLot(firstLot?.id ?? ''); setCreditAmount((Math.max(cap, 0) / 100).toFixed(2)); setCreditOpen(true); };
+  const openCredit = () => { setCreditAmount((Math.max(applyCap(), 0) / 100).toFixed(2)); setCreditOpen(true); };
   const notices: (FormNotice | null | false)[] = [
     !!flash && { key: 'flash', role: 'status', tone: 'info', content: flash },
     !!printNote && { key: 'print', role: 'status', tone: 'warning', content: printNote },
@@ -172,8 +181,10 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
     {!data && !error && <div className="invoice-skeleton" role="status" aria-busy="true" aria-label="جارٍ تحميل الفاتورة"><span className="invoice-skeleton-bar w40" /><span className="invoice-skeleton-bar w70" /><span className="invoice-skeleton-bar w55" /><span className="invoice-skeleton-bar w90" /><span className="invoice-skeleton-bar w65" /></div>}
     {error && <><p role="alert" className="billing-notice">{error}</p><div className="screen-actions"><button type="button" className="link" onClick={onClose}>إغلاق</button></div></>}
     {data && doc && <div className="wahy-form-content">
-      {creditOpen && <form noValidate className="screen-actions" role="group" aria-label="استخدام رصيد الأسرة" onSubmit={e => { e.preventDefault(); const amt = parseMinor(creditAmount); const lot = (data.balances?.lots ?? []).find(l => l.id === creditLot); const max = Math.min(data.balances?.max_apply ?? 0, lot?.available ?? lot?.balance ?? 0); if (amt === null || amt <= 0 || amt > max) { setFlash('المبلغ لازم يكون أكبر من صفر وفي حدود المتاح.'); return; } void act(() => api('POST', '/billing/credit-applications', { origin_id: creditLot, invoice_id: id, amount: amt, currency, idempotency_key: crypto.randomUUID() }), 'الرصيد اتطبق على الفاتورة.').then(() => { setCreditOpen(false); setCreditAmount(''); }); }}>
-        <label>المصدر<select value={creditLot} onChange={e => setCreditLot(e.target.value)}>{(data.balances?.lots ?? []).map(l => <option key={l.id} value={l.id}>{l.reference ?? 'رصيد الأسرة'}، متاح {((l.available ?? 0) / 100).toFixed(2)} {currency}</option>)}</select></label>
+      {creditOpen && <form noValidate className="screen-actions" role="group" aria-label="استخدام رصيد الأسرة" onSubmit={e => { e.preventDefault(); const amt = parseMinor(creditAmount); if (amt === null || amt <= 0 || amt > applyCap()) { setFlash('المبلغ لازم يكون أكبر من صفر وفي حدود المتاح.'); return; } const plan = applyPlan(amt); if (!plan.length) { setFlash('مفيش رصيد متاح للتطبيق.'); return; } void act(async () => { let applied = 0; for (const step of plan) { try { await api('POST', '/billing/credit-applications', { origin_id: step.id, invoice_id: id, amount: step.amount, currency, idempotency_key: crypto.randomUUID() }); applied += step.amount; } catch (err) { if (applied > 0) throw new Error('اتطبق ' + (applied / 100).toFixed(2) + ' من ' + (amt / 100).toFixed(2) + ' — الباقي ما اتحفظش. راجع الفاتورة وجرّب تاني.'); throw err; } } }, 'الرصيد اتطبق على الفاتورة.').then(() => { setCreditOpen(false); setCreditAmount(''); }); }}>
+        {/* عيب ٧ ديسمبر ٢٠٢٦: القايمة كانت بتعرض كل المصادر بما فيها اللي متاحها 0.00 (وهي مخفية في «أرصدة متاحة»)،
+            والمصدر الواحد مكانش كافي لتطبيق المبلغ كله. بقى فيه سطر بيقول المصادر بترتيب الخصم بدل قايمة مضلّلة. */}
+        <p className="hint">{creditLots.length === 1 ? <>المصدر: {creditLots[0]!.reference ?? 'رصيد الأسرة'}، متاح {((creditLots[0]!.available ?? 0) / 100).toFixed(2)} {currency}</> : <>هيتخصم بالترتيب: {applyPlan(parseMinor(creditAmount) ?? 0).map(step => { const lot = creditLots.find(l => l.id === step.id); return (lot?.reference ?? 'رصيد الأسرة') + ' ' + (step.amount / 100).toFixed(2); }).join(' ثم ') || '—'}</>}</p>
         <label>المبلغ<input inputMode="decimal" dir="ltr" value={creditAmount} onChange={e => setCreditAmount(e.target.value)} placeholder="0.00" /></label>
         <button type="submit" className="billing-secondary" disabled={busy}>تطبيق الرصيد</button>
         <button type="button" className="link" onClick={() => setCreditOpen(false)}>تراجع</button>
@@ -229,9 +240,11 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
           return <li key={l.id}>
             <span className="credit-lot-source">{l.reference ?? 'رصيد الأسرة'}</span>
             <Money amount={avail} currency={currency} />
-            <time dateTime={l.created_at ?? undefined}>{formatInstant(l.created_at)}</time>
+            {/* عيب ٧ ديسمبر ٢٠٢٦ (مراجعة جيميناي): التاريخ ده تاريخ تحويل المصدر لرصيد دائن، مش تاريخ الدفعة نفسها
+                (PAY/2026/00001 اتعرض «٧ ديسمبر» والدفعة ٣٠ نوفمبر). التسمية بقت صريحة عشان محدش يقراه غلط. */}
+            <time dateTime={l.created_at ?? undefined}>اتحول لرصيد في {formatInstant(l.created_at)}</time>
             {a?.visible && <button type="button" className="billing-secondary" disabled={!a.allowed || busy} title={a.allowed ? undefined : a.reason}
-              onClick={() => { setCreditLot(l.id); setCreditAmount((avail / 100).toFixed(2)); setCreditOpen(true); }}>إضافة</button>}
+              onClick={() => { setCreditAmount((Math.min(avail, applyCap()) / 100).toFixed(2)); setCreditOpen(true); }}>إضافة</button>}
           </li>;
         })}</ul>
       </section>}
@@ -242,7 +255,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
         </>}
         {/* DE-DISP-01 (QA 4 Dec 2026): لو فيه جزء محجوز، السطر ده بيقول السبب ببساطة قبل الزرار. */}
         {typeof data.balances.reserved === 'number' && data.balances.reserved > 0 && <p className="hint">الجزء المحجوز مربوط بطلب استرداد لسه مفتوح. بيتفك لوحده لما الطلب يتلغي أو يتقفل، وبعدها يبقى متاح للاستخدام.</p>}
-        {btn('apply_credit', 'استخدم رصيد الأسرة', () => { setCreditLot(data.balances?.lots?.[0]?.id ?? ''); setCreditOpen(true); })}
+        {btn('apply_credit', 'استخدم رصيد الأسرة', openCredit)}
         {blocked('apply_credit') && <p className="hint">{blocked('apply_credit')}</p>}
       </section>}
       <Notebook<'payments' | 'credit_notes' | 'ledger'> label="تفاصيل الفاتورة" activeKey={tab} onChange={setTab} tabs={[

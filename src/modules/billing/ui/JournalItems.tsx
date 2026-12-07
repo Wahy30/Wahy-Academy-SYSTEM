@@ -36,7 +36,15 @@ export function JournalItems({ entries, label = 'بنود اليومية' }: { e
           </tr>)}
         </tbody>
       </Fragment>)}
-      {single && <tfoot><tr><th scope="row" colSpan={2}>الإجمالي</th><td className="ji-num"><Money amount={total.debit} currency={single} /></td><td className="ji-num"><Money amount={total.credit} currency={single} /></td></tr></tfoot>}
+      {/* قرار ٧ ديسمبر ٢٠٢٦ (مراجعة جيميناي): كان المستخدم لازم يطرح بإيده عشان يتأكد إن القيد متوازن.
+          بقى فيه سطر «الفرق» تحت الإجمالي: «مطابق» لو صفر، وأحمر وبيّن لو فيه فرق. */}
+      {single && <tfoot>
+        <tr><th scope="row" colSpan={2}>الإجمالي</th><td className="ji-num"><Money amount={total.debit} currency={single} /></td><td className="ji-num"><Money amount={total.credit} currency={single} /></td></tr>
+        <tr className="journal-difference" data-balanced={total.debit === total.credit || undefined}>
+          <th scope="row" colSpan={2}>الفرق (مدين − دائن)</th>
+          <td className="ji-num" colSpan={2}>{total.debit === total.credit ? 'مطابق' : <>{total.debit > total.credit ? 'مدين زيادة ' : 'دائن زيادة '}<Money amount={Math.abs(total.debit - total.credit)} currency={single} /></>}</td>
+        </tr>
+      </tfoot>}
     </table>
   </TableScroll>;
 }

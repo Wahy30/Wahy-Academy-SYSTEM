@@ -425,6 +425,9 @@
 .journal-items td.ji-num[data-zero] { color: var(--muted); opacity: .6; }
 .journal-items .ji-label { color: var(--muted); }
 .journal-items .ji-code { display: inline-block; min-inline-size: 3.2rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.journal-items .journal-difference th, .journal-items .journal-difference td { font-weight: 700; }
+.journal-items .journal-difference[data-balanced] th, .journal-items .journal-difference[data-balanced] td { color: var(--muted); font-weight: 600; }
+.journal-items .journal-difference:not([data-balanced]) th, .journal-items .journal-difference:not([data-balanced]) td { color: var(--danger); background: #fbe9e9; }
 .journal-items .journal-entry-head th { padding: 8px 10px 3px; border-block-end: 1px solid var(--border); background: var(--surface-2); text-align: start; font-size: .8rem; font-weight: 700; color: var(--ink-2); }
 .journal-items .journal-entry-head span + span::before { content: '·'; margin-inline: .45rem; color: var(--muted); }
 .journal-items .ji-status { color: var(--danger); }

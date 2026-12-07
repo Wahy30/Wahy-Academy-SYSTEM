@@ -104,6 +104,31 @@ it('الفاتورة: مفيش تنبيه رصيد لو مفيش رصيد، أو
   expect(host.textContent).not.toContain('رصيد دائن');
 });
 
+// قرار ٧ ديسمبر ٢٠٢٦ (مراجعة جيميناي): المستخدم كان لازم يطرح بإيده عشان يتأكد إن القيد متوازن.
+it('تاب القيود: سطر «الفرق» تحت الإجمالي — «مطابق» لما يكون صفر، وأحمر لما يبقى فيه فرق', { timeout: 20000 }, async () => {
+  await openInvoice(page());
+  const tab = [...host.querySelectorAll('[role="tab"]')].find(b => b.textContent === 'القيود') as HTMLButtonElement;
+  await act(async () => { tab.click(); await new Promise(r => setTimeout(r, 20)); });
+  const balanced = host.querySelector('tr.journal-difference')!;
+  expect(balanced).not.toBeNull();
+  expect(balanced.textContent).toContain('الفرق');
+  expect(balanced.textContent).toContain('مطابق');
+  expect(balanced.hasAttribute('data-balanced')).toBe(true);
+  act(() => root.unmount()); host.remove(); vi.resetModules();
+  // قيد مش متوازن فعليًا: ٤٠ مدين مقابل ٣٩ دائن.
+  const original = ledger.entries[1]!.lines[1]!.credit;
+  ledger.entries[1]!.lines[1]!.credit = 3900;
+  try {
+    await openInvoice(page());
+    const tab2 = [...host.querySelectorAll('[role="tab"]')].find(b => b.textContent === 'القيود') as HTMLButtonElement;
+    await act(async () => { tab2.click(); await new Promise(r => setTimeout(r, 20)); });
+    const row = host.querySelector('tr.journal-difference')!;
+    expect(row.hasAttribute('data-balanced')).toBe(false);
+    expect(row.textContent).toContain('مدين زيادة');
+    expect(row.textContent).toContain('1.00 USD');
+  } finally { ledger.entries[1]!.lines[1]!.credit = original; }
+});
+
 it('الفاتورة: تاريخ الاستحقاق اللي عدّى بيظهر تنبيه بالمتبقي', { timeout: 20000 }, async () => {
   await openInvoice(page({ invoice: { ...page().invoice, due_date: '2020-01-05' }, balances: null }));
   const due = [...host.querySelectorAll('.wahy-form-notice')].find(n => n.textContent?.includes('عدّى'))!;

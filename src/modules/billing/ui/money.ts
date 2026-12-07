@@ -22,6 +22,9 @@ export function moneyInputError(input:string):string|null {
   const latin=raw.replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-0x660)).replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-0x6f0)).replace('٫','.');
   if(/^[-−]/.test(latin))return 'المبلغ لازم يكون أكبر من صفر — المبلغ السالب مش مسموح.';
   if(/^0*(?:\.0{1,2})?$/.test(latin))return 'المبلغ لازم يكون أكبر من صفر.';
+  // عيب QA 7 ديسمبر (الدفعة التانية): «1.234» كان بياخد رسالة السقف — رقم صغير وبيتقال له أكبر مبلغ مسموح.
+  // السبب الحقيقي هو عدد الخانات العشرية، فبقى ليه رسالته قبل فحص السقف.
+  if(/^\d*\.\d{3,}$/.test(latin))return 'المبلغ بأقصى خانتين عشريتين — اكتبه زي 120.00 أو 120.50.';
   if(/^\d+(?:\.\d+)?$/.test(latin))return 'أكبر مبلغ مسموح '+MONEY_MAX_TEXT+'.';
   return 'المبلغ لازم يكون رقم، زي 120.00.';
 }

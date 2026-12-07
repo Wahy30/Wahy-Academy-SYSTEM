@@ -17,7 +17,7 @@ import { CURRENCIES,type Currency } from '../../../contracts/types';
 import { AddManualAdAccount, MetaSpend } from './MetaSpend';
 import { Field,Money,Unavailable } from './parts';
 import { UnsavedPrompt } from '../../../web/unsaved-prompt';
-import { parseMinor } from './money';
+import { moneyInputError, parseMinor } from './money';
 import { expenseGrant,expenseReadGrant,adGrant,expenseStates as states,payees,descriptions,cancelReasons,voidReasons,adReasons,optionLabel,validDay,parseSpendMinor,minorInput,categories,accounts,readExpense,createExpenseWriter,load,validFacts,type Loaded,type Account,type ExpenseFacts,type ExpenseView,type ExpenseAck,type Intent,type ManualSpend,type ExpenseDocumentRow } from './expense-client';
 type Tab='expense'|'ad';
 type ExpenseInput={category:string;payee:string;description:string;currency:Currency|'';amount:string;date:string;receipt:boolean};
@@ -70,10 +70,13 @@ function Screen({me,initialView}:{me:Me;initialView:'list'|'new'}){
  function leaveTo(next:Tab){setPendingTab(null);setBase(initialExpense());setInput(initialExpense());setAd(initialAd());setTab(next);setFeedback(null);}
  function buildExpenseIntent():Intent|null{setFeedback(null);const n=parseMinor(input.amount);
   // QA 5 ديسمبر (بند 82): رسالة واحدة لأربع احتمالات = المستخدم مش عارف الغلط فين. كل حقل له رسالته وعلامته.
+  // عيب QA 7 ديسمبر (بند 71): المبلغ كان بيتفحص بـparseMinor ورسالة واحدة «أكبر من صفر» — فـ«1.234» يقول له أكبر من صفر
+  // وهو أكبر، والسبب الحقيقي خانتين عشريتين. الفحص بقى من moneyInputError المشتركة، زي فورم الدفع.
+  const amountProblem=moneyInputError(input.amount);
   const problem:[string,string]|null=
     !cats.some(c=>c.code===input.category)?['category','اختار تصنيف المصروف من القايمة.']
     :!input.currency?['currency','اختار العملة (جنيه أو دولار).']
-    :n===null||n<=0?['amount','المبلغ لازم يكون رقم أكبر من صفر. صحّح خانة المبلغ.']
+    :amountProblem?['amount',amountProblem]
     :!input.date?['date','اكتب تاريخ المصروف.']
     :!validDay(input.date)?['date','التاريخ لازم يكون يوم موجود في التقويم، ومش في المستقبل.']
     :null;

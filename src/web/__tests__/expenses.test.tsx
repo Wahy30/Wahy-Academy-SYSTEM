@@ -262,7 +262,9 @@ describe('expense review names the wrong field', () => {
     expect(field('المبلغ')!.getAttribute('aria-invalid')).toBeNull();
     await value('تصنيف المصروف', facts.category_code); await value('الجهة المستفيدة', facts.payee_label); await value('العملة', 'USD'); await value('تاريخ المصروف (القاهرة)', day); await value('وصف المصروف', facts.description); await value('المبلغ', '0');
     await act(async () => button('مراجعة المصروف').click());
-    expect(host.querySelector('[role=alert]')?.textContent).toContain('المبلغ لازم يكون رقم أكبر من صفر');
+    // قرار 7 ديسمبر 2026: رسالة خانة المبلغ بقت من moneyInputError المشتركة (زي فورم الدفع) بدل رسالة محلية عامة.
+    // النص القديم «لازم يكون رقم أكبر من صفر» كان بيقول السبب الغلط لـ«1.234»؛ التأكيد على المعنى مش على صياغة قديمة.
+    expect(host.querySelector('[role=alert]')?.textContent).toContain('المبلغ لازم يكون أكبر من صفر');
     expect(field('المبلغ')!.getAttribute('aria-invalid')).toBe('true');
     expect(field('تصنيف المصروف')!.getAttribute('aria-invalid')).toBeNull();
   });

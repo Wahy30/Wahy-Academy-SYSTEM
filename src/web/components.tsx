@@ -3,7 +3,7 @@ import type { Permission } from '../contracts/permissions';
 import type { Me } from './api';
 import { can } from './access';
 import { WEEKDAYS, type Label } from './labels';
-import { ARABIC_MONTHS } from '../shared/arabic';
+import { ARABIC_MONTHS } from '../shared/months';
 import type { Resource } from './useResource';
 import { SkeletonRows } from './pending';
 import { TableScroll } from './list/TableScroll';
@@ -114,6 +114,15 @@ export function DateField({ label, value, onChange }: { label: string; value: st
     <span className="hint" role={bad ? 'alert' : undefined} aria-live="polite">{bad ? 'التاريخ ده مش موجود في التقويم. اكتب تاريخ حقيقي يوم/شهر/سنة زي 05/12/2026.' : 'يوم/شهر/سنة — مثال 05/12/2026'}</span>
   </label>;
 }
+
+/** «2026-11» ← «نوفمبر 2026». نفس قاعدة `arabicMonthText` في shared/arabic، وبتتعرّف هنا كمان عشان الشاشات
+ * ما تستوردش ملف العربي الكامل: الاستيراد من `shared/arabic` في تشانك التقارير كان بيسحب التشانك جوه تشانك الدخول. */
+export const monthLabel = (period: string): string => {
+  const m = /^(\d{4})-(\d{2})$/.exec(period);
+  if (!m) return period;
+  const n = Number(m[2]);
+  return n >= 1 && n <= 12 ? `${ARABIC_MONTHS[n - 1]} ${m[1]}` : period;
+};
 
 /** اختيار الشهر بالعربي: «نوفمبر 2026» — القيمة `YYYY-MM`. بيحل إن المتصفح كان بيعرض الشهر بلغة الجهاز («November 2026») أو «2026-11». */
 export function MonthField({ label, value, onChange, from, to }: { label: string; value: string; onChange: (month: string) => void; from?: number; to?: number }) {

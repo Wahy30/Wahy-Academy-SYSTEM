@@ -11,7 +11,8 @@ export function overdueInvoicesText(n: number): string {
   return n === 2 ? 'فاتورتين متأخرتين' : `${invoicesText(n)} متأخرة`;
 }
 
-export const ARABIC_MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+import { ARABIC_MONTHS } from './months';
+export { ARABIC_MONTHS };
 /** 2026-11 ← «نوفمبر 2026»: اسم الشهر والسنة لرسالة الفترة المقفولة (Phase G). نص مش فترة بيرجع زي ما هو. */
 export function arabicMonthText(period: string): string {
   const m = /^(\d{4})-(\d{2})$/.exec(period);

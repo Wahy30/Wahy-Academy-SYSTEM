@@ -37,6 +37,16 @@ crons = ["*/5 * * * *", "0 3 * * *"]
 [env.staging.placement]
 mode = "smart"
 
+# قرار الأب ٧ ديسمبر ٢٠٢٦: إعداد تسجيل الأخطاء اللي بيتعمل يدوي من اللوحة بيتمسح مع كل نشر
+# (اتفعّل ٨:٠٠ واتلغى مع نشر ٨:٥٨، فضلنا من غير سجل تاريخي). بقى في الملف — staging بس،
+# وproduction مش بيتلمس لحد ما أحمد يوافق على النشر.
+[env.staging.observability]
+enabled = true
+
+[env.staging.observability.logs]
+enabled = true
+invocation_logs = true
+
 [env.staging.vars]
 APP_ENV = "staging"
 # قرار أحمد ٠٣/١٢: staging يبعت إيميل حقيقي بس لقائمة السماح (email.staging_allowlist) — الفحص على العنوان النهائي وقت الإرسال.

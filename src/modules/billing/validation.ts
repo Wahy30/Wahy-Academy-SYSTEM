@@ -13,6 +13,10 @@ export const HARD_MAX_ALLOCATIONS=50, MAX_BODY_BYTES=PAYMENT_BODY_BYTES, MAX_PAG
 export async function allocationLimit(db:D1Database){return Math.min(HARD_MAX_ALLOCATIONS,await readConfig(db,'finance.max_allocations'));}
 export function checkAllocationLimit(count:number,limit:number){if(count<1||count>Math.min(limit,HARD_MAX_ALLOCATIONS))return invalid('expected 1–'+Math.min(limit,HARD_MAX_ALLOCATIONS)+' allocations','field_invalid_format','allocations');}
 export const invalid=(message:string,reasonCode?:ApiErrorReason,field?:string):never=>{throw new ApiError('validation',message,reasonCode,field);};
+// قرار الأب ٧ ديسمبر ٢٠٢٦: المستخدم لازم يعرف هو غلط في إيه. الرسالة بتسمّي الخانة وتقول المطلوب —
+// وشرط الرفض نفسه ما اتغيرش: المفتاح UUID v4 بس.
+export const IDEMPOTENCY_KEY_TEXT='مفتاح منع التكرار (`idempotency_key`) لازم يكون UUID v4 — مثال: `550e8400-e29b-41d4-a716-446655440000`.';
+export const PATH_ID_TEXT='المعرّف في الرابط (`id`) مش بالشكل المطلوب — لازم يكون معرّف النظام (26 حرف/رقم). ارجع للقايمة وافتح السجل من هناك.';
 export const conflict=(message='payment conflicts with existing records',reasonCode?:ApiErrorReason,field?:string,details?:Record<string,string>):never=>{throw new ApiError('conflict',message,reasonCode,field,details);};
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function object(v:unknown,keys:readonly string[]):Record<string,unknown>{

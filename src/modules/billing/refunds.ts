@@ -3,7 +3,7 @@ import { REFUND_CREDIT_BLOCK } from './credit-block';
 import { ApiError } from '../../contracts/api';
 import { CURRENCIES,type Currency } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
-import { invalid,conflict,isId,sha256 } from './validation';
+import { invalid,conflict,isId,sha256,IDEMPOTENCY_KEY_TEXT } from './validation';
 import { requireScope,type Ctx } from './service';
 import { creditLot,stageCreditEntry,stageCorrection,correctionConflict,openDay } from './correction-common';
 import { stageJournal } from './ledger-posting';
@@ -34,7 +34,7 @@ function obj(input:unknown,keys:readonly string[]):Record<string,unknown>{
 }
 function id(v:unknown):string{if(!isId(v))return invalid('invalid refund reference','field_invalid_format');return v;}
 function amount(v:unknown):number{if(typeof v!=='number'||!Number.isSafeInteger(v)||v<=0)return invalid('positive integer minor units required','field_invalid_format','amount');return v;}
-async function keyHash(v:unknown):Promise<string>{if(typeof v!=='string'||!UUID.test(v))return invalid('UUID v4 required','field_invalid_format','idempotency_key');return sha256('refund:key:'+v.toLowerCase());}
+async function keyHash(v:unknown):Promise<string>{if(typeof v!=='string'||!UUID.test(v))return invalid(IDEMPOTENCY_KEY_TEXT,'field_invalid_format','idempotency_key');return sha256('refund:key:'+v.toLowerCase());}
 async function normalizeApproval(input:unknown):Promise<ApprovalFacts>{
   const keys=['payment_id','amount','currency','reason_code','allocations','idempotency_key','requester_user_id'];
   if(input&&typeof input==='object'&&Object.prototype.hasOwnProperty.call(input,'credit_lot_id'))keys.push('credit_lot_id');

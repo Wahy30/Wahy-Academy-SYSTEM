@@ -12,7 +12,7 @@ import { AD_SPEND_ACCESS } from '../../contracts/ad-spend-access';
 import type { Role } from '../../contracts/types';
 import { TEACHER_IDS_OF_USER_SQL } from '../teachers/queries';
 import { ledgerAuth } from './ledger-common';
-import { invalid, isId } from './validation';
+import { invalid, isId, PATH_ID_TEXT } from './validation';
 import type { Ctx } from './service';
 
 type C = Parameters<RouteHandler>[0];
@@ -116,7 +116,7 @@ export async function ownTeacher(c: C, lookup?: (role: Role, p: Permission) => s
   if (rows.length !== 1) return notFound('linked teacher profile unavailable');
   return { db, teacherId: rows[0]!.id };
 }
-export function pathId(c: C): string { const id = c.req.param('id'); if (!isId(id)) return invalid('invalid path id'); return id; }
+export function pathId(c: C): string { const id = c.req.param('id'); if (!isId(id)) return invalid(PATH_ID_TEXT, 'field_invalid_format', 'id'); return id; }
 export function noQuery(c: C, allowed: readonly string[] = []) {
   const q = c.req.queries();
   // قرار الرسائل ٧ ديسمبر ٢٠٢٦: مفيش نص إنجليزي ولا رفض مجهول — الرسالة بتسمّي البارامتر الغلط والبديل المتاح.

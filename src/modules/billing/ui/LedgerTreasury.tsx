@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { HttpError, api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { DateField, Field, Result, Table } from './parts';
-import { MonthField } from '../../../web/components';
+import { LabelSelect, MonthField } from '../../../web/components';
 import { ListView } from '../../../web/list/ListView';
 import { canChangePeriodLock, canReadLedgerScreen } from './ledger-reports-client';
 import { moneyText, parseMinor } from './money';
@@ -67,7 +67,8 @@ export function LedgerTreasury({ me }: { me: Me }) {
   const convertible = (a: Cash[]) => a.filter((x) => x.code !== 'gateway');
   // اللي ناقص في نموذج التحويل — بيتعرض تحت الزرار بدل ما يقف ساكت
   const tMissing = [!tFrom && 'الحساب اللي هيتحوّل منه', !tTo && 'الحساب اللي هيستلم', !(typeof t === 'number' && t > 0) && 'المبلغ', !tDay && 'التاريخ'].filter((x): x is string => !!x);
-  const opts = (a: Cash[]) => <>{<option value="">اختار</option>}{a.map((x) => <option key={x.account_id} value={x.account_id}>{x.number ? x.number + ' ' + x.label : x.label}</option>)}</>;
+  // نفس الخيارات اللي كانت بتتكتب بالإيد، بس كبيانات تروح لـ`LabelSelect` المشترك.
+  const accOpts = (a: Cash[]) => a.map((x) => ({ key: x.account_id, label: x.number ? x.number + ' ' + x.label : x.label }));
   return <section className="billing-screen">
     {!owner && <p className="billing-notice" role="status">الكتابة في الشاشة دي للمالك بس — اللي ظاهر لحسابك للقراءة.</p>}
     <div className="screen-heading"><div><h2>الأرصدة والتحويلات</h2><p className="billing-intro">رصيد أول المدة، التحويل بين حسابين، ورسوم البوابة على الدفعة. كل عملة لوحدها (جنيه ودولار مش بيتجمعوا).</p></div></div>
@@ -80,8 +81,8 @@ export function LedgerTreasury({ me }: { me: Me }) {
           {key:'balance',label:'الرصيد',headerScope:'col',dir:'ltr',render:b=><>{moneyText(b.amount, b.currency)}</>}
         ]}/>}</Result>
         <div className="billing-fields">
-          <label>الحساب<select value={oAcc} onChange={(e) => setOAcc(e.target.value)}>{opts(a.accounts)}</select></label>
-          <label>العملة<select value={oCur} onChange={(e) => setOCur(e.target.value)}>{CURS.map((c) => <option key={c}>{c}</option>)}</select></label>
+          <LabelSelect label="الحساب" value={oAcc} options={accOpts(a.accounts)} onChange={setOAcc} />
+          <LabelSelect label="العملة" value={oCur} allowEmpty={false} options={CURS.map((c) => ({ key: c, label: c }))} onChange={setOCur} />
           <label>الرصيد<input dir="ltr" inputMode="decimal" value={oAmt} onChange={(e) => setOAmt(e.target.value)} /></label>
         </div>
         <button type="button" disabled={!owner || busy || !oAcc || o === null} onClick={() => void run(async () => { await api('POST', '/billing/ledger/opening-balances', { account_id: oAcc, currency: oCur, amount: o }); setOAmt(''); }, 'اتسجّل الرصيد الافتتاحي.')}>حفظ الرصيد</button>
@@ -89,9 +90,9 @@ export function LedgerTreasury({ me }: { me: Me }) {
       <section className="billing-panel" aria-label="تحويل بين حسابين">
         <h3>تحويل بين حسابين</h3>
         <div className="billing-fields">
-          <label>من<select value={tFrom} onChange={(e) => setTFrom(e.target.value)}>{opts(a.accounts)}</select></label>
-          <label>إلى<select value={tTo} onChange={(e) => setTTo(e.target.value)}>{opts(a.accounts)}</select></label>
-          <label>العملة<select value={tCur} onChange={(e) => setTCur(e.target.value)}>{CURS.map((c) => <option key={c}>{c}</option>)}</select></label>
+          <LabelSelect label="من" value={tFrom} options={accOpts(a.accounts)} onChange={setTFrom} />
+          <LabelSelect label="إلى" value={tTo} options={accOpts(a.accounts)} onChange={setTTo} />
+          <LabelSelect label="العملة" value={tCur} allowEmpty={false} options={CURS.map((c) => ({ key: c, label: c }))} onChange={setTCur} />
           <label>المبلغ<input dir="ltr" inputMode="decimal" value={tAmt} onChange={(e) => setTAmt(e.target.value)} /></label>
           <DateField label="التاريخ" value={tDay} onChange={setTDay} />
         </div>
@@ -104,9 +105,9 @@ export function LedgerTreasury({ me }: { me: Me }) {
         <h3>تحويل عملة (دولار إلى جنيه)</h3>
         <p className="hint">بيتسجّل بالمبلغين الفعليين. الفرق عن سعر الصرف المرجعي بيروح على حساب فروق العملة، والدولار والجنيه مش بيتجمعوا.</p>
         <div className="billing-fields">
-          <label>حساب الدولار<select value={cU} onChange={(e) => setCU(e.target.value)}>{opts(convertible(a.accounts))}</select></label>
+          <LabelSelect label="حساب الدولار" value={cU} options={accOpts(convertible(a.accounts))} onChange={setCU} />
           <label>المبلغ بالدولار<input dir="ltr" inputMode="decimal" value={cUa} onChange={(e) => setCUa(e.target.value)} /></label>
-          <label>حساب الجنيه<select value={cE} onChange={(e) => setCE(e.target.value)}>{opts(convertible(a.accounts))}</select></label>
+          <LabelSelect label="حساب الجنيه" value={cE} options={accOpts(convertible(a.accounts))} onChange={setCE} />
           <label>المبلغ بالجنيه<input dir="ltr" inputMode="decimal" value={cEa} onChange={(e) => setCEa(e.target.value)} /></label>
           <DateField label="التاريخ" value={cDay} onChange={setCDay} />
         </div>
@@ -116,9 +117,9 @@ export function LedgerTreasury({ me }: { me: Me }) {
       <section className="billing-panel" aria-label="الحساب الجاري للمالك">
         <h3>الحساب الجاري للمالك (سحب أو إيداع)</h3>
         <div className="billing-fields">
-          <label>النوع<select value={wKind} onChange={(e) => setWKind(e.target.value as typeof wKind)}><option value="owner-drawings">سحب شخصي</option><option value="owner-contributions">إيداع من المالك</option></select></label>
-          <label>الحساب<select value={wAcc} onChange={(e) => setWAcc(e.target.value)}>{opts(a.accounts)}</select></label>
-          <label>العملة<select value={wCur} onChange={(e) => setWCur(e.target.value)}>{CURS.map((c) => <option key={c}>{c}</option>)}</select></label>
+          <LabelSelect label="النوع" value={wKind} allowEmpty={false} options={[{ key: 'owner-drawings', label: 'سحب شخصي' }, { key: 'owner-contributions', label: 'إيداع من المالك' }]} onChange={(v) => setWKind(v as typeof wKind)} />
+          <LabelSelect label="الحساب" value={wAcc} options={accOpts(a.accounts)} onChange={setWAcc} />
+          <LabelSelect label="العملة" value={wCur} allowEmpty={false} options={CURS.map((c) => ({ key: c, label: c }))} onChange={setWCur} />
           <label>المبلغ<input dir="ltr" inputMode="decimal" value={wAmt} onChange={(e) => setWAmt(e.target.value)} /></label>
           <DateField label="التاريخ" value={wDay} onChange={setWDay} />
         </div>
@@ -162,8 +163,8 @@ export function LedgerTreasury({ me }: { me: Me }) {
           })()}
         ]}/>}</Result>}
         <div className="billing-fields">
-          <label>الحساب<select value={rAcc} onChange={(e) => setRAcc(e.target.value)}>{opts(a.accounts)}</select></label>
-          <label>العملة<select value={rCur} onChange={(e) => setRCur(e.target.value)}>{CURS.map((c) => <option key={c}>{c}</option>)}</select></label>
+          <LabelSelect label="الحساب" value={rAcc} options={accOpts(a.accounts)} onChange={setRAcc} />
+          <LabelSelect label="العملة" value={rCur} allowEmpty={false} options={CURS.map((c) => ({ key: c, label: c }))} onChange={setRCur} />
           <label>رصيد الكشف في آخر الشهر<input dir="ltr" inputMode="decimal" value={rAmt} onChange={(e) => setRAmt(e.target.value)} /></label>
         </div>
         <MissingLine busy={busy} items={[!validPeriod && 'الشهر (زي 2026-12)', !rAcc && 'الحساب', r === null && 'رصيد الكشف']} />

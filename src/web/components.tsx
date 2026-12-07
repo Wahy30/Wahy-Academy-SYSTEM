@@ -93,10 +93,19 @@ export const ltrIsolate = (value: string | number) => `\u2066${value}\u2069`;
 export function NumRange({ from, to, total, separator = 'من', suffix }: { from: string | number; to: string | number; total?: string | number; separator?: string; suffix?: string }) {
   return <span className="num-range">{ltrIsolate(`${from}-${to}`)}{total === undefined ? null : ` ${separator} ${ltrIsolate(total)}`}{suffix ? ` ${suffix}` : null}</span>;
 }
-export function LabelSelect({ label, value, options, onChange, required, disabled, id, message, allowEmpty = true, bare, autoFocus, onBlur, ariaLabel }: { label: string; value: string; options: readonly Pick<Label, 'key' | 'label'>[]; onChange: (value: string) => void; required?: boolean; disabled?: boolean; id?: string; message?: string; allowEmpty?: boolean; bare?: boolean; autoFocus?: boolean; onBlur?: () => void; ariaLabel?: string }) {
+/** خيار `LabelSelect`: نفس شكل خيارات الكتالوج، وبياخد نفس خصائص `<option>` اللي كانت بتتكتب بالإيد. */
+export type LabelSelectOption = Pick<Label, 'key' | 'label'> & {
+  /** خيار مش متاح دلوقتي — بيتعرض معطّل مش مخفي، عشان المستخدم يعرف إنه موجود وليه واقف. */
+  disabled?: boolean;
+  /** سبب التعطيل: بيتحط `title` على الخيار. */
+  reason?: string | null;
+  /** اتجاه نص الخيار (أسماء أجنبية جوّا واجهة عربية). */
+  dir?: 'rtl' | 'ltr' | 'auto';
+};
+export function LabelSelect({ label, value, options, onChange, required, disabled, id, message, allowEmpty = true, emptyLabel = 'اختار', bare, autoFocus, onBlur, ariaLabel }: { label: string; value: string; options: readonly LabelSelectOption[]; onChange: (value: string) => void; required?: boolean; disabled?: boolean; id?: string; message?: string; allowEmpty?: boolean; /** نص الخيار الفاضي — بعض الشاشات بتقول «بدون حساب» بدل «اختار». */ emptyLabel?: string; bare?: boolean; autoFocus?: boolean; onBlur?: () => void; ariaLabel?: string }) {
   // allowEmpty={false}: للاختيار اللي له قيمة افتراضية ومطلوب (زي دور المستخدم) — الخيار الفاضي بيسيب الفورم يبعت قيمة مالهاش معنى.
   // bare: الحقل جوه خلية الجدول، فبيتعرض الـselect لوحده والليبل بيبقى aria-label.
-  const select = <select id={id} value={value} required={required} disabled={disabled} autoFocus={autoFocus} onBlur={onBlur} aria-label={ariaLabel ?? (bare ? label : undefined)} aria-invalid={message ? true : undefined} onChange={e => onChange(e.target.value)}>{allowEmpty && <option value="">اختار</option>}{options.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}</select>;
+  const select = <select id={id} value={value} required={required} disabled={disabled} autoFocus={autoFocus} onBlur={onBlur} aria-label={ariaLabel ?? (bare ? label : undefined)} aria-invalid={message ? true : undefined} onChange={e => onChange(e.target.value)}>{allowEmpty && <option value="">{emptyLabel}</option>}{options.map(o => <option key={o.key} value={o.key} disabled={o.disabled} dir={o.dir} title={o.reason ?? undefined}>{o.label}</option>)}</select>;
   if (bare) return <>{select}{message && <span className="field-error">{message}</span>}</>;
   return <label>{label}{select}{message && <span className="field-error">{message}</span>}</label>;
 }

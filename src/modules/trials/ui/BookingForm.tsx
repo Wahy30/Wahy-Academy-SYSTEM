@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
-import { ErrorState, LoadingState, EmptyState, DateField } from '../../../web/components';
+import { ErrorState, LoadingState, EmptyState, DateField, LabelSelect } from '../../../web/components';
 import { ActionButton, LOCAL_ACTION } from '../../../web/actions';
 import { localDate, CAIRO_TZ } from '../../../shared/time';
 import { getTeacherProfile, teacherBookable, TEACHER_NO_ACCOUNT_REASON, type Teacher } from '../../teachers/ui/client';
@@ -42,7 +42,7 @@ export function BookingForm({me,teachers,old,knownFamily,busy,refreshToken,onSav
   const eligible=active.filter(teacherBookable);
   return <section className="card trial-form"><h3>{old?'إعادة حجز تجربة':'حجز تجربة جديدة'}</h3>
     {old?<p className="hint">إعادة الحجز للطفل نفسه فقط. التجربة الأصلية المحجوزة تبقى مؤجلة، وعدم الحضور يفضل مسجل. المدة والمدرس الحاليين ظاهرين وقابلين للتغيير.</p>:<><FamilyChildPicker me={me} familyId={familyId} childId={childId} family={family} busy={busy} onFamily={id=>{setFamilyId(id);setChildId('');clearSlots();}} onChild={id=>{setChildId(id);clearSlots();}}/>{familyRead.resource.status==='loading'&&<LoadingState/>}{familyRead.resource.status==='error'&&<ErrorState message={familyRead.resource.message} retry={familyRead.reload}/>}</>}
-    <form noValidate className="trial-form" onSubmit={search}><fieldset disabled={busy}><label>المدرس<select required value={teacherId} onChange={e=>{setTeacherId(e.target.value);setFrom('');clearSlots();}}><option value="">اختار المدرس</option>{old&&teacherId===old.teacher_id&&!eligible.some(t=>t.id===teacherId)&&<option value={teacherId}>المدرس الحالي (ممكن مايكونش متاح)</option>}{active.map(t=><option dir="auto" key={t.id} value={t.id} disabled={!teacherBookable(t)}>{teacherBookable(t)?t.name:t.name+' — '+TEACHER_NO_ACCOUNT_REASON}</option>)}</select></label>
+    <form noValidate className="trial-form" onSubmit={search}><fieldset disabled={busy}><LabelSelect label="المدرس" required value={teacherId} emptyLabel="اختار المدرس" onChange={v=>{setTeacherId(v);setFrom('');clearSlots();}} options={[...(old&&teacherId===old.teacher_id&&!eligible.some(t=>t.id===teacherId)?[{key:teacherId,label:'المدرس الحالي (ممكن مايكونش متاح)'}]:[]),...active.map(t=>({key:t.id,label:teacherBookable(t)?t.name:t.name+' — '+TEACHER_NO_ACCOUNT_REASON,disabled:!teacherBookable(t),reason:teacherBookable(t)?null:TEACHER_NO_ACCOUNT_REASON,dir:'auto' as const}))]} />
       {teacherRead.resource.status==='loading'&&<LoadingState/>}{teacherRead.resource.status==='error'&&<ErrorState message={teacherRead.resource.message} retry={teacherRead.reload}/>}
       {teacher&&!teacher.active&&<EmptyState message="المدرس الحالي مش نشط."/>}
       <label>مدة التجربة بالدقائق<input type="number" min={TRIAL_MIN_MINUTES} max={TRIAL_MAX_MINUTES} step={1} required value={duration} onChange={e=>{setDuration(e.target.value);clearSlots();}}/></label>

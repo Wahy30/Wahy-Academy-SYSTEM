@@ -21,6 +21,7 @@ type CreditLot = { id: string; source_type: string; source_id: string; currency:
 type Setup = { enabled: boolean; requesters: { id: string; name: string; role: string }[]; pending: { id: string; payment_id: string; amount: number; currency: Currency; reason_code: string; created_at: string; approved_by: string | null }[] };
 // تسميات أسباب العكس والمرتجع بقت من ملف مشترك واحد (مراجعة 7 ديسمبر 2026).
 import { REVERSAL_REASONS, REFUND_REASONS } from './reversal-reasons';
+import { LabelSelect } from '../../../web/components';
 // QA-I28: plain words for why a payment reversal is refused.
 export const REVERSAL_CONFLICTS: Readonly<Record<string, string>> = {
   [REVERSAL_SELF_REASON]: 'مينفعش تعكس الدفعة دي بنفسك لأنك أنت اللي سجلتها. لازم مسؤول تاني عنده صلاحية العكس ينفذها.',
@@ -72,7 +73,7 @@ function OverdueSection({ me }: { me: Me }) {
   };
   return <section className="billing-panel" aria-labelledby="overdue-h">
     <header className="billing-panel-heading"><div><h3 id="overdue-h">الفواتير المتأخرة</h3><p className="hint">فاتورة مفتوحة أو مدفوعة جزئيًا وعدى ميعادها والمهلة. المهلة من «إعدادات الحسابات».</p></div>
-      <div className="screen-actions"><label>العملة<select value={currency} onChange={(e) => setCurrency(e.target.value as Currency)}><option value="USD">USD</option><option value="EGP">EGP</option></select></label>
+      <div className="screen-actions"><LabelSelect label="العملة" value={currency} allowEmpty={false} options={[{ key: 'USD', label: 'USD' }, { key: 'EGP', label: 'EGP' }]} onChange={(v) => setCurrency(v as Currency)} />
         <button type="button" disabled={busy || resource.status !== 'ready' || !resource.data.invoices.some((i) => !i.marked)} onClick={() => void mark()}>سجّل المتأخرات وطلّع مهام المتابعة</button></div></header>
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <Result resource={resource} reload={reload}>{(d) => d.invoices.length === 0 ? <p className="hint">مفيش فواتير متأخرة بالـ {d.currency} (المهلة {d.grace_days} يوم).</p> :
@@ -160,8 +161,8 @@ function ReversalSection({ me }: { me: Me }) {
     <form noValidate className="billing-form" onSubmit={(e) => { e.preventDefault(); if (ready) void submit(); }}><fieldset><legend>بيانات العكس</legend>
       <PaymentLookup lookup={lookup} inputRef={payInput} />
       <div className="billing-fields">
-        <label>نوع العكس<select value={mode} onChange={(e) => { setMode(e.target.value as typeof mode); setSure(false); }}><option value="cash_correction">تصحيح: الدفعة متحسبش خالص</option><option value="to_credit">الفلوس تفضل رصيد للأسرة</option></select></label>
-        <label>السبب<select value={reason} onChange={(e) => { setReason(e.target.value); setSure(false); }}>{REVERSAL_REASONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+        <LabelSelect label="نوع العكس" value={mode} allowEmpty={false} options={[{ key: 'cash_correction', label: 'تصحيح: الدفعة متحسبش خالص' }, { key: 'to_credit', label: 'الفلوس تفضل رصيد للأسرة' }]} onChange={(v) => { setMode(v as typeof mode); setSure(false); }} />
+        <LabelSelect label="السبب" value={reason} allowEmpty={false} options={REVERSAL_REASONS.map(([k, l]) => ({ key: k, label: l }))} onChange={(v) => { setReason(v); setSure(false); }} />
         <label>سبب العكس كتابةً<textarea id="reverse-written" value={written} onChange={(e) => { setWritten(e.target.value); setSure(false); }} minLength={8} required placeholder="اكتب سبب العكس بالتفصيل (8 أحرف على الأقل)" /></label>
       </div>
       <label><input id="reverse-sure" type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} disabled={!p} /> متأكد إني عايز أعكس الدفعة دي ({label(REVERSAL_REASONS, reason)})</label>
@@ -250,7 +251,7 @@ function CreditNoteSection({ me }: { me: Me }) {
         ]}/>}
       {i?.managed && <><div className="billing-fields">
         <label>مبلغ الإشعار ({i.currency})<input dir="ltr" inputMode="decimal" value={amountText} onChange={(e) => setAmount(e.target.value)} aria-invalid={amountText !== '' && !canCreate} /></label>
-        <label>السبب<select value={reason} onChange={(e) => setReason(e.target.value)}>{(data!.reasons ?? []).map((r) => <option key={r} value={r}>{CREDIT_REASONS[r] ?? r}</option>)}</select></label>
+        <LabelSelect label="السبب" value={reason} allowEmpty={false} options={(data!.reasons ?? []).map((r) => ({ key: r, label: CREDIT_REASONS[r] ?? r }))} onChange={setReason} />
       </div>
       {data!.reasons === null && <p role="alert" className="billing-notice">أسباب الإشعار الدائن في الإعدادات مش صالحة. المالك يصلحها الأول.</p>}
       {createReason && <DisabledReason id="credit-create-reason">{createReason}</DisabledReason>}
@@ -309,10 +310,10 @@ function RefundApprove({ setup }: { setup: Setup }) {
   return <form noValidate className="billing-form" onSubmit={(e) => { e.preventDefault(); if (valid) void submit(); }}><fieldset><legend>1. موافقة على مرتجع</legend>
     <PaymentLookup lookup={lookup} />
     <div className="billing-fields">
-      <label>من رصيد الأسرة (إشعار دائن أو فاتورة ملغاة)<select value={lotId} onChange={(e) => setLotId(e.target.value)} disabled={!lots}><option value="">من غير رصيد (فاتورة قديمة مش متأكدة)</option>{(lots ?? []).map((l) => <option key={l.id} value={l.id}>رصيد {(l.balance / 100).toFixed(2)} {l.currency} {l.invoice_id ? ' · فاتورة ' + (l.reference ?? noInvoiceReference) : ' · من إلغاء فاتورة (رصيد الأسرة)'}</option>)}</select></label>
+      <LabelSelect label="من رصيد الأسرة (إشعار دائن أو فاتورة ملغاة)" value={lotId} disabled={!lots} emptyLabel="من غير رصيد (فاتورة قديمة مش متأكدة)" options={(lots ?? []).map((l) => ({ key: l.id, label: 'رصيد ' + (l.balance / 100).toFixed(2) + ' ' + l.currency + (l.invoice_id ? ' · فاتورة ' + (l.reference ?? noInvoiceReference) : ' · من إلغاء فاتورة (رصيد الأسرة)') }))} onChange={setLotId} />
       <label>المبلغ{p ? ` (${p.currency})` : ''}<input dir="ltr" inputMode="decimal" value={amountText} onChange={(e) => setAmount(e.target.value)} aria-invalid={amountText !== '' && (amount === null || amount > left)} /></label>
-      <label>السبب<select value={reason} onChange={(e) => setReason(e.target.value)}>{REFUND_REASONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
-      <label>اللي هيسجّل المرتجع<select value={who} onChange={(e) => setWho(e.target.value)}><option value="">اختار</option>{setup.requesters.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
+      <LabelSelect label="السبب" value={reason} allowEmpty={false} options={REFUND_REASONS.map(([k, l]) => ({ key: k, label: l }))} onChange={setReason} />
+      <LabelSelect label="اللي هيسجّل المرتجع" value={who} options={setup.requesters.map((u) => ({ key: u.id, label: u.name }))} onChange={setWho} />
     </div>
     {error && <p role="alert" className="billing-notice">{error}</p>}
     {code && <p role="status" className="billing-notice">اتوافق على المرتجع. ابعت الكود ده للي هيسجّله: <bdi dir="ltr" className="cell-id">{code}</bdi></p>}
@@ -339,7 +340,7 @@ function RefundRecord({ setup, onDone }: { setup: Setup; onDone: () => void }) {
   };
   return <form noValidate className="billing-form" onSubmit={(e) => { e.preventDefault(); if (pick && code.trim()) void submit(); }}><fieldset><legend>2. تسجيل مرتجع اتوافق عليه</legend>{reasonNode}
     {setup.pending.length === 0 ? <p className="hint">مفيش مرتجعات مستنياك.</p> : <>
-      <div className="billing-fields"><label>المرتجع<select value={pick} onChange={(e) => setPick(e.target.value)}><option value="">اختار</option>{setup.pending.map((a) => <option key={a.id} value={a.id}>{(a.amount / 100).toFixed(2)} {a.currency} · {label(REFUND_REASONS, a.reason_code)}{a.approved_by ? ' · وافق ' + a.approved_by : ''}</option>)}</select></label>
+      <div className="billing-fields"><LabelSelect label="المرتجع" value={pick} options={setup.pending.map((a) => ({ key: a.id, label: (a.amount / 100).toFixed(2) + ' ' + a.currency + ' · ' + label(REFUND_REASONS, a.reason_code) + (a.approved_by ? ' · وافق ' + a.approved_by : '') }))} onChange={setPick} />
         <label>كود الموافقة<input dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} /></label></div>
       {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
       <div className="billing-form-footer"><button type="submit" disabled={busy || !pick || !code.trim()}>سجّل المرتجع</button><button type="button" className="secondary" disabled={busy || !pick} onClick={() => void cancel()}>إلغاء الموافقة دي</button></div></>}

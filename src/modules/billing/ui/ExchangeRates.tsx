@@ -8,7 +8,7 @@ import { ListView } from '../../../web/list/ListView';
 import { canChangePeriodLock, canReadLedgerReports } from './ledger-reports-client';
 import { cairoDay, formatDate } from '../../../web/format';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
-import { DateField } from '../../../web/components';
+import { DateField, LabelSelect } from '../../../web/components';
 
 export interface RateRow { id: string; from_currency: string; to_currency: string; effective_date: string; rate_scaled: number; rate_scale: number; created_by: string; created_at: string }
 const CUR = ['USD', 'EGP'] as const;
@@ -47,7 +47,7 @@ export function ExchangeRates({ me }: { me: Me }) {
   return <section className="billing-screen">
     <div className="screen-heading"><div><h2>أسعار الصرف</h2><p className="billing-intro">للمرجع بس: الدولار والجنيه بيفضلوا منفصلين ومفيش جمع بينهم. السعر بيتسجل ومش بيتعدل. لو غلط سجّل سعر جديد بنفس التاريخ وهو اللي يتحسب.</p></div></div>
     <section className="billing-panel" aria-label="الأسعار">
-      <div className="billing-fields"><label>من عملة<select value={from} onChange={(e) => setFrom(e.target.value)}>{CUR.map((c) => <option key={c} value={c}>{c}</option>)}</select></label><label>إلى<input value={to} readOnly dir="ltr" /></label></div>
+      <div className="billing-fields"><LabelSelect label="من عملة" value={from} allowEmpty={false} options={CUR.map((c) => ({ key: c, label: c }))} onChange={setFrom} /><label>إلى<input value={to} readOnly dir="ltr" /></label></div>
       <Result resource={resource} reload={reload}>{(r) => r.rates.length === 0 ? <p className="billing-notice" role="status">مفيش أسعار مسجلة للزوج ده.</p> : (() => { const aligned = alignRates(r.rates); const rows = r.rates.map((rate,i)=>({rate,aligned:aligned[i]})); return <ListView label="أسعار الصرف" rows={rows} rowKey={x=>x.rate.id} tableLayout="plain" tableAdapter={Table} columns={[
         {key:'date',label:'ساري من',headerScope:'col',mobileLabel:'ساري من',render:x=>formatDate(x.rate.effective_date)},
         {key:'rate',label:'السعر',headerScope:'col',mobileLabel:'السعر',dir:'ltr',render:x=><>1 {x.rate.from_currency} = {x.aligned} {x.rate.to_currency}</>},
@@ -56,7 +56,7 @@ export function ExchangeRates({ me }: { me: Me }) {
     </section>
     {owner ? <section className="billing-panel" aria-label="تسجيل سعر">
       <h3>تسجيل سعر جديد</h3>
-      <div className="billing-fields"><DateField label="ساري من" value={date} onChange={setDate} /><label>1 {from} = كام {to}<input dir="ltr" inputMode="decimal" placeholder="51.25" value={rate} onChange={(e) => setRate(e.target.value)} /></label><label>المصدر<select value={src} onChange={(e) => setSrc(e.target.value as 'cbe' | 'bank' | 'other')}><option value="cbe">البنك المركزي</option><option value="bank">بنك تاني</option><option value="other">مصدر تاني</option></select></label><label>المرجع<input dir="rtl" placeholder="مثال: نشرة البنك المركزي" value={reference} onChange={(e) => setReference(e.target.value)} /></label></div>
+      <div className="billing-fields"><DateField label="ساري من" value={date} onChange={setDate} /><label>1 {from} = كام {to}<input dir="ltr" inputMode="decimal" placeholder="51.25" value={rate} onChange={(e) => setRate(e.target.value)} /></label><LabelSelect label="المصدر" value={src} allowEmpty={false} options={[{ key: 'cbe', label: 'البنك المركزي' }, { key: 'bank', label: 'بنك تاني' }, { key: 'other', label: 'مصدر تاني' }]} onChange={(v) => setSrc(v as 'cbe' | 'bank' | 'other')} /><label>المرجع<input dir="rtl" placeholder="مثال: نشرة البنك المركزي" value={reference} onChange={(e) => setReference(e.target.value)} /></label></div>
       {rate !== '' && scaled === null && <p role="alert" className="billing-notice">اكتب رقم موجب بحد أقصى 6 أرقام بعد العلامة.</p>}
       {askConfirm && <label className="billing-check"><input type="checkbox" checked={confirmLarge} onChange={(e) => setConfirmLarge(e.target.checked)} /> أأكد إن السعر ده صح مع إنه مختلف عن آخر سعر بأكتر من 3%</label>}
       {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}

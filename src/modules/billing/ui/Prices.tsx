@@ -4,7 +4,7 @@ import { CURRENCIES, type Currency } from '../../../contracts/types';
 import { errorText, type Me } from '../../../web/api';
 import { ListView } from '../../../web/list/ListView';
 import { useResource } from '../../../web/useResource';
-import { EmptyState, StatusBadge } from '../../../web/components';
+import { EmptyState, LabelSelect, StatusBadge } from '../../../web/components';
 import { Money, Result } from './parts';
 import { parseMinor } from './money';
 import { formatDate } from '../../../web/format';
@@ -71,8 +71,8 @@ function AddPackage({ me, busy, onSave }: { me: Me; busy: boolean; onSave: (body
   return <form noValidate className="billing-form billing-panel" onSubmit={(e) => { e.preventDefault(); onSave({ lesson_minutes: minutes, lessons_per_week: lessons }); }}>
     <fieldset disabled={busy}><legend>باقة جديدة</legend>
       <div className="billing-fields">
-        <label>مدة الحصة<select value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>{[30, 45, 60].map((m) => <option key={m} value={m}>{m} دقيقة</option>)}</select></label>
-        <label>حصص في الأسبوع<select value={lessons} onChange={(e) => setLessons(Number(e.target.value))}>{[1, 2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
+        <LabelSelect label="مدة الحصة" value={String(minutes)} allowEmpty={false} options={[30, 45, 60].map((m) => ({ key: String(m), label: m + ' دقيقة' }))} onChange={(v) => setMinutes(Number(v))} />
+        <LabelSelect label="حصص في الأسبوع" value={String(lessons)} allowEmpty={false} options={[1, 2, 3, 4, 5, 6, 7].map((n) => ({ key: String(n), label: String(n) }))} onChange={(v) => setLessons(Number(v))} />
       </div>
       <p className="hint">الباقة الجديدة بتتعمل مسودة، لحد ما تحدّد لها سعر من «سعر جديد» — وبعدها فعّلها من «⋯» عشان تبقى بتتباع.</p>
       <div className="billing-form-footer"><button type="submit" disabled={busy}>إضافة الباقة</button></div>
@@ -96,8 +96,8 @@ function AddPrice({ me, data, busy, onSave }: { me: Me; data: PricesData; busy: 
     : null;
   return <form ref={formRef} noValidate className="billing-form billing-panel" onBlur={() => setShown(true)} onSubmit={(e) => { e.preventDefault(); if (!valid) { setShown(true); focusMissing(); return; } onSave({ package_id: pkg, currency, amount: minor!, effective_from: from }); }}>
     <fieldset><legend>سعر جديد</legend><div className="billing-fields">
-      <label>الباقة<select value={pkg} required onChange={(e) => setPkg(e.target.value)}><option value="">اختار</option>{active.map((p) => <option key={p.id} value={p.id}>{packageName(p)}</option>)}</select></label>
-      <label>العملة<select value={currency} onChange={(e) => setCurrency(e.target.value as Currency)}>{CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
+      <LabelSelect label="الباقة" value={pkg} required options={active.map((p) => ({ key: p.id, label: packageName(p) }))} onChange={setPkg} />
+      <LabelSelect label="العملة" value={currency} allowEmpty={false} options={CURRENCIES.map((c) => ({ key: c, label: c }))} onChange={(v) => setCurrency(v as Currency)} />
       <label>السعر الشهري<input inputMode="decimal" dir="ltr" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" aria-invalid={amount !== '' && minor === null} /></label>
       <DateField label="يبدأ من (القاهرة)" min={data.today} value={from} onChange={setFrom} />
     </div>

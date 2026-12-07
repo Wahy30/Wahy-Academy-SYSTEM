@@ -8,7 +8,7 @@ import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { acceptanceReasonProblem } from '../../../shared/reconciliation-codes';
 import { acceptIssue, canAcceptIssue, canChangePeriodLock, canReadLedgerReports, changeLock, loadChecklist, loadJournal, loadReport, recomputeIssues, type AcceptedIssue, type Checklist, type Cur, type LedgerIssue, type ReportKind, type ReportRow } from './ledger-reports-client';
 import { readAdSpendEntry } from './ad-spend-client';
-import { DateField, StatusBadge } from '../../../web/components';
+import { DateField, LabelSelect, StatusBadge } from '../../../web/components';
 // عيلة amount_mismatch من مصدر واحد: الشاشة والـstore بيقروا نفس الثابت.
 import { AMOUNT_MISMATCH_CODES } from '../../../shared/reconciliation-codes';
 
@@ -89,8 +89,8 @@ function Reports({ me }: { me: Me }) {
   return <section className="billing-panel" aria-label="التقارير">
     <h3>التقارير</h3>
     <div className="billing-fields">
-      <label>التقرير<select value={kind} onChange={(e) => { setKind(e.target.value as ReportKind); reset(); }}>{(Object.keys(REPORT_LABELS) as ReportKind[]).map((k) => <option key={k} value={k}>{REPORT_LABELS[k]}</option>)}</select></label>
-      <label>العملة<select value={currency} onChange={(e) => { setCurrency(e.target.value as Cur); reset(); }}><option value="USD">دولار (USD)</option><option value="EGP">جنيه (EGP)</option></select></label>
+      <LabelSelect label="التقرير" value={kind} allowEmpty={false} options={(Object.keys(REPORT_LABELS) as ReportKind[]).map((k) => ({ key: k, label: REPORT_LABELS[k] }))} onChange={(v) => { setKind(v as ReportKind); reset(); }} />
+      <LabelSelect label="العملة" value={currency} allowEmpty={false} options={[{ key: 'USD', label: 'دولار (USD)' }, { key: 'EGP', label: 'جنيه (EGP)' }]} onChange={(v) => { setCurrency(v as Cur); reset(); }} />
       {kind !== 'balances' && <DateField label="من" value={start} onChange={(v) => { setStart(v); reset(); }} />}
       <DateField label={kind === 'balances' ? 'الرصيد لحد' : 'إلى'} value={end} onChange={(v) => { setEnd(v); reset(); }} />
     </div>

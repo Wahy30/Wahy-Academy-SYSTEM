@@ -285,6 +285,13 @@ export async function listLessons(ctx: Ctx, q: Record<string, string | undefined
   return { lessons: await lessonViews(ctx.db, ctx.auth, results), total };
 }
 
+/** حصة واحدة بالمعرّف: نفس صف القايمة بالحرف ونفس نطاق الصلاحية — الرابط المباشر `#/lessons/<id>` بيفتح الحصة. */
+export async function getLesson(ctx: Ctx, lessonId: string) {
+  const row = await getLessonScoped(ctx.db, ctx.auth, lessonId);
+  const [view] = await lessonViews(ctx.db, ctx.auth, [row]);
+  return { lesson: view };
+}
+
 /** الساعات الشهرية والمضافة والواقفة (subscriptions.aggregate — أرقام مجمعة بس). */
 export async function hours(ctx: Ctx, q: Record<string, string | undefined>) {
   if (!q.month || !/^\d{4}-(0[1-9]|1[0-2])$/.test(q.month)) fail('month must be YYYY-MM (Cairo)');

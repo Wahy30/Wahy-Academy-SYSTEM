@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { act, useState } from 'react';
 import { createRoot,type Root } from 'react-dom/client';
 import { afterEach,beforeEach,describe,expect,it,vi } from 'vitest';
 import { Payroll } from '../../modules/billing/ui/Payroll';
@@ -21,7 +21,9 @@ describe('manual payroll pilot (proposed routes, fake transport)',()=>{
   let host:HTMLDivElement,root:Root,rows:PayrollRow[],current:PayrollRow,block:ConfirmBlock|null,transport:ReturnType<typeof vi.fn<(url:string,init?:RequestInit)=>Promise<Response>>>,writeOverride:((path:string,init?:RequestInit)=>Promise<Response>|undefined)|undefined,listFailure:number|'network'|null,profileMissing:boolean;
   const button=(s:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===s);
   async function click(s:string){const b=button(s);expect(b,s).toBeDefined();await act(async()=>b!.click());}
-  async function render(actor:Me=me('admin'),mode:'manage'|'read'|'own'='manage'){await act(async()=>root.render(<Payroll me={actor} mode={mode}/>));}
+  // م٤: السجل المفتوح مسار — الشل المصغّر بيحمل الـrecord وبيغيّره لما الشاشة تطلب فتح سجل.
+  function Shell({actor,mode}:{actor:Me;mode:'manage'|'read'|'own'}){const [record,setRecord]=useState<string|undefined>(undefined);return <Payroll me={actor} mode={mode} record={record} onOpen={setRecord} onBack={()=>setRecord(undefined)}/>;}
+  async function render(actor:Me=me('admin'),mode:'manage'|'read'|'own'='manage'){await act(async()=>root.render(<Shell key={actor.user.id+mode} actor={actor} mode={mode}/>));}
   const writes=()=>transport.mock.calls.filter(([,init])=>init?.method==='POST'||init?.method==='PATCH');
   const body=(call:(typeof transport.mock.calls)[number])=>JSON.parse(String(call[1]?.body));
   async function change(label:string,value:string){

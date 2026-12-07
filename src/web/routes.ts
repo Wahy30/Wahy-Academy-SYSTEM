@@ -1,0 +1,109 @@
+import type { Me } from './api';
+import type { PageArgs } from './hash-route';
+import type { SectionKey } from './shell/sections';
+
+// جدول المسارات — المصدر الوحيد لهوية المسار واسمه وصلاحيته (م١ من تصميم ٧ ديسمبر 2026).
+// كل شاشة بتعلن مسارها هنا مرة واحدة، والتاب بيبقى سطر تحتها بنفس الصفحة: الشريط والعنوان والمنيو
+// والصلاحية كلهم بيقروا من نفس السطر. الصفحة نوعها متولّد من الجدول، فمستحيل توجد صفحة من غير مسار.
+// الشجرة (مين تحت مين في المنيو) في sections.ts وبتشاور على المسارات بمفاتيحها؛ ممنوع تتكرر هنا.
+export type RouteDef = {
+  /** مفتاح ثابت للمسار. المسار الأساسي للصفحة = اسم الصفحة، والتاب = page.tab */
+  key: string;
+  /** الاسم الوحيد للمسار: الشريط والعنوان الكبير. ممنوع أي شاشة تكتب عنوانها بنفسها (م٣). */
+  label: string;
+  /** القسم اللي المسار بيتحسب عليه في الشريط والمنيو. */
+  section: SectionKey;
+  /** الفرق عن الشاشة نفسها (تاب). أي باراميتر تاني (فلتر/شهر) مابيفرّقش في الهوية. */
+  args?: PageArgs;
+  /** المسار الأعلى في الشجرة. غيابه = مسار من الدرجة الأولى. */
+  parent?: string;
+  /** صلاحية خاصة بالمسار فوق صلاحية الصفحة. غيابها = صلاحية الصفحة بس. */
+  permission?: (me: Me) => boolean;
+};
+
+// ترتيب المفاتيح هنا هو ترتيب PAGES (اتولّدت منه)، فممنوع إعادة الترتيب من غير قصد.
+export const ROUTE_TABLE = {
+  launcher: [{ key: 'launcher', label: 'الأقسام', section: 'dashboard' }],
+  home: [{ key: 'home', label: 'الرئيسية', section: 'dashboard' }],
+  decisionMetrics: [{ key: 'decisionMetrics', label: 'لوحة القرارات', section: 'reports' }],
+  reports: [{ key: 'reports', label: 'التقارير', section: 'reports' }],
+  families: [{ key: 'families', label: 'الأسر', section: 'sales' }],
+  pipeline: [{ key: 'pipeline', label: 'مراحل المبيعات', section: 'sales' }],
+  conversations: [{ key: 'conversations', label: 'المحادثات', section: 'sales' }],
+  broadcasts: [{ key: 'broadcasts', label: 'الإرسال لشريحة', section: 'sales' }],
+  teachers: [{ key: 'teachers', label: 'المدرسين', section: 'education' }],
+  trials: [{ key: 'trials', label: 'التجارب', section: 'sales' }],
+  subscriptions: [{ key: 'subscriptions', label: 'الاشتراكات', section: 'education' }],
+  lessons: [{ key: 'lessons', label: 'الحصص', section: 'education' }],
+  progressReports: [{ key: 'progressReports', label: 'تقارير التقدم', section: 'education' }],
+  // صفحة الكتابة الكاملة: سجل بيتبع قايمة التقارير — والرجوع للقايمة من الشريط نفسه.
+  progressReport: [{ key: 'progressReport', label: 'تقرير تقدم', section: 'education', parent: 'progressReports' }],
+  tasks: [{ key: 'tasks', label: 'المهام', section: 'sales' }],
+  billing: [
+    { key: 'billing', label: 'فواتير الأسر', section: 'accounts' },
+    // التابات: نفس الشاشة، هوية مختلفة. الاسم هنا هو اللي الشريط هيستخدمه لما الشاشة تبطّل تمرر تابها (م٢).
+    { key: 'billing.payments', label: 'سجل المدفوعات', section: 'accounts', args: { tab: 'payments' }, parent: 'billing' },
+    // مراجعة طلبات الدفع للمالك والأدمن بس — نفس شرط الشاشة (billing/ui/client.ts:29) في مكان الصلاحية الموحد.
+    { key: 'billing.requests', label: 'مراجعة طلبات الدفع', section: 'accounts', args: { tab: 'requests' }, parent: 'billing', permission: (me) => me.user.role === 'owner' || me.user.role === 'admin' },
+  ],
+  // الشاشة بتعلن مسارها بنفسها دلوقتي (cfg.crumbs) — بيتشال في م٤.
+  billingStatement: [{ key: 'billingStatement', label: 'كشف حساب الأسرة', section: 'dashboard' }],
+  corrections: [{ key: 'corrections', label: 'المدينون المتأخرون', section: 'accounts' }],
+  issueInvoice: [{ key: 'issueInvoice', label: 'إصدار فاتورة', section: 'accounts' }],
+  prices: [{ key: 'prices', label: 'الباقات والأسعار', section: 'accounts' }],
+  financeSettings: [{ key: 'financeSettings', label: 'إعدادات الحسابات', section: 'accounts' }],
+  ledgerReports: [{ key: 'ledgerReports', label: 'تقارير الحسابات وإقفال الشهر', section: 'accounts' }],
+  exchangeRates: [{ key: 'exchangeRates', label: 'أسعار الصرف', section: 'accounts' }],
+  ledgerAccounts: [{ key: 'ledgerAccounts', label: 'شجرة الحسابات', section: 'accounts' }],
+  ledgerTreasury: [{ key: 'ledgerTreasury', label: 'الأرصدة والتحويلات', section: 'accounts' }],
+  fxSettings: [{ key: 'fxSettings', label: 'مصدر سعر الصرف', section: 'accounts' }],
+  aging: [{ key: 'aging', label: 'أعمار الديون', section: 'accounts' }],
+  ledgerAudit: [{ key: 'ledgerAudit', label: 'سجل المراجعة', section: 'accounts' }],
+  expenses: [{ key: 'expenses', label: 'المصروفات والصرف الإعلاني', section: 'accounts' }],
+  adSpend: [{ key: 'adSpend', label: 'الصرف الإعلاني', section: 'accounts' }],
+  payroll: [{ key: 'payroll', label: 'مرتبات المدرسين', section: 'accounts' }],
+  payrollRead: [{ key: 'payrollRead', label: 'استحقاقات المدرسين', section: 'accounts' }],
+  payrollOwn: [{ key: 'payrollOwn', label: 'مرتباتي', section: 'accounts' }],
+  staff: [{ key: 'staff', label: 'العاملين', section: 'accounts' }],
+  staffPayroll: [{ key: 'staffPayroll', label: 'مرتبات العاملين', section: 'accounts' }],
+  users: [{ key: 'users', label: 'المستخدمين', section: 'settings' }],
+  // مالهاش بند منيو: القسم زي ما هو لحد م٢ (نقلها قسم الإعدادات قرار واجهة مش جزء من م١).
+  permissions: [{ key: 'permissions', label: 'صلاحيات الأدوار', section: 'dashboard' }],
+  systemHealth: [{ key: 'systemHealth', label: 'صحة السيستم', section: 'settings' }],
+  settings: [{ key: 'settings', label: 'الإعدادات', section: 'settings' }],
+  imports: [{ key: 'imports', label: 'الاستيراد', section: 'settings' }],
+  account: [{ key: 'account', label: 'حسابي', section: 'settings' }],
+} satisfies Record<string, readonly RouteDef[]>;
+
+export type Page = keyof typeof ROUTE_TABLE;
+export type Route = RouteDef & { page: Page };
+
+const PAGE_KEYS = Object.keys(ROUTE_TABLE) as Page[];
+
+/** كل المسارات، بترتيب الصفحات ثم ترتيب المسارات جوه الصفحة. */
+export const ROUTES: readonly Route[] = PAGE_KEYS.flatMap((page) => ROUTE_TABLE[page].map((def) => ({ ...def, page })));
+
+const byKey = new Map(ROUTES.map((r) => [r.key, r]));
+export const routeByKey = (key: string): Route | undefined => byKey.get(key);
+
+/** المسار الأساسي للصفحة (اللي من غير تاب) — منه بياخد المنيو والاختصارات اسم الصفحة. */
+export const primaryRoute = (page: Page): Route | undefined => ROUTES.find((r) => r.page === page && !r.args?.tab) ?? ROUTES.find((r) => r.page === page);
+
+/** قايمة الصفحات: المفتاح والاسم، بنفس ترتيب الجدول. كل صفحة ليها مسار بالبناء. */
+export const PAGES: readonly { key: Page; label: string }[] = PAGE_KEYS.map((page) => ({ key: page, label: primaryRoute(page)!.label }));
+
+/**
+ * مطابقة المسار: التاب بيفرّق في الهوية، وأي باراميتر تاني (status/basis/draft/month/sub) مابيفرّقش.
+ * لو مفيش مسار بالتاب المطلوب، بنرجع للمسار الأساسي للصفحة.
+ */
+export function matchRoute(page: Page, args: PageArgs = {}): Route | undefined {
+  const tab = args.tab ?? '';
+  return ROUTES.find((r) => r.page === page && (r.args?.tab ?? '') === tab)
+    ?? ROUTES.find((r) => r.page === page && !r.args?.tab);
+}
+
+/** اسم الصفحة من غير تاب — للمنيو والاختصارات والمساعد. */
+export const pageLabel = (page: Page): string => primaryRoute(page)?.label ?? '';
+
+/** اسم المسار الكامل (بالتاب) — الشريط والعنوان بيقروا من هنا. */
+export const routeLabel = (page: Page, args: PageArgs = {}): string => matchRoute(page, args)?.label ?? pageLabel(page);

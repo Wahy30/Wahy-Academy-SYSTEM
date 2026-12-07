@@ -1,7 +1,7 @@
 // Phase C pilot, explicit amounts only; unconfirmed, owner to confirm; reviewed by ChatGPT only.
 import { CURRENCIES,type Currency } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
-import { cairoToday } from '../../shared/time';
+import { cairoToday, beforePeriodFloor } from '../../shared/time';
 import { REASON_TEXT, reasonText } from '../../shared/reason-text';
 import { LIVE_FAMILY_SQL } from './queries';
 import { FAMILY_AND_MERGED_SQL } from '../families/queries';
@@ -68,6 +68,8 @@ export function normalizeDraft(input:unknown,cap:number,today:string=cairoToday(
     // دايمًا، والاستحقاق قبله مسموح وطبيعي (تحذير في الواجهة بس). ممنوع نزوّر تاريخ المستند لمصلحة الاستحقاق:
     // الإيراد لازم يترحّل في شهر المستند، ولو شهر الاستحقاق مقفول فالترحيل هيتزحزح لوحده.
     invoice_date=v.invoice_date===undefined?today:date(v.invoice_date);
+  // قرار 7 ديسمبر 2026 (عيب QA: سنة 1900 كانت بتتقبل): أقدم تاريخ للفترة 01/01/2000 — نفس القاعدة اللي في الواجهة.
+  if(beforePeriodFloor(period_start)||beforePeriodFloor(period_end))return invalid('تاريخ بداية الفترة أو نهايتها قبل 01/01/2000. اكتب السنة صح.','field_invalid_format','period_start');
   if(period_end<=period_start||!CURRENCIES.includes(v.currency as Currency)||!Array.isArray(v.lines)||v.lines.length<1||v.lines.length>20)return invalid('invalid invoice draft','field_invalid_format');
   // قرار 5 ديسمبر: تاريخ الإصدار ممنوع في المستقبل. الاستحقاق قبله **مسموح** (زي أودو) وبتحذير في الواجهة بس،
   // والسقف الوحيد إن الاستحقاق ميبعدش عن تاريخ الإصدار بأكتر من سنة.

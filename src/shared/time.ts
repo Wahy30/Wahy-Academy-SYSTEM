@@ -25,6 +25,13 @@ export function isIsoDate(v: unknown): v is string {
   return d.getUTCFullYear() === +m[1]! && d.getUTCMonth() === +m[2]! - 1 && d.getUTCDate() === +m[3]!;
 }
 
+/**
+ * أقدم تاريخ مقبول في فترة فاتورة (قرار 7 ديسمبر 2026، عيب QA: سنة 1900 كانت بتتقبل وتعدّي).
+ * القاعدة واحدة للواجهة (dateProblem) والسيرفر (normalizeDraft) — ممنوع نسخة تانية في شاشة.
+ */
+export const PERIOD_FLOOR_DATE = '2000-01-01';
+export const beforePeriodFloor = (v: string) => isIsoDate(v) && v < PERIOD_FLOOR_DATE;
+
 /** وقت محلي 'HH:MM'. `allowEndOfDay` بيسمح بـ '24:00' (نهاية فترة). */
 export function isLocalTime(v: unknown, allowEndOfDay = false): v is string {
   return typeof v === 'string' && TIME_RE.test(v) && (allowEndOfDay || v !== '24:00');

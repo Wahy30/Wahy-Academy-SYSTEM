@@ -1,4 +1,4 @@
-import { isIsoDate } from '../../../../shared/time';
+import { isIsoDate, beforePeriodFloor } from '../../../../shared/time';
 import { todayInCairo } from '../../../../web/format';
 import { validId,validCurrency } from '../client';
 import type { DraftInput,DraftView,Facts,Discount,Policy } from './types';
@@ -28,7 +28,10 @@ export function dueBounds(issued:string){return isIsoDate(issued)?{max:dueMaxDat
 export function dueMaxDate(issued:string){const d=new Date(issued+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+DUE_MAX_DAYS);return d.toISOString().slice(0,10);}
 export function dateProblem(from:string,to:string,due:string,invoiceDate?:string):string|null{
   if(!isIsoDate(due))return 'تاريخ الاستحقاق إجباري ولازم يكون تاريخ صحيح.';
-  if(!isIsoDate(from)||!isIsoDate(to)||to<=from)return 'نهاية الفترة لازم تكون بعد البداية، والتاريخين صح.';
+  if(!isIsoDate(from)||!isIsoDate(to))return 'تاريخ بداية الفترة ونهايتها لازم يكونوا تواريخ حقيقية (يوم/شهر/سنة).';
+  // قرار 7 ديسمبر 2026 (عيب QA): سنة 1900 كانت بتاخد رسالة «التاريخين متعاكسين» — سبب غلط. الحد دلوقتي 01/01/2000 وليه رسالته.
+  if(beforePeriodFloor(from)||beforePeriodFloor(to))return 'تاريخ بداية الفترة أو نهايتها قبل 01/01/2000. اكتب السنة صح.';
+  if(to<=from)return 'نهاية الفترة لازم تكون بعد البداية، والتاريخين صح.';
   // القواعد دي بتتطبق على تاريخ إصدار **معروف**. مسودة قديمة من غير تاريخ إصدار على السيرفر
   // (اتحفظت قبل العمود) مش معناها إن «النهاردة» هو تاريخها — فما نرفضهاش؛ الواجهة بتحذّر وتعرض قيم النظام.
   if(invoiceDate===undefined)return null;

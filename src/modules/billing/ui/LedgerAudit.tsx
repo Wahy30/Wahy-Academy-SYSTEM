@@ -190,6 +190,15 @@ export function describeEvent(e: AuditEvent): string {
     if (statePart) return `${head}:${statePart}`;
     return `${head}: اتطبق عليه تعديل الإعدادات.`;
   }
+  // قرار أحمد 7 ديسمبر 2026: صفوف كيان القبول كانت بتطلع «تغيير في الحسابات» رغم إن الـAPI بيرجّع
+  // السبب بالنص الصح. الصف بيقول اللي حصل والسبب الجديد (القديم تاريخه في السجل، مش بيتعرض).
+  if (e.entity === 'ledger_reconciliation_acceptances' || e.entity === 'ledger_reconciliation_acceptance_codes') {
+    const newReason = typeof e.after?.new_reason === 'string' && e.after.new_reason ? e.after.new_reason : null;
+    const issue = typeof e.after?.issue === 'string' ? ISSUE_LABELS[e.after.issue] ?? null : null;
+    if (e.action === 'reason_correction') return `قبول بند مطابقة${issue ? ` (${issue})` : ''}: السبب اتصحّح.${newReason ? ` السبب الجديد: ${newReason}` : ''}`;
+    if (e.action === 'create') return `قبول بند مطابقة${issue ? ` (${issue})` : ''}: اتسجل.`;
+    return `قبول بند مطابقة: حصل تغيير.${newReason ? ` السبب: ${newReason}` : ''}`;
+  }
   return 'تغيير في الحسابات';
 }
 const when = (iso: string) => new Date(iso).toLocaleString('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo' });

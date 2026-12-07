@@ -99,7 +99,9 @@ it('عمود الشاتر مستقل: ارتفاعه من الشاشة، وال�
   // قرار أحمد 7 ديسمبر 2026 (فيديو 8:49 م، «الشاتر مستقل بنفسه»): قبل كده `max-height:none; overflow:visible`
   // فبين 1260 و1533 العمود كان بيتمرر مع الصفحة (قياس على حاوية 1400: scrollTop 0→500 خلّى top الشاتر 0→−500).
   expect(css).not.toMatch(/\.chatter-list\s*\{\s*max-height:\s*none;\s*overflow:\s*visible/);
-  expect(css).toMatch(/\.wahy-form-view\[data-record\] \.wahy-form-aside\s*\{[^}]*display:\s*flex[^}]*overflow:\s*hidden/);
+  // قياس الصفحة الحقيقية (7 ديسمبر 2026 على d2fe64ff): العمود كان `overflow: hidden` وscrollHeight 1482
+  // مقابل clientHeight 882 — 600 بكسل من سجل التغييرات مش موجودة ومش قابلة للوصول. العمود بيسكرول جوّه نفسه.
+  expect(css).toMatch(/\.wahy-form-view\[data-record\] \.wahy-form-aside\s*\{[^}]*display:\s*flex[^}]*overflow-y:\s*auto/);
   expect(css).toMatch(/\.wahy-form-view\[data-record\] \.wahy-form-aside \.chatter\s*\{[^}]*flex:\s*1 1 auto[^}]*min-block-size:\s*0/);
   expect(css).toMatch(/\.wahy-form-view\[data-record\] \.wahy-form-aside \.chatter-list\s*\{[^}]*overflow-y:\s*auto[^}]*flex:\s*1 1 auto/);
   // ونفس نموذج التمرير المزدوج بقى من 1260 (كان 1534): المستند في عموده والشاتر في عموده.

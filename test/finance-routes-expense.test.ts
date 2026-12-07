@@ -164,6 +164,8 @@ describe('AD-01/02 manual ad spend (owner only, AC-AD0)', () => {
 
 it('accountant can read a real expense but cannot create, revise, confirm, cancel, void or use the write-only catalog/drafts', async () => {
   const acct=storedRoleOf('accountant'); // users.role CHECK allows six roles only (migration 0005); the accountant is stored as coordinator with role_key='accountant' (migration 0156)
+  // تنظيف قبل الإدخال: id ثابت من غير تنظيف بيكسر الملف لو اتشغّل بعد ملف تاني في نفس العملية (UNIQUE users.id).
+  await run("DELETE FROM users WHERE id='u_accountant'");
   await run("INSERT INTO users(id,name,username,email,password_hash,role,role_key,active,created_at,updated_at) VALUES('u_accountant','Fake Accountant','fake_acct','fake_acct@example.test','x',?1,?2,1,?3,?3)",acct.stored,acct.key,new Date().toISOString());
   const id=await draft();
   const read=await ok<{expense:{expense_id:string}}>(http('GET',e(id),{role:'accountant'}));
@@ -174,6 +176,9 @@ it('accountant can read a real expense but cannot create, revise, confirm, cance
     ['POST',e(id,'confirm'),{expense_id:id,expected_version:1,deferral_reason:null}],
     ['POST',e(id,'cancel'),{expense_id:id,expected_version:1,reason_code:'duplicate'}],
     ['POST',e(id,'void'),{expense_id:id,expected_version:1,reason_code:'correction'}],
-    ['GET','/billing/expense-categories',undefined],['GET','/billing/expenses',undefined],
+    ['GET','/billing/expense-categories',undefined],
   ] as [string,string,unknown][]) await expectError(snapshot,()=>http(method,path,{role:'accountant',body}),403,'forbidden');
+  // قائمة المسودات بوابة قراءة (ER) — بلاغ QA ٧ ديسمبر ٢٠٢٦ في finance-api.ts: قراءة قائمة المصروفات للمحاسب
+  // زي باقي مسارات القراءة. التست كان بيثبّت السلوك القديم (403) واتحوّل للعقد الجديد.
+  await ok(http('GET','/billing/expenses',{role:'accountant'}));
 });

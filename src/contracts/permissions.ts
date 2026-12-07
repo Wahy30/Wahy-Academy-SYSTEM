@@ -150,6 +150,10 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     'payroll.read': 'all',
     'adSpend.read': 'all',
     'reports.read': 'all',
+    // قرار ٧ ديسمبر ٢٠٢٦ (بند أحمد ٤): المحاسب محتاج قايمة المدرسين عشان المرتبات.
+    // اللي بيرجع: الاسم والنوع والمواد واللغات والسعة الأسبوعية والحالة وتاريخ التحديث ومعرّف الحساب —
+    // مفيش رقم قومي ولا جواز ولا عقود (مش موجودة أصلًا في جدول `teachers`)، ومفيش لينك حصة.
+    'teachers.read': 'all',
   },
   marketing: {
     'account.self': 'all',

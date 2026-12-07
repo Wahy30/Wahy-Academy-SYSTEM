@@ -1,5 +1,5 @@
 /* Finance screens, ported from line B (screen-invoice-7, screen-expense-7, screen-payroll-7). Tokens scoped to these screens only. */
-:is(.billing-screen,.billing-form,.billing-dialog,.invoice-screen,.expense-screen,.payroll-screen) { --page:var(--c-canvas); --surface:var(--c-surface); --ink:var(--c-text-strong); --muted:var(--c-muted); --border:var(--c-gold-line); --primary:var(--brand); --danger:#963D2A; --success-soft:#E8F3ED; --warning-soft:var(--c-pending-bg); --neutral-soft:var(--c-tray); }
+:is(.billing-screen,.billing-form,.billing-dialog,.invoice-screen,.expense-screen,.payroll-screen) { --page:var(--c-canvas); --surface:var(--c-surface); --ink:var(--c-text-strong); --muted:var(--c-muted); --border:var(--c-border); --primary:var(--brand); --danger:var(--c-critical-text); --success-soft:var(--c-paid-bg); --warning-soft:var(--c-pending-bg); --neutral-soft:var(--c-tray); }
 .billing-screen { max-width: 86rem; margin-inline: auto; min-width: 0; display: grid; gap: 1rem; line-height: 1.65; }
 .billing-screen *, .billing-dialog *, .billing-form * { box-sizing: border-box; min-inline-size: 0; }
 .billing-screen .screen-heading, .billing-form .screen-heading { margin: 0; gap: 1rem; }
@@ -108,7 +108,7 @@
 .billing-summary strong,.reports-metric-value,.followup-metric strong { line-height:1.2; font-variant-numeric:tabular-nums; }
 .billing-tabs,.reports-tabs { border-color:var(--border); }
 .billing-tabs button,.reports-tabs button { color:var(--muted); }
-.billing-tabs button[aria-pressed=true],.reports-tabs button[aria-pressed=true] { color:var(--primary); background:var(--success-soft); border-color:#BDD6CB; box-shadow:none; }
+.billing-tabs button[aria-pressed=true],.reports-tabs button[aria-pressed=true] { color:var(--primary); background:var(--success-soft); border-color:var(--c-paid-border); box-shadow:none; }
 .billing-secondary,.followup-screen button.followup-secondary { color:var(--primary); border-color:var(--border); background:var(--surface); }
 .billing-screen input,.billing-screen select,.billing-form input,.billing-form select,.billing-dialog select,.billing-dialog textarea,.reports-screen input,.followup-screen select,.funnel-screen select { border-color:var(--border); color:var(--ink); }
 /* الطول بس — المقاس بقى واحد في status-pill.css. */
@@ -119,7 +119,7 @@
 .billing-scroll th,.reports-desktop-reasons thead th,.followup-desktop th { position:sticky; inset-block-start:0; z-index:1; background:var(--neutral-soft); color:var(--ink); }
 .billing-scroll td,.billing-scroll th,.reports-desktop-reasons td,.reports-desktop-reasons th,.followup-desktop td,.followup-desktop th { font-size:14px; line-height:1.5; padding:.55rem .65rem; white-space:normal; overflow-wrap:anywhere; vertical-align:middle; }
 .billing-scroll tbody tr,.reports-desktop-reasons tbody tr,.followup-desktop tbody tr { height:60px; }
-.billing-scroll tbody tr:hover,.billing-scroll tbody tr:focus-within,.reports-desktop-reasons tbody tr:hover,.reports-desktop-reasons tbody tr:focus-within,.followup-desktop tbody tr:hover,.followup-desktop tbody tr:focus-within { background:#F0F6F3; }
+.billing-scroll tbody tr:hover,.billing-scroll tbody tr:focus-within,.reports-desktop-reasons tbody tr:hover,.reports-desktop-reasons tbody tr:focus-within,.followup-desktop tbody tr:hover,.followup-desktop tbody tr:focus-within { background:var(--c-canvas); }
 .billing-money,.billing-unavailable-inline { white-space:normal; overflow-wrap:anywhere; }
 /* مراجعة QA موبايل (D-V1): جوه الجداول المبلغ بالعملة يفضل سطر واحد — اللف كان بيكسر «40.00 USD» على 4 سطور؛ الزيادة في العرض بتتحول لسكرول أفقي جوه الكارت */
 .billing-scroll .billing-money { white-space:nowrap; overflow-wrap:normal; }

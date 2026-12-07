@@ -8,6 +8,7 @@ import { ListView } from '../../../web/list/ListView';
 import { canChangePeriodLock, canReadLedgerReports } from './ledger-reports-client';
 import { cairoDay, formatDate } from '../../../web/format';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
+import { DateField } from '../../../web/components';
 
 export interface RateRow { id: string; from_currency: string; to_currency: string; effective_date: string; rate_scaled: number; rate_scale: number; created_by: string; created_at: string }
 const CUR = ['USD', 'EGP'] as const;
@@ -55,7 +56,7 @@ export function ExchangeRates({ me }: { me: Me }) {
     </section>
     {owner ? <section className="billing-panel" aria-label="تسجيل سعر">
       <h3>تسجيل سعر جديد</h3>
-      <div className="billing-fields"><label>ساري من<input type="date" dir="ltr" value={date} onChange={(e) => setDate(e.target.value)} /></label><label>1 {from} = كام {to}<input dir="ltr" inputMode="decimal" placeholder="51.25" value={rate} onChange={(e) => setRate(e.target.value)} /></label><label>المصدر<select value={src} onChange={(e) => setSrc(e.target.value as 'cbe' | 'bank' | 'other')}><option value="cbe">البنك المركزي</option><option value="bank">بنك تاني</option><option value="other">مصدر تاني</option></select></label><label>المرجع<input dir="rtl" placeholder="مثال: نشرة البنك المركزي" value={reference} onChange={(e) => setReference(e.target.value)} /></label></div>
+      <div className="billing-fields"><DateField label="ساري من" value={date} onChange={setDate} /><label>1 {from} = كام {to}<input dir="ltr" inputMode="decimal" placeholder="51.25" value={rate} onChange={(e) => setRate(e.target.value)} /></label><label>المصدر<select value={src} onChange={(e) => setSrc(e.target.value as 'cbe' | 'bank' | 'other')}><option value="cbe">البنك المركزي</option><option value="bank">بنك تاني</option><option value="other">مصدر تاني</option></select></label><label>المرجع<input dir="rtl" placeholder="مثال: نشرة البنك المركزي" value={reference} onChange={(e) => setReference(e.target.value)} /></label></div>
       {rate !== '' && scaled === null && <p role="alert" className="billing-notice">اكتب رقم موجب بحد أقصى 6 أرقام بعد العلامة.</p>}
       {askConfirm && <label className="billing-check"><input type="checkbox" checked={confirmLarge} onChange={(e) => setConfirmLarge(e.target.checked)} /> أأكد إن السعر ده صح مع إنه مختلف عن آخر سعر بأكتر من 3%</label>}
       {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}

@@ -7,6 +7,8 @@ import { ListView } from '../../../web/list/ListView';
 import { useResource } from '../../../web/useResource';
 import { Money, Result, Table } from './parts';
 import { AGING_BUCKETS, canReadAging, loadAging, type AgingBucket, type AgingCur, type AgingRow } from './aging-client';
+import { DateField } from '../../../web/components';
+import { formatDate } from '../../../web/format';
 
 const BUCKET_LABELS: Record<AgingBucket, string> = { not_due: 'غير مستحقة', '0_30': '0–30 يوم', '31_60': '31–60 يوم', '61_90': '61–90 يوم', over_90: 'أكتر من 90 يوم' };
 // تاريخ النهاردة بتوقيت القاهرة — نفس الافتراضي على السيرفر، عشان الشاشة ما تطلبش تاريخ مختلف كل مرة.
@@ -29,14 +31,14 @@ export function AgingReport({ me }: { me: Me }) {
     <section className="billing-panel" aria-label="أعمار الديون">
       <div className="billing-fields">
         <label>العملة<select value={currency} onChange={(e) => setCurrency(e.target.value as AgingCur)}><option value="USD">دولار (USD)</option><option value="EGP">جنيه (EGP)</option></select></label>
-        <label>التقرير لحد يوم<input type="date" dir="ltr" value={asOf} onChange={(e) => setAsOf(e.target.value)} /></label>
-        <label>من (اختياري)<input type="date" dir="ltr" value={start} onChange={(e) => setStart(e.target.value)} /></label>
-        <label>إلى (اختياري)<input type="date" dir="ltr" value={end} onChange={(e) => setEnd(e.target.value)} /></label>
+        <DateField label="التقرير لحد يوم" value={asOf} onChange={setAsOf} />
+        <DateField label="من (اختياري)" value={start} onChange={setStart} />
+        <DateField label="إلى (اختياري)" value={end} onChange={setEnd} />
       </div>
       <p className="hint">«من/إلى» بيفلتروا على تاريخ ترحيل الفاتورة في الدفتر. من غيرهم التقرير بيشمل كل الفواتير الصادرة لحد اليوم اللي فوق.</p>
       {!valid && <p role="alert" className="billing-notice">اختار تواريخ صحيحة (البداية قبل النهاية).</p>}
       {valid && <Result resource={resource} reload={reload}>{(r) => r.truncated ? <p role="alert" className="billing-notice">التقرير غير متاح لأن البيانات مش كاملة. ضيّق فترة الترحيل واعرض التقرير تاني.</p> : <>
-        <p className="hint">{r.invoice_count.toLocaleString('en-US')} فاتورة غير مسددة · {r.rows.length.toLocaleString('en-US')} أسرة · التقرير لحد <bdi dir="ltr">{r.as_of}</bdi>.</p>
+        <p className="hint">{r.invoice_count.toLocaleString('en-US')} فاتورة غير مسددة · {r.rows.length.toLocaleString('en-US')} أسرة · التقرير لحد <bdi>{formatDate(r.as_of)}</bdi>.</p>
         {r.rows.length === 0 ? <p className="billing-notice" role="status">مفيش فواتير غير مسددة في الفترة دي.</p> : <ListView label="أعمار الديون" rows={r.rows} rowKey={x=>x.family_id} tableLayout="plain" tableAdapter={Table} columns={[
           {key:'family',label:'الأسرة',headerScope:'col',rowHeader:true,render:(x:AgingRow)=>x.family_name??'مش متاح'},
           ...AGING_BUCKETS.map(b=>({key:b,label:BUCKET_LABELS[b],headerScope:'col' as const,render:(x:AgingRow)=><Money amount={x.amounts[b]} currency={currency}/>})),

@@ -6,6 +6,7 @@ import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { Money, Pager, Result, Table } from './parts';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { canChangePeriodLock, canReadLedgerReports, changeLock, loadChecklist, loadJournal, loadReport, type Checklist, type Cur, type ReportKind, type ReportRow } from './ledger-reports-client';
+import { DateField } from '../../../web/components';
 
 export const REPORT_LABELS: Record<ReportKind, string> = { trial_balance: 'ميزان المراجعة', income_statement: 'الأرباح والخسائر', cash_movements: 'حركة النقدية', balances: 'الأرصدة' };
 const SOURCES: Record<string, string> = { invoice: 'فواتير', payment: 'دفعات', refund: 'مرتجعات', credit_note: 'إشعارات دائنة', credit_application: 'استخدام رصيد', payment_reversal: 'عكس دفعة', expense: 'مصروفات', expense_payment: 'سداد مصروفات', payroll_accrual: 'استحقاق مدرسين', payroll_payment: 'صرف مرتبات', ad_spend: 'صرف إعلاني' };
@@ -56,8 +57,8 @@ function Reports({ me }: { me: Me }) {
     <div className="billing-fields">
       <label>التقرير<select value={kind} onChange={(e) => { setKind(e.target.value as ReportKind); reset(); }}>{(Object.keys(REPORT_LABELS) as ReportKind[]).map((k) => <option key={k} value={k}>{REPORT_LABELS[k]}</option>)}</select></label>
       <label>العملة<select value={currency} onChange={(e) => { setCurrency(e.target.value as Cur); reset(); }}><option value="USD">دولار (USD)</option><option value="EGP">جنيه (EGP)</option></select></label>
-      {kind !== 'balances' && <label>من<input type="date" dir="ltr" value={start} onChange={(e) => { setStart(e.target.value); reset(); }} /></label>}
-      <label>{kind === 'balances' ? 'الرصيد لحد' : 'إلى'}<input type="date" dir="ltr" value={end} onChange={(e) => { setEnd(e.target.value); reset(); }} /></label>
+      {kind !== 'balances' && <DateField label="من" value={start} onChange={(v) => { setStart(v); reset(); }} />}
+      <DateField label={kind === 'balances' ? 'الرصيد لحد' : 'إلى'} value={end} onChange={(v) => { setEnd(v); reset(); }} />
     </div>
     {!valid && <p role="alert" className="billing-notice">اختار تواريخ صحيحة (البداية قبل النهاية).</p>}
     {accts.resource.status === 'error' && <p role="alert" className="billing-notice" data-account-names-error>تعذّر تحميل أسماء الحسابات، فبعض البنود ظاهرة بالكود. حدّث الصفحة لعرض الأسماء. <button type="button" className="link" onClick={accts.reload}>إعادة المحاولة</button></p>}

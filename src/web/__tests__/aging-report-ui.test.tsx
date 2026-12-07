@@ -74,11 +74,13 @@ describe('aging report screen', () => {
     const fetch = vi.fn(async (..._args: unknown[]) => json(report()));
     vi.stubGlobal('fetch', fetch);
     await act(async () => root.render(<AgingReport me={me('owner')} />));
-    const dates = Array.from(host.querySelectorAll('input[type=date]')) as HTMLInputElement[];
+    // 7 ديسمبر 2026: حقول التاريخ بقت مكوّن واحد dd/mm/yyyy (مش input[type=date] اللي بيعرض صيغة المتصفح).
+    const field = (label: string) => host.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
     // React بيتتبع قيمة الإنبت بنفسه، فالتغيير لازم يعدي على الـsetter الأصلي مش على .value مباشرة.
     const type = (el: HTMLInputElement, v: string) => { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!; set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); };
-    await act(async () => type(dates[1]!, '2026-12-10'));
-    await act(async () => type(dates[2]!, '2026-12-01'));
+    expect(field('من (اختياري)').getAttribute('placeholder')).toBe('يوم/شهر/سنة');
+    await act(async () => type(field('من (اختياري)'), '10/12/2026'));
+    await act(async () => type(field('إلى (اختياري)'), '01/12/2026'));
     expect(host.textContent).toContain('اختار تواريخ صحيحة');
   });
 });

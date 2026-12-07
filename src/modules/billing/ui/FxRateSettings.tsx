@@ -8,6 +8,7 @@ import { Result, Table } from './parts';
 import { canChangePeriodLock, canReadLedgerScreen } from './ledger-reports-client';
 import { scaleRate, showRate } from './ExchangeRates';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
+import { DateField } from '../../../web/components';
 
 interface Src { code: string; label: string; url: string; attribution: { text: string; url: string } | null; enabled: boolean; updated_at: string | null }
 interface Sources { sources: Src[]; last_rate: { effective_date: string; rate_scaled: number; status: string; source: string } | null }
@@ -51,7 +52,7 @@ export function FxRateSettings({ me }: { me: Me }) {
         <h3>سعر يدوي (لو الجلب التلقائي فشل)</h3>
         <p className="hint">بيتقبل بس لو مفيش سعر تلقائي سليم لليوم ده. لازم مصدر ومرجع. السعر اليدوي مش بيتغيّر ولا بيتحذف تلقائيًا.</p>
         <div className="billing-fields">
-          <label>ساري من<input type="date" dir="ltr" value={day} onChange={(e) => setDay(e.target.value)} /></label>
+          <DateField label="ساري من" value={day} onChange={setDay} />
           <label>1 USD = كام EGP<input dir="ltr" inputMode="decimal" placeholder="51.25" value={rate} onChange={(e) => setRate(e.target.value)} /></label>
           <label>المصدر<select value={src} onChange={(e) => setSrc(e.target.value)}>{Object.entries(FROM).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
           <label>المرجع<input value={ref} onChange={(e) => setRef(e.target.value)} /></label>

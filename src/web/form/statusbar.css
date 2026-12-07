@@ -3,7 +3,7 @@
 /* زرار «إجراءات» للموبايل بس — على الديسكتوب الأزرار ظاهرة كلها على سطر الحالة. */
 .wahy-form-actions-toggle { display: none; }
 .wahy-form-states { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; margin: 0; padding: 0; list-style: none; }
-.wahy-form-state { padding: .2rem .7rem; border: 1px solid var(--border-strong); border-inline-start-width: 0; font-size: .78rem; color: var(--ink-2, #44564f); background: var(--surface); }
+.wahy-form-state { padding: .2rem .7rem; border: 1px solid var(--border-strong); border-inline-start-width: 0; font-size: .78rem; color: var(--ink-2, var(--c-muted)); background: var(--surface); }
 .wahy-form-state:first-child { border-start-start-radius: 6px; border-end-start-radius: 6px; border-inline-start-width: 1px; }
 .wahy-form-state:last-child { border-start-end-radius: 6px; border-end-end-radius: 6px; }
 /* الحالة الحالية: زي أودو — غامقة ومليانة، والباقي فاتح. */
@@ -39,7 +39,7 @@
    محتاج ~480px في مساحة 444px فكان بيطلع أفقي. تحت 521 القواعد العادية بتلف على سطرين. */
 @media (min-width: 521px) {
   .wahy-form-states { gap: 0; flex-wrap: nowrap; }
-  .wahy-form-state { --arrow: 9px; position: relative; display: inline-flex; align-items: center; min-block-size: 26px; padding-block: 0; padding-inline: calc(var(--arrow) + .55rem) calc(var(--arrow) + .35rem); margin-inline-start: -4px; border: 0; border-radius: 0; background: #e8edea; color: var(--muted, #6b7a74); font-size: .74rem; white-space: nowrap;
+  .wahy-form-state { --arrow: 9px; position: relative; display: inline-flex; align-items: center; min-block-size: 26px; padding-block: 0; padding-inline: calc(var(--arrow) + .55rem) calc(var(--arrow) + .35rem); margin-inline-start: -4px; border: 0; border-radius: 0; background: var(--c-tray); color: var(--muted, var(--c-muted)); font-size: .74rem; white-space: nowrap;
     clip-path: polygon(100% 0, var(--arrow) 0, 0 50%, var(--arrow) 100%, 100% 100%, calc(100% - var(--arrow)) 50%); }
   .wahy-form-state:first-child { margin-inline-start: 0; padding-inline-start: .7rem; border-width: 0; border-radius: 0; clip-path: polygon(100% 0, var(--arrow) 0, 0 50%, var(--arrow) 100%, 100% 100%); }
   .wahy-form-state:last-child { border-radius: 0; }
@@ -50,4 +50,4 @@
   .wahy-form-state-actions > :is(button, a) { padding: .2rem .7rem; font-size: .8rem; border-radius: 4px; }
 }
 /* شارة الحالة اللي مش مرحلة (تسوية الفاتورة) — جنب الأسهم، زي شريط «مدفوعة» في أودو. */
-.wahy-form-status-badge { display: inline-flex; align-items: center; min-block-size: 26px; padding: 0 .7rem; border-radius: 999px; background: var(--brand-soft, #e3efe9); color: var(--brand); font-size: .76rem; font-weight: 700; white-space: nowrap; }
+.wahy-form-status-badge { display: inline-flex; align-items: center; min-block-size: 26px; padding: 0 .7rem; border-radius: 999px; background: var(--brand-soft, var(--c-tray)); color: var(--brand); font-size: .76rem; font-weight: 700; white-space: nowrap; }

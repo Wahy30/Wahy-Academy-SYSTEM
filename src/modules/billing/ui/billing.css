@@ -8,8 +8,8 @@
 .billing-screen button, .billing-form button { font-weight: 600; }
 .billing-tabs { display: flex; flex-wrap: wrap; gap: .45rem; border-block-end: 1px solid var(--c-gold-line); padding-block-end: .5rem; }
 .billing-tabs button { background: transparent; color: var(--c-gold); border: 1px solid transparent; padding: .55rem 1.2rem; }
-.billing-tabs button[aria-pressed=true] { background: #fff; color: var(--c-gold); border-color: var(--c-gold-line); box-shadow: 0 2px 5px #5c42100d; }
-.billing-panel { background: var(--c-surface); border: 1px solid var(--c-gold-line); border-radius: 16px; padding: clamp(.85rem, 2.3vw, 1.6rem); box-shadow: 0 5px 22px #6245170a; min-width: 0; }
+.billing-tabs button[aria-pressed=true] { background: #fff; color: var(--c-gold); border-color: var(--c-gold-line); box-shadow: 0 2px 5px color-mix(in srgb, var(--c-gold-ink) 5%, transparent); }
+.billing-panel { background: var(--c-surface); border: 1px solid var(--c-gold-line); border-radius: 16px; padding: clamp(.85rem, 2.3vw, 1.6rem); box-shadow: 0 5px 22px color-mix(in srgb, var(--c-gold-ink) 4%, transparent); min-width: 0; }
 .billing-panel h3 { margin: 0; color: var(--c-gold); font-size: 1.13rem; }
 .billing-panel-heading { margin-block-end: 1.15rem; }
 /* شريط كشف حساب الأسرة على ٣٩٠: تاريخين + ٣ أزرار. بيلف على سطور بدل ما يمد سطر واحد
@@ -82,7 +82,7 @@
 @media (max-width: 640px) {
   .billing-desktop-rows { display: none; }
   .billing-mobile-rows { display: grid; gap: .75rem; margin-block: .85rem; }
-  .billing-row-card { background: #fff; border: 1px solid var(--c-gold-line); border-radius: 12px; padding: .9rem; box-shadow: 0 2px 8px #6245170a; min-width: 0; overflow-wrap: anywhere; }
+  .billing-row-card { background: #fff; border: 1px solid var(--c-gold-line); border-radius: 12px; padding: .9rem; box-shadow: 0 2px 8px color-mix(in srgb, var(--c-gold-ink) 4%, transparent); min-width: 0; overflow-wrap: anywhere; }
   .billing-row-card-heading { font-size: 1rem; font-weight: 700; color: var(--c-gold-ink); padding-block-end: .65rem; border-block-end: 1px solid var(--c-gold-line); }
   .billing-row-card-heading .billing-id { font-weight: 400; text-align: start; }
   .billing-row-card dl { display: grid; gap: .55rem; margin: .75rem 0 0; }

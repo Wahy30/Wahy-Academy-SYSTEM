@@ -1,6 +1,6 @@
 /* شكل واحد لكل زراير الإجراءات في السيستم (ActionButton). */
-.wahy-action { min-height: var(--control-min-h, 36px); padding: .35rem .9rem; border-radius: 6px; font-weight: 600; white-space: nowrap; cursor: pointer; border: 1px solid var(--border-strong); background: var(--surface); color: var(--ink, #1f2d27); }
+.wahy-action { min-height: var(--control-min-h, 36px); padding: .35rem .9rem; border-radius: 6px; font-weight: 600; white-space: nowrap; cursor: pointer; border: 1px solid var(--border-strong); background: var(--surface); color: var(--ink, var(--c-text-strong)); }
 .wahy-action-primary { background: var(--brand); border-color: var(--brand); color: #fff; }
-.wahy-action-danger { color: var(--danger, #b42318); border-color: currentColor; }
+.wahy-action-danger { color: var(--danger, var(--c-critical-text)); border-color: currentColor; }
 .wahy-action-utility { border-color: transparent; background: transparent; color: var(--brand); padding-inline: .5rem; }
 .wahy-action:disabled { opacity: .55; cursor: not-allowed; }

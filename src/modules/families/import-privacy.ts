@@ -10,10 +10,12 @@ async function statusCounts(db:D1Database,where:string,params:unknown[]):Promise
 export const PHONE_COLUMNS = ['phone_e164','phone2_e164','phone3_e164','phone4_e164','phone5_e164'] as const;
 export async function mergeImportRows(db:D1Database, tx:HandlerTx, source:string, target:string, at:string) {
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  // «قبل» مجمّع: عدد الصفوف وحالاتها — مش سطر لكل محادثة، والدمج نفسه مش بيغيّر الحالة
+  // «قبل» مجمّع: عدد الصفوف وحالاتها — مش سطر لكل محادثة، والدمج نفسه مش بيغيّر الحالة.
+  // السطر بيتسجل على **الأسرة** (families) لأن معرّف الأسرة مش معرّف محادثة: سطر تحت
+  // `old_chats` بمعرّف أسرة عمره ما هيظهر في ساتر أي محادثة (not_found).
   const merged=await statusCounts(db,'family_id=?1',[source]);
   tx.assert('SELECT 1 WHERE (SELECT COUNT(*) FROM old_chats WHERE family_id=?1)=?2',[source,merged.rows]);
-  tx.run('UPDATE old_chats SET family_id=?2,updated_at=?3 WHERE family_id=?1',[source,target,at],{entity:'old_chats',entityId:target,action:'merge_import_refs',before:{family_id:source,status:merged.statuses,matched_rows:merged.rows},after:{family_id:target,status:merged.statuses,matched_rows:merged.rows}});
+  tx.run('UPDATE old_chats SET family_id=?2,updated_at=?3 WHERE family_id=?1',[source,target,at],{entity:'families',entityId:target,action:'merge_import_refs',before:{family_id:source,status:merged.statuses},after:{family_id:target,status:merged.statuses,matched_rows:merged.rows}});
   for (const table of ['import_family_rows','import_child_rows'] as const) {
     tx.run('UPDATE '+table+' SET family_id=?2,updated_at=?3 WHERE family_id=?1',[source,target,at],{entity:table,entityId:target,action:'merge_import_refs',after:{source_family_id:source}});
   }
@@ -23,7 +25,7 @@ export async function eraseImportRows(db:D1Database, tx:HandlerTx, familyId:stri
   const where="family_id IN "+FAMILY_AND_MERGED_SQL+" OR phone_e164 IN (SELECT phone_e164 FROM family_contacts WHERE family_id IN "+FAMILY_AND_MERGED_SQL+" AND phone_e164 IS NOT NULL)";
   const erased=await statusCounts(db,where,[familyId]);
   tx.assert('SELECT 1 WHERE (SELECT COUNT(*) FROM old_chats WHERE '+where+')=?2',[familyId,erased.rows]);
-  tx.run("UPDATE old_chats SET status='erased',reason_key='family_erased',raw_text=NULL,parent_name=NULL,phone_e164=NULL,updated_at=?2 WHERE "+where,[familyId,at],{entity:'old_chats',entityId:familyId,action:'erase_import_rows',before:{status:erased.statuses,matched_rows:erased.rows},after:{status:'erased',reason_key:'family_erased',matched_rows:erased.rows,cleared:['raw_text','parent_name','phone_e164']}});
+  tx.run("UPDATE old_chats SET status='erased',reason_key='family_erased',raw_text=NULL,parent_name=NULL,phone_e164=NULL,updated_at=?2 WHERE "+where,[familyId,at],{entity:'families',entityId:familyId,action:'erase_import_rows',before:{status:erased.statuses},after:{status:'erased',reason_key:'family_erased',matched_rows:erased.rows,cleared:['raw_text','parent_name','phone_e164']}});
   const phoneMatch = PHONE_COLUMNS.map(c=>c+' IN (SELECT phone_e164 FROM family_contacts WHERE family_id IN '+FAMILY_AND_MERGED_SQL+' AND phone_e164 IS NOT NULL)').join(' OR ');
   for (const table of ['import_family_rows','import_child_rows'] as const) {
     const where = 'family_id IN '+FAMILY_AND_MERGED_SQL+(table==='import_family_rows'?' OR '+phoneMatch:'');

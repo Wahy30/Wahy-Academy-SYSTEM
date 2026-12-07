@@ -25,6 +25,9 @@ const LABELS: Record<string, string> = {
   cancel_retry: 'اتعادت محاولة الإلغاء', force_close: 'اتقفلت قسرًا', opened: 'اتفتح',
   paid: 'اتدفع', failed: 'فشل', external: 'اتعالج خارجيًا', auto_cancel: 'اتلغى تلقائيًا',
   link_family: 'اتربط بأسرة', opt_out_block: 'اتمنع (العميل مش عايز رسائل)',
+  // سطر مجمّع على الأسرة بعدد مهامها (قرار ٨ ديسمبر ٢٠٢٦): الفعل حصل على الأسرة، مش على مهمة واحدة
+  tasks_completed: 'اتقفلت مهام', tasks_cancelled: 'اتلغت مهام',
+  merge_import_refs: 'اتنقلت صفوف الاستيراد', erase_import_rows: 'اتخفى صفوف الاستيراد',
 };
 export const auditActionText = (action: string): string => LABELS[action] ?? 'تحديث على السجل';
 
@@ -32,11 +35,12 @@ export const auditActionText = (action: string): string => LABELS[action] ?? 'ت
  * أكشنات داخلية مش أحداث أعمال: كتابة كاش المرحلة (`stage_cache`) وتفاصيل الدمج الفرعية (`merge_*`).
  * بتفضل في سجل المراجعة زي ما هي، بس مش بتتحول لسطر في الشاتر — وإلا الشاتر يبقى ضجيج.
  */
-export const isChatterNoise = (action: string): boolean => action === 'stage_cache' || action.startsWith('merge_') || SECURITY_NOISE.has(action);
+// `merge_import_refs` مستثنى: بقى حدث أعمال مجمّع على الأسرة (نقل صفوف الاستيراد)، مش تفصيلة دمج فرعية.
+export const isChatterNoise = (action: string): boolean => action === 'stage_cache' || (action.startsWith('merge_') && action !== 'merge_import_refs') || SECURITY_NOISE.has(action);
 /** أحداث أمنية داخلية: نسخ إصدار الجلسة، فحص كود، وتصفير عدّاد المحاولات — كتابة تقنية مش حدث بيتقرأ. */
 const SECURITY_NOISE = new Set(['auth_version_bump', 'auth_version_keep', 'revoke_previous', 'totp_step', 'reset']);
 /** نفس القاعدة في SQL، لعمود `a.action` في audit_log. */
-export const CHATTER_AUDIT_FILTER = "a.action <> 'stage_cache' AND substr(a.action, 1, 6) <> 'merge_' AND a.action NOT IN ('auth_version_bump','auth_version_keep','revoke_previous','totp_step','reset')";
+export const CHATTER_AUDIT_FILTER = "a.action <> 'stage_cache' AND NOT (substr(a.action, 1, 6) = 'merge_' AND a.action <> 'merge_import_refs') AND a.action NOT IN ('auth_version_bump','auth_version_keep','revoke_previous','totp_step','reset')";
 
 /** أسماء الكيانات في سجل المراجعة بالعربي — بتظهر في الشاتر لما الحدث بتاع مستند تابع (فاتورة/دفعة…) يظهر في شاتر الأب. */
 const ENTITY_LABELS: Record<string, string> = {

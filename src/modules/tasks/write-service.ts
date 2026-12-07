@@ -179,7 +179,7 @@ export async function completeTask(ctx:WriteCtx,rawId:string,input:Input):Promis
   const request=await identity('complete',input,[id,expected]);
   return execute(ctx,request,async()=>{
     await openTask(ctx,id,expected);
-    completeOpenTasks(ctx.tx,[],'manual_completion',ctx.now,id);
+    await completeOpenTasks(ctx.db, ctx.tx, [], 'manual_completion', ctx.now, id);
     return id;
   });
 }

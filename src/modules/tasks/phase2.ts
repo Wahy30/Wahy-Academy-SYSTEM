@@ -19,8 +19,8 @@ export const onReplyOverdue: EventHandler<'whatsapp.replyOverdue'> = async (even
 };
 
 /** اترد عليه ← مهمة التصعيد بتتقفل. */
-export const onReplied: EventHandler<'whatsapp.replied'> = async (event, { tx, now }) => {
-  completeOpenTasks(tx, [replyKey(event.payload.familyId, event.payload.awaitingSince)], 'replied', now);
+export const onReplied: EventHandler<'whatsapp.replied'> = async (event, { env, tx, now }) => {
+  await completeOpenTasks(env.DB, tx, [replyKey(event.payload.familyId, event.payload.awaitingSince)], 'replied', now);
 };
 
 /** تقرير كويس/ختم سورة ← «اطلب ترشيح» (لو مفيش طلب لنفس الأسرة في فترة الانتظار). */
@@ -40,7 +40,7 @@ export const onReferralAskSuggested: EventHandler<'referral.askSuggested'> = asy
 export const onProgressSubmitted: EventHandler<'progressReport.submitted'> = async (event, { env, tx, now }) => {
   const r = await getProgressReport(env.DB, event.payload.reportId);
   if (!r) return;
-  completeOpenTasks(tx, [`progress_report_fill:${r.subscription_id}:${r.month}`], 'submitted', now);
+  await completeOpenTasks(env.DB, tx, [`progress_report_fill:${r.subscription_id}:${r.month}`], 'submitted', now);
   if (r.send_state === 'sent') return;
   if (r.content_state !== 'approved') return; // مهمة الإرسال بتتفتح بعد الاعتماد، مش على مجرد حفظ المسودة
   const f = await getFamily(env.DB, r.family_id);
@@ -52,8 +52,8 @@ export const onProgressSubmitted: EventHandler<'progressReport.submitted'> = asy
   }, now);
 };
 
-export const onProgressSent: EventHandler<'progressReport.sent'> = async (event, { tx, now }) => {
-  completeOpenTasks(tx, [`progress_report_send:${event.payload.reportId}`], 'sent', now);
+export const onProgressSent: EventHandler<'progressReport.sent'> = async (event, { env, tx, now }) => {
+  await completeOpenTasks(env.DB, tx, [`progress_report_send:${event.payload.reportId}`], 'sent', now);
 };
 
 /** يومي: من يوم الملا (settings) لآخر الشهر ← مهمة لكل اشتراك نشط ملوش تقرير؛ والتقارير اللي اتأخر إرسالها ← تصعيد. */

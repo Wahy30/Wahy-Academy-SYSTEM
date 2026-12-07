@@ -9,7 +9,7 @@ import { assertPauseSnapshot } from '../subscriptions/pause-policy';
 export const pauseHoldTaskKey = (pauseId: string) => `pause_hold_warning:${pauseId}`;
 export const onPauseHold: EventHandler<'subscription.pauseHold'> = async (event, { env, tx, now }) => {
   const p = event.payload, key = pauseHoldTaskKey(p.pauseId);
-  if (p.phase === 'ended') return cancelOpenTasks(tx, [key], 'pause_hold_ended', now);
+  if (p.phase === 'ended') return await cancelOpenTasks(env.DB, tx, [key], 'pause_hold_ended', now);
   const db = env.DB, today = cairoToday(now), s = await getSubscription(db, p.subscriptionId);
   if (!s?.pause_warning_on || !(await db.prepare(PAUSE_WARNING_PENDING_SQL).bind(s.id, p.pauseId, today).first())) return;
   const final = await canonicalFamilyId(db, s.family_id);

@@ -26,6 +26,8 @@ export const FIELD_LABELS: Readonly<Record<string, string>> = {
   reviewed_at: 'تاريخ المراجعة', offer_sent_at: 'تاريخ إرسال العرض',
   lessons_generated_until: 'الحصص مولّدة حتى', pause_hold_until: 'التعليق لحد',
   pause_return_date: 'تاريخ العودة', starts_at: 'الموعد', local_date: 'التاريخ',
+  count: 'العدد',
+  matched_rows: 'عدد الصفوف',
   // روابط بين السجلات
   family_id: 'الأسرة', child_id: 'الطفل', invoice_id: 'الفاتورة', payment_id: 'الدفعة',
   subscription_id: 'الاشتراك', teacher_id: 'المدرس', user_id: 'المستخدم', account_id: 'الحساب',

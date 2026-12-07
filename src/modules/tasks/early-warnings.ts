@@ -90,5 +90,5 @@ export const onPaymentRecorded: EventHandler<'payment.recorded'> = async (event,
     tx.assert("SELECT 1 FROM tasks WHERE dedupe_key=?1 AND status='open' AND deleted_at IS NULL", [overdueKey(i.id)]);
     keys.push(overdueKey(i.id));
   }
-  completeOpenTasks(tx, keys, 'invoice_settled', now);
+  await completeOpenTasks(db, tx, keys, 'invoice_settled', now);
 };

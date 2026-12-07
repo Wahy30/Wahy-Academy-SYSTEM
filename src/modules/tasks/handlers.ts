@@ -119,23 +119,23 @@ const pending = (trialId: string) => {
  * اتأجلت أو اتعاد حجزها ← تذكيرات ومهلة القديمة بتتلغي (الجديدة ليها trial.booked بتاعها)،
  * ومهمة «إعادة حجز» بتاعة القديمة (لو كانت no_show) اتعملت فعلًا ← done (مراجعة PR #7).
  */
-export const onTrialRescheduled: EventHandler<'trial.rescheduled'> = async (event, { tx, now }) => {
-  cancelOpenTasks(tx, pending(event.payload.trialId), 'trial_rescheduled', now);
-  completeOpenTasks(tx, [trialTaskKeys(event.payload.trialId).rebook], 'trial_rebooked', now);
+export const onTrialRescheduled: EventHandler<'trial.rescheduled'> = async (event, { env, tx, now }) => {
+  await cancelOpenTasks(env.DB, tx, pending(event.payload.trialId), 'trial_rescheduled', now);
+  await completeOpenTasks(env.DB, tx, [trialTaskKeys(event.payload.trialId).rebook], 'trial_rebooked', now);
 };
 
 /** الأسرة دخلت الجروب ← مهمة مهلة الجروب (لو طلعت) اتقفلت done. */
-export const onTrialGroupJoined: EventHandler<'trial.groupJoined'> = async (event, { tx, now }) => {
-  completeOpenTasks(tx, [trialTaskKeys(event.payload.trialId).groupLink], 'group_joined', now);
+export const onTrialGroupJoined: EventHandler<'trial.groupJoined'> = async (event, { env, tx, now }) => {
+  await completeOpenTasks(env.DB, tx, [trialTaskKeys(event.payload.trialId).groupLink], 'group_joined', now);
 };
 
 /** العرض اتبعت ← مهمة العرض اتقفلت done. */
-export const onTrialOfferSent: EventHandler<'trial.offerSent'> = async (event, { tx, now }) => {
-  completeOpenTasks(tx, [trialTaskKeys(event.payload.trialId).offer], 'offer_sent', now);
+export const onTrialOfferSent: EventHandler<'trial.offerSent'> = async (event, { env, tx, now }) => {
+  await completeOpenTasks(env.DB, tx, [trialTaskKeys(event.payload.trialId).offer], 'offer_sent', now);
 };
 
-export const onTrialCancelled: EventHandler<'trial.cancelled'> = async (event, { tx, now }) => {
-  cancelOpenTasks(tx, pending(event.payload.trialId), 'trial_cancelled', now);
+export const onTrialCancelled: EventHandler<'trial.cancelled'> = async (event, { env, tx, now }) => {
+  await cancelOpenTasks(env.DB, tx, pending(event.payload.trialId), 'trial_cancelled', now);
 };
 
 /** آخر اليوم بتوقيت القاهرة (٢٣:٥٩) لليوم ده. */
@@ -147,7 +147,7 @@ const endOfCairoDay = (at: Date) => zonedToUtc(cairoToday(at), '23:59', CAIRO_TZ
  */
 export const onTrialAttended: EventHandler<'trial.attended'> = async (event, ctx) => {
   const { env, tx, now } = ctx;
-  cancelOpenTasks(tx, pending(event.payload.trialId), 'trial_attended', now);
+  await cancelOpenTasks(env.DB, tx, pending(event.payload.trialId), 'trial_attended', now);
   const t = await getTrial(env.DB, event.payload.trialId);
   if (!t || t.status !== 'attended') return;
   const fam = await familyOf(env.DB, t.family_id);
@@ -162,7 +162,7 @@ export const onTrialAttended: EventHandler<'trial.attended'> = async (event, ctx
 /** محضرتش ← التذكيرات المتبقية بتتلغي + مهمة «إعادة حجز» دلوقتي. opt-out ← مفيش (متابعة). */
 export const onTrialNoShow: EventHandler<'trial.noShow'> = async (event, ctx) => {
   const { env, tx, now } = ctx;
-  cancelOpenTasks(tx, pending(event.payload.trialId), 'trial_no_show', now);
+  await cancelOpenTasks(env.DB, tx, pending(event.payload.trialId), 'trial_no_show', now);
   const t = await getTrial(env.DB, event.payload.trialId);
   if (!t || t.status !== 'no_show') return;
   const fam = await familyOf(env.DB, t.family_id);
@@ -233,7 +233,7 @@ export const onFamilyUpdated: EventHandler<'family.updated'> = async (event, { e
   if (!event.payload.fields.includes('contact_opt_out')) return;
   const id = await canonicalFamilyId(env.DB, event.payload.familyId);
   if (!(await isOptedOut(env.DB, id))) return;
-  cancelContactTasks(tx, id, now);
+  await cancelContactTasks(env.DB, tx, id, now);
   // Recheck opt-out in the same batch (an opt-in may race a delayed event).
   await cancelFamilyNotifications(env.DB,tx,id,now,'opt_out');
 };
@@ -267,8 +267,8 @@ const FAMILY_STATE_SQL = 'SELECT merged_into_id, deleted_at, anonymized_at FROM 
 export const onLessonGenerationConflict: EventHandler<'lesson.generationConflict'> = async (event, { env, tx, now }) => {
   const p = event.payload;
   const key = lessonConflictKey(p.conflictId, p.openedAt);
-  if (p.status === 'resolved') return completeOpenTasks(tx, [key], 'conflict_resolved', now);
-  if (p.status === 'cancelled') return cancelOpenTasks(tx, [key], 'conflict_cancelled', now);
+  if (p.status === 'resolved') return await completeOpenTasks(env.DB, tx, [key], 'conflict_resolved', now);
+  if (p.status === 'cancelled') return await cancelOpenTasks(env.DB, tx, [key], 'conflict_cancelled', now);
   // M-10: التضارب لسه مفتوح + كارته مش متخفي (وقت القراءة ووقت الـ commit).
   // M-11: الكارت ممكن يكون اتدمج (المصدر deleted_at) والتضارب لسه متنقلش — الحكم على الكارت النهائي في السلسلة، مش المصدر.
   if (!(await env.DB.prepare(CONFLICT_OPEN_SQL).bind(p.conflictId, p.openedAt).first())) return;

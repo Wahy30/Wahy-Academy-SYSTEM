@@ -133,7 +133,9 @@ it.each([0,1])('pending boundary (extra milliseconds: %i) uses injected clock',a
   const {body}=await fixture(),older=new Date(clock.getTime()-week-extra),r=await createRequest(ctx(sales,older),{...body,paid_at:older.toISOString()});
   const input=other(body),before=await snapshot();
   if(extra===0){
-    await expect(record(ctx(),input)).rejects.toMatchObject({code:'conflict',message:'possible duplicate'});expect(await snapshot()).toEqual(before);
+    // قرار المنسق ٧ ديسمبر ٢٠٢٦: ال٤٠٩ بيقول السجل اللي اتطابق (نوعه/رقمه/مبلغه/تاريخه) + جملة عربية للعرض،
+    // مش «راجع السجل» من غير ما تقول هو فين.
+    await expect(record(ctx(),input)).rejects.toMatchObject({code:'conflict',message:'possible duplicate',details:{matched_type:expect.any(String),matched_id:expect.any(String),matched_number:expect.any(String),matched_amount:expect.any(String),matched_created_at:expect.any(String),matched_summary:expect.any(String)}});expect(await snapshot()).toEqual(before);
     await record(ctx(),{...input,duplicate_ack:true});expect(await row(r.request_id)).toMatchObject({status:'pending',superseded_payment_id:null});
   }else{await record(ctx(),input);expect(await row(r.request_id)).toMatchObject({status:'pending',superseded_payment_id:null});}
   expect(await receiptCount()).toEqual({n:1,amount:300});

@@ -2,7 +2,7 @@
 import { ulid } from '../../shared/ulid';
 import { cairoToday } from '../../shared/time';
 import type { Currency } from '../../contracts/types';
-import { fields,sourceId,ledgerAuth,guardActor,guardDistinctConfirmer } from './ledger-common';
+import { fields,sourceId,ledgerAuth,ledgerReadAuth,guardActor,guardDistinctConfirmer } from './ledger-common';
 import { conflict,invalid } from './validation';
 import { LIVE_FAMILY_SQL,invoiceRows,ASSERT_INVOICE } from './queries';
 import { guardReconciledInvoice } from './invoice-issuance';
@@ -115,4 +115,6 @@ export async function readFamilyCredit(ctx:Ctx,input:unknown){
   return {family_id:family,currency:cur,balance,lots};
 }
 
-export async function readCreditNote(ctx:Ctx,input:unknown){await ledgerAuth(ctx);const n=await byId(ctx.db,sourceId(input));if(!n)return conflict('credit note unavailable','invalid_state');return n;}
+// 7 ديسمبر 2026 (ميوس): المذكرة كانت بتتكتب ومفيش مسار يقراها بالمعرّف. القراءة ببوابة قراءة مش كتابة،
+// زي GET /billing/payment-reversals/:id، عشان المحاسب يقدر يقراها.
+export async function readCreditNote(ctx:Ctx,input:unknown){await ledgerReadAuth(ctx);const n=await byId(ctx.db,sourceId(input));if(!n)return conflict('credit note unavailable','invalid_state');return n;}

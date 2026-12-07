@@ -6,7 +6,6 @@ import { ulid } from '../../shared/ulid';
 import { isIanaZone } from '../../shared/time';
 import { ACTIVE_USER_WITH_ROLE_SQL, getUserRef } from '../core/queries';
 import { GENDER_KEYS, LANGUAGE_KEYS, SUBJECT_KEYS } from './keys';
-import { REASON_TEXT } from '../../shared/reason-text';
 import { requireExpectedUpdatedAt } from '../../shared/expected-updated-at';
 type Input = Record<string, unknown>;
 export const fail = (m: string): never => {

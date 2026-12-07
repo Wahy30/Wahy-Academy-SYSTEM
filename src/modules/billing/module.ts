@@ -50,6 +50,7 @@ export const def: ModuleDef = {
     { method:'POST', path:'/billing/invoices/:id/review', handler:'reviewInvoice', permission:'billing.review' },
     { method:'GET', path:'/billing/invoices/:id/credit', handler:'invoiceCredit', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/credit-notes', handler:'createCreditNoteRoute', permission:'billing.recordPayment' },
+    { method:'GET', path:'/billing/credit-notes/:id', handler:'readCreditNoteRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/credit-notes/:id/confirm', handler:'confirmCreditNoteRoute', permission:'billing.creditNoteApprove' }, // قرار أحمد ٧ ديسمبر ٢٠٢٦: الإعلان يقول الحقيقة (مالك/إدارة) — الدالة بتشترط owner/admin أصلًا
     { method:'POST', path:'/billing/credit-notes/:id/cancel', handler:'cancelCreditNoteRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/credit-applications', handler:'applyCreditRoute', permission:'billing.recordPayment' },

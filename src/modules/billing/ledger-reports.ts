@@ -21,7 +21,7 @@ const SELECT=`SELECT l.id AS line_id,j.id AS journal_id,j.source_type,j.source_i
 export const POSTED_LEDGER_LINES_SQL=SELECT;
 export const CASH_ACCOUNT_CODES=['cash','bank','gateway'] as const;
 const cash=new Set<string>(CASH_ACCOUNT_CODES),controls=new Set(['receivable','family_credit','expense_payable','salary_payable']);
-function add(a:number,b:number){const n=a+b;if(!Number.isSafeInteger(a)||!Number.isSafeInteger(b)||!Number.isSafeInteger(n))return conflict('ledger report total exceeds safe integer');return n;}
+function add(a:number,b:number){const n=a+b;if(!Number.isSafeInteger(a)||!Number.isSafeInteger(b)||!Number.isSafeInteger(n))return conflict('مجموع التقرير أكبر من الحد اللي بنحسب بيه بدقة، فمينفعش نعرضه كرقم نهائي. راجع القيود الكبيرة أو كلّم المحاسب المسؤول.','unexpected');return n;}
 function revenue(l:LedgerLine){return l.account_type==='revenue'||l.account_type==='contra_revenue'?l.credit-l.debit:0;}
 function expense(l:LedgerLine){return l.account_type==='expense'?l.debit-l.credit:0;}
 function pnl(l:LedgerLine){return ['revenue','contra_revenue','expense'].includes(l.account_type);}
@@ -91,13 +91,13 @@ export async function readLedgerReport(ctx:Ctx,input:unknown){
   try{
     stats=await ctx.db.prepare(`WITH sel AS (${SELECT} AND j.currency=?1 AND (?2 IS NULL OR j.posting_date>=?2) AND j.posting_date<=?3) SELECT COUNT(*) AS line_count,SUM(debit) AS debit,SUM(credit) AS credit,SUM(CASE WHEN debit<0 OR credit<0 OR (debit>0)=(credit>0) THEN 1 ELSE 0 END) AS bad FROM sel`).bind(...binds).first<SelectionStats>();
     groupRows=(await ctx.db.prepare(`${sel} SELECT gk,MIN(account_id) AS account_id,MIN(account_code) AS account_code,MIN(account_number) AS account_number,MIN(account_label) AS account_label,MIN(account_type) AS account_type,MIN(category_code) AS category_code,MIN(${EFFECTIVE}) AS effective,SUM(debit) AS debit,SUM(credit) AS credit,SUM(CASE WHEN account_type IN ('revenue','contra_revenue') THEN credit-debit ELSE 0 END) AS revenue,SUM(CASE WHEN account_type='expense' THEN debit-credit ELSE 0 END) AS expense,SUM(CASE WHEN (is_cash=1 OR account_code IN ('cash','bank','gateway')) THEN debit ELSE 0 END) AS cash_in,SUM(CASE WHEN (is_cash=1 OR account_code IN ('cash','bank','gateway')) THEN credit ELSE 0 END) AS cash_out,COUNT(*) AS line_count FROM g GROUP BY gk ORDER BY gk`).bind(...binds).all<GroupRow>()).results;
-  }catch(e){if(/integer overflow/i.test(String(e)))return conflict('ledger report total exceeds safe integer');throw e;}
+  }catch(e){if(/integer overflow/i.test(String(e)))return conflict('مجموع التقرير أكبر من الحد اللي بنحسب بيه بدقة، فمينفعش نعرضه كرقم نهائي. راجع القيود الكبيرة أو كلّم المحاسب المسؤول.','unexpected');throw e;}
   if(!stats||!Number.isSafeInteger(stats.line_count))return conflict('ledger report selection unavailable');
   if((stats.bad??0)!==0)return conflict('invalid posted ledger line');
-  if(!Number.isSafeInteger(stats.debit??0)||!Number.isSafeInteger(stats.credit??0))return conflict('ledger report total exceeds safe integer');
+  if(!Number.isSafeInteger(stats.debit??0)||!Number.isSafeInteger(stats.credit??0))return conflict('مجموع التقرير أكبر من الحد اللي بنحسب بيه بدقة، فمينفعش نعرضه كرقم نهائي. راجع القيود الكبيرة أو كلّم المحاسب المسؤول.','unexpected');
   if((stats.debit??0)!==(stats.credit??0))return conflict('posted ledger selection is unbalanced');
   const total=totals(),mapped=groupRows.map(g=>{
-    for(const n of [g.debit,g.credit,g.revenue,g.expense,g.cash_in,g.cash_out,g.line_count])if(!Number.isSafeInteger(n))return conflict('ledger report total exceeds safe integer');
+    for(const n of [g.debit,g.credit,g.revenue,g.expense,g.cash_in,g.cash_out,g.line_count])if(!Number.isSafeInteger(n))return conflict('مجموع التقرير أكبر من الحد اللي بنحسب بيه بدقة، فمينفعش نعرضه كرقم نهائي. راجع القيود الكبيرة أو كلّم المحاسب المسؤول.','unexpected');
     const t=totals();t.debit=g.debit;t.credit=g.credit;t.revenue=g.revenue;t.expense=g.expense;t.net_income=add(g.revenue,-g.expense);t.debit_balance=add(g.debit,-g.credit);t.cash_in=g.cash_in;t.cash_out=g.cash_out;t.cash_net=add(g.cash_in,-g.cash_out);
     for(const f of ['debit','credit','revenue','expense','cash_in','cash_out'] as const)total[f]=add(total[f],t[f]);
     return {g,t};
@@ -124,7 +124,7 @@ export async function readLedgerReport(ctx:Ctx,input:unknown){
   // ولو مش متوازن بيرجع خطأ صريح مش راية كدابة. وفي الأرصدة/الأرباح والخسائر/حركة النقدية التوازن مش قاعدة
   // فالحقل مبيتبعتش خالص بدل ما يبعت true.
   const balancedKind=kind==='trial_balance'||kind==='source_totals',balanced=total.debit===total.credit;
-  if(balancedKind&&!balanced)return conflict('ledger report rows are unbalanced');
+  if(balancedKind&&!balanced)return conflict('بنود التقرير مش متوازنة، فمينفعش يتعرض كرقم نهائي. راجع القيود الناقصة أو كلّم المحاسب المسؤول.','period_needs_reconciliation');
   return {kind,currency:cur,period_start:start,period_end:end,as_of:kind==='balances'?end:null,total,...(balancedKind?{balanced}:{}),line_count:stats.line_count,row_count:mapped.length,rows,next_cursor:eligible.length>limit?rows[rows.length-1]!.key:null};
 }
 /** تصدير حركات الدفتر: كل الحركات المطابقة للفلاتر، من غير سقف العرض. سقف أمان أعلى بكتير برسالة واضحة. */

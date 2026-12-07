@@ -88,7 +88,7 @@ export function describeEvent(e: AuditEvent): string {
     const mode = e.after?.mode === 'to_credit' ? 'تحويل المبلغ لرصيد للأسرة' : e.after?.mode === 'cash_correction' ? 'تصحيح نقدي (الدفعة متحسبش خالص)' : null;
     const code = typeof e.after?.reason_code === 'string' ? reversalReasonLabel(e.after.reason_code) : null;
     const why = code ? ` السبب: ${code}.` : '';
-    if (e.action === 'create') return `عكس دفعة${mode ? ` (${mode})` : ''}: اتسجل.${amt}${why}`;
+    if (e.action === 'create') return `عكس دفعة${mode ? `، ${mode}` : ''}: اتسجل.${amt}${why}`;
     return 'عكس دفعة: حدث غير موصوف في السجل. التفاصيل مش متاحة.';
   }
   if (e.entity === 'credit_applications') {

@@ -32,6 +32,7 @@ describe('02n drafts list', () => {
   });
   it('المحاسب بيقرا القائمة ويكتب لأ — قراءة المصروفات (ER) مش الكتابة (E) — بلاغ QA ٧ ديسمبر ٢٠٢٦', async () => {
     const acct = storedRoleOf('accountant');
+    await run("DELETE FROM users WHERE id='u_accountant_drafts'");
     await run("INSERT INTO users(id,name,username,email,password_hash,role,role_key,active,created_at,updated_at) VALUES('u_accountant_drafts','Fake Accountant','fake_acct_drafts','fake_acct_drafts@example.test','x',?1,?2,1,?3,?3)",acct.stored,acct.key,new Date().toISOString());
     const id = await draft();
     expect(await ok(http('GET', '/billing/expenses', { role: 'accountant' }))).toMatchObject({ rows: [{ expense_id: id }] });
@@ -91,6 +92,7 @@ describe('complete expense documents',()=>{
   },120000);
   it('allows accountant read only and rejects unauthorized roles, tokens and invalid query parameters',async()=>{
     const acct=storedRoleOf('accountant'); // users.role CHECK allows six roles only (migration 0005); the accountant is stored as coordinator with role_key='accountant' (migration 0156)
+    await run("DELETE FROM users WHERE id='u_accountant'");
     await run("INSERT INTO users(id,name,username,email,password_hash,role,role_key,active,created_at,updated_at) VALUES('u_accountant','Fake Accountant','fake_acct','fake_acct@example.test','x',?1,?2,1,?3,?3)",acct.stored,acct.key,new Date().toISOString());
     const id=await draft();
     expect(await ok(http('GET',documents,{role:'accountant'}))).toMatchObject({total:1,rows:[{expense_id:id}]});

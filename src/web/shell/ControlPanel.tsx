@@ -1,12 +1,11 @@
 import '../control-panel.css';
-import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { canOpenPage, type Page } from '../access';
 import type { Me } from '../api';
 import type { PageArgs } from '../hash-route';
-import { pageLabel } from '../Navigation';
-import { DETAIL_PARENT, sectionForRoute } from './sections';
 import type { Crumb, PanelConfig } from '../control-panel/types';
-import { controlPanelLabels as text } from '../labels';
+import { resolveTrail } from '../routes/resolve';
+import { Breadcrumbs } from '../Breadcrumbs';
 import { isListLayout } from '../list/layout';
 import { PageDescriptionCtx, type DescriptionRenderer } from '../page-description';
 // قرار أحمد 7 ديسمبر: شريط واحد بشكل واحد في كل الشاشات (شكل الفواتير). بقى في كل صفحة، فمبقاش فيه فايدة من التحميل المتأخر.
@@ -79,26 +78,11 @@ export function PanelHost({ page, args, familyId, onNavigate, me, children }: { 
 }
 
 export function ControlPanel({ page, args, familyId, cfg, onNavigate, innerRef, me }: { page: Page; args: PageArgs; familyId?: string; cfg: PanelConfig | null; onNavigate: (p: Page, a?: PageArgs) => void; innerRef?: Ref<HTMLElement>; me?: Me }) {
-  const section = sectionForRoute(page, args);
-  const currentLabel = pageLabel(page);
-  // المسار بيعرض بس الصفحات اللي الحساب ده يقدر يفتحها (طلب مراجعة 4 ديسمبر) — مفيش لينك بيوصل لصفحة غير مصرح بها
+  // المسار كله من resolveTrail: الشجرة والأسماء والصلاحية من جدول المسارات، والشاشة بتدي اسم السجل بس.
   const allowed = (p?: Page) => !me || !p || canOpenPage(me, p);
-  // صفحة سجل ليها قايمة أب (تقرير تقدم): القسم › القايمة › السجل — والرجوع للقايمة من المسار المشترك نفسه.
-  const parent = DETAIL_PARENT[page];
-  const crumbs: Crumb[] = cfg?.crumbs ?? (parent ? [
-    ...(allowed(section.home) && section.home !== parent ? [{ label: section.label, page: section.home }] : []),
-    ...(allowed(parent) ? [{ label: pageLabel(parent), page: parent }] : []),
-    cfg?.record ?? { label: currentLabel },
-  ] : [
-    ...(allowed(section.home) ? [{ label: section.label, page: section.home }] : []),
-    { label: currentLabel, page, args },
-    ...(cfg?.record ? [cfg.record] : []),
-  ]);
-  const breadcrumbs = <nav className="cp-crumbs" aria-label={text.breadcrumbs}>
-        {crumbs.map((c, i) => i === crumbs.length - 1
-          ? <span className="topbar-title" key={'c' + i} aria-current="page"><strong>{c.label}</strong></span>
-          : <Fragment key={'c' + i}><button type="button" className="cp-crumb" onClick={() => c.page && onNavigate(c.page, c.args)}>{c.label}</button><span className="cp-sep" aria-hidden="true">›</span></Fragment>)}
-      </nav>;
+  // المسار كله من resolveTrail، والوصف بيتسجل من الشاشة عن طريق PageDescriptionCtx (ترتيب الهيدر على نمط أودو).
+  const trail = resolveTrail(page, args, { canOpen: allowed, deeper: cfg?.record, override: cfg?.crumbs });
+  const breadcrumbs = <Breadcrumbs trail={trail} onNavigate={onNavigate} />;
   const [description, setDescription] = useState<DescriptionRenderer | null>(null);
   return <PageDescriptionCtx.Provider value={setDescription}>
     <OdooControlPanel cfg={{ ...(cfg ?? {}), ...(description ? { description: description() } : {}) }} breadcrumbs={breadcrumbs} innerRef={innerRef} />

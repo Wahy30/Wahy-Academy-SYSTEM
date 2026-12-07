@@ -11,9 +11,15 @@ import './actions.css';
  *  - الإجراء اللي المستخدم متوقعه بس فيه عائق يتحل (فترة مقفولة، دفعة مربوطة) ← ظاهر مقفول وتحته سببه.
  * الشاشة مبتحسبش أهلية بنفسها: بتسلّم الرد للكمبوننت ده وبس.
  */
+// قرار المالك 7 ديسمبر 2026 (دمج PR 86): الترحيل لـActionButton تدريجي — كل شاشة تتنقل لوحدها،
+// والقايمة المجمّدة في src/web/__tests__/reasoned-button-guard.test.tsx هي اللي بتمنع أي شاشة جديدة
+// تستورد ReasonedButton/reasonAttrs/DisabledReason على طول. ممنوع كومبوننت تالت للزراير: إما
+// ActionButton أو ReasonedButton اللي تحته — مفيش نسخة تانية بتعمل نفس الحاجة.
 export type ActionView = { visible: boolean; allowed: boolean; reason?: string };
 export type ActionTone = 'primary' | 'secondary' | 'danger' | 'utility';
-export const ACTION_UNAVAILABLE = 'الإجراء مش متاح حاليًا.';
+// احتياطي بس: السيرفر المفروض يبعت سبب كل إجراء مقفول. لو السبب ناقص، الرسالة بتقول مين يتكلم
+// وإيه الخطوة — مش «مش متاح» من غير صاحب قرار (قاعدة رسائل الأزرار المقفولة، 7 ديسمبر 2026).
+export const ACTION_UNAVAILABLE = 'الإجراء ده مش متاح لحسابك دلوقتي. كلّم المالك أو المحاسب المسؤول، ولو المفروض يكون متاح قول له اسم الإجراء اللي بتحاول تعمله.';
 const TONE_ORDER: Record<ActionTone, number> = { primary: 0, secondary: 1, danger: 2, utility: 3 };
 
 export type ActionButtonProps = {

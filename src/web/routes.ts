@@ -18,7 +18,11 @@ export type RouteDef = {
   label: string;
   /** القسم اللي المسار بيتحسب عليه في الشريط والمنيو. */
   section: SectionKey;
-  /** الفرق عن الشاشة نفسها (تاب). أي باراميتر تاني (فلتر/شهر) مابيفرّقش في الهوية. */
+  /**
+   * الفرق عن الشاشة نفسها: التاب، أو حالة بتغيّر هوية المسار (مسودة/شهر/حالة).
+   * القيمة `'*'` معناها «الباراميتر موجود» مهما كانت قيمته (زي رقم المسودة).
+   * أي باراميتر مش مكتوب هنا (فلتر/بحث) مابيفرّقش في الهوية.
+   */
   args?: PageArgs;
   /** المسار الأعلى في الشجرة. غيابه = مسار من الدرجة الأولى. */
   parent?: string;
@@ -60,7 +64,11 @@ export const ROUTE_TABLE = {
   // الشاشة بتعلن مسارها بنفسها دلوقتي (cfg.crumbs) — بيتشال في م٤.
   billingStatement: [{ key: 'billingStatement', label: 'كشف حساب الأسرة', section: 'dashboard' }],
   corrections: [{ key: 'corrections', label: 'المدينون المتأخرون', section: 'accounts' }],
-  issueInvoice: [{ key: 'issueInvoice', label: 'إصدار فاتورة', section: 'accounts' }],
+  // مسارين لنفس الصفحة: الإصدار الجديد وتعديل مسودة قائمة — الشريط بيقول انت في أنهي واحد.
+  issueInvoice: [
+    { key: 'issueInvoice', label: 'إصدار فاتورة', section: 'accounts' },
+    { key: 'issueInvoice.draft', label: 'تعديل مسودة فاتورة', section: 'accounts', args: { draft: '*' }, parent: 'issueInvoice' },
+  ],
   prices: [{ key: 'prices', label: 'الباقات والأسعار', section: 'accounts' }],
   financeSettings: [{ key: 'financeSettings', label: 'إعدادات الحسابات', section: 'accounts' }],
   ledgerReports: [{ key: 'ledgerReports', label: 'تقارير الحسابات وإقفال الشهر', section: 'accounts' }],
@@ -98,19 +106,27 @@ const byKey = new Map(ROUTES.map((r) => [r.key, r]));
 export const routeByKey = (key: string): Route | undefined => byKey.get(key);
 
 /** المسار الأساسي للصفحة (اللي من غير تاب) — منه بياخد المنيو والاختصارات اسم الصفحة. */
-export const primaryRoute = (page: Page): Route | undefined => ROUTES.find((r) => r.page === page && !r.args?.tab) ?? ROUTES.find((r) => r.page === page);
+export const primaryRoute = (page: Page): Route | undefined => ROUTES.find((r) => r.page === page && !r.args) ?? ROUTES.find((r) => r.page === page);
 
 /** قايمة الصفحات: المفتاح والاسم، بنفس ترتيب الجدول. كل صفحة ليها مسار بالبناء. */
 export const PAGES: readonly { key: Page; label: string }[] = PAGE_KEYS.map((page) => ({ key: page, label: primaryRoute(page)!.label }));
 
+/** كل باراميتر معلن في المسار لازم يطابق: `'*'` = موجود بس، وغير كده = نفس القيمة. */
+const argsMatch = (declared: PageArgs | undefined, args: PageArgs): boolean =>
+  Object.entries(declared ?? {}).every(([key, want]) => {
+    const got = (args as Record<string, string | undefined>)[key];
+    return want === '*' ? !!got : got === want;
+  });
+
 /**
- * مطابقة المسار: التاب بيفرّق في الهوية، وأي باراميتر تاني (status/basis/draft/month/sub) مابيفرّقش.
- * لو مفيش مسار بالتاب المطلوب، بنرجع للمسار الأساسي للصفحة.
+ * مطابقة المسار: الأكثر تخصيصًا بيفوز (المسار اللي بيعلن باراميترات أكتر)، والباقي بترتيب الجدول.
+ * يعني `{draft: id}` بيلاقي مسار المسودة، ومن غير draft بيلاقي مسار الإصدار الجديد.
+ * لو مفيش مطابقة خالص، بنرجع للمسار الأساسي للصفحة.
  */
 export function matchRoute(page: Page, args: PageArgs = {}): Route | undefined {
-  const tab = args.tab ?? '';
-  return ROUTES.find((r) => r.page === page && (r.args?.tab ?? '') === tab)
-    ?? ROUTES.find((r) => r.page === page && !r.args?.tab);
+  const hits = ROUTES.filter((r) => r.page === page && argsMatch(r.args, args));
+  hits.sort((a, b) => Object.keys(b.args ?? {}).length - Object.keys(a.args ?? {}).length);
+  return hits[0] ?? ROUTES.find((r) => r.page === page);
 }
 
 /** صلاحية التاب للدور الحالي. `undecided` = الدور مش مكتوب في الجدول (قرار مفتوح). */

@@ -31,7 +31,7 @@ function legacyLabels(page: Page, args: PageArgs, record?: string): string[] {
 
 it('every page has one primary route, and the page name is the route name', () => {
   for (const p of PAGES) {
-    const primary = ROUTES.filter((r) => r.page === p.key && !r.args?.tab);
+    const primary = ROUTES.filter((r) => r.page === p.key && !r.args);
     expect(primary, 'مسار أساسي واحد للصفحة ' + p.key).toHaveLength(1);
     expect(primary[0]!.label).toBe(p.label);
     expect(pageLabel(p.key)).toBe(p.label);
@@ -49,6 +49,8 @@ it('every route points at a real parent, and the trail ends with the route name'
 it('the trail is the same as the bar before the change (zero visual change in م١)', () => {
   for (const r of ROUTES) {
     const args = r.args ?? {};
+    // مسارات الحالة (`args` فيها '*') اتولدت في م٤، مالهاش خط أساس في م١ — بيتقفل عليها في تست لوحدها تحت.
+    if (Object.values(args).includes('*')) continue;
     // التابات بتعلن نفسها كسجل من الشاشة في المرحلة دي، فالشكل اللي بيتعرض هو «بسجل»؛ بدون سجل هي مسألة م٢.
     if (!r.args?.tab) expect(resolveTrail(r.page, args).map((c) => c.label), 'بدون سجل: ' + r.key).toEqual(legacyLabels(r.page, args));
     // الشاشة لسه بتمرر اسم السجل/التاب بنفسها في المرحلة دي، والنتيجة بالحرف زي الأول.
@@ -117,6 +119,19 @@ it('the bar and the big title are the same string, rendered from the same trail'
   expect([...crumbs.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['الحسابات', 'فواتير الأسر']);
 });
 
+// م٤: الحالة بقت هوية مسار. مسودة الفاتورة مسار لوحده، والشريط بيقول انت بتعمل إيه.
+it('صفحة إصدار الفاتورة ليها مسارين: إصدار جديد وتعديل مسودة، والاسم من الجدول', () => {
+  expect(routeLabel('issueInvoice', {})).toBe('إصدار فاتورة');
+  expect(routeLabel('issueInvoice', { draft: '01ARZ3NDEKTSV4RRFFQ69G5FB1' })).toBe('تعديل مسودة فاتورة');
+  expect(routeLabel('issueInvoice', { draft: 'x' })).toBe('تعديل مسودة فاتورة');
+  expect(routeLabel('issueInvoice', { status: 'paid' })).toBe('إصدار فاتورة');
+  expect(resolveTrail('issueInvoice', { draft: 'abc' }).map((c) => c.label)).toEqual(['الحسابات', 'إصدار فاتورة', 'تعديل مسودة فاتورة']);
+  expect(resolveTrail('issueInvoice', {}).map((c) => c.label)).toEqual(['الحسابات', 'إصدار فاتورة']);
+  const owner = { user: { id: 'u3', role: 'owner' }, permissions: ['billing.read'] } as unknown as Me;
+  expect(routeAccess(owner, 'issueInvoice', { draft: 'abc' })).toBe('allow');
+  expect(pageLabel('issueInvoice')).toBe('إصدار فاتورة');
+});
+
 // الشاشات اللي لسه بتكتب عنوانها بنفسها (م٣ هيشيلها). العدد مثبت: أي عنوان جديد مكتوب بالإيد بيفشّل التست.
 it('مفيش شاشة بتكتب اسم صفحة كعنوان — اللي فاضل عناوينه اسم سجل أو حالة، ومثبّت بالسبب', () => {
   const rootDir = join(process.cwd(), 'src', 'modules');
@@ -135,10 +150,9 @@ it('مفيش شاشة بتكتب اسم صفحة كعنوان — اللي فا�
   // م٣ (نهج أودو): اسم الصفحة في الشريط بس. الأربعة دول عنوانهم الكبير مش اسم صفحة:
   // - ProgressReportPage: اسم التقرير من الداتا (اسم الطفل + الشهر).
   // - Payroll بقى بياخد عنوانه من المسار (payrollOwn = «مرتباتي»)، فخرج من القايمة.
-  // - IssueInvoice: «إصدار فاتورة» / «تعديل مسودة فاتورة» — حسب الحالة، مسارين في م٤.
+  // - IssueInvoice خرجت في م٤: المسودة بقت مسار لوحدها («تعديل مسودة فاتورة») والشريط هو اللي بيقولها.
   // - Tasks: «المهام» / «إنشاء مهمة جديدة» / «تفاصيل المهمة» — حسب الحالة، مسارات في م٤.
   const allowed = new Set([
-    'billing/ui/invoice/IssueInvoice.tsx',
     'subscriptions/ui/ProgressReportPage.tsx', 'tasks/ui/Tasks.tsx',
   ]);
   // الرسالة بتقول اسم الشاشة والملف والنص — مش «فشل» بس.

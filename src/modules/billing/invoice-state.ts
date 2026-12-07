@@ -19,8 +19,7 @@ export type SettlementState =
   | 'partially_settled'
   | 'settled_in_full'
   | 'settled_by_credit'
-  | 'mixed_settlement'
-  | 'no_amount_due';
+  | 'mixed_settlement';
 export type InvoiceStatus = 'open' | 'partial' | 'paid' | 'void';
 export interface InvoiceStateInput { total: number; paid: number; credited: number; void: boolean; draft?: boolean }
 export interface DerivedInvoiceState {
@@ -45,7 +44,7 @@ export function invoiceState(input: InvoiceStateInput): DerivedInvoiceState {
   const base = { paidAmount: paid, creditedAmount: credited, remaining: total - paid - credited };
   if (input.draft) return { document: 'draft', settlement: null, ...base };
   if (input.void) return { document: 'void', settlement: null, ...base };
-  if (total === 0 && paid === 0 && credited === 0) return { document: 'issued', settlement: 'no_amount_due', ...base };
+  // مفيش حالة «إجمالي صفر»: `invoices.total` عليها CHECK أكبر من صفر، فالحالة دي مستحيلة في المخطط (قرار اللجنة 7 ديسمبر 2026).
   if (paid >= total) return { document: 'issued', settlement: 'settled_in_full', ...base };
   if (paid === 0 && credited === 0) return { document: 'issued', settlement: 'unsettled', ...base };
   if (paid === 0 && base.remaining === 0) return { document: 'issued', settlement: 'settled_by_credit', ...base };

@@ -30,10 +30,17 @@ describe('invoiceState — حالة المستند وحالة التسوية', (
     expect(st(856, 35, 821)).toMatchObject({ settlement: 'mixed_settlement', paidAmount: 35, remaining: 0 });
   });
 
-  it('6) إجمالي صفر → no_amount_due', () => {
-    expect(st(0, 0, 0)).toMatchObject({ settlement: 'no_amount_due', remaining: 0 });
-  });
+  // الحالة السادسة (إجمالي صفر) اتشالت بقرار اللجنة 7 ديسمبر 2026: `invoices.total` عليها CHECK أكبر من صفر.
 
+  // قرار اللجنة 7 ديسمبر 2026: عكس الدفعة لازم يقرا الإشعارات كمان. 100 = 35 دفعة + 65 إشعار،
+  // بعد عكس الدفعة الحالة «مسوّاة جزئيًا» بمتبقي 35 — مش «غير مسددة»، لأن الإشعار لسه مغطي 65.
+  it('عكس دفعة على فاتورة مغطاة جزئيًا بإشعار → partially_settled بمتبقي 35، مش unsettled', () => {
+    const before = st(10000, 3500, 6500);
+    expect(before).toMatchObject({ settlement: 'partially_settled', remaining: 0 });
+    const after = st(10000, 0, 6500);
+    expect(after).toMatchObject({ settlement: 'partially_settled', paidAmount: 0, remaining: 3500 });
+    expect(mirrorInvoiceStatus(after, 6500)).toBe('partial');
+  });
   it('مدفوعة بالكامل وبعدين إشعار جزئي → تفضل settled_in_full (الفلوس كفّت، والإشعار بقى رصيد)', () => {
     expect(st(10000, 10000, 2000)).toMatchObject({ settlement: 'settled_in_full', paidAmount: 10000, remaining: -2000 });
   });

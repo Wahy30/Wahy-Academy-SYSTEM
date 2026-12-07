@@ -1,6 +1,8 @@
 import { cloneElement, type ReactElement, type ReactNode } from 'react';
 import { DataTable, EmptyState, StatusBadge } from '../../../web/components';
 import { moneyText } from './money';
+// نصوص حالة التسوية من مصدر واحد مشترك مع السيرفر والتصدير (settlement-labels.ts).
+import { settlementText } from '../settlement-labels';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { TableScroll } from '../../../web/list/TableScroll';
 /** رِلي المنسق 7:36 م: فاتورة مرحّلة مرجعها null = خطأ داتا يتسجّل في السيرفر، ومكان الرقم شرطة طويلة منفردة (مش رقم مخترع). الاستثناء الوحيد المسموح به لقاعدة م216. */
@@ -12,7 +14,13 @@ export const settlementLabels:Record<string,string>={open:'غير مسددة',pa
 export const PARTIAL_WITH_CREDIT_LABEL='مسددة جزئيًا بإشعار دائن';
 export const CREDIT_CHIP_LABEL='بإشعار دائن';
 export const invoiceDocLabels:Record<string,string>={open:'صادرة',partial:'صادرة',paid:'صادرة',void:'ملغاة',draft:'مسودة'};
-export function SettlementBadge({status}:{status:string}){return <span className={'billing-status billing-status-'+status}><StatusBadge>{settlementLabels[status]??'مش متاحة'}</StatusBadge></span>;}
+// قرار المنسق 7 ديسمبر 2026: الشارة بتقرأ حالة التسوية المشتقة (`settlement`) لما تيجي، والقديمة (`status`)
+// فاضلة للتوافق مع الردود القديمة بس — مش مصدر عرض.
+export function SettlementBadge({status,settlement}:{status?:string;settlement?:string|null}){
+  const key=settlement??status??'';
+  const text=settlement!==undefined?settlementText(settlement):(settlementLabels[status??'']??'مش متاحة');
+  return <span className={'billing-status billing-status-'+key}><StatusBadge>{text}</StatusBadge></span>;
+}
 export function InvoiceDocBadge({status}:{status:string}){return <span className={'billing-status billing-status-'+status}><StatusBadge>{invoiceDocLabels[status]??'مش متاحة'}</StatusBadge></span>;}
 export function Badge({status}:{status:string}){return <span className={'billing-status billing-status-'+status}><StatusBadge>{statusLabels[status]??'مش متاحة'}</StatusBadge></span>;}
 /** حقل بيعرف يتعلّم لما الـAPI يرجّع خطأ على اسمه (error.field) — عقد رسائل الخطأ 4 ديسمبر:
@@ -50,8 +58,8 @@ export { BillingCursorPager as Pager } from '../../../web/control-panel/CursorPa
 export function AllocationList({items,currency,label='تخصيصات الدفعة'}:{items:readonly {invoice_id:string;invoice_reference?:string|null;amount:number;status?:string}[];currency:string;label?:string}){
   return items.length?<ListView label={label} rows={items} rowKey={a=>a.invoice_id} tableLayout="plain" tableAdapter={Table} columns={[
     {key:'invoice',label:'الفاتورة',headerScope:'col',render:a=>a.invoice_reference?<bdi className="billing-id" dir="ltr">{a.invoice_reference}</bdi>:<UnavailableInline/>},
-    {key:'amount',label:'المبلغ المخصص',headerScope:'col',render:a=><Money amount={a.amount} currency={currency}/>},
-    {key:'status',label:'الحالة بعد التسجيل',headerScope:'col',render:a=>a.status?<SettlementBadge status={a.status}/>:null}
+    {key:'amount',label:'المبلغ المخصص',headerScope:'col',render:a=><Money amount={a.amount} currency={currency}/>}
+    // قرار المنسق 7 ديسمبر 2026: عمود «الحالة بعد التسجيل» اتشال — كان فاضي دايمًا لأن الرد مش بيرجّع حالة التخصيص.
   ]}/>:<EmptyState message="مفيش تخصيصات معروضة."/>;
 }
 /** QA: الأصلية الملغاة اللي اترجعت لمسودة لازم تبان في فلتر «ملغاة» بعلامة وبديلتها، مش تختفي. */

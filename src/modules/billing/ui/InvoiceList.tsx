@@ -146,7 +146,7 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
       const rem = billingGaps.remaining(r.inv);
       return rem === null ? <UnavailableInline/> : <Money amount={rem} currency={r.inv.currency}/>;
     } },
-    { key: 'status', label: 'حالة السداد', sortable: true, width: '9.5rem', render: r => r.kind === 'draft' ? <Badge status="draft"/> : <SettlementBadge status={r.inv.status}/> },
+    { key: 'status', label: 'حالة السداد', sortable: true, width: '9.5rem', render: r => r.kind === 'draft' ? <Badge status="draft"/> : <SettlementBadge status={r.inv.status} settlement={(r.inv as {settlement?:string|null}).settlement}/> },
   ];
 
   // الشرائح: الفلاتر النشطة ظاهرة في الشريط، و× بيشيل الفلتر ده بس.
@@ -264,7 +264,7 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
         title: v.family,
         date: formatDate(v.due, 'مش محدد'),
         amount: moneyText(v.total, v.currency),
-        badge: r.kind === 'draft' ? <Badge status="draft"/> : <SettlementBadge status={r.inv.status}/>,
+        badge: r.kind === 'draft' ? <Badge status="draft"/> : <SettlementBadge status={r.inv.status} settlement={(r.inv as {settlement?:string|null}).settlement}/>,
         actions: returnAction(r),
         sub: r.kind === 'draft' ? (v.reference !== 'مسودة' ? v.reference : undefined) : 'فاتورة ' + v.reference,
       }; }}

@@ -10,6 +10,10 @@ import { useResource } from '../../../web/useResource';
 import { familyStatement, readBilling, validId, type StatementInvoice } from './client';
 import { moneyText } from './money';
 import { Badge, Money, Table, Unavailable, UnavailableInline, statusLabels } from './parts';
+import { invoiceStateOf } from '../invoice-state';
+import { settlementText } from '../settlement-labels';
+/** حالة التسوية على كشف الحساب من نفس أرقام السطر (إجمالي/نقد/مخصص) بنفس دالة السيرفر. */
+const statementSettlement = (i: { total: number; cash: number; allocated: number; status: string }) => settlementText(invoiceStateOf(i).settlement);
 
 const currencyLabel: Record<string, string> = { USD: 'الدولار الأمريكي', EGP: 'الجنيه المصري' };
 // تسميات أسباب المرتجع من الملف المشترك (مراجعة 7 ديسمبر 2026: كانت بصيغة رابعة مختلفة).
@@ -30,7 +34,7 @@ const invoiceCsvColumns: CsvColumn<StatementInvoice>[] = [
   { key: 'total', label: 'الإجمالي', value: (i) => moneyText(i.total, i.currency) },
   { key: 'allocated', label: 'المسدد', value: (i) => moneyText(i.allocated, i.currency) },
   { key: 'remaining', label: 'المتبقي', value: (i) => moneyText(i.remaining, i.currency) },
-  { key: 'status', label: 'الحالة', value: (i) => statusLabels[i.status] ?? 'مش متاحة' },
+  { key: 'status', label: 'الحالة', value: (i) => statementSettlement(i) },
   { key: 'future', label: 'مستقبلي', value: (i) => (isFuture(i) ? 'نعم' : 'لا') },
 ];
 
@@ -104,7 +108,7 @@ export function FamilyStatement({ me, familyId, onOpenInvoice, onOpenFull, onLoa
             { key: 'total', label: 'الإجمالي', render: (i) => <><Money amount={i.total} currency={i.currency} /></> },
             { key: 'allocated', label: 'المسدد', render: (i) => <><Money amount={i.allocated} currency={i.currency} /></> },
             { key: 'remaining', label: 'المتبقي', render: (i) => <><Money amount={i.remaining} currency={i.currency} /></> },
-            { key: 'status', label: 'الحالة', render: (i) => <><Badge status={i.status} /></> },
+            { key: 'status', label: 'الحالة', render: (i) => <>{statementSettlement(i)}</> },
           ]} />
           {futureTotals(d.invoices).map((f) => <p className="hint" key={f.currency}>منها {futureCount(f.count)} لفترات مستقبلية بإجمالي <Money amount={f.total} currency={f.currency} />. الفترات دي التزام عن سنة جاية، عشان كده بتظهر في الختامي من غير ما تغيّر حساب الفترة الحالية.</p>)}
         </>}

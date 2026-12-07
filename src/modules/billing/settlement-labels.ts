@@ -7,7 +7,6 @@ export const SETTLEMENT_TEXT: Record<SettlementState, string> = {
   settled_in_full: 'مسددة بالكامل',
   settled_by_credit: 'مسوّاة بإشعار دائن',
   mixed_settlement: 'تسوية مختلطة',
-  no_amount_due: 'بدون مبلغ مستحق',
 };
 export const DOCUMENT_TEXT: Record<DocumentState, string> = { draft: 'مسودة', issued: 'صادرة', void: 'ملغاة' };
 export const settlementText = (s: string | null | undefined): string =>

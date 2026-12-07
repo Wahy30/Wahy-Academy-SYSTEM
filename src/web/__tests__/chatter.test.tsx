@@ -127,9 +127,14 @@ it('عمود الشاتر مستقل: ارتفاعه من الشاشة، وال�
   expect(css).not.toMatch(/\.wahy-form-view\[data-record\] \.wahy-form-aside \.chatter-list\s*\{[^}]*overflow-y:\s*auto/);
   // قرار ٧ ديسمبر ٢٠٢٦ (شريط ١٥px على شاشة أحمد): عمود المستند مالهوش سكرول داخلي خالص —
   // السكرول على حاوية العرض (.wahy-form-view)، والـaside هو اللي بيسكرول لوحده وبيبقى sticky.
-  expect(css).toMatch(/@container wahy-form \(min-width: 1260px\)\s*\{[\s\S]*?\.wahy-form-main\s*\{[^}]*overflow:\s*visible/);
+  // 8 ديسمبر 2026: عمود المستند بقى `overflow: clip` (مش `visible`) — نفس المعنى: مفيش سكرول داخلي في العمود،
+  // والسكرول على `.wahy-form-sheet-background` جوه العمود. الشرط اللي يهم: مفيش `overflow-y: auto` على main.
+  expect(css).toMatch(/@container wahy-form \(min-width: 1260px\)\s*\{[\s\S]*?\.wahy-form-main\s*\{[^}]*overflow:\s*(visible|clip)/);
   expect(css).not.toMatch(/\.wahy-form-layout\[data-has-aside=true\] > \.wahy-form-main \{[^}]*overflow-y:\s*auto/);
-  expect(css).toMatch(/\.wahy-form-view\[data-record\] \.wahy-form-aside \{[^}]*position:\s*sticky/);
+  // 8 ديسمبر 2026 (662134fc): العمود مبقاش `position: sticky` — السكرول بقى على صفحة السجل، والعمود بيسكرول
+  // جوّه نفسه، والمستند بيسكرول في `.wahy-form-sheet-background`. الشرط اللي يهم: العمود لسه بيسكرول لوحده.
+  expect(css).not.toMatch(/\.wahy-form-view\[data-record\] \.wahy-form-aside \{[^}]*position:\s*sticky/);
+  expect(css).toMatch(/\.wahy-form-view\[data-record\] \.wahy-form-layout\[data-has-aside=true\] > \.wahy-form-main > \.wahy-form-sheet-background \{[^}]*overflow-y:\s*auto/);
   expect(css).toMatch(/\.wahy-form-view\[data-record\] \.wahy-form-aside \{[^}]*overflow-y:\s*auto/);
 });
 
@@ -141,7 +146,8 @@ it('صفحة الفاتورة ومحرر المسودة الاتنين بيرك�
   expect(editor).toMatch(/<FormViewLayout[\s\S]*?aside=\{chatterDraftId&&canReadChatter\(me,'invoice_draft'\)/);
   expect(editor).toMatch(/entityType="invoice_draft"/);
   const family = readFileSync(new NodeURL('../../modules/families/ui/FamilyDetail.tsx', import.meta.url), 'utf8');
-  expect(family).toMatch(/<FormViewLayout aside=\{resource\.status==='ready'&&canReadChatter\(me,'family'\)&&<ChatterAside/);
+  // 8 ديسمبر 2026: العمود بقى بيتعلّم `record` كمان (شريط حالة السجل + اتجاه الـaside) — التست كان على الشكل القديم.
+  expect(family).toMatch(/<FormViewLayout record aside=\{resource\.status==='ready'&&canReadChatter\(me,'family'\)&&<ChatterAside/);
   expect(family).toContain('<FormSheet>');expect(family).not.toContain('className="record-layout"');
   const layout = readFileSync(new NodeURL('../form/FormViewLayout.tsx', import.meta.url), 'utf8');
   expect(layout.indexOf('wahy-form-main')).toBeLessThan(layout.indexOf('wahy-form-aside'));

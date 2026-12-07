@@ -5,7 +5,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../../web/components';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { formatDate } from '../../../web/format';
 import { labelFor, type Label } from '../../../web/labels';
-import { listPackages, readSubscriptions, seeMoney } from './client';
+import { listPackages, readPackages, seeMoney } from './client';
 import { MoneyDisplay } from './MoneyDisplay';
 import type { Package } from './types';
 export function PackageTable({me,rows,labels}:{me:Me;rows:readonly Package[];labels:readonly Label[]}){
@@ -26,7 +26,7 @@ export function PackageTable({me,rows,labels}:{me:Me;rows:readonly Package[];lab
   return <ListView label="الباقات" rows={rows} rowKey={row=>row.id} columns={columns} tableLayout="responsive"/>;
 }
 export function Packages({me,labels}:{me:Me;labels:readonly Label[]}){
-  const allowed=readSubscriptions(me),{resource,reload}=useResource(allowed?me.user.id+accessKey(me)+':packages':null,s=>listPackages(me,s));
+  const allowed=readPackages(me),{resource,reload}=useResource(allowed?me.user.id+accessKey(me)+':packages':null,s=>listPackages(me,s));
   if(!allowed)return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
   return <section className="card"><h3>الباقات</h3>{seeMoney(me)&&<p className="hint">الأسعار الحالية للقراءة فقط. مش عرض سعر لاشتراك مستقبلي.</p>}{resource.status==='ready'?<PackageTable me={me} rows={resource.data} labels={labels}/>:resource.status==='error'?<ErrorState message={resource.message} retry={reload}/>:<LoadingState/>}</section>;
 }

@@ -12,7 +12,11 @@ import { REASON_TEXT } from '../../../shared/reason-text';
 import { canBackdateEntry, assertConflictAck, assertConflictLesson, conflictRequest, CONFLICT_STATUSES, orderedConflicts, parseConflict, sameConflict, validConflictQuery, lifecycleState, lifecycleRequest, sameSlots, bookingPlan, bookingBody, matchesBooking, matchesBookingMoney, parseCapacity, validBookingTeacher, defaultSubscriptions, lessonActionBody, lessonIntent, instant, malformed, nonempty, nullableDate, nullableId, nullableInstant, oneOf, orderedLessons, orderedPackages, orderedSchedules, orderedSubscriptions, parseLesson, parsePackageRef, parsePrice, parseSchedule, record, unique, validCurrency, validLessonQuery, validMoney, validSubscriptionQuery } from './validation';
 import type { ConflictAction, ConflictIntent, ConflictQuery, ConflictResult, ConflictSubscription, LessonConflict, LifecycleAction, LifecycleIntent, LifecycleKind, LifecycleResult, BookingCapacity, BookingDraft, BookingFamily, BookingFamilyChoice, BookingPlan, BookingResult, LessonAction, LessonIntent, LessonWriteResult, FamilyNames, Lesson, LessonLabels, LessonQuery, Limited, Package, Subscription, SubscriptionLabels, SubscriptionQuery } from './types';
 const denied=()=>new HttpError(403,'forbidden'),invalid=()=>new HttpError(400,'validation'),notFound=()=>new HttpError(404,'not_found');
-export const readSubscriptions=(me:Me)=>permissionScope(me,'subscriptions.read')==='all';
+// QA ٧ ديسمبر: الحارس ده كان 'all' بس، فالمدرس (own) كان بياخد «الصفحة مش متاحة» رغم إن خريطة الوصول (web/access.ts)
+// بتسمح بـ all||own. الحارس المحلي بيتبع نفس القاعدة من مصدر واحد — مفيش شاشة أضيق من البوابة.
+export const readSubscriptions=(me:Me)=>{const s=permissionScope(me,'subscriptions.read');return s==='all'||s==='own';};
+// شاشة الباقات فيها أسعار — تفضل للمالك/الإدارة (all) بس، مش للمدرس اللي بيقرا اشتراكاته.
+export const readPackages=(me:Me)=>permissionScope(me,'subscriptions.read')==='all';
 export const readLessons=(me:Me)=>{const s=permissionScope(me,'subscriptions.read');return s==='all'||s==='own';};
 export const seeMoney=(me:Me)=>permissionScope(me,'billing.read')==='all';
 export const seeNotes=(me:Me)=>permissionScope(me,'subscriptions.write')==='all';
@@ -72,6 +76,7 @@ export async function getSubscription(me:Me,id:string,signal:AbortSignal):Promis
   if(s.id!==id)throw notFound();return s;
 }
 export async function listPackages(me:Me,signal:AbortSignal):Promise<Package[]>{
+  if(!readPackages(me))throw denied();
   if(!readSubscriptions(me))throw denied();
   const rows=array(await api<unknown>('GET','/subscriptions/packages',undefined,signal),'packages').map(v=>parsePackage(v,me));
   if(!unique(rows))throw malformed();return orderedPackages(rows);

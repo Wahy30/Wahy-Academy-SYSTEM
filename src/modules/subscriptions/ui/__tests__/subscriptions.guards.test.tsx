@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { addDays } from '../../../../shared/time';
-import { familyNames, getSubscription, inFamilyNamesScope, inLessonScope, lessonLabels, listLessons, listPackages, listSubscriptions, ownLessonTeacher, subscriptionLabels } from '../client';
+import { familyNames, getSubscription, inFamilyNamesScope, inLessonScope, lessonLabels, listLessons, listPackages, listSubscriptions, ownLessonTeacher, readPackages, readSubscriptions, subscriptionLabels } from '../client';
 import { defaultLessons, defaultSubscriptions, orderedSchedules, validLessonQuery, validSubscriptionQuery } from '../validation';
 import { day, family, lesson, lessonAt, me, own, pkg, schedule, sig, sub, transport, without } from './fixtures';
 import type { LessonQuery, SubscriptionQuery } from '../types';
@@ -9,7 +9,10 @@ const sq=defaultSubscriptions(),lq=defaultLessons(),bad={status:500,code:'intern
 describe('read permissions and scope',()=>{
   const readers=[['subscriptions',()=>listSubscriptions(without(me(),'subscriptions.read'),sq,sig)],['detail',()=>getSubscription(without(me(),'subscriptions.read'),sub.id,sig)],['packages',()=>listPackages(without(me(),'subscriptions.read'),sig)],['lessons',()=>listLessons(without(me(),'subscriptions.read'),lq,null,sig)],['subscription_labels',()=>subscriptionLabels(without(me(),'subscriptions.read'),sig)],['lesson_labels',()=>lessonLabels(without(me(),'subscriptions.read'),sig)],['family_names',()=>familyNames(without(me(),'families.read'),family.id,sig)],['family_names_subscription',()=>familyNames(without(me(),'subscriptions.read'),family.id,sig)],['own_teacher_read',()=>ownLessonTeacher(without(me('teacher'),'subscriptions.read'),sig)]] as const;
   it.each(readers)('denies_%s_before_fetch',async(_name,call)=>{const f=transport({});await expect(call()).rejects.toMatchObject(denied);expect(f).not.toHaveBeenCalled();});
-  it.each([['list',()=>listSubscriptions(me('teacher'),sq,sig)],['detail',()=>getSubscription(me('teacher'),sub.id,sig)],['packages',()=>listPackages(me('teacher'),sig)],['labels',()=>subscriptionLabels(me('teacher'),sig)],['family',()=>familyNames(me('teacher'),family.id,sig)]] as const)('teacher_cannot_load_%s',async(_n,call)=>{const f=transport({});await expect(call()).rejects.toMatchObject(denied);expect(f).not.toHaveBeenCalled();});
+  // QA ٧ ديسمبر ٢٠٢٦: المدرس بقى له نطاق own على الاشتراكات (نفس بوابة السيرفر)، فالقايمة والتفاصيل واللابلز بتفتح له.
+  // اللي لسه ممنوع: الباقات (أسعار) وأسماء الأسر — دول بيانات مالية/عائلية مش من نطاقه.
+  it.each([['packages',()=>listPackages(me('teacher'),sig)],['family',()=>familyNames(me('teacher'),family.id,sig)]] as const)('teacher_cannot_load_%s',async(_n,call)=>{const f=transport({});await expect(call()).rejects.toMatchObject(denied);expect(f).not.toHaveBeenCalled();});
+  it('teacher_own_scope_passes_the_screen_guard',()=>{expect(readSubscriptions(me('teacher'))).toBe(true);expect(readSubscriptions(me())).toBe(true);expect(readPackages(me('teacher'))).toBe(false);});
   it('own_teacher_requires_teachers_read',async()=>{const f=transport({});await expect(ownLessonTeacher(without(me('teacher'),'teachers.read'),sig)).rejects.toMatchObject(denied);expect(f).not.toHaveBeenCalled();});
   it('does_not_load_own_teacher_for_all_scope',async()=>{const f=transport({});await expect(ownLessonTeacher(me(),sig)).rejects.toMatchObject(denied);expect(f).not.toHaveBeenCalled();});
   it.each([null,{...own,user_id:'fictional-other-user'}])('own_lesson_loader_requires_verified_profile_%j',async t=>{const f=transport({lessons:[lesson]});await expect(listLessons(me('teacher'),lq,t,sig)).rejects.toMatchObject(denied);expect(f).not.toHaveBeenCalled();});

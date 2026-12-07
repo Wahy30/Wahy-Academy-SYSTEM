@@ -12,7 +12,8 @@
 .wahy-notebook-tabs .wahy-notebook-tab[data-count]::after { content: attr(data-count); min-inline-size: 1.35rem; padding: 0 .4rem; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); color: var(--muted); font-size: .72rem; font-weight: 700; line-height: 1.35; text-align: center; font-variant-numeric: tabular-nums; }
 .wahy-notebook-tabs .wahy-notebook-tab[aria-selected=true][data-count]::after { background: var(--brand-soft); border-color: transparent; color: var(--brand); }
 .wahy-notebook-panel { padding-block-start: 12px; }
-.wahy-notebook-panel:focus-visible { outline: none; }
+/* البانل بياخد التركيز برمجيًا (tabpanel) — كان outline:none بلا بديل، يعني مفيش أي مؤشر للمستخدم. */
+.wahy-notebook-panel:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-color); outline-offset: -2px; border-radius: var(--focus-radius); }
 .wahy-notebook-panel > p { margin: 4px 2px; color: var(--muted); }
 .wahy-notebook-panel[hidden] { display: none; }
 @media (max-width: 475px) {

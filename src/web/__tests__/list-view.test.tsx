@@ -67,19 +67,22 @@ it('الكانبان بيعرض نفس البيانات: الاسم والتار
   expect(cards[0]!.textContent).toContain('مسددة');
 });
 
-it('مفيش صفوف ← رسالة فاضية بدل جدول فاضي', async () => {
+it('مفيش صفوف ← جدول براسه وصف حالة واحد بيقول المطلوب', async () => {
   await act(async () => root.render(<ListView label="الأسر" rows={[]} rowKey={r => r.id} columns={columns} />));
-  expect(host.querySelector('table')).toBeNull();
-  expect(host.textContent).toContain('مفيش بيانات.');
+  // قرار 8 ديسمبر 2026 (باتش 26): الهيدر يفضل ظاهر وصف حالة واحد تحتيه — مفيش جدول براس فاضي من غير كلام.
+  expect(host.querySelector('table')).not.toBeNull();
+  expect(host.querySelectorAll('tbody tr')).toHaveLength(1);
+  expect(host.textContent).toContain('مفيش حاجة هنا. جرّب تغيّر الفلتر أو البحث.');
 });
 
 // طلب أحمد 5 ديسمبر: عمود «#» في الهيدر (ثابت معاه)، وعلى الموبايل رقم الصف يفضل ظاهر في الكارت.
-it('عمود «#» بيرقّم الصفوف ويكمّل من offset الصفحة، والرقم ظاهر في كارت الموبايل', async () => {
-  await act(async () => root.render(<ListView label="فواتير" rows={rows} rowKey={r => r.id} columns={columns} numbered rowOffset={80} />));
-  expect([...host.querySelectorAll('thead th')].map(t => t.textContent)).toEqual(['#', 'الأسرة', 'المبلغ']);
-  expect([...host.querySelectorAll('tbody td.lv-num')].map(t => t.textContent)).toEqual(['81', '82']);
-  await act(async () => root.render(<ListView label="فواتير" rows={rows} rowKey={r => r.id} columns={columns} numbered rowOffset={80} view="kanban" kanban={r => ({ title: r.name })} />));
-  expect([...host.querySelectorAll('.lv-card-num')].map(t => t.textContent)).toEqual(['81', '82']);
+it('عمود «#» اتشال من الكومبوننت — لا هيدر ولا خلية ولا رقم في كارت الموبايل', async () => {
+  // قرار أحمد 8 ديسمبر 2026: الترقيم مش عمود في أي ليست. التست بيحرس الغياب مش الوجود.
+  await act(async () => root.render(<ListView label="فواتير" rows={rows} rowKey={r => r.id} columns={columns} rowOffset={80} />));
+  expect([...host.querySelectorAll('thead th')].map(t => t.textContent)).toEqual(['الأسرة', 'المبلغ']);
+  expect(host.querySelectorAll('tbody td.lv-num')).toHaveLength(0);
+  await act(async () => root.render(<ListView label="فواتير" rows={rows} rowKey={r => r.id} columns={columns} rowOffset={80} view="kanban" kanban={r => ({ title: r.name })} />));
+  expect(host.querySelectorAll('.lv-card-num')).toHaveLength(0);
 });
 
 it('checkbox and nested actions never open a row or card; keyboard opens the surface once', async () => {
@@ -148,9 +151,10 @@ it('retains the legacy empty table and explicit plain-table cell labels without 
   const cols=[{key:'name',label:'الاسم',headerScope:'col' as const,mobileLabel:'الاسم',render:(r:Row)=>r.name}];
   await act(async()=>root.render(<DataTable label="سجلات"><thead><tr><th scope="col">الاسم</th></tr></thead><tbody/></DataTable>));
   const original=host.firstElementChild!.cloneNode(true);
-  await act(async()=>root.render(<ListView<Row> label="سجلات" rows={[]} rowKey={r=>r.id} columns={cols} tableLayout="plain" showEmptyTable/>));expect(host.firstElementChild!.isEqualNode(original)).toBe(true);
+  // قرار 8 ديسمبر 2026: الجدول الفاضي بيفضل براسه وبيضيف صف حالة واحد — مفيش رأس فاضي من غير كلام.
+  await act(async()=>root.render(<ListView<Row> label="سجلات" rows={[]} rowKey={r=>r.id} columns={cols} tableLayout="plain"/>));expect(host.firstElementChild!.isEqualNode(original)).toBe(false);expect(host.querySelector('thead th')?.textContent).toBe('الاسم');expect(host.querySelectorAll('tbody tr')).toHaveLength(1);expect(host.querySelector('tbody td')?.getAttribute('colspan')).toBe('1');expect(host.textContent).toContain('مفيش حاجة هنا.');
   await act(async()=>root.render(<ListView label="سجلات" rows={rows} rowKey={r=>r.id} columns={cols} tableLayout="plain"/>));expect(host.querySelector('td')?.getAttribute('data-label')).toBe('الاسم');
-  await act(async()=>root.render(<ListView<Row> label="سجلات" rows={[]} rowKey={r=>r.id} columns={cols} tableLayout="plain"/>));expect(host.querySelector('table')).toBeNull();expect(host.textContent).toContain('مفيش بيانات.');
+  await act(async()=>root.render(<ListView<Row> label="سجلات" rows={[]} rowKey={r=>r.id} columns={cols} tableLayout="plain"/>));expect(host.querySelector('table')).not.toBeNull();expect(host.querySelectorAll('tbody tr')).toHaveLength(1);expect(host.textContent).toContain('مفيش حاجة هنا. جرّب تغيّر الفلتر أو البحث.');
 });
 
 it('retains specialized header and cell classes, explicit empty row class, and row action behavior',async()=>{
@@ -177,8 +181,8 @@ it('preserves row header semantics, accessible row names and caller-owned table 
 });
 
 it('expanded details are separate rows spanning the actual visible columns and never selected or counted as records',async()=>{
-  const open=vi.fn(),select=vi.fn();await act(async()=>root.render(<ListView label="سجلات" rows={rows} rowKey={r=>r.id} columns={columns} selectable numbered onSelect={select} onRowClick={open} rowDetail={r=>r.id==='a'?<button type="button">تفاصيل</button>:null}/>));
-  const trs=host.querySelectorAll('tbody tr');expect(trs).toHaveLength(3);expect(trs[1]!.querySelector('td')?.colSpan).toBe(4);expect(trs[1]!.querySelector('input')).toBeNull();expect([...host.querySelectorAll('tbody .lv-num')].map(x=>x.textContent)).toEqual(['1','2']);await act(async()=>trs[1]!.querySelector('button')!.click());expect(open).not.toHaveBeenCalled();expect(select).not.toHaveBeenCalled();
+  const open=vi.fn(),select=vi.fn();await act(async()=>root.render(<ListView label="سجلات" rows={rows} rowKey={r=>r.id} columns={columns} selectable onSelect={select} onRowClick={open} rowDetail={r=>r.id==='a'?<button type="button">تفاصيل</button>:null}/>));
+  const trs=host.querySelectorAll('tbody tr');expect(trs).toHaveLength(3);expect(trs[1]!.querySelector('td')?.colSpan).toBe(3); // عمودان + عمود التحديد (عمود «#» اتشال)expect(trs[1]!.querySelector('input')).toBeNull();expect(host.querySelectorAll('tbody .lv-num')).toHaveLength(0);await act(async()=>trs[1]!.querySelector('button')!.click());expect(open).not.toHaveBeenCalled();expect(select).not.toHaveBeenCalled();
 });
 
 it('plain and billing table adapters share overflow measurement and never nest focusable regions',async()=>{

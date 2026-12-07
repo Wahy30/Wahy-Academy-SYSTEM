@@ -116,19 +116,8 @@ table.lv-table > thead > tr::before, table.lv-table > tbody > tr::before { conte
 .lv-table thead th.lv-sticky-end { z-index: 5; background: var(--lv-head-bg); }
 .lv-table tbody tr:hover td.lv-sticky-end, .lv-table tbody tr.lv-selected td.lv-sticky-end { background: var(--brand-soft); }
 
-/* عمود «#» (طلب أحمد 5 ديسمبر): رقم الصف وبيتثبت مع الهيدر وقت السكرول الأفقي. */
-.lv-table .lv-num { width: 3.1rem; min-width: 3.1rem; text-align: end; font-variant-numeric: tabular-nums; color: var(--c-ghost); background: var(--surface); }
-
-.lv-table thead th.lv-num { z-index: 4; inset-inline-start: 0; background: var(--lv-head-bg); color: var(--lv-head-ink); }
-
-.lv-table tbody td.lv-num { position: sticky; inset-inline-start: 0; z-index: 1; color: var(--c-ghost); }
-
-.lv-table tbody tr:hover td.lv-num { background: var(--brand-soft); }
-
 /* على الموبايل الجدول بيتحول كروت — رقم الصف بيفضل ظاهر أول الكارت (طلب أحمد 5 ديسمبر). */
 .lv-card-num { font-size: .72rem; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; margin-inline-end: .35rem; }
-
-.lv-table tbody tr.lv-selected td.lv-num { background: var(--brand-soft); }
 
 .lv-table .lv-check input { width: 15px; height: 15px; }
 /* موبايل (قرار الأب 7 ديسمبر): مساحة اللمس ٤٤px تيجي من حشو الخلية، والمربع نفسه يفضل 15px
@@ -147,6 +136,8 @@ table.lv-table > thead > tr::before, table.lv-table > tbody > tr::before { conte
 .lv-table td button.link { padding-inline: 0; min-height: 0; font-weight: 600; }
 
 .list-empty { padding: 1rem .5rem; color: var(--muted); font-size: var(--list-font); }
+/* صف الحالة في الجدول الفاضي (قرار 8 ديسمبر 2026): الهيدر يفضل ظاهر والصف بيقول المطلوب — بدل رأس فاضي من غير كلام. */
+.lv-empty-row td { padding: 1.25rem .75rem; color: var(--muted); font-size: var(--list-font); }
 
 .lv-card { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-sm); padding: .6rem .75rem; margin-block-end: .55rem; display: grid; gap: .3rem; }
 
@@ -243,7 +234,7 @@ main table.lv-table { overflow: visible; }
    فالعمود بيتفعّص بدل ما ياخد عرض محتواه — وده اللي كان بيحصل قبل كده.
    البوابة `data-sizing="content"` على الجدول نفسه: أي ليست ما حدّدتش عمود مرن ما بتتأثرش (زي ما هي بالحرف). */
 .lv-table[data-sizing="content"] { table-layout: auto; }
-.lv-table[data-sizing="content"] thead th:not(.lv-grow):not(.lv-check):not(.lv-num) { width: 1%; }
+.lv-table[data-sizing="content"] thead th:not(.lv-grow):not(.lv-check) { width: 1%; }
 .lv-table[data-sizing="content"] thead th.lv-grow { width: auto; }
 .lv-table[data-sizing="content"] tbody td:not(.lv-grow) { white-space: nowrap; }
 /* قرار أحمد 7 ديسمبر 2026 (بعد قياس 1100×810: 31px سكرول أفقي): العمود المرن بيلف بدل ما يدفع الجدول برّه.
@@ -290,11 +281,11 @@ html[data-layout="list"] main .list-empty, html[data-layout="list"] main .loadin
   html[data-layout="list"] main table tbody :is(td, th) { height: var(--list-row-h); padding: .25rem .6rem; font-size: var(--list-font); line-height: 1.35; border-bottom: 1px solid var(--c-border); vertical-align: middle; }
   html[data-layout="list"] main table tbody tr:hover > :is(td, th) { background: var(--c-tray); }
   html[data-layout="list"] main table tbody tr.lv-selected > :is(td, th) { background: var(--brand-soft); }
-  html[data-layout="list"] main table :is(th, td):first-child { padding-inline-start: 1rem !important; }
-  html[data-layout="list"] main table :is(th, td):last-child { padding-inline-end: 1rem !important; }
+  /* بلا !important (0047): مفيش قاعدة تانية بتحط padding على أول/آخر خلية، والقاعدة دي أعلى تخصيصًا من قاعدة كثافة الصف. */
+  html[data-layout="list"] main table :is(th, td):first-child { padding-inline-start: 1rem; }
+  html[data-layout="list"] main table :is(th, td):last-child { padding-inline-end: 1rem; }
   html[data-layout="list"] main .families-table :is(th, td).families-name { background: var(--surface); }
 
-  html[data-layout="list"] main table .lv-num { background: inherit; font-weight: 400; }
   html[data-layout="list"] main table thead th .lv-sort { font-weight: 700; color: var(--ink); }
   html[data-layout="list"] main table :is(.cell-sub) { font-size: .74rem; }
   html[data-layout="list"] main table :is(td, th) :is(button.link, a.link) { min-height: 0; padding-block: 0; line-height: 1.35; }

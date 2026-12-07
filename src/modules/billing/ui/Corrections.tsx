@@ -21,7 +21,7 @@ type CreditLot = { id: string; source_type: string; source_id: string; currency:
 type Setup = { enabled: boolean; requesters: { id: string; name: string; role: string }[]; pending: { id: string; payment_id: string; amount: number; currency: Currency; reason_code: string; created_at: string; approved_by: string | null }[] };
 // تسميات أسباب العكس والمرتجع بقت من ملف مشترك واحد (مراجعة 7 ديسمبر 2026).
 import { REVERSAL_REASONS, REFUND_REASONS } from './reversal-reasons';
-import { LabelSelect } from '../../../web/components';
+import { EmptyState, LabelSelect } from '../../../web/components';
 // QA-I28: plain words for why a payment reversal is refused.
 export const REVERSAL_CONFLICTS: Readonly<Record<string, string>> = {
   [REVERSAL_SELF_REASON]: 'مينفعش تعكس الدفعة دي بنفسك لأنك أنت اللي سجلتها. لازم مسؤول تاني عنده صلاحية العكس ينفذها.',
@@ -77,7 +77,7 @@ function OverdueSection({ me }: { me: Me }) {
         <button type="button" disabled={busy || resource.status !== 'ready' || !resource.data.invoices.some((i) => !i.marked)} onClick={() => void mark()}>سجّل المتأخرات وطلّع مهام المتابعة</button></div></header>
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <Result resource={resource} reload={reload}>{(d) => d.invoices.length === 0 ? <p className="hint">مفيش فواتير متأخرة بالـ {d.currency} (المهلة {d.grace_days} يوم).</p> :
-      <><OverdueTotal summary={overdueSummary(d)} /><ListView label="الفواتير المتأخرة" rows={d.invoices} rowKey={i=>i.id} tableLayout="responsive" tableAdapter={OverdueTable} showEmptyTable columns={[
+      <><OverdueTotal summary={overdueSummary(d)} /><ListView label="الفواتير المتأخرة" rows={d.invoices} rowKey={i=>i.id} tableLayout="responsive" tableAdapter={OverdueTable} empty={<EmptyState message="مفيش فواتير متأخرة."/>} columns={[
           {key:'family',label:'الأسرة',headerScope:'col',mobileLabel:'الأسرة',render:i=><>{dir.family(i.family_id)?.parent_name ?? 'أسرة بدون اسم'}</>},
           {key:'due',label:'الاستحقاق',headerScope:'col',cellClassName:'cell-date',mobileLabel:'الاستحقاق',render:i=><>{formatDate(i.due_date,'مش محدد')}</>},
           {key:'total',label:'الإجمالي',headerScope:'col',mobileLabel:'الإجمالي',render:i=><><Money amount={i.total} currency={i.currency} /></>},
@@ -240,7 +240,7 @@ function CreditNoteSection({ me }: { me: Me }) {
       {!id.trim() && <DisabledReason id="invoice-lookup-reason">اكتب رقم الفاتورة.</DisabledReason>}
       {error && <p role="alert" className="billing-notice">{error}</p>}
       {i && <p className="hint">فاتورة بإجمالي <Money amount={i.total} currency={i.currency} />، المسدد منها <Money amount={i.settled} currency={i.currency} />، عليها إشعارات دائنة متأكدة بـ <Money amount={data!.credited} currency={i.currency} />، وفاضل يتعمل عليها لحد <Money amount={data!.creditable} currency={i.currency} />.{i.managed ? '' : ' الفاتورة دي مش متأكدة في الحسابات (فاتورة قديمة)، فالمرتجع عليها بيتعمل مباشرة من قسم المرتجعات.'}</p>}
-      {data && data.notes.length > 0 && <ListView label="الإشعارات الدائنة على الفاتورة" rows={data.notes} rowKey={n=>n.id} tableLayout="plain" tableAdapter={Table} showEmptyTable columns={[
+      {data && data.notes.length > 0 && <ListView label="الإشعارات الدائنة على الفاتورة" rows={data.notes} rowKey={n=>n.id} tableLayout="plain" tableAdapter={Table} empty={<EmptyState message="مفيش إشعارات دائنة على الفاتورة دي."/>} columns={[
           {key:'ref',label:'الرقم',headerScope:'col',render:n=><>{n.reference ? <bdi dir="ltr">{n.reference}</bdi> : n.status === 'confirmed' ? <UnavailableInline /> : 'لسه ما اتصدرش'}</>},
           {key:'amount',label:'المبلغ',headerScope:'col',render:n=><><Money amount={n.amount} currency={n.currency} /></>},
           {key:'reason',label:'السبب',headerScope:'col',render:n=><>{CREDIT_REASONS[n.reason_code] ?? n.reason_code}</>},

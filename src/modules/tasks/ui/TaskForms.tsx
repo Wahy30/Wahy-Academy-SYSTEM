@@ -2,7 +2,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
 import type { TaskScope } from '../../../contracts/types';
-import { CairoDateTimeField } from '../../../web/components';
+import { CairoDateTimeField, LabelSelect } from '../../../web/components';
 import { cairoDateTimeInput, cairoInputToUtc } from '../../../web/format';
 import { AssigneeField, FamilyField, TeacherField } from './TaskFields';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
@@ -40,12 +40,8 @@ export function TaskCreateForm({me,busy,onSubmit,onCancel}:{me:Me;busy:boolean;o
     <h3>بيانات المهمة</h3>
     <fieldset disabled={busy}>
       <div className="sales-fields">
-        <label>نطاق المهمة<select value={scope} onChange={e=>changeScope(e.target.value as TaskScope)}>
-          <option value="family">{scopeLabels.family}</option><option value="teacher">{scopeLabels.teacher}</option><option value="system">{scopeLabels.system}</option>
-        </select></label>
-        <label>نوع المهمة<select value={type} onChange={e=>{setType(e.target.value as TaskCreate['type_key']);setFamily('');}}>
-          <option value="next_step">الخطوة الجاية</option>{scope==='family'&&<option value="followup">متابعة</option>}
-        </select></label>
+        <LabelSelect label="نطاق المهمة" value={scope} allowEmpty={false} options={[{key:'family',label:scopeLabels.family},{key:'teacher',label:scopeLabels.teacher},{key:'system',label:scopeLabels.system}]} onChange={v=>changeScope(v as TaskScope)} />
+        <LabelSelect label="نوع المهمة" value={type} allowEmpty={false} options={[{key:'next_step',label:'الخطوة الجاية'},...(scope==='family'?[{key:'followup',label:'متابعة'}]:[])]} onChange={v=>{setType(v as TaskCreate['type_key']);setFamily('');}} />
         {scope==='family'&&<FamilyField key={type} me={me} value={family} onChange={setFamily} busy={busy} contact={type==='followup'}/>}
         {scope==='teacher'&&<TeacherField me={me} value={teacher} onChange={setTeacher} busy={busy}/>}
         <CairoDateTimeField label="موعد المهمة بتوقيت القاهرة" value={when} onChange={setWhen} required/>

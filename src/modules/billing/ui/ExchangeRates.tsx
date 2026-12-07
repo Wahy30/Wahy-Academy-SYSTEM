@@ -8,7 +8,7 @@ import { ListView } from '../../../web/list/ListView';
 import { canChangePeriodLock, canReadLedgerReports } from './ledger-reports-client';
 import { cairoDay, formatDate } from '../../../web/format';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
-import { DateField, LabelSelect } from '../../../web/components';
+import { DateField, LabelSelect, PageHeader } from '../../../web/components';
 
 export interface RateRow { id: string; from_currency: string; to_currency: string; effective_date: string; rate_scaled: number; rate_scale: number; created_by: string; created_at: string }
 const CUR = ['USD', 'EGP'] as const;
@@ -45,7 +45,7 @@ export function ExchangeRates({ me }: { me: Me }) {
     finally { setBusy(false); reload(); }
   }
   return <section className="billing-screen">
-    <div className="screen-heading"><div><h2>أسعار الصرف</h2><p className="billing-intro">للمرجع بس: الدولار والجنيه بيفضلوا منفصلين ومفيش جمع بينهم. السعر بيتسجل ومش بيتعدل. لو غلط سجّل سعر جديد بنفس التاريخ وهو اللي يتحسب.</p></div></div>
+    <PageHeader title="أسعار الصرف"><p className="billing-intro">للمرجع بس: الدولار والجنيه بيفضلوا منفصلين ومفيش جمع بينهم. السعر بيتسجل ومش بيتعدل. لو غلط سجّل سعر جديد بنفس التاريخ وهو اللي يتحسب.</p></PageHeader>
     <section className="billing-panel" aria-label="الأسعار">
       <div className="billing-fields"><LabelSelect label="من عملة" value={from} allowEmpty={false} options={CUR.map((c) => ({ key: c, label: c }))} onChange={setFrom} /><label>إلى<input value={to} readOnly dir="ltr" /></label></div>
       <Result resource={resource} reload={reload}>{(r) => r.rates.length === 0 ? <p className="billing-notice" role="status">مفيش أسعار مسجلة للزوج ده.</p> : (() => { const aligned = alignRates(r.rates); const rows = r.rates.map((rate,i)=>({rate,aligned:aligned[i]})); return <ListView label="أسعار الصرف" rows={rows} rowKey={x=>x.rate.id} tableLayout="plain" tableAdapter={Table} columns={[

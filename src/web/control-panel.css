@@ -66,16 +66,20 @@
 /* بند 3: الشرائح جوه إطار البحث — الإطار بقى على الحاوية، والإنبت جواه من غير حدود.
    ولازم الحاوية تفضل مرنة على الموبايل: كانت بتاخد 26rem فبتزق «فلاتر» بره الشاشة. */
 .wahy-odoo-panel .wahy-odoo-search > .cp-search-field { flex: 1 1 auto; min-inline-size: 0; padding: 0 .25rem; gap: .35rem; border: 1px solid var(--border-strong); border-radius: var(--radius); }
-.wahy-odoo-panel .wahy-odoo-search > .cp-search-field:focus-within { border-color: var(--brand); }
+.wahy-odoo-panel .wahy-odoo-search > .cp-search-field:focus-within { border-color: var(--focus-ring-color); box-shadow: 0 0 0 var(--focus-ring-width) var(--focus-ring-color); }
 .wahy-odoo-panel .wahy-odoo-search .cp-search-field > .cp-search { flex: 1 1 auto; min-inline-size: 0; }
 .wahy-odoo-panel .wahy-odoo-search .cp-search-field input[type=search] { border: 0; padding-inline: 0; background: transparent; }
 .wahy-odoo-panel .wahy-odoo-search .cp-search-field .cp-facets { flex: 0 1 auto; flex-wrap: nowrap; overflow: hidden; }
-/* طلب أحمد 5 ديسمبر: مفيش حلقة خضرا حوالين خانة البحث — إطار محايد رفيع بدلها. */
+/* أحمد 8 ديسمبر 2026 (١:١٩): حالة التركيز بتتعرّف في الطبقة المشتركة — حلقة واحدة على الغلاف، والحقل
+   الداخلي من غير حدود ولا outline ولا خلفية. ده بيسقط قرار 5 ديسمبر («إطار محايد رفيع»): مع غلاف البحث
+   كان بيطلع خطين — إطار الغلاف + outline الحقل. */
 .wahy-odoo-panel .wahy-odoo-search input[type=search]:focus,
 .wahy-odoo-panel .wahy-odoo-search input[type=search]:focus-visible {
-  outline: 1px solid var(--border-strong);
+  outline: none;
   outline-offset: 0;
   box-shadow: none;
+  border-color: transparent;
+  background: transparent;
 }
 .wahy-odoo-panel :is(.control-panel-filter-menu, .wahy-odoo-dropdown) > summary {
   display: flex;
@@ -268,7 +272,7 @@
 /* بند 3 (شكل أودو 19): البحث وشرائح الفلاتر النشطة في إطار واحد — الشرائح جوه خانة البحث نفسها */
 .cp-search-field { display: flex; align-items: center; gap: .35rem; flex: 0 1 26rem; min-width: 12rem; padding: 1px 5px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); }
 
-.cp-search-field:focus-within { border-color: var(--brand); }
+.cp-search-field:focus-within { border-color: var(--focus-ring-color); box-shadow: 0 0 0 var(--focus-ring-width) var(--focus-ring-color); }
 
 .cp-search-field .cp-search { flex: 1 1 9rem; min-width: 6rem; }
 

@@ -7,6 +7,7 @@ import { api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { Result, Table } from './parts';
 import { ListView } from '../../../web/list/ListView';
+import { EmptyState, PageHeader } from '../../../web/components';
 import { canChangePeriodLock, canReadLedgerReports } from './ledger-reports-client';
 
 /** أسماء الحسابات عربي (دفعة التعريب، بند ٢). الحساب المعروف بيتعرض باسمه العربي؛ وغير المعروف باسمه المخزّن، وممنوع الكود النصي. */
@@ -39,10 +40,10 @@ export function LedgerAccounts({ me }: { me: Me }) {
   // حاوية واحدة (قرار أحمد 8 ديسمبر 2026): البحث في شريط التحكم بدل سطر جوه البانل.
   useToolbar({ search: { label: 'بحث بالرقم أو الاسم', value: q, onChange: setQ, placeholder: '1040 أو مدينو الرسوم' } }, JSON.stringify([q, owner, busy]));
   return <section className="billing-screen">
-    <div className="screen-heading"><div><h2>شجرة الحسابات</h2><p className="billing-intro">الحسابات اللي الفلوس بتتحرك فيها (نقدية، بنك، بوابة دفع، محافظ). مفيش حذف: الحساب بيتوقف بس، وحركاته القديمة تفضل. الإضافة والإيقاف للمالك بس.</p></div></div>
+    <PageHeader title="شجرة الحسابات"><p className="billing-intro">الحسابات اللي الفلوس بتتحرك فيها (نقدية، بنك، بوابة دفع، محافظ). مفيش حذف: الحساب بيتوقف بس، وحركاته القديمة تفضل. الإضافة والإيقاف للمالك بس.</p></PageHeader>
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <section className="billing-panel" aria-label="الحسابات">
-      <Result resource={resource} reload={reload}>{(r) => { const needle = browserSearchKey(q); const rows = needle === '' ? r.accounts : r.accounts.filter((a) => browserSearchKey((a.number ?? '') + ' ' + (a.label ?? '')).includes(needle)); return <ListView label="شجرة الحسابات" rows={rows} rowKey={a=>a.account_id} tableLayout="plain" tableAdapter={Table} showEmptyTable columns={[
+      <Result resource={resource} reload={reload}>{(r) => { const needle = browserSearchKey(q); const rows = needle === '' ? r.accounts : r.accounts.filter((a) => browserSearchKey((a.number ?? '') + ' ' + (a.label ?? '')).includes(needle)); return <ListView label="شجرة الحسابات" rows={rows} rowKey={a=>a.account_id} tableLayout="plain" tableAdapter={Table} empty={<EmptyState message="مفيش حسابات على البحث ده."/>} columns={[
         {key:'number',label:'الرقم',headerScope:'col',dir:'ltr',render:a=>a.number ?? 'مش متاح'},
         {key:'name',label:'الاسم',headerScope:'col',render:a=>a.label && a.label.trim() ? a.label : 'مش متاح'},
         {key:'type',label:'النوع',headerScope:'col',render:a=><>{TYPES[a.account_type] ?? 'نوع آخر'}{a.is_cash_type ? ' (حساب نقدي)' : ''}</>},

@@ -34,12 +34,12 @@ export { ResourceResult as Result } from '../../../web/components';
 export function Table({label,children,className,mobileCards}:{label:string;children:ReactNode;className?:string;mobileCards?:boolean}){return <TableScroll className={'billing-scroll'+(className?' '+className:'')} label={label} alwaysFocusable><DataTable label={label} mobileCards={mobileCards} embedded>{children}</DataTable></TableScroll>;}
 // CSS selects exactly one presentation; both use the same row values and actions.
 export type ResponsiveRow={id:string;familyId:string;heading:ReactNode;values:readonly ReactNode[];action?:ReactNode;noId?:boolean};
-export function ResponsiveRows({label,headingLabel,columns,actionLabel,rows}:{label:string;headingLabel:string;columns:readonly string[];actionLabel?:string;rows:readonly ResponsiveRow[]}){
+export function ResponsiveRows({label,headingLabel,columns,actionLabel,rows,empty}:{label:string;headingLabel:string;columns:readonly string[];actionLabel?:string;rows:readonly ResponsiveRow[];/** نص الفراغ من الشاشة؛ الافتراضي عام لأن المكوّن مشترك. */empty?:ReactNode}){
   // سطح الكمبيوتر بيرسمه الليست الموحد (B): نفس الأعمدة والـ data-id على الخلية، والكروت تحت للموبايل زي ما هي.
   const cols:ListColumn<ResponsiveRow>[]=[{key:'heading',label:headingLabel,headerScope:'col',cellData:r=>r.noId?{}:{'data-id':r.id,'data-family-id':r.familyId},render:r=><>{r.heading}</>},
     ...columns.map((c,i):ListColumn<ResponsiveRow>=>({key:'v'+i,label:c,headerScope:'col',render:r=><>{r.values[i]}</>})),
     ...(actionLabel?[{key:'action',label:actionLabel,headerScope:'col' as const,render:(r:ResponsiveRow)=><>{r.action??null}</>}]:[])];
-  return <><div className="billing-desktop-rows"><ListView label={label} rows={rows} rowKey={r=>r.id} tableLayout="plain" tableAdapter={Table} showEmptyTable columns={cols}/></div>
+  return <><div className="billing-desktop-rows"><ListView label={label} rows={rows} rowKey={r=>r.id} tableLayout="plain" tableAdapter={Table} empty={empty ?? <EmptyState message="مفيش صفوف لعرضها."/>} columns={cols}/></div>
     <div className="billing-mobile-rows" role="list" aria-label={label}>{rows.map(r=><article className="billing-row-card" role="listitem" key={r.id}><header className="billing-row-card-heading">{r.heading}</header><dl>{columns.map((c,i)=><div key={c}><dt>{c}</dt><dd>{r.values[i]}</dd></div>)}</dl>{r.action!=null&&<footer className="billing-card-actions">{r.action}</footer>}</article>)}</div></>;
 }
 export function UnavailableInline(){return <span className="billing-unavailable-inline">مش متاح</span>;}

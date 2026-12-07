@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, errorText, HttpError, ROLE_LABELS, type Role } from '../../../web/api';
-import { LabelSelect, NameText, PageHeader, StatusBadge } from '../../../web/components';
+import { EmptyState, LabelSelect, NameText, PageHeader, StatusBadge } from '../../../web/components';
 import { FilterSelect, filterFacets } from '../../../web/control-panel/FilterControls';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { ActionButton, LOCAL_ACTION } from '../../../web/actions';
@@ -176,7 +176,7 @@ export function Users({ meId }: { meId: string }) {
         </div>
       )}
       {needsReload && <ActionButton action={{ visible: true, allowed: !patching, reason: 'فيه تحديث شغال، استنى لما يخلص.' }} busy={patching} label="تحديث البيانات" onClick={() => void reloadAfterConflict()} />}
-      <div className="users-table"><ListView label="المستخدمين" rows={filtered} rowKey={u=>u.id} showEmptyTable tableRowClassName={u=>u.active?'':'muted'} columns={[
+      <div className="users-table"><ListView label="المستخدمين" rows={filtered} rowKey={u=>u.id} empty={<EmptyState message="مفيش مستخدمين على الفلتر ده. جرّب تغيّر الفلتر."/>} tableRowClassName={u=>u.active?'':'muted'} columns={[
         {key:'name',label:'الاسم',render:u=><><NameText>{u.name}</NameText><div className="hint" dir="ltr">{u.username}</div><div className="hint">آخر دخول: {fmt(u.last_login_at)}</div></>},
         {key:'email',label:'الإيميل',cellClassName:'cell-wrap',dir:'ltr',render:u=><>{u.email ?? ''}{!u.email && (emailDraft?.id === u.id ? (
                 <span>

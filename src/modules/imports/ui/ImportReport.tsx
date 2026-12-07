@@ -1,4 +1,5 @@
 import { KINDS } from './mapping-model';
+import { EmptyState } from '../../../web/components';
 import { safeReason, type Report } from './import-client';
 import { KIND_LABELS } from './MappingEditor';
 import { ImportTable } from './ImportTable';
@@ -28,7 +29,7 @@ export function ImportReport({report,onNext,onRefresh,busy}:{report:Report;onNex
     {key:'not_sent',label:'لسه متبعتش',render:k=><>{dash(missing(report.declared[k],report.by_kind[k].total))}</>},
     {key:'duplicates',label:'مكرر مرفوض',render:k=><>{report.by_kind[k].duplicates_rejected}</>},
     {key:'no_price',label:'بدون سعر مطابق',render:k=><>{report.by_kind[k].no_list_price}</>}]}/>
-  <ListView label="صفوف التقرير" rows={report.rows} rowKey={r=>r.kind+':'+r.row_number} tableAdapter={ImportTable} showEmptyTable columns={[
+  <ListView label="صفوف التقرير" rows={report.rows} rowKey={r=>r.kind+':'+r.row_number} tableAdapter={ImportTable} empty={<EmptyState message="التقرير مفيهوش صفوف."/>} columns={[
     {key:'kind',label:'النوع',render:r=><>{KIND_LABELS[r.kind]}</>},
     {key:'row',label:'الصف',render:r=><>{r.row_number}</>},
     {key:'status',label:'الحالة',render:r=><>{{pending:'منتظر',succeeded:'نجح',failed:'فشل',erased:'محذوف'}[r.status]}</>},

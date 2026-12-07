@@ -7,7 +7,7 @@ import { ListView } from '../../../web/list/ListView';
 import { useResource } from '../../../web/useResource';
 import { Money, Result, Table } from './parts';
 import { AGING_BUCKETS, canReadAging, loadAging, type AgingBucket, type AgingCur, type AgingRow } from './aging-client';
-import { DateField } from '../../../web/components';
+import { DateField, PageHeader } from '../../../web/components';
 import { formatDate } from '../../../web/format';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 
@@ -35,9 +35,9 @@ export function AgingReport({ me }: { me: Me }) {
     </>,
   }, JSON.stringify([currency, asOf, start, end, valid]));
   return <section className="billing-screen">
-    <div className="screen-heading"><div><h2>أعمار الديون</h2>
+    <PageHeader title="أعمار الديون">
       <p className="billing-intro">باقي كل فاتورة غير مسددة مقسوم على شرائح حسب عدد الأيام من تاريخ الاستحقاق. الدولار والجنيه منفصلين ومبيجمعوش مع بعض. الفاتورة اللي ميعادها لسه مجاش بتظهر في شريحة «غير مستحقة» لوحدها، مش مع المتأخر.</p>
-    </div></div>
+    </PageHeader>
     <section className="billing-panel" aria-label="أعمار الديون">
       <p className="hint">«من/إلى» بيفلتروا على تاريخ ترحيل الفاتورة في الدفتر. من غيرهم التقرير بيشمل الفواتير الصادرة لحد التاريخ اللي فوق، والأرصدة محسوبة على التخصيصات الحالية.</p>
       {/* قرار أحمد ٧ ديسمبر ٢٠٢٦: كل رقم في الشاشة يقول بيعدّ إيه — التقرير بيستثني الأسر الممسوحة، وقايمة الفواتير لأ. */}

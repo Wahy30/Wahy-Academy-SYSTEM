@@ -43,7 +43,7 @@ it('توزيع أعمدة قايمة الفواتير بالمحتوى في ال
   // طلب أحمد 7 ديسمبر 2026: كل عمود بعرض محتواه، والزيادة كلها للعمود المعلَّم `.lv-grow`.
   // `table-layout: auto` جزء من القاعدة: مع `fixed` أي `width: 1%` بتطلع ١٪ حرفيًا فالعمود بيتفعّص.
   expect(list).toMatch(/\.lv-table\[data-sizing="content"\]\s*\{\s*table-layout:\s*auto/);
-  expect(list).toMatch(/th:not\(\.lv-grow\):not\(\.lv-check\):not\(\.lv-num\)\s*\{\s*width:\s*1%/);
+  expect(list).toMatch(/th:not\(\.lv-grow\):not\(\.lv-check\)\s*\{\s*width:\s*1%/);
   expect(list).toMatch(/thead th\.lv-grow\s*\{\s*width:\s*auto/);
   expect(list).toMatch(/tbody td:not\(\.lv-grow\)\s*\{\s*white-space:\s*nowrap/);
   // ومفيش قاعدة تخطيط/عرض على مستوى شاشة واحدة تغلبها

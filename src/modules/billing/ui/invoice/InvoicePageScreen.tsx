@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { api, errorText, type Me } from '../../../../web/api';
 import { cairoDay, formatDate, formatInstant, formatBusinessDate } from '../../../../web/format';
-import { ltrIsolate } from '../../../../web/components';
+import { EmptyState, ltrIsolate } from '../../../../web/components';
 import { TableScroll } from '../../../../web/list/TableScroll';
 import { ListView } from '../../../../web/list/ListView';
 import { Money, RECORD_PAYMENT_NOTE, UnavailableInline, noInvoiceReference } from '../parts';
@@ -240,7 +240,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
           تحت البنود الملخص — المجاميع على الطرف، ورصيد الأسرة والأرصدة المتاحة جنبها (زي «Outstanding credits» في أودو). */}
       <Notebook<'lines' | 'payments' | 'credit_notes' | 'ledger'> label="تفاصيل الفاتورة" activeKey={tab} onChange={setTab} tabs={[
         { key: 'lines', label: 'بنود الفاتورة', count: lines.length, content: <>
-          <ListView label="بنود الفاتورة" rows={lines} rowKey={l=>l.subscription_id} showEmptyTable tableLayout="plain" tableAdapter={InvoiceLinesTable} columns={[
+          <ListView label="بنود الفاتورة" rows={lines} rowKey={l=>l.subscription_id} empty={<EmptyState message="الفاتورة مفيهاش بنود."/>} tableLayout="plain" tableAdapter={InvoiceLinesTable} columns={[
               {key:'child',label:'الطالب',render:l=>l.child_name ?? 'مش متاح'},
               {key:'package',label:'الباقة',render:l=>l.package_key ? PACKAGE_LABELS[l.package_key as keyof typeof PACKAGE_LABELS] ?? 'مش متاح' : 'مش متاح'},
               {key:'amount',label:'المبلغ',render:l=><Money amount={l.amount} currency={currency}/>},
@@ -295,7 +295,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
             </div>
           </div>
         </> },
-        { key: 'payments', label: 'الدفعات', count: data.payments?.length, content: (!data.payments ? <p>{doc.status === 'draft' ? 'مفيش دفعات على المسودة.' : 'الدفعات مش متاحة لحسابك.'}</p> : data.payments.length === 0 ? <p>مفيش دفعات على الفاتورة.</p> : <ListView label="الدفعات" rows={data.payments} rowKey={p=>p.id} showEmptyTable
+        { key: 'payments', label: 'الدفعات', count: data.payments?.length, content: (!data.payments ? <p>{doc.status === 'draft' ? 'مفيش دفعات على المسودة.' : 'الدفعات مش متاحة لحسابك.'}</p> : data.payments.length === 0 ? <p>مفيش دفعات على الفاتورة.</p> : <ListView label="الدفعات" rows={data.payments} rowKey={p=>p.id} empty={<EmptyState message="مفيش دفعات على الفاتورة."/>}
                 onRowClick={p=>setOpenPayment(openPayment===p.id?null:p.id)}
                 rowDetail={p=>openPayment===p.id?<PaymentRecord id={p.id} reference={p.reference}/>:null}
                 columns={[
@@ -305,7 +305,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
                 {key:'amount',label:'إجمالي الدفعة',render:p=><Money amount={p.amount} currency={p.currency}/>},
                 {key:'status',label:'الحالة',render:p=>p.reversed?'معكوسة':'غير معكوسة'},
               ]}/>) },
-        { key: 'credit_notes', label: 'الإشعارات الدائنة', count: data.credit_notes?.length, content: (!data.credit_notes ? <p>الإشعارات مش متاحة لحسابك.</p> : data.credit_notes.length === 0 ? <p>مفيش إشعارات دائنة.</p> : <ListView label="الإشعارات الدائنة" rows={data.credit_notes} rowKey={n=>n.id} showEmptyTable
+        { key: 'credit_notes', label: 'الإشعارات الدائنة', count: data.credit_notes?.length, content: (!data.credit_notes ? <p>الإشعارات مش متاحة لحسابك.</p> : data.credit_notes.length === 0 ? <p>مفيش إشعارات دائنة.</p> : <ListView label="الإشعارات الدائنة" rows={data.credit_notes} rowKey={n=>n.id} empty={<EmptyState message="مفيش إشعارات دائنة."/>}
                 onRowClick={n=>setOpenCreditNote(openCreditNote===n.id?null:n.id)}
                 rowDetail={n=>openCreditNote===n.id?<CreditNoteRecord id={n.id} reference={n.reference}/>:null}
                 columns={[

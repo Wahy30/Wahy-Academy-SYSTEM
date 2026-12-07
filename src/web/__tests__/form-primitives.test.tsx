@@ -112,10 +112,9 @@ it('شاشة السجل بشكل أودو: data-record بس لما فيه شري
   expect(host.querySelector('.wahy-form-view')!.getAttribute('data-record')).toBe('true');
   await render(<FormViewLayout statusbar={<div>حالة</div>}><FormSheet>سجل</FormSheet></FormViewLayout>);
   expect(host.querySelector('.wahy-form-view')!.getAttribute('data-record')).toBe('true');
-  // إطار الصفحة مبقاش قاعدة شاشة على main: الكومبوننت بيطلبه (data-chrome="flush") والقواعد في styles.css.
+  // بادينج main بيتشال بس على شاشة السجل، والحوارات (dialog) عمرها ما بتاخد هامش (عشان توسيطها).
   expect(formCss).not.toMatch(/main:has\(/);
   expect(stylesCss).toContain('main[data-chrome="flush"] { padding: 0; }');
-  // والحوارات (dialog) عمرها ما بتاخد هامش (عشان توسيطها).
   expect(stylesCss).toMatch(/:not\(dialog\)/);
   // وصف الصفحة بيستخبى بصريًا بس، وعناوين جوه الفورم نفسه مش بتتأثر.
   expect(stylesCss).toContain('.screen-heading:not(.wahy-form-view *)');

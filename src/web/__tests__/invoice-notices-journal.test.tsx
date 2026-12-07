@@ -155,10 +155,10 @@ it('تاب القيود: بنود اليومية بالحساب والمدين �
 it('CSS: السكرول على الصفحة، والساتر عمود بكامل الارتفاع وبيسكرول لوحده، ومفيش فراغ تحت', () => {
   const css = readFileSync(new NodeURL('../form/form.css', import.meta.url), 'utf8');
   const desktop = css.slice(css.indexOf('@media (min-width: 768px)'));
-  // مساحة .content تحت الفورم بتتشال بإطار الصفحة اللازق (data-chrome) — القاعدة بقت في styles.css.
+  // مساحة .content وقصّها تحت الفورم بقوا على إطار الصفحة اللازق (data-chrome) في styles.css.
   expect(css).not.toMatch(/\.content:has\(/);
   const stylesCss = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
-  expect(stylesCss).toMatch(/@media \(min-width: 768px\) \{ \.content\[data-chrome="flush"\] \{ padding-block-end: 0; \} \}/);
+  expect(stylesCss).toContain('.content[data-chrome="flush"] { padding-block-end: 0;');
   expect(desktop).toMatch(/\.wahy-form-view\[data-record\] \{ block-size: calc\(100dvh - var\(--shell-bar-h, 46px\) - var\(--cp-h, 0px\)\);[^}]*overflow-y: auto/);
   // مواصفة أحمد 7 ديسمبر 2026 (السكرول المزدوج): العمود مش حاوية تمرير (clip)، والورقة وحدها هي اللي بتتمرر،
   // والشاتر بيسكرول جوه نفسه. الشرط القديم كان بيدور على `overflow-y: auto` على العمود — ده اللي كان بيعمل سكرولين.

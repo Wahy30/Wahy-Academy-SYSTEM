@@ -8,7 +8,7 @@ import { Result, Table } from './parts';
 import { canChangePeriodLock, canReadLedgerScreen } from './ledger-reports-client';
 import { scaleRate, showRate } from './ExchangeRates';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
-import { DateField } from '../../../web/components';
+import { DateField, EmptyState } from '../../../web/components';
 
 interface Src { code: string; label: string; url: string; attribution: { text: string; url: string } | null; enabled: boolean; updated_at: string | null }
 interface Sources { sources: Src[]; last_rate: { effective_date: string; rate_scaled: number; status: string; source: string } | null }
@@ -42,7 +42,7 @@ export function FxRateSettings({ me }: { me: Me }) {
       <section className="billing-panel" aria-label="المصادر">
         <h3>المصادر (قائمة ثابتة)</h3>
         <p className="hint">{d.last_rate ? 'آخر سعر: ' + d.last_rate.effective_date + ' — 1 USD = ' + showRate(d.last_rate.rate_scaled, 1_000_000) + ' EGP (' + (STATUS[d.last_rate.status] ?? 'مش معروف') + ')' : 'مفيش سعر لسه.'}</p>
-        <ListView label="مصادر سعر الصرف" rows={d.sources} rowKey={s=>s.code} tableLayout="plain" tableAdapter={Table} showEmptyTable columns={[
+        <ListView label="مصادر سعر الصرف" rows={d.sources} rowKey={s=>s.code} tableLayout="plain" tableAdapter={Table} empty={<EmptyState message="مفيش مصادر سعر صرف مسجّلة. أضف مصدر الأول."/>} columns={[
           {key:'source',label:'المصدر',headerScope:'col',render:s=><>{s.label}{s.attribution && <><br /><a href={s.attribution.url} target="_blank" rel="noopener noreferrer">{s.attribution.text}</a></>}</>},
           {key:'status',label:'الحالة',headerScope:'col',render:s=><>{s.enabled ? 'نشط' : 'مش نشط'} <button type="button" disabled={!owner || busy || !s.updated_at} {...reasonAttrs(!owner || busy || !s.updated_at ? 'استنى لما التحديث يخلص.' : null, 'fx-source-' + s.code)} onClick={() => void run(() => api('POST', '/billing/fx-sources/enable', { code: s.code, enabled: !s.enabled, expected_updated_at: s.updated_at }), s.enabled ? 'اتقفل المصدر.' : 'اتفتح المصدر.')}>{s.enabled ? 'إقفال' : 'تشغيل'}</button>{(busy || !s.updated_at) && <DisabledReason id={'fx-source-' + s.code}>استنى لما التحديث يخلص.</DisabledReason>}</>},
           {key:'test',label:'تجربة',headerScope:'col',render:s=><><button type="button" onClick={() => void test(s.code)}>جرّب الاتصال</button> <span role="status">{tests[s.code]}</span></>}

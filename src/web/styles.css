@@ -25,6 +25,9 @@
   --ink: var(--c-text-strong);
   --ink-2: var(--c-text);
   --muted: var(--c-muted);
+  /* أحمد 8 ديسمبر 2026: لون سطر التلميح — كان --muted (slate-500) وبيقع 4.34:1 على البانل الرمادي،
+     والحد 4.5. الدرجة دي 6.6:1 على نفس البانل و7:1 على الأبيض، ومن غير ما تغيّر --muted نفسه (مستخدم في مكان تاني). */
+  --hint: #475569;
   --danger: var(--c-critical-text);
   --danger-soft: var(--wahy-error-notice);
   --warning: var(--c-pending-text);
@@ -64,20 +67,30 @@ button { font: inherit; font-weight: 600; font-size: .92rem; line-height: 1.2; d
 button:hover:not(:disabled) { background: var(--brand-hover); border-color: var(--brand-hover); }
 button:active:not(:disabled) { transform: translateY(1px); }
 button:disabled { opacity: .5; cursor: not-allowed; box-shadow: none; }
-button:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--brand-ring); }
+button:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-color); outline-offset: 2px; }
 .primary-action, button.primary-action { background: var(--brand); border-color: var(--brand); color: var(--c-on-primary); }
 button.link { background: transparent; border-color: transparent; color: var(--brand); box-shadow: none; padding: .45rem .7rem; min-height: 36px; text-decoration: none; }
 button.link:hover:not(:disabled) { background: var(--brand-soft); border-color: transparent; color: var(--brand-hover); }
-.config-secondary, button.config-secondary, .billing-secondary, .invoice-secondary, button.billing-secondary, button.invoice-secondary, .followup-secondary, button.secondary { background: var(--surface) !important; color: var(--ink-2) !important; border: 1px solid var(--border-strong) !important; }
-.config-secondary:hover:not(:disabled), .billing-secondary:hover:not(:disabled), .invoice-secondary:hover:not(:disabled), button.secondary:hover:not(:disabled) { background: var(--surface-2) !important; border-color: var(--brand) !important; color: var(--brand) !important; }
-.billing-danger, button.billing-danger, button.danger { background: var(--surface) !important; color: var(--danger) !important; border: 1px solid var(--c-critical-border) !important; }
-.billing-danger:hover:not(:disabled), button.danger:hover:not(:disabled) { background: var(--danger-soft) !important; }
+/* الأزرار الثانوية والخطرة: variant واحد في الطبقة المشتركة، بلا !important.
+   قبل كده كانت ١٤ تعريف !important موزّعين على أسماء شاشات (.config-secondary/.billing-secondary/
+   .invoice-secondary/.followup-secondary/.billing-danger). الأسماء دي فضلت aliases بنفس الشكل،
+   والتخصيص بقى من :is(...) اللي بياخد أعلى تخصيص جواه (button.secondary = 0,1,1) — فبيكسب على
+   قاعدة button الأساسية من غير !important. */
+:is(button.secondary, .config-secondary, .billing-secondary, .invoice-secondary, .followup-secondary) { background: var(--surface); color: var(--ink-2); border: 1px solid var(--border-strong); }
+:is(button.secondary, .config-secondary, .billing-secondary, .invoice-secondary, .followup-secondary):hover:not(:disabled) { background: var(--surface-2); border-color: var(--brand); color: var(--brand); }
+:is(button.danger, .billing-danger) { background: var(--surface); color: var(--danger); border: 1px solid var(--c-critical-border); }
+:is(button.danger, .billing-danger):hover:not(:disabled) { background: var(--danger-soft); }
 
 /* ---------- الحقول ---------- */
 input, select, textarea { font: inherit; font-size: .93rem; color: var(--ink); min-height: 40px; padding: .5rem .75rem; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); transition: border-color .15s, box-shadow .15s; max-width: 100%; }
 textarea { line-height: 1.6; }
 input:hover, select:hover, textarea:hover { border-color: var(--c-border); }
-input:focus, select:focus, textarea:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-ring); }
+/* حلقة التركيز: تعريف واحد — الحدود والحلقة على نفس الحقل، بنفس لون التوكن (تباين 11:1 على الأبيض).
+   الحقل الجوّه غلاف مابيرسمش حلقته (شوف .field-shell تحت) — الغلاف هو اللي بيرسمها مرة واحدة. */
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--focus-ring-color); box-shadow: 0 0 0 var(--focus-ring-width) var(--focus-ring-color); }
+/* حقل جوّه غلاف: بلا حدود ولا حلقة ولا خلفية — التركيز بيترسم على الغلاف بس. */
+.field-shell :is(input, select, textarea) { border: 0; outline: none; box-shadow: none; background: transparent; }
+.field-shell:focus-within { border-color: var(--focus-ring-color); box-shadow: 0 0 0 var(--focus-ring-width) var(--focus-ring-color); border-radius: var(--focus-radius); }
 input[type=checkbox], input[type=radio] { min-height: auto; width: 1.05rem; height: 1.05rem; accent-color: var(--brand); padding: 0; }
 input:disabled, select:disabled, textarea:disabled { background: var(--surface-2); color: var(--muted); }
 label { display: grid; gap: .3rem; text-align: start; font-size: .87rem; font-weight: 600; color: var(--ink-2); }
@@ -88,7 +101,7 @@ code.secret { display: block; padding: .85rem; background: var(--surface-2); bor
 /* ---------- الكروت والرسايل ---------- */
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 1.35rem 1.5rem; box-shadow: var(--shadow); margin-top: 1rem; min-width: 0; }
 .card > h3:first-child, .card > h2:first-child { margin-bottom: .85rem; }
-.hint { color: var(--muted); font-size: .85rem; font-weight: 400; }
+.hint { color: var(--hint); font-size: .85rem; font-weight: 400; }
 .field-error { display: block; color: var(--danger); font-size: .85rem; font-weight: 600; margin-top: .2rem; }
 .note { background: var(--info-soft); color: var(--c-info-text); border: 1px solid var(--c-info-border); border-inline-start: 4px solid var(--info); border-radius: var(--radius); padding: .7rem .9rem; }
 .error { color: var(--danger); }
@@ -149,7 +162,7 @@ dl { margin: 0; }
 .screen-dialog { width: min(32rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow: auto; border: 0; border-radius: 16px; padding: 1.5rem; color: var(--ink); box-shadow: 0 30px 80px color-mix(in srgb, var(--c-nav) 25%, transparent); }
 .screen-dialog::backdrop { background: color-mix(in srgb, var(--c-nav) 45%, transparent); backdrop-filter: blur(2px); }
 .screen-dialog .screen-actions { margin-block-start: 1.25rem; justify-content: flex-start; }
-.shell :focus-visible, .screen-dialog :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.shell :focus-visible, .screen-dialog :focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-color); outline-offset: 2px; }
 table { width: 100%; border-collapse: collapse; background: var(--surface); font-size: .9rem; }
 th, td { padding: .75rem .9rem; border-bottom: 1px solid var(--border); text-align: start; vertical-align: middle; }
 th { background: var(--surface-2); color: var(--muted); font-weight: 700; font-size: .78rem; letter-spacing: .02em; white-space: nowrap; }
@@ -348,8 +361,13 @@ td a.start-lesson { margin-top: 0; min-height: 36px; padding: .35rem .9rem; }
 
 /* The assistant button is fixed at the bottom corner: keep room under the page content so it never covers the last rows or buttons. */
 .content { padding-block-end: 88px; }
-/* شاشة السجل (min-width 768px) بتاخد مساحة زرار المساعد من الفورم نفسه، فمساحة .content بتتشال. */
-@media (min-width: 768px) { .content[data-chrome="flush"] { padding-block-end: 0; } }
+@media (min-width: 768px) {
+  /* شاشة السجل: .content ارتفاعه ثابت بيقص (مش بيتمرر)، والتمرير جوه شاشة السجل بس —
+     نفس قواعد `.content:has(.wahy-form-view[data-record])` اللي كانت في form.css، مربوطة بالسمة. */
+  .content[data-chrome="flush"] { padding-block-end: 0; block-size: calc(100dvh - var(--shell-bar-h, 46px)); min-block-size: 0; overflow: clip; }
+  .content[data-chrome="flush"] > :has(.wahy-form-view[data-record]),
+  .content[data-chrome="flush"] > * > :has(.wahy-form-view[data-record]) { min-block-size: 0; overflow: clip; flex: 1 1 auto; block-size: auto; }
+}
 
 /* phone: long ids stay on one line, cut with an ellipsis (full id in the title) */
 @media (max-width: 600px) { .screen-table-scroll .cell-id, .screen-table-scroll button.ref-link { display: block; max-width: 9ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; } }

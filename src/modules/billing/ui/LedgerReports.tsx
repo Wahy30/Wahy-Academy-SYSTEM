@@ -8,7 +8,7 @@ import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { acceptanceReasonProblem } from '../../../shared/reconciliation-codes';
 import { acceptIssue, canAcceptIssue, canChangePeriodLock, canReadLedgerReports, changeLock, loadChecklist, loadJournal, loadReport, recomputeIssues, type AcceptedIssue, type Checklist, type Cur, type LedgerIssue, type ReportKind, type ReportRow } from './ledger-reports-client';
 import { readAdSpendEntry } from './ad-spend-client';
-import { DateField, LabelSelect, StatusBadge } from '../../../web/components';
+import { DateField, EmptyState, LabelSelect, StatusBadge } from '../../../web/components';
 // عيلة amount_mismatch من مصدر واحد: الشاشة والـstore بيقروا نفس الثابت.
 import { AMOUNT_MISMATCH_CODES } from '../../../shared/reconciliation-codes';
 
@@ -122,7 +122,7 @@ function JournalView({ me, id, onClose, acct }: { me: Me; id: string; onClose: (
   return <section className="billing-detail" aria-label="قيد اليومية"><h3>قيد اليومية</h3>
     <Result resource={resource} reload={reload}>{(d) => <>
       <p className="hint">{srcName(d.journal.source_type)} · <bdi dir="ltr">{d.journal.posting_date}</bdi> · {d.journal.posting_kind === 'reverse' ? 'قيد عكسي' : d.journal.posting_kind === 'post' ? 'قيد عادي' : 'نوع قيد آخر'}</p>
-      <ListView label="أسطر القيد" rows={d.lines} rowKey={l=>l.line_id} tableLayout="plain" tableAdapter={Table} showEmptyTable columns={[
+      <ListView label="أسطر القيد" rows={d.lines} rowKey={l=>l.line_id} tableLayout="plain" tableAdapter={Table} empty={<EmptyState message="القيد مفيهوش أسطر."/>} columns={[
         {key:'account',label:'الحساب',headerScope:'col',rowHeader:true,render:l=>acctName(acct,l.account_code)},
         {key:'debit',label:'مدين',headerScope:'col',render:l=>l.debit>0?<Money amount={l.debit} currency={d.journal.currency}/>:''},
         {key:'credit',label:'دائن',headerScope:'col',render:l=>l.credit>0?<Money amount={l.credit} currency={d.journal.currency}/>:''}
@@ -185,7 +185,7 @@ function PeriodClose({ me }: { me: Me }) {
       {c.issues.length>0 && <div className="billing-panel-inner">
         <h4>تقرير الفروق</h4>
         <p className="hint">كل سطر مستند مش مطابق لدفتر الحسابات. التاريخ لوحده مش سبب تعارض — اللي بيمنع الغلط هو المبلغ والعملة والطرف والحساب.</p>
-        <ListView label="تقرير الفروق" rows={c.issues} rowKey={(i:LedgerIssue)=>i.source_type+':'+i.source_id+':'+i.issue} tableLayout="plain" tableAdapter={Table} showEmptyTable columns={[
+        <ListView label="تقرير الفروق" rows={c.issues} rowKey={(i:LedgerIssue)=>i.source_type+':'+i.source_id+':'+i.issue} tableLayout="plain" tableAdapter={Table} empty={<EmptyState message="مفيش فروق في الفترة دي."/>} columns={[
           {key:'source',label:'المصدر',headerScope:'col',rowHeader:true,render:(i:LedgerIssue)=><>{srcName(i.source_type)}</>},
           {key:'issue',label:'المشكلة',headerScope:'col',render:(i:LedgerIssue)=><>{ISSUE_LABELS[i.issue]??'مشكلة مطابقة'}{i.issue==='posting_date_mismatch'&&i.document_day&&i.journal_posting_date&&<span className="hint"> — القيد مرحّل {i.journal_posting_date} والمستند بتاريخ {i.document_day}</span>}</>},
           {key:'document',label:'المستند',headerScope:'col',dir:'ltr',render:(i:LedgerIssue)=><><bdi dir="ltr" title={i.source_id}>{i.document_ref ?? '—'}</bdi>{i.source_type==='ad_spend'&&<AdSpendIssueRow me={me} id={i.source_id}/>}</>},
@@ -212,7 +212,7 @@ function PeriodClose({ me }: { me: Me }) {
       {c.accepted_issues.length>0 && <div className="billing-panel-inner">
         <h4>بنود مقبولة ({c.accepted_issues.length}{c.accepted_truncated?' من أكتر':''})</h4>
         <p className="hint">تسويات موثّقة اتقبلت بمراجعة بشرية. مش بتتمسح ومش بتعدّل الدفتر — سجل دايم باسم صاحبها.</p>
-        <ListView label="بنود مقبولة" rows={c.accepted_issues} rowKey={(a:AcceptedIssue)=>a.source_type+':'+a.source_id+':'+a.issue} tableLayout="plain" tableAdapter={Table} showEmptyTable columns={[
+        <ListView label="بنود مقبولة" rows={c.accepted_issues} rowKey={(a:AcceptedIssue)=>a.source_type+':'+a.source_id+':'+a.issue} tableLayout="plain" tableAdapter={Table} empty={<EmptyState message="مفيش بنود مقبولة في الفترة دي."/>} columns={[
           {key:'source',label:'المصدر',headerScope:'col',rowHeader:true,render:(a:AcceptedIssue)=><>{srcName(a.source_type)}</>},
           {key:'issue',label:'المشكلة',headerScope:'col',render:(a:AcceptedIssue)=><>{ISSUE_LABELS[a.issue]??'مشكلة مطابقة'}</>},
           {key:'document',label:'المستند',headerScope:'col',dir:'ltr',render:(a:AcceptedIssue)=><><bdi dir="ltr" title={a.source_id}>{a.document_ref ?? '—'}</bdi></>},

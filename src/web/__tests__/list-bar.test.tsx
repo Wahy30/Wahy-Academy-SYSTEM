@@ -84,8 +84,10 @@ describe('list bar', () => {
     await vi.waitFor(async () => { await act(async () => {}); expect(visible(document.body.textContent)).toContain('26-30 من 30'); });
     // جدول المسودات فيه عمود «#» (طلب أحمد 5 ديسمبر) ورقمه بيكمّل من offset صفحة المسودات.
     const draftTable = host.querySelector('.lv-table')!;
-    expect([...draftTable.querySelectorAll('thead th')].map(t => t.textContent)).toContain('#');
-    expect(draftTable.querySelector('tbody td.lv-num')?.textContent ?? '').not.toBe('');
+    // عمود «#» اتشال من الليستات (قرار أحمد 8 ديسمبر 2026) — الهيدرز مفيهاش ترقيم.
+    expect([...draftTable.querySelectorAll('thead th')].map(t => t.textContent)).not.toContain('#');
+    // قرار أحمد 8 ديسمبر 2026: عمود الترقيم اتشال — مفيش خلية lv-num خلاص.
+    expect(draftTable.querySelector('tbody td.lv-num')).toBeNull();
     expect(draftTable.querySelectorAll('tbody tr')).toHaveLength(5);
   });
 

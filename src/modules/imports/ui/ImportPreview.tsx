@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { EmptyState } from '../../../web/components';
 import { LIMITS, KINDS } from './mapping-model';
 import { KIND_LABELS } from './MappingEditor';
 import type { Preview } from './normalize';
@@ -15,7 +16,7 @@ export function ImportPreview({preview,confirmed,onConfirm,allowRejected,onAllow
   return <section className="card"><h3>3. المعاينة</h3><p>الإجمالي: {preview.rows.length} · صالح مبدئيًا: {preview.rows.length-bad} · به أخطاء: {bad}</p>
   <p className="hint">التحقق المحلي مش ضمان قبول السيستم. القيم ظاهرة هنا للمراجعة بس. أخطاء التقرير مش بتعرض القيم.</p>
   {preview.issues.map((i,n)=><p className="error" key={n}>{fieldLabel(i.field)}: {issueLabel(i.code)}</p>)}
-  <ListView label="معاينة الصفوف" rows={preview.rows.slice(p*LIMITS.preview,(p+1)*LIMITS.preview)} rowKey={r=>r.kind+':'+r.row_number} tableAdapter={ImportTable} showEmptyTable columns={[
+  <ListView label="معاينة الصفوف" rows={preview.rows.slice(p*LIMITS.preview,(p+1)*LIMITS.preview)} rowKey={r=>r.kind+':'+r.row_number} tableAdapter={ImportTable} empty={<EmptyState message="مفيش صفوف في المعاينة على الصفحة دي."/>} columns={[
     {key:'kind',label:'النوع',render:r=><>{KIND_LABELS[r.kind]}</>},
     {key:'row',label:'الصف',render:r=><>{r.row_number}</>},
     {key:'cells',label:'القيم المحولة',render:r=><dl>{Object.entries(r.cells).map(([k,v])=><div key={k}><dt><code>{k}</code></dt><dd>{typeof v==='string'?v:JSON.stringify(v)}</dd></div>)}</dl>},

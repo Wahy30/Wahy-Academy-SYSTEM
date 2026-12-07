@@ -15,7 +15,7 @@ import { Money,Pager } from './parts';
 import { ListView } from '../../../web/list/ListView';
 /** ملخص التصنيفات: نفس جدول billing-table بعنوانه (caption)، والصفوف من الليست الموحد. */
 function CategoryTable({label,children}:{label:string;children:ReactNode}){return <table className="billing-table"><caption>{label}</caption>{children}</table>;}
-import { canReadPayroll,canManagePayroll,canReadOwnPayroll,canVoidPayroll,listPayroll,listOwnPayroll,payrollDetail,payrollCategories,parsePayrollInput,validPayrollPeriod,PAYROLL_PERIOD_ERROR,draftAttempt,createPayrollDraft,revisePayrollDraft,confirmPayrollDraft,cancelPayrollDraft,voidPayrollDraft,cancelReasons,voidReasons,payrollPeriodReport,unavailable,NoLinkedTeacher,parsePaymentAmount,recordPayrollPaymentDraft,type PayrollFacts,type PayrollRow,type PayrollDetail,type PayrollDraftInput,type CancelReason,type VoidReason,type PayrollPeriodReport } from './payroll-client';
+import { canReadPayroll,canManagePayroll,canReadOwnPayroll,canVoidPayroll,listPayroll,listOwnPayroll,payrollDetail,payrollCategories,parsePayrollInput,validPayrollPeriod,PAYROLL_PERIOD_ERROR,draftAttempt,createPayrollDraft,revisePayrollDraft,confirmPayrollDraft,cancelPayrollDraft,voidPayrollDraft,cancelReasons,voidReasons,payrollPeriodReport,unavailable,NoLinkedTeacher,parsePaymentAmount,recordPayrollPaymentDraft,type PayrollFacts,type PayrollRow,type PayrollDetail,type PayrollDraftInput,type CancelReason,type VoidReason,type PayrollPeriodReport,type PayrollTotal } from './payroll-client';
 import { formatDate } from '../../../web/format';
 type Load<T>={kind:'data';data:T}|{kind:'unavailable'}|{kind:'not_teacher'};
 function useLoad<T>(key:string|null,load:(signal:AbortSignal)=>Promise<T>){
@@ -31,6 +31,22 @@ function Result<T>({resource,reload,children}:{resource:Resource<Load<T>>;reload
 }
 const statusLabel={draft:'مسودة',confirmed:'معتمد',cancelled:'ملغي',voided:'معكوس'};
 const teacherName=(teachers:readonly Teacher[]|undefined,id:string)=>teachers?.find(t=>t.id===id)?.name.trim()||'مش متاح';
+/**
+ * إجماليات السجل لكل عملة، فوق الكروت (طلب أحمد ٧ ديسمبر). الأرقام جاية من السيرفر بنفس فلتر القايمة،
+ * فمش بتتأثر بالصفحة اللي مفتوحة. «ملغي» = الملغي واللي اتعمله عكس اعتماد، والتفصيل بيظهر تحتها لو فيه معكوس.
+ */
+function PayrollTotals({totals}:{totals:PayrollTotal[]}){
+  return <div className="payroll-totals" aria-label="إجماليات المرتبات">
+    {totals.map(t=><dl key={t.currency} className="payroll-total">
+      <div className="payroll-total-head"><dt>الإجمالي</dt><dd><bdi>{t.currency}</bdi></dd></div>
+      <div><dt>معتمد</dt><dd><Money amount={t.confirmed} currency={t.currency}/></dd></div>
+      <div><dt>مدفوع</dt><dd><Money amount={t.paid} currency={t.currency}/></dd></div>
+      <div><dt>متبقي</dt><dd><Money amount={t.outstanding} currency={t.currency}/></dd></div>
+      <div><dt>مسودة</dt><dd><Money amount={t.draft} currency={t.currency}/></dd></div>
+      <div><dt>ملغي</dt><dd><Money amount={t.cancelled+t.voided} currency={t.currency}/>{t.voided>0&&<small className="payroll-total-note">منها معكوس <Money amount={t.voided} currency={t.currency}/></small>}</dd></div>
+    </dl>)}
+  </div>;
+}
 function Period({start,end}:{start:string;end:string}){return <bdi>{formatDate(start)} — {formatDate(end)}</bdi>;}
 function Facts({row,name,category}:{row:PayrollFacts;name:string;category:string}){return <dl className="payroll-facts"><div><dt>المدرس</dt><dd>{name}</dd></div><div><dt>التصنيف</dt><dd>{category}</dd></div><div><dt>فترة الاستحقاق</dt><dd><Period start={row.period_start} end={row.period_end}/></dd></div><div><dt>قيمة الاستحقاق</dt><dd><Money amount={row.amount} currency={row.currency}/></dd></div></dl>;}
 function Balances({row}:{row:PayrollRow}){return <dl className="payroll-facts"><div><dt>المصروف</dt><dd><Money amount={row.paid_amount} currency={row.currency}/></dd></div><div><dt>المتبقي للصرف</dt><dd>{row.status==='confirmed'?<Money amount={row.outstanding} currency={row.currency}/>:'مش مستحق للصرف'}</dd></div></dl>;}
@@ -47,7 +63,7 @@ function Screen({me,mode}:{me:Me;mode:'manage'|'read'|'own'}){
   function saved(id:string){setEditing(undefined);setSelected(id);setRevision(n=>n+1);}
   function back(){setSelected(null);setEditing(undefined);setRevision(n=>n+1);}
   return <section className="billing-screen payroll-screen" dir="rtl"><PageHeader title={own?'مرتباتي':'مرتبات المدرسين'} action={manage&&!selected&&editing===undefined&&data(listing.resource)?<button type="button" className="primary-action" onClick={()=>setEditing(null)}>+ إضافة استحقاق</button>:undefined}><p className="billing-intro">{own?'عرض استحقاقاتك المسجلة فقط.':'تسجيل الاستحقاقات يدويًا من غير حساب تلقائي أو صرف.'}</p></PageHeader>
-    {editing!==undefined?<Editor key={editing?.payroll_id??'new'} me={me} original={editing} teachers={teachers} onSaved={saved} onBack={()=>{setEditing(undefined);if(editing===null)back();}}/>:selected?<Detail key={selected} me={me} id={selected} manage={manage} name={id=>teacherName(names,id)} onEdit={setEditing} onBack={back}/>:<section className="billing-panel"><header className="billing-list-heading"><div><h3 ref={heading} tabIndex={-1}>{own?'استحقاقاتي':'سجل الاستحقاقات'}</h3><p className="hint">كل مبلغ بعملته الأصلية. اعتماد الاستحقاق لا يعني صرفه.</p></div><button type="button" className="billing-secondary" onClick={()=>{listing.reload();if(!own)teachers.reload();}}>تحديث</button></header><Result resource={listing.resource} reload={listing.reload}>{p=><>{p.rows.length?<div className="payroll-grid" role="list" aria-label="استحقاقات المرتبات">{p.rows.map(r=><Row key={r.payroll_id} row={r} name={own?p.teacher_name??'مش متاح':teacherName(names,r.teacher_id)} own={own} onOpen={own?undefined:()=>setSelected(r.payroll_id)}/>)}</div>:<EmptyState message="مفيش استحقاقات مسجلة في هذه الصفحة."/>}<Pager count={cursors.length} next={p.next_cursor} onBack={()=>setCursors(c=>c.slice(0,-1))} onNext={c=>setCursors(old=>[...old,c])}/></>}</Result></section>}{mode==='read'&&<PeriodReport me={me}/>}
+    {editing!==undefined?<Editor key={editing?.payroll_id??'new'} me={me} original={editing} teachers={teachers} onSaved={saved} onBack={()=>{setEditing(undefined);if(editing===null)back();}}/>:selected?<Detail key={selected} me={me} id={selected} manage={manage} name={id=>teacherName(names,id)} onEdit={setEditing} onBack={back}/>:<section className="billing-panel"><header className="billing-list-heading"><div><h3 ref={heading} tabIndex={-1}>{own?'استحقاقاتي':'سجل الاستحقاقات'}</h3><p className="hint">كل مبلغ بعملته الأصلية. اعتماد الاستحقاق لا يعني صرفه.</p></div><button type="button" className="billing-secondary" onClick={()=>{listing.reload();if(!own)teachers.reload();}}>تحديث</button></header><Result resource={listing.resource} reload={listing.reload}>{p=><>{p.totals?.length?<PayrollTotals totals={p.totals}/>:null}{p.rows.length?<div className="payroll-grid" role="list" aria-label="استحقاقات المرتبات">{p.rows.map(r=><Row key={r.payroll_id} row={r} name={own?p.teacher_name??'مش متاح':teacherName(names,r.teacher_id)} own={own} onOpen={own?undefined:()=>setSelected(r.payroll_id)}/>)}</div>:<EmptyState message="مفيش استحقاقات مسجلة في هذه الصفحة."/>}<Pager count={cursors.length} next={p.next_cursor} onBack={()=>setCursors(c=>c.slice(0,-1))} onNext={c=>setCursors(old=>[...old,c])}/></>}</Result></section>}{mode==='read'&&<PeriodReport me={me}/>}
   </section>;
 }
 function initial(r:PayrollRow|null):PayrollDraftInput{const today=cairoToday(new Date());return r?{teacher_id:r.teacher_id,category_code:r.category_code,period_start:r.period_start,period_end:r.period_end,amount:String(BigInt(r.amount)/100n)+'.'+String(BigInt(r.amount)%100n).padStart(2,'0'),currency:r.currency}:{teacher_id:'',category_code:'',period_start:today.slice(0,7)+'-01',period_end:today,amount:'',currency:''};}

@@ -13,7 +13,8 @@ export interface PayrollRow extends PayrollFacts {payroll_id:string;version:numb
 export type ConfirmBlock={kind:'closed_period'}|{kind:'overlap';period_start:string;period_end:string};
 export interface PayrollDetail {row:PayrollRow;confirmation_block:ConfirmBlock|null}
 export interface PayrollCategory {code:string;label:string;number?:string|null}
-export interface PayrollPage {rows:PayrollRow[];next_cursor:string|null;teacher_name?:string}
+export interface PayrollTotal {currency:Currency;confirmed:number;paid:number;outstanding:number;draft:number;cancelled:number;voided:number}
+export interface PayrollPage {rows:PayrollRow[];next_cursor:string|null;teacher_name?:string;totals:PayrollTotal[]|null}
 export interface PayrollAck {payroll_id:string;version:number}
 export interface PayrollDraftInput {teacher_id:string;category_code:string;period_start:string;period_end:string;amount:string;currency:string}
 export const cancelReasons=[['correction','تصحيح البيانات'],['duplicate','تسجيل مكرر'],['incorrect_calculation','حساب مش صحيح'],['retired_category','تصنيف مش متاح']] as const;
@@ -62,9 +63,20 @@ async function write(method:string,path:string,body:unknown,signal:AbortSignal):
   try{return await api<unknown>(method,path,body,signal,PAYROLL_CONFLICTS);}catch(e){if(e instanceof HttpError&&e.status===403)throw denied();if(e instanceof HttpError&&e.status===404)throw new HttpError(404,'not_found');if(e instanceof HttpError&&e.status===409)throw new HttpError(409,'conflict',undefined,e.safeConflictMessage??PAYROLL_RECORD_CONFLICT);throw e;}
 }
 const path=(id:string)=>'/billing/payroll/'+encodeURIComponent(id);
+function total(v:unknown):PayrollTotal{
+  if(!object(v)||!validCurrency(v.currency))throw bad();
+  const n=(k:string)=>{const x=v[k];if(typeof x!=='number'||!Number.isSafeInteger(x)||x<0)throw bad();return x;};
+  const confirmed=n('confirmed'),paid=n('paid'),outstanding=n('outstanding'),draft=n('draft'),cancelled=n('cancelled'),voided=n('voided');
+  // نفس عقد السيرفر: المتبقي = المعتمد − المصروف. رقم مش مطابق = رد مش مفهوم، مش نعرضه.
+  if(paid>confirmed||outstanding!==confirmed-paid)throw bad();
+  return {currency:v.currency as Currency,confirmed,paid,outstanding,draft,cancelled,voided};
+}
 function page(v:unknown):PayrollPage{
   if(!object(v)||!Array.isArray(v.rows)||v.rows.length>100||!(v.next_cursor===null||validId(v.next_cursor)))throw bad();
-  const rows=v.rows.map(row);if(new Set(rows.map(r=>r.payroll_id)).size!==rows.length)throw bad();return {rows,next_cursor:v.next_cursor};
+  const rows=v.rows.map(row);if(new Set(rows.map(r=>r.payroll_id)).size!==rows.length)throw bad();
+  const totals=v.totals===null||v.totals===undefined?null:Array.isArray(v.totals)?v.totals.map(total):null;
+  if(Array.isArray(v.totals)&&totals&&new Set(totals.map(t=>t.currency)).size!==totals.length)throw bad();
+  return {rows,next_cursor:v.next_cursor,totals};
 }
 const query=(cursor?:string)=>{if(cursor&&!validId(cursor))throw invalid();const q=new URLSearchParams({limit:'25'});if(cursor)q.set('cursor',cursor);return '?'+q;};
 export async function listPayroll(me:Me,signal:AbortSignal,cursor?:string){if(!canReadPayroll(me))throw denied();return page(await api<unknown>('GET','/billing/payroll'+query(cursor),undefined,signal));}

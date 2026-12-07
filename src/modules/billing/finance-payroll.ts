@@ -22,6 +22,27 @@ function project(r: Row) {
     period_start: r.period_start, period_end: r.period_end, amount: r.amount, currency: r.currency, posting_date: r.status === 'confirmed' || r.status === 'voided' ? r.posting_date : null,
     paid_amount: confirmed ? r.paid : null, outstanding: confirmed ? r.amount - r.paid : null };
 }
+/**
+ * إجماليات السجل لكل عملة (طلب أحمد ٧ ديسمبر): نفس مصدر القايمة ونفس الفلتر — استعلام واحد مجمّع،
+ * مش جمع في الواجهة (الواجهة بتقرا صفحة واحدة، فجمعها بيدي رقم غلط). معتمد/مسودة/ملغي/معكوس من حالة المستند،
+ * والمصروف من الدفعات المسجلة، والمتبقي = معتمد − مصروف.
+ */
+interface TotalRow { currency: string; confirmed: number; paid: number; draft: number; cancelled: number; voided: number }
+const TOTAL_SQL = `SELECT s.currency,
+  COALESCE(SUM(CASE WHEN s.status='confirmed' THEN s.amount ELSE 0 END),0) AS confirmed,
+  COALESCE(SUM(CASE WHEN s.status='confirmed' THEN (SELECT COALESCE(SUM(p.amount),0) FROM payroll_payments p WHERE p.payroll_id=s.payroll_id) ELSE 0 END),0) AS paid,
+  COALESCE(SUM(CASE WHEN s.status='draft' THEN s.amount ELSE 0 END),0) AS draft,
+  COALESCE(SUM(CASE WHEN s.status='cancelled' THEN s.amount ELSE 0 END),0) AS cancelled,
+  COALESCE(SUM(CASE WHEN s.status='voided' THEN s.amount ELSE 0 END),0) AS voided
+ FROM payroll_state s GROUP BY s.currency ORDER BY s.currency`;
+async function totals(db: D1Database) {
+  const rows = (await db.prepare(TOTAL_SQL).all<TotalRow>()).results;
+  return rows.map(r => {
+    const n = [r.confirmed, r.paid, r.draft, r.cancelled, r.voided];
+    if (!n.every(v => Number.isSafeInteger(v) && v >= 0) || r.paid > r.confirmed) throw new Error('payroll totals invalid');
+    return { currency: r.currency, confirmed: r.confirmed, paid: r.paid, outstanding: r.confirmed - r.paid, draft: r.draft, cancelled: r.cancelled, voided: r.voided };
+  });
+}
 function pageArgs(q: Record<string, string[] | undefined>) {
   const raw = q.limit?.[0] ?? '25', limit = Number(raw), cursor = q.cursor?.[0] ?? null;
   if (!/^[1-9][0-9]{0,2}$/.test(raw) || limit > 100) return invalid('invalid page size');
@@ -35,7 +56,9 @@ async function page(db: D1Database, q: Record<string, string[] | undefined>, tea
   const stmt = db.prepare(ROW_SQL + where + ' ORDER BY s.payroll_id DESC LIMIT ?2');
   const rows = (await (teacherId === null ? stmt.bind(cursor, limit + 1) : stmt.bind(cursor, limit + 1, teacherId)).all<Row>()).results;
   const shown = rows.slice(0, limit).map(project);
-  return { rows: shown, next_cursor: rows.length > limit ? shown[shown.length - 1]!.payroll_id : null };
+  const next = rows.length > limit ? shown[shown.length - 1]!.payroll_id : null;
+  // الإجماليات لسجل الإدارة بس: قايمة المدرس لنفسه مالهاش معنى فيها إجماليات الشركة، وردّها بيفضل زي ما هو.
+  return teacherId === null ? { rows: shown, next_cursor: next, totals: await totals(db) } : { rows: shown, next_cursor: next };
 }
 export const listPayroll = (ctx: Ctx, q: Record<string, string[] | undefined>) => page(ctx.db, q, null);
 export const listOwnPayroll = (db: D1Database, teacherId: string, q: Record<string, string[] | undefined>) => page(db, q, teacherId);

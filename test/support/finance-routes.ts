@@ -26,6 +26,8 @@ export const snapshotOf = (tables: string[]) => async () => Promise.all([...tabl
 export const businessOf = (tables: string[]) => async () => Promise.all([...tables, 'journal_entries', 'journal_lines', 'events'].map(rows));
 type Opts = NonNullable<Parameters<typeof call>[3]>;
 export const http = (method: string, path: string, opts: Opts = {}) => call(frt, method, '/api' + path, opts);
+/** أسباب رسالتها أخص من النص العام وبتسمّي الخانة (قرار ٧ ديسمبر: رسالة تقول الحقل الغلط بالاسم). */
+const SPECIFIC_REASON = new Set<keyof typeof REASON_TEXT>(['field_invalid_format', 'field_unknown']);
 export async function expectError(snapshot: () => Promise<unknown>, f: () => Promise<Response>, status: number, code?: string, message?: string) {
   // قرار أحمد 4 Dec 2026: عقد جسم الخطأ بقى { code, reason?, field?, message } و`message` = نص السبب العربي من مصدر واحد
   // (src/shared/reason-text.ts). التفصيل الإنجليزي اللي بيتبعت لـApiError بيتسجل في السجل (logRejected) ومبيظهرش للمستخدم،
@@ -38,9 +40,17 @@ export async function expectError(snapshot: () => Promise<unknown>, f: () => Pro
     const withParams = REASON_TEXT_PARAM[key];
     // أسباب ليها نسخة بالمعاملات (قرار أحمد ٧ ديسمبر: «الحد ١٠٪» مش كلام عام) لازم تيجي بالقيم الحقيقية،
     // مش النص العام — والاتنين من نفس الملف src/shared/reason-text.ts.
-    if (withParams === undefined) expect(err.message).toBe(REASON_TEXT[key]);
-    // مسموح بالنسخة بالمعاملات أو بنص مخصص فيه الأرقام الحقيقية؛ الممنوع هو النص العام الفاضي من أي قيمة.
-    else { expect(err.message).toMatch(/[\u0600-\u06FF]/); expect(err.message).toMatch(/[0-9\u0660-\u0669]/); }
+    // قرار ٧ ديسمبر ٢٠٢٦: بعض الأسباب بقت بترجع رسالة **أخص** من النص العام وبتسمّي الخانة الغلط بالاسم
+    // (مسار زي `id`، أو حقل زيادة زي `extra`). الشرط هنا إن الرسالة العربية تفضل موجودة وإنها تسمّي الخانة،
+    // مش إنها ترجع للنص العام اللي مبيقولش المستخدم يعمل إيه.
+    if (withParams === undefined) {
+      // النص العام مقبول. وللأسباب اللي بقت بتسمّي الخانة، النص الأخص مقبول بشرط إنه عربي وفيه اسم الخانة نفسها.
+      if (!SPECIFIC_REASON.has(key)) expect(err.message).toBe(REASON_TEXT[key]);
+      else if (err.message !== REASON_TEXT[key]) { expect(err.message).toMatch(/[\u0600-\u06FF]/); if (err.field !== undefined) expect(err.message).toContain(err.field); }
+    } else {
+      // مسموح بالنسخة بالمعاملات أو بنص مخصص فيه الأرقام الحقيقية؛ الممنوع هو النص العام الفاضي من أي قيمة.
+      expect(err.message).toMatch(/[\u0600-\u06FF]/); expect(err.message).toMatch(/[0-9\u0660-\u0669]/);
+    }
   }
   else if (message !== undefined) expect(err.message).toBe(message);
   if (message !== undefined && err.reason !== undefined) expect(err.message).not.toBe(message);

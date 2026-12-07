@@ -56,7 +56,7 @@ describe('PAY-01/04 list + detail', () => {
     expect(a.rows.every((r) => r.paid_amount === null && r.outstanding === null && r.posting_date === null)).toBe(true);
   });
   it('detail with ConfirmBlock: null, overlap (inclusive endpoints), closed_period (precedence); non-draft null', async () => {
-    await setSource('payroll_accrual', true);
+    await setSource('payroll_accrual', true); await setSource('payroll_payment', true);
     const first = await draft();await ok(confirm(first));
     const touching = await draft({ period_start: '2026-10-31', period_end: '2026-11-05' }), disjoint = await draft({ period_start: '2026-11-01', period_end: '2026-11-05' });
     const other = await draft({ teacher_id: otherTeacher }), egp = await draft({ currency: 'EGP', period_start: '2026-10-10', period_end: '2026-10-20' });
@@ -103,7 +103,7 @@ describe('PAY-05..08 writes', () => {
     const id = await draft();
     await expectError(snapshot, () => http('POST', pp(id, 'confirm'), { role: 'owner', body: { payroll_id: id, expected_version: 1, deferral_reason: 'late_salary' } }), 400, 'validation');
     await expectError(snapshot, () => confirm(id), 409, 'conflict');
-    await setSource('payroll_accrual', true);
+    await setSource('payroll_accrual', true); await setSource('payroll_payment', true);
     const r = await ok<{ journal_id: string }>(confirm(id)), stable = await business();
     expect(r).toEqual({ payroll_id: id, version: 2, journal_id: expect.any(String) });
     expect(await ok(confirm(id))).toEqual(r);expect(await business()).toEqual(stable);
@@ -127,7 +127,7 @@ describe('PAY-05..08 writes', () => {
 
 describe('PAY-02 teacher own (dedicated service, no ledgerAuth)', () => {
   it('own confirmed/voided only; never drafts/cancelled or another teacher; cursor spoof cannot leak', async () => {
-    await setSource('payroll_accrual', true);
+    await setSource('payroll_accrual', true); await setSource('payroll_payment', true);
     const mine = await draft(), mineDraft = await draft({ period_start: '2026-11-01', period_end: '2026-11-05' }), theirs = await draft({ teacher_id: otherTeacher });
     await ok(confirm(mine));await ok(confirm(theirs));
     const r = await ok<{ rows: { payroll_id: string; teacher_id: string }[]; next_cursor: null }>(http('GET', '/billing/payroll/mine?limit=25', { role: 'teacher' }));
@@ -152,5 +152,31 @@ describe('PAY-02 teacher own (dedicated service, no ledgerAuth)', () => {
     await run('UPDATE users SET active=1 WHERE id=?1', 'u_teacher');
     await run('INSERT INTO teacher_suspensions(id,teacher_id,user_id,suspended_at,created_at,updated_at) VALUES(?1,?2,?3,?4,?4,?4)', ulid(), teacherId, 'u_teacher', at);
     await expectError(snapshot, () => http('GET', '/billing/payroll/mine', { role: 'teacher' }), 403, 'forbidden');
+  });
+});
+
+// قرار ٧ ديسمبر ٢٠٢٦ (بند أحمد ٣): السجل كان من غير إجماليات. الإجماليات بقت من السيرفر، بنفس فلتر القايمة،
+// لكل عملة: معتمد/مدفوع/متبقي/مسودة/ملغي. مش جمع في الواجهة — الواجهة بتقرا صفحة واحدة بس.
+describe('payroll totals per currency', () => {
+  const pay = (id: string, amount: number, currency = 'USD') => http('POST', pp(id, 'payments'), { role: 'admin', body: { payroll_id: id, currency, amount, payment_date: '2026-11-05', idempotency_key: uuid() } });
+  const cancel = (id: string) => http('POST', pp(id, 'cancel'), { role: 'admin', body: { payroll_id: id, expected_version: 1, reason_code: 'duplicate' } });
+  it('counts confirmed/paid/outstanding/draft/cancelled separately for each currency', async () => {
+    await setSource('payroll_accrual', true); await setSource('payroll_payment', true);
+    // فترة مختلفة لكل مستند: الاعتماد بيرفض التداخل مع استحقاق معتمد لنفس المدرس، حتى لو العملة مختلفة.
+    const usdConfirmed = await draft({ amount: 1000, currency: 'USD', period_start: '2026-06-01', period_end: '2026-06-30' });
+    const usdDraft = await draft({ amount: 500, currency: 'USD', period_start: '2026-07-01', period_end: '2026-07-31' });
+    const egpConfirmed = await draft({ amount: 2000, currency: 'EGP', period_start: '2026-08-01', period_end: '2026-08-31' });
+    const egpCancelled = await draft({ amount: 300, currency: 'EGP', period_start: '2026-09-01', period_end: '2026-09-30' });
+    await ok(confirm(usdConfirmed)); await ok(confirm(egpConfirmed));
+    await ok(pay(usdConfirmed, 400)); await ok(cancel(egpCancelled));
+    const page = await ok<{ totals: { currency: string; confirmed: number; paid: number; outstanding: number; draft: number; cancelled: number; voided: number }[] }>(http('GET', '/billing/payroll?limit=25', { role: 'admin' }));
+    expect(page.totals).toEqual([
+      { currency: 'EGP', confirmed: 2000, paid: 0, outstanding: 2000, draft: 0, cancelled: 300, voided: 0 },
+      { currency: 'USD', confirmed: 1000, paid: 400, outstanding: 600, draft: 500, cancelled: 0, voided: 0 },
+    ]);
+    // صفحة صغيرة: نفس الإجماليات، لأنها مش مربوطة بالصفحة المفتوحة.
+    const first = await ok<{ totals: unknown[] }>(http('GET', '/billing/payroll?limit=1', { role: 'admin' }));
+    expect(first.totals).toEqual(page.totals);
+    void usdDraft;
   });
 });

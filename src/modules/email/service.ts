@@ -43,11 +43,13 @@ export async function updateTemplate(ctx: Ctx, key: string, input: Record<string
   admin(ctx);
   if (!(TEMPLATE_KEYS as readonly string[]).includes(key)) throw new ApiError('not_found', 'template not found');
   if (Object.keys(input).some((k) => k !== 'subject' && k !== 'body')) invalid('unexpected fields');
-  const subject = typeof input.subject === 'string' ? input.subject.trim() : '', body = typeof input.body === 'string' ? input.body.trim() : '';
-  if (!subject || subject.length > 150 || /[\r\n]/.test(subject)) invalid('subject: one line, up to 150 characters');
-  if (!body || body.length > 4000) invalid('body: up to 4000 characters');
   const row = await ctx.db.prepare('SELECT id, category, subject, body, updated_at FROM email_templates WHERE template_key = ?1 AND deleted_at IS NULL').bind(key).first<{ id: string; category: string; subject: string; body: string; updated_at: string }>();
   if (!row) throw new ApiError('not_found', 'template not found');
+  // PATCH = دمج جزئي: الحقل اللي مش مبعوت بيفضل زي ما هو (مش بيترجع فاضي ويكسر القالب).
+  const subject = input.subject === undefined ? row.subject : typeof input.subject === 'string' ? input.subject.trim() : '';
+  const body = input.body === undefined ? row.body : typeof input.body === 'string' ? input.body.trim() : '';
+  if (!subject || subject.length > 150 || /[\r\n]/.test(subject)) invalid('subject: one line, up to 150 characters');
+  if (!body || body.length > 4000) invalid('body: up to 4000 characters');
   // إيميل تسويقي من غير لينك إلغاء = مخالفة (CAN-SPAM) — بنرفضه.
   if (row.category === 'marketing' && !body.includes('{unsubscribe_link}')) invalid('marketing emails must keep {unsubscribe_link}');
   if ((key === 'payment_link' || key === 'portal_login') && !body.includes('{link}')) invalid('this email must keep {link}');

@@ -205,6 +205,13 @@ describe('متابعة أرقام +1 بالإيميل', () => {
   it('قالب تسويقي من غير لينك إلغاء مرفوض، والقوالب للإدارة بس', async () => {
     expect((await req('GET', '/email/templates', 'sales')).status).toBe(403);
     expect((await req('PATCH', '/email/templates/followup_1', 'admin', { subject: 'Hi', body: 'no link here' })).status).toBe(400);
+    // PATCH = دمج جزئي: تعديل العنوان لوحده مايمسحش المتن (كان بيترفض 400 قبل كده)
+    const before = (await req('GET', '/email/templates', 'admin')).json as { templates: { template_key: string; body: string }[] };
+    const oldBody = before.templates.find((t) => t.template_key === 'followup_1')!.body;
+    const onlySubject = await req('PATCH', '/email/templates/followup_1', 'admin', { subject: 'عنوان جديد {parent_first_name}' });
+    expect(onlySubject.status).toBe(200);
+    const after = (await req('GET', '/email/templates', 'admin')).json as { templates: { template_key: string; subject: string; body: string }[] };
+    expect(after.templates.find((t) => t.template_key === 'followup_1')).toMatchObject({ subject: 'عنوان جديد {parent_first_name}', body: oldBody });
     const ok = await req('PATCH', '/email/templates/followup_1', 'admin', { subject: 'Hi {parent_first_name}', body: 'Hello {parent_first_name}\n\n{unsubscribe_link}' });
     expect(ok.status).toBe(200);
   });

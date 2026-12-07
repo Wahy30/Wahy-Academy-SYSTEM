@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { cleanProfile } from '../src/modules/core/academy-profile';
+import { cleanProfile, EMPTY_PROFILE, patchProfile } from '../src/modules/core/academy-profile';
 import { n, req, resetFamilies } from './support/families-harness';
 beforeEach(resetFamilies);
 const good = { name: 'أكاديمية', name_en: 'Academy', whatsapp: '+20 100 000 0000', email: 'a@b.co', website: 'example.com', address: 'القاهرة', payment_details: 'Bank X\nIBAN 1', invoice_notes: 'شكرًا' };
@@ -27,4 +27,20 @@ describe('academy profile settings', () => {
     expect((await req('GET', '/settings/academy', 'sales')).json).toMatchObject(good);
     expect(await n("SELECT COUNT(*) AS n FROM audit_log WHERE entity='settings' AND entity_id='academy.profile'")).toBe(1);
   });
+});
+
+// عيب اتلقط في المختبر 7 ديسمبر: PATCH بحقل واحد كان بيرجع 200 وبيمسح الاسم والتواصل واللوجو (استبدال مش دمج).
+it('PATCH is a partial merge: a missing field keeps its saved value, including the logo', async () => {
+  expect((await req('PATCH', '/settings/academy', 'owner', good)).status).toBe(200);
+  const logo = await req('PATCH', '/settings/academy', 'owner', { logo_url: '/api/assets/academy-logo/01M970ZQAAA0000000000000QA' });
+  expect(logo.status).toBe(200);
+  const one = await req('PATCH', '/settings/academy', 'owner', { invoice_notes: 'ملاحظة جديدة' });
+  expect(one.status).toBe(200);
+  expect(one.json).toMatchObject({ ...good, invoice_notes: 'ملاحظة جديدة', logo_url: '/api/assets/academy-logo/01M970ZQAAA0000000000000QA' });
+  expect((await req('GET', '/settings/academy', 'sales')).json).toMatchObject({ ...good, invoice_notes: 'ملاحظة جديدة', logo_url: '/api/assets/academy-logo/01M970ZQAAA0000000000000QA' });
+  // الحقل المبعوت فاضي بيتفرّغ فعلًا (الدمج مش تجاهل)
+  const cleared = await req('PATCH', '/settings/academy', 'owner', { invoice_notes: '' });
+  expect(cleared.json).toMatchObject({ name: good.name, invoice_notes: '' });
+  // نفس الدمج على مستوى الدالة الصافية
+  expect(patchProfile({ ...EMPTY_PROFILE, name: 'أكاديمية' }, { email: 'a@b.co' })).toMatchObject({ name: 'أكاديمية', email: 'a@b.co' });
 });

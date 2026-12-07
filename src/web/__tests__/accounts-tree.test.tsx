@@ -12,18 +12,20 @@ const labels = (m: Me) => visibleItems(m, accounts).flatMap(i => [i.label, ...(i
 
 describe('شجرة شريط الحسابات (مطابقة أودو 19)', () => {
   it('المنيوهات الرئيسية بالترتيب المعتمد، ومفيش مجموعة فاضية بعد حذف الشاشات غير المستخدمة', () => {
-    expect(accounts.items.map(i => i.label)).toEqual(['لوحة البيانات', 'الباقات والأسعار', 'العملاء', 'المحاسبة', 'مراجعة', 'إعداد التقارير', 'البيانات', 'المصروفات', 'المرتبات']);
+    expect(accounts.items.map(i => i.label)).toEqual(['الباقات والأسعار', 'العملاء', 'المحاسبة', 'مراجعة', 'إعداد التقارير', 'البيانات', 'المصروفات', 'المرتبات']);
     for (const item of accounts.items) {
       if (item.page) continue;
       expect(item.children!.length, item.label).toBeGreaterThan(0);
       for (const child of item.children!) expect(child.page, item.label + ':' + child.label).toBeTruthy();
     }
     // قرار أحمد 7 ديسمبر 2026 (عيب ميوس): اسم البند = عنوان الشاشة «المدينون المتأخرون»، مش «إشعارات دائنة».
-    expect(accounts.items[2]!.children!.map(c => c.label)).toEqual(['فواتير الأسر', 'إصدار فاتورة', 'المدينون المتأخرون', 'المدفوعات', 'الأسر']);
-    expect(accounts.items[3]!.children!.map(c => c.label)).toEqual(['العمليات']);
+    // البحث بالاسم مش بالفهرس: حذف بند من المنيو (زي «لوحة البيانات» 8 ديسمبر 2026) بيزحّ الفهارس كلها.
+    const group = (label: string) => accounts.items.find(i => i.label === label)!.children!.map(c => c.label);
+    expect(group('العملاء')).toEqual(['فواتير الأسر', 'إصدار فاتورة', 'المدينون المتأخرون', 'المدفوعات', 'الأسر']);
+    expect(group('المحاسبة')).toEqual(['العمليات']);
     // قرار المنسق ٧ ديسمبر ٢٠٢٦: بند «طلبات الدفع المعلّقة» (تبويب `billing?tab=requests`) انتقل من «البيانات»
     // لأول «مراجعة» وبقى باسمه الحقيقي — كان اسمه «تذكيرات الفاتورة» تحت «البيانات» فما حد لاقى شاشة الاعتماد.
-    expect(accounts.items[4]!.children!.map(c => c.label)).toEqual(['طلبات الدفع المعلّقة', 'سجل المراجعة', 'ميزان المراجعة', 'المدفوعات', 'فواتير صادرة غير مسددة', 'الفواتير الصادرة']);
+    expect(group('مراجعة')).toEqual(['طلبات الدفع المعلّقة', 'سجل المراجعة', 'ميزان المراجعة', 'المدفوعات', 'فواتير صادرة غير مسددة', 'الفواتير الصادرة']);
     expect(accounts.settings?.label).toBe('إعدادات الحسابات');
     expect(JSON.stringify(accounts)).not.toContain('1099');
   });

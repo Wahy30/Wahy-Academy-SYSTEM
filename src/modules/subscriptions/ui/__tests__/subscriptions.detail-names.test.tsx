@@ -2,7 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SubscriptionDetail } from '../SubscriptionDetail';
-import { me, response, sub, subLabels } from './fixtures';
+import { me, response, sub, subLabels, without } from './fixtures';
 let host: HTMLDivElement, root: Root;
 beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); vi.stubGlobal('fetch', vi.fn(async () => response({ teachers: [] }))); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
 afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
@@ -19,4 +19,12 @@ it('empty values are not shown: no end date, no previous subscription, no genera
   const terms = [...host.querySelectorAll('dt')].map(d => d.textContent);
   for (const t of ['النهاية (غير شاملة)', 'الاشتراك السابق', 'الحصص متجهزة لحد']) expect(terms).not.toContain(t);
   expect(host.textContent).not.toContain('—');
+});
+
+// ٧ ديسمبر ٢٠٢٦ (ميوس): حساب مش مسموح له يقرا أسماء الأسر كان بيشوف «جارٍ التحميل» للأبد بدل «مش متاح».
+it('a role without families.read sees «مش متاح» even while the names request is marked pending', async () => {
+  await act(async () => root.render(<SubscriptionDetail me={without(me('sales'), 'families.read')} subscription={sub} labels={subLabels} family={null} familyPending />));
+  const text = host.textContent ?? '';
+  expect(text).toContain('مش متاح');
+  expect(text).not.toContain('جارٍ التحميل');
 });

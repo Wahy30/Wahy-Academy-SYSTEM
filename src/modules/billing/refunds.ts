@@ -8,8 +8,12 @@ import { requireScope,type Ctx } from './service';
 import { creditLot,stageCreditEntry,stageCorrection,correctionConflict,openDay } from './correction-common';
 import { stageJournal } from './ledger-posting';
 import { sourceEnabled,stageNewRefundLedger } from './ledger-legacy';
+import { readConfig } from '../../config/read';
 
-export const REFUND_ENABLE_KEY='finance.refunds_enabled'; // Pilot gate only, NOT a registered config or exposed write API.
+// 7 ديسمبر 2026 (QA المحاسب): بقى إعداد مسجل في src/config/registry.ts — بيتقرا من GET /settings/config?group=finance
+// وبيتكتب من PATCH /settings/config/finance.refunds_enabled بسجل مراجعة، وبيظهر في شاشة الإعدادات المالية.
+// الحارس نفسه لسه بيقرا نفس الصف (value_json='true') جوه الترانزاكشن كتحقق وقت التنفيذ.
+export const REFUND_ENABLE_KEY='finance.refunds_enabled';
 export const REFUND_REASON_CODES=['duplicate_payment','service_cancelled','other'] as const;
 type Reason=(typeof REFUND_REASON_CODES)[number];
 interface Allocation{allocation_id:string;amount:number}
@@ -58,7 +62,8 @@ async function authorizeRefund(ctx:Ctx){
   if(p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin')||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden','refund requires human administration','not_permitted');
   if(ctx.tx.pending!==0)return conflict('refund requires a fresh transaction','invalid_state');
   if(!await ctx.db.prepare(EXACT_ACTOR).bind(ctx.tx.actor,p.role).first())throw new ApiError('forbidden','refund actor unavailable','not_permitted');
-  if(!await ctx.db.prepare(GATE).bind(REFUND_ENABLE_KEY).first())throw new ApiError('forbidden','refunds disabled','refund_feature_disabled');
+  // القراءة من سجل الإعدادات (النوع والقيمة الافتراضية من العقد)، والحارس الصفّي GATE بيتأكد تاني وقت التنفيذ.
+  if(!await readConfig(ctx.db,REFUND_ENABLE_KEY))throw new ApiError('forbidden','refunds disabled','refund_feature_disabled');
   return p.role;
 }
 async function livePayment(ctx:Ctx,paymentId:string,currency:Currency):Promise<Payment>{

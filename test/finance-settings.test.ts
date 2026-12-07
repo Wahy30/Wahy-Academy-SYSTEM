@@ -76,6 +76,8 @@ describe('config API', () => {
   it('accepts every new key in the history table allowlist', async () => {
     for (const k of KEYS) {
       const d = CONFIG_REGISTRY.find((x) => x.key === k)!;
+      // KEYS هنا مفاتيح int بس (مفاتيح الخصم)؛ المفاتيح bool ليها اختبارها لوحدها.
+      if (d.type !== 'int') throw new Error('int key expected: ' + k);
       const v = d.min === d.default ? d.min + 1 : d.min;
       expect((await set('owner', k, { value: v, expected_value: d.default, reason: 'Allowlist check ' + k })).status).toBe(200);
     }

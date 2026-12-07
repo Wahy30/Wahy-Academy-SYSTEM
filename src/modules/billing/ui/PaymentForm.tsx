@@ -14,7 +14,7 @@ import { listFamilies, inFamilyScope, type FamilySummary } from '../../families/
 import { CURRENCIES, type Currency } from '../../../contracts/types';
 import { DUPLICATE_WARNING, isDuplicateMessage, billingGaps, canRecord, canRequest, cashAccounts, invoices, record, submitRequest, validId, type Draft, type Invoice, type Mode, type Receipt, type RequestAck } from './client';
 import { externalRefProblem } from '../../../shared/external-ref';
-import { moneyInputError, moneyText, parseMinor, splitMatches } from './money';
+import { moneyInputError, moneyText, parseMinor, splitProblemText } from './money';
 import { AllocationList, Badge, Money, Pager, Result, Unavailable, UnavailableInline, noInvoiceReference } from './parts';
 type Line={id:string;invoice:string;amount:string};
 type Props={me:Me;mode:Mode;fixedFamily?:Pick<FamilySummary,'id'|'parent_name'>;initialInvoice?:Invoice;onSaved?:()=>void;onClose?:()=>void};
@@ -51,7 +51,18 @@ function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
   function prepare(e:FormEvent){e.preventDefault();if(busy)return;setError('');setDuplicate(null);
     const amountProblem = moneyInputError(amount); if (amountProblem) { setError(amountProblem); return; }
     const total=parseMinor(amount),paidAt=cairoDateToUtc(date),allocations=lines.map(l=>({invoice_id:l.invoice.trim(),amount:parseMinor(l.amount)??0,...(invoiceRef(l.invoice.trim())?{invoice_reference:invoiceRef(l.invoice.trim())}:{})}));
-    if(!validId(family)||!currency||total===null||!paidAt||allocations.some(a=>!validId(a.invoice_id))||!splitMatches(total,allocations)){setError('راجع الأسرة والعملة والتاريخ والمبالغ. مجموع التخصيصات لازم يساوي مبلغ الدفعة — الفرق ظاهر تحت.');return;}
+    // عيب QA 7 ديسمبر (بند ١): رسالة واحدة لست أسباب. كل خانة ليها رسالتها، والتوزيع بيقول الفرق بالرقم.
+    if(!validId(family)){setError('اختار الأسرة من القايمة الأول.');return;}
+    if(!currency){setError('اختار العملة (جنيه أو دولار).');return;}
+    if(total===null){setError('المبلغ لازم يكون رقم أكبر من صفر.');return;}
+    if(!paidAt){setError('تاريخ الدفع مش يوم موجود في التقويم. اختار تاريخ صحيح من التقويم.');return;}
+    for(const [i,l] of lines.entries()){
+      const lineProblem=moneyInputError(l.amount);
+      if(lineProblem){setError(`سطر التوزيع ${i+1}: ${lineProblem}`);return;}
+      if(!validId(l.invoice.trim())){setError(`سطر التوزيع ${i+1} من غير رقم فاتورة. اكتب رقم الفاتورة أو شيل السطر.`);return;}
+    }
+    const splitProblem=splitProblemText(total,allocations,currency);
+    if(splitProblem){setError(splitProblem);return;}
     // QA المرحلة 2 (5 ديسمبر): تخصيص أكبر من المتبقي كان بيرجع رسالة حالة عامة. الرسالة بقت تقول المتبقي بالرقم.
     const rows=choices.resource.status==='ready'?choices.resource.data.rows:[];
     for(const a of allocations){

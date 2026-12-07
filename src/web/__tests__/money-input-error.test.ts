@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { moneyInputError, MONEY_MAX_TEXT } from '../../modules/billing/ui/money';
+import { moneyInputError, MONEY_MAX_TEXT, splitProblemText } from '../../modules/billing/ui/money';
 
 // جدول حالات خانة المبلغ: كل حالة سببها مختلف، وكل رسالة بتقول السبب والقيمة المسموحة.
 // عيب QA 7 ديسمبر: «1.234» رقم صغير سليم الشكل كان بياخد رسالة السقف «أكبر مبلغ مسموح».

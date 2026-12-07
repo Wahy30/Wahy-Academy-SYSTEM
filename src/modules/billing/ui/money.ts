@@ -33,8 +33,19 @@ export function moneyText(amount:unknown,currency:unknown):string {
   const n=BigInt(amount),abs=n<0n?-n:n,whole=new Intl.NumberFormat('en-US',{maximumFractionDigits:0}).format(abs/100n),fraction=new Intl.NumberFormat('en-US',{minimumIntegerDigits:2,useGrouping:false}).format(abs%100n);
   return (n<0n?'−':'')+whole+'.'+fraction+' '+currency;
 }
-export function splitMatches(total:number,allocations:readonly Allocation[]):boolean {
-  let left=total;const seen=new Set<string>();
-  if(!Number.isSafeInteger(total)||total<=0||!allocations.length||allocations.length>50)return false;
-  for(const a of allocations){if(!Number.isSafeInteger(a.amount)||a.amount<=0||a.amount>left||seen.has(a.invoice_id))return false;seen.add(a.invoice_id);left-=a.amount;}return left===0;
+/**
+ * سبب رفض توزيع الدفعة — نص واحد بيقول الفرق بالرقم والاتجاه (عيب QA 7 ديسمبر: رسالة واحدة
+ * لأربع حالات: مفيش توزيع، فاتورة مكررة، المجموع أقل، المجموع أكبر).
+ */
+export function splitProblemText(total:number,allocations:readonly Allocation[],currency:string):string|null {
+  if(!allocations.length)return 'مفيش توزيع. ضيف سطر توزيع على فاتورة قبل ما تكمل.';
+  const seen=new Set<string>();
+  for(const a of allocations){if(seen.has(a.invoice_id))return 'نفس الفاتورة متكررة في التخصيص. اجمع المبلغين في سطر واحد وجرّب تاني.';seen.add(a.invoice_id);}
+  let left=total;
+  for(const a of allocations)left-=a.amount;
+  if(left===0)return null;
+  const diff=moneyText(left<0?-left:left,currency);
+  return left>0
+    ? `مجموع التخصيصات أقل من مبلغ الدفعة بـ ${diff}. وزّع الباقي على فاتورة أو قلّل مبلغ الدفعة.`
+    : `مجموع التخصيصات أكبر من مبلغ الدفعة بـ ${diff}. قلّل التخصيص أو زوّد مبلغ الدفعة.`;
 }

@@ -92,7 +92,7 @@ function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor,
     case 'families': return <Families me={me} initialId={familyId} onOpenInvoice={openInvoice} onOpenStatement={openStatement} />;
     case 'pipeline': return <Pipeline me={me} onOpenFamily={openFamily} />;
     case 'teachers': return <Teachers me={me} record={args.record} onOpen={(id) => navigate('teachers', { record: id })} onCreate={() => navigate('teachers', { record: 'new' })} onBack={() => navigate('teachers')} />;
-    case 'trials': return <Trials me={me} />;
+    case 'trials': return <Trials me={me} record={args.record} rebook={args.tab === 'rebook'} onOpen={(id) => navigate('trials', { record: id })} onCreate={() => navigate('trials', { record: 'new' })} onRebook={(id) => navigate('trials', { record: id, tab: 'rebook' })} onBack={() => navigate('trials')} />;
     case 'subscriptions': return <Subscriptions me={me} initialStatus={args.status} />;
     case 'lessons': return <Lessons me={me} />;
     case 'progressReports': return <ProgressReports me={me} onOpen={openReport} />;

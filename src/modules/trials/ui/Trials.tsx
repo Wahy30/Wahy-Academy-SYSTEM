@@ -18,9 +18,11 @@ import { BookingForm } from './BookingForm';
 import { GroupStatus, TrialDetail } from './TrialDetail';
 import { TimeSide } from './TrialSlots';
 type View={kind:'list'|'create'}|{kind:'detail'|'rebook';id:string};
-export function Trials({me}:{me:Me}){
+// م٤: القايمة/الحجز/التجربة/إعادة الحجز مسارات (`#/trials`, `#/trials/new`, `#/trials/<id>`, `#/trials/<id>?tab=rebook`).
+export function Trials({me,record,rebook,onOpen,onCreate,onRebook,onBack}:{me:Me;record?:string;rebook?:boolean;onOpen:(id:string)=>void;onCreate:()=>void;onRebook:(id:string)=>void;onBack:()=>void}){
   const allowed=readTrials(me),ownScope=permissionScope(me,'trials.read')==='own',bookable=canBook(me);
-  const [view,setView]=useState<View>({kind:'list'}),[query,setQuery]=useState(()=>defaultList()),[ack,setAck]=useState<Trial|null>(null),[notice,setNotice]=useState(''),[revision,setRevision]=useState(0),[refreshToken,setRefreshToken]=useState(0),[reviewing,setReviewing]=useState(false),[reviewQuery,setReviewQuery]=useState<ListQuery|null>(null);
+  const view:View=record==='new'?{kind:'create'}:record?(rebook?{kind:'rebook',id:record}:{kind:'detail',id:record}):{kind:'list'};
+  const [query,setQuery]=useState(()=>defaultList()),[ack,setAck]=useState<Trial|null>(null),[notice,setNotice]=useState(''),[revision,setRevision]=useState(0),[refreshToken,setRefreshToken]=useState(0),[reviewing,setReviewing]=useState(false),[reviewQuery,setReviewQuery]=useState<ListQuery|null>(null);
   const mutation=useMutation(),busy=mutation.pending||mutation.uncertain;
   const ownRead=useResource(allowed&&ownScope?'trial-own-teacher':null,s=>getMyTeacher(me,s));
   const own=ownRead.resource.status==='ready'?ownRead.resource.data.teacher:null,scopeReady=allowed&&(!ownScope||!!own);
@@ -36,17 +38,17 @@ export function Trials({me}:{me:Me}){
   const familyRead=useResource(current&&canReadTrialFamily(me)?'trial-detail-family:'+current.family_id:null,s=>bookingFamily(me,current!.family_id,s)),family=familyRead.resource.status==='ready'?familyRead.resource.data:null;
   const reviewRead=useResource(scopeReady&&reviewing&&reviewQuery?'trial-review:'+JSON.stringify(reviewQuery):null,s=>listTrials(me,reviewQuery!,own,s));
   const reviewed=reviewing&&(reviewQuery?reviewRead.resource.status==='ready'&&(view.kind!=='rebook'||detail.resource.status==='ready'):detail.resource.status==='ready');
-  function navigate(next:View){if(busy)return;setView(next);if(!('id' in next)||next.id!==detailId)setAck(null);setNotice('');setRevision(r=>r+1);setRefreshToken(0);}
+  function leave(go:()=>void){if(busy)return;setAck(null);setNotice('');setRevision(r=>r+1);setRefreshToken(0);go();}
   function changeFilter<K extends keyof ListQuery>(key:K,value:ListQuery[K]){if(busy)return;setQuery(q=>({...q,[key]:value}));}
   async function submit(operation:(signal:AbortSignal)=>Promise<Trial>,target:ListQuery|null){
     if(mutation.uncertain||mutation.pending)return;
     setReviewQuery(target);setReviewing(false);setNotice('');
     const result=await mutation.run(operation);
     if(result.status==='success'){
-      setAck(result.data);setView({kind:'detail',id:result.data.id});setNotice('اتسجل الإجراء.');setRevision(r=>r+1);list.reload();familyRead.reload();
+      setAck(result.data);setNotice('اتسجل الإجراء.');setRevision(r=>r+1);list.reload();familyRead.reload();onOpen(result.data.id);
     }else if(result.status==='uncertain'){setRevision(r=>r+1);}
     else if(result.status==='error'){
-      if(result.code==='conflict'){setRefreshToken(r=>r+1);list.reload();if(detailId){setAck(null);if(view.kind==='rebook')setView({kind:'detail',id:detailId});detail.reload();familyRead.reload();}}
+      if(result.code==='conflict'){setRefreshToken(r=>r+1);list.reload();if(detailId){setAck(null);if(view.kind==='rebook')leave(()=>onOpen(detailId));detail.reload();familyRead.reload();}}
       if(view.kind==='detail')setRevision(r=>r+1);
     }
   }
@@ -58,7 +60,7 @@ export function Trials({me}:{me:Me}){
   }
   function action(a:Action){if(!current||!canAct(me,current,own,a.kind))return;void submit(s=>changeTrial(me,current,own,a,s),null);}
   function review(){if(!mutation.uncertain||mutation.pending)return;setReviewing(true);setAck(null);if(reviewQuery)reviewRead.reload();if(detailId)detail.reload();}
-  function finishReview(){if(!reviewed||mutation.pending)return;mutation.resetAfterReview();setReviewing(false);setRevision(r=>r+1);if(reviewQuery){setView({kind:'list'});setQuery(reviewQuery);list.reload();}setReviewQuery(null);}
+  function finishReview(){if(!reviewed||mutation.pending)return;mutation.resetAfterReview();setReviewing(false);setRevision(r=>r+1);/* المراجعة بتخرج من الشاشة حتى لو العملية لسه غير مؤكدة */ if(reviewQuery){setQuery(reviewQuery);list.reload();onBack();}setReviewQuery(null);}
   const familyOptions = familyChoices.resource.status === 'ready' ? familyChoices.resource.data.families : undefined;
   const statusOptions:FilterOption[]=catalogs?catalogs.trial_statuses.map(l=>({value:l.key,label:l.label})):[];
   const teacherOptions:FilterOption[]=teachers.map(t=>({value:t.id,label:t.name,dir:'auto'}));
@@ -77,7 +79,7 @@ export function Trials({me}:{me:Me}){
       <label className="trial-check"><input type="checkbox" disabled={busy} checked={query.waiting_group_link==='true'} onChange={e=>changeFilter('waiting_group_link',e.target.checked?'true':'')}/>مستني جروب واتساب التجربة</label><button type="button" className="link" disabled={busy} onClick={list.reload}>تحديث التجارب</button></FilterBar> : undefined;
   const registered = useToolbar({ filters, facets }, JSON.stringify([allowed, scopeReady, view.kind, query, busy, catalogs, teachers, familyOptions, ownScope, readTeachers(me)]));
   if(!allowed)return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
-  return <section className="coordination-trials"><PageHeader action={view.kind==='list'&&bookable?<button type="button" className="primary-action" disabled={busy} onClick={()=>navigate({kind:'create'})}>حجز تجربة</button>:undefined}/>
+  return <section className="coordination-trials"><PageHeader action={view.kind==='list'&&bookable?<button type="button" className="primary-action" disabled={busy} onClick={()=>leave(onCreate)}>حجز تجربة</button>:undefined}/>
     {me.user.role==='sales'&&<p className="hint">التجارب الحالية بتظهر لكل الأسر. الحجز الجديد وتفاصيل الأسرة في نطاق الأسر المسندة لحسابك فقط. إعادة الحجز والإجراءات على التجارب الموجودة تفضل حسب صلاحياتك.</p>}
     {notice&&<p role="status">{notice}</p>}{mutation.message&&<ErrorState message={mutation.message}/>}
     {mutation.uncertain&&<section className="card"><h3>مراجعة نتيجة العملية</h3><p>راجع البيانات الحالية قبل أي محاولة تانية. متكررش إجراء ممكن يكون اتنفذ.</p><button type="button" className="primary-action" disabled={mutation.pending} onClick={review}>مراجعة البيانات من السيستم</button>
@@ -88,7 +90,7 @@ export function Trials({me}:{me:Me}){
         { key: 'status', label: 'الحالة', render: trial => catalogs ? labelFor(catalogs.trial_statuses,trial.status) : 'مش متاح' },
       ]}/></>}
       {reviewed&&<button type="button" className="link" onClick={finishReview}>راجعت البيانات، السماح بالتعديل</button>}</section>}
-    {view.kind!=='list'&&<button type="button" className="link" disabled={busy} onClick={()=>navigate({kind:'list'})}>رجوع للتجارب</button>}
+    {view.kind!=='list'&&<button type="button" className="link" disabled={busy} onClick={()=>leave(onBack)}>رجوع للتجارب</button>}
     {ownRead.resource.status==='loading'&&<LoadingState/>}{ownRead.resource.status==='error'&&<ErrorState message={ownRead.resource.message} retry={ownRead.reload}/>}
     {labels.resource.status==='loading'&&<LoadingState/>}{labels.resource.status==='error'&&<ErrorState message={labels.resource.message} retry={labels.reload}/>}
     {teacherRead.resource.status==='error'&&<ErrorState message={teacherRead.resource.message} retry={teacherRead.reload}/>}
@@ -102,13 +104,13 @@ export function Trials({me}:{me:Me}){
       { key:'teacher', label:'المدرس', render:t=><><NameText>{teachers.find(x=>x.id===t.teacher_id)?.name??('…'+t.teacher_id.slice(-6))}</NameText></> },
       { key:'status', label:'الحالة وجروب الواتساب', render:t=><><StatusBadge>{labelFor(catalogs.trial_statuses,t.status)}</StatusBadge><GroupStatus trial={t}/></> },
       { key:'report', label:'التقرير', render:t=><>{t.report?'مسجل':'لسه مفيش تقرير'}</> },
-      { key:'trial', label:'التجربة', render:t=><><button className="link" type="button" data-id={t.id} aria-label={"فتح التجربة: "+(names.child(t.family_id,t.child_id)??"طفل بدون اسم")} disabled={busy} onClick={()=>navigate({kind:'detail',id:t.id})}>فتح التجربة</button></> }
+      { key:'trial', label:'التجربة', render:t=><><button className="link" type="button" data-id={t.id} aria-label={"فتح التجربة: "+(names.child(t.family_id,t.child_id)??"طفل بدون اسم")} disabled={busy} onClick={()=>leave(()=>onOpen(t.id))}>فتح التجربة</button></> }
     ]}/>}</>}
     </>}
-    {scopeReady&&view.kind==='create'&&bookable&&<BookingForm key={'create:'+revision} me={me} teachers={teachers} knownFamily={null} busy={busy} refreshToken={refreshToken} onSave={saveBooking} onCancel={()=>navigate({kind:'list'})}/>}
+    {scopeReady&&view.kind==='create'&&bookable&&<BookingForm key={'create:'+revision} me={me} teachers={teachers} knownFamily={null} busy={busy} refreshToken={refreshToken} onSave={saveBooking} onCancel={()=>leave(onBack)}/>}
     {scopeReady&&detailId&&<>{detail.resource.status==='loading'&&<LoadingState/>}{detail.resource.status==='error'&&<ErrorState message={detail.resource.message} retry={mutation.uncertain?review:detail.reload}/>}
-      {current&&catalogs&&view.kind==='detail'&&<><button type="button" className="link" disabled={busy} onClick={()=>{setAck(null);detail.reload();familyRead.reload();}}>تحديث التجربة</button><TrialDetail key={current.id+':'+revision} me={me} trial={current} own={own} known={rows} family={family} teachers={teachers} labels={catalogs} busy={busy} onAction={action} onRebook={()=>{if(canRebook(me,current,own,rows,family))navigate({kind:'rebook',id:current.id});}}/></>}
-      {current&&view.kind==='rebook'&&canRebook(me,current,own,rows,family)&&<BookingForm key={current.id+':'+revision} me={me} teachers={teachers} old={current} knownFamily={family} busy={busy} refreshToken={refreshToken} onSave={saveBooking} onCancel={()=>navigate({kind:'detail',id:current.id})}/>}
+      {current&&catalogs&&view.kind==='detail'&&<><button type="button" className="link" disabled={busy} onClick={()=>{setAck(null);detail.reload();familyRead.reload();}}>تحديث التجربة</button><TrialDetail key={current.id+':'+revision} me={me} trial={current} own={own} known={rows} family={family} teachers={teachers} labels={catalogs} busy={busy} onAction={action} onRebook={()=>{if(canRebook(me,current,own,rows,family))leave(()=>onRebook(current.id));}}/></>}
+      {current&&view.kind==='rebook'&&canRebook(me,current,own,rows,family)&&<BookingForm key={current.id+':'+revision} me={me} teachers={teachers} old={current} knownFamily={family} busy={busy} refreshToken={refreshToken} onSave={saveBooking} onCancel={()=>leave(()=>onOpen(current.id))}/>}
       {current&&view.kind==='rebook'&&!canRebook(me,current,own,rows,family)&&<ErrorState message="مينفعش تعيد الحجز والتجربة في حالتها دي. راجع حالة التجربة."/>}
     </>}
   </section>;

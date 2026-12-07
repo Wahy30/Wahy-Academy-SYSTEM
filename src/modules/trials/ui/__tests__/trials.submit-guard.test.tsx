@@ -59,8 +59,12 @@ describe('trial submit boundary and review',()=>{
   });
   afterEach(async()=>{await act(async()=>root.unmount());host.remove();probe.booking=null;probe.detail=null;vi.unstubAllGlobals();});
   const button=(name:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===name);
-  async function click(name:string){const b=button(name);expect(b).toBeDefined();await act(async()=>b!.click());}
-  async function render(){await act(async()=>root.render(<Trials me={me}/>));}
+  async function click(name:string){const b=button(name);expect(b).toBeDefined();const r0=rec,t0=rebookTab;await act(async()=>b!.click());if(rec!==r0||rebookTab!==t0)await rerender();}
+  // م٤: الحالة بقت من المسار — التست بيمثّل الشل.
+  let rec: string | undefined; let rebookTab = false;
+  const el = () => <Trials me={me} record={rec} rebook={rebookTab} onOpen={(id) => { rec = id; rebookTab = false; }} onCreate={() => { rec = 'new'; rebookTab = false; }} onRebook={(id) => { rec = id; rebookTab = true; }} onBack={() => { rec = undefined; rebookTab = false; }} />;
+  async function rerender(){await act(async()=>root.render(el()));}
+  async function render(){rec=undefined;rebookTab=false;await rerender();}
   async function open(){await render();await click('فتح التجربة');expect(probe.detail).not.toBeNull();}
   async function create(){await render();await click('حجز تجربة');expect(probe.booking).not.toBeNull();}
   async function rebook(){await open();await click('إعادة الحجز');expect(probe.booking).not.toBeNull();}

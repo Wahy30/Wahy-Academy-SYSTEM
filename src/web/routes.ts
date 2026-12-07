@@ -49,7 +49,12 @@ export const ROUTE_TABLE = {
     { key: 'teachers.new', label: 'إضافة مدرس', section: 'education', args: { record: 'new' }, parent: 'teachers' },
     { key: 'teachers.record', label: 'ملف المدرس', section: 'education', args: { record: '*' }, parent: 'teachers' },
   ],
-  trials: [{ key: 'trials', label: 'التجارب', section: 'sales' }],
+  trials: [
+    { key: 'trials', label: 'التجارب', section: 'sales' },
+    { key: 'trials.new', label: 'حجز تجربة', section: 'sales', args: { record: 'new' }, parent: 'trials' },
+    { key: 'trials.record', label: 'تجربة', section: 'sales', args: { record: '*' }, parent: 'trials' },
+    { key: 'trials.rebook', label: 'إعادة حجز التجربة', section: 'sales', args: { record: '*', tab: 'rebook' }, parent: 'trials' },
+  ],
   subscriptions: [{ key: 'subscriptions', label: 'الاشتراكات', section: 'education' }],
   lessons: [{ key: 'lessons', label: 'الحصص', section: 'education' }],
   progressReports: [{ key: 'progressReports', label: 'تقارير التقدم', section: 'education' }],

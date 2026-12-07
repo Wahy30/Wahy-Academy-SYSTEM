@@ -61,10 +61,14 @@ describe('trial screens',()=>{
   const button=(name:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===name);
   const field=<T extends HTMLElement>(name:string,selector:string):T=>{const el=Array.from(host.querySelectorAll<HTMLLabelElement>('label')).find(l=>l.textContent?.startsWith(name))?.querySelector<T>(selector);expect(el).toBeDefined();return el!;};
   const input=(name:string)=>field<HTMLInputElement>(name,'input');
-  async function click(name:string){const b=button(name);expect(b).toBeDefined();await act(async()=>b!.click());}
+  async function click(name:string){const b=button(name);expect(b).toBeDefined();const r0=rec,t0=rebookTab;await act(async()=>b!.click());if(rec!==r0||rebookTab!==t0)await rerender();}
   async function select(name:string,value:string){const el=field<HTMLSelectElement>(name,'select');await act(async()=>{el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));});}
   async function fill(name:string,value:string){const el=input(name);await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(el,value);el.dispatchEvent(new Event('input',{bubbles:true}));});}
-  async function render(role:Role){actor=me(role);await act(async()=>root.render(<Trials me={actor}/>));}
+  // م٤: الحالة بقت من المسار — التست بيمثّل الشل: بيمسك السجل/التاب الحاليين ويعيد الرندر بعده.
+  let rec: string | undefined; let rebookTab = false;
+  const el = () => <Trials me={actor} record={rec} rebook={rebookTab} onOpen={(id) => { rec = id; rebookTab = false; }} onCreate={() => { rec = 'new'; rebookTab = false; }} onRebook={(id) => { rec = id; rebookTab = true; }} onBack={() => { rec = undefined; rebookTab = false; }} />;
+  async function rerender(){await act(async()=>root.render(el()));}
+  async function render(role:Role){actor=me(role);rec=undefined;rebookTab=false;await rerender();}
   async function open(role:Role){await render(role);await click('فتح التجربة');}
   const reads=(prefix:string)=>fetchMock.mock.calls.filter(c=>c[0].startsWith(prefix)).length;
   const writes=()=>fetchMock.mock.calls.filter(c=>c[0].startsWith('/api/trials')&&c[1]?.method==='POST');

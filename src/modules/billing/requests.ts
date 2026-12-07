@@ -5,7 +5,8 @@ import { ulid } from '../../shared/ulid';
 import { readConfig } from '../../config/read';
 import { ledgerConflict } from './ledger-common';
 import { FAMILY_IDS_ASSIGNED_SQL, familyNameStates, getFamilyScoped, scopeWhere } from '../families/queries';
-import { checkPayment, guardRequestIdentity, paymentIdentity, planPayment, requireScope, type Ctx } from './service';
+import { checkPayment, guardRequestIdentity, paymentIdentity, planPayment, requireScope, type Ctx, type PaymentFacts } from './service';
+import { differenceText } from './idempotency-diff';
 import { allocationLimit, checkAllocationLimit, conflict, duplicateAck, invalid, isId, MAX_PAGE_SIZE, normalize, type AllocationInput } from './validation';
 
 // Codes are stable catalog identifiers, not labels or arbitrary text.
@@ -53,8 +54,14 @@ async function noExistingPayment(ctx:Ctx,key:string,ref:string|null){
   if(!await ctx.db.prepare(NO_PAYMENT).bind(key,ref).first())return conflict(undefined,'duplicate_record');
   ctx.tx.assert(NO_PAYMENT,[key,ref]);
 }
-async function requestReplay(db:Ctx['db'],r:RequestRow,fingerprint:string,createdBy:string):Promise<RequestView>{
-  if(r.request_hash!==fingerprint||r.created_by!==createdBy)return conflict('idempotency key already used for a different payment request','record_changed');
+async function requestReplay(db:Ctx['db'],r:RequestRow,fingerprint:string,createdBy:string,v?:PaymentFacts):Promise<RequestView>{
+  // عيب 7 ديسمبر 2026: الحالتين كانوا بيرجعوا نفس الـ409 بنص «حد تاني عدّل السجل» — وده بيهم شخص ماعملش حاجة.
+  if(r.created_by!==createdBy)return conflict('المفتاح ده مستخدم في طلب دفعة تاني لشخص آخر. استخدم مفتاح جديد لطلبك.','idempotency_key_reused');
+  if(r.request_hash!==fingerprint){
+    const rows=(await db.prepare('SELECT invoice_id,amount FROM payment_request_allocations WHERE request_id=?1 AND deleted_at IS NULL').bind(r.id).all<{invoice_id:string;amount:number}>()).results;
+    const diff=v?differenceText({amount:r.amount,currency:r.currency,paid_at:r.paid_at,family_id:r.family_id,allocations:rows},v):null;
+    return conflict('المفتاح ده استخدمته قبل كده ببيانات مختلفة'+(diff?' — '+diff:'')+'. راجع الطلب الموجود، ولو ده طلب جديد ابعت بمفتاح جديد.','idempotency_key_reused');
+  }
   return view(db,r);
 }
 function isConflict(e:unknown){
@@ -62,7 +69,7 @@ function isConflict(e:unknown){
 }
 export async function createRequest(ctx:Ctx,input:unknown):Promise<RequestView>{
   const createdBy=actor(ctx),limit=await allocationLimit(ctx.db),v=normalize(input,limit,true),{key,ref,fingerprint}=await paymentIdentity(v);
-  const existing=await byKey(ctx.db,key);if(existing)return requestReplay(ctx.db,existing,fingerprint,createdBy);
+  const existing=await byKey(ctx.db,key);if(existing)return requestReplay(ctx.db,existing,fingerprint,createdBy,v);
   // own scope is checked for new requests only; an exact replay by the same creator stays valid after a merge
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   if(ctx.auth.scope==='own'){
@@ -89,7 +96,7 @@ export async function createRequest(ctx:Ctx,input:unknown):Promise<RequestView>{
   try{await ctx.tx.commit();}catch(e){
     if(!isConflict(e))throw e;
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-    const winner=await byKey(ctx.db,key);if(winner)return requestReplay(ctx.db,winner,fingerprint,createdBy);
+    const winner=await byKey(ctx.db,key);if(winner)return requestReplay(ctx.db,winner,fingerprint,createdBy,v);
     return conflict('payment request conflicts with existing records','record_changed');
   }
   return {request_id:id,status:'pending',confirmed_payment_id:null};

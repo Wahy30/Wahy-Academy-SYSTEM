@@ -1,6 +1,6 @@
 import type { Ctx,PaymentFacts } from './service';
 import { conflict, moneyText } from './validation';
-import { arabicDateText } from '../../shared/arabic';
+import { cairoDateText } from '../../shared/arabic';
 /** بادئة ثابتة للرسالة — الشاشة بتطابقها بالحرف (`ui/client.ts` نفس القيمة). */
 export const DUPLICATE_PREFIX='السجل ده موجود قبل كده — ';
 
@@ -22,8 +22,6 @@ type Match={kind:'request'|'payment';id:string;created_by:string};
 /** قرار المنسق ٧ ديسمبر ٢٠٢٦: الـ٤٠٩ لازم يقول **السجل اللي اتطابق** — نوعه ورقمه ومبلغه وتاريخه — مش «راجع السجل».
  *  الرسالة نفسها بتفضل `possible duplicate` لأن الشاشة بتطابقها بالحرف عشان تطلع زر «أكّد كدفعة منفصلة»؛
  *  اللي بيتضاف هو `details` + جملة عربية جاهزة للعرض (`matched_summary`). */
-/** التاريخ اللي الشاشة بتكتبه: يوم القاهرة بصيغة «7 ديسمبر 2026». */
-const cairoDateText=(instant:string)=>arabicDateText(new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(instant)));
 /** قرار المنسق ٧ ديسمبر ٢٠٢٦: الرسالة بتسمّي السجل زي ما الشاشة بتسمّيه — مبلغ بعملته، تاريخ مقروء،
  *  ورقم السجل المخزّن بس (مفيش معرّف داخلي بيتعرض لبني آدم). دالة واحدة للطلب والدفعة. */
 export function matchedSentence(kind:'request'|'payment',record:{amount:number;currency:string;created_at:string;status?:string;reference?:string|null}){

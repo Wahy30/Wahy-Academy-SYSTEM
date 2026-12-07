@@ -13,6 +13,7 @@ import { allocationLimit, checkAllocationLimit, conflict, invalid, isId, MAX_PAG
 import { sourceEnabled,stageNewPaymentLedger } from './ledger-legacy';
 import { ledgerAuth,guardActor,ledgerConflict,paymentWriteAuth,DIRECT_PAYMENT_ROLES } from './ledger-common';
 import { guardPossibleDuplicate } from './duplicates';
+import { differenceText } from './idempotency-diff';
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 export interface Ctx{db:D1Database;tx:Tx;auth:Authorization;now:Date;appEnv?:unknown}
 type BillingPermission='billing.read'|'billing.recordPayment'|'billing.creditNoteApprove';
@@ -21,9 +22,16 @@ export function requireScope(auth:Authorization,permission:BillingPermission|rea
   const allowed:readonly BillingPermission[]=Array.isArray(permission)?permission:[permission as BillingPermission];
   if(!allowed.includes(auth.permission as BillingPermission)||auth.scope!=='all')throw new ApiError('forbidden','billing scope is not supported','not_permitted');
 }
-async function replay(db:D1Database,key:string,fingerprint:string,v:PaymentInput):Promise<PaymentView|null>{
+async function replay(db:D1Database,key:string,fingerprint:string,v:PaymentInput,actor:string):Promise<PaymentView|null>{
   const p=await byKey(db,key);if(!p)return null;
-  if(p.deleted_at!==null||p.request_hash!==fingerprint)return conflict('idempotency key already used for a different payment','record_changed');
+  // عيب 7 ديسمبر 2026: الشخص ما كانش بيتقارن أصلًا في المسار ده، والرسالة كانت «حد تاني عدّل السجل».
+  if(p.deleted_at!==null)return conflict('الدفعة اللي بالمفتاح ده اتلغت. استخدم مفتاح جديد لو هتسجل دفعة تانية.','record_changed');
+  if(p.created_by!==undefined&&p.created_by!==actor)return conflict('المفتاح ده مستخدم في دفعة سجلها شخص آخر. استخدم مفتاح جديد.','idempotency_key_reused');
+  if(p.request_hash!==fingerprint){
+    const saved=await paymentView(db,p);
+    const diff=differenceText({amount:saved.amount,currency:saved.currency,paid_at:v.paid_at,family_id:p.family_id,allocations:saved.allocations},v);
+    return conflict('المفتاح ده استخدمته قبل كده ببيانات مختلفة — '+diff+'. راجع الدفعة المسجلة، ولو دي دفعة جديدة ابعت بمفتاح جديد.','idempotency_key_reused');
+  }
   const saved=await paymentView(db,p),requested=new Map(v.allocations.map(a=>[a.invoice_id,a.amount]));
   if(saved.amount!==v.amount||saved.currency!==v.currency||saved.allocations.length!==v.allocations.length||saved.allocations.some(a=>requested.get(a.invoice_id)!==a.amount)||await db.prepare('SELECT 1 FROM ledger_payment_allocation_audit_issues WHERE source_id=?1').bind(p.id).first())return conflict('recorded payment allocation facts differ','record_changed');
   return saved;
@@ -130,7 +138,7 @@ export async function record(ctx:Ctx,input:unknown):Promise<PaymentView>{
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // DECISIONS.md Q31: permanent idempotency; request-owned identity is never a direct-route replay.
   await guardRequestIdentity(ctx,key,ref);
-  const existing=await replay(ctx.db,key,fingerprint,v);if(existing){await checkRequestIdentity(ctx.db,key,ref);return existing;}
+  const existing=await replay(ctx.db,key,fingerprint,v,ctx.tx.actor);if(existing){await checkRequestIdentity(ctx.db,key,ref);return existing;}
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // Acknowledgment never overrides a permanent reference collision.
   if(ref!==null&&await ctx.db.prepare('SELECT 1 FROM payments WHERE txn_ref_hash=?1 AND idempotency_key_hash<>?2').bind(ref,key).first())return conflict(undefined,'duplicate_record');
@@ -144,7 +152,7 @@ export async function record(ctx:Ctx,input:unknown):Promise<PaymentView>{
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     if(pending.length&&/family_anonymized/i.test(String(e)))return conflict(undefined,'duplicate_record');
     if(!ledgerConflict(e)&&!/UNIQUE constraint failed: payments\.|billing_family_closed|billing_allocation_conflict|billing_payment_deferral_conflict|billing_request_(rejection_conflict|supersede_conflict)/i.test(String(e)))throw e;
-    const winner=await replay(ctx.db,key,fingerprint,v);if(winner){await checkRequestIdentity(ctx.db,key,ref);return winner;}
+    const winner=await replay(ctx.db,key,fingerprint,v,ctx.tx.actor);if(winner){await checkRequestIdentity(ctx.db,key,ref);return winner;}
     return conflict('payment conflicts with existing records','record_changed');
   }
   return result;

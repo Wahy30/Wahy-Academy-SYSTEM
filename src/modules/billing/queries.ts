@@ -7,7 +7,7 @@ export const LIVE_FAMILY_SQL=CANONICAL_FAMILY_SQL+' AND anonymized_at IS NULL';
 // Historical recorded payment, not outstanding balance; a refund does not reopen acquisition cadence.
 export const NO_RECORDED_PAYMENT_SQL=`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM payments WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND kind='payment' AND deleted_at IS NULL)`;
 export interface InvoiceRow{id:string;family_id:string;currency:Currency;total:number;status:string;allocated:number;reference:string|null}
-export interface PaymentRow{id:string;family_id:string;amount:number;currency:Currency;request_hash:string;deleted_at:string|null;reference?:string|null}
+export interface PaymentRow{id:string;family_id:string;amount:number;currency:Currency;request_hash:string;deleted_at:string|null;reference?:string|null;created_by?:string}
 // invoice_reference: رقم الفاتورة المقروء بدل المعرّف الداخلي (أحمد 1:11 ص).
 export interface AllocationView{invoice_id:string;amount:number;status:'partial'|'paid';invoice_reference?:string|null}
 export interface PaymentView{payment_id:string;reference:string|null;amount:number;currency:Currency;allocations:AllocationView[];ledger_warning?:string}
@@ -28,7 +28,7 @@ export async function invoiceRows(db:D1Database,ids:string[]){
 // Check the actual balance and family/status at commit time, not only a possibly same-millisecond timestamp.
 export const ASSERT_INVOICE=`SELECT 1 FROM invoices i WHERE i.id=?1 AND i.family_id=?2 AND i.currency=?3 AND i.total=?4 AND i.status=?5 AND i.deleted_at IS NULL AND ${ALLOCATED}=?6`;
 export async function byKey(db:D1Database,hash:string){
-  return db.prepare('SELECT id,family_id,reference,amount,currency,request_hash,deleted_at FROM payments WHERE idempotency_key_hash=?1').bind(hash).first<PaymentRow>();
+  return db.prepare('SELECT id,family_id,reference,amount,currency,request_hash,deleted_at,created_by FROM payments WHERE idempotency_key_hash=?1').bind(hash).first<PaymentRow>();
 }
 export async function paymentView(db:D1Database,p:PaymentRow):Promise<PaymentView>{
   // رقم الفاتورة المقروء بيتبعت بس لما يكون موجود: فاتورة من غير رقم مسجّل بتظهر «غير متاح» في الشاشة،

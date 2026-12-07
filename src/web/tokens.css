@@ -44,4 +44,8 @@
   --wahy-form-aside-track: 3fr;
   --wahy-form-grid-gap: 12px;
   --wahy-form-field-gap: 8px;
+  /* قرار ٧ ديسمبر ٢٠٢٦: المسافة بين بلوكات محتوى الفورم في وضع السجل (كانت 8px مكتوبة في form.css). */
+  --wahy-form-block-gap: 8px;
+  /* حشوة أعلى/أسفل خلفية الورقة في وضع السجل (كانت 12px مكتوبة في form.css). */
+  --wahy-form-surface-padding-block: 12px;
 }

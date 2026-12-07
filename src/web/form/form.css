@@ -74,7 +74,7 @@ main:has(.wahy-form-view[data-record]) .screen-heading:not(.wahy-form-view *) { 
 .wahy-form-view[data-record] .wahy-form-statusbar-slot .wahy-form-statusbar { margin: 0; }
 /* قياس 7 ديسمبر 2026 (1600×810): الفراغ الرمادي تحت الورقة كان 24px؛ 12px كفاية وبيوفّر 12px من
    المساحة الرأسية اللي كانت بتطلّع شريط على عمود المستند. */
-.wahy-form-view[data-record] .wahy-form-sheet-background { flex: 1 1 auto; padding: 12px var(--wahy-form-padding-inline); }
+.wahy-form-view[data-record] .wahy-form-sheet-background { flex: 1 1 auto; padding: var(--wahy-form-surface-padding-block) var(--wahy-form-padding-inline); }
 .wahy-form-view[data-record] .wahy-form-sheet { margin-block: 0; padding: var(--wahy-form-padding-block) calc(var(--wahy-form-padding-inline) * 2) var(--wahy-form-padding-block-end); border-color: var(--border); box-shadow: 0 5px 20px -15px rgba(0,0,0,.55); }
 /* الشاتر تحت الفورم (أقل من 1260px): بلوك بعرض الورقة على نفس الخلفية.
    قرار ٧ ديسمبر ٢٠٢٦: 24px بدل 96px — الـ96px كان الفراغ الزايد تحت الصفحة (قاعدة الموبايل ≤475px سايباها 96px). */
@@ -132,7 +132,7 @@ main:has(.wahy-form-view[data-record]) .screen-heading:not(.wahy-form-view *) { 
 
 /* ---------- كثافة شاشة السجل (أودو) — كانت متعرّفة على صفحة الفاتورة بس، ونزلت هنا لكل سجل ----------
    مسافات أصغر بين بلوكات الورقة، وسطر الحقل 28px، وصفوف شبكة الحقول لازقة في بعض. */
-.wahy-form-view[data-record] .wahy-form-content { gap: 8px; }
+.wahy-form-view[data-record] .wahy-form-content { gap: var(--wahy-form-block-gap); }
 .wahy-form-view[data-record] .wahy-form-grid-tracks { row-gap: 2px; }
 .wahy-form-view[data-record] .wahy-form-field { align-items: center; min-block-size: 28px; }
 /* لوحة إجراء بتفتح جوه الورقة (تطبيق رصيد، إشعار دائن، سبب…): أول المحتوى، بإطار وشريط لون في البداية. */
@@ -143,7 +143,9 @@ main:has(.wahy-form-view[data-record]) .screen-heading:not(.wahy-form-view *) { 
 .wahy-form-content > .screen-actions > p { flex: 1 0 100%; margin: 0; }
 
 /* ---------- شريط التنبيهات (FormNotices): تحت شريط الحالة وفوق الورقة، بعرض الورقة ---------- */
-.wahy-form-notices-slot { max-inline-size: var(--wahy-form-sheet-max-width); margin: 0 auto 10px; }
+.wahy-form-notices-slot { max-inline-size: var(--wahy-form-sheet-max-width); margin: 0 auto; }
+/* المسافة تحت الإشعارات بترجع بس لما يكون فيه إشعار فعلي — السلوت الفاضي مش بياخد 10px ميتة. */
+.wahy-form-notices-slot:not(:empty) { margin-block-end: 10px; }
 .wahy-form-notices { display: grid; gap: 6px; }
 .wahy-form-notice { --tone-bg: #e8f1f8; --tone-bd: #b9d3e6; --tone-ink: #1f4d6e; display: flex; align-items: center; gap: .75rem; padding: 7px 14px; border: 1px solid var(--tone-bd); border-radius: 4px; background: var(--tone-bg); color: var(--tone-ink); font-size: .86rem; line-height: 1.5; }
 .wahy-form-notice[data-tone=success] { --tone-bg: #e6f4ea; --tone-bd: #b7dcc2; --tone-ink: #1e5631; }

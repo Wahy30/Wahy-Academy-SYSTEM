@@ -1,4 +1,5 @@
 // Phase D2: full payment correction or unallocation to credit; no external cash transfer.
+import { invoiceState,mirrorInvoiceStatus } from './invoice-state';
 import { CREDIT_ON_INVOICE_SQL, REVERSAL_CREDIT_BLOCK } from './credit-block';
 import { ulid } from '../../shared/ulid';
 import { cairoToday } from '../../shared/time';
@@ -82,7 +83,9 @@ export async function reversePayment(ctx:Ctx,input:unknown,defer=false){
   for(const a of allocations){const aid=ulid();ctx.tx.run('INSERT INTO payment_allocation_reversals(id,reversal_id,allocation_id,amount,currency,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7)',[aid,rid,a.id,a.amount,cur,at,ctx.tx.actor],{entity:'payment_allocation_reversals',entityId:aid,action:'reverse',after:{reversal_id:rid,allocation_id:a.id,amount:a.amount,currency:cur}});}
   const lot=mode==='to_credit'?stageCreditEntry(ctx,'payment_reversal',rid,null,cur,p.amount):null;
   ctx.tx.run('INSERT INTO payment_reversal_receipts(id,created_at,created_by) VALUES(?1,?2,?3)',[rid,at,ctx.tx.actor],{entity:'payment_reversal_receipts',entityId:rid,action:'confirm',after:{payment_id:id}});
-  for(const a of allocations){const i=invoices.get(a.invoice_id)!,settled=i.allocated-a.amount,status=settled===0?'open':'partial';if(!defer&&i.status!==status)ctx.tx.run('UPDATE invoices SET status=?2,updated_at=?3 WHERE id=?1 AND status=?4',[i.id,status,at,i.status],{entity:'invoices',entityId:i.id,action:'payment_reversal',before:{status:i.status},after:{status,payment_reversal_id:rid}});}
+  // قرار المنسق 7 ديسمبر 2026: عكس الدفعة بينقّص الفلوس الحقيقية بس؛ المخصوم بإشعار بيفضل مكانه، فلو هو اللي
+  // قافل الفاتورة بترجع «مقفولة بإشعار» مش «غير مسددة».
+  for(const a of allocations){const i=invoices.get(a.invoice_id)!,st=invoiceState({total:i.total,paid:i.cash-a.amount,credited:i.allocated-i.cash,void:false}),status=mirrorInvoiceStatus(st,i.allocated-a.amount);if(!defer&&i.status!==status)ctx.tx.run('UPDATE invoices SET status=?2,updated_at=?3 WHERE id=?1 AND status=?4',[i.id,status,at,i.status],{entity:'invoices',entityId:i.id,action:'payment_reversal',before:{status:i.status},after:{status,payment_reversal_id:rid}});}
   if(defer)return {payment_reversal_id:rid,journal_id:j.journal_id,credit_lot_id:lot};
   try{await ctx.tx.commit();}catch(e){if(!correctionConflict(e))throw e;const winner=await byKey(ctx.db,key)??await byPayment(ctx.db,id);if(winner){await ledgerAuth(ctx);await livePayment(ctx,id,cur);same(winner,id,cur,mode,why,written.trim(),key,ctx.tx.actor);return result(ctx.db,winner);}return conflict('payment reversal changed');}
   return {payment_reversal_id:rid,journal_id:j.journal_id,credit_lot_id:lot};

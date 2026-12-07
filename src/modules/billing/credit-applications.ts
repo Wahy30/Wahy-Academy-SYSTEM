@@ -1,4 +1,5 @@
 // Phase D2: explicit application from one confirmed origin to one live confirmed invoice.
+import { invoiceState,mirrorInvoiceStatus } from './invoice-state';
 import { ulid } from '../../shared/ulid';
 import type { Currency } from '../../contracts/types';
 import type { Ctx } from './service';
@@ -25,7 +26,9 @@ export async function applyCredit(ctx:Ctx,input:unknown){
   const {i,l}=await liveTarget(ctx,id,origin,cur),old=await byKey(ctx.db,key);if(old)return same(old,origin,id,cur,n,ctx.tx.actor);
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // Exact replay remains above this rejection; no new application to a paid invoice.
-  if(i.status==='paid')return conflict('paid invoice cannot accept credit application','invalid_state');
+  // قرار المنسق 7 ديسمبر 2026: الرفض من المتبقي الحقيقي، والرسالة بتقول إيه اللي قفل الفاتورة.
+  if(i.status==='void')return conflict('الفاتورة'+(i.reference?' '+i.reference:'')+' ملغاة، مينفعش يتطبق عليها رصيد.','invalid_state');
+  if(i.total-i.allocated<=0)return conflict('مفيش متبقي على الفاتورة'+(i.reference?' '+i.reference:'')+' — '+(i.allocated-i.cash>0?'اتقفلت بإشعار دائن أو رصيد مطبّق.':'مسددة بالكامل.'),'invalid_state');
   if(!Number.isSafeInteger(l.balance)||!['open','partial'].includes(i.status)||!Number.isSafeInteger(i.allocated)||i.allocated<0)return conflict('credit or invoice balance exceeded','invalid_state');
   const reserved=(await ctx.db.prepare(RESERVED_LOT).bind(origin).first<{s:number}>())?.s??0;
   if(!Number.isSafeInteger(reserved)||reserved<0||!Number.isSafeInteger(l.balance-reserved))return conflict('credit lot balance exceeded','insufficient_balance');
@@ -37,7 +40,8 @@ export async function applyCredit(ctx:Ctx,input:unknown){
   const aid=ulid(),at=ctx.now.toISOString(),j=await stageCorrection(ctx,'credit_application',aid,'apply',cur,[{role:'family_credit',debit:n,credit:0},{role:'receivable',debit:0,credit:n}]);
   stageCreditEntry(ctx,'credit_application',aid,origin,cur,-n);
   ctx.tx.run('INSERT INTO credit_applications(id,origin_id,invoice_id,amount,currency,journal_id,idempotency_key_hash,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)',[aid,origin,id,n,cur,j.journal_id,key,at,ctx.tx.actor],{entity:'credit_applications',entityId:aid,action:'apply',after:{origin_id:origin,invoice_id:id,amount:n,currency:cur,journal_id:j.journal_id}});
-  const status=i.allocated+n===i.total?'paid':'partial';
+  const st=invoiceState({total:i.total,paid:i.cash,credited:i.allocated-i.cash+n,void:false});
+  const status=mirrorInvoiceStatus(st,i.allocated+n);
   if(i.status!==status)ctx.tx.run('UPDATE invoices SET status=?2,updated_at=?3 WHERE id=?1 AND status=?4',[id,status,at,i.status],{entity:'invoices',entityId:id,action:'credit_application',before:{status:i.status},after:{status,credit_application_id:aid}});
   try{await ctx.tx.commit();}catch(e){if(!correctionConflict(e))throw e;const winner=await byKey(ctx.db,key);if(winner){await ledgerAuth(ctx);await liveTarget(ctx,id,origin,cur);return same(winner,origin,id,cur,n,ctx.tx.actor);}return conflict('credit application changed');}
   return {credit_application_id:aid,journal_id:j.journal_id};

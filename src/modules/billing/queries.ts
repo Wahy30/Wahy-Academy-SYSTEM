@@ -6,7 +6,9 @@ export const LIVE_FAMILY_SQL=CANONICAL_FAMILY_SQL+' AND anonymized_at IS NULL';
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Historical recorded payment, not outstanding balance; a refund does not reopen acquisition cadence.
 export const NO_RECORDED_PAYMENT_SQL=`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM payments WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND kind='payment' AND deleted_at IS NULL)`;
-export interface InvoiceRow{id:string;family_id:string;currency:Currency;total:number;status:string;allocated:number;reference:string|null}
+// cash = فلوس حقيقية بس (صافي بعد العكوس)؛ allocated = cash + إشعارات دائنة + أرصدة مطبّقة.
+// قرار المنسق 7 ديسمبر 2026: الحالة بتتشتق من الاتنين منفصلين، مش من allocated لوحده.
+export interface InvoiceRow{id:string;family_id:string;currency:Currency;total:number;status:string;allocated:number;cash:number;reference:string|null}
 export interface PaymentRow{id:string;family_id:string;amount:number;currency:Currency;request_hash:string;deleted_at:string|null;reference?:string|null;created_by?:string}
 // invoice_reference: رقم الفاتورة المقروء بدل المعرّف الداخلي (أحمد 1:11 ص).
 export interface AllocationView{invoice_id:string;amount:number;status:'partial'|'paid';invoice_reference?:string|null}
@@ -23,7 +25,7 @@ const CASH=`COALESCE((SELECT SUM(a.amount) FROM payment_allocations a WHERE a.in
 export const INVOICE_ALLOCATED_SQL=`(COALESCE((SELECT SUM(a.amount) FROM payment_allocations a WHERE a.invoice_id=i.id AND a.deleted_at IS NULL AND ${paymentNotReversedSql('a.payment_id')}),0)+COALESCE((SELECT SUM(h.debt_reduction) FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id WHERE n.invoice_id=i.id AND h.status='confirmed'),0)+COALESCE((SELECT SUM(a.amount) FROM credit_applications a WHERE a.invoice_id=i.id),0))`;
 const ALLOCATED = INVOICE_ALLOCATED_SQL;
 export async function invoiceRows(db:D1Database,ids:string[]){
-  return (await db.prepare(`SELECT i.id,i.family_id,i.currency,i.total,i.status,i.reference,${ALLOCATED} AS allocated FROM invoices i WHERE i.deleted_at IS NULL AND i.id IN (SELECT value FROM json_each(?1))`).bind(JSON.stringify(ids)).all<InvoiceRow>()).results;
+  return (await db.prepare(`SELECT i.id,i.family_id,i.currency,i.total,i.status,i.reference,${CASH} AS cash,${ALLOCATED} AS allocated FROM invoices i WHERE i.deleted_at IS NULL AND i.id IN (SELECT value FROM json_each(?1))`).bind(JSON.stringify(ids)).all<InvoiceRow>()).results;
 }
 // Check the actual balance and family/status at commit time, not only a possibly same-millisecond timestamp.
 export const ASSERT_INVOICE=`SELECT 1 FROM invoices i WHERE i.id=?1 AND i.family_id=?2 AND i.currency=?3 AND i.total=?4 AND i.status=?5 AND i.deleted_at IS NULL AND ${ALLOCATED}=?6`;

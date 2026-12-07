@@ -489,7 +489,15 @@ describe('Phase D mutation coverage — independent fictional fixtures',()=>{
     await applyCredit(ctx(admin),applicationInput(f.lot,i,156));
     expect(await invoiceAudits(i,'credit_application')).toHaveLength(audits.length+1);
     expect(await readConfirmedInvoicePayments(ctx(),i)).toMatchObject({invoice:{status:'paid'}});
-    await rejectedMessage(()=>applyCredit(ctx(),applicationInput(f.lot,i,1)),'paid invoice cannot accept credit application');
+    // قرار المنسق 7 ديسمبر 2026: الحارس بقى «الفاتورة صادرة، غير ملغاة، والمتبقي > 0» والرسالة بتسمّي
+    // المتبقي وسبب الإقفال — بدل «paid invoice cannot accept credit application» العامة اللي كانت
+    // بتحجب الفاتورة بسبب عمود حالة مخزّن غلط.
+    const closedBefore=await snapshot();
+    const closed=await applyCredit(ctx(),applicationInput(f.lot,i,1)).catch(e=>e);
+    expect(closed).toMatchObject({code:'conflict'});
+    expect(closed.message).toContain('مفيش متبقي على الفاتورة');
+    expect(closed.message).toContain('اتقفلت بإشعار دائن أو رصيد مطبّق');
+    expect(await snapshot()).toEqual(closedBefore);
   });
   it('financial credit reads reject a closed family instead of returning a zero balance or stale data',async()=>{
     const f=await surplus();await run('UPDATE families SET deleted_at=?2 WHERE id=?1',f.f,at);

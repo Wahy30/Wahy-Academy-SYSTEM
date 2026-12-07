@@ -1,4 +1,5 @@
 // Partial Task 9 — Billing Slice 1 (A), UNREVIEWED. No invoice issuing, refunds or automatic charging.
+import { invoiceState,mirrorInvoiceStatus } from './invoice-state';
 import { ApiError, type Authorization } from '../../contracts/api';
 import type { Tx } from '../../contracts/module';
 import type { Role } from '../../contracts/types';
@@ -69,14 +70,21 @@ export async function checkPayment(ctx:Ctx,v:PaymentFacts){
   const allocations:AllocationView[]=v.allocations.map(a=>{
     const i=byId.get(a.invoice_id);
     // Uniform error: sales cannot use this route to read another family's invoice details or balance.
-    if(!i||i.family_id!==v.family_id||i.currency!==v.currency||!Number.isSafeInteger(i.total)||!Number.isSafeInteger(i.allocated)||i.allocated<0
-      ||!((i.status==='open'&&i.allocated===0)||(i.status==='partial'&&i.allocated>0)))return conflict('invoice cannot accept allocation','invalid_state');
+    if(!i||i.family_id!==v.family_id||i.currency!==v.currency||!Number.isSafeInteger(i.total)||!Number.isSafeInteger(i.allocated)||!Number.isSafeInteger(i.cash)||i.allocated<0||i.cash<0||i.cash>i.allocated)return conflict('invoice cannot accept allocation','invalid_state');
+    // قرار المنسق 7 ديسمبر 2026: الرفض بيتقرر من المتبقي الحقيقي مش من شكل الحالة المخزّنة. الفاتورة اللي
+    // اتقفلت بإشعار دائن متبقيها صفر، والرسالة لازم تقول كده بدل «الحالة مش مناسبة».
+    const dueLeft=i.total-i.allocated;
+    if(i.status==='void')return conflict('الفاتورة'+(i.reference?' '+i.reference:'')+' ملغاة، مينفعش يتسجل عليها دفعة.','invalid_state');
+    if(dueLeft<=0)return conflict('مفيش متبقي على الفاتورة'+(i.reference?' '+i.reference:'')+' (المتبقي '+moneyText(0,i.currency)+') — '+(i.allocated-i.cash>0?'اتقفلت بإشعار دائن أو رصيد مطبّق.':'مسددة بالكامل.'),'invalid_state');
     // QA المرحلة 2 (5 ديسمبر): التخصيص الأكبر من المتبقي بياخد سبب الرصيد (والرسالة العربية بتقول إن الرصيد مش كافي)،
     // مع الحفاظ على نفس كود الخطأ ونفس نص الرسالة عشان مفيش عميل أو اختبار يتكسر.
     // عيب 7 ديسمبر 2026: الرسالة كانت عامة («الحالة مش مناسبة») — لازم تقول المتبقي الفعلي (X).
     if(a.amount>i.total-i.allocated)return conflict('المبلغ أكبر من المتبقي على الفاتورة'+((i.reference)?' '+i.reference:'')+' ('+moneyText(i.total-i.allocated,i.currency)+'). قلّل المبلغ أو سجّل الباقي كدفعة منفصلة.','amount_exceeds_due');
     // رقم الفاتورة المقروء بيتبعت بس لما يكون مخزّن (كل الفواتير الصادرة عندها رقم من 0137/0139)؛ الغياب = «غير متاح» في الشاشة.
-    return {invoice_id:a.invoice_id,amount:a.amount,status:a.amount===i.total-i.allocated?'paid':'partial',...(i.reference?{invoice_reference:i.reference}:{})};
+    // الحالة بعد التسجيل بتتشتق من الفلوس الحقيقية + المخصوم بنفس الدالة الواحدة، مش شرط خامس.
+    const st=invoiceState({total:i.total,paid:i.cash+a.amount,credited:i.allocated-i.cash,void:false});
+    const after=mirrorInvoiceStatus(st,i.allocated+a.amount) as 'partial'|'paid';
+    return {invoice_id:a.invoice_id,amount:a.amount,status:after,...(i.reference?{invoice_reference:i.reference}:{})};
   });
   ctx.tx.assert(LIVE_FAMILY_SQL,[v.family_id]);
   for(const a of allocations){const i=byId.get(a.invoice_id)!;ctx.tx.assert(ASSERT_INVOICE,[i.id,i.family_id,i.currency,i.total,i.status,i.allocated]);}

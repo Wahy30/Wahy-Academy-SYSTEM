@@ -133,6 +133,7 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
     const key = (r: Row) => {
       const v = value(r);
       if (sort.key === 'family') return v.family;
+      if (sort.key === 'reference') return v.reference;
       if (sort.key === 'total') return v.total;
       if (sort.key === 'status') return v.status;
       if (sort.key === 'remaining') return v.remaining ?? -1;
@@ -155,12 +156,10 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
   // ترتيب الأعمدة (طلب أحمد 7 ديسمبر، زي أودو): التاريخ أول، بعده المستند والأسرة، بعده الاستحقاق والمبالغ والحالة.
   const columns: ListColumn<Row>[] = [
     { key: 'invoice_date', label: 'تاريخ الفاتورة', sortable: true, width: '8rem', render: r => r.kind === 'draft' ? <span className="hint">مسودة</span> : formatDate(r.inv.invoice_date ?? undefined, 'مش محدد') },
-    { key: 'family', label: 'الأسرة / الفاتورة', sortable: true, render: r => {
+    // طلب أحمد 7 ديسمبر 2026 (سكرين شوت): «الفاتورة» و«الأسرة» عمودين منفصلين، والفاتورة بعد التاريخ على طول.
+    { key: 'reference', label: 'الفاتورة', sortable: true, render: r => {
       const v = value(r);
       return <div className="billing-cell">
-        {r.kind === 'draft'
-          ? <button type="button" className="link billing-family billing-heading-link" onClick={() => onEditDraft(r.draft.family_id, r.draft.id)}>{v.family}</button>
-          : <button type="button" className="link billing-family billing-heading-link" onClick={() => onOpenInvoice(r.inv.id)}>{v.family}</button>}
         {/* المسودة اللي لسه من غير رقم: الحالة عندها عمودها بالبادج، فمفيش كلمة «مسودة» تتكرر هنا (ملاحظة أحمد 4 ديسمبر) */}
         {r.kind === 'draft'
           ? (v.reference !== 'مسودة' ? <button type="button" className="link billing-invoice-link" onClick={() => onEditDraft(r.draft.family_id, r.draft.id)}><bdi dir="ltr">{v.reference}</bdi></button> : null)
@@ -168,6 +167,12 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
         {r.kind === 'draft' ? (r.draft.returned && <span className="billing-note"> · رجعت لمسودة</span>) : <ReturnedVoidNote row={r.inv}/>}
         {returnAction(r)}
       </div>;
+    } },
+    { key: 'family', label: 'الأسرة', sortable: true, render: r => {
+      const v = value(r);
+      return r.kind === 'draft'
+        ? <button type="button" className="link billing-family billing-heading-link" onClick={() => onEditDraft(r.draft.family_id, r.draft.id)}>{v.family}</button>
+        : <button type="button" className="link billing-family billing-heading-link" onClick={() => onOpenInvoice(r.inv.id)}>{v.family}</button>;
     } },
     { key: 'due_date', label: 'الاستحقاق', sortable: true, render: r => formatDate(value(r).due, 'مش محدد') },
     { key: 'total', label: 'قيمة الفاتورة', align: 'end', sortable: true, render: r => { const v = value(r); return <Money amount={v.total} currency={v.currency}/>; } },

@@ -53,7 +53,7 @@ describe('billing screen pilot',()=>{
     const heads = Array.from(host.querySelectorAll('.lv-table thead th')).map(t => (t.textContent ?? '').trim());
     // طلب أحمد 7 ديسمبر 2026: الأربع أعمدة المالية (المتبقي · المسدد · مخصوم بإشعار دائن · رصيد مطبّق)
     // اتشالوا من الجدول. الأرقام لسه في التصدير (`csvColumns` و`invoice-export.ts`) — التصدير مش الشاشة.
-    expect(heads).toHaveLength(8); // «#» + تاريخ الفاتورة + الأسرة/الفاتورة + الاستحقاق + قيمة الفاتورة + حالة المستند + حالة التسوية + التحديد
+    expect(heads).toHaveLength(9); // «#» + تاريخ الفاتورة + الفاتورة + الأسرة + الاستحقاق + قيمة الفاتورة + حالة المستند + حالة التسوية + التحديد
     for (const gone of ['المتبقي', 'المسدد', 'مخصوم بإشعار دائن', 'رصيد مطبّق']) expect(heads).not.toContain(gone);
     expect(heads.some(h => h.includes('إشعار'))).toBe(false);
     const originalShow = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal');

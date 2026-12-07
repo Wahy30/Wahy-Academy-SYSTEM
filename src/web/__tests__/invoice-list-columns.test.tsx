@@ -34,6 +34,9 @@ it('ترتيب الأعمدة: الحالة بعد «قيمة الفاتورة»
   expect(at).toBeGreaterThan(-1);
   expect(labels.slice(at, at + 3)).toEqual(['قيمة الفاتورة', 'حالة المستند', 'حالة التسوية']);
   expect(labels.at(-1)).toBe('حالة التسوية');
+  // «الفاتورة» و«الأسرة» عمودين منفصلين (طلب أحمد 7 ديسمبر 2026)، والفاتورة الأول بعد التاريخ.
+  expect(labels.indexOf('الفاتورة')).toBeGreaterThan(-1);
+  expect(labels.indexOf('الفاتورة')).toBeLessThan(labels.indexOf('الأسرة'));
   for (const gone of ['المتبقي', 'المسدد', 'مخصوم بإشعار دائن', 'رصيد مطبّق']) expect(labels).not.toContain(gone);
 });
 

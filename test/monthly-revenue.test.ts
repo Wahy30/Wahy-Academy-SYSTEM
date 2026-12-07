@@ -11,6 +11,9 @@ import { createCard } from './support/families-harness';
 import { reversePayment } from '../src/modules/billing/payment-reversals';
 import { backfillLedgerSource } from '../src/modules/billing/ledger-reconciliation';
 import { active,invoice as managedInvoice,env,expect,resetFamilies,admin,owner,ctx,run,stmt,ulid,receipt,refundGate,snapshot } from './support/accounting-review-2';
+// قرار الأب ٧ ديسمبر ٢٠٢٦: اللي مسجّل السداد مبيبقاش منفّذ المرتجع كمان (maker/checker).
+// المنفّذ لازم يكون صاحب الطلب، وصاحب الطلب لازم يبقى غير المسجّل وغير المعتمد — فبنستخدم مالك تاني (u_owner2).
+const owner2:Principal={kind:'user',userId:'u_owner2',role:'owner'};
 
 beforeAll(resetFamilies,120000);
 let phone=180;const phoneNext=()=>'+1202555'+String(++phone).padStart(4,'0');
@@ -30,7 +33,7 @@ async function approve(payment_id:string,currency:Currency,amount:number,at:stri
   const allocation=await stmt('SELECT id FROM payment_allocations WHERE payment_id=?1',payment_id).first<{id:string}>();
   if(!allocation)throw Error('missing fictional refund allocation');
   const idempotency_key=crypto.randomUUID();
-  const a=await createRefundApproval(ctx(owner,env.DB,new Date(at)),{payment_id,currency,amount,reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key,allocations:[{allocation_id:allocation.id,amount}]});
+  const a=await createRefundApproval(ctx(owner,env.DB,new Date(at)),{payment_id,currency,amount,reason_code:'service_cancelled',requester_user_id:'u_owner2',idempotency_key,allocations:[{allocation_id:allocation.id,amount}]});
   return {approval_id:a.approval_id,idempotency_key};
 }
 
@@ -58,12 +61,12 @@ it('P1-T09-13: later refund leaves receipt month unchanged; same-day refund and 
   const approved=await approve(p.payment_id,'USD',400,'2026-03-31T21:59:00.000Z'),receiptMonth=await read('2026-03');
   expect(delta(receiptMonth,march)).toEqual([money('USD',1000,0,1000),money('EGP',0,0,0)]);
   expect(await read('2026-04')).toEqual(april);
-  const refund=await recordRefund(ctx(admin,env.DB,new Date('2026-03-31T22:00:00.000Z')),approved);
+  const refund=await recordRefund(ctx(owner2,env.DB,new Date('2026-03-31T22:00:00.000Z')),approved);
   expect(await stmt('SELECT created_at FROM refunds WHERE id=?1',refund.refund_id).first()).toEqual({created_at:'2026-03-31T22:00:00.000Z'});
   expect(await read('2026-03')).toEqual(receiptMonth);
   expect(delta(await read('2026-04'),april)).toEqual([money('USD',0,400,-400),money('EGP',0,0,0)]);
   const e=await pay('EGP',800,'2026-05-15T10:00:00.000Z'),sameDay=await approve(e.payment_id,'EGP',300,'2026-05-15T11:00:00.000Z');
-  await recordRefund(ctx(admin,env.DB,new Date('2026-05-15T12:00:00.000Z')),sameDay);
+  await recordRefund(ctx(owner2,env.DB,new Date('2026-05-15T12:00:00.000Z')),sameDay);
   const stable=await snapshot();
   expect(delta(await read('2026-05'),may)).toEqual([money('USD',0,0,0),money('EGP',800,300,500)]);
   expect(await read('2026-03')).toEqual(receiptMonth);expect(await snapshot()).toEqual(stable);
@@ -73,8 +76,8 @@ it('P1-T09-13: summer-time refund boundary and two partial refunds on one paymen
   const jul=await read('2026-07'),aug=await read('2026-08');
   const p=await pay('USD',1000,'2026-07-10T12:00:00.000Z');
   const first=await approve(p.payment_id,'USD',200,'2026-07-31T20:00:00.000Z'),second=await approve(p.payment_id,'USD',150,'2026-07-31T20:00:00.000Z');
-  await recordRefund(ctx(admin,env.DB,new Date('2026-07-31T20:59:00.000Z')),first);
-  await recordRefund(ctx(admin,env.DB,new Date('2026-07-31T21:00:00.000Z')),second);
+  await recordRefund(ctx(owner2,env.DB,new Date('2026-07-31T20:59:00.000Z')),first);
+  await recordRefund(ctx(owner2,env.DB,new Date('2026-07-31T21:00:00.000Z')),second);
   expect(delta(await read('2026-07'),jul)).toEqual([money('USD',1000,200,800),money('EGP',0,0,0)]);
   expect(delta(await read('2026-08'),aug)).toEqual([money('USD',0,150,-150),money('EGP',0,0,0)]);
 });
@@ -168,8 +171,8 @@ it('Dot D: a cash refund from reversal credit is not deducted from revenue a sec
     const lot=(await readFamilyCredit(ctx(owner,env.DB,at),{family_id:f,currency:'USD'})).lots[0]!;
     const a=await stmt('SELECT id FROM payment_allocations WHERE payment_id=?1',payment_id).first<{id:string}>();if(!a)throw Error('missing fictional allocation');
     const idempotency_key=crypto.randomUUID();
-    const ap=await createRefundApproval(ctx(owner,env.DB,at),{payment_id,amount:400,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key,allocations:[{allocation_id:a.id,amount:400}],credit_lot_id:lot.id});
-    await recordRefund(ctx(admin,env.DB,at),{approval_id:ap.approval_id,idempotency_key});
+    const ap=await createRefundApproval(ctx(owner,env.DB,at),{payment_id,amount:400,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_owner2',idempotency_key,allocations:[{allocation_id:a.id,amount:400}],credit_lot_id:lot.id});
+    await recordRefund(ctx(owner2,env.DB,at),{approval_id:ap.approval_id,idempotency_key});
   };
   const sep=await read('2026-09'),oct=await read('2026-10');
   // نفس الشهر: دفعة 1000 ← عكس كامل لرصيد ← رد 400 من الرصيد

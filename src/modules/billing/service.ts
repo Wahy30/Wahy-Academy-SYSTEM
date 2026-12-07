@@ -11,7 +11,7 @@ import { PAYMENT_WITHOUT_JOURNAL_WARNING } from './payment-journal-alert';
 import { ASSERT_INVOICE, LIVE_FAMILY_SQL, byKey, countRows, futureInvoiceTotals, invoiceRows, invoiceSettlement, listRows, paymentView, type AllocationView, type PaymentView } from './queries';
 import { allocationLimit, checkAllocationLimit, conflict, invalid, isId, MAX_PAGE_SIZE, normalize, sha256, type PaymentInput } from './validation';
 import { sourceEnabled,stageNewPaymentLedger } from './ledger-legacy';
-import { ledgerAuth,guardActor,ledgerConflict } from './ledger-common';
+import { ledgerAuth,guardActor,ledgerConflict,paymentWriteAuth,DIRECT_PAYMENT_ROLES } from './ledger-common';
 import { guardPossibleDuplicate } from './duplicates';
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 export interface Ctx{db:D1Database;tx:Tx;auth:Authorization;now:Date;appEnv?:unknown}
@@ -81,7 +81,7 @@ export async function planPayment(ctx:Ctx,v:PaymentFacts,{key,ref,fingerprint}:A
   await options.beforeWrite?.();
   const ledgerActive=await sourceEnabled(ctx.db,'payment');
   ctx.tx.assert("SELECT 1 FROM financial_source_types WHERE code='payment' AND active=?1",[ledgerActive?1:0]);
-  if(ledgerActive)guardActor(ctx,await ledgerAuth(ctx));
+  if(ledgerActive)guardActor(ctx,await paymentWriteAuth(ctx));
   const accountId=v.account_id??null;
   if(accountId!==null){
     if(!await ctx.db.prepare(CASH_ACCOUNT_SQL).bind(accountId).first())return conflict('receiving account must be an active cash-type asset account','invalid_state');
@@ -117,7 +117,6 @@ export async function planPayment(ctx:Ctx,v:PaymentFacts,{key,ref,fingerprint}:A
   ctx.tx.emit('payment.recorded',{paymentId,familyId:v.family_id,amountMinor:v.amount,currency:v.currency});
   return {payment_id:paymentId,reference,amount:v.amount,currency:v.currency,allocations,...(ledgerActive?{}:{ledger_warning:PAYMENT_WITHOUT_JOURNAL_WARNING})};
 }
-const DIRECT_PAYMENT_ROLES: Role[]=['owner','admin','accountant'];
 /** مبلغ بالوحدات الصغرى ← نص مقروء للرسالة العربية (مثال: 1,200.00 USD). */
 const moneyText=(minor:number,currency:string)=>`${(minor/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})} ${currency}`;
 export async function record(ctx:Ctx,input:unknown):Promise<PaymentView>{

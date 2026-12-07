@@ -8,6 +8,7 @@ import { REASON_TEXT } from '../../shared/reason-text';
 import { requireScope,type Ctx } from './service';
 import { EXPENSE_ACCESS } from '../../contracts/expense-access';
 import { effectiveScope } from '../../contracts/effective-grants';
+import type { Role } from '../../contracts/types';
 
 export const ledgerConflict=(e:unknown)=>e instanceof ApiError&&e.code==='conflict'||/ledger_(duplicate|immutable|mapping_conflict|post_conflict|line_conflict|finalize_conflict|unposted)|UNIQUE constraint failed: (journal_|ledger_|financial_|period_locks)/i.test(String(e));
 export function fields(input:unknown,keys:readonly string[]):Record<string,unknown>{
@@ -92,6 +93,20 @@ export async function expenseWriteAuth(ctx:Ctx){
   return args;
 }
 export function guardActor(ctx:Ctx,args:string[]){ctx.tx.assert(ACTOR,args);}
+/** الأدوار اللي بتسجّل دفعة مباشرة — مصدر واحد للسيرفر (record) وللبوابة (paymentWriteAuth). */
+export const DIRECT_PAYMENT_ROLES: readonly Role[]=['owner','admin','accountant'];
+/**
+ * بوابة **كتابة الدفعة** (قرار ٧ ديسمبر ٢٠٢٦): المحاسب بيسجّل الدفعة بالتعريف، والـ`ledgerAuth` مشتركة مع الإقفال
+ * والمرتجعات والمرتبات والإعلانات فمينفعش تتوسّع. الأدوار من `DIRECT_PAYMENT_ROLES` — نفس اللي في `record()`.
+ */
+export async function paymentWriteAuth(ctx:Ctx){
+  requireScope(ctx.auth,['billing.recordPayment']);
+  const p=ctx.auth.principal;
+  if(p.kind!=='user'||!DIRECT_PAYMENT_ROLES.includes(p.role)||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden','direct payment requires owner, admin or accountant','not_permitted');
+  const args=[p.userId,p.role];
+  if(!await ctx.db.prepare(ACTOR).bind(...args).first())throw new ApiError('forbidden','payment actor unavailable','not_permitted');
+  return args;
+}
 // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
 const SOLE_OWNER="SELECT 1 FROM users WHERE id=?1 AND role='owner' AND active=1 AND deleted_at IS NULL AND (SELECT COUNT(*) FROM users WHERE role='owner' AND active=1 AND deleted_at IS NULL)=1";
 // Ahmed has NOT confirmed the sole-owner self-approval exception as a rule; keep it OFF.

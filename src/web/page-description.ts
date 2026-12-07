@@ -9,6 +9,9 @@ import type { ReactNode } from 'react';
 export type DescriptionRenderer = () => ReactNode;
 type Setter = (render: DescriptionRenderer | null) => void;
 export const PageDescriptionCtx = createContext<Setter | null>(null);
+/** طلب أحمد 7 ديسمبر (مساءً): صفحة الليست زي أودو — المسار والأزرار والبحث وبعدين الجدول على طول، من غير سطر وصف.
+ *  الشل بيعلن هنا إن الصفحة ليست، وPageHeader بيسيب الوصف؛ صفحات السجل والنماذج بتفضل تعرضه. */
+export const ListLayoutCtx = createContext(false);
 
 export function usePageDescription(node: ReactNode) {
   const set = useContext(PageDescriptionCtx);

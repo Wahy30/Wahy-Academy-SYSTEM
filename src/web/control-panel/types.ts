@@ -18,6 +18,8 @@ export type PanelConfig = {
   description?: ReactNode;
   /** مسار مخصص (شاشات أعمق من «صفحة + سجل»)، بيحل محل المسار الافتراضي كله. */
   crumbs?: Crumb[];
+  /** زرار الإنشاء الأساسي (زي «جديد» في أودو): أول زرار في الصف قبل التصدير، من كمبوننت ActionButton. */
+  create?: ReactNode;
   actions?: ReactNode;
   search?: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; numeric?: boolean };
   filters?: ReactNode;

@@ -98,7 +98,7 @@ main:has(.wahy-form-view[data-record]) .screen-heading:not(.wahy-form-view *) { 
      و`overflow-y: hidden` — يعني ٦٠٠ بكسل من سجل التغييرات مش موجودة على الشاشة ومش قابلة للوصول.
      القاعدة: الشاتر بيسكرول جوّه نفسه، مش مع المستند ومش بيتقص. `auto` بيسيب القايمة تسكرول لو حصلها
      حصر ارتفاع، ولو ماحصلش (زي الحالة المقيسة) العمود نفسه هو اللي بيسكرول — المحتوى بيوصل في الحالتين. */
-  .wahy-form-view[data-record] .wahy-form-aside { display: flex; flex-direction: column; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .wahy-form-view[data-record] .wahy-form-aside { display: flex; flex-direction: column; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; position: sticky; inset-block-start: var(--shell-bar-h, 46px); align-self: start; max-block-size: calc(100dvh - var(--shell-bar-h, 46px) - var(--cp-h, 0px)); }
   .wahy-form-view[data-record] .wahy-form-aside .chatter { display: flex; flex-direction: column; flex: 1 1 auto; min-block-size: 0; }
   /* قياس الصفحة الحقيقية (7 ديسمبر 2026 على c4e21c25): القايمة كان ليها سكرول خاص بيها clientHeight 1237
      مقابل scrollHeight 1240 — 3 بكسل شريط جوه عمود بيسكرول أصلاً. شريط جوه شريط. القايمة مالهاش سكرول:
@@ -115,15 +115,17 @@ main:has(.wahy-form-view[data-record]) .screen-heading:not(.wahy-form-view *) { 
    الموبايل (أقل من 768px) زي ما هو: الصفحة بتتمرر عادي، وتحت 476px مساحة لشيت الإجراءات الثابت. */
 @media (min-width: 768px) {
   .content:has(.wahy-form-view[data-record]) { padding-block-end: 0; }
-  .wahy-form-view[data-record] { block-size: calc(100dvh - var(--shell-bar-h, 46px) - var(--cp-h, 0px)); min-block-size: 0; overflow-y: auto; scrollbar-gutter: auto; }
+  /* قرار ٧ ديسمبر ٢٠٢٦ (شريط ١٥px على شاشة أحمد): الحاوية مالهاش ارتفاع ثابت ولا سكرول داخلي —
+     الصفحة هي اللي بتسكرول، والمستند بياخد طوله الطبيعي. */
+  .wahy-form-view[data-record] { block-size: auto; min-block-size: calc(100dvh - var(--shell-bar-h, 46px) - var(--cp-h, 0px)); overflow: visible; }
   .wahy-form-view[data-record] > .wahy-form-layout { min-block-size: 0; }
   .wahy-form-view[data-record] .wahy-form-statusbar-slot { position: sticky; inset-block-start: 0; z-index: 6; }
 }
 @container wahy-form (min-width: 1260px) {
-  .wahy-form-view[data-record] > .wahy-form-layout[data-has-aside=true] { flex: 1 1 0; block-size: 100%; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  .wahy-form-view[data-record] > .wahy-form-layout[data-has-aside=true] { flex: 1 1 auto; block-size: auto; grid-template-rows: auto; align-items: start; }
   /* direction: ltr على الحاوية بس عشان السكرول بار ييجي على الحافة اللي جنب الشاتر؛ المحتوى نفسه بيفضل RTL. */
   /* الشاتر مش في القايمة: عموده ثابت وبيتمرر جواه القايمة بس — لو دخل هنا بيبقى سكرولين على عمود واحد. */
-  .wahy-form-view[data-record] .wahy-form-layout[data-has-aside=true] > .wahy-form-main { min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; direction: ltr; }
+  .wahy-form-view[data-record] .wahy-form-layout[data-has-aside=true] > .wahy-form-main { min-block-size: 0; overflow: visible; direction: ltr; }
   .wahy-form-view[data-record] .wahy-form-layout[data-has-aside=true] > :is(.wahy-form-main, .wahy-form-aside)[dir=rtl] > * { direction: rtl; }
 }
 @media (max-width: 475px) {

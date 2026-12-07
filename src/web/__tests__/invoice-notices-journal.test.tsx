@@ -157,7 +157,9 @@ it('CSS: التمرير جوه شاشة السجل على الديسكتوب ب�
   const desktop = css.slice(css.indexOf('@media (min-width: 768px)'));
   expect(desktop).toMatch(/\.content:has\(\.wahy-form-view\[data-record\]\) \{ padding-block-end: 0; \}/);
   expect(desktop).toMatch(/\.wahy-form-view\[data-record\] \{ block-size: calc\(100dvh - var\(--shell-bar-h, 46px\) - var\(--cp-h, 0px\)\);[^}]*overflow-y: auto/);
-  expect(css).toMatch(/:is\(\.wahy-form-main, \.wahy-form-aside\) \{ min-block-size: 0; overflow-y: auto;/);
+  // المستند مالوش سكرول داخلي — السكرول على حاوية العرض، والـaside هو اللي بيسكرول لوحده.
+  expect(css).toMatch(/\.wahy-form-layout\[data-has-aside=true\] > \.wahy-form-main \{ min-block-size: 0; overflow: visible;/);
+  expect(css).toMatch(/\.wahy-form-view\[data-record\] \.wahy-form-aside \{[^}]*overflow-y: auto/);
   expect(css).not.toMatch(/padding: 12px var\(--wahy-form-padding-inline\) 96px/);
   // شيت إجراءات الموبايل الثابت لسه ليه مساحته.
   expect(css.slice(css.indexOf('@media (max-width: 475px)'))).toMatch(/padding-block-end: 96px/);

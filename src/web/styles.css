@@ -286,7 +286,6 @@ table > tfoot > tr::before { content: ''; display: table-cell; border-bottom: 1p
 .config-panel h3, .config-form legend, .billing-panel h3, .billing-form legend { color: var(--ink); }
 .billing-screen label, .billing-dialog label, .billing-field-label { color: var(--ink-2); }
 .billing-screen input, .billing-screen select, .billing-form input, .billing-form select, .billing-dialog select, .billing-dialog textarea { border-color: var(--border-strong); border-radius: var(--radius); min-height: 40px; }
-.config-form button, .billing-screen button, .billing-form button, .billing-dialog button { min-height: var(--control-min-h, 40px); }
 .section-tabs, .billing-tabs, .reports-tabs, .old-chat-tabs { display: inline-flex; flex-wrap: wrap; gap: .25rem; padding: .3rem; background: #e9eeec; border: 0; border-radius: 12px; }
 .section-tabs button, .billing-tabs button, .reports-tabs button, .old-chat-tabs button { background: transparent; color: var(--ink-2); border: 0; box-shadow: none; min-height: 36px; padding: .45rem 1rem; }
 .section-tabs button:hover:not(:disabled), .billing-tabs button:hover:not(:disabled), .reports-tabs button:hover:not(:disabled) { background: #ffffff99; color: var(--ink); }

@@ -125,8 +125,12 @@ it('عمود الشاتر مستقل: ارتفاعه من الشاشة، وال�
   // قرار أحمد 7 ديسمبر 2026: القايمة مالهاش سكرول خاص — العمود هو اللي بيسكرول (كانت بتعمل شريط تالت 3 بكسل).
   expect(css).toMatch(/\.wahy-form-view\[data-record\] \.wahy-form-aside \.chatter-list\s*\{[^}]*overflow:\s*visible/);
   expect(css).not.toMatch(/\.wahy-form-view\[data-record\] \.wahy-form-aside \.chatter-list\s*\{[^}]*overflow-y:\s*auto/);
-  // ونفس نموذج التمرير المزدوج بقى من 1260 (كان 1534): المستند في عموده والشاتر في عموده.
-  expect(css).toMatch(/@container wahy-form \(min-width: 1260px\)\s*\{[\s\S]*?\.wahy-form-main\s*\{[^}]*overflow-y:\s*auto/);
+  // قرار ٧ ديسمبر ٢٠٢٦ (شريط ١٥px على شاشة أحمد): عمود المستند مالهوش سكرول داخلي خالص —
+  // السكرول على حاوية العرض (.wahy-form-view)، والـaside هو اللي بيسكرول لوحده وبيبقى sticky.
+  expect(css).toMatch(/@container wahy-form \(min-width: 1260px\)\s*\{[\s\S]*?\.wahy-form-main\s*\{[^}]*overflow:\s*visible/);
+  expect(css).not.toMatch(/\.wahy-form-layout\[data-has-aside=true\] > \.wahy-form-main \{[^}]*overflow-y:\s*auto/);
+  expect(css).toMatch(/\.wahy-form-view\[data-record\] \.wahy-form-aside \{[^}]*position:\s*sticky/);
+  expect(css).toMatch(/\.wahy-form-view\[data-record\] \.wahy-form-aside \{[^}]*overflow-y:\s*auto/);
 });
 
 it('صفحة الفاتورة ومحرر المسودة الاتنين بيركّبوا عمود الشاتر المركزي', () => {

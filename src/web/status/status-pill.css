@@ -29,18 +29,18 @@
    success var(--c-paid-fg) · success-soft var(--c-paid-bg)/var(--c-paid-text) · danger var(--c-critical-fg)
    «info» بقى عائلة الأزرق (قرار أحمد 7 ديسمبر 2026): التركواز #0d9488 كان لون سادس برّه الخمسة،
    و«مسوّاة بإشعار دائن» هي اللي بتلبسه — بقت var(--c-info-bg)/var(--c-info-border)/var(--c-info-text) زي باقي أزرق السيستم. */
-.status-pill[data-family=settlement][data-tone=success]      { background: var(--c-paid-fg); border-color: var(--c-paid-text); color: var(--c-on-primary); }
+.status-pill[data-family=settlement][data-tone=success]      { background: var(--c-paid-bg); border-color: var(--c-paid-border); color: var(--c-paid-text); }
 .status-pill[data-family=settlement][data-tone=success-soft] { background: var(--c-paid-bg); border-color: var(--c-paid-border); color: var(--c-paid-text); }
-.status-pill[data-family=settlement][data-tone=info]         { background: var(--c-info-bg); border-color: var(--c-info-border); color: var(--c-info-text); }
-.status-pill[data-family=settlement][data-tone=danger]       { background: var(--c-critical-fg); border-color: var(--c-critical-text); color: var(--c-on-primary); }
+.status-pill[data-family=settlement][data-tone=info]         { background: var(--c-info-border); border-color: var(--c-info-text); color: var(--c-info-text); }
+.status-pill[data-family=settlement][data-tone=danger]       { background: var(--c-critical-bg); border-color: var(--c-critical-border); color: var(--c-critical-text); }
 /* «تسوية مختلطة» (قرار أحمد 7 ديسمبر 2026): لازم تفرق عن «غير مسددة» الرمادي — نفس أصفر المقياس
    بالحرف (var(--c-pending-bg)/var(--c-pending-text)/var(--c-pending-border))، مش لون سادس. */
 .status-pill[data-family=settlement][data-tone=warning]      { background: var(--c-pending-bg); border-color: var(--c-pending-border); color: var(--c-pending-text); }
 /* مستند: ألوان شارة الحالة في أودو 14 (Bootstrap 4) — draft info · posted success · cancel danger. */
-.status-pill[data-family=document][data-tone=draft]  { background: var(--c-info-fg); border-color: var(--c-info-text); color: var(--c-on-primary); }
+.status-pill[data-family=document][data-tone=draft]  { background: var(--c-info-bg); border-color: var(--c-info-border); color: var(--c-info-text); }
 /* قرار أحمد 7 ديسمبر 2026: «صادرة» و«مسددة بالكامل» نفس الأخضر بالظبط — متفرّقهمش. */
-.status-pill[data-family=document][data-tone=posted] { background: var(--c-paid-fg); border-color: var(--c-paid-text); color: var(--c-on-primary); }
-.status-pill[data-family=document][data-tone=cancel] { background: var(--c-tray); border-color: var(--c-border); color: var(--c-muted); } /* قرار أحمد 7 ديسمبر 2026: «ملغاة» حالة غير نشطة مش خطأ — محايدة، و«خطر» بس على Critical. */
+.status-pill[data-family=document][data-tone=posted] { background: var(--c-paid-bg); border-color: var(--c-paid-border); color: var(--c-paid-text); }
+.status-pill[data-family=document][data-tone=cancel] { background: var(--c-tray); border-color: var(--c-border); color: var(--c-ghost); } /* قرار أحمد 7 ديسمبر 2026: «ملغاة» حالة غير نشطة مش خطأ — محايدة، و«خطر» بس على Critical. */
 
 /* مقياس اللون الواحد (قرار أحمد 7 ديسمبر 2026): أخضر = شغال/خلص · أصفر = مستني/محتاج انتباه ·
    أحمر = ملغي/موقوف/مرفوض · تيل = حالة خاصة · رمادي = محايد/لسه ما بدأش.

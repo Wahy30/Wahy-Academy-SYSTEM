@@ -38,12 +38,12 @@
 .state-ribbon[data-size=xl] { --ribbon-s: 192px; --ribbon-font: 12px; }
 
 /* الدرجات: لون أساسي + درجة أغمق للتدرّج. الأخضر الفاتح خلفيته فاتحة ونصه غامق عشان التباين. */
-.state-ribbon[data-tone=success]      { --ribbon-bg: var(--c-paid-fg); --ribbon-bg-2: var(--c-paid-text); }
+.state-ribbon[data-tone=success]      { --ribbon-bg: var(--c-paid-text); --ribbon-bg-2: var(--c-paid-text); }
 .state-ribbon[data-tone=success-soft] { --ribbon-bg: var(--c-paid-bg); --ribbon-bg-2: var(--c-paid-border); --ribbon-ink: var(--c-paid-text); }
 /* قرار أحمد 7 ديسمبر 2026 (بتفويض المنسق): «مسوّاة بإشعار دائن» مالهاش شكلين — التركواز #0d9488
    كان لون سادس برّه الخمسة، والشريط بقى عائلة الأزرق نفس قيم status-pill.css: var(--c-info-bg)/var(--c-info-border)/var(--c-info-text). */
 .state-ribbon[data-tone=info]         { --ribbon-bg: var(--c-info-bg); --ribbon-bg-2: var(--c-info-border); --ribbon-ink: var(--c-info-text); }
-.state-ribbon[data-tone=danger]       { --ribbon-bg: var(--c-critical-fg); --ribbon-bg-2: var(--c-critical-text); }
+.state-ribbon[data-tone=danger]       { --ribbon-bg: var(--c-critical-text); --ribbon-bg-2: var(--c-critical-text); }
 
 .state-ribbon-band {
   position: absolute;

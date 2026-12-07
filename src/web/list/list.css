@@ -117,7 +117,7 @@ table.lv-table > thead > tr::before, table.lv-table > tbody > tr::before { conte
 .lv-table tbody tr:hover td.lv-sticky-end, .lv-table tbody tr.lv-selected td.lv-sticky-end { background: var(--brand-soft); }
 
 /* عمود «#» (طلب أحمد 5 ديسمبر): رقم الصف وبيتثبت مع الهيدر وقت السكرول الأفقي. */
-.lv-table .lv-num { width: 3.1rem; min-width: 3.1rem; text-align: end; font-variant-numeric: tabular-nums; color: var(--muted); background: var(--surface); }
+.lv-table .lv-num { width: 3.1rem; min-width: 3.1rem; text-align: end; font-variant-numeric: tabular-nums; color: var(--c-ghost); background: var(--surface); }
 
 .lv-table thead th.lv-num { z-index: 4; inset-inline-start: 0; background: var(--lv-head-bg); color: var(--lv-head-ink); }
 

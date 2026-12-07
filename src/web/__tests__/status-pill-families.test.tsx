@@ -64,7 +64,8 @@ it('«صادرة» و«مسددة بالكامل» هما الوحيدين ال�
   // قرار أحمد 7 ديسمبر 2026: «ملغاة» محايدة (مقفولة، مش مشكلة) و«خطر» على Critical — لازم يفضلوا متفرقين.
   expect(block('.status-pill[data-family=document][data-tone=cancel]')).not.toBe(block('.status-pill[data-family=settlement][data-tone=danger]'));
   expect(block('.status-pill[data-family=document][data-tone=cancel]')).toContain(tok('c-tray'));
-  expect(block('.status-pill[data-family=document][data-tone=cancel]')).toContain(tok('c-muted'));
+  // 7 ديسمبر 2026 (تباين): الرمادي على خلفية #f1f5f9 كان 4.34 — أقل من 4.5. بقى --c-ghost (6.92).
+  expect(block('.status-pill[data-family=document][data-tone=cancel]')).toContain(tok('c-ghost'));
 });
 
 it('طلبات الدفع: نفس ألوان الشاشة قبل التوحيد (تحذير/نجاح/خطر)', () => {

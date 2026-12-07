@@ -280,7 +280,7 @@ table > tfoot > tr::before { content: ''; display: table-cell; border-bottom: 1p
 .billing-screen label, .billing-dialog label, .billing-field-label { color: var(--ink-2); }
 .billing-screen input, .billing-screen select, .billing-form input, .billing-form select, .billing-dialog select, .billing-dialog textarea { border-color: var(--border-strong); border-radius: var(--radius); min-height: 40px; }
 .section-tabs { display: inline-flex; flex-wrap: wrap; gap: .25rem; padding: .3rem; background: var(--c-tray); border: 0; border-radius: 12px; }
-.section-tabs button { background: transparent; color: var(--ink-2); border: 0; box-shadow: none; min-height: 36px; padding: .45rem 1rem; }
+.section-tabs button { background: transparent; color: var(--c-ghost); border: 0; box-shadow: none; min-height: 36px; padding: .45rem 1rem; }
 .section-tabs button:hover:not(:disabled) { background: color-mix(in srgb, var(--c-on-primary) 60%, transparent); color: var(--ink); }
 .section-tabs button[aria-pressed=true] { background: var(--c-on-primary); color: var(--brand); box-shadow: var(--shadow-sm); }
 .billing-summary > div { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }

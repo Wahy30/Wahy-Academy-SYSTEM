@@ -39,7 +39,7 @@ it('الكانبان: شارة الحالة مكوّن StatusPill بدرجة ا�
 it('شريط الحالة: مفيش شارة تسوية خالص (قرار أحمد 7 ديسمبر) — الشرائح للمستند بس', { timeout: 20000 }, async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const [{ InvoiceStatusBar }] = await Promise.all([import('../../modules/billing/ui/invoice/InvoiceStatusBar')]);
-  await mount(createElement(InvoiceStatusBar, { document: 'issued', settlement: 'partially_settled' }));
+  await mount(createElement(InvoiceStatusBar, { document: 'issued' }));
   // الشريط المايل على الفاتورة بيقول التسوية، فالشريط العلوي مبيكرّرهاش ومبيسيبش خانة فاضية.
   expect(host.querySelector('.wahy-form-status-badge')).toBeNull();
   expect([...host.querySelectorAll('.wahy-form-state')].map(s => s.textContent)).toEqual(['مسودة', 'صادرة']);

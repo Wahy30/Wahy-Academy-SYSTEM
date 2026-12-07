@@ -179,7 +179,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
     !isDraft && data?.review ? <span key="review">تمت المراجعة</span> : null,
   ].filter(Boolean);
   return <section className="invoice-route" aria-label="صفحة الفاتورة">
-    <FormViewLayout record notices={<FormNotices label="تنبيهات الفاتورة" items={notices} />} statusbar={data && doc && <InvoiceStatusBar document={barDoc} settlement={barSettlement} coverage={coverage}>
+    <FormViewLayout record notices={<FormNotices label="تنبيهات الفاتورة" items={notices} />} statusbar={data && doc && <InvoiceStatusBar document={barDoc}>
 <ActionBar>
                 {isDraft && onEditDraft && doc && act_('edit_draft', 'تعديل المسودة', () => onEditDraft(doc.family_id, (data as { draft: DraftDoc }).draft.id), 'primary')}
         {isDraft && act_('confirm_draft', 'إصدار الفاتورة', () => void act(async () => {

@@ -49,7 +49,7 @@ function TaskList({me,onOpen,onCreate}:{me:Me;onOpen:(id:string)=>void;onCreate:
     {id:'scope',label:'نطاق المهمة',value:scope,display:optionLabel(scopeOptions,scope),onRemove:()=>changeScope('')},
   ]);
   const actions=<>{canWriteTasks(me)&&<button className="primary-action" type="button" onClick={onCreate}>مهمة جديدة</button>}<button type="button" className="link" onClick={reload}>تحديث المهام</button></>;
-  const cursorPager=resource.status==='ready'?{count:cursors.length,next:resource.data.next_cursor,onBack:()=>setCursors(c=>c.slice(0,-1)),onNext:(next:string)=>setCursors(c=>[...c,next])}:undefined;
+  const cursorPager=resource.status==='ready'?{count:cursors.length,next:resource.data.next_cursor,total:resource.data.total,shown:resource.data.rows.length,onBack:()=>setCursors(c=>c.slice(0,-1)),onNext:(next:string)=>setCursors(c=>[...c,next])}:undefined;
   const registered=useToolbar({filters,facets,actions,cursorPager},JSON.stringify([status,scope,cursors,resource.status,cursorPager?.next,canWriteTasks(me),me.user.role]));
   return <>{!registered&&<FilterBar>{filters}{actions}</FilterBar>}
     {resource.status==='loading'&&<LoadingState/>}

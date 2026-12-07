@@ -183,28 +183,10 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
       const settle = settleOf(r.inv as { status: string; document?: string | null; settlement?: string | null });
       return <StatusPill tone={settle.tone}>{settle.text}</StatusPill>;
     } },
-    { key: 'remaining', label: 'المتبقي', align: 'end', sortable: true, render: r => {
-      if (r.kind === 'draft') return <span className="billing-note">لسه ما اتحسبش</span>;
-      const rem = billingGaps.remaining(r.inv);
-      return rem === null ? <UnavailableInline/> : <Money amount={rem} currency={r.inv.currency}/>;
-    } },
-    // قرار اللجنة 7 ديسمبر 2026: «المسدد» الكاش بس، والمخصوم عمودين — إشعار دائن و رصيد مطبّق — مفيش رقم واحد مدموج.
-    { key: 'paid', label: 'المسدد', align: 'end', sortable: true, render: r => {
-      if (r.kind === 'draft') return <span className="billing-note">لسه ما اتحسبش</span>;
-      const paid = (r.inv as { paid_amount?: number | null }).paid_amount;
-      return typeof paid === 'number' ? <Money amount={paid} currency={r.inv.currency}/> : <UnavailableInline/>;
-    } },
-    // قرار 7 ديسمبر 2026 (عيب 00239): «إشعار دائن» و«رصيد مطبّق» عمودين — الاتنين بيخصموا من المتبقي بس مش نفس الحاجة.
-    { key: 'credit_note', label: 'مخصوم بإشعار دائن', align: 'end', sortable: true, render: r => {
-      if (r.kind === 'draft') return <span className="billing-note">لسه ما اتحسبش</span>;
-      const v = (r.inv as { credit_note_amount?: number | null }).credit_note_amount;
-      return typeof v === 'number' ? <Money amount={v} currency={r.inv.currency}/> : <UnavailableInline/>;
-    } },
-    { key: 'credit_applied', label: 'رصيد مطبّق', align: 'end', sortable: true, render: r => {
-      if (r.kind === 'draft') return <span className="billing-note">لسه ما اتحسبش</span>;
-      const v = (r.inv as { credit_applied_amount?: number | null }).credit_applied_amount;
-      return typeof v === 'number' ? <Money amount={v} currency={r.inv.currency}/> : <UnavailableInline/>;
-    } },
+    // طلب أحمد 7 ديسمبر 2026 (سكرين شوت على جدول الفواتير): «الأربع عواميد دول شلهم» —
+    // المتبقي · المسدد · مخصوم بإشعار دائن · رصيد مطبّق اتشالوا من **الجدول** بس.
+    // الأرقام لسه موجودة في التصدير: `csvColumns` تحت (تصدير الظاهر) و`invoice-export.ts:39` (تصدير السيرفر)
+    // وكارت الأرقام على صفحة الفاتورة وكشف حساب الأسرة. حذف عمود من الشاشة مش حذف رقم من الحساب.
   ];
 
   // الشرائح: الفلاتر النشطة ظاهرة في الشريط، و× بيشيل الفلتر ده بس.

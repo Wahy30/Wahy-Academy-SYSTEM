@@ -51,10 +51,11 @@ describe('billing screen pilot',()=>{
     // فصل حالة المستند عن حالة التسوية، ومفيش رقم واحد مدموج.
     // عيب 00239 (7 ديسمبر): الإشعار الدائن والرصيد المطبّق عمودين، ومفيش عمود بيسمّي الرصيد المطبّق «إشعار».
     const heads = Array.from(host.querySelectorAll('.lv-table thead th')).map(t => (t.textContent ?? '').trim());
-    expect(heads).toHaveLength(12); // + عمود «#» (5 ديسمبر) + «تاريخ الفاتورة» أول عمود (7 ديسمبر)
-    expect(heads).toContain('مخصوم بإشعار دائن');
-    expect(heads).toContain('رصيد مطبّق');
-    expect(heads.some(h => h.includes('إشعار') && !h.includes('دائن'))).toBe(false);
+    // طلب أحمد 7 ديسمبر 2026: الأربع أعمدة المالية (المتبقي · المسدد · مخصوم بإشعار دائن · رصيد مطبّق)
+    // اتشالوا من الجدول. الأرقام لسه في التصدير (`csvColumns` و`invoice-export.ts`) — التصدير مش الشاشة.
+    expect(heads).toHaveLength(8); // «#» + تاريخ الفاتورة + الأسرة/الفاتورة + الاستحقاق + قيمة الفاتورة + حالة المستند + حالة التسوية + التحديد
+    for (const gone of ['المتبقي', 'المسدد', 'مخصوم بإشعار دائن', 'رصيد مطبّق']) expect(heads).not.toContain(gone);
+    expect(heads.some(h => h.includes('إشعار'))).toBe(false);
     const originalShow = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal');
     const originalClose = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'close');
     Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value() { this.setAttribute('open', ''); } });

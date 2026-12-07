@@ -1,5 +1,6 @@
 // هارنس الليست (طلب المنسق 7 ديسمبر 2026): ترتيب أعمدة قايمة الفواتير محروس بتست مش بقراءة المصفوفة.
-// القاعدة: «حالة المستند» و«حالة التسوية» بعد «قيمة الفاتورة» مباشرة، والعمود الأخير «رصيد مطبّق».
+// القاعدة: «حالة المستند» و«حالة التسوية» بعد «قيمة الفاتورة» مباشرة، والعمود الأخير «حالة التسوية».
+// طلب أحمد 7 ديسمبر 2026: الأربع أعمدة المالية (المتبقي · المسدد · مخصوم بإشعار دائن · رصيد مطبّق) اتشالوا من الجدول.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -10,7 +11,7 @@ afterEach(() => { act(() => root?.unmount()); host?.remove(); vi.unstubAllGlobal
 
 const row = { id: ID, family_id: FAM, family_name: 'أسرة محمد', reference: 'INV/2026/00161', period_start: '2026-11-01', period_end: '2026-12-01', due_date: '2026-11-05', invoice_date: '2026-12-07', currency: 'USD', subtotal: 1000, discount_total: 0, total: 1000, status: 'partial', document: 'issued', settlement: 'partially_settled', paid_amount: 0, credit_applied: 0, credit_note_reduction: 0, remaining: 1000 };
 
-it('ترتيب الأعمدة: الحالة بعد «قيمة الفاتورة» مباشرة، والعمود الأخير «رصيد مطبّق»', { timeout: 20000 }, async () => {
+it('ترتيب الأعمدة: الحالة بعد «قيمة الفاتورة» مباشرة، والعمود الأخير «حالة التسوية»، والأربع أعمدة المالية مشيلة', { timeout: 20000 }, async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ rows: [row], next_cursor: null, total: 1 }), { status: 200, headers: { 'content-type': 'application/json' } })));
   const [{ InvoiceList, useInvoiceListState }, { createElement }] = await Promise.all([
@@ -32,7 +33,8 @@ it('ترتيب الأعمدة: الحالة بعد «قيمة الفاتورة»
   const at = labels.indexOf('قيمة الفاتورة');
   expect(at).toBeGreaterThan(-1);
   expect(labels.slice(at, at + 3)).toEqual(['قيمة الفاتورة', 'حالة المستند', 'حالة التسوية']);
-  expect(labels.at(-1)).toBe('رصيد مطبّق');
+  expect(labels.at(-1)).toBe('حالة التسوية');
+  for (const gone of ['المتبقي', 'المسدد', 'مخصوم بإشعار دائن', 'رصيد مطبّق']) expect(labels).not.toContain(gone);
 });
 
 async function mountRows(rows: unknown[]) {

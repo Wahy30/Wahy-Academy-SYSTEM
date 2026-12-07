@@ -94,7 +94,7 @@ table.lv-table > thead > tr::before, table.lv-table > tbody > tr::before { conte
 /* رأس الجدول (طلب أحمد 7 ديسمبر مساءً): ثابت فوق وبلون الهوية بدرجة أغمق شوية من الشريط، والعنوان أبيض.
    اللون في متغير واحد عشان كل خلايا الرأس (العادية و«#» والمثبتة) تاخده من مكان واحد. */
 /* Data Tables من ملف الألوان الرسمي (قرار أحمد 7 ديسمبر 2026): خلفية #F8FAFC، نص #64748B، 0.75rem، يمين، حد سفلي #E2E8F0. */
-.lv-table { --lv-head-bg: var(--c-canvas); --lv-head-ink: var(--c-muted); }
+.lv-table { --lv-head-bg: var(--c-canvas); --lv-head-ink: var(--c-ghost); }
 .lv-table thead th { position: sticky; top: 0; z-index: 2; height: var(--list-head-h); padding: 0 .6rem; background: var(--lv-head-bg); border-bottom: 1px solid var(--c-border); color: var(--lv-head-ink); font-weight: 700; font-size: .75rem; text-align: start; white-space: nowrap; }
 
 .lv-table tbody td { height: var(--list-row-h); padding: 0 .6rem; border-bottom: 1px solid var(--c-border); vertical-align: middle; }
@@ -121,7 +121,7 @@ table.lv-table > thead > tr::before, table.lv-table > tbody > tr::before { conte
 
 .lv-table thead th.lv-num { z-index: 4; inset-inline-start: 0; background: var(--lv-head-bg); color: var(--lv-head-ink); }
 
-.lv-table tbody td.lv-num { position: sticky; inset-inline-start: 0; z-index: 1; }
+.lv-table tbody td.lv-num { position: sticky; inset-inline-start: 0; z-index: 1; color: var(--c-ghost); }
 
 .lv-table tbody tr:hover td.lv-num { background: var(--brand-soft); }
 

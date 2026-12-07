@@ -237,6 +237,8 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
       <ErrorState message={draftsRes.resource.message} retry={draftsRes.reload} />}
     {selected.length > 0 && <p className="hint" role="status">{selected.length} محددة. <button type="button" className="link" onClick={() => setSelected([])}>إلغاء التحديد</button></p>}
     {status === 'draft' && draftList.length > 0 && <p className="hint">المسودات مش محسوبة في إجمالي الفواتير.</p>}
+    {/* قرار أحمد ٧ ديسمبر ٢٠٢٦: القايمة بتشمل فواتير أسر ممسوحة، وأعمار الديون بتستثنيها — السطر ده بيمنع الفرق يبان كأنه خطأ. */}
+    <p className="hint">القايمة بتشمل فواتير الأسر الممسوحة (بياناتها اتشالت واسمها بيظهر «محذوف»)، وأعمار الديون بتستثنيها — فإجمالي هنا ممكن يزيد عن إجمالي هناك.</p>
     {(page || status === 'draft') && <ListView
       label={status === 'draft' ? 'مسودات' : 'الفواتير'}
       rows={status === 'draft' ? draftWindow : sorted}

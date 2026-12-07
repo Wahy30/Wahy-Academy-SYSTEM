@@ -36,6 +36,8 @@ export function AgingReport({ me }: { me: Me }) {
         <DateField label="إلى (اختياري)" value={end} onChange={setEnd} />
       </div>
       <p className="hint">«من/إلى» بيفلتروا على تاريخ ترحيل الفاتورة في الدفتر. من غيرهم التقرير بيشمل كل الفواتير الصادرة لحد اليوم اللي فوق.</p>
+      {/* قرار أحمد ٧ ديسمبر ٢٠٢٦: كل رقم في الشاشة يقول بيعدّ إيه — التقرير بيستثني الأسر الممسوحة، وقايمة الفواتير لأ. */}
+      <p className="hint">الأرقام دي <strong>بدون الأسر الممسوحة</strong> (الأسر اللي اتمسحت بياناتها مش داخلة في الإجمالي ولا في عدد الأسر)، بينما قايمة الفواتير بتعرض فواتيرها — عشان كده ممكن تلاقي فرق بين الاتنين.</p>
       {!valid && <p role="alert" className="billing-notice">اختار تواريخ صحيحة (البداية قبل النهاية).</p>}
       {valid && <Result resource={resource} reload={reload}>{(r) => r.truncated ? <p role="alert" className="billing-notice">التقرير غير متاح لأن البيانات مش كاملة. ضيّق فترة الترحيل واعرض التقرير تاني.</p> : <>
         <p className="hint">{r.invoice_count.toLocaleString('en-US')} فاتورة غير مسددة · {r.rows.length.toLocaleString('en-US')} أسرة · التقرير لحد <bdi>{formatDate(r.as_of)}</bdi>.</p>

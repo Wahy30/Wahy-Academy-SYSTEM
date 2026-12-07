@@ -114,7 +114,7 @@ function monthName(m: string, locale: string): string {
 }
 
 export function Portal() {
-  const [token] = useState(takePortalToken), [lang, setLang] = useState<Lang>(() => readLang('en')), t = TXT[lang];
+  const [token] = useState(takePortalToken), [lang, setLang] = useState<Lang>(() => readLang()), t = TXT[lang];
   useDocumentLang(lang);
   const [view, setView] = useState<MeView | null>(null), [state, setState] = useState<'loading' | 'signin' | 'sent' | 'unregistered' | 'limited' | 'cooldown' | 'ready' | 'off' | 'error' | 'badlink' | 'retry' | 'logoutpending' | 'enter'>('loading'), [email, setEmail] = useState(''), [wait, setWait] = useState(0), [askError, setAskError] = useState<string | null>(null), [verifyMsg, setVerifyMsg] = useState<string | null>(null);
   const [logoutBusy, setLogoutBusy] = useState(false), [logoutFailed, setLogoutFailed] = useState(false);

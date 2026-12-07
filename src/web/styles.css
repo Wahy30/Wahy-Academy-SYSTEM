@@ -591,7 +591,9 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .billing-drafts-pager { display: inline-flex; align-items: center; gap: .35rem; margin-inline-start: .5rem; font-size: .8rem; font-weight: 600; }
 .stale-banner { position: fixed; inset-block-start: .75rem; inset-inline: 50%; transform: translateX(50%); z-index: 90; display: flex; align-items: center; gap: .5rem; background: #7a2e2e; color: #fff; padding: .6rem .9rem; border-radius: 10px; font-size: .85rem; box-shadow: var(--shadow-md, 0 10px 24px #0003); }
 .stale-banner button { background: #fff; color: #7a2e2e; border: 0; border-radius: 8px; padding: .3rem .7rem; font-weight: 700; }
-.billing-cell { display: flex; align-items: baseline; gap: .35rem; min-width: 0; white-space: nowrap; overflow: hidden; }
+/* قرار أحمد 7 ديسمبر 2026: خلية الأسرة بتلف بدل nowrap — العمود المرن بيلف على 1100 بدل سكرول أفقي.
+   باقي أعمدة الجدول (المبالغ والتواريخ) سطر واحد عن طريق `list.css`: `tbody td:not(.lv-grow){white-space:nowrap}`. */
+.billing-cell { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem; min-width: 0; overflow: hidden; }
 .billing-cell-actions { display: flex; flex-wrap: wrap; gap: .25rem; justify-content: flex-end; }
 
 /* شريط أودو: قوايم الأقسام صف واحد أفقي جوه النافبار (عيب 5 ديسمبر: كانت بتتراص أعمدة فوق عنوان الصفحة وتغطي الفلاتر) */

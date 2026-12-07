@@ -20,12 +20,14 @@ export type PagerProps = {
   prevReason?: string | null;
   nextReason?: string | null;
   note?: string;
+  /** بيكر/استيراد ملهوش رجوع: السهم الأول بيتشال بدل ما يبقى ميت. */
+  showPrevious?: boolean;
 };
 
-export function Pager({ label, canPrev, canNext, onPrev, onNext, prevReason, nextReason, note }: PagerProps) {
+export function Pager({ label, canPrev, canNext, onPrev, onNext, prevReason, nextReason, note, showPrevious = true }: PagerProps) {
   const previousId = useId(), nextId = useId();
   return <nav className="control-panel-pager" aria-label={text.pagination}>
-    <button type="button" className="secondary control-panel-previous" aria-label={text.previous} disabled={!canPrev} {...reasonAttrs(prevReason ?? null, previousId)} onClick={() => { if (canPrev) onPrev(); }}><span aria-hidden="true" /></button>
+    {showPrevious && <button type="button" className="secondary control-panel-previous" aria-label={text.previous} disabled={!canPrev} {...reasonAttrs(prevReason ?? null, previousId)} onClick={() => { if (canPrev) onPrev(); }}><span aria-hidden="true" /></button>}
     <span className="wahy-odoo-range" dir="rtl">{label}</span>
     <button type="button" className="secondary control-panel-next" aria-label={text.next} disabled={!canNext} {...reasonAttrs(nextReason ?? null, nextId)} onClick={() => { if (canNext) onNext(); }}><span aria-hidden="true" /></button>
     {note && <span className="wahy-odoo-pager-note">{note}</span>}

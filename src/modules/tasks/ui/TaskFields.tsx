@@ -13,6 +13,7 @@ import { useResource } from '../../../web/useResource';
 import { canLoadStaff, staffList, listFamilies, inFamilyScope } from '../../families/ui/client';
 import { listTeachers } from '../../teachers/ui/client';
 import { validAssignee } from './client';
+import { Pager } from '../../../web/control-panel/Pager';
 
 interface FieldProps {me:Me;value:string;onChange:(value:string)=>void;busy:boolean}
 interface Choice {id:string;name:string}
@@ -47,12 +48,9 @@ export function FamilyField({me,value,onChange,busy,contact}:FieldProps&{contact
     {resource.status==='error'&&<ErrorState message={resource.message} retry={busy?undefined:reload}/>}
     {resource.status==='ready'&&<>
       <ChoiceSelect label="اختيار الأسرة" choices={choices} value={value} onChange={onChange} busy={busy}/>
-      <div className="screen-actions">
-        <button type="button" className="link" disabled={busy||!cursors.length} {...reasonAttrs(busy ? 'الطلب شغال دلوقتي.' : null, 'task-families-prev')} onClick={()=>setCursors(c=>c.slice(0,-1))}>الأسر السابقة</button>
-        <button type="button" className="link" disabled={busy||!resource.data.next_cursor} {...reasonAttrs(busy ? 'الطلب شغال دلوقتي.' : !resource.data.next_cursor ? 'مفيش أسر تانية في البحث ده.' : null, 'task-families-next')} onClick={()=>{const next=resource.data.next_cursor;if(next)setCursors(c=>[...c,next]);}}>عرض المزيد</button>
-        {busy && <DisabledReason id="task-families-prev">الطلب شغال دلوقتي.</DisabledReason>}
-        {!busy && !resource.data.next_cursor && <DisabledReason id="task-families-next">مفيش أسر تانية في البحث ده.</DisabledReason>}
-      </div>
+      <Pager label="أسر المهام" canPrev={!busy&&cursors.length>0} canNext={!busy&&!!resource.data.next_cursor}
+        prevReason={busy?'الطلب شغال دلوقتي.':null} nextReason={busy?'الطلب شغال دلوقتي.':'مفيش أسر تانية في البحث ده.'}
+        onPrev={()=>setCursors(c=>c.slice(0,-1))} onNext={()=>{const next=resource.data.next_cursor;if(next)setCursors(c=>[...c,next]);}} />
     </>}
     <label>مرجع الأسرة<input dir="ltr" value={value} disabled={busy} autoComplete="off" maxLength={26} onChange={e=>onChange(e.target.value.trim())}/></label>
     {contact&&<p className="hint">مهام التواصل مش متاحة للأسر اللي طلبت عدم التواصل.</p>}

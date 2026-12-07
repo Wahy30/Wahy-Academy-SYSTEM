@@ -1,6 +1,7 @@
 // إشعارات الأعمال — المرحلة الأولى (قرار لجنة 7 ديسمبر 2026): عشرة أحداث فورية بتتصنّف «مالية/أعمال»
 // في نفس مركز الإشعارات، وكل حدث بيفتح الشاشة اللي بتخصه. التست بيحرس التصنيف والخطورة واللينك لكل حدث،
 // وإن مفيش حدث اتسجل مرتين بمفتاح واحد.
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { categorySql, classifyNotification, NOTIFICATION_CATEGORY_FILTERS, NOTIFICATION_CATEGORY_LABELS, NOTIFICATION_RULES, SEVERITY_RANK } from '../src/shared/system-notifications';
 
@@ -69,5 +70,19 @@ describe('فلتر التصنيف في SQL بيمشي على نفس قاعدة �
       if (c === 'all') continue;
       expect(categorySql('n.dedupe_key', c), c).toMatch(/^\(/);
     }
+  });
+});
+
+describe('مفاتيح إشعارات الأعمال اللي بتتكتب فعلاً بتتصنّف «مالية/أعمال»', () => {
+  const src = readFileSync(new URL('../src/modules/tasks/business-alerts.ts', import.meta.url), 'utf8');
+  const prefixes = [...src.matchAll(/dedupeKey: `([a-z_]+):/g)].map(m => m[1]! + ':');
+  it('فيه مفاتيح اتقرت من الملف', () => { expect(prefixes.length).toBeGreaterThanOrEqual(3); });
+  it.each(prefixes)('%s → business', prefix => { expect(classifyNotification(prefix).category).toBe('business'); });
+  it('الثلاث أحداث متسجلين في موديول المهام', () => {
+    const mod = readFileSync(new URL('../src/modules/tasks/module.ts', import.meta.url), 'utf8');
+    expect(mod).toMatch(/'payment\.refunded': 'onPaymentRefunded'/);
+    expect(mod).toMatch(/'subscription\.stopped': 'onSubscriptionStopped'/);
+    expect(mod).toMatch(/'lesson\.held': 'onLessonOnDeadSubscription'/);
+    expect(mod).toMatch(/onPaymentRefunded, onSubscriptionStopped, onLessonOnDeadSubscription/);
   });
 });

@@ -5,6 +5,7 @@
 // ملكية البيانات: tasks (privacy.ts) — title شخصي (بيتمسح بإخفاء الأسرة). الدمج والإخفاء: handlers.ts.
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import * as api from './api';
+import { onPaymentRefunded, onSubscriptionStopped, onLessonOnDeadSubscription } from './business-alerts';
 import { onPauseHold, releasedPauseReview } from './pause-holds';
 import { onLessonAbsent, onLessonScheduleChanged, onInvoiceOverdue, onPaymentRecorded } from './early-warnings';
 import { followupDaily, followupContinuation, FOLLOWUP_JOB } from './followup-cadence';
@@ -63,6 +64,10 @@ export const def: ModuleDef = {
     'referral.askSuggested': 'onReferralAskSuggested',
     'progressReport.submitted': 'onProgressSubmitted',
     'progressReport.sent': 'onProgressSent',
+    // إشعارات الأعمال — المرحلة الأولى (قرار 7 ديسمبر): الجرس + مهمة نظام لكل حدث مالي/إداري.
+    'payment.refunded': 'onPaymentRefunded',
+    'subscription.stopped': 'onSubscriptionStopped',
+    'lesson.held': 'onLessonOnDeadSubscription',
   },
 };
 
@@ -74,6 +79,7 @@ export const module: ModuleImpl = {
     onFamilyMerged, onFamilyAnonymized, onFamilyUpdated, onLessonGenerationConflict, onTeacherNearCapacity, onTeacherSuspended, onPauseHold, onTrialReopened, onResetCodeFlagged,
     onLessonAbsent, onLessonScheduleChanged, onInvoiceOverdue, onPaymentRecorded,
     onReplyOverdue, onReplied, onReferralAskSuggested, onProgressSubmitted, onProgressSent,
+    onPaymentRefunded, onSubscriptionStopped, onLessonOnDeadSubscription,
   },
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   daily: { releasedPauseReview, followupDaily, whatsappBusinessReminder, progressReportsDaily },

@@ -38,6 +38,10 @@ it('فاتورة صادرة: شارة «صادرة» وشارة السداد م�
   expect(host.textContent).toContain('صادرة');
   // قرار اللجنة 7 ديسمبر 2026: نص حالة التسوية الجزئية بقى «مسوّاة جزئيًا» (تصنيف التسوية المشتق).
   expect(host.textContent).toContain('مسوّاة جزئيًا');
+  // قرار أحمد 7 ديسمبر 2026: سطر الشارات بيترسم بـStatusPill — شارة المستند (صادرة) وشارة التسوية بدرجاتها.
+  const pills = [...host.querySelectorAll('.invoice-badges .status-pill')];
+  expect(pills.map(p => p.getAttribute('data-tone'))).toEqual(['posted', 'success-soft']);
+  expect(pills[1]?.textContent).toBe('مسوّاة جزئيًا');
   expect(host.textContent).toContain('INV/2026/00161');
   expect(host.textContent).toContain('المتبقي للتحصيل');
   expect(host.textContent).toContain('5.00 USD');

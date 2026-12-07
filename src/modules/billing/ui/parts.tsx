@@ -1,26 +1,16 @@
 import { cloneElement, type ReactElement, type ReactNode } from 'react';
 import { DataTable, EmptyState, StatusBadge } from '../../../web/components';
 import { moneyText } from './money';
-// نصوص حالة التسوية من مصدر واحد مشترك مع السيرفر والتصدير (settlement-labels.ts).
-import { settlementText } from '../settlement-labels';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { TableScroll } from '../../../web/list/TableScroll';
 /** رِلي المنسق 7:36 م: فاتورة مرحّلة مرجعها null = خطأ داتا يتسجّل في السيرفر، ومكان الرقم شرطة طويلة منفردة (مش رقم مخترع). الاستثناء الوحيد المسموح به لقاعدة م216. */
 export const noInvoiceReference = '\u2014';
 export const statusLabels:Record<string,string>={open:'غير مسددة',partial:'مسددة جزئيًا',paid:'مسددة',void:'ملغاة',draft:'مسودة',pending:'قيد المراجعة',confirmed:'مؤكدة',rejected:'مرفوضة'};
 // قرار أحمد (رِلي المنسق 2:43 ص): شارات الفاتورة والسداد لها تسمياتها — «مفتوحة/مدفوعة» للفلاتر والسجل بس.
-export const settlementLabels:Record<string,string>={open:'غير مسددة',partial:'مسددة جزئيًا',paid:'مسددة',void:'ملغاة',draft:'مسودة'};
-// قرار 5 ديسمبر: الصياغة المركّبة بتتعرف في القاموس مش في الشاشة — قاموس واحد لكل الشاشات.
-export const invoiceDocLabels:Record<string,string>={open:'صادرة',partial:'صادرة',paid:'صادرة',void:'ملغاة',draft:'مسودة'};
-// قرار المنسق 7 ديسمبر 2026: الشارة بتقرأ حالة التسوية المشتقة (`settlement`) لما تيجي، والقديمة (`status`)
-// فاضلة للتوافق مع الردود القديمة بس — مش مصدر عرض.
-export function SettlementBadge({status,settlement}:{status?:string;settlement?:string|null}){
-  const key=settlement??status??'';
-  const text=settlement!==undefined?settlementText(settlement):(settlementLabels[status??'']??'مش متاحة');
-  return <span className={'billing-status billing-status-'+key}><StatusBadge>{text}</StatusBadge></span>;
-}
-export function InvoiceDocBadge({status}:{status:string}){return <span className={'billing-status billing-status-'+status}><StatusBadge>{invoiceDocLabels[status]??'مش متاحة'}</StatusBadge></span>;}
+// قرار المنسق 7 ديسمبر 2026: «جزئي» بقى «مسوّاة جزئيًا» — نفس لفظ الشاشات، عشان المطبوع يطابقها (كان «مسددة جزئيًا»).
+// شارة حالة بسيطة (نص + باليتة `.billing-status-*`) — مستخدمة في شاشات طلبات الدفع، مش ميتة.
 export function Badge({status}:{status:string}){return <span className={'billing-status billing-status-'+status}><StatusBadge>{statusLabels[status]??'مش متاحة'}</StatusBadge></span>;}
+export const settlementLabels:Record<string,string>={open:'غير مسددة',partial:'مسوّاة جزئيًا',paid:'مسددة',void:'ملغاة',draft:'مسودة'};
 /** حقل بيعرف يتعلّم لما الـAPI يرجّع خطأ على اسمه (error.field) — عقد رسائل الخطأ 4 ديسمبر:
  *  الرسالة بتسمّي الخانة، والخانة نفسها بتاخد aria-invalid عشان قارئ الشاشة يوصلها. */
 export function Field({label,invalid,children}:{label:string;invalid?:boolean;children:ReactElement<{'aria-invalid'?:boolean|'true'|'false'}>}){

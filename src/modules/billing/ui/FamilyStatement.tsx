@@ -9,7 +9,9 @@ import { ListView } from '../../../web/list/ListView';
 import { useResource } from '../../../web/useResource';
 import { familyStatement, readBilling, validId, type StatementInvoice } from './client';
 import { moneyText } from './money';
-import { Badge, Money, Table, Unavailable, UnavailableInline, statusLabels } from './parts';
+import { Money, Table, Unavailable, UnavailableInline } from './parts';
+import { StatusPill } from '../../../web/status/StatusPill';
+import { settlementTone } from '../ribbon-state';
 import { invoiceStateOf } from '../invoice-state';
 import { settlementText } from '../settlement-labels';
 /** حالة التسوية على كشف الحساب من نفس أرقام السطر (إجمالي/نقد/مخصص) بنفس دالة السيرفر. */
@@ -113,7 +115,7 @@ export function FamilyStatement({ me, familyId, onOpenInvoice, onOpenFull, onLoa
             { key: 'credit_note', label: 'مخصوم بإشعار دائن', render: (i) => typeof i.credit_note_amount === 'number' ? <><Money amount={i.credit_note_amount} currency={i.currency} /></> : <UnavailableInline /> },
             { key: 'credit_applied', label: 'رصيد مطبّق', render: (i) => typeof i.credit_applied_amount === 'number' ? <><Money amount={i.credit_applied_amount} currency={i.currency} /></> : <UnavailableInline /> },
             { key: 'remaining', label: 'المتبقي', render: (i) => <><Money amount={i.remaining} currency={i.currency} /></> },
-            { key: 'status', label: 'الحالة', render: (i) => <>{statementSettlement(i)}</> },
+            { key: 'status', label: 'الحالة', render: (i) => <StatusPill tone={settlementTone(invoiceStateOf(i).settlement)}>{statementSettlement(i)}</StatusPill> },
           ]} />
           {futureTotals(d.invoices).map((f) => <p className="hint" key={f.currency}>منها {futureCount(f.count)} لفترات مستقبلية بإجمالي <Money amount={f.total} currency={f.currency} />. الفترات دي التزام عن سنة جاية، عشان كده بتظهر في الختامي من غير ما تغيّر حساب الفترة الحالية.</p>)}
         </>}

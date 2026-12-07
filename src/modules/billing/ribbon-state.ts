@@ -9,7 +9,15 @@
 import { documentText, settlementHeadline } from './settlement-labels';
 
 export type RibbonTone = 'success' | 'success-soft' | 'info' | 'danger';
+export type SettlementTone = Exclude<RibbonTone, 'danger'>;
+export type DocumentTone = 'draft' | 'posted' | 'cancel';
 export type RibbonState = { text: string; tone: RibbonTone };
+
+/** درجة حالة التسوية — الخريطة الوحيدة في السيستم (القايمة وصفحة الفاتورة وشريط الحالة والبيان). */
+export const settlementTone = (s: string | null | undefined): SettlementTone | undefined =>
+  s === 'settled_in_full' ? 'success' : s === 'partially_settled' ? 'success-soft' : s === 'settled_by_credit' ? 'info' : undefined;
+/** درجة حالة المستند — ألوان شارة أودو 14 (Bootstrap 4): مسودة info · صادرة success · ملغاة danger. */
+export const documentTone = (d: string | null | undefined): DocumentTone => d === 'draft' ? 'draft' : d === 'void' ? 'cancel' : 'posted';
 
 export function invoiceRibbonState(
   document: string | null | undefined,
@@ -18,8 +26,7 @@ export function invoiceRibbonState(
 ): RibbonState | null {
   if (document === 'void') return { text: documentText('void'), tone: 'danger' };
   if (document !== 'issued') return null;
-  if (settlement === 'settled_in_full') return { text: settlementHeadline(settlement), tone: 'success' };
-  if (settlement === 'partially_settled') return { text: settlementHeadline(settlement, coverage), tone: 'success-soft' };
-  if (settlement === 'settled_by_credit') return { text: settlementHeadline(settlement), tone: 'info' };
-  return null;
+  const tone = settlementTone(settlement);
+  if (!tone) return null;
+  return { text: settlementHeadline(settlement, coverage), tone };
 }

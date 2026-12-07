@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { api, errorText, type Me } from '../../../../web/api';
 import { cairoDay, formatDate, formatInstant, formatBusinessDate } from '../../../../web/format';
@@ -6,8 +6,9 @@ import { ltrIsolate } from '../../../../web/components';
 import { TableScroll } from '../../../../web/list/TableScroll';
 import { Money, RECORD_PAYMENT_NOTE, UnavailableInline, noInvoiceReference } from '../parts';
 import { documentText, settlementHeadline, settlementText } from '../../settlement-labels';
-import { invoiceRibbonState } from '../../ribbon-state';
+import { documentTone, invoiceRibbonState, settlementTone } from '../../ribbon-state';
 import { StateRibbon } from '../../../../web/ribbon/StateRibbon';
+import { StatusPill } from '../../../../web/status/StatusPill';
 import { ReasonedButton } from '../../../../web/disabled-reason';
 import { ActionBar, ActionButton, LOCAL_ACTION, type ActionTone, type ActionView } from '../../../../web/actions';
 import { returnToDraft, validId, draftIssueFailure, canRecord } from '../client';
@@ -171,7 +172,12 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
     // قاعدة 5 ديسمبر: الفعل اللي الحساب مايقدرش يعمله يختفي مع سطر بيقول مين المسؤول.
     !isDraft && !!data && !canRecord(me) && { key: 'record', role: 'note', tone: 'info', content: RECORD_PAYMENT_NOTE('على الفاتورة دي') },
   ];
-  const badges = [docBadge, settleBadge ? settleText : null, !isDraft && data?.review ? 'تمت المراجعة' : null].filter((b): b is string => !!b);
+  // قرار أحمد 7 ديسمبر 2026: نفس مكوّن الحالة (`StatusPill`) في كل صفحة — الشارات هنا بقيت بيه مش <span> عريان.
+  const badges: ReactNode[] = [
+    <StatusPill key="doc" tone={isDraft ? 'draft' : documentTone(barDoc)}>{docBadge}</StatusPill>,
+    settleBadge ? <StatusPill key="settle" tone={settleBadge === 'لا ينطبق' ? undefined : settlementTone(barSettlement)}>{settleText}</StatusPill> : null,
+    !isDraft && data?.review ? <span key="review">تمت المراجعة</span> : null,
+  ].filter(Boolean);
   return <section className="invoice-route" aria-label="صفحة الفاتورة">
     <FormViewLayout record notices={<FormNotices label="تنبيهات الفاتورة" items={notices} />} statusbar={data && doc && <InvoiceStatusBar document={barDoc} settlement={barSettlement} coverage={coverage}>
 <ActionBar>
@@ -229,7 +235,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
       </div>
       <p>الأسرة: {family ?? 'مش متاح'}</p>
       <p className="invoice-badges">
-        {badges.map((b, i) => <span key={i} className="billing-status">{i > 0 ? '، ' : ''}{b}</span>)}
+        {badges.map((b, i) => <Fragment key={i}>{i > 0 ? '، ' : ''}{b}</Fragment>)}
       </p>
       {!isDraft && data?.review && <p className="hint" role="status">اتراجعت في {formatInstant(data.review.reviewed_at)} — {data.review.reviewer_name ?? 'مستخدم غير معروف'}{data.review.note ? ' · ' + data.review.note : ''}</p>}
       <FormGrid items={[

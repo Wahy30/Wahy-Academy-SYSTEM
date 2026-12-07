@@ -5,6 +5,8 @@
 import type { ReactNode } from 'react';
 import { FormStatusbar, type FormStatusStep } from '../../../../web/form/FormStatusbar';
 import { DOCUMENT_TEXT, SETTLEMENT_TEXT, settlementHeadline } from '../../settlement-labels';
+import { settlementTone } from '../../ribbon-state';
+import { StatusPill } from '../../../../web/status/StatusPill';
 
 export type InvoiceBarState = 'draft' | 'issued' | 'void';
 const LIFECYCLE: FormStatusStep<InvoiceBarState>[] = [{ key: 'draft', label: DOCUMENT_TEXT.draft }, { key: 'issued', label: DOCUMENT_TEXT.issued }];
@@ -20,5 +22,8 @@ export function invoiceBarSteps(document: string | null | undefined, settlement:
 
 export function InvoiceStatusBar({ document, settlement, coverage, children }: { document?: string | null; settlement?: string | null; coverage?: { note?: boolean; credit?: boolean }; children?: ReactNode }) {
   const { steps, active, badge } = invoiceBarSteps(document, settlement, coverage);
-  return <FormStatusbar states={steps} activeKey={active} badge={badge} statusLabel="حالة الفاتورة" actionsLabel="إجراءات الفاتورة">{children}</FormStatusbar>;
+  // نفس خريطة الدرجة المشتركة (`ribbon-state.ts`): الشارة هنا شكلها زي شارة القايمة وصفحة الفاتورة بالظبط.
+  const known = settlement && Object.prototype.hasOwnProperty.call(SETTLEMENT_TEXT, settlement) ? settlement : 'unsettled';
+  const tone = badge && document !== 'void' && document !== 'draft' ? settlementTone(known) : undefined;
+  return <FormStatusbar states={steps} activeKey={active} badge={badge ? <StatusPill tone={tone}>{badge}</StatusPill> : null} statusLabel="حالة الفاتورة" actionsLabel="إجراءات الفاتورة">{children}</FormStatusbar>;
 }

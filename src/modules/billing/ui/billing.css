@@ -54,10 +54,6 @@
 .billing-family { overflow-wrap: anywhere; font-weight: 600; }
 .billing-subline { display: block; margin-block-start: .3rem; text-align: start; }
 .billing-status .screen-badge { font-size: .82rem; font-weight: 600; white-space: nowrap; padding: .25rem .65rem; }
-.billing-status-paid .screen-badge, .billing-status-confirmed .screen-badge { color: #185338; background: #e7f3e9; border-color: #afd4b9; }
-.billing-status-partial .screen-badge, .billing-status-pending .screen-badge { color: #76500f; background: #fff0cf; border-color: #dfc38b; }
-.billing-status-open .screen-badge { color: #35546a; background: #e9f1f7; border-color: #b6cfdf; }
-.billing-status-void .screen-badge, .billing-status-rejected .screen-badge { color: #813928; background: #faebe6; border-color: #e2bfb5; }
 .billing-unavailable { display: grid; gap: .15rem; max-width: 20rem; padding: .55rem .7rem; background: #f5f1e8; border: 1px dashed #d3c5aa; border-radius: 8px; color: #645944; font-size: .82rem; overflow-wrap: anywhere; }
 .billing-unavailable-title { font-weight: 700; color: #55472f; }
 .billing-unavailable small { font-size: .76rem; }

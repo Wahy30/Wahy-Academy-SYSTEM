@@ -13,12 +13,15 @@ import { listPageSize } from '../../../web/list/page-size';
 import { exportRowsFor, nameStateLabel } from './export-rows';
 import { csvFilename, downloadCsv, downloadServerFile, toCsv } from '../../../web/list/csv';
 import { moneyText } from './money';
-import { Badge, Money, RECORD_PAYMENT_NOTE, ReturnedVoidNote, SettlementBadge, UnavailableInline, noInvoiceReference, settlementLabels } from './parts';
+import { Money, RECORD_PAYMENT_NOTE, ReturnedVoidNote, UnavailableInline, noInvoiceReference, settlementLabels } from './parts';
 import { StatusPill } from '../../../web/status/StatusPill';
-import type { RibbonTone } from '../../../web/ribbon/StateRibbon';
-// درجات وسم التسوية من مفردات مكوّن الشريط بتاع كلود: المدفوعة success · الجزئية success-soft · إشعار دائن info.
-// غير المسددة والتسوية المختلطة: مفيش درجة (الوسم الافتراضي الرمادي).
-const SETTLE_TONE: Record<string, RibbonTone | undefined> = { settled_in_full: 'success', partially_settled: 'success-soft', settled_by_credit: 'info' };
+import { settlementTone } from '../ribbon-state';
+// مصدر واحد لنص التسوية ودرجتها: الحقل المشتق (`settlement`) لو موجود، وإلا تسمية الحالة القديمة
+// (ردود قديمة من غير `settlement`) — عشان الشارة والعمود والتجميع ما يختلفوش على نفس السطر.
+const settleOf = (inv: { status: string; settlement?: string | null }) => inv.settlement
+  ? { text: settlementText(inv.settlement), tone: settlementTone(inv.settlement) }
+  : { text: settlementLabels[inv.status] ?? 'مش متاحة', tone: undefined };
+
 
 // شاشة الفواتير بالليست الموحد (مواصفة 4 ديسمبر 2026): شريط التحكم بيملك البحث والفلاتر والندّافة،
 // والليست كثيفة زي أودو (صف 31-34px، checkbox أول عمود، أعمدة قابلة للترتيب، 80 صف للصفحة، وكانبان على الموبايل).
@@ -169,8 +172,8 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
     } },
     { key: 'status', label: 'حالة التسوية', sortable: true, width: '9.5rem', render: r => {
       if (r.kind === 'draft') return <span className="billing-note">—</span>;
-      const settle = (r.inv as { settlement?: string | null }).settlement;
-      return <StatusPill tone={SETTLE_TONE[settle ?? '']}>{settlementText(settle)}</StatusPill>;
+      const settle = settleOf(r.inv as { status: string; settlement?: string | null });
+      return <StatusPill tone={settle.tone}>{settle.text}</StatusPill>;
     } },
     { key: 'remaining', label: 'المتبقي', align: 'end', sortable: true, render: r => {
       if (r.kind === 'draft') return <span className="billing-note">لسه ما اتحسبش</span>;
@@ -288,7 +291,7 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
   // قرار اللجنة 7 ديسمبر 2026: تجميع «الحالة» بنفس تصنيف العرض، مش بعمود مخزّن.
   // الردود القديمة اللي مش بتبعت `settlement` بترجع لتسمية الحالة القديمة، مش «مش متاحة» لكل صف.
   const groupLabel = groupBy === 'status' ? (r: Row) => r.kind === 'draft' ? 'مسودات'
-    : (() => { const st = (r.inv as { settlement?: string | null }).settlement; return st ? settlementText(st) : settlementLabels[r.inv.status] ?? 'مش متاحة'; })()
+    : settleOf(r.inv as { status: string; settlement?: string | null }).text
     : groupBy === 'currency' ? (r: Row) => value(r).currency
     : undefined;
 
@@ -326,7 +329,7 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
         title: v.family,
         date: formatDate(v.due, 'مش محدد'),
         amount: isolated(v.total),
-        badge: r.kind === 'draft' ? <Badge status="draft"/> : <SettlementBadge status={r.inv.status} settlement={(r.inv as {settlement?:string|null}).settlement}/>,
+        badge: r.kind === 'draft' ? <StatusPill tone="draft">{documentText('draft')}</StatusPill> : (() => { const st = settleOf(r.inv as { status: string; settlement?: string | null }); return <StatusPill tone={st.tone}>{st.text}</StatusPill>; })(),
         actions: returnAction(r),
         sub: (r.kind === 'draft' ? (v.reference !== 'مسودة' ? v.reference : undefined) : 'فاتورة ' + v.reference)
           + (typeof rem === 'number' && rem > 0 ? ' · المتبقي ' + isolated(rem) : ''),

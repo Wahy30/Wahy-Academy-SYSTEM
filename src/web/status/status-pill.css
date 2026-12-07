@@ -21,5 +21,9 @@
 .status-pill[data-family=settlement][data-tone=danger]       { background: #dc2626; border-color: #b91c1c; color: #fff; }
 /* مستند: ألوان شارة الحالة في أودو 14 (Bootstrap 4) — draft info · posted success · cancel danger. */
 .status-pill[data-family=document][data-tone=draft]  { background: #17a2b8; border-color: #138496; color: #fff; }
-.status-pill[data-family=document][data-tone=posted] { background: #28a745; border-color: #1e7e34; color: #fff; }
+/* قرار أحمد 7 ديسمبر 2026: «صادرة» و«مسددة بالكامل» نفس الأخضر بالظبط — متفرّقهمش. */
+.status-pill[data-family=document][data-tone=posted] { background: #16a34a; border-color: #15803d; color: #fff; }
 .status-pill[data-family=document][data-tone=cancel] { background: #dc3545; border-color: #bd2130; color: #fff; }
+
+/* الشارة جوه شريط الحالة (InvoiceStatusBar): الغلاف بتاع الشريط بياخد شكله من الوسم نفسه، مش لونين فوق بعض. */
+.wahy-form-status-badge:has(.status-pill) { background: none; border: 0; padding: 0; color: inherit; }

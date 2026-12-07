@@ -38,7 +38,8 @@ describe('billing screen pilot',()=>{
   });
   it('converts exact minor units and never negative zero',()=>{expect(parseMinor('48٫01')).toBe(4801);expect(parseMinor('0.009')).toBeNull();expect(parseMinor('90071992547409.91')).toBe(Number.MAX_SAFE_INTEGER);expect(parseMinor('90071992547409.92')).toBeNull();expect(parseMinor('-0')).toBeNull();expect(moneyText(-0,'EGP')).toBe(moneyText(0,'EGP'));expect(moneyText(4800,'USD')).toContain('USD');expect(moneyText(1.2,'USD')).toBe('مش متاح');expect(splitProblemText(4800,[{invoice_id:id,amount:4800}],'USD')).toBeNull();expect(splitProblemText(4800,[{invoice_id:id,amount:2400},{invoice_id:id,amount:2400}],'USD')).not.toBeNull();});
   it('hides the page and reads for sales and aggregate-only actors',async()=>{const fetch=vi.fn();vi.stubGlobal('fetch',fetch);expect(canOpenPage(sales,'billing')).toBe(false);expect(canOpenPage({...sales,user:{...sales.user,role:'marketing'},permissions:['billing.revenueAggregate']},'billing')).toBe(false);await act(async()=>root.render(<Billing me={sales}/>));expect(fetch).not.toHaveBeenCalled();await expect(invoices(sales,new AbortController().signal)).rejects.toMatchObject({status:403});});
-  it('renders actual amounts and status, with explicit missing data',async()=>{const fetch=noDrafts(()=>response({rows:[invoice],next_cursor:null}));vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<Billing me={owner}/>));expect(host.textContent).toContain(moneyText(4800,'USD'));expect(host.textContent).toContain('مسددة جزئيًا');expect(host.textContent).toContain('الرصيد مش متاح');expect(billingGaps.remaining(invoice)).toBeNull();expect(fetch.mock.calls.filter(c=>!String(c[0]).includes('/billing/invoice-drafts'))).toHaveLength(1);});
+  it('renders actual amounts and status, with explicit missing data',async()=>{const fetch=noDrafts(()=>response({rows:[invoice],next_cursor:null}));vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<Billing me={owner}/>));expect(host.textContent).toContain(moneyText(4800,'USD'));// قرار 7 ديسمبر 2026: قاموس `settlementLabels` اتوحّد على «مسوّاة جزئيًا» عشان المطبوع يطابق الشاشات.
+  expect(host.textContent).toContain('مسوّاة جزئيًا');expect(host.textContent).toContain('الرصيد مش متاح');expect(billingGaps.remaining(invoice)).toBeNull();expect(fetch.mock.calls.filter(c=>!String(c[0]).includes('/billing/invoice-drafts'))).toHaveLength(1);});
   it('opens InvoiceLifecycle from the invoice row without opening the invoice page', async () => {
     const fetch = noDrafts(url => url.endsWith('/document')
       ? response({ invoice: { ...invoice, subtotal: 4800, discount_total: 0 }, family_name: null, paid_amount: 0,
@@ -195,7 +196,8 @@ describe('billing screen pilot',()=>{
     await act(async()=>{group.value='status';group.dispatchEvent(new Event('change',{bubbles:true}));});await act(async()=>{});
     // رأس المجموعة بعدّادها: «الاسم (العدد)» — مواصفة أودو §3
     const heads=[...host.querySelectorAll('.lv-group-row td')].map(td=>td.textContent);
-    expect(heads).toEqual(['مسددة جزئيًا (1)','مسددة (1)']);
+    // قرار 7 ديسمبر 2026: قاموس `settlementLabels` اتوحّد على «مسوّاة جزئيًا» (كان «مسددة جزئيًا») — لفظ واحد في كل الشاشات والمطبوع.
+    expect(heads).toEqual(['مسوّاة جزئيًا (1)','مسددة (1)']);
     // البحث بيروح للسيرفر برقم الفاتورة الكامل
     const search=panel.querySelector('input[type="search"]') as HTMLInputElement;
     // React بيسجّل قيمة الحقل، فلازم setter الأصلي عشان onChange يتحسب

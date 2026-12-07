@@ -10,7 +10,7 @@ import { useToolbar } from '../../../web/shell/ControlPanel';
 import { parseHash, toHash, type PageArgs } from '../../../web/hash-route';
 import { readFamilies, inFamilyScope } from '../../families/ui/client';
 import { validId, billingGaps, canRecord, canCreateRequest, canRequest, canReturn, payments, readBilling, canDecide, type Invoice, type Mode, type RequestStatus } from './client';
-import { AllocationList, Badge, Money, Pager, RecordPaymentNote, RequestsReviewNote, Result, ResponsiveRows, ReturnedVoidNote, SettlementBadge, Unavailable, UnavailableInline, noInvoiceReference, statusLabels } from './parts';
+import { AllocationList, Money, Pager, RecordPaymentNote, RequestsReviewNote, Result, ResponsiveRows, ReturnedVoidNote, Unavailable, UnavailableInline, noInvoiceReference } from './parts';
 import { InvoicePageScreen } from './invoice/InvoicePageScreen';
 import { InvoiceLifecycle } from './invoice/InvoiceLifecycle';
 import { PaymentForm } from './PaymentForm';

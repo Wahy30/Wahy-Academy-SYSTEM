@@ -85,7 +85,7 @@ describe('expense screen, proposed endpoints only',()=>{
   const open=async(me:Me)=>{await act(async()=>root.render(<PanelHost page="expenses" args={{}} onNavigate={()=>{}} me={me}><Expenses me={me}/></PanelHost>));};
   await open(actor('accountant'));
   await vi.waitFor(()=>expect(host.querySelectorAll('table[aria-label="قائمة المصروفات"] tbody tr')).toHaveLength(3));
-  const totals=host.querySelector('[data-expense-totals]');expect(totals).not.toBeNull();expect(totals!.textContent).toContain('900.00 USD');expect(totals!.textContent).toContain('2 USD');
+  const totals=host.querySelector('[data-expense-totals]');expect(totals).not.toBeNull();expect(totals!.textContent).toContain('900.00 USD');expect(totals!.textContent).toContain('2 USD');expect(totals!.textContent).toContain('على 2 صف من 3');
   expect(host.textContent).toContain('مسودة محفوظة');expect(host.textContent).toContain('مصروف مؤكد');expect(host.textContent).toContain('مسودة ملغاة');
   expect(host.textContent).toContain('حسابك للقراءة فقط');expect(button('جديد')).toBeUndefined();
   await act(async()=>host.querySelector<HTMLTableRowElement>('table[aria-label="قائمة المصروفات"] tbody tr')!.click());

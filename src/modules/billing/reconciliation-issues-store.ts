@@ -91,10 +91,16 @@ export function recomputeStatements(db: D1Database): D1PreparedStatement[] {
 export async function recomputeAll(db: D1Database): Promise<void> {
   await db.batch(recomputeStatements(db));
 }
+/**
+ * فلتر الفترة الواحد: العدّاد والقايمة والحارس بيستخدموه بالحرف — «العدّاد والقايمة من مصدر واحد بفلتر واحد».
+ * البند اللي تاريخه مش معروف (period_key فاضي) بيفضل يمنع — fail-closed زي الـviews.
+ */
+export const PERIOD_SCOPE_SQL = '(period_key=?1 OR posting_period_key=?1 OR period_key IS NULL)';
+export const PERIOD_FILTER_SQL = 'accepted=0 AND '+PERIOD_SCOPE_SQL;
 /** عدد الجدول لفترة: البند اللي تاريخه مش معروف (period_key فاضي) بيفضل يمنع — fail-closed زي الـviews. */
 export async function tablePeriodCount(db: D1Database, period: string): Promise<number> {
   // قرار ٧ ديسمبر ٢٠٢٦: البند بيمنع **الفترتين** — فترة مستنده وفترة ترحيل قيده — بنفس شرط الحارس.
-  const r = await db.prepare('SELECT COUNT(*) AS c FROM reconciliation_issues WHERE accepted=0 AND (period_key=?1 OR posting_period_key=?1 OR period_key IS NULL)').bind(period).first<{ c: number }>();
+  const r = await db.prepare('SELECT COUNT(*) AS c FROM reconciliation_issues WHERE '+PERIOD_FILTER_SQL).bind(period).first<{ c: number }>();
   if (!r || !Number.isSafeInteger(r.c) || r.c < 0) throw new Error('reconciliation table count unavailable');
   return r.c;
 }

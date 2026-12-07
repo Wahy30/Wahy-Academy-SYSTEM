@@ -44,6 +44,8 @@ it('R3-06 البند المزدوج: الحارس القديم بيقفل سبت
     .toMatchObject({period_key:'2026-09',posting_period_key:'2026-12',issue:'amount_mismatch',accepted:0});
   // الشاشة والـ٤٠٩ من نفس الـpredicate: نفس الصف الحقيقي، نفس الحكم.
   expect(await readPeriodCloseChecklist(ctx(owner),{period:'2026-09',limit:100,after:null})).toMatchObject({can_close:false,ready:false,period_issue_count:1});
+  // شهرين مختلفين = قايمتين مختلفتين (قرار الأب ٧ ديسمبر ٢٠٢٦): البند مستنده سبتمبر، فشهر ٢٠٢٦-٠٨ مش شايفه.
+  expect((await readPeriodCloseChecklist(ctx(owner),{period:'2026-08',limit:100,after:null})).issues).toEqual([]);
   await expect(changePeriodLock(ctx(owner),{period:'2026-09',action:'close',expected_version:0,expected_locked:false}))
     .rejects.toMatchObject({code:'conflict',reasonCode:'period_has_open_issues'});
   // محاولة الإقفال نفسها اللي التريجر بيحرسها (INSERT في period_lock_actions) — مش خدمة changePeriodLock،

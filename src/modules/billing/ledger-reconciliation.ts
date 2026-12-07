@@ -5,11 +5,11 @@ import { CURRENCIES,type Currency } from '../../contracts/types';
 import { effectiveScope } from '../../contracts/effective-grants';
 import { adSpendAllowed } from '../../contracts/ad-spend-access';
 import { invalid,conflict } from './validation';
-import { fields,sourceId,ledgerAuth,guardActor,ledgerConflict,paymentIdFrom } from './ledger-common';
+import { fields,fieldsOptional,sourceId,ledgerAuth,guardActor,ledgerConflict,paymentIdFrom } from './ledger-common';
 import { LEGACY_SOURCE_LABEL,legacyType,sourceEnabled,sourceIssues,stageLegacy,type LegacyIssue } from './ledger-legacy';
 import { ledgerSourceOff } from '../../shared/reason-text';
 import { ulid } from '../../shared/ulid';
-import { recomputeIfStale } from './reconciliation-issues-store';
+import { recomputeIfStale,PERIOD_SCOPE_SQL } from './reconciliation-issues-store';
 import { backfillAdSpend } from './ad-spend-ledger';
 
 // D1's compound SELECT limit: do not UNION these views in SQL.
@@ -31,16 +31,19 @@ function cursor(v:unknown):LegacyIssue{
  * Cursor is a live view, not a stable snapshot across requests. Re-run from start before closure.
  */
 export async function reconcileLedger(ctx:Ctx,input:unknown){
-  await ledgerAuth(ctx,false,false,true);const v=fields(input,['limit','after']),limit=v.limit,after=v.after===null?null:cursor(v.after);
+  await ledgerAuth(ctx,false,false,true);
+  // قرار ٧ ديسمبر ٢٠٢٦: نفس الفلتر الواحد — الشاشة اللي بتعرض شهر معيّن لازم تعرض بنود الشهر ده بس.
+  // `period` اختياري: من غيره القايمة كل الداتا (شاشة المطابقة العامة).
+  const v=fieldsOptional(input,['limit','after'],['period']),limit=v.limit,after=v.after===null?null:cursor(v.after),period=v.period??null;
   if(typeof limit!=='number'||!Number.isSafeInteger(limit)||limit<1||limit>100)return invalid('reconciliation limit must be 1–100');
   // قرار الأب ٧ ديسمبر ٢٠٢٦ (ب): القايمة بتقرا من جدول `reconciliation_issues` باستعلام واحد بدل ١٣ رحلة D1.
   // قبل القراءة بنتأكد إن الجدول مش أقدم من بصمة المصدر (كتابة برّه الـtx مش بتعدّي على الهوك).
   // نفس الفلتر والترتيب بالحرف: المقبول مستبعَد، والترتيب (source_type, source_id, issue) — TEXT بيتقارن بايت ببايت.
   await recomputeIfStale(ctx.db, ctx.now);
   const rows=await ctx.db.prepare(`SELECT source_type,source_id,issue FROM reconciliation_issues
-    WHERE accepted=0 AND (?1 IS NULL OR (source_type,source_id,issue)>(?1,?2,?3))
+    WHERE accepted=0 AND (?1 IS NULL OR (source_type,source_id,issue)>(?1,?2,?3)) AND (?5 IS NULL OR ${PERIOD_SCOPE_SQL.replace('?1','?5')})
     ORDER BY source_type,source_id,issue LIMIT ?4`)
-    .bind(after?.source_type??null,after?.source_id??null,after?.issue??null,limit+1).all<LegacyIssue>();
+    .bind(after?.source_type??null,after?.source_id??null,after?.issue??null,limit+1,period).all<LegacyIssue>();
   const page=(rows.results??[]) as LegacyIssue[];
   const issues=page.slice(0,limit);
   return {issues,next_cursor:page.length>limit?issues[issues.length-1]!:null};

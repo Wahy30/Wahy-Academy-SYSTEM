@@ -7,7 +7,7 @@ import { RECONCILIATION_VIEWS,reconcileLedger } from './ledger-reconciliation';
 import { periodDraftJournalCount,periodIssueCount } from './ledger-period-issues';
 export async function readPeriodCloseChecklist(ctx:Ctx,input:unknown){
   await ledgerAuth(ctx,false,false,true);const v=fields(input,['period','limit','after']),state=await readPeriodState(ctx,v.period);
-  const page=await reconcileLedger(ctx,{limit:v.limit,after:v.after});
+  const page=await reconcileLedger(ctx,{limit:v.limit,after:v.after,period:state.period});
   // أداء: كل العدّادات + المسودات في batch واحد (رحلة D1 واحدة) بدل ١٥ رحلة.
   const batched=await ctx.db.batch([
     // العدّاد بيخصم البنود المقبولة عشان الشاشة تطابق حارس الإقفال بالحرف (قرار المنسق ٧ ديسمبر ٢٠٢٦).

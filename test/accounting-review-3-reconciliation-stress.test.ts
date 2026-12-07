@@ -318,7 +318,11 @@ it('R3-11B real historical issues, late close race, authorized backfill and sepa
   await expect(changePeriodLock(ctx(owner,proxy,mar),{period:'2026-01',action:'close',expected_version:0,expected_locked:false})).rejects.toMatchObject({code:'conflict',message:'ledger reconciliation required before close'});
   expect(batches).toBeGreaterThanOrEqual(1);expect(winner).toBeDefined();expect(await stable()).toEqual(winner);
   expect(await state()).toEqual({period,version:0,locked:false,closed_issue_count:null});
-  expect((await check(100)).issues).toEqual([{source_type:'invoice',source_id:late,issue:'missing'}]);
+  // قرار ٧ ديسمبر ٢٠٢٦ (عيب الشاشة): تقرير الفروق بقى مفلتر على شهر الشهر المختار بنفس فلتر العدّاد.
+  // الفاتورة المتأخرة مستندها يناير، فمينفعش تظهر في قايمة شهر تاني (كانت بتظهر — وده اللي الشاشة كانت بتعرضه)،
+  // وبتفضل ظاهرة في قايمة المطابقة العامة اللي مش مربوطة بشهر.
+  expect((await check(100)).issues).toEqual([]);
+  expect((await reconcileLedger(ctx(owner),{limit:100,after:null})).issues).toContainEqual({source_type:'invoice',source_id:late,issue:'missing'});
   await backfillLedgerSource(ctx(owner,env.DB,jan),{source_type:'invoice',source_id:late});
   expect((await check(100)).ready).toBe(true);
   for(const [currency,total] of [['USD',123],['EGP',1245]] as const){

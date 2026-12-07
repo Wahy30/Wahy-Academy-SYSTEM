@@ -114,7 +114,7 @@ function JournalView({ me, id, onClose, acct }: { me: Me; id: string; onClose: (
 /** B8-10: أول شرط ناقص بس، بسبب واحد وخطوة واحدة. */
 export const closeReason = (c: Checklist, owner = false): string | null => c.can_close ? null
   : c.draft_journal_count > 0 ? 'فيه قيود مسودة. اعتمدها أو احذفها قبل الإقفال.'
-  : c.issue_count > 0 ? (owner ? 'فيه فروق في الحسابات. راجع تقرير الفروق وصلّح الفرق قبل الإقفال.' : 'فيه فروق في الحسابات. راجع تقرير الفروق قبل الإقفال، ولو الفرق مش واضح كلّم المالك.')
+  : c.period_issue_count > 0 ? (owner ? 'فيه فروق في حسابات الشهر ده. راجع تقرير الفروق وصلّح الفرق قبل الإقفال.' : 'فيه فروق في حسابات الشهر ده. راجع تقرير الفروق قبل الإقفال، ولو الفرق مش واضح كلّم المالك.')
   : (owner ? 'الشهر مش جاهز للإقفال. راجع تقرير الفروق قبل الإقفال.' : 'الشهر مش جاهز للإقفال. راجع تقرير الفروق قبل الإقفال، ولو مش واضح كلّم المالك.');
 
 function PeriodClose({ me }: { me: Me }) {
@@ -143,7 +143,9 @@ function PeriodClose({ me }: { me: Me }) {
     {!ok && <p role="alert" className="billing-notice">اكتب الشهر بالشكل 2026-11.</p>}
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     {ok && <Result resource={resource} reload={reload}>{(c) => <>
-      <p>الحالة: <strong>{c.locked ? 'مقفول' : 'مفتوح'}</strong> · {c.locked ? <>مشاكل مطابقة وقت الإقفال: <strong>{c.issue_count_at_close ?? 'مش مسجّل'}</strong></> : <>مشاكل مطابقة: <strong>{c.issue_count}</strong></>} · قيود مسودة: <strong>{c.draft_journal_count}</strong>{!c.locked && <> · {c.ready ? 'جاهز للإقفال' : 'مش جاهز للإقفال'}</>}</p> {/* حكم الجاهزية لشهر مفتوح بس — شهر مقفول مالهوش جاهزية إقفال (دفعة أرقام المالك 1، رِلي المنسق 2:39:39 م) */}
+      {/* عيب ٧ ديسمبر ٢٠٢٦: السطر كان بيعرض العدّاد العام جنب حكم جاهزية على الشهر — رقمين بنطاقين مختلفين في سطر واحد. */}
+      <p>الحالة: <strong>{c.locked ? 'مقفول' : 'مفتوح'}</strong> · {c.locked ? <>مشاكل مطابقة وقت الإقفال: <strong>{c.issue_count_at_close ?? 'مش مسجّل'}</strong></> : <>مشاكل مطابقة في الشهر ده: <strong>{c.period_issue_count}</strong></>} · قيود مسودة: <strong>{c.draft_journal_count}</strong>{!c.locked && <> · {c.ready ? 'جاهز للإقفال' : 'مش جاهز للإقفال'}</>}</p> {/* حكم الجاهزية لشهر مفتوح بس — شهر مقفول مالهوش جاهزية إقفال (دفعة أرقام المالك 1، رِلي المنسق 2:39:39 م) */}
+      {!c.locked&&c.issue_count!==c.period_issue_count&&<p className="hint">إجمالي المطابقة على السيستم كله: <strong>{c.issue_count}</strong> بند — رقم عام للعرض، مش فيتو على الشهر ده.</p>}
       {c.locked&&<p className="hint">حالة الدفاتر دلوقتي: <strong>{c.issue_count}</strong> {c.issue_count===1?'مشكلة':'مشاكل'} في كل الفترات — رقم متغيّر، مش رقم الإقفال.</p>}
       {/* تقرير الفروق (قرار 7 ديسمبر 2026): العدّاد لوحده كان بيقول «فيه مشاكل» ومحدش يعرف هي إيه.
           كل سطر بيقول المصدر والمشكلة والمستند، والمستند بيتقرا من مساره — الصرف الإعلاني بيفتح صفه هنا. */}
@@ -158,7 +160,7 @@ function PeriodClose({ me }: { me: Me }) {
           {key:'accept',label:'إجراء',headerScope:'col',render:(i:LedgerIssue)=>canAccept && (i.issue==='amount_mismatch' || i.issue==='invalid_source')
             ? <button type="button" className="link" disabled={acceptBusy} aria-expanded={accepting?.source_id===i.source_id && accepting.issue===i.issue}
                 onClick={() => { setAccepting(accepting?.source_id===i.source_id && accepting.issue===i.issue ? null : i); setAcceptReason(''); }}>قبول البند</button>
-            : <span className="hint">مالوش قبول</span>},
+            : <span className="hint">{i.source_type==='payment'?'راجع الدفعة في صفحة الفاتورة اللي عليها الدفعة':i.source_type==='invoice'?'راجع الفاتورة في «فواتير الأسر»':'راجع المستند في شاشته'}</span>},
         ]}/>
         {accepting && <div className="billing-panel-inner" aria-label="قبول بند مطابقة">
           <p className="hint">قبول البند معناه إن الفرق ده اتسوّى بمراجعة بشرية، مش إنه اتصلّح في الدفتر. البند بيفضل متسجّل باسمك وسببه، وبطّل يمنع الإقفال.</p>

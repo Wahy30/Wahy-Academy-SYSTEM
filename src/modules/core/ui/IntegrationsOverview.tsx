@@ -21,7 +21,7 @@ export const HEALTH: Record<IntegrationKey, (d: unknown) => Health> = {
     if (d.key_available === false) return { tone: 'error', label: 'مفتاح التشفير مش متاح على السيستم فمينفعش نحفظ بيانات الربط. كلّم المسؤول عن السيستم.' };
     if (!d.configured) return { tone: 'off', label: 'مش مربوط' };
     if (d.test_status === 'failed') return { tone: 'error', label: 'الاتصال فشل. راجع بيانات الربط وجرّب تاني.', detail: when(d.tested_at) ?? undefined };
-    if (d.test_status === 'testing') return { tone: 'warn', label: 'جاري الاختبار' };
+    if (d.test_status === 'testing') return { tone: 'warn', label: 'جارٍ الاختبار' };
     if (d.test_status !== 'connected') return { tone: 'warn', label: 'محفوظ، لسه ما اتختبرش' };
     const rejected = str(d.last_webhook_rejected_at), last = str(d.last_webhook_at);
     if (rejected && (!last || rejected > last)) return { tone: 'error', label: 'آخر إشعار تلقائي اترفض', detail: when(rejected) ?? undefined };
@@ -33,14 +33,14 @@ export const HEALTH: Record<IntegrationKey, (d: unknown) => Health> = {
     if (s === 'connected') return { tone: 'ok', label: 'الاتصال اتختبر', detail: d.pull_status === 'failed' ? 'آخر سحب للصرف فشل. افتح ربط Meta وجرّب السحب تاني.' : undefined };
     if (s === 'failed' || s === 'key_unavailable') return { tone: 'error', label: s === 'failed' ? 'الاتصال فشل. راجع بيانات الربط وجرّب تاني.' : 'مفتاح التشفير مش متاح على السيستم فمينفعش نحفظ بيانات الربط. كلّم المسؤول عن السيستم.' };
     if (s === 'not_configured') return { tone: 'off', label: 'مش مربوط' };
-    return { tone: 'warn', label: s === 'testing' ? 'جاري الاختبار' : s === 'deployment_pending' ? 'مستني تفعيل السحب عند النشر' : 'محفوظ، لسه ما اتختبرش' };
+    return { tone: 'warn', label: s === 'testing' ? 'جارٍ الاختبار' : s === 'deployment_pending' ? 'مستني تفعيل السحب عند النشر' : 'محفوظ، لسه ما اتختبرش' };
   },
   metaCapi: (d) => {
     if (!has(d, 'configured')) return unknown();
     if (d.key_available === false) return { tone: 'error', label: 'مفتاح التشفير مش متاح على السيستم فمينفعش نحفظ بيانات الربط. كلّم المسؤول عن السيستم.' };
     if (!d.configured) return { tone: 'off', label: 'مش مربوط' };
     if (d.test_status === 'failed') return { tone: 'error', label: 'الاتصال فشل. راجع بيانات الربط وجرّب تاني.' };
-    if (d.test_status !== 'connected') return { tone: 'warn', label: d.test_status === 'testing' ? 'جاري الاختبار' : 'محفوظ، لسه ما اتختبرش' };
+    if (d.test_status !== 'connected') return { tone: 'warn', label: d.test_status === 'testing' ? 'جارٍ الاختبار' : 'محفوظ، لسه ما اتختبرش' };
     const ev = has(d, 'events') && typeof d.events === 'object' && d.events ? (d.events as Record<string, unknown>) : {};
     const failed = typeof ev.failed === 'number' ? ev.failed : 0;
     if (failed > 0) return { tone: 'error', label: `${failed} حدث فشل في الإرسال لميتا` };
@@ -97,7 +97,7 @@ function IntegrationCard({ item, selected, onManage }: { item: (typeof INTEGRATI
     <header><h4 id={`int-${item.key}`}><bdi dir="auto">{item.name}</bdi></h4>
       {/* دفعة التوحيد ٢ (7 ديسمبر 2026): الشارة بقت الوسم الموحّد بدل `.integration-chip` الملوّن محليًا —
           شغال أخضر · محتاج متابعة أصفر · فيه مشكلة أحمر · مش مربوط رمادي. النقطة الملونة اتشالت معاها. */}
-      {health ? <StatusPill tone={INTEGRATION_TONES[health.tone]} title={TONE_LABEL[health.tone]}>{health.label}</StatusPill> : <span className="integration-chip" role="status">جاري التحميل…</span>}
+      {health ? <StatusPill tone={INTEGRATION_TONES[health.tone]} title={TONE_LABEL[health.tone]}>{health.label}</StatusPill> : <span className="integration-chip" role="status">جارٍ التحميل…</span>}
     </header>
     <p className="hint">{item.purpose}</p>
     {resource.status === 'error' && <p className="integration-detail" role="alert">{resource.message} <button type="button" className="link" onClick={reload}>حاول تاني</button></p>}

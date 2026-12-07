@@ -15,7 +15,7 @@ interface View {
   audiences: { key: 'paid' | 'current'; status: string; families_sent: number; started_at: string; finished_at: string | null; error: string | null }[];
 }
 const path = '/meta/capi';
-const TEST: Record<View['test_status'], string> = { not_tested: 'لسه ما اتختبرش', testing: 'جاري الاختبار', connected: 'الاتصال شغال', failed: 'الاتصال فشل. راجع بيانات الربط وجرّب تاني.' };
+const TEST: Record<View['test_status'], string> = { not_tested: 'لسه ما اتختبرش', testing: 'جارٍ الاختبار', connected: 'الاتصال شغال', failed: 'الاتصال فشل. راجع بيانات الربط وجرّب تاني.' };
 const ERR: Record<string, string> = { unauthorized: 'الخدمة رفضت مفتاح الوصول. ادخل مفتاح صحيح من حساب الخدمة وجرّب تاني. أو خلص وقته', permission: 'مفتاح الوصول مالوش صلاحية على مجموعة البيانات', dataset_mismatch: 'رقم مجموعة البيانات غلط', network: 'فيه مشكلة في الاتصال. جرّب تاني بعد شوية.', not_configured: 'الربط ناقص', rate_limited: 'ميتا طالبة نستنى' };
 const RUN: Record<string, string> = { running: 'شغالة', done: 'اتحدثت', failed: 'فشلت', empty: 'مفيش أسر تتبعت', superseded: 'اتلغت' };
 const AUD: Record<'paid' | 'current', string> = { paid: 'الأسر اللي دفعت (بذرة المشابه 1%)', current: 'العملاء الحاليين (للاستبعاد)' };

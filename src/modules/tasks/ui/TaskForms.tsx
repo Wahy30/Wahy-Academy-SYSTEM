@@ -81,7 +81,7 @@ export function TaskActionForm({me,row,action,busy,onSubmit,onCancel}:ActionProp
       {when&&!due&&<p role="alert">{DUE_INVALID}</p>}
     </div>}
     <div className="screen-actions">
-      <button className="primary-action" type="submit" disabled={busy||!valid}>{busy?'جاري الحفظ…':action==='complete'?'تأكيد الإتمام':'حفظ التعديل'}</button>
+      <button className="primary-action" type="submit" disabled={busy||!valid}>{busy?'جارٍ الحفظ…':action==='complete'?'تأكيد الإتمام':'حفظ التعديل'}</button>
       <button className="link" type="button" disabled={busy} onClick={onCancel}>إلغاء التعديل</button>
     </div>
   </form>;

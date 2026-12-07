@@ -132,7 +132,7 @@ function Screen({me,initialView,routeRecord,onCreate,onOpen,onBack}:{me:Me;initi
  function leaveList(){setPendingList(false);go('list');setBase(initialExpense());setInput(initialExpense());setEditing(false);setFeedback(null);setCancelReason('');setVoidReason('');}
  function requestList(){if(busy||reviewRef.current)return;if(expenseDirty)setPendingList(true);else leaveList();}
  async function saveAndReturn(){if(busy||reviewRef.current)return;const i=buildExpenseIntent();if(!i){setPendingList(false);return;}reviewRef.current=i;setReview(i);const ok=await send();if(ok)leaveList();else setPendingList(false);}
- const busyReason=busy?'في عملية لسه نتيجتها مش مؤكدة أو جاري تنفيذها. راجع نتيجتها الأول.':null;
+ const busyReason=busy?'في عملية لسه نتيجتها مش مؤكدة أو جارٍ تنفيذها. راجع نتيجتها الأول.':null;
  const backBlocked=busyReason??(review?'اقفل مراجعة العملية أو أكّدها قبل الرجوع.':null);
  // معرّف واحد لسطر السبب: التابات وزرار الرجوع بيشاوروا عليه، والسطر نفسه بيترسم مرة واحدة.
  const backReasonId=useId();
@@ -143,7 +143,7 @@ function Screen({me,initialView,routeRecord,onCreate,onOpen,onBack}:{me:Me;initi
  const adEntryReason='إدخال الصرف الإعلاني محتاج صلاحية إدارة الصرف الإعلاني للمالك أو الإدارة.'; // سبب واحد، بيتطبع مرة واحدة في DisabledReason
  const showFeedback=feedback&&(feedback.unavailable?<UnavailablePanel message={feedback.message}/>:<ErrorState message={feedback.message}/>);
  const editable=(record?expenseManage(me):expenseGrant(me))&&(!record||row?.status==='draft'&&!record.terminal);
- const reviewBlocked=mutation.pending?'جاري إرسال الطلب.':reconcile?'راجع السجل واتأكد من نتيجة الطلب السابق.':mutation.uncertain&&!retryChecked?'راجع السجل واختار إعادة نفس الطلب.':feedback?.unavailable&&!mutation.uncertain?'الإجراء غير متاح. راجع السبب المكتوب قبل المحاولة.':null;
+ const reviewBlocked=mutation.pending?'جارٍ إرسال الطلب.':reconcile?'راجع السجل واتأكد من نتيجة الطلب السابق.':mutation.uncertain&&!retryChecked?'راجع السجل واختار إعادة نفس الطلب.':feedback?.unavailable&&!mutation.uncertain?'الإجراء غير متاح. راجع السبب المكتوب قبل المحاولة.':null;
  function renderReview(i:Intent){
   const isAd=i.kind==='ad',f=i.kind==='create'||i.kind==='revise'?i.facts:i.kind==='ad'?null:i.row,spend=i.kind==='ad'?i.spend:null;
   const amount=spend?.amount??f?.amount,currency=spend?.currency??f?.currency;
@@ -154,7 +154,7 @@ function Screen({me,initialView,routeRecord,onCreate,onOpen,onBack}:{me:Me;initi
    <p className="billing-notice">{isAd?'تسجيل سجل صرف بس. الترحيل لدفتر الأستاذ مش داخل في العملية دي.':i.kind==='confirm'?'هيتسجل المصروف مقابل التزام مستحق ومش هيتسدد نقدي. بعد التأكيد مينفعش يتعدل.':i.kind==='cancel'?'إلغاء المسودة فقط، دون ترحيل.':i.kind==='void'?'هيتسجل قيد عكسي مستقل للمصروف غير المسدد، والقيد الأصلي هيفضل محفوظ.':'حفظ مسودة فقط، دون ترحيل أو سداد.'}</p>
    {showFeedback}{mutation.uncertain&&!reconcile&&<label className="billing-check"><input type="checkbox" checked={retryChecked} onChange={e=>setRetryChecked(e.target.checked)}/>راجعت السجل وعايز أعيد نفس الطلب بنفس البيانات والمعرّف</label>}
    {reconcile&&record&&<button type="button" className="billing-secondary" onClick={stored.reload}>إعادة قراءة السجل</button>}
-   <div className="screen-actions"><button type="button" className="primary-action" disabled={!!reviewBlocked} {...reasonAttrs(reviewBlocked,'expense-review-blocked')} onClick={()=>void send()}>{mutation.pending?'جاري الإرسال…':mutation.uncertain?'إعادة نفس الطلب':i.kind==='confirm'?'تأكيد الترحيل':i.kind==='cancel'?'تأكيد الإلغاء':i.kind==='void'?'تأكيد العكس':isAd?'تأكيد تسجيل الصرف':'حفظ المسودة'}</button><button type="button" className="billing-secondary" disabled={busy} {...reasonAttrs(busyReason,'expense-review-busy')} onClick={clearReview}>رجوع</button></div>{reviewBlocked&&<DisabledReason id="expense-review-blocked">{reviewBlocked}</DisabledReason>}{busyReason&&<DisabledReason id="expense-review-busy">{busyReason}</DisabledReason>}
+   <div className="screen-actions"><button type="button" className="primary-action" disabled={!!reviewBlocked} {...reasonAttrs(reviewBlocked,'expense-review-blocked')} onClick={()=>void send()}>{mutation.pending?'جارٍ الإرسال…':mutation.uncertain?'إعادة نفس الطلب':i.kind==='confirm'?'تأكيد الترحيل':i.kind==='cancel'?'تأكيد الإلغاء':i.kind==='void'?'تأكيد العكس':isAd?'تأكيد تسجيل الصرف':'حفظ المسودة'}</button><button type="button" className="billing-secondary" disabled={busy} {...reasonAttrs(busyReason,'expense-review-busy')} onClick={clearReview}>رجوع</button></div>{reviewBlocked&&<DisabledReason id="expense-review-blocked">{reviewBlocked}</DisabledReason>}{busyReason&&<DisabledReason id="expense-review-busy">{busyReason}</DisabledReason>}
   </section>;
  }
  return <section className="billing-screen expense-screen" dir="rtl"><PageHeader><p className="billing-intro">تسجيل المصروفات ومراجعتها، والصرف الإعلاني لكل حساب وعملة. تسجيل السداد مش من الشاشة دي.</p></PageHeader>

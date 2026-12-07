@@ -23,7 +23,7 @@ const click = async (label: string) => { const b = [...host.querySelectorAll('bu
 
 it('loads the exact GET, then renders two independent currency sections and eight metrics each', async () => {
   const d = deferred<Response>(), fetcher = vi.fn(() => d.promise); vi.stubGlobal('fetch', fetcher);
-  await render(); expect(host.querySelector('[role="status"]')?.textContent).toContain('جاري التحميل'); expect(host.querySelector('[data-metric]')).toBeNull();
+  await render(); expect(host.querySelector('[role="status"]')?.textContent).toContain('جارٍ التحميل'); expect(host.querySelector('[data-metric]')).toBeNull();
   expect(fetcher).toHaveBeenCalledWith('/api/reports/decision-metrics?month='+addDays(cairoToday(new Date()).slice(0,7)+'-01',-1).slice(0,7), expect.objectContaining({ method: 'GET', cache: 'no-store' }));
   await act(async () => d.resolve(response(decisionFixture)));
   expect(host.querySelectorAll('[data-currency]')).toHaveLength(2);

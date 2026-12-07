@@ -324,12 +324,12 @@ export function App() {
     logoutPending.current = false; setLoggingOut(false);
   };
   if (resetLink) return <Login key={'reset:' + resetLink.u + ':' + resetLink.c} onDone={refresh} resetLink={resetLink} onLeave={() => setResetLink(null)} />;
-  if (loggingOut) return <main role="status">جاري تسجيل الخروج…</main>;
+  if (loggingOut) return <main role="status">جارٍ تسجيل الخروج…</main>;
   if (logoutFailed) return <main><p role="alert">تعذر تسجيل الخروج. تحقق من الاتصال وحاول مرة أخرى.</p>
     <button type="button" onClick={() => void logout()}>إعادة المحاولة</button>
     <button type="button" onClick={() => { clearLogoutPending('staff'); setLogoutFailed(false); refresh(); }}>البقاء مسجلًا</button></main>;
   if (bootError) return <main><p role="alert">تعذر التحقق من الجلسة. تحقق من الاتصال وحاول مرة أخرى.</p><button type="button" onClick={() => { setBootError(false); refresh(); }}>إعادة المحاولة</button></main>;
-  if (me === undefined) return <main role="status">جاري التحميل…</main>;
+  if (me === undefined) return <main role="status">جارٍ التحميل…</main>;
   if (me === null) return <Login onDone={refresh} />;
   return <NavGuardProvider><SessionShell key={me.user.id} me={me} refresh={refresh} logout={() => void logout()} /></NavGuardProvider>;
 }

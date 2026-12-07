@@ -276,7 +276,7 @@ describe('task workspace permissions, requests and session fences',()=>{
     await click('إتمام المهمة');
     const confirm=button('تأكيد الإتمام')!;
     await act(async()=>{confirm.click();confirm.click();});
-    expect(writes()).toHaveLength(1);expect(button('جاري الحفظ…')?.disabled).toBe(true);
+    expect(writes()).toHaveLength(1);expect(button('جارٍ الحفظ…')?.disabled).toBe(true);
     row={...row,status:'done',version:2};
     await act(async()=>slow.resolve(response({task_id:id})));
     expect(host.textContent).toContain('مكتملة');expect(writes()).toHaveLength(1);

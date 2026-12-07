@@ -109,7 +109,7 @@ export function Login({ onDone, resetLink, onLeave }: { onDone: () => void; rese
                 <p className="hint">المفتاح بيظهر مرة واحدة بس. متبعتهوش لحد.</p>
               </>
             ) : (
-              <p>جاري التجهيز…</p>
+              <p>جارٍ التجهيز…</p>
             )}
           </div>
         )}

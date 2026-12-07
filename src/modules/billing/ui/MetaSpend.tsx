@@ -36,7 +36,7 @@ function MetaPeriodReport({connected}: {connected: boolean}) {
       <DateField label="إلى تاريخ" required value={to} min={from || undefined} onChange={setTo}/>
       <p className="hint">التاريخين محسوبين ضمن الفترة بتوقيت الحساب الإعلاني. الحد الأقصى {META_SPEND_MAX_DAYS} يوم.</p>
       <button type="submit" className="primary-action" disabled={!connected || busy || invalid || !from || !to}>
-        {busy ? 'جاري جلب التقرير…' : 'عرض تقرير Meta'}
+        {busy ? 'جارٍ جلب التقرير…' : 'عرض تقرير Meta'}
       </button>
     </form>
     {invalid && <p role="alert">اختار فترة صحيحة بحد أقصى {META_SPEND_MAX_DAYS} يوم.</p>}
@@ -87,7 +87,7 @@ export function MetaSpend() {
       <div className="screen-actions">
         <button type="button" className="primary-action" disabled={!enabled || snapshot.resource.status === 'loading'}
           onClick={() => setRequest(value => value + 1)}>
-          {snapshot.resource.status === 'loading' ? 'جاري السحب…' : 'اسحب الآن'}
+          {snapshot.resource.status === 'loading' ? 'جارٍ السحب…' : 'اسحب الآن'}
         </button>
         <button type="button" className="billing-secondary" onClick={sync.reload}>تحديث السجل اليومي</button>
       </div>
@@ -141,7 +141,7 @@ export function AddManualAdAccount({onAdded, reload}: {
       </label>
       <p>العملة جنيه مصري (EGP). تقدر تسجّل الصرف يدويًا بعد حفظ الحساب.</p>
       <button type="submit" className="primary-action" disabled={mutation.pending || mutation.uncertain}>
-        {mutation.pending ? 'جاري الحفظ…' : 'حفظ الحساب'}
+        {mutation.pending ? 'جارٍ الحفظ…' : 'حفظ الحساب'}
       </button>
       {mutation.message && <p role="alert">{mutation.message}</p>}
       {mutation.uncertain && <button type="button" className="billing-secondary" onClick={mutation.resetAfterReview}>

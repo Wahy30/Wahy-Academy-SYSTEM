@@ -46,8 +46,8 @@ it('SkeletonRows: ٦ صفوف افتراضيًا، وعدد مخصص، ومفي�
 it('LoadingState لسه بنفس الشكل: نص حالة واحد + سكلتون مخفي عن قارئ الشاشة', async () => {
   await render(<LoadingState />);
   const status = host.querySelector('[role="status"]')!;
-  expect(status.textContent).toBe('جاري التحميل…');
+  expect(status.textContent).toBe('جارٍ التحميل…');
   expect(host.querySelectorAll('.skeleton-row')).toHaveLength(6);
   expect(host.querySelector('.skeleton')!.getAttribute('aria-hidden')).toBe('true');
-  expect(host.textContent).toBe('جاري التحميل…');
+  expect(host.textContent).toBe('جارٍ التحميل…');
 });

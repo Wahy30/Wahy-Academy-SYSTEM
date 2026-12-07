@@ -48,7 +48,7 @@ export function OldChats({onOpenFamily}:{onOpenFamily?:(id:string)=>void}){
   return <section className="old-chat-screen" dir="rtl" aria-label="المحادثات القديمة"><header><h2>استيراد المحادثات القديمة</h2><p className="hint">رفع أرشيف واحد وتصنيف المحادثات على دفعات، ثم مراجعة الحالات قبل تحويلها لبطاقات الأسر.</p></header>
     <section className="card old-chat-panel"><h3>إعدادات التصنيف</h3><p className="hint">اختبار الخدمة الحقيقية معلق لحد تجهيز بيئة الاختبار. نص المحادثات مش بيتبعت للموديل.</p>
       {config&&<><div className="old-chat-grid"><label>مزود التصنيف<select aria-label="مزود التصنيف" value={provider} disabled={busy} onChange={e=>setProvider(e.target.value as Provider)}>{config.available_providers.map(v=><option key={v} value={v}>{modes[v]}</option>)}</select></label><label>حد الاستخدام اليومي<input aria-label="حد التصنيف اليومي" type="number" min={50} max={9000} step={1} value={limit} disabled={busy} onChange={e=>setLimit(Number(e.target.value))}/></label></div><p className="hint">الحالة: {config.ready?'جاهز للتصنيف':'التصنيف موقوف أو مش متظبط'} · الموديل <bdi>{config.model}</bdi></p><button type="button" disabled={busy||!Number.isSafeInteger(limit)||limit<50||limit>9000||(provider===config.provider&&limit===config.daily_neurons)} onClick={saveSettings}>حفظ إعدادات التصنيف</button></>}
-      {!config&&!error&&<p role="status">جاري تحميل الإعدادات…</p>}
+      {!config&&!error&&<p role="status">جارٍ تحميل الإعدادات…</p>}
     </section>
     {error&&<p className="error" role="alert">{error}</p>}{message&&<p role="status" className="note">{message}</p>}
     {config&&!config.upload_enabled&&<p role="status" className="card">الاستيراد مش متاح في البيئة الحالية. هيتفعل بعد الموافقة وتجهيز بيئة الاختبار.</p>}

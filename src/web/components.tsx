@@ -46,7 +46,7 @@ export function StatusBadge({ children, tone }: { children: ReactNode; tone?: Ba
 export function LoadingState() {
   // على صفحات الليست المحتوى بعرض الشاشة، فالهوامش الجانبية بتيجي من الكومبوننت نفسه مش من قاعدة على html.
   const listLayout = useContext(ListLayoutCtx);
-  return <div className={listLayout ? 'loading-state loading-state--list' : 'loading-state'}><p role="status">جاري التحميل…</p><SkeletonRows /></div>;
+  return <div className={listLayout ? 'loading-state loading-state--list' : 'loading-state'}><p role="status">جارٍ التحميل…</p><SkeletonRows /></div>;
 }
 /** م٤: نسخة سجل مخزنة معروضة والطلب شغّال في الخلفية — بنقولها صريح بدل skeleton أو سكوت. */
 export function UpdatingNotice({ show }: { show?: boolean }) {

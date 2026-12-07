@@ -8,7 +8,7 @@ import { LessonsShell } from './shell';
 
 let host: HTMLDivElement, root: Root;
 // «الآن» مثبّت: الاختبار بيتكلم عن توقيت العرض (12 ساعة بص/م)، فمينفعش يعتمد على ساعة الجهاز.
-// من غير التثبيت كان بيفشل بعد منتصف ليل القاهرة لأن الدرس بيخرج من نافذة «النهاردة».
+// من غير التثبيت كان بيفشل بعد منتصف ليل القاهرة لأن الحصة بتخرج من نافذة «النهاردة».
 const NOW = new Date('2026-12-04T09:00:00.000Z');
 beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(NOW); vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); vi.useRealTimers(); });

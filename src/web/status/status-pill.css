@@ -29,33 +29,15 @@
    success var(--c-paid-fg) · success-soft var(--c-paid-bg)/var(--c-paid-text) · danger var(--c-critical-fg)
    «info» بقى عائلة الأزرق (قرار أحمد 7 ديسمبر 2026): التركواز #0d9488 كان لون سادس برّه الخمسة،
    و«مسوّاة بإشعار دائن» هي اللي بتلبسه — بقت var(--c-info-bg)/var(--c-info-border)/var(--c-info-text) زي باقي أزرق السيستم. */
-.status-pill[data-family=settlement][data-tone=success]      { background: var(--c-paid-bg); border-color: var(--c-paid-border); color: var(--c-paid-text); }
-.status-pill[data-family=settlement][data-tone=success-soft] { background: var(--c-paid-bg); border-color: var(--c-paid-border); color: var(--c-paid-text); }
-.status-pill[data-family=settlement][data-tone=info]         { background: var(--c-info-border); border-color: var(--c-info-text); color: var(--c-info-text); }
-.status-pill[data-family=settlement][data-tone=danger]       { background: var(--c-critical-bg); border-color: var(--c-critical-border); color: var(--c-critical-text); }
-/* «تسوية مختلطة» (قرار أحمد 7 ديسمبر 2026): لازم تفرق عن «غير مسددة» الرمادي — نفس أصفر المقياس
-   بالحرف (var(--c-pending-bg)/var(--c-pending-text)/var(--c-pending-border))، مش لون سادس. */
-.status-pill[data-family=settlement][data-tone=warning]      { background: var(--c-pending-bg); border-color: var(--c-pending-border); color: var(--c-pending-text); }
-/* مستند: ألوان شارة الحالة في أودو 14 (Bootstrap 4) — draft info · posted success · cancel danger. */
-.status-pill[data-family=document][data-tone=draft]  { background: var(--c-info-bg); border-color: var(--c-info-border); color: var(--c-info-text); }
-/* قرار أحمد 7 ديسمبر 2026: «صادرة» و«مسددة بالكامل» نفس الأخضر بالظبط — متفرّقهمش. */
-.status-pill[data-family=document][data-tone=posted] { background: var(--c-paid-bg); border-color: var(--c-paid-border); color: var(--c-paid-text); }
-.status-pill[data-family=document][data-tone=cancel] { background: var(--c-tray); border-color: var(--c-border); color: var(--c-ghost); } /* قرار أحمد 7 ديسمبر 2026: «ملغاة» حالة غير نشطة مش خطأ — محايدة، و«خطر» بس على Critical. */
-
-/* مقياس اللون الواحد (قرار أحمد 7 ديسمبر 2026): أخضر = شغال/خلص · أصفر = مستني/محتاج انتباه ·
-   أحمر = ملغي/موقوف/مرفوض · تيل = حالة خاصة · رمادي = محايد/لسه ما بدأش.
-   القيم ثابتة هنا (مش توكنز الصفحة) عشان نفس الحالة تطلع بنفس اللون في كل شاشة.
-   الاستثناء الوحيد المسموح: «صادرة» = «مسددة بالكامل» نفس الأخضر. */
-.screen-badge[data-tone=success] { background: var(--c-paid-bg); color: var(--c-paid-text); border-color: var(--c-paid-border); }
-.screen-badge[data-tone=warning] { background: var(--c-pending-bg); color: var(--c-pending-text); border-color: var(--c-pending-border); }
-.screen-badge[data-tone=danger]  { background: var(--c-error-container); color: var(--c-critical-text); border-color: var(--c-critical-border); }
-.screen-badge[data-tone=info]    { background: var(--c-info-bg); color: var(--c-info-text); border-color: var(--c-info-border); }
-/* طلبات الدفع: نفس قيم المقياس — صفر تغيير بصري عن اللي كان معتمد. */
-.status-pill[data-family=request][data-tone=pending]   { background: var(--c-pending-bg); color: var(--c-pending-text); border-color: var(--c-pending-border); }
-.status-pill[data-family=request][data-tone=confirmed] { background: var(--c-paid-bg); color: var(--c-paid-text); border-color: var(--c-paid-border); }
-.status-pill[data-family=request][data-tone=rejected]  { background: var(--c-error-container); color: var(--c-critical-text); border-color: var(--c-critical-border); }
-/* الاشتراكات (تصحيح المنسق 7 ديسمبر 2026): التلات حالات لازم يتفرّقوا بالعين، بنفس باليتة طلبات الدفع —
-   نشط = نجاح (أخضر) · موقوف مؤقتًا = تحذير (أصفر) · موقوف = خطر (أحمر) — قرار أحمد 7 ديسمبر: «ملغاة» في المستندات أحمر ونفس النوع. */
-.status-pill[data-family=subscription][data-tone=active]  { background: var(--c-paid-bg); color: var(--c-paid-text); border-color: var(--c-paid-border); }
-.status-pill[data-family=subscription][data-tone=paused]  { background: var(--c-pending-bg); color: var(--c-pending-text); border-color: var(--c-pending-border); }
-.status-pill[data-family=subscription][data-tone=stopped] { background: var(--c-error-container); color: var(--c-critical-text); border-color: var(--c-critical-border); }
+/* درجة واحدة لكل حالة (قرار 8 ديسمبر 2026): الوسم والشارة بياخدوا نفس الخمس درجات بنفس القيم،
+   وأي حالة في أي شاشة بتلبس درجتها — مش درجة الشاشة. مفيش `data-family` تاني.
+   مقياس اللون الواحد: أخضر = شغال/خلص · أصفر = مستني/محتاج انتباه · أحمر = ملغي/موقوف/مرفوض ·
+   أزرق = معلوماتي · رمادي = محايد/مقفول. القيم من tokens.css مش من باليتة الصفحة. */
+.status-pill[data-tone=success], .screen-badge[data-tone=success] { background: var(--c-paid-bg); border-color: var(--c-paid-border); color: var(--c-paid-text); }
+.status-pill[data-tone=warning], .screen-badge[data-tone=warning] { background: var(--c-pending-bg); border-color: var(--c-pending-border); color: var(--c-pending-text); }
+/* «خطر» أحمر واحد: نفس أحمر «مرفوضة» و«موقوف» (error-container) — مش أحمرين على نفس الشاشة. */
+.status-pill[data-tone=danger], .screen-badge[data-tone=danger]   { background: var(--c-error-container); border-color: var(--c-critical-border); color: var(--c-critical-text); }
+/* «معلومات» أزرق واحد — زي ما القرار القديم قال: نفس أزرق السيستم (info-bg/info-border/info-text). */
+.status-pill[data-tone=info], .screen-badge[data-tone=info]       { background: var(--c-info-bg); border-color: var(--c-info-border); color: var(--c-info-text); }
+/* محايد: «ملغاة» و«مقفول» رمادي واحد — التباين 6.92 مع --c-ghost (قرار 7 ديسمبر). */
+.status-pill[data-tone=neutral], .screen-badge[data-tone=neutral] { background: var(--c-tray); border-color: var(--c-border); color: var(--c-ghost); }

@@ -31,7 +31,7 @@ describe('StateRibbon', () => {
   it('المقاس بطول النص: أطول نص بياخد أكبر ركن', () => {
     expect(ribbonSize('ملغاة')).toBe('sm');
     expect(ribbonSize('مسددة بالكامل')).toBe('md');
-    expect(ribbonSize('مسوّاة جزئيًا بإشعار دائن')).toBe('lg');
+    expect(ribbonSize('مسددة جزئيًا بإشعار دائن')).toBe('lg');
   });
 
   it('كل درجة ليها لون في الـCSS، والـCSS متحمّل من الستايل الأساسي', () => {

@@ -1,4 +1,4 @@
-// 0091 رابط الحصة في الواجهة: «ابدأ الدرس» بيظهر للي جاله الرابط بس، والفورم لأصحاب subscriptions.write بس، و https بس.
+// 0091 رابط الحصة في الواجهة: «ابدأ الحصة» بيظهر للي جاله الرابط بس، والفورم لأصحاب subscriptions.write بس، و https بس.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -47,7 +47,7 @@ it('no start button for a lesson that is not scheduled, or without a link', asyn
 
 it('sales gets no join_url from the API, so nothing about the link renders', async () => {
   await act(async () => root.render(<LessonList me={me('sales')} data={{ rows: [lesson], limitReached: false }} labels={lessonLabels} />));
-  expect(start()).toBeNull(); expect(host.textContent).not.toContain('الدرس');
+  expect(start()).toBeNull(); expect(Array.from(host.querySelectorAll('th')).map(t=>t.textContent)).not.toContain('الرابط');
 });
 
 it('coordinator saves an https link; http is blocked before any request', async () => {

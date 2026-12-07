@@ -41,10 +41,10 @@ function CacLtvChart({ currency, metrics }: { currency: DecisionCurrency; metric
   const reason = (m?: DecisionMetric) => !m ? reasonLabel('missing_input') : suppressSample(m) ? reasonLabel('privacy_suppressed') : reasonLabel(m.reason_code);
   const ready = parts.every(p => p.m && metricAvailable(p.m));
   const rows = ready ? parts.map(p => ({ label: METRICS[p.key].label, value: p.m!.value!, text: formatMetric(p.m!.value!, p.m!.unit, currency) })) : [];
-  const table = <table aria-label="تكلفة الاكتساب مقابل قيمة العميل"><thead><tr><th>المؤشر</th><th>القيمة</th></tr></thead><tbody>{rows.map(r => <tr key={r.label}><td>{r.label}</td><td><bdi dir="ltr">{r.text}</bdi></td></tr>)}</tbody></table>;
-  return <section className="decision-chart" aria-label="تكلفة الاكتساب مقابل قيمة العميل" data-chart="cac-ltv">
-    <h4>تكلفة الاكتساب مقابل قيمة العميل</h4>
-    {ready ? <ChartFrame id={'cac-ltv-' + currency} table={table}><CompareBars ariaLabel={'تكلفة الاكتساب مقابل قيمة العميل ' + currency} items={rows} /></ChartFrame>
+  const table = <table aria-label="تكلفة الاكتساب مقابل قيمة الأسرة"><thead><tr><th>المؤشر</th><th>القيمة</th></tr></thead><tbody>{rows.map(r => <tr key={r.label}><td>{r.label}</td><td><bdi dir="ltr">{r.text}</bdi></td></tr>)}</tbody></table>;
+  return <section className="decision-chart" aria-label="تكلفة الاكتساب مقابل قيمة الأسرة" data-chart="cac-ltv">
+    <h4>تكلفة الاكتساب مقابل قيمة الأسرة</h4>
+    {ready ? <ChartFrame id={'cac-ltv-' + currency} table={table}><CompareBars ariaLabel={'تكلفة الاكتساب مقابل قيمة الأسرة ' + currency} items={rows} /></ChartFrame>
       : <div data-unavailable><p className="decision-value">مش متاح</p>{parts.filter(p => !p.m || !metricAvailable(p.m)).map(p => <p className="hint" key={p.key}>{METRICS[p.key].label}: {reason(p.m)}</p>)}</div>}
   </section>;
 }
@@ -89,7 +89,7 @@ export function DecisionMetrics() {
         <p className="decision-value">{data.meta_spend.total_minor === null ? 'مفيش أيام محفوظة في الشهر ده' :
           <bdi dir="ltr">{formatMetric(data.meta_spend.total_minor, 'minor', 'USD')}</bdi>}</p>
         {data.meta_spend.observed_days > 0 && <p className="hint">{data.meta_spend.observed_days} يوم محفوظ من السحب التلقائي بالدولار.</p>}
-        <p className="hint">الإنفاق يدخل في حساب تكلفة الاكتساب لما تكتمل بياناتها. قيمة العميل (LTV) تعتمد على بيانات العملاء والمدفوعات في وحي.</p>
+        <p className="hint">الإنفاق يدخل في حساب تكلفة الاكتساب لما تكتمل بياناتها. قيمة الأسرة (LTV) تعتمد على بيانات الأسر والمدفوعات في وحي.</p>
       </section>}
       {groups.length === 0 && !hasTrials && <div className="card"><EmptyState message="مفيش مؤشرات للفترة المحددة." /></div>}
       {groups.map(({ currency, metrics }) => <CurrencyMetrics key={currency} currency={currency} metrics={metrics} coverage={data.spend_coverage?.[currency]} />)}

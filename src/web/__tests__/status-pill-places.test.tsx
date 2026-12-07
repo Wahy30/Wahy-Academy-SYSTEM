@@ -31,9 +31,9 @@ it('الكانبان: شارة الحالة مكوّن StatusPill بدرجة ا�
     });
   }
   await mount(createElement(Harness));
-  const pill = host.querySelector('.status-pill[data-family="settlement"][data-tone="success-soft"]');
+  const pill = host.querySelector('.status-pill[data-tone="success"]');
   expect(pill).not.toBeNull();
-  expect(pill?.textContent).toBe('مسوّاة جزئيًا');
+  expect(pill?.textContent).toBe('مسددة جزئيًا');
 });
 
 it('شريط الحالة: مفيش شارة تسوية خالص (قرار أحمد 7 ديسمبر) — الشرائح للمستند بس', { timeout: 20000 }, async () => {
@@ -57,7 +57,7 @@ it('كشف الأسرة: عمود الحالة بيترسم بـStatusPill مش 
   vi.stubGlobal('fetch', vi.fn(async (u: string) => new Response(JSON.stringify(String(u).includes('/statement') ? statement : {}), { status: 200, headers: { 'content-type': 'application/json' } })));
   const { FamilyStatement } = await import('../../modules/billing/ui/FamilyStatement');
   await mount(createElement(FamilyStatement, { me, familyId: FAM }));
-  const pill = [...host.querySelectorAll('.status-pill')].find(p => p.textContent === 'مسوّاة جزئيًا');
+  const pill = [...host.querySelectorAll('.status-pill')].find(p => p.textContent === 'مسددة جزئيًا');
   expect(pill).toBeTruthy();
-  expect(pill?.getAttribute('data-tone')).toBe('success-soft');
+  expect(pill?.getAttribute('data-tone')).toBe('success');
 });

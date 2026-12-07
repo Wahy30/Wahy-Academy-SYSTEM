@@ -19,7 +19,7 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi
 it('كل مرحلة فيها حركة بتظهر — مش ٣ مراحل بس', async () => {
   await act(async () => root.render(<FunnelSummary p={funnel({ new_conversation: 40, qualified: 25, trial_booked: 10, trial_attended: 8, offer_sent: 5, subscribed_unpaid: 21, paid: 6, lost: 2 })} />));
   const text = host.textContent ?? '';
-  for (const label of ['محادثة جديدة', 'عميل مؤهل', 'تجربة محجوزة', 'تجربة حضرت', 'عرض اتقدم', 'مشترك (مستني الدفع)', 'مدفوع', 'خسارة']) {
+  for (const label of ['محادثة جديدة', 'أسرة مؤهلة', 'تجربة محجوزة', 'تجربة حضرت', 'عرض اتقدم', 'مشترك (مستني الدفع)', 'مدفوع', 'خسارة']) {
     expect(text, `مفقود: ${label}`).toContain(label);
   }
   expect(text).toContain('21');

@@ -6,13 +6,13 @@ import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { TableScroll } from '../../../web/list/TableScroll';
 /** رِلي المنسق 7:36 م: فاتورة مرحّلة مرجعها null = خطأ داتا يتسجّل في السيرفر، ومكان الرقم شرطة طويلة منفردة (مش رقم مخترع). الاستثناء الوحيد المسموح به لقاعدة م216. */
 export const noInvoiceReference = '\u2014';
-// قرار المنسق 7 ديسمبر 2026: قاموس واحد — الفلتر والسجل وعمود التسوية كلهم «مسوّاة جزئيًا».
-export const statusLabels:Record<string,string>={open:'غير مسددة',partial:'مسوّاة جزئيًا',paid:'مسددة',void:'ملغاة',draft:'مسودة',pending:'قيد المراجعة',confirmed:'مؤكدة',rejected:'مرفوضة'};
+// قرار المنسق 7 ديسمبر 2026: قاموس واحد — الفلتر والسجل وعمود التسوية كلهم «مسددة جزئيًا».
+export const statusLabels:Record<string,string>={open:'غير مسددة',partial:'مسددة جزئيًا',paid:'مسددة',void:'ملغاة',draft:'مسودة',pending:'قيد المراجعة',confirmed:'مؤكدة',rejected:'مرفوضة'};
 // قرار أحمد (رِلي المنسق 2:43 ص): شارات الفاتورة والسداد لها تسمياتها — «مفتوحة/مدفوعة» للفلاتر والسجل بس.
-// قرار المنسق 7 ديسمبر 2026: «جزئي» بقى «مسوّاة جزئيًا» — نفس لفظ الشاشات، عشان المطبوع يطابقها (كان «مسددة جزئيًا»).
+// قرار المنسق 7 ديسمبر 2026: «جزئي» بقى «مسددة جزئيًا» — نفس لفظ الشاشات، عشان المطبوع يطابقها (كان «مسددة جزئيًا»).
 /** درجة حالة طلب الدفع في الوسم الموحّد — حالة مش معروفة = محايد، مش لون مخترع. */
 export const requestTone = (status: string): RequestTone | undefined => status === 'pending' ? 'pending' : status === 'confirmed' ? 'confirmed' : status === 'rejected' ? 'rejected' : undefined;
-export const settlementLabels:Record<string,string>={open:'غير مسددة',partial:'مسوّاة جزئيًا',paid:'مسددة',void:'ملغاة',draft:'مسودة'};
+export const settlementLabels:Record<string,string>={open:'غير مسددة',partial:'مسددة جزئيًا',paid:'مسددة',void:'ملغاة',draft:'مسودة'};
 /** حقل بيعرف يتعلّم لما الـAPI يرجّع خطأ على اسمه (error.field) — عقد رسائل الخطأ 4 ديسمبر:
  *  الرسالة بتسمّي الخانة، والخانة نفسها بتاخد aria-invalid عشان قارئ الشاشة يوصلها. */
 export function Field({label,invalid,children}:{label:string;invalid?:boolean;children:ReactElement<{'aria-invalid'?:boolean|'true'|'false'}>}){

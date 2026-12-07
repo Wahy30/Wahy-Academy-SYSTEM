@@ -264,8 +264,10 @@ main table.lv-table { overflow: visible; }
 html[data-layout="list"] body { background: var(--surface); }
 html[data-layout="list"] .content > main { padding: 0 0 7rem; background: var(--surface); }
 html[data-layout="list"] main :is(.card, .billing-panel, .config-panel, .reports-panel) { background: transparent; border: 0; border-radius: 0; box-shadow: none; padding: 0; margin: 0; }
-html[data-layout="list"] main .screen-heading { margin: 0; padding: .4rem 1rem 0; }
-html[data-layout="list"] main .screen-heading h2 { display: none; } /* العنوان موجود في شريط التحكم (المسار) */
+/* هيدر الشاشة: الكومبوننت نفسه بيعلن إنه في ليست (PageHeader بيقرأ ListLayoutCtx ويحط screen-heading--list)،
+   فمفيش قاعدة بتلغي شكله من بره. حذفنا كمان display:none على h2: القاعدة العامة .screen-heading > div > h2
+   في styles.css بتخفيه بنفس الشكل (1×1 مقصوص)، فكانت تكرار مش حماية. */
+.screen-heading.screen-heading--list { margin: 0; padding: .4rem 1rem 0; }
 html[data-layout="list"] main :is(p.hint, .billing-intro, .billing-table-note, .lv-scroll-hint, [role="status"].hint) { margin: .3rem 1rem; font-size: .8rem; }
 html[data-layout="list"] main :is(.billing-panel-heading, .screen-actions, .screen-filters, .tabs, [role="tablist"]) { padding-inline: 1rem; }
 html[data-layout="list"] main .billing-list-heading { display: none; } /* «سجل الفواتير / تابع حالة…» تكرار للمسار */

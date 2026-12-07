@@ -294,11 +294,11 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
 
 /** القسم اللي الصلاحية بتتحكم فيه — بيجمّع الأعمدة في شاشة الصلاحيات. */
 export const PERMISSION_AREA: Record<Permission, string> = {
-  'families.read': 'الأسر والعملاء',
-  'families.write': 'الأسر والعملاء',
-  'families.phones.read': 'الأسر والعملاء',
-  'families.merge': 'الأسر والعملاء',
-  'families.anonymize': 'الأسر والعملاء',
+  'families.read': 'الأسر',
+  'families.write': 'الأسر',
+  'families.phones.read': 'الأسر',
+  'families.merge': 'الأسر',
+  'families.anonymize': 'الأسر',
   'referrals.approveReward': 'أخرى',
   'teachers.read': 'المدرسين',
   'teachers.hours.read': 'المدرسين',

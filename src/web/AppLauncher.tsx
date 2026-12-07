@@ -21,7 +21,7 @@ type LauncherLinkStyle = React.CSSProperties & {
 };
 
 export const DEFAULT_SECTIONS: LauncherSection[] = [
-  { id: "sales", label: "المبيعات والعملاء", iconSrc: "/launcher-icons/sales.svg", href: "#/families" },
+  { id: "sales", label: "المبيعات والأسر", iconSrc: "/launcher-icons/sales.svg", href: "#/families" },
   { id: "accounting", label: "الحسابات", iconSrc: "/launcher-icons/accounting.svg", href: "#/billing" },
   { id: "education", label: "التعليم", iconSrc: "/launcher-icons/education.svg", href: "#/teachers" },
   { id: "reports", label: "التقارير", iconSrc: "/launcher-icons/reports.svg", href: "#/reports" },

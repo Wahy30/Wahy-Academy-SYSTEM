@@ -63,7 +63,7 @@ export function invoiceState(input: InvoiceStateInput): DerivedInvoiceState {
  *
  * دين تقني (قرار المنسق 7 ديسمبر 2026): تحويل التسعة لـ`remaining > 0` بند لوحده، وبعده العمود يتشال.
  * لحد ما ده يحصل: **`paid` هنا معناها «مفيش متبقي» مش «فلوس اتدفعت»** — عشان كده الفاتورة المقفولة
- * بإشعار دائن بتتكتب `paid` في العمود وبتتعرض «مسوّاة بإشعار دائن» من `invoiceState`.
+ * بإشعار دائن بتتكتب `paid` في العمود وبتتعرض «مسددة بإشعار دائن» من `invoiceState`.
  */
 export function invoiceStateOf(row: { total: number; cash: number; allocated: number; status: string }): DerivedInvoiceState {
   return invoiceState({ total: row.total, paid: row.cash, credited: row.allocated - row.cash, void: row.status === 'void' });

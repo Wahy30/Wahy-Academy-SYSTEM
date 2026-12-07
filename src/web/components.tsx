@@ -28,7 +28,7 @@ export function PageHeader({ title, action, children }: { title?: string; action
   const inPanel = usePageDescription(listLayout ? null : children);
   // صفحة الليست: العنوان في المسار والوصف مش بيتعرض، فلو مفيش زرار الهيدر مالوش وجود (من غير فراغ فوق الجدول).
   if (listLayout && !action) return null;
-  return <header className="screen-heading"><div>{heading && <h2>{heading}</h2>}{!inPanel && !listLayout && children}</div>{action}</header>;
+  return <header className={listLayout ? 'screen-heading screen-heading--list' : 'screen-heading'}><div>{heading && <h2>{heading}</h2>}{!inPanel && !listLayout && children}</div>{action}</header>;
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it

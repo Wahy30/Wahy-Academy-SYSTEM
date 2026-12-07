@@ -1,4 +1,4 @@
-// رابط الحصة (0091 + 0092): زرار «ابدأ الدرس» للي بيشوف الرابط، وفورم الإضافة/التغيير/الشيل للي يقدر يسجل حضور الحصة (المدرس صاحبها، التنسيق، الإدارة).
+// رابط الحصة (0091 + 0092): زرار «ابدأ الحصة» للي بيشوف الرابط، وفورم الإضافة/التغيير/الشيل للي يقدر يسجل حضور الحصة (المدرس صاحبها، التنسيق، الإدارة).
 import { useState, type FormEvent } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { validJoinUrl } from '../keys';
@@ -11,7 +11,7 @@ import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 /** زرار بيفتح الرابط في تاب جديدة. بيظهر بس لحصة لسه scheduled وعليها رابط صحيح. */
 export function StartLessonButton({ lesson }: { lesson: Lesson }) {
   if (lesson.status !== 'scheduled' || !validJoinUrl(lesson.join_url)) return null;
-  return <a className="button primary-action start-lesson" href={lesson.join_url} target="_blank" rel="noopener noreferrer">ابدأ الدرس</a>;
+  return <a className="button primary-action start-lesson" href={lesson.join_url} target="_blank" rel="noopener noreferrer">ابدأ الحصة</a>;
 }
 
 export function LessonLinkForm({ me, lesson, own, locked, onUpdated }: { me: Me; lesson: Lesson; own: Teacher | null; locked: boolean; onUpdated: (l: Lesson) => void }) {

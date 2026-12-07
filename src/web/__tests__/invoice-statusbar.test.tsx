@@ -14,8 +14,8 @@ describe('شريط حالة الفاتورة', () => {
       expect(settlementText(k)).toBe(SETTLEMENT_TEXT[k]);
     }
   });
-  it('مسوّاة بإشعار دائن مش بتتعرض «مسددة» (00232)', () => {
-    expect(settlementHeadline('settled_by_credit')).toBe('مسوّاة بإشعار دائن');
+  it('مسددة بإشعار دائن مش بتتعرض «مسددة» (00232)', () => {
+    expect(settlementHeadline('settled_by_credit')).toBe('مسددة بإشعار دائن');
     expect(settlementHeadline('settled_by_credit')).not.toBe(SETTLEMENT_TEXT.settled_in_full);
   });
   it('المسودة على أول سهم، والملغاة خطوة واحدة', () => {
@@ -28,8 +28,8 @@ describe('شريط حالة الفاتورة', () => {
     expect(settlementHeadline(null)).toBe('مش متاحة');
   });
   it('عيب 00237: الحالة المركبة بتسمّي التغطية', () => {
-    expect(settlementHeadline('partially_settled', { note: true })).toBe('مسوّاة جزئيًا بإشعار دائن');
-    expect(settlementHeadline('partially_settled', { credit: true })).toBe('مسوّاة جزئيًا برصيد مطبّق');
-    expect(settlementHeadline('partially_settled', { note: true, credit: true })).toBe('مسوّاة جزئيًا بإشعار دائن ورصيد مطبّق');
+    expect(settlementHeadline('partially_settled', { note: true })).toBe('مسددة جزئيًا بإشعار دائن');
+    expect(settlementHeadline('partially_settled', { credit: true })).toBe('مسددة جزئيًا برصيد مطبّق');
+    expect(settlementHeadline('partially_settled', { note: true, credit: true })).toBe('مسددة جزئيًا بإشعار دائن ورصيد مطبّق');
   });
 });

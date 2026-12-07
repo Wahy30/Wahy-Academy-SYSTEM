@@ -25,7 +25,7 @@ export type StateRibbonProps = {
   label?: string;
 };
 
-/** طول النص بيحدد مقاس الركن والخط، عشان أطول نص («مسوّاة جزئيًا بإشعار دائن») يبان كامل من غير قص. */
+/** طول النص بيحدد مقاس الركن والخط، عشان أطول نص («مسددة جزئيًا بإشعار دائن») يبان كامل من غير قص. */
 export const ribbonSize = (text: string): 'sm' | 'md' | 'lg' | 'xl' => (text.length > 26 ? 'xl' : text.length > 16 ? 'lg' : text.length > 9 ? 'md' : 'sm');
 
 export function StateRibbon({ text, tone, label = 'حالة الدفع' }: StateRibbonProps) {

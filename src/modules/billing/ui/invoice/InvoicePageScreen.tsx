@@ -122,7 +122,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   // قرار اللجنة 7 ديسمبر 2026: الصفحة بتعرض حالة التسوية المشتقة اللي السيرفر بيبعتها، مش العمود المخزّن —
   // عشان 00236 تقول «تسوية مختلطة» هنا زي القايمة بالحرف، مش «مسددة».
   const settlement = (data as { invoice?: { settlement?: string | null } } | null)?.invoice?.settlement ?? null;
-  // عيب 00237 (7 ديسمبر 2026): الحالة المركبة كانت شريحة منفصلة، والنص التاني يقول «مسوّاة جزئيًا» بس.
+  // عيب 00237 (7 ديسمبر 2026): الحالة المركبة كانت شريحة منفصلة، والنص التاني يقول «مسددة جزئيًا» بس.
   // دلوقتي نص واحد من `settlementHeadline` — الشريط المايل والسطر بيقولوا نفس الكلام بالحرف.
   // وبيسمّي التغطية الحقيقية: إشعار دائن ≠ رصيد مطبّق (عيب 00239).
   const coverage = { note: typeof (data as IssuedDoc | null)?.credit_note_reduction === 'number' && (data as IssuedDoc).credit_note_reduction! > 0, credit: typeof (data as IssuedDoc | null)?.credit_applied === 'number' && (data as IssuedDoc).credit_applied! > 0 };

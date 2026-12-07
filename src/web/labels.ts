@@ -116,8 +116,8 @@ export const controlPanelLabels = {
   settlementStatus: 'حالة السداد',
   currency: 'العملة',
   returnToDraft: 'إرجاع لمسودة',
-  // قرار 7 ديسمبر 2026: «مسوّاة جزئيًا» — نفس لفظ عمود التسوية والسجل والمطبوع.
-  invoiceFilters: { '': 'الكل', open: 'غير مسددة', partial: 'مسوّاة جزئيًا', paid: 'مسددة', draft: 'مسودات', void: 'ملغاة', review: 'مراجعة مطلوبة' },
+  // قرار 7 ديسمبر 2026: «مسددة جزئيًا» — نفس لفظ عمود التسوية والسجل والمطبوع.
+  invoiceFilters: { '': 'الكل', open: 'غير مسددة', partial: 'مسددة جزئيًا', paid: 'مسددة', draft: 'مسودات', void: 'ملغاة', review: 'مراجعة مطلوبة' },
 } as const;
 
 /** Weekly schedule convention: 0 = Sunday, 6 = Saturday; do not reorder persisted weekday keys. */

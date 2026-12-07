@@ -61,7 +61,7 @@ describe('reports dashboard pilot',()=>{
     await act(async()=>root.render(<Reports me={me('marketing')} initialBasis="event_date"/>));
     const tab=host.querySelector('.reports-tabs button[aria-pressed=true]');expect(tab?.textContent).toBe('مراحل التحويل');
     const labels=Array.from(host.querySelectorAll('.reports-bar-header > span:first-child')).map(el=>el.textContent);
-    expect(labels).toEqual(['محادثة جديدة',available?'مؤهل تجريبي':'عميل مؤهل','تجربة محجوزة','تجربة حضرت','عرض اتقدم','مشترك (مستني الدفع)','مدفوع','مستمر','خسارة','مش مؤهل']);
+    expect(labels).toEqual(['محادثة جديدة',available?'مؤهل تجريبي':'أسرة مؤهلة','تجربة محجوزة','تجربة حضرت','عرض اتقدم','مشترك (مستني الدفع)','مدفوع','مستمر','خسارة','مش مؤهل']);
     expect(host.textContent).not.toContain('أسماء المراحل غير متاحة');
   });
   it('preserves explicit zero, distinguishes missing and never formats negative zero',async()=>{

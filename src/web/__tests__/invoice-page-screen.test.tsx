@@ -36,8 +36,8 @@ const button = (t: string) => [...host.querySelectorAll('button')].find(b => b.t
 it('فاتورة صادرة: شارة «صادرة» وشارة السداد من نفس القوايم، والأرقام والمتبقي معروضة', { timeout: 20000 }, async () => {
   await open(issued());
   expect(host.textContent).toContain('صادرة');
-  // قرار اللجنة 7 ديسمبر 2026: نص حالة التسوية الجزئية بقى «مسوّاة جزئيًا» (تصنيف التسوية المشتق).
-  expect(host.textContent).toContain('مسوّاة جزئيًا');
+  // قرار اللجنة 7 ديسمبر 2026: نص حالة التسوية الجزئية بقى «مسددة جزئيًا» (تصنيف التسوية المشتق).
+  expect(host.textContent).toContain('مسددة جزئيًا');
   // قرار أحمد 7 ديسمبر 2026: سطر العنوان فيه شارة المستند بس («صادرة») — شارة التسوية اتشالت منه
   // لأن الشريط المايل على الفاتورة بيقولها، وكانت مكرّرة في مكانين. النص والدرجة لسه في الشريط.
   // قرار أحمد 7 ديسمبر 2026 (8:39 م): صف شارات المستند جوه الورقة اتشال — الحالة في شريط الحالة بس.
@@ -45,7 +45,7 @@ it('فاتورة صادرة: شارة «صادرة» وشارة السداد م�
   expect(host.querySelectorAll('.invoice-badges .status-pill')).toHaveLength(0);
   expect(host.querySelector('.wahy-form-state.active')?.textContent).toBe('صادرة');
   const ribbon = host.querySelector('.state-ribbon')!;
-  expect(ribbon.textContent).toBe('مسوّاة جزئيًا');
+  expect(ribbon.textContent).toBe('مسددة جزئيًا');
   expect(ribbon.getAttribute('data-tone')).toBe('success-soft');
   expect(host.textContent).toContain('INV/2026/00161');
   expect(host.textContent).toContain('المتبقي للتحصيل');
@@ -406,19 +406,19 @@ it('شريط الحالة بيعلّم الحالة الحالية وأزرار�
 
 // شريط الركن: مكوّن كلود المشترك (`web/ribbon/StateRibbon`)، والنص والدرجة من `invoiceRibbonState`
 // — الشاشة مالهاش منطق حالة ولا نص مكتوب فيها (قرار المنسق 7 ديسمبر 2026).
-it('شريط الركن: «مسوّاة جزئيًا» على صادرة جزئية، ابن مباشر للكارت، والدرجة success-soft', { timeout: 20000 }, async () => {
+it('شريط الركن: «مسددة جزئيًا» على صادرة جزئية، ابن مباشر للكارت، والدرجة success-soft', { timeout: 20000 }, async () => {
   await open(issued());
   const ribbon = host.querySelector('.state-ribbon')!;
   expect(ribbon).not.toBeNull();
-  expect(ribbon.textContent).toBe('مسوّاة جزئيًا');
+  expect(ribbon.textContent).toBe('مسددة جزئيًا');
   expect(ribbon.getAttribute('data-tone')).toBe('success-soft');
-  expect(ribbon.getAttribute('aria-label')).toBe('حالة الدفع: مسوّاة جزئيًا');
+  expect(ribbon.getAttribute('aria-label')).toBe('حالة الدفع: مسددة جزئيًا');
   expect(ribbon.parentElement?.className).toContain('wahy-form-sheet');
 });
 
 it('شريط الركن: تغطية الإشعار الدائن بتظهر في نص الشريط', { timeout: 20000 }, async () => {
   await open(issued({ credit_note_reduction: 150 }));
-  expect(host.querySelector('.state-ribbon')?.textContent).toBe('مسوّاة جزئيًا بإشعار دائن');
+  expect(host.querySelector('.state-ribbon')?.textContent).toBe('مسددة جزئيًا بإشعار دائن');
 });
 
 it('شريط الركن: «مسددة بالكامل» على مدفوعة، و«ملغاة» على ملغاة', { timeout: 20000 }, async () => {

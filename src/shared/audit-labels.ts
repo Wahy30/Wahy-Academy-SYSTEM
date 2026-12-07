@@ -24,7 +24,7 @@ const LABELS: Record<string, string> = {
   complete: 'اتقفلت', unset_primary: 'اتشال كرقم أساسي',
   cancel_retry: 'اتعادت محاولة الإلغاء', force_close: 'اتقفلت قسرًا', opened: 'اتفتح',
   paid: 'اتدفع', failed: 'فشل', external: 'اتعالج خارجيًا', auto_cancel: 'اتلغى تلقائيًا',
-  link_family: 'اتربط بأسرة', opt_out_block: 'اتمنع (العميل مش عايز رسائل)',
+  link_family: 'اتربط بأسرة', opt_out_block: 'اتمنع (الأسرة مش عايزة رسائل)',
   // سطر مجمّع على الأسرة بعدد مهامها (قرار ٨ ديسمبر ٢٠٢٦): الفعل حصل على الأسرة، مش على مهمة واحدة
   tasks_completed: 'اتقفلت مهام', tasks_cancelled: 'اتلغت مهام',
   merge_import_refs: 'اتنقلت صفوف الاستيراد', erase_import_rows: 'اتخفى صفوف الاستيراد',

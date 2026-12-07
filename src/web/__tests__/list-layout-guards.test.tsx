@@ -81,3 +81,14 @@ it('«تصدير CSV» أول زرار في شريط التحكم (أقصى ال
   expect(source).toMatch(/scrollWidth - el\.clientWidth > 1/);
   expect(source).not.toMatch(/const el = actionsRef\.current;\s*\n\s*if \(!el\) return;/);
 });
+
+it('هيدر الليست بيلبس كلاسه من الكومبوننت، ومفيش قاعدة بتحكم شكله من برّاه (8 ديسمبر 2026)', () => {
+  const list = readFileSync(new NodeURL('../list/list.css', import.meta.url), 'utf8');
+  const comp = readFileSync(new NodeURL('../components.tsx', import.meta.url), 'utf8');
+  // PageHeader عارف إنه في ليست من ListLayoutCtx، فبيعلنها بنفسه بدل ما الشل يلغي شكله بـhtml[data-layout="list"].
+  expect(comp).toMatch(/listLayout \? 'screen-heading screen-heading--list' : 'screen-heading'/);
+  expect(list).toMatch(/\.screen-heading\.screen-heading--list\s*\{\s*margin:\s*0;\s*padding:\s*\.4rem 1rem 0/);
+  expect(list).not.toMatch(/main \.screen-heading/);
+  // display:none على h2 اتشال: القاعدة العامة .screen-heading > div > h2 بتخفيه بنفس الشكل.
+  expect(list).not.toMatch(/main \.screen-heading h2/);
+});

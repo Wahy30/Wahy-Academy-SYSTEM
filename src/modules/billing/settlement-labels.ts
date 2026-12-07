@@ -4,14 +4,14 @@ import type { DocumentState, SettlementState } from './invoice-state';
 import type { FormStatusStep } from '../../web/form/form-status-types';
 export const SETTLEMENT_TEXT: Record<SettlementState, string> = {
   unsettled: 'غير مسددة',
-  partially_settled: 'مسوّاة جزئيًا',
+  partially_settled: 'مسددة جزئيًا',
   settled_in_full: 'مسددة بالكامل',
-  settled_by_credit: 'مسوّاة بإشعار دائن',
+  settled_by_credit: 'مسددة بإشعار دائن',
   mixed_settlement: 'تسوية مختلطة',
 };
 export const DOCUMENT_TEXT: Record<DocumentState, string> = { draft: 'مسودة', issued: 'صادرة', void: 'ملغاة' };
 /**
- * الحالة المركبة (عيب 00237، 7 ديسمبر 2026): «مسوّاة جزئيًا» لوحدها بتضيّع نوع التغطية، فالشريط كان
+ * الحالة المركبة (عيب 00237، 7 ديسمبر 2026): «مسددة جزئيًا» لوحدها بتضيّع نوع التغطية، فالشريط كان
  * بيبلّع جزء من الحالة والسطر تحته يقولها كاملة. الشريط والسطر بيقروا من هنا — نص واحد، مش نسختين.
  * وبيسمّي التغطية اللي موجودة فعلًا: إشعار دائن ≠ رصيد مطبّق (عيب 00239).
  */

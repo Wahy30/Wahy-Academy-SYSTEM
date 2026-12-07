@@ -44,7 +44,7 @@ it('portals the dialog, preserves its DOM and unsent text through navigation and
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, 'سؤال تجريبي'); input.dispatchEvent(new Event('input', { bubbles: true })); });
   await render('families');
   await act(async () => { small = true; media.dispatchEvent(new Event('change')); window.dispatchEvent(new Event('resize')); });
-  expect(host.querySelector('.shell-panel-toggle')).not.toBeNull(); expect(host.querySelector('.shell-section-name')?.textContent).toBe('المبيعات والعملاء');
+  expect(host.querySelector('.shell-panel-toggle')).not.toBeNull(); expect(host.querySelector('.shell-section-name')?.textContent).toBe('المبيعات والأسر');
   expect(button()).toBe(trigger); expect(panel()).toBe(dialog); expect(dialog.querySelector('textarea')).toBe(input); expect(input.value).toBe('سؤال تجريبي');
   expect(assistantCalls().filter(([, init]) => init?.method === 'GET')).toHaveLength(1);
   const send = dialog.querySelector<HTMLButtonElement>('.assistant-send')!; expect(send.disabled).toBe(false); await click(send);

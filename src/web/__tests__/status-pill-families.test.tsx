@@ -46,10 +46,11 @@ it('اللون المحايد ثابت في الكومبوننت مش من با�
   expect(raw('.status-pill')).not.toContain('var(--border)');
 });
 
+// قرار مالك محمي (٧ ديسمبر 2026): التلات حالات ليهم تلات درجات مختلفة — متوحّدوش على درجة واحدة.
 it('الاشتراكات: التلات حالات مختلفة بصريًا — نشط أخضر · موقوف مؤقتًا أصفر · موقوف أحمر', () => {
-  const active = block('.status-pill[data-family=subscription][data-tone=active]');
-  const paused = block('.status-pill[data-family=subscription][data-tone=paused]');
-  const stopped = block('.status-pill[data-family=subscription][data-tone=stopped]');
+  const active = block('.status-pill[data-tone=success]');
+  const paused = block('.status-pill[data-tone=warning]');
+  const stopped = block('.status-pill[data-tone=danger]');
   expect(new Set([active, paused, stopped]).size).toBe(3);
   // قيم المقياس الواحد (ثابتة، مش توكنز الصفحة): أخضر #e5f4ec · أصفر #fff5d6 · أحمر #ffdad6.
   expect(active).toContain(tok('c-paid-bg'));
@@ -58,20 +59,21 @@ it('الاشتراكات: التلات حالات مختلفة بصريًا — 
   expect(stopped).toContain(tok('c-error-container'));
 });
 
-it('«صادرة» و«مسددة بالكامل» هما الوحيدين اللي لونهم واحد — أي حالة تانية متفرّقة', () => {
-  expect(block('.status-pill[data-family=document][data-tone=posted]')).toBe(block('.status-pill[data-family=settlement][data-tone=success]'));
-  expect(block('.status-pill[data-family=document][data-tone=draft]')).not.toBe(block('.status-pill[data-family=settlement][data-tone=info]'));
+it('«صادرة» و«مسددة بالكامل» درجة واحدة، و«مسودة» و«معلوماتي» درجة واحدة', () => {
+  expect(block('.status-pill[data-tone=success]')).toBe(block('.screen-badge[data-tone=success]'));
+  // قرار 8 ديسمبر 2026: الدرجة بتعني الحالة مش الشاشة — مسودة المستند ومعلوماتي التسوية نفس الأزرق.
+  expect(block('.status-pill[data-tone=info]')).toBe(block('.screen-badge[data-tone=info]'));
   // قرار أحمد 7 ديسمبر 2026: «ملغاة» محايدة (مقفولة، مش مشكلة) و«خطر» على Critical — لازم يفضلوا متفرقين.
-  expect(block('.status-pill[data-family=document][data-tone=cancel]')).not.toBe(block('.status-pill[data-family=settlement][data-tone=danger]'));
-  expect(block('.status-pill[data-family=document][data-tone=cancel]')).toContain(tok('c-tray'));
+  expect(block('.status-pill[data-tone=neutral]')).not.toBe(block('.status-pill[data-tone=danger]'));
+  expect(block('.status-pill[data-tone=neutral]')).toContain(tok('c-tray'));
   // 7 ديسمبر 2026 (تباين): الرمادي على خلفية #f1f5f9 كان 4.34 — أقل من 4.5. بقى --c-ghost (6.92).
-  expect(block('.status-pill[data-family=document][data-tone=cancel]')).toContain(tok('c-ghost'));
+  expect(block('.status-pill[data-tone=neutral]')).toContain(tok('c-ghost'));
 });
 
 it('طلبات الدفع: نفس ألوان الشاشة قبل التوحيد (تحذير/نجاح/خطر)', () => {
-  expect(block('.status-pill[data-family=request][data-tone=pending]')).toContain(tok('c-pending-bg'));
-  expect(block('.status-pill[data-family=request][data-tone=confirmed]')).toContain(tok('c-paid-bg'));
-  expect(block('.status-pill[data-family=request][data-tone=rejected]')).toContain(tok('c-error-container'));
+  expect(block('.status-pill[data-tone=warning]')).toContain(tok('c-pending-bg'));
+  expect(block('.status-pill[data-tone=success]')).toContain(tok('c-paid-bg'));
+  expect(block('.status-pill[data-tone=danger]')).toContain(tok('c-error-container'));
 });
 
 it('وسم الجدول (screen-badge) بياخد نفس الخمس درجات بنفس القيم', () => {
@@ -79,8 +81,8 @@ it('وسم الجدول (screen-badge) بياخد نفس الخمس درجات �
   expect(block('.screen-badge[data-tone=warning]')).toContain(tok('c-pending-bg'));
   expect(block('.screen-badge[data-tone=danger]')).toContain(tok('c-error-container'));
   expect(block('.screen-badge[data-tone=info]')).toContain(tok('c-info-bg'));
-  // رمادي = الافتراضي في القاعدة المشتركة (مفيش قاعدة لـneutral).
-  expect(raw('.status-pill')).toContain('--status-pill-bg: var(--c-canvas)');
+  // محايد بقى درجة كاملة في الخريطة (كان من غير قاعدة).
+  expect(block('.screen-badge[data-tone=neutral]')).toContain(tok('c-tray'));
 });
 
 it('كل حالة بتطلع بعيلتها ودرجتها', () => {
@@ -94,5 +96,5 @@ it('كل حالة بتطلع بعيلتها ودرجتها', () => {
     <StatusPill tone="success">مسددة بالكامل</StatusPill>
   </>));
   const pills = [...host.querySelectorAll('.status-pill')].map(p => [p.getAttribute('data-family'), p.getAttribute('data-tone')]);
-  expect(pills).toEqual([['subscription', 'active'], ['subscription', 'stopped'], ['request', 'pending'], ['document', 'posted'], ['settlement', 'success']]);
+  expect(pills).toEqual([[null, 'success'], [null, 'danger'], [null, 'warning'], [null, 'success'], [null, 'success']]);
 });

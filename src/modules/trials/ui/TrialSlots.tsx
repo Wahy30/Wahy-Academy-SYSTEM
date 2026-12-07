@@ -17,13 +17,13 @@ export function TrialSlots({result,duration,selected,busy,onSelect}:{result:Slot
   return <section className="trial-picker"><h3>الفترات الفاضية</h3><p className="hint">اختار فترة، وبعدها دقيقة البداية داخلها. التحقق النهائي من تعارض مواعيد الطفل والمدرس عند الحفظ.</p>
     <ListView label="الفترات الفاضية للحجز" rows={rows} rowKey={windowKey} tableLayout="responsive" empty={<EmptyState message="مفيش مواعيد فاضية بالمدة المطلوبة."/>} columns={[
       { key: 'cairo', label: 'توقيت القاهرة', render: slot => <TimeSide side={slot.cairo}/> },
-      { key: 'client', label: 'توقيت العميل', render: slot => <TimeSide side={slot.client}/> },
+      { key: 'client', label: 'توقيت الأسرة', render: slot => <TimeSide side={slot.client}/> },
       { key: 'select', label: 'اختيار', render: slot => {
         const active = windowKey(slot) === windowId, bounds = windowBounds(slot,duration,now);
         return <button type="button" className={active?'primary-action':'link'} aria-pressed={active} disabled={busy||bounds.first>bounds.last} onClick={()=>choose(slot)}>اختار الفترة</button>;
       } },
     ]}/>
     {bounds&&bounds.first<=bounds.last&&<label>دقائق بعد أول بداية متاحة<input type="number" min={0} max={(bounds.last-bounds.first)/60_000} step={1} disabled={busy} value={offset} onChange={e=>changeOffset(e.target.value)}/></label>}
-    {selected&&<div className="note"><strong>بداية التجربة المختارة</strong><p>القاهرة: {formatInstant(selected)}</p><p>العميل: {result.client_tz?formatInstant(selected,result.client_tz):'مش محدد'}</p><p dir="ltr">UTC: {selected}</p></div>}
+    {selected&&<div className="note"><strong>بداية التجربة المختارة</strong><p>القاهرة: {formatInstant(selected)}</p><p>الأسرة: {result.client_tz?formatInstant(selected,result.client_tz):'مش محدد'}</p><p dir="ltr">UTC: {selected}</p></div>}
   </section>;
 }

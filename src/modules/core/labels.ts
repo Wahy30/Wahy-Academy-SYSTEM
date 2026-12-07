@@ -14,7 +14,7 @@ import * as S from '../subscriptions/keys';
 /** الأسماء الافتراضية من CLAUDE.md §٧ — بتتعرض لحد ما الإدارة تغيرها. */
 export const STAGE_DEFAULT_LABELS: Record<StageKey, string> = {
   new_conversation: 'محادثة جديدة',
-  qualified: 'عميل مؤهل',
+  qualified: 'أسرة مؤهلة',
   trial_booked: 'تجربة محجوزة',
   trial_attended: 'تجربة حضرت',
   offer_sent: 'عرض اتقدم',

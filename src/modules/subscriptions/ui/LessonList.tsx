@@ -36,7 +36,7 @@ export function LessonFilters({query,labels,own,onApply}:{query:LessonQuery;labe
 const rowTitle=(l:Lesson)=>(l.child_name?l.child_name+' · ':'حصة ')+(l.cairo.date?formatDate(l.cairo.date)+' '+clock12Text(l.cairo.start):'مش متاح');
 export function LessonList({me,data,labels,onOpen,onMore,moreBusy,moreError}:{me?:Me;data:Limited<Lesson>;labels:LessonLabels;onOpen?:(lesson:Lesson)=>void;onMore?:()=>void;moreBusy?:boolean;moreError?:boolean}){
   const names=useDirectory(me,data.rows.map(l=>l.family_id)),links=data.rows.some(l=>'join_url' in l),
-    // قاعدة 4 Dec 2026: عمود فاضي في كل الصفوف بيتشال — عمود «الدرس» بيظهر بس لو فيه حصة ليها رابط فعلًا.
+    // قاعدة 4 Dec 2026: عمود فاضي في كل الصفوف بيتشال — عمود «الحصة» بيظهر بس لو فيه حصة ليها رابط فعلًا.
     anyLink=links&&data.rows.some(l=>!!l.join_url);
   const columns: ListColumn<Lesson>[] = [
     // زي أودو (طلب أحمد 7 ديسمبر): الوقت أول عمود، وشاشة الحصص بتطلب الأحدث الأول.
@@ -47,6 +47,6 @@ export function LessonList({me,data,labels,onOpen,onMore,moreBusy,moreError}:{me
     {key:'duration',label:'الدقائق',render:l=>l.duration_min}, {key:'status',label:'الحالة',render:l=><StatusBadge tone={LESSON_STATUS_TONES[l.status]}>{labelFor(labels.lesson_statuses,l.status)}</StatusBadge>},
     {key:'changed',label:'اللي غيّر الموعد',render:l=>l.changed_by_party?labelFor(labels.changed_by_parties,l.changed_by_party):''},
   ];
-  if(anyLink) columns.push({key:'link',label:'الدرس',render:l=>l.join_url?<StartLessonButton lesson={l}/>:''});
+  if(anyLink) columns.push({key:'link',label:'الرابط',render:l=>l.join_url?<StartLessonButton lesson={l}/>:''});
   return <>{data.total!==undefined&&data.total>data.rows.length&&<p role="status" className="hint">معروض {ltrIsolate(`${data.rows.length ? '1' : '0'}-${data.rows.length} / ${data.total}`)} حصة بالفلتر الحالي.</p>}{data.limitReached&&onMore&&<p role="status" className="hint">معروض {ltrIsolate(`${data.rows.length ? '1' : '0'}-${data.rows.length}`)} حصة، وفيه حصص أكتر في نفس الفلتر. <button type="button" className="link" disabled={moreBusy} onClick={onMore}>{moreBusy?'جاري التحميل…':'عرض المزيد'}</button>{moreError&&<span role="alert"> تعذر تحميل المزيد. جرّب تاني.</span>}</p>}{data.limitReached&&!onMore&&<p role="status" className="hint">تم الوصول لحد النتائج: {data.rows.length ? 'معروض أول ' + data.rows.length + ' صف بس، و' : ''}ممكن فيه صفوف تانية مش ظاهرة. ضيّق الفلاتر أو زوّد حد النتائج.</p>}{!data.rows.length?<EmptyState/>:<ListView label="قائمة الحصص" rows={data.rows} rowKey={l=>l.id} columns={columns} tableLayout="responsive"/>}</>;
 }

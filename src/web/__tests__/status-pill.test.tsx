@@ -15,25 +15,25 @@ const render = async (el: React.ReactElement) => {
 afterEach(async () => { await act(async () => { root?.unmount(); }); host?.remove(); host = null; root = null; });
 
 describe('StatusPill', () => {
-  it('النص اللي جاي من بره زي ما هو، والعائلة والتون على العنصر', async () => {
+  it('النص اللي جاي من بره زي ما هو، والدرجة الموحّدة على العنصر', async () => {
     const el = await render(<StatusPill tone="success">مسددة بالكامل</StatusPill>);
     expect(el.textContent).toBe('مسددة بالكامل');
-    expect(el.getAttribute('data-family')).toBe('settlement');
+    expect(el.getAttribute('data-family')).toBeNull();
     expect(el.getAttribute('data-tone')).toBe('success');
   });
-  it('حالة المستند بتاخد عائلة document، والملغاة cancel', async () => {
+  it('«ملغاة» بتتحوّل لدرجة محايد من الخريطة الواحدة', async () => {
     const el = await render(<StatusPill tone="cancel">ملغاة</StatusPill>);
-    expect(el.getAttribute('data-family')).toBe('document');
-    expect(el.getAttribute('data-tone')).toBe('cancel');
+    expect(el.getAttribute('data-tone')).toBe('neutral');
   });
-  it('من غير درجة: الوسم الافتراضي ومفيش data-tone', async () => {
+  it('من غير درجة: الوسم الافتراضي محايد — مفيش حالة من غير درجة', async () => {
     const el = await render(<StatusPill>غير مسددة</StatusPill>);
-    expect(el.hasAttribute('data-tone')).toBe(false);
-    expect(el.getAttribute('data-family')).toBe('settlement');
+    expect(el.getAttribute('data-tone')).toBe('neutral');
   });
   it('كل درجة ليها قاعدة لون في الـCSS، والـCSS متحمّل من الستايل الأساسي', () => {
     const css = readFileSync('src/web/status/status-pill.css', 'utf8');
-    for (const t of ['success', 'success-soft', 'info', 'danger', 'draft', 'posted', 'cancel']) expect(css).toContain(`data-tone=${t}`);
+    for (const t of ['success', 'warning', 'danger', 'info', 'neutral']) expect(css).toContain(`data-tone=${t}`);
+    // مفيش عائلات تانية في الـCSS: كل الحالات بتمر على الخمس درجات.
+    expect(css).not.toContain('[data-family');
     expect(readFileSync('src/web/styles.css', 'utf8')).toContain("@import './status/status-pill.css';");
   });
 });

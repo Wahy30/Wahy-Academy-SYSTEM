@@ -36,7 +36,7 @@ const refOf = (e: AuditEvent): string | null => (typeof e.after?.reference === '
 const invoiceHead = (e: AuditEvent, kind: string): string => `${kind} ${refOf(e) ? `${LRI}${refOf(e)}${PDI}` : 'المرجع وقت الحدث مش مسجّل'}`;
 // حالات الفاتورة بالعربي؛ قيمة ناقصة ≠ حالة معروفة.
 // لفظ واحد مع عمود التسوية والفلتر (قرار 7 ديسمبر 2026).
-const INVOICE_STATUS: Record<string, string> = { open: 'غير مسددة', partial: 'مسوّاة جزئيًا', paid: 'مسددة', void: 'ملغاة' };
+const INVOICE_STATUS: Record<string, string> = { open: 'غير مسددة', partial: 'مسددة جزئيًا', paid: 'مسددة', void: 'ملغاة' };
 const statusTransition = (e: AuditEvent): string => {
   const b = typeof e.before?.status === 'string' ? INVOICE_STATUS[e.before.status] ?? null : null;
   const a = typeof e.after?.status === 'string' ? INVOICE_STATUS[e.after.status] ?? null : null;

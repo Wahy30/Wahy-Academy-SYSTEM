@@ -11,7 +11,7 @@ import { Bars, defaultRange, GapPanel, Metric, numberText, Period, RangeFilter, 
 // Match Core's STAGE_DEFAULT_LABELS (core/labels.ts) without importing its worker dependencies.
 export const STAGE_DEFAULT_LABELS: Record<StageKey, string> = {
   new_conversation: 'محادثة جديدة',
-  qualified: 'عميل مؤهل',
+  qualified: 'أسرة مؤهلة',
   trial_booked: 'تجربة محجوزة',
   trial_attended: 'تجربة حضرت',
   offer_sent: 'عرض اتقدم',

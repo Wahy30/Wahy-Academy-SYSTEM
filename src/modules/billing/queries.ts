@@ -1,3 +1,4 @@
+import { invoiceStateOf } from './invoice-state';
 import { PAYMENT_WITHOUT_JOURNAL_WARNING } from './payment-journal-alert';
 import { CURRENCIES,type Currency } from '../../contracts/types';
 import { conflict } from './validation';
@@ -74,6 +75,24 @@ export const paymentPaidAtRange = (fromIso:string|null,toExclusiveIso:string|nul
 };
 
 /** عدّ الصفوف على نفس فلاتر القايمة (من غير cursor/limit) — للندّافة «1-80 / الإجمالي». */
+/**
+ * عدّادات حالات التسوية على **نفس فلتر القايمة** (نفس `listFilter` بالحرف، بما فيه قاعدة إخفاء الأصلية الملغاة).
+ * بتتحسب بـ`invoiceStateOf` — نفس الدالة اللي العرض بيقراها — فمفيش تعبير SQL تاني بيوصف الحالة،
+ * ومجموع العدّادات = إجمالي القايمة بحكم البناء (نفس الفلتر ونفس الصفوف).
+ * لو الفلتر رجّع أكتر من 20,000 صف، بترجّع null (العدّاد يغيب) بدل ما تعرض رقم ناقص.
+ */
+export async function settlementCounts(db:D1Database,family:string|null,status:string|null=null,ref:string|null=null,review:string|null=null,q:string|null=null,cur:string|null=null){
+  const f=listFilter('invoices',family,status,ref,0,review,q,cur);
+  const rows=(await db.prepare(`SELECT i.total AS total,i.status AS status,${CASH} AS cash,${ALLOCATED} AS allocated FROM invoices i WHERE ${f.sql} LIMIT 20001`).bind(...f.binds).all<{total:number;status:string;cash:number;allocated:number}>()).results;
+  if(rows.length>20000)return null;
+  const counts:Record<string,number>={};
+  for(const r of rows){
+    if(!Number.isSafeInteger(r.total)||!Number.isSafeInteger(r.cash)||!Number.isSafeInteger(r.allocated)||r.allocated<0||r.cash<0||r.cash>r.allocated)return null;
+    const key=invoiceStateOf(r).settlement;
+    if(key)counts[key]=(counts[key]??0)+1;
+  }
+  return counts;
+}
 export async function countRows(db:D1Database,kind:'invoices'|'payments',family:string|null,status:string|null=null,ref:string|null=null,review:string|null=null,q:string|null=null,cur:string|null=null,fromIso:string|null=null,toExclusiveIso:string|null=null){
   const f=listFilter(kind,family,status,ref,0,review,q,cur),range=kind==='payments'?paymentPaidAtRange(fromIso,toExclusiveIso,1+f.binds.length):{sql:'',binds:[] as string[]};
   const row=await db.prepare('SELECT COUNT(*) AS n FROM '+kind+' i WHERE '+f.sql+range.sql).bind(...f.binds,...range.binds).first<{n:number}>();

@@ -9,7 +9,7 @@ import { REASON_TEXT } from '../../shared/reason-text';
 import { readConfig } from '../../config/read';
 import { familyNameStates } from '../families/queries';
 import { PAYMENT_WITHOUT_JOURNAL_WARNING } from './payment-journal-alert';
-import { ASSERT_INVOICE, LIVE_FAMILY_SQL, byKey, countRows, futureInvoiceTotals, invoiceRows, invoiceSettlement, listRows, paymentView, type AllocationView, type PaymentView } from './queries';
+import { ASSERT_INVOICE, LIVE_FAMILY_SQL, byKey, countRows, futureInvoiceTotals, invoiceRows, invoiceSettlement, listRows, paymentView, settlementCounts, type AllocationView, type PaymentView } from './queries';
 import { allocationLimit, checkAllocationLimit, conflict, invalid, isId, MAX_PAGE_SIZE, moneyText, normalize, sha256, type PaymentInput } from './validation';
 import { sourceEnabled,stageNewPaymentLedger } from './ledger-legacy';
 import { ledgerAuth,guardActor,ledgerConflict,paymentWriteAuth,DIRECT_PAYMENT_ROLES } from './ledger-common';
@@ -242,7 +242,10 @@ export async function list(ctx:Ctx,kind:'invoices'|'payments',q:Record<string,st
   const total=(wantTotal||fromRaw!==null||toRaw!==null)?await countRows(ctx.db,kind,family,status,ref,review,search,cur,fromIso,toIso):undefined;
   // «منها N فواتير لفترات مستقبلية»: العدّ من السيرفر على نفس الفلاتر — الفواتير المستقبلية مش لازم تبقى في الصفحة المحمّلة.
   const future=wantTotal&&kind==='invoices'?await futureInvoiceTotals(ctx.db,family,status,ref,review,search):undefined;
-  return {rows:shaped,next_cursor:rows.length>limit?page[page.length-1]!.id:null,...(total===undefined?{}:{total}),...(future===undefined?{}:{future_total:future})};
+  // قرار اللجنة 7 ديسمبر 2026: عدّادات حالات التسوية من السيرفر على نفس الفلتر (مش من الصفحة المحمّلة)،
+  // ومجموعها = total بحكم إنها نفس الفلتر ونفس الصفوف ونفس دالة الحالة.
+  const counts=wantTotal&&kind==='invoices'?await settlementCounts(ctx.db,family,status,ref,review,search,cur):undefined;
+  return {rows:shaped,next_cursor:rows.length>limit?page[page.length-1]!.id:null,...(total===undefined?{}:{total}),...(future===undefined?{}:{future_total:future}),...(counts?{settlement_counts:counts}:{})};
 }
 
 /**

@@ -19,7 +19,7 @@
   left: 0;
   z-index: 5;
   width: 260px;
-  height: 180px;
+  height: 120px;
   overflow: hidden;
   pointer-events: none;
 }
@@ -29,9 +29,13 @@
   z-index: 1;
   display: grid;
   align-items: center;
-  left: 31px;
-  top: 16px;
-  width: 225px;
+  /* الهندسة المقيسة على الستيدج (INV/2026/00237، 7 ديسمبر 2026): الشريط ١٢٠×٤٨ مش ٢٢٥.
+     السبب: بشريط ٢٢٥ طرفه الحر بينزل ١٣٧px تحت حرف المستند، وأول صف في شبكة الحقول عند
+     ١٠٢px — فكان بيلمس «تاريخ الاستحقاق» (المسافة المقيسة صفر). بـ١٢٠ طرفه الحر عند ٧٨px،
+     وأقرب نص بقى ٢٦px. الزاوية ٤٥° والسماكة ٤٨ زي ما هي. */
+  left: 84px;
+  top: -6px;
+  width: 120px;
   height: 48px;
   padding: 0 44px;
   box-shadow: 0 5px 10px rgba(0, 0, 0, .1);

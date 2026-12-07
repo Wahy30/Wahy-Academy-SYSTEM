@@ -32,6 +32,15 @@ describe('invoiceRibbon', () => {
     expect(invoiceRibbon('issued', null)).toBeNull();
   });
 
+  // قرار المالك 7 ديسمبر 2026: ستة نصوص بس. أي مستند مش «صادرة» ومش «ملغاة» مايجيبش شريط،
+  // ومفيش نص مخترع زي «مسودة بالكامل» (شكوى المنسق على INV/2026/00234).
+  it('مستند مش صادرة ومش ملغاة (مسودة/مستبدلة/حقل ناقص): صفر شريط حتى لو التسوية كاملة', () => {
+    expect(invoiceRibbon('draft', 'settled_in_full')).toBeNull();
+    expect(invoiceRibbon('superseded', 'settled_in_full')).toBeNull();
+    expect(invoiceRibbon(undefined, 'settled_in_full')).toBeNull();
+    expect(invoiceRibbon(null, 'partially_settled')).toBeNull();
+  });
+
   it('حجم خط الشريط بيتغيّر بطول النص زي أودو، ومفيش transform-origin من عندنا', async () => {
     const host = document.createElement('div'); document.body.appendChild(host);
     const root = createRoot(host);

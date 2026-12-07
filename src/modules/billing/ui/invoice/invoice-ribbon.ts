@@ -20,6 +20,9 @@ export function invoiceRibbon(
 ): InvoiceRibbon | null {
   if (document === 'draft') return null;
   if (document === 'void') return { text: 'ملغاة', tone: 'void' };
+  // قرار المالك 7 ديسمبر 2026: ستة نصوص بس (paid · partial · partial+credit · open+credit · void · reversed).
+  // أي مستند مش «صادرة» ومش «ملغاة» (مسودة، مستبدلة، أو حقل ناقص) ← صفر شريط، مش نص مخترع.
+  if (document !== 'issued') return null;
   if (settlement === 'settled_in_full') return { text: settlementHeadline(settlement, coverage), tone: 'paid' };
   if (settlement === 'settled_by_credit') return { text: settlementHeadline(settlement, coverage), tone: 'credit' };
   if (settlement === 'partially_settled') return { text: settlementHeadline(settlement, coverage), tone: 'partial' };

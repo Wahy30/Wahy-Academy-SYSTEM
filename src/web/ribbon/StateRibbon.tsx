@@ -1,5 +1,4 @@
 import type { CSSProperties } from 'react';
-import './state-ribbon.css';
 
 /**
  * شريط حالة مايل في ركن المستند (طلب المالك 7 ديسمبر 2026).

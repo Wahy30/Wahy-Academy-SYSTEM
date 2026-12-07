@@ -6,6 +6,7 @@ import type { ActorRef, Ulid } from '../contracts/types';
 import { isUlid, ulid } from '../shared/ulid';
 import { isIsoDate } from '../shared/time';
 import { ApiError } from '../contracts/api';
+import { STALE_WRITE_MESSAGE } from '../shared/messages';
 import { findPersonalKey } from './personal-fields';
 
 /**
@@ -35,7 +36,7 @@ export class TxError extends Error {}
 
 export interface TxOptions {
   db: D1Database;
-  module: Pick<ModuleDef, 'name' | 'tables' | 'emits'>;
+  module: Pick<ModuleDef, 'name' | 'tables' | 'emits' | 'appends' | 'prepareCommit'>;
   actor: ActorRef;
   userId?: string | null;
   requestId?: string | null;
@@ -44,6 +45,9 @@ export interface TxOptions {
   readOnly?: boolean;
   /** handlers/jobs/daily: الـ runtime بس اللي يعمل commit (commitByRuntime). */
   runtimeCommitOnly?: boolean;
+  /** جمل إضافية بتتحط في نفس الـbatch قبل التنفيذ: تحديث جدول مشتق من الكتابات (بنود المطابقة).
+   * الـdirty set بيتجمع من `stageWrite` (الجدول الحقيقي + معرّف الصف) — مكان واحد، فمستحيل مسار كتابة ينساه. */
+  prepareCommit?: (db: D1Database, dirty: readonly { table: string; id: string }[]) => D1PreparedStatement[];
   /** بيتنادى بعد commit ناجح بالأحداث اللي اتكتبت (عشان الـ dispatcher). */
   onCommitted?: (eventIds: Ulid[]) => void;
   /** Ahmed 29 Nov 2026: jobs enqueued in this tx, after a successful commit (so a short job can start right after the reply). */
@@ -57,6 +61,7 @@ export class TxImpl implements Tx {
   private eventIds: Ulid[] = [];
   private jobIds: { id: Ulid; type: string }[] = [];
   private writes = 0;
+  private dirty: { table: string; id: string }[] = [];
   private audits = 0;
   private done = false;
 
@@ -85,18 +90,44 @@ export class TxImpl implements Tx {
   }
 
   run(sql: string, params: readonly unknown[], audit: AuditEntry): Tx {
+    this.stageWrite(sql, params, audit);
+    return this;
+  }
+
+  private stageWrite(sql: string, params: readonly unknown[], audit: AuditEntry, appendTable?: string): void {
     this.guard();
     const table = writeTarget(sql);
     if (!table) throw new TxError(`tx.run accepts a single INSERT/UPDATE/DELETE statement only: ${sql.slice(0, 60)}`);
     if ((INFRA_TABLES as readonly string[]).includes(table)) throw new TxError(`table "${table}" is infrastructure-only`);
-    if (!this.o.module.tables.map((t) => t.toLowerCase()).includes(table)) {
+    if (appendTable ? table !== appendTable || !/^\s*INSERT\s+INTO\b/i.test(sql) : !this.ownsTable(table)) {
       throw new TxError(`module "${this.o.module.name}" cannot write table "${table}"`);
     }
     if (!audit || !audit.entity || !audit.entityId || !audit.action) throw new TxError('every write needs an audit entry');
     this.stmts.push(this.o.db.prepare(sql).bind(...params));
     this.pushAudit(audit);
     this.writes++;
-    return this;
+    // سقف 500 هدف عملي: مش عايزين tx ضخم يبني آلاف الجمل من غير داعي؛ إعادة الحساب الكاملة قبل القفل بتغطي أي حالة أكبر.
+    if (this.dirty.length < 500) this.dirty.push({ table, id: audit.entityId });
+  }
+
+  private ownsTable(table: string): boolean {
+    return this.o.module.tables.some(owned => owned.toLowerCase() === table);
+  }
+
+  append(name: string, payload: unknown): unknown {
+    this.guard();
+    const appender = this.o.module.appends?.find(entry => entry.append === name);
+    if (!appender) throw new TxError(`module "${this.o.module.name}" does not declare appender "${name}"`);
+    type Statement = { sql: string; params: readonly unknown[]; audit: AuditEntry };
+    const pending: { statement?: Statement } = {};
+    const result = appender.fn({ run: (sql, params, audit) => {
+      if (pending.statement) throw new TxError('appender must stage exactly one insert');
+      pending.statement = { sql, params, audit };
+    } }, payload);
+    const statement = pending.statement;
+    if (!statement) throw new TxError('appender must stage exactly one insert');
+    this.stageWrite(statement.sql, statement.params, statement.audit, appender.table.toLowerCase());
+    return result;
   }
 
   audit(entry: AuditEntry): Tx {
@@ -132,7 +163,7 @@ export class TxImpl implements Tx {
   expect(table: string, id: string, expectedUpdatedAt: string): Tx {
     this.guard();
     const t = table.toLowerCase();
-    if (!IDENT.test(t) || !this.o.module.tables.map((x) => x.toLowerCase()).includes(t)) {
+    if (!IDENT.test(t) || !this.ownsTable(t)) {
       throw new TxError(`module "${this.o.module.name}" cannot expect on table "${table}"`);
     }
     // صف مش موجود/اتغير/اتمسح ← INSERT NULL في عمود NOT NULL ← الـ batch كله يترفض.
@@ -203,7 +234,7 @@ export class TxImpl implements Tx {
     const staff = "SELECT 1 FROM users WHERE id=?1 AND active=1 AND deleted_at IS NULL AND role IN ('owner','admin')";
     if (!await db.prepare(staff).bind(userId).first()) throw new ApiError('forbidden', 'للإدارة والمالك فقط');
     const row = await db.prepare('SELECT status, attempts, locked_until, updated_at, failure_kind, json_valid(payload_json) AS valid_payload FROM events WHERE id=?1').bind(id).first<{status:string; attempts:number; locked_until:string|null; updated_at:string; failure_kind:string|null; valid_payload:number}>();
-    if (!row) throw new ApiError('not_found', 'الحدث غير متاح');
+    if (!row) throw new ApiError('not_found', 'الحدث مش متاح');
     if (row.status !== 'failed' || row.attempts < MAX_EVENT_ATTEMPTS) throw new ApiError('conflict', 'الحدث مش فشل نهائي');
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     const now = this.nowIso();
@@ -238,7 +269,7 @@ export class TxImpl implements Tx {
     if (!this.done) return;
     this.done = false;
     this.stmts.length = 0; this.guards.length = 0; this.eventIds.length = 0; this.jobIds.length = 0;
-    this.writes = 0; this.audits = 0;
+    this.writes = 0; this.audits = 0; this.dirty.length = 0;
   }
 
   /** للـ dispatcher والـ jobs runner والـ Cron بس. */
@@ -246,10 +277,15 @@ export class TxImpl implements Tx {
     if (this.done) throw new TxError('tx already committed');
     this.done = true;
     if (this.stmts.length === 0) return { eventIds: [] };
+    // تحديث الجدول المشتق في نفس الـbatch = نفس المعاملة (ذرّي مع الكتابة اللي سببته).
+    // قرار الأب ٧ ديسمبر ٢٠٢٦: الهوك بيتنادى من الموديول نفسه لو المتصل مش مديّه صريح.
+    // قبل كده كان بيتحط في `app.ts` (مسار الـHTTP) بس، فالـcron والـjobs وتستات الخدمة كانوا بيفوّتوه.
+    const prepareCommit = this.o.prepareCommit ?? this.o.module.prepareCommit;
+    if (prepareCommit && this.dirty.length) { this.stmts.push(...prepareCommit(this.o.db, this.dirty)); this.dirty.length = 0; }
     try {
       await this.o.db.batch([...this.guards, ...this.stmts]);
     } catch (e) {
-      if (isGuardViolation(e)) { const wrapped = new ApiError('conflict', 'record changed since you loaded it; reload'); (wrapped as { cause?: unknown }).cause = e; throw wrapped; }
+      if (isGuardViolation(e)) { const wrapped = new ApiError('conflict', STALE_WRITE_MESSAGE); (wrapped as { cause?: unknown }).cause = e; throw wrapped; }
       // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
       if (/teacher busy: overlapping lesson/i.test(String((e as Error)?.message ?? e))) throw new ApiError('conflict', 'المدرس مشغول في الموعد ده');
       throw e;

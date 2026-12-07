@@ -1,7 +1,7 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // B4 slice 1: Q17 UNCONFIRMED owner matrix, read-only. TODO(owner): approve history and configurable labels before exposure.
 import { ApiError, type Authorization } from '../../contracts/api';
-import { scopeFor } from '../../contracts/permissions';
+import { effectiveScope } from '../../contracts/effective-grants';
 import { TASK_SCOPES, TASK_TYPE_KEYS, type TaskTypeKey } from '../../contracts/types';
 import { parseLimit } from '../../shared/limit';
 import { CAIRO_TZ, isIsoDate, zonedToUtc } from '../../shared/time';
@@ -15,9 +15,9 @@ export interface Ctx { db: D1Database; auth: Authorization }
 const fail=():never=>{throw new ApiError('validation','invalid tasks query');};
 async function requireRead({db,auth}:Ctx){
   const p=auth.principal;
-  if(auth.permission!=='tasks.read'||p.kind!=='user'||scopeFor(p.role,'tasks.read')!==auth.scope||
+  if(auth.permission!=='tasks.read'||p.kind!=='user'||effectiveScope(p,'tasks.read')!==auth.scope||
     !((p.role==='sales'&&auth.scope==='own')||(['owner','admin','coordinator'].includes(p.role)&&auth.scope==='all'))||
-    scopeFor(p.role,'families.read')!==auth.scope||scopeFor(p.role,'teachers.read')!=='all'||scopeFor(p.role,'subscriptions.read')!=='all')
+    effectiveScope(p,'families.read')!==auth.scope||effectiveScope(p,'teachers.read')!=='all'||effectiveScope(p,'subscriptions.read')!=='all')
     throw new ApiError('forbidden','task scope is not supported');
   const live=await getUserRef(db,p.userId);
   if(!live?.active||live.role!==p.role)throw new ApiError('forbidden','task scope is not supported');

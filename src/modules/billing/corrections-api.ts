@@ -1,12 +1,13 @@
 // Ahmed 29 Nov 2026: screens for overdue invoices, payment reversals and refunds. HTTP adapters only:
 // gate C (owner/admin with the full finance grant set) → strict input → the existing services, which re-check everything.
 import type { RouteHandler } from '../../contracts/module';
+import { paymentReversedSql } from './queries';
 import { CURRENCIES, type Currency } from '../../contracts/types';
 import { addDays, cairoToday } from '../../shared/time';
-import { financeCtx, noQuery, pathId, readShim } from './finance-auth';
+import { financeCtx, financeReadCtx, noQuery, pathId, readShim } from './finance-auth';
 import { readOverdueSettings } from './overdue-planner';
 import { emitOverdueInvoices } from './overdue-service';
-import { reversePayment } from './payment-reversals';
+import { reversePayment, readPaymentReversal } from './payment-reversals';
 import { cancelRefund, cancelRefundApproval, createRefundApproval, recordRefund, REFUND_ENABLE_KEY } from './refunds';
 import { LIVE_FAMILY_SQL } from './queries';
 import { invalid, readJson } from './validation';
@@ -41,7 +42,7 @@ export const overdueEmit: RouteHandler = async (c) => {
 /** Live allocations of one payment, so the screens can build an exact refund split. */
 async function allocationsPayload(ctx: Awaited<ReturnType<typeof financeCtx>>, id: string) {
   const p = await ctx.db.prepare(`SELECT p.id,p.family_id,p.amount,p.currency,p.paid_at,p.kind,
-      EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=p.id) AS reversed,
+      ${paymentReversedSql('p.id')} AS reversed,
       COALESCE((SELECT SUM(amount) FROM refunds WHERE payment_id=p.id AND (NOT EXISTS(SELECT 1 FROM refund_cancellation_receipts c WHERE c.refund_id=refunds.id) OR (refunds.credit_lot_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM credit_lot_restores z WHERE z.refund_id=refunds.id)))),0) AS refunded
     FROM payments p WHERE p.id=?1 AND p.deleted_at IS NULL AND EXISTS (${LIVE_FAMILY_SQL.replace('?1', 'p.family_id')})`).bind(id)
     .first<{ id: string; family_id: string; amount: number; currency: Currency; paid_at: string; kind: string; reversed: number; refunded: number }>();
@@ -71,6 +72,9 @@ export const paymentAllocationsByReference: RouteHandler = async (c) => {
   return c.json(payload);
 };
 export const reversePaymentRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'C'); noQuery(c); return c.json(await reversePayment(ctx, await readJson(c.req.raw))); };
+/** GET /billing/payment-reversals/:id — قراءة عكس دفعة بالمعرّف. بوابة قراءة (IR): المالك والإدارة والمحاسب.
+ *  القراءة مش كتابة: المحاسب بيفتح صفحة الفاتورة وسجلها، فلازم يقدر يقرا العكس اللي ظهر هناك. */
+export const paymentReversalRoute: RouteHandler = async (c) => { const ctx = await financeReadCtx(c, 'IR'); noQuery(c); return c.json(await readPaymentReversal(ctx, pathId(c))); };
 /** Refunds need two people: an owner/admin approves exact facts for another owner/admin, who then records it with the same one-time code. */
 export const refundSetup: RouteHandler = async (c) => {
   const ctx = readShim(await financeCtx(c, 'C')); noQuery(c);

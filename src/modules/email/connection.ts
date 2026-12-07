@@ -53,13 +53,15 @@ export async function gmailStatus(env: Env) {
   const r = await readGmail(env.DB);
   const counts = (await env.DB.prepare('SELECT status, COUNT(*) AS n FROM email_log WHERE deleted_at IS NULL GROUP BY status').all<{ status: string; n: number }>()).results;
   const emails = Object.fromEntries(counts.map((x) => [x.status, x.n])) as Record<string, number>;
-  if (!r) return { key_available: integrationKeyAvailable(env), client_saved: false, client_id: null, from_address: null, from_name: null, linked: false, linking: false, error: null, linked_at: null, test_status: 'not_tested', test_error: null, tested_at: null, emails };
+  const allowlist_extra0 = await stagingAllowlistExtra(env.DB);
+  if (!r) return { key_available: integrationKeyAvailable(env), client_saved: false, client_id: null, from_address: null, from_name: null, linked: false, linking: false, error: null, linked_at: null, test_status: 'not_tested', test_error: null, tested_at: null, emails, allowlist_extra: allowlist_extra0 };
+  const allowlist_extra = await stagingAllowlistExtra(env.DB);
   const job = r.link_job_id && r.code_ciphertext ? await env.DB.prepare('SELECT status FROM jobs WHERE id=?1 AND type=?2').bind(r.link_job_id, GMAIL_LINK_JOB).first<{ status: string }>() : null;
   const linking = !!job && (job.status === 'queued' || job.status === 'running');
   return {
     key_available: integrationKeyAvailable(env), client_saved: true, client_id: r.client_id, from_address: r.from_address, from_name: r.from_name,
     linked: !!r.refresh_token_ciphertext, linking, error: linking ? null : r.last_error, linked_at: r.linked_at,
-    test_status: r.test_status ?? 'not_tested', test_error: r.test_error, tested_at: r.tested_at, emails,
+    test_status: r.test_status ?? 'not_tested', test_error: r.test_error, tested_at: r.tested_at, emails, allowlist_extra,
   };
 }
 
@@ -74,6 +76,10 @@ export async function siteOrigin(db: D1Database): Promise<string | null> {
 // email.staging_allowlist_extra كـ JSON array). أي عنوان تاني — أولياء حقيقيين أو كروت example.com/.test — ممنوع، والقرار بيتاخد
 // على العنوان النهائي لحظة الإرسال في كل مسار (طابور المتابعات، رابط دخول البوابة، اختبار الإعدادات، استعادة كلمة السر، إعادات المحاولة).
 export const STAGING_EMAIL_ALLOWLIST = ['admin@wahyacademy.online', 'ahmedprofservices@gmail.com', 'dev.ahmed.2000@gmail.com'];
+async function stagingAllowlistExtra(db: D1Database): Promise<string[]> {
+  const extra = await db.prepare('SELECT value_json FROM settings WHERE key = ?1 AND deleted_at IS NULL').bind('email.staging_allowlist_extra').first<{ value_json: string }>();
+  try { const p = extra ? JSON.parse(extra.value_json) : []; return Array.isArray(p) ? p.filter((x): x is string => typeof x === 'string') : []; } catch { return []; }
+}
 async function stagingAllowlist(db: D1Database): Promise<Set<string>> {
   const extra = await db.prepare('SELECT value_json FROM settings WHERE key = ?1 AND deleted_at IS NULL').bind('email.staging_allowlist_extra').first<{ value_json: string }>();
   let more: string[] = [];

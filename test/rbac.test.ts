@@ -69,11 +69,13 @@ describe('مهمة ١ — مصفوفة الأدوار (CLAUDE.md §١١)', () =>
   });
 
   // sales payment recording is own-scope (payment requests); trials.write stays 'all' by the recorded owner decision (before: recordPayment 'all')
-  it('المبيعات عملاؤها بس، وتسجل دفعة بس من غير ما تشوف الفواتير', () => {
+  it('المبيعات عملاؤها بس، وتسجل دفعة وتقرا فواتير عملائها بس', () => {
     expect(scopeFor('sales', 'families.read')).toBe('own');
     expect(scopeFor('sales', 'billing.recordPayment')).toBe('own');
     expect(scopeFor('sales', 'trials.write')).toBe('all');
-    expect(scopeFor('sales', 'billing.read')).toBeNull();
+    // قرار ٧ ديسمبر ٢٠٢٦: اللي بيسجل الدفعة لازم يقرا الفاتورة اللي بيدفع عليها، فالمبيعات بقى عندها
+    // 'billing.read' = 'own' (نفس القرار في src/contracts/permissions.ts). التست كان بيثبّت السلوك القديم (null).
+    expect(scopeFor('sales', 'billing.read')).toBe('own');
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     expect(scopeFor('sales', 'billing.revenueAggregate')).toBeNull();
     expect(scopeFor('sales', 'settings.manage')).toBeNull();

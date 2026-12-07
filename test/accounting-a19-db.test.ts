@@ -44,5 +44,6 @@ it('A19 validates deferral evidence, exact Cairo date and next open month; prese
  }
  // A raw unreceipted wrong-date journal remains a mismatch, not an approved deferral.
  const c=ctx();await stageJournal(c,{source_type:'payment',source_id:q,posting_kind:'record',posting_date:'2026-02-01',currency:'USD',reversal_of:null,lines:[{account_id:'la_cash',category_version_id:null,currency:'USD',debit:100,credit:0,reverses_line_id:null},{account_id:'la_receivable',category_version_id:null,currency:'USD',debit:0,credit:100,reverses_line_id:null}]});await c.tx.commit();
- expect(await sourceIssues(env.DB,'payment',q)).toEqual(['amount_mismatch']);
+ // عقد ٧ ديسمبر ٢٠٢٦ (0192): الفرق تاريخ ترحيل بس ← posting_date_mismatch.
+expect(await sourceIssues(env.DB,'payment',q)).toEqual(['posting_date_mismatch']);
 },120000);

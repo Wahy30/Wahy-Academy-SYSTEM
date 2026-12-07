@@ -5,6 +5,7 @@ import { createCard, frt, n, req, resetFamilies } from './support/families-harne
 import { BOOKABLE_TEACHER_SQL } from '../src/modules/teachers/queries';
 import { BookingError } from '../src/modules/subscriptions/booking';
 import { ApiError } from '../src/contracts/api';
+import { STALE_WRITE_MESSAGE as STALE } from '../src/shared/messages'; // الرسالة بقت عربي (7 ديسمبر 2026)
 beforeEach(async()=>{
   await env.DB.batch(['import_subscription_rows','import_child_rows','import_family_rows','import_teacher_rows','import_rejections'].map(t=>env.DB.prepare('DELETE FROM '+t)));
   await resetFamilies();
@@ -84,7 +85,7 @@ it('job commit checks family liveness before the redundant database insertion tr
   const proxy=raceAtCommit(async()=>{await env.DB.prepare('UPDATE families SET parent_name=NULL,email=NULL,portal_auth_version=portal_auth_version+1,state_city=NULL,notes=NULL,next_step=\'[REDACTED]\',priority_suggested_reason=NULL,anonymized_at=?2 WHERE id=?1').bind(family.id,new Date().toISOString()).run();});
   expect(await runJobBatch({...env,DB:proxy},frt,s.job_id)).toBe('error');
   // The Tx guard must abort before the SQL family_closed trigger; merely seeing an error is insufficient.
-  expect(await env.DB.prepare('SELECT error,attempts FROM jobs WHERE id=?1').bind(s.job_id).first()).toEqual({error:'record changed since you loaded it; reload',attempts:1});
+  expect(await env.DB.prepare('SELECT error,attempts FROM jobs WHERE id=?1').bind(s.job_id).first()).toEqual({error:STALE,attempts:1});
   expect(await n('SELECT COUNT(*) AS n FROM subscriptions')).toBe(0);
   expect(await runJobBatch(env,frt,s.job_id)).toBe('done');
   expect(await outcome(s.id)).toEqual({status:'failed',reason_key:'family_or_child_invalid',...cleared});

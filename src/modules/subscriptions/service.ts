@@ -1,3 +1,4 @@
+import { GENERATE_BATCH, GENERATE_JOB } from './keys';
 // منطق وحدة subscriptions — الكاتب الوحيد لـ packages و subscriptions و schedules و lessons.
 // - الاشتراك على مستوى الطفل، بسعر **متنسخ** من price_list وقت الاشتراك (agreed_amount) — تغيير القائمة بعد كده مبيغيرهوش.
 // - الجدول متكرر (وقت محلي + IANA): التضارب والاحتواء في الإتاحة بيتفحصوا على كل فترات التوقيت الصيفي في السنة
@@ -6,6 +7,7 @@
 // - «المدرس/الطفل مشغول» من الواجهة المشتركة src/worker/teacher-busy.ts (قبل الكتابة + tx.assert جوه نفس الـ batch).
 // - قاعدة الـ race: أي UPDATE بيعتمد على قيمة اتقرت ← tx.expect + `WHERE updated_at = ?`.
 // - مفيش مهام هنا (tasks بتعملها من الأحداث). مفيش log لأي بيانات شخصية.
+import { REASON_TEXT } from '../../shared/reason-text';
 import { normalizedText } from '../../shared/text';
 import { ApiError, type Authorization } from '../../contracts/api';
 import type { Tx } from '../../contracts/module';
@@ -14,7 +16,11 @@ import { ulid } from '../../shared/ulid';
 import { parseLimit } from '../../shared/limit';
 import { addDays, CAIRO_TZ, cairoToday, canonicalZone, isIanaZone, isIsoDate, localDate, utcToZoned, weekdayOf, zonedToUtc } from '../../shared/time';
 import { assertChildFree, assertTeacherFree } from '../../worker/teacher-busy';
-import { scopeFor } from '../../contracts/permissions';
+import { effectiveScope } from '../../contracts/effective-grants';
+import { invoiceMismatches } from '../billing/invoice-mismatch';
+import { draftForBackdatedSubscription } from './subscription-invoice';
+import { requireEffectiveDate } from './scheduled-changes';
+import { backfillPreviewFor } from './backfill';
 import { canonicalFamilyId, CANONICAL_FAMILY_SQL, familyTimezones, getChildRef, getFamily, nonAnonymizedFamilyIds } from '../families/queries';
 import { availabilityOf, BOOKABLE_TEACHER_SQL, expandAvailability, getTeacher, OWN_ACTIVE_TEACHER_SQL, SLOT_UNCHANGED_SQL, teacherDefaultJoinUrls, teacherIdByUser } from '../teachers/queries';
 import { CHANGED_BY_PARTY_KEYS, CONFLICT_RESOLVE_ACTIONS, LESSON_STATUS_KEYS, LIST_LIMIT_MAX, NOTE_MAX, hasPhoneLike, validJoinUrl, STOP_REASON_KEYS, SYSTEM_STOP_REASON, SYSTEM_STOP_REASONS, type ChangedByParty } from './keys';
@@ -25,6 +31,7 @@ import { cancelConflicts, dropFutureLessons } from './lesson-ops';
 import { capacityView, checkPlan, fail, oneOf, schedulesInput, warnPercent, type Ctx, type Input, type Plan } from './booking';
 import { generate, horizonDays } from './lesson-generation';
 import { insertSubscription } from './create-ops';
+import { requireExpectedUpdatedAt } from '../../shared/expected-updated-at';
 export { exactAvailabilityMisses } from './booking';
 export type { Ctx } from './booking';
 export { horizonDays, generateBatch } from './lesson-generation';
@@ -39,10 +46,7 @@ function id(v: unknown, field: string): string {
   if (typeof v !== 'string' || !v) fail(`${field} required`);
   return v as string;
 }
-function expected(v: unknown): string {
-  if (typeof v !== 'string' || !v) fail('expected_updated_at required (reload)');
-  return v as string;
-}
+const expected = (v: unknown): string => requireExpectedUpdatedAt(v);
 function utcInstant(v: unknown, field: string): Date {
   if (typeof v !== 'string') fail(`${field} must be an ISO UTC time (e.g. 2026-12-01T18:00:00.000Z)`);
   const d = new Date(v as string);
@@ -58,13 +62,15 @@ function note(v: unknown): string | null {
 }
 const party = (v: unknown): ChangedByParty => oneOf(v, CHANGED_BY_PARTY_KEYS, 'changed_by_party');
 
-async function commit(tx: Tx): Promise<void> {
+export async function commit(tx: Tx, ctx?: Pick<Ctx, 'deferCommit'>): Promise<void> {
+  // جوه sweep التغييرات المجدولة: الـhook هو اللي بيكومّت، فالدالة مش بتقفل الترانزاكشن في نصه.
+  if (ctx?.deferCommit) return;
   try {
     await tx.commit();
   } catch (e) {
     const msg = String((e as Error)?.message ?? e);
     if (/family_closed|family_anonymized/.test(msg)) throw new ApiError('conflict', 'family was merged or anonymized; reload');
-    if (/UNIQUE constraint failed: subscriptions\.replaces_subscription_id/i.test(msg)) throw new ApiError('conflict', 'this subscription was already changed');
+    if (/UNIQUE constraint failed: subscriptions\.replaces_subscription_id/i.test(msg)) throw new ApiError('conflict', 'this subscription was already changed', 'duplicate_record');
     if (/UNIQUE constraint failed: lessons\./i.test(msg)) throw new ApiError('conflict', 'lessons changed at the same time; retry');
     if (/UNIQUE constraint failed: lesson_conflicts\./i.test(msg)) throw new ApiError('conflict', 'conflicts changed at the same time; retry');
     throw e;
@@ -75,7 +81,7 @@ async function commit(tx: Tx): Promise<void> {
 
 /** الحقول المالية بتتشال من الرد لو الدور مش مسموحله (CLAUDE.md §١١) — agreed_amount للي معاه billing.read بس. */
 const canSeeMoney = (auth: Authorization) =>
-  auth.principal.kind === 'user' ? scopeFor(auth.principal.role, 'billing.read') !== null : auth.principal.scopes.includes('billing.read');
+  effectiveScope(auth.principal,'billing.read')==='all';
 
 function localSide(startIso: string, endIso: string, tz: string) {
   const s = utcToZoned(new Date(startIso), tz);
@@ -85,7 +91,7 @@ function localSide(startIso: string, endIso: string, tz: string) {
 
 /** L-05: ملاحظات الإيقاف (نص حر شخصي) للإدارة والتنسيق بس (subscriptions.write على الكل) — المدرس والمبيعات والتسويق لأ. */
 const canSeeNotes = (auth: Authorization) =>
-  auth.principal.kind === 'user' ? scopeFor(auth.principal.role, 'subscriptions.write') === 'all' : auth.principal.scopes.includes('subscriptions.write');
+  effectiveScope(auth.principal,'subscriptions.write')==='all';
 
 /** L-03: الباقات والجداول لكل القائمة بقراية واحدة (batch) بدل اتنين لكل اشتراك. */
 async function subscriptionViews(db: D1Database, auth: Authorization, rows: readonly SubscriptionRow[], now: Date) {
@@ -102,7 +108,10 @@ async function subscriptionViews(db: D1Database, auth: Authorization, rows: read
 }
 
 function subscriptionView(auth: Authorization, s: SubscriptionRow, pkg: PackageRow | null, schedules: readonly ScheduleRow[], now: Date, showNotes: boolean) {
-  const today = localDate(now, s.schedule_tz);
+  // قرار ٧ ديسمبر ٢٠٢٦ (عيب «أقرب موعد»): الموعد الجاي بيتحسب من النهارده بتوقيت القاهرة للعرض ومن start_date،
+  // مش من تاريخ بتوقيت جدول الاشتراك (اشتراك نيويورك كان بيطلع مواعيد فاتت) ومش قبل بداية الاشتراك.
+  const cairoToday = localDate(now, CAIRO_TZ);
+  const from = s.start_date !== null && s.start_date > cairoToday ? s.start_date : cairoToday;
   return {
     id: s.id,
     child_id: s.child_id,
@@ -127,8 +136,10 @@ function subscriptionView(auth: Authorization, s: SubscriptionRow, pkg: PackageR
     lessons_generated_until: s.lessons_generated_until,
     // العرض بتوقيت الجدول + مصر جنب بعض (أقرب ميعاد جاي — الفرق بيتغير مع التوقيت الصيفي).
     schedules: schedules.map((sc) => {
-      let d = today;
+      let d = from;
       while (weekdayOf(d) !== sc.weekday) d = addDays(d, 1);
+      // قرار ٧ ديسمبر ٢٠٢٦: اشتراك موقوف/موقوف مؤقتًا أو عدّى end_date مبقاش ليه «موعد جاي» — بيتقال صريح بدل موعد كدّاب.
+      if (s.status !== 'active' || (s.end_date !== null && d >= s.end_date)) return { id: sc.id, weekday: sc.weekday, start_local: sc.start_local, tz: sc.tz, next: null };
       const st = zonedToUtc(d, sc.start_local, sc.tz).toISOString();
       const en = new Date(Date.parse(st) + (pkg?.lesson_minutes ?? 0) * 60_000).toISOString();
       return { id: sc.id, weekday: sc.weekday, start_local: sc.start_local, tz: sc.tz, next: { starts_at: st, local: localSide(st, en, sc.tz), cairo: localSide(st, en, CAIRO_TZ) } };
@@ -141,7 +152,7 @@ function subscriptionView(auth: Authorization, s: SubscriptionRow, pkg: PackageR
 /** 0091: رابط الحصة لأصحاب subscriptions.attendance بس (المالك، الإدارة، التنسيق، والمدرس لحصصه — الفلترة بالصفوف في lessonScopeWhere).
  * المبيعات والتسويق مبيشوفوهوش. وكارت متخفي ← مفيش رابط. */
 const canSeeJoinUrl = (auth: Authorization) =>
-  auth.principal.kind === 'user' ? scopeFor(auth.principal.role, 'subscriptions.attendance') !== null : auth.principal.scopes.includes('subscriptions.attendance');
+  effectiveScope(auth.principal,'subscriptions.attendance')==='all'||(effectiveScope(auth.principal,'subscriptions.attendance')==='own'&&isTeacherOwn(auth));
 
 async function lessonViews(db: D1Database, auth: Authorization, rows: LessonRow[]) {
   const showLink = canSeeJoinUrl(auth);
@@ -188,6 +199,20 @@ async function getLessonScoped(db: D1Database, auth: Authorization, lessonId: st
 // ---------- القراءة ----------
 
 /** الباقات (المفتاح + المدة)، والأسعار السارية النهارده للي معاه billing.read بس. */
+/** قرار المالك 5 ديسمبر 2026: الأدمن يزنق توليد الحصص من غير ما يستنى الـCron (5 الفجر القاهرة).
+ *  نفس الـjob بتاع الـCron، وبيمنع طلب تاني وهو شغال — زي daily بالحرف. */
+export async function enqueueLessonGeneration(ctx: Ctx): Promise<{ queued: boolean; batch_size: number }> {
+  const p = ctx.auth.principal;
+  if (ctx.auth.permission !== 'subscriptions.write' || ctx.auth.scope !== 'all' || p.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin')) {
+    throw new ApiError('forbidden', 'lesson generation can only be queued by an owner or an admin', 'not_permitted');
+  }
+  const running = await ctx.db.prepare("SELECT 1 FROM jobs WHERE type = ?1 AND status IN ('queued','running')").bind(GENERATE_JOB).first();
+  if (running) return { queued: false, batch_size: GENERATE_BATCH };
+  ctx.tx.enqueueJob(GENERATE_JOB, { date: cairoToday(ctx.now) });
+  await commit(ctx.tx);
+  return { queued: true, batch_size: GENERATE_BATCH };
+}
+
 export async function packages(ctx: Ctx) {
   const pk = await listPackages(ctx.db);
   const prices = canSeeMoney(ctx.auth) ? await currentPrices(ctx.db, cairoToday(ctx.now)) : null;
@@ -201,7 +226,9 @@ export async function packages(ctx: Ctx) {
 
 export async function getOne(ctx: Ctx, subId: string) {
   const s = await getSubscriptionScoped(ctx.db, ctx.auth, subId);
-  return { subscription: (await subscriptionViews(ctx.db, ctx.auth, [s], ctx.now))[0]! };
+  const subscription = (await subscriptionViews(ctx.db, ctx.auth, [s], ctx.now))[0]!;
+  // Q51: فاتورة قائمة بمبلغ مختلف عن اتفاق الاشتراك — تنبيه قراءة بس، ومفيش أي حركة فلوس أو تعديل مستند.
+  return canSeeMoney(ctx.auth) ? { subscription, invoice_mismatch: await invoiceMismatches(ctx.db, { subscriptionId: s.id }) } : { subscription };
 }
 
 /** القائمة جوه النطاق. فلاتر: child_id، family_id، teacher_id، status. */
@@ -220,7 +247,9 @@ export async function list(ctx: Ctx, q: Record<string, string | undefined>) {
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   const limit = parseLimit(q.limit, 100, LIST_LIMIT_MAX);
   const { results } = await ctx.db.prepare(`SELECT * FROM subscriptions WHERE ${where.join(' AND ')} ORDER BY start_date DESC, id LIMIT ?`).bind(...params, limit).all<SubscriptionRow>();
-  return { subscriptions: await subscriptionViews(ctx.db, ctx.auth, results, ctx.now) };
+  // بند 4 Dec 2026: الشاشة بتعرف الإجمالي الحقيقي للفلتر الحالي، مش بس عدد المعروض.
+  const total = (await ctx.db.prepare(`SELECT COUNT(*) AS n FROM subscriptions WHERE ${where.join(' AND ')}`).bind(...params).first<{ n: number }>())?.n ?? 0;
+  return { subscriptions: await subscriptionViews(ctx.db, ctx.auth, results, ctx.now), total };
 }
 
 /** الحصص جوه النطاق. فلاتر: subscription_id، teacher_id، status، from/to (تاريخ بتوقيت القاهرة). */
@@ -237,6 +266,8 @@ export async function listLessons(ctx: Ctx, q: Record<string, string | undefined
     if (!isIsoDate(v)) fail(`${k} must be YYYY-MM-DD (Cairo)`);
     where.push(`starts_at ${op} ?`), params.push(zonedToUtc(v, '00:00', CAIRO_TZ).toISOString());
   }
+  // إجمالي المطابق للفلتر (من غير المؤشر) — بيتحسب قبل إضافة شرط after.
+  const filterWhere = where.join(' AND '), filterParams = [...params];
   // صفحات بمؤشر (starts_at,id) بنفس ترتيب القايمة: after=<ISO starts_at>|<id>. من غيره السلوك زي ما كان.
   if (q.after !== undefined) {
     const m = /^(\d{4}-\d\d-\d\dT[\d:.]+Z)\|([A-Za-z0-9_-]{1,64})$/.exec(q.after);
@@ -246,7 +277,8 @@ export async function listLessons(ctx: Ctx, q: Record<string, string | undefined
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   const limit = parseLimit(q.limit, 100, LIST_LIMIT_MAX);
   const { results } = await ctx.db.prepare(`SELECT * FROM lessons WHERE ${where.join(' AND ')} ORDER BY starts_at, id LIMIT ?`).bind(...params, limit).all<LessonRow>();
-  return { lessons: await lessonViews(ctx.db, ctx.auth, results) };
+  const total = (await ctx.db.prepare(`SELECT COUNT(*) AS n FROM lessons WHERE ${filterWhere}`).bind(...filterParams).first<{ n: number }>())?.n ?? 0;
+  return { lessons: await lessonViews(ctx.db, ctx.auth, results), total };
 }
 
 /** الساعات الشهرية والمضافة والواقفة (subscriptions.aggregate — أرقام مجمعة بس). */
@@ -277,6 +309,22 @@ const DROP_SET_SQL = `SELECT 1 WHERE (SELECT COUNT(*) FROM lessons WHERE ${DROP_
  * اشتراك جديد لطفل: الباقة + المدرس + الجدول + العملة + تاريخ البداية. السعر بيتنسخ من price_list (الساري يوم البداية)
  * في agreed_amount — تغيير القائمة بعد كده مبيغيرش الاشتراك (Snapshot — CLAUDE.md §٦). مفيش سعر في القائمة ← 409.
  */
+/**
+ * إدخال اشتراك بتاريخ بداية في الماضي (قرار أحمد 7 ديسمبر 2026): المالك والـadmin بس، بسبب مكتوب إلزامي،
+ * والسبب والأيام بيتسجلوا في الـaudit. مفيش توليد حصص أو فواتير تلقائي للمدة السابقة — المولّد بيبدأ من
+ * النهاردة أصلًا، والحصص القديمة بتتولد بإجراء منفصل من شاشة الاشتراك عشان مايتعملش شغل محاسبي من غير قرار صريح.
+ */
+function backdatedEntry(ctx: Ctx, startDate: string, today: string, input: Input) {
+  const p = ctx.auth.principal;
+  const admin = p.kind === 'user' && (p.role === 'owner' || p.role === 'admin');
+  if (!admin) throw new ApiError('validation', 'إدخال اشتراك بتاريخ بداية في الماضي مسموح للمالك أو الأدمن بس. كلّم المالك لو محتاجه.', 'not_permitted', 'start_date');
+  const raw = input.backdate_reason;
+  if (typeof raw !== 'string' || raw.trim() !== raw || raw.length < 3 || raw.length > 300 || /[\x00-\x1f\x7f]/.test(raw)) {
+    throw new ApiError('validation', 'سبب الإدخال بأثر رجعي مطلوب (من 3 لـ300 حرف) عشان يتسجل في السجل. اكتب السبب وبعدها احفظ.', 'field_required', 'backdate_reason');
+  }
+  void startDate; void today;
+}
+
 export async function create(ctx: Ctx, input: Input) {
   const { db, tx, now } = ctx;
   const child = await getChildRef(db, id(input.child_id, 'child_id'));
@@ -289,7 +337,8 @@ export async function create(ctx: Ctx, input: Input) {
   if (!pkg || pkg.active !== 1) throw new ApiError('not_found', 'package not found');
   const currency = oneOf(input.currency, CURRENCIES, 'currency');
   const startDate = input.start_date === undefined ? cairoToday(now) : (isIsoDate(input.start_date) ? (input.start_date as string) : fail('start_date must be YYYY-MM-DD'));
-  if (startDate < cairoToday(now)) fail('start_date cannot be in the past');
+  const today = cairoToday(now);
+  if (startDate < today) backdatedEntry(ctx, startDate, today, input);
   const tzIn = input.tz === undefined ? family.timezone ?? CAIRO_TZ : input.tz;
   if (!isIanaZone(tzIn)) fail('tz must be an IANA zone');
   const p: Plan = {
@@ -297,20 +346,68 @@ export async function create(ctx: Ctx, input: Input) {
     schedules: schedulesInput(input.schedules, pkg.lessons_per_week),
   };
   const price = await currentPrice(db, pkg.id, currency, startDate);
-  if (!price) throw new ApiError('conflict', `no price in price_list for ${pkg.key} in ${currency}`);
+  if (!price) throw new ApiError('conflict', REASON_TEXT.price_missing, 'price_missing');
   tx.assert(PRICE_CURRENT_SQL, [price.id, pkg.id, currency, startDate, price.amount]);
   await checkPlan(ctx, p);
   const { subId, capacity: cap } = await insertSubscription(ctx, p, { priceId: price.id, amount: price.amount, currency }, input);
   tx.emit('subscription.created', { subscriptionId: subId, familyId, childId: child.id });
   await commit(tx);
-  return { ...(await getOne({ ...ctx, auth: { ...ctx.auth, scope: 'all' } }, subId)), capacity: cap };
+  // متطلب «أدخل اشتراك جاري» (قرار الأب 7 ديسمبر 2026): بداية ماضية = مسودة فاتورة للفترة اللي بدأت فيها الخدمة.
+  // الفشل بيرجع {unavailable, message} صريح — الإنشاء نفسه مبيقعش، ومفيش سكوت.
+  // قرار «نضيف معاينة ولا لأ» هنا في الخدمة (مراجعة جيميناي v3)، مش في الـroute.
+  const backfill_preview = startDate < today && input.backfill_lessons !== false
+    ? await backfillPreviewFor(ctx, subId, startDate, input.backdate_reason)
+    : undefined;
+  const draftPeriodEnd = periodEndOf(input, startDate);
+  const draftDays = Math.round((Date.parse(draftPeriodEnd ?? startDate) - Date.parse(startDate)) / 86_400_000) || 30;
+  const invoice_draft = startDate < today && input.create_invoice !== false
+    ? await (async () => {
+        try {
+          const d = await draftForBackdatedSubscription(ctx, { subId, childId: child.id, familyId, currency, amount: price.amount, startDate, serviceAmount: serviceAmountOf(input, price.amount, draftDays), periodEnd: draftPeriodEnd });
+          return { draft_id: d.draft_id };
+        } catch (e) {
+          if (!(e instanceof ApiError)) throw e; // فشل D1/الشبكة ميتحوّلش لـ«مش متاح»
+          const code = e.reasonCode ?? 'unexpected';
+          // منع صريح (فاتورة صادرة أو مسودة نشطة بتغطي نفس الفترة) برسالة فيها رقمها، مش «مش متاح»،
+          // ومعاها معرّف المستند الموجود عشان الشاشة تعرض رابط له (قرار اللجنة 7 ديسمبر 2026).
+          if (code === 'duplicate_record') return { blocked: true as const, reason: code, field: e.field ?? null, message: e.message, ...(e.details ? { existing: e.details } : {}) };
+          return { unavailable: true as const, reason: code, field: e.field ?? null, message: REASON_TEXT[code] ?? REASON_TEXT.invalid_state };
+        }
+      })()
+    : undefined;
+  return { ...(await getOne({ ...ctx, auth: { ...ctx.auth, scope: 'all' } }, subId)), capacity: cap, ...(invoice_draft ? { invoice_draft } : {}), ...(backfill_preview ? { backfill_preview } : {}) };
 }
 
-async function loadSub(ctx: Ctx, subId: string, input: Input, allowed: readonly SubscriptionRow['status'][]) {
+/**
+ * حكم دوت 7 ديسمبر 2026: تناسب نص الشهر **بند خدمة بمبلغ** (سطر في الفاتورة بوصف اللي اتباع فعلًا)،
+ * مش خصم — الخصم بيقلل سعر، والبند بيوصف خدمة. agreed_amount يفضل مرجع تعاقدي على الاشتراك.
+ */
+function serviceAmountOf(input: Input, agreedAmount: number, periodDays: number): number | undefined {
+  const v = input.service_amount;
+  if (v === undefined || v === null) return undefined;
+  if (typeof v !== 'number' || !Number.isSafeInteger(v) || v <= 0) throw new ApiError('validation', 'مبلغ بند الخدمة لازم يكون مبلغ صحيح أكبر من صفر (بالسنت/القرش).', 'field_invalid_format', 'service_amount');
+  // مراجعة جيميناي v4: سقف للبند — المبلغ المتفق عليه لكل شهر خدمة (بالتقريب لفوق)، مش رقم مفتوح.
+  const max = agreedAmount * Math.max(1, Math.ceil(periodDays / 30));
+  if (v > max) throw new ApiError('validation', 'مبلغ بند الخدمة أكبر من المتفق عليه للفترة دي (الحد ' + max + '). راجع المبلغ أو عدّل agreed_amount.', 'field_invalid_format', 'service_amount');
+  return v;
+}
+/** نهاية فترة الفاتورة لو المستخدم اختار مدة أطول من شهر (لازم بعد البداية). */
+function periodEndOf(input: Input, startDate: string): string | undefined {
+  const v = input.invoice_period_end;
+  if (v === undefined || v === null) return undefined;
+  if (!isIsoDate(v) || v <= startDate) throw new ApiError('validation', 'نهاية فترة الفاتورة لازم تكون تاريخ بعد تاريخ البداية.', 'field_invalid_format', 'invoice_period_end');
+  // سقف المدة زي MAX_BACKFILL_DAYS (مراجعة جيميناي v4): مفيش فترة مفتوحة على البحري.
+  const maxEnd = addDays(startDate, 366);
+  if ((v as string) > maxEnd) throw new ApiError('validation', 'أقصى مدة لفترة الفاتورة سنة (' + maxEnd + '). قسّمها على أكتر من فاتورة.', 'field_invalid_format', 'invoice_period_end');
+  return v as string;
+}
+
+async function loadSub(ctx: Ctx, subId: string, input: Input, allowed: readonly SubscriptionRow['status'][], opts?: { fresh?: boolean }) {
   const s = await getSubscriptionScoped(ctx.db, ctx.auth, subId);
-  const exp = expected(input.expected_updated_at);
-  if (exp !== s.updated_at) throw new ApiError('conflict', 'subscription changed since you loaded it; reload');
-  if (!allowed.includes(s.status)) throw new ApiError('conflict', `not allowed on a "${s.status}" subscription`);
+  // مسار التغيير المجدول بيقرا الصف دلوقتي، فمفيش نسخة قديمة عند عميل تتحمى بـexpected_updated_at.
+  const exp = opts?.fresh ? s.updated_at : expected(input.expected_updated_at);
+  if (exp !== s.updated_at) throw new ApiError('conflict', 'subscription changed since you loaded it; reload', 'record_changed');
+  if (!allowed.includes(s.status)) throw new ApiError('conflict', `not allowed on a "${s.status}" subscription`, 'invalid_state');
   ctx.tx.expect('subscriptions', s.id, exp);
   ctx.tx.assert(SUBSCRIPTION_UNCHANGED_SQL, [s.id, s.status, exp]);
   if (s.status === 'paused') assertPauseSnapshot(ctx.tx, s);
@@ -322,10 +419,17 @@ async function loadSub(ctx: Ctx, subId: string, input: Input, allowed: readonly 
  * من النهارده (أو من بداية القديم لو لسه مبدأش). الباقة نفسها ← نفس السعر المتفق عليه (snapshot القديم)؛ باقة تانية ← السعر الساري.
  * حصص القديم المتولدة الجاية بتتشال، والجديد بيتولدله من دلوقتي.
  */
+/** الأثر لازم يبان إن التغيير كان مجدول من قبل ومين جدوله وامتى — قاري السجل بعدين يفرّق بين تغيير عادي ومجدول. */
+function scheduledProvenance(ctx: Ctx): Record<string, string> {
+  return ctx.scheduledChange
+    ? { scheduled_change_id: ctx.scheduledChange.id, scheduled_by: ctx.scheduledChange.by, scheduled_at: ctx.scheduledChange.at, effective_date: ctx.scheduledChange.effectiveDate }
+    : {};
+}
+
 export async function change(ctx: Ctx, subId: string, input: Input, returningReleased = false) {
   const { db, tx, now } = ctx;
-  const { s: old, exp, at } = await loadSub(ctx, subId, input, returningReleased ? ['paused'] : ['active']);
-  if (returningReleased && !old.pause_released_on) throw new ApiError('conflict', 'pause reservation is not released');
+  const { s: old, exp, at } = await loadSub(ctx, subId, input, returningReleased ? ['paused'] : ['active'], ctx.scheduledChange ? { fresh: true } : undefined);
+  if (returningReleased && !old.pause_released_on) throw new ApiError('conflict', 'pause reservation is not released', 'invalid_state');
   if (returningReleased && has(input, 'package_id') && input.package_id !== old.package_id) fail('resume preserves the existing package; change it after returning');
   const familyId = await canonicalFamilyId(db, old.family_id);
   if (familyId !== old.family_id) throw new ApiError('conflict', 'family is being merged; retry');
@@ -343,13 +447,16 @@ export async function change(ctx: Ctx, subId: string, input: Input, returningRel
     && JSON.stringify(schedules) === JSON.stringify(oldScheds.map((x) => ({ weekday: x.weekday, start_local: x.start_local })));
   if (same && !returningReleased) fail('nothing to change (package_id, teacher_id, schedules or tz)');
   const today = cairoToday(now);
-  const effective = old.start_date > today ? old.start_date : today;
+  // قرار 7 ديسمبر 2026: تاريخ السريان من الطلب لو موجود (مسار التغيير المجدول)، وإلا النهارده.
+  // رفض التاريخ الماضي هنا في السيرفس — أي مستدعي للـAPI بياخد نفس الحكم، مش الفورم بس.
+  const requested = input.effective_date === undefined ? null : requireEffectiveDate(input.effective_date, today);
+  const effective = requested ?? (old.start_date > today ? old.start_date : today);
   const p: Plan = { childId: old.child_id, familyId, teacherId, pkg, tz, startDate: effective, schedules, replaces: old };
   let money: { priceId: string | null; amount: number; currency: string };
   if (pkg.id === old.package_id) money = { priceId: old.price_list_id, amount: old.agreed_amount, currency: old.currency };
   else {
     const price = await currentPrice(db, pkg.id, old.currency, effective);
-    if (!price) throw new ApiError('conflict', `no price in price_list for ${pkg.key} in ${old.currency}`);
+    if (!price) throw new ApiError('conflict', REASON_TEXT.price_missing, 'price_missing');
     tx.assert(PRICE_CURRENT_SQL, [price.id, pkg.id, old.currency, effective, price.amount]);
     money = { priceId: price.id, amount: price.amount, currency: old.currency };
   }
@@ -357,7 +464,7 @@ export async function change(ctx: Ctx, subId: string, input: Input, returningRel
   tx.run(
     `UPDATE subscriptions SET status = 'stopped', stop_reason_key = ?4, end_date = ?5, pause_return_date = NULL, updated_at = ?2 WHERE id = ?1 AND updated_at = ?3`,
     [old.id, at, exp, SYSTEM_STOP_REASON, effective],
-    { entity: 'subscriptions', entityId: old.id, action: 'change_close', before: { status: old.status }, after: { status: 'stopped', stop_reason_key: SYSTEM_STOP_REASON, end_date: effective } },
+    { entity: 'subscriptions', entityId: old.id, action: 'change_close', before: { status: old.status }, after: { status: 'stopped', stop_reason_key: SYSTEM_STOP_REASON, end_date: effective, ...scheduledProvenance(ctx) } },
   );
   // (أ-٤) حد التغيير: الحصص `scheduled` المتولدة اللي بتبدأ بعد دلوقتي (= من بداية يوم التغيير بتوقيت الجدول أو بعده) بس.
   // اللي اتعملت/غاب فيها حد/فاتت مبتتلمسش خالص.
@@ -372,7 +479,7 @@ export async function change(ctx: Ctx, subId: string, input: Input, returningRel
   const { subId: newId, capacity: cap } = await insertSubscription(ctx, p, money, input, dropped);
   if (returningReleased) tx.emit('subscription.resumed', { subscriptionId: newId, familyId, replacesSubscriptionId: old.id });
   else tx.emit('subscription.changed', { subscriptionId: newId, familyId, replacesSubscriptionId: old.id });
-  await commit(tx);
+  await commit(tx, ctx);
   return { ...(await getOne({ ...ctx, auth: { ...ctx.auth, scope: 'all' } }, newId)), capacity: cap };
 }
 
@@ -445,13 +552,16 @@ export async function resume(ctx: Ctx, subId: string, input: Input) {
 export async function stop(ctx: Ctx, subId: string, input: Input) {
   const reason = oneOf(input.stop_reason_key, STOP_REASON_KEYS.filter((k) => !SYSTEM_STOP_REASONS.includes(k)), 'stop_reason_key');
   const n = note(input.note);
-  const { s, exp, at } = await loadSub(ctx, subId, input, ['active', 'paused']);
+  const { s, exp, at } = await loadSub(ctx, subId, input, ['active', 'paused'], ctx.scheduledChange ? { fresh: true } : undefined);
   const today = cairoToday(ctx.now);
-  const end = s.start_date > today ? s.start_date : today;
+  // قرار 7 ديسمبر 2026: الإيقاف بيتاخد بتاريخ سريان من الطلب (مسار التغيير المجدول) — مش مربوط بالنهارده،
+  // ومش في الماضي (الرفض في السيرفس).
+  const requested = input.effective_date === undefined ? null : requireEffectiveDate(input.effective_date, today);
+  const end = requested ?? (s.start_date > today ? s.start_date : today);
   ctx.tx.run(
     `UPDATE subscriptions SET status = 'stopped', stop_reason_key = ?4, end_date = ?5, pause_return_date = NULL, stop_note = ?6, updated_at = ?2 WHERE id = ?1 AND updated_at = ?3`,
     [s.id, at, exp, reason, end, n],
-    { entity: 'subscriptions', entityId: s.id, action: 'stop', before: { status: s.status }, after: { status: 'stopped', stop_reason_key: reason, end_date: end, stop_note: n } },
+    { entity: 'subscriptions', entityId: s.id, action: 'stop', before: { status: s.status }, after: { status: 'stopped', stop_reason_key: reason, end_date: end, stop_note: n, ...scheduledProvenance(ctx) } },
   );
   dropFutureLessons(ctx.tx, s.id, ctx.now, 'subscription_stopped');
   await cancelConflicts(ctx.db, ctx.tx, s, ctx.now, false);
@@ -494,6 +604,47 @@ export async function attendance(ctx: Ctx, lessonId: string, input: Input) {
   return { lesson: (await lessonViews(ctx.db, ctx.auth, [(await ctx.db.prepare('SELECT * FROM lessons WHERE id = ?1').bind(l.id).first<LessonRow>())!]))[0] };
 }
 
+/** قرار أحمد ٧ ديسمبر ٢٠٢٦ (بعد موافقته على التصميم): تصحيح حالة حصة اتسجلت غلط.
+ *  الحضور بيتسجل من المدرس/التنسيق، لكن التصحيح إداري: subscriptions.attendance بنطاق all بس — المدرس ما يصححش تسجيله بنفسه.
+ *  الأثر: الحالة ترجع scheduled، والحضور ومستحقات المدرس بيعيدوا الحساب (بيقرأوا من status)، ومفيش أي صف بيتحذف. */
+const CORRECTION_REASONS = ['recorded_by_mistake', 'wrong_lesson', 'duplicate_record', 'wrong_party', 'other'] as const;
+export async function correctLessonStatus(ctx: Ctx, lessonId: string, input: Input) {
+  if (ctx.auth.permission !== 'subscriptions.attendance' || ctx.auth.scope !== 'all') {
+    throw new ApiError('forbidden', 'lesson status correction needs the all-scope attendance permission', 'not_permitted');
+  }
+  const expectedStatus = oneOf(input.expected_status, ['held', 'student_absent', 'teacher_absent'] as const, 'expected_status');
+  oneOf(input.target_status, ['scheduled'] as const, 'target_status');
+  const reasonCode = oneOf(input.reason_code, CORRECTION_REASONS, 'reason_code');
+  const n = note(input.note);
+  if (reasonCode === 'other' && (!n || n.trim().length < 3)) throw new ApiError('validation', 'note is required when reason is other', 'field_invalid_format', 'note');
+  const key = typeof input.idempotency_key === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.idempotency_key) ? input.idempotency_key : null;
+  if (key === null) throw new ApiError('validation', 'idempotency_key must be a UUID v4', 'field_invalid_format', 'idempotency_key');
+  const l = await getLessonScoped(ctx.db, ctx.auth, lessonId);
+  // إعادة نفس المفتاح بعد نجاح التصحيح = نفس النتيجة، مش خطأ.
+  const replay = await ctx.db.prepare("SELECT 1 FROM audit_log WHERE entity='lessons' AND entity_id=?1 AND action='status_correction' AND json_extract(after_json,'$.idempotency_key')=?2 LIMIT 1").bind(l.id, key).first();
+  if (replay && l.status === 'scheduled') return { lesson: (await lessonViews(ctx.db, ctx.auth, [l]))[0] };
+  if (l.status !== expectedStatus) throw new ApiError('conflict', 'lesson status changed since you loaded it; reload', 'invalid_state');
+  const day = l.local_date ?? l.starts_at.slice(0, 10), month = day.slice(0, 7);
+  const locked = await ctx.db.prepare('SELECT 1 FROM ledger_effective_period_locks WHERE period=?1').bind(month).first();
+  if (locked) throw new ApiError('conflict', 'accounting period of this lesson is closed', 'period_locked');
+  if (l.teacher_id) {
+    const payroll = await ctx.db.prepare(`SELECT 1 FROM payroll_history h WHERE h.teacher_id=?1 AND h.status='confirmed'
+      AND h.version=(SELECT MAX(x.version) FROM payroll_history x WHERE x.payroll_id=h.payroll_id)
+      AND ?2 BETWEEN h.period_start AND h.period_end LIMIT 1`).bind(l.teacher_id, day).first();
+    if (payroll) throw new ApiError('conflict', 'teacher payroll for this period is confirmed; void it first', 'invalid_state');
+  }
+  const at = ctx.now.toISOString();
+  ctx.tx.expect('lessons', l.id, l.updated_at);
+  ctx.tx.assert(LESSON_UNCHANGED_SQL, [l.id, l.status, l.updated_at]);
+  ctx.tx.run(`UPDATE lessons SET status='scheduled', updated_at=?2 WHERE id=?1 AND status=?3`, [l.id, at, l.status], {
+    entity: 'lessons', entityId: l.id, action: 'status_correction',
+    before: { status: l.status, note: l.note }, after: { status: 'scheduled', reason_code: reasonCode, note: n, idempotency_key: key },
+  });
+  ctx.tx.emit('lesson.attendance_corrected', { lessonId: l.id, subscriptionId: l.subscription_id, teacherId: l.teacher_id, from: l.status, to: 'scheduled', reasonCode });
+  await commit(ctx.tx);
+  return { lesson: (await lessonViews(ctx.db, ctx.auth, [(await ctx.db.prepare('SELECT * FROM lessons WHERE id = ?1').bind(l.id).first<LessonRow>())!]))[0] };
+}
+
 /** الموعد ده جوه إتاحة المدرس (لكل تاريخ لوحده) + الفترات متغيرتش لحد الـ commit. */
 async function assertInAvailability(ctx: Ctx, teacherId: string, start: Date, end: Date) {
   const rows = await availabilityOf(ctx.db, teacherId);
@@ -508,7 +659,7 @@ async function assertInAvailability(ctx: Ctx, teacherId: string, start: Date, en
 async function assertBookable(ctx: Ctx, teacherId: string) {
   const t = await getTeacher(ctx.db, teacherId);
   if (!t) throw new ApiError('not_found', 'teacher not found');
-  if (!(await ctx.db.prepare(BOOKABLE_TEACHER_SQL).bind(teacherId).first())) throw new ApiError('conflict', 'teacher is inactive or has no linked active teacher account');
+  if (!(await ctx.db.prepare(BOOKABLE_TEACHER_SQL).bind(teacherId).first())) throw new ApiError('conflict', 'teacher is inactive or has no linked active teacher account', 'teacher_not_linked');
   ctx.tx.assert(BOOKABLE_TEACHER_SQL, [teacherId]);
 }
 
@@ -694,6 +845,31 @@ export async function resolveConflict(ctx: Ctx, conflictId: string, input: Input
  * تفعيل/إيقاف بيع باقة. المدة وعدد الحصص ثابتين (trigger packages_shape_locked)، والاشتراكات القائمة متتأثرش:
  * الإيقاف بيمنع اشتراك جديد بالباقة دي بس. المالك والإدارة بس (settings.manage).
  */
+/**
+ * إنشاء باقة جديدة (طلب أحمد 5 ديسمبر: تسجيل أسعار الباقات الحقيقية في السيستم).
+ * شكل الباقة القائمة مقفول (trigger packages_shape_locked)، فأي مدة/حصص جديدة = باقة جديدة، والقديمة تتوقف عن البيع.
+ * المالك والإدارة بس، وبصلاحية كاملة.
+ */
+export async function createPackage(ctx: Ctx, input: Input) {
+  const p = ctx.auth.principal;
+  if (p.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin') || ctx.auth.scope !== 'all') throw new ApiError('forbidden', 'owner or admin required');
+  const allowed = ['lesson_minutes', 'lessons_per_week', 'active'];
+  if (Object.keys(input).some(k => !allowed.includes(k)) || !('lesson_minutes' in input) || !('lessons_per_week' in input)) fail('body must be {lesson_minutes, lessons_per_week, active?}');
+  const minutes = input.lesson_minutes, lessons = input.lessons_per_week;
+  if (minutes !== 30 && minutes !== 45 && minutes !== 60) fail('lesson_minutes must be 30, 45 or 60');
+  if (typeof lessons !== 'number' || !Number.isInteger(lessons) || lessons < 1 || lessons > 7) fail('lessons_per_week must be 1..7');
+  if (input.active !== undefined && typeof input.active !== 'boolean') fail('active must be boolean');
+  const key = 'm' + minutes + '_w' + lessons;
+  if (await ctx.db.prepare('SELECT id FROM packages WHERE key = ?1').bind(key).first<{ id: string }>()) throw new ApiError('conflict', 'package already exists');
+  // قرار 5 ديسمبر: الباقة بلا سعر مش باقة — بتتعمل مسودة (active=0) لحد ما يتحط لها سعر، والتفعيل من «تفعيل البيع».
+  const id = ulid(), at = ctx.now.toISOString(), active = input.active === true ? 1 : 0;
+  ctx.tx.run('INSERT INTO packages(id, key, lesson_minutes, lessons_per_week, active, created_at, created_by, updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?6)',
+    [id, key, minutes, lessons, active, at, ctx.tx.actor],
+    { entity: 'packages', entityId: id, action: 'create', after: { key, lesson_minutes: minutes, lessons_per_week: lessons, active: active === 1 } });
+  await commit(ctx.tx);
+  return { id, key, lesson_minutes: minutes, lessons_per_week: lessons, active: active === 1, updated_at: at };
+}
+
 export async function setPackageActive(ctx: Ctx, id: string, input: Input) {
   const p = ctx.auth.principal;
   if (p.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin') || ctx.auth.scope !== 'all') throw new ApiError('forbidden', 'owner or admin required');

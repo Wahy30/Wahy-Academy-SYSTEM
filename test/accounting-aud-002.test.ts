@@ -17,7 +17,7 @@ import { cairoToday,offsetMinutes } from '../src/shared/time';
 import { ulid } from '../src/shared/ulid';
 import { createCard,resetFamilies } from './support/families-harness';
 const at='2026-11-15T12:00:00.000Z',now=new Date(at),timeout=120000;
-const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'};
+const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},owner2:Principal={kind:'user',userId:'u_owner2',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'};
 function ctx(p:Principal=admin,db=env.DB,clock=now):Ctx{return {db,now:clock,auth:authorize(p,'billing.recordPayment')!,tx:new TxImpl({db,module:def,actor:p.kind==='user'?`user:${p.userId}`:`service:${p.tokenId}`,now:()=>clock})};}
 const stmt=(sql:string,...args:unknown[])=>env.DB.prepare(sql).bind(...args);
 const run=(sql:string,...args:unknown[])=>stmt(sql,...args).run();
@@ -99,14 +99,16 @@ async function wrong(type:LegacyType,id:string,currency:Currency,date:string,n:n
   // A standalone raw/pilot posting models historical data; it must never become reconciled.
   const j=await postJournal(ctx(),posting(type,id,currency,date,n));
   expect(await stmt('SELECT posting_date FROM journal_entries WHERE id=?1',j.journal_id).first()).toEqual({posting_date:date});
-  expect(await sourceIssues(env.DB,type,id)).toEqual(['amount_mismatch']);
+  // عقد ٧ ديسمبر ٢٠٢٦ (ميجريشن 0192): القيد سليم في كل حاجة إلا تاريخ الترحيل، فالكود بقى posting_date_mismatch
+  // بدل amount_mismatch العام — التقسيم لستة أكواد عشان الشاشة تقول السبب الحقيقي.
+  expect(await sourceIssues(env.DB,type,id)).toEqual(['posting_date_mismatch']);
   const before=await snapshot();await expect(backfill(type,id)).rejects.toMatchObject({code:'conflict',message:'legacy source has reconciliation differences'});expect(await snapshot()).toEqual(before);
 }
 async function refund(payment_id:string,currency:Currency,instant:string,historical=false){
   const a=await stmt('SELECT id FROM payment_allocations WHERE payment_id=?1',payment_id).first<{id:string}>();if(!a)throw Error('missing allocation');
-  const idempotency_key=crypto.randomUUID(),clock=new Date(instant),v=await createRefundApproval(ctx(owner,env.DB,clock),{payment_id,currency,amount:1,reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key,allocations:[{allocation_id:a.id,amount:1}]});
+  const idempotency_key=crypto.randomUUID(),clock=new Date(instant),v=await createRefundApproval(ctx(owner,env.DB,clock),{payment_id,currency,amount:1,reason_code:'service_cancelled',requester_user_id:'u_owner2',idempotency_key,allocations:[{allocation_id:a.id,amount:1}]});
   if(historical)await run("UPDATE financial_source_types SET active=0 WHERE code='refund'");
-  try{return (await recordRefund(ctx(admin,env.DB,clock),{approval_id:v.approval_id,idempotency_key})).refund_id;}
+  try{return (await recordRefund(ctx(owner2,env.DB,clock),{approval_id:v.approval_id,idempotency_key})).refund_id;}
   finally{if(historical)await enable('refund');}
 }
 it('AUD-002 ported midnight probe: exact dates, historical mismatches and atomic close refusal',async()=>{
@@ -134,7 +136,8 @@ it('AUD-002 ported midnight probe: exact dates, historical mismatches and atomic
   const db=env.DB,proxy=Object.create(db) as D1Database;proxy.prepare=db.prepare.bind(db);let raced=false,settled:Awaited<ReturnType<typeof snapshot>>|undefined;
   proxy.batch=async stmts=>{raced=true;await run("UPDATE payments SET paid_at='2026-01-15T21:30:00.000Z' WHERE id=?1",p.payment_id);settled=await snapshot();return db.batch(stmts);};
   await expect(close(proxy)).rejects.toMatchObject({code:'conflict'});expect(raced).toBe(true);expect(await snapshot()).toEqual(settled);
-  expect((await reconcile()).issues).toEqual([{source_type:'payment',source_id:p.payment_id,issue:'amount_mismatch'}]);
+  // عقد جديد: صف البند بقى معاه مرجع المستند المقروء (PAY/…) بدل ما الشاشة تعرض الـULID الخام.
+  expect((await reconcile()).issues).toEqual([expect.objectContaining({source_type:'payment',source_id:p.payment_id,issue:'posting_date_mismatch',document_ref:expect.stringMatching(/^PAY\//)})]);
   const before=await snapshot();await expect(close()).rejects.toMatchObject({code:'conflict'});
   await expect(run("INSERT INTO period_lock_actions(id,period,version,action,created_at,created_by) VALUES(?1,'2026-01',1,'close',?2,'user:u_owner')",ulid(),at)).rejects.toThrow(/ledger_reconciliation_conflict/);expect(await snapshot()).toEqual(before);
   for(const {f,i,currency,c} of prepared){

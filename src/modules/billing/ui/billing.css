@@ -12,6 +12,11 @@
 .billing-panel { background: #fffdf8; border: 1px solid #e6d8bd; border-radius: 16px; padding: clamp(.85rem, 2.3vw, 1.6rem); box-shadow: 0 5px 22px #6245170a; min-width: 0; }
 .billing-panel h3 { margin: 0; color: #594322; font-size: 1.13rem; }
 .billing-panel-heading { margin-block-end: 1.15rem; }
+/* شريط كشف حساب الأسرة على ٣٩٠: تاريخين + ٣ أزرار. بيلف على سطور بدل ما يمد سطر واحد
+   ويدفع الأزرار بره الشاشة (قرار الأب 7 ديسمبر: التفاف، مفيش تمرير أفقي مخفي). */
+.family-statement-actions { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; min-width: 0; max-width: 100%; }
+.family-statement-actions label { display: grid; gap: .25rem; min-width: 0; max-width: 100%; }
+.family-statement-actions input[type="date"] { min-width: 0; max-width: 100%; }
 .billing-screen .screen-filters { justify-content: space-between; align-items: end; margin-block-end: 1rem; }
 .billing-screen label, .billing-dialog label { font-size: .89rem; font-weight: 600; color: #514534; }
 .billing-screen input, .billing-screen select, .billing-form input, .billing-form select, .billing-dialog select, .billing-dialog textarea { font: inherit; width: 100%; min-height: 44px; padding: .65rem .75rem; background: #fff; border: 1px solid #cdbfa5; border-radius: 9px; color: #2d2416; }
@@ -23,7 +28,8 @@
 .billing-summary > div { display: grid; gap: .25rem; padding: .8rem 1rem; border: 1px solid #e9dcca; border-radius: 12px; background: #faf5e9; }
 .billing-summary span { font-size: .85rem; color: #665335; }
 .billing-summary strong { font-size: 1.75rem; color: #45341d; font-variant-numeric: tabular-nums; line-height: 1.25; }
-.billing-scroll { max-width: 100%; overflow: auto; border: 1px solid #e8ddc7; border-radius: 12px; margin-block: .85rem; }
+/* scrollbar-gutter ثابت: الصندوق اللي بيسكرول كان بيخسر 15px فحواف الجداول في نفس الصفحة مش بتستوي */
+.billing-scroll { max-width: 100%; overflow: auto; scrollbar-gutter: stable; border: 1px solid #e8ddc7; border-radius: 12px; margin-block: .85rem; }
 .billing-scroll .screen-table-scroll { overflow: visible; }
 .billing-scroll table { min-width: 40rem; border-radius: 0; background: #fff; }
 .billing-scroll th { white-space: nowrap; }
@@ -116,7 +122,7 @@
 .billing-status-partial .screen-badge,.billing-status-pending .screen-badge,.followup-next_step_overdue .screen-badge,.reports-small .screen-badge { background:var(--warning-soft); color:#73531B; }
 .billing-status-open .screen-badge { background:var(--info-soft); color:#354D69; }
 .billing-status-void .screen-badge,.billing-status-rejected .screen-badge,.followup-assignee_inactive .screen-badge { background:var(--danger-soft); color:#833828; }
-.billing-scroll,.reports-desktop-reasons .screen-table-scroll,.followup-desktop .screen-table-scroll { max-height:65vh; overflow:auto; border-color:var(--border); }
+.billing-scroll,.reports-desktop-reasons .screen-table-scroll,.followup-desktop .screen-table-scroll { max-height:65vh; overflow:auto; border-color:var(--border);  scrollbar-gutter: stable; }
 .billing-scroll .screen-table-scroll { overflow:visible; }
 .billing-scroll table,.reports-desktop-reasons table,.followup-desktop table { border-collapse:separate; border-spacing:0; overflow:visible; }
 .billing-scroll th,.reports-desktop-reasons thead th,.followup-desktop th { position:sticky; inset-block-start:0; z-index:1; background:var(--neutral-soft); color:var(--ink); }
@@ -160,6 +166,15 @@
 .billing-desktop-rows .billing-truncated-id,.followup-desktop .followup-truncated-id { max-inline-size:min(100%,11rem); }
 .payroll-screen { min-width:0; overflow-wrap:anywhere; }
 .payroll-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr)); gap:.85rem; align-items:start; }
+/* إجماليات السجل لكل عملة فوق الكروت (طلب أحمد ٧ ديسمبر): عمود لكل عملة، والقراءة من اليمين. */
+.payroll-totals { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr)); gap:.85rem; margin:0 0 .85rem; }
+.payroll-total { display:grid; gap:.35rem; margin:0; background:var(--neutral-soft); border:1px solid var(--border); border-radius:12px; padding:.8rem 1rem; }
+.payroll-total>div { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); gap:.5rem; align-items:baseline; }
+.payroll-total dt { color:var(--muted); font-size:13.5px; }
+.payroll-total dd { margin:0; min-width:0; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.payroll-total-head { border-bottom:1px solid var(--border); padding-bottom:.35rem; }
+.payroll-total-head dd { font-weight:700; }
+.payroll-total-note { display:block; color:var(--muted); font-size:12px; }
 .payroll-card { display:block; min-width:0; background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:1rem; }
 .payroll-card-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; color:var(--ink); }
 .payroll-facts { display:grid; gap:.5rem; margin:.8rem 0; }
@@ -277,3 +292,85 @@
 .billing-danger-link{color:var(--danger);font-size:.9em}
 .open-invoice-void{margin:.6rem 0 0}
 .open-invoice-void.screen-actions{margin-top:.8rem;border-top:1px dashed var(--border);padding-top:.8rem}
+/* بلوك المسودات فوق جدول الفواتير (قرار المنسق 5 ديسمبر): عدّاد خاص، والجدول تحته فواتير بس */
+.billing-drafts-block { margin: 0 0 1rem; padding: .6rem .75rem; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-soft, #f7f9f8); }
+.billing-drafts-block h3 { display: flex; align-items: center; gap: .5rem; margin: 0 0 .5rem; font-size: .95rem; }
+/* QA (5 ديسمبر، 390px): كروت المسودات كانت بتزاحم رقم الفاتورة على اسم الأسرة وتقطع «رجعت لمسودة» — كل عنصر سطر لوحده */
+@media (max-width: 640px) {
+  .billing-drafts-block .billing-cell { display: flex; flex-direction: column; align-items: flex-start; gap: .2rem; min-width: 0; }
+  .billing-drafts-block .billing-family,
+  .billing-drafts-block .billing-invoice-link { display: block; max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: start; }
+  .billing-drafts-block .billing-note { display: block; max-width: 100%; white-space: normal; }
+  .billing-drafts-block td button { white-space: normal; }
+}
+
+/* كشف حساب الأسرة: 5 كروت إجماليات — 5 أعمدة على 1280+، و3+2 تحتها، وكارت في السطر على الموبايل؛ عشان مفيش كارت لوحده ولا مساحة ميتة. */
+/* كارت إجماليات كشف الحساب: عدد البنود متغير (5 أو 6 أو 7 حسب العملة)، فالشبكة تتظبط على المحتوى
+   بدل 5 أعمدة ثابتة — كانت بتسيب الرقم السادس لوحده في صف تاني بجنبه فراغ (عيب جيميناي 5 ديسمبر). */
+.family-statement-total .sales-details { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
+
+/* موبايل (QA 5 ديسمبر): جدول بنود الفاتورة يتحوّل كروت بدل تمرير أفقي وقص عمود الخصم. */
+@media (max-width: 640px) {
+  .invoice-lines thead { display: none; }
+  .invoice-lines, .invoice-lines tbody, .invoice-lines tr, .invoice-lines td { display: block; width: 100%; }
+  .invoice-lines tr { border: 1px solid var(--border); border-radius: 12px; padding: .6rem .75rem; margin-block-end: .6rem; background: var(--surface); }
+  .invoice-lines td { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; padding: .22rem 0; border: 0; text-align: start; min-width: 0; }
+  .invoice-lines td::before { content: attr(data-label); color: var(--muted); font-size: .83rem; flex: 0 0 auto; }
+  .invoice-lines td[colspan] { justify-content: flex-start; }
+  .invoice-lines td[colspan]::before { content: none; }
+  /* زر مساعد وحي العايم بيغطي أول خانة في نموذج تسجيل الدفعة — النموذج ياخد مساحة تحت. */
+  .billing-form { padding-block-end: 4.5rem; }
+}
+
+/* عيبة 4أ (باص 390، 5 ديسمبر): البنود بقت كروت، بس الخلية كانت 494px جوه حاوية 329 لأن
+   .table-scroll > table بيفرض min-width:520px. هنا بنلغي السكرول الأفقي جوه الكارت والخلية تاخد عرض الحاوية. */
+@media (max-width: 640px) {
+  .invoice-lines-wrap { overflow-x: visible; }
+  .table-scroll > table.invoice-lines { min-width: 0; width: 100%; max-width: 100%; }
+  .invoice-lines td { width: auto; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
+  /* B-01 (Chromium 390, b712f49): once the table is display:block the caption kept table-caption and shrank to one glyph per line. */
+  .invoice-lines caption { display: block; inline-size: 100%; text-align: start; }
+}
+
+/* «أرصدة متاحة» في صفحة الفاتورة: كل رصيد كارت بسطر لوحده (كانت الصفوف ملزوقة — QA 5 ديسمبر) */
+.invoice-credit-lots { margin-block-start: .9rem; }
+.invoice-credit-lots h4 { margin: 0 0 .55rem; font-size: .95rem; color: var(--ink); }
+.invoice-credit-lots ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }
+.invoice-credit-lots li { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; padding: .55rem .7rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.invoice-credit-lots .credit-lot-source { font-weight: 600; }
+.invoice-credit-lots time { color: var(--muted); font-size: .78rem; }
+.invoice-credit-lots li button { margin-inline-start: auto; }
+
+/* أودو 19: رقم الفاتورة باهت في الهيدر (خلف العنوان، مش نص مقروء) — مؤشر بصري مش محتوى. */
+.invoice-title-wrap { position:relative; isolation:isolate; }
+/* عيب QA الموبايل 5 ديسمبر: العلامة المائية كانت ورا العنوان فبتراكبه. بقت خلفية الكارت نفسه
+   (تحت المحتوى في ركن الكارت)، فمستحيل تتراكب مع أي نص مقروء. */
+.invoice-main-col { position:relative; isolation:isolate; }
+.invoice-ghost-ref { position:absolute; inset-inline-end:.6rem; bottom:.6rem; z-index:-1; font-size:clamp(1.5rem,5.5vw,2.8rem); font-weight:700; line-height:1; letter-spacing:-.02em; color:var(--ink); opacity:.06; pointer-events:none; user-select:none; white-space:nowrap; max-width:calc(100% - 1.2rem); overflow:hidden; text-overflow:ellipsis; }
+@media (max-width:475px){ .invoice-ghost-ref { font-size:1.6rem; opacity:.07; } }
+@media (prefers-contrast:more){ .invoice-ghost-ref { opacity:.16; } }
+
+/* طباعة PDF (بند 6): منطقة الطباعة هي الصورة لوحدها على ورق A4، وكل حاجة تانية مشالة وقت الطباعة.
+   عيب 6 ديسمبر: كانت position:fixed وباقي الصفحة visibility:hidden، فالصورة الأطول من الورقة كانت بتتقص من تحت
+   وبتتكرر في صفحة تانية. دلوقتي المنطقة عنصر عادي في body، وكل صفحة جزء من الصورة (print-pages.ts) بيتقطع عند مكان آمن. */
+.invoice-print-area { display:none; }
+@media print {
+  @page { size:A4; margin:0; }
+  html, body { margin:0 !important; padding:0 !important; background:#fff !important; min-height:0 !important; height:auto !important; }
+  body > :not(.invoice-print-area) { display:none !important; }
+  .invoice-print-area { display:block; margin:0; background:#fff; }
+  .invoice-print-page { width:210mm; height:296mm; overflow:hidden; break-after:page; break-inside:avoid; background:#fff; }
+  .invoice-print-page:last-child { break-after:auto; }
+  .invoice-print-page + .invoice-print-page { box-sizing:border-box; padding-top:8mm; }
+  .invoice-print-slice { overflow:hidden; margin:0 auto; }
+  .invoice-print-page img { display:block; width:100%; height:auto; }
+}
+
+/* الشروط والأحكام (بند 5): نص الإعدادات زي ما هيطبع أسفل الفاتورة، مقروء مش قابل للتعديل من المستند. */
+.invoice-terms { margin-top:12px; padding:10px 12px; border:1px solid var(--border); background:var(--neutral-soft); border-radius:8px; }
+.invoice-terms h4 { margin:0 0 4px; font-size:14px; color:var(--ink); }
+.invoice-terms-text { margin:0; white-space:pre-wrap; color:var(--ink); font-size:13px; }
+
+/* م230/F4: على 390 سطر «المتبقي» كان العنوان والمبلغ بيتزاحموا عند الحافة اليمين — الصف بيستاك فوق بعضه
+   والقيمة بتلف بدل ما تطلع بره الخانة. القاعدة مقتصرة على شاشة مرتبات العاملين ومش بتلمس .payroll-facts العامة. */
+@media(max-width:480px){.staff-payroll-facts>div{grid-template-columns:minmax(0,1fr);gap:.15rem;}.staff-payroll-facts dd .billing-money{white-space:normal;overflow-wrap:anywhere;}}

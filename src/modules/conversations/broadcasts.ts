@@ -2,7 +2,7 @@
 // المسار: مسودة ← معاينة بالعدد وأسباب الاستبعاد ← موافقة (إدارة/مالك) ← job بدفعات صغيرة، وكل مستلم بيعدي على نفس حارس الإرسال الفردي.
 import { ApiError } from '../../contracts/api';
 import { STAGE_KEYS } from '../../contracts/types';
-import type { HandlerCtx, JobBatchResult, JobRecord } from '../../contracts/module';
+import type { HandlerCtx, HandlerTx, JobBatchResult, JobRecord } from '../../contracts/module';
 import { ulid } from '../../shared/ulid';
 import { normalizedText } from '../../shared/text';
 import { RespondioError } from '../../integrations/respondio';
@@ -13,6 +13,7 @@ import { storedClient, readStored } from './connection';
 import { sendBlock } from './guard';
 import { BROADCAST_BATCH, BROADCAST_JOB, SEGMENT_FILTERS, SEGMENT_FILTER_LABELS, segmentFilterText, SEGMENT_MAX, SEND_BLOCK_LABELS, type SegmentFilter, type SendBlock, type TemplateCategory } from './keys';
 import { insertMessage, refreshWindow, sendFacts, type Ctx } from './service';
+import { requireExpectedUpdatedAt } from '../../shared/expected-updated-at';
 
 const invalid = (m: string): never => { throw new ApiError('validation', m); };
 const userId = (ctx: Ctx) => (ctx.auth.principal.kind === 'user' ? ctx.auth.principal.userId : ctx.auth.principal.tokenId);
@@ -77,7 +78,7 @@ export async function createSegment(ctx: Ctx, input: Record<string, unknown>) {
 export async function deleteSegment(ctx: Ctx, id: string) {
   if (!(await getSegment(ctx.db, id))) throw new ApiError('not_found', 'segment not found');
   ctx.tx.assert("SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM broadcasts WHERE segment_id = ?1 AND status IN ('approved', 'sending'))", [id]);
-  ctx.tx.run('UPDATE segments SET deleted_at = ?2, updated_at = ?2 WHERE id = ?1 AND deleted_at IS NULL', [id, ctx.now.toISOString()], { entity: 'segments', entityId: id, action: 'delete' });
+  ctx.tx.run('UPDATE segments SET deleted_at = ?2, updated_at = ?2 WHERE id = ?1 AND deleted_at IS NULL', [id, ctx.now.toISOString()], { entity: 'segments', entityId: id, action: 'delete', before: { deleted_at: null }, after: { deleted_at: ctx.now.toISOString() } });
   await ctx.tx.commit();
   return { id };
 }
@@ -196,7 +197,7 @@ export async function approveBroadcast(ctx: Ctx, id: string, input: Record<strin
   const b = await getBroadcast(ctx.db, id);
   if (!b) throw new ApiError('not_found', 'broadcast not found');
   if (b.status !== 'draft') throw new ApiError('conflict', 'broadcast is not a draft');
-  if (typeof input.expected_updated_at !== 'string') invalid('expected_updated_at required');
+  requireExpectedUpdatedAt(input.expected_updated_at);
   const stored = await readStored(ctx.db);
   if (!stored?.api_token_ciphertext || !stored.sending_enabled) throw new ApiError('conflict', 'sending_disabled');
   const at = ctx.now.toISOString();
@@ -224,6 +225,18 @@ const COUNTS_SQL = `UPDATE broadcasts SET
   skipped_count = (SELECT COUNT(*) FROM broadcast_recipients WHERE broadcast_id = ?1 AND status = 'skipped'),
   failed_count = (SELECT COUNT(*) FROM broadcast_recipients WHERE broadcast_id = ?1 AND status = 'failed'),
   updated_at = ?2 WHERE id = ?1`;
+/**
+ * العدّادات بتتحسب في SQL نفسه، فالـaudit بيمسك «قبل» من صف البث المقروء في بداية الـjob
+ * و«بعد» = قبل + اللي الدفعة دي غيّرته (نفس حساب COUNTS_SQL بالظبط). قراءة «بعد» من برّه الـtx
+ * كانت هتطلع أرقام قديمة لأن الكتابات لسه في الـbatch.
+ */
+function auditCounts(tx: HandlerTx, id: string, at: string, before: { sent_count: number; skipped_count: number; failed_count: number }, delta: { sent: number; skipped: number; failed: number }) {
+  tx.run(COUNTS_SQL, [id, at], {
+    entity: 'broadcasts', entityId: id, action: 'counts',
+    before: { sent_count: before.sent_count, skipped_count: before.skipped_count, failed_count: before.failed_count },
+    after: { sent_count: before.sent_count + delta.sent, skipped_count: before.skipped_count + delta.skipped, failed_count: before.failed_count + delta.failed },
+  });
+}
 
 /**
  * job الإرسال لشريحة: أول دفعة بتثبّت المستلمين (snapshot)، وكل دفعة بعدها BROADCAST_BATCH مستلم
@@ -251,9 +264,10 @@ export async function runBroadcast(job: JobRecord, ctx: HandlerCtx): Promise<Job
 
   const { results: batch } = await db.prepare("SELECT id, family_id FROM broadcast_recipients WHERE broadcast_id = ?1 AND status = 'queued' ORDER BY id LIMIT ?2")
     .bind(id, BROADCAST_BATCH).all<{ id: string; family_id: string }>();
+  const delta = { sent: 0, skipped: 0, failed: 0 };
   if (!batch.length) {
-    ctx.tx.run(COUNTS_SQL, [id, at], { entity: 'broadcasts', entityId: id, action: 'counts' });
-    ctx.tx.run(`UPDATE broadcasts SET status = 'done', finished_at = ?2, updated_at = ?2 WHERE id = ?1 AND status = 'sending'`, [id, at], { entity: 'broadcasts', entityId: id, action: 'finish' });
+    auditCounts(ctx.tx, id, at, b, delta);
+    ctx.tx.run(`UPDATE broadcasts SET status = 'done', finished_at = ?2, updated_at = ?2 WHERE id = ?1 AND status = 'sending'`, [id, at], { entity: 'broadcasts', entityId: id, action: 'finish', before: { status: 'sending' }, after: { status: 'done', finished_at: at } });
     return { cursor: 'done', done: true };
   }
   const conn = await storedClient(ctx.env);
@@ -264,9 +278,11 @@ export async function runBroadcast(job: JobRecord, ctx: HandlerCtx): Promise<Job
   const spec: MessageSpec = tpl ? { kind: 'template', category: tpl.category } : { kind: 'text', category: null };
   ctx.tx.assert("SELECT 1 FROM broadcasts WHERE id = ?1 AND status = 'sending'", [id]);
   for (const r of batch) {
-    const mark = (status: 'sent' | 'skipped' | 'failed', reason: SendBlock | 'provider_error' | null, messageId: string | null) =>
+    const mark = (status: 'sent' | 'skipped' | 'failed', reason: SendBlock | 'provider_error' | null, messageId: string | null) => {
+      delta[status] += 1;
       ctx.tx.run(`UPDATE broadcast_recipients SET status = ?2, skip_reason = ?3, message_id = ?4, updated_at = ?5 WHERE id = ?1 AND status = 'queued'`,
         [r.id, status, reason, messageId, at], { entity: 'broadcast_recipients', entityId: r.id, action: status, after: { skip_reason: reason } });
+    };
     const facts = await sendFacts(db, r.family_id, spec, ctx.now);
     const block = facts.block ?? (tpl && !tpl.provider_name ? 'no_whatsapp' : null);
     if (block || !facts.phone) { mark('skipped', block ?? 'no_whatsapp', null); continue; }
@@ -288,6 +304,6 @@ export async function runBroadcast(job: JobRecord, ctx: HandlerCtx): Promise<Job
     if (status === 'sent') refreshWindow(ctx.tx, r.family_id, ctx.now);
     mark(status, status === 'failed' ? 'provider_error' : null, messageId);
   }
-  ctx.tx.run(COUNTS_SQL, [id, at], { entity: 'broadcasts', entityId: id, action: 'counts' });
+  auditCounts(ctx.tx, id, at, b, delta);
   return { cursor: 'batch:' + batch[batch.length - 1]!.id, done: false, processed: batch.length };
 }

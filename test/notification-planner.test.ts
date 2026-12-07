@@ -8,6 +8,7 @@ import { def as tasks } from '../src/modules/tasks/module';
 import { TxImpl } from '../src/worker/tx';
 import { ulid } from '../src/shared/ulid';
 import { createCard, resetFamilies } from './support/families-harness';
+import { STALE_WRITE_MESSAGE as STALE } from '../src/shared/messages'; // الرسالة بقت عربي (7 ديسمبر 2026)
 
 const defaults:ReminderSettings={'notifications.trial_reminder_24h_lead_hours':24,'notifications.trial_reminder_1h_lead_hours':1,'notifications.quiet_hours_start':21,'notifications.quiet_hours_end':8};
 const H=3600000,base='2026-01-15T14:00:00.000Z',clock=new Date(base);
@@ -258,7 +259,7 @@ describe('N2 mutation hardening: real D1 reconciliation and predecessor race',()
     await run('UPDATE trials SET starts_at=?2 WHERE id=?1',x.t,start);
     expect(await env.DB.prepare('SELECT * FROM trials WHERE id=?1').bind(newId).first()).toEqual(successor);
     expect(await env.DB.prepare('SELECT * FROM trials WHERE id=?1').bind(x.t).first()).toEqual({...predecessor,starts_at:start});
-    const settled=await snapshot();await expect(ctx.tx.commitByRuntime()).rejects.toMatchObject({code:'conflict',message:'record changed since you loaded it; reload'});
+    const settled=await snapshot();await expect(ctx.tx.commitByRuntime()).rejects.toMatchObject({code:'conflict',message:STALE});
     expect(await snapshot()).toEqual(settled);expect(await get(x.t)).toEqual(old);expect(await get(newId)).toBeNull();
     const replay=await stage([newId],now);expect(replay.cancelled).toBe(1);expect(replay.rows).toEqual([]);skip(replay,'same_start_rebook');
     expect(await get(x.t)).toMatchObject({status:'cancelled'});expect(await get(newId)).toBeNull();

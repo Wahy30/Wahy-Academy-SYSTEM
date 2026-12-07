@@ -40,7 +40,7 @@ export function Login({ onDone, resetLink, onLeave }: { onDone: () => void; rese
   // طلب كود الاستعادة (أول مرة أو إعادة إرسال): «=== false» مش «!» — لو الـ API قديم (مفيهوش الحقل) نرجع للسلوك المحايد بدل تنبيه غلط على كل إيميل
   async function requestReset(email: string): Promise<boolean> {
     const r = await api<{ ok: boolean; registered?: boolean; send_issue?: boolean }>('POST', '/auth/password-reset/request', { email });
-    if (r.registered === false) { setError('الإيميل ده مش مسجل عندنا في قاعدة البيانات. اتأكد من الإيميل أو كلم الإدارة.'); return false; }
+    if (r.registered === false) { setError('الإيميل ده مش مسجل عندنا. اتأكد من الإيميل أو كلّم الإدارة.'); return false; }
     setForgotSendIssue(r.send_issue === true); // آخر إرسال فشل ← متوعدش بالوصول
     setResendIn(600);
     return true;

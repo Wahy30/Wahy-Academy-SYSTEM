@@ -6,6 +6,7 @@ import * as api from './api';
 import { stageFamily, stageChild, familyImportStatus, childImportStatus, importFamily, importChild, familyImportCleanup } from './import-service';
 import { stageOldChats, classifyOldChat, convertOldChat, oldChatStatus, oldChatCleanup, stageUploadedOldChats, uploadedOldChatProgress, uploadedOldChatReview, convertUploadedOldChat } from './old-chat-service';
 import { onOptOutRequested, onStageChanged } from './handlers';
+import { appendSystemMessage } from '../chatter/service';
 import { onWhatsappMessage, onPrioritySuggested, onReferralAskSuggested } from './phase2';
 
 export const def: ModuleDef = {
@@ -62,6 +63,8 @@ export const def: ModuleDef = {
     'families', 'family_contacts', 'family_stage_events', 'children', 'qualification_answers', 'family_objections',
     'ads_attribution', 'preapproved_map', 'referrals', 'referral_asks', 'testimonial_consents', 'import_family_rows', 'import_child_rows', 'old_chat_batches', 'old_chats', 'opt_out_suppression',
   ],
+  // قرار ٧ ديسمبر ٢٠٢٦: سطر الشاتر بتاع الدمج — نفس آلية billing (append معلن في الموديول، مش SQL خام).
+  appends: [{ table: 'entity_messages', append: 'chatter.systemMessage', fn: appendSystemMessage }],
   emits: ['family.created', 'family.updated', 'family.merged', 'family.anonymized', 'whatsapp.familyResolved', 'consent.testimonialGiven', 'consent.testimonialWithdrawn', 'families.optOutSuppressionBackfilled'],
   // cache المرحلة (مهمة ٤): pipeline بتكتب stage_history وتطلّع الحدث، وfamilies بتحدّث stage_key.
   handles: { 'family.stageChanged': 'onStageChanged', 'whatsapp.messageReceived': 'onWhatsappMessage', 'family.prioritySuggested': 'onPrioritySuggested', 'referral.askSuggested': 'onReferralAskSuggested', 'family.optOutRequested': 'onOptOutRequested' },

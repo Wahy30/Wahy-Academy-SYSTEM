@@ -3,7 +3,7 @@ import type { Env } from './env';
 import { API_ERROR_STATUS, API_PREFIX, ApiError, type ApiErrorBody, type ApiErrorCode, type Principal } from '../contracts/api';
 import { CSRF_EXEMPT_GUARDS, RUN_AFTER_COMMIT_JOBS, type AppEnv } from '../contracts/module';
 import { runJobBatch } from './jobs';
-import { REASON_TEXT } from '../shared/reason-text';
+import { REASON_TEXT, reasonText } from '../shared/reason-text';
 import { PUBLIC_GUARDED } from '../contracts/permissions';
 import type { ActorRef } from '../contracts/types';
 import type { Runtime } from './registry';
@@ -26,11 +26,15 @@ export interface AppOptions {
   now?: () => Date;
 }
 
-function errorBody(code: ApiErrorBody['error']['code'], message: string, reason?: ApiErrorBody['error']['reason'], field?: string): ApiErrorBody {
+function errorBody(code: ApiErrorBody['error']['code'], message: string, reason?: ApiErrorBody['error']['reason'], field?: string, details?: Record<string, string>): ApiErrorBody {
   // قرار أحمد 4 Dec 2026: أي عميل API بيقرا message لازم يلاقي عربي مفهوم، مش رسالة إنجليزية داخلية.
   // الرسالة الأصلية تفضل للسجلات بس (logRejected)، والجسم بياخد نص السبب العربي من المصدر الواحد.
-  const shown = reason === undefined ? message : REASON_TEXT[reason];
-  return { error: reason === undefined ? { code, message: shown } : { code, message: shown, reason, ...(field === undefined ? {} : { field }) } };
+  // الرسالة المفصّلة اللي المسار بيبعتها (فيها اسم الموظف أو اسم المصدر) بتتغلب على نص القاموس العام،
+  // والقايمة بتفضل احتياطي لما الرسالة تكون كود داخلي إنجليزي. من غير كده الاسم كان بيضيع في الرد (QA 5 ديسمبر).
+  const detailed = /[\u0600-\u06FF]/.test(message ?? '');
+  const shown = reason === undefined || detailed ? message : reasonText(reason);
+  const extra = details === undefined ? {} : { details };
+  return { error: reason === undefined ? { code, message: shown, ...extra } : { code, message: shown, reason, ...(field === undefined ? {} : { field }), ...extra } };
 }
 
 function actorOf(p: Principal | null): ActorRef {
@@ -51,6 +55,10 @@ function logRejected(req: Request, reason: ApiErrorCode, requestId: string) {
   );
 }
 
+/** قرار المنسق ٧ ديسمبر ٢٠٢٦: سبب الخطأ الداخلي بيفرق بين قراءة وكتابة — راوت قراءة مستحيل يقول
+ *  «ممكن تكون اتسجلت». القراءة (GET/HEAD) بتاخد `read_failed` اللي بيطمّن إن مفيش حاجة اتغيّرت. */
+export const internalReason = (method: string) => (method === 'GET' || method === 'HEAD' ? 'read_failed' : 'unexpected');
+
 export function createApp(rt: Runtime, opts: AppOptions = {}) {
   const resolvePrincipal = opts.resolvePrincipal ?? noAuth;
   const now = opts.now ?? (() => new Date());
@@ -61,12 +69,19 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
   app.onError((err, c) => {
     if (err instanceof ApiError) {
       if (REJECTION_CODES.has(err.code)) logRejected(c.req.raw, err.code, c.get('requestId') ?? ulid());
-      return c.json(errorBody(err.code, err.message, err.reasonCode, err.field), err instanceof BodyTooLarge ? 413 : API_ERROR_STATUS[err.code]);
+      return c.json(errorBody(err.code, err.message, err.reasonCode, err.field, err.details), err instanceof BodyTooLarge ? 413 : API_ERROR_STATUS[err.code]);
     }
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    // D1 overload (٧ ديسمبر ٢٠٢٦، من live tail على الستيدج): الداتابيز بترفض **كل** استعلام لمدة ~١٠ ثواني بعد
+    // ما ميزانية الـ١٠ ثواني تتعدّى، والرفض بيوصل لأي راوت حتى `resolvePrincipal`. ده مش خطأ برمجي ولا بيانات،
+    // فـ503 + `Retry-After` أصدق من 500 عام، ومفيش retry جوه الطلب: النافذة ١٠ ثواني فالـretry هيفشل برضه.
+    if (/D1 DB is overloaded|Too many resources consumed/i.test(String((err as Error)?.message ?? err)))
+      return c.json(errorBody('unavailable', 'الداتابيز مشغولة دلوقتي، جرّب تاني بعد ١٠ ثواني.', internalReason(c.req.method)), 503, { 'Retry-After': '10' });
     if(c.req.path.startsWith('/api/imports/old-chats')||c.req.path==='/api/settings/old-chats')console.error('old chat request failed');
     else console.error('unhandled', err);
-    return c.json(errorBody('internal', 'internal error', 'unexpected'), 500);
+    // قرار المنسق ٧ ديسمبر ٢٠٢٦: راوت قراءة مستحيل يقول «ممكن تكون اتسجلت». GET/HEAD بياخدوا سبب قراءة
+    // صريح بيطمّن إن مفيش أي حاجة اتغيّرت؛ الكتابة بتفضل على الرسالة العامة اللي بتحذّر من إعادة المحاولة.
+    return c.json(errorBody('internal', 'internal error', internalReason(c.req.method)), 500);
   });
   app.notFound((c) => c.json(errorBody('not_found', 'not found'), 404));
 
@@ -98,6 +113,7 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
       const tx = new TxImpl({
         db: c.env.DB,
         module: module.def,
+        prepareCommit: module.def.prepareCommit,
         actor: actorOf(principal),
         userId: principal?.kind === 'user' ? principal.userId : null,
         requestId,

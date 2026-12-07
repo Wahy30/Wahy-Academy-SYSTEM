@@ -374,6 +374,21 @@ describe('الإتاحة: التداخل والتعديل والحذف', () => {
     expect(await n("SELECT COUNT(*) AS n FROM audit_log WHERE entity = 'teacher_availability' AND entity_id = ?1", s1.id)).toBe(3);
   });
 
+  // QA 7 ديسمبر 2026: DELETE من غير body (ومن غير content-type) كان بيرجع «invalid JSON or UTF-8» —
+  // الحذف بقى يعدّي، والجسم اللي فيه غلط حقيقي بيرجع رسالة بتقول الغلط.
+  it('حذف فترة من غير body يعدّي · جسم غلط ← رسالة صريحة', async () => {
+    const t = await teacher();
+    const id = t.teacher.id;
+    const a = (await slot(id, { weekday: 2, start_local: '20:00', end_local: '21:00' })).json.availability[0];
+    const del = await req('DELETE', `/teachers/${id}/availability/${a.id}`, 'admin');
+    expect(del.status, JSON.stringify(del.json)).toBe(200);
+    expect(del.json.availability).toEqual([]);
+    const b = (await slot(id, { weekday: 3, start_local: '20:00', end_local: '21:00' })).json.availability[0];
+    const bad = await req('DELETE', `/teachers/${id}/availability/${b.id}`, 'admin', { expected_updated_at: 123 });
+    expect(bad.status).toBe(400);
+    expect(bad.json.error.reason).toBe('expected_updated_at_required');
+  });
+
   it('مدرس مش نشط ← مفيش مواعيد معروضة', async () => {
     const t = await teacher({ active: false });
     await slot(t.teacher.id, { weekday: 1, start_local: '20:00', end_local: '21:00' });

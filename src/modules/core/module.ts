@@ -8,11 +8,14 @@ import { createImport, rejectImportRow, sealImport, completeImport, importReport
 import { onTeacherSuspended, onMergeAuditRedaction } from './handlers';
 import { authRetentionCleanup } from './auth-cleanup';
 import { academyProfileGet, academyProfileSet, academyLogoUpload, academyLogoServe } from './academy-profile';
+import { appendSystemNotification } from './notifications';
 import { oldChatSettingsGet, oldChatSettingsSet } from './old-chat-settings';
+import { rolePermissionsGet, rolePermissionsPut, rolePermissionsReset } from './role-permissions';
 import { DRIVE_BACKUP_JOB, driveBackupDaily, runDriveBackup } from './drive-backup';
 import { backupStatusGet, backupRunNow } from './backup-api';
 import { DRIVE_LINK_JOB, driveClientSave, driveLinkFinish, driveLinkStart, driveUnlink, runDriveLink } from './drive-link';
 import { PASSWORD_RESET_EMAIL_JOB, runSendPasswordReset } from './users';
+import { notificationsList, notificationsSummary, notificationsMarkRead } from './notifications';
 
 export const def: ModuleDef = {
   name: 'core',
@@ -30,6 +33,8 @@ export const def: ModuleDef = {
     { method: 'POST', path: '/imports/:importId/complete', handler: 'completeImport', permission: 'imports.manage' },
     { method: 'GET', path: '/imports/:importId/report', handler: 'importReport', permission: 'imports.manage' },
     { method: 'GET', path: '/health', handler: 'health', permission: PUBLIC },
+    // فحص خارجي للـcron والجوبز: عام، قراءة بس، ومن غير أسماء hooks أو نصوص أخطاء.
+    { method: 'GET', path: '/system/jobs-status', handler: 'jobsStatus', permission: PUBLIC },
     { method: 'POST', path: '/system/health-check', handler: 'healthCheck', permission: 'system.health' },
     // QA-I38: تفريغ يدوي لطابور الـ jobs على staging لما الـ cron الخمس دقايق مقفول — staging بس ومالك بس (الفحص جوه الـ handler).
     { method: 'POST', path: '/system/jobs/run-once', handler: 'jobsRunOnce', permission: 'system.health' },
@@ -37,6 +42,10 @@ export const def: ModuleDef = {
     { method: 'POST', path: '/system/outbox/:id/requeue', handler: 'outboxRequeue', permission: 'system.health' },
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     { method: 'GET', path: '/system/outbox/dead', handler: 'outboxDead', permission: 'system.health' },
+    // جرس إشعارات السيستم (0173): للمالك والإدارة بس — نفس بوابة صحة السيستم جوه الـ handler.
+    { method: 'GET', path: '/system/notifications', handler: 'notificationsList', permission: 'system.health' },
+    { method: 'GET', path: '/system/notifications/summary', handler: 'notificationsSummary', permission: 'system.health' },
+    { method: 'POST', path: '/system/notifications/read', handler: 'notificationsMarkRead', permission: 'system.health', bodyMedia: 'application/json' },
     // الدخول (عام بكتابة ← public_guarded + rate limit؛ الـ CSRF same-origin شغال عليها)
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     { method: 'POST', path: '/auth/login', handler: 'authLogin', permission: PUBLIC_GUARDED, guard: 'login_rate_limit', bodyMedia: 'application/json' },
@@ -53,6 +62,10 @@ export const def: ModuleDef = {
     { method: 'POST', path: '/auth/password-reset/redeem', handler: 'authRedeemResetCode', permission: PUBLIC_GUARDED, guard: 'login_rate_limit', bodyMedia: 'application/json' },
     { method: 'POST', path: '/auth/password-reset/request', handler: 'authRequestPasswordReset', permission: PUBLIC_GUARDED, guard: 'login_rate_limit', bodyMedia: 'application/json' },
     // المستخدمين (المالك بس)
+    // شاشة صلاحيات الأدوار (أحمد 6 ديسمبر): قراءة المصفوفة وتعديلها للمالك بس — نفس صلاحية المستخدمين.
+    { method: 'GET', path: '/permissions/roles', handler: 'rolePermissionsGet', permission: 'users.manage' },
+    { method: 'PATCH', path: '/permissions/roles/:role', handler: 'rolePermissionsPut', permission: 'users.manage', bodyMedia: 'application/json' },
+    { method: 'POST', path: '/permissions/roles/:role/reset', handler: 'rolePermissionsReset', permission: 'users.manage' },
     { method: 'GET', path: '/users', handler: 'usersList', permission: 'users.manage' },
     { method: 'POST', path: '/users', handler: 'usersCreate', permission: 'users.manage' },
     { method: 'PATCH', path: '/users/:id', handler: 'usersUpdate', permission: 'users.manage' },
@@ -77,6 +90,8 @@ export const def: ModuleDef = {
   tables: [
     'settings', 'settings_change_history', 'jobs', 'events', 'event_handlers_done', 'audit_log', 'audit_redactions',
     'users', 'user_sessions', 'api_tokens', 'login_attempts', 'imports', 'import_rejections', 'drive_credentials', 'password_reset_codes', 'academy_assets',
+    // جرس الإشعارات (0173): الإشعار بيتكتب من systemAlertStatements (بنية تحتية) والقراءة لكل مستخدم من هنا.
+    'system_notifications', 'system_notification_reads',
   ],
   emits: ['auth.resetCodeIssued', 'auth.resetCodeFlagged'],
   handles: {
@@ -85,6 +100,6 @@ export const def: ModuleDef = {
   },
 };
 
-export const module: ModuleImpl = { def, api: { ...api, createImport, rejectImportRow, sealImport, completeImport, importReport, oldChatSettingsGet, oldChatSettingsSet, academyProfileGet, academyProfileSet, academyLogoUpload, academyLogoServe, backupStatusGet, backupRunNow, driveClientSave, driveLinkStart, driveLinkFinish, driveUnlink }, handlers: { onTeacherSuspended, onMergeAuditRedaction }, guards: { login_rate_limit: loginRateLimitGuard, logout_session: logoutSessionGuard },
+export const module: ModuleImpl = { def, appenders: { systemNotification: { table: 'system_notifications', fn: appendSystemNotification } }, api: { ...api, notificationsList, notificationsSummary, notificationsMarkRead, rolePermissionsGet, rolePermissionsPut, rolePermissionsReset, createImport, rejectImportRow, sealImport, completeImport, importReport, oldChatSettingsGet, oldChatSettingsSet, academyProfileGet, academyProfileSet, academyLogoUpload, academyLogoServe, backupStatusGet, backupRunNow, driveClientSave, driveLinkStart, driveLinkFinish, driveUnlink }, handlers: { onTeacherSuspended, onMergeAuditRedaction }, guards: { login_rate_limit: loginRateLimitGuard, logout_session: logoutSessionGuard },
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   every5m: { importAutoComplete }, daily: { authRetention: authRetentionCleanup, driveBackup: driveBackupDaily }, jobs: { [DRIVE_BACKUP_JOB]: runDriveBackup, [DRIVE_LINK_JOB]: runDriveLink, [PASSWORD_RESET_EMAIL_JOB]: runSendPasswordReset } };

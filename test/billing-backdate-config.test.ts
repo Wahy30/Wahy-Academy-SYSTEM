@@ -41,7 +41,7 @@ async function fixture(){
 }
 const paid=(days:number,extraMs=0,clock=now)=>new Date(clock.getTime()-days*day-extraMs).toISOString();
 const body=(f:string,i:string,n:number,paid_at:string)=>({family_id:f,amount:10,currency:'USD',paid_at,idempotency_key:'00000000-0000-4000-8000-'+String(n).padStart(12,'0'),allocations:[{invoice_id:i,amount:10}]});
-const message=(days:number)=>'paid_at must not be more than '+days+' days in the past';
+const message=(days:number)=>'تاريخ الدفع أقدم من المسموح ('+days+' يوم). لو الدفعة قديمة فعلًا، المالك أو المحاسب هو اللي يسجلها.';
 async function unchanged(fn:()=>Promise<unknown>,code:string,msg:string){
   const before=await snapshot();await expect(fn()).rejects.toMatchObject({code,message:msg});expect(await snapshot()).toEqual(before);
 }

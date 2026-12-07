@@ -125,7 +125,7 @@ it('cleanup commit guard rolls back the whole batch if a selected failed job bec
   const tx=new TxImpl({db:env.DB,module:teachersDef,actor:'cron:every5m',now:()=>now,runtimeCommitOnly:true});
   await cleanupRows({env,tx,now},'import_teacher_rows');
   await env.DB.prepare("UPDATE jobs SET status='queued' WHERE id=?1").bind(a.job_id).run();
-  await expect(tx.commitByRuntime()).rejects.toThrow(/record changed/);
+  await expect(tx.commitByRuntime()).rejects.toThrow(/السجل اتغير/);
   expect(await env.DB.prepare('SELECT status,name FROM import_teacher_rows WHERE id=?1').bind(a.id).first()).toEqual({status:'pending',name:'Fake Retry Teacher'});
   expect(await env.DB.prepare('SELECT status,name FROM import_teacher_rows WHERE id=?1').bind(b.id).first()).toEqual({status:'pending',name:'Fake Failed Teacher'});
   expect((await runEvery5m(env,frt,now)).failed).toEqual([]);

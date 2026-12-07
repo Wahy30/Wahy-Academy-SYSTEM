@@ -11,9 +11,10 @@ it('users: creation fields and each row role selector have explicit Arabic names
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
   const host=document.createElement('div');document.body.append(host);const root=createRoot(host);
   const user={id:'fictional-user',name:'موظف تجريبي',username:'fake_user',role:'sales',active:true,totp_enabled:true,mfa_required:false,last_login_at:null,updated_at:stamp};
-  vi.stubGlobal('fetch',vi.fn(async()=>response({users:[user,{...user,id:'fictional-owner',name:'مالك تجريبي',username:'fake_owner',role:'owner'}]})));
+  vi.stubGlobal('fetch',vi.fn(async()=>response({users:[user,{...user,id:'fictional-owner',name:'مالك تجريبي',username:'fake_owner',role:'owner'},{...user,id:'fictional-disabled',name:'موقوف تجريبي',username:'fake_disabled',active:false}]})));
   try{
     await act(async()=>root.render(<Users meId="fictional-owner"/>));
+    const table=host.querySelector('table[aria-label="المستخدمين"]')!;expect(table).not.toBeNull();expect(table.querySelector('th.cell-actions')?.textContent).toBe('إجراءات');expect(table.querySelectorAll('tbody td.cell-wrap[dir="ltr"]')).toHaveLength(3);expect(table.querySelectorAll('tbody tr.muted')).toHaveLength(1);expect(table.querySelectorAll('tbody td.cell-actions details')).toHaveLength(3);
     expect(host.querySelectorAll('tbody select')).toHaveLength(0); // الدور نص، والقايمة بتظهر بس بعد «تغيير»
     expect(host.querySelectorAll('form input,form select')).toHaveLength(5);
     expectArabicControlNames(host,5);

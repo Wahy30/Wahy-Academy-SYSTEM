@@ -3,6 +3,8 @@ import { ApiError } from '../../contracts/api';
 import type { RouteHandler } from '../../contracts/module';
 import { readJsonObject } from '../../shared/body';
 import * as s from './service';
+import * as sc from './scheduled-changes';
+import { previewBackfill, runBackfill } from './backfill';
 
 type C = Parameters<RouteHandler>[0];
 
@@ -14,8 +16,13 @@ const ctx = (c: C): s.Ctx => {
 };
 const p = (c: C, k: string) => c.req.param(k)!;
 
+export const generateLessonsRoute: RouteHandler = async (c) => c.json(await s.enqueueLessonGeneration(ctx(c)));
+// قرار 7 ديسمبر 2026: توليد حصص بأثر رجعي — معاينة الأول (نفس الرقم اللي بيتنفذ)، والتنفيذ مالك/أدمن بس (الفحص في backfill.ts).
+export const backfillPreview: RouteHandler = async (c) => c.json(await previewBackfill(ctx(c), p(c, 'id'), await body(c)));
+export const backfillRun: RouteHandler = async (c) => c.json(await runBackfill(ctx(c), p(c, 'id'), await body(c)));
 export const packages: RouteHandler = async (c) => c.json(await s.packages(ctx(c)));
 export const setPackageActive: RouteHandler = async (c) => c.json(await s.setPackageActive(ctx(c), p(c, 'id'), await body(c)));
+export const createPackage: RouteHandler = async (c) => c.json(await s.createPackage(ctx(c), await body(c)), 201);
 export const list: RouteHandler = async (c) => c.json(await s.list(ctx(c), c.req.query()));
 export const hours: RouteHandler = async (c) => c.json(await s.hours(ctx(c), c.req.query()));
 export const capacity: RouteHandler = async (c) => c.json(await s.capacity(ctx(c), c.req.query()));
@@ -27,6 +34,7 @@ export const resume: RouteHandler = async (c) => c.json(await s.resume(ctx(c), p
 export const stop: RouteHandler = async (c) => c.json(await s.stop(ctx(c), p(c, 'id'), await body(c)));
 export const lessons: RouteHandler = async (c) => c.json(await s.listLessons(ctx(c), c.req.query()));
 export const attendance: RouteHandler = async (c) => c.json(await s.attendance(ctx(c), p(c, 'id'), await body(c)));
+export const statusCorrection: RouteHandler = async (c) => c.json(await s.correctLessonStatus(ctx(c), p(c, 'id'), await body(c)));
 export const substitute: RouteHandler = async (c) => c.json(await s.substitute(ctx(c), p(c, 'id'), await body(c)));
 export const joinUrl: RouteHandler = async (c) => c.json(await s.setJoinUrl(ctx(c), p(c, 'id'), await body(c)));
 export const cancelLesson: RouteHandler = async (c) => c.json(await s.cancelLesson(ctx(c), p(c, 'id'), await body(c)));
@@ -36,8 +44,15 @@ export const resolveConflict: RouteHandler = async (c) => c.json(await s.resolve
 
 // ===== تقرير التقدم الشهري (مرحلة ٢) =====
 import * as pr from './progress';
+export const progressReportDetail: RouteHandler = async (c) => c.json(await pr.reportDetail(ctx(c), p(c, 'id')));
 export const progressReports: RouteHandler = async (c) => c.json(await pr.listReports(ctx(c), c.req.query()));
 export const progressPending: RouteHandler = async (c) => c.json(await pr.pendingReports(ctx(c)));
 export const progressSubmit: RouteHandler = async (c) => c.json(await pr.submitReport(ctx(c), await body(c)), 201);
-export const progressReview: RouteHandler = async (c) => c.json(await pr.reviewReport(ctx(c), p(c, 'id'), await body(c)));
+export const progressReview: RouteHandler = async (c) => c.json(await pr.approveReport(ctx(c), p(c, 'id'), await body(c)));
+export const progressCorrect: RouteHandler = async (c) => c.json(await pr.correctReport(ctx(c), p(c, 'id'), await body(c)));
 export const progressSend: RouteHandler = async (c) => c.json(await pr.sendReport(ctx(c), p(c, 'id'), await body(c)));
+
+// تاريخ السريان المستقبلي (قرار 7 ديسمبر 2026): جدولة تغيير/إيقاف، إلغاؤها، وسجلها.
+export const scheduleChange: RouteHandler = async (c) => c.json(await sc.scheduleChange(ctx(c), p(c, 'id'), await body(c)), 201);
+export const cancelScheduledChange: RouteHandler = async (c) => c.json(await sc.cancelScheduledChange(ctx(c), p(c, 'id'), await body(c)));
+export const scheduledChanges: RouteHandler = async (c) => c.json({ items: await sc.listScheduledChanges(c.env.DB, p(c, 'id')) });

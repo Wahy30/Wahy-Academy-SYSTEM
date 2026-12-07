@@ -28,6 +28,7 @@ import {
   LIST_LIMIT_MAX, SLOTS_DEFAULT_DAYS, SLOTS_MAX_DAYS, TRIAL_MAX_MINUTES, TRIAL_MIN_MINUTES, TRIAL_STATUS_KEYS, type TrialStatus,
 } from './keys';
 import { groupLinkDeadline, groupStage, isWaitingGroupLink, trialScopeWhere, TRIAL_UNCHANGED_SQL, type TrialRow } from './queries';
+import { requireExpectedUpdatedAt } from '../../shared/expected-updated-at';
 
 type Input = Record<string, unknown>;
 
@@ -51,10 +52,7 @@ function id(v: unknown, field: string): string {
   return v as string;
 }
 
-function expected(v: unknown): string {
-  if (typeof v !== 'string' || !v) fail('expected_updated_at required (reload)');
-  return v as string;
-}
+const expected = (v: unknown): string => requireExpectedUpdatedAt(v);
 
 /** لحظة UTC بالشكل الثابت بالظبط (YYYY-MM-DDTHH:MM:SS.sssZ) — المواعيد اللي بتحصل مرة واحدة بتتخزن UTC. */
 function utcInstant(v: unknown, field: string): Date {
@@ -329,7 +327,7 @@ async function checkPlacement(ctx: Ctx, p: Placement, excludeTrialId?: string) {
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // TASKS.md:109 previously reopened lost on booking; protect opt-out without changing ordinary opted-out bookings.
   const stage = (await computeStage(db, p.familyId)).stage_key;
-  if (family.anonymized_at || (stage === 'lost' && family.contact_opt_out !== 0)) throw new ApiError('conflict', 'لا يمكن حجز تجربة لهذه الأسرة');
+  if (family.anonymized_at || (stage === 'lost' && family.contact_opt_out !== 0)) throw new ApiError('conflict', 'مينفعش تحجز تجربة للأسرة دي لأن بياناتها اتخفت أو طلبت توقف التواصل معاها. كلّم المالك لو لازم تحجز.');
   if (stage === 'disqualified') throw new ApiError('conflict', 'family is disqualified; trials cannot be booked');
   tx.assert(CANONICAL_FAMILY_SQL, [p.familyId]);
   tx.assert(CHILD_IN_FAMILY_SQL, [p.childId, p.familyId]);
@@ -340,7 +338,7 @@ async function checkPlacement(ctx: Ctx, p: Placement, excludeTrialId?: string) {
   // المدرس: نشط ومربوط بحساب نشط (مراجعة مهمة ٥) — وقت الـ commit كمان.
   const t = await getTeacher(db, p.teacherId);
   if (!t) throw new ApiError('not_found', 'teacher not found');
-  if (!(await bookable(db, t.id))) throw new ApiError('conflict', 'teacher is inactive or has no linked active teacher account');
+  if (!(await bookable(db, t.id))) throw new ApiError('conflict', 'teacher is inactive or has no linked active teacher account', 'teacher_not_linked');
   tx.assert(BOOKABLE_TEACHER_SQL, [p.teacherId]);
 
   // جوه موعد إتاحة واحد (لحظات UTC لكل تاريخ لوحده)، والفترات اللي اتحسب منها متغيرتش لحد الـ commit.

@@ -33,6 +33,18 @@ it('names batch: compound Arabic first names keep two words; coordinator (famili
   expect(r.json.names[a.family.id].parent_name).toBe('عبد الله');
   expect(r.json.names[b.family.id].parent_name).toBe('محمد');
 });
+it('names batch: explicit empty ids returns an empty envelope, not all families; authorization and invalid input stay enforced', async () => {
+  await createCard('+12125550408',{parent_name:'Never Return This Family',assignee_id:'u_sales'});
+  for(const role of ['owner','sales','marketing'] as const){
+    for(const ids of ['', '%20']){const r=await req('GET','/families/names?ids='+ids,role);expect(r.status).toBe(200);expect(r.json).toEqual({names:{}});}
+  }
+  expect((await req('GET','/families/names?ids=','teacher')).status).toBe(403);
+  expect((await req('GET','/families/names','owner')).status).toBe(400);
+  expect((await req('GET','/families/names?ids=%2C','owner')).status).toBe(400);
+  expect((await req('GET','/families/names?ids=bad%20id','owner')).status).toBe(400);
+});
+
+// Keep the irreversible anonymization fixture last: the shared reset cannot mutate an anonymized family.
 it('names batch: anonymized or merged families give no names; 100 ids for an own-scope caller works; reserved keys stay plain data', async () => {
   const gone = await createCard('+12125550404', { parent_name: 'Erasedfake Person', assignee_id: 'u_sales' });
   await env.DB.prepare("UPDATE families SET anonymized_at='2026-12-01T00:00:00.000Z' WHERE id=?1").bind(gone.family.id).run();

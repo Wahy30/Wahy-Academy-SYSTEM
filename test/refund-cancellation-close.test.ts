@@ -18,7 +18,7 @@ import { ulid } from '../src/shared/ulid';
 import { createCard,resetFamilies } from './support/families-harness';
 
 const at='2026-01-15T12:00:00.000Z',now=new Date(at);
-const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'};
+const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},owner2:Principal={kind:'user',userId:'u_owner2',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'};
 const ctx=(p:Principal=admin):Ctx=>({db:env.DB,now,auth:authorize(p,'billing.recordPayment')!,tx:new TxImpl({db:env.DB,module:def,actor:p.kind==='user'?`user:${p.userId}`:`service:${p.tokenId}`,now:()=>now})});
 const stmt=(sql:string,...args:unknown[])=>env.DB.prepare(sql).bind(...args);
 const run=(sql:string,...args:unknown[])=>stmt(sql,...args).run();
@@ -46,13 +46,13 @@ async function legacyInvoiceJournal(invoiceId:string,total:number){
 async function legacyPayment(){
   const f=(await createCard('+1214555'+String(++phone).padStart(4,'0'))).family.id,ids=[ulid(),ulid()];
   for(const [i,total] of [600,400].entries()){await run("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at) VALUES(?1,?2,'2026-01-01','2026-02-01','2026-01-05','USD',?3,0,?3,'open',?4,?4)",ids[i],f,total,at);await legacyInvoiceJournal(ids[i]!,total);}
-  const payment=await record(ctx(owner),{family_id:f,amount:1000,currency:'USD',paid_at:at,idempotency_key:key(),allocations:ids.map((invoice_id,i)=>({invoice_id,amount:i===0?600:400}))});
+  const payment=await record(ctx(admin),{family_id:f,amount:1000,currency:'USD',paid_at:at,idempotency_key:key(),allocations:ids.map((invoice_id,i)=>({invoice_id,amount:i===0?600:400}))});
   const allocations=(await stmt('SELECT id,amount FROM payment_allocations WHERE payment_id=?1 ORDER BY amount DESC',payment.payment_id).all<{id:string;amount:number}>()).results;
   return {f,paymentId:payment.payment_id,allocations};
 }
 async function cashRefund(paymentId:string,allocations:{id:string;amount:number}[],amount:number){
-  const k=key(),a=await createRefundApproval(ctx(owner),{payment_id:paymentId,amount,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key:k,allocations:[{allocation_id:allocations[0]!.id,amount}]});
-  return (await recordRefund(ctx(admin),{approval_id:a.approval_id,idempotency_key:k})).refund_id;
+  const k=key(),a=await createRefundApproval(ctx(owner),{payment_id:paymentId,amount,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_owner2',idempotency_key:k,allocations:[{allocation_id:allocations[0]!.id,amount}]});
+  return (await recordRefund(ctx(owner2),{approval_id:a.approval_id,idempotency_key:k})).refund_id;
 }
 async function managedPayment(){
   const f=(await createCard('+1215555'+String(++phone).padStart(4,'0'))).family.id,t=ulid(),child=ulid(),sub=ulid();
@@ -61,13 +61,13 @@ async function managedPayment(){
   await run("INSERT INTO subscriptions(id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,start_date,schedule_tz,created_at,updated_at) VALUES(?1,?2,?3,?4,'pkg_m30_w2',1000,'USD','2026-01-01','Africa/Cairo',?5,?5)",sub,child,f,t,at);
   const discount={mode:'amount',value:0},d=await createInvoiceDraft(ctx(),{family_id:f,period_start:'2026-01-01',period_end:'2026-02-01',due_date:'2026-01-05',currency:'USD',discount,lines:[{subscription_id:sub,currency:'USD',amount:1000,discount}]});
   const invoice_id=(await confirmInvoiceDraft(ctx(),{draft_id:d.draft_id})).invoice_id;
-  const payment=await record(ctx(owner),{family_id:f,amount:1000,currency:'USD',paid_at:at,idempotency_key:key(),allocations:[{invoice_id,amount:1000}]});
+  const payment=await record(ctx(admin),{family_id:f,amount:1000,currency:'USD',paid_at:at,idempotency_key:key(),allocations:[{invoice_id,amount:1000}]});
   const allocations=(await stmt('SELECT id,amount FROM payment_allocations WHERE payment_id=?1',payment.payment_id).all<{id:string;amount:number}>()).results;
   return {f,paymentId:payment.payment_id,allocations};
 }
 async function creditRefund(paymentId:string,allocations:{id:string;amount:number}[],lotId:string,amount:number){
-  const k=key(),a=await createRefundApproval(ctx(owner),{payment_id:paymentId,amount,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key:k,allocations:[{allocation_id:allocations[0]!.id,amount}],credit_lot_id:lotId});
-  return (await recordRefund(ctx(admin),{approval_id:a.approval_id,idempotency_key:k})).refund_id;
+  const k=key(),a=await createRefundApproval(ctx(owner),{payment_id:paymentId,amount,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_owner2',idempotency_key:k,allocations:[{allocation_id:allocations[0]!.id,amount}],credit_lot_id:lotId});
+  return (await recordRefund(ctx(owner2),{approval_id:a.approval_id,idempotency_key:k})).refund_id;
 }
 
 it('completed refund cancellations (cash and credit) leave no unsupported_source journal issue and the month closes',async()=>{
@@ -77,7 +77,7 @@ it('completed refund cancellations (cash and credit) leave no unsupported_source
   await cancelRefund(ctx(owner),{refund_id:cashRefundId,reason:'اتسجل بالغلط'});
   // مسار الرصيد: فاتورة مُدارة → عكس لرصيد → مرتجع من اللوت → إلغاء مكتمل
   const cr=await managedPayment();
-  await reversePayment(ctx(),{payment_id:cr.paymentId,currency:'USD',mode:'to_credit',reason_code:'other',reversal_reason:'إلغاء الفاتورة: تجربة',idempotency_key:key()});
+  await reversePayment(ctx(owner),{payment_id:cr.paymentId,currency:'USD',mode:'to_credit',reason_code:'other',reversal_reason:'إلغاء الفاتورة: تجربة',idempotency_key:key()});
   const lot=(await readFamilyCredit(ctx(owner),{family_id:cr.f,currency:'USD'})).lots[0]!;
   const creditRefundId=await creditRefund(cr.paymentId,cr.allocations,lot.id,400);
   await cancelRefund(ctx(owner),{refund_id:creditRefundId,reason:'اتسجل بالغلط'});

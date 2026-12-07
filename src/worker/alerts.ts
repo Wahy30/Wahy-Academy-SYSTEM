@@ -5,6 +5,7 @@
 // (الـ override ده شغال من دلوقتي لو اتحط، بس مفيش شاشة ليه لسه).
 import type { ActorRef } from '../contracts/types';
 import { ulid } from '../shared/ulid';
+import { isNotifiable, notificationTitle, SYSTEM_NOTIFICATION_UPSERT } from '../shared/system-notifications';
 
 export const SYSTEM_ALERT_ASSIGNEE_SETTING = 'tasks.system_alert_assignee_id';
 export const DEFAULT_SYSTEM_ALERT_ASSIGNEE = 'role:admin';
@@ -25,6 +26,9 @@ export function systemAlertStatements(db: D1Database, a: SystemAlert): D1Prepare
   const at = a.now.toISOString();
   const title = a.eventId ? a.title + '\n' + a.eventId : a.title;
   const statements = [
+    // جرس الإشعارات (0173): كل تنبيه نظام بيتسجل في سجل الإشعارات في نفس الـ batch — قبل سطر المهمة عشان
+    // «المهمة كانت مقفولة» يتقري من الحالة اللي قبل الـ batch (رجوع بعد الإغلاق = تنبيه جديد لكل الناس).
+    systemNotificationStatement(db, a.dedupeKey, title, a.actor, at),
     db
       .prepare(
         `INSERT INTO tasks (id, scope, type_key, title, due_at, assignee_id, status, dedupe_key, created_at, created_by, updated_at)
@@ -54,4 +58,15 @@ export function systemAlertStatements(db: D1Database, a: SystemAlert): D1Prepare
     );
   }
   return statements;
+}
+
+/**
+ * الـ helper الوحيد لسجل إشعارات السيستم (جدول system_notifications، ملك core). نفس المفتاح = نفس الإشعار:
+ * العداد بيزيد وآخر ظهور بيتحدث، والتنبيه للناس بيتجدد بس لو مهمة النظام بنفس المفتاح مش مفتوحة دلوقتي.
+ * أي وحدة عايزة تنبه الإدارة تستخدم `systemAlertStatements` — ده بيكتب المهمة والإشعار مع بعض.
+ */
+export function systemNotificationStatement(db: D1Database, dedupeKey: string, rawTitle: string, actor: ActorRef, at: string): D1PreparedStatement {
+  // مفتاح مستبعد من مركز إشعارات المالك (زي أكواد استعادة كلمة السر): المهمة والسجل بيتكتبوا عادي، الإشعار لأ.
+  if (!isNotifiable(dedupeKey)) return db.prepare('SELECT 1');
+  return db.prepare(SYSTEM_NOTIFICATION_UPSERT).bind(ulid(), dedupeKey, notificationTitle(rawTitle), at, actor);
 }

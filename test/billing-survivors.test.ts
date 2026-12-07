@@ -19,6 +19,7 @@ import { MAX_ALLOCATIONS, MAX_BODY_BYTES } from '../src/modules/billing/validati
 import type { InvoiceRow } from '../src/modules/billing/queries';
 import { createCard, frt, req, resetFamilies } from './support/families-harness';
 import { call, count, fakeResolver, ORIGIN } from './support/harness';
+import { STALE_WRITE_MESSAGE as STALE } from '../src/shared/messages'; // الرسالة بقت عربي (7 ديسمبر 2026)
 
 const path='/api/billing/payments', at='2026-01-15T12:00:00.000Z';
 const key=(n=1)=>'abcdefab-1234-4abc-8def-'+String(n).padStart(12,'0');
@@ -190,8 +191,12 @@ describe('billing validation and opaque keys',()=>{
     const after=await snapshot();expect({...after,audit:before.audit}).toEqual(before);
     await clash(()=>post({...input,idempotency_key:key(2),txn_ref:input.txn_ref.toUpperCase()}),'payment conflicts with existing records');
   });
-  it.each(['2026-01-15T12:00:00Z','2026-01-15T12:00:00.000+00:00','2026-02-30T12:00:00.000Z','2026-01-15T24:00:00.000Z','2026-01-15T25:00:00.000Z','0099-01-15T12:00:00.000Z'])('rejects noncanonical paid_at %s',async paid_at=>{
-    const {body}=await fixture();await bad(()=>post({...body,paid_at}),'paid_at must be a valid UTC ISO instant');
+  // قرار أحمد 5 ديسمبر: بنقبل التاريخ لوحده وأي وقت كامل بمنطقة زمنية (بيتطبّع على ISO UTC).
+  it.each(['2026-01-15','2026-01-15T12:00:00Z','2026-01-15T12:00:00.000+00:00','2026-01-15T14:00:00.000+02:00'])('accepts paid_at %s',async paid_at=>{
+    const {body}=await fixture();expect((await post({...body,paid_at})).status).toBe(200);
+  });
+  it.each(['2026-02-30T12:00:00.000Z','2026-01-15T24:00:00.000Z','2026-01-15T25:00:00.000Z','2026-01-15T12:00','not-a-date','0099-01-15T12:00:00.000Z'])('rejects paid_at %s',async paid_at=>{
+    const {body}=await fixture();await bad(()=>post({...body,paid_at}),'paid_at must be YYYY-MM-DD or a full ISO instant');
   });
   it.each([{v:null},{v:{}},{v:'fake'},{v:[]}])('rejects invalid allocation collection %j',async({v})=>{
     const {body}=await fixture();await bad(()=>post({...body,allocations:v}),'expected 1–10 allocations');
@@ -293,7 +298,7 @@ describe('billing family merge ownership, audit and replay',()=>{
     const a=await family(1),b=await family(2),c=await family(3);
     expect((await post(pay(a,[allocation(await invoice(a))]))).status).toBe(200);
     await markMerged(a,b);const tx=await plan(a,b);await markMerged(b,c);const before=await snapshot();
-    await expect(tx.commitByRuntime()).rejects.toMatchObject({code:'conflict',message:'record changed since you loaded it; reload'});
+    await expect(tx.commitByRuntime()).rejects.toMatchObject({code:'conflict',message:STALE});
     expect(await snapshot()).toEqual(before);
     await (await plan(a,b)).commitByRuntime();
     for(const table of ['invoices','payments'])expect((await rows(table))[0]!.family_id).toBe(c);

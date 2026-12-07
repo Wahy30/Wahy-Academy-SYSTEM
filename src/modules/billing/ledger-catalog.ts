@@ -3,7 +3,7 @@ import { ulid } from '../../shared/ulid';
 import { invalid,conflict } from './validation';
 import { ApiError } from '../../contracts/api';
 import type { Ctx } from './service';
-import { fields,code,ref,label,flag,ledgerAuth,guardActor,commitCatalog } from './ledger-common';
+import { fields,code,ref,label,flag,ledgerAuth,ledgerReadAuth,guardActor,commitCatalog } from './ledger-common';
 
 const TYPES=['asset','liability','equity','revenue','expense','contra_revenue'] as const;
 const CATEGORY_TYPES=['revenue','expense','contra_revenue'] as const;
@@ -29,7 +29,7 @@ export async function createLedgerAccount(ctx:Ctx,input:unknown){
   const cashType=cashRaw===true?1:0;
   if(cashType===1&&kind!=='asset')return invalid('only an asset account can be a cash-type account');
   guardActor(ctx,actor);
-  if(await ctx.db.prepare('SELECT 1 FROM ledger_accounts WHERE number=?1').bind(num).first())return conflict('رقم الحساب المحاسبي مستخدم بالفعل في حساب تاني.');
+  if(await ctx.db.prepare('SELECT 1 FROM ledger_accounts WHERE number=?1').bind(num).first())return conflict('رقم الحساب ده مستخدم في حساب تاني. اختار رقم مختلف.');
   ctx.tx.run('INSERT INTO ledger_accounts(id,code,label,account_type,active,created_at,created_by,updated_at,is_cash_type,number) VALUES(?1,?2,?3,?4,?5,?6,?7,?6,?8,?9)',[id,c,name,kind,active,at,ctx.tx.actor,cashType,num],{entity:'ledger_accounts',entityId:id,action:'create',after:{code:c,number:num,label:name,account_type:kind,active,is_cash_type:cashType}});
   await commitCatalog(ctx);return {account_id:id};
 }
@@ -90,19 +90,29 @@ export async function setFinancialSourceActive(ctx:Ctx,input:unknown){
   const old=await ctx.db.prepare('SELECT id,active,updated_at FROM financial_source_types WHERE code=?1').bind(c).first<{id:string;active:number;updated_at:string}>();
   if(!old||old.updated_at!==v.expected_updated_at)return conflict('source type changed');
   if(old.active===active)return {source_type_id:old.id};
+  // قرار 7 ديسمبر 2026: إيقاف مصدر مالي وعليه قيود مش مرحّلة = 409 برسالة صريحة.
+  // لو كله مرحّل، الإيقاف بيمشي والرد بيقول عدّاد الحالة (مش إيقاف أعمى).
+  const counts=(deactivating=!active)=>ctx.db.prepare(
+    `SELECT (SELECT COUNT(*) FROM journal_entries e WHERE e.source_type=?1 AND e.status='posted') AS posted_entries,
+            (SELECT COUNT(*) FROM journal_entries e WHERE e.source_type=?1 AND e.status='draft') AS unposted_entries,
+            (SELECT MAX(e.posting_date) FROM journal_entries e WHERE e.source_type=?1 AND e.status='posted') AS last_posting_date`,
+  ).bind(c).first<{posted_entries:number;unposted_entries:number;last_posting_date:string|null}>();
+  const before=!active?await counts(true):null;
+  if(before&&before.unposted_entries>0)return conflict('source type has unposted entries','source_has_unposted_entries');
   guardActor(ctx,actor);ctx.tx.assert('SELECT 1 FROM financial_source_types WHERE id=?1 AND updated_at=?2 AND active=?3',[old.id,old.updated_at,old.active]);
   ctx.tx.run('UPDATE financial_source_types SET active=?2,updated_at=?3 WHERE id=?1',[old.id,active,ctx.now.toISOString()],{entity:'financial_source_types',entityId:old.id,action:'update',before:{active:old.active},after:{active}});
-  await commitCatalog(ctx);return {source_type_id:old.id};
+  await commitCatalog(ctx);
+  return {source_type_id:old.id,...(before?{posted_entries:before.posted_entries,unposted_events:0,last_posting_date:before.last_posting_date}:{})};
 }
 /** M7: owner or admin read of the active cash-type accounts a payment can be received into (no version stamps). */
 export async function listCashAccounts(ctx:Ctx){
-  await ledgerAuth(ctx);
+  await ledgerReadAuth(ctx);
   const r=await ctx.db.prepare("SELECT id,code,number,label FROM ledger_accounts WHERE active=1 AND is_cash_type=1 AND account_type='asset' ORDER BY (number IS NULL),number,code LIMIT 100").all<{id:string;code:string;number:string|null;label:string}>();
   return {accounts:r.results.map(a=>({account_id:a.id,code:a.code,number:a.number??null,label:a.label}))};
 }
-/** M6: owner-only read of the account catalog, with the version stamp the update needs. */
+/** M6: read of the account catalog (owner + accountant per the 4-0 vote, 5 Dec 2026), with the version stamp the update needs. */
 export async function listLedgerAccounts(ctx:Ctx){
-  await ledgerAuth(ctx,true);
+  await ledgerReadAuth(ctx);
   const r=await ctx.db.prepare('SELECT id,code,number,label,account_type,active,updated_at,is_cash_type FROM ledger_accounts ORDER BY (number IS NULL),number,code LIMIT 500').all<Account>();
   return {accounts:r.results.map(a=>({account_id:a.id,code:a.code,number:a.number??null,label:a.label,account_type:a.account_type,active:a.active===1,is_cash_type:a.is_cash_type===1,updated_at:a.updated_at}))};
 }

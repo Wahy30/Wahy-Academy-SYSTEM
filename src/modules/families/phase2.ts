@@ -13,6 +13,7 @@ import { queueFamily } from './create-ops';
 import { PRIORITIES, PRIORITY_REASON_LABELS, type PriorityReasonKey } from './keys';
 import { CANONICAL_FAMILY_SQL, familyIdByPhone, getFamilyScoped, isAnonymized, mergePath } from './queries';
 import type { Ctx } from './service';
+import { requireExpectedUpdatedAt } from '../../shared/expected-updated-at';
 
 const invalid = (m: string): never => { throw new ApiError('validation', m); };
 const SYSTEM_AUTH: Authorization = { principal: { kind: 'service', tokenId: 'respondio', scopes: [] }, permission: 'families.write', scope: 'all' };
@@ -108,7 +109,7 @@ export const onPrioritySuggested: EventHandler<'family.prioritySuggested'> = asy
 /** الموظف بيأكد الاقتراح (priority = المقترح) أو بيتجاهله — الاتنين بيمسحوا الاقتراح. */
 export async function decidePrioritySuggestion(ctx: Ctx, familyId: string, input: Record<string, unknown>) {
   if (input.decision !== 'accept' && input.decision !== 'dismiss') invalid('decision: accept / dismiss');
-  if (typeof input.expected_updated_at !== 'string') invalid('expected_updated_at required');
+  requireExpectedUpdatedAt(input.expected_updated_at);
   const f = await getFamilyScoped(ctx.db, ctx.auth, familyId);
   if (!f.priority_suggested) throw new ApiError('conflict', 'no suggestion');
   const at = ctx.now.toISOString();
@@ -235,7 +236,7 @@ export async function withdrawConsent(ctx: Ctx, familyId: string, consentId: str
   const at = ctx.now.toISOString();
   const by = ctx.auth.principal.kind === 'user' ? ctx.auth.principal.userId : ctx.auth.principal.tokenId;
   ctx.tx.assert('SELECT 1 FROM testimonial_consents WHERE id = ?1 AND withdrawn_at IS NULL', [r.id]);
-  ctx.tx.run('UPDATE testimonial_consents SET withdrawn_at = ?2, withdrawn_by = ?3, updated_at = ?2 WHERE id = ?1', [r.id, at, by], { entity: 'testimonial_consents', entityId: r.id, action: 'withdraw' });
+  ctx.tx.run('UPDATE testimonial_consents SET withdrawn_at = ?2, withdrawn_by = ?3, updated_at = ?2 WHERE id = ?1', [r.id, at, by], { entity: 'testimonial_consents', entityId: r.id, action: 'withdraw', before: { withdrawn_at: null, scope: r.scope }, after: { withdrawn_at: at, withdrawn_by: by, scope: r.scope } });
   ctx.tx.emit('consent.testimonialWithdrawn', { familyId: f.id, consentId: r.id, scope: r.scope });
   await ctx.tx.commit();
   return { id: r.id, withdrawn_at: at };

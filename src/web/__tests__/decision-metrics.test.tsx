@@ -8,9 +8,10 @@ import { readFileSync } from 'node:fs';
 import { URL as NodeURL } from 'node:url';
 import { App } from '../App';
 import { DecisionMetrics } from '../../modules/reports/ui/DecisionMetrics';
-import { formatMetric, reasonLabel } from '../../modules/reports/ui/decisionMetrics';
+import { formatMetric, reasonLabel } from '../../modules/reports/ui/decision-metrics-model';
 import { me, without, response, deferred } from '../../modules/subscriptions/ui/__tests__/fixtures';
 import { decisionFixture } from './decision-metrics.fixture';
+import { openPage } from './shell-nav';
 
 let host: HTMLDivElement, root: Root;
 beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
@@ -18,7 +19,7 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi
 const render = async () => { await act(async () => root.render(<DecisionMetrics />)); };
 const card = (currency: string, key: string) => host.querySelector('[data-currency="' + currency + '"] [data-metric="' + key + '"]')!;
 const value = (currency: string, key: string) => card(currency, key).querySelector('.decision-value')?.textContent;
-const click = async (label: string) => { const b = [...host.querySelectorAll('button')].find(x => x.textContent === label); expect(b).toBeDefined(); await act(async () => b!.click()); };
+const click = async (label: string) => { const b = [...host.querySelectorAll('button')].find(x => x.textContent === label) ?? await openPage(host, label, act); expect(b).toBeDefined(); await act(async () => b!.click()); };
 
 it('loads the exact GET, then renders two independent currency sections and eight metrics each', async () => {
   const d = deferred<Response>(), fetcher = vi.fn(() => d.promise); vi.stubGlobal('fetch', fetcher);
@@ -35,10 +36,10 @@ it('loads the exact GET, then renders two independent currency sections and eigh
 });
 it('explains unavailable data, withholds small sensitive samples and never leaks exact n', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => response(decisionFixture))); await render();
-  for (const [key, reason] of [['cac_full','تكلفة المبيعات غير محددة'], ['ltv_cash','الدفعة لم تكتمل فترة نضجها'], ['ltv_revenue','عينة صغيرة'], ['roas','نقص أو عدم اكتمال بيانات الإنفاق'], ['payback_months','لا يوجد مقام']] as const) {
-    expect(value('EGP', key)).toBe('غير متاح'); expect(card('EGP', key).textContent).toContain(reason);
+  for (const [key, reason] of [['cac_full','تكلفة المبيعات مش محددة'], ['ltv_cash','فترة نضج الدفعة ماكتملتش'], ['ltv_revenue','عينة صغيرة'], ['roas','نقص أو عدم اكتمال بيانات الإنفاق'], ['payback_months','مفيش مقام']] as const) {
+    expect(value('EGP', key)).toBe('مش متاح'); expect(card('EGP', key).textContent).toContain(reason);
   }
-  expect(card('EGP','ltv_to_cac').querySelector('.screen-badge')?.textContent).toBe('عينة صغيرة'); expect(value('EGP','ltv_to_cac')).toBe('غير متاح'); expect(card('EGP','ltv_to_cac').textContent).not.toContain('19');
+  expect(card('EGP','ltv_to_cac').querySelector('.screen-badge')?.textContent).toBe('عينة صغيرة'); expect(value('EGP','ltv_to_cac')).toBe('مش متاح'); expect(card('EGP','ltv_to_cac').textContent).not.toContain('19');
   expect(reasonLabel('stale_spend')).toBe('نقص أو عدم اكتمال بيانات الإنفاق'); expect(reasonLabel('fictional-secret')).not.toContain('fictional-secret');
   expect(formatMetric(Number.MAX_SAFE_INTEGER, 'minor', 'USD')).toBe('90,071,992,547,409.91 USD');
 });
@@ -52,11 +53,11 @@ it('groups display-available headlines before compact unavailable rows per curre
   const available = egp.querySelector('.decision-available')!, details = egp.querySelector<HTMLDetailsElement>('details.decision-unavailable')!;
   expect(available.getAttribute('aria-label')).toBe('المؤشرات المتاحة'); expect(available.nextElementSibling).toBe(details);
   expect([...available.querySelectorAll('[data-metric]')].map(m => m.getAttribute('data-metric'))).toEqual(['cost_per_paid_conversion_ad_only', 'roi']);
-  expect(details.querySelector('summary')?.textContent).toBe('غير متاحة الآن'); expect(details.open).toBe(false);
+  expect(details.querySelector('summary')?.textContent).toBe('مش متاحة الآن'); expect(details.open).toBe(false);
   expect([...details.querySelectorAll('.decision-metric--unavailable[data-metric]')].map(m => m.getAttribute('data-metric'))).toEqual(['cac_full', 'ltv_cash', 'ltv_revenue', 'roas', 'payback_months', 'ltv_to_cac']);
   expect(details.querySelector('.card[data-metric]')).toBeNull(); expect(details.querySelector('bdi')).toBeNull(); expect(value('EGP', 'roi')).toBe('0.00%');
   await act(async () => details.querySelector('summary')!.click()); expect(details.open).toBe(true);
-  expect(card('EGP', 'cac_full').textContent).toContain('تكلفة المبيعات غير محددة'); expect(card('EGP', 'ltv_to_cac').textContent).not.toContain('2.30x');
+  expect(card('EGP', 'cac_full').textContent).toContain('تكلفة المبيعات مش محددة'); expect(card('EGP', 'ltv_to_cac').textContent).not.toContain('2.30x');
   await act(async () => details.querySelector('summary')!.click()); expect(details.open).toBe(false);
 });
 it('groups missing, duplicate, invalid and all-unavailable metrics without inventing values', async () => {
@@ -66,14 +67,14 @@ it('groups missing, duplicate, invalid and all-unavailable metrics without inven
   const usd = host.querySelector('[data-currency="USD"]')!, details = usd.querySelector<HTMLDetailsElement>('details')!;
   expect(usd.querySelector('.decision-available')?.textContent).toContain('مفيش مؤشرات متاحة دلوقتي.'); expect(usd.querySelector('.decision-grid')).toBeNull();
   expect(details.open).toBe(false); expect(details.querySelectorAll('.decision-metric--unavailable')).toHaveLength(8);
-  expect([...details.querySelectorAll('.decision-value')].map(v => v.textContent)).toEqual(Array(8).fill('غير متاح'));
-  expect(card('USD', 'cac_full').textContent).toContain('البيانات المطلوبة غير مكتملة'); expect(card('USD', 'roas').textContent).toContain('البيانات المطلوبة غير مكتملة');
+  expect([...details.querySelectorAll('.decision-value')].map(v => v.textContent)).toEqual(Array(8).fill('مش متاح'));
+  expect(card('USD', 'cac_full').textContent).toContain('البيانات المطلوبة مش مكتملة'); expect(card('USD', 'roas').textContent).toContain('البيانات المطلوبة مش مكتملة');
   expect(host.querySelector('[data-currency="EGP"]')).toBeNull();
 });
 it('renders empty and unavailable trials separately', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => response({ ...decisionFixture, currencies: [], attended_trials: { value: null, availability: 'unavailable', reason_code: 'zero_denominator' } })));
-  await render(); expect(host.querySelector('[role="status"]')?.textContent).toContain('لا توجد مؤشرات'); expect(host.querySelector('[data-metric]')).toBeNull();
-  expect(host.querySelector('.decision-trials .decision-value')?.textContent).toBe('غير متاح');
+  await render(); expect(host.querySelector('[role="status"]')?.textContent).toContain('مفيش مؤشرات'); expect(host.querySelector('[data-metric]')).toBeNull();
+  expect(host.querySelector('.decision-trials .decision-value')?.textContent).toBe('مش متاح');
 });
 it('renders safe error and retries without stale metrics', async () => {
   const fetcher = vi.fn().mockResolvedValueOnce(response({ error: { code: 'internal', message: 'fictional-secret' } }, 500)).mockResolvedValueOnce(response(decisionFixture));
@@ -115,10 +116,10 @@ it('shows independent observed day coverage at 390px, and never invents missing 
   expect(coverage('USD').querySelector('bdi')?.getAttribute('dir')).toBe('ltr');
   data={...decisionFixture,spend_coverage:{USD:{...full,observed_days:32},EGP:{...partial,observed_days:0,reason_code:'missing_source'}}};
   await click('تحديث المؤشرات');
-  expect(coverage('USD').textContent).toContain('غير متاحة');
-  expect(coverage('EGP').textContent).toContain('0/31');expect(coverage('EGP').textContent).toContain('لا توجد أيام مرصودة');
+  expect(coverage('USD').textContent).toContain('مش متاحة');
+  expect(coverage('EGP').textContent).toContain('0/31');expect(coverage('EGP').textContent).toContain('مفيش أيام مرصودة');
   data=decisionFixture;await click('تحديث المؤشرات');
-  for(const currency of ['USD','EGP'])expect(coverage(currency).textContent).toContain('غير متاحة');
+  for(const currency of ['USD','EGP'])expect(coverage(currency).textContent).toContain('مش متاحة');
 });
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -136,7 +137,7 @@ function expectCoverage(currency:'USD'|'EGP',ratio:string,status:string){
 it.each([
   {coverage:full30,ratio:'30/30',status:'كل الأيام مرصودة (اكتمال مفترض)',mutation:'M01 drop full-status wording'},
   {coverage:partial30,ratio:'12/30',status:'أيام ناقصة',mutation:'M02 remove ltr from partial coverage bdi'},
-  {coverage:zero30,ratio:'0/30',status:'لا توجد أيام مرصودة',mutation:'M03 treat zero observed as unavailable'},
+  {coverage:zero30,ratio:'0/30',status:'مفيش أيام مرصودة',mutation:'M03 treat zero observed as unavailable'},
 ])('renders $ratio with exact status and isolated numbers ($mutation)',async({coverage,ratio,status})=>{
   vi.stubGlobal('fetch',vi.fn(async()=>response({...thirtyDayFixture,spend_coverage:{USD:coverage}})));await render();
   expectCoverage('USD',ratio,status);
@@ -167,7 +168,7 @@ it.each([
 ])('rejects $name without throwing ($mutation)',async({invalid})=>{
   vi.stubGlobal('fetch',vi.fn(async()=>response({...thirtyDayFixture,spend_coverage:{USD:invalid,EGP:full30}})));
   await expect(render()).resolves.toBeUndefined();
-  expect(coverageLine('USD').textContent).toBe('تغطية أيام الإنفاق: غير متاحة');expect(coverageLine('USD').querySelector('bdi')).toBeNull();
+  expect(coverageLine('USD').textContent).toBe('تغطية أيام الإنفاق: مش متاحة');expect(coverageLine('USD').querySelector('bdi')).toBeNull();
   expectCoverage('EGP','30/30','كل الأيام مرصودة (اكتمال مفترض)');
   expect(host.querySelector('[role="alert"]')).toBeNull();expect(host.querySelectorAll('[data-metric]')).toHaveLength(16);
 });
@@ -184,7 +185,7 @@ it('never changes a displayed metric when coverage changes (M17 gate available m
   let data:unknown=thirtyDayFixture;
   vi.stubGlobal('fetch',vi.fn(async()=>response(data)));await render();
   const displayed=()=>[...host.querySelectorAll('[data-metric] .decision-value, .decision-trials .decision-value')].map(v=>[v.closest('[data-currency]')?.getAttribute('data-currency'),v.closest('[data-metric]')?.getAttribute('data-metric'),v.textContent]);
-  const before=displayed();expect(before).toHaveLength(17);expect(value('USD','roas')).toBe('1.50x');expect(value('EGP','roi')).toBe('0.00%');expect(value('EGP','roas')).toBe('غير متاح');
+  const before=displayed();expect(before).toHaveLength(17);expect(value('USD','roas')).toBe('1.50x');expect(value('EGP','roi')).toBe('0.00%');expect(value('EGP','roas')).toBe('مش متاح');
   for(const spend_coverage of [{USD:full30,EGP:partial30},{USD:zero30,EGP:full30},{USD:{...full30,reason_code:'missing_source'},EGP:null}]){
     data={...thirtyDayFixture,spend_coverage};await click('تحديث المؤشرات');expect(displayed()).toEqual(before);
   }

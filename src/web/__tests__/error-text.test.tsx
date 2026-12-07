@@ -1,7 +1,7 @@
 // دفعة رسائل الخطأ ١ (قرار أحمد النهائي 4 Dec 2026): الخادم بيبعت كود سبب، والواجهة بتحوّله لنص عربي واحد
 // (إيه اللي حصل + خطوة عملية واحدة + صاحب القرار لو لازم)، وبعده النص العربي الحالي، وبعده الرسالة العامة.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api, errorText, HttpError } from '../api';
+import { api, errorText, HttpError, readErrorText, READ_FAIL_TEXT } from '../api';
 import { reasonText, REASON_TEXT } from '../error-text';
 import { API_ERROR_REASONS } from '../../contracts/api';
 
@@ -9,7 +9,12 @@ const response = (body: unknown, status: number) => new Response(JSON.stringify(
 afterEach(() => vi.unstubAllGlobals());
 
 describe('نص سبب الخطأ', () => {
-  it('كل_كود_سبب_له_نص_عربي_واحد_من_غير_كود_داخلي', () => {
+  it('فشل القراءة مالوش نص «العملية مش مضمونة» — ده نص الكتابة بس', () => {
+  expect(readErrorText(new HttpError(500, 'internal'))).toBe(READ_FAIL_TEXT);
+  expect(readErrorText(new HttpError(500, 'internal'))).not.toContain('مش مضمون');
+  expect(readErrorText(new HttpError(403, 'forbidden'))).toBe(errorText(new HttpError(403, 'forbidden')));
+});
+it('كل_كود_سبب_له_نص_عربي_واحد_من_غير_كود_داخلي', () => {
     for (const reason of API_ERROR_REASONS) {
       const text = reasonText(reason);
       expect(text).toBe(REASON_TEXT[reason]);
@@ -28,7 +33,7 @@ describe('نص سبب الخطأ', () => {
     expect(reasonText('field_required')).toBe('فيه خانة مطلوبة فاضية. اكتبها وبعدها احفظ.');
     expect(reasonText('field_invalid_format')).toBe('القيمة في الخانة مش بالصيغة الصح. صحّحها وبعدها احفظ.');
     expect(reasonText('currency_mismatch')).toBe('العملة مختلفة عن عملة الفاتورة. اختار نفس عملة الفاتورة وبعدها كمّل.');
-    expect(reasonText('unexpected')).toBe('حصل خطأ مش متوقع. اتأكد إن العملية ما اتسجلتش قبل ما تحاول تاني، ولو بتتكرر كلّم الإدارة.');
+    expect(reasonText('unexpected')).toBe('حصل خطأ مش متوقع في النظام، والعملية دي مش مضمون إنها اتسجلت. اتأكد من السجل قبل ما تحاول تاني، ولو بتتكرر كلّم الإدارة وابعتلها وقت المحاولة.');
   });
 
   it('كل_سبب_في_القاموس_ليه_نص_عربي_مختلف_ومفيش_سببين_بنفس_النص', () => {

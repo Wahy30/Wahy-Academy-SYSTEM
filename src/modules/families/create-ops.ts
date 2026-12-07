@@ -9,6 +9,7 @@ import { getUserRef } from '../core/queries';
 import { CHILD_GOAL_KEYS, CHILD_LEVEL_KEYS, PRIORITIES, RELATIONS, SOURCE_KEYS, TEACHER_GENDER_PREFS } from './keys';
 import { getFamilyScoped } from './queries';
 import { isSuppressed, suppressionIdentities, suppressionMatchIdentities, writeSuppression } from './opt-out';
+import { requireExpectedUpdatedAt } from '../../shared/expected-updated-at';
 type Input = Record<string, unknown>;
 interface WriteCtx { db: D1Database; tx: HandlerTx; auth: Authorization; now: Date }
 export const fail = (m: string): never => {
@@ -61,9 +62,10 @@ export function bool(v: unknown, field: string): boolean {
   return v as boolean;
 }
 
-export function expected(v: unknown): string {
-  if (typeof v !== 'string' || !v) fail('expected_updated_at required (reload the card)');
-  return v as string;
+export function expected(v: unknown, field = 'expected_updated_at'): string {
+  // عيب QA 5 ديسمبر: رسالة الدمج كانت بتقول «expected_updated_at required» والحقل الناقص كان
+  // `source_expected_updated_at` — فاللي بيقرا الرسالة بيعيد إرسال نفس الحقل اللي هو مبعوته أصلًا.
+  return requireExpectedUpdatedAt(v, field);
 }
 
 export function timeZone(v: unknown): string {
@@ -148,7 +150,7 @@ export async function queueFamily(ctx: WriteCtx, input: Input) {
     .bind(JSON.stringify(contacts.map((c) => c.phone_e164)))
     .first<{ family_id: string }>();
   // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
-  if (existing) throw new ApiError('conflict', 'الرقم مسجل');
+  if (existing) throw new ApiError('conflict', 'الرقم ده مسجل قبل كده. راجع الرقم أو افتح السجل الموجود.');
 
   const primary = contacts.find((c) => c.is_primary)!;
   const auto = phoneDefaults(primary.phone_e164, { canada: (await readConfig(db, 'crm_sales.market_canada')) === 1 });

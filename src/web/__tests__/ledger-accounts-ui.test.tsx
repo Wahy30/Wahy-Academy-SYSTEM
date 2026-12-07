@@ -15,6 +15,8 @@ describe('ledger accounts screen', () => {
   it('codes are lowercase letters, digits and underscore only; only the owner opens the page', () => {
     expect(validCode('vodafone_cash')).toBe(true); for (const v of ['', 'Cash', 'a b', 'x-y', 'ا']) expect(validCode(v)).toBe(false);
     expect(canOpenPage(me('owner'), 'ledgerAccounts')).toBe(true);
+    // قرار 5 ديسمبر 2026 (تصويت 4-0): المحاسب يقرأ الدليل، والإدارة وباقي الأدوار لسه مقفولة.
+    expect(canOpenPage(me('accountant'), 'ledgerAccounts')).toBe(true);
     for (const r of ['admin', 'sales', 'teacher', 'coordinator'] as const) expect(canOpenPage(me(r), 'ledgerAccounts')).toBe(false);
   });
   it('shows nothing to an admin and lets the owner switch an account off using its version stamp', async () => {
@@ -49,6 +51,7 @@ describe('ledger accounts screen', () => {
     // الاسم من الداتا: كود معروف من غير خريطة واجهة، فالبحث بيستخدم الاسم المخزّن.
     await act(async () => { setValue('النقدية'); search.dispatchEvent(new Event('input', { bubbles: true })); });
     expect(host.querySelector('tbody')!.textContent).toBe('');
+    expect(host.querySelectorAll('th[scope="col"]')).toHaveLength(5);expect(host.querySelectorAll('tbody tr')).toHaveLength(0);expect(host.querySelector('table[aria-label="شجرة الحسابات"]')?.closest('[role="region"]')?.getAttribute('tabindex')).toBe('0');
   });
 
   it('بند ٦ و٧: المسافة بتتشال من خانة الرقم، والزر بيفضل مقفول بسبب مكتوب', async () => {

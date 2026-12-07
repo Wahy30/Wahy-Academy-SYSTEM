@@ -8,6 +8,7 @@ import { TxImpl } from '../src/worker/tx';
 import { buildRuntime } from '../src/worker/registry';
 import { dispatchEvent } from '../src/worker/outbox';
 import { def,module } from '../src/modules/billing/module';
+import { module as chatterModule } from '../src/modules/chatter/module';
 import { issueInvoice } from '../src/modules/billing/invoice-issuance';
 import { record,type Ctx } from '../src/modules/billing/service';
 import { convertCurrency,recordOwnerDrawing,recordOwnerContribution,expectedEgp } from '../src/modules/billing/ledger-fx';
@@ -20,15 +21,22 @@ import { reversePayment } from '../src/modules/billing/payment-reversals';
 import { createInvoiceDraft } from '../src/modules/billing/invoice-drafts';
 import { confirmInvoiceDraft } from '../src/modules/billing/invoice-lifecycle';
 import { setFinancialSourceActive,reviseFinancialCategory } from '../src/modules/billing/ledger-catalog';
-import { reconcileLedger,backfillLedgerSource } from '../src/modules/billing/ledger-reconciliation';
+import { reconcileLedger,backfillLedgerSource,postMissingJournal,acceptReconciliationIssue } from '../src/modules/billing/ledger-reconciliation';
+import { recomputeAll } from '../src/modules/billing/reconciliation-issues-store';
 import { changePeriodLock,readPeriodState } from '../src/modules/billing/ledger-periods';
 import { isPeriodLocked,postJournal } from '../src/modules/billing/ledger-posting';
 import { ulid } from '../src/shared/ulid';
 import { createCard,resetFamilies } from './support/families-harness';
 import { historicalDuplicateFixture } from './support/accounting-historical-journal-fixture';
 
-const rt=buildRuntime([module]),at='2026-01-15T22:30:00.000Z',now=new Date(at),day='2026-01-16';
+const rt=buildRuntime([module,chatterModule]),at='2026-01-15T22:30:00.000Z',now=new Date(at),day='2026-01-16';
 const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'},sales:Principal={kind:'user',userId:'u_sales',role:'sales'};
+// قرار الأب ٧ ديسمبر ٢٠٢٦ (refunds.ts:196): منفّذ المرتجع ≠ مسجّل السداد. الفيكستشر كان بيسجّل الدفعة وينفّذ
+// المرتجع بنفس الأدمن — ده اللي كان بيعدّي قبل القاعدة. المحاسب التالت هنا عشان فاصل المهام يبقى مُختبَر مش مُتفادى.
+const admin2:Principal={kind:'user',userId:'u_admin2',role:'admin'};
+// عقد ٧ ديسمبر ٢٠٢٦: صف البند بقى معاه document_ref (حقل عرض). مقارنات الهوية بتقارن الحقول التلاتة،
+// والمرجع نفسه متحقَّق في accounting-review-3-dual-period.
+const ident=(rows:{source_type:string;source_id:string;issue:string}[])=>rows.map(({source_type,source_id,issue})=>({source_type,source_id,issue}));
 const TYPES=['invoice','payment','refund'] as const;
 type Source=(typeof TYPES)[number];
 type Treasury='opening_balance'|'account_transfer'|'gateway_fee'|'fx_conversion'|'owner_drawing'|'owner_contribution';
@@ -40,7 +48,8 @@ const rows=async(t:string)=>(await env.DB.prepare('SELECT * FROM '+t+' ORDER BY 
 const ledger=()=>Promise.all(['journal_entries','journal_lines','audit_log','period_lock_actions'].map(rows));
 const facts=()=>Promise.all(['invoices','invoice_lines','invoice_issuances','payments','payment_allocations','refund_approvals','refunds'].map(rows));
 const snapshot=async()=>Promise.all([ledger(),facts(),rows('events'),(await env.DB.prepare('SELECT * FROM event_handlers_done ORDER BY event_id,handler').all()).results]);
-const reconcile=(after:unknown=null,limit=100,p:Principal=owner)=>reconcileLedger(ctx(p),{limit,after});
+// قرار الأب ٧ ديسمبر ٢٠٢٦: القراءة مبقتش بتعيد الحساب — الفيكستشر بيكتب برّه المعاملة، فبنعمل الفعل الصريح قبل القراءة.
+const reconcile=async(after:unknown=null,limit=100,p:Principal=owner)=>{await recomputeAll(env.DB);return reconcileLedger(ctx(p),{limit,after});};
 const backfill=(source_type:Source,source_id:string,p:Principal=owner)=>backfillLedgerSource(ctx(p),{source_type,source_id});
 const key=()=>crypto.randomUUID();
 const catalogTables=['ledger_accounts','financial_categories','financial_category_history','financial_source_types','staff_pay_categories'] as const;
@@ -55,7 +64,8 @@ async function cleanup(){
     const keys=Object.keys(row);return db.prepare('INSERT INTO '+table+'('+keys.join(',')+') VALUES('+keys.map((_,j)=>'?'+(j+1)).join(',')+')').bind(...keys.map(k=>row[k]));
   }));
   await db.batch([...guardNames.map(n=>db.prepare('DROP TRIGGER '+n)),db.prepare('UPDATE payments SET account_id=NULL WHERE account_id IS NOT NULL'),...deleteOrder.map(t=>db.prepare('DELETE FROM '+t)),...restore,...guards.map(g=>db.prepare(g!.sql)),db.prepare('DELETE FROM settings WHERE key=?1').bind(REFUND_ENABLE_KEY)]);}
-beforeEach(async()=>{await cleanup();await resetFamilies();});
+beforeEach(async()=>{await cleanup();await resetFamilies();
+  await run("INSERT OR IGNORE INTO users(id,name,username,email,password_hash,role,active,created_at,updated_at) VALUES('u_admin2','Fake admin 2','u_admin2','u_admin2@example.test','x','admin',1,?1,?1)",at);});
 afterEach(cleanup);
 async function enable(type:Source|Treasury|'payment_reversal'){
   const s=await env.DB.prepare('SELECT updated_at FROM financial_source_types WHERE code=?1').bind(type).first<{updated_at:string}>();
@@ -87,8 +97,8 @@ async function fixture(currency:'USD'|'EGP'='USD',unreceipted=false){
   const allocation=(await env.DB.prepare('SELECT id FROM payment_allocations WHERE payment_id=?1').bind(payment).first<{id:string}>())!.id;
   await gateRefunds();
   const addRefund=async(amount=100)=>{
-    const uuid=key(),a=await createRefundApproval(ctx(owner),{payment_id:payment,amount,currency,reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key:uuid,allocations:[{allocation_id:allocation,amount}]});
-    return (await recordRefund(ctx(admin),{approval_id:a.approval_id,idempotency_key:uuid})).refund_id;
+    const uuid=key(),a=await createRefundApproval(ctx(owner),{payment_id:payment,amount,currency,reason_code:'service_cancelled',requester_user_id:'u_admin2',idempotency_key:uuid,allocations:[{allocation_id:allocation,amount}]});
+    return (await recordRefund(ctx(admin2),{approval_id:a.approval_id,idempotency_key:uuid})).refund_id;
   };
   const refund=await addRefund();
   return {f,invoice,payment,refund,allocation,currency,addRefund};
@@ -128,11 +138,11 @@ describe('legacy outbox posting adapters',()=>{
   it.each(TYPES)('%s disabled is marked handled, historical done event is reconciled/backfilled only after enablement',async(type)=>{
     const f=await fixture(),id=await eventId(eventName[type]);
     expect(await dispatch(id)).toBe('done');expect(await handled(id,type)).toBe(true);expect(await rows('journal_entries')).toEqual([]);
-    expect((await reconcile()).issues).toContainEqual({source_type:type,source_id:f[type],issue:'missing'});
+    expect(ident((await reconcile()).issues)).toContainEqual({source_type:type,source_id:f[type],issue:'missing'});
     const before=await snapshot();await expect(backfill(type,f[type])).rejects.toMatchObject({code:'conflict'});expect(await snapshot()).toEqual(before);
     await enable(type);const r=await backfill(type,f[type]);expect(r.inserted).toBe(true);
     const settled=await snapshot();expect(await backfill(type,f[type],admin)).toEqual({journal_id:r.journal_id,inserted:false});expect(await snapshot()).toEqual(settled);
-    expect(await dispatch(id)).toBe('skipped');expect((await reconcile()).issues).not.toContainEqual({source_type:type,source_id:f[type],issue:'missing'});
+    expect(await dispatch(id)).toBe('skipped');expect(ident((await reconcile()).issues)).not.toContainEqual({source_type:type,source_id:f[type],issue:'missing'});
   });
   it.each(TYPES)('%s locked period retries without completing; audited reopen permits exact retry',async(type)=>{
     const f=await fixture();await enable(type);await lockRaw();const id=await eventId(eventName[type]),before=await ledger();
@@ -188,10 +198,12 @@ describe('legacy reconciliation and bounded backfill',()=>{
     await rawJournal('payment',f.payment,'record',599);
     const orphan=ulid(),draft=ulid();await rawJournal('payment',orphan,'record',100);await rawJournal('invoice',draft,'issue',100,false);
     const before=await snapshot(),full=await reconcile(),issues=full.issues;
-    expect(issues).toEqual(expect.arrayContaining([
+    // عقد ٧ ديسمبر ٢٠٢٦: صف البند بقى معاه document_ref — بنقارن حقول الهوية هنا، والمرجع متحقَّق في dual-period.
+    expect(issues.map(({source_type,source_id,issue})=>({source_type,source_id,issue}))).toEqual(expect.arrayContaining([
       {source_type:'invoice',source_id:f.invoice,issue:'duplicate'},
-      {source_type:'invoice',source_id:f.invoice,issue:'amount_mismatch'},
-      {source_type:'payment',source_id:f.payment,issue:'amount_mismatch'},
+      // عقد ٧ ديسمبر ٢٠٢٦ (0192): القيد التاني مبالغه مختلفة عن المستند ← line_amount_mismatch (كان amount_mismatch العام).
+      {source_type:'invoice',source_id:f.invoice,issue:'line_amount_mismatch'},
+      {source_type:'payment',source_id:f.payment,issue:'line_amount_mismatch'},
       {source_type:'payment',source_id:orphan,issue:'orphan'},
       {source_type:'refund',source_id:f.refund,issue:'missing'},
       {source_type:'invoice',source_id:draft,issue:'unposted_draft'},
@@ -207,9 +219,11 @@ describe('legacy reconciliation and bounded backfill',()=>{
     expect(await reconcile()).toEqual({issues:[],next_cursor:null});expect(await facts()).toEqual(source);
     const before=await snapshot();for(const type of TYPES)expect((await backfill(type,f[type])).inserted).toBe(false);
     expect(await snapshot()).toEqual(before);
-    await run('UPDATE payment_allocations SET amount=599 WHERE id=?1',f.allocation);
-    expect((await reconcile()).issues).toEqual(expect.arrayContaining([{source_type:'payment',source_id:f.payment,issue:'invalid_source'},{source_type:'refund',source_id:f.refund,issue:'invalid_source'}]));
-    await expect(backfill('payment',f.payment)).rejects.toMatchObject({code:'conflict'});
+    // التخصيص بتاع الفيكستشر بيتردّ بالمرتجع، فانحراف مبلغه مش بيظهر كفرق. بنسجّل دفعة جديدة ونحرّف تخصيصها الحيّ.
+    const extra=(await record(ctx(admin),{family_id:f.f,amount:100,currency:f.currency,paid_at:at,idempotency_key:key(),allocations:[{invoice_id:f.invoice,amount:100}]})).payment_id;
+    await run('UPDATE payment_allocations SET amount=99 WHERE payment_id=?1',extra);
+    expect(ident((await reconcile()).issues)).toEqual(expect.arrayContaining([{source_type:'payment',source_id:extra,issue:'invalid_source'}]));
+    await expect(backfill('payment',extra)).rejects.toMatchObject({code:'conflict'});
   });
   it('replays a posting after owner category remap; historical version does not drift',async()=>{
     const f=await fixture();await enableAll();await fill(f);
@@ -236,7 +250,8 @@ describe('owner close/reopen and atomic reconciliation guard',()=>{
     await enableAll();await fill(f);const clean=await snapshot();
     await expect(close(0,false,env.DB,admin)).rejects.toMatchObject({code:'forbidden'});expect(await snapshot()).toEqual(clean);
     expect(await close()).toEqual({period:'2026-01',version:1,locked:true});expect(await isPeriodLocked(env.DB,day)).toBe(true);
-    expect(await readPeriodState(ctx(admin),'2026-01')).toEqual({period:'2026-01',version:1,locked:true});
+    // العقد اتوسّع (7 ديسمبر 2026): حالة الشهر بترجع كمان عدد الفروق اللي اتقفلت مع الشهر، والشاشة بتعرضه.
+    expect(await readPeriodState(ctx(admin),'2026-01')).toEqual({period:'2026-01',version:1,locked:true,closed_issue_count:0});
     await expect(rawJournal('invoice',ulid(),'issue',100)).rejects.toThrow(/ledger_post_conflict/);
     await expect(close()).rejects.toMatchObject({code:'conflict'});
     expect(await reopen(1)).toEqual({period:'2026-01',version:2,locked:false});
@@ -264,12 +279,12 @@ describe('owner close/reopen and atomic reconciliation guard',()=>{
     const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
     const id=ulid();let raced=false,settled:Awaited<ReturnType<typeof snapshot>>|undefined;
     proxy.batch=async stmts=>{
-      raced=true;await run("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at) VALUES(?1,?2,'2026-02-01','2026-03-01','2026-02-05','USD',100,0,100,'open',?3,?3)",id,f.f,at);
+      if(!raced){raced=true;await run("INSERT OR IGNORE INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at) VALUES(?1,?2,'2026-02-01','2026-03-01','2026-02-05','USD',100,0,100,'open',?3,?3)",id,f.f,at);}
       settled=await snapshot();return real.batch(stmts);
     };
     await expect(close(0,false,proxy)).rejects.toMatchObject({code:'conflict'});expect(raced).toBe(true);
     expect(await snapshot()).toEqual(settled);expect(await isPeriodLocked(env.DB,day)).toBe(false);
-    expect((await reconcile()).issues).toContainEqual({source_type:'invoice',source_id:id,issue:'missing'});
+    expect(ident((await reconcile()).issues)).toContainEqual({source_type:'invoice',source_id:id,issue:'missing'});
   });
 });
 
@@ -280,7 +295,7 @@ describe('Phase B mutation hardening — fictional fixtures, unconfirmed',()=>{
     await run('UPDATE invoices SET created_at=?2 WHERE id=?1',f.invoice,'2026-01-15T24:00:00.000Z');
     // Actual D1 runtime rejects hour 24 in the source view's strftime round trip.
     expect(await env.DB.prepare('SELECT valid FROM ledger_legacy_invoice_facts WHERE source_id=?1').bind(f.invoice).first()).toEqual({valid:0});
-    expect((await reconcile()).issues).toContainEqual({source_type:'invoice',source_id:f.invoice,issue:'invalid_source'});
+    expect(ident((await reconcile()).issues)).toContainEqual({source_type:'invoice',source_id:f.invoice,issue:'invalid_source'});
     const before=await snapshot();
     await expect(backfill('invoice',f.invoice)).rejects.toMatchObject({code:'conflict',message:'legacy source facts invalid'});
     expect(await snapshot()).toEqual(before);expect(await journal('invoice',f.invoice)).toBeNull();
@@ -290,12 +305,31 @@ describe('Phase B mutation hardening — fictional fixtures, unconfirmed',()=>{
     const id=await duplicateEvent('payment.recorded',{paymentId:f.payment,familyId:f.f,amountMinor:600,currency:'EGP'}),before=await ledger();
     expect(await dispatch(id)).toBe('retry');expect(await handled(id,'payment')).toBe(false);expect(await journal('payment',f.payment)).toBeNull();expect(await ledger()).toEqual(before);
   });
+  // قرار الأب ٧ ديسمبر ٢٠٢٦ (0192/0193): القبول **لكل كود دقيق**. قبول بند تاريخ مش بيغطي فرق مبلغ
+  // على نفس المستند، وكل كود لازم يتقبل لوحده عشان الفيتو يسيب الإقفال.
+  it('documented acceptance is per precise code: one accepted mismatch code never covers another on the same document',async()=>{
+    const f=await fixture();await enable('payment');
+    // الدفعة اتحرّكت ليوم تاني بعد الترحيل، والقيد الوحيد مبلغه غلط ← كودين على نفس المستند:
+    // تاريخ ترحيل غلط + مبالغ أسطر غلط. (قيدين مرحّلين على نفس الدفعة ممنوعين بتريجر `ledger_duplicate`.)
+    await run("UPDATE payments SET paid_at='2026-01-15T21:30:00.000Z' WHERE id=?1",f.payment);
+    await rawJournal('payment',f.payment,'record',599);
+    const codes=async()=>ident((await reconcile()).issues).filter(x=>x.source_type==='payment'&&x.source_id===f.payment).map(x=>x.issue);
+    expect(await codes()).toContain('posting_date_mismatch');
+    expect(await codes()).toContain('line_amount_mismatch');
+    const accept=(issue:string)=>acceptReconciliationIssue(ctx(owner),{source_type:'payment',source_id:f.payment,issue,reason:'فرق موثّق للمراجعة'});
+    await accept('posting_date_mismatch');
+    expect(await codes()).not.toContain('posting_date_mismatch');
+    expect(await codes()).toContain('line_amount_mismatch');
+    await accept('line_amount_mismatch');
+    expect(await codes()).not.toContain('line_amount_mismatch');
+    await expect(accept('line_amount_mismatch')).rejects.toMatchObject({reasonCode:'already_accepted'});
+  });
   it('rejects a replay on the wrong exact Cairo day and flags SQL reconciliation mismatch',async()=>{ // AUD-002: SQL now validates the exact Cairo day.
     const f=await fixture();await enable('payment');
     // January Cairo is UTC+2: 21:30 is still Jan 15; raw journal fixture uses Jan 16 (+3).
     await run("UPDATE payments SET paid_at='2026-01-15T21:30:00.000Z' WHERE id=?1",f.payment);
     await rawJournal('payment',f.payment,'record',600);
-    expect((await reconcile()).issues.filter(x=>x.source_type==='payment'&&x.source_id===f.payment)).toEqual([{source_type:'payment',source_id:f.payment,issue:'amount_mismatch'}]); // AUD-002: wrong historical day is a mismatch.
+    expect(ident((await reconcile()).issues).filter(x=>x.source_type==='payment'&&x.source_id===f.payment)).toEqual([{source_type:'payment',source_id:f.payment,issue:'posting_date_mismatch'}]); // AUD-002: wrong historical day is a mismatch. (0192: الكود بقى تاريخ الترحيل بالاسم.)
     const before=await snapshot();await expect(backfill('payment',f.payment)).rejects.toMatchObject({code:'conflict',message:'legacy source has reconciliation differences'});expect(await snapshot()).toEqual(before); // AUD-002: reconciliation rejects before replay.
   });
   it('rejects a disabled source even on exact posted replay and when disabled after a concurrent winner',async()=>{
@@ -305,12 +339,18 @@ describe('Phase B mutation hardening — fictional fixtures, unconfirmed',()=>{
       await setFinancialSourceActive(ctx(),{source_type:type,active:false,expected_updated_at:s!.updated_at});
     };
     await disable('invoice');
-    const stable=await snapshot();await expect(backfill('invoice',f.invoice)).rejects.toMatchObject({code:'conflict',message:'legacy source disabled'});expect(await snapshot()).toEqual(stable);
+    const stable=await snapshot();await expect(backfill('invoice',f.invoice)).rejects.toMatchObject({code:'conflict',reasonCode:'ledger_source_switched_off',message:expect.stringContaining('الفواتير')});expect(await snapshot()).toEqual(stable);
     const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
     let settled:Awaited<ReturnType<typeof snapshot>>|undefined;
     proxy.batch=async stmts=>{await backfill('payment',f.payment);await disable('payment');settled=await snapshot();return real.batch(stmts);};
-    await expect(backfillLedgerSource(ctx(admin,proxy),{source_type:'payment',source_id:f.payment})).rejects.toMatchObject({code:'conflict',message:'legacy source disabled'});
+    await expect(backfillLedgerSource(ctx(admin,proxy),{source_type:'payment',source_id:f.payment})).rejects.toMatchObject({code:'conflict',reasonCode:'ledger_source_switched_off',message:expect.stringContaining('الدفعات')});
     expect(settled).toBeDefined();expect(await snapshot()).toEqual(settled);
+  });
+  it('the post-missing-journal path names the closed source in Arabic with the reason code',async()=>{
+    const f=await fixture();await enable('payment');
+    const s=await env.DB.prepare('SELECT updated_at FROM financial_source_types WHERE code=?1').bind('payment').first<{updated_at:string}>();
+    await setFinancialSourceActive(ctx(),{source_type:'payment',active:false,expected_updated_at:s!.updated_at});
+    await expect(postMissingJournal(ctx(),{source_type:'payment',source_id:f.payment,reason:'تجربة المصدر المقفول'})).rejects.toMatchObject({code:'conflict',reasonCode:'ledger_source_switched_off',message:expect.stringContaining('الدفعات')});
   });
   it('rejects a still-valid legacy source whose accounting facts changed just before commit',async()=>{
     const f=await fixture('USD',true);await enable('invoice');const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
@@ -342,14 +382,14 @@ describe('Phase B mutation hardening — fictional fixtures, unconfirmed',()=>{
   it('does not certify an already-closed period again after a new unreconciled legacy document appears',async()=>{
     expect(await close()).toEqual({period:'2026-01',version:1,locked:true});
     // Legacy writers are deliberately unchanged; they can still create a source in a locked month.
-    const f=await fixture();expect((await reconcile()).issues).toContainEqual({source_type:'invoice',source_id:f.invoice,issue:'missing'});
+    const f=await fixture();expect(ident((await reconcile()).issues)).toContainEqual({source_type:'invoice',source_id:f.invoice,issue:'missing'});
     const before=await snapshot();await expect(close(1,true)).rejects.toMatchObject({code:'conflict',message:'ledger reconciliation required before close'});expect(await snapshot()).toEqual(before);
   });
   it('validates reconciliation page limits and cursor fields without mutating data',async()=>{
     const f=await fixture(),cursor={source_type:'invoice',source_id:f.invoice,issue:'missing'},before=await snapshot();
     for(const limit of [0,101])await expect(reconcile(null,limit)).rejects.toMatchObject({code:'validation'});
     for(const invalid of [{...cursor,source_id:'x'.repeat(257)},{...cursor,issue:'not_an_issue'}])await expect(reconcile(invalid)).rejects.toMatchObject({code:'validation'});
-    expect((await reconcile(null,100)).issues).toContainEqual(cursor);expect(await snapshot()).toEqual(before);
+    expect(ident((await reconcile(null,100)).issues)).toContainEqual(cursor);expect(await snapshot()).toEqual(before);
   });
 });
 
@@ -392,8 +432,8 @@ describe('M7 refund follows the payment account',()=>{
     const inv=(await env.DB.prepare('SELECT id FROM invoices LIMIT 1').first<{id:string}>())!.id;
     const p=(await record(ctx(admin),{family_id:f.f,amount:300,currency:'EGP',paid_at:at,idempotency_key:key(),allocations:[{invoice_id:inv,amount:300}],account_id:bank})).payment_id;
     const alloc=(await env.DB.prepare('SELECT id FROM payment_allocations WHERE payment_id=?1').bind(p).first<{id:string}>())!.id,uuid=key();
-    const a=await createRefundApproval(ctx(owner),{payment_id:p,amount:100,currency:'EGP',reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key:uuid,allocations:[{allocation_id:alloc,amount:100}]});
-    const r=(await recordRefund(ctx(admin),{approval_id:a.approval_id,idempotency_key:uuid})).refund_id,j=(await journal('refund',r))!;
+    const a=await createRefundApproval(ctx(owner),{payment_id:p,amount:100,currency:'EGP',reason_code:'service_cancelled',requester_user_id:'u_admin2',idempotency_key:uuid,allocations:[{allocation_id:alloc,amount:100}]});
+    const r=(await recordRefund(ctx(admin2),{approval_id:a.approval_id,idempotency_key:uuid})).refund_id,j=(await journal('refund',r))!;
     expect((await env.DB.prepare('SELECT account_id FROM journal_lines WHERE entry_id=?1 AND credit>0').bind(j.id).first<{account_id:string}>())!.account_id).toBe(bank);
     expect(await env.DB.prepare("SELECT 1 FROM ledger_legacy_issues WHERE source_type='refund' AND source_id=?1").bind(r).first()).toBeNull();
   });
@@ -402,22 +442,22 @@ describe('M7 refund follows the payment account',()=>{
 describe('M28 cancel a refund approval that names the wrong recorder',()=>{
   async function approval(){
     const f=await fixture('EGP');
-    const uuid=key(),a=await createRefundApproval(ctx(owner),{payment_id:f.payment,amount:50,currency:'EGP',reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key:uuid,allocations:[{allocation_id:f.allocation,amount:50}]});
+    const uuid=key(),a=await createRefundApproval(ctx(owner),{payment_id:f.payment,amount:50,currency:'EGP',reason_code:'service_cancelled',requester_user_id:'u_admin2',idempotency_key:uuid,allocations:[{allocation_id:f.allocation,amount:50}]});
     return {a,uuid};
   }
   it('the named recorder cancels with a reason, the refund can no longer be recorded, and the cancel is idempotent',async()=>{
     const {a,uuid}=await approval();
-    await expect(cancelRefundApproval(ctx(admin),{approval_id:a.approval_id,reason:'x'})).rejects.toThrow(/reason/);
-    expect(await cancelRefundApproval(ctx(admin),{approval_id:a.approval_id,reason:'اتحدد الشخص غلط'})).toEqual({approval_id:a.approval_id,cancelled:true});
+    await expect(cancelRefundApproval(ctx(admin2),{approval_id:a.approval_id,reason:'x'})).rejects.toThrow(/reason/);
+    expect(await cancelRefundApproval(ctx(admin2),{approval_id:a.approval_id,reason:'اتحدد الشخص غلط'})).toEqual({approval_id:a.approval_id,cancelled:true});
     expect(await cancelRefundApproval(ctx(owner),{approval_id:a.approval_id,reason:'again'})).toEqual({approval_id:a.approval_id,cancelled:true});
-    await expect(recordRefund(ctx(admin),{approval_id:a.approval_id,idempotency_key:uuid})).rejects.toThrow(/cancelled/);
+    await expect(recordRefund(ctx(admin2),{approval_id:a.approval_id,idempotency_key:uuid})).rejects.toThrow(/cancelled/);
     expect((await env.DB.prepare('SELECT reason FROM refund_approval_cancellations').all()).results.length).toBe(1);
   });
   it('an approval already used by a refund cannot be cancelled; a stranger cannot cancel; the database also blocks a refund on a cancelled approval',async()=>{
     const {a,uuid}=await approval();
     const stranger:Principal={kind:'user',userId:'u_other',role:'admin'};
     await expect(cancelRefundApproval(ctx(stranger),{approval_id:a.approval_id,reason:'not mine'})).rejects.toThrow();
-    await recordRefund(ctx(admin),{approval_id:a.approval_id,idempotency_key:uuid});
+    await recordRefund(ctx(admin2),{approval_id:a.approval_id,idempotency_key:uuid});
     await expect(cancelRefundApproval(ctx(owner),{approval_id:a.approval_id,reason:'too late'})).rejects.toThrow(/already used/);
   });
   it('the database itself blocks a refund row on a cancelled approval',async()=>{
@@ -432,9 +472,10 @@ describe('M8/M9/M10 gateway fee, opening balances, internal transfers',()=>{
   it('every treasury posting is refused while its source is switched off (production gate)',async()=>{
     await run("UPDATE financial_source_types SET active=0 WHERE code IN ('opening_balance','account_transfer','gateway_fee')");
     const bank=(await env.DB.prepare("SELECT id FROM ledger_accounts WHERE code='bank'").first<{id:string}>())!.id;
-    await expect(setOpeningBalance(ctx(owner),{account_id:bank,currency:'EGP',amount:5})).rejects.toThrow(/switched off/);
-    await expect(transferBetweenAccounts(ctx(admin),{transfer_id:ulid(),from_account_id:bank,to_account_id:bank,currency:'EGP',amount:5,posting_date:'2026-01-10'})).rejects.toThrow(/switched off/);
-    await expect(recordGatewayFee(ctx(admin),{payment_id:ulid(),amount:5})).rejects.toThrow(/switched off/);
+    await expect(setOpeningBalance(ctx(owner),{account_id:bank,currency:'EGP',amount:5})).rejects.toThrow(/مقفول/);
+    // قاعدة أحمد في رسائل الخطأ: عربي، بيسمّي المصدر، ومعه سبب مسجّل — مفيش رد إنجليزي خام ولا رسالة صامتة.
+    await expect(transferBetweenAccounts(ctx(admin),{transfer_id:ulid(),from_account_id:bank,to_account_id:bank,currency:'EGP',amount:5,posting_date:'2026-01-10'})).rejects.toMatchObject({code:'conflict',reasonCode:'ledger_source_switched_off',message:expect.stringContaining('تحويل بين حسابين')});
+    await expect(recordGatewayFee(ctx(admin),{payment_id:ulid(),amount:5})).rejects.toThrow(/مقفول/);
   });
   const bal=async(id:string,cur='EGP')=>(await env.DB.prepare("SELECT COALESCE(SUM(l.debit-l.credit),0) AS b FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id WHERE l.account_id=?1 AND e.status='posted' AND l.currency=?2").bind(id,cur).first<{b:number}>())!.b;
   const acct=async(code:string)=>(await env.DB.prepare('SELECT id FROM ledger_accounts WHERE code=?1').bind(code).first<{id:string}>())!.id;
@@ -599,14 +640,14 @@ describe('M32 FX conversion and M33 owner current account',()=>{
   });
   it('invalid ledger fields names the unknown or missing field',async()=>{
     const { fields } = await import('../src/modules/billing/ledger-common');
-    expect(()=>fields({transaction_id:'x',bogus:1},['transaction_id','account_id'])).toThrow(/unknown field bogus/);
-    expect(()=>fields({transaction_id:'x'},['transaction_id','account_id'])).toThrow(/missing field account_id/);
+    expect(()=>fields({transaction_id:'x',bogus:1},['transaction_id','account_id'])).toThrow(/بيانات مش متوقعة/);
+    try{fields({transaction_id:'x'},['transaction_id','account_id']);}catch(e){expect((e as {field?:string}).field).toBe('account_id');expect((e as {reasonCode?:string}).reasonCode).toBe('field_required');}
   });
   it('is refused while the sources are switched off (production gate)',async()=>{
     await run("UPDATE financial_source_types SET active=0 WHERE code IN ('fx_conversion','owner_drawing','owner_contribution')");
     const cash=await acct('cash');
-    await expect(recordOwnerDrawing(ctx(owner),{transaction_id:ulid(),account_id:cash,currency:'EGP',amount:1,posting_date:'2026-01-10'})).rejects.toThrow(/switched off/);
-    await expect(convertCurrency(ctx(admin),{conversion_id:ulid(),usd_account_id:cash,egp_account_id:await acct('bank'),usd_amount:1,egp_amount:1,posting_date:'2026-01-10'})).rejects.toThrow(/switched off/);
+    await expect(recordOwnerDrawing(ctx(owner),{transaction_id:ulid(),account_id:cash,currency:'EGP',amount:1,posting_date:'2026-01-10'})).rejects.toThrow(/مقفول/);
+    await expect(convertCurrency(ctx(admin),{conversion_id:ulid(),usd_account_id:cash,egp_account_id:await acct('bank'),usd_amount:1,egp_amount:1,posting_date:'2026-01-10'})).rejects.toThrow(/مقفول/);
   });
 });
 
@@ -642,7 +683,8 @@ describe('Codex PR #22 review fixes',()=>{
     await run("INSERT INTO journal_lines(id,entry_id,currency,account_id,category_version_id,debit,credit,reverses_line_id,created_at,created_by) VALUES(?1,?2,'EGP',?3,NULL,300,0,NULL,?4,'user:u_admin')",ulid(),j,cash,at);
     await run("INSERT INTO journal_lines(id,entry_id,currency,account_id,category_version_id,debit,credit,reverses_line_id,created_at,created_by) VALUES(?1,?2,'EGP',?3,NULL,0,300,NULL,?4,'user:u_admin')",ulid(),j,recv,at);
     await run("UPDATE journal_entries SET status='posted',posted_at=?1,updated_at=?1 WHERE id=?2",at,j);
-    expect(await issuesFor(p2)).toContain('amount_mismatch');
+    // عقد ٧ ديسمبر ٢٠٢٦ (0192): القيد اترحّل على 2026-01-15 والدفعة بعد كده ← posting_date_mismatch.
+    expect(await issuesFor(p2)).toContain('posting_date_mismatch');
   });
   it('maker-checker: the payment recorder cannot reverse their own payment; a different owner/admin can with a written reason',async()=>{
     await enable('payment_reversal');
@@ -730,6 +772,12 @@ describe('Codex PR #24 review fixes',()=>{
   const putRate=(d:string,n:number)=>createExchangeRate(ctx(owner),{from_currency:'USD',to_currency:'EGP',effective_date:d,rate_scaled:n,confirm_large_change:true,source:'manual_cbe',reference:'سعر مرجعي للاختبار',idempotency_key:key()});
   const conv=(cid:string,egp:number)=>convertCurrency(ctx(admin),{conversion_id:cid,usd_account_id:'la_cash',egp_account_id:'la_bank',usd_amount:10000,egp_amount:egp,posting_date:'2026-01-10'});
   beforeEach(async()=>{await enable('fx_conversion');});
+  // عيب 1030 (5 ديسمبر): التحويل مايخرجش من حساب «تحت التحصيل لدى البوابات» — ده كان بيخلي 1030 دائن بلا أي مدين.
+  it('refuses the gateway clearing account as a conversion side',async()=>{
+    await putRate('2026-01-01',48_500_000);
+    await expect(convertCurrency(ctx(admin),{conversion_id:ulid(),usd_account_id:'la_gateway',egp_account_id:'la_bank',usd_amount:100,egp_amount:4800,posting_date:'2026-01-10'})).rejects.toThrow(/gateway clearing/);
+    await expect(convertCurrency(ctx(admin),{conversion_id:ulid(),usd_account_id:'la_cash',egp_account_id:'la_gateway',usd_amount:100,egp_amount:4800,posting_date:'2026-01-10'})).rejects.toThrow(/gateway clearing/);
+  });
   it('replays a conversion with its original reference rate even after a newer rate exists',async()=>{
     await putRate('2026-01-01',48_500_000);
     const cid=ulid(),first=await conv(cid,485000);
@@ -781,7 +829,7 @@ describe('month-close treasury allowlist regression (0104 covers Codex PR #24 re
     await changePeriodLock(ctx(owner),{period:'2026-01',action:'reopen',expected_version:closed.version,expected_locked:true,reason:'regression test cleanup'});
   });
   it('lint: every registered financial_source_types code is in the unsupported_source allowlist',async()=>{
-    const allowed=new Set(['invoice','payment','refund','credit_note','payment_reversal','credit_application','ad_spend','expense','expense_payment','payroll_accrual','payroll_payment','gateway_fee','account_transfer','opening_balance','fx_conversion','owner_drawing','owner_contribution','journal_reversal']);
+    const allowed=new Set(['invoice','payment','refund','credit_note','payment_reversal','credit_application','ad_spend','expense','expense_payment','payroll_accrual','payroll_payment','gateway_fee','account_transfer','opening_balance','fx_conversion','owner_drawing','owner_contribution','journal_reversal','staff_payroll_accrual','staff_payroll_payment']);
     const registered=(await env.DB.prepare('SELECT code FROM financial_source_types').all<{code:string}>()).results.map(r=>r.code);
     expect(registered.filter(c=>!allowed.has(c))).toEqual([]);
   });

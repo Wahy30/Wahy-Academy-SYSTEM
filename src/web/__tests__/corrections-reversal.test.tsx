@@ -46,11 +46,14 @@ describe('payment reversal form', () => {
     expect(input.value).toBe(PAY);
     expect(section().textContent).toContain('متخصصة على فاتورة واحدة');
     const submit = button('اعكس الدفعة');
-    expect(submit.disabled).toBe(true);
+    // قاعدة 5 ديسمبر (B8-07): المانع اللي المستخدم يقدر يصلحه ميعطّلش الزرار — الضغط بيودّي على أول خانة ناقصة.
+    expect(submit.disabled).toBe(false);
     const written = section().querySelector('textarea')!;
     await act(async () => typeInto(written, 'قبض مسجل بالخطأ'));
-    expect(submit.disabled).toBe(true);
     const sure = section().querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    await act(async () => submit.click());
+    expect(document.activeElement).toBe(sure);
+    expect(fetch.mock.calls.some(([u, i]) => String(u).includes('/billing/payment-reversals') && i?.method === 'POST')).toBe(false);
     await act(async () => sure.click());
     expect(sure.checked).toBe(true);
     expect(submit.disabled).toBe(false);
@@ -61,7 +64,7 @@ describe('payment reversal form', () => {
     // ChatGPT M206-M02: رسالة نجاح خاصة بالوضع + حالة كل فاتورة متأثرة ورصيدها الفعلي بعد التحديث.
     expect(section().textContent).toContain('اتعكست الدفعة كتصحيح نقدي مسجل في الدفاتر');
     expect(section().textContent).not.toContain('والفواتير رجعت مفتوحة بالمبلغ ده');
-    expect(section().textContent).toContain('مفتوحة');
+    expect(section().textContent).toContain('غير مسددة');
   });
   it('to_credit success says the amount became family credit, not a cash refund, and shows the resulting invoice state', async () => {
     await act(async () => root.render(<Corrections me={me} />));
@@ -72,7 +75,7 @@ describe('payment reversal form', () => {
     await act(async () => section().querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
     await act(async () => button('اعكس الدفعة').click());
     expect(section().textContent).toContain('المبلغ بقى رصيد للأسرة، مش مرتجع نقدي');
-    expect(section().textContent).toContain('مفتوحة');
+    expect(section().textContent).toContain('غير مسددة');
   });
   it('Dot 13: the recorder cannot reverse their own payment — the notice names that, not the generic permission text', async () => {
     fetch.mockImplementation(async (u: string, init?: RequestInit) => {
@@ -101,13 +104,19 @@ describe('payment reversal form', () => {
     expect(button('اعكس الدفعة').disabled).toBe(false);
     await load(PAY2);
     expect(sure().checked).toBe(false);
-    expect(button('اعكس الدفعة').disabled).toBe(true);
+    // التأكيد بيتصفّر مع الدفعة الجديدة، والزرار بيفضل شغال ويودّي على خانة التأكيد
+    expect(button('اعكس الدفعة').disabled).toBe(false);
+    await act(async () => button('اعكس الدفعة').click());
+    expect(document.activeElement).toBe(sure());
+    expect(fetch.mock.calls.some(([u, i]) => String(u).includes('/billing/payment-reversals') && i?.method === 'POST')).toBe(false);
     await act(async () => typeInto(written(), 'قبض مسجل بالخطأ'));
     await act(async () => sure().click());
     const reason = section().querySelectorAll('select')[1] as HTMLSelectElement;
     await act(async () => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(reason, 'duplicate_payment'); reason.dispatchEvent(new Event('change', { bubbles: true })); });
     expect(sure().checked).toBe(false);
-    expect(button('اعكس الدفعة').disabled).toBe(true);
+    expect(button('اعكس الدفعة').disabled).toBe(false);
+    await act(async () => button('اعكس الدفعة').click());
+    expect(document.activeElement).toBe(sure());
   });
 });
 
@@ -151,7 +160,7 @@ describe('overdue table invoice id (QA على 02l)', () => {
     }));
     await act(async () => root.render(<Corrections me={me} />));
     const rows = Array.from(host.querySelectorAll('.overdue-table tbody tr'));
-    const cell = (r: Element, l: string) => r.querySelector('td[data-label="' + l + '"]')!.textContent!.replace(/[^0-90-9]/g, '');
+    const cell = (r: Element, l: string) => r.querySelector('td[data-label="' + l + '"]')!.textContent!.replace(/[^0-9]/g, '');
     expect(rows).toHaveLength(2);
     expect(cell(rows[0], 'المسدد')).not.toBe(cell(rows[1], 'المسدد'));
     expect(cell(rows[0], 'المسدد')).not.toMatch(/^[00]+$/);

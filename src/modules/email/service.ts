@@ -3,7 +3,7 @@
 // - السجل (email_log) مفيهوش عنوان ولا نص: العنوان والاسم بيتقروا من الكارت وقت الإرسال بس.
 // - أسرة عليها contact_opt_out (CLAUDE.md §٧ قاعدة ٨) أو اتخفت أو اتقفلت ← مبيتبعتلهاش حاجة. كل إيميل متابعة فيه لينك إلغاء.
 import { ApiError, type Authorization } from '../../contracts/api';
-import type { EventHandler, HandlerCtx, JobBatchResult, JobRecord, PeriodicHook, RouteHandler, Tx } from '../../contracts/module';
+import type { EventHandler, HandlerCtx, JobRunner, PeriodicHook, RouteHandler, Tx } from '../../contracts/module';
 import type { Env } from '../../worker/env';
 import { ulid } from '../../shared/ulid';
 import { cairoToday } from '../../shared/time';
@@ -43,11 +43,13 @@ export async function updateTemplate(ctx: Ctx, key: string, input: Record<string
   admin(ctx);
   if (!(TEMPLATE_KEYS as readonly string[]).includes(key)) throw new ApiError('not_found', 'template not found');
   if (Object.keys(input).some((k) => k !== 'subject' && k !== 'body')) invalid('unexpected fields');
-  const subject = typeof input.subject === 'string' ? input.subject.trim() : '', body = typeof input.body === 'string' ? input.body.trim() : '';
-  if (!subject || subject.length > 150 || /[\r\n]/.test(subject)) invalid('subject: one line, up to 150 characters');
-  if (!body || body.length > 4000) invalid('body: up to 4000 characters');
   const row = await ctx.db.prepare('SELECT id, category, subject, body, updated_at FROM email_templates WHERE template_key = ?1 AND deleted_at IS NULL').bind(key).first<{ id: string; category: string; subject: string; body: string; updated_at: string }>();
   if (!row) throw new ApiError('not_found', 'template not found');
+  // PATCH = دمج جزئي: الحقل اللي مش مبعوت بيفضل زي ما هو (مش بيترجع فاضي ويكسر القالب).
+  const subject = input.subject === undefined ? row.subject : typeof input.subject === 'string' ? input.subject.trim() : '';
+  const body = input.body === undefined ? row.body : typeof input.body === 'string' ? input.body.trim() : '';
+  if (!subject || subject.length > 150 || /[\r\n]/.test(subject)) invalid('subject: one line, up to 150 characters');
+  if (!body || body.length > 4000) invalid('body: up to 4000 characters');
   // إيميل تسويقي من غير لينك إلغاء = مخالفة (CAN-SPAM) — بنرفضه.
   if (row.category === 'marketing' && !body.includes('{unsubscribe_link}')) invalid('marketing emails must keep {unsubscribe_link}');
   if ((key === 'payment_link' || key === 'portal_login') && !body.includes('{link}')) invalid('this email must keep {link}');
@@ -146,7 +148,9 @@ async function contentVars(db: D1Database, row: QueuedRow): Promise<Record<strin
   return {};
 }
 
-export async function runSend(_job: JobRecord, ctx: HandlerCtx): Promise<JobBatchResult> {
+export const runSend: JobRunner = async (_job, ctx) => {
+  const checkpoint = ctx.checkpoint;
+  if (!checkpoint) throw new Error('email delivery requires runtime checkpoint');
   const { env, tx, now } = ctx, at = now.toISOString(), db = env.DB;
   const rows = (await db.prepare(
     `SELECT id, family_id, kind, template_key, ref_id, created_at, attempts FROM email_log WHERE status = 'queued' AND deleted_at IS NULL AND (next_attempt_at IS NULL OR next_attempt_at <= ?1) ORDER BY id LIMIT ?2`,
@@ -177,31 +181,41 @@ export async function runSend(_job: JobRecord, ctx: HandlerCtx): Promise<JobBatc
     // إيميل تسويقي من غير لينك إلغاء ميتبعتش.
     if (row.kind === 'followup' && !unsubUrl) { skip(row.id, 'not_configured'); continue; }
     const all = { parent_first_name: f.firstName, unsubscribe_link: unsubUrl, ...vars };
-    try {
-      const r = await sender.client.send({ fromAddress: sender.fromAddress, fromName: sender.fromName, to: f.email, subject: render(tpl.subject, all).replace(/[\r\n]+/g, ' '), text: render(tpl.body, all), listUnsubscribe: unsubUrl || null });
-      tx.run("UPDATE email_log SET status = 'sent', sent_at = ?2, external_id = ?3, attempts = attempts + 1, last_error = NULL, updated_at = ?2 WHERE id = ?1 AND status = 'queued'", [row.id, at, r.id],
-        { entity: 'email_log', entityId: row.id, action: 'sent', after: { kind: row.kind } });
-    } catch (e) {
-      const err = e instanceof GmailError ? e : new GmailError('network', true);
-      const attempts = row.attempts + 1, final = !err.retryable || attempts >= MAX_ATTEMPTS;
-      if (final) { failed++; lastErr = err.code; }
-      const errCode = err.code === 'recipient_not_allowed' ? 'staging_recipient_not_allowed' : err.code.slice(0, 120); // منع staging من قائمة السماح: نهائي بسبب واضح، بلا retry وبلا تسجيل sent
-      tx.run('UPDATE email_log SET status = ?2, attempts = ?3, last_error = ?4, next_attempt_at = ?5, updated_at = ?6 WHERE id = ?1 AND status = \'queued\'',
-        [row.id, final ? 'failed' : 'queued', attempts, errCode, final ? null : new Date(now.getTime() + 5 * 60_000 * 2 ** Math.min(attempts, 6)).toISOString(), at],
-        { entity: 'email_log', entityId: row.id, action: final ? 'failed' : 'retry_later', after: { error: errCode, attempts } });
-      // التوكن اتلغى ← باقي الدفعة هيفشل بنفس الشكل؛ نقف هنا.
-      if (err.code === 'invalid_grant' || err.code === 'unauthorized') break;
+    // Persist the attempt before crossing the provider boundary; an uncertain outcome is never automatically replayed.
+    const attempts = row.attempts + 1, marker = 'delivery_unconfirmed';
+    await checkpoint(t => {
+      t.assert("SELECT 1 FROM email_log WHERE id=?1 AND family_id=?2 AND status='queued' AND attempts=?3 AND deleted_at IS NULL AND (next_attempt_at IS NULL OR next_attempt_at<=?4)", [row.id, row.family_id, row.attempts, at]);
+      t.assert("SELECT 1 FROM families f LEFT JOIN whatsapp_windows w ON w.family_id=f.id WHERE f.id=?1 AND f.merged_into_id IS NULL AND f.deleted_at IS NULL AND f.anonymized_at IS NULL AND f.contact_opt_out=0 AND lower(trim(f.email))=?2 AND (?3<>'followup' OR w.last_client_msg_at IS NULL OR w.last_client_msg_at<=?4)", [fam, f.email, row.kind, row.created_at]);
+      t.run("UPDATE email_log SET status='failed', attempts=?2, last_error=?3, next_attempt_at=NULL, updated_at=?4 WHERE id=?1", [row.id, attempts, marker, at], { entity:'email_log', entityId:row.id, action:'delivery_attempt', after:{attempts} });
+    });
+    const finish = (write: (t: HandlerCtx['tx']) => void) => checkpoint(t => {
+      t.assert("SELECT 1 FROM email_log WHERE id=?1 AND status='failed' AND attempts=?2 AND last_error=?3 AND deleted_at IS NULL", [row.id, attempts, marker]); write(t);
+    });
+    let result: {id:string|null};
+    try { result = await sender.client.send({ fromAddress: sender.fromAddress, fromName: sender.fromName, to: f.email, subject: render(tpl.subject, all).replace(/[\r\n]+/g, ' '), text: render(tpl.body, all), listUnsubscribe: unsubUrl || null }); }
+    catch (e) {
+      const err = e instanceof GmailError ? e : new GmailError('network', true, true);
+      const final = err.deliveryUncertain || !err.retryable || attempts >= MAX_ATTEMPTS;
+      const errCode = err.deliveryUncertain ? marker : err.code === 'recipient_not_allowed' ? 'staging_recipient_not_allowed' : err.code.slice(0,120);
+      if (final) { failed++; lastErr = errCode; }
+      await finish(t => { t.run("UPDATE email_log SET status=?2, last_error=?3, next_attempt_at=?4, updated_at=?5 WHERE id=?1", [row.id, final?'failed':'queued', errCode, final?null:new Date(now.getTime()+5*60_000*2**Math.min(attempts,6)).toISOString(),at], {entity:'email_log',entityId:row.id,action:final?'failed':'retry_later',after:{error:errCode,attempts}}); });
+      if (err.code==='invalid_grant'||err.code==='unauthorized') break;
+      continue;
     }
+    await finish(t => { t.run("UPDATE email_log SET status='sent', sent_at=?2, external_id=?3, last_error=NULL, updated_at=?2 WHERE id=?1", [row.id,at,result.id], {entity:'email_log',entityId:row.id,action:'sent',after:{kind:row.kind}}); });
   }
   if (failed) {
     await db.batch(systemAlertStatements(db, { dedupeKey: 'email_failed:' + cairoToday(now), title: `إرسال الإيميل فشل (${lastErr}) — راجع ربط Gmail في الإعدادات`, actor: tx.actor, now }))
       .catch(() => console.error('email alert failed'));
   }
   return { cursor: null, done: rows.length < SEND_BATCH, processed: rows.length };
-}
+};
+runSend.deliveryCheckpoint = true;
 
 /** كل ٥ دقايق: لو فيه إيميلات مستنية ← job إرسال (واحد بس في نفس الوقت). */
 export const emailKick: PeriodicHook = async ({ env, tx, now }) => {
+  const uncertain = await env.DB.prepare("SELECT 1 FROM email_log WHERE status='failed' AND last_error='delivery_unconfirmed' AND deleted_at IS NULL AND updated_at<=?1 LIMIT 1").bind(new Date(now.getTime()-5*60_000).toISOString()).first();
+  if (uncertain) await env.DB.batch(systemAlertStatements(env.DB, {dedupeKey:'email_unconfirmed:'+cairoToday(now),title:'Email delivery unconfirmed — reconcile provider history before retrying',actor:tx.actor,now}));
   const due = await env.DB.prepare("SELECT 1 FROM email_log WHERE status = 'queued' AND deleted_at IS NULL AND (next_attempt_at IS NULL OR next_attempt_at <= ?1) LIMIT 1").bind(now.toISOString()).first();
   if (!due) return;
   const active = await env.DB.prepare("SELECT 1 FROM jobs WHERE type = ?1 AND status IN ('queued', 'running') AND deleted_at IS NULL LIMIT 1").bind(EMAIL_SEND_JOB).first();

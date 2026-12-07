@@ -85,7 +85,7 @@ export async function bookingFamily(me:Me,id:string,signal:AbortSignal):Promise<
   const {family:f,children}=await getFamily(me,id,signal);
   if(!isRecord(f)||!nonempty(f.id)||!nonempty(f.assignee_id)||!(f.parent_name===null||typeof f.parent_name==='string')||!(f.timezone===null||isIanaZone(f.timezone))||!nullableTime(f.deleted_at)||!nullableId(f.merged_into_id)||!nullableTime(f.anonymized_at)||typeof f.contact_opt_out!=='boolean'||!Array.isArray(children))throw malformed();
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  const kids=children.map(c=>{if(!isRecord(c)||!nonempty(c.id)||!(nonempty(c.name)||me.user.role==='marketing'&&c.name===null))throw malformed();return {id:c.id,name:typeof c.name==='string'?c.name:'غير متاح'};});
+  const kids=children.map(c=>{if(!isRecord(c)||!nonempty(c.id)||!(nonempty(c.name)||me.user.role==='marketing'&&c.name===null))throw malformed();return {id:c.id,name:typeof c.name==='string'?c.name:'مش متاح'};});
   if(duplicate(kids))throw malformed();
   let stage=f.stage_key;
   if(!f.deleted_at&&!f.merged_into_id&&!f.anonymized_at){const h=await getHistory(me,id,signal);if(h.family_id!==id||!h.current||!(STAGE_KEYS as readonly string[]).includes(h.current.stage_key))throw malformed();stage=h.current.stage_key;}

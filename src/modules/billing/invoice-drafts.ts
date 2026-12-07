@@ -1,7 +1,10 @@
 // Phase C pilot, explicit amounts only; unconfirmed, owner to confirm; reviewed by ChatGPT only.
 import { CURRENCIES,type Currency } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
+import { cairoToday } from '../../shared/time';
+import { REASON_TEXT, reasonText } from '../../shared/reason-text';
 import { LIVE_FAMILY_SQL } from './queries';
+import { FAMILY_AND_MERGED_SQL } from '../families/queries';
 import type { Ctx } from './service';
 import { conflict,invalid } from './validation';
 import { fields,sourceId,date,ledgerAuth,guardActor } from './ledger-common';
@@ -16,7 +19,7 @@ export type Reason='correction'|'duplicate'|'service_cancelled'|'other';
 export type DraftStatus='draft'|'superseded'|'cancelled'|'confirmed'|'voided'|'returned';
 interface Discount{mode:DiscountMode;value:number}
 export interface DraftLine{subscription_id:string;currency:Currency;amount:number;discount_mode:DiscountMode;discount_value:number;line_discount:number;invoice_discount:number}
-export interface DraftFacts{family_id:string;period_start:string;period_end:string;due_date:string;currency:Currency;subtotal:number;discount_mode:DiscountMode;discount_value:number;invoice_discount:number;discount_total:number;total:number;cap_bps:number;lines:DraftLine[]}
+export interface DraftFacts{family_id:string;period_start:string;period_end:string;due_date:string;invoice_date:string;currency:Currency;subtotal:number;discount_mode:DiscountMode;discount_value:number;invoice_discount:number;discount_total:number;total:number;cap_bps:number;lines:DraftLine[]}
 export interface DraftRow extends Omit<DraftFacts,'lines'>{id:string;root_id:string;parent_id:string|null;reference:string|null;status:DraftStatus;version:number;invoice_id:string|null;standard_cap_bps:number|null;owner_override:0|1|null}
 const CAP_SQL="SELECT value_json FROM settings WHERE key=?1 AND deleted_at IS NULL";
 async function readCap(ctx:Ctx,key:string,fallback:number){
@@ -39,15 +42,41 @@ export function discountDecision(policy:DiscountPolicy,v:Pick<DraftFacts,'discou
 function minor(v:unknown,min=0):number{if(typeof v!=='number'||!Number.isSafeInteger(v)||v<min||Object.is(v,-0))return invalid('invalid invoice minor amount','field_invalid_format');return v;}
 function discount(v:unknown):Discount{
   const x=fields(v,['mode','value']),value=minor(x.value);
-  if((x.mode!=='amount'&&x.mode!=='bps')||(x.mode==='bps'&&value>10000))return invalid('invalid invoice discount','field_invalid_format');
+  // عقد الأخطاء (قرار أحمد ٤ ديسمبر): نص واحد لكل reason code من reason-text.ts — مفيش نص مخصوص هنا.
+  if(x.mode!=='amount'&&x.mode!=='bps')return invalid(REASON_TEXT.discount_over_cap,'discount_over_cap','invoice_discount');
+  // خصم أكبر من ١٠٠٪ نفسه: الرسالة تقول النسبة اللي اتكتبت والسقف الحقيقي (١٠٠٪) — مش نص عام.
+  if(x.mode==='bps'&&value>10000)return invalid(reasonText('discount_over_cap',{used:pct(value),cap:pct(10000)}),'discount_over_cap','invoice_discount');
   return {mode:x.mode,value};
 }
-function computed(d:Discount,base:number){const n=d.mode==='amount'?d.value:Number((BigInt(base)*BigInt(d.value)+5000n)/10000n);if(n>base)return invalid('discount exceeds base','field_invalid_format');return n;}
-export function enforceCap(total:number,subtotal:number,cap:number){if(BigInt(total)*10000n>BigInt(subtotal)*BigInt(cap))return invalid('invoice discount cap exceeded','field_invalid_format');}
+const present=(v:unknown,k:string)=>!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.prototype.hasOwnProperty.call(v,k);
+/** نسبة مقروءة من الأساس بوينت (2000 ← «20٪») عشان الرسالة تقول السقف الحقيقي مش كود. */
+const pct=(bps:number)=>{const v=bps/100;return String(Number.isInteger(v)?v:Number(v.toFixed(2)))+'٪';};
+function computed(d:Discount,base:number){const n=d.mode==='amount'?d.value:Number((BigInt(base)*BigInt(d.value)+5000n)/10000n);if(n>base)return invalid('الخصم أكبر من إجمالي بنود الفاتورة نفسها. قلّل الخصم لحد ما يبقى أقل من '+base+'.','discount_over_cap','invoice_discount');return n;}
+export function enforceCap(total:number,subtotal:number,cap:number){
+  if(BigInt(total)*10000n>BigInt(subtotal)*BigInt(cap)){
+    // الرسالة لازم تقول السبب الحقيقي والحد المسموح (ملاحظة المختبر 7 ديسمبر: كان بيطلع «الصيغة مش صح»).
+    const used = subtotal > 0 ? pct(Number(((BigInt(subtotal) - BigInt(total)) * 10000n) / BigInt(subtotal))) : pct(0);
+    return invalid(reasonText('discount_over_cap', { used, cap: pct(cap) }), 'discount_over_cap', 'invoice_discount');
+  }
+}
 export function reason(v:unknown):Reason{if(v!=='correction'&&v!=='duplicate'&&v!=='service_cancelled'&&v!=='other')return invalid('explicit correction reason required','field_invalid_format');return v;}
-export function normalizeDraft(input:unknown,cap:number):DraftFacts{
-  const v=fields(input,['family_id','period_start','period_end','due_date','currency','discount','lines']),family_id=sourceId(v.family_id),period_start=date(v.period_start),period_end=date(v.period_end),due_date=date(v.due_date);
+export function normalizeDraft(input:unknown,cap:number,today:string=cairoToday(new Date())):DraftFacts{
+  const keys=['family_id','period_start','period_end','due_date','currency','discount','lines'],
+    v=fields(input,present(input,'invoice_date')?[...keys,'invoice_date']:keys),family_id=sourceId(v.family_id),period_start=date(v.period_start),period_end=date(v.period_end),due_date=date(v.due_date),
+    // تاريخ الفاتورة = تاريخ القيد (قرار 5 ديسمبر). افتراضيًا النهاردة بتوقيت القاهرة، وقابل للتعديل.
+    // قرار المالك 5 ديسمبر (أ — منطق أودو، بعد مراجعة المحاسب): تاريخ الإصدار هو **يوم الإصدار الفعلي**
+    // دايمًا، والاستحقاق قبله مسموح وطبيعي (تحذير في الواجهة بس). ممنوع نزوّر تاريخ المستند لمصلحة الاستحقاق:
+    // الإيراد لازم يترحّل في شهر المستند، ولو شهر الاستحقاق مقفول فالترحيل هيتزحزح لوحده.
+    invoice_date=v.invoice_date===undefined?today:date(v.invoice_date);
   if(period_end<=period_start||!CURRENCIES.includes(v.currency as Currency)||!Array.isArray(v.lines)||v.lines.length<1||v.lines.length>20)return invalid('invalid invoice draft','field_invalid_format');
+  // قرار 5 ديسمبر: تاريخ الإصدار ممنوع في المستقبل. الاستحقاق قبله **مسموح** (زي أودو) وبتحذير في الواجهة بس،
+  // والسقف الوحيد إن الاستحقاق ميبعدش عن تاريخ الإصدار بأكتر من سنة.
+  if(invoice_date>today)return invalid('تاريخ الفاتورة مينفعش يكون في المستقبل.','field_invalid_format');
+  const maxDue=(()=>{const d=new Date(invoice_date+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+365);return d.toISOString().slice(0,10);})();
+  if(due_date>maxDue)return invalid('تاريخ الاستحقاق مينفعش يكون بعد تاريخ الفاتورة بأكتر من سنة.','field_invalid_format');
+  // QA 5 ديسمبر (C3/V4): الاستحقاق مينفعش يسبق بداية الفترة — فحص على السيرفر، مش على الواجهة بس.
+  // منطق أودو (قرار أحمد 5 ديسمبر): تاريخ الاستحقاق مش مربوط ببداية الفترة — أودو بيسمح بيه.
+  // اللي بيحصل دلوقتي: الواجهة بتنبه لو الاستحقاق قبل بداية الفترة، لكن الحفظ مش بيترفض.
   const currency=v.currency as Currency,d=discount(v.discount),seen=new Set<string>();
   let subtotal=0,lineTotal=0;
   const lines=Array.from(v.lines,(raw:unknown):DraftLine=>{
@@ -60,11 +89,11 @@ export function normalizeDraft(input:unknown,cap:number):DraftFacts{
   if(total<=0)return invalid('invoice total must be positive','field_invalid_format');enforceCap(discount_total,subtotal,cap);
   // Allocate the explicit invoice-level discount deterministically against remaining line net, integer only.
   let left=invoice_discount;for(const l of lines){l.invoice_discount=Math.min(left,l.amount-l.line_discount);left-=l.invoice_discount;}
-  return {family_id,period_start,period_end,due_date,currency,subtotal,discount_mode:d.mode,discount_value:d.value,invoice_discount,discount_total,total,cap_bps:cap,lines};
+  return {family_id,period_start,period_end,due_date,invoice_date,currency,subtotal,discount_mode:d.mode,discount_value:d.value,invoice_discount,discount_total,total,cap_bps:cap,lines};
 }
-export const draftRow=(db:D1Database,id:string)=>db.prepare("SELECT d.*,h.status,h.version,(SELECT issued.invoice_id FROM invoice_draft_history issued WHERE issued.draft_id=d.id AND issued.status='confirmed') AS invoice_id FROM invoice_drafts d JOIN invoice_draft_state h ON h.draft_id=d.id WHERE d.id=?1").bind(id).first<DraftRow>();
+export const draftRow=(db:D1Database,id:string)=>db.prepare("SELECT d.*,h.status,h.version,(SELECT issued.invoice_id FROM invoice_draft_history issued WHERE issued.draft_id=d.id AND issued.status='confirmed') AS invoice_id FROM invoice_drafts d JOIN invoice_draft_state h ON h.draft_id=d.id WHERE d.id=?1 AND d.deleted_at IS NULL").bind(id).first<DraftRow>();
 export const draftLines=async(db:D1Database,id:string)=>(await db.prepare('SELECT subscription_id,currency,amount,discount_mode,discount_value,line_discount,invoice_discount FROM invoice_draft_lines WHERE draft_id=?1 ORDER BY subscription_id').bind(id).all<DraftLine>()).results;
-export const draftInput=(d:DraftRow,lines:DraftLine[])=>({family_id:d.family_id,period_start:d.period_start,period_end:d.period_end,due_date:d.due_date,currency:d.currency,discount:{mode:d.discount_mode,value:d.discount_value},lines:lines.map(l=>({subscription_id:l.subscription_id,currency:l.currency,amount:l.amount,discount:{mode:l.discount_mode,value:l.discount_value}}))});
+export const draftInput=(d:DraftRow,lines:DraftLine[])=>({family_id:d.family_id,period_start:d.period_start,period_end:d.period_end,due_date:d.due_date,invoice_date:d.invoice_date,currency:d.currency,discount:{mode:d.discount_mode,value:d.discount_value},lines:lines.map(l=>({subscription_id:l.subscription_id,currency:l.currency,amount:l.amount,discount:{mode:l.discount_mode,value:l.discount_value}}))});
 export function guardDraft(ctx:Ctx,d:DraftRow){
   ctx.tx.assert('SELECT 1 FROM invoice_drafts d JOIN invoice_draft_state h ON h.draft_id=d.id WHERE d.id=?1 AND d.family_id=?2 AND h.version=?3 AND h.status=?4',[d.id,d.family_id,d.version,d.status]);
 }
@@ -82,25 +111,36 @@ async function lineCauses(ctx:Ctx,v:DraftFacts){
     if(s.end_date!==null&&(s.end_date<=v.period_start||s.end_date<=s.start_date))return conflict('subscription ended before the invoice period','invalid_state');
   }
 }
+/** قرار 7 ديسمبر 2026 (اللجنة، ب): ممنوع إنشاء مسودة عادية لو فيه مسودة نشطة في خط نسب تاني أو فاتورة غير ملغية
+ * بنفس (أسرة + عملة + فترة متداخلة). الحارس على السيرفر وذري (ctx.tx.assert) مش تحذير في الواجهة،
+ * والاستثناء الوحيد مسار «فاتورة إضافية» الصريح — لسه مش مبني، فمفيش استثناء يدوي.
+ * ?1 أسرة، ?2 بداية، ?3 نهاية، ?4 خط النسب المستثنى (تعديل نفس المسودة)، ?5 العملة. */
+const HEAD_CONFLICT_SQL="SELECT 'draft' AS kind,d.id AS id,d.reference AS reference FROM invoice_drafts d JOIN invoice_draft_state s ON s.draft_id=d.id WHERE d.family_id=?1 AND d.currency=?5 AND d.deleted_at IS NULL AND s.status='draft' AND d.root_id<>?4 AND d.period_start<?3 AND d.period_end>?2 UNION ALL SELECT 'invoice',i.id,i.reference FROM invoices i WHERE i.family_id IN "+FAMILY_AND_MERGED_SQL+" AND i.currency=?5 AND i.status<>'void' AND i.deleted_at IS NULL AND i.period_start<?3 AND i.period_end>?2 AND i.id NOT IN (SELECT h.invoice_id FROM invoice_draft_history h JOIN invoice_drafts d2 ON d2.id=h.draft_id WHERE d2.root_id=?4 AND h.invoice_id IS NOT NULL) LIMIT 1";
+const HEAD_NO_CONFLICT_SQL="SELECT 1 WHERE NOT EXISTS("+HEAD_CONFLICT_SQL.slice(0,HEAD_CONFLICT_SQL.lastIndexOf(' LIMIT 1'))+")";
+const headClashMessage=(c:{kind:string;id:string;reference:string|null})=>'فيه '+(c.kind==='invoice'?'فاتورة صادرة':'مسودة نشطة')+' ('+(c.reference??c.id)+') بنفس العملة وفترة متداخلة. راجع المستند ده بدل ما تعمل مسودة تانية.';
 export async function stageDraft(ctx:Ctx,v:DraftFacts,policy:DiscountPolicy,parent?:DraftRow,reference?:string){
   const decision=discountDecision(policy,v);if(v.cap_bps!==decision.cap_bps)return conflict('draft discount policy differs','record_changed');
   if(!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(v.family_id).first())return conflict('family unavailable','invalid_state');
   ctx.tx.assert(LIVE_FAMILY_SQL,[v.family_id]);
+  const headArgs=[v.family_id,v.period_start,v.period_end,parent?.root_id??'',v.currency];
+  const clash=await ctx.db.prepare(HEAD_CONFLICT_SQL).bind(...headArgs).first<{kind:string;id:string;reference:string|null}>();
+  if(clash)return conflict(headClashMessage(clash),'duplicate_record','period_start',{existing_kind:clash.kind,existing_id:clash.id,...(clash.reference===null?{}:{existing_reference:clash.reference})});
+  ctx.tx.assert(HEAD_NO_CONFLICT_SQL,headArgs);
   await lineCauses(ctx,v);
   const id=ulid(),root=parent?.root_id??id,at=ctx.now.toISOString();
-  ctx.tx.run('INSERT INTO invoice_drafts(id,family_id,root_id,parent_id,reference,period_start,period_end,due_date,currency,subtotal,discount_mode,discount_value,invoice_discount,discount_total,total,cap_bps,created_at,created_by,updated_at,standard_cap_bps,owner_override) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?17,?19,?20)',[id,v.family_id,root,parent?.id??null,reference??null,v.period_start,v.period_end,v.due_date,v.currency,v.subtotal,v.discount_mode,v.discount_value,v.invoice_discount,v.discount_total,v.total,v.cap_bps,at,ctx.tx.actor,decision.standard_cap_bps,decision.owner_override],{entity:'invoice_drafts',entityId:id,action:'create',after:{family_id:v.family_id,root_id:root,parent_id:parent?.id??null,currency:v.currency,total:v.total,discount_total:v.discount_total,...decision}});
+  ctx.tx.run('INSERT INTO invoice_drafts(id,family_id,root_id,parent_id,reference,period_start,period_end,due_date,invoice_date,currency,subtotal,discount_mode,discount_value,invoice_discount,discount_total,total,cap_bps,created_at,created_by,updated_at,standard_cap_bps,owner_override) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?21,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?17,?19,?20)',[id,v.family_id,root,parent?.id??null,reference??null,v.period_start,v.period_end,v.due_date,v.currency,v.subtotal,v.discount_mode,v.discount_value,v.invoice_discount,v.discount_total,v.total,v.cap_bps,at,ctx.tx.actor,decision.standard_cap_bps,decision.owner_override,v.invoice_date],{entity:'invoice_drafts',entityId:id,action:'create',after:{family_id:v.family_id,root_id:root,parent_id:parent?.id??null,currency:v.currency,total:v.total,discount_total:v.discount_total,...decision}});
   for(const l of v.lines){const lid=ulid();ctx.tx.run('INSERT INTO invoice_draft_lines(id,draft_id,subscription_id,currency,amount,discount_mode,discount_value,line_discount,invoice_discount,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)',[lid,id,l.subscription_id,l.currency,l.amount,l.discount_mode,l.discount_value,l.line_discount,l.invoice_discount,at,ctx.tx.actor],{entity:'invoice_draft_lines',entityId:lid,action:'create',after:{draft_id:id,...l}});}
   history(ctx,id,1,'draft',null,null,decision);return {draft_id:id};
 }
 export async function commitDraft(ctx:Ctx){try{await ctx.tx.commit();}catch(e){if(/billing_draft_(conflict|immutable)|billing_issuance_conflict|ledger_.*conflict|UNIQUE constraint failed: invoice_draft/i.test(String(e)))return conflict('invoice draft conflicts with existing records','record_changed');throw e;}}
 export async function createInvoiceDraft(ctx:Ctx,input:unknown){
-  const actor=await ledgerAuth(ctx),policy=await discountPolicy(ctx,actor),v=normalizeDraft(input,policy.cap_bps);guardActor(ctx,actor);
+  const actor=await ledgerAuth(ctx),policy=await discountPolicy(ctx,actor),v=normalizeDraft(input,policy.cap_bps,cairoToday(ctx.now));guardActor(ctx,actor);
   const r=await stageDraft(ctx,v,policy);await commitDraft(ctx);return r;
 }
 export async function reviseInvoiceDraft(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),x=fields(input,['draft_id','reason_code','draft']),id=sourceId(x.draft_id),why=reason(x.reason_code),d=await draftRow(ctx.db,id);
   if(!d||d.status!=='draft')return conflict('draft unavailable','invalid_state');
-  const policy=await discountPolicy(ctx,actor),v=normalizeDraft(x.draft,policy.cap_bps);
+  const policy=await discountPolicy(ctx,actor),v=normalizeDraft(x.draft,policy.cap_bps,cairoToday(ctx.now));
   if(v.family_id!==d.family_id||v.currency!==d.currency||v.period_start!==d.period_start||v.period_end!==d.period_end)return invalid('draft revision cannot change family, currency or period','record_changed');
   guardActor(ctx,actor);guardDraft(ctx,d);history(ctx,id,2,'superseded',null,why);
   const r=await stageDraft(ctx,v,policy,d);await commitDraft(ctx);return r;
@@ -109,6 +149,24 @@ export async function cancelInvoiceDraft(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),x=fields(input,['draft_id','reason_code']),id=sourceId(x.draft_id),why=reason(x.reason_code),d=await draftRow(ctx.db,id);
   if(!d||d.status!=='draft')return conflict('draft unavailable','invalid_state');
   guardActor(ctx,actor);guardDraft(ctx,d);history(ctx,id,2,'cancelled',null,why);await commitDraft(ctx);return {draft_id:id};
+}
+/**
+ * حذف مسودة (بند 7، خيار «ج» زي أودو 19): «إلغاء» بيسيب السجل، و«حذف» بيشيل المسودة من القايمة.
+ * محصور في مسودة لسه في حالة draft ومااتأكدتش ولا مرة (مفيش سجل تأكيد ولا فاتورة مرتبطة) —
+ * أي مسودة اتأكدت ولو مرة بتتلغي مش بتتحذف، عشان سلسلة المستند ماتتقطعش.
+ * الأثر مايضيعش: صف تدقيق في سجل التدقيق فيه هوية المسودة وملخص محتواها قبل الحذف.
+ */
+export async function deleteInvoiceDraft(ctx:Ctx,input:unknown){
+  const actor=await ledgerAuth(ctx),id=sourceId(input),d=await draftRow(ctx.db,id);
+  if(!d||d.status!=='draft')return conflict('draft unavailable','invalid_state');
+  // مسودة اتأكدت ولو مرة بتتلغي مش بتتحذف — سلسلة المستند ماتتقطعش (نفس الشرط في trigger billing_draft_soft_delete_guard).
+  if(d.invoice_id)return conflict('draft was issued before and cannot be deleted','invalid_state');
+  const confirmed=await ctx.db.prepare("SELECT 1 FROM invoice_draft_history WHERE draft_id=?1 AND status='confirmed' LIMIT 1").bind(id).first();
+  if(confirmed)return conflict('draft was issued before and cannot be deleted','invalid_state');
+  guardActor(ctx,actor);guardDraft(ctx,d);
+  const lines=await draftLines(ctx.db,id);
+  ctx.tx.run('UPDATE invoice_drafts SET deleted_at=?2 WHERE id=?1 AND deleted_at IS NULL',[id,ctx.now.toISOString()],{entity:'invoice_drafts',entityId:id,action:'delete',before:{family_id:d.family_id,period_start:d.period_start,period_end:d.period_end,invoice_date:d.invoice_date,currency:d.currency,subtotal:d.subtotal,discount_total:d.discount_total,total:d.total,version:d.version,lines:lines.map(l=>({subscription_id:l.subscription_id,amount:l.amount,discount_value:l.discount_value}))}});
+  await commitDraft(ctx);return {draft_id:id,deleted:true};
 }
 export async function readInvoiceDraft(ctx:Ctx,input:unknown){
   await ledgerAuth(ctx);const id=sourceId(input),d=await draftRow(ctx.db,id);if(!d)return conflict('draft unavailable','invalid_state');return {...d,lines:await draftLines(ctx.db,id)};

@@ -14,6 +14,7 @@ import { sendBlock, windowOpen } from './guard';
 import { AWAITING_SCAN_LIMIT, SEND_BLOCK_LABELS, SEND_JOB, TEMPLATE_CATEGORIES, type SendBlock, type TemplateCategory } from './keys';
 import { getMessage, getWindow, type MessageRow } from './queries';
 import { workingMinutesBetween } from './windows';
+import { requireExpectedUpdatedAt } from '../../shared/expected-updated-at';
 
 export interface Ctx { db: D1Database; tx: Tx; auth: Authorization; now: Date }
 const REDACTED = '[REDACTED]';
@@ -353,7 +354,7 @@ export async function createTemplate(ctx: Ctx, input: Record<string, unknown>) {
 export async function updateTemplate(ctx: Ctx, id: string, input: Record<string, unknown>) {
   const old = await ctx.db.prepare('SELECT * FROM message_templates WHERE id = ?1 AND deleted_at IS NULL').bind(id).first<TemplateRow & { updated_at: string }>();
   if (!old) throw new ApiError('not_found', 'template not found');
-  if (typeof input.expected_updated_at !== 'string') invalid('expected_updated_at required');
+  requireExpectedUpdatedAt(input.expected_updated_at);
   const v = templateInput(input, true);
   const keys = Object.keys(v);
   if (!keys.length) invalid('nothing to change');

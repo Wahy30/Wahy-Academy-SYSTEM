@@ -1,0 +1,133 @@
+# السويت الكاملة على كل push لـ main وعلى كل PR.
+# ١٦ شارد للـworker + ٤ للويب، والتقسيم من scripts/ci/test-weights.json (زمن كل ملف مقاس)، مش تخمين.
+# job تقرير واحد بيجمع كل الشاردز ويقول كام ملف عدّى وكام فشل واسم كل فاشل، وبيفشل لو فيه فاشل أو شارد ناقص.
+name: Full tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: full-tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  WORKER_SHARDS: 16
+  WEB_SHARDS: 4
+
+jobs:
+  typecheck:
+    name: typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsc -p tsconfig.worker.json
+      - run: npx tsc -p tsconfig.web.json
+
+  worker:
+    name: worker shard ${{ matrix.shard }}/16
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: run shard
+        run: |
+          mkdir -p reports
+          start=$(date +%s%3N)
+          FILES=$(node scripts/ci/shard.mjs --suite worker --shard ${{ matrix.shard }} --total 16)
+          echo "ملفات الشارد: $(echo "$FILES" | wc -l)"
+          if [ -z "$FILES" ]; then
+            echo "الشارد فاضي — مفيش ملفات، مش بنشغّل السويت كلها بالغلط"
+            node -e "require('fs').writeFileSync('reports/worker-${{ matrix.shard }}.json', JSON.stringify({numTotalTests:0,numFailedTests:0,testResults:[]}))"
+            node -e "require('fs').writeFileSync('reports/worker-${{ matrix.shard }}.meta.json', JSON.stringify({wallMs:0}))"
+            exit 0
+          fi
+          npx vitest run --config vitest.config.ts --reporter=json --outputFile=reports/worker-${{ matrix.shard }}.json $FILES
+          rc=$?
+          end=$(date +%s%3N)
+          node -e "require('fs').writeFileSync('reports/worker-${{ matrix.shard }}.meta.json', JSON.stringify({wallMs: Number(process.argv[1])}))" $((end-start))
+          exit $rc
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shard-worker-${{ matrix.shard }}
+          path: reports/
+          if-no-files-found: warn
+
+  web:
+    name: web shard ${{ matrix.shard }}/4
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: run shard
+        run: |
+          mkdir -p reports
+          start=$(date +%s%3N)
+          FILES=$(node scripts/ci/shard.mjs --suite web --shard ${{ matrix.shard }} --total 4)
+          echo "ملفات الشارد: $(echo "$FILES" | wc -l)"
+          if [ -z "$FILES" ]; then
+            echo "الشارد فاضي — مفيش ملفات، مش بنشغّل السويت كلها بالغلط"
+            node -e "require('fs').writeFileSync('reports/web-${{ matrix.shard }}.json', JSON.stringify({numTotalTests:0,numFailedTests:0,testResults:[]}))"
+            node -e "require('fs').writeFileSync('reports/web-${{ matrix.shard }}.meta.json', JSON.stringify({wallMs:0}))"
+            exit 0
+          fi
+          npx vitest run --config vitest.web.config.ts --reporter=json --outputFile=reports/web-${{ matrix.shard }}.json $FILES
+          rc=$?
+          end=$(date +%s%3N)
+          node -e "require('fs').writeFileSync('reports/web-${{ matrix.shard }}.meta.json', JSON.stringify({wallMs: Number(process.argv[1])}))" $((end-start))
+          exit $rc
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shard-web-${{ matrix.shard }}
+          path: reports/
+          if-no-files-found: warn
+
+  report:
+    name: report
+    needs: [typecheck, worker, web]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: shard-*
+          path: reports
+          merge-multiple: true
+      - name: merge reports
+        run: node scripts/ci/report.mjs reports '{"worker":16,"web":4}'

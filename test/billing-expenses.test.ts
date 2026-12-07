@@ -12,6 +12,7 @@ import { confirmExpense,recordExpensePayment,voidExpense,readExpense,readExpense
 import { postJournal,reverseJournal } from '../src/modules/billing/ledger-posting';
 import { changePeriodLock } from '../src/modules/billing/ledger-periods';
 import { reconcileLedger } from '../src/modules/billing/ledger-reconciliation';
+import { recomputeAll } from '../src/modules/billing/reconciliation-issues-store';
 import { createFinancialCategory,reviseFinancialCategory,setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
 import { resetFamilies } from './support/families-harness';
 import { PRIVACY_REGISTRY } from '../src/worker/privacy';
@@ -198,7 +199,8 @@ it('concurrent voids leave exactly one voided row and one reversal journal; the 
 });
 const payInput=(expense_id:string,amount:number,currency='USD',payment_date=day)=>({expense_id,amount,currency,payment_date,idempotency_key:crypto.randomUUID()});
 const voidInput=(expense_id:string,expected_version=2)=>({expense_id,expected_version,reason_code:'correction'});
-const issues=async()=>(await reconcileLedger(ctx(owner),{limit:100,after:null})).issues;
+// قرار الأب ٧ ديسمبر ٢٠٢٦: القراءة مبقتش بتعيد الحساب — الفيكستشر بيكتب برّه المعاملة، فبنعمل الفعل الصريح قبل القراءة.
+const issues=async()=>{await recomputeAll(env.DB);return (await reconcileLedger(ctx(owner),{limit:100,after:null})).issues;};
 const close=(period:string,clock=now)=>changePeriodLock(ctx(owner,env.DB,clock),{period,action:'close',expected_version:0,expected_locked:false});
 const reopen=(period:string,clock=now)=>changePeriodLock(ctx(owner,env.DB,clock),{period,action:'reopen',expected_version:1,expected_locked:true});
 const report=(period_start='2026-01-01',period_end='2026-01-31',currency='USD',category_code:string|null=null)=>readExpensesByPeriod(ctx(),{period_start,period_end,currency,category_code});
@@ -296,7 +298,8 @@ describe('Phase E2 expense accounting',()=>{
   it('reconciliation reports a journal without confirmation, then exact confirmation binds the existing journal',async()=>{
     const id=await draft();await enable();
     const posted=await postJournal(ctx(),{source_type:'expense',source_id:id,posting_kind:'confirm',posting_date:day,currency:'USD',reversal_of:null,lines:[{account_id:'la_software',category_version_id:'fv_software_1',currency:'USD',debit:1000,credit:0,reverses_line_id:null},{account_id:'la_expense_payable',category_version_id:null,currency:'USD',debit:0,credit:1000,reverses_line_id:null}]});
-    expect(await issues()).toContainEqual({source_type:'expense',source_id:id,issue:'orphan'});await rejected(()=>close('2026-01'));
+    // صف البند بقى شايل حقول عرض (document_ref/document_day/journal_posting_date) — مقارنة بالهوية.
+    expect(await issues()).toContainEqual(expect.objectContaining({source_type:'expense',source_id:id,issue:'orphan'}));await rejected(()=>close('2026-01'));
     expect((await confirm(id)).journal_id).toBe(posted.journal_id);expect(await issues()).toEqual([]);expect(await close('2026-01')).toMatchObject({locked:true});
   });
   it('deferral count assertion rejects earlier reopen during confirmation; retry chooses the earlier open month',async()=>{
@@ -356,7 +359,7 @@ describe('Phase E guard hardening — fictional fixtures',()=>{
   it('an unsealed existing reversal blocks confirmation replay, payment and void; it is not silently adopted',async()=>{
     const id=await draft();await enable();await enable('expense_payment');await enable('journal_reversal');const r=await confirm(id);
     await reverseJournal(ctx(),{journal_id:r.journal_id,posting_date:day});
-    expect(await issues()).toContainEqual({source_type:'expense',source_id:id,issue:'amount_mismatch'});
+    expect(await issues()).toContainEqual(expect.objectContaining({source_type:'expense',source_id:id,issue:'amount_mismatch'}));
     await rejectedMessage(()=>confirm(id),'expense does not reconcile');
     await rejectedMessage(()=>recordExpensePayment(ctx(),payInput(id,1)),'expense does not reconcile');
     await rejectedMessage(()=>voidExpense(ctx(),voidInput(id)),'expense does not reconcile');
@@ -365,7 +368,7 @@ describe('Phase E guard hardening — fictional fixtures',()=>{
   it('invalid payment receipt fails exact replay, and invalid original posting facts block settlement',async()=>{
     const id=await draft();await enable();await enable('expense_payment');await confirm(id);const p=payInput(id,100),r=await recordExpensePayment(ctx(),p);
     await corrupt('billing_expense_payments_no_update','UPDATE expense_payments SET payment_date=?2 WHERE id=?1',r.expense_payment_id,'2026-01-15');
-    expect(await issues()).toContainEqual({source_type:'expense_payment',source_id:r.expense_payment_id,issue:'amount_mismatch'});
+    expect(await issues()).toContainEqual(expect.objectContaining({source_type:'expense_payment',source_id:r.expense_payment_id,issue:'amount_mismatch'}));
     await rejectedMessage(()=>recordExpensePayment(ctx(),{...p,payment_date:'2026-01-15'}),'expense payment does not reconcile');
     await corrupt('billing_expense_history_no_update',"UPDATE expense_history SET posting_date=?2 WHERE expense_id=?1 AND status='confirmed'",id,'2026-01-13');
     await rejectedMessage(()=>recordExpensePayment(ctx(),payInput(id,1)),'expense does not reconcile');

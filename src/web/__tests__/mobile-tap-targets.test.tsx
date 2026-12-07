@@ -1,0 +1,48 @@
+/// <reference types="vite/client" />
+// قرار الأب 7 ديسمبر 2026 (بعد مراجعة ٣٩٠): أزرار الشاشات والفورمات والحوارات هدف لمسها ٤٤px،
+// شريط كشف حساب الأسرة بيلف بدل ما يطلع بره الشاشة، ومربع التحديد في القوايم مساحة لمسه ٤٤px
+// بالحشو مش بتكبير المربع. التست بيحرس القواعد نفسها في لايرها، مش لقطة شاشة.
+import { readFileSync } from 'node:fs';
+import { URL as NodeURL } from 'node:url';
+import { expect, it } from 'vitest';
+
+const read = (path: string) => readFileSync(new NodeURL(path, import.meta.url), 'utf8');
+const styles = read('../styles.css');
+const list = read('../list/list.css');
+const billing = read('../../modules/billing/ui/billing.css');
+const statusbar = read('../form/statusbar.css');
+// الملف فيه أكتر من بلوك ٦٤٠ — بنجيب البلوك اللي جواه القاعدة المطلوبة.
+const mobileBlockWith = (css: string, needle: string) => {
+  const at = css.indexOf(needle);
+  expect(at, needle).toBeGreaterThan(-1);
+  const start = css.lastIndexOf('@media (max-width: 640px)', at);
+  expect(start, 'block for ' + needle).toBeGreaterThan(-1);
+  return css.slice(start, css.indexOf('\n}', at) + 2);
+};
+
+it('٤٤px هدف اللمس على الموبايل بييجي من توكن واحد، فقواعد الشاشات ما بتكسره', () => {
+  // التوكن: ٤٠ على الديسكتوب، ٤٤ تحت ٦٤٠
+  expect(styles).toMatch(/\.billing-screen button[^{]*\{[^}]*min-height:\s*var\(--control-min-h, 40px\)/);
+  expect(statusbar).toMatch(/\.wahy-form-actions-toggle[^{]*\{[^}]*min-height:\s*var\(--control-min-h, 40px\)/);
+  const block = mobileBlockWith(styles, 'main button, main a.link, main [role="tab"]');
+  expect(block).toMatch(/:root\s*\{\s*--control-min-h:\s*44px/);
+  // وقاعدة اللمس العامة لسه موجودة للأزرار واللينكات والتابات
+  expect(block).toMatch(/main button, main a\.link, main \[role="tab"\]/);
+});
+
+it('شريط كشف حساب الأسرة بيلف على سطور مش بيمد سطر واحد', () => {
+  const rule = billing.slice(billing.indexOf('.family-statement-actions {'));
+  const body = rule.slice(0, rule.indexOf('}'));
+  expect(body).toMatch(/flex-wrap:\s*wrap/);
+  expect(body).toMatch(/min-width:\s*0/);
+  expect(billing).toMatch(/\.family-statement-actions label \{[^}]*min-width:\s*0/);
+  expect(billing).toMatch(/\.family-statement-actions input\[type="date"\] \{[^}]*max-width:\s*100%/);
+});
+
+it('مربع التحديد في القوايم: مساحة اللمس ٤٤px بالحشو، والمربع نفسه ١٥px', () => {
+  expect(list).toMatch(/\.lv-table \.lv-check input \{ width: 15px; height: 15px; \}/);
+  const block = mobileBlockWith(list, '.lv-table .lv-check { padding-block: 14.5px; }');
+  expect(block).toMatch(/\.lv-table \.lv-check \{ padding-block: 14\.5px; \}/);
+  // 15px مربع + 14.5px فوق + 14.5px تحت = 44px
+  expect(15 + 14.5 * 2).toBe(44);
+});

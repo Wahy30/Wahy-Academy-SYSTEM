@@ -1,5 +1,5 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
 import type { TaskScope } from '../../../contracts/types';
 import { CairoDateTimeField } from '../../../web/components';
@@ -7,6 +7,9 @@ import { cairoDateTimeInput, cairoInputToUtc } from '../../../web/format';
 import { AssigneeField, FamilyField, TeacherField } from './TaskFields';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { scopeLabels, validAssignee, validInstant, validCreate, type TaskChange, type TaskCreate, type TaskView } from './client';
+
+// رسالة واحدة لموعد مش صالح (كانت متكررة حرفيًا في الإنشاء وإعادة الجدولة) + خطوة التصحيح.
+const DUE_INVALID = 'الموعد مش صالح بتوقيت القاهرة. اختار تاريخ ووقت صح.';
 
 export function TaskCreateForm({me,busy,onSubmit,onCancel}:{me:Me;busy:boolean;onSubmit:(input:TaskCreate)=>void;onCancel:()=>void}){
   const [scope,setScope]=useState<TaskScope>('family'),[type,setType]=useState<TaskCreate['type_key']>('next_step');
@@ -19,7 +22,7 @@ export function TaskCreateForm({me,busy,onSubmit,onCancel}:{me:Me;busy:boolean;o
     : scope==='teacher'&&!teacher ? 'اختار المدرس المتعلق بالمهمة.'
     : !validAssignee(assignee) ? 'اختار المسؤول عن المهمة.'
     : !when ? 'حدد موعد التنفيذ.'
-    : !validInstant(body.due_at) ? 'الموعد غير صالح بتوقيت القاهرة.'
+    : !validInstant(body.due_at) ? 'الموعد مش صالح بتوقيت القاهرة. اكتب موعد حقيقي.'
     : !valid ? (type==='followup'&&scope!=='family'?'نوع «متابعة» للأسرة بس، غيّر النوع أو النطاق.':'اختار الأسرة أو المدرس من القائمة تاني.')
     : null;
   function changeScope(next:TaskScope){
@@ -28,7 +31,12 @@ export function TaskCreateForm({me,busy,onSubmit,onCancel}:{me:Me;busy:boolean;o
   function submit(e:FormEvent){
     e.preventDefault();if(!busy&&valid)onSubmit(body);
   }
-  return <form noValidate className="card sales-form" aria-label="إنشاء مهمة" onSubmit={submit} autoComplete="off">
+  // B8-13 (قاعدة 5 ديسمبر): خانة ناقصة = مانع يقدر المستخدم يصلحه، فالزرار شغال والضغط بيودّي على أول خانة ناقصة.
+  const formRef=useRef<HTMLFormElement|null>(null);
+  const focusMissing=()=>{const root=formRef.current;if(!root)return;
+    const fields=[...root.querySelectorAll<HTMLInputElement|HTMLSelectElement>('select, input:not([type="checkbox"]):not([type="hidden"])')].filter(el=>!el.disabled&&!el.value);
+    (fields[0]??root.querySelector<HTMLElement>('select, input'))?.focus();};
+  return <form noValidate className="card sales-form" aria-label="إنشاء مهمة" onSubmit={submit} autoComplete="off" ref={formRef}>
     <h3>بيانات المهمة</h3>
     <fieldset disabled={busy}>
       <div className="sales-fields">
@@ -44,11 +52,11 @@ export function TaskCreateForm({me,busy,onSubmit,onCancel}:{me:Me;busy:boolean;o
         <AssigneeField me={me} scope={scope} value={assignee} onChange={setAssignee} busy={busy}/>
       </div>
     </fieldset>
-    {when&&!due&&<p role="alert">الموعد غير صالح بتوقيت القاهرة.</p>}
-    <p className="hint">المهام المرتبطة بالفواتير والتجارب والإنذارات بتتولد من النظام، مش من شاشة الإنشاء اليدوي.</p>
+    {when&&!due&&<p role="alert">{DUE_INVALID}</p>}
+    <p className="hint">المهام المرتبطة بالفواتير والتجارب والإنذارات بتتولد من السيستم، مش من شاشة الإنشاء اليدوي.</p>
     {reason && <DisabledReason id="task-create-reason">{reason}</DisabledReason>}
     <div className="screen-actions">
-      <button className="primary-action" type="submit" disabled={busy||!valid} {...reasonAttrs(reason, 'task-create-reason')}>{busy?'الطلب قيد المراجعة…':'إنشاء المهمة'}</button>
+      <button className="primary-action" type="submit" disabled={busy} onClick={(e)=>{if(!valid){e.preventDefault();focusMissing();}}} {...reasonAttrs(reason, 'task-create-reason')}>{busy?'الطلب قيد المراجعة…':'إنشاء المهمة'}</button>
       <button className="link" type="button" disabled={busy} onClick={onCancel}>إلغاء الإنشاء</button>
     </div>
   </form>;
@@ -74,7 +82,7 @@ export function TaskActionForm({me,row,action,busy,onSubmit,onCancel}:ActionProp
     {action==='assign'&&<AssigneeField me={me} scope={row.scope} value={assignee} onChange={setAssignee} busy={busy}/>}
     {action==='reschedule'&&<div className="sales-fields">
       <CairoDateTimeField label="الموعد الجديد بتوقيت القاهرة" value={when} onChange={setWhen} disabled={busy} required/>
-      {when&&!due&&<p role="alert">الموعد غير صالح بتوقيت القاهرة.</p>}
+      {when&&!due&&<p role="alert">{DUE_INVALID}</p>}
     </div>}
     <div className="screen-actions">
       <button className="primary-action" type="submit" disabled={busy||!valid}>{busy?'جاري الحفظ…':action==='complete'?'تأكيد الإتمام':'حفظ التعديل'}</button>

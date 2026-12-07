@@ -6,6 +6,7 @@ import { cairoToday } from '../src/shared/time';
 import { createAdSpendAccount } from '../src/modules/billing/ad-spend';
 import { resetFamilies } from './support/families-harness';
 import { ROLES, http, ok, expectError, run, snapshotOf, businessOf, setSource, closeMonth, wipe, LEDGER_GUARDS, uuid, sctx } from './support/finance-routes';
+import { storedRoleOf } from './support/auth-harness';
 
 const tables = ['expenses', 'expense_history', 'expense_payments', 'ad_spend_accounts', 'ad_spend_account_history', 'ad_spend_entries', 'ad_spend_observations', 'ad_spend_postings', 'period_lock_actions'];
 const snapshot = snapshotOf(tables), business = businessOf(tables);
@@ -159,4 +160,43 @@ describe('AD-01/02 manual ad spend (owner only, AC-AD0)', () => {
     const a = await account(today());
     await expectError(snapshot, () => http('POST', '/billing/ad-spend/manual', { role: 'owner', body: spend(a) }), 409, 'conflict');
   });
+});
+
+it('accountant can read a real expense, create a draft and see the catalog/drafts, but cannot revise, confirm, cancel, void or pay', async () => {
+  const acct=storedRoleOf('accountant'); // users.role CHECK allows six roles only (migration 0005); the accountant is stored as coordinator with role_key='accountant' (migration 0156)
+  // تنظيف قبل الإدخال: id ثابت من غير تنظيف بيكسر الملف لو اتشغّل بعد ملف تاني في نفس العملية (UNIQUE users.id).
+  await run("DELETE FROM users WHERE id='u_accountant'");
+  await run("INSERT INTO users(id,name,username,email,password_hash,role,role_key,active,created_at,updated_at) VALUES('u_accountant','Fake Accountant','fake_acct','fake_acct@example.test','x',?1,?2,1,?3,?3)",acct.stored,acct.key,new Date().toISOString());
+  const id=await draft();
+  const read=await ok<{expense:{expense_id:string}}>(http('GET',e(id),{role:'accountant'}));
+  expect(read.expense.expense_id).toBe(id);
+  // قرار ٧ ديسمبر ٢٠٢٦ (EXPENSE_ACCESS.write + تريجر 0188): المحاسب بيسجّل المصروف — **الإنشاء بس**.
+  // مبلغ مختلف عن مصروفات التستات التانية عشان حارس التكرار ما يرفضوش.
+  const made=await ok<{expense_id:string}>(http('POST','/billing/expenses',{role:'accountant',body:{expense:facts({amount:1300}),idempotency_key:uuid()}}));
+  expect(made.expense_id).toBeTruthy();
+  // وبيشوف كتالوج التصنيفات والمسودات، وإلا ينشئ ومايعرفش يختار تصنيف.
+  expect((await ok<{rows:unknown[]}>(http('GET','/billing/expense-categories',{role:'accountant'}))).rows.length).toBeGreaterThan(0);
+  await ok(http('GET','/billing/expenses',{role:'accountant'}));
+  // وباقي العمليات زي ما هي: بوابة الكتابة الإدارية (ledgerAuth) جوه الخدمة بترفضه.
+  for(const [method,path,body] of [
+    ['PATCH',e(id),{expense_id:id,expected_version:1,expense:facts({amount:2000})}],
+    ['POST',e(id,'confirm'),{expense_id:id,expected_version:1,deferral_reason:null}],
+    ['POST',e(id,'payments'),{expense_id:id,idempotency_key:uuid(),amount:100,currency:'EGP',paid_at:'2026-12-07',method:'cash'}],
+    ['POST',e(id,'cancel'),{expense_id:id,expected_version:1,reason_code:'duplicate'}],
+    ['POST',e(id,'void'),{expense_id:id,expected_version:1,reason_code:'correction'}],
+  ] as [string,string,unknown][]) await expectError(snapshot,()=>http(method,path,{role:'accountant',body}),403,'forbidden');
+});
+
+// تريجر 0188: الفاعل الغلط لازم يطلع 403 بسبب بيقول مين المسموح له — مش 409 تعارض.
+it('sales cannot create an expense: 403 with the writer-not-permitted reason', async () => {
+  const r=await http('POST','/billing/expenses',{role:'sales',body:{expense:facts({amount:1400}),idempotency_key:uuid()}});
+  const j=await r.json<{error:{code:string;reason?:string}}>();
+  expect({status:r.status,code:j.error.code,reason:j.error.reason}).toEqual({status:403,code:'forbidden',reason:'expense_writer_not_permitted'});
+});
+
+// التكرار الحقيقي (نفس مفتاح التكرار بمحتوى مختلف) يفضل 409 — التوسيع مالمسش حارس التكرار.
+it('the same idempotency key with a different amount is still a real conflict: 409', async () => {
+  const key=uuid();
+  await ok(http('POST','/billing/expenses',{role:'admin',body:{expense:facts({amount:1500}),idempotency_key:key}}));
+  await expectError(snapshot,()=>http('POST','/billing/expenses',{role:'admin',body:{expense:facts({amount:1600}),idempotency_key:key}}),409,'conflict');
 });

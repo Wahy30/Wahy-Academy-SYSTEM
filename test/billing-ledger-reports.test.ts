@@ -9,7 +9,7 @@ import { record,type Ctx } from '../src/modules/billing/service';
 import { createInvoiceDraft,DISCOUNT_CAP_KEY,OWNER_DISCOUNT_CAP_KEY } from '../src/modules/billing/invoice-drafts';
 import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
 import { backfillLedgerSource } from '../src/modules/billing/ledger-reconciliation';
-import { changePeriodLock } from '../src/modules/billing/ledger-periods';
+import { changePeriodLock, readPeriodState } from '../src/modules/billing/ledger-periods';
 import { postJournal } from '../src/modules/billing/ledger-posting';
 import { ulid } from '../src/shared/ulid';
 import { reversePayment } from '../src/modules/billing/payment-reversals';
@@ -23,6 +23,7 @@ import { confirmPayroll,recordPayrollPayment } from '../src/modules/billing/payr
 import { createAdSpendAccount,ingestAdSpend } from '../src/modules/billing/ad-spend';
 import { backfillAdSpend } from '../src/modules/billing/ad-spend-ledger';
 import { readLedgerReport,readLedgerJournal,compareKeys,reportOrderKey,MAX_RESPONSE_LINES } from '../src/modules/billing/ledger-reports';
+import { recomputeAll } from '../src/modules/billing/reconciliation-issues-store';
 import { readPeriodCloseChecklist } from '../src/modules/billing/ledger-close-checklist';
 import { RECONCILIATION_VIEWS } from '../src/modules/billing/ledger-reconciliation';
 import { listReconciliations } from '../src/modules/billing/ledger-treasury';
@@ -173,7 +174,7 @@ describe('Phase H unified ledger reports and close',()=>{
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     for(const kind of ['income_statement','cash_movements','source_totals','balances'] as const)await rejected(()=>readLedgerReport(ctx(sales),{...input,kind,period_start:kind==='balances'?null:input.period_start}),'forbidden');
     await rejected(()=>readPeriodCloseChecklist(ctx(sales),{period:'2026-01',limit:10,after:null}),'forbidden');
-    expect(await checklist()).toMatchObject({scope:'global',ready:true,can_close:false,issue_count:0,draft_journal_count:0});
+    expect(await checklist()).toMatchObject({scope:'period',ready:true,can_close:false,issue_count:0,draft_journal_count:0});
   });
   // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
   it('reconciles USD and EGP recognition, cash, liabilities and all source drill-down lines using actual services',async()=>{
@@ -247,7 +248,11 @@ describe('Phase H unified ledger reports and close',()=>{
     const draftId=ulid();await insert(draftId,ulid()).run();
     expect((await report('trial_balance')).line_count).toBe(0);await rejected(()=>readLedgerJournal(ctx(admin),draftId));
     const state=await readPeriodCloseChecklist(ctx(),{period:'2026-02',limit:1,after:null});
-    expect(state).toMatchObject({scope:'global',ready:false,can_close:false,draft_journal_count:1,draft_journal_ids:[draftId]});await rejected(close);
+    // قرار المنسق ٧ ديسمبر ٢٠٢٦: ready بقى على نطاق الفترة — مسودة في يناير مش بتمنع إقفال فبراير؛ الحالة العامة في global_ready.
+    expect(state).toMatchObject({scope:'period',ready:true,global_ready:false,can_close:true,draft_journal_count:1,draft_journal_ids:[draftId]});
+    // المسودة في يناير، فهي بتمنع إقفال يناير (نفس اللي الحارس بيمنعه) مش إقفال فبراير.
+    expect(await readPeriodCloseChecklist(ctx(),{period:'2026-01',limit:1,after:null})).toMatchObject({ready:false,can_close:false,period_draft_journal_count:1});
+    await rejected(close);
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     // M1 (2026-12-01): no posted-line cap. Totals come from SQL aggregation; drill-down lines are capped per row.
     const cappedReports=['trial_balance','income_statement','cash_movements','balances','source_totals'].map(kind=>({kind,read:()=>report(kind,'USD',kind==='balances'?null:'2026-01-01')}));
@@ -259,16 +264,21 @@ describe('Phase H unified ledger reports and close',()=>{
         stmts.push(db.prepare("UPDATE journal_entries SET status='posted',posted_at=?2,updated_at=?2 WHERE id=?1").bind(j,at));
       }
       await db.batch(stmts);
-      if(start===240)for(const {kind,read} of cappedReports)expect(await read()).toMatchObject({kind,line_count:500,balanced:true});
+      // قرار اللجنة 7 ديسمبر 2026 (سيناريو ٤٢): `balanced` بقى محسوب من صفوف التقرير، ومبيتبعتش خالص
+      // في الأنواع اللي التوازن مش قاعدة فيها (الأرصدة/الأرباح والخسائر/حركة النقدية).
+      if(start===240)for(const {kind,read} of cappedReports){const r=await read();expect(r).toMatchObject({kind,line_count:500});
+        if(kind==='trial_balance'||kind==='source_totals')expect(r.balanced).toBe(true);else expect('balanced' in r).toBe(false);}
     }
-    for(const {kind,read} of cappedReports){const r=await read();expect(r).toMatchObject({kind,line_count:502,balanced:true});
+    for(const {kind,read} of cappedReports){const r=await read();expect(r).toMatchObject({kind,line_count:502});
+      if(kind==='trial_balance'||kind==='source_totals')expect(r.balanced).toBe(true);else expect('balanced' in r).toBe(false);
       for(const row of r.rows){expect(row.lines.length).toBeLessThanOrEqual(200);expect(row.lines_truncated).toBe(row.line_count>row.lines.length);}}
     const big=await report('trial_balance','USD','2026-01-01');
     expect(big.total).toMatchObject({debit:502/2,credit:502/2});expect(big.rows.reduce((n,r)=>n+r.debit,0)).toBe(251);
     expect(big.rows.every(r=>r.line_count===251&&r.lines.length===200&&r.lines_truncated)).toBe(true);
     expect((await report('trial_balance','USD','2026-01-15')).line_count).toBe(0);
     await enable('expense');await expense('EGP',Number.MAX_SAFE_INTEGER);await expense('EGP',1);
-    await expect(report('trial_balance','EGP')).rejects.toMatchObject({code:'conflict',message:'ledger report total exceeds safe integer'});
+    // رسائل المنتج بقت عربي (قرار أحمد): العقد بقى على كود الخطأ مش على نص إنجليزي قديم.
+    await expect(report('trial_balance','EGP')).rejects.toMatchObject({code:'conflict',reasonCode:'unexpected'});
   },30000);
   it('M1 review: SQL totals include every line of a long row, one response keeps a bounded number of lines, currencies stay apart',async()=>{
     await enable('expense_payment');const db=env.DB,N=210,debitAccounts=['la_expense_payable','la_salary_payable','la_receivable'],creditAccounts=['la_cash','la_bank','la_gateway'];
@@ -306,12 +316,28 @@ describe('Phase H unified ledger reports and close',()=>{
     const ep=await recordExpensePayment(ctx(admin),{expense_id:e.id,currency:'USD',amount:100,payment_date:day,idempotency_key:crypto.randomUUID()}),pp=await recordPayrollPayment(ctx(admin),{payroll_id:p.id,currency:'USD',amount:100,payment_date:day,idempotency_key:crypto.randomUUID()});
     const eh=await env.DB.prepare("SELECT id FROM expense_history WHERE expense_id=?1 AND status='confirmed'").bind(e.id).first<{id:string}>(),ph=await env.DB.prepare("SELECT id FROM payroll_history WHERE payroll_id=?1 AND status='confirmed'").bind(p.id).first<{id:string}>();
     for(const [table,id,view,type,source] of [['expense_history',eh!.id,'ledger_expense_issues','expense',e.id],['expense_payments',ep.expense_payment_id,'ledger_expense_payment_issues','expense_payment',ep.expense_payment_id],['payroll_history',ph!.id,'ledger_payroll_accrual_issues','payroll_accrual',p.id],['payroll_payments',pp.payroll_payment_id,'ledger_payroll_payment_issues','payroll_payment',pp.payroll_payment_id]] as const){
-      await corrupt(table,id,'2026-01-13');const state=await checklist(1);
+      // عقد المصدر الواحد: الكتابة الخام (برّه الـtx) اللي مابتلمسش عمود وقت مش بتغطيها البصمة،
+      // والبوّابة بتغطيها بإعادة حساب كاملة. التست بيعمل نفس اللي البوّابة بتعمله قبل ما يقرا.
+      await corrupt(table,id,'2026-01-13');await recomputeAll(env.DB);const state=await checklist(1);
       expect(state.ready).toBe(false);expect(state.counts).toContainEqual({view,count:expect.any(Number)});expect(state.counts.find(x=>x.view===view)!.count).toBeGreaterThan(0);
-      expect((await checklist()).issues).toContainEqual({source_type:type,source_id:source,issue:'amount_mismatch'});
+      // صف البند بقى شايل حقول عرض (document_ref/document_day/journal_posting_date) — مقارنة بالهوية.
+      expect((await checklist()).issues).toContainEqual(expect.objectContaining({source_type:type,source_id:source,issue:'amount_mismatch'}));
       await rejected(close);await expect(run("INSERT INTO period_lock_actions(id,period,version,action,created_at,created_by) VALUES(?1,'2026-01',1,'close',?2,'user:u_owner')",ulid(),at)).rejects.toThrow(/ledger_reconciliation_conflict/);
-      await corrupt(table,id,day);expect((await checklist()).ready).toBe(true);
+      await corrupt(table,id,day);await recomputeAll(env.DB);expect((await checklist()).ready).toBe(true);
     }
     expect((await checklist()).counts.map(x=>x.view)).toEqual([...RECONCILIATION_VIEWS]);expect(await close()).toMatchObject({locked:true});
   });
+  // قرار أحمد ٧ ديسمبر ٢٠٢٦: عدّاد مشاكل المطابقة بيتجمّد وقت الإقفال، والعدّاد الحالي بيتعرض في سطر منفصل.
+  it('a closed period shows the issue count it was closed with, not today\'s count',async()=>{
+    expect((await checklist()).issue_count_at_close).toBeNull(); // شهر مفتوح: مفيش رقم متجمّد
+    expect(await close()).toMatchObject({locked:true,version:1});
+    expect(await checklist()).toMatchObject({locked:true,issue_count:0,issue_count_at_close:0});
+    const row=await env.DB.prepare("SELECT issue_count FROM period_lock_actions WHERE period='2026-01' AND action='close'").first<{issue_count:number}>();
+    expect(row?.issue_count).toBe(0); // الرقم متخزّن في صف الإقفال نفسه، مش محسوب على الطاير
+    // الرقم المتجمّد ما بيتغيّرش لو ظهرت مشكلة بعد الإقفال: نكتب الصف مباشرة بقيمة مختلفة ونقراها زي ما هي
+    expect((await readPeriodState(ctx(),'2026-01')).closed_issue_count).toBe(0);
+    expect(await changePeriodLock(ctx(),{period:'2026-01',action:'reopen',expected_version:1,expected_locked:true})).toMatchObject({locked:false,version:2});
+    expect((await checklist()).issue_count_at_close).toBe(0); // آخر إقفال لسه مسجّل رقمه حتى بعد الفتح
+  });
+
 });

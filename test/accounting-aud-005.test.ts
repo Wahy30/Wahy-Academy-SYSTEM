@@ -82,7 +82,8 @@ it('AUD-005 allows exact replay but refuses a second journal for a payment with 
   // Test-only single batch with guard restored; exact existing generic replay remains read-only.
   const historical=await historicalDuplicateFixture(env.DB,db=>postJournal(ctx(admin,db),alternate));
   expect(historical.journal_id).not.toBe(j.journal_id);
-  expect(await sourceIssues(env.DB,'payment',p.payment_id)).toEqual(expect.arrayContaining(['duplicate','amount_mismatch']));
+  // عقد ٧ ديسمبر ٢٠٢٦ (0192): القيد التاني بنوع ترحيل مختلف ← posting_kind_mismatch بدل amount_mismatch العام.
+  expect(await sourceIssues(env.DB,'payment',p.payment_id)).toEqual(expect.arrayContaining(['duplicate','posting_kind_mismatch']));
   const corrupted=await snapshot();expect(await postJournal(ctx(),exact)).toEqual({journal_id:j.journal_id});expect(await postJournal(ctx(),alternate)).toEqual(historical);
   await expect(postJournal(ctx(),paymentPosting(p.payment_id,day,'third'))).rejects.toMatchObject({code:'conflict'});
   await expect(backfill(p.payment_id)).rejects.toMatchObject({code:'conflict'});

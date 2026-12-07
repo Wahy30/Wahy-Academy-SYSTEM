@@ -2,14 +2,14 @@
 import { ulid } from '../../shared/ulid';
 import { CURRENCIES,type Currency } from '../../contracts/types';
 import { cairoToday } from '../../shared/time';
-import { conflict,invalid,sha256 } from './validation';
+import { conflict,invalid,sha256,IDEMPOTENCY_KEY_TEXT } from './validation';
 import { ledgerConflict } from './ledger-common';
 import type { Ctx } from './service';
 import { stageJournal,isPeriodLocked } from './ledger-posting';
 // T-3/T-1 (QA 4 Dec 2026): كل رفض في المسار ده بيسمّي السبب والخانة، والواجهة بتعرض نص السبب العربي.
 export function currency(v:unknown):Currency{if(!CURRENCIES.includes(v as Currency))return invalid('explicit currency required','field_invalid_format','currency');return v as Currency;}
 export function amount(v:unknown):number{if(typeof v!=='number'||!Number.isSafeInteger(v)||v<=0)return invalid('positive integer minor units required','field_invalid_format','amount');return v;}
-export async function correctionKey(prefix:string,v:unknown){if(typeof v!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v))return invalid('UUID v4 required');return sha256(prefix+':'+v.toLowerCase());}
+export async function correctionKey(prefix:string,v:unknown){if(typeof v!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v))return invalid(IDEMPOTENCY_KEY_TEXT,'field_invalid_format','idempotency_key');return sha256(prefix+':'+v.toLowerCase());}
 export const correctionConflict=(e:unknown)=>ledgerConflict(e)||/billing_credit_conflict|billing_credit_immutable|UNIQUE constraint failed: (credit_notes|credit_note_history|credit_ledger|payment_reversals|payment_allocation_reversals|payment_reversal_receipts|credit_applications)/i.test(String(e));
 /** QA-I20: the refusal names the source that is actually off. Only credit notes keep the old "correction" wording. */
 export async function enabledSource(ctx:Ctx,type:string){

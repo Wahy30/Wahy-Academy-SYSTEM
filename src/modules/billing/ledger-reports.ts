@@ -21,7 +21,7 @@ const SELECT=`SELECT l.id AS line_id,j.id AS journal_id,j.source_type,j.source_i
 export const POSTED_LEDGER_LINES_SQL=SELECT;
 export const CASH_ACCOUNT_CODES=['cash','bank','gateway'] as const;
 const cash=new Set<string>(CASH_ACCOUNT_CODES),controls=new Set(['receivable','family_credit','expense_payable','salary_payable']);
-function add(a:number,b:number){const n=a+b;if(!Number.isSafeInteger(a)||!Number.isSafeInteger(b)||!Number.isSafeInteger(n))return conflict('ledger report total exceeds safe integer');return n;}
+function add(a:number,b:number){const n=a+b;if(!Number.isSafeInteger(a)||!Number.isSafeInteger(b)||!Number.isSafeInteger(n))return conflict('مجموع التقرير أكبر من الحد اللي بنحسب بيه بدقة، فمينفعش نعرضه كرقم نهائي. راجع القيود الكبيرة أو كلّم المحاسب المسؤول.','unexpected');return n;}
 function revenue(l:LedgerLine){return l.account_type==='revenue'||l.account_type==='contra_revenue'?l.credit-l.debit:0;}
 function expense(l:LedgerLine){return l.account_type==='expense'?l.debit-l.credit:0;}
 function pnl(l:LedgerLine){return ['revenue','contra_revenue','expense'].includes(l.account_type);}
@@ -83,21 +83,21 @@ interface SelectionStats{line_count:number;debit:number|null;credit:number|null;
  * Cursor is live, not a durable snapshot across requests.
  */
 export async function readLedgerReport(ctx:Ctx,input:unknown){
-  await ledgerAuth(ctx);const v=fields(input,['kind','period_start','period_end','currency','limit','after']),kind=v.kind as Kind,cur=currency(v.currency),end=date(v.period_end),start=v.period_start===null?null:date(v.period_start),limit=v.limit,after=v.after;
-  if(!KINDS.includes(kind)||(kind==='balances')!==(start===null)||start!==null&&start>end)return invalid('invalid ledger report period or kind');
+  await ledgerAuth(ctx,false,false,true);const v=fields(input,['kind','period_start','period_end','currency','limit','after']),kind=v.kind as Kind,cur=currency(v.currency),end=date(v.period_end),start=v.period_start===null?null:date(v.period_start),limit=v.limit,after=v.after;
+  if(!KINDS.includes(kind)||(kind==='balances')!==(start===null)||start!==null&&start>end)return invalid('نوع التقرير أو الفترة مش صح. اختار نوع من القايمة وفترة صحيحة، وخلّي البداية قبل النهاية.','field_invalid_format','kind');
   if(typeof limit!=='number'||!Number.isSafeInteger(limit)||limit<1||limit>100||after!==null&&(typeof after!=='string'||after.length>512))return invalid('invalid ledger report page');
   const sel=SELECTION(kind),binds=[cur,start,end];
   let stats:SelectionStats|null,groupRows:GroupRow[];
   try{
     stats=await ctx.db.prepare(`WITH sel AS (${SELECT} AND j.currency=?1 AND (?2 IS NULL OR j.posting_date>=?2) AND j.posting_date<=?3) SELECT COUNT(*) AS line_count,SUM(debit) AS debit,SUM(credit) AS credit,SUM(CASE WHEN debit<0 OR credit<0 OR (debit>0)=(credit>0) THEN 1 ELSE 0 END) AS bad FROM sel`).bind(...binds).first<SelectionStats>();
     groupRows=(await ctx.db.prepare(`${sel} SELECT gk,MIN(account_id) AS account_id,MIN(account_code) AS account_code,MIN(account_number) AS account_number,MIN(account_label) AS account_label,MIN(account_type) AS account_type,MIN(category_code) AS category_code,MIN(${EFFECTIVE}) AS effective,SUM(debit) AS debit,SUM(credit) AS credit,SUM(CASE WHEN account_type IN ('revenue','contra_revenue') THEN credit-debit ELSE 0 END) AS revenue,SUM(CASE WHEN account_type='expense' THEN debit-credit ELSE 0 END) AS expense,SUM(CASE WHEN (is_cash=1 OR account_code IN ('cash','bank','gateway')) THEN debit ELSE 0 END) AS cash_in,SUM(CASE WHEN (is_cash=1 OR account_code IN ('cash','bank','gateway')) THEN credit ELSE 0 END) AS cash_out,COUNT(*) AS line_count FROM g GROUP BY gk ORDER BY gk`).bind(...binds).all<GroupRow>()).results;
-  }catch(e){if(/integer overflow/i.test(String(e)))return conflict('ledger report total exceeds safe integer');throw e;}
+  }catch(e){if(/integer overflow/i.test(String(e)))return conflict('مجموع التقرير أكبر من الحد اللي بنحسب بيه بدقة، فمينفعش نعرضه كرقم نهائي. راجع القيود الكبيرة أو كلّم المحاسب المسؤول.','unexpected');throw e;}
   if(!stats||!Number.isSafeInteger(stats.line_count))return conflict('ledger report selection unavailable');
   if((stats.bad??0)!==0)return conflict('invalid posted ledger line');
-  if(!Number.isSafeInteger(stats.debit??0)||!Number.isSafeInteger(stats.credit??0))return conflict('ledger report total exceeds safe integer');
+  if(!Number.isSafeInteger(stats.debit??0)||!Number.isSafeInteger(stats.credit??0))return conflict('مجموع التقرير أكبر من الحد اللي بنحسب بيه بدقة، فمينفعش نعرضه كرقم نهائي. راجع القيود الكبيرة أو كلّم المحاسب المسؤول.','unexpected');
   if((stats.debit??0)!==(stats.credit??0))return conflict('posted ledger selection is unbalanced');
   const total=totals(),mapped=groupRows.map(g=>{
-    for(const n of [g.debit,g.credit,g.revenue,g.expense,g.cash_in,g.cash_out,g.line_count])if(!Number.isSafeInteger(n))return conflict('ledger report total exceeds safe integer');
+    for(const n of [g.debit,g.credit,g.revenue,g.expense,g.cash_in,g.cash_out,g.line_count])if(!Number.isSafeInteger(n))return conflict('مجموع التقرير أكبر من الحد اللي بنحسب بيه بدقة، فمينفعش نعرضه كرقم نهائي. راجع القيود الكبيرة أو كلّم المحاسب المسؤول.','unexpected');
     const t=totals();t.debit=g.debit;t.credit=g.credit;t.revenue=g.revenue;t.expense=g.expense;t.net_income=add(g.revenue,-g.expense);t.debit_balance=add(g.debit,-g.credit);t.cash_in=g.cash_in;t.cash_out=g.cash_out;t.cash_net=add(g.cash_in,-g.cash_out);
     for(const f of ['debit','credit','revenue','expense','cash_in','cash_out'] as const)total[f]=add(total[f],t[f]);
     return {g,t};
@@ -118,8 +118,28 @@ export async function readLedgerReport(ctx:Ctx,input:unknown){
     const all=byKey.get(g.gk)??[],ls=all.slice(0,Math.max(0,budget));budget-=ls.length;
     return {...t,key:orderKey(g),account_id:source?null:g.account_id,account_code:source?null:g.account_code,account_number:source?null:(g.account_number??null),account_label:source?null:(g.account_label??null),account_type:source?null:g.account_type,category_code:income?g.category_code:null,category_label:income?categoryLabel(g.category_code,null):null,source_type:source||income?g.effective:null,line_count:g.line_count,lines:ls,lines_truncated:g.line_count>ls.length,journal_ids:[...new Set(ls.map(l=>l.journal_id))],normal_balance:normalBalance(source?null:g.account_type,t.debit_balance)};
   });
-  return {kind,currency:cur,period_start:start,period_end:end,as_of:kind==='balances'?end:null,total,balanced:true,line_count:stats.line_count,row_count:mapped.length,rows,next_cursor:eligible.length>limit?rows[rows.length-1]!.key:null};
+  // سيناريو ٤٢ (قرار اللجنة 7 ديسمبر 2026): `balanced` كان راية ثابتة true بينما الحارس فوق بيتحسب على الدفتر كله
+  // بينما صفوف التقرير مفلترة — يعني الشاشة كانت بتقول «متوازن» عن حاجة تانية غير اللي بتعرضها.
+  // دلوقتي: في ميزان المراجعة وإجماليات المصادر (التوازن قاعدة فيها) بيتحسب من نفس صفوف التقرير،
+  // ولو مش متوازن بيرجع خطأ صريح مش راية كدابة. وفي الأرصدة/الأرباح والخسائر/حركة النقدية التوازن مش قاعدة
+  // فالحقل مبيتبعتش خالص بدل ما يبعت true.
+  const balancedKind=kind==='trial_balance'||kind==='source_totals',balanced=total.debit===total.credit;
+  if(balancedKind&&!balanced)return conflict('بنود التقرير مش متوازنة، فمينفعش يتعرض كرقم نهائي. راجع القيود الناقصة أو كلّم المحاسب المسؤول.','period_needs_reconciliation');
+  return {kind,currency:cur,period_start:start,period_end:end,as_of:kind==='balances'?end:null,total,...(balancedKind?{balanced}:{}),line_count:stats.line_count,row_count:mapped.length,rows,next_cursor:eligible.length>limit?rows[rows.length-1]!.key:null};
 }
+/** تصدير حركات الدفتر: كل الحركات المطابقة للفلاتر، من غير سقف العرض. سقف أمان أعلى بكتير برسالة واضحة. */
+export const EXPORT_MAX_LINES=20000;
+export async function readLedgerExportLines(ctx:Ctx,input:unknown){
+  await ledgerAuth(ctx);const v=fields(input,['kind','period_start','period_end','currency']),kind=v.kind as Kind,cur=currency(v.currency),end=date(v.period_end),start=v.period_start===null?null:date(v.period_start);
+  if(!KINDS.includes(kind)||(kind==='balances')!==(start===null)||start!==null&&start>end)return invalid('نوع التقرير أو الفترة مش صح. اختار نوع من القايمة وفترة صحيحة، وخلّي البداية قبل النهاية.','field_invalid_format','kind');
+  const rows=(await ctx.db.prepare(`${SELECT} AND j.currency=?1 AND (?2 IS NULL OR j.posting_date>=?2) AND j.posting_date<=?3 AND ${KIND_FILTER[kind]} ORDER BY j.posting_date,j.id,l.id LIMIT ${EXPORT_MAX_LINES+1}`)
+    .bind(cur,start,end).all<LedgerLine&{account_number:string|null;account_label:string|null}>()).results;
+  if(rows.length>EXPORT_MAX_LINES)return conflict(TOO_MANY_ROWS);
+  let debit=0,credit=0;
+  for(const r of rows){debit=add(debit,r.debit);credit=add(credit,r.credit);}
+  return {kind,currency:cur,period_start:start,period_end:end,rows,debit,credit};
+}
+
 interface JournalHeader{id:string;source_type:string;source_id:string;posting_kind:string;posting_date:string;currency:Currency;reversal_of:string|null;status:string}
 const HEADER="SELECT id,source_type,source_id,posting_kind,posting_date,currency,reversal_of,status FROM journal_entries WHERE id=?1 AND status='posted'";
 // Allowlisted projections only. No note/payee/description/receipt/contact fields or idempotency keys.

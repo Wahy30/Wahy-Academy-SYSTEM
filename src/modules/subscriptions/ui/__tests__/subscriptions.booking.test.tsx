@@ -1,7 +1,7 @@
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Me } from '../../../../web/api';
+import { HttpError, type Me } from '../../../../web/api';
 import * as familyClient from '../../../families/ui/client';
 import * as teacherClient from '../../../teachers/ui/client';
 import * as client from '../client';
@@ -38,10 +38,10 @@ describe('booking client guards and validation without POST',()=>{
     await expect(client.writeSubscription(actor,changedDraft,family,otherTeacher,pkg,sig,original,bookingNow)).rejects.toMatchObject({status:403});expect(f).not.toHaveBeenCalled();
   });
   it('initial create has no guessed currency, date, zone or selected IDs',()=>{
-    expect(bookingDraft()).toEqual({family_id:'',child_id:'',teacher_id:'',package_id:'',currency:'',start_date:'',tz:'',schedules:[],override_reason:''});
+    expect(bookingDraft()).toEqual({family_id:'',child_id:'',teacher_id:'',package_id:'',currency:'',start_date:'',tz:'',schedules:[],override_reason:'',backdate_reason:''}); // 7 ديسمبر: حقل سبب الأثر الرجعي (فاضي افتراضيًا)
   });
   it('change initializes only scheduling fields and never initializes currency or new start date',()=>{
-    expect(bookingDraft(old)).toEqual({family_id:old.family_id,child_id:old.child_id,teacher_id:old.teacher_id,package_id:old.package!.id,currency:'',start_date:'',tz:old.schedule_tz,schedules:slots,override_reason:''});
+    expect(bookingDraft(old)).toEqual({family_id:old.family_id,child_id:old.child_id,teacher_id:old.teacher_id,package_id:old.package!.id,currency:'',start_date:'',tz:old.schedule_tz,schedules:slots,override_reason:'',backdate_reason:''});
   });
   const invalidDrafts:readonly [string,Partial<BookingDraft>][]=[
     ['wrong_family',{family_id:'fictional-other-family'}],['foreign_child',{child_id:'fictional-other-child'}],
@@ -198,6 +198,25 @@ describe('booking DOM, loader gates and submit',()=>{
     await render(<CapacityOverride me={me(role)} value="" disabled={false} onChange={vi.fn()}/>);
     expect(Array.from(host.querySelectorAll('option')).map(o=>o.value)).toEqual(role==='owner'||role==='admin'?['',...CAPACITY_OVERRIDE_KEYS]:[]);
   });
+  it('رفض سعة المدرس بيبان بسببه وخطوته، والفورم بيفضل مفتوح مش «البيانات اتغيّرت»',async()=>{
+    loaders();
+    vi.spyOn(client,'writeSubscription').mockRejectedValue(new HttpError(409,'conflict',undefined,client.BOOKING_CONFLICTS['teacher_at_capacity']));
+    vi.spyOn(client,'bookingSnapshot').mockResolvedValue({rows:[],limitReached:false});
+    await render(form(me('owner')));
+    await set('الأسرة',family.id);await set('الطفل',draft.child_id);await set('المدرس',teacher.id);await set('الباقة',pkg.id);
+    await set('تاريخ البداية',draft.start_date);await set('المنطقة الزمنية',draft.tz);await set('عملة الاشتراك','EGP');
+    for(let i=0;i<slots.length;i++){
+      await click('إضافة موعد');
+      const row=host.querySelectorAll('.booking-slot')[i]!;
+      const day=row.querySelector<HTMLSelectElement>('select')!,time=row.querySelector<HTMLInputElement>('input[type=time]')!;
+      await act(async()=>{day.value=String(slots[i]!.weekday);day.dispatchEvent(new Event('change',{bubbles:true}));});
+      await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(time,slots[i]!.start_local);time.dispatchEvent(new Event('input',{bubbles:true}));});
+    }
+    await click('تأكيد إنشاء الاشتراك');
+    expect(host.textContent).toContain('المدرس وصل لحد ساعاته الأسبوعية');
+    expect(host.textContent).not.toContain('البيانات اتغيّرت');
+    expect(button('تأكيد إنشاء الاشتراك')!.disabled).toBe(false);
+  });
   it('create requires explicitly chosen currency even when all other fields valid and server at limit',async()=>{
     const spy=loaders(),save=vi.fn(),write=vi.spyOn(client,'writeSubscription').mockResolvedValue({subscription:created,capacity}),snapshot=vi.spyOn(client,'bookingSnapshot').mockResolvedValue({rows:[],limitReached:false});
     await render(form(me('coordinator'),undefined,save));expect(input('عملة الاشتراك')?.value).toBe('');expect(host.textContent).toContain('محتاجة تأكيد المالك');expect(spy.family).not.toHaveBeenCalled();expect(spy.capacity).not.toHaveBeenCalled();
@@ -215,8 +234,9 @@ describe('booking DOM, loader gates and submit',()=>{
       expect(day.value).toBe(String(slots[i]!.weekday));expect(time.value).toBe(slots[i]!.start_local);
     }
     expect(host.querySelectorAll('.booking-slot')).toHaveLength(pkg.lessons_per_week);expect(input('عملة الاشتراك')?.value).toBe('');
-    expect(button('تأكيد إنشاء الاشتراك')?.disabled).toBe(true);
+    expect(button('تأكيد إنشاء الاشتراك')?.disabled).toBe(false);
     await act(async()=>{host.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));});expect(snapshot).not.toHaveBeenCalled();expect(write).not.toHaveBeenCalled();
+    expect(host.contains(document.activeElement)).toBe(true);
     await set('عملة الاشتراك','EGP');expect(button('تأكيد إنشاء الاشتراك')?.disabled).toBe(false);
     expect(host.textContent).not.toMatch(/12345|123\.45/);expect(host.querySelector('input[name=amount]')).toBeNull();
     await click('تأكيد إنشاء الاشتراك');expect(write).toHaveBeenCalledTimes(1);expect(write.mock.calls[0]?.[1]).toEqual(draft);expect(save).toHaveBeenCalledWith(created,capacity);

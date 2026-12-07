@@ -22,7 +22,7 @@ import { cairoToday } from '../src/shared/time';
 import { ulid } from '../src/shared/ulid';
 import { createCard,resetFamilies } from './support/families-harness';
 const at='2026-01-15T12:00:00.000Z',now=new Date(at),day='2026-01-14';
-const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'};
+const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},owner2:Principal={kind:'user',userId:'u_owner2',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'};
 function context(p:Principal=admin,clock=now,db=env.DB):{ctx:Ctx;tx:TxImpl}{
   const tx=new TxImpl({db,module:def,actor:p.kind==='user'?`user:${p.userId}`:`service:${p.tokenId}`,now:()=>clock});
   return {ctx:{db,now:clock,auth:authorize(p,'billing.recordPayment')!,tx},tx};
@@ -86,7 +86,7 @@ it('AUD-002b-e rejects the other offset on every correction and void, and accept
     const target=await invoice(f,'2026-02-01','2026-03-01'),application={origin_id:lot.id,invoice_id:target,amount:100,currency:'USD',idempotency_key:key()};
     await check(edge,c=>applyCredit(c,application));
     const a=await stmt('SELECT id FROM payment_allocations WHERE payment_id=?1',p).first<{id:string}>();if(!a)throw Error('missing allocation');
-    const refundKey=key(),approval=await createRefundApproval(ctx(owner,new Date(edge.instant)),{payment_id:p,amount:100,currency:'USD',reason_code:'service_cancelled',allocations:[{allocation_id:a.id,amount:100}],idempotency_key:refundKey,requester_user_id:'u_admin',credit_lot_id:lot.id});
+    const refundKey=key(),approval=await createRefundApproval(ctx(owner2,new Date(edge.instant)),{payment_id:p,amount:100,currency:'USD',reason_code:'service_cancelled',allocations:[{allocation_id:a.id,amount:100}],idempotency_key:refundKey,requester_user_id:'u_admin',credit_lot_id:lot.id});
     await check(edge,c=>recordRefund(c,{approval_id:approval.approval_id,idempotency_key:refundKey}));
     const g=await fixture(),j=await invoice(g),payment=await paid(g,j),reversal={payment_id:payment,currency:'USD',mode:'to_credit',reason_code:'correction',reversal_reason:'تصحيح قيد مسجل',idempotency_key:key()};
     await check(edge,c=>reversePayment(c,reversal));

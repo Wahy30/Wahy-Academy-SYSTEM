@@ -1,5 +1,6 @@
 import { STAGE_KEYS, type StageKey } from '../../../contracts/types';
 import { isIsoDate } from '../../../shared/time';
+import { previousMonth } from './periods';
 import { permissionScope } from '../../../web/access';
 import { api, HttpError, type Me } from '../../../web/api';
 export const canReadReports=(me:Me)=>permissionScope(me,'reports.read')==='all';
@@ -18,7 +19,7 @@ export type ReportGaps={cohortConversion:null;firstPayment:null;conversionRate:n
 export const reportGaps:ReportGaps={cohortConversion:null,firstPayment:null,conversionRate:null,subscriptionChanges:null,billableHours:null,teacherCapacity:null,dataCompleteness:null,weeklyReport:null,ownerReport:null};
 export const validRange=(from:string,to:string)=>isIsoDate(from)&&isIsoDate(to)&&Date.parse(to)>Date.parse(from)&&Date.parse(to)-Date.parse(from)<=31*86400000;
 export const validMonth=(month:string)=>/^\d{4}-(0[1-9]|1[0-2])$/.test(month)&&month>='1001-01'&&month<='9998-12';
-export function previousMonth(month:string){const [y,m]=month.split('-').map(Number);return m===1?(y-1)+'-12':y+'-'+String(m-1).padStart(2,'0');}
+export { previousMonth } from './periods';
 const object=(value:unknown):Record<string,unknown>|null=>value!==null&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:null;
 const value=(v:unknown,signed=false,integer=false):Measure=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=Number.MAX_SAFE_INTEGER&&(signed||v>=0)&&(!integer||Number.isSafeInteger(v))?(v===0?0:v):null;
 const flag=(v:unknown):boolean|null=>typeof v==='boolean'?v:null;
@@ -34,17 +35,20 @@ export async function loadFunnel(me:Me,from:string,to:string,signal:AbortSignal,
 // Shared by the funnel tab and the weekly/monthly composites (same server shape).
 export function parseFunnel(r:Record<string,unknown>,from:string,to:string,basis:FunnelBasis='event_date'):Funnel{
   if(r.from!==from||r.to!==to||r.basis!==basis||r.to_exclusive!==true)throw malformed();
+  // قرار أحمد ٧ ديسمبر ٢٠٢٦ (61be2bd1): مفيش حالة «مش متاح» — التقرير بيحسب من نفس المصدر لحظيًا لو الملخص اليومي
+  // مش محسوب أو قديم، فـ`summary_status` بقى دايمًا 'available'. الحقل بيتقرا للعرض بس، ومفيش فرع بيرجّع null بناءً
+  // عليه. فروع «لسه بيتحسب» في FunnelReport/PeriodReports/OwnerDashboard مش متوصّلة من التغيير ده.
   const available=r.summary_status!=='unavailable';
   if(available&&!object(r.entered))throw malformed();
   const entered=object(r.entered)??{},samples=object(r.samples),stageSamples=object(samples?.entered);
   const stages=Object.fromEntries(STAGE_KEYS.map(k=>[k,sample(stageSamples?.[k])])) as Funnel['stageSamples'];
   // Sparse entered map: the server explicitly emits a zero sample for a stage with no transitions.
   // Without that explicit zero, absent/invalid values stay null. Never default a missing response field to zero.
-  const counts=Object.fromEntries(STAGE_KEYS.map(k=>[k,!available?null:Object.hasOwn(entered,k)?value(entered[k],false,true):stages[k]?.count===0?0:null])) as Funnel['entered'];
+  const counts=Object.fromEntries(STAGE_KEYS.map(k=>[k,Object.hasOwn(entered,k)?value(entered[k],false,true):stages[k]?.count===0?0:null])) as Funnel['entered'];
   const ev=object(r.stage_evidence),perStage=(v:unknown)=>{const o=object(v);return Object.fromEntries(STAGE_KEYS.map(k=>[k,o&&Object.hasOwn(o,k)?value(o[k],false,true):null])) as Partial<Record<StageKey,number|null>>;};
-  const evidence=!available||!ev?null:{undocumented:perStage(ev.undocumented),direct:perStage(ev.direct),attendedDocumented:value(ev.attended_documented,false,true)};
-  return {from,to,basis,available,entered:counts,converted:available?value(r.converted,false,true):null,stageSamples:stages,convertedSample:sample(samples?.converted),evidence,
-    cohortSize:basis==='first_conversation'&&available?value(r.cohort_size,false,true):null,conversionPercent:basis==='first_conversation'&&available?value(r.conversion_percent):null,cohortSample:sample(samples?.cohort),undocumentedPath:basis==='first_conversation'&&available?value(r.undocumented_path_families,false,true):null};
+  const evidence=!ev?null:{undocumented:perStage(ev.undocumented),direct:perStage(ev.direct),attendedDocumented:value(ev.attended_documented,false,true)};
+  return {from,to,basis,available,entered:counts,converted:value(r.converted,false,true),stageSamples:stages,convertedSample:sample(samples?.converted),evidence,
+    cohortSize:basis==='first_conversation'?value(r.cohort_size,false,true):null,conversionPercent:basis==='first_conversation'?value(r.conversion_percent):null,cohortSample:sample(samples?.cohort),undocumentedPath:basis==='first_conversation'?value(r.undocumented_path_families,false,true):null};
 }
 // قايمة الأسر ورا كل رقم (قرار الأربعة ٣:٤٤ م): نفس الفترة، والعدّ جاي من السيرفر من نفس استعلام الرقم.
 export type StageEntrySource='event'|'direct'|'import';
@@ -110,7 +114,7 @@ export async function loadMonthly(me:Me,month:string|null,signal:AbortSignal):Pr
 // System health (T10-07): owner/admin only, observational.
 export type HealthStatus='ok'|'stale'|'failed'|'unknown';
 export type CronSignal={status:HealthStatus;at:string|null;lastSuccessAt:string|null;ageMs:Measure;thresholdMs:Measure};
-export type SystemHealth={asOf:string;cron:{every5m:CronSignal;daily:CronSignal};events:{status:HealthStatus;failed:Measure;retryable:Measure};jobs:{status:HealthStatus;queued:Measure;running:Measure;failed:Measure};dailyStats:{status:HealthStatus;stale:number;total:number};alerts:{status:HealthStatus;open:Measure}};
+export type SystemHealth={asOf:string;cron:{every5m:CronSignal;daily:CronSignal};events:{status:HealthStatus;failed:Measure;retryable:Measure};jobs:{status:HealthStatus;queued:Measure;running:Measure;failed:Measure};dailyStats:{status:HealthStatus;stale:number;total:number};alerts:{status:HealthStatus;open:Measure;dueToday:Measure;overdue:Measure;planned:Measure;dueTotal:Measure}};
 export const canReadSystemHealth=(me:Me)=>(me.user.role==='owner'||me.user.role==='admin')&&permissionScope(me,'system.health')==='all';
 const status=(v:unknown):HealthStatus=>v==='ok'||v==='stale'||v==='failed'?v:'unknown';
 const str=(v:unknown)=>typeof v==='string'?v:null;
@@ -123,7 +127,7 @@ export async function loadSystemHealth(me:Me,signal:AbortSignal):Promise<SystemH
   const metrics=Array.isArray(d.metrics)?d.metrics.map(object):[];
   return {asOf:r.as_of,cron:{every5m:cron(c.every5m),daily:cron(c.daily)},events:{status:status(e.status),failed:value(e.failed_count,false,true),retryable:value(e.retryable_failed_count,false,true)},
     jobs:{status:status(j.status),queued:value(j.queued_count,false,true),running:value(j.running_count,false,true),failed:value(j.failed_count,false,true)},
-    dailyStats:{status:status(d.status),stale:metrics.filter(m=>m?.status!=='ok').length,total:metrics.length},alerts:{status:status(a.status),open:value(a.open_count,false,true)}};
+    dailyStats:{status:status(d.status),stale:metrics.filter(m=>m?.status!=='ok').length,total:metrics.length},alerts:{status:status(a.status),open:value(a.open_count,false,true),dueToday:value(a.due_today,false,true),overdue:value(a.overdue,false,true),planned:value(a.planned,false,true),dueTotal:value(a.due_total,false,true)}};
 }
 
 // ===== part 74: owner charts =====
@@ -153,6 +157,6 @@ export async function loadRevenueSeries(me:Me,signal:AbortSignal):Promise<Revenu
 /** One conversion definition for the owner screens: paid ÷ new families, both from the same cohort funnel response (families whose first conversation is in the period). */
 export function paidOverNew(f:Pick<Funnel,'available'|'entered'|'basis'>):{percent:number|null;paid:Measure;newFamilies:Measure}{
   const paid=f.entered.paid,newFamilies=f.entered.new_conversation;
-  if(f.basis!=='first_conversation'||!f.available||paid===null||newFamilies===null||newFamilies===0)return {percent:null,paid,newFamilies};
+  if(f.basis!=='first_conversation'||paid===null||newFamilies===null||newFamilies===0)return {percent:null,paid,newFamilies};
   return {percent:Math.round((paid*10000)/newFamilies)/100,paid,newFamilies};
 }

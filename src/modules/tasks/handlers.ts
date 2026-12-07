@@ -18,6 +18,7 @@ import { taskExistsSql } from './queries';
 import { computeStage } from '../pipeline/queries';
 import { cancelContactTasks, cancelOpenTasks, completeOpenTasks, createTask, hasOpenTeacherTask, NO_OPEN_TEACHER_TASK_SQL, NO_OPEN_FAMILY_FOLLOWUP_SQL } from './service';
 import { assertFollowupEligible, cancelConvertedFollowups } from './followup-cadence';
+import { systemAlertInTx } from './system-alert';
 
 const REDACTED = '[REDACTED]';
 
@@ -295,28 +296,21 @@ export const onTeacherSuspended: EventHandler<'teacher.suspended'> = async (even
   }, now);
 };
 
-/** بند الاستعادة ١: تنبيه نظام لطابور الإدارة بنفس شكل تنبيهات worker/alerts (assignee من الإعدادات، dedupe على المفتاح). */
-function resetCodeAlert(tx: HandlerCtx['tx'], now: Date, dedupeKey: string, title: string, actor: string) {
-  const alertId = ulid();
-  tx.run(
-    `INSERT INTO tasks (id, scope, type_key, title, due_at, assignee_id, status, dedupe_key, created_at, created_by, updated_at)
-     VALUES (?1, 'system', 'system_alert', ?2, ?3,
-       COALESCE((SELECT json_extract(value_json, '$') FROM settings WHERE key = 'tasks.system_alert_assignee_id' AND deleted_at IS NULL), 'role:admin'),
-       'open', ?4, ?3, ?5, ?3)
-     ON CONFLICT (dedupe_key) DO NOTHING`,
-    [alertId, title, now.toISOString(), dedupeKey, actor],
-    { entity: 'tasks', entityId: alertId, action: 'create', after: { type_key: 'system_alert', dedupe_key: dedupeKey } },
-  );
-}
-
-/** كل كود استعادة بيتصدر لازم يرفع تنبيه — مفيش إصدار صامت. */
-export const onResetCodeIssued: EventHandler<'auth.resetCodeIssued'> = async (event, { tx, now }) => {
+/**
+ * إصدار كود استعادة كلمة سر: **سجل مراجعة بس** (قرار 7 ديسمبر، بعد ما الجرس اتلوث بـ٢٨ إشعار استعادة).
+ * التسجيل نفسه مش هنا: `issueResetCode` بيكتب صف `password_reset_codes/issue` في نفس ترانزاكشن الإصدار،
+ * فالسجل مضمون حتى لو التنبيه اتشال. مفيش مهمة مفتوحة ولا إشعار: حدث روتيني مالوش فعل مطلوب.
+ * اللي محتاج فعل هو الحالة الأمنية (`onResetCodeFlagged`) — دي تنبيه حقيقي بمهمة وإشعار.
+ */
+export const onResetCodeFlagged: EventHandler<'auth.resetCodeFlagged'> = async (event, { env, tx, now }) => {
   const p = event.payload;
-  resetCodeAlert(tx, now, `reset_code_issued:${p.codeId}`, `كود استعادة كلمة سر اتصدر لحساب ${p.userId} بواسطة ${p.issuedBy}.`, `user:${p.issuedBy}`);
+  const name = async (id: string) => (await env.DB.prepare('SELECT username FROM users WHERE id = ?1').bind(id).first<{ username: string }>())?.username ?? null;
+  const who = await name(p.userId), issuer = await name(p.issuedBy);
+  systemAlertInTx(tx, {
+    dedupeKey: `reset_code_flagged:${p.codeId}`,
+    title: `كود استعادة كلمة سر${who ? ' «' + who + '»' : ''} اتسترد من نفس عنوان الشبكة اللي اتصدر منه${issuer ? ' («' + issuer + '»)' : ''}. راجع إن كان الاسترداد سليمًا.`,
+    actor: `user:${p.userId}`,
+    at: now.toISOString(),
+  });
 };
 
-/** استرداد من نفس عنوان شبكة المُصدر ← تنبيه منفصل للمراجعة. */
-export const onResetCodeFlagged: EventHandler<'auth.resetCodeFlagged'> = async (event, { tx, now }) => {
-  const p = event.payload;
-  resetCodeAlert(tx, now, `reset_code_flagged:${p.codeId}`, `كود استعادة كلمة السر لحساب ${p.userId} اتسترد من نفس عنوان الشبكة الخاص بمُصدره (${p.issuedBy}). راجع إن كان الاسترداد سليمًا.`, `user:${p.userId}`);
-};

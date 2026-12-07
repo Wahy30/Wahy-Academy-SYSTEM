@@ -14,11 +14,17 @@ const SHAPE: Record<(typeof FIELDS)[number], RegExp | null> = {
   address: null, payment_details: null, invoice_notes: null,
 };
 /** يرجّع null لو القيمة غير صالحة. القيمة الفاضية مسموحة (الحقل مش هيظهر في المستندات). */
-export function cleanProfile(input: unknown): AcademyProfile | null {
+export function cleanProfile(input: unknown): AcademyProfile | null { return mergeProfile(EMPTY_PROFILE, input); }
+/**
+ * PATCH = دمج جزئي: بيبدأ من البروفايل المحفوظ، والحقل الغائب بيفضل زي ما هو.
+ * (استبدال كامل كان بيمسح الاسم والتواصل واللوجو لما أي عميل يبعت حقل واحد بس، ويرجّع 200.)
+ */
+export function patchProfile(base: AcademyProfile, input: unknown): AcademyProfile | null { return mergeProfile(base, input); }
+function mergeProfile(base: AcademyProfile, input: unknown): AcademyProfile | null {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) return null;
   const raw = input as Record<string, unknown>;
   if (Object.keys(raw).some(k => !KEYS(k))) return null;
-  const out = { ...EMPTY_PROFILE };
+  const out = { ...base };
   if (raw.logo_has_name !== undefined) { if (typeof raw.logo_has_name !== 'boolean') return null; out.logo_has_name = raw.logo_has_name; }
   for (const f of FIELDS) {
     if (raw[f] === undefined) continue;

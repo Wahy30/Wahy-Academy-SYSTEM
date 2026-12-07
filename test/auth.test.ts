@@ -6,6 +6,7 @@ import { sha256Hex } from '../src/shared/crypto';
 import { ulid } from '../src/shared/ulid';
 import { codeFor, loginFull, PW, resetAuth, seedUser, send, wrongCode } from './support/auth-harness';
 import { count } from './support/harness';
+import { IP_RATE_LIMIT, RATE_LIMIT } from '../src/modules/core/auth';
 
 beforeEach(resetAuth);
 
@@ -170,10 +171,11 @@ describe('2FA — إجباري للمالك والإدارة', () => {
   });
 });
 
-describe('rate limit — بيوقف بعد ٥ محاولات غلط', () => {
-  it('٥ كلمات سر غلط ← السادسة مقفولة (429) حتى بكلمة السر الصح', async () => {
+// قرار 7 ديسمبر 2026: القفل على الحساب ١٠ محاولات/١٥ دقيقة، والـIP حاجز منفصل ٥٠/٥ دقايق (كان الاتنين ٥/٥).
+describe('rate limit — الحساب بيتقفل بعد محاولات غلط، والشبكة بعد حد أعلى بكتير', () => {
+  it('كلمات سر غلط لحد حد الحساب ← اللي بعدها مقفولة (429) حتى بكلمة السر الصح', async () => {
     const u = await seedUser('sales');
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < RATE_LIMIT.maxFails; i++) {
       // كل محاولة من IP مختلف — القفل على اليوزر نفسه
       expect((await send('POST', '/auth/login', { body: { username: u.username, password: `wrong-${i}-xxxxx` }, ip: `192.0.2.${10 + i}` })).status).toBe(401);
     }
@@ -183,9 +185,9 @@ describe('rate limit — بيوقف بعد ٥ محاولات غلط', () => {
     expect(r.cookie).toBeNull();
   });
 
-  it('٥ محاولات غلط من نفس الـ IP على يوزرات مختلفة ← الـ IP يتقفل', async () => {
+  it('محاولات غلط كتير من نفس الـ IP على يوزرات مختلفة ← الـ IP يتقفل (وحد الحساب مايتأثرش)', async () => {
     const other = await seedUser('sales');
-    for (let i = 0; i < 5; i++) await send('POST', '/auth/login', { body: { username: `ghost_${i}`, password: 'wrong-password-x' }, ip: '192.0.2.50' });
+    for (let i = 0; i < IP_RATE_LIMIT.maxFails; i++) await send('POST', '/auth/login', { body: { username: `ghost_${i}`, password: 'wrong-password-x' }, ip: '192.0.2.50' });
     expect((await send('POST', '/auth/login', { body: { username: other.username, password: PW }, ip: '192.0.2.50' })).status).toBe(429);
     expect((await send('POST', '/auth/login', { body: { username: other.username, password: PW }, ip: '192.0.2.51' })).status).toBe(200);
   });
@@ -198,10 +200,10 @@ describe('rate limit — بيوقف بعد ٥ محاولات غلط', () => {
     expect((await send('POST', '/auth/login', { body: { username: u.username, password: PW }, ip: '192.0.2.90' })).status).toBe(200);
   });
 
-  it('٥ أكواد 2FA غلط ← مقفول', async () => {
+  it('أكواد 2FA غلط لحد حد الحساب ← مقفول', async () => {
     const u = await seedUser('admin', { totp: true });
     const r = await send('POST', '/auth/login', { body: { username: u.username, password: PW }, ip: '192.0.2.120' });
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < RATE_LIMIT.maxFails; i++) {
       expect((await send('POST', '/auth/2fa/verify', { body: { code: await wrongCode(u.secret!) }, cookie: r.cookie, ip: `192.0.2.${121 + i}` })).status).toBe(401);
     }
     const last = await send('POST', '/auth/2fa/verify', { body: { code: await codeFor(u.secret!) }, cookie: r.cookie, ip: '192.0.2.130' });
@@ -210,7 +212,7 @@ describe('rate limit — بيوقف بعد ٥ محاولات غلط', () => {
 
   it('القفل بيخلص بعد مدته', async () => {
     const u = await seedUser('sales');
-    for (let i = 0; i < 5; i++) await send('POST', '/auth/login', { body: { username: u.username, password: 'wrong-password-x' }, ip: `192.0.2.${140 + i}` });
+    for (let i = 0; i < RATE_LIMIT.maxFails; i++) await send('POST', '/auth/login', { body: { username: u.username, password: 'wrong-password-x' }, ip: `192.0.2.${140 + i}` });
     expect((await send('POST', '/auth/login', { body: { username: u.username, password: PW }, ip: '192.0.2.150' })).status).toBe(429);
     const past = new Date(Date.now() - 20 * 60e3).toISOString();
     await env.DB.prepare('UPDATE login_attempts SET locked_until = ?1, first_fail_at = ?1').bind(past).run();
@@ -220,7 +222,7 @@ describe('rate limit — بيوقف بعد ٥ محاولات غلط', () => {
   it('تغيير كلمة السر من «حسابي»: ٥ محاولات غلط للحالية ← مقفول، والقفل بيمنع الدخول كمان (مراجعة #3 نقطة ١)', async () => {
     const u = await seedUser('sales');
     const cookie = await loginFull(u, '192.0.2.220');
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < RATE_LIMIT.maxFails; i++) {
       expect((await send('POST', '/auth/password', { cookie, body: { current: `wrong-${i}-xxxxx`, next: 'New-Fake-Pass-22' }, ip: `192.0.2.${221 + i}` })).status).toBe(400);
     }
     const locked = await send('POST', '/auth/password', { cookie, body: { current: PW, next: 'New-Fake-Pass-22' }, ip: '192.0.2.230' });

@@ -6,6 +6,7 @@ import { ulid } from '../../shared/ulid';
 import { isIanaZone } from '../../shared/time';
 import { ACTIVE_USER_WITH_ROLE_SQL, getUserRef } from '../core/queries';
 import { GENDER_KEYS, LANGUAGE_KEYS, SUBJECT_KEYS } from './keys';
+import { requireExpectedUpdatedAt } from '../../shared/expected-updated-at';
 type Input = Record<string, unknown>;
 export const fail = (m: string): never => {
   throw new ApiError('validation', m);
@@ -41,8 +42,9 @@ export function bool(v: unknown, field: string): boolean {
 }
 
 export function expected(v: unknown): string {
-  if (typeof v !== 'string' || !v) fail('expected_updated_at required (reload)');
-  return v as string;
+  // QA 7 ديسمبر 2026 (ميوس): الرسالة كانت إنجليزي داخلي، وبعدها field_unknown اللي نصها للواجهة مش لمستدعي API.
+  // بقت من مساعد واحد مشترك بيسمّي الخانة ويقول يعمل إيه.
+  return requireExpectedUpdatedAt(v);
 }
 
 export function zone(v: unknown, field: string): string {

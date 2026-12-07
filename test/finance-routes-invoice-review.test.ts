@@ -94,6 +94,10 @@ describe('011 gap (a) financeCtx single-layer checks (assertGate)', () => {
   const auth = (role: 'owner' | 'admin' | 'sales', permission: Permission = 'billing.recordPayment', scope: Authorization['scope'] = 'all'): Authorization => ({ principal: user(role), permission, scope });
   const all = () => 'all';
   it('passes when every layer is satisfied (control)', () => { expect(assertGate(GATES.I, auth('admin'), all)).toMatchObject({ role: 'admin' }); });
+  it('uses the effective grant map for both invoice gate permissions', () => {
+    const principal = { ...user('admin'), grants: { 'billing.read': 'all', 'billing.recordPayment': 'all' } } as const;
+    expect(assertGate(GATES.I, { ...auth('admin'), principal })).toBe(principal);
+  });
   it('role layer alone: a non-owner/admin role with every grant is denied', () => { expect(() => assertGate(GATES.I, auth('sales'), all)).toThrow('ledger administration required'); });
   it('scope-all layer alone: scope own is denied', () => { expect(() => assertGate(GATES.I, auth('admin', 'billing.recordPayment', 'own'), all)).toThrow('ledger administration required'); });
   it('grants loop alone: missing billing.read (one grant) is denied', () => { expect(() => assertGate(GATES.I, auth('admin'), (_r, g) => g === 'billing.read' ? null : 'all')).toThrow('ledger administration required'); });

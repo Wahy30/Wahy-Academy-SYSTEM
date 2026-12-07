@@ -1,0 +1,29 @@
+/* Shared settings primitives. No dependency on finance or report styles. */
+.config-panel{padding:clamp(.85rem,2.3vw,1.6rem);min-width:0;}
+.config-panel h3{margin:0;font-size:1.13rem;}
+.config-panel-heading{margin-block-end:1.15rem;}
+.config-panel-heading p,.config-form header p{margin:.25rem 0 0;color:var(--muted);font-size:13px;}
+.config-form{color:var(--ink);line-height:1.67;}
+.config-form *{box-sizing:border-box;min-inline-size:0;}
+.config-form button{font-weight:600;}
+.config-form input,.config-form select{font:inherit;width:100%;min-height:40px;padding:.65rem .75rem;background:#fff;border:1px solid var(--border-strong);border-radius:var(--radius);color:var(--ink);}
+.config-form fieldset{display:grid;gap:.9rem;min-inline-size:0;}
+.config-form legend{font-weight:700;}
+.config-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:1rem;align-items:start;}
+.config-footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem;padding:.85rem 0 0;}
+.config-notice{padding:1rem;margin-block:1rem;overflow-wrap:anywhere;}
+.config-secondary{border-radius:9px;padding:.45rem .85rem;}
+@media(max-width:600px){.config-footer>button{width:100%;}}
+@media(max-width:640px){.config-form{padding-block-end:4.5rem;}}
+/* G (6 ديسمبر): بدائل الإعدادات لكلاسات الفواتير اللي كانت مستعارة — نفس القيم بالحرف، فالشكل مبيتغيرش.
+   config-card / config-callout = القيم النهائية اللي billing-panel / billing-notice كانوا بيوصلولها في البيلد
+   (billing.css بيتحمّل بعد styles.css في index.html، فقيمه هي اللي بتكسب): زاوية 16px وظل البطاقة، و12px وخلفية neutral-soft للملاحظة.
+   لوحات Gmail والإيميلات وPayPal كانت بالشكل ده، فبتفضل بيه؛ ConfigGroup بيفضل على config-panel زي ما هو. */
+.config-card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:clamp(.85rem,2.3vw,1.6rem);box-shadow:0 5px 22px #6245170a;min-width:0;}
+.config-card h3{margin:0;color:var(--ink);font-size:1.13rem;}
+.config-callout{background:var(--neutral-soft);border:1px solid var(--border);border-radius:12px;padding:1rem;margin-block:1rem;overflow-wrap:anywhere;}
+.config-note{font-size:13px;color:var(--muted);margin:.3rem 0;}
+.config-upload{background:var(--surface)!important;color:var(--ink-2)!important;border:1px solid var(--border-strong)!important;}
+.config-upload:hover:not(:disabled){background:var(--surface-2)!important;border-color:var(--brand)!important;color:var(--brand)!important;}
+.month-field{display:inline-flex;gap:.4rem;align-items:center;}
+.month-field select{min-width:6.5rem;}

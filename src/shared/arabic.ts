@@ -10,3 +10,24 @@ export function invoicesText(n: number): string {
 export function overdueInvoicesText(n: number): string {
   return n === 2 ? 'فاتورتين متأخرتين' : `${invoicesText(n)} متأخرة`;
 }
+
+import { ARABIC_MONTHS } from './months';
+export { ARABIC_MONTHS };
+/** 2026-11 ← «نوفمبر 2026»: اسم الشهر والسنة لرسالة الفترة المقفولة (Phase G). نص مش فترة بيرجع زي ما هو. */
+export function arabicMonthText(period: string): string {
+  const m = /^(\d{4})-(\d{2})$/.exec(period);
+  if (!m) return period;
+  const month = Number(m[2]);
+  return month >= 1 && month <= 12 ? `${ARABIC_MONTHS[month - 1]} ${m[1]}` : period;
+}
+/** 2026-11-15 ← «15 نوفمبر 2026»: نفس صيغة باقي الشاشة، وأرقام لاتينية (قرار 5 ديسمبر). نص مش تاريخ بيرجع زي ما هو. */
+export function arabicDateText(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m) return iso;
+  const month = Number(m[2]);
+  return month >= 1 && month <= 12 ? `${Number(m[3])} ${ARABIC_MONTHS[month - 1]} ${m[1]}` : iso;
+}
+/** بانر الفترة المقفولة: تاريخ القيد اتزحزح لأول فترة مفتوحة، وتاريخ الفاتورة نفسه ما اتغيّرش (زي أودو 19). */
+export function periodShiftedText(invoiceDate: string, postingDate: string): string {
+  return `شهر تاريخ الفاتورة (${arabicDateText(invoiceDate)}) مقفول في الحسابات، فالقيد اتسجل في أول فترة مفتوحة بتاريخ ${arabicDateText(postingDate)}. تاريخ الفاتورة نفسه ما اتغيّرش.`;
+}

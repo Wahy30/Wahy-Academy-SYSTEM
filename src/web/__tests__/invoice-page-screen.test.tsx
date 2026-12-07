@@ -11,7 +11,8 @@ let host: HTMLDivElement, root: Root;
 afterEach(() => { act(() => root?.unmount()); host?.remove(); vi.unstubAllGlobals(); vi.resetModules(); renderBlob.mockReset(); renderBlob.mockImplementation(async () => new Blob(['png'], { type: 'image/png' })); });
 
 const issued = (over: Record<string, unknown> = {}) => ({
-  invoice: { id: ID, family_id: FAM, period_start: '2026-11-01', period_end: '2026-12-01', due_date: '2026-11-05', currency: 'USD', subtotal: 1000, discount_total: 100, total: 900, status: 'partial' },
+  // قرار اللجنة 7 ديسمبر 2026: الرد بيحمل حالة المستند وحالة التسوية المشتقة، والشريط بيقراهم.
+  invoice: { id: ID, family_id: FAM, period_start: '2026-11-01', period_end: '2026-12-01', due_date: '2026-11-05', currency: 'USD', subtotal: 1000, discount_total: 100, total: 900, status: 'partial', document: 'issued', settlement: 'partially_settled' },
   reference: 'INV/2026/00161', family_name: 'أسرة محمد', paid_amount: 400, credit_applied: 0, credit_note_reduction: 0, remaining: 500,
   lines: [{ subscription_id: 'S1', amount: 1000, discount_amount: 100, child_name: 'يوسف', package_key: 'm30_w2' }],
   actions: { record_payment: { visible: true, allowed: true }, preview: { visible: true, allowed: true }, return_to_draft: { visible: true, allowed: false, reason: 'الفاتورة عليها دفعة مسجلة.' }, note: { visible: true, allowed: true }, ledger: { visible: true, allowed: true } },
@@ -35,7 +36,8 @@ const button = (t: string) => [...host.querySelectorAll('button')].find(b => b.t
 it('فاتورة صادرة: شارة «صادرة» وشارة السداد من نفس القوايم، والأرقام والمتبقي معروضة', { timeout: 20000 }, async () => {
   await open(issued());
   expect(host.textContent).toContain('صادرة');
-  expect(host.textContent).toContain('مسددة جزئيًا');
+  // قرار اللجنة 7 ديسمبر 2026: نص حالة التسوية الجزئية بقى «مسوّاة جزئيًا» (تصنيف التسوية المشتق).
+  expect(host.textContent).toContain('مسوّاة جزئيًا');
   expect(host.textContent).toContain('INV/2026/00161');
   expect(host.textContent).toContain('المتبقي للتحصيل');
   expect(host.textContent).toContain('5.00 USD');
@@ -165,7 +167,7 @@ it('مسودة: شارة «مسودة»، مفيش سداد ولا أزرار ف
   expect(host.textContent).toContain('مسودة');
   // شريط الحالة بيعرض المسار كامل زي أودو، فالتأكيد على شارات المستند نفسها: المسودة مالها حالة سداد.
   expect(host.querySelector('.invoice-badges')?.textContent).toContain('لا ينطبق');
-  expect(host.querySelector('.invoice-badges')?.textContent).not.toContain('مسددة جزئيًا');
+  expect(host.querySelector('.invoice-badges')?.textContent).not.toContain('مسوّاة جزئيًا');
   expect(button('إصدار الفاتورة')?.disabled).toBe(false);
   expect(button('تسجيل دفعة')).toBeUndefined();
   expect(host.textContent).toContain('دي مسودة ولسه ما اتصدرتش.');
@@ -348,8 +350,9 @@ it('فاتورة مسددة: سبب «الفاتورة مسددة.» يظهر م
 it('شريط الحالة بيعلّم الحالة الحالية وأزرارها بس', { timeout: 20000 }, async () => {
   await open(issued());
   const states = [...host.querySelectorAll('.wahy-form-state')];
-  expect(states.map(s => s.textContent)).toEqual(['مسودة', 'غير مسددة', 'مسددة جزئيًا', 'مسددة', 'ملغاة']);
-  expect(states.filter(s => s.className.includes('active')).map(s => s.textContent)).toEqual(['مسددة جزئيًا']);
+  // قرار اللجنة 7 ديسمبر 2026: الشريط بقى بيعرض حالات التسوية الخمس المشتقة، مش قايمة ثابتة فيها «مسودة».
+  expect(states.map(s => s.textContent)).toEqual(['غير مسددة', 'مسوّاة جزئيًا', 'مسددة بالكامل', 'مسوّاة بإشعار دائن', 'تسوية مختلطة']);
+  expect(states.filter(s => s.className.includes('active')).map(s => s.textContent)).toEqual(['مسوّاة جزئيًا']);
   expect(host.querySelector('.wahy-form-state.active')?.getAttribute('aria-current')).toBe('step');
   // الأزرار على نفس سطر الحالة
   const bar = host.querySelector('.wahy-form-statusbar')!;

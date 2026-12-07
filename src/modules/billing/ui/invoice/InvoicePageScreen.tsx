@@ -17,7 +17,7 @@ import { actorDisplayName, describeEvent } from '../LedgerAudit';
 import { OpenInvoice } from './OpenInvoice';
 import { Chatter,canReadChatter,type ChatterExtra } from '../../../chatter/ui/Chatter';
 import { recordPanel, useToolbar } from '../../../../web/shell/ControlPanel';
-import { InvoiceStatusBar, type InvoiceState } from './InvoiceStatusBar';
+import { InvoiceStatusBar } from './InvoiceStatusBar';
 import { FormViewLayout, FormSheet, FormGrid, FormField, FormNotices, type FormNotice } from '../../../../web/form';
 import { JournalItems, type JournalEntry } from '../JournalItems';
 import { useDocumentPrint } from '../../../../web/documents/print';
@@ -124,7 +124,9 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   const settleText = settleBadge;
   // الشارات في سطر واحد بفاصلة ومسافة (كانت بتتلزق «صادرة،مسددة جزئيًا»).
   // الحالة اللي شريط الحالة بيعرضها: المسودة مسودة، والملغاة/المرتجعة ملغاة، والباقي من حالة السداد على الخادم.
-  const statusState: InvoiceState = isDraft ? 'draft' : data?.invoice?.status === 'void' ? 'void' : ((data?.invoice?.status as InvoiceState | undefined) ?? 'open');
+  // قرار اللجنة 7 ديسمبر 2026: الشريط بياخد حالته من التصنيف المشتق اللي السيرفر بيبعته — مكانش فيه مصدرين.
+  const barDoc = isDraft ? 'draft' : data?.invoice?.status === 'void' ? 'void' : ((data as { invoice?: { document?: string | null } } | null)?.invoice?.document ?? 'issued');
+  const barSettlement = isDraft ? null : ((data as { invoice?: { settlement?: string | null } } | null)?.invoice?.settlement ?? null);
   // شريط التنبيهات (طلب أحمد 7 ديسمبر، شكل أودو): كل ملاحظة تخص الفاتورة في مكان واحد تحت الأزرار وفوق المستند —
   // نتيجة آخر إجراء، الرصيد الدائن اللي يقدر يسدد الفاتورة، الاستحقاق اللي عدّى، وأسباب المنع.
   const issuedDoc = !isDraft ? (data as IssuedDoc | null) : null;
@@ -161,7 +163,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   ];
   const badges = [docBadge, settleBadge ? settleText : null, showCreditChip ? CREDIT_CHIP_LABEL : null, !isDraft && data?.review ? 'تمت المراجعة' : null].filter((b): b is string => !!b);
   return <section className="invoice-route" aria-label="صفحة الفاتورة">
-    <FormViewLayout record notices={<FormNotices label="تنبيهات الفاتورة" items={notices} />} statusbar={data && doc && <InvoiceStatusBar state={statusState}>
+    <FormViewLayout record notices={<FormNotices label="تنبيهات الفاتورة" items={notices} />} statusbar={data && doc && <InvoiceStatusBar document={barDoc} settlement={barSettlement}>
         {isDraft && onEditDraft && doc && btn('edit_draft', 'تعديل المسودة', () => onEditDraft(doc.family_id, (data as { draft: DraftDoc }).draft.id), 'primary-action')}
         {isDraft && btn('confirm_draft', 'إصدار الفاتورة', () => void act(async () => {
           // نفس نصوص تعارض الإصدار اللي المعالج بيستخدمها: تعارض الفترة بيقول السبب الحقيقي مش «السجل ده موجود قبل كده».

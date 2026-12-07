@@ -1,19 +1,24 @@
-// شريط حالة الفاتورة على نمط أودو 19 (`o_statusbar_status`): حالات الفاتورة بالترتيب في سطر واحد،
-// الحالة الحالية هي المضغوطة، والأزرار اللي بتتغير بحسب الحالة على نفس السطر (زي أزرار أودو جنب الحالة).
-// التسميات من قاموس السداد المعتمد (قرار 5 ديسمبر) — مش تسميات إنجليزية مترجمة حرفيًا.
+// شريط حالة الفاتورة — **عرض بس** (FormStatusbar بيرسم <li> مش أزرار: المستخدم مايغيّرش الحالة منه).
+// قرار اللجنة 7 ديسمبر 2026: مصدره الوحيد تصنيف التسوية المشتق اللي السيرفر بيبعته (`invoiceState`)،
+// مش قايمة خيارات ثابتة ولا العمود المخزّن — عشان الشريط مايقولش «مسددة» والسطر تحته يقول «مسوّاة بإشعار دائن».
 import type { ReactNode } from 'react';
-import { FormStatusbar } from '../../../../web/form/FormStatusbar';
-import { settlementLabels } from '../parts';
+import { FormStatusbar, type FormStatusStep } from '../../../../web/form/FormStatusbar';
+import { DOCUMENT_TEXT, SETTLEMENT_TEXT } from '../../settlement-labels';
 
-export type InvoiceState = 'draft' | 'open' | 'partial' | 'paid' | 'void';
-export const INVOICE_STATES: { key: InvoiceState; label: string }[] = [
-  { key: 'draft', label: 'مسودة' },
-  { key: 'open', label: settlementLabels.open ?? 'غير مسددة' },
-  { key: 'partial', label: settlementLabels.partial ?? 'مسددة جزئيًا' },
-  { key: 'paid', label: settlementLabels.paid ?? 'مسددة' },
-  { key: 'void', label: settlementLabels.void ?? 'ملغاة' },
-];
+export type InvoiceBarState = 'draft' | 'void' | 'unsettled' | 'partially_settled' | 'settled_in_full' | 'settled_by_credit' | 'mixed_settlement';
+const SETTLEMENT_KEYS = ['unsettled', 'partially_settled', 'settled_in_full', 'settled_by_credit', 'mixed_settlement'] as const;
+const SETTLEMENT_STEPS: FormStatusStep<InvoiceBarState>[] = SETTLEMENT_KEYS.map(k => ({ key: k, label: SETTLEMENT_TEXT[k] }));
 
-export function InvoiceStatusBar({ state, children }: { state: InvoiceState; children?: ReactNode }) {
-  return <FormStatusbar states={INVOICE_STATES} activeKey={state} statusLabel="حالة الفاتورة" actionsLabel="إجراءات الفاتورة">{children}</FormStatusbar>;
+/** خطوات الشريط والحالة النشطة من حالة المستند وحالة التسوية — دالة نقية عشان تتست لوحدها. */
+export function invoiceBarSteps(document: string | null | undefined, settlement: string | null | undefined): { steps: FormStatusStep<InvoiceBarState>[]; active: InvoiceBarState } {
+  if (document === 'draft') return { steps: [{ key: 'draft', label: DOCUMENT_TEXT.draft }], active: 'draft' };
+  if (document === 'void') return { steps: [{ key: 'void', label: DOCUMENT_TEXT.void }], active: 'void' };
+  const wanted = settlement as InvoiceBarState | null | undefined;
+  const active = wanted && SETTLEMENT_STEPS.some(s => s.key === wanted) ? wanted : 'unsettled';
+  return { steps: SETTLEMENT_STEPS, active };
+}
+
+export function InvoiceStatusBar({ document, settlement, children }: { document?: string | null; settlement?: string | null; children?: ReactNode }) {
+  const { steps, active } = invoiceBarSteps(document, settlement);
+  return <FormStatusbar states={steps} activeKey={active} statusLabel="حالة الفاتورة" actionsLabel="إجراءات الفاتورة">{children}</FormStatusbar>;
 }

@@ -20,7 +20,7 @@ afterEach(async () => { await act(async () => { root.unmount(); }); host.remove(
 
 const labels = ['تسجيل دفعة', 'إضافة إشعار دائن', 'إرجاع لمسودة', 'تمت المراجعة', 'معاينة الصورة', 'طباعة PDF', 'إغلاق'];
 const render = async () => act(async () => {
-  root.render(<InvoiceStatusBar state="paid">{labels.map(l => <button key={l} type="button">{l}</button>)}</InvoiceStatusBar>);
+  root.render(<InvoiceStatusBar document="issued" settlement="settled_in_full">{labels.map(l => <button key={l} type="button">{l}</button>)}</InvoiceStatusBar>);
 });
 const toggle = () => host.querySelector<HTMLButtonElement>('.wahy-form-actions-toggle')!;
 const bar = () => host.querySelector<HTMLElement>('.wahy-form-statusbar')!;
@@ -58,10 +58,11 @@ it('Escape بيقفل الشيت', async () => {
 });
 
 it('شريط بلا أزرار (مسودة بلا إجراءات) مبيطلعش زرار «إجراءات» أصلاً', async () => {
-  await act(async () => { root.render(<InvoiceStatusBar state="void" />); });
+  await act(async () => { root.render(<InvoiceStatusBar document="void" />); });
   expect(host.querySelector('.wahy-form-actions-toggle')).toBeNull();
   expect(host.querySelector('.wahy-form-state-actions')).toBeNull();
-  expect([...host.querySelectorAll('.wahy-form-state')].map(s => s.textContent)).toEqual(['مسودة', 'غير مسددة', 'مسددة جزئيًا', 'مسددة', 'ملغاة']);
+  // قرار اللجنة 7 ديسمبر 2026: الشريط مش قايمة ثابتة — الفاتورة الملغاة بتعرض حالة المستند بس.
+  expect([...host.querySelectorAll('.wahy-form-state')].map(s => s.textContent)).toEqual(['ملغاة']);
 });
 
 it('generic statusbar is independent from billing, preserves readonly states and caller-owned action semantics', async () => {

@@ -66,6 +66,9 @@ export async function recomputeReconciliation(ctx:Ctx){
   const args=await ledgerAuth(ctx);
   // الحساب برّه الترانزاكشن، والكتابة كلها (إعادة الحساب + صف التدقيق) في batch واحد = معاملة واحدة.
   // إعادة حساب من غير أثر في السجل أسوأ من إعادة حساب فشلت، فإما الاتنين أو ولا حاجة.
+  // قياس ٧ ديسمبر ٢٠٢٦ (كور واحد، D1 محلي): ٥٠١ دفعة = ١١١ مللي، ٢٥٠١ دفعة = ٥٤٦ مللي (≈٠.٢٢ مللي لكل دفعة)،
+  // وقراءة الصفحة بعدها ١٥ مللي. الحد المتفق عليه: لو الأرقام وصلت ١٠٠٠٠ دفعة والزمن عدّى ٢ ثانية، نرجع لإعادة
+  // حساب الدلتا بدل الكاملة. القياس حقيقة مسجّلة، مش عتبة بنقرر بيها دلوقتي.
   const diff=await plannedRecompute(ctx.db),at=ctx.now.toISOString();
   const audit=ctx.db.prepare(`INSERT INTO audit_log (id,user_id,actor,entity,entity_id,action,before_json,after_json,request_id,at,reason)
     VALUES(?1,?2,?3,'reconciliation_issues','all','recompute',?4,?5,NULL,?6,?7)`)

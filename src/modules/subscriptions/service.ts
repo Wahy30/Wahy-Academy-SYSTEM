@@ -61,7 +61,7 @@ function note(v: unknown): string | null {
 }
 const party = (v: unknown): ChangedByParty => oneOf(v, CHANGED_BY_PARTY_KEYS, 'changed_by_party');
 
-async function commit(tx: Tx): Promise<void> {
+export async function commit(tx: Tx): Promise<void> {
   try {
     await tx.commit();
   } catch (e) {

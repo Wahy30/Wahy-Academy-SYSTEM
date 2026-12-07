@@ -3,6 +3,7 @@ import { ApiError } from '../../contracts/api';
 import type { RouteHandler } from '../../contracts/module';
 import { readJsonObject } from '../../shared/body';
 import * as s from './service';
+import { previewBackfill, runBackfill } from './backfill';
 
 type C = Parameters<RouteHandler>[0];
 
@@ -15,6 +16,9 @@ const ctx = (c: C): s.Ctx => {
 const p = (c: C, k: string) => c.req.param(k)!;
 
 export const generateLessonsRoute: RouteHandler = async (c) => c.json(await s.enqueueLessonGeneration(ctx(c)));
+// قرار 7 ديسمبر 2026: توليد حصص بأثر رجعي — معاينة الأول (نفس الرقم اللي بيتنفذ)، والتنفيذ مالك/أدمن بس (الفحص في backfill.ts).
+export const backfillPreview: RouteHandler = async (c) => c.json(await previewBackfill(ctx(c), p(c, 'id'), await body(c)));
+export const backfillRun: RouteHandler = async (c) => c.json(await runBackfill(ctx(c), p(c, 'id'), await body(c)));
 export const packages: RouteHandler = async (c) => c.json(await s.packages(ctx(c)));
 export const setPackageActive: RouteHandler = async (c) => c.json(await s.setPackageActive(ctx(c), p(c, 'id'), await body(c)));
 export const createPackage: RouteHandler = async (c) => c.json(await s.createPackage(ctx(c), await body(c)), 201);

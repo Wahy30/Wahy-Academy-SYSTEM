@@ -386,7 +386,7 @@ describe('الإتاحة: التداخل والتعديل والحذف', () => {
     const b = (await slot(id, { weekday: 3, start_local: '20:00', end_local: '21:00' })).json.availability[0];
     const bad = await req('DELETE', `/teachers/${id}/availability/${b.id}`, 'admin', { expected_updated_at: 123 });
     expect(bad.status).toBe(400);
-    expect(bad.json.error.reason).toBe('field_unknown');
+    expect(bad.json.error.reason).toBe('expected_updated_at_required');
   });
 
   it('مدرس مش نشط ← مفيش مواعيد معروضة', async () => {

@@ -57,6 +57,7 @@ export const SECTIONS: Section[] = [
         { label: 'العمليات', page: 'ledgerTreasury' }, // أقرب صفحة موجودة لحركة الحسابات
       ] },
       { label: 'مراجعة', children: [
+        { label: 'طلبات الدفع المعلّقة', page: 'billing', args: { tab: 'requests' } }, // قرار المنسق ٧ ديسمبر ٢٠٢٦: كان اسمه «تذكيرات الفاتورة» تحت «البيانات» فما حد لاقاه
         { label: 'سجل المراجعة', page: 'ledgerAudit' },
         { label: 'ميزان المراجعة', page: 'ledgerReports' },
         { label: 'المدفوعات', page: 'billing', args: { tab: 'payments' } },
@@ -78,7 +79,6 @@ export const SECTIONS: Section[] = [
         { label: 'شجرة الحسابات', page: 'ledgerAccounts' },
         { label: 'الحسابات', page: 'ledgerAccounts' },
         { label: 'المدفوعات', page: 'billing', args: { tab: 'payments' } },
-        { label: 'تذكيرات الفاتورة', page: 'billing', args: { tab: 'requests' } },
         { label: 'العملة', page: 'exchangeRates' },
         // إضافة وهّابي معتمدة تحت «العملة»
         { label: 'مصدر سعر الصرف', page: 'fxSettings' },

@@ -20,7 +20,9 @@ describe('شجرة شريط الحسابات (مطابقة أودو 19)', () => 
     }
     expect(accounts.items[2]!.children!.map(c => c.label)).toEqual(['فواتير الأسر', 'إصدار فاتورة', 'إشعارات دائنة', 'المدفوعات', 'الأسر']);
     expect(accounts.items[3]!.children!.map(c => c.label)).toEqual(['العمليات']);
-    expect(accounts.items[4]!.children!.map(c => c.label)).toEqual(['سجل المراجعة', 'ميزان المراجعة', 'المدفوعات', 'فواتير صادرة غير مسددة', 'الفواتير الصادرة']);
+    // قرار المنسق ٧ ديسمبر ٢٠٢٦: بند «طلبات الدفع المعلّقة» (تبويب `billing?tab=requests`) انتقل من «البيانات»
+    // لأول «مراجعة» وبقى باسمه الحقيقي — كان اسمه «تذكيرات الفاتورة» تحت «البيانات» فما حد لاقى شاشة الاعتماد.
+    expect(accounts.items[4]!.children!.map(c => c.label)).toEqual(['طلبات الدفع المعلّقة', 'سجل المراجعة', 'ميزان المراجعة', 'المدفوعات', 'فواتير صادرة غير مسددة', 'الفواتير الصادرة']);
     expect(accounts.settings?.label).toBe('إعدادات الحسابات');
     expect(JSON.stringify(accounts)).not.toContain('1099');
   });

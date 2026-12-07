@@ -12,26 +12,34 @@
 }
 .wahy-odoo-panel .o_control_panel_main {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "actions navigation" "search search";
-  align-items: start;
-  gap: .75rem 1rem;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "actions" "search" "navigation";
+  align-items: center;
+  gap: .55rem;
 }
 .wahy-odoo-panel .o_control_panel_breadcrumbs { grid-area: actions; }
 .wahy-odoo-panel .o_control_panel_actions { grid-area: search; }
-.wahy-odoo-panel .o_control_panel_navigation { grid-area: navigation; justify-content: end; }
+.wahy-odoo-panel .o_control_panel_navigation { grid-area: navigation; justify-content: end; flex-wrap: nowrap; align-items: center; }
+/* الندّافة وزرّ التحويل بين العرضين: الحاوية بقت صف واحد، والندّافة على الشمال في RTL زي ما هي. */
+.wahy-odoo-panel .control-panel-listbar { display: flex; align-items: center; gap: .5rem; flex-wrap: nowrap; min-inline-size: 0; }
 .wahy-odoo-panel :is(.o_control_panel_breadcrumbs, .o_control_panel_navigation, .wahy-odoo-actions,
 .wahy-odoo-search, .o_cp_switch_buttons) {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: .5rem;
   min-inline-size: 0;
 }
-/* وصف الصفحة: سطر بعرض الشريط تحت المسار وفوق البحث — بييجي من PageHeader عبر سياق مشترك. */
-.wahy-odoo-panel .o_control_panel_breadcrumbs { flex-wrap: wrap; }
+/* وصف الصفحة: سطر بعرض الشريط تحت المسار وفوق البحث — بييجي من PageHeader عبر سياق مشترك.
+   المسار نفسه صف واحد مايلفّش (الأزرار جنبه في نفس السطر)؛ الوصف هو اللي بينزل سطر لوحده. */
+.wahy-odoo-panel .o_control_panel_breadcrumbs { flex-wrap: nowrap; }
 .wahy-odoo-panel .cp-description { flex: 1 0 100%; min-inline-size: 0; font-size: .82rem; line-height: 1.5; color: var(--muted); }
 .wahy-odoo-panel .cp-description > * { margin: 0; }
 .wahy-odoo-panel .wahy-odoo-action-slot { display: grid; grid-template-columns: minmax(0, 1fr); gap: .35rem; min-inline-size: 0; }
+/* المسار والعنوان في عمود، والأزرار جنبه — صف واحد بدل سطرين (طلب أحمد 8 ديسمبر). */
+@container (min-width: 768px) {
+  .wahy-odoo-panel .wahy-odoo-action-slot { grid-template-columns: minmax(0, max-content) minmax(0, 1fr); align-items: stretch; gap: .6rem; }
+  .wahy-odoo-panel .wahy-odoo-action-slot > .cp-description { grid-column: 1 / -1; }
+}
 .wahy-odoo-panel .wahy-odoo-actions { flex-wrap: wrap; }
 .wahy-odoo-panel .wahy-odoo-filter-chip[aria-pressed="true"] { color: var(--brand); background: var(--brand-soft); }
 .wahy-odoo-panel .wahy-odoo-filter-chip { min-height: 35px; padding: .25rem .5rem; }
@@ -162,20 +170,26 @@
 .wahy-odoo-panel .control-panel-pager :is(.disabled-reason, .wahy-odoo-pager-note) { grid-column: 1 / -1; margin: 0; font-size: .72rem; color: var(--muted); }
 .wahy-odoo-panel .control-panel-fallback { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; }
 .wahy-odoo-panel.o_mobile_sticky { position: sticky; z-index: 2; }
-@container (min-width: 900px) {
+/* ١٢٠٠ وأكثر: صف واحد — المسار والأزرار | البحث والفلاتر | الندّافة والتحويل. */
+@container (min-width: 1200px) {
   .wahy-odoo-panel .o_control_panel_main {
-    grid-template-columns: auto minmax(15rem, 26rem) auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
     grid-template-areas: "actions search navigation";
-    justify-content: space-between;
+    gap: .75rem 1rem;
   }
 }
-@container (max-width: 475px) {
+/* ٧٦٨–١١٩٩: سطرين — المسار مع الندّافة فوق، والبحث بعرض الشريط تحته. */
+@container (min-width: 768px) and (max-width: 1199.98px) {
   .wahy-odoo-panel .o_control_panel_main {
-    grid-template-columns: minmax(0, 1fr);
-    /* ترتيب هيدر واحد (طلب أحمد 7 ديسمبر): المسار الأول، وبعده البحث والفلاتر، وبعدهم أدوات العرض. */
-    grid-template-areas: "actions" "search" "navigation";
-    gap: .55rem;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "actions navigation" "search search";
+    gap: .6rem 1rem;
   }
+  /* المسار والندّافة بنفس ارتفاع زراير الشريط (38px) — عشان رؤوسهم تبقى على خط واحد حتى لو واحد فيهم أقصر. */
+  .wahy-odoo-panel .o_control_panel_breadcrumbs,
+  .wahy-odoo-panel .o_control_panel_navigation { min-block-size: 38px; }
+}
+@container (max-width: 475px) {
   .wahy-odoo-panel .o_control_panel_navigation { justify-content: space-between; }
   /* QA 390: البوب أب كان بياخد عرض زر «الفلاتر» نفسه (71px) فالشيبس تطلع بره الشاشة على الشمال.
      العرض بقى من الشاشة مش من الزرار، والمرساة على حرف الـdetails عشان ما يتزحلقش بره. */
@@ -212,7 +226,6 @@
   background: linear-gradient(to var(--fade-dir, left), color-mix(in srgb, var(--surface, var(--c-surface)) 92%, transparent), transparent);
 }
 @media (max-width: 900px) {
-  .wahy-odoo-panel .o_control_panel_main { grid-template-columns: minmax(0,1fr); grid-template-areas: "search" "actions" "navigation"; }
   .wahy-odoo-panel .wahy-odoo-action-slot > .cp-crumbs { grid-area: auto; }
   /* Stretch every ancestor of the scroller, not only its immediate wrapper. */
   .wahy-odoo-panel .o_control_panel_breadcrumbs { min-inline-size: 0; max-inline-size: 100%; }

@@ -52,7 +52,7 @@ function FamilyList({me,labels,onOpen,onCreate,onImport}:{me:Me;labels:FamilyLab
       if(phones) columns.push({key:'phone',label:'رقم التواصل',dir:'ltr',render:f=>f.primary_phone??'مش محدد'});
       columns.push({key:'stage',label:'المرحلة',render:f=>labels?labelFor(labels.stages,f.stage_key):'…'},{key:'priority',label:'الأولوية',render:f=>(f.priority&&PRIORITY_LABELS[f.priority])||'مش محددة'});
       if(phones) columns.push({key:'next',label:'الخطوة التالية',render:f=>nextStepLabel(f.next_step)||'مش محدد'});
-      columns.push({key:'followup',label:'المتابعة (القاهرة)',render:f=>formatInstantShort(f.next_step_at,undefined,'مفيش متابعة')},{key:'flags',label:'الحالة',render:f=>!f.contact_opt_out&&!f.out_of_market?'بدون علامات':<>{f.contact_opt_out&&<StatusBadge>عدم التواصل</StatusBadge>} {f.out_of_market&&<StatusBadge>خارج السوق</StatusBadge>}</>});
+      columns.push({key:'followup',label:'المتابعة (القاهرة)',render:f=>formatInstantShort(f.next_step_at,undefined,'مفيش متابعة')},{key:'flags',label:'الحالة',render:f=>!f.contact_opt_out&&!f.out_of_market?'بدون علامات':<>{f.contact_opt_out&&<StatusBadge tone="warning">عدم التواصل</StatusBadge>} {f.out_of_market&&<StatusBadge tone="neutral">خارج السوق</StatusBadge>}</>});
       return <>{rows.length===0?<EmptyState message={filtering?'مفيش أسر مطابقة للبحث.':undefined}/>:<div className={mode==='kanban'?'families-table force-cards':'families-table'}><ListView label="الأسر" rows={rows} rowKey={f=>f.id} columns={columns} tableLayout="responsive"/></div>}{resource.data.total!==undefined&&<p className="hint" role="status">الإجمالي بالفلتر الحالي: {new Intl.NumberFormat('ar-EG-u-nu-latn').format(resource.data.total)} أسرة.</p>}</>;
     })()}</>;
 }

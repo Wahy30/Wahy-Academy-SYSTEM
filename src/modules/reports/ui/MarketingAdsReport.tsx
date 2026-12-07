@@ -17,7 +17,7 @@ interface Row {
 interface Report { month: string; closed: boolean; k: number; rows: Row[]; total: Row & { metrics: Record<string, Metric> }; note: string }
 const usd = (m: number | null | undefined) => m == null || !Number.isFinite(m) ? 'مش متاح' : '$' + (m / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
 const REASON: Record<string, string> = { zero_denominator: 'مش متاح', missing_exchange_rate: 'ناقص سعر صرف', missing_source: 'ناقص بيانات الصرف', incomplete_period: 'الشهر لسه مفتوح', source_limit_exceeded: 'مش متاح' };
-function Small() { return <StatusBadge>عينة صغيرة</StatusBadge>; }
+function Small() { return <StatusBadge tone="warning">عينة صغيرة</StatusBadge>; }
 function C({ c }: { c?: Count }) { return !c ? <>مش متاح</> : c.small_sample ? <Small /> : <>{c.value}</>; }
 function M({ m, kind = 'usd' }: { m?: Metric; kind?: 'usd' | 'ratio' | 'hours' }) {
   if (!m) return <>مش متاح</>;

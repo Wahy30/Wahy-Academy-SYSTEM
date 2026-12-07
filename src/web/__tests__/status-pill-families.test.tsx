@@ -41,10 +41,11 @@ it('الاشتراكات: التلات حالات مختلفة بصريًا — 
   const paused = block('.status-pill[data-family=subscription][data-tone=paused]');
   const stopped = block('.status-pill[data-family=subscription][data-tone=stopped]');
   expect(new Set([active, paused, stopped]).size).toBe(3);
-  expect(active).toContain('var(--success-soft)');
-  expect(paused).toContain('var(--warning-soft)');
+  // قيم المقياس الواحد (ثابتة، مش توكنز الصفحة): أخضر #e5f4ec · أصفر #fff5d6 · أحمر #ffdad6.
+  expect(active).toContain('#e5f4ec');
+  expect(paused).toContain('#fff5d6');
   // قرار أحمد: «موقوف نهائي» أحمر زي «ملغاة» في المستندات — نفس النوع.
-  expect(stopped).toContain('var(--danger-soft)');
+  expect(stopped).toContain('#ffdad6');
 });
 
 it('«صادرة» و«مسددة بالكامل» هما الوحيدين اللي لونهم واحد — أي حالة تانية متفرّقة', () => {
@@ -54,9 +55,18 @@ it('«صادرة» و«مسددة بالكامل» هما الوحيدين ال�
 });
 
 it('طلبات الدفع: نفس ألوان الشاشة قبل التوحيد (تحذير/نجاح/خطر)', () => {
-  expect(block('.status-pill[data-family=request][data-tone=pending]')).toContain('var(--warning-soft)');
-  expect(block('.status-pill[data-family=request][data-tone=confirmed]')).toContain('var(--success-soft)');
-  expect(block('.status-pill[data-family=request][data-tone=rejected]')).toContain('var(--danger-soft)');
+  expect(block('.status-pill[data-family=request][data-tone=pending]')).toContain('#fff5d6');
+  expect(block('.status-pill[data-family=request][data-tone=confirmed]')).toContain('#e5f4ec');
+  expect(block('.status-pill[data-family=request][data-tone=rejected]')).toContain('#ffdad6');
+});
+
+it('وسم الجدول (screen-badge) بياخد نفس الخمس درجات بنفس القيم', () => {
+  expect(block('.screen-badge[data-tone=success]')).toContain('#e5f4ec');
+  expect(block('.screen-badge[data-tone=warning]')).toContain('#fff5d6');
+  expect(block('.screen-badge[data-tone=danger]')).toContain('#ffdad6');
+  expect(block('.screen-badge[data-tone=info]')).toContain('#e5eeff');
+  // رمادي = الافتراضي في القاعدة المشتركة (مفيش قاعدة لـneutral).
+  expect(block('.status-pill')).toContain('--status-pill-bg: #f8faf9');
 });
 
 it('كل حالة بتطلع بعيلتها ودرجتها', () => {

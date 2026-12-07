@@ -10,6 +10,8 @@ import { parseMinor } from './money';
 import { formatDate } from '../../../web/format';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { canConfirmPrices, canTogglePackages, confirmPrice, createPackage, createPrice, loadPrices, setPackageActive, withdrawPrice, type PackageView, type PriceView, type PricesData } from './prices-client';
+// مقياس 7 ديسمبر: ساري أخضر · هيبدأ تيل · قديم محايد.
+const STATE_TONES: Record<string, 'success' | 'info' | 'neutral'> = { current: 'success', scheduled: 'info', past: 'neutral' };
 
 const STATE_LABEL = { current: 'ساري', scheduled: 'هيبدأ', past: 'قديم' } as const;
 const packageName = (p: PackageView) => `${p.lesson_minutes} دقيقة × ${p.lessons_per_week} في الأسبوع`;
@@ -42,10 +44,10 @@ function PackageGroup({ me, minutes, packages, rows, busy, onToggle, onConfirm, 
     <header className="billing-panel-heading"><h3>حصة {minutes} دقيقة</h3></header>
     <ListView label={`أسعار باقات ${minutes} دقيقة`} rows={packages.map(p=>({p,list:rows.filter(r=>r.package_id===p.id)}))} rowKey={x=>x.p.id} tableRowLabel={x=>packageName(x.p)} tableLayout="plain" tableAdapter={PriceTable} showEmptyTable columns={[
       {key:'package',label:'الباقة',render:({p,list})=><><span className="cell-main">{p.lessons_per_week} حصص في الأسبوع</span><span className="cell-sub">{packageName(p)}</span></>},
-      {key:'sale',label:'البيع',render:({p,list})=><>{list.length === 0 ? <StatusBadge>مسودة</StatusBadge> : p.active ? <StatusBadge>بتتباع</StatusBadge> : <StatusBadge>موقوفة</StatusBadge>}</>},
+      {key:'sale',label:'البيع',render:({p,list})=><>{list.length === 0 ? <StatusBadge tone="neutral">مسودة</StatusBadge> : p.active ? <StatusBadge tone="success">بتتباع</StatusBadge> : <StatusBadge tone="danger">موقوفة</StatusBadge>}</>},
       {key:'price',label:'السعر الشهري',render:({p,list})=><>{list.length ? list.map((r) => <div key={r.id}><Money amount={r.amount} currency={r.currency} /></div>) : <span className="hint">مفيش سعر. الباقة دي مسودة — حدّد سعرها عشان تبقى نشطة.</span>}</>},
       {key:'date',label:'يبدأ من',render:({p,list})=><>{list.map((r) => <div key={r.id}>{formatDate(r.effective_from)}</div>)}</>},
-      {key:'status',label:'حالة السعر',render:({p,list})=><>{list.map((r) => <div key={r.id} className="screen-actions"><StatusBadge>{STATE_LABEL[r.state]}</StatusBadge>{r.confirmed ? <StatusBadge>متأكد</StatusBadge> : <StatusBadge>مش متأكد</StatusBadge>}</div>)}</>},
+      {key:'status',label:'حالة السعر',render:({p,list})=><>{list.map((r) => <div key={r.id} className="screen-actions"><StatusBadge tone={STATE_TONES[r.state]}>{STATE_LABEL[r.state]}</StatusBadge>{r.confirmed ? <StatusBadge tone="success">متأكد</StatusBadge> : <StatusBadge tone="warning">مش متأكد</StatusBadge>}</div>)}</>},
       {key:'actions',label:'إجراءات',render:({p,list})=><><details className="row-menu"><summary aria-label={`إجراءات ${packageName(p)}`}>⋯</summary>
           <div className="row-menu-panel">
             {list.map((r) => <span key={r.id} className="screen-actions">

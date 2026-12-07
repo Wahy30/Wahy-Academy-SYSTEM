@@ -7,9 +7,11 @@ import { ListView } from '../../../web/list/ListView';
 import { useResource } from '../../../web/useResource';
 import { canReadSystemHealth, loadSystemHealth, type CronSignal, type HealthStatus } from './client';
 import { NumberValue, ReportResult } from './ReportComponents';
+// مقياس 7 ديسمبر: سليم أخضر · متأخر أصفر · فشل أحمر · مش معروف محايد.
+const HEALTH_TONES: Record<HealthStatus, 'success' | 'warning' | 'danger' | 'neutral'> = { ok: 'success', stale: 'warning', failed: 'danger', unknown: 'neutral' };
 
 const STATUS_LABEL:Record<HealthStatus,string>={ok:'سليم',stale:'متأخر',failed:'فيه فشل',unknown:'مش معروف'};
-const Status=({s,label}:{s:HealthStatus;label?:string})=><span className={'health-status health-'+s}><StatusBadge>{label??STATUS_LABEL[s]}</StatusBadge></span>;
+const Status=({s,label}:{s:HealthStatus;label?:string})=><span className={'health-status health-'+s}><StatusBadge tone={HEALTH_TONES[s]}>{label??STATUS_LABEL[s]}</StatusBadge></span>;
 const hours=(ms:number|null)=>ms===null?null:Math.round(ms/36e5*10)/10;
 export function SystemHealth({me}:{me:Me}){
   if(!canReadSystemHealth(me))return <p role="alert">الصفحة مش متاحة لحسابك.</p>;

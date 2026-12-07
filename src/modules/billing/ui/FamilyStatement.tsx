@@ -105,7 +105,7 @@ export function FamilyStatement({ me, familyId, onOpenInvoice, onOpenFull, onLoa
           <ListView label="فواتير الأسرة" rows={d.invoices} rowKey={i => i.id} tableLayout="responsive" tableAdapter={Table} columns={[
             { key: 'reference', label: 'رقم الفاتورة', render: (i) => <>{i.reference && onOpenInvoice ? <button type="button" className="link" onClick={() => onOpenInvoice(i.id)}>{ref(i.reference)}</button> : ref(i.reference)}</> },
             { key: 'posted_on', label: 'تاريخ الترحيل', render: (i) => <>{i.posted_on ? formatDate(i.posted_on) : <UnavailableInline />}</> },
-            { key: 'period', label: 'الفترة', render: (i) => <>{ltrIsolate(formatDate(i.period_start))} إلى {ltrIsolate(formatDate(i.period_end))}{isFuture(i) && <> <StatusBadge>مستقبلي</StatusBadge></>}</> },
+            { key: 'period', label: 'الفترة', render: (i) => <>{ltrIsolate(formatDate(i.period_start))} إلى {ltrIsolate(formatDate(i.period_end))}{isFuture(i) && <> <StatusBadge tone="info">مستقبلي</StatusBadge></>}</> },
             { key: 'due_date', label: 'الاستحقاق', render: (i) => <>{formatDate(i.due_date)}</> },
             { key: 'total', label: 'الإجمالي', render: (i) => <><Money amount={i.total} currency={i.currency} /></> },
             // عيب قاسه جيميناي 7 ديسمبر 2026: الخانة كانت بتعرض `allocated` (كاش + إشعار + رصيد) وتسميه «المسدد»،
@@ -124,7 +124,7 @@ export function FamilyStatement({ me, familyId, onOpenInvoice, onOpenFull, onLoa
             { key: 'reference', label: 'رقم الدفعة', render: (p) => <>{ref(p.reference)}</> },
             { key: 'paid_at', label: 'تاريخ الدفع (القاهرة)', render: (p) => <>{formatBusinessDate(p.paid_at)}</> },
             { key: 'amount', label: 'المبلغ', render: (p) => <><Money amount={p.amount} currency={p.currency} /></> },
-            { key: 'status', label: 'الحالة', render: (p) => <>{p.reversed ? <StatusBadge>معكوسة</StatusBadge> : 'دفعة قايمة'}</> },
+            { key: 'status', label: 'الحالة', render: (p) => <>{p.reversed ? <StatusBadge tone="info">معكوسة</StatusBadge> : 'دفعة قايمة'}</> },
           ]} />}
         <h4>عكس الدفعات</h4>
         {d.reversals.length === 0 ? <p className="hint">مفيش عكس دفعات مسجل.</p> : <ListView label="عكس دفعات الأسرة" rows={d.reversals} rowKey={v => v.id} tableLayout="responsive" tableAdapter={Table} columns={[
@@ -143,7 +143,7 @@ export function FamilyStatement({ me, familyId, onOpenInvoice, onOpenFull, onLoa
             // المسودة لسه مالهاش رقم ولا تخفيض دين ولا رصيد — الرقم بيتولد وقت التأكيد.
             { key: 'debt_reduction', label: 'تخفيض الدين', render: (n) => <>{n.status === 'confirmed' ? <Money amount={n.debt_reduction} currency={n.currency} /> : <UnavailableInline />}</> },
             { key: 'credit_amount', label: 'رصيد دائن', render: (n) => <>{n.status === 'confirmed' ? <Money amount={n.credit_amount} currency={n.currency} /> : <UnavailableInline />}</> },
-            { key: 'status', label: 'الحالة', render: (n) => <><StatusBadge>{n.status === 'confirmed' ? 'مؤكدة' : n.status === 'void' ? 'ملغية' : 'مسودة'}</StatusBadge></> },
+            { key: 'status', label: 'الحالة', render: (n) => <><StatusBadge tone={n.status === 'confirmed' ? 'success' : n.status === 'void' ? 'danger' : 'neutral'}>{n.status === 'confirmed' ? 'مؤكدة' : n.status === 'void' ? 'ملغية' : 'مسودة'}</StatusBadge></> },
           ]} />}
         <h4>المرتجعات</h4>
         {d.refunds.length === 0 ? <p className="hint">مفيش مرتجعات مسجلة.</p> : <ListView label="مرتجعات الأسرة" rows={d.refunds} rowKey={r => r.id} tableLayout="responsive" tableAdapter={Table} columns={[

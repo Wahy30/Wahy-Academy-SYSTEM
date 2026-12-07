@@ -29,7 +29,7 @@ export function MetaConnection(){
   }
   const refresh=()=>{setMessage(null);reload();};
   return <section className="card meta-connection" dir="rtl" aria-labelledby="meta-connection-title">
-    <header className="meta-connection-header"><div><h3 id="meta-connection-title">ربط إعلانات Meta</h3><p className="hint">سحب صرف الحساب الدولاري يوميًا · قراءة بس</p></div>{data&&<StatusBadge>{data.configured===true?'اتحفظ الربط':'مش مربوط'}</StatusBadge>}</header>
+    <header className="meta-connection-header"><div><h3 id="meta-connection-title">ربط إعلانات Meta</h3><p className="hint">سحب صرف الحساب الدولاري يوميًا · قراءة بس</p></div>{data&&<StatusBadge tone={data.configured===true?'success':'neutral'}>{data.configured===true?'اتحفظ الربط':'مش مربوط'}</StatusBadge>}</header>
     {resource.status==='loading'&&<LoadingState/>}{resource.status==='error'&&<ErrorState message={resource.message} retry={refresh}/>}
     {data&&<><dl className="meta-connection-status"><div><dt>الاتصال</dt><dd>{label(connectionLabels,data.connection_status)}</dd></div><div><dt>السحب اليومي</dt><dd>{label(pullLabels,data.pull_status)}</dd></div></dl>
       <p className="hint">بيانات الدخول مش بتظهر تاني. للاستبدال اكتب نفس معرّف الحساب ومفتاح وصول جديد. الحساب المصري بيفضل بالإدخال اليدوي أو CSV.</p>

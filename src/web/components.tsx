@@ -35,7 +35,9 @@ export function NameText({ children }: { children: ReactNode }) { return <bdi di
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 export function DataTable({children,label,mobileCards=false,embedded=false}:{children:ReactNode;label:string;mobileCards?:boolean;embedded?:boolean}){const className=mobileCards?'screen-table-scroll mobile-cards':'screen-table-scroll',table=<table aria-label={label}>{children}</table>;return embedded?<div className={className}>{table}</div>:<TableScroll label={label} className={className}>{table}</TableScroll>;}
 export function FilterBar({ children }: { children: ReactNode }) { return <div className="screen-filters">{children}</div>; }
-export function StatusBadge({ children }: { children: ReactNode }) { return <span className="screen-badge">{children}</span>; }
+/** درجات معنى واحد لكل السيستم (قرار 7 ديسمبر 2026): أخضر = شغال/خلص · أصفر = محتاج انتباه · أحمر = ملغي/مرفوض · تيل = حالة خاصة · رمادي = محايد/لسه. */
+export type BadgeTone = 'success' | 'warning' | 'danger' | 'info' | 'neutral';
+export function StatusBadge({ children, tone }: { children: ReactNode; tone?: BadgeTone }) { return <span className="screen-badge" data-tone={tone ?? 'neutral'}>{children}</span>; }
 /** نفس الشكل بالحرف — الصفوف بقت من SkeletonRows المشتركة (مرحلة D) عشان أي جدول يستخدمها لوحده. */
 export function LoadingState() { return <div className="loading-state"><p role="status">جاري التحميل…</p><SkeletonRows /></div>; }
 /**

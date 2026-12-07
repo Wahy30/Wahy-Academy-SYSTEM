@@ -14,6 +14,8 @@ import { useResource } from '../../../web/useResource';
 import { useMutation } from '../../../web/useMutation';
 import { canReadTasks, canWriteTasks, canChangeTask, createTask, changeTask, getTask, listTasks, scopeLabels, statusLabels, taskLabel, type TaskChange, type TaskCreate, type TaskFilters, type TaskView } from './client';
 import { TaskActionForm, TaskCreateForm } from './TaskForms';
+// مقياس 7 ديسمبر: مفتوحة محايد · مكتملة أخضر · ملغاة أحمر.
+const TASK_TONES: Record<string, 'neutral' | 'success' | 'danger'> = { open: 'neutral', done: 'success', cancelled: 'danger' };
 
 const unavailable='مش متاح';
 // TASKS.md:181 — reference cadence only, not fabricated family-specific dates or history.
@@ -32,7 +34,7 @@ function TaskTable({rows,me,onOpen}:{rows:TaskView[];me:Me;onOpen?:(id:string)=>
       { key:'family', label:'الأسرة', render:row=><>{familyName(row)}</> },
       { key:'scope', label:'النطاق', render:row=><>{scopeLabels[row.scope]??unavailable}</> },
       { key:'assignee', label:'المسؤول', render:row=><>{assignee(row,me)}</> },
-      { key:'status', label:'الحالة', render:row=><><StatusBadge>{statusLabels[row.status]??unavailable}</StatusBadge></> }
+      { key:'status', label:'الحالة', render:row=><><StatusBadge tone={TASK_TONES[row.status]}>{statusLabels[row.status]??unavailable}</StatusBadge></> }
     ]}/>;
 }
 function TaskList({me,onOpen,onCreate}:{me:Me;onOpen:(id:string)=>void;onCreate:()=>void}){
@@ -93,7 +95,7 @@ function TaskDetail({me,id,onBack,onOpenFamily}:{me:Me;id:string;onBack:()=>void
       const row=resource.data,writable=canChangeTask(me,row);
       return <>
         <section className="card">
-          <div className="screen-heading"><h3>{taskLabel(row)}</h3><StatusBadge>{statusLabels[row.status]}</StatusBadge></div>
+          <div className="screen-heading"><h3>{taskLabel(row)}</h3><StatusBadge tone={TASK_TONES[row.status]}>{statusLabels[row.status]}</StatusBadge></div>
           <dl className="sales-details">
             <div><dt>الأسرة</dt><dd>{familyName(row)}</dd></div>
             <div><dt>النطاق</dt><dd>{scopeLabels[row.scope]}</dd></div>

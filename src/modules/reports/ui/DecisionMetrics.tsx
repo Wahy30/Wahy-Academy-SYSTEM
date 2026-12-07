@@ -23,7 +23,7 @@ function MetricCard({ metric, currency }: { metric: DecisionMetric; currency: De
   return <article className={available ? 'card decision-metric' : 'decision-metric decision-metric--unavailable'} data-metric={metric.key}><h3>{meta.label}</h3>
     <p className="decision-value">{available ? <bdi dir="ltr">{formatMetric(metric.value!, metric.unit, currency)}</bdi> : 'مش متاح'}</p>
     {!available && <p className="hint">{suppressed ? reasonLabel('privacy_suppressed') : reasonLabel(metric.reason_code)}</p>}
-    {smallSample(metric) && <StatusBadge>عينة صغيرة</StatusBadge>}
+    {smallSample(metric) && <StatusBadge tone="warning">عينة صغيرة</StatusBadge>}
     {available && basis && <p className="hint">{basis}</p>}
   </article>;
 }

@@ -11,7 +11,7 @@ import { MonthFilter, NumberValue, Period, ReportEmpty, ReportResult, SampleView
 export function StopReasonsReport({me}:{me:Me}){
   const [month,setMonth]=useState(()=>currentReportMonth()),data=useResource(month,s=>loadStopReasons(me,month,s)),labels=useResource(can(me,'account.self')?'report-stop-labels':null,s=>loadLabels('stop_reasons',s));
   const name=(key:string)=>labels.resource.status==='ready'&&labels.resource.data.some(l=>l.key===key)?labelFor(labels.resource.data,key):key;
-  const mark=(small:boolean|null)=>small===true?<span className="reports-small"><StatusBadge>عينة صغيرة</StatusBadge></span>:small===null?<span className="reports-unavailable">مش متاح</span>:null;
+  const mark=(small:boolean|null)=>small===true?<span className="reports-small"><StatusBadge tone="warning">عينة صغيرة</StatusBadge></span>:small===null?<span className="reports-unavailable">مش متاح</span>:null;
   return <><header className="reports-panel-heading"><h3>أسباب التوقف</h3><p>عدد الحالات والساعات المفقودة بالإيقاف والتخفيض لكل سبب، مقارنة بالشهر السابق.</p></header><MonthFilter month={month} onApply={setMonth} onRefresh={()=>{data.reload();labels.reload();}}/>
     <ReportResult resource={data.resource} reload={data.reload}>{r=><><Period month={r.month}/><div className="reports-compare-period"><div><strong>الشهر الحالي <bdi>{r.month}</bdi></strong><SampleView sample={r.currentSample}/></div><div><strong>الشهر السابق <bdi>{r.previousMonth}</bdi></strong><SampleView sample={r.previousSample}/></div></div>
       {labels.resource.status!=='ready'&&<p className="reports-note">أسماء الأسباب مش متاحة دلوقتي، فبنعرض المفاتيح الأصلية بدلها.</p>}

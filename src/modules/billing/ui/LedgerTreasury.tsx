@@ -10,6 +10,7 @@ import { canChangePeriodLock, canReadLedgerScreen } from './ledger-reports-clien
 import { moneyText, parseMinor } from './money';
 import { isUlid } from '../../../shared/ulid';
 import { reasonText } from '../../../web/error-text';
+import { StatusBadge } from '../../../web/components';
 
 
 
@@ -153,7 +154,12 @@ export function LedgerTreasury({ me }: { me: Me }) {
           {key:'ledger',label:'رصيد الدفاتر',headerScope:'col',dir:'ltr',render:x=><>{moneyText(x.ledger_balance, x.currency)}</>},
           {key:'statement',label:'رصيد الكشف',headerScope:'col',dir:'ltr',render:x=><>{x.check ? moneyText(x.check.statement_balance, x.currency) : ''}</>},
           {key:'difference',label:'الفرق',headerScope:'col',dir:'ltr',render:x=><>{x.check ? moneyText(x.check.difference, x.currency) : ''}</>},
-          {key:'status',label:'الحالة',headerScope:'col',render:x=><>{!x.check ? 'لسه متطابقش' : x.check.stale ? 'الدفاتر اتغيرت بعد المطابقة، اعمل مطابقة تاني' : x.check.reconciled ? 'اتطابق' : 'فيه فرق'}</>}
+          {key:'status',label:'الحالة',headerScope:'col',render:x=>(() => {
+            // مقياس 7 ديسمبر: لسه متطابقش محايد · الدفاتر اتغيرت أصفر (محتاج إعادة) · اتطابق أخضر · فيه فرق أحمر.
+            const tone = !x.check ? 'neutral' : x.check.stale ? 'warning' : x.check.reconciled ? 'success' : 'danger';
+            const text = !x.check ? 'لسه متطابقش' : x.check.stale ? 'الدفاتر اتغيرت بعد المطابقة، اعمل مطابقة تاني' : x.check.reconciled ? 'اتطابق' : 'فيه فرق';
+            return <StatusBadge tone={tone}>{text}</StatusBadge>;
+          })()}
         ]}/>}</Result>}
         <div className="billing-fields">
           <label>الحساب<select value={rAcc} onChange={(e) => setRAcc(e.target.value)}>{opts(a.accounts)}</select></label>

@@ -181,7 +181,7 @@ export function Users({ meId }: { meId: string }) {
               </>},
         {key:'mfa',label:'التحقق بخطوتين',render:u=><>{u.totp_enabled ? 'مفعّل' : u.mfa_required ? 'مطلوب أول دخول' : 'مش مفعّل'}</>},
         {key:'status',label:'الحالة',cellClassName:'cell-nowrap',render:u=><>
-                <StatusBadge>{u.active ? 'نشط' : 'موقوف'}</StatusBadge>{' '}
+                <StatusBadge tone={u.active ? 'success' : 'danger'}>{u.active ? 'نشط' : 'موقوف'}</StatusBadge>{' '}
                 <button type="button" className="link" disabled={u.id === meId || patching || needsReload} {...reasonAttrs(u.id === meId ? 'مش ممكن تغيّر حالة حسابك بنفسك.' : patching || needsReload ? 'فيه تحديث شغال، استنى لما يخلص.' : null, 'user-toggle-' + u.id)} onClick={() => void patch(u, { active: !u.active })}>
                   {u.active ? 'إيقاف' : 'تفعيل'}
                 </button>

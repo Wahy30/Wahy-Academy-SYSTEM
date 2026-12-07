@@ -11,6 +11,8 @@ import type { Me } from '../../../web/api';
 import { expenseDocuments,expenseGrant,expenseStates,emptyExpenseFilters,optionLabel,payees,descriptions,type ExpenseDocumentRow,type ExpenseFilters } from './expense-client';
 import { Money } from './parts';
 import { moneyText } from './money';
+// مقياس 7 ديسمبر: مسودة محايد · مؤكد أخضر · ملغاة أحمر · معكوس تيل.
+const EXPENSE_TONES: Record<string, 'neutral' | 'success' | 'danger' | 'info'> = { draft: 'neutral', confirmed: 'success', cancelled: 'danger', voided: 'info' };
 export type ExpenseListState={filters:ExpenseFilters;page:number};
 export const initialExpenseList=():ExpenseListState=>({filters:{...emptyExpenseFilters},page:0});
 const subscribe=(notify:()=>void)=>{window.addEventListener('resize',notify);return ()=>window.removeEventListener('resize',notify);};
@@ -32,7 +34,7 @@ export function ExpenseList({me,state,onState,onNew,onOpen}:{me:Me;state:Expense
   {key:'description',label:'الوصف',render:r=>optionLabel(descriptions,r.description)},
   {key:'amount',label:'المبلغ',align:'end',dir:'ltr',render:r=><Money amount={r.amount} currency={r.currency}/>},
   {key:'posting',label:'تاريخ الترحيل',render:r=>r.posting_date?formatDate(r.posting_date):'مش متاح'},
-  {key:'status',label:'الحالة',render:r=><StatusBadge>{expenseStates[r.status]}</StatusBadge>},
+  {key:'status',label:'الحالة',render:r=><StatusBadge tone={EXPENSE_TONES[r.status]}>{expenseStates[r.status]}</StatusBadge>},
  ];
  const names:Record<keyof ExpenseFilters,string>={q:'البحث',status:'الحالة',currency:'العملة',category:'كود التصنيف',payee:'الجهة المستفيدة',description:'الوصف',from:'من تاريخ',to:'إلى تاريخ'};
  const facets:Facet[]=Object.entries(filters).filter(([k,v])=>k!=='q'&&v).map(([k,v])=>({id:k,label:names[k as keyof ExpenseFilters],value:k==='status'?expenseStates[v as keyof typeof expenseStates]:k==='payee'?optionLabel(payees,v):k==='description'?optionLabel(descriptions,v):v,onRemove:()=>change(k as keyof ExpenseFilters,'')}));
@@ -44,6 +46,6 @@ export function ExpenseList({me,state,onState,onNew,onOpen}:{me:Me;state:Expense
  },JSON.stringify([state,limit,view,data?.total,data?.rows.length,needsPage,writable]));
  return <div className="expense-documents">
   {!invalid&&data&&data.totals.length>0?<div className="billing-summary" data-expense-totals><div><span>إجمالي المصروفات (بنفس الفلاتر)</span><strong><bdi dir="ltr">{data.totals.map(t=>moneyText(t.amount,t.currency)).join(' + ')}</bdi></strong><small>{data.totals.map(t=>`${t.count.toLocaleString('ar-EG-u-nu-latn')} ${t.currency}`).join(' · ')}</small><small data-expense-totals-rows>على {data.totals.reduce((s,t)=>s+t.count,0).toLocaleString('ar-EG-u-nu-latn')} صف من {data.total.toLocaleString('ar-EG-u-nu-latn')}</small></div></div>:null}
-  {invalid?<ErrorState message="الفلاتر مش صحيحة. راجع ترتيب التواريخ واستخدم كود تصنيف صحيح."/>:waiting||needsPage||resource.resource.status==='idle'||resource.resource.status==='loading'?<LoadingState/>:resource.resource.status==='error'?<ErrorState message={resource.resource.message+' أعد تحميل القائمة، ولو المشكلة مستمرة كلّم الإدارة.'} retry={resource.reload}/>:data?<ListView label="قائمة المصروفات" rows={data.rows} rowKey={r=>r.expense_id} columns={columns} onRowClick={onOpen} onOpen={onOpen} view={view} kanban={r=>({title:r.category_label,date:formatDate(r.expense_date),amount:moneyText(r.amount,r.currency),badge:<StatusBadge>{expenseStates[r.status]}</StatusBadge>,sub:optionLabel(descriptions,r.description)})} empty={<EmptyState message="مفيش مصروفات مطابقة للفلاتر. غيّر الفلاتر أو سجّل مصروف جديد لو عندك الصلاحية."/>}/>:null}
+  {invalid?<ErrorState message="الفلاتر مش صحيحة. راجع ترتيب التواريخ واستخدم كود تصنيف صحيح."/>:waiting||needsPage||resource.resource.status==='idle'||resource.resource.status==='loading'?<LoadingState/>:resource.resource.status==='error'?<ErrorState message={resource.resource.message+' أعد تحميل القائمة، ولو المشكلة مستمرة كلّم الإدارة.'} retry={resource.reload}/>:data?<ListView label="قائمة المصروفات" rows={data.rows} rowKey={r=>r.expense_id} columns={columns} onRowClick={onOpen} onOpen={onOpen} view={view} kanban={r=>({title:r.category_label,date:formatDate(r.expense_date),amount:moneyText(r.amount,r.currency),badge:<StatusBadge tone={EXPENSE_TONES[r.status]}>{expenseStates[r.status]}</StatusBadge>,sub:optionLabel(descriptions,r.description)})} empty={<EmptyState message="مفيش مصروفات مطابقة للفلاتر. غيّر الفلاتر أو سجّل مصروف جديد لو عندك الصلاحية."/>}/>:null}
  </div>;
 }

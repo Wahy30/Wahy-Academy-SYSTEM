@@ -7,6 +7,8 @@ import { TimeSide } from './TimeSide';
 import type { ConflictQuery, ConflictResolution, ConflictStatus, LessonConflict, Limited } from './types';
 // TODO(owner): no server label catalog for these keys yet; confirm display labels.
 export const conflictStatuses:Record<ConflictStatus,string>={open:'مفتوح',resolved:'اتحل',cancelled:'اتلغى'};
+// مقياس 7 ديسمبر: مفتوح محتاج انتباه · اتحل خلص · اتلغى ملغي.
+export const conflictTones:Record<ConflictStatus,'warning'|'success'|'danger'|'neutral'|'info'>={open:'warning',resolved:'success',cancelled:'danger'};
 export const conflictReasons:Record<LessonConflict['reason_key'],string>={teacher_busy:'المدرس مشغول',child_busy:'الطفل مشغول',both_busy:'المدرس والطفل مشغولين',teacher_unavailable:'خارج إتاحة المدرس'};
 export const conflictResolutions:Record<ConflictResolution,string>={makeup:'تعويض',regenerated:'إعادة توليد',dismissed:'تجاهل',subscription_closed:'الاشتراك اتقفل',family_anonymized:'إخفاء هوية الأسرة'};
 export function ConflictFilters({query,onApply}:{query:ConflictQuery;onApply:(q:ConflictQuery)=>void}){
@@ -21,7 +23,7 @@ export function ConflictList({data,onOpen}:{data:Limited<LessonConflict>;onOpen:
     {key:'conflict',label:'التضارب',dir:'ltr',render:c=><button type="button" className="link" onClick={()=>onOpen(c)}>{c.id}</button>},
     {key:'subscription',label:'الاشتراك',dir:'ltr',render:c=><span className="named-id" title={c.subscription_id}>{c.subscription_id}</span>}, {key:'teacher',label:'المدرس',dir:'ltr',render:c=><span className="named-id" title={c.teacher_id}>{c.teacher_id}</span>},
     {key:'time',label:'الموعد الأصلي (القاهرة)',render:c=><TimeSide side={c.cairo}/>}, {key:'duration',label:'الدقائق',render:c=>c.duration_min}, {key:'reason',label:'السبب',render:c=>conflictReasons[c.reason_key]},
-    {key:'status',label:'الحالة',render:c=><StatusBadge>{conflictStatuses[c.status]}</StatusBadge>}, {key:'resolution',label:'الحل',render:c=>c.resolution_key?conflictResolutions[c.resolution_key]:'لسه ما اتحلتش'},
+    {key:'status',label:'الحالة',render:c=><StatusBadge tone={conflictTones[c.status]}>{conflictStatuses[c.status]}</StatusBadge>}, {key:'resolution',label:'الحل',render:c=>c.resolution_key?conflictResolutions[c.resolution_key]:'لسه ما اتحلتش'},
     {key:'resolved',label:'تاريخ الحل',render:c=>formatInstant(c.resolved_at,undefined,'لسه ما اتحلتش')}, {key:'result',label:'الحصة الناتجة',dir:'ltr',render:c=>c.resolved_lesson_id??(c.resolved_at?'لم تُنشأ حصة بديلة':'لسه ما اتحلتش')},
   ];
   return <>{data.limitReached&&<p role="status" className="hint">تم الوصول لحد النتائج، النتائج ممكن تكون غير كاملة.</p>}{!data.rows.length?<EmptyState/>:<ListView label="تضاربات الحصص" rows={data.rows} rowKey={c=>c.id} columns={columns} tableLayout="plain"/>}</>;

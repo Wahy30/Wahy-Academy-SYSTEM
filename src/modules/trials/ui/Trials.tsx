@@ -17,6 +17,8 @@ import { defaultList, isMinute, validList, type Action, type BookingFamily, type
 import { BookingForm } from './BookingForm';
 import { GroupStatus, TrialDetail } from './TrialDetail';
 import { TimeSide } from './TrialSlots';
+// مقياس 7 ديسمبر: محجوزة/اتأجلت تيل · حضرت أخضر · محضرتش أصفر · اتلغت أحمر.
+const TRIAL_TONES: Record<string, 'info' | 'success' | 'warning' | 'danger'> = { booked: 'info', attended: 'success', no_show: 'warning', rescheduled: 'info', cancelled: 'danger' };
 type View={kind:'list'|'create'}|{kind:'detail'|'rebook';id:string};
 // م٤: القايمة/الحجز/التجربة/إعادة الحجز مسارات (`#/trials`, `#/trials/new`, `#/trials/<id>`, `#/trials/<id>?tab=rebook`).
 export function Trials({me,record,rebook,onOpen,onCreate,onRebook,onBack}:{me:Me;record?:string;rebook?:boolean;onOpen:(id:string)=>void;onCreate:()=>void;onRebook:(id:string)=>void;onBack:()=>void}){
@@ -103,7 +105,7 @@ export function Trials({me,record,rebook,onOpen,onCreate,onRebook,onBack}:{me:Me
       { key:'client', label:'توقيت الأسرة', render:t=><><TimeSide side={t.client}/></> },
       { key:'child_family', label:'الطفل / الأسرة', render:t=><>{names.child(t.family_id,t.child_id)?<><span className="cell-main"><bdi>{names.child(t.family_id,t.child_id)}</bdi></span>{names.family(t.family_id)?.parent_name&&<span className="cell-sub">أسرة <bdi>{names.family(t.family_id)!.parent_name}</bdi></span>}</>:<span data-id={t.family_id+' / '+t.child_id}>مش متاح</span>}</> },
       { key:'teacher', label:'المدرس', render:t=><><NameText>{teachers.find(x=>x.id===t.teacher_id)?.name??('…'+t.teacher_id.slice(-6))}</NameText></> },
-      { key:'status', label:'الحالة وجروب الواتساب', render:t=><><StatusBadge>{labelFor(catalogs.trial_statuses,t.status)}</StatusBadge><GroupStatus trial={t}/></> },
+      { key:'status', label:'الحالة وجروب الواتساب', render:t=><><StatusBadge tone={TRIAL_TONES[t.status]}>{labelFor(catalogs.trial_statuses,t.status)}</StatusBadge><GroupStatus trial={t}/></> },
       { key:'report', label:'التقرير', render:t=><>{t.report?'مسجل':'لسه مفيش تقرير'}</> },
       { key:'trial', label:'التجربة', render:t=><><button className="link" type="button" data-id={t.id} aria-label={"فتح التجربة: "+(names.child(t.family_id,t.child_id)??"طفل بدون اسم")} disabled={busy} onClick={()=>leave(()=>onOpen(t.id))}>فتح التجربة</button></> }
     ]}/>}</>}

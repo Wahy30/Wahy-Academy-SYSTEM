@@ -22,7 +22,7 @@ const REASON: Record<string, string> = { zero_denominator: 'مش متاح', miss
 function M({ m, kind = 'usd' }: { m?: Metric; kind?: 'usd' | 'ratio' | 'pct' }) {
   if (!m) return <>مش متاح</>;
   const v = m.value == null ? (REASON[m.reason ?? ''] ?? 'مش متاح') : kind === 'usd' ? usd(m.value) : kind === 'pct' ? Math.round(m.value * 100) + '%' : m.value.toFixed(2) + '×';
-  return <>{v}{m.small_sample && m.value !== null && <span className="reports-small"> <StatusBadge>عينة صغيرة</StatusBadge></span>}</>;
+  return <>{v}{m.small_sample && m.value !== null && <span className="reports-small"> <StatusBadge tone="warning">عينة صغيرة</StatusBadge></span>}</>;
 }
 
 export function AdsReport({ me }: { me: Me }) {
@@ -42,7 +42,7 @@ function FullAdsReport({ me }: { me: Me }) {
   type DisplayRow = { data: Row; heading: string; key: string };
   const columns: ListColumn<DisplayRow>[] = [
     { key: 'name', label: 'الحملة / الإعلان', rowHeader: true, render: ({ data, heading }) => <>
-      {heading}{data.ad_account && <> <StatusBadge>{data.ad_account === 'egp' ? 'الحساب المصري' : 'الحساب الدولاري'}</StatusBadge></>}
+      {heading}{data.ad_account && <> <StatusBadge tone="neutral">{data.ad_account === 'egp' ? 'الحساب المصري' : 'الحساب الدولاري'}</StatusBadge></>}
     </> },
     { key: 'spend', label: 'الصرف', render: ({ data }) => usd(data.meta.spend_usd_minor) },
     { key: 'metaConversations', label: 'محادثات (ميتا)', render: ({ data }) => data.meta.conversations },

@@ -1,4 +1,5 @@
 import type { SubscriptionTone } from '../../web/status/StatusPill';
+import type { BadgeTone } from '../../web/components';
 import { REASON_TEXT } from '../../shared/reason-text';
 // مفاتيح وحدة subscriptions — ثابتة في الكود، والأسماء المعروضة من settings (labels.<catalog>.<key>).
 // ممنوع منطق على الاسم العربي. مفتاح جديد = سطر هنا ويتراجع.
@@ -28,6 +29,8 @@ export const SUBSCRIPTION_TONES: Record<SubscriptionStatus, SubscriptionTone> = 
 
 export const LESSON_STATUS_KEYS = ['scheduled', 'held', 'student_absent', 'teacher_absent', 'cancelled', 'rescheduled'] as const;
 export type LessonStatus = (typeof LESSON_STATUS_KEYS)[number];
+// درجة اللون لكل حالة حصة (مقياس 7 ديسمبر): مجدولة محايد · اتعملت أخضر · الغياب أصفر · اتلغت أحمر · اتأجلت تيل.
+export const LESSON_STATUS_TONES: Record<LessonStatus, BadgeTone> = { scheduled: 'neutral', held: 'success', student_absent: 'warning', teacher_absent: 'warning', cancelled: 'danger', rescheduled: 'info' };
 export const LESSON_STATUS_LABELS: Record<LessonStatus, string> = {
   scheduled: 'مجدولة', held: 'اتعملت', student_absent: 'الطالب غاب', teacher_absent: 'المدرس غاب', cancelled: 'اتلغت', rescheduled: 'اتأجلت',
 };

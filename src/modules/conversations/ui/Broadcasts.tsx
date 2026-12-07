@@ -11,6 +11,8 @@ import { loadLabels, type Label } from '../../../web/labels';
 import { useConfirm } from '../../../web/dialog';
 import { blockText, templateLabel, useAct, type Template, items } from './shared';
 import './conversations.css';
+// مقياس 7 ديسمبر: مسودة محايد · اتوافق تيل · بتتبعت أصفر · خلصت أخضر · اتلغت أحمر.
+const BROADCAST_TONES: Record<string, 'neutral' | 'info' | 'warning' | 'success' | 'danger'> = { draft: 'neutral', approved: 'info', sending: 'warning', done: 'success', cancelled: 'danger' };
 
 interface Filter { key: string; label: string; params: string[] }
 interface Segment { id: string; name: string; filter_key: string; filter_label: string; params: Record<string, unknown>; created_at: string }
@@ -95,7 +97,7 @@ export function Broadcasts({ me }: { me: Me }) {
         <ListView label="الإرسالات" rows={items(list.resource.data)} rowKey={b=>b.id} tableLayout="responsive" columns={[
           {key:'segment',label:'الشريحة',render:b=>b.segment_name},
           {key:'message',label:'الرسالة',render:b=>b.template_step_key ? `قالب ${b.template_step_key}` : <bdi dir="auto">{(b.body ?? '').slice(0, 60)}</bdi>},
-          {key:'status',label:'الحالة',render:b=><StatusBadge>{STATUS[b.status] ?? 'مش معروف'}</StatusBadge>},
+          {key:'status',label:'الحالة',render:b=><StatusBadge tone={BROADCAST_TONES[b.status]}>{STATUS[b.status] ?? 'مش معروف'}</StatusBadge>},
           {key:'result',label:'اتبعت / اتستبعد / فشل',mobileLabel:'النتيجة',render:b=><>{ltrIsolate(`${b.sent_count} / ${b.skipped_count} / ${b.failed_count}`)} من {ltrIsolate(b.recipients_count)}</>},
           {key:'created',label:'تاريخ الإنشاء',render:b=>formatInstant(b.created_at)},
           {key:'action',label:'',mobileLabel:null,render:b=><button type="button" className="link" onClick={()=>setOpen(open===b.id?null:b.id)}>{open===b.id?'قفل':'تفاصيل'}</button>}

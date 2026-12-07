@@ -37,9 +37,9 @@ export function Conversations({ me, onOpenFamily }: { me: Me; onOpenFamily?: (id
     {resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {resource.status === 'ready' && (items(resource.data).length === 0 ? <EmptyState message={view === 'awaiting' ? 'مفيش حد مستني رد.' : 'مفيش محادثات لسه.'} /> :
       <ListView label="المحادثات" rows={items(resource.data)} rowKey={i=>i.family_id} tableLayout="responsive" tableRowClassName={i=>isLate(i,resource.data.sla_minutes)?'convo-late':undefined} columns={[
-        {key:'parent',label:'ولي الأمر',render:i=><><NameText>{i.parent_name}</NameText>{i.escalated_at && <> <StatusBadge>اتصعّد</StatusBadge></>}</>},
+        {key:'parent',label:'ولي الأمر',render:i=><><NameText>{i.parent_name}</NameText>{i.escalated_at && <> <StatusBadge tone="danger">اتصعّد</StatusBadge></>}</>},
         {key:'last',label:'آخر رسالة',render:i=><bdi dir="auto">{i.last_body ?? 'رسالة ميديا'}</bdi>},
-        {key:'waiting',label:'مستني من',render:i=><>{i.waiting_work_minutes == null ? 'مش متاح' : `${i.waiting_work_minutes} دقيقة شغل`}{isLate(i,resource.data.sla_minutes) && <> <StatusBadge>متأخر</StatusBadge></>}</>},
+        {key:'waiting',label:'مستني من',render:i=><>{i.waiting_work_minutes == null ? 'مش متاح' : `${i.waiting_work_minutes} دقيقة شغل`}{isLate(i,resource.data.sla_minutes) && <> <StatusBadge tone="warning">متأخر</StatusBadge></>}</>},
         {key:'window',label:'نافذة الرد',render:i=>i.window_24h_until ? formatInstant(i.window_24h_until) : 'مقفول'},
         {key:'action',label:'',mobileLabel:null,render:i=><button type="button" className="link" onClick={()=>setOpen(i.family_id)}>فتح</button>}
       ]}/>)}
@@ -75,7 +75,7 @@ export function ThreadView({ me, familyId, onClose, onOpenFamily }: { me: Me; fa
   const draftList = drafts.resource.status === 'ready' ? items(drafts.resource.data) : [];
   return <section className="card convo-thread" aria-labelledby="thread-h">
     <div className="screen-heading"><div><h3 id="thread-h"><NameText>{t.family.parent_name}</NameText></h3>
-      {t.phone && <bdi dir="ltr" className="hint">{t.phone}</bdi>} {t.family.contact_opt_out && <StatusBadge>عدم التواصل</StatusBadge>}
+      {t.phone && <bdi dir="ltr" className="hint">{t.phone}</bdi>} {t.family.contact_opt_out && <StatusBadge tone="neutral">عدم التواصل</StatusBadge>}
       <p className="hint">{t.window_open ? `نافذة الرد مفتوحة لحد ${formatInstant(t.window?.window_72h_until && t.window.window_72h_until > (t.window.window_24h_until ?? '') ? t.window.window_72h_until : t.window?.window_24h_until)}` : 'نافذة الرد مقفولة: قوالب بس.'}{t.us_number && ' · رقم أمريكي: ممنوع القوالب التسويقية برّا نافذة الرد.'}</p></div>
       <div className="screen-actions">{onOpenFamily && <button type="button" className="link" onClick={() => onOpenFamily(familyId)}>فتح بطاقة الأسرة</button>}<button type="button" className="link" onClick={refresh}>تحديث</button><button type="button" className="link" onClick={onClose}>قفل</button></div></div>
 

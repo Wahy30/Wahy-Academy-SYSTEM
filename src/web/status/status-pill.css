@@ -37,15 +37,23 @@
 .status-pill[data-family=document][data-tone=posted] { background: #16a34a; border-color: #15803d; color: #fff; }
 .status-pill[data-family=document][data-tone=cancel] { background: #dc3545; border-color: #bd2130; color: #fff; }
 
-/* طلبات الدفع: نفس ألوان `.billing-status-*` اللي كانت في الشاشة، بالتوكنز نفسها — صفر تغيير بصري. */
-.status-pill[data-family=request][data-tone=pending]   { background: var(--warning-soft); color: var(--warning); border-color: #f0dc9c; }
-.status-pill[data-family=request][data-tone=confirmed] { background: var(--success-soft); color: var(--success); border-color: #bfe0cd; }
-.status-pill[data-family=request][data-tone=rejected]  { background: var(--danger-soft); color: var(--danger); border-color: #f1c6c1; }
+/* مقياس اللون الواحد (قرار أحمد 7 ديسمبر 2026): أخضر = شغال/خلص · أصفر = مستني/محتاج انتباه ·
+   أحمر = ملغي/موقوف/مرفوض · تيل = حالة خاصة · رمادي = محايد/لسه ما بدأش.
+   القيم ثابتة هنا (مش توكنز الصفحة) عشان نفس الحالة تطلع بنفس اللون في كل شاشة.
+   الاستثناء الوحيد المسموح: «صادرة» = «مسددة بالكامل» نفس الأخضر. */
+.screen-badge[data-tone=success] { background: #e5f4ec; color: #1a7f4b; border-color: #bfe0cd; }
+.screen-badge[data-tone=warning] { background: #fff5d6; color: #9a6700; border-color: #f0dc9c; }
+.screen-badge[data-tone=danger]  { background: #ffdad6; color: #b3261e; border-color: #f1c6c1; }
+.screen-badge[data-tone=info]    { background: #e5eeff; color: #1f5f8b; border-color: #cfe0ee; }
+/* طلبات الدفع: نفس قيم المقياس — صفر تغيير بصري عن اللي كان معتمد. */
+.status-pill[data-family=request][data-tone=pending]   { background: #fff5d6; color: #9a6700; border-color: #f0dc9c; }
+.status-pill[data-family=request][data-tone=confirmed] { background: #e5f4ec; color: #1a7f4b; border-color: #bfe0cd; }
+.status-pill[data-family=request][data-tone=rejected]  { background: #ffdad6; color: #b3261e; border-color: #f1c6c1; }
 /* الاشتراكات (تصحيح المنسق 7 ديسمبر 2026): التلات حالات لازم يتفرّقوا بالعين، بنفس باليتة طلبات الدفع —
    نشط = نجاح (أخضر) · موقوف مؤقتًا = تحذير (أصفر) · موقوف = خطر (أحمر) — قرار أحمد 7 ديسمبر: «ملغاة» في المستندات أحمر ونفس النوع. */
-.status-pill[data-family=subscription][data-tone=active]  { background: var(--success-soft); color: var(--success); border-color: #bfe0cd; }
-.status-pill[data-family=subscription][data-tone=paused]  { background: var(--warning-soft); color: var(--warning); border-color: #f0dc9c; }
-.status-pill[data-family=subscription][data-tone=stopped] { background: var(--danger-soft); color: var(--danger); border-color: #f1c6c1; }
+.status-pill[data-family=subscription][data-tone=active]  { background: #e5f4ec; color: #1a7f4b; border-color: #bfe0cd; }
+.status-pill[data-family=subscription][data-tone=paused]  { background: #fff5d6; color: #9a6700; border-color: #f0dc9c; }
+.status-pill[data-family=subscription][data-tone=stopped] { background: #ffdad6; color: #b3261e; border-color: #f1c6c1; }
 
 /* الشارة جوه شريط الحالة (InvoiceStatusBar): الغلاف بتاع الشريط بياخد شكله من الوسم نفسه، مش لونين فوق بعض. */
 .wahy-form-status-badge:has(.status-pill) { background: none; border: 0; padding: 0; color: inherit; }

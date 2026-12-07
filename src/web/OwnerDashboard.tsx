@@ -112,7 +112,7 @@ export function OwnerDashboard({ me, onNavigate }: { me: Me; onNavigate: Nav }) 
 
       {tasks && <Panel id="dash-tasks-h" title="مهام عاجلة" hint="أول المهام المفتوحة، بنفس ترتيب شاشة المهام" action={<button type="button" className="link" onClick={() => onNavigate('tasks')}>كل المهام</button>}>
         <ResourceResult resource={openTasks.resource} reload={openTasks.reload}>{d => d.rows.length === 0 ? <EmptyState message="مفيش مهام مفتوحة." /> :
-          <><ul className="dash-list">{d.rows.slice(0, 6).map(t => <li key={t.id} className={Date.parse(t.due_at) < Date.now() ? 'late' : undefined}><strong>{taskLabel(t)}</strong><span>{Date.parse(t.due_at) < Date.now() ? 'متأخرة · ' : ''}{formatInstant(t.due_at)}</span></li>)}</ul>{d.rows.length > 6 && <p className="hint" data-showing>بيعرض أول 6 من {numberText(d.rows.length)}{d.next_cursor ? '+' : ''} مهمة.</p>}</>}</ResourceResult>
+          <><ul className="dash-list">{d.rows.slice(0, 6).map(t => <li key={t.id} className={Date.parse(t.due_at) < Date.now() ? 'late' : undefined}><strong>{taskLabel(t)}</strong><span>{Date.parse(t.due_at) < Date.now() ? 'متأخرة · ' : ''}{formatInstant(t.due_at)}</span></li>)}</ul>{d.rows.length > 6 && <p className="hint" data-showing>بيعرض أول 6 من {numberText(d.total ?? d.rows.length)}{d.next_cursor ? '+' : ''} مهمة.</p>}</>}</ResourceResult>
       </Panel>}
 
       {subs && <Panel id="dash-paused-h" title="اشتراكات محتاجة متابعة" hint="الاشتراكات الموقوفة مؤقتًا: ميعاد الرجوع بتوقيت القاهرة، ومنطقة الجدول جنبه" action={<button type="button" className="link" onClick={() => onNavigate('subscriptions', { status: 'paused' })}>التفاصيل</button>}>

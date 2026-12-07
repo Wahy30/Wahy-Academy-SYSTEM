@@ -24,7 +24,10 @@
   position: relative;
   padding-inline-start: 22px;
   color: #495057;
+  /* خلفية صريحة: أودو 14 بتعرّف `$secondary: $white`، وإحنا `btn-secondary` عندنا أخضر براند. */
+  background-color: #fff;
   border-width: 0;
+  border-color: #dee2e6;
   border-radius: 0;
   transition: all 0.1s ease 0s;
 }
@@ -39,6 +42,7 @@
 .o_statusbar_status > .o_arrow_button:active { box-shadow: none; }
 .o_statusbar_status > .o_arrow_button.disabled {
   opacity: 1;
+  background-color: #fff;
   color: #adb5bd;
   pointer-events: none;
   border-inline-start: 1px solid #dee2e6;
@@ -70,12 +74,12 @@
 .o_statusbar_status > .o_arrow_button:not(.disabled):focus::after {
   border-inline-start-color: #e9ecef;
 }
-.o_statusbar_status > .o_arrow_button.btn-primary.disabled {
+.o_statusbar_status > .o_arrow_button.is-current {
   color: #7C7BAD;
   font-size: 11px;
   background-color: #e9ecef;
   cursor: default;
 }
-.o_statusbar_status > .o_arrow_button.btn-primary.disabled::after {
+.o_statusbar_status > .o_arrow_button.is-current::after {
   border-inline-start-color: #e9ecef;
 }

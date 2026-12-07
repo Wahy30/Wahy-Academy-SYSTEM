@@ -366,7 +366,7 @@ it('شريط الحالة بيعلّم الحالة الحالية وأزرار�
   expect(states.map(s => s.textContent)).toEqual(['مسودة', 'صادرة']);
   expect(states.filter(s => s.getAttribute('aria-current') === 'step').map(s => s.textContent)).toEqual(['صادرة']);
   expect(host.querySelector('.wahy-form-status-badge')?.textContent).toBe('مسوّاة جزئيًا');
-  expect(host.querySelector('.o_arrow_button[aria-current="step"]')?.className).toContain('btn-primary');
+  expect(host.querySelector('.o_arrow_button[aria-current="step"]')?.className).toContain('is-current');
   // الأزرار على نفس سطر الحالة
   const bar = host.querySelector('.wahy-form-statusbar')!;
   expect([...bar.querySelectorAll('button')].map(b => b.textContent)).toContain('تسجيل دفعة');

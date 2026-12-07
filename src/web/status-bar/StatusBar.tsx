@@ -38,7 +38,10 @@ export function StatusBar({ states, current, onSelect, disabled = false, label =
         {ordered.map((state) => {
           const isCurrent = state.key === current;
           const canClick = clickable && !isCurrent;
-          const className = 'btn o_arrow_button ' + (isCurrent ? 'btn-primary disabled' : 'btn-secondary' + (canClick ? '' : ' disabled'));
+          // قرار المالك 7 ديسمبر 2026 (قياس بالبكسل على الستيدج): ممنوع `btn-secondary`/`btn-primary` هنا —
+          // `.btn-secondary` بتاعتنا لونها أخضر البراند (مش أبيض زي Bootstrap/أودو)، فكانت بتخلي «مسودة»
+          // أبرز من الحالة الحالية. الشريط بقى بكلاساته الخاصة، وألوانه في status-bar.css صريحة.
+          const className = 'o_arrow_button ' + (isCurrent ? 'is-current disabled' : 'is-other' + (canClick ? '' : ' disabled'));
           const name = typeof state.label === 'string' ? state.label : String(state.key);
           const ariaLabel = isCurrent ? `${name} — الحالة الحالية` : canClick ? `غيّر الحالة إلى ${name}` : `${name} — مش الحالة الحالية`;
           return (

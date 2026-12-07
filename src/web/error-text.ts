@@ -51,6 +51,51 @@ export const ERROR_CODE_TEXT: Record<ApiErrorCode, string> = {
   internal: 'حصل خطأ مش متوقع في النظام، والعملية دي مش مضمون إنها اتسجلت. اتأكد من السجل قبل ما تحاول تاني، ولو بتتكرر كلّم الإدارة وابعتلها وقت المحاولة.',
 };
 
+// ===== رسائل السيرفر الإنجليزية اللي بتوصل لواجهة عربية =====
+// قرار 7 ديسمبر 2026 (طلب المالك): الخريطة كانت مفهرسة بكود الخطأ بس، و«validation» واحدة بتغطي
+// خانة غلط وفلتر غلط بنفس النص. كل صف هنا ليه اسم مفتاح، ونص السيرفر بالحرف (match)، ونص عربي واحد (text).
+// القاعدة: مفيش صف من غير نص إنجليزي متأكدين إنه موجود في كود السيرفر — اللي مش موجود مبيتضافش.
+const SESSION_TEXT = ERROR_CODE_TEXT.unauthorized;
+const PERMISSION_TEXT = 'الإجراء ده مش لحسابك. كلّم المالك أو المحاسب المسؤول، ولو المفروض يكون عندك الصلاحية قول له الإجراء اللي بتحاول تعمله.';
+export type ServerMessageRow = { match: string; text: string };
+export const SERVER_MESSAGE_TEXT: Record<string, ServerMessageRow> = {
+  // الـ٩ اللي جت من القياس — اللي منها متأكد في الكود بس
+  unauthorized_login_required: { match: 'login required', text: SESSION_TEXT },
+  not_found_generic: { match: 'not found', text: ERROR_CODE_TEXT.not_found },
+  invalid_query_parameters: { match: 'invalid query parameters', text: 'الرابط اللي فتحته فيه فلتر مش مدعوم أو مكرر، فالطلب اترفض. شيل الفلتر من الرابط أو ارجع للقايمة وافتح الصفحة من غير بارامترات.' },
+  source_type_changed: { match: 'source type changed', text: 'نوع مصدر القيد اتغيّر بعد ما الصفحة اتفتحت، فالتعديل اترفض. حمّل الصفحة تاني واعمل التعديل على النوع الحالي، ولو النوع نفسه محتاج يتغيّر كلّم المحاسب المسؤول.' },
+  record_changed_reload: { match: 'record changed since you loaded it; reload', text: 'السجل اتغير من ساعة ما فتحته، فالحفظ اترفض. حمّل الصفحة تاني وراجع الفرق قبل ما تحفظ تاني.' },
+  // نفس العيلة: رسايل دخول تانية موجودة في السيرفر بنفس المعنى
+  unauthorized_login_first: { match: 'login first', text: SESSION_TEXT },
+  unauthorized_login_again: { match: 'login again', text: SESSION_TEXT },
+  // رسائل إنجليزية متأكدة في الكود وبتوصل لنفس الشاشات
+  validation_unexpected_fields: { match: 'unexpected fields', text: 'الطلب فيه خانة زيادة مش من الفورم، فمتحفظش. حدّث الصفحة وجرّب تاني، ولو بتتكرر كلّم الإدارة وابعتلها وقت المحاولة.' },
+  forbidden_owner_required: { match: 'owner required', text: PERMISSION_TEXT },
+  forbidden_owner_or_admin_required: { match: 'owner or admin required', text: 'الإجراء ده للمالك أو الأدمن بس. كلّم المالك لو محتاجه.' },
+  forbidden_ledger_administration_required: { match: 'ledger administration required', text: 'تعديل الحسابات والقيود محتاج صلاحية إدارة مالية. كلّم المحاسب المسؤول أو المالك.' },
+  forbidden_expense_write: { match: 'expense write requires owner, admin or accountant', text: 'تسجيل المصروفات للمالك أو الأدمن أو المحاسب بس. كلّم المحاسب المسؤول لو محتاج تسجّله.' },
+  conflict_card_anonymized: { match: 'card was anonymized', text: 'بيانات الأسرة دي اتمسحت لأغراض الخصوصية، فمينفعش تتعدّل من هنا. كلّم المالك لو محتاج تعديل.' },
+  conflict_cannot_merge_anonymized: { match: 'cannot merge an anonymized card', text: 'مينفعش تدمج أسرة بياناتها اتمسحت لأغراض الخصوصية. اختار أسرة تانية، ولو التدميج ده لازم كلّم المالك.' },
+  conflict_family_merging_retry: { match: 'family is being merged; retry', text: 'فيه عملية تدميج شغالة على الأسرة دي دلوقتي. استنى ثانية وجرّب تاني — مش محتاج تعيد أي إدخال.' },
+  validation_invalid_spend_account_or_month: { match: 'invalid spend account or Cairo month', text: 'الحساب أو شهر المصروف مش مقبول. اختار حساب من القايمة وشهر من نفس السنة المالية وجرّب تاني.' },
+  validation_invalid_staff_payroll_fields: { match: 'invalid staff payroll request fields', text: 'بيانات طلب المرتب فيها خانة غلط أو ناقصة. راجع الموظف والمبلغ والشهر، وصحّح الخانة المعلّمة قبل الحفظ.' },
+  conflict_expense_payment_exceeds_outstanding: { match: 'expense payment exceeds outstanding', text: 'المبلغ أكبر من المتبقي على البند ده. قلّل المبلغ للمتبقي أو سجّل الباقي في بند تاني.' },
+};
+/** رسائل آخرها بيتغيّر (زي «family merged into <id>») — بتتطابق بالبادئة قبل الرجوع لكود الخطأ. */
+const SERVER_MESSAGE_PREFIX: ReadonlyArray<readonly [string, string]> = [
+  ['family merged into ', 'الأسرة دي مدمجة في أسرة تانية، فالسجل ده اتحوّل. افتح الأسرة الجديدة من قايمة الأسر.'],
+];
+const EXACT_LOOKUP: ReadonlyMap<string, string> = new Map(Object.values(SERVER_MESSAGE_TEXT).map((r) => [r.match, r.text]));
+/** نص عربي لرسالة سيرفر إنجليزية معروفة، أو undefined لو مش في الجدول (وقتها كود الخطأ بيتكلم). */
+export function serverMessageText(message: unknown): string | undefined {
+  if (typeof message !== 'string') return undefined;
+  const text = message.trim();
+  const exact = EXACT_LOOKUP.get(text);
+  if (exact !== undefined) return exact;
+  for (const [prefix, arabic] of SERVER_MESSAGE_PREFIX) if (text.startsWith(prefix)) return arabic;
+  return undefined;
+}
+
 /** حقائق الخطأ اللي مسار الرسائل محتاجها — من غير أي اعتماد على كلاسات الشبكة. */
 export type ErrorFacts = {
   status?: number;
@@ -77,6 +122,8 @@ const usableServerText = (value: unknown): string | undefined => {
 /** رسالة واحدة للموظف: إيه اللي حصل + خطوة واحدة. الترتيب: نص الشاشة ← نص السيرفر العربي ← الرسالة العامة. */
 export function errorText(facts: ErrorFacts = {}): string {
   if (facts.screenText) return facts.screenText;
+  const mapped = serverMessageText(facts.businessText);
+  if (mapped) return mapped;
   const server = usableServerText(facts.businessText);
   if (server) return server;
   if (facts.network) return facts.read ? READ_OFFLINE_TEXT : 'حصلت مشكلة في الاتصال. جرّب تاني.';

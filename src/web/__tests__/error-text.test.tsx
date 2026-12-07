@@ -2,7 +2,7 @@
 // (إيه اللي حصل + خطوة عملية واحدة + صاحب القرار لو لازم)، وبعده النص العربي الحالي، وبعده الرسالة العامة.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api, errorText, HttpError, readErrorText, READ_FAIL_TEXT } from '../api';
-import { reasonText, REASON_TEXT } from '../error-text';
+import { errorText as errorTextDirect, reasonText, REASON_TEXT, SERVER_MESSAGE_TEXT, serverMessageText } from '../error-text';
 import { API_ERROR_REASONS } from '../../contracts/api';
 
 const response = (body: unknown, status: number) => new Response(JSON.stringify(body), { status });
@@ -84,5 +84,46 @@ describe('أولوية نص الخطأ في api', () => {
     const map = { 'duplicate receipt': 'السداد ده متسجل قبل كده' };
     vi.stubGlobal('fetch', vi.fn(async () => response({ error: { code: 'conflict', message: 'duplicate receipt', reason: 'duplicate_record' } }, 409)));
     expect(errorText(await api('POST', '/x', {}, undefined, map).catch((x: unknown) => x))).toBe('السداد ده متسجل قبل كده');
+  });
+});
+
+// قرار 7 ديسمبر 2026: الرسائل الإنجليزية اللي بتظهر في واجهة عربية ليها نص عربي واحد في الخريطة المركزية،
+// مفهرسة بنص السيرفر بالحرف وباسم مفتاح. الاختبار بيمنع رجوع أي رسالة إنجليزية للشاشة من غير نص.
+describe('رسائل السيرفر الإنجليزية', () => {
+  const nine: Array<[string, string]> = [
+    ['unauthorized_login_required', 'login required'],
+    ['not_found_generic', 'not found'],
+    ['invalid_query_parameters', 'invalid query parameters'],
+    ['source_type_changed', 'source type changed'],
+    ['record_changed_reload', 'record changed since you loaded it; reload'],
+  ];
+  it.each(nine)('%s مطابق للنص الإنجليزي بالحرف وليه نص عربي', (key, match) => {
+    const row = SERVER_MESSAGE_TEXT[key];
+    expect(row?.match).toBe(match);
+    expect(row?.text).toMatch(/[\u0600-\u06FF]/);
+    expect(row?.text).not.toMatch(/[A-Za-z]/);
+  });
+  it('كل صف: نص السيرفر موجود، والنص العربي عربي ومفيهوش حروف إنجليزية', () => {
+    for (const [key, row] of Object.entries(SERVER_MESSAGE_TEXT)) {
+      expect(key).toMatch(/^[a-z][a-z0-9_]*$/);
+      expect(row.match.trim()).toBe(row.match);
+      expect(row.match).not.toMatch(/[\u0600-\u06FF]/);
+      expect(row.text).not.toMatch(/[A-Za-z]/);
+    }
+  });
+  it('الرسالة المعروفة بتغلب نص الكود: login required على 401', () => {
+    expect(errorTextDirect({ status: 401, code: 'unauthorized', businessText: 'login required' })).toBe(SERVER_MESSAGE_TEXT.unauthorized_login_required.text);
+    expect(errorTextDirect({ status: 400, code: 'validation', businessText: 'invalid query parameters' })).toBe(SERVER_MESSAGE_TEXT.invalid_query_parameters.text);
+    expect(errorTextDirect({ status: 409, code: 'conflict', businessText: 'record changed since you loaded it; reload' })).toBe(SERVER_MESSAGE_TEXT.record_changed_reload.text);
+  });
+  it('«family merged into <id>» بتتطابق بالبادئة والنص مبيبانش', () => {
+    const text = errorTextDirect({ status: 404, code: 'not_found', businessText: 'family merged into 01M979PR3BM1M5XBMJ2Z0ZCESV' });
+    expect(text).toContain('مدمجة في أسرة تانية');
+    expect(text).not.toContain('01M979');
+  });
+  it('رسالة إنجليزية مش في الجدول بترجع نص الكود مش النص الخام', () => {
+    const text = errorTextDirect({ status: 500, code: 'internal', businessText: 'boom something failed' });
+    expect(text).not.toContain('boom');
+    expect(text).toContain('حصل خطأ مش متوقع');
   });
 });

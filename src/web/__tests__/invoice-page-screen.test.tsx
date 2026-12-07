@@ -88,40 +88,15 @@ it('فاتورة ملغاة: «ملغاة» هي الحالة النشطة، و�
 });
 
 // عيب 00165 (7 ديسمبر 2026): الفاتورة الملغاة اللي اترجعت لمسودة كانت الشارة فيها «رجعت لمسودة»
-// والشريط «ملغاة» — قرار المالك: الشريط صح، والشارة تقرا من نفس مصدر المستند (`documentText`).
-it('فاتورة ملغاة اترجعت لمسودة: الشارة «ملغاة» زي الشريط، مش «رجعت لمسودة»', { timeout: 20000 }, async () => {
+// والمستند نفسه «ملغاة» — قرار المالك: الشارة تقرا من نفس مصدر المستند (`documentText`).
+it('فاتورة ملغاة اترجعت لمسودة: الشارة «ملغاة» من نفس مصدر المستند، مش «رجعت لمسودة»', { timeout: 20000 }, async () => {
   const page = issued();
   await open({ ...page, returned: true, invoice: { ...(page.invoice as Record<string, unknown>), status: 'void', document: 'void', settlement: 'unsettled' } });
   const badges = host.querySelector('.invoice-badges')?.textContent ?? '';
   expect(badges).toContain('ملغاة');
   expect(badges).not.toContain('رجعت لمسودة');
   expect(badges).toContain('لا ينطبق');
-  expect(host.querySelector('.state-ribbon')?.textContent).toBe('ملغاة');
 });
-
-// شريط الحالة المايل (7 ديسمبر 2026): النص واللون من التصنيف المشتق، والمسودة مالهاش شريط.
-it('شريط الركن: «مسوّاة جزئيًا» على فاتورة صادرة جزئية', { timeout: 20000 }, async () => {
-  await open(issued());
-  const ribbon = host.querySelector('.state-ribbon');
-  expect(ribbon).not.toBeNull();
-  expect(ribbon!.textContent).toBe('مسوّاة جزئيًا');
-  expect(ribbon!.className).toContain('state-ribbon--partial');
-  expect(ribbon!.getAttribute('aria-label')).toBe('حالة الدفع: مسوّاة جزئيًا');
-});
-
-it('شريط الركن: «مسددة بالكامل» على فاتورة مدفوعة، و«ملغاة» على الملغاة', { timeout: 20000 }, async () => {
-  const paid = issued();
-  await open({ ...paid, invoice: { ...(paid.invoice as Record<string, unknown>), status: 'paid', settlement: 'settled_in_full' } });
-  expect(host.querySelector('.state-ribbon')?.textContent).toBe('مسددة بالكامل');
-  expect(host.querySelector('.state-ribbon')?.className).toContain('state-ribbon--paid');
-});
-
-it('شريط الركن: المسودة مالهاش شريط خالص', { timeout: 20000 }, async () => {
-  await open({ draft: { id: '01M8ZKTKX8X225JVQSEYE2SSG0', family_id: FAM, reference: null, period_start: '2026-11-01', period_end: '2026-12-01', due_date: '2026-11-05', currency: 'USD', subtotal: 1000, discount_total: 0, total: 1000, status: 'draft', family_name: 'أسرة محمد', lines: [], returned: false },
-    actions: { edit_draft: { visible: true, allowed: true }, confirm_draft: { visible: true, allowed: true }, cancel_draft: { visible: true, allowed: true }, note: { visible: false } } });
-  expect(host.querySelector('.state-ribbon')).toBeNull();
-});
-
 it('فاتورة بلا رقم: مفيش رقم باهت ومفيش رقم مخترع في العنوان', { timeout: 20000 }, async () => {
   const page = issued();
   await open({ ...page, reference: null });

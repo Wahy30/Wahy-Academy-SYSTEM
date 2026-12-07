@@ -20,8 +20,6 @@ import { OpenInvoice } from './OpenInvoice';
 import { Chatter,canReadChatter,type ChatterExtra } from '../../../chatter/ui/Chatter';
 import { recordPanel, useToolbar } from '../../../../web/shell/ControlPanel';
 import { InvoiceStatusBar } from './InvoiceStatusBar';
-import { invoiceRibbon } from './invoice-ribbon';
-import { StateRibbon } from '../../../../web/ribbon/StateRibbon';
 import { FormViewLayout, FormSheet, FormGrid, FormField, FormNotices, type FormNotice } from '../../../../web/form';
 import { JournalItems, type JournalEntry } from '../JournalItems';
 import { useDocumentPrint } from '../../../../web/documents/print';
@@ -115,8 +113,8 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   // كمبوننت الزراير الموحّد: الأهلية والسبب من رد السيرفر بس، والترتيب والشكل من ActionBar.
   const act_ = (key: string, label: string, onClick: () => void, tone: ActionTone = 'secondary') => <ActionButton key={key} action={actions[key]} label={label} onClick={onClick} tone={tone} busy={busy} />;
   const blocked = (key: string) => { const a = actions[key]; return a && a.visible && !a.allowed ? a.reason ?? 'الإجراء مش متاح حاليًا.' : null; };
-  // عيب 00165 (7 ديسمبر 2026): الشارة كانت بتقرا حقل `returned` فتقول «رجعت لمسودة» على فاتورة ملغاة،
-  // والشريط المايل فوقها يقول «ملغاة» — مصدرين على نفس الشاشة. الشارة بقت من `documentText` بالحرف،
+  // عيب 00165 (7 ديسمبر 2026): الشارة كانت بتقرا حقل `returned` فتقول «رجعت لمسودة» على فاتورة ملغاة
+  // والمستند نفسه «ملغاة» — مصدرين على نفس الشاشة. الشارة بقت من `documentText` بالحرف،
   // نفس مصدر القايمة والتصدير (`InvoiceList.tsx:183`)، ومفيش شرط محلي في الشاشة.
   const docBadge = isDraft
     ? DRAFT_LABELS[(data as { draft: DraftDoc }).draft.status] ?? documentText('draft')
@@ -124,8 +122,8 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   // قرار اللجنة 7 ديسمبر 2026: الصفحة بتعرض حالة التسوية المشتقة اللي السيرفر بيبعتها، مش العمود المخزّن —
   // عشان 00236 تقول «تسوية مختلطة» هنا زي القايمة بالحرف، مش «مسددة».
   const settlement = (data as { invoice?: { settlement?: string | null } } | null)?.invoice?.settlement ?? null;
-  // عيب 00237 (7 ديسمبر 2026): الحالة المركبة كانت شريحة جنب البادج والشريط يقول «مسوّاة جزئيًا» بس.
-  // دلوقتي نص واحد من `settlementHeadline` — السطر والشريط بيقولوا نفس الكلام بالحرف.
+  // عيب 00237 (7 ديسمبر 2026): الحالة المركبة كانت شريحة منفصلة، والنص التاني يقول «مسوّاة جزئيًا» بس.
+  // دلوقتي نص واحد من `settlementHeadline` — السطر والشارة بيقولوا نفس الكلام بالحرف.
   // وبيسمّي التغطية الحقيقية: إشعار دائن ≠ رصيد مطبّق (عيب 00239).
   const coverage = { note: typeof (data as IssuedDoc | null)?.credit_note_reduction === 'number' && (data as IssuedDoc).credit_note_reduction! > 0, credit: typeof (data as IssuedDoc | null)?.credit_applied === 'number' && (data as IssuedDoc).credit_applied! > 0 };
   const settleBadge = !isDraft && data?.invoice ? (data.invoice.status === 'void' ? 'لا ينطبق' : settlementHeadline(settlement, coverage)) : 'لا ينطبق';
@@ -169,8 +167,6 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
     !isDraft && !!data && !canRecord(me) && { key: 'record', role: 'note', tone: 'info', content: RECORD_PAYMENT_NOTE('على الفاتورة دي') },
   ];
   const badges = [docBadge, settleBadge ? settleText : null, !isDraft && data?.review ? 'تمت المراجعة' : null].filter((b): b is string => !!b);
-  // شريط الركن المايل: نصه ولونه من التصنيف المشتق. المسودة واللي مالهاش مصدر ← مفيش شريط (قرار المالك 7 ديسمبر 2026).
-  const ribbon = invoiceRibbon(barDoc, barSettlement, coverage);
   return <section className="invoice-route" aria-label="صفحة الفاتورة">
     <FormViewLayout record notices={<FormNotices label="تنبيهات الفاتورة" items={notices} />} statusbar={data && doc && <InvoiceStatusBar document={barDoc} settlement={barSettlement} coverage={coverage}>
 <ActionBar>
@@ -197,8 +193,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
     {/* QA 5 ديسمبر: بعد «تأكيد وإصدار» الصفحة بتاخد ثواني لحد ما التحميل يخلص — هيكل تحميل بدل نص «جارٍ تحميل» أو «مش متاح». */}
     {!data && !error && <div className="invoice-skeleton" role="status" aria-busy="true" aria-label="جارٍ تحميل الفاتورة"><span className="invoice-skeleton-bar w40" /><span className="invoice-skeleton-bar w70" /><span className="invoice-skeleton-bar w55" /><span className="invoice-skeleton-bar w90" /><span className="invoice-skeleton-bar w65" /></div>}
     {error && <><p role="alert" className="billing-notice">{error}</p><div className="screen-actions"><button type="button" className="link" onClick={onClose}>إغلاق</button></div></>}
-    {data && doc && <div className="wahy-form-content invoice-doc">
-      {ribbon && <StateRibbon text={ribbon.text} tone={ribbon.tone} />}
+    {data && doc && <div className="wahy-form-content">
       {creditOpen && <form noValidate className="screen-actions" role="group" aria-label="استخدام رصيد الأسرة" onSubmit={e => { e.preventDefault(); const amt = parseMinor(creditAmount); if (amt === null || amt <= 0 || amt > applyCap()) { setFlash('المبلغ لازم يكون أكبر من صفر وفي حدود المتاح.'); return; } const plan = applyPlan(amt); if (!plan.length) { setFlash('مفيش رصيد متاح للتطبيق.'); return; } void act(async () => { let applied = 0; for (const step of plan) { try { await api('POST', '/billing/credit-applications', { origin_id: step.id, invoice_id: id, amount: step.amount, currency, idempotency_key: crypto.randomUUID() }); applied += step.amount; } catch (err) { if (applied > 0) throw new Error('اتطبق ' + (applied / 100).toFixed(2) + ' من ' + (amt / 100).toFixed(2) + ' — الباقي ما اتحفظش. راجع الفاتورة وجرّب تاني.'); throw err; } } }, 'الرصيد اتطبق على الفاتورة.').then(() => { setCreditOpen(false); setCreditAmount(''); }); }}>
         {/* عيب ٧ ديسمبر ٢٠٢٦: القايمة كانت بتعرض كل المصادر بما فيها اللي متاحها 0.00 (وهي مخفية في «أرصدة متاحة»)،
             والمصدر الواحد مكانش كافي لتطبيق المبلغ كله. بقى فيه سطر بيقول المصادر بترتيب الخصم بدل قايمة مضلّلة. */}

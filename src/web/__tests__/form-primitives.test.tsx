@@ -72,7 +72,8 @@ it('FormViewLayout retains field and aside DOM on rerender and keeps responsive 
   await render(fixture()); const input = host.querySelector('input')!, area = host.querySelector('textarea')!; input.value = 'unsaved'; area.value = 'unsaved note';
   await render(fixture()); expect(host.querySelector('input')).toBe(input); expect(host.querySelector('textarea')).toBe(area); expect(input.value).toBe('unsaved'); expect(area.value).toBe('unsaved note');
   expect(formCss).toContain('@container wahy-form (min-width: 768px)'); expect(formCss).toContain('@container wahy-form (min-width: 1534px)');
-  expect(tokens).toMatch(/--wahy-form-main-track:\s*2fr;/); expect(tokens).toMatch(/--wahy-form-aside-track:\s*1fr;/);
+  // قرار أحمد 7 ديسمبر: عمود الشاتر 30% من الثلث — 7fr:3fr بدل 2fr:1fr (كانت 33.3%). التوكِن نفسه هو اللي بيتأكد، مش رقم مدفون.
+  expect(tokens).toMatch(/--wahy-form-main-track:\s*7fr;/); expect(tokens).toMatch(/--wahy-form-aside-track:\s*3fr;/);
 });
 const tabData = [{key:'a',label:'البنود',content:<input defaultValue="a" />},{key:'b',label:'الدفعات',content:<b>payments</b>},{key:'c',label:'القيود',content:<b>secret</b>,disabled:true}];
 it('Notebook controlled selection mounts only the active content and ignores disabled tabs', async () => {

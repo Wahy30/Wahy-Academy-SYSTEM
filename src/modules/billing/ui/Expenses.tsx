@@ -41,7 +41,7 @@ function ExpenseRecordToolbar({label,onBack,blocked}:{label:string|null;onBack:(
  const latest=useRef(onBack);latest.current=onBack;const back=()=>latest.current();
  // قرار 7 ديسمبر (مراجعة CSS): لما الرجوع متقفل بنشيل خيار «قائمة» بس، ومبنشيلش علامة النموذج.
  // شيل العلامة كان بيخلي الشل يحسب الصفحة ليست (layout.ts) فتاخد بادينج الليست وقواعد الجداول وهي عليها فورم.
- const panel=recordPanel(label,back),formOnly=panel.view?{...panel.view,available:(panel.view.available??[]).filter(m=>m==='form')}:panel.view;
+ const panel=recordPanel(label,back),formOnly=blocked&&panel.view?{...panel.view,available:(panel.view.available??[]).filter(m=>m==='form')}:panel.view;
  useToolbar({...panel,view:formOnly,actions:<><button type="button" className="secondary" disabled={!!blocked} {...reasonAttrs(blocked,'expense-back-reason')} onClick={back}>رجوع للقائمة</button>{blocked&&<DisabledReason id="expense-back-reason">{blocked}</DisabledReason>}</>},JSON.stringify([label,blocked]));return null;
 }
 export function Expenses({me,initialView='list'}:{me:Me;initialView?:'list'|'new'}){

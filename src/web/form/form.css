@@ -106,7 +106,7 @@ main:has(.wahy-form-view[data-record]) .screen-heading:not(.wahy-form-view *) { 
      فالشاتر `flex: 1 1 auto` جوه غلاف بارتفاع محتواه مش بارتفاع العمود. الغلاف بياخد العمود كامل،
      والمسافة 24px تحت الشاتر بتتشال في شاشة السجل. */
   .wahy-form-view[data-record] .wahy-form-aside > * { flex: 1 1 auto; min-block-size: 0; }
-  .wahy-form-view[data-record] .wahy-form-aside { padding-block-end: 0; }
+  .wahy-form-view[data-record] .wahy-form-layout[data-has-aside=true] > .wahy-form-aside { padding-block-end: 0; }
   .wahy-form-view[data-record] .wahy-form-aside .chatter { display: flex; flex-direction: column; flex: 1 1 auto; min-block-size: 0; }
   /* قياس الصفحة الحقيقية (7 ديسمبر 2026 على c4e21c25): القايمة كان ليها سكرول خاص بيها clientHeight 1237
      مقابل scrollHeight 1240 — 3 بكسل شريط جوه عمود بيسكرول أصلاً. شريط جوه شريط. القايمة مالهاش سكرول:

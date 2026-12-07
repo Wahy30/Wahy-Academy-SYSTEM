@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { SearchInput, useDebouncedValue } from '../../../web/search';
 import { permissionScope } from '../../../web/access';
 import type { Me } from '../../../web/api';
-import { NameText, EmptyState, ErrorState, FilterBar, LoadingState, PageHeader, StatusBadge } from '../../../web/components';
+import { NameText, EmptyState, ErrorState, UpdatingNotice, FilterBar, LoadingState, PageHeader, StatusBadge } from '../../../web/components';
 import { ListView } from '../../../web/list/ListView';
 import { useMutation } from '../../../web/useMutation';
-import { LABELS_STALE_MS, useResource } from '../../../web/useResource';
+import { LABELS_STALE_MS, RECORD_STALE_MS, useResource } from '../../../web/useResource';
 import { labelFor } from '../../../web/labels';
 import { deleteAvailability, getMyTeacher, getTeacherProfile, listTeachers, readTeachers, saveAvailability, saveTeacher, suspendTeacher, teacherLabels, writeAvailability, writeTeachers, type Profile, type Staff, type Slot } from './client';
 import { TeacherProfile } from './TeacherProfile';
@@ -27,7 +27,7 @@ export function Teachers({me,record,onOpen,onCreate,onBack}:{me:Me;record?:strin
   // بحث الاسم بالكومبوننت المشترك — على السيرفر على كل المدرسين.
   const search=useDebouncedValue(nameInput.trim());
   const list=useResource(allowed&&(view.kind==='list'||(view.kind==='create'&&reviewing))?JSON.stringify(['teachers',active,search]):null,s=>listTeachers(me,active,s,search));
-  const detail=useResource(allowed&&view.kind==='mine'?'mine':allowed&&view.kind==='profile'?'teacher:'+view.id:null,s=>view.kind==='mine'?getMyTeacher(me,s):getTeacherProfile(me,view.kind==='profile'?view.id:'',s));
+  const detail=useResource(allowed&&view.kind==='mine'?'mine':allowed&&view.kind==='profile'?'teacher:'+view.id:null,s=>view.kind==='mine'?getMyTeacher(me,s):getTeacherProfile(me,view.kind==='profile'?view.id:'',s),RECORD_STALE_MS,true); // م٤: كاش السجل ٥ دقايق
   const current=detail.resource.status==='ready'?detail.resource.data:null, catalogs=labels.resource.status==='ready'?labels.resource.data:null;
   // شريط التحكم المشترك (C): البحث وفلتر الحالة والتحديث في الشريط على القايمة، والملف المفتوح بيظهر كسجل في المسار.
   const listFilters=<FilterSelect label="الحالة" value={active} options={ACTIVE_OPTIONS} allLabel="كل الحالات" disabled={busy} onChange={setActive}/>;
@@ -72,7 +72,7 @@ export function Teachers({me,record,onOpen,onCreate,onBack}:{me:Me;record?:strin
     ]}/>}</>;})()}</>}
     {labels.resource.status==='ready'&&view.kind==='create'&&writer&&<><TeacherForm key={revision} me={me} labels={labels.resource.data} busy={busy} onSave={save} onCancel={()=>leave(onBack)}/>{reviewing&&list.resource.status==='loading'&&<LoadingState/>}{reviewing&&list.resource.status==='error'&&<ErrorState message={list.resource.message} retry={review}/>}
     {reviewing&&list.resource.status==='ready'&&<section className="card"><h3>راجع المدرسين المسجلين</h3>{list.resource.data.length>=500&&<p className="hint">النتائج محدودة. لو الملف ما ظهرش، ده مش معناه إن الحفظ فشل.</p>}{list.resource.data.map(t=><p key={t.id}><NameText>{t.name}</NameText></p>)}</section>}</>}
-    {(view.kind==='profile'||view.kind==='mine')&&<><button type="button" className="link" disabled={busy} onClick={()=>{setRevision(r=>r+1);detail.reload();}}>تحديث الملف</button>{detail.resource.status==='loading'&&<LoadingState/>}{detail.resource.status==='error'&&<ErrorState message={detail.resource.message} retry={mutation.uncertain?review:detail.reload}/>}
+    {(view.kind==='profile'||view.kind==='mine')&&<><button type="button" className="link" disabled={busy} onClick={()=>{setRevision(r=>r+1);detail.reload();}}>تحديث الملف</button><UpdatingNotice show={detail.refreshing}/>{detail.resource.status==='loading'&&<LoadingState/>}{detail.resource.status==='error'&&<ErrorState message={detail.resource.message} retry={mutation.uncertain?review:detail.reload}/>}
     {current&&labels.resource.status==='ready'&&<TeacherProfile key={current.teacher.id+':'+revision} me={me} profile={current} labels={labels.resource.data} busy={busy} onSave={save} onSlotSave={saveSlot} onSlotDelete={deleteSlot} onSuspend={suspend}/>}</>}
   </section>;
 }

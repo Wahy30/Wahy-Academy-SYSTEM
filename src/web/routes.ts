@@ -83,7 +83,8 @@ export const ROUTE_TABLE = {
     { key: 'billing.requests', label: 'مراجعة طلبات الدفع', section: 'accounts', args: { tab: 'requests' }, parent: 'billing', tabAccess: { owner: 'allow', admin: 'allow', accountant: 'read' } },
   ],
   // الشاشة بتعلن مسارها بنفسها دلوقتي (cfg.crumbs) — بيتشال في م٤.
-  billingStatement: [{ key: 'billingStatement', label: 'كشف حساب الأسرة', section: 'dashboard' }],
+  // اسم المسار في الشريط «كشف الحساب» (بند المنيو في sections.ts اسمه «كشف حساب الأسرة» — أسماء المنيو بالإيد بقرار ١).
+  billingStatement: [{ key: 'billingStatement', label: 'كشف الحساب', section: 'dashboard' }],
   corrections: [{ key: 'corrections', label: 'المدينون المتأخرون', section: 'accounts' }],
   // مسارين لنفس الصفحة: الإصدار الجديد وتعديل مسودة قائمة — الشريط بيقول انت في أنهي واحد.
   issueInvoice: [

@@ -15,6 +15,11 @@ export function readFresh<T>(key: string, staleMs: number): { data: T } | undefi
   const hit = entries.get(scoped(key));
   return hit && Date.now() - hit.at < staleMs ? { data: hit.data as T } : undefined;
 }
+/** أي نسخة مخزنة (طازة أو منتهية) بوقت حفظها — لقرار م٤: الرجوع لسجل قديم بيرسم فورًا من الكاش. */
+export function readAny<T>(key: string): { data: T; at: number } | undefined {
+  const hit = entries.get(scoped(key));
+  return hit ? { data: hit.data as T, at: hit.at } : undefined;
+}
 export function writeFresh(key: string, staleMs: number, data: unknown) { if (staleMs > 0) entries.set(scoped(key), { at: Date.now(), data }); }
 export function dropFresh(key: string) { entries.delete(scoped(key)); const live = inflight.get(scoped(key)); if (live) { inflight.delete(scoped(key)); live.controller.abort(); } }
 // منع التكرار (قرار 5 ديسمبر بعد قياس الـQA): أول تحميل بارد كان بيعمل نفس النداء 3 مرات لأن الشاشة بتترمي

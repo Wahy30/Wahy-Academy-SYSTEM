@@ -2,9 +2,9 @@
 import { useState } from 'react';
 import type { Me } from '../../../web/api';
 import { permissionScope } from '../../../web/access';
-import { LABELS_STALE_MS, useResource } from '../../../web/useResource';
+import { LABELS_STALE_MS, RECORD_STALE_MS, useResource } from '../../../web/useResource';
 import { useMutation } from '../../../web/useMutation';
-import { NameText, EmptyState, ErrorState, FilterBar, LoadingState, PageHeader, StatusBadge } from '../../../web/components';
+import { NameText, EmptyState, ErrorState, FilterBar, LoadingState, PageHeader, StatusBadge, UpdatingNotice } from '../../../web/components';
 import { ListView } from '../../../web/list/ListView';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { FilterSelect, filterFacets, optionLabel, type FilterOption } from '../../../web/control-panel/FilterControls';
@@ -32,7 +32,8 @@ export function Trials({me,record,rebook,onOpen,onCreate,onRebook,onBack}:{me:Me
   const list=useResource(scopeReady&&validList(query)?'trial-list:'+JSON.stringify(query):null,s=>listTrials(me,query,own,s,true)),rows=list.resource.status==='ready'?list.resource.data:[];
   const names=useDirectory(me,rows.map(t=>t.family_id),false);
   const detailId=view.kind==='detail'||view.kind==='rebook'?view.id:null;
-  const detail=useResource(scopeReady&&detailId?'trial:'+detailId:null,s=>getTrial(me,detailId!,own,s));
+  // م٤: سجل التجربة — نسخة أقل من ٥ دقايق بتترسم من الكاش، والأقدم بتترسم مع مؤشر تحديث في الخلفية.
+  const detail=useResource(scopeReady&&detailId?'trial:'+detailId:null,s=>getTrial(me,detailId!,own,s),RECORD_STALE_MS,true);
   const fetched=detail.resource.status==='ready'?detail.resource.data:null;
   const current=fetched&&ack&&ack.id===fetched.id&&ack.updated_at>=fetched.updated_at?ack:fetched;
   const familyRead=useResource(current&&canReadTrialFamily(me)?'trial-detail-family:'+current.family_id:null,s=>bookingFamily(me,current!.family_id,s)),family=familyRead.resource.status==='ready'?familyRead.resource.data:null;
@@ -109,7 +110,7 @@ export function Trials({me,record,rebook,onOpen,onCreate,onRebook,onBack}:{me:Me
     </>}
     {scopeReady&&view.kind==='create'&&bookable&&<BookingForm key={'create:'+revision} me={me} teachers={teachers} knownFamily={null} busy={busy} refreshToken={refreshToken} onSave={saveBooking} onCancel={()=>leave(onBack)}/>}
     {scopeReady&&detailId&&<>{detail.resource.status==='loading'&&<LoadingState/>}{detail.resource.status==='error'&&<ErrorState message={detail.resource.message} retry={mutation.uncertain?review:detail.reload}/>}
-      {current&&catalogs&&view.kind==='detail'&&<><button type="button" className="link" disabled={busy} onClick={()=>{setAck(null);detail.reload();familyRead.reload();}}>تحديث التجربة</button><TrialDetail key={current.id+':'+revision} me={me} trial={current} own={own} known={rows} family={family} teachers={teachers} labels={catalogs} busy={busy} onAction={action} onRebook={()=>{if(canRebook(me,current,own,rows,family))leave(()=>onRebook(current.id));}}/></>}
+      {current&&catalogs&&view.kind==='detail'&&<><UpdatingNotice show={detail.refreshing}/><button type="button" className="link" disabled={busy} onClick={()=>{setAck(null);detail.reload();familyRead.reload();}}>تحديث التجربة</button><TrialDetail key={current.id+':'+revision} me={me} trial={current} own={own} known={rows} family={family} teachers={teachers} labels={catalogs} busy={busy} onAction={action} onRebook={()=>{if(canRebook(me,current,own,rows,family))leave(()=>onRebook(current.id));}}/></>}
       {current&&view.kind==='rebook'&&canRebook(me,current,own,rows,family)&&<BookingForm key={current.id+':'+revision} me={me} teachers={teachers} old={current} knownFamily={family} busy={busy} refreshToken={refreshToken} onSave={saveBooking} onCancel={()=>leave(()=>onOpen(current.id))}/>}
       {current&&view.kind==='rebook'&&!canRebook(me,current,own,rows,family)&&<ErrorState message="مينفعش تعيد الحجز والتجربة في حالتها دي. راجع حالة التجربة."/>}
     </>}

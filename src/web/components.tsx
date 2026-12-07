@@ -53,6 +53,10 @@ export function ActionButton({ children, onClick, disabled, disabledReason, vari
     {reason ? <span className="hint" role="status">{reason}</span> : null}
   </>;
 }
+/** م٤: نسخة سجل مخزنة معروضة والطلب شغّال في الخلفية — بنقولها صريح بدل skeleton أو سكوت. */
+export function UpdatingNotice({ show }: { show?: boolean }) {
+  return show ? <p className="hint" role="status">بيتحدّث من النظام…</p> : null;
+}
 export function EmptyState({ message = 'مفيش بيانات مطابقة للبحث.' }: { message?: string }) { return <p className="hint" role="status">{message}</p>; }
 /** message must come from errorText or fixed UI copy, never raw API errors.
  *  QA الموبايل 5 ديسمبر: التنبيه كان بيطلع برة الشاشة لما المستخدم عامل سكرول (top=-733 عند scrollY=1056)،

@@ -27,11 +27,20 @@ it('اللون المحايد ثابت في الكومبوننت مش من با�
   expect(base).not.toContain('var(--border)');
 });
 
-it('الاشتراكات: «نشط» و«موقوف» نفس الخلفية ونفس الإطار ونفس لون النص', () => {
+it('الاشتراكات: التلات حالات مختلفة بصريًا — نشط أخضر · موقوف مؤقتًا أصفر · موقوف رمادي', () => {
   const active = block('.status-pill[data-family=subscription][data-tone=active]');
+  const paused = block('.status-pill[data-family=subscription][data-tone=paused]');
   const stopped = block('.status-pill[data-family=subscription][data-tone=stopped]');
-  expect(active).toBe(stopped);
-  expect(active).toBe('background: #f8faf9; border-color: #e2e7e5; color: #33403c;');
+  expect(new Set([active, paused, stopped]).size).toBe(3);
+  expect(active).toContain('var(--success-soft)');
+  expect(paused).toContain('var(--warning-soft)');
+  expect(stopped).toBe('background: #f8faf9; border-color: #e2e7e5; color: #33403c;');
+});
+
+it('«صادرة» و«مسددة بالكامل» هما الوحيدين اللي لونهم واحد — أي حالة تانية متفرّقة', () => {
+  expect(block('.status-pill[data-family=document][data-tone=posted]')).toBe(block('.status-pill[data-family=settlement][data-tone=success]'));
+  expect(block('.status-pill[data-family=document][data-tone=draft]')).not.toBe(block('.status-pill[data-family=settlement][data-tone=info]'));
+  expect(block('.status-pill[data-family=document][data-tone=cancel]')).not.toBe(block('.status-pill[data-family=settlement][data-tone=danger]'));
 });
 
 it('طلبات الدفع: نفس ألوان الشاشة قبل التوحيد (تحذير/نجاح/خطر)', () => {

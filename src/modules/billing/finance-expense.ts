@@ -47,7 +47,9 @@ export async function listExpenseDocuments(ctx: Ctx, q: Record<string, string | 
   const limit = int(q.limit,80,1,80), offset = int(q.offset,0,0,Number.MAX_SAFE_INTEGER);
   if (search.length>64 || /[\x00-\x1f\x7f]/.test(search) || status && !['draft','confirmed','cancelled','voided'].includes(status) || currency && !['USD','EGP'].includes(currency) || category && !/^[a-z0-9_]{1,64}$/.test(category) || from && !isIsoDate(from) || to && !isIsoDate(to) || from && to && from>to || payee && !EXPENSE_PAYEES.includes(payee as typeof EXPENSE_PAYEES[number]) || description && !EXPENSE_DESCRIPTIONS.includes(description as typeof EXPENSE_DESCRIPTIONS[number])) return invalid('invalid expense list filters','field_invalid_format');
   type Row = Pick<ExpenseState,'expense_id'|'version'|'status'|'category_code'|'currency'|'amount'|'expense_date'|'payee_label'|'description'|'receipt_ref'|'posting_date'> & {category_label: string | null; total: number};
-  const result = (await ctx.db.prepare(`WITH filtered AS (
+  // قرار 7 ديسمبر 2026: قايمة مصروفات من غير إجمالي مش أداة محاسب. نفس الفلتر بالحرف، وإجمالي لكل عملة
+  // على الصفوف الفعلية بس (المسودة والمؤكد؛ الملغي والملغى مش مصروف).
+  const FILTERED = `WITH filtered AS (
     SELECT s.expense_id,s.version,s.status,s.category_code,s.currency,s.amount,s.expense_date,s.payee_label,s.description,s.receipt_ref,s.posting_date,
       COALESCE((SELECT h.label FROM financial_category_history h WHERE h.id=s.category_version_id),
       (SELECT h.label FROM financial_categories c JOIN financial_category_history h ON h.category_id=c.id WHERE c.code=s.category_code ORDER BY h.version DESC LIMIT 1)) AS category_label
@@ -55,7 +57,8 @@ export async function listExpenseDocuments(ctx: Ctx, q: Record<string, string | 
       AND (?2='' OR s.status=?2) AND (?3='' OR s.currency=?3) AND (?4='' OR s.category_code=?4)
       AND (?5='' OR s.expense_date>=?5) AND (?6='' OR s.expense_date<=?6)
       AND (?9='' OR s.payee_label=?9) AND (?10='' OR s.description=?10)
-  ), paged AS (SELECT * FROM filtered ORDER BY expense_date DESC,expense_id DESC LIMIT ?7 OFFSET ?8),
+  )`;
+  const result = (await ctx.db.prepare(`${FILTERED}, paged AS (SELECT * FROM filtered ORDER BY expense_date DESC,expense_id DESC LIMIT ?7 OFFSET ?8),
   counted AS (SELECT COUNT(*) AS total FROM filtered)
   SELECT counted.total,paged.* FROM counted LEFT JOIN paged ON 1=1 ORDER BY paged.expense_date DESC,paged.expense_id DESC`).bind(search,status,currency,category,from,to,limit,offset,payee,description).all<Row>()).results;
   const total=result[0]?.total;
@@ -65,7 +68,11 @@ export async function listExpenseDocuments(ctx: Ctx, q: Record<string, string | 
     const safe=safeExpenseMetadata(r,r.expense_id);
     return {expense_id:r.expense_id,version:r.version,status:r.status,category_code:r.category_code,category_label:categoryLabel(r.category_code,r.category_label)??'غير متاح',currency:r.currency,amount:r.amount,expense_date:r.expense_date,payee_label:safe.payee_label,description:safe.description,posting_date:r.posting_date};
   });
-  return {rows,total,offset,limit};
+  const totals=(await ctx.db.prepare(`${FILTERED} SELECT s.currency AS currency,SUM(s.amount) AS amount,COUNT(*) AS count
+    FROM filtered s WHERE s.status IN ('draft','confirmed') GROUP BY s.currency ORDER BY s.currency`)
+    .bind(search,status,currency,category,from,to,limit,offset,payee,description).all<{currency:string;amount:number;count:number}>()).results
+    .map(t=>({currency:t.currency,amount:t.amount,count:t.count}));
+  return {rows,total,offset,limit,totals};
 }
 export async function readExpenseRoute(ctx: Ctx, id: string) {
   await existing(ctx, id);

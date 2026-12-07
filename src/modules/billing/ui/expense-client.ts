@@ -69,7 +69,8 @@ const exactKeys=(v:unknown,keys:readonly string[])=>!!v&&typeof v==='object'&&!A
 export interface ExpenseDocumentRow extends DraftRow {status:ExpenseView['status'];category_label:string;posting_date:string|null}
 export type ExpenseFilters={q:string;status:string;currency:string;category:string;payee:string;description:string;from:string;to:string};
 export const emptyExpenseFilters:ExpenseFilters={q:'',status:'',currency:'',category:'',payee:'',description:'',from:'',to:''};
-export interface ExpenseDocumentPage {rows:ExpenseDocumentRow[];total:number;offset:number;limit:number}
+export interface ExpenseCurrencyTotal {currency:'USD'|'EGP';amount:number;count:number}
+export interface ExpenseDocumentPage {rows:ExpenseDocumentRow[];total:number;offset:number;limit:number;totals:ExpenseCurrencyTotal[]}
 const documentKeys=[...draftKeys,'status','category_label','posting_date'] as const;
 export async function expenseDocuments(me:Me,filters:ExpenseFilters,offset:number,limit:number,s:AbortSignal):Promise<ExpenseDocumentPage>{
  if(!expenseReadGrant(me))throw denied();
@@ -77,13 +78,16 @@ export async function expenseDocuments(me:Me,filters:ExpenseFilters,offset:numbe
  const query=new URLSearchParams({limit:String(limit),offset:String(offset)});
  for(const [k,v] of Object.entries(filters))if(v.trim())query.set(k,v.trim());
  const p=object(await call('GET','/billing/expense-documents?'+query,undefined,s)),total=p.total;
- if(!exactKeys(p,['rows','total','offset','limit'])||typeof total!=='number'||!Number.isSafeInteger(total)||total<0||p.offset!==offset||p.limit!==limit||!Array.isArray(p.rows)||p.rows.length!==Math.min(limit,Math.max(0,total-offset)))throw malformed();
+ if(!exactKeys(p,['rows','total','offset','limit','totals'])||typeof total!=='number'||!Number.isSafeInteger(total)||total<0||p.offset!==offset||p.limit!==limit||!Array.isArray(p.rows)||p.rows.length!==Math.min(limit,Math.max(0,total-offset))||!Array.isArray(p.totals)||p.totals.length>2)throw malformed();
+ const totals=p.totals.map(t=>{const x=object(t);if(!exactKeys(x,['currency','amount','count'])||!validCurrency(x.currency)||typeof x.amount!=='number'||!Number.isSafeInteger(x.amount)||x.amount<=0||typeof x.count!=='number'||!Number.isSafeInteger(x.count)||x.count<1)throw malformed();return {currency:x.currency as 'USD'|'EGP',amount:x.amount,count:x.count};});
+ // إجمالي متكرر لعملة واحدة، أو عملة بره الفلتر، أو إجمالي مع فلتر حالة مستبعدة = رد سيرفر مش متسق
+ if(new Set(totals.map(t=>t.currency)).size!==totals.length||(filters.currency&&totals.some(t=>t.currency!==filters.currency))||((filters.status==='cancelled'||filters.status==='voided')&&totals.length>0))throw malformed();
  const list=rows<ExpenseDocumentRow>(p.rows,v=>{const x=object(v),status=x.status;
    if(!exactKeys(x,documentKeys)||!validId(x.expense_id)||!version(x.version)||!code(x.category_code)||!label(x.category_label)||!validCurrency(x.currency)||!validAmount(x.amount)||!isIsoDate(x.expense_date)||!(has(payees,x.payee_label)||x.payee_label==='legacy_payee')||!(has(descriptions,x.description)||x.description==='legacy_description')||(status!=='draft'&&status!=='confirmed'&&status!=='cancelled'&&status!=='voided')||((status==='draft'||status==='cancelled')?x.posting_date!==null:!isIsoDate(x.posting_date)))throw malformed();
    if(filters.status&&status!==filters.status||filters.currency&&x.currency!==filters.currency||filters.category&&x.category_code!==filters.category||filters.payee&&x.payee_label!==filters.payee||filters.description&&x.description!==filters.description||filters.from&&x.expense_date<filters.from||filters.to&&x.expense_date>filters.to||filters.q.trim()&&!x.expense_id.toLowerCase().includes(filters.q.trim().toLowerCase())&&!x.category_code.toLowerCase().includes(filters.q.trim().toLowerCase()))throw malformed();
    return {expense_id:x.expense_id,version:x.version,category_code:x.category_code,category_label:x.category_label,currency:x.currency,amount:x.amount,expense_date:x.expense_date,payee_label:x.payee_label,description:x.description,status,posting_date:x.posting_date as string|null};
  },r=>r.expense_id);
- return {rows:list,total,offset,limit};
+ return {rows:list,total,offset,limit,totals};
 }
 const factKeys=['category_code','currency','amount','expense_date','payee_label','description','receipt_ref'] as const;
 const spendKeys=['account_id','day','campaign_key','currency','amount','kind','reason_code','idempotency_key'] as const;

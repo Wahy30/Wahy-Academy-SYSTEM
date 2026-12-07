@@ -77,7 +77,7 @@ describe('expense screen, proposed endpoints only',()=>{
   const a={...withoutReceipt,expense_id:id,version:1,category_label:'تصنيف تجريبي',status:'draft',posting_date:null},b={...a,expense_id:journal,version:2,status:'confirmed',posting_date:day},c={...a,expense_id:account,version:2,status:'cancelled'};
   let bad=false;
   const fetch=vi.fn(async(url:string,init?:RequestInit)=>{
-   if(url.includes('/expense-documents?')){const q=new URL(url,'https://fixture.invalid').searchParams;const all=[a,b,c];return response({rows:bad?[{...a,amount:-1}]:all,total:bad?1:3,offset:Number(q.get('offset')),limit:Number(q.get('limit'))});}
+   if(url.includes('/expense-documents?')){const q=new URL(url,'https://fixture.invalid').searchParams;const all=[a,b,c];return response({rows:bad?[{...a,amount:-1}]:all,total:bad?1:3,offset:Number(q.get('offset')),limit:Number(q.get('limit')),totals:bad?[]:[{currency:'USD',amount:90000,count:2}]});}
    if(url.endsWith('/expense-categories'))return response(catalog);
    if(url.endsWith('/'+id))return response(read());
    return failure(404,'not_found');
@@ -85,6 +85,7 @@ describe('expense screen, proposed endpoints only',()=>{
   const open=async(me:Me)=>{await act(async()=>root.render(<PanelHost page="expenses" args={{}} onNavigate={()=>{}} me={me}><Expenses me={me}/></PanelHost>));};
   await open(actor('accountant'));
   await vi.waitFor(()=>expect(host.querySelectorAll('table[aria-label="قائمة المصروفات"] tbody tr')).toHaveLength(3));
+  const totals=host.querySelector('[data-expense-totals]');expect(totals).not.toBeNull();expect(totals!.textContent).toContain('900.00 USD');expect(totals!.textContent).toContain('2 USD');
   expect(host.textContent).toContain('مسودة محفوظة');expect(host.textContent).toContain('مصروف مؤكد');expect(host.textContent).toContain('مسودة ملغاة');
   expect(host.textContent).toContain('حسابك للقراءة فقط');expect(button('جديد')).toBeUndefined();
   await act(async()=>host.querySelector<HTMLTableRowElement>('table[aria-label="قائمة المصروفات"] tbody tr')!.click());
@@ -102,7 +103,10 @@ describe('expense screen, proposed endpoints only',()=>{
  it('strict document decoder refuses inconsistent count, duplicate IDs, mismatched filters and private extra fields',async()=>{
   const {receipt_ref,...rest}=facts;const row={...rest,expense_id:id,version:1,status:'draft',category_label:'تصنيف تجريبي',posting_date:null};
   const me=actor('accountant');
-  for(const body of [{rows:[row],total:2,offset:0,limit:80},{rows:[row,row],total:2,offset:0,limit:80},{rows:[{...row,receipt_ref:'private'}],total:1,offset:0,limit:80},{rows:[{...row,currency:'EGP'}],total:1,offset:0,limit:80}]){
+  const ok1=[{currency:'USD',amount:100,count:1}];
+  for(const body of [{rows:[row],total:2,offset:0,limit:80,totals:ok1},{rows:[row,row],total:2,offset:0,limit:80,totals:ok1},{rows:[{...row,receipt_ref:'private'}],total:1,offset:0,limit:80,totals:ok1},{rows:[{...row,currency:'EGP'}],total:1,offset:0,limit:80,totals:ok1},
+   {rows:[row],total:1,offset:0,limit:80},{rows:[row],total:1,offset:0,limit:80,totals:[{currency:'EUR',amount:100,count:1}]},{rows:[row],total:1,offset:0,limit:80,totals:[{currency:'USD',amount:0,count:1}]},{rows:[row],total:1,offset:0,limit:80,totals:[{currency:'USD',amount:100,count:0}]},{rows:[row],total:1,offset:0,limit:80,totals:[{currency:'USD',amount:100,count:1,extra:1}]},
+   {rows:[row],total:1,offset:0,limit:80,totals:[{currency:'USD',amount:100,count:1},{currency:'USD',amount:200,count:1}]},{rows:[row],total:1,offset:0,limit:80,totals:[{currency:'USD',amount:100,count:1},{currency:'EGP',amount:100,count:1},{currency:'USD',amount:100,count:1}]}]){
    vi.stubGlobal('fetch',vi.fn(async()=>response(body)));await expect(expenseDocuments(me,{...emptyExpenseFilters,currency:'USD'},0,80,signal())).rejects.toMatchObject({status:500});
   }
  });

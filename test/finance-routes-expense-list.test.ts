@@ -99,4 +99,26 @@ describe('complete expense documents',()=>{
     expect((await page('?payee=software_provider&limit=1')).total).toBe(2); // total is the filtered count, not the page length
     for(const q of ['?payee=some_vendor','?payee=SOFTWARE_PROVIDER','?description=free_text','?description='+encodeURIComponent('وصف حر')]) await expectError(snapshot,()=>http('GET',documents+q,{role:'admin'}),400,'validation');
   });
+  it('totals: same filters, per currency, draft+confirmed only, and paging never shrinks them',async()=>{
+    // قرار 7 ديسمبر 2026: قايمة مصروفات من غير إجمالي مش أداة محاسب. الإجمالي لكل عملة على نفس الفلتر.
+    await draft({amount:1000}); await draft({amount:2500});
+    const confirmed=await draft({amount:4000}),cancelled=await draft({amount:900});
+    const egp=await draft({currency:'EGP',amount:15000});
+    await setSource('expense',true);
+    await ok(http('POST',e(confirmed,'confirm'),{role:'owner',body:{expense_id:confirmed,expected_version:1,deferral_reason:null}}));
+    await ok(http('POST',e(cancelled,'cancel'),{role:'admin',body:{expense_id:cancelled,expected_version:1,reason_code:'duplicate'}}));
+    type Tot={currency:string;amount:number;count:number};
+    type Page={total:number;offset:number;limit:number;rows:{expense_id:string;status:string;currency:string}[];totals:Tot[]};
+    const page=(q='')=>ok<Page>(http('GET',documents+q,{role:'admin'}));
+    const all=await page();
+    expect(all.totals).toEqual([{currency:'EGP',amount:15000,count:1},{currency:'USD',amount:7500,count:3}]); // الملغي مش مصروف
+    expect(all.rows.map(r=>r.expense_id)).toContain(cancelled); // بس لسه ظاهر في الصفوف
+    const paged=await page('?limit=1');
+    expect(paged.rows).toHaveLength(1);expect(paged.totals).toEqual(all.totals); // الترحيل مش بيقص الإجمالي
+    expect((await page('?currency=USD')).totals).toEqual([{currency:'USD',amount:7500,count:3}]);
+    expect((await page('?status=confirmed')).totals).toEqual([{currency:'USD',amount:4000,count:1}]);
+    expect((await page('?status=cancelled')).totals).toEqual([]); // فلتر على الملغي = صفر إجمالي
+    expect((await page('?q='+encodeURIComponent(egp))).totals).toEqual([{currency:'EGP',amount:15000,count:1}]);
+    expect((await page('?from=2026-01-01&to=2026-01-01')).totals).toEqual([]); // بره الفترة
+  },120000);
 });

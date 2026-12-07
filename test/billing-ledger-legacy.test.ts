@@ -21,7 +21,7 @@ import { reversePayment } from '../src/modules/billing/payment-reversals';
 import { createInvoiceDraft } from '../src/modules/billing/invoice-drafts';
 import { confirmInvoiceDraft } from '../src/modules/billing/invoice-lifecycle';
 import { setFinancialSourceActive,reviseFinancialCategory } from '../src/modules/billing/ledger-catalog';
-import { reconcileLedger,backfillLedgerSource,postMissingJournal } from '../src/modules/billing/ledger-reconciliation';
+import { reconcileLedger,backfillLedgerSource,postMissingJournal,acceptReconciliationIssue } from '../src/modules/billing/ledger-reconciliation';
 import { changePeriodLock,readPeriodState } from '../src/modules/billing/ledger-periods';
 import { isPeriodLocked,postJournal } from '../src/modules/billing/ledger-posting';
 import { ulid } from '../src/shared/ulid';
@@ -199,8 +199,9 @@ describe('legacy reconciliation and bounded backfill',()=>{
     // عقد ٧ ديسمبر ٢٠٢٦: صف البند بقى معاه document_ref — بنقارن حقول الهوية هنا، والمرجع متحقَّق في dual-period.
     expect(issues.map(({source_type,source_id,issue})=>({source_type,source_id,issue}))).toEqual(expect.arrayContaining([
       {source_type:'invoice',source_id:f.invoice,issue:'duplicate'},
-      {source_type:'invoice',source_id:f.invoice,issue:'amount_mismatch'},
-      {source_type:'payment',source_id:f.payment,issue:'amount_mismatch'},
+      // عقد ٧ ديسمبر ٢٠٢٦ (0192): القيد التاني مبالغه مختلفة عن المستند ← line_amount_mismatch (كان amount_mismatch العام).
+      {source_type:'invoice',source_id:f.invoice,issue:'line_amount_mismatch'},
+      {source_type:'payment',source_id:f.payment,issue:'line_amount_mismatch'},
       {source_type:'payment',source_id:orphan,issue:'orphan'},
       {source_type:'refund',source_id:f.refund,issue:'missing'},
       {source_type:'invoice',source_id:draft,issue:'unposted_draft'},
@@ -302,12 +303,31 @@ describe('Phase B mutation hardening — fictional fixtures, unconfirmed',()=>{
     const id=await duplicateEvent('payment.recorded',{paymentId:f.payment,familyId:f.f,amountMinor:600,currency:'EGP'}),before=await ledger();
     expect(await dispatch(id)).toBe('retry');expect(await handled(id,'payment')).toBe(false);expect(await journal('payment',f.payment)).toBeNull();expect(await ledger()).toEqual(before);
   });
+  // قرار الأب ٧ ديسمبر ٢٠٢٦ (0192/0193): القبول **لكل كود دقيق**. قبول بند تاريخ مش بيغطي فرق مبلغ
+  // على نفس المستند، وكل كود لازم يتقبل لوحده عشان الفيتو يسيب الإقفال.
+  it('documented acceptance is per precise code: one accepted mismatch code never covers another on the same document',async()=>{
+    const f=await fixture();await enable('payment');
+    // الدفعة اتحرّكت ليوم تاني بعد الترحيل، والقيد الوحيد مبلغه غلط ← كودين على نفس المستند:
+    // تاريخ ترحيل غلط + مبالغ أسطر غلط. (قيدين مرحّلين على نفس الدفعة ممنوعين بتريجر `ledger_duplicate`.)
+    await run("UPDATE payments SET paid_at='2026-01-15T21:30:00.000Z' WHERE id=?1",f.payment);
+    await rawJournal('payment',f.payment,'record',599);
+    const codes=async()=>ident((await reconcile()).issues).filter(x=>x.source_type==='payment'&&x.source_id===f.payment).map(x=>x.issue);
+    expect(await codes()).toContain('posting_date_mismatch');
+    expect(await codes()).toContain('line_amount_mismatch');
+    const accept=(issue:string)=>acceptReconciliationIssue(ctx(owner),{source_type:'payment',source_id:f.payment,issue,reason:'فرق موثّق للمراجعة'});
+    await accept('posting_date_mismatch');
+    expect(await codes()).not.toContain('posting_date_mismatch');
+    expect(await codes()).toContain('line_amount_mismatch');
+    await accept('line_amount_mismatch');
+    expect(await codes()).not.toContain('line_amount_mismatch');
+    await expect(accept('line_amount_mismatch')).rejects.toMatchObject({reasonCode:'already_accepted'});
+  });
   it('rejects a replay on the wrong exact Cairo day and flags SQL reconciliation mismatch',async()=>{ // AUD-002: SQL now validates the exact Cairo day.
     const f=await fixture();await enable('payment');
     // January Cairo is UTC+2: 21:30 is still Jan 15; raw journal fixture uses Jan 16 (+3).
     await run("UPDATE payments SET paid_at='2026-01-15T21:30:00.000Z' WHERE id=?1",f.payment);
     await rawJournal('payment',f.payment,'record',600);
-    expect(ident((await reconcile()).issues).filter(x=>x.source_type==='payment'&&x.source_id===f.payment)).toEqual([{source_type:'payment',source_id:f.payment,issue:'amount_mismatch'}]); // AUD-002: wrong historical day is a mismatch.
+    expect(ident((await reconcile()).issues).filter(x=>x.source_type==='payment'&&x.source_id===f.payment)).toEqual([{source_type:'payment',source_id:f.payment,issue:'posting_date_mismatch'}]); // AUD-002: wrong historical day is a mismatch. (0192: الكود بقى تاريخ الترحيل بالاسم.)
     const before=await snapshot();await expect(backfill('payment',f.payment)).rejects.toMatchObject({code:'conflict',message:'legacy source has reconciliation differences'});expect(await snapshot()).toEqual(before); // AUD-002: reconciliation rejects before replay.
   });
   it('rejects a disabled source even on exact posted replay and when disabled after a concurrent winner',async()=>{
@@ -661,7 +681,8 @@ describe('Codex PR #22 review fixes',()=>{
     await run("INSERT INTO journal_lines(id,entry_id,currency,account_id,category_version_id,debit,credit,reverses_line_id,created_at,created_by) VALUES(?1,?2,'EGP',?3,NULL,300,0,NULL,?4,'user:u_admin')",ulid(),j,cash,at);
     await run("INSERT INTO journal_lines(id,entry_id,currency,account_id,category_version_id,debit,credit,reverses_line_id,created_at,created_by) VALUES(?1,?2,'EGP',?3,NULL,0,300,NULL,?4,'user:u_admin')",ulid(),j,recv,at);
     await run("UPDATE journal_entries SET status='posted',posted_at=?1,updated_at=?1 WHERE id=?2",at,j);
-    expect(await issuesFor(p2)).toContain('amount_mismatch');
+    // عقد ٧ ديسمبر ٢٠٢٦ (0192): القيد اترحّل على 2026-01-15 والدفعة بعد كده ← posting_date_mismatch.
+    expect(await issuesFor(p2)).toContain('posting_date_mismatch');
   });
   it('maker-checker: the payment recorder cannot reverse their own payment; a different owner/admin can with a written reason',async()=>{
     await enable('payment_reversal');

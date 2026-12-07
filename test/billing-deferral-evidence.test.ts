@@ -48,5 +48,6 @@ it('الترحيل المؤجل: سليم و(أ) و(ب) صفر بنود، (ج) �
   const pd=await record(ctx(owner,env.DB,at),{...receipt(d.f,d.i,100),paid_at:'2026-10-15T12:00:00.000Z'});
   expect(await deferral(pd.payment_id)).toMatchObject({original_date:'2026-10-15',posting_date:'2026-12-01'});
   await changePeriodLock(ctx(owner,env.DB,at),{period:'2026-10',action:'reopen',expected_version:1,expected_locked:true,reason:'تصحيح قيد'});
-  expect(await sourceIssues(env.DB,'payment',pd.payment_id)).toEqual(['invalid_source','amount_mismatch']);
+  // عقد ٧ ديسمبر ٢٠٢٦ (0192): الفرق تاريخ ترحيل بس ← posting_date_mismatch بدل amount_mismatch العام.
+  expect(await sourceIssues(env.DB,'payment',pd.payment_id)).toEqual(['invalid_source','posting_date_mismatch']);
 },timeout);

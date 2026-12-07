@@ -23,6 +23,7 @@ import { confirmPayroll,recordPayrollPayment } from '../src/modules/billing/payr
 import { createAdSpendAccount,ingestAdSpend } from '../src/modules/billing/ad-spend';
 import { backfillAdSpend } from '../src/modules/billing/ad-spend-ledger';
 import { readLedgerReport,readLedgerJournal,compareKeys,reportOrderKey,MAX_RESPONSE_LINES } from '../src/modules/billing/ledger-reports';
+import { recomputeAll } from '../src/modules/billing/reconciliation-issues-store';
 import { readPeriodCloseChecklist } from '../src/modules/billing/ledger-close-checklist';
 import { RECONCILIATION_VIEWS } from '../src/modules/billing/ledger-reconciliation';
 import { listReconciliations } from '../src/modules/billing/ledger-treasury';
@@ -315,11 +316,14 @@ describe('Phase H unified ledger reports and close',()=>{
     const ep=await recordExpensePayment(ctx(admin),{expense_id:e.id,currency:'USD',amount:100,payment_date:day,idempotency_key:crypto.randomUUID()}),pp=await recordPayrollPayment(ctx(admin),{payroll_id:p.id,currency:'USD',amount:100,payment_date:day,idempotency_key:crypto.randomUUID()});
     const eh=await env.DB.prepare("SELECT id FROM expense_history WHERE expense_id=?1 AND status='confirmed'").bind(e.id).first<{id:string}>(),ph=await env.DB.prepare("SELECT id FROM payroll_history WHERE payroll_id=?1 AND status='confirmed'").bind(p.id).first<{id:string}>();
     for(const [table,id,view,type,source] of [['expense_history',eh!.id,'ledger_expense_issues','expense',e.id],['expense_payments',ep.expense_payment_id,'ledger_expense_payment_issues','expense_payment',ep.expense_payment_id],['payroll_history',ph!.id,'ledger_payroll_accrual_issues','payroll_accrual',p.id],['payroll_payments',pp.payroll_payment_id,'ledger_payroll_payment_issues','payroll_payment',pp.payroll_payment_id]] as const){
-      await corrupt(table,id,'2026-01-13');const state=await checklist(1);
+      // عقد المصدر الواحد: الكتابة الخام (برّه الـtx) اللي مابتلمسش عمود وقت مش بتغطيها البصمة،
+      // والبوّابة بتغطيها بإعادة حساب كاملة. التست بيعمل نفس اللي البوّابة بتعمله قبل ما يقرا.
+      await corrupt(table,id,'2026-01-13');await recomputeAll(env.DB);const state=await checklist(1);
       expect(state.ready).toBe(false);expect(state.counts).toContainEqual({view,count:expect.any(Number)});expect(state.counts.find(x=>x.view===view)!.count).toBeGreaterThan(0);
-      expect((await checklist()).issues).toContainEqual({source_type:type,source_id:source,issue:'amount_mismatch'});
+      // صف البند بقى شايل حقول عرض (document_ref/document_day/journal_posting_date) — مقارنة بالهوية.
+      expect((await checklist()).issues).toContainEqual(expect.objectContaining({source_type:type,source_id:source,issue:'amount_mismatch'}));
       await rejected(close);await expect(run("INSERT INTO period_lock_actions(id,period,version,action,created_at,created_by) VALUES(?1,'2026-01',1,'close',?2,'user:u_owner')",ulid(),at)).rejects.toThrow(/ledger_reconciliation_conflict/);
-      await corrupt(table,id,day);expect((await checklist()).ready).toBe(true);
+      await corrupt(table,id,day);await recomputeAll(env.DB);expect((await checklist()).ready).toBe(true);
     }
     expect((await checklist()).counts.map(x=>x.view)).toEqual([...RECONCILIATION_VIEWS]);expect(await close()).toMatchObject({locked:true});
   });

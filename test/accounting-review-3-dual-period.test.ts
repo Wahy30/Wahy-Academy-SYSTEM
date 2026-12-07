@@ -38,10 +38,11 @@ it('R3-06 البند المزدوج: الحارس القديم بيقفل سبت
   const c=ctx(owner,env.DB,late);
   await stageJournal(c,{source_type:'payment',source_id:p.payment_id,posting_kind:'record',posting_date:'2026-12-01',currency:'USD',reversal_of:null,lines:[{account_id:'la_cash',category_version_id:null,currency:'USD',debit:100,credit:0,reverses_line_id:null},{account_id:'la_receivable',category_version_id:null,currency:'USD',debit:0,credit:100,reverses_line_id:null}]});
   await c.tx.commit();
-  expect(await sourceIssues(env.DB,'payment',p.payment_id)).toEqual(['amount_mismatch']);
+  // عقد ٧ ديسمبر ٢٠٢٦ (0192): الفرق هنا تاريخ ترحيل بس، فالكود بقى posting_date_mismatch.
+  expect(await sourceIssues(env.DB,'payment',p.payment_id)).toEqual(['posting_date_mismatch']);
   await recomputeAll(env.DB);
   expect(await stmt("SELECT period_key,posting_period_key,issue,accepted FROM reconciliation_issues WHERE source_type='payment' AND source_id=?1",p.payment_id).first())
-    .toMatchObject({period_key:'2026-09',posting_period_key:'2026-12',issue:'amount_mismatch',accepted:0});
+    .toMatchObject({period_key:'2026-09',posting_period_key:'2026-12',issue:'posting_date_mismatch',accepted:0});
   // الشاشة والـ٤٠٩ من نفس الـpredicate: نفس الصف الحقيقي، نفس الحكم.
   const sep=await readPeriodCloseChecklist(ctx(owner),{period:'2026-09',limit:100,after:null});
   expect(sep).toMatchObject({can_close:false,ready:false,period_issue_count:1});

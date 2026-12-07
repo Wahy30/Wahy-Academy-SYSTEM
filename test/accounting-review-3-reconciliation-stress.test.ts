@@ -50,6 +50,9 @@ type Fixture=LegacyIssue&{view_name:string;currency:'USD'|'EGP';amount:number;or
 const sizes=[99,100,101,500,501] as const,pageSizes=[1,10,50,100] as const;
 const compare=(a:LegacyIssue,b:LegacyIssue)=>{for(const k of ['source_type','source_id','issue'] as const){if(a[k]<b[k])return -1;if(a[k]>b[k])return 1;}return 0;};
 const project=(r:Fixture):LegacyIssue=>({source_type:r.source_type,source_id:r.source_id,issue:r.issue});
+// عقد ٧ ديسمبر ٢٠٢٦: صف البند بقى شايل document_ref + document_day + journal_posting_date للعرض،
+// والهوية (source_type,source_id,issue) هي اللي بتحكم الترتيب والـcursor — بنقارن بالهوية بس.
+const ident=(r:LegacyIssue):LegacyIssue=>({source_type:r.source_type,source_id:r.source_id,issue:r.issue});
 const state=()=>readPeriodState(ctx(owner),period);
 const close=(db=env.DB)=>changePeriodLock(ctx(owner,db,mar),{period,action:'close',expected_version:0,expected_locked:false});
 const check=(limit:number,after:LegacyIssue|null=null)=>readPeriodCloseChecklist(ctx(owner),{period,limit,after});
@@ -122,7 +125,9 @@ async function detector(v:View,data:Fixture[],extraIssue=false,asIssue?:LegacyIs
   let relations:string[]=[];
   switch(type){
     case 'invoice':
-      relations=[cte('invoices','SELECT id FROM fixture'),cte('ledger_legacy_invoice_facts','SELECT id AS source_id,'+(extraIssue?'CASE WHEN bad=1 THEN 0 ELSE 1 END':'1')+' AS valid FROM fixture'),
+      // عقد ٧ ديسمبر ٢٠٢٦ (0192): view الفاتورة بقى بيقرا شروط المطابقة الستة من `invoices` نفسها (عملة + تاريخ إصدار)
+      // بدل ما يستخدّم view المطابقات المجمّعة، فالفيكستشر لازم يوفّر نفس الأعمدة اللي الـview بيقراها.
+      relations=[cte('invoices',"SELECT id,'USD' AS currency,'2026-01-15' AS invoice_date,'2026-01-15T00:00:00.000Z' AS created_at FROM fixture"),cte('ledger_legacy_invoice_facts','SELECT id AS source_id,'+(extraIssue?'CASE WHEN bad=1 THEN 0 ELSE 1 END':'1')+' AS valid FROM fixture'),
         journal('issue','WHERE bad=0'),empty('ledger_legacy_invoice_posting_mismatches','source_id'),
         cte('ledger_legacy_invoice_issues',body(await installed('ledger_legacy_invoice_issues','view'),'ledger_legacy_invoice_issues')),
         ...['ledger_legacy_payment_issues','ledger_legacy_refund_issues','ledger_legacy_journal_issues'].map(n=>empty(n,'source_type,source_id,issue')),
@@ -174,10 +179,10 @@ async function sweep(expected:LegacyIssue[],limit:number,label:string){
   const collected:LegacyIssue[]=[];
   do{
     const page:Awaited<ReturnType<typeof reconcileLedger>>=await reconcileLedger(ctx(owner),{limit,after});
-    const want=expected.slice(offset,offset+limit);
-    expect(page.issues,label+' page '+pages).toEqual(want);
+    const want=expected.slice(offset,offset+limit),rows=page.issues.map(ident);
+    expect(rows,label+' page '+pages).toEqual(want);
     expect(page.issues.length).toBeLessThanOrEqual(limit);
-    for(const item of page.issues){expect(Object.keys(item).sort()).toEqual(['issue','source_id','source_type']);if(after)expect(compare(after,item)).toBeLessThan(0);after=item;collected.push(item);}
+    for(const item of rows){expect(Object.keys(item).sort()).toEqual(['issue','source_id','source_type']);if(after)expect(compare(after,item)).toBeLessThan(0);after=item;collected.push(item);}
     offset+=want.length;pages++;
     const cursor=offset<expected.length?want[want.length-1]!:null;
     expect(page.next_cursor,label+' cursor '+pages).toEqual(cursor);
@@ -192,7 +197,7 @@ async function counts(data:Fixture[],label:string){
   // قرار المنسق ٧ ديسمبر ٢٠٢٦: scope بقى على الفترة زي ready/can_close؛ العدّاد العام فضل في issue_count/counts/global_ready.
   expect(x.scope).toBe('period');expect(x.issue_count,label).toBe(data.length);
   expect(x.counts).toEqual(views.map(v=>({view:v[0],count:data.filter(r=>r.view_name===v[0]).length})));
-  expect(x.issues).toEqual(expected.slice(0,1));expect(x.next_cursor).toEqual(expected.length>1?expected[0]:null);
+  expect(x.issues.map(ident)).toEqual(expected.slice(0,1));expect(x.next_cursor).toEqual(expected.length>1?expected[0]:null);
   expect(x.draft_journal_count).toBe(0);expect(x.ready).toBe(data.length===0);expect(x.can_close).toBe(data.length===0);
   // Currency is intentionally absent from issue tuples. Preserve both lanes as
   // separate source facts, never sum USD and EGP minor-unit amounts.
@@ -277,14 +282,14 @@ it('R3-11A mixed all 12 sources: stable global tuple order, complete counts and 
     // An issue in the final source is not on the first page. It independently
     // blocks close when all other output rows have been resolved.
     const last=data.find(x=>compare(project(x),expected[expected.length-1]!)===0)!;
-    expect(first.issues).not.toContainEqual(project(last));
+    expect(first.issues.map(ident)).not.toContainEqual(project(last));
     await run('DELETE FROM '+feed+' WHERE NOT (view_name=?1 AND source_type=?2 AND source_id=?3 AND issue=?4)',last.view_name,last.source_type,last.source_id,last.issue);await recomputeAll(env.DB);
     await counts([last],'only final issue');await rejectedClose('final source outside original first page');
     // Cursor is live, not a snapshot. An earlier issue may appear behind it;
     // a restart must find both. No claim of stable pagination under mutation.
     const earlier=data.find(x=>compare(project(x),first.next_cursor!)<0)!;await addFeed([earlier]);
     const tail=await reconcileLedger(ctx(owner),{limit:100,after:first.next_cursor});
-    expect(tail.issues).toEqual([project(last)]);await sweep([earlier,last].map(project).sort(compare),1,'restart');
+    expect(tail.issues.map(ident)).toEqual([project(last)]);await sweep([earlier,last].map(project).sort(compare),1,'restart');
     expect(await stable()).toEqual(before);
   });
 },timeout);
@@ -322,7 +327,7 @@ it('R3-11B real historical issues, late close race, authorized backfill and sepa
   // الفاتورة المتأخرة مستندها يناير، فمينفعش تظهر في قايمة شهر تاني (كانت بتظهر — وده اللي الشاشة كانت بتعرضه)،
   // وبتفضل ظاهرة في قايمة المطابقة العامة اللي مش مربوطة بشهر.
   expect((await check(100)).issues).toEqual([]);
-  expect((await reconcileLedger(ctx(owner),{limit:100,after:null})).issues).toContainEqual({source_type:'invoice',source_id:late,issue:'missing'});
+  expect((await reconcileLedger(ctx(owner),{limit:100,after:null})).issues).toContainEqual(expect.objectContaining({source_type:'invoice',source_id:late,issue:'missing'}));
   await backfillLedgerSource(ctx(owner,env.DB,jan),{source_type:'invoice',source_id:late});
   expect((await check(100)).ready).toBe(true);
   for(const [currency,total] of [['USD',123],['EGP',1245]] as const){

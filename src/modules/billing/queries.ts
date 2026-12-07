@@ -103,6 +103,10 @@ const cols=kind==='invoices'?`i.id,i.family_id,i.reference,i.period_start,i.peri
   (SELECT r.amount FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=i.id ORDER BY s.created_at DESC LIMIT 1) AS reversal_amount,
   (SELECT d.posting_date FROM payment_posting_deferrals d WHERE d.payment_id=i.id) AS deferred_posting_date,
   (SELECT d.original_date FROM payment_posting_deferrals d WHERE d.payment_id=i.id) AS deferred_original_date,
+  -- قرار المنسق ٧ ديسمبر ٢٠٢٦: السبب المخزّن + هل التأجيل مستنده قفل حقيقي. الشاشة مكانتش بتقرا الاتنين،
+  -- وكانت بتكتب «استلام بعد إقفال الفترة» لأي صف تأجيل حتى لو مفيش شهر مقفول.
+  (SELECT d.reason_code FROM payment_posting_deferrals d WHERE d.payment_id=i.id) AS deferred_reason_code,
+  (SELECT x.valid FROM ledger_payment_posting_dates x WHERE x.source_id=i.id) AS deferred_evidence_valid,
   (NOT EXISTS(SELECT 1 FROM payment_allocations a WHERE a.payment_id=i.id AND a.deleted_at IS NULL)) AS unallocated`;
   // Newest first: ULID order tracks creation order, so a fresh invoice or payment lands on page 1, not the last page.
   // 0140 (أحمد 12:48 ص): البحث برقم الفاتورة المخزّن — الشاشات بتقبل الرقم أو المعرّف الداخلي، والمعرّف مايتعرضش للموظف.

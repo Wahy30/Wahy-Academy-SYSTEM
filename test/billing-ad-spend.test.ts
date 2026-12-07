@@ -112,8 +112,10 @@ describe('Phase G2 accounting adapter',()=>{
     expect(await readDay(a)).toMatchObject({platform_total:1000,manual_total:0,spend_total:1000,ledger_total:0,pending_entries:1,missing_api_day:false,unposted_difference:1000});
     expect(await readDay(b)).toMatchObject({platform_total:0,spend_total:0,ledger_total:0,pending_entries:0,missing_api_day:false});
     expect(await readDay(b,'2026-01-13')).toMatchObject({platform_total:null,missing_api_day:true,spend_total:0});
-    expect(await reconcile()).toContainEqual({source_type:'ad_spend',source_id:id,issue:'missing'});
-    expect(await reconcile()).not.toContainEqual({source_type:'ad_spend',source_id:zero,issue:'missing'});
+    // عقد ٧ ديسمبر ٢٠٢٦: صف البند بقى شايل document_ref + document_day + journal_posting_date للعرض،
+    // فالمقارنة على حقول الهوية (objectContaining) مش على الصف كامل.
+    expect(await reconcile()).toContainEqual(expect.objectContaining({source_type:'ad_spend',source_id:id,issue:'missing'}));
+    expect(await reconcile()).not.toContainEqual(expect.objectContaining({source_type:'ad_spend',source_id:zero,issue:'missing'}));
     await rejected(()=>backfillAdSpend(ctx(),id));await rejected(()=>close('2026-01'));
     expect(await backfillAdSpend(ctx(),zero)).toEqual({journal_id:null,inserted:false});
     await enableSpend();const r=await backfillAdSpend(ctx(),id);expect(r.inserted).toBe(true);
@@ -126,7 +128,7 @@ describe('Phase G2 accounting adapter',()=>{
     const input={source_type:'ad_spend',source_id:id,reason:'الإعلان اتسجل والمصدر مقفول'};
     await expect(postMissingJournal(ctx(owner),input)).rejects.toMatchObject({code:'conflict'});// source still off
     await enableSpend();
-    expect(await reconcile()).toContainEqual({source_type:'ad_spend',source_id:id,issue:'missing'});
+    expect(await reconcile()).toContainEqual(expect.objectContaining({source_type:'ad_spend',source_id:id,issue:'missing'}));
     await expect(postMissingJournal(ctx(sales),input)).rejects.toMatchObject({code:'forbidden'});
     await expect(postMissingJournal(ctx(owner),{...input,reason:''})).rejects.toMatchObject({code:'validation'});
     // Phase G: الصرف الإعلاني بقى سياسة لوحده (src/contracts/ad-spend-access.ts) — الترحيل للمالك بس،
@@ -155,7 +157,7 @@ describe('Phase G2 accounting adapter',()=>{
     const a=await account();await enableSpend();const id=await entry(a,1000);await backfillAdSpend(ctx(),id);await close('2026-01');
     const v=api(a,800,'2026-02-15T09:00:00.000Z'),result=await ingestAdSpend(ctx(admin,env.DB,feb),[v]),adjustment=result[0]!.entry_id!;
     await rejected(()=>backfillAdSpend(ctx(admin,env.DB,feb),adjustment));await rejected(()=>close('2026-02',feb));
-    expect(await reconcile()).toContainEqual({source_type:'ad_spend',source_id:adjustment,issue:'missing'});
+    expect(await reconcile()).toContainEqual(expect.objectContaining({source_type:'ad_spend',source_id:adjustment,issue:'missing'}));
     expect(await readDay(a)).toMatchObject({platform_total:800,ledger_total:1000,unposted_difference:-200,pending_entries:1});
     await rejected(()=>postDeferredAdSpend(ctx(sales,env.DB,feb),{entry_id:adjustment,reason_code:'late_restatement'}),'forbidden');
     const input={entry_id:adjustment,reason_code:'late_restatement'},posted=await postDeferredAdSpend(ctx(admin,env.DB,feb),input);
@@ -311,7 +313,7 @@ describe('Phase G mutation coverage — independent fictional fixtures',()=>{
     const name='billing_ad_spend_postings_no_update',db=env.DB,guard=await db.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?1").bind(name).first<{sql:string}>();
     // Deliberately inconsistent historical receipt, with the immutability trigger restored atomically.
     await db.batch([db.prepare('DROP TRIGGER '+name),db.prepare('UPDATE ad_spend_postings SET posting_date=?2 WHERE id=?1').bind(id,'2026-01-13'),db.prepare(guard!.sql)]);
-    expect(await reconcile()).toContainEqual({source_type:'ad_spend',source_id:id,issue:'amount_mismatch'});
+    expect(await reconcile()).toContainEqual(expect.objectContaining({source_type:'ad_spend',source_id:id,issue:'amount_mismatch'}));
     await rejectedMessage(()=>backfillAdSpend(ctx(),id),'advertising posting does not reconcile');
   });
   it('day reads reject missing accounts and invalid campaign references',async()=>{

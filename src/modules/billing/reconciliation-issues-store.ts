@@ -5,6 +5,7 @@
 import { sha256 } from './validation';
 import { ulid } from '../../shared/ulid';
 import { issueScopeSql } from './ledger-issue-day';
+export { AMOUNT_MISMATCH_CODES,isAmountMismatch,acceptanceCode } from '../../shared/reconciliation-codes';
 export const RECON_VIEWS = ["ledger_legacy_issues", "ledger_credit_note_issues", "ledger_payment_reversal_issues", "ledger_payment_reversal_original_issues", "ledger_credit_application_issues", "ledger_credit_ledger_issues", "ledger_ad_spend_issues", "ledger_ad_spend_observation_issues", "ledger_expense_issues", "ledger_expense_payment_issues", "ledger_payroll_accrual_issues", "ledger_payroll_payment_issues", "refund_cancellation_issues"] as const;
 
 /** نوع المصدر → الـviews اللي ممكن تحتويه (عشان التحديث الموضعي يبقى استعلامين مش تلتاشر). */
@@ -85,7 +86,11 @@ export function recomputeStatements(db: D1Database): D1PreparedStatement[] {
   const out = [db.prepare('DELETE FROM reconciliation_issues')];
   for (const view of RECON_VIEWS) out.push(db.prepare(SELECT_ROW(view, '1')));
   out.push(db.prepare(POSTING_PERIOD_SQL));
-  out.push(db.prepare("UPDATE reconciliation_issues SET accepted=1 WHERE EXISTS(SELECT 1 FROM ledger_reconciliation_acceptances a WHERE a.source_type=reconciliation_issues.source_type AND a.source_id=reconciliation_issues.source_id AND a.issue=reconciliation_issues.issue)"));
+  // قرار الأب ٧ ديسمبر ٢٠٢٦: القبول لكل **كود دقيق** (0193) — قبول تاريخ مش بيغطي فرق مبلغ على نفس المستند.
+  // الصف في 0184 مرساة للتدقيق بس، والحقيقة في جدول الأكواد.
+  out.push(db.prepare(`UPDATE reconciliation_issues SET accepted=1 WHERE EXISTS(SELECT 1 FROM ledger_reconciliation_acceptance_codes c
+    JOIN ledger_reconciliation_acceptances a ON a.id=c.acceptance_id
+    WHERE a.source_type=reconciliation_issues.source_type AND a.source_id=reconciliation_issues.source_id AND c.code=reconciliation_issues.issue)`));
   return out;
 }
 export async function recomputeAll(db: D1Database): Promise<void> {
@@ -140,6 +145,8 @@ const FINGERPRINT_TABLES: readonly { table: string; time: string }[] = [
   { table: 'payroll_payments', time: 'COALESCE(created_at,payment_date)' },
   { table: 'journal_entries', time: 'COALESCE(updated_at,created_at,posting_date)' },
   { table: 'ledger_reconciliation_acceptances', time: 'created_at' },
+  // قبول الكود الدقيق (0193) بيغيّر فيتو الإقفال، فلازم يحرّك البصمة زي صف القبول نفسه.
+  { table: 'ledger_reconciliation_acceptance_codes', time: 'created_at' },
 ];
 const FINGERPRINT_KEY = 'ledger.reconciliation_fingerprint';
 /** قرار الأب ٧ ديسمبر ٢٠٢٦: عدّاد تغيير متسلسل بيتزوّد بـ١ في **نفس معاملة** أي كتابة على جدول مصدر.

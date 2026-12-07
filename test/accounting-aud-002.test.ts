@@ -99,7 +99,9 @@ async function wrong(type:LegacyType,id:string,currency:Currency,date:string,n:n
   // A standalone raw/pilot posting models historical data; it must never become reconciled.
   const j=await postJournal(ctx(),posting(type,id,currency,date,n));
   expect(await stmt('SELECT posting_date FROM journal_entries WHERE id=?1',j.journal_id).first()).toEqual({posting_date:date});
-  expect(await sourceIssues(env.DB,type,id)).toEqual(['amount_mismatch']);
+  // عقد ٧ ديسمبر ٢٠٢٦ (ميجريشن 0192): القيد سليم في كل حاجة إلا تاريخ الترحيل، فالكود بقى posting_date_mismatch
+  // بدل amount_mismatch العام — التقسيم لستة أكواد عشان الشاشة تقول السبب الحقيقي.
+  expect(await sourceIssues(env.DB,type,id)).toEqual(['posting_date_mismatch']);
   const before=await snapshot();await expect(backfill(type,id)).rejects.toMatchObject({code:'conflict',message:'legacy source has reconciliation differences'});expect(await snapshot()).toEqual(before);
 }
 async function refund(payment_id:string,currency:Currency,instant:string,historical=false){
@@ -135,7 +137,7 @@ it('AUD-002 ported midnight probe: exact dates, historical mismatches and atomic
   proxy.batch=async stmts=>{raced=true;await run("UPDATE payments SET paid_at='2026-01-15T21:30:00.000Z' WHERE id=?1",p.payment_id);settled=await snapshot();return db.batch(stmts);};
   await expect(close(proxy)).rejects.toMatchObject({code:'conflict'});expect(raced).toBe(true);expect(await snapshot()).toEqual(settled);
   // عقد جديد: صف البند بقى معاه مرجع المستند المقروء (PAY/…) بدل ما الشاشة تعرض الـULID الخام.
-  expect((await reconcile()).issues).toEqual([{source_type:'payment',source_id:p.payment_id,issue:'amount_mismatch',document_ref:expect.stringMatching(/^PAY\//)}]);
+  expect((await reconcile()).issues).toEqual([expect.objectContaining({source_type:'payment',source_id:p.payment_id,issue:'posting_date_mismatch',document_ref:expect.stringMatching(/^PAY\//)})]);
   const before=await snapshot();await expect(close()).rejects.toMatchObject({code:'conflict'});
   await expect(run("INSERT INTO period_lock_actions(id,period,version,action,created_at,created_by) VALUES(?1,'2026-01',1,'close',?2,'user:u_owner')",ulid(),at)).rejects.toThrow(/ledger_reconciliation_conflict/);expect(await snapshot()).toEqual(before);
   for(const {f,i,currency,c} of prepared){

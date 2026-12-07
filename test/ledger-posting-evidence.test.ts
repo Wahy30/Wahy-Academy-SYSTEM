@@ -149,7 +149,9 @@ it('سجل التأجيل: مفيش كتابة من غير أثر قفل، وم�
   const mismatchFam = await familyWithSub('+12125550203');
   const mismatchInvoice = await invoiceWithoutJournal(mismatchFam.family, mismatchFam.sub, '2025-10-17');
   const wrong = await cloneJournal(plainJournal.id, mismatchInvoice, '2025-11-01', 100);
-  expect(await issues()).toContainEqual({ source_type: 'invoice', source_id: mismatchInvoice, issue: 'amount_mismatch' });
+  // عقد ٧ ديسمبر ٢٠٢٦ (0192): القيد سطوره مختلفة عن المستند ← line_amount_mismatch (كان amount_mismatch العام).
+  // وصف البند بقى شايل document_ref + document_day + journal_posting_date للعرض، فالمقارنة على حقول الهوية.
+  expect(await issues()).toContainEqual(expect.objectContaining({ source_type: 'invoice', source_id: mismatchInvoice, issue: 'line_amount_mismatch' }));
   await expect(deferralInsert(mismatchInvoice, wrong, '2025-10-17', '2025-11-01', octClose.id, 'user:u_admin')).rejects.toThrow(/billing_invoice_deferral_conflict/);
 
   // (ب) السجل القائم (من الزحزحة المشروعة) مستحيل يتعدل أو يتشال ولا يتكرر.
@@ -166,7 +168,7 @@ it('سجل التأجيل: مفيش كتابة من غير أثر قفل، وم�
   const read = await readPostingDeferrals(ctx(owner, env.DB, jan), { source_type: 'invoice', source_id: shiftedInvoice });
   expect(read.deferral).toMatchObject({ backfill: 0, original_date: '2025-10-20', posting_date: '2025-11-01' });
   const list = await issues();
-  expect(list).toContainEqual({ source_type: 'invoice', source_id: mismatchInvoice, issue: 'amount_mismatch' });
+  expect(list).toContainEqual(expect.objectContaining({ source_type: 'invoice', source_id: mismatchInvoice, issue: 'line_amount_mismatch' }));
   expect(list.filter((i) => i.source_id === shiftedInvoice)).toEqual([]);
 });
 

@@ -8,6 +8,8 @@ import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { acceptIssue, canAcceptIssue, canChangePeriodLock, canReadLedgerReports, changeLock, loadChecklist, loadJournal, loadReport, type AcceptedIssue, type Checklist, type Cur, type LedgerIssue, type ReportKind, type ReportRow } from './ledger-reports-client';
 import { readAdSpendEntry } from './ad-spend-client';
 import { DateField } from '../../../web/components';
+// عيلة amount_mismatch من مصدر واحد: الشاشة والـstore بيقروا نفس الثابت.
+import { AMOUNT_MISMATCH_CODES } from '../../../shared/reconciliation-codes';
 
 export const REPORT_LABELS: Record<ReportKind, string> = { trial_balance: 'ميزان المراجعة', income_statement: 'الأرباح والخسائر', cash_movements: 'حركة النقدية', balances: 'الأرصدة' };
 const SOURCES: Record<string, string> = { invoice: 'فواتير', payment: 'دفعات', refund: 'مرتجعات', credit_note: 'إشعارات دائنة', credit_application: 'استخدام رصيد', payment_reversal: 'عكس دفعة', expense: 'مصروفات', expense_payment: 'سداد مصروفات', payroll_accrual: 'استحقاق مدرسين', payroll_payment: 'صرف مرتبات', ad_spend: 'صرف إعلاني' };
@@ -19,6 +21,13 @@ const ISSUE_LABELS: Record<string, string> = {
   duplicate: 'أكتر من قيد لنفس المستند',
   orphan: 'قيد مالوش مستند',
   amount_mismatch: 'القيد مش مطابق للمستند',
+  // تقسيم 0192: كل شرط من شروط المطابقة بكوده — «القيد مش مطابق» لوحدها كانت بتخلي أحمد يدوّر في مبالغ سليمة.
+  posting_kind_mismatch: 'نوع القيد مختلف عن نوع المستند',
+  journal_currency_mismatch: 'عملة القيد مختلفة عن عملة المستند',
+  reversal_entry_mismatch: 'القيد المرحّل للمستند قيد عكسي',
+  posting_date_mismatch: 'تاريخ ترحيل القيد مختلف عن تاريخ المستند',
+  line_count_mismatch: 'عدد أسطر القيد مختلف عن المستند',
+  line_amount_mismatch: 'مبالغ أو حسابات أسطر القيد مختلفة عن المستند',
   unposted_draft: 'قيد لسه مسودة',
   unsupported_source: 'نوع مصدر مش مدعوم',
   cancellation_without_receipt: 'إلغاء مرتجع من غير إيصال',
@@ -154,10 +163,10 @@ function PeriodClose({ me }: { me: Me }) {
         <p className="hint">كل سطر مستند مش مطابق لدفتر الحسابات. التاريخ لوحده مش سبب تعارض — اللي بيمنع الغلط هو المبلغ والعملة والطرف والحساب.</p>
         <ListView label="تقرير الفروق" rows={c.issues} rowKey={(i:LedgerIssue)=>i.source_type+':'+i.source_id+':'+i.issue} tableLayout="plain" tableAdapter={Table} showEmptyTable columns={[
           {key:'source',label:'المصدر',headerScope:'col',rowHeader:true,render:(i:LedgerIssue)=><>{srcName(i.source_type)}</>},
-          {key:'issue',label:'المشكلة',headerScope:'col',render:(i:LedgerIssue)=><>{ISSUE_LABELS[i.issue]??'مشكلة مطابقة'}</>},
+          {key:'issue',label:'المشكلة',headerScope:'col',render:(i:LedgerIssue)=><>{ISSUE_LABELS[i.issue]??'مشكلة مطابقة'}{i.issue==='posting_date_mismatch'&&i.document_day&&i.journal_posting_date&&<span className="hint"> — القيد مرحّل {i.journal_posting_date} والمستند بتاريخ {i.document_day}</span>}</>},
           {key:'document',label:'المستند',headerScope:'col',dir:'ltr',render:(i:LedgerIssue)=><><bdi dir="ltr" title={i.source_id}>{i.document_ref ?? '—'}</bdi>{i.source_type==='ad_spend'&&<AdSpendIssueRow me={me} id={i.source_id}/>}</>},
           // زرار القبول للكودين اللي مالهمش إعادة ترحيل بس، وسبب إلزامي (3–300) قبل ما يتأكد.
-          {key:'accept',label:'إجراء',headerScope:'col',render:(i:LedgerIssue)=>canAccept && (i.issue==='amount_mismatch' || i.issue==='invalid_source')
+          {key:'accept',label:'إجراء',headerScope:'col',render:(i:LedgerIssue)=>canAccept && (AMOUNT_MISMATCH_CODES.includes(i.issue as never) || i.issue==='invalid_source')
             ? <button type="button" className="link" disabled={acceptBusy} aria-expanded={accepting?.source_id===i.source_id && accepting.issue===i.issue}
                 onClick={() => { setAccepting(accepting?.source_id===i.source_id && accepting.issue===i.issue ? null : i); setAcceptReason(''); }}>قبول البند</button>
             : <span className="hint">{i.source_type==='payment'?'راجع الدفعة في صفحة الفاتورة اللي عليها الدفعة':i.source_type==='invoice'?'راجع الفاتورة في «فواتير الأسر»':'راجع المستند في شاشته'}</span>},

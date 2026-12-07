@@ -98,7 +98,8 @@ describe('Phase F guard hardening — fictional fixtures',()=>{
   it('an unsealed existing reversal blocks confirmation replay, payment and void; it is not silently adopted',async()=>{
     const id=await draft();await enable();await enable('payroll_payment');await enable('journal_reversal');const r=await confirm(id);
     await reverseJournal(ctx(),{journal_id:r.journal_id,posting_date:day});
-    expect(await issues()).toContainEqual({source_type:'payroll_accrual',source_id:id,issue:'amount_mismatch'});
+    // صف البند بقى شايل حقول عرض (document_ref/document_day/journal_posting_date) — مقارنة بالهوية.
+    expect(await issues()).toContainEqual(expect.objectContaining({source_type:'payroll_accrual',source_id:id,issue:'amount_mismatch'}));
     await rejectedMessage(()=>confirm(id),'payroll does not reconcile');
     await rejectedMessage(()=>recordPayrollPayment(ctx(),payInput(id,1)),'payroll does not reconcile');
     await rejectedMessage(()=>voidPayroll(ctx(),voidInput(id)),'payroll does not reconcile');
@@ -108,7 +109,7 @@ describe('Phase F guard hardening — fictional fixtures',()=>{
   it('invalid payment receipt fails exact replay, and invalid original posting facts block settlement',async()=>{
     const id=await draft();await enable();await enable('payroll_payment');await confirm(id);const p=payInput(id,100),r=await recordPayrollPayment(ctx(),p);
     await corrupt('billing_payroll_payments_no_update','UPDATE payroll_payments SET payment_date=?2 WHERE id=?1',r.payroll_payment_id,'2026-01-15');
-    expect(await issues()).toContainEqual({source_type:'payroll_payment',source_id:r.payroll_payment_id,issue:'amount_mismatch'});
+    expect(await issues()).toContainEqual(expect.objectContaining({source_type:'payroll_payment',source_id:r.payroll_payment_id,issue:'amount_mismatch'}));
     await rejectedMessage(()=>recordPayrollPayment(ctx(),{...p,payment_date:'2026-01-15'}),'payroll payment does not reconcile');
     await corrupt('billing_payroll_history_no_update',"UPDATE payroll_history SET posting_date=?2 WHERE payroll_id=?1 AND status='confirmed'",id,'2026-01-13');
     await rejectedMessage(()=>recordPayrollPayment(ctx(),payInput(id,1)),'payroll does not reconcile');

@@ -10,11 +10,15 @@ import { LEGACY_SOURCE_LABEL,legacyType,sourceEnabled,sourceIssues,stageLegacy,t
 import { ledgerSourceOff } from '../../shared/reason-text';
 import { ulid } from '../../shared/ulid';
 import { recomputeIfStale,periodScopeSql,DOCUMENT_REF_SQL } from './reconciliation-issues-store';
+import { acceptanceCode } from '../../shared/reconciliation-codes';
+import { DOCUMENT_DAY } from './ledger-issue-day';
 import { backfillAdSpend } from './ad-spend-ledger';
 
 // D1's compound SELECT limit: do not UNION these views in SQL.
 export const RECONCILIATION_VIEWS=["ledger_legacy_issues","ledger_credit_note_issues","ledger_payment_reversal_issues","ledger_payment_reversal_original_issues","ledger_credit_application_issues","ledger_credit_ledger_issues","ledger_ad_spend_issues","ledger_ad_spend_observation_issues","ledger_expense_issues","ledger_expense_payment_issues","ledger_payroll_accrual_issues","ledger_payroll_payment_issues","refund_cancellation_issues"] as const;
-const ISSUE_CODES=['invalid_source','missing','duplicate','orphan','amount_mismatch','unposted_draft','unsupported_source','cancellation_without_receipt','receipt_without_restore','restore_without_receipt'] as const;
+// قرار المنسق ٧ ديسمبر ٢٠٢٦: الستة الجديدة من تقسيم amount_mismatch (ميجريشن 0192). الكود القديم باقي
+// عشان الصفوف المقبولة قبله والأكواد اللي لسه بتتكتب من views تانية.
+const ISSUE_CODES=['invalid_source','missing','duplicate','orphan','amount_mismatch','unposted_draft','unsupported_source','cancellation_without_receipt','receipt_without_restore','restore_without_receipt','posting_kind_mismatch','journal_currency_mismatch','reversal_entry_mismatch','posting_date_mismatch','line_count_mismatch','line_amount_mismatch'] as const;
 const encoder=new TextEncoder();
 function binaryCompare(a:string,b:string){
   if(a===b)return 0;
@@ -31,7 +35,7 @@ function cursor(v:unknown):LegacyIssue{
  * Cursor is a live view, not a stable snapshot across requests. Re-run from start before closure.
  */
 /** صف بند المطابقة زي ما بيوصل للشاشة: كود المصدر والمعرّف الداخلي، ومعاه مرجع المستند المقروء لو ليه رقم. */
-export interface IssueRow extends LegacyIssue{document_ref:string|null}
+export interface IssueRow extends LegacyIssue{document_ref:string|null;document_day:string|null;journal_posting_date:string|null}
 export async function reconcileLedger(ctx:Ctx,input:unknown){
   await ledgerAuth(ctx,false,false,true);
   // قرار ٧ ديسمبر ٢٠٢٦: نفس الفلتر الواحد — الشاشة اللي بتعرض شهر معيّن لازم تعرض بنود الشهر ده بس.
@@ -42,7 +46,10 @@ export async function reconcileLedger(ctx:Ctx,input:unknown){
   // قبل القراءة بنتأكد إن الجدول مش أقدم من بصمة المصدر (كتابة برّه الـtx مش بتعدّي على الهوك).
   // نفس الفلتر والترتيب بالحرف: المقبول مستبعَد، والترتيب (source_type, source_id, issue) — TEXT بيتقارن بايت ببايت.
   await recomputeIfStale(ctx.db, ctx.now);
-  const rows=await ctx.db.prepare(`SELECT source_type,source_id,issue,${DOCUMENT_REF_SQL} AS document_ref FROM reconciliation_issues
+  // تاريخ المستند وتاريخ ترحيل قيده بيتقروا مع الصف عشان سبب `posting_date_mismatch` يقول التاريخين بالعربي
+  // بدل «القيد مش مطابق للمستند» على قيد سليم. `DOCUMENT_DAY` هو نفس تعبير يوم البند — مصدر واحد.
+  const rows=await ctx.db.prepare(`SELECT source_type,source_id,issue,${DOCUMENT_REF_SQL} AS document_ref,${DOCUMENT_DAY} AS document_day,
+    (SELECT MIN(j.posting_date) FROM journal_entries j WHERE j.source_type=i.source_type AND j.source_id=i.source_id AND j.status='posted') AS journal_posting_date FROM reconciliation_issues i
     WHERE accepted=0 AND (?1 IS NULL OR (source_type,source_id,issue)>(?1,?2,?3)) AND (?5 IS NULL OR ${periodScopeSql('?5')})
     ORDER BY source_type,source_id,issue LIMIT ?4`)
     .bind(after?.source_type??null,after?.source_id??null,after?.issue??null,limit+1,period).all<IssueRow>();
@@ -131,10 +138,19 @@ export async function acceptReconciliationIssue(ctx:Ctx,input:unknown){
   const checks=await ctx.db.batch(RECONCILIATION_VIEWS.map(view=>ctx.db.prepare(`SELECT 1 AS found FROM ${view} WHERE source_type=?1 AND source_id=?2 AND issue=?3 LIMIT 1`).bind(v.source_type,id,v.issue)));
   if(!checks.some(r=>(r.results??[]).length>0))return conflict('reconciliation issue not found','invalid_state');
   guardActor(ctx,actor);
-  const already=await ctx.db.prepare('SELECT id FROM ledger_reconciliation_acceptances WHERE source_type=?1 AND source_id=?2 AND issue=?3').bind(v.source_type,id,v.issue).first<{id:string}>();
+  // قرار الأب ٧ ديسمبر ٢٠٢٦ (0193): القبول **لكل كود دقيق**. صف 0184 مرساة واحدة للمستند (قيد CHECK عشرة أكواد
+  // وUNIQUE على المستند، وممنوع يتعدّل)، والكود الدقيق بيتسجل في `ledger_reconciliation_acceptance_codes`.
+  // يعني بند تاريخ مقبول مش بيغطي فرق مبلغ على نفس المستند — كل كود لازم يتقبل لوحده.
+  const anchor=acceptanceCode(v.issue);
+  const already=await ctx.db.prepare(`SELECT 1 AS found FROM ledger_reconciliation_acceptance_codes c
+    JOIN ledger_reconciliation_acceptances a ON a.id=c.acceptance_id
+    WHERE a.source_type=?1 AND a.source_id=?2 AND c.code=?3`).bind(v.source_type,id,v.issue).first<{found:number}>();
   if(already)return conflict('reconciliation issue already accepted','already_accepted');
-  const acceptanceId=ulid(),at=ctx.now.toISOString();
-  ctx.tx.run('INSERT INTO ledger_reconciliation_acceptances(id,source_type,source_id,issue,reason,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7)',[acceptanceId,v.source_type,id,v.issue,reason,at,ctx.tx.actor],{entity:'ledger_reconciliation_acceptances',entityId:acceptanceId,action:'create',after:{source_type:v.source_type,source_id:id,issue:v.issue,reason}});
+  const at=ctx.now.toISOString();
+  const anchorRow=await ctx.db.prepare('SELECT id FROM ledger_reconciliation_acceptances WHERE source_type=?1 AND source_id=?2 AND issue=?3').bind(v.source_type,id,anchor).first<{id:string}>();
+  const acceptanceId=anchorRow?.id??ulid();
+  if(!anchorRow)ctx.tx.run('INSERT INTO ledger_reconciliation_acceptances(id,source_type,source_id,issue,reason,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7)',[acceptanceId,v.source_type,id,anchor,reason,at,ctx.tx.actor],{entity:'ledger_reconciliation_acceptances',entityId:acceptanceId,action:'create',after:{source_type:v.source_type,source_id:id,issue:anchor,reason}});
+  ctx.tx.run('INSERT INTO ledger_reconciliation_acceptance_codes(acceptance_id,code,created_at,created_by) VALUES(?1,?2,?3,?4)',[acceptanceId,v.issue,at,ctx.tx.actor],{entity:'ledger_reconciliation_acceptance_codes',entityId:acceptanceId+':'+v.issue,action:'create',after:{source_type:v.source_type,source_id:id,issue:v.issue,reason}});
   await ctx.tx.commit();
   return {acceptance_id:acceptanceId,source_type:v.source_type,source_id:id,issue:v.issue};
 }

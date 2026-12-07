@@ -66,7 +66,8 @@ describe('family statement',()=>{
     for(const table of tables){const headings=[...table.querySelectorAll('thead th')].map(t=>t.textContent);for(const row of table.querySelectorAll('tbody tr'))expect([...row.querySelectorAll('td')].map(t=>t.getAttribute('data-label'))).toEqual(headings);}
     expect(tables[3]!.querySelector('[data-label="تخفيض الدين"]')?.textContent).toBe('مش متاح');
     expect(tables[3]!.querySelector('[data-label="رصيد دائن"]')?.textContent).toBe('مش متاح');
-    expect(tables[4]!.textContent).toContain('دفعة مكررة');
+    // 7 ديسمبر 2026: التسمية بقت من ملف مشترك واحد (reversal-reasons.ts) — كانت «دفعة مكررة» هنا و«دفعة متكررة» في شاشة التصحيحات.
+    expect(tables[4]!.textContent).toContain('دفعة متكررة');
   });
   // قرار 5 ديسمبر (مراجعة UX): المنع بيفضل منع، بس بيتقال بنص واضح بدل فراغ المستخدم يحسبه عيب.
   it('shows an explicit "for accounting" block and asks for nothing when the account cannot read billing',async()=>{

@@ -19,8 +19,8 @@ import { loadOverdue, overdueSummary } from './overdue-client';
 type PaymentFacts = { payment: { id: string; family_id: string; amount: number; currency: Currency; paid_at: string; kind: string; reversed: boolean; refunded: number }; allocations: { id: string; invoice_id: string; amount: number; invoice_reference?: string | null; invoice_status: string; invoice_balance: number; credit_blocked?: boolean | number }[] };
 type CreditLot = { id: string; source_type: string; source_id: string; currency: Currency; original_amount: number; balance: number; invoice_id: string | null; reference?: string | null; payment_id?: string | null };
 type Setup = { enabled: boolean; requesters: { id: string; name: string; role: string }[]; pending: { id: string; payment_id: string; amount: number; currency: Currency; reason_code: string; created_at: string; approved_by: string | null }[] };
-const REVERSAL_REASONS = [['recording_error', 'التصحيح ما اتسجلش. راجع الخانات وجرّب تاني.'], ['duplicate_payment', 'دفعة متسجلة مرتين'], ['reallocate', 'إعادة تخصيص على فواتير تانية'], ['correction', 'تصحيح'], ['other', 'سبب تاني']] as const;
-const REFUND_REASONS = [['service_cancelled', 'إلغاء الخدمة'], ['duplicate_payment', 'دفعة متكررة'], ['other', 'سبب تاني']] as const;
+// تسميات أسباب العكس والمرتجع بقت من ملف مشترك واحد (مراجعة 7 ديسمبر 2026).
+import { REVERSAL_REASONS, REFUND_REASONS } from './reversal-reasons';
 // QA-I28: plain words for why a payment reversal is refused.
 export const REVERSAL_CONFLICTS: Readonly<Record<string, string>> = {
   [REVERSAL_SELF_REASON]: 'مينفعش تعكس الدفعة دي بنفسك لأنك أنت اللي سجلتها. لازم مسؤول تاني عنده صلاحية العكس ينفذها.',

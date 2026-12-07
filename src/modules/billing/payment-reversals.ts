@@ -42,7 +42,7 @@ export async function reversePayment(ctx:Ctx,input:unknown,defer=false){
   // باسم الحقل والقيم المسموحة، عشان اللي بيستدعي الـAPI يعرف يصلّح إيه بالظبط.
   if(mode!=='cash_correction'&&mode!=='to_credit')return invalid('خانة «نوع العكس» (mode) لازم تكون cash_correction (الدفعة متحسبش خالص) أو to_credit (المبلغ يفضل رصيد للأسرة).','field_invalid_format','mode');
   if(typeof why!=='string'||!['correction','duplicate_payment','recording_error','reallocate','other'].includes(why))return invalid('خانة «كود السبب» (reason_code) لازم تكون واحدة من: correction، duplicate_payment، recording_error، reallocate، other.','field_invalid_format','reason_code');
-  if(typeof written!=='string'||written.trim().length<8)return invalid('خانة «السبب المكتوب» (reversal_reason) مطلوبة و٨ حروف على الأقل — ده اللي بيتسجل في السجل.','field_invalid_format','reversal_reason');
+  if(typeof written!=='string'||written.trim().length<8)return invalid('خانة «السبب المكتوب» (reversal_reason) مطلوبة و٨ حروف على الأقل، وده اللي بيتسجل في السجل.','field_invalid_format','reversal_reason');
   const p=await livePayment(ctx,id,cur),existing=await byKey(ctx.db,key)??await byPayment(ctx.db,id);
   if(existing){same(existing,id,cur,mode,why,written.trim(),key,ctx.tx.actor);return result(ctx.db,existing);}
   // A1: the recorder must be known before any actor comparison (payments.created_by is nullable since 0022).

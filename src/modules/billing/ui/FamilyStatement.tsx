@@ -12,7 +12,8 @@ import { moneyText } from './money';
 import { Badge, Money, Table, Unavailable, UnavailableInline, statusLabels } from './parts';
 
 const currencyLabel: Record<string, string> = { USD: 'الدولار الأمريكي', EGP: 'الجنيه المصري' };
-const refundReason: Record<string, string> = { duplicate_payment: 'دفعة مكررة', service_cancelled: 'خدمة ملغية', other: 'سبب آخر' };
+// تسميات أسباب المرتجع من الملف المشترك (مراجعة 7 ديسمبر 2026: كانت بصيغة رابعة مختلفة).
+import { refundReasonLabel } from './reversal-reasons';
 // نفس لفظ اختيار نوع العكس في شاشة التصحيحات، عشان المستخدم يشوف نفس المصطلح في المكانين.
 const reversalMode: Record<string, string> = { cash_correction: 'تصحيح: الدفعة متحسبش خالص', to_credit: 'الفلوس تفضل رصيد للأسرة' };
 const ref = (value: string | null) => (value ? <bdi className="billing-id" dir="ltr">{value}</bdi> : <span className="billing-unavailable-inline">مش متاح</span>);
@@ -138,7 +139,7 @@ export function FamilyStatement({ me, familyId, onOpenInvoice, onOpenFull, onLoa
             { key: 'payment_reference', label: 'الدفعة', render: (r) => <>{ref(r.payment_reference)}</> },
             { key: 'created_at', label: 'التاريخ (القاهرة)', render: (r) => <>{formatInstant(r.created_at)}</> },
             { key: 'amount', label: 'المبلغ', render: (r) => <><Money amount={r.amount} currency={r.currency} /></> },
-            { key: 'reason', label: 'السبب', render: (r) => <>{refundReason[r.reason_code] ?? 'سبب مش متاح'}</> },
+            { key: 'reason', label: 'السبب', render: (r) => <>{refundReasonLabel(r.reason_code) ?? 'سبب مش متاح'}</> },
           ]} />}
         {d.truncated && <Unavailable>الكشف بيعرض أول 200 حركة من كل نوع. فيه حركات أقدم مش ظاهرة هنا؛ استخدم سجل فواتير الأسر للباقي.</Unavailable>}
       </>;

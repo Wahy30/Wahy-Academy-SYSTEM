@@ -3,6 +3,7 @@ import './billing.css';
 import { useState } from 'react';
 import { api, type Me } from '../../../web/api';
 import { VOID_REASONS } from './client';
+import { reversalReasonLabel } from './reversal-reasons';
 import { SOURCE_LABELS } from './FinanceSettings';
 import { TYPES } from './LedgerAccounts';
 import { useResource } from '../../../web/useResource';
@@ -41,8 +42,6 @@ const statusTransition = (e: AuditEvent): string => {
   if (a) return ` الحالة بعد التغيير: ${a}.`;
   return ' تفاصيل الحالة مش متاحة.';
 };
-// تسميات أكواد سبب عكس الدفعة — نفس صياغة شاشة التصحيحات (Corrections.tsx) عشان مفيش قاموس موازي.
-const REVERSAL_REASON_LABELS: Record<string, string> = { recording_error: 'غلطة في التسجيل', duplicate_payment: 'دفعة متكررة', reallocate: 'إعادة تخصيص على فواتير تانية', correction: 'تصحيح', other: 'سبب تاني' };
 const reasonPart = (e: AuditEvent): string => {
   const t = typeof e.after?.reason_text === 'string' && e.after.reason_text ? e.after.reason_text : null;
   if (t) return ` السبب: ${t}.`;
@@ -87,9 +86,9 @@ export function describeEvent(e: AuditEvent): string {
   if (e.entity === 'payment_reversals') {
     const amt = typeof e.after?.amount === 'number' ? ` المبلغ: ${moneyText(e.after.amount, e.after.currency)}.` : '';
     const mode = e.after?.mode === 'to_credit' ? 'تحويل المبلغ لرصيد للأسرة' : e.after?.mode === 'cash_correction' ? 'تصحيح نقدي (الدفعة متحسبش خالص)' : null;
-    const code = typeof e.after?.reason_code === 'string' ? REVERSAL_REASON_LABELS[e.after.reason_code] ?? null : null;
+    const code = typeof e.after?.reason_code === 'string' ? reversalReasonLabel(e.after.reason_code) : null;
     const why = code ? ` السبب: ${code}.` : '';
-    if (e.action === 'create') return `عكس دفعة${mode ? ` — ${mode}` : ''}: اتسجل.${amt}${why}`;
+    if (e.action === 'create') return `عكس دفعة${mode ? ` (${mode})` : ''}: اتسجل.${amt}${why}`;
     return 'عكس دفعة: حدث غير موصوف في السجل. التفاصيل مش متاحة.';
   }
   if (e.entity === 'credit_applications') {

@@ -71,7 +71,9 @@ export function prepareIssueRefresh(db: D1Database, dirty: readonly DirtyTarget[
   const sources = dirtySources(dirty);
   for (const s of sources) out.push(...refreshStatements(db, s.sourceType, s.sourceId));
   // عدّاد التغيير: بيتزوّد مرة واحدة في المعاملة لو أي جدول مصدر اتلمس — حتى لو مفيش عمود وقت اتحرك.
-  if (sources.length > 0) out.push(bumpChangeSeq(db, now));
+  // وأي كتابة على جدول دليل (deferral/قفل فترة) بتزوّده كمان: البند بيتغيّر والمستند ما اتلمسش،
+  // فمن غير الزيادة دي الجدول المشتق بيفضل «محدّث» والعدّاد بيفضل غلط (عيب الستيدج ٧ ديسمبر ٢٠٢٦).
+  if (sources.length > 0 || dirty.some((d) => EVIDENCE_TABLES.has(d.table))) out.push(bumpChangeSeq(db, now));
   return out;
 }
 /** زيادة العدّاد جوه نفس الـbatch بتاع المعاملة: مفيش كتابة على مصدر من غير ما العدّاد يتحرك. */
@@ -125,7 +127,7 @@ export async function tablePeriodCount(db: D1Database, period: string): Promise<
  *  كل الجداول دي فيها عمود وقت — مفيش ولا جدول من غير عمود وقت.
  *  البصمة بتكتشف الإضافة والحذف وأي تعديل بيحرّك عمود الوقت. تعديل مبيحرّكش عمود الوقت
  *  (زي حالة صف قديم) مش بيبان هنا — وده اللي بوّابة الإقفال بتغطّيه: إعادة حساب كاملة + مقارنة بالـviews. */
-const FINGERPRINT_TABLES: readonly { table: string; time: string }[] = [
+export const FINGERPRINT_TABLES: readonly { table: string; time: string }[] = [
   { table: 'invoices', time: 'COALESCE(updated_at,created_at)' },
   { table: 'payments', time: 'COALESCE(updated_at,created_at)' },
   { table: 'refunds', time: 'created_at' },
@@ -147,7 +149,40 @@ const FINGERPRINT_TABLES: readonly { table: string; time: string }[] = [
   { table: 'ledger_reconciliation_acceptances', time: 'created_at' },
   // قبول الكود الدقيق (0193) بيغيّر فيتو الإقفال، فلازم يحرّك البصمة زي صف القبول نفسه.
   { table: 'ledger_reconciliation_acceptance_codes', time: 'created_at' },
+  // ٧ ديسمبر ٢٠٢٦ — عيب الستيدج: البصمة كانت بتقرا **جداول المستندات** بس، وأدلة الترحيل المؤجّل
+  // وأفعال إقفال الفترة (اللي بتحدد إذا كان `posting_date_mismatch` بيظهر ولا لأ) مش فيها.
+  // الـdeferrals اتكتبت ٠١:٣٧ UTC والبصمة ما اتحركتش، فـ`recomputeIfStale` قال «محدّث» والعدّاد فضل صفر
+  // و`can_close` true وفي الداتا ٥ بنود. القاعدة: **أي جدول بيقراه view بند لازم يكون في البصمة**،
+  // والتست `reconciliation-fingerprint-coverage` بيثبت إن مفيش جدول ناقص (أي فرق = أحمر).
+  { table: 'invoice_posting_deferrals', time: 'created_at' },
+  { table: 'payment_posting_deferrals', time: 'created_at' },
+  { table: 'refund_posting_deferrals', time: 'created_at' },
+  { table: 'period_lock_actions', time: 'created_at' },
+  { table: 'period_locks', time: 'created_at' },
+  { table: 'invoice_lines', time: 'COALESCE(updated_at,created_at)' },
+  { table: 'invoice_drafts', time: 'COALESCE(updated_at,created_at)' },
+  { table: 'invoice_draft_history', time: 'created_at' },
+  { table: 'invoice_issuances', time: 'created_at' },
+  { table: 'journal_lines', time: 'created_at' },
+  { table: 'ledger_accounts', time: 'COALESCE(updated_at,created_at)' },
+  { table: 'financial_categories', time: 'created_at' },
+  { table: 'financial_category_history', time: 'created_at' },
+  { table: 'credit_lot_restores', time: 'created_at' },
+  { table: 'credit_note_history', time: 'created_at' },
+  { table: 'refund_approvals', time: 'created_at' },
+  { table: 'refund_cancellations', time: 'created_at' },
+  { table: 'ad_spend_entries', time: 'created_at' },
+  { table: 'payroll_documents', time: 'created_at' },
+  { table: 'staff_payroll_history', time: 'created_at' },
+  { table: 'staff_payroll_payments', time: 'created_at' },
+  { table: 'audit_log', time: 'at' },
 ];
+/** جداول الدليل (deferral/قفل فترة): الكتابة عليها بتغيّر بنود من غير ما أي جدول مستند يتلمس،
+ *  والهوك بيستخدمها عشان يزوّد عدّاد التغيير — و`recomputeIfStale` بيعيد الحساب كامل بعدها. */
+export const EVIDENCE_TABLES: ReadonlySet<string> = new Set([
+  'invoice_posting_deferrals', 'payment_posting_deferrals', 'refund_posting_deferrals',
+  'period_lock_actions', 'period_locks',
+]);
 const FINGERPRINT_KEY = 'ledger.reconciliation_fingerprint';
 /** قرار الأب ٧ ديسمبر ٢٠٢٦: عدّاد تغيير متسلسل بيتزوّد بـ١ في **نفس معاملة** أي كتابة على جدول مصدر.
  *  البصمة الزمنية لوحدها مش بتشوف تعديل مبيحرّكش عمود الوقت (R3-03)، والعدّاد بيشوفه —

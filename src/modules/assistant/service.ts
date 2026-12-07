@@ -356,7 +356,7 @@ export async function chatAsk(ctx: Ctx, input: Record<string, unknown>) {
   const id = ulid(), at = ctx.now.toISOString();
   const jobId = ctx.tx.enqueueJob(CHAT_JOB, { chatId: id });
   ctx.tx.run(`INSERT INTO assistant_chats (id, user_id, question, page, status, job_id, created_at, created_by, updated_at) VALUES (?1, ?2, ?3, ?4, 'pending', ?5, ?6, ?7, ?6)`,
-    [id, ctx.auth.principal.userId, q, page, jobId, at, ctx.tx.actor], { entity: 'assistant_chats', entityId: id, action: 'ask' });
+    [id, ctx.auth.principal.userId, q, page, jobId, at, ctx.tx.actor], { entity: 'assistant_chats', entityId: id, action: 'ask', after: { status: 'pending', page, job_id: jobId, question_chars: q.length } });
   await ctx.tx.commit();
   return { id, status: 'pending' as const };
 }
@@ -365,7 +365,7 @@ export async function chatClear(ctx: Ctx) {
   if (ctx.auth.principal.kind !== 'user') throw new ApiError('forbidden', 'users only');
   const at = ctx.now.toISOString();
   ctx.tx.run(`UPDATE assistant_chats SET deleted_at = ?2, question = '[REDACTED]', answer = NULL, safe_history = NULL, updated_at = ?2 WHERE user_id = ?1 AND deleted_at IS NULL`, [ctx.auth.principal.userId, at],
-    { entity: 'assistant_chats', entityId: ctx.auth.principal.userId, action: 'clear' });
+    { entity: 'assistant_chats', entityId: ctx.auth.principal.userId, action: 'clear', after: { deleted_at: at, question: '[REDACTED]', answer: null, safe_history: null } });
   await ctx.tx.commit();
   return { cleared: true };
 }

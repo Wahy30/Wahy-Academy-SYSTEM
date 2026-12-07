@@ -58,7 +58,7 @@ export const stageOldChats:RouteHandler=async c=>{
   if(existing){if(existing.created_by!==actor||existing.assignee_id!==body.assignee_id)throw conflict();return c.json(await batchResult(db,existing.id),200);}
   const owner=await assignee(db,c.var.auth!,body.assignee_id),id=ulid(),fixtures=Array.from({length:count},(_,i)=>fakeChat(start+i));
   assertImporter(tx,user);tx.assert(activeStaff,[owner]);
-  tx.run('INSERT INTO old_chat_batches(id,start_index,row_count,assignee_id,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?5)',[id,start,count,owner,at,actor],{entity:'old_chat_batches',entityId:id,action:'stage_fake_batch'});
+  tx.run('INSERT INTO old_chat_batches(id,start_index,row_count,assignee_id,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?5)',[id,start,count,owner,at,actor],{entity:'old_chat_batches',entityId:id,action:'stage_fake_batch',after:{start_index:start,row_count:count,assignee_id:owner}});
   await stageChatRows(db,tx,id,actor,at,fixtures,false);
   await commitStage(tx);return c.json(await batchResult(db,id),202);
 };
@@ -178,6 +178,6 @@ export const oldChatCleanup:PeriodicHook=async({env,tx,now})=>{
   const deferred=(await env.DB.prepare("SELECT r.id,r.job_id,r.updated_at FROM old_chats r JOIN old_chat_batches b ON b.id=r.batch_id JOIN jobs j ON j.id=r.job_id WHERE b.archive_key IS NOT NULL AND r.status='pending' AND j.status='done' AND r.deleted_at IS NULL AND b.deleted_at IS NULL AND (?1=0 OR r.ai_reserved_day IS NULL OR r.ai_reserved_day<>?2) ORDER BY r.created_at,r.id LIMIT 10").bind(config.provider==='workers_ai'?1:0,day).all<{id:string;job_id:string;updated_at:string}>()).results;
   for(const r of deferred){
     tx.expect('old_chats',r.id,r.updated_at);tx.assert("SELECT 1 FROM old_chats WHERE id=?1 AND job_id=?2 AND status='pending'",[r.id,r.job_id]);
-    const job=tx.enqueueJob('imports.oldChatClassify',{rowId:r.id});tx.run("UPDATE old_chats SET job_id=?2,updated_at=?3 WHERE id=?1 AND status='pending'",[r.id,job,now.toISOString()],{entity:'old_chats',entityId:r.id,action:'resume_classification'});
+    const job=tx.enqueueJob('imports.oldChatClassify',{rowId:r.id});tx.run("UPDATE old_chats SET job_id=?2,updated_at=?3 WHERE id=?1 AND status='pending'",[r.id,job,now.toISOString()],{entity:'old_chats',entityId:r.id,action:'resume_classification',after:{status:'pending',job_id:job}});
   }
 };

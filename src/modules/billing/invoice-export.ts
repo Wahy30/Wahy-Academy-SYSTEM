@@ -14,7 +14,7 @@ const NAME_STATE: Record<string, string> = { named: 'مسجل عند الإصد�
 // الملف بيروح لمحاسب: كل مبلغ بكسرين، والعملة عمود لوحده (مش ملزوقة في نص المبلغ).
 const amount = (minor: number | null | undefined): Cell => (Number.isSafeInteger(minor) ? ((minor as number) / 100).toFixed(2) : 'مش متاح');
 
-interface ExportRow { reference: string | null; due_date: string | null; status: string; document?: string | null; settlement?: string | null; currency: string; total: number; remaining: number | null; family_name: string | null; family_name_state: string }
+interface ExportRow { reference: string | null; due_date: string | null; invoice_date?: string | null; status: string; document?: string | null; settlement?: string | null; currency: string; total: number; cash?: number | null; credit_note_amount?: number | null; credit_applied_amount?: number | null; remaining: number | null; family_name: string | null; family_name_state: string }
 
 export const exportInvoicesRoute: RouteHandler = async (c) => {
   // بوابة التصدير (export.full، مالك ومدير) ثم سياق قراءة القايمة نفسه: list بيطلب billing.read حرفيًا.
@@ -31,13 +31,15 @@ export const exportInvoicesRoute: RouteHandler = async (c) => {
   const total = probe.total ?? 0;
   if (total > MAX_ROWS) return invalid('الملف أكبر من 50 ألف صف؛ ضيّق الفلتر');
   // قرار المنسق 7 ديسمبر 2026: عمودين منفصلين — حالة المستند وحالة التسوية — بنفس نصوص القايمة.
-  const header = ['الأسرة', 'رقم الفاتورة', 'قيمة الفاتورة', 'العملة', 'الاستحقاق', 'حالة المستند', 'حالة التسوية', 'اسم الأسرة في الفاتورة', 'المتبقي'];
+  // قرار اللجنة 7 ديسمبر 2026: الملف يمشي على نفس قرار الجدول — «المسدد» كاش لوحده، والمخصوم عمودين
+  // (إشعار دائن ورصيد مطبّق)، وتاريخ الفاتورة جنب قيمتها. الحقول دي أصلاً في صفوف القايمة، مفيش استعلام جديد.
+  const header = ['الأسرة', 'رقم الفاتورة', 'قيمة الفاتورة', 'تاريخ الفاتورة', 'المسدد', 'مخصوم بإشعار دائن', 'رصيد مطبّق', 'العملة', 'الاستحقاق', 'حالة المستند', 'حالة التسوية', 'اسم الأسرة في الفاتورة', 'المتبقي'];
   const rows: Cell[][] = [];
   let cursor = '';
   for (;;) {
     const page = await list(ctx, 'invoices', { ...base, limit: [String(PAGE)], ...(cursor ? { cursor: [cursor] } : {}) }) as unknown as { rows: ExportRow[]; next_cursor: string | null };
     for (const r of page.rows) {
-      rows.push([r.family_name ?? 'مش متاح', r.reference ?? 'مش متاح', amount(r.total), r.currency, r.due_date ?? 'مش محدد', documentText(r.document), settlementText(r.settlement), NAME_STATE[r.family_name_state] ?? 'مش معروف', amount(r.remaining)]);
+      rows.push([r.family_name ?? 'مش متاح', r.reference ?? 'مش متاح', amount(r.total), r.invoice_date ?? 'مش محدد', amount(r.cash), amount(r.credit_note_amount), amount(r.credit_applied_amount), r.currency, r.due_date ?? 'مش محدد', documentText(r.document), settlementText(r.settlement), NAME_STATE[r.family_name_state] ?? 'مش معروف', amount(r.remaining)]);
     }
     if (!page.next_cursor || rows.length >= MAX_ROWS) break;
     cursor = page.next_cursor;

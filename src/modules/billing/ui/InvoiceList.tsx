@@ -210,6 +210,10 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
     { key: 'family', label: 'الأسرة', value: (r: Row) => value(r).family },
     { key: 'reference', label: 'رقم الفاتورة', value: (r: Row) => value(r).reference },
     { key: 'total', label: 'قيمة الفاتورة', value: (r: Row) => moneyText(value(r).total, value(r).currency) },
+    // قرار اللجنة 7 ديسمبر 2026 (نفس قرار تصدير السيرفر): «المسدد» كاش لوحده، والمخصوم عمودين — إشعار دائن ورصيد مطبّق.
+    { key: 'paid', label: 'المسدد', value: (r: Row) => r.kind === 'draft' ? 'مسودة' : (typeof (r.inv as { paid_amount?: number | null }).paid_amount === 'number' ? moneyText((r.inv as { paid_amount: number }).paid_amount, r.inv.currency) : 'مش متاح') },
+    { key: 'credit_note', label: 'مخصوم بإشعار دائن', value: (r: Row) => { if (r.kind === 'draft') return 'مسودة'; const v = (r.inv as { credit_note_amount?: number | null }).credit_note_amount; return typeof v === 'number' ? moneyText(v, r.inv.currency) : 'مش متاح'; } },
+    { key: 'credit_applied', label: 'رصيد مطبّق', value: (r: Row) => { if (r.kind === 'draft') return 'مسودة'; const v = (r.inv as { credit_applied_amount?: number | null }).credit_applied_amount; return typeof v === 'number' ? moneyText(v, r.inv.currency) : 'مش متاح'; } },
     { key: 'due', label: 'الاستحقاق', value: (r: Row) => formatDate(value(r).due, 'مش محدد') },
     { key: 'status', label: 'حالة السداد', value: (r: Row) => r.kind === 'draft' ? 'مسودة' : (text.invoiceFilters[r.inv.status]) },
     // حالة الاسم في الملف بس — مش عمود في الجدول (قرار المنسق 5 ديسمبر).

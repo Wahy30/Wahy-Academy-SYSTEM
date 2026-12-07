@@ -383,6 +383,15 @@ export const PERMISSION_WARNINGS: Partial<Record<Permission, string>> = {
  */
 export const PERMISSIONS_NO_EFFECT: readonly Permission[] = ['billing.periodClose', 'export.aggregate'];
 
+/**
+ * سبب «مش فعّال» لكل مفتاح من اللي فوق — الشاشة بتعرضه مع المفتاح بدل ما تخفيه أو تعرضه كأنه شغّال
+ * (قرار 7 ديسمبر 2026 بعد عيب Q53 المتكرر: مفتاح ظاهر في المصفوفة والسيرفر بيرفضه).
+ */
+export const PERMISSION_NO_EFFECT_REASON: Partial<Record<Permission, string>> = {
+  'billing.periodClose': 'إقفال وفتح الشهر للمالك بس (Gate L) — المفتاح مش بيفتح الإقفال لدور تاني.',
+  'export.aggregate': 'مفيش مسار بيقرا المفتاح ده — التصدير بيتحقق من export.full (Gate X).',
+};
+
 /** النطاق الممنوح للدور، أو null لو ممنوع. */
 export function scopeFor(role: Role, permission: Permission): Scope | null {
   return ROLE_GRANTS[role][permission] ?? null;

@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { useToolbar } from '../../../web/shell/ControlPanel';
-import { PERMISSION_AREA, PERMISSION_LABELS, PERMISSIONS, PERMISSIONS_NO_EFFECT, PERMISSION_LOCKS, PERMISSION_WARNINGS, ROLE_GRANTS, type Permission, type Scope } from '../../../contracts/permissions';
+import { PERMISSION_AREA, PERMISSION_LABELS, PERMISSIONS, PERMISSIONS_NO_EFFECT, PERMISSION_LOCKS, PERMISSION_NO_EFFECT_REASON, PERMISSION_WARNINGS, ROLE_GRANTS, type Permission, type Scope } from '../../../contracts/permissions';
 import { ROLES, type Role } from '../../../contracts/types';
 import './permissions.css';
 
@@ -99,7 +99,10 @@ export function Permissions({ me }: { me: Me }) {
   if (!view || !current) return <p role="status">جارٍ تحميل الصلاحيات…</p>;
 
   const noEffect = view.permissions.filter(p => PERMISSIONS_NO_EFFECT.includes(p));
-  const shown = view.permissions.filter(p => !PERMISSIONS_NO_EFFECT.includes(p));
+  // قرار 7 ديسمبر 2026: المفتاح اللي السيرفر بيرفضه بيظهر «مش فعّال» مع السبب بدل ما يتشال من الجدول —
+  // الشاشة ما تعرضش مفتاح كأنه شغّال وهو مش شغّال.
+  const dead = new Set<Permission>(noEffect);
+  const shown = view.permissions;
   const areas = [...new Set(shown.map(p => PERMISSION_AREA[p] ?? 'أخرى'))];
   const visible = shown.filter(p => {
     const q = query.trim().toLowerCase();
@@ -120,7 +123,8 @@ export function Permissions({ me }: { me: Me }) {
         <h3>{area}</h3>
         <div className="table-scroll">
           <table className="perm-table">
-            <thead><tr><th className="perm-role-col">الدور</th>{perms.map(p => <th key={p} title={p}><span className="perm-name">{PERMISSION_LABELS[p]}</span><code>{p}</code>{PERMISSION_LOCKS[p] && <span className="perm-lock" role="note">{'🔒 مقفولة: ' + PERMISSION_LOCKS[p]}</span>}{!PERMISSION_LOCKS[p] && PERMISSION_WARNINGS[p] && <span className="perm-lock perm-warn" role="note" title={PERMISSION_WARNINGS[p]}>⚠️ أثر جزئي: جزء من الصلاحية دي لسه مقفول بالسيرفر</span>}</th>)}</tr></thead>
+            <thead><tr><th className="perm-role-col">الدور</th>{perms.map(p => <th key={p} title={p}><span className="perm-name">{PERMISSION_LABELS[p]}</span><code>{p}</code>{PERMISSION_LOCKS[p] && <span className="perm-lock" role="note">{'🔒 مقفولة: ' + PERMISSION_LOCKS[p]}</span>}{dead.has(p) && <span className="perm-lock perm-warn" role="note" title={PERMISSION_NO_EFFECT_REASON[p] ?? 'السيرفر مش بيقرا المفتاح ده'}>{'⛔ مش فعّال: ' + (PERMISSION_NO_EFFECT_REASON[p] ?? 'السيرفر مش بيقرا المفتاح ده')}</span>}
+                    {!dead.has(p) && !PERMISSION_LOCKS[p] && PERMISSION_WARNINGS[p] && <span className="perm-lock perm-warn" role="note" title={PERMISSION_WARNINGS[p]}>⚠️ أثر جزئي: جزء من الصلاحية دي لسه مقفول بالسيرفر</span>}</th>)}</tr></thead>
             <tbody>{roles.map(r => {
               const isDefault = sameEff(current[r] ?? {}, view.defaults[r] ?? {}, view.defaults[r] ?? {});
               // زرار «إعادة تعيين» بيظهر لما يكون فيه استثناء محفوظ للدور، حتى لو قيمته زي الافتراضي.
@@ -135,10 +139,12 @@ export function Permissions({ me }: { me: Me }) {
                   // الأساس نسخة كودكس (checkbox + النطاق + ⚠️ للمفتاح نصف-المقيد)، والقيمة المعروضة فعّالة
                   // (override لو موجود، وإلا افتراضي الدور) — عشان الخلية ما توريش «شغالة» لمفتاح ممنوع صريح.
                   const def = view.defaults[r]?.[p] ?? null, scope = eff(current[r] ?? {}, view.defaults[r] ?? {}, p);
-                  const changed = scope !== def, locked = !!PERMISSION_LOCKS[p], partial = !locked && !!PERMISSION_WARNINGS[p];
+                  const isDead = dead.has(p);
+                  const changed = scope !== def, locked = !!PERMISSION_LOCKS[p] || isDead, partial = !locked && !!PERMISSION_WARNINGS[p];
                   // «افتراضي» بتظهر لما الخلية عليها استثناء محفوظ (زي زر الدور)، حتى لو قيمته زي الافتراضي،
                   // عشان تقدر ترجّع خلية واحدة من غير ما ترجّع الدور كله.
                   const hasCellOverride = p in (current[r] ?? {});
+                  if (isDead) return <td key={p} className="perm-cell"><span className="billing-notice" role="note">مش فعّال</span></td>;
                   return <td key={p} className={changed ? 'perm-cell changed' : 'perm-cell'}>
                     <label className="perm-check">
                       <input type="checkbox" checked={!!scope} disabled={!canEdit || busy || locked} aria-label={ROLE_LABEL[r] + ' — ' + PERMISSION_LABELS[p]}
@@ -157,7 +163,7 @@ export function Permissions({ me }: { me: Me }) {
         </div>
       </section>;
     })}
-    {noEffect.length > 0 && <p className="hint perm-noeffect" role="note">مفاتيح معلنة في العقد بس ملهاش أثر فعلي لحد دلوقتي، السيرفر مش بيقرأها على أي مسار، فمش بتتعرض كصلاحيات: {noEffect.map(p => PERMISSION_LABELS[p] + ' (' + p + ')').join('، ')}.</p>}
+    {noEffect.length > 0 && <p className="hint perm-noeffect" role="note">المفاتيح المعلّمة «مش فعّال» معلنة في العقد بس السيرفر مش بيقراها على أي مسار فعلي، فمش بتتقاس ولا بتتعدّل: {noEffect.map(p => PERMISSION_LABELS[p] + ' (' + p + ')').join('، ')}.</p>}
     <p className="hint">الافتراضي هو مصفوفة الكود نفسها؛ «معدّل» معناه إن الدور ده مختلف عن الافتراضي، و«إعادة تعيين للافتراضي» بترجّعه للمصفوفة الأصلية. الحفظ بيطبّق على الـAPI مش على الواجهة بس.{view.updated_at ? ' آخر تعديل: ' + new Date(view.updated_at).toLocaleString('ar-EG') : ''}</p>
   </div>;
 }

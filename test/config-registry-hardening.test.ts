@@ -23,6 +23,7 @@ describe('config list default isolation',()=>{
 it('expense screen access is fixed metadata, not a configurable security knob',()=>{
   expect(EXPENSE_SCREEN_ACCESS).toBe(EXPENSE_ACCESS);
   expect(EXPENSE_SCREEN_ACCESS.read.roles).toEqual(['owner','admin','accountant']);
-  expect(EXPENSE_SCREEN_ACCESS.write.roles).toEqual(['owner','admin']);
+  expect(EXPENSE_SCREEN_ACCESS.write.roles).toEqual(['owner','admin','accountant']);
+  expect(EXPENSE_SCREEN_ACCESS.manage.roles).toEqual(['owner','admin']);
   expect(CONFIG_REGISTRY.some(d=>String(d.key).startsWith('finance.expense_access'))).toBe(false);
 });

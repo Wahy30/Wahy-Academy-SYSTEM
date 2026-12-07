@@ -292,7 +292,7 @@ function RefundApprove({ setup }: { setup: Setup }) {
   const valid = !!p && (!p.reversed || (!!lot && lot.payment_id === p.id)) && amount !== null && amount > 0 && amount <= left && !!who && (!lot || !!lotAllocation);
   const split = () => { if (lot) return lotAllocation && amount !== null && amount <= lotAllocation.amount ? [{ allocation_id: lotAllocation.id, amount }] : null; let rest = amount ?? 0; const out: { allocation_id: string; amount: number }[] = []; for (const a of lookup.facts?.allocations ?? []) { if (rest <= 0) break; const n = Math.min(rest, a.amount); out.push({ allocation_id: a.id, amount: n }); rest -= n; } return rest === 0 ? out : null; };
   const submit = async () => {
-    const allocations = split(); if (!p || !allocations || amount === null) { setError('المبلغ أكبر من المتخصص على الفواتير.'); return; }
+    const allocations = split(); if (!p || !allocations || amount === null) { setError('المبلغ أكبر من المتبقي على الفواتير المختارة. قلّل المبلغ أو ضيف فاتورة تانية.'); return; }
     setError(null);
     let failed: unknown = null;
     const out = await approval.submit(async (k) => { try { await api('POST', '/billing/refund-approvals', { payment_id: p.id, amount, currency: p.currency, reason_code: reason, allocations, idempotency_key: k, requester_user_id: who, ...(lot ? { credit_lot_id: lot.id } : {}) }, undefined, REFUND_CONFLICTS); } catch (e) { failed = e; throw e; } });

@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
+import { REASON_TEXT } from '../../../shared/reason-text';
 import type { Me } from '../../../web/api';
 import { CairoDateField, ConfirmDialog, ErrorState } from '../../../web/components';
 import { cairoDateToUtc, todayInCairo } from '../../../web/format';
@@ -42,7 +43,7 @@ function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
   function changeLine(id:string,patch:Partial<Line>){setLines(old=>old.map(l=>l.id===id?{...l,...patch}:l));}
   function prepare(e:FormEvent){e.preventDefault();if(busy)return;setError('');setDuplicate(null);
     const total=parseMinor(amount),paidAt=cairoDateToUtc(date),allocations=lines.map(l=>({invoice_id:l.invoice.trim(),amount:parseMinor(l.amount)??0,...(invoiceRef(l.invoice.trim())?{invoice_reference:invoiceRef(l.invoice.trim())}:{})}));
-    if(!validId(family)||!currency||total===null||!paidAt||allocations.some(a=>!validId(a.invoice_id))||!splitMatches(total,allocations)){setError('راجع الأسرة والعملة والتاريخ والمبالغ. مجموع التخصيصات لازم يساوي مبلغ الدفعة.');return;}
+    if(!validId(family)||!currency||total===null||!paidAt||allocations.some(a=>!validId(a.invoice_id))||!splitMatches(total,allocations)){setError('راجع الأسرة والعملة والتاريخ والمبالغ. مجموع التخصيصات لازم يساوي مبلغ الدفعة — الفرق ظاهر تحت.');return;}
     // QA المرحلة 2 (5 ديسمبر): تخصيص أكبر من المتبقي كان بيرجع رسالة حالة عامة. الرسالة بقت تقول المتبقي بالرقم.
     const rows=choices.resource.status==='ready'?choices.resource.data.rows:[];
     for(const a of allocations){
@@ -53,7 +54,7 @@ function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
     }
     const facts={family_id:family,amount:total,currency,paid_at:paidAt,allocations,...(mode==='record'&&accountId?{account_id:accountId}:{})};
     try{const previous=attempt.current;const same=previous&&JSON.stringify({...previous,idempotency_key:undefined})===JSON.stringify(facts);const draft:Draft={...facts,idempotency_key:same&&previous?previous.idempotency_key:crypto.randomUUID()};setReview(draft);}
-    catch{setError('تعذر إنشاء معرّف آمن للعملية. استخدم اتصالًا آمنًا وحاول تاني.');}
+    catch{setError(REASON_TEXT.insecure_context);}
   }
   async function send(draft:Draft){
     if(mutation.pending)return;
@@ -70,7 +71,7 @@ function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
   return <section className="billing-panel billing-form"><header className="screen-heading"><div><h3>{mode==='record'?'تسجيل دفعة':'طلب تسجيل دفعة'}</h3><p className="hint">{mode==='record'?'تسجيل مبلغ تم استلامه بالفعل، بدون تحصيل إلكتروني.':'الطلب بيتراجع بواسطة مسؤول تاني قبل تسجيله كدفعة.'}</p></div>{onClose&&<button type="button" className="billing-secondary" disabled={busy} onClick={onClose}>رجوع</button>}</header>
     {error&&!mutation.uncertain&&<ErrorState message={error}/>}
     {duplicate&&!mutation.uncertain&&<div className="billing-gap" role="alert"><p>{DUPLICATE_WARNING}</p><label className="billing-check"><input type="checkbox" checked={separate} onChange={e=>setSeparate(e.target.checked)}/>اتأكدت إن دي دفعة منفصلة ومش نفس الدفعة متسجلة مرتين</label><div className="screen-actions"><button type="button" className="primary-action" disabled={!separate||mutation.pending} onClick={()=>void send({...duplicate,duplicate_ack:true})}>سجّلها كدفعة منفصلة</button><button type="button" className="billing-secondary" disabled={mutation.pending} onClick={()=>setDuplicate(null)}>إلغاء</button></div></div>}
-    {mutation.uncertain&&<div className="billing-gap" role="alert"><p>النتيجة غير مؤكدة. راجع سجل العمليات مع الإدارة قبل إعادة نفس الطلب. متعملش طلب جديد، ولا تغادر الصفحة قبل المراجعة.</p><label className="billing-check"><input type="checkbox" checked={retryReviewed} onChange={e=>setRetryReviewed(e.target.checked)}/>راجعت العملية وأريد إعادة نفس البيانات ونفس المعرّف</label><button type="button" className="billing-secondary" disabled={!retryReviewed||!attempt.current} onClick={()=>{const draft=attempt.current;if(draft)setReview(draft);}}>مراجعة إعادة المحاولة</button></div>}
+    {mutation.uncertain&&<div className="billing-gap" role="alert"><p>{REASON_TEXT.result_uncertain}</p><label className="billing-check"><input type="checkbox" checked={retryReviewed} onChange={e=>setRetryReviewed(e.target.checked)}/>راجعت العملية وأريد إعادة نفس البيانات ونفس المعرّف</label><button type="button" className="billing-secondary" disabled={!retryReviewed||!attempt.current} onClick={()=>{const draft=attempt.current;if(draft)setReview(draft);}}>مراجعة إعادة المحاولة</button></div>}
     <form noValidate onSubmit={prepare} autoComplete="off"><fieldset disabled={busy}><legend>بيانات الدفعة</legend><div className="billing-fields">
       {fixedFamily?<label>الأسرة<input value={fixedFamily.parent_name??'أسرة بدون اسم'} readOnly/></label>:<div><label>الأسرة<select required value={family} onChange={e=>{setFamily(e.target.value);setFamilyName(e.target.selectedOptions[0]?.text??'');resetLines();}}><option value="">اختار الأسرة</option>{family&&(families.resource.status!=='ready'||!families.resource.data.families.some(f=>f.id===family))&&<option value={family}>{familyName||'أسرة بدون اسم'}</option>}{families.resource.status==='ready'&&families.resource.data.families.filter(f=>inFamilyScope(me,f)).map(f=><option key={f.id} value={f.id}>{f.parent_name??'أسرة بدون اسم'}</option>)}</select></label><Result resource={families.resource} reload={families.reload}>{p=><Pager count={familyCursors.length} next={p.next_cursor} onBack={()=>setFamilyCursors(c=>c.slice(0,-1))} onNext={c=>setFamilyCursors(old=>[...old,c])}/>}</Result></div>}
       <label>العملة<select required value={currency} onChange={e=>{setCurrency(e.target.value as Currency|'');resetLines();}}><option value="">اختار العملة</option>{CURRENCIES.map(c=><option key={c} value={c}>{c}</option>)}</select></label>

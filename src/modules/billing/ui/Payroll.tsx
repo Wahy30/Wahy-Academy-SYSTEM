@@ -1,4 +1,5 @@
 import './billing.css';
+import { REASON_TEXT } from '../../../shared/reason-text';
 import { useRef,useState,type FormEvent,type ReactNode } from 'react';
 import { useFinanceHeadingFocus } from './useFinanceHeadingFocus';
 
@@ -21,7 +22,7 @@ function useLoad<T>(key:string|null,load:(signal:AbortSignal)=>Promise<T>){
   return useResource<Load<T>>(key,async s=>{try{return {kind:'data',data:await load(s)};}catch(e){if(e instanceof NoLinkedTeacher)return {kind:'not_teacher'};if(unavailable(e))return {kind:'unavailable'};throw e;}});
 }
 function data<T>(r:Resource<Load<T>>):T|undefined{return r.status==='ready'&&r.data.kind==='data'?r.data.data:undefined;}
-function Unavailable({retry,children}:{retry?:()=>void;children?:ReactNode}){return <div className="payroll-unavailable" role="alert"><strong>مش متاح حاليًا</strong><p>{children??'معرفتش أوصل لبيانات المرتبات. اتأكد من الصلاحيات أو إن الربط مكتمل أو الاتصال شغال.'}</p>{retry&&<button type="button" className="billing-secondary" onClick={retry}>تحديث البيانات</button>}</div>;}
+function Unavailable({retry,children}:{retry?:()=>void;children?:ReactNode}){return <div className="payroll-unavailable" role="alert"><strong>مش متاح حاليًا</strong><p>{children??'مش قادرين نحمّل بيانات المرتبات دلوقتي. جرّب تحديث الصفحة، ولو المشكلة فضلت المالك هو اللي يقدر يراجع صلاحيتك.'}</p>{retry&&<button type="button" className="billing-secondary" onClick={retry}>تحديث البيانات</button>}</div>;}
 function Result<T>({resource,reload,children}:{resource:Resource<Load<T>>;reload:()=>void;children:(v:T)=>ReactNode}){
   if(resource.status==='error')return <ErrorState message={resource.message} retry={reload}/>;
   if(resource.status!=='ready')return <LoadingState/>;
@@ -64,12 +65,12 @@ function Editor({me,original,teachers,onSaved,onBack}:{me:Me;original:PayrollRow
     const f=parsePayrollInput(form);if(!f||!ts?.some(t=>t.id===f.teacher_id)||!cs?.some(c=>c.code===f.category_code)){setError('راجع المدرس والتصنيف والمبلغ والعملة والفترة. مينفعش تسجل تاريخ في المستقبل.');return;}setError('');setReview(f);}
   async function send(){if(!review||mutation.pending||missing)return;
     let request:ReturnType<typeof draftAttempt>|null=null;
-    if(!original){try{request=draftAttempt(review,attempt.current);attempt.current=request;}catch{setError('تعذر إنشاء معرّف آمن للعملية. استخدم اتصالًا آمنًا وحاول تاني.');return;}}
+    if(!original){try{request=draftAttempt(review,attempt.current);attempt.current=request;}catch{setError(REASON_TEXT.insecure_context);return;}}
     if(mutation.uncertain)mutation.resetAfterReview();
     const result=await mutation.run(s=>original?revisePayrollDraft(me,original,review,s):createPayrollDraft(me,request!,s));
     if(result.status==='success'){onSaved(result.data.payroll_id);return;}
     if(result.status==='error'){if(result.code==='forbidden'||result.code==='not_found')setMissing(true);else setError(result.message);}
-    if(result.status==='uncertain')setError('نتيجة الحفظ مش مؤكدة بسبب الاتصال أو الرد. راجع نفس البيانات وجرّب تاني بنفس الطلب من غير تغيير.');
+    if(result.status==='uncertain')setError(REASON_TEXT.result_uncertain);
   }
   const today=cairoToday(new Date()),teacher=review?teacherName(ts,review.teacher_id):'',category=review?cs?.find(c=>c.code===review.category_code)?.label??'مش متاح':'';
   return <section className="billing-panel payroll-editor" aria-busy={mutation.pending}><h3 ref={!review?heading:undefined} tabIndex={-1}>{original?'تعديل المسودة':'استحقاق جديد'}</h3><p className="hint">إدخال يدوي، وتاريخ الترحيل الطبيعي هو نهاية الفترة بتوقيت القاهرة. لازم نهاية الفترة تكون بعد البداية.</p>
@@ -85,7 +86,7 @@ function Detail({me,id,manage,name,onEdit,onBack}:{me:Me;id:string;manage:boolea
     const result=await mutation.run(s=>a.kind==='confirm'?confirmPayrollDraft(me,a.detail,s):a.kind==='cancel'?cancelPayrollDraft(me,a.detail.row,a.reason as CancelReason,s):voidPayrollDraft(me,a.detail.row,a.reason as VoidReason,s));
     if(result.status==='success'){setReview(null);setError('');resource.reload();return;}
     if(result.status==='error'){setReview(null);if(result.code==='forbidden'||result.code==='not_found')setMissing(true);else{setError(result.message);resource.reload();}}
-    if(result.status==='uncertain')setError('نتيجة الإجراء مش مؤكدة. راجع نفس المبلغ والفترة وبعدها أعد نفس الطلب من غير تغيير.');
+    if(result.status==='uncertain')setError(REASON_TEXT.result_uncertain);
   }
   return <section className="billing-panel payroll-detail" aria-busy={mutation.pending}><header className="billing-list-heading"><h3 ref={!review?heading:undefined} tabIndex={-1}>تفاصيل الاستحقاق</h3><button type="button" className="billing-secondary" disabled={busy} onClick={onBack}>العودة للسجل</button></header>{error&&<ErrorState message={error}/>}
     {missing?<Unavailable retry={()=>{setMissing(false);resource.reload();}}/>:review?<div className="payroll-review"><h4 ref={heading} tabIndex={-1}>{review.kind==='confirm'?'تأكيد اعتماد الاستحقاق':review.kind==='cancel'?'تأكيد إلغاء المسودة':'تأكيد عكس اعتماد الاستحقاق'}</h4><Facts row={review.detail.row} name={name(review.detail.row.teacher_id)} category={review.detail.row.category_label??'مش متاح'}/>
@@ -96,7 +97,7 @@ function Detail({me,id,manage,name,onEdit,onBack}:{me:Me;id:string;manage:boolea
 /** م230/F2: تقرير الفترة — تاريخ الترحيل المحاسبي بعملة صريحة، ومجموع لكل تصنيف. قراءة بس. */
 function PeriodReport({me}:{me:Me}){
   const today=cairoToday(new Date()),[start,setStart]=useState(today.slice(0,7)+'-01'),[end,setEnd]=useState(today),[currency,setCurrency]=useState('EGP'),[report,setReport]=useState<PayrollPeriodReport|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
-  async function load(e:FormEvent){e.preventDefault();if(busy)return;setBusy(true);setError('');try{setReport(await payrollPeriodReport(me,{period_start:start,period_end:end,currency},new AbortController().signal));}catch{setError('مقدرتش أجيب تقرير الفترة. راجع التاريخ والعملة والصلاحيات.');}finally{setBusy(false);}}
+  async function load(e:FormEvent){e.preventDefault();if(busy)return;setBusy(true);setError('');try{setReport(await payrollPeriodReport(me,{period_start:start,period_end:end,currency},new AbortController().signal));}catch{setError('مش قادرين نطلع تقرير الفترة دي. اتأكد إن التاريخ صح وإن العملة من ضمن عملات الحساب، وبعدها جرّب تاني.');}finally{setBusy(false);}}
   return <section className="billing-panel payroll-period" aria-busy={busy}><h3>تقرير الفترة</h3><p className="hint">المجموع بيتحسب على تاريخ الترحيل المحاسبي، مش على تاريخ الخدمة. الاعتماد بيضيف، والعكس بيطرح.</p>
     <form className="payroll-form" onSubmit={load} noValidate><fieldset disabled={busy}><div className="payroll-fields"><label>من<input required type="date" dir="ltr" value={start} onChange={e=>setStart(e.target.value)}/></label><label>إلى<input required type="date" dir="ltr" value={end} onChange={e=>setEnd(e.target.value)}/></label><label>العملة<select required value={currency} onChange={e=>setCurrency(e.target.value)}>{CURRENCIES.map(c=><option key={c}>{c}</option>)}</select></label></div><button type="submit" className="billing-secondary">عرض التقرير</button></fieldset></form>
     {error&&<ErrorState message={error}/>}
@@ -114,7 +115,7 @@ function PayForm({me,row,onDone}:{me:Me;row:PayrollRow;onDone:()=>void}){
     if(!mutation.uncertain||!key.current)key.current=crypto.randomUUID();else mutation.resetAfterReview();
     const r=await mutation.run(s=>recordPayrollPaymentDraft(me,row,minor!,day,key.current!,s));
     if(r.status==='success'){key.current=null;setAmount('');setOk(true);onDone();return;}
-    if(r.status==='error')setError(r.message);if(r.status==='uncertain')setError('نتيجة التسجيل مش مؤكدة. اضغط تاني بنفس البيانات من غير ما تغيرها.');
+    if(r.status==='error')setError(r.message);if(r.status==='uncertain')setError(REASON_TEXT.result_uncertain);
   }
   return <form className="billing-form payroll-pay" aria-label="تسجيل صرف المرتب" onSubmit={submit}><fieldset disabled={mutation.pending}><legend>تسجيل صرف</legend>
     <p className="hint">سجّل المبلغ اللي اتصرف فعلًا للمدرس. السيستم مبيحولش فلوس. المتبقي: <Money amount={row.outstanding} currency={row.currency}/></p>

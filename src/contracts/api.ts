@@ -59,6 +59,8 @@ export const API_ERROR_REASONS = [
   'field_required', 'field_too_long', 'field_invalid_format', 'currency_mismatch', 'field_unknown', 'too_many_matches', 'phone_in_note', 'payment_not_found', 'wrong_password',
   // 500 — خطأ غير متوقع
   'unexpected',
+  // نصوص موحّدة للعميل (7 ديسمبر 2026): نفس المعنى كان متكرر بصيغ مختلفة في المكوّنات
+  'result_uncertain', 'insecure_context', 'section_unavailable',
 ] as const;
 export type ApiErrorReason = (typeof API_ERROR_REASONS)[number];
 

@@ -79,7 +79,9 @@ export function ShellBar({ me, page, args, familyId, onNavigate, onLogout, assis
   useLayoutEffect(() => {
     const el = bar.current; if (!el) return;
     const style = document.documentElement.style;
-    const measure = () => { if (el.offsetHeight > 0) style.setProperty('--shell-bar-h', el.offsetHeight + 'px'); };
+    // طلب أحمد 7 ديسمبر (11 م): الارتفاع الكسري مش المقرّب. offsetHeight بيقرّب (64.4 → 64)، فعلى زوم/سكيل
+    // ويندوز 125% شاشة السجل (100dvh − الشريطين) كانت بتطلع أطول من الشاشة بكسر بكسل → سكرول بار للصفحة كلها.
+    const measure = () => { const h = el.getBoundingClientRect().height || el.offsetHeight; if (h > 0) style.setProperty('--shell-bar-h', h + 'px'); };
     measure();
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
     ro?.observe(el); window.addEventListener('resize', measure);

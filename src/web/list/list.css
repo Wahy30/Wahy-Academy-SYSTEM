@@ -278,17 +278,17 @@ html[data-layout="list"] main .list-empty, html[data-layout="list"] main .loadin
 
 /* الجدول نفسه — كل جداول صفحات الليست (المكوّن الموحد بكل أشكاله: compact وresponsive وplain). */
 @media (min-width: 701px) {
-  html[data-layout="list"] main table :is(thead th) { height: var(--list-head-h); padding: 0 .6rem; background: var(--lv-head-bg); color: var(--lv-head-ink); font-size: .75rem; font-weight: 700; border-bottom: 1px solid var(--c-border); white-space: nowrap; text-align: start; }
-  html[data-layout="list"] main table tbody :is(td, th) { height: var(--list-row-h); padding: .25rem .6rem; font-size: var(--list-font); line-height: 1.35; border-bottom: 1px solid var(--c-border); vertical-align: middle; }
-  html[data-layout="list"] main table tbody tr:hover > :is(td, th) { background: var(--c-tray); }
-  html[data-layout="list"] main table tbody tr.lv-selected > :is(td, th) { background: var(--brand-soft); }
+  /* الكثافة ملك الجدول نفسه: DataTable وListView بيحطوا data-density="list" لما يكونوا في صفحة ليست. */
+  table[data-density="list"] thead th { height: var(--list-head-h); padding: 0 .6rem; background: var(--lv-head-bg); color: var(--lv-head-ink); font-size: .75rem; font-weight: 700; border-bottom: 1px solid var(--c-border); white-space: nowrap; text-align: start; }
+  table[data-density="list"] tbody :is(td, th) { height: var(--list-row-h); padding: .25rem .6rem; font-size: var(--list-font); line-height: 1.35; border-bottom: 1px solid var(--c-border); vertical-align: middle; }
+  table[data-density="list"] tbody tr:hover > :is(td, th) { background: var(--c-tray); }
+  table[data-density="list"] tbody tr.lv-selected > :is(td, th) { background: var(--brand-soft); }
   /* بلا !important (0047): مفيش قاعدة تانية بتحط padding على أول/آخر خلية، والقاعدة دي أعلى تخصيصًا من قاعدة كثافة الصف. */
-  html[data-layout="list"] main table :is(th, td):first-child { padding-inline-start: 1rem; }
-  html[data-layout="list"] main table :is(th, td):last-child { padding-inline-end: 1rem; }
-  html[data-layout="list"] main .families-table :is(th, td).families-name { background: var(--surface); }
+  table[data-density="list"] :is(th, td):first-child { padding-inline-start: 1rem; }
+  table[data-density="list"] :is(th, td):last-child { padding-inline-end: 1rem; }
+  table[data-density="list"] .families-name { background: var(--surface); }
 
   html[data-layout="list"] main table thead th .lv-sort { font-weight: 700; color: var(--ink); }
-  html[data-layout="list"] main table :is(.cell-sub) { font-size: .74rem; }
   html[data-layout="list"] main table :is(td, th) :is(button.link, a.link) { min-height: 0; padding-block: 0; line-height: 1.35; }
   /* عمود «#» العام (عدّاد CSS على الجداول القديمة) بنفس شكل الليست: أبيض وخفيف */
   html[data-layout="list"] main table > thead > tr::before { background: var(--surface); color: var(--muted); border-bottom: 1px solid var(--border-strong); font-size: var(--list-font); padding-inline: 1rem .4rem; }

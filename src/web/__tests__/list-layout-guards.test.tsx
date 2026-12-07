@@ -92,3 +92,22 @@ it('هيدر الليست بيلبس كلاسه من الكومبوننت، وم
   // display:none على h2 اتشال: القاعدة العامة .screen-heading > div > h2 بتخفيه بنفس الشكل.
   expect(list).not.toMatch(/main \.screen-heading h2/);
 });
+
+it('السطر التانوي في الخلية مقاس واحد، ومفيش استثناء لصفحات الليست (8 ديسمبر 2026)', () => {
+  const styles = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
+  const list = readFileSync(new NodeURL('../list/list.css', import.meta.url), 'utf8');
+  expect(styles).toMatch(/\.cell-sub \{ display: block; font-size: \.74rem;/);
+  expect(list).not.toMatch(/\.cell-sub/);
+});
+
+it('كثافة صفوف الليست ملك الجدول نفسه، مش قاعدة على main (8 ديسمبر 2026)', () => {
+  const list = readFileSync(new NodeURL('../list/list.css', import.meta.url), 'utf8');
+  const comp = readFileSync(new NodeURL('../components.tsx', import.meta.url), 'utf8');
+  const view = readFileSync(new NodeURL('../list/ListView.tsx', import.meta.url), 'utf8');
+  expect(list).toMatch(/table\[data-density="list"\] tbody :is\(td, th\) \{ height: var\(--list-row-h\)/);
+  expect(list).toMatch(/table\[data-density="list"\] :is\(th, td\):first-child \{ padding-inline-start: 1rem/);
+  expect(list).not.toMatch(/data-layout="list"\] main table tbody :is\(td/);
+  expect(list).not.toMatch(/data-layout="list"\] main table :is\(thead th\)/);
+  expect(comp).toMatch(/data-density=\{listLayout\?'list':undefined\}/);
+  expect(view).toMatch(/data-density=\{listLayout\?'list':undefined\}/);
+});

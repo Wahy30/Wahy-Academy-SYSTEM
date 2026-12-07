@@ -1,7 +1,8 @@
-import { Fragment, useEffect, useState, type ReactNode, type MouseEvent, type KeyboardEvent, type ComponentType } from 'react';
+import { Fragment, useContext, useEffect, useState, type ReactNode, type MouseEvent, type KeyboardEvent, type ComponentType } from 'react';
 import './list.css'; // CSS الليست والجداول والكانبان — منقول من styles.css (6 ديسمبر 2026)
 import { DataTable, EmptyState, LoadingState } from '../components';
 import { TableScroll } from './TableScroll';
+import { ListLayoutCtx } from '../page-description';
 
 // الليست الموحد (مواصفة 4 ديسمبر 2026): مكوّن واحد لكل الشاشات — صف 31-34px، خط 13px،
 // رأس ثابت، checkbox أول عمود، أعمدة قابلة للترتيب، وكانبان بنفس البيانات على الشاشات الضيقة.
@@ -138,4 +139,4 @@ export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, 
     : <TableAdapter label={label} mobileCards={responsive}>{content}</TableAdapter>;
 }
 
-function CompactListTable({label,children,contentSized}:{label:string;children:ReactNode;contentSized?:boolean}){return <TableScroll label={label} className="list-view" view="list"><table className="lv-table" aria-label={label} data-sizing={contentSized?'content':undefined}>{children}</table></TableScroll>;}
+function CompactListTable({label,children,contentSized}:{label:string;children:ReactNode;contentSized?:boolean}){const listLayout=useContext(ListLayoutCtx);return <TableScroll label={label} className="list-view" view="list"><table className="lv-table" aria-label={label} data-sizing={contentSized?'content':undefined} data-density={listLayout?'list':undefined}>{children}</table></TableScroll>;}

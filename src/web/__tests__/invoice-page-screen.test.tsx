@@ -81,7 +81,9 @@ it('إخفاء المسودة: تأكيد صريح، وبعد الحذف الش�
 it('فاتورة ملغاة: «ملغاة» هي الحالة النشطة، والسداد «لا ينطبق»، ومفيش تسجيل دفعة', { timeout: 20000 }, async () => {
   const page = issued();
   await open({ ...page, invoice: { ...(page.invoice as Record<string, unknown>), status: 'void' }, actions: { ...(page.actions as Record<string, unknown>), record_payment: { visible: false, allowed: false } } });
-  const active = host.querySelector('.wahy-form-state.active');
+  // 7 ديسمبر 2026: شريط الفاتورة بقى شكل أودو 14 (`o_arrow_button`)، والحالية بتتعلّم بـ`aria-current="step"`
+  // و`btn-primary` بدل الكلاس القديم `.wahy-form-state.active`. نفس المعنى، ماركب جديد.
+  const active = host.querySelector('.o_arrow_button[aria-current="step"]');
   expect(active?.textContent).toContain('ملغاة');
   expect(host.querySelector('.invoice-badges')?.textContent).toContain('لا ينطبق');
   expect(button('تسجيل دفعة')).toBeUndefined();
@@ -357,12 +359,14 @@ it('فاتورة مسددة: كل زرار مقفول ليه سطره وربطه
 // والأزرار بتتغير بحسب الحالة.
 it('شريط الحالة بيعلّم الحالة الحالية وأزرارها بس', { timeout: 20000 }, async () => {
   await open(issued());
-  const states = [...host.querySelectorAll('.wahy-form-state')];
   // قرار أحمد 7 ديسمبر 2026: الأسهم لدورة حياة المستند، والتسوية شارة جنبها.
+  // 7 ديسمبر 2026 (قرار المالك: (أ) زي أودو): الشريط بقى `o_arrow_button`، وأودو بترسم الحالات معكوسة
+  // (الأحدث أول زر في الـDOM)، فبنعكس ترتيب الـDOM عشان نقارن بالترتيب المنطقي — التأكيد زي ما هو.
+  const states = [...host.querySelectorAll('.o_arrow_button')].reverse();
   expect(states.map(s => s.textContent)).toEqual(['مسودة', 'صادرة']);
-  expect(states.filter(s => s.className.includes('active')).map(s => s.textContent)).toEqual(['صادرة']);
+  expect(states.filter(s => s.getAttribute('aria-current') === 'step').map(s => s.textContent)).toEqual(['صادرة']);
   expect(host.querySelector('.wahy-form-status-badge')?.textContent).toBe('مسوّاة جزئيًا');
-  expect(host.querySelector('.wahy-form-state.active')?.getAttribute('aria-current')).toBe('step');
+  expect(host.querySelector('.o_arrow_button[aria-current="step"]')?.className).toContain('btn-primary');
   // الأزرار على نفس سطر الحالة
   const bar = host.querySelector('.wahy-form-statusbar')!;
   expect([...bar.querySelectorAll('button')].map(b => b.textContent)).toContain('تسجيل دفعة');

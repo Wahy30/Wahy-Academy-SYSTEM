@@ -4,6 +4,7 @@
 // (نفس مصدر السطر تحت والقايمة) — فالشارة مستحيل تقول «مسددة» والسطر يقول «مسوّاة بإشعار دائن».
 import type { ReactNode } from 'react';
 import { FormStatusbar, type FormStatusStep } from '../../../../web/form/FormStatusbar';
+import { StatusBar } from '../../../../web/status-bar/StatusBar';
 import { DOCUMENT_TEXT, SETTLEMENT_TEXT, settlementHeadline } from '../../settlement-labels';
 
 export type InvoiceBarState = 'draft' | 'issued' | 'void';
@@ -20,5 +21,9 @@ export function invoiceBarSteps(document: string | null | undefined, settlement:
 
 export function InvoiceStatusBar({ document, settlement, coverage, children }: { document?: string | null; settlement?: string | null; coverage?: { note?: boolean; credit?: boolean }; children?: ReactNode }) {
   const { steps, active, badge } = invoiceBarSteps(document, settlement, coverage);
-  return <FormStatusbar states={steps} activeKey={active} badge={badge} statusLabel="حالة الفاتورة" actionsLabel="إجراءات الفاتورة">{children}</FormStatusbar>;
+  // قرار المالك 7 ديسمبر 2026: الشكل أودو 14 — سهمان (دورة حياة المستند) + شارة التسوية جنبهم، بنفس مصدر الكلام.
+  // الشريط عرض بس زي أودو (شريطها نفسه غير قابل للضغط)، فالضغط مش مفعّل هنا؛ الإجراءات في الزراير اللي جوه
+  // الحاوية وبتعدي على بوابة السيرفر (`ActionButton`)، عشان ما يبقاش في الشريط منطق صلاحيات ولا طريق تاني للإجراء.
+  const bar = <StatusBar states={steps} current={active} label="حالة الفاتورة" />;
+  return <FormStatusbar states={steps} activeKey={active} badge={badge} statusLabel="حالة الفاتورة" actionsLabel="إجراءات الفاتورة" renderStates={() => bar}>{children}</FormStatusbar>;
 }

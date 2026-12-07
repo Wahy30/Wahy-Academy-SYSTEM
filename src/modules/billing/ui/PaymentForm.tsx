@@ -13,7 +13,7 @@ import { useMutation } from '../../../web/useMutation';
 import { listFamilies, inFamilyScope, type FamilySummary } from '../../families/ui/client';
 import { CURRENCIES, type Currency } from '../../../contracts/types';
 import { DUPLICATE_WARNING, isDuplicateMessage, billingGaps, canRecord, canRequest, cashAccounts, invoices, record, submitRequest, validId, type Draft, type Invoice, type Mode, type Receipt, type RequestAck } from './client';
-import { moneyText, parseMinor, splitMatches } from './money';
+import { moneyInputError, moneyText, parseMinor, splitMatches } from './money';
 import { AllocationList, Badge, Money, Pager, Result, Unavailable, UnavailableInline, noInvoiceReference } from './parts';
 type Line={id:string;invoice:string;amount:string};
 type Props={me:Me;mode:Mode;fixedFamily?:Pick<FamilySummary,'id'|'parent_name'>;initialInvoice?:Invoice;onSaved?:()=>void;onClose?:()=>void};
@@ -45,7 +45,10 @@ function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
   };
   function resetLines(){setLines([{id:String(sequence.current++),invoice:'',amount:''}]);setInvoiceCursors([]);}
   function changeLine(id:string,patch:Partial<Line>){setLines(old=>old.map(l=>l.id===id?{...l,...patch}:l));}
+  // خانة المبلغ: السبب بيتقال عندها بالرقم المسموح، مش رسالة عامة (عيب QA 7 ديسمبر).
+  const amountIssue = amount.trim() ? moneyInputError(amount) : null;
   function prepare(e:FormEvent){e.preventDefault();if(busy)return;setError('');setDuplicate(null);
+    const amountProblem = moneyInputError(amount); if (amountProblem) { setError(amountProblem); return; }
     const total=parseMinor(amount),paidAt=cairoDateToUtc(date),allocations=lines.map(l=>({invoice_id:l.invoice.trim(),amount:parseMinor(l.amount)??0,...(invoiceRef(l.invoice.trim())?{invoice_reference:invoiceRef(l.invoice.trim())}:{})}));
     if(!validId(family)||!currency||total===null||!paidAt||allocations.some(a=>!validId(a.invoice_id))||!splitMatches(total,allocations)){setError('راجع الأسرة والعملة والتاريخ والمبالغ. مجموع التخصيصات لازم يساوي مبلغ الدفعة — الفرق ظاهر تحت.');return;}
     // QA المرحلة 2 (5 ديسمبر): تخصيص أكبر من المتبقي كان بيرجع رسالة حالة عامة. الرسالة بقت تقول المتبقي بالرقم.
@@ -81,7 +84,8 @@ function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
     <form noValidate onSubmit={prepare} autoComplete="off"><fieldset disabled={busy}><legend>بيانات الدفعة</legend><div className="billing-fields">
       {fixedFamily?<label>الأسرة<input value={fixedFamily.parent_name??'أسرة بدون اسم'} readOnly/></label>:<div><label>الأسرة<select required value={family} onChange={e=>{setFamily(e.target.value);setFamilyName(e.target.selectedOptions[0]?.text??'');resetLines();}}><option value="">اختار الأسرة</option>{family&&(families.resource.status!=='ready'||!families.resource.data.families.some(f=>f.id===family))&&<option value={family}>{familyName||'أسرة بدون اسم'}</option>}{families.resource.status==='ready'&&families.resource.data.families.filter(f=>inFamilyScope(me,f)).map(f=><option key={f.id} value={f.id}>{f.parent_name??'أسرة بدون اسم'}</option>)}</select></label><Result resource={families.resource} reload={families.reload}>{p=><Pager count={familyCursors.length} next={p.next_cursor} onBack={()=>setFamilyCursors(c=>c.slice(0,-1))} onNext={c=>setFamilyCursors(old=>[...old,c])}/>}</Result></div>}
       <label>العملة<select required value={currency} onChange={e=>{setCurrency(e.target.value as Currency|'');resetLines();}}><option value="">اختار العملة</option>{CURRENCIES.map(c=><option key={c} value={c}>{c}</option>)}</select></label>
-      <label>المبلغ المستلم (بالعملة المختارة)<input required dir="ltr" inputMode="decimal" value={amount} onChange={e=>setAmount(e.target.value)} placeholder="0.00"/></label>
+      <label>المبلغ المستلم (بالعملة المختارة)<input required dir="ltr" inputMode="decimal" value={amount} onChange={e=>setAmount(e.target.value)} placeholder="0.00" aria-invalid={amountIssue ? true : undefined} aria-describedby={amountIssue ? 'payment-amount-reason' : undefined}/></label>
+      {amountIssue && <DisabledReason id="payment-amount-reason" tone="warn">{amountIssue}</DisabledReason>}
       <CairoDateField label="تاريخ الدفع (القاهرة)" required value={date} onChange={setDate}/>
       {mode==='record'?<label className="billing-full">مرجع العملية الخارجي (اختياري — رقم العملية في البنك أو المحفظة)<input value={externalRef} onChange={e=>setExternalRef(e.target.value)} maxLength={64} placeholder="مثال: TRX-88213" aria-describedby="external-ref-hint" /></label>:null}
     {mode==='record'?<p className="hint" id="external-ref-hint">نفس المرجع على نفس الحساب والعملة بيترفض، عشان محدش يسجّل نفس العملية مرتين.</p>:null}

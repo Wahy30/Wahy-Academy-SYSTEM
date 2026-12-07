@@ -7,7 +7,7 @@ import { canOpenPage } from '../access';
 import { PanelHost } from '../shell/ControlPanel';
 import type { Me } from '../api';
 import { billingGaps, decide, invoices, record, requests, type Draft, type Invoice, type PaymentRequest } from '../../modules/billing/ui/client';
-import { moneyText, parseMinor, splitMatches } from '../../modules/billing/ui/money';
+import { MONEY_MAX_TEXT, moneyInputError, moneyText, parseMinor, splitMatches } from '../../modules/billing/ui/money';
 import { visible } from './bidi-text';
 const id='01ARZ3NDEKTSV4RRFFQ69G5FAV',family='01ARZ3NDEKTSV4RRFFQ69G5FAW',payment='01ARZ3NDEKTSV4RRFFQ69G5FAX';
 const owner:Me={user:{id:'fictional-owner',name:'مالك تجريبي',username:'fake',role:'owner',totp_enabled:true,mfa_required:true},permissions:['billing.read','billing.recordPayment','settings.manage']};
@@ -22,6 +22,18 @@ describe('billing screen pilot',()=>{
   const waitForToolbar = () => vi.waitFor(async () => {
     await act(async () => {});
     expect(host.querySelector('.wahy-odoo-panel input[type="search"]')).toBeTruthy();
+  });
+  // عيب QA 7 ديسمبر: خانة المبلغ كانت بتقبل نص ومسافة وفاصلة عشرية وسالب وصفر، والرسالة كانت عامة.
+  it('خانة المبلغ بتقول السبب والقيمة المسموحة',()=>{
+    expect(moneyInputError('4800')).toBeNull();
+    expect(moneyInputError('4800.50')).toBeNull();
+    expect(moneyInputError('')).toBe('اكتب المبلغ. الخانة مطلوبة.');
+    expect(moneyInputError('0')).toBe('المبلغ لازم يكون أكبر من صفر.');
+    expect(moneyInputError('-5')).toContain('أكبر من صفر');
+    expect(moneyInputError('1 000')).toBe('المبلغ من غير مسافات — اكتبه زي 120.00.');
+    expect(moneyInputError('1,5')).toBe('المبلغ بالفاصلة العشرية (.) مش بالفواصل — اكتبه زي 120.00.');
+    expect(moneyInputError('abc')).toBe('المبلغ لازم يكون رقم، زي 120.00.');
+    expect(moneyInputError('90071992547409.92')).toBe('أكبر مبلغ مسموح '+MONEY_MAX_TEXT+'.');
   });
   it('converts exact minor units and never negative zero',()=>{expect(parseMinor('48٫01')).toBe(4801);expect(parseMinor('0.009')).toBeNull();expect(parseMinor('90071992547409.91')).toBe(Number.MAX_SAFE_INTEGER);expect(parseMinor('90071992547409.92')).toBeNull();expect(parseMinor('-0')).toBeNull();expect(moneyText(-0,'EGP')).toBe(moneyText(0,'EGP'));expect(moneyText(4800,'USD')).toContain('USD');expect(moneyText(1.2,'USD')).toBe('مش متاح');expect(splitMatches(4800,[{invoice_id:id,amount:4800}])).toBe(true);expect(splitMatches(4800,[{invoice_id:id,amount:2400},{invoice_id:id,amount:2400}])).toBe(false);});
   it('hides the page and reads for sales and aggregate-only actors',async()=>{const fetch=vi.fn();vi.stubGlobal('fetch',fetch);expect(canOpenPage(sales,'billing')).toBe(false);expect(canOpenPage({...sales,user:{...sales.user,role:'marketing'},permissions:['billing.revenueAggregate']},'billing')).toBe(false);await act(async()=>root.render(<Billing me={sales}/>));expect(fetch).not.toHaveBeenCalled();await expect(invoices(sales,new AbortController().signal)).rejects.toMatchObject({status:403});});

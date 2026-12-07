@@ -3,15 +3,23 @@
 // السكريبت ده بيقارن ملفات migrations/ في الريبو بالمسجّل فعلاً في d1_migrations على ستيدج،
 // ولو فيه ملف ناقص بيطلع بفشل ويسرد الناقص. من غيره مفيش نشر.
 //
-// الاستخدام: node scripts/predeploy-check.mjs [--env staging]
+// الاستخدام: node scripts/predeploy-check.mjs --env <staging|production>
+// **`--env` إجباري** (قرار ٧ ديسمبر ٢٠٢٦): قبل كده كان بيقع على ستيدج افتراضيًا، فأي حد بيشغّله
+// من غير فلاج كان بياخد حكم ستيدج وهو فاكر إنه فحص الهدف. بوابة بتفحص قاعدة غلط أسوأ من مفيش بوابة.
+// (الإنتاج على 0092 والستيدج على 0196 — ١٠٤ ميجريشن فرق.)
 // يحتاج CLOUDFLARE_API_TOKEN في البيئة (نفس توكن نشر الستيدج).
 import { execFileSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
+const VALID_ENVS = ['staging', 'production'];
 const envIndex = process.argv.indexOf('--env');
-const env = envIndex > -1 ? process.argv[envIndex + 1] : 'staging';
+const env = envIndex > -1 ? process.argv[envIndex + 1] : undefined;
+if (!env || !VALID_ENVS.includes(env)) {
+  console.error(`--env مطلوب وقيمته واحدة من: ${VALID_ENVS.join(' | ')}. مفيش افتراضي — الفحص لازم يقول على أي قاعدة بيشتغل.`);
+  process.exit(2);
+}
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 const repoFiles = readdirSync(join(root, 'migrations')).filter(f => f.endsWith('.sql')).sort();

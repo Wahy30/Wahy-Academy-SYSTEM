@@ -10,7 +10,8 @@ import { LEGACY_SOURCE_LABEL,legacyType,sourceEnabled,sourceIssues,stageLegacy,t
 import { ledgerSourceOff } from '../../shared/reason-text';
 import { ulid } from '../../shared/ulid';
 import { recomputeIfStale,periodScopeSql,DOCUMENT_REF_SQL } from './reconciliation-issues-store';
-import { acceptanceCode } from '../../shared/reconciliation-codes';
+import { acceptanceCode,ISSUE_CODES } from '../../shared/reconciliation-codes';
+export { ISSUE_CODES };
 import { DOCUMENT_DAY } from './ledger-issue-day';
 import { backfillAdSpend } from './ad-spend-ledger';
 
@@ -18,7 +19,6 @@ import { backfillAdSpend } from './ad-spend-ledger';
 export const RECONCILIATION_VIEWS=["ledger_legacy_issues","ledger_credit_note_issues","ledger_payment_reversal_issues","ledger_payment_reversal_original_issues","ledger_credit_application_issues","ledger_credit_ledger_issues","ledger_ad_spend_issues","ledger_ad_spend_observation_issues","ledger_expense_issues","ledger_expense_payment_issues","ledger_payroll_accrual_issues","ledger_payroll_payment_issues","refund_cancellation_issues"] as const;
 // قرار المنسق ٧ ديسمبر ٢٠٢٦: الستة الجديدة من تقسيم amount_mismatch (ميجريشن 0192). الكود القديم باقي
 // عشان الصفوف المقبولة قبله والأكواد اللي لسه بتتكتب من views تانية.
-export const ISSUE_CODES=['invalid_source','missing','duplicate','orphan','amount_mismatch','unposted_draft','unsupported_source','cancellation_without_receipt','receipt_without_restore','restore_without_receipt','posting_kind_mismatch','journal_currency_mismatch','reversal_entry_mismatch','posting_date_mismatch','line_count_mismatch','line_amount_mismatch'] as const;
 const encoder=new TextEncoder();
 function binaryCompare(a:string,b:string){
   if(a===b)return 0;

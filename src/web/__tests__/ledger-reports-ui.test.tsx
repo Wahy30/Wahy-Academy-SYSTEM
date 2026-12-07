@@ -11,7 +11,7 @@ const line = { line_id: 'l1', journal_id: 'j1', source_type: 'invoice', posting_
 const report = { kind: 'trial_balance', currency: 'USD', period_start: '2026-12-01', period_end: '2026-12-01', total: { debit: 1000, credit: 1000, revenue: 0, expense: 0, net_income: 0, cash_in: 0, cash_out: 0, cash_net: 0 }, line_count: 2, row_count: 1, next_cursor: null,
   rows: [{ key: '["a"]', account_code: 'receivable', account_number: '1040', account_label: 'مدينو الرسوم الدراسية (الأسر)', account_type: 'asset', category_code: null, source_type: null, debit: 1000, credit: 1000, revenue: 0, expense: 0, net_income: 0, cash_in: 0, cash_out: 0, cash_net: 0, normal_balance: 0, line_count: 300, lines: [line], lines_truncated: true, journal_ids: ['j1'] }] };
 // 7 ديسمبر 2026: قايمة الإقفال بقت بترجّع تقرير الفروق (issues + next_cursor) مع الحالة، والعميل بيرفض رد ناقص.
-const checklist = (locked: boolean) => ({ period: '2026-11', version: locked ? 1 : 0, locked, issue_count: 0, issue_count_at_close: null, draft_journal_count: 0, ready: true, global_ready: true, can_close: !locked, can_reopen: locked, issues: [], accepted_issues: [], accepted_truncated: false, next_cursor: null });
+const checklist = (locked: boolean) => ({ period: '2026-11', version: locked ? 1 : 0, locked, issue_count: 0, issue_count_at_close: null, draft_journal_count: 0, ready: true, global_ready: true, can_close: !locked, can_reopen: locked, issues: [], accepted_issues: [], accepted_truncated: false, orphan_acceptances: 0, next_cursor: null });
 describe('ledger reports screen', () => {
   let host: HTMLDivElement, root: Root;
   beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });

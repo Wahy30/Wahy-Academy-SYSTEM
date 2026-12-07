@@ -5,7 +5,7 @@ import { beforeAll, it } from 'vitest';
 import { env, expect, resetFamilies, ctx, active, invoice, stmt, run, owner, ulid } from './support/accounting-review-2';
 import { createCard } from './support/families-harness';
 import { recomputeAll } from '../src/modules/billing/reconciliation-issues-store';
-import { ISSUE_CODES } from '../src/modules/billing/ledger-reconciliation';
+import { readPeriodCloseChecklist } from '../src/modules/billing/ledger-close-checklist';
 const sqlText = import.meta.glob('../migrations/0196_*.sql', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 const migration = Object.values(sqlText)[0]!;
 const deleteStmt = migration.match(/DELETE FROM ledger_reconciliation_acceptance_codes[\s\S]*?;/)?.[0];
@@ -52,16 +52,64 @@ it('قبول بكود قديم مش بيغطي كود جديد، والقبول 
   await recomputeAll(env.DB);
   expect(await accepted(fresh)).toBe(1);
 }, 120000);
-// قرار الأب ٧ ديسمبر ٢٠٢٦: القبول اليتيم (بند اتصلح في الداتا بعد قبوله) **تحذير** مش أحمر — القبول تاريخ مش خطأ.
-// الأحمر المنفصل: أي كود في `acceptance_codes` مش معروف في `ISSUE_CODES` — ده اللي بيخفي بند.
-it('كود قبول مش معروف في ISSUE_CODES = أحمر، والقبول اليتيم = تحذير', async () => {
+// قرار الأب ٧ ديسمبر ٢٠٢٦ (مراجعة مستقلة): الحذف في 0196 لازم يكون نطاقه **مكتوب زي ما هو** ومُختبر
+// على شكل الإنتاج — قبول قديم (صفوفه شكل الـbackfill)، وقبول حقيقي بعد النشر، وقبول كود غير عائلي.
+// الفارق الوحيد بين الأول والتاني هو الوقت، فالتست بيثبت الاتنين.
+it('نطاق حذف 0196: القديم بيتشال، الجديد بيفضل، وغير العائلي مش بيتلمس', async () => {
+  await active('invoice', 'payment');
+  // نضافة كاملة: التست اللي قبله بيسيب صفوف قبول، والنطاق بيتقاس على مجموعة معروفة.
+  await run('DROP TRIGGER IF EXISTS ledger_reconciliation_acceptance_codes_no_delete');
+  await run('DELETE FROM ledger_reconciliation_acceptance_codes');
+  const backfilled = await mismatchedInvoice('2026-12-01');
+  const fresh = await mismatchedInvoice('2026-12-02');
+  const plain = await mismatchedInvoice('2026-12-03');
   await recomputeAll(env.DB);
-  const orphans = (await stmt(`SELECT c.acceptance_id||'|'||c.code AS k FROM ledger_reconciliation_acceptance_codes c
-    JOIN ledger_reconciliation_acceptances a ON a.id=c.acceptance_id
-    WHERE NOT EXISTS(SELECT 1 FROM reconciliation_issues i WHERE i.source_type=a.source_type AND i.source_id=a.source_id AND i.issue=c.code)`).all<{ k: string }>()).results ?? [];
-  if (orphans.length > 0) console.warn('orphan acceptances (warning, not a failure): ' + JSON.stringify(orphans.map((r) => r.k)));
-  // الأحمر: كود قبول مش معروف في قايمة الأكواد — القبول بيفضل يغطي بند الشاشة مش شايفاه.
-  const codes = (await stmt('SELECT DISTINCT code FROM ledger_reconciliation_acceptance_codes').all<{ code: string }>()).results ?? [];
-  const known = new Set<string>(ISSUE_CODES);
-  expect(codes.map((r) => r.code).filter((c) => !known.has(c))).toEqual([]);
-}, 60000);
+  // (أ) قبول قديم: الصف الأصلي ٢٠٢٦-١٢-٠١، والكود الدقيق بنفس وقته (شكل الـbackfill).
+  const a1 = ulid();
+  await run("INSERT INTO ledger_reconciliation_acceptances(id,source_type,source_id,issue,reason,created_by,created_at) VALUES(?1,'invoice',?2,'amount_mismatch','تسوية موثقة','user:u_owner','2026-12-01T09:00:00.000Z')", a1, backfilled);
+  await run("INSERT INTO ledger_reconciliation_acceptance_codes(acceptance_id,code,created_at,created_by) VALUES(?1,'posting_date_mismatch','2026-12-01T09:00:00.000Z','user:u_owner')", a1);
+  // (ب) قبول حقيقي بعد النشر: وقته هو.
+  const a2 = ulid();
+  await run("INSERT INTO ledger_reconciliation_acceptances(id,source_type,source_id,issue,reason,created_by,created_at) VALUES(?1,'invoice',?2,'amount_mismatch','تسوية موثقة','user:u_owner','2026-12-07T12:30:00.000Z')", a2, fresh);
+  await run("INSERT INTO ledger_reconciliation_acceptance_codes(acceptance_id,code,created_at,created_by) VALUES(?1,'posting_date_mismatch','2026-12-07T12:30:00.000Z','user:u_owner')", a2);
+  // (ج) كود غير عائلي قديم: برضه قبل الحد، بس مش من الستة — مش بيتلمس.
+  const a3 = ulid();
+  await run("INSERT INTO ledger_reconciliation_acceptances(id,source_type,source_id,issue,reason,created_by,created_at) VALUES(?1,'invoice',?2,'invalid_source','تسوية موثقة','user:u_owner','2026-12-01T09:05:00.000Z')", a3, plain);
+  await run("INSERT INTO ledger_reconciliation_acceptance_codes(acceptance_id,code,created_at,created_by) VALUES(?1,'invalid_source','2026-12-01T09:05:00.000Z','user:u_owner')", a3);
+  const codes = async () => ((await stmt('SELECT acceptance_id||\':\'||code AS k FROM ledger_reconciliation_acceptance_codes ORDER BY 1').all<{ k: string }>()).results ?? []).map((r) => r.k);
+  expect(await codes()).toEqual([a1 + ':posting_date_mismatch', a2 + ':posting_date_mismatch', a3 + ':invalid_source'].sort());
+  await run(deleteStmt!);
+  // القديم العائلي بس هو اللي اتشال. الجديد بيفضل، وغير العائلي بيفضل.
+  expect(await codes()).toEqual([a2 + ':posting_date_mismatch', a3 + ':invalid_source'].sort());
+  // والبنود: القديم رجع مفتوح، والجديد لسه مقبول.
+  await recomputeAll(env.DB);
+  expect(await accepted(backfilled)).toBe(0);
+  expect(await accepted(fresh)).toBe(1);
+}, 120000);
+
+// قرار الأب ٧ ديسمبر ٢٠٢٦: القبول اليتيم لازم يبقى له **سطح** — عدّاد في الـchecklist اللي المالك بيقراه،
+// مش تحذير في اللوج محدش بيشوفه. العدّاد على مستوى المستند (صف القبول بيحمل كود العيلة).
+it('قبول لمستند مالوش بند مطابقة بيظهر في عدّاد الـchecklist', async () => {
+  await active('invoice', 'payment');
+  const f = (await createCard('+12025558888')).family.id;
+  const clean = (await invoice(f, 'USD', false, '2026-09-01', '2026-10-01', true)).id;
+  await recomputeAll(env.DB);
+  const before = await readPeriodCloseChecklist(ctx(owner), { period: '2026-01', limit: 50, after: null });
+  const a = ulid();
+  await run("INSERT INTO ledger_reconciliation_acceptances(id,source_type,source_id,issue,reason,created_by,created_at) VALUES(?1,'invoice',?2,'invalid_source','تسوية موثقة','user:u_owner','2026-12-07T09:00:00.000Z')", a, clean);
+  await run("INSERT INTO ledger_reconciliation_acceptance_codes(acceptance_id,code,created_at,created_by) VALUES(?1,'invalid_source','2026-12-07T09:00:00.000Z','user:u_owner')", a);
+  await recomputeAll(env.DB);
+  const after = await readPeriodCloseChecklist(ctx(owner), { period: '2026-01', limit: 50, after: null });
+  expect(after.orphan_acceptances).toBe(before.orphan_acceptances + 1);
+  // عمود «مين وامتى»: معرّف داخلي ممنوع يوصل للمستخدم. `created_by` في جدول القبول مقصور على `user:?*`
+  // بـCHECK، فالكاتب دايمًا مستخدم — و`actor_name` بيترجمه لاسم من `users` أو «مستخدم» لو الصف مش موجود.
+  const ULID = /[0-9A-HJKMNP-TV-Z]{26}/;
+  expect(after.accepted_issues.length).toBeGreaterThan(0);
+  for (const r of after.accepted_issues) {
+    expect(r.actor_name).toBeTruthy();
+    expect(r.actor_name).not.toMatch(ULID);
+    // الاسم الحقيقي مش المعرّف: العمود بيترجم `user:<id>` لاسم من `users`، مش بيعرض `created_by` الخام.
+    expect(r.actor_name).not.toBe(r.created_by);
+    expect(r.actor_name).not.toContain('user:');
+  }
+}, 120000);

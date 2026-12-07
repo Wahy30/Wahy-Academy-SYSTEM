@@ -42,8 +42,17 @@ export async function readPeriodCloseChecklist(ctx:Ctx,input:unknown){
     // قرار الأب ٧ ديسمبر ٢٠٢٦: السجل ده **بتاع الشهر المطلوب** بس. قبل كده كان عام، فسبعة قبولات ظهرت تحت
     // ٢٤ شهر (حتى ٢٠٢٥-٠١ اللي مفيهاش حركة) والرقم فوق البانل بيقول صفر — رقم مش مطابق لتفاصيله.
     // الفلتر: يوم المستند بنفس تعبير `issueDay` اللي بيحكم البند والعدّاد (مصدر واحد، فلتر واحد).
-    ctx.db.prepare(`SELECT i.source_type,i.source_id,i.issue,i.reason,i.created_by,i.created_at,${DOCUMENT_REF_SQL} AS document_ref
+    // قرار الأب ٧ ديسمبر ٢٠٢٦: عمود «مين وامتى» كان بيعرض معرّف داخلي (`01M96…`) — ممنوع معرّف داخلي في نص للمستخدم.
+    // الاسم بيتقرا من `users` بنفس المصدر، والكاتب اللي مش مستخدم بيظهر «النظام».
+    ctx.db.prepare(`SELECT i.source_type,i.source_id,i.issue,i.reason,i.created_by,i.created_at,${DOCUMENT_REF_SQL} AS document_ref,
+      CASE WHEN i.created_by LIKE 'user:%' THEN COALESCE((SELECT u.name FROM users u WHERE u.id=substr(i.created_by,6)),'مستخدم') ELSE 'النظام' END AS actor_name
       FROM ledger_reconciliation_acceptances i WHERE substr(${issueDay},1,7)=?1 ORDER BY i.created_at DESC,i.id DESC LIMIT 51`).bind(state.period),
+    // قرار الأب ٧ ديسمبر ٢٠٢٦: القبول اليتيم (قبول لمستند مالوش أي بند مطابقة دلوقتي — البند اتصلح بعد القبول)
+    // لازم يبقى له سطح. عدّاد واحد في الـchecklist اللي المالك بيقراه، مش تحذير في اللوج محدش بيشوفه.
+    // العدّاد على مستوى **المستند** مش الكود: صف القبول بيحمل كود العيلة (`amount_mismatch`) اللي مش بيطابق
+    // أي كود دقيق بعد 0192، فالعدّ على الكود كان هيعدّ كل القبولات.
+    ctx.db.prepare(`SELECT COUNT(*) AS c FROM ledger_reconciliation_acceptances a
+      WHERE NOT EXISTS(SELECT 1 FROM reconciliation_issues i WHERE i.source_type=a.source_type AND i.source_id=a.source_id)`),
   ]);
   const countRows=((batched[0]?.results??[]) as {view:string|null;count:number}[]);
   // صف مش سليم (null أو عدّاد مش عدد صحيح غير سالب) = قراءة فاسدة؛ بنرفض بدل ما نعتبرها صفر.
@@ -65,11 +74,13 @@ export async function readPeriodCloseChecklist(ctx:Ctx,input:unknown){
   const drafts=(batched[1]?.results?.[0]??null) as {count:number}|null;
   if(!drafts||!Number.isSafeInteger(drafts.count)||drafts.count<0)return conflict('draft journal count unavailable');
   const draft_journal_ids=((batched[2]?.results??[]) as {id:string}[]).map(j=>j.id);
-  const accepted=((batched[3]?.results??[]) as {source_type:string;source_id:string;issue:string;reason:string;created_by:string;created_at:string;document_ref:string|null}[]);
+  const accepted=((batched[3]?.results??[]) as {source_type:string;source_id:string;issue:string;reason:string;created_by:string;created_at:string;document_ref:string|null;actor_name:string}[]);
+  const orphanRow=(batched[4]?.results?.[0]??null) as {c:number}|null;
+  if(!orphanRow||!Number.isSafeInteger(orphanRow.c)||orphanRow.c<0)return conflict('orphan acceptance count unavailable');
   // issue_count = حالة الدفاتر دلوقتي (كل الداتا). issue_count_at_close = الرقم المتجمّد في صف الإقفال (null لشهر مفتوح أو قفل قديم مش مسجّل).
   // العدّاد العام (issue_count/counts/global_ready) للعرض؛ الفيتو (ready/can_close) على فترة الشهر المطلوب.
   // قرار المنسق ٧ ديسمبر ٢٠٢٦: ready بقى على نطاق الفترة زي can_close بالحرف (كان عام فبيطلع false مع can_close:true
   // في نفس الرد، وده تناقض بيوصل للشاشة)؛ حالة الدفاتر كلها بقت في global_ready الاسم الصريح.
   const periodIssues=await periodIssueCount(ctx,state.period),periodDrafts=await periodDraftJournalCount(ctx,state.period);
-  return {...state,scope:'period' as const,issue_count,issue_count_at_close:state.closed_issue_count??null,counts,draft_journal_count:drafts.count,draft_journal_ids,draft_journal_ids_truncated:drafts.count>100,period_issue_count:periodIssues,period_draft_journal_count:periodDrafts,global_ready:issue_count===0&&drafts.count===0,accepted_issues:accepted.slice(0,50),accepted_truncated:accepted.length>50,ready:!state.locked&&periodIssues===0&&periodDrafts===0,can_close:!state.locked&&ctx.auth.principal.kind==='user'&&ctx.auth.principal.role==='owner'&&periodIssues===0&&periodDrafts===0,can_reopen:state.locked&&ctx.auth.principal.kind==='user'&&ctx.auth.principal.role==='owner',...page};
+  return {...state,scope:'period' as const,issue_count,issue_count_at_close:state.closed_issue_count??null,counts,draft_journal_count:drafts.count,draft_journal_ids,draft_journal_ids_truncated:drafts.count>100,period_issue_count:periodIssues,period_draft_journal_count:periodDrafts,global_ready:issue_count===0&&drafts.count===0,accepted_issues:accepted.slice(0,50),accepted_truncated:accepted.length>50,orphan_acceptances:orphanRow.c,ready:!state.locked&&periodIssues===0&&periodDrafts===0,can_close:!state.locked&&ctx.auth.principal.kind==='user'&&ctx.auth.principal.role==='owner'&&periodIssues===0&&periodDrafts===0,can_reopen:state.locked&&ctx.auth.principal.kind==='user'&&ctx.auth.principal.role==='owner',...page};
 }

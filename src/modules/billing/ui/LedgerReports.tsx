@@ -15,7 +15,7 @@ export const REPORT_LABELS: Record<ReportKind, string> = { trial_balance: 'مي�
 const SOURCES: Record<string, string> = { invoice: 'فواتير', payment: 'دفعات', refund: 'مرتجعات', credit_note: 'إشعارات دائنة', credit_application: 'استخدام رصيد', payment_reversal: 'عكس دفعة', expense: 'مصروفات', expense_payment: 'سداد مصروفات', payroll_accrual: 'استحقاق مدرسين', payroll_payment: 'صرف مرتبات', ad_spend: 'صرف إعلاني' };
 const srcName = (s: string) => SOURCES[s] ?? 'مصدر آخر';
 // أسماء مشاكل المطابقة بالعربي — كود إنجليزي خام ممنوع يوصل للمستخدم (قاعدة الرسائل).
-const ISSUE_LABELS: Record<string, string> = {
+export const ISSUE_LABELS: Record<string, string> = {
   invalid_source: 'بيانات المستند مش مكتملة',
   missing: 'مفيش قيد في الدفتر',
   duplicate: 'أكتر من قيد لنفس المستند',
@@ -184,6 +184,7 @@ function PeriodClose({ me }: { me: Me }) {
         {c.issues.some((i:LedgerIssue)=>i.source_type!=='ad_spend')&&<p className="hint">الفواتير بتتفتح من «فواتير الأسر»، والدفعات من صفحة الفاتورة اللي عليها الدفعة.</p>}
       </div>}
       {/* تاب «مقبول»: البند المقبول بيختفي من المعلّق وبيفضل ظاهر هنا بمين ومتى والسبب — مش بيتمسح. */}
+      {c.orphan_acceptances>0 && <p className="hint">فيه {c.orphan_acceptances} قبول لمستند مالوش بند مطابقة دلوقتي — يعني البند اتصلح بعد القبول. القبول سجل تاريخ وبيفضل باسم صاحبه، ومش بيمنع أي حاجة.</p>}
       {c.accepted_issues.length>0 && <div className="billing-panel-inner">
         <h4>بنود مقبولة ({c.accepted_issues.length}{c.accepted_truncated?' من أكتر':''})</h4>
         <p className="hint">تسويات موثّقة اتقبلت بمراجعة بشرية. مش بتتمسح ومش بتعدّل الدفتر — سجل دايم باسم صاحبها.</p>
@@ -192,7 +193,7 @@ function PeriodClose({ me }: { me: Me }) {
           {key:'issue',label:'المشكلة',headerScope:'col',render:(a:AcceptedIssue)=><>{ISSUE_LABELS[a.issue]??'مشكلة مطابقة'}</>},
           {key:'document',label:'المستند',headerScope:'col',dir:'ltr',render:(a:AcceptedIssue)=><><bdi dir="ltr" title={a.source_id}>{a.document_ref ?? '—'}</bdi></>},
           {key:'reason',label:'السبب',headerScope:'col',render:(a:AcceptedIssue)=><>{a.reason}</>},
-          {key:'who',label:'مين وامتى',headerScope:'col',render:(a:AcceptedIssue)=><><bdi dir="ltr">{a.created_by.replace('user:','')}</bdi> · <bdi dir="ltr">{a.created_at.slice(0,16).replace('T',' ')}</bdi></>},
+          {key:'who',label:'مين وامتى',headerScope:'col',render:(a:AcceptedIssue)=><>{a.actor_name} · <bdi dir="ltr">{a.created_at.slice(0,16).replace('T',' ')}</bdi></>},
         ]}/>
       </div>}
       {/* B8-09/B8-10: فتح الشهر للمالك بس في الإصدار الأول، والسطر بيقول المحال إليه. */}

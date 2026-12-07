@@ -20,7 +20,17 @@ export function expectErrorBody(j: unknown, code: string, detail?: string, reaso
       if (detail !== undefined) expect(e.message).not.toBe(detail);
     }
   } else if (detail !== undefined) {
-    expect(e.message).toBe(detail);
+    // 7 ديسمبر 2026 (قرار المالك: الخطوات الخمس): من غير `reason` الرسالة لسه لازم تبقى عربي —
+    // رسالة سيرفر إنجليزية معروفة بتتحوّل من الجدول، وأي حاجة تانية بتقع على النص العام لكود الخطأ.
+    // الإنجليزي الخام ممنوع يطلع للمستخدم، وده كان ٩٤٪ من الـApiError.
+    // المسار ممكن يبعت نص عربي مفصّل (زي «مفيش متبقي على الفاتورة (المتبقي 0.00)») وده بيكسب على الجدول،
+    // فالتأكيد الصح هو **العقد**: عربي دايمًا، ومش الرسالة الإنجليزية الخام. النص بالحرف بيتأكد في التستات
+    // اللي بتخص المسار نفسه.
+    if (/[\u0600-\u06FF]/.test(detail)) expect(e.message).toBe(detail);
+    else {
+      expect(e.message).toMatch(/[\u0600-\u06FF]/);
+      expect(e.message).not.toBe(detail);
+    }
   }
   return e;
 }

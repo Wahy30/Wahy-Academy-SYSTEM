@@ -8,6 +8,7 @@ import type { Role } from '../src/contracts/types';
 import { createApp } from '../src/worker/app';
 import { createCard, frt, resetFamilies } from './support/families-harness';
 import { call, ORIGIN } from './support/harness';
+import { ERROR_CODE_TEXT } from '../src/shared/error-text';
 const path='/api/billing/payment-requests',mine=path+'/mine',at='2026-01-15T12:00:00.000Z';
 const id=(n:number)=>String(n).padStart(26,'0'),hash=(n:number)=>n.toString(16).padStart(64,'0');
 type Options=NonNullable<Parameters<typeof call>[3]>;
@@ -91,7 +92,8 @@ describe('E2b mine authorization and ownership',()=>{
       await fail(()=>get(q),400,'validation','invalid query parameters','field_unknown');
     }
     const noDetail=await snapshot(),detail=await call(frt,'GET',mine+'/'+id(1),{role:'sales'});
-    expect(detail.status).toBe(404);expect(await detail.json()).toEqual({error:{code:'not_found',message:'not found'}});expect(await snapshot()).toEqual(noDetail);
+    expect(detail.status).toBe(404);// 7 ديسمبر 2026: `app.notFound` بقى يبعت النص العربي من القاموس مش «not found» الإنجليزي.
+  expect(await detail.json()).toEqual({error:{code:'not_found',message:ERROR_CODE_TEXT.not_found}});expect(await snapshot()).toEqual(noDetail);
   });
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   it('reassignment preserves creator status but masks financial and family details',async()=>{

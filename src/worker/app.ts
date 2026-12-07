@@ -3,7 +3,7 @@ import type { Env } from './env';
 import { API_ERROR_STATUS, API_PREFIX, ApiError, type ApiErrorBody, type ApiErrorCode, type Principal } from '../contracts/api';
 import { CSRF_EXEMPT_GUARDS, RUN_AFTER_COMMIT_JOBS, type AppEnv } from '../contracts/module';
 import { runJobBatch } from './jobs';
-import { REASON_TEXT, reasonText } from '../shared/reason-text';
+import { ERROR_CODE_TEXT, REASON_TEXT, reasonText, serverMessageText } from '../shared/error-text';
 import { PUBLIC_GUARDED } from '../contracts/permissions';
 import type { ActorRef } from '../contracts/types';
 import type { Runtime } from './registry';
@@ -27,12 +27,18 @@ export interface AppOptions {
 }
 
 function errorBody(code: ApiErrorBody['error']['code'], message: string, reason?: ApiErrorBody['error']['reason'], field?: string, details?: Record<string, string>): ApiErrorBody {
-  // قرار أحمد 4 Dec 2026: أي عميل API بيقرا message لازم يلاقي عربي مفهوم، مش رسالة إنجليزية داخلية.
-  // الرسالة الأصلية تفضل للسجلات بس (logRejected)، والجسم بياخد نص السبب العربي من المصدر الواحد.
-  // الرسالة المفصّلة اللي المسار بيبعتها (فيها اسم الموظف أو اسم المصدر) بتتغلب على نص القاموس العام،
-  // والقايمة بتفضل احتياطي لما الرسالة تكون كود داخلي إنجليزي. من غير كده الاسم كان بيضيع في الرد (QA 5 ديسمبر).
+  // قرار أحمد 4 Dec 2026 + قرار المالك 7 Dec 2026 (الخطوات الخمس، نهائي): الجسم بياخد عربي **دائمًا**،
+  // وممنوع رسالة السيرفر الإنجليزية الخام تطلع للمستخدم. الترتيب:
+  //   ١. النص المفصّل اللي المسار بعته (فيه اسم الموظف أو اسم المصدر) — عربي ومحدّد، فبيكسب.
+  //   ٢. نص السبب من القاموس الواحد (`reasonText`)، وبيقدر يستخدم اسم الخانة.
+  //   ٣. رسالة السيرفر الإنجليزية المعروفة (`serverMessageText`) — الـ٩٤٪ اللي بتبعت `new ApiError` من غير `reason`.
+  //   ٤. النص العربي العام لكود الخطأ (`ERROR_CODE_TEXT`).
+  //   ٥. مفيش خطوة خامسة: `ERROR_CODE_TEXT` مغطّي كل `ApiErrorCode` بالـtype، فمفيش طريق للإنجليزي.
+  // الرسالة الأصلية تفضل للسجلات بس (logRejected).
   const detailed = /[\u0600-\u06FF]/.test(message ?? '');
-  const shown = reason === undefined || detailed ? message : reasonText(reason);
+  const shown = detailed
+    ? message
+    : reason !== undefined ? (reasonText(reason) ?? serverMessageText(message) ?? ERROR_CODE_TEXT[code]) : (serverMessageText(message) ?? ERROR_CODE_TEXT[code]);
   const extra = details === undefined ? {} : { details };
   return { error: reason === undefined ? { code, message: shown, ...extra } : { code, message: shown, reason, ...(field === undefined ? {} : { field }), ...extra } };
 }
@@ -83,6 +89,8 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
     // صريح بيطمّن إن مفيش أي حاجة اتغيّرت؛ الكتابة بتفضل على الرسالة العامة اللي بتحذّر من إعادة المحاولة.
     return c.json(errorBody('internal', 'internal error', internalReason(c.req.method)), 500);
   });
+  // 7 Dec 2026: `app.notFound` كان بيبعت «not found» إنجليزي من غير `reason`، فالمسار ده كان بيسرّب إنجليزي.
+  // بقى يبعت كود الخطأ، والقاموس هو اللي بيتكلم (`ERROR_CODE_TEXT.not_found`).
   app.notFound((c) => c.json(errorBody('not_found', 'not found'), 404));
 
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it

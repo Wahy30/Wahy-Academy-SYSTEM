@@ -235,7 +235,7 @@ export async function withdrawConsent(ctx: Ctx, familyId: string, consentId: str
   const at = ctx.now.toISOString();
   const by = ctx.auth.principal.kind === 'user' ? ctx.auth.principal.userId : ctx.auth.principal.tokenId;
   ctx.tx.assert('SELECT 1 FROM testimonial_consents WHERE id = ?1 AND withdrawn_at IS NULL', [r.id]);
-  ctx.tx.run('UPDATE testimonial_consents SET withdrawn_at = ?2, withdrawn_by = ?3, updated_at = ?2 WHERE id = ?1', [r.id, at, by], { entity: 'testimonial_consents', entityId: r.id, action: 'withdraw' });
+  ctx.tx.run('UPDATE testimonial_consents SET withdrawn_at = ?2, withdrawn_by = ?3, updated_at = ?2 WHERE id = ?1', [r.id, at, by], { entity: 'testimonial_consents', entityId: r.id, action: 'withdraw', before: { withdrawn_at: null, scope: r.scope }, after: { withdrawn_at: at, withdrawn_by: by, scope: r.scope } });
   ctx.tx.emit('consent.testimonialWithdrawn', { familyId: f.id, consentId: r.id, scope: r.scope });
   await ctx.tx.commit();
   return { id: r.id, withdrawn_at: at };

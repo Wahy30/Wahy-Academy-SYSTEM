@@ -77,7 +77,7 @@ export async function createSegment(ctx: Ctx, input: Record<string, unknown>) {
 export async function deleteSegment(ctx: Ctx, id: string) {
   if (!(await getSegment(ctx.db, id))) throw new ApiError('not_found', 'segment not found');
   ctx.tx.assert("SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM broadcasts WHERE segment_id = ?1 AND status IN ('approved', 'sending'))", [id]);
-  ctx.tx.run('UPDATE segments SET deleted_at = ?2, updated_at = ?2 WHERE id = ?1 AND deleted_at IS NULL', [id, ctx.now.toISOString()], { entity: 'segments', entityId: id, action: 'delete' });
+  ctx.tx.run('UPDATE segments SET deleted_at = ?2, updated_at = ?2 WHERE id = ?1 AND deleted_at IS NULL', [id, ctx.now.toISOString()], { entity: 'segments', entityId: id, action: 'delete', before: { deleted_at: null }, after: { deleted_at: ctx.now.toISOString() } });
   await ctx.tx.commit();
   return { id };
 }
@@ -253,7 +253,7 @@ export async function runBroadcast(job: JobRecord, ctx: HandlerCtx): Promise<Job
     .bind(id, BROADCAST_BATCH).all<{ id: string; family_id: string }>();
   if (!batch.length) {
     ctx.tx.run(COUNTS_SQL, [id, at], { entity: 'broadcasts', entityId: id, action: 'counts' });
-    ctx.tx.run(`UPDATE broadcasts SET status = 'done', finished_at = ?2, updated_at = ?2 WHERE id = ?1 AND status = 'sending'`, [id, at], { entity: 'broadcasts', entityId: id, action: 'finish' });
+    ctx.tx.run(`UPDATE broadcasts SET status = 'done', finished_at = ?2, updated_at = ?2 WHERE id = ?1 AND status = 'sending'`, [id, at], { entity: 'broadcasts', entityId: id, action: 'finish', before: { status: 'sending' }, after: { status: 'done', finished_at: at } });
     return { cursor: 'done', done: true };
   }
   const conn = await storedClient(ctx.env);

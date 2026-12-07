@@ -8,6 +8,7 @@ import { DETAIL_PARENT, sectionForRoute } from './sections';
 import type { Crumb, PanelConfig } from '../control-panel/types';
 import { controlPanelLabels as text } from '../labels';
 import { isListLayout } from '../list/layout';
+import { PageDescriptionCtx, type DescriptionRenderer } from '../page-description';
 // قرار أحمد 7 ديسمبر: شريط واحد بشكل واحد في كل الشاشات (شكل الفواتير). بقى في كل صفحة، فمبقاش فيه فايدة من التحميل المتأخر.
 import OdooControlPanel from '../ControlPanel';
 
@@ -98,5 +99,8 @@ export function ControlPanel({ page, args, familyId, cfg, onNavigate, innerRef, 
           ? <span className="topbar-title" key={'c' + i} aria-current="page"><strong>{c.label}</strong></span>
           : <Fragment key={'c' + i}><button type="button" className="cp-crumb" onClick={() => c.page && onNavigate(c.page, c.args)}>{c.label}</button><span className="cp-sep" aria-hidden="true">›</span></Fragment>)}
       </nav>;
-  return <OdooControlPanel cfg={cfg ?? {}} breadcrumbs={breadcrumbs} innerRef={innerRef} />;
+  const [description, setDescription] = useState<DescriptionRenderer | null>(null);
+  return <PageDescriptionCtx.Provider value={setDescription}>
+    <OdooControlPanel cfg={{ ...(cfg ?? {}), ...(description ? { description: description() } : {}) }} breadcrumbs={breadcrumbs} innerRef={innerRef} />
+  </PageDescriptionCtx.Provider>;
 }

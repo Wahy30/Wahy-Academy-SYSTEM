@@ -81,7 +81,7 @@ export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
       {cfg.actions}
     </div>
     {actionsScroll && <span className="wahy-odoo-actions-fade" aria-hidden="true" data-testid="actions-fade" />}
-  </div></>;
+  </div>{cfg.description && <div className="cp-description">{cfg.description}</div>}</>;
   // شرائح الفلاتر النشطة جوه إطار البحث نفسه (بند 3) — نفس اللي في شريط React المشترك.
   const search = <>
     <PanelSearchField search={cfg.search} facets={cfg.facets}/>

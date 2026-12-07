@@ -27,6 +27,10 @@
   gap: .5rem;
   min-inline-size: 0;
 }
+/* وصف الصفحة: سطر بعرض الشريط تحت المسار وفوق البحث — بييجي من PageHeader عبر سياق مشترك. */
+.wahy-odoo-panel .o_control_panel_breadcrumbs { flex-wrap: wrap; }
+.wahy-odoo-panel .cp-description { flex: 1 0 100%; min-inline-size: 0; font-size: .82rem; line-height: 1.5; color: var(--muted); }
+.wahy-odoo-panel .cp-description > * { margin: 0; }
 .wahy-odoo-panel .wahy-odoo-action-slot { display: grid; grid-template-columns: minmax(0, 1fr); gap: .35rem; min-inline-size: 0; }
 .wahy-odoo-panel .wahy-odoo-actions { flex-wrap: wrap; }
 .wahy-odoo-panel .wahy-odoo-filter-chip[aria-pressed="true"] { color: var(--brand); background: var(--brand-soft); }
@@ -168,7 +172,8 @@
 @container (max-width: 475px) {
   .wahy-odoo-panel .o_control_panel_main {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "search" "actions" "navigation";
+    /* ترتيب هيدر واحد (طلب أحمد 7 ديسمبر): المسار الأول، وبعده البحث والفلاتر، وبعدهم أدوات العرض. */
+    grid-template-areas: "actions" "search" "navigation";
     gap: .55rem;
   }
   .wahy-odoo-panel .o_control_panel_navigation { justify-content: space-between; }

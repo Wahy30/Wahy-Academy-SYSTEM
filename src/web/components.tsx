@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Permission } from '../contracts/permissions';
+import { usePageDescription } from './page-description';
 import type { Me } from './api';
 import { can } from './access';
 import { WEEKDAYS, type Label } from './labels';
@@ -13,7 +14,9 @@ export function PermissionGate({ me, permission, children }: { me: Me; permissio
   return can(me, permission) ? <>{children}</> : null;
 }
 export function PageHeader({ title, action, children }: { title: string; action?: ReactNode; children?: ReactNode }) {
-  return <header className="screen-heading"><div><h2>{title}</h2>{children}</div>{action}</header>;
+  // الوصف بيروح لشريط التحكم (تحت المسار) لما يكون موجود؛ الشاشات اللي مالهاش شريط بتطبعها زي الأول.
+  const inPanel = usePageDescription(children);
+  return <header className="screen-heading"><div><h2>{title}</h2>{!inPanel && children}</div>{action}</header>;
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it

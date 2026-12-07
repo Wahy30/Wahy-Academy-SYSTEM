@@ -14,6 +14,8 @@ export type ExportInfo = { label?: string; onExport: () => void; reason?: string
 export type PanelConfig = {
   onFocusResults?: () => void;
   record?: Crumb;
+  /** وصف الصفحة — بيرسمه الشريط تحت المسار وفوق البحث (ترتيب واحد لكل الشاشات). */
+  description?: ReactNode;
   /** مسار مخصص (شاشات أعمق من «صفحة + سجل»)، بيحل محل المسار الافتراضي كله. */
   crumbs?: Crumb[];
   actions?: ReactNode;

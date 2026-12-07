@@ -46,8 +46,8 @@ it('marks an issued invoice reviewed once, with a separate permission, and shows
   expect((await review(b.invoice_id)).status).toBe(409);
   const page1=await (await call(frt,'GET','/api/billing/invoices/'+b.invoice_id+'/page',{role:'owner'})).json<{review:{reviewed_at:string;reviewer_name:string|null}|null;actions:{review:{allowed:boolean;reason?:string}}}>();
   expect(page1.review?.reviewed_at).toBe(j.reviewed_at);
-  expect(page1.actions.review).toMatchObject({allowed:false});
-  expect(page1.actions.review.reason).toContain('اتراجعت');
+  // قرار أحمد 7 ديسمبر 2026 (الزراير الموحّدة): بعد المراجعة الزرار بيختفي، والشارة «تمت المراجعة» بتقول الحالة.
+  expect(page1.actions.review).toEqual({visible:false,allowed:false});
   // السجل: المراجعة مسجلة كحدث على الفاتورة
   const audit=await env.DB.prepare("SELECT action FROM audit_log WHERE entity='invoices' AND entity_id=?1 AND action='review'").bind(b.invoice_id).first<{action:string}>();
   expect(audit?.action).toBe('review');

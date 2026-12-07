@@ -13,10 +13,15 @@ import { READ_FAIL_TEXT, READ_OFFLINE_TEXT } from './error-text';
 export function PermissionGate({ me, permission, children }: { me: Me; permission: Permission; children: ReactNode }) {
   return can(me, permission) ? <>{children}</> : null;
 }
-export function PageHeader({ title, action, children }: { title: string; action?: ReactNode; children?: ReactNode }) {
+/**
+ * هيدر الشاشة: الوصف والأزرار. اسم الصفحة مابيتكتبش هنا — مكانه الشريط (م٣، نهج أودو:
+ * الشريط بيقول انت فين، والعنوان الكبير — لو موجود — بيقول السجل إيه).
+ * `title` بيفضل اختياري للشاشات اللي عنوانها الكبير اسم سجل أو حالة، وبتتحول لمسارات في م٤.
+ */
+export function PageHeader({ title, action, children }: { title?: string; action?: ReactNode; children?: ReactNode }) {
   // الوصف بيروح لشريط التحكم (تحت المسار) لما يكون موجود؛ الشاشات اللي مالهاش شريط بتطبعها زي الأول.
   const inPanel = usePageDescription(children);
-  return <header className="screen-heading"><div><h2>{title}</h2>{!inPanel && children}</div>{action}</header>;
+  return <header className="screen-heading"><div>{title && <h2>{title}</h2>}{!inPanel && children}</div>{action}</header>;
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it

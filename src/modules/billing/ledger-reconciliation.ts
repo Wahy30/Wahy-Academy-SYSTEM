@@ -9,7 +9,7 @@ import { fields,fieldsOptional,sourceId,ledgerAuth,guardActor,ledgerConflict,pay
 import { LEGACY_SOURCE_LABEL,legacyType,sourceEnabled,sourceIssues,stageLegacy,type LegacyIssue } from './ledger-legacy';
 import { ledgerSourceOff } from '../../shared/reason-text';
 import { ulid } from '../../shared/ulid';
-import { recomputeIfStale,periodScopeSql,DOCUMENT_REF_SQL } from './reconciliation-issues-store';
+import { periodScopeSql,DOCUMENT_REF_SQL,recomputeWithDiff } from './reconciliation-issues-store';
 import { acceptanceCode,ISSUE_CODES } from '../../shared/reconciliation-codes';
 export { ISSUE_CODES };
 import { DOCUMENT_DAY } from './ledger-issue-day';
@@ -43,9 +43,9 @@ export async function reconcileLedger(ctx:Ctx,input:unknown){
   const v=fieldsOptional(input,['limit','after'],['period']),limit=v.limit,after=v.after===null?null:cursor(v.after),period=v.period??null;
   if(typeof limit!=='number'||!Number.isSafeInteger(limit)||limit<1||limit>100)return invalid('reconciliation limit must be 1–100');
   // قرار الأب ٧ ديسمبر ٢٠٢٦ (ب): القايمة بتقرا من جدول `reconciliation_issues` باستعلام واحد بدل ١٣ رحلة D1.
-  // قبل القراءة بنتأكد إن الجدول مش أقدم من بصمة المصدر (كتابة برّه الـtx مش بتعدّي على الهوك).
+  // قرار الأب ٧ ديسمبر ٢٠٢٦ (بعد مراجعة الـdiff): **القراءة مبقتش بتكتب**. إعادة الحساب بقت فعل صريح
+  // (`recomputeReconciliation`) وcron كل ٥ دقايق هو التحديث التلقائي الوحيد، وقفل الفترة بيعيد الحساب ويقارن قبل ما يقفل.
   // نفس الفلتر والترتيب بالحرف: المقبول مستبعَد، والترتيب (source_type, source_id, issue) — TEXT بيتقارن بايت ببايت.
-  await recomputeIfStale(ctx.db, ctx.now);
   // تاريخ المستند وتاريخ ترحيل قيده بيتقروا مع الصف عشان سبب `posting_date_mismatch` يقول التاريخين بالعربي
   // بدل «القيد مش مطابق للمستند» على قيد سليم. `DOCUMENT_DAY` هو نفس تعبير يوم البند — مصدر واحد.
   const rows=await ctx.db.prepare(`SELECT source_type,source_id,issue,${DOCUMENT_REF_SQL} AS document_ref,${DOCUMENT_DAY} AS document_day,
@@ -58,6 +58,17 @@ export async function reconcileLedger(ctx:Ctx,input:unknown){
   // المؤشر بيتفلتر بالحقول التلاتة بس: `cursor()` بيرفض أي حقل زيادة، و`document_ref` حقل عرض مش هوية.
   const last=page.length>limit?issues[issues.length-1]!:null;
   return {issues,next_cursor:last?{source_type:last.source_type,source_id:last.source_id,issue:last.issue}:null};
+}
+/** إعادة حساب بنود المطابقة — فعل صريح، owner/admin، مسجّل باسم صاحبه، وبيرجّع الفرق.
+ *  بيعيد حساب الفترات **المفتوحة** بس؛ المقفولة بتفضل مجمّدة عند رقم الإقفال. */
+export async function recomputeReconciliation(ctx:Ctx){
+  const args=await ledgerAuth(ctx);
+  const diff=await recomputeWithDiff(ctx.db);
+  const at=ctx.now.toISOString();
+  await ctx.db.prepare(`INSERT INTO audit_log (id,user_id,actor,entity,entity_id,action,before_json,after_json,request_id,at)
+    VALUES(?1,?2,?3,'ledger_reconciliation','all','recompute',?4,?5,NULL,?6)`)
+    .bind(ulid(),args[0],'user:'+args[0],JSON.stringify({issues:diff.before}),JSON.stringify({issues:diff.after,added:diff.added,removed:diff.removed}),at).run();
+  return {...diff,at};
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Advisory all-time health counts, not a replacement for reconciliation or period close.

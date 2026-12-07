@@ -24,7 +24,7 @@ export function ExpenseList({me,state,onState,onNew,onOpen}:{me:Me;state:Expense
  const total=data?.total,needsPage=total!==undefined&&page>0&&offset>=total;
  useEffect(()=>{if(needsPage&&total!==undefined)onState({...state,page:Math.max(0,Math.ceil(total/limit)-1)});},[needsPage,total,limit,page,state,onState]);
  const change=(key:keyof ExpenseFilters,value:string)=>onState({filters:{...filters,[key]:value},page:0});
- const writable=expenseGrant(me),reason='حسابك للقراءة فقط. إنشاء المصروفات واعتمادها للمالك والإدارة.';
+ const writable=expenseGrant(me);
  const columns:ListColumn<ExpenseDocumentRow>[]=[
   {key:'date',label:'تاريخ المصروف',render:r=>formatDate(r.expense_date)},
   {key:'category',label:'التصنيف',render:r=>r.category_label},
@@ -43,7 +43,6 @@ export function ExpenseList({me,state,onState,onNew,onOpen}:{me:Me;state:Expense
   pager:data&&!needsPage?{from:data.total?offset+1:0,to:offset+data.rows.length,total:data.total,canPrev:page>0,canNext:offset+data.rows.length<data.total,onPrev:()=>onState({...state,page:Math.max(0,page-1)}),onNext:()=>onState({...state,page:page+1}),}:undefined
  },JSON.stringify([state,limit,view,data?.total,data?.rows.length,needsPage,writable]));
  return <div className="expense-documents">
-  {!writable&&<p className="hint" role="status">{reason}</p>}
   {!invalid&&data&&data.totals.length>0?<div className="billing-summary" data-expense-totals><div><span>إجمالي المصروفات (بنفس الفلاتر)</span><strong><bdi dir="ltr">{data.totals.map(t=>moneyText(t.amount,t.currency)).join(' + ')}</bdi></strong><small>{data.totals.map(t=>`${t.count.toLocaleString('ar-EG-u-nu-latn')} ${t.currency}`).join(' · ')}</small><small data-expense-totals-rows>على {data.totals.reduce((s,t)=>s+t.count,0).toLocaleString('ar-EG-u-nu-latn')} صف من {data.total.toLocaleString('ar-EG-u-nu-latn')}</small></div></div>:null}
   {invalid?<ErrorState message="الفلاتر مش صحيحة. راجع ترتيب التواريخ واستخدم كود تصنيف صحيح."/>:waiting||needsPage||resource.resource.status==='idle'||resource.resource.status==='loading'?<LoadingState/>:resource.resource.status==='error'?<ErrorState message={resource.resource.message+' أعد تحميل القائمة، ولو المشكلة مستمرة كلّم الإدارة.'} retry={resource.reload}/>:data?<ListView label="قائمة المصروفات" rows={data.rows} rowKey={r=>r.expense_id} columns={columns} onRowClick={onOpen} onOpen={onOpen} view={view} kanban={r=>({title:r.category_label,date:formatDate(r.expense_date),amount:moneyText(r.amount,r.currency),badge:<StatusBadge>{expenseStates[r.status]}</StatusBadge>,sub:optionLabel(descriptions,r.description)})} empty={<EmptyState message="مفيش مصروفات مطابقة للفلاتر. غيّر الفلاتر أو سجّل مصروف جديد لو عندك الصلاحية."/>}/>:null}
  </div>;

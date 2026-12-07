@@ -10,7 +10,7 @@ export interface JournalDetail { journal: { id: string; source_type: string; sou
 export interface LedgerIssue { source_type: string; source_id: string; issue: string; document_ref: string | null; document_day?: string | null; journal_posting_date?: string | null }
 /** البند المقبول بيختفي من قايمة المعلّق وبيفضل ظاهر هنا بمين ومتى والسبب (قرار المنسق ٧ ديسمبر ٢٠٢٦). */
 export interface AcceptedIssue extends LedgerIssue { reason: string; created_by: string; created_at: string; actor_name: string }
-export interface Checklist { period: string; version: number; locked: boolean; issue_count: number; issue_count_at_close: number | null; period_issue_count: number; draft_journal_count: number; period_draft_journal_count: number; ready: boolean; global_ready: boolean; can_close: boolean; can_reopen: boolean; issues: LedgerIssue[]; accepted_issues: AcceptedIssue[]; accepted_truncated: boolean; orphan_acceptances: number; next_cursor: LedgerIssue | null }
+export interface Checklist { period: string; version: number; locked: boolean; frozen?: boolean; recomputed_at?: string | null; issue_count: number; issue_count_at_close: number | null; period_issue_count: number; draft_journal_count: number; period_draft_journal_count: number; ready: boolean; global_ready: boolean; can_close: boolean; can_reopen: boolean; issues: LedgerIssue[]; accepted_issues: AcceptedIssue[]; accepted_truncated: boolean; orphan_acceptances: number; next_cursor: LedgerIssue | null }
 // QA المحاسب 5 ديسمبر: قراءة الحالة والعدّادات بالصلاحية (billing.read + billing.recordPayment + billing.periodClose)، والإقفال والفتح لسه للمالك (canChangePeriodLock).
 export const canReadLedgerReports = (me: Me) => permissionScope(me, 'billing.read') === 'all' && permissionScope(me, 'billing.recordPayment') === 'all';
 export const canChangePeriodLock = (me: Me) => me.user.role === 'owner' && canReadLedgerReports(me);
@@ -47,6 +47,11 @@ export async function loadChecklist(me: Me, period: string, signal: AbortSignal)
 export function changeLock(me: Me, c: Checklist, action: 'close' | 'reopen', reason: string) {
   if (!canChangePeriodLock(me)) throw new HttpError(403, 'forbidden');
   return api('POST', '/billing/ledger/periods/' + encodeURIComponent(c.period) + '/lock', action === 'reopen' ? { action, expected_version: c.version, expected_locked: c.locked, reason } : { action, expected_version: c.version, expected_locked: c.locked });
+}
+/** إعادة حساب البنود: فعل صريح بصلاحية، الفترات المفتوحة بس، وبيرجّع الفرق (قرار الأب ٧ ديسمبر ٢٠٢٦). */
+export function recomputeIssues(me: Me) {
+  if (!canAcceptIssue(me)) throw new HttpError(403, 'forbidden');
+  return api<{ before: number; after: number; added: string[]; removed: string[]; at: string }>('POST', '/billing/ledger/reconciliation/recompute', {});
 }
 /** قرار المنسق ٧ ديسمبر ٢٠٢٦: تسوية موثّقة لبند مالوش طريق تنزيل. السبب إلزامي وبيفضل مسجّل باسم صاحبه للأبد. */
 export function acceptIssue(me: Me, i: LedgerIssue, reason: string) {

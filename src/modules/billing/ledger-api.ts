@@ -7,7 +7,7 @@ import { toCsv, toXlsx } from '../../shared/export-format';
 import { readInvoiceLedger } from './invoice-page';
 import { readPeriodState, changePeriodLock } from './ledger-periods';
 import { readPeriodCloseChecklist } from './ledger-close-checklist';
-import { readPostingDeferrals,acceptReconciliationIssue } from './ledger-reconciliation';
+import { readPostingDeferrals,acceptReconciliationIssue,recomputeReconciliation } from './ledger-reconciliation';
 import { readAgingReport } from './aging';
 import { invalid, readJson } from './validation';
 import { readJson as readGeneralJson } from '../../shared/body';
@@ -66,6 +66,8 @@ export const ledgerCloseChecklistRoute: RouteHandler = async (c) => {
   if (raw !== null) { try { after = JSON.parse(raw); } catch { return invalid('invalid cursor'); } }
   return c.json(await readPeriodCloseChecklist(ctx, { period: period(c), limit: page(q, 50), after }));
 };
+/** POST /billing/ledger/reconciliation/recompute — الفترات المفتوحة بس، ويرجّع الفرق (المضاف/المتشال). */
+export const recomputeReconciliationRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await recomputeReconciliation(ctx)); };
 /** POST /billing/ledger/periods/:period/lock { action, expected_version, expected_locked, reason? }. Reopen requires a reason, written to the audit record. */
 export const ledgerPeriodLockRoute: RouteHandler = async (c) => {
   const ctx = await financeCtx(c, 'L'); noQuery(c);

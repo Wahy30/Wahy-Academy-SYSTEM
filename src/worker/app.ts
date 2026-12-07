@@ -54,6 +54,10 @@ function logRejected(req: Request, reason: ApiErrorCode, requestId: string) {
   );
 }
 
+/** قرار المنسق ٧ ديسمبر ٢٠٢٦: سبب الخطأ الداخلي بيفرق بين قراءة وكتابة — راوت قراءة مستحيل يقول
+ *  «ممكن تكون اتسجلت». القراءة (GET/HEAD) بتاخد `read_failed` اللي بيطمّن إن مفيش حاجة اتغيّرت. */
+export const internalReason = (method: string) => (method === 'GET' || method === 'HEAD' ? 'read_failed' : 'unexpected');
+
 export function createApp(rt: Runtime, opts: AppOptions = {}) {
   const resolvePrincipal = opts.resolvePrincipal ?? noAuth;
   const now = opts.now ?? (() => new Date());
@@ -69,7 +73,9 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     if(c.req.path.startsWith('/api/imports/old-chats')||c.req.path==='/api/settings/old-chats')console.error('old chat request failed');
     else console.error('unhandled', err);
-    return c.json(errorBody('internal', 'internal error', 'unexpected'), 500);
+    // قرار المنسق ٧ ديسمبر ٢٠٢٦: راوت قراءة مستحيل يقول «ممكن تكون اتسجلت». GET/HEAD بياخدوا سبب قراءة
+    // صريح بيطمّن إن مفيش أي حاجة اتغيّرت؛ الكتابة بتفضل على الرسالة العامة اللي بتحذّر من إعادة المحاولة.
+    return c.json(errorBody('internal', 'internal error', internalReason(c.req.method)), 500);
   });
   app.notFound((c) => c.json(errorBody('not_found', 'not found'), 404));
 

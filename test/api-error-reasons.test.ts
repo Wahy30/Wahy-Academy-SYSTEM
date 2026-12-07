@@ -5,6 +5,7 @@ import { expect, it } from 'vitest';
 import { ApiError } from '../src/contracts/api';
 import { normalizedText } from '../src/shared/text';
 import { changePeriodLock } from '../src/modules/billing/ledger-periods';
+import { internalReason } from '../src/worker/app';
 import { call, testRuntime } from './support/harness';
 import { sctx } from './support/finance-routes';
 import { seedUser } from './support/auth-harness';
@@ -35,6 +36,13 @@ it('التحقق المشترك بيرجع كود سبب واسم الحقل م�
   expect(long).toMatchObject({ code: 'validation', reasonCode: 'field_too_long', field: 'name' });
   const bad = await caught(() => normalizedText('abc\u0000', 'name', 120, true));
   expect(bad).toMatchObject({ code: 'validation', reasonCode: 'field_invalid_format', field: 'name' });
+});
+
+it('سبب الخطأ الداخلي بيفرق بين قراءة وكتابة (قرار ٧ ديسمبر ٢٠٢٦)', () => {
+  expect(internalReason('GET')).toBe('read_failed');
+  expect(internalReason('HEAD')).toBe('read_failed');
+  expect(internalReason('POST')).toBe('unexpected');
+  expect(internalReason('PATCH')).toBe('unexpected');
 });
 
 it('أي خطأ داخلي بياخد سبب unexpected من غير ما نعدّل كل موضع', () => {

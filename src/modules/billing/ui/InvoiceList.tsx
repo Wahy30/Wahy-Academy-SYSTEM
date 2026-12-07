@@ -14,6 +14,11 @@ import { exportRowsFor, nameStateLabel } from './export-rows';
 import { csvFilename, downloadCsv, downloadServerFile, toCsv } from '../../../web/list/csv';
 import { moneyText } from './money';
 import { Badge, Money, RECORD_PAYMENT_NOTE, ReturnedVoidNote, SettlementBadge, UnavailableInline, noInvoiceReference, settlementLabels } from './parts';
+import { StatusPill } from '../../../web/status/StatusPill';
+import type { RibbonTone } from '../../../web/ribbon/StateRibbon';
+// درجات وسم التسوية من مفردات مكوّن الشريط بتاع كلود: المدفوعة success · الجزئية success-soft · إشعار دائن info.
+// غير المسددة والتسوية المختلطة: مفيش درجة (الوسم الافتراضي الرمادي).
+const SETTLE_TONE: Record<string, RibbonTone | undefined> = { settled_in_full: 'success', partially_settled: 'success-soft', settled_by_credit: 'info' };
 
 // شاشة الفواتير بالليست الموحد (مواصفة 4 ديسمبر 2026): شريط التحكم بيملك البحث والفلاتر والندّافة،
 // والليست كثيفة زي أودو (صف 31-34px، checkbox أول عمود، أعمدة قابلة للترتيب، 80 صف للصفحة، وكانبان على الموبايل).
@@ -155,6 +160,18 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
     } },
     { key: 'due_date', label: 'الاستحقاق', sortable: true, render: r => formatDate(value(r).due, 'مش محدد') },
     { key: 'total', label: 'قيمة الفاتورة', align: 'end', sortable: true, render: r => { const v = value(r); return <Money amount={v.total} currency={v.currency}/>; } },
+    // طلب أحمد 7 ديسمبر 2026: «حالة المستند» و«حالة التسوية» بعد «قيمة الفاتورة» مباشرة —
+    // والاتنين بنفس الوسم الموحّد (`StatusPill`): النص من القاموس، والشكل واللون من الكومبوننت.
+    { key: 'document', label: 'حالة المستند', sortable: false, width: '7rem', render: r => {
+      const doc = r.kind === 'draft' ? 'draft' : ((r.inv as { document?: string | null }).document ?? (r.inv.status === 'void' ? 'void' : 'issued'));
+      // ألوان أودو 14 لشارة الحالة: مسودة info · صادرة success · ملغاة danger.
+      return <StatusPill tone={doc === 'draft' ? 'draft' : doc === 'void' ? 'cancel' : 'posted'}>{documentText(doc)}</StatusPill>;
+    } },
+    { key: 'status', label: 'حالة التسوية', sortable: true, width: '9.5rem', render: r => {
+      if (r.kind === 'draft') return <span className="billing-note">—</span>;
+      const settle = (r.inv as { settlement?: string | null }).settlement;
+      return <StatusPill tone={SETTLE_TONE[settle ?? '']}>{settlementText(settle)}</StatusPill>;
+    } },
     { key: 'remaining', label: 'المتبقي', align: 'end', sortable: true, render: r => {
       if (r.kind === 'draft') return <span className="billing-note">لسه ما اتحسبش</span>;
       const rem = billingGaps.remaining(r.inv);
@@ -177,11 +194,6 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
       const v = (r.inv as { credit_applied_amount?: number | null }).credit_applied_amount;
       return typeof v === 'number' ? <Money amount={v} currency={r.inv.currency}/> : <UnavailableInline/>;
     } },
-    // حالة المستند (دورة الحياة) وحالة التسوية (المتبقي وطريقة تغطيته) عمودين منفصلين، مش تصنيف واحد مدموج.
-    { key: 'document', label: 'حالة المستند', sortable: false, width: '7rem', render: r => r.kind === 'draft'
-      ? <Badge status="draft"/>
-      : <>{documentText((r.inv as { document?: string | null }).document ?? (r.inv.status === 'void' ? 'void' : 'issued'))}</> },
-    { key: 'status', label: 'حالة التسوية', sortable: true, width: '9.5rem', render: r => r.kind === 'draft' ? <span className="billing-note">—</span> : <SettlementBadge status={r.inv.status} settlement={(r.inv as {settlement?:string|null}).settlement}/> },
   ];
 
   // الشرائح: الفلاتر النشطة ظاهرة في الشريط، و× بيشيل الفلتر ده بس.

@@ -1,0 +1,25 @@
+/* وسم الحالة الموحّد — الشكل هنا، والنص من الكومبوننت المستدعي. */
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding-inline: .55rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: .78rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+/* تسوية: نفس توكنز مكوّن الشريط بتاع كلود بالحرف (state-ribbon.css) — مش قيم جديدة.
+   success #16a34a · success-soft #bbf7d0/#14532d · info #0d9488 · danger #dc2626 */
+.status-pill[data-family=settlement][data-tone=success]      { background: #16a34a; border-color: #15803d; color: #fff; }
+.status-pill[data-family=settlement][data-tone=success-soft] { background: #bbf7d0; border-color: #86efac; color: #14532d; }
+.status-pill[data-family=settlement][data-tone=info]         { background: #0d9488; border-color: #0f766e; color: #fff; }
+.status-pill[data-family=settlement][data-tone=danger]       { background: #dc2626; border-color: #b91c1c; color: #fff; }
+/* مستند: ألوان شارة الحالة في أودو 14 (Bootstrap 4) — draft info · posted success · cancel danger. */
+.status-pill[data-family=document][data-tone=draft]  { background: #17a2b8; border-color: #138496; color: #fff; }
+.status-pill[data-family=document][data-tone=posted] { background: #28a745; border-color: #1e7e34; color: #fff; }
+.status-pill[data-family=document][data-tone=cancel] { background: #dc3545; border-color: #bd2130; color: #fff; }

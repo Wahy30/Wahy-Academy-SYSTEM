@@ -43,7 +43,11 @@ export type { BadgeTone } from './status/tones';
 import type { BadgeTone } from './status/tones';
 export function StatusBadge({ children, tone }: { children: ReactNode; tone?: BadgeTone }) { return <span className="screen-badge" data-tone={tone ?? 'neutral'}>{children}</span>; }
 /** نفس الشكل بالحرف — الصفوف بقت من SkeletonRows المشتركة (مرحلة D) عشان أي جدول يستخدمها لوحده. */
-export function LoadingState() { return <div className="loading-state"><p role="status">جاري التحميل…</p><SkeletonRows /></div>; }
+export function LoadingState() {
+  // على صفحات الليست المحتوى بعرض الشاشة، فالهوامش الجانبية بتيجي من الكومبوننت نفسه مش من قاعدة على html.
+  const listLayout = useContext(ListLayoutCtx);
+  return <div className={listLayout ? 'loading-state loading-state--list' : 'loading-state'}><p role="status">جاري التحميل…</p><SkeletonRows /></div>;
+}
 /** م٤: نسخة سجل مخزنة معروضة والطلب شغّال في الخلفية — بنقولها صريح بدل skeleton أو سكوت. */
 export function UpdatingNotice({ show }: { show?: boolean }) {
   return show ? <p className="hint" role="status">بيتحدّث من النظام…</p> : null;

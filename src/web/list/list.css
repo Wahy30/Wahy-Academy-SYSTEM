@@ -134,7 +134,6 @@
 
 .lv-table td button.link { padding-inline: 0; min-height: 0; font-weight: 600; }
 
-.list-empty { padding: 1rem .5rem; color: var(--muted); font-size: var(--list-font); }
 /* صف الحالة في الجدول الفاضي (قرار 8 ديسمبر 2026): الهيدر يفضل ظاهر والصف بيقول المطلوب — بدل رأس فاضي من غير كلام. */
 .lv-empty-row td { padding: 1.25rem .75rem; color: var(--muted); font-size: var(--list-font); }
 
@@ -274,7 +273,7 @@ html[data-layout="list"] main :is(.screen-table-scroll, .billing-scroll, .table-
 html[data-layout="list"] main table { box-shadow: none; border-radius: 0; width: 100%; }
 /* الشاشات اللي ليها عرض أقصى (billing-screen 86rem…) بتتفرد بعرض الشاشة على صفحات الليست بس. */
 html[data-layout="list"] main [class*="-screen"] { max-width: none; margin-inline: 0; }
-html[data-layout="list"] main .list-empty, html[data-layout="list"] main .loading-state { padding-inline: 1rem; }
+.loading-state.loading-state--list { padding-inline: 1rem; }
 
 /* الجدول نفسه — كل جداول صفحات الليست (المكوّن الموحد بكل أشكاله: compact وresponsive وplain). */
 @media (min-width: 701px) {

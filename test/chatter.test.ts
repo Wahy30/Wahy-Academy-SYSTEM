@@ -341,3 +341,17 @@ it.each([
     expect(row!.meta ?? []).toHaveLength(0);
   }
 });
+
+it('ساتر المطابقة مجمّع على all بس: البند لوحده not_found، والمجمّع بيعرض السطور', async () => {
+  const at = '2026-12-07T09:00:00.000Z';
+  await env.DB.prepare("INSERT INTO audit_log(id,user_id,actor,entity,entity_id,action,before_json,after_json,request_id,at) VALUES('fx_aud_rec',NULL,'user:u_owner','reconciliation_issues','all','confirm',NULL,?1,NULL,?2)")
+    .bind(JSON.stringify({ status: 'confirmed' }), at).run();
+  const item = await call(rt, 'GET', '/api/chatter/reconciliation_item/01M99A8FFS1N11ATVC64MJGS44', { role: 'owner' });
+  expect(item.status, 'بند بعينه: مفيش ساتر أحسن من ساتر فاضي').toBe(404);
+  const all = await call(rt, 'GET', '/api/chatter/reconciliation_item/all', { role: 'owner' });
+  expect(all.status).toBe(200);
+  const rows = (await all.json() as { rows: { id: string; body: string }[] }).rows;
+  const row = rows.find((r) => r.id === 'audit:fx_aud_rec');
+  expect(row, 'سطر المطابقة المجمّع').toBeDefined();
+  expect(row!.body).toBe('اتأكد');
+});

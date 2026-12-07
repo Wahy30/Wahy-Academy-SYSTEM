@@ -115,7 +115,8 @@ function targetAccess(auth:Authorization,entityType:EntityType,entityId:string,w
   const scopes=grants(auth,entityType,write);
   // ساتر المطابقة مجمّع على 'all' بس (قرار ٨ ديسمبر ٢٠٢٦): الكاتب بيسجل entity_id='all'،
   // فسجل البند الواحد هيرجع فاضي — والساتر الفاضي أسوأ من مفيش ساتر.
-  if(entityType==='reconciliation_item')return {sql:"SELECT 1 WHERE ?1 = 'all'",params:[entityId]};
+  // بلا معاملات: النص ده بيتحط جوّه استعلام الساتر كمان، و`?1` جواه كان بيتعارض مع معاملات الاستعلام الأم (Wrong number of parameter bindings).
+  if(entityType==='reconciliation_item')return {sql:entityId==='all'?'SELECT 1 WHERE 1 = 1':'SELECT 1 WHERE 1 = 0',params:[]};
   let from:string,live:string,policy:(a:Authorization)=>Predicate,idCol='e.id';
   switch(entityType){
     case 'family':from='families e';live='e.deleted_at IS NULL AND e.anonymized_at IS NULL';policy=a=>scopeWhere(a,'e.assignee_id');break;

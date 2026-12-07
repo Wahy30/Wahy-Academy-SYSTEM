@@ -5,6 +5,7 @@ import { useResource } from '../../../web/useResource';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { Money, Pager, Result, Table } from './parts';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
+import { acceptanceReasonProblem } from '../../../shared/reconciliation-codes';
 import { acceptIssue, canAcceptIssue, canChangePeriodLock, canReadLedgerReports, changeLock, loadChecklist, loadJournal, loadReport, recomputeIssues, type AcceptedIssue, type Checklist, type Cur, type LedgerIssue, type ReportKind, type ReportRow } from './ledger-reports-client';
 import { readAdSpendEntry } from './ad-spend-client';
 import { DateField } from '../../../web/components';
@@ -139,7 +140,8 @@ function PeriodClose({ me }: { me: Me }) {
     catch (e) { setNotice({ ok: false, text: errorText(e) }); }
     finally { setRecomputeBusy(false); reload(); }
   }
-  const canAccept = canAcceptIssue(me), acceptReady = acceptReason.trim().length >= 3 && acceptReason.trim().length <= 300;
+  // نفس قاعدة السيرفر بالحرف (`shared/reconciliation-codes.ts`) — السبب + الحد + اللي يتعمله.
+  const canAccept = canAcceptIssue(me), acceptProblem = acceptanceReasonProblem(acceptReason), acceptReady = acceptProblem === null;
   async function acceptRow(i: LedgerIssue) {
     setAcceptBusy(true); setNotice(null);
     try { await acceptIssue(me, i, acceptReason.trim()); setNotice({ ok: true, text: 'البند اتقبل واتسجل باسمك وسببه. مش هيبقى فيتو على الإقفال.' }); setAccepting(null); setAcceptReason(''); }
@@ -187,7 +189,7 @@ function PeriodClose({ me }: { me: Me }) {
           <p className="hint">قبول البند معناه إن الفرق ده اتسوّى بمراجعة بشرية، مش إنه اتصلّح في الدفتر. البند بيفضل متسجّل باسمك وسببه، وبطّل يمنع الإقفال.</p>
           <p><strong>{srcName(accepting.source_type)} · {ISSUE_LABELS[accepting.issue] ?? 'مشكلة مطابقة'} · <bdi dir="ltr" title={accepting.source_id}>{accepting.document_ref ?? '—'}</bdi></strong></p>
           <label>سبب القبول<input id="accept-issue-reason" value={acceptReason} maxLength={300} onChange={(e) => setAcceptReason(e.target.value)} /></label>
-          <div style={{ minHeight: '2.4em' }}>{!acceptReady && <DisabledReason id="accept-issue-reason-why" tone="warn">اكتب سبب القبول، 3 حروف على الأقل. السبب هيتسجل باسمك للأبد.</DisabledReason>}</div>
+          <div style={{ minHeight: '2.4em' }}>{!acceptReady && <DisabledReason id="accept-issue-reason-why" tone="warn">{acceptProblem}</DisabledReason>}</div>
           <div className="billing-form-footer">
             <button type="button" disabled={acceptBusy || !acceptReady} onClick={() => { if (!acceptReady) { document.getElementById('accept-issue-reason')?.focus(); return; } void acceptRow(accepting); }} {...reasonAttrs(acceptReady ? null : 'سبب القبول مطلوب', 'accept-issue-reason-why')}>تأكيد القبول</button>
             <button type="button" className="billing-secondary" disabled={acceptBusy} onClick={() => { setAccepting(null); setAcceptReason(''); }}>إلغاء</button>

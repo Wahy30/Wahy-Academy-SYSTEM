@@ -10,7 +10,7 @@ import { LEGACY_SOURCE_LABEL,legacyType,sourceEnabled,sourceIssues,stageLegacy,t
 import { ledgerSourceOff } from '../../shared/reason-text';
 import { ulid } from '../../shared/ulid';
 import { periodScopeSql,DOCUMENT_REF_SQL,plannedRecompute,recomputeStatements,markRecomputed } from './reconciliation-issues-store';
-import { acceptanceCode,ISSUE_CODES } from '../../shared/reconciliation-codes';
+import { acceptanceCode,acceptanceReasonProblem,ISSUE_CODES } from '../../shared/reconciliation-codes';
 export { ISSUE_CODES };
 import { DOCUMENT_DAY } from './ledger-issue-day';
 import { backfillAdSpend } from './ad-spend-ledger';
@@ -152,7 +152,11 @@ export async function acceptReconciliationIssue(ctx:Ctx,input:unknown){
   const id=sourceId(v.source_id);
   if(typeof v.issue!=='string'||!ISSUE_CODES.includes(v.issue as typeof ISSUE_CODES[number]))return invalid('كود المشكلة مش من أكواد المطابقة المعروفة. حدّث الصفحة واختار البند من القايمة.','field_invalid_format','issue');
   const reason=v.reason;
-  if(typeof reason!=='string'||reason.trim()!==reason||reason.length<3||reason.length>300||/[\x00-\x1f\x7f]/.test(reason))return invalid('invalid acceptance reason','field_invalid_format','reason');
+  if(typeof reason!=='string'||reason.trim()!==reason||/[\x00-\x1f\x7f]/.test(reason))return invalid('سبب القبول لازم يكون نص عادي، من غير مسافات زيادة في الأول والآخر.','field_invalid_format','reason');
+  // عيب ب (جيميناي 7 ديسمبر 2026): الحد كان ٣ حروف، فدخلت أسباب إنجليزية وكلام اختبار وأكواد نظام.
+  // القاعدة المشتركة مع الشاشة في `shared/reconciliation-codes.ts` — نسخة واحدة.
+  const reasonProblem=acceptanceReasonProblem(reason);
+  if(reasonProblem)return invalid(reasonProblem,'field_invalid_format','reason');
   // بتقبل بند موجود فعلًا في المطابقة دلوقتي بس — مش رقم مكتوب بليد.
   const checks=await ctx.db.batch(RECONCILIATION_VIEWS.map(view=>ctx.db.prepare(`SELECT 1 AS found FROM ${view} WHERE source_type=?1 AND source_id=?2 AND issue=?3 LIMIT 1`).bind(v.source_type,id,v.issue)));
   if(!checks.some(r=>(r.results??[]).length>0))return conflict('reconciliation issue not found','invalid_state');
@@ -170,6 +174,12 @@ export async function acceptReconciliationIssue(ctx:Ctx,input:unknown){
   const acceptanceId=anchorRow?.id??ulid();
   if(!anchorRow)ctx.tx.run('INSERT INTO ledger_reconciliation_acceptances(id,source_type,source_id,issue,reason,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7)',[acceptanceId,v.source_type,id,anchor,reason,at,ctx.tx.actor],{entity:'ledger_reconciliation_acceptances',entityId:acceptanceId,action:'create',after:{source_type:v.source_type,source_id:id,issue:anchor,reason}});
   ctx.tx.run('INSERT INTO ledger_reconciliation_acceptance_codes(acceptance_id,code,created_at,created_by) VALUES(?1,?2,?3,?4)',[acceptanceId,v.issue,at,ctx.tx.actor],{entity:'ledger_reconciliation_acceptance_codes',entityId:acceptanceId+':'+v.issue,action:'create',after:{source_type:v.source_type,source_id:id,issue:v.issue,reason}});
+  // قرار أحمد 7 ديسمبر 2026 (8:41 م): القبول بيتسجل كمان **على المستند نفسه** — كده بيبان في سجل المراجعة
+  // وفي شاتر الفاتورة/الدفعة، وأعمدة المستند (رقم الفاتورة/الكود) تبقى مليانة بدل ما تطلع فاضية.
+  // الشهر من جدول بنود المطابقة (شهر الترحيل الفعلي لو البند اتأجل، وإلا شهر المستند) — نفس تعريف الفترة عند الإقفال.
+  const issueRow=await ctx.db.prepare('SELECT COALESCE(posting_period_key,period_key) AS period FROM reconciliation_issues WHERE source_type=?1 AND source_id=?2 AND issue=?3').bind(v.source_type,id,v.issue).first<{period:string|null}>();
+  const documentEntity=v.source_type==='invoice'?'invoices':v.source_type==='payment'?'payments':null;
+  if(documentEntity)ctx.tx.audit({entity:documentEntity,entityId:id,action:'reconciliation_accept',after:{issue:v.issue,reason,month:issueRow?.period??null,source_type:v.source_type,source_id:id,acceptance_id:acceptanceId}});
   await ctx.tx.commit();
   return {acceptance_id:acceptanceId,source_type:v.source_type,source_id:id,issue:v.issue};
 }

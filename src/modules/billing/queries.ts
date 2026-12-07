@@ -97,7 +97,13 @@ export async function listRows(db:D1Database,kind:'invoices'|'payments',family:s
   const WAS_RETURNED=kind==='invoices'?",(SELECT 1 FROM invoice_draft_history hr2 JOIN invoice_drafts dr2 ON dr2.id=hr2.draft_id WHERE hr2.status='returned' AND dr2.root_id="+CHAIN_ROOT_COL('i')+" LIMIT 1) AS was_returned":'';
   const REPLACEMENT=kind==='invoices'?",(SELECT i3.reference FROM invoice_draft_history cr3 JOIN invoice_drafts dr3 ON dr3.id=cr3.draft_id JOIN invoices i3 ON i3.id=cr3.invoice_id AND i3.status<>'void' AND i3.deleted_at IS NULL WHERE cr3.status='confirmed' AND cr3.invoice_id<>i.id AND dr3.root_id="+CHAIN_ROOT_COL('i')+" ORDER BY cr3.created_at DESC,cr3.id DESC LIMIT 1) AS replacement_reference":'';
   // لقطة اسم الأسرة وقت الإصدار: القايمة بتعرضها زي المستند بالظبط (عيب QA 5 ديسمبر)، مش الاسم الحالي.
-const cols=kind==='invoices'?`i.id,i.family_id,i.reference,i.period_start,i.period_end,i.due_date,i.currency,i.subtotal,i.discount_total,i.total,i.status,${CASH} AS cash,${ALLOCATED} AS allocated,i.family_name_snapshot,i.family_name_state_snapshot`+ORIGIN+WAS_RETURNED+REPLACEMENT:`i.id,i.family_id,i.reference,i.kind,i.amount,i.currency,i.paid_at,i.external_ref,${paymentReversedSql('i.id')} AS reversed`;
+const cols=kind==='invoices'?`i.id,i.family_id,i.reference,i.period_start,i.period_end,i.due_date,i.currency,i.subtotal,i.discount_total,i.total,i.status,${CASH} AS cash,${ALLOCATED} AS allocated,i.family_name_snapshot,i.family_name_state_snapshot`+ORIGIN+WAS_RETURNED+REPLACEMENT:`i.id,i.family_id,i.reference,i.kind,i.amount,i.currency,i.paid_at,i.external_ref,${paymentReversedSql('i.id')} AS reversed,
+  (SELECT r.mode FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=i.id ORDER BY s.created_at DESC LIMIT 1) AS reversal_mode,
+  (SELECT s.created_at FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=i.id ORDER BY s.created_at DESC LIMIT 1) AS reversal_date,
+  (SELECT r.amount FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=i.id ORDER BY s.created_at DESC LIMIT 1) AS reversal_amount,
+  (SELECT d.posting_date FROM payment_posting_deferrals d WHERE d.payment_id=i.id) AS deferred_posting_date,
+  (SELECT d.original_date FROM payment_posting_deferrals d WHERE d.payment_id=i.id) AS deferred_original_date,
+  (NOT EXISTS(SELECT 1 FROM payment_allocations a WHERE a.payment_id=i.id AND a.deleted_at IS NULL)) AS unallocated`;
   // Newest first: ULID order tracks creation order, so a fresh invoice or payment lands on page 1, not the last page.
   // 0140 (أحمد 12:48 ص): البحث برقم الفاتورة المخزّن — الشاشات بتقبل الرقم أو المعرّف الداخلي، والمعرّف مايتعرضش للموظف.
   const f=listFilter(kind,family,status,ref,2,review,q,cur);

@@ -105,10 +105,13 @@ describe('قايمة الدفعات بترجّع علم reversed', () => {
     expect(plainPay.status).toBe(200);
     const list = await req('GET', '/billing/payments?limit=100', 'admin');
     expect(list.status).toBe(200);
-    const rows = list.json.rows as { id: string; reversed: boolean }[];
-    expect(rows.find((x) => x.id === r.paymentId)?.reversed).toBe(true);
-    expect(rows.find((x) => x.id === (plainPay.json.payment_id as string))?.reversed).toBe(false);
-    expect(rows.every((x) => typeof x.reversed === 'boolean')).toBe(true);
+    const rows = list.json.rows as { id: string; reversed: { reversed: boolean; reversal_mode: string | null; reversal_date: string | null; reversal_amount: number | null }; deferred: unknown; unallocated: boolean }[];
+    // 7 ديسمبر 2026 (ملف المطابقة): reversed بقى كائن بتاريخ ومبلغ وmode — boolean لوحده مبيشرحش رقم.
+    expect(rows.find((x) => x.id === r.paymentId)?.reversed).toMatchObject({ reversed: true, reversal_mode: 'to_credit', reversal_amount: 1000 });
+    expect(rows.find((x) => x.id === r.paymentId)?.reversed.reversal_date).toBeTruthy();
+    expect(rows.find((x) => x.id === (plainPay.json.payment_id as string))?.reversed).toMatchObject({ reversed: false, reversal_mode: null, reversal_date: null, reversal_amount: null });
+    expect(rows.every((x) => typeof x.reversed === 'object' && x.reversed !== null)).toBe(true);
+    expect(rows.every((x) => typeof x.unallocated === 'boolean' && x.deferred === null)).toBe(true);
   });
 });
 

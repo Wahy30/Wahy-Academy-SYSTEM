@@ -198,7 +198,16 @@ export async function list(ctx:Ctx,kind:'invoices'|'payments',q:Record<string,st
     const base={...plain,family_name:human?name:null,family_name_state:human?state:'restricted'};
     // 7 ديسمبر 2026 (ميوس): القايمة كانت مفيهاش أي علم إن الدفعة اتعكست، فمقدرش يعزل فرق
     // /billing/payments عن revenue-series. reversed=true معناها فيه عكس مكتمل (بقيد/إيصال) على الدفعة.
-    if(kind!=='invoices')return {...base,reversed:(base as {reversed?:number|null}).reversed===1};
+    // ملف مطابقة الدفعات/الإيراد (7 ديسمبر 2026): boolean لوحده مبيشرحش رقم. reversed كائن بتاريخ ومبلغ وmode،
+    // وdeferred هو اللي بيفسّر فرق «اتقبضت نوفمبر واترحّلت ديسمبر»، وunallocated فلوس دخلت ومش مربوطة بفاتورة.
+    if(kind!=='invoices'){
+      const p2=base as {reversed?:number|null;reversal_mode?:string|null;reversal_date?:string|null;reversal_amount?:number|null;deferred_posting_date?:string|null;deferred_original_date?:string|null;unallocated?:number|null};
+      const {reversal_mode,reversal_date,reversal_amount,deferred_posting_date,deferred_original_date,unallocated,...rest}=p2;
+      return {...rest,
+        reversed:{reversed:rest.reversed===1,reversal_mode:reversal_mode??null,reversal_date:reversal_date??null,reversal_amount:reversal_amount??null},
+        deferred:deferred_posting_date?{posting_date:deferred_posting_date,original_date:deferred_original_date??null,reason_code:'closed_period_late_receipt'}:null,
+        unallocated:unallocated===1};
+    }
     if((base as {reference?:string|null}).reference==null)console.error('posted invoice without stored reference',JSON.stringify({invoice_id:r.id}));
     const {allocated,cash,...rest}=base as typeof base & {cash?:number},total=r.total!;
     const remaining=r.status==='void'?0:Number.isSafeInteger(allocated)&&allocated!>=0&&allocated!<=total?total-allocated!:null;

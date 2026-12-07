@@ -173,7 +173,7 @@ describe('Phase H unified ledger reports and close',()=>{
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     for(const kind of ['income_statement','cash_movements','source_totals','balances'] as const)await rejected(()=>readLedgerReport(ctx(sales),{...input,kind,period_start:kind==='balances'?null:input.period_start}),'forbidden');
     await rejected(()=>readPeriodCloseChecklist(ctx(sales),{period:'2026-01',limit:10,after:null}),'forbidden');
-    expect(await checklist()).toMatchObject({scope:'global',ready:true,can_close:false,issue_count:0,draft_journal_count:0});
+    expect(await checklist()).toMatchObject({scope:'period',ready:true,can_close:false,issue_count:0,draft_journal_count:0});
   });
   // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
   it('reconciles USD and EGP recognition, cash, liabilities and all source drill-down lines using actual services',async()=>{
@@ -247,7 +247,11 @@ describe('Phase H unified ledger reports and close',()=>{
     const draftId=ulid();await insert(draftId,ulid()).run();
     expect((await report('trial_balance')).line_count).toBe(0);await rejected(()=>readLedgerJournal(ctx(admin),draftId));
     const state=await readPeriodCloseChecklist(ctx(),{period:'2026-02',limit:1,after:null});
-    expect(state).toMatchObject({scope:'global',ready:false,can_close:false,draft_journal_count:1,draft_journal_ids:[draftId]});await rejected(close);
+    // قرار المنسق ٧ ديسمبر ٢٠٢٦: ready بقى على نطاق الفترة — مسودة في يناير مش بتمنع إقفال فبراير؛ الحالة العامة في global_ready.
+    expect(state).toMatchObject({scope:'period',ready:true,global_ready:false,can_close:true,draft_journal_count:1,draft_journal_ids:[draftId]});
+    // المسودة في يناير، فهي بتمنع إقفال يناير (نفس اللي الحارس بيمنعه) مش إقفال فبراير.
+    expect(await readPeriodCloseChecklist(ctx(),{period:'2026-01',limit:1,after:null})).toMatchObject({ready:false,can_close:false,period_draft_journal_count:1});
+    await rejected(close);
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     // M1 (2026-12-01): no posted-line cap. Totals come from SQL aggregation; drill-down lines are capped per row.
     const cappedReports=['trial_balance','income_statement','cash_movements','balances','source_totals'].map(kind=>({kind,read:()=>report(kind,'USD',kind==='balances'?null:'2026-01-01')}));
@@ -272,7 +276,8 @@ describe('Phase H unified ledger reports and close',()=>{
     expect(big.rows.every(r=>r.line_count===251&&r.lines.length===200&&r.lines_truncated)).toBe(true);
     expect((await report('trial_balance','USD','2026-01-15')).line_count).toBe(0);
     await enable('expense');await expense('EGP',Number.MAX_SAFE_INTEGER);await expense('EGP',1);
-    await expect(report('trial_balance','EGP')).rejects.toMatchObject({code:'conflict',message:'ledger report total exceeds safe integer'});
+    // رسائل المنتج بقت عربي (قرار أحمد): العقد بقى على كود الخطأ مش على نص إنجليزي قديم.
+    await expect(report('trial_balance','EGP')).rejects.toMatchObject({code:'conflict',reasonCode:'unexpected'});
   },30000);
   it('M1 review: SQL totals include every line of a long row, one response keeps a bounded number of lines, currencies stay apart',async()=>{
     await enable('expense_payment');const db=env.DB,N=210,debitAccounts=['la_expense_payable','la_salary_payable','la_receivable'],creditAccounts=['la_cash','la_bank','la_gateway'];

@@ -80,7 +80,7 @@ describe('ledger report and period routes', () => {
     const audit = await env.DB.prepare("SELECT after_json FROM audit_log WHERE entity='period_lock_actions' AND action='reopen' ORDER BY at DESC LIMIT 1").first<{ after_json: string }>();
     expect(JSON.parse(audit!.after_json)).toMatchObject({ period: '2026-02', version: 2, locked: false, reason: 'تصحيح مصروف متأخر' });
     const cl = await req('GET', '/billing/ledger/periods/2026-02/checklist', 'owner');
-    expect(cl.status).toBe(200); expect(cl.json).toMatchObject({ period: '2026-02', scope: 'global', locked: false, can_reopen: false });
+    expect(cl.status).toBe(200); expect(cl.json).toMatchObject({ period: '2026-02', scope: 'period', locked: false, can_reopen: false });
   });
   it('exchange rates: owner and accountant read, only the owner writes, newest date first, bad input refused', async () => {
     const post = (role: 'owner' | 'admin' | 'sales' | 'accountant', b: Record<string, unknown>) => req('POST', '/billing/exchange-rates', role, b);

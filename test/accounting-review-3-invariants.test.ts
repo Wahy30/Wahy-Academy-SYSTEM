@@ -110,9 +110,14 @@ it('R3-05 documented acceptance clears the close veto without hiding the issue',
     await expect(accept({source_type:'invoice',source_id:i,issue:'invalid_source',reason:'سبب',extra:1})).rejects.toMatchObject({code:'validation'});
     expect(await snapshot()).toEqual(before);
     expect(await accept({source_type:'invoice',source_id:i,issue:'invalid_source',reason:'حالة الفاتورة اتظبطت بعد الإصدار والقيد نفسه صح'})).toMatchObject({source_type:'invoice',source_id:i,issue:'invalid_source'});
-    expect(await issues()).toContainEqual({source_type:'invoice',source_id:i,issue:'invalid_source'}); // لسه ظاهر، مش بيتمسح
-    expect(await checklistOf(period)).toMatchObject({period_issue_count:0,can_close:true});
-    await expect(accept({source_type:'invoice',source_id:i,issue:'invalid_source',reason:'مرة تانية'})).rejects.toMatchObject({code:'conflict'});
+    // قرار المنسق ٧ ديسمبر ٢٠٢٦: البند المقبول بيختفي من قايمة المعلّق (عشان الرقم والقايمة يطابقوا)،
+    // وبيفضل ظاهر تحت «مقبول» بمين ومتى والسبب — والسجل نفسه append-only.
+    expect(await issues()).not.toContainEqual({source_type:'invoice',source_id:i,issue:'invalid_source'});
+    const acceptedPage=await checklistOf(period);
+    expect(acceptedPage).toMatchObject({period_issue_count:0,can_close:true,ready:true,global_ready:true,accepted_truncated:false});
+    expect(acceptedPage.accepted_issues).toContainEqual(expect.objectContaining({source_type:'invoice',source_id:i,issue:'invalid_source',
+      reason:'حالة الفاتورة اتظبطت بعد الإصدار والقيد نفسه صح',created_by:'user:u_admin',created_at:expect.any(String)}));
+    await expect(accept({source_type:'invoice',source_id:i,issue:'invalid_source',reason:'مرة تانية'})).rejects.toMatchObject({code:'conflict',reasonCode:'already_accepted'});
     // حارس الداتابيز (ledger_period_actions_reconciled) لسه على النطاق العام: قبول البند بيمنع الفيتو في
     // السيرفر والـchecklist، لكن الإقفال الفعلي محتاج ميجريشن تانية تعدّل الحارس + عقد تستات الحارس.
     // لحد ما تيجي، الاختبار بيثبت السلوك الحالي بصراحة بدل ما يدّعي إقفال ناجح.
@@ -143,4 +148,18 @@ it('R3-04 privacy erasure retains recorded allocation evidence and financial rec
   expect(await facts()).toEqual(original);
   expect(await stmt('SELECT source_id FROM ledger_payment_allocation_audit_issues WHERE source_id=?1',p.payment_id).first()).toBeNull();
   expect(await issues()).toEqual([]);
+},timeout);
+
+// R3-12 (قرار المنسق ٧ ديسمبر ٢٠٢٦): ready/can_close على نطاق الفترة، وحالة الدفاتر كلها في global_ready —
+// فمستحيل يطلعوا false/true مع بعض في نفس الرد. بند في يناير مش بيمنع إقفال مارس.
+it('R3-12 period readiness never contradicts can_close',async()=>{
+  await active('invoice','payment');const f=await family('+12025550176'),i=(await invoice(f,'USD',false)).id;
+  await setStatus(i,'paid').run();
+  try{
+    const other=await checklistOf('2026-03');
+    expect(other.issue_count).toBeGreaterThan(0);
+    expect(other.global_ready).toBe(false);
+    expect(other).toMatchObject({ready:true,can_close:true,period_issue_count:0});
+    expect(other.ready||other.can_close).toBe(true);
+  }finally{await setStatus(i,'partial').run();}
 },timeout);

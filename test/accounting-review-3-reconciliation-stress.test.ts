@@ -181,7 +181,8 @@ async function sweep(expected:LegacyIssue[],limit:number,label:string){
 }
 async function counts(data:Fixture[],label:string){
   const x=await check(1),expected=data.map(project).sort(compare);
-  expect(x.scope).toBe('global');expect(x.issue_count,label).toBe(data.length);
+  // قرار المنسق ٧ ديسمبر ٢٠٢٦: scope بقى على الفترة زي ready/can_close؛ العدّاد العام فضل في issue_count/counts/global_ready.
+  expect(x.scope).toBe('period');expect(x.issue_count,label).toBe(data.length);
   expect(x.counts).toEqual(views.map(v=>({view:v[0],count:data.filter(r=>r.view_name===v[0]).length})));
   expect(x.issues).toEqual(expected.slice(0,1));expect(x.next_cursor).toEqual(expected.length>1?expected[0]:null);
   expect(x.draft_journal_count).toBe(0);expect(x.ready).toBe(data.length===0);expect(x.can_close).toBe(data.length===0);

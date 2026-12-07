@@ -1,9 +1,10 @@
 # proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+# قرار المنسق ٧ ديسمبر ٢٠٢٦: سطر CSP اتشال من هنا — CSP مينفعش ينزل قبل ما يتجرب على الستيدج
+# وكل الشاشات تحمّل من غير أخطاء في الكونسول، والقرار النهائي لأحمد. الكاش وباقي الهيدرز زي ما هي.
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), microphone=(), geolocation=()
-  Content-Security-Policy: default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; img-src 'self' data: blob:
 
 /
   Cache-Control: no-store
@@ -16,4 +17,9 @@
 /logo.png
   Cache-Control: public, max-age=86400
 /logo-96.png
+  Cache-Control: public, max-age=86400
+# أيقونات الأقسام واللانشر ثابتة الاسم زي الشعارات: كاش يوم بدل إعادة التحقق في كل فتحة للرئيسية.
+/nav/*
+  Cache-Control: public, max-age=86400
+/launcher-icons/*
   Cache-Control: public, max-age=86400

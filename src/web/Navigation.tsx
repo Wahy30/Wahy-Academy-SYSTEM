@@ -7,7 +7,9 @@ import { PAGES, type Page } from './access';
 export const GROUP_ICONS: Record<string, string> = {
   'الداشبورد': 'dashboard', 'المبيعات والعملاء': 'sales', 'التعليم': 'education', 'الحسابات': 'accounting', 'التقارير': 'reports', 'الإعدادات': 'settings',
 };
-export const groupIconSrc = (title: string, variant: 'dark' | 'light') => `/nav/${GROUP_ICONS[title] ?? 'dashboard'}-${variant}.png`;
+// أداء (٧ ديسمبر): الأيقونة بتتعرض 32px، فبنحمّل نسخة 64px WebP (2x للشاشات الحادة) ~3KB بدل الأصل 512px PNG ~130KB.
+// الأصول الـ512 فاضلة في public/nav كمصدر للرسم بس، ومحدش بيطلبها.
+export const groupIconSrc = (title: string, variant: 'dark' | 'light') => `/nav/${GROUP_ICONS[title] ?? 'dashboard'}-${variant}-64.webp`;
 export const PAGE_ICONS: Record<Page, string> = {
   home: 'home',
   launcher: 'home', decisionMetrics: 'pie', reports: 'chart', families: 'users', pipeline: 'funnel', conversations: 'chat', broadcasts: 'send', progressReports: 'report', progressReport: 'report', teachers: 'teacher', trials: 'trial',

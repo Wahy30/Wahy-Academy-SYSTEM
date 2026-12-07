@@ -132,7 +132,7 @@ main:has(.wahy-form-view[data-record]) .screen-heading:not(.wahy-form-view *) { 
   /* طلب أحمد 7 ديسمبر (11 م): السكرول بار كان بيبدأ جنب شريط الحالة (فراغ صغير على طرفه) لأن العمود كله كان
      حاوية التمرير والشريط sticky جواها. زي أودو: شريط الحالة برّه التمرير، والورقة بس هي اللي بتتمرر،
      فالسكرول بار بيبدأ تحت الشريط ومفيش حاجة جنبه. */
-  .wahy-form-view[data-record] .wahy-form-layout[data-has-aside=true] > .wahy-form-main { min-block-size: 0; overflow: hidden; }
+  .wahy-form-view[data-record] .wahy-form-layout[data-has-aside=true] > .wahy-form-main { min-block-size: 0; overflow: clip; }
   .wahy-form-view[data-record] .wahy-form-layout[data-has-aside=true] > .wahy-form-main > .wahy-form-sheet-background { min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; direction: ltr; }
   .wahy-form-view[data-record] .wahy-form-layout[data-has-aside=true] > .wahy-form-main[dir=rtl] > .wahy-form-sheet-background > * { direction: rtl; }
   /* إصلاح 7 ديسمبر 2026 (11:20 م): العمود بقى هو حاوية التمرير (overflow:hidden)، فـ sticky بيتحسب من حافته

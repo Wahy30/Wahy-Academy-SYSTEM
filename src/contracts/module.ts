@@ -49,6 +49,9 @@ export interface ModuleDef {
    */
   appends?: { table: string; append: string; fn: Appender }[];
   emits: EventName[];
+  /** جمل إضافية بتتحط في نفس الـbatch بتاع المعاملة — لتحديث جدول مشتق من الكتابات (بنود المطابقة).
+   * الـdirty set = (الجدول الحقيقي، معرّف الصف) لكل كتابة في المعاملة، بيتجمع في `TxImpl.stageWrite`. */
+  prepareCommit?: (db: D1Database, dirty: readonly { table: string; id: string }[]) => D1PreparedStatement[];
   /** اسم الـ handler في handlers.ts */
   handles: Partial<Record<EventName, string>>;
 }

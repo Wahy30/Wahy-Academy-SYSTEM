@@ -45,6 +45,9 @@ export interface TxOptions {
   readOnly?: boolean;
   /** handlers/jobs/daily: الـ runtime بس اللي يعمل commit (commitByRuntime). */
   runtimeCommitOnly?: boolean;
+  /** جمل إضافية بتتحط في نفس الـbatch قبل التنفيذ: تحديث جدول مشتق من الكتابات (بنود المطابقة).
+   * الـdirty set بيتجمع من `stageWrite` (الجدول الحقيقي + معرّف الصف) — مكان واحد، فمستحيل مسار كتابة ينساه. */
+  prepareCommit?: (db: D1Database, dirty: readonly { table: string; id: string }[]) => D1PreparedStatement[];
   /** بيتنادى بعد commit ناجح بالأحداث اللي اتكتبت (عشان الـ dispatcher). */
   onCommitted?: (eventIds: Ulid[]) => void;
   /** Ahmed 29 Nov 2026: jobs enqueued in this tx, after a successful commit (so a short job can start right after the reply). */
@@ -58,6 +61,7 @@ export class TxImpl implements Tx {
   private eventIds: Ulid[] = [];
   private jobIds: { id: Ulid; type: string }[] = [];
   private writes = 0;
+  private dirty: { table: string; id: string }[] = [];
   private audits = 0;
   private done = false;
 
@@ -102,6 +106,8 @@ export class TxImpl implements Tx {
     this.stmts.push(this.o.db.prepare(sql).bind(...params));
     this.pushAudit(audit);
     this.writes++;
+    // سقف 500 هدف عملي: مش عايزين tx ضخم يبني آلاف الجمل من غير داعي؛ إعادة الحساب الكاملة قبل القفل بتغطي أي حالة أكبر.
+    if (this.dirty.length < 500) this.dirty.push({ table, id: audit.entityId });
   }
 
   private ownsTable(table: string): boolean {
@@ -263,7 +269,7 @@ export class TxImpl implements Tx {
     if (!this.done) return;
     this.done = false;
     this.stmts.length = 0; this.guards.length = 0; this.eventIds.length = 0; this.jobIds.length = 0;
-    this.writes = 0; this.audits = 0;
+    this.writes = 0; this.audits = 0; this.dirty.length = 0;
   }
 
   /** للـ dispatcher والـ jobs runner والـ Cron بس. */
@@ -271,6 +277,8 @@ export class TxImpl implements Tx {
     if (this.done) throw new TxError('tx already committed');
     this.done = true;
     if (this.stmts.length === 0) return { eventIds: [] };
+    // تحديث الجدول المشتق في نفس الـbatch = نفس المعاملة (ذرّي مع الكتابة اللي سببته).
+    if (this.o.prepareCommit && this.dirty.length) { this.stmts.push(...this.o.prepareCommit(this.o.db, this.dirty)); this.dirty.length = 0; }
     try {
       await this.o.db.batch([...this.guards, ...this.stmts]);
     } catch (e) {

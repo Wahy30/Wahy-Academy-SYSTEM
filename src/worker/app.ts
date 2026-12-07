@@ -108,6 +108,7 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
       const tx = new TxImpl({
         db: c.env.DB,
         module: module.def,
+        prepareCommit: module.def.prepareCommit,
         actor: actorOf(principal),
         userId: principal?.kind === 'user' ? principal.userId : null,
         requestId,

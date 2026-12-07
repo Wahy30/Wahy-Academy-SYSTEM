@@ -9,6 +9,8 @@ import { onPaylinkPaid } from './gateway-requests';
 import { fxRatesDaily } from './fx-rates-daily';
 export const def: ModuleDef = {
   name: 'billing',
+  // بنود المطابقة (reconciliation_issues) بتتحدّث في نفس معاملة أي كتابة على مستند — مش job ليلي.
+  prepareCommit: prepareIssueRefresh,
   routes: [
     { method:'POST', path:'/billing/payments', handler:'record', permission:'billing.recordPayment' },
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -176,4 +178,5 @@ export const def: ModuleDef = {
   handles:{'staff.anonymized':'onStaffAnonymized','family.merged':'onFamilyMerged','family.anonymized':'onFamilyAnonymized','invoice.issued':'onLedgerInvoiceIssued','payment.recorded':'onLedgerPaymentRecorded','payment.refunded':'onLedgerPaymentRefunded','paylink.paid':'onPaylinkPaid'},
 };
 import { paymentJournalDaily } from './payment-journal-alert';
+import { prepareIssueRefresh } from './reconciliation-issues-store';
 export const module:ModuleImpl={def,api,handlers:{onStaffAnonymized,onFamilyMerged,onFamilyAnonymized,onLedgerInvoiceIssued,onLedgerPaymentRecorded,onLedgerPaymentRefunded,onPaylinkPaid},daily:{fxRates:fxRatesDaily,paymentJournal:paymentJournalDaily}};

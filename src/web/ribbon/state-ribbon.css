@@ -57,10 +57,12 @@
 
 /* الورقة نفسها بتتنفّس فوق: الشريط ٢٢٥ طرفه الحر عند ١٣٧px تحت حرف الورقة، فأول صف في
    شبكة الحقول لازم يبدأ عند ١٦١px (١٣٧ + ٢٤ خلوص) — عندنا كان ١٠٢px فكان بيلمس
-   «تاريخ الاستحقاق». الإزاحة على الورقة (padding) مش على الشريط، وبتتفعّل بس لما الشريط
-   موجود، عشان المسودة تفضل زي ما هي. الشريط نفسه مطلق بالنسبة لصندوق الحشو، فالحشو
-   مش بيحرّكه. */
-.invoice-doc:has(> .state-ribbon) { padding-block-start: 59px; }
+   «تاريخ الاستحقاق». الإزاحة على الورقة (padding) مش على الشريط. الشريط نفسه مطلق بالنسبة
+   لصندوق الحشو، فالحشو مش بيحرّكه.
+
+   ثابت لكل الفواتير، موجود شريط أو لأ (قرار المنسق 7 ديسمبر 2026): ربطه بـ`:has` كان بيخلّي
+   المحتوى ينطّ ٥٩px بين المسودة والصادرة، والاتساق أهم من مساحة بيضاء في المسودة. */
+.invoice-doc { padding-block-start: 59px; }
 
 /* الحاوية اللي الشريط بيتحط جواها في شاشة الفاتورة:
    position:relative عشان الشريط يتثبت على ركنها، وoverflow:hidden عشان ما يطلعش بره الكارت.
@@ -78,7 +80,7 @@
 .invoice-doc > .invoice-badges { max-inline-size: calc(100% - 270px); }
 @media (max-width: 480px) {
   .state-ribbon { display: none; }
-  .invoice-doc:has(> .state-ribbon) { padding-block-start: 0; }
+  .invoice-doc { padding-block-start: 0; }
   .invoice-doc > .invoice-title-wrap,
   .invoice-doc > .invoice-title-wrap + p,
   .invoice-doc > .invoice-badges { max-inline-size: 100%; }

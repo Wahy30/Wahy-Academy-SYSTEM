@@ -1,7 +1,7 @@
 import { scopeFor, type Permission } from '../contracts/permissions';
 import type { Me } from './api';
 import type { PageArgs } from './hash-route';
-import { matchRoute, type Page } from './routes';
+import { routeAccess, type Page } from './routes';
 import { expenseAllowed } from '../contracts/expense-access';
 import { payrollAllowed } from '../contracts/payroll-access';
 import { adSpendAllowed } from '../contracts/ad-spend-access';
@@ -89,7 +89,8 @@ export function canOpenPage(me: Me, page: Page): boolean {
 /** صلاحية المسار: صلاحية الصفحة + صلاحية المسار نفسه (تاب الطلبات مثلًا). المصدر الوحيد للاتنين هنا. */
 export function canOpenRoute(me: Me, page: Page, args: PageArgs = {}): boolean {
   if (!canOpenPage(me, page)) return false;
-  const def = matchRoute(page, args);
-  return !def?.permission || def.permission(me);
+  // التاب: مسموح أو قراءة بس = يفتح. ممنوع أو قرار مفتوح = لأ.
+  const access = routeAccess(me, page, args);
+  return access === 'allow' || access === 'read';
 }
 export const accessKey = (me: Me): string => JSON.stringify([me.user.role,[...me.permissions].sort(),me.scopes===undefined?null:Object.entries(me.scopes).sort(([a],[b])=>a.localeCompare(b))]);

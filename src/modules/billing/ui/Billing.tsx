@@ -33,10 +33,9 @@ function Screen({me,initialInvoiceId,initialTab,onOpenDraftEditor,onOpenInvoice,
   // أداء (5 ديسمبر، جرد Gemini §8.1): شيلنا طلب families?limit=25 اللي كان بيتعمل على كل فتح لمجرد حل أسماء.
   // السجل نفسه بيحمل family_name وحالته، والنداء ده كان بيتستخدم في الحالات النادرة اللي الاسم فيها ناقص.
   const name=(_id:string,fromRow?:string|null,state?:string|null)=>{const t=fromRow?.trim();if(t)return t==='[REDACTED]'?'مخفي بطلب صاحبه':t;if(state==='erased')return'مخفي بطلب صاحبه';if(state==='unnamed')return'أسرة بدون اسم';return'مش متاح';};
-  // عيب 7 ديسمبر 2026: العنوان الكبير مخفي على صفحات الليست (list.css)، فالمسار هو اللي بيحمل اسم الشاشة.
-  // التابات في نفس الصفحة، فمن غير ما الشاشة تعلن تابها المسار بيفضل «فواتير الأسر» على التلاتة.
-  const tabCrumb=tab==='payments'?'سجل المدفوعات':tab==='requests'?'مراجعة طلبات الدفع':null;
-  useToolbar(tabCrumb?{record:{label:tabCrumb}}:{},'billing-tab:'+(tabCrumb??'invoices'));
+  // م٢: اسم التاب من جدول المسارات (`billing.payments` / `billing.requests`) — الشاشة مابتمررش اسم تاب.
+  // الشريط بيقرا التاب من الـargs بتاعة المسار، فالاسم واحد في المنيو والشريط والعنوان.
+  useToolbar({},'billing-tab:'+tab);
   const paymentPage=useResource(tab==='payments'&&!form?JSON.stringify([cursors,revision]):null,s=>payments(me,s,cursors.at(-1)));
   // طلب أحمد 2:20 ص: اسم/رقم الفاتورة نفسه لينك بينفتح — مسودة ← شاشة الإصدار للتعديل، صادرة ← صورة الفاتورة
   const openDraftEditor=(fam:string,draft?:string)=>{if(!managed)setOpenId(null);onOpenDraftEditor?.(fam,draft);};

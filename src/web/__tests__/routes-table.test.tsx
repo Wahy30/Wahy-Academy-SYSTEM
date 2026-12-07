@@ -12,6 +12,7 @@ import { PAGES, ROUTES, pageLabel, routeLabel } from '../routes';
 import { resolveTrail, trailTitle } from '../routes/resolve';
 import { DETAIL_PARENT, SECTIONS, itemPages, sectionForRoute } from '../shell/sections';
 import { canOpenRoute, type Page } from '../access';
+import { routeAccess } from '../routes';
 import type { PageArgs } from '../hash-route';
 import type { Me } from '../api';
 
@@ -80,12 +81,19 @@ it('an unknown route falls back to the menu root plus the record name, not to an
   expect(fallback[0]!.page).toBe(SECTIONS[0]!.home);
 });
 
-it('the tab permission sits next to the page permission: a role without it never reaches the requests tab', () => {
+it('صلاحية التاب بثلاث قيم: مسموح للمالك والأدمن، قراءة بس للمحاسب، والمبيعات قرار مفتوح', () => {
   const admin = { user: { id: 'u1', role: 'admin' }, permissions: ['billing.read'] } as unknown as Me;
+  const owner = { user: { id: 'u3', role: 'owner' }, permissions: ['billing.read'] } as unknown as Me;
   const accountant = { user: { id: 'u2', role: 'accountant' }, permissions: ['billing.read'] } as unknown as Me;
-  expect(canOpenRoute(admin, 'billing', { tab: 'requests' })).toBe(true);
-  expect(canOpenRoute(accountant, 'billing', { tab: 'requests' })).toBe(false);
-  // نفس الحساب بيفتح تاب الفواتير عادي — المنع على التاب بس.
+  const sales = { user: { id: 'u4', role: 'sales' }, permissions: ['billing.read'] } as unknown as Me;
+  expect(routeAccess(owner, 'billing', { tab: 'requests' })).toBe('allow');
+  expect(routeAccess(admin, 'billing', { tab: 'requests' })).toBe('allow');
+  expect(routeAccess(accountant, 'billing', { tab: 'requests' })).toBe('read');
+  // المبيعات مش مكتوبة في الجدول: قرار مفتوح، مش «ممنوع».
+  expect(routeAccess(sales, 'billing', { tab: 'requests' })).toBe('undecided');
+  // القراءة بس = يفتح. وتاب الفواتير عادي لكل الأدوار.
+  expect(canOpenRoute(accountant, 'billing', { tab: 'requests' })).toBe(true);
+  expect(canOpenRoute(sales, 'billing', { tab: 'requests' })).toBe(false);
   expect(canOpenRoute(accountant, 'billing', {})).toBe(true);
 });
 

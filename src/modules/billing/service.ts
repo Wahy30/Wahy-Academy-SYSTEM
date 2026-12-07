@@ -4,6 +4,7 @@ import type { Tx } from '../../contracts/module';
 import type { Role } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
 import { addDays, CAIRO_TZ, zonedToUtc, cairoToday } from '../../shared/time';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { readConfig } from '../../config/read';
 import { familyNameStates } from '../families/queries';
 import { PAYMENT_WITHOUT_JOURNAL_WARNING } from './payment-journal-alert';
@@ -155,29 +156,29 @@ export async function list(ctx:Ctx,kind:'invoices'|'payments',q:Record<string,st
   // عيب 7 ديسمبر 2026: أي مفتاح زيادة كان بيرفض الطلب كله بـfield_unknown («الصفحة مش متزامنة»)،
   // فالفلتر الصح (status) كان يبان مرفوض. دلوقتي الرفض بيسمّي المفتاح، والرسالة بتقول «مش مدعوم».
   const unsupported=Object.keys(q).find(k=>!['family_id','limit','cursor','status','reference','count','review','q','currency','from','to'].includes(k)||q[k]?.length!==1);
-  if(unsupported!==undefined)return invalid('unsupported query parameter','filter_unsupported',unsupported);
+  if(unsupported!==undefined)return invalid(REASON_TEXT.filter_unsupported,'filter_unsupported',unsupported);
   const status=q.status?.[0]??null,family=q.family_id?.[0]??null,cursor=q.cursor?.[0]??'',raw=q.limit?.[0]??'50',limit=Number(raw);
-  if((family!==null&&!isId(family))||(q.cursor!==undefined&&!isId(cursor)))return invalid('invalid family or cursor','field_invalid_format');
-  if(status!==null&&(kind!=='invoices'||!['open','partial','paid','void'].includes(status)))return invalid('invalid status','field_invalid_format','status');
+  if((family!==null&&!isId(family))||(q.cursor!==undefined&&!isId(cursor)))return invalid('المعرّف في الفلتر مش صحيح. راجع الفلتر أو حمّل الصفحة تاني.','field_invalid_format');
+  if(status!==null&&(kind!=='invoices'||!['open','partial','paid','void'].includes(status)))return invalid('الحالة المطلوبة مش في القايمة. اختار حالة من اللي بتظهر في الشاشة.','field_invalid_format','status');
   // 0140 (أحمد 12:48 ص): الشاشة بتقبل رقم الفاتورة (INV/YYYY/NNNNN أو INV-XXXXXXXX) بدل المعرّف الداخلي.
   // فلتر «مراجعة مطلوبة» (QA المحاسب 5 ديسمبر): invoices بس، والقيمة الوحيدة المقبولة required.
   const review=q.review?.[0]??null;
-  if(review!==null&&(kind!=='invoices'||review!=='required'))return invalid('invalid review filter','field_invalid_format','review');
+  if(review!==null&&(kind!=='invoices'||review!=='required'))return invalid('فلتر «مراجعة مطلوبة» للفواتير بس، والقيمة الوحيدة المقبولة required.','field_invalid_format','review');
   const ref=q.reference?.[0]??null;
-  if(ref!==null&&(kind!=='invoices'||!/^(INV-[A-Za-z0-9]{8}|INV\/\d{4}\/\d{5})$/.test(ref)))return invalid('invalid invoice reference','field_invalid_format');
+  if(ref!==null&&(kind!=='invoices'||!/^(INV-[A-Za-z0-9]{8}|INV\/\d{4}\/\d{5})$/.test(ref)))return invalid('رقم الفاتورة مش بالصيغة المتوقعة (INV/2026/00001 أو INV-XXXXXXXX).','field_invalid_format','reference');
   // أقصى حجم صفحة 100 — الرسالة بتقول الحد بدل «القيمة مش بالصيغة الصح».
-  if(!/^[1-9][0-9]*$/.test(raw)||!Number.isSafeInteger(limit)||limit>MAX_PAGE_SIZE)return invalid('page size must be between 1 and '+MAX_PAGE_SIZE,'filter_unsupported','limit');
+  if(!/^[1-9][0-9]*$/.test(raw)||!Number.isSafeInteger(limit)||limit>MAX_PAGE_SIZE)return invalid('أقصى حجم للصفحة '+MAX_PAGE_SIZE+' صف. قلّل limit وجرّب تاني.','filter_unsupported','limit');
   const cur=q.currency?.[0]??null;
-  if(cur!==null&&(cur!=='USD'&&cur!=='EGP'))return invalid('invalid currency filter','filter_unsupported','currency');
+  if(cur!==null&&(cur!=='USD'&&cur!=='EGP'))return invalid('العملة لازم تكون USD أو EGP.','filter_unsupported','currency');
   // بحث نصي على السيرفر: بيدخل في نفس فلتر القايمة والعدّ، فالندّافة والعدّاد بيتقاسوا عليه (عيب QA 5 ديسمبر).
   const qRaw=q.q?.[0]??null,search=qRaw===null?null:qRaw.trim();
-  if(search!==null&&(search.length===0||search.length>60))return invalid('invalid search','field_invalid_format','q');
+  if(search!==null&&(search.length===0||search.length>60))return invalid('البحث من حرف واحد لـ60 حرف.','field_invalid_format','q');
   // فلتر تاريخ القبض (7 ديسمبر 2026): تواريخ القاهرة، والحد الأعلى مفتوح على بداية اليوم اللي بعد to.
   const fromRaw=q.from?.[0]??null,toRaw=q.to?.[0]??null;
-  if((fromRaw!==null||toRaw!==null)&&kind!=='payments')return invalid('date filter is for payments only','filter_unsupported',fromRaw!==null?'from':'to');
+  if((fromRaw!==null||toRaw!==null)&&kind!=='payments')return invalid('فلتر التاريخ للدفعات بس. شيل from/to من قايمة الفواتير.','filter_unsupported',fromRaw!==null?'from':'to');
   const isDay=(v:string)=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v));
-  if(fromRaw!==null&&!isDay(fromRaw))return invalid('invalid from date','field_invalid_format','from');
-  if(toRaw!==null&&!isDay(toRaw))return invalid('invalid to date','field_invalid_format','to');
+  if(fromRaw!==null&&!isDay(fromRaw))return invalid('تاريخ البداية مش تاريخ صحيح (YYYY-MM-DD).','field_invalid_format','from');
+  if(toRaw!==null&&!isDay(toRaw))return invalid('تاريخ النهاية مش تاريخ صحيح (YYYY-MM-DD).','field_invalid_format','to');
   if(fromRaw!==null&&toRaw!==null&&fromRaw>toRaw)return invalid('بداية الفلتر بعد نهايته. صحّح التاريخين وجرّب تاني.','field_invalid_format','from');
   const fromIso=fromRaw===null?null:zonedToUtc(fromRaw,'00:00',CAIRO_TZ).toISOString();
   const toIso=toRaw===null?null:zonedToUtc(addDays(toRaw,1),'00:00',CAIRO_TZ).toISOString();

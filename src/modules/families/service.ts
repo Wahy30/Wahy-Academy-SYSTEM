@@ -629,7 +629,9 @@ export async function removeChild(ctx: Ctx, familyId: string, childId: string, i
   tx.expect('children', childId, exp);
   tx.assert(CHILD_WITHOUT_ACTIVE_BOOKINGS_SQL, [childId, at]);
   tx.run(`UPDATE children SET deleted_at = ?2, updated_at = ?2 WHERE id = ?1 AND updated_at = ?3`, [childId, at, exp], {
+    // قبل/بعد لحقل الحذف نفسه: الشاتر بيقول إن الطفل اتشال من إمتى بدل كلمة «اتعدّل» المبهمة.
     entity: 'children', entityId: childId, action: 'delete',
+    before: { deleted_at: null, updated_at: exp }, after: { deleted_at: at, updated_at: at },
   });
   tx.emit('family.updated', { familyId, fields: ['children'] });
   try {

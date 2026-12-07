@@ -48,6 +48,8 @@ describe('طلبات الدفع عن طريق الشل', () => {
     expect(text).not.toContain('الصفحة مش متاحة لحسابك');
     expect(host.querySelector('.billing-panel table')).toBeNull();
     expect(calls()).toBe(0);
+    // م٢: اسم التاب في الشريط من جدول المسارات — الشاشة مابتمررش اسم تاب خلاص.
+    expect(visible(host.querySelector('.cp-crumbs')?.textContent)).toContain('مراجعة طلبات الدفع');
   });
 
   it('المالك: نفس الرابط بيقرأ قايمة الطلبات من السيرفر ومن غير سطر القراءة فقط', async () => {

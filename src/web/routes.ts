@@ -1,4 +1,4 @@
-import type { Me } from './api';
+import type { Me, Role } from './api';
 import type { PageArgs } from './hash-route';
 import type { SectionKey } from './shell/sections';
 
@@ -6,6 +6,11 @@ import type { SectionKey } from './shell/sections';
 // كل شاشة بتعلن مسارها هنا مرة واحدة، والتاب بيبقى سطر تحتها بنفس الصفحة: الشريط والعنوان والمنيو
 // والصلاحية كلهم بيقروا من نفس السطر. الصفحة نوعها متولّد من الجدول، فمستحيل توجد صفحة من غير مسار.
 // الشجرة (مين تحت مين في المنيو) في sections.ts وبتشاور على المسارات بمفاتيحها؛ ممنوع تتكرر هنا.
+/** صلاحية تاب واحدة لدور واحد. */
+export type TabAccess = 'allow' | 'read' | 'deny';
+/** نتيجة السؤال عن دور مش مكتوب في الجدول: لسه قرار مفتوح. */
+export type RouteAccess = TabAccess | 'undecided';
+
 export type RouteDef = {
   /** مفتاح ثابت للمسار. المسار الأساسي للصفحة = اسم الصفحة، والتاب = page.tab */
   key: string;
@@ -17,8 +22,12 @@ export type RouteDef = {
   args?: PageArgs;
   /** المسار الأعلى في الشجرة. غيابه = مسار من الدرجة الأولى. */
   parent?: string;
-  /** صلاحية خاصة بالمسار فوق صلاحية الصفحة. غيابها = صلاحية الصفحة بس. */
-  permission?: (me: Me) => boolean;
+  /**
+   * صلاحية التاب لكل دور، بثلاث قيم: `allow` مسموح، `read` مسموح للقراءة بس، `deny` ممنوع.
+   * دور مش مذكور = قرار لسه مفتوح، مش «ممنوع» — ومش بيتكتب في الجدول لحد ما يتقرر.
+   * غياب الحقل كله = صلاحية الصفحة بس (مفيش تاب مميز).
+   */
+  tabAccess?: Partial<Record<Role, TabAccess>>;
 };
 
 // ترتيب المفاتيح هنا هو ترتيب PAGES (اتولّدت منه)، فممنوع إعادة الترتيب من غير قصد.
@@ -44,7 +53,9 @@ export const ROUTE_TABLE = {
     // التابات: نفس الشاشة، هوية مختلفة. الاسم هنا هو اللي الشريط هيستخدمه لما الشاشة تبطّل تمرر تابها (م٢).
     { key: 'billing.payments', label: 'سجل المدفوعات', section: 'accounts', args: { tab: 'payments' }, parent: 'billing' },
     // مراجعة طلبات الدفع للمالك والأدمن بس — نفس شرط الشاشة (billing/ui/client.ts:29) في مكان الصلاحية الموحد.
-    { key: 'billing.requests', label: 'مراجعة طلبات الدفع', section: 'accounts', args: { tab: 'requests' }, parent: 'billing', permission: (me) => me.user.role === 'owner' || me.user.role === 'admin' },
+    // قرار ٧ ديسمبر ٢٠٢٦: المحاسب بيشوف القايمة للقراءة بس (هو اللي بيسجّل الدفعات، ولو مش شايف المعلّق
+    // بيسجّل نفس الدفعة مرتين). المبيعات لسه قرار مفتوح — مش مكتوبة هنا عن قصد.
+    { key: 'billing.requests', label: 'مراجعة طلبات الدفع', section: 'accounts', args: { tab: 'requests' }, parent: 'billing', tabAccess: { owner: 'allow', admin: 'allow', accountant: 'read' } },
   ],
   // الشاشة بتعلن مسارها بنفسها دلوقتي (cfg.crumbs) — بيتشال في م٤.
   billingStatement: [{ key: 'billingStatement', label: 'كشف حساب الأسرة', section: 'dashboard' }],
@@ -100,6 +111,13 @@ export function matchRoute(page: Page, args: PageArgs = {}): Route | undefined {
   const tab = args.tab ?? '';
   return ROUTES.find((r) => r.page === page && (r.args?.tab ?? '') === tab)
     ?? ROUTES.find((r) => r.page === page && !r.args?.tab);
+}
+
+/** صلاحية التاب للدور الحالي. `undecided` = الدور مش مكتوب في الجدول (قرار مفتوح). */
+export function routeAccess(me: Me, page: Page, args: PageArgs = {}): RouteAccess {
+  const def = matchRoute(page, args);
+  if (!def?.tabAccess) return 'allow';
+  return def.tabAccess[me.user.role] ?? 'undecided';
 }
 
 /** اسم الصفحة من غير تاب — للمنيو والاختصارات والمساعد. */

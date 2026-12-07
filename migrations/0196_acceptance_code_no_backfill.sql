@@ -8,6 +8,8 @@
 -- الحذف مقصور على الصفوف اللي الـbackfill كتبها: كود من الستة الجديدة، صف قبوله `amount_mismatch`،
 -- ووقت الصف قبل 0193 نفسه (١٠:٢٨Z). أي قبول حقيقي بعد كده بوقته هو، ومش بيتلمس.
 -- الصف الأصلي في `ledger_reconciliation_acceptances` بيفضل زي ما هو (مرساة تدقيق، مفيش صف بيتغيّر أو يتشال).
+-- تنبيه لمن يقرا الملف بعدين: القبولات السبعة دي (٠٥:٥٢–٠٦:٠١Z) **اختبارات QA** على الستيدج، مش قرارات أحمد.
+-- اللي بيتشال هنا صفوف اختبار كتبها الـbackfill، مفيش قرار مالك بيتلمس.
 DROP TRIGGER ledger_reconciliation_acceptance_codes_no_update;
 DROP TRIGGER ledger_reconciliation_acceptance_codes_no_delete;
 DELETE FROM ledger_reconciliation_acceptance_codes WHERE code IN ('posting_kind_mismatch','journal_currency_mismatch','reversal_entry_mismatch','posting_date_mismatch','line_count_mismatch','line_amount_mismatch') AND created_at < '2026-12-07T10:28:00.000Z' AND EXISTS(SELECT 1 FROM ledger_reconciliation_acceptances a WHERE a.id=ledger_reconciliation_acceptance_codes.acceptance_id AND a.issue='amount_mismatch');

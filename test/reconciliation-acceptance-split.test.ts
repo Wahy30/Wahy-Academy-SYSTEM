@@ -5,6 +5,7 @@ import { beforeAll, it } from 'vitest';
 import { env, expect, resetFamilies, ctx, active, invoice, stmt, run, owner, ulid } from './support/accounting-review-2';
 import { createCard } from './support/families-harness';
 import { recomputeAll } from '../src/modules/billing/reconciliation-issues-store';
+import { ISSUE_CODES } from '../src/modules/billing/ledger-reconciliation';
 const sqlText = import.meta.glob('../migrations/0196_*.sql', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 const migration = Object.values(sqlText)[0]!;
 const deleteStmt = migration.match(/DELETE FROM ledger_reconciliation_acceptance_codes[\s\S]*?;/)?.[0];
@@ -51,10 +52,16 @@ it('قبول بكود قديم مش بيغطي كود جديد، والقبول 
   await recomputeAll(env.DB);
   expect(await accepted(fresh)).toBe(1);
 }, 120000);
-it('كل صف قبول لازم يكون مطابق لبند موجود بالحرف — أي صف بلا بند = أحمر', async () => {
+// قرار الأب ٧ ديسمبر ٢٠٢٦: القبول اليتيم (بند اتصلح في الداتا بعد قبوله) **تحذير** مش أحمر — القبول تاريخ مش خطأ.
+// الأحمر المنفصل: أي كود في `acceptance_codes` مش معروف في `ISSUE_CODES` — ده اللي بيخفي بند.
+it('كود قبول مش معروف في ISSUE_CODES = أحمر، والقبول اليتيم = تحذير', async () => {
   await recomputeAll(env.DB);
   const orphans = (await stmt(`SELECT c.acceptance_id||'|'||c.code AS k FROM ledger_reconciliation_acceptance_codes c
     JOIN ledger_reconciliation_acceptances a ON a.id=c.acceptance_id
     WHERE NOT EXISTS(SELECT 1 FROM reconciliation_issues i WHERE i.source_type=a.source_type AND i.source_id=a.source_id AND i.issue=c.code)`).all<{ k: string }>()).results ?? [];
-  expect(orphans.map((r) => r.k)).toEqual([]);
+  if (orphans.length > 0) console.warn('orphan acceptances (warning, not a failure): ' + JSON.stringify(orphans.map((r) => r.k)));
+  // الأحمر: كود قبول مش معروف في قايمة الأكواد — القبول بيفضل يغطي بند الشاشة مش شايفاه.
+  const codes = (await stmt('SELECT DISTINCT code FROM ledger_reconciliation_acceptance_codes').all<{ code: string }>()).results ?? [];
+  const known = new Set<string>(ISSUE_CODES);
+  expect(codes.map((r) => r.code).filter((c) => !known.has(c))).toEqual([]);
 }, 60000);

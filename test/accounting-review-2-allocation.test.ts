@@ -16,11 +16,11 @@ it('R2-05 A06: compensated allocation drift must not silently change exact repla
  catch(e){if(!/billing_(allocation|credit|payment_deferral)_immutable/.test(String(e)))throw e;expect(await snapshot()).toEqual(before);return;}
  expect(await stmt('SELECT SUM(amount) AS amount FROM payment_allocations WHERE payment_id=?1',r.payment_id).first()).toEqual({amount:300});
  expect(await stmt('SELECT * FROM payment_posting_deferrals WHERE payment_id=?1',r.payment_id).first()).toEqual(proof);
- // التعديل ده برّه الـtx (زي سكربت أو مايجريشن)، فالجدول المشتق مبيتحرّكش لوحده: الشاشة بتعيد الحساب من البصمة،
- // وقفل الفترة بيعيد الحساب كامل ويقارن بالـviews. هنا بنعمل نفس اللي بيعمله قفل الفترة قبل ما نقرا القايمة.
+ // التعديل ده برّه الـtx (زي سكربت أو مايجريشن)، فالجدول المشتق مبيتحرّكش لوحده: القراءة مبقتش بتعيد
+ // الحساب (قرار الأب ٧ ديسمبر ٢٠٢٦)، فالإعادة بقت فعل صريح أو cron. هنا بنعملها بالظبط زي الفعل الصريح.
  await recomputeAll(env.DB);
  const detected=await sourceIssues(env.DB,'payment',r.payment_id),all=await issues();
- expect(detected).toContain('invalid_source');expect(all).toContainEqual(expect.objectContaining({source_type:'payment',source_id:r.payment_id,issue:'invalid_source'}));
+ expect(detected).toContain('invalid_source');expect(all).toContainEqual({source_type:'payment',source_id:r.payment_id,issue:'invalid_source',document_ref:'PAY/2026/00001',document_day:'2026-01-31',journal_posting_date:'2026-02-01'});
  // Detection is not enough if exact replay still returns the altered allocation facts.
  const after=await snapshot();let replay:Awaited<ReturnType<typeof record>>|null=null;
  try{replay=await record(ctx(),v);}catch(e){expect(e).toMatchObject({code:'conflict'});expect(await snapshot()).toEqual(after);return;}

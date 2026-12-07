@@ -102,6 +102,8 @@ export const def: ModuleDef = {
     { method:'GET', path:'/billing/ledger/periods/:period', handler:'ledgerPeriodStateRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/ledger/periods/:period/checklist', handler:'ledgerCloseChecklistRoute', permission:'billing.read' },
     { method:'POST', path:'/billing/ledger/periods/:period/lock', handler:'ledgerPeriodLockRoute', permission:'billing.recordPayment' },
+    // إعادة حساب بنود المطابقة فعل صريح (owner/admin) مسجّل في audit_log — قراءة الشاشة مبقتش بتعيد الحساب.
+    { method:'POST', path:'/billing/ledger/reconciliation/recompute', handler:'recomputeReconciliationRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/payment-requests', handler:'createRequest', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/payment-requests/:id/confirm', handler:'confirmRequest', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/payment-requests/:id/reject', handler:'rejectRequest', permission:'billing.recordPayment' },

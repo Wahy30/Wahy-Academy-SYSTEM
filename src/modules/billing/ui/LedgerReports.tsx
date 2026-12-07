@@ -5,7 +5,7 @@ import { useResource } from '../../../web/useResource';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { Money, Pager, Result, Table } from './parts';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
-import { acceptIssue, canAcceptIssue, canChangePeriodLock, canReadLedgerReports, changeLock, loadChecklist, loadJournal, loadReport, type AcceptedIssue, type Checklist, type Cur, type LedgerIssue, type ReportKind, type ReportRow } from './ledger-reports-client';
+import { acceptIssue, canAcceptIssue, canChangePeriodLock, canReadLedgerReports, changeLock, loadChecklist, loadJournal, loadReport, recomputeIssues, type AcceptedIssue, type Checklist, type Cur, type LedgerIssue, type ReportKind, type ReportRow } from './ledger-reports-client';
 import { readAdSpendEntry } from './ad-spend-client';
 import { DateField } from '../../../web/components';
 // عيلة amount_mismatch من مصدر واحد: الشاشة والـstore بيقروا نفس الثابت.
@@ -131,7 +131,14 @@ function PeriodClose({ me }: { me: Me }) {
   const ok = /^\d{4}-(0[1-9]|1[0-2])$/.test(period), owner = canChangePeriodLock(me);
   const { resource, reload } = useResource(ok ? 'ledger-period:' + me.user.id + ':' + period : null, (s) => loadChecklist(me, period, s));
   // قرار المنسق ٧ ديسمبر ٢٠٢٦: البند اللي قيده مرحّل وثابت مالوش إعادة ترحيل، فطريقه تسوية موثّقة بسبب إلزامي.
-  const [accepting, setAccepting] = useState<LedgerIssue | null>(null), [acceptReason, setAcceptReason] = useState(''), [acceptBusy, setAcceptBusy] = useState(false);
+  const [accepting, setAccepting] = useState<LedgerIssue | null>(null), [acceptReason, setAcceptReason] = useState(''), [acceptBusy, setAcceptBusy] = useState(false), [recomputeBusy, setRecomputeBusy] = useState(false);
+  /** إعادة الحساب فعل صريح: الفترات المفتوحة بس، والفرق بيتعرض مش بيتستبدل في صمت. */
+  async function recomputeNow() {
+    setRecomputeBusy(true); setNotice(null);
+    try { const d = await recomputeIssues(me); setNotice({ ok: true, text: d.added.length === 0 && d.removed.length === 0 ? 'إعادة الحساب خلصت: مفيش فرق (' + d.after + ' بند).' : 'إعادة الحساب خلصت: ' + d.added.length + ' بند جديد، ' + d.removed.length + ' بند اتشال.' }); }
+    catch (e) { setNotice({ ok: false, text: errorText(e) }); }
+    finally { setRecomputeBusy(false); reload(); }
+  }
   const canAccept = canAcceptIssue(me), acceptReady = acceptReason.trim().length >= 3 && acceptReason.trim().length <= 300;
   async function acceptRow(i: LedgerIssue) {
     setAcceptBusy(true); setNotice(null);
@@ -156,6 +163,9 @@ function PeriodClose({ me }: { me: Me }) {
       <p>الحالة: <strong>{c.locked ? 'مقفول' : 'مفتوح'}</strong> · {c.locked ? <>مشاكل مطابقة وقت الإقفال: <strong>{c.issue_count_at_close ?? 'مش مسجّل'}</strong></> : <>مشاكل مطابقة في الشهر ده: <strong>{c.period_issue_count}</strong></>} · قيود مسودة: <strong>{c.draft_journal_count}</strong>{!c.locked && <> · {c.ready ? 'جاهز للإقفال' : 'مش جاهز للإقفال'}</>}</p> {/* حكم الجاهزية لشهر مفتوح بس — شهر مقفول مالهوش جاهزية إقفال (دفعة أرقام المالك 1، رِلي المنسق 2:39:39 م) */}
       {!c.locked&&c.issue_count!==c.period_issue_count&&<p className="hint">إجمالي المطابقة على السيستم كله: <strong>{c.issue_count}</strong> بند — رقم عام للعرض، مش فيتو على الشهر ده.</p>}
       {c.locked&&<p className="hint">حالة الدفاتر دلوقتي: <strong>{c.issue_count}</strong> {c.issue_count===1?'مشكلة':'مشاكل'} في كل الفترات — رقم متغيّر، مش رقم الإقفال.</p>}
+      {/* قرار الأب ٧ ديسمبر ٢٠٢٦: رقم الفترة المقفولة مجمّد عند الإقفال ومش بيتحسب من جديد عند الفتح — بنقول آخر إعادة حساب إمتى. */}
+      <p className="hint">{c.frozen ? 'الرقم مجمّد عند الإقفال. ' : ''}آخر إعادة حساب: <bdi dir="ltr">{(c.recomputed_at ?? '').slice(0,16).replace('T',' ') || 'مش مسجّل'}</bdi></p>
+      {canAccept && <div className="screen-actions"><button type="button" className="billing-secondary" disabled={recomputeBusy} onClick={() => void recomputeNow()}>إعادة حساب البنود</button></div>}
       {/* تقرير الفروق (قرار 7 ديسمبر 2026): العدّاد لوحده كان بيقول «فيه مشاكل» ومحدش يعرف هي إيه.
           كل سطر بيقول المصدر والمشكلة والمستند، والمستند بيتقرا من مساره — الصرف الإعلاني بيفتح صفه هنا. */}
       {c.issues.length>0 && <div className="billing-panel-inner">

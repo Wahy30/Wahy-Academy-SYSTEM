@@ -84,6 +84,9 @@ function bumpChangeSeq(db: D1Database, now: Date): D1PreparedStatement {
     .bind(ulid(), CHANGE_SEQ_KEY, at);
 }
 /** إعادة حساب كاملة من الـ13 view. بتتنادى قبل أي قفل فترة، ومن الـcron، وفي آخر أي سكربت كتابة برّه الـtx. */
+/** إعادة الحساب بتحدّث الجدول من الـ13 view. **رقم الفترة المقفولة** مش بيتقرا من هنا:
+ *  الشاشة بتعرض `issue_count_at_close` المتجمّد في صف الإقفال + «آخر إعادة حساب» (قرار الأب ٧ ديسمبر ٢٠٢٦).
+ *  لو جمّدنا الصفوف نفسها، بند اتحلّ بترحيل معتمد بعد الإقفال كان هيفضل ظاهر «ناقص» للأبد — والجدول لازم يفضل صادق. */
 export function recomputeStatements(db: D1Database): D1PreparedStatement[] {
   const out = [db.prepare('DELETE FROM reconciliation_issues')];
   for (const view of RECON_VIEWS) out.push(db.prepare(SELECT_ROW(view, '1')));
@@ -97,6 +100,25 @@ export function recomputeStatements(db: D1Database): D1PreparedStatement[] {
 }
 export async function recomputeAll(db: D1Database): Promise<void> {
   await db.batch(recomputeStatements(db));
+}
+/** فرق إعادة الحساب: بيتعرض لصاحب الفعل بدل ما الأرقام تتستبدل في صمت. */
+export interface RecomputeDiff { before: number; after: number; added: string[]; removed: string[] }
+export async function recomputeWithDiff(db: D1Database): Promise<RecomputeDiff> {
+  const before = await tableIssueSet(db);
+  await recomputeAll(db);
+  const after = await tableIssueSet(db);
+  const b = new Set(before.map((r) => r.key)), a = new Set(after.map((r) => r.key));
+  return { before: before.length, after: after.length, added: [...a].filter((k) => !b.has(k)).sort(), removed: [...b].filter((k) => !a.has(k)).sort() };
+}
+/** آخر إعادة حساب ناجحة (البصمة بتتحفظ بعد النجاح بس) — السطر اللي بيتعرض جنب الرقم. */
+export async function lastRecomputeAt(db: D1Database): Promise<string | null> {
+  const r = await db.prepare(`SELECT json_extract(value_json,'$.at') AS at FROM settings WHERE key=?1 AND deleted_at IS NULL`).bind(FINGERPRINT_KEY).first<{ at: string | null }>();
+  return typeof r?.at === 'string' ? r.at : null;
+}
+/** آخر إعادة حساب لفترة: صفوفها المجمّدة اتكتبت وقت الإقفال، وأحدث `refreshed_at` ليها هو الرقم المعروض معاها. */
+export async function periodRecomputeAt(db: D1Database, period: string): Promise<string | null> {
+  const r = await db.prepare('SELECT MAX(refreshed_at) AS at FROM reconciliation_issues WHERE period_key=?1 OR posting_period_key=?1').bind(period).first<{ at: string | null }>();
+  return typeof r?.at === 'string' ? r.at : null;
 }
 /**
  * فلتر الفترة الواحد: العدّاد والقايمة والحارس بيستخدموه بالحرف — «العدّاد والقايمة من مصدر واحد بفلتر واحد».
@@ -298,6 +320,10 @@ export async function tableIssueSet(db: D1Database): Promise<(IssueSetRow & { ac
 export interface VerifyResult { ok: boolean; table: number; views: number; missing: string[]; extra: string[] }
 /** بوّابة الإقفال: إعادة حساب كاملة متزامنة، وبعدها مقارنة الجدول بالـviews بند بند.
  *  أي فرق = رفض الإقفال، والبصمة **مش** بتتحفظ (الجدول مايتقالش عليه محدّث). */
+export async function lockedPeriodSet(db: D1Database): Promise<Set<string>> {
+  const r = await db.prepare('SELECT period FROM ledger_effective_period_locks').all<{ period: string }>();
+  return new Set(((r.results ?? []) as { period: string }[]).map((x) => x.period));
+}
 export async function recomputeAndVerify(db: D1Database, now: Date = new Date()): Promise<VerifyResult> {
   await recomputeAll(db);
   const tableRows = await tableIssueSet(db);

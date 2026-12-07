@@ -5,7 +5,7 @@ import { conflict } from './validation';
 import { readPeriodState } from './ledger-periods';
 import { RECONCILIATION_VIEWS,reconcileLedger } from './ledger-reconciliation';
 import { periodDraftJournalCount,periodIssueCount } from './ledger-period-issues';
-import { DOCUMENT_REF_SQL } from './reconciliation-issues-store';
+import { DOCUMENT_REF_SQL,lastRecomputeAt,periodRecomputeAt } from './reconciliation-issues-store';
 import { issueDay } from './ledger-issue-day';
 /** استعلام عدّادات البنود المجمّع (١٣ view في استعلام واحد). مُصدَّر عشان تستات الحقن تشاور عليه بالاسم مش بالنص. */
 export const ISSUE_COUNTS_SQL = `SELECT CASE
@@ -82,5 +82,7 @@ export async function readPeriodCloseChecklist(ctx:Ctx,input:unknown){
   // قرار المنسق ٧ ديسمبر ٢٠٢٦: ready بقى على نطاق الفترة زي can_close بالحرف (كان عام فبيطلع false مع can_close:true
   // في نفس الرد، وده تناقض بيوصل للشاشة)؛ حالة الدفاتر كلها بقت في global_ready الاسم الصريح.
   const periodIssues=await periodIssueCount(ctx,state.period),periodDrafts=await periodDraftJournalCount(ctx,state.period);
-  return {...state,scope:'period' as const,issue_count,issue_count_at_close:state.closed_issue_count??null,counts,draft_journal_count:drafts.count,draft_journal_ids,draft_journal_ids_truncated:drafts.count>100,period_issue_count:periodIssues,period_draft_journal_count:periodDrafts,global_ready:issue_count===0&&drafts.count===0,accepted_issues:accepted.slice(0,50),accepted_truncated:accepted.length>50,orphan_acceptances:orphanRow.c,ready:!state.locked&&periodIssues===0&&periodDrafts===0,can_close:!state.locked&&ctx.auth.principal.kind==='user'&&ctx.auth.principal.role==='owner'&&periodIssues===0&&periodDrafts===0,can_reopen:state.locked&&ctx.auth.principal.kind==='user'&&ctx.auth.principal.role==='owner',...page};
+  // قرار الأب ٧ ديسمبر ٢٠٢٦: الفترة المقفولة رقمها مجمّد ومش بيتحسب من جديد عند الفتح — بنقول آخر إعادة حساب إمتى.
+  const frozen=state.locked,recomputed_at=frozen?await periodRecomputeAt(ctx.db,state.period):await lastRecomputeAt(ctx.db);
+  return {...state,scope:'period' as const,frozen,recomputed_at,issue_count,issue_count_at_close:state.closed_issue_count??null,counts,draft_journal_count:drafts.count,draft_journal_ids,draft_journal_ids_truncated:drafts.count>100,period_issue_count:periodIssues,period_draft_journal_count:periodDrafts,global_ready:issue_count===0&&drafts.count===0,accepted_issues:accepted.slice(0,50),accepted_truncated:accepted.length>50,orphan_acceptances:orphanRow.c,ready:!state.locked&&periodIssues===0&&periodDrafts===0,can_close:!state.locked&&ctx.auth.principal.kind==='user'&&ctx.auth.principal.role==='owner'&&periodIssues===0&&periodDrafts===0,can_reopen:state.locked&&ctx.auth.principal.kind==='user'&&ctx.auth.principal.role==='owner',...page};
 }

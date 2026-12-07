@@ -303,6 +303,9 @@ it('R3-11B real historical issues, late close race, authorized backfill and sepa
     const id=ulid();await run("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at,created_by) VALUES(?1,?2,'2026-01-01','2026-02-01','2026-01-05',?3,?4,0,?4,'open',?5,?5,'user:u_admin')",id,f,currency,amount,at);return id;
   };
   const usd=await insert('USD',123),egp=await insert('EGP',456);
+  // قرار الأب ٧ ديسمبر ٢٠٢٦: القراءة مبقتش بتعيد الحساب (ممنوع write على GET). الكتابة المباشرة دي مش بتعدّي
+  // على هوك المعاملة، فبنعمل الفعل الصريح اللي بيعمله المالك — نفس اللي بيعمله الـcron كل ٥ دقايق.
+  await recomputeAll(env.DB);
   const expected:LegacyIssue[]=[{source_type:'invoice',source_id:usd,issue:'missing'},{source_type:'invoice',source_id:egp,issue:'missing'}];expected.sort(compare);
   const before=await stable();for(const limit of pageSizes)await sweep(expected,limit,'actual historical');
   expect(await stable()).toEqual(before);expect((await check(1)).issue_count).toBe(2);
@@ -312,6 +315,8 @@ it('R3-11B real historical issues, late close race, authorized backfill and sepa
   await expect(run("INSERT INTO period_lock_actions(id,period,version,action,created_at,created_by) VALUES(?1,'2026-01',1,'close',?2,'user:u_owner')",ulid(),mar.toISOString())).rejects.toThrow(/ledger_reconciliation_conflict/);
   expect(await stable()).toEqual(before);
   for(const id of [usd,egp])await backfillLedgerSource(ctx(owner,env.DB,jan),{source_type:'invoice',source_id:id});
+  // الترحيل بيحلّ البند، بس هوك المعاملة مش بيمسك `journal_entries` (مصدره في صفّه)، فالتحديث بيجي من الفعل الصريح/الـcron.
+  await recomputeAll(env.DB);
   expect((await check(100)).ready).toBe(true);
   const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
   let late='',winner:Awaited<ReturnType<typeof stable>>|undefined,batches=0;

@@ -90,10 +90,11 @@ describe('expense screen, proposed endpoints only',()=>{
   expect(host.textContent).not.toContain('حسابك للقراءة فقط');expect(button('جديد')?.disabled).toBe(false);
   await act(async()=>host.querySelector<HTMLTableRowElement>('table[aria-label="قائمة المصروفات"] tbody tr')!.click());
   await vi.waitFor(()=>expect(host.querySelector('.wahy-form-sheet .expense-record')).not.toBeNull());
-  expect(host.textContent).toContain('مسودة محفوظة');expect(host.textContent).toContain('السجل ده للعرض عندك');expect(button('تعديل المسودة')).toBeUndefined();expect(button('مراجعة ترحيل المصروف')).toBeUndefined();expect(button('مراجعة الإلغاء')).toBeUndefined();expect(button('مراجعة العكس')).toBeUndefined();expect(host.querySelector('form')).toBeNull();
+  expect(host.textContent).toContain('مسودة محفوظة');expect(host.textContent).toContain('تقدر تسجّل مصروفات جديدة');expect(button('مصروف جديد')).toBeDefined();expect(button('تعديل المسودة')).toBeUndefined();expect(button('مراجعة ترحيل المصروف')).toBeUndefined();expect(button('مراجعة الإلغاء')).toBeUndefined();expect(button('مراجعة العكس')).toBeUndefined();expect(host.querySelector('form')).toBeNull();
   expect(fetch.mock.calls.every(([u,i])=>i?.method==='GET'&&!u.includes('expense-categories')&&!u.includes('/chatter/'))).toBe(true);
   await vi.waitFor(()=>expect(button('رجوع للقائمة')).toBeDefined());await click('رجوع للقائمة');
   await vi.waitFor(()=>expect(host.querySelectorAll('table[aria-label="قائمة المصروفات"] tbody tr')).toHaveLength(3));
+  await click('جديد');await vi.waitFor(()=>expect(host.querySelector('form')).not.toBeNull());expect(host.textContent).toContain('تسجيل مصروف جديد');expect(fetch.mock.calls.some(([u])=>String(u).endsWith('/expense-categories'))).toBe(true);
   await open(actor('owner'));await vi.waitFor(()=>expect(button('جديد')).toBeDefined());expect(button('جديد')?.disabled).toBe(false);
   await click('جديد');await vi.waitFor(()=>expect(host.querySelector('form')).not.toBeNull());
   bad=true;await open({...actor('owner'),user:{...actor('owner').user,id:'bad-fixture-owner'}});

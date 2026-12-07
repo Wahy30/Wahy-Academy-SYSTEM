@@ -5,6 +5,7 @@ import { record } from '../src/modules/billing/service';
 import { createRefundApproval,recordRefund } from '../src/modules/billing/refunds';
 import { backfillLedgerSource } from '../src/modules/billing/ledger-reconciliation';
 import { sourceIssues } from '../src/modules/billing/ledger-legacy';
+import { guardDistinctConfirmer,SOLE_OWNER_SELF_APPROVAL } from '../src/modules/billing/ledger-common';
 import { module } from '../src/modules/billing/module';
 import { module as chatterModule } from '../src/modules/chatter/module';
 import { buildRuntime } from '../src/worker/registry';
@@ -21,6 +22,13 @@ beforeAll(async()=>{
  const body={payment_id:paymentId,amount:100,currency:'USD',reason_code:'service_cancelled',allocations:[{allocation_id:allocation.id,amount:100}],idempotency_key:crypto.randomUUID(),requester_user_id:'u_owner2'};
  const a=await createRefundApproval(ctx(owner),body);v={approval_id:a.approval_id,idempotency_key:body.idempotency_key};expect(await issues()).toEqual([]);await close('2026-03');
 },120000);
+// الحالة اللي كانت ضايعة: نفس المالك ينشئ المرتجع وينفّذه. القاعدة ترفضه، والاستثناء الوحيد للمرتبات
+// (قرار المنسق 4:17 م بتفويض أحمد) — أي استثناء للمرتجع محتاج مايجريشن لتريجرات maker-checker.
+it('R2-06 sole owner: creating and executing the same refund is rejected with «المنشئ لا يعتمد بنفسه»',async()=>{
+ expect(SOLE_OWNER_SELF_APPROVAL).toBe(false);
+ const actor=ctx(owner).tx.actor;
+ await expect(guardDistinctConfirmer(ctx(owner),actor,actor)).rejects.toMatchObject({message:'المنشئ لا يعتمد بنفسه'});
+});
 it('R2-06 actual refund outbox handler cannot authorize deferral; retry and duplicate after authorized backfill are read-only',async()=>{
  // Independent file/fixture: no prior historical backfill or reopen can contaminate this oracle.
  expect(await stmt('SELECT COUNT(*) AS n FROM refunds WHERE payment_id=?1',paymentId).first()).toEqual({n:0});

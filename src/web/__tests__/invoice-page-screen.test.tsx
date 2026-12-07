@@ -378,3 +378,45 @@ it('شريط الحالة بيعلّم الحالة الحالية وأزرار�
   expect([...bar.querySelectorAll('button')].map(b => b.textContent)).toContain('تسجيل دفعة');
   expect([...bar.querySelectorAll('button')].map(b => b.textContent)).not.toContain('إصدار الفاتورة');
 });
+
+// شريط الركن: مكوّن كلود المشترك (`web/ribbon/StateRibbon`)، والنص والدرجة من `invoiceRibbonState`
+// — الشاشة مالهاش منطق حالة ولا نص مكتوب فيها (قرار المنسق 7 ديسمبر 2026).
+it('شريط الركن: «مسوّاة جزئيًا» على صادرة جزئية، ابن مباشر للكارت، والدرجة success-soft', { timeout: 20000 }, async () => {
+  await open(issued());
+  const ribbon = host.querySelector('.state-ribbon')!;
+  expect(ribbon).not.toBeNull();
+  expect(ribbon.textContent).toBe('مسوّاة جزئيًا');
+  expect(ribbon.getAttribute('data-tone')).toBe('success-soft');
+  expect(ribbon.getAttribute('aria-label')).toBe('حالة الدفع: مسوّاة جزئيًا');
+  expect(ribbon.parentElement?.className).toContain('wahy-form-sheet');
+});
+
+it('شريط الركن: تغطية الإشعار الدائن بتظهر في نص الشريط', { timeout: 20000 }, async () => {
+  await open(issued({ credit_note_reduction: 150 }));
+  expect(host.querySelector('.state-ribbon')?.textContent).toBe('مسوّاة جزئيًا بإشعار دائن');
+});
+
+it('شريط الركن: «مسددة بالكامل» على مدفوعة، و«ملغاة» على ملغاة', { timeout: 20000 }, async () => {
+  const paid = issued();
+  await open({ ...paid, invoice: { ...(paid.invoice as Record<string, unknown>), status: 'paid', settlement: 'settled_in_full' } });
+  expect(host.querySelector('.state-ribbon')?.textContent).toBe('مسددة بالكامل');
+  expect(host.querySelector('.state-ribbon')?.getAttribute('data-tone')).toBe('success');
+});
+
+it('شريط الركن: «ملغاة» بدرجة danger', { timeout: 20000 }, async () => {
+  const page = issued();
+  await open({ ...page, invoice: { ...(page.invoice as Record<string, unknown>), status: 'void' } });
+  expect(host.querySelector('.state-ribbon')?.textContent).toBe('ملغاة');
+  expect(host.querySelector('.state-ribbon')?.getAttribute('data-tone')).toBe('danger');
+});
+
+it('شريط الركن: المسودة وغير المسددة مفيش ليهم شريط خالص', { timeout: 20000 }, async () => {
+  await open(issued({ invoice: { ...(issued().invoice as Record<string, unknown>), status: 'open', settlement: 'unsettled' } }));
+  expect(host.querySelector('.state-ribbon')).toBeNull();
+});
+
+it('شريط الركن: المسودة مالهاش شريط', { timeout: 20000 }, async () => {
+  await open({ draft: { id: '01M8ZKTKX8X225JVQSEYE2SSG0', family_id: FAM, reference: null, period_start: '2026-11-01', period_end: '2026-12-01', due_date: '2026-11-05', currency: 'USD', subtotal: 1000, discount_total: 0, total: 1000, status: 'draft', family_name: 'أسرة محمد', lines: [], returned: false },
+    actions: { edit_draft: { visible: true, allowed: true }, confirm_draft: { visible: true, allowed: true }, cancel_draft: { visible: true, allowed: true }, note: { visible: false } } });
+  expect(host.querySelector('.state-ribbon')).toBeNull();
+});

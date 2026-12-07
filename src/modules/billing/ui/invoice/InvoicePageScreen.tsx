@@ -6,6 +6,8 @@ import { ltrIsolate } from '../../../../web/components';
 import { TableScroll } from '../../../../web/list/TableScroll';
 import { Money, RECORD_PAYMENT_NOTE, UnavailableInline, noInvoiceReference } from '../parts';
 import { documentText, settlementHeadline, settlementText } from '../../settlement-labels';
+import { invoiceRibbonState } from '../../ribbon-state';
+import { StateRibbon } from '../../../../web/ribbon/StateRibbon';
 import { ReasonedButton } from '../../../../web/disabled-reason';
 import { ActionBar, ActionButton, LOCAL_ACTION, type ActionTone, type ActionView } from '../../../../web/actions';
 import { returnToDraft, validId, draftIssueFailure, canRecord } from '../client';
@@ -133,6 +135,9 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   // قرار اللجنة 7 ديسمبر 2026: الشريط بياخد حالته من التصنيف المشتق اللي السيرفر بيبعته — مكانش فيه مصدرين.
   const barDoc = isDraft ? 'draft' : data?.invoice?.status === 'void' ? 'void' : ((data as { invoice?: { document?: string | null } } | null)?.invoice?.document ?? 'issued');
   const barSettlement = isDraft ? null : ((data as { invoice?: { settlement?: string | null } } | null)?.invoice?.settlement ?? null);
+  // شريط الركن: مكوّن كلود المشترك (`web/ribbon/StateRibbon`) — النص والدرجة من دالة واحدة،
+  // والشاشة مالهاش أي منطق حالة (طلب المنسق 7 ديسمبر 2026). المسودة والتحميل: مفيش شريط.
+  const ribbon = data && doc ? invoiceRibbonState(barDoc, barSettlement, coverage) : null;
   // شريط التنبيهات (طلب أحمد 7 ديسمبر، شكل أودو): كل ملاحظة تخص الفاتورة في مكان واحد تحت الأزرار وفوق المستند —
   // نتيجة آخر إجراء، الرصيد الدائن اللي يقدر يسدد الفاتورة، الاستحقاق اللي عدّى، وأسباب المنع.
   const issuedDoc = !isDraft ? (data as IssuedDoc | null) : null;
@@ -189,6 +194,8 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
         <ActionButton key="close" tone="utility" action={LOCAL_ACTION} label="إغلاق" onClick={onClose} />
         </ActionBar>
       </InvoiceStatusBar>} aside={data && doc && canReadChatter(me,isDraft?'invoice_draft':'invoice') && <aside><Chatter me={me} entityType={isDraft ? 'invoice_draft' : 'invoice'} entityId={chatterId} extra={chatterExtra} /></aside>}><FormSheet>
+    {/* شريط الركن ابن مباشر للكارت (`.wahy-form-sheet`) — الـCSS بتاع المكوّن بيخلّي الأب position:relative لوحده. */}
+    {ribbon && <StateRibbon text={ribbon.text} tone={ribbon.tone} />}
     {/* قاعدة 5 ديسمبر: الفعل اللي الحساب مايقدرش يعمله يختفي مع سطر بيقول مين المسؤول (QA: المحاسب شاف زر تسجيل دفعة وضغطه فرجع 403). */}
     {/* QA 5 ديسمبر: بعد «تأكيد وإصدار» الصفحة بتاخد ثواني لحد ما التحميل يخلص — هيكل تحميل بدل نص «جارٍ تحميل» أو «مش متاح». */}
     {!data && !error && <div className="invoice-skeleton" role="status" aria-busy="true" aria-label="جارٍ تحميل الفاتورة"><span className="invoice-skeleton-bar w40" /><span className="invoice-skeleton-bar w70" /><span className="invoice-skeleton-bar w55" /><span className="invoice-skeleton-bar w90" /><span className="invoice-skeleton-bar w65" /></div>}

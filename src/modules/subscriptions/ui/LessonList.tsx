@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { EmptyState, ErrorState, FilterBar, StatusBadge, ltrIsolate } from '../../../web/components';
+import { EmptyState, ErrorState, FilterBar, ListCountLine, StatusBadge } from '../../../web/components';
 import { DateField } from '../../../web/components';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { useToolbar } from '../../../web/shell/ControlPanel';
@@ -48,5 +48,6 @@ export function LessonList({me,data,labels,onOpen,onMore,moreBusy,moreError}:{me
     {key:'changed',label:'اللي غيّر الموعد',render:l=>l.changed_by_party?labelFor(labels.changed_by_parties,l.changed_by_party):''},
   ];
   if(anyLink) columns.push({key:'link',label:'الرابط',render:l=>l.join_url?<StartLessonButton lesson={l}/>:''});
-  return <>{data.total!==undefined&&data.total>data.rows.length&&<p role="status" className="hint">معروض {ltrIsolate(`${data.rows.length ? '1' : '0'}-${data.rows.length} / ${data.total}`)} حصة بالفلتر الحالي.</p>}{data.limitReached&&onMore&&<p role="status" className="hint">معروض {ltrIsolate(`${data.rows.length ? '1' : '0'}-${data.rows.length}`)} حصة، وفيه حصص أكتر في نفس الفلتر. <button type="button" className="link" disabled={moreBusy} onClick={onMore}>{moreBusy?'جارٍ التحميل…':'عرض المزيد'}</button>{moreError&&<span role="alert"> تعذر تحميل المزيد. جرّب تاني.</span>}</p>}{data.limitReached&&!onMore&&<p role="status" className="hint">تم الوصول لحد النتائج: {data.rows.length ? 'معروض أول ' + data.rows.length + ' صف بس، و' : ''}ممكن فيه صفوف تانية مش ظاهرة. ضيّق الفلاتر أو زوّد حد النتائج.</p>}{!data.rows.length?<EmptyState/>:<ListView label="قائمة الحصص" rows={data.rows} rowKey={l=>l.id} columns={columns} tableLayout="responsive"/>}</>;
+  const noMore=data.limitReached&&!onMore?`تم الوصول لحد النتائج: ${data.rows.length?'معروض أول '+data.rows.length+' صف بس، و':''}ممكن فيه صفوف تانية مش ظاهرة. ضيّق الفلاتر أو زوّد حد النتائج.`:undefined;
+  return <><ListCountLine shown={data.rows.length} total={data.total} unit="حصة" onMore={data.limitReached?onMore:undefined} moreBusy={moreBusy} moreError={!!moreError} noMoreNote={noMore}/>{!data.rows.length?<EmptyState/>:<ListView label="قائمة الحصص" rows={data.rows} rowKey={l=>l.id} columns={columns} tableLayout="responsive"/>}</>;
 }

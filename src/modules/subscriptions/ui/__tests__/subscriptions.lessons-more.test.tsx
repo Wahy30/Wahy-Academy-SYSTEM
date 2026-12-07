@@ -19,6 +19,13 @@ const button = () => [...host.querySelectorAll('button')].find(b => b.textConten
 const ids = () => [...host.querySelectorAll('[data-id^="fictional-lesson-"]')].map(e => e.getAttribute('data-id'));
 
 describe('lessons load more', () => {
+  it('سطر عدّاد واحد بس: العدد و«عرض المزيد» في نفس السطر وrole="status" مرة واحدة', async () => {
+    await mount({ rows: [row(0), row(1)], limitReached: true, next: { starts_at: row(1).starts_at, id: row(1).id }, total: 272 });
+    const statuses = [...host.querySelectorAll('[role="status"]')];
+    expect(statuses.length).toBe(1);
+    expect(visible(statuses[0]!.textContent)).toContain('معروض 1-2 من 272 حصة');
+    expect(statuses[0]!.querySelector('button')!.textContent).toBe('عرض المزيد');
+  });
   it('fetches the page after the last row with the same query, appends without duplicates, and stops when the server has no more', async () => {
     const next0 = { starts_at: row(1).starts_at, id: row(1).id };
     const spy = vi.spyOn(client, 'listLessons').mockResolvedValue({ rows: [row(1), row(2)], limitReached: false });

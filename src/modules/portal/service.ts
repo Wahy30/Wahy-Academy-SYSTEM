@@ -252,7 +252,8 @@ export async function runSendLogin(_job: JobRecord, ctx: HandlerCtx): Promise<Jo
  * بتتحسب، والطلبات المتوازية مش بتتخطى الحد (upsert واحد بيرجّع العدّاد الجديد).
  * الحد أعلى من حد الدخول (٤×) لأن فتح رابط عادي مش محاولة تخمين.
  */
-const VERIFY_MAX_ATTEMPTS = RATE_LIMIT.maxFails * 4;
+// حد البوابة مستقل بيه عن حد الدخول (٥/٥ دقايق زي الأصل): ٢٠ محاولة فتح رابط، عشان تغيير حد الدخول مايغيّرش سلوك البوابة.
+const VERIFY_MAX_ATTEMPTS = 20, VERIFY_WINDOW_MS = 5 * 60 * 1000, VERIFY_LOCK_MS = 5 * 60 * 1000;
 export const portalVerifyGuard: RouteGuard = async (c) => {
   const now = new Date(), at = now.toISOString();
   const row = await c.env.DB.prepare(
@@ -264,7 +265,7 @@ export const portalVerifyGuard: RouteGuard = async (c) => {
        locked_until = CASE WHEN first_fail_at > ?4 AND fail_count + 1 > ?5 THEN ?6 ELSE locked_until END,
        updated_at   = ?3
      RETURNING fail_count, locked_until`,
-  ).bind(ulid(), await portalVerifyIpKey(c.req.raw), at, new Date(now.getTime() - RATE_LIMIT.windowMs).toISOString(), VERIFY_MAX_ATTEMPTS, new Date(now.getTime() + RATE_LIMIT.lockMs).toISOString())
+  ).bind(ulid(), await portalVerifyIpKey(c.req.raw), at, new Date(now.getTime() - VERIFY_WINDOW_MS).toISOString(), VERIFY_MAX_ATTEMPTS, new Date(now.getTime() + VERIFY_LOCK_MS).toISOString())
     .first<{ fail_count: number; locked_until: string | null }>();
   if (row?.locked_until && Date.parse(row.locked_until) > now.getTime()) {
     const retryAfter = Math.max(1, Math.ceil((Date.parse(row.locked_until) - now.getTime()) / 1000));

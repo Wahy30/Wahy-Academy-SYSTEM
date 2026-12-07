@@ -40,7 +40,10 @@ export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 /** جلسة نص الطريق (مستني كود 2FA أو تفعيله). */
 export const PARTIAL_SESSION_TTL_MS = 10 * 60 * 1000;
 /** rate limit: ٥ محاولات غلط خلال ٥ دقايق ← قفل ٥ دقايق (لليوزر وللـ IP كل واحد لوحده). قرار أحمد ٢٨ نوفمبر. */
-export const RATE_LIMIT = { maxFails: 5, windowMs: 5 * 60 * 1000, lockMs: 5 * 60 * 1000 } as const;
+// قرار 7 ديسمبر 2026 (عيب تشغيلي: مكتب ٦ موظفين على شبكة واحدة اتقفل بسبب ٥ غلطات على حساب واحد):
+// القفل أساسًا على **الحساب** (١٠ محاولات / ١٥ دقيقة)، والـIP حاجز أعلى بكتير (٥٠ محاولة / ٥ دقايق) يمنع الهجوم الجماعي بس.
+export const RATE_LIMIT = { maxFails: 10, windowMs: 15 * 60 * 1000, lockMs: 15 * 60 * 1000 } as const;
+export const IP_RATE_LIMIT = { maxFails: 50, windowMs: 5 * 60 * 1000, lockMs: 5 * 60 * 1000 } as const;
 
 export type SessionStage = 'mfa_pending' | 'mfa_enroll' | 'full';
 
@@ -140,11 +143,21 @@ export const portalVerifyIpKey = (req: Request) => keyHash(`portal-verify-ip:${c
 
 export async function assertNotLocked(db: D1Database, keys: string[], now: Date) {
   const marks = keys.map((_, i) => `?${i + 2}`).join(',');
-  const hit = await db
-    .prepare(`SELECT 1 AS x FROM login_attempts WHERE locked_until > ?1 AND key_hash IN (${marks}) LIMIT 1`)
+  const rows = await db
+    .prepare(`SELECT key_hash, locked_until FROM login_attempts WHERE locked_until > ?1 AND key_hash IN (${marks})`)
     .bind(now.toISOString(), ...keys)
-    .first();
-  if (hit) throw new ApiError('rate_limited', 'too many failed attempts, try again later');
+    .all<{ key_hash: string; locked_until: string }>();
+  const hits = rows.results ?? [];
+  if (!hits.length) return;
+  // الرسالة بتقول المدة (عيب 7 ديسمبر 2026: كانت «too many failed attempts» من غير مدة ومن غير تفريق بين الحساب والشبكة).
+  const until = hits.reduce((m, r) => Math.max(m, Date.parse(r.locked_until)), 0);
+  const minutes = Math.max(1, Math.ceil((until - now.getTime()) / 60000));
+  const account = hits.some(r => r.key_hash === keys[0]);
+  throw new ApiError('rate_limited',
+    account
+      ? `الحساب مقفول مؤقتًا بعد محاولات دخول غلط كتير. حاول تاني بعد ${minutes} دقيقة، أو اطلب من المالك يفتحه.`
+      : `محاولات دخول غلط كتير من الشبكة دي. حاول تاني بعد ${minutes} دقيقة، أو جرّب شبكة تانية.`,
+    'too_many_attempts');
 }
 
 /**
@@ -153,10 +166,10 @@ export async function assertNotLocked(db: D1Database, keys: string[], now: Date)
  * فدفعة طلبات متوازية جدًا ممكن تعدّي أكتر من ٥ تخمينات قبل ما العداد يلحق. القفل بيتطبق بعدها على طول.
  * وقفل اليوزر معناه إن أي حد يقدر يقفل حساب ٥ دقايق بـ ٥ محاولات غلط (قرار أحمد ٢٨ نوفمبر: ٥ محاولات في ٥ دقايق) — tradeoff موثق في DEPLOY.md.
  */
-export function recordFailure(tx: Tx, keys: string[], now: Date, reason: string) {
+export function recordFailure(tx: Tx, keys: string[], now: Date, reason: string, policy: { maxFails: number; windowMs: number; lockMs: number } = RATE_LIMIT) {
   const at = now.toISOString();
-  const windowStart = new Date(now.getTime() - RATE_LIMIT.windowMs).toISOString();
-  const lockUntil = new Date(now.getTime() + RATE_LIMIT.lockMs).toISOString();
+  const windowStart = new Date(now.getTime() - policy.windowMs).toISOString();
+  const lockUntil = new Date(now.getTime() + policy.lockMs).toISOString();
   for (const k of keys) {
     tx.run(
       `INSERT INTO login_attempts (id, key_hash, fail_count, first_fail_at, locked_until, created_at, created_by, updated_at)
@@ -166,7 +179,7 @@ export function recordFailure(tx: Tx, keys: string[], now: Date, reason: string)
          locked_until  = CASE WHEN first_fail_at > ?4 AND fail_count + 1 >= ?5 THEN ?6 ELSE locked_until END,
          first_fail_at = CASE WHEN first_fail_at <= ?4 THEN ?3 ELSE first_fail_at END,
          updated_at    = ?3`,
-      [ulid(), k, at, windowStart, RATE_LIMIT.maxFails, lockUntil, tx.actor],
+      [ulid(), k, at, windowStart, policy.maxFails, lockUntil, tx.actor],
       { entity: 'login_attempts', entityId: k.slice(0, 16), action: 'login_failed', after: { reason } },
     );
   }
@@ -298,9 +311,10 @@ export async function login(c: Context<AppEnv>, input: Record<string, unknown>, 
     ? !!(await db.prepare(`SELECT 1 FROM users u WHERE u.id = ?1 AND ${TEACHER_LOGIN_ALLOWED_SQL}`).bind(user.id).first())
     : false;
   if (!user || !ok || user.active !== 1 || !allowed) {
-    recordFailure(tx, [uKey, await ipKey(c.req.raw)], now, 'bad_credentials');
+    recordFailure(tx, [uKey], now, 'bad_credentials');
+    recordFailure(tx, [await ipKey(c.req.raw)], now, 'bad_credentials', IP_RATE_LIMIT);
     await tx.commit();
-    throw new ApiError('unauthorized', 'invalid username or password');
+    throw new ApiError('unauthorized', 'اسم المستخدم أو كلمة السر غلط. اتأكد من البيانات وجرّب تاني.');
   }
   // migration 0156: الدور الفعلي من role_key (سقوط آمن على role القديم) — من غيره المحاسب كان بيدخل بصلاحيات «التنسيق» ومن غير إلزام التحقق.
   const effective: UserRow = { ...user, role: (user.role_key ?? user.role) as Role };
@@ -321,7 +335,8 @@ function markLogin(tx: Tx, userId: string, now: Date) {
 }
 
 async function failCode(c: Context<AppEnv>, user: UserRow, now: Date, reason: string): Promise<never> {
-  recordFailure(c.var.tx, [await usernameKey(user.username), await ipKey(c.req.raw)], now, reason);
+  recordFailure(c.var.tx, [await usernameKey(user.username)], now, reason);
+  recordFailure(c.var.tx, [await ipKey(c.req.raw)], now, reason, IP_RATE_LIMIT);
   await c.var.tx.commit();
   throw new ApiError('unauthorized', 'invalid code');
 }

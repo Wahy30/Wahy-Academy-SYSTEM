@@ -135,10 +135,13 @@ export function parseTarget(entityType: unknown, entityId: unknown): { entityTyp
 /** الأكواد المسموحة لصفوف النظام — النص العربي بيتولد هنا، مفيش نص حر من بره. */
 const SYSTEM_BODIES = {
   'invoice.created': 'تم إنشاء فاتورة',
+  // قرار ٧ ديسمبر ٢٠٢٦: دمج الأسر أخطر إجراء على بيانات أسرة، فلازم يبقى في الشاتر سطر مفهوم على الكارتين.
+  'family.merged': 'اتدمجت أسرة في الأسرة دي',
+  'family.merged_into': 'الأسرة دي اتدمجت في أسرة تانية، والكارت ده اتقفل',
 } as const;
 export type SystemCode = keyof typeof SYSTEM_BODIES;
 /** الوحدات المسموح لها تكتب صف نظام — بتتسجل هنا، مش أي موديول بيقدر. */
-const SYSTEM_SOURCES = ['billing'] as const;
+const SYSTEM_SOURCES = ['billing', 'families'] as const;
 export type SystemSource = (typeof SYSTEM_SOURCES)[number];
 
 /**

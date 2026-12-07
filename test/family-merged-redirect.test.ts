@@ -40,3 +40,20 @@ const forbidden = { status: 403, json: { error: { code: 'forbidden', message: RE
   expect(await req('GET', path(target), 'teacher')).toEqual(forbidden);
   expect(await req('GET', path(missing), 'teacher')).toEqual(forbidden);
 }, 120000);
+
+// قرار ٧ ديسمبر ٢٠٢٦: دمج الأسر كان بيسيب أثر تقني بس (merge/merge_*) من غير سطر مفهوم، وعلى الكارت الهدف وحده.
+it('الدمج بيسيب سطر مفهوم في شاتر الأسرة الهدف والمصدر', async () => {
+  const s = await createCard('+12025550191', { assignee_id: 'u_sales' });
+  const t = await createCard('+12025550192', { assignee_id: 'u_sales' });
+  const source = s.family.id, target = t.family.id;
+  const merged = await req('POST', path(target) + '/merge', 'admin', { source_family_id: source, expected_updated_at: await getStamp(target), source_expected_updated_at: await getStamp(source) });
+  expect(merged.status).toBe(200);
+  const targetChatter = JSON.stringify((await req('GET', '/chatter/family/' + target, 'admin')).json);
+  expect(targetChatter).toContain('اتدمجت أسرة في الأسرة دي');
+  expect(targetChatter).toContain('أطفال اتنقلوا');
+  expect(targetChatter).toContain(source);
+  // الكارت المصدر مقفول (404 بالتصميم)، فالسطر بيتحفظ في سجله ومش بيتقرا من شاشة — بيتأكد من الصف نفسه.
+  const sourceRow = await env.DB.prepare("SELECT body, meta_json FROM entity_messages WHERE entity_type = 'family' AND entity_id = ?1 AND kind = 'system'").bind(source).first<{ body: string; meta_json: string }>();
+  expect(sourceRow!.body).toContain('اتقفل');
+  expect(sourceRow!.meta_json).toContain(target);
+});

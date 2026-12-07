@@ -7,7 +7,7 @@ import { record } from '../src/modules/billing/service';
 import { sourceIssues } from '../src/modules/billing/ledger-legacy';
 import { readPeriodCloseChecklist } from '../src/modules/billing/ledger-close-checklist';
 import { acceptReconciliationIssue, RECONCILIATION_VIEWS } from '../src/modules/billing/ledger-reconciliation';
-import { recomputeAll } from '../src/modules/billing/reconciliation-issues-store';
+import { recomputeAll,tablePeriodCount } from '../src/modules/billing/reconciliation-issues-store';
 import { readPeriodState,changePeriodLock } from '../src/modules/billing/ledger-periods';
 import { redactAudit } from '../src/worker/audit-redaction';
 const at=jan.toISOString(),timeout=120000;
@@ -191,3 +191,19 @@ it('R3-13 the combined issues view returns exactly the 13 source views',async()=
     expect(new Set(all.map(key)).size).toBe(all.length); // مفيش تكرار من التركيب
   }finally{await setStatus(i,'partial').run();}
 },timeout);
+
+// قرار ٧ ديسمبر ٢٠٢٦: البند بيمنع **الفترتين** — فترة مستنده وفترة ترحيل قيده.
+// الصف هنا صناعي ومقصود: الحالة اللي كسرت الستيدج (مستند سبتمبر، قيد مرحّل ديسمبر) مش بتتولّد من مسار عادي
+// في التستات، فبنكتب الصف بقيمتيه ونتحقق من القارئين الاتنين: العدّاد والحارس.
+it('R3-06 البند المزدوج: عدّاد الفترة بيعد البند في شهر مستنده وشهر ترحيل قيده',async()=>{
+  const id=ulid();
+  await run("INSERT INTO reconciliation_issues(issue_key,source_type,source_id,issue,issue_day,period_key,posting_period_key,family_id,currency,amount,status,accepted,version,refreshed_at) VALUES(?1,'payment',?2,'payment_without_journal','2026-09-15','2026-09','2026-12',NULL,'USD',100,NULL,0,1,'2026-12-07T00:00:00.000Z')",'r306|'+id,id);
+  // العدّاد بيعد البند في الشهرين (وده اللي بيخلي الشاشة تقول «مش جاهز» بدل ما تقول جاهز والحارس يرفض).
+  // بنقرا `tablePeriodCount` على اتصال الداتابيز المباشر: الـchecklist بيقرا من سيشن بbokmark قديم في الهارنس،
+  // فمش بيشوف صف اتكتب بعده في نفس التست — والعقد اللي بنختبره هنا هو دالة العدّاد نفسها.
+  expect(await tablePeriodCount(env.DB,'2026-09')).toBe(1);
+  expect(await tablePeriodCount(env.DB,'2026-12')).toBe(1);
+  expect(await tablePeriodCount(env.DB,'2026-10')).toBe(0);
+  // ملاحظة نطاق: ده عقد **العدّاد** بس. الحارس (0185) بيقرا الـviews مش الجدول، فشرط `OR` في الـ١٣ حارس
+  // وتست الرفض بتاعه بيشحنوا مع بعض في كوميت تاني — صف صناعي في الجدول مش بيحرّك الحارس أصلًا.
+});

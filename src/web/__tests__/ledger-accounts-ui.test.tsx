@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me, Role } from '../api';
 import { canOpenPage } from '../access';
 import { LedgerAccounts, validCode } from '../../modules/billing/ui/LedgerAccounts';
+import { PanelHost } from '../shell/ControlPanel';
 const me = (role: Role): Me => ({ user: { id: 'fictional-' + role, name: 'تجريبي', username: 'fake', role, totp_enabled: true, mfa_required: true }, permissions: ['billing.read', 'billing.recordPayment', 'account.self'] });
 const json = (data: unknown) => new Response(JSON.stringify(data), { status: 200, headers: { 'content-type': 'application/json' } });
 const acct = { account_id: 'a1', code: 'cash', label: 'كاش', account_type: 'asset', active: true, updated_at: '2026-12-01T10:00:00.000Z' };
@@ -38,7 +39,9 @@ describe('ledger accounts screen', () => {
       { account_id: 'a2', code: 'receivable', number: '1040', label: 'مدينو الرسوم الدراسية (الأسر)', account_type: 'asset', active: true, updated_at: 'x' },
     ];
     vi.stubGlobal('fetch', vi.fn(async () => json({ accounts: rows })));
-    await act(async () => root.render(<LedgerAccounts me={me('owner')} />));
+    // البحث بقى في شريط التحكم، فالتست بيركّب الحاوية ويستنى الشريط (نفس نمط billing.test.tsx).
+    await act(async () => root.render(<PanelHost page="ledgerAccounts" args={{}} onNavigate={() => {}}><LedgerAccounts me={me('owner')} /></PanelHost>));
+    await vi.waitFor(async () => { await act(async () => {}); expect(host.querySelector('.wahy-odoo-panel input[type="search"]')).toBeTruthy(); });
     expect([...host.querySelectorAll('th')].map((t) => t.textContent)).toContain('الرقم');
     expect([...host.querySelectorAll('tbody tr')].map((tr) => tr.textContent)).toEqual([expect.stringContaining('1010'), expect.stringContaining('1040')]);
     const search = host.querySelector('input[type="search"]') as HTMLInputElement;

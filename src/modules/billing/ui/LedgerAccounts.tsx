@@ -1,6 +1,6 @@
 // Financial account catalog screen (master plan M6). Owner only. Accounts are added or switched off, never deleted.
 import './billing.css';
-import { SearchInput } from '../../../web/search';
+import { useToolbar } from '../../../web/shell/ControlPanel';
 import { browserSearchKey } from '../../../shared/search';
 import { useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
@@ -36,11 +36,12 @@ export function LedgerAccounts({ me }: { me: Me }) {
     : !numOk ? 'الرقم لازم ٤ أرقام إنجليزي بالظبط.'
     : name.trim().length === 0 ? 'الاسم مطلوب.'
     : name.trim().length > 120 ? 'الاسم أطول من ١٢٠ حرف.' : '';
+  // حاوية واحدة (قرار أحمد 8 ديسمبر 2026): البحث في شريط التحكم بدل سطر جوه البانل.
+  useToolbar({ search: { label: 'بحث بالرقم أو الاسم', value: q, onChange: setQ, placeholder: '1040 أو مدينو الرسوم' } }, JSON.stringify([q, owner, busy]));
   return <section className="billing-screen">
     <div className="screen-heading"><div><h2>شجرة الحسابات</h2><p className="billing-intro">الحسابات اللي الفلوس بتتحرك فيها (نقدية، بنك، بوابة دفع، محافظ). مفيش حذف: الحساب بيتوقف بس، وحركاته القديمة تفضل. الإضافة والإيقاف للمالك بس.</p></div></div>
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <section className="billing-panel" aria-label="الحسابات">
-      <div className="billing-search"><SearchInput label="بحث بالرقم أو الاسم" value={q} onChange={setQ} placeholder="1040 أو مدينو الرسوم" /></div>
       <Result resource={resource} reload={reload}>{(r) => { const needle = browserSearchKey(q); const rows = needle === '' ? r.accounts : r.accounts.filter((a) => browserSearchKey((a.number ?? '') + ' ' + (a.label ?? '')).includes(needle)); return <ListView label="شجرة الحسابات" rows={rows} rowKey={a=>a.account_id} tableLayout="plain" tableAdapter={Table} showEmptyTable columns={[
         {key:'number',label:'الرقم',headerScope:'col',dir:'ltr',render:a=>a.number ?? 'مش متاح'},
         {key:'name',label:'الاسم',headerScope:'col',render:a=>a.label && a.label.trim() ? a.label : 'مش متاح'},

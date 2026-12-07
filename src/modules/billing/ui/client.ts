@@ -20,6 +20,8 @@ export interface Reason {code:string;label:string;active:boolean;requires_note:b
 export interface Page<T> {rows:T[];next_cursor:string|null;total?:number;future_total?:{currency:Currency;count:number;total:number}[];settlement_counts?:Record<string,number>}
 /** مفاتيح شريحة حالة التسوية — نفس الخمسة بتوع اللجنة + «ملغاة» (عدّادها من حالة المستند). */
 export type SettlementKey='unsettled'|'partially_settled'|'settled_in_full'|'settled_by_credit'|'mixed_settlement'|'void';
+/** فلتر حالة المستند: «صادرة» (مش ملغاة) أو «ملغاة» — نفس تصنيف السيرفر. */
+export type DocumentFilter='issued'|'void';
 export interface Draft {family_id:string;amount:number;currency:Currency;paid_at:string;idempotency_key:string;allocations:Allocation[];duplicate_ack?:true;account_id?:string;external_ref?:string}
 /** QA-I13: the server warns on an equal payment (same family, currency, amount and invoice split within 7 days). A person can confirm it is a separate installment. */
 export const DUPLICATE_WARNING='فيه دفعة تانية بنفس المبلغ ونفس الفاتورة اتسجلت للأسرة دي في آخر 7 أيام. لو دي دفعة منفصلة فعلًا (زي قسط تاني)، أكّد وسجّلها.';
@@ -67,12 +69,14 @@ export const billingGaps:BillingGaps={remaining:i=>typeof i.remaining==='number'
 // 25 صف على الموبايل و80 على الديسكتوب، ونفس الرقم للمسودات — مفيش شاشة بحجمين (ملاحظة QA 5 ديسمبر).
 export const BILLING_PAGE_SIZE_DESKTOP=LIST_PAGE_SIZE_DESKTOP, BILLING_PAGE_SIZE_MOBILE=LIST_PAGE_SIZE_MOBILE, BILLING_MOBILE_MAX_WIDTH=LIST_MOBILE_MAX_WIDTH;
 export const billingPageSize:()=>number=listPageSize;
-function query(cursor?:string,family?:string,status?:RequestStatus|InvoiceStatus,reference?:string,withCount=true,review?:'required',search?:string,settlement?:SettlementKey){
+function query(cursor?:string,family?:string,status?:RequestStatus|InvoiceStatus,reference?:string,withCount=true,review?:'required',search?:string,settlement?:SettlementKey,document?:DocumentFilter){
   const q=new URLSearchParams({limit:String(billingPageSize())});if(withCount)q.set('count','1');if(cursor)q.set('cursor',cursor);if(family)q.set('family_id',family);if(status)q.set('status',status);if(reference)q.set('reference',reference);if(review)q.set('review',review);
   // بحث نصي على السيرفر — العدّاد والندّافة بيتحسبوا على نفس الشرط.
   if(search&&search.trim())q.set('q',search.trim());
   // فلتر شريحة حالة التسوية — السيرفر بيفلتر بنفس تصنيف العرض، مش بالعمود المخزّن.
-  if(settlement)q.set('settlement',settlement);return '?'+q;
+  if(settlement)q.set('settlement',settlement);
+  // فلتر حالة المستند (قرار أحمد 7 ديسمبر 2026): «صادرة» = مش ملغاة — التاب في المنيو بيفلتر القايمة فعلاً.
+  if(document)q.set('document',document);return '?'+q;
 }
 async function page<T>(path:string,signal:AbortSignal,check:(row:T)=>boolean):Promise<Page<T>>{
   const p=await api<Page<T>>('GET',path,undefined,signal);
@@ -87,9 +91,9 @@ async function pageWithTotal<T>(build:(withCount:boolean)=>string,signal:AbortSi
   try{return await page<T>(build(true),signal,check);}
   catch(e){if((e as {status?:number}).status===400){countSupported=false;return page<T>(build(false),signal,check);}throw e;}
 }
-export async function invoices(me:Me,signal:AbortSignal,cursor?:string,family?:string,status?:InvoiceStatus,reference?:string,review?:'required',search?:string,settlement?:SettlementKey){
+export async function invoices(me:Me,signal:AbortSignal,cursor?:string,family?:string,status?:InvoiceStatus,reference?:string,review?:'required',search?:string,settlement?:SettlementKey,document?:DocumentFilter){
   if(!readBilling(me))throw denied();
-  return pageWithTotal<Invoice>(withCount=>'/billing/invoices'+query(cursor,family,status,reference,withCount,review,search,settlement),signal,r=>facts(r)&&(!status||r.status===status)&&(!reference||r.reference===reference)&&optionalName(r.family_name)&&Number.isSafeInteger(r.total)&&r.total>=0&&invoiceStatuses.includes(r.status)&&typeof r.due_date==='string'&&(!family||r.family_id===family));
+  return pageWithTotal<Invoice>(withCount=>'/billing/invoices'+query(cursor,family,status,reference,withCount,review,search,settlement,document),signal,r=>facts(r)&&(!status||r.status===status)&&(!reference||r.reference===reference)&&optionalName(r.family_name)&&Number.isSafeInteger(r.total)&&r.total>=0&&invoiceStatuses.includes(r.status)&&typeof r.due_date==='string'&&(!family||r.family_id===family));
 }
 export type InvoiceDocument={void_reason?:string|null;returned_as_credit?:number|null;reference?:string|null;family_name_state?:string|null;invoice:{id:string;family_id:string;period_start:string;period_end:string;due_date:string;invoice_date?:string|null;currency:Currency;subtotal:number;discount_total:number;total:number;status:InvoiceStatus};family_name:string|null;paid_amount?:number|null;credit_applied?:number|null;credit_note_reduction?:number|null;remaining?:number|null;lines:{subscription_id:string;amount:number;discount_amount:number;child_name:string|null;package_key:string|null}[]}|{draft:{status:string;invoice_id:string|null;family_id?:string;reference?:string|null}};
 /** صورة الفاتورة بتتبني من السجل المخزن على السيرفر (مش من الذاكرة)، فبتشتغل لأي فاتورة قديمة. */

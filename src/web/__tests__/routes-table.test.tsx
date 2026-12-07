@@ -10,7 +10,7 @@ import { Breadcrumbs } from '../Breadcrumbs';
 import { ScreenTitle } from '../ScreenTitle';
 import { PAGES, ROUTES, pageLabel, routeLabel } from '../routes';
 import { resolveTrail, trailTitle } from '../routes/resolve';
-import { DETAIL_PARENT, SECTIONS, itemPages, sectionForRoute } from '../shell/sections';
+import { DETAIL_PARENT, SECTIONS, itemPages, sameItem, sectionForRoute } from '../shell/sections';
 import { canOpenRoute, type Page } from '../access';
 import { routeAccess } from '../routes';
 import type { PageArgs } from '../hash-route';
@@ -46,6 +46,10 @@ it('every route points at a real parent, and the trail ends with the route name'
   }
 });
 
+// مسارات اتولدت بعد م١ فمالهاش خط أساس في الشريط القديم — كل واحد منها متقفول عليه بالحرف في تست تحته.
+// قرار أحمد 7 ديسمبر 2026 (8:28 م): تاب «فواتير صادرة غير مسددة» وتاب «الفواتير الصادرة» لكل واحد مساره واسمه،
+// فبقوا عنصر تالت في الشريط بدل ما الشاشة تمرر اسم التاب كسجل.
+const POST_M1_ROUTES = new Set(['billing.unsettled', 'billing.issued']);
 // مسار اتغيّر مكانه بالإيد في الشاشة قبل م١: كشف الحساب كان الشريط فيه «الداشبورد › كشف حساب الأسرة» لأن
 // الشاشة كانت بتكتب مصفوفتها بنفسها (وكان ناقص «الحسابات ›»). قرار أحمد 7 ديسمبر 2026 (8:28 م): المسار من
 // الراوتر، فبقى «الحسابات › فواتير الأسر › كشف حساب الأسرة» — متقفول عليه بالحرف تحت.
@@ -57,7 +61,7 @@ it('the trail is the same as the bar before the change (zero visual change in م
     // مسارات الحالة (`args` فيها '*') اتولدت في م٤، مالهاش خط أساس في م١ — بيتقفل عليها في تست لوحدها تحت.
     // مسارات السجل/الحالة اتولدت في م٤، مالهاش خط أساس في م١ (بيتقفل عليها في تستات م٤ فوق).
     if ('record' in args || Object.values(args).includes('*')) continue;
-    if (MOVED_ROUTES.has(r.key)) continue;
+    if (POST_M1_ROUTES.has(r.key) || MOVED_ROUTES.has(r.key)) continue;
     // التابات بتعلن نفسها كسجل من الشاشة في المرحلة دي، فالشكل اللي بيتعرض هو «بسجل»؛ بدون سجل هي مسألة م٢.
     if (!r.args?.tab) expect(resolveTrail(r.page, args).map((c) => c.label), 'بدون سجل: ' + r.key).toEqual(legacyLabels(r.page, args));
     // الشاشة لسه بتمرر اسم السجل/التاب بنفسها في المرحلة دي، والنتيجة بالحرف زي الأول.
@@ -66,12 +70,47 @@ it('the trail is the same as the bar before the change (zero visual change in م
   }
 });
 
-it('كشف حساب الأسرة: مساره من الجدول — «الحسابات › فواتير الأسر › كشف حساب الأسرة»', () => {
+it('تابا المستند في الفواتير: لكل واحد مساره واسمه، والشريط بيقول اسم التاب مش اسم الصفحة', () => {
+  const trail = (args: PageArgs) => resolveTrail('billing', args).map((c) => c.label);
+  expect(trail({ document: 'issued', settlement: 'unsettled' })).toEqual(['الحسابات', 'فواتير الأسر', 'فواتير صادرة غير مسددة']);
+  expect(trail({ document: 'issued' })).toEqual(['الحسابات', 'فواتير الأسر', 'الفواتير الصادرة']);
+  // والمسار الأساسي للفواتير زي ما هو (مفيش اسم تاب زيادة عليه).
+  expect(trail({})).toEqual(['الحسابات', 'فواتير الأسر']);
+  expect(routeLabel('billing', { document: 'issued', settlement: 'unsettled' })).toBe('فواتير صادرة غير مسددة');
+  expect(routeLabel('billing', { document: 'issued' })).toBe('الفواتير الصادرة');
+});
+
+it('كشف حساب الأسرة: مساره من الجدول — «الحسابات › فواتير الأسر › اسم الأسرة › كشف حساب الأسرة»', () => {
   // الشاشة مش بتمرر سجل: اسم الأسرة سطر وصف، مش جزء من المسار (كان بيدي «كشف الحساب» في الآخر).
   const trail = resolveTrail('billingStatement', { record: 'f1' });
   expect(trail.map((c) => c.label)).toEqual(['الحسابات', 'فواتير الأسر', 'كشف حساب الأسرة']);
   // آخر جزء هوية الصفحة، ومطابق لعنوانها الكبير.
   expect(trailTitle(trail)).toBe('كشف حساب الأسرة');
+});
+
+it('تاب واحد بس بيتعلّم active في أي وقت — لكل بند منيو بصمة فلاتره، ومفيش تابين مختلفين بنفس البصمة', () => {
+  // قرار أحمد 7 ديسمبر 2026 (8:28 م): «مفيش أكتر من تاب واحد active في أي وقت». التست بيدوّر على البنود
+  // اللي بتطابق المسار الحالي ويعدّهم: كلهم لازم يكونوا نفس المسار (نفس الوجهة)، مش تابين مختلفين.
+  // المنيو بيترسم قسم واحد بس في المرة، فالحساب جوّه القسم: «الأسر» متكررة في المبيعات والحسابات
+  // بنفس الصفحة بنفس الفلاتر (زي أودو)، ومش بيتعلّموا مع بعض لأن قسم واحد بس ظاهر.
+  const seen = new Set<string>();
+  for (const section of SECTIONS) {
+    const leaves = section.items.flatMap(itemPages);
+    for (const leaf of leaves) {
+      const args = leaf.args ?? {};
+      const matches = leaves.filter((other) => sameItem(other, leaf.page!, args));
+      const routes = [...new Set(matches.map((m) => m.route))];
+      expect(routes, 'تاب واحد نشط لـ ' + leaf.page + ' في قسم ' + section.key).toEqual([leaf.route]);
+      seen.add(section.key + '|' + leaf.page + '|' + JSON.stringify(Object.entries(args).filter(([, v]) => v !== '*').sort()));
+    }
+  }
+  // بنود الفواتير في منيو الحسابات بالحرف: التابين الجداد وسطهم، وكل بند تاب مسار مختلف
+  // (فواتير الأسر / المدفوعات / طلبات الدفع / صادرة غير مسددة / الفواتير الصادرة) — مش هيتعلّموا مع بعض.
+  // التكرار اللي في القايمة دي (لوحة البيانات = فواتير الأسر، و«المدفوعات» ثلاث مرات) عيب تسمية قديم
+  // في المنيو: نفس المسار باسمين، مش تابين بيتعلّموا مع بعض — متبلَّغ عنه للأب، مش بيتغيّر هنا.
+  const accounts = SECTIONS.find((s) => s.items.some((i) => i.page === 'billing'))!;
+  expect(accounts.items.flatMap(itemPages).filter((l) => l.page === 'billing').map((l) => l.label))
+    .toEqual(['لوحة البيانات', 'فواتير الأسر', 'المدفوعات', 'طلبات الدفع المعلّقة', 'المدفوعات', 'فواتير صادرة غير مسددة', 'الفواتير الصادرة', 'المدفوعات']);
 });
 
 it('no two consecutive crumbs carry the same name and the same destination', () => {

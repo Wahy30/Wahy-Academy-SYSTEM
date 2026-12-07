@@ -100,7 +100,7 @@ function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor,
     case 'conversations': return <Conversations me={me} onOpenFamily={openFamily} />;
     case 'broadcasts': return <Broadcasts me={me} />;
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-    case 'billing': return <Billing me={me} initialInvoiceId={familyId} initialTab={args.tab} initialStatus={args.status} onOpenDraftEditor={openDraftEditor} onOpenInvoice={openInvoice} onCloseInvoice={()=>navigate('billing')} />;
+    case 'billing': return <Billing me={me} initialInvoiceId={familyId} initialTab={args.tab} initialStatus={args.status} initialSettlement={args.settlement} initialDocument={args.document} onOpenDraftEditor={openDraftEditor} onOpenInvoice={openInvoice} onCloseInvoice={()=>navigate('billing')} />;
     case 'billingStatement': return <FamilyStatementScreen me={me} familyId={familyId} onOpenInvoice={openInvoice} onBack={() => navigate('billing')} />;
     case 'prices': return <Prices me={me} />;
     case 'financeSettings': return <FinanceSettings me={me} />;

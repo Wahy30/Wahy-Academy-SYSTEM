@@ -89,11 +89,15 @@ export const ROUTE_TABLE = {
     // مراجعة طلبات الدفع للمالك والأدمن بس — نفس شرط الشاشة (billing/ui/client.ts:29) في مكان الصلاحية الموحد.
     // قرار ٧ ديسمبر ٢٠٢٦: المحاسب بيشوف القايمة للقراءة بس (هو اللي بيسجّل الدفعات، ولو مش شايف المعلّق
     // بيسجّل نفس الدفعة مرتين). المبيعات لسه قرار مفتوح — مش مكتوبة هنا عن قصد.
+    // تابين في المنيو بيفلتروا القايمة فعلاً (قرار أحمد 7 ديسمبر 2026): كل واحد ليه رابطه الخاص،
+    // ومفيش أكتر من تاب واحد بيتعلّم active. «صادرة غير مسددة» = الحالة صادرة وغير مسددة.
+    { key: 'billing.unsettled', label: 'فواتير صادرة غير مسددة', section: 'accounts', args: { document: 'issued', settlement: 'unsettled' }, parent: 'billing' },
+    { key: 'billing.issued', label: 'الفواتير الصادرة', section: 'accounts', args: { document: 'issued' }, parent: 'billing' },
     { key: 'billing.requests', label: 'مراجعة طلبات الدفع', section: 'accounts', args: { tab: 'requests' }, parent: 'billing', tabAccess: { owner: 'allow', admin: 'allow', accountant: 'read' } },
   ],
-  // الشاشة بتعلن مسارها بنفسها دلوقتي (cfg.crumbs) — بيتشال في م٤.
-  // اسم المسار في الشريط «كشف الحساب» (بند المنيو في sections.ts اسمه «كشف حساب الأسرة» — أسماء المنيو بالإيد بقرار ١).
-    billingStatement: [{ key: 'billingStatement', label: 'كشف حساب الأسرة', section: 'accounts', parent: 'billing' }],
+  // مسار الكشف من الراوتر نفسه (قرار أحمد 7 ديسمبر 2026): الشاشة مابتبنيش مسارها بالإيد. القسم «الحسابات»
+  // زي باقي شاشات الفلوس، وآخر جزء مطابق لعنوان الصفحة «كشف حساب الأسرة».
+  billingStatement: [{ key: 'billingStatement', label: 'كشف حساب الأسرة', section: 'accounts', parent: 'billing' }],
   corrections: [{ key: 'corrections', label: 'المدينون المتأخرون', section: 'accounts' }],
   // مسارين لنفس الصفحة: الإصدار الجديد وتعديل مسودة قائمة — الشريط بيقول انت في أنهي واحد.
   issueInvoice: [

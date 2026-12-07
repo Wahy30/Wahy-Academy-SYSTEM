@@ -71,8 +71,8 @@ export const SECTIONS: Section[] = [
         item('ledgerAudit', 'سجل المراجعة'),
         item('ledgerReports', 'ميزان المراجعة'),
         item('billing.payments', 'المدفوعات'),
-        item('billing', 'فواتير صادرة غير مسددة'), // الفلتر نفسه جوه شاشة الفواتير
-        item('billing', 'الفواتير الصادرة'),
+        item('billing.unsettled', 'فواتير صادرة غير مسددة'), // تاب بفلتره: الحالة صادرة وغير مسددة
+        item('billing.issued', 'الفواتير الصادرة'), // تاب بفلتره: كل الصادر (مش الملغاة)
       ]),
       group('إعداد التقارير', [
         item('ledgerReports', 'الأرباح والخسائر'),
@@ -119,10 +119,17 @@ export const SECTIONS: Section[] = [
   },
 ];
 
-const tabOf = (args: PageArgs | undefined) => (args?.tab ?? '');
-/** نفس الصفحة بنفس التاب — التاب جزء من هوية البند (المدفوعات ≠ الفواتير وإن كانا نفس الصفحة). */
+/** بصمة فلاتر البند: كل args ما عدا السجل (`record`) والأنماط (`*`) — التاب والفلاتر جزء من هوية البند. */
+const argsSignature = (args: PageArgs | undefined): string =>
+  Object.entries(args ?? {})
+    .filter(([k, v]) => k !== 'record' && v !== '*')
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([k, v]) => k + '=' + v)
+    .join('&');
+/** نفس الصفحة بنفس الفلاتر — «المدفوعات» ≠ «فواتير الأسر» ≠ «الفواتير الصادرة» وإن كانوا نفس الشاشة.
+ *  قرار أحمد 7 ديسمبر 2026: تاب واحد بس بيتعلّم active، فالبصمة لازم تشمل الفلتر مش التاب بس. */
 export const sameItem = (item: MenuItem, page: Page, args: PageArgs) =>
-  item.page !== undefined && item.page === page && tabOf(item.args) === tabOf(args);
+  item.page !== undefined && item.page === page && argsSignature(item.args) === argsSignature(args);
 /** القسم اللي بيحتوي الصفحة الحالية — لشريط الشل. */
 /** صفحات سجل مفتوح بتتبع صفحة قايمة (مش بنود منيو): القسم والمسار بييجوا من القايمة. */
 export const DETAIL_PARENT: Partial<Record<Page, Page>> = { progressReport: 'progressReports' };

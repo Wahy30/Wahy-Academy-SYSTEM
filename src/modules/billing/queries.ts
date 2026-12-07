@@ -31,6 +31,9 @@ const CASH=`COALESCE((SELECT SUM(a.amount) FROM payment_allocations a WHERE a.in
  * `sum(counts)` مايساويش `total` (طلب المنسق 4:08 م: مجموع العدّادات = إجمالي القايمة بالظبط).
  */
 export const SETTLEMENT_FILTER_KEYS=['unsettled','partially_settled','settled_in_full','settled_by_credit','mixed_settlement','void'] as const;
+/** فلتر حالة المستند (قرار أحمد 7 ديسمبر 2026): تابين في المنيو بيفلتروا فعلاً — «صادرة» = مش ملغاة، و«ملغاة» = الملغاة بس. */
+export const DOCUMENT_FILTER_KEYS=['issued','void'] as const;
+export type DocumentFilterKey=typeof DOCUMENT_FILTER_KEYS[number];
 export type SettlementFilterKey=typeof SETTLEMENT_FILTER_KEYS[number];
 export const INVOICE_ALLOCATED_SQL=`(COALESCE((SELECT SUM(a.amount) FROM payment_allocations a WHERE a.invoice_id=i.id AND a.deleted_at IS NULL AND ${paymentNotReversedSql('a.payment_id')}),0)+COALESCE((SELECT SUM(h.debt_reduction) FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id WHERE n.invoice_id=i.id AND h.status='confirmed'),0)+COALESCE((SELECT SUM(a.amount) FROM credit_applications a WHERE a.invoice_id=i.id),0))`;
 const ALLOCATED = INVOICE_ALLOCATED_SQL;
@@ -69,7 +72,7 @@ const CHAIN_ROOT_COL=(alias:string)=>`(SELECT dd.root_id FROM invoice_drafts dd 
 // بحث نصي على السيرفر (q): رقم الفاتورة أو اسم الأسرة المسجّل وقت الإصدار. بيدخل في نفس الفلتر
 // عشان العدّاد والندّافة يتحسبوا على نفس الشرط (عيب QA 5 ديسمبر: البحث كان بيفلتر الصفوف محليًا).
 const likePattern=(v:string)=>'%'+v.replace(/[%_\\]/g,' ')+'%';
-function listFilter(kind:'invoices'|'payments',family:string|null,status:string|null,ref:string|null,offset:number,review:string|null=null,q:string|null=null,cur:string|null=null,settlement:string|null=null){
+function listFilter(kind:'invoices'|'payments',family:string|null,status:string|null,ref:string|null,offset:number,review:string|null=null,q:string|null=null,cur:string|null=null,settlement:string|null=null,document:string|null=null){
   const binds:string[]=[];
   let sql='i.deleted_at IS NULL';
   if(q!==null&&q!==''){binds.push(likePattern(q));sql+=' AND (i.reference LIKE ?'+(offset+binds.length)+(kind==='invoices'?" OR i.family_name_snapshot LIKE ?"+(offset+binds.length):'')+')';}
@@ -86,6 +89,8 @@ function listFilter(kind:'invoices'|'payments',family:string|null,status:string|
   if(kind==='invoices'&&status!=='void')sql+=hideReturned;
   // فلتر حالة التسوية (طلب المنسق 4:08 م): نفس التعبير اللي العدّادات بتتحسب بيه، فالشريحة والقايمة رقم واحد.
   if(kind==='invoices'&&settlement!==null){binds.push(settlement);sql+=' AND ('+SETTLEMENT_CASE_SQL+')=?'+(offset+binds.length);}
+  // فلتر حالة المستند: «صادرة» = مش ملغاة، «ملغاة» = الملغاة. نفس تعبير التسوية، فالتاب والقايمة والعدّاد رقم واحد.
+  if(kind==='invoices'&&document!==null)sql+=document==='issued'?" AND ("+SETTLEMENT_CASE_SQL+")<>'void'":" AND ("+SETTLEMENT_CASE_SQL+")='void'";
   return {sql,binds};
 }
 /**
@@ -116,8 +121,8 @@ export async function settlementCounts(db:D1Database,family:string|null,status:s
   for(const r of rows)if(r.k&&Number(r.n)>0)counts[r.k]=Number(r.n);
   return counts;
 }
-export async function countRows(db:D1Database,kind:'invoices'|'payments',family:string|null,status:string|null=null,ref:string|null=null,review:string|null=null,q:string|null=null,cur:string|null=null,fromIso:string|null=null,toExclusiveIso:string|null=null,settlement:string|null=null){
-  const f=listFilter(kind,family,status,ref,0,review,q,cur,settlement),range=kind==='payments'?paymentPaidAtRange(fromIso,toExclusiveIso,1+f.binds.length):{sql:'',binds:[] as string[]};
+export async function countRows(db:D1Database,kind:'invoices'|'payments',family:string|null,status:string|null=null,ref:string|null=null,review:string|null=null,q:string|null=null,cur:string|null=null,fromIso:string|null=null,toExclusiveIso:string|null=null,settlement:string|null=null,document:string|null=null){
+  const f=listFilter(kind,family,status,ref,0,review,q,cur,settlement,document),range=kind==='payments'?paymentPaidAtRange(fromIso,toExclusiveIso,1+f.binds.length):{sql:'',binds:[] as string[]};
   const row=await db.prepare('SELECT COUNT(*) AS n FROM '+kind+' i WHERE '+f.sql+range.sql).bind(...f.binds,...range.binds).first<{n:number}>();
   return Number(row?.n??0);
 }
@@ -131,7 +136,7 @@ export async function futureInvoiceTotals(db:D1Database,family:string|null,statu
     GROUP BY i.currency`).bind(...f.binds).all<{currency:string;n:number;total:number}>();
   return rows.results.map(r=>({currency:r.currency,count:Number(r.n),total:Number(r.total)}));
 }
-export async function listRows(db:D1Database,kind:'invoices'|'payments',family:string|null,cursor:string,limit:number,status:string|null=null,ref:string|null=null,review:string|null=null,q:string|null=null,cur:string|null=null,fromIso:string|null=null,toExclusiveIso:string|null=null,settlement:string|null=null){
+export async function listRows(db:D1Database,kind:'invoices'|'payments',family:string|null,cursor:string,limit:number,status:string|null=null,ref:string|null=null,review:string|null=null,q:string|null=null,cur:string|null=null,fromIso:string|null=null,toExclusiveIso:string|null=null,settlement:string|null=null,document:string|null=null){
   // Invoices carry the settled amount (same ALLOCATED as the payment guards) so screens can show what is still due.
   // FIN-47: القايمة بترجع النقدي والمسدد منفصلين. قبل كده كانت بترجع المسدد باسم paid_amount، فأي عميل جديد كان هياخد ٧٠
   // لمكان ٣٠ في نفس الفاتورة اللي صورة الفاتورة بتقول عليها ٣٠ نقدي.
@@ -154,7 +159,7 @@ const cols=kind==='invoices'?`i.id,i.family_id,i.reference,i.period_start,i.peri
   (NOT EXISTS(SELECT 1 FROM payment_allocations a WHERE a.payment_id=i.id AND a.deleted_at IS NULL)) AS unallocated`;
   // Newest first: ULID order tracks creation order, so a fresh invoice or payment lands on page 1, not the last page.
   // 0140 (أحمد 12:48 ص): البحث برقم الفاتورة المخزّن — الشاشات بتقبل الرقم أو المعرّف الداخلي، والمعرّف مايتعرضش للموظف.
-  const f=listFilter(kind,family,status,ref,2,review,q,cur,settlement);
+  const f=listFilter(kind,family,status,ref,2,review,q,cur,settlement,document);
   const range=kind==='payments'?paymentPaidAtRange(fromIso,toExclusiveIso,3+f.binds.length):{sql:'',binds:[] as string[]};
   const sql=kind==='invoices'
     ?'SELECT '+cols+' FROM invoices i WHERE (?1=\'\' OR (COALESCE(i.invoice_date,\'\'),i.id)<((SELECT COALESCE(c.invoice_date,\'\') FROM invoices c WHERE c.id=?1),?1)) AND '+f.sql+' ORDER BY COALESCE(i.invoice_date,\'\') DESC,i.id DESC LIMIT ?2'

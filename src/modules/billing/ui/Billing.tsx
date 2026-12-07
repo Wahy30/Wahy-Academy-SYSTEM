@@ -9,7 +9,7 @@ import { useResource } from '../../../web/useResource';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { parseHash, toHash, type PageArgs } from '../../../web/hash-route';
 import { readFamilies, inFamilyScope } from '../../families/ui/client';
-import { validId, billingGaps, canRecord, canCreateRequest, canRequest, canReturn, payments, readBilling, canDecide, type Invoice, type Mode, type RequestStatus } from './client';
+import { validId, billingGaps, canRecord, canCreateRequest, canRequest, canReturn, payments, readBilling, canDecide, type Invoice, type Mode, type RequestStatus, type SettlementKey, type DocumentFilter } from './client';
 import { AllocationList, Money, Pager, RecordPaymentNote, RequestsReviewNote, Result, ResponsiveRows, ReturnedVoidNote, Unavailable, UnavailableInline, noInvoiceReference } from './parts';
 import { InvoicePageScreen } from './invoice/InvoicePageScreen';
 import { InvoiceLifecycle } from './invoice/InvoiceLifecycle';
@@ -19,13 +19,16 @@ import { InvoiceList,useInvoiceListState } from './InvoiceList';
 type Tab='invoices'|'payments'|'requests';
 const tabOf=(v?:string):Tab=>v==='payments'?'payments':v==='requests'?'requests':'invoices';
 const requestStatusOf=(s?:string):RequestStatus|''=>s===undefined?'pending':(s==='pending'||s==='confirmed'||s==='rejected'?s:'');
-export function Billing({me,initialInvoiceId,initialTab,initialStatus,onOpenDraftEditor,onOpenInvoice,onCloseInvoice}:{me:Me;initialInvoiceId?:string;initialTab?:string;initialStatus?:string;onOpenDraftEditor?:(familyId:string,draftId?:string)=>void;onOpenInvoice?:(invoiceId:string)=>void;onCloseInvoice?:()=>void}){
+export function Billing({me,initialInvoiceId,initialTab,initialStatus,initialSettlement,initialDocument,onOpenDraftEditor,onOpenInvoice,onCloseInvoice}:{me:Me;initialInvoiceId?:string;initialTab?:string;initialStatus?:string;initialSettlement?:string;initialDocument?:string;onOpenDraftEditor?:(familyId:string,draftId?:string)=>void;onOpenInvoice?:(invoiceId:string)=>void;onCloseInvoice?:()=>void}){
   if(!readBilling(me))return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
-  return <Screen key={me.user.id+accessKey(me)} me={me} initialInvoiceId={initialInvoiceId} initialTab={initialTab} initialStatus={initialStatus} onOpenDraftEditor={onOpenDraftEditor} onOpenInvoice={onOpenInvoice} onCloseInvoice={onCloseInvoice}/>;
+  return <Screen key={me.user.id+accessKey(me)} me={me} initialInvoiceId={initialInvoiceId} initialTab={initialTab} initialStatus={initialStatus} initialSettlement={initialSettlement} initialDocument={initialDocument} onOpenDraftEditor={onOpenDraftEditor} onOpenInvoice={onOpenInvoice} onCloseInvoice={onCloseInvoice}/>;
 }
-function Screen({me,initialInvoiceId,initialTab,initialStatus,onOpenDraftEditor,onOpenInvoice,onCloseInvoice}:{me:Me;initialInvoiceId?:string;initialTab?:string;initialStatus?:string;onOpenDraftEditor?:(familyId:string,draftId?:string)=>void;onOpenInvoice?:(invoiceId:string)=>void;onCloseInvoice?:()=>void}){
+function Screen({me,initialInvoiceId,initialTab,initialStatus,initialSettlement,initialDocument,onOpenDraftEditor,onOpenInvoice,onCloseInvoice}:{me:Me;initialInvoiceId?:string;initialTab?:string;initialStatus?:string;initialSettlement?:string;initialDocument?:string;onOpenDraftEditor?:(familyId:string,draftId?:string)=>void;onOpenInvoice?:(invoiceId:string)=>void;onCloseInvoice?:()=>void}){
   const [tab,setTab]=useState<Tab>(tabOf(initialTab)),[cursors,setCursors]=useState<string[]>([]),[detail,setDetail]=useState<string|null>(null),[form,setForm]=useState<{mode:Mode;invoice?:Invoice}|null>(null),[revision,setRevision]=useState(0),[lifecycleId,setLifecycleId]=useState<string|null>(null),[localOpenId,setOpenIdState]=useState<string|null>(initialInvoiceId&&validId(initialInvoiceId)?initialInvoiceId:null);
   const listState=useInvoiceListState();
+  // تاب المنيو («فواتير صادرة غير مسددة» / «الفواتير الصادرة») بيوصل كـargs في المسار، والقايمة بتتفلتر بيه
+  // على السيرفر (قرار أحمد 7 ديسمبر 2026). الرجوع لـ«فواتير الأسر» (من غير args) بيرجّع الفلاتر فاضية.
+  useEffect(()=>{ listState.setSettlement((initialSettlement ?? null) as SettlementKey | null); listState.setDocumentFilter(initialDocument==='issued'||initialDocument==='void'?initialDocument as DocumentFilter:null); },[initialSettlement,initialDocument]);
   const managed=!!onCloseInvoice,openId=managed?(initialInvoiceId&&validId(initialInvoiceId)?initialInvoiceId:null):localOpenId;
   const setOpenId=(id:string|null)=>{if(managed){if(id)onOpenInvoice?.(id);else onCloseInvoice?.();return;}setOpenIdState(id);const h=id?'#/billing/'+encodeURIComponent(id):'#/billing';if(window.location.hash!==h)window.history.pushState(window.history.state,'',h);};
   useEffect(()=>{setForm(null);setLifecycleId(null);},[initialInvoiceId]);

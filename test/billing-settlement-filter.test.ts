@@ -85,3 +85,25 @@ it('شريحة مش في القايمة ← 400 بيسمّي المفتاح وا
   const err = await r.json<{ error: { reason?: string; field?: string } }>();
   expect(err.error).toMatchObject({ reason: 'filter_unsupported', field: 'settlement' });
 });
+
+// تابا المنيو في الفواتير (قرار أحمد 7 ديسمبر 2026، 8:28 م): لكل تاب رابطه، والقايمة بتتفلتر على السيرفر
+// بفلتر المستند — «الفواتير الصادرة» = كل اللي صادر، «فواتير صادرة غير مسددة» = صادرة وحالتها غير مسددة.
+it('تاب «الفواتير الصادرة» وتاب «صادرة غير مسددة» بيفلتروا القايمة فعلاً على السيرفر', async () => {
+  const { f, unsettled, partial, full, voided } = await fixture();
+  const issued = await listBilling(readCtx, 'invoices', { count: ['1'], family_id: [f], document: ['issued'] });
+  expect((issued.rows as { id: string }[]).map(r => r.id).sort()).toEqual([unsettled, partial, full].sort());
+  expect((issued as { total?: number }).total).toBe(3);
+  const un = await listBilling(readCtx, 'invoices', { count: ['1'], family_id: [f], document: ['issued'], settlement: ['unsettled'] });
+  expect((un.rows as { id: string }[]).map(r => r.id)).toEqual([unsettled]);
+  expect((un as { total?: number }).total).toBe(1);
+  const voids = await listBilling(readCtx, 'invoices', { count: ['1'], family_id: [f], document: ['void'] });
+  expect((voids.rows as { id: string }[]).map(r => r.id)).toEqual([voided]);
+});
+
+it('فلتر مستند مش في القايمة ← 400 بيسمّي المفتاح', async () => {
+  const { f } = await fixture();
+  const r = await call(frt, 'GET', '/api/billing/invoices?count=1&family_id=' + f + '&document=all', { role: 'admin' });
+  expect(r.status).toBe(400);
+  const err = await r.json<{ error: { reason?: string; field?: string } }>();
+  expect(err.error).toMatchObject({ reason: 'filter_unsupported', field: 'document' });
+});

@@ -3,7 +3,7 @@
 import { PAGES, type Page } from './access';
 
 // record = السجل المفتوح على الشاشة (مهمة/أسرة/فاتورة…). الهوية بالـID مش بالاسم، فالرابط بيفتح نفس السجل.
-export type PageArgs = { tab?: string; status?: string; basis?: string; draft?: string; sub?: string; month?: string; record?: string };
+export type PageArgs = { tab?: string; status?: string; basis?: string; draft?: string; sub?: string; month?: string; record?: string; settlement?: string; document?: string };
 export type RouteState = { page: Page; familyId?: string; args: PageArgs };
 const KNOWN = new Set<string>(PAGES.map((p) => p.key));
 /** روابط قديمة/خارجية بتوصل بصفحة مش موجودة بالاسم ده ← الصفحة الصح (QA 5 ديسمبر: /invoices → #/billing). */
@@ -23,6 +23,9 @@ export function parseHash(hash: string): RouteState | null {
   if (tab) args.tab = tab;
   if (status) args.status = status;
   if (q.get('basis') === 'first_conversation') args.basis = 'first_conversation';
+  // فلاتر تاب الفواتير (قرار أحمد 7 ديسمبر 2026): «صادرة غير مسددة» و«الفواتير الصادرة» لكل واحد رابطه.
+  const settlement = q.get('settlement'); if (settlement && /^[a-z_]{3,32}$/.test(settlement)) args.settlement = settlement;
+  const document = q.get('document'); if (document === 'issued' || document === 'void') args.document = document;
   const draft = q.get('draft'); if (draft) args.draft = draft; // مسودة محددة في شاشة الإصدار (Gemini 121)
   const sub = q.get('sub'); if (sub) args.sub = sub; // تقرير تقدم جديد: اشتراك الشهر
   const month = q.get('month'); if (month && /^\d{4}-(0[1-9]|1[0-2])$/.test(month)) args.month = month;
@@ -55,6 +58,8 @@ export function toHash(route: RouteState): string {
   if (route.args.draft) q.set('draft', route.args.draft);
   if (route.args.sub) q.set('sub', route.args.sub);
   if (route.args.month) q.set('month', route.args.month);
+  if (route.args.settlement) q.set('settlement', route.args.settlement);
+  if (route.args.document) q.set('document', route.args.document);
   const s = q.toString();
   return s ? h + '?' + s : h;
 }

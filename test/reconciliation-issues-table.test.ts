@@ -84,7 +84,8 @@ it('إعادة الحساب: صف تدقيق واحد باسم الفاعل في
   expect(Array.isArray(r.added)).toBe(true); expect(Array.isArray(r.removed)).toBe(true); expect(typeof r.at).toBe('string');
   expect(await count()).toBe(before + 1);
   const row = (await env.DB.prepare("SELECT actor,user_id,before_json,after_json,reason FROM audit_log WHERE entity='reconciliation_issues' AND action='recompute' ORDER BY at DESC LIMIT 1").first<{ actor: string; user_id: string; before_json: string; after_json: string; reason: string }>())!;
-  expect(row.actor).toBe('user:' + owner.userId); expect(row.user_id).toBe(owner.userId);
+  const ownerId = (owner as { userId: string }).userId;
+  expect(row.actor).toBe('user:' + ownerId); expect(row.user_id).toBe(ownerId);
   expect(JSON.parse(row.before_json)).toHaveProperty('issues'); expect(JSON.parse(row.after_json)).toHaveProperty('added');
   expect(row.reason).toContain('إعادة حساب');
   // المحاسب بيقرا المطابقة وبيسجّل مصروف، بس إعادة الحساب مش من حقه.

@@ -106,7 +106,9 @@ describe('expense hardening, fictional UI and proposed HTTP boundary',()=>{
   const fetch=vi.fn(async(url:string,init?:RequestInit)=>url.endsWith('expense-categories')?response(catalog):url.endsWith('/confirm')?response({error:{code:'conflict',message:'expense period locked; explicit deferral required'}},409):init?.method==='POST'?response({expense_id:id,version:1}):response({expense:draft,payment_status:null,paid_amount:null,outstanding:null}));vi.stubGlobal('fetch',fetch);
   await render();await reviewExpense();await click('حفظ المسودة');await click('مراجعة ترحيل المصروف');expect(host.querySelector('.expense-review .billing-money')?.textContent).toBe(moneyText(4801,'USD'));await click('تأكيد الترحيل');
   expect(host.textContent).toContain('الفترة المحاسبية مقفولة');expect(host.textContent).toContain('مفيش تأجيل تلقائي');expect(host.textContent).not.toContain('فيه بيانات ناقصة أو مش صح. راجع الخانات المعلّمة.');expect(host.textContent).not.toContain('FICTIONAL_PRIVATE_ERROR');
-  await click('رجوع');expect(host.textContent).toContain('مسودة محفوظة');expect(host.textContent).not.toContain('مصروف مؤكد');
+  await click('رجوع');
+  // قرار أحمد 7 ديسمبر 2026 (8:39 م): الحالة في شريط الحالة بس، والعنوان هوية السجل.
+  expect(host.querySelector('.wahy-form-state.active')?.textContent).toBe('مسودة');expect(host.querySelector('.wahy-form-state.active')?.textContent).not.toBe('مؤكد');
   const posts=writes(fetch.mock.calls);expect(posts).toHaveLength(2);expect(JSON.parse(String(posts[1]?.[1]?.body))).toEqual({expense_id:id,expected_version:1,deferral_reason:null});
  });
  it('disables a reviewed write after server denial instead of presenting a working-looking submit button',async()=>{

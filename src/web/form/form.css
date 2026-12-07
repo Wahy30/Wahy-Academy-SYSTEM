@@ -135,6 +135,10 @@ main:has(.wahy-form-view[data-record]) .screen-heading:not(.wahy-form-view *) { 
   .wahy-form-view[data-record] .wahy-form-layout[data-has-aside=true] > .wahy-form-main { min-block-size: 0; overflow: hidden; }
   .wahy-form-view[data-record] .wahy-form-layout[data-has-aside=true] > .wahy-form-main > .wahy-form-sheet-background { min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; direction: ltr; }
   .wahy-form-view[data-record] .wahy-form-layout[data-has-aside=true] > .wahy-form-main[dir=rtl] > .wahy-form-sheet-background > * { direction: rtl; }
+  /* إصلاح 7 ديسمبر 2026 (11:20 م): العمود بقى هو حاوية التمرير (overflow:hidden)، فـ sticky بيتحسب من حافته
+     والـoffset بتاع (شريط + لوحة) كان بيتحسب مرتين — الشريط كان ينزل 110px ويغطي أول الورقة.
+     جوه العمود الشريط في مكانه الطبيعي فوق الورقة، والورقة هي اللي بتتمرر تحته. */
+  .wahy-form-view[data-record] .wahy-form-layout[data-has-aside=true] > .wahy-form-main > .wahy-form-statusbar-slot { position: relative; inset-block-start: auto; }
   .wahy-form-view[data-record] .wahy-form-layout[data-has-aside=true] > .wahy-form-aside[dir=rtl] > * { direction: rtl; }
 }
 @media (max-width: 475px) {

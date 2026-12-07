@@ -23,7 +23,7 @@
 .billing-screen .screen-filters label { flex: 0 1 20rem; }
 .billing-dialog textarea { min-height: 6rem; resize: vertical; }
 .billing-secondary { background: #fff; color: #644817; border: 1px solid #d9c69e; border-radius: 9px; padding: .45rem .85rem; }
-.billing-danger { background: #fff4ef; color: #92341f; border: 1px solid #e5bcad; }
+.billing-danger { background: var(--c-critical-bg); color: var(--c-critical-text); border: 1px solid var(--c-critical-border); }
 .billing-summary { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 10rem),1fr)); gap: .75rem; margin: .75rem 0; }
 .billing-summary > div { display: grid; gap: .25rem; padding: .8rem 1rem; border: 1px solid #e9dcca; border-radius: 12px; background: #faf5e9; }
 .billing-summary span { font-size: .85rem; color: #665335; }
@@ -49,7 +49,7 @@
   .billing-scroll.overdue-table .cell-id { display: inline-block; max-width: 6rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 }
 .billing-scroll tbody tr:hover { background: #fcf9f2; }
-.billing-money { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; color: #2e342b; display: inline-block; letter-spacing: .015em; }
+.billing-money { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--c-text-strong); display: inline-block; letter-spacing: .015em; }
 .billing-id { font-size: .76rem; overflow-wrap: anywhere; word-break: break-word; color: #6c6254; font-variant-numeric: tabular-nums; }
 .billing-family { overflow-wrap: anywhere; font-weight: 600; }
 .billing-subline { display: block; margin-block-start: .3rem; text-align: start; }
@@ -270,7 +270,7 @@
 .billing-price-list li:last-child { border-block-end:0; }
 .billing-screen .billing-panel-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; }
 .expense-draft-list{list-style:none;margin:0;padding:0;display:grid;gap:.5rem}
-.expense-draft-list li{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;justify-content:space-between;padding:.5rem 0;border-bottom:1px solid var(--border,#e5e7eb)}
+.expense-draft-list li{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;justify-content:space-between;padding:.5rem 0;border-bottom:1px solid var(--border,var(--c-border))}
 @media (max-width:480px){.expense-draft-list li{flex-direction:column;align-items:stretch}.expense-draft-list li button{width:100%}}
 @media (max-width: 480px) {
   .billing-scroll.overdue-table { overflow-x: visible; }
@@ -279,12 +279,12 @@
   .billing-scroll .screen-table-scroll.mobile-cards tbody tr { height: auto; }
 }
 .billing-invoice-link{display:block;padding:0;margin-top:2px;font-size:.85em}
-.billing-note{color:#5a6b66;font-size:.9em}
+.billing-note{color:var(--c-muted);font-size:.9em}
 .billing-danger-link{color:var(--danger);font-size:.9em}
 .open-invoice-void{margin:.6rem 0 0}
 .open-invoice-void.screen-actions{margin-top:.8rem;border-top:1px dashed var(--border);padding-top:.8rem}
 /* بلوك المسودات فوق جدول الفواتير (قرار المنسق 5 ديسمبر): عدّاد خاص، والجدول تحته فواتير بس */
-.billing-drafts-block { margin: 0 0 1rem; padding: .6rem .75rem; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-soft, #f7f9f8); }
+.billing-drafts-block { margin: 0 0 1rem; padding: .6rem .75rem; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-soft, var(--c-canvas)); }
 .billing-drafts-block h3 { display: flex; align-items: center; gap: .5rem; margin: 0 0 .5rem; font-size: .95rem; }
 /* QA (5 ديسمبر، 390px): كروت المسودات كانت بتزاحم رقم الفاتورة على اسم الأسرة وتقطع «رجعت لمسودة» — كل عنصر سطر لوحده */
 @media (max-width: 640px) {
@@ -411,14 +411,14 @@
 /* ---------- بنود اليومية (JournalItems) بشكل أودو: الحساب، البيان، مدين، دائن، وإجمالي تحت ---------- */
 .journal-items { inline-size: 100%; border-collapse: collapse; font-size: .85rem; }
 .journal-items thead th { padding: 6px 10px; border-block-end: 1px solid var(--border-strong); background: var(--surface); color: var(--ink); font-size: .8rem; font-weight: 700; text-align: start; white-space: nowrap; }
-.journal-items td { padding: 4px 10px; border-block-end: 1px solid #eceff0; vertical-align: middle; }
+.journal-items td { padding: 4px 10px; border-block-end: 1px solid var(--c-tray); vertical-align: middle; }
 .journal-items .ji-num { inline-size: 9rem; text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .journal-items td.ji-num[data-zero] { color: var(--muted); opacity: .6; }
 .journal-items .ji-label { color: var(--muted); }
 .journal-items .ji-code { display: inline-block; min-inline-size: 3.2rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .journal-items .journal-difference th, .journal-items .journal-difference td { font-weight: 700; }
 .journal-items .journal-difference[data-balanced] th, .journal-items .journal-difference[data-balanced] td { color: var(--muted); font-weight: 600; }
-.journal-items .journal-difference:not([data-balanced]) th, .journal-items .journal-difference:not([data-balanced]) td { color: var(--danger); background: #fbe9e9; }
+.journal-items .journal-difference:not([data-balanced]) th, .journal-items .journal-difference:not([data-balanced]) td { color: var(--danger); background: var(--c-critical-bg); }
 .journal-items .journal-entry-head th { padding: 8px 10px 3px; border-block-end: 1px solid var(--border); background: var(--surface-2); text-align: start; font-size: .8rem; font-weight: 700; color: var(--ink-2); }
 .journal-items .journal-entry-head span + span::before { content: '·'; margin-inline: .45rem; color: var(--muted); }
 .journal-items tfoot :is(th, td) { padding: 6px 10px; border-block-start: 2px solid var(--border-strong); font-weight: 700; text-align: start; }

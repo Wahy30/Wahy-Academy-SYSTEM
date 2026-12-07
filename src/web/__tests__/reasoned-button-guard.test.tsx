@@ -44,8 +44,6 @@ const PENDING_MIGRATION: readonly string[] = [
   // مش منقول بعد — مستني السيرفر يبعت actions للشاشة دي
   'src/modules/core/ui/Account.tsx',
   // مش منقول بعد — مستني السيرفر يبعت actions للشاشة دي
-  'src/modules/core/ui/Users.tsx',
-  // مش منقول بعد — مستني السيرفر يبعت actions للشاشة دي
   'src/modules/families/ui/Families.tsx',
   // مش منقول بعد — مستني السيرفر يبعت actions للشاشة دي
   'src/modules/imports/ui/MappingEditor.tsx',
@@ -63,7 +61,7 @@ const PENDING_MIGRATION: readonly string[] = [
   'src/modules/tasks/ui/TaskForms.tsx',
 ];
 /** الحد الأعلى للقايمة: بيتنقص بس مع كل ترحيل، وممنوع يزيد. */
-const MAX_PENDING = 23;
+const MAX_PENDING = 22;
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(join(root, dir))) {

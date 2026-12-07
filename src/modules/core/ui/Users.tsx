@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, errorText, HttpError, ROLE_LABELS, type Role } from '../../../web/api';
-import { NameText, StatusBadge } from '../../../web/components';
+import { NameText, PageHeader, StatusBadge } from '../../../web/components';
+import { FilterSelect, filterFacets } from '../../../web/control-panel/FilterControls';
+import { useToolbar } from '../../../web/shell/ControlPanel';
+import { ActionButton, LOCAL_ACTION } from '../../../web/actions';
 import { ListView } from '../../../web/list/ListView';
-import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { useConfirm } from '../../../web/dialog';
 
 interface User {
@@ -42,12 +44,22 @@ export function Users({ meId }: { meId: string }) {
   const [roleEdit, setRoleEdit] = useState<string | null>(null);
   // تأكيد داخل الشاشة بدل window.confirm (مرحلة D): الاسم بيتقرا في الحوار، والرجوع مالوش أثر.
   const { ask, node: confirmNode } = useConfirm();
+  // 7 ديسمبر 2026 (موجة ١): شريط تحكم حقيقي — بحث بالاسم/اسم المستخدم/الإيميل، وفلتر دور وفلتر حالة.
+  // الـAPI بيرجّع كل المستخدمين (مفيش ترقيم على السيرفر)، فالشريط بيفلتر القائمة الكاملة — مفيش ترقيم وهمي.
+  const [q, setQ] = useState('');
+  const [roleFilter, setRoleFilter] = useState('');
+  const [stateFilter, setStateFilter] = useState('');
 
   const [patching, setPatching] = useState(false), [needsReload, setNeedsReload] = useState(false);
   const patchLock = useRef(false);
   const conflictMessage = 'اتغيّر من حد تاني، حدّثنا القائمة، راجع وجرّب تاني';
   const load = () => api<{ users: User[] }>('GET', '/users').then((r) => { setUsers(r.users); setNeedsReload(false); return true; }, (e) => { setMsg(errorText(e)); return false; });
   useEffect(() => void load(), []);
+  const filtered = users.filter((u) => {
+    const needle = q.trim().toLowerCase();
+    const hit = !needle || [u.name, u.username, u.email ?? ''].some((v) => v.toLowerCase().includes(needle));
+    return hit && (!roleFilter || u.role === roleFilter) && (!stateFilter || (stateFilter === 'active') === u.active);
+  });
 
   const act = async (fn: () => Promise<unknown>, ok: string, reloadOnConflict = false): Promise<{ ok: boolean; error?: unknown }> => {
     setMsg(null);
@@ -138,30 +150,42 @@ export function Users({ meId }: { meId: string }) {
     })();
   };
 
+  useToolbar({
+    search: { label: 'بحث في المستخدمين', value: q, onChange: setQ, placeholder: 'الاسم أو اسم المستخدم أو الإيميل' },
+    filters: <>
+      <FilterSelect label="الدور" value={roleFilter} allLabel="الكل" options={ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] }))} onChange={setRoleFilter} />
+      <FilterSelect label="الحالة" value={stateFilter} allLabel="الكل" options={[{ value: 'active', label: 'نشط' }, { value: 'stopped', label: 'موقوف' }]} onChange={setStateFilter} />
+      {(roleFilter || stateFilter) && <ActionButton action={LOCAL_ACTION} tone="utility" label="مسح الفلاتر" onClick={() => { setRoleFilter(''); setStateFilter(''); }} />}
+    </>,
+    facets: filterFacets([
+      { id: 'role', label: 'الدور', value: roleFilter, defaultValue: '', display: roleFilter ? ROLE_LABELS[roleFilter as Role] : undefined, onRemove: () => setRoleFilter('') },
+      { id: 'state', label: 'الحالة', value: stateFilter, defaultValue: '', display: stateFilter === 'active' ? 'نشط' : 'موقوف', onRemove: () => setStateFilter('') },
+    ]),
+  }, JSON.stringify([q, roleFilter, stateFilter, users.length]));
+
   return (
     <section>
-      <h2>المستخدمين</h2>
-      <p className="hint">حساب لكل فرد، ومفيش حساب مشترك. التحقق بخطوتين إجباري للمالك والإدارة والمحاسب.</p>
+      <PageHeader>{'حساب لكل فرد، ومفيش حساب مشترك. التحقق بخطوتين إجباري للمالك والإدارة والمحاسب.'}</PageHeader>
       {msg && <p className="note">{msg}</p>}
       {issuedCode && (
         <div className="invoice-state" role="alert">
           <p><strong>كود الاستعادة لـ {issuedCode.name} (بيظهر مرة واحدة بس، فانسخه وسلّمه للشخص نفسه دلوقتي):</strong></p>
-          <p><code className="secret" dir="ltr">{issuedCode.code}</code> <button type="button" className="link" onClick={() => void navigator.clipboard?.writeText(issuedCode.code)}>نسخ</button></p>
+          <p><code className="secret" dir="ltr">{issuedCode.code}</code> <ActionButton action={LOCAL_ACTION} tone="utility" label="نسخ" onClick={() => void navigator.clipboard?.writeText(issuedCode.code)} /></p>
           <p className="hint">صالح لحد {new Date(issuedCode.expires_at).toLocaleTimeString('ar-EG')}، وصاحبه بيختار كلمة سر جديدة بنفسه من شاشة الدخول، وكلمة سره القديمة بتموت أول ما يسترده. لو الحساب عليه تحقق بخطوتين هيطلب كود التطبيق كمان.</p>
-          <button type="button" className="link" onClick={() => setIssuedCode(null)}>تمام، اخفي الكود</button>
+          <ActionButton action={LOCAL_ACTION} tone="utility" label="تمام، اخفي الكود" onClick={() => setIssuedCode(null)} />
         </div>
       )}
-      {needsReload && <button type="button" disabled={patching} onClick={() => void reloadAfterConflict()}>تحديث البيانات</button>}
-      <div className="users-table"><ListView label="المستخدمين" rows={users} rowKey={u=>u.id} tableLayout="plain" showEmptyTable tableRowClassName={u=>u.active?'':'muted'} columns={[
+      {needsReload && <ActionButton action={{ visible: true, allowed: !patching, reason: 'فيه تحديث شغال، استنى لما يخلص.' }} busy={patching} label="تحديث البيانات" onClick={() => void reloadAfterConflict()} />}
+      <div className="users-table"><ListView label="المستخدمين" rows={filtered} rowKey={u=>u.id} showEmptyTable tableRowClassName={u=>u.active?'':'muted'} columns={[
         {key:'name',label:'الاسم',render:u=><><NameText>{u.name}</NameText><div className="hint" dir="ltr">{u.username}</div><div className="hint">آخر دخول: {fmt(u.last_login_at)}</div></>},
         {key:'email',label:'الإيميل',cellClassName:'cell-wrap',dir:'ltr',render:u=><>{u.email ?? ''}{!u.email && (emailDraft?.id === u.id ? (
                 <span>
                   <input aria-label={`إيميل ${u.name}`} placeholder="الإيميل" dir="ltr" value={emailDraft.value} onChange={(e) => setEmailDraft({ id: u.id, value: e.target.value })} />
-                  <button type="button" className="link" disabled={patching || needsReload} onClick={() => void saveEmail(u)}>حفظ</button>
-                  <button type="button" className="link" onClick={() => setEmailDraft(null)}>إلغاء</button>
+                  <ActionButton action={{ visible: true, allowed: !(patching || needsReload), reason: 'فيه تحديث شغال، استنى لما يخلص.' }} busy={patching} tone="utility" label="حفظ" onClick={() => void saveEmail(u)} />
+                  <ActionButton action={LOCAL_ACTION} tone="utility" label="إلغاء" onClick={() => setEmailDraft(null)} />
                 </span>
               ) : (
-                <span><button type="button" className="link" onClick={() => setEmailDraft({ id: u.id, value: '' })}>ضيف الإيميل</button><span className="hint">مطلوب لاستعادة كلمة السر</span></span>
+                <span><ActionButton action={LOCAL_ACTION} tone="utility" label="ضيف الإيميل" onClick={() => setEmailDraft({ id: u.id, value: '' })} /><span className="hint">مطلوب لاستعادة كلمة السر</span></span>
               ))}</>},
         {key:'role',label:'الدور',headerClassName:'lv-sticky-end',cellClassName:'lv-sticky-end',render:u=><>
                 {roleEdit === u.id && u.id !== meId ? (
@@ -175,24 +199,21 @@ export function Users({ meId }: { meId: string }) {
                 ) : (
                   <>
                     {ROLE_LABELS[u.role]}{' '}
-                    {u.id !== meId && <button type="button" className="link row-link" disabled={patching || needsReload} onClick={() => setRoleEdit(u.id)}>تغيير</button>}
+                    {u.id !== meId && <ActionButton action={{ visible: true, allowed: !(patching || needsReload), reason: 'فيه تحديث شغال، استنى لما يخلص.' }} busy={patching} tone="utility" className="row-link" label="تغيير" onClick={() => setRoleEdit(u.id)} />}
                   </>
                 )}
               </>},
         {key:'mfa',label:'التحقق بخطوتين',render:u=><>{u.totp_enabled ? 'مفعّل' : u.mfa_required ? 'مطلوب أول دخول' : 'مش مفعّل'}</>},
         {key:'status',label:'الحالة',cellClassName:'cell-nowrap',render:u=><>
                 <StatusBadge tone={u.active ? 'success' : 'danger'}>{u.active ? 'نشط' : 'موقوف'}</StatusBadge>{' '}
-                <button type="button" className="link" disabled={u.id === meId || patching || needsReload} {...reasonAttrs(u.id === meId ? 'مش ممكن تغيّر حالة حسابك بنفسك.' : patching || needsReload ? 'فيه تحديث شغال، استنى لما يخلص.' : null, 'user-toggle-' + u.id)} onClick={() => void patch(u, { active: !u.active })}>
-                  {u.active ? 'إيقاف' : 'تفعيل'}
-                </button>
-                {(u.id === meId || patching || needsReload) && <DisabledReason id={'user-toggle-' + u.id}>{u.id === meId ? 'مش ممكن تغيّر حالة حسابك بنفسك.' : 'فيه تحديث شغال، استنى لما يخلص.'}</DisabledReason>}
+                <ActionButton action={{ visible: true, allowed: !(u.id === meId || patching || needsReload), reason: u.id === meId ? 'مش ممكن تغيّر حالة حسابك بنفسك.' : 'فيه تحديث شغال، استنى لما يخلص.' }} tone={u.active ? 'danger' : 'secondary'} busy={patching} label={u.active ? 'إيقاف' : 'تفعيل'} onClick={() => void patch(u, { active: !u.active })} />
               </>},
         {key:'actions',label:'إجراءات',width:'var(--lv-actions-w)',headerClassName:'cell-actions',cellClassName:'cell-actions',render:u=><>
                 <details className="row-menu">
                   <summary aria-label={`إجراءات ${u.name}`}>⋯</summary>
                   <div className="row-menu-panel">
-                    <button type="button" className="link" onClick={() => resetPw(u)}>كود استعادة</button>
-                    {u.totp_enabled && <button type="button" className="link" onClick={() => reset2fa(u)}>إلغاء التحقق بخطوتين</button>}
+                    <ActionButton action={LOCAL_ACTION} tone="utility" label="كود استعادة" onClick={() => resetPw(u)} />
+                    {u.totp_enabled && <ActionButton action={LOCAL_ACTION} tone="utility" label="إلغاء التحقق بخطوتين" onClick={() => reset2fa(u)} />}
                   </div>
                 </details>
               </>}

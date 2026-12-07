@@ -22,7 +22,7 @@
 .billing-screen input, .billing-screen select, .billing-form input, .billing-form select, .billing-dialog select, .billing-dialog textarea { font: inherit; width: 100%; min-height: 44px; padding: .65rem .75rem; background: #fff; border: 1px solid #cdbfa5; border-radius: 9px; color: #2d2416; }
 .billing-screen .screen-filters label { flex: 0 1 20rem; }
 .billing-dialog textarea { min-height: 6rem; resize: vertical; }
-.billing-secondary, .billing-screen button.billing-secondary { background: #fff; color: #644817; border: 1px solid #d9c69e; border-radius: 9px; padding: .45rem .85rem; }
+.billing-secondary { background: #fff; color: #644817; border: 1px solid #d9c69e; border-radius: 9px; padding: .45rem .85rem; }
 .billing-danger { background: #fff4ef; color: #92341f; border: 1px solid #e5bcad; }
 .billing-summary { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 10rem),1fr)); gap: .75rem; margin: .75rem 0; }
 .billing-summary > div { display: grid; gap: .25rem; padding: .8rem 1rem; border: 1px solid #e9dcca; border-radius: 12px; background: #faf5e9; }
@@ -109,7 +109,7 @@
 .billing-tabs,.reports-tabs { border-color:var(--border); }
 .billing-tabs button,.reports-tabs button { color:var(--muted); }
 .billing-tabs button[aria-pressed=true],.reports-tabs button[aria-pressed=true] { color:var(--primary); background:var(--success-soft); border-color:#BDD6CB; box-shadow:none; }
-.billing-secondary,.billing-screen button.billing-secondary,.followup-screen button.followup-secondary { color:var(--primary); border-color:var(--border); background:var(--surface); }
+.billing-secondary,.followup-screen button.followup-secondary { color:var(--primary); border-color:var(--border); background:var(--surface); }
 .billing-screen input,.billing-screen select,.billing-form input,.billing-form select,.billing-dialog select,.billing-dialog textarea,.reports-screen input,.followup-screen select,.funnel-screen select { border-color:var(--border); color:var(--ink); }
 .billing-screen button,.billing-form button,.billing-dialog button,.sales-column button,.sales-row button,.sales-form button { min-height:44px; }
 /* الطول بس — المقاس بقى واحد في status-pill.css. */

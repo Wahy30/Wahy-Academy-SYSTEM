@@ -46,7 +46,8 @@
    3) شريط الحالة شريط أبيض بعرض الفورم وتحته خط، والورقة في النص على خلفية رمادي لحد آخر الشاشة.
    4) الشاتر عمود جنب الفورم بطول الشاشة بخط فاصل، مش كارت. */
 main:has(.wahy-form-view[data-record]) { padding: 0; }
-:is(main, main :has(.wahy-form-view[data-record])) > :not(:has(.wahy-form-view[data-record])):not(.wahy-form-view[data-record]):not(dialog):not(.screen-heading) { margin-inline: 2rem; }
+/* قرار 7 ديسمبر (مراجعة CSS): الشرط لازم يتقيّد بحالة السجل. الفرع العريض `main` كان بيطبّق الهامش على كل صفحة في النظام. */
+main:has(.wahy-form-view[data-record]) > :not(:has(.wahy-form-view[data-record])):not(.wahy-form-view[data-record]):not(dialog):not(.screen-heading) { margin-inline: 2rem; }
 main:has(.wahy-form-view[data-record]) .screen-heading:not(.wahy-form-view *) { position: absolute; inline-size: 1px; block-size: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 .wahy-form-view[data-record] { min-block-size: calc(100dvh - var(--shell-bar-h, 46px) - var(--cp-h, 0px)); display: flex; flex-direction: column; background: var(--page); }
 .wahy-form-view[data-record] > .wahy-form-layout { flex: 1 1 auto; align-items: stretch; }

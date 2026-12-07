@@ -28,7 +28,9 @@
 }
 /* شكل أودو (7 ديسمبر 2026): المراحل أسهم متلاصقة على طرف الشريط، والأزرار مدمجة على الطرف التاني.
    السهم بيشاور ناحية المرحلة اللي بعدها: في العربي ناحية الشمال. ده شكل بس — المراحل مش بتتضغط. */
-@media (min-width: 476px) {
+/* قرار 7 ديسمبر (مراجعة CSS): الأسهم وnowrap بيبدأوا من 521 مش 476 — في المدى 476–520 الشريط
+   محتاج ~480px في مساحة 444px فكان بيطلع أفقي. تحت 521 القواعد العادية بتلف على سطرين. */
+@media (min-width: 521px) {
   .wahy-form-states { gap: 0; flex-wrap: nowrap; }
   .wahy-form-state { --arrow: 9px; position: relative; display: inline-flex; align-items: center; min-block-size: 26px; padding-block: 0; padding-inline: calc(var(--arrow) + .55rem) calc(var(--arrow) + .35rem); margin-inline-start: -4px; border: 0; border-radius: 0; background: #e8edea; color: var(--muted, #6b7a74); font-size: .74rem; white-space: nowrap;
     clip-path: polygon(100% 0, var(--arrow) 0, 0 50%, var(--arrow) 100%, 100% 100%, calc(100% - var(--arrow)) 50%); }

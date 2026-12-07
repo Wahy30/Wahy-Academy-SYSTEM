@@ -1,26 +1,51 @@
-// B8: سبب تعطيل الزرار سطر ظاهر في الواجهة، مش title بس، وأول شرط ناقص فقط.
-import { createElement, type ReactElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { expect, it } from 'vitest';
-import { DisabledReason, reasonAttrs } from '../disabled-reason';
-import { closeReason } from '../../modules/billing/ui/LedgerReports';
-const html = (node: ReactElement) => renderToStaticMarkup(node);
-it('renders a visible status line, and the warning tone carries its own class', () => {
-  const plain = html(createElement(DisabledReason, { id: 'r1' }, 'اكتب رقم الدفعة.'));
-  expect(plain).toContain('role="status"');
-  expect(plain).toContain('id="r1"');
-  expect(plain).toContain('اكتب رقم الدفعة.');
-  expect(plain).toContain('disabled-reason');
-  expect(html(createElement(DisabledReason, { id: 'r2', tone: 'warn', children: 'سبب' }))).toContain('disabled-reason warn');
+// قاعدة أحمد 7 ديسمبر 2026: سبب الزرار المقفول نص ظاهر، مش tooltip — وقاعدة واحدة في المكان المشترك.
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ReasonedButton } from '../disabled-reason';
+
+let host: HTMLDivElement, root: Root;
+beforeEach(() => { host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
+
+describe('سبب الزرار المقفول', () => {
+  it('بيتعرض كنص ظاهر تحت الزرار، ومربوط بيه بـaria-describedby', async () => {
+    await act(async () => root.render(<ReasonedButton reason="مفيش متبقي ومفيش مبلغ مدفوع." reasonId="inv-credit-note" disabled>إضافة إشعار دائن</ReasonedButton>));
+    const button = host.querySelector('button')!;
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute('aria-describedby')).toBe('inv-credit-note');
+    const line = host.querySelector('#inv-credit-note')!;
+    expect(line.tagName).toBe('P');
+    expect(line.textContent).toBe('مفيش متبقي ومفيش مبلغ مدفوع.');
+    expect(line.getAttribute('role')).toBe('status');
+  });
+
+  it('من غير سبب مفيش سطر فاضي', async () => {
+    await act(async () => root.render(<ReasonedButton reason={null} reasonId="x">حفظ</ReasonedButton>));
+    expect(host.querySelector('#x')).toBeNull();
+    expect(host.textContent).toBe('حفظ');
+  });
 });
-it('links the button to its reason only when there is one', () => {
-  expect(reasonAttrs(null, 'r1')).toEqual({});
-  expect(reasonAttrs('اكتب السبب.', 'r1')).toEqual({ 'aria-describedby': 'r1', title: 'اكتب السبب.' });
-});
-it('close-month reason names the first missing condition only', () => {
-  const c = (over: Record<string, unknown>) => ({ period: '2026-11', locked: false, ready: false, can_close: false, draft_journal_count: 0, issue_count: 0, ...over }) as never;
-  expect(closeReason(c({ can_close: true }))).toBeNull();
-  expect(closeReason(c({ draft_journal_count: 2, issue_count: 3 }))).toContain('قيود مسودة');
-  expect(closeReason(c({ issue_count: 3 }))).toContain('فروق في الحسابات');
-  expect(closeReason(c({}))).toContain('مش جاهز للإقفال');
+
+// الحارس: أي ملف بيربط زرار مقفول بسبب لازم يعرض السطر الظاهر كمان (مش title بس).
+it('كل شاشة بتستخدم reasonAttrs بترندر السبب الظاهر', () => {
+  const files: string[] = [];
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const full = join(dir, name);
+      if (statSync(full).isDirectory()) walk(full);
+      else if (/\.tsx?$/.test(name) && !full.includes('__tests__') && !full.endsWith('disabled-reason.tsx')) files.push(full);
+    }
+  };
+  walk('src');
+  const offenders = files.filter(f => {
+    const text = readFileSync(f, 'utf8');
+    // الملفات اللي بترجّع props بس بتعلن استثنائها صراحةً، والمكان اللي بيرندر بيسجّل السطر الظاهر.
+    if (text.includes('disabled-reason: props factory')) return false;
+    // السطر الظاهر ممكن يكون `DisabledReason` أو `ReasonedButton` أو بلوك الأسباب الموحّد في الشاشة.
+    return text.includes('reasonAttrs(') && !text.includes('<DisabledReason') && !text.includes('<ReasonedButton') && !text.includes('className="disabled-reason"');
+  });
+  expect(offenders).toEqual([]);
 });

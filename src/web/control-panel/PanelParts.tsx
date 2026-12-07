@@ -1,4 +1,5 @@
 import { NumRange } from '../components';
+// disabled-reason: props factory — الملف بيرجّع props بس؛ السطر الظاهر بيترندر في ControlPanel.tsx:80,127-128.
 import { reasonAttrs } from '../disabled-reason';
 import type { ExportInfo } from './types';
 import { controlPanelLabels as text } from '../labels';

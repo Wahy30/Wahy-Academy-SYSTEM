@@ -19,7 +19,7 @@
   left: 0;
   z-index: 5;
   width: 260px;
-  height: 120px;
+  height: 180px;
   overflow: hidden;
   pointer-events: none;
 }
@@ -29,13 +29,11 @@
   z-index: 1;
   display: grid;
   align-items: center;
-  /* الهندسة المقيسة على الستيدج (INV/2026/00237، 7 ديسمبر 2026): الشريط ١٢٠×٤٨ مش ٢٢٥.
-     السبب: بشريط ٢٢٥ طرفه الحر بينزل ١٣٧px تحت حرف المستند، وأول صف في شبكة الحقول عند
-     ١٠٢px — فكان بيلمس «تاريخ الاستحقاق» (المسافة المقيسة صفر). بـ١٢٠ طرفه الحر عند ٧٨px،
-     وأقرب نص بقى ٢٦px. الزاوية ٤٥° والسماكة ٤٨ زي ما هي. */
-  left: 84px;
-  top: -6px;
-  width: 120px;
+  /* أرقام أودو بالحرف: ٢٢٥×٤٨، ٤٥°. طرفه الحر بينزل ١٣٧px تحت حرف الورقة — والمساحة دي
+     بتتوفّر من **الورقة** (تحت)، مش بقصّ الشريط. */
+  left: 31px;
+  top: 16px;
+  width: 225px;
   height: 48px;
   padding: 0 44px;
   box-shadow: 0 5px 10px rgba(0, 0, 0, .1);
@@ -57,6 +55,13 @@
 .state-ribbon--md > span { font-size: 15px; }
 .state-ribbon--sm > span { font-size: 12px; }
 
+/* الورقة نفسها بتتنفّس فوق: الشريط ٢٢٥ طرفه الحر عند ١٣٧px تحت حرف الورقة، فأول صف في
+   شبكة الحقول لازم يبدأ عند ١٦١px (١٣٧ + ٢٤ خلوص) — عندنا كان ١٠٢px فكان بيلمس
+   «تاريخ الاستحقاق». الإزاحة على الورقة (padding) مش على الشريط، وبتتفعّل بس لما الشريط
+   موجود، عشان المسودة تفضل زي ما هي. الشريط نفسه مطلق بالنسبة لصندوق الحشو، فالحشو
+   مش بيحرّكه. */
+.invoice-doc:has(> .state-ribbon) { padding-block-start: 59px; }
+
 /* الحاوية اللي الشريط بيتحط جواها في شاشة الفاتورة:
    position:relative عشان الشريط يتثبت على ركنها، وoverflow:hidden عشان ما يطلعش بره الكارت.
 
@@ -70,9 +75,10 @@
 .invoice-doc { position: relative; overflow: hidden; }
 .invoice-doc > .invoice-title-wrap,
 .invoice-doc > .invoice-title-wrap + p,
-.invoice-doc > .invoice-badges { max-inline-size: calc(100% - 250px); }
+.invoice-doc > .invoice-badges { max-inline-size: calc(100% - 270px); }
 @media (max-width: 480px) {
   .state-ribbon { display: none; }
+  .invoice-doc:has(> .state-ribbon) { padding-block-start: 0; }
   .invoice-doc > .invoice-title-wrap,
   .invoice-doc > .invoice-title-wrap + p,
   .invoice-doc > .invoice-badges { max-inline-size: 100%; }

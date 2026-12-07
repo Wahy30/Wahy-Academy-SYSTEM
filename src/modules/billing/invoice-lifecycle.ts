@@ -51,6 +51,10 @@ async function correct(ctx:Ctx,input:unknown,copy:boolean,after?:string[],extra?
   if(!d||d.status!=='confirmed'||!d.invoice_id)return conflict('confirmed draft unavailable','invalid_state');
   if(!await ctx.db.prepare(CREDIT_CLEAR).bind(d.invoice_id).first())return conflict('invoice has credit applied or a credit note','invalid_state');
   if(!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(d.family_id).first()||!await ctx.db.prepare(unpaidGuard(d.invoice_id,d.family_id,after).sql).bind(...unpaidGuard(d.invoice_id,d.family_id,after).args).first())return conflict('invoice has a linked payment or is unavailable','invalid_state');
+  // الحالة القديمة بتتقرا من صف الفاتورة نفسه (open/partial/paid) — قبل كده كانت مكتوبة 'open' ثابتة،
+  // ففاتورة متسدد جزئيًا كانت بتتسجل في السجل كأنها كانت مفتوحة. الحارس تحت بيثبّت نفس اللقطة.
+  const prior=await ctx.db.prepare('SELECT status FROM invoices WHERE id=?1 AND deleted_at IS NULL').bind(d.invoice_id).first<{status:string}>();
+  if(!prior)return conflict('invoice has a linked payment or is unavailable','invalid_state');
   await guardReconciledInvoice(ctx,d.invoice_id,true);
   const original=await ctx.db.prepare("SELECT id,currency,posting_date FROM journal_entries WHERE source_type='invoice' AND source_id=?1 AND posting_kind='issue' AND status='posted'").bind(d.invoice_id).first<{id:string;currency:Currency;posting_date:string}>();
   if(!original||await isPeriodLocked(ctx.db,original.posting_date))return conflict('original accounting period locked or missing','period_locked');
@@ -58,12 +62,12 @@ async function correct(ctx:Ctx,input:unknown,copy:boolean,after?:string[],extra?
   const old=(await ctx.db.prepare('SELECT id,account_id,category_version_id,currency,debit,credit FROM journal_lines WHERE entry_id=?1 ORDER BY id').bind(original.id).all<PostedLine>()).results;
   const policy=copy?await discountPolicy(ctx,actor):null;
   const next=policy?normalizeDraft(draftInput(d,await draftLines(ctx.db,id)),policy.cap_bps,cairoToday(ctx.now)):null;
-  guardActor(ctx,actor);guardDraft(ctx,d);ctx.tx.assert(LIVE_FAMILY_SQL,[d.family_id]);{const g=unpaidGuard(d.invoice_id,d.family_id,after);ctx.tx.assert(g.sql,g.args);}ctx.tx.assert(CREDIT_CLEAR,[d.invoice_id]);
+  guardActor(ctx,actor);guardDraft(ctx,d);ctx.tx.assert(LIVE_FAMILY_SQL,[d.family_id]);{const g=unpaidGuard(d.invoice_id,d.family_id,after);ctx.tx.assert(g.sql,g.args);}ctx.tx.assert(CREDIT_CLEAR,[d.invoice_id]);ctx.tx.assert('SELECT 1 FROM invoices WHERE id=?1 AND status=?2 AND deleted_at IS NULL',[d.invoice_id,prior.status]);
   ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period=?1)",[original.posting_date.slice(0,7)]);
   await stageJournal(ctx,{source_type:'journal_reversal',source_id:original.id,posting_kind:'reverse',posting_date:day,currency:original.currency,reversal_of:original.id,lines:old.map(l=>({account_id:l.account_id,category_version_id:l.category_version_id,currency:l.currency,debit:l.credit,credit:l.debit,reverses_line_id:l.id}))});
   history(ctx,id,3,copy?'returned':'voided',null,why);
   if(extra)for(const a of extra)ctx.tx.assert(a.sql,a.args);
-  ctx.tx.run(after?"UPDATE invoices SET status='void',updated_at=?2 WHERE id=?1 AND status IN ('open','partial','paid')":"UPDATE invoices SET status='void',updated_at=?2 WHERE id=?1 AND status='open'",[d.invoice_id,ctx.now.toISOString()],{entity:'invoices',entityId:d.invoice_id,action:copy?'return_to_draft':'void',before:{status:'open'},after:reasonText===null?{status:'void',reason_code:why}:{status:'void',reason_code:why,reason_text:reasonText}});
+  ctx.tx.run(after?"UPDATE invoices SET status='void',updated_at=?2 WHERE id=?1 AND status IN ('open','partial','paid')":"UPDATE invoices SET status='void',updated_at=?2 WHERE id=?1 AND status='open'",[d.invoice_id,ctx.now.toISOString()],{entity:'invoices',entityId:d.invoice_id,action:copy?'return_to_draft':'void',before:{status:prior.status},after:reasonText===null?{status:'void',reason_code:why}:{status:'void',reason_code:why,reason_text:reasonText}});
   // قرار محاسبي 4 Dec 2026 (كودكس + ChatGPT + دوت، إجماع 3/3): عند الإرجاع لمسودة وإعادة الإصدار، البديلة بتاخد **رقم جديد**
   // من المسلسل، والأصلية بتتحفظ كمسودة ملغاة برقمها القديم كمرجع للنسخة الملغاة. السبب: كل مستند صادر له رقم فريد للتتبع
   // والتدقيق، ومفيش رقمين مستندين مختلفين بنفس الرقم في أي حالة. (بدل سلوك «نفس الرقم للمشرف» القديم.)

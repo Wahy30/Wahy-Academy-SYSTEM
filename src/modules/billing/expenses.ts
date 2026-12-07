@@ -36,10 +36,15 @@ export async function expenseCategory(ctx:Ctx,key:string){
   ctx.tx.assert('SELECT 1 FROM ('+CATEGORY+') WHERE version_id=?2 AND account_id=?3',[key,c.version_id,c.account_id]);return c;
 }
 export function guardExpense(ctx:Ctx,e:ExpenseState){ctx.tx.assert('SELECT 1 FROM expense_state WHERE expense_id=?1 AND id=?2 AND version=?3 AND status=?4',[e.expense_id,e.id,e.version,e.status]);}
-export function stageExpenseHistory(ctx:Ctx,id:string,version:number,status:ExpenseState['status'],f:ExpenseFacts,journal:string|null=null,category:string|null=null,day:string|null=null,reason:string|null=null,soleOwner=false){
+/** حقول المصروف اللي بتتسجل «قبل» — نفس الحقول اللي بتتسجل «بعد»، فالفرق في الساتر بيبان كامل. */
+export function expenseSnapshot(e:ExpenseState){
+  return {status:e.status,category_code:e.category_code,currency:e.currency,amount:e.amount,expense_date:e.expense_date,payee_label:e.payee_label,description:e.description,receipt_ref:e.receipt_ref,journal_id:e.journal_id,posting_date:e.posting_date,reason_code:e.reason_code};
+}
+/** `prev` = لقطة الصف قبل الكتابة (مقروءة بره والـguard بيثبّتها جوّه الترانزاكشن). من غيرها السطر بيبقى إنشاء. */
+export function stageExpenseHistory(ctx:Ctx,id:string,version:number,status:ExpenseState['status'],f:ExpenseFacts,journal:string|null=null,category:string|null=null,day:string|null=null,reason:string|null=null,soleOwner=false,prev:ExpenseState|null=null){
   if(!Number.isSafeInteger(version)||version<1)return conflict('expense version exhausted','record_changed');
   const stored=status==='draft'?f:{...f,...safeExpenseMetadata(f,id)};
-  const h=ulid();ctx.tx.run('INSERT INTO expense_history(id,expense_id,version,status,category_code,currency,amount,expense_date,payee_label,description,receipt_ref,journal_id,category_version_id,posting_date,reason_code,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17)',[h,id,version,status,f.category_code,f.currency,f.amount,f.expense_date,stored.payee_label,stored.description,stored.receipt_ref,journal,category,day,reason,ctx.now.toISOString(),ctx.tx.actor],{entity:'expense_history',entityId:h,action:status,after:{expense_id:id,version,status,category_code:f.category_code,currency:f.currency,amount:f.amount,expense_date:f.expense_date,journal_id:journal,category_version_id:category,posting_date:day,reason_code:reason,...(soleOwner?{confirmation_exception:'sole owner exception'}:{})}});
+  const h=ulid();ctx.tx.run('INSERT INTO expense_history(id,expense_id,version,status,category_code,currency,amount,expense_date,payee_label,description,receipt_ref,journal_id,category_version_id,posting_date,reason_code,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17)',[h,id,version,status,f.category_code,f.currency,f.amount,f.expense_date,stored.payee_label,stored.description,stored.receipt_ref,journal,category,day,reason,ctx.now.toISOString(),ctx.tx.actor],{entity:'expense_history',entityId:h,action:status,...(prev?{before:expenseSnapshot(prev)}:{}),after:{expense_id:id,version,status,category_code:f.category_code,currency:f.currency,amount:f.amount,expense_date:f.expense_date,journal_id:journal,category_version_id:category,posting_date:day,reason_code:reason,...(soleOwner?{confirmation_exception:'sole owner exception'}:{})}});
 }
 const firstByKey=(db:D1Database,key:string)=>db.prepare('SELECT h.* FROM expenses e JOIN expense_history h ON h.expense_id=e.id AND h.version=1 WHERE e.idempotency_key_hash=?1').bind(key).first<ExpenseState>();
 function sameFacts(a:ExpenseFacts,b:ExpenseFacts){return FACTS.every(k=>a[k]===b[k]);}
@@ -70,14 +75,14 @@ export async function reviseExpense(ctx:Ctx,input:unknown){
   if(!e||e.status!=='draft'||e.version!==version)return expenseNotDraft(e,version);
   await expenseCategory(ctx,f.category_code);if(sameFacts(e,f))return {expense_id:id,version};
   const stored=newExpenseFacts(f,id,true);if(sameFacts(e,stored))return {expense_id:id,version};
-  guardActor(ctx,actor);guardExpense(ctx,e);stageExpenseHistory(ctx,id,version+1,'draft',stored);await commitExpense(ctx);return {expense_id:id,version:version+1};
+  guardActor(ctx,actor);guardExpense(ctx,e);stageExpenseHistory(ctx,id,version+1,'draft',stored,null,null,null,null,false,e);await commitExpense(ctx);return {expense_id:id,version:version+1};
 }
 export async function cancelExpense(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),v=fields(input,['expense_id','expected_version','reason_code']),id=sourceId(v.expense_id),version=expenseVersion(v.expected_version),why=code(v.reason_code),e=await expenseState(ctx.db,id);
   if(e?.status==='cancelled'&&e.version===version+1&&e.reason_code===why)return {expense_id:id,version:e.version};
   if(!e||e.status!=='draft'||e.version!==version)return expenseNotDraft(e,version);
   requireAccountingReason('expense_cancel',why);
-  guardActor(ctx,actor);guardExpense(ctx,e);stageExpenseHistory(ctx,id,version+1,'cancelled',e,null,null,null,why);await commitExpense(ctx);return {expense_id:id,version:version+1};
+  guardActor(ctx,actor);guardExpense(ctx,e);stageExpenseHistory(ctx,id,version+1,'cancelled',e,null,null,null,why,false,e);await commitExpense(ctx);return {expense_id:id,version:version+1};
 }
 export async function expensePaid(db:D1Database,id:string){
   const p=await db.prepare('SELECT COALESCE(SUM(amount),0) AS amount FROM expense_payments WHERE expense_id=?1').bind(id).first<{amount:number}>();

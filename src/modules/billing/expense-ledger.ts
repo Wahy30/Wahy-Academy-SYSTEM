@@ -59,7 +59,7 @@ export async function confirmExpense(ctx:Ctx,input:unknown){
   const day=reason===null?e.expense_date:await deferralDay(ctx,e.expense_date),category=await expenseCategory(ctx,e.category_code);
   guardActor(ctx,actor);guardExpense(ctx,e);
   const j=await stageExpenseAccrual(ctx,'expense',id,'confirm',day,e.currency,e.amount,category);
-  stageExpenseHistory(ctx,id,version+1,'confirmed',e,j.journal_id,category.version_id,day,reason,soleOwner);
+  stageExpenseHistory(ctx,id,version+1,'confirmed',e,j.journal_id,category.version_id,day,reason,soleOwner,e);
   try{await ctx.tx.commit();}catch(err){if(!expenseConflict(err))throw err;const winner=await expenseState(ctx.db,id);if(winner?.status==='confirmed'&&winner.version===version+1&&winner.posting_date===day&&winner.reason_code===reason){await ledgerAuth(ctx);return readReplay(ctx,winner);}return conflict('expense confirmation changed','record_changed');}
   return {expense_id:id,version:version+1,journal_id:j.journal_id};
 }
@@ -107,7 +107,7 @@ export async function voidExpense(ctx:Ctx,input:unknown){
   ctx.tx.assert("SELECT 1 FROM expense_history WHERE expense_id=?1 AND version=?2 AND status='confirmed' AND created_by=?3",[id,version,confirmer.created_by]);
   guardActor(ctx,actor);guardExpense(ctx,e);guardExpensePaid(ctx,id,0);
   const j=await stageJournal(ctx,{source_type:'journal_reversal',source_id:e.journal_id,posting_kind:'reverse',posting_date:day,currency:e.currency,reversal_of:e.journal_id,lines:originals.map(l=>({account_id:l.account_id,category_version_id:l.category_version_id,currency:l.currency,debit:l.credit,credit:l.debit,reverses_line_id:l.id}))});
-  stageExpenseHistory(ctx,id,version+1,'voided',e,j.journal_id,e.category_version_id,day,reason);
+  stageExpenseHistory(ctx,id,version+1,'voided',e,j.journal_id,e.category_version_id,day,reason,false,e);
   try{await ctx.tx.commit();}catch(err){if(!expenseConflict(err))throw err;const winner=await expenseState(ctx.db,id);if(winner?.status==='voided'&&winner.version===version+1&&winner.reason_code===reason&&winner.posting_date===day){await ledgerAuth(ctx);return readReplay(ctx,winner);}return conflict('expense void changed','record_changed');}
   return {expense_id:id,version:version+1,journal_id:j.journal_id};
 }

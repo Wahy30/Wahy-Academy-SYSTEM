@@ -444,3 +444,15 @@ describe('Phase E guard hardening — fictional fixtures',()=>{
     expect(await report('2026-01-01','2026-01-13')).toMatchObject({recognized_amount:0,paid_amount:0});
   },30000);
 });
+
+describe('Phase E: السجل بيحمل قبل/بعد',()=>{
+  it('تعديل مصروف بيسجل القيمة القديمة والجديدة — «من X إلى Y» في الساتر',async()=>{
+    const id=await draft(facts('software','USD',1000));
+    await reviseExpense(ctx(),{expense_id:id,expected_version:1,expense:facts('software','USD',1200)});
+    // audit_log ملوش حذف (append-only) فالسطور بتفضل بين الاختبارات — الفلتر على المصروف نفسه
+    const a=(await rows('audit_log')).filter(x=>x.entity==='expense_history'&&x.action==='draft'&&(()=>{try{const j=JSON.parse(String(x.after_json));return j.expense_id===id&&j.version===2;}catch{return false;}})());
+    expect(a).toHaveLength(1);
+    expect(JSON.parse(String(a[0]!.before_json))).toMatchObject({status:'draft',amount:1000,currency:'USD'});
+    expect(JSON.parse(String(a[0]!.after_json))).toMatchObject({status:'draft',amount:1200,currency:'USD'});
+  });
+});

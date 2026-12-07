@@ -7,7 +7,7 @@ import { formatInstant } from '../../../web/format';
 import { ErrorState, LoadingState } from '../../../web/components';
 
 const TEST: Record<string, string> = { testing: 'جاري الاختبار', connected: 'الاتصال شغال', failed: 'الاتصال بجيميل فشل. راجع بيانات الربط وجرّب تاني.' };
-type Status = { key_available: boolean; client_saved: boolean; client_id: string | null; from_address: string | null; from_name: string | null; linked: boolean; linking: boolean; error: string | null; linked_at: string | null; test_status: string; test_error: string | null; emails: Record<string, number> };
+type Status = { key_available: boolean; client_saved: boolean; client_id: string | null; from_address: string | null; from_name: string | null; linked: boolean; linking: boolean; error: string | null; linked_at: string | null; test_status: string; test_error: string | null; emails: Record<string, number>; allowlist_extra?: string[] };
 const RETURN_FLAG = 'wahy.gmailLink';
 /** جوجل رجّع المتصفح هنا بعد صفحة الموافقة على Gmail (مش Drive — كل ربط ليه علامته). */
 export function isGmailReturn(): boolean {
@@ -18,6 +18,8 @@ export function GmailConnection() {
   const { resource, reload } = useResource('gmail-connection', (s) => api<Status>('GET', '/email/connection', undefined, s));
   const [clientId, setClientId] = useState(''), [secret, setSecret] = useState(''), [from, setFrom] = useState(''), [name, setName] = useState('');
   const [busy, setBusy] = useState(false), [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null), [edit, setEdit] = useState(false);
+  // قايمة سماح مستلمي staging (7 ديسمبر): أي تغيير من هنا بيتسجل في سجل المراجعة قبل/بعد.
+  const [allow, setAllow] = useState<string | null>(null);
   const d = resource.status === 'ready' ? resource.data : null;
   const redirectUri = window.location.origin + '/';
   const finished = useRef(false);
@@ -39,6 +41,12 @@ export function GmailConnection() {
     await api('POST', '/email/connection/client', body);
     setSecret(''); setEdit(false); setNotice({ ok: true, text: 'اتحفظ. اضغط «اربط Gmail» ووافق من حساب الأكاديمية.' });
   });
+  const allowValue = allow ?? (d?.allowlist_extra ?? []).join('\n');
+  const saveAllow = () => act(async () => {
+    const list = allowValue.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
+    await api('POST', '/email/allowlist-extra', { addresses: list });
+    setAllow(null); setNotice({ ok: true, text: 'قايمة السماح اتحفظت.' });
+  });
   const start = () => act(async () => { const r = await api<{ url: string }>('POST', '/email/connection/start', { redirect_uri: redirectUri }); sessionStorage.setItem(RETURN_FLAG, '1'); window.location.assign(r.url); });
   const copy = (v: string) => { void navigator.clipboard?.writeText(v); setNotice({ ok: true, text: 'اتنسخ.' }); };
   return <section className="config-card" aria-labelledby="gmail-h">
@@ -51,6 +59,12 @@ export function GmailConnection() {
       {d.test_status !== 'not_tested' && <><dt>آخر اختبار</dt><dd>{TEST[d.test_status] ?? 'مش معروف'}{d.test_error ? ' · مشكلة مش معروفة' : ''}</dd></>}
     </dl>}
     {d?.error && <p role="alert" className="config-callout">{d.error}</p>}
+    {d && <fieldset className="config-card">
+      <legend>قايمة السماح (ستيدج)</legend>
+      <p className="hint">على الستيدج السيستم بيبعت إيميل حقيقي للعناوين دي بس (والتلاتة الأساسية دايمًا مسموحة). أي عنوان تاني بيتمنع. عنوان في كل سطر.</p>
+      <textarea dir="ltr" rows={6} value={allowValue} onChange={(e) => setAllow(e.target.value)} aria-label="عناوين مسموحة على الستيدج" />
+      <button type="button" className="primary-action" onClick={saveAllow} disabled={busy}>احفظ القايمة</button>
+    </fieldset>}
     {d && (!d.client_saved || edit) && <div className="drive-link">
       <ol className="drive-steps">
         <li>في <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noreferrer">Google Cloud</a> بحساب الأكاديمية (ممكن نفس مشروع النسخ الاحتياطي)، فعّل <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noreferrer">Gmail API</a>.</li>

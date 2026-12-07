@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { advanceApiSession, api, HttpError, onSessionExpired, ROLE_LABELS, type Me } from './api';
 import { setResourceScope } from './resource-cache';
 import { clearLogoutPending, hasLogoutPending, markLogoutPending } from './logout-pending';
-import { accessKey, can, canOpenPage, type Page } from './access';
+import { accessKey, can, canOpenPage, canOpenRoute, type Page } from './access';
 import { parseHash, toHash, type PageArgs, type RouteState } from './hash-route';
 import { dropAllLocalDrafts } from './local-drafts';
 import { pageLabel } from './Navigation';
@@ -188,7 +188,7 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
     <div className={page === 'launcher' ? 'content launcher-outlet' : 'content'}>
       {page === 'launcher' && unknownLink && <p role="alert" className="shell-route-notice">الرابط اللي اتفتح مش معروف. اتنقلت لصفحة الأقسام — اختار القسم من تحت.</p>}
       <PanelHost page={page} args={args} familyId={familyId} onNavigate={go} me={me}>
-        <main><NoticeProvider>{canOpenPage(me, page) ? <Suspense fallback={<LoadingState/>}><PageContent key={accessKey(me)+':'+page+':'+(page==='billing'?'':familyId??'')+':'+JSON.stringify(args)} page={page} args={args} me={me} refresh={refresh} familyId={familyId} openFamily={openFamily} openDraftEditor={openDraftEditor} openInvoice={openInvoice} openStatement={openStatement} openReport={openReport} navigate={go} /></Suspense> : <p role="alert">الصفحة مش متاحة لحسابك. لو محتاجها كلّم المالك أو المحاسب المسؤول.</p>}</NoticeProvider></main>
+        <main><NoticeProvider>{canOpenRoute(me, page, args) ? <Suspense fallback={<LoadingState/>}><PageContent key={accessKey(me)+':'+page+':'+(page==='billing'?'':familyId??'')+':'+JSON.stringify(args)} page={page} args={args} me={me} refresh={refresh} familyId={familyId} openFamily={openFamily} openDraftEditor={openDraftEditor} openInvoice={openInvoice} openStatement={openStatement} openReport={openReport} navigate={go} /></Suspense> : <p role="alert">الصفحة مش متاحة لحسابك. لو محتاجها كلّم المالك أو المحاسب المسؤول.</p>}</NoticeProvider></main>
       </PanelHost>
     </div>
   </div>;

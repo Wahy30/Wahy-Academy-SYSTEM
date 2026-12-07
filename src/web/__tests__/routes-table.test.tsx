@@ -1,0 +1,132 @@
+// جدول المسارات هو المصدر الوحيد لهوية المسار واسمه (م١، تصميم ٧ ديسمبر 2026).
+// التست ده بيقفل شرط التصميم: لكل مسار، آخر عنصر في الشريط هو عنوان الشاشة، والشريط مفيهوش
+// عنصرين متتاليين بنفس الاسم ونفس الوجهة، ومفيش مسار بيتولد من غير سطر في الجدول.
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, expect, it, vi } from 'vitest';
+import { Breadcrumbs } from '../Breadcrumbs';
+import { ScreenTitle } from '../ScreenTitle';
+import { PAGES, ROUTES, pageLabel, routeLabel } from '../routes';
+import { resolveTrail, trailTitle } from '../routes/resolve';
+import { DETAIL_PARENT, SECTIONS, itemPages, sectionForRoute } from '../shell/sections';
+import { canOpenRoute, type Page } from '../access';
+import type { PageArgs } from '../hash-route';
+import type { Me } from '../api';
+
+let host: HTMLDivElement, root: Root;
+afterEach(() => { act(() => root?.unmount()); host?.remove(); vi.unstubAllGlobals(); vi.resetModules(); });
+
+// الشريط قبل التغيير (النسخة اللي كانت في ControlPanel) — بنقارن بيها عشان نتأكد إن م١ مش غيّر الشكل.
+function legacyLabels(page: Page, args: PageArgs, record?: string): string[] {
+  const section = sectionForRoute(page, args);
+  const parent = DETAIL_PARENT[page];
+  if (parent) {
+    return [...(section.home !== parent ? [section.label] : []), pageLabel(parent), record ?? pageLabel(page)];
+  }
+  return [...[section.label, pageLabel(page)], ...(record ? [record] : [])];
+}
+
+it('every page has one primary route, and the page name is the route name', () => {
+  for (const p of PAGES) {
+    const primary = ROUTES.filter((r) => r.page === p.key && !r.args?.tab);
+    expect(primary, 'مسار أساسي واحد للصفحة ' + p.key).toHaveLength(1);
+    expect(primary[0]!.label).toBe(p.label);
+    expect(pageLabel(p.key)).toBe(p.label);
+  }
+});
+
+it('every route points at a real parent, and the trail ends with the route name', () => {
+  for (const r of ROUTES) {
+    if (r.parent) expect(ROUTES.some((x) => x.key === r.parent), 'أب موجود: ' + r.parent).toBe(true);
+    const trail = resolveTrail(r.page, r.args ?? {});
+    expect(trailTitle(trail), 'آخر عنصر في الشريط = اسم المسار ' + r.key).toBe(routeLabel(r.page, r.args ?? {}));
+  }
+});
+
+it('the trail is the same as the bar before the change (zero visual change in م١)', () => {
+  for (const r of ROUTES) {
+    const args = r.args ?? {};
+    // التابات بتعلن نفسها كسجل من الشاشة في المرحلة دي، فالشكل اللي بيتعرض هو «بسجل»؛ بدون سجل هي مسألة م٢.
+    if (!r.args?.tab) expect(resolveTrail(r.page, args).map((c) => c.label), 'بدون سجل: ' + r.key).toEqual(legacyLabels(r.page, args));
+    // الشاشة لسه بتمرر اسم السجل/التاب بنفسها في المرحلة دي، والنتيجة بالحرف زي الأول.
+    expect(resolveTrail(r.page, args, { deeper: { label: 'سجل تجريبي' } }).map((c) => c.label), 'بسجل: ' + r.key)
+      .toEqual(legacyLabels(r.page, args, 'سجل تجريبي'));
+  }
+});
+
+it('no two consecutive crumbs carry the same name and the same destination', () => {
+  // المسارات اللي فيها التكرار ده دلوقتي: القسم هو نفسه الصفحة، فالاسم بيتكرر حرفيًا.
+  // م١ مش بيغيّر الشكل، فالقايمة دي مثبتة بالحرف: مسار جديد يدخلها بيفشّل التست، وواحد يتصلح لازم يتشال منها.
+  const offenders = ROUTES.filter((r) => {
+    const trail = resolveTrail(r.page, r.args ?? {});
+    return trail.some((c, i) => i > 0 && c.label === trail[i - 1]!.label && c.page === trail[i - 1]!.page);
+  }).map((r) => r.key);
+  expect(offenders).toEqual(['reports', 'settings']);
+});
+
+it('a tab route takes its name from the table once the screen stops passing one (ready for م٢)', () => {
+  expect(resolveTrail('billing', { tab: 'payments' }).map((c) => c.label)).toEqual(['الحسابات', 'فواتير الأسر', 'سجل المدفوعات']);
+  expect(resolveTrail('billing', { tab: 'requests' }).map((c) => c.label)).toEqual(['الحسابات', 'فواتير الأسر', 'مراجعة طلبات الدفع']);
+  // ودلوقتي الشاشة لسه بتمرر تابها كسجل: نفس الاسم بالحرف، مش اسمين.
+  expect(resolveTrail('billing', { tab: 'requests' }, { deeper: { label: 'مراجعة طلبات الدفع' } }).map((c) => c.label))
+    .toEqual(['الحسابات', 'فواتير الأسر', 'مراجعة طلبات الدفع']);
+});
+
+it('an unknown route falls back to the menu root plus the record name, not to an empty bar', () => {
+  const fallback = resolveTrail('لا-يوجد' as Page, {}, { deeper: { label: 'سجل تجريبي' } });
+  expect(fallback.map((c) => c.label)).toEqual([SECTIONS[0]!.label, 'سجل تجريبي']);
+  expect(fallback[0]!.page).toBe(SECTIONS[0]!.home);
+});
+
+it('the tab permission sits next to the page permission: a role without it never reaches the requests tab', () => {
+  const admin = { user: { id: 'u1', role: 'admin' }, permissions: ['billing.read'] } as unknown as Me;
+  const accountant = { user: { id: 'u2', role: 'accountant' }, permissions: ['billing.read'] } as unknown as Me;
+  expect(canOpenRoute(admin, 'billing', { tab: 'requests' })).toBe(true);
+  expect(canOpenRoute(accountant, 'billing', { tab: 'requests' })).toBe(false);
+  // نفس الحساب بيفتح تاب الفواتير عادي — المنع على التاب بس.
+  expect(canOpenRoute(accountant, 'billing', {})).toBe(true);
+});
+
+it('every menu item points at a route that exists', () => {
+  for (const section of SECTIONS) {
+    for (const leaf of section.items.flatMap(itemPages)) {
+      expect(leaf.route, 'بند منيو من غير مسار').toBeTruthy();
+      expect(ROUTES.some((r) => r.key === leaf.route), 'مسار موجود: ' + leaf.route).toBe(true);
+    }
+  }
+});
+
+it('the bar and the big title are the same string, rendered from the same trail', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  const trail = resolveTrail('billing', { tab: 'requests' }, { deeper: { label: 'مراجعة طلبات الدفع' } });
+  await act(async () => root.render(<><Breadcrumbs trail={trail} onNavigate={() => {}} /><ScreenTitle trail={trail} /></>));
+  const crumbs = host.querySelector('.cp-crumbs')!;
+  expect(crumbs.querySelector('[aria-current="page"]')?.textContent).toBe('مراجعة طلبات الدفع');
+  expect(host.querySelector('h2')?.textContent).toBe('مراجعة طلبات الدفع');
+  expect([...crumbs.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['الحسابات', 'فواتير الأسر']);
+});
+
+// الشاشات اللي لسه بتكتب عنوانها بنفسها (م٣ هيشيلها). العدد مثبت: أي عنوان جديد مكتوب بالإيد بيفشّل التست.
+it('no screen starts writing its own title: the list of screens that still do is pinned', () => {
+  const rootDir = join(process.cwd(), 'src', 'modules');
+  const found: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir)) {
+      const full = join(dir, entry);
+      if (statSync(full).isDirectory()) { if (entry !== '__tests__') walk(full); continue; }
+      if (!entry.endsWith('.tsx')) continue;
+      if (/PageHeader\s+title=/.test(readFileSync(full, 'utf8'))) found.push(full.slice(rootDir.length + 1));
+    }
+  };
+  walk(rootDir);
+  expect(found.sort()).toEqual([
+    'billing/ui/Billing.tsx', 'billing/ui/Expenses.tsx', 'billing/ui/Payroll.tsx', 'billing/ui/invoice/IssueInvoice.tsx',
+    'conversations/ui/Broadcasts.tsx', 'conversations/ui/Conversations.tsx', 'families/ui/Families.tsx', 'pipeline/ui/Pipeline.tsx',
+    'reports/ui/DecisionMetrics.tsx', 'reports/ui/Reports.tsx', 'reports/ui/SystemHealth.tsx', 'subscriptions/ui/Lessons.tsx',
+    'subscriptions/ui/ProgressReportPage.tsx', 'subscriptions/ui/ProgressReports.tsx', 'subscriptions/ui/Subscriptions.tsx',
+    'tasks/ui/Tasks.tsx', 'teachers/ui/Teachers.tsx', 'trials/ui/Trials.tsx',
+  ]);
+});

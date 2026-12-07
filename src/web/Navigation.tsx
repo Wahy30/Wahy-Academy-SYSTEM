@@ -1,4 +1,4 @@
-import { PAGES, type Page } from './access';
+import type { Page } from './access';
 
 // تسميات وأيقونات الصفحات — التعريفات نفسها (أي صفحة في أي قسم) مصدرها الوحيد src/web/shell/sections.ts
 // (بند 7 من مواصفة أحمد 5 ديسمبر 2026: مصدر مركزي واحد للمنيوهات والصلاحيات، ممنوع تكرار الشجرة).
@@ -14,4 +14,4 @@ export const PAGE_ICONS: Record<Page, string> = {
   subscriptions: 'sub', lessons: 'lesson', tasks: 'task', billing: 'invoice', billingStatement: 'invoice', corrections: 'undo', issueInvoice: 'plus', prices: 'tag', financeSettings: 'sliders', ledgerReports: 'report', exchangeRates: 'tag', ledgerAccounts: 'sliders', ledgerTreasury: 'invoice', fxSettings: 'tag', aging: 'report', ledgerAudit: 'report',
   expenses: 'wallet', payroll: 'cash', payrollRead: 'cash', payrollOwn: 'cash', staff: 'users', staffPayroll: 'cash', adSpend: 'wallet', users: 'userCog', permissions: 'userCog', systemHealth: 'pulse', settings: 'gear', imports: 'upload', account: 'user',
 };
-export const pageLabel = (page: Page) => PAGES.find(p => p.key === page)?.label ?? '';
+export { pageLabel } from './routes';

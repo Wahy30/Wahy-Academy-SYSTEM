@@ -89,3 +89,18 @@ it('فلاتر القايمة: العملة مدعومة، والفلتر غير
     expect(r.body.error?.reason).toBe('filter_unsupported');
   }
 });
+
+// عيب 7 ديسمبر 2026 (ميوس): رسايل التخصيص كانت عامة. البند الصفري والدفع الأكبر من المتبقي لازم يقولوا السبب بالرقم.
+it('رسايل الدفعة: بند صفري ودفع أكبر من المتبقي بيقولوا السبب والمتبقي', async () => {
+  const f = (await createCard('+12125550195', { parent_name: 'Fictional Parent' })).family.id, i = await invoice(f, 1000);
+  const post = (allocations: { invoice_id: string; amount: number }[], amount = 1000) => call(frt, 'POST', '/api/billing/payments', { role: 'admin', body: { family_id: f, amount, currency: 'USD', paid_at: at, idempotency_key: crypto.randomUUID(), txn_ref: null, allocations } });
+  const zero = await post([{ invoice_id: i, amount: 0 }], 1000);
+  expect(zero.status).toBe(400);
+  expect(await zero.json<{ error: { reason: string } }>()).toMatchObject({ error: { reason: 'allocation_zero' } });
+  const over = await post([{ invoice_id: i, amount: 1500 }], 1500);
+  expect(over.status).toBe(409);
+  const body = await over.json<{ error: { reason: string; message: string } }>();
+  expect(body.error.reason).toBe('amount_exceeds_due');
+  expect(body.error.message).toContain('المتبقي');
+  expect(body.error.message).toContain('10.00 USD');
+});

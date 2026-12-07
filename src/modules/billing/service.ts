@@ -64,7 +64,8 @@ export async function checkPayment(ctx:Ctx,v:PaymentFacts){
       ||!((i.status==='open'&&i.allocated===0)||(i.status==='partial'&&i.allocated>0)))return conflict('invoice cannot accept allocation','invalid_state');
     // QA المرحلة 2 (5 ديسمبر): التخصيص الأكبر من المتبقي بياخد سبب الرصيد (والرسالة العربية بتقول إن الرصيد مش كافي)،
     // مع الحفاظ على نفس كود الخطأ ونفس نص الرسالة عشان مفيش عميل أو اختبار يتكسر.
-    if(a.amount>i.total-i.allocated)return conflict('invoice cannot accept allocation','amount_exceeds_due');
+    // عيب 7 ديسمبر 2026: الرسالة كانت عامة («الحالة مش مناسبة») — لازم تقول المتبقي الفعلي (X).
+    if(a.amount>i.total-i.allocated)return conflict('المبلغ أكبر من المتبقي على الفاتورة'+((i.reference)?' '+i.reference:'')+' ('+moneyText(i.total-i.allocated,i.currency)+'). قلّل المبلغ أو سجّل الباقي كدفعة منفصلة.','amount_exceeds_due');
     // رقم الفاتورة المقروء بيتبعت بس لما يكون مخزّن (كل الفواتير الصادرة عندها رقم من 0137/0139)؛ الغياب = «غير متاح» في الشاشة.
     return {invoice_id:a.invoice_id,amount:a.amount,status:a.amount===i.total-i.allocated?'paid':'partial',...(i.reference?{invoice_reference:i.reference}:{})};
   });
@@ -108,6 +109,8 @@ export async function planPayment(ctx:Ctx,v:PaymentFacts,{key,ref,fingerprint}:A
   return {payment_id:paymentId,reference,amount:v.amount,currency:v.currency,allocations,...(ledgerActive?{}:{ledger_warning:PAYMENT_WITHOUT_JOURNAL_WARNING})};
 }
 const DIRECT_PAYMENT_ROLES: Role[]=['owner','admin','accountant'];
+/** مبلغ بالوحدات الصغرى ← نص مقروء للرسالة العربية (مثال: 1,200.00 USD). */
+const moneyText=(minor:number,currency:string)=>`${(minor/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})} ${currency}`;
 export async function record(ctx:Ctx,input:unknown):Promise<PaymentView>{
   const p=ctx.auth.principal;
   // قرار 7 ديسمبر 2026 (أحمد على الستيدج: المحاسب عنده billing.recordPayment في /api/auth/me وبياخد 403):

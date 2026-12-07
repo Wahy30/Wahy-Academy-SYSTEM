@@ -20,7 +20,11 @@ function object(v:unknown,keys:readonly string[]):Record<string,unknown>{
   return v as Record<string,unknown>;
 }
 function id(v:unknown,field:string):string{if(!isId(v))return invalid(field+' must be a ULID','field_invalid_format',field);return v;}
-function amount(v:unknown):number{if(typeof v!=='number'||!Number.isSafeInteger(v)||v<=0)return invalid('amount must be a positive integer in minor units','field_invalid_format','amount');return v;}
+function amount(v:unknown):number{
+  // عيب 7 ديسمبر 2026: بند قيمته صفر كان بيرجع «القيمة مش بالصيغة الصح» — الرسالة لازم تقول إن البند صفري.
+  if(v===0)return invalid('amount must be greater than zero','allocation_zero','amount');
+  if(typeof v!=='number'||!Number.isSafeInteger(v)||v<=0)return invalid('amount must be a positive integer in minor units','field_invalid_format','amount');return v;
+}
 function opaque(v:unknown,field:string):string{if(typeof v!=='string'||!UUID.test(v))return invalid(field+' must be a random UUID v4','field_invalid_format',field);return v.toLowerCase();}
 export interface AllocationInput{invoice_id:string;amount:number}
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it

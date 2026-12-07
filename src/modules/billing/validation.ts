@@ -82,3 +82,6 @@ export async function sha256(v:string):Promise<string>{
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 export const readJson=(req:Request)=>sharedReadJson(req,'payment');
+
+/** مبلغ بالسنتات ← «1,234.50 EGP». دالة واحدة: الـAPI بيبعتها في الرسائل والواجهة بتستعمل نسختها من نفس الحساب. */
+export const moneyText=(minor:number,currency:string)=>`${(minor/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})} ${currency}`;

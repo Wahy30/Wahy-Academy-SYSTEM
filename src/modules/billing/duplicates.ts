@@ -1,5 +1,6 @@
 import type { Ctx,PaymentFacts } from './service';
-import { conflict } from './validation';
+import { conflict, moneyText } from './validation';
+import { arabicDateText } from '../../shared/arabic';
 /** بادئة ثابتة للرسالة — الشاشة بتطابقها بالحرف (`ui/client.ts` نفس القيمة). */
 export const DUPLICATE_PREFIX='السجل ده موجود قبل كده — ';
 
@@ -21,18 +22,27 @@ type Match={kind:'request'|'payment';id:string;created_by:string};
 /** قرار المنسق ٧ ديسمبر ٢٠٢٦: الـ٤٠٩ لازم يقول **السجل اللي اتطابق** — نوعه ورقمه ومبلغه وتاريخه — مش «راجع السجل».
  *  الرسالة نفسها بتفضل `possible duplicate` لأن الشاشة بتطابقها بالحرف عشان تطلع زر «أكّد كدفعة منفصلة»؛
  *  اللي بيتضاف هو `details` + جملة عربية جاهزة للعرض (`matched_summary`). */
+/** التاريخ اللي الشاشة بتكتبه: يوم القاهرة بصيغة «7 ديسمبر 2026». */
+const cairoDateText=(instant:string)=>arabicDateText(new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(instant)));
+/** قرار المنسق ٧ ديسمبر ٢٠٢٦: الرسالة بتسمّي السجل زي ما الشاشة بتسمّيه — مبلغ بعملته، تاريخ مقروء،
+ *  ورقم السجل المخزّن بس (مفيش معرّف داخلي بيتعرض لبني آدم). دالة واحدة للطلب والدفعة. */
+export function matchedSentence(kind:'request'|'payment',record:{amount:number;currency:string;created_at:string;status?:string;reference?:string|null}){
+  const money=moneyText(record.amount,record.currency),day=cairoDateText(record.created_at);
+  if(kind==='request')return 'فيه طلب دفع '+(record.status==='pending'?'معلّق ':'')+'بمبلغ '+money+' بتاريخ '+day+' — راجعه أو ارفضه قبل ما تسجل نفس الدفعة.';
+  return 'فيه دفعة مسجلة '+(record.reference?'رقم '+record.reference+' ':'')+'بمبلغ '+money+' بتاريخ '+day+' — راجعها قبل ما تسجل نفس الدفعة.';
+}
 async function matchedDetail(ctx:Ctx,m:Match):Promise<Record<string,string>>{
   const base:Record<string,string>={matched_type:m.kind,matched_id:m.id};
   if(m.kind==='request'){
-    const r=await ctx.db.prepare('SELECT id,amount,created_at,status FROM payment_requests WHERE id=?1').bind(m.id).first<{id:string;amount:number;created_at:string;status:string}>();
+    const r=await ctx.db.prepare('SELECT id,amount,currency,created_at,status FROM payment_requests WHERE id=?1').bind(m.id).first<{id:string;amount:number;currency:string;created_at:string;status:string}>();
     if(!r)return base;
     return {...base,matched_type:'payment_request',matched_number:r.id,matched_amount:String(r.amount),matched_created_at:r.created_at,matched_status:r.status,
-      matched_summary:'فيه طلب دفع '+(r.status==='pending'?'معلّق ':'')+'رقم '+r.id+' بمبلغ '+String(r.amount)+' بتاريخ '+r.created_at.slice(0,10)+' — راجعه أو ارفضه قبل ما تسجل نفس الدفعة.'};
+      matched_summary:matchedSentence('request',r)};
   }
-  const p=await ctx.db.prepare('SELECT id,reference,amount,created_at FROM payments WHERE id=?1').bind(m.id).first<{id:string;reference:string|null;amount:number;created_at:string}>();
+  const p=await ctx.db.prepare('SELECT id,reference,amount,currency,created_at FROM payments WHERE id=?1').bind(m.id).first<{id:string;reference:string|null;amount:number;currency:string;created_at:string}>();
   if(!p)return base;
   return {...base,matched_type:'payment',matched_number:p.reference??p.id,matched_amount:String(p.amount),matched_created_at:p.created_at,
-    matched_summary:'فيه دفعة مسجلة رقم '+(p.reference??p.id)+' بمبلغ '+String(p.amount)+' بتاريخ '+p.created_at.slice(0,10)+' — راجعها قبل ما تسجل نفس الدفعة.'};
+    matched_summary:matchedSentence('payment',p)};
 }
 export async function guardPossibleDuplicate(ctx:Ctx,v:PaymentFacts,ack:boolean,exceptRequest:string|null=null,installments=false){
   const sql=MATCHES(installments);

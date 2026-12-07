@@ -9,7 +9,7 @@ import { readConfig } from '../../config/read';
 import { familyNameStates } from '../families/queries';
 import { PAYMENT_WITHOUT_JOURNAL_WARNING } from './payment-journal-alert';
 import { ASSERT_INVOICE, LIVE_FAMILY_SQL, byKey, countRows, futureInvoiceTotals, invoiceRows, invoiceSettlement, listRows, paymentView, type AllocationView, type PaymentView } from './queries';
-import { allocationLimit, checkAllocationLimit, conflict, invalid, isId, MAX_PAGE_SIZE, normalize, sha256, type PaymentInput } from './validation';
+import { allocationLimit, checkAllocationLimit, conflict, invalid, isId, MAX_PAGE_SIZE, moneyText, normalize, sha256, type PaymentInput } from './validation';
 import { sourceEnabled,stageNewPaymentLedger } from './ledger-legacy';
 import { ledgerAuth,guardActor,ledgerConflict,paymentWriteAuth,DIRECT_PAYMENT_ROLES } from './ledger-common';
 import { guardPossibleDuplicate } from './duplicates';
@@ -118,7 +118,6 @@ export async function planPayment(ctx:Ctx,v:PaymentFacts,{key,ref,fingerprint}:A
   return {payment_id:paymentId,reference,amount:v.amount,currency:v.currency,allocations,...(ledgerActive?{}:{ledger_warning:PAYMENT_WITHOUT_JOURNAL_WARNING})};
 }
 /** مبلغ بالوحدات الصغرى ← نص مقروء للرسالة العربية (مثال: 1,200.00 USD). */
-const moneyText=(minor:number,currency:string)=>`${(minor/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})} ${currency}`;
 export async function record(ctx:Ctx,input:unknown):Promise<PaymentView>{
   const p=ctx.auth.principal;
   // قرار 7 ديسمبر 2026 (أحمد على الستيدج: المحاسب عنده billing.recordPayment في /api/auth/me وبياخد 403):

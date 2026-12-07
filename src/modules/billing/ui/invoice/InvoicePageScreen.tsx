@@ -20,6 +20,8 @@ import { OpenInvoice } from './OpenInvoice';
 import { Chatter,canReadChatter,type ChatterExtra } from '../../../chatter/ui/Chatter';
 import { recordPanel, useToolbar } from '../../../../web/shell/ControlPanel';
 import { InvoiceStatusBar } from './InvoiceStatusBar';
+import { invoiceRibbon } from './invoice-ribbon';
+import { StateRibbon } from '../../../../web/ribbon/StateRibbon';
 import { FormViewLayout, FormSheet, FormGrid, FormField, FormNotices, type FormNotice } from '../../../../web/form';
 import { JournalItems, type JournalEntry } from '../JournalItems';
 import { useDocumentPrint } from '../../../../web/documents/print';
@@ -162,6 +164,8 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
     !isDraft && !!data && !canRecord(me) && { key: 'record', role: 'note', tone: 'info', content: RECORD_PAYMENT_NOTE('على الفاتورة دي') },
   ];
   const badges = [docBadge, settleBadge ? settleText : null, !isDraft && data?.review ? 'تمت المراجعة' : null].filter((b): b is string => !!b);
+  // شريط الركن المايل: نصه ولونه من التصنيف المشتق. المسودة واللي مالهاش مصدر ← مفيش شريط (قرار المالك 7 ديسمبر 2026).
+  const ribbon = invoiceRibbon(barDoc, barSettlement, coverage);
   return <section className="invoice-route" aria-label="صفحة الفاتورة">
     <FormViewLayout record notices={<FormNotices label="تنبيهات الفاتورة" items={notices} />} statusbar={data && doc && <InvoiceStatusBar document={barDoc} settlement={barSettlement} coverage={coverage}>
 <ActionBar>
@@ -188,7 +192,8 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
     {/* QA 5 ديسمبر: بعد «تأكيد وإصدار» الصفحة بتاخد ثواني لحد ما التحميل يخلص — هيكل تحميل بدل نص «جارٍ تحميل» أو «مش متاح». */}
     {!data && !error && <div className="invoice-skeleton" role="status" aria-busy="true" aria-label="جارٍ تحميل الفاتورة"><span className="invoice-skeleton-bar w40" /><span className="invoice-skeleton-bar w70" /><span className="invoice-skeleton-bar w55" /><span className="invoice-skeleton-bar w90" /><span className="invoice-skeleton-bar w65" /></div>}
     {error && <><p role="alert" className="billing-notice">{error}</p><div className="screen-actions"><button type="button" className="link" onClick={onClose}>إغلاق</button></div></>}
-    {data && doc && <div className="wahy-form-content">
+    {data && doc && <div className="wahy-form-content invoice-doc">
+      {ribbon && <StateRibbon text={ribbon.text} tone={ribbon.tone} />}
       {creditOpen && <form noValidate className="screen-actions" role="group" aria-label="استخدام رصيد الأسرة" onSubmit={e => { e.preventDefault(); const amt = parseMinor(creditAmount); if (amt === null || amt <= 0 || amt > applyCap()) { setFlash('المبلغ لازم يكون أكبر من صفر وفي حدود المتاح.'); return; } const plan = applyPlan(amt); if (!plan.length) { setFlash('مفيش رصيد متاح للتطبيق.'); return; } void act(async () => { let applied = 0; for (const step of plan) { try { await api('POST', '/billing/credit-applications', { origin_id: step.id, invoice_id: id, amount: step.amount, currency, idempotency_key: crypto.randomUUID() }); applied += step.amount; } catch (err) { if (applied > 0) throw new Error('اتطبق ' + (applied / 100).toFixed(2) + ' من ' + (amt / 100).toFixed(2) + ' — الباقي ما اتحفظش. راجع الفاتورة وجرّب تاني.'); throw err; } } }, 'الرصيد اتطبق على الفاتورة.').then(() => { setCreditOpen(false); setCreditAmount(''); }); }}>
         {/* عيب ٧ ديسمبر ٢٠٢٦: القايمة كانت بتعرض كل المصادر بما فيها اللي متاحها 0.00 (وهي مخفية في «أرصدة متاحة»)،
             والمصدر الواحد مكانش كافي لتطبيق المبلغ كله. بقى فيه سطر بيقول المصادر بترتيب الخصم بدل قايمة مضلّلة. */}

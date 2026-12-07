@@ -58,3 +58,13 @@
 @media (max-width: 480px) {
   .state-ribbon { display: none; }
 }
+
+/* الحاوية اللي الشريط بيتحط جواها في شاشة الفاتورة:
+   position:relative عشان الشريط يتثبت على ركنها، وoverflow:hidden عشان ما يطلعش بره الكارت.
+   الإزاحة على **رأس المستند بس** (أول عنصر)، مش margin على الكارت كله — وتحت ٤٨٠px الشريط
+   مختفي فمفيش إزاحة أصلًا. */
+.invoice-doc { position: relative; overflow: hidden; }
+.invoice-doc > :first-child { max-inline-size: calc(100% - 168px); }
+@media (max-width: 480px) {
+  .invoice-doc > :first-child { max-inline-size: 100%; }
+}

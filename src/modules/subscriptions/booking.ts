@@ -27,6 +27,10 @@ export interface Ctx {
   tx: Tx;
   auth: Authorization;
   now: Date;
+  /** جوه sweep الـcron: مفيش commit جوه الدالة — الـhook بيكومّت مرة واحدة في الآخر. */
+  deferCommit?: boolean;
+  /** التغيير المجدول اللي التطبيق ده جاي منه (قرار 7 ديسمبر 2026) — بيتكتب في الأثر، ومش جاي من الـrequest. */
+  scheduledChange?: { id: string; by: string; at: string; effectiveDate: string };
 }
 
 export const fail = (m: string): never => {

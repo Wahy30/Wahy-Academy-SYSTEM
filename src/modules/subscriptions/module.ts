@@ -10,6 +10,7 @@ import * as api from './api';
 import { stageSubscription, subscriptionImportStatus, importSubscription } from './import-service';
 import { subscriptionImportCleanup } from './import-privacy';
 import { GENERATE_JOB } from './keys';
+import { scheduledChangesCheck } from './scheduled-changes-hook';
 import { daily, generateLessons, onFamilyAnonymized, onFamilyMerged, onProgressReportDelivery, pauseHoldCheck, pauseResumeCheck } from './handlers';
 
 export const def: ModuleDef = {
@@ -29,6 +30,9 @@ export const def: ModuleDef = {
     { method: 'GET', path: '/subscriptions/:id', handler: 'get', permission: 'subscriptions.read' },
     { method: 'POST', path: '/subscriptions', handler: 'create', permission: 'subscriptions.write' },
     { method: 'POST', path: '/subscriptions/:id/change', handler: 'change', permission: 'subscriptions.write' },
+    { method: 'POST', path: '/subscriptions/:id/scheduled-changes', handler: 'scheduleChange', permission: 'subscriptions.write' },
+    { method: 'GET', path: '/subscriptions/:id/scheduled-changes', handler: 'scheduledChanges', permission: 'subscriptions.read' },
+    { method: 'POST', path: '/subscriptions/scheduled-changes/:id/cancel', handler: 'cancelScheduledChange', permission: 'subscriptions.write' },
     { method: 'POST', path: '/subscriptions/:id/pause', handler: 'pause', permission: 'subscriptions.write' },
     { method: 'POST', path: '/subscriptions/:id/resume', handler: 'resume', permission: 'subscriptions.write' },
     { method: 'POST', path: '/subscriptions/:id/stop', handler: 'stop', permission: 'subscriptions.write' },
@@ -57,7 +61,7 @@ export const def: ModuleDef = {
     { method: 'POST', path: '/progress-reports/:id/correct', handler: 'progressCorrect', permission: 'progressReports.write' },
     { method: 'POST', path: '/progress-reports/:id/send', handler: 'progressSend', permission: 'progressReports.review' },
   ],
-  tables: ['packages', 'subscriptions', 'schedules', 'lessons', 'lesson_conflicts', 'import_subscription_rows', 'progress_reports'],
+  tables: ['packages', 'subscriptions', 'schedules', 'lessons', 'lesson_conflicts', 'import_subscription_rows', 'progress_reports', 'subscription_scheduled_changes'],
   emits: [
     'family.mergeAuditRedaction', 'subscription.created', 'subscription.changed', 'subscription.paused', 'subscription.resumed', 'subscription.stopped', 'subscription.pauseHold',
     'lesson.held', 'lesson.absent', 'lesson.attendance_corrected', 'lesson.cancelled', 'lesson.rescheduled', 'lesson.generationConflict', 'teacher.nearCapacity',
@@ -76,6 +80,6 @@ export const module: ModuleImpl = {
   handlers: { onFamilyMerged, onFamilyAnonymized, onProgressReportDelivery },
   daily: { pauseHolds: pauseHoldCheck, lessons: daily },
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  every5m: { pauseHolds: pauseHoldCheck, autoResume: pauseResumeCheck, importCleanup: subscriptionImportCleanup },
+  every5m: { pauseHolds: pauseHoldCheck, autoResume: pauseResumeCheck, importCleanup: subscriptionImportCleanup, scheduledChanges: scheduledChangesCheck },
   jobs: { [GENERATE_JOB]: generateLessons, 'imports.subscription': importSubscription },
 };

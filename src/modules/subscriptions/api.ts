@@ -3,6 +3,7 @@ import { ApiError } from '../../contracts/api';
 import type { RouteHandler } from '../../contracts/module';
 import { readJsonObject } from '../../shared/body';
 import * as s from './service';
+import * as sc from './scheduled-changes';
 import { previewBackfill, runBackfill } from './backfill';
 
 type C = Parameters<RouteHandler>[0];
@@ -50,3 +51,8 @@ export const progressSubmit: RouteHandler = async (c) => c.json(await pr.submitR
 export const progressReview: RouteHandler = async (c) => c.json(await pr.approveReport(ctx(c), p(c, 'id'), await body(c)));
 export const progressCorrect: RouteHandler = async (c) => c.json(await pr.correctReport(ctx(c), p(c, 'id'), await body(c)));
 export const progressSend: RouteHandler = async (c) => c.json(await pr.sendReport(ctx(c), p(c, 'id'), await body(c)));
+
+// تاريخ السريان المستقبلي (قرار 7 ديسمبر 2026): جدولة تغيير/إيقاف، إلغاؤها، وسجلها.
+export const scheduleChange: RouteHandler = async (c) => c.json(await sc.scheduleChange(ctx(c), p(c, 'id'), await body(c)), 201);
+export const cancelScheduledChange: RouteHandler = async (c) => c.json(await sc.cancelScheduledChange(ctx(c), p(c, 'id'), await body(c)));
+export const scheduledChanges: RouteHandler = async (c) => c.json({ items: await sc.listScheduledChanges(c.env.DB, p(c, 'id')) });

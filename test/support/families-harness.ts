@@ -56,6 +56,8 @@ export async function resetFamilies() {
   await clearAppendOnly('invoice_draft_history');
   await clearAppendOnly('invoice_drafts');
   await env.DB.batch([
+    // قرار 7 ديسمبر 2026: التغييرات المجدولة بتمسك على الاشتراكات (FK) ← تتمسح قبلها.
+    env.DB.prepare('DELETE FROM subscription_scheduled_changes'),
     env.DB.prepare('DELETE FROM lesson_conflicts'), env.DB.prepare('DELETE FROM lessons WHERE rescheduled_to_id IS NOT NULL OR makeup_of_id IS NOT NULL'), env.DB.prepare('DELETE FROM lessons'),
     env.DB.prepare('DELETE FROM schedules'), env.DB.prepare('UPDATE subscriptions SET replaces_subscription_id = NULL'), env.DB.prepare('DELETE FROM subscriptions'),
     env.DB.prepare('DELETE FROM price_list'),

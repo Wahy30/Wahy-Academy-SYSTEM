@@ -19,6 +19,7 @@ import { assertChildFree, assertTeacherFree } from '../../worker/teacher-busy';
 import { effectiveScope } from '../../contracts/effective-grants';
 import { invoiceMismatches } from '../billing/invoice-mismatch';
 import { draftForBackdatedSubscription } from './subscription-invoice';
+import { requireEffectiveDate } from './scheduled-changes';
 import { backfillPreviewFor } from './backfill';
 import { canonicalFamilyId, CANONICAL_FAMILY_SQL, familyTimezones, getChildRef, getFamily, nonAnonymizedFamilyIds } from '../families/queries';
 import { availabilityOf, BOOKABLE_TEACHER_SQL, expandAvailability, getTeacher, OWN_ACTIVE_TEACHER_SQL, SLOT_UNCHANGED_SQL, teacherDefaultJoinUrls, teacherIdByUser } from '../teachers/queries';
@@ -61,7 +62,9 @@ function note(v: unknown): string | null {
 }
 const party = (v: unknown): ChangedByParty => oneOf(v, CHANGED_BY_PARTY_KEYS, 'changed_by_party');
 
-export async function commit(tx: Tx): Promise<void> {
+export async function commit(tx: Tx, ctx?: Pick<Ctx, 'deferCommit'>): Promise<void> {
+  // جوه sweep التغييرات المجدولة: الـhook هو اللي بيكومّت، فالدالة مش بتقفل الترانزاكشن في نصه.
+  if (ctx?.deferCommit) return;
   try {
     await tx.commit();
   } catch (e) {
@@ -399,9 +402,10 @@ function periodEndOf(input: Input, startDate: string): string | undefined {
   return v as string;
 }
 
-async function loadSub(ctx: Ctx, subId: string, input: Input, allowed: readonly SubscriptionRow['status'][]) {
+async function loadSub(ctx: Ctx, subId: string, input: Input, allowed: readonly SubscriptionRow['status'][], opts?: { fresh?: boolean }) {
   const s = await getSubscriptionScoped(ctx.db, ctx.auth, subId);
-  const exp = expected(input.expected_updated_at);
+  // مسار التغيير المجدول بيقرا الصف دلوقتي، فمفيش نسخة قديمة عند عميل تتحمى بـexpected_updated_at.
+  const exp = opts?.fresh ? s.updated_at : expected(input.expected_updated_at);
   if (exp !== s.updated_at) throw new ApiError('conflict', 'subscription changed since you loaded it; reload', 'record_changed');
   if (!allowed.includes(s.status)) throw new ApiError('conflict', `not allowed on a "${s.status}" subscription`, 'invalid_state');
   ctx.tx.expect('subscriptions', s.id, exp);
@@ -415,9 +419,16 @@ async function loadSub(ctx: Ctx, subId: string, input: Input, allowed: readonly 
  * من النهارده (أو من بداية القديم لو لسه مبدأش). الباقة نفسها ← نفس السعر المتفق عليه (snapshot القديم)؛ باقة تانية ← السعر الساري.
  * حصص القديم المتولدة الجاية بتتشال، والجديد بيتولدله من دلوقتي.
  */
+/** الأثر لازم يبان إن التغيير كان مجدول من قبل ومين جدوله وامتى — قاري السجل بعدين يفرّق بين تغيير عادي ومجدول. */
+function scheduledProvenance(ctx: Ctx): Record<string, string> {
+  return ctx.scheduledChange
+    ? { scheduled_change_id: ctx.scheduledChange.id, scheduled_by: ctx.scheduledChange.by, scheduled_at: ctx.scheduledChange.at, effective_date: ctx.scheduledChange.effectiveDate }
+    : {};
+}
+
 export async function change(ctx: Ctx, subId: string, input: Input, returningReleased = false) {
   const { db, tx, now } = ctx;
-  const { s: old, exp, at } = await loadSub(ctx, subId, input, returningReleased ? ['paused'] : ['active']);
+  const { s: old, exp, at } = await loadSub(ctx, subId, input, returningReleased ? ['paused'] : ['active'], ctx.scheduledChange ? { fresh: true } : undefined);
   if (returningReleased && !old.pause_released_on) throw new ApiError('conflict', 'pause reservation is not released', 'invalid_state');
   if (returningReleased && has(input, 'package_id') && input.package_id !== old.package_id) fail('resume preserves the existing package; change it after returning');
   const familyId = await canonicalFamilyId(db, old.family_id);
@@ -436,7 +447,10 @@ export async function change(ctx: Ctx, subId: string, input: Input, returningRel
     && JSON.stringify(schedules) === JSON.stringify(oldScheds.map((x) => ({ weekday: x.weekday, start_local: x.start_local })));
   if (same && !returningReleased) fail('nothing to change (package_id, teacher_id, schedules or tz)');
   const today = cairoToday(now);
-  const effective = old.start_date > today ? old.start_date : today;
+  // قرار 7 ديسمبر 2026: تاريخ السريان من الطلب لو موجود (مسار التغيير المجدول)، وإلا النهارده.
+  // رفض التاريخ الماضي هنا في السيرفس — أي مستدعي للـAPI بياخد نفس الحكم، مش الفورم بس.
+  const requested = input.effective_date === undefined ? null : requireEffectiveDate(input.effective_date, today);
+  const effective = requested ?? (old.start_date > today ? old.start_date : today);
   const p: Plan = { childId: old.child_id, familyId, teacherId, pkg, tz, startDate: effective, schedules, replaces: old };
   let money: { priceId: string | null; amount: number; currency: string };
   if (pkg.id === old.package_id) money = { priceId: old.price_list_id, amount: old.agreed_amount, currency: old.currency };
@@ -450,7 +464,7 @@ export async function change(ctx: Ctx, subId: string, input: Input, returningRel
   tx.run(
     `UPDATE subscriptions SET status = 'stopped', stop_reason_key = ?4, end_date = ?5, pause_return_date = NULL, updated_at = ?2 WHERE id = ?1 AND updated_at = ?3`,
     [old.id, at, exp, SYSTEM_STOP_REASON, effective],
-    { entity: 'subscriptions', entityId: old.id, action: 'change_close', before: { status: old.status }, after: { status: 'stopped', stop_reason_key: SYSTEM_STOP_REASON, end_date: effective } },
+    { entity: 'subscriptions', entityId: old.id, action: 'change_close', before: { status: old.status }, after: { status: 'stopped', stop_reason_key: SYSTEM_STOP_REASON, end_date: effective, ...scheduledProvenance(ctx) } },
   );
   // (أ-٤) حد التغيير: الحصص `scheduled` المتولدة اللي بتبدأ بعد دلوقتي (= من بداية يوم التغيير بتوقيت الجدول أو بعده) بس.
   // اللي اتعملت/غاب فيها حد/فاتت مبتتلمسش خالص.
@@ -465,7 +479,7 @@ export async function change(ctx: Ctx, subId: string, input: Input, returningRel
   const { subId: newId, capacity: cap } = await insertSubscription(ctx, p, money, input, dropped);
   if (returningReleased) tx.emit('subscription.resumed', { subscriptionId: newId, familyId, replacesSubscriptionId: old.id });
   else tx.emit('subscription.changed', { subscriptionId: newId, familyId, replacesSubscriptionId: old.id });
-  await commit(tx);
+  await commit(tx, ctx);
   return { ...(await getOne({ ...ctx, auth: { ...ctx.auth, scope: 'all' } }, newId)), capacity: cap };
 }
 
@@ -538,13 +552,16 @@ export async function resume(ctx: Ctx, subId: string, input: Input) {
 export async function stop(ctx: Ctx, subId: string, input: Input) {
   const reason = oneOf(input.stop_reason_key, STOP_REASON_KEYS.filter((k) => !SYSTEM_STOP_REASONS.includes(k)), 'stop_reason_key');
   const n = note(input.note);
-  const { s, exp, at } = await loadSub(ctx, subId, input, ['active', 'paused']);
+  const { s, exp, at } = await loadSub(ctx, subId, input, ['active', 'paused'], ctx.scheduledChange ? { fresh: true } : undefined);
   const today = cairoToday(ctx.now);
-  const end = s.start_date > today ? s.start_date : today;
+  // قرار 7 ديسمبر 2026: الإيقاف بيتاخد بتاريخ سريان من الطلب (مسار التغيير المجدول) — مش مربوط بالنهارده،
+  // ومش في الماضي (الرفض في السيرفس).
+  const requested = input.effective_date === undefined ? null : requireEffectiveDate(input.effective_date, today);
+  const end = requested ?? (s.start_date > today ? s.start_date : today);
   ctx.tx.run(
     `UPDATE subscriptions SET status = 'stopped', stop_reason_key = ?4, end_date = ?5, pause_return_date = NULL, stop_note = ?6, updated_at = ?2 WHERE id = ?1 AND updated_at = ?3`,
     [s.id, at, exp, reason, end, n],
-    { entity: 'subscriptions', entityId: s.id, action: 'stop', before: { status: s.status }, after: { status: 'stopped', stop_reason_key: reason, end_date: end, stop_note: n } },
+    { entity: 'subscriptions', entityId: s.id, action: 'stop', before: { status: s.status }, after: { status: 'stopped', stop_reason_key: reason, end_date: end, stop_note: n, ...scheduledProvenance(ctx) } },
   );
   dropFutureLessons(ctx.tx, s.id, ctx.now, 'subscription_stopped');
   await cancelConflicts(ctx.db, ctx.tx, s, ctx.now, false);

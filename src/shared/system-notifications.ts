@@ -3,7 +3,7 @@
 // إشعار جديد = نوع جديد بيتكتب هنا بس (prefix ثابت في الكود)، والجرس والـ API بيلقطوه من غير أي تعديل تاني.
 
 export type NotificationSeverity = 'critical' | 'warning' | 'info';
-export type NotificationCategory = 'events' | 'cron' | 'jobs' | 'integrations' | 'privacy' | 'payments' | 'ledger' | 'security' | 'system';
+export type NotificationCategory = 'events' | 'cron' | 'jobs' | 'integrations' | 'privacy' | 'payments' | 'ledger' | 'business' | 'security' | 'system';
 /** صفحة الواجهة اللي التنبيه بيفتحها (مفاتيح `Page` في src/web/access.ts). الواجهة بتعرض اللينك لو الدور يقدر يفتحها بس. */
 export type NotificationLink = 'systemHealth' | 'settings' | 'billing' | 'ledgerReports' | 'fxSettings' | 'tasks';
 
@@ -29,6 +29,21 @@ export const NOTIFICATION_RULES: readonly NotificationRule[] = [
   { prefix: 'paylinks_attention:', category: 'payments', severity: 'warning', link: 'billing' },
   { prefix: 'payment_without_journal:', category: 'ledger', severity: 'warning', link: 'ledgerReports' },
   { prefix: 'fx_rate:', category: 'ledger', severity: 'warning', link: 'fxSettings' },
+  { prefix: 'approval_requested:', category: 'business', severity: 'warning', link: 'tasks' },
+  { prefix: 'payment_reversed:', category: 'business', severity: 'warning', link: 'billing' },
+  { prefix: 'payment_refunded:', category: 'business', severity: 'warning', link: 'billing' },
+  { prefix: 'reconciliation_diff:', category: 'business', severity: 'warning', link: 'ledgerReports' },
+  { prefix: 'treasury_issue:', category: 'business', severity: 'critical', link: 'ledgerReports' },
+  { prefix: 'permission_changed:', category: 'business', severity: 'warning', link: 'settings' },
+  { prefix: 'period_reopened:', category: 'business', severity: 'critical', link: 'ledgerReports' },
+  { prefix: 'ledger_unposted:', category: 'business', severity: 'warning', link: 'ledgerReports' },
+  { prefix: 'posting_failed:', category: 'business', severity: 'critical', link: 'ledgerReports' },
+  { prefix: 'invoice_cancelled:', category: 'business', severity: 'warning', link: 'billing' },
+  { prefix: 'invoice_amount_changed:', category: 'business', severity: 'warning', link: 'billing' },
+  { prefix: 'family_stopped:', category: 'business', severity: 'warning', link: 'billing' },
+  { prefix: 'attendance_expired_subscription:', category: 'business', severity: 'warning', link: 'billing' },
+  { prefix: 'invoice_issue_failed:', category: 'business', severity: 'critical', link: 'billing' },
+  { prefix: 'auto_renewal_failed:', category: 'business', severity: 'critical', link: 'billing' },
   { prefix: 'portal_login_flood:', category: 'security', severity: 'warning', link: 'settings' },
   { prefix: 'reset_code_flagged:', category: 'security', severity: 'critical', link: 'settings' },
 ];
@@ -52,7 +67,7 @@ export function classifyNotification(dedupeKey: string): Omit<NotificationRule, 
 
 export const NOTIFICATION_CATEGORY_LABELS: Record<NotificationCategory, string> = {
   events: 'طابور الأحداث', cron: 'المهام المجدولة', jobs: 'الشغل في الخلفية', integrations: 'الربط الخارجي',
-  privacy: 'الخصوصية', payments: 'لينكات الدفع', ledger: 'الدفتر والصرف', security: 'الأمان', system: 'السيستم',
+  privacy: 'الخصوصية', payments: 'لينكات الدفع', ledger: 'الدفتر والصرف', business: 'مالية/أعمال', security: 'الأمان', system: 'السيستم',
 };
 export const NOTIFICATION_SEVERITY_LABELS: Record<NotificationSeverity, string> = { critical: 'حرج', warning: 'تحذير', info: 'معلومة' };
 export const SEVERITY_RANK: Record<NotificationSeverity, number> = { critical: 0, warning: 1, info: 2 };

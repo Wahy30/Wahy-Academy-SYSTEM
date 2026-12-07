@@ -242,3 +242,6 @@ main table.lv-table { overflow: visible; }
 .users-table { --lv-actions-w: 8rem; }
 .users-table .cell-actions { width: var(--lv-actions-w); min-width: var(--lv-actions-w); white-space: normal; }
 .users-table .lv-sticky-end { --lv-sticky-offset: var(--lv-actions-w); }
+/* قرار الأب 7 ديسمبر (بعد حساب ٣٩٠): على الموبايل عمود «إجراءات» بس اللي يتثبت — ٢٥٦px من ٣٩٠
+   للعمودين مرفوضة، ومساحة القراءة أهم من رؤية الدور وقت السكرول. */
+@media (max-width: 640px) { .users-table .lv-sticky-end { position: static; box-shadow: none; } }

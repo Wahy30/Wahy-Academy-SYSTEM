@@ -1,0 +1,46 @@
+// إشعارات الأعمال — المرحلة الأولى (قرار لجنة 7 ديسمبر 2026): عشرة أحداث فورية بتتصنّف «مالية/أعمال»
+// في نفس مركز الإشعارات، وكل حدث بيفتح الشاشة اللي بتخصه. التست بيحرس التصنيف والخطورة واللينك لكل حدث،
+// وإن مفيش حدث اتسجل مرتين بمفتاح واحد.
+import { describe, expect, it } from 'vitest';
+import { classifyNotification, NOTIFICATION_CATEGORY_LABELS, NOTIFICATION_RULES, SEVERITY_RANK } from '../src/shared/system-notifications';
+
+const cases: [string, 'critical' | 'warning', string][] = [
+  ['approval_requested:inv-1', 'warning', 'tasks'],
+  ['payment_reversed:pay-1', 'warning', 'billing'],
+  ['payment_refunded:pay-1', 'warning', 'billing'],
+  ['reconciliation_diff:2026-12', 'warning', 'ledgerReports'],
+  ['treasury_issue:2026-12', 'critical', 'ledgerReports'],
+  ['permission_changed:user-1', 'warning', 'settings'],
+  ['period_reopened:2026-11', 'critical', 'ledgerReports'],
+  ['ledger_unposted:mov-1', 'warning', 'ledgerReports'],
+  ['posting_failed:mov-1', 'critical', 'ledgerReports'],
+  ['invoice_cancelled:INV/2026/00001', 'warning', 'billing'],
+  ['invoice_amount_changed:INV/2026/00001', 'warning', 'billing'],
+  ['family_stopped:fam-1', 'warning', 'billing'],
+  ['attendance_expired_subscription:sub-1', 'warning', 'billing'],
+  ['invoice_issue_failed:INV/2026/00002', 'critical', 'billing'],
+  ['auto_renewal_failed:sub-1', 'critical', 'billing'],
+];
+
+describe('تصنيف إشعارات الأعمال', () => {
+  it.each(cases)('%s → مالية/أعمال + %s + %s', (key, severity, link) => {
+    const c = classifyNotification(key);
+    expect(c.category).toBe('business');
+    expect(c.severity).toBe(severity);
+    expect(c.link).toBe(link);
+    expect(SEVERITY_RANK[c.severity]).toBeLessThanOrEqual(2);
+  });
+
+  it('التصنيف الجديد ظاهر باسمه في المركز', () => {
+    expect(NOTIFICATION_CATEGORY_LABELS.business).toBe('مالية/أعمال');
+  });
+
+  it('مفيش مفتاح مكرر في القواعد (أول مطابق بيكسب، فالتكرار بيضيّع قاعدة)', () => {
+    const prefixes = NOTIFICATION_RULES.map(r => r.prefix);
+    expect(new Set(prefixes).size).toBe(prefixes.length);
+  });
+
+  it('مفتاح مش متسجل بيرجع للتصنيف الافتراضي، مش business', () => {
+    expect(classifyNotification('something_else:1').category).toBe('system');
+  });
+});

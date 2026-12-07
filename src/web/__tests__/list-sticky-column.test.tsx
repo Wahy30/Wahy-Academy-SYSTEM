@@ -37,6 +37,15 @@ it('عمود «الدور» هو المثبّت، وعمود «إجراءات» 
   expect(styles).toMatch(/td\.cell-actions, th\.cell-actions \{ position: sticky; left: 0/);
 });
 
+it('على الموبايل (٦٤٠ ونازل) «إجراءات» بس مثبّت و«الدور» تثبيته بيتلغي', () => {
+  const i = list.indexOf('@media (max-width: 640px) { .users-table .lv-sticky-end { position: static; box-shadow: none; } }');
+  expect(i).toBeGreaterThan(-1);
+  // عمود الإجراءات لسه مثبّت على الموبايل (القاعدة العامة في styles.css مش جوه بلوك الموبايل ده)
+  const styles = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
+  expect(styles).toMatch(/td\.cell-actions, th\.cell-actions \{ position: sticky; left: 0/);
+  expect(list).not.toMatch(/@media \(max-width: 640px\)[^}]*\.cell-actions \{ position: static/);
+});
+
 it('في كروت الموبايل التثبيت بيتلغي', () => {
   const i = list.indexOf('.mobile-cards .lv-sticky-end { position: static; box-shadow: none; }');
   expect(i).toBeGreaterThan(-1);

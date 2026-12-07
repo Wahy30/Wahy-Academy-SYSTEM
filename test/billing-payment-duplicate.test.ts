@@ -34,6 +34,10 @@ async function fixture(){
   return {i,j,body:{family_id:f,amount:300,currency:'USD',paid_at:at,idempotency_key:key(1),txn_ref:key(9),allocations:[{invoice_id:i,amount:300}]}};
 }
 async function create(body:unknown){const r=await post(requests,body,'sales');expect(r.status).toBe(200);return (await r.json<{request_id:string}>()).request_id;}
+// قرار المنسق ٧ ديسمبر ٢٠٢٦: رسالة `amount_exceeds_due` بقت تقول **المتبقي الفعلي برقم** بدل نص ثابت،
+// فالاختبار بيتحقق من البداية الثابتة بدل التطابق الحرفي. «المتبقي» أدق من «المستحق»: بتقول للمستخدم
+// أقصى مبلغ يقدر يسجله دلوقتي.
+async function deniedPrefix(fn:()=>Promise<Response>,prefix:string){const before=await snapshot(),r=await fn();expect(r.status).toBe(409);const b=await r.json() as {error:{code:string;message:string}};expect(b.error.code).toBe('conflict');expect(b.error.message.startsWith(prefix),b.error.message).toBe(true);expect(await snapshot()).toEqual(before);}
 async function denied(fn:()=>Promise<Response>,message:string,status=409,code='conflict'){const before=await snapshot(),r=await fn();expect(r.status).toBe(status);expectErrorBody(await r.json(),code,message);expect(await snapshot()).toEqual(before);}
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 const admin:Principal={kind:'user',role:'admin',userId:'u_admin'},owner:Principal={kind:'user',role:'owner',userId:'u_owner'},sales:Principal={kind:'user',role:'sales',userId:'u_sales'};
@@ -97,8 +101,8 @@ it('historical equal receipt blocks stale confirm despite room; a human may ackn
 it('acknowledgment cannot override invoice balance, even for a historical pending request',async()=>{
   const {body,i}=await fixture(),large={...body,amount:600,allocations:[{invoice_id:i,amount:600}]},id=await create(large);
   await recordLegacyCollision(ctx(),other(large));
-  await denied(()=>confirm(id,{duplicate_ack:true}),'invoice cannot accept allocation');
-  await denied(()=>post(direct,{...large,idempotency_key:key(3),txn_ref:key(7),duplicate_ack:true}),'invoice cannot accept allocation');
+  await deniedPrefix(()=>confirm(id,{duplicate_ack:true}),'المبلغ أكبر من المتبقي على الفاتورة');
+  await deniedPrefix(()=>post(direct,{...large,idempotency_key:key(3),txn_ref:key(7),duplicate_ack:true}),'المبلغ أكبر من المتبقي على الفاتورة');
   expect(await receiptCount()).toEqual({n:1,amount:600});expect(await row(id)).toMatchObject({status:'pending'});
 });
 

@@ -126,7 +126,9 @@ it('المفاتيح المقفولة بسياسة سيرفر ثابتة: معط
   expect(host.textContent).toContain('للمالك والإدارة بس');
 });
 
-it('مفاتيح بلا أثر فعلي: مش بتظهر كصلاحيات قابلة للتعديل، وسطر معلومات بيشرحها بالمفتاح', { timeout: 20000 }, async () => {
+// 7 ديسمبر 2026 (عيب Q53 عند أحمد): «الشاشة تقول الحقيقة» — المفتاح اللي السيرفر بيرفضه بيظهر صف
+// معلَّم «⛔ مش فعّال» بسبب مكتوب، مش بيتشال من المصفوفة. الخانة نفسها لسه مش input (مفيش تعديل بيوصل للسيرفر).
+it('مفاتيح بلا أثر فعلي: بتظهر معلَّمة «مش فعّال» بسببها، والخانة مش قابلة للتعديل', { timeout: 20000 }, async () => {
   await open({
     ...view,
     permissions: ['families.read', 'billing.periodClose', 'export.aggregate'],
@@ -135,7 +137,8 @@ it('مفاتيح بلا أثر فعلي: مش بتظهر كصلاحيات قاب
   });
   expect(host.querySelector('input[aria-label="المالك — إقفال الفترات"]')).toBeNull();
   expect(host.querySelector('input[aria-label="المالك — تصدير الأرقام المجمعة"]')).toBeNull();
-  expect(host.textContent).toContain('ملهاش أثر فعلي');
+  expect(host.textContent).toContain('⛔ مش فعّال');
+  expect(host.textContent).toContain('إقفال وفتح الشهر للمالك بس');
   expect(host.textContent).toContain('billing.periodClose');
   expect(host.textContent).toContain('export.aggregate');
   expect(box('المالك — قراءة الأسر').checked).toBe(true);

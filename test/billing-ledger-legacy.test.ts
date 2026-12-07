@@ -237,7 +237,8 @@ describe('owner close/reopen and atomic reconciliation guard',()=>{
     await enableAll();await fill(f);const clean=await snapshot();
     await expect(close(0,false,env.DB,admin)).rejects.toMatchObject({code:'forbidden'});expect(await snapshot()).toEqual(clean);
     expect(await close()).toEqual({period:'2026-01',version:1,locked:true});expect(await isPeriodLocked(env.DB,day)).toBe(true);
-    expect(await readPeriodState(ctx(admin),'2026-01')).toEqual({period:'2026-01',version:1,locked:true});
+    // العقد اتوسّع (7 ديسمبر 2026): حالة الشهر بترجع كمان عدد الفروق اللي اتقفلت مع الشهر، والشاشة بتعرضه.
+    expect(await readPeriodState(ctx(admin),'2026-01')).toEqual({period:'2026-01',version:1,locked:true,closed_issue_count:0});
     await expect(rawJournal('invoice',ulid(),'issue',100)).rejects.toThrow(/ledger_post_conflict/);
     await expect(close()).rejects.toMatchObject({code:'conflict'});
     expect(await reopen(1)).toEqual({period:'2026-01',version:2,locked:false});

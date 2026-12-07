@@ -52,6 +52,8 @@ describe('ledger report and period routes', () => {
     const j = await req('GET', `/billing/ledger/journals/${journalId}`, 'owner');
     expect(j.status).toBe(200); expect(j.json.journal).toMatchObject({ id: journalId, currency: 'USD' }); expect(j.json.total).toMatchObject({ debit: 1000, credit: 1000 });
   });
+  // العقد اتوسّع (7 ديسمبر 2026): حالة الشهر بترجع عدد الفروق اللي اتقفلت وقت الإقفال.
+  // الرقم بيفضل محفوظ بعد إعادة الفتح (سجل للإقفال اللي حصل)، وبيرجع null لو الشهر عمره ما اتقفل.
   it('admin cannot reopen a month the owner closed; the owner can, with a reason, and posting follows the lock', async () => {
     const lock = (role: 'owner' | 'admin', body: Record<string, unknown>) => req('POST', '/billing/ledger/periods/2026-04/lock', role, body);
     const post = () => run("INSERT INTO journal_entries(id,source_type,source_id,posting_kind,posting_date,currency,status,created_at,created_by,updated_at) VALUES(?1,'invoice',?2,'issue','2026-04-10','USD','draft','2026-04-10T10:00:00.000Z','user:u_admin','2026-04-10T10:00:00.000Z')", crypto.randomUUID().replace(/-/g, '').slice(0, 26).toUpperCase(), crypto.randomUUID().replace(/-/g, '').slice(0, 26).toUpperCase());
@@ -59,14 +61,14 @@ describe('ledger report and period routes', () => {
     await expect(post()).rejects.toThrow(/period|locked|conflict/i);
     const reopenBody = { action: 'reopen', expected_version: 1, expected_locked: true, reason: 'تصحيح مصروف متأخر' };
     expect((await lock('admin', reopenBody)).status).toBe(403);
-    expect((await req('GET', '/billing/ledger/periods/2026-04', 'owner')).json).toEqual({ period: '2026-04', version: 1, locked: true });
+    expect((await req('GET', '/billing/ledger/periods/2026-04', 'owner')).json).toEqual({ period: '2026-04', version: 1, locked: true, closed_issue_count: 0 });
     expect((await lock('owner', reopenBody)).status).toBe(200);
-    expect((await req('GET', '/billing/ledger/periods/2026-04', 'owner')).json).toEqual({ period: '2026-04', version: 2, locked: false });
+    expect((await req('GET', '/billing/ledger/periods/2026-04', 'owner')).json).toEqual({ period: '2026-04', version: 2, locked: false, closed_issue_count: 0 });
   });
   it('owner closes, reopen needs a reason that lands in the audit record, stale versions are refused', async () => {
     const lock = (body: Record<string, unknown>, role: 'owner' | 'admin' = 'owner') => req('POST', '/billing/ledger/periods/2026-02/lock', role, body);
     const s0 = await req('GET', '/billing/ledger/periods/2026-02', 'owner');
-    expect(s0.json).toEqual({ period: '2026-02', version: 0, locked: false });
+    expect(s0.json).toEqual({ period: '2026-02', version: 0, locked: false, closed_issue_count: null });
     const closed = await lock({ action: 'close', expected_version: 0, expected_locked: false });
     expect(closed.status).toBe(200); expect(closed.json).toMatchObject({ locked: true, version: 1 });
     expect((await lock({ action: 'close', expected_version: 0, expected_locked: false })).status).toBe(409);

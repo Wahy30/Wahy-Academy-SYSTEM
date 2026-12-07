@@ -11,7 +11,8 @@ export const ledgerConflict=(e:unknown)=>e instanceof ApiError&&e.code==='confli
 export function fields(input:unknown,keys:readonly string[]):Record<string,unknown>{
   if(!input||typeof input!=='object'||Array.isArray(input))return invalid(REASON_TEXT.field_required,'field_required');
   const unknown=Object.keys(input).find(k=>!keys.includes(k));
-  if(unknown)return invalid(REASON_TEXT.field_unknown,'field_unknown');
+  // عيب 7 ديسمبر 2026: الحقل الزيادة كان بيرجع «الصفحة مش متزامنة» — الرسالة لازم تسمّي الحقل الزيادة.
+  if(unknown)return invalid('بيانات مش متوقعة: '+unknown+' — شيل الحقل الزيادة وجرّب تاني.','field_unknown',unknown);
   const missing=keys.find(k=>!Object.prototype.hasOwnProperty.call(input,k));
   if(missing)return invalid(REASON_TEXT.field_required,'field_required',missing);
   return input as Record<string,unknown>;
@@ -21,7 +22,7 @@ export function fieldsOptional(input:unknown,required:readonly string[],optional
   if(!input||typeof input!=='object'||Array.isArray(input))return invalid(REASON_TEXT.field_required,'field_required');
   const allowed=[...required,...optional];
   const unknown=Object.keys(input).find(k=>!allowed.includes(k));
-  if(unknown)return invalid(REASON_TEXT.field_unknown,'field_unknown');
+  if(unknown)return invalid('بيانات مش متوقعة: '+unknown+' — شيل الحقل الزيادة وجرّب تاني.','field_unknown',unknown);
   const missing=required.find(k=>!Object.prototype.hasOwnProperty.call(input,k));
   if(missing)return invalid(REASON_TEXT.field_required,'field_required',missing);
   return input as Record<string,unknown>;

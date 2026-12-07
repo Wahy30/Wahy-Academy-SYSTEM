@@ -44,20 +44,30 @@ function ExpenseRecordToolbar({label,onBack,blocked}:{label:string|null;onBack:(
  const panel=recordPanel(label,back),formOnly=blocked&&panel.view?{...panel.view,available:(panel.view.available??[]).filter(m=>m==='form')}:panel.view;
  useToolbar({...panel,view:formOnly,actions:<><button type="button" className="secondary" disabled={!!blocked} {...reasonAttrs(blocked,'expense-back-reason')} onClick={back}>رجوع للقائمة</button>{blocked&&<DisabledReason id="expense-back-reason">{blocked}</DisabledReason>}</>},JSON.stringify([label,blocked]));return null;
 }
-export function Expenses({me,initialView='list'}:{me:Me;initialView?:'list'|'new'}){
+// م٤: السجل المفتوح هوية في المسار (`#/expenses/<id>`) والفورم الجديد مسار (`#/expenses?tab=new`).
+// الشاشة مابتقررش هي فين — بتستقبل المكان من الشل، والـstate المحلي بديل لما تتستخدم لوحدها في التست.
+export function Expenses({me,initialView='list',record:routeRecord=null,onCreate,onOpen,onBack}:{me:Me;initialView?:'list'|'new';record?:string|null;onCreate?:()=>void;onOpen?:(id:string)=>void;onBack?:()=>void}){
  if(!expenseReadGrant(me)&&!adGrant(me))return <UnavailablePanel message="القسم مش متاح لحسابك. كلّم المالك لو محتاج صلاحية قراءة المصروفات."/>;
- return <Screen key={me.user.id+accessKey(me)+initialView} me={me} initialView={initialView}/>;
+ return <Screen key={me.user.id+accessKey(me)+initialView} me={me} initialView={initialView} routeRecord={routeRecord} onCreate={onCreate} onOpen={onOpen} onBack={onBack}/>;
 }
-function Screen({me,initialView}:{me:Me;initialView:'list'|'new'}){
- const [tab,setTab]=useState<Tab>(expenseReadGrant(me)?'expense':'ad'),[input,setInput]=useState(initialExpense),[ad,setAd]=useState(initialAd),[record,setRecord]=useState<(ExpenseAck&{terminal:boolean;categoryCode?:string;categoryLabel?:string})|null>(null),[editing,setEditing]=useState(true),[cancelReason,setCancelReason]=useState(''),[review,setReview]=useState<Intent|null>(null),[adReceipt,setAdReceipt]=useState<{spend:ManualSpend;entry_id:string;label:string}|null>(null),[feedback,setFeedback]=useState<{unavailable:boolean;message:string}|null>(null),[retryChecked,setRetryChecked]=useState(false),[badField,setBadField]=useState<string|null>(null),[reconcile,setReconcile]=useState(false),[pendingTab,setPendingTab]=useState<Tab|null>(null),[base,setBase]=useState<ExpenseInput>(initialExpense);
- const [listOpen,setListOpen]=useState(initialView==='list'||!expenseGrant(me)),[listState,setListState]=useState(initialExpenseList),[pendingList,setPendingList]=useState(false),[voidReason,setVoidReason]=useState('');
+function Screen({me,initialView,routeRecord,onCreate,onOpen,onBack}:{me:Me;initialView:'list'|'new';routeRecord:string|null;onCreate?:()=>void;onOpen?:(id:string)=>void;onBack?:()=>void}){
+ // المكان من المسار: قايمة / فورم جديد / سجل مفتوح. من غير شل (تست الشاشة لوحدها) بنحتفظ بيه محليًا.
+ const [localView,setLocalView]=useState<'list'|'new'|string>(initialView==='new'?'new':'list');
+ const view:string=onOpen?(routeRecord??(initialView==='new'?'new':'list')):localView;
+ const go=(next:'list'|'new'|string)=>{if(!onOpen){setLocalView(next);return;}if(next==='list')onBack?.();else if(next==='new')onCreate?.();else onOpen(next);};
+ const listOpen=view==='list',openId=view==='list'||view==='new'?null:view;
+ const [tab,setTab]=useState<Tab>(expenseReadGrant(me)?'expense':'ad'),[input,setInput]=useState(initialExpense),[ad,setAd]=useState(initialAd),[editing,setEditing]=useState(true),[cancelReason,setCancelReason]=useState(''),[review,setReview]=useState<Intent|null>(null),[adReceipt,setAdReceipt]=useState<{spend:ManualSpend;entry_id:string;label:string}|null>(null),[feedback,setFeedback]=useState<{unavailable:boolean;message:string}|null>(null),[retryChecked,setRetryChecked]=useState(false),[badField,setBadField]=useState<string|null>(null),[reconcile,setReconcile]=useState(false),[pendingTab,setPendingTab]=useState<Tab|null>(null),[base,setBase]=useState<ExpenseInput>(initialExpense);
+ const [listState,setListState]=useState(initialExpenseList),[pendingList,setPendingList]=useState(false),[voidReason,setVoidReason]=useState('');
  const [write]=useState(()=>createExpenseWriter(me));
  const mutation=useMutation(),reviewRef=useRef<Intent|null>(null),uncertainRef=useRef(false);
  const catalog=useResource(tab==='expense'&&!listOpen&&expenseGrant(me)?JSON.stringify(['expense-catalog',me.user.id,accessKey(me)]):null,s=>load(()=>categories(me,s)));
  const adCatalog=useResource(tab==='ad'&&adGrant(me)?'ad-catalog':null,s=>load(()=>accounts(me,s)));
- const stored=useResource(tab==='expense'&&!listOpen&&record&&expenseReadGrant(me)?JSON.stringify(['expense-record',me.user.id,accessKey(me),record.expense_id,record.version]):null,s=>load(async()=>{if(!record)throw Error('missing record');const x=await readExpense(me,record.expense_id,record.version,s);if(record.terminal&&x.status==='draft')throw Error('unexpected draft');return x;}));
+ const stored=useResource(tab==='expense'&&openId&&expenseReadGrant(me)?JSON.stringify(['expense-record',me.user.id,accessKey(me),openId]):null,s=>load(async()=>{if(!openId)throw Error('missing record');return readExpense(me,openId,1,s);}));
  const cats=catalog.resource.status==='ready'&&catalog.resource.data.kind==='ready'?catalog.resource.data.value:[],adAccounts=adCatalog.resource.status==='ready'&&adCatalog.resource.data.kind==='ready'?adCatalog.resource.data.value:[];
- const row=stored.resource.status==='ready'&&stored.resource.data.kind==='ready'?stored.resource.data.value:null,chosen=adAccounts.find(a=>a.id===ad.account),busy=mutation.pending||mutation.uncertain||reconcile;
+ const row=stored.resource.status==='ready'&&stored.resource.data.kind==='ready'?stored.resource.data.value:null;
+ // السجل المشتغل عليه مشتق من المسار + الصف المقروء (مفيش نسخة تانية في state).
+ const record:ExpenseAck&{terminal:boolean}|null=openId?{expense_id:openId,version:row?.version??0,terminal:row?row.status!=='draft':false}:null;
+ const chosen=adAccounts.find(a=>a.id===ad.account),busy=mutation.pending||mutation.uncertain||reconcile;
  const stage=review?'review':tab==='ad'?adReceipt?'ad-result':'ad-form':listOpen?'expense-list':record&&!row?'expense-loading':editing&&(!record||row?.status==='draft'&&!record.terminal)?'expense-form':'expense-record';
  const heading=useFinanceHeadingFocus(stage);
  function start(i:Intent){if(reviewRef.current||busy)return;setFeedback(null);setRetryChecked(false);reviewRef.current=i;setReview(i);}
@@ -98,7 +108,7 @@ function Screen({me,initialView}:{me:Me;initialView:'list'|'new'}){
   const result=await mutation.run(s=>write(me,i,s));
   if(result.status==='success'){
    uncertainRef.current=false;reviewRef.current=null;setReview(null);
-   if(result.data.kind==='expense'){const saved=result.data;setRecord(prev=>({...saved.ack,terminal:saved.terminal,categoryCode:prev?.categoryCode,categoryLabel:prev?.categoryLabel}));setBase(input);setEditing(false);setCancelReason('');setVoidReason('');stored.reload();}
+   if(result.data.kind==='expense'){const saved=result.data;if(saved.ack.expense_id!==openId)go(saved.ack.expense_id);setBase(input);setEditing(false);setCancelReason('');setVoidReason('');stored.reload();}
    else if(i.kind==='ad')setAdReceipt({spend:i.spend,entry_id:result.data.entry_id,label:adAccounts.find(a=>a.id===i.spend.account_id)?.label??'مش متاح'});
    return true;
   }else if(result.status==='uncertain'){uncertainRef.current=true;setFeedback({unavailable:true,message:'نتيجة العملية مش مؤكدة أو الاتصال مش متاح. راجع السجل قبل ما تعيد نفس الطلب، ومتعملش طلب تاني.'});}
@@ -109,14 +119,14 @@ function Screen({me,initialView}:{me:Me;initialView:'list'|'new'}){
   }
   return false;
  }
- function newExpense(){if(busy||reviewRef.current||!expenseGrant(me))return;setListOpen(false);setRecord(null);setBase(initialExpense());setInput(initialExpense());setEditing(true);setFeedback(null);setCancelReason('');setVoidReason('');}
- function openExpense(r:ExpenseDocumentRow){if(busy||reviewRef.current||!expenseReadGrant(me))return;setRecord({expense_id:r.expense_id,version:r.version,terminal:r.status!=='draft',categoryCode:r.category_code,categoryLabel:r.category_label});setListOpen(false);setBase(initialExpense());setInput(initialExpense());setEditing(false);setFeedback(null);setCancelReason('');setVoidReason('');}
- function leaveList(){setPendingList(false);setRecord(null);setBase(initialExpense());setInput(initialExpense());setEditing(false);setFeedback(null);setListOpen(true);setCancelReason('');setVoidReason('');}
+ function newExpense(){if(busy||reviewRef.current||!expenseGrant(me))return;go('new');setBase(initialExpense());setInput(initialExpense());setEditing(true);setFeedback(null);setCancelReason('');setVoidReason('');}
+ function openExpense(r:ExpenseDocumentRow){if(busy||reviewRef.current||!expenseReadGrant(me))return;go(r.expense_id);setBase(initialExpense());setInput(initialExpense());setEditing(false);setFeedback(null);setCancelReason('');setVoidReason('');}
+ function leaveList(){setPendingList(false);go('list');setBase(initialExpense());setInput(initialExpense());setEditing(false);setFeedback(null);setCancelReason('');setVoidReason('');}
  function requestList(){if(busy||reviewRef.current)return;if(expenseDirty)setPendingList(true);else leaveList();}
  async function saveAndReturn(){if(busy||reviewRef.current)return;const i=buildExpenseIntent();if(!i){setPendingList(false);return;}reviewRef.current=i;setReview(i);const ok=await send();if(ok)leaveList();else setPendingList(false);}
  const busyReason=busy?'في عملية لسه نتيجتها مش مؤكدة أو جاري تنفيذها. راجع نتيجتها الأول.':null;
  const backBlocked=busyReason??(review?'اقفل مراجعة العملية أو أكّدها قبل الرجوع.':null);
- const recordCategory=(r:ExpenseView)=>cats.find(c=>c.code===r.category_code)?.label??(record?.categoryCode===r.category_code?record.categoryLabel:undefined)??'غير متاح';
+ const recordCategory=(r:ExpenseView)=>cats.find(c=>c.code===r.category_code)?.label??'غير متاح';
  const adEntryReason='إدخال الصرف الإعلاني محتاج صلاحية إدارة الصرف الإعلاني للمالك أو الإدارة.'; // سبب واحد، بيتطبع مرة واحدة في DisabledReason
  const showFeedback=feedback&&(feedback.unavailable?<UnavailablePanel message={feedback.message}/>:<ErrorState message={feedback.message}/>);
  const editable=expenseGrant(me)&&(!record||row?.status==='draft'&&!record.terminal);

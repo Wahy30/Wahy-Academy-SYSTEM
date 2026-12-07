@@ -110,7 +110,10 @@ export const ROUTE_TABLE = {
   fxSettings: [{ key: 'fxSettings', label: 'مصدر سعر الصرف', section: 'accounts' }],
   aging: [{ key: 'aging', label: 'أعمار الديون', section: 'accounts' }],
   ledgerAudit: [{ key: 'ledgerAudit', label: 'سجل المراجعة', section: 'accounts' }],
-  expenses: [{ key: 'expenses', label: 'المصروفات والصرف الإعلاني', section: 'accounts' }],
+  expenses: [
+    { key: 'expenses', label: 'المصروفات والصرف الإعلاني', section: 'accounts' },
+    { key: 'expenses.record', label: 'مصروف', section: 'accounts', args: { record: '*' }, parent: 'expenses' },
+  ],
   adSpend: [{ key: 'adSpend', label: 'الصرف الإعلاني', section: 'accounts' }],
   payroll: [
     { key: 'payroll', label: 'مرتبات المدرسين', section: 'accounts' },

@@ -114,7 +114,7 @@ function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor,
     case 'corrections': return <Corrections me={me} />;
     // R1 (QA 5 ديسمبر): بعد الإصدار نروح لصفحة الفاتورة الجديدة — الرابط والهيدر يبقوا للفاتورة الصادرة، مش للمسودة القديمة.
     case 'issueInvoice': return <IssueInvoice me={me} initialFamilyId={familyId} initialDraftId={args.draft} onIssued={openInvoice} />;
-    case 'expenses': return <Expenses me={me} initialView={args.tab==='new'?'new':'list'} />;
+    case 'expenses': return <Expenses me={me} initialView={args.tab==='new'?'new':'list'} record={args.record} onCreate={() => navigate('expenses', { tab: 'new' })} onOpen={(id) => navigate('expenses', { record: id })} onBack={() => navigate('expenses')} />;
     case 'adSpend': return <AdSpend me={me} />;
     case 'staff': return <Staff me={me} onOpenPayroll={canOpenPage(me, 'staffPayroll') ? () => navigate('staffPayroll') : undefined} />;
     case 'staffPayroll': return <StaffPayroll me={me} />;

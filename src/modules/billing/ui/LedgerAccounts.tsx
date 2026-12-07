@@ -1,6 +1,7 @@
 // Financial account catalog screen (master plan M6). Owner only. Accounts are added or switched off, never deleted.
 import './billing.css';
 import { useToolbar } from '../../../web/shell/ControlPanel';
+import { Checkbox } from '../../../web/components';
 import { browserSearchKey } from '../../../shared/search';
 import { useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
@@ -58,7 +59,7 @@ export function LedgerAccounts({ me }: { me: Me }) {
         <label>الكود الداخلي (حروف إنجليزي صغيرة وأرقام و_)<input dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} placeholder="vodafone_cash" /></label>
         <label>الاسم<input value={name} maxLength={120} onChange={(e) => setName(e.target.value)} /></label>
         <label>النوع<select value={type} onChange={(e) => setType(e.target.value)}>{Object.keys(TYPES).map((k) => <option key={k} value={k}>{TYPES[k]}</option>)}</select></label>
-        {type === 'asset' && <label className="billing-check"><input type="checkbox" checked={cashType} onChange={(e) => setCashType(e.target.checked)} />حساب نقدي (بيستقبل ويدفع فلوس: نقدية، بنك، بوابة، محفظة)</label>}
+        {type === 'asset' && <Checkbox className="billing-check" label="حساب نقدي (بيستقبل ويدفع فلوس: نقدية، بنك، بوابة، محفظة)" checked={cashType} onChange={setCashType} />}
       </div>
       {code !== '' && !validCode(code) && <p role="alert" className="billing-notice">الكود حروف إنجليزي صغيرة وأرقام و_ بس.</p>}
       {why !== '' && <p className="hint" role="status">الزر مقفول: {why}</p>}

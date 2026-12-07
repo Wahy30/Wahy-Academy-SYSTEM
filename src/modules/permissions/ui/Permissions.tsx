@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { useToolbar } from '../../../web/shell/ControlPanel';
+import { Checkbox } from '../../../web/components';
 import { PERMISSION_AREA, PERMISSION_LABELS, PERMISSIONS, PERMISSIONS_NO_EFFECT, PERMISSION_LOCKS, PERMISSION_NO_EFFECT_REASON, PERMISSION_WARNINGS, ROLE_GRANTS, type Permission, type Scope } from '../../../contracts/permissions';
 import { ROLES, type Role } from '../../../contracts/types';
 import './permissions.css';
@@ -146,10 +147,9 @@ export function Permissions({ me }: { me: Me }) {
                   const hasCellOverride = p in (current[r] ?? {});
                   if (isDead) return <td key={p} className="perm-cell"><span className="billing-notice" role="note">مش فعّال</span></td>;
                   return <td key={p} className={changed ? 'perm-cell changed' : 'perm-cell'}>
-                    <label className="perm-check">
-                      <input type="checkbox" checked={!!scope} disabled={!canEdit || busy || locked} aria-label={ROLE_LABEL[r] + ' — ' + PERMISSION_LABELS[p]}
-                        onChange={e => setCell(r, p, e.target.checked ? (def ?? 'all') : null)} />
-                    </label>
+                    <Checkbox className="perm-check" ariaLabel={ROLE_LABEL[r] + ' — ' + PERMISSION_LABELS[p]} checked={!!scope} disabled={!canEdit || busy || locked}
+                      reason={locked ? (PERMISSION_LOCKS[p] ?? 'الصلاحية دي مقفولة بالسيرفر.') : null}
+                      onChange={v => setCell(r, p, v ? (def ?? 'all') : null)} />
                     {partial && <span className="perm-cell-warn" role="img" aria-label="جزء من الصلاحية لسه مقفول بالسيرفر" title="جزء من الصلاحية لسه مقفول بالسيرفر">⚠️</span>}
                     {scope && <select aria-label={'نطاق ' + PERMISSION_LABELS[p] + ' لـ' + ROLE_LABEL[r]} value={scope} disabled={!canEdit || busy || locked} onChange={e => setCell(r, p, e.target.value as Scope)}>
                       {SCOPES.map(s => <option key={s} value={s}>{SCOPE_LABEL[s]}</option>)}

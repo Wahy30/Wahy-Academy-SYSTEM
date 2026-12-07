@@ -740,3 +740,8 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .wahy-form-statusbar-reasons b{font-weight:700}
 .wahy-form-statusbar-reasons-more>summary{cursor:pointer;color:var(--warning,#9a6700);font-size:.92em}
 .wahy-form-statusbar-reasons-more>.disabled-reason{margin-block-start:2px}
+
+/* مربّع الاختيار المشترك (Checkbox، قرار أحمد 8 ديسمبر 2026): الشكل والليبل من الكومبوننت،
+   والشاشة بتضيف كلاس التخطيط بتاعها بس (billing-check / perm-check). */
+.screen-check { display: inline-flex; margin: 0; }
+.screen-check > label { display: inline-flex; align-items: center; gap: .4rem; margin: 0; }

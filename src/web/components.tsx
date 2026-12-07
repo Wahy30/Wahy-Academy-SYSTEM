@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { Permission } from '../contracts/permissions';
 import { usePageDescription } from './page-description';
+import { DisabledReason } from './disabled-reason';
 import type { Me } from './api';
 import { can } from './access';
 import { WEEKDAYS, type Label } from './labels';
@@ -35,6 +36,25 @@ export function NameText({ children }: { children: ReactNode }) { return <bdi di
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 export function DataTable({children,label,mobileCards=false,embedded=false}:{children:ReactNode;label:string;mobileCards?:boolean;embedded?:boolean}){const className=mobileCards?'screen-table-scroll mobile-cards':'screen-table-scroll',table=<table aria-label={label}>{children}</table>;return embedded?<div className={className}>{table}</div>:<TableScroll label={label} className={className}>{table}</TableScroll>;}
 export function FilterBar({ children }: { children: ReactNode }) { return <div className="screen-filters">{children}</div>; }
+/**
+ * مربّع اختيار واحد لكل الشاشات (قرار أحمد 8 ديسمبر 2026): الليبل والشكل وسطر السبب جوه الكومبوننت،
+ * فمفيش `<input type="checkbox">` محلي في الشاشات. الحقل اللي مالوش ليبل ظاهر بياخد ariaLabel،
+ * والمقفول لازم يقول سببه كنص ظاهر (نفس قاعدة ReasonedButton).
+ */
+export function Checkbox({ label, ariaLabel, checked, onChange, disabled = false, reason, id, className }: {
+  label?: ReactNode; ariaLabel?: string; checked: boolean; onChange: (value: boolean) => void;
+  disabled?: boolean; reason?: string | null; id?: string; className?: string;
+}) {
+  const auto = useId();
+  const fieldId = id ?? auto, reasonId = fieldId + '-reason';
+  const shown = disabled ? reason ?? null : null;
+  return <span className={className ? 'screen-check ' + className : 'screen-check'}>
+    <label><input id={fieldId} type="checkbox" checked={checked} disabled={disabled} aria-label={ariaLabel}
+      aria-describedby={shown ? reasonId : undefined} title={shown ?? undefined}
+      onChange={e => onChange(e.target.checked)} />{label}</label>
+    {shown ? <DisabledReason id={reasonId}>{shown}</DisabledReason> : null}
+  </span>;
+}
 /** درجات معنى واحد لكل السيستم (قرار 7 ديسمبر 2026): أخضر = شغال/خلص · أصفر = محتاج انتباه · أحمر = ملغي/مرفوض · تيل = حالة خاصة · رمادي = محايد/لسه. */
 export type BadgeTone = 'success' | 'warning' | 'danger' | 'info' | 'neutral';
 export function StatusBadge({ children, tone }: { children: ReactNode; tone?: BadgeTone }) { return <span className="screen-badge" data-tone={tone ?? 'neutral'}>{children}</span>; }

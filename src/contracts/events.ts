@@ -29,6 +29,7 @@ export const EVENT_NAMES = [
   'subscription.stopped',
   'lesson.held',
   'lesson.absent',
+  'lesson.attendance_corrected',
   'lesson.cancelled',
   'lesson.rescheduled',
   'lesson.generationConflict',
@@ -106,6 +107,8 @@ export interface EventPayloads {
   'subscription.stopped': { subscriptionId: Ulid; familyId: Ulid; stopReasonKey: string };
   'lesson.held': { lessonId: Ulid; subscriptionId: Ulid; teacherId: Ulid };
   'lesson.absent': { lessonId: Ulid; subscriptionId: Ulid; party: 'student' | 'teacher' };
+  // قرار أحمد ٧ ديسمبر ٢٠٢٦: تصحيح حالة حصة اتسجلت غلط (رجوع لـscheduled بسبب مسجّل).
+  'lesson.attendance_corrected': { lessonId: Ulid; subscriptionId: Ulid; teacherId: string | null; from: string; to: 'scheduled'; reasonCode: string };
   'lesson.cancelled': { lessonId: Ulid; subscriptionId: Ulid; changedByParty: 'family' | 'teacher' | 'academy' };
   'lesson.rescheduled': {
     lessonId: Ulid;

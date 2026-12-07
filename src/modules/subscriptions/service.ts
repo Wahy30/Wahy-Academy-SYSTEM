@@ -535,6 +535,47 @@ export async function attendance(ctx: Ctx, lessonId: string, input: Input) {
   return { lesson: (await lessonViews(ctx.db, ctx.auth, [(await ctx.db.prepare('SELECT * FROM lessons WHERE id = ?1').bind(l.id).first<LessonRow>())!]))[0] };
 }
 
+/** قرار أحمد ٧ ديسمبر ٢٠٢٦ (بعد موافقته على التصميم): تصحيح حالة حصة اتسجلت غلط.
+ *  الحضور بيتسجل من المدرس/التنسيق، لكن التصحيح إداري: subscriptions.attendance بنطاق all بس — المدرس ما يصححش تسجيله بنفسه.
+ *  الأثر: الحالة ترجع scheduled، والحضور ومستحقات المدرس بيعيدوا الحساب (بيقرأوا من status)، ومفيش أي صف بيتحذف. */
+const CORRECTION_REASONS = ['recorded_by_mistake', 'wrong_lesson', 'duplicate_record', 'wrong_party', 'other'] as const;
+export async function correctLessonStatus(ctx: Ctx, lessonId: string, input: Input) {
+  if (ctx.auth.permission !== 'subscriptions.attendance' || ctx.auth.scope !== 'all') {
+    throw new ApiError('forbidden', 'lesson status correction needs the all-scope attendance permission', 'not_permitted');
+  }
+  const expectedStatus = oneOf(input.expected_status, ['held', 'student_absent', 'teacher_absent'] as const, 'expected_status');
+  oneOf(input.target_status, ['scheduled'] as const, 'target_status');
+  const reasonCode = oneOf(input.reason_code, CORRECTION_REASONS, 'reason_code');
+  const n = note(input.note);
+  if (reasonCode === 'other' && (!n || n.trim().length < 3)) throw new ApiError('validation', 'note is required when reason is other', 'field_invalid_format', 'note');
+  const key = typeof input.idempotency_key === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.idempotency_key) ? input.idempotency_key : null;
+  if (key === null) throw new ApiError('validation', 'idempotency_key must be a UUID v4', 'field_invalid_format', 'idempotency_key');
+  const l = await getLessonScoped(ctx.db, ctx.auth, lessonId);
+  // إعادة نفس المفتاح بعد نجاح التصحيح = نفس النتيجة، مش خطأ.
+  const replay = await ctx.db.prepare("SELECT 1 FROM audit_log WHERE entity='lessons' AND entity_id=?1 AND action='status_correction' AND json_extract(after_json,'$.idempotency_key')=?2 LIMIT 1").bind(l.id, key).first();
+  if (replay && l.status === 'scheduled') return { lesson: (await lessonViews(ctx.db, ctx.auth, [l]))[0] };
+  if (l.status !== expectedStatus) throw new ApiError('conflict', 'lesson status changed since you loaded it; reload', 'invalid_state');
+  const day = l.local_date ?? l.starts_at.slice(0, 10), month = day.slice(0, 7);
+  const locked = await ctx.db.prepare('SELECT 1 FROM ledger_effective_period_locks WHERE period=?1').bind(month).first();
+  if (locked) throw new ApiError('conflict', 'accounting period of this lesson is closed', 'period_locked');
+  if (l.teacher_id) {
+    const payroll = await ctx.db.prepare(`SELECT 1 FROM payroll_history h WHERE h.teacher_id=?1 AND h.status='confirmed'
+      AND h.version=(SELECT MAX(x.version) FROM payroll_history x WHERE x.payroll_id=h.payroll_id)
+      AND ?2 BETWEEN h.period_start AND h.period_end LIMIT 1`).bind(l.teacher_id, day).first();
+    if (payroll) throw new ApiError('conflict', 'teacher payroll for this period is confirmed; void it first', 'invalid_state');
+  }
+  const at = ctx.now.toISOString();
+  ctx.tx.expect('lessons', l.id, l.updated_at);
+  ctx.tx.assert(LESSON_UNCHANGED_SQL, [l.id, l.status, l.updated_at]);
+  ctx.tx.run(`UPDATE lessons SET status='scheduled', updated_at=?2 WHERE id=?1 AND status=?3`, [l.id, at, l.status], {
+    entity: 'lessons', entityId: l.id, action: 'status_correction',
+    before: { status: l.status, note: l.note }, after: { status: 'scheduled', reason_code: reasonCode, note: n, idempotency_key: key },
+  });
+  ctx.tx.emit('lesson.attendance_corrected', { lessonId: l.id, subscriptionId: l.subscription_id, teacherId: l.teacher_id, from: l.status, to: 'scheduled', reasonCode });
+  await commit(ctx.tx);
+  return { lesson: (await lessonViews(ctx.db, ctx.auth, [(await ctx.db.prepare('SELECT * FROM lessons WHERE id = ?1').bind(l.id).first<LessonRow>())!]))[0] };
+}
+
 /** الموعد ده جوه إتاحة المدرس (لكل تاريخ لوحده) + الفترات متغيرتش لحد الـ commit. */
 async function assertInAvailability(ctx: Ctx, teacherId: string, start: Date, end: Date) {
   const rows = await availabilityOf(ctx.db, teacherId);

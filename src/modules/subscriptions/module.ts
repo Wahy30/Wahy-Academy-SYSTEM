@@ -38,6 +38,8 @@ export const def: ModuleDef = {
     { method: 'POST', path: '/subscriptions/:id/backfill', handler: 'backfillRun', permission: 'subscriptions.write' },
     { method: 'GET', path: '/lessons', handler: 'lessons', permission: 'subscriptions.read' },
     { method: 'POST', path: '/lessons/:id/attendance', handler: 'attendance', permission: 'subscriptions.attendance' },
+    // قرار أحمد ٧ ديسمبر ٢٠٢٦: تصحيح حالة حصة اتسجلت غلط (رجوع لـscheduled بسبب مسجّل) — الخدمة بتشترط نطاق all.
+    { method: 'POST', path: '/lessons/:id/status-correction', handler: 'statusCorrection', permission: 'subscriptions.attendance' },
     { method: 'POST', path: '/lessons/:id/substitute', handler: 'substitute', permission: 'subscriptions.write' },
     { method: 'POST', path: '/lessons/:id/join-url', handler: 'joinUrl', permission: 'subscriptions.attendance' },
     { method: 'POST', path: '/lessons/:id/cancel', handler: 'cancelLesson', permission: 'subscriptions.write' },
@@ -58,7 +60,7 @@ export const def: ModuleDef = {
   tables: ['packages', 'subscriptions', 'schedules', 'lessons', 'lesson_conflicts', 'import_subscription_rows', 'progress_reports'],
   emits: [
     'family.mergeAuditRedaction', 'subscription.created', 'subscription.changed', 'subscription.paused', 'subscription.resumed', 'subscription.stopped', 'subscription.pauseHold',
-    'lesson.held', 'lesson.absent', 'lesson.cancelled', 'lesson.rescheduled', 'lesson.generationConflict', 'teacher.nearCapacity',
+    'lesson.held', 'lesson.absent', 'lesson.attendance_corrected', 'lesson.cancelled', 'lesson.rescheduled', 'lesson.generationConflict', 'teacher.nearCapacity',
     'progressReport.submitted', 'progressReport.sent', 'referral.askSuggested',
   ],
   handles: {

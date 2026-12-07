@@ -33,6 +33,7 @@ export const resume: RouteHandler = async (c) => c.json(await s.resume(ctx(c), p
 export const stop: RouteHandler = async (c) => c.json(await s.stop(ctx(c), p(c, 'id'), await body(c)));
 export const lessons: RouteHandler = async (c) => c.json(await s.listLessons(ctx(c), c.req.query()));
 export const attendance: RouteHandler = async (c) => c.json(await s.attendance(ctx(c), p(c, 'id'), await body(c)));
+export const statusCorrection: RouteHandler = async (c) => c.json(await s.correctLessonStatus(ctx(c), p(c, 'id'), await body(c)));
 export const substitute: RouteHandler = async (c) => c.json(await s.substitute(ctx(c), p(c, 'id'), await body(c)));
 export const joinUrl: RouteHandler = async (c) => c.json(await s.setJoinUrl(ctx(c), p(c, 'id'), await body(c)));
 export const cancelLesson: RouteHandler = async (c) => c.json(await s.cancelLesson(ctx(c), p(c, 'id'), await body(c)));

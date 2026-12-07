@@ -10,26 +10,18 @@ import { ShellBar } from './shell/ShellBar';
 import { PanelHost } from './shell/ControlPanel';
 import { NoticeProvider } from './notice';
 import { LoadingState } from './components';
-import AppLauncher, { DEFAULT_SECTIONS, type LauncherSection } from './AppLauncher';
-import { SECTIONS, visibleItems, type SectionKey } from './shell/sections';
+import AppLauncher, { type LauncherSection } from './AppLauncher';
+import { LAUNCHER_ORDER, sectionByKey, visibleItems, type SectionKey } from './shell/sections';
 import { rememberPage, resolveSectionTarget } from './shell/last-page';
-// الرئيسية (App Launcher): ست أيقونات بترتيب أحمد من DEFAULT_SECTIONS، مفلترة بالصلاحية، والداشبورد آخر واحدة.
+import { launcherIconSrc } from './Navigation';
+// الرئيسية (App Launcher): أيقونات الأقسام بترتيب أحمد (LAUNCHER_ORDER)، مفلترة بالصلاحية، والداشبورد آخر واحدة.
+// الاسم والرابط والأيقونة من SECTIONS نفسها — مفيش قايمة أقسام تانية (خطوة ٠ من مواصفة المسارات، 7 ديسمبر).
 // اختيار قسم بيفتح آخر صفحة صالحة للمستخدم فيه (بند 4 من مواصفة 5 ديسمبر)، مش صفحة ثابتة.
-const LAUNCHER_SECTION: Record<string, SectionKey> = { sales: 'sales', accounting: 'accounts', education: 'education', reports: 'reports', settings: 'settings', dashboard: 'dashboard' };
-const sectionByKey = (key: SectionKey) => SECTIONS.find(s => s.key === key) ?? SECTIONS[0]!;
 export function launcherSections(me: Me): LauncherSection[] {
   // الرابط نفسه (href) بيشاور على نفس الصفحة اللي الضغطة بتفتحها لحساب ده — مش على صفحة القسم الافتراضية اللي ممكن تكون
   // مقفولة عليه (QA قبول 7 ديسمبر: 10 أقسام كانت بتفتح «مش متاحة لحسابك»، ومنها فتح في تاب جديد).
-  return DEFAULT_SECTIONS.filter(s => {
-    const key = LAUNCHER_SECTION[s.id];
-    if (!key || s.id === 'dashboard') return true;
-    const sec = sectionByKey(key);
-    return canOpenPage(me, sec.home) || visibleItems(me, sec).length > 0;
-  }).map(s => {
-    const key = LAUNCHER_SECTION[s.id];
-    if (!key || s.id === 'dashboard') return s;
-    return { ...s, href: toHash(resolveSectionTarget(me, me.user.id, sectionByKey(key))) };
-  });
+  return LAUNCHER_ORDER.map(sectionByKey).filter(sec => sec.key === 'dashboard' || canOpenPage(me, sec.home) || visibleItems(me, sec).length > 0)
+    .map(sec => ({ id: sec.key, label: sec.label, iconSrc: launcherIconSrc(sec), href: toHash(sec.key === 'dashboard' ? { page: sec.home, args: {} } : resolveSectionTarget(me, me.user.id, sec)) }));
 }
 import { Home } from './Home';
 import { Login, takeResetLink, type ResetLink } from '../modules/core/ui/Login';
@@ -80,7 +72,7 @@ const SystemHealth = lazy(() => import('../modules/reports/ui/SystemHealth').the
 export type { PageArgs } from './hash-route';
 function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor, openInvoice, openStatement, openReport, navigate, args = {} }: { page: Page; me: Me; refresh: () => void; familyId?: string; openFamily: (id: string) => void; openDraftEditor: (familyId: string, draftId?: string) => void; openInvoice: (id: string) => void; openStatement: (id: string) => void; openReport: (reportId: string, month?: string) => void; navigate: (page: Page, args?: PageArgs) => void; args?: PageArgs }) {
   switch (page) {
-    case 'launcher': return <AppLauncher sections={launcherSections(me)} onNavigate={(section) => { const key = LAUNCHER_SECTION[section.id]; if (key) { const t = resolveSectionTarget(me, me.user.id, sectionByKey(key)); navigate(t.page, t.args); } }} />;
+    case 'launcher': return <AppLauncher sections={launcherSections(me)} onNavigate={(section) => { const sec = sectionByKey(section.id as SectionKey); const t = sec.key === 'dashboard' ? { page: sec.home, args: {} } : resolveSectionTarget(me, me.user.id, sec); navigate(t.page, t.args); }} />;
     case 'home': return <Home me={me} onNavigate={navigate} />;
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     case 'decisionMetrics': return <><DecisionMetrics /><WeeklySummary /></>;

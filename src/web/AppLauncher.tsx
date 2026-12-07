@@ -20,16 +20,9 @@ type LauncherLinkStyle = React.CSSProperties & {
   "--launcher-accent"?: string;
 };
 
-export const DEFAULT_SECTIONS: LauncherSection[] = [
-  { id: "sales", label: "المبيعات والعملاء", iconSrc: "/launcher-icons/sales.svg", href: "#/families" },
-  { id: "accounting", label: "الحسابات", iconSrc: "/launcher-icons/accounting.svg", href: "#/billing" },
-  { id: "education", label: "التعليم", iconSrc: "/launcher-icons/education.svg", href: "#/teachers" },
-  { id: "reports", label: "التقارير", iconSrc: "/launcher-icons/reports.svg", href: "#/reports" },
-  { id: "settings", label: "الإعدادات", iconSrc: "/launcher-icons/settings.svg", href: "#/settings" },
-  { id: "dashboard", label: "الداشبورد", iconSrc: "/launcher-icons/dashboard.svg", href: "#/home" },
-];
+// قايمة الأقسام نفسها مبتتكتبش هنا: App بيبنيها من SECTIONS (src/web/shell/sections.ts) — مصدر واحد للمنيو.
 
-export default function AppLauncher({ sections = DEFAULT_SECTIONS, onNavigate }: AppLauncherProps) {
+export default function AppLauncher({ sections = [], onNavigate }: AppLauncherProps) {
   return (
     <div className="launcher-page" dir="rtl" lang="ar">
       <div className="launcher-content">

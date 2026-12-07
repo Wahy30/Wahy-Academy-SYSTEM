@@ -37,10 +37,10 @@ const QUICK: Page[] = ['families', 'trials', 'subscriptions', 'lessons', 'tasks'
 // كروت الأقسام الستة: أيقونة فاتحة 32px جنب اسم القسم، والكارت بيفتح أول صفحة متاحة في القسم.
 function SectionCards({ me, onNavigate }: { me: Me; onNavigate: (page: Page) => void }) {
   // كروت الأقسام من تعريف الشل نفسه: الكارت بيفتح لوحة القسم (أول عنصر متاح) مش أول صفحة في قائمة قديمة.
-  const sections = SECTIONS.map(s => ({ title: s.label, home: (visibleItems(me, s)[0]?.page ?? s.home) })).filter(s => visibleItems(me, SECTIONS.find(x => x.label === s.title)!).length > 0);
+  const sections = SECTIONS.filter(s => visibleItems(me, s).length > 0).map(s => ({ key: s.key, icon: s.icon, title: s.label, home: (visibleItems(me, s)[0]?.page ?? s.home) }));
   if (!sections.length) return null;
-  return <section className="section-cards" aria-label="أقسام النظام">{sections.map(g => <button type="button" key={g.title} className="section-card" onClick={() => onNavigate(g.home)}>
-    <img src={groupIconSrc(g.title, 'light')} alt="" width={32} height={32} aria-hidden="true" />
+  return <section className="section-cards" aria-label="أقسام النظام">{sections.map(g => <button type="button" key={g.key} className="section-card" onClick={() => onNavigate(g.home)}>
+    <img src={groupIconSrc(g, 'light')} alt="" width={32} height={32} aria-hidden="true" />
     <span>{g.title}</span>
   </button>)}</section>;
 }

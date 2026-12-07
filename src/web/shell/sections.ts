@@ -8,7 +8,8 @@ import type { PageArgs } from '../hash-route';
 // ممنوع تكرار الشجرة دي في أي ملف تاني.
 export type SectionKey = 'dashboard' | 'sales' | 'education' | 'accounts' | 'reports' | 'settings';
 export type MenuItem = { label: string; page?: Page; args?: PageArgs; children?: MenuItem[] };
-export type Section = { key: SectionKey; label: string; home: Page; items: MenuItem[]; settings?: MenuItem };
+/** icon: اسم ملف الأيقونة في public/launcher-icons و public/nav (مفتاح ثابت، مش الاسم العربي). */
+export type Section = { key: SectionKey; label: string; home: Page; icon: string; items: MenuItem[]; settings?: MenuItem };
 
 // مفتاح React لأي بند منيو — المصدر الوحيد (6 ديسمبر 2026). كان (page + tab) وبس، وبندين
 // بيوصلوا لنفس الصفحة في نفس المجموعة كانوا بياخدوا نفس المفتاح؛ الليبل بيفرّقهم.
@@ -16,9 +17,9 @@ export const menuKey = (item: MenuItem): string => (item.page ?? '') + ':' + (it
 
 export const SECTIONS: Section[] = [
   // الداشبورد: مفيش منيوهات (الشجرة المعتمدة)
-  { key: 'dashboard', label: 'الداشبورد', home: 'home', items: [] },
+  { key: 'dashboard', label: 'الداشبورد', home: 'home', icon: 'dashboard', items: [] },
   {
-    key: 'sales', label: 'المبيعات والعملاء', home: 'families', items: [
+    key: 'sales', label: 'المبيعات والعملاء', home: 'families', icon: 'sales', items: [
       { label: 'الأسر', page: 'families' },
       { label: 'مراحل المبيعات', page: 'pipeline' },
       { label: 'المحادثات', children: [
@@ -30,7 +31,7 @@ export const SECTIONS: Section[] = [
     ],
   },
   {
-    key: 'education', label: 'التعليم', home: 'teachers', items: [
+    key: 'education', label: 'التعليم', home: 'teachers', icon: 'education', items: [
       { label: 'المدرسين', page: 'teachers' },
       { label: 'الاشتراكات', page: 'subscriptions' },
       { label: 'الحصص', page: 'lessons' },
@@ -38,7 +39,7 @@ export const SECTIONS: Section[] = [
     ],
   },
   {
-    key: 'accounts', label: 'الحسابات', home: 'billing', items: [
+    key: 'accounts', label: 'الحسابات', home: 'billing', icon: 'accounting', items: [
       // التسميات من جدول المقارنة المعتمد 5 ديسمبر 2026 (ملف التسميات النهائي) — أسماء أودو حرفيًا، ممنوع نخترع.
       // «لوحة البيانات» → رئيسية القسم (حاليًا الفواتير، وتتوجّه لداشبورد الحسابات أول ما توصل من المنفّذ)
       { label: 'لوحة البيانات', page: 'billing' },
@@ -97,13 +98,13 @@ export const SECTIONS: Section[] = [
     settings: { label: 'إعدادات الحسابات', page: 'financeSettings' },
   },
   {
-    key: 'reports', label: 'التقارير', home: 'reports', items: [
+    key: 'reports', label: 'التقارير', home: 'reports', icon: 'reports', items: [
       { label: 'التقارير', page: 'reports' },
       { label: 'لوحة القرارات', page: 'decisionMetrics' },
     ],
   },
   {
-    key: 'settings', label: 'الإعدادات', home: 'settings', items: [
+    key: 'settings', label: 'الإعدادات', home: 'settings', icon: 'settings', items: [
       { label: 'الإعدادات', page: 'settings' },
       { label: 'المستخدمين', page: 'users' },
       { label: 'صحة السيستم', page: 'systemHealth' },
@@ -112,6 +113,10 @@ export const SECTIONS: Section[] = [
     ],
   },
 ];
+
+/** ترتيب أيقونات صفحة الأقسام (ترتيب أحمد 4 ديسمبر) — الأسماء والروابط والأيقونات نفسها من SECTIONS، مفيش نسخة تانية. */
+export const LAUNCHER_ORDER: SectionKey[] = ['sales', 'accounts', 'education', 'reports', 'settings', 'dashboard'];
+export const sectionByKey = (key: SectionKey): Section => SECTIONS.find(s => s.key === key) ?? SECTIONS[0]!;
 
 const tabOf = (args: PageArgs | undefined) => (args?.tab ?? '');
 /** نفس الصفحة بنفس التاب — التاب جزء من هوية البند (المدفوعات ≠ الفواتير وإن كانا نفس الصفحة). */

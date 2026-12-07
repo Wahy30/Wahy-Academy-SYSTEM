@@ -99,7 +99,7 @@
 .reports-tone-positive .reports-metric-value { color:var(--primary); }
 .reports-tone-warning .reports-metric-value,.followup-tone-warning strong { color:var(--danger); }
 .billing-tabs,.reports-tabs { border-color:var(--border); }
-.billing-tabs button,.reports-tabs button { color:var(--muted); }
+.billing-tabs button,.reports-tabs button { color:var(--c-ghost); }
 .billing-tabs button[aria-pressed=true],.reports-tabs button[aria-pressed=true] { color:var(--primary); background:var(--success-soft); border-color:var(--c-paid-border); box-shadow:none; }
 .billing-screen input,.billing-screen select,.billing-form input,.billing-form select,.billing-dialog select,.billing-dialog textarea,.reports-screen input,.followup-screen select,.funnel-screen select { border-color:var(--border); color:var(--ink); }
 /* الطول بس — المقاس بقى واحد في status-pill.css. */

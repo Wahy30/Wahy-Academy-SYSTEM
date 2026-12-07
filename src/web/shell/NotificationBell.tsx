@@ -83,9 +83,13 @@ export function useSystemNotifications(enabled: boolean) {
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', onVisible); };
   }, [enabled, refreshSummary]);
 
-  const badge = (summary?.unread ?? 0) + (summary?.live.length ?? 0);
-  const critical = (summary?.unread_critical ?? 0) + (summary?.live.filter(l => l.severity === 'critical').length ?? 0);
-  return { summary, badge, critical, filter, setFilter, category, setCategory, items, cursor, state, error, load, markRead, refreshSummary };
+  // قرار 7 ديسمبر: العدّاد = غير المقروء بس (ما يطلعش أكبر من عدد اللي في القايمة).
+  // الحالات الحية مؤشر تاني: نقطة على الجرس + سطر «حالة دلوقتي» جوه اللوحة.
+  const badge = summary?.unread ?? 0;
+  const liveCritical = summary?.live.filter(l => l.severity === 'critical').length ?? 0;
+  const critical = (summary?.unread_critical ?? 0) > 0 || liveCritical > 0;
+  const liveCount = summary?.live.length ?? 0;
+  return { summary, badge, critical, liveCount, filter, setFilter, category, setCategory, items, cursor, state, error, load, markRead, refreshSummary };
 }
 
 function SeverityDot({ severity }: { severity: SystemNotification['severity'] }) {
@@ -111,12 +115,13 @@ export function NotificationBell({ me, onNavigate }: { me: Me; onNavigate: (p: P
   const go = (link: NotificationLink) => { if (canOpenPage(me, link as Page)) { setOpen(false); onNavigate(link as Page); } };
   const openItem = (item: SystemNotification) => { if (item.unread) void n.markRead({ ids: [item.id] }); go(item.link); };
   const live = [...(n.summary?.live ?? [])].sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]);
-  const label = n.badge > 0 ? `الإشعارات: ${n.badge} جديد` : 'الإشعارات';
+  const label = ['الإشعارات', n.badge > 0 ? `${n.badge} جديد` : '', n.liveCount > 0 ? `${n.liveCount} حالة دلوقتي` : ''].filter(Boolean).join(' · ');
   let lastDay = '';
   return <div className="shell-notif" ref={box}>
-    <button type="button" ref={button} className={'shell-notif-btn' + (n.critical > 0 ? ' has-critical' : '')} aria-label={label} title={label} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(o => !o)}>
+    <button type="button" ref={button} className={'shell-notif-btn' + (n.critical ? ' has-critical' : '') + (n.liveCount > 0 ? ' has-live' : '')} aria-label={label} title={label} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(o => !o)}>
       <Icon name="bell" size={18} />
       {n.badge > 0 && <span className="shell-notif-badge" aria-hidden="true">{n.badge > 99 ? '99+' : n.badge}</span>}
+      {n.liveCount > 0 && <span className={'shell-notif-live' + (n.critical ? ' critical' : '')} aria-hidden="true" />}
     </button>
     {open && <div className="shell-notif-panel" role="dialog" aria-label="إشعارات السيستم">
       <div className="notif-head">
@@ -161,7 +166,7 @@ export function NotificationBell({ me, onNavigate }: { me: Me; onNavigate: (p: P
             </button>
           </li>;
         })}
-        {n.state === 'ready' && n.items.length === 0 && <li className="notif-empty">مفيش إشعارات {n.filter === 'all' ? '' : FILTER_LABELS[n.filter]}{n.category === 'all' ? '' : ' في ' + NOTIFICATION_CATEGORY_LABELS[n.category]}</li>}
+        {n.state === 'ready' && n.items.length === 0 && <li className="notif-empty">{['مفيش إشعارات', n.filter === 'all' ? '' : FILTER_LABELS[n.filter], n.category === 'all' ? '' : 'في ' + NOTIFICATION_CATEGORY_LABELS[n.category]].filter(Boolean).join(' ')}</li>}
         {n.state === 'loading' && <li className="notif-empty">بيحمّل…</li>}
       </ul>
       <div className="notif-foot">

@@ -723,3 +723,7 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .notif-empty { padding: 1rem .8rem; color: #6b7a75; font-size: 12.5px; text-align: center; }
 .notif-error { margin: .4rem .8rem; color: #b3261e; font-size: 12px; }
 @media (max-width: 900px) { .shell-notif-panel { position: fixed; top: calc(var(--shell-bar-h) + 4px); inset-inline: 8px; width: auto; } }
+
+/* مؤشر تاني على الجرس: فيه حالة سيستم حية دلوقتي (مش إشعار مقروء/غير مقروء) — قرار 7 ديسمبر. */
+.shell-notif-live { position: absolute; inset-block-start: 4px; inset-inline-start: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--success, #1a7f37); box-shadow: 0 0 0 2px var(--surface, #fff); }
+.shell-notif-live.critical { background: var(--danger, #b3261e); }

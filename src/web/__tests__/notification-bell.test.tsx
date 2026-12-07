@@ -27,11 +27,15 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
 const flush = async () => { for (let i = 0; i < 4; i++) await act(async () => {}); };
 
-it('owner sees the bell with unread + live count, critical styling, and the panel content', async () => {
+// قرار 7 ديسمبر 2026: العدّاد = غير المقروء بس، والحالات الحية مؤشر تاني (نقطة + سطر في اللوحة)
+// بدل ما كانت بتتجمع مع بعض فتطلع أكبر من عدد اللي في القايمة.
+it('owner sees the bell with the unread count, a separate live indicator, critical styling, and the panel content', async () => {
   const nav = vi.fn();
   await act(async () => root.render(<NotificationBell me={me('owner')} onNavigate={nav} />)); await flush();
   const btn = host.querySelector<HTMLButtonElement>('.shell-notif-btn')!;
-  expect(btn.getAttribute('aria-label')).toBe('الإشعارات: 3 جديد');
+  expect(btn.getAttribute('aria-label')).toBe('الإشعارات · 2 جديد · 1 حالة دلوقتي');
+  expect(host.querySelector('.shell-notif-badge')?.textContent).toBe('2');
+  expect(host.querySelector('.shell-notif-live')).not.toBeNull();
   expect(btn.classList.contains('has-critical')).toBe(true);
   await act(async () => btn.click()); await flush();
   const text = host.querySelector('.shell-notif-panel')!.textContent!;

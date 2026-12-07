@@ -264,13 +264,18 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
       onSort={setSort}
       view={view}
       groupBy={groupLabel}
-      kanban={r => { const v = value(r); return {
+      // عيب قاسه جيميناي 7 ديسمبر 2026 على الكانبان: المبلغ كان نص عادي في حاوية RTL فاتعرض «USD 120.00»
+      // بدل «120.00 USD» زي باقي الشاشات، والمتبقي مكانش ظاهر خالص فالفواتير الجزئية كانت شبه المسددة.
+      kanban={r => { const v = value(r); const rem = r.kind === 'draft' ? null : billingGaps.remaining(r.inv);
+        const isolated = (n: number) => '\u2066' + moneyText(n, v.currency) + '\u2069';
+        return {
         title: v.family,
         date: formatDate(v.due, 'مش محدد'),
-        amount: moneyText(v.total, v.currency),
+        amount: isolated(v.total),
         badge: r.kind === 'draft' ? <Badge status="draft"/> : <SettlementBadge status={r.inv.status} settlement={(r.inv as {settlement?:string|null}).settlement}/>,
         actions: returnAction(r),
-        sub: r.kind === 'draft' ? (v.reference !== 'مسودة' ? v.reference : undefined) : 'فاتورة ' + v.reference,
+        sub: (r.kind === 'draft' ? (v.reference !== 'مسودة' ? v.reference : undefined) : 'فاتورة ' + v.reference)
+          + (typeof rem === 'number' && rem > 0 ? ' · المتبقي ' + isolated(rem) : ''),
       }; }}
       empty={<EmptyState message={status === 'draft' ? 'مفيش مسودات مطابقة.' : status || typed ? 'مفيش فواتير مطابقة للفلتر الحالي.' : 'مفيش فواتير مسجلة.'}/>}
     />}

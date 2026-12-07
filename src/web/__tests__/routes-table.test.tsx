@@ -118,7 +118,7 @@ it('the bar and the big title are the same string, rendered from the same trail'
 });
 
 // الشاشات اللي لسه بتكتب عنوانها بنفسها (م٣ هيشيلها). العدد مثبت: أي عنوان جديد مكتوب بالإيد بيفشّل التست.
-it('no screen starts writing its own title: the list of screens that still do is pinned', () => {
+it('مفيش شاشة بتكتب اسم صفحة كعنوان — اللي فاضل عناوينه اسم سجل أو حالة، ومثبّت بالسبب', () => {
   const rootDir = join(process.cwd(), 'src', 'modules');
   const found: string[] = [];
   const walk = (dir: string) => {
@@ -130,11 +130,13 @@ it('no screen starts writing its own title: the list of screens that still do is
     }
   };
   walk(rootDir);
+  // م٣ (نهج أودو): اسم الصفحة في الشريط بس. الأربعة دول عنوانهم الكبير مش اسم صفحة:
+  // - ProgressReportPage: اسم التقرير من الداتا (اسم الطفل + الشهر).
+  // - Payroll: «مرتباتي» / «مرتبات المدرسين» — حسب الدور، مسارين في م٤.
+  // - IssueInvoice: «إصدار فاتورة» / «تعديل مسودة فاتورة» — حسب الحالة، مسارين في م٤.
+  // - Tasks: «المهام» / «إنشاء مهمة جديدة» / «تفاصيل المهمة» — حسب الحالة، مسارات في م٤.
   expect(found.sort()).toEqual([
-    'billing/ui/Billing.tsx', 'billing/ui/Expenses.tsx', 'billing/ui/Payroll.tsx', 'billing/ui/invoice/IssueInvoice.tsx',
-    'conversations/ui/Broadcasts.tsx', 'conversations/ui/Conversations.tsx', 'families/ui/Families.tsx', 'pipeline/ui/Pipeline.tsx',
-    'reports/ui/DecisionMetrics.tsx', 'reports/ui/Reports.tsx', 'reports/ui/SystemHealth.tsx', 'subscriptions/ui/Lessons.tsx',
-    'subscriptions/ui/ProgressReportPage.tsx', 'subscriptions/ui/ProgressReports.tsx', 'subscriptions/ui/Subscriptions.tsx',
-    'tasks/ui/Tasks.tsx', 'teachers/ui/Teachers.tsx', 'trials/ui/Trials.tsx',
+    'billing/ui/Payroll.tsx', 'billing/ui/invoice/IssueInvoice.tsx',
+    'subscriptions/ui/ProgressReportPage.tsx', 'tasks/ui/Tasks.tsx',
   ]);
 });

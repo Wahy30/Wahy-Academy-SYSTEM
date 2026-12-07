@@ -21,7 +21,7 @@ import { draftIssueBlock } from './invoice-issuance';
 export interface ActionView { visible: boolean; allowed: boolean; reason?: string }
 type Actions = Record<'edit_draft' | 'confirm_draft' | 'cancel_draft' | 'delete_draft' | 'record_payment' | 'apply_credit' | 'credit_note' | 'return_to_draft' | 'preview' | 'note' | 'ledger' | 'review', ActionView>;
 
-const PAYMENTS_SQL = `SELECT p.id,p.reference,p.paid_at,p.amount,p.currency,p.kind,
+const PAYMENTS_SQL = `SELECT p.id,p.reference,p.paid_at,p.created_at,p.amount,p.currency,p.kind,
   ${paymentReversedSql('p.id')} AS reversed
   FROM payment_allocations a JOIN payments p ON p.id=a.payment_id
   WHERE a.invoice_id=?1 AND a.deleted_at IS NULL AND p.deleted_at IS NULL
@@ -174,7 +174,7 @@ export async function readInvoicePage(ctx: Ctx, id: string) {
   const settledReason = closedByCredit ? REASONS.settledByCredit : REASONS.settled;
   const noMoney = paid === 0 && creditApplied === 0 && noteReduction === 0;
 
-  const payments = g.moneyRead ? (await ctx.db.prepare(PAYMENTS_SQL).bind(id).all<{ id: string; reference: string | null; paid_at: string; amount: number; currency: string; kind: string; reversed: number }>()).results.map(p => ({ ...p, reversed: p.reversed === 1 })) : null;
+  const payments = g.moneyRead ? (await ctx.db.prepare(PAYMENTS_SQL).bind(id).all<{ id: string; reference: string | null; paid_at: string; created_at: string; amount: number; currency: string; kind: string; reversed: number }>()).results.map(p => ({ ...p, reversed: p.reversed === 1 })) : null;
   const creditNotes = g.moneyRead ? (await ctx.db.prepare(CREDIT_NOTES_SQL).bind(id).all().then(r => r.results)) : null;
   // الأرصدة: لكل لوت — الرصيد، المحجوز (موافقة استرجاع قائمة لم تُنفّذ ولم تُلغَ)، والمتاح بعده. مفيش جمع بين عملات.
   let balances: { currency: string; balance: number | null; reserved: number | null; available: number | null; max_apply: number | null; lots: Record<string, unknown>[] } | null = null;

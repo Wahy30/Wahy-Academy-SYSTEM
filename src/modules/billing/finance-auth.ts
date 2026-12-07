@@ -11,12 +11,12 @@ import { PAYROLL_ACCESS } from '../../contracts/payroll-access';
 import { AD_SPEND_ACCESS } from '../../contracts/ad-spend-access';
 import type { Role } from '../../contracts/types';
 import { TEACHER_IDS_OF_USER_SQL } from '../teachers/queries';
-import { ledgerAuth } from './ledger-common';
+import { ledgerAuth, expenseWriteAuth } from './ledger-common';
 import { invalid, isId, PATH_ID_TEXT } from './validation';
 import type { Ctx } from './service';
 
 type C = Parameters<RouteHandler>[0];
-export interface Gate { route: Permission[]; grants: Permission[]; roles: Role[]; ownerOnly: boolean; anyRole?: boolean }
+export interface Gate { route: Permission[]; grants: Permission[]; roles: Role[]; ownerOnly: boolean; anyRole?: boolean; expense?: boolean; deniedReason?: ApiErrorReason }
 /** I invoice · E expense (addendum: route key billing.recordPayment, not payroll.manage) · A manual ad spend (owner only) · PR/PW payroll admin. */
 export const GATES = {
   I: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
@@ -29,6 +29,9 @@ export const GATES = {
   // C: اعتماد الإشعار الدائن بقى إعلانه billing.creditNoteApprove (قرار أحمد ٧ ديسمبر ٢٠٢٦) — البوابة بتقبل الاتنين، والدور لسه مالك/إدارة.
   C: { route: ['billing.recordPayment', 'billing.creditNoteApprove'], grants: ['billing.read', 'billing.recordPayment', 'billing.creditNoteApprove'], roles: ['owner', 'admin'], ownerOnly: false },
   E: { route: ['billing.recordPayment'], grants: [...EXPENSE_ACCESS.write.grants], roles: [...EXPENSE_ACCESS.write.roles], ownerOnly: false },
+  /** EW: **إنشاء** مصروف بسياسة `EXPENSE_ACCESS.write` (قرار ٧ ديسمبر ٢٠٢٦: المحاسب بيسجّل المصروف).
+   *  باقي العمليات (تعديل/تأكيد/دفع/إلغاء/إبطال) لسه على Gate E + `ledgerAuth` جوه الخدمة. */
+  EW: { route: ['billing.recordPayment'], grants: [...EXPENSE_ACCESS.write.grants], roles: [...EXPENSE_ACCESS.write.roles], ownerOnly: false, expense: true, deniedReason: 'expense_writer_not_permitted' },
   ER: { route: ['billing.recordPayment'], grants: [...EXPENSE_ACCESS.read.grants], roles: [...EXPENSE_ACCESS.read.roles], ownerOnly: false, anyRole: true },
   /** QA-I31 (ruling relayed by the parent): admin may READ the manual ad-spend accounts; every write stays gate A (owner only). */
   AR: { route: ['adSpend.read'], grants: ['adSpend.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
@@ -60,7 +63,8 @@ export const GATES = {
 } as const satisfies Record<string, Gate>;
 export type GateName = keyof typeof GATES;
 // سبب مكتوب (not_permitted) عشان رسالة الـ403 تكون عربية من reason-text مش تفصيل إنجليزي — عقد خطأ الـAPI الموحّد.
-const denied = (): never => { throw new ApiError('forbidden', 'ledger administration required', 'not_permitted'); };
+// سبب الرفض بييجي من البوابة: بوابة المصروف بتقول مين المسموح له، مش «مش مسموح» وخلاص.
+const denied = (reason: ApiErrorReason = 'not_permitted'): never => { throw new ApiError('forbidden', 'ledger administration required', reason); };
 export const notFound = (message: string, reason?: ApiErrorReason): never => { throw new ApiError('not_found', message, reason); };
 
 function routeAuth(c: C): Authorization {
@@ -71,11 +75,12 @@ function routeAuth(c: C): Authorization {
 /** Pure gate check (unit-testable layer by layer): route key, scope all, human role, every grant on the real role. No DB access. */
 export function assertGate(gate: Gate, auth: Authorization, lookup?: (role: Role, p: Permission) => string | null) {
   const p = auth.principal;
-  if (p.kind !== 'user') return denied();
-  if (!gate.route.includes(auth.permission)) return denied();
-  if (auth.scope !== 'all') return denied();
-  if (gate.roles.length > 0 && !gate.roles.includes(p.role)) return denied();
-  for (const g of gate.grants) if ((lookup ? lookup(p.role, g) : effectiveScope(p, g)) !== 'all') return denied();
+  const no = () => denied(gate.deniedReason);
+  if (p.kind !== 'user') return no();
+  if (!gate.route.includes(auth.permission)) return no();
+  if (auth.scope !== 'all') return no();
+  if (gate.roles.length > 0 && !gate.roles.includes(p.role)) return no();
+  for (const g of gate.grants) if ((lookup ? lookup(p.role, g) : effectiveScope(p, g)) !== 'all') return no();
   return p;
 }
 /** Administrative finance context: gate verified on the real principal, then live ledgerAuth (ownerOnly per gate) before any financial read. */
@@ -83,7 +88,8 @@ export async function gateCtx(c: C, gate: Gate, lookup?: (role: Role, p: Permiss
   const p = assertGate(gate, routeAuth(c), lookup);
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   const ctx: Ctx = { db: c.env.DB, tx: c.var.tx, now: new Date(), appEnv:c.env.APP_ENV, auth: { principal: p, permission: 'billing.recordPayment', scope: 'all' } };
-  await ledgerAuth(ctx, gate.ownerOnly, false, gate.anyRole === true);
+  // البوابة اللي سياستها EXPENSE_ACCESS.write بتستخدم بوابة المصروف، مش بوابة إدارة الدفتر.
+  if (gate.expense) await expenseWriteAuth(ctx); else await ledgerAuth(ctx, gate.ownerOnly, false, gate.anyRole === true);
   return ctx;
 }
 export const financeCtx = (c: C, name: GateName) => gateCtx(c, GATES[name]);

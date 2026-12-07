@@ -30,13 +30,15 @@ describe('02n drafts list', () => {
     if (role === 'owner' || role === 'admin') await ok(list(role as 'admin'));
     else await expectError(snapshot, () => list(role as 'admin'), 403, 'forbidden');
   });
-  it('المحاسب بيقرا القائمة ويكتب لأ — قراءة المصروفات (ER) مش الكتابة (E) — بلاغ QA ٧ ديسمبر ٢٠٢٦', async () => {
+  // قرار ٧ ديسمبر ٢٠٢٦ (EXPENSE_ACCESS.write + تريجر 0188): المحاسب بيسجّل مصروف. القايمة فضلت بوابة قراءة (ER)،
+  // والإنشاء بقى مسموح — التست كان بيثبّت المنع القديم (403) واتحوّل للعقد الجديد.
+  it('المحاسب بيقرا القائمة ويسجّل مصروف — القايمة ER والإنشاء بسياسة EXPENSE_ACCESS.write', async () => {
     const acct = storedRoleOf('accountant');
     await run("DELETE FROM users WHERE id='u_accountant_drafts'");
     await run("INSERT INTO users(id,name,username,email,password_hash,role,role_key,active,created_at,updated_at) VALUES('u_accountant_drafts','Fake Accountant','fake_acct_drafts','fake_acct_drafts@example.test','x',?1,?2,1,?3,?3)",acct.stored,acct.key,new Date().toISOString());
     const id = await draft();
     expect(await ok(http('GET', '/billing/expenses', { role: 'accountant' }))).toMatchObject({ rows: [{ expense_id: id }] });
-    await expectError(snapshot, () => http('POST', '/billing/expenses', { role: 'accountant', body: { expense: facts(), idempotency_key: uuid() } }), 403, 'forbidden');
+    expect((await ok<{ expense_id: string }>(http('POST', '/billing/expenses', { role: 'accountant', body: { expense: facts({ amount: 1700 }), idempotency_key: uuid() } }))).expense_id).toBeTruthy();
   });
   it('بترجّع المسودات بس (المؤكد والملغي لأ) بإسقاط آمن من غير journal ولا تاريخ', async () => {
     const a = await draft({ amount: 1100 }), b = await draft({ amount: 1200 }), c = await draft({ amount: 1300 }), k = await draft({ amount: 1400 });

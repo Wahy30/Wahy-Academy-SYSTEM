@@ -162,7 +162,7 @@ describe('AD-01/02 manual ad spend (owner only, AC-AD0)', () => {
   });
 });
 
-it('accountant can read a real expense but cannot create, revise, confirm, cancel, void or use the write-only catalog/drafts', async () => {
+it('accountant can read a real expense, create a draft and see the catalog/drafts, but cannot revise, confirm, cancel, void or pay', async () => {
   const acct=storedRoleOf('accountant'); // users.role CHECK allows six roles only (migration 0005); the accountant is stored as coordinator with role_key='accountant' (migration 0156)
   // تنظيف قبل الإدخال: id ثابت من غير تنظيف بيكسر الملف لو اتشغّل بعد ملف تاني في نفس العملية (UNIQUE users.id).
   await run("DELETE FROM users WHERE id='u_accountant'");
@@ -170,15 +170,33 @@ it('accountant can read a real expense but cannot create, revise, confirm, cance
   const id=await draft();
   const read=await ok<{expense:{expense_id:string}}>(http('GET',e(id),{role:'accountant'}));
   expect(read.expense.expense_id).toBe(id);
+  // قرار ٧ ديسمبر ٢٠٢٦ (EXPENSE_ACCESS.write + تريجر 0188): المحاسب بيسجّل المصروف — **الإنشاء بس**.
+  // مبلغ مختلف عن مصروفات التستات التانية عشان حارس التكرار ما يرفضوش.
+  const made=await ok<{expense_id:string}>(http('POST','/billing/expenses',{role:'accountant',body:{expense:facts({amount:1300}),idempotency_key:uuid()}}));
+  expect(made.expense_id).toBeTruthy();
+  // وبيشوف كتالوج التصنيفات والمسودات، وإلا ينشئ ومايعرفش يختار تصنيف.
+  expect((await ok<{rows:unknown[]}>(http('GET','/billing/expense-categories',{role:'accountant'}))).rows.length).toBeGreaterThan(0);
+  await ok(http('GET','/billing/expenses',{role:'accountant'}));
+  // وباقي العمليات زي ما هي: بوابة الكتابة الإدارية (ledgerAuth) جوه الخدمة بترفضه.
   for(const [method,path,body] of [
-    ['POST','/billing/expenses',{expense:facts(),idempotency_key:uuid()}],
     ['PATCH',e(id),{expense_id:id,expected_version:1,expense:facts({amount:2000})}],
     ['POST',e(id,'confirm'),{expense_id:id,expected_version:1,deferral_reason:null}],
+    ['POST',e(id,'payments'),{expense_id:id,idempotency_key:uuid(),amount:100,currency:'EGP',paid_at:'2026-12-07',method:'cash'}],
     ['POST',e(id,'cancel'),{expense_id:id,expected_version:1,reason_code:'duplicate'}],
     ['POST',e(id,'void'),{expense_id:id,expected_version:1,reason_code:'correction'}],
-    ['GET','/billing/expense-categories',undefined],
   ] as [string,string,unknown][]) await expectError(snapshot,()=>http(method,path,{role:'accountant',body}),403,'forbidden');
-  // قائمة المسودات بوابة قراءة (ER) — بلاغ QA ٧ ديسمبر ٢٠٢٦ في finance-api.ts: قراءة قائمة المصروفات للمحاسب
-  // زي باقي مسارات القراءة. التست كان بيثبّت السلوك القديم (403) واتحوّل للعقد الجديد.
-  await ok(http('GET','/billing/expenses',{role:'accountant'}));
+});
+
+// تريجر 0188: الفاعل الغلط لازم يطلع 403 بسبب بيقول مين المسموح له — مش 409 تعارض.
+it('sales cannot create an expense: 403 with the writer-not-permitted reason', async () => {
+  const r=await http('POST','/billing/expenses',{role:'sales',body:{expense:facts({amount:1400}),idempotency_key:uuid()}});
+  const j=await r.json<{error:{code:string;reason?:string}}>();
+  expect({status:r.status,code:j.error.code,reason:j.error.reason}).toEqual({status:403,code:'forbidden',reason:'expense_writer_not_permitted'});
+});
+
+// التكرار الحقيقي (نفس مفتاح التكرار بمحتوى مختلف) يفضل 409 — التوسيع مالمسش حارس التكرار.
+it('the same idempotency key with a different amount is still a real conflict: 409', async () => {
+  const key=uuid();
+  await ok(http('POST','/billing/expenses',{role:'admin',body:{expense:facts({amount:1500}),idempotency_key:key}}));
+  await expectError(snapshot,()=>http('POST','/billing/expenses',{role:'admin',body:{expense:facts({amount:1600}),idempotency_key:key}}),409,'conflict');
 });

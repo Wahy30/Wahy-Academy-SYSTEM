@@ -6,6 +6,8 @@ import { invalid,conflict,isId } from './validation';
 // (reasonText(reason, field) في src/web/error-text.ts).
 import { REASON_TEXT } from '../../shared/reason-text';
 import { requireScope,type Ctx } from './service';
+import { EXPENSE_ACCESS } from '../../contracts/expense-access';
+import { effectiveScope } from '../../contracts/effective-grants';
 
 export const ledgerConflict=(e:unknown)=>e instanceof ApiError&&e.code==='conflict'||/ledger_(duplicate|immutable|mapping_conflict|post_conflict|line_conflict|finalize_conflict|unposted)|UNIQUE constraint failed: (journal_|ledger_|financial_|period_locks)/i.test(String(e));
 export function fields(input:unknown,keys:readonly string[]):Record<string,unknown>{
@@ -70,6 +72,25 @@ export async function ledgerAuth(ctx:Ctx,ownerOnly=false,allowStaged=false,anyRo
 // قرار 5 ديسمبر 2026، تصويت 4-0 (شات جي بي تي، جيميناي، كودكس، دوت): قراءة إدارة الدفتر (دليل الحسابات وأسعار الصرف) للمالك والمحاسب؛
 // الكتابة والإعدادات بتفضل على Gate L (المالك بس). anyRole بيتخطى شرط اسم الدور، والبوابة اللي فوق هي اللي بتحدد الأدوار.
 export async function ledgerReadAuth(ctx:Ctx,allowStaged=false){return ledgerAuth(ctx,false,allowStaged,true);}
+/** تريجر الفاعل (0188) بيرمي الكود ده لما الحساب مش من اللي ليهم حق كتابة المصروف — لازم يتحوّل 403 مش تعارض. */
+export const expenseActorForbidden=(e:unknown)=>/billing_expense_actor_forbidden/.test(String(e));
+/**
+ * بوابة **كتابة المصروفات** (قرار ٧ ديسمبر ٢٠٢٦): المحاسب بيسجّل المصروف، فمينفعش نوسّع `ledgerAuth`
+ * لأنها مشتركة مع الإقفال والمرتجعات والمرتبات والإعلانات. الدور والنطاق من `EXPENSE_ACCESS.write` —
+ * نفس المصدر اللي الواجهة بتقرا منه، فالسيرفر والزرار بيتحركوا مع بعض.
+ */
+export async function expenseWriteAuth(ctx:Ctx){
+  requireScope(ctx.auth,['billing.recordPayment']);
+  const p=ctx.auth.principal;
+  if(p.kind!=='user')throw new ApiError('forbidden','expense write requires owner, admin or accountant','expense_writer_not_permitted');
+  const role=p.role;
+  const allowed=EXPENSE_ACCESS.write.roles.includes(role)&&EXPENSE_ACCESS.write.grants.every(g=>effectiveScope(p,g)==='all');
+  if(!allowed||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden','expense write requires owner, admin or accountant','expense_writer_not_permitted');
+  if(ctx.tx.pending!==0)return conflict('fresh ledger transaction required','invalid_state');
+  const args=[p.userId,role];
+  if(!await ctx.db.prepare(ACTOR).bind(...args).first())throw new ApiError('forbidden','expense write requires owner, admin or accountant','expense_writer_not_permitted');
+  return args;
+}
 export function guardActor(ctx:Ctx,args:string[]){ctx.tx.assert(ACTOR,args);}
 // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
 const SOLE_OWNER="SELECT 1 FROM users WHERE id=?1 AND role='owner' AND active=1 AND deleted_at IS NULL AND (SELECT COUNT(*) FROM users WHERE role='owner' AND active=1 AND deleted_at IS NULL)=1";

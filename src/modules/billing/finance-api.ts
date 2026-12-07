@@ -48,8 +48,9 @@ export const confirmInvoiceDraftRoute: RouteHandler = async (c) => {
 };
 
 // ── General expense (gate E; addendum: route key billing.recordPayment) ──
-export const expenseCategoriesRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); return c.json(await exp.expenseCategories(ctx)); };
-export const createExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); return c.json(await exp.createExpenseRoute(ctx, await readJson(c.req.raw))); };
+// كتالوج التصنيفات قراءة: بوابة ER (المحاسب بيقرا) — من غيرها المحاسب ينشئ مصروف ومايشوفش التصنيفات.
+export const expenseCategoriesRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'ER'); noQuery(c); return c.json(await exp.expenseCategories(ctx)); };
+export const createExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'EW'); noQuery(c); return c.json(await exp.createExpenseRoute(ctx, await readJson(c.req.raw))); };
 // بلاغ QA ٧ ديسمبر ٢٠٢٦: قراءة قائمة المصروفات للمحاسب زي باقي مسارات القراءة (ER) — بوابات الكتابة (E) زي ما هي.
 // مراجعة ٧ ديسمبر ٢٠٢٦: القايمة كانت بترفض أي فلتر برسالة إنجليزي. بقت تقبل limit و currency،
 // والفلترة الكاملة (بحث/حالة/تصنيف/تواريخ/إجمالي لكل عملة) مكانها /billing/expense-documents زي ما هي.

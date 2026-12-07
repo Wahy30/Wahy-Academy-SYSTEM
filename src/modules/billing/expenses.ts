@@ -4,10 +4,11 @@ import type { Currency } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
 import { cairoToday } from '../../shared/time';
 import type { Ctx } from './service';
-import { fields,sourceId,code,date,label,ledgerAuth,guardActor,ledgerConflict } from './ledger-common';
+import { fields,sourceId,code,date,label,ledgerAuth,expenseWriteAuth,expenseActorForbidden,guardActor,ledgerConflict } from './ledger-common';
 import { requireAccountingReason,historyReason } from './accounting-reasons';
 import { newExpenseFacts,safeExpenseMetadata,normalizeExpenseReceipt } from './expense-labels';
 import { invalid,conflict } from './validation';
+import { ApiError } from '../../contracts/api';
 import { amount,currency,correctionKey } from './correction-common';
 export interface ExpenseFacts{category_code:string;currency:Currency;amount:number;expense_date:string;payee_label:string;description:string;receipt_ref:string|null}
 export interface ExpenseState extends ExpenseFacts{id:string;expense_id:string;version:number;status:'draft'|'confirmed'|'cancelled'|'voided';journal_id:string|null;category_version_id:string|null;posting_date:string|null;reason_code:string|null;created_by:string;created_at:string}
@@ -44,12 +45,16 @@ const firstByKey=(db:D1Database,key:string)=>db.prepare('SELECT h.* FROM expense
 function sameFacts(a:ExpenseFacts,b:ExpenseFacts){return FACTS.every(k=>a[k]===b[k]);}
 function replayCreate(e:ExpenseState,f:ExpenseFacts,actor:string){if((!sameFacts(e,f)&&!sameFacts(e,normalizeExpenseReceipt(f,e.expense_id)))||e.created_by!==actor)return conflict('expense replay differs','record_changed');return {expense_id:e.expense_id,version:1};}
 export async function createExpense(ctx:Ctx,input:unknown){
-  const actor=await ledgerAuth(ctx),v=fields(input,['expense','idempotency_key']),f=expenseFacts(ctx,v.expense),key=await correctionKey('expense',v.idempotency_key),old=await firstByKey(ctx.db,key);
+  // بوابة المصروفات مش بوابة الدفتر العامة: المحاسب بيسجّل مصروف (قرار ٧ ديسمبر ٢٠٢٦).
+  const actor=await expenseWriteAuth(ctx),v=fields(input,['expense','idempotency_key']),f=expenseFacts(ctx,v.expense),key=await correctionKey('expense',v.idempotency_key),old=await firstByKey(ctx.db,key);
   if(old)return replayCreate(old,f,ctx.tx.actor);
   const id=ulid(),stored=newExpenseFacts(f,id);await expenseCategory(ctx,f.category_code);guardActor(ctx,actor);
   ctx.tx.run('INSERT INTO expenses(id,idempotency_key_hash,created_at,created_by) VALUES(?1,?2,?3,?4)',[id,key,ctx.now.toISOString(),ctx.tx.actor],{entity:'expenses',entityId:id,action:'create',after:{category_code:f.category_code,currency:f.currency,amount:f.amount}});
   stageExpenseHistory(ctx,id,1,'draft',stored);
-  try{await ctx.tx.commit();}catch(e){if(!expenseConflict(e))throw e;const winner=await firstByKey(ctx.db,key);if(winner){await ledgerAuth(ctx);return replayCreate(winner,f,ctx.tx.actor);}return conflict('expense changed','record_changed');}
+  try{await ctx.tx.commit();}catch(e){
+    // الفاعل الغلط ≠ تعارض: التريجر كان بيرمي نفس كود التكرار فالموظف يقرا «حد تاني عدّل السجل».
+    if(expenseActorForbidden(e))throw new ApiError('forbidden','expense write requires owner, admin or accountant','expense_writer_not_permitted');
+    if(!expenseConflict(e))throw e;const winner=await firstByKey(ctx.db,key);if(winner){await expenseWriteAuth(ctx);return replayCreate(winner,f,ctx.tx.actor);}return conflict('expense changed','record_changed');}
   return {expense_id:id,version:1};
 }
 /** QA-I33: a confirmed expense is not a "changed draft" — name the real path (void with a reason). */

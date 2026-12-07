@@ -54,6 +54,8 @@ export const API_ERROR_REASONS = [
   'record_changed', 'duplicate_record', 'insufficient_balance', 'amount_exceeds_due', 'allocation_total_mismatch', 'allocation_zero', 'allocation_exceeds_payment', 'paid_at_format', 'paid_at_future', 'refund_feature_disabled', 'refund_approval_unavailable', 'payment_already_allocated', 'refund_needs_credit_note', 'refund_credit_unavailable', 'ledger_source_switched_off', 'posting_date_invalid', 'invalid_state', 'already_accepted', 'payroll_exceeds_outstanding', 'read_failed', 'query_param_unsupported', 'expense_drafts_query_unsupported', 'price_missing', 'teacher_unavailable', 'teacher_at_capacity', 'teacher_inactive', 'teacher_not_linked', 'teacher_suspended', 'teacher_outside_availability', 'teacher_availability_dst_gap', 'teacher_timezone_mismatch', 'family_disqualified', 'child_booking_conflict', 'report_already_sent', 'report_approved_immutable', 'report_already_approved', 'report_self_approval', 'report_missing_required', 'report_superseded', 'report_not_approved', 'report_approver_role', 'last_owner', 'paylink_state', 'totp_state', 'backup_state',
   // 403 — صلاحية واعتماد مزدوج
   'not_permitted', 'maker_checker', 'recorder_cannot_reverse', 'permission_locked',
+  // 403 — الفاعل مش من اللي ليهم حق كتابة المصروف (تريجر 0188)، لازم يقول مين المسموح له
+  'expense_writer_not_permitted',
   // 401/409/429 — رابط دخول بوابة الأهل (كل سبب برسالته، مش «الرابط منتهي» لكل حاجة)
   'link_invalid', 'link_expired', 'link_used', 'link_superseded', 'too_many_attempts',
   // 400 — تحقق

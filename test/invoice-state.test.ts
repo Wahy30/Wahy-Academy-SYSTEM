@@ -36,7 +36,7 @@ describe('invoiceState — حالة المستند وحالة التسوية', (
   // بعد عكس الدفعة الحالة «مسوّاة جزئيًا» بمتبقي 35 — مش «غير مسددة»، لأن الإشعار لسه مغطي 65.
   it('عكس دفعة على فاتورة مغطاة جزئيًا بإشعار → partially_settled بمتبقي 35، مش unsettled', () => {
     const before = st(10000, 3500, 6500);
-    expect(before).toMatchObject({ settlement: 'partially_settled', remaining: 0 });
+    expect(before).toMatchObject({ settlement: 'mixed_settlement', remaining: 0 });
     const after = st(10000, 0, 6500);
     expect(after).toMatchObject({ settlement: 'partially_settled', paidAmount: 0, remaining: 3500 });
     expect(mirrorInvoiceStatus(after, 6500)).toBe('partial');

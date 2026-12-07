@@ -47,8 +47,12 @@ describe('teacher submit boundary',()=>{
   });
   afterEach(async()=>{await act(async()=>root.unmount());host.remove();probe.profile=null;probe.form=null;vi.unstubAllGlobals();});
   const button=(name:string)=>Array.from(host.querySelectorAll('button')).find(b=>b.textContent===name);
-  async function click(name:string){expect(button(name)).toBeDefined();await act(async()=>button(name)!.click());}
-  async function open(){await act(async()=>root.render(<Teachers me={me}/>));await click('فتح الملف');expect(probe.profile).not.toBeNull();}
+  async function click(name:string){expect(button(name)).toBeDefined();await act(async()=>button(name)!.click());await rerender();}
+  // م٤: الحالة بقت من المسار — التست بيمسك السجل الحالي ويعيد الرندر بعده، زي الشل.
+  let rec: string | undefined;
+  const el = () => <Teachers me={me} record={rec} onOpen={(id) => { rec = id; }} onCreate={() => { rec = 'new'; }} onBack={() => { rec = undefined; }} />;
+  async function rerender(){await act(async()=>root.render(el()));}
+  async function open(){rec=undefined;await rerender();await click('فتح الملف');expect(probe.profile).not.toBeNull();}
   async function verifyBlocked(action:(p:Parameters<typeof TeacherProfile>[0])=>void){
     await open();const retained=probe.profile!;await act(async()=>action(retained));
     expect(writes).toBe(1);expect(probe.run).toHaveBeenCalledTimes(1);expect(host.textContent).toContain('نتيجة العملية غير مؤكدة');
@@ -62,7 +66,7 @@ describe('teacher submit boundary',()=>{
   it('availability_delete_does_not_forward_write_while_uncertain',async()=>verifyBlocked(p=>p.onSlotDelete(profile.availability[0]!)));
   it('suspend_submit_does_not_forward_write_while_uncertain',async()=>verifyBlocked(p=>p.onSuspend('other','سبب تجريبي')));
   it('create_teacher_submit_does_not_forward_write_while_uncertain',async()=>{
-    await act(async()=>root.render(<Teachers me={me}/>));await click('إضافة مدرس');const submit=probe.form!.onSave,draft=teacherDraft(profile.teacher);
+    rec=undefined;await rerender();await click('إضافة مدرس');const submit=probe.form!.onSave,draft=teacherDraft(profile.teacher);
     await act(async()=>submit(draft,[]));expect(writes).toBe(1);await act(async()=>submit(draft,[]));expect(probe.run).toHaveBeenCalledTimes(1);expect(writes).toBe(1);
   });
   it('does_not_unlock_teacher_mutation_after_failed_review',async()=>{

@@ -91,7 +91,7 @@ function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor,
     case 'systemHealth': return <SystemHealth me={me} />;
     case 'families': return <Families me={me} initialId={familyId} onOpenInvoice={openInvoice} onOpenStatement={openStatement} />;
     case 'pipeline': return <Pipeline me={me} onOpenFamily={openFamily} />;
-    case 'teachers': return <Teachers me={me} />;
+    case 'teachers': return <Teachers me={me} record={args.record} onOpen={(id) => navigate('teachers', { record: id })} onCreate={() => navigate('teachers', { record: 'new' })} onBack={() => navigate('teachers')} />;
     case 'trials': return <Trials me={me} />;
     case 'subscriptions': return <Subscriptions me={me} initialStatus={args.status} />;
     case 'lessons': return <Lessons me={me} />;

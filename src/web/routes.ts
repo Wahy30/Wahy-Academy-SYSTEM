@@ -44,7 +44,11 @@ export const ROUTE_TABLE = {
   pipeline: [{ key: 'pipeline', label: 'مراحل المبيعات', section: 'sales' }],
   conversations: [{ key: 'conversations', label: 'المحادثات', section: 'sales' }],
   broadcasts: [{ key: 'broadcasts', label: 'الإرسال لشريحة', section: 'sales' }],
-  teachers: [{ key: 'teachers', label: 'المدرسين', section: 'education' }],
+  teachers: [
+    { key: 'teachers', label: 'المدرسين', section: 'education' },
+    { key: 'teachers.new', label: 'إضافة مدرس', section: 'education', args: { record: 'new' }, parent: 'teachers' },
+    { key: 'teachers.record', label: 'ملف المدرس', section: 'education', args: { record: '*' }, parent: 'teachers' },
+  ],
   trials: [{ key: 'trials', label: 'التجارب', section: 'sales' }],
   subscriptions: [{ key: 'subscriptions', label: 'الاشتراكات', section: 'education' }],
   lessons: [{ key: 'lessons', label: 'الحصص', section: 'education' }],

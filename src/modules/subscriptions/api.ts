@@ -3,7 +3,7 @@ import { ApiError } from '../../contracts/api';
 import type { RouteHandler } from '../../contracts/module';
 import { readJsonObject } from '../../shared/body';
 import * as s from './service';
-import { previewBackfill, runBackfill } from './backfill';
+import { attachBackfillPreview, previewBackfill, runBackfill } from './backfill';
 
 type C = Parameters<RouteHandler>[0];
 
@@ -26,7 +26,11 @@ export const list: RouteHandler = async (c) => c.json(await s.list(ctx(c), c.req
 export const hours: RouteHandler = async (c) => c.json(await s.hours(ctx(c), c.req.query()));
 export const capacity: RouteHandler = async (c) => c.json(await s.capacity(ctx(c), c.req.query()));
 export const get: RouteHandler = async (c) => c.json(await s.getOne(ctx(c), p(c, 'id')));
-export const create: RouteHandler = async (c) => c.json(await s.create(ctx(c), await body(c)), 201);
+// قرار الأب 7 ديسمبر 2026: اشتراك بداية ماضية بيرجّع backfill_preview في نفس الرد (التنفيذ على مسار الباك-فيل الموجود).
+export const create: RouteHandler = async (c) => {
+  const context = ctx(c), input = await body(c);
+  return c.json(await attachBackfillPreview(context, await s.create(context, input), input), 201);
+};
 export const change: RouteHandler = async (c) => c.json(await s.change(ctx(c), p(c, 'id'), await body(c)), 201);
 export const pause: RouteHandler = async (c) => c.json(await s.pause(ctx(c), p(c, 'id'), await body(c)));
 export const resume: RouteHandler = async (c) => c.json(await s.resume(ctx(c), p(c, 'id'), await body(c)));

@@ -63,6 +63,30 @@ describe('إدخال اشتراك بتاريخ بداية في الماضي', ()
   });
 });
 
+describe('رد الإنشاء بيجيب معاينة الباك-فيل', () => {
+  it('اشتراك بداية ماضية: backfill_preview فيه الفترة وعدد الحصص قبل أي تنفيذ', async () => {
+    const t = await teacher(), childId = await family();
+    const r = await req('POST', '/subscriptions', 'owner', body(childId, t, { start_date: PAST, backdate_reason: 'إدخال الاشتراكات الحالية في النظام' }));
+    expect(r.status).toBe(201);
+    const preview = r.json.backfill_preview as { period_start: string; period_end: string; lesson_count: number; already_generated: number };
+    expect(preview.period_start).toBe(PAST);
+    expect(preview.period_end).toBe(YESTERDAY);
+    expect(preview.lesson_count).toBeGreaterThan(0);
+    expect(preview.already_generated).toBe(0);
+    // المعاينة مش بتنفذ: مفيش حصة ماضية اتولدت لحد هنا.
+    const subId = r.json.subscription.id as string;
+    const past = await env.DB.prepare('SELECT COUNT(*) AS n FROM lessons WHERE subscription_id = ?1 AND local_date < ?2 AND deleted_at IS NULL').bind(subId, TODAY).first<{ n: number }>();
+    expect(past!.n).toBe(0);
+  });
+
+  it('«من غير ماضي» (backfill_lessons:false) ← مفيش معاينة في الرد', async () => {
+    const t = await teacher(), childId = await family();
+    const r = await req('POST', '/subscriptions', 'owner', body(childId, t, { start_date: PAST, backdate_reason: 'إدخال من غير ماضي', backfill_lessons: false }));
+    expect(r.status).toBe(201);
+    expect(r.json.backfill_preview).toBeUndefined();
+  });
+});
+
 describe('توليد حصص بأثر رجعي', () => {
   async function backdatedSub() {
     const t = await teacher(), childId = await family();

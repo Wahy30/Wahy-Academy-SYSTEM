@@ -125,3 +125,23 @@ export async function runBackfill(ctx: Ctx, subId: string, input: Input) {
   await commit(ctx.tx);
   return { subscription_id: plan.sub.id, period_start: plan.from, period_end: plan.to, created: plan.slots.length, already_generated: plan.already };
 }
+
+/**
+ * قرار الأب 7 ديسمبر 2026: رد إنشاء اشتراك بتاريخ بداية ماضي بيجيب معاه معاينة الباك-فيل
+ * (نفس أرقام التنفيذ) عشان الشاشة تعرضها قبل ما المستخدم يقرر. التنفيذ بيفضل على POST /subscriptions/:id/backfill.
+ * لو المعاينة نفسها مش ممكنة (نافذة أقدم من الحد، شهر مقفول، …) بنرجّع السبب صريح — مش بنسكت ولا بنفشل الإنشاء.
+ */
+export async function attachBackfillPreview<T extends Record<string, unknown>>(ctx: Ctx, created: T, input: Input): Promise<T & { backfill_preview?: unknown }> {
+  const sub = created.subscription as { id: string; start_date: string } | undefined;
+  if (!sub || input.backfill_lessons === false) return created;
+  const today = cairoToday(ctx.now);
+  if (!(sub.start_date < today)) return created;
+  const to = addDays(today, -1);
+  try {
+    const preview = await previewBackfill(ctx, sub.id, { from: sub.start_date, to: to < sub.start_date ? sub.start_date : to, reason: String(input.backdate_reason ?? 'إدخال اشتراك جاري') });
+    return { ...created, backfill_preview: preview };
+  } catch (e) {
+    const err = e as { reasonCode?: string; message?: string };
+    return { ...created, backfill_preview: { unavailable: true, reason: err.reasonCode ?? 'unavailable', message: err.message ?? '' } };
+  }
+}

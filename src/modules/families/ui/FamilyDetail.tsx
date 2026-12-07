@@ -41,7 +41,7 @@ export function FamilyDetail({me,id,labels,onBack,onOpenInvoice,onOpenStatement}
     if(result.status==='success'){setEditing(false);setNotice('اتحفظ.');reload();}
     if(result.status==='error'){setNotice(result.message);if(result.code==='conflict'){setEditing(false);reload();}}
   }
-  return <section><FormViewLayout aside={resource.status==='ready'&&canReadChatter(me,'family')&&<ChatterAside me={me} entityType="family" entityId={id}/>}><FormSheet><div className="screen-actions"><button className="link" type="button" disabled={mutation.pending} onClick={onBack}>رجوع للأسر</button><button className="link" type="button" disabled={mutation.pending||mutation.uncertain} onClick={()=>{setNotice(null);setEditing(false);reload();}}>تحديث بطاقة الأسرة</button></div>
+  return <section><FormViewLayout record aside={resource.status==='ready'&&canReadChatter(me,'family')&&<ChatterAside me={me} entityType="family" entityId={id}/>}><FormSheet><div className="screen-actions"><button className="link" type="button" disabled={mutation.pending} onClick={onBack}>رجوع للأسر</button><button className="link" type="button" disabled={mutation.pending||mutation.uncertain} onClick={()=>{setNotice(null);setEditing(false);reload();}}>تحديث بطاقة الأسرة</button></div>
     {notice&&<p className="note" role="status">{notice}</p>}
     {mutation.uncertain&&<ErrorState message={mutation.message??REASON_TEXT.result_uncertain}/>}
     {mutation.uncertain&&!reviewing&&<button type="button" onClick={()=>{setEditing(false);setReviewing(true);reload();}}>مراجعة البيانات من النظام</button>}

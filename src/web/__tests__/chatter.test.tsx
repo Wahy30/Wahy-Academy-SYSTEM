@@ -89,10 +89,10 @@ it('مابيبعتش نص فاضي، وبيرجع رسالة مفهومة لو �
 
 // The shared CSS owns geometry; feature files supply the same record identities as before.
 const css = readFileSync(new NodeURL('../form/form.css', import.meta.url), 'utf8');
-it('الشاتر يمين عند عرض حاوية 1534 وتحت الفورم قبل كده', () => {
+it('الشاتر يمين عند عرض حاوية 1280 وتحت الفورم قبل كده', () => {
   expect(css).toMatch(/\.wahy-form-layout\s*\{[^}]*grid-template-areas:\s*"main"\s*"aside"/);
   expect(css).toMatch(/\.wahy-form-layout\s*\{[^}]*direction:\s*ltr/);
-  expect(css).toMatch(/@container wahy-form \(min-width: 1534px\)\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0,var\(--wahy-form-main-track\)\) minmax\(0,var\(--wahy-form-aside-track\)\)/);
+  expect(css).toMatch(/@container wahy-form \(min-width: 1280px\)\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0,var\(--wahy-form-main-track\)\) minmax\(0,var\(--wahy-form-aside-track\)\)/);
   expect(css).toMatch(/grid-template-areas:\s*"main aside"/);
 });
 it('صفحة الفاتورة ومحرر المسودة الاتنين بيركّبوا عمود الشاتر المركزي', () => {

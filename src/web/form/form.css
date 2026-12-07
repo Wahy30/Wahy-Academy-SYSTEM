@@ -105,19 +105,6 @@ main:has(.wahy-form-view[data-record]) .screen-heading:not(.wahy-form-view *) { 
   .wahy-form-view[data-record] .wahy-form-layout[data-has-aside=true] > .wahy-form-main { min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; direction: ltr; }
   .wahy-form-view[data-record] .wahy-form-layout[data-has-aside=true] > :is(.wahy-form-main, .wahy-form-aside)[dir=rtl] > * { direction: rtl; }
 }
-@media (min-width: 1260px) {
-  /* عيب أحمد ٧ ديسمبر ٢٠٢٦ (زوم ١٠٠٪، ٣ شرايط سكرول): الصفحة نفسها كانت بتعمل سكرول.
-     السبب إن ارتفاع شاشة السجل كان تقدير 100dvh ناقص الشريط وشريط التحكم، وأي فرق بين --cp-h المقيس
-     وشريط التحكم الحقيقي (التفاف الأزرار) بيطلّع شريط تمرير للصفحة: القياس 964 مقابل 945 = 19px.
-     الشجرة الحقيقية: .app-shell › ShellBar + .content › (شريط التحكم + main › شاشة السجل).
-     فالسلسلة بتبدأ من .content — مش من main — وإلا main ما بياخدش مساحة والشاشة بتصفّر
-     (ده اللي كسر صفحة الفاتورة في 1476db51، والتراجع d2fe64ff).
-     القياس على نفس الشجرة: قبل 964/945، بعد 945/945، وارتفاع الشاشة 808 (مش صفر). */
-  .app-shell:has(.wahy-form-view[data-record]) { block-size: 100dvh; min-block-size: 0; overflow: hidden; }
-  .app-shell:has(.wahy-form-view[data-record]) > .content { flex: 1 1 auto; min-block-size: 0; display: flex; flex-direction: column; }
-  .app-shell:has(.wahy-form-view[data-record]) main { flex: 1 1 auto; min-block-size: 0; display: flex; flex-direction: column; }
-  .app-shell:has(.wahy-form-view[data-record]) .wahy-form-view[data-record] { flex: 1 1 auto; block-size: auto; min-block-size: 0; overflow-y: auto; }
-}
 @media (max-width: 475px) {
   .wahy-form-view[data-record] .wahy-form-sheet-background, .wahy-form-view[data-record] .wahy-form-aside { padding-block-end: 96px; }
 }

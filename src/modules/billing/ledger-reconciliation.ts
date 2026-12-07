@@ -71,7 +71,9 @@ export async function readPostingDeferrals(ctx:Ctx,input:unknown){
   const table=type==='payment'?'payment_posting_deferrals':type==='refund'?'refund_posting_deferrals':type==='invoice'?'invoice_posting_deferrals':null;
   if(table===null)return invalid('unsupported deferral source type');
   const key=type==='payment'?'payment_id':type==='refund'?'refund_id':'invoice_id';
-  const deferral=await ctx.db.prepare('SELECT id,'+key+' AS source_id,journal_id,original_date,posting_date,reason_code,period_lock_action_id,created_at,created_by FROM '+table+' WHERE '+key+'=?1').bind(id).first<Record<string,unknown>>();
+  // backfill=1 معناه صف اتسجل مرة واحدة وقت الهجرة (مش وقت الترحيل) — لازم يبان في العرض عشان يبقى قابل للمراجعة.
+  const extra=type==='invoice'?',backfill':'';
+  const deferral=await ctx.db.prepare('SELECT id,'+key+' AS source_id,journal_id,original_date,posting_date,reason_code,period_lock_action_id,created_at,created_by'+extra+' FROM '+table+' WHERE '+key+'=?1').bind(id).first<Record<string,unknown>>();
   return {source_type:type,source_id:id,deferral:deferral??null};
 }
 

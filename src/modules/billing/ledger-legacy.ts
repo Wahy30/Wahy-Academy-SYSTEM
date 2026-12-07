@@ -129,9 +129,13 @@ const invoiceDeferral=(db:D1Database,id:string)=>db.prepare('SELECT original_dat
 /** إثبات الزحزحة: بيتكتب مرة واحدة مع القيد نفسه (تاريخ الفاتورة الأصلي، تاريخ الترحيل، وأثر القفل اللي اضطرها). */
 async function insertInvoiceDeferral(ctx:LedgerStageCtx,id:string,journalId:string,original:string,posting:string){
   const at=ctx.now.toISOString(),reason='closed_period_invoice_shift',deferralId=ulid();
-  const action=await ctx.db.prepare("SELECT a.id FROM period_lock_actions a WHERE a.action='close' AND a.period>=substr(?1,1,7) AND a.period<substr(?2,1,7) ORDER BY a.period DESC,a.version DESC LIMIT 1").bind(original,posting).first<{id:string}>();
-  ctx.tx.run('INSERT INTO invoice_posting_deferrals(id,invoice_id,journal_id,original_date,posting_date,reason_code,period_lock_action_id,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)',
-    [deferralId,id,journalId,original,posting,reason,action?.id??null,at,ctx.tx.actor],{entity:'invoice_posting_deferrals',entityId:deferralId,action:'create',after:{invoice_id:id,journal_id:journalId,original_date:original,posting_date:posting,reason_code:reason}});
+  // آخر إجراء على شهر الفاتورة (لازم يكون close وقت الكتابة) — مش أي إقفال قديم، عشان شهر اتفتح تاني ميبقاش أثر قفل.
+  const action=await ctx.db.prepare('SELECT a.id FROM period_lock_actions a WHERE a.period=substr(?1,1,7) ORDER BY a.version DESC LIMIT 1').bind(original).first<{id:string}>();
+  // الفاعل البشري اللي أصدر الفاتورة (قرار المالك: مفيش سجل تلقائي من غير فاعل) — الترحيل من الـhandler مش فاعل.
+  const issuer=await ctx.db.prepare('SELECT created_by FROM invoice_issuances WHERE invoice_id=?1').bind(id).first<{created_by:string}>();
+  const actor=issuer?.created_by??ctx.tx.actor;
+  ctx.tx.run('INSERT INTO invoice_posting_deferrals(id,invoice_id,journal_id,original_date,posting_date,reason_code,period_lock_action_id,created_at,created_by,backfill) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,0)',
+    [deferralId,id,journalId,original,posting,reason,action?.id??null,at,actor],{entity:'invoice_posting_deferrals',entityId:deferralId,action:'create',after:{invoice_id:id,journal_id:journalId,original_date:original,posting_date:posting,reason_code:reason,period_lock_action_id:action?.id??null}});
 }
 export async function stageNewInvoiceLedger(ctx:LedgerStageCtx,id:string,v:{currency:Currency;total:number;subtotal:number;discount_total:number},invoiceDate?:string){
   if(!await sourceEnabled(ctx.db,'invoice'))return conflict('invoice ledger source disabled','invalid_state');

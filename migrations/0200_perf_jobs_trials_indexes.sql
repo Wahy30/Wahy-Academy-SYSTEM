@@ -1,4 +1,4 @@
--- 0175: أداء — جدول jobs بيكبر على طول (مفيش تنظيف)، وكذا استعلام بيدوّر بالنوع ويرتّب بالتاريخ:
+-- 0200 (٧ ديسمبر ٢٠٢٦): أداء — رقم الميجريشن اتنقل 0175 → 0194 → 0197 → 0200؛ 0175 محجوز بـ0175_lessons_backfilled_at و0197–0199 اتاخدوا على فرع التكامل.
 --   حالة النسخ الاحتياطي (drive-backup: type=?1 ORDER BY created_at DESC LIMIT 1)،
 --   آخر سحب لصرف ميتا (meta/connection: type='meta.pullDailySpend' ... ORDER BY created_at DESC,id DESC LIMIT 1)،
 --   منع تكرار متابعة اليوم (followup-cadence: type=?1 AND json_extract(payload_json,'$.date')=?2)،

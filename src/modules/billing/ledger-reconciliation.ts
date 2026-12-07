@@ -9,7 +9,7 @@ import { fields,fieldsOptional,sourceId,ledgerAuth,guardActor,ledgerConflict,pay
 import { LEGACY_SOURCE_LABEL,legacyType,sourceEnabled,sourceIssues,stageLegacy,type LegacyIssue } from './ledger-legacy';
 import { ledgerSourceOff } from '../../shared/reason-text';
 import { ulid } from '../../shared/ulid';
-import { recomputeIfStale,PERIOD_SCOPE_SQL } from './reconciliation-issues-store';
+import { recomputeIfStale,periodScopeSql } from './reconciliation-issues-store';
 import { backfillAdSpend } from './ad-spend-ledger';
 
 // D1's compound SELECT limit: do not UNION these views in SQL.
@@ -41,7 +41,7 @@ export async function reconcileLedger(ctx:Ctx,input:unknown){
   // نفس الفلتر والترتيب بالحرف: المقبول مستبعَد، والترتيب (source_type, source_id, issue) — TEXT بيتقارن بايت ببايت.
   await recomputeIfStale(ctx.db, ctx.now);
   const rows=await ctx.db.prepare(`SELECT source_type,source_id,issue FROM reconciliation_issues
-    WHERE accepted=0 AND (?1 IS NULL OR (source_type,source_id,issue)>(?1,?2,?3)) AND (?5 IS NULL OR ${PERIOD_SCOPE_SQL.replace('?1','?5')})
+    WHERE accepted=0 AND (?1 IS NULL OR (source_type,source_id,issue)>(?1,?2,?3)) AND (?5 IS NULL OR ${periodScopeSql('?5')})
     ORDER BY source_type,source_id,issue LIMIT ?4`)
     .bind(after?.source_type??null,after?.source_id??null,after?.issue??null,limit+1,period).all<LegacyIssue>();
   const page=(rows.results??[]) as LegacyIssue[];

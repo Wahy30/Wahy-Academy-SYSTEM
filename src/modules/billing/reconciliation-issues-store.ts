@@ -95,7 +95,8 @@ export async function recomputeAll(db: D1Database): Promise<void> {
  * فلتر الفترة الواحد: العدّاد والقايمة والحارس بيستخدموه بالحرف — «العدّاد والقايمة من مصدر واحد بفلتر واحد».
  * البند اللي تاريخه مش معروف (period_key فاضي) بيفضل يمنع — fail-closed زي الـviews.
  */
-export const PERIOD_SCOPE_SQL = '(period_key=?1 OR posting_period_key=?1 OR period_key IS NULL)';
+export const periodScopeSql = (param: string) => `(period_key=${param} OR posting_period_key=${param} OR period_key IS NULL)`;
+export const PERIOD_SCOPE_SQL = periodScopeSql('?1');
 export const PERIOD_FILTER_SQL = 'accepted=0 AND '+PERIOD_SCOPE_SQL;
 /** عدد الجدول لفترة: البند اللي تاريخه مش معروف (period_key فاضي) بيفضل يمنع — fail-closed زي الـviews. */
 export async function tablePeriodCount(db: D1Database, period: string): Promise<number> {

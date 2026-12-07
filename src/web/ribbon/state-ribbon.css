@@ -11,12 +11,14 @@
    الشريط 225×48، مركزه (144، 40)، بيدور 45° فينزل يمين-تحت.
    محوره y = x − 104، فبيقطع الحرف العلوي عند x = 70..138، وطرفه الحر بين (206,136) و(240,102).
    يعني أقرب بكسل أخضر للحرف الشمال ≈ 46px، وأبعد نقطة يمين ≈ 240px — عشان كده إزاحة رأس
-   المستند 250px (تحته الشريط بيغطي النص). */
+   المستند 270px (تحته الشريط بيغطي النص). */
 
 .state-ribbon {
   position: absolute;
+  /* مرآة كاملة (قرار المالك 7 ديسمبر 2026): الركن الأعلى **اليمين** في العربي،
+     والشريط بينزل ٤٥° ناحية الشمال — زي ما بيتقرا النص العربي. */
   top: 0;
-  left: 0;
+  right: 0;
   z-index: 5;
   width: 260px;
   height: 180px;
@@ -30,12 +32,17 @@
   display: grid;
   align-items: center;
   /* أرقام أودو بالحرف: ٢٢٥×٤٨، ٤٥°. طرفه الحر بينزل ١٣٧px تحت حرف الورقة — والمساحة دي
-     بتتوفّر من **الورقة** (تحت)، مش بقصّ الشريط. */
-  left: 31px;
+     بتتوفّر من **الورقة** (تحت)، مش بقصّ الشريط. المرآة: `right` بدل `left`، و`-45deg`.
+     النص عربي (RTL) فبيبدأ من الطرف اليمين العلوي وينتهي عند الشمال التحتاني. */
+  right: 31px;
   top: 16px;
   width: 225px;
   height: 48px;
-  padding: 0 44px;
+  /* الحشو مش متماثل في المرآة: الطرف العلوي بيتقص على حرف الورقة (~٣١px على المحور)،
+     والنص لازم يبدأ بعده — فبنزحزحه ناحية الطرف الحر بـ٢٨px زيادة من جهة البداية.
+     لولا كده أول كلمة («مسوّاة») كانت بتتقص مع الشريط. */
+  padding-inline-start: 72px;
+  padding-inline-end: 44px;
   box-shadow: 0 5px 10px rgba(0, 0, 0, .1);
   background: var(--ribbon-bg, #28a745);
   color: #fff;
@@ -48,8 +55,11 @@
   text-align: center;
   overflow: hidden;
   user-select: none;
-  transform: rotate(45deg);
+  transform: rotate(-45deg);
 }
+
+/* النص بيتقرا من اليمين العلوي للشمال التحتاني؛ `text-align:center` و`padding` متماثلين
+   فمش بيتغيّروا في المرآة. */
 
 /* الحجم بطول النص (ribbon.js:37-40): > ١٥ حرف ← ١٢px · > ١٠ ← ١٥px · غير كده ١٨px. */
 .state-ribbon--md > span { font-size: 15px; }
@@ -77,11 +87,11 @@
 .invoice-doc { position: relative; overflow: hidden; }
 .invoice-doc > .invoice-title-wrap,
 .invoice-doc > .invoice-title-wrap + p,
-.invoice-doc > .invoice-badges { max-inline-size: calc(100% - 270px); }
+.invoice-doc > .invoice-badges { margin-inline-start: 270px; }
 @media (max-width: 480px) {
   .state-ribbon { display: none; }
   .invoice-doc { padding-block-start: 0; }
   .invoice-doc > .invoice-title-wrap,
   .invoice-doc > .invoice-title-wrap + p,
-  .invoice-doc > .invoice-badges { max-inline-size: 100%; }
+  .invoice-doc > .invoice-badges { margin-inline-start: 0; }
 }

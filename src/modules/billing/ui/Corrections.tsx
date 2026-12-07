@@ -2,7 +2,7 @@
 // The API re-checks every rule; this screen only collects exact facts and shows results.
 import { useConfirm } from '../../../web/dialog';
 import './billing.css';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
 import type { Currency } from '../../../contracts/types';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { api, errorText, MAKER_CHECKER_REASON, REVERSAL_SELF_REASON, RequestError, type Me } from '../../../web/api';
@@ -112,11 +112,14 @@ function usePaymentLookup() {
   };
   return { id, setId, facts, setFacts, error, busy, load };
 }
-function PaymentLookup({ lookup }: { lookup: ReturnType<typeof usePaymentLookup> }) {
+function PaymentLookup({ lookup, inputRef }: { lookup: ReturnType<typeof usePaymentLookup>; inputRef?: Ref<HTMLInputElement> }) {
+  // 7 ديسمبر 2026 (حصر جيميناي): الشاشة بترسم الكومبوننت ده في قسمين، و`id` مكتوب بالإيد كان بيتكرر في الصفحة —
+  // فالزرارين كانوا بيشاوروا على نفس سطر السبب. المعرّف بيتولد جوه الكومبوننت نفسه (useId) فمستحيل يتكرر.
+  const reasonId = useId();
   const f = lookup.facts?.payment;
-  return <><div className="billing-fields"><label>رقم الدفعة<input id="paylookup-id" dir="ltr" value={lookup.id} onChange={(e) => { lookup.setId(e.target.value); lookup.setFacts(null); }} placeholder="PAY/2026/00001" /></label>
-    <div className="billing-form-footer"><button type="button" className="billing-secondary" disabled={lookup.busy || !payOk(lookup.id)} onClick={() => void lookup.load()} {...reasonAttrs(payOk(lookup.id) ? null : PAY_LOOKUP_REASON, 'paylookup-reason')}>هات بيانات الدفعة</button></div></div>
-    {!payOk(lookup.id) && <DisabledReason id="paylookup-reason">{PAY_LOOKUP_REASON}</DisabledReason>}
+  return <><div className="billing-fields"><label>رقم الدفعة<input ref={inputRef} dir="ltr" value={lookup.id} onChange={(e) => { lookup.setId(e.target.value); lookup.setFacts(null); }} placeholder="PAY/2026/00001" /></label>
+    <div className="billing-form-footer"><button type="button" className="billing-secondary" disabled={lookup.busy || !payOk(lookup.id)} onClick={() => void lookup.load()} {...reasonAttrs(payOk(lookup.id) ? null : PAY_LOOKUP_REASON, reasonId)}>هات بيانات الدفعة</button></div></div>
+    {!payOk(lookup.id) && <DisabledReason id={reasonId}>{PAY_LOOKUP_REASON}</DisabledReason>}
     {lookup.error && <p role="alert" className="billing-notice">{lookup.error}</p>}
     {f && <p className="hint">دفعة بمبلغ <Money amount={f.amount} currency={f.currency} /> بتاريخ {formatDate(cairoDay(f.paid_at))}، متخصصة على {invoicesText(lookup.facts!.allocations.length)}{f.reversed ? ' · الدفعة دي اتعكست قبل كده' : ''}{f.refunded ? <> · اترجع منها <Money amount={f.refunded} currency={f.currency} /></> : null}.</p>}
     {f && lookup.facts!.allocations.length > 0 && <ul className="hint">{lookup.facts!.allocations.map((a) => <li key={a.id}>فاتورة {a.invoice_reference ?? noInvoiceReference}: {statusLabels[a.invoice_status] ?? 'مش متاحة'} · المتبقي <Money amount={a.invoice_balance} currency={f.currency} /></li>)}</ul>}</>;
@@ -135,9 +138,12 @@ function ReversalSection({ me }: { me: Me }) {
   const owner = me.user.role === 'owner';
   // B8-07 (قاعدة 5 ديسمبر): المانع اللي المستخدم يقدر يصلحه (بيانات/تأكيد/سبب) ميعطّلش الزرار —
   // الضغط بيودّي على أول خانة ناقصة وينقل التركيز ليها، والنص اللي تحته هو نفسه اللي بيتقال.
-  const fixTarget = !p ? 'paylookup-id' : !sure ? 'reverse-sure' : written.trim().length < 8 ? 'reverse-written' : null;
+  // خانة رقم الدفعة مش بتتعرف بـid ثابت: الكومبوننت بيولّد معرّفاته بنفسه، فبنمسك الخانة بـref
+  // (كان `paylookup-id` مكرر في الصفحة، فالتركيز كان بيروح لخانة القسم التاني).
+  const payInput = useRef<HTMLInputElement>(null);
+  const fixTarget = !p ? null : !sure ? 'reverse-sure' : written.trim().length < 8 ? 'reverse-written' : null;
   const hardBlocked = !!p && (p.reversed || p.kind !== 'payment' || creditBlocked);
-  const focusMissing = () => { if (fixTarget) document.getElementById(fixTarget)?.focus(); };
+  const focusMissing = () => { if (!p) { payInput.current?.focus(); return; } if (fixTarget) document.getElementById(fixTarget)?.focus(); };
   const revReason = !p ? 'هات بيانات الدفعة الأول.'
     : p.reversed ? (owner ? 'الدفعة دي اتعكست قبل كده فمينفعش تتعكس تاني. راجع حالة الفواتير المتأثرة تحت.' : 'الدفعة دي اتعكست قبل كده. لو محتاج حاجة تانية كلّم المالك.')
     : p.kind !== 'payment' ? (owner ? 'دي مش دفعة عادية فمينفعش تتعكس من هنا. اختار دفعة عادية.' : 'دي مش دفعة عادية، فمينفعش تتعكس من هنا. كلّم المالك.')
@@ -152,7 +158,7 @@ function ReversalSection({ me }: { me: Me }) {
   };
   return <section className="billing-panel" aria-labelledby="reversal-h"><header className="billing-panel-heading"><div><h3 id="reversal-h">عكس دفعة</h3><p className="hint">لدفعة اتسجلت غلط أو مرتين. الدفعة الأصلية بتفضل في السجل، وبيتعمل قيد عكسي. الفلوس مبتتحركش من هنا.</p></div></header>
     <form noValidate className="billing-form" onSubmit={(e) => { e.preventDefault(); if (ready) void submit(); }}><fieldset><legend>بيانات العكس</legend>
-      <PaymentLookup lookup={lookup} />
+      <PaymentLookup lookup={lookup} inputRef={payInput} />
       <div className="billing-fields">
         <label>نوع العكس<select value={mode} onChange={(e) => { setMode(e.target.value as typeof mode); setSure(false); }}><option value="cash_correction">تصحيح: الدفعة متحسبش خالص</option><option value="to_credit">الفلوس تفضل رصيد للأسرة</option></select></label>
         <label>السبب<select value={reason} onChange={(e) => { setReason(e.target.value); setSure(false); }}>{REVERSAL_REASONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>

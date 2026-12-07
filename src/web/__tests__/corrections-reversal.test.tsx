@@ -166,4 +166,26 @@ describe('overdue table invoice id (QA على 02l)', () => {
     expect(cell(rows[0], 'المسدد')).not.toMatch(/^[00]+$/);
     expect(cell(rows[1], 'المسدد')).toMatch(/^[00]+$/);
   });
+
+  it('كل id في الشاشة فريد وكل زرار مقفول بيشاور على سطره هو (حصر جيميناي 7 ديسمبر)', async () => {
+    // القسم التاني (المرتجعات) بيرسم نفس كومبوننت البحث عن الدفعة — ده اللي كان بيكرر id السطر في الصفحة.
+    // الفيتش اللي الـbeforeEach بيحطه على الـglobal هو نفسه الـmock بتاع الملف.
+    const mocked = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
+    const base = mocked.getMockImplementation()!;
+    mocked.mockImplementation(async (u: string, init?: RequestInit) => String(u).includes('/billing/refund-setup')
+      ? json({ enabled: true, requesters: [{ id: '01J00000000000000000000007', name: 'مالك تاني', role: 'owner' }], pending: [] })
+      : (base as (u: string, init?: RequestInit) => Promise<Response>)(u, init));
+    await act(async () => root.render(<Corrections me={me} />));
+    await act(async () => { await Promise.resolve(); });
+    const lookups = Array.from(host.querySelectorAll('button')).filter((b) => b.textContent === 'هات بيانات الدفعة');
+    expect(lookups.length).toBe(2);
+    const ids = Array.from(host.querySelectorAll('[id]')).map((el) => el.id);
+    expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
+    const described = Array.from(host.querySelectorAll('button[aria-describedby]'));
+    expect(described.length).toBeGreaterThan(1);
+    for (const b of described) {
+      const target = b.getAttribute('aria-describedby')!;
+      expect(host.querySelectorAll('[id="' + target + '"]').length).toBe(1);
+    }
+  });
 });

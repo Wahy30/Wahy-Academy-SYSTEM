@@ -99,7 +99,7 @@ export function FamilyStatement({ me, familyId, onOpenInvoice, onOpenFull, onLoa
         </div>}
         <div className="billing-panel-heading">
           <h4>الفواتير</h4>
-          {d.invoices.length > 0 && <button type="button" className="billing-secondary" onClick={() => downloadCsv(csvFilename('family-statement'), toCsv(invoiceCsvColumns, d.invoices))}>تصدير الفواتير CSV</button>}
+          {d.invoices.length > 0 && <button type="button" className="billing-secondary" onClick={() => downloadCsv(csvFilename('family-statement'), toCsv(invoiceCsvColumns, d.invoices))}>تصدير CSV</button>}
         </div>
         {d.invoices.length === 0 ? <p className="hint">مفيش فواتير للأسرة.</p> : <>
           <ListView label="فواتير الأسرة" rows={d.invoices} rowKey={i => i.id} tableLayout="responsive" tableAdapter={Table} columns={[

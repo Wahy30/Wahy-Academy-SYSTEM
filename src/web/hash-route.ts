@@ -30,7 +30,9 @@ export function parseHash(hash: string): RouteState | null {
   const sub = q.get('sub'); if (sub) args.sub = sub; // تقرير تقدم جديد: اشتراك الشهر
   const month = q.get('month'); if (month && /^\d{4}-(0[1-9]|1[0-2])$/.test(month)) args.month = month;
   // كشف حساب الأسرة شاشة مستقلة: #/billing/families/<familyId>/statement
-  if (page === 'billing' && segs[1] === 'families' && segs[2] && segs[3] === 'statement') {
+  // عيب ميوس 7 ديسمبر 2026: `#/billing/families/<id>` من غير `/statement` كان بيقع على قايمة الفواتير
+  // العامة (المقطع «families» كان بيتقرا كأنه معرّف سجل). الشكلين بيفتحوا كشف الأسرة.
+  if (page === 'billing' && segs[1] === 'families' && segs[2] && (segs[3] === undefined || segs[3] === 'statement')) {
     try { const id = decodeURIComponent(segs[2]); return { page: 'billingStatement', familyId: id, args: { ...args, record: id } }; } catch { return null; }
   }
   let familyId: string | undefined;

@@ -91,8 +91,13 @@ describe('E1 request domain mutation survivors (no HTTP routes yet)',()=>{
   });
   it('04 replay creator: same fingerprint and key cannot reveal another creator request',async()=>{
     const {body}=await fixture();await createRequest(ctx(),body);
-    await unchanged(()=>createRequest(ctx(owner),body),'conflict',replayError);
-    await unchanged(()=>createRequest(ctx(admin),body),'conflict',replayError);
+    // قرار 7 ديسمبر 2026: إعادة نفس المفتاح من شخص تاني بقت 409 بسبب idempotency_key_reused بنص عربي
+    // بيقول إن المفتاح مستخدم في طلب شخص آخر — نفس السلوك (مفيش كشف لطلب حد تاني)، والنص القديم كان إنجليزي.
+    for(const other of [ctx(owner),ctx(admin)]){
+      const before=await snapshot();
+      await expect(createRequest(other,body)).rejects.toThrow(/شخص آخر/);
+      expect(await snapshot()).toEqual(before);
+    }
   });
   it('05 kind: scoped service token cannot confirm or reject',async()=>{
     const {body}=await fixture(),r=await createRequest(ctx(),body);

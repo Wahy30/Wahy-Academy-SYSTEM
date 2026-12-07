@@ -48,7 +48,9 @@ async function page(query='',opts:Options={role:'admin'}):Promise<Page>{
 async function invoice(f:string,currency='USD'){
   const i=ulid();await env.DB.prepare("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at) VALUES(?1,?2,'2026-01-01','2026-02-01','2026-01-05',?3,1000,0,1000,'open',?4,?4)").bind(i,f,currency,at).run();return i;
 }
-const input=(f:string,i:string,n=1,currency='USD')=>({family_id:f,amount:100,currency,paid_at:at,idempotency_key:key(n),allocations:[{invoice_id:i,amount:100}]});
+// حارس التوأم (7 ديسمبر 2026): طلبين متطابقين لنفس الشخص بقوا مرفوضين وقت الإنشاء، فالتستات اللي بتبني
+// أكتر من طلب لنفس الشخص بتفرّق بينهم بالمبلغ — نفس اللي المستخدم بيعمله لما بيسجل دفعتين مختلفتين.
+const input=(f:string,i:string,n=1,currency='USD',amount=100)=>({family_id:f,amount,currency,paid_at:at,idempotency_key:key(n),allocations:[{invoice_id:i,amount}]});
 async function fixture(){
   const f=(await createCard('+12125550180')).family.id,i=await invoice(f);return {f,i,body:input(f,i)};
 }
@@ -63,9 +65,9 @@ const missing=(role:Role,permission:string)=>'role "'+role+'" lacks "'+permissio
 describe('E2 permissions, same-origin and decision route binding',()=>{
   it.each(roles)('%s matrix on all four routes',async role=>{
     const {f,i,body}=await fixture(),opts={role},write=['owner','admin','sales'].includes(role),manage=['owner','admin'].includes(role);
-    const a=await create(body),b=await create(input(f,i,2));
-    if(write)expect(await create(input(f,i,3),opts)).toEqual({request_id:expect.any(String),status:'pending'});
-    else await fail(()=>post(input(f,i,3),opts),403,'forbidden',missing(role,'billing.recordPayment'),'not_permitted');
+    const a=await create(body),b=await create(input(f,i,2,'USD',200));
+    if(write)expect(await create(input(f,i,3,'USD',300),opts)).toEqual({request_id:expect.any(String),status:'pending'});
+    else await fail(()=>post(input(f,i,3,'USD',300),opts),403,'forbidden',missing(role,'billing.recordPayment'),'not_permitted');
     if(manage){
       const r=await decide(a.request_id,'confirm',opts,{duplicate_ack:true});expect(r.status).toBe(200);expect(await r.json()).toMatchObject({request_id:a.request_id,status:'confirmed',confirmed_payment_id:expect.any(String)});
       const s=await decide(b.request_id,'reject',opts);expect(s.status).toBe(200);expect(await s.json()).toEqual({request_id:b.request_id,status:'rejected',confirmed_payment_id:null});
@@ -153,7 +155,7 @@ describe('E2 strict JSON and financial lifecycle',()=>{
     const funnel=await funnelCounts(env.DB,from,to);expect(funnel.converted).toBe(0);expect(funnel.entered.paid??0).toBe(0);
     const saved=await business();expect(await create({...body,txn_ref:key(9)})).toEqual(a);expect(await business()).toEqual(saved);
     // Runtime writes one request-level audit for successful no-op HTTP writes; no domain audit is repeated.
-    const b=await create(input(f,i,2));expect((await decide(b.request_id,'reject')).status).toBe(200);expect(await financial()).toEqual(before);
+    const b=await create(input(f,i,2,'USD',200));expect((await decide(b.request_id,'reject')).status).toBe(200);expect(await financial()).toEqual(before);
     await fail(()=>decide(b.request_id,'confirm'),409,'conflict',decidedError);await fail(()=>decide(b.request_id,'reject'),409,'conflict',decidedError);
     // قرار 7 ديسمبر 2026: نفس المفتاح ببيانات مختلفة بقى 409 بسبب idempotency_key_reused، والنص عربي
     // بيقول الفرق الفعلي — بدل «idempotency key already used for a different payment request».
@@ -184,7 +186,7 @@ describe('E2 strict JSON and financial lifecycle',()=>{
     expect(await funnelCounts(env.DB,from,to)).toMatchObject({converted:1,entered:{paid:1}});
     expect(await count("SELECT COUNT(*) AS n FROM event_handlers_done WHERE event_id=?1 AND handler='pipeline.onPaymentRecorded'",ev!.id)).toBe(1);
     await fail(()=>decide(a.request_id,'confirm'),409,'conflict',decidedError);await fail(()=>decide(a.request_id,'reject'),409,'conflict',decidedError);
-    const second=await create(input(f,i,2));expect((await decide(second.request_id,'confirm',{role:'owner'},{duplicate_ack:true})).status).toBe(200);
+    const second=await create(input(f,i,2,'USD',200));expect((await decide(second.request_id,'confirm',{role:'owner'},{duplicate_ack:true})).status).toBe(200);
     expect(await paid()).toEqual(h);expect(await funnelCounts(env.DB,from,to)).toMatchObject({converted:1,entered:{paid:1}});
     expect(await count("SELECT COUNT(*) AS n FROM events WHERE name='payment.recorded'")).toBe(2);
     const settled=await snapshot();expect(await dispatchEvent(env,frt,ev!.id)).toBe('skipped');expect(await snapshot()).toEqual(settled);
@@ -215,7 +217,7 @@ describe('E2 strict JSON and financial lifecycle',()=>{
 describe('E2 financial list, explicit field projection and cursor',()=>{
   it('filters family and status, pages in ascending ID order, includes requested allocations but no hashes',async()=>{
     const {f,i,body}=await fixture(),g=(await createCard('+12125550181')).family.id,j=await invoice(g,'EGP');
-    const a=await create({...body,txn_ref:key(9)}),b=await create(input(f,i,2)),c=await create(input(g,j,3,'EGP'));
+    const a=await create({...body,txn_ref:key(9)}),b=await create(input(f,i,2,'USD',200)),c=await create(input(g,j,3,'EGP'));
     expect((await decide(b.request_id,'confirm',{role:'admin'},{duplicate_ack:true})).status).toBe(200);expect((await decide(c.request_id,'reject')).status).toBe(200);
     const all=await page(),ids=[a.request_id,b.request_id,c.request_id].sort();expect(all.rows.map(x=>x.id)).toEqual(ids);expect(all.next_cursor).toBeNull();
     const pending=all.rows.find(x=>x.id===a.request_id)!;

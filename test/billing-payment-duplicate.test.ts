@@ -33,7 +33,7 @@ async function fixture(){
   const i=await invoice(),j=await invoice();
   return {i,j,body:{family_id:f,amount:300,currency:'USD',paid_at:at,idempotency_key:key(1),txn_ref:key(9),allocations:[{invoice_id:i,amount:300}]}};
 }
-async function create(body:unknown){const r=await post(requests,body,'sales');expect(r.status).toBe(200);return (await r.json<{request_id:string}>()).request_id;}
+async function create(body:unknown,role:'sales'|'admin'='sales'){const r=await post(requests,body,role);expect(r.status).toBe(200);return (await r.json<{request_id:string}>()).request_id;}
 // قرار المنسق ٧ ديسمبر ٢٠٢٦: رسالة `amount_exceeds_due` بقت تقول **المتبقي الفعلي برقم** بدل نص ثابت،
 // فالاختبار بيتحقق من البداية الثابتة بدل التطابق الحرفي. «المتبقي» أدق من «المستحق»: بتقول للمستخدم
 // أقصى مبلغ يقدر يسجله دلوقتي.
@@ -123,10 +123,13 @@ it('different amount or invoice is not a duplicate; an equal installment toward 
 });
 
 it('a second pending request is also a warning on confirmation',async()=>{
-  const {body}=await fixture(),a=await create(body),b=await create(other(body));
+  // حارس التوأم (7 ديسمبر 2026): طلب توأم من نفس الشخص مرفوض وقت الإنشاء، فالتاني بيتبني من شخص تاني —
+  // والتحذير وقت التأكيد لسه بيطابق نفس الأسرة والمبلغ والتوزيع.
+  const {body}=await fixture(),a=await create(body),b=await create(other(body),'admin');
   await denied(()=>confirm(a),DUP_PREFIX);
   expect((await confirm(a,{duplicate_ack:true})).status).toBe(200);
-  await denied(()=>confirm(b),DUP_PREFIX);expect(await row(b)).toMatchObject({status:'pending'});expect(await receiptCount()).toEqual({n:1,amount:300});
+  // b بقى من شخص تاني (admin)، فتأكيده لازم يكون من owner — تأكيد الشخص لطلبه مرفوض أصلًا.
+  await denied(()=>post(requests+'/'+b+'/confirm',{},'owner'),DUP_PREFIX);expect(await row(b)).toMatchObject({status:'pending'});expect(await receiptCount()).toEqual({n:1,amount:300});
 });
 
 it.each([0,1])('installment exemption (I13) applies at the seven-day boundary (extra milliseconds: %i), injected clock',async extra=>{
@@ -197,7 +200,7 @@ it('two independent equal receipts: recording one with acknowledgment leaves the
 
 it('one acknowledgment never resolves multiple matching pending requests',async()=>{
   // ChatGPT 22 PAY-AT03: إقرار واحد ميحسمش أكتر من طلب مطابق — الاتنين يفضلوا معلقين للمراجعة المنفصلة.
-  const {body}=await fixture(),a=await create(body),b=await create(other(body));
+  const {body}=await fixture(),a=await create(body),b=await create(other(body),'admin');
   const paid=await post(direct,{...other(body),idempotency_key:key(4),txn_ref:key(6),duplicate_ack:true});expect(paid.status).toBe(200);
   expect(await receiptCount()).toEqual({n:1,amount:300});
   expect(await row(a)).toMatchObject({status:'pending',superseded_payment_id:null});

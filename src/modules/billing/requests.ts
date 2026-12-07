@@ -7,6 +7,7 @@ import { ledgerConflict } from './ledger-common';
 import { FAMILY_IDS_ASSIGNED_SQL, familyNameStates, getFamilyScoped, scopeWhere } from '../families/queries';
 import { checkPayment, guardRequestIdentity, paymentIdentity, planPayment, requireScope, type Ctx, type PaymentFacts } from './service';
 import { differenceText } from './idempotency-diff';
+import { samePersonPendingTwin, twinMessage } from './duplicates';
 import { allocationLimit, checkAllocationLimit, conflict, duplicateAck, invalid, isId, MAX_PAGE_SIZE, normalize, type AllocationInput } from './validation';
 
 // Codes are stable catalog identifiers, not labels or arbitrary text.
@@ -83,6 +84,9 @@ export async function createRequest(ctx:Ctx,input:unknown):Promise<RequestView>{
     if(Date.parse(v.paid_at)<ctx.now.getTime()-days*86400000)return invalid('تاريخ الدفع أقدم من المسموح ('+days+' يوم). لو الدفعة قديمة فعلًا، المالك أو المحاسب هو اللي يسجلها.','field_invalid_format','date');
   }
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // حارس التوأم في اللاير المشتركة: أي مسار بيعمل طلب دفع (الشاشة، الـAPI، أي عميل) بيعدّي من هنا.
+  const twin=await samePersonPendingTwin(ctx,v,createdBy);
+  if(twin)return conflict(twinMessage(twin),'duplicate_record');
   await guardRequestIdentity(ctx,key,ref);await noExistingPayment(ctx,key,ref);await checkPayment(ctx,v);
   if(ctx.auth.scope==='own'){const s=scopeWhere(ctx.auth);ctx.tx.assert('SELECT 1 FROM families WHERE id=? AND deleted_at IS NULL AND '+s.sql,[v.family_id,...s.params]);}
   const id=ulid(),at=ctx.now.toISOString();

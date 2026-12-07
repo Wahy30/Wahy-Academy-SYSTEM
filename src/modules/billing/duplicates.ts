@@ -1,6 +1,6 @@
 import type { Ctx,PaymentFacts } from './service';
 import { conflict, moneyText } from './validation';
-import { cairoDateText } from '../../shared/arabic';
+import { cairoDateText, cairoTimeText } from '../../shared/arabic';
 /** بادئة ثابتة للرسالة — الشاشة بتطابقها بالحرف (`ui/client.ts` نفس القيمة). */
 export const DUPLICATE_PREFIX='السجل ده موجود قبل كده — ';
 
@@ -55,4 +55,22 @@ export async function guardPossibleDuplicate(ctx:Ctx,v:PaymentFacts,ack:boolean,
   // Guard even an empty result, and bind an acknowledgment to the exact observed set.
   ctx.tx.assert('SELECT 1 WHERE (SELECT json_group_array(json_array(kind,id,created_by)) FROM ('+sql+'))=?7',[...params,JSON.stringify(results.map(x=>[x.kind,x.id,x.created_by]))]);
   return results.filter(x=>x.kind==='request');
+}
+
+/** طلب معلّق مطابق **لنفس الشخص**: نفس الأسرة والمبلغ والعملة ونفس توزيع الفواتير.
+ *  عيب 7 ديسمبر 2026 (تأكيد بعمل حقيقي على staging): الفورم بيولّد مفتاح جديد كل مرة تتغير فيها البيانات،
+ *  فنفس الطلب بيتعمل مرتين ويبقى فيه توأم معلّق ومحدش يقدر يأكّد الاتنين.
+ *  الفلتر على `created_by` مقصود: طلب شخص تاني مش تكرار، ومبلغ مختلف مش تكرار. */
+export async function samePersonPendingTwin(ctx:Ctx,v:PaymentFacts,createdBy:string){
+  // ترتيب الباراميترات مقصود: exact() بتقرا العملة من ?2 ومصفوفة التوزيع من ?4 — نفس ترتيب MATCHES.
+  return ctx.db.prepare(`SELECT r.id,r.amount,r.currency,r.created_at,r.status FROM payment_requests r
+    WHERE r.created_by=?1 AND r.status='pending' AND r.deleted_at IS NULL
+      AND r.family_id=?5 AND r.currency=?2 AND r.amount=?3 AND ${exact('payment_request_allocations','request_id','r')}
+    ORDER BY r.created_at LIMIT 1`).bind(createdBy,v.currency,v.amount,JSON.stringify(v.allocations),v.family_id).first<{id:string;amount:number;currency:string;created_at:string;status:string}>();
+}
+/** جملة عربية واحدة للتوأم: اللي حصل، امتى، وإيه اللي يعمله — بأسماء الحقول زي الشاشة. */
+export function twinMessage(t:{amount:number;currency:string;created_at:string}){
+  return 'فيه طلب دفع معلّق بنفس البيانات — نفس الأسرة، ونفس المبلغ '+moneyText(t.amount,t.currency)+
+    '، ونفس تاريخ الدفع، ونفس الفواتير — اتعمل '+cairoDateText(t.created_at)+' الساعة '+cairoTimeText(t.created_at)+
+    '. راجعه أو ارفضه قبل ما تبعت طلب جديد.';
 }

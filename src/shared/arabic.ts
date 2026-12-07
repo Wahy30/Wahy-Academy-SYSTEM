@@ -21,6 +21,12 @@ export function arabicMonthText(period: string): string {
   return month >= 1 && month <= 12 ? `${ARABIC_MONTHS[month - 1]} ${m[1]}` : period;
 }
 /** 2026-11-15 ← «15 نوفمبر 2026»: نفس صيغة باقي الشاشة، وأرقام لاتينية (قرار 5 ديسمبر). نص مش تاريخ بيرجع زي ما هو. */
+/** وقت كامل ← «9:30 ص» بتوقيت القاهرة، أرقام لاتينية زي باقي الشاشة. */
+export function cairoTimeText(instant: string): string {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date(instant));
+  const hour = Number(parts.find(p => p.type === 'hour')!.value), minute = parts.find(p => p.type === 'minute')!.value;
+  return `${hour % 12 === 0 ? 12 : hour % 12}:${minute} ${hour < 12 ? 'ص' : 'م'}`;
+}
 /** وقت كامل ← «7 ديسمبر 2026» بتوقيت القاهرة (مش يوم UTC). */
 export function cairoDateText(instant: string): string {
   return arabicDateText(new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(instant)));

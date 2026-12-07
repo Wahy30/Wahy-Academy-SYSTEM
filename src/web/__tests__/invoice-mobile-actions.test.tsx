@@ -6,7 +6,8 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { InvoiceStatusBar } from '../../modules/billing/ui/invoice/InvoiceStatusBar';
+import { RecordStatusBar } from '../../web/form/RecordStatusBar';
+import { invoiceBarSteps } from '../../modules/billing/settlement-labels';
 import { FormStatusbar } from '../form/FormStatusbar';
 
 let host: HTMLDivElement, root: Root;
@@ -20,7 +21,7 @@ afterEach(async () => { await act(async () => { root.unmount(); }); host.remove(
 
 const labels = ['تسجيل دفعة', 'إضافة إشعار دائن', 'إرجاع لمسودة', 'تمت المراجعة', 'معاينة الصورة', 'طباعة PDF', 'إغلاق'];
 const render = async () => act(async () => {
-  root.render(<InvoiceStatusBar document="issued">{labels.map(l => <button key={l} type="button">{l}</button>)}</InvoiceStatusBar>);
+  root.render(<RecordStatusBar {...invoiceBarSteps('issued')} label="حالة الفاتورة" actionsLabel="إجراءات الفاتورة">{labels.map(l => <button key={l} type="button">{l}</button>)}</RecordStatusBar>);
 });
 const toggle = () => host.querySelector<HTMLButtonElement>('.wahy-form-actions-toggle')!;
 const bar = () => host.querySelector<HTMLElement>('.wahy-form-statusbar')!;
@@ -58,7 +59,7 @@ it('Escape بيقفل الشيت', async () => {
 });
 
 it('شريط بلا أزرار (مسودة بلا إجراءات) مبيطلعش زرار «إجراءات» أصلاً', async () => {
-  await act(async () => { root.render(<InvoiceStatusBar document="void" />); });
+  await act(async () => { root.render(<RecordStatusBar {...invoiceBarSteps('void')} label="حالة الفاتورة" actionsLabel="إجراءات الفاتورة" />); });
   expect(host.querySelector('.wahy-form-actions-toggle')).toBeNull();
   expect(host.querySelector('.wahy-form-state-actions')).toBeNull();
   // قرار اللجنة 7 ديسمبر 2026: الشريط مش قايمة ثابتة — الفاتورة الملغاة بتعرض حالة المستند بس.

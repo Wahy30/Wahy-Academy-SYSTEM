@@ -2,8 +2,7 @@
 // الشريط المايل على الفاتورة). نص التسوية بقى ليه مصدر واحد: settlementHeadline — والتست هنا بيغطيه
 // من الدالة نفسها بدل ما يعدّي على حقل `badge` اللي اتمسح من invoiceBarSteps.
 import { describe, expect, it } from 'vitest';
-import { invoiceBarSteps } from '../../modules/billing/ui/invoice/InvoiceStatusBar';
-import { SETTLEMENT_TEXT, DOCUMENT_TEXT, settlementHeadline, settlementText } from '../../modules/billing/settlement-labels';
+import { invoiceBarSteps, SETTLEMENT_TEXT, DOCUMENT_TEXT, settlementHeadline, settlementText } from '../../modules/billing/settlement-labels';
 
 describe('شريط حالة الفاتورة', () => {
   it('الأسهم مسودة ← صادرة بس، مش خمس حالات تسوية', () => {

@@ -1,6 +1,7 @@
 // مصدر واحد لنصوص حالة التسوية وحالة المستند — القايمة والتصدير والصفحة وصورة الفاتورة كلهم بيقروا من هنا.
 // قرار المنسق 7 ديسمبر 2026: «مفيش عمود واحد مدموج. القايمة والتصدير يقرأوا نفس التصنيف.»
 import type { DocumentState, SettlementState } from './invoice-state';
+import type { FormStatusStep } from '../../web/form/FormStatusbar';
 export const SETTLEMENT_TEXT: Record<SettlementState, string> = {
   unsettled: 'غير مسددة',
   partially_settled: 'مسوّاة جزئيًا',
@@ -26,3 +27,17 @@ export const settlementText = (s: string | null | undefined): string =>
   s && Object.prototype.hasOwnProperty.call(SETTLEMENT_TEXT, s) ? SETTLEMENT_TEXT[s as SettlementState] : 'مش متاحة';
 export const documentText = (s: string | null | undefined): string =>
   s && Object.prototype.hasOwnProperty.call(DOCUMENT_TEXT, s) ? DOCUMENT_TEXT[s as DocumentState] : 'مش متاحة';
+
+/**
+ * خطوات شريط حالة المستند — دالة نقية عشان تتست لوحدها. كانت في نسخة محلية للشاشة (`InvoiceStatusBar`)
+ * واتنقلت هنا مع توحيد الشريط في موجة ٤: الشريط نفسه `RecordStatusBar` المشترك، والمنطق الدوميني هنا.
+ * الشريط لمرحلة المستند بس (مسودة ← صادرة)، لأن التسوية مش مراحل بتمشي بالترتيب — والتسوية نصها
+ * في `settlementHeadline` ومكانها الشريط المايل.
+ */
+export type InvoiceBarState = 'draft' | 'issued' | 'void';
+const INVOICE_LIFECYCLE: FormStatusStep<InvoiceBarState>[] = [{ key: 'draft', label: DOCUMENT_TEXT.draft }, { key: 'issued', label: DOCUMENT_TEXT.issued }];
+export function invoiceBarSteps(document: string | null | undefined): { steps: FormStatusStep<InvoiceBarState>[]; active: InvoiceBarState } {
+  if (document === 'draft') return { steps: INVOICE_LIFECYCLE, active: 'draft' };
+  if (document === 'void') return { steps: [{ key: 'void', label: DOCUMENT_TEXT.void }], active: 'void' };
+  return { steps: INVOICE_LIFECYCLE, active: 'issued' };
+}

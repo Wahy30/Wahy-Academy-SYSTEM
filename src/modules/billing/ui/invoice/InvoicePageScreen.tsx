@@ -6,7 +6,7 @@ import { ltrIsolate } from '../../../../web/components';
 import { TableScroll } from '../../../../web/list/TableScroll';
 import { ListView } from '../../../../web/list/ListView';
 import { Money, RECORD_PAYMENT_NOTE, UnavailableInline, noInvoiceReference } from '../parts';
-import { settlementHeadline, settlementText } from '../../settlement-labels';
+import { invoiceBarSteps, settlementHeadline, settlementText } from '../../settlement-labels';
 import { invoiceRibbonState, settlementTone } from '../../ribbon-state';
 import { StateRibbon } from '../../../../web/ribbon/StateRibbon';
 import { ReasonedButton } from '../../../../web/disabled-reason';
@@ -22,8 +22,7 @@ import { actorDisplayName, describeEvent } from '../LedgerAudit';
 import { OpenInvoice } from './OpenInvoice';
 import { Chatter,canReadChatter,type ChatterExtra } from '../../../chatter/ui/Chatter';
 import { recordPanel, useToolbar } from '../../../../web/shell/ControlPanel';
-import { InvoiceStatusBar } from './InvoiceStatusBar';
-import { FormViewLayout, FormSheet, FormGrid, FormField, FormNotices, type FormNotice } from '../../../../web/form';
+import { FormViewLayout, FormSheet, FormGrid, FormField, FormNotices, RecordStatusBar, type FormNotice } from '../../../../web/form';
 import { JournalItems, type JournalEntry } from '../JournalItems';
 import { useDocumentPrint } from '../../../../web/documents/print';
 import { Notebook } from '../../../../web/form/notebook/Notebook';
@@ -167,8 +166,9 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
     // قاعدة 5 ديسمبر: الفعل اللي الحساب مايقدرش يعمله يختفي مع سطر بيقول مين المسؤول.
     !isDraft && !!data && !canRecord(me) && { key: 'record', role: 'note', tone: 'info', content: RECORD_PAYMENT_NOTE('على الفاتورة دي') },
   ];
+  const bar = invoiceBarSteps(barDoc);
   return <section className="invoice-route" aria-label="صفحة الفاتورة">
-    <FormViewLayout record notices={<FormNotices label="تنبيهات الفاتورة" items={notices} />} statusbar={data && doc && <InvoiceStatusBar document={barDoc}>
+    <FormViewLayout record notices={<FormNotices label="تنبيهات الفاتورة" items={notices} />} statusbar={data && doc && <RecordStatusBar steps={bar.steps} active={bar.active} label="حالة الفاتورة" actionsLabel="إجراءات الفاتورة">
 <ActionBar>
                 {isDraft && onEditDraft && doc && act_('edit_draft', 'تعديل المسودة', () => onEditDraft(doc.family_id, (data as { draft: DraftDoc }).draft.id), 'primary')}
         {isDraft && act_('confirm_draft', 'إصدار الفاتورة', () => void act(async () => {
@@ -188,7 +188,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
         {!isDraft && <ActionButton key="print" tone="utility" action={LOCAL_ACTION} busy={printing || !!printUrl} label={printing ? 'بيتجهز للطباعة…' : 'طباعة PDF'} onClick={() => void printNow()} />}
         <ActionButton key="close" tone="utility" action={LOCAL_ACTION} label="إغلاق" onClick={onClose} />
         </ActionBar>
-      </InvoiceStatusBar>} aside={data && doc && canReadChatter(me,isDraft?'invoice_draft':'invoice') && <aside><Chatter me={me} entityType={isDraft ? 'invoice_draft' : 'invoice'} entityId={chatterId} extra={chatterExtra} /></aside>}><FormSheet>
+      </RecordStatusBar>} aside={data && doc && canReadChatter(me,isDraft?'invoice_draft':'invoice') && <aside><Chatter me={me} entityType={isDraft ? 'invoice_draft' : 'invoice'} entityId={chatterId} extra={chatterExtra} /></aside>}><FormSheet>
     {/* شريط الركن ابن مباشر للكارت (`.wahy-form-sheet`) — الـCSS بتاع المكوّن بيخلّي الأب position:relative لوحده. */}
     {ribbon && <StateRibbon text={ribbon.text} tone={ribbon.tone} />}
     {/* قاعدة 5 ديسمبر: الفعل اللي الحساب مايقدرش يعمله يختفي مع سطر بيقول مين المسؤول (QA: المحاسب شاف زر تسجيل دفعة وضغطه فرجع 403). */}

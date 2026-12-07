@@ -85,43 +85,41 @@
   .reports-compare-period { grid-template-columns: 1fr; }
   .reports-bars { padding: .75rem; }
 }
-/* Shared CSS-only alignment for existing billing, reports and follow-up views. */
-.billing-screen,.billing-form,.reports-screen,.followup-screen { color:var(--ink); line-height:1.67; }
-.billing-screen .screen-heading h2,.billing-form .screen-heading h2,.reports-screen .screen-heading h2,.followup-screen .screen-heading h2 { font-size:29px; color:var(--ink); line-height:1.35; }
-.billing-panel h3,.reports-screen h3,.followup-screen h3 { color:var(--ink); }
-.billing-panel,.billing-summary>div,.billing-row-card,.billing-form fieldset,.reports-panel,.reports-gaps,.reports-metric,.reports-bars,.reports-compare-period>div,.reports-reason-card,.reports-gap-grid>div,.followup-panel,.followup-gaps,.followup-metric,.followup-card,.followup-gap-grid>div { background:var(--surface); border-color:var(--border); }
-.billing-detail,.billing-gap,.billing-notice,.reports-period,.reports-state,.followup-state { background:var(--neutral-soft); border-color:var(--border); }
-.reports-state-error,.followup-error { background:var(--danger-soft); border-color:var(--c-critical-border); }
-.billing-intro,.billing-panel-heading p,.billing-form header p,.billing-id,.billing-unavailable,.billing-unavailable-inline,.billing-table-note,.billing-pager,.billing-summary span,.billing-row-card dt,.reports-intro,.reports-panel-heading p,.reports-note,.reports-period,.reports-sample,.reports-unavailable,.reports-number small,.reports-gap-grid p,.reports-reason-card dt,.followup-intro,.followup-note,.followup-id,.followup-unavailable,.followup-gap-grid p,.followup-card dt { color:var(--muted); font-size:13px; }
-.billing-screen small,.billing-form small,.billing-dialog small,.reports-screen small,.followup-screen small { font-size:13px; }
-.billing-unavailable-title,.billing-money,.billing-row-card-heading,.billing-summary strong,.reports-metric-value,.followup-metric strong { color:var(--ink); }
-.billing-summary strong,.reports-metric-value,.followup-metric strong { line-height:1.2; font-variant-numeric:tabular-nums; }
+/* CSS-only alignment for the reports views. Module-scoped: rules for other modules' classes were removed in batch A (they never matched here). */
+.reports-screen { color:var(--ink); line-height:1.67; }
+.reports-screen .screen-heading h2 { font-size:29px; color:var(--ink); line-height:1.35; }
+.reports-screen h3 { color:var(--ink); }
+.reports-panel,.reports-gaps,.reports-metric,.reports-bars,.reports-compare-period>div,.reports-reason-card,.reports-gap-grid>div { background:var(--surface); border-color:var(--border); }
+.reports-period,.reports-state { background:var(--neutral-soft); border-color:var(--border); }
+.reports-state-error { background:var(--danger-soft); border-color:var(--c-critical-border); }
+.reports-intro,.reports-panel-heading p,.reports-note,.reports-period,.reports-sample,.reports-unavailable,.reports-number small,.reports-gap-grid p,.reports-reason-card dt { color:var(--muted); font-size:13px; }
+.reports-screen small { font-size:13px; }
+.reports-metric-value { color:var(--ink); }
+.reports-metric-value { line-height:1.2; font-variant-numeric:tabular-nums; }
 .reports-tone-positive .reports-metric-value { color:var(--primary); }
-.reports-tone-warning .reports-metric-value,.followup-tone-warning strong { color:var(--danger); }
-.billing-tabs,.reports-tabs { border-color:var(--border); }
-.billing-tabs button,.reports-tabs button { color:var(--c-ghost); }
-.billing-tabs button[aria-pressed=true],.reports-tabs button[aria-pressed=true] { color:var(--primary); background:var(--success-soft); border-color:var(--c-paid-border); box-shadow:none; }
-.billing-screen input,.billing-screen select,.billing-form input,.billing-form select,.billing-dialog select,.billing-dialog textarea,.reports-screen input,.followup-screen select,.funnel-screen select { border-color:var(--border); color:var(--ink); }
-/* الطول بس — المقاس بقى واحد في status-pill.css. */
-.billing-screen .screen-badge,.reports-screen .screen-badge { white-space:normal; overflow-wrap:anywhere; }
-/* الأصفر محفوظ لـ«عينة صغيرة» بس؛ كلاسات .billing-status-* و.followup-* ميتة (مفيش حاجة بتصدرها). */
+.reports-tone-warning .reports-metric-value { color:var(--danger); }
+.reports-tabs { border-color:var(--border); }
+.reports-tabs button { color:var(--c-ghost); }
+.reports-tabs button[aria-pressed=true] { color:var(--primary); background:var(--success-soft); border-color:var(--c-paid-border); box-shadow:none; }
+.reports-screen input { border-color:var(--border); color:var(--ink); }
+.reports-screen .screen-badge { white-space:normal; overflow-wrap:anywhere; }
 .reports-small .screen-badge { background:var(--warning-soft); color:var(--c-gold); }
 .reports-bar-track>span { background:var(--gold); }
 .reports-bar-track>span.positive { background:var(--primary); }
 .reports-notice { border-inline-start-color:var(--gold); }
-.billing-scroll,.reports-desktop-reasons .screen-table-scroll,.followup-desktop .screen-table-scroll { max-height:65vh; overflow:auto; border-color:var(--border); }
-.billing-scroll table,.reports-desktop-reasons table,.followup-desktop table { border-collapse:separate; border-spacing:0; overflow:visible; }
-.billing-scroll th,.reports-desktop-reasons thead th,.followup-desktop th { position:sticky; inset-block-start:0; z-index:1; background:var(--neutral-soft); color:var(--ink); }
-.billing-scroll td,.billing-scroll th,.reports-desktop-reasons td,.reports-desktop-reasons th,.followup-desktop td,.followup-desktop th { font-size:14px; line-height:1.5; padding:.55rem .65rem; white-space:normal; overflow-wrap:anywhere; vertical-align:middle; }
-.billing-scroll tbody tr,.reports-desktop-reasons tbody tr,.followup-desktop tbody tr { height:60px; }
-.billing-scroll tbody tr:hover,.billing-scroll tbody tr:focus-within,.reports-desktop-reasons tbody tr:hover,.reports-desktop-reasons tbody tr:focus-within,.followup-desktop tbody tr:hover,.followup-desktop tbody tr:focus-within { background:var(--c-canvas); }
+.reports-desktop-reasons .screen-table-scroll { max-height:65vh; overflow:auto; border-color:var(--border); }
+.reports-desktop-reasons table { border-collapse:separate; border-spacing:0; overflow:visible; }
+.reports-desktop-reasons thead th { position:sticky; inset-block-start:0; z-index:1; background:var(--neutral-soft); color:var(--ink); }
+.reports-desktop-reasons td,.reports-desktop-reasons th { font-size:14px; line-height:1.5; padding:.55rem .65rem; white-space:normal; overflow-wrap:anywhere; vertical-align:middle; }
+.reports-desktop-reasons tbody tr { height:60px; }
+.reports-desktop-reasons tbody tr:hover,.reports-desktop-reasons tbody tr:focus-within { background:var(--c-canvas); }
 .reports-desktop-reasons tbody th { position:static; background:transparent; }
-.billing-row-card dd,.reports-reason-card dd,.followup-card dd { font-size:14px; line-height:1.5; overflow-wrap:anywhere; }
-.billing-row-card dl>div,.reports-reason-card dl>div,.followup-card dl>div { align-items:baseline; }
+.reports-reason-card dd { font-size:14px; line-height:1.5; overflow-wrap:anywhere; }
+.reports-reason-card dl>div { align-items:baseline; }
 @media(max-width:640px) {
-  .billing-screen .screen-heading h2,.billing-form .screen-heading h2,.reports-screen .screen-heading h2,.followup-screen .screen-heading h2 { font-size:24px; }
-  .billing-row-card,.reports-reason-card,.followup-card { min-width:0; overflow-wrap:anywhere; }
-  .billing-summary strong,.reports-metric-value,.followup-metric strong { line-height:1.2; }
+  .reports-screen .screen-heading h2 { font-size:24px; }
+  .reports-reason-card { min-width:0; overflow-wrap:anywhere; }
+  .reports-metric-value { line-height:1.2; }
 }
 .reports-panel:has(>.decision-screen) { min-width:0; max-width:100%; box-sizing:border-box; }
 @media(max-width:640px) {

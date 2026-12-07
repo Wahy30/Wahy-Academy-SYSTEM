@@ -35,17 +35,20 @@ export async function loadFunnel(me:Me,from:string,to:string,signal:AbortSignal,
 // Shared by the funnel tab and the weekly/monthly composites (same server shape).
 export function parseFunnel(r:Record<string,unknown>,from:string,to:string,basis:FunnelBasis='event_date'):Funnel{
   if(r.from!==from||r.to!==to||r.basis!==basis||r.to_exclusive!==true)throw malformed();
+  // قرار أحمد ٧ ديسمبر ٢٠٢٦ (61be2bd1): مفيش حالة «مش متاح» — التقرير بيحسب من نفس المصدر لحظيًا لو الملخص اليومي
+  // مش محسوب أو قديم، فـ`summary_status` بقى دايمًا 'available'. الحقل بيتقرا للعرض بس، ومفيش فرع بيرجّع null بناءً
+  // عليه. فروع «لسه بيتحسب» في FunnelReport/PeriodReports/OwnerDashboard مش متوصّلة من التغيير ده.
   const available=r.summary_status!=='unavailable';
   if(available&&!object(r.entered))throw malformed();
   const entered=object(r.entered)??{},samples=object(r.samples),stageSamples=object(samples?.entered);
   const stages=Object.fromEntries(STAGE_KEYS.map(k=>[k,sample(stageSamples?.[k])])) as Funnel['stageSamples'];
   // Sparse entered map: the server explicitly emits a zero sample for a stage with no transitions.
   // Without that explicit zero, absent/invalid values stay null. Never default a missing response field to zero.
-  const counts=Object.fromEntries(STAGE_KEYS.map(k=>[k,!available?null:Object.hasOwn(entered,k)?value(entered[k],false,true):stages[k]?.count===0?0:null])) as Funnel['entered'];
+  const counts=Object.fromEntries(STAGE_KEYS.map(k=>[k,Object.hasOwn(entered,k)?value(entered[k],false,true):stages[k]?.count===0?0:null])) as Funnel['entered'];
   const ev=object(r.stage_evidence),perStage=(v:unknown)=>{const o=object(v);return Object.fromEntries(STAGE_KEYS.map(k=>[k,o&&Object.hasOwn(o,k)?value(o[k],false,true):null])) as Partial<Record<StageKey,number|null>>;};
-  const evidence=!available||!ev?null:{undocumented:perStage(ev.undocumented),direct:perStage(ev.direct),attendedDocumented:value(ev.attended_documented,false,true)};
-  return {from,to,basis,available,entered:counts,converted:available?value(r.converted,false,true):null,stageSamples:stages,convertedSample:sample(samples?.converted),evidence,
-    cohortSize:basis==='first_conversation'&&available?value(r.cohort_size,false,true):null,conversionPercent:basis==='first_conversation'&&available?value(r.conversion_percent):null,cohortSample:sample(samples?.cohort),undocumentedPath:basis==='first_conversation'&&available?value(r.undocumented_path_families,false,true):null};
+  const evidence=!ev?null:{undocumented:perStage(ev.undocumented),direct:perStage(ev.direct),attendedDocumented:value(ev.attended_documented,false,true)};
+  return {from,to,basis,available,entered:counts,converted:value(r.converted,false,true),stageSamples:stages,convertedSample:sample(samples?.converted),evidence,
+    cohortSize:basis==='first_conversation'?value(r.cohort_size,false,true):null,conversionPercent:basis==='first_conversation'?value(r.conversion_percent):null,cohortSample:sample(samples?.cohort),undocumentedPath:basis==='first_conversation'?value(r.undocumented_path_families,false,true):null};
 }
 // قايمة الأسر ورا كل رقم (قرار الأربعة ٣:٤٤ م): نفس الفترة، والعدّ جاي من السيرفر من نفس استعلام الرقم.
 export type StageEntrySource='event'|'direct'|'import';
@@ -154,6 +157,6 @@ export async function loadRevenueSeries(me:Me,signal:AbortSignal):Promise<Revenu
 /** One conversion definition for the owner screens: paid ÷ new families, both from the same cohort funnel response (families whose first conversation is in the period). */
 export function paidOverNew(f:Pick<Funnel,'available'|'entered'|'basis'>):{percent:number|null;paid:Measure;newFamilies:Measure}{
   const paid=f.entered.paid,newFamilies=f.entered.new_conversation;
-  if(f.basis!=='first_conversation'||!f.available||paid===null||newFamilies===null||newFamilies===0)return {percent:null,paid,newFamilies};
+  if(f.basis!=='first_conversation'||paid===null||newFamilies===null||newFamilies===0)return {percent:null,paid,newFamilies};
   return {percent:Math.round((paid*10000)/newFamilies)/100,paid,newFamilies};
 }

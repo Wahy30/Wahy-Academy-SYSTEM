@@ -1,0 +1,85 @@
+/* شريط الحالة المايل (StateRibbon) — مشترك لأي سجل.
+
+   الهندسة: صندوق مربع S×S في الركن الأعلى من جهة نهاية السطر (الشمال في العربي)، overflow:hidden،
+   وجواه شريط سُمكه T مركزه على قطر الركن عند (K، K). الشريط أطول من الصندوق فطرفاه بيتقصوا
+   على حرفي الكارت — بالظبط زي أودو. K = (S − T) / 2: الحرف البعيد للشريط بيقف قبل حرف الصندوق
+   بحتة صغيرة للظل، والطول الظاهر في نص الشريط = (S − T)·√2 ≈ مساحة النص.
+   المقاس بطول النص (`ribbonSize`): sm ≤ 9 حروف · md ≤ 16 · lg ≤ 26 · xl أطول — اتقاس بخط Cairo
+   على أطول نص في كل مقاس (لقطات PR الشريط، 7 ديسمبر 2026). */
+
+/* الكارت اللي الشريط ابن مباشر ليه بيبقى المرجع — من غير ما نعدّل ستايل الكارت نفسه. */
+:where(:has(> .state-ribbon)) { position: relative; }
+
+.state-ribbon {
+  --ribbon-s: 104px;
+  --ribbon-t: 30px;
+  --ribbon-font: 13px;
+  --ribbon-len: calc(var(--ribbon-s) * 1.8);
+  --ribbon-k: calc((var(--ribbon-s) - var(--ribbon-t)) / 2);
+  --ribbon-angle: 45deg;
+  --ribbon-bg: #15803d;
+  --ribbon-bg-2: #166534;
+  --ribbon-ink: #fff;
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  z-index: 2;
+  inline-size: var(--ribbon-s);
+  block-size: var(--ribbon-s);
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+/* في العربي الركن شمال، فالشريط بيتقلب «/» بدل «\» — نفس مرآة أودو. */
+.state-ribbon:dir(rtl) { --ribbon-angle: -45deg; }
+
+.state-ribbon[data-size=md] { --ribbon-s: 128px; --ribbon-font: 12.5px; }
+.state-ribbon[data-size=lg] { --ribbon-s: 152px; --ribbon-font: 12px; }
+.state-ribbon[data-size=xl] { --ribbon-s: 192px; --ribbon-font: 12px; }
+
+/* الدرجات: لون أساسي + درجة أغمق للتدرّج. الأخضر الفاتح خلفيته فاتحة ونصه غامق عشان التباين. */
+.state-ribbon[data-tone=success]      { --ribbon-bg: #16a34a; --ribbon-bg-2: #15803d; }
+.state-ribbon[data-tone=success-soft] { --ribbon-bg: #bbf7d0; --ribbon-bg-2: #86efac; --ribbon-ink: #14532d; }
+.state-ribbon[data-tone=info]         { --ribbon-bg: #0d9488; --ribbon-bg-2: #0f766e; }
+.state-ribbon[data-tone=danger]       { --ribbon-bg: #dc2626; --ribbon-bg-2: #b91c1c; }
+
+.state-ribbon-band {
+  position: absolute;
+  inset-block-start: calc(var(--ribbon-k) - var(--ribbon-t) / 2);
+  inset-inline-end: calc(var(--ribbon-k) - var(--ribbon-len) / 2);
+  inline-size: var(--ribbon-len);
+  block-size: var(--ribbon-t);
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  background: linear-gradient(180deg, var(--ribbon-bg), var(--ribbon-bg-2));
+  color: var(--ribbon-ink);
+  box-shadow: 0 3px 10px -2px rgba(15, 23, 42, .28), inset 0 1px 0 rgba(255, 255, 255, .28), inset 0 -1px 0 rgba(0, 0, 0, .08);
+  font-size: var(--ribbon-font);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: .01em;
+  white-space: nowrap;
+  text-align: center;
+  transform: rotate(var(--ribbon-angle));
+}
+
+/* الموبايل: الشريط المايل كان هيغطي سطور الرأس، فبيبقى وسم مسطح لازق في نفس الركن
+   جوه حشو الكارت العلوي (24px) — نفس النص ونفس اللون. */
+@media (max-width: 560px) {
+  .state-ribbon { inline-size: auto; block-size: auto; overflow: visible; }
+  .state-ribbon-band {
+    position: static;
+    inline-size: auto;
+    block-size: 22px;
+    padding-inline: 12px;
+    border-end-start-radius: 10px;
+    font-size: 11.5px;
+    transform: none;
+    box-shadow: 0 2px 6px -2px rgba(15, 23, 42, .25), inset 0 -1px 0 rgba(0, 0, 0, .08);
+  }
+}
+
+@media (prefers-contrast: more) {
+  .state-ribbon-band { background: var(--ribbon-bg-2); box-shadow: none; outline: 1px solid currentColor; outline-offset: -2px; }
+}

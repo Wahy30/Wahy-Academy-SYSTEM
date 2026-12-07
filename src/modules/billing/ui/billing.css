@@ -139,7 +139,7 @@
 .billing-desktop-rows .billing-subline,.followup-desktop .followup-subline { display:block; max-width:100%; min-width:0; font-size:13px; color:var(--muted); }
 .billing-desktop-rows td:first-child { max-width:15rem; min-width:8rem; }
 .billing-row-details,.followup-row-details { border-block-start:1px solid var(--border); margin-block-start:.6rem; font-size:13px; color:var(--muted); overflow-wrap:anywhere; }
-.billing-row-details summary,.followup-row-details summary { min-height:44px; display:list-item; cursor:pointer; padding:.65rem 0; font-weight:500; color:var(--primary); }
+.billing-row-details summary,.followup-row-details summary { display:list-item; cursor:pointer; padding:.65rem 0; font-weight:500; color:var(--primary); }
 .billing-row-details:not([open])>div,.followup-row-details:not([open])>div { display:none; }
 .billing-row-details[open]>div,.followup-row-details[open]>div { padding-block:.25rem; }
 @media(min-width:641px){
@@ -212,7 +212,7 @@
 .invoice-screen .invoice-choice { display:flex; align-items:center; gap:.6rem; min-height:44px; font-weight:600; }
 .invoice-choice input { width:18px; height:18px; flex:none; }
 .invoice-screen details { color:var(--muted); font-size:13px; overflow-wrap:anywhere; }
-.invoice-screen details summary { cursor:pointer; min-height:44px; padding-block:.55rem; box-sizing:border-box; color:var(--primary); }
+.invoice-screen details summary { cursor:pointer; padding-block:.55rem; box-sizing:border-box; color:var(--primary); }
 .invoice-id { color:var(--muted); font-size:13px; direction:ltr; unicode-bidi:isolate; overflow-wrap:anywhere; }
 .invoice-actions { display:flex; align-items:center; flex-wrap:wrap; gap:.6rem; }
 .invoice-actions button { flex:0 1 auto; }

@@ -57,7 +57,6 @@ table.lv-table > thead > tr::before, table.lv-table > tbody > tr::before { conte
 
 .sales-kanban-card p { margin: .35rem 0; font-size: .86rem; }
 
-.sales-column button, .sales-row button, .sales-form button { min-height: 38px; }
 
 @media (max-width: 640px) {
   .who { display: none; }

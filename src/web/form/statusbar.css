@@ -46,7 +46,7 @@
   [dir=ltr] .wahy-form-state { clip-path: polygon(0 0, calc(100% - var(--arrow)) 0, 100% 50%, calc(100% - var(--arrow)) 100%, 0 100%, var(--arrow) 50%); }
   [dir=ltr] .wahy-form-state:first-child { clip-path: polygon(0 0, calc(100% - var(--arrow)) 0, 100% 50%, calc(100% - var(--arrow)) 100%, 0 100%); }
   .wahy-form-state.active { background: var(--brand); color: #fff; }
-  .wahy-form-state-actions { gap: .3rem; --control-min-h: 28px; }
+  .wahy-form-state-actions { gap: .3rem; }
   .wahy-form-state-actions > :is(button, a) { padding: .2rem .7rem; font-size: .8rem; border-radius: 4px; }
 }
 /* شارة الحالة اللي مش مرحلة (تسوية الفاتورة) — جنب الأسهم، زي شريط «مدفوعة» في أودو. */

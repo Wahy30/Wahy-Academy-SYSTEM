@@ -88,7 +88,7 @@ code.secret { display: block; padding: .85rem; background: var(--surface-2); bor
 .error { color: var(--danger); }
 .muted { opacity: .55; }
 details { border: 1px solid var(--border); border-radius: var(--radius); padding: .6rem .9rem; background: var(--surface); }
-summary { cursor: pointer; font-weight: 600; }
+summary { cursor: pointer; font-weight: 600; min-height: var(--control-min-h, 40px); }
 dl { margin: 0; }
 
 /* ---------- الدخول ---------- */
@@ -266,7 +266,7 @@ button.kpi:hover:not(:disabled) { background: var(--surface); border-color: var(
 .task-workspace .screen-filters label,.task-workspace .sales-fields>*,.task-workspace .sales-details>* { min-width:0; max-width:100%; }
 .task-workspace label { display:grid; gap:.35rem; min-width:0; }
 .task-workspace select,.task-workspace input { box-sizing:border-box; width:100%; min-width:0; max-width:100%; }
-.task-workspace button { min-height:44px; max-width:100%; white-space:normal; overflow-wrap:anywhere; }
+.task-workspace button { max-width:100%; white-space:normal; overflow-wrap:anywhere; }
 .task-workspace .card .screen-actions,.task-pagination { margin-block-start:1rem; }
 .task-workspace .screen-heading h3,.task-workspace .sales-form h3 { margin:0; }
 .task-field-group { display:grid; gap:.65rem; min-width:0; }

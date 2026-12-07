@@ -90,7 +90,8 @@ it.each([
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     if(nav==='المهام'){
       expect(declaration(base,'.task-workspace','overflow-wrap')).toBe('anywhere');
-      expect(declaration(base,'.task-workspace button','min-height')).toBe('44px');
+      // الارتفاع بقى من القاعدة المشتركة (main button في بلوك الموبايل) مش من قاعدة الشاشة
+      expect(declaration(rules,'main button','min-height')).toBe('44px');
       expect(declaration(base,'.task-workspace input','min-width')).toBe('0');
       expect(declaration(rules,'.task-workspace .sales-fields','grid-template-columns')).toBe('minmax(0,1fr)');
       const create=Array.from(host.querySelectorAll('button')).find(b=>b.textContent==='مهمة جديدة');

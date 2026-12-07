@@ -4,7 +4,7 @@ import type { Ctx } from './service';
 import { invalid,conflict } from './validation';
 import { fields,date,ledgerAuth,guardActor,ledgerConflict } from './ledger-common';
 
-import { RECONCILIATION_VIEWS } from './ledger-reconciliation';
+import { periodDraftJournalCount,periodIssueCount } from './ledger-period-issues';
 
 function month(v:unknown):string{
   if(typeof v!=='string'||!/^\d{4}-\d{2}$/.test(v))return invalid('invalid accounting period','field_invalid_format','period');
@@ -35,17 +35,12 @@ export async function changePeriodLock(ctx:Ctx,input:unknown){
   if(!old||old.version!==v.expected_version||(old.locked===1)!==v.expected_locked)return conflict('period changed','period_changed');
   let issuesAtClose:number|null=null;
   if(action==='close'){
-    let sum=0;
-    for(const view of RECONCILIATION_VIEWS){
-      // البند المقبول (تسوية موثّقة بسبب) مبقاش بيمنع الإقفال — نفس حكم الـchecklist ونفس حكم حارس الداتابيز.
-      const r=await ctx.db.prepare('SELECT COUNT(*) AS c FROM '+view+' v WHERE NOT EXISTS(SELECT 1 FROM ledger_reconciliation_acceptances a WHERE a.source_type=v.source_type AND a.source_id=v.source_id AND a.issue=v.issue)').first<{c:number}>();
-      if(!r||!Number.isSafeInteger(r.c)||r.c<0)return conflict('ledger reconciliation required before close','period_needs_reconciliation');
-      if(r.c>0)return conflict('ledger reconciliation required before close','period_needs_reconciliation');
-      sum+=r.c;
-    }
-    issuesAtClose=sum; // بيتسجّل مع صف الإقفال — الرقم ده هو اللي بيفضل معروض على الشهر المقفول
+    // قرار المنسق ٧ ديسمبر ٢٠٢٦: الفيتو على فترة الشهر المطلوب بس (بند شهر تاني ميوقفش الإقفال)،
+    // والبند المقبول بتسوية موثّقة مبقاش بيمنع. نفس الحكم في حارس الداتابيز (ميجريشن 0185) وفي الـchecklist.
+    issuesAtClose=await periodIssueCount(ctx,period);
+    if(issuesAtClose>0)return conflict('ledger reconciliation required before close','period_needs_reconciliation');
   }
-  if(action==='close'&&await ctx.db.prepare("SELECT 1 FROM journal_entries WHERE status='draft' LIMIT 1").first())return conflict('unposted journals prevent close','period_has_draft_journals');
+  if(action==='close'&&await periodDraftJournalCount(ctx,period)>0)return conflict('unposted journals prevent close','period_has_draft_journals');
   const locked=action==='close';
   if((old.locked===1)===locked)return {period,version:old.version,locked};
   const version=old.version+1;if(!Number.isSafeInteger(version))return conflict('period version exhausted');

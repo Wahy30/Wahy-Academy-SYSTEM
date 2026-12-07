@@ -4,6 +4,7 @@ import { fields,ledgerAuth } from './ledger-common';
 import { conflict } from './validation';
 import { readPeriodState } from './ledger-periods';
 import { RECONCILIATION_VIEWS,reconcileLedger } from './ledger-reconciliation';
+import { periodDraftJournalCount,periodIssueCount } from './ledger-period-issues';
 export async function readPeriodCloseChecklist(ctx:Ctx,input:unknown){
   await ledgerAuth(ctx,false,false,true);const v=fields(input,['period','limit','after']),state=await readPeriodState(ctx,v.period);
   const page=await reconcileLedger(ctx,{limit:v.limit,after:v.after});
@@ -25,5 +26,7 @@ export async function readPeriodCloseChecklist(ctx:Ctx,input:unknown){
   if(!drafts||!Number.isSafeInteger(drafts.count)||drafts.count<0)return conflict('draft journal count unavailable');
   const draft_journal_ids=((batched[RECONCILIATION_VIEWS.length+1]?.results??[]) as {id:string}[]).map(j=>j.id);
   // issue_count = حالة الدفاتر دلوقتي (كل الداتا). issue_count_at_close = الرقم المتجمّد في صف الإقفال (null لشهر مفتوح أو قفل قديم مش مسجّل).
-  return {...state,scope:'global' as const,issue_count,issue_count_at_close:state.closed_issue_count??null,counts,draft_journal_count:drafts.count,draft_journal_ids,draft_journal_ids_truncated:drafts.count>100,ready:issue_count===0&&drafts.count===0,can_close:!state.locked&&ctx.auth.principal.kind==='user'&&ctx.auth.principal.role==='owner'&&issue_count===0&&drafts.count===0,can_reopen:state.locked&&ctx.auth.principal.kind==='user'&&ctx.auth.principal.role==='owner',...page};
+  // العدّاد العام (issue_count/counts) للعرض؛ الفيتو (can_close) على فترة الشهر المطلوب.
+  const periodIssues=await periodIssueCount(ctx,state.period),periodDrafts=await periodDraftJournalCount(ctx,state.period);
+  return {...state,scope:'global' as const,issue_count,issue_count_at_close:state.closed_issue_count??null,counts,draft_journal_count:drafts.count,draft_journal_ids,draft_journal_ids_truncated:drafts.count>100,period_issue_count:periodIssues,period_draft_journal_count:periodDrafts,ready:issue_count===0&&drafts.count===0,can_close:!state.locked&&ctx.auth.principal.kind==='user'&&ctx.auth.principal.role==='owner'&&periodIssues===0&&periodDrafts===0,can_reopen:state.locked&&ctx.auth.principal.kind==='user'&&ctx.auth.principal.role==='owner',...page};
 }

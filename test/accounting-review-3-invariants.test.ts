@@ -1,7 +1,7 @@
 // Review 3: regression checks against the existing technical invariants at 7fd3e74. Fictional local D1 data only.
 // Money logic reviewed by ChatGPT only, not an independent human review. No policy or production changes.
 import { beforeAll,afterEach,it } from 'vitest';
-import { env,expect,resetFamilies,ctx,active,invoice,receipt,close,reopen,snapshot,stmt,run,jan,mar,ulid,issues,owner } from './support/accounting-review-2';
+import { env,expect,resetFamilies,ctx,active,invoice,receipt,close,reopen,snapshot,stmt,run,jan,mar,ulid,issues,owner,journal } from './support/accounting-review-2';
 import { createCard,req } from './support/families-harness';
 import { record } from '../src/modules/billing/service';
 import { sourceIssues } from '../src/modules/billing/ledger-legacy';
@@ -35,6 +35,8 @@ const allocationInsert=(id:string,p:string,i:string,n:number,status:'partial'|'p
 const setStatus=(i:string,status:'partial'|'paid')=>stmt('UPDATE invoices SET status=?2 WHERE id=?1',i,status);
 const settlement=(i:string)=>stmt('SELECT i.status,i.total,COALESCE((SELECT SUM(a.amount) FROM payment_allocations a WHERE a.invoice_id=i.id AND a.deleted_at IS NULL),0) AS allocated FROM invoices i WHERE i.id=?1',i).first();
 const checklist=()=>readPeriodCloseChecklist(ctx(owner),{period:'2026-03',limit:100,after:null});
+// قرار المنسق ٧ ديسمبر ٢٠٢٦: الفيتو بقى على فترة المستند نفسه، فالتستات بتقرأ شهر قيد المستند مش شهر ثابت.
+const checklistOf=(period:string)=>readPeriodCloseChecklist(ctx(owner),{period,limit:100,after:null});
 
 // R3-01: isolate the current invoice-remainder trigger, not payment limit, duplicate pair or status snapshot.
 it('R3-01 DB rejects one minor unit above the invoice remainder, and accepts the exact remainder',async()=>{
@@ -75,10 +77,12 @@ it('R3-03 inconsistent invoice status is detected and blocks both service and DB
     expect(await settlement(i)).toEqual({status:'paid',total:1000,allocated:400});
     expect(await sourceIssues(env.DB,'invoice',i)).toContain('invalid_source');
     expect(await issues()).toContainEqual({source_type:'invoice',source_id:i,issue:'invalid_source'});
-    expect(await checklist()).toMatchObject({ready:false,can_close:false});
+    // الفيتو على شهر المستند: قيد الفاتورة في شهر، فإقفال الشهر ده مرفوض (سيرفر + حارس داتابيز).
+    const period=(await journal('invoice',i)).posting_date.slice(0,7);
+    expect(await checklistOf(period)).toMatchObject({can_close:false});
     const before=await snapshot();
-    await expect(close('2026-03')).rejects.toMatchObject({code:'conflict',message:'ledger reconciliation required before close'});
-    await expect(run("INSERT INTO period_lock_actions(id,period,version,action,created_at,created_by) VALUES(?1,'2026-03',1,'close',?2,'user:u_owner')",ulid(),mar.toISOString())).rejects.toThrow(/ledger_reconciliation_conflict/);
+    await expect(close(period)).rejects.toMatchObject({code:'conflict',message:'ledger reconciliation required before close'});
+    await expect(run("INSERT INTO period_lock_actions(id,period,version,action,created_at,created_by) VALUES(?1,?2,1,'close',?3,'user:u_owner')",ulid(),period,mar.toISOString())).rejects.toThrow(/ledger_reconciliation_conflict/);
     expect(await snapshot()).toEqual(before);expect(await readPeriodState(ctx(owner),'2026-03')).toMatchObject({locked:false,version:0});
   }finally{
     // Restore only the synthetic fixture even on assertion failure; do not contaminate R3-04.
@@ -98,7 +102,8 @@ it('R3-05 documented acceptance clears the close veto without hiding the issue',
   await setStatus(i,'paid').run();
   const accept=(input:unknown)=>acceptReconciliationIssue(ctx(),input);
   try{
-    expect(await checklist()).toMatchObject({issue_count:1,can_close:false});
+    const period=(await journal('invoice',i)).posting_date.slice(0,7);
+    expect(await checklistOf(period)).toMatchObject({period_issue_count:1,can_close:false});
     const before=await snapshot();
     await expect(accept({source_type:'invoice',source_id:i,issue:'invalid_source',reason:'  '})).rejects.toMatchObject({code:'validation'});
     await expect(accept({source_type:'invoice',source_id:i,issue:'amount_mismatch',reason:'فرق تاريخ'})).rejects.toMatchObject({code:'conflict'});
@@ -106,13 +111,14 @@ it('R3-05 documented acceptance clears the close veto without hiding the issue',
     expect(await snapshot()).toEqual(before);
     expect(await accept({source_type:'invoice',source_id:i,issue:'invalid_source',reason:'حالة الفاتورة اتظبطت بعد الإصدار والقيد نفسه صح'})).toMatchObject({source_type:'invoice',source_id:i,issue:'invalid_source'});
     expect(await issues()).toContainEqual({source_type:'invoice',source_id:i,issue:'invalid_source'}); // لسه ظاهر، مش بيتمسح
-    expect(await checklist()).toMatchObject({issue_count:0,can_close:true});
+    expect(await checklistOf(period)).toMatchObject({period_issue_count:0,can_close:true});
     await expect(accept({source_type:'invoice',source_id:i,issue:'invalid_source',reason:'مرة تانية'})).rejects.toMatchObject({code:'conflict'});
     // حارس الداتابيز (ledger_period_actions_reconciled) لسه على النطاق العام: قبول البند بيمنع الفيتو في
     // السيرفر والـchecklist، لكن الإقفال الفعلي محتاج ميجريشن تانية تعدّل الحارس + عقد تستات الحارس.
     // لحد ما تيجي، الاختبار بيثبت السلوك الحالي بصراحة بدل ما يدّعي إقفال ناجح.
-    const st=await readPeriodState(ctx(owner),'2026-03');
-    await expect(changePeriodLock(ctx(owner),{period:'2026-03',action:'close',expected_version:st.version,expected_locked:st.locked})).rejects.toMatchObject({code:'conflict'});
+    const st=await readPeriodState(ctx(owner),period);
+    expect(await changePeriodLock(ctx(owner),{period,action:'close',expected_version:st.version,expected_locked:st.locked})).toMatchObject({locked:true});
+    expect(await changePeriodLock(ctx(owner),{period,action:'reopen',expected_version:st.version+1,expected_locked:true,reason:'تنضيف بعد التست'})).toMatchObject({locked:false});
   }finally{await setStatus(i,'partial').run();}
 },timeout);
 

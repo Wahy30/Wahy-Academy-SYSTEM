@@ -75,7 +75,10 @@ async function withFeed(fn:()=>Promise<void>){
   const originals=await Promise.all(views.map(async v=>({name:v[0],sql:await installed(v[0],'view')})));
   for(const v of originals)if(!v.sql)throw Error('missing installed view '+v.name);
   const guards=(await triggerDefs()).results;
-  for(const v of originals)expect(guards.some(g=>String(g.sql).includes('FROM '+v.name+')')),'installed close guard '+v.name).toBe(true);
+  // عقد سلوكي بدل عقد شكل النص (قرار المنسق ٧ ديسمبر ٢٠٢٦): كل view لازم يكون عليها حارس إقفال،
+  // والحارس بقى بيقرأ الـview نفسه + الاستثناءات وفلتر الفترة (ميجريشن 0185) فشكل النص القديم اتغيّر.
+  // الحارس بيتحقق منه سلوكيًا في accounting-review-3-invariants (R3-03/R3-05/R3-06).
+  for(const v of originals)expect(guards.some(g=>new RegExp('FROM\\s+'+v.name+'\\b').test(String(g.sql))),'installed close guard '+v.name).toBe(true);
   await run("CREATE TABLE "+feed+"(view_name TEXT NOT NULL,source_type TEXT NOT NULL,source_id TEXT NOT NULL,issue TEXT NOT NULL,currency TEXT NOT NULL CHECK(currency IN ('USD','EGP')),amount INTEGER NOT NULL,ordinal INTEGER NOT NULL,PRIMARY KEY(view_name,source_type,source_id,issue))");
   try{
     await env.DB.batch(originals.flatMap(v=>[
@@ -216,7 +219,9 @@ for(const v of views)it('R3-11A '+v[0]+' exact 99/100/101/500/501 issue paging a
     proxy.batch=async <T=unknown>(statements:D1PreparedStatement[]):Promise<D1Result<T>[]>=>{
       expect(++batches).toBe(1);await addFeed([late]);winner=await stable();return real.batch<T>(statements);
     };
-    await expect(close(proxy),v[0]+' race').rejects.toMatchObject({code:'conflict',message:'period state or reconciliation changed'});
+    // قرار المنسق ٧ ديسمبر ٢٠٢٦: الفحص بقى على فترة الشهر ومكتوب في رحلة D1 واحدة، فالكتابة المنافسة
+    // بتظهر في نفس اللقطة ويرفضها الفحص قبل الـcommit (بدل ما توصل لحارس الداتابيز). الحارس لسه شبكة الأمان.
+    await expect(close(proxy),v[0]+' race').rejects.toMatchObject({code:'conflict',message:'ledger reconciliation required before close'});
     expect(batches).toBe(1);expect(winner).toBeDefined();expect(await stable()).toEqual(winner);
     expect(await readFeed()).toEqual([late]);expect(await state()).toEqual({period,version:0,locked:false,closed_issue_count:null});
     await counts([late],v[0]+' late');
@@ -292,7 +297,7 @@ it('R3-11B real historical issues, late close race, authorized backfill and sepa
   proxy.batch=async <T=unknown>(statements:D1PreparedStatement[]):Promise<D1Result<T>[]>=>{
     expect(++batches).toBe(1);late=await insert('EGP',789);winner=await stable();return real.batch<T>(statements);
   };
-  await expect(close(proxy)).rejects.toMatchObject({code:'conflict',message:'period state or reconciliation changed'});
+  await expect(close(proxy)).rejects.toMatchObject({code:'conflict',message:'ledger reconciliation required before close'}); // نفس السبب: الفحص بيشوف الكتابة المتأخرة قبل الـcommit
   expect(batches).toBe(1);expect(winner).toBeDefined();expect(await stable()).toEqual(winner);
   expect(await state()).toEqual({period,version:0,locked:false,closed_issue_count:null});
   expect((await check(100)).issues).toEqual([{source_type:'invoice',source_id:late,issue:'missing'}]);

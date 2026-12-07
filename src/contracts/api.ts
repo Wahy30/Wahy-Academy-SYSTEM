@@ -61,6 +61,8 @@ export const API_ERROR_REASONS = [
   'unexpected',
   // نصوص موحّدة للعميل (7 ديسمبر 2026): نفس المعنى كان متكرر بصيغ مختلفة في المكوّنات
   'result_uncertain', 'insecure_context', 'section_unavailable',
+  // قاعدة عمل مش صيغة: الخصم تعدّى السقف المسموح (7 ديسمبر 2026، ملاحظة المختبر)
+  'discount_over_cap',
 ] as const;
 export type ApiErrorReason = (typeof API_ERROR_REASONS)[number];
 

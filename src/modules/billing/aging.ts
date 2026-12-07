@@ -38,7 +38,7 @@ export async function readAgingReport(ctx: Ctx, input: unknown): Promise<AgingRe
   const as_of = v.as_of === null || v.as_of === undefined ? cairoToday(ctx.now) : date(v.as_of);
   const start = v.period_start === null || v.period_start === undefined ? null : date(v.period_start);
   const end = v.period_end === null || v.period_end === undefined ? null : date(v.period_end);
-  if (start !== null && end !== null && start > end) return invalid('invalid aging period', 'field_invalid_format', 'period_start');
+  if (start !== null && end !== null && start > end) return invalid('بداية الفترة بعد نهايتها. صحّح التاريخين وجرّب تاني.', 'field_invalid_format', 'period_start');
   const currency = v.currency as Currency;
   const { results } = await ctx.db.prepare(`SELECT family_id,
       SUM(CASE WHEN days<0 THEN bal ELSE 0 END) AS bnd,

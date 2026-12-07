@@ -55,7 +55,7 @@ for(const [name,key,principal,cap,discount] of [['R3-16e',DISCOUNT_CAP_KEY,admin
       const v=normalizeDraft(body,p.cap_bps);expect(v).toMatchObject({subtotal:1000,discount_total:discount,total:1000-discount,cap_bps:cap});
       expect(v.lines[0]?.invoice_discount).toBe(discount);
       for(const amount of [v.subtotal,v.discount_total,v.total,v.lines[0]?.invoice_discount]){expect(Number.isSafeInteger(amount)).toBe(true);expect(Object.is(amount,-0)).toBe(false);}
-      expect(()=>normalizeDraft({...body,discount:{mode:'amount',value:discount+1}},p.cap_bps)).toThrow('invoice discount cap exceeded');
+      expect(()=>normalizeDraft({...body,discount:{mode:'amount',value:discount+1}},p.cap_bps)).toThrow(expect.objectContaining({reasonCode:'discount_over_cap'})); // 7 ديسمبر: سبب خاص + سقف حقيقي في النص
       for(const bad of [-0,1.5,Number.MAX_SAFE_INTEGER+1]){
         expect(()=>normalizeDraft({...body,discount:{mode:'amount',value:bad}},p.cap_bps)).toThrow('invalid invoice minor amount');
         expect(()=>normalizeDraft({...body,lines:[{...line,amount:bad}]},p.cap_bps)).toThrow('invalid invoice minor amount');

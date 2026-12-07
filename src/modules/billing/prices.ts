@@ -44,7 +44,7 @@ export async function createPrice(ctx: Ctx, input: unknown) {
   if (typeof v.amount !== 'number' || !Number.isSafeInteger(v.amount) || v.amount <= 0 || v.amount > MAX_PRICE_MINOR) return invalid('amount must be a positive integer in minor units');
   if (!isIsoDate(v.effective_from)) return invalid('effective_from must be YYYY-MM-DD');
   const today = cairoToday(ctx.now);
-  if (v.effective_from < today) return invalid('effective_from cannot be in the past (Cairo)');
+  if (v.effective_from < today) return invalid('سعر جديد مينفعش يبدأ من تاريخ في الماضي ('+today+' بتوقيت القاهرة). اختار النهاردة أو تاريخ جاي.','field_invalid_format','effective_from');
   const pkg = await ctx.db.prepare(PACKAGE_SQL).bind(v.package_id).first<{ id: string; active: number }>();
   if (!pkg) throw new ApiError('not_found', 'package unavailable');
   if (pkg.active !== 1) return conflict('package is not active');

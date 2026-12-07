@@ -17,6 +17,9 @@ const stmt=(sql:string,...args:unknown[])=>env.DB.prepare(sql).bind(...args);
 const run=(sql:string,...args:unknown[])=>stmt(sql,...args).run();
 const snapshot=()=>Promise.all(['invoices','invoice_lines','invoice_issuances','invoice_drafts','invoice_draft_lines','invoice_draft_history','audit_log','events'].map(async t=>(await stmt('SELECT * FROM '+t+' ORDER BY id').all()).results));
 async function unchanged(fn:()=>Promise<unknown>,code:'validation'|'conflict',message?:string){const before=await snapshot();await expect(fn()).rejects.toMatchObject(message===undefined?{code}:{code,message});expect(await snapshot()).toEqual(before);}
+// 7 ديسمبر 2026 (ملاحظة المختبر): الخصم فوق السقف بقى سبب خاص + رسالة فيها السقف الحقيقي،
+// فالاختبار بيتحقق من كود السبب بدل النص الإنجليزي القديم — أقوى ومش مربوط بصياغة.
+async function capExceeded(fn:()=>Promise<unknown>){const before=await snapshot();await expect(fn()).rejects.toMatchObject({code:'validation',reasonCode:'discount_over_cap'});expect(await snapshot()).toEqual(before);}
 async function setCap(key:string,value:unknown){
   const raw=JSON.stringify(value),existing=await stmt('SELECT id FROM settings WHERE key=?1 AND deleted_at IS NULL',key).first<{id:string}>();
   if(existing)await run('UPDATE settings SET value_json=?2,updated_at=?3 WHERE id=?1',existing.id,raw,at);
@@ -42,10 +45,10 @@ async function rawIssue(f:Fixture,discount:number,actor:string,subtotal=1000){
 async function rawRefused(fn:()=>Promise<unknown>){const before=await snapshot();await expect(fn()).rejects.toThrow(/billing_issuance_conflict/);expect(await snapshot()).toEqual(before);}
 it('AUD-015 legacy issuance enforces the same discount cap as drafts without changing historical replay',async()=>{
   await resetFamilies();const f=await fixture(),over=input(f,900),valid=input(f,200,'2026-02-01','2026-03-01');
-  await unchanged(()=>createInvoiceDraft(ctx(),{family_id:f.f,period_start:over.period_start,period_end:over.period_end,due_date:over.due_date,currency:'USD',discount:{mode:'amount',value:900},lines:[{subscription_id:f.sub,currency:'USD',amount:1000,discount:{mode:'amount',value:0}}]}),'validation','invoice discount cap exceeded');
+  await capExceeded(()=>createInvoiceDraft(ctx(),{family_id:f.f,period_start:over.period_start,period_end:over.period_end,due_date:over.due_date,currency:'USD',discount:{mode:'amount',value:900},lines:[{subscription_id:f.sub,currency:'USD',amount:1000,discount:{mode:'amount',value:0}}]}));
   const ok=await issueInvoice(ctx(),valid);
   expect(await stmt('SELECT total,discount_total FROM invoices WHERE id=?1',ok.invoice_id).first()).toEqual({total:800,discount_total:200});
-  await unchanged(()=>issueInvoice(ctx(),over),'validation','invoice discount cap exceeded');
+  await capExceeded(()=>issueInvoice(ctx(),over));
   expect(await stmt('SELECT COUNT(*) AS n FROM invoices WHERE family_id=?1 AND period_start=?2',f.f,over.period_start).first()).toEqual({n:0});
   await rawRefused(()=>rawIssue(f,900,'user:u_admin'));
   const max=Number.MAX_SAFE_INTEGER,limit=Number(BigInt(max)*2000n/10000n);
@@ -55,12 +58,12 @@ it('AUD-015 legacy issuance enforces the same discount cap as drafts without cha
   await setCap(OWNER_DISCOUNT_CAP_KEY,4000);
   const ownerInput=input(f,400,'2026-03-01','2026-04-01'),ownerIssued=await issueInvoice(ctx(owner),ownerInput);
   expect(await stmt('SELECT discount_total FROM invoices WHERE id=?1',ownerIssued.invoice_id).first()).toEqual({discount_total:400});
-  await unchanged(()=>issueInvoice(ctx(owner),input(f,401)),'validation','invoice discount cap exceeded');
+  await capExceeded(()=>issueInvoice(ctx(owner),input(f,401)));
   await rawRefused(()=>rawIssue(f,401,'user:u_owner'));
   await rawRefused(()=>rawIssue(f,0,'user:u_sales'));
   await setCap(DISCOUNT_CAP_KEY,1000);await setCap(OWNER_DISCOUNT_CAP_KEY,3000);
   const saved=await snapshot();expect(await issueInvoice(ctx(),valid)).toEqual(ok);expect(await issueInvoice(ctx(owner),ownerInput)).toEqual(ownerIssued);expect(await snapshot()).toEqual(saved);
-  await unchanged(()=>issueInvoice(ctx(),input(f,101)),'validation','invoice discount cap exceeded');
+  await capExceeded(()=>issueInvoice(ctx(),input(f,101)));
   await rawRefused(()=>rawIssue(f,101,'user:u_admin'));
   for(const key of [DISCOUNT_CAP_KEY,OWNER_DISCOUNT_CAP_KEY]){
     const previous=key===DISCOUNT_CAP_KEY?1000:3000;
@@ -74,6 +77,6 @@ it('AUD-015 legacy issuance enforces the same discount cap as drafts without cha
   const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);let raced=false;
   proxy.batch=async stmts=>{raced=true;await setCap(DISCOUNT_CAP_KEY,500);return real.batch(stmts);};
   await unchanged(()=>issueInvoice(ctx(admin,proxy),input(f,100)),'conflict');expect(raced).toBe(true);
-  await unchanged(()=>issueInvoice(ctx(),input(f,51)),'validation','invoice discount cap exceeded');
+  await capExceeded(()=>issueInvoice(ctx(),input(f,51)));
   const next=await issueInvoice(ctx(),input(f,50));expect(await stmt('SELECT discount_total FROM invoices WHERE id=?1',next.invoice_id).first()).toEqual({discount_total:50});
 },120000);

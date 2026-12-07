@@ -40,12 +40,20 @@ export function discountDecision(policy:DiscountPolicy,v:Pick<DraftFacts,'discou
 function minor(v:unknown,min=0):number{if(typeof v!=='number'||!Number.isSafeInteger(v)||v<min||Object.is(v,-0))return invalid('invalid invoice minor amount','field_invalid_format');return v;}
 function discount(v:unknown):Discount{
   const x=fields(v,['mode','value']),value=minor(x.value);
-  if((x.mode!=='amount'&&x.mode!=='bps')||(x.mode==='bps'&&value>10000))return invalid('invalid invoice discount','field_invalid_format');
+  if((x.mode!=='amount'&&x.mode!=='bps')||(x.mode==='bps'&&value>10000))return invalid('الخصم لازم يكون مبلغ، أو نسبة من 0٪ لـ100٪. راجع قيمة الخصم.','discount_over_cap','invoice_discount');
   return {mode:x.mode,value};
 }
 const present=(v:unknown,k:string)=>!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.prototype.hasOwnProperty.call(v,k);
-function computed(d:Discount,base:number){const n=d.mode==='amount'?d.value:Number((BigInt(base)*BigInt(d.value)+5000n)/10000n);if(n>base)return invalid('discount exceeds base','field_invalid_format');return n;}
-export function enforceCap(total:number,subtotal:number,cap:number){if(BigInt(total)*10000n>BigInt(subtotal)*BigInt(cap))return invalid('invoice discount cap exceeded','field_invalid_format');}
+/** نسبة مقروءة من الأساس بوينت (2000 ← «20٪») عشان الرسالة تقول السقف الحقيقي مش كود. */
+const pct=(bps:number)=>{const v=bps/100;return String(Number.isInteger(v)?v:Number(v.toFixed(2)))+'٪';};
+function computed(d:Discount,base:number){const n=d.mode==='amount'?d.value:Number((BigInt(base)*BigInt(d.value)+5000n)/10000n);if(n>base)return invalid('الخصم أكبر من إجمالي بنود الفاتورة نفسها. قلّل الخصم لحد ما يبقى أقل من '+base+'.','discount_over_cap','invoice_discount');return n;}
+export function enforceCap(total:number,subtotal:number,cap:number){
+  if(BigInt(total)*10000n>BigInt(subtotal)*BigInt(cap)){
+    // الرسالة لازم تقول السبب الحقيقي والحد المسموح (ملاحظة المختبر 7 ديسمبر: كان بيطلع «الصيغة مش صح»).
+    const used=subtotal>0?pct(Number((BigInt(total)*10000n)/BigInt(subtotal))):pct(0);
+    return invalid('الخصم '+used+' أكبر من الحد المسموح '+pct(cap)+'. قلّل الخصم لحد '+pct(cap)+' أو أقل، ولو لازم أكتر من كده المالك هو اللي يعتمده.','discount_over_cap','invoice_discount');
+  }
+}
 export function reason(v:unknown):Reason{if(v!=='correction'&&v!=='duplicate'&&v!=='service_cancelled'&&v!=='other')return invalid('explicit correction reason required','field_invalid_format');return v;}
 export function normalizeDraft(input:unknown,cap:number,today:string=cairoToday(new Date())):DraftFacts{
   const keys=['family_id','period_start','period_end','due_date','currency','discount','lines'],

@@ -73,7 +73,7 @@ export async function createRequest(ctx:Ctx,input:unknown):Promise<RequestView>{
   const p=ctx.auth.principal;
   if(!(p.kind==='user'&&(p.role==='owner'||p.role==='admin'))){
     const days=await readConfig(ctx.db,'finance.backdate_days_sales');
-    if(Date.parse(v.paid_at)<ctx.now.getTime()-days*86400000)return invalid('paid_at must not be more than '+days+' days in the past','field_invalid_format','date');
+    if(Date.parse(v.paid_at)<ctx.now.getTime()-days*86400000)return invalid('تاريخ الدفع أقدم من المسموح ('+days+' يوم). لو الدفعة قديمة فعلًا، المالك أو المحاسب هو اللي يسجلها.','field_invalid_format','date');
   }
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   await guardRequestIdentity(ctx,key,ref);await noExistingPayment(ctx,key,ref);await checkPayment(ctx,v);

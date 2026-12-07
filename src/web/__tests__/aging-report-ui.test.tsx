@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me, Role } from '../api';
 import { canOpenPage } from '../access';
 import { AgingReport } from '../../modules/billing/ui/AgingReport';
+import { PanelHost } from '../shell/ControlPanel';
 
 const me = (role: Role): Me => ({ user: { id: 'fictional-' + role, name: 'تجريبي', username: 'fake', role, totp_enabled: true, mfa_required: true }, permissions: ['billing.read', 'billing.recordPayment', 'account.self'] });
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
@@ -48,7 +49,9 @@ describe('aging report screen', () => {
   it('asks for the other currency when the user switches, and never mixes the two', async () => {
     const fetch = vi.fn(async (..._args: unknown[]) => json(report()));
     vi.stubGlobal('fetch', fetch);
-    await act(async () => root.render(<AgingReport me={me('owner')} />));
+    await act(async () => root.render(<PanelHost page="aging" args={{}} onNavigate={() => {}}><AgingReport me={me('owner')} /></PanelHost>));
+    // فلتر العملة والتواريخ بقى في شريط التحكم — التست بيستنى الشريط قبل ما يقرا الحقول.
+    await vi.waitFor(async () => { await act(async () => {}); expect(host.querySelector('.wahy-odoo-panel select')).toBeTruthy(); });
     const select = host.querySelector('select') as HTMLSelectElement;
     await act(async () => { select.value = 'EGP'; select.dispatchEvent(new Event('change', { bubbles: true })); });
     expect(fetch.mock.calls.some(([u]) => String(u).includes('currency=EGP'))).toBe(true);
@@ -56,13 +59,17 @@ describe('aging report screen', () => {
 
   it('says so when there is nothing overdue instead of showing an empty table', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json(report({ rows: [], invoice_count: 0, totals: { not_due: 0, '0_30': 0, '31_60': 0, '61_90': 0, over_90: 0, total: 0 } }))));
-    await act(async () => root.render(<AgingReport me={me('owner')} />));
+    await act(async () => root.render(<PanelHost page="aging" args={{}} onNavigate={() => {}}><AgingReport me={me('owner')} /></PanelHost>));
+    // فلتر العملة والتواريخ بقى في شريط التحكم — التست بيستنى الشريط قبل ما يقرا الحقول.
+    await vi.waitFor(async () => { await act(async () => {}); expect(host.querySelector('.wahy-odoo-panel select')).toBeTruthy(); });
     expect(host.textContent).toContain('مفيش فواتير غير مسددة في الفترة دي');
   });
 
   it('rejects a legacy truncated report without displaying partial rows, counts or totals', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json(report({ truncated: true }))));
-    await act(async () => root.render(<AgingReport me={me('owner')} />));
+    await act(async () => root.render(<PanelHost page="aging" args={{}} onNavigate={() => {}}><AgingReport me={me('owner')} /></PanelHost>));
+    // فلتر العملة والتواريخ بقى في شريط التحكم — التست بيستنى الشريط قبل ما يقرا الحقول.
+    await vi.waitFor(async () => { await act(async () => {}); expect(host.querySelector('.wahy-odoo-panel select')).toBeTruthy(); });
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('البيانات مش كاملة');
     expect(host.querySelector('table')).toBeNull();
     expect(host.textContent).not.toContain('الإجمالي العام');
@@ -73,7 +80,9 @@ describe('aging report screen', () => {
   it('refuses a broken date range before it asks the server', async () => {
     const fetch = vi.fn(async (..._args: unknown[]) => json(report()));
     vi.stubGlobal('fetch', fetch);
-    await act(async () => root.render(<AgingReport me={me('owner')} />));
+    await act(async () => root.render(<PanelHost page="aging" args={{}} onNavigate={() => {}}><AgingReport me={me('owner')} /></PanelHost>));
+    // فلتر العملة والتواريخ بقى في شريط التحكم — التست بيستنى الشريط قبل ما يقرا الحقول.
+    await vi.waitFor(async () => { await act(async () => {}); expect(host.querySelector('.wahy-odoo-panel select')).toBeTruthy(); });
     // 7 ديسمبر 2026: حقول التاريخ بقت مكوّن واحد dd/mm/yyyy (مش input[type=date] اللي بيعرض صيغة المتصفح).
     const field = (label: string) => host.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
     // React بيتتبع قيمة الإنبت بنفسه، فالتغيير لازم يعدي على الـsetter الأصلي مش على .value مباشرة.

@@ -9,6 +9,7 @@ import { Money, Result, Table } from './parts';
 import { AGING_BUCKETS, canReadAging, loadAging, type AgingBucket, type AgingCur, type AgingRow } from './aging-client';
 import { DateField } from '../../../web/components';
 import { formatDate } from '../../../web/format';
+import { useToolbar } from '../../../web/shell/ControlPanel';
 
 const BUCKET_LABELS: Record<AgingBucket, string> = { not_due: 'غير مستحقة', '0_30': '0–30 يوم', '31_60': '31–60 يوم', '61_90': '61–90 يوم', over_90: 'أكتر من 90 يوم' };
 // تاريخ النهاردة بتوقيت القاهرة — نفس الافتراضي على السيرفر، عشان الشاشة ما تطلبش تاريخ مختلف كل مرة.
@@ -24,17 +25,20 @@ export function AgingReport({ me }: { me: Me }) {
     valid ? ['aging', me.user.id, currency, asOf, start, end].join(':') : null,
     (s) => loadAging(me, { currency, as_of: asOf, period_start: start, period_end: end }, s),
   );
+  // حاوية واحدة (قرار أحمد 8 ديسمبر 2026): العملة والتواريخ في شريط التحكم بدل سطر فوق الجدول.
+  useToolbar({
+    filters: <>
+      <label>العملة<select value={currency} onChange={(e) => setCurrency(e.target.value as AgingCur)}><option value="USD">دولار (USD)</option><option value="EGP">جنيه (EGP)</option></select></label>
+      <DateField label="التقرير لحد يوم" value={asOf} onChange={setAsOf} />
+      <DateField label="من (اختياري)" value={start} onChange={setStart} />
+      <DateField label="إلى (اختياري)" value={end} onChange={setEnd} />
+    </>,
+  }, JSON.stringify([currency, asOf, start, end, valid]));
   return <section className="billing-screen">
     <div className="screen-heading"><div><h2>أعمار الديون</h2>
       <p className="billing-intro">باقي كل فاتورة غير مسددة مقسوم على شرائح حسب عدد الأيام من تاريخ الاستحقاق. الدولار والجنيه منفصلين ومبيجمعوش مع بعض. الفاتورة اللي ميعادها لسه مجاش بتظهر في شريحة «غير مستحقة» لوحدها، مش مع المتأخر.</p>
     </div></div>
     <section className="billing-panel" aria-label="أعمار الديون">
-      <div className="billing-fields">
-        <label>العملة<select value={currency} onChange={(e) => setCurrency(e.target.value as AgingCur)}><option value="USD">دولار (USD)</option><option value="EGP">جنيه (EGP)</option></select></label>
-        <DateField label="التقرير لحد يوم" value={asOf} onChange={setAsOf} />
-        <DateField label="من (اختياري)" value={start} onChange={setStart} />
-        <DateField label="إلى (اختياري)" value={end} onChange={setEnd} />
-      </div>
       <p className="hint">«من/إلى» بيفلتروا على تاريخ ترحيل الفاتورة في الدفتر. من غيرهم التقرير بيشمل الفواتير الصادرة لحد التاريخ اللي فوق، والأرصدة محسوبة على التخصيصات الحالية.</p>
       {/* قرار أحمد ٧ ديسمبر ٢٠٢٦: كل رقم في الشاشة يقول بيعدّ إيه — التقرير بيستثني الأسر الممسوحة، وقايمة الفواتير لأ. */}
       <p className="hint">الأرقام دي <strong>بدون الأسر الممسوحة</strong> (الأسر اللي اتمسحت بياناتها مش داخلة في الإجمالي ولا في عدد الأسر)، بينما قايمة الفواتير بتعرض فواتيرها — عشان كده ممكن تلاقي فرق بين الاتنين.</p>

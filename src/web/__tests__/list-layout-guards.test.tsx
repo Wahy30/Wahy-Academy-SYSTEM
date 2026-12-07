@@ -111,3 +111,9 @@ it('كثافة صفوف الليست ملك الجدول نفسه، مش قاع�
   expect(comp).toMatch(/data-density=\{listLayout\?'list':undefined\}/);
   expect(view).toMatch(/data-density=\{listLayout\?'list':undefined\}/);
 });
+it('خلية الجدول بتمنع خروج المحتوى، وقايمة الصف مستثناة — عيب 8 ديسمبر (تداخل «الحصة» في «الأسرة»)', () => {
+  const styles = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
+  expect(styles).toMatch(/\.screen-table-scroll td \{ overflow: hidden; \}/);
+  expect(styles).toMatch(/\.screen-table-scroll td:has\(\.row-menu\) \{ overflow: visible; \}/);
+  expect(styles).toMatch(/\.screen-table-scroll td button\.link \{[^}]*max-inline-size: 100%;[^}]*overflow: hidden;[^}]*text-overflow: ellipsis;/);
+});

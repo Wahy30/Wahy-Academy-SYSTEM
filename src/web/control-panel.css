@@ -179,12 +179,14 @@
   .wahy-odoo-panel .o_control_panel_main {
     /* قرار أحمد 8 ديسمبر 2026 (1:10 ص): خانة البحث بتاخد كل المساحة الفاضية بدل ما الأزرار تمد.
        المسار والأزرار بـ max-content فمابيتكسروش سطر، والبحث بيمد في اللي فاضل — الصف بيفضل صف واحد. */
-    grid-template-columns: max-content minmax(15rem, 1fr) max-content;
+    /* قرار الأب 8 ديسمبر (1:48): السقف على العمود مش على العنصر — لما كان على العنصر كان بيسيب
+       فراغ جوه العمود فالمسافة بين البحث وأزرار الندّافة بقت 29px عند 1440 و16px عند 1280.
+       بعمود مسقوف، المسافة بين الأعمدة تفضل 16px على كل عرض والفراغ الزايد يقعد على الحرف الخارجي. */
+    grid-template-columns: max-content minmax(15rem, 50cqi) max-content;
     grid-template-areas: "actions search navigation";
     gap: .75rem 1rem;
   }
-  /* سقف «نص عرض الشريط»: على 1920 الفراغ أكتر من النص، فالبحث بيقف عند نص عرض الشريط (50cqi). */
-  .wahy-odoo-panel .o_control_panel_actions > .wahy-odoo-search { max-inline-size: 50cqi; }
+  .wahy-odoo-panel .o_control_panel_actions > .wahy-odoo-search { max-inline-size: none; }
 }
 /* ٧٦٨–١١٩٩: سطرين — المسار مع الندّافة فوق، والبحث بعرض الشريط تحته. */
 @container (min-width: 768px) and (max-width: 1199.98px) {

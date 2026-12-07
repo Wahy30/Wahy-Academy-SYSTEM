@@ -175,6 +175,14 @@ td button.link.row-link { margin-inline-start: .5rem; font-weight: 600; }
 /* أعمدة ما تتلفش: التاريخ وحالة الحساب وإجراءات الصف تفضل سطر واحد، والجدول بيسكرول أفقي بدل ما يتقص. */
 td.cell-nowrap, td.cell-actions { white-space: nowrap; }
 td.cell-actions button.link + button.link { margin-inline-start: .25rem; }
+
+/* عيب 8 ديسمبر (قياس staging، البناء 613a5448، ١٤٤٠): زرار الرابط في خلية «الحصة» كان 240px ونصّه 313px،
+   فـ73px بيترسموا بره الزرار ومنهم 5px جوه خلية «الأسرة» — تداخل نص مرئي. السبب إن الجدول auto-layout ومش بيعرف يقصّ،
+   فالحل في الكومبوننت: الخلية نفسها بتمنع خروج المحتوى، والزرار بيقصّ بنقاط لو احتاج. المستثنى: أي خلية فيها قايمة صف مطلقة. */
+.screen-table-scroll td { overflow: hidden; }
+.screen-table-scroll td.cell-actions,
+.screen-table-scroll td:has(.row-menu) { overflow: visible; }
+.screen-table-scroll td button.link { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; }
 /* الترقيم: مفيش عمود «#» في أي جدول (قرار أحمد 8 ديسمبر 2026).
    الكاونتر فضل بس لأن كروت الموبايل بتطبع رقم البطاقة «#n»: بنود الفاتورة (billing.css) وكروت الليست (list.css). */
 table { counter-reset: row; }

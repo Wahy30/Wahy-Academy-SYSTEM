@@ -10,8 +10,7 @@ afterEach(async () => { await act(async () => { root.unmount(); }); host.remove(
 const render = (n: ReactNode) => act(async () => { root.render(n); });
 const buttons = () => [...host.querySelectorAll('button')];
 
-// الترتيب معكوس، الحالية `is-current` مقفولة، غير الحالية `is-other`. (7 ديسمبر 2026: شيلنا btn-primary/btn-secondary
-// لأن `.btn-secondary` بتاعتنا أخضر براند، والشريط بقى بكلاساته وألوانه الصريحة.)
+// الترتيب معكوس، الحالية btn-primary مقفولة، غير الحالية btn-secondary، والستايل المعطّل نسخة أودو.
 const states = [
   { key: 'draft', label: 'مسودة' },
   { key: 'posted', label: 'معتمدة' },
@@ -23,16 +22,16 @@ describe('StatusBar', () => {
     await render(<StatusBar states={states} current="posted" />);
     expect(buttons().map((b) => b.textContent)).toEqual(['مدفوعة', 'معتمدة', 'مسودة']);
   });
-  it('الحالية is-current مقفولة بـaria-current=step، وغيرها is-other', async () => {
+  it('الحالية btn-primary مقفولة بـaria-current=step، وغيرها btn-secondary', async () => {
     await render(<StatusBar states={states} current="posted" />);
     const current = host.querySelector('[aria-current="step"]') as HTMLButtonElement;
     expect(current.textContent).toBe('معتمدة');
-    expect(current.className).toContain('is-current');
+    expect(current.className).toContain('btn-primary');
     expect(current.disabled).toBe(true);
     expect(current.getAttribute('aria-checked')).toBe('true');
     const others = buttons().filter((b) => b.getAttribute('aria-current') === null);
     expect(others).toHaveLength(2);
-    for (const b of others) expect(b.className).toContain('is-other');
+    for (const b of others) expect(b.className).toContain('btn-secondary');
   });
   it('بيمرر المفتاح لـonSelect لما الحالة قابلة للضغط', async () => {
     const onSelect = vi.fn();

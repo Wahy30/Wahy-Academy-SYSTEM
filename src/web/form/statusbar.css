@@ -1,11 +1,5 @@
 /* Shared FormStatusbar — same existing workflow and mobile sheet behavior. */
 .wahy-form-statusbar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; margin-bottom: .6rem; min-block-size: var(--wahy-form-statusbar-min-height); min-inline-size: 0; }
-/* قرار المالك 7 ديسمبر 2026 (أحمد شاف الستيدج): الشريط سطر لوحده فوق المستند والأزرار صف تحته —
-   ده الـDOM بتاع أودو بالحرف: `.o_form_statusbar` فيه `.o_statusbar_status` و`.o_statusbar_buttons`.
-   قبل كده كان الشريط ملزوق في نفس سطر «تسجيل دفع» و«إضافة إشعار دائن» و«طباعة PDF» فالشكل كان مضغوط. */
-.wahy-form-statusbar > .o_form_statusbar { flex: 1 1 auto; min-inline-size: 0; }
-.wahy-form-statusbar > .wahy-form-status-badge { flex: 0 0 auto; }
-.wahy-form-statusbar > .wahy-form-state-actions { flex: 1 0 100%; align-items: flex-start; }
 /* زرار «إجراءات» للموبايل بس — على الديسكتوب الأزرار ظاهرة كلها على سطر الحالة. */
 .wahy-form-actions-toggle { display: none; }
 .wahy-form-states { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; margin: 0; padding: 0; list-style: none; }

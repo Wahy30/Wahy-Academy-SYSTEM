@@ -62,8 +62,7 @@ it('شريط بلا أزرار (مسودة بلا إجراءات) مبيطلعش
   expect(host.querySelector('.wahy-form-actions-toggle')).toBeNull();
   expect(host.querySelector('.wahy-form-state-actions')).toBeNull();
   // قرار اللجنة 7 ديسمبر 2026: الشريط مش قايمة ثابتة — الفاتورة الملغاة بتعرض حالة المستند بس.
-  // 7 ديسمبر 2026 (قرار المالك: شكل أودو 14): حبات الفاتورة بقت `o_arrow_button` بدل `.wahy-form-state`. نفس المعنى.
-  expect([...host.querySelectorAll('.o_arrow_button')].map(s => s.textContent)).toEqual(['ملغاة']);
+  expect([...host.querySelectorAll('.wahy-form-state')].map(s => s.textContent)).toEqual(['ملغاة']);
 });
 
 it('generic statusbar is independent from billing, preserves readonly states and caller-owned action semantics', async () => {

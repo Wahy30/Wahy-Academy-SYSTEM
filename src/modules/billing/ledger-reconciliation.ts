@@ -9,7 +9,7 @@ import { fields,fieldsOptional,sourceId,ledgerAuth,guardActor,ledgerConflict,pay
 import { LEGACY_SOURCE_LABEL,legacyType,sourceEnabled,sourceIssues,stageLegacy,type LegacyIssue } from './ledger-legacy';
 import { ledgerSourceOff } from '../../shared/reason-text';
 import { ulid } from '../../shared/ulid';
-import { periodScopeSql,DOCUMENT_REF_SQL,recomputeWithDiff,markRecomputed } from './reconciliation-issues-store';
+import { periodScopeSql,DOCUMENT_REF_SQL,plannedRecompute,recomputeStatements,markRecomputed } from './reconciliation-issues-store';
 import { acceptanceCode,ISSUE_CODES } from '../../shared/reconciliation-codes';
 export { ISSUE_CODES };
 import { DOCUMENT_DAY } from './ledger-issue-day';
@@ -64,13 +64,15 @@ export async function reconcileLedger(ctx:Ctx,input:unknown){
  *  والجدول المشتق بيفضل صادق — عشان بند اتحلّ بترحيل معتمد بعد الإقفال ما يفضلش ظاهر «ناقص» للأبد. */
 export async function recomputeReconciliation(ctx:Ctx){
   const args=await ledgerAuth(ctx);
-  const diff=await recomputeWithDiff(ctx.db);
+  // الحساب برّه الترانزاكشن، والكتابة كلها (إعادة الحساب + صف التدقيق) في batch واحد = معاملة واحدة.
+  // إعادة حساب من غير أثر في السجل أسوأ من إعادة حساب فشلت، فإما الاتنين أو ولا حاجة.
+  const diff=await plannedRecompute(ctx.db),at=ctx.now.toISOString();
+  const audit=ctx.db.prepare(`INSERT INTO audit_log (id,user_id,actor,entity,entity_id,action,before_json,after_json,request_id,at,reason)
+    VALUES(?1,?2,?3,'reconciliation_issues','all','recompute',?4,?5,NULL,?6,?7)`)
+    .bind(ulid(),args[0],'user:'+args[0],JSON.stringify({issues:diff.before}),JSON.stringify({issues:diff.after,added:diff.added,removed:diff.removed}),at,'إعادة حساب بنود المطابقة');
+  await ctx.db.batch([...recomputeStatements(ctx.db),audit]);
   // الختم بعد الحساب: البصمة/نسخة الاشتقاق بيتحفظوا عشان الـcron ميعيدهاش، وسطر «آخر إعادة حساب» يقول وقته هو.
   await markRecomputed(ctx.db,ctx.now);
-  const at=ctx.now.toISOString();
-  await ctx.db.prepare(`INSERT INTO audit_log (id,user_id,actor,entity,entity_id,action,before_json,after_json,request_id,at)
-    VALUES(?1,?2,?3,'ledger_reconciliation','all','recompute',?4,?5,NULL,?6)`)
-    .bind(ulid(),args[0],'user:'+args[0],JSON.stringify({issues:diff.before}),JSON.stringify({issues:diff.after,added:diff.added,removed:diff.removed}),at).run();
   return {...diff,at};
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it

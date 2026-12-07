@@ -103,12 +103,13 @@ export async function recomputeAll(db: D1Database): Promise<void> {
 }
 /** فرق إعادة الحساب: بيتعرض لصاحب الفعل بدل ما الأرقام تتستبدل في صمت. */
 export interface RecomputeDiff { before: number; after: number; added: string[]; removed: string[] }
-export async function recomputeWithDiff(db: D1Database): Promise<RecomputeDiff> {
+/** الفرق **قبل** أي كتابة: الحالة الحالية في الجدول مقابل الـ13 view (اللي الجدول بيبقى عليها بعد إعادة الحساب).
+ *  قرار الأب ٧ ديسمبر ٢٠٢٦: الحساب برّه، والكتابة كلها في batch واحد مع صف التدقيق — إما الاتنين أو ولا حاجة. */
+export async function plannedRecompute(db: D1Database): Promise<RecomputeDiff> {
   const before = await tableIssueSet(db);
-  await recomputeAll(db);
-  const after = await tableIssueSet(db);
-  const b = new Set(before.map((r) => r.key)), a = new Set(after.map((r) => r.key));
-  return { before: before.length, after: after.length, added: [...a].filter((k) => !b.has(k)).sort(), removed: [...b].filter((k) => !a.has(k)).sort() };
+  const views = await viewIssueSet(db);
+  const b = new Set(before.map((r) => r.key)), a = new Set(views.map((r) => r.key));
+  return { before: before.length, after: views.length, added: [...a].filter((k) => !b.has(k)).sort(), removed: [...b].filter((k) => !a.has(k)).sort() };
 }
 /** ختم إعادة حساب ناجحة: البصمة + نسخة الاشتقاق. لازم يتنادى بعد أي إعادة حساب، وإلا الـcron بيعيدها
  *  والسطر «آخر إعادة حساب» بيفضل بيقول وقت الـcron مش وقت الفعل اليدوي. */

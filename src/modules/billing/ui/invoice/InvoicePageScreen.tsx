@@ -6,7 +6,7 @@ import { ltrIsolate } from '../../../../web/components';
 import { TableScroll } from '../../../../web/list/TableScroll';
 import { Money, RECORD_PAYMENT_NOTE, UnavailableInline, noInvoiceReference } from '../parts';
 import { settlementHeadline, settlementText } from '../../settlement-labels';
-import { reasonAttrs } from '../../../../web/disabled-reason';
+import { ReasonedButton } from '../../../../web/disabled-reason';
 import { returnToDraft, validId, draftIssueFailure, canRecord } from '../client';
 import { CONFIRM_CONFLICTS } from './client';
 import { InvoicePrintPages } from './InvoicePrintPages';
@@ -32,8 +32,6 @@ import { Notebook } from '../../../../web/form/notebook/Notebook';
 type Action = { visible: boolean; allowed: boolean; reason?: string };
 type Line = { subscription_id: string; amount: number; discount_amount: number; child_name: string | null; package_key: string | null };
 type DraftDoc = { id: string; family_id: string; reference: string | null; period_start: string; period_end: string; due_date: string; currency: 'USD' | 'EGP'; subtotal: number; discount_total: number; total: number; status: string; family_name: string | null; lines: Line[]; returned?: boolean; origin_invoice_id?: string | null };
-/** معرّف بلوك أسباب الأزرار المقفولة — الأزرار بتشاور عليه بـaria-describedby. */
-const BLOCKED_ID = 'invoice-blocked-reasons';
 type IssuedDoc = { invoice: { id: string; family_id: string; period_start: string; period_end: string; due_date: string; currency: 'USD' | 'EGP'; subtotal: number; discount_total: number; total: number; status: string }; reference?: string | null; family_name: string | null; paid_amount?: number | null; credit_applied?: number | null; credit_note_reduction?: number | null; remaining?: number | null; lines: Line[]; returned_as_credit?: number | null };
 type Lot = { id: string; reference?: string | null; balance?: number; reserved?: number; available?: number; created_at?: string };
 type LedgerView = { entries: JournalEntry[] };
@@ -115,11 +113,10 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
     const a = actions[key]; if (!a?.visible) return null;
     // قاعدة أحمد 7 ديسمبر 2026: السبب نص ظاهر تحت الأزرار، مش tooltip. كل سبب بيتكتب مرة واحدة في البلوك تحت،
     // والزرار مربوط بيه بـaria-describedby — فمفيش تكرار لنفس السبب على أكتر من زرار.
-    return <button type="button" className={cls} disabled={!a.allowed || busy} {...reasonAttrs(a.allowed ? null : a.reason ?? 'الإجراء مش متاح حاليًا.', BLOCKED_ID)} onClick={onClick}>{label}</button>;
+    // قاعدة 7 ديسمبر 2026: كل زرار مقفول ليه سطره هو، ومربوط بيه لوحده — مش بلوك مشترك.
+    return <ReasonedButton type="button" className={cls} disabled={!a.allowed || busy} reason={a.allowed ? null : a.reason ?? 'الإجراء مش متاح حاليًا.'} onClick={onClick}>{label}</ReasonedButton>;
   };
   const blocked = (key: string) => { const a = actions[key]; return a && a.visible && !a.allowed ? a.reason ?? 'الإجراء مش متاح حاليًا.' : null; };
-  // الأسباب الظاهرة: نص واحد لكل سبب مهما كان عدد الأزرار المقفولة بيه (قاعدة 7 ديسمبر 2026).
-  const blockedReasons = [...new Set(Object.values(actions).filter(a => a?.visible && !a.allowed).map(a => a.reason ?? 'الإجراء مش متاح حاليًا.'))];
   const docBadge = isDraft ? DRAFT_LABELS[(data as { draft: DraftDoc }).draft.status] ?? 'مسودة' : data?.invoice?.status === 'void' ? ((data as { returned?: boolean }).returned ? 'رجعت لمسودة' : 'ملغاة') : 'صادرة';
   // قرار اللجنة 7 ديسمبر 2026: الصفحة بتعرض حالة التسوية المشتقة اللي السيرفر بيبعتها، مش العمود المخزّن —
   // عشان 00236 تقول «تسوية مختلطة» هنا زي القايمة بالحرف، مش «مسددة».
@@ -160,11 +157,10 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
     !!printNote && { key: 'print', role: 'status', tone: 'warning', content: printNote },
     open_ && typeof remaining === 'number' && remaining > 0 && creditAvail > 0 && !!applyAction?.visible && !creditOpen && { key: 'credit', role: 'status', tone: 'info',
       content: <>الأسرة ليها رصيد دائن متاح <Money amount={creditAvail} currency={currency} />، تقدر تسدد بيه {creditAvail >= remaining ? 'الفاتورة كلها' : 'جزء من الفاتورة'}.</>,
-      action: <button type="button" className="link" disabled={!applyAction.allowed || busy || !firstLot} {...reasonAttrs(!applyAction.allowed ? applyAction.reason ?? 'الإجراء مش متاح حاليًا.' : !firstLot ? 'مفيش رصيد متاح للأسرة يتطبق على الفاتورة دي.' : busy ? 'الطلب شغّال…' : null, BLOCKED_ID)} onClick={openCredit}>استخدام الرصيد</button> },
+      action: <ReasonedButton type="button" className="link" disabled={!applyAction.allowed || busy || !firstLot} reason={!applyAction.allowed ? applyAction.reason ?? 'الإجراء مش متاح حاليًا.' : !firstLot ? 'مفيش رصيد متاح للأسرة يتطبق على الفاتورة دي.' : busy ? 'الطلب شغّال…' : null} onClick={openCredit}>استخدام الرصيد</ReasonedButton> },
     pastDue && { key: 'due', role: 'note', tone: 'warning', content: <>تاريخ الاستحقاق ({formatDate(doc!.due_date, 'مش متاح')}) عدّى والمتبقي <Money amount={remaining} currency={currency} />.</> },
     !!shiftNote && { key: 'shift', role: 'status', tone: 'info', content: shiftNote },
     isDraft && { key: 'draft', role: 'note', tone: 'info', content: 'دي مسودة ولسه ما اتصدرتش.' },
-    blockedReasons.length > 0 && { key: 'blocked', role: 'note', tone: 'warning', content: <div id={BLOCKED_ID}>{blockedReasons.map(r => <p className="disabled-reason" key={r}>{r}</p>)}</div> },
     !isDraft && data?.invoice?.status === 'void' && { key: 'void', role: 'note', tone: 'warning', content: 'الفاتورة ملغاة.' },
     // قاعدة 5 ديسمبر: الفعل اللي الحساب مايقدرش يعمله يختفي مع سطر بيقول مين المسؤول.
     !isDraft && !!data && !canRecord(me) && { key: 'record', role: 'note', tone: 'info', content: RECORD_PAYMENT_NOTE('على الفاتورة دي') },
@@ -256,8 +252,8 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
             {/* عيب ٧ ديسمبر ٢٠٢٦ (مراجعة جيميناي): التاريخ ده تاريخ تحويل المصدر لرصيد دائن، مش تاريخ الدفعة نفسها
                 (PAY/2026/00001 اتعرض «٧ ديسمبر» والدفعة ٣٠ نوفمبر). التسمية بقت صريحة عشان محدش يقراه غلط. */}
             <time dateTime={l.created_at ?? undefined}>اتحول لرصيد في {formatInstant(l.created_at)}</time>
-            {a?.visible && <button type="button" className="billing-secondary" disabled={!a.allowed || busy} {...reasonAttrs(a.allowed ? null : a.reason ?? 'الإجراء مش متاح حاليًا.', BLOCKED_ID)}
-              onClick={() => { setCreditAmount((Math.min(avail, applyCap()) / 100).toFixed(2)); setCreditOpen(true); }}>إضافة</button>}
+            {a?.visible && <ReasonedButton type="button" className="billing-secondary" disabled={!a.allowed || busy} reason={a.allowed ? null : a.reason ?? 'الإجراء مش متاح حاليًا.'}
+              onClick={() => { setCreditAmount((Math.min(avail, applyCap()) / 100).toFixed(2)); setCreditOpen(true); }}>إضافة</ReasonedButton>}
           </li>;
         })}</ul>
       </section>}

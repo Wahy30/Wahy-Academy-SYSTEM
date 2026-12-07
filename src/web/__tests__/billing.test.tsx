@@ -222,6 +222,15 @@ describe('billing screen pilot',()=>{
     expect(host.textContent).not.toContain('تسجيل الدفعات متاح للمالك والإدارة');
   });
   it('forbids self-decision and sales decision before fetching',async()=>{const row:PaymentRequest={id,family_id:family,amount:4800,currency:'USD',paid_at:'2026-11-12T12:00:00.000Z',created_at:'2026-11-12T11:00:00.000Z',status:'pending',created_by:'user:'+owner.user.id,reason_code:null,confirmed_payment_id:null,allocations:[{invoice_id:id,amount:4800}]};const fetch=vi.fn();vi.stubGlobal('fetch',fetch);await expect(decide(owner,row,'confirm',{},new AbortController().signal)).rejects.toMatchObject({status:403});await expect(decide(sales,row,'reject',{reason_code:'other'},new AbortController().signal)).rejects.toMatchObject({status:403});expect(fetch).not.toHaveBeenCalled();});
+  // عيب QA 7 ديسمبر: المبلغ فاضي وزر «مراجعة الدفعة» شغّال — الحراس لازم تقفل الزر.
+  it('زر المراجعة مقفول لما المبلغ فاضي، وسببه مكتوب تحته', async () => {
+    await act(async () => root.render(<PaymentForm me={owner} mode="record" />));
+    const submit = [...host.querySelectorAll('button')].find(b => (b.textContent ?? '').startsWith('مراجعة'))!;
+    expect(submit.disabled).toBe(true);
+    const described = submit.getAttribute('aria-describedby')!;
+    expect(document.getElementById(described)!.textContent).toBe('اكتب المبلغ. الخانة مطلوبة.');
+  });
+
   it('record requires admin and validates allocation acknowledgement',async()=>{const draft:Draft={family_id:family,amount:4800,currency:'USD',paid_at:'2026-11-12T12:00:00.000Z',idempotency_key:'00000000-0000-4000-8000-000000000001',allocations:[{invoice_id:id,amount:4800}]};const fetch=vi.fn(async()=>response({payment_id:payment,amount:4800,currency:'USD',allocations:[{invoice_id:id,amount:4700,status:'paid'}]}));vi.stubGlobal('fetch',fetch);await expect(record(sales,draft,new AbortController().signal)).rejects.toMatchObject({status:403});expect(fetch).not.toHaveBeenCalled();await expect(record(owner,draft,new AbortController().signal)).rejects.toMatchObject({status:500});});
 
   it('managed invoice route restores list search, quick filter and view when the shell returns from a record',async()=>{

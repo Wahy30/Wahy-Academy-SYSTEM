@@ -335,14 +335,22 @@ it('سطر المراجعة يقرأ «اتراجعت في» ومش «ات را�
   expect(host.textContent).not.toContain('ات راجعت');
 });
 
-it('فاتورة مسددة: سبب «الفاتورة مسددة.» يظهر مرة واحدة مش مرتين', { timeout: 20000 }, async () => {
+// قرار 7 ديسمبر 2026 بعد القياس: السطر المشترك خلّى «إرجاع لمسودة» بلا سطر، وقارئ الشاشة كان بيسمع
+// سبب زرار على زرار تاني. كل زرار مقفول بقى ليه سطره وربطه لوحده — النص بيتكرر على قد الأزرار، وده مقصود.
+it('فاتورة مسددة: كل زرار مقفول ليه سطره وربطه لوحده', { timeout: 20000 }, async () => {
   await open(issued({
     invoice: { ...issued().invoice, status: 'paid' },
     actions: { ...issued().actions, record_payment: { visible: true, allowed: false, reason: 'الفاتورة مسددة.' }, apply_credit: { visible: true, allowed: false, reason: 'الفاتورة مسددة.' } },
     balances: { currency: 'USD', balance: 30000, reserved: 0, available: 30000, max_apply: 30000, lots: [lot()] },
   }));
   const hits = (host.textContent ?? '').match(/الفاتورة مسددة\./g) ?? [];
-  expect(hits.length).toBe(1);
+  // تلات أزرار مقفولة بنفس السبب: «تسجيل دفعة»، «تطبيق رصيد»، و«استخدام الرصيد» — تلات سطور، واحد لكل زرار.
+  expect(hits.length).toBe(3);
+  const buttons = [...host.querySelectorAll<HTMLButtonElement>('button[aria-describedby]')].filter(b => b.disabled);
+  const ids = buttons.map(b => b.getAttribute('aria-describedby')!);
+  expect(new Set(ids).size).toBe(ids.length);
+  // كل زرار بيشاور على السطر بتاعه (مش سطر زرار تاني)، وكل سطر بيقول سبب حقيقي.
+  for (const b of buttons) expect(document.getElementById(b.getAttribute('aria-describedby')!)!.textContent!.trim().length).toBeGreaterThan(0);
 });
 
 // شريط حالة الفاتورة (بند 1 من قايمة إصدار الفاتورة): الحالات الخمسة في سطر واحد والحالية مضغوطة،

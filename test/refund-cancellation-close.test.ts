@@ -18,7 +18,7 @@ import { ulid } from '../src/shared/ulid';
 import { createCard,resetFamilies } from './support/families-harness';
 
 const at='2026-01-15T12:00:00.000Z',now=new Date(at);
-const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'};
+const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},owner2:Principal={kind:'user',userId:'u_owner2',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'};
 const ctx=(p:Principal=admin):Ctx=>({db:env.DB,now,auth:authorize(p,'billing.recordPayment')!,tx:new TxImpl({db:env.DB,module:def,actor:p.kind==='user'?`user:${p.userId}`:`service:${p.tokenId}`,now:()=>now})});
 const stmt=(sql:string,...args:unknown[])=>env.DB.prepare(sql).bind(...args);
 const run=(sql:string,...args:unknown[])=>stmt(sql,...args).run();
@@ -51,8 +51,8 @@ async function legacyPayment(){
   return {f,paymentId:payment.payment_id,allocations};
 }
 async function cashRefund(paymentId:string,allocations:{id:string;amount:number}[],amount:number){
-  const k=key(),a=await createRefundApproval(ctx(owner),{payment_id:paymentId,amount,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key:k,allocations:[{allocation_id:allocations[0]!.id,amount}]});
-  return (await recordRefund(ctx(admin),{approval_id:a.approval_id,idempotency_key:k})).refund_id;
+  const k=key(),a=await createRefundApproval(ctx(owner),{payment_id:paymentId,amount,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_owner2',idempotency_key:k,allocations:[{allocation_id:allocations[0]!.id,amount}]});
+  return (await recordRefund(ctx(owner2),{approval_id:a.approval_id,idempotency_key:k})).refund_id;
 }
 async function managedPayment(){
   const f=(await createCard('+1215555'+String(++phone).padStart(4,'0'))).family.id,t=ulid(),child=ulid(),sub=ulid();
@@ -66,8 +66,8 @@ async function managedPayment(){
   return {f,paymentId:payment.payment_id,allocations};
 }
 async function creditRefund(paymentId:string,allocations:{id:string;amount:number}[],lotId:string,amount:number){
-  const k=key(),a=await createRefundApproval(ctx(owner),{payment_id:paymentId,amount,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key:k,allocations:[{allocation_id:allocations[0]!.id,amount}],credit_lot_id:lotId});
-  return (await recordRefund(ctx(admin),{approval_id:a.approval_id,idempotency_key:k})).refund_id;
+  const k=key(),a=await createRefundApproval(ctx(owner),{payment_id:paymentId,amount,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_owner2',idempotency_key:k,allocations:[{allocation_id:allocations[0]!.id,amount}],credit_lot_id:lotId});
+  return (await recordRefund(ctx(owner2),{approval_id:a.approval_id,idempotency_key:k})).refund_id;
 }
 
 it('completed refund cancellations (cash and credit) leave no unsupported_source journal issue and the month closes',async()=>{

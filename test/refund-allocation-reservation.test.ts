@@ -12,7 +12,7 @@ import { ulid } from '../src/shared/ulid';
 import { createCard,resetFamilies } from './support/families-harness';
 
 const at='2026-01-15T12:00:00.000Z',now=new Date(at);
-const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'};
+const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},owner2:Principal={kind:'user',userId:'u_owner2',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'};
 function ctx(p:Principal=admin):Ctx{
   return {db:env.DB,now,auth:authorize(p,'billing.recordPayment')!,tx:new TxImpl({db:env.DB,module:def,actor:p.kind==='user'?`user:${p.userId}`:`service:${p.tokenId}`,now:()=>now})};
 }
@@ -38,7 +38,7 @@ async function legacyPayment(){
   return {paymentId:payment.payment_id,allocations};
 }
 async function approve(paymentId:string,allocationId:string,amount:number){
-  const k=key(),a=await createRefundApproval(ctx(owner),{payment_id:paymentId,amount,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key:k,allocations:[{allocation_id:allocationId,amount}]});
+  const k=key(),a=await createRefundApproval(ctx(owner),{payment_id:paymentId,amount,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_owner2',idempotency_key:k,allocations:[{allocation_id:allocationId,amount}]});
   return {...a,key:k};
 }
 
@@ -60,7 +60,7 @@ it('executing under another pending approval works, and cancelling the refund fr
   const a1=await approve(paymentId,allocations[0]!.id,500);
   await approve(paymentId,allocations[1]!.id,400);
   // تنفيذ a1: حجزه هو ما يتحسبش ضده (استثناء الموافقة المُنفذة)، والمعلق على التخصيص التاني ما يأثرش.
-  const refundId=(await recordRefund(ctx(admin),{approval_id:a1.approval_id,idempotency_key:a1.key})).refund_id;
+  const refundId=(await recordRefund(ctx(owner2),{approval_id:a1.approval_id,idempotency_key:a1.key})).refund_id;
   // بعد التنفيذ: 500 مسجل على تخصيص 600 → موافقة 200 مرفوضة، 100 مقبولة.
   await expect(approve(paymentId,allocations[0]!.id,200)).rejects.toMatchObject({code:'conflict',message:'refund allocation already reserved'});
   await approve(paymentId,allocations[0]!.id,100);

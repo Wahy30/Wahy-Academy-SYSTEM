@@ -192,6 +192,8 @@ export async function recordRefund(ctx:Ctx,input:unknown):Promise<{refund_id:str
   await requireOther(ctx,a.created_by);
   const p=await livePayment(ctx,a.payment_id,a.currency),existing=await refundByKey(ctx.db,key);
   if(p.created_by===a.created_by)return conflict('refund approver cannot be the payment recorder','maker_checker');
+  // قرار الأب 7 ديسمبر 2026: المنفّذ كمان ≠ مسجّل السداد — اللي مسك الفلوس مبيخرّجهاش.
+  if(p.created_by===ctx.tx.actor)return conflict('refund executor cannot be the payment recorder','maker_checker');
   if(existing)return replay(existing,a,ctx.tx.actor);
   await checkCreditRefund(ctx,a,p,a.id);guard(ctx,role,p,a.created_by);
   const refundId=ulid(),at=ctx.now.toISOString(),active=await sourceEnabled(ctx.db,'refund');

@@ -12,7 +12,7 @@ import { ulid } from '../src/shared/ulid';
 import { createCard,resetFamilies } from './support/families-harness';
 
 const at='2026-01-15T12:00:00.000Z',now=new Date(at);
-const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'};
+const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},owner2:Principal={kind:'user',userId:'u_owner2',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'};
 function ctx(p:Principal=owner):Ctx{
   return {db:env.DB,now,auth:authorize(p,'billing.recordPayment')!,tx:new TxImpl({db:env.DB,module:def,actor:p.kind==='user'?`user:${p.userId}`:`service:${p.tokenId}`,now:()=>now})};
 }
@@ -39,7 +39,7 @@ it('retry after timeout with the same mount key returns the same approval; a fre
   const {paymentId,allocations}=await legacyPayment();
   // فتحة أولى: مفتاح واحد، إرسال ثم timeout ثم إعادة بنفس المفتاح.
   const mountKey=crypto.randomUUID();
-  const body={payment_id:paymentId,amount:300,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key:mountKey,allocations:[{allocation_id:allocations[0]!.id,amount:300}]};
+  const body={payment_id:paymentId,amount:300,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_owner2',idempotency_key:mountKey,allocations:[{allocation_id:allocations[0]!.id,amount:300}]};
   const first=await createRefundApproval(ctx(),body);
   expect(await createRefundApproval(ctx(),body)).toEqual(first);
   expect((await stmt('SELECT COUNT(*) n FROM refund_approvals WHERE payment_id=?1',paymentId).first<{n:number}>())!.n).toBe(1);
@@ -54,13 +54,13 @@ it('المرتجع ينفّذه نفس الموظف المسمّى وبنفس م
   await setup();
   const {paymentId,allocations}=await legacyPayment();
   const key=crypto.randomUUID();
-  const appr=await createRefundApproval(ctx(),{payment_id:paymentId,amount:300,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key:key,allocations:[{allocation_id:allocations[0]!.id,amount:300}]});
+  const appr=await createRefundApproval(ctx(),{payment_id:paymentId,amount:300,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_owner2',idempotency_key:key,allocations:[{allocation_id:allocations[0]!.id,amount:300}]});
   // منفّذ مختلف عن المسمّى: سبب منفصل ورسالة فيها الاسم
   let msg='';
   try{await recordRefund(ctx(owner),{approval_id:appr.approval_id,idempotency_key:key});throw Error('expected rejection');}
   catch(e){const err=e as {code?:string;reasonCode?:string;message?:string};expect(err.code).toBe('conflict');expect(err.reasonCode).toBe('refund_approval_unavailable');msg=err.message??'';}
-  const name=(await stmt('SELECT name FROM users WHERE id=?1','u_admin').first<{name:string|null}>())?.name;
+  const name=(await stmt('SELECT name FROM users WHERE id=?1','u_owner2').first<{name:string|null}>())?.name;
   if(name)expect(msg).toContain(name);
   // نفس المسمّى بمفتاح مختلف: نفس السبب (الربط بمفتاح الموافقة)
-  await expect(recordRefund(ctx(admin),{approval_id:appr.approval_id,idempotency_key:crypto.randomUUID()})).rejects.toMatchObject({code:'conflict',reasonCode:'refund_approval_unavailable'});
+  await expect(recordRefund(ctx(owner2),{approval_id:appr.approval_id,idempotency_key:crypto.randomUUID()})).rejects.toMatchObject({code:'conflict',reasonCode:'refund_approval_unavailable'});
 },120000);

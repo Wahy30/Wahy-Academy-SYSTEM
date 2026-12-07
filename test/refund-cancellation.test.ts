@@ -25,7 +25,7 @@ import { ulid } from '../src/shared/ulid';
 import { createCard,resetFamilies } from './support/families-harness';
 
 const at='2026-01-15T12:00:00.000Z',now=new Date(at);
-const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'};
+const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},owner2:Principal={kind:'user',userId:'u_owner2',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'};
 function ctx(p:Principal=admin):Ctx{ return ctxAt(now,p); }
 function ctxAt(d:Date,p:Principal=admin):Ctx{
   return {db:env.DB,now:d,auth:authorize(p,'billing.recordPayment')!,tx:new TxImpl({db:env.DB,module:def,actor:p.kind==='user'?`user:${p.userId}`:`service:${p.tokenId}`,now:()=>d})};
@@ -57,8 +57,8 @@ async function legacyPayment(){
   return {f,paymentId:payment.payment_id,allocations};
 }
 async function cashRefund(paymentId:string,allocations:{id:string;amount:number}[],amount:number,allocationIndex=0){
-  const k=key(),a=await createRefundApproval(ctx(owner),{payment_id:paymentId,amount,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key:k,allocations:[{allocation_id:allocations[allocationIndex]!.id,amount}]});
-  return (await recordRefund(ctx(admin),{approval_id:a.approval_id,idempotency_key:k})).refund_id;
+  const k=key(),a=await createRefundApproval(ctx(owner),{payment_id:paymentId,amount,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_owner2',idempotency_key:k,allocations:[{allocation_id:allocations[allocationIndex]!.id,amount}]});
+  return (await recordRefund(ctx(owner2),{approval_id:a.approval_id,idempotency_key:k})).refund_id;
 }
 // فاتورة مؤكدة 1000 متسددة بالكامل — المرتجع من لوت الرصيد مش محتاج فواتير ليجاسي، والعكس بيشترط فاتورة مُدارة (payment-reversals.ts:67).
 async function managedPayment(){
@@ -106,8 +106,8 @@ it('credit-lot refund cancel: lot balance restored through credit_lot_restores (
   const {f,paymentId,allocations}=await managedPayment();
   await reversePayment(ctx(owner),{payment_id:paymentId,currency:'USD',mode:'to_credit',reason_code:'other',reversal_reason:'إلغاء الفاتورة: تجربة',idempotency_key:key()});
   const before=(await readFamilyCredit(ctx(owner),{family_id:f,currency:'USD'})).lots[0]!;
-  const k=key(),a=await createRefundApproval(ctx(owner),{payment_id:paymentId,amount:400,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key:k,allocations:[{allocation_id:allocations[0]!.id,amount:400}],credit_lot_id:before.id});
-  const refundId=(await recordRefund(ctx(admin),{approval_id:a.approval_id,idempotency_key:k})).refund_id;
+  const k=key(),a=await createRefundApproval(ctx(owner),{payment_id:paymentId,amount:400,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_owner2',idempotency_key:k,allocations:[{allocation_id:allocations[0]!.id,amount:400}],credit_lot_id:before.id});
+  const refundId=(await recordRefund(ctx(owner2),{approval_id:a.approval_id,idempotency_key:k})).refund_id;
   expect((await factsRow(refundId))?.valid).toBe(1);
   const mid=(await readFamilyCredit(ctx(owner),{family_id:f,currency:'USD'})).lots.find(l=>l.id===before.id)!;
   expect(mid.balance).toBe(before.balance-400);
@@ -128,8 +128,8 @@ it('refund without a posted journal cannot be cancelled (cash and credit), and a
   // مصدر المرتجعات مقفول → recordRefund من غير قيد (مسار التأجيل الشرعي).
   await disable('refund');
   const {paymentId,allocations}=await legacyPayment();
-  const k=key(),a=await createRefundApproval(ctx(owner),{payment_id:paymentId,amount:300,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key:k,allocations:[{allocation_id:allocations[0]!.id,amount:300}]});
-  const refundId=(await recordRefund(ctx(admin),{approval_id:a.approval_id,idempotency_key:k})).refund_id;
+  const k=key(),a=await createRefundApproval(ctx(owner),{payment_id:paymentId,amount:300,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_owner2',idempotency_key:k,allocations:[{allocation_id:allocations[0]!.id,amount:300}]});
+  const refundId=(await recordRefund(ctx(owner2),{approval_id:a.approval_id,idempotency_key:k})).refund_id;
   expect(await reversalOf(refundId)).toBeNull();
   await enable('refund');
   await expect(cancelRefund(ctx(owner),{refund_id:refundId,reason:'اتسجل بالغلط'})).rejects.toMatchObject({code:'conflict',message:'refund journal unavailable'});
@@ -163,8 +163,8 @@ it('database guards: owner-only append-only tables, receipt binds journal and re
   const discount={mode:'amount',value:0},d2=await createInvoiceDraft(ctx(),{family_id:f,period_start:'2026-02-01',period_end:'2026-03-01',due_date:'2026-02-05',currency:'USD',discount,lines:[{subscription_id:sub,currency:'USD',amount:500,discount}]});
   const inv2=(await confirmInvoiceDraft(ctx(),{draft_id:d2.draft_id})).invoice_id;
   await applyCredit(ctx(admin),{origin_id:lot.id,invoice_id:inv2,amount:100,currency:'USD',idempotency_key:key()});
-  const k2=key(),a2=await createRefundApproval(ctx(owner),{payment_id:pid2,amount:400,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key:k2,allocations:[{allocation_id:al2[0]!.id,amount:400}],credit_lot_id:lot.id});
-  const refund3=(await recordRefund(ctx(admin),{approval_id:a2.approval_id,idempotency_key:k2})).refund_id;
+  const k2=key(),a2=await createRefundApproval(ctx(owner),{payment_id:pid2,amount:400,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_owner2',idempotency_key:k2,allocations:[{allocation_id:al2[0]!.id,amount:400}],credit_lot_id:lot.id});
+  const refund3=(await recordRefund(ctx(owner2),{approval_id:a2.approval_id,idempotency_key:k2})).refund_id;
   await cancelRefund(ctx(owner),{refund_id:refund3,reason:'اتسجل بالغلط'});
   expect((await readFamilyCredit(ctx(owner),{family_id:f,currency:'USD'})).lots.find(l=>l.id===lot.id)!.balance).toBe(1000-100);
   expect((await stmt('PRAGMA foreign_key_check').all()).results).toEqual([]);
@@ -210,8 +210,8 @@ it('receipt without restore: no revenue or marketing correction, no restore, no 
   const {f,paymentId,allocations}=await managedPayment();
   await reversePayment(ctx(owner),{payment_id:paymentId,currency:'USD',mode:'to_credit',reason_code:'other',reversal_reason:'إلغاء الفاتورة: تجربة',idempotency_key:key()});
   const lot=(await readFamilyCredit(ctx(owner),{family_id:f,currency:'USD'})).lots[0]!;
-  const k=key(),a=await createRefundApproval(ctx(owner),{payment_id:paymentId,amount:400,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key:k,allocations:[{allocation_id:allocations[0]!.id,amount:400}],credit_lot_id:lot.id});
-  const refundId=(await recordRefund(ctx(admin),{approval_id:a.approval_id,idempotency_key:k})).refund_id;
+  const k=key(),a=await createRefundApproval(ctx(owner),{payment_id:paymentId,amount:400,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_owner2',idempotency_key:k,allocations:[{allocation_id:allocations[0]!.id,amount:400}],credit_lot_id:lot.id});
+  const refundId=(await recordRefund(ctx(owner2),{approval_id:a.approval_id,idempotency_key:k})).refund_id;
   const janArgs:['2026-01-01T00:00:00.000Z','2026-02-01T00:00:00.000Z']=['2026-01-01T00:00:00.000Z','2026-02-01T00:00:00.000Z'];
   const revBefore=(await monthlyRevenueRows(env.DB,...janArgs)).find(r=>r.currency==='USD')!;
   const undoBefore=(await env.DB.prepare(SQL_UNDO).bind(...janArgs).all<{level:string;currency:string;net:number}>()).results.find(r=>r.level==='month'&&r.currency==='USD');
@@ -228,7 +228,7 @@ it('receipt without restore: no revenue or marketing correction, no restore, no 
   expect((await stmt("SELECT issue FROM refund_cancellation_issues WHERE source_id=?1",refundId).all<{issue:string}>()).results.map(r=>r.issue)).toEqual(['receipt_without_restore']);
   // التغطية ما اتحررتش: موافقة جديدة بـ700 على تخصيص اتخصم منه 400 (فاضل 600) مرفوضة.
   // تنبيه: الرفض ده مش بيفرّق البوابة الجديدة من القديمة — فحص رصيد اللوت بيرفض لوحده، والدفعة معكوسة فأي اعتماد كاشي بيترفض من حارس «الدفعة متعكسة» قبل فحص الغطاء (ترتيب BLOCKERS قبل ALLOCATION_COVER). الحالة دي (إيصال + مرتجع رصيدي بلا استرجاع) ممنوع توصل لفحص الإدخال أصلًا، فالتمييز الحقيقي على نص التريجر المثبت + تقييم الشرط على الحالة المصنوعة — عشان كده محدش يشيل شرط credit_lot_restores من 0135/ALLOCATION_COVER.
-  await expect(createRefundApproval(ctx(owner),{payment_id:paymentId,amount:700,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key:key(),allocations:[{allocation_id:allocations[0]!.id,amount:700}],credit_lot_id:lot.id})).rejects.toMatchObject({code:'conflict'});
+  await expect(createRefundApproval(ctx(owner),{payment_id:paymentId,amount:700,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_owner2',idempotency_key:key(),allocations:[{allocation_id:allocations[0]!.id,amount:700}],credit_lot_id:lot.id})).rejects.toMatchObject({code:'conflict'});
   const guard=(await stmt("SELECT sql FROM sqlite_master WHERE type='trigger' AND name='billing_refund_approval_guard'").first<{sql:string}>())!.sql;
   expect(guard).toContain('credit_lot_restores');
   expect((await stmt("SELECT (NOT EXISTS(SELECT 1 FROM refund_cancellation_receipts rc WHERE rc.refund_id=?1) OR (SELECT r.credit_lot_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM credit_lot_restores rz WHERE rz.refund_id=r.id) FROM refunds r WHERE r.id=?1)) AS counts",refundId).first<{counts:number}>())!.counts).toBe(1);
@@ -251,7 +251,7 @@ it('reversal without receipt: reversal excluded from net cash, coverage held, re
   expect(netAfter).toEqual(netBefore);
   expect((await stmt("SELECT issue FROM refund_cancellation_issues WHERE source_id=?1",refundId).all<{issue:string}>()).results.map(r=>r.issue)).toEqual(['cancellation_without_receipt']);
   // التغطية محجوزة: موافقة 500 على تخصيص 600 اتخصم منه 300 مرفوضة.
-  await expect(createRefundApproval(ctx(owner),{payment_id:paymentId,amount:500,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key:key(),allocations:[{allocation_id:allocations[0]!.id,amount:500}]})).rejects.toMatchObject({code:'conflict',message:'refund allocation already reserved'});
+  await expect(createRefundApproval(ctx(owner),{payment_id:paymentId,amount:500,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_owner2',idempotency_key:key(),allocations:[{allocation_id:allocations[0]!.id,amount:500}]})).rejects.toMatchObject({code:'conflict',message:'refund allocation already reserved'});
   await expect(cancelRefund(ctx(owner),{refund_id:refundId,reason:'اتسجل بالغلط'})).rejects.toMatchObject({code:'conflict',message:'refund cancellation incomplete'});
 },120000);
 it('an incomplete cancellation fences the month close at the database level, not only in the service path',async()=>{
@@ -280,8 +280,8 @@ it('0135 dynamic: a raw approval insert exceeding only the allocation cover is a
   const lot=(await readFamilyCredit(ctx(owner),{family_id:f,currency:'USD'})).lots[0]!;
   expect(lot.balance).toBe(1200);
   // مرتجع 200 من اللوت على التخصيص الأول، ثم حالة ناقصة مصنوعة: إيصال بلا استرجاع.
-  const k0=key(),a0=await createRefundApproval(ctx(owner),{payment_id:payment.payment_id,amount:200,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key:k0,allocations:[{allocation_id:a2,amount:200}],credit_lot_id:lot.id});
-  const refundId=(await recordRefund(ctx(admin),{approval_id:a0.approval_id,idempotency_key:k0})).refund_id;
+  const k0=key(),a0=await createRefundApproval(ctx(owner),{payment_id:payment.payment_id,amount:200,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_owner2',idempotency_key:k0,allocations:[{allocation_id:a2,amount:200}],credit_lot_id:lot.id});
+  const refundId=(await recordRefund(ctx(owner2),{approval_id:a0.approval_id,idempotency_key:k0})).refund_id;
   await run("INSERT INTO refund_cancellations(refund_id,reason,cancelled_by,cancelled_at,created_at) VALUES(?1,'سبب كافي','user:u_owner',?2,?2)",refundId,at);
   const journalId=await craftReversal(refundId);
   await run("INSERT INTO refund_cancellation_receipts(refund_id,journal_id,completed_by,completed_at,created_at,created_by) VALUES(?1,?2,'user:u_owner',?3,?3,'user:u_owner')",refundId,journalId,at);

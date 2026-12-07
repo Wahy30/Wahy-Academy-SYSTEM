@@ -17,6 +17,7 @@ const at = '2026-01-15T12:00:00.000Z', now = new Date(at);
 type U = Principal & { kind: 'user' };
 const owner: U = { kind: 'user', userId: 'u_owner', role: 'owner' };
 const admin: U = { kind: 'user', userId: 'u_admin', role: 'admin' };
+const owner2: U = { kind: 'user', userId: 'u_owner2', role: 'owner' };
 function ctx(p: U = owner): Ctx {
   return { db: env.DB, now, auth: authorize(p, 'billing.recordPayment')!, tx: new TxImpl({ db: env.DB, module: def, actor: `user:${p.userId}`, now: () => now }) };
 }
@@ -53,12 +54,19 @@ it('اللي سجّل الدفعة ميعتمدش ردّها — maker_checker �
   expect((await stmt('SELECT COUNT(*) n FROM refund_approvals WHERE payment_id=?1', paymentId).first<{ n: number }>())!.n).toBe(0);
 });
 
-it('موظف تاني يعتمد، واللي سجّل الدفعة ينفّذ — مسموح ومفيش تعارض', async () => {
+it('معتمد تاني ومنفّذ تالت — مسموح، ومحدش فيهم هو مسجّل الدفعة', async () => {
   await setup();
   const { paymentId, allocationId } = await paymentRecordedBy(admin);
-  const approval = await ask(paymentId, allocationId, owner, 'u_admin');
-  const r = await recordRefund(ctx(admin), { approval_id: approval.approval_id, idempotency_key: approval.idempotency_key });
+  const approval = await ask(paymentId, allocationId, owner, 'u_owner2');
+  const r = await recordRefund(ctx(owner2), { approval_id: approval.approval_id, idempotency_key: approval.idempotency_key });
   expect(typeof r.refund_id).toBe('string');
   const row = await stmt('SELECT created_by FROM refunds WHERE id=?1', r.refund_id).first<{ created_by: string }>();
-  expect(row!.created_by).toBe('user:u_admin');
+  expect(row!.created_by).toBe('user:u_owner2');
+});
+
+it('المنفّذ كمان ميعملش التنفيذ لو هو مسجّل الدفعة', async () => {
+  await setup();
+  const { paymentId, allocationId } = await paymentRecordedBy(owner);
+  const approval = await ask(paymentId, allocationId, admin, 'u_owner');
+  await expect(recordRefund(ctx(owner), { approval_id: approval.approval_id, idempotency_key: approval.idempotency_key })).rejects.toMatchObject({ reasonCode: 'maker_checker' });
 });

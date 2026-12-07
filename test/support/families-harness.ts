@@ -9,7 +9,7 @@ import { call, clearTeacherSuspensions } from './harness';
 export const frt = buildRuntime(MODULES);
 
 const STAFF: [string, Role][] = [
-  ['u_owner', 'owner'], ['u_admin', 'admin'], ['u_sales', 'sales'], ['u_marketing', 'marketing'],
+  ['u_owner', 'owner'], ['u_owner2', 'owner'], ['u_admin', 'admin'], ['u_sales', 'sales'], ['u_marketing', 'marketing'],
   ['u_coordinator', 'coordinator'], ['u_teacher', 'teacher'], ['u_sales2', 'sales'], ['u_teacher2', 'teacher'],
 ];
 

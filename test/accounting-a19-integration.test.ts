@@ -106,7 +106,8 @@ it('A19 versioned close wins races; retry, historical backfill, event, reports a
  const boundaryStable=await snapshot();expect(await reversePayment(ctx(owner,env.DB,new Date('2026-05-02T12:00:00.000Z')),boundaryInput)).toEqual(later);expect(await snapshot()).toEqual(boundaryStable);
  expect((await reconcileLedger(ctx(),{limit:100,after:null})).issues).toEqual([]);
  // Reopening the receipt month later does not invalidate or move an authorized historical deferral.
- await changePeriodLock(ctx(owner),{period:'2026-01',action:'reopen',expected_version:1,expected_locked:true});
+ // إعادة الفتح هنا لازم تكون لاحق فعليًا: الساعة مجمّدة فكل الإجراءات بنفس المللي ثانية، والتست بيقول «لاحقًا».
+ await changePeriodLock(ctx(owner,env.DB,new Date('2026-03-11T12:00:00.000Z')),{period:'2026-01',action:'reopen',expected_version:1,expected_locked:true});
  expect(await sourceIssues(env.DB,'payment',p.payment_id)).toEqual([]);expect((await journal(p.payment_id)).posting_date).toBe('2026-02-01');
  expect(await close('2026-03')).toMatchObject({locked:true});
 },120000);

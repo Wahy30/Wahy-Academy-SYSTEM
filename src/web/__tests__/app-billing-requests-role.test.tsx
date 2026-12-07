@@ -13,7 +13,7 @@ import { visible } from './bidi-text';
 const makeMe = (role: Role, id: string): Me => ({ user: { id, name: 'مستخدم تجريبي', username: 'fictional', role, totp_enabled: true, mfa_required: false }, permissions: Object.keys(ROLE_GRANTS[role]) });
 const response = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
 const id = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
-const request = { id, family_id: '01ARZ3NDEKTSV4RRFFQ69G5FAW', amount: 4800, currency: 'USD', paid_at: '2026-11-12T12:00:00.000Z', status: 'pending', created_by: 'user:fictional-other', reason_code: null, confirmed_payment_id: null, allocations: [{ invoice_id: id, amount: 4800 }] };
+const request = { id, family_id: '01ARZ3NDEKTSV4RRFFQ69G5FAW', family_name: 'أسرة تجريبية', family_name_state: null, amount: 4800, currency: 'USD', paid_at: '2026-11-12T12:00:00.000Z', created_at: '2026-11-12T12:00:00.000Z', status: 'pending', created_by: 'user:fictional-other', reason_code: null, confirmed_payment_id: null, confirmed_payment_reference: null, allocations: [{ invoice_id: id, amount: 4800 }] };
 const rows = (body: unknown) => response(body);
 
 describe('طلبات الدفع عن طريق الشل', () => {
@@ -26,7 +26,7 @@ describe('طلبات الدفع عن طريق الشل', () => {
       if (url === '/api/auth/me') return response(current);
       if (url === '/api/auth/logout') return response({});
       if (url.startsWith('/api/settings/labels/')) return response({ labels: [] });
-      if (url.includes('/billing/payment-requests')) return rows({ rows: [request], next_cursor: null });
+      if (url.includes('/billing/payment-requests')) return rows({ rows: [request], total: 1, next_cursor: null });
       if (url.includes('/billing/')) return rows({ rows: [], next_cursor: null });
       return response({ error: { code: 'not_found' } }, 404);
     });
@@ -38,16 +38,21 @@ describe('طلبات الدفع عن طريق الشل', () => {
   const settle = async (done: () => boolean) => { for (let i = 0; i < 40 && !done(); i++) await act(async () => { await new Promise((r) => setTimeout(r, 25)); }); };
   const calls = () => fetchMock.mock.calls.filter((c) => String(c[0]).includes('/billing/payment-requests')).length;
 
-  it('المحاسب: سطر واحد بيقول مين يقدر يعتمد، مفيش جدول ولا شاشة فاضية، ومفيش نداء للطلبات', async () => {
+  it('المحاسب: بيقرأ قايمة الطلبات من غير أي إجراء اعتماد أو رفض', async () => {
     await import('../../modules/billing/ui/Billing'); // الشاشة lazy: تحميلها الأول بيخلي الـSuspense يحل في نفس الدورة
     current = makeMe('accountant', 'fictional-accountant');
     await act(async () => root.render(<App />));
-    await settle(() => visible(host.textContent).includes('قايمة طلبات الدفع'));
+    await settle(() => visible(host.textContent).includes('حالة طلب الدفع'));
     const text = visible(host.textContent);
-    expect(text).toContain('قايمة طلبات الدفع للمالك أو الأدمن');
+    // الأساس (e910a2a): المحاسب بيقرأ القايمة — وده اللي `tabAccess: accountant: 'read'` بيوصفه.
+    expect(text).toContain('حالة طلب الدفع');
+    expect(text).toContain('الاعتماد والرفض بيتعملوا من حساب مالك أو أدمن');
     expect(text).not.toContain('الصفحة مش متاحة لحسابك');
-    expect(host.querySelector('.billing-panel table')).toBeNull();
-    expect(calls()).toBe(0);
+    // مفيش أي إجراء اعتماد أو رفض، والنداء للقايمة بيحصل (قراءة).
+    const buttons = [...host.querySelectorAll('button')].map((b) => visible(b.textContent));
+    expect(buttons).not.toContain('تأكيد');
+    expect(buttons).not.toContain('رفض');
+    expect(calls()).toBeGreaterThan(0);
     // م٢: اسم التاب في الشريط من جدول المسارات — الشاشة مابتمررش اسم تاب خلاص.
     expect(visible(host.querySelector('.cp-crumbs')?.textContent)).toContain('مراجعة طلبات الدفع');
   });

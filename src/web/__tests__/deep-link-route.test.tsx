@@ -33,6 +33,16 @@ describe('لينك مباشر في الهاش', () => {
     expect(window.location.hash).toBe('#/ledgerReports');
   });
 
+  // م٤: المصروف سجل في المسار — `#/expenses/<id>` بيفتح شاشة المصروف نفسها (اسم المسار «مصروف»)،
+  // مش قايمة المصروفات. الهوية في الرابط هي اللي بتقول الشل يفتح السجل.
+  it('لينك مصروف بالسجل بيفتح شاشة المصروف من الرابط', async () => {
+    window.history.replaceState(null, '', '/#/expenses/01ARZ3NDEKTSV4RRFFQ69G5FAV');
+    boot('owner');
+    await render(<App />);
+    expect(title()).toBe('مصروف');
+    expect(window.location.hash).toBe('#/expenses/01ARZ3NDEKTSV4RRFFQ69G5FAV');
+  });
+
   it('لينك اتلزق في تاب شغّال (hashchange من غير popstate) بينقل للشاشة', async () => {
     window.history.replaceState(null, '', '/#/');
     boot('owner');

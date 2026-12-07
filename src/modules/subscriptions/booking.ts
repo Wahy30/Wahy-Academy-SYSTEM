@@ -4,6 +4,8 @@ import type { Tx } from '../../contracts/module';
 import { ulid } from '../../shared/ulid';
 import { addDays, isLocalTime, localDate, zonedToUtc } from '../../shared/time';
 import { exactConflicts, fromRange, occurrencesIn, offsetRegimes, outsideAvailability, recurringConflicts, selfConflicts, transitionWindows, type DatedRecurring } from '../../shared/recurring';
+import { reasonText } from '../../shared/reason-text';
+import { zoneLabel } from '../../shared/tz-label';
 import { settingNumber } from '../core/queries';
 import { CANONICAL_FAMILY_SQL, CHILD_IN_FAMILY_SQL, getFamily } from '../families/queries';
 import { computeStage, NOT_DISQUALIFIED_SQL } from '../pipeline/queries';
@@ -115,8 +117,16 @@ export async function checkPlan(ctx: Ctx, p: Plan) {
   tx.assert(NOT_DISQUALIFIED_SQL, [p.familyId]);
 
   const t = await getTeacher(db, p.teacherId);
-  if (!t) throw new BookingError('not_found', 'teacher not found', 'teacher_not_bookable', 'teacher_unavailable');
-  if (!(await db.prepare(BOOKABLE_TEACHER_SQL).bind(t.id).first())) throw new BookingError('conflict', 'teacher is inactive or has no linked active teacher account', 'teacher_not_bookable', 'teacher_unavailable');
+  if (!t) throw new BookingError('not_found', 'teacher not found', 'teacher_not_bookable', 'teacher_not_linked');
+  if (!(await db.prepare(BOOKABLE_TEACHER_SQL).bind(t.id).first())) {
+    // QA ٧ ديسمبر: «المدرس مش مفعّل أو مش متاح» كانت رسالة واحدة لـ٣ حالات مختلفة. هنا بنفرّقها بسبب حقيقي واحد لكل حالة.
+    const why = await db.prepare(`SELECT t.active AS active, t.deleted_at AS deleted_at,
+        (SELECT COUNT(*) FROM users u WHERE u.id = t.user_id AND u.active = 1 AND u.deleted_at IS NULL AND u.role = 'teacher') AS linked,
+        (SELECT COUNT(*) FROM teacher_suspensions x WHERE x.user_id = t.user_id AND x.lifted_at IS NULL AND x.deleted_at IS NULL) AS suspended
+      FROM teachers t WHERE t.id = ?1`).bind(t.id).first<{ active: number; deleted_at: string | null; linked: number; suspended: number }>();
+    const publicReason = why?.suspended ? 'teacher_suspended' : why?.deleted_at !== null ? 'teacher_inactive' : why?.active === 0 ? 'teacher_inactive' : 'teacher_not_linked';
+    throw new BookingError('conflict', `teacher is not bookable (${publicReason})`, 'teacher_not_bookable', publicReason);
+  }
   tx.assert(BOOKABLE_TEACHER_SQL, [t.id]);
 
   const items: DatedRecurring[] = p.schedules.map((s, i) => ({
@@ -141,7 +151,12 @@ export async function checkPlan(ctx: Ctx, p: Plan) {
     throw new BookingError('validation', 'schedule entries overlap each other', 'schedule_conflict');
   }
   if (outsideAvailability(items, slots, regimes).length || exactAvailabilityMisses(items, slotRows, windows).length) {
-    throw new BookingError('conflict', `schedule is outside the teacher's availability${dstNote}`, 'teacher_unavailable', 'teacher_unavailable');
+    // نفس السبب كان بيغطي حالتين: ميعاد برّه الإتاحة فعلًا، وميعاد جوه الإتاحة بس بتوقيت تاني (فرق توقيت بين الأسرة والمدرس).
+    // لو الميعاد بيقع جوه إتاحة المدرس بالساعة بتوقيتها هي، يبقى الفرق توقيت — والرسالة تقول التوقيتين.
+    const clock = (v: string) => { const [h, m] = v.split(':').map(Number) as [number, number]; return h * 60 + m; };
+    const zoneMiss = items.map((it) => slots.find((sl) => sl.tz !== p.tz && sl.weekday === it.weekday && clock(it.start) >= clock(sl.start) && clock(it.start) + it.minutes <= clock(sl.start) + sl.minutes)).find((x) => x !== undefined);
+    if (zoneMiss !== undefined) throw new BookingError('conflict', reasonText('teacher_timezone_mismatch', { family: zoneLabel(p.tz), teacher: zoneLabel(zoneMiss.tz) }), 'teacher_unavailable', 'teacher_timezone_mismatch');
+    throw new BookingError('conflict', `schedule is outside the teacher's availability${dstNote}`, 'teacher_unavailable', 'teacher_outside_availability');
   }
   if (recurringConflicts(items, teacherRec.items, regimes).length || exactConflicts(items, teacherRec.items, windows).length) {
     throw new BookingError('conflict', `schedule overlaps another subscription of this teacher${dstNote}`, 'schedule_conflict');

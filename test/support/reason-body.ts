@@ -1,7 +1,7 @@
 // قرار أحمد 4 Dec 2026: عقد جسم الخطأ = { code, reason?, field?, message }، و`message` = نص السبب العربي من مصدر واحد
 // (src/shared/reason-text.ts). التفصيل الإنجليزي اللي بيتبعت لـApiError بيتسجل في السجل (logRejected) ومبيظهرش للمستخدم.
 import { expect } from 'vitest';
-import { REASON_TEXT } from '../../src/shared/reason-text';
+import { REASON_TEXT, REASON_TEXT_PARAM } from '../../src/shared/reason-text';
 
 export function expectErrorBody(j: unknown, code: string, detail?: string, reason?: string) {
   const e = (j as { error: { code: string; message: string; reason?: string } }).error;
@@ -11,7 +11,11 @@ export function expectErrorBody(j: unknown, code: string, detail?: string, reaso
     // الرسالة العربية المفصّلة اللي المسار بيبعتها (اسم الموظف/اسم المصدر) بقت هي اللي تظهر،
     // والقاموس العام بقى احتياطي للرسائل الإنجليزية الداخلية بس (app.ts، QA 5 ديسمبر).
     if (detail !== undefined && /[\u0600-\u06FF]/.test(detail)) expect(e.message).toBe(detail);
-    else {
+    else if (REASON_TEXT_PARAM[e.reason as keyof typeof REASON_TEXT_PARAM] !== undefined) {
+      // أسباب بالمعاملات (سقف الخصم، فرق التوقيت): النص لازم يبقى النسخة اللي فيها القيم الحقيقية، مش النص العام.
+      expect(e.message).not.toBe(REASON_TEXT[e.reason as keyof typeof REASON_TEXT]);
+      expect(e.message).toMatch(/[\u0600-\u06FF]/);
+    } else {
       expect(e.message).toBe(REASON_TEXT[e.reason as keyof typeof REASON_TEXT]);
       if (detail !== undefined) expect(e.message).not.toBe(detail);
     }

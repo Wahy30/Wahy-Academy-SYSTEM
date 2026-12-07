@@ -497,12 +497,13 @@ describe('الصلاحيات', () => {
 // E-1 (جرد رسائل الخطأ — QA 5 ديسمبر): مسارات الحجز كانت بترجّع الرسالة الإنجليزية الخام. كل سبب بقى له كود
 // ونص عربي فيه خطوة الإصلاح، والجسم بيحمل الاتنين.
 describe('E-1: أسباب الحجز بتوصل للواجهة بالكود والنص العربي', () => {
-  it('ميعاد برّا إتاحة المدرس ← 409 teacher_unavailable', async () => {
+  // QA ٧ ديسمبر: السبب القديم teacher_unavailable كان بيغطي ٣ حالات؛ الميعاد برّه الإتاحة بقى له سببه الخاص.
+  it('ميعاد برّا إتاحة المدرس ← 409 teacher_outside_availability', async () => {
     const t = await teacher();
     const f = await family('+12125550991');
     const r = await subscribe(f.childId, t, 30, [['10:00']]);
     expect(r.status).toBe(409);
-    expectErrorBody(r.json, 'conflict', undefined, 'teacher_unavailable');
+    expectErrorBody(r.json, 'conflict', undefined, 'teacher_outside_availability');
   });
   it('حجز تاني متعارض لنفس الطفل ← 409 child_booking_conflict', async () => {
     const t1 = await teacher();

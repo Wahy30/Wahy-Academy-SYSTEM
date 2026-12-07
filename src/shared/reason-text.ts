@@ -70,6 +70,12 @@ export const REASON_TEXT: Record<ApiErrorReason, string> = {
   result_uncertain: 'مش عارفين لو العملية اتسجلت. راجع السجل الأول، وبعدها أعد نفس الطلب من غير ما تغيّر أي بيانات.',
   insecure_context: 'متصفحك مش بيسمح بتأمين العملية دي. افتح النظام على رابط https وبمتصفح محدّث، وبعدها جرّب تاني.',
   section_unavailable: 'القسم ده مش متاح لحسابك دلوقتي. لو محتاجه، المالك هو اللي يفعّله من الصلاحيات.',
+  // الحجز (QA ٧ ديسمبر): «المدرس مش مفعّل أو مش متاح» كانت بتغطي ٣ حالات مختلفة — بقى لكل حالة نصها.
+  teacher_not_linked: 'المدرس ده مش مربوط بحساب معلّم نشط، فمينفعش تحجز معاه. اربط حسابه من صفحة المدرسين أو اختار مدرس تاني.',
+  teacher_inactive: 'ملف المدرس موقوف مش نشط، فمينفعش تحجز معاه دلوقتي. فعّله من صفحة المدرسين أو اختار مدرس تاني.',
+  teacher_suspended: 'حساب المدرس عليه تعليق مؤقت، فمينفعش تحجز معاه دلوقتي. شيل التعليق من صفحة المدرسين أو اختار مدرس تاني.',
+  teacher_outside_availability: 'المواعيد اللي اخترتها برّه إتاحة المدرس. شوف إتاحة المدرس في صفحته واختار ميعاد جواها.',
+  teacher_timezone_mismatch: 'الميعاد برّه إتاحة المدرس بسبب فرق التوقيت. راجع إتاحة المدرس بتوقيته قبل ما تأكّد.',
   discount_over_cap: 'الخصم أكبر من الحد المسموح. قلّل نسبة الخصم أو المبلغ، ولو لازم خصم أكبر من السقف المالك هو اللي يعتمده.',
   // مصدر يومية مقفول — النص المفصّل بيتبني في ledgerSourceOff وفي مساعدات الوركر، وده احتياطي لأي عميل.
   ledger_source_switched_off: 'مصدر اليومية اللي العملية دي بتحتاجه مقفول على النظام دلوقتي. المالك هو اللي بيفتحه من شاشة «إعدادات الحسابات»، قسم «مصادر دفتر الحسابات»، وبعد ما يفتحه جرّب تاني.',
@@ -103,6 +109,7 @@ export const ACCOUNTING_REASON_TEXT: Record<string, string> = {
 export type ReasonParams = Readonly<Record<string, string | number>>;
 
 export const REASON_TEXT_PARAM: Partial<Record<ApiErrorReason, (params: ReasonParams) => string>> = {
+  teacher_timezone_mismatch: (p) => `الميعاد برّه إتاحة المدرس بسبب فرق التوقيت: الأسرة بتوقيت ${p.family}، والمدرس بتوقيت ${p.teacher}. راجع الميعاد بالتوقيتين قبل ما تأكّد.`,
   discount_over_cap: (p) => {
     const used = p.used, cap = p.cap;
     return `الخصم ${used} أكبر من الحد المسموح ${cap}. قلّل الخصم لحد ${cap} أو أقل، ولو لازم أكتر من كده المالك هو اللي يعتمده.`;
@@ -110,8 +117,14 @@ export const REASON_TEXT_PARAM: Partial<Record<ApiErrorReason, (params: ReasonPa
 };
 
 /** النص النهائي: النسخة بالمعاملات لو موجودة والقيم متاحة، وإلا النص العام من المصدر الواحد. */
+const REQUIRED_PARAMS: Partial<Record<ApiErrorReason, readonly string[]>> = {
+  discount_over_cap: ['used', 'cap'],
+  teacher_timezone_mismatch: ['family', 'teacher'],
+};
+
 export function reasonText(reason: ApiErrorReason, params?: ReasonParams): string {
   const fn = REASON_TEXT_PARAM[reason];
-  if (fn !== undefined && params !== undefined && params.used !== undefined && params.cap !== undefined) return fn(params);
+  const need = REQUIRED_PARAMS[reason] ?? [];
+  if (fn !== undefined && params !== undefined && need.every((k) => params[k] !== undefined)) return fn(params);
   return REASON_TEXT[reason];
 }

@@ -3,6 +3,7 @@
 // عشان الشاشة ما تحتاجش تلف على أكتر من مصدر وتقرر الأهلية بنفسها (الخادم هو الحكم، والفعل غير المؤهل بيتعطّل بسبب آمن).
 // الصلاحيات: billing.read للمستند (زي شاشة الفاتورة الحالية)، وbilling.recordPayment لبيانات الفلوس،
 // billing.voidInvoice للإلغاء/الإرجاع، billing.readLedger للقيود، billing.notes للملاحظات. الفعل غير المصرّح به مبيتبعتش أصلاً.
+import { invoiceState } from './invoice-state';
 import { paymentReversedSql } from './queries';
 import { ApiError } from '../../contracts/api';
 import type { Permission } from '../../contracts/permissions';
@@ -87,6 +88,8 @@ const REASONS = {
   issuedOnly: 'الإجراء ده على الفاتورة الصادرة بس.',
   // نفس تسمية قاموس الحالة (settlementLabels.paid = «مسددة») عشان مفيش صياغة موازية في الشاشة.
   settled: 'الفاتورة مسددة.',
+  // قرار اللجنة 7 ديسمبر 2026: السبب لازم يقول اللي قفل الفاتورة — إشعار أو رصيد مش فلوس.
+  settledByCredit: 'مفيش متبقي على الفاتورة — اتقفلت بإشعار دائن أو رصيد مطبّق.',
   // 5 ديسمبر: كانت نفس جملة البانر بالحرف، فصفحة الفاتورة الملغاة كانت بتعرض «الفاتورة ملغاة.» مرتين.
   void: 'مش متاح على فاتورة ملغاة.',
   noPermission: 'الإجراء مش متاح لحسابك.',
@@ -154,6 +157,15 @@ export async function readInvoicePage(ctx: Ctx, id: string) {
   const paymentLink = !!(await ctx.db.prepare(PAYMENT_LINK_SQL).bind(id).first());
   const replacement = (await ctx.db.prepare(REPLACEMENT_SQL).bind(id).first<{ draft_id: string }>())?.draft_id ?? null;
   const paid = doc.paid_amount, creditApplied = doc.credit_applied, noteReduction = doc.credit_note_reduction, remaining = doc.remaining;
+  // قرار اللجنة 7 ديسمبر 2026 (المرحلة ٢): الحراس بيتقرروا من المتبقي الحقيقي مش من `status !== 'paid'`.
+  // الفاتورة المقفولة بإشعار متبقيها صفر و`status` المخزّن عليها paid — الاتنين لازم يقفلوا الزرار، بس السبب مختلف.
+  const settleState = Number.isSafeInteger(paid) && Number.isSafeInteger(creditApplied) && Number.isSafeInteger(noteReduction)
+    ? invoiceState({ total: inv.total, paid: paid as number, credited: (creditApplied as number) + (noteReduction as number), void: status === 'void' })
+    : null;
+  const dueLeft = settleState ? settleState.remaining : (typeof remaining === 'number' ? remaining : null);
+  const owesNothing = dueLeft !== null && dueLeft <= 0;
+  const closedByCredit = settleState?.settlement === 'settled_by_credit' || settleState?.settlement === 'mixed_settlement';
+  const settledReason = closedByCredit ? REASONS.settledByCredit : REASONS.settled;
   const noMoney = paid === 0 && creditApplied === 0 && noteReduction === 0;
 
   const payments = g.moneyRead ? (await ctx.db.prepare(PAYMENTS_SQL).bind(id).all<{ id: string; reference: string | null; paid_at: string; amount: number; currency: string; kind: string; reversed: number }>()).results.map(p => ({ ...p, reversed: p.reversed === 1 })) : null;
@@ -183,16 +195,16 @@ export async function readInvoicePage(ctx: Ctx, id: string) {
   }
 
   const review = await readInvoiceReview(ctx, id);
-  const returnBlock = issued && status !== 'paid' && managed ? (await firstReturnGuard(ctx.db, id)) ?? (locked ? REASONS.locked : null) : null;
+  const returnBlock = issued && !owesNothing && managed ? (await firstReturnGuard(ctx.db, id)) ?? (locked ? REASONS.locked : null) : null;
   const actions: Actions = {
     edit_draft: hidden,
     confirm_draft: hidden,
     cancel_draft: hidden, delete_draft: hidden,
-    record_payment: g.finance && g.canRecordPayment ? (issued && status !== 'paid' && managed ? show(true) : show(false, status === 'void' ? REASONS.void : status === 'paid' ? REASONS.settled : REASONS.notManaged)) : hidden,
-    apply_credit: g.finance && g.ledgerAdmin ? (issued && status !== 'paid' && managed && (balances?.max_apply ?? 0) > 0 ? show(true) : show(false, status === 'void' ? REASONS.void : status === 'paid' ? REASONS.settled : !managed ? REASONS.notManaged : REASONS.noCredit)) : hidden,
+    record_payment: g.finance && g.canRecordPayment ? (issued && !owesNothing && managed ? show(true) : show(false, status === 'void' ? REASONS.void : owesNothing ? settledReason : REASONS.notManaged)) : hidden,
+    apply_credit: g.finance && g.ledgerAdmin ? (issued && !owesNothing && managed && (balances?.max_apply ?? 0) > 0 ? show(true) : show(false, status === 'void' ? REASONS.void : owesNothing ? settledReason : !managed ? REASONS.notManaged : REASONS.noCredit)) : hidden,
     credit_note: g.finance && g.ledgerAdmin ? (issued && managed ? show(true) : show(false, status === 'void' ? REASONS.void : REASONS.notManaged)) : hidden,
     // DEF-2: نفس الحراسات بنفس الترتيب اللي السيرفر بيرفض بيه (firstReturnGuard)، فالسبب المعروض هو السبب اللي هيظهر فعلًا.
-    return_to_draft: g.voidInvoice ? (issued && status !== 'paid' && managed && returnBlock === null ? show(true) : show(false, status === 'void' ? REASONS.void : status === 'paid' ? REASONS.settled : !managed ? REASONS.notManaged : returnBlock ?? REASONS.moneyLinked)) : hidden,
+    return_to_draft: g.voidInvoice ? (issued && !owesNothing && managed && returnBlock === null ? show(true) : show(false, status === 'void' ? REASONS.void : owesNothing ? settledReason : !managed ? REASONS.notManaged : returnBlock ?? REASONS.moneyLinked)) : hidden,
     preview: g.read ? show(true) : hidden,
     note: g.notes ? show(true) : hidden,
     ledger: g.ledger ? show(true) : hidden,
@@ -205,7 +217,7 @@ export async function readInvoicePage(ctx: Ctx, id: string) {
   // والحد الأقصى 50 عنصر، والملاحظة تظهر بنصها لمن عنده billing.notes بس.
   // QA 5 ديسمبر 2026: تاريخ الفاتورة وتاريخ الترحيل لازم يبانوا في القراءة، مش في التأكيد بس.
   const dates = await ctx.db.prepare("SELECT i.invoice_date,(SELECT j.posting_date FROM journal_entries j WHERE j.source_type='invoice' AND j.source_id=i.id AND j.posting_kind='issue' AND j.status='posted') AS posting_date FROM invoices i WHERE i.id=?1").bind(id).first<{ invoice_date: string | null; posting_date: string | null }>();
-  return { ...doc, invoice: { ...inv, invoice_date: dates?.invoice_date ?? null, posting_date: dates?.posting_date ?? null }, posting_date: dates?.posting_date ?? null, actions, managed, pending_request: pendingRequest, replacement_draft_id: replacement, returned: replacement !== null && status === 'void', payments, credit_notes: creditNotes, balances, notes, activity, chatter: chatterOf(activity, notes), review };
+  return { ...doc, invoice: { ...inv, invoice_date: dates?.invoice_date ?? null, posting_date: dates?.posting_date ?? null, document: settleState?.document ?? (status === 'void' ? 'void' : 'issued'), settlement: settleState?.settlement ?? null, credited_amount: settleState?.creditedAmount ?? null, remaining: settleState?.remaining ?? (typeof remaining === 'number' ? remaining : null) }, posting_date: dates?.posting_date ?? null, actions, managed, pending_request: pendingRequest, replacement_draft_id: replacement, returned: replacement !== null && status === 'void', payments, credit_notes: creditNotes, balances, notes, activity, chatter: chatterOf(activity, notes), review };
 }
 
 /** ملاحظة داخلية على الفاتورة: صلاحية billing.notes مستقلة — مش لازم معاها أي صلاحية فلوس. append-only ومسجّلة في audit_log. */

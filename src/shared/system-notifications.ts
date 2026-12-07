@@ -31,6 +31,17 @@ export const NOTIFICATION_RULES: readonly NotificationRule[] = [
   { prefix: 'fx_rate:', category: 'ledger', severity: 'warning', link: 'fxSettings' },
   { prefix: 'portal_login_flood:', category: 'security', severity: 'warning', link: 'settings' },
 ];
+/**
+ * مفاتيح مش إشعارات للمالك: أكواد استعادة كلمة السر. دي حدث أمني بيتسجل في سجل المراجعة (ومهمة النظام بتاعته)،
+ * ومش بتدخل مركز إشعارات المالك — ٢٨ كود من ٣٤ إشعار كانوا أكواد استعادة، فالجرد بيغرق في ضجيج مش محتاجه.
+ * أي نوع جديد مش عايز يظهر في المركز بيتضاف هنا، والقاعدة بتسري على السجل القديم كمان لأنها بتتطبق وقت القراءة.
+ */
+export const NOTIFICATION_EXCLUDED_PREFIXES: readonly string[] = ['reset_code_issued:', 'reset_code_flagged:'];
+export const isNotifiable = (dedupeKey: string): boolean => !NOTIFICATION_EXCLUDED_PREFIXES.some(p => dedupeKey.startsWith(p));
+/** نفس القاعدة في SQL على عمود dedupe_key (بيتمرر باسم الـ alias). مقارنة بادئة بالحرف، مش LIKE، عشان `_` مش wildcard. */
+export const notificationScopeSql = (column: string): string =>
+  NOTIFICATION_EXCLUDED_PREFIXES.map(p => `substr(${column}, 1, ${p.length}) <> '${p}'`).join(' AND ');
+
 const FALLBACK: Omit<NotificationRule, 'prefix'> = { category: 'system', severity: 'warning', link: 'tasks' };
 
 export function classifyNotification(dedupeKey: string): Omit<NotificationRule, 'prefix'> {

@@ -7,7 +7,7 @@ import { effectiveScope } from '../../contracts/effective-grants';
 import { readJsonObject } from '../../shared/body';
 import { ulid } from '../../shared/ulid';
 import {
-  classifyNotification, notificationState, notificationTitle, NOTIFICATION_FILTERS, NOTIFICATION_PAGE_SIZE,
+  classifyNotification, notificationState, notificationTitle, NOTIFICATION_FILTERS, NOTIFICATION_PAGE_SIZE, notificationScopeSql,
   type LiveSignal, type NotificationFilter, type NotificationPage, type NotificationSummary, type SystemNotification,
 } from '../../shared/system-notifications';
 import { CRON_STALE_AFTER_MS } from '../../worker/cron-health-policy';
@@ -42,7 +42,7 @@ const CURSOR = /^(\d{4}-\d{2}-\d{2}T[\d:.]+Z)\|([A-Za-z0-9_]{1,64})$/;
 export async function listNotifications(db: D1Database, userId: string, filter: NotificationFilter, cursor: string | null): Promise<NotificationPage> {
   const m = cursor === null ? null : CURSOR.exec(cursor);
   if (cursor !== null && !m) throw new ApiError('validation', 'مؤشر الصفحة مش صالح. ارجع لأول القائمة.');
-  const where = ['n.deleted_at IS NULL'];
+  const where = ['n.deleted_at IS NULL', notificationScopeSql('n.dedupe_key')];
   if (filter === 'unread') where.push(UNREAD);
   if (filter === 'open') where.push("t.status = 'open' AND t.deleted_at IS NULL");
   if (m) where.push('(n.last_at < ?2 OR (n.last_at = ?2 AND n.id < ?3))');
@@ -84,7 +84,7 @@ export async function notificationSummary(db: D1Database, userId: string, now: D
   const keys = (await db.prepare(
     `SELECT n.dedupe_key FROM system_notifications n
      LEFT JOIN system_notification_reads r ON r.notification_id = n.id AND r.user_id = ?1
-     WHERE n.deleted_at IS NULL AND ${UNREAD}`,
+     WHERE n.deleted_at IS NULL AND ${notificationScopeSql('n.dedupe_key')} AND ${UNREAD}`,
   ).bind(userId).all<{ dedupe_key: string }>()).results;
   return { unread: keys.length, unread_critical: keys.filter(k => classifyNotification(k.dedupe_key).severity === 'critical').length, live: await liveSignals(db, now) };
 }
@@ -94,7 +94,7 @@ export function markNotificationsRead(tx: Tx, userId: string, target: { all: tru
   const upsert = `INSERT INTO system_notification_reads (id, notification_id, user_id, read_at, created_at, created_by, updated_at, updated_by)
     SELECT ?1 || n.id, n.id, ?2, ?3, ?3, ?4, ?3, ?4 FROM system_notifications n
     LEFT JOIN system_notification_reads r ON r.notification_id = n.id AND r.user_id = ?2
-    WHERE n.deleted_at IS NULL AND ${UNREAD} AND n.alerted_at <= ?3 %IDS%
+    WHERE n.deleted_at IS NULL AND ${notificationScopeSql('n.dedupe_key')} AND ${UNREAD} AND n.alerted_at <= ?3 %IDS%
     ON CONFLICT (notification_id, user_id) DO UPDATE SET read_at = excluded.read_at, updated_at = excluded.updated_at, updated_by = excluded.updated_by`;
   const prefix = ulid() + '_';
   if ('all' in target) {

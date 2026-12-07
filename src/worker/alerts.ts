@@ -5,7 +5,7 @@
 // (الـ override ده شغال من دلوقتي لو اتحط، بس مفيش شاشة ليه لسه).
 import type { ActorRef } from '../contracts/types';
 import { ulid } from '../shared/ulid';
-import { notificationTitle } from '../shared/system-notifications';
+import { isNotifiable, notificationTitle } from '../shared/system-notifications';
 
 export const SYSTEM_ALERT_ASSIGNEE_SETTING = 'tasks.system_alert_assignee_id';
 export const DEFAULT_SYSTEM_ALERT_ASSIGNEE = 'role:admin';
@@ -66,6 +66,8 @@ export function systemAlertStatements(db: D1Database, a: SystemAlert): D1Prepare
  * أي وحدة عايزة تنبه الإدارة تستخدم `systemAlertStatements` — ده بيكتب المهمة والإشعار مع بعض.
  */
 export function systemNotificationStatement(db: D1Database, dedupeKey: string, rawTitle: string, actor: ActorRef, at: string): D1PreparedStatement {
+  // مفتاح مستبعد من مركز إشعارات المالك (زي أكواد استعادة كلمة السر): المهمة والسجل بيتكتبوا عادي، الإشعار لأ.
+  if (!isNotifiable(dedupeKey)) return db.prepare('SELECT 1');
   return db
     .prepare(
       `INSERT INTO system_notifications (id, dedupe_key, title, occurrences, first_at, last_at, alerted_at, created_at, created_by, updated_at, updated_by)

@@ -198,3 +198,31 @@ it('a concurrent reassignment invalidates the commit guard without leaving a mes
   await expect(postMessage({db:env.DB,tx,auth:authorize(p,'chatter.post')!,now:new Date()},'family',f.family.id,{body:'fixture'})).rejects.toMatchObject({code:'conflict'});
   expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM entity_messages WHERE entity_id=?').bind(f.family.id).first()).toEqual({n:0});
 });
+
+it('سجل المراجعة بيتقرا في نفس الخط الزمني: نفس الترتيب، مفيش تكرار، والضجيج الداخلي مستبعد', async () => {
+  const { family } = await createCard('+12025550159');
+  const aud = (id: string, action: string, at: string) => env.DB.prepare("INSERT INTO audit_log(id,user_id,actor,entity,entity_id,action,before_json,after_json,request_id,at) VALUES(?1,NULL,'user:u_owner','families',?2,?3,NULL,NULL,NULL,?4)").bind(id, family.id, action, at);
+  await env.DB.batch([
+    aud('a_create', 'create', '2026-12-05T09:00:00.000Z'),
+    aud('a_cache', 'stage_cache', '2026-12-05T09:01:00.000Z'),
+    aud('a_merge', 'merge_children', '2026-12-05T09:02:00.000Z'),
+    aud('a_dup', 'create', '2026-12-05T09:03:00.000Z'),
+  ]);
+  // صف نظام مكتوب لنفس الحدث في نفس الثانية ← سطر السجل بتاعه بيتجاهل (مصدرين لنفس الحدث)
+  await env.DB.prepare("INSERT INTO entity_messages(id,entity_type,entity_id,kind,body,created_by,created_at) VALUES('m_sys','family',?1,'system','تم إنشاء فاتورة','module:billing','2026-12-05T09:03:00.000Z')").bind(family.id).run();
+  const url = `/api/chatter/family/${family.id}`;
+  const body = await (await call(rt, 'GET', url, { role: 'owner' })).json() as { rows: { id: string; kind: string; body: string; created_at: string }[]; next: string | null };
+  const ids = body.rows.map((r) => r.id);
+  // الضجيج الداخلي مستبعد، والمكرر اتشال، والترتيب واحد على المصدرين
+  expect(ids).not.toContain('audit:a_cache');
+  expect(ids).not.toContain('audit:a_merge');
+  expect(ids).not.toContain('audit:a_dup');
+  expect(ids.indexOf('m_sys')).toBeLessThan(ids.indexOf('audit:a_create'));
+  expect(body.rows.find((r) => r.id === 'audit:a_create')).toMatchObject({ kind: 'system', body: 'مالك تجريبي — اتسجل' });
+  // نفس المؤشر بيشتغل على الرسائل وصفوف السجل مع بعض
+  const first = await (await call(rt, 'GET', url + '?limit=2', { role: 'owner' })).json() as { rows: { id: string; created_at: string }[]; next: string | null };
+  expect(first.rows.map((r) => r.id)).toEqual(ids.slice(0, 2));
+  expect(first.next).toBe(first.rows[1]!.created_at + '|' + first.rows[1]!.id);
+  const second = await (await call(rt, 'GET', url + '?limit=2&before=' + encodeURIComponent(first.next!), { role: 'owner' })).json() as { rows: { id: string }[] };
+  expect(second.rows[0]!.id).toBe(ids[2]);
+});

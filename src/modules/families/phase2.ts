@@ -13,6 +13,7 @@ import { queueFamily } from './create-ops';
 import { PRIORITIES, PRIORITY_REASON_LABELS, type PriorityReasonKey } from './keys';
 import { CANONICAL_FAMILY_SQL, familyIdByPhone, getFamilyScoped, isAnonymized, mergePath } from './queries';
 import type { Ctx } from './service';
+import { requireExpectedUpdatedAt } from '../../shared/expected-updated-at';
 
 const invalid = (m: string): never => { throw new ApiError('validation', m); };
 const SYSTEM_AUTH: Authorization = { principal: { kind: 'service', tokenId: 'respondio', scopes: [] }, permission: 'families.write', scope: 'all' };
@@ -108,7 +109,7 @@ export const onPrioritySuggested: EventHandler<'family.prioritySuggested'> = asy
 /** الموظف بيأكد الاقتراح (priority = المقترح) أو بيتجاهله — الاتنين بيمسحوا الاقتراح. */
 export async function decidePrioritySuggestion(ctx: Ctx, familyId: string, input: Record<string, unknown>) {
   if (input.decision !== 'accept' && input.decision !== 'dismiss') invalid('decision: accept / dismiss');
-  if (typeof input.expected_updated_at !== 'string') invalid('expected_updated_at required');
+  requireExpectedUpdatedAt(input.expected_updated_at);
   const f = await getFamilyScoped(ctx.db, ctx.auth, familyId);
   if (!f.priority_suggested) throw new ApiError('conflict', 'no suggestion');
   const at = ctx.now.toISOString();

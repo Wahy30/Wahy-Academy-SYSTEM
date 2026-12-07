@@ -13,6 +13,7 @@ import { storedClient, readStored } from './connection';
 import { sendBlock } from './guard';
 import { BROADCAST_BATCH, BROADCAST_JOB, SEGMENT_FILTERS, SEGMENT_FILTER_LABELS, segmentFilterText, SEGMENT_MAX, SEND_BLOCK_LABELS, type SegmentFilter, type SendBlock, type TemplateCategory } from './keys';
 import { insertMessage, refreshWindow, sendFacts, type Ctx } from './service';
+import { requireExpectedUpdatedAt } from '../../shared/expected-updated-at';
 
 const invalid = (m: string): never => { throw new ApiError('validation', m); };
 const userId = (ctx: Ctx) => (ctx.auth.principal.kind === 'user' ? ctx.auth.principal.userId : ctx.auth.principal.tokenId);
@@ -196,7 +197,7 @@ export async function approveBroadcast(ctx: Ctx, id: string, input: Record<strin
   const b = await getBroadcast(ctx.db, id);
   if (!b) throw new ApiError('not_found', 'broadcast not found');
   if (b.status !== 'draft') throw new ApiError('conflict', 'broadcast is not a draft');
-  if (typeof input.expected_updated_at !== 'string') invalid('expected_updated_at required');
+  requireExpectedUpdatedAt(input.expected_updated_at);
   const stored = await readStored(ctx.db);
   if (!stored?.api_token_ciphertext || !stored.sending_enabled) throw new ApiError('conflict', 'sending_disabled');
   const at = ctx.now.toISOString();

@@ -28,6 +28,7 @@ import { cancelConflicts, dropFutureLessons } from './lesson-ops';
 import { capacityView, checkPlan, fail, oneOf, schedulesInput, warnPercent, type Ctx, type Input, type Plan } from './booking';
 import { generate, horizonDays } from './lesson-generation';
 import { insertSubscription } from './create-ops';
+import { requireExpectedUpdatedAt } from '../../shared/expected-updated-at';
 export { exactAvailabilityMisses } from './booking';
 export type { Ctx } from './booking';
 export { horizonDays, generateBatch } from './lesson-generation';
@@ -42,10 +43,7 @@ function id(v: unknown, field: string): string {
   if (typeof v !== 'string' || !v) fail(`${field} required`);
   return v as string;
 }
-function expected(v: unknown): string {
-  if (typeof v !== 'string' || !v) fail('expected_updated_at required (reload)');
-  return v as string;
-}
+const expected = (v: unknown): string => requireExpectedUpdatedAt(v);
 function utcInstant(v: unknown, field: string): Date {
   if (typeof v !== 'string') fail(`${field} must be an ISO UTC time (e.g. 2026-12-01T18:00:00.000Z)`);
   const d = new Date(v as string);

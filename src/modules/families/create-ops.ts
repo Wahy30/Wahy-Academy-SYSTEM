@@ -9,6 +9,7 @@ import { getUserRef } from '../core/queries';
 import { CHILD_GOAL_KEYS, CHILD_LEVEL_KEYS, PRIORITIES, RELATIONS, SOURCE_KEYS, TEACHER_GENDER_PREFS } from './keys';
 import { getFamilyScoped } from './queries';
 import { isSuppressed, suppressionIdentities, suppressionMatchIdentities, writeSuppression } from './opt-out';
+import { requireExpectedUpdatedAt } from '../../shared/expected-updated-at';
 type Input = Record<string, unknown>;
 interface WriteCtx { db: D1Database; tx: HandlerTx; auth: Authorization; now: Date }
 export const fail = (m: string): never => {
@@ -64,8 +65,7 @@ export function bool(v: unknown, field: string): boolean {
 export function expected(v: unknown, field = 'expected_updated_at'): string {
   // عيب QA 5 ديسمبر: رسالة الدمج كانت بتقول «expected_updated_at required» والحقل الناقص كان
   // `source_expected_updated_at` — فاللي بيقرا الرسالة بيعيد إرسال نفس الحقل اللي هو مبعوته أصلًا.
-  if (typeof v !== 'string' || !v) fail(`${field} required (reload the card)`);
-  return v as string;
+  return requireExpectedUpdatedAt(v, field);
 }
 
 export function timeZone(v: unknown): string {

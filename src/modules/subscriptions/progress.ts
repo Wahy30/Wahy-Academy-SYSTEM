@@ -12,6 +12,7 @@ import { CANONICAL_FAMILY_SQL } from '../families/queries';
 import { teacherIdByUser } from '../teachers/queries';
 import { getProgressReport, reportNumbers, salesFamilyScope, type ProgressReportRow } from './queries';
 import type { Ctx } from './booking';
+import { requireExpectedUpdatedAt } from '../../shared/expected-updated-at';
 
 const invalid = (m: string): never => { throw new ApiError('validation', m); };
 const isTeacher = (a: Authorization) => a.principal.kind === 'user' && a.principal.role === 'teacher';
@@ -133,7 +134,7 @@ export async function submitReport(ctx: Ctx, input: Record<string, unknown>) {
   if (old) {
     if (old.send_state === 'sent') throw new ApiError('conflict', REASON_TEXT.report_already_sent, 'report_already_sent');
     if (old.content_state === 'approved') throw new ApiError('conflict', REASON_TEXT.report_approved_immutable, 'report_approved_immutable');
-    if (typeof input.expected_updated_at !== 'string') invalid('expected_updated_at required (reload)');
+    requireExpectedUpdatedAt(input.expected_updated_at);
     ctx.tx.expect('progress_reports', old.id, input.expected_updated_at as string);
     ctx.tx.run(
       `UPDATE progress_reports SET memorized_from = ?2, memorized_to = ?3, level_key = ?4, rating = ?5, surah_completed = ?6, teacher_notes = ?7,
@@ -188,7 +189,7 @@ async function reviewable(ctx: Ctx, id: string, input: Record<string, unknown>) 
     if (!(await ctx.db.prepare(ownerSql).bind(r.family_id, own.params[0]).first())) throw new ApiError('not_found', 'report not found');
     ctx.tx.assert(ownerSql, [r.family_id, own.params[0]]); // still true at commit
   }
-  if (typeof input.expected_updated_at !== 'string') invalid('expected_updated_at required (reload)');
+  requireExpectedUpdatedAt(input.expected_updated_at);
   return r;
 }
 

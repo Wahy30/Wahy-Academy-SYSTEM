@@ -69,3 +69,29 @@ describe('GET /billing/payment-reversals/:id', () => {
     expect(ev.reason).toBe('correction');
   });
 });
+
+// 7 ديسمبر 2026 (ميوس): اتأكد إن الخمسة كلهم شغالين على الـAPI مش اتنين بس.
+describe('أكواد سبب العكس الخمسة على الـAPI', () => {
+  const codes = ['correction', 'duplicate_payment', 'recording_error', 'reallocate', 'other'] as const;
+  async function paid() {
+    const { f, id } = await invoice((await createCard('+12025550' + String(500 + phone++))).family.id);
+    const pay = await req('POST', '/billing/payments', 'admin', { family_id: f, amount: 1000, currency: 'USD', paid_at: late, idempotency_key: crypto.randomUUID(), txn_ref: null, allocations: [{ invoice_id: id, amount: 1000 }] });
+    expect(pay.status).toBe(200);
+    return pay.json.payment_id as string;
+  }
+  const body = (payment_id: string, reason_code: string) => ({ payment_id, currency: 'USD', mode: 'cash_correction', reason_code, reversal_reason: 'سبب مكتوب للاختبار', idempotency_key: crypto.randomUUID() });
+  it.each(codes)('يقبل %s ويحفظه زي ما هو', async (code) => {
+    const rev = await req('POST', '/billing/payment-reversals', 'owner', body(await paid(), code));
+    expect(rev.status).toBe(200);
+    const read = await req('GET', `/billing/payment-reversals/${rev.json.payment_reversal_id}`, 'owner');
+    expect(read.status).toBe(200);
+    expect(read.json.reason_code).toBe(code);
+  });
+  it('كود بره القايمة: رسالة بتسمّي الخانة والقيم المسموحة، ومفيش عكس اتسجل', async () => {
+    const bad = await req('POST', '/billing/payment-reversals', 'owner', body(await paid(), 'typo_reason'));
+    expect(bad.status).toBe(400);
+    expect(bad.json.error).toMatchObject({ code: 'validation', reason: 'field_invalid_format', field: 'reason_code' });
+    expect(bad.json.error.message).toContain('reason_code');
+    for (const code of codes) expect(bad.json.error.message).toContain(code);
+  });
+});

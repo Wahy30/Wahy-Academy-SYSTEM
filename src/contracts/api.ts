@@ -57,6 +57,9 @@ export const API_ERROR_REASONS = [
   'link_invalid', 'link_expired', 'link_used', 'link_superseded', 'too_many_attempts',
   // 400 — تحقق
   'field_required', 'field_too_long', 'field_invalid_format', 'currency_mismatch', 'field_unknown', 'filter_unsupported', 'too_many_matches', 'phone_in_note', 'payment_not_found', 'wrong_password',
+  // 7 ديسمبر 2026 (ميوس): توكن التحديث الناقص مالوش سبب خاص، فكان بيتقال «الصفحة مش متزامنة مع النظام» —
+  // نص واجهة مش دقيق لمستدعي API. سبب مستقل بيسمّي الخانة والخطوة.
+  'expected_updated_at_required',
   // 500 — خطأ غير متوقع
   'unexpected',
   // نصوص موحّدة للعميل (7 ديسمبر 2026): نفس المعنى كان متكرر بصيغ مختلفة في المكوّنات

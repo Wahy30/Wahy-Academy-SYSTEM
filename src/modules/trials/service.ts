@@ -28,6 +28,7 @@ import {
   LIST_LIMIT_MAX, SLOTS_DEFAULT_DAYS, SLOTS_MAX_DAYS, TRIAL_MAX_MINUTES, TRIAL_MIN_MINUTES, TRIAL_STATUS_KEYS, type TrialStatus,
 } from './keys';
 import { groupLinkDeadline, groupStage, isWaitingGroupLink, trialScopeWhere, TRIAL_UNCHANGED_SQL, type TrialRow } from './queries';
+import { requireExpectedUpdatedAt } from '../../shared/expected-updated-at';
 
 type Input = Record<string, unknown>;
 
@@ -51,10 +52,7 @@ function id(v: unknown, field: string): string {
   return v as string;
 }
 
-function expected(v: unknown): string {
-  if (typeof v !== 'string' || !v) fail('expected_updated_at required (reload)');
-  return v as string;
-}
+const expected = (v: unknown): string => requireExpectedUpdatedAt(v);
 
 /** لحظة UTC بالشكل الثابت بالظبط (YYYY-MM-DDTHH:MM:SS.sssZ) — المواعيد اللي بتحصل مرة واحدة بتتخزن UTC. */
 function utcInstant(v: unknown, field: string): Date {

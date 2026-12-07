@@ -151,11 +151,30 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
   // م٣.٥: كل تنقّل بيعدّي على حارس التنقّل الأول — لو فيه تغييرات مش محفوظة، الشل بيسأل بدل ما يضيّعها.
   const nav = useNavGuard();
   const routeRef = useRef(route); routeRef.current = route;
-  const pushNow = (r: RouteState) => { setUnknownLink(false); setRoute(r); const h = toHash(r); if (window.location.hash !== h) window.history.pushState({ who: me.user.id }, '', h); }; // M4: كل مدخل متعلّم بصاحبه
+  // م٤ (عيب تنقّل من قياس QA): مكان السكرول ملك المسار مش الشاشة.
+  // كل تنقّل جديد بيبدأ من فوق؛ الرجوع بالـback بيرجّع مكانه. الشاشات مالهاش دعوة بالأمر ده.
+  const scrollMemory = useRef(new Map<string, number>());
+  const navIntent = useRef<'push' | 'pop'>('push');
+  const here = () => toHash(routeRef.current);
+  const rememberScroll = () => { scrollMemory.current.set(here(), Math.max(0, window.scrollY || 0)); };
+  const pushNow = (r: RouteState) => { rememberScroll(); navIntent.current = 'push'; setUnknownLink(false); setRoute(r); const h = toHash(r); if (window.location.hash !== h) window.history.pushState({ who: me.user.id }, '', h); }; // M4: كل مدخل متعلّم بصاحبه
   const push = (r: RouteState) => nav.ask(() => pushNow(r));
   // آخر صفحة لكل قسم لكل مستخدم (بند 4): بتتسجّل على كل تنقّل — بما فيه الرابط المباشر وBack/Forward.
   const routeKey = page + ':' + (familyId ?? '') + ':' + JSON.stringify(args);
   useEffect(() => { rememberPage(me.user.id, route); }, [me.user.id, routeKey]);
+  // تنقّل جديد ← من فوق. رجوع ← مكان الصفحة اللي قبلها. بنعيد التثبيت في الإطار اللي بعد الرسم
+  // لأن المحتوى بيكتمل بعد أول فريم، والرجوع على صفحة لسه بتتحمّل كان بيوقع على صفر.
+  const firstRender = useRef(true);
+  useEffect(() => {
+    // أول رسم مش تنقّل: بنسيب المتصفح يعمل اللي بيعمله (إعادة تحميل الصفحة بترجّع مكانها بنفسها).
+    if (firstRender.current) { firstRender.current = false; navIntent.current = 'push'; return; }
+    const intent = navIntent.current; navIntent.current = 'push';
+    const top = intent === 'pop' ? (scrollMemory.current.get(here()) ?? 0) : 0;
+    const jump = () => window.scrollTo?.({ top, left: 0 });
+    jump();
+    const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(jump) : 0;
+    return () => { if (raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf); };
+  }, [routeKey]);
   const navigate = (next: Page, nextArgs: PageArgs = {}) => push({ page: next, args: nextArgs });
   const openFamily = (id: string) => { if (canOpenPage(me, 'families')) push({ page: 'families', familyId: id, args: { record: id } }); };
   // R1: صفحة الفاتورة الصادرة بتيجي من الرابط (#/billing/<id>) — نفس مسار فتح الفاتورة من القايمة.
@@ -170,7 +189,8 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
   };
   const openDraftEditor = (id: string, draftId?: string) => { if (canOpenPage(me, 'issueInvoice')) push({ page: 'issueInvoice', familyId: id, args: { record: id, ...(draftId ? { draft: draftId } : {}) } }); }; // «تعديل المسودة» من قائمة الفواتير (طلب أحمد 2:20 ص) — بمُعرّف المسودة نفسه (Gemini 121)
   useEffect(() => { // Back/Forward ولينك اتلزق في نفس التاب: المتصفح بيغير الهاش والشل بيتبعه — مفيش خروج ولا شاشة دخول في النص
-    const follow = () => setRoute(guarded(parseHash(window.location.hash)));
+    // الرجوع (popstate/hashchange): بنسجّل مكان الصفحة اللي بنسيبها، والعلم بيقول للإفكت يرجّع مكان الصفحة اللي راجعين لها.
+    const follow = () => { rememberScroll(); navIntent.current = 'pop'; setRoute(guarded(parseHash(window.location.hash))); };
     const onPop = () => {
       const st = window.history.state as { who?: unknown } | null;
       // D-ADD-01: تنقّل الهاش في نفس المستند بيعمل مدخل جديد بـ state فاضي — ده تنقّل المستخدم نفسه، مش مدخل حد تاني.
@@ -204,7 +224,7 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
     window.addEventListener('hashchange', onHash);
     return () => { window.removeEventListener('popstate', onPop); window.removeEventListener('hashchange', onHash); };
   }, [me, nav]);
-  const go = (next: Page, nextArgs?: PageArgs) => { navigate(next, nextArgs); window.scrollTo?.({ top: 0 }); };
+  const go = (next: Page, nextArgs?: PageArgs) => { navigate(next, nextArgs); }; // السكرول بيتظبط في إفكت المسار تحت، مش هنا
   // صفحة الأقسام: الشل بيبقى .launcher-shell والمحتوى .launcher-outlet (ستايل أحمد)
   return <div className={page === 'launcher' ? 'shell app-shell launcher-shell' : 'shell app-shell'}>
     <ShellBar me={me} page={page} args={args} familyId={familyId} onNavigate={go} onLogout={logout} assistant={<AssistantChat page={pageLabel(page)} />} />

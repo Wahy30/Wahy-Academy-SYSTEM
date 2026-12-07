@@ -231,6 +231,16 @@ main table.lv-table { overflow: visible; }
 .list-view :is(.lv-clickable, .lv-card)[tabindex="0"]:focus-visible { outline: 2px solid var(--brand, var(--wahy-primary)); outline-offset: -2px; }
 .list-view .lv-card-top .lv-card-select { display: grid; place-items: center; flex: 0 0 44px; inline-size: 44px; block-size: 44px; margin: 0; padding: 0; align-self: center; cursor: pointer; }
 .list-view .lv-card-top .lv-card-select input[type="checkbox"] { inline-size: 18px; block-size: 18px; min-inline-size: 18px; min-block-size: 18px; max-inline-size: 18px; margin: 0; padding: 0; }
+/* ---------- توزيع أعمدة بالمحتوى (طلب أحمد 7 ديسمبر 2026، قايمة الفواتير) ----------
+   قبل كده على 1600×810: «الفاتورة» و«الاستحقاق» خدوا 424.5px لكل واحد، و«الأسرة» اللي محتاجة 197px خدت 120 واتقصّت.
+   القاعدة: كل عمود بعرض محتواه (width: 1% + المحتوى مايتكسرش)، والعمود المعلَّم `.lv-grow` بياخد الباقي كله.
+   `table-layout: auto` جزء من القاعدة نفسها: مع `fixed` أي `width: 1%` بتبقى ١٪ حرفيًا (15.85px على 1585)
+   فالعمود بيتفعّص بدل ما ياخد عرض محتواه — وده اللي كان بيحصل قبل كده.
+   البوابة `data-sizing="content"` على الجدول نفسه: أي ليست ما حدّدتش عمود مرن ما بتتأثرش (زي ما هي بالحرف). */
+.lv-table[data-sizing="content"] { table-layout: auto; }
+.lv-table[data-sizing="content"] thead th:not(.lv-grow):not(.lv-check):not(.lv-num) { width: 1%; }
+.lv-table[data-sizing="content"] thead th.lv-grow { width: auto; }
+.lv-table[data-sizing="content"] tbody td:not(.lv-grow) { white-space: nowrap; }
 .list-view[data-view="list"] { max-inline-size: 100%; overscroll-behavior-x: contain; scrollbar-color: var(--border-strong) transparent; }
 .list-view[data-view="list"]:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 .lv-scroll-hint { margin: .2rem 0; color: var(--muted); font-size: .75rem; }

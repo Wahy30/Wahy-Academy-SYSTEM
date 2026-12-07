@@ -37,39 +37,23 @@ it('شريط أزرار القايمة صندوق سحب على العرض ال�
   expect(block).toMatch(/\.wahy-odoo-actions > \* \{ flex: 0 0 auto/);
 });
 
-it('من 1024 وطلع جدول قايمة الفواتير بيدخل الحاوية بدون سحب (عيب 1280 وعيب 1024)', () => {
-  const styles = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../list/list.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../control-panel.css', import.meta.url), 'utf8');
-  const i = styles.indexOf('@media (min-width: 1024px) {');
-  expect(i).toBeGreaterThan(-1);
-  const block = styles.slice(i, styles.indexOf('}', styles.indexOf('nth-child(5)')) + 1);
-  expect(block).toMatch(/table-layout:\s*fixed/);
-  expect(block).toMatch(/overflow:\s*hidden/);
-  expect(block).toMatch(/\.lv-end[^{]*\{\s*width:\s*9rem/);
-  expect(block).toMatch(/nth-child\(5\)[^{]*\{\s*width:\s*7\.5rem/);
-  expect(block).toMatch(/padding-inline:\s*\.4rem/);
+it('توزيع أعمدة قايمة الفواتير بالمحتوى في الكومبوننت المشترك — ومفيش override على مستوى الشاشة', () => {
+  const list = readFileSync(new NodeURL('../list/list.css', import.meta.url), 'utf8');
+  const styles = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
+  // طلب أحمد 7 ديسمبر 2026: كل عمود بعرض محتواه، والزيادة كلها للعمود المعلَّم `.lv-grow`.
+  // `table-layout: auto` جزء من القاعدة: مع `fixed` أي `width: 1%` بتطلع ١٪ حرفيًا فالعمود بيتفعّص.
+  expect(list).toMatch(/\.lv-table\[data-sizing="content"\]\s*\{\s*table-layout:\s*auto/);
+  expect(list).toMatch(/th:not\(\.lv-grow\):not\(\.lv-check\):not\(\.lv-num\)\s*\{\s*width:\s*1%/);
+  expect(list).toMatch(/thead th\.lv-grow\s*\{\s*width:\s*auto/);
+  expect(list).toMatch(/tbody td:not\(\.lv-grow\)\s*\{\s*white-space:\s*nowrap/);
+  // ومفيش قاعدة تخطيط/عرض على مستوى شاشة واحدة تغلبها
+  expect(styles).not.toMatch(/\.billing-screen[^{}]*\.lv-table[^{}]*\{[^}]*(table-layout|width:)/);
 });
-it('رقم الفاتورة ما بيتقصّش بنقاط على 1280 و1366 — القص على اسم الأسرة بس (عيب QA 5 ديسمبر)', () => {
-  const styles = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../list/list.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../control-panel.css', import.meta.url), 'utf8');
-  const i = styles.indexOf('@media (min-width: 1024px) {');
-  const block = styles.slice(i, styles.indexOf('\n}', i));
-  const link = block.slice(block.indexOf('.billing-cell > .billing-invoice-link {'));
-  const body = link.slice(0, link.indexOf('}'));
-  expect(body).toMatch(/max-width:\s*none/);
-  expect(body).toMatch(/overflow:\s*visible/);
-  expect(body).toMatch(/text-overflow:\s*clip/);
-  const family = block.slice(block.indexOf('.billing-cell > .billing-family {'));
-  const fbody = family.slice(0, family.indexOf('}'));
-  expect(fbody).toMatch(/flex:\s*1 1 auto/);
-  expect(fbody).toMatch(/min-width:\s*0/);
-});
-it('على 1024–1279 خلية «الأسرة / الفاتورة» بتلف على سطرين وأعمدة الفلوس أضيق (منع تراكب «إرجاع لمسودة»)', () => {
-  const styles = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../list/list.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../control-panel.css', import.meta.url), 'utf8');
-  const i = styles.indexOf('@media (min-width: 1024px) and (max-width: 1279px) {');
-  expect(i).toBeGreaterThan(-1);
-  const block = styles.slice(i, styles.indexOf('\n}', i));
-  expect(block).toMatch(/\.lv-end[^{]*\{\s*width:\s*8rem/);
-  expect(block).toMatch(/nth-child\(5\)[^{]*\{\s*width:\s*6\.5rem/);
-  expect(block).toMatch(/\.billing-cell \{[^}]*flex-direction:\s*column/);
+it('الجدول ما بيتحوّلش لعرض بالمحتوى غير لما عمود يعلن grow — القوايم التانية زي ما هي', () => {
+  const src = readFileSync(new NodeURL('../list/ListView.tsx', import.meta.url), 'utf8');
+  expect(src).toMatch(/grow\?:\s*boolean/);
+  expect(src).toMatch(/const contentSized = columns\.some\(c => c\.grow\)/);
+  expect(src).toMatch(/data-sizing=\{contentSized\?'content':undefined\}/);
 });
 it('رأس الجدول الثابت بيلتصق بـ0 جوه حاويته، مش بإزاحة ثابتة تحت شريط الصفحة (QA 5 ديسمبر)', () => {
   const styles = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../list/list.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../control-panel.css', import.meta.url), 'utf8');
@@ -80,14 +64,6 @@ it('رأس الجدول الثابت بيلتصق بـ0 جوه حاويته، م
   expect(block).not.toMatch(/inset-block-start:\s*calc/);
   const lv = styles.indexOf('.lv-table thead th { position: sticky;');
   expect(styles.slice(lv, styles.indexOf('}', lv))).toMatch(/top:\s*0/);
-});
-it('اسم الأسرة الطويل بيتقص بنقاط على كل المقاسات من 1024 وطلع', () => {
-  const styles = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../list/list.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../control-panel.css', import.meta.url), 'utf8');
-  const rule = '.billing-cell > * { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }';
-  expect(styles.split(rule)).toHaveLength(2);
-  const at = styles.indexOf(rule), wide = styles.lastIndexOf('@media (min-width: 1024px) {', at);
-  expect(wide).toBeGreaterThan(-1);
-  expect(styles.slice(wide, at)).not.toContain('@media (min-width: 1024px) and (max-width: 1279px)');
 });
 it('«تصدير CSV» أول زرار في شريط التحكم (أقصى اليمين في RTL) فبيبان عند الراحة', () => {
   const source = readFileSync(new NodeURL('../ControlPanel.tsx', import.meta.url), 'utf8');

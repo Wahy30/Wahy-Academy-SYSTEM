@@ -23,7 +23,7 @@ it('ترتيب الأعمدة: الحالة بعد «قيمة الفاتورة»
     return createElement(InvoiceList, {
       state, me: { user: { role: 'admin' }, permissions: ['billing.read', 'billing.recordPayment'] } as never,
       revision: 0, name: () => 'أسرة محمد',
-      onOpenInvoice: () => {}, onEditDraft: () => {}, onRecordPayment: () => {}, onNewPayment: () => {}, onReturnToDraft: () => {},
+      onOpenInvoice: () => {}, onEditDraft: () => {},
     });
   }
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
@@ -52,7 +52,7 @@ async function mountRows(rows: unknown[]) {
     return createElement(InvoiceList, {
       state, me: { user: { role: 'admin' }, permissions: ['billing.read', 'billing.recordPayment'] } as never,
       revision: 0, name: () => 'أسرة محمد',
-      onOpenInvoice: () => {}, onEditDraft: () => {}, onRecordPayment: () => {}, onNewPayment: () => {}, onReturnToDraft: () => {},
+      onOpenInvoice: () => {}, onEditDraft: () => {},
     });
   }
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);

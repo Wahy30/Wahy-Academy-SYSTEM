@@ -8,12 +8,12 @@ import { ListView, useDefaultView, type ListColumn, type SortState } from '../..
 import { useToolbar, type Facet } from '../../../web/shell/ControlPanel';
 import { controlPanelLabels as text } from '../../../web/labels';
 import { normalizeDigits } from '../../../shared/search';
-import { billingGaps, canRecord, canReturn, invoiceDrafts, invoices, validCurrency, validInvoiceReference, type DocumentFilter, type DraftRow, type Invoice, type InvoiceStatus, type Page, type SettlementKey } from './client';
+import { billingGaps, canRecord, invoiceDrafts, invoices, validCurrency, validInvoiceReference, type DocumentFilter, type DraftRow, type Invoice, type InvoiceStatus, type Page, type SettlementKey } from './client';
 import { listPageSize } from '../../../web/list/page-size';
 import { exportRowsFor, nameStateLabel } from './export-rows';
 import { csvFilename, downloadCsv, downloadServerFile, toCsv } from '../../../web/list/csv';
 import { moneyText } from './money';
-import { Money, RECORD_PAYMENT_NOTE, ReturnedVoidNote, UnavailableInline, noInvoiceReference, settlementLabels } from './parts';
+import { Money, ReturnedVoidNote, UnavailableInline, noInvoiceReference, settlementLabels } from './parts';
 import { StatusPill } from '../../../web/status/StatusPill';
 import { settlementPillTone } from '../ribbon-state';
 // مصدر واحد لنص التسوية ودرجتها: الحقل المشتق (`settlement`) لو موجود، وإلا تسمية الحالة القديمة
@@ -58,16 +58,11 @@ export function useInvoiceListState(){
   return {status,setStatus,settlement,setSettlement,documentFilter,setDocumentFilter,cursors,setCursors,search,setSearch,sort,setSort,groupBy,setGroupBy,exportError,setExportError,selected,setSelected,draftPage,setDraftPage,viewOverride,setViewOverride};
 }
 
-export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDraft, onRecordPayment, onNewPayment, onReturnToDraft, onRequestPayment, canRequestPayment }: {
+export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDraft }: {
   state: ReturnType<typeof useInvoiceListState>; me: Me; revision: number;
   name: (id: string, fromRow?: string | null, state?: string | null) => string;
   onOpenInvoice: (id: string) => void;
   onEditDraft: (familyId: string, draftId?: string) => void;
-  onRecordPayment: (invoice: Invoice) => void;
-  onNewPayment: () => void;
-  onReturnToDraft: (id: string) => void;
-  onRequestPayment?: () => void;
-  canRequestPayment?: boolean;
 }) {
   const {status,setStatus,settlement,setSettlement,documentFilter,setDocumentFilter,cursors,setCursors,search,setSearch,sort,setSort,groupBy,setGroupBy,exportError,setExportError,selected,setSelected,draftPage,setDraftPage,viewOverride,setViewOverride}=state;
   const defaultView=useDefaultView();
@@ -146,16 +141,11 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
     });
   }, [rows, sort]);
 
-  // عيب QA 5 ديسمبر: الزرار كان بيظهر على فواتير مسددة وجزئيًا مسددة، والسيرفر بيرفضها (فلوس مرتبطة).
-  // الإجراء بيظهر بس للفاتورة المفتوحة اللي مفيش عليها دفعات — أي حاجة تانية السيرفر بيمنعها بسببه.
-  const returnAction = (row: Row) => row.kind === 'invoice' && canReturn(me) && row.inv.status === 'open'
-    ? <button type="button" className="link billing-return-to-draft"
-      onClick={event => { event.stopPropagation(); onReturnToDraft(row.inv.id); }}
-      onKeyDown={event => event.stopPropagation()}>{text.returnToDraft}</button>
-    : null;
+  // قرار أحمد 7 ديسمبر 2026 (سكرين شوت 9:26 م): «إرجاع لمسودة» اتشال من القايمة خالص — مكانه جوّا
+  // الفاتورة نفسها (شريط الحالة)، مش على صف في اللست. الكانبان بياخد نفس القرار لأنه نفس الشاشة.
   // ترتيب الأعمدة (طلب أحمد 7 ديسمبر، زي أودو): التاريخ أول، بعده المستند والأسرة، بعده الاستحقاق والمبالغ والحالة.
   const columns: ListColumn<Row>[] = [
-    { key: 'invoice_date', label: 'تاريخ الفاتورة', sortable: true, width: '8rem', render: r => r.kind === 'draft' ? <span className="hint">مسودة</span> : formatDate(r.inv.invoice_date ?? undefined, 'مش محدد') },
+    { key: 'invoice_date', label: 'تاريخ الفاتورة', sortable: true, render: r => r.kind === 'draft' ? <span className="hint">مسودة</span> : formatDate(r.inv.invoice_date ?? undefined, 'مش محدد') },
     // طلب أحمد 7 ديسمبر 2026 (سكرين شوت): «الفاتورة» و«الأسرة» عمودين منفصلين، والفاتورة بعد التاريخ على طول.
     { key: 'reference', label: 'الفاتورة', sortable: true, render: r => {
       const v = value(r);
@@ -165,10 +155,9 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
           ? (v.reference !== 'مسودة' ? <button type="button" className="link billing-invoice-link" onClick={() => onEditDraft(r.draft.family_id, r.draft.id)}><bdi dir="ltr">{v.reference}</bdi></button> : null)
           : <button type="button" className="link billing-invoice-link" onClick={() => onOpenInvoice(r.inv.id)}>فاتورة <bdi dir="ltr">{v.reference}</bdi></button>}
         {r.kind === 'draft' ? (r.draft.returned && <span className="billing-note"> · رجعت لمسودة</span>) : <ReturnedVoidNote row={r.inv}/>}
-        {returnAction(r)}
       </div>;
     } },
-    { key: 'family', label: 'الأسرة', sortable: true, render: r => {
+    { key: 'family', label: 'الأسرة', sortable: true, grow: true, render: r => {
       const v = value(r);
       return r.kind === 'draft'
         ? <button type="button" className="link billing-family billing-heading-link" onClick={() => onEditDraft(r.draft.family_id, r.draft.id)}>{v.family}</button>
@@ -178,12 +167,12 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
     { key: 'total', label: 'قيمة الفاتورة', align: 'end', sortable: true, render: r => { const v = value(r); return <Money amount={v.total} currency={v.currency}/>; } },
     // طلب أحمد 7 ديسمبر 2026: «حالة المستند» و«حالة التسوية» بعد «قيمة الفاتورة» مباشرة —
     // والاتنين بنفس الوسم الموحّد (`StatusPill`): النص من القاموس، والشكل واللون من الكومبوننت.
-    { key: 'document', label: 'حالة المستند', sortable: false, width: '7rem', render: r => {
+    { key: 'document', label: 'حالة المستند', sortable: false, render: r => {
       const doc = r.kind === 'draft' ? 'draft' : docOf(r.inv as { status: string; document?: string | null });
       // ألوان أودو 14 لشارة الحالة: مسودة info · صادرة success · ملغاة danger.
       return <StatusPill tone={doc === 'draft' ? 'draft' : doc === 'void' ? 'cancel' : 'posted'}>{documentText(doc)}</StatusPill>;
     } },
-    { key: 'status', label: 'حالة التسوية', sortable: true, width: '9.5rem', render: r => {
+    { key: 'status', label: 'حالة التسوية', sortable: true, render: r => {
       if (r.kind === 'draft') return <span className="billing-note">—</span>;
       const settle = settleOf(r.inv as { status: string; document?: string | null; settlement?: string | null });
       return <StatusPill tone={settle.tone}>{settle.text}</StatusPill>;
@@ -230,9 +219,7 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
   useToolbar({
     onFocusResults: () => results.current?.focus(),
     actions: <>
-      {canRecord(me) ? <button type="button" className="primary-action" onClick={onNewPayment}>{text.recordPayment}</button> : <span className="billing-notice" role="note">{RECORD_PAYMENT_NOTE()}</span>}
       {exportError && <span className="billing-notice" role="alert">{exportError}</span>}
-      {canRequestPayment && onRequestPayment && <button type="button" className="billing-secondary" onClick={onRequestPayment}>{text.requestPayment}</button>}
       <button type="button" className="billing-secondary" onClick={invoicePage.reload}>{text.refreshList}</button>
     </>,
     search: { label: text.invoiceSearch, value: search, onChange: updateSearch, placeholder: text.invoicePlaceholder },
@@ -329,7 +316,6 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
         date: formatDate(v.due, 'مش محدد'),
         amount: isolated(v.total),
         badge: r.kind === 'draft' ? <StatusPill tone="draft">{documentText('draft')}</StatusPill> : (() => { const st = settleOf(r.inv as { status: string; document?: string | null; settlement?: string | null }); return <StatusPill tone={st.tone}>{st.text}</StatusPill>; })(),
-        actions: returnAction(r),
         sub: (r.kind === 'draft' ? (v.reference !== 'مسودة' ? v.reference : undefined) : 'فاتورة ' + v.reference)
           + (typeof rem === 'number' && rem > 0 ? ' · المتبقي ' + isolated(rem) : ''),
       }; }}

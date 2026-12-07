@@ -27,7 +27,7 @@ it('الكانبان: شارة الحالة مكوّن StatusPill بدرجة ا�
     useEffect(() => { state.setViewOverride('kanban'); }, [state]);
     return createElement(InvoiceList, {
       state, me, revision: 0, name: () => 'أسرة محمد',
-      onOpenInvoice: () => {}, onEditDraft: () => {}, onRecordPayment: () => {}, onNewPayment: () => {}, onReturnToDraft: () => {},
+      onOpenInvoice: () => {}, onEditDraft: () => {},
     });
   }
   await mount(createElement(Harness));

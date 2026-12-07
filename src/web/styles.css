@@ -532,33 +532,13 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .shell-apps { position: relative; flex: none; }
 .shell-apps-menu { inset-inline-start: 0; min-width: 13rem; }
 .shell-apps-menu button { text-align: start; }
-/* عيب QA 5 ديسمبر (1280): الحاوية 1262 والجدول 1279 فعمود «المتبقي» كان بيتقص أول رقم منه (رقم غلط مش عمود مخفي).
-   من 1024 وطلع الجدول بيتوزّع على عرض الحاوية بالظبط: تخطيط ثابت، عرض الأسرة بياخد الباقي، وأعمدة الفلوس والتاريخ
-   والحالة بعروض ثابتة، وأي نص طويل بيتقص بنقاط بدل ما يزحزح الجدول. القياس: صفر overflow عند 1006/1262/1348/1422. */
-@media (min-width: 1024px) {
-  .billing-screen .list-view .lv-table { table-layout: fixed; }
-  .billing-screen .list-view .lv-table thead th, .billing-screen .list-view .lv-table tbody td { padding-inline: .4rem; overflow: hidden; text-overflow: ellipsis; }
-  .billing-screen .list-view .lv-table .lv-check { width: 2.2rem; }
-  .billing-screen .list-view .lv-table .lv-num { width: 2.8rem; min-width: 2.8rem; }
-  .billing-screen .list-view .lv-table th.lv-end, .billing-screen .list-view .lv-table td.lv-end { width: 9rem; }
-  .billing-screen .list-view .lv-table thead th:nth-child(5) { width: 7.5rem; }
-  /* عيب QA 5 ديسمبر: الاسم الطويل كان بيتقص clip على 1280+ وبينقّط على 1024 — النقاط بقت على كل المقاسات. */
-  .billing-screen .list-view .lv-table .billing-cell { min-width: 0; }
-  .billing-screen .list-view .lv-table .billing-cell > * { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* عيب QA 5 ديسمبر (1280 و1366): رقم الفاتورة نفسه كان بيتقصّ في نصه. القص يبقى على اسم الأسرة بس،
-     ورقم الفاتورة يتمدد بعرضه الطبيعي (مفيش نقاط على رقم مستند). */
-  .billing-screen .list-view .lv-table .billing-cell > .billing-invoice-link { flex: 0 0 auto; max-width: none; overflow: visible; text-overflow: clip; }
-  .billing-screen .list-view .lv-table .billing-cell > .billing-family { flex: 1 1 auto; min-width: 0; }
-}
-/* عيب QA 1024: عمود «الأسرة / الفاتورة» بقى ضيّق فـ«إرجاع لمسودة» بيركب على رقم الفاتورة.
-   الحل: العمود بياخد نصيب أكبر (أعمدة الفلوس والتاريخ أضيق)، وخلية الأسرة بتلف على سطرين جوه نفسها
-   (اسم فوق، رقم تحته، والإجراء تحتهما) مع ellipsis حقيقي — صفر تراكب بدل ما نرجّع القص. */
-@media (min-width: 1024px) and (max-width: 1279px) {
-  .billing-screen .list-view .lv-table th.lv-end, .billing-screen .list-view .lv-table td.lv-end { width: 8rem; }
-  .billing-screen .list-view .lv-table thead th:nth-child(5) { width: 6.5rem; }
-  .billing-screen .list-view .lv-table .billing-cell { display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; min-width: 0; }
-  .billing-screen .list-view .lv-table .billing-cell > .billing-invoice-link { flex: 0 0 auto; align-self: stretch; max-width: none; overflow: visible; text-overflow: clip; }
-}
+/* توزيع أعمدة قايمة الفواتير بقى في الكومبوننت المشترك (طلب أحمد 7 ديسمبر 2026):
+   `ListView` بيعلّم العمود المرن بـ`grow`، و`list.css` بتعمل `data-sizing="content"` (عرض بالمحتوى + الباقي للعمود المرن).
+   الكتلة اللي كانت هنا (تخطيط ثابت + عروض ثابتة + ellipsis لكل خلية، عيب QA 5 ديسمبر) اتشالت:
+   (١) `table-layout: fixed` كان بيمنع أي عرض بالمحتوى — أي `width: 1%` كان بيطلع 15.85px.
+   (٢) عروض الأعمدة الثابتة و`nth-child(5)` كانت بتغلب قواعد الكومبوننت المشترك.
+   (٣) كتلة 1024–1279 اللي كانت بتكدّس خلية الأسرة اتعملت أصلًا عشان زرار «إرجاع لمسودة» يدخل جوّا الخلية — والزرار اتشال من اللستة.
+   القياس بعد الشيل (1600×810): تاريخ الفاتورة 109.9 · الفاتورة 226.5 · الأسرة 705.3 · الاستحقاق 116.9 · قيمة الفاتورة 99.1 · حالة المستند 92.9 · حالة التسوية 143.2 — الجدول 1585، صفر overflow. */
 /* صفحة الفاتورة كراوت كامل (قرار أحمد 4 ديسمبر): مفيش مودال، والأوامر في شريط ثابت فوق */
 .invoice-route { display: block; padding: 0; background: var(--surface); }
 .invoice-actionbar { position: sticky; top: calc(var(--shell-bar-h) + var(--cp-h, 0px)); z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; padding: .45rem .2rem; margin-block-end: .5rem; background: var(--surface); border-block-end: 1px solid var(--border); }

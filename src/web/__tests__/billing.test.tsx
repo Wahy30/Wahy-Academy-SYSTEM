@@ -40,11 +40,13 @@ describe('billing screen pilot',()=>{
   it('hides the page and reads for sales and aggregate-only actors',async()=>{const fetch=vi.fn();vi.stubGlobal('fetch',fetch);expect(canOpenPage(sales,'billing')).toBe(false);expect(canOpenPage({...sales,user:{...sales.user,role:'marketing'},permissions:['billing.revenueAggregate']},'billing')).toBe(false);await act(async()=>root.render(<Billing me={sales}/>));expect(fetch).not.toHaveBeenCalled();await expect(invoices(sales,new AbortController().signal)).rejects.toMatchObject({status:403});});
   it('renders actual amounts and status, with explicit missing data',async()=>{const fetch=noDrafts(()=>response({rows:[invoice],next_cursor:null}));vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<Billing me={owner}/>));expect(host.textContent).toContain(moneyText(4800,'USD'));// قرار 7 ديسمبر 2026: قاموس `settlementLabels` اتوحّد على «مسوّاة جزئيًا» عشان المطبوع يطابق الشاشات.
   expect(host.textContent).toContain('مسوّاة جزئيًا');expect(host.textContent).toContain('الرصيد مش متاح');expect(billingGaps.remaining(invoice)).toBeNull();expect(fetch.mock.calls.filter(c=>!String(c[0]).includes('/billing/invoice-drafts'))).toHaveLength(1);});
-  it('opens InvoiceLifecycle from the invoice row without opening the invoice page', async () => {
+  it('صف الفاتورة مالوش «إرجاع لمسودة» وهيدر القايمة مالوش أزرار دفع — والصف بيفتح صفحة الفاتورة', async () => {
     const fetch = noDrafts(url => url.endsWith('/document')
       ? response({ invoice: { ...invoice, subtotal: 4800, discount_total: 0 }, family_name: null, paid_amount: 0,
         lines: [{ subscription_id: id, amount: 4800, discount_amount: 0, child_name: null, package_key: null }] })
-      : response({ rows: [{ ...invoice, status: 'open' }], next_cursor: null }));
+      : url.endsWith('/page')
+        ? response({ invoice: { ...invoice, status: 'open' }, family_name: null, paid_amount: 0, balances: null, payments: null, credit_notes: null, chatter: null, notes: null, actions: {} })
+        : response({ rows: [{ ...invoice, status: 'open' }], next_cursor: null }));
     vi.stubGlobal('fetch', fetch);
     await act(async () => root.render(<Billing me={owner} />));
     // قرار اللجنة 7 ديسمبر 2026: + «المسدد» (كاش) + «مخصوم بإشعار دائن» + «رصيد مطبّق» + «حالة المستند» —
@@ -56,22 +58,15 @@ describe('billing screen pilot',()=>{
     expect(heads).toHaveLength(9); // «#» + تاريخ الفاتورة + الفاتورة + الأسرة + الاستحقاق + قيمة الفاتورة + حالة المستند + حالة التسوية + التحديد
     for (const gone of ['المتبقي', 'المسدد', 'مخصوم بإشعار دائن', 'رصيد مطبّق']) expect(heads).not.toContain(gone);
     expect(heads.some(h => h.includes('إشعار'))).toBe(false);
-    const originalShow = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal');
-    const originalClose = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'close');
-    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value() { this.setAttribute('open', ''); } });
-    Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value() { this.removeAttribute('open'); } });
-    try {
-      await act(async () => host.querySelector<HTMLButtonElement>('.billing-return-to-draft')!.click());
-      expect(host.querySelector('dialog[open]')?.getAttribute('aria-label')).toBe('إرجاع الفاتورة لمسودة');
-      expect(fetch.mock.calls.some(([url]) => url.endsWith(`/billing/invoices/${id}/document`))).toBe(true);
-      expect(fetch.mock.calls.some(([url]) => url.endsWith(`/billing/invoices/${id}/page`))).toBe(false);
-    } finally {
-      await act(async () => root.render(null));
-      if (originalShow) Object.defineProperty(HTMLDialogElement.prototype, 'showModal', originalShow);
-      else Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
-      if (originalClose) Object.defineProperty(HTMLDialogElement.prototype, 'close', originalClose);
-      else Reflect.deleteProperty(HTMLDialogElement.prototype, 'close');
-    }
+    // قرار أحمد 7 ديسمبر 2026 (سكرين شوت 9:26 م): «إرجاع لمسودة» مكانه جوّا الفاتورة، مش على صف في اللست.
+    expect(host.querySelector('.billing-return-to-draft')).toBeNull();
+    expect(host.textContent).not.toContain('إرجاع لمسودة');
+    // وأزرار الدفع مش في هيدر القايمة: مكانها صفحة الفاتورة أو تاب المدفوعات.
+    expect(host.textContent).not.toContain('تسجيل دفعة');
+    expect(host.textContent).not.toContain('طلب تسجيل دفعة');
+    // الصف نفسه لسه بيفتح صفحة الفاتورة.
+    await act(async () => host.querySelector<HTMLElement>('.lv-table tbody tr.lv-clickable')!.click());
+    expect(fetch.mock.calls.some(([url]) => String(url).endsWith(`/billing/invoices/${id}/page`))).toBe(true);
   });
   it('provides desktop tables and mobile row cards with labelled values, actions and one gap note',async()=>{
     const row:PaymentRequest={id,family_id:family,amount:4800,currency:'USD',paid_at:'2026-11-12T12:00:00.000Z',created_at:'2026-11-12T11:00:00.000Z',status:'pending',created_by:'user:fictional-other',reason_code:null,confirmed_payment_id:null,allocations:[{invoice_id:id,amount:4800}]};

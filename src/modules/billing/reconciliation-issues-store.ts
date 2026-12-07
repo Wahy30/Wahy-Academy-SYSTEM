@@ -188,6 +188,24 @@ const FINGERPRINT_KEY = 'ledger.reconciliation_fingerprint';
  *  البصمة الزمنية لوحدها مش بتشوف تعديل مبيحرّكش عمود الوقت (R3-03)، والعدّاد بيشوفه —
  *  والكتابات اللي برّه الـtx (فيكستشر/سكربت) لسه مغطّاة بالبصمة الزمنية. */
 const CHANGE_SEQ_KEY = 'reconciliation.change_seq';
+/** نسخة قاعدة الاشتقاق (قرار الأب ٧ ديسمبر ٢٠٢٦): تتزوّد لما تعبير اليوم/الفترة أو أي قاعدة بتغذّي
+ *  الجدول المشتق تتغيّر. من غيرها تغيير الكود مش بيعمل invalidation، والصفوف بتفضل بفترة قديمة —
+ *  وده اللي خلّى العدّاد يقول ديسمبر والقبولات تقول نوفمبر في نفس الوقت.
+ *  المقارنة **لكل بيئة**: القيمة في settings بتاعة نفس الداتابيز، فستيدج يقدر يبقى ٢ وبرودكشن ١. */
+export const DERIVATION_VERSION = 2;
+const DERIVATION_KEY = 'reconciliation.derivation_version';
+async function storedDerivationVersion(db: D1Database): Promise<number> {
+  const r = await db.prepare('SELECT value_json FROM settings WHERE key=?1').bind(DERIVATION_KEY).first<{ value_json: string }>();
+  const n = r ? Number(r.value_json) : 0;
+  return Number.isSafeInteger(n) && n > 0 ? n : 0;
+}
+/** بتتكتب **بعد** ما إعادة الحساب تخلص. لو العملية اتقطعت في النص، اللي بعدها بيلاقي الرقم قديم
+ *  فيعيد الشغل كامل بدل ما يفترض إن الجدول محدّث. */
+function saveDerivationVersion(db: D1Database, at: string): D1PreparedStatement {
+  return db.prepare(`INSERT INTO settings(id,key,value_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?4)
+    ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json, updated_at=excluded.updated_at`)
+    .bind(ulid(), DERIVATION_KEY, String(DERIVATION_VERSION), at);
+}
 
 /** بصمة واحدة في استعلام واحد: عدّاد + آخر وقت لكل جدول. */
 export async function computeFingerprint(db: D1Database): Promise<string> {
@@ -249,9 +267,15 @@ export async function recomputeIfStale(db: D1Database, now: Date = new Date()): 
   // الجدول ده خالص. فإعادة حساب تحصل بين الميجريشنين (أو بعد 0192 وقبل 0193) بتحفظ بصمة مطابقة،
   // والمسح بعدها مش بيبان: العدّاد بيرجع صفر و`can_close` true من غير أي تغيير في الداتا.
   // ضمانة: العدد المحفوظ لازم يطابق عدد الصفوف دلوقتي، وإلا نعيد الحساب كامل.
-  if (stored && stored.fingerprint === fingerprint && stored.rows === rows) return { recomputed: false, fingerprint };
+  // نسخة الاشتقاق: تغيير القاعدة مش تغيير داتا، فالبصمة لوحدها مش هتشوفه.
+  const version = await storedDerivationVersion(db);
+  if (stored && stored.fingerprint === fingerprint && stored.rows === rows && version >= DERIVATION_VERSION) return { recomputed: false, fingerprint };
+  // سطر واحد عشان تغيير القاعدة يتفرّق عن تغيير الداتا وقت المراجعة.
+  if (version < DERIVATION_VERSION) console.log(JSON.stringify({ event: 'reconciliation.derivation_recompute', from: version, to: DERIVATION_VERSION }));
   await recomputeAll(db);
   await saveFingerprint(db, fingerprint, now, await derivedRowCount(db));
+  // النسخة بتتكتب بعد الحساب، مش قبله — إعادة الحساب المتقطعة بتتعاد كاملة في المرة الجاية.
+  await saveDerivationVersion(db, now.toISOString()).run();
   return { recomputed: true, fingerprint };
 }
 /** هوك الـcron: الفشل بيتسجل في `hooks.failed` وبينبّه زي أي هوك تاني. */

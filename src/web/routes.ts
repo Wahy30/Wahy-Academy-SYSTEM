@@ -72,7 +72,8 @@ export const ROUTE_TABLE = {
   // مسارين لنفس الصفحة: الإصدار الجديد وتعديل مسودة قائمة — الشريط بيقول انت في أنهي واحد.
   issueInvoice: [
     { key: 'issueInvoice', label: 'إصدار فاتورة', section: 'accounts' },
-    { key: 'issueInvoice.draft', label: 'تعديل مسودة فاتورة', section: 'accounts', args: { draft: '*' }, parent: 'issueInvoice' },
+    // الأب هنا «فواتير الأسر» مش «إصدار فاتورة»: المسودة بتتفتح من القايمة، فالمسار بيقول انت جاي منين.
+    { key: 'issueInvoice.draft', label: 'تعديل مسودة فاتورة', section: 'accounts', args: { draft: '*' }, parent: 'billing' },
   ],
   prices: [{ key: 'prices', label: 'الباقات والأسعار', section: 'accounts' }],
   financeSettings: [{ key: 'financeSettings', label: 'إعدادات الحسابات', section: 'accounts' }],

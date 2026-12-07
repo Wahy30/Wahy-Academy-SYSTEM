@@ -126,7 +126,7 @@ it('صفحة إصدار الفاتورة ليها مسارين: إصدار جد�
   expect(routeLabel('issueInvoice', { draft: '01ARZ3NDEKTSV4RRFFQ69G5FB1' })).toBe('تعديل مسودة فاتورة');
   expect(routeLabel('issueInvoice', { draft: 'x' })).toBe('تعديل مسودة فاتورة');
   expect(routeLabel('issueInvoice', { status: 'paid' })).toBe('إصدار فاتورة');
-  expect(resolveTrail('issueInvoice', { draft: 'abc' }).map((c) => c.label)).toEqual(['الحسابات', 'إصدار فاتورة', 'تعديل مسودة فاتورة']);
+  expect(resolveTrail('issueInvoice', { draft: 'abc' }).map((c) => c.label)).toEqual(['الحسابات', 'فواتير الأسر', 'تعديل مسودة فاتورة']);
   expect(resolveTrail('issueInvoice', {}).map((c) => c.label)).toEqual(['الحسابات', 'إصدار فاتورة']);
   const owner = { user: { id: 'u3', role: 'owner' }, permissions: ['billing.read'] } as unknown as Me;
   expect(routeAccess(owner, 'issueInvoice', { draft: 'abc' })).toBe('allow');

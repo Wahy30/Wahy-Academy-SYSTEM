@@ -232,10 +232,33 @@ function drawIcon(c: CanvasRenderingContext2D, icon: FooterIcon, x: number, y: n
 /** مكان آمن لقطع الصفحة في الطباعة: بين البنود والإجماليات وسطور الشروط والختام. الرسم نفسه مبيتغيرش. */
 export type InvoiceImageLayout = { height: number; breaks: number[] };
 
+/** الأوزان اللي الفاتورة بترسم بيها فعلًا. Cairo بييجي ملف لكل وزن، فتحميل ٤٠٠/٧٠٠ بس كان بيخلّي ٥٠٠/٦٠٠ يرجعوا لخط بديل. */
+export const INVOICE_FONT_WEIGHTS = ['400', '500', '600', '700'] as const;
+
+/** بيحمّل خط الفاتورة قبل الرسم، وبيرجّع الأوزان اللي مش موجودة. [] معناها الخط جاهز. */
+export async function loadInvoiceFonts(): Promise<string[]> {
+  const fonts = typeof document === 'undefined' ? undefined : document.fonts;
+  if (!fonts?.load || !fonts.check) return [];
+  await Promise.all(INVOICE_FONT_WEIGHTS.map(async w => { try { await fonts.load(w + ' 32px Cairo'); } catch { /* الوزن مش موجود */ } }));
+  try { await fonts.ready; } catch { /* مش موجود */ }
+  return INVOICE_FONT_WEIGHTS.filter(w => { try { return !fonts.check(w + ' 32px Cairo'); } catch { return true; } });
+}
+
+export const INVOICE_FONT_MISSING_EVENT = 'wahy:invoice-font-missing';
+
+/** خط الفاتورة مش جاهز = الورقة هتطلع بخط بديل ومقاسات مختلفة، وده مش هيبان في الصورة نفسها.
+ *  لازم يبان في اللوج وفي حدث على window عشان أي شاشة تقدر تعرضه — مش يسقط في السكوت. */
+export function warnMissingInvoiceFonts(missing: string[]): void {
+  console.warn('[invoice] خط الفاتورة (Cairo) مش محمّل للأوزان: ' + missing.join(', ') + ' — الصورة هتطلع بخط بديل.');
+  if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function' || typeof CustomEvent === 'undefined') return;
+  try { window.dispatchEvent(new CustomEvent(INVOICE_FONT_MISSING_EVENT, { detail: { missing, family: 'Cairo' } })); } catch { /* بيئة من غير CustomEvent */ }
+}
+
 export async function renderInvoicePng(model: InvoiceImageModel, logo?: HTMLImageElement | null, layout?: InvoiceImageLayout): Promise<Blob> {
   const brk = (v: number) => { if (layout) layout.breaks.push(Math.round(v)); };
   if (model.lines.length > MAX_IMAGE_LINES) throw new Error('too many lines');
-  try { await Promise.all(['700 32px Cairo', '400 32px Cairo'].map(f => document.fonts?.load(f))); await document.fonts?.ready; } catch { /* خط النظام */ }
+  const missingFonts = await loadInvoiceFonts();
+  if (missingFonts.length) warnMissingInvoiceFonts(missingFonts);
   const rtl = model.lang === 'ar', L = model.labels, VO = rtl ? 220 : 330, DV = rtl ? 490 : 540, rows = model.lines.length;
   const termsH = model.terms.items.length ? 70 + model.terms.items.length * 70 : 0; // مساحة كفاية: كل بند ممكن ياخد سطرين في أي لغة
   const H = 640 + (model.balance ? 190 : 0) + rows * 150 + model.totals.length * 80 + model.footer.length * 44 + termsH + (model.asOf ? 44 : 0);

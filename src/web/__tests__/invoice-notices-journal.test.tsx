@@ -156,12 +156,19 @@ it('CSS: السكرول على الصفحة، والساتر عمود بكامل
   const css = readFileSync(new NodeURL('../form/form.css', import.meta.url), 'utf8');
   const desktop = css.slice(css.indexOf('@media (min-width: 768px)'));
   expect(desktop).toMatch(/\.content:has\(\.wahy-form-view\[data-record\]\) \{ padding-block-end: 0; \}/);
-  // الصفحة هي اللي بتسكرول: العرض ارتفاعه من محتواه، والمستند مالوش سكرول داخلي.
-  expect(desktop).toMatch(/\.wahy-form-view\[data-record\] \{ block-size: auto; min-block-size: calc\(100dvh - var\(--shell-bar-h, 46px\) - var\(--cp-h, 0px\)\); overflow: visible; \}/);
-  expect(css).toMatch(/\.wahy-form-layout\[data-has-aside=true\] > \.wahy-form-main \{ min-block-size: 0; overflow: visible;/);
-  // الساتر عمود بكامل الارتفاع المتاح (مش ارتفاع محتواه) وبيسكرول جوه نفسه.
-  expect(css).toMatch(/\.wahy-form-view\[data-record\] \.wahy-form-aside \{[^}]*overflow-y: auto[^}]*block-size: calc\(100dvh - var\(--shell-bar-h, 46px\) - var\(--cp-h, 0px\)\)[^}]*max-block-size: none/);
-  expect(css).not.toMatch(/padding: 12px var\(--wahy-form-padding-inline\) 96px/);
+  expect(desktop).toMatch(/\.wahy-form-view\[data-record\] \{ block-size: calc\(100dvh - var\(--shell-bar-h, 46px\) - var\(--cp-h, 0px\)\);[^}]*overflow-y: auto/);
+  // مواصفة أحمد 7 ديسمبر 2026 (السكرول المزدوج): العمود مش حاوية تمرير (clip)، والورقة وحدها هي اللي بتتمرر،
+  // والشاتر بيسكرول جوه نفسه. الشرط القديم كان بيدور على `overflow-y: auto` على العمود — ده اللي كان بيعمل سكرولين.
+  expect(css).toMatch(/\.wahy-form-layout\[data-has-aside=true\] > \.wahy-form-main \{ min-block-size: 0; overflow: clip; \}/);
+  expect(css).toMatch(/\.wahy-form-layout\[data-has-aside=true\] > \.wahy-form-main > \.wahy-form-sheet-background \{ min-block-size: 0; overflow-y: auto;/);
+  expect(css).toMatch(/\.wahy-form-layout\[data-has-aside=true\] > \.wahy-form-main > \.wahy-form-statusbar-slot \{ position: relative; inset-block-start: auto; \}/);
+  expect(css).toMatch(/\.wahy-form-layout\[data-has-aside=true\] \{ column-gap: 0; \}/);
+  expect(css).toMatch(/\.wahy-form-view\[data-record\] \.wahy-form-aside \{ display: flex; flex-direction: column; min-block-size: 0; overflow-y: auto;/);  expect(css).not.toMatch(/padding: 12px var\(--wahy-form-padding-inline\) 96px/);
+  // قرار 7 ديسمبر 2026: الهامش 10px بقى على التنبيهات نفسها مش على الحاوية — السلوط الفاضي (FormViewLayout
+  // بيرسمه دايمًا) كان بيحجز 10px من غير محتوى.
+  expect(css).toMatch(/\.wahy-form-notices-slot \{ max-inline-size: var\(--wahy-form-sheet-max-width\); margin: 0 auto; \}/);
+  expect(css).toMatch(/\.wahy-form-notices-slot:not\(:empty\) \{ margin-block-end: 10px; \}/);
+  expect(css).toMatch(/\.wahy-form-notices \{ display: grid; gap: 6px; \}/);
   // شيت إجراءات الموبايل الثابت لسه ليه مساحته.
   expect(css.slice(css.indexOf('@media (max-width: 475px)'))).toMatch(/padding-block-end: 96px/);
 });

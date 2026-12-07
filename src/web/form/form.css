@@ -100,7 +100,7 @@ main:has(.wahy-form-view[data-record]) .screen-heading:not(.wahy-form-view *) { 
      حصر ارتفاع، ولو ماحصلش (زي الحالة المقيسة) العمود نفسه هو اللي بيسكرول — المحتوى بيوصل في الحالتين. */
   /* قرار أحمد 7 ديسمبر 2026: الشاتر عمود بكامل الارتفاع المتاح، مش ارتفاع محتواه.
      block-size ثابت = الشاشة ناقص الشريطين، وmax-block-size: none عشان مفيش سقف تاني. */
-  .wahy-form-view[data-record] .wahy-form-aside { display: flex; flex-direction: column; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; position: sticky; inset-block-start: calc(var(--shell-bar-h, 46px) + var(--cp-h, 0px)); align-self: start; block-size: calc(100dvh - var(--shell-bar-h, 46px) - var(--cp-h, 0px)); max-block-size: none; }
+  .wahy-form-view[data-record] .wahy-form-aside { display: flex; flex-direction: column; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; }
   .wahy-form-view[data-record] .wahy-form-aside .chatter { display: flex; flex-direction: column; flex: 1 1 auto; min-block-size: 0; }
   /* قياس الصفحة الحقيقية (7 ديسمبر 2026 على c4e21c25): القايمة كان ليها سكرول خاص بيها clientHeight 1237
      مقابل scrollHeight 1240 — 3 بكسل شريط جوه عمود بيسكرول أصلاً. شريط جوه شريط. القايمة مالهاش سكرول:
@@ -117,16 +117,15 @@ main:has(.wahy-form-view[data-record]) .screen-heading:not(.wahy-form-view *) { 
    الموبايل (أقل من 768px) زي ما هو: الصفحة بتتمرر عادي، وتحت 476px مساحة لشيت الإجراءات الثابت. */
 @media (min-width: 768px) {
   .content:has(.wahy-form-view[data-record]) { padding-block-end: 0; }
-  /* قرار ٧ ديسمبر ٢٠٢٦ (شريط ١٥px على شاشة أحمد): الحاوية مالهاش ارتفاع ثابت ولا سكرول داخلي —
-     الصفحة هي اللي بتسكرول، والمستند بياخد طوله الطبيعي. */
-  .wahy-form-view[data-record] { block-size: auto; min-block-size: calc(100dvh - var(--shell-bar-h, 46px) - var(--cp-h, 0px)); overflow: visible; }
+  /* مواصفة أحمد 7 ديسمبر 2026 (السكرول المزدوج): شاشة السجل طولها ثابت = الشاشة ناقص الشريط العلوي
+     والكنترول بانل، والصفحة نفسها مبتتمررش — scrollHeight === innerHeight. التمرير جوه الشاشة بس. */
+  .wahy-form-view[data-record] { block-size: calc(100dvh - var(--shell-bar-h, 46px) - var(--cp-h, 0px)); min-block-size: 0; overflow-y: auto; scrollbar-gutter: auto; }
   .wahy-form-view[data-record] > .wahy-form-layout { min-block-size: 0; }
-  /* قرار ٧ ديسمبر ٢٠٢٦: شريط الحالة بيلزق تحت لوحة التحكم (breadcrumb + الأزرار) مش فوقها —
-     اللوحة نفسها sticky عند --shell-bar-h، فالشريط بيبدأ بعدها بمسافة ارتفاعها --cp-h. */
-  .wahy-form-view[data-record] .wahy-form-statusbar-slot { position: sticky; inset-block-start: calc(var(--shell-bar-h, 46px) + var(--cp-h, 0px)); z-index: 6; }
+  /* الشريط بيلزق عند حد الحاوية نفسها (هي حاوية التمرير في العمود الواحد)، مش عند --cp-h: اللوحة برّه الحاوية. */
+  .wahy-form-view[data-record] .wahy-form-statusbar-slot { position: sticky; inset-block-start: 0; z-index: 6; }
 }
 @container wahy-form (min-width: 1260px) {
-  .wahy-form-view[data-record] > .wahy-form-layout[data-has-aside=true] { flex: 1 1 auto; block-size: auto; grid-template-rows: auto; align-items: start; }
+  .wahy-form-view[data-record] > .wahy-form-layout[data-has-aside=true] { flex: 1 1 0; block-size: 100%; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
   /* direction: ltr على الحاوية بس عشان السكرول بار ييجي على الحافة اللي جنب الشاتر؛ المحتوى نفسه بيفضل RTL. */
   /* الشاتر مش في القايمة: عموده ثابت وبيتمرر جواه القايمة بس — لو دخل هنا بيبقى سكرولين على عمود واحد. */
   /* طلب أحمد 7 ديسمبر (11 م): السكرول بار كان بيبدأ جنب شريط الحالة (فراغ صغير على طرفه) لأن العمود كله كان
@@ -142,8 +141,7 @@ main:has(.wahy-form-view[data-record]) .screen-heading:not(.wahy-form-view *) { 
   /* إصلاح 7 ديسمبر 2026 (11:20 م): العمود بقى هو حاوية التمرير (overflow:hidden)، فـ sticky بيتحسب من حافته
      والـoffset بتاع (شريط + لوحة) كان بيتحسب مرتين — الشريط كان ينزل 110px ويغطي أول الورقة.
      جوه العمود الشريط في مكانه الطبيعي فوق الورقة، والورقة هي اللي بتتمرر تحته. */
-  .wahy-form-view[data-record] .wahy-form-layout[data-has-aside=true] > .wahy-form-main > .wahy-form-statusbar-slot { position: relative; inset-block-start: auto; }
-  .wahy-form-view[data-record] .wahy-form-layout[data-has-aside=true] > .wahy-form-aside[dir=rtl] > * { direction: rtl; }
+  .wahy-form-view[data-record] .wahy-form-layout[data-has-aside=true] > .wahy-form-main > .wahy-form-statusbar-slot { position: relative; inset-block-start: auto; }  .wahy-form-view[data-record] .wahy-form-layout[data-has-aside=true] > .wahy-form-aside[dir=rtl] > * { direction: rtl; }
 }
 @media (max-width: 475px) {
   .wahy-form-view[data-record] .wahy-form-sheet-background, .wahy-form-view[data-record] .wahy-form-aside { padding-block-end: 96px; }
@@ -169,8 +167,7 @@ main:has(.wahy-form-view[data-record]) .screen-heading:not(.wahy-form-view *) { 
 .wahy-form-notice { --tone-bg: var(--c-info-bg); --tone-bd: var(--c-info-border); --tone-ink: var(--c-info-text); display: flex; align-items: center; gap: .75rem; padding: 7px 14px; border: 1px solid var(--tone-bd); border-radius: 4px; background: var(--tone-bg); color: var(--tone-ink); font-size: .86rem; line-height: 1.5; }
 .wahy-form-notice[data-tone=success] { --tone-bg: var(--c-paid-bg); --tone-bd: var(--c-paid-border); --tone-ink: var(--c-paid-text); }
 .wahy-form-notice[data-tone=warning] { --tone-bg: var(--c-pending-bg); --tone-bd: var(--c-pending-border); --tone-ink: var(--c-pending-text); }
-.wahy-form-notice[data-tone=danger] { --tone-bg: var(--c-critical-bg); --tone-bd: var(--c-critical-border); --tone-ink: var(--c-critical-text); }
-.wahy-form-notice-text { flex: 1 1 auto; min-inline-size: 0; overflow-wrap: anywhere; }
+.wahy-form-notice[data-tone=danger] { --tone-bg: var(--c-critical-bg); --tone-bd: var(--c-critical-border); --tone-ink: var(--c-critical-text); }.wahy-form-notice-text { flex: 1 1 auto; min-inline-size: 0; overflow-wrap: anywhere; }
 .wahy-form-notice-action { flex: 0 0 auto; }
 .wahy-form-view .wahy-form-notice-action :is(button, a) { min-height: 0; min-block-size: 0; padding: 0; border: 0; background: none; color: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; box-shadow: none; }
 .wahy-form-notice-action :is(button):disabled { opacity: .55; cursor: not-allowed; }

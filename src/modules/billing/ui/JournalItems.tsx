@@ -24,7 +24,7 @@ export function JournalItems({ entries, label = 'بنود اليومية' }: { e
   const single = currencies.size === 1 ? entries[0]!.currency : null;
   const total = entries.reduce((t, e) => { for (const l of e.lines) { t.debit += l.debit; t.credit += l.credit; } return t; }, { debit: 0, credit: 0 });
   return <TableScroll label={label} className="table-scroll journal-items-wrap">
-    <table className="journal-items no-number">
+    <table className="journal-items">
       <thead><tr><th scope="col" className="ji-account">الحساب</th><th scope="col" className="ji-label">البيان</th><th scope="col" className="ji-num">مدين</th><th scope="col" className="ji-num">دائن</th></tr></thead>
       {entries.map(e => <Fragment key={e.id}>
         <tbody className="journal-entry" aria-label={journalSourceLabel(e.source_type) + ' ' + formatDate(e.posting_date, '')}>

@@ -61,8 +61,10 @@ it('الاشتراكات: التلات حالات مختلفة بصريًا — 
 it('«صادرة» و«مسددة بالكامل» هما الوحيدين اللي لونهم واحد — أي حالة تانية متفرّقة', () => {
   expect(block('.status-pill[data-family=document][data-tone=posted]')).toBe(block('.status-pill[data-family=settlement][data-tone=success]'));
   expect(block('.status-pill[data-family=document][data-tone=draft]')).not.toBe(block('.status-pill[data-family=settlement][data-tone=info]'));
-  // بعد توحيد ألوان الحالة على الملف (7 ديسمبر 2026): «ملغاة» و«خطر» بقوا نفس مجموعة Critical بالحرف.
-  expect(block('.status-pill[data-family=document][data-tone=cancel]')).toBe(block('.status-pill[data-family=settlement][data-tone=danger]'));
+  // قرار أحمد 7 ديسمبر 2026: «ملغاة» محايدة (مقفولة، مش مشكلة) و«خطر» على Critical — لازم يفضلوا متفرقين.
+  expect(block('.status-pill[data-family=document][data-tone=cancel]')).not.toBe(block('.status-pill[data-family=settlement][data-tone=danger]'));
+  expect(block('.status-pill[data-family=document][data-tone=cancel]')).toContain(tok('c-tray'));
+  expect(block('.status-pill[data-family=document][data-tone=cancel]')).toContain(tok('c-muted'));
 });
 
 it('طلبات الدفع: نفس ألوان الشاشة قبل التوحيد (تحذير/نجاح/خطر)', () => {

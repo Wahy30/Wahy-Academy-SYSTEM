@@ -40,7 +40,7 @@
 .status-pill[data-family=document][data-tone=draft]  { background: var(--c-info-fg); border-color: var(--c-info-text); color: var(--c-on-primary); }
 /* قرار أحمد 7 ديسمبر 2026: «صادرة» و«مسددة بالكامل» نفس الأخضر بالظبط — متفرّقهمش. */
 .status-pill[data-family=document][data-tone=posted] { background: var(--c-paid-fg); border-color: var(--c-paid-text); color: var(--c-on-primary); }
-.status-pill[data-family=document][data-tone=cancel] { background: var(--c-critical-fg); border-color: var(--c-critical-text); color: var(--c-on-primary); }
+.status-pill[data-family=document][data-tone=cancel] { background: var(--c-tray); border-color: var(--c-border); color: var(--c-muted); } /* قرار أحمد 7 ديسمبر 2026: «ملغاة» حالة غير نشطة مش خطأ — محايدة، و«خطر» بس على Critical. */
 
 /* مقياس اللون الواحد (قرار أحمد 7 ديسمبر 2026): أخضر = شغال/خلص · أصفر = مستني/محتاج انتباه ·
    أحمر = ملغي/موقوف/مرفوض · تيل = حالة خاصة · رمادي = محايد/لسه ما بدأش.

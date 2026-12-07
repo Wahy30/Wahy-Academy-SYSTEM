@@ -103,7 +103,13 @@ export async function resetFamilies() {
       env.DB.prepare(
         `INSERT INTO users (id, name, username, email, password_hash, role, active, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, 'x', ?5, 1, ?6, ?6)`,
       ).bind(id, `Fake ${role}`, id, `${id}@example.test`, role, at),
-    ),
+    ).concat([
+      // المحاسب: الدور المخزّن coordinator + role_key='accountant' (قرار الصلاحيات 7 ديسمبر 2026: المحاسب بيسجّل دفعات
+      // وبيفتح شاشة الإقفال للقراءة، وledgerAuth بيتحقق من COALESCE(role_key, role)).
+      env.DB.prepare(
+        `INSERT INTO users (id, name, username, email, password_hash, role, role_key, active, created_at, updated_at) VALUES ('u_accountant', 'Fake accountant', 'u_accountant', 'u_accountant@example.test', 'x', 'coordinator', 'accountant', 1, ?1, ?1)`,
+      ).bind(at),
+    ]),
   );
 }
 

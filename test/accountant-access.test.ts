@@ -75,6 +75,18 @@ describe('المحاسب — تسجيل الدفعة (قرار 7 ديسمبر 20
   });
 });
 
+describe('المحاسب — شاشة إقفال الشهر: يفتح ويقرا ويشغّل الـchecklist، والاعتماد للمالك', () => {
+  // قرار 7 ديسمبر 2026 (لجنة الصلاحيات): المحاسب بيحضّر الإقفال ويقرا الفروق، والضغط/الاعتماد للمالك.
+  it('المحاسب بيقرا حالة الشهر والـchecklist، وبيرفض الإقفال والفتح', async () => {
+    const state = await call(frt, 'GET', '/api/billing/ledger/periods/2026-11', { role: 'accountant' });
+    expect(state.status).toBe(200);
+    const list = await call(frt, 'GET', '/api/billing/ledger/periods/2026-11/checklist?limit=20', { role: 'accountant' });
+    expect(list.status).toBe(200);
+    const close = await call(frt, 'POST', '/api/billing/ledger/periods/2026-11/lock', { role: 'accountant', body: { action: 'close', expected_version: 0, expected_locked: false } });
+    expect(close.status).toBe(403);
+  });
+});
+
 describe('المحاسب — قراءة حالة إقفال الشهر من غير قدرة على الإقفال', () => {
   // الحالة والعدّادات على Gate IR (صلاحية قراءة)، والإقفال والفتح على Gate L (المالك بس). الفحص على طبقة البوابات لأنها المكان اللي بيحدد مين يعدي.
   it('بوابة القراءة بتقبل المحاسب، وبوابة الإقفال بترفضه', () => {

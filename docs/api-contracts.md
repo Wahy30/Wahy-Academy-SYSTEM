@@ -2,20 +2,21 @@
 
 آخر تحديث: ٧ ديسمبر ٢٠٢٦. كل سطر هنا مقروء من الكود على الفرع `instinct/error-messages-2026-12-07`، مش تخمين. المصدر مذكور جنب كل عقد.
 
-قاعدة عامة: الأرقام المالية أعداد صحيحة بالوحدة الصغرى (قرش/سنت) — 300000 = ٣٠٠٠٫٠٠ جنيه. التواريخ ISO `YYYY-MM-DD`. كل مسار كتابة بياخد `idempotency_key` (نص غير فاضي) — إعادة نفس المفتاح بترجع نفس النتيجة مش بتكرر العملية.
+قاعدة عامة: `idempotency_key` لازم **UUID v4** (النص العادي بيرجع 400 «UUID v4 required»). الأرقام المالية أعداد صحيحة بالوحدة الصغرى (قرش/سنت) — 300000 = ٣٠٠٠٫٠٠ جنيه. التواريخ ISO `YYYY-MM-DD`. كل مسار كتابة بياخد `idempotency_key` — إعادة نفس المفتاح بترجع نفس النتيجة مش بتكرر العملية.
 
 ## ١) صرف المرتب — `POST /api/billing/payroll/:id/payments`
 المصدر: `src/modules/billing/finance-payroll.ts:82` + `payroll-ledger.ts:63`.
 
 ```json
 {
+  "payroll_id": "<نفس رقم المسار>",
   "currency": "EGP",
   "amount": 500000,
   "payment_date": "2026-12-07",
-  "idempotency_key": "qa-payroll-pay-1"
+  "idempotency_key": "9f1c1c1e-6b1a-4c2f-9d3e-8a7b6c5d4e3f"
 }
 ```
-- `payroll_id` بييجي من المسار؛ لو اتبعت في الجسم لازم يطابق المسار بالحرف، وإلا 400 `path and body id differ`.
+- `payroll_id` **لازم يكون موجود في الجسم** حتى لو هو نفسه في المسار (الراوت بيحقنه بـ`bindId(..., true)` فغيابه = 400 `payroll_id required`)، وقيمته لازم تطابق المسار بالحرف وإلا 400 `path and body id differ`. (اتأكد بالتجربة على الستيدج ٧ ديسمبر.)
 - مسموح: `payroll_id, currency, amount, payment_date, idempotency_key` بس. أي مفتاح زايد ← 400.
 - شرط النجاح: المرتب حالته `confirmed`، والعملة = عملة المرتب، والمبلغ ≤ المتبقي، و`payment_date` ≥ `posting_date` بتاع المرتب، والفترة مش مقفولة. غير كده 409 `confirmed payroll unavailable for payment` / `payroll payment exceeds outstanding` / `payroll payment period locked`.
 - الرد: `{payroll_payment_id, journal_id}`.
@@ -29,7 +30,7 @@
   "invoice_id": "<invoices.id>",
   "amount": 200000,
   "currency": "EGP",
-  "idempotency_key": "qa-credit-apply-1"
+  "idempotency_key": "3b7d2f10-9c4a-4e5b-8f6d-1a2b3c4d5e6f"
 }
 ```
 - مسموح: `origin_id, invoice_id, amount, currency, idempotency_key` بس (الخمسة إجباريين).
@@ -52,7 +53,7 @@
     "description": "software_subscription",
     "receipt_ref": null
   },
-  "idempotency_key": "qa-expense-create-1"
+  "idempotency_key": "c4e8a1b2-7d3f-4a95-b6c7-d8e9f0a1b2c3"
 }
 ```
 - الجسم كله ليه مفتاحين بس: `expense` و`idempotency_key`. جوه `expense` الحقول السبعة اللي فوق بالظبط (مفيش `posting_date` هنا — ده بيحدده الترحيل).
@@ -64,9 +65,10 @@
 المصدر: `src/modules/billing/finance-expense.ts:84-89`.
 
 ```json
-{ "expected_version": 1 }
+{ "expected_version": 1, "deferral_reason": null }
 ```
-- مسموح: `expense_id, expected_version, deferral_reason` بس، و`expense_id` لازم يطابق المسار. `deferral_reason` ممنوع على الراوت ده (أي قيمة غير null ← 400 `deferral not permitted on this route`) — سيبه بره الجسم خالص.
+- مسموح: `expense_id, expected_version, deferral_reason` بس، و`expense_id` لازم يطابق المسار.
+- `deferral_reason` **لازم تكون موجودة وقيمتها null** — من غيرها 400. وأي قيمة غير null ← 400 `deferral not permitted on this route`. (اتأكد بالتجربة على الستيدج ٧ ديسمبر.)
 - `expected_version` لازم يساوي نسخة المسودة الحالية؛ مسودة اتعدلت ← 409 `expense draft changed` (`record_changed`).
 - الرد: `{expense_id, version, journal_id}`.
 
@@ -81,3 +83,8 @@
 - 400 `invalid query parameters` بييجي من واحد من تلاتة: مفتاح تاني مع الـcurrency، أو `currency` مكرر مرتين، أو مفيش `currency` خالص.
 - 400 `explicit supported currency required` معناها `currency` موجودة بس قيمتها مش `USD`/`EGP` بالحرف (مثلًا `egp` صغيرة أو مسافة).
 - الرد: `{currency, grace_days, cutoff, summary:{count, balance, truncated}, invoices:[{id, family_id, reference, due_date, total, currency, status, allocated, balance, marked}]}` — أقصى ٢٠٠ صف معروض، والعدد والرصيد في `summary` على المجموعة كلها.
+
+## صلاحية اعتماد الإشعار الدائن (قرار أحمد ٧ ديسمبر ٢٠٢٦)
+`POST /api/billing/credit-notes/:id/confirm` كان معلن عليه `billing.recordPayment` — صلاحية المحاسب شايلها — بينما الدالة (`ledgerAuth` في `credit-notes-api.ts`) بتشترط دور owner/admin. الإعلان بقى `billing.creditNoteApprove`: صلاحية جديدة ممنوحة للمالك والإدارة بس (عبر `FULL` في `ROLE_GRANTS`)، والمحاسب مش شايلها، والسلوك نفسه ما اتغيّرش لأن الفحص الثابت كان موجود أصلًا. إلغاء الإشعار (`/cancel`) وإنشاؤه (`POST /billing/credit-notes`) لسه على `billing.recordPayment` — دول مسارين مختلفين، ولو اتطلب توحيدهم ده قرار لوحده.
+
+> **درس (٧ ديسمبر ٢٠٢٦):** العقد اللي بيتقرا من الكود مش العقد اللي بيتجرّب. أي عقد جديد لازم يتأكد بنداء حقيقي واحد على الستيدج قبل ما يتكتب هنا — الحقول الاختيارية اللي السيرفر بيحقنها، والحقول اللي لازم تكون موجودة بقيمة null، مش باينة من قراءة الكود.

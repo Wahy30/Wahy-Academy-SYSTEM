@@ -1,0 +1,42 @@
+import { Fragment } from 'react';
+import { formatDate } from '../../../web/format';
+import { TableScroll } from '../../../web/list/TableScroll';
+import { Money } from './parts';
+
+/**
+ * بنود اليومية (Journal Items) بشكل أودو: كل قيد عنوان صغير (التاريخ ونوعه)، وتحته سطر لكل حساب
+ * بعمود «مدين» وعمود «دائن» منفصلين، وفي الآخر إجمالي المدين والدائن. عرض بس، والقيود جاية من الخادم زي ما هي.
+ * مكوّن واحد يتعاد استخدامه في أي مستند ليه قيود (الفاتورة دلوقتي).
+ */
+export type JournalLine = { account_code: string | null; account_number?: string | null; account_label: string | null; debit: number; credit: number };
+export type JournalEntry = { id: string; posting_date: string; posting_kind?: string; source_type: string; currency: 'USD' | 'EGP'; amount: number; status?: string; lines: JournalLine[] };
+
+export const JOURNAL_SOURCE_LABELS: Record<string, string> = {
+  invoice: 'فاتورة', payment: 'دفعة', credit_note: 'إشعار دائن', journal_reversal: 'قيد عكسي (إرجاع لمسودة)', refund: 'مرتجع (خروج كاش)',
+};
+export const journalSourceLabel = (source: string): string => JOURNAL_SOURCE_LABELS[source] ?? 'قيد';
+const accountName = (l: JournalLine): string => l.account_label ?? l.account_code ?? 'مش متاح';
+
+export function JournalItems({ entries, label = 'بنود اليومية' }: { entries: JournalEntry[]; label?: string }) {
+  if (entries.length === 0) return <p>مفيش قيود معروضة.</p>;
+  const currencies = new Set(entries.map(e => e.currency));
+  const single = currencies.size === 1 ? entries[0]!.currency : null;
+  const total = entries.reduce((t, e) => { for (const l of e.lines) { t.debit += l.debit; t.credit += l.credit; } return t; }, { debit: 0, credit: 0 });
+  return <TableScroll label={label} className="table-scroll journal-items-wrap">
+    <table className="journal-items no-number">
+      <thead><tr><th scope="col" className="ji-account">الحساب</th><th scope="col" className="ji-label">البيان</th><th scope="col" className="ji-num">مدين</th><th scope="col" className="ji-num">دائن</th></tr></thead>
+      {entries.map(e => <Fragment key={e.id}>
+        <tbody className="journal-entry" aria-label={journalSourceLabel(e.source_type) + ' ' + formatDate(e.posting_date, '')}>
+          <tr className="journal-entry-head"><th scope="rowgroup" colSpan={4}><span className="ji-date">{formatDate(e.posting_date, 'مش متاح')}</span><span className="ji-kind">{journalSourceLabel(e.source_type)}</span>{e.status && e.status !== 'posted' && <span className="ji-status">غير مرحّل</span>}</th></tr>
+          {e.lines.length === 0 ? <tr><td colSpan={4}>مفيش سطور في القيد ده.</td></tr> : e.lines.map((l, i) => <tr key={i}>
+            <td className="ji-account">{l.account_number && <bdi dir="ltr" className="ji-code">{l.account_number}</bdi>} {accountName(l)}</td>
+            <td className="ji-label">{journalSourceLabel(e.source_type)}</td>
+            <td className="ji-num" data-zero={l.debit === 0 || undefined}><Money amount={l.debit} currency={e.currency} /></td>
+            <td className="ji-num" data-zero={l.credit === 0 || undefined}><Money amount={l.credit} currency={e.currency} /></td>
+          </tr>)}
+        </tbody>
+      </Fragment>)}
+      {single && <tfoot><tr><th scope="row" colSpan={2}>الإجمالي</th><td className="ji-num"><Money amount={total.debit} currency={single} /></td><td className="ji-num"><Money amount={total.credit} currency={single} /></td></tr></tfoot>}
+    </table>
+  </TableScroll>;
+}

@@ -41,6 +41,8 @@ const statusTransition = (e: AuditEvent): string => {
   if (a) return ` الحالة بعد التغيير: ${a}.`;
   return ' تفاصيل الحالة مش متاحة.';
 };
+// تسميات أكواد سبب عكس الدفعة — نفس صياغة شاشة التصحيحات (Corrections.tsx) عشان مفيش قاموس موازي.
+const REVERSAL_REASON_LABELS: Record<string, string> = { recording_error: 'غلطة في التسجيل', duplicate_payment: 'دفعة متكررة', reallocate: 'إعادة تخصيص على فواتير تانية', correction: 'تصحيح', other: 'سبب تاني' };
 const reasonPart = (e: AuditEvent): string => {
   const t = typeof e.after?.reason_text === 'string' && e.after.reason_text ? e.after.reason_text : null;
   if (t) return ` السبب: ${t}.`;
@@ -78,6 +80,17 @@ export function describeEvent(e: AuditEvent): string {
     const amt = typeof e.after?.amount === 'number' ? ` المبلغ: ${moneyText(e.after.amount, e.after.currency)}.` : '';
     if (e.action === 'create') return `تخصيص دفعة على فاتورة: اتسجل.${amt}`;
     return `تخصيص دفعة على فاتورة: حدث غير موصوف في السجل. التفاصيل مش متاحة.`;
+  }
+  // QA المحاسب (7 ديسمبر 2026): عكس الدفعة بقى ظاهر في السجل بوصف عربي كامل (النوع، المبلغ، وكود السبب).
+  // السبب المكتوب بيد المستخدم (reversal_reason) مش بيتنسخ في عمود السبب عن قصد (src/worker/audit-reason.ts)،
+  // فالوصف بيترجم كود السبب بس — ومش بيقول «سبب تاني» لما الكود مش معروف.
+  if (e.entity === 'payment_reversals') {
+    const amt = typeof e.after?.amount === 'number' ? ` المبلغ: ${moneyText(e.after.amount, e.after.currency)}.` : '';
+    const mode = e.after?.mode === 'to_credit' ? 'تحويل المبلغ لرصيد للأسرة' : e.after?.mode === 'cash_correction' ? 'تصحيح نقدي (الدفعة متحسبش خالص)' : null;
+    const code = typeof e.after?.reason_code === 'string' ? REVERSAL_REASON_LABELS[e.after.reason_code] ?? null : null;
+    const why = code ? ` السبب: ${code}.` : '';
+    if (e.action === 'create') return `عكس دفعة${mode ? ` — ${mode}` : ''}: اتسجل.${amt}${why}`;
+    return 'عكس دفعة: حدث غير موصوف في السجل. التفاصيل مش متاحة.';
   }
   if (e.entity === 'credit_applications') {
     const amt = typeof e.after?.amount === 'number' ? ` المبلغ: ${moneyText(e.after.amount, e.after.currency)}.` : '';

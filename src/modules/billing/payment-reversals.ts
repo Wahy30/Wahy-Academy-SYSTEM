@@ -4,7 +4,7 @@ import { ulid } from '../../shared/ulid';
 import { cairoToday } from '../../shared/time';
 import type { Currency } from '../../contracts/types';
 import type { Ctx } from './service';
-import { fields,sourceId,ledgerAuth,guardActor,guardDistinctConfirmer,SOLE_OWNER_SELF_APPROVAL } from './ledger-common';
+import { fields,sourceId,ledgerAuth,ledgerReadAuth,guardActor,guardDistinctConfirmer,SOLE_OWNER_SELF_APPROVAL } from './ledger-common';
 import { ApiError } from '../../contracts/api';
 import { conflict,invalid } from './validation';
 import { invoiceRows,ASSERT_INVOICE } from './queries';
@@ -84,8 +84,11 @@ export async function reversePayment(ctx:Ctx,input:unknown,defer=false){
   try{await ctx.tx.commit();}catch(e){if(!correctionConflict(e))throw e;const winner=await byKey(ctx.db,key)??await byPayment(ctx.db,id);if(winner){await ledgerAuth(ctx);await livePayment(ctx,id,cur);same(winner,id,cur,mode,why,written.trim(),key,ctx.tx.actor);return result(ctx.db,winner);}return conflict('payment reversal changed');}
   return {payment_reversal_id:rid,journal_id:j.journal_id,credit_lot_id:lot};
 }
+// قرار المنسق 7 ديسمبر 2026: القراءة بالصلاحية مش باسم الدور — نفس قرار قراءة سجل الفاتورة (readInvoiceActivity).
+// المحاسب عنده billing.recordPayment في المصفوفة المعتمدة وبيفتح صفحة الفاتورة وسجلها، فالبوابة هنا للقراءة بس
+// (ledgerReadAuth = أي دور عنده الصلاحية)، والكتابة (reversePayment) لسه على ledgerAuth بدور مالك/إدارة.
 export async function readPaymentReversal(ctx:Ctx,input:unknown){
-  await ledgerAuth(ctx);const id=sourceId(input),r=await ctx.db.prepare(REVERSAL+'r.id=?1').bind(id).first<Reversal>();if(!r)return conflict('payment reversal unavailable');await livePayment(ctx,r.payment_id,r.currency);
+  await ledgerReadAuth(ctx);const id=sourceId(input),r=await ctx.db.prepare(REVERSAL+'r.id=?1').bind(id).first<Reversal>();if(!r)return conflict('payment reversal unavailable');await livePayment(ctx,r.payment_id,r.currency);
   const allocations=(await ctx.db.prepare('SELECT id,allocation_id,amount,currency FROM payment_allocation_reversals WHERE reversal_id=?1 ORDER BY id').bind(id).all()).results;
   return {...await result(ctx.db,r),payment_id:r.payment_id,mode:r.mode,reason_code:r.reason_code,reversal_reason:r.reversal_reason,amount:r.amount,currency:r.currency,allocations};
 }

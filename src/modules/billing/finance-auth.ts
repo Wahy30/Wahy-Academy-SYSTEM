@@ -21,6 +21,9 @@ export const GATES = {
   I: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
   /** IR: قراءة حالة الشهر والعدّادات — صلاحية قراءة بس (المحاسب يقرأ، والإقفال والفتح على Gate L للمالك). roles فاضية = أي دور عنده الـgrants. */
   IR: { route: ['billing.read', 'billing.recordPayment'], grants: ['billing.read'], roles: [], ownerOnly: false },
+  /** IL: قراءة قيود فاتورة واحدة (تاب «القيود») — صلاحية billing.readLedger، أي دور عنده الصلاحية (المحاسب).
+   *  قرار 7 ديسمبر 2026: المسار كان على Gate I (مالك/إدارة) والشاشة بتفتح التاب للمحاسب — الشاشة والمسؤول واحد. */
+  IL: { route: ['billing.readLedger'], grants: ['billing.readLedger'], roles: [], ownerOnly: false, anyRole: true },
   /** C: invoice void / credit note corrections (spec §11) — same effective access as I. */
   // C: اعتماد الإشعار الدائن بقى إعلانه billing.creditNoteApprove (قرار أحمد ٧ ديسمبر ٢٠٢٦) — البوابة بتقبل الاتنين، والدور لسه مالك/إدارة.
   C: { route: ['billing.recordPayment', 'billing.creditNoteApprove'], grants: ['billing.read', 'billing.recordPayment', 'billing.creditNoteApprove'], roles: ['owner', 'admin'], ownerOnly: false },

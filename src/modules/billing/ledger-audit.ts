@@ -10,7 +10,8 @@ import { invalid } from './validation';
 // P10-تكملة (QA المرحلة 2، 5 ديسمبر): الدفعات وتخصيصها وتطبيق الرصيد كانت مش ظاهرة في السجل خالص — الكيانات بقت مسموحة.
 // حذف تعليق من الشاتر (QA 5 ديسمبر): الصف بيتكتب في audit_log جوّه نفس الترانزاكشن، فلازم يبان في السجل.
 // صفوف الإنشاء (كل تغيير نظام بيكتب صف) مستثناة عشان الخط الزمني مايتكررش مرتين.
-const ENTITIES=['financial_source_types','period_lock_actions','ledger_accounts','invoices','invoice_notes','invoice_drafts','invoice_draft_history','payments','payment_allocations','credit_applications','credit_notes','credit_note_history','entity_messages'] as const;
+// QA المحاسب (7 ديسمبر 2026): عكس الدفعة كان بيتكتب في audit_log ومش ظاهر في السجل خالص — الكيان بقى مسموح.
+const ENTITIES=['financial_source_types','period_lock_actions','ledger_accounts','invoices','invoice_notes','invoice_drafts','invoice_draft_history','payments','payment_allocations','payment_reversals','credit_applications','credit_notes','credit_note_history','entity_messages'] as const;
 const ENTITY_SET=new Set<string>(ENTITIES);
 interface Row{id:string;at:string;actor:string;actor_name:string|null;entity:string;action:string;source_code:string|null;account_code:string|null;invoice_ref:string|null;before_json:string|null;after_json:string|null;reason:string|null}
 const parse=(t:string|null)=>{if(t===null)return null;try{const v=JSON.parse(t);return v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;}catch{return null;}};

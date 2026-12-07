@@ -61,3 +61,11 @@ it('سجل التغييرات بيوصف أحداث المسودات', () => {
   expect(describeEvent(ev({ entity: 'invoice_draft_history', action: 'cancelled', source_code: null }))).toBe('مسودة فاتورة: اتلغت.');
   expect(describeEvent(ev({ entity: 'invoice_draft_history', action: 'superseded', source_code: null }))).toBe('مسودة فاتورة: اتبدلت بنسخة أحدث.');
 });
+
+// QA المحاسب (7 ديسمبر 2026): عكس الدفعة بقى ظاهر في سجل التغييرات بوصف عربي — النوع والمبلغ والسبب المكتوب.
+it('سجل التغييرات بيوصف عكس الدفعة', () => {
+  expect(describeEvent(ev({ entity: 'payment_reversals', action: 'create', source_code: null, after: { payment_id: 'p1', amount: 1000, currency: 'USD', mode: 'to_credit', reason_code: 'correction' } })))
+    .toBe('عكس دفعة — تحويل المبلغ لرصيد للأسرة: اتسجل. المبلغ: 10.00 USD. السبب: تصحيح.');
+  expect(describeEvent(ev({ entity: 'payment_reversals', action: 'create', source_code: null, after: { payment_id: 'p1', amount: 25000, currency: 'EGP', mode: 'cash_correction', reason_code: 'duplicate_payment' } })))
+    .toBe('عكس دفعة — تصحيح نقدي (الدفعة متحسبش خالص): اتسجل. المبلغ: 250.00 EGP. السبب: دفعة متكررة.');
+});

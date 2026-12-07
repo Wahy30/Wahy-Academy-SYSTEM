@@ -28,8 +28,12 @@ export const def: ModuleDef = {
     { method:'POST', path:'/billing/overdue/emit', handler:'overdueEmit', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/payments/:id/allocations', handler:'paymentAllocations', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/payment-allocations', handler:'paymentAllocationsByReference', permission:'billing.recordPayment' },
-    { method:'GET', path:'/billing/invoices/:id/ledger', handler:'invoiceLedgerRoute', permission:'billing.recordPayment' },
+    // قرار 7 ديسمبر 2026 (فحص المحاسب): تاب «القيود» في صفحة الفاتورة بيظهر للمحاسب (billing.readLedger)،
+    // لكن المسار كان على بوابة الكتابة (I = مالك/إدارة) فكان بيرجع 403 رغم إن الشاشة بتفتحله. الإعلان بقى على القراءة.
+    { method:'GET', path:'/billing/invoices/:id/ledger', handler:'invoiceLedgerRoute', permission:'billing.readLedger' },
     { method:'POST', path:'/billing/payment-reversals', handler:'reversePaymentRoute', permission:'billing.recordPayment' },
+    // قرار المنسق 7 ديسمبر 2026: عكس الدفعة كان بيتكتب ومفيش مسار يقراه بالمعرّف (نفس عائلة «مفيش endpoint للكيان الواحد»).
+    { method:'GET', path:'/billing/payment-reversals/:id', handler:'paymentReversalRoute', permission:'billing.read' },
     { method:'GET', path:'/billing/refund-setup', handler:'refundSetup', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/refund-approvals', handler:'createRefundApprovalRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/refund-approvals/:id/cancel', handler:'cancelRefundApprovalRoute', permission:'billing.recordPayment' },

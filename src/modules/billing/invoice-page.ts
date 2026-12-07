@@ -233,6 +233,9 @@ const LEDGER_ENTRIES_SQL = `SELECT j.id,j.posting_date,j.currency,j.posting_kind
     -- QA 5 ديسمبر (I09): قيد خروج الكاش بتاع المرتجع (source_type='refund') مكانش ظاهر في أي شاشة،
     -- فالفلوس كانت بتخرج من الحساب ومفيش مستند بيوريها على الفاتورة.
     OR (j.source_type='refund' AND j.source_id IN (SELECT r.id FROM refunds r WHERE r.payment_id IN (SELECT a.payment_id FROM payment_allocations a WHERE a.invoice_id=?1 AND a.deleted_at IS NULL)))
+    -- QA المحاسب (7 ديسمبر 2026): قيد عكس الدفعة (source_type='payment_reversal') كان مش داخل في التاب خالص،
+    -- فالمحاسب كان شايف الدفعة والقيود بتاعتها ومش شايف القيد العكسي اللي لغيها.
+    OR (j.source_type='payment_reversal' AND j.source_id IN (SELECT r.id FROM payment_reversals r WHERE r.payment_id IN (SELECT a.payment_id FROM payment_allocations a WHERE a.invoice_id=?1)))
   ) ORDER BY j.posting_date DESC,j.id DESC LIMIT 100`;
 const LEDGER_LINES_SQL = `SELECT l.entry_id,l.debit,l.credit,a.code AS account_code,a.number AS account_number,a.label AS account_label
   FROM journal_lines l LEFT JOIN ledger_accounts a ON a.id=l.account_id

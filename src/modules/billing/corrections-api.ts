@@ -3,10 +3,10 @@
 import type { RouteHandler } from '../../contracts/module';
 import { CURRENCIES, type Currency } from '../../contracts/types';
 import { addDays, cairoToday } from '../../shared/time';
-import { financeCtx, noQuery, pathId, readShim } from './finance-auth';
+import { financeCtx, financeReadCtx, noQuery, pathId, readShim } from './finance-auth';
 import { readOverdueSettings } from './overdue-planner';
 import { emitOverdueInvoices } from './overdue-service';
-import { reversePayment } from './payment-reversals';
+import { reversePayment, readPaymentReversal } from './payment-reversals';
 import { cancelRefund, cancelRefundApproval, createRefundApproval, recordRefund, REFUND_ENABLE_KEY } from './refunds';
 import { LIVE_FAMILY_SQL } from './queries';
 import { invalid, readJson } from './validation';
@@ -71,6 +71,9 @@ export const paymentAllocationsByReference: RouteHandler = async (c) => {
   return c.json(payload);
 };
 export const reversePaymentRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'C'); noQuery(c); return c.json(await reversePayment(ctx, await readJson(c.req.raw))); };
+/** GET /billing/payment-reversals/:id — قراءة عكس دفعة بالمعرّف. بوابة قراءة (IR): المالك والإدارة والمحاسب.
+ *  القراءة مش كتابة: المحاسب بيفتح صفحة الفاتورة وسجلها، فلازم يقدر يقرا العكس اللي ظهر هناك. */
+export const paymentReversalRoute: RouteHandler = async (c) => { const ctx = await financeReadCtx(c, 'IR'); noQuery(c); return c.json(await readPaymentReversal(ctx, pathId(c))); };
 /** Refunds need two people: an owner/admin approves exact facts for another owner/admin, who then records it with the same one-time code. */
 export const refundSetup: RouteHandler = async (c) => {
   const ctx = readShim(await financeCtx(c, 'C')); noQuery(c);

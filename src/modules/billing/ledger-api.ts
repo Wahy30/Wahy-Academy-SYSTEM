@@ -52,7 +52,7 @@ export const ledgerExportRoute: RouteHandler = async (c) => {
 
 export const ledgerJournalRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await readLedgerJournal(ctx, c.req.param('id'))); };
 /** تبويب «القيود» في صفحة الفاتورة (تصميم #18): نفس بوابة billing.readLedger. */
-export const invoiceLedgerRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await readInvoiceLedger(ctx, pathId(c))); };
+export const invoiceLedgerRoute: RouteHandler = async (c) => { const ctx = await financeReadCtx(c, 'IL'); noQuery(c); return c.json(await readInvoiceLedger(ctx, pathId(c))); };
 /** سجل التأجيل لمستند واحد (فاتورة/دفعة/مرتجع): التاريخ الأصلي، تاريخ الترحيل، والسبب. قراءة بس. */
 export const postingDeferralsRoute: RouteHandler = async (c) => {
   const ctx = await financeCtx(c, 'I'), q = noQuery(c, ['source_type', 'source_id']);

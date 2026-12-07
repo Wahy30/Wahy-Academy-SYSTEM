@@ -564,4 +564,4 @@ whatsapp.messageReceived · whatsapp.windowExpiring          (مرحلة ٢)
 - **اللي بيتعمل:** فهرس لأي استعلام قايمة/بحث على جدول بيكبر (ترتيب ثابت `..., id` من الفهرس من غير TEMP B-TREE)، keyset cursor للقوايم اللي بتكبر، حد أعلى على السيرفر بـ`parseLimit`، كاش قصير على العميل للقوايم الثابتة بس (`LABELS_STALE_MS`)، الصور بمقاس العرض.
 - **اللي مش بيتعمل (أكبر من الحجم):** CDN/KV/Cache API لبيانات API، Redis، read replicas، materialized views، virtual scrolling، فهرسة كل FK في جداول دفتر مالية append-only محدش بيفلتر بيها، skeleton مفصّل لكل شاشة (فيه `LoadingState` مشترك).
 - **ممنوع كاش:** الفلوس والدفاتر والوقت الحقيقي (`staleMs = 0`) — زي «كاش القراءة» فوق.
-- **التحقق:** أي فهرس جديد في ميجريشن + تيست `EXPLAIN QUERY PLAN` (مثال `test/perf-0194-query-plans.test.ts`).
+- **التحقق:** أي فهرس جديد في ميجريشن + تيست `EXPLAIN QUERY PLAN` (مثال `test/perf-0197-query-plans.test.ts`).

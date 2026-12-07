@@ -1,4 +1,4 @@
-// أداء 0194: الاستعلامات دي لازم تفضل ماشية بفهرس (SEARCH أو SCAN بفهرس مرتب) ومن غير TEMP B-TREE للترتيب.
+// أداء 0197: الاستعلامات دي لازم تفضل ماشية بفهرس (SEARCH أو SCAN بفهرس مرتب) ومن غير TEMP B-TREE للترتيب.
 // الاستعلامات منسوخة بنفس شكلها من الكود (trials/service list، families boardCardsStatement، portal login، drive-backup).
 // لو حد غيّر الاستعلام أو شال الفهرس، الخطة هتتغير والتيست ده هيقول فين.
 import { env } from 'cloudflare:test';
@@ -10,7 +10,7 @@ async function plan(sql: string, n: number): Promise<string[]> {
 }
 const noTempSort = (p: string[]) => !p.some((d) => /TEMP B-TREE FOR (ORDER BY|LAST TERM)/.test(d));
 
-describe('0194 — فهارس السرعة', () => {
+describe('0197 — فهارس السرعة', () => {
   it('قايمة التجارب من غير فلتر: بتمشي على idx_trials_starts_id ومن غير ترتيب مؤقت', async () => {
     const p = await plan('SELECT * FROM trials WHERE deleted_at IS NULL AND 1 = 1 ORDER BY starts_at, id LIMIT ?', 1);
     expect(p.some((d) => d.includes('idx_trials_starts_id')), p.join(' | ')).toBe(true);

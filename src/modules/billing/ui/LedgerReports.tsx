@@ -8,7 +8,7 @@ import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { acceptanceReasonProblem } from '../../../shared/reconciliation-codes';
 import { acceptIssue, canAcceptIssue, canChangePeriodLock, canReadLedgerReports, changeLock, loadChecklist, loadJournal, loadReport, recomputeIssues, type AcceptedIssue, type Checklist, type Cur, type LedgerIssue, type ReportKind, type ReportRow } from './ledger-reports-client';
 import { readAdSpendEntry } from './ad-spend-client';
-import { DateField } from '../../../web/components';
+import { DateField, StatusBadge } from '../../../web/components';
 // عيلة amount_mismatch من مصدر واحد: الشاشة والـstore بيقروا نفس الثابت.
 import { AMOUNT_MISMATCH_CODES } from '../../../shared/reconciliation-codes';
 
@@ -16,6 +16,16 @@ export const REPORT_LABELS: Record<ReportKind, string> = { trial_balance: 'مي�
 const SOURCES: Record<string, string> = { invoice: 'فواتير', payment: 'دفعات', refund: 'مرتجعات', credit_note: 'إشعارات دائنة', credit_application: 'استخدام رصيد', payment_reversal: 'عكس دفعة', expense: 'مصروفات', expense_payment: 'سداد مصروفات', payroll_accrual: 'استحقاق مدرسين', payroll_payment: 'صرف مرتبات', ad_spend: 'صرف إعلاني' };
 const srcName = (s: string) => SOURCES[s] ?? 'مصدر آخر';
 // أسماء مشاكل المطابقة بالعربي — كود إنجليزي خام ممنوع يوصل للمستخدم (قاعدة الرسائل).
+// تصحيح السبب append-only (قرار أحمد ٧ ديسمبر ٢٠٢٦، الخيار «أ»): الشاشة بتعرض أحدث سبب بعلامة «مصحّح»،
+// والتاريخ الكامل (القديم والجديد ومين وامتى) بيفضل في سجل المراجعة. السبب القديم مش بيتعرض هنا
+// لأنه كان نص اختبار — عرضه على المحاسب تاني مش تصحيح.
+const correctionOf = (a: AcceptedIssue): string | null => {
+  if (!a.correction_json) return null;
+  try {
+    const v = JSON.parse(a.correction_json) as { new_reason?: unknown };
+    return typeof v.new_reason === 'string' && v.new_reason ? v.new_reason : null;
+  } catch { return null; }
+};
 export const ISSUE_LABELS: Record<string, string> = {
   invalid_source: 'بيانات المستند مش مكتملة',
   missing: 'مفيش قيد في الدفتر',
@@ -206,7 +216,7 @@ function PeriodClose({ me }: { me: Me }) {
           {key:'source',label:'المصدر',headerScope:'col',rowHeader:true,render:(a:AcceptedIssue)=><>{srcName(a.source_type)}</>},
           {key:'issue',label:'المشكلة',headerScope:'col',render:(a:AcceptedIssue)=><>{ISSUE_LABELS[a.issue]??'مشكلة مطابقة'}</>},
           {key:'document',label:'المستند',headerScope:'col',dir:'ltr',render:(a:AcceptedIssue)=><><bdi dir="ltr" title={a.source_id}>{a.document_ref ?? '—'}</bdi></>},
-          {key:'reason',label:'السبب',headerScope:'col',render:(a:AcceptedIssue)=><>{a.reason}</>},
+          {key:'reason',label:'السبب',headerScope:'col',render:(a:AcceptedIssue)=>{const fix=correctionOf(a);return fix?<>{fix} <StatusBadge tone="info">مصحّح</StatusBadge></>:<>{a.reason}</>;}},
           {key:'who',label:'مين وامتى',headerScope:'col',render:(a:AcceptedIssue)=><>{a.actor_name} · <bdi dir="ltr">{a.created_at.slice(0,16).replace('T',' ')}</bdi></>},
         ]}/>
       </div>}

@@ -9,7 +9,7 @@ export interface Report { kind: ReportKind; currency: Cur; period_start: string 
 export interface JournalDetail { journal: { id: string; source_type: string; source_id: string; posting_kind: string; posting_date: string; currency: Cur }; lines: LedgerLine[]; total: { debit: number; credit: number }; source: { source_type: string; available: boolean } }
 export interface LedgerIssue { source_type: string; source_id: string; issue: string; document_ref: string | null; document_day?: string | null; journal_posting_date?: string | null }
 /** البند المقبول بيختفي من قايمة المعلّق وبيفضل ظاهر هنا بمين ومتى والسبب (قرار المنسق ٧ ديسمبر ٢٠٢٦). */
-export interface AcceptedIssue extends LedgerIssue { reason: string; created_by: string; created_at: string; actor_name: string }
+export interface AcceptedIssue extends LedgerIssue { reason: string; created_by: string; created_at: string; actor_name: string; correction_json?: string | null }
 export interface Checklist { period: string; version: number; locked: boolean; frozen?: boolean; recomputed_at?: string | null; issue_count: number; issue_count_at_close: number | null; period_issue_count: number; draft_journal_count: number; period_draft_journal_count: number; ready: boolean; global_ready: boolean; can_close: boolean; can_reopen: boolean; issues: LedgerIssue[]; accepted_issues: AcceptedIssue[]; accepted_truncated: boolean; orphan_acceptances: number; next_cursor: LedgerIssue | null }
 // QA المحاسب 5 ديسمبر: قراءة الحالة والعدّادات بالصلاحية (billing.read + billing.recordPayment + billing.periodClose)، والإقفال والفتح لسه للمالك (canChangePeriodLock).
 export const canReadLedgerReports = (me: Me) => permissionScope(me, 'billing.read') === 'all' && permissionScope(me, 'billing.recordPayment') === 'all';

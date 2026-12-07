@@ -45,7 +45,9 @@ export async function readPeriodCloseChecklist(ctx:Ctx,input:unknown){
     // قرار الأب ٧ ديسمبر ٢٠٢٦: عمود «مين وامتى» كان بيعرض معرّف داخلي (`01M96…`) — ممنوع معرّف داخلي في نص للمستخدم.
     // الاسم بيتقرا من `users` بنفس المصدر، والكاتب اللي مش مستخدم بيظهر «النظام».
     ctx.db.prepare(`SELECT i.source_type,i.source_id,i.issue,i.reason,i.created_by,i.created_at,${DOCUMENT_REF_SQL} AS document_ref,
-      CASE WHEN i.created_by LIKE 'user:%' THEN COALESCE((SELECT u.name FROM users u WHERE u.id=substr(i.created_by,6)),'مستخدم') ELSE 'النظام' END AS actor_name
+      CASE WHEN i.created_by LIKE 'user:%' THEN COALESCE((SELECT u.name FROM users u WHERE u.id=substr(i.created_by,6)),'مستخدم') ELSE 'النظام' END AS actor_name,
+      -- تصحيح السبب append-only (قرار أحمد ٧ ديسمبر ٢٠٢٦): أحدث صف reason_correction على نفس القبول.
+      (SELECT l.after_json FROM audit_log l WHERE l.entity='ledger_reconciliation_acceptances' AND l.action='reason_correction' AND l.entity_id=i.id ORDER BY l.at DESC,l.id DESC LIMIT 1) AS correction_json
       FROM ledger_reconciliation_acceptances i WHERE substr(${issueDay},1,7)=?1 ORDER BY i.created_at DESC,i.id DESC LIMIT 51`).bind(state.period),
     // قرار الأب ٧ ديسمبر ٢٠٢٦: القبول اليتيم (قبول لمستند مالوش أي بند مطابقة دلوقتي — البند اتصلح بعد القبول)
     // لازم يبقى له سطح. عدّاد واحد في الـchecklist اللي المالك بيقراه، مش تحذير في اللوج محدش بيشوفه.

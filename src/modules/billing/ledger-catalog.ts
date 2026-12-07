@@ -90,9 +90,19 @@ export async function setFinancialSourceActive(ctx:Ctx,input:unknown){
   const old=await ctx.db.prepare('SELECT id,active,updated_at FROM financial_source_types WHERE code=?1').bind(c).first<{id:string;active:number;updated_at:string}>();
   if(!old||old.updated_at!==v.expected_updated_at)return conflict('source type changed');
   if(old.active===active)return {source_type_id:old.id};
+  // قرار 7 ديسمبر 2026: إيقاف مصدر مالي وعليه قيود مش مرحّلة = 409 برسالة صريحة.
+  // لو كله مرحّل، الإيقاف بيمشي والرد بيقول عدّاد الحالة (مش إيقاف أعمى).
+  const counts=(deactivating=!active)=>ctx.db.prepare(
+    `SELECT (SELECT COUNT(*) FROM journal_entries e WHERE e.source_type=?1 AND e.status='posted') AS posted_entries,
+            (SELECT COUNT(*) FROM journal_entries e WHERE e.source_type=?1 AND e.status='draft') AS unposted_entries,
+            (SELECT MAX(e.posting_date) FROM journal_entries e WHERE e.source_type=?1 AND e.status='posted') AS last_posting_date`,
+  ).bind(c).first<{posted_entries:number;unposted_entries:number;last_posting_date:string|null}>();
+  const before=!active?await counts(true):null;
+  if(before&&before.unposted_entries>0)return conflict('source type has unposted entries','source_has_unposted_entries');
   guardActor(ctx,actor);ctx.tx.assert('SELECT 1 FROM financial_source_types WHERE id=?1 AND updated_at=?2 AND active=?3',[old.id,old.updated_at,old.active]);
   ctx.tx.run('UPDATE financial_source_types SET active=?2,updated_at=?3 WHERE id=?1',[old.id,active,ctx.now.toISOString()],{entity:'financial_source_types',entityId:old.id,action:'update',before:{active:old.active},after:{active}});
-  await commitCatalog(ctx);return {source_type_id:old.id};
+  await commitCatalog(ctx);
+  return {source_type_id:old.id,...(before?{posted_entries:before.posted_entries,unposted_events:0,last_posting_date:before.last_posting_date}:{})};
 }
 /** M7: owner or admin read of the active cash-type accounts a payment can be received into (no version stamps). */
 export async function listCashAccounts(ctx:Ctx){

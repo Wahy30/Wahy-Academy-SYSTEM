@@ -17,7 +17,7 @@ import { cairoToday,offsetMinutes } from '../src/shared/time';
 import { ulid } from '../src/shared/ulid';
 import { createCard,resetFamilies } from './support/families-harness';
 const at='2026-11-15T12:00:00.000Z',now=new Date(at),timeout=120000;
-const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'};
+const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},owner2:Principal={kind:'user',userId:'u_owner2',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'};
 function ctx(p:Principal=admin,db=env.DB,clock=now):Ctx{return {db,now:clock,auth:authorize(p,'billing.recordPayment')!,tx:new TxImpl({db,module:def,actor:p.kind==='user'?`user:${p.userId}`:`service:${p.tokenId}`,now:()=>clock})};}
 const stmt=(sql:string,...args:unknown[])=>env.DB.prepare(sql).bind(...args);
 const run=(sql:string,...args:unknown[])=>stmt(sql,...args).run();
@@ -104,9 +104,9 @@ async function wrong(type:LegacyType,id:string,currency:Currency,date:string,n:n
 }
 async function refund(payment_id:string,currency:Currency,instant:string,historical=false){
   const a=await stmt('SELECT id FROM payment_allocations WHERE payment_id=?1',payment_id).first<{id:string}>();if(!a)throw Error('missing allocation');
-  const idempotency_key=crypto.randomUUID(),clock=new Date(instant),v=await createRefundApproval(ctx(owner,env.DB,clock),{payment_id,currency,amount:1,reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key,allocations:[{allocation_id:a.id,amount:1}]});
+  const idempotency_key=crypto.randomUUID(),clock=new Date(instant),v=await createRefundApproval(ctx(owner,env.DB,clock),{payment_id,currency,amount:1,reason_code:'service_cancelled',requester_user_id:'u_owner2',idempotency_key,allocations:[{allocation_id:a.id,amount:1}]});
   if(historical)await run("UPDATE financial_source_types SET active=0 WHERE code='refund'");
-  try{return (await recordRefund(ctx(admin,env.DB,clock),{approval_id:v.approval_id,idempotency_key})).refund_id;}
+  try{return (await recordRefund(ctx(owner2,env.DB,clock),{approval_id:v.approval_id,idempotency_key})).refund_id;}
   finally{if(historical)await enable('refund');}
 }
 it('AUD-002 ported midnight probe: exact dates, historical mismatches and atomic close refusal',async()=>{

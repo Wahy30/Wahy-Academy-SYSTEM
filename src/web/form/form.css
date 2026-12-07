@@ -143,8 +143,11 @@ main:has(.wahy-form-view[data-record]) .screen-heading:not(.wahy-form-view *) { 
 .wahy-form-content > .screen-actions > p { flex: 1 0 100%; margin: 0; }
 
 /* ---------- شريط التنبيهات (FormNotices): تحت شريط الحالة وفوق الورقة، بعرض الورقة ---------- */
-.wahy-form-notices-slot { max-inline-size: var(--wahy-form-sheet-max-width); margin: 0 auto 10px; }
-.wahy-form-notices { display: grid; gap: 6px; }
+/* قرار 7 ديسمبر 2026: الهامش كان على الحاوية، والحاوية بتترسم دايمًا (FormViewLayout) حتى لما FormNotices
+   بترجّع null — فكانت بتحجز 10px من غير محتوى. الهامش بقى على التنبيهات نفسها، والسلوط الفاضي ارتفاعه صفر. */
+.wahy-form-notices-slot { max-inline-size: var(--wahy-form-sheet-max-width); margin: 0 auto; }
+.wahy-form-notices-slot:empty { display: none; }
+.wahy-form-notices { display: grid; gap: 6px; margin-block-end: 10px; }
 .wahy-form-notice { --tone-bg: #e8f1f8; --tone-bd: #b9d3e6; --tone-ink: #1f4d6e; display: flex; align-items: center; gap: .75rem; padding: 7px 14px; border: 1px solid var(--tone-bd); border-radius: 4px; background: var(--tone-bg); color: var(--tone-ink); font-size: .86rem; line-height: 1.5; }
 .wahy-form-notice[data-tone=success] { --tone-bg: #e6f4ea; --tone-bd: #b7dcc2; --tone-ink: #1e5631; }
 .wahy-form-notice[data-tone=warning] { --tone-bg: #fff6dc; --tone-bd: #efd88f; --tone-ink: #6b4e00; }

@@ -358,9 +358,10 @@ it('فاتورة مسددة: كل زرار مقفول ليه سطره وربطه
 it('شريط الحالة بيعلّم الحالة الحالية وأزرارها بس', { timeout: 20000 }, async () => {
   await open(issued());
   const states = [...host.querySelectorAll('.wahy-form-state')];
-  // قرار اللجنة 7 ديسمبر 2026: الشريط بقى بيعرض حالات التسوية الخمس المشتقة، مش قايمة ثابتة فيها «مسودة».
-  expect(states.map(s => s.textContent)).toEqual(['غير مسددة', 'مسوّاة جزئيًا', 'مسددة بالكامل', 'مسوّاة بإشعار دائن', 'تسوية مختلطة']);
-  expect(states.filter(s => s.className.includes('active')).map(s => s.textContent)).toEqual(['مسوّاة جزئيًا']);
+  // قرار أحمد 7 ديسمبر 2026: الأسهم لدورة حياة المستند، والتسوية شارة جنبها.
+  expect(states.map(s => s.textContent)).toEqual(['مسودة', 'صادرة']);
+  expect(states.filter(s => s.className.includes('active')).map(s => s.textContent)).toEqual(['صادرة']);
+  expect(host.querySelector('.wahy-form-status-badge')?.textContent).toBe('مسوّاة جزئيًا');
   expect(host.querySelector('.wahy-form-state.active')?.getAttribute('aria-current')).toBe('step');
   // الأزرار على نفس سطر الحالة
   const bar = host.querySelector('.wahy-form-statusbar')!;

@@ -206,15 +206,18 @@ export async function readInvoicePage(ctx: Ctx, id: string) {
     edit_draft: hidden,
     confirm_draft: hidden,
     cancel_draft: hidden, delete_draft: hidden,
-    record_payment: g.finance && g.canRecordPayment ? (issued && !owesNothing && managed ? show(true) : show(false, status === 'void' ? REASONS.void : owesNothing ? settledReason : REASONS.notManaged)) : hidden,
-    apply_credit: g.finance && g.ledgerAdmin ? (issued && !owesNothing && managed && (balances?.max_apply ?? 0) > 0 ? show(true) : show(false, status === 'void' ? REASONS.void : owesNothing ? settledReason : !managed ? REASONS.notManaged : REASONS.noCredit)) : hidden,
-    credit_note: g.finance && g.ledgerAdmin ? (issued && managed && !(owesNothing && !(typeof paid === 'number' && paid > 0)) ? show(true) : show(false, status === 'void' ? REASONS.void : !managed ? REASONS.notManaged : REASONS.nothingToCredit)) : hidden,
+    // قرار أحمد 7 ديسمبر 2026 (كمبوننت الزراير الموحّد): الإجراء اللي مالوش معنى في الحالة النهائية بيختفي
+    // (زي أودو: مفيش «تسجيل دفعة» على فاتورة مسددة)، والإجراء المتوقع اللي عليه عائق يتحل بيظهر مقفول بسببه.
+    record_payment: g.finance && g.canRecordPayment && issued && !owesNothing ? (managed ? show(true) : show(false, REASONS.notManaged)) : hidden,
+    apply_credit: g.finance && g.ledgerAdmin && issued && !owesNothing ? (managed && (balances?.max_apply ?? 0) > 0 ? show(true) : show(false, !managed ? REASONS.notManaged : REASONS.noCredit)) : hidden,
+    credit_note: g.finance && g.ledgerAdmin && issued && !(owesNothing && !(typeof paid === 'number' && paid > 0)) ? (managed ? show(true) : show(false, REASONS.notManaged)) : hidden,
     // DEF-2: نفس الحراسات بنفس الترتيب اللي السيرفر بيرفض بيه (firstReturnGuard)، فالسبب المعروض هو السبب اللي هيظهر فعلًا.
-    return_to_draft: g.voidInvoice ? (issued && !owesNothing && managed && returnBlock === null ? show(true) : show(false, status === 'void' ? REASONS.void : owesNothing ? REASONS.returnSettled : !managed ? REASONS.notManaged : returnBlock ?? REASONS.moneyLinked)) : hidden,
+    return_to_draft: g.voidInvoice && issued && !owesNothing ? (managed && returnBlock === null ? show(true) : show(false, !managed ? REASONS.notManaged : returnBlock ?? REASONS.moneyLinked)) : hidden,
     preview: g.read ? show(true) : hidden,
     note: g.notes ? show(true) : hidden,
     ledger: g.ledger ? show(true) : hidden,
-    review: g.review ? (issued && !review ? show(true) : show(false, status === 'void' ? REASONS.void : review ? REASONS.alreadyReviewed : REASONS.issuedOnly)) : hidden,
+    // اتراجعت خلاص ← الزرار بيختفي والشارة «تمت المراجعة» بتقول الحالة.
+    review: g.review && issued && !review ? show(true) : hidden,
   };
   const notes = g.notes ? (await ctx.db.prepare(INVOICE_NOTES_SQL).bind(id).all<{ id: string; body: string; created_by: string; created_by_name: string | null; created_at: string }>()).results : null;
   // الشاتر: أحداث المستند من audit_log (بفلتر الكيان) + الملاحظات الداخلية، لمن عنده قراءة القيد.

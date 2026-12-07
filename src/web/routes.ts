@@ -60,7 +60,13 @@ export const ROUTE_TABLE = {
     { key: 'trials.record', label: 'تجربة', section: 'sales', args: { record: '*' }, parent: 'trials' },
     { key: 'trials.rebook', label: 'إعادة حجز التجربة', section: 'sales', args: { record: '*', tab: 'rebook' }, parent: 'trials' },
   ],
-  subscriptions: [{ key: 'subscriptions', label: 'الاشتراكات', section: 'education' }],
+  subscriptions: [
+    { key: 'subscriptions', label: 'الاشتراكات', section: 'education' },
+    { key: 'subscriptions.packages', label: 'الباقات', section: 'education', args: { tab: 'packages' }, parent: 'subscriptions' },
+    { key: 'subscriptions.conflicts', label: 'تضاربات الحصص', section: 'education', args: { tab: 'conflicts' }, parent: 'subscriptions' },
+    { key: 'subscriptions.new', label: 'إنشاء اشتراك', section: 'education', args: { record: 'new' }, parent: 'subscriptions' },
+    { key: 'subscriptions.record', label: 'اشتراك', section: 'education', args: { record: '*' }, parent: 'subscriptions' },
+  ],
   lessons: [{ key: 'lessons', label: 'الحصص', section: 'education' }],
   progressReports: [{ key: 'progressReports', label: 'تقارير التقدم', section: 'education' }],
   // صفحة الكتابة الكاملة: سجل بيتبع قايمة التقارير — والرجوع للقايمة من الشريط نفسه.

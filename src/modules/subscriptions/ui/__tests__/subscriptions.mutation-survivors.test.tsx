@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as client from '../client';
 import { defaultLessons, defaultSubscriptions } from '../validation';
-import { Subscriptions } from '../Subscriptions';
+import { SubscriptionsShell } from './shell';
 import { Lessons } from '../Lessons';
 import { Packages } from '../Packages';
 import { SubscriptionFilters } from '../SubscriptionList';
@@ -64,7 +64,7 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
   const backend=()=>{const f=vi.fn(async(url:string,_init?:RequestInit)=>fakeBackend(url));vi.stubGlobal('fetch',f);return f;};
 
   it('first_subscription_list_request_uses_unconfirmed_default_limit_100',async()=>{
-    const f=backend();await render(<Subscriptions me={me()}/>);
+    const f=backend();await render(<SubscriptionsShell me={me()}/>);
     const requests=f.mock.calls.filter(([url])=>urlPath(url)==='/api/subscriptions');
     expect(requests).toHaveLength(1);expect(requestQuery(requests[0]![0]).get('limit')).toBe('100');
     expect(host.innerHTML).toContain(sub.id);
@@ -91,13 +91,16 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
     const newRow={...sub,id:'fictional-new-subscription',child_id:'fictional-new-child'};
     const f=vi.fn(async(url:string,_init?:RequestInit)=>fakeBackend(url,{subscriptions:[current]}));
     vi.stubGlobal('fetch',f);
-    await render(<Subscriptions me={me()}/>);
+    await render(<SubscriptionsShell me={me()}/>);
     await changeStatus('active');await submit();
     const listCalls=()=>f.mock.calls.filter(([url])=>urlPath(url)==='/api/subscriptions');
     expect(requestQuery(listCalls().at(-1)![0]).get('status')).toBe('active');
     await click(sub.id);expect(host.textContent).toContain('تفاصيل الاشتراك');expect(host.innerHTML).toContain(sub.id);
+    // م٤: السجل المفتوح بقى ملك المسار مش state جوه الشاشة — الرجوع للقائمة تنقّل حقيقي،
+    // واللي لازم يتصفّر مع المستخدم هو الحالة الداخلية (الفلتر المطبّق) مش المسار.
+    await click('رجوع للقائمة');
     current=newRow;f.mockClear();
-    await render(<Subscriptions me={next}/>);
+    await render(<SubscriptionsShell me={next}/>);
     expect(host.textContent).not.toContain('تفاصيل الاشتراك');expect(host.innerHTML).not.toContain(sub.id);
     expect(host.innerHTML).toContain(newRow.id);
     expect(listCalls()).toHaveLength(1);expect(requestQuery(listCalls()[0]![0]).has('status')).toBe(false);
@@ -182,11 +185,11 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
 
   it('subscription_detail_family_component_gate_prevents_client_call_without_family_read',async()=>{
     const spy=vi.spyOn(client,'familyNames'),f=backend();
-    await render(<Subscriptions me={without(me(),'families.read')}/>);
+    await render(<SubscriptionsShell me={without(me(),'families.read')}/>);
     await click(sub.id);expect(host.textContent).toContain('تفاصيل الاشتراك');
     expect(spy).not.toHaveBeenCalled();
     expect(f.mock.calls.filter(([url])=>urlPath(url).startsWith('/api/families/'))).toHaveLength(0);
-    await render(null);const actor=me();await render(<Subscriptions me={actor}/>);await click(sub.id);
+    await render(null);const actor=me();await render(<SubscriptionsShell me={actor}/>);await click(sub.id);
     expect(spy).toHaveBeenCalledTimes(1);expect(spy).toHaveBeenCalledWith(actor,sub.family_id,expect.any(AbortSignal));
     expect(host.textContent).toContain(family.children[0]!.name);
   });

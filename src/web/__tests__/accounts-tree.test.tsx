@@ -12,7 +12,7 @@ const labels = (m: Me) => visibleItems(m, accounts).flatMap(i => [i.label, ...(i
 
 describe('شجرة شريط الحسابات (مطابقة أودو 19)', () => {
   it('المنيوهات الرئيسية بالترتيب المعتمد، ومفيش مجموعة فاضية بعد حذف الشاشات غير المستخدمة', () => {
-    expect(accounts.items.map(i => i.label)).toEqual(['الباقات والأسعار', 'العملاء', 'المحاسبة', 'مراجعة', 'إعداد التقارير', 'البيانات', 'المصروفات', 'المرتبات']);
+    expect(accounts.items.map(i => i.label)).toEqual(['العملاء', 'المحاسبة', 'مراجعة', 'إعداد التقارير', 'البيانات', 'المصروفات', 'المرتبات', 'الباقات والأسعار']);
     for (const item of accounts.items) {
       if (item.page) continue;
       expect(item.children!.length, item.label).toBeGreaterThan(0);

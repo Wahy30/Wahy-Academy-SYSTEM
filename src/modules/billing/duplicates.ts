@@ -1,5 +1,7 @@
 import type { Ctx,PaymentFacts } from './service';
 import { conflict } from './validation';
+/** بادئة ثابتة للرسالة — الشاشة بتطابقها بالحرف (`ui/client.ts` نفس القيمة). */
+export const DUPLICATE_PREFIX='السجل ده موجود قبل كده — ';
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Seven elapsed UTC days since recording, inclusive. Exact total and complete allocation set;
@@ -37,7 +39,11 @@ export async function guardPossibleDuplicate(ctx:Ctx,v:PaymentFacts,ack:boolean,
   const params=[v.family_id,v.currency,v.amount,JSON.stringify(v.allocations),new Date(ctx.now.getTime()-WINDOW).toISOString(),exceptRequest];
   const {results}=await ctx.db.prepare(sql).bind(...params).all<Match>();
   if(results.length>50)return conflict('too many possible duplicates to review at once','too_many_matches');
-  if(results.length&&!ack)return conflict('possible duplicate','duplicate_record',undefined,await matchedDetail(ctx,results[0]!));
+  if(results.length&&!ack){
+    // قرار المنسق ٧ ديسمبر ٢٠٢٦: الرسالة عربية وبتسمّي السجل اللي اتطابق، والشاشة بتكشفها بالبادئة الثابتة.
+    const d=await matchedDetail(ctx,results[0]!);
+    return conflict(DUPLICATE_PREFIX+(d.matched_summary??''),'duplicate_record',undefined,d);
+  }
   // Guard even an empty result, and bind an acknowledgment to the exact observed set.
   ctx.tx.assert('SELECT 1 WHERE (SELECT json_group_array(json_array(kind,id,created_by)) FROM ('+sql+'))=?7',[...params,JSON.stringify(results.map(x=>[x.kind,x.id,x.created_by]))]);
   return results.filter(x=>x.kind==='request');

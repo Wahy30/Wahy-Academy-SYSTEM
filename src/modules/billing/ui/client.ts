@@ -21,7 +21,10 @@ export interface Page<T> {rows:T[];next_cursor:string|null;total?:number;future_
 export interface Draft {family_id:string;amount:number;currency:Currency;paid_at:string;idempotency_key:string;allocations:Allocation[];duplicate_ack?:true;account_id?:string;external_ref?:string}
 /** QA-I13: the server warns on an equal payment (same family, currency, amount and invoice split within 7 days). A person can confirm it is a separate installment. */
 export const DUPLICATE_WARNING='فيه دفعة تانية بنفس المبلغ ونفس الفاتورة اتسجلت للأسرة دي في آخر 7 أيام. لو دي دفعة منفصلة فعلًا (زي قسط تاني)، أكّد وسجّلها.';
-const PAYMENT_CONFLICTS={'possible duplicate':DUPLICATE_WARNING};
+// قرار المنسق ٧ ديسمبر ٢٠٢٦: رسالة التكرار بقت عربية وبتسمّي السجل — الكشف بالبادئة الثابتة مش بالتطابق الحرفي.
+export const DUPLICATE_PREFIX='"+DUP+"';
+export const isDuplicateMessage=(m:string|null|undefined)=>typeof m==='string'&&m.startsWith(DUPLICATE_PREFIX);
+const PAYMENT_CONFLICTS={};
 export type Mode='record'|'request';
 export const admin=(me:Me)=>me.user.role==='owner'||me.user.role==='admin';
 export const readBilling=(me:Me)=>permissionScope(me,'billing.read')==='all';

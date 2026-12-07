@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Billing } from '../../modules/billing/ui/Billing';
 import { PaymentForm } from '../../modules/billing/ui/PaymentForm';
 import type { Me } from '../api';
-import { DUPLICATE_WARNING, billingGaps, type Invoice } from '../../modules/billing/ui/client';
+import { DUPLICATE_PREFIX, DUPLICATE_WARNING, billingGaps, type Invoice } from '../../modules/billing/ui/client';
 import { moneyText } from '../../modules/billing/ui/money';
 const id='01ARZ3NDEKTSV4RRFFQ69G5FAV',family='01ARZ3NDEKTSV4RRFFQ69G5FAW',payment='01ARZ3NDEKTSV4RRFFQ69G5FAX';
 const owner:Me={user:{id:'fictional-owner',name:'مالك تجريبي',username:'fake',role:'owner',totp_enabled:true,mfa_required:true},permissions:['billing.read','billing.recordPayment','settings.manage']};
@@ -32,7 +32,7 @@ describe('QA-I13 and invoice list',()=>{
     const bodies:Record<string,unknown>[]=[];
     vi.stubGlobal('fetch',vi.fn(async(u:string,init?:RequestInit)=>{
       if(init?.method==='POST'){const b=JSON.parse(String(init.body));bodies.push(b);
-        return b.duplicate_ack?json({payment_id:payment,amount:12000,currency:'USD',allocations:[{invoice_id:id,amount:12000,status:'paid'}]}):json({error:{code:'conflict',message:'possible duplicate'}},409);}
+        return b.duplicate_ack?json({payment_id:payment,amount:12000,currency:'USD',allocations:[{invoice_id:id,amount:12000,status:'paid'}]}):json({error:{code:'conflict',message:DUPLICATE_PREFIX+'فيه طلب دفع معلّق رقم 01M8XFXNAAMKZEBG7WKEC323XC بمبلغ 12000 بتاريخ 2026-01-15. تقدر تراجعه، أو تأكّده كدفعة منفصلة.'}},409);}
       return json({rows:[invoice],next_cursor:null});
     }));
     await act(async()=>root.render(<PaymentForm me={owner} mode="record" fixedFamily={{id:family,parent_name:'أسرة تجريبية'}} initialInvoice={invoice}/>));
@@ -41,7 +41,9 @@ describe('QA-I13 and invoice list',()=>{
     await act(async()=>host.querySelector('form')!.requestSubmit());
     await act(async()=>button('تسجيل الدفعة').click());
     expect(bodies).toHaveLength(1);expect(bodies[0]).not.toHaveProperty('duplicate_ack');
-    expect(host.textContent).toContain(DUPLICATE_WARNING);
+    // قرار المنسق ٧ ديسمبر ٢٠٢٦: التحذير بقى بيسمّي السجل المطابق — والزر لسه بيأكد.
+    expect(host.textContent).toContain(DUPLICATE_PREFIX);
+    expect(host.textContent).toContain('01M8XFXNAAMKZEBG7WKEC323XC');
     const go=button('سجّلها كدفعة منفصلة');expect(go.disabled).toBe(true);
     await act(async()=>Array.from(host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')).find(c=>c.closest('.billing-gap'))!.click());
     expect(go.disabled).toBe(false);

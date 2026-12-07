@@ -38,7 +38,10 @@ async function create(body:unknown){const r=await post(requests,body,'sales');ex
 // فالاختبار بيتحقق من البداية الثابتة بدل التطابق الحرفي. «المتبقي» أدق من «المستحق»: بتقول للمستخدم
 // أقصى مبلغ يقدر يسجله دلوقتي.
 async function deniedPrefix(fn:()=>Promise<Response>,prefix:string){const before=await snapshot(),r=await fn();expect(r.status).toBe(409);const b=await r.json() as {error:{code:string;message:string}};expect(b.error.code).toBe('conflict');expect(b.error.message.startsWith(prefix),b.error.message).toBe(true);expect(await snapshot()).toEqual(before);}
-async function denied(fn:()=>Promise<Response>,message:string,status=409,code='conflict'){const before=await snapshot(),r=await fn();expect(r.status).toBe(status);expectErrorBody(await r.json(),code,message);expect(await snapshot()).toEqual(before);}
+import { DUPLICATE_PREFIX as DUP_PREFIX } from '../src/modules/billing/duplicates';
+// قرار المنسق ٧ ديسمبر ٢٠٢٦: رسالة التكرار بقت بتسمّي السجل المطابق (رقمه ومبلغه وتاريخه)، فالتطابق الحرفي
+// مستحيل. التست بيتحقق من البادئة الثابتة — ومش مربوط بنص رسالة عشان أي تحسين فيها ما يوقّعش التست.
+async function denied(fn:()=>Promise<Response>,message:string,status=409,code='conflict'){const before=await snapshot(),r=await fn();expect(r.status).toBe(status);const body=await r.json() as {error:{code:string;message:string}};expect(body.error.code).toBe(code);if(message===DUP_PREFIX)expect(body.error.message.startsWith(DUP_PREFIX),body.error.message).toBe(true);else expectErrorBody(body,code,message);expect(await snapshot()).toEqual(before);}
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 const admin:Principal={kind:'user',role:'admin',userId:'u_admin'},owner:Principal={kind:'user',role:'owner',userId:'u_owner'},sales:Principal={kind:'user',role:'sales',userId:'u_sales'};
 const clock=new Date(at),week=7*86400000;
@@ -54,8 +57,8 @@ it('same key or same reference cannot be overridden by an acknowledgment; acknow
   const {body,i}=await fixture(),id=await create(body),second=other(body);
   await denied(()=>post(direct,{...body,duplicate_ack:true}),'payment conflicts with existing records');
   await denied(()=>post(direct,{...second,txn_ref:body.txn_ref,duplicate_ack:true}),'payment conflicts with existing records');
-  await denied(()=>post(direct,second),'possible duplicate');
-  await denied(()=>post(direct,{...second,duplicate_ack:false}),'possible duplicate');
+  await denied(()=>post(direct,second),DUP_PREFIX);
+  await denied(()=>post(direct,{...second,duplicate_ack:false}),DUP_PREFIX);
   await denied(()=>post(direct,{...second,duplicate_ack:'true'}),'duplicate_ack must be boolean',400,'validation');
   const paid=await post(direct,{...second,duplicate_ack:true});expect(paid.status).toBe(200);const {payment_id}=await paid.json<{payment_id:string}>();
   // الإقرار بيسجّل الدفعة بس — الطلب المطابق يفضل معلق لحد ما مسؤول يراجعه منفصل (مفيش رفض تلقائي بدون دليل إيصال).
@@ -91,7 +94,7 @@ it('same key or same reference cannot be overridden by an acknowledgment; acknow
 it('historical equal receipt blocks stale confirm despite room; a human may acknowledge a genuinely separate receipt',async()=>{
   const {body,i}=await fixture(),id=await create(body);
   await recordLegacyCollision(ctx(),other(body));expect(await receiptCount()).toEqual({n:1,amount:300});
-  await denied(()=>confirm(id),'possible duplicate');await denied(()=>confirm(id,{duplicate_ack:false}),'possible duplicate');
+  await denied(()=>confirm(id),DUP_PREFIX);await denied(()=>confirm(id,{duplicate_ack:false}),DUP_PREFIX);
   await denied(()=>confirm(id,{duplicate_ack:1}),'duplicate_ack must be boolean',400,'validation');
   await denied(()=>post(requests+'/'+id+'/reject',{reason_code:'duplicate',duplicate_ack:true}),'invalid payment request decision',400,'validation');
   expect((await confirm(id,{duplicate_ack:true})).status).toBe(200);
@@ -121,9 +124,9 @@ it('different amount or invoice is not a duplicate; an equal installment toward 
 
 it('a second pending request is also a warning on confirmation',async()=>{
   const {body}=await fixture(),a=await create(body),b=await create(other(body));
-  await denied(()=>confirm(a),'possible duplicate');
+  await denied(()=>confirm(a),DUP_PREFIX);
   expect((await confirm(a,{duplicate_ack:true})).status).toBe(200);
-  await denied(()=>confirm(b),'possible duplicate');expect(await row(b)).toMatchObject({status:'pending'});expect(await receiptCount()).toEqual({n:1,amount:300});
+  await denied(()=>confirm(b),DUP_PREFIX);expect(await row(b)).toMatchObject({status:'pending'});expect(await receiptCount()).toEqual({n:1,amount:300});
 });
 
 it.each([0,1])('installment exemption (I13) applies at the seven-day boundary (extra milliseconds: %i), injected clock',async extra=>{
@@ -139,7 +142,7 @@ it.each([0,1])('pending boundary (extra milliseconds: %i) uses injected clock',a
   if(extra===0){
     // قرار المنسق ٧ ديسمبر ٢٠٢٦: ال٤٠٩ بيقول السجل اللي اتطابق (نوعه/رقمه/مبلغه/تاريخه) + جملة عربية للعرض،
     // مش «راجع السجل» من غير ما تقول هو فين.
-    await expect(record(ctx(),input)).rejects.toMatchObject({code:'conflict',message:'possible duplicate',details:{matched_type:expect.any(String),matched_id:expect.any(String),matched_number:expect.any(String),matched_amount:expect.any(String),matched_created_at:expect.any(String),matched_summary:expect.any(String)}});expect(await snapshot()).toEqual(before);
+    await expect(record(ctx(),input)).rejects.toMatchObject({code:'conflict',message:expect.stringContaining(DUP_PREFIX),details:{matched_type:expect.any(String),matched_id:expect.any(String),matched_number:expect.any(String),matched_amount:expect.any(String),matched_created_at:expect.any(String),matched_summary:expect.any(String)}});expect(await snapshot()).toEqual(before);
     await record(ctx(),{...input,duplicate_ack:true});expect(await row(r.request_id)).toMatchObject({status:'pending',superseded_payment_id:null});
   }else{await record(ctx(),input);expect(await row(r.request_id)).toMatchObject({status:'pending',superseded_payment_id:null});}
   expect(await receiptCount()).toEqual({n:1,amount:300});
@@ -185,7 +188,7 @@ it('two independent equal receipts: recording one with acknowledgment leaves the
   // الطلب المعلق مش فلوس مستلمة: المتبقي على الفاتورة ٧٠٠ (١٠٠٠ − ٣٠٠ مسجلة بس).
   expect(await env.DB.prepare("SELECT total-(SELECT COALESCE(SUM(amount),0) FROM payment_allocations WHERE invoice_id=?1 AND deleted_at IS NULL) AS balance FROM invoices WHERE id=?1").bind(i).first()).toEqual({balance:700});
   // الطلب لسه قابل للمراجعة: تأكيده دلوقتي محتاج إقرار لأن فيه دفعة مطابقة متسجلة.
-  await denied(()=>confirm(id),'possible duplicate');
+  await denied(()=>confirm(id),DUP_PREFIX);
   expect((await confirm(id,{duplicate_ack:true})).status).toBe(200);
   // التسوية النهائية: بالظبط الإيصالين الحقيقيين، من غير تكرار ولا فقدان.
   expect(await receiptCount()).toEqual({n:2,amount:600});

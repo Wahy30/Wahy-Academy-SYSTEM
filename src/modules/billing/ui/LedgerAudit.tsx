@@ -56,7 +56,7 @@ const acceptancePart = (e: AuditEvent): string => {
   const issue = typeof e.after?.issue === 'string' ? ISSUE_LABELS[e.after.issue] ?? null : null;
   const month = typeof e.after?.month === 'string' && e.after.month ? e.after.month : null;
   const reason = typeof e.after?.reason === 'string' && e.after.reason ? e.after.reason : null;
-  return ` اتقبل بند مطابقة${issue ? ` (${issue})` : ''}${month ? ` لشهر ${month}` : ''} كتسوية بشرية موثّقة.${reason ? ` السبب: ${reason}.` : ''}`;
+  return ` اتقبل فرق المطابقة${issue ? ` (${issue})` : ''}${month ? ` لشهر ${month}` : ''}.${reason ? ` السبب: ${reason}.` : ''}`;
 };
 export function describeEvent(e: AuditEvent): string {
   if (e.entity === 'invoices') {
@@ -75,7 +75,7 @@ export function describeEvent(e: AuditEvent): string {
     if (e.action === 'review') return `${head}: اتراجعت.`;
     // قرار أحمد 7 ديسمبر 2026: القبول بيتكتب حدث على المستند نفسه — وصفه هنا عشان مايطلعش «غير موصوف».
     if (e.action === 'reconciliation_accept') return `${head}:${acceptancePart(e)}`;
-    return `${head}: حدث مش موصوف في السجل. التفاصيل مش متاحة.`;
+    return `${head}: حصل تغيير. التفاصيل مش متاحة.`;
   }
   // P10-تكملة (QA المرحلة 2): الدفعات وتخصيصها وتطبيق الرصيد بقت تظهر في السجل بوصف عربي كامل.
   if (e.entity === 'payments') {
@@ -85,12 +85,17 @@ export function describeEvent(e: AuditEvent): string {
     if (e.action === 'create') return `${head}: اتسجلت.${amt}`;
     if (e.action === 'reverse') return `${head}: اتعكست.${amt}`;
     if (e.action === 'reconciliation_accept') return `${head}:${acceptancePart(e)}${amt}`;
-    return `${head}: حدث مش موصوف في السجل. التفاصيل مش متاحة.`;
+    if (e.action === 'pay') return `${head}: اتأكد تحصيلها.${amt}`;
+    if (e.action === 'revise') return `${head}: اتعدلت.${amt}`;
+    if (e.action === 'post') return `${head}: اترحّلت على الدفاتر.${amt}`;
+    if (e.action === 'confirm') return `${head}: اتأكدت.${amt}`;
+    if (e.action === 'merge') return `${head}: اتدفعت مع سجل أسرة تانية بعد الدمج.${amt}`;
+    return `${head}: حصل تغيير. التفاصيل مش متاحة.`;
   }
   if (e.entity === 'payment_allocations') {
     const amt = typeof e.after?.amount === 'number' ? ` المبلغ: ${moneyText(e.after.amount, e.after.currency)}.` : '';
     if (e.action === 'create') return `تخصيص دفعة على فاتورة: اتسجل.${amt}`;
-    return `تخصيص دفعة على فاتورة: حدث غير موصوف في السجل. التفاصيل مش متاحة.`;
+    return `تخصيص دفعة على فاتورة: اتشال.${amt}`;
   }
   // QA المحاسب (7 ديسمبر 2026): عكس الدفعة بقى ظاهر في السجل بوصف عربي كامل (النوع، المبلغ، وكود السبب).
   // السبب المكتوب بيد المستخدم (reversal_reason) مش بيتنسخ في عمود السبب عن قصد (src/worker/audit-reason.ts)،
@@ -101,30 +106,42 @@ export function describeEvent(e: AuditEvent): string {
     const code = typeof e.after?.reason_code === 'string' ? reversalReasonLabel(e.after.reason_code) : null;
     const why = code ? ` السبب: ${code}.` : '';
     if (e.action === 'create') return `عكس دفعة${mode ? `، ${mode}` : ''}: اتسجل.${amt}${why}`;
-    return 'عكس دفعة: حدث غير موصوف في السجل. التفاصيل مش متاحة.';
+    const state = typeof e.after?.status === 'string' ? e.after.status : null;
+    return `عكس دفعة: حالة الطلب اتغيّرت${state ? ` إلى ${state}` : ''}.${amt}`;
   }
   if (e.entity === 'credit_applications') {
     const amt = typeof e.after?.amount === 'number' ? ` المبلغ: ${moneyText(e.after.amount, e.after.currency)}.` : '';
-    if (e.action === 'create' || e.action === 'apply') return `تطبيق رصيد دائن على فاتورة: اتسجل.${amt}`;
-    return `تطبيق رصيد دائن على فاتورة: حدث غير موصوف في السجل. التفاصيل مش متاحة.`;
+    // عيب ميوس 7 ديسمبر 2026: «apply» كان بيطلع «تغيير في الحسابات» — ده تطبيق رصيد على فاتورة، مش تعديل إعدادات.
+    if (e.action === 'apply') return `تطبيق رصيد دائن: اتسجل تطبيق بمبلغ${amt ? amt.replace(' المبلغ:', '') : ' مش متاح'}${typeof e.after?.invoice_reference === 'string' && e.after.invoice_reference ? ` على الفاتورة ${LRI}${e.after.invoice_reference}${PDI}` : ''}.`;
+    if (e.action === 'create') return `تطبيق رصيد دائن على فاتورة: اتسجل.${amt}`;
+    const state = typeof e.after?.status === 'string' ? e.after.status : null;
+    return `تطبيق رصيد دائن: حالة الطلب اتغيّرت${state ? ` إلى ${state}` : ''}.${amt}`;
   }
   // P10-تكملة (QA المرحلة 2): إنشاء وتأكيد الإشعار الدائن كانوا ناقصين من السجل.
   if (e.entity === 'credit_notes') {
     const amt = typeof e.after?.amount === 'number' ? ` المبلغ: ${moneyText(e.after.amount, e.after.currency)}.` : '';
     if (e.action === 'create') return `إشعار دائن: اتحفظ كمسودة.${amt}`;
-    return `إشعار دائن: حدث غير موصوف في السجل. التفاصيل مش متاحة.`;
+    if (e.action === 'confirm') return `إشعار دائن: اتأكد واتطبق على الفاتورة.${amt}`;
+    if (e.action === 'cancel') return `إشعار دائن: اتلغى.${amt}`;
+    return `إشعار دائن: حصل تغيير.${amt}`;
   }
   if (e.entity === 'credit_note_history') {
     const amt = typeof e.after?.credit_amount === 'number' && e.after.currency ? ` المبلغ: ${moneyText(e.after.credit_amount, e.after.currency)}.` : '';
     if (e.action === 'draft') return 'إشعار دائن: اتحفظ كمسودة.';
     if (e.action === 'confirmed') return `إشعار دائن: اتأكد واتطبق على الفاتورة.${amt}`;
     if (e.action === 'cancelled') return 'إشعار دائن: اتلغى.';
-    return 'إشعار دائن: حدث غير موصوف في السجل. التفاصيل مش متاحة.';
+    const state = typeof e.after?.status === 'string' ? e.after.status : null;
+    return `إشعار دائن: حالة السجل اتغيّرت${state ? ` إلى ${state}` : ''}.${amt}`;
   }
   if (e.entity === 'invoice_drafts') {
     // P10: حفظ المسودة كان مش ظاهر في السجل خالص (الكيان ماكانش في قايمة المسموح).
     if (e.action === 'create') return 'مسودة فاتورة: اتحفظت.';
-    return 'مسودة فاتورة: حدث غير موصوف في السجل. التفاصيل مش متاحة.';
+    // ٢٥ من ٢٠٠ حدث على الستيدج: إلغاء مسودة — كان بيطلع «حدث غير موصوف».
+    if (e.action === 'delete') return `مسودة فاتورة: اتلغت.${typeof e.before?.total === 'number' ? ` الإجمالي كان ${moneyText(e.before.total, typeof e.before.currency === 'string' ? e.before.currency : 'EGP')}.` : ''}`;
+    if (e.action === 'merge') return 'مسودة فاتورة: اتدفعت مع سجل أسرة تانية بعد الدمج.';
+    if (e.action === 'anonymize') return 'مسودة فاتورة: اتمسحت منها البيانات الشخصية.';
+    if (e.action === 'requeue') return 'مسودة فاتورة: رجعت لقائمة المراجعة من تاني.';
+    return 'مسودة فاتورة: حصل تغيير. التفاصيل مش متاحة.';
   }
   if (e.entity === 'invoice_draft_history') {
     if (e.action === 'cancelled') return 'مسودة فاتورة: اتلغت.';
@@ -132,7 +149,9 @@ export function describeEvent(e: AuditEvent): string {
     if (e.action === 'returned') return 'مسودة فاتورة: رجعت مسودة بعد المراجعة.';
     if (e.action === 'confirmed') return 'مسودة فاتورة: اتأكدت واتصدرت.';
     if (e.action === 'voided') return 'مسودة فاتورة: اتلغت بعد الإصدار.';
-    return 'مسودة فاتورة: حدث غير موصوف في السجل. التفاصيل مش متاحة.';
+    if (e.action === 'observe') return 'مسودة فاتورة: اتسجلت عليها ملاحظة مراجعة.';
+    if (e.action === 'configure') return 'مسودة فاتورة: اتغيّر إعداد حد الخصم للمراجعة.';
+    return 'مسودة فاتورة: حصل تغيير. التفاصيل مش متاحة.';
   }
   if (e.entity === 'financial_source_types') {
     const head = `مصدر ${entityName(e, e.source_code, SOURCE_LABELS)}`;
@@ -154,7 +173,7 @@ export function describeEvent(e: AuditEvent): string {
     const body = typeof e.before?.body === 'string' && e.before.body ? ` النص: «${e.before.body}».` : '';
     const author = typeof e.before?.created_by === 'string' && e.before.created_by.startsWith('user:') ? ' كاتبه موظف.' : '';
     if (e.action === 'delete') return `${kind} اتشالت من سجل التغييرات والملاحظات.${body}${author}`;
-    return `${kind}: حدث غير موصوف في السجل. التفاصيل مش متاحة.`;
+    return `${kind}: حصل تغيير. التفاصيل مش متاحة.`;
   }
   if (e.entity === 'ledger_accounts') {
     if (e.action === 'create') {
@@ -169,7 +188,7 @@ export function describeEvent(e: AuditEvent): string {
     const statePart = b !== 'مش محدد' && a !== 'مش محدد' && b !== a ? ` الحالة اتغيّرت من ${b} إلى ${a}.` : '';
     if (beforeLabel !== null && afterLabel !== null && beforeLabel !== afterLabel) return `${head}: الاسم اتغيّر من «${beforeLabel}» إلى «${afterLabel}».${statePart}`;
     if (statePart) return `${head}:${statePart}`;
-    return `${head}: اتعدّل.`;
+    return `${head}: اتطبق عليه تعديل الإعدادات.`;
   }
   return 'تغيير في الحسابات';
 }

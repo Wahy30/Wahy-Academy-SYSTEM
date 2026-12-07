@@ -24,7 +24,7 @@ beforeEach(async()=>{await clearRequests();await env.DB.batch(['payment_allocati
 afterEach(clearRequests);
 const at=new Date(Date.now()-86400000).toISOString(),key=(n:number)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const direct='/api/billing/payments',requests='/api/billing/payment-requests';
-const post=(path:string,body:unknown,role:'admin'|'sales'='admin',db=env.DB)=>call(frt,'POST',path,{role,body,envOverride:{DB:db}});
+const post=(path:string,body:unknown,role:'admin'|'sales'|'owner'='admin',db=env.DB)=>call(frt,'POST',path,{role,body,envOverride:{DB:db}});
 const confirm=(id:string,body:unknown={})=>post(requests+'/'+id+'/confirm',body);
 const snapshot=async()=>Object.fromEntries(await Promise.all(['payments','payment_allocations','payment_requests','payment_request_allocations','invoices','audit_log','events','stage_history','families'].map(async t=>[t,(await env.DB.prepare('SELECT * FROM '+t+' ORDER BY id').all()).results])));
 async function fixture(){

@@ -147,7 +147,10 @@ export async function getCard(ctx: Ctx, id: string) {
   };
 }
 
-export async function listFamilies(ctx: Ctx, q: { limit?: string; cursor?: string; stage?: string; phone?: string; name?: string }) {
+export async function listFamilies(ctx: Ctx, q: { limit?: string; cursor?: string; stage?: string; phone?: string; name?: string; search?: string }) {
+  // مراجعة ٧ ديسمبر ٢٠٢٦: `?search=` كان بيتجاهل بصمت ويرجّع كل الأسر. بقى اسم بديل لـ`name`
+  // (نفس البحث بالظبط، مش بحث تاني)، فمفيش بارامتر بحث بيتجاهل من غير ما يقول.
+  if (q.search !== undefined && q.name === undefined) q = { ...q, name: q.search };
   const s = scopeWhere(ctx.auth, 'f.assignee_id');
   const where = ['f.deleted_at IS NULL', s.sql];
   const params: unknown[] = [...s.params];

@@ -4,6 +4,7 @@ import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { addDays, CAIRO_TZ, localDate, weekdayOf } from '../src/shared/time';
 import { createCard, req, resetFamilies } from './support/families-harness';
+import { endOfMonth } from '../src/modules/subscriptions/subscription-invoice';
 
 const seedSql = () => env.TEST_STAGING_SEED.split('\n').filter((l) => !l.startsWith('--')).join('\n');
 beforeEach(async () => {
@@ -84,6 +85,36 @@ describe('رد الإنشاء بيجيب معاينة الباك-فيل', () => 
     const r = await req('POST', '/subscriptions', 'owner', body(childId, t, { start_date: PAST, backdate_reason: 'إدخال من غير ماضي', backfill_lessons: false }));
     expect(r.status).toBe(201);
     expect(r.json.backfill_preview).toBeUndefined();
+  });
+});
+
+describe('مسودة فاتورة فترة البداية', () => {
+  it('اشتراك بداية ماضية: مسودة واحدة بتاريخ البداية وبمبلغ الاتفاق، من غير تناسب تلقائي', async () => {
+    const t = await teacher(), childId = await family();
+    const r = await req('POST', '/subscriptions', 'owner', body(childId, t, { start_date: PAST, backdate_reason: 'إدخال الاشتراكات الحالية في النظام' }));
+    expect(r.status).toBe(201);
+    const subId = r.json.subscription.id as string;
+    const draftId = (r.json.invoice_draft as { draft_id?: string }).draft_id;
+    expect(draftId).toBeTruthy();
+    const d = await env.DB.prepare('SELECT period_start, period_end, invoice_date, due_date, currency, total FROM invoice_drafts WHERE id = ?1').bind(draftId!).first<{ period_start: string; period_end: string; invoice_date: string; due_date: string; currency: string; total: number }>();
+    expect(d).toMatchObject({ period_start: PAST, invoice_date: PAST, currency: 'USD' });
+    // حكم دوت: الفاتورة بتغطي بالظبط شهر الخدمة اللي بدأ فيه (لحد آخر الشهر)، والإيراد على الإصدار يبقى صح.
+    expect(d!.period_end).toBe(endOfMonth(PAST));
+    expect(d!.due_date >= d!.invoice_date).toBe(true);
+    const sub = await env.DB.prepare('SELECT agreed_amount FROM subscriptions WHERE id = ?1').bind(subId).first<{ agreed_amount: number }>();
+    expect(d!.total).toBe(sub!.agreed_amount);
+    // مسودة واحدة بس لنفس الاشتراك
+    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM invoice_draft_lines WHERE subscription_id = ?1').bind(subId).first<{ n: number }>();
+    expect(n!.n).toBe(1);
+  });
+
+  it('«متعملش فاتورة» (create_invoice:false) ← مفيش مسودة خالص', async () => {
+    const t = await teacher(), childId = await family();
+    const r = await req('POST', '/subscriptions', 'owner', body(childId, t, { start_date: PAST, backdate_reason: 'إدخال من غير فاتورة', create_invoice: false }));
+    expect(r.status).toBe(201);
+    expect(r.json.invoice_draft).toBeUndefined();
+    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM invoice_draft_lines WHERE subscription_id = ?1').bind(r.json.subscription.id as string).first<{ n: number }>();
+    expect(n!.n).toBe(0);
   });
 });
 

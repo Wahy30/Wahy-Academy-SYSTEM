@@ -7,6 +7,7 @@ import { ulid } from '../../shared/ulid';
 import { addDays, cairoToday, weekdayOf, zonedToUtc } from '../../shared/time';
 import type { Ctx, Input } from './booking';
 import { commit } from './service';
+import { REASON_TEXT } from '../../shared/reason-text';
 
 /** أقصى نافذة مسموحة للتوليد بأثر رجعي — مش مفتوحة على البحري. */
 export const MAX_BACKFILL_DAYS = 366;
@@ -127,21 +128,18 @@ export async function runBackfill(ctx: Ctx, subId: string, input: Input) {
 }
 
 /**
- * قرار الأب 7 ديسمبر 2026: رد إنشاء اشتراك بتاريخ بداية ماضي بيجيب معاه معاينة الباك-فيل
- * (نفس أرقام التنفيذ) عشان الشاشة تعرضها قبل ما المستخدم يقرر. التنفيذ بيفضل على POST /subscriptions/:id/backfill.
- * لو المعاينة نفسها مش ممكنة (نافذة أقدم من الحد، شهر مقفول، …) بنرجّع السبب صريح — مش بنسكت ولا بنفشل الإنشاء.
+ * قرار الأب 7 ديسمبر 2026: اشتراك بدايته ماضية بيرجّع معاينة الباك-فيل في رد الإنشاء (نفس أرقام التنفيذ).
+ * مراجعة جيميناي v3: بنمسك ApiError بس (فشل D1/الشبكة يطلع زي ما هو)، والرسالة من القاموس العربي —
+ * مفيش نص سيرفر خام بيوصل للعميل، والسبب كود موجود في عقد الأخطاء.
  */
-export async function attachBackfillPreview<T extends Record<string, unknown>>(ctx: Ctx, created: T, input: Input): Promise<T & { backfill_preview?: unknown }> {
-  const sub = created.subscription as { id: string; start_date: string } | undefined;
-  if (!sub || input.backfill_lessons === false) return created;
+export async function backfillPreviewFor(ctx: Ctx, subId: string, startDate: string, reason: unknown): Promise<Record<string, unknown>> {
   const today = cairoToday(ctx.now);
-  if (!(sub.start_date < today)) return created;
   const to = addDays(today, -1);
   try {
-    const preview = await previewBackfill(ctx, sub.id, { from: sub.start_date, to: to < sub.start_date ? sub.start_date : to, reason: String(input.backdate_reason ?? 'إدخال اشتراك جاري') });
-    return { ...created, backfill_preview: preview };
+    return await previewBackfill(ctx, subId, { from: startDate, to: to < startDate ? startDate : to, reason: String(reason ?? 'إدخال اشتراك جاري') }) as unknown as Record<string, unknown>;
   } catch (e) {
-    const err = e as { reasonCode?: string; message?: string };
-    return { ...created, backfill_preview: { unavailable: true, reason: err.reasonCode ?? 'unavailable', message: err.message ?? '' } };
+    if (!(e instanceof ApiError)) throw e;
+    const code = e.reasonCode ?? 'invalid_state';
+    return { unavailable: true, reason: code, message: REASON_TEXT[code] ?? REASON_TEXT.invalid_state };
   }
 }

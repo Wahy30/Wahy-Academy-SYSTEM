@@ -18,6 +18,8 @@ import { addDays, CAIRO_TZ, cairoToday, canonicalZone, isIanaZone, isIsoDate, lo
 import { assertChildFree, assertTeacherFree } from '../../worker/teacher-busy';
 import { effectiveScope } from '../../contracts/effective-grants';
 import { invoiceMismatches } from '../billing/invoice-mismatch';
+import { draftForBackdatedSubscription } from './subscription-invoice';
+import { backfillPreviewFor } from './backfill';
 import { canonicalFamilyId, CANONICAL_FAMILY_SQL, familyTimezones, getChildRef, getFamily, nonAnonymizedFamilyIds } from '../families/queries';
 import { availabilityOf, BOOKABLE_TEACHER_SQL, expandAvailability, getTeacher, OWN_ACTIVE_TEACHER_SQL, SLOT_UNCHANGED_SQL, teacherDefaultJoinUrls, teacherIdByUser } from '../teachers/queries';
 import { CHANGED_BY_PARTY_KEYS, CONFLICT_RESOLVE_ACTIONS, LESSON_STATUS_KEYS, LIST_LIMIT_MAX, NOTE_MAX, hasPhoneLike, validJoinUrl, STOP_REASON_KEYS, SYSTEM_STOP_REASON, SYSTEM_STOP_REASONS, type ChangedByParty } from './keys';
@@ -347,7 +349,32 @@ export async function create(ctx: Ctx, input: Input) {
   const { subId, capacity: cap } = await insertSubscription(ctx, p, { priceId: price.id, amount: price.amount, currency }, input);
   tx.emit('subscription.created', { subscriptionId: subId, familyId, childId: child.id });
   await commit(tx);
-  return { ...(await getOne({ ...ctx, auth: { ...ctx.auth, scope: 'all' } }, subId)), capacity: cap };
+  // متطلب «أدخل اشتراك جاري» (قرار الأب 7 ديسمبر 2026): بداية ماضية = مسودة فاتورة للفترة اللي بدأت فيها الخدمة.
+  // الفشل بيرجع {unavailable, message} صريح — الإنشاء نفسه مبيقعش، ومفيش سكوت.
+  // قرار «نضيف معاينة ولا لأ» هنا في الخدمة (مراجعة جيميناي v3)، مش في الـroute.
+  const backfill_preview = startDate < today && input.backfill_lessons !== false
+    ? await backfillPreviewFor(ctx, subId, startDate, input.backdate_reason)
+    : undefined;
+  const invoice_draft = startDate < today && input.create_invoice !== false
+    ? await (async () => {
+        try {
+          return { draft_id: await draftForBackdatedSubscription(ctx, { subId, familyId, currency, amount: price.amount, startDate, proration: prorationOf(input) }) };
+        } catch (e) {
+          if (!(e instanceof ApiError)) throw e; // فشل D1/الشبكة ميتحوّلش لـ«مش متاح»
+          const code = e.reasonCode ?? 'invalid_state';
+          return { unavailable: true as const, reason: code, field: e.field ?? null, message: REASON_TEXT[code] ?? REASON_TEXT.invalid_state };
+        }
+      })()
+    : undefined;
+  return { ...(await getOne({ ...ctx, auth: { ...ctx.auth, scope: 'all' } }, subId)), capacity: cap, ...(invoice_draft ? { invoice_draft } : {}), ...(backfill_preview ? { backfill_preview } : {}) };
+}
+
+/** مبلغ فترة الخدمة (تناسب نص الشهر) اللي المستخدم كتبه — بند خدمة بالمبلغ، مش خصم ومش نسبة. */
+function prorationOf(input: Input): number | undefined {
+  const v = input.proration_discount;
+  if (v === undefined || v === null) return undefined;
+  if (typeof v !== 'number' || !Number.isSafeInteger(v) || v <= 0) throw new ApiError('validation', 'مبلغ فترة الخدمة لازم يكون مبلغ صحيح أكبر من صفر (بالسنت/القرش).', 'field_invalid_format', 'proration_discount');
+  return v;
 }
 
 async function loadSub(ctx: Ctx, subId: string, input: Input, allowed: readonly SubscriptionRow['status'][]) {

@@ -422,7 +422,6 @@
 .journal-items .journal-difference:not([data-balanced]) th, .journal-items .journal-difference:not([data-balanced]) td { color: var(--danger); background: #fbe9e9; }
 .journal-items .journal-entry-head th { padding: 8px 10px 3px; border-block-end: 1px solid var(--border); background: var(--surface-2); text-align: start; font-size: .8rem; font-weight: 700; color: var(--ink-2); }
 .journal-items .journal-entry-head span + span::before { content: '·'; margin-inline: .45rem; color: var(--muted); }
-.journal-items .ji-status { color: var(--danger); }
 .journal-items tfoot :is(th, td) { padding: 6px 10px; border-block-start: 2px solid var(--border-strong); font-weight: 700; text-align: start; }
 .journal-items tfoot td.ji-num { text-align: end; }
 .table-scroll.journal-items-wrap > table { min-width: 460px; }

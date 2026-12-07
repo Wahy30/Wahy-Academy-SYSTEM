@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { EmptyState } from '../../../web/components';
+import { StatusPill } from '../../../web/status/StatusPill';
 import { ListView } from '../../../web/list/ListView';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { DateField, Money, Pager, Result, Table } from './parts';
@@ -20,8 +21,9 @@ const dmyText = (d: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d); 
 
 /** خانة الحالة: الترحيل مكانه هنا، والإجراءات في خانة الإجراءات. */
 function PostingState({ row }: { row: AdSpendEntryRow }) {
-  if (!row.journal_id) return <span className="billing-status">مش مترحّل</span>;
-  return <><span className="billing-status">اترحّل على الدفتر</span>
+  // دفعة التوحيد ٢ (7 ديسمبر 2026): الوسم الموحّد بدل `.billing-status` العريان — مترحّل أخضر، ومش مترحّل محايد.
+  if (!row.journal_id) return <StatusPill>مش مترحّل</StatusPill>;
+  return <><StatusPill tone="success">اترحّل على الدفتر</StatusPill>
     {row.posting_date && <div className="hint">{iso(dmyText(row.posting_date))}{row.posting_reason ? ' (مؤجل)' : ''}</div>}</>;
 }
 

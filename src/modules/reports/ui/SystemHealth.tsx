@@ -1,17 +1,19 @@
 // «صحة السيستم» (T10-07): owner/admin only. Observational: opening the page never writes or retries anything.
 import './reports.css';
 import type { Me } from '../../../web/api';
-import { PageHeader, StatusBadge } from '../../../web/components';
+import { PageHeader } from '../../../web/components';
+import { StatusPill, type StatusTone } from '../../../web/status/StatusPill';
 import { formatInstant } from '../../../web/format';
 import { ListView } from '../../../web/list/ListView';
 import { useResource } from '../../../web/useResource';
 import { canReadSystemHealth, loadSystemHealth, type CronSignal, type HealthStatus } from './client';
 import { NumberValue, ReportResult } from './ReportComponents';
-// مقياس 7 ديسمبر: سليم أخضر · متأخر أصفر · فشل أحمر · مش معروف محايد.
-const HEALTH_TONES: Record<HealthStatus, 'success' | 'warning' | 'danger' | 'neutral'> = { ok: 'success', stale: 'warning', failed: 'danger', unknown: 'neutral' };
+// مقياس 7 ديسمبر (دفعة التوحيد ٢): نفس الوسم الموحّد ودرجاته الخمس — سليم أخضر · متأخر أصفر ·
+// فشل أحمر · مش معروف محايد (بلا درجة = رمادي الوسم). مفيش كلاس محلي بيلوّن الشارة بعد كده.
+const HEALTH_TONES: Record<HealthStatus, StatusTone | undefined> = { ok: 'success', stale: 'warning', failed: 'danger', unknown: undefined };
 
 const STATUS_LABEL:Record<HealthStatus,string>={ok:'سليم',stale:'متأخر',failed:'فيه فشل',unknown:'مش معروف'};
-const Status=({s,label}:{s:HealthStatus;label?:string})=><span className={'health-status health-'+s}><StatusBadge tone={HEALTH_TONES[s]}>{label??STATUS_LABEL[s]}</StatusBadge></span>;
+const Status=({s,label}:{s:HealthStatus;label?:string})=><StatusPill tone={HEALTH_TONES[s]}>{label??STATUS_LABEL[s]}</StatusPill>;
 const hours=(ms:number|null)=>ms===null?null:Math.round(ms/36e5*10)/10;
 export function SystemHealth({me}:{me:Me}){
   if(!canReadSystemHealth(me))return <p role="alert">الصفحة مش متاحة لحسابك.</p>;

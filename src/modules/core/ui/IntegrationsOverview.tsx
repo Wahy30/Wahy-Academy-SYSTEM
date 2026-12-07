@@ -4,6 +4,7 @@ import '../../../web/config.css'; // عناصر الإعدادات المشتر�
 import { api } from '../../../web/api';
 import { useResource, type Resource } from '../../../web/useResource';
 import { formatDate, formatInstant } from '../../../web/format';
+import { StatusPill, type StatusTone } from '../../../web/status/StatusPill';
 
 export type IntegrationKey = 'respondio' | 'metaSpend' | 'metaCapi' | 'paypal' | 'gmail' | 'drive';
 export type Tone = 'ok' | 'warn' | 'off' | 'error';
@@ -87,13 +88,16 @@ export const INTEGRATIONS: { key: IntegrationKey; name: string; purpose: string;
 ];
 
 const TONE_LABEL: Record<Tone, string> = { ok: 'شغال', warn: 'محتاج متابعة', off: 'مش مربوط', error: 'فيه مشكلة' };
+const INTEGRATION_TONES: Record<Tone, StatusTone | undefined> = { ok: 'success', warn: 'warning', off: undefined, error: 'danger' };
 
 function IntegrationCard({ item, selected, onManage }: { item: (typeof INTEGRATIONS)[number]; selected: boolean; onManage: () => void }) {
   const { resource, reload } = useResource<unknown>('integration-health:' + item.key, (s) => api('GET', item.path, undefined, s));
   const health = cardHealth(item.key, resource);
   return <article className={`integration-card tone-${health?.tone ?? 'loading'}`} aria-labelledby={`int-${item.key}`} data-selected={selected || undefined}>
     <header><h4 id={`int-${item.key}`}><bdi dir="auto">{item.name}</bdi></h4>
-      {health ? <span className="integration-chip" title={TONE_LABEL[health.tone]}><span aria-hidden="true" className="dot" />{health.label}</span> : <span className="integration-chip" role="status">جاري التحميل…</span>}
+      {/* دفعة التوحيد ٢ (7 ديسمبر 2026): الشارة بقت الوسم الموحّد بدل `.integration-chip` الملوّن محليًا —
+          شغال أخضر · محتاج متابعة أصفر · فيه مشكلة أحمر · مش مربوط رمادي. النقطة الملونة اتشالت معاها. */}
+      {health ? <StatusPill tone={INTEGRATION_TONES[health.tone]} title={TONE_LABEL[health.tone]}>{health.label}</StatusPill> : <span className="integration-chip" role="status">جاري التحميل…</span>}
     </header>
     <p className="hint">{item.purpose}</p>
     {resource.status === 'error' && <p className="integration-detail" role="alert">{resource.message} <button type="button" className="link" onClick={reload}>حاول تاني</button></p>}

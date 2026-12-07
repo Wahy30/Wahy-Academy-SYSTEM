@@ -82,8 +82,31 @@ describe('billing screen pilot',()=>{
     expect(host.textContent).not.toContain(id);expect(host.textContent).toContain('فاتورة INV-Q69G5FAV');
     expect(host.querySelectorAll('.lv-table thead th input[type="checkbox"]')).toHaveLength(1);
     expect(host.querySelector('.billing-table-note')?.textContent).toContain('الرصيد مش متاح');
-    await click('المدفوعات');expect(host.querySelector('.billing-desktop-rows table')?.getAttribute('aria-label')).toBe('المدفوعات');expect(labels(cards()[0]!)).toEqual(['رقم الدفعة','الأسرة','النوع','المبلغ','الحالة']) // قرار أحمد 7 ديسمبر 2026: عمود حالة (معكوسة/مسجلة);expect(host.querySelector('.billing-list-heading button')?.textContent).toBe('تحديث');expect(cards()[0]?.querySelector('footer button')?.textContent).toBe('عرض التخصيص');
+    // 7 ديسمبر 2026: تاب المدفوعات بقى على الليست الكامل (مش وضع plain) — أعمدة الجدول نفسه،
+    // وإجراء الصف كومبوننت زرار، والتحديث مكانه شريط التحكم (اختبار لوحده تحت).
+    await click('المدفوعات');
+    const payTable=()=>host.querySelector('.lv-table[aria-label="المدفوعات"]');
+    expect(payTable()).not.toBeNull();
+    expect(Array.from(payTable()!.querySelectorAll('thead th')).map(th=>th.textContent)).toEqual(['تاريخ الدفع (القاهرة)','رقم الدفعة','الأسرة','النوع','المبلغ','الحالة','التخصيص']);
+    expect(payTable()!.querySelector('tbody tr td button')?.textContent).toBe('عرض التخصيص');
     await click('طلبات الدفع');expect(host.querySelector('.billing-desktop-rows table')?.getAttribute('aria-label')).toBe('طلبات الدفع');expect(labels(cards()[0]!)).toEqual(['المبلغ','تاريخ الدفع (القاهرة)','الحالة']);expect(Array.from(cards()[0]!.querySelectorAll('footer button')).map(b=>b.textContent)).toEqual(['التفاصيل','تأكيد','رفض']);
+  });
+  // 7 ديسمبر 2026: الشاشة كانت بتسجّل شريط تحكم فاضي لتاب المدفوعات، فالصفحة كانت بتطلع جدول خام
+  // من غير بحث ولا فلتر ولا ترقيم في الشريط. الاختبار ده بيثبت إن الشريط بقى بيعلن محتواه.
+  it('payments tab: the control panel owns search, filters and the cursor pager — never an empty panel',async()=>{
+    const fetch=vi.fn(async(url:string)=>url.includes('/billing/invoice-drafts')?response({rows:[]}):response({rows:url.includes('/billing/payments')?[{id:payment,family_id:family,kind:'payment',amount:4800,currency:'USD',paid_at:'2026-11-12T12:00:00.000Z',reference:'PAY/2026/00001',family_name:'أسرة'}]:[invoice],next_cursor:null}));
+    vi.stubGlobal('fetch',fetch);
+    await act(async()=>root.render(<PanelHost page="billing" args={{tab:'payments'}} onNavigate={()=>{}}><Billing me={owner} initialTab="payments"/></PanelHost>));
+    await waitForToolbar();
+    const panel=host.querySelector('.wahy-odoo-panel')!;
+    expect(panel.textContent).toContain('العملة');
+    expect(panel.textContent).toContain('من تاريخ');
+    expect(panel.textContent).toContain('إلى تاريخ');
+    const refresh=Array.from(panel.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent==='تحديث');
+    expect(refresh).toBeTruthy();
+    const before=fetch.mock.calls.length;
+    await act(async()=>refresh!.click());
+    expect(fetch.mock.calls.length).toBeGreaterThan(before);
   });
   it('shows open drafts as «مسودة» rows with no number (a draft has no invoice number) and keeps them out of the invoice counts',async()=>{
     const draftId='01ARZ3NDEKTSV4RRFFQ69G5FB1';

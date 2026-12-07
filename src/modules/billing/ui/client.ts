@@ -70,14 +70,16 @@ export const billingGaps:BillingGaps={remaining:i=>typeof i.remaining==='number'
 // 25 صف على الموبايل و80 على الديسكتوب، ونفس الرقم للمسودات — مفيش شاشة بحجمين (ملاحظة QA 5 ديسمبر).
 export const BILLING_PAGE_SIZE_DESKTOP=LIST_PAGE_SIZE_DESKTOP, BILLING_PAGE_SIZE_MOBILE=LIST_PAGE_SIZE_MOBILE, BILLING_MOBILE_MAX_WIDTH=LIST_MOBILE_MAX_WIDTH;
 export const billingPageSize:()=>number=listPageSize;
-function query(cursor?:string,family?:string,status?:RequestStatus|InvoiceStatus,reference?:string,withCount=true,review?:'required',search?:string,settlement?:SettlementKey,document?:DocumentFilter){
+function query(cursor?:string,family?:string,status?:RequestStatus|InvoiceStatus,reference?:string,withCount=true,review?:'required',search?:string,settlement?:SettlementKey,document?:DocumentFilter,from?:string,to?:string,currency?:string){
   const q=new URLSearchParams({limit:String(billingPageSize())});if(withCount)q.set('count','1');if(cursor)q.set('cursor',cursor);if(family)q.set('family_id',family);if(status)q.set('status',status);if(reference)q.set('reference',reference);if(review)q.set('review',review);
   // بحث نصي على السيرفر — العدّاد والندّافة بيتحسبوا على نفس الشرط.
   if(search&&search.trim())q.set('q',search.trim());
   // فلتر شريحة حالة التسوية — السيرفر بيفلتر بنفس تصنيف العرض، مش بالعمود المخزّن.
   if(settlement)q.set('settlement',settlement);
   // فلتر حالة المستند (قرار أحمد 7 ديسمبر 2026): «صادرة» = مش ملغاة — التاب في المنيو بيفلتر القايمة فعلاً.
-  if(document)q.set('document',document);return '?'+q;
+  if(document)q.set('document',document);
+  // فلتر تاريخ القبض وتاريخ العملة — السيرفر بيقبلهم على /billing/payments بس (تواريخ القاهرة، الحد الأعلى مفتوح).
+  if(from)q.set('from',from);if(to)q.set('to',to);if(currency)q.set('currency',currency);return '?'+q;
 }
 async function page<T>(path:string,signal:AbortSignal,check:(row:T)=>boolean):Promise<Page<T>>{
   const p=await api<Page<T>>('GET',path,undefined,signal);
@@ -107,9 +109,12 @@ export async function invoiceDocument(me:Me,id:string,signal:AbortSignal):Promis
   if(!i||i.id!==id||!validId(i.family_id)||!validCurrency(i.currency)||(r.reference!=null&&(typeof r.reference!=='string'||!validInvoiceReference(r.reference)))||!Array.isArray(r.lines)||!r.lines.length||r.lines.some(l=>!l||!Number.isSafeInteger(l.amount)||l.amount<1||!Number.isSafeInteger(l.discount_amount)||l.discount_amount<0||l.discount_amount>l.amount))throw malformed();
   return r;
 }
-export async function payments(me:Me,signal:AbortSignal,cursor?:string){
+/** فلاتر سجل المدفوعات — كلها على السيرفر (نفس عقد GET /billing/payments) مش على الصفحة المحمّلة. */
+export type PaymentFilters={/** بحث في رقم الدفعة أو اسم الأسرة (q). */q?:string;/** USD/EGP — نفس اللي السيرفر بيقبله. */currency?:Currency;/** تاريخ القبض بتوقيت القاهرة YYYY-MM-DD. */from?:string;to?:string};
+export async function payments(me:Me,signal:AbortSignal,cursor?:string,filters:PaymentFilters={}){
   if(!readBilling(me))throw denied();
-  return pageWithTotal<Payment>(withCount=>'/billing/payments'+query(cursor,undefined,undefined,undefined,withCount),signal,r=>facts(r)&&optionalName(r.family_name)&&(r.reference==null||validPaymentReference(r.reference))&&validAmount(r.amount)&&['payment','refund'].includes(r.kind)&&typeof r.paid_at==='string');
+  const {q,currency,from,to}=filters;
+  return pageWithTotal<Payment>(withCount=>'/billing/payments'+query(cursor,undefined,undefined,undefined,withCount,undefined,q,undefined,undefined,from,to,currency),signal,r=>facts(r)&&optionalName(r.family_name)&&(r.reference==null||validPaymentReference(r.reference))&&validAmount(r.amount)&&['payment','refund'].includes(r.kind)&&typeof r.paid_at==='string'&&(!currency||r.currency===currency));
 }
 function allocationsMatch(items:unknown,total:number):items is Allocation[]{
   if(!Array.isArray(items)||!items.length||items.length>50)return false;

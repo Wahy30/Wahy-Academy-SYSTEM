@@ -45,7 +45,7 @@ table.lv-table > thead > tr::before, table.lv-table > tbody > tr::before { conte
 
 .sales-row + button { margin-block-start: .8rem; }
 
-.sales-column { flex: 0 0 min(19rem, 85vw); min-width: 0; background: #eef2f0; border: 1px solid var(--border); border-radius: var(--radius-lg); padding: .8rem; scroll-snap-align: start; }
+.sales-column { flex: 0 0 min(19rem, 85vw); min-width: 0; background: var(--c-tray); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: .8rem; scroll-snap-align: start; }
 
 .sales-column h3 { margin: 0 0 .4rem; font-size: .98rem; }
 
@@ -53,7 +53,7 @@ table.lv-table > thead > tr::before, table.lv-table > tbody > tr::before { conte
 
 .sales-kanban-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: .9rem 1rem; margin-block-end: .7rem; overflow-wrap: anywhere; box-shadow: var(--shadow-sm); transition: box-shadow .15s, border-color .15s; }
 
-.sales-kanban-card:hover { border-color: #bcd8cf; box-shadow: var(--shadow); }
+.sales-kanban-card:hover { border-color: var(--c-border); box-shadow: var(--shadow); }
 
 .sales-kanban-card p { margin: .35rem 0; font-size: .86rem; }
 
@@ -97,9 +97,9 @@ table.lv-table > thead > tr::before, table.lv-table > tbody > tr::before { conte
 .lv-table { --lv-head-bg: #F8FAFC; --lv-head-ink: #64748B; }
 .lv-table thead th { position: sticky; top: 0; z-index: 2; height: var(--list-head-h); padding: 0 .6rem; background: var(--lv-head-bg); border-bottom: 1px solid #E2E8F0; color: var(--lv-head-ink); font-weight: 700; font-size: .75rem; text-align: start; white-space: nowrap; }
 
-.lv-table tbody td { height: var(--list-row-h); padding: 0 .6rem; border-bottom: 1px solid #eceff0; vertical-align: middle; }
+.lv-table tbody td { height: var(--list-row-h); padding: 0 .6rem; border-bottom: 1px solid var(--c-border); vertical-align: middle; }
 
-.lv-table tbody tr:hover { background: #f4f6f6; }
+.lv-table tbody tr:hover { background: var(--c-tray); }
 
 .lv-table tbody tr.lv-clickable { cursor: pointer; }
 
@@ -170,9 +170,9 @@ table.lv-table > thead > tr::before, table.lv-table > tbody > tr::before { conte
 }
 
 /* رؤوس مجموعات الليست (تجميع حسب) — سطر رفيع بلون الخلفية، مش صف بيانات */
-.list-view .lv-group-row td { background: var(--surface-2, #f3f6f5); font-weight: 700; font-size: 12px; color: var(--ink-2, #44564f); padding: 4px 8px; }
+.list-view .lv-group-row td { background: var(--surface-2, var(--c-tray)); font-weight: 700; font-size: 12px; color: var(--ink-2, var(--c-muted)); padding: 4px 8px; }
 
-.list-view .lv-group { font-weight: 700; font-size: 12px; margin: .5rem 0 .25rem; color: var(--ink-2, #44564f); }
+.list-view .lv-group { font-weight: 700; font-size: 12px; margin: .5rem 0 .25rem; color: var(--ink-2, var(--c-muted)); }
 
 /* أحمد 5 ديسمبر: «مدفوع جزئيًا» كانت بتتكسر بالحرف في عمود الحالة، و«200.00 USD» على سطرين.
    الحالة والمبلغ ما بيتكسرش؛ والمساحة الزايدة بتتغطى بسكرول أفقي للجدول مش بكسر النص. */
@@ -192,7 +192,7 @@ table.lv-table > thead > tr::before, table.lv-table > tbody > tr::before { conte
 
 .row-menu[open] summary { border-color: var(--brand); color: var(--brand-hover); }
 
-.row-menu-body { position: absolute; inset-inline-end: 0; top: calc(100% + 4px); z-index: 40; min-width: 12rem; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-md, 0 10px 24px #0f2d251f); padding: .35rem; display: grid; gap: .25rem; }
+.row-menu-body { position: absolute; inset-inline-end: 0; top: calc(100% + 4px); z-index: 40; min-width: 12rem; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-md, 0 10px 24px var(--c-shadow-2)); padding: .35rem; display: grid; gap: .25rem; }
 
 .row-menu-body button { width: 100%; justify-content: flex-start; text-align: start; }
 
@@ -287,8 +287,8 @@ html[data-layout="list"] main .list-empty, html[data-layout="list"] main .loadin
 /* الجدول نفسه — كل جداول صفحات الليست (المكوّن الموحد بكل أشكاله: compact وresponsive وplain). */
 @media (min-width: 701px) {
   html[data-layout="list"] main table :is(thead th) { height: var(--list-head-h); padding: 0 .6rem; background: var(--lv-head-bg, #F8FAFC); color: var(--lv-head-ink, #64748B); font-size: .75rem; font-weight: 700; border-bottom: 1px solid #E2E8F0; white-space: nowrap; text-align: start; }
-  html[data-layout="list"] main table tbody :is(td, th) { height: var(--list-row-h); padding: .25rem .6rem; font-size: var(--list-font); line-height: 1.35; border-bottom: 1px solid #eceff0; vertical-align: middle; }
-  html[data-layout="list"] main table tbody tr:hover > :is(td, th) { background: #f4f6f6; }
+  html[data-layout="list"] main table tbody :is(td, th) { height: var(--list-row-h); padding: .25rem .6rem; font-size: var(--list-font); line-height: 1.35; border-bottom: 1px solid var(--c-border); vertical-align: middle; }
+  html[data-layout="list"] main table tbody tr:hover > :is(td, th) { background: var(--c-tray); }
   html[data-layout="list"] main table tbody tr.lv-selected > :is(td, th) { background: var(--brand-soft); }
   html[data-layout="list"] main table :is(th, td):first-child { padding-inline-start: 1rem !important; }
   html[data-layout="list"] main table :is(th, td):last-child { padding-inline-end: 1rem !important; }
@@ -299,7 +299,7 @@ html[data-layout="list"] main .list-empty, html[data-layout="list"] main .loadin
   html[data-layout="list"] main table :is(td, th) :is(button.link, a.link) { min-height: 0; padding-block: 0; line-height: 1.35; }
   /* عمود «#» العام (عدّاد CSS على الجداول القديمة) بنفس شكل الليست: أبيض وخفيف */
   html[data-layout="list"] main table > thead > tr::before { background: var(--surface); color: var(--muted); border-bottom: 1px solid var(--border-strong); font-size: var(--list-font); padding-inline: 1rem .4rem; }
-  html[data-layout="list"] main table > tbody > tr::before { background: inherit; border-bottom: 1px solid #eceff0; font-weight: 400; font-size: .78rem; padding-inline: 1rem .4rem; }
+  html[data-layout="list"] main table > tbody > tr::before { background: inherit; border-bottom: 1px solid var(--c-border); font-weight: 400; font-size: .78rem; padding-inline: 1rem .4rem; }
 }
 
 /* هيدر الجدول ثابت (طلب أحمد 7 ديسمبر مساءً): كان بيطلع مع الصفحة لأن .list-view عليها overflow-x:auto،

@@ -58,7 +58,7 @@ const note = (v: number | null | undefined, currency: 'USD' | 'EGP') => (typeof 
 export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPayment, onIssued }: { me: Me; id: string; onClose: () => void; onEditDraft?: (familyId: string, draftId: string) => void; onIssued?: (invoiceId: string) => void; onRecordPayment?: (invoice: { id: string; family_id: string; family_name?: string | null; currency: 'USD' | 'EGP' }) => void }) {
   const [data, setData] = useState<PageData | null>(null), [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false), [flash, setFlash] = useState<string | null>(null), [reload, setReload] = useState(0);
   const saved = useRef(false);
-  const [tab, setTab] = useState<'payments' | 'credit_notes' | 'ledger'>('payments'), [preview, setPreview] = useState(false), [returnOpen, setReturnOpen] = useState(false), [reason, setReason] = useState('');
+  const [tab, setTab] = useState<'lines' | 'payments' | 'credit_notes' | 'ledger'>('lines'), [preview, setPreview] = useState(false), [returnOpen, setReturnOpen] = useState(false), [reason, setReason] = useState('');
   const [deleteOpen,setDeleteOpen]=useState(false);
   const [creditOpen, setCreditOpen] = useState(false), [creditAmount, setCreditAmount] = useState('');
   const [cnOpen, setCnOpen] = useState(false), [cnAmount, setCnAmount] = useState(''), [cnReason, setCnReason] = useState(''), [cnData, setCnData] = useState<{ creditable: number; reasons: string[] | null } | null>(null);
@@ -230,47 +230,62 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
         { key: 'invoice-date', span: 6, content: <FormField label="تاريخ الفاتورة">{formatDate(invoiceDate, 'مش متاح')}</FormField> },
         { key: 'posting-date', span: 6, content: <FormField label="تاريخ الترحيل">{postingDate ? formatDate(postingDate, 'مش متاح') : 'لسه ما اترحّلش'}</FormField> }
       ]} />
-      <TableScroll label="بنود الفاتورة" className="table-scroll invoice-lines-wrap"><table className="invoice-lines"><caption>البنود</caption><thead><tr><th>الطالب</th><th>الباقة</th><th>المبلغ</th><th>الخصم</th><th>الصافي</th></tr></thead>
-        <tbody>{lines.length === 0 ? <tr><td colSpan={5}>مفيش بنود معروضة.</td></tr> : lines.map(l => <tr key={l.subscription_id}><td data-label="الطالب">{l.child_name ?? 'مش متاح'}</td><td data-label="الباقة">{l.package_key ? PACKAGE_LABELS[l.package_key as keyof typeof PACKAGE_LABELS] ?? 'مش متاح' : 'مش متاح'}</td><td data-label="المبلغ"><Money amount={l.amount} currency={currency} /></td><td data-label="الخصم">{l.discount_amount>0?<Money amount={l.discount_amount} currency={currency} />:'مفيش خصم'}</td><td data-label="الصافي"><Money amount={l.amount - l.discount_amount} currency={currency} /></td></tr>)}</tbody></table></TableScroll>
-      <dl className="invoice-totals">
-        <div><dt>الإجمالي قبل الخصم</dt><dd>{note(doc.subtotal, currency)}</dd></div>
-        {doc.discount_total>0&&<div><dt>الخصم</dt><dd>{note(doc.discount_total, currency)}</dd></div>}
-        <div><dt>إجمالي الفاتورة</dt><dd>{note(doc.total, currency)}</dd></div>
-        {!isDraft && <>
-          <div><dt>المسدّد بالدفعات</dt><dd>{note((data as IssuedDoc).paid_amount, currency)}</dd></div>
-          <div><dt>مخصوم بإشعار دائن</dt><dd>{note((data as IssuedDoc).credit_note_reduction, currency)}</dd></div>
-          <div><dt>الرصيد المطبّق</dt><dd>{note((data as IssuedDoc).credit_applied, currency)}</dd></div>
-          <div><dt>المتبقي للتحصيل</dt><dd>{note((data as IssuedDoc).remaining, currency)}</dd></div>
-        </>}
-      </dl>
-      {creditLots.length > 0 && <section className="invoice-credit-lots" aria-label="أرصدة متاحة">
-        {/* طلب أحمد 4 Dec 2026: كل رصيد دائن للأسرة بسطر — المبلغ وتاريخه وجنبه «إضافة»؛ والقسم بيختفي خالص لو مفيش أرصدة. */}
-        <h4>أرصدة متاحة</h4>
-        <ul>{creditLots.map(l => {
-          const a = actions.apply_credit, avail = l.available ?? 0;
-          return <li key={l.id}>
-            <span className="credit-lot-source">{l.reference ?? 'رصيد الأسرة'}</span>
-            <Money amount={avail} currency={currency} />
-            {/* عيب ٧ ديسمبر ٢٠٢٦ (مراجعة جيميناي): التاريخ ده تاريخ تحويل المصدر لرصيد دائن، مش تاريخ الدفعة نفسها
-                (PAY/2026/00001 اتعرض «٧ ديسمبر» والدفعة ٣٠ نوفمبر). التسمية بقت صريحة عشان محدش يقراه غلط. */}
-            <time dateTime={l.created_at ?? undefined}>اتحول لرصيد في {formatInstant(l.created_at)}</time>
-            {a?.visible && <ReasonedButton type="button" className="billing-secondary" disabled={!a.allowed || busy} reason={a.allowed ? null : a.reason ?? 'الإجراء مش متاح حاليًا.'}
-              onClick={() => { setCreditAmount((Math.min(avail, applyCap()) / 100).toFixed(2)); setCreditOpen(true); }}>إضافة</ReasonedButton>}
-          </li>;
-        })}</ul>
-      </section>}
-      {!isDraft && data.balances && <section className="invoice-balances" aria-label="رصيد الأسرة">
-        <h4>رصيد الأسرة</h4>
-        {data.balances.balance === null || data.balances.available === null ? <p>الرصيد مش متاح حاليًا.</p> : <>
-          <p>الرصيد: <Money amount={data.balances.balance} currency={currency} /> · المحجوز: {typeof data.balances.reserved === 'number' ? <Money amount={data.balances.reserved} currency={currency} /> : <UnavailableInline />} · المتاح بعد الحجز: <Money amount={data.balances.available} currency={currency} /> · أقصى مبلغ للتطبيق: {note(data.balances.max_apply, currency)}</p>
-        </>}
-        {/* DE-DISP-01 (QA 4 Dec 2026): لو فيه جزء محجوز، السطر ده بيقول السبب ببساطة قبل الزرار. */}
-        {typeof data.balances.reserved === 'number' && data.balances.reserved > 0 && <p className="hint">الجزء المحجوز مربوط بطلب استرداد لسه مفتوح. بيتفك لوحده لما الطلب يتلغي أو يتقفل، وبعدها يبقى متاح للاستخدام.</p>}
-        {act_('apply_credit', 'استخدم رصيد الأسرة', openCredit)}
-      </section>}
-      <Notebook<'payments' | 'credit_notes' | 'ledger'> label="تفاصيل الفاتورة" activeKey={tab} onChange={setTab} tabs={[
-        { key: 'payments', label: 'الدفعات', content: (!data.payments ? <p>{doc.status === 'draft' ? 'مفيش دفعات على المسودة.' : 'الدفعات مش متاحة لحسابك.'}</p> : data.payments.length === 0 ? <p>مفيش دفعات على الفاتورة.</p> : <TableScroll label="الدفعات" className="table-scroll"><table className="billing-table"><thead><tr><th>الرقم</th><th>التاريخ</th><th>وقت التسجيل</th><th>إجمالي الدفعة</th><th>الحالة</th></tr></thead><tbody>{data.payments.map(p => <tr key={p.id}><td>{p.reference ? <bdi dir="ltr">{p.reference}</bdi> : <UnavailableInline />}</td><td>{formatBusinessDate(p.paid_at, 'مش متاح')}</td><td>{formatInstant(p.created_at, undefined, 'مش متاح')}</td><td><Money amount={p.amount} currency={p.currency} /></td><td>{p.reversed ? 'معكوسة' : 'غير معكوسة'}</td></tr>)}</tbody></table></TableScroll>) },
-        { key: 'credit_notes', label: 'الإشعارات الدائنة', content: (!data.credit_notes ? <p>الإشعارات مش متاحة لحسابك.</p> : data.credit_notes.length === 0 ? <p>مفيش إشعارات دائنة.</p> : <TableScroll label="الإشعارات الدائنة" className="table-scroll"><table className="billing-table"><thead><tr><th>الرقم</th><th>المبلغ</th><th>الحالة</th><th>اتخصم من المستحق</th><th>اتضاف لرصيد الأسرة</th></tr></thead><tbody>{data.credit_notes.map(n => <tr key={n.id}><td>{n.reference ? <bdi dir="ltr">{n.reference}</bdi> : <UnavailableInline />}</td><td><Money amount={n.amount} currency={n.currency} /></td><td>{n.status === 'confirmed' ? 'مؤكد' : n.status === 'cancelled' || n.status === 'void' ? 'ملغاة' : <>مسودة {n.created_by !== `user:${me.user.id}` && <button type="button" className="link" disabled={busy} onClick={() => void act(() => api('POST', '/billing/credit-notes/' + n.id + '/confirm', {}), 'الإشعار اتأكد.')}>تأكيد الإشعار</button>} <button type="button" className="link" disabled={busy} onClick={() => void act(() => api('POST', '/billing/credit-notes/' + n.id + '/cancel', {}), 'مسودة الإشعار اتلغت.')}>إلغاء المسودة</button></>}</td><td><Money amount={n.debt_reduction} currency={n.currency} /></td><td><Money amount={n.credit_amount} currency={n.currency} /></td></tr>)}</tbody></table></TableScroll>) },
+      {/* قرار أحمد 7 ديسمبر 2026 («زي أودو بالظبط»): البنود أول تبويب والتبويبات بعد بيانات المستند على طول؛
+          تحت البنود الملخص — المجاميع على الطرف، ورصيد الأسرة والأرصدة المتاحة جنبها (زي «Outstanding credits» في أودو). */}
+      <Notebook<'lines' | 'payments' | 'credit_notes' | 'ledger'> label="تفاصيل الفاتورة" activeKey={tab} onChange={setTab} tabs={[
+        { key: 'lines', label: 'بنود الفاتورة', count: lines.length, content: <>
+          <TableScroll label="بنود الفاتورة" className="table-scroll invoice-lines-wrap"><table className="invoice-lines"><thead><tr><th>الطالب</th><th>الباقة</th><th>المبلغ</th><th>الخصم</th><th>الصافي</th></tr></thead>
+            <tbody>{lines.length === 0 ? <tr><td colSpan={5}>مفيش بنود معروضة.</td></tr> : lines.map(l => <tr key={l.subscription_id}><td data-label="الطالب">{l.child_name ?? 'مش متاح'}</td><td data-label="الباقة">{l.package_key ? PACKAGE_LABELS[l.package_key as keyof typeof PACKAGE_LABELS] ?? 'مش متاح' : 'مش متاح'}</td><td data-label="المبلغ"><Money amount={l.amount} currency={currency} /></td><td data-label="الخصم">{l.discount_amount>0?<Money amount={l.discount_amount} currency={currency} />:'مفيش خصم'}</td><td data-label="الصافي"><Money amount={l.amount - l.discount_amount} currency={currency} /></td></tr>)}</tbody></table></TableScroll>
+          <div className="invoice-lines-summary">
+            <dl className="invoice-totals">
+              <div><dt>الإجمالي قبل الخصم</dt><dd>{note(doc.subtotal, currency)}</dd></div>
+              {doc.discount_total>0&&<div><dt>الخصم</dt><dd>{note(doc.discount_total, currency)}</dd></div>}
+              <div className="invoice-grand-total"><dt>إجمالي الفاتورة</dt><dd>{note(doc.total, currency)}</dd></div>
+              {!isDraft && <>
+                <div><dt>المسدّد بالدفعات</dt><dd>{note((data as IssuedDoc).paid_amount, currency)}</dd></div>
+                <div><dt>مخصوم بإشعار دائن</dt><dd>{note((data as IssuedDoc).credit_note_reduction, currency)}</dd></div>
+                <div><dt>الرصيد المطبّق</dt><dd>{note((data as IssuedDoc).credit_applied, currency)}</dd></div>
+                {/* طلب أحمد 7 ديسمبر 2026: المتبقي هو الرقم اللي يهم — سطر مميّز، ولونه بيقول الحالة (عليه/متأخر/مسدد). */}
+                <div className="invoice-due" data-state={typeof remaining !== 'number' ? undefined : remaining <= 0 ? 'settled' : pastDue ? 'overdue' : 'due'}><dt>المتبقي للتحصيل</dt><dd>{note((data as IssuedDoc).remaining, currency)}</dd></div>
+              </>}
+            </dl>
+            <div className="invoice-lines-summary-side">
+              {creditLots.length > 0 && <section className="invoice-credit-lots" aria-label="أرصدة متاحة">
+                {/* طلب أحمد 4 Dec 2026: كل رصيد دائن للأسرة بسطر — المبلغ وتاريخه وجنبه «إضافة»؛ والقسم بيختفي خالص لو مفيش أرصدة. */}
+                <h4>أرصدة متاحة</h4>
+                <ul>{creditLots.map(l => {
+                  const a = actions.apply_credit, avail = l.available ?? 0;
+                  return <li key={l.id}>
+                    <span className="credit-lot-source">{l.reference ?? 'رصيد الأسرة'}</span>
+                    <Money amount={avail} currency={currency} />
+                    {/* عيب ٧ ديسمبر ٢٠٢٦ (مراجعة جيميناي): التاريخ ده تاريخ تحويل المصدر لرصيد دائن، مش تاريخ الدفعة نفسها
+                        (PAY/2026/00001 اتعرض «٧ ديسمبر» والدفعة ٣٠ نوفمبر). التسمية بقت صريحة عشان محدش يقراه غلط. */}
+                    <time dateTime={l.created_at ?? undefined}>اتحول لرصيد في {formatInstant(l.created_at)}</time>
+                    {a?.visible && <ReasonedButton type="button" className="billing-secondary" disabled={!a.allowed || busy} reason={a.allowed ? null : a.reason ?? 'الإجراء مش متاح حاليًا.'}
+                      onClick={() => { setCreditAmount((Math.min(avail, applyCap()) / 100).toFixed(2)); setCreditOpen(true); }}>إضافة</ReasonedButton>}
+                  </li>;
+                })}</ul>
+              </section>}
+              {!isDraft && data.balances && <section className="invoice-balances" aria-label="رصيد الأسرة">
+                <h4>رصيد الأسرة</h4>
+                {data.balances.balance === null || data.balances.available === null ? <p>الرصيد مش متاح حاليًا.</p> : <>
+                  {/* أرقام الرصيد قايمة تسمية/قيمة زي المجاميع، بدل سطر طويل بنقط بينهم. */}
+                  <dl className="invoice-balance-facts">
+                    <div><dt>الرصيد</dt><dd><Money amount={data.balances.balance} currency={currency} /></dd></div>
+                    <div><dt>المحجوز</dt><dd>{typeof data.balances.reserved === 'number' ? <Money amount={data.balances.reserved} currency={currency} /> : <UnavailableInline />}</dd></div>
+                    <div><dt>المتاح بعد الحجز</dt><dd><Money amount={data.balances.available} currency={currency} /></dd></div>
+                    <div><dt>أقصى مبلغ للتطبيق</dt><dd>{note(data.balances.max_apply, currency)}</dd></div>
+                  </dl>
+                </>}
+                {/* DE-DISP-01 (QA 4 Dec 2026): لو فيه جزء محجوز، السطر ده بيقول السبب ببساطة قبل الزرار. */}
+                {typeof data.balances.reserved === 'number' && data.balances.reserved > 0 && <p className="hint">الجزء المحجوز مربوط بطلب استرداد لسه مفتوح. بيتفك لوحده لما الطلب يتلغي أو يتقفل، وبعدها يبقى متاح للاستخدام.</p>}
+                {act_('apply_credit', 'استخدم رصيد الأسرة', openCredit)}
+              </section>}
+            </div>
+          </div>
+        </> },
+        { key: 'payments', label: 'الدفعات', count: data.payments?.length, content: (!data.payments ? <p>{doc.status === 'draft' ? 'مفيش دفعات على المسودة.' : 'الدفعات مش متاحة لحسابك.'}</p> : data.payments.length === 0 ? <p>مفيش دفعات على الفاتورة.</p> : <TableScroll label="الدفعات" className="table-scroll"><table className="billing-table"><thead><tr><th>الرقم</th><th>التاريخ</th><th>وقت التسجيل</th><th>إجمالي الدفعة</th><th>الحالة</th></tr></thead><tbody>{data.payments.map(p => <tr key={p.id}><td>{p.reference ? <bdi dir="ltr">{p.reference}</bdi> : <UnavailableInline />}</td><td>{formatBusinessDate(p.paid_at, 'مش متاح')}</td><td>{formatInstant(p.created_at, undefined, 'مش متاح')}</td><td><Money amount={p.amount} currency={p.currency} /></td><td>{p.reversed ? 'معكوسة' : 'غير معكوسة'}</td></tr>)}</tbody></table></TableScroll>) },
+        { key: 'credit_notes', label: 'الإشعارات الدائنة', count: data.credit_notes?.length, content: (!data.credit_notes ? <p>الإشعارات مش متاحة لحسابك.</p> : data.credit_notes.length === 0 ? <p>مفيش إشعارات دائنة.</p> : <TableScroll label="الإشعارات الدائنة" className="table-scroll"><table className="billing-table"><thead><tr><th>الرقم</th><th>المبلغ</th><th>الحالة</th><th>اتخصم من المستحق</th><th>اتضاف لرصيد الأسرة</th></tr></thead><tbody>{data.credit_notes.map(n => <tr key={n.id}><td>{n.reference ? <bdi dir="ltr">{n.reference}</bdi> : <UnavailableInline />}</td><td><Money amount={n.amount} currency={n.currency} /></td><td>{n.status === 'confirmed' ? 'مؤكد' : n.status === 'cancelled' || n.status === 'void' ? 'ملغاة' : <>مسودة {n.created_by !== `user:${me.user.id}` && <button type="button" className="link" disabled={busy} onClick={() => void act(() => api('POST', '/billing/credit-notes/' + n.id + '/confirm', {}), 'الإشعار اتأكد.')}>تأكيد الإشعار</button>} <button type="button" className="link" disabled={busy} onClick={() => void act(() => api('POST', '/billing/credit-notes/' + n.id + '/cancel', {}), 'مسودة الإشعار اتلغت.')}>إلغاء المسودة</button></>}</td><td><Money amount={n.debt_reduction} currency={n.currency} /></td><td><Money amount={n.credit_amount} currency={n.currency} /></td></tr>)}</tbody></table></TableScroll>) },
         ...(actions.ledger?.visible ? [{ key: 'ledger' as const, label: 'القيود', content: (actions.ledger?.visible ? (ledgerError ? <p>القيود ما اتحمّلتش. حدّث الصفحة.</p> : !ledger ? <p>جارٍ تحميل القيود…</p> : <JournalItems entries={ledger.entries} label="القيود" />) : null) }] : []),
       ]} />
       {preview && <OpenInvoice me={me} id={id} onClose={() => setPreview(false)} onEditDraft={onEditDraft} />}

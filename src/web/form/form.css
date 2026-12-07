@@ -17,6 +17,16 @@
 .wahy-form-sheet { box-sizing: border-box; inline-size: 100%; max-inline-size: var(--wahy-form-sheet-max-width); min-inline-size: 0; margin-inline: auto; padding: var(--wahy-form-padding-block) var(--wahy-form-padding-inline); border: 1px solid var(--border); background: var(--surface); overflow-wrap: anywhere; }
 .wahy-form-content { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--wahy-form-grid-gap); min-inline-size: 0; }
 .wahy-form-content > :where(h1,h2,h3,h4,p) { margin-block: 0; }
+/* جداول الورقة (زي one2many في أودو): جدول مسطح جوه المستند، مش كارت. القاعدة العامة `main table` بتلبّس أي
+   جدول إطار بحواف مدورة وoverflow:hidden — جوه .table-scroll (اللي بيسكرول أفقي) الحواف كانت بتتقص والإطار
+   بيتكرر تحت شريط التبويبات (صورة أحمد 7 ديسمبر 2026). الورقة هي صاحبة شكل جداولها، فالقاعدة هنا مرة واحدة.
+   :where عشان أي شاشة تقدر تخصص (زي كروت البنود على الموبايل) من غير !important. */
+.wahy-form-sheet :where(table) { box-shadow: none; border-radius: 0; overflow: visible; background: transparent; font-size: var(--font-size-table); /* آخر صف بيقفل الجدول بخط (أودو) */ border-block-end: 1px solid var(--border); }
+.wahy-form-sheet :where(table) :where(th, td) { padding: 6px 10px; line-height: 1.4; }
+.wahy-form-sheet :where(table > thead > tr > th), .wahy-form-sheet table > thead > tr::before { padding-block: 8px; vertical-align: middle; line-height: 1.4; background: var(--surface); color: var(--ink); font-size: 12px; font-weight: 700; letter-spacing: 0; border-block-end: 1px solid var(--border-strong); }
+/* pseudo-elements مايدخلوش جوه :where()، فعمود # (::before من styles.css) ليه قاعدته الصريحة. */
+.wahy-form-sheet table > tbody > tr::before { padding-block: 6px; line-height: 1.4; }
+
 .wahy-form-grid { container: wahy-form / inline-size; min-inline-size: 0; }
 /* Top-level form grids follow the layout width; standalone and nested grids follow their own width. */
 .wahy-form-view .wahy-form-grid { container-type: normal; container-name: none; }
@@ -26,7 +36,7 @@
 .wahy-form-field { display: grid; grid-template-columns: minmax(0,.7fr) minmax(0,1.3fr); gap: var(--wahy-form-field-gap); align-items: start; min-inline-size: 0; }
 .wahy-form-field-label, .wahy-form-field-value { min-inline-size: 0; overflow-wrap: anywhere; }
 /* Override the global label grid so the caption and required marker share one line. */
-.wahy-form-field-label { display: block; font-size: inherit; line-height: inherit; font-weight: 600; }
+.wahy-form-field-label { display: block; font-size: inherit; line-height: inherit; font-weight: 700; color: var(--ink); }
 /* Feature-level label defaults must not reintroduce grid labels or change form typography. */
 .wahy-form-field > .wahy-form-field-label { display: block; font-size: inherit; }
 .wahy-form-field-value > :where(input:not([type=checkbox]):not([type=radio]), select, textarea) { inline-size: 100%; min-inline-size: 0; max-inline-size: 100%; font-size: inherit; line-height: inherit; }

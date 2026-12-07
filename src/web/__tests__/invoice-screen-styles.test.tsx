@@ -61,7 +61,9 @@ it('الشروط والأحكام: بلوك مقروء وبيحافظ على س�
   expect(rule('.invoice-terms-text')).toMatch(/white-space:pre-wrap/);
 });
 
-it('B-01: on mobile the invoice-lines caption leaves table-caption layout so it is not squeezed to one glyph per line', () => {
-  const mobile = css.slice(css.lastIndexOf('@media (max-width: 640px)'));
-  expect(rule('  .invoice-lines caption', mobile)).toMatch(/display:\s*block/);
+it('B-01: بنود الفاتورة مالهاش caption (التبويب هو العنوان)، وكارت البند على الموبايل بيبدأ برقمه «#1»', () => {
+  const source = readFileSync(new NodeURL('../../modules/billing/ui/invoice/InvoicePageScreen.tsx', import.meta.url), 'utf8');
+  expect(source).not.toContain('<caption>');
+  const mobile = css.slice(css.indexOf('@media (max-width: 640px) {\n  .invoice-lines thead'));
+  expect(rule('  .invoice-lines tbody tr::before', mobile)).toMatch(/content: '#' counter\(row\)/);
 });

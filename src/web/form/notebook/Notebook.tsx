@@ -1,7 +1,9 @@
 import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 import './notebook.css';
 
-export type NotebookTab<K extends string> = { key: K; label: ReactNode; content: ReactNode; disabled?: boolean };
+/** `count` shows a small pill after the label (Odoo-style record counts). It lives in a data attribute, so the tab's
+ *  text stays the label alone; a string label also gets a "label (count)" title. */
+export type NotebookTab<K extends string> = { key: K; label: ReactNode; content: ReactNode; disabled?: boolean; count?: number };
 export type NotebookProps<K extends string> = { tabs: readonly NotebookTab<K>[]; activeKey: K | null; onChange: (key: K) => void; label: string };
 
 /** Controlled content tabs; pass only permitted tabs. Inactive panel content is not mounted. */
@@ -34,7 +36,7 @@ export function Notebook<K extends string>({ tabs, activeKey, onChange, label }:
   if (!tabs.length) return null;
   return <div className="wahy-notebook">
     <div className="wahy-notebook-tabs" role="tablist" aria-label={label} onBlur={event => { if (!event.relatedTarget || !event.currentTarget.contains(event.relatedTarget)) setFocusKey(null); }}>
-      {tabs.map(tab => <button key={tab.key} id={tabId(tab.key)} type="button" role="tab" className="wahy-notebook-tab" aria-controls={panelId(tab.key)} aria-selected={selected?.key === tab.key} tabIndex={tabStop?.key === tab.key ? 0 : -1} disabled={tab.disabled} onFocus={() => setFocusKey(tab.key)} onKeyDown={event => moveFocus(event, tab.key)} onClick={() => { if (!tab.disabled && tab.key !== activeKey) onChange(tab.key); }}>{tab.label}</button>)}
+      {tabs.map(tab => <button key={tab.key} id={tabId(tab.key)} type="button" role="tab" className="wahy-notebook-tab" aria-controls={panelId(tab.key)} aria-selected={selected?.key === tab.key} tabIndex={tabStop?.key === tab.key ? 0 : -1} disabled={tab.disabled} data-count={typeof tab.count === 'number' ? tab.count : undefined} title={typeof tab.count === 'number' && typeof tab.label === 'string' ? tab.label + ' (' + tab.count + ')' : undefined} onFocus={() => setFocusKey(tab.key)} onKeyDown={event => moveFocus(event, tab.key)} onClick={() => { if (!tab.disabled && tab.key !== activeKey) onChange(tab.key); }}>{tab.label}</button>)}
     </div>
     {tabs.map(tab => <div key={tab.key} id={panelId(tab.key)} role="tabpanel" aria-labelledby={tabId(tab.key)} hidden={selected?.key !== tab.key} tabIndex={selected?.key === tab.key ? 0 : undefined} className="wahy-notebook-panel">{selected?.key === tab.key ? tab.content : null}</div>)}
   </div>;

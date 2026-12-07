@@ -5,6 +5,7 @@ import { Lessons } from '../Lessons';
 import { useSubscriptionMutation } from '../useSubscriptionMutation';
 import type { Lesson, LessonAction, LessonWriteResult } from '../types';
 import { deferred, fakeBackend, lesson, lessonAt, me, note, response, urlPath } from './fixtures';
+import { LessonsShell } from './shell';
 const row=lessonAt(lesson.starts_at),now=new Date(Date.parse(row.starts_at)+60*60_000),version='2099-01-01T12:00:00.000Z';
 const a:LessonAction={kind:'attendance',status:'held',note:'fictional-private-write-note'};
 const ack:Lesson={...row,status:'held',updated_at:version};
@@ -110,9 +111,11 @@ describe('lesson synchronous submit and explicit review guards, independent of d
     let reviewed=false,writeCount=0;const f=vi.fn(async(url:string,init?:RequestInit)=>{
       if(init?.method==='POST'){writeCount++;return response({lesson:{...ack,id:'fictional-wrong-id',note:secret}});}
       if(urlPath(url)==='/api/lessons')return response({lessons:[reviewed?{...ack,note:secret}:{...row,note:secret}]});
+      // م٤: السجل المفتوح بيتقرا من `/api/lessons/<id>` — نفس الحالة اللي القايمة بترجّعها.
+      if(/^\/api\/lessons\/[^/]+$/.test(urlPath(url)))return response({lesson:reviewed?{...ack,note:secret}:{...row,note:secret}});
       return fakeBackend(url);
     });vi.stubGlobal('fetch',f);
-    await render(<Lessons me={actor}/>);
+    await render(<LessonsShell me={actor}/>);
     const button=(text:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>(b.textContent===text||b.dataset.id===text))!;
     const click=async(text:string)=>{expect(button(text)).toBeDefined();await act(async()=>button(text).click());};
     await click(row.id);await click('تسجيل الحضور');

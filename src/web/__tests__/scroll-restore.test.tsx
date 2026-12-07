@@ -78,6 +78,28 @@ describe('مكان السكرول ملك المسار', () => {
     expect(y).toBe(85);
   });
 
+  // قياس الستيدج ٧ ديسمبر (٣ من ٥ فشلوا): المحتوى وصل بعد ما نافذة إعادة التثبيت (ثانية) خلصت،
+  // فالإزاحة فضلت صفر. لازم التثبيت يفضل شغّال لحد ما يتحقق، مش لمدة ثابتة.
+  it('الرجوع بيثبت المكان حتى لو المحتوى وصل بعد ثانيتين', async () => {
+    await render();
+    await openPage(host, 'سجل المراجعة', act);
+    y = 85;
+    await openPage(host, 'المصروفات', act);
+    let maxScroll = 0;
+    const clamped = vi.fn((opts?: ScrollToOptions) => { y = Math.min(opts?.top ?? 0, maxScroll); });
+    vi.stubGlobal('scrollTo', clamped);
+    window.scrollTo = clamped as unknown as typeof window.scrollTo;
+    await act(async () => {
+      window.history.replaceState({ who: USER }, '', '#/ledgerAudit');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(y).toBe(0); // الصفحة قصيرة: الإزاحة اتقصّت (نفس حالة الستيدج)
+    await act(async () => { await new Promise((r) => setTimeout(r, 2200)); }); // النافذة القديمة كانت خلصت عند ثانية
+    maxScroll = 500; // المحتوى وصل متأخر
+    await act(async () => { await new Promise((r) => setTimeout(r, 600)); });
+    expect(y).toBe(85);
+  });
+
   // الرجوع بيولّد popstate وhashchange مع بعض: الحدث التاني مكانش لازم يكتب إزاحة الصفحة اللي رجعنا لها بصفر
   // ولا يعيد التنقّل. ده كان سبب إن الستيدج رجّع 0 والهارنس رجّع أرقام متضاربة.
   it('الحدث المكرر (hashchange بعد popstate) مبيضيّعش المكان المحفوظ', async () => {

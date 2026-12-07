@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as client from '../client';
 import { defaultLessons, defaultSubscriptions } from '../validation';
-import { SubscriptionsShell } from './shell';
+import { SubscriptionsShell, LessonsShell } from './shell';
 import { Lessons } from '../Lessons';
 import { Packages } from '../Packages';
 import { SubscriptionFilters } from '../SubscriptionList';
@@ -76,7 +76,7 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
     const parsed=await client.listLessons(me(),defaultLessons(),null,sig);
     expect(parsed.rows).toEqual([row]);
     vi.stubGlobal('fetch',vi.fn(async(url:string)=>fakeBackend(url,{lessons:[row]})));
-    await render(<Lessons me={me()}/>);
+    await render(<LessonsShell me={me()}/>);
     const cells=Array.from(host.querySelectorAll('tbody tr td'));
     expect(cells[1]?.querySelector('[data-id]')?.getAttribute('data-id')).toBe(lesson.id); // «الوقت» بقى أول عمود (7 ديسمبر)
     // عمود «الوقت» فيه سطر القاهرة وسطر توقيت الأسرة (غير محدد لما الأسرة مش محددة).
@@ -112,12 +112,12 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
     const newRow={...lesson,id:'fictional-new-lesson'};
     const f=vi.fn(async(url:string,_init?:RequestInit)=>fakeBackend(url,{lessons:[current]}));
     vi.stubGlobal('fetch',f);
-    await render(<Lessons me={me()}/>);
+    await render(<LessonsShell me={me()}/>);
     await changeStatus('scheduled');await submit();
     const listCalls=()=>f.mock.calls.filter(([url])=>urlPath(url)==='/api/lessons');
     expect(requestQuery(listCalls().at(-1)![0]).get('status')).toBe('scheduled');expect(host.querySelector('[data-id="'+lesson.id+'"],[title="'+lesson.id+'"]')).not.toBeNull();
     current=newRow;f.mockClear();
-    await render(<Lessons me={next}/>);
+    await render(<LessonsShell me={next}/>);
     expect(host.querySelector('[data-id="'+lesson.id+'"]')).toBeNull();expect(host.querySelector('[data-id="'+newRow.id+'"]')).not.toBeNull();
     expect(listCalls()).toHaveLength(1);expect(requestQuery(listCalls()[0]![0]).has('status')).toBe(false);
     expect(host.querySelector<HTMLSelectElement>('form select')?.value).toBe('');
@@ -164,7 +164,7 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
     const spy=vi.spyOn(client,'listLessons'),slow=deferred<Response>();
     const f=vi.fn(async(url:string,_init?:RequestInit)=>urlPath(url)==='/api/teachers/me'?slow.promise:fakeBackend(url));
     vi.stubGlobal('fetch',f);
-    const actor=me('teacher');await render(<Lessons me={actor}/>);
+    const actor=me('teacher');await render(<LessonsShell me={actor}/>);
     expect(f.mock.calls.filter(([url])=>urlPath(url)==='/api/teachers/me')).toHaveLength(1);
     expect(spy).not.toHaveBeenCalled();expect(f.mock.calls.filter(([url])=>urlPath(url)==='/api/lessons')).toHaveLength(0);
     await act(async()=>slow.resolve(response({teacher:own,availability:[]})));
@@ -175,10 +175,10 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
 
   it('lessons_component_own_teacher_gate_never_calls_profile_loader_for_all_scope',async()=>{
     const spy=vi.spyOn(client,'ownLessonTeacher'),f=backend();
-    await render(<Lessons me={me()}/>);
+    await render(<LessonsShell me={me()}/>);
     expect(host.querySelector('[data-id="'+lesson.id+'"],[title="'+lesson.id+'"]')).not.toBeNull();expect(spy).not.toHaveBeenCalled();
     expect(f.mock.calls.filter(([url])=>urlPath(url)==='/api/teachers/me')).toHaveLength(0);
-    await render(null);const actor=me('teacher');await render(<Lessons me={actor}/>);
+    await render(null);const actor=me('teacher');await render(<LessonsShell me={actor}/>);
     expect(spy).toHaveBeenCalledTimes(1);expect(spy).toHaveBeenCalledWith(actor,expect.any(AbortSignal));
     expect(host.querySelector('[data-id="'+lesson.id+'"],[title="'+lesson.id+'"]')).not.toBeNull();
   });

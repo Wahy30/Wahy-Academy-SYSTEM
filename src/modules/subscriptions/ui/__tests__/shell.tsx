@@ -4,6 +4,7 @@ import { useState } from 'react';
 import type { Me } from '../../../../web/api';
 import { NavGuardProvider, useNavGuard } from '../../../../web/nav-guard';
 import { Subscriptions } from '../Subscriptions';
+import { Lessons } from '../Lessons';
 
 export function SubscriptionsShell({ me, initialStatus }: { me: Me; initialStatus?: string }) {
   return <NavGuardProvider><Inner me={me} initialStatus={initialStatus} /></NavGuardProvider>;
@@ -22,4 +23,9 @@ function Inner({ me, initialStatus }: { me: Me; initialStatus?: string }) {
     onTab={(tab) => go(tab === 'list' ? {} : { tab })}
     onBack={() => go({})}
   />;
+}
+
+export function LessonsShell({ me }: { me: Me }) {
+  const [record, setRecord] = useState<string | undefined>(undefined);
+  return <Lessons me={me} record={record} onOpen={setRecord} onBack={() => setRecord(undefined)} />;
 }

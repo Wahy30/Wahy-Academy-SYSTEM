@@ -55,8 +55,9 @@ function auditScope(entityType:EntityType,id:string,auth:Authorization):{sql:str
         const scope = effectiveScope(auth.principal, CHATTER_DOMAIN[type].read);
         if (!scope) return;
         if (scope === 'all') { parts.push({sql:`(a.entity = '${table}' AND a.entity_id IN (SELECT id FROM ${table} WHERE family_id = ?))`,params:[id]}); return; }
-        // «مالكها/مسجّلها»: الصف اللي هو كتبه أو الحدث اللي هو عمله (سجل المراجعة بيحمل الفاعل نفسه).
-        if (ownCol && actor) { parts.push({sql:`(a.entity = '${table}' AND (a.actor = ? OR a.entity_id IN (SELECT id FROM ${table} WHERE family_id = ? AND ${ownCol} = ?)))`,params:[actor,id,actor]}); return; }
+        // «مالكها/مسجّلها»: الصف اللي هو كتبه، أو الحدث اللي هو عمله **على صف من الأسرة دي** —
+        // فرع الفاعل لازم يتقيّد بالأسرة، وإلا سيلز يشوف في تايم لاين أسرته أحداث عملها هو على مستندات أسر تانية.
+        if (ownCol && actor) { parts.push({sql:`(a.entity = '${table}' AND (a.entity_id IN (SELECT id FROM ${table} WHERE family_id = ? AND ${ownCol} = ?) OR (a.actor = ? AND a.entity_id IN (SELECT id FROM ${table} WHERE family_id = ?))))`,params:[id,actor,actor,id]}); return; }
         if (actor) parts.push({sql:`(a.entity = '${table}' AND a.entity_id IN (SELECT id FROM ${table} WHERE family_id = ? AND family_id IN (SELECT id FROM families WHERE assignee_id = ?)))`,params:[id,actor]});
       };
       doc('children', 'child'); doc('subscriptions', 'subscription'); doc('trials', 'trial');
@@ -65,7 +66,7 @@ function auditScope(entityType:EntityType,id:string,auth:Authorization):{sql:str
         const scope = effectiveScope(auth.principal, CHATTER_DOMAIN.credit_note.read);
         const link = "SELECT cn.id FROM credit_notes cn JOIN invoices i ON i.id = cn.invoice_id WHERE i.family_id = ?";
         if (scope === 'all') parts.push({sql:`(a.entity = 'credit_notes' AND a.entity_id IN (${link}))`,params:[id]});
-        else if (scope && actor) parts.push({sql:`(a.entity = 'credit_notes' AND (a.actor = ? OR a.entity_id IN (SELECT cn.id FROM credit_notes cn JOIN invoices i ON i.id = cn.invoice_id WHERE i.family_id = ? AND cn.created_by = ?)))`,params:[actor,id,actor]});
+        else if (scope && actor) parts.push({sql:`(a.entity = 'credit_notes' AND (a.entity_id IN (SELECT cn.id FROM credit_notes cn JOIN invoices i ON i.id = cn.invoice_id WHERE i.family_id = ? AND cn.created_by = ?) OR (a.actor = ? AND a.entity_id IN (SELECT cn.id FROM credit_notes cn JOIN invoices i ON i.id = cn.invoice_id WHERE i.family_id = ?))))`,params:[id,actor,actor,id]});
       }
       break;
     }

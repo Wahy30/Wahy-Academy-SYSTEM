@@ -130,6 +130,13 @@ describe('H-01 chatter record scope matrix', () => {
     const sales = await rows(SALES_OWN);
     expect(sales, 'sales sees the family row and only the invoices it recorded').toEqual(expect.arrayContaining(['audit:aud_own_inv', 'audit:aud_fam']));
     expect(sales, 'sales never sees another user\'s invoice audit').not.toContain('audit:aud_other_inv');
+    // تسريب اتقفل: الحدث اللي عمله السيلز بنفسه على مستند في أسرة تانية مايظهرش في تايم لاين أسرته.
+    await audit('aud_sales_other_fam', 'invoices', ids.invoice.out, 'user:u_sales');
+    await audit('aud_sales_own_fam', 'invoices', ids.invoice.in, 'user:u_sales');
+    const salesAfter = await rows(SALES_OWN);
+    expect(salesAfter, 'sales actor rows outside this family stay hidden').not.toContain('audit:aud_sales_other_fam');
+    expect(salesAfter, 'sales actor rows inside this family still show').toContain('audit:aud_sales_own_fam');
+
     expect(sales, 'sales sees the payment it recorded').toContain('audit:aud_own_pay');
     // مدرس مالوش chatter.read: مفيش وصول للسجل من أصله
     // المدرس مالوش chatter.read: الطلب بيترفض من غير ما يبان وجود السجل (نفس سلوك الكيانات التانية في المصفوفة).

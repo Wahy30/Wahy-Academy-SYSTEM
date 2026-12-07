@@ -145,6 +145,8 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     // والسيرفر بيرفضه (Gate L للمالك)، فالظاهر كان بيقول حاجة والتطبيق حاجة تانية. المفتاح اتشال.
     'chatter.read': 'all',
     'chatter.post': 'all',
+    // قرار 7 ديسمبر 2026: المحاسب بيفوتر الاشتراكات، فمن غير قراءتها الشاشة بتفتحله والتطبيق يرفض.
+    'subscriptions.read': 'all',
     'payroll.read': 'all',
     'adSpend.read': 'all',
     'reports.read': 'all',
@@ -153,6 +155,8 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     'account.self': 'all',
     'families.read': 'all',
     'trials.read': 'all',
+    // قرار 7 ديسمبر 2026: الشاتر بيظهر لأي حد عنده قراءة على السجل — التسويق بيقرا الأسر والتجارب.
+    'chatter.read': 'all',
     'subscriptions.aggregate': 'all',
     'consents.read': 'active_only',
     'broadcasts.draft': 'all',
@@ -207,6 +211,8 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     'subscriptions.aggregate': 'all',
     'progressReports.read': 'all',
     'progressReports.review': 'all',
+    // قرار 7 ديسمبر 2026: نفس القاعدة — التنسيق عنده قراءة على الأسر والاشتراكات والتجارب، فالشارت لازم يبان له.
+    'chatter.read': 'all',
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     'tasks.read': 'all', // Operational family/teacher rows only; enforced by Tasks SQL.
   },

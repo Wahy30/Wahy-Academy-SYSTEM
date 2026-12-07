@@ -10,7 +10,10 @@ import { orderedSlots, orderedTeachers, slotChange, suspendBody, teacherBody, ty
  * نفس شرط السيرفر (BOOKABLE_TEACHER_SQL) — القايمة بتعرض الكل وتقفل اللي مش مطابق بالسبب، مش تخفيه.
  */
 export const teacherBookable = (t: { active: boolean; user_id: string | null }): boolean => t.active && !!t.user_id;
-export const TEACHER_NO_ACCOUNT_REASON = 'من غير حساب دخول — اربط حساب للمدرس الأول';
+export const TEACHER_NO_ACCOUNT_REASON = 'من غير حساب دخول (مش هيقدر يدخل النظام)';
+/** نص الرفض لما تحاول تحجز/تعيّن مدرس من غير حساب — السيرفر بيرفض برسالة إنجليزي، فبتتترجم هنا مرة واحدة. */
+export const TEACHER_NOT_LINKED_MESSAGE = 'المدرس ده لسه من غير حساب دخول، فمش بيقدر يستلم حصص. كلّم المالك يفعّله، أو اختار مدرس تاني.';
+export const teacherAccountLabel = (t: { user_id: string | null }): string => t.user_id ? 'الحساب: مفتوح' : 'الحساب: لسه من غير حساب دخول';
 
 export type { Profile, Teacher, Slot, Staff } from './validation';
 export const teacherCatalogs=['teacher_subjects','teacher_languages','teacher_genders','teacher_suspend_reasons'] as const;

@@ -13,6 +13,7 @@ import { useMutation } from '../../../web/useMutation';
 import { listFamilies, inFamilyScope, type FamilySummary } from '../../families/ui/client';
 import { CURRENCIES, type Currency } from '../../../contracts/types';
 import { DUPLICATE_WARNING, isDuplicateMessage, billingGaps, canRecord, canRequest, cashAccounts, invoices, record, submitRequest, validId, type Draft, type Invoice, type Mode, type Receipt, type RequestAck } from './client';
+import { externalRefProblem } from '../../../shared/external-ref';
 import { moneyInputError, moneyText, parseMinor, splitMatches } from './money';
 import { AllocationList, Badge, Money, Pager, Result, Unavailable, UnavailableInline, noInvoiceReference } from './parts';
 type Line={id:string;invoice:string;amount:string};
@@ -60,7 +61,9 @@ function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
       if(a.amount>left){setError(`المبلغ المخصص أكبر من المتبقي على الفاتورة ${row.reference??''} — المتبقي ${moneyText(left,currency)}.`.replace('  ',' '));return;}
     }
     const external=externalRef.trim();
-    if(external&&!/^[A-Za-z0-9][A-Za-z0-9 ._/-]{2,63}$/.test(external)){setError('مرجع العملية الخارجي لازم يكون من ٣ لـ٦٤ حرف، حروف وأرقام ومسافة و . _ / - بس.');return;}
+    // الرسالة والنمط من src/shared/external-ref.ts — نفس قاعدة السيرفر بالحرف، وكل حالة ليها رسالتها.
+    const refProblem=external?externalRefProblem(external):null;
+    if(refProblem){setError(refProblem);return;}
     const facts={family_id:family,amount:total,currency,paid_at:paidAt,allocations,...(mode==='record'&&accountId?{account_id:accountId}:{}),...(mode==='record'&&external?{external_ref:external}:{})};
     try{const previous=attempt.current;const same=previous&&JSON.stringify({...previous,idempotency_key:undefined})===JSON.stringify(facts);const draft:Draft={...facts,idempotency_key:same&&previous?previous.idempotency_key:crypto.randomUUID()};setReview(draft);}
     catch{setError(REASON_TEXT.insecure_context);}

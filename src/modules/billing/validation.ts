@@ -1,6 +1,7 @@
 // Partial Task 9 — Billing Slice 1 (A), UNREVIEWED.
 import { ApiError, type ApiErrorReason } from '../../contracts/api';
 import { PAYMENT_BODY_BYTES, readJson as sharedReadJson } from '../../shared/body';
+import { EXTERNAL_REF_RE } from '../../shared/external-ref';
 import { CURRENCIES, type Currency } from '../../contracts/types';
 import { isIsoDate } from '../../shared/time';
 import { isUlid as isId } from '../../shared/ulid';
@@ -43,7 +44,7 @@ export function normalize(input:unknown,limit=MAX_ALLOCATIONS,replayCandidate=fa
   // M7: optional receiving account (cash, bank, gateway, wallet...). Omitted means the default 'cash' account.
   if(v.account_id!==undefined&&(typeof v.account_id!=='string'||!/^[A-Za-z0-9_-]{1,64}$/.test(v.account_id)))return invalid('account_id must be a ledger account id','field_invalid_format','account_id');
   // مرجع العملية الخارجي (TRX/بنكي): مقروء للمطابقة، حروف وأرقام ومسافة و . _ / - بس، ٣–٦٤ حرف.
-  if(v.external_ref!==undefined&&(typeof v.external_ref!=='string'||v.external_ref.trim()!==v.external_ref||!/^[A-Za-z0-9][A-Za-z0-9 ._/-]{2,63}$/.test(v.external_ref)))return invalid('external_ref must be 3-64 safe characters','field_invalid_format','external_ref');
+  if(v.external_ref!==undefined&&(typeof v.external_ref!=='string'||v.external_ref.trim()!==v.external_ref||!EXTERNAL_REF_RE.test(v.external_ref)))return invalid('external_ref must be 3-64 safe characters','field_invalid_format','external_ref');
   if(!CURRENCIES.includes(v.currency as Currency))return invalid('explicit supported currency required','field_invalid_format','currency');
   // تاريخ السداد: الشاشة بتبعت ISO كامل بالمللي ثانية. بنقبل كمان التاريخ لوحده (يتحوّل لمنتصف ليل UTC)
   // وأي وقت كامل بمنطقة زمنية (Z أو +02:00) وبنطبّعه على ISO UTC، عشان الطلب يبقى صالح من أي عميل.

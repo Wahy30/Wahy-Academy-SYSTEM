@@ -288,17 +288,22 @@ it('R3-11B real historical issues, late close race, authorized backfill and sepa
   const expected:LegacyIssue[]=[{source_type:'invoice',source_id:usd,issue:'missing'},{source_type:'invoice',source_id:egp,issue:'missing'}];expected.sort(compare);
   const before=await stable();for(const limit of pageSizes)await sweep(expected,limit,'actual historical');
   expect(await stable()).toEqual(before);expect((await check(1)).issue_count).toBe(2);
-  await expect(close()).rejects.toMatchObject({code:'conflict',message:'ledger reconciliation required before close'});
-  await expect(rawClose()).rejects.toThrow(/ledger_reconciliation_conflict/);expect(await stable()).toEqual(before);
+  // قرار المنسق ٧ ديسمبر ٢٠٢٦: الفيتو على شهر المستند. الفواتير دي مستندات يناير، فإقفال يناير هو اللي يترفض
+  // (سيرفر + حارس داتابيز)، وإقفال مارس مش من حقه يتوقف بسببها.
+  await expect(changePeriodLock(ctx(owner),{period:'2026-01',action:'close',expected_version:0,expected_locked:false})).rejects.toMatchObject({code:'conflict',message:'ledger reconciliation required before close'});
+  await expect(run("INSERT INTO period_lock_actions(id,period,version,action,created_at,created_by) VALUES(?1,'2026-01',1,'close',?2,'user:u_owner')",ulid(),mar.toISOString())).rejects.toThrow(/ledger_reconciliation_conflict/);
+  expect(await stable()).toEqual(before);
   for(const id of [usd,egp])await backfillLedgerSource(ctx(owner,env.DB,jan),{source_type:'invoice',source_id:id});
   expect((await check(100)).ready).toBe(true);
   const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);
   let late='',winner:Awaited<ReturnType<typeof stable>>|undefined,batches=0;
   proxy.batch=async <T=unknown>(statements:D1PreparedStatement[]):Promise<D1Result<T>[]>=>{
-    expect(++batches).toBe(1);late=await insert('EGP',789);winner=await stable();return real.batch<T>(statements);
+    if(batches++===0){late=await insert('EGP',789);winner=await stable();}return real.batch<T>(statements);
   };
-  await expect(close(proxy)).rejects.toMatchObject({code:'conflict',message:'ledger reconciliation required before close'}); // نفس السبب: الفحص بيشوف الكتابة المتأخرة قبل الـcommit
-  expect(batches).toBe(1);expect(winner).toBeDefined();expect(await stable()).toEqual(winner);
+  // قرار المنسق ٧ ديسمبر ٢٠٢٦: الفيتو على شهر المستند. الفاتورة المتأخرة مستند يناير، فإقفال يناير هو اللي
+  // لازم يترفض — والفحص بقى بيفتح أول batch بنفسه فبيشوف الكتابة المتأخرة قبل الـcommit.
+  await expect(changePeriodLock(ctx(owner,proxy,mar),{period:'2026-01',action:'close',expected_version:0,expected_locked:false})).rejects.toMatchObject({code:'conflict',message:'ledger reconciliation required before close'});
+  expect(batches).toBeGreaterThanOrEqual(1);expect(winner).toBeDefined();expect(await stable()).toEqual(winner);
   expect(await state()).toEqual({period,version:0,locked:false,closed_issue_count:null});
   expect((await check(100)).issues).toEqual([{source_type:'invoice',source_id:late,issue:'missing'}]);
   await backfillLedgerSource(ctx(owner,env.DB,jan),{source_type:'invoice',source_id:late});

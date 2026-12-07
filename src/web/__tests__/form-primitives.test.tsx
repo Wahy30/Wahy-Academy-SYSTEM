@@ -102,3 +102,17 @@ it('Notebook IDs are stable on reorder, unique between instances and safe for un
   await render(fixture(true)); expect(tabs()[2]!.id).toBe(ids[0]); expect(tabs()[3]!.id).toBe(ids[3]);
   for (const t of tabs()) expect(document.getElementById(t.getAttribute('aria-controls')!)?.getAttribute('aria-labelledby')).toBe(t.id);
 });
+
+it('شاشة السجل بشكل أودو: data-record بس لما فيه شريط حالة أو شاتر، والقواعد متقيدة بيه', async () => {
+  await render(<FormViewLayout><FormSheet>تفاصيل</FormSheet></FormViewLayout>);
+  expect(host.querySelector('.wahy-form-view')!.hasAttribute('data-record')).toBe(false);
+  await render(<FormViewLayout aside={<aside>شاتر</aside>}><FormSheet>سجل</FormSheet></FormViewLayout>);
+  expect(host.querySelector('.wahy-form-view')!.getAttribute('data-record')).toBe('true');
+  await render(<FormViewLayout statusbar={<div>حالة</div>}><FormSheet>سجل</FormSheet></FormViewLayout>);
+  expect(host.querySelector('.wahy-form-view')!.getAttribute('data-record')).toBe('true');
+  // بادينج main بيتشال بس على شاشة السجل، والحوارات (dialog) عمرها ما بتاخد هامش (عشان توسيطها).
+  expect(formCss).toContain('main:has(.wahy-form-view[data-record]) { padding: 0; }');
+  expect(formCss).toMatch(/:not\(dialog\)/);
+  // وصف الصفحة بيستخبى بصريًا بس، وعناوين جوه الفورم نفسه مش بتتأثر.
+  expect(formCss).toContain('.screen-heading:not(.wahy-form-view *)');
+});

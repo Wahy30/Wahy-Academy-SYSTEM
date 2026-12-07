@@ -67,7 +67,10 @@ export const ROUTE_TABLE = {
     { key: 'subscriptions.new', label: 'إنشاء اشتراك', section: 'education', args: { record: 'new' }, parent: 'subscriptions' },
     { key: 'subscriptions.record', label: 'اشتراك', section: 'education', args: { record: '*' }, parent: 'subscriptions' },
   ],
-  lessons: [{ key: 'lessons', label: 'الحصص', section: 'education' }],
+  lessons: [
+    { key: 'lessons', label: 'الحصص', section: 'education' },
+    { key: 'lessons.record', label: 'حصة', section: 'education', args: { record: '*' }, parent: 'lessons' },
+  ],
   progressReports: [{ key: 'progressReports', label: 'تقارير التقدم', section: 'education' }],
   // صفحة الكتابة الكاملة: سجل بيتبع قايمة التقارير — والرجوع للقايمة من الشريط نفسه.
   progressReport: [{ key: 'progressReport', label: 'تقرير تقدم', section: 'education', parent: 'progressReports' }],

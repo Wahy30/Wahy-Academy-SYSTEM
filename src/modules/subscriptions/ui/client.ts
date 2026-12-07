@@ -97,6 +97,12 @@ export async function listLessons(me:Me,q:LessonQuery,own:Teacher|null,signal:Ab
   const kept=orderedLessons(rows.filter(r=>inLessonScope(me,r,own)&&(!q.teacher_id||q.teacher_id===r.teacher_id)&&(!q.status||q.status===r.status)&&(!q.subscription_id||q.subscription_id===r.subscription_id)&&r.cairo.date>=q.from&&r.cairo.date<q.to));
   return {rows:newest?kept.reverse():kept,limitReached:rows.length>=q.limit,...(rows.length>=q.limit?{next:{starts_at:rows[rows.length-1]!.starts_at,id:rows[rows.length-1]!.id}}:{}),...(total===undefined?{}:{total})};
 }
+/** حصة واحدة بالمعرّف — للرابط المباشر `#/lessons/<id>`. السيرفر بيفلتر بالنطاق، والصف بنفس شكل القايمة. */
+export async function getLesson(me:Me,id:string,signal:AbortSignal):Promise<Lesson>{
+  if(!readLessons(me))throw denied();
+  const body=await api<{lesson?:unknown}>('GET','/lessons/'+encodeURIComponent(id),undefined,signal);
+  return parseLesson(body.lesson);
+}
 // The server scopes family detail; never keep the full family payload or contacts.
 export async function familyNames(me:Me,id:string,signal:AbortSignal):Promise<FamilyNames>{
   if(!readFamilyNames(me))throw denied();

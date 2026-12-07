@@ -3,30 +3,34 @@ import type { Me } from '../../../web/api';
 import { accessKey, permissionScope } from '../../../web/access';
 import { useResource } from '../../../web/useResource';
 import { ErrorState, LoadingState, PageHeader } from '../../../web/components';
-import { lessonLabels, listLessons, ownLessonTeacher, readLessons } from './client';
+import { getLesson, lessonLabels, listLessons, ownLessonTeacher, readLessons } from './client';
 import { defaultLessons } from './validation';
 import { LessonFilters, LessonList } from './LessonList';
 import { LessonDetail } from './LessonDetail';
 import { useSubscriptionMutation } from './useSubscriptionMutation';
 import type { Teacher } from '../../teachers/ui/client';
 import type { Lesson, LessonAction, LessonLabels, LessonQuery, Limited } from './types';
-export function Lessons({me}:{me:Me}){
+// م٤: الحصة المفتوحة مسار (`#/lessons/<id>`) مش state جوه الشاشة — الرابط المباشر وإعادة التحميل بيفتحوا الحصة،
+// والسجل بيتقرا من `GET /lessons/:id` بنفس شكل صف القايمة.
+export function Lessons({me,record,onOpen,onBack}:{me:Me;record?:string;onOpen:(id:string)=>void;onBack:()=>void}){
   if(!readLessons(me))return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
-  return <LessonScreen key={me.user.id+accessKey(me)} me={me}/>;
+  return <LessonScreen key={me.user.id+accessKey(me)} me={me} record={record} onOpen={onOpen} onBack={onBack}/>;
 }
-function LessonScreen({me}:{me:Me}){
+function LessonScreen({me,record,onOpen,onBack}:{me:Me;record?:string;onOpen:(id:string)=>void;onBack:()=>void}){
   const [query,setQuery]=useState(defaultLessons),ownScope=permissionScope(me,'subscriptions.read')==='own';
-  const [selected,setSelected]=useState<Lesson|null>(null);
+  const detail=useResource(record??null,s=>getLesson(me,record!,s));
+  const selected=record&&detail.resource.status==='ready'?detail.resource.data:null;
   const own=useResource(ownScope?'own-teacher':null,s=>ownLessonTeacher(me,s));
   const labels=useResource('lesson-labels',s=>lessonLabels(me,s),60_000); // أداء: أسماء الحصص بتتغير نادرًا؛ دقيقة كاش بدل طلب في كل فتح
   const teacher=own.resource.status==='ready'?own.resource.data:null;
-  const list=useResource(!ownScope||teacher?JSON.stringify([query,teacher?.id??null]):null,s=>listLessons(me,query,teacher,s,undefined,true)); // الأحدث الأول (زي أودو)
+  const list=useResource(!record&&(!ownScope||teacher)?JSON.stringify([query,teacher?.id??null]):null,s=>listLessons(me,query,teacher,s,undefined,true)); // الأحدث الأول (زي أودو)
   const mutation=useSubscriptionMutation(me,teacher);
   // رد متأخر (حفظ رابط، مراجعة، تأجيل) بيحدّث الحصة المفتوحة بس، ومبيفتحش تفاصيل لو المستخدم رجع للقايمة.
-  const keep=(l:Lesson)=>setSelected(cur=>cur&&(cur.id===l.id||cur.rescheduled_to_id===l.id)?l:cur);
+  // رد متأخر (حفظ رابط، مراجعة، تأجيل): نفس الحصة ← نحدّث السجل المفتوح؛ تأجيل بيرجّع حصة جديدة ← ننتقل لمسارها.
+  const keep=(l:Lesson)=>{if(!record)return;if(l.rescheduled_to_id===record&&l.id!==record){onOpen(l.id);return;}detail.reload();};
   const submit=async(a:LessonAction):Promise<boolean>=>{if(!selected)return false;const result=await mutation.run(selected,a);if(result){keep(result.lesson);list.reload();}return !!result;};
   const review=async()=>{const result=await mutation.review();if(result){keep(result.lesson);list.reload();}};
-  return <section dir="rtl" className="coordination-subscriptions"><PageHeader/>{ownScope&&own.resource.status==='error'?<ErrorState message={own.resource.message} retry={own.reload}/>:ownScope&&!teacher?<LoadingState/>:labels.resource.status==='error'?<ErrorState message={labels.resource.message} retry={labels.reload}/>:labels.resource.status!=='ready'?<LoadingState/>:selected?<div key="lesson-detail"><button type="button" className="link" disabled={mutation.locked} onClick={()=>setSelected(null)}>رجوع للحصص</button>{(mutation.phase==='conflict'||mutation.phase==='uncertain')&&<button type="button" onClick={()=>void review()}>مراجعة الحصة من النظام</button>}{mutation.busy&&<LoadingState/>}<LessonDetail me={me} lesson={selected} own={teacher} labels={labels.resource.data} locked={mutation.locked} onSubmit={submit} message={mutation.message} onUpdated={l=>{keep(l);list.reload();}}/></div>:<div key="lesson-list"><LessonFilters query={query} labels={labels.resource.data} own={ownScope} onApply={setQuery}/>{list.resource.status==='ready'?<PagedLessons me={me} base={list.resource.data} query={query} own={teacher} labels={labels.resource.data} onOpen={setSelected}/>:list.resource.status==='error'?<ErrorState message={list.resource.message} retry={list.reload}/>:<LoadingState/>}</div>}</section>;
+  return <section dir="rtl" className="coordination-subscriptions"><PageHeader/>{ownScope&&own.resource.status==='error'?<ErrorState message={own.resource.message} retry={own.reload}/>:ownScope&&!teacher?<LoadingState/>:labels.resource.status==='error'?<ErrorState message={labels.resource.message} retry={labels.reload}/>:labels.resource.status!=='ready'?<LoadingState/>:record?detail.resource.status==='error'?<ErrorState message={detail.resource.message} retry={detail.reload}/>:!selected?<LoadingState/>:<div key="lesson-detail"><button type="button" className="link" disabled={mutation.locked} onClick={onBack}>رجوع للحصص</button>{(mutation.phase==='conflict'||mutation.phase==='uncertain')&&<button type="button" onClick={()=>void review()}>مراجعة الحصة من النظام</button>}{mutation.busy&&<LoadingState/>}<LessonDetail me={me} lesson={selected} own={teacher} labels={labels.resource.data} locked={mutation.locked} onSubmit={submit} message={mutation.message} onUpdated={l=>{keep(l);list.reload();}}/></div>:<div key="lesson-list"><LessonFilters query={query} labels={labels.resource.data} own={ownScope} onApply={setQuery}/>{list.resource.status==='ready'?<PagedLessons me={me} base={list.resource.data} query={query} own={teacher} labels={labels.resource.data} onOpen={l=>onOpen(l.id)}/>:list.resource.status==='error'?<ErrorState message={list.resource.message} retry={list.reload}/>:<LoadingState/>}</div>}</section>;
 }
 
 // صفحات بمؤشر: «عرض المزيد» بيجيب الصفحة اللي بعد آخر صف (starts_at,id) بنفس الفلاتر، ويضيفها تحت. أي تغيير في القايمة الأساسية (فلتر/تحديث) بيبدأ من الأول.

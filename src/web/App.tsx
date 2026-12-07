@@ -94,7 +94,7 @@ function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor,
     case 'teachers': return <Teachers me={me} record={args.record} onOpen={(id) => navigate('teachers', { record: id })} onCreate={() => navigate('teachers', { record: 'new' })} onBack={() => navigate('teachers')} />;
     case 'trials': return <Trials me={me} record={args.record} rebook={args.tab === 'rebook'} onOpen={(id) => navigate('trials', { record: id })} onCreate={() => navigate('trials', { record: 'new' })} onRebook={(id) => navigate('trials', { record: id, tab: 'rebook' })} onBack={() => navigate('trials')} />;
     case 'subscriptions': return <Subscriptions me={me} initialStatus={args.status} record={args.record} tab={args.tab} onOpen={(id) => navigate('subscriptions', { record: id })} onCreate={() => navigate('subscriptions', { record: 'new' })} onTab={(tab) => navigate('subscriptions', tab === 'list' ? {} : { tab })} onBack={() => navigate('subscriptions')} />;
-    case 'lessons': return <Lessons me={me} />;
+    case 'lessons': return <Lessons me={me} record={args.record} onOpen={(id) => navigate('lessons', { record: id })} onBack={() => navigate('lessons')} />;
     case 'progressReports': return <ProgressReports me={me} onOpen={openReport} />;
     case 'progressReport': return <ProgressReportPage me={me} reportId={familyId} sub={args.sub} month={args.month} onBack={() => navigate('progressReports')} />;
     case 'conversations': return <Conversations me={me} onOpenFamily={openFamily} />;
@@ -153,10 +153,12 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
   const routeRef = useRef(route); routeRef.current = route;
   // م٤ (عيب تنقّل من قياس QA): مكان السكرول ملك المسار مش الشاشة.
   // كل تنقّل جديد بيبدأ من فوق؛ الرجوع بالـback بيرجّع مكانه. الشاشات مالهاش دعوة بالأمر ده.
+  // SD: تسجيل تشخيصي مؤقت لمسار السكرول (يُشال بعد ما يتقفل العيب).
+  const sd = (msg: string) => { const w = window as unknown as { __sd?: string[] }; const a = (w.__sd ||= []); a.push(Math.round(performance.now()) + ' ' + msg + ' y=' + Math.round(window.scrollY)); if (a.length > 400) a.splice(0, a.length - 400); };
   const scrollMemory = useRef(new Map<string, number>());
   const navIntent = useRef<'push' | 'pop'>('push');
   const here = () => toHash(routeRef.current);
-  const rememberScroll = () => { scrollMemory.current.set(here(), Math.max(0, window.scrollY || 0)); };
+  const rememberScroll = () => { const k = here(), v = Math.max(0, window.scrollY || 0); scrollMemory.current.set(k, v); sd('save ' + k + '=' + v); };
   const pushNow = (r: RouteState) => { rememberScroll(); navIntent.current = 'push'; setUnknownLink(false); setRoute(r); const h = toHash(r); if (window.location.hash !== h) window.history.pushState({ who: me.user.id }, '', h); }; // M4: كل مدخل متعلّم بصاحبه
   const push = (r: RouteState) => nav.ask(() => pushNow(r));
   // آخر صفحة لكل قسم لكل مستخدم (بند 4): بتتسجّل على كل تنقّل — بما فيه الرابط المباشر وBack/Forward.
@@ -175,19 +177,33 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
     // أول رسم مش تنقّل: إعادة تحميل الصفحة مسؤولية المتصفح، مش إحنا.
     if (firstRender.current) { firstRender.current = false; navIntent.current = 'push'; return; }
     const intent = navIntent.current; navIntent.current = 'push';
-    if (intent !== 'pop') { window.scrollTo?.({ top: 0, left: 0 }); return; }
-    const top = scrollMemory.current.get(here()) ?? 0;
+    if (intent !== 'pop') { sd('new ' + routeKey); window.scrollTo?.({ top: 0, left: 0 }); return; }
+    const rk = here();
+    const found = scrollMemory.current.get(rk);
+    const top = found ?? 0;
+    sd('restore ask ' + rk + ' found=' + String(found));
     let cancelled = false;
+    let n = 0, settled = 0;
+    const startedAt = performance.now();
+    const clearAll = () => { timers.forEach((t) => window.clearTimeout(t)); window.clearInterval(tail); window.clearTimeout(deadline); for (const ev of INPUTS) window.removeEventListener(ev, onInput); };
+    // التثبيت بيعيد نفسه لحد ما الإزاحة تتحقق فعلًا: المحتوى ممكن يوصل بعد ثانية أو أكتر (قياس الستيدج ٧ ديسمبر:
+    // الصفحة بترجع قصيرة، والمتصفح بيقصّ الإزاحة على أقصى سكرول متاح ساعتها — فالتثبيت بيقع على صفر ومحدش بيعيده).
     const jump = () => {
-      if (cancelled) return;
+      if (cancelled) { sd('jump#skip'); return; }
+      n += 1;
       window.scrollTo?.({ top, left: 0 });
+      const at = Math.max(0, window.scrollY || 0);
+      if (Math.abs(at - top) <= 2) { settled += 1; if (settled >= 3) finish('landed'); } else settled = 0;
+      sd('jump#' + n + ' top=' + top + ' now=' + Math.round(at));
     };
-    // بنعيد التثبيت كام مرة في أول ثانية: المحتوى بيوصل متأخر، والمتصفح بيعمل scroll anchoring
-    // فبيزحزح الرقم بعد ما حطيناه. أي لمسة من المستخدم بتلغي الباقي — رأيه أهم من رقمنا.
-    const stop = () => { cancelled = true; };
+    const finish = (why: string) => { if (cancelled) return; cancelled = true; sd('restore end ' + why + ' after=' + n); clearAll(); };
+    // أي لمسة من المستخدم بتلغي الباقي — بس بعد ما نكون وصلنا (أو بعد ١٫٥ ثانية) عشان اهتزاز تراكباد مش يلغي الاستعادة.
+    const onInput = (e: Event) => { if (settled > 0 || performance.now() - startedAt > 1500) { sd('restore stop by ' + e.type); finish('user'); } };
     const timers = [0, 60, 150, 300, 600, 1000].map((ms) => window.setTimeout(jump, ms));
-    for (const ev of ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const) window.addEventListener(ev, stop, { passive: true });
-    return () => { cancelled = true; timers.forEach((t) => window.clearTimeout(t)); for (const ev of ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const) window.removeEventListener(ev, stop); };
+    const tail = window.setInterval(jump, 200);
+    const deadline = window.setTimeout(() => finish('deadline'), 6000);
+    for (const ev of INPUTS) window.addEventListener(ev, onInput, { passive: true });
+    return () => { if (!cancelled) sd('restore cleanup ' + rk + ' after=' + n); cancelled = true; clearAll(); };
   }, [routeKey]);
   const navigate = (next: Page, nextArgs: PageArgs = {}) => push({ page: next, args: nextArgs });
   const openFamily = (id: string) => { if (canOpenPage(me, 'families')) push({ page: 'families', familyId: id, args: { record: id } }); };
@@ -206,7 +222,7 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
     // الرجوع (popstate/hashchange): بنسجّل مكان الصفحة اللي بنسيبها، والعلم بيقول للإفكت يرجّع مكان الصفحة اللي راجعين لها.
     // الرجوع بيولّد popstate وhashchange مع بعض: التنقّل اللي بيوصل لنفس المسار اللي احنا فيه
     // مبيلمسش الذاكرة ولا النيّة — وإلا الحدث التاني بيكتب إزاحة الصفحة اللي رجعنا لها بصفر.
-    const follow = () => { const next = guarded(parseHash(window.location.hash)); if (toHash(next) === here()) return; rememberScroll(); navIntent.current = 'pop'; setRoute(next); };
+    const follow = () => { const next = guarded(parseHash(window.location.hash)); if (toHash(next) === here()) { sd('follow same ' + toHash(next)); return; } sd('follow ' + here() + ' -> ' + toHash(next)); rememberScroll(); navIntent.current = 'pop'; setRoute(next); };
     const onPop = () => {
       const st = window.history.state as { who?: unknown } | null;
       // D-ADD-01: تنقّل الهاش في نفس المستند بيعمل مدخل جديد بـ state فاضي — ده تنقّل المستخدم نفسه، مش مدخل حد تاني.
@@ -252,6 +268,8 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
     </div>
   </div>;
 }
+const INPUTS = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;
+
 export function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined), [loggingOut, setLoggingOut] = useState(false), [logoutFailed, setLogoutFailed] = useState(false), [bootError, setBootError] = useState(false);
   const [resetLink, setResetLink] = useState<ResetLink | null>(() => takeResetLink()); // QA-I47/I50: لينك الاستعادة بيتقري قبل أي فحص جلسة ومبيتمسحش بتغيير المستخدم

@@ -16,6 +16,7 @@ import { Lessons } from '../Lessons';
 import { lessonActionBody, lessonIntent } from '../validation';
 import type { Lesson, LessonAction, LessonLabels } from '../types';
 import { fakeBackend, lesson, lessonAt, lessonLabels, me, note, own, response, sig, transport, urlPath, without } from './fixtures';
+import { LessonsShell } from './shell';
 const now=new Date('2026-12-01T12:00:00.000Z'),version=now.toISOString(),past=lessonAt('2026-11-30T12:00:00.000Z'),future=lessonAt('2026-12-02T12:00:00.000Z'),at='2026-12-03T12:00:00.000Z';
 const other={...own,id:'fictional-other-teacher',user_id:'fictional-other-user',name:'مدرس بديل تجريبي'};
 const attendance:LessonAction={kind:'attendance',status:'held',note:''},substitute:LessonAction={kind:'substitute',teacher_id:other.id},cancel:LessonAction={kind:'cancel',changed_by_party:'family',note:''},reschedule:LessonAction={kind:'reschedule',changed_by_party:'family',starts_at:at,note:''};
@@ -227,11 +228,11 @@ describe('lesson actions DOM and form gates',()=>{
   });
   it('real Lessons teacher profile is loaded via /teachers/me and foreign user cannot reach write UI',async()=>{
     const f=vi.fn(async(url:string)=>urlPath(url)==='/api/teachers/me'?response({teacher:{...own,user_id:other.user_id},availability:[]}):fakeBackend(url));vi.stubGlobal('fetch',f);
-    await render(<Lessons me={me('teacher')}/>);expect(host.querySelector('[role=alert]')).not.toBeNull();expect(f.mock.calls.filter(([u])=>urlPath(u)==='/api/teachers/me')).toHaveLength(1);expect(f.mock.calls.some(([u])=>urlPath(u)==='/api/lessons')).toBe(false);
+    await render(<LessonsShell me={me('teacher')}/>);expect(host.querySelector('[role=alert]')).not.toBeNull();expect(f.mock.calls.filter(([u])=>urlPath(u)==='/api/teachers/me')).toHaveLength(1);expect(f.mock.calls.some(([u])=>urlPath(u)==='/api/lessons')).toBe(false);
   });
   it('real attendance confirms once with current row version, without history or money in form',async()=>{
     let row=started;const calls=vi.fn(async(url:string,init?:RequestInit)=>{if(init?.method==='POST'){row={...row,status:'held',updated_at:version};return response({lesson:{...row,note}});}return fakeBackend(url,{lessons:[{...row,note}]});});vi.stubGlobal('fetch',calls);
-    await render(<Lessons me={me('teacher')}/>);await click(started.id);await click('تسجيل الحضور');await set('form select','held');await set('textarea','fictional');expect(calls.mock.calls.filter(c=>c[1]?.method==='POST')).toHaveLength(0);
+    await render(<LessonsShell me={me('teacher')}/>);await click(started.id);await click('تسجيل الحضور');await set('form select','held');await set('textarea','fictional');expect(calls.mock.calls.filter(c=>c[1]?.method==='POST')).toHaveLength(0);
     await submit();const writes=calls.mock.calls.filter(c=>c[1]?.method==='POST');expect(writes).toHaveLength(1);expect(JSON.parse(String(writes[0]![1]?.body))).toEqual({expected_updated_at:started.updated_at,status:'held',note:'fictional'});expect(host.textContent).not.toContain(note);expect(buttons()).not.toContain('تسجيل الحضور');
   });
   it('real substitute form sends only teacher and shown version after confirmation',async()=>{
@@ -239,13 +240,13 @@ describe('lesson actions DOM and form gates',()=>{
       if(init?.method==='POST'){row={...row,teacher_id:other.id,updated_at:version};return response({lesson:row});}
       if(urlPath(url)==='/api/teachers')return response({teachers:[own,other]});
       return fakeBackend(url,{lessons:[row]});
-    });vi.stubGlobal('fetch',f);await render(<Lessons me={me()}/>);await click(later.id);await click('مدرس بديل');await set('form select',other.id);
+    });vi.stubGlobal('fetch',f);await render(<LessonsShell me={me()}/>);await click(later.id);await click('مدرس بديل');await set('form select',other.id);
     expect(f.mock.calls.filter(c=>c[1]?.method==='POST')).toHaveLength(0);await submit();
     const writes=f.mock.calls.filter(c=>c[1]?.method==='POST');expect(writes).toHaveLength(1);expect(urlPath(writes[0]![0])).toBe('/api/lessons/'+later.id+'/substitute');expect(JSON.parse(String(writes[0]![1]?.body))).toEqual({expected_updated_at:later.updated_at,teacher_id:other.id});expect(host.querySelector('[data-id="'+other.id+'"],[title="'+other.id+'"]')).not.toBeNull();
   });
   it('real cancel form confirms party and version, then removes terminal actions',async()=>{
     let row=started;const f=vi.fn(async(url:string,init?:RequestInit)=>{if(init?.method==='POST'){row={...row,status:'cancelled',changed_by_party:'family',updated_at:version};return response({lesson:row});}return fakeBackend(url,{lessons:[row]});});vi.stubGlobal('fetch',f);
-    await render(<Lessons me={me()}/>);await click(started.id);await click('إلغاء الحصة');await set('form select','family');await set('textarea','fictional');await submit();
+    await render(<LessonsShell me={me()}/>);await click(started.id);await click('إلغاء الحصة');await set('form select','family');await set('textarea','fictional');await submit();
     const writes=f.mock.calls.filter(c=>c[1]?.method==='POST');expect(writes).toHaveLength(1);expect(urlPath(writes[0]![0])).toBe('/api/lessons/'+started.id+'/cancel');expect(JSON.parse(String(writes[0]![1]?.body))).toEqual({expected_updated_at:started.updated_at,changed_by_party:'family',note:'fictional'});expect(buttons()).not.toContain('إلغاء الحصة');
   });
   it('after a reschedule and «رجوع للحصص» no lesson-link card stays on the list',async()=>{
@@ -255,7 +256,7 @@ describe('lesson actions DOM and form gates',()=>{
       if(init?.method==='POST'){rows=[{...old,status:'rescheduled',changed_by_party:'family',rescheduled_to_id:replacement.id,updated_at:version} as Lesson,replacement];return response({lesson:replacement});}
       if(urlPath(url)==='/api/teachers')return response({teachers:[own,other]});
       return fakeBackend(url,{lessons:rows});
-    });vi.stubGlobal('fetch',f);await render(<Lessons me={me()}/>);await click(started.id);await click('تأجيل الحصة');await fill('reschedule','fictional');await submit();
+    });vi.stubGlobal('fetch',f);await render(<LessonsShell me={me()}/>);await click(started.id);await click('تأجيل الحصة');await fill('reschedule','fictional');await submit();
     await click('رجوع للحصص');
     expect([...host.querySelectorAll('h3')].filter(h=>h.textContent==='رابط الحصة')).toHaveLength(0);
     expect(host.querySelector('form.screen-filters input[type=url]')).toBeNull();
@@ -270,7 +271,7 @@ describe('lesson actions DOM and form gates',()=>{
       if(init?.method==='POST'){rows=[{...started,status:'rescheduled',changed_by_party:'family',rescheduled_to_id:replacement.id,updated_at:version},replacement];return response({lesson:replacement});}
       if(urlPath(url)==='/api/teachers')return response({teachers:[own,other]});
       return fakeBackend(url,{lessons:rows});
-    });vi.stubGlobal('fetch',f);await render(<Lessons me={me()}/>);await click(started.id);await click('تأجيل الحصة');await fill('reschedule','fictional');await submit();
+    });vi.stubGlobal('fetch',f);await render(<LessonsShell me={me()}/>);await click(started.id);await click('تأجيل الحصة');await fill('reschedule','fictional');await submit();
     const writes=f.mock.calls.filter(c=>c[1]?.method==='POST');expect(writes).toHaveLength(1);expect(urlPath(writes[0]![0])).toBe('/api/lessons/'+started.id+'/reschedule');expect(JSON.parse(String(writes[0]![1]?.body))).toEqual({expected_updated_at:started.updated_at,changed_by_party:'family',starts_at:later.starts_at,note:'fictional'});
     expect(f.mock.calls.some(c=>c[1]?.method==='GET'&&new URL(c[0],'https://fictional.test').searchParams.get('subscription_id')===started.subscription_id)).toBe(true);expect(host.querySelector('[data-id="'+replacement.id+'"],[title="'+replacement.id+'"]')).not.toBeNull();expect(buttons()).not.toContain('تأجيل الحصة');
   });

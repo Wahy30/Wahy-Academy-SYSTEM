@@ -31,6 +31,9 @@ export function fakeBackend(url:string,override?:{subscriptions?:unknown[];lesso
   if(p==='/api/subscriptions')return response({subscriptions:override?.subscriptions??[sub]});
   if(p==='/api/subscriptions/'+sub.id)return response({subscription:override?.subscription??sub});
   if(p==='/api/lessons')return response({lessons:override?.lessons??[{...lesson,note,parent_name:family.parent_name,phone}]});
+  // م٤: الحصة بسجل في المسار — الرابط المباشر بيقرا `GET /api/lessons/<id>` (نفس صف القايمة أو 404).
+  const one=/^\/api\/lessons\/([^/]+)$/.exec(p);
+  if(one){const all=(override?.lessons??[{...lesson,note,parent_name:family.parent_name,phone}]) as {id:string}[];const row=all.find(r=>r.id===decodeURIComponent(one[1]!));return row?response({lesson:row}):response({error:{code:'not_found',message:note}},404);}
   if(p==='/api/families/'+family.id)return response({family:{...(override?.family??family),primary_phone:phone,notes:note},children:(override?.family??family).children,contacts:[{phone_e164:phone}]});
   return response({error:{code:'not_found',message:note}},404);
 }

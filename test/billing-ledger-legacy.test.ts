@@ -22,6 +22,7 @@ import { createInvoiceDraft } from '../src/modules/billing/invoice-drafts';
 import { confirmInvoiceDraft } from '../src/modules/billing/invoice-lifecycle';
 import { setFinancialSourceActive,reviseFinancialCategory } from '../src/modules/billing/ledger-catalog';
 import { reconcileLedger,backfillLedgerSource,postMissingJournal,acceptReconciliationIssue } from '../src/modules/billing/ledger-reconciliation';
+import { recomputeAll } from '../src/modules/billing/reconciliation-issues-store';
 import { changePeriodLock,readPeriodState } from '../src/modules/billing/ledger-periods';
 import { isPeriodLocked,postJournal } from '../src/modules/billing/ledger-posting';
 import { ulid } from '../src/shared/ulid';
@@ -47,7 +48,8 @@ const rows=async(t:string)=>(await env.DB.prepare('SELECT * FROM '+t+' ORDER BY 
 const ledger=()=>Promise.all(['journal_entries','journal_lines','audit_log','period_lock_actions'].map(rows));
 const facts=()=>Promise.all(['invoices','invoice_lines','invoice_issuances','payments','payment_allocations','refund_approvals','refunds'].map(rows));
 const snapshot=async()=>Promise.all([ledger(),facts(),rows('events'),(await env.DB.prepare('SELECT * FROM event_handlers_done ORDER BY event_id,handler').all()).results]);
-const reconcile=(after:unknown=null,limit=100,p:Principal=owner)=>reconcileLedger(ctx(p),{limit,after});
+// قرار الأب ٧ ديسمبر ٢٠٢٦: القراءة مبقتش بتعيد الحساب — الفيكستشر بيكتب برّه المعاملة، فبنعمل الفعل الصريح قبل القراءة.
+const reconcile=async(after:unknown=null,limit=100,p:Principal=owner)=>{await recomputeAll(env.DB);return reconcileLedger(ctx(p),{limit,after});};
 const backfill=(source_type:Source,source_id:string,p:Principal=owner)=>backfillLedgerSource(ctx(p),{source_type,source_id});
 const key=()=>crypto.randomUUID();
 const catalogTables=['ledger_accounts','financial_categories','financial_category_history','financial_source_types','staff_pay_categories'] as const;

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { EmptyState, ErrorState, FilterBar, StatusBadge } from '../../../web/components';
+import { FilterSelect } from '../../../web/control-panel/FilterControls';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { formatInstant } from '../../../web/format';
 import { CONFLICT_STATUSES, validConflictQuery } from './validation';
@@ -14,7 +15,7 @@ export const conflictResolutions:Record<ConflictResolution,string>={makeup:'تع
 export function ConflictFilters({query,onApply}:{query:ConflictQuery;onApply:(q:ConflictQuery)=>void}){
   const [draft,setDraft]=useState(query),[invalid,setInvalid]=useState(false);
   return <form noValidate onSubmit={e=>{e.preventDefault();if(!validConflictQuery(draft)){setInvalid(true);return;}setInvalid(false);onApply(draft);}}><FilterBar>
-    <label>الحالة<select value={draft.status} onChange={e=>setDraft(d=>({...d,status:e.target.value as ConflictStatus}))}>{CONFLICT_STATUSES.map(k=><option key={k} value={k}>{conflictStatuses[k]}</option>)}</select></label>
+    <FilterSelect label="الحالة" value={draft.status} options={CONFLICT_STATUSES.map(k => ({ value: k, label: conflictStatuses[k] }))} onChange={v => setDraft(d => ({ ...d, status: v as ConflictStatus }))} />
     <label>معرف الاشتراك<input dir="ltr" value={draft.subscription_id} onChange={e=>setDraft(d=>({...d,subscription_id:e.target.value}))}/></label><button type="submit" className="primary-action">عرض التضاربات</button>
   </FilterBar>{invalid&&<ErrorState message="راجع الفلاتر."/>}</form>;
 }

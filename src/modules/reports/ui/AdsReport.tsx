@@ -1,7 +1,8 @@
 // المرحلة 3: مؤشرات الإعلانات ومطابقة ميتا بالأكاديمية — بتاريخ أول محادثة، بالدولار (المصري بسعر الصرف).
 import { useState, type FormEvent } from 'react';
 import { api, type Me } from '../../../web/api';
-import { ErrorState, LoadingState, StatusBadge } from '../../../web/components';
+import { DateField, ErrorState, LoadingState, StatusBadge } from '../../../web/components';
+import { FilterSelect } from '../../../web/control-panel/FilterControls';
 import { todayInCairo } from '../../../web/format';
 import { currentReportMonth } from './periods';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
@@ -62,9 +63,9 @@ function FullAdsReport({ me }: { me: Me }) {
   return <>
     <header className="reports-panel-heading"><h3>الإعلانات: ميتا جنب الأكاديمية</h3><p>الأسر محسوبة بتاريخ <strong>أول محادثة من الإعلان</strong>، والصرف لنفس الفترة. التحويل النهائي = أول دفعة. كل المبالغ بالدولار (المصري شامل ضريبة القيمة المضافة VAT ومصاريف البنك بسعر صرف اليوم).</p></header>
     <form noValidate className="reports-filter" onSubmit={apply}>
-      <label>من<input type="date" value={draft.from} onChange={e => setDraft({ ...draft, from: e.target.value })} /></label>
-      <label>لحد (مش شامل)<input type="date" value={draft.to} onChange={e => setDraft({ ...draft, to: e.target.value })} /></label>
-      <label>المستوى<select value={draft.level} onChange={e => setDraft({ ...draft, level: e.target.value })}><option value="campaign">الحملة</option><option value="adset">المجموعة</option><option value="ad">الإعلان</option></select></label>
+      <DateField label="من" value={draft.from} onChange={v => setDraft({ ...draft, from: v })} />
+      <DateField label="لحد (مش شامل)" value={draft.to} onChange={v => setDraft({ ...draft, to: v })} />
+      <FilterSelect label="المستوى" value={draft.level} onChange={v => setDraft({ ...draft, level: v })} options={[{ value: 'campaign', label: 'الحملة' }, { value: 'adset', label: 'المجموعة' }, { value: 'ad', label: 'الإعلان' }]} />
       <button type="submit">عرض</button><button type="button" className="link" onClick={reload}>تحديث</button>
     </form>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}

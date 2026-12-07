@@ -1,14 +1,13 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api, errorText, type Me } from '../../../../web/api';
 import { cairoDay, formatDate, formatInstant, formatBusinessDate } from '../../../../web/format';
 import { ltrIsolate } from '../../../../web/components';
 import { TableScroll } from '../../../../web/list/TableScroll';
 import { Money, RECORD_PAYMENT_NOTE, UnavailableInline, noInvoiceReference } from '../parts';
-import { documentText, settlementHeadline, settlementText } from '../../settlement-labels';
-import { documentTone, invoiceRibbonState, settlementTone } from '../../ribbon-state';
+import { settlementHeadline, settlementText } from '../../settlement-labels';
+import { invoiceRibbonState, settlementTone } from '../../ribbon-state';
 import { StateRibbon } from '../../../../web/ribbon/StateRibbon';
-import { StatusPill } from '../../../../web/status/StatusPill';
 import { ReasonedButton } from '../../../../web/disabled-reason';
 import { ActionBar, ActionButton, LOCAL_ACTION, type ActionTone, type ActionView } from '../../../../web/actions';
 import { returnToDraft, validId, draftIssueFailure, canRecord } from '../client';
@@ -54,7 +53,6 @@ const noteAuthor = (c: { created_by_name?: string | null; created_by?: string })
 // تسمية السجل في المسار: رقم الفاتورة الحقيقي زي ما هو من الخادم، أو «مسودة» للمسودة —
 // مفيش أرقام فواتير مشتقة، ومفيش معرّف خام في المسار.
 export const invoiceRecordLabel = (isDraft: boolean, reference: string | null): string => isDraft ? 'مسودة' : (reference ?? noInvoiceReference);
-const DRAFT_LABELS: Record<string, string> = { draft: 'مسودة', returned: 'رجعت لمسودة', confirmed: 'صادرة', cancelled: 'ملغاة', voided: 'ملغاة', superseded: 'مستبدلة' };
 const note = (v: number | null | undefined, currency: 'USD' | 'EGP') => (typeof v === 'number' ? <Money amount={v} currency={currency} /> : <UnavailableInline />);
 
 export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPayment, onIssued }: { me: Me; id: string; onClose: () => void; onEditDraft?: (familyId: string, draftId: string) => void; onIssued?: (invoiceId: string) => void; onRecordPayment?: (invoice: { id: string; family_id: string; family_name?: string | null; currency: 'USD' | 'EGP' }) => void }) {
@@ -116,17 +114,11 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   // كمبوننت الزراير الموحّد: الأهلية والسبب من رد السيرفر بس، والترتيب والشكل من ActionBar.
   const act_ = (key: string, label: string, onClick: () => void, tone: ActionTone = 'secondary') => <ActionButton key={key} action={actions[key]} label={label} onClick={onClick} tone={tone} busy={busy} />;
   const blocked = (key: string) => { const a = actions[key]; return a && a.visible && !a.allowed ? a.reason ?? 'الإجراء مش متاح حاليًا.' : null; };
-  // عيب 00165 (7 ديسمبر 2026): الشارة كانت بتقرا حقل `returned` فتقول «رجعت لمسودة» على فاتورة ملغاة
-  // والمستند نفسه «ملغاة» — مصدرين على نفس الشاشة. الشارة بقت من `documentText` بالحرف،
-  // نفس مصدر القايمة والتصدير (`InvoiceList.tsx:183`)، ومفيش شرط محلي في الشاشة.
-  const docBadge = isDraft
-    ? DRAFT_LABELS[(data as { draft: DraftDoc }).draft.status] ?? documentText('draft')
-    : documentText((data as { invoice?: { document?: string | null } } | null)?.invoice?.document ?? (data?.invoice?.status === 'void' ? 'void' : 'issued'));
   // قرار اللجنة 7 ديسمبر 2026: الصفحة بتعرض حالة التسوية المشتقة اللي السيرفر بيبعتها، مش العمود المخزّن —
   // عشان 00236 تقول «تسوية مختلطة» هنا زي القايمة بالحرف، مش «مسددة».
   const settlement = (data as { invoice?: { settlement?: string | null } } | null)?.invoice?.settlement ?? null;
   // عيب 00237 (7 ديسمبر 2026): الحالة المركبة كانت شريحة منفصلة، والنص التاني يقول «مسوّاة جزئيًا» بس.
-  // دلوقتي نص واحد من `settlementHeadline` — السطر والشارة بيقولوا نفس الكلام بالحرف.
+  // دلوقتي نص واحد من `settlementHeadline` — الشريط المايل والسطر بيقولوا نفس الكلام بالحرف.
   // وبيسمّي التغطية الحقيقية: إشعار دائن ≠ رصيد مطبّق (عيب 00239).
   const coverage = { note: typeof (data as IssuedDoc | null)?.credit_note_reduction === 'number' && (data as IssuedDoc).credit_note_reduction! > 0, credit: typeof (data as IssuedDoc | null)?.credit_applied === 'number' && (data as IssuedDoc).credit_applied! > 0 };
   const settleBadge = !isDraft && data?.invoice ? (data.invoice.status === 'void' ? 'لا ينطبق' : settlementHeadline(settlement, coverage)) : 'لا ينطبق';
@@ -172,13 +164,6 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
     // قاعدة 5 ديسمبر: الفعل اللي الحساب مايقدرش يعمله يختفي مع سطر بيقول مين المسؤول.
     !isDraft && !!data && !canRecord(me) && { key: 'record', role: 'note', tone: 'info', content: RECORD_PAYMENT_NOTE('على الفاتورة دي') },
   ];
-  // قرار أحمد 7 ديسمبر 2026: نفس مكوّن الحالة (`StatusPill`) في كل صفحة — الشارات هنا بقيت بيه مش <span> عريان.
-  const badges: ReactNode[] = [
-    <StatusPill key="doc" tone={isDraft ? 'draft' : documentTone(barDoc)}>{docBadge}</StatusPill>,
-    // قرار أحمد 7 ديسمبر 2026: شارة التسوية اتشالت من سطر العنوان — الشريط المايل على الفاتورة بيقولها،
-    // وكانت مكرّرة في مكانين. «صادرة» (حالة المستند) بتفضل، زي ما حصل في شريط الحالة بالظبط.
-    !isDraft && data?.review ? <span key="review">تمت المراجعة</span> : null,
-  ].filter(Boolean);
   return <section className="invoice-route" aria-label="صفحة الفاتورة">
     <FormViewLayout record notices={<FormNotices label="تنبيهات الفاتورة" items={notices} />} statusbar={data && doc && <InvoiceStatusBar document={barDoc}>
 <ActionBar>
@@ -235,9 +220,9 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
         <h3>{isDraft ? 'مسودة' : <>فاتورة {ref0 ? <bdi dir="ltr">{ref0}</bdi> : noInvoiceReference}</>}</h3>
       </div>
       <p>الأسرة: {family ?? 'مش متاح'}</p>
-      <p className="invoice-badges">
-        {badges.map((b, i) => <Fragment key={i}>{i > 0 ? '، ' : ''}{b}</Fragment>)}
-      </p>
+      {/* قرار أحمد 7 ديسمبر 2026 (8:39 م): **شريط الحالة هو المكان الوحيد لحالة المستند. العنوان هوية.
+          الشريط المايل حالة التسوية.** صف الشارات جوه المستند (بادج «صادرة» + «تمت المراجعة») اتشال:
+          الحالة موجودة في شريط الحالة فوق، والمراجعة في سطرها «اتراجعت في …» تحت. */}
       {!isDraft && data?.review && <p className="hint" role="status">اتراجعت في {formatInstant(data.review.reviewed_at)} — {data.review.reviewer_name ?? 'مستخدم غير معروف'}{data.review.note ? ' · ' + data.review.note : ''}</p>}
       <FormGrid items={[
         { key: 'period', span: 6, content: <FormField label="الفترة">{ltrIsolate(formatDate(doc.period_start, 'مش متاح'))} إلى {ltrIsolate(formatDate(doc.period_end, 'مش متاح'))}</FormField> },

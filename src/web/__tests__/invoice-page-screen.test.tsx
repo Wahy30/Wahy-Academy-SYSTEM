@@ -40,9 +40,10 @@ it('فاتورة صادرة: شارة «صادرة» وشارة السداد م�
   expect(host.textContent).toContain('مسوّاة جزئيًا');
   // قرار أحمد 7 ديسمبر 2026: سطر العنوان فيه شارة المستند بس («صادرة») — شارة التسوية اتشالت منه
   // لأن الشريط المايل على الفاتورة بيقولها، وكانت مكرّرة في مكانين. النص والدرجة لسه في الشريط.
-  const pills = [...host.querySelectorAll('.invoice-badges .status-pill')];
-  expect(pills.map(p => p.getAttribute('data-tone'))).toEqual(['posted']);
-  expect(pills[0]?.textContent).toBe('صادرة');
+  // قرار أحمد 7 ديسمبر 2026 (8:39 م): صف شارات المستند جوه الورقة اتشال — الحالة في شريط الحالة بس.
+  expect(host.querySelector('.invoice-badges')).toBeNull();
+  expect(host.querySelectorAll('.invoice-badges .status-pill')).toHaveLength(0);
+  expect(host.querySelector('.wahy-form-state.active')?.textContent).toBe('صادرة');
   const ribbon = host.querySelector('.state-ribbon')!;
   expect(ribbon.textContent).toBe('مسوّاة جزئيًا');
   expect(ribbon.getAttribute('data-tone')).toBe('success-soft');
@@ -91,23 +92,22 @@ it('فاتورة ملغاة: «ملغاة» هي الحالة النشطة، و�
   await open({ ...page, invoice: { ...(page.invoice as Record<string, unknown>), status: 'void', document: 'void' }, actions: { ...(page.actions as Record<string, unknown>), record_payment: { visible: false, allowed: false } } });
   const active = host.querySelector('.wahy-form-state.active');
   expect(active?.textContent).toContain('ملغاة');
-  // قرار أحمد 7 ديسمبر 2026: سطر العنوان فيه «ملغاة» (حالة المستند) بس — مفيش شارة تسوية جانبها.
-  expect(host.querySelector('.invoice-badges')?.textContent).toBe('ملغاة');
-  expect(host.querySelector('.invoice-badges')?.querySelectorAll('.status-pill')).toHaveLength(1);
+  // قرار أحمد 7 ديسمبر 2026 (8:39 م): مفيش صف شارات جوه الورقة — «ملغاة» في شريط الحالة بس.
+  expect(host.querySelector('.invoice-badges')).toBeNull();
+  expect(host.querySelectorAll('.invoice-badges .status-pill')).toHaveLength(0);
   expect(host.querySelector('.state-ribbon')?.textContent).toBe('ملغاة');
   expect(button('تسجيل دفعة')).toBeUndefined();
 });
 
 // عيب 00165 (7 ديسمبر 2026): الفاتورة الملغاة اللي اترجعت لمسودة كانت الشارة فيها «رجعت لمسودة»
 // والمستند نفسه «ملغاة» — قرار المالك: الشارة تقرا من نفس مصدر المستند (`documentText`).
-it('فاتورة ملغاة اترجعت لمسودة: الشارة «ملغاة» من نفس مصدر المستند، مش «رجعت لمسودة»', { timeout: 20000 }, async () => {
+it('فاتورة ملغاة اترجعت لمسودة: الحالة «ملغاة» في شريط الحالة والشريط المايل، ومفيش صف شارات', { timeout: 20000 }, async () => {
   const page = issued();
   await open({ ...page, returned: true, invoice: { ...(page.invoice as Record<string, unknown>), status: 'void', document: 'void', settlement: 'unsettled' } });
-  const badges = host.querySelector('.invoice-badges')?.textContent ?? '';
-  expect(badges).toBe('ملغاة');
-  expect(badges).not.toContain('رجعت لمسودة');
-  // مفيش شارة تسوية في سطر العنوان خلاص (قرار أحمد 7 ديسمبر 2026) — الشريط المايل هو اللي بيقول التسوية.
-  expect(host.querySelector('.invoice-badges')?.querySelectorAll('.status-pill')).toHaveLength(1);
+  // الحالة من مصدر المستند نفسه (`documentText`) وبتظهر في مكانها الوحيد: شريط الحالة.
+  expect(host.querySelector('.wahy-form-state.active')?.textContent).toBe('ملغاة');
+  expect(host.querySelector('.state-ribbon')?.textContent).toBe('ملغاة');
+  expect(host.querySelector('.invoice-badges')).toBeNull();
 });
 it('فاتورة بلا رقم: مفيش رقم باهت ومفيش رقم مخترع في العنوان', { timeout: 20000 }, async () => {
   const page = issued();
@@ -187,9 +187,10 @@ it('مسودة: شارة «مسودة»، مفيش سداد ولا أزرار ف
     actions: { edit_draft: { visible: true, allowed: true }, confirm_draft: { visible: true, allowed: true }, cancel_draft: { visible: true, allowed: true }, note: { visible: false } },
     balances: null, payments: null, credit_notes: null, chatter: [], notes: [] });
   expect(host.textContent).toContain('مسودة');
-  // شريط الحالة بيعرض المسار كامل زي أودو، فالتأكيد على شارات المستند نفسها: المسودة مالها حالة سداد.
-  expect(host.querySelector('.invoice-badges')?.textContent).toBe('مسودة');
-  expect(host.querySelector('.invoice-badges')?.querySelectorAll('.status-pill')).toHaveLength(1);
+  // قرار أحمد 7 ديسمبر 2026 (8:39 م): مفيش صف شارات جوه الورقة — «مسودة» في شريط الحالة بس.
+  expect(host.querySelector('.invoice-badges')).toBeNull();
+  expect(host.querySelectorAll('.invoice-badges .status-pill')).toHaveLength(0);
+  expect(host.querySelector('.wahy-form-state.active')?.textContent).toBe('مسودة');
   expect(host.querySelector('.state-ribbon')).toBeNull();
   expect(button('إصدار الفاتورة')?.disabled).toBe(false);
   expect(button('تسجيل دفعة')).toBeUndefined();

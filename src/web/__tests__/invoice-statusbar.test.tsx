@@ -29,3 +29,26 @@ describe('شريط حالة الفاتورة', () => {
     expect(invoiceBarSteps('issued', 'bogus').active).toBe('unsettled');
   });
 });
+
+// عيب 00237 (7 ديسمبر 2026): «مسوّاة جزئيًا» لوحدها في الشريط كانت بتضيّع نوع التغطية، والسطر تحته
+// يقول «بإشعار دائن». النص بقى من `settlementHeadline` — نفس الدالة اللي السطر بيقرا منها.
+describe('عيب 00237: الحالة المركبة في الشريط', () => {
+  const activeLabel = (coverage: { note?: boolean; credit?: boolean }) => {
+    const { steps, active } = invoiceBarSteps('issued', 'partially_settled', coverage);
+    return { active, label: steps.find(s => s.key === active)!.label };
+  };
+  it('إشعار دائن لوحده ← «مسوّاة جزئيًا بإشعار دائن»', () => {
+    expect(activeLabel({ note: true })).toEqual({ active: 'partially_settled', label: 'مسوّاة جزئيًا بإشعار دائن' });
+  });
+  it('رصيد مطبّق لوحده ← «مسوّاة جزئيًا برصيد مطبّق» (مش «إشعار دائن»)', () => {
+    expect(activeLabel({ credit: true }).label).toBe('مسوّاة جزئيًا برصيد مطبّق');
+  });
+  it('الاتنين مع بعض ← «مسوّاة جزئيًا بإشعار دائن ورصيد مطبّق»', () => {
+    expect(activeLabel({ note: true, credit: true }).label).toBe('مسوّاة جزئيًا بإشعار دائن ورصيد مطبّق');
+  });
+  it('من غير تغطية ← النص العادي، والشريط لسه خمس خطوات', () => {
+    const { steps, active } = invoiceBarSteps('issued', 'partially_settled');
+    expect(steps.find(s => s.key === active)!.label).toBe(SETTLEMENT_TEXT.partially_settled);
+    expect(steps).toHaveLength(5);
+  });
+});

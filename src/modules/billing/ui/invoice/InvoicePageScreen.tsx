@@ -4,8 +4,8 @@ import { api, errorText, type Me } from '../../../../web/api';
 import { cairoDay, formatDate, formatInstant } from '../../../../web/format';
 import { ltrIsolate } from '../../../../web/components';
 import { TableScroll } from '../../../../web/list/TableScroll';
-import { Money, RECORD_PAYMENT_NOTE, UnavailableInline, noInvoiceReference, CREDIT_CHIP_LABEL } from '../parts';
-import { settlementText } from '../../settlement-labels';
+import { Money, RECORD_PAYMENT_NOTE, UnavailableInline, noInvoiceReference } from '../parts';
+import { settlementHeadline, settlementText } from '../../settlement-labels';
 import { returnToDraft, validId, draftIssueFailure, canRecord } from '../client';
 import { CONFIRM_CONFLICTS } from './client';
 import { InvoicePrintPages } from './InvoicePrintPages';
@@ -117,10 +117,11 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   // قرار اللجنة 7 ديسمبر 2026: الصفحة بتعرض حالة التسوية المشتقة اللي السيرفر بيبعتها، مش العمود المخزّن —
   // عشان 00236 تقول «تسوية مختلطة» هنا زي القايمة بالحرف، مش «مسددة».
   const settlement = (data as { invoice?: { settlement?: string | null } } | null)?.invoice?.settlement ?? null;
-  const settleBadge = !isDraft && data?.invoice ? (data.invoice.status === 'void' ? 'لا ينطبق' : settlementText(settlement)) : 'لا ينطبق';
-  const creditChip = !isDraft && !!data?.credit_notes?.some(n => n.status === 'confirmed');
-  // الشريحة بتفضل بس لما التصنيف مايقولش نوع التغطية بنفسه (جزئية + إشعار)، عشان مفيش نص مكرر.
-  const showCreditChip = creditChip && settlement === 'partially_settled';
+  // عيب 00237 (7 ديسمبر 2026): الحالة المركبة كانت شريحة جنب البادج والشريط يقول «مسوّاة جزئيًا» بس.
+  // دلوقتي نص واحد من `settlementHeadline` — السطر والشريط بيقولوا نفس الكلام بالحرف.
+  // وبيسمّي التغطية الحقيقية: إشعار دائن ≠ رصيد مطبّق (عيب 00239).
+  const coverage = { note: typeof (data as IssuedDoc | null)?.credit_note_reduction === 'number' && (data as IssuedDoc).credit_note_reduction! > 0, credit: typeof (data as IssuedDoc | null)?.credit_applied === 'number' && (data as IssuedDoc).credit_applied! > 0 };
+  const settleBadge = !isDraft && data?.invoice ? (data.invoice.status === 'void' ? 'لا ينطبق' : settlementHeadline(settlement, coverage)) : 'لا ينطبق';
   const settleText = settleBadge;
   // الشارات في سطر واحد بفاصلة ومسافة (كانت بتتلزق «صادرة،مسددة جزئيًا»).
   // الحالة اللي شريط الحالة بيعرضها: المسودة مسودة، والملغاة/المرتجعة ملغاة، والباقي من حالة السداد على الخادم.
@@ -152,7 +153,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
     !!printNote && { key: 'print', role: 'status', tone: 'warning', content: printNote },
     open_ && typeof remaining === 'number' && remaining > 0 && creditAvail > 0 && !!applyAction?.visible && !creditOpen && { key: 'credit', role: 'status', tone: 'info',
       content: <>الأسرة ليها رصيد دائن متاح <Money amount={creditAvail} currency={currency} />، تقدر تسدد بيه {creditAvail >= remaining ? 'الفاتورة كلها' : 'جزء من الفاتورة'}.</>,
-      action: <button type="button" className="link" disabled={!applyAction.allowed || busy || !firstLot} title={applyAction.allowed ? undefined : applyAction.reason} onClick={openCredit}>استخدام الرصيد</button> },
+      action: <button type="button" className="link" disabled={!applyAction.allowed || busy || !firstLot} title={!applyAction.allowed ? applyAction.reason : !firstLot ? 'مفيش رصيد متاح للأسرة يتطبق على الفاتورة دي.' : busy ? 'الطلب شغّال…' : undefined} onClick={openCredit}>استخدام الرصيد</button> },
     pastDue && { key: 'due', role: 'note', tone: 'warning', content: <>تاريخ الاستحقاق ({formatDate(doc!.due_date, 'مش متاح')}) عدّى والمتبقي <Money amount={remaining} currency={currency} />.</> },
     !!shiftNote && { key: 'shift', role: 'status', tone: 'info', content: shiftNote },
     isDraft && { key: 'draft', role: 'note', tone: 'info', content: 'دي مسودة ولسه ما اتصدرتش.' },
@@ -161,9 +162,9 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
     // قاعدة 5 ديسمبر: الفعل اللي الحساب مايقدرش يعمله يختفي مع سطر بيقول مين المسؤول.
     !isDraft && !!data && !canRecord(me) && { key: 'record', role: 'note', tone: 'info', content: RECORD_PAYMENT_NOTE('على الفاتورة دي') },
   ];
-  const badges = [docBadge, settleBadge ? settleText : null, showCreditChip ? CREDIT_CHIP_LABEL : null, !isDraft && data?.review ? 'تمت المراجعة' : null].filter((b): b is string => !!b);
+  const badges = [docBadge, settleBadge ? settleText : null, !isDraft && data?.review ? 'تمت المراجعة' : null].filter((b): b is string => !!b);
   return <section className="invoice-route" aria-label="صفحة الفاتورة">
-    <FormViewLayout record notices={<FormNotices label="تنبيهات الفاتورة" items={notices} />} statusbar={data && doc && <InvoiceStatusBar document={barDoc} settlement={barSettlement}>
+    <FormViewLayout record notices={<FormNotices label="تنبيهات الفاتورة" items={notices} />} statusbar={data && doc && <InvoiceStatusBar document={barDoc} settlement={barSettlement} coverage={coverage}>
         {isDraft && onEditDraft && doc && btn('edit_draft', 'تعديل المسودة', () => onEditDraft(doc.family_id, (data as { draft: DraftDoc }).draft.id), 'primary-action')}
         {isDraft && btn('confirm_draft', 'إصدار الفاتورة', () => void act(async () => {
           // نفس نصوص تعارض الإصدار اللي المعالج بيستخدمها: تعارض الفترة بيقول السبب الحقيقي مش «السجل ده موجود قبل كده».
@@ -179,7 +180,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
         {!isDraft && btn('return_to_draft', 'إرجاع لمسودة', () => setReturnOpen(true))}
         {!isDraft && btn('review', 'تمت المراجعة', () => void act(() => api('POST', '/billing/invoices/' + id + '/review', {}), 'اتسجلت المراجعة.'))}
         {!isDraft && btn('preview', 'معاينة الصورة', () => setPreview(true))}
-        {!isDraft && <button type="button" className="invoice-secondary" disabled={printing||!!printUrl} onClick={() => void printNow()}>{printing ? 'بيتجهز للطباعة…' : 'طباعة PDF'}</button>}
+        {!isDraft && <button type="button" className="invoice-secondary" disabled={printing||!!printUrl} title={printing||!!printUrl?'الملف بيتجهز…':undefined} onClick={() => void printNow()}>{printing ? 'بيتجهز للطباعة…' : 'طباعة PDF'}</button>}
         <button type="button" className="link" onClick={onClose}>إغلاق</button>
       </InvoiceStatusBar>} aside={data && doc && canReadChatter(me,isDraft?'invoice_draft':'invoice') && <aside><Chatter me={me} entityType={isDraft ? 'invoice_draft' : 'invoice'} entityId={chatterId} extra={chatterExtra} /></aside>}><FormSheet>
     {/* قاعدة 5 ديسمبر: الفعل اللي الحساب مايقدرش يعمله يختفي مع سطر بيقول مين المسؤول (QA: المحاسب شاف زر تسجيل دفعة وضغطه فرجع 403). */}
@@ -192,16 +193,16 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
             والمصدر الواحد مكانش كافي لتطبيق المبلغ كله. بقى فيه سطر بيقول المصادر بترتيب الخصم بدل قايمة مضلّلة. */}
         <p className="hint">{creditLots.length === 1 ? <>المصدر: {creditLots[0]!.reference ?? 'رصيد الأسرة'}، متاح {((creditLots[0]!.available ?? 0) / 100).toFixed(2)} {currency}</> : <>هيتخصم بالترتيب: {applyPlan(parseMinor(creditAmount) ?? 0).map(step => { const lot = creditLots.find(l => l.id === step.id); return (lot?.reference ?? 'رصيد الأسرة') + ' ' + (step.amount / 100).toFixed(2); }).join(' ثم ') || '—'}</>}</p>
         <label>المبلغ<input inputMode="decimal" dir="ltr" value={creditAmount} onChange={e => setCreditAmount(e.target.value)} placeholder="0.00" /></label>
-        <button type="submit" className="billing-secondary" disabled={busy}>تطبيق الرصيد</button>
+        <button type="submit" className="billing-secondary" disabled={busy} title={busy?'الطلب شغّال…':undefined}>تطبيق الرصيد</button>
         <button type="button" className="link" onClick={() => setCreditOpen(false)}>تراجع</button>
       </form>}
       {cnOpen && <form noValidate className="screen-actions" role="group" aria-label="إضافة إشعار دائن" onSubmit={e => { e.preventDefault(); const amt = parseMinor(cnAmount); if (!cnData || amt === null || amt <= 0 || amt > cnData.creditable || !cnReason) { setFlash('راجع المبلغ والسبب وحاول تاني.'); return; } void act(() => api('POST', '/billing/credit-notes', { invoice_id: id, amount: amt, currency, reason_code: cnReason, idempotency_key: crypto.randomUUID() }), 'مسودة الإشعار اتحفظت؛ لازم حد تاني يأكدها.').then(() => { setCnOpen(false); setCnAmount(''); }); }}>
         <label>المبلغ<input inputMode="decimal" dir="ltr" value={cnAmount} onChange={e => setCnAmount(e.target.value)} placeholder="0.00" /></label>
         <label>السبب<select value={cnReason} onChange={e => setCnReason(e.target.value)}>{(cnData?.reasons ?? []).map(r => <option key={r} value={r}>{r === 'correction' ? 'تصحيح' : r === 'duplicate' ? 'فاتورة مكررة' : r === 'service_cancelled' ? 'إلغاء الخدمة' : 'سبب تاني'}</option>)}</select></label>
-        <button type="submit" className="billing-secondary" disabled={busy}>حفظ المسودة</button>
+        <button type="submit" className="billing-secondary" disabled={busy} title={busy?'الطلب شغّال…':undefined}>حفظ المسودة</button>
         <button type="button" className="link" onClick={() => setCnOpen(false)}>تراجع</button>
       </form>}
-      {returnOpen && <div className="screen-actions" role="group" aria-label="إرجاع الفاتورة لمسودة"><label>سبب الإرجاع<input value={reason} onChange={e => setReason(e.target.value)} /></label><button type="button" className="billing-danger" disabled={reason.trim().length < 3 || busy} onClick={() => void act(async () => { const r = await returnToDraft(me, id, reason.trim()); if (onEditDraft) onEditDraft(doc!.family_id, r.draft_id); return r; }, 'الفاتورة رجعت لمسودة.').then(() => { setReturnOpen(false); setReason(''); })}>تأكيد الإرجاع لمسودة</button><button type="button" className="link" onClick={() => setReturnOpen(false)}>تراجع</button></div>}
+      {returnOpen && <div className="screen-actions" role="group" aria-label="إرجاع الفاتورة لمسودة"><label>سبب الإرجاع<input value={reason} onChange={e => setReason(e.target.value)} /></label><button type="button" className="billing-danger" disabled={reason.trim().length < 3 || busy} title={busy?'الطلب شغّال…':reason.trim().length<3?'اكتب سبب الإرجاع (٣ حروف على الأقل).':undefined} onClick={() => void act(async () => { const r = await returnToDraft(me, id, reason.trim()); if (onEditDraft) onEditDraft(doc!.family_id, r.draft_id); return r; }, 'الفاتورة رجعت لمسودة.').then(() => { setReturnOpen(false); setReason(''); })}>تأكيد الإرجاع لمسودة</button><button type="button" className="link" onClick={() => setReturnOpen(false)}>تراجع</button></div>}
       {deleteOpen && isDraft && <div className="screen-actions" role="group" aria-label="إخفاء المسودة">
         <p className="billing-notice">الإخفاء بيشيل المسودة من القايمة ومش هتظهر تاني. لو عايز يفضل أثرها ظاهر في السجل، استخدم «إلغاء المسودة». في الحالتين بيسيب صف تدقيق باسم اللي عملها والوقت.</p>
         <button type="button" className="billing-danger" disabled={busy} onClick={() => void act(async () => {

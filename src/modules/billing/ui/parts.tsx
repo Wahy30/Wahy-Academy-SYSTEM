@@ -11,8 +11,6 @@ export const statusLabels:Record<string,string>={open:'غير مسددة',partia
 // قرار أحمد (رِلي المنسق 2:43 ص): شارات الفاتورة والسداد لها تسمياتها — «مفتوحة/مدفوعة» للفلاتر والسجل بس.
 export const settlementLabels:Record<string,string>={open:'غير مسددة',partial:'مسددة جزئيًا',paid:'مسددة',void:'ملغاة',draft:'مسودة'};
 // قرار 5 ديسمبر: الصياغة المركّبة بتتعرف في القاموس مش في الشاشة — قاموس واحد لكل الشاشات.
-export const PARTIAL_WITH_CREDIT_LABEL='مسددة جزئيًا بإشعار دائن';
-export const CREDIT_CHIP_LABEL='بإشعار دائن';
 export const invoiceDocLabels:Record<string,string>={open:'صادرة',partial:'صادرة',paid:'صادرة',void:'ملغاة',draft:'مسودة'};
 // قرار المنسق 7 ديسمبر 2026: الشارة بتقرأ حالة التسوية المشتقة (`settlement`) لما تيجي، والقديمة (`status`)
 // فاضلة للتوافق مع الردود القديمة بس — مش مصدر عرض.

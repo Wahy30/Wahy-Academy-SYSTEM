@@ -15,8 +15,9 @@ export function ReasonedButton({ reason, reasonId, children, ...rest }: ButtonHT
   // المعرّف بيتولد هنا لو الشاشة ماديتهوش — فمفيش شاشة مضطرة تفكر في aria-describedby.
   const auto = useId();
   const id = reasonId ?? auto;
-  return <>
+  // السطر بيتحط تحت الزرار دايمًا (عمود)، حتى لو الأزرار في صف flex — مش جنبه على نفس السطر.
+  return <span className="reasoned-button">
     <button {...rest} {...reasonAttrs(reason, id)}>{children}</button>
     {reason ? <DisabledReason id={id}>{reason}</DisabledReason> : null}
-  </>;
+  </span>;
 }

@@ -737,3 +737,7 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 /* مؤشر تاني على الجرس: فيه حالة سيستم حية دلوقتي (مش إشعار مقروء/غير مقروء) — قرار 7 ديسمبر. */
 .shell-notif-live { position: absolute; inset-block-start: 4px; inset-inline-start: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--success, #1a7f37); box-shadow: 0 0 0 2px var(--surface, #fff); }
 .shell-notif-live.critical { background: var(--danger, #b3261e); }
+
+/* سبب الزرار المقفول: تحت الزرار، مش على نفس السطر (قاعدة أحمد 7 ديسمبر 2026). */
+.reasoned-button{display:inline-flex;flex-direction:column;align-items:flex-start;gap:2px}
+.reasoned-button>.disabled-reason{margin:0}

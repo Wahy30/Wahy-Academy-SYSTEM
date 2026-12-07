@@ -96,6 +96,9 @@ export const REASONS = {
   // 5 ديسمبر: كانت نفس جملة البانر بالحرف، فصفحة الفاتورة الملغاة كانت بتعرض «الفاتورة ملغاة.» مرتين.
   void: 'مش متاح على فاتورة ملغاة.',
   noPermission: 'الإجراء مش متاح لحسابك.',
+  // ملاحظة القياس 7 ديسمبر 2026: «إرجاع لمسودة» كان بياخد نص «تسجيل دفعة» بالحرف على فاتورة مقفولة.
+  // السببين مختلفين منطقيًا: الإرجاع ليه مسار تاني (تصحيح محاسبي) مش مجرد إن الفاتورة مقفولة.
+  returnSettled: 'مش هينفع ترجع الفاتورة لمسودة لأن المتبقي عليها صفر. التعديل في الحالة دي بيتعمل بمسار التصحيح المحاسبي من شاشة التصحيحات.',
   moneyLinked: 'فيه دفعة لسه محسوبة على الفاتورة. لو عندك الصلاحية، افتح «المدينون المتأخرون» واختار «عكس دفعة». لو مش متاحة لحسابك، راجع المالك.',
   pendingRequest: RETURN_GUARD_MESSAGES.pendingRequest,
   creditLinked: 'عليها إشعار دائن أو رصيد مطبّق؛ لازم يتصلح الأول.',
@@ -207,7 +210,7 @@ export async function readInvoicePage(ctx: Ctx, id: string) {
     apply_credit: g.finance && g.ledgerAdmin ? (issued && !owesNothing && managed && (balances?.max_apply ?? 0) > 0 ? show(true) : show(false, status === 'void' ? REASONS.void : owesNothing ? settledReason : !managed ? REASONS.notManaged : REASONS.noCredit)) : hidden,
     credit_note: g.finance && g.ledgerAdmin ? (issued && managed && !(owesNothing && !(typeof paid === 'number' && paid > 0)) ? show(true) : show(false, status === 'void' ? REASONS.void : !managed ? REASONS.notManaged : REASONS.nothingToCredit)) : hidden,
     // DEF-2: نفس الحراسات بنفس الترتيب اللي السيرفر بيرفض بيه (firstReturnGuard)، فالسبب المعروض هو السبب اللي هيظهر فعلًا.
-    return_to_draft: g.voidInvoice ? (issued && !owesNothing && managed && returnBlock === null ? show(true) : show(false, status === 'void' ? REASONS.void : owesNothing ? settledReason : !managed ? REASONS.notManaged : returnBlock ?? REASONS.moneyLinked)) : hidden,
+    return_to_draft: g.voidInvoice ? (issued && !owesNothing && managed && returnBlock === null ? show(true) : show(false, status === 'void' ? REASONS.void : owesNothing ? REASONS.returnSettled : !managed ? REASONS.notManaged : returnBlock ?? REASONS.moneyLinked)) : hidden,
     preview: g.read ? show(true) : hidden,
     note: g.notes ? show(true) : hidden,
     ledger: g.ledger ? show(true) : hidden,

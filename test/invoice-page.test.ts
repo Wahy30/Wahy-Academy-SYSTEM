@@ -278,3 +278,15 @@ it('عيب 00239: فاتورة اتقفلت بإشعار وفيها كاش مد�
   expect(j).toMatchObject({ paid_amount: 100, remaining: 0 });
   expect(j.actions.credit_note).toEqual({ visible: true, allowed: true });
 });
+
+// ملاحظة القياس 7 ديسمبر 2026: الزرارين كانوا بياخدوا نفس النص بالحرف على فاتورة مقفولة،
+// والسببين مختلفين: الإرجاع لمسودة ليه مسار تاني (تصحيح محاسبي).
+it('فاتورة مسددة: سبب منع الإرجاع لمسودة مختلف عن سبب منع تسجيل دفعة', async () => {
+  const b = await fixture();
+  await record(ctx(admin), { family_id: b.family_id, amount: 900, currency: 'USD', paid_at: at, idempotency_key: crypto.randomUUID(), allocations: [{ invoice_id: b.invoice_id, amount: 900 }] });
+  const j = await (await page(b.invoice_id)).json<Record<string, any>>();
+  expect(j.actions.record_payment).toMatchObject({ visible: true, allowed: false });
+  expect(j.actions.return_to_draft).toMatchObject({ visible: true, allowed: false });
+  expect(j.actions.record_payment.reason).not.toBe(j.actions.return_to_draft.reason);
+  expect(j.actions.return_to_draft.reason).toContain('التصحيح المحاسبي');
+});

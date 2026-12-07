@@ -13,6 +13,7 @@ import { trialScopeWhere } from '../trials/queries';
 import { teacherScopeWhere } from '../teachers/queries';
 import type { AppendWriter, AuditEntry, Tx } from '../../contracts/module';
 import { ulid } from '../../shared/ulid';
+import { actionText, diffTracked, formatter, trackedSql, type AuditRow } from './tracking';
 
 import {ENTITY_TYPES,CHATTER_DOMAIN,isChatterEntity,type EntityType} from '../../contracts/chatter-access';
 export {ENTITY_TYPES,type EntityType} from '../../contracts/chatter-access';
@@ -132,11 +133,36 @@ export async function list(ctx: Ctx, entityType: EntityType, entityId: string, b
     id: string; entity_type: EntityType; entity_id: string; kind: Kind; body: string; meta_json: string | null;
     author: string; created_at: string; author_name: string | null;
   }>()).results;
-  const page = rows.slice(0, take);
-  return {
-    rows: page.map((r) => ({ id: r.id, entity_type: r.entity_type, entity_id: r.entity_id, kind: r.kind, body: r.body, meta: r.meta_json ? JSON.parse(r.meta_json) as MetaField[] : null, author: r.author, author_name: r.author_name, created_at: r.created_at })),
-    next: rows.length > take ? page.at(-1)!.created_at + '|' + page.at(-1)!.id : null,
-  };
+  const own: Message[] = rows.map((r) => ({ id: r.id, entity_type: r.entity_type, entity_id: r.entity_id, kind: r.kind, body: r.body, meta: r.meta_json ? JSON.parse(r.meta_json) as MetaField[] : null, author: r.author, author_name: r.author_name, created_at: r.created_at }));
+  // تتبع الحقول (7 ديسمبر): تغييرات الحقول المهمة من audit_log بتتدمج في نفس الخط الزمني كصفوف system بـ meta.
+  const tracked = await trackedRows(ctx, entityType, entityId, target, cursor, take);
+  const merged = [...own, ...tracked.rows].sort((a, b) => a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+  const page = merged.slice(0, take);
+  // صفحة كاملة ← الـ cursor آخر بند ظاهر. صفحة ناقصة والسجل لسه فيه (صفوف audit من غير تغيير متتبع) ← نكمل من آخر صف audit اتقرا؛
+  // ده آمن لأن الرسايل كلها اتقرت (أقل من take+1).
+  const next = merged.length > take ? page.at(-1)!.created_at + '|' + page.at(-1)!.id
+    : tracked.more && tracked.last ? tracked.last : null;
+  return { rows: page, next };
+}
+
+async function trackedRows(ctx: Ctx, entityType: EntityType, entityId: string, target: Predicate, cursor: [string, string] | null, take: number): Promise<{ rows: Message[]; more: boolean; last: string | null }> {
+  const q = trackedSql(entityType, entityId, cursor, take + 1);
+  if (!q) return { rows: [], more: false, last: null };
+  // نفس شرط الوصول على السجل نفسه قبل قراءة أي audit.
+  if (!await ctx.db.prepare(target.sql).bind(...target.params).first()) return { rows: [], more: false, last: null };
+  const raw = (await ctx.db.prepare(q.sql).bind(...q.params).all<AuditRow>()).results;
+  const money = effectiveScope(ctx.auth.principal, 'billing.read') === 'all';
+  const diffs = raw.map((r) => { const d = diffTracked(entityType, r); if (d && !money) d.changes = d.changes.filter((c) => !c.spec.money); return { r, d }; });
+  const fmt = await formatter(ctx.db, diffs.flatMap((x) => x.d?.changes ?? []));
+  const out: Message[] = [];
+  for (const { r, d } of diffs.slice(0, take)) {
+    if (!d) continue;
+    const meta: MetaField[] = d.changes.map((c) => ({ field: c.field, label: c.spec.label, from: fmt(c.spec, c.from), to: fmt(c.spec, c.to) }));
+    if (!meta.length && r.action !== 'create' && r.action !== 'delete') continue;
+    out.push({ id: r.id, entity_type: entityType, entity_id: entityId, kind: 'system', body: actionText(r, d.source.prefix), meta: meta.length ? meta : null, author: r.actor, author_name: r.author_name, created_at: r.at });
+  }
+  const last = raw.length ? raw[Math.min(raw.length, take) - 1]! : null;
+  return { rows: out, more: raw.length > take, last: last ? last.at + '|' + last.id : null };
 }
 
 /** كتابة رسالة أو ملاحظة بشرية. الرسالة والملاحظة نفس الجدول وفرقهم `kind` (زي mail.mt_comment / mail.mt_note). */

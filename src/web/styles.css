@@ -652,6 +652,7 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .chatter-item { display: grid; gap: .15rem; padding-block-end: .5rem; border-block-end: 1px solid var(--border); font-size: .85rem; }
 .chatter-item:last-child { border-block-end: 0; padding-block-end: 0; }
 .chatter-item time { color: var(--muted); font-size: .75rem; }
+.chatter-tracking { margin: 0; padding-inline-start: 1rem; color: var(--muted); font-size: .8rem; }
 .chatter-note .chatter-body { background: #fff8dd; border-inline-start: 3px solid var(--gold, #d4a72c); padding-inline-start: .45rem; display: block; }
 .chatter-kind { font-size: .72rem; color: var(--muted); }
 

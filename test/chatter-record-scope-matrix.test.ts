@@ -103,7 +103,7 @@ describe('H-01 chatter record scope matrix', () => {
         const before = await messages();
         const read = await outcome(() => list(ctx(p), t, ids[t][side]));
         expect(read, label + ' read').toBe(want);
-        if (allowed) expect((await list(ctx(p), t, ids[t][side])).rows.map((r) => r.id), label).toEqual([msg[t][side]]);
+        if (allowed) expect((await list(ctx(p), t, ids[t][side])).rows.filter((r) => r.id.startsWith('msg_')).map((r) => r.id), label).toEqual([msg[t][side]]);
         expect(await outcome(() => post(ctx(p, 'chatter.post'), t, ids[t][side], { body: 'probe' })), label + ' post').toBe(want);
         if (!allowed) {
           // Owner-authored message: out-of-scope removal is hidden as not_found before any authorship decision.

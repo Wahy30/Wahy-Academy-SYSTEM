@@ -8,7 +8,9 @@ export type FormStatusbarProps<K extends string> = { states: readonly FormStatus
 /**
  * قاعدة أحمد 7 ديسمبر 2026 (بعد مراجعة الشكل): **الشريط صف أزرار بارتفاع واحد، وممنوع جواه أي نص متغير الطول.**
  * النص مكانه منطقة نص، والشريط مكانه أزرار. عشان كده أسباب الأزرار المقفولة بتتجمع تحت الشريط في منطقة لوحدها:
- * عمود واحد بمحاذاة واحدة، سطر لكل زرار بيبدأ باسم الزرار، وأكتر من سببين بيتجمعوا تحت «ليه الأزرار دي مقفولة؟».
+ * عمود واحد بمحاذاة واحدة، سطر لكل زرار بيبدأ باسم الزرار.
+ * الطي **مقصود** (قرار 7 ديسمبر 2026): سببين أو أقل بيظهروا على طول من غير طي (مثال 00241: سطرين وخلاص)،
+ * وأكتر من سببين بيتجمعوا تحت سطر بيفتح ويقفل — ولما يفتح بيتكتب «إخفاء» عشان المستخدم يعرف إنه يقدر يقفل تاني.
  * المنطق (aria-describedby لكل زرار على سطره) في ReasonedButton، ومش بيتغير.
  */
 export function FormStatusbar<K extends string>({ states, activeKey, statusLabel, actionsLabel, children }: FormStatusbarProps<K>) {
@@ -16,6 +18,8 @@ export function FormStatusbar<K extends string>({ states, activeKey, statusLabel
   const hasActions = Children.toArray(children).length > 0, expanded = open && hasActions;
   // سطور أسباب الأزرار: الأزرار بتسجّلها بترتيب الرندر، والمنطقة دي هي اللي بترسمها (مش الشريط).
   const [lines, setLines] = useState<ReasonLine[]>([]);
+  // حالة الطي: النص بيفتح ويقفل، واللي مكتوب على السطر بيتبع الحالة («ليه الأزرار دي مقفولة؟» / «إخفاء»).
+  const [more, setMore] = useState(false);
   const register = useCallback((line: ReasonLine | null, id: string) => {
     setLines(previous => {
       const rest = previous.filter(item => item.id !== id);
@@ -23,6 +27,8 @@ export function FormStatusbar<K extends string>({ states, activeKey, statusLabel
     });
   }, []);
   useEffect(() => { if (!hasActions) setOpen(false); }, [hasActions]);
+  // رجعنا لسببين أو أقل: الطي بيتشال، فالحالة بترجع مقفولة عشان ما تفضلش عالقة على «إخفاء» بلا طي.
+  useEffect(() => { if (lines.length <= 2) setMore(false); }, [lines.length]);
   useEffect(() => {
     if (!expanded) return;
     const doc = toggle.current?.ownerDocument; if (!doc) return;
@@ -50,7 +56,7 @@ export function FormStatusbar<K extends string>({ states, activeKey, statusLabel
     </>}
     {lines.length > 0 && <div className="wahy-form-statusbar-reasons" role="group" aria-label="أسباب الأزرار المقفولة">
       {lines.length > 2
-        ? <details className="wahy-form-statusbar-reasons-more"><summary>ليه الأزرار دي مقفولة؟</summary>{lines.map(line)}</details>
+        ? <details className="wahy-form-statusbar-reasons-more" open={more} onToggle={(e) => setMore(e.currentTarget.open)}><summary>{more ? 'إخفاء' : 'ليه الأزرار دي مقفولة؟'}</summary>{lines.map(line)}</details>
         : lines.map(line)}
     </div>}
   </div>;

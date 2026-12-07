@@ -54,4 +54,20 @@ describe('منطقة أسباب الأزرار تحت شريط الحالة', ()
     expect(wrapper.querySelector('button + .disabled-reason')!.textContent).toBe('مقفول بسبب.');
     expect(host.querySelector('.wahy-form-statusbar-reasons')).toBeNull();
   });
+
+  it('الطي لما يفتح بيتكتب «إخفاء»، ولما يقفل يرجع للسؤال', async () => {
+    await act(async () => root.render(bar(<>
+      <ReasonedButton reason="الفاتورة مسددة." disabled>تسجيل دفعة</ReasonedButton>
+      <ReasonedButton reason="الفاتورة مسددة." disabled>إضافة إشعار دائن</ReasonedButton>
+      <ReasonedButton reason="المتبقي مش صفر." disabled>إرجاع لمسودة</ReasonedButton>
+    </>)));
+    const details = host.querySelector('.wahy-form-statusbar-reasons details') as HTMLDetailsElement;
+    const summary = details.querySelector('summary')!;
+    expect(summary.textContent).toBe('ليه الأزرار دي مقفولة؟');
+    await act(async () => { details.open = true; details.dispatchEvent(new Event('toggle')); });
+    expect(summary.textContent).toBe('إخفاء');
+    expect(details.querySelectorAll('.disabled-reason')).toHaveLength(3);
+    await act(async () => { details.open = false; details.dispatchEvent(new Event('toggle')); });
+    expect(summary.textContent).toBe('ليه الأزرار دي مقفولة؟');
+  });
 });

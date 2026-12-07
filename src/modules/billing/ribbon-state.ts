@@ -19,6 +19,13 @@ export const settlementTone = (s: string | null | undefined): SettlementTone | u
 /** درجة حالة المستند — ألوان شارة أودو 14 (Bootstrap 4): مسودة info · صادرة success · ملغاة danger. */
 export const documentTone = (d: string | null | undefined): DocumentTone => d === 'draft' ? 'draft' : d === 'void' ? 'cancel' : 'posted';
 
+/**
+ * درجة وسم التسوية في الجداول (قرار أحمد 7 ديسمبر 2026): نفس خريطة الشريط، وزائد حالة واحدة —
+ * «تسوية مختلطة» أصفر عشان تفرق عن «غير مسددة» اللي فاضلة رمادي. مش خريطة تانية: مشتقة من `settlementTone`.
+ */
+export const settlementPillTone = (s: string | null | undefined): SettlementTone | 'warning' | undefined =>
+  settlementTone(s) ?? (s === 'mixed_settlement' ? 'warning' : undefined);
+
 export function invoiceRibbonState(
   document: string | null | undefined,
   settlement: string | null | undefined,

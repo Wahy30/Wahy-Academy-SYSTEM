@@ -38,10 +38,14 @@ it('فاتورة صادرة: شارة «صادرة» وشارة السداد م�
   expect(host.textContent).toContain('صادرة');
   // قرار اللجنة 7 ديسمبر 2026: نص حالة التسوية الجزئية بقى «مسوّاة جزئيًا» (تصنيف التسوية المشتق).
   expect(host.textContent).toContain('مسوّاة جزئيًا');
-  // قرار أحمد 7 ديسمبر 2026: سطر الشارات بيترسم بـStatusPill — شارة المستند (صادرة) وشارة التسوية بدرجاتها.
+  // قرار أحمد 7 ديسمبر 2026: سطر العنوان فيه شارة المستند بس («صادرة») — شارة التسوية اتشالت منه
+  // لأن الشريط المايل على الفاتورة بيقولها، وكانت مكرّرة في مكانين. النص والدرجة لسه في الشريط.
   const pills = [...host.querySelectorAll('.invoice-badges .status-pill')];
-  expect(pills.map(p => p.getAttribute('data-tone'))).toEqual(['posted', 'success-soft']);
-  expect(pills[1]?.textContent).toBe('مسوّاة جزئيًا');
+  expect(pills.map(p => p.getAttribute('data-tone'))).toEqual(['posted']);
+  expect(pills[0]?.textContent).toBe('صادرة');
+  const ribbon = host.querySelector('.state-ribbon')!;
+  expect(ribbon.textContent).toBe('مسوّاة جزئيًا');
+  expect(ribbon.getAttribute('data-tone')).toBe('success-soft');
   expect(host.textContent).toContain('INV/2026/00161');
   expect(host.textContent).toContain('المتبقي للتحصيل');
   expect(host.textContent).toContain('5.00 USD');
@@ -84,10 +88,13 @@ it('إخفاء المسودة: تأكيد صريح، وبعد الحذف الش�
 
 it('فاتورة ملغاة: «ملغاة» هي الحالة النشطة، والسداد «لا ينطبق»، ومفيش تسجيل دفعة', { timeout: 20000 }, async () => {
   const page = issued();
-  await open({ ...page, invoice: { ...(page.invoice as Record<string, unknown>), status: 'void' }, actions: { ...(page.actions as Record<string, unknown>), record_payment: { visible: false, allowed: false } } });
+  await open({ ...page, invoice: { ...(page.invoice as Record<string, unknown>), status: 'void', document: 'void' }, actions: { ...(page.actions as Record<string, unknown>), record_payment: { visible: false, allowed: false } } });
   const active = host.querySelector('.wahy-form-state.active');
   expect(active?.textContent).toContain('ملغاة');
-  expect(host.querySelector('.invoice-badges')?.textContent).toContain('لا ينطبق');
+  // قرار أحمد 7 ديسمبر 2026: سطر العنوان فيه «ملغاة» (حالة المستند) بس — مفيش شارة تسوية جانبها.
+  expect(host.querySelector('.invoice-badges')?.textContent).toBe('ملغاة');
+  expect(host.querySelector('.invoice-badges')?.querySelectorAll('.status-pill')).toHaveLength(1);
+  expect(host.querySelector('.state-ribbon')?.textContent).toBe('ملغاة');
   expect(button('تسجيل دفعة')).toBeUndefined();
 });
 
@@ -97,9 +104,10 @@ it('فاتورة ملغاة اترجعت لمسودة: الشارة «ملغاة
   const page = issued();
   await open({ ...page, returned: true, invoice: { ...(page.invoice as Record<string, unknown>), status: 'void', document: 'void', settlement: 'unsettled' } });
   const badges = host.querySelector('.invoice-badges')?.textContent ?? '';
-  expect(badges).toContain('ملغاة');
+  expect(badges).toBe('ملغاة');
   expect(badges).not.toContain('رجعت لمسودة');
-  expect(badges).toContain('لا ينطبق');
+  // مفيش شارة تسوية في سطر العنوان خلاص (قرار أحمد 7 ديسمبر 2026) — الشريط المايل هو اللي بيقول التسوية.
+  expect(host.querySelector('.invoice-badges')?.querySelectorAll('.status-pill')).toHaveLength(1);
 });
 it('فاتورة بلا رقم: مفيش رقم باهت ومفيش رقم مخترع في العنوان', { timeout: 20000 }, async () => {
   const page = issued();
@@ -180,8 +188,9 @@ it('مسودة: شارة «مسودة»، مفيش سداد ولا أزرار ف
     balances: null, payments: null, credit_notes: null, chatter: [], notes: [] });
   expect(host.textContent).toContain('مسودة');
   // شريط الحالة بيعرض المسار كامل زي أودو، فالتأكيد على شارات المستند نفسها: المسودة مالها حالة سداد.
-  expect(host.querySelector('.invoice-badges')?.textContent).toContain('لا ينطبق');
-  expect(host.querySelector('.invoice-badges')?.textContent).not.toContain('مسوّاة جزئيًا');
+  expect(host.querySelector('.invoice-badges')?.textContent).toBe('مسودة');
+  expect(host.querySelector('.invoice-badges')?.querySelectorAll('.status-pill')).toHaveLength(1);
+  expect(host.querySelector('.state-ribbon')).toBeNull();
   expect(button('إصدار الفاتورة')?.disabled).toBe(false);
   expect(button('تسجيل دفعة')).toBeUndefined();
   expect(host.textContent).toContain('دي مسودة ولسه ما اتصدرتش.');

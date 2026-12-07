@@ -15,11 +15,17 @@ import { csvFilename, downloadCsv, downloadServerFile, toCsv } from '../../../we
 import { moneyText } from './money';
 import { Money, RECORD_PAYMENT_NOTE, ReturnedVoidNote, UnavailableInline, noInvoiceReference, settlementLabels } from './parts';
 import { StatusPill } from '../../../web/status/StatusPill';
-import { settlementTone } from '../ribbon-state';
+import { settlementPillTone } from '../ribbon-state';
 // مصدر واحد لنص التسوية ودرجتها: الحقل المشتق (`settlement`) لو موجود، وإلا تسمية الحالة القديمة
 // (ردود قديمة من غير `settlement`) — عشان الشارة والعمود والتجميع ما يختلفوش على نفس السطر.
-const settleOf = (inv: { status: string; settlement?: string | null }) => inv.settlement
-  ? { text: settlementText(inv.settlement), tone: settlementTone(inv.settlement) }
+// حالة المستند المشتقة: نفس الحساب في عمود المستند وعمود التسوية (دالة واحدة، مش نسختين).
+const docOf = (inv: { status: string; document?: string | null }) => (inv.document ?? (inv.status === 'void' ? 'void' : 'issued'));
+// قرار أحمد 7 ديسمبر 2026 (من مقياس الـDOM على الستيدج): «ملغاة» حمرا في المكانين — كانت ٤ شارات حمرا
+// في عمود المستند و٤ رمادي في عمود التسوية لنفس السطر. الملغاة بتاخد لون المستند (`cancel`)،
+// ودرجة التسوية من الخريطة المشتركة (`settlementPillTone`) — والتسوية المختلطة أصفر مش رمادي.
+const settleOf = (inv: { status: string; document?: string | null; settlement?: string | null }) =>
+  docOf(inv) === 'void' ? { text: documentText('void'), tone: 'cancel' as const }
+  : inv.settlement ? { text: settlementText(inv.settlement), tone: settlementPillTone(inv.settlement) }
   : { text: settlementLabels[inv.status] ?? 'مش متاحة', tone: undefined };
 
 
@@ -166,13 +172,13 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
     // طلب أحمد 7 ديسمبر 2026: «حالة المستند» و«حالة التسوية» بعد «قيمة الفاتورة» مباشرة —
     // والاتنين بنفس الوسم الموحّد (`StatusPill`): النص من القاموس، والشكل واللون من الكومبوننت.
     { key: 'document', label: 'حالة المستند', sortable: false, width: '7rem', render: r => {
-      const doc = r.kind === 'draft' ? 'draft' : ((r.inv as { document?: string | null }).document ?? (r.inv.status === 'void' ? 'void' : 'issued'));
+      const doc = r.kind === 'draft' ? 'draft' : docOf(r.inv as { status: string; document?: string | null });
       // ألوان أودو 14 لشارة الحالة: مسودة info · صادرة success · ملغاة danger.
       return <StatusPill tone={doc === 'draft' ? 'draft' : doc === 'void' ? 'cancel' : 'posted'}>{documentText(doc)}</StatusPill>;
     } },
     { key: 'status', label: 'حالة التسوية', sortable: true, width: '9.5rem', render: r => {
       if (r.kind === 'draft') return <span className="billing-note">—</span>;
-      const settle = settleOf(r.inv as { status: string; settlement?: string | null });
+      const settle = settleOf(r.inv as { status: string; document?: string | null; settlement?: string | null });
       return <StatusPill tone={settle.tone}>{settle.text}</StatusPill>;
     } },
     { key: 'remaining', label: 'المتبقي', align: 'end', sortable: true, render: r => {
@@ -333,7 +339,7 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
         title: v.family,
         date: formatDate(v.due, 'مش محدد'),
         amount: isolated(v.total),
-        badge: r.kind === 'draft' ? <StatusPill tone="draft">{documentText('draft')}</StatusPill> : (() => { const st = settleOf(r.inv as { status: string; settlement?: string | null }); return <StatusPill tone={st.tone}>{st.text}</StatusPill>; })(),
+        badge: r.kind === 'draft' ? <StatusPill tone="draft">{documentText('draft')}</StatusPill> : (() => { const st = settleOf(r.inv as { status: string; document?: string | null; settlement?: string | null }); return <StatusPill tone={st.tone}>{st.text}</StatusPill>; })(),
         actions: returnAction(r),
         sub: (r.kind === 'draft' ? (v.reference !== 'مسودة' ? v.reference : undefined) : 'فاتورة ' + v.reference)
           + (typeof rem === 'number' && rem > 0 ? ' · المتبقي ' + isolated(rem) : ''),

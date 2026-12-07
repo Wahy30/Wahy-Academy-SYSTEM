@@ -34,3 +34,39 @@ it('ترتيب الأعمدة: الحالة بعد «قيمة الفاتورة»
   expect(labels.slice(at, at + 3)).toEqual(['قيمة الفاتورة', 'حالة المستند', 'حالة التسوية']);
   expect(labels.at(-1)).toBe('رصيد مطبّق');
 });
+
+async function mountRows(rows: unknown[]) {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ rows, next_cursor: null, total: rows.length }), { status: 200, headers: { 'content-type': 'application/json' } })));
+  const [{ InvoiceList, useInvoiceListState }, { createElement }] = await Promise.all([
+    import('../../modules/billing/ui/InvoiceList'),
+    import('react'),
+  ]);
+  function Harness() {
+    const state = useInvoiceListState();
+    return createElement(InvoiceList, {
+      state, me: { user: { role: 'admin' }, permissions: ['billing.read', 'billing.recordPayment'] } as never,
+      revision: 0, name: () => 'أسرة محمد',
+      onOpenInvoice: () => {}, onEditDraft: () => {}, onRecordPayment: () => {}, onNewPayment: () => {}, onReturnToDraft: () => {},
+    });
+  }
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  await act(async () => { root.render(createElement(Harness)); });
+  await act(async () => { await new Promise(r => setTimeout(r, 60)); });
+}
+
+// قرار أحمد 7 ديسمبر 2026 (تناقضات مقياس الـDOM على الستيدج): حالة واحدة لون واحد في السيستم كله.
+it('«ملغاة» حمرا في العمودين، و«تسوية مختلطة» أصفر مش رمادي زي «غير مسددة»', { timeout: 20000 }, async () => {
+  const voidRow = { ...row, id: ID, reference: 'INV/2026/00162', status: 'void', document: 'void', settlement: null };
+  const mixed = { ...row, id: '01JABCDEFGHJKMNPQRSTVW1235', reference: 'INV/2026/00163', settlement: 'mixed_settlement' };
+  const unsettled = { ...row, id: '01JABCDEFGHJKMNPQRSTVW1236', reference: 'INV/2026/00164', settlement: 'unsettled' };
+  await mountRows([voidRow, mixed, unsettled]);
+  const pills = [...host.querySelectorAll<HTMLElement>('tbody tr')].map(tr => [...tr.querySelectorAll<HTMLElement>('.status-pill')].map(p => ({ text: p.textContent, tone: p.dataset.tone ?? null, family: p.dataset.family ?? null })));
+  // صف الملغاة: عمود المستند وعمود التسوية بنفس النص ونفس الدرجة ونفس العائلة → نفس اللون بالظبط.
+  expect(pills[0]).toHaveLength(2);
+  expect(pills[0][0]).toEqual({ text: 'ملغاة', tone: 'cancel', family: 'document' });
+  expect(pills[0][1]).toEqual({ text: 'ملغاة', tone: 'cancel', family: 'document' });
+  // التسوية المختلطة: أصفر المقياس، مش رمادي زي «غير مسددة».
+  expect(pills[1].at(-1)).toEqual({ text: 'تسوية مختلطة', tone: 'warning', family: 'settlement' });
+  expect(pills[2].at(-1)).toEqual({ text: 'غير مسددة', tone: null, family: 'settlement' });
+});

@@ -26,11 +26,16 @@
 .status-pill { height: var(--status-pill-height); }
 
 /* تسوية: نفس توكنز مكوّن الشريط بتاع كلود بالحرف (state-ribbon.css) — مش قيم جديدة.
-   success #16a34a · success-soft #bbf7d0/#14532d · info #0d9488 · danger #dc2626 */
+   success #16a34a · success-soft #bbf7d0/#14532d · danger #dc2626
+   «info» بقى عائلة الأزرق (قرار أحمد 7 ديسمبر 2026): التركواز #0d9488 كان لون سادس برّه الخمسة،
+   و«مسوّاة بإشعار دائن» هي اللي بتلبسه — بقت #e5eeff/#cfe0ee/#1f5f8b زي باقي أزرق السيستم. */
 .status-pill[data-family=settlement][data-tone=success]      { background: #16a34a; border-color: #15803d; color: #fff; }
 .status-pill[data-family=settlement][data-tone=success-soft] { background: #bbf7d0; border-color: #86efac; color: #14532d; }
-.status-pill[data-family=settlement][data-tone=info]         { background: #0d9488; border-color: #0f766e; color: #fff; }
+.status-pill[data-family=settlement][data-tone=info]         { background: #e5eeff; border-color: #cfe0ee; color: #1f5f8b; }
 .status-pill[data-family=settlement][data-tone=danger]       { background: #dc2626; border-color: #b91c1c; color: #fff; }
+/* «تسوية مختلطة» (قرار أحمد 7 ديسمبر 2026): لازم تفرق عن «غير مسددة» الرمادي — نفس أصفر المقياس
+   بالحرف (#fff5d6/#9a6700/#f0dc9c)، مش لون سادس. */
+.status-pill[data-family=settlement][data-tone=warning]      { background: #fff5d6; border-color: #f0dc9c; color: #9a6700; }
 /* مستند: ألوان شارة الحالة في أودو 14 (Bootstrap 4) — draft info · posted success · cancel danger. */
 .status-pill[data-family=document][data-tone=draft]  { background: #17a2b8; border-color: #138496; color: #fff; }
 /* قرار أحمد 7 ديسمبر 2026: «صادرة» و«مسددة بالكامل» نفس الأخضر بالظبط — متفرّقهمش. */

@@ -175,7 +175,8 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   // قرار أحمد 7 ديسمبر 2026: نفس مكوّن الحالة (`StatusPill`) في كل صفحة — الشارات هنا بقيت بيه مش <span> عريان.
   const badges: ReactNode[] = [
     <StatusPill key="doc" tone={isDraft ? 'draft' : documentTone(barDoc)}>{docBadge}</StatusPill>,
-    settleBadge ? <StatusPill key="settle" tone={settleBadge === 'لا ينطبق' ? undefined : settlementTone(barSettlement)}>{settleText}</StatusPill> : null,
+    // قرار أحمد 7 ديسمبر 2026: شارة التسوية اتشالت من سطر العنوان — الشريط المايل على الفاتورة بيقولها،
+    // وكانت مكرّرة في مكانين. «صادرة» (حالة المستند) بتفضل، زي ما حصل في شريط الحالة بالظبط.
     !isDraft && data?.review ? <span key="review">تمت المراجعة</span> : null,
   ].filter(Boolean);
   return <section className="invoice-route" aria-label="صفحة الفاتورة">

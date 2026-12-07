@@ -36,6 +36,9 @@ it('القائمة بتعرض اسم الأسرة والحالتين (معتمد
   expect(host.textContent).toContain('أسرة تجريبية');
   expect(host.textContent).toContain('معتمد');
   expect(host.textContent).toContain('متبعتش');
+  // قرار أحمد 7 ديسمبر 2026: «معتمد» أخضر في السيستم كله — كان تيل هنا وأخضر في المرتبات.
+  const approved = [...host.querySelectorAll<HTMLElement>('.screen-badge')].find(b => b.textContent === 'معتمد');
+  expect(approved?.dataset.tone).toBe('success');
   // أسرة بلا اسم بتتكتب «أسرة بدون اسم» مش فراغ
   expect(host.textContent).toContain('الأسرة');
 

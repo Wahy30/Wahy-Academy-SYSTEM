@@ -23,8 +23,9 @@ type Report = {
 type Numbers = { attendance: { held: number; student_absent: number; teacher_absent: number; cancelled: number; rescheduled: number; minutes: number }; metrics: { lessons_total: number } };
 type Detail = { report: Report; numbers: Numbers; child_name: string | null; family_name: string | null; teacher_name: string | null };
 
-// مقياس 7 ديسمبر: المحتوى «معتمد» تيل (جاهز مش مرسل)، والإرسال «اتبعت» أخضر و«فشل» أحمر.
-export const CONTENT_TONE: Record<string, 'neutral' | 'info'> = { draft: 'neutral', approved: 'info' };
+// مقياس 7 ديسمبر: المحتوى «معتمد» أخضر (قرار أحمد 7 ديسمبر 2026: «معتمد» أخضر في السيستم كله —
+// كان تيل هنا وأخضر في المرتبات)، والإرسال «اتبعت» أخضر و«فشل» أحمر.
+export const CONTENT_TONE: Record<string, 'neutral' | 'success'> = { draft: 'neutral', approved: 'success' };
 export const SEND_TONE: Record<string, 'neutral' | 'success' | 'danger'> = { not_sent: 'neutral', sent: 'success', failed: 'danger' };
 export const CONTENT_LABEL = { draft: 'مسودة', approved: 'معتمد' } as const;
 // «اتبعت» مش «اتسلّم»: معناها إن قناة الإرسال قبلت الرسالة (قرار 06/12/2026).

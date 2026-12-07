@@ -6,15 +6,15 @@ import { financeReadCtx, noQuery } from './finance-auth';
 import { list } from './service';
 import { toCsv, type Cell } from '../../shared/export-format';
 import { invalid } from './validation';
+import { documentText, settlementText } from './settlement-labels';
 
 const MAX_ROWS = 50000, PAGE = 100;
-const STATUS: Record<string, string> = { open: 'غير مسددة', partial: 'مسددة جزئيًا', paid: 'مسددة', void: 'ملغاة' };
 const NAME_STATE: Record<string, string> = { named: 'مسجل عند الإصدار', backfilled: 'مستعاد بعد الإصدار', erased: 'ممسوح (أسرة محذوفة)', unnamed: 'بدون اسم', restricted: 'محجوب' };
 /** المبالغ أرقام في الملف (مش نصوص) عشان إكسل يجمعها؛ والفاضي «مش متاح» زي الشاشة. */
 // الملف بيروح لمحاسب: كل مبلغ بكسرين، والعملة عمود لوحده (مش ملزوقة في نص المبلغ).
 const amount = (minor: number | null | undefined): Cell => (Number.isSafeInteger(minor) ? ((minor as number) / 100).toFixed(2) : 'مش متاح');
 
-interface ExportRow { reference: string | null; due_date: string | null; status: string; currency: string; total: number; remaining: number | null; family_name: string | null; family_name_state: string }
+interface ExportRow { reference: string | null; due_date: string | null; status: string; document?: string | null; settlement?: string | null; currency: string; total: number; remaining: number | null; family_name: string | null; family_name_state: string }
 
 export const exportInvoicesRoute: RouteHandler = async (c) => {
   // بوابة التصدير (export.full، مالك ومدير) ثم سياق قراءة القايمة نفسه: list بيطلب billing.read حرفيًا.
@@ -29,13 +29,14 @@ export const exportInvoicesRoute: RouteHandler = async (c) => {
   const probe = await list(ctx, 'invoices', { ...base, limit: ['1'], count: ['1'] });
   const total = probe.total ?? 0;
   if (total > MAX_ROWS) return invalid('الملف أكبر من 50 ألف صف؛ ضيّق الفلتر');
-  const header = ['الأسرة', 'رقم الفاتورة', 'قيمة الفاتورة', 'العملة', 'الاستحقاق', 'حالة السداد', 'اسم الأسرة في الفاتورة', 'المتبقي'];
+  // قرار المنسق 7 ديسمبر 2026: عمودين منفصلين — حالة المستند وحالة التسوية — بنفس نصوص القايمة.
+  const header = ['الأسرة', 'رقم الفاتورة', 'قيمة الفاتورة', 'العملة', 'الاستحقاق', 'حالة المستند', 'حالة التسوية', 'اسم الأسرة في الفاتورة', 'المتبقي'];
   const rows: Cell[][] = [];
   let cursor = '';
   for (;;) {
     const page = await list(ctx, 'invoices', { ...base, limit: [String(PAGE)], ...(cursor ? { cursor: [cursor] } : {}) }) as unknown as { rows: ExportRow[]; next_cursor: string | null };
     for (const r of page.rows) {
-      rows.push([r.family_name ?? 'مش متاح', r.reference ?? 'مش متاح', amount(r.total), r.currency, r.due_date ?? 'مش محدد', STATUS[r.status] ?? 'مش معروف', NAME_STATE[r.family_name_state] ?? 'مش معروف', amount(r.remaining)]);
+      rows.push([r.family_name ?? 'مش متاح', r.reference ?? 'مش متاح', amount(r.total), r.currency, r.due_date ?? 'مش محدد', documentText(r.document), settlementText(r.settlement), NAME_STATE[r.family_name_state] ?? 'مش معروف', amount(r.remaining)]);
     }
     if (!page.next_cursor || rows.length >= MAX_ROWS) break;
     cursor = page.next_cursor;

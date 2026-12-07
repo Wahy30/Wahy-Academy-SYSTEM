@@ -227,9 +227,14 @@ export async function list(ctx:Ctx,kind:'invoices'|'payments',q:Record<string,st
     }
     if((base as {reference?:string|null}).reference==null)console.error('posted invoice without stored reference',JSON.stringify({invoice_id:r.id}));
     const {allocated,cash,...rest}=base as typeof base & {cash?:number},total=r.total!;
+    // قرار المنسق 7 ديسمبر 2026: القايمة بترجّع حالة المستند وحالة التسوية مشتقتين من نفس أرقام المستند،
+    // فمفيش عمود مخزّن بيوصل للمستخدم. `status` فاضل في الرد للتوافق مع العملاء القدام.
+    const cashN=typeof cash==='number'?cash:NaN,allocN=typeof allocated==='number'?allocated:NaN;
+    const settleState=Number.isSafeInteger(cashN)&&Number.isSafeInteger(allocN)&&allocN>=0&&cashN>=0&&cashN<=allocN
+      ?invoiceState({total,paid:cashN,credited:allocN-cashN,void:r.status==='void'}):null;
     const remaining=r.status==='void'?0:Number.isSafeInteger(allocated)&&allocated!>=0&&allocated!<=total?total-allocated!:null;
     // FIN-47: paid_amount نقدي بس زي المستند، والمسدد الكلي في settled — اسمين لرقمين مختلفين، مش اسم واحد لرقمين.
-    return {...rest,paid_amount:Number.isSafeInteger(cash)?cash:null,settled:Number.isSafeInteger(allocated)?allocated:null,remaining};
+    return {...rest,document:settleState?.document??(r.status==='void'?'void':'issued'),settlement:settleState?.settlement??null,credited_amount:settleState?settleState.creditedAmount:null,paid_amount:Number.isSafeInteger(cash)?cash:null,settled:Number.isSafeInteger(allocated)?allocated:null,remaining};
   });
   // «1-80 / الإجمالي»: العدّ بيتحسب على نفس الفلاتر، وبيتبعت بس لما الشاشة تطلبه (count=1) عشان شكل الرد القديم ما يتغيرش.
   const wantTotal=q.count?.[0]==='1';

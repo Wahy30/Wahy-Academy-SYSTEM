@@ -66,6 +66,10 @@ export function invoiceState(input: InvoiceStateInput): DerivedInvoiceState {
  * لحد ما ده يحصل: **`paid` هنا معناها «مفيش متبقي» مش «فلوس اتدفعت»** — عشان كده الفاتورة المقفولة
  * بإشعار دائن بتتكتب `paid` في العمود وبتتعرض «مسوّاة بإشعار دائن» من `invoiceState`.
  */
+export function invoiceStateOf(row: { total: number; cash: number; allocated: number; status: string }): DerivedInvoiceState {
+  return invoiceState({ total: row.total, paid: row.cash, credited: row.allocated - row.cash, void: row.status === 'void' });
+}
+
 export function mirrorInvoiceStatus(state: DerivedInvoiceState, allocated: number): InvoiceStatus {
   if (state.document === 'void') return 'void';
   if (state.remaining <= 0) return 'paid';

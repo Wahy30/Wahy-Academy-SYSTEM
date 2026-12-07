@@ -741,3 +741,11 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 /* سبب الزرار المقفول: تحت الزرار، مش على نفس السطر (قاعدة أحمد 7 ديسمبر 2026). */
 .reasoned-button{display:inline-flex;flex-direction:column;align-items:flex-start;gap:2px}
 .reasoned-button>.disabled-reason{margin:0}
+
+/* قرار أحمد 7 ديسمبر 2026 (بعد مراجعة الشكل): الشريط صف أزرار بس — ممنوع جواه نص متغير الطول.
+   أسباب الأزرار المقفولة في منطقة تحته، عمود واحد بمحاذاة واحدة، كل سطر بيبدأ باسم الزرار. */
+.wahy-form-statusbar-reasons{display:grid;gap:2px;margin-block-start:2px;text-align:start}
+.wahy-form-statusbar-reasons .disabled-reason{margin:0}
+.wahy-form-statusbar-reasons b{font-weight:700}
+.wahy-form-statusbar-reasons-more>summary{cursor:pointer;color:var(--warning,#9a6700);font-size:.92em}
+.wahy-form-statusbar-reasons-more>.disabled-reason{margin-block-start:2px}

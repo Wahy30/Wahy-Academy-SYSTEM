@@ -1,13 +1,27 @@
-import { Children, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Children, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { ReasonLinesContext, type ReasonLine } from '../reason-lines';
 import './statusbar.css';
 
 export type FormStatusStep<K extends string> = { key: K; label: ReactNode };
 export type FormStatusbarProps<K extends string> = { states: readonly FormStatusStep<K>[]; activeKey: K; statusLabel: string; actionsLabel: string; children?: ReactNode };
 
-/** Presentation only: steps are read-only indicators; the feature owns workflow and all permitted actions. */
+/**
+ * قاعدة أحمد 7 ديسمبر 2026 (بعد مراجعة الشكل): **الشريط صف أزرار بارتفاع واحد، وممنوع جواه أي نص متغير الطول.**
+ * النص مكانه منطقة نص، والشريط مكانه أزرار. عشان كده أسباب الأزرار المقفولة بتتجمع تحت الشريط في منطقة لوحدها:
+ * عمود واحد بمحاذاة واحدة، سطر لكل زرار بيبدأ باسم الزرار، وأكتر من سببين بيتجمعوا تحت «ليه الأزرار دي مقفولة؟».
+ * المنطق (aria-describedby لكل زرار على سطره) في ReasonedButton، ومش بيتغير.
+ */
 export function FormStatusbar<K extends string>({ states, activeKey, statusLabel, actionsLabel, children }: FormStatusbarProps<K>) {
   const [open, setOpen] = useState(false), actionsId = useId(), toggle = useRef<HTMLButtonElement>(null);
   const hasActions = Children.toArray(children).length > 0, expanded = open && hasActions;
+  // سطور أسباب الأزرار: الأزرار بتسجّلها بترتيب الرندر، والمنطقة دي هي اللي بترسمها (مش الشريط).
+  const [lines, setLines] = useState<ReasonLine[]>([]);
+  const register = useCallback((line: ReasonLine | null, id: string) => {
+    setLines(previous => {
+      const rest = previous.filter(item => item.id !== id);
+      return line ? [...rest, line] : rest;
+    });
+  }, []);
   useEffect(() => { if (!hasActions) setOpen(false); }, [hasActions]);
   useEffect(() => {
     if (!expanded) return;
@@ -23,13 +37,21 @@ export function FormStatusbar<K extends string>({ states, activeKey, statusLabel
     doc.addEventListener('keydown', onKey);
     return () => doc.removeEventListener('keydown', onKey);
   }, [expanded, actionsId]);
+  const line = (item: ReasonLine) => <p key={item.id} id={item.id} role="status" className="disabled-reason"><b>{item.label}</b> — {item.reason}</p>;
   return <div className="wahy-form-statusbar" data-actions={expanded ? 'open' : 'closed'}>
     <ol className="wahy-form-states" aria-label={statusLabel}>
       {states.map(s => <li key={s.key} className={'wahy-form-state' + (s.key === activeKey ? ' active' : '')} aria-current={s.key === activeKey ? 'step' : undefined}>{s.label}</li>)}
     </ol>
     {hasActions && <>
       <button ref={toggle} type="button" className="wahy-form-actions-toggle" aria-expanded={expanded} aria-controls={actionsId} onClick={() => setOpen(v => !v)}>{expanded ? 'إخفاء الإجراءات' : 'إجراءات'}</button>
-      <div className="wahy-form-state-actions" id={actionsId} role="group" aria-label={actionsLabel}>{children}</div>
+      <div className="wahy-form-state-actions" id={actionsId} role="group" aria-label={actionsLabel}>
+        <ReasonLinesContext.Provider value={register}>{children}</ReasonLinesContext.Provider>
+      </div>
     </>}
+    {lines.length > 0 && <div className="wahy-form-statusbar-reasons" role="group" aria-label="أسباب الأزرار المقفولة">
+      {lines.length > 2
+        ? <details className="wahy-form-statusbar-reasons-more"><summary>ليه الأزرار دي مقفولة؟</summary>{lines.map(line)}</details>
+        : lines.map(line)}
+    </div>}
   </div>;
 }

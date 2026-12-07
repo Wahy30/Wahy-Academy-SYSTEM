@@ -89,7 +89,7 @@ function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor,
     case 'decisionMetrics': return <><DecisionMetrics /><WeeklySummary /></>;
     case 'reports': return <Reports me={me} initialTab={args.tab} initialBasis={args.basis} />;
     case 'systemHealth': return <SystemHealth me={me} />;
-    case 'families': return <Families me={me} initialId={familyId} onOpenInvoice={openInvoice} onOpenStatement={openStatement} />;
+    case 'families': return <Families me={me} record={args.record} lost={args.tab === 'lost'} onOpen={(id) => navigate('families', { record: id })} onCreate={() => navigate('families', { record: 'new' })} onLost={() => navigate('families', { tab: 'lost' })} onBack={() => navigate('families')} onOpenInvoice={openInvoice} onOpenStatement={openStatement} />;
     case 'pipeline': return <Pipeline me={me} onOpenFamily={openFamily} />;
     case 'teachers': return <Teachers me={me} record={args.record} onOpen={(id) => navigate('teachers', { record: id })} onCreate={() => navigate('teachers', { record: 'new' })} onBack={() => navigate('teachers')} />;
     case 'trials': return <Trials me={me} record={args.record} rebook={args.tab === 'rebook'} onOpen={(id) => navigate('trials', { record: id })} onCreate={() => navigate('trials', { record: 'new' })} onRebook={(id) => navigate('trials', { record: id, tab: 'rebook' })} onBack={() => navigate('trials')} />;
@@ -157,18 +157,18 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
   const routeKey = page + ':' + (familyId ?? '') + ':' + JSON.stringify(args);
   useEffect(() => { rememberPage(me.user.id, route); }, [me.user.id, routeKey]);
   const navigate = (next: Page, nextArgs: PageArgs = {}) => push({ page: next, args: nextArgs });
-  const openFamily = (id: string) => { if (canOpenPage(me, 'families')) push({ page: 'families', familyId: id, args: {} }); };
+  const openFamily = (id: string) => { if (canOpenPage(me, 'families')) push({ page: 'families', familyId: id, args: { record: id } }); };
   // R1: صفحة الفاتورة الصادرة بتيجي من الرابط (#/billing/<id>) — نفس مسار فتح الفاتورة من القايمة.
-  const openInvoice = (id: string) => { if (canOpenPage(me, 'billing')) push({ page: 'billing', familyId: id, args: {} }); };
+  const openInvoice = (id: string) => { if (canOpenPage(me, 'billing')) push({ page: 'billing', familyId: id, args: { record: id } }); };
   // كشف حساب الأسرة شاشة مستقلة (طلب أحمد 5 ديسمبر): رابط من القسم على البطاقة + لينك مباشر.
-  const openStatement = (id: string) => { if (canOpenPage(me, 'billingStatement')) push({ page: 'billingStatement', familyId: id, args: {} }); };
+  const openStatement = (id: string) => { if (canOpenPage(me, 'billingStatement')) push({ page: 'billingStatement', familyId: id, args: { record: id } }); };
   // صفحة كتابة تقرير التقدم (قرار 4: صفحة كاملة): موجود ← #/progressReport/<id>، جديد ← #/progressReport?sub=..&month=..
   const openReport = (reportId: string, month?: string) => {
     if (!canOpenPage(me, 'progressReport')) return;
     if (reportId.startsWith('new:')) push({ page: 'progressReport', args: { sub: reportId.slice(4), ...(month ? { month } : {}) } });
-    else push({ page: 'progressReport', familyId: reportId, args: {} });
+    else push({ page: 'progressReport', familyId: reportId, args: { record: reportId } });
   };
-  const openDraftEditor = (id: string, draftId?: string) => { if (canOpenPage(me, 'issueInvoice')) push({ page: 'issueInvoice', familyId: id, args: draftId ? { draft: draftId } : {} }); }; // «تعديل المسودة» من قائمة الفواتير (طلب أحمد 2:20 ص) — بمُعرّف المسودة نفسه (Gemini 121)
+  const openDraftEditor = (id: string, draftId?: string) => { if (canOpenPage(me, 'issueInvoice')) push({ page: 'issueInvoice', familyId: id, args: { record: id, ...(draftId ? { draft: draftId } : {}) } }); }; // «تعديل المسودة» من قائمة الفواتير (طلب أحمد 2:20 ص) — بمُعرّف المسودة نفسه (Gemini 121)
   useEffect(() => { // Back/Forward ولينك اتلزق في نفس التاب: المتصفح بيغير الهاش والشل بيتبعه — مفيش خروج ولا شاشة دخول في النص
     const follow = () => setRoute(guarded(parseHash(window.location.hash)));
     const onPop = () => {

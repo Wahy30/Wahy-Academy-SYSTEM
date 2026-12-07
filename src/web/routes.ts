@@ -40,7 +40,12 @@ export const ROUTE_TABLE = {
   home: [{ key: 'home', label: 'الرئيسية', section: 'dashboard' }],
   decisionMetrics: [{ key: 'decisionMetrics', label: 'لوحة القرارات', section: 'reports' }],
   reports: [{ key: 'reports', label: 'التقارير', section: 'reports' }],
-  families: [{ key: 'families', label: 'الأسر', section: 'sales' }],
+  families: [
+    { key: 'families', label: 'الأسر', section: 'sales' },
+    { key: 'families.lost', label: 'عملاء يحتاجون متابعة', section: 'sales', args: { tab: 'lost' }, parent: 'families' },
+    { key: 'families.new', label: 'إضافة أسرة', section: 'sales', args: { record: 'new' }, parent: 'families' },
+    { key: 'families.record', label: 'أسرة', section: 'sales', args: { record: '*' }, parent: 'families' },
+  ],
   pipeline: [{ key: 'pipeline', label: 'مراحل المبيعات', section: 'sales' }],
   conversations: [{ key: 'conversations', label: 'المحادثات', section: 'sales' }],
   broadcasts: [{ key: 'broadcasts', label: 'الإرسال لشريحة', section: 'sales' }],
@@ -70,6 +75,8 @@ export const ROUTE_TABLE = {
     { key: 'billing', label: 'فواتير الأسر', section: 'accounts' },
     // التابات: نفس الشاشة، هوية مختلفة. الاسم هنا هو اللي الشريط هيستخدمه لما الشاشة تبطّل تمرر تابها (م٢).
     { key: 'billing.payments', label: 'سجل المدفوعات', section: 'accounts', args: { tab: 'payments' }, parent: 'billing' },
+    // الفاتورة المفتوحة سجل: `#/billing/<id>` — الشريط بيقول «فاتورة» مش «فواتير الأسر».
+    { key: 'billing.invoice', label: 'فاتورة', section: 'accounts', args: { record: '*' }, parent: 'billing' },
     // مراجعة طلبات الدفع للمالك والأدمن بس — نفس شرط الشاشة (billing/ui/client.ts:29) في مكان الصلاحية الموحد.
     // قرار ٧ ديسمبر ٢٠٢٦: المحاسب بيشوف القايمة للقراءة بس (هو اللي بيسجّل الدفعات، ولو مش شايف المعلّق
     // بيسجّل نفس الدفعة مرتين). المبيعات لسه قرار مفتوح — مش مكتوبة هنا عن قصد.

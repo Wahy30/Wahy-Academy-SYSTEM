@@ -176,24 +176,47 @@ export async function computeFingerprint(db: D1Database): Promise<string> {
   parts.push('seq:' + String(row['seq'] ?? '0'));
   return sha256(parts.join('|'));
 }
-export async function readFingerprint(db: D1Database): Promise<string | null> {
+/** عدد صفوف الجدول المشتق — جزء من قرار «محدّث ولا قديم» (شوف `recomputeIfStale`). */
+export async function derivedRowCount(db: D1Database): Promise<number> {
+  const r = await db.prepare('SELECT COUNT(*) AS c FROM reconciliation_issues').first<{ c: number }>();
+  if (!r || !Number.isSafeInteger(r.c) || r.c < 0) throw new Error('reconciliation table count unavailable');
+  return r.c;
+}
+export interface StoredFingerprint { fingerprint: string; rows: number | null }
+/** البصمة المحفوظة + عدد صفوف الجدول وقت الحفظ. `rows` فاضي = صف قديم أو قراءة فاسدة = نعتبرها قديمة. */
+export async function readFingerprintState(db: D1Database): Promise<StoredFingerprint | null> {
   const r = await db.prepare('SELECT value_json FROM settings WHERE key=?1 AND deleted_at IS NULL').bind(FINGERPRINT_KEY).first<{ value_json: string }>();
   if (!r) return null;
-  try { const v = JSON.parse(r.value_json) as { fingerprint?: unknown }; return typeof v?.fingerprint === 'string' ? v.fingerprint : null; } catch { return null; }
+  try {
+    const v = JSON.parse(r.value_json) as { fingerprint?: unknown; rows?: unknown };
+    if (typeof v?.fingerprint !== 'string') return null;
+    const rows = typeof v.rows === 'number' && Number.isSafeInteger(v.rows) && v.rows >= 0 ? v.rows : null;
+    return { fingerprint: v.fingerprint, rows };
+  } catch { return null; }
+}
+export async function readFingerprint(db: D1Database): Promise<string | null> {
+  return (await readFingerprintState(db))?.fingerprint ?? null;
 }
 /** البصمة بتتحفظ **بعد** إعادة حساب ناجحة بس — عشان ما نقولش «الجدول محدّث» وهو مش محدّث. */
-export async function saveFingerprint(db: D1Database, fingerprint: string, now: Date = new Date()): Promise<void> {
+export async function saveFingerprint(db: D1Database, fingerprint: string, now: Date = new Date(), rows: number | null = null): Promise<void> {
   const at = now.toISOString();
   await db.prepare(`INSERT INTO settings(id,key,value_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?4)
     ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json, updated_at=excluded.updated_at`)
-    .bind(ulid(), FINGERPRINT_KEY, JSON.stringify({ fingerprint, at }), at).run();
+    .bind(ulid(), FINGERPRINT_KEY, JSON.stringify({ fingerprint, at, rows }), at).run();
 }
 /** الـcron كل ٥ دقايق: لو البصمة اتغيّرت من آخر إعادة حساب ناجحة، نعيد الحساب كامل ونحفظ البصمة الجديدة. */
 export async function recomputeIfStale(db: D1Database, now: Date = new Date()): Promise<{ recomputed: boolean; fingerprint: string }> {
   const fingerprint = await computeFingerprint(db);
-  if (await readFingerprint(db) === fingerprint) return { recomputed: false, fingerprint };
+  const stored = await readFingerprintState(db);
+  const rows = await derivedRowCount(db);
+  // قرار ٧ ديسمبر ٢٠٢٦ (بعد عيب الستيدج): الجدول المشتق **نفسه** جزء من القرار.
+  // 0192 و0193 كل واحد بينتهي بـ`DELETE FROM reconciliation_issues`، و`computeFingerprint` مش بتقرا
+  // الجدول ده خالص. فإعادة حساب تحصل بين الميجريشنين (أو بعد 0192 وقبل 0193) بتحفظ بصمة مطابقة،
+  // والمسح بعدها مش بيبان: العدّاد بيرجع صفر و`can_close` true من غير أي تغيير في الداتا.
+  // ضمانة: العدد المحفوظ لازم يطابق عدد الصفوف دلوقتي، وإلا نعيد الحساب كامل.
+  if (stored && stored.fingerprint === fingerprint && stored.rows === rows) return { recomputed: false, fingerprint };
   await recomputeAll(db);
-  await saveFingerprint(db, fingerprint, now);
+  await saveFingerprint(db, fingerprint, now, await derivedRowCount(db));
   return { recomputed: true, fingerprint };
 }
 /** هوك الـcron: الفشل بيتسجل في `hooks.failed` وبينبّه زي أي هوك تاني. */
@@ -223,7 +246,7 @@ export async function recomputeAndVerify(db: D1Database, now: Date = new Date())
   const t = new Set(tableRows.map((r) => r.key)), v = new Set(viewRows.map((r) => r.key));
   const missing = [...v].filter((k) => !t.has(k)), extra = [...t].filter((k) => !v.has(k));
   const ok = missing.length === 0 && extra.length === 0 && tableRows.length === viewRows.length;
-  if (ok) await saveFingerprint(db, await computeFingerprint(db), now);
+  if (ok) await saveFingerprint(db, await computeFingerprint(db), now, tableRows.length);
   return { ok, table: tableRows.length, views: viewRows.length, missing, extra };
 }
 export interface PeriodEquivalence { period: string; table: number; views: number }

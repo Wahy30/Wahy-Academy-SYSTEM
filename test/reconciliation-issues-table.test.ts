@@ -4,7 +4,7 @@
 import { beforeAll, it } from 'vitest';
 import { createCard } from './support/families-harness';
 import { env, expect, resetFamilies, admin, ctx, run, ulid } from './support/accounting-review-2';
-import { recomputeAll, periodEquivalence, tableIssueSet, viewIssueSet, computeFingerprint, readFingerprint, recomputeAndVerify, recomputeIfStale } from '../src/modules/billing/reconciliation-issues-store';
+import { recomputeAll, periodEquivalence, tableIssueSet, viewIssueSet, computeFingerprint, readFingerprint, recomputeAndVerify, recomputeIfStale, derivedRowCount, saveFingerprint } from '../src/modules/billing/reconciliation-issues-store';
 
 beforeAll(resetFamilies, 120000);
 let phone = 910;
@@ -48,4 +48,27 @@ it('الجدول يطابق الـ13 view لكل فترة، وإعادة الح�
   expect((await recomputeIfStale(env.DB)).recomputed).toBe(true);
   expect((await recomputeIfStale(env.DB)).recomputed).toBe(false);
   expect((await periodEquivalence(env.DB, ['2026-12']))[0]).toEqual({ period: '2026-12', table: 1, views: 1 });
+});
+
+// ٧ ديسمبر ٢٠٢٦ — عيب الستيدج: مسح الجدول المشتق من غير أي تغيير في المصدر خلّى العدّاد صفر
+// و`can_close` true (شهر ٢٠٢٦-٠٩ و٢٠٢٦-١٠ و٢٠٢٦-١٢ كلهم بقوا صفر مع إن الداتا ما اتغيّرتش).
+// السبب: البصمة كانت بتقرا جداول المصدر بس، والجدول المشتق بيتفضّى من الميجريشن (0192/0193).
+it('مسح الجدول المشتق من غير تغيير في المصدر بيعيد الحساب ومش بيخلّي العدّاد صفر', async () => {
+  await orphanInvoice('2026-09-20T09:00:00.000Z');
+  await recomputeAll(env.DB);
+  const rows = await derivedRowCount(env.DB);
+  expect(rows).toBeGreaterThan(0);
+  await saveFingerprint(env.DB, await computeFingerprint(env.DB), new Date(), rows);
+  // جدول مطابق + بصمة محفوظة = مفيش إعادة حساب (مفيش شغل زيادة على كل قراءة).
+  expect((await recomputeIfStale(env.DB)).recomputed).toBe(false);
+  // الميجريشن بيمسح الجدول المشتق بس — المصدر ما اتغيّرش ولا صف.
+  await env.DB.prepare('DELETE FROM reconciliation_issues').run();
+  expect(await derivedRowCount(env.DB)).toBe(0);
+  expect((await recomputeIfStale(env.DB)).recomputed).toBe(true);
+  expect(await derivedRowCount(env.DB)).toBe(rows);
+  expect((await recomputeIfStale(env.DB)).recomputed).toBe(false);
+  // صف بصمة قديم (قبل ما `rows` تتسجّل) بيعيد الحساب مرة واحدة بدل ما يتعامل كأنه محدّث.
+  await env.DB.prepare("UPDATE settings SET value_json=json_remove(value_json,'$.rows') WHERE key='ledger.reconciliation_fingerprint'").run();
+  expect((await recomputeIfStale(env.DB)).recomputed).toBe(true);
+  expect((await recomputeIfStale(env.DB)).recomputed).toBe(false);
 });

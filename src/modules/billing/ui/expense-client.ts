@@ -2,11 +2,11 @@
 import { type Currency } from '../../../contracts/types';
 import { isIsoDate } from '../../../shared/time';
 import { api,HttpError,RequestError,errorText,type Me } from '../../../web/api';
-import { expenseUiGrant,expenseReadUiGrant,manualAdUiGrant } from '../../../web/access';
+import { expenseUiGrant,expenseReadUiGrant,expenseManageUiGrant,manualAdUiGrant } from '../../../web/access';
 import { todayInCairo } from '../../../web/format';
 import { validId,validCurrency,validAmount } from './client';
 import { parseMinor } from './money';
-export const expenseGrant=expenseUiGrant,expenseReadGrant=expenseReadUiGrant,adGrant=manualAdUiGrant;
+export const expenseGrant=expenseUiGrant,expenseReadGrant=expenseReadUiGrant,expenseManage=expenseManageUiGrant,adGrant=manualAdUiGrant;
 export const expenseStates={draft:'مسودة محفوظة',confirmed:'مصروف مؤكد',cancelled:'مسودة ملغاة',voided:'مصروف معكوس'} as const;
 // Browser-safe mirrors of accounting-review-11 expense-labels.ts and accounting-reasons.ts; codes, not free text.
 export const payees={software_provider:'مزود برامج',advertising_platform:'منصة إعلانية',marketing_provider:'مزود تسويق',training_provider:'مزود تدريب',telecom_provider:'مزود اتصالات',financial_provider:'مزود خدمات مالية',government_entity:'جهة حكومية',operational_supplier:'مورد تشغيل',charity_organization:'جهة خيرية'};
@@ -109,6 +109,8 @@ export async function readExpense(me:Me,id:string,minVersion:number,s:AbortSigna
 export async function execute(me:Me,intent:Intent,s:AbortSignal):Promise<WriteResult>{
  if(intent.kind==='ad'){if(!adGrant(me))throw denied();if(!validSpend(intent.spend))throw invalid();const x=object(await call('POST','/billing/ad-spend/manual',intent.spend,s));if(!validId(x.entry_id))throw malformed();return {kind:'ad',entry_id:x.entry_id};}
  if(!expenseGrant(me))throw denied();
+ // الإنشاء للمحاسب كمان (قرار ٧ ديسمبر)؛ باقي العمليات على بوابة السيرفر نفسها (مالك/أدمن).
+ if(intent.kind!=='create'&&!expenseManage(me))throw denied();
  if(intent.kind==='create'){if(!validFacts(intent.facts)||!uuid(intent.key))throw invalid();return {kind:'expense',ack:ack(await call('POST','/billing/expenses',{expense:intent.facts,idempotency_key:intent.key},s)),terminal:false};}
  if(intent.kind==='revise'){if(!validId(intent.id)||!version(intent.version)||!validFacts(intent.facts))throw invalid();return {kind:'expense',ack:ack(await call('PATCH',pathFor(intent.id),{expense_id:intent.id,expected_version:intent.version,expense:intent.facts},s),intent.id,intent.version,true),terminal:false};}
  const row=intent.row;if(!validId(row.expense_id)||!version(row.version))throw invalid();
@@ -125,7 +127,7 @@ export async function execute(me:Me,intent:Intent,s:AbortSignal):Promise<WriteRe
 export function createExpenseWriter(me:Me){
  const actor=me.user.id,role=me.user.role,attempts=new Map<string,string>();
  return async (current:Me,intent:Intent,s:AbortSignal):Promise<WriteResult>=>{
-  if(current.user.id!==actor||current.user.role!==role||!(intent.kind==='ad'?adGrant(current):expenseGrant(current)))throw denied();
+  if(current.user.id!==actor||current.user.role!==role||!(intent.kind==='ad'?adGrant(current):intent.kind==='create'?expenseGrant(current):expenseManage(current)))throw denied();
   if(intent.kind==='create'||intent.kind==='ad'){
    const key=intent.kind==='create'?intent.key:intent.spend.idempotency_key;
    if(!uuid(key)||(intent.kind==='create'?!validFacts(intent.facts):!validSpend(intent.spend)))throw invalid();

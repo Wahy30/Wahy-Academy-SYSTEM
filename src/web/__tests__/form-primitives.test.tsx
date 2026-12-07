@@ -16,6 +16,7 @@ const key = async (el: HTMLElement, value: string) => { await act(async () => { 
 const tabs = () => Array.from(host.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
 const activePanel = () => host.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden])');
 const formCss = readFileSync(new NodeURL('../form/form.css', import.meta.url), 'utf8');
+const stylesCss = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
 const globalCss = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
 const tokens = readFileSync(new NodeURL('../tokens.css', import.meta.url), 'utf8');
 
@@ -111,9 +112,11 @@ it('شاشة السجل بشكل أودو: data-record بس لما فيه شري
   expect(host.querySelector('.wahy-form-view')!.getAttribute('data-record')).toBe('true');
   await render(<FormViewLayout statusbar={<div>حالة</div>}><FormSheet>سجل</FormSheet></FormViewLayout>);
   expect(host.querySelector('.wahy-form-view')!.getAttribute('data-record')).toBe('true');
-  // بادينج main بيتشال بس على شاشة السجل، والحوارات (dialog) عمرها ما بتاخد هامش (عشان توسيطها).
-  expect(formCss).toContain('main:has(.wahy-form-view[data-record]) { padding: 0; }');
-  expect(formCss).toMatch(/:not\(dialog\)/);
+  // إطار الصفحة مبقاش قاعدة شاشة على main: الكومبوننت بيطلبه (data-chrome="flush") والقواعد في styles.css.
+  expect(formCss).not.toMatch(/main:has\(/);
+  expect(stylesCss).toContain('main[data-chrome="flush"] { padding: 0; }');
+  // والحوارات (dialog) عمرها ما بتاخد هامش (عشان توسيطها).
+  expect(stylesCss).toMatch(/:not\(dialog\)/);
   // وصف الصفحة بيستخبى بصريًا بس، وعناوين جوه الفورم نفسه مش بتتأثر.
-  expect(formCss).toContain('.screen-heading:not(.wahy-form-view *)');
+  expect(stylesCss).toContain('.screen-heading:not(.wahy-form-view *)');
 });

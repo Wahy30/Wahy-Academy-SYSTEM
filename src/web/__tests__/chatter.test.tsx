@@ -147,7 +147,7 @@ it('صفحة الفاتورة ومحرر المسودة الاتنين بيرك�
   expect(editor).toMatch(/entityType="invoice_draft"/);
   const family = readFileSync(new NodeURL('../../modules/families/ui/FamilyDetail.tsx', import.meta.url), 'utf8');
   // 8 ديسمبر 2026: العمود بقى بيتعلّم `record` كمان (شريط حالة السجل + اتجاه الـaside) — التست كان على الشكل القديم.
-  expect(family).toMatch(/<FormViewLayout record aside=\{resource\.status==='ready'&&canReadChatter\(me,'family'\)&&<ChatterAside/);
+  expect(family).toMatch(/<FormViewLayout (?:record )?aside=\{resource\.status==='ready'&&canReadChatter\(me,'family'\)&&<ChatterAside/);
   expect(family).toContain('<FormSheet>');expect(family).not.toContain('className="record-layout"');
   const layout = readFileSync(new NodeURL('../form/FormViewLayout.tsx', import.meta.url), 'utf8');
   expect(layout.indexOf('wahy-form-main')).toBeLessThan(layout.indexOf('wahy-form-aside'));

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import './form.css';
+import { useDeclareFlushChrome } from './pageChrome';
 
 export type FormViewLayoutProps = { children: ReactNode; statusbar?: ReactNode; aside?: ReactNode; dir?: 'rtl' | 'ltr';
   /** الصفحة صفحة سجل — بتاخد شكل أودو حتى لو مفيش شريط حالة ولا شاتر. */ record?: boolean;
@@ -12,6 +13,8 @@ export function FormViewLayout({ children, statusbar, aside, notices, dir = 'rtl
   // قرار 7 ديسمبر (فحص بصري على 1440): الشكل مربوط بالسجل نفسه مش بحاجة اختيارية جواه.
   // ربطه بالشريط أو الشاتر كان بيخلي سجل من غير شريط ياخد شكل كارت بهامش رمادي.
   const isRecord = record ?? (hasStatusbar || hasAside);
+  // شاشة السجل بتطلب إطار الصفحة اللازق من الشل (بادينج main = 0) — مش form.css هو اللي يستنتجه.
+  useDeclareFlushChrome(isRecord);
   return <div className="wahy-form-view" dir={dir} data-record={isRecord || undefined}><div className="wahy-form-layout" data-has-aside={hasAside}>
     <div className="wahy-form-main" dir={dir}>
       {hasStatusbar && <div className="wahy-form-statusbar-slot">{statusbar}</div>}

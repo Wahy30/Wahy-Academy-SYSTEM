@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { canOpenPage } from '../access';
 import type { Me, Role } from '../api';
 import { Staff } from '../../modules/billing/ui/Staff';
+import { PanelHost } from '../shell/ControlPanel';
 const perms = ['payroll.read', 'payroll.manage', 'billing.read', 'billing.recordPayment', 'account.self'];
 const me = (role: Role, permissions = perms): Me => ({ user: { id: 'fictional-' + role, name: 'تجريبي', username: 'fake', role, totp_enabled: true, mfa_required: true }, permissions });
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
@@ -27,6 +28,8 @@ describe('شاشة العاملين', () => {
   beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
   afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
   const button = (text: string) => Array.from(host.querySelectorAll('button')).find((b) => b.textContent === text);
+  // الشاشة بتعلن شريطها والحاوية هي اللي بترسمه — فالتست لازم يركّب الحاوية ويستنى الشريط.
+  const waitForToolbar = () => vi.waitFor(async () => { await act(async () => {}); expect(host.querySelector('.wahy-odoo-panel input[type="search"]')).toBeTruthy(); });
   it('بتفتح للمالك والأدمن والمحاسب، ومش بتفتح للمدرس', () => {
     expect(canOpenPage(me('owner'), 'staff')).toBe(true);
     expect(canOpenPage(me('admin'), 'staff')).toBe(true);
@@ -34,7 +37,8 @@ describe('شاشة العاملين', () => {
   });
   it('بتعرض بطاقة العامل بكل خاناتها من القسم المختار', async () => {
     const { calls } = mock();
-    await act(async () => root.render(<Staff me={me('owner')} />));
+    await act(async () => root.render(<PanelHost page="staff" args={{}} onNavigate={() => {}}><Staff me={me('owner')} /></PanelHost>));
+    await waitForToolbar();
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     expect(host.textContent).toContain('عامل تجريبي');
     expect(host.textContent).toContain('محاسب');
@@ -44,7 +48,8 @@ describe('شاشة العاملين', () => {
   });
   it('إضافة عامل: الزرار شغال مع اسم ناقص، بيرجّع التركيز للاسم، ومفيش POST', async () => {
     const { calls } = mock();
-    await act(async () => root.render(<Staff me={me('owner')} />));
+    await act(async () => root.render(<PanelHost page="staff" args={{}} onNavigate={() => {}}><Staff me={me('owner')} /></PanelHost>));
+    await waitForToolbar();
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     await act(async () => button('إضافة عامل')!.click());
     const save = button('إضافة العامل')!;
@@ -57,7 +62,8 @@ describe('شاشة العاملين', () => {
   });
   it('تغيير القسم مبيقفلش فورم الإضافة (QA 5 ديسمبر: الفورم كان بيختفي أول ما تختار القسم)', async () => {
     mock();
-    await act(async () => root.render(<Staff me={me('owner')} />));
+    await act(async () => root.render(<PanelHost page="staff" args={{}} onNavigate={() => {}}><Staff me={me('owner')} /></PanelHost>));
+    await waitForToolbar();
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     await act(async () => button('إضافة عامل')!.click());
     const select = host.querySelector('select')!;
@@ -70,7 +76,8 @@ describe('شاشة العاملين', () => {
   });
   it('إضافة عامل مكتمل بيبعت البودي الصح للقسم المختار', async () => {
     const { calls } = mock();
-    await act(async () => root.render(<Staff me={me('owner')} />));
+    await act(async () => root.render(<PanelHost page="staff" args={{}} onNavigate={() => {}}><Staff me={me('owner')} /></PanelHost>));
+    await waitForToolbar();
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     await act(async () => button('إضافة عامل')!.click());
     const form = host.querySelector('form')!;

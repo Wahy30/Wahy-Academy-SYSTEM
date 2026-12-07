@@ -4,6 +4,8 @@ import { errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { EmptyState } from '../../../web/components';
 import { ListView } from '../../../web/list/ListView';
+import { useToolbar } from '../../../web/shell/ControlPanel';
+import { browserSearchKey } from '../../../shared/search';
 import { Result, Table } from './parts';
 import { formatDate } from '../../../web/format';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
@@ -55,6 +57,15 @@ export function Staff({ me, onOpenPayroll }: { me: Me; onOpenPayroll?: () => voi
   const list = departments.resource.status === 'ready' && (department || departments.resource.data[0]?.code) ? (department || departments.resource.data[0]!.code) : '';
   const staff = useResource(list ? 'staff:' + me.user.id + ':' + list : null, (s) => loadStaff(me, list, s));
   const canEdit = me.user.role === 'owner' || me.user.role === 'admin';
+  // حاوية واحدة لكل الشاشات (قرار أحمد 8 ديسمبر 2026): القسم والبحث وزر الإضافة في شريط التحكم،
+  // مش عناصر مبعترة في نص الصفحة.
+  const [query, setQuery] = useState('');
+  const depts = departments.resource.status === 'ready' ? departments.resource.data : null;
+  useToolbar({
+    actions: canEdit && !adding ? <button type="button" className="primary-action" disabled={busy} onClick={() => { setAdding(true); setEditing(null); }}>إضافة عامل</button> : undefined,
+    search: { label: 'بحث باسم العامل أو الوظيفة أو التليفون', value: query, onChange: setQuery, placeholder: 'اسم أو وظيفة أو رقم' },
+    filters: depts ? <label>القسم<select value={list} onChange={(e) => { setDepartment(e.target.value); setEditing(null); }}>{depts.map((x) => <option key={x.code} value={x.code}>{x.label_ar}</option>)}</select></label> : null,
+  }, JSON.stringify([query, list, canEdit, adding, busy, depts?.length ?? 0]));
   async function act(fn: () => Promise<unknown>, done: string) {
     setBusy(true); setNotice(null);
     try { await fn(); setNotice({ ok: true, text: done }); setAdding(false); setEditing(null); staff.reload(); } catch (e) { setNotice({ ok: false, text: errorText(e) }); } finally { setBusy(false); }
@@ -64,18 +75,16 @@ export function Staff({ me, onOpenPayroll }: { me: Me; onOpenPayroll?: () => voi
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <Result resource={departments.resource} reload={departments.reload}>{(depts) => <>
       {/* QA 5 ديسمبر: تغيير القسم مبيقفلش فورم الإضافة — الفورم كان بيختفي أول ما تختار القسم */}
-      <div className="billing-fields"><label>القسم<select value={list} onChange={(e) => { setDepartment(e.target.value); setEditing(null); }}>{depts.map((x) => <option key={x.code} value={x.code}>{x.label_ar}</option>)}</select></label></div>
       {!canEdit && <p className="hint">تعديل بطاقات العاملين للمالك والأدمن بس. كلّم المالك لو فيه بيانات ناقصة.</p>}
-      {canEdit && !adding && <button type="button" className="primary-action" disabled={busy} onClick={() => { setAdding(true); setEditing(null); }}>إضافة عامل</button>}
       {canEdit && adding && <StaffForm title="عامل جديد" canEdit={canEdit} busy={busy} onCancel={() => setAdding(false)} onSave={(body) => void act(() => createStaffMember(me, { department_code: list, ...body }), 'اتضافت بطاقة العامل.')} />}
-      <Result resource={staff.resource} reload={staff.reload}>{(rows) => rows.length === 0 ? <EmptyState message="مفيش عاملين في القسم ده." /> : <ListView label="العاملين" rows={rows} rowKey={m=>m.id} tableLayout="plain" tableAdapter={Table} columns={[
+      <Result resource={staff.resource} reload={staff.reload}>{(rows) => { const needle = browserSearchKey(query); const shown = needle === '' ? rows : rows.filter((m) => browserSearchKey((m.display_label ?? '') + ' ' + (m.job_title ?? '') + ' ' + (m.phone ?? '')).includes(needle)); return shown.length === 0 ? <EmptyState message={needle === '' ? 'مفيش عاملين في القسم ده.' : 'مفيش عامل مطابق للبحث في القسم ده.'} /> : <ListView label="العاملين" rows={shown} rowKey={m=>m.id} tableLayout="plain" tableAdapter={Table} columns={[
         {key:'name',label:'الاسم',headerScope:'col',render:m=><>{m.anonymized_at ? 'مخفي بطلب صاحبه' : m.display_label ?? 'مش متاح'}</>},
         {key:'job',label:'الوظيفة',headerScope:'col',render:m=><>{m.job_title ?? 'مش متاح'}</>},
         {key:'phone',label:'التليفون',headerScope:'col',dir:'ltr',render:m=><>{m.phone ?? 'مش متاح'}</>},
         {key:'hire',label:'تاريخ التعيين',headerScope:'col',render:m=><>{m.hire_date ? formatDate(m.hire_date) : 'مش متاح'}</>},
         {key:'status',label:'الحالة',headerScope:'col',render:m=><>{m.active === 1 ? 'شغال' : 'موقوف'}</>},
         {key:'action',label:'إجراءات',headerScope:'col',render:m=><>{canEdit && !m.anonymized_at ? <button type="button" className="billing-secondary" disabled={busy} onClick={() => { setEditing(editing === m.id ? null : m.id); setAdding(false); }}>{editing === m.id ? 'إغلاق' : 'تعديل'}</button> : null}</>}
-      ]}/>}</Result>
+      ]}/>; }}</Result>
       {canEdit && editing && (() => { const m = staff.resource.status === 'ready' ? staff.resource.data.find((x) => x.id === editing) : undefined; return m ? <StaffForm key={m.id} title={'تعديل بطاقة ' + (m.display_label ?? '')} member={m} canEdit={canEdit} busy={busy} onCancel={() => setEditing(null)} onSave={(body) => void act(() => reviseStaffMember(me, m.id, m.version, body), 'اتحفظت بطاقة العامل.')} /> : null; })()}
     </>}</Result>
   </section>;

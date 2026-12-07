@@ -63,10 +63,7 @@
    2) وصف الصفحة (PageHeader) بيستخبى بصريًا بس ويفضل لقارئ الشاشة — أودو مفيهوش سطر وصف فوق السجل.
    3) شريط الحالة شريط أبيض بعرض الفورم وتحته خط، والورقة في النص على خلفية رمادي لحد آخر الشاشة.
    4) الشاتر عمود جنب الفورم بطول الشاشة بخط فاصل، مش كارت. */
-main:has(.wahy-form-view[data-record]) { padding: 0; }
 /* قرار 7 ديسمبر (مراجعة CSS): الشرط لازم يتقيّد بحالة السجل. الفرع العريض `main` كان بيطبّق الهامش على كل صفحة في النظام. */
-main:has(.wahy-form-view[data-record]) > :not(:has(.wahy-form-view[data-record])):not(.wahy-form-view[data-record]):not(dialog):not(.screen-heading) { margin-inline: 2rem; }
-main:has(.wahy-form-view[data-record]) .screen-heading:not(.wahy-form-view *) { position: absolute; inline-size: 1px; block-size: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 .wahy-form-view[data-record] { min-block-size: calc(100dvh - var(--shell-bar-h, 46px) - var(--cp-h, 0px)); display: flex; flex-direction: column; background: var(--page); }
 .wahy-form-view[data-record] > .wahy-form-layout { flex: 1 1 auto; align-items: stretch; }
 .wahy-form-view[data-record] .wahy-form-main { display: flex; flex-direction: column; }
@@ -122,7 +119,6 @@ main:has(.wahy-form-view[data-record]) .screen-heading:not(.wahy-form-view *) { 
    - شريط الحالة لازق فوق وهو بيتمرر، والفراغ اللي تحت الصفحة (88px مساحة زرار المساعد) بيتشال من شاشة السجل.
    الموبايل (أقل من 768px) زي ما هو: الصفحة بتتمرر عادي، وتحت 476px مساحة لشيت الإجراءات الثابت. */
 @media (min-width: 768px) {
-  .content:has(.wahy-form-view[data-record]) { padding-block-end: 0; }
   /* مواصفة أحمد 7 ديسمبر 2026 (قياس: مصروف +67px واشتراك +36px سكرول على الصفحة): شاشة السجل كانت مضبوطة
      بس غلافها (main / section.billing-screen / …) لسه بياخد ارتفاع محتواه، فالصفحة بتطول. القاعدة دي على كل
      الأغلفة بين .content وشاشة السجل (بأي عمق لحد اتنين، زي main > section): طولها من الأب، مقصوصة،
@@ -131,9 +127,10 @@ main:has(.wahy-form-view[data-record]) .screen-heading:not(.wahy-form-view *) { 
      (ابن مباشر: panel.top = content.top)، فالطول هنا لازم يشيل الشريط العلوي بس. كان بيشيل `--cp-h`
      كمان فالحاوية تطلع أقصر من اللوحة + الشاشة بـ64.59px بالظبط، و`overflow: clip` يقص آخر 64.59px
      من شاشة السجل → شريط فاضي بعرض الشاشة في الآخر. */
-  .content:has(.wahy-form-view[data-record]) { block-size: calc(100dvh - var(--shell-bar-h, 46px)); min-block-size: 0; overflow: clip; }
-  .content:has(.wahy-form-view[data-record]) > *:has(.wahy-form-view[data-record]),
-  .content:has(.wahy-form-view[data-record]) > * > *:has(.wahy-form-view[data-record]) { min-block-size: 0; overflow: clip; flex: 1 1 auto; block-size: auto; }
+  /* 8 ديسمبر 2026 (0046): نفس القاعدة بقت على إطار الصفحة اللازق بدل :has من بره الكومبوننت. */
+  .content[data-chrome="flush"] { block-size: calc(100dvh - var(--shell-bar-h, 46px)); min-block-size: 0; overflow: clip; }
+  .content[data-chrome="flush"] > *:has(.wahy-form-view[data-record]),
+  .content[data-chrome="flush"] > * > *:has(.wahy-form-view[data-record]) { min-block-size: 0; overflow: clip; flex: 1 1 auto; block-size: auto; }
   /* مواصفة أحمد 7 ديسمبر 2026 (السكرول المزدوج): شاشة السجل طولها ثابت = الشاشة ناقص الشريط العلوي
      والكنترول بانل، والصفحة نفسها مبتتمررش — scrollHeight === innerHeight. التمرير جوه الشاشة بس. */
   .wahy-form-view[data-record] { block-size: calc(100dvh - var(--shell-bar-h, 46px) - var(--cp-h, 0px)); min-block-size: 0; overflow-y: auto; scrollbar-gutter: auto; }

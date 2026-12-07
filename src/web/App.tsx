@@ -57,6 +57,7 @@ import { FxRateSettings } from '../modules/billing/ui/FxRateSettings';
 import { Corrections } from '../modules/billing/ui/Corrections';
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 import { Tasks } from '../modules/tasks/ui/Tasks';
+import { useFlushChrome } from './form/pageChrome';
 const Imports = lazy(() => import('../modules/imports/ui/Imports').then(m => ({ default: m.Imports }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
 const ProgressReports = lazy(() => import('../modules/subscriptions/ui/ProgressReports').then(m => ({ default: m.ProgressReports }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
 const ProgressReportPage = lazy(() => import('../modules/subscriptions/ui/ProgressReportPage').then(m => ({ default: m.ProgressReportPage })));
@@ -257,13 +258,15 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
     return () => { window.removeEventListener('popstate', onPop); window.removeEventListener('hashchange', onHash); };
   }, [me, nav]);
   const go = (next: Page, nextArgs?: PageArgs) => { navigate(next, nextArgs); }; // السكرول بيتظبط في إفكت المسار تحت، مش هنا
+  // إطار الصفحة: شاشة السجل بتطلبه من الكومبوننت (FormViewLayout) والشل بيرسمه سمة على .content و main.
+  const flushChrome = useFlushChrome();
   // صفحة الأقسام: الشل بيبقى .launcher-shell والمحتوى .launcher-outlet (ستايل أحمد)
   return <div className={page === 'launcher' ? 'shell app-shell launcher-shell' : 'shell app-shell'}>
     <ShellBar me={me} page={page} args={args} familyId={familyId} onNavigate={go} onLogout={logout} assistant={<AssistantChat page={pageLabel(page)} />} />
-    <div className={page === 'launcher' ? 'content launcher-outlet' : 'content'}>
+    <div className={page === 'launcher' ? 'content launcher-outlet' : 'content'} data-chrome={flushChrome ? 'flush' : undefined}>
       {page === 'launcher' && unknownLink && <p role="alert" className="shell-route-notice">الرابط اللي اتفتح مش معروف. اتنقلت لصفحة الأقسام — اختار القسم من تحت.</p>}
       <PanelHost page={page} args={args} familyId={familyId} onNavigate={go} me={me}>
-        <main><PageTitleProvider route={routeLabel(page, args)}><NoticeProvider>{canOpenPage(me, page) ? <Suspense fallback={<LoadingState/>}><PageContent key={accessKey(me)+':'+page+':'+(page==='billing'?'':familyId??'')+':'+JSON.stringify(args)} page={page} args={args} me={me} refresh={refresh} familyId={familyId} openFamily={openFamily} openDraftEditor={openDraftEditor} openInvoice={openInvoice} openStatement={openStatement} openReport={openReport} navigate={go} /></Suspense> : <p role="alert">الصفحة مش متاحة لحسابك. لو محتاجها كلّم المالك أو المحاسب المسؤول.</p>}</NoticeProvider></PageTitleProvider></main>
+        <main data-chrome={flushChrome ? 'flush' : undefined}><PageTitleProvider route={routeLabel(page, args)}><NoticeProvider>{canOpenPage(me, page) ? <Suspense fallback={<LoadingState/>}><PageContent key={accessKey(me)+':'+page+':'+(page==='billing'?'':familyId??'')+':'+JSON.stringify(args)} page={page} args={args} me={me} refresh={refresh} familyId={familyId} openFamily={openFamily} openDraftEditor={openDraftEditor} openInvoice={openInvoice} openStatement={openStatement} openReport={openReport} navigate={go} /></Suspense> : <p role="alert">الصفحة مش متاحة لحسابك. لو محتاجها كلّم المالك أو المحاسب المسؤول.</p>}</NoticeProvider></PageTitleProvider></main>
       </PanelHost>
     </div>
   </div>;

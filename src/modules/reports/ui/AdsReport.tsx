@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { api, type Me } from '../../../web/api';
 import { ErrorState, LoadingState, StatusBadge } from '../../../web/components';
 import { DateField } from '../../../web/components';
+import { FilterSelect } from '../../../web/control-panel/FilterControls';
 import { todayInCairo } from '../../../web/format';
 import { currentReportMonth } from './periods';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
@@ -65,7 +66,7 @@ function FullAdsReport({ me }: { me: Me }) {
     <form noValidate className="reports-filter" onSubmit={apply}>
       <DateField label="من" value={draft.from} onChange={v => setDraft({ ...draft, from: v })} />
       <DateField label="لحد (مش شامل)" value={draft.to} onChange={v => setDraft({ ...draft, to: v })} />
-      <label>المستوى<select value={draft.level} onChange={e => setDraft({ ...draft, level: e.target.value })}><option value="campaign">الحملة</option><option value="adset">المجموعة</option><option value="ad">الإعلان</option></select></label>
+      <FilterSelect label="المستوى" value={draft.level} onChange={v => setDraft({ ...draft, level: v })} options={[{ value: 'campaign', label: 'الحملة' }, { value: 'adset', label: 'المجموعة' }, { value: 'ad', label: 'الإعلان' }]} />
       <button type="submit">عرض</button><button type="button" className="link" onClick={reload}>تحديث</button>
     </form>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}

@@ -3,7 +3,7 @@ import { ViewContainer } from '../../../web/ViewContainer';
 import { useEffect, useState } from 'react';
 import type { Me } from '../../../web/api';
 import { accessKey } from '../../../web/access';
-import { PageHeader } from '../../../web/components';
+import { PageHeader, UnavailablePage } from '../../../web/components';
 import { parseHash, toHash, type PageArgs } from '../../../web/hash-route';
 import { validId, readBilling, canDecide, type Invoice, type Mode, type RequestStatus, type SettlementKey, type DocumentFilter } from './client';
 import { RequestsReviewNote, ReturnedVoidNote } from './parts';
@@ -16,7 +16,7 @@ type Tab='invoices'|'payments'|'requests';
 const tabOf=(v?:string):Tab=>v==='payments'?'payments':v==='requests'?'requests':'invoices';
 const requestStatusOf=(s?:string):RequestStatus|''=>s===undefined?'pending':(s==='pending'||s==='confirmed'||s==='rejected'?s:'');
 export function Billing({me,initialInvoiceId,initialTab,initialStatus,initialSettlement,initialDocument,onOpenDraftEditor,onOpenInvoice,onCloseInvoice,onCreateInvoice}:{me:Me;initialInvoiceId?:string;initialTab?:string;initialStatus?:string;initialSettlement?:string;initialDocument?:string;onOpenDraftEditor?:(familyId:string,draftId?:string)=>void;onOpenInvoice?:(invoiceId:string)=>void;onCloseInvoice?:()=>void;onCreateInvoice?:()=>void}){
-  if(!readBilling(me))return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
+  if(!readBilling(me))return <UnavailablePage variant="section" need="محتاجة صلاحية قراءة الفواتير والمدفوعات." />;
   return <Screen key={me.user.id+accessKey(me)} me={me} initialInvoiceId={initialInvoiceId} initialTab={initialTab} initialStatus={initialStatus} initialSettlement={initialSettlement} initialDocument={initialDocument} onOpenDraftEditor={onOpenDraftEditor} onOpenInvoice={onOpenInvoice} onCloseInvoice={onCloseInvoice} onCreateInvoice={onCreateInvoice}/>;
 }
 function Screen({me,initialInvoiceId,initialTab,initialStatus,initialSettlement,initialDocument,onOpenDraftEditor,onOpenInvoice,onCloseInvoice,onCreateInvoice}:{me:Me;initialInvoiceId?:string;initialTab?:string;initialStatus?:string;initialSettlement?:string;initialDocument?:string;onOpenDraftEditor?:(familyId:string,draftId?:string)=>void;onOpenInvoice?:(invoiceId:string)=>void;onCloseInvoice?:()=>void;onCreateInvoice?:()=>void}){

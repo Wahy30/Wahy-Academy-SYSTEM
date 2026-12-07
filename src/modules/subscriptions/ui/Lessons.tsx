@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import type { Me } from '../../../web/api';
 import { accessKey, permissionScope } from '../../../web/access';
 import { useResource } from '../../../web/useResource';
-import { ErrorState, LoadingState, PageHeader } from '../../../web/components';
+import { ErrorState, LoadingState, PageHeader, UnavailablePage } from '../../../web/components';
 import { getLesson, lessonLabels, listLessons, ownLessonTeacher, readLessons } from './client';
 import { defaultLessons } from './validation';
 import { LessonFilters, LessonList } from './LessonList';
@@ -13,7 +13,7 @@ import type { Lesson, LessonAction, LessonLabels, LessonQuery, Limited } from '.
 // م٤: الحصة المفتوحة مسار (`#/lessons/<id>`) مش state جوه الشاشة — الرابط المباشر وإعادة التحميل بيفتحوا الحصة،
 // والسجل بيتقرا من `GET /lessons/:id` بنفس شكل صف القايمة.
 export function Lessons({me,record,onOpen,onBack}:{me:Me;record?:string;onOpen:(id:string)=>void;onBack:()=>void}){
-  if(!readLessons(me))return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
+  if(!readLessons(me))return <UnavailablePage variant="section" need="محتاجة صلاحية قراءة الحصص." />;
   return <LessonScreen key={me.user.id+accessKey(me)} me={me} record={record} onOpen={onOpen} onBack={onBack}/>;
 }
 function LessonScreen({me,record,onOpen,onBack}:{me:Me;record?:string;onOpen:(id:string)=>void;onBack:()=>void}){

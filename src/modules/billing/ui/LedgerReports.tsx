@@ -3,12 +3,13 @@ import { useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
+import { useToolbar } from '../../../web/shell/ControlPanel';
 import { Money, Pager, Result, Table } from './parts';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { acceptanceReasonProblem } from '../../../shared/reconciliation-codes';
 import { acceptIssue, canAcceptIssue, canChangePeriodLock, canReadLedgerReports, changeLock, loadChecklist, loadJournal, loadReport, recomputeIssues, type AcceptedIssue, type Checklist, type Cur, type LedgerIssue, type ReportKind, type ReportRow } from './ledger-reports-client';
 import { readAdSpendEntry } from './ad-spend-client';
-import { DateField, EmptyState, LabelSelect, StatusBadge } from '../../../web/components';
+import { DateField, EmptyState, LabelSelect, StatusBadge, FilterBar } from '../../../web/components';
 // عيلة amount_mismatch من مصدر واحد: الشاشة والـstore بيقروا نفس الثابت.
 import { AMOUNT_MISMATCH_CODES } from '../../../shared/reconciliation-codes';
 
@@ -86,14 +87,16 @@ function Reports({ me }: { me: Me }) {
   const acctNums: Record<string, string> = {};
   if (accts.resource.status === 'ready') for (const a of accts.resource.data) { acctNames[a.code] = a.label; acctNums[a.code] = a.number ?? ''; }
   const reset = () => { setCursors([]); setOpen(null); setJournal(null); };
-  return <section className="billing-panel" aria-label="التقارير">
-    <h3>التقارير</h3>
-    <div className="billing-fields">
+  const filters = <FilterBar>
       <LabelSelect label="التقرير" value={kind} allowEmpty={false} options={(Object.keys(REPORT_LABELS) as ReportKind[]).map((k) => ({ key: k, label: REPORT_LABELS[k] }))} onChange={(v) => { setKind(v as ReportKind); reset(); }} />
       <LabelSelect label="العملة" value={currency} allowEmpty={false} options={[{ key: 'USD', label: 'دولار (USD)' }, { key: 'EGP', label: 'جنيه (EGP)' }]} onChange={(v) => { setCurrency(v as Cur); reset(); }} />
       {kind !== 'balances' && <DateField label="من" value={start} onChange={(v) => { setStart(v); reset(); }} />}
       <DateField label={kind === 'balances' ? 'الرصيد لحد' : 'إلى'} value={end} onChange={(v) => { setEnd(v); reset(); }} />
-    </div>
+  </FilterBar>;
+  const inPanel = useToolbar({ filters }, JSON.stringify([kind, currency, start, end, valid]));
+  return <section className="billing-panel" aria-label="التقارير">
+    <h3>التقارير</h3>
+    {!inPanel && filters}
     {!valid && <p role="alert" className="billing-notice">اختار تواريخ صحيحة (البداية قبل النهاية).</p>}
     {accts.resource.status === 'error' && <p role="alert" className="billing-notice" data-account-names-error>تعذّر تحميل أسماء الحسابات، فبعض البنود ظاهرة بالكود. حدّث الصفحة لعرض الأسماء. <button type="button" className="link" onClick={accts.reload}>إعادة المحاولة</button></p>}
     {valid && <Result resource={resource} reload={reload}>{(r) => <>

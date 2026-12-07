@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { SearchInput, useDebouncedValue } from '../../../web/search';
 import { permissionScope } from '../../../web/access';
 import type { Me } from '../../../web/api';
-import { NameText, EmptyState, ErrorState, UpdatingNotice, FilterBar, LoadingState, PageHeader, StatusBadge } from '../../../web/components';
+import { NameText, EmptyState, ErrorState, UpdatingNotice, FilterBar, LoadingState, PageHeader, StatusBadge, UnavailablePage } from '../../../web/components';
 import { ListView } from '../../../web/list/ListView';
 import { useMutation } from '../../../web/useMutation';
 import { LABELS_STALE_MS, RECORD_STALE_MS, useResource } from '../../../web/useResource';
@@ -56,7 +56,7 @@ export function Teachers({me,record,onOpen,onCreate,onBack}:{me:Me;record?:strin
   function suspend(reason:string,note:string){if(!current||!writer )return;void submit(s=>suspendTeacher(me,current.teacher,reason,note,s));}
   function review(){if(!mutation.uncertain||mutation.pending)return;setReviewing(true);setRevision(r=>r+1);if(view.kind==='create'){setActive('');list.reload();}else detail.reload();}
   const reviewed=reviewing&&(view.kind==='create'?list.resource.status==='ready':detail.resource.status==='ready');
-  if(!allowed)return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
+  if(!allowed)return <UnavailablePage variant="section" need="محتاجة صلاحية قراءة المدرسين." />;
   return <section className="coordination-teachers"><PageHeader action={view.kind==='list'&&writer?<button type="button" className="primary-action" disabled={busy} onClick={()=>leave(onCreate)}>إضافة مدرس</button>:undefined}/>
     {notice&&<p role="status">{notice}</p>}{mutation.message&&<ErrorState message={mutation.message}/>}
     {mutation.uncertain&&<><p className="hint">راجع البيانات من النظام قبل أي محاولة جديدة. لو الإجراء اتنفذ فعلًا، متكررهوش.</p><button type="button" onClick={review}>مراجعة البيانات من النظام</button>{reviewed&&<button type="button" onClick={()=>{mutation.resetAfterReview();setReviewing(false);if(view.kind==='create')leave(onBack);}}>راجعت البيانات، السماح بالتعديل</button>}</>}

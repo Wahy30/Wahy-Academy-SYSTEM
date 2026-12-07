@@ -4,7 +4,7 @@ import type { Me } from '../../../web/api';
 import { permissionScope } from '../../../web/access';
 import { LABELS_STALE_MS, RECORD_STALE_MS, useResource } from '../../../web/useResource';
 import { useMutation } from '../../../web/useMutation';
-import { NameText, EmptyState, ErrorState, FilterBar, LoadingState, PageHeader, StatusBadge, UpdatingNotice } from '../../../web/components';
+import { NameText, EmptyState, ErrorState, FilterBar, LoadingState, PageHeader, StatusBadge, UpdatingNotice, UnavailablePage } from '../../../web/components';
 import { ListView } from '../../../web/list/ListView';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { FilterSelect, filterFacets, optionLabel, type FilterOption } from '../../../web/control-panel/FilterControls';
@@ -82,7 +82,7 @@ export function Trials({me,record,rebook,onOpen,onCreate,onRebook,onBack}:{me:Me
       {familyOptions&&<FilterSelect label="الأسرة (الأسر المتاحة في الصفحة الأولى)" value={query.family_id} disabled={busy} options={familyFilterOptions} allLabel="كل الأسر" onChange={v=>changeFilter('family_id',v)}/>}
       <label className="trial-check"><input type="checkbox" disabled={busy} checked={query.waiting_group_link==='true'} onChange={e=>changeFilter('waiting_group_link',e.target.checked?'true':'')}/>مستني جروب واتساب التجربة</label><button type="button" className="link" disabled={busy} onClick={list.reload}>تحديث التجارب</button></FilterBar> : undefined;
   const registered = useToolbar({ filters, facets }, JSON.stringify([allowed, scopeReady, view.kind, query, busy, catalogs, teachers, familyOptions, ownScope, readTeachers(me)]));
-  if(!allowed)return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
+  if(!allowed)return <UnavailablePage variant="section" need="محتاجة صلاحية قراءة التجارب." />;
   return <section className="coordination-trials"><PageHeader action={view.kind==='list'&&bookable?<button type="button" className="primary-action" disabled={busy} onClick={()=>leave(onCreate)}>حجز تجربة</button>:undefined}/>
     {me.user.role==='sales'&&<p className="hint">التجارب الحالية بتظهر لكل الأسر. الحجز الجديد وتفاصيل الأسرة في نطاق الأسر المسندة لحسابك فقط. إعادة الحجز والإجراءات على التجارب الموجودة تفضل حسب صلاحياتك.</p>}
     {notice&&<p role="status">{notice}</p>}{mutation.message&&<ErrorState message={mutation.message}/>}

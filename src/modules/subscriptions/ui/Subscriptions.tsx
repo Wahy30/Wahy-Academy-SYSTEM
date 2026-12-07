@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import type { Me } from '../../../web/api';
 import { accessKey } from '../../../web/access';
 import { LABELS_STALE_MS, useResource } from '../../../web/useResource';
-import { ErrorState, LoadingState, PageHeader } from '../../../web/components';
+import { ErrorState, LoadingState, PageHeader, UnavailablePage } from '../../../web/components';
 import { useUnsavedGuard } from '../../../web/nav-guard';
 import { readConflicts, canBookSubscription, familyNames, getSubscription, listSubscriptions, readFamilyNames, readSubscriptions, subscriptionLabels } from './client';
 import { defaultSubscriptions } from './validation';
@@ -17,7 +17,7 @@ import type { BookingCapacity, LifecycleKind, LifecycleResult, Subscription, Sub
 // م٤: القايمة/الباقات/التضاربات/الإنشاء/السجل مسارات (#/subscriptions, #/subscriptions?tab=packages,
 // #/subscriptions?tab=conflicts, #/subscriptions/new, #/subscriptions/<id>) مش state جوه الشاشة.
 export function Subscriptions({me,initialStatus,record,tab,onOpen,onCreate,onTab,onBack}:{me:Me;initialStatus?:string;record?:string;tab?:string;onOpen:(id:string)=>void;onCreate:()=>void;onTab:(tab:'list'|'packages'|'conflicts')=>void;onBack:()=>void}){
-  if(!readSubscriptions(me))return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
+  if(!readSubscriptions(me))return <UnavailablePage variant="section" need="محتاجة صلاحية قراءة الاشتراكات." />;
   return <SubscriptionScreen key={me.user.id+accessKey(me)} me={me} initialStatus={initialStatus} record={record} tab={tab} onOpen={onOpen} onCreate={onCreate} onTab={onTab} onBack={onBack}/>;
 }
 function SubscriptionScreen({me,initialStatus,record,tab,onOpen,onCreate,onTab,onBack}:{me:Me;initialStatus?:string;record?:string;tab?:string;onOpen:(id:string)=>void;onCreate:()=>void;onTab:(tab:'list'|'packages'|'conflicts')=>void;onBack:()=>void}){

@@ -3,7 +3,7 @@ import type { Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { ErrorState, LoadingState, EmptyState } from '../../../web/components';
 import { localDate, CAIRO_TZ } from '../../../shared/time';
-import { getTeacherProfile, type Teacher } from '../../teachers/ui/client';
+import { getTeacherProfile, teacherBookable, TEACHER_NO_ACCOUNT_REASON, type Teacher } from '../../teachers/ui/client';
 import { TRIAL_MIN_MINUTES, TRIAL_MAX_MINUTES, SLOTS_DEFAULT_DAYS, SLOTS_MAX_DAYS } from '../keys';
 import { bookingFamily, getSlots, type BookingFamily, type Selection, type SlotQuery, type Trial } from './client';
 import { familyOpen, placement, slotKey, validSlotQuery } from './validation';
@@ -28,10 +28,11 @@ export function BookingForm({me,teachers,old,knownFamily,busy,refreshToken,onSav
   const selection=query&&resource.status==='ready'&&start&&query.family_id===(family&&familyOpen(family)?family.id:undefined)?{query,result:resource.data,starts_at:start}:null;
   const ready=!!selection&&!!placement(selection,new Date())&&canSearch;
   function save(){if(busy||!ready||!selection||!teacher)return;onSave(family,old?.child_id??childId,selection,teacher);}
-  const eligible=teachers.filter(t=>t.active&&!!t.user_id);
+  const active=teachers.filter(t=>t.active);
+  const eligible=active.filter(teacherBookable);
   return <section className="card trial-form"><h3>{old?'إعادة حجز تجربة':'حجز تجربة جديدة'}</h3>
     {old?<p className="hint">إعادة الحجز للطفل نفسه فقط. التجربة الأصلية المحجوزة تبقى مؤجلة، وعدم الحضور يفضل مسجل. المدة والمدرس الحاليين ظاهرين وقابلين للتغيير.</p>:<><FamilyChildPicker me={me} familyId={familyId} childId={childId} family={family} busy={busy} onFamily={id=>{setFamilyId(id);setChildId('');clearSlots();}} onChild={id=>{setChildId(id);clearSlots();}}/>{familyRead.resource.status==='loading'&&<LoadingState/>}{familyRead.resource.status==='error'&&<ErrorState message={familyRead.resource.message} retry={familyRead.reload}/>}</>}
-    <form noValidate className="trial-form" onSubmit={search}><fieldset disabled={busy}><label>المدرس<select required value={teacherId} onChange={e=>{setTeacherId(e.target.value);setFrom('');clearSlots();}}><option value="">اختار المدرس</option>{old&&teacherId===old.teacher_id&&!eligible.some(t=>t.id===teacherId)&&<option value={teacherId}>المدرس الحالي (ممكن مايكونش متاح)</option>}{eligible.map(t=><option dir="auto" key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+    <form noValidate className="trial-form" onSubmit={search}><fieldset disabled={busy}><label>المدرس<select required value={teacherId} onChange={e=>{setTeacherId(e.target.value);setFrom('');clearSlots();}}><option value="">اختار المدرس</option>{old&&teacherId===old.teacher_id&&!eligible.some(t=>t.id===teacherId)&&<option value={teacherId}>المدرس الحالي (ممكن مايكونش متاح)</option>}{active.map(t=><option dir="auto" key={t.id} value={t.id} disabled={!teacherBookable(t)}>{teacherBookable(t)?t.name:t.name+' — '+TEACHER_NO_ACCOUNT_REASON}</option>)}</select></label>
       {teacherRead.resource.status==='loading'&&<LoadingState/>}{teacherRead.resource.status==='error'&&<ErrorState message={teacherRead.resource.message} retry={teacherRead.reload}/>}
       {teacher&&!teacher.active&&<EmptyState message="المدرس الحالي مش نشط."/>}
       <label>مدة التجربة بالدقائق<input type="number" min={TRIAL_MIN_MINUTES} max={TRIAL_MAX_MINUTES} step={1} required value={duration} onChange={e=>{setDuration(e.target.value);clearSlots();}}/></label>

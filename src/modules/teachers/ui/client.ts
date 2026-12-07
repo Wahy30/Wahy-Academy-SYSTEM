@@ -5,6 +5,13 @@ import { canonicalZone, isIanaZone, isIsoDate, isLocalTime } from '../../../shar
 import { validJoinUrl } from '../../subscriptions/keys';
 import { GENDER_KEYS, LANGUAGE_KEYS, SUBJECT_KEYS, OCCURRENCES_MAX_DAYS } from '../keys';
 import { orderedSlots, orderedTeachers, slotChange, suspendBody, teacherBody, type Profile, type Teacher, type Slot, type Staff, type Range, type TeacherDraft, type SlotDraft } from './validation';
+/**
+ * المدرس قابل للاختيار في أي قايمة حجز/تعيين: نشط وله حساب دخول مربوط.
+ * نفس شرط السيرفر (BOOKABLE_TEACHER_SQL) — القايمة بتعرض الكل وتقفل اللي مش مطابق بالسبب، مش تخفيه.
+ */
+export const teacherBookable = (t: { active: boolean; user_id: string | null }): boolean => t.active && !!t.user_id;
+export const TEACHER_NO_ACCOUNT_REASON = 'من غير حساب دخول — اربط حساب للمدرس الأول';
+
 export type { Profile, Teacher, Slot, Staff } from './validation';
 export const teacherCatalogs=['teacher_subjects','teacher_languages','teacher_genders','teacher_suspend_reasons'] as const;
 export type TeacherLabels=Record<(typeof teacherCatalogs)[number],Label[]>;

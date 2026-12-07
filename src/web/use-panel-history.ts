@@ -1,0 +1,47 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+/**
+ * بانل بيتفتح جوه شاشة (تفاصيل صف، حوار، شيت) — الهيستوري بتاعه شغّال.
+ *
+ * عيب 7 ديسمبر 2026 (قرار المالك): البانل كان `useState` محلي، فزرار رجوع المتصفح ماكانش بيقفله،
+ * كان بيخرج الموظف من الشاشة كلها (ومن أول تبويب: `about:blank`). الحل: البانل بيدخل مدخل هيستوري
+ * بنفس الهاش، والرجوع بيقفل البانل بدل ما ينقل.
+ *
+ * - `openPanel(key)`: بيفتح البانل ويحط مدخل في الهيستوري (نفس الرابط، فالـApp مش بيتنقّل).
+ * - `closePanel()`: بيقفل بالزرار — بيرجع خطوة في الهيستوري عشان المدخل ما يفضلش معلّق.
+ * - الرجوع من المتصفح بيقفل البانل من غير ما يلمس الشاشة.
+ *
+ * المدخل بياخد `who` الموجود (الـApp بيعلّم كل مدخل بصاحبه) فمافيش مدخل من غير صاحب.
+ */
+export function usePanelHistory<T extends string = string>(): { open: T | null; openPanel: (key: T) => void; closePanel: () => void } {
+  const [open, setOpen] = useState<T | null>(null);
+  // علم: المدخل الحالي بتاعنا إحنا. الرجوع بيقفله؛ أي popstate تاني (تنقّل حقيقي) مبيلمسش حاجة.
+  const ours = useRef(false);
+
+  useEffect(() => {
+    const onPop = () => {
+      if (!ours.current) return;
+      ours.current = false;
+      setOpen(null);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  const openPanel = useCallback((key: T) => {
+    const state = (window.history.state ?? {}) as Record<string, unknown>;
+    window.history.pushState({ ...state, panel: key }, '', window.location.href);
+    ours.current = true;
+    setOpen(key);
+  }, []);
+
+  const closePanel = useCallback(() => {
+    setOpen(null);
+    if (!ours.current) return;
+    ours.current = false;
+    // خطوة لورا بترجّعنا للمدخل اللي فتحنا منه، والـpopstate بتاعها بيلاقي العلم مقفول فمش بيعمل حاجة.
+    window.history.back();
+  }, []);
+
+  return { open, openPanel, closePanel };
+}

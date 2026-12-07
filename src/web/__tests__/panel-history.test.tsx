@@ -1,0 +1,52 @@
+// عيب 7 ديسمبر 2026: البانل كان محلي، فالرجوع بيطلع من الشاشة بدل ما يقفل البانل.
+import { act, type ReactNode } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { usePanelHistory } from '../use-panel-history';
+
+let host: HTMLDivElement, root: Root;
+beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); });
+afterEach(async () => { await act(async () => { root.unmount(); }); host.remove(); });
+const render = (n: ReactNode) => act(async () => { root.render(n); });
+const pop = () => act(async () => { window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state })); });
+
+function Harness() {
+  const { open, openPanel, closePanel } = usePanelHistory();
+  return <div>
+    <button type="button" onClick={() => openPanel('row-1')}>التفاصيل</button>
+    <button type="button" onClick={closePanel}>إغلاق</button>
+    {open ? <p role="status">البانل مفتوح: {open}</p> : <p role="status">مقفول</p>}
+  </div>;
+}
+const text = () => host.querySelector('[role="status"]')?.textContent;
+
+describe('usePanelHistory', () => {
+  it('الفتح بيحط مدخل في الهيستوري من غير ما يغيّر الرابط', async () => {
+    const before = window.location.href;
+    await render(<Harness />);
+    await act(async () => { host.querySelectorAll('button')[0].click(); });
+    expect(text()).toBe('البانل مفتوح: row-1');
+    expect(window.location.href).toBe(before);
+    expect((window.history.state as { panel?: string }).panel).toBe('row-1');
+  });
+
+  it('الرجوع من المتصفح بيقفل البانل ويسيب الشاشة زي ما هي', async () => {
+    await render(<Harness />);
+    await act(async () => { host.querySelectorAll('button')[0].click(); });
+    await pop();
+    expect(text()).toBe('مقفول');
+  });
+
+  it('زرار الإغلاق بيقفل البانل', async () => {
+    await render(<Harness />);
+    await act(async () => { host.querySelectorAll('button')[0].click(); });
+    await act(async () => { host.querySelectorAll('button')[1].click(); });
+    expect(text()).toBe('مقفول');
+  });
+
+  it('popstate من غير بانل مفتوح مبيغيّرش حاجة', async () => {
+    await render(<Harness />);
+    await pop();
+    expect(text()).toBe('مقفول');
+  });
+});

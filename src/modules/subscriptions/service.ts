@@ -105,7 +105,10 @@ async function subscriptionViews(db: D1Database, auth: Authorization, rows: read
 }
 
 function subscriptionView(auth: Authorization, s: SubscriptionRow, pkg: PackageRow | null, schedules: readonly ScheduleRow[], now: Date, showNotes: boolean) {
-  const today = localDate(now, s.schedule_tz);
+  // قرار ٧ ديسمبر ٢٠٢٦ (عيب «أقرب موعد»): الموعد الجاي بيتحسب من النهارده بتوقيت القاهرة للعرض ومن start_date،
+  // مش من تاريخ بتوقيت جدول الاشتراك (اشتراك نيويورك كان بيطلع مواعيد فاتت) ومش قبل بداية الاشتراك.
+  const cairoToday = localDate(now, CAIRO_TZ);
+  const from = s.start_date !== null && s.start_date > cairoToday ? s.start_date : cairoToday;
   return {
     id: s.id,
     child_id: s.child_id,
@@ -130,7 +133,7 @@ function subscriptionView(auth: Authorization, s: SubscriptionRow, pkg: PackageR
     lessons_generated_until: s.lessons_generated_until,
     // العرض بتوقيت الجدول + مصر جنب بعض (أقرب ميعاد جاي — الفرق بيتغير مع التوقيت الصيفي).
     schedules: schedules.map((sc) => {
-      let d = today;
+      let d = from;
       while (weekdayOf(d) !== sc.weekday) d = addDays(d, 1);
       const st = zonedToUtc(d, sc.start_local, sc.tz).toISOString();
       const en = new Date(Date.parse(st) + (pkg?.lesson_minutes ?? 0) * 60_000).toISOString();

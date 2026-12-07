@@ -22,7 +22,7 @@
    بيتكرر تحت شريط التبويبات (صورة أحمد 7 ديسمبر 2026). الورقة هي صاحبة شكل جداولها، فالقاعدة هنا مرة واحدة.
    :where عشان أي شاشة تقدر تخصص (زي كروت البنود على الموبايل) من غير !important. */
 .wahy-form-sheet :where(table) { box-shadow: none; border-radius: 0; overflow: visible; background: transparent; font-size: var(--font-size-table); /* آخر صف بيقفل الجدول بخط (أودو) */ border-block-end: 1px solid var(--border); }
-.wahy-form-sheet :where(table) :where(th, td) { padding: 6px 10px; line-height: 1.4; }
+.wahy-form-sheet :where(table) :where(th, td) { padding: 6px 10px; line-height: 1.4; white-space: nowrap; }
 .wahy-form-sheet :where(table > thead > tr > th), .wahy-form-sheet table > thead > tr::before { padding-block: 8px; vertical-align: middle; line-height: 1.4; background: var(--surface); color: var(--ink); font-size: 12px; font-weight: 700; letter-spacing: 0; border-block-end: 1px solid var(--border-strong); }
 /* pseudo-elements مايدخلوش جوه :where()، فعمود # (::before من styles.css) ليه قاعدته الصريحة. */
 .wahy-form-sheet table > tbody > tr::before { padding-block: 6px; line-height: 1.4; }
@@ -125,6 +125,18 @@ main:has(.wahy-form-view[data-record]) .screen-heading:not(.wahy-form-view *) { 
 @media (max-width: 475px) {
   .wahy-form-view[data-record] .wahy-form-sheet-background, .wahy-form-view[data-record] .wahy-form-aside { padding-block-end: 96px; }
 }
+
+/* ---------- كثافة شاشة السجل (أودو) — كانت متعرّفة على صفحة الفاتورة بس، ونزلت هنا لكل سجل ----------
+   مسافات أصغر بين بلوكات الورقة، وسطر الحقل 28px، وصفوف شبكة الحقول لازقة في بعض. */
+.wahy-form-view[data-record] .wahy-form-content { gap: 8px; }
+.wahy-form-view[data-record] .wahy-form-grid-tracks { row-gap: 2px; }
+.wahy-form-view[data-record] .wahy-form-field { align-items: center; min-block-size: 28px; }
+/* لوحة إجراء بتفتح جوه الورقة (تطبيق رصيد، إشعار دائن، سبب…): أول المحتوى، بإطار وشريط لون في البداية. */
+.wahy-form-content > :is(form, div).screen-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; margin: 0 0 4px; padding: 10px 12px; border: 1px solid var(--border); border-inline-start: 3px solid var(--brand); border-radius: 4px; background: var(--surface-2); }
+.wahy-form-content > .screen-actions label { display: grid; gap: 2px; font-size: .82rem; }
+.wahy-form-content > .screen-actions :is(input, select) { min-height: 30px; padding-block: 2px; }
+.wahy-form-content > .screen-actions button { min-height: 30px; padding: .15rem .8rem; }
+.wahy-form-content > .screen-actions > p { flex: 1 0 100%; margin: 0; }
 
 /* ---------- شريط التنبيهات (FormNotices): تحت شريط الحالة وفوق الورقة، بعرض الورقة ---------- */
 .wahy-form-notices-slot { max-inline-size: var(--wahy-form-sheet-max-width); margin: 0 auto 10px; }

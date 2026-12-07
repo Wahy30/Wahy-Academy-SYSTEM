@@ -325,10 +325,11 @@
 }
 
 /* «أرصدة متاحة» في صفحة الفاتورة: كل رصيد كارت بسطر لوحده (كانت الصفوف ملزوقة — QA 5 ديسمبر) */
-.invoice-credit-lots { margin-block-start: .9rem; }
-.invoice-credit-lots h4 { margin: 0 0 .55rem; font-size: .95rem; color: var(--ink); }
-.invoice-credit-lots ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }
-.invoice-credit-lots li { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; padding: .55rem .7rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.invoice-credit-lots { margin: 0; }
+.invoice-credit-lots h4 { margin: 0 0 4px; font-size: .9rem; color: var(--ink); }
+.invoice-credit-lots ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; border-block: 1px solid var(--border); }
+.invoice-credit-lots li { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; padding: 4px 2px; }
+.invoice-credit-lots li + li { border-block-start: 1px solid var(--border); }
 .invoice-credit-lots .credit-lot-source { font-weight: 600; }
 .invoice-credit-lots time { color: var(--muted); font-size: .78rem; }
 .invoice-credit-lots li button { margin-inline-start: auto; }
@@ -369,13 +370,8 @@
 
 /* ---------- صفحة الفاتورة مدمجة وواضحة (طلب أحمد 7 ديسمبر 2026، 2:45 م) ----------
    كثافة أودو: سطور 32px، مسافات أقل، المجاميع عمود صغير في آخر الورقة، والأرصدة سطور خفيفة مش كروت. عرض بس. */
-.invoice-route .wahy-form-state-actions > :is(button, a) { min-height: 30px; padding: .2rem .75rem; font-size: .82rem; }
-.invoice-route .wahy-form-content { gap: 8px; }
 .invoice-route .invoice-title-wrap h3 { margin: 0; font-size: 1.45rem; font-weight: 700; line-height: 1.3; }
 .invoice-route .wahy-form-content > p { margin: 0; font-size: .9rem; }
-.invoice-route .invoice-badges { color: var(--muted); font-size: .82rem; }
-.invoice-route .wahy-form-grid-tracks { row-gap: 2px; }
-.invoice-route .wahy-form-field { align-items: center; min-block-size: 28px; }
 /* ملخص تحت البنود (شكل أودو، 7 ديسمبر 2026): المجاميع عمود على طرف الورقة، ورصيد الأسرة والأرصدة المتاحة في
    الناحية التانية. المكان الوحيد لشكل المجاميع — كانت متعرّفة مرتين (كارت في styles.css وتصحيحه هنا). */
 .invoice-lines-summary { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-block-start: 14px; min-inline-size: 0; }
@@ -404,24 +400,14 @@
   .invoice-lines-summary > .invoice-lines-summary-side { grid-column: 1; grid-row: 1; }
 }
 /* الأرصدة المتاحة ورصيد الأسرة جنب المجاميع: سطور خفيفة مش كروت، وأرقام تسمية/قيمة، وزراير على قد كلامها. */
-.invoice-route .invoice-credit-lots { margin: 0; }
-.invoice-route .invoice-credit-lots h4, .invoice-route .invoice-balances h4 { margin: 0 0 4px; font-size: .9rem; color: var(--ink); }
-.invoice-route .invoice-credit-lots ul { gap: 0; border-block: 1px solid var(--border); }
-.invoice-route .invoice-credit-lots li { padding: 4px 2px; border: 0; border-radius: 0; background: transparent; }
-.invoice-route .invoice-credit-lots li + li { border-block-start: 1px solid var(--border); }
-.invoice-route :is(.invoice-credit-lots, .invoice-balances) button { min-height: 28px; padding: .15rem .7rem; font-size: .8rem; }
-.invoice-route .invoice-balances { display: grid; gap: 6px; justify-items: start; }
-.invoice-route .invoice-balances > p { margin: 0; font-size: .85rem; }
+.invoice-balances h4 { margin: 0 0 4px; font-size: .9rem; color: var(--ink); }
+:is(.invoice-credit-lots, .invoice-balances) button { min-height: 28px; padding: .15rem .7rem; font-size: .8rem; }
+.invoice-balances { display: grid; gap: 6px; justify-items: start; }
+.invoice-balances > p { margin: 0; font-size: .85rem; }
 .invoice-balance-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: 6px 16px; margin: 0; inline-size: 100%; }
 .invoice-balance-facts > div { display: grid; gap: 0; }
 .invoice-balance-facts dt { color: var(--muted); font-size: .78rem; font-weight: 600; }
 .invoice-balance-facts dd { margin: 0; color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
-/* النماذج اللي بتفتح من أزرار الشريط (تطبيق رصيد، إشعار دائن، إرجاع لمسودة، إخفاء) بتظهر أول الورقة جنب الزرار، مش آخر الصفحة. */
-.invoice-route .wahy-form-content > :is(form, div).screen-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; margin: 0 0 4px; padding: 10px 12px; border: 1px solid var(--border); border-inline-start: 3px solid var(--brand); border-radius: 4px; background: var(--surface-2); }
-.invoice-route .wahy-form-content > .screen-actions label { display: grid; gap: 2px; font-size: .82rem; }
-.invoice-route .wahy-form-content > .screen-actions :is(input, select) { min-height: 30px; padding-block: 2px; }
-.invoice-route .wahy-form-content > .screen-actions button { min-height: 30px; padding: .15rem .8rem; }
-.invoice-route .wahy-form-content > .screen-actions > p { flex: 1 0 100%; margin: 0; }
 
 /* ---------- بنود اليومية (JournalItems) بشكل أودو: الحساب، البيان، مدين، دائن، وإجمالي تحت ---------- */
 .journal-items { inline-size: 100%; border-collapse: collapse; font-size: .85rem; }

@@ -11,6 +11,10 @@
 /* قرار 7 ديسمبر 2026: الأزرار بتترص من فوق مش في النص — الزرار اللي مالوش سبب يفضل على نفس سطر إخواته،
    وكل سطر سبب بيفضل تحت الزرار بتاعه بالظبط (كان align-items:center فكان بيزحّ الزرار اللي بلا سبب لنص السطر). */
 .wahy-form-state-actions { display: flex; align-items: flex-start; gap: .4rem; flex-wrap: wrap; }
+/* أزرار الشريط مدمجة زي هيدر أودو (كانت على صفحة الفاتورة بس). الارتفاع بيتحدد بـ--control-min-h اللي
+   كل أزرار السيستم بتقراه (.wahy-action وقواعد الشاشات)، فمفيش قاعدة شاشة تقدر تكبّره تاني. الموبايل 44px في الشيت. */
+.wahy-form-state-actions { --control-min-h: 30px; }
+.wahy-form-state-actions > :is(button, a) { min-height: var(--control-min-h); padding: .2rem .75rem; font-size: .82rem; }
 @media (max-width: 475px) {
   .wahy-form-statusbar { flex-wrap: wrap; overflow: visible; row-gap: .5rem; }
   .wahy-form-state { white-space: nowrap; }
@@ -20,6 +24,7 @@
   .wahy-form-states { flex: 1 1 auto; min-width: 0; }
   .wahy-form-state-actions { display: none; }
   .wahy-form-statusbar[data-actions="open"] .wahy-form-state-actions {
+    --control-min-h: 44px;
     display: grid; position: fixed; inset-inline: 0; bottom: 0; z-index: 80;
     gap: .5rem; padding: .85rem .9rem calc(.9rem + env(safe-area-inset-bottom, 0px));
     background: var(--surface); border-block-start: 1px solid var(--border-strong);
@@ -41,8 +46,8 @@
   [dir=ltr] .wahy-form-state { clip-path: polygon(0 0, calc(100% - var(--arrow)) 0, 100% 50%, calc(100% - var(--arrow)) 100%, 0 100%, var(--arrow) 50%); }
   [dir=ltr] .wahy-form-state:first-child { clip-path: polygon(0 0, calc(100% - var(--arrow)) 0, 100% 50%, calc(100% - var(--arrow)) 100%, 0 100%); }
   .wahy-form-state.active { background: var(--brand); color: #fff; }
-  .wahy-form-state-actions { gap: .3rem; }
-  .wahy-form-state-actions > :is(button, a) { min-height: 28px; padding: .2rem .7rem; font-size: .8rem; border-radius: 4px; }
+  .wahy-form-state-actions { gap: .3rem; --control-min-h: 28px; }
+  .wahy-form-state-actions > :is(button, a) { padding: .2rem .7rem; font-size: .8rem; border-radius: 4px; }
 }
 /* شارة الحالة اللي مش مرحلة (تسوية الفاتورة) — جنب الأسهم، زي شريط «مدفوعة» في أودو. */
 .wahy-form-status-badge { display: inline-flex; align-items: center; min-block-size: 26px; padding: 0 .7rem; border-radius: 999px; background: var(--brand-soft, #e3efe9); color: var(--brand); font-size: .76rem; font-weight: 700; white-space: nowrap; }

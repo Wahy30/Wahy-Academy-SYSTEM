@@ -26,6 +26,21 @@ export function FilterBar({ children }: { children: ReactNode }) { return <div c
 export function StatusBadge({ children }: { children: ReactNode }) { return <span className="screen-badge">{children}</span>; }
 /** نفس الشكل بالحرف — الصفوف بقت من SkeletonRows المشتركة (مرحلة D) عشان أي جدول يستخدمها لوحده. */
 export function LoadingState() { return <div className="loading-state"><p role="status">جاري التحميل…</p><SkeletonRows /></div>; }
+/**
+ * زر إجراء واحد لكل الشاشات (قرار 7 ديسمبر 2026): الزر المعطّل لازم يقول سببه.
+ * القاعدة في اللاير هنا مش في كل شاشة: أي زر معطّل لازم يمرّر `disabledReason`،
+ * والسبب بيتعرض كنص مقروء (role=status) جنب الزر — مش tooltip ومش عنوان مخفي.
+ */
+export function ActionButton({ children, onClick, disabled, disabledReason, variant = 'primary', type = 'button' }: {
+  children: ReactNode; onClick?: () => void; disabled?: boolean; disabledReason?: string | null; variant?: 'primary' | 'secondary' | 'link'; type?: 'button' | 'submit';
+}) {
+  const cls = variant === 'primary' ? 'primary-action' : variant === 'secondary' ? 'config-secondary' : 'link';
+  const reason = disabled && disabledReason ? disabledReason : null;
+  return <>
+    <button type={type} className={cls} disabled={disabled} onClick={onClick} aria-describedby={reason ? undefined : undefined}>{children}</button>
+    {reason ? <span className="hint" role="status">{reason}</span> : null}
+  </>;
+}
 export function EmptyState({ message = 'مفيش بيانات مطابقة للبحث.' }: { message?: string }) { return <p className="hint" role="status">{message}</p>; }
 /** message must come from errorText or fixed UI copy, never raw API errors.
  *  QA الموبايل 5 ديسمبر: التنبيه كان بيطلع برة الشاشة لما المستخدم عامل سكرول (top=-733 عند scrollY=1056)،

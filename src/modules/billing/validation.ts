@@ -24,9 +24,12 @@ function object(v:unknown,keys:readonly string[]):Record<string,unknown>{
   return v as Record<string,unknown>;
 }
 function id(v:unknown,field:string):string{if(!isId(v))return invalid(field+' must be a ULID','field_invalid_format',field);return v;}
-function amount(v:unknown):number{
+function amount(v:unknown,line=false):number{
   // عيب 7 ديسمبر 2026: بند قيمته صفر كان بيرجع «القيمة مش بالصيغة الصح» — الرسالة لازم تقول إن البند صفري.
-  if(v===0)return invalid('amount must be greater than zero','allocation_zero','amount');
+  // قرار المنسق ٧ ديسمبر ٢٠٢٦: الرسالة دي **للبند** بس. مبلغ الدفعة الصفر مش بند، فبيرجع
+  // «amount must be a positive integer in minor units» — الشرط الصفري كان في الدالة المشتركة فبقى بيوصف
+  // مبلغ الدفعة كأنه بند («شيل البند من الدفعة»).
+  if(line&&v===0)return invalid('amount must be greater than zero','allocation_zero','amount');
   if(typeof v!=='number'||!Number.isSafeInteger(v)||v<=0)return invalid('amount must be a positive integer in minor units','field_invalid_format','amount');return v;
 }
 function opaque(v:unknown,field:string):string{if(typeof v!=='string'||!UUID.test(v))return invalid(field+' must be a random UUID v4','field_invalid_format',field);return v.toLowerCase();}
@@ -63,7 +66,7 @@ export function normalize(input:unknown,limit=MAX_ALLOCATIONS,replayCandidate=fa
   if(!Array.isArray(v.allocations)||v.allocations.length<1||v.allocations.length>(replayCandidate?HARD_MAX_ALLOCATIONS:Math.min(limit,HARD_MAX_ALLOCATIONS)))return invalid('expected 1–'+Math.min(limit,HARD_MAX_ALLOCATIONS)+' allocations','field_invalid_format','allocations');
   const seen=new Set<string>();let remaining=total;
   const allocations=v.allocations.map((item:unknown)=>{
-    const a=object(item,['invoice_id','amount']),invoice_id=id(a.invoice_id,'invoice_id'),n=amount(a.amount);
+    const a=object(item,['invoice_id','amount']),invoice_id=id(a.invoice_id,'invoice_id'),n=amount(a.amount,true);
     if(seen.has(invoice_id))return invalid('duplicate invoice allocation','field_invalid_format','allocations');
     // الاتجاه مهم للرسالة: تخصيص أكبر من مبلغ الدفعة ≠ تخصيصات أقل من مبلغ الدفعة.
     if(n>remaining)return invalid('allocations must equal payment amount','allocation_exceeds_payment','allocations');

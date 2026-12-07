@@ -195,7 +195,9 @@ it('R3-10 seeded 50-operation ledger sequence preserves monetary invariants afte
     add('cash before correction',async()=>{cashId=(await payOne(3,cash)).payment_id;lane.outstanding[3]=lane.outstanding[3]!-cash;});
     add('cash correction reversal',async()=>{const r=await reversePayment(approveClock(),{payment_id:cashId,currency:cur,mode:'cash_correction',reason_code:'correction',reversal_reason:'تصحيح قيد مسجل',idempotency_key:uuid()});expect(r.credit_lot_id).toBeNull();lane.outstanding[3]=lane.outstanding[3]!+cash;});
     deny('cross-currency allocation','conflict','invoice cannot accept allocation',()=>payOne(3,1,opposite(cur)));
-    denyReason(cur==='USD'?'negative zero payment':'fractional minor unit payment','validation','allocation_zero',()=>record(clock(),{family_id:family,currency:cur,amount:cur==='USD'?-0:1.5,paid_at:at,idempotency_key:uuid(),allocations:[{invoice_id:lane.ids[3],amount:cur==='USD'?-0:1.5}]}));
+    // قرار المنسق ٧ ديسمبر ٢٠٢٦: `-0` على **مبلغ الدفعة** بقى `field_invalid_format` (المبلغ الكلي مش بند، والفحص الكلي
+    // بيمسك `-0` الأول لأن `-0===0`). كود `allocation_zero` فضل **للبند** بس — شوف validation.ts.
+    denyReason(cur==='USD'?'negative zero payment':'fractional minor unit payment','validation','field_invalid_format',()=>record(clock(),{family_id:family,currency:cur,amount:cur==='USD'?-0:1.5,paid_at:at,idempotency_key:uuid(),allocations:[{invoice_id:lane.ids[3],amount:cur==='USD'?-0:1.5}]}));
     add('settle invoice 4',async()=>{await payOne(3,lane.outstanding[3]!);lane.outstanding[3]=0;});
     add('settle invoice 3',async()=>{await payOne(2,lane.outstanding[2]!);lane.outstanding[2]=0;});
     expect(steps).toHaveLength(25);return lane;

@@ -6,6 +6,7 @@ import { readPeriodState } from './ledger-periods';
 import { RECONCILIATION_VIEWS,reconcileLedger } from './ledger-reconciliation';
 import { periodDraftJournalCount,periodIssueCount } from './ledger-period-issues';
 import { DOCUMENT_REF_SQL } from './reconciliation-issues-store';
+import { issueDay } from './ledger-issue-day';
 /** استعلام عدّادات البنود المجمّع (١٣ view في استعلام واحد). مُصدَّر عشان تستات الحقن تشاور عليه بالاسم مش بالنص. */
 export const ISSUE_COUNTS_SQL = `SELECT CASE
       WHEN source_type IN ('invoice','payment','refund','allocation') THEN 'ledger_legacy_issues'
@@ -38,7 +39,11 @@ export async function readPeriodCloseChecklist(ctx:Ctx,input:unknown){
     ctx.db.prepare("SELECT id FROM journal_entries WHERE status='draft' ORDER BY id LIMIT 100"),
     // البند المقبول بيختفي من قايمة المعلّق، بس بيفضل ظاهر بمين ومتى والسبب (قرار المنسق ٧ ديسمبر ٢٠٢٦) —
     // آخر ٥٠ قبول، والزيادة عليها معروض عليها accepted_truncated.
-    ctx.db.prepare(`SELECT source_type,source_id,issue,reason,created_by,created_at,${DOCUMENT_REF_SQL} AS document_ref FROM ledger_reconciliation_acceptances ORDER BY created_at DESC,id DESC LIMIT 51`),
+    // قرار الأب ٧ ديسمبر ٢٠٢٦: السجل ده **بتاع الشهر المطلوب** بس. قبل كده كان عام، فسبعة قبولات ظهرت تحت
+    // ٢٤ شهر (حتى ٢٠٢٥-٠١ اللي مفيهاش حركة) والرقم فوق البانل بيقول صفر — رقم مش مطابق لتفاصيله.
+    // الفلتر: يوم المستند بنفس تعبير `issueDay` اللي بيحكم البند والعدّاد (مصدر واحد، فلتر واحد).
+    ctx.db.prepare(`SELECT i.source_type,i.source_id,i.issue,i.reason,i.created_by,i.created_at,${DOCUMENT_REF_SQL} AS document_ref
+      FROM ledger_reconciliation_acceptances i WHERE substr(${issueDay},1,7)=?1 ORDER BY i.created_at DESC,i.id DESC LIMIT 51`).bind(state.period),
   ]);
   const countRows=((batched[0]?.results??[]) as {view:string|null;count:number}[]);
   // صف مش سليم (null أو عدّاد مش عدد صحيح غير سالب) = قراءة فاسدة؛ بنرفض بدل ما نعتبرها صفر.

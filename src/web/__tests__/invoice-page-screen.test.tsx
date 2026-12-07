@@ -87,6 +87,18 @@ it('فاتورة ملغاة: «ملغاة» هي الحالة النشطة، و�
   expect(button('تسجيل دفعة')).toBeUndefined();
 });
 
+// عيب 00165 (7 ديسمبر 2026): الفاتورة الملغاة اللي اترجعت لمسودة كانت الشارة فيها «رجعت لمسودة»
+// والشريط «ملغاة» — قرار المالك: الشريط صح، والشارة تقرا من نفس مصدر المستند (`documentText`).
+it('فاتورة ملغاة اترجعت لمسودة: الشارة «ملغاة» زي الشريط، مش «رجعت لمسودة»', { timeout: 20000 }, async () => {
+  const page = issued();
+  await open({ ...page, returned: true, invoice: { ...(page.invoice as Record<string, unknown>), status: 'void', document: 'void', settlement: 'unsettled' } });
+  const badges = host.querySelector('.invoice-badges')?.textContent ?? '';
+  expect(badges).toContain('ملغاة');
+  expect(badges).not.toContain('رجعت لمسودة');
+  expect(badges).toContain('لا ينطبق');
+  expect(host.querySelector('.state-ribbon')?.textContent).toBe('ملغاة');
+});
+
 // شريط الحالة المايل (7 ديسمبر 2026): النص واللون من التصنيف المشتق، والمسودة مالهاش شريط.
 it('شريط الركن: «مسوّاة جزئيًا» على فاتورة صادرة جزئية', { timeout: 20000 }, async () => {
   await open(issued());

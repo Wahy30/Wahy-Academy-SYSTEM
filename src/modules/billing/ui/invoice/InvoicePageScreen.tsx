@@ -5,7 +5,7 @@ import { cairoDay, formatDate, formatInstant, formatBusinessDate } from '../../.
 import { ltrIsolate } from '../../../../web/components';
 import { TableScroll } from '../../../../web/list/TableScroll';
 import { Money, RECORD_PAYMENT_NOTE, UnavailableInline, noInvoiceReference } from '../parts';
-import { settlementHeadline, settlementText } from '../../settlement-labels';
+import { documentText, settlementHeadline, settlementText } from '../../settlement-labels';
 import { ReasonedButton } from '../../../../web/disabled-reason';
 import { ActionBar, ActionButton, LOCAL_ACTION, type ActionTone, type ActionView } from '../../../../web/actions';
 import { returnToDraft, validId, draftIssueFailure, canRecord } from '../client';
@@ -115,7 +115,12 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   // كمبوننت الزراير الموحّد: الأهلية والسبب من رد السيرفر بس، والترتيب والشكل من ActionBar.
   const act_ = (key: string, label: string, onClick: () => void, tone: ActionTone = 'secondary') => <ActionButton key={key} action={actions[key]} label={label} onClick={onClick} tone={tone} busy={busy} />;
   const blocked = (key: string) => { const a = actions[key]; return a && a.visible && !a.allowed ? a.reason ?? 'الإجراء مش متاح حاليًا.' : null; };
-  const docBadge = isDraft ? DRAFT_LABELS[(data as { draft: DraftDoc }).draft.status] ?? 'مسودة' : data?.invoice?.status === 'void' ? ((data as { returned?: boolean }).returned ? 'رجعت لمسودة' : 'ملغاة') : 'صادرة';
+  // عيب 00165 (7 ديسمبر 2026): الشارة كانت بتقرا حقل `returned` فتقول «رجعت لمسودة» على فاتورة ملغاة،
+  // والشريط المايل فوقها يقول «ملغاة» — مصدرين على نفس الشاشة. الشارة بقت من `documentText` بالحرف،
+  // نفس مصدر القايمة والتصدير (`InvoiceList.tsx:183`)، ومفيش شرط محلي في الشاشة.
+  const docBadge = isDraft
+    ? DRAFT_LABELS[(data as { draft: DraftDoc }).draft.status] ?? documentText('draft')
+    : documentText((data as { invoice?: { document?: string | null } } | null)?.invoice?.document ?? (data?.invoice?.status === 'void' ? 'void' : 'issued'));
   // قرار اللجنة 7 ديسمبر 2026: الصفحة بتعرض حالة التسوية المشتقة اللي السيرفر بيبعتها، مش العمود المخزّن —
   // عشان 00236 تقول «تسوية مختلطة» هنا زي القايمة بالحرف، مش «مسددة».
   const settlement = (data as { invoice?: { settlement?: string | null } } | null)?.invoice?.settlement ?? null;

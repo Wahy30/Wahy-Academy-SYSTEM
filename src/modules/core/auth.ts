@@ -22,7 +22,11 @@ export const MFA_REQUIRED_ROLES: readonly Role[] = ['owner', 'admin', 'accountan
  * عشان الفحص يركّز على القوائم والصلاحيات. مربوط باسم المستخدم وببيئة staging تحديدًا، ومش بيلغي القاعدة لحساب تاني.
  * **قبل أي نشر للإنتاج: الحساب qa_acct1 يتشال خالص والاستثناء ده يتشال معاه** (بند في docs/WAHY-MASTER-PLAN.md).
  */
-export const MFA_STAGING_EXEMPT_USERNAMES: readonly string[] = ['qa_acct1', 'muse_owner'];
+export const MFA_STAGING_EXEMPT_USERNAMES: readonly string[] = [
+  'qa_acct1', 'muse_owner',
+  // أكونتات فحص الأدوار الخمسة (طلب أحمد 7 ديسمبر 2026): المختبر بيدخل بكل دور من غير authenticator على الستيدج بس.
+  'qa_role_admin', 'qa_role_marketing', 'qa_role_sales', 'qa_role_coordinator', 'qa_role_teacher',
+];
 // 7 ديسمبر 2026 (طلب أحمد): اتضاف muse_owner — أكونت مالك لميوس على الستيدج بس، عشان يدخل من غير authenticator.
 // نفس القيد بالحرف: الاستثناء شغال لما APP_ENV === 'staging' فقط، والاتنين لازم يتشالوا قبل أي نشر للإنتاج.
 const mfaStagingExempt = (username: string | null | undefined, appEnv: string | undefined) =>

@@ -50,3 +50,22 @@ describe('استثناء التحقق بخطوتين لحساب فحص المح�
     expect(r.json).toEqual({ next: 'enroll' });
   });
 });
+
+// أكونتات الأدوار الخمسة للفحص (طلب أحمد 7 ديسمبر 2026): كلها بتدخل على الستيدج من غير authenticator،
+// وعلى الإنتاج لازم تحقق بخطوتين عادي — الاستثناء مربوط ببيئة staging بس.
+for (const [role, username] of [['admin', 'qa_role_admin'], ['marketing', 'qa_role_marketing'], ['sales', 'qa_role_sales'], ['coordinator', 'qa_role_coordinator'], ['teacher', 'qa_role_teacher']] as const) {
+  it(`${username} (${role}) بيدخل على الستيدج من غير كود`, async () => {
+    const u = await seedUser(role, { username });
+    const r = await send('POST', '/auth/login', { body: { username: u.username, password: PW }, envOverride: { APP_ENV: 'staging' } });
+    expect(r.status).toBe(200);
+    expect(r.json).toEqual({ next: 'done' });
+  });
+  // الاستثناء ستيدج بس: admin (من MFA_REQUIRED_ROLES) على الإنتاج لازم يظبط تحقق بخطوتين.
+  // باقي الأدوار مش من ضمن MFA_REQUIRED_ROLES، فدخولها على الإنتاج من غير تحقق هو السلوك الصح.
+  it(`${username} على الإنتاج${role === 'admin' ? ' لازم تحقق بخطوتين' : ' بيدخل عادي (الدور مش من أدوار 2FA)'}`, async () => {
+    const u = await seedUser(role, { username });
+    const r = await send('POST', '/auth/login', { body: { username: u.username, password: PW }, envOverride: { APP_ENV: 'production' } });
+    if (role === 'admin') expect(r.json).not.toEqual({ next: 'done' });
+    else expect(r.json).toEqual({ next: 'done' });
+  });
+}

@@ -65,7 +65,7 @@ export async function generate(
   let regenerated = 0;
   if (from <= last) {
     if (!(await db.prepare(BOOKABLE_TEACHER_SQL).bind(s.teacher_id).first())) {
-      if (o.strict) throw new BookingError('conflict', 'teacher is inactive or has no linked active teacher account', 'teacher_not_bookable', 'teacher_unavailable');
+      if (o.strict) throw new BookingError('conflict', 'teacher is inactive or has no linked active teacher account', 'teacher_not_bookable', 'teacher_not_linked');
       return { created, conflicts, regenerated, until: null, blocked: true };
     }
     const [have, prior] = await db.batch([

@@ -590,7 +590,7 @@ async function assertInAvailability(ctx: Ctx, teacherId: string, start: Date, en
 async function assertBookable(ctx: Ctx, teacherId: string) {
   const t = await getTeacher(ctx.db, teacherId);
   if (!t) throw new ApiError('not_found', 'teacher not found');
-  if (!(await ctx.db.prepare(BOOKABLE_TEACHER_SQL).bind(teacherId).first())) throw new ApiError('conflict', 'teacher is inactive or has no linked active teacher account');
+  if (!(await ctx.db.prepare(BOOKABLE_TEACHER_SQL).bind(teacherId).first())) throw new ApiError('conflict', 'teacher is inactive or has no linked active teacher account', 'teacher_not_linked');
   ctx.tx.assert(BOOKABLE_TEACHER_SQL, [teacherId]);
 }
 

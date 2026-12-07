@@ -340,7 +340,7 @@ async function checkPlacement(ctx: Ctx, p: Placement, excludeTrialId?: string) {
   // المدرس: نشط ومربوط بحساب نشط (مراجعة مهمة ٥) — وقت الـ commit كمان.
   const t = await getTeacher(db, p.teacherId);
   if (!t) throw new ApiError('not_found', 'teacher not found');
-  if (!(await bookable(db, t.id))) throw new ApiError('conflict', 'teacher is inactive or has no linked active teacher account');
+  if (!(await bookable(db, t.id))) throw new ApiError('conflict', 'teacher is inactive or has no linked active teacher account', 'teacher_not_linked');
   tx.assert(BOOKABLE_TEACHER_SQL, [p.teacherId]);
 
   // جوه موعد إتاحة واحد (لحظات UTC لكل تاريخ لوحده)، والفترات اللي اتحسب منها متغيرتش لحد الـ commit.

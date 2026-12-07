@@ -19,6 +19,15 @@ export function BookingForm({me,teachers,old,knownFamily,busy,refreshToken,onSav
   function clearSlots(){setQuery(null);setStart('');setInvalid(false);}
   useEffect(()=>{setStart('');setRevision(r=>r+1);},[refreshToken]);
   const canSearch=!!teacher&&teacher.active&&!!teacher.user_id&&(!!old||!!family&&familyOpen(family)&&!!childId&&family.children.some(c=>c.id===childId));
+  // سبب التعطيل بيتقال بالاسم بدل ما الأزرار تبان ميتة (عيب ميوس 7 ديسمبر: الزرارين مقفولين ومفيش سبب ظاهر).
+  const need=[
+    !teacherId?'اختار المدرس':null,
+    teacherId&&!teacher?'بيحمّل بيانات المدرس…':null,
+    teacher&&!teacherBookable(teacher)?'المدرس ده من غير حساب دخول':null,
+    !old&&!family?'اختار الأسرة':null,
+    !old&&family&&familyOpen(family)&&!childId?'اختار الطفل':null,
+    duration===''?'اكتب مدة التجربة بالدقايق':null,
+  ].filter((x):x is string=>!!x);
   function search(e:FormEvent){e.preventDefault();if(busy||!canSearch)return;
     const q:SlotQuery={teacher_id:teacherId,from:chosenFrom,days:Number(days),duration_min:Number(duration),...(family&&familyOpen(family)?{family_id:family.id}:old?.client?{client_tz:old.client.tz}:{})};
     if(duration===''||!validSlotQuery(q)){setInvalid(true);clearSelection();return;}
@@ -42,6 +51,7 @@ export function BookingForm({me,teachers,old,knownFamily,busy,refreshToken,onSav
     </fieldset></form>
     {invalid&&<ErrorState message="راجع المدرس والمدة وتاريخ البحث."/>}{resource.status==='loading'&&<LoadingState/>}{resource.status==='error'&&<ErrorState message={resource.message} retry={()=>{setStart('');setRevision(r=>r+1);reload();}}/>}
     {resource.status==='ready'&&query&&<TrialSlots key={slotKey(query)+':'+revision} result={resource.data} duration={query.duration_min} selected={start} busy={busy} onSelect={setStart}/>}
+    {need.length>0&&<p className="hint" role="status">محتاج كمان: {need.join(' · ')}</p>}
     <div className="screen-actions"><button type="button" className="primary-action" disabled={busy||!ready} onClick={save}>{old?'تأكيد إعادة الحجز':'تأكيد الحجز'}</button><button type="button" className="link" disabled={busy} onClick={onCancel}>رجوع</button></div>
   </section>;
 }

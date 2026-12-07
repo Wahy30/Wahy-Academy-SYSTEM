@@ -33,6 +33,10 @@ export const writeBilling=(me:Me)=>permissionScope(me,'billing.recordPayment')==
 export const canRecord=(me:Me)=>(admin(me)||me.user.role==='accountant')&&readBilling(me)&&writeBilling(me);
 // Sales writes are own-scoped here (8e450df); the API re-checks the family scope.
 export const canRequest=(me:Me)=>(admin(me)&&writeBilling(me))||(me.user.role==='sales'&&permissionScope(me,'billing.recordPayment')==='own');
+/** قرار ٧ ديسمبر ٢٠٢٦ (ب): **إنشاء** طلب دفع مخفي عن المبيعات لحد ما يبقى فيه منتقي فواتير.
+ *  الفورم دلوقتي بياخد معرّف فاتورة داخلي بالإيد (`billingGaps.salesInvoiceChoices` بترجّع null دايمًا)،
+ *  وده بيولّد طلبات غلط على فواتير مش بتاعة الأسرة. القراءة (طلباتي) بتفضل شغالة — مش متأثرة. */
+export const canCreateRequest=(me:Me)=>admin(me)&&writeBilling(me);
 // اعتماد طلبات الدفع لسه للمالك/الإدارة (Gate C على السيرفر) — المحاسب بيسجّل دفعة مباشرة، مش بيعتمد طلبات.
 export const canDecide=(me:Me)=>admin(me)&&readBilling(me)&&writeBilling(me);
 export const canReasons=(me:Me)=>canDecide(me)&&can(me,'settings.manage');

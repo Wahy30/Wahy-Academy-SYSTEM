@@ -60,7 +60,8 @@ export async function reconcileLedger(ctx:Ctx,input:unknown){
   return {issues,next_cursor:last?{source_type:last.source_type,source_id:last.source_id,issue:last.issue}:null};
 }
 /** إعادة حساب بنود المطابقة — فعل صريح، owner/admin، مسجّل باسم صاحبه، وبيرجّع الفرق.
- *  بيعيد حساب الفترات **المفتوحة** بس؛ المقفولة بتفضل مجمّدة عند رقم الإقفال. */
+ *  التجميد على **الرقم** مش على الصفوف: رقم الفترة المقفولة هو `issue_count_at_close` المتجمّد في صف الإقفال،
+ *  والجدول المشتق بيفضل صادق — عشان بند اتحلّ بترحيل معتمد بعد الإقفال ما يفضلش ظاهر «ناقص» للأبد. */
 export async function recomputeReconciliation(ctx:Ctx){
   const args=await ledgerAuth(ctx);
   const diff=await recomputeWithDiff(ctx.db);

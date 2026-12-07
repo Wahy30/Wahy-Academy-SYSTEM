@@ -34,7 +34,8 @@ describe('ledger treasury screen', () => {
     await act(async () => { set(sel('1'), 'la_cash'); set(sel('2'), 'la_cash'); set(sec.querySelectorAll('input')[0]!, '40.5'); set(sec.querySelectorAll('input')[1]!, '02/12/2026'); });
     expect(btn().disabled).toBe(true);
     // حقل التاريخ بيقول الصيغة، وفي حالة نفس الحساب الرسالة بتبقى «اختار حسابين مختلفين» (QA 5 ديسمبر)
-    expect(sec.textContent).toContain('يوم/شهر/سنة');
+    // قرار 7 ديسمبر 2026: التلميح النصي بيختفي لما التاريخ يبقى صحيح، فالصيغة بتتقرا من placeholder الحقل نفسه.
+    expect((sec.querySelectorAll('input')[1] as HTMLInputElement).placeholder).toContain('يوم/شهر/سنة');
     expect(sec.textContent).toContain('اختار حسابين مختلفين');
     await act(async () => { set(sel('2'), 'la_bank'); });
     expect(btn().disabled).toBe(false);

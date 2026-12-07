@@ -127,7 +127,11 @@ main:has(.wahy-form-view[data-record]) .screen-heading:not(.wahy-form-view *) { 
      بس غلافها (main / section.billing-screen / …) لسه بياخد ارتفاع محتواه، فالصفحة بتطول. القاعدة دي على كل
      الأغلفة بين .content وشاشة السجل (بأي عمق لحد اتنين، زي main > section): طولها من الأب، مقصوصة،
      والتمرير جوه شاشة السجل بس. مفيش استثناء لشاشة بعينها. */
-  .content:has(.wahy-form-view[data-record]) { block-size: calc(100dvh - var(--shell-bar-h, 46px) - var(--cp-h, 0px)); min-block-size: 0; overflow: clip; }
+  /* قياس 8 ديسمبر 2026 (الفراغ اللي حدده أحمد تحت الورقة والساتر مع بعض): اللوحة **جوّه** `.content`
+     (ابن مباشر: panel.top = content.top)، فالطول هنا لازم يشيل الشريط العلوي بس. كان بيشيل `--cp-h`
+     كمان فالحاوية تطلع أقصر من اللوحة + الشاشة بـ64.59px بالظبط، و`overflow: clip` يقص آخر 64.59px
+     من شاشة السجل → شريط فاضي بعرض الشاشة في الآخر. */
+  .content:has(.wahy-form-view[data-record]) { block-size: calc(100dvh - var(--shell-bar-h, 46px)); min-block-size: 0; overflow: clip; }
   .content:has(.wahy-form-view[data-record]) > *:has(.wahy-form-view[data-record]),
   .content:has(.wahy-form-view[data-record]) > * > *:has(.wahy-form-view[data-record]) { min-block-size: 0; overflow: clip; flex: 1 1 auto; block-size: auto; }
   /* مواصفة أحمد 7 ديسمبر 2026 (السكرول المزدوج): شاشة السجل طولها ثابت = الشاشة ناقص الشريط العلوي

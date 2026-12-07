@@ -6,6 +6,7 @@ import { WEEKDAYS, type Label } from './labels';
 import type { Resource } from './useResource';
 import { SkeletonRows } from './pending';
 import { TableScroll } from './list/TableScroll';
+import { READ_FAIL_TEXT, READ_OFFLINE_TEXT } from './error-text';
 
 export function PermissionGate({ me, permission, children }: { me: Me; permission: Permission; children: ReactNode }) {
   return can(me, permission) ? <>{children}</> : null;
@@ -31,6 +32,15 @@ export function EmptyState({ message = 'مفيش بيانات مطابقة لل�
 export function ErrorState({ message, retry }: { message: string; retry?: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [closed, setClosed] = useState(false);
+  // فشل الشبكة (7 ديسمبر): لو الجهاز نفسه فاصل عن الإنترنت، بنقولها صريح جنب نص الخطأ بدل ما
+  // الموظف يدوّر على سبب في النظام. الرسالة الخاصة بالشاشة بتفضل زي ما هي — بنضيف مش بنستبدل.
+  const [offline, setOffline] = useState(() => typeof navigator !== 'undefined' && navigator.onLine === false);
+  useEffect(() => {
+    const on = () => setOffline(false), off = () => setOffline(true);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); };
+  }, []);
   useEffect(() => {
     setClosed(false);
     const el = ref.current;
@@ -45,8 +55,10 @@ export function ErrorState({ message, retry }: { message: string; retry?: () => 
     return () => clearTimeout(timer);
   }, [message]);
   if (closed) return null;
+  const text = (message ?? '').trim() || (offline ? READ_OFFLINE_TEXT : READ_FAIL_TEXT);
   return <div className="screen-error" role="alert" tabIndex={-1} ref={ref}>
-    <p>{message}</p>
+    {offline && <p className="screen-offline">مفيش اتصال بالإنترنت من الجهاز. اتأكد من الشبكة، وبعد ما ترجع اضغط «تحديث البيانات».</p>}
+    <p>{text}</p>
     {retry && <button type="button" className="link" onClick={retry}>تحديث البيانات</button>}
     <button type="button" className="link" aria-label="إغلاق التنبيه" onClick={() => setClosed(true)}>إغلاق</button>
   </div>;

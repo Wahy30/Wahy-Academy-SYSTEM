@@ -4,6 +4,7 @@ import type { Me } from '../../../web/api';
 import { accessKey, canOpenPage, permissionScope } from '../../../web/access';
 import { isUlid } from '../../../shared/ulid';
 import { EmptyState, ErrorState, FilterBar, LoadingState, PageHeader, StatusBadge } from '../../../web/components';
+import { REASON_TEXT } from '../../../shared/reason-text';
 import { ListView } from '../../../web/list/ListView';
 import { CursorPager } from '../../../web/control-panel/CursorPager';
 import { useToolbar } from '../../../web/shell/ControlPanel';
@@ -82,7 +83,7 @@ function TaskDetail({me,id,onBack,onOpenFamily}:{me:Me;id:string;onBack:()=>void
       <button className="link" type="button" disabled={busy} onClick={refresh}>تحديث التفاصيل</button>
     </div>
     {notice&&<p className={failed?'error':'note'} role={failed?'alert':'status'}>{notice}</p>}
-    {mutation.uncertain&&<ErrorState message={mutation.message??'نتيجة العملية مش مؤكدة.'}/>}
+    {mutation.uncertain&&<ErrorState message={mutation.message??REASON_TEXT.result_uncertain}/>}
     {mutation.uncertain&&!reviewing&&<button type="button" onClick={()=>{setAction(null);setReviewing(true);reload();}}>مراجعة البيانات من السيستم</button>}
     {mutation.uncertain&&reviewing&&resource.status==='ready'&&<button type="button" onClick={()=>{mutation.resetAfterReview();setReviewing(false);}}>راجعت البيانات، السماح بالتعديل</button>}
     {resource.status==='loading'&&<LoadingState/>}

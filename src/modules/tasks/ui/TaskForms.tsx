@@ -8,6 +8,9 @@ import { AssigneeField, FamilyField, TeacherField } from './TaskFields';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { scopeLabels, validAssignee, validInstant, validCreate, type TaskChange, type TaskCreate, type TaskView } from './client';
 
+// رسالة واحدة لموعد مش صالح (كانت متكررة حرفيًا في الإنشاء وإعادة الجدولة) + خطوة التصحيح.
+const DUE_INVALID = 'الموعد مش صالح بتوقيت القاهرة. اختار تاريخ ووقت صح.';
+
 export function TaskCreateForm({me,busy,onSubmit,onCancel}:{me:Me;busy:boolean;onSubmit:(input:TaskCreate)=>void;onCancel:()=>void}){
   const [scope,setScope]=useState<TaskScope>('family'),[type,setType]=useState<TaskCreate['type_key']>('next_step');
   const [family,setFamily]=useState(''),[teacher,setTeacher]=useState(''),[assignee,setAssignee]=useState(me.user.id),[when,setWhen]=useState('');
@@ -49,7 +52,7 @@ export function TaskCreateForm({me,busy,onSubmit,onCancel}:{me:Me;busy:boolean;o
         <AssigneeField me={me} scope={scope} value={assignee} onChange={setAssignee} busy={busy}/>
       </div>
     </fieldset>
-    {when&&!due&&<p role="alert">الموعد مش صالح بتوقيت القاهرة.</p>}
+    {when&&!due&&<p role="alert">{DUE_INVALID}</p>}
     <p className="hint">المهام المرتبطة بالفواتير والتجارب والإنذارات بتتولد من السيستم، مش من شاشة الإنشاء اليدوي.</p>
     {reason && <DisabledReason id="task-create-reason">{reason}</DisabledReason>}
     <div className="screen-actions">
@@ -79,7 +82,7 @@ export function TaskActionForm({me,row,action,busy,onSubmit,onCancel}:ActionProp
     {action==='assign'&&<AssigneeField me={me} scope={row.scope} value={assignee} onChange={setAssignee} busy={busy}/>}
     {action==='reschedule'&&<div className="sales-fields">
       <CairoDateTimeField label="الموعد الجديد بتوقيت القاهرة" value={when} onChange={setWhen} disabled={busy} required/>
-      {when&&!due&&<p role="alert">الموعد مش صالح بتوقيت القاهرة.</p>}
+      {when&&!due&&<p role="alert">{DUE_INVALID}</p>}
     </div>}
     <div className="screen-actions">
       <button className="primary-action" type="submit" disabled={busy||!valid}>{busy?'جاري الحفظ…':action==='complete'?'تأكيد الإتمام':'حفظ التعديل'}</button>

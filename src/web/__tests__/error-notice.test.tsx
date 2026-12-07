@@ -38,3 +38,18 @@ it('does not steal focus from a field the form already focused', async () => {
   expect(document.activeElement).toBe(input);
   input.remove();
 });
+
+// فشل الشبكة (7 ديسمبر 2026): الجهاز فاصل عن الإنترنت → التنبيه بيقولها صريح، والرسالة الخاصة
+// بالشاشة بتفضل معروضة (بنضيف سطر الشبكة، مش بنستبدل السبب الحقيقي).
+it('says the device is offline next to the screen message when the browser is offline', async () => {
+  const spy = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  await act(async () => root.render(<ErrorState message="" />));
+  let alert = host.querySelector('[role="alert"]')!;
+  expect(alert.textContent).toContain('مفيش اتصال بالإنترنت');
+  expect(alert.textContent).toContain('مش قادر أوصل للنظام');
+  await act(async () => root.render(<ErrorState message="مصدر «الدفعات» مقفول على النظام دلوقتي." />));
+  alert = host.querySelector('[role="alert"]')!;
+  expect(alert.textContent).toContain('مفيش اتصال بالإنترنت');
+  expect(alert.textContent).toContain('مصدر «الدفعات» مقفول على النظام دلوقتي.');
+  spy.mockRestore();
+});

@@ -202,9 +202,12 @@ export async function list(ctx: Ctx, q: Record<string, string | undefined>) {
     where.push(`starts_at ${op} ?`), params.push(cairoMidnight(v));
   }
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // order=desc: قايمة التجارب بالأحدث الأول (زي أودو، طلب أحمد 7 ديسمبر). من غيره تصاعدي زي ما كان.
+  if (q.order !== undefined && q.order !== 'desc') fail('order must be desc');
+  const order = q.order === 'desc' ? 'starts_at DESC, id DESC' : 'starts_at, id';
   const limit = parseLimit(q.limit, 100, LIST_LIMIT_MAX);
   const { results } = await ctx.db
-    .prepare(`SELECT * FROM trials WHERE ${where.join(' AND ')} ORDER BY starts_at, id LIMIT ?`)
+    .prepare(`SELECT * FROM trials WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ?`)
     .bind(...params, limit)
     .all<TrialRow>();
   return { trials: await views(ctx.db, results, ctx.auth) };

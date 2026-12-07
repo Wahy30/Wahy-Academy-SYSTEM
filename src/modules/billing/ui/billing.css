@@ -360,3 +360,93 @@
 /* م230/F4: على 390 سطر «المتبقي» كان العنوان والمبلغ بيتزاحموا عند الحافة اليمين — الصف بيستاك فوق بعضه
    والقيمة بتلف بدل ما تطلع بره الخانة. القاعدة مقتصرة على شاشة مرتبات العاملين ومش بتلمس .payroll-facts العامة. */
 @media(max-width:480px){.staff-payroll-facts>div{grid-template-columns:minmax(0,1fr);gap:.15rem;}.staff-payroll-facts dd .billing-money{white-space:normal;overflow-wrap:anywhere;}}
+
+/* ---------- صفحة الفاتورة مدمجة وواضحة (طلب أحمد 7 ديسمبر 2026، 2:45 م) ----------
+   كثافة أودو: سطور 32px، مسافات أقل، المجاميع عمود صغير في آخر الورقة، والأرصدة سطور خفيفة مش كروت. عرض بس. */
+.invoice-route .wahy-form-state-actions > :is(button, a) { min-height: 30px; padding: .2rem .75rem; font-size: .82rem; }
+.invoice-route .wahy-form-content { gap: 8px; }
+.invoice-route .invoice-title-wrap h3 { margin: 0; font-size: 1.45rem; font-weight: 700; line-height: 1.3; }
+.invoice-route .wahy-form-content > p { margin: 0; font-size: .9rem; }
+.invoice-route .invoice-badges { color: var(--muted); font-size: .82rem; }
+.invoice-route .wahy-form-grid-tracks { row-gap: 2px; }
+.invoice-route .wahy-form-field { align-items: center; min-block-size: 28px; }
+.invoice-route .wahy-form-field-label { color: var(--ink-2); }
+.invoice-route .invoice-lines-wrap { margin-block-start: 6px; }
+.invoice-route .invoice-lines caption { caption-side: top; text-align: start; font-weight: 700; font-size: .9rem; padding-block-end: 4px; }
+@media (min-width: 641px) {
+  .invoice-route .invoice-lines :is(th, td) { padding-block: 5px; line-height: 1.35; }
+  .invoice-route .invoice-lines thead th { font-size: .8rem; }
+  .invoice-route table > thead > tr::before, .invoice-route table > tbody > tr::before { padding-block: 5px; }
+  /* المجاميع عمود صغير على طرف الورقة (زي أودو)، مش بلوك بعرض الصفحة. */
+  .invoice-route .wahy-form-content .invoice-totals { inline-size: min(100%, 380px); margin: 6px 0 0; margin-inline-start: auto; padding: 2px 0; border: 0; border-radius: 0; background: transparent; }
+  .invoice-route .wahy-form-content .invoice-totals > div { padding-block: 3px; border-block-end: 0; }
+  .invoice-route .wahy-form-content .invoice-totals > div:last-child { margin-block-start: 3px; padding-block-start: 6px; border-block-start: 1px solid var(--border-strong); }
+}
+.invoice-route .wahy-form-content .invoice-totals > div:last-child dd { font-size: 1.05rem; }
+.invoice-route .invoice-credit-lots { margin-block-start: 4px; }
+.invoice-route .invoice-credit-lots h4, .invoice-route .invoice-balances h4 { margin: 0 0 4px; font-size: .9rem; }
+.invoice-route .invoice-credit-lots ul { gap: 0; border-block: 1px solid var(--border); }
+.invoice-route .invoice-credit-lots li { padding: 4px 2px; border: 0; border-radius: 0; background: transparent; }
+.invoice-route .invoice-credit-lots li + li { border-block-start: 1px solid var(--border); }
+.invoice-route :is(.invoice-credit-lots, .invoice-balances) button { min-height: 28px; padding: .15rem .7rem; font-size: .8rem; }
+.invoice-route .invoice-balances { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.invoice-route .invoice-balances > h4 { flex: 1 0 100%; }
+.invoice-route .invoice-balances > p { margin: 0; font-size: .85rem; }
+.invoice-route .wahy-notebook { margin-block-start: 6px; }
+.invoice-route .wahy-notebook-tabs .wahy-notebook-tab { min-block-size: 30px; padding: .2rem .8rem; }
+.invoice-route .wahy-notebook-panel > p { margin: 8px 2px; color: var(--muted); }
+.invoice-route .billing-table :is(th, td) { padding-block: 5px; }
+/* النماذج اللي بتفتح من أزرار الشريط (تطبيق رصيد، إشعار دائن، إرجاع لمسودة، إخفاء) بتظهر أول الورقة جنب الزرار، مش آخر الصفحة. */
+.invoice-route .wahy-form-content > :is(form, div).screen-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; margin: 0 0 4px; padding: 10px 12px; border: 1px solid var(--border); border-inline-start: 3px solid var(--brand); border-radius: 4px; background: var(--surface-2); }
+.invoice-route .wahy-form-content > .screen-actions label { display: grid; gap: 2px; font-size: .82rem; }
+.invoice-route .wahy-form-content > .screen-actions :is(input, select) { min-height: 30px; padding-block: 2px; }
+.invoice-route .wahy-form-content > .screen-actions button { min-height: 30px; padding: .15rem .8rem; }
+.invoice-route .wahy-form-content > .screen-actions > p { flex: 1 0 100%; margin: 0; }
+
+/* ---------- بنود اليومية (JournalItems) بشكل أودو: الحساب، البيان، مدين، دائن، وإجمالي تحت ---------- */
+.journal-items { inline-size: 100%; border-collapse: collapse; font-size: .85rem; }
+.journal-items thead th { padding: 6px 10px; border-block-end: 1px solid var(--border-strong); background: var(--surface); color: var(--ink); font-size: .8rem; font-weight: 700; text-align: start; white-space: nowrap; }
+.journal-items td { padding: 4px 10px; border-block-end: 1px solid #eceff0; vertical-align: middle; }
+.journal-items .ji-num { inline-size: 9rem; text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.journal-items td.ji-num[data-zero] { color: var(--muted); opacity: .6; }
+.journal-items .ji-label { color: var(--muted); }
+.journal-items .ji-code { display: inline-block; min-inline-size: 3.2rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.journal-items .journal-entry-head th { padding: 8px 10px 3px; border-block-end: 1px solid var(--border); background: var(--surface-2); text-align: start; font-size: .8rem; font-weight: 700; color: var(--ink-2); }
+.journal-items .journal-entry-head span + span::before { content: '·'; margin-inline: .45rem; color: var(--muted); }
+.journal-items .ji-status { color: var(--danger); }
+.journal-items tfoot :is(th, td) { padding: 6px 10px; border-block-start: 2px solid var(--border-strong); font-weight: 700; text-align: start; }
+.journal-items tfoot td.ji-num { text-align: end; }
+.table-scroll.journal-items-wrap > table { min-width: 460px; }
+
+/* ---------- شاشة إصدار الفاتورة مدمجة وخطواتها واضحة (طلب أحمد 7 ديسمبر 2026) ----------
+   الورقة بعرض أودو (1140px) بدل عرض الشاشة كله، الخانات 32px على الديسكتوب، والأزرار على قد كلامها.
+   الترتيب: الأسرة ← التواريخ ← البنود ← الخصم الإضافي ← الشروط ← الزرار. الموبايل بيفضل 44px للمس. */
+.invoice-screen .wahy-form-sheet, .invoice-screen .wahy-form-notices-slot { max-inline-size: var(--wahy-form-sheet-max-width); }
+.invoice-screen .wahy-form-content > h3 { margin: 0; font-size: 1.45rem; font-weight: 700; }
+.invoice-screen .wahy-form-content { gap: 10px; }
+.invoice-screen .invoice-note { margin: 0; font-size: .8rem; }
+@media (min-width: 641px) {
+  .invoice-screen :is(input:not([type=checkbox]), select, textarea) { min-height: 32px; padding-block: 3px; }
+  .invoice-screen :is(button, summary) { min-height: 32px; }
+  .invoice-screen button:is(.primary-action, .invoice-secondary) { justify-self: start; inline-size: auto; padding: .25rem 1rem; }
+  .invoice-screen fieldset { gap: 10px; }
+  .invoice-screen fieldset > .invoice-terms { order: 1; }
+  .invoice-screen fieldset > .primary-action { order: 2; }
+  .invoice-screen .wahy-form-grid-tracks { row-gap: 6px; }
+  .invoice-screen .wahy-form-field { align-items: center; }
+  .invoice-screen .wahy-form-field-label { font-size: .88rem; }
+  /* اشتراكات الفاتورة: كل اشتراك سطر خفيف بدل كارت كبير. */
+  .invoice-screen .invoice-cards { grid-template-columns: minmax(0, 1fr); gap: 0; border-block: 1px solid var(--border); }
+  .invoice-screen .invoice-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 6px 4px; border: 0; border-radius: 0; background: transparent; }
+  .invoice-screen .invoice-line + .invoice-line { border-block-start: 1px solid var(--border); }
+  .invoice-screen .invoice-line > * { margin: 0; }
+  .invoice-screen .invoice-line label:not(.invoice-choice) { display: inline-flex; align-items: center; gap: 6px; font-size: .85rem; }
+  .invoice-screen .invoice-line label:not(.invoice-choice) :is(input, select) { inline-size: 9rem; }
+  .invoice-screen .invoice-choice { min-height: 32px; min-inline-size: 12rem; }
+  .invoice-screen .invoice-line details summary { min-height: 0; padding-block: 2px; }
+  .invoice-screen .invoice-terms { margin: 0; padding: 6px 10px; border-radius: 4px; }
+  .invoice-screen .invoice-terms h4 { font-size: .85rem; }
+  .invoice-screen .invoice-actions button { min-height: 32px; padding: .25rem 1rem; }
+}
+.journal-items > tfoot > tr::before { content: none; display: none; }
+.journal-items thead th.ji-num { text-align: end; }

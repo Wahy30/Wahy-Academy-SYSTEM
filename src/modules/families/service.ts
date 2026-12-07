@@ -194,7 +194,7 @@ export async function listFamilies(ctx: Ctx, q: { limit?: string; cursor?: strin
   const { results } = await ctx.db
     .prepare(
       `SELECT f.id, f.parent_name, f.source_key, f.stage_key, f.priority, f.next_step, f.next_step_at, f.assignee_id,
-              f.out_of_market, f.contact_opt_out, f.timezone, f.updated_at
+              f.out_of_market, f.contact_opt_out, f.timezone, f.updated_at, f.created_at
               ${phones ? `, CASE WHEN ${phoneScope.sql} THEN (SELECT phone_e164 FROM family_contacts c WHERE c.family_id = f.id AND c.is_primary = 1 AND c.deleted_at IS NULL) ELSE NULL END AS primary_phone` : ''}
        FROM families f WHERE ${where.join(' AND ')} ORDER BY f.id DESC LIMIT ?`,
     )

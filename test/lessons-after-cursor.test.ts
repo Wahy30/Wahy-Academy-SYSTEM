@@ -39,4 +39,16 @@ describe('lessons after cursor', () => {
     for (const bad of ['x', '2026-02-03T10:00:00.000Z', '2026-02-03T10:00:00.000Z|', "2026-02-03T10:00:00.000Z|a'b"]) expect((await req('GET', url('&after=' + encodeURIComponent(bad)), 'admin')).status).toBe(400);
     expect(await rows()).toHaveLength(3);
   });
+  // شاشة الحصص زي أودو (7 ديسمبر): order=desc بيرجّع الأحدث الأول، والمؤشر بيمشي لورا من غير تكرار ولا فجوة.
+  it('order=desc pages newest first with the same cursor, no overlap and no gap', async () => {
+    const asc = (await req('GET', '/lessons?from=2026-02-01&to=2026-02-20&limit=100', 'admin')).json.lessons.map((l: { id: string }) => l.id) as string[];
+    const seen: string[] = []; let page = await rows('&order=desc');
+    for (let guard = 0; page.length && guard < 5; guard++) {
+      seen.push(...page.map(l => l.id));
+      const last = page[page.length - 1]!;
+      page = await rows('&order=desc&after=' + encodeURIComponent(last.starts_at + '|' + last.id));
+    }
+    expect(seen).toEqual([...asc].reverse());
+    expect((await req('GET', url('&order=asc'), 'admin')).status).toBe(400);
+  });
 });

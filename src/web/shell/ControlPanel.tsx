@@ -54,7 +54,8 @@ export function PanelHost({ page, args, familyId, onNavigate, me, children }: { 
     // would activate the legacy 71px scroll-padding fallback on the launcher.
     if (noPanel || !el) { style.setProperty('--cp-h', '0px'); return () => style.removeProperty('--cp-h'); }
     let active = true;
-    const measure = () => { if (active) style.setProperty('--cp-h', el.offsetHeight + 'px'); };
+    // كسري مش مقرّب (نفس سبب --shell-bar-h): التقريب لتحت كان بيطلّع سكرول بار للصفحة على زوم 125%.
+    const measure = () => { if (active) style.setProperty('--cp-h', (el.getBoundingClientRect().height || el.offsetHeight) + 'px'); };
     measure();
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
     ro?.observe(el); window.addEventListener('resize', measure);

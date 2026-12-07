@@ -26,3 +26,17 @@
   }
   .wahy-form-state-actions > * { width: 100%; min-height: 44px; justify-content: center; white-space: nowrap; }
 }
+/* شكل أودو (7 ديسمبر 2026): المراحل أسهم متلاصقة على طرف الشريط، والأزرار مدمجة على الطرف التاني.
+   السهم بيشاور ناحية المرحلة اللي بعدها: في العربي ناحية الشمال. ده شكل بس — المراحل مش بتتضغط. */
+@media (min-width: 476px) {
+  .wahy-form-states { gap: 0; flex-wrap: nowrap; }
+  .wahy-form-state { --arrow: 9px; position: relative; display: inline-flex; align-items: center; min-block-size: 26px; padding-block: 0; padding-inline: calc(var(--arrow) + .55rem) calc(var(--arrow) + .35rem); margin-inline-start: -4px; border: 0; border-radius: 0; background: #e8edea; color: var(--muted, #6b7a74); font-size: .74rem; white-space: nowrap;
+    clip-path: polygon(100% 0, var(--arrow) 0, 0 50%, var(--arrow) 100%, 100% 100%, calc(100% - var(--arrow)) 50%); }
+  .wahy-form-state:first-child { margin-inline-start: 0; padding-inline-start: .7rem; border-width: 0; border-radius: 0; clip-path: polygon(100% 0, var(--arrow) 0, 0 50%, var(--arrow) 100%, 100% 100%); }
+  .wahy-form-state:last-child { border-radius: 0; }
+  [dir=ltr] .wahy-form-state { clip-path: polygon(0 0, calc(100% - var(--arrow)) 0, 100% 50%, calc(100% - var(--arrow)) 100%, 0 100%, var(--arrow) 50%); }
+  [dir=ltr] .wahy-form-state:first-child { clip-path: polygon(0 0, calc(100% - var(--arrow)) 0, 100% 50%, calc(100% - var(--arrow)) 100%, 0 100%); }
+  .wahy-form-state.active { background: var(--brand); color: #fff; }
+  .wahy-form-state-actions { gap: .3rem; }
+  .wahy-form-state-actions > :is(button, a) { min-height: 28px; padding: .2rem .7rem; font-size: .8rem; border-radius: 4px; }
+}

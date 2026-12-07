@@ -86,6 +86,9 @@ function auditScope(entityType:EntityType,id:string,auth:Authorization):{sql:str
   return parts.length?{sql:parts.map(x=>x.sql).join(' OR '),params:parts.flatMap(x=>x.params)}:null;
 }
 const idOk = (x: unknown): x is string => typeof x === 'string' && x.length >= 1 && x.length <= 64 && /^[A-Za-z0-9:_-]+$/.test(x);
+/** مدخل الـmeta اللي بيحمل الفاعل البشري لصف نظام — مش تغيير حقل، فمش بيتعرض كسطر فرق. */
+const ACTOR_FIELD = 'actor';
+const ACTOR_REF = /^user:[A-Za-z0-9_-]{1,64}$/;
 
 function requireScope(auth: Authorization, permission: Permission): Authorization {
   const scope=effectiveScope(auth.principal,permission);
@@ -132,38 +135,48 @@ export function parseTarget(entityType: unknown, entityId: unknown): { entityTyp
   return { entityType, entityId };
 }
 
-/** الأكواد المسموحة لصفوف النظام — النص العربي بيتولد هنا، مفيش نص حر من بره. */
-const SYSTEM_BODIES = {
-  'invoice.created': 'تم إنشاء فاتورة',
+/** الأكواد المسموحة لصفوف النظام — النص العربي والمصدر المسموح بيتولدوا هنا، مفيش نص حر من بره. */
+const SYSTEM_CODES = {
+  // طلب أحمد ٧ ديسمبر ٢٠٢٦: أول سطر في الفاتورة يقول مين أنشأها، مش «اتصدرت» ولا «تم إنشاء فاتورة» بلا صاحب.
+  'invoice.created': { source: 'billing', body: 'أنشأ الفاتورة' },
   // قرار ٧ ديسمبر ٢٠٢٦: دمج الأسر أخطر إجراء على بيانات أسرة، فلازم يبقى في الشاتر سطر مفهوم على الكارتين.
-  'family.merged': 'اتدمجت أسرة في الأسرة دي',
-  'family.merged_into': 'الأسرة دي اتدمجت في أسرة تانية، والكارت ده اتقفل',
-  'family.source_closed': 'الكارت المصدر اتقفل بعد الدمج',
+  'family.merged': { source: 'families', body: 'اتدمجت أسرة في الأسرة دي' },
+  'family.merged_into': { source: 'families', body: 'الأسرة دي اتدمجت في أسرة تانية، والكارت ده اتقفل' },
+  'family.source_closed': { source: 'families', body: 'الكارت المصدر اتقفل بعد الدمج' },
 } as const;
-export type SystemCode = keyof typeof SYSTEM_BODIES;
-/** الوحدات المسموح لها تكتب صف نظام — بتتسجل هنا، مش أي موديول بيقدر. */
+export type SystemCode = keyof typeof SYSTEM_CODES;
+/** الوحدات المسموح لها تكتب صف نظام — بتتسجل هنا، ومفيش موديول بيقدر يكتب كود مش بتاعه. */
 const SYSTEM_SOURCES = ['billing', 'families'] as const;
 export type SystemSource = (typeof SYSTEM_SOURCES)[number];
 
 /**
  * **الدالة الوحيدة** اللي وحدات تانية بتضيف بيها صف نظام في الشاتر، جوه ترانزاكشن الإجراء نفسه.
  * مفيش SQL خام من بره: الكود والنص والمصدر كلهم متحققين هنا، و`created_by` بيبقى اسم الوحدة مش اسم المستخدم.
+ *
+ * **الفاعل البشري** (طلب أحمد ٧ ديسمبر ٢٠٢٦): الصف المولّد بيوصف إجراء شخص، فالسطر لازم يقول مين عمله.
+ * الفاعل بيتخزن في `meta` كمدخل `actor` (مرجع `user:<id>`) — `created_by` بيفضل اسم الوحدة زي ما هو،
+ * فمصدر الكتابة مايضيعش، والاسم بيتحل وقت القراءة من جدول المستخدمين (`list`).
  */
 export function appendSystemMessage(tx: AppendWriter, payload: unknown): { id: string } {
   const p = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>;
   const code = p.code as SystemCode;
-  if (!Object.prototype.hasOwnProperty.call(SYSTEM_BODIES, code)) throw new Error('unknown system chatter code');
+  if (!Object.prototype.hasOwnProperty.call(SYSTEM_CODES, code)) throw new Error('unknown system chatter code');
   const source = p.source as SystemSource;
   if (!(SYSTEM_SOURCES as readonly string[]).includes(source)) throw new Error('unknown system chatter source');
+  if (SYSTEM_CODES[code].source !== source) throw new Error('system chatter code does not belong to this source');
   if (!isEntityType(p.entityType)) throw new Error('unknown chatter entity type');
   if (!idOk(p.entityId)) throw new Error('invalid chatter entity id');
-  const meta = p.meta === undefined || p.meta === null ? null : p.meta as MetaField[];
-  if (meta !== null && (!Array.isArray(meta) || meta.some((m) => !m || typeof m.field !== 'string' || typeof m.label !== 'string'))) throw new Error('invalid chatter meta');
+  const actor = p.actor === undefined || p.actor === null ? null : p.actor;
+  if (actor !== null && (typeof actor !== 'string' || !ACTOR_REF.test(actor))) throw new Error('invalid chatter actor');
+  const given = p.meta === undefined || p.meta === null ? [] : p.meta as MetaField[];
+  if (!Array.isArray(given) || given.some((m) => !m || typeof m.field !== 'string' || typeof m.label !== 'string')) throw new Error('invalid chatter meta');
+  if (given.some((m) => m.field === ACTOR_FIELD)) throw new Error('actor is not a meta field');
+  const meta: MetaField[] | null = actor === null ? (given.length ? given : null) : [{ field: ACTOR_FIELD, label: 'أنشأها', from: null, to: actor }, ...given];
   const at = typeof p.at === 'string' ? p.at : new Date().toISOString();
-  const id = ulid(), body = SYSTEM_BODIES[code];
+  const id = ulid(), body = SYSTEM_CODES[code].body;
   tx.run(
     'INSERT INTO entity_messages(id,entity_type,entity_id,kind,body,meta_json,created_by,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8) ON CONFLICT DO NOTHING',
-    [id, p.entityType, p.entityId, 'system', body, meta && meta.length ? JSON.stringify(meta) : null, 'module:' + source, at],
+    [id, p.entityType, p.entityId, 'system', body, meta ? JSON.stringify(meta) : null, 'module:' + source, at],
     { entity: 'entity_messages', entityId: id, action: 'create', after: { entity_type: p.entityType, entity_id: p.entityId, kind: 'system', code } },
   );
   return { id };
@@ -197,7 +210,9 @@ export async function list(ctx: Ctx, entityType: EntityType, entityId: string, b
   const rows = (await ctx.db.prepare(
     `WITH merged AS (${branches.join(' UNION ALL ')})
      SELECT id, kind, body, meta_json, author, created_at, audit_action, audit_entity,
-            CASE WHEN author GLOB 'user:*' THEN (SELECT u.name FROM users u WHERE u.id = substr(author, 6)) ELSE NULL END AS author_name
+            CASE WHEN author GLOB 'user:*' THEN (SELECT u.name FROM users u WHERE u.id = substr(author, 6))
+                 WHEN meta_json IS NOT NULL THEN (SELECT u.name FROM users u WHERE u.id = (SELECT substr(json_extract(mv.value, '$.to'), 6) FROM json_each(merged.meta_json) mv WHERE json_extract(mv.value, '$.field') = '${ACTOR_FIELD}' LIMIT 1))
+                 ELSE NULL END AS author_name
        FROM merged ${cursor ? 'WHERE (created_at, id) < (?, ?)' : ''}
       ORDER BY created_at DESC, id DESC LIMIT ?`,
   ).bind(

@@ -106,9 +106,11 @@ function RecordChatter({ me, entityType, entityId, extra, title = 'سجل الت
     } catch (e) { if (live.current) setFlash(errorText(e)); } finally { writing.current = false; if (live.current) setBusy(false); }
   };
   const hasExtra = !!extra?.length;
+  /** مدخل `actor` مش تغيير حقل: بيبقى سطر الصاحب، فمش بيتعرض في قايمة الفروق. */
+  const diffMeta = (meta: ChatterRow['meta']) => meta?.filter(m => m.field !== 'actor') ?? null;
   const timeline = [
-    ...(rows ?? []).filter(r => !(hasExtra && r.kind === 'system')).map(r => ({ key: r.kind + r.id, id: r.id as string | null, canDelete: mayDelete(r), at: r.created_at, kind: r.kind, text: r.body, author: r.author_name ?? (r.kind === 'system' ? 'النظام' : 'مستخدم مش معروف') })),
-    ...(extra ?? []).map(x => ({ key: 'x' + x.id, id: null as string | null, canDelete: false, at: x.at, kind: (x.note ? 'note' : 'event') as 'note' | 'event', text: x.text, author: null })),
+    ...(rows ?? []).filter(r => !(hasExtra && r.kind === 'system')).map(r => ({ key: r.kind + r.id, id: r.id as string | null, canDelete: mayDelete(r), at: r.created_at, kind: r.kind, text: r.body, meta: diffMeta(r.meta), author: r.author_name ?? (r.kind === 'system' ? 'النظام' : 'مستخدم مش معروف') })),
+    ...(extra ?? []).map(x => ({ key: 'x' + x.id, id: null as string | null, canDelete: false, at: x.at, kind: (x.note ? 'note' : 'event') as 'note' | 'event', text: x.text, meta: null, author: null })),
   ].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
 
   return <section className="chatter" {...RTL} aria-label={title}>
@@ -137,6 +139,10 @@ function RecordChatter({ me, entityType, entityId, extra, title = 'سجل الت
               <time dateTime={item.at}>{formatInstant(item.at, undefined, 'مش متاح')}</time>
               {KIND_LABEL[item.kind as ChatterRow['kind']] && <span className="chatter-kind">{KIND_LABEL[item.kind as ChatterRow['kind']]}</span>}
               <span className="chatter-body">{item.author ? <><b>{item.author}</b> — </> : null}{item.text}</span>
+              {item.meta && item.meta.length > 0 && <dl className="chatter-meta">{item.meta.map(m => <div key={m.field} className="chatter-meta-row">
+                <dt>{m.label}</dt>
+                <dd>{m.from !== null && m.from !== undefined && m.from !== '' ? <>من <span className="chatter-value">{m.from}</span> إلى <span className="chatter-value">{m.to ?? '—'}</span></> : (m.to ?? '—')}</dd>
+              </div>)}</dl>}
               {item.canDelete && item.id && <button type="button" className="link chatter-delete" disabled={busy || olderBusy || loading} onClick={() => void del(item.id!)}>حذف</button>}
             </li>)}</ol>}
     {!loading && !error && next && <button type="button" className="link" disabled={!visible || busy || olderBusy} onClick={() => void loadOlder()}>{olderBusy ? 'جارٍ تحميل الأقدم…' : 'عرض الرسائل الأقدم'}</button>}

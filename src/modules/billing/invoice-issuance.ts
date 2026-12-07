@@ -172,7 +172,9 @@ async function stageInvoiceRows(ctx:Ctx,v:Input,key:string,hash:string,actorArgs
   ctx.tx.run("INSERT INTO invoices(id,family_id,reference,period_start,period_end,due_date,invoice_date,currency,subtotal,discount_total,total,status,created_at,created_by,updated_at,family_name_snapshot,family_name_state_snapshot) VALUES(?1,?2,NULL,?3,?4,?5,?14,?6,?7,?8,?9,'open',?10,?11,?10,?12,?13)",
     [invoiceId,family,v.period_start,v.period_end,v.due_date,v.currency,v.subtotal,v.discount_total,v.total,at,actor,snap.name,snap.state,v.invoice_date],{entity:'invoices',entityId:invoiceId,action:'create',after:{family_id:family,period_start:v.period_start,period_end:v.period_end,due_date:v.due_date,currency:v.currency,subtotal:v.subtotal,discount_total:v.discount_total,total:v.total,status:'open'}});
   // الشاتر (5 ديسمبر): صف نظام في **نفس ترانزاكشن** الإصدار — لو الإصدار فشل مفيش صف، ولو نجح الصف موجود. مفيش نص حر: meta منظمة.
-  ctx.tx.append('chatter.systemMessage',{source:'billing',code:'invoice.created',entityType:'invoice',entityId:invoiceId,at,meta:[{field:'reference',label:'الرقم',from:null,to:reference},{field:'state',label:'الحالة',from:null,to:'open'},{field:'total',label:'الإجمالي',from:null,to:String(v.total)}]});
+  // طلب أحمد ٧ ديسمبر ٢٠٢٦: السطر الأول على الفاتورة بيقول مين أنشأها (`actor`)، مش «اتصدرت» ولا صف بلا صاحب.
+  // المبلغ مش هنا: بيتعرض من صف التدقيق بتنسيق العملة الموحد (المرحلة ٢)، مش كرقم وحدات صغرى خام.
+  ctx.tx.append('chatter.systemMessage',{source:'billing',code:'invoice.created',entityType:'invoice',entityId:invoiceId,at,actor:ctx.tx.actor,meta:[{field:'reference',label:'الرقم',from:null,to:reference},{field:'state',label:'الحالة',from:null,to:'صادرة'}]});
   ctx.tx.run("UPDATE invoices SET journal='INV',reference=?2 WHERE id=?1 AND reference IS NULL",[invoiceId,reference],{entity:'invoices',entityId:invoiceId,action:'update',before:{reference:null},after:{reference}});
   for(const l of v.lines){
     const lineId=ulid();

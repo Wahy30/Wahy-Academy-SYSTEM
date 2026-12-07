@@ -93,7 +93,7 @@ it('صف نظام بيتكتب بالدالة الوحيدة: kind=system، meta
   const list = await call(rt, 'GET', path(), { role: 'owner' });
   const body = await list.json() as { rows: { kind: string; body: string; author: string; meta: { field: string; to: string }[] | null }[] };
   expect(body.rows[0]!.kind).toBe('system');
-  expect(body.rows[0]!.body).toBe('تم إنشاء فاتورة');
+  expect(body.rows[0]!.body).toBe('أنشأ الفاتورة');
   expect(body.rows[0]!.author).toBe('module:billing');
   expect(body.rows[0]!.meta).toEqual([{ field: 'state', label: 'الحالة', from: 'draft', to: 'posted' }]);
 });
@@ -103,6 +103,30 @@ it('كود نظام أو مصدر مش مسموح بيترفض قبل أي كت�
   const tx = { run: (...a: unknown[]) => { calls.push(a); return tx; } } as unknown as Tx;
   expect(() => appendSystemMessage(tx, { source: 'billing', code: 'invoice.paid', entityType: 'invoice', entityId: 'inv_1' })).toThrow(/code/);
   expect(() => appendSystemMessage(tx, { source: 'families', code: 'invoice.created', entityType: 'invoice', entityId: 'inv_1' })).toThrow(/source/);
+  expect(calls).toHaveLength(0);
+});
+
+it('صف نظام بيحمل الفاعل البشري: الاسم بيظهر صاحب السطر، والمدخل نفسه مش فرق حقل', async () => {
+  const tx = new TxImpl({ db: env.DB, module: billingDef, actor: 'user:u_owner' });
+  tx.append('chatter.systemMessage', {
+    source: 'billing', code: 'invoice.created', entityType: 'invoice', entityId: 'inv_1', actor: 'user:u_owner',
+    meta: [{ field: 'reference', label: 'الرقم', from: null, to: 'INV/2026/00001' }],
+  });
+  await tx.commit();
+  const list = await call(rt, 'GET', path(), { role: 'owner' });
+  const body = await list.json() as { rows: { kind: string; body: string; author: string; author_name: string | null; meta: { field: string; label: string; from: string | null; to: string | null }[] | null }[] };
+  expect(body.rows[0]).toMatchObject({ kind: 'system', body: 'أنشأ الفاتورة', author: 'module:billing', author_name: 'مالك تجريبي' });
+  expect(body.rows[0]!.meta).toEqual([
+    { field: 'actor', label: 'أنشأها', from: null, to: 'user:u_owner' },
+    { field: 'reference', label: 'الرقم', from: null, to: 'INV/2026/00001' },
+  ]);
+});
+
+it('فاعل بصيغة غلط أو مدخل actor جوّه meta بيترفض قبل أي كتابة', () => {
+  const calls: unknown[] = [];
+  const tx = { run: (...a: unknown[]) => { calls.push(a); return tx; } } as unknown as Tx;
+  expect(() => appendSystemMessage(tx, { source: 'billing', code: 'invoice.created', entityType: 'invoice', entityId: 'inv_1', actor: 'system:job' })).toThrow(/actor/);
+  expect(() => appendSystemMessage(tx, { source: 'billing', code: 'invoice.created', entityType: 'invoice', entityId: 'inv_1', meta: [{ field: 'actor', label: 'أنشأها', from: null, to: 'user:u_owner' }] })).toThrow(/actor/);
   expect(calls).toHaveLength(0);
 });
 

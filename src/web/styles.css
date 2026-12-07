@@ -643,6 +643,14 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .chatter-item time { color: var(--muted); font-size: .75rem; line-height: 22px; }
 .chatter-note .chatter-body { background: #fff8dd; border-inline-start: 3px solid var(--gold, #d4a72c); padding-inline-start: .45rem; display: block; }
 .chatter-kind { font-size: .72rem; line-height: 17px; color: var(--muted); }
+/* فروق القيم في الساتر (طلب أحمد 7 ديسمبر 2026): اسم الحقل ثم «من X إلى Y» — نفس الشكل على كل الشاشات،
+   ومفيش أي قاعدة بتسمّي شاشة. */
+.chatter-meta { margin: 2px 0 0; display: grid; gap: 2px; }
+.chatter-meta-row { display: flex; gap: .35rem; align-items: baseline; font-size: .8rem; line-height: 21px; }
+.chatter-meta dt { margin: 0; color: var(--muted); flex: 0 0 auto; }
+.chatter-meta dt::after { content: ':'; }
+.chatter-meta dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.chatter-value { font-weight: 600; }
 
 /* شاشة سجل بعمود شاتر (تصميم أودو): المحتوى + 360px على الديسكتوب، وبلوك بعرض الشاشة تحت المحتوى على الموبايل. */
 .record-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }

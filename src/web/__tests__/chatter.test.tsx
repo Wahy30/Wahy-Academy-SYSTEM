@@ -53,6 +53,23 @@ it('بيعرض الخط الزمني من مسار الشاتر', async () => {
   expect(calls[0]!.url).toBe('/api/chatter/invoice/inv-1');
 });
 
+it('صف نظام بيحمل صاحبه وفروق الحقول: الاسم صاحب السطر، ومن X إلى Y لكل حقل', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => json({ rows: [
+    { id: 's1', kind: 'system', body: 'أنشأ الفاتورة', author: 'module:billing', author_name: 'أحمد', created_at: '2026-12-07T19:00:00.000Z', meta: [
+      { field: 'actor', label: 'أنشأها', from: null, to: 'user:u_ahmed' },
+      { field: 'status', label: 'الحالة', from: 'مسودة', to: 'صادرة' },
+      { field: 'reference', label: 'الرقم', from: null, to: 'INV/2026/00192' },
+    ] },
+  ], next: null })));
+  await render(<Chatter me={me()} entityType="invoice" entityId="inv-1" />);
+  expect(host.textContent).toContain('أنشأ الفاتورة');
+  expect(host.querySelector('.chatter-body b')?.textContent).toBe('أحمد');
+  const rowsMeta = [...host.querySelectorAll('.chatter-meta-row')].map(r => [r.querySelector('dt')?.textContent, r.querySelector('dd')?.textContent]);
+  expect(rowsMeta).toEqual([['الحالة', 'من مسودة إلى صادرة'], ['الرقم', 'INV/2026/00192']]);
+  // مدخل الفاعل بيبقى صاحب السطر — مش سطر فرق حقل.
+  expect(host.textContent).not.toContain('أنشأها');
+});
+
 it('التعليق العام بيتبعت بنوع message والملاحظة الداخلية بنوع note', async () => {
   await render(<Chatter me={me()} entityType="invoice" entityId="inv-1" />);
   await type('سؤال للأسرة عن الدفعة');

@@ -45,7 +45,10 @@ describe('invoice issuance service only',()=>{
     expect(await rows('invoices')).toMatchObject([{id:r.invoice_id,family_id:f,period_start:body.period_start,period_end:body.period_end,due_date:body.due_date,currency:'USD',subtotal:2000,discount_total:100,total:1900,status:'open',created_by:'user:u_owner'}]);
     expect(await rows('invoice_lines')).toHaveLength(2);
     // الشاتر: صف نظام في نفس ترانزاكشن الإصدار — مستحيل يبقى فيه فاتورة بلا صف، أو صف بلا فاتورة.
-    expect(await rows('entity_messages')).toMatchObject([{entity_type:'invoice',entity_id:r.invoice_id,kind:'system',body:'تم إنشاء فاتورة',created_by:'module:billing'}]);
+    // طلب أحمد ٧ ديسمبر ٢٠٢٦: الصف بيحمل مين أنشأ الفاتورة (actor) جوه meta، و`created_by` بيفضل اسم الوحدة.
+    const chat=await rows('entity_messages');
+    expect(chat).toMatchObject([{entity_type:'invoice',entity_id:r.invoice_id,kind:'system',body:'أنشأ الفاتورة',created_by:'module:billing'}]);
+    expect(JSON.parse(String(chat[0]!.meta_json))).toEqual([{field:'actor',label:'أنشأها',from:null,to:'user:u_owner'},{field:'reference',label:'الرقم',from:null,to:expect.stringMatching(/^INV\/\d{4}\/\d{5}$/)},{field:'state',label:'الحالة',from:null,to:'صادرة'}]);
     for(const l of body.lines)expect(await rows('invoice_lines')).toContainEqual(expect.objectContaining({...l,invoice_id:r.invoice_id}));
     expect(await rows('invoice_issuances')).toMatchObject([{invoice_id:r.invoice_id,created_by:'user:u_owner',idempotency_key_hash:expect.stringMatching(/^[0-9a-f]{64}$/),request_hash:expect.stringMatching(/^[0-9a-f]{64}$/)}]);
     const events=(await rows('events')).filter(e=>e.name==='invoice.issued');expect(events).toHaveLength(1);expect(JSON.parse(String(events[0]!.payload_json))).toEqual({invoiceId:r.invoice_id,familyId:f});

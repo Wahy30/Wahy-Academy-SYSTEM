@@ -4,6 +4,7 @@ import './expenses.css';
 import { ExpenseList,initialExpenseList } from './ExpenseList';
 import { FormViewLayout,FormSheet,FormStatusbar } from '../../../web/form';
 import { recordPanel,useToolbar } from '../../../web/shell/ControlPanel';
+import { routeByKey } from '../../../web/routes';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { useId,useRef,useState,type FormEvent,type ReactNode } from 'react';
 import { useFinanceHeadingFocus } from './useFinanceHeadingFocus';
@@ -159,7 +160,9 @@ function Screen({me,initialView,routeRecord,onCreate,onOpen,onBack}:{me:Me;initi
  {pendingList&&!review&&<UnsavedPrompt busy={busy} canSave={editable} onSave={()=>void saveAndReturn()} onDiscard={leaveList} onStay={()=>setPendingList(false)}/>}
  {tab==='ad'&&!review&&adGrant(me)&&permissionScope(me,'settings.manage')==='all'&&<MetaSpend/>}
  {tab==='expense'?(!expenseReadGrant(me)?<UnavailablePanel message="قراءة المصروفات مش متاحة لحسابك. كلّم المالك لو محتاج الصلاحية."/>:listOpen?<ExpenseList me={me} state={listState} onState={setListState} onNew={newExpense} onOpen={openExpense}/>:<>
-  <ExpenseRecordToolbar label={row?states[row.status]:record?null:'مصروف جديد'} onBack={requestList} blocked={backBlocked} reasonId={backReasonId}/>
+  {/* قرار أحمد 7 ديسمبر 2026: آخر جزء في المسار هوية السجل مش حالته — «مسودة محفوظة» كانت بتخلي مسودتين
+      مختلفتين بنفس المسار بالظبط. اسم السجل من جدول المسارات («مصروف»)، والحالة مكانها شريط الحالة. */}
+  <ExpenseRecordToolbar label={row?(routeByKey('expenses.record')?.label??'مصروف'):record?null:'مصروف جديد'} onBack={requestList} blocked={backBlocked} reasonId={backReasonId}/>
   <FormViewLayout record statusbar={(!record||row)&&<FormStatusbar states={[{key:'draft',label:'مسودة'},{key:'confirmed',label:'مؤكد'},{key:'cancelled',label:'ملغى'},{key:'voided',label:'معكوس'}]} activeKey={row?.status??'draft'} statusLabel="حالة المصروف" actionsLabel="إجراءات المصروف"/>}><FormSheet>
   {review?renderReview(review):<>
   {record&&<ResourceView resource={stored.resource} reload={stored.reload}>{r=><article className="billing-panel expense-record"><header className="billing-panel-heading"><h3 ref={stage==='expense-record'?heading:undefined} tabIndex={-1}>{states[r.status]}</h3><p>الحالة والمبالغ من السجل.</p></header><div className="expense-total"><span>قيمة المصروف</span><Money amount={r.amount} currency={r.currency}/></div><Facts facts={r} label={recordCategory(r)}/><FieldValues items={[[ 'حالة السداد',r.payment_status?payments[r.payment_status]:'مش متاح'],['المبلغ المسدد',<Money amount={r.paid_amount} currency={r.currency}/>],['المتبقي',<Money amount={r.outstanding} currency={r.currency}/>],['تاريخ الترحيل',r.posting_date?formatDate(r.posting_date):'مش متاح']]}/>

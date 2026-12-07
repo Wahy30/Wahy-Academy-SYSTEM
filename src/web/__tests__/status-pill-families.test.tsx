@@ -10,13 +10,22 @@ import { StatusPill } from '../status/StatusPill';
 let host: HTMLDivElement, root: Root;
 afterEach(() => { act(() => root?.unmount()); host?.remove(); vi.unstubAllGlobals(); });
 const css = readFileSync('src/web/status/status-pill.css', 'utf8');
+// الألوان بقت توكنز في tokens.css (مرحلة الألوان، 7 ديسمبر 2026). الاختبار بيقارن القيم بعد الفك.
+const tokensCss = readFileSync('src/web/tokens.css', 'utf8');
+const tok = (name: string) => {
+  const m = new RegExp(`--${name}:\\s*(#[0-9a-f]{3,8})`, 'i').exec(tokensCss);
+  if (!m) throw new Error('token not found: ' + name);
+  return m[1]!.toLowerCase();
+};
+const resolve = (s: string) => s.replace(/var\(--(c-[a-z-]+)\)/g, (_, n: string) => tok(n));
 // بيقبل القاعدة سواء كانت لوحدها أو في قايمة محدّدات (`.status-pill, .screen-badge {`).
-const block = (sel: string) => {
+const raw = (sel: string) => {
   const m = new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*[,{]').exec(css);
   if (!m) throw new Error('rule not found: ' + sel);
   const open = css.indexOf('{', m.index), close = css.indexOf('}', open);
   return css.slice(open + 1, close).replace(/\s+/g, ' ').trim();
 };
+const block = (sel: string) => resolve(raw(sel));
 
 it('مقاس واحد للوسم في كل الشاشات — متغيّر واحد بس', () => {
   expect(css.match(/--status-pill-height:/g)).toHaveLength(1);
@@ -30,10 +39,11 @@ it('مقاس واحد للوسم في كل الشاشات — متغيّر وا�
 
 it('اللون المحايد ثابت في الكومبوننت مش من باليتة الصفحة (مفيش إطار بيج في الفواتير)', () => {
   const base = block('.status-pill');
-  expect(base).toContain('--status-pill-border: #e2e7e5');
-  expect(base).toContain('--status-pill-bg: #f8faf9');
-  expect(base).toContain('--status-pill-ink: #33403c');
-  expect(base).not.toContain('var(--border)');
+  expect(raw('.status-pill')).toContain('--status-pill-border: var(--c-border)');
+  expect(raw('.status-pill')).toContain('--status-pill-bg: var(--c-canvas)');
+  expect(raw('.status-pill')).toContain('--status-pill-ink: var(--c-text)');
+  // مش من باليتة الصفحة: مفيش var(--border) ولا أي متغيّر بيتقلب من الشاشة.
+  expect(raw('.status-pill')).not.toContain('var(--border)');
 });
 
 it('الاشتراكات: التلات حالات مختلفة بصريًا — نشط أخضر · موقوف مؤقتًا أصفر · موقوف أحمر', () => {
@@ -42,31 +52,32 @@ it('الاشتراكات: التلات حالات مختلفة بصريًا — 
   const stopped = block('.status-pill[data-family=subscription][data-tone=stopped]');
   expect(new Set([active, paused, stopped]).size).toBe(3);
   // قيم المقياس الواحد (ثابتة، مش توكنز الصفحة): أخضر #e5f4ec · أصفر #fff5d6 · أحمر #ffdad6.
-  expect(active).toContain('#e5f4ec');
-  expect(paused).toContain('#fff5d6');
+  expect(active).toContain(tok('c-paid-bg'));
+  expect(paused).toContain(tok('c-pending-bg'));
   // قرار أحمد: «موقوف نهائي» أحمر زي «ملغاة» في المستندات — نفس النوع.
-  expect(stopped).toContain('#ffdad6');
+  expect(stopped).toContain(tok('c-error-container'));
 });
 
 it('«صادرة» و«مسددة بالكامل» هما الوحيدين اللي لونهم واحد — أي حالة تانية متفرّقة', () => {
   expect(block('.status-pill[data-family=document][data-tone=posted]')).toBe(block('.status-pill[data-family=settlement][data-tone=success]'));
   expect(block('.status-pill[data-family=document][data-tone=draft]')).not.toBe(block('.status-pill[data-family=settlement][data-tone=info]'));
-  expect(block('.status-pill[data-family=document][data-tone=cancel]')).not.toBe(block('.status-pill[data-family=settlement][data-tone=danger]'));
+  // بعد توحيد ألوان الحالة على الملف (7 ديسمبر 2026): «ملغاة» و«خطر» بقوا نفس مجموعة Critical بالحرف.
+  expect(block('.status-pill[data-family=document][data-tone=cancel]')).toBe(block('.status-pill[data-family=settlement][data-tone=danger]'));
 });
 
 it('طلبات الدفع: نفس ألوان الشاشة قبل التوحيد (تحذير/نجاح/خطر)', () => {
-  expect(block('.status-pill[data-family=request][data-tone=pending]')).toContain('#fff5d6');
-  expect(block('.status-pill[data-family=request][data-tone=confirmed]')).toContain('#e5f4ec');
-  expect(block('.status-pill[data-family=request][data-tone=rejected]')).toContain('#ffdad6');
+  expect(block('.status-pill[data-family=request][data-tone=pending]')).toContain(tok('c-pending-bg'));
+  expect(block('.status-pill[data-family=request][data-tone=confirmed]')).toContain(tok('c-paid-bg'));
+  expect(block('.status-pill[data-family=request][data-tone=rejected]')).toContain(tok('c-error-container'));
 });
 
 it('وسم الجدول (screen-badge) بياخد نفس الخمس درجات بنفس القيم', () => {
-  expect(block('.screen-badge[data-tone=success]')).toContain('#e5f4ec');
-  expect(block('.screen-badge[data-tone=warning]')).toContain('#fff5d6');
-  expect(block('.screen-badge[data-tone=danger]')).toContain('#ffdad6');
-  expect(block('.screen-badge[data-tone=info]')).toContain('#e5eeff');
+  expect(block('.screen-badge[data-tone=success]')).toContain(tok('c-paid-bg'));
+  expect(block('.screen-badge[data-tone=warning]')).toContain(tok('c-pending-bg'));
+  expect(block('.screen-badge[data-tone=danger]')).toContain(tok('c-error-container'));
+  expect(block('.screen-badge[data-tone=info]')).toContain(tok('c-info-bg'));
   // رمادي = الافتراضي في القاعدة المشتركة (مفيش قاعدة لـneutral).
-  expect(block('.status-pill')).toContain('--status-pill-bg: #f8faf9');
+  expect(raw('.status-pill')).toContain('--status-pill-bg: var(--c-canvas)');
 });
 
 it('كل حالة بتطلع بعيلتها ودرجتها', () => {

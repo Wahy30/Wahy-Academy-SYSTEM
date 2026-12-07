@@ -5,9 +5,9 @@
 .status-pill, .screen-badge {
   --status-pill-height: 22px;
   --status-pill-font: .78rem;
-  --status-pill-bg: #f8faf9;
-  --status-pill-border: #e2e7e5;
-  --status-pill-ink: #33403c;
+  --status-pill-bg: var(--c-canvas);
+  --status-pill-border: var(--c-border);
+  --status-pill-ink: var(--c-text);
   display: inline-flex;
   align-items: center;
   gap: .3rem;
@@ -26,36 +26,36 @@
 .status-pill { height: var(--status-pill-height); }
 
 /* تسوية: نفس توكنز مكوّن الشريط بتاع كلود بالحرف (state-ribbon.css) — مش قيم جديدة.
-   success #16a34a · success-soft #bbf7d0/#14532d · danger #dc2626
+   success var(--c-paid-fg) · success-soft var(--c-paid-bg)/var(--c-paid-text) · danger var(--c-critical-fg)
    «info» بقى عائلة الأزرق (قرار أحمد 7 ديسمبر 2026): التركواز #0d9488 كان لون سادس برّه الخمسة،
-   و«مسوّاة بإشعار دائن» هي اللي بتلبسه — بقت #e5eeff/#cfe0ee/#1f5f8b زي باقي أزرق السيستم. */
-.status-pill[data-family=settlement][data-tone=success]      { background: #16a34a; border-color: #15803d; color: #fff; }
-.status-pill[data-family=settlement][data-tone=success-soft] { background: #bbf7d0; border-color: #86efac; color: #14532d; }
-.status-pill[data-family=settlement][data-tone=info]         { background: #e5eeff; border-color: #cfe0ee; color: #1f5f8b; }
-.status-pill[data-family=settlement][data-tone=danger]       { background: #dc2626; border-color: #b91c1c; color: #fff; }
+   و«مسوّاة بإشعار دائن» هي اللي بتلبسه — بقت var(--c-info-bg)/var(--c-info-border)/var(--c-info-text) زي باقي أزرق السيستم. */
+.status-pill[data-family=settlement][data-tone=success]      { background: var(--c-paid-fg); border-color: var(--c-paid-text); color: var(--c-on-primary); }
+.status-pill[data-family=settlement][data-tone=success-soft] { background: var(--c-paid-bg); border-color: var(--c-paid-border); color: var(--c-paid-text); }
+.status-pill[data-family=settlement][data-tone=info]         { background: var(--c-info-bg); border-color: var(--c-info-border); color: var(--c-info-text); }
+.status-pill[data-family=settlement][data-tone=danger]       { background: var(--c-critical-fg); border-color: var(--c-critical-text); color: var(--c-on-primary); }
 /* «تسوية مختلطة» (قرار أحمد 7 ديسمبر 2026): لازم تفرق عن «غير مسددة» الرمادي — نفس أصفر المقياس
-   بالحرف (#fff5d6/#9a6700/#f0dc9c)، مش لون سادس. */
-.status-pill[data-family=settlement][data-tone=warning]      { background: #fff5d6; border-color: #f0dc9c; color: #9a6700; }
+   بالحرف (var(--c-pending-bg)/var(--c-pending-text)/var(--c-pending-border))، مش لون سادس. */
+.status-pill[data-family=settlement][data-tone=warning]      { background: var(--c-pending-bg); border-color: var(--c-pending-border); color: var(--c-pending-text); }
 /* مستند: ألوان شارة الحالة في أودو 14 (Bootstrap 4) — draft info · posted success · cancel danger. */
-.status-pill[data-family=document][data-tone=draft]  { background: #17a2b8; border-color: #138496; color: #fff; }
+.status-pill[data-family=document][data-tone=draft]  { background: var(--c-info-fg); border-color: var(--c-info-text); color: var(--c-on-primary); }
 /* قرار أحمد 7 ديسمبر 2026: «صادرة» و«مسددة بالكامل» نفس الأخضر بالظبط — متفرّقهمش. */
-.status-pill[data-family=document][data-tone=posted] { background: #16a34a; border-color: #15803d; color: #fff; }
-.status-pill[data-family=document][data-tone=cancel] { background: #dc3545; border-color: #bd2130; color: #fff; }
+.status-pill[data-family=document][data-tone=posted] { background: var(--c-paid-fg); border-color: var(--c-paid-text); color: var(--c-on-primary); }
+.status-pill[data-family=document][data-tone=cancel] { background: var(--c-critical-fg); border-color: var(--c-critical-text); color: var(--c-on-primary); }
 
 /* مقياس اللون الواحد (قرار أحمد 7 ديسمبر 2026): أخضر = شغال/خلص · أصفر = مستني/محتاج انتباه ·
    أحمر = ملغي/موقوف/مرفوض · تيل = حالة خاصة · رمادي = محايد/لسه ما بدأش.
    القيم ثابتة هنا (مش توكنز الصفحة) عشان نفس الحالة تطلع بنفس اللون في كل شاشة.
    الاستثناء الوحيد المسموح: «صادرة» = «مسددة بالكامل» نفس الأخضر. */
-.screen-badge[data-tone=success] { background: #e5f4ec; color: #1a7f4b; border-color: #bfe0cd; }
-.screen-badge[data-tone=warning] { background: #fff5d6; color: #9a6700; border-color: #f0dc9c; }
-.screen-badge[data-tone=danger]  { background: #ffdad6; color: #b3261e; border-color: #f1c6c1; }
-.screen-badge[data-tone=info]    { background: #e5eeff; color: #1f5f8b; border-color: #cfe0ee; }
+.screen-badge[data-tone=success] { background: var(--c-paid-bg); color: var(--c-paid-text); border-color: var(--c-paid-border); }
+.screen-badge[data-tone=warning] { background: var(--c-pending-bg); color: var(--c-pending-text); border-color: var(--c-pending-border); }
+.screen-badge[data-tone=danger]  { background: var(--c-error-container); color: var(--c-critical-text); border-color: var(--c-critical-border); }
+.screen-badge[data-tone=info]    { background: var(--c-info-bg); color: var(--c-info-text); border-color: var(--c-info-border); }
 /* طلبات الدفع: نفس قيم المقياس — صفر تغيير بصري عن اللي كان معتمد. */
-.status-pill[data-family=request][data-tone=pending]   { background: #fff5d6; color: #9a6700; border-color: #f0dc9c; }
-.status-pill[data-family=request][data-tone=confirmed] { background: #e5f4ec; color: #1a7f4b; border-color: #bfe0cd; }
-.status-pill[data-family=request][data-tone=rejected]  { background: #ffdad6; color: #b3261e; border-color: #f1c6c1; }
+.status-pill[data-family=request][data-tone=pending]   { background: var(--c-pending-bg); color: var(--c-pending-text); border-color: var(--c-pending-border); }
+.status-pill[data-family=request][data-tone=confirmed] { background: var(--c-paid-bg); color: var(--c-paid-text); border-color: var(--c-paid-border); }
+.status-pill[data-family=request][data-tone=rejected]  { background: var(--c-error-container); color: var(--c-critical-text); border-color: var(--c-critical-border); }
 /* الاشتراكات (تصحيح المنسق 7 ديسمبر 2026): التلات حالات لازم يتفرّقوا بالعين، بنفس باليتة طلبات الدفع —
    نشط = نجاح (أخضر) · موقوف مؤقتًا = تحذير (أصفر) · موقوف = خطر (أحمر) — قرار أحمد 7 ديسمبر: «ملغاة» في المستندات أحمر ونفس النوع. */
-.status-pill[data-family=subscription][data-tone=active]  { background: #e5f4ec; color: #1a7f4b; border-color: #bfe0cd; }
-.status-pill[data-family=subscription][data-tone=paused]  { background: #fff5d6; color: #9a6700; border-color: #f0dc9c; }
-.status-pill[data-family=subscription][data-tone=stopped] { background: #ffdad6; color: #b3261e; border-color: #f1c6c1; }
+.status-pill[data-family=subscription][data-tone=active]  { background: var(--c-paid-bg); color: var(--c-paid-text); border-color: var(--c-paid-border); }
+.status-pill[data-family=subscription][data-tone=paused]  { background: var(--c-pending-bg); color: var(--c-pending-text); border-color: var(--c-pending-border); }
+.status-pill[data-family=subscription][data-tone=stopped] { background: var(--c-error-container); color: var(--c-critical-text); border-color: var(--c-critical-border); }

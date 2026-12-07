@@ -17,9 +17,9 @@
   --ribbon-len: calc(var(--ribbon-s) * 1.8);
   --ribbon-k: calc((var(--ribbon-s) - var(--ribbon-t)) / 2);
   --ribbon-angle: 45deg;
-  --ribbon-bg: #15803d;
-  --ribbon-bg-2: #166534;
-  --ribbon-ink: #fff;
+  --ribbon-bg: var(--c-paid-text);
+  --ribbon-bg-2: var(--c-paid-text);
+  --ribbon-ink: var(--c-on-primary);
   position: absolute;
   inset-block-start: 0;
   inset-inline-end: 0;
@@ -38,12 +38,12 @@
 .state-ribbon[data-size=xl] { --ribbon-s: 192px; --ribbon-font: 12px; }
 
 /* الدرجات: لون أساسي + درجة أغمق للتدرّج. الأخضر الفاتح خلفيته فاتحة ونصه غامق عشان التباين. */
-.state-ribbon[data-tone=success]      { --ribbon-bg: #16a34a; --ribbon-bg-2: #15803d; }
-.state-ribbon[data-tone=success-soft] { --ribbon-bg: #bbf7d0; --ribbon-bg-2: #86efac; --ribbon-ink: #14532d; }
+.state-ribbon[data-tone=success]      { --ribbon-bg: var(--c-paid-fg); --ribbon-bg-2: var(--c-paid-text); }
+.state-ribbon[data-tone=success-soft] { --ribbon-bg: var(--c-paid-bg); --ribbon-bg-2: var(--c-paid-border); --ribbon-ink: var(--c-paid-text); }
 /* قرار أحمد 7 ديسمبر 2026 (بتفويض المنسق): «مسوّاة بإشعار دائن» مالهاش شكلين — التركواز #0d9488
-   كان لون سادس برّه الخمسة، والشريط بقى عائلة الأزرق نفس قيم status-pill.css: #e5eeff/#cfe0ee/#1f5f8b. */
-.state-ribbon[data-tone=info]         { --ribbon-bg: #e5eeff; --ribbon-bg-2: #cfe0ee; --ribbon-ink: #1f5f8b; }
-.state-ribbon[data-tone=danger]       { --ribbon-bg: #dc2626; --ribbon-bg-2: #b91c1c; }
+   كان لون سادس برّه الخمسة، والشريط بقى عائلة الأزرق نفس قيم status-pill.css: var(--c-info-bg)/var(--c-info-border)/var(--c-info-text). */
+.state-ribbon[data-tone=info]         { --ribbon-bg: var(--c-info-bg); --ribbon-bg-2: var(--c-info-border); --ribbon-ink: var(--c-info-text); }
+.state-ribbon[data-tone=danger]       { --ribbon-bg: var(--c-critical-fg); --ribbon-bg-2: var(--c-critical-text); }
 
 .state-ribbon-band {
   position: absolute;

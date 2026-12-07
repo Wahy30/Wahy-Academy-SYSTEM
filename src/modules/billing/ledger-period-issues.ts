@@ -5,29 +5,15 @@
 // البند اللي تاريخه مش معروف بيفضل يمنع (fail-closed).
 import type { Ctx } from './service';
 import { conflict } from './validation';
-import { RECONCILIATION_VIEWS } from './ledger-reconciliation';
 
-// تعبير «يوم البند» وشرط الفترة بقوا في ملف واحد مشترك مع قايمة المطابقة (ledger-issue-day.ts):
-// العدّاد والقايمة لازم يستخدموا نفس التعبير بالحرف، وإلا الشاشة بتعرض رقم وقايمة مختلفين.
-import { issueScopeSql } from './ledger-issue-day';
-// عدد واحد لكل view (من غير compound — D1 بيرفض UNION طويل): نفس البند، منسوب لفترته.
-const countSql = (view: string) => `SELECT COUNT(*) AS c FROM (${issueScopeSql(view)}) s
-  WHERE NOT EXISTS(SELECT 1 FROM ledger_reconciliation_acceptances a WHERE a.source_type=s.source_type AND a.source_id=s.source_id AND a.issue=s.issue)
-  AND (s.issue_day IS NULL OR substr(s.issue_day,1,7)=?1)`;
+import { tablePeriodCount } from './reconciliation-issues-store';
 
-/** عدد بنود المطابقة اللي تمنع إقفال الفترة دي: اللي منسوبة للفترة + اللي تاريخها مش معروف (fail-closed). */
+/** عدد بنود المطابقة اللي تمنع إقفال الفترة دي: اللي منسوبة للفترة + اللي تاريخها مش معروف (fail-closed).
+ *  قرار الأب ٧ ديسمبر ٢٠٢٦ (ب): القراءة من جدول `reconciliation_issues` باستعلام واحد بدل ١٣ رحلة D1.
+ *  نفس فلتر القايمة بالحرف (المقبول مستبعَد، ومن غير تاريخ بيمنع) — والجدول بيتحدّث مع كل كتابة من الهوك،
+ *  وبوّابة الإقفال بتعيد حسابه كامل وتقارنه بالـviews قبل ما تعتمد الرقم. */
 export async function periodIssueCount(ctx: Ctx, period: string): Promise<number> {
-  // رحلة D1 واحدة للعدّادات الـ13 (زي الـchecklist). الكتابة المنافسة بتظهر في نفس اللقطة،
-  // فالفيتو بيرفض من الفحص قبل الـcommit — والحارس في الداتابيز يفضل شبكة الأمان الأخيرة.
-  const rows = await ctx.db.batch(RECONCILIATION_VIEWS.map((view) => ctx.db.prepare(countSql(view)).bind(period)));
-  let sum = 0;
-  for (const r of rows) {
-    const row = (r.results?.[0] ?? null) as { c: number } | null;
-    if (!row || !Number.isSafeInteger(row.c) || row.c < 0) throw conflict('period reconciliation count unavailable', 'invalid_state');
-    sum += row.c;
-    if (!Number.isSafeInteger(sum)) throw conflict('period reconciliation count exceeds safe integer', 'invalid_state');
-  }
-  return sum;
+  return tablePeriodCount(ctx.db, period);
 }
 
 /** مسودات القيود اللي في فترة الشهر المطلوب بس (بترحيلها المحاسبي). */

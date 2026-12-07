@@ -36,7 +36,7 @@ export class TxError extends Error {}
 
 export interface TxOptions {
   db: D1Database;
-  module: Pick<ModuleDef, 'name' | 'tables' | 'emits' | 'appends'>;
+  module: Pick<ModuleDef, 'name' | 'tables' | 'emits' | 'appends' | 'prepareCommit'>;
   actor: ActorRef;
   userId?: string | null;
   requestId?: string | null;
@@ -278,7 +278,10 @@ export class TxImpl implements Tx {
     this.done = true;
     if (this.stmts.length === 0) return { eventIds: [] };
     // تحديث الجدول المشتق في نفس الـbatch = نفس المعاملة (ذرّي مع الكتابة اللي سببته).
-    if (this.o.prepareCommit && this.dirty.length) { this.stmts.push(...this.o.prepareCommit(this.o.db, this.dirty)); this.dirty.length = 0; }
+    // قرار الأب ٧ ديسمبر ٢٠٢٦: الهوك بيتنادى من الموديول نفسه لو المتصل مش مديّه صريح.
+    // قبل كده كان بيتحط في `app.ts` (مسار الـHTTP) بس، فالـcron والـjobs وتستات الخدمة كانوا بيفوّتوه.
+    const prepareCommit = this.o.prepareCommit ?? this.o.module.prepareCommit;
+    if (prepareCommit && this.dirty.length) { this.stmts.push(...prepareCommit(this.o.db, this.dirty)); this.dirty.length = 0; }
     try {
       await this.o.db.batch([...this.guards, ...this.stmts]);
     } catch (e) {

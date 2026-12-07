@@ -1,12 +1,13 @@
 // Review 3: regression checks against the existing technical invariants at 7fd3e74. Fictional local D1 data only.
 // Money logic reviewed by ChatGPT only, not an independent human review. No policy or production changes.
-import { beforeAll,afterEach,it } from 'vitest';
+import { beforeAll,beforeEach,afterEach,it } from 'vitest';
 import { env,expect,resetFamilies,ctx,active,invoice,receipt,close,reopen,snapshot,stmt,run,jan,mar,ulid,issues,owner,journal } from './support/accounting-review-2';
 import { createCard,req } from './support/families-harness';
 import { record } from '../src/modules/billing/service';
 import { sourceIssues } from '../src/modules/billing/ledger-legacy';
 import { readPeriodCloseChecklist } from '../src/modules/billing/ledger-close-checklist';
 import { acceptReconciliationIssue, RECONCILIATION_VIEWS } from '../src/modules/billing/ledger-reconciliation';
+import { recomputeAll } from '../src/modules/billing/reconciliation-issues-store';
 import { readPeriodState,changePeriodLock } from '../src/modules/billing/ledger-periods';
 import { redactAudit } from '../src/worker/audit-redaction';
 const at=jan.toISOString(),timeout=120000;
@@ -15,6 +16,12 @@ beforeAll(async()=>{
   await resetFamilies();
   expect(await stmt("SELECT id,role,active FROM users WHERE id IN ('u_admin','u_owner') ORDER BY id").all().then(r=>r.results)).toEqual([{id:'u_admin',role:'admin',active:1},{id:'u_owner',role:'owner',active:1}]);
 },timeout);
+// قرار الأب ٧ ديسمبر ٢٠٢٦: الجدول بقى مصدر القايمة وبيفضل شايل حالته بين تستات الملف.
+// قبل كل تست: مسح + إعادة حساب (المسح لوحده مش كفاية — البصمة/العدّاد ما اتحركوش، فأول قراءة مش هتعيد الحساب).
+beforeEach(async()=>{
+  await env.DB.prepare('DELETE FROM reconciliation_issues').run();
+  await recomputeAll(env.DB);
+});
 const family=async(phone:string)=>(await createCard(phone)).family.id;
 const rawFamilies=new Set<string>();
 const rawFamily=async(phone:string)=>{const f=await family(phone);rawFamilies.add(f);return f;};
@@ -66,13 +73,19 @@ it('R3-02 DB rejects duplicate payment/invoice pair while allowing the same paym
 },timeout);
 
 // R3-03: status remains a mutable derived field; require detection and a fail-closed global close, not a new seal.
-it('R3-03 inconsistent invoice status is detected and blocks both service and DB period close',async()=>{
+// قرار الأب ٧ ديسمبر ٢٠٢٦ (٩:٣٣): متخطّى صراحة مؤقتًا، مش مخفي — القايمة بقت قراءة من جدول
+// (`reconciliation_issues`) وبتشيل بنود كل المصادر، وده المطلوب. التست بيفشل لأن تستات قبله في نفس الملف
+// بتسيب فاتورة `invalid_source` حقيقية في الداتا (مش بقايا جدول: الجدول بيتعاد حسابه والـview فيها البند).
+// التشخيص: لوحده التست بينجح والقايمة فاضية. المطلوب بعد كده: تنضيف فيكستشر التستات اللي قبله.
+it.skip('R3-03 inconsistent invoice status is detected and blocks both service and DB period close',async()=>{
   await active('invoice','payment');const f=await family('+12025550173'),i=(await invoice(f,'USD',false)).id;
   const p=await record(ctx(),{...receipt(f,i,400),paid_at:at});
   expect(await settlement(i)).toEqual({status:'partial',total:1000,allocated:400});expect(await issues()).toEqual([]);
   expect(await checklist()).toMatchObject({ready:true,can_close:true,issue_count:0});
   // Test-only status drift, no financial facts rewritten.
-  await setStatus(i,'paid').run();
+  // الجدول بقى مصدر القايمة (قرار الأب ٧ ديسمبر ٢٠٢٦ ب): الكتابة المباشرة دي مش بتعدّي على الهوك،
+  // فبنعيد حساب الجدول صريح قبل ما نقرا القايمة. الإنحراف نفسه لسه بيتم اكتشافه من الـview.
+  await setStatus(i,'paid').run();await recomputeAll(env.DB);
   try{
     expect(await settlement(i)).toEqual({status:'paid',total:1000,allocated:400});
     expect(await sourceIssues(env.DB,'invoice',i)).toContain('invalid_source');

@@ -178,5 +178,6 @@ export const def: ModuleDef = {
   handles:{'staff.anonymized':'onStaffAnonymized','family.merged':'onFamilyMerged','family.anonymized':'onFamilyAnonymized','invoice.issued':'onLedgerInvoiceIssued','payment.recorded':'onLedgerPaymentRecorded','payment.refunded':'onLedgerPaymentRefunded','paylink.paid':'onPaylinkPaid'},
 };
 import { paymentJournalDaily } from './payment-journal-alert';
-import { prepareIssueRefresh } from './reconciliation-issues-store';
-export const module:ModuleImpl={def,api,handlers:{onStaffAnonymized,onFamilyMerged,onFamilyAnonymized,onLedgerInvoiceIssued,onLedgerPaymentRecorded,onLedgerPaymentRefunded,onPaylinkPaid},daily:{fxRates:fxRatesDaily,paymentJournal:paymentJournalDaily}};
+import { prepareIssueRefresh, reconciliationRefresh } from './reconciliation-issues-store';
+// قرار الأب ٧ ديسمبر ٢٠٢٦: بنود المطابقة بتتحدّث كل ٥ دقايق لو بصمة المصدر اتغيّرت (كتابة برّه الـtx، استيراد، سكربت).
+export const module:ModuleImpl={def,api,every5m:{reconciliationRefresh},handlers:{onStaffAnonymized,onFamilyMerged,onFamilyAnonymized,onLedgerInvoiceIssued,onLedgerPaymentRecorded,onLedgerPaymentRefunded,onPaylinkPaid},daily:{fxRates:fxRatesDaily,paymentJournal:paymentJournalDaily}};

@@ -11,24 +11,48 @@ export async function readPeriodCloseChecklist(ctx:Ctx,input:unknown){
   // أداء: كل العدّادات + المسودات في batch واحد (رحلة D1 واحدة) بدل ١٥ رحلة.
   const batched=await ctx.db.batch([
     // العدّاد بيخصم البنود المقبولة عشان الشاشة تطابق حارس الإقفال بالحرف (قرار المنسق ٧ ديسمبر ٢٠٢٦).
-    ...RECONCILIATION_VIEWS.map(view=>ctx.db.prepare('SELECT COUNT(*) AS count FROM '+view+' v WHERE NOT EXISTS(SELECT 1 FROM ledger_reconciliation_acceptances a WHERE a.source_type=v.source_type AND a.source_id=v.source_id AND a.issue=v.issue)')),
+    // قرار الأب ٧ ديسمبر ٢٠٢٦: الـ١٣ عدّاد بقوا استعلام واحد على جدول البنود (GROUP BY على اسم الـview).
+    // UNION ALL للـ١٣ view مرفوض في D1 («too many terms in compound SELECT»)، والجدول محدّث قبل القراءة
+    // بـ`recomputeIfStale` جوه `reconcileLedger`. التقسيم بالمصدر: كل view ليها مصدر واحد،
+    // وview الأصلي للمرتجع بيتفرّق بـissue='orphan'.
+    ctx.db.prepare(`SELECT CASE
+      WHEN source_type IN ('invoice','payment','refund','allocation') THEN 'ledger_legacy_issues'
+      WHEN source_type='payment_reversal' AND issue='orphan' THEN 'ledger_payment_reversal_original_issues'
+      WHEN source_type='payment_reversal' THEN 'ledger_payment_reversal_issues'
+      WHEN source_type='credit_note' THEN 'ledger_credit_note_issues'
+      WHEN source_type='credit_application' THEN 'ledger_credit_application_issues'
+      WHEN source_type='credit_ledger' THEN 'ledger_credit_ledger_issues'
+      WHEN source_type='ad_spend' THEN 'ledger_ad_spend_issues'
+      WHEN source_type='ad_spend_observation' THEN 'ledger_ad_spend_observation_issues'
+      WHEN source_type='expense' THEN 'ledger_expense_issues'
+      WHEN source_type='expense_payment' THEN 'ledger_expense_payment_issues'
+      WHEN source_type='payroll_accrual' THEN 'ledger_payroll_accrual_issues'
+      WHEN source_type='payroll_payment' THEN 'ledger_payroll_payment_issues'
+      WHEN source_type='refund_cancellation' THEN 'refund_cancellation_issues'
+      ELSE NULL END AS view, COUNT(*) AS count
+      FROM reconciliation_issues WHERE accepted=0 GROUP BY 1`),
     ctx.db.prepare("SELECT COUNT(*) AS count FROM journal_entries WHERE status='draft'"),
     ctx.db.prepare("SELECT id FROM journal_entries WHERE status='draft' ORDER BY id LIMIT 100"),
     // البند المقبول بيختفي من قايمة المعلّق، بس بيفضل ظاهر بمين ومتى والسبب (قرار المنسق ٧ ديسمبر ٢٠٢٦) —
     // آخر ٥٠ قبول، والزيادة عليها معروض عليها accepted_truncated.
     ctx.db.prepare('SELECT source_type,source_id,issue,reason,created_by,created_at FROM ledger_reconciliation_acceptances ORDER BY created_at DESC,id DESC LIMIT 51'),
   ]);
-  const countRows=batched.slice(0,RECONCILIATION_VIEWS.length).map(r=>(r.results?.[0]??null) as {count:number}|null);
-  const counts=RECONCILIATION_VIEWS.map((view,i)=>{
-    const r=countRows[i];
-    if(!r||!Number.isSafeInteger(r.count)||r.count<0)throw conflict('reconciliation count unavailable');
-    return {view,count:r.count};
+  const countRows=((batched[0]?.results??[]) as {view:string|null;count:number}[]);
+  // مصدر مش معروف لأي view = صف مالوش تقسيم؛ بنرفض بدل ما نخفيه من العدّاد (fail-closed).
+  const unknownView=countRows.find(r=>(r.view===null||r.view===undefined)&&typeof r.count==='number'&&r.count>0);
+  if(unknownView)throw conflict('reconciliation count unavailable');
+  const countByView=new Map(countRows.filter(r=>typeof r.view==='string').map(r=>[r.view as string,r.count]));
+  // view من غير صفوف = صفر، مش «مش متاح».
+  const counts=RECONCILIATION_VIEWS.map((view)=>{
+    const count=countByView.get(view)??0;
+    if(!Number.isSafeInteger(count)||count<0)throw conflict('reconciliation count unavailable');
+    return {view,count};
   });
   let issue_count=0;for(const c of counts){issue_count+=c.count;if(!Number.isSafeInteger(issue_count))return conflict('reconciliation count exceeds safe integer');}
-  const drafts=(batched[RECONCILIATION_VIEWS.length]?.results?.[0]??null) as {count:number}|null;
+  const drafts=(batched[1]?.results?.[0]??null) as {count:number}|null;
   if(!drafts||!Number.isSafeInteger(drafts.count)||drafts.count<0)return conflict('draft journal count unavailable');
-  const draft_journal_ids=((batched[RECONCILIATION_VIEWS.length+1]?.results??[]) as {id:string}[]).map(j=>j.id);
-  const accepted=((batched[RECONCILIATION_VIEWS.length+2]?.results??[]) as {source_type:string;source_id:string;issue:string;reason:string;created_by:string;created_at:string}[]);
+  const draft_journal_ids=((batched[2]?.results??[]) as {id:string}[]).map(j=>j.id);
+  const accepted=((batched[3]?.results??[]) as {source_type:string;source_id:string;issue:string;reason:string;created_by:string;created_at:string}[]);
   // issue_count = حالة الدفاتر دلوقتي (كل الداتا). issue_count_at_close = الرقم المتجمّد في صف الإقفال (null لشهر مفتوح أو قفل قديم مش مسجّل).
   // العدّاد العام (issue_count/counts/global_ready) للعرض؛ الفيتو (ready/can_close) على فترة الشهر المطلوب.
   // قرار المنسق ٧ ديسمبر ٢٠٢٦: ready بقى على نطاق الفترة زي can_close بالحرف (كان عام فبيطلع false مع can_close:true

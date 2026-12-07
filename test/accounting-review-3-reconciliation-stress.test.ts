@@ -24,6 +24,7 @@ import { beforeAll,it } from 'vitest';
 import { env,expect,resetFamilies,stmt,run,rows,snapshot,ulid,ctx,owner,admin,active,jan,mar } from './support/accounting-review-2';
 import { createCard } from './support/families-harness';
 import { RECONCILIATION_VIEWS,reconcileLedger,backfillLedgerSource } from '../src/modules/billing/ledger-reconciliation';
+import { recomputeAll } from '../src/modules/billing/reconciliation-issues-store';
 import { readPeriodCloseChecklist } from '../src/modules/billing/ledger-close-checklist';
 import { changePeriodLock,readPeriodState } from '../src/modules/billing/ledger-periods';
 import { readLedgerReport } from '../src/modules/billing/ledger-reports';
@@ -66,6 +67,10 @@ function fixtures(v:View,n:number):Fixture[]{
 // mixed-source case adds two distinct issue codes for the same source/id.
 async function addFeed(data:Fixture[]){
   for(let i=0;i<data.length;i+=fixtureBatch)await env.DB.batch(data.slice(i,i+fixtureBatch).map(x=>stmt("INSERT INTO "+feed+"(view_name,source_type,source_id,issue,currency,amount,ordinal) VALUES(?1,?2,?3,?4,?5,?6,?7)",x.view_name,x.source_type,x.source_id,x.issue,x.currency,x.amount,x.ordinal)));
+  // قرار الأب ٧ ديسمبر ٢٠٢٦ (أ): الشاشة بقت بتقرا من جدول `reconciliation_issues`، والفيكستشر بيزرع في جدول `feed`
+  // مش في جداول المصدر الحقيقية — فأي بصمة على المصادر مش هتشوفه. الزرع هنا بيمثّل «الجدول محدّث»،
+  // فبنعيد الحساب صريح بعد كل زرع. الهوك على الكتابة الحقيقية ليه تست لوحده.
+  await recomputeAll(env.DB);
 }
 const readFeed=async()=> (await stmt('SELECT * FROM '+feed+' ORDER BY view_name,source_type,source_id,issue').all<Fixture>()).results;
 const triggerDefs=()=>stmt("SELECT name,sql FROM sqlite_master WHERE type='trigger' AND tbl_name='period_lock_actions' ORDER BY name").all();
@@ -89,6 +94,9 @@ async function withFeed(fn:()=>Promise<void>){
     await fn();
   }finally{
     await env.DB.batch([...originals.flatMap(v=>[env.DB.prepare('DROP VIEW IF EXISTS '+v.name),env.DB.prepare(v.sql!)]),env.DB.prepare('DROP TABLE IF EXISTS '+feed)]);
+    // الجدول مصدر الشاشة: بعد رجوع تعريفات الـviews الحقيقية لازم يتعاد حسابه، وإلا بيفضل شايل بنود الفيكستشر
+    // والاختبار اللي بعده بيفتح على قايمة مش فاضية.
+    await recomputeAll(env.DB);
     for(const v of originals)expect(await installed(v.name,'view')).toBe(v.sql);
     expect((await triggerDefs()).results).toEqual(guards);
     expect(await installed(feed,'view')).toBeUndefined();
@@ -213,12 +221,16 @@ for(const v of views)it('R3-11A '+v[0]+' exact 99/100/101/500/501 issue paging a
       await rejectedClose(label);
     }
     // Remove only fictional feed rows, not financial data. All views clean before race.
-    await run('DELETE FROM '+feed);await counts([],v[0]+' clean');
+    await run('DELETE FROM '+feed);await recomputeAll(env.DB);await counts([],v[0]+' clean');
     const real=env.DB,proxy=Object.create(real) as D1Database,late=manifest[0]!;
     proxy.prepare=real.prepare.bind(real);
     let batches=0,winner:Awaited<ReturnType<typeof stable>>|undefined;
+    // قرار الأب ٧ ديسمبر ٢٠٢٦ (ب): مسار الإقفال بقى بيعمل batch لإعادة حساب جدول البنود قبل الـcommit.
+    // الكتابة المنافسة بتحصل مرة واحدة على أول batch (مرحلة الفحص)، وبعدها العدّاد بيقرا الجدول المحدّث
+    // فبيرفض قبل الـcommit — نفس النية القديمة: المنافس بيوصل بين الفحص والحفظ.
     proxy.batch=async <T=unknown>(statements:D1PreparedStatement[]):Promise<D1Result<T>[]>=>{
-      expect(++batches).toBe(1);await addFeed([late]);winner=await stable();return real.batch<T>(statements);
+      if(!winner){expect(++batches).toBe(1);await addFeed([late]);winner=await stable();}
+      return real.batch<T>(statements);
     };
     // قرار المنسق ٧ ديسمبر ٢٠٢٦: الفحص بقى على فترة الشهر ومكتوب في رحلة D1 واحدة، فالكتابة المنافسة
     // بتظهر في نفس اللقطة ويرفضها الفحص قبل الـcommit (بدل ما توصل لحارس الداتابيز). الحارس لسه شبكة الأمان.
@@ -226,7 +238,7 @@ for(const v of views)it('R3-11A '+v[0]+' exact 99/100/101/500/501 issue paging a
     expect(batches).toBe(1);expect(winner).toBeDefined();expect(await stable()).toEqual(winner);
     expect(await readFeed()).toEqual([late]);expect(await state()).toEqual({period,version:0,locked:false,closed_issue_count:null});
     await counts([late],v[0]+' late');
-    await run('DELETE FROM '+feed);await counts([],v[0]+' restored');
+    await run('DELETE FROM '+feed);await recomputeAll(env.DB);await counts([],v[0]+' restored');
     expect(await stable()).toEqual(original);
   });
 },timeout);
@@ -247,7 +259,7 @@ it('R3-11A refund_cancellation_issues: the two completion-gap codes are detected
     for(const limit of pageSizes)await sweep(expected,limit,'completion codes limit='+limit);
     expect(await stable(),'completion codes read-only').toEqual(original);
     await rejectedClose('completion codes');
-    await run('DELETE FROM '+feed);await counts([],'completion codes clean');
+    await run('DELETE FROM '+feed);await recomputeAll(env.DB);await counts([],'completion codes clean');
   });
 },timeout);
 it('R3-11A mixed all 12 sources: stable global tuple order, complete counts and live cursor restart',async()=>{
@@ -266,7 +278,7 @@ it('R3-11A mixed all 12 sources: stable global tuple order, complete counts and 
     // blocks close when all other output rows have been resolved.
     const last=data.find(x=>compare(project(x),expected[expected.length-1]!)===0)!;
     expect(first.issues).not.toContainEqual(project(last));
-    await run('DELETE FROM '+feed+' WHERE NOT (view_name=?1 AND source_type=?2 AND source_id=?3 AND issue=?4)',last.view_name,last.source_type,last.source_id,last.issue);
+    await run('DELETE FROM '+feed+' WHERE NOT (view_name=?1 AND source_type=?2 AND source_id=?3 AND issue=?4)',last.view_name,last.source_type,last.source_id,last.issue);await recomputeAll(env.DB);
     await counts([last],'only final issue');await rejectedClose('final source outside original first page');
     // Cursor is live, not a snapshot. An earlier issue may appear behind it;
     // a restart must find both. No claim of stable pagination under mutation.

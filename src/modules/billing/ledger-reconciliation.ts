@@ -9,6 +9,7 @@ import { fields,sourceId,ledgerAuth,guardActor,ledgerConflict,paymentIdFrom } fr
 import { LEGACY_SOURCE_LABEL,legacyType,sourceEnabled,sourceIssues,stageLegacy,type LegacyIssue } from './ledger-legacy';
 import { ledgerSourceOff } from '../../shared/reason-text';
 import { ulid } from '../../shared/ulid';
+import { recomputeIfStale } from './reconciliation-issues-store';
 import { backfillAdSpend } from './ad-spend-ledger';
 
 // D1's compound SELECT limit: do not UNION these views in SQL.
@@ -32,15 +33,15 @@ function cursor(v:unknown):LegacyIssue{
 export async function reconcileLedger(ctx:Ctx,input:unknown){
   await ledgerAuth(ctx,false,false,true);const v=fields(input,['limit','after']),limit=v.limit,after=v.after===null?null:cursor(v.after);
   if(typeof limit!=='number'||!Number.isSafeInteger(limit)||limit<1||limit>100)return invalid('reconciliation limit must be 1–100');
-  // أداء: كل الـviews في batch واحد (رحلة D1 واحدة) بدل ١٣ رحلة — نفس النتيجة ونفس الترتيب.
-  // البند المقبول بيتشال من القايمة بنفس شرط العدّاد بالحرف (قرار المنسق ٧ ديسمبر ٢٠٢٦)، وإلا الشاشة بتعرض
-  // بنود اتقبلت كأنها لسه قايمة والعدّاد بيقول رقم تاني. التسجيل نفسه بيفضل للأبد في ledger_reconciliation_acceptances.
-  const pages=(await ctx.db.batch(RECONCILIATION_VIEWS.map(view=>ctx.db.prepare(`SELECT source_type,COALESCE(source_id,'') AS source_id,issue FROM ${view}
-    WHERE (?1 IS NULL OR (source_type,COALESCE(source_id,''),issue)>(?1,?2,?3))
-      AND NOT EXISTS(SELECT 1 FROM ledger_reconciliation_acceptances a WHERE a.source_type=${view}.source_type
-        AND a.source_id=COALESCE(${view}.source_id,'') AND a.issue=${view}.issue)
-    ORDER BY source_type,COALESCE(source_id,''),issue LIMIT ?4`).bind(after?.source_type??null,after?.source_id??null,after?.issue??null,limit+1)))).map(r=>(r.results??[]) as LegacyIssue[]);
-  const page=pages.flat().sort((a,b)=>binaryCompare(a.source_type,b.source_type)||binaryCompare(a.source_id,b.source_id)||binaryCompare(a.issue,b.issue));
+  // قرار الأب ٧ ديسمبر ٢٠٢٦ (ب): القايمة بتقرا من جدول `reconciliation_issues` باستعلام واحد بدل ١٣ رحلة D1.
+  // قبل القراءة بنتأكد إن الجدول مش أقدم من بصمة المصدر (كتابة برّه الـtx مش بتعدّي على الهوك).
+  // نفس الفلتر والترتيب بالحرف: المقبول مستبعَد، والترتيب (source_type, source_id, issue) — TEXT بيتقارن بايت ببايت.
+  await recomputeIfStale(ctx.db, ctx.now);
+  const rows=await ctx.db.prepare(`SELECT source_type,source_id,issue FROM reconciliation_issues
+    WHERE accepted=0 AND (?1 IS NULL OR (source_type,source_id,issue)>(?1,?2,?3))
+    ORDER BY source_type,source_id,issue LIMIT ?4`)
+    .bind(after?.source_type??null,after?.source_id??null,after?.issue??null,limit+1).all<LegacyIssue>();
+  const page=(rows.results??[]) as LegacyIssue[];
   const issues=page.slice(0,limit);
   return {issues,next_cursor:page.length>limit?issues[issues.length-1]!:null};
 }

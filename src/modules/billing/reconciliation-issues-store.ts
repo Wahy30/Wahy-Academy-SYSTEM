@@ -2,6 +2,9 @@
 // التحديث من مكانين: هوك `stageWrite` لكل كتابة من الـapp، و`recomputeAll` (إعادة حساب كاملة من الـ13 view)
 // قبل أي قفل فترة + من الـcron + في آخر أي سكربت تعبئة/استيراد (الكتابة برّه الـtx مش بتعدّي على الهوك).
 // اتجاه الخطر: جدول قديم = عدّاد صفر = إقفال فترة فيها بنود. عشان كده **بوّابة القفل بتقارن الجدول بالـviews وترفض**.
+import { sha256 } from './validation';
+import { ulid } from '../../shared/ulid';
+import { issueScopeSql } from './ledger-issue-day';
 export const RECON_VIEWS = ["ledger_legacy_issues", "ledger_credit_note_issues", "ledger_payment_reversal_issues", "ledger_payment_reversal_original_issues", "ledger_credit_application_issues", "ledger_credit_ledger_issues", "ledger_ad_spend_issues", "ledger_ad_spend_observation_issues", "ledger_expense_issues", "ledger_expense_payment_issues", "ledger_payroll_accrual_issues", "ledger_payroll_payment_issues", "refund_cancellation_issues"] as const;
 
 /** نوع المصدر → الـviews اللي ممكن تحتويه (عشان التحديث الموضعي يبقى استعلامين مش تلتاشر). */
@@ -54,10 +57,20 @@ export function dirtySources(dirty: readonly DirtyTarget[]): { sourceType: strin
   return out;
 }
 /** الهوك اللي بيتنادى من `TxImpl.commit` — بيرجّع جمل جاهزة تتحط في نفس الـbatch. */
-export function prepareIssueRefresh(db: D1Database, dirty: readonly DirtyTarget[]): D1PreparedStatement[] {
+export function prepareIssueRefresh(db: D1Database, dirty: readonly DirtyTarget[], now: Date = new Date()): D1PreparedStatement[] {
   const out: D1PreparedStatement[] = [];
-  for (const s of dirtySources(dirty)) out.push(...refreshStatements(db, s.sourceType, s.sourceId));
+  const sources = dirtySources(dirty);
+  for (const s of sources) out.push(...refreshStatements(db, s.sourceType, s.sourceId));
+  // عدّاد التغيير: بيتزوّد مرة واحدة في المعاملة لو أي جدول مصدر اتلمس — حتى لو مفيش عمود وقت اتحرك.
+  if (sources.length > 0) out.push(bumpChangeSeq(db, now));
   return out;
+}
+/** زيادة العدّاد جوه نفس الـbatch بتاع المعاملة: مفيش كتابة على مصدر من غير ما العدّاد يتحرك. */
+function bumpChangeSeq(db: D1Database, now: Date): D1PreparedStatement {
+  const at = now.toISOString();
+  return db.prepare(`INSERT INTO settings(id,key,value_json,created_at,updated_at) VALUES(?1,?2,'1',?3,?3)
+    ON CONFLICT(key) DO UPDATE SET value_json=CAST(CAST(settings.value_json AS INTEGER)+1 AS TEXT), updated_at=excluded.updated_at`)
+    .bind(ulid(), CHANGE_SEQ_KEY, at);
 }
 /** إعادة حساب كاملة من الـ13 view. بتتنادى قبل أي قفل فترة، ومن الـcron، وفي آخر أي سكربت كتابة برّه الـtx. */
 export function recomputeStatements(db: D1Database): D1PreparedStatement[] {
@@ -74,4 +87,122 @@ export async function tablePeriodCount(db: D1Database, period: string): Promise<
   const r = await db.prepare('SELECT COUNT(*) AS c FROM reconciliation_issues WHERE accepted=0 AND (period_key=?1 OR period_key IS NULL)').bind(period).first<{ c: number }>();
   if (!r || !Number.isSafeInteger(r.c) || r.c < 0) throw new Error('reconciliation table count unavailable');
   return r.c;
+}
+
+/** بصمة المصدر (سؤال الأب ٩:١٠): كل جدول بتقرا منه الـ13 view + سجل القبول، (عدد الصفوف، آخر وقت) لكل واحد.
+ *  كل الجداول دي فيها عمود وقت — مفيش ولا جدول من غير عمود وقت.
+ *  البصمة بتكتشف الإضافة والحذف وأي تعديل بيحرّك عمود الوقت. تعديل مبيحرّكش عمود الوقت
+ *  (زي حالة صف قديم) مش بيبان هنا — وده اللي بوّابة الإقفال بتغطّيه: إعادة حساب كاملة + مقارنة بالـviews. */
+const FINGERPRINT_TABLES: readonly { table: string; time: string }[] = [
+  { table: 'invoices', time: 'COALESCE(updated_at,created_at)' },
+  { table: 'payments', time: 'COALESCE(updated_at,created_at)' },
+  { table: 'refunds', time: 'created_at' },
+  { table: 'payment_allocations', time: 'COALESCE(updated_at,created_at)' },
+  { table: 'credit_notes', time: 'created_at' },
+  { table: 'credit_applications', time: 'created_at' },
+  { table: 'credit_ledger', time: 'created_at' },
+  { table: 'payment_reversals', time: 'created_at' },
+  { table: 'payment_reversal_receipts', time: 'created_at' },
+  { table: 'refund_cancellation_receipts', time: 'created_at' },
+  { table: 'ad_spend_postings', time: 'COALESCE(created_at,posting_date)' },
+  { table: 'ad_spend_observations', time: 'COALESCE(created_at,day)' },
+  { table: 'expenses', time: 'created_at' },
+  { table: 'expense_history', time: 'created_at' },
+  { table: 'expense_payments', time: 'COALESCE(created_at,payment_date)' },
+  { table: 'payroll_history', time: 'created_at' },
+  { table: 'payroll_payments', time: 'COALESCE(created_at,payment_date)' },
+  { table: 'journal_entries', time: 'COALESCE(updated_at,created_at,posting_date)' },
+  { table: 'ledger_reconciliation_acceptances', time: 'created_at' },
+];
+const FINGERPRINT_KEY = 'ledger.reconciliation_fingerprint';
+/** قرار الأب ٧ ديسمبر ٢٠٢٦: عدّاد تغيير متسلسل بيتزوّد بـ١ في **نفس معاملة** أي كتابة على جدول مصدر.
+ *  البصمة الزمنية لوحدها مش بتشوف تعديل مبيحرّكش عمود الوقت (R3-03)، والعدّاد بيشوفه —
+ *  والكتابات اللي برّه الـtx (فيكستشر/سكربت) لسه مغطّاة بالبصمة الزمنية. */
+const CHANGE_SEQ_KEY = 'reconciliation.change_seq';
+
+/** بصمة واحدة في استعلام واحد: عدّاد + آخر وقت لكل جدول. */
+export async function computeFingerprint(db: D1Database): Promise<string> {
+  const cols = FINGERPRINT_TABLES.map((t, i) =>
+    `(SELECT COUNT(*) FROM ${t.table}) AS c${i},(SELECT COALESCE(MAX(${t.time}),'') FROM ${t.table}) AS t${i}`).join(',');
+  // العدّاد جزء من نفس الاستعلام: بصمة واحدة، رحلة واحدة.
+  const row = await db.prepare(`SELECT ${cols},(SELECT COALESCE(value_json,'0') FROM settings WHERE key='${CHANGE_SEQ_KEY}') AS seq`).first<Record<string, unknown>>();
+  if (!row) throw new Error('reconciliation fingerprint unavailable');
+  const parts: string[] = [];
+  for (let i = 0; i < FINGERPRINT_TABLES.length; i++) {
+    const c = row['c' + i], t = row['t' + i];
+    if (typeof c !== 'number' || !Number.isSafeInteger(c) || c < 0 || typeof t !== 'string') throw new Error('reconciliation fingerprint unavailable');
+    parts.push(`${FINGERPRINT_TABLES[i]!.table}:${c}:${t}`);
+  }
+  // تعريف الـ13 view نفسه جزء من البصمة: ميجريشن بيغيّر view (زي 0186) لازم يعيد الحساب
+  // حتى لو جداول المصدر ما اتلمستش.
+  const viewSql = await db.prepare(`SELECT group_concat(name||'='||sql,'|') AS s FROM
+    (SELECT name,sql FROM sqlite_master WHERE type='view' AND name IN (${RECON_VIEWS.map((_, i) => '?' + (i + 1)).join(',')}) ORDER BY name)`)
+    .bind(...RECON_VIEWS).first<{ s: string | null }>();
+  parts.push('views:' + (viewSql?.s ?? ''));
+  parts.push('seq:' + String(row['seq'] ?? '0'));
+  return sha256(parts.join('|'));
+}
+export async function readFingerprint(db: D1Database): Promise<string | null> {
+  const r = await db.prepare('SELECT value_json FROM settings WHERE key=?1 AND deleted_at IS NULL').bind(FINGERPRINT_KEY).first<{ value_json: string }>();
+  if (!r) return null;
+  try { const v = JSON.parse(r.value_json) as { fingerprint?: unknown }; return typeof v?.fingerprint === 'string' ? v.fingerprint : null; } catch { return null; }
+}
+/** البصمة بتتحفظ **بعد** إعادة حساب ناجحة بس — عشان ما نقولش «الجدول محدّث» وهو مش محدّث. */
+export async function saveFingerprint(db: D1Database, fingerprint: string, now: Date = new Date()): Promise<void> {
+  const at = now.toISOString();
+  await db.prepare(`INSERT INTO settings(id,key,value_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?4)
+    ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json, updated_at=excluded.updated_at`)
+    .bind(ulid(), FINGERPRINT_KEY, JSON.stringify({ fingerprint, at }), at).run();
+}
+/** الـcron كل ٥ دقايق: لو البصمة اتغيّرت من آخر إعادة حساب ناجحة، نعيد الحساب كامل ونحفظ البصمة الجديدة. */
+export async function recomputeIfStale(db: D1Database, now: Date = new Date()): Promise<{ recomputed: boolean; fingerprint: string }> {
+  const fingerprint = await computeFingerprint(db);
+  if (await readFingerprint(db) === fingerprint) return { recomputed: false, fingerprint };
+  await recomputeAll(db);
+  await saveFingerprint(db, fingerprint, now);
+  return { recomputed: true, fingerprint };
+}
+/** هوك الـcron: الفشل بيتسجل في `hooks.failed` وبينبّه زي أي هوك تاني. */
+export async function reconciliationRefresh({ env }: { env: { DB: D1Database } }): Promise<void> {
+  await recomputeIfStale(env.DB);
+}
+export interface IssueSetRow { key: string; day: string | null }
+/** بنود الـ13 view بيومها — نفس تعبير `ledger-issue-day.ts` اللي العدّاد والقايمة بيستخدموه. */
+export async function viewIssueSet(db: D1Database): Promise<IssueSetRow[]> {
+  const res = await db.batch(RECON_VIEWS.map((view) => db.prepare(
+    `SELECT source_type||'|'||source_id||'|'||issue AS key, issue_day AS day FROM (${issueScopeSql(view)}) s`)));
+  const out: IssueSetRow[] = [];
+  for (const r of res) for (const row of (r.results ?? []) as IssueSetRow[]) out.push({ key: row.key, day: row.day ?? null });
+  return out;
+}
+export async function tableIssueSet(db: D1Database): Promise<(IssueSetRow & { accepted: number })[]> {
+  const r = await db.prepare('SELECT issue_key AS key, issue_day AS day, accepted FROM reconciliation_issues').all<IssueSetRow & { accepted: number }>();
+  return ((r.results ?? []) as (IssueSetRow & { accepted: number })[]).map((row) => ({ key: row.key, day: row.day ?? null, accepted: row.accepted }));
+}
+export interface VerifyResult { ok: boolean; table: number; views: number; missing: string[]; extra: string[] }
+/** بوّابة الإقفال: إعادة حساب كاملة متزامنة، وبعدها مقارنة الجدول بالـviews بند بند.
+ *  أي فرق = رفض الإقفال، والبصمة **مش** بتتحفظ (الجدول مايتقالش عليه محدّث). */
+export async function recomputeAndVerify(db: D1Database, now: Date = new Date()): Promise<VerifyResult> {
+  await recomputeAll(db);
+  const tableRows = await tableIssueSet(db);
+  const viewRows = await viewIssueSet(db);
+  const t = new Set(tableRows.map((r) => r.key)), v = new Set(viewRows.map((r) => r.key));
+  const missing = [...v].filter((k) => !t.has(k)), extra = [...t].filter((k) => !v.has(k));
+  const ok = missing.length === 0 && extra.length === 0 && tableRows.length === viewRows.length;
+  if (ok) await saveFingerprint(db, await computeFingerprint(db), now);
+  return { ok, table: tableRows.length, views: viewRows.length, missing, extra };
+}
+export interface PeriodEquivalence { period: string; table: number; views: number }
+/** تكافؤ العدّاد لكل فترة: نفس الفلتر على الجدول وعلى الـviews، والمقبول مستبعَد في الاتنين. */
+export async function periodEquivalence(db: D1Database, periods: readonly string[]): Promise<PeriodEquivalence[]> {
+  const tableRows = await tableIssueSet(db);
+  const viewRows = await viewIssueSet(db);
+  const acc = await db.prepare('SELECT source_type||\'|\'||COALESCE(source_id,\'\')||\'|\'||issue AS key FROM ledger_reconciliation_acceptances').all<{ key: string }>();
+  const accepted = new Set(((acc.results ?? []) as { key: string }[]).map((r) => r.key));
+  const inPeriod = (day: string | null, period: string) => day === null || day.slice(0, 7) === period;
+  return periods.map((period) => ({
+    period,
+    table: tableRows.filter((r) => r.accepted === 0 && inPeriod(r.day, period)).length,
+    views: viewRows.filter((r) => !accepted.has(r.key) && inPeriod(r.day, period)).length,
+  }));
 }

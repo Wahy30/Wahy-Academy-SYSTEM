@@ -5,6 +5,7 @@ import { invalid,conflict } from './validation';
 import { fields,date,ledgerAuth,guardActor,ledgerConflict } from './ledger-common';
 
 import { periodDraftJournalCount,periodIssueCount } from './ledger-period-issues';
+import { recomputeAndVerify } from './reconciliation-issues-store';
 
 function month(v:unknown):string{
   if(typeof v!=='string'||!/^\d{4}-\d{2}$/.test(v))return invalid('invalid accounting period','field_invalid_format','period');
@@ -37,6 +38,10 @@ export async function changePeriodLock(ctx:Ctx,input:unknown){
   if(action==='close'){
     // قرار المنسق ٧ ديسمبر ٢٠٢٦: الفيتو على فترة الشهر المطلوب بس (بند شهر تاني ميوقفش الإقفال)،
     // والبند المقبول بتسوية موثّقة مبقاش بيمنع. نفس الحكم في حارس الداتابيز (ميجريشن 0185) وفي الـchecklist.
+    // قرار الأب ٧ ديسمبر ٢٠٢٦: قبل الإقفال إعادة حساب كاملة متزامنة للجدول، وبعدها مقارنة بند بند بالـ13 view.
+    // أي فرق = رفض الإقفال، والبصمة مش بتتحفظ — الجدول مايتقالش عليه محدّث وهو مش مطابق.
+    const verify=await recomputeAndVerify(ctx.db,ctx.now);
+    if(!verify.ok)return conflict('بنود المطابقة في الجدول مش مطابقة للداتابيز نفسها، فالإقفال اترفض. حدّث الصفحة وجرّب تاني، ولو بتتكرر كلّم الإدارة.','period_needs_reconciliation');
     issuesAtClose=await periodIssueCount(ctx,period);
     if(issuesAtClose>0)return conflict('ledger reconciliation required before close','period_needs_reconciliation');
   }

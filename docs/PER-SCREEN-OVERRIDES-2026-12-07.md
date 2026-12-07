@@ -53,7 +53,12 @@ The same handful of properties (heading size, input height, button height, table
 3. **Third pass in `styles.css:275-306`** — `:is(.config-form, .billing-screen, …)` resets the palette, then restates heading/input/button/tabs/panels again with different values (`1.55rem`, 40px), plus two compound hacks (`.config-panel.config-form fieldset`, `.billing-panel.billing-form fieldset`) whose only job is to out-specify the module rules.
 4. **Per-screen compact modes** — `billing.css:368-456` (`.invoice-route` + `.invoice-screen`, ~58 rules, inputs 32px, buttons 30-32px, field rows 28px) and `styles.css:534-568` (`.invoice-route` tables/totals). These shrink the shared form component from outside, which is exactly the pattern Ahmed banned.
 
-Cascade note: `styles.css` is imported in `main.tsx`; module CSS is imported by lazily-loaded routes, so module rules win ties against `styles.css`, and later module files win over earlier ones. That is why layer 3 (styles.css) does not actually win on billing/reports screens and why the duplicated blocks exist.
+Cascade note (corrected 7 Dec, measured on staging): the deployed build ships **one bundle** (`assets/index-C7iwlLFc.js`), so every stylesheet is in the document on every route and the order is whatever the bundler emitted — there is no per-route lazy CSS. Module rules still win ties against `styles.css` (measured: `.billing-screen .screen-heading h2` renders 29px from `billing.css:99`, not the 1.55rem in `styles.css:282`), and the duplicated blocks exist because a later module file was pasted over an earlier one.
+
+Measured facts that change the plan (staging, 1600×810, CSSOM deletion on the live page):
+- Layer 2 is **live**, not dead. Deleting `billing.css:98-133` from the page flips billing to layer 1: heading 29→32px, colour `#49391d`, inputs `#2D2416`. So it can only be deleted after a carrier reproduces its values.
+- `.screen-heading h2` is **visually hidden everywhere** by `styles.css:590` (`.screen-heading > div > h2` → 1×1px, `clip-path: inset(50%)`); the visible page title lives in the control panel. Confirmed on `#/settings`, `#/families`, `#/teachers` (rect 0-1px, `clip-path: inset(50%)`). So every per-screen heading size rule is visually dead, and unifying `.screen-heading h2` to one size changes nothing on screen.
+- Route audit of `.screen-heading h2`: 24.8px on settings, families, teachers, trials, conversations, pipeline, broadcasts, decisionMetrics, systemHealth; 32px on staff; absent on imports and permissions.
 
 ## Clusters (what each overrides, whether a shared rule could carry it, what breaks if removed)
 

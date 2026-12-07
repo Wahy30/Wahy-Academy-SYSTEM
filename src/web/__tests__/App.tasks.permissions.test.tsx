@@ -99,17 +99,17 @@ describe('task workspace permissions, requests and session fences',()=>{
   it('lists, pages, filters and opens details without exposing raw fields',async()=>{
     await openList();expectArabicControlNames(host,2);
     await vi.waitFor(()=>expect(host.querySelector('.control-panel-fallback')).toBeNull());
-    const toolbar=host.querySelector('.wahy-odoo-panel')!;expect(toolbar.querySelector('.cp-cursor-pager')).not.toBeNull();expect(toolbar.querySelector('.control-panel-filter-menu .screen-filters')).toBeNull();expect(host.querySelector('.task-workspace .screen-filters,.task-workspace .task-pagination')).toBeNull();
+    const toolbar=host.querySelector('.wahy-odoo-panel')!;expect(toolbar.querySelector('.control-panel-pager')).not.toBeNull();expect(toolbar.querySelector('.control-panel-filter-menu .screen-filters')).toBeNull();expect(host.querySelector('.task-workspace .screen-filters,.task-workspace .task-pagination')).toBeNull();
     await act(async()=>{(toolbar.querySelector('.control-panel-filter-menu summary') as HTMLElement).click();});expect(toolbar.querySelector('.control-panel-filter-menu[open]')).not.toBeNull();
     expect(host.querySelector('table[aria-label="قائمة المهام"]')).not.toBeNull();
     const taskTable=host.querySelector('table[aria-label="قائمة المهام"]')!;expect(taskTable.parentElement?.classList.contains('mobile-cards')).toBe(true);const heads=[...taskTable.querySelectorAll('thead th')].map(th=>th.textContent);expect(heads).toEqual(['الموعد (القاهرة)','المهمة','الأسرة','النطاق','المسؤول','الحالة']);for(const row of taskTable.querySelectorAll('tbody tr'))expect([...row.querySelectorAll('td')].map(td=>td.getAttribute('data-label'))).toEqual(heads);
-    await click('التالية');
+    await act(async()=>host.querySelector<HTMLButtonElement>('.control-panel-next')!.click());
     expect(new URL(reads().at(-1)![0],'https://fictional.test').searchParams.get('cursor')).toBe(cursor);
     expect(host.textContent).toContain('الخطوة الجاية');
-    await click('السابقة');await field('حالة المهمة','all','select');
+    await act(async()=>host.querySelector<HTMLButtonElement>('.control-panel-previous')!.click());await field('حالة المهمة','all','select');
     expect(new URL(reads().at(-1)![0],'https://fictional.test').searchParams.get('status')).toBe('all');
     await click('متابعة');
-    expect(host.textContent).toContain('تفاصيل المهمة');expect(host.querySelector('.cp-cursor-pager,.control-panel-filter-menu')).toBeNull();
+    expect(host.textContent).toContain('تفاصيل المهمة');expect(host.querySelector('.control-panel-pager,.control-panel-filter-menu')).toBeNull();
     const cadence=host.querySelector('[aria-label="دورة المتابعة المرجعية"]');
     expect(cadence).not.toBeNull();
     for(const day of ['1','3','7','14','30'])expect(cadence?.textContent).toContain(day);

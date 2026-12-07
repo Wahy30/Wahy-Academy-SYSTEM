@@ -27,6 +27,8 @@ export type PanelConfig = {
   facets?: Facet[];
   export?: ExportInfo;
   pager?: PagerInfo;
+  /** عدّاد النتائج اللي بيظهر في شريط القايمة جنب الترقيم. */
+  count?: ReactNode;
   /** Opaque cursor history is supplied by the domain; no guessed offsets or totals. */
   cursorPager?: CursorPagerProps;
   /** المبدّل بيعرض بس الطرق اللي الشاشة بتعلنها؛ غير كده بيظهر معطّل بسبب مكتوب (قاعدة أسباب التعطيل عند أحمد). */

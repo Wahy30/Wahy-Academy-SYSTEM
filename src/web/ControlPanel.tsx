@@ -7,6 +7,8 @@ import { mountControlPanel, type OdooSlots } from './odoo-control-panel/mount';
 import { PanelPageRange, PanelSearchField, panelViewChoices, PanelGroupingSelect, panelExportProps, panelPagerButtonProps } from './control-panel/PanelParts';
 import type { PanelConfig } from './control-panel/types';
 import { CursorPager } from './control-panel/CursorPager';
+import { cursorPagerProps, pagerPropsFromInfo } from './control-panel/Pager';
+import { ListBar } from './control-panel/ListBar';
 
 export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
   cfg: PanelConfig; breadcrumbs: ReactNode; innerRef?: Ref<HTMLElement>;
@@ -20,7 +22,8 @@ export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
   state.current = cfg;
   const view = cfg.view?.mode, choices = panelViewChoices(cfg.view);
   const availableKey = choices.map(choice => choice.value).join(',');
-  const layout = () => ({ view: state.current.view?.mode ?? '', views: panelViewChoices(state.current.view), labels: text });
+  // مفتاح العرض بقى جوه ListBar: القالب مبيترسمش نسخة تانية (كانت نسختين لنفس الحاجة).
+  const layout = () => ({ view: state.current.view?.mode ?? '', views: [], labels: text });
 
   useEffect(() => {
     if (!host.current) return;
@@ -98,7 +101,9 @@ export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
     </details>}
   </>;
   const hasSearch = !!cfg.search || !!cfg.facets?.length || !!cfg.filters || !!cfg.grouping;
-  const pager = cfg.pager ? <ControlPanelPager pager={cfg.pager} /> : cfg.cursorPager ? <CursorPager {...cfg.cursorPager} className="cp-cursor-pager" reasonPrefix="cp-cursor"/> : null;
+  // شريط قايمة واحد: العرض + الترقيم + العدّاد في كومبوننت واحد (ListBar)، والـoffset والـcursor
+  // بيختلف مصدر بياناتهم بس. الشريط بيتحط في نفس الخانة في الحالتين.
+  const listBar = <ListBar view={cfg.view} count={cfg.count} pager={cfg.pager ? pagerPropsFromInfo(cfg.pager) : cfg.cursorPager ? cursorPagerProps(cfg.cursorPager) : null} />;
 
   return <section className="wahy-odoo-panel" aria-label={text.region} ref={innerRef}>
     <div ref={host} />
@@ -106,26 +111,10 @@ export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
       {createPortal(actions, slots.actions)}
       {/* شاشة السجل مالهاش بحث ولا شرائح: من غير السطر ده كان بيتطبع إطار فاضي رفيع تحت الرأس. */}
       {hasSearch && createPortal(search, slots.search)}
-      {createPortal(pager, slots.pager)}
+      {createPortal(listBar, slots.pager)}
     </> : <div className="control-panel-fallback" data-state={failed ? 'failed' : 'mounting'}>
-      {actions}{hasSearch && search}{pager}
-      {cfg.view && choices.length > 1 && <label>{text.view}<select value={view} onChange={event => { const choice = choices.find(option => option.value === event.target.value); if (choice) cfg.view?.onChange(choice.value); }}>
-        {choices.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-      </select></label>}
+      {actions}{hasSearch && search}{listBar}
     </div>}
   </section>;
 }
 
-function ControlPanelPager({ pager }: { pager: NonNullable<PanelConfig['pager']> }) {
-  const previousId = useId();
-  const nextId = useId();
-  return <nav className="control-panel-pager" aria-label={text.pagination}>
-    <button type="button" className="secondary control-panel-previous" {...panelPagerButtonProps(pager, 'prev', previousId)}><span aria-hidden="true" /></button>
-    {/* QA 5 ديسمبر: النطاق كان بيتقلب في العربي لأن الرقمين و«من» في نص واحد باتجاه واحد. بنفصلهم بعناصر صريحة الترتيب. */}
-    <span className="wahy-odoo-range" dir="rtl"><PanelPageRange pager={pager}/></span>
-    <button type="button" className="secondary control-panel-next" {...panelPagerButtonProps(pager, 'next', nextId)}><span aria-hidden="true" /></button>
-    {pager.note && <span className="wahy-odoo-pager-note">{pager.note}</span>}
-    {pager.prevReason && <DisabledReason id={previousId}>{pager.prevReason}</DisabledReason>}
-    {pager.nextReason && <DisabledReason id={nextId}>{pager.nextReason}</DisabledReason>}
-  </nav>;
-}

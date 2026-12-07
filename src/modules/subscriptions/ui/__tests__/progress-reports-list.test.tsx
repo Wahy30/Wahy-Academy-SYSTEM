@@ -50,16 +50,17 @@ it('القائمة بتعرض اسم الأسرة والحالتين (معتمد
 it('الترقيم: «تالية» بتظهر لما فيه مؤشر وبتعتبر المؤشر نفسه، و«السابقة» بترجع لصفحة 1', async () => {
   vi.stubGlobal('fetch', backend(CURSOR));
   await act(async () => root.render(<ProgressReports me={me('owner')} onOpen={() => {}} />)); await act(async () => {});
-  const next = button('التالية')!;
+  const pagerButton=(dir:'previous'|'next')=>host.querySelector<HTMLButtonElement>('.control-panel-'+dir)!;
+  const next = pagerButton('next')!;
   expect(next.disabled).toBe(false);
-  expect(button('السابقة')!.disabled).toBe(true);
+  expect(pagerButton('previous').disabled).toBe(true);
   expect(host.textContent).not.toContain('دي أول صفحة.');
   calls.length = 0;
   await act(async () => next.click()); await act(async () => {});
   expect(calls.some(u => queryOf(u).get('cursor') === CURSOR)).toBe(true);
   expect(host.textContent).toContain('صفحة 2');
-  expect(button('السابقة')!.disabled).toBe(false);
-  await act(async () => button('السابقة')!.click()); await act(async () => {});
+  expect(pagerButton('previous').disabled).toBe(false);
+  await act(async () => pagerButton('previous').click()); await act(async () => {});
   expect(host.textContent).toContain('صفحة 1');
   expect(host.textContent).not.toContain('دي أول صفحة.');
 });

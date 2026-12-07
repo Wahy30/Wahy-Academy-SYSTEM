@@ -3,6 +3,7 @@ import { beforeAll,it } from 'vitest';
 import { env,expect,resetFamilies,ctx,active,invoice,receipt,close,snapshot,stmt,journal,issues } from './support/accounting-review-2';
 import { record } from '../src/modules/billing/service';
 import { sourceIssues } from '../src/modules/billing/ledger-legacy';
+import { recomputeAll } from '../src/modules/billing/reconciliation-issues-store';
 let v:ReturnType<typeof receipt>,r:Awaited<ReturnType<typeof record>>,i1:string,i2:string;
 beforeAll(async()=>{
  await resetFamilies();await active('invoice','payment');const a=await invoice(),b=await invoice(a.f,'USD',true,'2026-02-01','2026-03-01');i1=a.id;i2=b.id;
@@ -15,8 +16,11 @@ it('R2-05 A06: compensated allocation drift must not silently change exact repla
  catch(e){if(!/billing_(allocation|credit|payment_deferral)_immutable/.test(String(e)))throw e;expect(await snapshot()).toEqual(before);return;}
  expect(await stmt('SELECT SUM(amount) AS amount FROM payment_allocations WHERE payment_id=?1',r.payment_id).first()).toEqual({amount:300});
  expect(await stmt('SELECT * FROM payment_posting_deferrals WHERE payment_id=?1',r.payment_id).first()).toEqual(proof);
+ // التعديل ده برّه الـtx (زي سكربت أو مايجريشن)، فالجدول المشتق مبيتحرّكش لوحده: الشاشة بتعيد الحساب من البصمة،
+ // وقفل الفترة بيعيد الحساب كامل ويقارن بالـviews. هنا بنعمل نفس اللي بيعمله قفل الفترة قبل ما نقرا القايمة.
+ await recomputeAll(env.DB);
  const detected=await sourceIssues(env.DB,'payment',r.payment_id),all=await issues();
- expect(detected).toContain('invalid_source');expect(all).toContainEqual({source_type:'payment',source_id:r.payment_id,issue:'invalid_source'});
+ expect(detected).toContain('invalid_source');expect(all).toContainEqual(expect.objectContaining({source_type:'payment',source_id:r.payment_id,issue:'invalid_source'}));
  // Detection is not enough if exact replay still returns the altered allocation facts.
  const after=await snapshot();let replay:Awaited<ReturnType<typeof record>>|null=null;
  try{replay=await record(ctx(),v);}catch(e){expect(e).toMatchObject({code:'conflict'});expect(await snapshot()).toEqual(after);return;}

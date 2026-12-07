@@ -6,6 +6,7 @@ import { ulid } from '../../shared/ulid';
 import { isIanaZone } from '../../shared/time';
 import { ACTIVE_USER_WITH_ROLE_SQL, getUserRef } from '../core/queries';
 import { GENDER_KEYS, LANGUAGE_KEYS, SUBJECT_KEYS } from './keys';
+import { REASON_TEXT } from '../../shared/reason-text';
 type Input = Record<string, unknown>;
 export const fail = (m: string): never => {
   throw new ApiError('validation', m);
@@ -41,7 +42,9 @@ export function bool(v: unknown, field: string): boolean {
 }
 
 export function expected(v: unknown): string {
-  if (typeof v !== 'string' || !v) fail('expected_updated_at required (reload)');
+  // QA 7 ديسمبر 2026: الرسالة كانت إنجليزي داخلي «expected_updated_at required (reload)» وبتوصل للمستخدم.
+  // بقت من قاموس الأسباب العربي المشترك، وبنفس كود السبب اللي الشاشة بتعرف تترجمه.
+  if (typeof v !== 'string' || !v) throw new ApiError('validation', REASON_TEXT.field_invalid_format, 'field_invalid_format');
   return v as string;
 }
 

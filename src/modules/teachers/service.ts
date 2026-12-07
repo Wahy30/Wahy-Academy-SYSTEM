@@ -468,7 +468,10 @@ export async function removeAvailability(ctx: Ctx, teacherId: string, slotId: st
   const { db, tx, auth, now } = ctx;
   await availabilityWriter(db, tx, auth, teacherId);
   const before = await slotOf(db, teacherId, slotId);
-  const exp = expected(input.expected_updated_at);
+  // QA 7 ديسمبر 2026: الحذف من غير expected_updated_at مسموح (DELETE من غير body) — بنستخدم آخر نسخة مقروءة
+  // كشرط تفاؤلي، و`tx.expect` تحت بيمنع الكتابة لو الفترة اتغيّرت بين القراءة والكتابة. لو العميل بعت القيمة
+  // بنحترمها ونرفض بـ409. الحماية الحقيقية من حذف فترة محجوزة هي protectBookings تحت، مش شرط النسخة.
+  const exp = input.expected_updated_at === undefined ? before.updated_at : expected(input.expected_updated_at);
   if (exp !== before.updated_at) throw new ApiError('conflict', 'availability changed since you loaded it; reload');
   const at = now.toISOString();
   tx.expect('teacher_availability', slotId, exp);

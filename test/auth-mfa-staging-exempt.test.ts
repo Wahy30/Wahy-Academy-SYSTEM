@@ -53,7 +53,7 @@ describe('استثناء التحقق بخطوتين لحساب فحص المح�
 
 // أكونتات الأدوار الخمسة للفحص (طلب أحمد 7 ديسمبر 2026): كلها بتدخل على الستيدج من غير authenticator،
 // وعلى الإنتاج لازم تحقق بخطوتين عادي — الاستثناء مربوط ببيئة staging بس.
-for (const [role, username] of [['admin', 'qa_role_admin'], ['marketing', 'qa_role_marketing'], ['sales', 'qa_role_sales'], ['coordinator', 'qa_role_coordinator'], ['teacher', 'qa_role_teacher']] as const) {
+for (const [role, username] of [['admin', 'qa_role_admin'], ['marketing', 'qa_role_marketing'], ['sales', 'qa_role_sales'], ['coordinator', 'qa_role_coordinator'], ['teacher', 'qa_role_teacher'], ['coordinator', 'qa_role_approver']] as const) {
   it(`${username} (${role}) بيدخل على الستيدج من غير كود`, async () => {
     const u = await seedUser(role, { username });
     const r = await send('POST', '/auth/login', { body: { username: u.username, password: PW }, envOverride: { APP_ENV: 'staging' } });

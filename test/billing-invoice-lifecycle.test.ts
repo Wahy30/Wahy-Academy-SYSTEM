@@ -358,8 +358,9 @@ describe('Phase C boundary and race coverage — fictional data',()=>{
     bad({lines:Array.from({length:21},()=>({...l,subscription_id:ulid()}))},'invalid invoice draft');
     bad({lines:[l,l]},'duplicate subscription or mixed currency');
     bad({lines:[{...l,currency:'EGP'},other]},'duplicate subscription or mixed currency');
-    // النص بقى عربي مفصّل بالسقف الحقيقي (قرار أحمد 4-5 ديسمبر: مفيش نص إنجليزي على الشاشة).
-    bad({lines:[{...l,discount:{mode:'bps',value:10001}},other]},'الحد المسموح');
+    // 7 ديسمبر 2026: نسبة بند > 100٪ بقت رسالة البند نفسه (اسم/كود + النسبة + الحد) من المصدر المشترك،
+    // مش رسالة سقف الخصم العامة. الشرط نفسه ما اتغيرش: 100٪ سقف النسبة.
+    bad({lines:[{...l,discount:{mode:'bps',value:10001}},other]},'أكبر من 100٪');
     // نفس السبب: النص بقى عربي مفصّل بالسقف (قرار 4-5 ديسمبر).
     // 7 ديسمبر 2026: خصم البند بقى له نصه هو (بالرقمين) من المصدر المشترك shared/invoice-discount —
     // قبل كده كان بياخد نص خصم الفاتورة «أكبر من إجمالي بنود الفاتورة» وهو بيحكي عن بند واحد.

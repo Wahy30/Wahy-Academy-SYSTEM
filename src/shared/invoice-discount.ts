@@ -6,7 +6,7 @@
 import { reasonText } from './reason-text';
 
 export type DiscountKind = { mode: 'amount' | 'bps'; value: number };
-export type DiscountLineInput = { amount: number; discount: DiscountKind };
+export type DiscountLineInput = { amount: number; discount: DiscountKind; label?: string };
 export type DiscountLineTotals = { line_discount: number; invoice_discount: number };
 export type DiscountTotals = {
   subtotal: number;      // إجمالي البنود قبل أي خصم
@@ -18,9 +18,9 @@ export type DiscountTotals = {
   cap_bps: number;
   lines: DiscountLineTotals[];
 };
-export type DiscountErrorCode = 'line_discount_over_amount' | 'invoice_discount_over_net' | 'total_not_positive' | 'over_cap' | 'unsafe_integer';
+export type DiscountErrorCode = 'line_discount_over_percent' | 'line_discount_over_amount' | 'invoice_discount_over_net' | 'total_not_positive' | 'over_cap' | 'unsafe_integer';
 /** الفشل بيحمل الأرقام الحقيقية عشان الرسالة تقول السبب والحد المسموح، مش جملة عامة. */
-export type DiscountFailure = { ok: false; error: DiscountErrorCode; used?: number; limit?: number; cap_bps?: number };
+export type DiscountFailure = { ok: false; error: DiscountErrorCode; used?: number; limit?: number; cap_bps?: number; label?: string };
 export type DiscountResult = { ok: true; totals: DiscountTotals } | DiscountFailure;
 
 /** نسبة مقروءة من الأساس بوينت (2000 ← «20٪») عشان الرسالة تقول السقف الحقيقي مش كود. */
@@ -44,8 +44,10 @@ export function invoiceDiscountTotals(lines: readonly DiscountLineInput[], disco
   const out: DiscountLineTotals[] = [];
   let subtotal = 0, lineTotal = 0;
   for (const l of lines) {
+    // نسبة أكبر من ١٠٠٪: الرسالة بتقول النسبة والحد، مش «راجع مبالغ البنود» العامة (عيب قياس 7 ديسمبر).
+    if (l.discount.mode === 'bps' && l.discount.value > 10000) return { ok: false, error: 'line_discount_over_percent', used: l.discount.value, limit: 10000, label: l.label };
     const d = discountAmount(l.discount, l.amount);
-    if (d > l.amount) return { ok: false, error: 'line_discount_over_amount', used: d, limit: l.amount };
+    if (d > l.amount) return { ok: false, error: 'line_discount_over_amount', used: d, limit: l.amount, label: l.label };
     subtotal += l.amount; lineTotal += d;
     if (!Number.isSafeInteger(subtotal) || !Number.isSafeInteger(lineTotal)) return { ok: false, error: 'unsafe_integer' };
     out.push({ line_discount: d, invoice_discount: 0 });
@@ -68,9 +70,13 @@ export function invoiceDiscountTotals(lines: readonly DiscountLineInput[], disco
 /** الرسالة العربية للفشل: السبب الحقيقي + القيمة المسموحة + خطوة الإصلاح، وبنفس الأرقام على الشاشة وفي الـAPI. */
 export function discountProblemText(f: DiscountFailure): string {
   const used = moneyText(f.used ?? 0), limit = moneyText(f.limit ?? 0);
+  // «مين» (البند) + «كام» (القيمة) + «الحد» — رسالة من غير التلاتة مش رسالة (قاعدة الأب 7 ديسمبر).
+  const who = f.label === undefined || f.label === '' ? 'خصم البند' : `خصم البند «${f.label}»`;
   switch (f.error) {
+    case 'line_discount_over_percent':
+      return `${who} ${bpsText(f.used ?? 0)} أكبر من 100٪. قلّل النسبة لحد 100٪ أو أقل.`;
     case 'line_discount_over_amount':
-      return `خصم البند (${used}) أكبر من قيمة البند (${limit}). قلّل خصم البند لحد ${limit} أو أقل.`;
+      return `${who} (${used}) أكبر من قيمة البند (${limit}). قلّل خصم البند لحد ${limit} أو أقل.`;
     case 'invoice_discount_over_net':
       return `خصم الفاتورة (${used}) أكبر من صافي البنود بعد خصومات البنود (${limit}). قلّل خصم الفاتورة لحد ${limit} أو أقل.`;
     case 'total_not_positive':

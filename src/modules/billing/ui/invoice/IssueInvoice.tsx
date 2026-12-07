@@ -158,7 +158,9 @@ function Editor({me,data,policy:p,back,fromDraft,onIssued}:{me:Me;data:FamilyDat
     const value=decimalMinor(discount),lines=chosen.map(s=>({subscription_id:s.id,currency:s.currency!,amount:decimalMinor(edits[s.id]!.amount),discount:{mode:edits[s.id]!.discountMode,value:decimalMinor(edits[s.id]!.discountValue)}}));
     if(value===null||lines.some(l=>l.amount===null||l.discount.value===null)){setMessage('راجع المبالغ والخصومات. القيمة الناقصة مش صفر.');return;}
     const input:DraftInput={family_id:data.family.id,period_start:period.start,period_end:period.end,due_date:due,invoice_date:invoiceDate,currency,discount:{mode,value},lines:lines.map(l=>({...l,amount:l.amount!,discount:{...l.discount,value:l.discount.value!}}))};
-    const result=preview(input,p);if(!result.ok){setMessage(result.message);return;}setReview({input,facts:result.facts});
+    // اسم/كود البند في رسالة الخصم: «مين» + «كام» + «الحد» (قاعدة 7 ديسمبر).
+    const labels=Object.fromEntries(chosen.map(s=>[s.id,[s.childName,s.packageName].filter(Boolean).join(' · ')||s.id]));
+    const result=preview(input,p,labels);if(!result.ok){setMessage(result.message);return;}setReview({input,facts:result.facts});
   }
   function outcome(result:MutationResult<string>,validationMessage?:string,conflictMessage?:string){
     if(result.status==='error'){if(result.code==='forbidden'||result.code==='not_found'||result.code==='csrf'){setUnavailable(true);return;}

@@ -52,18 +52,17 @@ export function confirmationProblem(draft:DraftView,policy:Policy):string|null{
 }
 type Preview={ok:true;facts:Facts}|{ok:false;message:string};
 const fail=(message:string):Preview=>({ok:false,message});
-const discountOk=(d:Discount)=>minor(d.value)&&(d.mode==='amount'||d.mode==='bps'&&d.value<=10000);
-export function preview(input:DraftInput,policy:Policy):Preview{
+export function preview(input:DraftInput,policy:Policy,labels?:Readonly<Record<string,string>>):Preview{
   if(!cap(policy.cap_bps)||!cap(policy.standard_cap_bps))return fail('سياسة الخصم مش متاحة للحساب ده. كلّم المالك.');
   if(input.invoice_date!==undefined&&!isIsoDate(input.invoice_date))return fail('تاريخ الفاتورة مش صحيح. اكتب تاريخ حقيقي يوم/شهر/سنة.');const dates=dateProblem(input.period_start,input.period_end,input.due_date,input.invoice_date);if(dates)return fail(dates);if(!validId(input.family_id))return fail('راجع الأسرة.');
   if(!validCurrency(input.currency)||input.lines.some(l=>l.currency!==input.currency))return fail('مينفعش تجمع اشتراكات بعملات مختلفة في فاتورة واحدة. اعمل فاتورة منفصلة لكل عملة.');
-  if(input.lines.length<1||input.lines.length>20||!discountOk(input.discount))return fail('اختار من اشتراك واحد لحد 20 اشتراك وراجع الخصم.');
+  if(input.lines.length<1||input.lines.length>20||!minor(input.discount.value))return fail('اختار من اشتراك واحد لحد 20 اشتراك وراجع الخصم.');
   // حساب الخصم من المصدر المشترك (src/shared/invoice-discount): نفس الدالة اللي السيرفر بيستخدمها في normalizeDraft،
   // فالواجهة والسيرفر مستحيل يطلعوا رقمين مختلفين من نفس المدخلات، وخصم البند وخصم الفاتورة بيكمّلوا بعض.
   const seen=new Set<string>();
-  for(const l of input.lines){if(!validId(l.subscription_id)||seen.has(l.subscription_id)||!minor(l.amount,1)||!discountOk(l.discount))return fail('راجع مبالغ البنود والخصومات.');seen.add(l.subscription_id);}
+  for(const l of input.lines){if(!validId(l.subscription_id)||seen.has(l.subscription_id)||!minor(l.amount,1)||!minor(l.discount.value))return fail('راجع مبالغ البنود والخصومات.');seen.add(l.subscription_id);}
   const sorted=[...input.lines].sort((a,b)=>a.subscription_id<b.subscription_id?-1:a.subscription_id>b.subscription_id?1:0);
-  const result=invoiceDiscountTotals(sorted.map(l=>({amount:l.amount,discount:l.discount})),input.discount,policy.cap_bps);
+  const result=invoiceDiscountTotals(sorted.map(l=>({amount:l.amount,discount:l.discount,label:labels?.[l.subscription_id]??l.subscription_id})),input.discount,policy.cap_bps);
   if(!result.ok)return fail(discountProblemText(result));
   const t=result.totals;
   const lines:Facts['lines']=sorted.map((l,i)=>({subscription_id:l.subscription_id,currency:l.currency,amount:l.amount,discount_mode:l.discount.mode,discount_value:l.discount.value,line_discount:t.lines[i]!.line_discount,invoice_discount:t.lines[i]!.invoice_discount}));

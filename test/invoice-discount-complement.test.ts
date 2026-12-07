@@ -11,8 +11,8 @@ import { preview } from '../src/modules/billing/ui/invoice/validation';
 
 const FID = '01M8Q7KTMH5RDCRTM0GV00QT8N', A = '01M93TFGQPKVE00A83HWGS4ENE', B = '01M93TFGQPKVE00A83HWGS4ENF';
 const zero = { mode: 'amount' as const, value: 0 };
-const line = (id: string, amount: number, discount = zero) => ({ subscription_id: id, currency: 'USD' as const, amount, discount });
-const body = (lines: ReturnType<typeof line>[], discount = zero) => ({
+const line = (id: string, amount: number, discount: { mode: 'amount' | 'bps'; value: number } = zero) => ({ subscription_id: id, currency: 'USD' as const, amount, discount });
+const body = (lines: ReturnType<typeof line>[], discount: { mode: 'amount' | 'bps'; value: number } = zero) => ({
   family_id: FID, period_start: '2026-11-01', period_end: '2026-11-30', due_date: '2026-12-10',
   invoice_date: '2026-11-30', currency: 'USD' as const, discount, lines,
 });
@@ -51,6 +51,27 @@ describe('خصم البند وخصم الفاتورة بيكمّلوا بعض', 
     expect(text).toContain('أقل');
   });
 
+
+  it('نسبة بند أكبر من ١٠٠٪: الرسالة بتقول اسم البند والنسبة والحد (عيب قياس 7 ديسمبر)', () => {
+    const r = invoiceDiscountTotals([{ amount: 20000, discount: { mode: 'bps', value: 15000 }, label: 'طالب تجريبي أول' }], zero, 10000);
+    expect(r).toMatchObject({ ok: false, error: 'line_discount_over_percent' });
+    if (r.ok) return;
+    const text = discountProblemText(r);
+    expect(text).toContain('طالب تجريبي أول');
+    expect(text).toContain('150٪');
+    expect(text).toContain('100٪');
+    expect(text).not.toContain('راجع مبالغ البنود');
+  });
+
+  it('رسالة مبلغ خصم البند بتسمّي البند نفسه (فاتورة فيها عشر بنود)', () => {
+    const r = invoiceDiscountTotals([{ amount: 20000, discount: { mode: 'amount', value: 25000 }, label: 'طالب تجريبي تاني' }], zero, 10000);
+    expect(r).toMatchObject({ ok: false, error: 'line_discount_over_amount' });
+    if (r.ok) return;
+    const text = discountProblemText(r);
+    expect(text).toContain('طالب تجريبي تاني');
+    expect(text).toContain('250.00');
+    expect(text).toContain('200.00');
+  });
   it('خصم فاتورة أكبر من صافي البنود ← الرسالة تقول الصافي الحقيقي مش الإجمالي', () => {
     const r = invoiceDiscountTotals([{ amount: 10000, discount: { mode: 'amount', value: 6000 } }], { mode: 'amount', value: 5000 }, 10000);
     expect(r).toMatchObject({ ok: false, error: 'invoice_discount_over_net' });
@@ -81,13 +102,13 @@ describe('الواجهة والسيرفر: نفس الأرقام من نفس ا�
   for (const c of cases) {
     it(c.name, () => {
       const ui = preview(c.input, policy(c.cap));
-      let server: Record<string, unknown> | { message?: string } = {};
+      let server: unknown = {};
       try { server = normalizeDraft(c.input, c.cap, '2026-12-05'); } catch (e) { server = e as { message?: string }; }
       if (!ui.ok) {
         expect((server as { message?: string }).message).toBe(ui.message);
         return;
       }
-      expect(server).toMatchObject({
+      expect(server as Record<string, unknown>).toMatchObject({
         subtotal: ui.facts.subtotal, invoice_discount: ui.facts.invoice_discount,
         discount_total: ui.facts.discount_total, total: ui.facts.total,
       });

@@ -7,7 +7,7 @@ import { LIVE_FAMILY_SQL } from './queries';
 import { FAMILY_AND_MERGED_SQL } from '../families/queries';
 import type { Ctx } from './service';
 import { conflict,invalid } from './validation';
-import { bpsText,discountProblemText,invoiceDiscountTotals } from '../../shared/invoice-discount';
+import { discountProblemText,invoiceDiscountTotals } from '../../shared/invoice-discount';
 import { fields,sourceId,date,ledgerAuth,guardActor } from './ledger-common';
 
 export const DISCOUNT_CAP_KEY='finance.invoice_discount_cap_bps';
@@ -45,8 +45,6 @@ function discount(v:unknown):Discount{
   const x=fields(v,['mode','value']),value=minor(x.value);
   // عقد الأخطاء (قرار أحمد ٤ ديسمبر): نص واحد لكل reason code من reason-text.ts — مفيش نص مخصوص هنا.
   if(x.mode!=='amount'&&x.mode!=='bps')return invalid(REASON_TEXT.discount_over_cap,'discount_over_cap','invoice_discount');
-  // خصم أكبر من ١٠٠٪ نفسه: الرسالة تقول النسبة اللي اتكتبت والسقف الحقيقي (١٠٠٪) — مش نص عام.
-  if(x.mode==='bps'&&value>10000)return invalid(reasonText('discount_over_cap',{used:bpsText(value),cap:bpsText(10000)}),'discount_over_cap','invoice_discount');
   return {mode:x.mode,value};
 }
 const present=(v:unknown,k:string)=>!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.prototype.hasOwnProperty.call(v,k);
@@ -82,7 +80,7 @@ export function normalizeDraft(input:unknown,cap:number,today:string=cairoToday(
   }).sort((a,b)=>a.subscription_id<b.subscription_id?-1:a.subscription_id>b.subscription_id?1:0);
   // نفس المصدر المشترك اللي الشاشة بتحسب بيه (src/shared/invoice-discount): خصم الفاتورة على صافي البنود،
   // وخصم البند وخصم الفاتورة بيكمّلوا بعض. الفشل بيرجع رسالة عربية واحدة فيها السبب والحد المسموح.
-  const result=invoiceDiscountTotals(base.map(l=>({amount:l.amount,discount:l.discount})),d,cap);
+  const result=invoiceDiscountTotals(base.map(l=>({amount:l.amount,discount:l.discount,label:l.subscription_id})),d,cap);
   if(!result.ok){
     const overCap=result.error==='over_cap';
     return invalid(discountProblemText(result),overCap?'discount_over_cap':'field_invalid_format',overCap?'invoice_discount':'lines');

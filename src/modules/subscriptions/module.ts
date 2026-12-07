@@ -41,6 +41,7 @@ export const def: ModuleDef = {
     { method: 'POST', path: '/subscriptions/:id/backfill/preview', handler: 'backfillPreview', permission: 'subscriptions.write' },
     { method: 'POST', path: '/subscriptions/:id/backfill', handler: 'backfillRun', permission: 'subscriptions.write' },
     { method: 'GET', path: '/lessons', handler: 'lessons', permission: 'subscriptions.read' },
+    { method: 'GET', path: '/lessons/:id', handler: 'lesson', permission: 'subscriptions.read' },
     { method: 'POST', path: '/lessons/:id/attendance', handler: 'attendance', permission: 'subscriptions.attendance' },
     // قرار أحمد ٧ ديسمبر ٢٠٢٦: تصحيح حالة حصة اتسجلت غلط (رجوع لـscheduled بسبب مسجّل) — الخدمة بتشترط نطاق all.
     { method: 'POST', path: '/lessons/:id/status-correction', handler: 'statusCorrection', permission: 'subscriptions.attendance' },

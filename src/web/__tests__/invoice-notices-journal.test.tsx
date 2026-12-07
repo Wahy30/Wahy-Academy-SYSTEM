@@ -157,8 +157,17 @@ it('CSS: التمرير جوه شاشة السجل على الديسكتوب ب�
   const desktop = css.slice(css.indexOf('@media (min-width: 768px)'));
   expect(desktop).toMatch(/\.content:has\(\.wahy-form-view\[data-record\]\) \{ padding-block-end: 0; \}/);
   expect(desktop).toMatch(/\.wahy-form-view\[data-record\] \{ block-size: calc\(100dvh - var\(--shell-bar-h, 46px\) - var\(--cp-h, 0px\)\);[^}]*overflow-y: auto/);
-  expect(css).toMatch(/:is\(\.wahy-form-main, \.wahy-form-aside\) \{ min-block-size: 0; overflow-y: auto;/);
+  // قرار 7 ديسمبر 2026: الشرط القديم كان بيدور على قاعدة واحدة `:is(.wahy-form-main, .wahy-form-aside)`، والقاعدة
+  // اتقسمت لقاعدتين منفصلتين (المستند ليه سكروله والعمود ليه سكروله). اترجم للعقد الجديد — نفس المعنى، شرط لكل عمود
+  // (كان أحمر على HEAD قبل التعديل ده).
+  expect(css).toMatch(/\.wahy-form-layout\[data-has-aside=true\] > \.wahy-form-main \{ min-block-size: 0; overflow-y: auto;/);
+  expect(css).toMatch(/\.wahy-form-view\[data-record\] \.wahy-form-aside \{ display: flex; flex-direction: column; min-block-size: 0; overflow-y: auto;/);
   expect(css).not.toMatch(/padding: 12px var\(--wahy-form-padding-inline\) 96px/);
+  // قرار 7 ديسمبر 2026: الهامش 10px بقى على التنبيهات نفسها مش على الحاوية — السلوط الفاضي (FormViewLayout
+  // بيرسمه دايمًا) كان بيحجز 10px من غير محتوى.
+  expect(css).toMatch(/\.wahy-form-notices-slot \{ max-inline-size: var\(--wahy-form-sheet-max-width\); margin: 0 auto; \}/);
+  expect(css).toMatch(/\.wahy-form-notices-slot:empty \{ display: none; \}/);
+  expect(css).toMatch(/\.wahy-form-notices \{ display: grid; gap: 6px; margin-block-end: 10px; \}/);
   // شيت إجراءات الموبايل الثابت لسه ليه مساحته.
   expect(css.slice(css.indexOf('@media (max-width: 475px)'))).toMatch(/padding-block-end: 96px/);
 });

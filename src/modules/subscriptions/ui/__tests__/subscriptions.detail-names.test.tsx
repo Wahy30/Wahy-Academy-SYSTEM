@@ -20,6 +20,12 @@ it('empty values are not shown: no end date, no previous subscription, no genera
   for (const t of ['النهاية (غير شاملة)', 'الاشتراك السابق', 'الحصص متجهزة لحد']) expect(terms).not.toContain(t);
   expect(host.textContent).not.toContain('—');
 });
+it('the system-wide generated-until value is never shown as if it belonged to this subscription', async () => {
+  // ٧ ديسمبر ٢٠٢٦ (مراجع الواجهة): القيمة دي عامة للنظام، وكانت بتظهر نفس التاريخ على اشتراكين مختلفين.
+  await act(async () => root.render(<SubscriptionDetail me={me()} subscription={{ ...sub, lessons_generated_until: '2026-12-20' }} labels={subLabels} family={null} />));
+  expect([...host.querySelectorAll('dt')].map(d => d.textContent)).not.toContain('الحصص متجهزة لحد');
+  expect(host.textContent).not.toContain('2026-12-20');
+});
 
 // ٧ ديسمبر ٢٠٢٦ (ميوس): حساب مش مسموح له يقرا أسماء الأسر كان بيشوف «جارٍ التحميل» للأبد بدل «مش متاح».
 it('a role without families.read sees «مش متاح» even while the names request is marked pending', async () => {

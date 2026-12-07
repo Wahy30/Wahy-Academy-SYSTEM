@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, errorText, HttpError, ROLE_LABELS, type Role } from '../../../web/api';
-import { NameText, PageHeader, StatusBadge } from '../../../web/components';
+import { LabelSelect, NameText, PageHeader, StatusBadge } from '../../../web/components';
 import { FilterSelect, filterFacets } from '../../../web/control-panel/FilterControls';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { ActionButton, LOCAL_ACTION } from '../../../web/actions';
@@ -189,13 +189,7 @@ export function Users({ meId }: { meId: string }) {
               ))}</>},
         {key:'role',label:'الدور',headerClassName:'lv-sticky-end',cellClassName:'lv-sticky-end',render:u=><>
                 {roleEdit === u.id && u.id !== meId ? (
-                  <select autoFocus aria-label={`دور المستخدم: ${u.name}`} value={u.role} disabled={patching || needsReload} onChange={(e) => { setRoleEdit(null); void patch(u, { role: e.target.value as Role }); }} onBlur={() => setRoleEdit(null)}>
-                    {ROLES.map((r) => (
-                      <option key={r} value={r}>
-                        {ROLE_LABELS[r]}
-                      </option>
-                    ))}
-                  </select>
+                  <LabelSelect bare autoFocus label={`دور المستخدم: ${u.name}`} allowEmpty={false} value={u.role} disabled={patching || needsReload} options={ROLES.map((r) => ({ key: r, label: ROLE_LABELS[r] }))} onChange={(v) => { setRoleEdit(null); void patch(u, { role: v as Role }); }} onBlur={() => setRoleEdit(null)} />
                 ) : (
                   <>
                     {ROLE_LABELS[u.role]}{' '}
@@ -225,13 +219,7 @@ export function Users({ meId }: { meId: string }) {
         <label>الاسم<input ref={fieldRefs.name} aria-label="الاسم" placeholder="الاسم" aria-invalid={invalid('name')} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />{fieldError('name')}</label>
         <label>اسم المستخدم<input ref={fieldRefs.username} aria-label="اسم المستخدم" placeholder="اسم المستخدم" dir="ltr" aria-invalid={invalid('username')} value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} required />{fieldError('username')}</label>
         <label>الإيميل<input ref={fieldRefs.email} type="email" aria-label="الإيميل" placeholder="الإيميل" dir="ltr" aria-invalid={invalid('email')} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />{fieldError('email')}</label>
-        <select aria-label="دور المستخدم الجديد" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>
-          {ROLES.map((r) => (
-            <option key={r} value={r}>
-              {ROLE_LABELS[r]}
-            </option>
-          ))}
-        </select>
+        <LabelSelect label="الدور" ariaLabel="دور المستخدم الجديد" allowEmpty={false} value={form.role} options={ROLES.map((r) => ({ key: r, label: ROLE_LABELS[r] }))} onChange={(v) => setForm({ ...form, role: v as Role })} />
         <label>كلمة سر مؤقتة<input ref={fieldRefs.password} type="password" aria-label="كلمة سر مؤقتة" placeholder="كلمة سر مؤقتة" dir="ltr" autoComplete="new-password" minLength={10} aria-invalid={invalid('password')} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />{fieldError('password')}</label>
         <button type="submit" disabled={creating}>إضافة</button>
       </form>

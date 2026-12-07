@@ -1,4 +1,4 @@
-import { canOpenRoute, type Page } from '../access';
+import { canOpenPage, type Page } from '../access';
 import type { Me } from '../api';
 import type { PageArgs } from '../hash-route';
 import { routeByKey, type Route } from '../routes';
@@ -141,13 +141,14 @@ export const itemPages = (item: MenuItem): MenuItem[] => item.page ? [item] : (i
 
 /** منيوهات القسم المسموحة للحساب: البنود المبنية الممنوعة بتتشال، والمجموعة اللي فاضية بعد الحذف بتتشال.
  *  قرار أحمد 5 ديسمبر 2026: الشاشات غير المستخدمة اتشالت من الكود خالص — مفيش بند بيوعد بحاجة مش موجودة.
- *  الصلاحية هنا هي canOpenRoute: صلاحية الصفحة + صلاحية المسار (تاب)، نفس اللي الشل بيحرس بيها الرابط. */
+ *  الصلاحية هنا هي صلاحية الصفحة (زي الأول). صلاحية التاب معلنة في جدول المسارات ومتستاة،
+ *  وتشغيلها هنا بيغيّر بند المنيو اللي المحاسب والمبيعات بيشوفوه — قرار للأب مش لم١. */
 export function visibleItems(me: Me, section: Section): MenuItem[] {
-  const childVisible = (c: MenuItem) => !!c.page && canOpenRoute(me, c.page, c.args ?? {});
+  const childVisible = (c: MenuItem) => !!c.page && canOpenPage(me, c.page);
   return section.items.flatMap(item => {
-    if (item.page) return canOpenRoute(me, item.page, item.args ?? {}) ? [item] : [];
+    if (item.page) return canOpenPage(me, item.page) ? [item] : [];
     const children = (item.children ?? []).filter(childVisible);
     return children.length ? [{ ...item, children }] : [];
   });
 }
-export const sectionSettings = (me: Me, section: Section) => (section.settings && canOpenRoute(me, section.settings.page!, section.settings.args ?? {}) ? section.settings : null);
+export const sectionSettings = (me: Me, section: Section) => (section.settings && canOpenPage(me, section.settings.page!) ? section.settings : null);

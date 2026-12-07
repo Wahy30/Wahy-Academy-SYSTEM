@@ -15,7 +15,7 @@ import type { AppendWriter, AuditEntry, Tx } from '../../contracts/module';
 import { ulid } from '../../shared/ulid';
 
 import {ENTITY_TYPES,CHATTER_DOMAIN,isChatterEntity,type EntityType} from '../../contracts/chatter-access';
-import { auditActionText, CHATTER_AUDIT_FILTER } from '../../shared/audit-labels';
+import { auditActionText, auditEntityLabel, CHATTER_AUDIT_FILTER } from '../../shared/audit-labels';
 export {ENTITY_TYPES,type EntityType} from '../../contracts/chatter-access';
 export const KINDS = ['message', 'note', 'system'] as const;
 export type Kind = (typeof KINDS)[number];
@@ -33,7 +33,37 @@ export interface Message {
 
 const isEntityType=isChatterEntity;
 /** نوع الكيان في الشاتر ← اسم الجدول في audit_log (سجل المراجعة). الكيانات اللي مالهاش سجل مالهاش مدخل هنا. */
+/** جدول الكيان نفسه في audit_log (للتمييز بين «حدث الكيان» و«حدث مستند تابع» في نص السطر). */
 const AUDIT_ENTITY: Partial<Record<EntityType,string>>={family:'families',child:'children',subscription:'subscriptions',trial:'trials',teacher:'teachers',invoice:'invoices',invoice_draft:'invoice_drafts',payment:'payments',credit_note:'credit_notes'};
+/**
+ * نطاق سجل المراجعة لكل كيان شاتر: الكيان نفسه **+ أحداث مستنداته المرتبطة** (نمط أودو).
+ * العلاقة من الجداول نفسها، مش نسخ ولا جدول جديد — والأسرة بتشوف فواتيرها ودفعاتها وإشعاراتها الدائنة واشتراكاتها وأطفالها.
+ */
+function auditScope(entityType:EntityType,id:string):{sql:string;params:unknown[]}|null{
+  const parts:{sql:string;params:unknown[]}[]=[];
+  const own=(entity:string)=>parts.push({sql:`(a.entity = '${entity}' AND a.entity_id = ?)`,params:[id]});
+  switch(entityType){
+    case 'family':
+      own('families');
+      for(const t of ['children','subscriptions','trials','invoices','invoice_drafts','payments'])
+        parts.push({sql:`(a.entity = '${t}' AND a.entity_id IN (SELECT id FROM ${t} WHERE family_id = ?))`,params:[id]});
+      parts.push({sql:"(a.entity = 'credit_notes' AND a.entity_id IN (SELECT cn.id FROM credit_notes cn JOIN invoices i ON i.id = cn.invoice_id WHERE i.family_id = ?))",params:[id]});
+      break;
+    case 'invoice':
+      own('invoices');
+      parts.push({sql:"(a.entity = 'payments' AND a.entity_id IN (SELECT pa.payment_id FROM payment_allocations pa WHERE pa.invoice_id = ?))",params:[id]});
+      parts.push({sql:"(a.entity = 'credit_notes' AND a.entity_id IN (SELECT id FROM credit_notes WHERE invoice_id = ?))",params:[id]});
+      break;
+    case 'subscription':
+      own('subscriptions');
+      parts.push({sql:"(a.entity = 'lessons' AND a.entity_id IN (SELECT id FROM lessons WHERE subscription_id = ?))",params:[id]});
+      parts.push({sql:"(a.entity = 'payments' AND a.entity_id IN (SELECT pa.payment_id FROM payment_allocations pa JOIN invoice_lines il ON il.invoice_id = pa.invoice_id WHERE il.subscription_id = ?))",params:[id]});
+      break;
+    default:
+      if(AUDIT_ENTITY[entityType])own(AUDIT_ENTITY[entityType]!);
+  }
+  return parts.length?{sql:parts.map(x=>x.sql).join(' OR '),params:parts.flatMap(x=>x.params)}:null;
+}
 const idOk = (x: unknown): x is string => typeof x === 'string' && x.length >= 1 && x.length <= 64 && /^[A-Za-z0-9:_-]+$/.test(x);
 
 function requireScope(auth: Authorization, permission: Permission): Authorization {
@@ -127,37 +157,44 @@ export async function list(ctx: Ctx, entityType: EntityType, entityId: string, b
   }
   // الخط الزمني كله استعلام واحد: رسائل الكيان + صفوف سجل المراجعة، مدموجين بنفس الترتيب ونفس المؤشر.
   // الدمج في اللاير (هنا) مرة واحدة، فأي شاشة بتركّب Chatter بتاخد نفس السجل من غير ربط يدوي.
-  const auditEntity = AUDIT_ENTITY[entityType];
+  const audit = auditScope(entityType, entityId);
   const branches = [
-    `SELECT m.id AS id, m.kind AS kind, m.body AS body, m.meta_json AS meta_json, m.created_by AS author, m.created_at AS created_at, NULL AS audit_action
+    `SELECT m.id AS id, m.kind AS kind, m.body AS body, m.meta_json AS meta_json, m.created_by AS author, m.created_at AS created_at, NULL AS audit_action, NULL AS audit_entity
        FROM entity_messages m
       WHERE m.entity_type = ? AND m.entity_id = ? AND m.deleted_at IS NULL AND EXISTS (${target.sql})`,
   ];
-  if (auditEntity) branches.push(
-    `SELECT 'audit:' || a.id AS id, 'system' AS kind, NULL AS body, NULL AS meta_json, a.actor AS author, a.at AS created_at, a.action AS audit_action
+  if (audit) branches.push(
+    `SELECT 'audit:' || a.id AS id, 'system' AS kind, NULL AS body, NULL AS meta_json, a.actor AS author, a.at AS created_at, a.action AS audit_action, a.entity AS audit_entity
        FROM audit_log a
-      WHERE a.entity = ? AND a.entity_id = ? AND ${CHATTER_AUDIT_FILTER}
+      WHERE (${audit.sql}) AND ${CHATTER_AUDIT_FILTER}
         AND NOT EXISTS (SELECT 1 FROM entity_messages m2
                          WHERE m2.entity_type = ? AND m2.entity_id = ? AND m2.kind = 'system' AND m2.created_at = a.at)`);
   const rows = (await ctx.db.prepare(
     `WITH merged AS (${branches.join(' UNION ALL ')})
-     SELECT id, kind, body, meta_json, author, created_at, audit_action,
+     SELECT id, kind, body, meta_json, author, created_at, audit_action, audit_entity,
             CASE WHEN author GLOB 'user:*' THEN (SELECT u.name FROM users u WHERE u.id = substr(author, 6)) ELSE NULL END AS author_name
        FROM merged ${cursor ? 'WHERE (created_at, id) < (?, ?)' : ''}
       ORDER BY created_at DESC, id DESC LIMIT ?`,
   ).bind(
     entityType, entityId, ...target.params,
-    ...(auditEntity ? [auditEntity, entityId, entityType, entityId] : []),
+    ...(audit ? [...audit.params, entityType, entityId] : []),
     ...(cursor ?? []), take + 1,
   ).all<{
     id: string; kind: Kind; body: string | null; meta_json: string | null;
-    author: string; created_at: string; audit_action: string | null; author_name: string | null;
+    author: string; created_at: string; audit_action: string | null; audit_entity: string | null; author_name: string | null;
   }>()).results;
   const page = rows.slice(0, take).map((r): Message => r.audit_action === null
     ? { id: r.id, entity_type: entityType, entity_id: entityId, kind: r.kind, body: r.body ?? '', meta: r.meta_json ? JSON.parse(r.meta_json) as MetaField[] : null, author: r.author, author_name: r.author_name, created_at: r.created_at }
-    : { id: r.id, entity_type: entityType, entity_id: entityId, kind: 'system', body: (r.author_name ?? (r.author.startsWith('user:') ? 'مستخدم' : 'النظام')) + ' — ' + auditActionText(r.audit_action), meta: null, author: r.author, author_name: r.author_name, created_at: r.created_at });
+    : { id: r.id, entity_type: entityType, entity_id: entityId, kind: 'system', body: auditBody(r.audit_entity, entityType, r.author_name, r.author, r.audit_action), meta: null, author: r.author, author_name: r.author_name, created_at: r.created_at });
   const last = page.at(-1);
   return { rows: page, next: rows.length > take && last ? last.created_at + '|' + last.id : null };
+}
+
+/** نص سطر السجل: «فاتورة: مالك تجريبي — اتصدرت». اسم المستند بيظهر بس لما الحدث بتاع مستند تابع مش الكيان نفسه. */
+function auditBody(entity: string | null, entityType: EntityType, authorName: string | null, author: string, action: string): string {
+  const who = authorName ?? (author.startsWith('user:') ? 'مستخدم' : 'النظام');
+  const label = entity && entity !== AUDIT_ENTITY[entityType] ? auditEntityLabel(entity) : null;
+  return (label ? label + ': ' : '') + who + ' — ' + auditActionText(action);
 }
 
 /** كتابة رسالة أو ملاحظة بشرية. الرسالة والملاحظة نفس الجدول وفرقهم `kind` (زي mail.mt_comment / mail.mt_note). */

@@ -1,13 +1,13 @@
 // جرس إشعارات السيستم: القراءة (السجل + الإشارات الحية) وتعليم المقروء. للمالك والإدارة بس، بنفس بوابة صحة السيستم.
 // الكتابة الوحيدة هنا: حالة القراءة لكل مستخدم (system_notification_reads). الإشعار نفسه بيتكتب من systemAlertStatements.
-import type { RouteHandler } from '../../contracts/module';
+import type { AppendWriter, RouteHandler } from '../../contracts/module';
 import type { Tx } from '../../contracts/module';
 import { ApiError } from '../../contracts/api';
 import { effectiveScope } from '../../contracts/effective-grants';
 import { readJsonObject } from '../../shared/body';
 import { ulid } from '../../shared/ulid';
 import {
-  classifyNotification, notificationState, notificationTitle, NOTIFICATION_FILTERS, NOTIFICATION_PAGE_SIZE, notificationScopeSql,
+  classifyNotification, notificationState, notificationTitle, NOTIFICATION_FILTERS, NOTIFICATION_PAGE_SIZE, notificationScopeSql, SYSTEM_NOTIFICATION_UPSERT,
   type LiveSignal, type NotificationFilter, type NotificationPage, type NotificationSummary, type SystemNotification,
 } from '../../shared/system-notifications';
 import { CRON_STALE_AFTER_MS } from '../../worker/cron-health-policy';
@@ -135,3 +135,20 @@ export const notificationsMarkRead: RouteHandler = async (c) => {
   await tx.commit();
   return c.json({ ok: true });
 };
+
+/**
+ * appender الإشعار (ملك core): أي وحدة بترفع تنبيه نظام من جوه ترانزاكشن إجراء بتستخدمه — `tx.append('core.systemNotification', …)`.
+ * نفس نص upsert بتاع كاتب الـ batch، فمفيش قاعدتين للعدّاد أو لإعادة التنبيه.
+ */
+export function appendSystemNotification(writer: AppendWriter, payload: unknown): { id: string } {
+  const p = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>;
+  const dedupeKey = typeof p.dedupeKey === 'string' ? p.dedupeKey : '';
+  const title = typeof p.title === 'string' ? p.title : '';
+  const actor = typeof p.actor === 'string' ? p.actor : '';
+  const at = typeof p.at === 'string' ? p.at : '';
+  if (!dedupeKey || dedupeKey.length > 300 || !title.trim() || !actor || !Number.isFinite(Date.parse(at))) throw new Error('invalid system notification payload');
+  const id = ulid();
+  writer.run(SYSTEM_NOTIFICATION_UPSERT, [id, dedupeKey, notificationTitle(title), at, actor],
+    { entity: 'system_notifications', entityId: id, action: 'create', after: { dedupe_key: dedupeKey } });
+  return { id };
+}

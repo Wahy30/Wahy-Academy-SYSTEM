@@ -8,6 +8,7 @@ import { createImport, rejectImportRow, sealImport, completeImport, importReport
 import { onTeacherSuspended, onMergeAuditRedaction } from './handlers';
 import { authRetentionCleanup } from './auth-cleanup';
 import { academyProfileGet, academyProfileSet, academyLogoUpload, academyLogoServe } from './academy-profile';
+import { appendSystemNotification } from './notifications';
 import { oldChatSettingsGet, oldChatSettingsSet } from './old-chat-settings';
 import { rolePermissionsGet, rolePermissionsPut, rolePermissionsReset } from './role-permissions';
 import { DRIVE_BACKUP_JOB, driveBackupDaily, runDriveBackup } from './drive-backup';
@@ -99,6 +100,6 @@ export const def: ModuleDef = {
   },
 };
 
-export const module: ModuleImpl = { def, api: { ...api, notificationsList, notificationsSummary, notificationsMarkRead, rolePermissionsGet, rolePermissionsPut, rolePermissionsReset, createImport, rejectImportRow, sealImport, completeImport, importReport, oldChatSettingsGet, oldChatSettingsSet, academyProfileGet, academyProfileSet, academyLogoUpload, academyLogoServe, backupStatusGet, backupRunNow, driveClientSave, driveLinkStart, driveLinkFinish, driveUnlink }, handlers: { onTeacherSuspended, onMergeAuditRedaction }, guards: { login_rate_limit: loginRateLimitGuard, logout_session: logoutSessionGuard },
+export const module: ModuleImpl = { def, appenders: { systemNotification: { table: 'system_notifications', fn: appendSystemNotification } }, api: { ...api, notificationsList, notificationsSummary, notificationsMarkRead, rolePermissionsGet, rolePermissionsPut, rolePermissionsReset, createImport, rejectImportRow, sealImport, completeImport, importReport, oldChatSettingsGet, oldChatSettingsSet, academyProfileGet, academyProfileSet, academyLogoUpload, academyLogoServe, backupStatusGet, backupRunNow, driveClientSave, driveLinkStart, driveLinkFinish, driveUnlink }, handlers: { onTeacherSuspended, onMergeAuditRedaction }, guards: { login_rate_limit: loginRateLimitGuard, logout_session: logoutSessionGuard },
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   every5m: { importAutoComplete }, daily: { authRetention: authRetentionCleanup, driveBackup: driveBackupDaily }, jobs: { [DRIVE_BACKUP_JOB]: runDriveBackup, [DRIVE_LINK_JOB]: runDriveLink, [PASSWORD_RESET_EMAIL_JOB]: runSendPasswordReset } };

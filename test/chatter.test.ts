@@ -226,3 +226,22 @@ it('سجل المراجعة بيتقرا في نفس الخط الزمني: نف
   const second = await (await call(rt, 'GET', url + '?limit=2&before=' + encodeURIComponent(first.next!), { role: 'owner' })).json() as { rows: { id: string }[] };
   expect(second.rows[0]!.id).toBe(ids[2]);
 });
+
+it('شاتر الأسرة بيجمع أحداث مستنداتها (فواتير ودفعات) من نفس السجل — نمط أودو', async () => {
+  const fam = (await env.DB.prepare("SELECT family_id FROM invoices WHERE id='inv_1'").first<{ family_id: string }>())!.family_id;
+  const h = 'a'.repeat(64);
+  await env.DB.prepare("INSERT INTO payments(id,family_id,kind,amount,currency,paid_at,idempotency_key_hash,request_hash,created_at,updated_at) VALUES('pay_1',?1,'payment',500,'USD','2026-12-05T08:00:00.000Z',?2,?2,'2026-12-05T08:00:00.000Z','2026-12-05T08:00:00.000Z')").bind(fam, h).run();
+  const aud = (id: string, entity: string, eid: string, action: string, at: string) => env.DB.prepare("INSERT INTO audit_log(id,user_id,actor,entity,entity_id,action,before_json,after_json,request_id,at) VALUES(?1,NULL,'user:u_owner',?2,?3,?4,NULL,NULL,NULL,?5)").bind(id, entity, eid, action, at);
+  await env.DB.batch([
+    aud('a_inv', 'invoices', 'inv_1', 'issue', '2026-12-05T09:00:00.000Z'),
+    aud('a_pay', 'payments', 'pay_1', 'create', '2026-12-05T09:05:00.000Z'),
+    aud('a_other', 'invoices', 'inv_other', 'issue', '2026-12-05T09:10:00.000Z'),
+  ]);
+  const rows = (await (await call(rt, 'GET', `/api/chatter/family/${fam}`, { role: 'owner' })).json() as { rows: { id: string; kind: string; body: string }[] }).rows;
+  const ids = rows.map((r) => r.id);
+  expect(ids).toContain('audit:a_inv');
+  expect(ids).toContain('audit:a_pay');
+  expect(ids).not.toContain('audit:a_other'); // فاتورة أسرة تانية مش بتظهر
+  expect(rows.find((r) => r.id === 'audit:a_inv')).toMatchObject({ kind: 'system', body: 'فاتورة: مالك تجريبي — اتصدرت' });
+  expect(rows.find((r) => r.id === 'audit:a_pay')).toMatchObject({ body: 'دفعة: مالك تجريبي — اتسجل' });
+});

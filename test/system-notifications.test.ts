@@ -99,18 +99,20 @@ describe('system notifications', () => {
     expect(live).toEqual([expect.objectContaining({ key: 'dead_events', severity: 'critical', count: 1, link: 'systemHealth' })]);
   });
 
-  it('reset-code alerts stay out of the owner notification centre — task and audit only', async () => {
-    // مولّد أكواد الاستعادة بيكتب مهمة نظام + سجل مراجعة، مفيش إشعار (بند الاستعادة ١: مفيش إصدار صامت).
+  it('reset-code issuance never reaches the owner centre; a flagged redemption is a real security alert', async () => {
+    // إصدار الكود: مفيش إشعار (وقرار 7 ديسمبر شال المهمة كمان من الـ handler — ده حارس الكاتب لو حد نادى بيه).
     await alert('reset_code_issued:code1', 'كود استعادة كلمة سر اتصدر لحساب u_t بواسطة u_owner.', at(0));
-    expect(await count('SELECT COUNT(*) AS n FROM system_notifications')).toBe(0);
-    expect(await count("SELECT COUNT(*) AS n FROM tasks WHERE dedupe_key = 'reset_code_issued:code1'")).toBe(1);
-    expect(await count("SELECT COUNT(*) AS n FROM audit_log WHERE entity = 'tasks' AND after_json LIKE '%reset_code_issued:code1%'")).toBe(1);
+    expect(await count("SELECT COUNT(*) AS n FROM system_notifications WHERE dedupe_key = 'reset_code_issued:code1'")).toBe(0);
     // صف دخل السجل بالغلط (زي backfill 0177) مبيظهرش في القائمة ولا في العداد ولا بيتعلّم مقروء
-    await env.DB.prepare("INSERT INTO system_notifications(id,dedupe_key,title,occurrences,first_at,last_at,alerted_at,created_at,created_by,updated_at,updated_by) VALUES('ntf_legacy','reset_code_flagged:code2','كود استعادة اترجع',1,?1,?1,?1,?1,'legacy',?1,'legacy')").bind(at(1).toISOString()).run();
+    await env.DB.prepare("INSERT INTO system_notifications(id,dedupe_key,title,occurrences,first_at,last_at,alerted_at,created_at,created_by,updated_at,updated_by) VALUES('ntf_legacy','reset_code_issued:code2','كود قديم',1,?1,?1,?1,?1,'legacy',?1,'legacy')").bind(at(1).toISOString()).run();
     expect((await list('owner')).items).toHaveLength(0);
     expect((await summary('owner')).unread).toBe(0);
     expect((await read('owner', { all: true })).status).toBe(200);
     expect(await count("SELECT COUNT(*) AS n FROM system_notification_reads WHERE notification_id = 'ntf_legacy'")).toBe(0);
+    // الاسترداد من نفس عنوان الشبكة: حالة أمنية ← إشعار حرج بفئة الأمان
+    await alert('reset_code_flagged:code3', 'كود استعادة كلمة سر اتسترد من نفس عنوان الشبكة اللي اتصدر منه.', at(2));
+    const [n] = (await list('owner')).items;
+    expect(n).toMatchObject({ category: 'security', severity: 'critical', unread: true });
   });
 
   it('classification and title helpers', () => {

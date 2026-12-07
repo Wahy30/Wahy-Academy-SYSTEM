@@ -5,7 +5,7 @@
 // (الـ override ده شغال من دلوقتي لو اتحط، بس مفيش شاشة ليه لسه).
 import type { ActorRef } from '../contracts/types';
 import { ulid } from '../shared/ulid';
-import { isNotifiable, notificationTitle } from '../shared/system-notifications';
+import { isNotifiable, notificationTitle, SYSTEM_NOTIFICATION_UPSERT } from '../shared/system-notifications';
 
 export const SYSTEM_ALERT_ASSIGNEE_SETTING = 'tasks.system_alert_assignee_id';
 export const DEFAULT_SYSTEM_ALERT_ASSIGNEE = 'role:admin';
@@ -68,19 +68,5 @@ export function systemAlertStatements(db: D1Database, a: SystemAlert): D1Prepare
 export function systemNotificationStatement(db: D1Database, dedupeKey: string, rawTitle: string, actor: ActorRef, at: string): D1PreparedStatement {
   // مفتاح مستبعد من مركز إشعارات المالك (زي أكواد استعادة كلمة السر): المهمة والسجل بيتكتبوا عادي، الإشعار لأ.
   if (!isNotifiable(dedupeKey)) return db.prepare('SELECT 1');
-  return db
-    .prepare(
-      `INSERT INTO system_notifications (id, dedupe_key, title, occurrences, first_at, last_at, alerted_at, created_at, created_by, updated_at, updated_by)
-       VALUES (?1, ?2, ?3, 1, ?4, ?4, ?4, ?4, ?5, ?4, ?5)
-       ON CONFLICT (dedupe_key) DO UPDATE SET
-         title = excluded.title,
-         occurrences = system_notifications.occurrences + 1,
-         last_at = max(system_notifications.last_at, excluded.last_at),
-         alerted_at = CASE WHEN EXISTS (SELECT 1 FROM tasks t WHERE t.dedupe_key = excluded.dedupe_key AND t.status = 'open' AND t.deleted_at IS NULL)
-           THEN system_notifications.alerted_at ELSE max(system_notifications.last_at, excluded.last_at) END,
-         deleted_at = NULL,
-         updated_at = excluded.updated_at,
-         updated_by = excluded.updated_by`,
-    )
-    .bind(ulid(), dedupeKey, notificationTitle(rawTitle), at, actor);
+  return db.prepare(SYSTEM_NOTIFICATION_UPSERT).bind(ulid(), dedupeKey, notificationTitle(rawTitle), at, actor);
 }

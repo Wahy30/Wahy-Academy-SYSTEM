@@ -45,9 +45,10 @@ describe('استعادة كلمة السر بكود مرة واحدة', () => {
     const row = await env.DB.prepare(`SELECT * FROM password_reset_codes WHERE user_id = ?1`).bind(t.id).first<{ code_hash: string; issuer_ip_hash: string }>();
     expect(row).toBeTruthy();
     expect(JSON.stringify(row)).not.toContain(r.json.code);
-    // تنبيه الإصدار
+    // إصدار الكود: سجل مراجعة بس — مفيش مهمة ومفيش إشعار (قرار 7 ديسمبر)
     await flush();
-    expect((await alertRows('reset_code_issued:')).results).toHaveLength(1);
+    expect((await alertRows('reset_code_issued:')).results).toHaveLength(0);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE entity = 'password_reset_codes' AND action = 'issue'").first<{ n: number }>())!.n).toBe(1);
     // الاسترداد من IP مختلف ← مش متعلّم
     const ok = await redeem({ username: t.username, code: r.json.code, password: 'fake-NewPassword-9' }, '203.0.113.77');
     expect(ok.status).toBe(200);

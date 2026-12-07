@@ -30,13 +30,14 @@ export const NOTIFICATION_RULES: readonly NotificationRule[] = [
   { prefix: 'payment_without_journal:', category: 'ledger', severity: 'warning', link: 'ledgerReports' },
   { prefix: 'fx_rate:', category: 'ledger', severity: 'warning', link: 'fxSettings' },
   { prefix: 'portal_login_flood:', category: 'security', severity: 'warning', link: 'settings' },
+  { prefix: 'reset_code_flagged:', category: 'security', severity: 'critical', link: 'settings' },
 ];
 /**
- * مفاتيح مش إشعارات للمالك: أكواد استعادة كلمة السر. دي حدث أمني بيتسجل في سجل المراجعة (ومهمة النظام بتاعته)،
- * ومش بتدخل مركز إشعارات المالك — ٢٨ كود من ٣٤ إشعار كانوا أكواد استعادة، فالجرد بيغرق في ضجيج مش محتاجه.
+ * مفاتيح مش إشعارات للمالك: **إصدار** كود استعادة كلمة سر. حدث روتيني مالوش فعل مطلوب، مكانه سجل المراجعة بس
+ * (قرار 7 ديسمبر). الاسترداد من نفس عنوان الشبكة مش داخل هنا — ده حالة أمنية حقيقية وبتفضل تنبيه.
  * أي نوع جديد مش عايز يظهر في المركز بيتضاف هنا، والقاعدة بتسري على السجل القديم كمان لأنها بتتطبق وقت القراءة.
  */
-export const NOTIFICATION_EXCLUDED_PREFIXES: readonly string[] = ['reset_code_issued:', 'reset_code_flagged:'];
+export const NOTIFICATION_EXCLUDED_PREFIXES: readonly string[] = ['reset_code_issued:'];
 export const isNotifiable = (dedupeKey: string): boolean => !NOTIFICATION_EXCLUDED_PREFIXES.some(p => dedupeKey.startsWith(p));
 /** نفس القاعدة في SQL على عمود dedupe_key (بيتمرر باسم الـ alias). مقارنة بادئة بالحرف، مش LIKE، عشان `_` مش wildcard. */
 export const notificationScopeSql = (column: string): string =>
@@ -90,3 +91,19 @@ export interface NotificationPage { items: SystemNotification[]; next_cursor: st
 export type NotificationFilter = 'all' | 'unread' | 'open';
 export const NOTIFICATION_FILTERS: readonly NotificationFilter[] = ['all', 'unread', 'open'];
 export const NOTIFICATION_PAGE_SIZE = 30;
+
+/**
+ * نص upsert الإشعار الوحيد. مصدر واحد للي بيكتب بـ batch (`worker/alerts.ts`) وبتاع الترانزاكشن (`tasks/system-alert.ts`).
+ * ?1 id · ?2 dedupe_key · ?3 title · ?4 at · ?5 actor
+ */
+export const SYSTEM_NOTIFICATION_UPSERT = `INSERT INTO system_notifications (id, dedupe_key, title, occurrences, first_at, last_at, alerted_at, created_at, created_by, updated_at, updated_by)
+  VALUES (?1, ?2, ?3, 1, ?4, ?4, ?4, ?4, ?5, ?4, ?5)
+  ON CONFLICT (dedupe_key) DO UPDATE SET
+    title = excluded.title,
+    occurrences = system_notifications.occurrences + 1,
+    last_at = max(system_notifications.last_at, excluded.last_at),
+    alerted_at = CASE WHEN EXISTS (SELECT 1 FROM tasks t WHERE t.dedupe_key = excluded.dedupe_key AND t.status = 'open' AND t.deleted_at IS NULL)
+      THEN system_notifications.alerted_at ELSE max(system_notifications.last_at, excluded.last_at) END,
+    deleted_at = NULL,
+    updated_at = excluded.updated_at,
+    updated_by = excluded.updated_by`;

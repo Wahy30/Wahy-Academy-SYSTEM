@@ -71,7 +71,7 @@ describe('POST /billing/invoices/:id/return-to-draft', () => {
     for (const x of bodies) {
       // قرار أحمد 4 Dec 2026: الرسالة = نص السبب العربي من المصدر الواحد (مش نص داخلي إنجليزي).
       if (x.status === 409) expect(x.json.error?.reason).toBe('record_changed');
-      expect(JSON.stringify(x.json)).not.toMatch(/confirmed draft unavailable|record changed since you loaded it|invoice draft conflicts with existing records/);
+      expect(JSON.stringify(x.json)).not.toMatch(/confirmed draft unavailable|record changed since you loaded it|السجل اتغير|invoice draft conflicts with existing records/);
     }
   });
   it('a never-issued draft id gets the Arabic "still a draft" message with its repair step', async () => {

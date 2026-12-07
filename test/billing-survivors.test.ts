@@ -19,6 +19,7 @@ import { MAX_ALLOCATIONS, MAX_BODY_BYTES } from '../src/modules/billing/validati
 import type { InvoiceRow } from '../src/modules/billing/queries';
 import { createCard, frt, req, resetFamilies } from './support/families-harness';
 import { call, count, fakeResolver, ORIGIN } from './support/harness';
+import { STALE_WRITE_MESSAGE as STALE } from '../src/shared/messages'; // الرسالة بقت عربي (7 ديسمبر 2026)
 
 const path='/api/billing/payments', at='2026-01-15T12:00:00.000Z';
 const key=(n=1)=>'abcdefab-1234-4abc-8def-'+String(n).padStart(12,'0');
@@ -297,7 +298,7 @@ describe('billing family merge ownership, audit and replay',()=>{
     const a=await family(1),b=await family(2),c=await family(3);
     expect((await post(pay(a,[allocation(await invoice(a))]))).status).toBe(200);
     await markMerged(a,b);const tx=await plan(a,b);await markMerged(b,c);const before=await snapshot();
-    await expect(tx.commitByRuntime()).rejects.toMatchObject({code:'conflict',message:'record changed since you loaded it; reload'});
+    await expect(tx.commitByRuntime()).rejects.toMatchObject({code:'conflict',message:STALE});
     expect(await snapshot()).toEqual(before);
     await (await plan(a,b)).commitByRuntime();
     for(const table of ['invoices','payments'])expect((await rows(table))[0]!.family_id).toBe(c);

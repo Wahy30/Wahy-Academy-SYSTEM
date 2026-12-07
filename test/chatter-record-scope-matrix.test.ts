@@ -103,7 +103,8 @@ describe('H-01 chatter record scope matrix', () => {
         const before = await messages();
         const read = await outcome(() => list(ctx(p), t, ids[t][side]));
         expect(read, label + ' read').toBe(want);
-        if (allowed) expect((await list(ctx(p), t, ids[t][side])).rows.map((r) => r.id), label).toEqual([msg[t][side]]);
+        // الشاتر بيدمج سجل المراجعة مع الرسايل: هنا بنتأكد من الرسايل، وقواعد ظهور السجل ليها تست لوحدها تحت.
+        if (allowed) expect((await list(ctx(p), t, ids[t][side])).rows.map((r) => r.id).filter((id) => !id.startsWith('audit:')), label).toEqual([msg[t][side]]);
         expect(await outcome(() => post(ctx(p, 'chatter.post'), t, ids[t][side], { body: 'probe' })), label + ' post').toBe(want);
         if (!allowed) {
           // Owner-authored message: out-of-scope removal is hidden as not_found before any authorship decision.
@@ -113,6 +114,27 @@ describe('H-01 chatter record scope matrix', () => {
       }
     });
   }
+
+  // قرار 7 ديسمبر 2026: سجل الأسرة بيوري أحداث المستندات التابعة بس للي عنده قراءة نوع المستند، وبنطاقه.
+  it('family audit rows follow the document type read scope, not the family scope', async () => {
+    const fam = ids.family.in, other = ids.family.out;
+    const audit = (id: string, entity: string, entityId: string, actor: string) =>
+      run("INSERT INTO audit_log(id,at,actor,entity,entity_id,action,before_json,after_json) VALUES(?1,?2,?3,?4,?5,'update',NULL,NULL)", id, AT, actor, entity, entityId);
+    await audit('aud_own_inv', 'invoices', ids.invoice.in, 'user:u_sales');
+    await audit('aud_other_inv', 'invoices', ids.invoice.out, 'user:u_sales2');
+    await audit('aud_own_pay', 'payments', ids.payment.in, 'user:u_sales');
+    await audit('aud_fam', 'families', fam, 'user:u_owner');
+    const rows = async (p: Principal) => (await list(ctx(p), 'family', fam)).rows.map((r) => r.id);
+    const owner = await rows(OWNER);
+    expect(owner, 'owner sees every audit row of the family and its documents').toEqual(expect.arrayContaining(['audit:aud_own_inv', 'audit:aud_own_pay', 'audit:aud_fam']));
+    const sales = await rows(SALES_OWN);
+    expect(sales, 'sales sees the family row and only the invoices it recorded').toEqual(expect.arrayContaining(['audit:aud_own_inv', 'audit:aud_fam']));
+    expect(sales, 'sales never sees another user\'s invoice audit').not.toContain('audit:aud_other_inv');
+    expect(sales, 'sales sees the payment it recorded').toContain('audit:aud_own_pay');
+    // مدرس مالوش chatter.read: مفيش وصول للسجل من أصله
+    // المدرس مالوش chatter.read: الطلب بيترفض من غير ما يبان وجود السجل (نفس سلوك الكيانات التانية في المصفوفة).
+    expect(await outcome(() => list(ctx(TEACHER_OWN), 'family', fam))).toBe('not_found');
+  });
 
   it('the UI capability contract never widens the server decision for own scopes on finance parents', () => {
     for (const t of ENTITY_TYPES) {

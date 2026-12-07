@@ -10,6 +10,7 @@ import * as reasons from '../src/modules/billing/rejection-reasons';
 import type { Ctx } from '../src/modules/billing/service';
 import { frt } from './support/families-harness';
 import { call } from './support/harness';
+import { STALE_WRITE_MESSAGE as STALE } from '../src/shared/messages'; // الرسالة بقت عربي (7 ديسمبر 2026)
 
 const path='/api/billing/rejection-reasons',entity='payment_rejection_reasons',at='2026-01-15T12:00:00.000Z';
 const valid={code:'fake_reason',label:'Fake reason',requires_note:false,sort_order:25};
@@ -157,7 +158,7 @@ describe('3C catalog updates, audit and atomic concurrency',()=>{
     await race(db=>call(frt,'PATCH',path+'/no_proof',{role:'admin',body:{active:false},envOverride:{DB:db}}),async()=>{
       const winner=await change('duplicate',{active:false},{role:'owner'});expect(winner.active).toBe(false);
       expect((await read()).filter(r=>r.active).map(r=>r.code)).toEqual(['no_proof']);
-    },'record changed since you loaded it; reload');
+    },STALE);
     expect((await read()).filter(r=>r.active).map(r=>r.code)).toEqual(['no_proof']);
   });
   it('concurrent edits do not overwrite the winner or forge audit before values',async()=>{
@@ -166,7 +167,7 @@ describe('3C catalog updates, audit and atomic concurrency',()=>{
     await race(db=>call(frt,'PATCH',path+'/no_proof',{role:'admin',body:{sort_order:99},envOverride:{DB:db}}),async()=>{
       const winner=await change('no_proof',{label:'Fake winner'},{role:'owner'});
       expect(winner).toMatchObject({label:'Fake winner',sort_order:original.sort_order});
-    },'record changed since you loaded it; reload');
+    },STALE);
     expect((await read()).find(x=>x.code==='no_proof')).toMatchObject({label:'Fake winner',sort_order:20});
     expect(await audit(original.id)).toHaveLength(before.length+1);
   });

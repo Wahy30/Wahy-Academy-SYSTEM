@@ -37,6 +37,7 @@ import { confirmInvoiceDraft } from '../src/modules/billing/invoice-lifecycle';
 import { planOverdueMarkers,readOverdueSettings } from '../src/modules/billing/overdue-planner';
 import { readLedgerReport } from '../src/modules/billing/ledger-reports';
 import { readPeriodState,changePeriodLock } from '../src/modules/billing/ledger-periods';
+import { STALE_WRITE_MESSAGE as STALE } from '../src/shared/messages'; // الرسالة بقت عربي (7 ديسمبر 2026)
 const timeout=120000,at=jan.toISOString(),day='2026-01-14',proposal='PROPOSAL / OPEN (owner unconfirmed)';
 const c=()=>ctx(admin,env.DB,jan),oc=()=>ctx(owner,env.DB,jan),family=async(phone:string)=>(await createCard(phone)).family.id;
 const key=()=>crypto.randomUUID(),pay=(f:string,id:string,amount:number,currency:Currency='USD')=>record(c(),{...receipt(f,id,amount,currency),paid_at:at});
@@ -507,7 +508,7 @@ it.sequential('AC-29 PROPOSAL, green control: current behaviour matches the prop
  }));
  expect(await readInvoiceCredit(c(),id)).toMatchObject({outstanding:1000});expect(await stmt('SELECT COUNT(*) AS n FROM payments WHERE family_id=?1',f).first()).toEqual({n:0});
  await writers[0]!.context.tx.commit();
- for(const w of writers.slice(1)){const err=await rejection(()=>w.context.tx.commit());expect(err.message).toContain('record changed since you loaded it; reload');}
+ for(const w of writers.slice(1)){const err=await rejection(()=>w.context.tx.commit());expect(err.message).toContain(STALE);}
  expect(await stmt('SELECT COUNT(*) AS n FROM payments WHERE family_id=?1',f).first()).toEqual({n:1});expect(await readInvoiceCredit(c(),id)).toMatchObject({outstanding:900});
  expect(await posted('payment',writers[0]!.planned.payment_id)).toHaveLength(1);
  // A fresh read and retry (outside the six-stale-writer phase) is possible.

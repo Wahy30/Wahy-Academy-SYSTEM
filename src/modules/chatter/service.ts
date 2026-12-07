@@ -39,16 +39,36 @@ const AUDIT_ENTITY: Partial<Record<EntityType,string>>={family:'families',child:
  * نطاق سجل المراجعة لكل كيان شاتر: الكيان نفسه **+ أحداث مستنداته المرتبطة** (نمط أودو).
  * العلاقة من الجداول نفسها، مش نسخ ولا جدول جديد — والأسرة بتشوف فواتيرها ودفعاتها وإشعاراتها الدائنة واشتراكاتها وأطفالها.
  */
-function auditScope(entityType:EntityType,id:string):{sql:string;params:unknown[]}|null{
+function auditScope(entityType:EntityType,id:string,auth:Authorization):{sql:string;params:unknown[]}|null{
   const parts:{sql:string;params:unknown[]}[]=[];
   const own=(entity:string)=>parts.push({sql:`(a.entity = '${entity}' AND a.entity_id = ?)`,params:[id]});
   switch(entityType){
-    case 'family':
+    case 'family': {
       own('families');
-      for(const t of ['children','subscriptions','trials','invoices','invoice_drafts','payments'])
-        parts.push({sql:`(a.entity = '${t}' AND a.entity_id IN (SELECT id FROM ${t} WHERE family_id = ?))`,params:[id]});
-      parts.push({sql:"(a.entity = 'credit_notes' AND a.entity_id IN (SELECT cn.id FROM credit_notes cn JOIN invoices i ON i.id = cn.invoice_id WHERE i.family_id = ?))",params:[id]});
+      const actor = auth.principal.kind === 'user' ? `user:${auth.principal.userId}` : null;
+      /**
+       * مستند تابع بيظهر في سجل الأسرة بس لو المشاهد عنده قراءة نوعه، وبنطاق النوع نفسه مش نطاق الأسرة:
+       * «all» بيشوف مستندات الأسرة كلها، و«own» بيشوف اللي هو مالكه/مسجّله بس (الأسرة المسندة له أو الصف اللي هو كتبه).
+       */
+      const doc = (table: string, type: EntityType, ownCol?: string) => {
+        if (!canRead(auth, type)) return;
+        const scope = effectiveScope(auth.principal, CHATTER_DOMAIN[type].read);
+        if (!scope) return;
+        if (scope === 'all') { parts.push({sql:`(a.entity = '${table}' AND a.entity_id IN (SELECT id FROM ${table} WHERE family_id = ?))`,params:[id]}); return; }
+        // «مالكها/مسجّلها»: الصف اللي هو كتبه أو الحدث اللي هو عمله (سجل المراجعة بيحمل الفاعل نفسه).
+        if (ownCol && actor) { parts.push({sql:`(a.entity = '${table}' AND (a.actor = ? OR a.entity_id IN (SELECT id FROM ${table} WHERE family_id = ? AND ${ownCol} = ?)))`,params:[actor,id,actor]}); return; }
+        if (actor) parts.push({sql:`(a.entity = '${table}' AND a.entity_id IN (SELECT id FROM ${table} WHERE family_id = ? AND family_id IN (SELECT id FROM families WHERE assignee_id = ?)))`,params:[id,actor]});
+      };
+      doc('children', 'child'); doc('subscriptions', 'subscription'); doc('trials', 'trial');
+      doc('invoices', 'invoice', 'created_by'); doc('invoice_drafts', 'invoice_draft', 'created_by'); doc('payments', 'payment', 'created_by');
+      if (canRead(auth, 'credit_note')) {
+        const scope = effectiveScope(auth.principal, CHATTER_DOMAIN.credit_note.read);
+        const link = "SELECT cn.id FROM credit_notes cn JOIN invoices i ON i.id = cn.invoice_id WHERE i.family_id = ?";
+        if (scope === 'all') parts.push({sql:`(a.entity = 'credit_notes' AND a.entity_id IN (${link}))`,params:[id]});
+        else if (scope && actor) parts.push({sql:`(a.entity = 'credit_notes' AND (a.actor = ? OR a.entity_id IN (SELECT cn.id FROM credit_notes cn JOIN invoices i ON i.id = cn.invoice_id WHERE i.family_id = ? AND cn.created_by = ?)))`,params:[actor,id,actor]});
+      }
       break;
+    }
     case 'invoice':
       own('invoices');
       parts.push({sql:"(a.entity = 'payments' AND a.entity_id IN (SELECT pa.payment_id FROM payment_allocations pa WHERE pa.invoice_id = ?))",params:[id]});
@@ -157,7 +177,7 @@ export async function list(ctx: Ctx, entityType: EntityType, entityId: string, b
   }
   // الخط الزمني كله استعلام واحد: رسائل الكيان + صفوف سجل المراجعة، مدموجين بنفس الترتيب ونفس المؤشر.
   // الدمج في اللاير (هنا) مرة واحدة، فأي شاشة بتركّب Chatter بتاخد نفس السجل من غير ربط يدوي.
-  const audit = auditScope(entityType, entityId);
+  const audit = auditScope(entityType, entityId, ctx.auth);
   const branches = [
     `SELECT m.id AS id, m.kind AS kind, m.body AS body, m.meta_json AS meta_json, m.created_by AS author, m.created_at AS created_at, NULL AS audit_action, NULL AS audit_entity
        FROM entity_messages m

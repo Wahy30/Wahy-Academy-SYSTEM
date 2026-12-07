@@ -21,6 +21,19 @@ export function formatDate(value: string | null | undefined, fallback = 'مش م
   if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) return fallback;
   return new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'UTC', dateStyle: 'long' }).format(date);
 }
+/**
+ * قاعدة أحمد 7 ديسمبر 2026 — النوع في الكود هو اللي يقول الشكل، مش الشاشة:
+ * • **تاريخ عمل** (`paid_at`، `due_date`، `start_date`، `period_*`): يوم بس، **مفيش ساعة خالص** — تعدّي من هنا.
+ * • **لحظة** (`created_at`، `updated_at`، وقت الترحيل): اليوم + الساعة — تعدّي من `formatInstant`.
+ * ممنوع `formatInstant` على تاريخ عمل: «ساعة غلط أسوأ من مفيش ساعة» (عيب QA: دفعة اتسجلت ٣:٤٥ م ظهرت «١٢:٠٠ ص»).
+ * الدالة بتقبل تاريخ محفوظ كلحظة (منتصف ليل القاهرة 22:00Z أو منتصف ليل UTC) وبتعرض اليوم بس.
+ */
+export function formatBusinessDate(value: string | null | undefined, fallback = 'مش متاح'): string {
+  if (!value) return fallback;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return formatDate(value, fallback);
+  if (!isInstant(value)) return fallback;
+  return formatDate(cairoDay(value), fallback);
+}
 /** يوم القاهرة (YYYY-MM-DD) من لحظة UTC — أي عرض لتاريخ دفعة/حركة لازم يعدّي من هنا، مش `slice(0, 10)`. */
 export function cairoDay(value: string | null | undefined): string {
   if (!value || !isInstant(value)) return '';

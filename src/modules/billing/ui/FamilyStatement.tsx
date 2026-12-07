@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { Me } from '../../../web/api';
 import { EmptyState, ErrorState, LoadingState, StatusBadge, ltrIsolate } from '../../../web/components';
-import { formatDate, formatInstant } from '../../../web/format';
+import { formatDate, formatInstant, formatBusinessDate } from '../../../web/format';
 import { csvFilename, downloadCsv, toCsv, type CsvColumn } from '../../../web/list/csv';
 import { ListView } from '../../../web/list/ListView';
 import { useResource } from '../../../web/useResource';
@@ -120,7 +120,7 @@ export function FamilyStatement({ me, familyId, onOpenInvoice, onOpenFull, onLoa
         <h4>الدفعات</h4>
         {d.payments.length === 0 ? <p className="hint">مفيش دفعات مسجلة.</p> : <ListView label="دفعات الأسرة" rows={d.payments} rowKey={p => p.id} tableLayout="responsive" tableAdapter={Table} columns={[
             { key: 'reference', label: 'رقم الدفعة', render: (p) => <>{ref(p.reference)}</> },
-            { key: 'paid_at', label: 'تاريخ الدفع (القاهرة)', render: (p) => <>{formatInstant(p.paid_at)}</> },
+            { key: 'paid_at', label: 'تاريخ الدفع (القاهرة)', render: (p) => <>{formatBusinessDate(p.paid_at)}</> },
             { key: 'amount', label: 'المبلغ', render: (p) => <><Money amount={p.amount} currency={p.currency} /></> },
             { key: 'status', label: 'الحالة', render: (p) => <>{p.reversed ? <StatusBadge>معكوسة</StatusBadge> : 'دفعة قايمة'}</> },
           ]} />}

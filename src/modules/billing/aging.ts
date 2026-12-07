@@ -53,7 +53,9 @@ export async function readAgingReport(ctx: Ctx, input: unknown): Promise<AgingRe
         AND i.total-${INVOICE_ALLOCATED_SQL}>0
         AND EXISTS (${LIVE_FAMILY_SQL.replace('?1', 'i.family_id')})
         AND EXISTS (SELECT 1 FROM journal_entries j WHERE j.source_type='invoice' AND j.source_id=i.id AND j.posting_kind='issue' AND j.status='posted'
-          AND (?3 IS NULL OR j.posting_date>=?3) AND (?4 IS NULL OR j.posting_date<=?4)))
+          -- عيب QA 7 ديسمبر 2026: as_of كان بيستخدم في حساب الأيام بس، مش في اختيار الفواتير — ففاتورة
+          -- اترحّلت 7 ديسمبر كانت بتظهر في تقرير 1 نوفمبر والإجمالي مبيتحركش. التقرير بقى لحد as_of فعلًا.
+          AND j.posting_date<=?2 AND (?3 IS NULL OR j.posting_date>=?3) AND (?4 IS NULL OR j.posting_date<=?4)))
     GROUP BY family_id ORDER BY family_id LIMIT 501`).bind(currency, as_of, start, end).all<{ family_id: string; bnd: number; b0: number; b1: number; b2: number; b3: number; invoices: number }>();
   // Never publish a partial financial total as a complete report.
   if (results.length > 500) return conflict('التقرير فيه أكتر من 500 أسرة، فالإجمالي غير متاح. ضيّق فترة الترحيل واعرض التقرير تاني.');

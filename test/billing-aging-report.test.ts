@@ -56,6 +56,20 @@ async function invoice(due: string, phone?: string) {
 const report = (p: Principal = owner, extra: Record<string, unknown> = {}) => readAgingReport(ctx(p), { currency: 'USD', as_of, ...extra });
 const bucketOf = (r: Awaited<ReturnType<typeof report>>, family_id: string) => r.rows.find(x => x.family_id === family_id)?.amounts;
 
+describe('التقرير بيتقفل على تاريخ الترحيل مش على النهاردة', () => {
+  // عيب QA 7 ديسمبر 2026: فاتورة INV/2026/00237 اترحّلت 7 ديسمبر وظهرت في تقرير 1 نوفمبر والإجمالي ثابت.
+  it('فاتورة اترحّلت بعد تاريخ التقرير مبتظهرش قبل تاريخ ترحيلها، وبتظهر يوم الترحيل', async () => {
+    const a = await invoice('2026-01-15', '+12125550195'); // إصدار/ترحيل 2026-01-10
+    const before = await report(owner, { as_of: '2026-01-09' });
+    expect(before.invoice_count).toBe(0);
+    expect(before.totals.total).toBe(0);
+    expect(before.rows).toEqual([]);
+    const on = await report(owner, { as_of: '2026-01-10' });
+    expect(on.invoice_count).toBe(1);
+    expect(bucketOf(on, a.family_id)?.not_due).toBe(856);
+  });
+});
+
 describe('aging buckets', () => {
   it('puts a 45-day-overdue invoice in 31–60 and nothing in the other buckets', async () => {
     const a = await invoice('2026-01-15', '+12125550181');

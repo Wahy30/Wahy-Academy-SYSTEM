@@ -50,7 +50,7 @@
   box-shadow: none;
 }
 /* الحقل ماينزلش تحت 240px في أي breakpoint — كان بينزل 190px فالـplaceholder يتقص لـ«…INV» */
-.wahy-odoo-panel .wahy-odoo-search { position: relative; gap: 0; min-inline-size: min(100%, 15rem); }
+.wahy-odoo-panel .wahy-odoo-search { position: relative; gap: .5rem; min-inline-size: min(100%, 15rem); }
 .wahy-odoo-panel .wahy-odoo-search > label { flex: 1; min-inline-size: 0; margin: 0; gap: 0; font-size: 0; }
 .wahy-odoo-panel .wahy-odoo-search input[type=search] {
   width: 100%;
@@ -173,10 +173,14 @@
 /* ١٢٠٠ وأكثر: صف واحد — المسار والأزرار | البحث والفلاتر | الندّافة والتحويل. */
 @container (min-width: 1200px) {
   .wahy-odoo-panel .o_control_panel_main {
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    /* قرار أحمد 8 ديسمبر 2026 (1:10 ص): خانة البحث بتاخد كل المساحة الفاضية بدل ما الأزرار تمد.
+       المسار والأزرار بـ max-content فمابيتكسروش سطر، والبحث بيمد في اللي فاضل — الصف بيفضل صف واحد. */
+    grid-template-columns: max-content minmax(15rem, 1fr) max-content;
     grid-template-areas: "actions search navigation";
     gap: .75rem 1rem;
   }
+  /* سقف «نص عرض الشريط»: على 1920 الفراغ أكتر من النص، فالبحث بيقف عند نص عرض الشريط (50cqi). */
+  .wahy-odoo-panel .o_control_panel_actions > .wahy-odoo-search { max-inline-size: 50cqi; }
 }
 /* ٧٦٨–١١٩٩: سطرين — المسار مع الندّافة فوق، والبحث بعرض الشريط تحته. */
 @container (min-width: 768px) and (max-width: 1199.98px) {

@@ -39,6 +39,7 @@ export const API_ERROR_CODES = [
   'forbidden', // 403 — الدور مش مسموحله
   'csrf', // 403 — طلب كتابة من أصل تاني
   'not_found', // 404
+  'unavailable', // 503 — مورد مشغول مؤقتًا (D1 overload)، الطلب مرفوض قبل أي كتابة
   'validation', // 400
   'conflict', // 409
   'rate_limited', // 429
@@ -73,7 +74,7 @@ export interface ApiErrorBody {
   error: { code: ApiErrorCode; message: string; reason?: ApiErrorReason; field?: string; details?: Record<string, string> };
 }
 
-export const API_ERROR_STATUS: Record<ApiErrorCode, 400 | 401 | 403 | 404 | 409 | 429 | 500> = {
+export const API_ERROR_STATUS: Record<ApiErrorCode, 400 | 401 | 403 | 404 | 409 | 429 | 500 | 503> = {
   unauthorized: 401,
   forbidden: 403,
   csrf: 403,
@@ -81,6 +82,7 @@ export const API_ERROR_STATUS: Record<ApiErrorCode, 400 | 401 | 403 | 404 | 409 
   validation: 400,
   conflict: 409,
   rate_limited: 429,
+  unavailable: 503,
   internal: 500,
 };
 

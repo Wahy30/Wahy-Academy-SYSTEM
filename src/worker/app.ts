@@ -72,6 +72,11 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
       return c.json(errorBody(err.code, err.message, err.reasonCode, err.field, err.details), err instanceof BodyTooLarge ? 413 : API_ERROR_STATUS[err.code]);
     }
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    // D1 overload (٧ ديسمبر ٢٠٢٦، من live tail على الستيدج): الداتابيز بترفض **كل** استعلام لمدة ~١٠ ثواني بعد
+    // ما ميزانية الـ١٠ ثواني تتعدّى، والرفض بيوصل لأي راوت حتى `resolvePrincipal`. ده مش خطأ برمجي ولا بيانات،
+    // فـ503 + `Retry-After` أصدق من 500 عام، ومفيش retry جوه الطلب: النافذة ١٠ ثواني فالـretry هيفشل برضه.
+    if (/D1 DB is overloaded|Too many resources consumed/i.test(String((err as Error)?.message ?? err)))
+      return c.json(errorBody('unavailable', 'الداتابيز مشغولة دلوقتي، جرّب تاني بعد ١٠ ثواني.', internalReason(c.req.method)), 503, { 'Retry-After': '10' });
     if(c.req.path.startsWith('/api/imports/old-chats')||c.req.path==='/api/settings/old-chats')console.error('old chat request failed');
     else console.error('unhandled', err);
     // قرار المنسق ٧ ديسمبر ٢٠٢٦: راوت قراءة مستحيل يقول «ممكن تكون اتسجلت». GET/HEAD بياخدوا سبب قراءة

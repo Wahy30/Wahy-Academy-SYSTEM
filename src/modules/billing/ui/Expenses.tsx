@@ -2,6 +2,7 @@ import './billing.css';
 import { REASON_TEXT } from '../../../shared/reason-text';
 import './expenses.css';
 import { ExpenseList,initialExpenseList } from './ExpenseList';
+import { usePanelHistory } from '../../../web/use-panel-history';
 import { FormViewLayout,FormSheet,FormStatusbar } from '../../../web/form';
 import { recordPanel,useToolbar } from '../../../web/shell/ControlPanel';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
@@ -52,6 +53,8 @@ export function Expenses({me,initialView='list'}:{me:Me;initialView?:'list'|'new
 }
 function Screen({me,initialView}:{me:Me;initialView:'list'|'new'}){
  const [tab,setTab]=useState<Tab>(expenseReadGrant(me)?'expense':'ad'),[input,setInput]=useState(initialExpense),[ad,setAd]=useState(initialAd),[record,setRecord]=useState<(ExpenseAck&{terminal:boolean;categoryCode?:string;categoryLabel?:string})|null>(null),[editing,setEditing]=useState(true),[cancelReason,setCancelReason]=useState(''),[review,setReview]=useState<Intent|null>(null),[adReceipt,setAdReceipt]=useState<{spend:ManualSpend;entry_id:string;label:string}|null>(null),[feedback,setFeedback]=useState<{unavailable:boolean;message:string}|null>(null),[retryChecked,setRetryChecked]=useState(false),[badField,setBadField]=useState<string|null>(null),[reconcile,setReconcile]=useState(false),[pendingTab,setPendingTab]=useState<Tab|null>(null),[base,setBase]=useState<ExpenseInput>(initialExpense);
+ // عيب 7 ديسمبر 2026: سجل المصروف بيتفتح من صف القايمة، فالرجوع لازم يقفله ويرجّع للقايمة مش يطلع من الشاشة.
+ const recordHistory=usePanelHistory(()=>setRecord(null));
  const [listOpen,setListOpen]=useState(initialView==='list'||!expenseGrant(me)),[listState,setListState]=useState(initialExpenseList),[pendingList,setPendingList]=useState(false),[voidReason,setVoidReason]=useState('');
  const [write]=useState(()=>createExpenseWriter(me));
  const mutation=useMutation(),reviewRef=useRef<Intent|null>(null),uncertainRef=useRef(false);
@@ -115,7 +118,7 @@ function Screen({me,initialView}:{me:Me;initialView:'list'|'new'}){
   return false;
  }
  function newExpense(){if(busy||reviewRef.current||!expenseGrant(me))return;setListOpen(false);setRecord(null);setBase(initialExpense());setInput(initialExpense());setEditing(true);setFeedback(null);setCancelReason('');setVoidReason('');}
- function openExpense(r:ExpenseDocumentRow){if(busy||reviewRef.current||!expenseReadGrant(me))return;setRecord({expense_id:r.expense_id,version:r.version,terminal:r.status!=='draft',categoryCode:r.category_code,categoryLabel:r.category_label});setListOpen(false);setBase(initialExpense());setInput(initialExpense());setEditing(false);setFeedback(null);setCancelReason('');setVoidReason('');}
+ function openExpense(r:ExpenseDocumentRow){if(busy||reviewRef.current||!expenseReadGrant(me))return;setRecord({expense_id:r.expense_id,version:r.version,terminal:r.status!=='draft',categoryCode:r.category_code,categoryLabel:r.category_label});setListOpen(false);setBase(initialExpense());setInput(initialExpense());setEditing(false);setFeedback(null);setCancelReason('');setVoidReason('');recordHistory.openPanel(r.expense_id);}
  function leaveList(){setPendingList(false);setRecord(null);setBase(initialExpense());setInput(initialExpense());setEditing(false);setFeedback(null);setListOpen(true);setCancelReason('');setVoidReason('');}
  function requestList(){if(busy||reviewRef.current)return;if(expenseDirty)setPendingList(true);else leaveList();}
  async function saveAndReturn(){if(busy||reviewRef.current)return;const i=buildExpenseIntent();if(!i){setPendingList(false);return;}reviewRef.current=i;setReview(i);const ok=await send();if(ok)leaveList();else setPendingList(false);}

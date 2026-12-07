@@ -44,6 +44,20 @@ describe('usePanelHistory', () => {
     expect(text()).toBe('مقفول');
   });
 
+  it('onClose بيتنادى لما الرجوع يقفل البانل (للشاشات اللي بتحتفظ ببيانات البانل)' , async () => {
+    let closed = 0;
+    function WithClose() {
+      const { open, openPanel } = usePanelHistory(() => { closed += 1; });
+      return <button type="button" onClick={() => openPanel('row-9')}>{open ?? 'مقفول'}</button>;
+    }
+    await render(<WithClose />);
+    await act(async () => { host.querySelector('button')!.click(); });
+    expect(host.querySelector('button')!.textContent).toBe('row-9');
+    await pop();
+    expect(host.querySelector('button')!.textContent).toBe('مقفول');
+    expect(closed).toBe(1);
+  });
+
   it('popstate من غير بانل مفتوح مبيغيّرش حاجة', async () => {
     await render(<Harness />);
     await pop();

@@ -18,3 +18,24 @@ describe('invoice conflict message contract',()=>{
     expect(readFileSync(root+file,'utf8')).toContain("conflict('"+detail+"','"+reason+"')");
   });
 });
+
+// قرار الأب 7 ديسمبر 2026: «رسائل ٤٠٩ في المسودة» — كل تعارض معروف في المسودة له نصه العربي (السبب + الخطوة)،
+// والرسالة العامة «البيانات اتغيّرت» تفضل للحالات اللي مالهاش اسم بس.
+const draftCases: readonly (readonly [string, string, string, string])[] = [
+  ['invoice-drafts.ts', 'draft unavailable', 'invalid_state', 'المسودة اتغيّرت حالتها (اتأكدت أو اتلغت أو اتحذفت) فمينفعش تتعدّل. ارجع لقايمة المسودات وافتحها من هناك.'],
+  ['invoice-drafts.ts', 'draft discount policy differs', 'record_changed', 'سقف الخصم في النظام اتغيّر وانت شغال على المسودة. حمّل المسودة تاني وشوف سقفك الحالي، وبعدها احفظ تاني.'],
+  ['invoice-drafts.ts', 'family unavailable', 'invalid_state', 'الأسرة دي مش متاحة دلوقتي (اتمسحت أو اتقفلت). راجع كارت الأسرة قبل ما تكمّل.'],
+  ['invoice-drafts.ts', 'invoice draft conflicts with existing records', 'record_changed', 'المسودة اتصادمت مع سجل تاني في نفس اللحظة (مسودة أو فاتورة بنفس الأسرة والعملة وفترة متداخلة). حدّث الصفحة وشوف المستند الموجود، وبعدها جرّب تاني.'],
+  ['invoice-drafts.ts', 'invalid invoice discount cap', 'invalid_state', 'سقف الخصم في إعدادات المالية مش رقم صحيح (لازم من 0 لـ100٪). المالك يصلّحه من «إعدادات المالية» وبعدها جرّب تاني.'],
+  ['invoice-drafts.ts', 'draft was issued before and cannot be deleted', 'invalid_state', 'المسودة دي اتأكدت قبل كده فمينفعش تتحذف. استخدم «إلغاء المسودة» بسبب مكتوب، أو ارجع الفاتورة لو محتاج تعديل.'],
+];
+describe('draft 409 messages', () => {
+  it.each(draftCases)('maps %s / %s to its own Arabic copy', async (_file, detail, _reason, copy) => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: { code: 'conflict', message: detail } }), { status: 409 })));
+    await expect(api('POST', '/billing/invoice-drafts', {}, undefined, CREATE_CONFLICTS)).rejects.toMatchObject({ status: 409, code: 'conflict', safeConflictMessage: copy });
+  });
+  it.skipIf(!integrated).each(draftCases)('pins server source %s / %s (integration only)', (file, detail, reason, copy) => {
+    expect((CREATE_CONFLICTS as Readonly<Record<string, string>>)[detail]).toBe(copy);
+    expect(readFileSync(root + file, 'utf8')).toContain("conflict('" + detail + "','" + reason + "')");
+  });
+});

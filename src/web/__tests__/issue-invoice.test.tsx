@@ -232,7 +232,9 @@ expect(host.textContent).not.toContain(moneyText(0,'USD'));expect(host.textConte
   it('shows a safe conflict message for an overlapping period and no success receipt',async()=>{
     const fetch=await prepared(fake({confirmStatus:409,confirmMessage:'invoice period already issued'}));await click('حفظ كمسودة');await click('تأكيد وإصدار');expect(host.textContent).toContain('فترة متداخلة');expect(host.textContent).not.toContain('النظام مش بيحدد سبب التعارض');expect(host.textContent).not.toContain('FICTIONAL_PRIVATE');expect(host.querySelector('.invoice-receipt')).toBeNull();expect(posts(fetch)).toHaveLength(2);
   });
-  it.each(['invoice draft conflicts with existing records','invoice draft replay differs FICTIONAL_PRIVATE','invoice period already issued','constructor'])('uses a neutral create conflict for non-allowlisted messages (%s)',async writeMessage=>{
+  // 7 ديسمبر 2026: «invoice draft conflicts with existing records» بقى له نصه العربي في CREATE_CONFLICTS،
+  // فخرج من قايمة «رسالة محايدة» ودخل تست إيجابي تحته. البديل هنا رسالة مش معروفة فعلاً.
+  it.each(['FICTIONAL_PRIVATE_UNKNOWN_CREATE','invoice draft replay differs FICTIONAL_PRIVATE','invoice period already issued','constructor'])('uses a neutral create conflict for non-allowlisted messages (%s)',async writeMessage=>{
     const fetch=await prepared(fake({writeStatus:409,writeMessage}));await click('حفظ كمسودة');expect(host.textContent).toContain('تعذر حفظ المسودة بسبب تعارض في السجل');expect(host.textContent).not.toContain('بيانات إعادة الحفظ أو الحساب مختلفة');expect(host.textContent).not.toContain('فترة متداخلة');expect(host.textContent).not.toContain('FICTIONAL_PRIVATE');expect(button('حفظ كمسودة').disabled).toBe(true);expect(posts(fetch)).toHaveLength(1);
   });
   it.each(['invoice draft conflicts with existing records','invoice confirmation conflicts with existing records','invoice period already issued FICTIONAL_PRIVATE','invoice draft replay differs','FICTIONAL_PRIVATE'])('does not infer a locked period or overlap from ambiguous confirm conflict (%s)',async confirmMessage=>{
@@ -240,6 +242,12 @@ expect(host.textContent).not.toContain(moneyText(0,'USD'));expect(host.textConte
   });
   it('renders the exact neutral Arabic confirmation conflict for an unknown server detail without leaking it',async()=>{
     const raw='FICTIONAL_PRIVATE_UNKNOWN_409',fetch=await prepared(fake({confirmStatus:409,confirmMessage:raw}));await click('حفظ كمسودة');await click('تأكيد وإصدار');expect(host.querySelector('.invoice-state[role=alert]')?.textContent).toBe('العملية ما تمتش، والمسودة زي ما هي من غير أي تغيير. النظام رجّع تعارض في السجل من غير ما يوضح التفاصيل. حدّث الصفحة وراجع المسودة والفترة وجرّب تاني؛ ولو التعارض فضل، المالك يراجع السجل المحاسبي.');expect(host.textContent).not.toContain(raw);expect(host.querySelector('.invoice-receipt')).toBeNull();expect(posts(fetch)).toHaveLength(2);
+  });
+
+  it('invoice draft conflicts with existing records: نصه العربي الخاص مش الرسالة المحايدة (7 ديسمبر)',async()=>{
+    const fetch=await prepared(fake({writeStatus:409,writeMessage:'invoice draft conflicts with existing records'}));await click('حفظ كمسودة');
+    expect(host.textContent).toContain('المسودة اتصادمت مع سجل تاني في نفس اللحظة');
+    expect(host.textContent).not.toContain('تعذر حفظ المسودة بسبب تعارض في السجل');
   });
   it('requires actual conflict code and status for the allowlisted overlap message',async()=>{
     const fetch=await prepared(fake({confirmStatus:409,confirmCode:'validation',confirmMessage:'invoice period already issued'}));await click('حفظ كمسودة');await click('تأكيد وإصدار');expect(host.textContent).toContain('تعارض في السجل من غير ما يوضح التفاصيل');expect(host.textContent).not.toContain('فترة متداخلة');

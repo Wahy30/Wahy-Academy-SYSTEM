@@ -127,9 +127,6 @@ dl { margin: 0; }
 .who small { color: var(--muted); font-weight: 500; font-size: .74rem; }
 .topbar button.logout { background: var(--surface); color: var(--ink-2); border-color: var(--border-strong); min-height: 36px; padding: .4rem .85rem; }
 .topbar button.logout:hover:not(:disabled) { color: var(--danger); border-color: var(--c-critical-border); background: var(--danger-soft); }
-.menu-toggle { display: none; background: var(--surface); color: var(--ink); border-color: var(--border-strong); padding: .4rem .6rem; }
-.menu-toggle:hover:not(:disabled) { background: var(--surface-2); color: var(--brand); }
-.scrim { display: none; }
 .logo-sm { height: 40px; }
 
 /* ---------- عناوين الشاشات والفلاتر ---------- */
@@ -252,10 +249,6 @@ button.kpi:hover:not(:disabled) { background: var(--surface); border-color: var(
 /* ---------- الموبايل ---------- */
 @media (max-width: 960px) {
   .shell { grid-template-columns: minmax(0, 1fr); }
-  .sidebar { position: fixed; inset-block: 0; inset-inline-start: 0; width: min(var(--sidebar-w), 84vw); z-index: 50; transform: translateX(105%); transition: transform .2s ease; box-shadow: none; }
-  .shell.menu-open .sidebar { transform: none; box-shadow: -20px 0 50px color-mix(in srgb, var(--c-text-strong) 33%, transparent); }
-  .shell.menu-open .scrim { display: block; position: fixed; inset: 0; z-index: 40; background: color-mix(in srgb, var(--c-nav) 40%, transparent); }
-  .menu-toggle { display: inline-flex; }
   .topbar { padding: .5rem 1rem; }
   main { padding: 1.1rem 1rem 7rem; }
 }

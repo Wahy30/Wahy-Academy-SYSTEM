@@ -10,6 +10,7 @@ import { policy,saveDraft,confirmDraft,reviseDraft } from '../../modules/billing
 import { currentPeriod,defaultDueDate,todayDate,preview,decimalMinor,confirmationProblem } from '../../modules/billing/ui/invoice/validation';
 import type { DraftInput,DraftView,Facts,Policy } from '../../modules/billing/ui/invoice/types';
 import { moneyText } from '../../modules/billing/ui/money';
+const dmyv=(iso:string)=>iso.split('-').reverse().join('/');
 const labelInput=(root:HTMLElement,label:string)=>Array.from(root.querySelectorAll('label')).find(l=>l.textContent?.replace(/\s*\*$/,'')===label)?.control as HTMLInputElement;
 const family='01ARZ3NDEKTSV4RRFFQ69G5FAV',first='01ARZ3NDEKTSV4RRFFQ69G5FAW',second='01ARZ3NDEKTSV4RRFFQ69G5FAX',third='01ARZ3NDEKTSV4RRFFQ69G5FAY',draft='01ARZ3NDEKTSV4RRFFQ69G5FAZ',invoice='01ARZ3NDEKTSV4RRFFQ69G5FB0',revised='01ARZ3NDEKTSV4RRFFQ69G5FB3';
 const actor=(role:Role):Me=>({user:{id:'fictional-'+role,name:'تجريبي',username:'fake',role,totp_enabled:true,mfa_required:true},permissions:Object.keys(ROLE_GRANTS[role])});
@@ -77,9 +78,9 @@ it('opens a saved draft with its own period, due date, extra discount and lines 
     await act(async()=>r.render(<IssueInvoice me={actor('admin')} initialFamilyId={family} initialDraftId={draftId}/>));
     expect(h.textContent).toContain('تعديل مسودة فاتورة');
     const field=(label:string)=>labelInput(h,label);
-    expect(field('بداية الفترة').value).toBe(want.start);
-    expect(field('نهاية الفترة (مش شاملة)').value).toBe(want.end);
-    expect(field('تاريخ الاستحقاق').value).toBe(want.due);
+    expect(field('بداية الفترة').value).toBe(dmyv(want.start));
+    expect(field('نهاية الفترة (مش شاملة)').value).toBe(dmyv(want.end));
+    expect(field('تاريخ الاستحقاق').value).toBe(dmyv(want.due));
     const extra=Array.from(h.querySelectorAll('label')).find(l=>l.textContent?.startsWith('مبلغ الخصم الإضافي')||l.textContent?.startsWith('نسبة الخصم الإضافي'))?.control as HTMLInputElement;
     expect(extra.value).toBe(want.extra);
     expect(h.querySelectorAll('input[type=checkbox]:checked')).toHaveLength(want.checked);
@@ -144,7 +145,8 @@ describe('sales invoice pilot',()=>{
   const button=(label:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===label)!;
   const click=async(label:string)=>{expect(button(label)).toBeTruthy();await act(async()=>button(label).click());};
   const input=(label:string)=>labelInput(host,label);
-  const change=async(el:HTMLInputElement,v:string)=>{expect(el).toBeTruthy();await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));});};
+  // ٧ ديسمبر ٢٠٢٦: حقول التاريخ بقت نص dd/mm/yyyy (DateField) بدل input[type=date]، فالتيست اللي بيدي ISO بيتحوّل هنا.
+  const change=async(el:HTMLInputElement,v:string)=>{expect(el).toBeTruthy();const val=/^\d{4}-\d{2}-\d{2}$/.test(v)&&el.inputMode==='numeric'?dmyv(v):v;await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(el,val);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));});};
   const choose=async(index:number)=>{const el=host.querySelectorAll<HTMLInputElement>('input[type=checkbox]')[index]!;expect(el).toBeTruthy();await act(async()=>el.click());};
   async function start(fetch= fake()){vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<IssueInvoice me={actor('admin')}/>));await click('اختيار الأسرة');return fetch;}
   async function prepared(fetch=fake()){await start(fetch);await choose(0);await change(input('تاريخ الاستحقاق'),currentPeriod().end);await click('معاينة الفاتورة');return fetch;}
@@ -267,12 +269,12 @@ expect(host.textContent).not.toContain(moneyText(0,'USD'));expect(host.textConte
     const signal=new AbortController().signal;await expect(saveDraft(me,{} as DraftInput,capPolicy,uuid1,signal)).rejects.toMatchObject({status:403});await expect(confirmDraft(me,{} as DraftView,signal)).rejects.toMatchObject({status:403});expect(fetch).not.toHaveBeenCalled();
   });
   it('requires due date and rejects equal or reversed period before preview',async()=>{
-    const fetch=await start();await choose(0);const due=input('تاريخ الاستحقاق');expect(due.required).toBe(true);expect(due.value).toBe(defaultDueDate());await change(due,'');await click('معاينة الفاتورة');expect(host.textContent).toContain('تاريخ الاستحقاق إجباري');expect(button('حفظ كمسودة')).toBeUndefined();
+    const fetch=await start();await choose(0);const due=input('تاريخ الاستحقاق');expect(due.required).toBe(true);expect(due.value).toBe(dmyv(defaultDueDate()));await change(due,'');await click('معاينة الفاتورة');expect(host.textContent).toContain('تاريخ الاستحقاق إجباري');expect(button('حفظ كمسودة')).toBeUndefined();
     await change(due,currentPeriod().end);await change(input('نهاية الفترة (مش شاملة)'),currentPeriod().start);await click('معاينة الفاتورة');expect(host.textContent).toContain('نهاية الفترة لازم تكون بعد البداية');expect(button('حفظ كمسودة')).toBeUndefined();await change(input('نهاية الفترة (مش شاملة)'),'2019-01-01');await click('معاينة الفاتورة');expect(host.textContent).toContain('نهاية الفترة لازم تكون بعد البداية');expect(posts(fetch)).toHaveLength(0);
   });
   it('defaults the due date to the invoice date plus the payment terms from settings',async()=>{
     await start(fake({policy:{...capPolicy,payment_terms_days:30}}));await choose(0);
-    expect(input('تاريخ الاستحقاق').value).toBe(defaultDueDate(30));
+    expect(input('تاريخ الاستحقاق').value).toBe(dmyv(defaultDueDate(30)));
   });
   it('opens a legacy draft that has no invoice date on the server without a mismatch block, and fills today when revised',async()=>{
     const legacy={id:draft,input:{family_id:family,period_start:currentPeriod().start,period_end:currentPeriod().end,due_date:currentPeriod().end,currency:'USD' as const,discount:{mode:'amount' as const,value:0},lines:[{subscription_id:first,currency:'USD' as const,amount:4800,discount:{mode:'amount' as const,value:0}}]}};
@@ -281,7 +283,7 @@ expect(host.textContent).not.toContain(moneyText(0,'USD'));expect(host.textConte
     await act(async()=>{await new Promise(r=>setTimeout(r,30));});
     expect(host.textContent).not.toContain('مختلفة عن إعادة الحساب');
     if(button('تعديل المسودة'))await click('تعديل المسودة');
-    expect(input('تاريخ الفاتورة').value).toBe(todayDate());
+    expect(input('تاريخ الفاتورة').value).toBe(dmyv(todayDate()));
   });
   it('warns that a draft invoice date came from the period end (old backfilled draft) until the user sets the real issue date',async()=>{
     const start='2026-10-01',end='2026-11-01';
@@ -332,7 +334,7 @@ expect(host.textContent).not.toContain(moneyText(0,'USD'));expect(host.textConte
     await act(async()=>root.render(<IssueInvoice me={actor('admin')}/>));
     await act(async()=>{await new Promise(r=>setTimeout(r,20));});
     if(button('اختيار الأسرة')){await click('اختيار الأسرة');await choose(0);await act(async()=>{await new Promise(r=>setTimeout(r,20));});}
-    expect(input('تاريخ الفاتورة').value).toBe('2026-11-11');
+    expect(input('تاريخ الفاتورة').value).toBe(dmyv('2026-11-11'));
   });
   it('shows the academy terms that will print under the invoice',async()=>{
     await start(fake({terms:'الشروط: الدفع خلال 7 أيام من تاريخ الفاتورة.'}));await choose(0);
@@ -353,7 +355,7 @@ expect(host.textContent).not.toContain(moneyText(0,'USD'));expect(host.textConte
   });
   it('defaults the invoice date to today and saves an edited invoice date with the draft',async()=>{
     const fetch=await start();await choose(0);
-    const field=input('تاريخ الفاتورة');expect(field).toBeTruthy();expect(field.value).toBe(todayDate());
+    const field=input('تاريخ الفاتورة');expect(field).toBeTruthy();expect(field.value).toBe(dmyv(todayDate()));
     await change(field,'2026-11-30');await change(input('تاريخ الاستحقاق'),currentPeriod().end);await click('معاينة الفاتورة');
     expect(host.textContent).toContain('تاريخ الفاتورة');
     await click('حفظ كمسودة');
@@ -364,7 +366,7 @@ expect(host.textContent).not.toContain(moneyText(0,'USD'));expect(host.textConte
     // الواجهة بتحذّر ومش بتمنع، وتاريخ المستند ما بيتغيّرش عشان الاستحقاق.
     const fetch=await start();await choose(0);await change(input('تاريخ الاستحقاق'),'2019-01-01');
     expect(host.textContent).toContain('تاريخ الاستحقاق قبل تاريخ الإصدار');
-    expect(input('تاريخ الفاتورة').value).toBe(todayDate()); // تاريخ المستند ما اتحركش
+    expect(input('تاريخ الفاتورة').value).toBe(dmyv(todayDate())); // تاريخ المستند ما اتحركش
     await click('معاينة الفاتورة');
     await click('حفظ كمسودة');
     expect(posts(fetch).length).toBeGreaterThan(0); // الاستحقاق القديم مش بيمنع الحفظ
@@ -381,10 +383,9 @@ expect(host.textContent).not.toContain(moneyText(0,'USD'));expect(host.textConte
 it('discount and line wording: «نوع/مبلغ …», unified «قيمة البند», short cap note',async()=>{
   await start(fake());
   expect(host.textContent).toContain('أقصى خصم');
-  expect(host.textContent).toContain('العادي');
   // ٧ ديسمبر ٢٠٢٦: الجملة القديمة «(العادي …، والمالك ليه حد تاني)» كانت بتتقري كأنها مكسورة، فاتفصلت لجملتين واضحتين.
-  expect(host.textContent).toContain('الحد العادي');
-  expect(host.textContent).toContain('والمالك ممكن يكون ليه حد أعلى');
+  // ٧ ديسمبر ٢٠٢٦: النص بقى حسب دور اللي قاعد — الحساب الإداري سقفه هو الحد العادي، فمفيش تكرار للرقم.
+  expect(host.textContent).toContain('ده حدك في إعدادات الأكاديمية');
   expect(host.textContent).not.toContain('حد الخصم:');
   expect(host.textContent).toContain('قيمة البند:');
   expect(host.textContent).not.toContain('السعر المتفق عليه');
@@ -436,7 +437,8 @@ describe('invoice local drafts (UX ask 2: refresh never loses half-written work)
   const button=(label:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===label)!;
   const click=async(label:string)=>{expect(button(label)).toBeTruthy();await act(async()=>button(label).click());};
   const input=(label:string)=>labelInput(host,label);
-  const change=async(el:HTMLInputElement,v:string)=>{expect(el).toBeTruthy();await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));});};
+  // ٧ ديسمبر ٢٠٢٦: حقول التاريخ بقت نص dd/mm/yyyy (DateField) بدل input[type=date]، فالتيست اللي بيدي ISO بيتحوّل هنا.
+  const change=async(el:HTMLInputElement,v:string)=>{expect(el).toBeTruthy();const val=/^\d{4}-\d{2}-\d{2}$/.test(v)&&el.inputMode==='numeric'?dmyv(v):v;await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(el,val);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));});};
   const choose=async(index:number)=>{const el=host.querySelectorAll<HTMLInputElement>('input[type=checkbox]')[index]!;expect(el).toBeTruthy();await act(async()=>el.click());};
   const start=async(f=fake())=>{vi.stubGlobal('fetch',f);await act(async()=>root.render(<IssueInvoice me={me}/>));return f;};
   const refresh=async()=>{ // ريفريش حقيقي: فك وإعادة تركيب كاملة على حاوية جديدة
@@ -466,7 +468,7 @@ describe('invoice local drafts (UX ask 2: refresh never loses half-written work)
     await click('اختيار الأسرة');await choose(0);
     await act(async()=>{await new Promise(r=>setTimeout(r,30));});
     expect(host.textContent).toContain('أسرة تجريبية'); // رجعت لما اختارناها بنفسنا
-    expect(input('تاريخ الاستحقاق').value).toBe(currentPeriod().end); // والحقول المحفوظة رجعت من المسودة
+    expect(input('تاريخ الاستحقاق').value).toBe(dmyv(currentPeriod().end)); // والحقول المحفوظة رجعت من المسودة
   });
   it('a successful issue clears the local draft (D4)',async()=>{
     await start();await click('اختيار الأسرة');await choose(0);await change(input('تاريخ الاستحقاق'),currentPeriod().end);await click('معاينة الفاتورة');await click('حفظ كمسودة');await click('تأكيد وإصدار');
@@ -507,7 +509,7 @@ describe('invoice local drafts (UX ask 2: refresh never loses half-written work)
   it('a truncated (unparseable JSON) draft loads safely as no draft (A6: the raw JSON.parse failure path)',async()=>{
     localStorage.setItem(draftKey,'{"v":1,"at":"2026-12-02T08:00:00.000Z","per'); // JSON مكسور أصلًا
     await start();await click('اختيار الأسرة');
-    expect(input('تاريخ الاستحقاق').value).toBe(defaultDueDate()); // مفيش استرجاع: الافتراضي بس
+    expect(input('تاريخ الاستحقاق').value).toBe(dmyv(defaultDueDate())); // مفيش استرجاع: الافتراضي بس
     expect(host.textContent).not.toContain('مسودة محفوظة على الجهاز');
   });
   it('a corrupted/schema-changed draft loads safely as no draft (D13/M9)',async()=>{

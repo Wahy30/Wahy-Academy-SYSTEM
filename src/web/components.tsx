@@ -119,15 +119,16 @@ export const toIso = (text: string) => {
   const iso = `${m[3]}-${m[2]}-${m[1]}`;
   return realDate(iso) ? iso : '';
 };
-export function DateField({ label, value, onChange, min, max, required, disabled }: { label: string; value: string; onChange: (isoDate: string) => void; min?: string; max?: string; required?: boolean; disabled?: boolean }) {
+export function DateField({ label, value, onChange, min, max, required, disabled, id, bare }: { label: string; value: string; onChange: (isoDate: string) => void; min?: string; max?: string; required?: boolean; disabled?: boolean; id?: string; bare?: boolean }) {
   const [text, setText] = useState(dmy(value));
   const typed = text.trim().length > 0, bad = typed && !toIso(text);
-  return <label>{label}<input dir="ltr" inputMode="numeric" placeholder="يوم/شهر/سنة" pattern="\d{2}/\d{2}/\d{4}" aria-label={label} required={required} disabled={disabled} value={text}
+  const input = <input id={id} dir="ltr" inputMode="numeric" placeholder="يوم/شهر/سنة" pattern="\d{2}/\d{2}/\d{4}" aria-label={label} required={required} disabled={disabled} value={text}
     onChange={(e) => { const v = e.target.value; setText(v); onChange(toIso(v)); }}
-    onBlur={() => { if (!toIso(text)) setText(dmy(value)); }} />
-    {/* QA 5 ديسمبر: الصيغة مش مفهومة أو اليوم مش موجود — الرسالة مقروءة لقارئ الشاشة كمان */}
-    <span className="hint" role={bad ? 'alert' : undefined} aria-live="polite">{bad ? 'التاريخ ده مش موجود في التقويم. اكتب تاريخ حقيقي يوم/شهر/سنة زي 05/12/2026.' : 'يوم/شهر/سنة — مثال 05/12/2026'}</span>
-  </label>;
+    onBlur={() => { if (!toIso(text)) setText(dmy(value)); }} />;
+  // QA 5 ديسمبر: الصيغة مش مفهومة أو اليوم مش موجود — الرسالة مقروءة لقارئ الشاشة كمان
+  const hint = <span className="hint" role={bad ? 'alert' : undefined} aria-live="polite">{bad ? 'التاريخ ده مش موجود في التقويم. اكتب تاريخ حقيقي يوم/شهر/سنة زي 05/12/2026.' : 'يوم/شهر/سنة — مثال 05/12/2026'}</span>;
+  // bare: الحقل جوه FormField (اللي بيعمل الـlabel والـhtmlFor)، فمبنكررش الليبل هنا.
+  return bare ? <>{input}{hint}</> : <label>{label}{input}{hint}</label>;
 }
 
 /** «2026-11» ← «نوفمبر 2026». نفس قاعدة `arabicMonthText` في shared/arabic، وبتتعرّف هنا كمان عشان الشاشات

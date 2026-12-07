@@ -3,6 +3,7 @@ import { useEffect,useId,useRef,useState } from 'react';
 import { ViewContainer } from '../../../../web/ViewContainer';
 import { FormViewLayout,FormSheet,FormGrid,FormField,FormStatusbar } from '../../../../web/form';
 import { SearchInput, useDebouncedValue } from '../../../../web/search';
+import { DateField } from '../../../../web/components';
 import { useFinanceHeadingFocus } from '../useFinanceHeadingFocus';
 import { accessKey,canOpenPage } from '../../../../web/access';
 import type { Me } from '../../../../web/api';
@@ -195,7 +196,9 @@ function Editor({me,data,policy:p,back,fromDraft,onIssued}:{me:Me;data:FamilyDat
   if(cancelled)return <section className="invoice-state"><h3 ref={heading} tabIndex={-1} role="status">المسودة اتلغت</h3><button type="button" className="invoice-secondary" onClick={back}>اختيار أسرة</button></section>;
   const chatterDraftId = saved?.id ?? fromDraft?.id ?? null;
   return <FormViewLayout statusbar={<InvoiceSteps step={editing?2:3}/>} aside={chatterDraftId&&canReadChatter(me,'invoice_draft')?<aside><Chatter me={me} entityType="invoice_draft" entityId={chatterDraftId} emptyHint="مفيش تعليقات أو ملاحظات على المسودة دي لسه." /></aside>:null}><FormSheet>
-    <section className="wahy-form-content" aria-busy={mutation.pending}><h3 ref={editing&&!review?heading:undefined} tabIndex={-1}>{data.family.name??'مش متاح'}</h3>{fromDraft?.reference&&<p className="invoice-note">المسودة دي رجعت للتعديل بعد الإصدار، والفاتورة هتصدر بنفس رقم الأصلية <bdi dir="ltr">{fromDraft.reference}</bdi>.</p>}<p className="invoice-note">أقصى خصم على الفاتورة دي <bdi dir="ltr">{percent(p.cap_bps)}</bdi>. الحد العادي <bdi dir="ltr">{percent(p.standard_cap_bps)}</bdi>، والمالك ممكن يكون ليه حد أعلى حسب إعدادات الخصم. سعر الاشتراك ممكن يكون فيه خصم مسجل قبل كده، فمتضيفهوش تاني.</p>
+    <section className="wahy-form-content" aria-busy={mutation.pending}><h3 ref={editing&&!review?heading:undefined} tabIndex={-1}>{data.family.name??'مش متاح'}</h3>{fromDraft?.reference&&<p className="invoice-note">المسودة دي رجعت للتعديل بعد الإصدار، والفاتورة هتصدر بنفس رقم الأصلية <bdi dir="ltr">{fromDraft.reference}</bdi>.</p>}<p className="invoice-note">{p.cap_bps===p.standard_cap_bps
+            ? <>أقصى خصم على الفاتورة دي <bdi dir="ltr">{percent(p.cap_bps)}</bdi> — ده حدك في إعدادات الأكاديمية.</>
+            : <>أقصى خصم على الفاتورة دي <bdi dir="ltr">{percent(p.cap_bps)}</bdi>، والحد العادي <bdi dir="ltr">{percent(p.standard_cap_bps)}</bdi>، وانت بتقدر توصل للسقف الأعلى لأنك المالك.</>} سعر الاشتراك ممكن يكون فيه خصم مسجل قبل كده، فمتضيفهوش تاني.</p>
       {restoredAt&&!receipt&&!cancelled&&<div className="invoice-state" role="status">اتفتحت مسودة محفوظة على الجهاز ده من {formatInstant(restoredAt)}. راجعها كويس قبل ما تكمل. <button type="button" className="invoice-secondary" onClick={discardRestored}>تجاهلها وابدأ من جديد</button></div>}
       {due&&period.start&&due<period.start&&<div className="invoice-warn" role="alert">تاريخ الاستحقاق قبل بداية الفترة. مسموح زي أودو، بس راجع التاريخين قبل الحفظ.</div>}
       {saved&&saved.facts.invoice_date&&saved.facts.invoice_date===saved.facts.period_end&&invoiceDate===saved.facts.invoice_date&&<div className="invoice-warn" role="status">تاريخ الفاتورة ده تاريخ نهاية الفترة (مسودة قديمة) — راجعه وحدّده بتاريخ الإصدار.</div>}
@@ -207,10 +210,10 @@ function Editor({me,data,policy:p,back,fromDraft,onIssued}:{me:Me;data:FamilyDat
       {editing&&!review?<fieldset disabled={locked}>
         {!saved&&<button type="button" className="invoice-secondary" onClick={()=>{dropLocalDraft(draftKey);back();}}>اختيار أسرة أخرى</button>}
         <FormGrid items={[
-          {key:'start',span:6,content:<FormField label="بداية الفترة" htmlFor={fieldId+'-start'} required><input id={fieldId+'-start'} type="date" dir="ltr" required value={period.start} disabled={!!saved} onChange={e=>{setDirty(true);setPeriod(old=>({...old,start:e.target.value}));}}/></FormField>},
-          {key:'end',span:6,content:<FormField label="نهاية الفترة (مش شاملة)" htmlFor={fieldId+'-end'} required><input id={fieldId+'-end'} type="date" dir="ltr" required value={period.end} disabled={!!saved} onChange={e=>{setDirty(true);setPeriod(old=>({...old,end:e.target.value}));}}/></FormField>},
-          {key:'due',span:6,content:<FormField label="تاريخ الاستحقاق" htmlFor={fieldId+'-due'} required><input id={fieldId+'-due'} type="date" dir="ltr" required {...dueBounds(invoiceDate)} value={due} onChange={e=>{setDirty(true);setDue(e.target.value);}}/></FormField>},
-          {key:'invoice-date',span:6,content:<FormField label="تاريخ الفاتورة" htmlFor={fieldId+'-invoice-date'} required><input id={fieldId+'-invoice-date'} type="date" dir="ltr" required max={todayDate()} value={invoiceDate} onChange={e=>{setDirty(true);setInvoiceDate(e.target.value);}}/></FormField>}
+          {key:'start',span:6,content:<FormField label="بداية الفترة" htmlFor={fieldId+'-start'} required><DateField bare id={fieldId+'-start'} label="بداية الفترة" required value={period.start} disabled={!!saved} onChange={v=>{setDirty(true);setPeriod(old=>({...old,start:v}));}}/></FormField>},
+          {key:'end',span:6,content:<FormField label="نهاية الفترة (مش شاملة)" htmlFor={fieldId+'-end'} required><DateField bare id={fieldId+'-end'} label="نهاية الفترة (مش شاملة)" required value={period.end} disabled={!!saved} onChange={v=>{setDirty(true);setPeriod(old=>({...old,end:v}));}}/></FormField>},
+          {key:'due',span:6,content:<FormField label="تاريخ الاستحقاق" htmlFor={fieldId+'-due'} required><DateField bare id={fieldId+'-due'} label="تاريخ الاستحقاق" required {...dueBounds(invoiceDate)} value={due} onChange={v=>{setDirty(true);setDue(v);}}/></FormField>},
+          {key:'invoice-date',span:6,content:<FormField label="تاريخ الفاتورة" htmlFor={fieldId+'-invoice-date'} required><DateField bare id={fieldId+'-invoice-date'} label="تاريخ الفاتورة" required max={todayDate()} value={invoiceDate} onChange={v=>{setDirty(true);setInvoiceDate(v);}}/></FormField>}
         ]}/>
         <div className="invoice-terms">
           <h4>الشروط والأحكام</h4>

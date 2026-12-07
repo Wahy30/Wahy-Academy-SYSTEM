@@ -264,7 +264,8 @@ it('عيب 00239: فاتورة اتقفلت بإشعار ومفيش كاش مد�
   await confirmCreditNote(ctx(owner), n.credit_note_id);
   const j = await (await page(b.invoice_id)).json<Record<string, any>>();
   expect(j).toMatchObject({ paid_amount: 0, remaining: 0, credit_note_reduction: 900 });
-  expect(j.actions.credit_note).toEqual({ visible: true, allowed: false, reason: REASONS.nothingToCredit });
+  // قرار أحمد 7 ديسمبر 2026 (الزراير الموحّدة): مفيش حاجة يتعمل عليها إشعار ← الزرار بيختفي، مش بيظهر مقفول.
+  expect(j.actions.credit_note).toEqual({ visible: false, allowed: false });
 });
 
 // نفس الفاتورة لو فيها كاش مدفوع، الإشعار لسه ليه معنى (بيرجّع فلوس) — الشرط مش «المتبقي صفر» لوحده.
@@ -279,14 +280,14 @@ it('عيب 00239: فاتورة اتقفلت بإشعار وفيها كاش مد�
   expect(j.actions.credit_note).toEqual({ visible: true, allowed: true });
 });
 
-// ملاحظة القياس 7 ديسمبر 2026: الزرارين كانوا بياخدوا نفس النص بالحرف على فاتورة مقفولة،
-// والسببين مختلفين: الإرجاع لمسودة ليه مسار تاني (تصحيح محاسبي).
-it('فاتورة مسددة: سبب منع الإرجاع لمسودة مختلف عن سبب منع تسجيل دفعة', async () => {
+// قرار أحمد 7 ديسمبر 2026 (الزراير الموحّدة، زي أودو): على فاتورة مسددة الإجراءات اللي مالهاش معنى بتختفي
+// بدل ما تظهر مقفولة — تسجيل دفعة، استخدام الرصيد، والإرجاع لمسودة. الإشعار الدائن بيفضل (بيرجّع فلوس للأسرة).
+it('فاتورة مسددة: الإجراءات اللي مالهاش معنى بتختفي، والإشعار الدائن ظاهر', async () => {
   const b = await fixture();
   await record(ctx(admin), { family_id: b.family_id, amount: 900, currency: 'USD', paid_at: at, idempotency_key: crypto.randomUUID(), allocations: [{ invoice_id: b.invoice_id, amount: 900 }] });
   const j = await (await page(b.invoice_id)).json<Record<string, any>>();
-  expect(j.actions.record_payment).toMatchObject({ visible: true, allowed: false });
-  expect(j.actions.return_to_draft).toMatchObject({ visible: true, allowed: false });
-  expect(j.actions.record_payment.reason).not.toBe(j.actions.return_to_draft.reason);
-  expect(j.actions.return_to_draft.reason).toContain('التصحيح المحاسبي');
+  expect(j.actions.record_payment).toEqual({ visible: false, allowed: false });
+  expect(j.actions.apply_credit).toEqual({ visible: false, allowed: false });
+  expect(j.actions.return_to_draft).toEqual({ visible: false, allowed: false });
+  expect(j.actions.credit_note).toMatchObject({ visible: true, allowed: true });
 });

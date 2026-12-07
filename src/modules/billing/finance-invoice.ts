@@ -1,6 +1,7 @@
 import { familyNames } from '../families/queries';
 // Sales invoice routes INV-01..06 (docs/CLAUDE-CODE-API-REQUESTS.md §3). Pilot only, owner unconfirmed; fictional data in tests.
 // Thin adapters over invoice-drafts/invoice-lifecycle: no SQL money logic here, no issueInvoice, no generic journal posting.
+import { STALE_WRITE_MESSAGE } from '../../shared/messages';
 import { ApiError } from '../../contracts/api';
 import { scopeFor } from '../../contracts/permissions';
 import type { Role } from '../../contracts/types';
@@ -185,7 +186,7 @@ export async function returnToDraft(ctx: Ctx, invoiceId: string, input: unknown)
   } catch (e) {
     // الخاسر في تزامن نداءين: المسودة المؤكدة بقيت returned قبل ما تصله المعاملة، أو حارس tx_guards وقع عند الكوميت، أو UNIQUE اللحظة الأخيرة —
     // رسالة عربية واضحة بدل النص الإنجليزي العام (ملاحظة QA، رِلي المنسق 6:31 م و6:36 م)
-    if (e instanceof ApiError && e.code === 'conflict' && ['confirmed draft unavailable', 'record changed since you loaded it; reload', 'invoice draft conflicts with existing records'].includes(e.message))
+    if (e instanceof ApiError && e.code === 'conflict' && ['confirmed draft unavailable', STALE_WRITE_MESSAGE, 'invoice draft conflicts with existing records'].includes(e.message))
       return conflict('حد تاني عدّل الفاتورة دي في نفس اللحظة. حدّث الصفحة وجرّب تاني.','record_changed');
     throw e;
   }

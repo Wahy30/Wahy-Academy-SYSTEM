@@ -6,6 +6,7 @@ import type { ActorRef, Ulid } from '../contracts/types';
 import { isUlid, ulid } from '../shared/ulid';
 import { isIsoDate } from '../shared/time';
 import { ApiError } from '../contracts/api';
+import { STALE_WRITE_MESSAGE } from '../shared/messages';
 import { findPersonalKey } from './personal-fields';
 
 /**
@@ -273,7 +274,7 @@ export class TxImpl implements Tx {
     try {
       await this.o.db.batch([...this.guards, ...this.stmts]);
     } catch (e) {
-      if (isGuardViolation(e)) { const wrapped = new ApiError('conflict', 'record changed since you loaded it; reload'); (wrapped as { cause?: unknown }).cause = e; throw wrapped; }
+      if (isGuardViolation(e)) { const wrapped = new ApiError('conflict', STALE_WRITE_MESSAGE); (wrapped as { cause?: unknown }).cause = e; throw wrapped; }
       // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
       if (/teacher busy: overlapping lesson/i.test(String((e as Error)?.message ?? e))) throw new ApiError('conflict', 'المدرس مشغول في الموعد ده');
       throw e;

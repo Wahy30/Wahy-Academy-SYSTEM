@@ -1,6 +1,7 @@
 // الدخول + 2FA + الجلسات + rate limit (CLAUDE.md §١١ «الدخول»). جزء من service وحدة core.
 // ممنوع log لأي كلمة سر أو كود أو توكن أو سر TOTP — ولا في audit_log.
 import { REASON_TEXT } from '../../shared/reason-text';
+import { isStaleWriteMessage } from '../../shared/messages';
 import type { Context } from 'hono';
 import { ApiError, SESSION_COOKIE, SERVICE_TOKEN_SCHEME, type Principal } from '../../contracts/api';
 import type { AppEnv, RouteGuard, Tx } from '../../contracts/module';
@@ -329,7 +330,7 @@ async function failCode(c: Context<AppEnv>, user: UserRow, now: Date, reason: st
 const isAuthChanged = (e: unknown) => String((e as Error)?.message ?? e).includes('auth_changed');
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Shared mapping for the live-session assertion in MFA completion and logout.
-const isSessionFenceFailure = (e: unknown) => e instanceof ApiError && e.code === 'conflict' && e.message === 'record changed since you loaded it; reload';
+const isSessionFenceFailure = (e: unknown) => e instanceof ApiError && e.code === 'conflict' && isStaleWriteMessage(e.message);
 
 async function commitAuth(tx: Tx, sessionFenced = false) {
   try {

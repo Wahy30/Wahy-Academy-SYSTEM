@@ -123,9 +123,9 @@ export function NotificationBell({ me, onNavigate }: { me: Me; onNavigate: (p: P
       {n.badge > 0 && <span className="shell-notif-badge" aria-hidden="true">{n.badge > 99 ? '99+' : n.badge}</span>}
       {n.liveCount > 0 && <span className={'shell-notif-live' + (n.critical ? ' critical' : '')} aria-hidden="true" />}
     </button>
-    {open && <div className="shell-notif-panel" role="dialog" aria-label="إشعارات السيستم">
+    {open && <div className="shell-notif-panel" role="dialog" aria-label="الإشعارات">
       <div className="notif-head">
-        <strong>إشعارات السيستم</strong>
+        <strong>الإشعارات</strong>
         <button type="button" className="link" disabled={(n.summary?.unread ?? 0) === 0} onClick={() => void n.markRead({ all: true })}>علّم الكل مقروء</button>
       </div>
       {live.length > 0 && <ul className="notif-live" aria-label="حالة السيستم دلوقتي">

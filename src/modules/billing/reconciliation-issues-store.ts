@@ -110,6 +110,12 @@ export async function recomputeWithDiff(db: D1Database): Promise<RecomputeDiff> 
   const b = new Set(before.map((r) => r.key)), a = new Set(after.map((r) => r.key));
   return { before: before.length, after: after.length, added: [...a].filter((k) => !b.has(k)).sort(), removed: [...b].filter((k) => !a.has(k)).sort() };
 }
+/** ختم إعادة حساب ناجحة: البصمة + نسخة الاشتقاق. لازم يتنادى بعد أي إعادة حساب، وإلا الـcron بيعيدها
+ *  والسطر «آخر إعادة حساب» بيفضل بيقول وقت الـcron مش وقت الفعل اليدوي. */
+export async function markRecomputed(db: D1Database, now: Date = new Date()): Promise<void> {
+  await saveFingerprint(db, await computeFingerprint(db), now, await derivedRowCount(db));
+  await saveDerivationVersion(db, now.toISOString()).run();
+}
 /** آخر إعادة حساب ناجحة (البصمة بتتحفظ بعد النجاح بس) — السطر اللي بيتعرض جنب الرقم. */
 export async function lastRecomputeAt(db: D1Database): Promise<string | null> {
   const r = await db.prepare(`SELECT json_extract(value_json,'$.at') AS at FROM settings WHERE key=?1 AND deleted_at IS NULL`).bind(FINGERPRINT_KEY).first<{ at: string | null }>();
@@ -320,10 +326,6 @@ export async function tableIssueSet(db: D1Database): Promise<(IssueSetRow & { ac
 export interface VerifyResult { ok: boolean; table: number; views: number; missing: string[]; extra: string[] }
 /** بوّابة الإقفال: إعادة حساب كاملة متزامنة، وبعدها مقارنة الجدول بالـviews بند بند.
  *  أي فرق = رفض الإقفال، والبصمة **مش** بتتحفظ (الجدول مايتقالش عليه محدّث). */
-export async function lockedPeriodSet(db: D1Database): Promise<Set<string>> {
-  const r = await db.prepare('SELECT period FROM ledger_effective_period_locks').all<{ period: string }>();
-  return new Set(((r.results ?? []) as { period: string }[]).map((x) => x.period));
-}
 export async function recomputeAndVerify(db: D1Database, now: Date = new Date()): Promise<VerifyResult> {
   await recomputeAll(db);
   const tableRows = await tableIssueSet(db);

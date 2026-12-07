@@ -4,6 +4,8 @@ import { FormViewLayout, FormSheet } from '../../../web/form';
 import { formatDate } from '../../../web/format';
 import { labelFor } from '../../../web/labels';
 import { NamedId, NameText, StatusBadge } from '../../../web/components';
+import { StatusPill } from '../../../web/status/StatusPill';
+import { SUBSCRIPTION_TONES } from '../keys';
 import { shortId, useDirectory } from '../../../web/directory';
 import { inFamilyNamesScope, readFamilyNames, seeMoney, seeNotes } from './client';
 import { PauseReservation } from './PauseReservation';
@@ -20,7 +22,7 @@ export function SubscriptionDetail({me,subscription:s,labels,family,familyPendin
   const namesPending=readFamilyNames(me)&&familyPending;
   return <FormViewLayout><FormSheet><section className="card"><h3>تفاصيل الاشتراك</h3><dl className="sub-details">
     <dt>الاشتراك</dt><dd><bdi dir="auto" title={s.id}>{s.package?labelFor(labels.packages,s.package.key):'اشتراك'}</bdi></dd><dt>الأسرة</dt><dd><NameText>{visible ? (visible.parent_name??'بدون اسم') : namesPending?wait:unavailable(s.family_id)}</NameText></dd><dt>الطفل</dt><dd><NameText>{visible?.children.find(c=>c.id===s.child_id)?.name??(visible===null&&namesPending?wait:unavailable(s.child_id))}</NameText></dd><dt>المدرس</dt><dd>{teacherName?<bdi>{teacherName}</bdi>:dir.teachersReady?unavailable(s.teacher_id):wait}</dd>
-    <dt>الباقة</dt><dd>{s.package?labelFor(labels.packages,s.package.key):'مش متاح'}</dd><dt>الحالة</dt><dd><StatusBadge>{labelFor(labels.subscription_statuses,s.status)}</StatusBadge></dd><dt>المصدر</dt><dd>{s.source==='manual'?'يدوي':'استيراد'}</dd>
+    <dt>الباقة</dt><dd>{s.package?labelFor(labels.packages,s.package.key):'مش متاح'}</dd><dt>الحالة</dt><dd><StatusPill tone={SUBSCRIPTION_TONES[s.status]}>{labelFor(labels.subscription_statuses,s.status)}</StatusPill></dd><dt>المصدر</dt><dd>{s.source==='manual'?'يدوي':'استيراد'}</dd>
     <dt>البداية</dt><dd>{formatDate(s.start_date)}</dd>{s.end_date&&<><dt>النهاية (غير شاملة)</dt><dd>{formatDate(s.end_date)}</dd></>}<dt>المنطقة الزمنية</dt><dd dir="ltr">{s.schedule_tz}</dd>{s.replaces_subscription_id&&<><dt>الاشتراك السابق</dt><dd><span title={s.replaces_subscription_id}>اشتراك سابق</span></dd></>}
     {seeMoney(me)&&<><dt>المبلغ المتفق عليه</dt><dd><MoneyDisplay me={me} amount={s.agreed_amount} currency={s.currency}/></dd></>}
     <PauseReservation subscription={s}/>

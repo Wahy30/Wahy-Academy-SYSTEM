@@ -1,3 +1,4 @@
+import type { SubscriptionTone } from '../../web/status/StatusPill';
 import { REASON_TEXT } from '../../shared/reason-text';
 // مفاتيح وحدة subscriptions — ثابتة في الكود، والأسماء المعروضة من settings (labels.<catalog>.<key>).
 // ممنوع منطق على الاسم العربي. مفتاح جديد = سطر هنا ويتراجع.
@@ -22,6 +23,8 @@ export const PACKAGE_LABELS: Record<string, string> = Object.fromEntries(
 export const SUBSCRIPTION_STATUS_KEYS = ['active', 'paused', 'stopped'] as const;
 export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUS_KEYS)[number];
 export const SUBSCRIPTION_STATUS_LABELS: Record<SubscriptionStatus, string> = { active: 'نشط', paused: 'موقوف مؤقتًا', stopped: 'موقوف' };
+// درجة الوسم الموحّد لكل حالة اشتراك (StatusPill) — نفس الشكل للكل، الفرق في الكلمة (قرار أحمد 7 ديسمبر 2026).
+export const SUBSCRIPTION_TONES: Record<SubscriptionStatus, SubscriptionTone> = { active: 'active', paused: 'paused', stopped: 'stopped' };
 
 export const LESSON_STATUS_KEYS = ['scheduled', 'held', 'student_absent', 'teacher_absent', 'cancelled', 'rescheduled'] as const;
 export type LessonStatus = (typeof LESSON_STATUS_KEYS)[number];

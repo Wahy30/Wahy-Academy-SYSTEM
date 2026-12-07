@@ -1,13 +1,14 @@
 import { useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
 import { EmptyState, ErrorState, FilterBar, StatusBadge, ltrIsolate } from '../../../web/components';
+import { StatusPill } from '../../../web/status/StatusPill';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { FilterSelect, filterFacets, optionLabel, type FilterOption } from '../../../web/control-panel/FilterControls';
 import { formatDate } from '../../../web/format';
 import { useDirectory } from '../../../web/directory';
 import { labelFor } from '../../../web/labels';
-import { LIST_LIMIT_MAX, SUBSCRIPTION_STATUS_KEYS } from '../keys';
+import { LIST_LIMIT_MAX, SUBSCRIPTION_STATUS_KEYS, SUBSCRIPTION_TONES } from '../keys';
 import { MoneyDisplay } from './MoneyDisplay';
 import { seeMoney } from './client';
 import { validSubscriptionQuery } from './validation';
@@ -45,7 +46,7 @@ export function SubscriptionList({me,data,labels,onOpen}:{me:Me;data:Limited<Sub
     {key:'start',label:'البداية',render:s=>formatDate(s.start_date)}, {key:'end',label:'النهاية',render:s=>s.end_date?formatDate(s.end_date):'مفتوح'},
     {key:'child',label:'الطالب',render:s=>{const child=names.child(s.family_id,s.child_id),family=names.family(s.family_id);return child?<><span className="cell-main"><bdi>{child}</bdi></span>{family?.parent_name&&<span className="cell-sub">أسرة <bdi>{family.parent_name}</bdi></span>}</>:<span className="muted" data-label="طفل" data-id={s.child_id}>مش متاح</span>;}},
     {key:'teacher',label:'المدرس',render:s=>{const teacher=names.teacher(s.teacher_id);return teacher?<bdi>{teacher}</bdi>:<span className="muted" data-label="مدرس" data-id={s.teacher_id}>مش متاح</span>;}},
-    {key:'package',label:'الباقة',render:s=>s.package?labelFor(labels.packages,s.package.key):'مش متاح'}, {key:'status',label:'الحالة',render:s=><StatusBadge>{labelFor(labels.subscription_statuses,s.status)}</StatusBadge>},
+    {key:'package',label:'الباقة',render:s=>s.package?labelFor(labels.packages,s.package.key):'مش متاح'}, {key:'status',label:'الحالة',render:s=><StatusPill tone={SUBSCRIPTION_TONES[s.status]}>{labelFor(labels.subscription_statuses,s.status)}</StatusPill>},
   ];
   if(seeMoney(me)) columns.push({key:'amount',label:'المبلغ المتفق عليه',render:s=><MoneyDisplay me={me} amount={s.agreed_amount} currency={s.currency}/>});
   columns.push({key:'open',label:'رقم الاشتراك',render:s=>{const child=names.child(s.family_id,s.child_id),openLabel='فتح اشتراك '+(child??'مش متاح')+(s.package?' — '+labelFor(labels.packages,s.package.key):'');return <button type="button" className="link ref-link" data-id={s.id} title={openLabel} aria-label={openLabel} onClick={()=>onOpen(s.id)}>فتح الاشتراك</button>;}});

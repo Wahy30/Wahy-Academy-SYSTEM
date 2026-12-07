@@ -6,16 +6,27 @@
  * - `settlement`: أسماء درجات مكوّن الشريط بتاع كلود ونفس قيمها (`src/web/ribbon/state-ribbon.css`).
  * - `document`: ألوان شارة حالة المستند في أودو 14 (Bootstrap 4 اللي أودو بيشحنه):
  *   draft = info · posted = success · cancel = danger.
+ * - `request`: حالات طلب الدفع (قيد المراجعة/مؤكدة/مرفوضة) بنفس ألوان الشاشة قبل التوحيد.
+ * - `subscription`: حالات الاشتراك — لون محايد واحد للكل، والفرق في الكلمة.
  */
 import type { ReactNode } from 'react';
 import type { RibbonTone } from '../ribbon/StateRibbon';
 import './status-pill.css';
 
 export type DocumentTone = 'draft' | 'posted' | 'cancel';
-export type StatusTone = RibbonTone | DocumentTone;
-const DOCUMENT_TONES: readonly string[] = ['draft', 'posted', 'cancel'];
+// طلبات الدفع: نفس ألوان الشاشة القديمة (تحذير/نجاح/خطر) — الكومبوننت بس، مفيش لون جديد.
+export type RequestTone = 'pending' | 'confirmed' | 'rejected';
+// الاشتراكات (قرار أحمد 7 ديسمبر 2026): «نشط» و«موقوف» نفس الخلفية ونفس الإطار ونفس لون النص —
+// الفرق كلمة النص بس. الدرجتين مختلفتين في الاسم عشان الكود يفرّق، والشكل واحد في الـCSS.
+export type SubscriptionTone = 'active' | 'paused' | 'stopped';
+export type StatusTone = RibbonTone | DocumentTone | RequestTone | SubscriptionTone;
+const FAMILY: Record<string, string> = {
+  draft: 'document', posted: 'document', cancel: 'document',
+  pending: 'request', confirmed: 'request', rejected: 'request',
+  active: 'subscription', paused: 'subscription', stopped: 'subscription',
+};
 
 export function StatusPill({ tone, children, title }: { tone?: StatusTone; children: ReactNode; title?: string }) {
-  const family = tone && DOCUMENT_TONES.includes(tone) ? 'document' : 'settlement';
+  const family = (tone && FAMILY[tone]) || 'settlement';
   return <span className="status-pill" data-family={family} data-tone={tone} title={title}>{children}</span>;
 }

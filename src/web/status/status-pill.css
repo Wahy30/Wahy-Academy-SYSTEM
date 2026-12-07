@@ -1,14 +1,22 @@
 /* وسم الحالة الموحّد — الشكل هنا، والنص من الكومبوننت المستدعي. */
+/* قرار أحمد 7 ديسمبر 2026: المقاس واحد في كل الشاشات — متغيّر واحد بس لو احتجنا نغيّره.
+   والحدّ الرمادي واللون المحايد قيم ثابتة هنا مش من باليتة الصفحة: صفحة الفواتير بتقلب `--border` لبيج
+   (#E5D8BF) فكان نفس الوسم بيطلع بإطار مختلف من شاشة لشاشة. */
 .status-pill {
+  --status-pill-height: 22px;
+  --status-pill-font: .78rem;
+  --status-pill-bg: #f8faf9;
+  --status-pill-border: #e2e7e5;
+  --status-pill-ink: #33403c;
   display: inline-flex;
   align-items: center;
-  height: 22px;
+  height: var(--status-pill-height);
   padding-inline: .55rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--status-pill-border);
   border-radius: 999px;
-  background: var(--surface-2);
-  color: var(--ink-2);
-  font-size: .78rem;
+  background: var(--status-pill-bg);
+  color: var(--status-pill-ink);
+  font-size: var(--status-pill-font);
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
@@ -24,6 +32,15 @@
 /* قرار أحمد 7 ديسمبر 2026: «صادرة» و«مسددة بالكامل» نفس الأخضر بالظبط — متفرّقهمش. */
 .status-pill[data-family=document][data-tone=posted] { background: #16a34a; border-color: #15803d; color: #fff; }
 .status-pill[data-family=document][data-tone=cancel] { background: #dc3545; border-color: #bd2130; color: #fff; }
+
+/* طلبات الدفع: نفس ألوان `.billing-status-*` اللي كانت في الشاشة، بالتوكنز نفسها — صفر تغيير بصري. */
+.status-pill[data-family=request][data-tone=pending]   { background: var(--warning-soft); color: var(--warning); border-color: #f0dc9c; }
+.status-pill[data-family=request][data-tone=confirmed] { background: var(--success-soft); color: var(--success); border-color: #bfe0cd; }
+.status-pill[data-family=request][data-tone=rejected]  { background: var(--danger-soft); color: var(--danger); border-color: #f1c6c1; }
+/* الاشتراكات: «نشط» و«موقوف» (وموقوف مؤقتًا) نفس الخلفية ونفس الإطار ونفس لون النص بالحرف — الفرق الكلمة بس. */
+.status-pill[data-family=subscription][data-tone=active]  { background: #f8faf9; border-color: #e2e7e5; color: #33403c; }
+.status-pill[data-family=subscription][data-tone=paused]  { background: #f8faf9; border-color: #e2e7e5; color: #33403c; }
+.status-pill[data-family=subscription][data-tone=stopped] { background: #f8faf9; border-color: #e2e7e5; color: #33403c; }
 
 /* الشارة جوه شريط الحالة (InvoiceStatusBar): الغلاف بتاع الشريط بياخد شكله من الوسم نفسه، مش لونين فوق بعض. */
 .wahy-form-status-badge:has(.status-pill) { background: none; border: 0; padding: 0; color: inherit; }

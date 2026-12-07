@@ -1,5 +1,6 @@
 import { cloneElement, type ReactElement, type ReactNode } from 'react';
-import { DataTable, EmptyState, StatusBadge } from '../../../web/components';
+import { DataTable, EmptyState } from '../../../web/components';
+import type { RequestTone } from '../../../web/status/StatusPill';
 import { moneyText } from './money';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { TableScroll } from '../../../web/list/TableScroll';
@@ -8,8 +9,8 @@ export const noInvoiceReference = '\u2014';
 export const statusLabels:Record<string,string>={open:'غير مسددة',partial:'مسددة جزئيًا',paid:'مسددة',void:'ملغاة',draft:'مسودة',pending:'قيد المراجعة',confirmed:'مؤكدة',rejected:'مرفوضة'};
 // قرار أحمد (رِلي المنسق 2:43 ص): شارات الفاتورة والسداد لها تسمياتها — «مفتوحة/مدفوعة» للفلاتر والسجل بس.
 // قرار المنسق 7 ديسمبر 2026: «جزئي» بقى «مسوّاة جزئيًا» — نفس لفظ الشاشات، عشان المطبوع يطابقها (كان «مسددة جزئيًا»).
-// شارة حالة بسيطة (نص + باليتة `.billing-status-*`) — مستخدمة في شاشات طلبات الدفع، مش ميتة.
-export function Badge({status}:{status:string}){return <span className={'billing-status billing-status-'+status}><StatusBadge>{statusLabels[status]??'مش متاحة'}</StatusBadge></span>;}
+/** درجة حالة طلب الدفع في الوسم الموحّد — حالة مش معروفة = محايد، مش لون مخترع. */
+export const requestTone = (status: string): RequestTone | undefined => status === 'pending' ? 'pending' : status === 'confirmed' ? 'confirmed' : status === 'rejected' ? 'rejected' : undefined;
 export const settlementLabels:Record<string,string>={open:'غير مسددة',partial:'مسوّاة جزئيًا',paid:'مسددة',void:'ملغاة',draft:'مسودة'};
 /** حقل بيعرف يتعلّم لما الـAPI يرجّع خطأ على اسمه (error.field) — عقد رسائل الخطأ 4 ديسمبر:
  *  الرسالة بتسمّي الخانة، والخانة نفسها بتاخد aria-invalid عشان قارئ الشاشة يوصلها. */

@@ -8,7 +8,8 @@ import type { Family } from '../../families/ui/client';
 import { inFamilyScope } from '../../families/ui/client';
 import { canCreateRequest, canRequest, requests } from './client';
 import { PaymentForm } from './PaymentForm';
-import { Badge, Money, Pager, Result, Table } from './parts';
+import { Money, Pager, Result, Table, requestTone, statusLabels } from './parts';
+import { StatusPill } from '../../../web/status/StatusPill';
 import { ListView } from '../../../web/list/ListView';
 
 export function FamilyPaymentRequest({ me, family }: { me: Me; family: Family }) {
@@ -25,7 +26,7 @@ function SalesRequest({ me, family }: { me: Me; family: Family }) {
         <ListView label="طلباتي لهذه الأسرة" rows={p.rows} rowKey={(r) => r.id} tableLayout="plain" tableAdapter={Table} columns={[
           { key: 'paid_at', label: 'تاريخ الطلب', headerScope: 'col', render: (r) => <>{formatDate(r.paid_at)}</> },
           { key: 'amount', label: 'المبلغ المرسل', headerScope: 'col', render: (r) => <Money amount={r.amount} currency={r.currency} /> },
-          { key: 'status', label: 'الحالة', headerScope: 'col', render: (r) => <Badge status={r.status} /> }]} />
+          { key: 'status', label: 'الحالة', headerScope: 'col', render: (r) => <StatusPill tone={requestTone(r.status)}>{statusLabels[r.status] ?? 'مش متاحة'}</StatusPill> }]} />
       ) : <EmptyState message="مفيش طلبات سجلتها للأسرة دي." />}
       <Pager count={cursors.length} next={p.next_cursor} onBack={() => setCursors((c) => c.slice(0, -1))} onNext={(c) => setCursors((old) => [...old, c])} />
     </>

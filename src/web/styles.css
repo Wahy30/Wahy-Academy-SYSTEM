@@ -296,11 +296,8 @@ table > tfoot > tr::before { content: ''; display: table-cell; border-bottom: 1p
 .billing-scroll th { background: var(--surface-2) !important; color: var(--muted) !important; font-size: .78rem; }
 .billing-scroll tbody tr:hover, .billing-scroll tbody tr:focus-within { background: #f6faf8; }
 .config-notice, .billing-detail, .billing-gap, .billing-notice, .reports-period, .reports-state { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); }
-/* المصدر الوحيد لباليتة `.billing-status-*` (قرار 7 ديسمبر 2026: كانت مكرّرة في billing.css بأرقام hex وبتغلب عليها). */
-.billing-status-paid .screen-badge, .billing-status-confirmed .screen-badge { background: var(--success-soft); color: var(--success); border-color: #bfe0cd; }
-.billing-status-open .screen-badge { background: var(--info-soft); color: var(--info); border-color: #cfe0ee; }
-.billing-status-partial .screen-badge, .billing-status-pending .screen-badge { background: var(--warning-soft); color: var(--warning); border-color: #f0dc9c; }
-.billing-status-void .screen-badge, .billing-status-rejected .screen-badge { background: var(--danger-soft); color: var(--danger); border-color: #f1c6c1; }
+/* باليتة `.billing-status-*` اتشالت 7 ديسمبر 2026: مفيش حاجة بتصدر الكلاسات دي بعد ما الحالة بقت StatusPill —
+   الألوان بقت في مكوّن الوسم نفسه (web/status/status-pill.css) بدل نسختين في ملفين. */
 .billing-row-card { border-color: var(--border); border-radius: var(--radius-lg); }
 .reports-metric, .decision-metric { border-radius: var(--radius-lg); }
 .cell-status { white-space: nowrap; min-width: 6.5rem; }

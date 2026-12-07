@@ -38,8 +38,11 @@ export { SOLE_OWNER_SELF_APPROVAL };
 export async function reversePayment(ctx:Ctx,input:unknown,defer=false){
   const actor=await ledgerAuth(ctx,false,defer),v=fields(input,['payment_id','currency','mode','reason_code','reversal_reason','idempotency_key']),id=sourceId(v.payment_id),cur=currency(v.currency),key=await correctionKey('payment_reversal',v.idempotency_key);
   const mode=v.mode,why=v.reason_code,written=v.reversal_reason;
-  if((mode!=='cash_correction'&&mode!=='to_credit')||typeof why!=='string'||!['correction','duplicate_payment','recording_error','reallocate','other'].includes(why))return invalid('explicit reversal mode and reason required');
-  if(typeof written!=='string'||written.trim().length<8)return invalid('written reversal reason required');
+  // QA المحاسب (7 ديسمبر 2026): الرسالة كانت إنجليزي واحدة مش بتسمّي الحقل الناقص. بقت رسالة لكل خانة
+  // باسم الحقل والقيم المسموحة، عشان اللي بيستدعي الـAPI يعرف يصلّح إيه بالظبط.
+  if(mode!=='cash_correction'&&mode!=='to_credit')return invalid('خانة «نوع العكس» (mode) لازم تكون cash_correction (الدفعة متحسبش خالص) أو to_credit (المبلغ يفضل رصيد للأسرة).','field_invalid_format','mode');
+  if(typeof why!=='string'||!['correction','duplicate_payment','recording_error','reallocate','other'].includes(why))return invalid('خانة «كود السبب» (reason_code) لازم تكون واحدة من: correction، duplicate_payment، recording_error، reallocate، other.','field_invalid_format','reason_code');
+  if(typeof written!=='string'||written.trim().length<8)return invalid('خانة «السبب المكتوب» (reversal_reason) مطلوبة و٨ حروف على الأقل — ده اللي بيتسجل في السجل.','field_invalid_format','reversal_reason');
   const p=await livePayment(ctx,id,cur),existing=await byKey(ctx.db,key)??await byPayment(ctx.db,id);
   if(existing){same(existing,id,cur,mode,why,written.trim(),key,ctx.tx.actor);return result(ctx.db,existing);}
   // A1: the recorder must be known before any actor comparison (payments.created_by is nullable since 0022).

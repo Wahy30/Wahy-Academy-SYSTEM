@@ -499,7 +499,8 @@ describe('Phase D mutation coverage — independent fictional fixtures',()=>{
   });
   it('payment reversal rejects unknown reason, wrong Cairo posting date, unreconciled cash, and different replay facts',async()=>{
     const f=await confirmed('USD',false),p=await pay(f.f,f.i,200),v=reversalInput(p.payment_id);await enable('payment');await enable('payment_reversal');
-    await rejectedMessage(()=>reversePayment(ctx(owner),{...v,reason_code:'unknown'}),'explicit reversal mode and reason required','validation');
+    // 7 ديسمبر 2026: الرسالة بقت تسمّي الحقل (reason_code) والقيم المسموحة بدل نص إنجليزي عام.
+    await rejectedMessage(()=>reversePayment(ctx(owner),{...v,reason_code:'unknown'}),'خانة «كود السبب» (reason_code) لازم تكون واحدة من: correction، duplicate_payment، recording_error، reallocate، other.','validation');
     await rejectedMessage(()=>reversePayment(ctx(owner),v),'original payment period locked or unavailable');
     await backfillLedgerSource(ctx(),{source_type:'payment',source_id:p.payment_id});
     await run('UPDATE payments SET paid_at=?2 WHERE id=?1',p.payment_id,'2026-01-16T12:00:00.000Z');

@@ -112,8 +112,6 @@ const cols=kind==='invoices'?`i.id,i.family_id,i.reference,i.period_start,i.peri
   // 0140 (أحمد 12:48 ص): البحث برقم الفاتورة المخزّن — الشاشات بتقبل الرقم أو المعرّف الداخلي، والمعرّف مايتعرضش للموظف.
   const f=listFilter(kind,family,status,ref,2,review,q,cur);
   const range=kind==='payments'?paymentPaidAtRange(fromIso,toExclusiveIso,3+f.binds.length):{sql:'',binds:[] as string[]};
-  const sql='SELECT '+cols+' FROM '+kind+' i WHERE (?1=\'\' OR i.id<?1) AND '+f.sql+range.sql+' ORDER BY i.id DESC LIMIT ?2';
-  return (await db.prepare(sql).bind(cursor,limit,...f.binds,...range.binds).all<{id:string}>()).results;
   const sql=kind==='invoices'
     ?'SELECT '+cols+' FROM invoices i WHERE (?1=\'\' OR (COALESCE(i.invoice_date,\'\'),i.id)<((SELECT COALESCE(c.invoice_date,\'\') FROM invoices c WHERE c.id=?1),?1)) AND '+f.sql+' ORDER BY COALESCE(i.invoice_date,\'\') DESC,i.id DESC LIMIT ?2'
     :'SELECT '+cols+' FROM '+kind+' i WHERE (?1=\'\' OR i.id<?1) AND '+f.sql+range.sql+' ORDER BY i.id DESC LIMIT ?2';

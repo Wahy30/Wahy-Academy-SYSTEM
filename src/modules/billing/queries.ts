@@ -59,10 +59,22 @@ function listFilter(kind:'invoices'|'payments',family:string|null,status:string|
   if(kind==='invoices'&&status!=='void')sql+=hideReturned;
   return {sql,binds};
 }
+/**
+ * فلتر تاريخ على **وقت القبض** (قايمة الدفعات بس). from/to تواريخ القاهرة، والحد الأعلى مفتوح
+ * (to+1 يوم 00:00 القاهرة) عشان آخر يوم الشهر يبقى جوّه. بارامترات مرقّمة بتبدأ من startIndex
+ * عشان ماتتعارضش مع ?1/?2 (cursor/limit) — SQLite بيدّي `?` المجهول رقم ٢ لو ?2 لسه ماتشافش.
+ */
+export const paymentPaidAtRange = (fromIso:string|null,toExclusiveIso:string|null,startIndex:number) => {
+  let sql=''; const binds:string[]=[]; let i=startIndex;
+  if(fromIso!==null){binds.push(fromIso);sql+=' AND i.paid_at>=?'+(i++);}
+  if(toExclusiveIso!==null){binds.push(toExclusiveIso);sql+=' AND i.paid_at<?'+(i++);}
+  return {sql,binds};
+};
+
 /** عدّ الصفوف على نفس فلاتر القايمة (من غير cursor/limit) — للندّافة «1-80 / الإجمالي». */
-export async function countRows(db:D1Database,kind:'invoices'|'payments',family:string|null,status:string|null=null,ref:string|null=null,review:string|null=null,q:string|null=null,cur:string|null=null){
-  const f=listFilter(kind,family,status,ref,0,review,q,cur);
-  const row=await db.prepare('SELECT COUNT(*) AS n FROM '+kind+' i WHERE '+f.sql).bind(...f.binds).first<{n:number}>();
+export async function countRows(db:D1Database,kind:'invoices'|'payments',family:string|null,status:string|null=null,ref:string|null=null,review:string|null=null,q:string|null=null,cur:string|null=null,fromIso:string|null=null,toExclusiveIso:string|null=null){
+  const f=listFilter(kind,family,status,ref,0,review,q,cur),range=kind==='payments'?paymentPaidAtRange(fromIso,toExclusiveIso,1+f.binds.length):{sql:'',binds:[] as string[]};
+  const row=await db.prepare('SELECT COUNT(*) AS n FROM '+kind+' i WHERE '+f.sql+range.sql).bind(...f.binds,...range.binds).first<{n:number}>();
   return Number(row?.n??0);
 }
 /** الفواتير «المستقبلية»: فترتها بعد شهر ترحيل قيد الإصدار — نفس قاعدة كشف الحساب (قرار 5 ديسمبر).
@@ -75,7 +87,7 @@ export async function futureInvoiceTotals(db:D1Database,family:string|null,statu
     GROUP BY i.currency`).bind(...f.binds).all<{currency:string;n:number;total:number}>();
   return rows.results.map(r=>({currency:r.currency,count:Number(r.n),total:Number(r.total)}));
 }
-export async function listRows(db:D1Database,kind:'invoices'|'payments',family:string|null,cursor:string,limit:number,status:string|null=null,ref:string|null=null,review:string|null=null,q:string|null=null,cur:string|null=null){
+export async function listRows(db:D1Database,kind:'invoices'|'payments',family:string|null,cursor:string,limit:number,status:string|null=null,ref:string|null=null,review:string|null=null,q:string|null=null,cur:string|null=null,fromIso:string|null=null,toExclusiveIso:string|null=null){
   // Invoices carry the settled amount (same ALLOCATED as the payment guards) so screens can show what is still due.
   // FIN-47: القايمة بترجع النقدي والمسدد منفصلين. قبل كده كانت بترجع المسدد باسم paid_amount، فأي عميل جديد كان هياخد ٧٠
   // لمكان ٣٠ في نفس الفاتورة اللي صورة الفاتورة بتقول عليها ٣٠ نقدي.
@@ -89,8 +101,9 @@ const cols=kind==='invoices'?`i.id,i.family_id,i.reference,i.period_start,i.peri
   // Newest first: ULID order tracks creation order, so a fresh invoice or payment lands on page 1, not the last page.
   // 0140 (أحمد 12:48 ص): البحث برقم الفاتورة المخزّن — الشاشات بتقبل الرقم أو المعرّف الداخلي، والمعرّف مايتعرضش للموظف.
   const f=listFilter(kind,family,status,ref,2,review,q,cur);
-  const sql='SELECT '+cols+' FROM '+kind+' i WHERE (?1=\'\' OR i.id<?1) AND '+f.sql+' ORDER BY i.id DESC LIMIT ?2';
-  return (await db.prepare(sql).bind(cursor,limit,...f.binds).all<{id:string}>()).results;
+  const range=kind==='payments'?paymentPaidAtRange(fromIso,toExclusiveIso,3+f.binds.length):{sql:'',binds:[] as string[]};
+  const sql='SELECT '+cols+' FROM '+kind+' i WHERE (?1=\'\' OR i.id<?1) AND '+f.sql+range.sql+' ORDER BY i.id DESC LIMIT ?2';
+  return (await db.prepare(sql).bind(cursor,limit,...f.binds,...range.binds).all<{id:string}>()).results;
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Until the integrator approves the historical cutover, do not introduce API spend into the legacy store for a currency already represented in Billing.

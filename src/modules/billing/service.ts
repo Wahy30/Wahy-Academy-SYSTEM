@@ -3,7 +3,7 @@ import { ApiError, type Authorization } from '../../contracts/api';
 import type { Tx } from '../../contracts/module';
 import type { Role } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
-import { cairoToday } from '../../shared/time';
+import { addDays, CAIRO_TZ, zonedToUtc, cairoToday } from '../../shared/time';
 import { readConfig } from '../../config/read';
 import { familyNameStates } from '../families/queries';
 import { PAYMENT_WITHOUT_JOURNAL_WARNING } from './payment-journal-alert';
@@ -154,7 +154,7 @@ export async function list(ctx:Ctx,kind:'invoices'|'payments',q:Record<string,st
   requireScope(ctx.auth,'billing.read');
   // عيب 7 ديسمبر 2026: أي مفتاح زيادة كان بيرفض الطلب كله بـfield_unknown («الصفحة مش متزامنة»)،
   // فالفلتر الصح (status) كان يبان مرفوض. دلوقتي الرفض بيسمّي المفتاح، والرسالة بتقول «مش مدعوم».
-  const unsupported=Object.keys(q).find(k=>!['family_id','limit','cursor','status','reference','count','review','q','currency'].includes(k)||q[k]?.length!==1);
+  const unsupported=Object.keys(q).find(k=>!['family_id','limit','cursor','status','reference','count','review','q','currency','from','to'].includes(k)||q[k]?.length!==1);
   if(unsupported!==undefined)return invalid('unsupported query parameter','filter_unsupported',unsupported);
   const status=q.status?.[0]??null,family=q.family_id?.[0]??null,cursor=q.cursor?.[0]??'',raw=q.limit?.[0]??'50',limit=Number(raw);
   if((family!==null&&!isId(family))||(q.cursor!==undefined&&!isId(cursor)))return invalid('invalid family or cursor','field_invalid_format');
@@ -172,7 +172,16 @@ export async function list(ctx:Ctx,kind:'invoices'|'payments',q:Record<string,st
   // بحث نصي على السيرفر: بيدخل في نفس فلتر القايمة والعدّ، فالندّافة والعدّاد بيتقاسوا عليه (عيب QA 5 ديسمبر).
   const qRaw=q.q?.[0]??null,search=qRaw===null?null:qRaw.trim();
   if(search!==null&&(search.length===0||search.length>60))return invalid('invalid search','field_invalid_format','q');
-  const rows=await listRows(ctx.db,kind,family,cursor,limit+1,status,ref,review,search,cur),page=rows.slice(0,limit) as ({id:string;family_id:string;total?:number;status?:string;allocated?:number})[];
+  // فلتر تاريخ القبض (7 ديسمبر 2026): تواريخ القاهرة، والحد الأعلى مفتوح على بداية اليوم اللي بعد to.
+  const fromRaw=q.from?.[0]??null,toRaw=q.to?.[0]??null;
+  if((fromRaw!==null||toRaw!==null)&&kind!=='payments')return invalid('date filter is for payments only','filter_unsupported',fromRaw!==null?'from':'to');
+  const isDay=(v:string)=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v));
+  if(fromRaw!==null&&!isDay(fromRaw))return invalid('invalid from date','field_invalid_format','from');
+  if(toRaw!==null&&!isDay(toRaw))return invalid('invalid to date','field_invalid_format','to');
+  if(fromRaw!==null&&toRaw!==null&&fromRaw>toRaw)return invalid('بداية الفلتر بعد نهايته. صحّح التاريخين وجرّب تاني.','field_invalid_format','from');
+  const fromIso=fromRaw===null?null:zonedToUtc(fromRaw,'00:00',CAIRO_TZ).toISOString();
+  const toIso=toRaw===null?null:zonedToUtc(addDays(toRaw,1),'00:00',CAIRO_TZ).toISOString();
+  const rows=await listRows(ctx.db,kind,family,cursor,limit+1,status,ref,review,search,cur,fromIso,toIso),page=rows.slice(0,limit) as ({id:string;family_id:string;total?:number;status?:string;allocated?:number})[];
   // Family names for any human user who holds billing.read (route-guarded: owner, admin, accountant). Decision 5 Dec: whoever may view the invoice sees the name.
   // Service tokens get null with state 'restricted'. Anonymized cards give null with state 'erased'.
   const p=ctx.auth.principal,human=p.kind==='user';
@@ -198,7 +207,8 @@ export async function list(ctx:Ctx,kind:'invoices'|'payments',q:Record<string,st
   });
   // «1-80 / الإجمالي»: العدّ بيتحسب على نفس الفلاتر، وبيتبعت بس لما الشاشة تطلبه (count=1) عشان شكل الرد القديم ما يتغيرش.
   const wantTotal=q.count?.[0]==='1';
-  const total=wantTotal?await countRows(ctx.db,kind,family,status,ref,review,search,cur):undefined;
+  // المطابقة الآلية محتاجة العدد مع كل صفحة (AC7): لما from/to موجودين العدد بيتبعت دايمًا.
+  const total=(wantTotal||fromRaw!==null||toRaw!==null)?await countRows(ctx.db,kind,family,status,ref,review,search,cur,fromIso,toIso):undefined;
   // «منها N فواتير لفترات مستقبلية»: العدّ من السيرفر على نفس الفلاتر — الفواتير المستقبلية مش لازم تبقى في الصفحة المحمّلة.
   const future=wantTotal&&kind==='invoices'?await futureInvoiceTotals(ctx.db,family,status,ref,review,search):undefined;
   return {rows:shaped,next_cursor:rows.length>limit?page[page.length-1]!.id:null,...(total===undefined?{}:{total}),...(future===undefined?{}:{future_total:future})};

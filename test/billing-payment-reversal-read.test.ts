@@ -111,3 +111,25 @@ describe('قايمة الدفعات بترجّع علم reversed', () => {
     expect(rows.every((x) => typeof x.reversed === 'boolean')).toBe(true);
   });
 });
+
+// AC5 (ملف مطابقة الدفعات، 7 ديسمبر 2026): دفعة 00:30 القاهرة يوم 1 ديسمبر لازم تقع في ديسمبر مش نوفمبر.
+describe('فلتر تاريخ القبض على قايمة الدفعات', () => {
+  it('الحد الشهري بتوقيت القاهرة، والعدد بيرجع مع الصفحة', async () => {
+    const inv = await invoice((await createCard('+12025550' + String(800 + phone++))).family.id);
+    const pay = await req('POST', '/billing/payments', 'admin', { family_id: inv.f, amount: 100, currency: 'USD', paid_at: '2026-11-30T22:30:00.000Z', idempotency_key: crypto.randomUUID(), txn_ref: null, allocations: [{ invoice_id: inv.id, amount: 100 }] });
+    expect(pay.status).toBe(200);
+    const id = pay.json.payment_id as string;
+    const dec = await req('GET', '/billing/payments?from=2026-12-01&to=2026-12-31&limit=100', 'admin');
+    expect(dec.status).toBe(200);
+    expect((dec.json.rows as { id: string }[]).some((r) => r.id === id)).toBe(true);
+    expect(dec.json.total).toBeGreaterThanOrEqual(1);
+    const nov = await req('GET', '/billing/payments?from=2026-11-01&to=2026-11-30&limit=100', 'admin');
+    expect(nov.status).toBe(200);
+    expect((nov.json.rows as { id: string }[]).some((r) => r.id === id)).toBe(false);
+  });
+  it('فلتر التاريخ للدفعات بس، والتواريخ الغلط بتترفض باسم الحقل', async () => {
+    expect((await req('GET', '/billing/invoices?from=2026-12-01', 'admin')).json.error).toMatchObject({ reason: 'filter_unsupported', field: 'from' });
+    expect((await req('GET', '/billing/payments?from=2026-13-01', 'admin')).json.error).toMatchObject({ reason: 'field_invalid_format', field: 'from' });
+    expect((await req('GET', '/billing/payments?from=2026-12-31&to=2026-12-01', 'admin')).json.error).toMatchObject({ reason: 'field_invalid_format', field: 'from' });
+  });
+});

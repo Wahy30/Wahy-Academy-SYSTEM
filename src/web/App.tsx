@@ -118,9 +118,9 @@ function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor,
     case 'adSpend': return <AdSpend me={me} />;
     case 'staff': return <Staff me={me} onOpenPayroll={canOpenPage(me, 'staffPayroll') ? () => navigate('staffPayroll') : undefined} />;
     case 'staffPayroll': return <StaffPayroll me={me} />;
-    case 'payroll': return <Payroll me={me} />;
-    case 'payrollRead': return <Payroll me={me} mode="read" />;
-    case 'payrollOwn': return <Payroll me={me} mode="own" />;
+    case 'payroll': return <Payroll me={me} record={args.record} onOpen={(id) => navigate('payroll', { record: id })} onBack={() => navigate('payroll')} />;
+    case 'payrollRead': return <Payroll me={me} mode="read" record={args.record} onOpen={(id) => navigate('payrollRead', { record: id })} onBack={() => navigate('payrollRead')} />;
+    case 'payrollOwn': return <Payroll me={me} mode="own" record={args.record} onOpen={(id) => navigate('payrollOwn', { record: id })} onBack={() => navigate('payrollOwn')} />;
     case 'tasks': return <Tasks me={me} record={args.record} onOpen={(id) => navigate('tasks', { record: id })} onCreate={() => navigate('tasks', { record: 'new' })} onBack={() => navigate('tasks')} onOpenFamily={openFamily} />;
     case 'users': return <Users meId={me.user.id} />;
     case 'permissions': return <Permissions me={me} />;

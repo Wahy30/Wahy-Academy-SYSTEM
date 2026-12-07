@@ -109,9 +109,18 @@ export const ROUTE_TABLE = {
   ledgerAudit: [{ key: 'ledgerAudit', label: 'سجل المراجعة', section: 'accounts' }],
   expenses: [{ key: 'expenses', label: 'المصروفات والصرف الإعلاني', section: 'accounts' }],
   adSpend: [{ key: 'adSpend', label: 'الصرف الإعلاني', section: 'accounts' }],
-  payroll: [{ key: 'payroll', label: 'مرتبات المدرسين', section: 'accounts' }],
-  payrollRead: [{ key: 'payrollRead', label: 'استحقاقات المدرسين', section: 'accounts' }],
-  payrollOwn: [{ key: 'payrollOwn', label: 'مرتباتي', section: 'accounts' }],
+  payroll: [
+    { key: 'payroll', label: 'مرتبات المدرسين', section: 'accounts' },
+    { key: 'payroll.record', label: 'استحقاق مرتب', section: 'accounts', args: { record: '*' }, parent: 'payroll' },
+  ],
+  payrollRead: [
+    { key: 'payrollRead', label: 'استحقاقات المدرسين', section: 'accounts' },
+    { key: 'payrollRead.record', label: 'استحقاق مرتب', section: 'accounts', args: { record: '*' }, parent: 'payrollRead' },
+  ],
+  payrollOwn: [
+    { key: 'payrollOwn', label: 'مرتباتي', section: 'accounts' },
+    { key: 'payrollOwn.record', label: 'استحقاق مرتب', section: 'accounts', args: { record: '*' }, parent: 'payrollOwn' },
+  ],
   staff: [{ key: 'staff', label: 'العاملين', section: 'accounts' }],
   staffPayroll: [{ key: 'staffPayroll', label: 'مرتبات العاملين', section: 'accounts' }],
   users: [{ key: 'users', label: 'المستخدمين', section: 'settings' }],

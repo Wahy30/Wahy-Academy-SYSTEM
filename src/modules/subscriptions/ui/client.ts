@@ -76,18 +76,21 @@ export async function listPackages(me:Me,signal:AbortSignal):Promise<Package[]>{
   const rows=array(await api<unknown>('GET','/subscriptions/packages',undefined,signal),'packages').map(v=>parsePackage(v,me));
   if(!unique(rows))throw malformed();return orderedPackages(rows);
 }
-export async function listLessons(me:Me,q:LessonQuery,own:Teacher|null,signal:AbortSignal,after?:{starts_at:string;id:string}):Promise<Limited<Lesson>>{
+/** newest: شاشة الحصص (زي أودو) بتطلب الأحدث الأول من السيرفر، والمؤشر بيكمّل في نفس الاتجاه. */
+export async function listLessons(me:Me,q:LessonQuery,own:Teacher|null,signal:AbortSignal,after?:{starts_at:string;id:string},newest=false):Promise<Limited<Lesson>>{
   if(!readLessons(me))throw denied();
   if(permissionScope(me,'subscriptions.read')==='own'&&!ownProfile(me,own))throw denied();
   if(!validLessonQuery(q))throw invalid();
   if(q.teacher_id&&!inLessonScope(me,{teacher_id:q.teacher_id},own))throw denied();
   const p=new URLSearchParams({from:q.from,to:q.to,limit:String(q.limit)});for(const k of ['status','teacher_id','subscription_id'] as const)if(q[k])p.set(k,q[k]);
+  if(newest)p.set('order','desc');
   if(after)p.set('after',after.starts_at+'|'+after.id);
   const body=await api<{lessons?:unknown[];total?:unknown}>('GET','/lessons?'+p,undefined,signal);
   const rows=array(body,'lessons').map(parseLesson);
   const total=typeof body.total==='number'?body.total:undefined;
   if(!unique(rows))throw malformed();
-  return {rows:orderedLessons(rows.filter(r=>inLessonScope(me,r,own)&&(!q.teacher_id||q.teacher_id===r.teacher_id)&&(!q.status||q.status===r.status)&&(!q.subscription_id||q.subscription_id===r.subscription_id)&&r.cairo.date>=q.from&&r.cairo.date<q.to)),limitReached:rows.length>=q.limit,...(rows.length>=q.limit?{next:{starts_at:rows[rows.length-1]!.starts_at,id:rows[rows.length-1]!.id}}:{}),...(total===undefined?{}:{total})};
+  const kept=orderedLessons(rows.filter(r=>inLessonScope(me,r,own)&&(!q.teacher_id||q.teacher_id===r.teacher_id)&&(!q.status||q.status===r.status)&&(!q.subscription_id||q.subscription_id===r.subscription_id)&&r.cairo.date>=q.from&&r.cairo.date<q.to));
+  return {rows:newest?kept.reverse():kept,limitReached:rows.length>=q.limit,...(rows.length>=q.limit?{next:{starts_at:rows[rows.length-1]!.starts_at,id:rows[rows.length-1]!.id}}:{}),...(total===undefined?{}:{total})};
 }
 // The server scopes family detail; never keep the full family payload or contacts.
 export async function familyNames(me:Me,id:string,signal:AbortSignal):Promise<FamilyNames>{

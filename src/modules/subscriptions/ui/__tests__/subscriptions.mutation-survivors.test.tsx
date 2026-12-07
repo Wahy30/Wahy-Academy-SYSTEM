@@ -78,9 +78,9 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
     vi.stubGlobal('fetch',vi.fn(async(url:string)=>fakeBackend(url,{lessons:[row]})));
     await render(<Lessons me={me()}/>);
     const cells=Array.from(host.querySelectorAll('tbody tr td'));
-    expect(cells[0]?.querySelector('[data-id]')?.getAttribute('data-id')).toBe(lesson.id);
+    expect(cells[1]?.querySelector('[data-id]')?.getAttribute('data-id')).toBe(lesson.id); // «الوقت» بقى أول عمود (7 ديسمبر)
     // عمود «الوقت» فيه سطر القاهرة وسطر توقيت الأسرة (غير محدد لما الأسرة مش محددة).
-    expect(cells[3]?.textContent).toContain('غير محدد');
+    expect(cells[0]?.textContent).toContain('غير محدد');
     expect(host.querySelector('[role=alert]')).toBeNull();
   });
 
@@ -166,7 +166,7 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
     expect(spy).not.toHaveBeenCalled();expect(f.mock.calls.filter(([url])=>urlPath(url)==='/api/lessons')).toHaveLength(0);
     await act(async()=>slow.resolve(response({teacher:own,availability:[]})));
     expect(spy).toHaveBeenCalledTimes(1);
-    expect(spy).toHaveBeenCalledWith(actor,expect.objectContaining({limit:100}),own,expect.any(AbortSignal));
+    expect(spy).toHaveBeenCalledWith(actor,expect.objectContaining({limit:100}),own,expect.any(AbortSignal),undefined,true); // الأحدث الأول (7 ديسمبر)
     expect(host.querySelector('[data-id="'+lesson.id+'"],[title="'+lesson.id+'"]')).not.toBeNull();
   });
 

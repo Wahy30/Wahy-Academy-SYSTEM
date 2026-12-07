@@ -92,11 +92,12 @@ table.lv-table > thead > tr::before, table.lv-table > tbody > tr::before { conte
 
 .lv-table { width: 100%; border-collapse: collapse; font-size: var(--list-font); }
 
-.lv-table thead th { position: sticky; top: 0; z-index: 2; height: var(--list-head-h); padding: 0 .5rem; background: var(--surface-2); border-bottom: 1px solid var(--border); color: var(--muted); font-weight: 700; font-size: .78rem; text-align: start; white-space: nowrap; }
+/* رأس زي أودو (7 ديسمبر): أبيض، عنوان غامق بحجم الصفوف، وخط أغمق تحته. */
+.lv-table thead th { position: sticky; top: 0; z-index: 2; height: var(--list-head-h); padding: 0 .6rem; background: var(--surface); border-bottom: 1px solid var(--border-strong); color: var(--ink); font-weight: 700; font-size: var(--list-font); text-align: start; white-space: nowrap; }
 
-.lv-table tbody td { height: var(--list-row-h); padding: 0 .5rem; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.lv-table tbody td { height: var(--list-row-h); padding: 0 .6rem; border-bottom: 1px solid #eceff0; vertical-align: middle; }
 
-.lv-table tbody tr:hover { background: var(--brand-soft); }
+.lv-table tbody tr:hover { background: #f4f6f6; }
 
 .lv-table tbody tr.lv-clickable { cursor: pointer; }
 
@@ -210,7 +211,7 @@ main table.lv-table { overflow: visible; }
        على حاوية الصفحة، مش إزاحة جوه الجدول. */
     inset-block-start: 0;
     z-index: 3;
-    background: var(--surface-2);
+    background: var(--surface); /* أبيض زي أودو (7 ديسمبر) */
   }
 }
 
@@ -224,3 +225,40 @@ main table.lv-table { overflow: visible; }
 
 :is(.screen-table-scroll,.billing-scroll,.table-scroll)[role=region] { overscroll-behavior-x: contain; }
 :is(.screen-table-scroll,.billing-scroll,.table-scroll)[role=region]:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+
+/* ---------- صفحات الليست بكامل الشاشة + شكل أودو (طلب أحمد 7 ديسمبر 2026) ----------
+   العلامة html[data-layout="list"] بيحطها الشل (src/web/list/layout.ts) على صفحات الليست بس، ومش على سجل مفتوح.
+   - المحتوى بعرض الشاشة: مفيش padding جانبي ولا خلفية رمادي ولا كروت حوالين الجدول.
+   - الجدول زي أودو: رأس أبيض بخط غامق وخط تحته، صفوف 33px بخط 13px، فاصل رفيع بين الصفوف، hover رمادي فاتح.
+   - العناوين والشروحات اللي فوق الجدول بتفضل (فيها معلومات)، بس بمسافات صغيرة. */
+html[data-layout="list"] body { background: var(--surface); }
+html[data-layout="list"] .content > main { padding: 0 0 7rem; background: var(--surface); }
+html[data-layout="list"] main :is(.card, .billing-panel, .config-panel, .reports-panel) { background: transparent; border: 0; border-radius: 0; box-shadow: none; padding: 0; margin: 0; }
+html[data-layout="list"] main .screen-heading { margin: 0; padding: .4rem 1rem 0; }
+html[data-layout="list"] main .screen-heading h2 { display: none; } /* العنوان موجود في شريط التحكم (المسار) */
+html[data-layout="list"] main :is(p.hint, .billing-intro, .billing-table-note, .lv-scroll-hint, [role="status"].hint) { margin: .3rem 1rem; font-size: .8rem; }
+html[data-layout="list"] main :is(.billing-panel-heading, .screen-actions, .screen-filters, .tabs, [role="tablist"]) { padding-inline: 1rem; }
+html[data-layout="list"] main .billing-list-heading { display: none; } /* «سجل الفواتير / تابع حالة…» تكرار للمسار */
+html[data-layout="list"] main :is(.screen-table-scroll, .billing-scroll, .table-scroll, .import-scroll) { border: 0; border-radius: 0; box-shadow: none; background: var(--surface); }
+html[data-layout="list"] main table { box-shadow: none; border-radius: 0; width: 100%; }
+/* الشاشات اللي ليها عرض أقصى (billing-screen 86rem…) بتتفرد بعرض الشاشة على صفحات الليست بس. */
+html[data-layout="list"] main [class*="-screen"] { max-width: none; margin-inline: 0; }
+html[data-layout="list"] main .list-empty, html[data-layout="list"] main .loading-state { padding-inline: 1rem; }
+
+/* الجدول نفسه — كل جداول صفحات الليست (المكوّن الموحد بكل أشكاله: compact وresponsive وplain). */
+@media (min-width: 701px) {
+  html[data-layout="list"] main table :is(thead th) { height: var(--list-head-h); padding: 0 .6rem; background: var(--surface); color: var(--ink); font-size: var(--list-font); font-weight: 700; border-bottom: 1px solid var(--border-strong); white-space: nowrap; text-align: start; }
+  html[data-layout="list"] main table tbody :is(td, th) { height: var(--list-row-h); padding: .25rem .6rem; font-size: var(--list-font); line-height: 1.35; border-bottom: 1px solid #eceff0; vertical-align: middle; }
+  html[data-layout="list"] main table tbody tr:hover > :is(td, th) { background: #f4f6f6; }
+  html[data-layout="list"] main table tbody tr.lv-selected > :is(td, th) { background: var(--brand-soft); }
+  html[data-layout="list"] main table :is(th, td):first-child { padding-inline-start: 1rem !important; }
+  html[data-layout="list"] main table :is(th, td):last-child { padding-inline-end: 1rem !important; }
+  html[data-layout="list"] main .families-table :is(th, td).families-name { background: var(--surface); }
+  html[data-layout="list"] main table .lv-num { color: var(--muted); background: inherit; font-weight: 400; }
+  html[data-layout="list"] main table thead th .lv-sort { font-weight: 700; color: var(--ink); }
+  html[data-layout="list"] main table :is(.cell-sub) { font-size: .74rem; }
+  html[data-layout="list"] main table :is(td, th) :is(button.link, a.link) { min-height: 0; padding-block: 0; line-height: 1.35; }
+  /* عمود «#» العام (عدّاد CSS على الجداول القديمة) بنفس شكل الليست: أبيض وخفيف */
+  html[data-layout="list"] main table > thead > tr::before { background: var(--surface); color: var(--muted); border-bottom: 1px solid var(--border-strong); font-size: var(--list-font); padding-inline: 1rem .4rem; }
+  html[data-layout="list"] main table > tbody > tr::before { background: inherit; border-bottom: 1px solid #eceff0; font-weight: 400; font-size: .78rem; padding-inline: 1rem .4rem; }
+}

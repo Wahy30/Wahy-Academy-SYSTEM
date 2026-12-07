@@ -27,7 +27,7 @@ export function Trials({me}:{me:Me}){
   const labels=useResource(allowed?'trial-labels':null,trialLabels,LABELS_STALE_MS),catalogs=labels.resource.status==='ready'?labels.resource.data:null;
   const teacherRead=useResource(scopeReady&&!ownScope&&readTeachers(me)?'trial-teachers':null,s=>listTeachers(me,'',s)),teachers=teacherRead.resource.status==='ready'?teacherRead.resource.data:own?[own]:[];
   const familyChoices=useResource(scopeReady&&bookable&&view.kind==='list'?'trial-family-filter':null,s=>bookingFamilies(me,undefined,s));
-  const list=useResource(scopeReady&&validList(query)?'trial-list:'+JSON.stringify(query):null,s=>listTrials(me,query,own,s)),rows=list.resource.status==='ready'?list.resource.data:[];
+  const list=useResource(scopeReady&&validList(query)?'trial-list:'+JSON.stringify(query):null,s=>listTrials(me,query,own,s,true)),rows=list.resource.status==='ready'?list.resource.data:[];
   const names=useDirectory(me,rows.map(t=>t.family_id),false);
   const detailId=view.kind==='detail'||view.kind==='rebook'?view.id:null;
   const detail=useResource(scopeReady&&detailId?'trial:'+detailId:null,s=>getTrial(me,detailId!,own,s));
@@ -96,10 +96,10 @@ export function Trials({me}:{me:Me}){
       {!registered && filters}
       {!validList(query)&&<ErrorState message="راجع فلاتر البحث والتواريخ."/>}{list.resource.status==='loading'&&<LoadingState/>}{list.resource.status==='error'&&<ErrorState message={list.resource.message} retry={list.reload}/>}
       {list.resource.status==='ready'&&<>{rows.length>=query.limit&&<p className="hint">النتائج محدودة. ضيّق فترة البحث أو الفلاتر لعرض باقي التجارب.</p>}{!rows.length?<EmptyState/>:<ListView label="قائمة التجارب" rows={rows} rowKey={t=>t.id} tableLayout="responsive" columns={[
-      { key:'child_family', label:'الطفل / الأسرة', render:t=><>{names.child(t.family_id,t.child_id)?<><span className="cell-main"><bdi>{names.child(t.family_id,t.child_id)}</bdi></span>{names.family(t.family_id)?.parent_name&&<span className="cell-sub">أسرة <bdi>{names.family(t.family_id)!.parent_name}</bdi></span>}</>:<span data-id={t.family_id+' / '+t.child_id}>مش متاح</span>}</> },
-      { key:'teacher', label:'المدرس', render:t=><><NameText>{teachers.find(x=>x.id===t.teacher_id)?.name??('…'+t.teacher_id.slice(-6))}</NameText></> },
       { key:'cairo', label:'القاهرة', render:t=><><TimeSide side={t.cairo}/></> },
       { key:'client', label:'توقيت الأسرة', render:t=><><TimeSide side={t.client}/></> },
+      { key:'child_family', label:'الطفل / الأسرة', render:t=><>{names.child(t.family_id,t.child_id)?<><span className="cell-main"><bdi>{names.child(t.family_id,t.child_id)}</bdi></span>{names.family(t.family_id)?.parent_name&&<span className="cell-sub">أسرة <bdi>{names.family(t.family_id)!.parent_name}</bdi></span>}</>:<span data-id={t.family_id+' / '+t.child_id}>مش متاح</span>}</> },
+      { key:'teacher', label:'المدرس', render:t=><><NameText>{teachers.find(x=>x.id===t.teacher_id)?.name??('…'+t.teacher_id.slice(-6))}</NameText></> },
       { key:'status', label:'الحالة وجروب الواتساب', render:t=><><StatusBadge>{labelFor(catalogs.trial_statuses,t.status)}</StatusBadge><GroupStatus trial={t}/></> },
       { key:'report', label:'التقرير', render:t=><>{t.report?'مسجل':'لسه مفيش تقرير'}</> },
       { key:'trial', label:'التجربة', render:t=><><button className="link" type="button" data-id={t.id} aria-label={"فتح التجربة: "+(names.child(t.family_id,t.child_id)??"طفل بدون اسم")} disabled={busy} onClick={()=>navigate({kind:'detail',id:t.id})}>فتح التجربة</button></> }

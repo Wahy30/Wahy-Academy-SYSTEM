@@ -72,10 +72,11 @@ export function ProgressReports({ me, onOpen }: { me: Me; onOpen: (reportId: str
       {listPage && <ListView label="تقارير التقدم" rows={items(listPage)} rowKey={r => r.id} tableLayout="responsive"
         empty={<EmptyState message={search || statusFilter || monthFilter ? 'مفيش تقارير مطابقة للفلتر.' : 'مفيش تقارير لسه.'} />}
         columns={[
+          // الفترة أول عمود (طلب أحمد 7 ديسمبر)؛ السيرفر بيرتب الأحدث شهر الأول.
+          { key: 'month', label: 'الفترة', render: r => <>{r.month}{r.version > 1 ? ` · نسخة ${r.version}` : ''}</> },
           { key: 'child', label: 'الطالب', render: r => <NameText>{r.child_name}</NameText> },
           { key: 'family', label: 'الأسرة', render: r => <NameText>{r.family_name ?? 'أسرة بدون اسم'}</NameText> },
           { key: 'teacher', label: 'المدرس', render: r => <NameText>{r.teacher_name}</NameText> },
-          { key: 'month', label: 'الفترة', render: r => <>{r.month}{r.version > 1 ? ` · نسخة ${r.version}` : ''}</> },
           { key: 'state', label: 'الحالة', render: r => <><div className="report-badges"><StatusBadge>{CONTENT_LABEL[r.content_state]}</StatusBadge><StatusBadge>{SEND_LABEL[r.send_state]}</StatusBadge></div>
             {r.sent_to_parent_at && <div className="hint">اتبعت {formatInstant(r.sent_to_parent_at)}</div>}</> },
           { key: 'open', label: '', mobileLabel: null, render: r => <div className="screen-actions"><button type="button" className="link" onClick={() => onOpen(r.id)}>{r.content_state === 'draft' ? 'فتح وكتابة' : 'فتح التقرير'}</button></div> },

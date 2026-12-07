@@ -7,7 +7,7 @@ import { NameText, EmptyState, ErrorState, FilterBar, LabelSelect, LoadingState,
 import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { useToolbar, type ViewMode } from '../../../web/shell/ControlPanel';
-import { formatInstant, formatInstantShort } from '../../../web/format';
+import { cairoDay, formatDate, formatInstant, formatInstantShort } from '../../../web/format';
 import { labelFor, nextStepLabel } from '../../../web/labels';
 import { FamilyForm } from './FamilyForm';
 import { FamilyDetail } from './FamilyDetail';
@@ -47,7 +47,8 @@ function FamilyList({me,labels,onOpen,onCreate,onImport}:{me:Me;labels:FamilyLab
   return <>
     {resource.status==='loading'&&<LoadingState/>}{resource.status==='error'&&<ErrorState message={resource.message} retry={reload}/>}
     {resource.status==='ready'&&(()=>{const rows=(resource.data.families ?? []).filter(f=>inFamilyScope(me,f));
-      const columns: ListColumn<(typeof rows)[number]>[] = [{key:'family',label:'الأسرة',render:f=><><button className="link" type="button" onClick={()=>onOpen(f.id)}><NameText>{f.parent_name??'أسرة بدون اسم'}</NameText></button>{f.matched_child&&<p className="hint">الطفل: <NameText>{f.matched_child}</NameText>{phones&&f.primary_phone?' · آخر 4 أرقام: '+f.primary_phone.replace(/[^0-9]/g,'').slice(-4):''}</p>}</>}];
+      // زي أودو (طلب أحمد 7 ديسمبر): تاريخ الإضافة أول عمود، والسيرفر بيرتب الأحدث الأول (f.id DESC = ترتيب الإنشاء).
+      const columns: ListColumn<(typeof rows)[number]>[] = [{key:'created',label:'تاريخ الإضافة',render:f=>formatDate(cairoDay(f.created_at)||null,'مش متاح')},{key:'family',label:'الأسرة',headerClassName:'families-name',cellClassName:'families-name',render:f=><><button className="link" type="button" onClick={()=>onOpen(f.id)}><NameText>{f.parent_name??'أسرة بدون اسم'}</NameText></button>{f.matched_child&&<p className="hint">الطفل: <NameText>{f.matched_child}</NameText>{phones&&f.primary_phone?' · آخر 4 أرقام: '+f.primary_phone.replace(/[^0-9]/g,'').slice(-4):''}</p>}</>}];
       if(phones) columns.push({key:'phone',label:'رقم التواصل',dir:'ltr',render:f=>f.primary_phone??'مش محدد'});
       columns.push({key:'stage',label:'المرحلة',render:f=>labels?labelFor(labels.stages,f.stage_key):'…'},{key:'priority',label:'الأولوية',render:f=>(f.priority&&PRIORITY_LABELS[f.priority])||'مش محددة'});
       if(phones) columns.push({key:'next',label:'الخطوة التالية',render:f=>nextStepLabel(f.next_step)||'مش محدد'});

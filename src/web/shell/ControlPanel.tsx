@@ -7,6 +7,7 @@ import { pageLabel } from '../Navigation';
 import { DETAIL_PARENT, sectionForRoute } from './sections';
 import type { Crumb, PanelConfig } from '../control-panel/types';
 import { controlPanelLabels as text } from '../labels';
+import { isListLayout } from '../list/layout';
 // قرار أحمد 7 ديسمبر: شريط واحد بشكل واحد في كل الشاشات (شكل الفواتير). بقى في كل صفحة، فمبقاش فيه فايدة من التحميل المتأخر.
 import OdooControlPanel from '../ControlPanel';
 
@@ -59,6 +60,13 @@ export function PanelHost({ page, args, familyId, onNavigate, me, children }: { 
     ro?.observe(el); window.addEventListener('resize', measure);
     return () => { active = false; ro?.disconnect(); window.removeEventListener('resize', measure); style.removeProperty('--cp-h'); };
   }, [panel, noPanel]);
+  // صفحة ليست (طلب أحمد 7 ديسمبر): علامة على <html> زي --cp-h، والـCSS بيفرد المحتوى بعرض الشاشة.
+  const listLayout = isListLayout(page, familyId, cfg?.view?.mode);
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    if (listLayout) root.dataset.layout = 'list'; else delete root.dataset.layout;
+    return () => { delete root.dataset.layout; };
+  }, [listLayout]);
   // صفحة الأقسام (قرار أحمد 5 ديسمبر 2026): مفيش شريط تحكم خالص — لا قوائم ولا شريط فتات.
   // الصفحة أيقونات الأقسام بس، والمزوّد بيفضل عشان أي شاشة جوه تقدر تسجّل إعداداتها.
   if (noPanel) return <PanelCtx.Provider value={store}>{children}

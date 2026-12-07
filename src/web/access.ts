@@ -1,63 +1,20 @@
-import { scopeFor, type Permission } from '../contracts/permissions';
 import type { Me } from './api';
 import { expenseAllowed } from '../contracts/expense-access';
 import { payrollAllowed } from '../contracts/payroll-access';
 import { adSpendAllowed } from '../contracts/ad-spend-access';
 
-export const can = (me: Me, permission: Permission): boolean => me.permissions.includes(permission);
-export const permissionScope = (me: Me, permission: Permission) => can(me,permission)?(me.scopes===undefined?scopeFor(me.user.role,permission):me.scopes[permission]??null):null;
+import { can, permissionScope } from './routes/perm';
+import { ROUTES, type Page } from './routes/table';
+export { can, permissionScope };
 // UI only: live ledgerAuth additionally verifies an active, non-deleted human actor and a fresh transaction.
 // قرار 5 ديسمبر 2026 (فحص QA للمحاسب): البوابة على الصلاحية نفسها مش على اسم الدور — أي دور عنده billing.recordPayment بنطاق all بيفتح الشاشة.
 export const ledgerUiGrant = (me: Me): boolean => permissionScope(me,'billing.recordPayment')==='all';
 export const expenseUiGrant = (me: Me): boolean => expenseAllowed('write',me.user.role,p=>permissionScope(me,p));
 export const expenseReadUiGrant = (me: Me): boolean => expenseAllowed('read',me.user.role,p=>permissionScope(me,p));
 export const manualAdUiGrant = (me: Me): boolean => ledgerUiGrant(me)&&me.user.role==='owner'&&permissionScope(me,'adSpend.manage')==='all'&&permissionScope(me,'adSpend.read')==='all';
-export const PAGES = [
-  { key: 'launcher', label: 'الأقسام' },
-  { key: 'home', label: 'الرئيسية' }, // القسم اسمه «الداشبورد» — العنصر «الرئيسية» عشان مفيش تكرار (QA جيميناي)
-  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  { key: 'decisionMetrics', label: 'لوحة القرارات' },
-  { key: 'reports', label: 'التقارير' },
-  { key: 'families', label: 'الأسر' },
-  { key: 'pipeline', label: 'مراحل المبيعات' },
-  { key: 'conversations', label: 'المحادثات' },
-  { key: 'broadcasts', label: 'الإرسال لشريحة' },
-  { key: 'teachers', label: 'المدرسين' },
-  { key: 'trials', label: 'التجارب' },
-  { key: 'subscriptions', label: 'الاشتراكات' },
-  { key: 'lessons', label: 'الحصص' },
-  { key: 'progressReports', label: 'تقارير التقدم' },
-  { key: 'progressReport', label: 'تقرير تقدم' }, // صفحة الكتابة الكاملة (قرار 4: صفحة مش لوحة تحت القايمة)
-  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  { key: 'tasks', label: 'المهام' },
-  { key: 'billing', label: 'فواتير الأسر' },
-  { key: 'billingStatement', label: 'كشف حساب الأسرة' },
-  { key: 'corrections', label: 'المدينون المتأخرون' },
-  { key: 'issueInvoice', label: 'إصدار فاتورة' },
-  { key: 'prices', label: 'الباقات والأسعار' },
-  { key: 'financeSettings', label: 'إعدادات الحسابات' },
-  { key: 'ledgerReports', label: 'تقارير الحسابات وإقفال الشهر' },
-  { key: 'exchangeRates', label: 'أسعار الصرف' },
-  { key: 'ledgerAccounts', label: 'شجرة الحسابات' },
-  { key: 'ledgerTreasury', label: 'الأرصدة والتحويلات' },
-  { key: 'fxSettings', label: 'مصدر سعر الصرف' },
-  { key: 'aging', label: 'أعمار الديون' }, // بند م20: تقرير قراءة للمالك والمحاسب
-  { key: 'ledgerAudit', label: 'سجل المراجعة' },
-  { key: 'expenses', label: 'المصروفات والصرف الإعلاني' },
-  { key: 'adSpend', label: 'الصرف الإعلاني' },
-  { key: 'payroll', label: 'مرتبات المدرسين' },
-  { key: 'payrollRead', label: 'استحقاقات المدرسين' },
-  { key: 'payrollOwn', label: 'مرتباتي' },
-  { key: 'staff', label: 'العاملين' },
-  { key: 'staffPayroll', label: 'مرتبات العاملين' },
-  { key: 'users', label: 'المستخدمين' },
-  { key: 'permissions', label: 'صلاحيات الأدوار' },
-  { key: 'systemHealth', label: 'صحة السيستم' },
-  { key: 'settings', label: 'الإعدادات' },
-  { key: 'imports', label: 'الاستيراد' },
-  { key: 'account', label: 'حسابي' },
-] as const;
-export type Page = (typeof PAGES)[number]['key'];
+// الصفحات = السطور الأساسية في جدول المسارات (key = اسم الصفحة). مفيش قايمة صفحات تانية — الاسم والمسار من src/web/routes/table.ts.
+export const PAGES: readonly { key: Page; label: string }[] = ROUTES.filter(r => r.key === r.page).map(r => ({ key: r.page, label: r.label }));
+export type { Page };
 export function canOpenPage(me: Me, page: Page): boolean {
   switch (page) {
     case 'home': return true;

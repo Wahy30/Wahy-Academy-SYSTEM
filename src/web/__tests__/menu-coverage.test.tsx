@@ -47,3 +47,48 @@ it.each([...ROLES])('أقسام صفحة الأقسام لـ%s جزء من SECTI
   const ids = launcherSections(me(role)).map(s => s.id);
   expect(ids).toEqual(LAUNCHER_ORDER.filter(k => ids.includes(k)));
 });
+
+// ---- خطوة ١: جدول المسارات هو المصدر الوحيد ----
+import { parseHash, toHash } from '../hash-route';
+import { IDENTITY_ROWS, resolveRow, routeOf, routeRow } from '../routes/resolve';
+import { ROUTES } from '../routes/table';
+
+it('كل بند منيو جاي من سطر في جدول المسارات، والاسم هو اسم السطر بالحرف', () => {
+  for (const s of SECTIONS) for (const i of [...s.items.flatMap(itemPages), ...(s.settings ? [s.settings] : [])]) {
+    expect(i.route, s.key + ' · ' + i.label).toBeDefined();
+    expect(i.label).toBe(routeRow(i.route!).label);
+  }
+});
+
+it('هوية كل سطر (path) فريدة، والمفاتيح فريدة', () => {
+  const keys = ROUTES.map(r => r.key), paths = IDENTITY_ROWS.map(r => r.path);
+  expect(keys.length).toBe(new Set(keys).size);
+  expect(paths.filter((p, i) => paths.indexOf(p) !== i)).toEqual([]);
+});
+
+it('الرابط المبني من أي سطر بيرجع لنفس السطر (مسار حقيقي بيعيش الريفريش)', () => {
+  for (const row of IDENTITY_ROWS) {
+    if (row.key === 'launcher') continue;
+    // صفحة ليها سطر لتابها الافتراضي: الصفحة نفسها أب (حاوية)، والهوية هي سطر التاب.
+    if (row.defaultTab && IDENTITY_ROWS.some(r => r.page === row.page && r.tab === row.defaultTab && !r.record)) { expect(resolveRow({ page: row.page as never, args: {} })?.tab).toBe(row.defaultTab); continue; }
+    const back = parseHash(toHash(routeOf(row, { id: 'REC1', draft: 'DRAFT1' })));
+    expect(back, row.key).not.toBeNull();
+    expect(resolveRow(back!)?.key, row.key).toBe(row.key);
+  }
+});
+
+it('كل بند منيو مؤقت (alias) بيشاور على هوية موجودة بنفس الصفحة', () => {
+  for (const r of ROUTES.filter(r => 'alias' in r && r.alias)) {
+    const target = routeRow((r as { alias: string }).alias);
+    expect(target.alias, r.key).toBeUndefined();
+    expect(target.page, r.key).toBe(r.page);
+    expect(target.path, r.key).toBe(r.path);
+  }
+});
+
+it('الأب (parent) موجود ومفيش دايرة', () => {
+  for (const row of IDENTITY_ROWS) {
+    const seen = new Set<string>();
+    for (let r: typeof row | undefined = row; r; r = r.parent ? routeRow(r.parent) : undefined) { expect(seen.has(r.key), row.key).toBe(false); seen.add(r.key); }
+  }
+});

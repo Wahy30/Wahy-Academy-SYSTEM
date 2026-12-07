@@ -16,7 +16,7 @@ describe('طلبات الدفع حسب الدور', () => {
   beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
   afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
   it('المحاسب بياخد سطر واحد بيقول مين يقدر يعتمد، ومفيش جدول ولا نداء للطلبات', async () => {
-    const fetch = vi.fn(async () => new Response(JSON.stringify({ rows: [], next_cursor: null }), { headers: { 'content-type': 'application/json' } }));
+    const fetch = vi.fn(async (_url: string) => new Response(JSON.stringify({ rows: [], next_cursor: null }), { headers: { 'content-type': 'application/json' } }));
     vi.stubGlobal('fetch', fetch);
     await act(async () => root.render(<Billing me={accountant} initialTab="requests" />));
     // بادئة ثابتة من نص السطر — مش النص كله بالحرف (قاعدة: التست مش مربوط بنص رسالة بالحرف).

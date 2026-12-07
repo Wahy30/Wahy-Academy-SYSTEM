@@ -136,7 +136,10 @@ describe('billing screen pilot',()=>{
     await act(async()=>issuedLink!.click());
     expect(window.location.hash).toBe('#/billing/'+id);
   });
-  it('sales form never calls invoice or payment lists',async()=>{const fetch=vi.fn();vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<PaymentForm me={sales} mode="request" fixedFamily={{id:family,parent_name:'أسرة تجريبية'}}/>));expect(host.textContent).toContain('اختيار الفواتير للمبيعات لسه مش متاح');expect(host.textContent).toContain('وسيلة الدفع');expect(fetch).not.toHaveBeenCalled();await expect(requests(sales,new AbortController().signal)).rejects.toMatchObject({status:403});});
+  it('sales form never calls invoice or payment lists',async()=>{const fetch=vi.fn();vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<PaymentForm me={sales} mode="request" fixedFamily={{id:family,parent_name:'أسرة تجريبية'}}/>));// عقد ٧ ديسمبر ٢٠٢٦ (عيب D): الفورم كان بيوري «وسيلة الدفع» رمادي بسبب داخلي («الـ API الحالي لا يدعم»)،
+  // و«اختيار الفواتير للمبيعات لسه مش متاح». الاتنين اتشالوا: وسيلة الدفع مش حقل في الطلب أصلًا، وسطر التخصيص
+  // بقى يقول اللي يتعمل. الحارس الحقيقي اللي بيفضل زي ما هو: صفر نداءات لستة الفواتير أو الدفعات.
+  expect(host.textContent).not.toContain('وسيلة الدفع');expect(host.textContent).not.toContain('لسه مش متاح');expect(host.textContent).toContain('اكتب معرّف الفاتورة');expect(fetch).not.toHaveBeenCalled();await expect(requests(sales,new AbortController().signal)).rejects.toMatchObject({status:403});});
 
   // شريط التحكم على شاشة الفواتير: بحث برقم الفاتورة، فلاتر سريعة بدل كروت العدادات، تجميع حقيقي، وندّافة 1-80 / الإجمالي.
   it('invoices control panel: reference search, quick filters, real grouping, pager with the total',async()=>{

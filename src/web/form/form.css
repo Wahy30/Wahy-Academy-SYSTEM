@@ -98,7 +98,7 @@ main:has(.wahy-form-view[data-record]) .screen-heading:not(.wahy-form-view *) { 
      و`overflow-y: hidden` — يعني ٦٠٠ بكسل من سجل التغييرات مش موجودة على الشاشة ومش قابلة للوصول.
      القاعدة: الشاتر بيسكرول جوّه نفسه، مش مع المستند ومش بيتقص. `auto` بيسيب القايمة تسكرول لو حصلها
      حصر ارتفاع، ولو ماحصلش (زي الحالة المقيسة) العمود نفسه هو اللي بيسكرول — المحتوى بيوصل في الحالتين. */
-  .wahy-form-view[data-record] .wahy-form-aside { display: flex; flex-direction: column; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; position: sticky; inset-block-start: var(--shell-bar-h, 46px); align-self: start; max-block-size: calc(100dvh - var(--shell-bar-h, 46px) - var(--cp-h, 0px)); }
+  .wahy-form-view[data-record] .wahy-form-aside { display: flex; flex-direction: column; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; position: sticky; inset-block-start: calc(var(--shell-bar-h, 46px) + var(--cp-h, 0px)); align-self: start; max-block-size: calc(100dvh - var(--shell-bar-h, 46px) - var(--cp-h, 0px)); }
   .wahy-form-view[data-record] .wahy-form-aside .chatter { display: flex; flex-direction: column; flex: 1 1 auto; min-block-size: 0; }
   /* قياس الصفحة الحقيقية (7 ديسمبر 2026 على c4e21c25): القايمة كان ليها سكرول خاص بيها clientHeight 1237
      مقابل scrollHeight 1240 — 3 بكسل شريط جوه عمود بيسكرول أصلاً. شريط جوه شريط. القايمة مالهاش سكرول:
@@ -119,7 +119,9 @@ main:has(.wahy-form-view[data-record]) .screen-heading:not(.wahy-form-view *) { 
      الصفحة هي اللي بتسكرول، والمستند بياخد طوله الطبيعي. */
   .wahy-form-view[data-record] { block-size: auto; min-block-size: calc(100dvh - var(--shell-bar-h, 46px) - var(--cp-h, 0px)); overflow: visible; }
   .wahy-form-view[data-record] > .wahy-form-layout { min-block-size: 0; }
-  .wahy-form-view[data-record] .wahy-form-statusbar-slot { position: sticky; inset-block-start: 0; z-index: 6; }
+  /* قرار ٧ ديسمبر ٢٠٢٦: شريط الحالة بيلزق تحت لوحة التحكم (breadcrumb + الأزرار) مش فوقها —
+     اللوحة نفسها sticky عند --shell-bar-h، فالشريط بيبدأ بعدها بمسافة ارتفاعها --cp-h. */
+  .wahy-form-view[data-record] .wahy-form-statusbar-slot { position: sticky; inset-block-start: calc(var(--shell-bar-h, 46px) + var(--cp-h, 0px)); z-index: 6; }
 }
 @container wahy-form (min-width: 1260px) {
   .wahy-form-view[data-record] > .wahy-form-layout[data-has-aside=true] { flex: 1 1 auto; block-size: auto; grid-template-rows: auto; align-items: start; }

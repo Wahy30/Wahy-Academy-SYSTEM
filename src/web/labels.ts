@@ -105,8 +105,6 @@ export const controlPanelLabels = {
   noResults: 'مفيش نتائج',
   previous: 'الصفحة السابقة',
   next: 'الصفحة التالية',
-  firstPage: 'دي أول صفحة.',
-  lastPage: 'مفيش صفحة تالية.',
   exportVisible: 'تصدير الصفحة الظاهرة CSV',
   exportEmpty: 'مفيش صفوف ظاهرة للتصدير بالفلاتر الحالية.',
   refresh: 'تحديث',

@@ -50,7 +50,7 @@ it('الترقيم: «تالية» بتظهر لما فيه مؤشر وبتعت�
   const next = button('التالية')!;
   expect(next.disabled).toBe(false);
   expect(button('السابقة')!.disabled).toBe(true);
-  expect(host.textContent).toContain('دي أول صفحة.');
+  expect(host.textContent).not.toContain('دي أول صفحة.');
   calls.length = 0;
   await act(async () => next.click()); await act(async () => {});
   expect(calls.some(u => queryOf(u).get('cursor') === CURSOR)).toBe(true);
@@ -58,7 +58,7 @@ it('الترقيم: «تالية» بتظهر لما فيه مؤشر وبتعت�
   expect(button('السابقة')!.disabled).toBe(false);
   await act(async () => button('السابقة')!.click()); await act(async () => {});
   expect(host.textContent).toContain('صفحة 1');
-  expect(host.textContent).toContain('دي أول صفحة.');
+  expect(host.textContent).not.toContain('دي أول صفحة.');
 });
 
 it('«اكتب التقرير» بيفتح التقرير الجديد بالاشتراك والشهر بتاع القايمة (من غير الشهر الحفظ كان بيترفض)', async () => {

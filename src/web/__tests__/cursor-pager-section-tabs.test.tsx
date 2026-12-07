@@ -11,8 +11,14 @@ it.each([true,false])('cursor pager keeps its presentation and guards opaque cur
   const back=vi.fn(),forward=vi.fn();
   const render=(count:number,next:string|null)=>act(async()=>root.render(<CursorPager count={count} next={next} onBack={back} onNext={forward} className="original" reasonPrefix="sample" combinedReason={combined}/>));
   const buttons=()=>[...host.querySelectorAll<HTMLButtonElement>('button')],click=async(index:number)=>act(async()=>buttons()[index]!.click());
-  await render(0,null);expect(buttons().map(b=>b.disabled)).toEqual([true,true]);expect(host.querySelectorAll('[role="status"]')).toHaveLength(combined?1:2);
-  for(const button of buttons())expect(host.querySelector('#'+button.getAttribute('aria-describedby'))).not.toBeNull();
+  await render(0,null);expect(buttons().map(b=>b.disabled)).toEqual([true,true]);
+  // قرار 7 ديسمبر 2026: اتشال النص اللي بيشرح حالة السهم عند أول/آخر صفحة — السهم بيتعطل ورقم الصفحة هو الدليل.
+  expect(host.textContent).toContain('صفحة 1');
+  expect(host.textContent).not.toContain('دي أول صفحة.');
+  expect(host.textContent).not.toContain('مفيش صفحة تالية.');
+  // الحالة الوحيدة اللي لسه بتشرح هي «مفيش صفحات تانية.» (الترقيم المشترك combined)، ومرة واحدة بس.
+  expect(host.querySelectorAll('[role="status"]')).toHaveLength(combined?1:0);
+  if(combined)for(const button of buttons())expect(host.querySelector('#'+button.getAttribute('aria-describedby'))).not.toBeNull();
   await click(0);await click(1);expect(back).not.toHaveBeenCalled();expect(forward).not.toHaveBeenCalled();
   await render(0,'opaque|token');await click(1);expect(forward).toHaveBeenCalledExactlyOnceWith('opaque|token');expect(back).not.toHaveBeenCalled();
   await render(1,null);await click(0);expect(back).toHaveBeenCalledTimes(1);expect(host.textContent).toContain('صفحة 2');expect(buttons()[1]!.disabled).toBe(true);

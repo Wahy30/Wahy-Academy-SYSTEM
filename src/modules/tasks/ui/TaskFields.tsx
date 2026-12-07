@@ -48,9 +48,9 @@ export function FamilyField({me,value,onChange,busy,contact}:FieldProps&{contact
     {resource.status==='ready'&&<>
       <ChoiceSelect label="اختيار الأسرة" choices={choices} value={value} onChange={onChange} busy={busy}/>
       <div className="screen-actions">
-        <button type="button" className="link" disabled={busy||!cursors.length} {...reasonAttrs(busy ? 'الطلب شغال دلوقتي.' : !cursors.length ? 'دي أول صفحة.' : null, 'task-families-prev')} onClick={()=>setCursors(c=>c.slice(0,-1))}>الأسر السابقة</button>
+        <button type="button" className="link" disabled={busy||!cursors.length} {...reasonAttrs(busy ? 'الطلب شغال دلوقتي.' : null, 'task-families-prev')} onClick={()=>setCursors(c=>c.slice(0,-1))}>الأسر السابقة</button>
         <button type="button" className="link" disabled={busy||!resource.data.next_cursor} {...reasonAttrs(busy ? 'الطلب شغال دلوقتي.' : !resource.data.next_cursor ? 'مفيش أسر تانية في البحث ده.' : null, 'task-families-next')} onClick={()=>{const next=resource.data.next_cursor;if(next)setCursors(c=>[...c,next]);}}>عرض المزيد</button>
-        {busy ? <DisabledReason id="task-families-prev">الطلب شغال دلوقتي.</DisabledReason> : !cursors.length ? <DisabledReason id="task-families-prev">دي أول صفحة.</DisabledReason> : null}
+        {busy && <DisabledReason id="task-families-prev">الطلب شغال دلوقتي.</DisabledReason>}
         {!busy && !resource.data.next_cursor && <DisabledReason id="task-families-next">مفيش أسر تانية في البحث ده.</DisabledReason>}
       </div>
     </>}

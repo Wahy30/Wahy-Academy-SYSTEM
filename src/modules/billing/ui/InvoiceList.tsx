@@ -214,15 +214,11 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
     pager: status === 'draft' ? (draftList.length ? {
       from: draftIndex * pageSize + 1, to: Math.min(draftIndex * pageSize + pageSize, draftList.length), total: draftList.length,
       canPrev: draftIndex > 0, canNext: draftIndex < draftPages - 1,
-      prevReason: draftIndex > 0 ? null : text.firstPage,
-      nextReason: draftIndex < draftPages - 1 ? null : text.lastPage,
       onPrev: () => setDraftPage(draftIndex - 1),
       onNext: () => setDraftPage(draftIndex + 1),
     } : undefined) : page ? {
       from, to, total,
       canPrev: cursors.length > 0, canNext: !!page?.next_cursor,
-      prevReason: cursors.length ? null : text.firstPage,
-      nextReason: page?.next_cursor ? null : text.lastPage,
       onPrev: () => { setCursors(c => c.slice(0, -1)); setSelected([]); },
       onNext: () => { const n = page?.next_cursor; if (n) { setCursors(c => [...c, { id: n, offset: to }]); setSelected([]); } },
     } : undefined,

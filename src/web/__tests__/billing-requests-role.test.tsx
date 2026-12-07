@@ -46,4 +46,21 @@ describe('طلبات الدفع حسب الصلاحية', () => {
     expect(buttons).toContain('تأكيد');
     expect(visible(host.textContent)).not.toContain(visible(REQUESTS_REVIEW_NOTE));
   });
+
+  // قرار ٧ ديسمبر ٢٠٢٦: فلتر الحالة كان بيتنسى — `?tab=requests&status=confirmed` بيفتح على «قيد المراجعة».
+  // بقى الفلتر جزء من الـroute: الرابط بيفتح على اللي المستخدم شايفه، والفلتر بيكتب في الرابط.
+  it('فلتر الحالة بييجي من الرابط وبيكتب فيه', async () => {
+    window.location.hash = '#/billing?tab=requests&status=confirmed';
+    const fetch = vi.fn(async (_url: string) => new Response(JSON.stringify({ rows: [], next_cursor: null, total: 0 }), { headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetch);
+    await act(async () => root.render(<Billing me={accountant} initialTab="requests" initialStatus="confirmed" />));
+    const select = host.querySelector('select') as HTMLSelectElement;
+    expect(select.value).toBe('confirmed');
+    expect(calls(fetch).some(u => u.includes('/billing/payment-requests') && u.includes('status=confirmed'))).toBe(true);
+    // «كل الحالات» بتتكتب status=all عشان الرابط يفضل مطابق للشاشة.
+    await act(async () => { select.value = ''; select.dispatchEvent(new Event('change', { bubbles: true })); await new Promise(r => setTimeout(r, 20)); });
+    expect(window.location.hash).toContain('status=all');
+    expect(window.location.hash).toContain('tab=requests');
+    window.location.hash = '';
+  });
 });

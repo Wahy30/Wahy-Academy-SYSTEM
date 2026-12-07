@@ -7,8 +7,9 @@ import { EmptyState, PageHeader } from '../../../web/components';
 import { formatDate, formatInstant } from '../../../web/format';
 import { useResource } from '../../../web/useResource';
 import { useToolbar } from '../../../web/shell/ControlPanel';
+import { parseHash, toHash, type PageArgs } from '../../../web/hash-route';
 import { readFamilies, inFamilyScope } from '../../families/ui/client';
-import { validId, billingGaps, canRecord, canCreateRequest, canRequest, canReturn, payments, readBilling, canDecide, type Invoice, type Mode } from './client';
+import { validId, billingGaps, canRecord, canCreateRequest, canRequest, canReturn, payments, readBilling, canDecide, type Invoice, type Mode, type RequestStatus } from './client';
 import { AllocationList, Badge, Money, Pager, RecordPaymentNote, RequestsReviewNote, Result, ResponsiveRows, ReturnedVoidNote, SettlementBadge, Unavailable, UnavailableInline, noInvoiceReference, statusLabels } from './parts';
 import { InvoicePageScreen } from './invoice/InvoicePageScreen';
 import { InvoiceLifecycle } from './invoice/InvoiceLifecycle';
@@ -17,11 +18,12 @@ import { PaymentRequests } from './PaymentRequests';
 import { InvoiceList,useInvoiceListState } from './InvoiceList';
 type Tab='invoices'|'payments'|'requests';
 const tabOf=(v?:string):Tab=>v==='payments'?'payments':v==='requests'?'requests':'invoices';
-export function Billing({me,initialInvoiceId,initialTab,onOpenDraftEditor,onOpenInvoice,onCloseInvoice}:{me:Me;initialInvoiceId?:string;initialTab?:string;onOpenDraftEditor?:(familyId:string,draftId?:string)=>void;onOpenInvoice?:(invoiceId:string)=>void;onCloseInvoice?:()=>void}){
+const requestStatusOf=(s?:string):RequestStatus|''=>s===undefined?'pending':(s==='pending'||s==='confirmed'||s==='rejected'?s:'');
+export function Billing({me,initialInvoiceId,initialTab,initialStatus,onOpenDraftEditor,onOpenInvoice,onCloseInvoice}:{me:Me;initialInvoiceId?:string;initialTab?:string;initialStatus?:string;onOpenDraftEditor?:(familyId:string,draftId?:string)=>void;onOpenInvoice?:(invoiceId:string)=>void;onCloseInvoice?:()=>void}){
   if(!readBilling(me))return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
-  return <Screen key={me.user.id+accessKey(me)} me={me} initialInvoiceId={initialInvoiceId} initialTab={initialTab} onOpenDraftEditor={onOpenDraftEditor} onOpenInvoice={onOpenInvoice} onCloseInvoice={onCloseInvoice}/>;
+  return <Screen key={me.user.id+accessKey(me)} me={me} initialInvoiceId={initialInvoiceId} initialTab={initialTab} initialStatus={initialStatus} onOpenDraftEditor={onOpenDraftEditor} onOpenInvoice={onOpenInvoice} onCloseInvoice={onCloseInvoice}/>;
 }
-function Screen({me,initialInvoiceId,initialTab,onOpenDraftEditor,onOpenInvoice,onCloseInvoice}:{me:Me;initialInvoiceId?:string;initialTab?:string;onOpenDraftEditor?:(familyId:string,draftId?:string)=>void;onOpenInvoice?:(invoiceId:string)=>void;onCloseInvoice?:()=>void}){
+function Screen({me,initialInvoiceId,initialTab,initialStatus,onOpenDraftEditor,onOpenInvoice,onCloseInvoice}:{me:Me;initialInvoiceId?:string;initialTab?:string;initialStatus?:string;onOpenDraftEditor?:(familyId:string,draftId?:string)=>void;onOpenInvoice?:(invoiceId:string)=>void;onCloseInvoice?:()=>void}){
   const [tab,setTab]=useState<Tab>(tabOf(initialTab)),[cursors,setCursors]=useState<string[]>([]),[detail,setDetail]=useState<string|null>(null),[form,setForm]=useState<{mode:Mode;invoice?:Invoice}|null>(null),[revision,setRevision]=useState(0),[lifecycleId,setLifecycleId]=useState<string|null>(null),[localOpenId,setOpenIdState]=useState<string|null>(initialInvoiceId&&validId(initialInvoiceId)?initialInvoiceId:null);
   const listState=useInvoiceListState();
   const managed=!!onCloseInvoice,openId=managed?(initialInvoiceId&&validId(initialInvoiceId)?initialInvoiceId:null):localOpenId;
@@ -29,6 +31,14 @@ function Screen({me,initialInvoiceId,initialTab,onOpenDraftEditor,onOpenInvoice,
   useEffect(()=>{setForm(null);setLifecycleId(null);},[initialInvoiceId]);
   // تابات القسم في الشريط العلوي هي المصدر الوحيد للتبديل بين الفواتير/المدفوعات/طلبات الدفع
   useEffect(()=>{const t=tabOf(initialTab);setTab(prev=>{if(prev===t)return prev;setCursors([]);setDetail(null);return t;});},[initialTab]);
+  // قرار ٧ ديسمبر ٢٠٢٦: فلتر حالة طلبات الدفع بقى جزء من الـroute — `?tab=requests&status=confirmed` بيفتح على
+  // «مؤكد»، والفلتر بيكتب في الرابط، والرجوع من المتصفح بيرجّع نفس الحالة. الافتراضي لما مفيش `status`
+  // هو «قيد المراجعة» (قرار أحمد)، و«كل الحالات» بتتكتب `status=all` عشان الرابط يفضل مطابق للشاشة.
+  const [requestStatus,setRequestStatus]=useState<RequestStatus|''>(()=>requestStatusOf(initialStatus));
+  useEffect(()=>{setRequestStatus(requestStatusOf(initialStatus));setCursors([]);setDetail(null);},[initialStatus]);
+  const changeRequestStatus=(next:RequestStatus|'')=>{ setRequestStatus(next); const current=parseHash(window.location.hash); if(!current)return;
+    const args:PageArgs={...current.args,tab:'requests',status:next||'all'}; const h=toHash({...current,args});
+    if(window.location.hash!==h) window.history.pushState(window.history.state,'',h); };
   // اسم الأسرة: المخزن في سجل الفاتورة أولًا (الدليل أول صفحة بس)، وبعدين حالة الـ API: مخفي بطلب صاحبه (erased) ≠ أسرة بدون اسم (unnamed) ≠ غير متاح (الدليل لسه ما اتحمّلش أو الأسرة مش فيه).
   // أداء (5 ديسمبر، جرد Gemini §8.1): شيلنا طلب families?limit=25 اللي كان بيتعمل على كل فتح لمجرد حل أسماء.
   // السجل نفسه بيحمل family_name وحالته، والنداء ده كان بيتستخدم في الحالات النادرة اللي الاسم فيها ناقص.
@@ -52,7 +62,7 @@ function Screen({me,initialInvoiceId,initialTab,onOpenDraftEditor,onOpenInvoice,
           بقت بتترسم لأي حد عنده `billing.read` بنطاق all (`readBilling` = نفس بوابة السيرفر)، والأزرار
           لوحدها هي اللي بتختفي مع `canDecide` — مفيش استثناء لدور هنا. */}
       {tab==='requests'&&!canDecide(me)&&<RequestsReviewNote/>}
-      {tab==='requests'&&readBilling(me)&&<PaymentRequests me={me} familyName={name} onChanged={change}/>}
+      {tab==='requests'&&readBilling(me)&&<PaymentRequests me={me} familyName={name} onChanged={change} status={requestStatus} onStatus={changeRequestStatus}/>}
       </section></>}
   </ViewContainer>;
 }

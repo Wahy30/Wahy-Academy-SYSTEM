@@ -5,7 +5,7 @@
 .billing-screen .screen-heading, .billing-form .screen-heading { margin: 0; gap: 1rem; }
 .billing-screen .screen-heading h2 { font-size: clamp(1.45rem, 2.4vw, 2rem); letter-spacing: -.025em; color: #49391d; }
 .billing-intro, .billing-panel-heading p, .billing-form header p { margin: .25rem 0 0; color: #6d604e; }
-.billing-screen button, .billing-form button { min-height: 42px; font-weight: 600; }
+.billing-screen button, .billing-form button { font-weight: 600; }
 .billing-tabs { display: flex; flex-wrap: wrap; gap: .45rem; border-block-end: 1px solid #e3d6bc; padding-block-end: .5rem; }
 .billing-tabs button { background: transparent; color: #665335; border: 1px solid transparent; padding: .55rem 1.2rem; }
 .billing-tabs button[aria-pressed=true] { background: #fff; color: #6e4f18; border-color: #d8bd82; box-shadow: 0 2px 5px #5c42100d; }
@@ -111,7 +111,6 @@
 .billing-tabs button[aria-pressed=true],.reports-tabs button[aria-pressed=true] { color:var(--primary); background:var(--success-soft); border-color:#BDD6CB; box-shadow:none; }
 .billing-secondary,.followup-screen button.followup-secondary { color:var(--primary); border-color:var(--border); background:var(--surface); }
 .billing-screen input,.billing-screen select,.billing-form input,.billing-form select,.billing-dialog select,.billing-dialog textarea,.reports-screen input,.followup-screen select,.funnel-screen select { border-color:var(--border); color:var(--ink); }
-.billing-screen button,.billing-form button,.billing-dialog button,.sales-column button,.sales-row button,.sales-form button { min-height:44px; }
 /* الطول بس — المقاس بقى واحد في status-pill.css. */
 .billing-screen .screen-badge,.reports-screen .screen-badge { white-space:normal; overflow-wrap:anywhere; }
 .billing-scroll,.reports-desktop-reasons .screen-table-scroll,.followup-desktop .screen-table-scroll { max-height:65vh; overflow:auto; border-color:var(--border);  scrollbar-gutter: stable; }

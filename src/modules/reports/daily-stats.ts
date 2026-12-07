@@ -64,6 +64,12 @@ export async function readFunnelSummary(db:D1Database,from:string,to:string,basi
   return (await snapshot(db,windowOf(from,to,basis))).counts;
 }
 
+/** قرار أحمد ٧ ديسمبر ٢٠٢٦: التقرير الأسبوعي مكانش بيعرض غير «مش متاح» لما الملخص اليومي لسه ما اتحسبش.
+ *  بنحسب لحظيًا من نفس المصدر (نفس استعلامات اليوم) بدل ما نسيب الشاشة معلّقة على job. */
+export async function liveFunnelCounts(db:D1Database,from:string,to:string,basis:FunnelBasis='event_date'):Promise<FunnelCounts>{
+  return sourceCounts(db,windowOf(from,to,basis));
+}
+
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Monitor the actively prioritized MTD window, not every rotating historical window.
 export async function readCurrentFunnelFreshness(db:D1Database,today:string){

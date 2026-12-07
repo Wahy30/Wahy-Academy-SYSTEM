@@ -27,7 +27,9 @@ describe('daily_stats: source parity, completeness and privacy', () => {
     const before = await statRows();
     expect(await cached()).toBeNull();
     expect(await verifyFunnelSummary(env.DB, from, to)).toBeNull();
-    expect((await get()).json).toMatchObject({entered:null,converted:null,summary_status:'unavailable',samples:{converted:null,entered:{qualified:null}}});
+    // قرار أحمد ٧ ديسمبر ٢٠٢٦: الملخص المخزّن لسه بيتفرّق عن الصفر (cached() = null)، لكن التقرير نفسه مبقاش يوقف على
+    // «مش متاح» — بيحسب لحظيًا من نفس المصدر. العقد القديم كان بيعرض الشاشة معلّقة للأبد.
+    expect((await get()).json).toMatchObject({entered:{},converted:0,summary_status:'available',samples:{converted:{count:0,small_sample:true}}});
     expect(await statRows()).toBe(before);
     expect(await warmFunnel(from,to)).toBe(true);
     expect(await cached()).toEqual(await live());
@@ -61,7 +63,8 @@ describe('daily_stats: source parity, completeness and privacy', () => {
     const a=(await createCard('+12125550904')).family.id,b=(await createCard('+12125550905')).family.id;
     await warmFunnel(from,to);const before=await statRows();
     await history('late1',a,'new_conversation','qualified','2027-04-30');
-    expect(await cached()).toBeNull();expect((await get()).json.converted).toBeNull();
+    expect(await cached()).toBeNull();// الملخص بقى قديم (cached = null)، لكن التقرير بيحسب لحظيًا فمش بيرجع null — قرار أحمد ٧ ديسمبر ٢٠٢٦
+    expect((await get()).json.converted).toBe(0);
     const tx=statsTx();expect(await writeFunnelSummary(env.DB,tx,from,to)).toBe(true);
     await history('late2',b,'new_conversation','qualified','2027-05-01');
     await expect(tx.commit()).rejects.toMatchObject({code:'conflict'});

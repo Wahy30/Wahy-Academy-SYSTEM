@@ -3,7 +3,7 @@ import { ApiError, type Authorization } from '../../contracts/api';
 import { STAGE_KEYS, type StageKey } from '../../contracts/types';
 import { CAIRO_TZ, cairoToday, isIsoDate, localDate, zonedToUtc } from '../../shared/time';
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-import { readFunnelSummary } from './daily-stats';
+import { liveFunnelCounts, readFunnelSummary } from './daily-stats';
 import { firstConversationCounts, funnelStageEvidence, funnelStageFamilies, undocumentedPathFamilies } from './first-conversation';
 import { INITIAL_STAGE } from '../pipeline/keys';
 import { hoursReport } from '../subscriptions/queries';
@@ -55,9 +55,11 @@ export async function funnel(ctx: Ctx, q: Params) {
   const stored = await readFunnelSummary(ctx.db, from, to,basis);
   // منطق العد التراكمي بيتغير، والملخص المخزّن ممكن يكون قديم أو لسه ما اتحسبش:
   // بنحسب لحظيًا من نفس المصدر بدل ما نعرض «غير متاح» أو أرقام قديمة.
+  // قرار أحمد ٧ ديسمبر ٢٠٢٦: مفيش حالة «مش متاح» تفضل للأبد. لو الملخص اليومي مش محسوب، بنحسب لحظيًا
+  // من نفس المصدر بدل ما نسيب التقرير معلّق على job.
   const result = stored ?? (basis === 'first_conversation'
     ? await firstConversationCounts(ctx.db, zonedToUtc(from, '00:00', CAIRO_TZ).toISOString(), zonedToUtc(to, '00:00', CAIRO_TZ).toISOString())
-    : null);
+    : await liveFunnelCounts(ctx.db, from, to, 'event_date'));
   const report = {
     ...meta, basis, from, to, to_exclusive: true,
     entered: result?.entered ?? null, converted: result?.converted ?? null,

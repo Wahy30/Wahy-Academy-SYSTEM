@@ -122,6 +122,9 @@ table.lv-table > thead > tr::before, table.lv-table > tbody > tr::before { conte
 .lv-table tbody tr.lv-selected td.lv-num { background: var(--brand-soft); }
 
 .lv-table .lv-check input { width: 15px; height: 15px; }
+/* موبايل (قرار الأب 7 ديسمبر): مساحة اللمس ٤٤px تيجي من حشو الخلية، والمربع نفسه يفضل 15px
+   عشان عرض عمود التحديد ما يتغيرش والجدول ما يتكسرش. */
+@media (max-width: 640px) { .lv-table .lv-check { padding-block: 14.5px; } }
 
 .lv-table .lv-sort { background: transparent; border: 0; box-shadow: none; padding: 0; color: inherit; font: inherit; font-weight: 700; min-height: 0; display: inline-flex; gap: .2rem; }
 

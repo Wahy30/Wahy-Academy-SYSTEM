@@ -11,7 +11,7 @@ const line = { line_id: 'l1', journal_id: 'j1', source_type: 'invoice', posting_
 const report = { kind: 'trial_balance', currency: 'USD', period_start: '2026-12-01', period_end: '2026-12-01', total: { debit: 1000, credit: 1000, revenue: 0, expense: 0, net_income: 0, cash_in: 0, cash_out: 0, cash_net: 0 }, line_count: 2, row_count: 1, next_cursor: null,
   rows: [{ key: '["a"]', account_code: 'receivable', account_number: '1040', account_label: 'مدينو الرسوم الدراسية (الأسر)', account_type: 'asset', category_code: null, source_type: null, debit: 1000, credit: 1000, revenue: 0, expense: 0, net_income: 0, cash_in: 0, cash_out: 0, cash_net: 0, normal_balance: 0, line_count: 300, lines: [line], lines_truncated: true, journal_ids: ['j1'] }] };
 // 7 ديسمبر 2026: قايمة الإقفال بقت بترجّع تقرير الفروق (issues + next_cursor) مع الحالة، والعميل بيرفض رد ناقص.
-const checklist = (locked: boolean) => ({ period: '2026-11', version: locked ? 1 : 0, locked, issue_count: 0, issue_count_at_close: null, draft_journal_count: 0, ready: true, can_close: !locked, can_reopen: locked, issues: [], next_cursor: null });
+const checklist = (locked: boolean) => ({ period: '2026-11', version: locked ? 1 : 0, locked, issue_count: 0, issue_count_at_close: null, draft_journal_count: 0, ready: true, global_ready: true, can_close: !locked, can_reopen: locked, issues: [], accepted_issues: [], accepted_truncated: false, next_cursor: null });
 describe('ledger reports screen', () => {
   let host: HTMLDivElement, root: Root;
   beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
@@ -130,4 +130,32 @@ describe('ledger reports screen', () => {
     expect(fetch.mock.calls.filter(([, i]) => i?.method === 'POST').length).toBe(postsBefore);
     expect(host.textContent).toContain('اكتب سبب فتح الشهر، 3 حروف على الأقل.');
   });
-});
+
+  // قرار المنسق ٧ ديسمبر ٢٠٢٦: قبول بند مطابقة بسبب إلزامي — والمحاسب بيشوف البند ومش بيقبل.
+  it('owner accepts a documented issue with a reason; accountant gets no accept button', async () => {
+    const row = { source_type: 'invoice', source_id: '01INVOICE', issue: 'amount_mismatch' };
+    const withIssue = () => ({ ...checklist(false), issue_count: 1, ready: false, can_close: false, issues: [row] });
+    const mock = () => { const f = vi.fn(async (u: string, init?: RequestInit) => init?.method === 'POST'
+      ? json({ acceptance_id: '01ACC' }) : String(u).includes('/checklist') ? json(withIssue()) : String(u).includes('/reports') ? json(report) : json({}));
+      vi.stubGlobal('fetch', f); return f; };
+    mock();
+    await act(async () => root.render(<LedgerReports me={me('coordinator')} />));
+    expect(Array.from(host.querySelectorAll('button')).some((b) => b.textContent === 'قبول البند')).toBe(false);
+    act(() => root.unmount()); root = createRoot(host);
+    const fetch = mock();
+    await act(async () => root.render(<LedgerReports me={me('owner')} />));
+    const accept = Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'قبول البند')!;
+    await act(async () => accept.click());
+    const confirm = () => Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'تأكيد القبول') as HTMLButtonElement;
+    expect(confirm().disabled).toBe(true);
+    const input = host.querySelector('#accept-issue-reason') as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => { setter.call(input, 'القيد مطابق للمستند بعد مراجعة الفاتورة الأصلية'); input.dispatchEvent(new Event('input', { bubbles: true })); });
+    expect(confirm().disabled).toBe(false);
+    await act(async () => confirm().click());
+    const post = fetch.mock.calls.find(([, i]) => i?.method === 'POST')!;
+    expect(String(post[0])).toContain('/billing/ledger/accept-issue');
+    expect(JSON.parse(String(post[1]!.body))).toEqual({ source_type: 'invoice', source_id: '01INVOICE', issue: 'amount_mismatch', reason: 'القيد مطابق للمستند بعد مراجعة الفاتورة الأصلية' });
+    expect(host.textContent).toContain('البند اتقبل واتسجل باسمك');
+  });
+})

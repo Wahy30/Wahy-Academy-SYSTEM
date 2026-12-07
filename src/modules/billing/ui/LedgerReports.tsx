@@ -5,7 +5,7 @@ import { useResource } from '../../../web/useResource';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { Money, Pager, Result, Table } from './parts';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
-import { canChangePeriodLock, canReadLedgerReports, changeLock, loadChecklist, loadJournal, loadReport, type Checklist, type Cur, type LedgerIssue, type ReportKind, type ReportRow } from './ledger-reports-client';
+import { acceptIssue, canAcceptIssue, canChangePeriodLock, canReadLedgerReports, changeLock, loadChecklist, loadJournal, loadReport, type AcceptedIssue, type Checklist, type Cur, type LedgerIssue, type ReportKind, type ReportRow } from './ledger-reports-client';
 import { readAdSpendEntry } from './ad-spend-client';
 import { DateField } from '../../../web/components';
 
@@ -121,6 +121,15 @@ function PeriodClose({ me }: { me: Me }) {
   const [period, setPeriod] = useState(prevMonth()), [reason, setReason] = useState(''), [confirm, setConfirm] = useState<'close' | 'reopen' | null>(null), [busy, setBusy] = useState(false), [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const ok = /^\d{4}-(0[1-9]|1[0-2])$/.test(period), owner = canChangePeriodLock(me);
   const { resource, reload } = useResource(ok ? 'ledger-period:' + me.user.id + ':' + period : null, (s) => loadChecklist(me, period, s));
+  // قرار المنسق ٧ ديسمبر ٢٠٢٦: البند اللي قيده مرحّل وثابت مالوش إعادة ترحيل، فطريقه تسوية موثّقة بسبب إلزامي.
+  const [accepting, setAccepting] = useState<LedgerIssue | null>(null), [acceptReason, setAcceptReason] = useState(''), [acceptBusy, setAcceptBusy] = useState(false);
+  const canAccept = canAcceptIssue(me), acceptReady = acceptReason.trim().length >= 3 && acceptReason.trim().length <= 300;
+  async function acceptRow(i: LedgerIssue) {
+    setAcceptBusy(true); setNotice(null);
+    try { await acceptIssue(me, i, acceptReason.trim()); setNotice({ ok: true, text: 'البند اتقبل واتسجل باسمك وسببه. مش هيبقى فيتو على الإقفال.' }); setAccepting(null); setAcceptReason(''); }
+    catch (e) { setNotice({ ok: false, text: errorText(e) }); }
+    finally { setAcceptBusy(false); reload(); }
+  }
   async function apply(c: Checklist, action: 'close' | 'reopen') {
     setBusy(true); setNotice(null);
     try { await changeLock(me, c, action, reason.trim()); setNotice({ ok: true, text: action === 'close' ? 'الشهر اتقفل.' : 'الشهر اتفتح.' }); setReason(''); }
@@ -145,8 +154,35 @@ function PeriodClose({ me }: { me: Me }) {
           {key:'source',label:'المصدر',headerScope:'col',rowHeader:true,render:(i:LedgerIssue)=><>{srcName(i.source_type)}</>},
           {key:'issue',label:'المشكلة',headerScope:'col',render:(i:LedgerIssue)=><>{ISSUE_LABELS[i.issue]??'مشكلة مطابقة'}</>},
           {key:'document',label:'المستند',headerScope:'col',dir:'ltr',render:(i:LedgerIssue)=><>{i.source_id}{i.source_type==='ad_spend'&&<AdSpendIssueRow me={me} id={i.source_id}/>}</>},
+          // زرار القبول للكودين اللي مالهمش إعادة ترحيل بس، وسبب إلزامي (3–300) قبل ما يتأكد.
+          {key:'accept',label:'إجراء',headerScope:'col',render:(i:LedgerIssue)=>canAccept && (i.issue==='amount_mismatch' || i.issue==='invalid_source')
+            ? <button type="button" className="link" disabled={acceptBusy} aria-expanded={accepting?.source_id===i.source_id && accepting.issue===i.issue}
+                onClick={() => { setAccepting(accepting?.source_id===i.source_id && accepting.issue===i.issue ? null : i); setAcceptReason(''); }}>قبول البند</button>
+            : <span className="hint">مالوش قبول</span>},
         ]}/>
+        {accepting && <div className="billing-panel-inner" aria-label="قبول بند مطابقة">
+          <p className="hint">قبول البند معناه إن الفرق ده اتسوّى بمراجعة بشرية، مش إنه اتصلّح في الدفتر. البند بيفضل متسجّل باسمك وسببه، وبطّل يمنع الإقفال.</p>
+          <p><strong>{srcName(accepting.source_type)} · {ISSUE_LABELS[accepting.issue] ?? 'مشكلة مطابقة'} · <bdi dir="ltr">{accepting.source_id}</bdi></strong></p>
+          <label>سبب القبول<input id="accept-issue-reason" value={acceptReason} maxLength={300} onChange={(e) => setAcceptReason(e.target.value)} /></label>
+          <div style={{ minHeight: '2.4em' }}>{!acceptReady && <DisabledReason id="accept-issue-reason-why" tone="warn">اكتب سبب القبول، 3 حروف على الأقل. السبب هيتسجل باسمك للأبد.</DisabledReason>}</div>
+          <div className="billing-form-footer">
+            <button type="button" disabled={acceptBusy || !acceptReady} onClick={() => { if (!acceptReady) { document.getElementById('accept-issue-reason')?.focus(); return; } void acceptRow(accepting); }} {...reasonAttrs(acceptReady ? null : 'سبب القبول مطلوب', 'accept-issue-reason-why')}>تأكيد القبول</button>
+            <button type="button" className="billing-secondary" disabled={acceptBusy} onClick={() => { setAccepting(null); setAcceptReason(''); }}>إلغاء</button>
+          </div>
+        </div>}
         {c.issues.some((i:LedgerIssue)=>i.source_type!=='ad_spend')&&<p className="hint">الفواتير بتتفتح من «فواتير الأسر»، والدفعات من صفحة الفاتورة اللي عليها الدفعة.</p>}
+      </div>}
+      {/* تاب «مقبول»: البند المقبول بيختفي من المعلّق وبيفضل ظاهر هنا بمين ومتى والسبب — مش بيتمسح. */}
+      {c.accepted_issues.length>0 && <div className="billing-panel-inner">
+        <h4>بنود مقبولة ({c.accepted_issues.length}{c.accepted_truncated?' من أكتر':''})</h4>
+        <p className="hint">تسويات موثّقة اتقبلت بمراجعة بشرية. مش بتتمسح ومش بتعدّل الدفتر — سجل دايم باسم صاحبها.</p>
+        <ListView label="بنود مقبولة" rows={c.accepted_issues} rowKey={(a:AcceptedIssue)=>a.source_type+':'+a.source_id+':'+a.issue} tableLayout="plain" tableAdapter={Table} showEmptyTable columns={[
+          {key:'source',label:'المصدر',headerScope:'col',rowHeader:true,render:(a:AcceptedIssue)=><>{srcName(a.source_type)}</>},
+          {key:'issue',label:'المشكلة',headerScope:'col',render:(a:AcceptedIssue)=><>{ISSUE_LABELS[a.issue]??'مشكلة مطابقة'}</>},
+          {key:'document',label:'المستند',headerScope:'col',dir:'ltr',render:(a:AcceptedIssue)=><>{a.source_id}</>},
+          {key:'reason',label:'السبب',headerScope:'col',render:(a:AcceptedIssue)=><>{a.reason}</>},
+          {key:'who',label:'مين وامتى',headerScope:'col',render:(a:AcceptedIssue)=><><bdi dir="ltr">{a.created_by.replace('user:','')}</bdi> · <bdi dir="ltr">{a.created_at.slice(0,16).replace('T',' ')}</bdi></>},
+        ]}/>
       </div>}
       {/* B8-09/B8-10: فتح الشهر للمالك بس في الإصدار الأول، والسطر بيقول المحال إليه. */}
       {!owner && <p className="hint">{c.locked ? 'فتح الشهر للمالك بس. كلّم المالك لو لازم يتفتح.' : 'إقفال الشهر للمالك بس. كلّم المالك.'}</p>}

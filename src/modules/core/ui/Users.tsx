@@ -4,7 +4,6 @@ import { NameText, StatusBadge } from '../../../web/components';
 import { ListView } from '../../../web/list/ListView';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { useConfirm } from '../../../web/dialog';
-import { useToolbar } from '../../../web/shell/ControlPanel';
 
 interface User {
   id: string;
@@ -41,7 +40,6 @@ export function Users({ meId }: { meId: string }) {
   const [form, setForm] = useState({ name: '', username: '', email: '', role: 'sales' as Role, password: '' });
   const [emailDraft, setEmailDraft] = useState<{ id: string; value: string } | null>(null);
   const [roleEdit, setRoleEdit] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
   // تأكيد داخل الشاشة بدل window.confirm (مرحلة D): الاسم بيتقرا في الحوار، والرجوع مالوش أثر.
   const { ask, node: confirmNode } = useConfirm();
 
@@ -140,14 +138,6 @@ export function Users({ meId }: { meId: string }) {
     })();
   };
 
-  // شريط التحكم الموحّد (قرار أحمد 8 ديسمبر 2026: كل الشاشات على نفس الحاوية): البحث وزر الإضافة في
-  // الشريط، مش عناصر مبعترة في الصفحة. الشاشة بتعلن محتواها بس، والشريط بيرسمه.
-  const q = query.trim().toLowerCase();
-  const shown = q ? users.filter(u => `${u.name} ${u.username} ${u.email ?? ''}`.toLowerCase().includes(q)) : users;
-  useToolbar({
-    actions: <button type="button" className="primary-action" onClick={() => fieldRefs.name.current?.focus()}>إضافة مستخدم</button>,
-    search: { label: 'بحث بالاسم أو اسم المستخدم أو الإيميل', value: query, onChange: setQuery, placeholder: 'اكتب اسم أو إيميل' },
-  }, JSON.stringify([q, users.length, shown.length]));
   return (
     <section>
       <h2>المستخدمين</h2>
@@ -162,7 +152,7 @@ export function Users({ meId }: { meId: string }) {
         </div>
       )}
       {needsReload && <button type="button" disabled={patching} onClick={() => void reloadAfterConflict()}>تحديث البيانات</button>}
-      <div className="users-table"><ListView label="المستخدمين" rows={shown} rowKey={u=>u.id} tableLayout="plain" showEmptyTable tableRowClassName={u=>u.active?'':'muted'} columns={[
+      <div className="users-table"><ListView label="المستخدمين" rows={users} rowKey={u=>u.id} tableLayout="plain" showEmptyTable tableRowClassName={u=>u.active?'':'muted'} columns={[
         {key:'name',label:'الاسم',render:u=><><NameText>{u.name}</NameText><div className="hint" dir="ltr">{u.username}</div><div className="hint">آخر دخول: {fmt(u.last_login_at)}</div></>},
         {key:'email',label:'الإيميل',cellClassName:'cell-wrap',dir:'ltr',render:u=><>{u.email ?? ''}{!u.email && (emailDraft?.id === u.id ? (
                 <span>

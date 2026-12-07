@@ -56,4 +56,53 @@ describe('مكان السكرول ملك المسار', () => {
     });
     expect(lastTop()).toBe(85);
   });
+
+  // قياس الستيدج (٧ ديسمبر): الرجوع رجّع 0 لأن الصفحة بترجع قصيرة وقت الاسترجاع، والمتصفح بيقصّ الإزاحة
+  // على أقصى سكرول متاح ساعتها. لازم الإزاحة تتثبت تاني لما المحتوى يوصل.
+  it('الرجوع بيثبت المكان حتى لو الصفحة رجعت قصيرة الأول والمحتوى وصل بعدين', async () => {
+    await render();
+    await openPage(host, 'سجل المراجعة', act);
+    y = 85;
+    await openPage(host, 'المصروفات', act);
+    let maxScroll = 0; // الصفحة راجعة فاضية/قصيرة: أي إزاحة بتتقصّ لصفر
+    const clamped = vi.fn((opts?: ScrollToOptions) => { y = Math.min(opts?.top ?? 0, maxScroll); });
+    vi.stubGlobal('scrollTo', clamped);
+    window.scrollTo = clamped as unknown as typeof window.scrollTo;
+    await act(async () => {
+      window.history.replaceState({ who: USER }, '', '#/ledgerAudit');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(y).toBe(0); // اتقصّت — دي حالة الستيدج بالظبط
+    maxScroll = 500; // المحتوى وصل والصفحة بقت طويلة
+    await act(async () => { await new Promise((r) => setTimeout(r, 140)); });
+    expect(y).toBe(85);
+  });
+
+  // الرجوع بيولّد popstate وhashchange مع بعض: الحدث التاني مكانش لازم يكتب إزاحة الصفحة اللي رجعنا لها بصفر
+  // ولا يعيد التنقّل. ده كان سبب إن الستيدج رجّع 0 والهارنس رجّع أرقام متضاربة.
+  it('الحدث المكرر (hashchange بعد popstate) مبيضيّعش المكان المحفوظ', async () => {
+    await render();
+    await openPage(host, 'سجل المراجعة', act);
+    y = 85;
+    await openPage(host, 'المصروفات', act);
+    scrollTo.mockClear();
+    await act(async () => {
+      window.history.replaceState({ who: USER }, '', '#/ledgerAudit');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(y).toBe(85);
+    // نفس الهاش بيرن تاني (زي ما المتصفح بيعمل) — مكان سجل المراجعة لازم يفضل 85 مش صفر
+    await act(async () => { window.dispatchEvent(new HashChangeEvent('hashchange')); });
+    expect(y).toBe(85);
+    await act(async () => {
+      window.history.replaceState({ who: USER }, '', '#/expenses?tab=new');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    scrollTo.mockClear();
+    await act(async () => {
+      window.history.replaceState({ who: USER }, '', '#/ledgerAudit');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(lastTop()).toBe(85); // الرجوع التاني لسه بيرجّع 85 — الذاكرة مااتكتبتش بصفر
+  });
 });

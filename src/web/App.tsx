@@ -162,18 +162,32 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
   // آخر صفحة لكل قسم لكل مستخدم (بند 4): بتتسجّل على كل تنقّل — بما فيه الرابط المباشر وBack/Forward.
   const routeKey = page + ':' + (familyId ?? '') + ':' + JSON.stringify(args);
   useEffect(() => { rememberPage(me.user.id, route); }, [me.user.id, routeKey]);
-  // تنقّل جديد ← من فوق. رجوع ← مكان الصفحة اللي قبلها. بنعيد التثبيت في الإطار اللي بعد الرسم
-  // لأن المحتوى بيكتمل بعد أول فريم، والرجوع على صفحة لسه بتتحمّل كان بيوقع على صفر.
+  // تنقّل جديد ← من فوق. رجوع ← مكان الصفحة اللي قبلها.
+  // قياس الستيدج (٧ ديسمبر): الرجوع كان بيرجّع 0 لأن الصفحة بترجع فاضية/قصيرة وقت الاسترجاع،
+  // والمتصفح بيقصّ الإزاحة على أقصى سكرول متاح ساعتها، وبعدها المحتوى بيكبر ومحدش بيرجّع الإزاحة.
+  // الحل: بنعيد المحاولة لحد ما الإزاحة تتحقق فعلًا (سقف زمني قصير)، والمتصفح مبيسترجعش لوحده
+  // عشان مفيش اتنين بيتخانقوا على نفس الرقم.
   const firstRender = useRef(true);
   useEffect(() => {
-    // أول رسم مش تنقّل: بنسيب المتصفح يعمل اللي بيعمله (إعادة تحميل الصفحة بترجّع مكانها بنفسها).
+    if (typeof history !== 'undefined' && 'scrollRestoration' in history) history.scrollRestoration = 'manual';
+  }, []);
+  useEffect(() => {
+    // أول رسم مش تنقّل: إعادة تحميل الصفحة مسؤولية المتصفح، مش إحنا.
     if (firstRender.current) { firstRender.current = false; navIntent.current = 'push'; return; }
     const intent = navIntent.current; navIntent.current = 'push';
-    const top = intent === 'pop' ? (scrollMemory.current.get(here()) ?? 0) : 0;
-    const jump = () => window.scrollTo?.({ top, left: 0 });
-    jump();
-    const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(jump) : 0;
-    return () => { if (raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf); };
+    if (intent !== 'pop') { window.scrollTo?.({ top: 0, left: 0 }); return; }
+    const top = scrollMemory.current.get(here()) ?? 0;
+    let cancelled = false;
+    const jump = () => {
+      if (cancelled) return;
+      window.scrollTo?.({ top, left: 0 });
+    };
+    // بنعيد التثبيت كام مرة في أول ثانية: المحتوى بيوصل متأخر، والمتصفح بيعمل scroll anchoring
+    // فبيزحزح الرقم بعد ما حطيناه. أي لمسة من المستخدم بتلغي الباقي — رأيه أهم من رقمنا.
+    const stop = () => { cancelled = true; };
+    const timers = [0, 60, 150, 300, 600, 1000].map((ms) => window.setTimeout(jump, ms));
+    for (const ev of ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const) window.addEventListener(ev, stop, { passive: true });
+    return () => { cancelled = true; timers.forEach((t) => window.clearTimeout(t)); for (const ev of ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const) window.removeEventListener(ev, stop); };
   }, [routeKey]);
   const navigate = (next: Page, nextArgs: PageArgs = {}) => push({ page: next, args: nextArgs });
   const openFamily = (id: string) => { if (canOpenPage(me, 'families')) push({ page: 'families', familyId: id, args: { record: id } }); };
@@ -190,7 +204,9 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
   const openDraftEditor = (id: string, draftId?: string) => { if (canOpenPage(me, 'issueInvoice')) push({ page: 'issueInvoice', familyId: id, args: { record: id, ...(draftId ? { draft: draftId } : {}) } }); }; // «تعديل المسودة» من قائمة الفواتير (طلب أحمد 2:20 ص) — بمُعرّف المسودة نفسه (Gemini 121)
   useEffect(() => { // Back/Forward ولينك اتلزق في نفس التاب: المتصفح بيغير الهاش والشل بيتبعه — مفيش خروج ولا شاشة دخول في النص
     // الرجوع (popstate/hashchange): بنسجّل مكان الصفحة اللي بنسيبها، والعلم بيقول للإفكت يرجّع مكان الصفحة اللي راجعين لها.
-    const follow = () => { rememberScroll(); navIntent.current = 'pop'; setRoute(guarded(parseHash(window.location.hash))); };
+    // الرجوع بيولّد popstate وhashchange مع بعض: التنقّل اللي بيوصل لنفس المسار اللي احنا فيه
+    // مبيلمسش الذاكرة ولا النيّة — وإلا الحدث التاني بيكتب إزاحة الصفحة اللي رجعنا لها بصفر.
+    const follow = () => { const next = guarded(parseHash(window.location.hash)); if (toHash(next) === here()) return; rememberScroll(); navIntent.current = 'pop'; setRoute(next); };
     const onPop = () => {
       const st = window.history.state as { who?: unknown } | null;
       // D-ADD-01: تنقّل الهاش في نفس المستند بيعمل مدخل جديد بـ state فاضي — ده تنقّل المستخدم نفسه، مش مدخل حد تاني.

@@ -86,7 +86,10 @@ main:has(.wahy-form-view[data-record]) .screen-heading:not(.wahy-form-view *) { 
      حصر ارتفاع، ولو ماحصلش (زي الحالة المقيسة) العمود نفسه هو اللي بيسكرول — المحتوى بيوصل في الحالتين. */
   .wahy-form-view[data-record] .wahy-form-aside { display: flex; flex-direction: column; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; }
   .wahy-form-view[data-record] .wahy-form-aside .chatter { display: flex; flex-direction: column; flex: 1 1 auto; min-block-size: 0; }
-  .wahy-form-view[data-record] .wahy-form-aside .chatter-list { max-height: none; overflow-y: auto; overscroll-behavior: contain; flex: 1 1 auto; min-block-size: 0; }
+  /* قياس الصفحة الحقيقية (7 ديسمبر 2026 على c4e21c25): القايمة كان ليها سكرول خاص بيها clientHeight 1237
+     مقابل scrollHeight 1240 — 3 بكسل شريط جوه عمود بيسكرول أصلاً. شريط جوه شريط. القايمة مالهاش سكرول:
+     العمود (.wahy-form-aside) هو اللي بيسكرول. */
+  .wahy-form-view[data-record] .wahy-form-aside .chatter-list { max-height: none; overflow: visible; flex: 1 0 auto; min-block-size: 0; }
 }
 
 /* ---------- التمرير بشكل أودو (طلب أحمد 7 ديسمبر، 2:45 و2:54 م) ----------

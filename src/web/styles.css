@@ -661,7 +661,9 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .chatter-field { display: grid; gap: .25rem; font-size: .82rem; color: var(--ink-2); }
 .chatter-field textarea { min-height: 76px; resize: vertical; }
 .chatter-actions { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
-.chatter-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; max-height: 60vh; overflow-y: auto; }
+/* قرار أحمد 7 ديسمبر 2026: القايمة نفسها مالهاش سكرول — اللي بيسكرول هو عمود الشاتر (.wahy-form-aside).
+   قبل كده max-height: 60vh و overflow-y: auto كانت بتعمل شريط تالت جوه عمود بيسكرول (3 بكسل على 1920). */
+.chatter-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; max-height: none; overflow: visible; }
 .chatter-item { display: grid; gap: .15rem; padding-block-end: .5rem; border-block-end: 1px solid var(--border); font-size: .85rem; }
 .chatter-item:last-child { border-block-end: 0; padding-block-end: 0; }
 .chatter-item time { color: var(--muted); font-size: .75rem; }

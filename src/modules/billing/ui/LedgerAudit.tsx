@@ -210,7 +210,7 @@ export function LedgerAudit({ me }: { me: Me }) {
   const { resource, reload } = useResource(['ledger-audit', me.user.id, after ?? ''].join(':'), (s) => api<{ events: AuditEvent[]; next_cursor: string | null }>('GET', '/billing/ledger/audit?limit=50' + (after ? '&after=' + encodeURIComponent(after) : ''), undefined, s));
   return <section className="billing-screen">
     <div className="screen-heading"><div><h2>سجل المراجعة</h2><p className="billing-intro">مين غيّر إيه وإمتى: تشغيل وإيقاف مصادر الدفتر، وقفل وفتح الشهر بالسبب، وتعديل الحسابات. للقراءة بس: المالك والمحاسب.</p></div></div>
-    <section className="billing-panel" aria-label="السجل">
+    <section aria-label="السجل">
       <Result resource={resource} reload={reload}>{(r) => <>
         {r.events.length === 0 ? <p className="billing-notice" role="status">مفيش تغييرات مسجلة.</p> : <ListView label="سجل التغييرات" rows={r.events} rowKey={e=>e.id} tableLayout="plain" tableAdapter={Table} columns={[
           {key:'at',label:'الوقت (القاهرة)',headerScope:'col',render:e=><>{when(e.at)}</>},

@@ -213,7 +213,7 @@ export function Users({ meId }: { meId: string }) {
               </>}
       ]}/></div>
 
-      <form noValidate className="card inline-form" onSubmit={create}>
+      <form noValidate className="inline-form" onSubmit={create}>
         <h3>مستخدم جديد</h3>
         {/* proposed by engineer, ChatGPT and Gemini; owners have NOT seen it */}
         <label>الاسم<input ref={fieldRefs.name} aria-label="الاسم" placeholder="الاسم" aria-invalid={invalid('name')} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />{fieldError('name')}</label>

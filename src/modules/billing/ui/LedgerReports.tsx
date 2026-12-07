@@ -94,7 +94,7 @@ function Reports({ me }: { me: Me }) {
       <DateField label={kind === 'balances' ? 'الرصيد لحد' : 'إلى'} value={end} onChange={(v) => { setEnd(v); reset(); }} />
   </FilterBar>;
   const inPanel = useToolbar({ filters }, JSON.stringify([kind, currency, start, end, valid]));
-  return <section className="billing-panel" aria-label="التقارير">
+  return <section aria-label="التقارير">
     <h3>التقارير</h3>
     {!inPanel && filters}
     {!valid && <p role="alert" className="billing-notice">اختار تواريخ صحيحة (البداية قبل النهاية).</p>}
@@ -112,7 +112,7 @@ function reportColumns(kind:ReportKind,cur:Cur,open:string|null,setOpen:(key:str
   const amount=(key:'debit'|'credit'|'revenue'|'expense'|'cash_in'|'cash_out'|'cash_net'|'normal_balance',label:string):ListColumn<ReportRow>=>({key,label,headerScope:'col',render:row=><Money amount={row[key]} currency={cur}/>});
   return [...(NUM_COL[kind]?[{key:'number',label:'الرقم',headerScope:'col' as const,dir:'ltr' as const,render:(row:ReportRow)=>row.account_number??'مش متاح'}]:[]),{key:'name',label:'البند',headerScope:'col',rowHeader:true,render:row=>name(row)},
     ...(kind==='trial_balance'?[amount('debit','مدين'),amount('credit','دائن')]:kind==='income_statement'?[amount('revenue','إيراد'),amount('expense','مصروف')]:kind==='cash_movements'?[amount('cash_in','داخل'),amount('cash_out','خارج'),amount('cash_net','الصافي')]:[amount('normal_balance','الرصيد')]),
-    {key:'lines',label:'الأسطر',headerScope:'col',render:row=><button type="button" className="billing-secondary" title={open===row.key?'اخفاء أسطر القيد':'اعرض أسطر القيد'} aria-label={(open===row.key?'اخفاء أسطر القيد':'اعرض أسطر القيد')+'، '+row.line_count.toLocaleString('en-US')+' سطر'} aria-expanded={open===row.key} onClick={()=>setOpen(open===row.key?null:row.key)}>{row.line_count.toLocaleString('en-US')}</button>}];
+    {key:'lines',label:'الأسطر',headerScope:'col',render:row=><button type="button" className="link" title={open===row.key?'اخفاء أسطر القيد':'اعرض أسطر القيد'} aria-label={(open===row.key?'اخفاء أسطر القيد':'اعرض أسطر القيد')+'، '+row.line_count.toLocaleString('en-US')+' سطر'} aria-expanded={open===row.key} onClick={()=>setOpen(open===row.key?null:row.key)}>{row.line_count.toLocaleString('en-US')}</button>}];
 }
 function ReportRowDetail({row,cur,onJournal}:{row:ReportRow;cur:Cur;onJournal:(id:string)=>void}){
   return <ul className="billing-settings">
@@ -167,7 +167,7 @@ function PeriodClose({ me }: { me: Me }) {
     catch (e) { setNotice({ ok: false, text: errorText(e) }); }
     finally { setConfirm(null); setBusy(false); reload(); }
   }
-  return <section className="billing-panel" aria-label="إقفال الشهر">
+  return <section aria-label="إقفال الشهر">
     <h3>إقفال الشهر</h3>
     <p className="hint">القفل بيمنع أي ترحيل بتاريخ جوه الشهر. الإقفال بيترفض لو فيه قيود مسودة أو فروق بين المستندات والدفتر. فتح شهر مقفول للمالك بس وبسبب بيتسجل.</p>
     <div className="billing-fields"><label>الشهر<input dir="ltr" placeholder="2026-11" value={period} onChange={(e) => { setPeriod(e.target.value); setConfirm(null); setNotice(null); }} /></label></div>

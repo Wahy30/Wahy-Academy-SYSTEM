@@ -5,7 +5,7 @@ import type { Page } from '../access';
 // صفحات الإعداد والتقارير والنماذج مش هنا — شكلها زي ما هو.
 export const LIST_LAYOUT_PAGES: ReadonlySet<Page> = new Set<Page>([
   'billing', 'families', 'conversations', 'teachers', 'trials', 'subscriptions', 'lessons',
-  'progressReports', 'tasks', 'expenses', 'users', 'ledgerAudit',
+  'progressReports', 'tasks', 'expenses', 'users', 'ledgerAudit', 'ledgerReports',
 ]);
 
 /** سجل مفتوح (familyId في المسار) أو الشريط بيقول «نموذج» = مش ليست. */

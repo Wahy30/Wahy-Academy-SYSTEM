@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { Me } from '../../../web/api';
 import { accessKey } from '../../../web/access';
 import { PageHeader, SectionTabs } from '../../../web/components';
+import { ScreenContainer } from '../../../web/ViewContainer';
 import { canReadPeriodReports, canReadReports, reportGaps } from './client';
 import { FunnelReport } from './FunnelReport';
 import { HoursReport } from './HoursReport';
@@ -20,9 +21,9 @@ export function Reports({me,initialTab,initialBasis}:{me:Me;initialTab?:string;i
 function Screen({me,initialTab,initialBasis}:{me:Me;initialTab?:string;initialBasis?:string}){
   const allowed:string[]=[...baseTabs.map(t=>t[0]),...(canReadPeriodReports(me)?periodTabs.map(t=>t[0]):[]),...(canReadAdsReport(me)?['ads']:[])];
   const [tab,setTab]=useState<Tab>(()=>initialTab&&allowed.includes(initialTab)?initialTab as Tab:'funnel');
-  return <section className="reports-screen" dir="rtl"><PageHeader><p className="reports-intro">متابعة أداء الأكاديمية ونمو الاشتراكات والاحتفاظ بالطلاب.</p></PageHeader>
+  return <ScreenContainer className="reports-screen" dir="rtl"><PageHeader><p className="reports-intro">متابعة أداء الأكاديمية ونمو الاشتراكات والاحتفاظ بالطلاب.</p></PageHeader>
     <SectionTabs<Tab> label="أقسام التقارير" className="section-tabs reports-tabs" choices={[...(canReadPeriodReports(me)?[...baseTabs,...periodTabs]:baseTabs),...(canReadAdsReport(me)?[['ads','الإعلانات (ميتا)'] as const]:[])]} active={tab} onChange={setTab}/>
     <section className="reports-panel">{tab==='ads'?<AdsReport me={me}/>:tab==='weekly'?<WeeklyReport me={me}/>:tab==='monthly'?<MonthlyReport me={me}/>:tab==='funnel'?<FunnelReport me={me} initialBasis={initialBasis}/>:tab==='hours'?<HoursReport me={me}/>:<StopReasonsReport me={me}/>}</section>
     <GapPanel items={[{label:'اكتمال البيانات',value:reportGaps.dataCompleteness,why:'مؤشر الاكتمال مش مربوط بمصدر معتمد دلوقتي.'}]}/>
-  </section>;
+  </ScreenContainer>;
 }

@@ -116,7 +116,6 @@
 .lv-table tbody tr:hover td.lv-sticky-end, .lv-table tbody tr.lv-selected td.lv-sticky-end { background: var(--brand-soft); }
 
 /* على الموبايل الجدول بيتحول كروت — رقم الصف بيفضل ظاهر أول الكارت (طلب أحمد 5 ديسمبر). */
-.lv-card-num { font-size: .72rem; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; margin-inline-end: .35rem; }
 
 .lv-table .lv-check input { width: 15px; height: 15px; }
 /* موبايل (قرار الأب 7 ديسمبر): مساحة اللمس ٤٤px تيجي من حشو الخلية، والمربع نفسه يفضل 15px
@@ -272,6 +271,8 @@ html[data-layout="list"] main .billing-list-heading { display: none; } /* «سج
 html[data-layout="list"] main :is(.screen-table-scroll, .billing-scroll, .table-scroll, .import-scroll) { border: 0; border-radius: 0; box-shadow: none; background: var(--surface); }
 html[data-layout="list"] main table { box-shadow: none; border-radius: 0; width: 100%; }
 /* الشاشات اللي ليها عرض أقصى (billing-screen 86rem…) بتتفرد بعرض الشاشة على صفحات الليست بس. */
+/* الحاوية اللي بتعلن نفسها (ScreenContainer) بتاخد العرض الكامل من غير ما نمسك اسم الكلاس. */
+main > [data-density="list"][class*="-screen"] { max-width: none; margin-inline: 0; }
 html[data-layout="list"] main [class*="-screen"] { max-width: none; margin-inline: 0; }
 .loading-state.loading-state--list { padding-inline: 1rem; }
 

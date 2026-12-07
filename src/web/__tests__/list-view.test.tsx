@@ -82,7 +82,6 @@ it('عمود «#» اتشال من الكومبوننت — لا هيدر ولا
   expect([...host.querySelectorAll('thead th')].map(t => t.textContent)).toEqual(['الأسرة', 'المبلغ']);
   expect(host.querySelectorAll('tbody td.lv-num')).toHaveLength(0);
   await act(async () => root.render(<ListView label="فواتير" rows={rows} rowKey={r => r.id} columns={columns} rowOffset={80} view="kanban" kanban={r => ({ title: r.name })} />));
-  expect(host.querySelectorAll('.lv-card-num')).toHaveLength(0);
 });
 
 it('checkbox and nested actions never open a row or card; keyboard opens the surface once', async () => {

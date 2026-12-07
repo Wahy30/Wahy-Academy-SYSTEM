@@ -1,5 +1,6 @@
 // شاشة صلاحيات الأدوار (طلب أحمد 6 ديسمبر 2026): مصفوفة دور × صلاحية على شكل أودو —
 import { TableScroll } from '../../../web/list/TableScroll';
+import { ScreenContainer } from '../../../web/ViewContainer';
 // نفس شريط التحكم (مسار + بحث + فلاتر)، جدول لكل مجال صلاحيات، checkbox لكل خلية، والنطاق جنبها.
 // القيم الافتراضية جاية من مصفوفة الكود نفسها (ROLE_GRANTS)، وأي تعديل بيتحفظ ويطبق فعليًا على الـAPI.
 import { useEffect, useMemo, useState } from 'react';
@@ -113,7 +114,7 @@ export function Permissions({ me }: { me: Me }) {
   });
   const roles: Role[] = role ? [role] : [...ROLES];
 
-  return <div className="permissions-screen">
+  return <ScreenContainer as="div" className="permissions-screen">
     {flash && <p className="note" role="status">{flash}</p>}
     {readOnly && <p className="billing-notice" role="note">الشاشة دي بتعرض مصفوفة الكود الافتراضية. الحفظ والاستثناءات بيتفعّلوا بعد نشر الـAPI (الفرع لسه ما اتدمجش).</p>}
     {dirty.length > 0 && <p className="hint" role="status">فيه تعديلات مش متحفظة على: {dirty.map(r => ROLE_LABEL[r]).join('، ')}.</p>}
@@ -166,5 +167,5 @@ export function Permissions({ me }: { me: Me }) {
     })}
     {noEffect.length > 0 && <p className="hint perm-noeffect" role="note">المفاتيح المعلّمة «مش فعّال» معلنة في العقد بس السيرفر مش بيقراها على أي مسار فعلي، فمش بتتقاس ولا بتتعدّل: {noEffect.map(p => PERMISSION_LABELS[p] + ' (' + p + ')').join('، ')}.</p>}
     <p className="hint">الافتراضي هو مصفوفة الكود نفسها؛ «معدّل» معناه إن الدور ده مختلف عن الافتراضي، و«إعادة تعيين للافتراضي» بترجّعه للمصفوفة الأصلية. الحفظ بيطبّق على الـAPI مش على الواجهة بس.{view.updated_at ? ' آخر تعديل: ' + new Date(view.updated_at).toLocaleString('ar-EG') : ''}</p>
-  </div>;
+  </ScreenContainer>;
 }

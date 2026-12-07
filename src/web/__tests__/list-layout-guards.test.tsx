@@ -117,3 +117,13 @@ it('خلية الجدول بتمنع خروج المحتوى، وقايمة ال
   expect(styles).toMatch(/\.screen-table-scroll td:has\(\.row-menu\) \{ overflow: visible; \}/);
   expect(styles).toMatch(/\.screen-table-scroll td button\.link \{[^}]*max-inline-size: 100%;[^}]*overflow: hidden;[^}]*text-overflow: ellipsis;/);
 });
+it('الشاشات بقت تعلن حاويتها من كومبوننت واحد (8 ديسمبر 2026)', () => {
+  const vc = readFileSync(new NodeURL('../ViewContainer.tsx', import.meta.url), 'utf8');
+  expect(vc).toMatch(/export function ScreenContainer/);
+  expect(vc).toMatch(/data-density=\{list \? 'list' : undefined\}/);
+  for (const f of ['../../modules/reports/ui/Reports.tsx', '../../modules/core/ui/Settings.tsx', '../../modules/permissions/ui/Permissions.tsx']) {
+    const src = readFileSync(new NodeURL(f, import.meta.url), 'utf8');
+    expect(src).toContain('ScreenContainer');
+    expect(src).not.toMatch(/<(section|div)[^>]*className="[a-z-]*-screen"/);
+  }
+});

@@ -6,6 +6,7 @@ import { DateField } from '../../../web/components';
 import { formatDate } from '../../../web/format';
 import { useMutation } from '../../../web/useMutation';
 import { useResource } from '../../../web/useResource';
+import { useToolbar } from '../../../web/shell/ControlPanel';
 import { Money } from './parts';
 
 type SyncStatus = MetaConnectionStatus & {days: {date: string; spend: number}[]};
@@ -22,23 +23,27 @@ function MetaPeriodReport({connected}: {connected: boolean}) {
   const busy = report.resource.status === 'loading';
   const invalid = !!from && !!to && !validMetaSpendPeriod(from, to);
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function run() {
     if (!connected || busy || !validMetaSpendPeriod(from, to)) return;
     if (filters?.from === from && filters.to === to) report.reload();
     else setFilters({from, to});
   }
+  function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); run(); }
+  // سطر الفلتر في مكانه الواحد (شريط التحكم) زي باقي الشاشات؛ والزرار بقى type="button" لأنه بقى برة الـ<form>.
+  // Enter في خانة التاريخ لسه بيبعت: الهاندلر راكب على سطر الفلتر نفسه، فهو بيتنقل مع الشريط ويشتغل في الحالتين.
+  const filtersUi = <div className="inline-form" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); run(); } }}>
+      <DateField label="من تاريخ" required value={from} onChange={setFrom}/>
+      <DateField label="إلى تاريخ" required value={to} min={from || undefined} onChange={setTo}/>
+      <button type="button" className="primary-action" onClick={run} disabled={!connected || busy || invalid || !from || !to}>
+        {busy ? 'جارٍ جلب التقرير…' : 'عرض تقرير Meta'}
+      </button>
+    </div>;
+  const inPanel = useToolbar({ filters: filtersUi }, JSON.stringify([from, to, connected, busy, invalid]));
 
   return <section aria-label="تقرير صرف Meta">
     <h4>صرف Meta خلال فترة</h4>
-    <form noValidate onSubmit={submit} className="billing-fields">
-      <DateField label="من تاريخ" required value={from} onChange={setFrom}/>
-      <DateField label="إلى تاريخ" required value={to} min={from || undefined} onChange={setTo}/>
-      <p className="hint">التاريخين محسوبين ضمن الفترة بتوقيت الحساب الإعلاني. الحد الأقصى {META_SPEND_MAX_DAYS} يوم.</p>
-      <button type="submit" className="primary-action" disabled={!connected || busy || invalid || !from || !to}>
-        {busy ? 'جارٍ جلب التقرير…' : 'عرض تقرير Meta'}
-      </button>
-    </form>
+    {inPanel ? null : <form noValidate onSubmit={submit}>{filtersUi}</form>}
+    <p className="hint">التاريخين محسوبين ضمن الفترة بتوقيت الحساب الإعلاني. الحد الأقصى {META_SPEND_MAX_DAYS} يوم.</p>
     {invalid && <p role="alert">اختار فترة صحيحة بحد أقصى {META_SPEND_MAX_DAYS} يوم.</p>}
     {report.resource.status === 'error' && (report.resource.code === 'validation'
       ? <p role="alert">راجع التواريخ. نهاية الفترة لازم تكون في يوم الحساب الحالي أو قبله.</p>

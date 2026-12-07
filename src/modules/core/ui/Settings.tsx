@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { api, errorText } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { EmptyState, ErrorState, LoadingState, SectionTabs } from '../../../web/components';
+import { ScreenContainer } from '../../../web/ViewContainer';
 import { ListView } from '../../../web/list/ListView';
 import { MetaConnection } from '../../meta/ui/MetaConnection';
 import { RespondioConnection } from '../../conversations/ui/RespondioConnection';
@@ -63,7 +64,7 @@ export function Settings({ canEdit, canManageMeta = false, canImportOldChats = f
   const pick = (k: IntegrationKey) => { if (k === 'drive') { setTab('backup'); return; } setIntegration(k); requestAnimationFrame?.(() => document.getElementById('integration-detail')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })); };
 
   return (
-    <section className="settings-screen">
+    <ScreenContainer className="settings-screen">
       <header className="screen-heading">
         <div>
           <h2>الإعدادات</h2>
@@ -97,7 +98,7 @@ export function Settings({ canEdit, canManageMeta = false, canImportOldChats = f
         {active === 'backup' && me && <BackupSettings me={me} />}
         {active === 'oldChats' && canImportOldChats && <OldChats onOpenFamily={onOpenFamily} />}
       </div>
-    </section>
+    </ScreenContainer>
   );
 }
 

@@ -361,9 +361,13 @@ describe('Phase C boundary and race coverage — fictional data',()=>{
     // النص بقى عربي مفصّل بالسقف الحقيقي (قرار أحمد 4-5 ديسمبر: مفيش نص إنجليزي على الشاشة).
     bad({lines:[{...l,discount:{mode:'bps',value:10001}},other]},'الحد المسموح');
     // نفس السبب: النص بقى عربي مفصّل بالسقف (قرار 4-5 ديسمبر).
-    bad({lines:[{...l,discount:{mode:'amount',value:101}},other]},'أكبر من إجمالي بنود الفاتورة');
-    bad({lines:[{...l,amount:Number.MAX_SAFE_INTEGER},other]},'invoice total exceeds safe integer');
-    bad({discount:{mode:'amount',value:1100}},'invoice total must be positive');
+    // 7 ديسمبر 2026: خصم البند بقى له نصه هو (بالرقمين) من المصدر المشترك shared/invoice-discount —
+    // قبل كده كان بياخد نص خصم الفاتورة «أكبر من إجمالي بنود الفاتورة» وهو بيحكي عن بند واحد.
+    bad({lines:[{...l,discount:{mode:'amount',value:101}},other]},'أكبر من قيمة البند');
+    // 7 ديسمبر 2026: الرسالة بقت عربية من المصدر المشترك (كانت إنجليزي على السيرفر بس).
+    bad({lines:[{...l,amount:Number.MAX_SAFE_INTEGER},other]},'المبلغ أكبر من الرقم المسموح');
+    // نفس السبب: صافي ≤ صفر بقى له نصه العربي بالأرقام (الخصم الحقيقي وإجمالي البنود).
+    bad({discount:{mode:'amount',value:1100}},'صافي الفاتورة لازم يبقى أكبر من صفر');
     expect(()=>normalizeDraft({...body,discount:{mode:'amount',value:221}},2000)).toThrow('الحد المسموح');
     expect(normalizeDraft({...body,discount:{mode:'amount',value:220}},2000).total).toBe(880);
   });

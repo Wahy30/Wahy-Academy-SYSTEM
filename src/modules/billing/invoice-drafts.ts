@@ -7,6 +7,7 @@ import { LIVE_FAMILY_SQL } from './queries';
 import { FAMILY_AND_MERGED_SQL } from '../families/queries';
 import type { Ctx } from './service';
 import { conflict,invalid } from './validation';
+import { bpsText,discountProblemText,invoiceDiscountTotals } from '../../shared/invoice-discount';
 import { fields,sourceId,date,ledgerAuth,guardActor } from './ledger-common';
 
 export const DISCOUNT_CAP_KEY='finance.invoice_discount_cap_bps';
@@ -45,19 +46,13 @@ function discount(v:unknown):Discount{
   // عقد الأخطاء (قرار أحمد ٤ ديسمبر): نص واحد لكل reason code من reason-text.ts — مفيش نص مخصوص هنا.
   if(x.mode!=='amount'&&x.mode!=='bps')return invalid(REASON_TEXT.discount_over_cap,'discount_over_cap','invoice_discount');
   // خصم أكبر من ١٠٠٪ نفسه: الرسالة تقول النسبة اللي اتكتبت والسقف الحقيقي (١٠٠٪) — مش نص عام.
-  if(x.mode==='bps'&&value>10000)return invalid(reasonText('discount_over_cap',{used:pct(value),cap:pct(10000)}),'discount_over_cap','invoice_discount');
+  if(x.mode==='bps'&&value>10000)return invalid(reasonText('discount_over_cap',{used:bpsText(value),cap:bpsText(10000)}),'discount_over_cap','invoice_discount');
   return {mode:x.mode,value};
 }
 const present=(v:unknown,k:string)=>!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.prototype.hasOwnProperty.call(v,k);
-/** نسبة مقروءة من الأساس بوينت (2000 ← «20٪») عشان الرسالة تقول السقف الحقيقي مش كود. */
-const pct=(bps:number)=>{const v=bps/100;return String(Number.isInteger(v)?v:Number(v.toFixed(2)))+'٪';};
-function computed(d:Discount,base:number){const n=d.mode==='amount'?d.value:Number((BigInt(base)*BigInt(d.value)+5000n)/10000n);if(n>base)return invalid('الخصم أكبر من إجمالي بنود الفاتورة نفسها. قلّل الخصم لحد ما يبقى أقل من '+base+'.','discount_over_cap','invoice_discount');return n;}
 export function enforceCap(total:number,subtotal:number,cap:number){
-  if(BigInt(total)*10000n>BigInt(subtotal)*BigInt(cap)){
-    // الرسالة لازم تقول السبب الحقيقي والحد المسموح (ملاحظة المختبر 7 ديسمبر: كان بيطلع «الصيغة مش صح»).
-    const used = subtotal > 0 ? pct(Number(((BigInt(subtotal) - BigInt(total)) * 10000n) / BigInt(subtotal))) : pct(0);
-    return invalid(reasonText('discount_over_cap', { used, cap: pct(cap) }), 'discount_over_cap', 'invoice_discount');
-  }
+  // الرسالة من المصدر المشترك: الخصم الفعلي (خصم ÷ إجمالي البنود) والسقف الحقيقي — كانت بتعرض الصافي كنسبة خصم.
+  if(BigInt(total)*10000n>BigInt(subtotal)*BigInt(cap))return invalid(discountProblemText({ok:false,error:'over_cap',used:total,limit:subtotal,cap_bps:cap}),'discount_over_cap','invoice_discount');
 }
 export function reason(v:unknown):Reason{if(v!=='correction'&&v!=='duplicate'&&v!=='service_cancelled'&&v!=='other')return invalid('explicit correction reason required','field_invalid_format');return v;}
 export function normalizeDraft(input:unknown,cap:number,today:string=cairoToday(new Date())):DraftFacts{
@@ -80,18 +75,21 @@ export function normalizeDraft(input:unknown,cap:number,today:string=cairoToday(
   // منطق أودو (قرار أحمد 5 ديسمبر): تاريخ الاستحقاق مش مربوط ببداية الفترة — أودو بيسمح بيه.
   // اللي بيحصل دلوقتي: الواجهة بتنبه لو الاستحقاق قبل بداية الفترة، لكن الحفظ مش بيترفض.
   const currency=v.currency as Currency,d=discount(v.discount),seen=new Set<string>();
-  let subtotal=0,lineTotal=0;
-  const lines=Array.from(v.lines,(raw:unknown):DraftLine=>{
-    const l=fields(raw,['subscription_id','currency','amount','discount']),id=sourceId(l.subscription_id),amount=minor(l.amount,1),ld=discount(l.discount),line_discount=computed(ld,amount);
+  const base=Array.from(v.lines,(raw:unknown)=>{
+    const l=fields(raw,['subscription_id','currency','amount','discount']),id=sourceId(l.subscription_id),amount=minor(l.amount,1),ld=discount(l.discount);
     if(l.currency!==currency||seen.has(id))return invalid('duplicate subscription or mixed currency','duplicate_record');seen.add(id);
-    subtotal+=amount;lineTotal+=line_discount;if(!Number.isSafeInteger(subtotal)||!Number.isSafeInteger(lineTotal))return invalid('invoice total exceeds safe integer','field_invalid_format');
-    return {subscription_id:id,currency,amount,discount_mode:ld.mode,discount_value:ld.value,line_discount,invoice_discount:0};
+    return {subscription_id:id,currency,amount,discount_mode:ld.mode,discount_value:ld.value,discount:ld};
   }).sort((a,b)=>a.subscription_id<b.subscription_id?-1:a.subscription_id>b.subscription_id?1:0);
-  const invoice_discount=computed(d,subtotal-lineTotal),discount_total=lineTotal+invoice_discount,total=subtotal-discount_total;
-  if(total<=0)return invalid('invoice total must be positive','field_invalid_format');enforceCap(discount_total,subtotal,cap);
-  // Allocate the explicit invoice-level discount deterministically against remaining line net, integer only.
-  let left=invoice_discount;for(const l of lines){l.invoice_discount=Math.min(left,l.amount-l.line_discount);left-=l.invoice_discount;}
-  return {family_id,period_start,period_end,due_date,invoice_date,currency,subtotal,discount_mode:d.mode,discount_value:d.value,invoice_discount,discount_total,total,cap_bps:cap,lines};
+  // نفس المصدر المشترك اللي الشاشة بتحسب بيه (src/shared/invoice-discount): خصم الفاتورة على صافي البنود،
+  // وخصم البند وخصم الفاتورة بيكمّلوا بعض. الفشل بيرجع رسالة عربية واحدة فيها السبب والحد المسموح.
+  const result=invoiceDiscountTotals(base.map(l=>({amount:l.amount,discount:l.discount})),d,cap);
+  if(!result.ok){
+    const overCap=result.error==='over_cap';
+    return invalid(discountProblemText(result),overCap?'discount_over_cap':'field_invalid_format',overCap?'invoice_discount':'lines');
+  }
+  const t=result.totals;
+  const lines:DraftLine[]=base.map((l,i)=>({subscription_id:l.subscription_id,currency:l.currency,amount:l.amount,discount_mode:l.discount_mode,discount_value:l.discount_value,line_discount:t.lines[i]!.line_discount,invoice_discount:t.lines[i]!.invoice_discount}));
+  return {family_id,period_start,period_end,due_date,invoice_date,currency,subtotal:t.subtotal,discount_mode:d.mode,discount_value:d.value,invoice_discount:t.invoice_discount,discount_total:t.discount_total,total:t.total,cap_bps:cap,lines};
 }
 export const draftRow=(db:D1Database,id:string)=>db.prepare("SELECT d.*,h.status,h.version,(SELECT issued.invoice_id FROM invoice_draft_history issued WHERE issued.draft_id=d.id AND issued.status='confirmed') AS invoice_id FROM invoice_drafts d JOIN invoice_draft_state h ON h.draft_id=d.id WHERE d.id=?1 AND d.deleted_at IS NULL").bind(id).first<DraftRow>();
 export const draftLines=async(db:D1Database,id:string)=>(await db.prepare('SELECT subscription_id,currency,amount,discount_mode,discount_value,line_discount,invoice_discount FROM invoice_draft_lines WHERE draft_id=?1 ORDER BY subscription_id').bind(id).all<DraftLine>()).results;

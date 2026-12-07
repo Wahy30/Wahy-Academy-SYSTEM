@@ -21,10 +21,11 @@ describe('reason text with parameters', () => {
   });
 
   it('enforceCap reports the discount actually used and the cap', () => {
-    // ١٠٠ إجمالي بنود، خصم ١٤.٤٨٪ ← ٨٥.٥٢ صافي، السقف ١٠٪
+    // ٧ ديسمبر ٢٠٢٦: كان الحساب مقلوب — كان بيقسم الصافي (١٤.٤٨٪) ويسميه «الخصم» وهو خصم ٨٥.٥٢٪.
+    // التست اتصلّح على العقد الصح: النسبة اللي بتطلع هي الخصم ÷ إجمالي البنود.
     const err = (() => { try { enforceCap(8552, 10000, 1000); } catch (e) { return e as { message?: string; reasonCode?: string }; } })();
     expect(err?.reasonCode).toBe('discount_over_cap');
-    expect(err?.message).toContain('14.48٪');
+    expect(err?.message).toContain('85.52٪');
     expect(err?.message).toContain('الحد المسموح 10٪');
   });
 });

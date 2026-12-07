@@ -52,6 +52,7 @@ it('الدمج بيسيب سطر مفهوم في شاتر الأسرة الهد�
   expect(targetChatter).toContain('اتدمجت أسرة في الأسرة دي');
   expect(targetChatter).toContain('أطفال اتنقلوا');
   expect(targetChatter).toContain(source);
+  expect(targetChatter).toContain('الكارت المصدر اتقفل بعد الدمج');
   // الكارت المصدر مقفول (404 بالتصميم)، فالسطر بيتحفظ في سجله ومش بيتقرا من شاشة — بيتأكد من الصف نفسه.
   const sourceRow = await env.DB.prepare("SELECT body, meta_json FROM entity_messages WHERE entity_type = 'family' AND entity_id = ?1 AND kind = 'system'").bind(source).first<{ body: string; meta_json: string }>();
   expect(sourceRow!.body).toContain('اتقفل');

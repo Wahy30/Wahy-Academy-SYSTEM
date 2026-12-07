@@ -905,6 +905,11 @@ export async function mergeFamilies(ctx: Ctx, targetId: string, input: Input) {
     { field: 'children', label: 'أطفال اتنقلوا', from: null, to: String(moved.children.length) },
     { field: 'contacts', label: 'أرقام اتنقلت', from: null, to: String(moved.contacts.length) },
   ] });
+  // قرار ٧ ديسمبر ٢٠٢٦: السطر التاني على الكارت الهدف — الكارت المصدر مقفول ومفيش شاشة تعرض سطره، فبيتقري هنا.
+  ctx.tx.append('chatter.systemMessage', { source: 'families', code: 'family.source_closed', entityType: 'family', entityId: T, at, meta: [
+    { field: 'source_name', label: 'الأسرة المصدر', from: null, to: source.parent_name ?? S },
+    { field: 'source_id', label: 'كود الأسرة المصدر', from: null, to: S },
+  ] });
   ctx.tx.append('chatter.systemMessage', { source: 'families', code: 'family.merged_into', entityType: 'family', entityId: S, at, meta: [
     { field: 'target_name', label: 'اتدمجت في', from: null, to: target.parent_name ?? T },
     { field: 'target_id', label: 'كود الأسرة الهدف', from: null, to: T },

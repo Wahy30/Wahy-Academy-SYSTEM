@@ -38,8 +38,8 @@ function TaskTable({rows,me,onOpen}:{rows:TaskView[];me:Me;onOpen?:(id:string)=>
     ]}/>;
 }
 function TaskList({me,onOpen,onCreate}:{me:Me;onOpen:(id:string)=>void;onCreate:()=>void}){
-  const [status,setStatus]=useState<TaskFilters['status']>('open'),[scope,setScope]=useState<TaskFilters['scope']>(''),[cursors,setCursors]=useState<string[]>([]);
-  const cursor=cursors.at(-1);
+  const [status,setStatus]=useState<TaskFilters['status']>('open'),[scope,setScope]=useState<TaskFilters['scope']>(''),[cursors,setCursors]=useState<{id:string;offset:number}[]>([]);
+  const cursor=cursors.at(-1)?.id;
   const {resource,reload}=useResource(canReadTasks(me)?JSON.stringify([status,scope,cursor??null]):null,s=>listTasks(me,{status,scope,cursor},s));
   const statusOptions:FilterOption[]=[{value:'open',label:'مفتوحة'},{value:'done',label:'مكتملة'},{value:'cancelled',label:'ملغاة'},{value:'all',label:'كل الحالات'}];
   const scopeOptions:FilterOption[]=[{value:'family',label:'أسرة'},...(me.user.role!=='sales'?[{value:'teacher',label:'مدرس'}]:[]),...(['owner','admin'].includes(me.user.role)?[{value:'system',label:'السيستم'}]:[])];
@@ -53,13 +53,15 @@ function TaskList({me,onOpen,onCreate}:{me:Me;onOpen:(id:string)=>void;onCreate:
     {id:'scope',label:'نطاق المهمة',value:scope,display:optionLabel(scopeOptions,scope),onRemove:()=>changeScope('')},
   ]);
   const actions=<>{canWriteTasks(me)&&<button className="primary-action" type="button" onClick={onCreate}>مهمة جديدة</button>}<button type="button" className="link" onClick={reload}>تحديث المهام</button></>;
-  const cursorPager=resource.status==='ready'?{count:cursors.length,next:resource.data.next_cursor,onBack:()=>setCursors(c=>c.slice(0,-1)),onNext:(next:string)=>setCursors(c=>[...c,next])}:undefined;
+  // السيرفر بيرجّع الإجمالي مع الصفحة، فالترقيم بيكتب المدى زي الفواتير بدل «صفحة N».
+  const offset=cursors.at(-1)?.offset??0,loaded=resource.status==='ready'?resource.data.rows.length:0;
+  const cursorPager=resource.status==='ready'?{count:cursors.length,next:resource.data.next_cursor,total:resource.data.total,from:loaded?offset+1:0,to:offset+loaded,onBack:()=>setCursors(c=>c.slice(0,-1)),onNext:(next:string)=>setCursors(c=>[...c,{id:next,offset:offset+loaded}])}:undefined;
   const registered=useToolbar({filters,facets,actions,cursorPager},JSON.stringify([status,scope,cursors,resource.status,cursorPager?.next,canWriteTasks(me),me.user.role]));
   return <>{!registered&&<FilterBar>{filters}{actions}</FilterBar>}
     {resource.status==='loading'&&<LoadingState/>}
     {resource.status==='error'&&<ErrorState message={resource.message} retry={reload}/>}
     {resource.status==='ready'&&<>
-      {resource.data.total!==undefined&&<p className="hint" role="status">الإجمالي بالفلتر الحالي: {new Intl.NumberFormat('ar-EG-u-nu-latn').format(resource.data.total)} مهمة.</p>}
+      {/* الإجمالي بقى في ندّافة الشريط («١-٨٠ من ٢٣١») — سطر تاني بنفس الرقم كان بيبقى رقمين لنفس الحاجة. */}
       <TaskTable rows={resource.data.rows} me={me} onOpen={onOpen}/>
       {!registered&&cursorPager&&<CursorPager {...cursorPager} className="screen-actions task-pagination" previousClassName="link" reasonPrefix="tasks"/>}
     </>}

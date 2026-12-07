@@ -103,5 +103,10 @@ describe('تقارير التقدم: الحالتين والاعتماد وال�
     const list = (await req('GET', '/progress-reports', 'owner')).json.items as any[];
     const forSub = list.filter((i) => i.subscription_id === f.subId);
     expect(forSub.map((i) => i.id)).toEqual([v2.id]);
+    // 8 ديسمبر 2026: القايمة بترجّع الإجمالي على نفس الفلتر (استعلام عدّ واحد في نفس الجولة)
+    // عشان الندّافة تكتب «١-٥٠ من N» بدل «صفحة N» — زي قايمة الفواتير بالظبط.
+    const page = (await req('GET', '/progress-reports', 'owner')).json as { items: unknown[]; total?: number };
+    expect(typeof page.total).toBe('number');
+    expect(page.total!).toBeGreaterThanOrEqual(page.items.length);
   });
 });

@@ -108,6 +108,21 @@ describe('billing screen pilot',()=>{
     await act(async()=>refresh!.click());
     expect(fetch.mock.calls.length).toBeGreaterThan(before);
   });
+  // 8 ديسمبر 2026 (أحمد): تاب المدفوعات كان بيكتب «صفحة ١» والفواتير «١-٨٠ من ٢٣١» — ترقيمين لنفس الوظيفة.
+  // السيرفر بيرجّع الإجمالي مع count=1، فالندّافة بقت تكتب المدى زي الفواتير بالظبط.
+  it('payments pager writes the invoice range, not «صفحة ١», when the server returns a total',async()=>{
+    const rows=[0,1,2].map(i=>({id:payment.slice(0,-1)+String(i),family_id:family,kind:'payment',amount:4800,currency:'USD',paid_at:'2026-11-12T12:00:00.000Z',reference:'PAY/2026/0000'+(i+1),family_name:'أسرة'}));
+    const fetch=noDrafts(url=>response(url.includes('/billing/payments')?{rows,next_cursor:null,total:231}:{rows:[invoice],next_cursor:null,total:1}));
+    vi.stubGlobal('fetch',fetch);
+    await act(async()=>root.render(<PanelHost page="billing" args={{tab:'payments'}} onNavigate={()=>{}}><Billing me={owner} initialTab="payments"/></PanelHost>));
+    await waitForToolbar();
+    const pager=host.querySelector('.control-panel-pager');
+    expect(pager).toBeTruthy();
+    expect(pager!.textContent).not.toContain('صفحة');
+    expect(pager!.textContent).toContain('1-3');
+    expect(pager!.textContent).toContain('231');
+    expect(fetch.mock.calls.some(c=>String(c[0]).includes('/billing/payments')&&String(c[0]).includes('count=1'))).toBe(true);
+  });
   it('shows open drafts as «مسودة» rows with no number (a draft has no invoice number) and keeps them out of the invoice counts',async()=>{
     const draftId='01ARZ3NDEKTSV4RRFFQ69G5FB1';
     const fetch=vi.fn(async(url:string)=>url.includes('/billing/invoice-drafts')?response({rows:[{id:draftId,family_id:family,family_name:'أسرة مسودة',due_date:'2026-12-10',currency:'USD',total:9000,status:'draft'}]}):response({rows:[{...invoice,status:'open'}],next_cursor:null,settlement_counts:{unsettled:1}}));vi.stubGlobal('fetch',fetch);

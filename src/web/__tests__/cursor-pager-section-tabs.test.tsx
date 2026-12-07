@@ -23,6 +23,22 @@ it.each([true,false])('cursor pager is the one shared pager: arrows and a page l
   await render(0,'opaque|token');await click(1);expect(forward).toHaveBeenCalledExactlyOnceWith('opaque|token');expect(back).not.toHaveBeenCalled();
   await render(1,null);await click(0);expect(back).toHaveBeenCalledTimes(1);expect(host.textContent).toContain('صفحة 2');expect(buttons()[1]!.disabled).toBe(true);
 });
+// 8 ديسمبر 2026 (أحمد): المدفوعات كانت بتكتب «صفحة ١» والفواتير «١-٨٠ من ٢٣١» — نفس الندّافة بقت
+// تكتب المدى لما الشاشة تعرف إجماليها من السيرفر، وبترجع لرقم الصفحة لما متعرفوش. شكل واحد في الحالتين.
+it('the same cursor pager writes the range once the screen knows its total',async()=>{
+  await act(async()=>root.render(<CursorPager count={0} next={'c1'} from={1} to={80} total={231} onBack={vi.fn()} onNext={vi.fn()}/>));
+  const pager=host.querySelector('.control-panel-pager');
+  expect(pager?.textContent).toContain('1-80');
+  expect(pager?.textContent).toContain('231');
+  expect(host.textContent).not.toContain('صفحة');
+  expect(host.querySelectorAll('.control-panel-previous, .control-panel-next')).toHaveLength(2);
+  // إجمالي صفر: نفس نص «مفيش نتائج» اللي في الترقيم بالـoffset — مش «1-0 من 0».
+  await act(async()=>root.render(<CursorPager count={0} next={null} from={0} to={0} total={0} onBack={vi.fn()} onNext={vi.fn()}/>));
+  expect(host.textContent).toContain('مفيش نتائج');
+  // من غير إجمالي (endpoint لسه ما بيرجّعوش): رقم الصفحة، وبرضه نفس الزرارين.
+  await act(async()=>root.render(<CursorPager count={1} next={null} onBack={vi.fn()} onNext={vi.fn()}/>));
+  expect(host.textContent).toContain('صفحة 2');
+});
 it('legacy finance export is the same component, not a second pager',async()=>{
   expect(Pager).toBe(BillingCursorPager);
   await act(async()=>root.render(<Pager count={0} next={null} onBack={vi.fn()} onNext={vi.fn()}/>));

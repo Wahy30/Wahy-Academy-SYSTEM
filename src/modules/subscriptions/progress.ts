@@ -61,20 +61,31 @@ export async function listReports(ctx: Omit<Ctx, 'tx'>, q: Record<string, string
     params.push(like, like, like);
   }
   const limit = parseLimit(q.limit, 50, 100), cursor = reportCursor(q.cursor);
+  // الإجمالي بيتحسب على نفس الفلتر **بدون** الـcursor — استعلام عدّ واحد في نفس الجولة مع الصفحة
+  // (نفس عقد قوايم الفواتير: count=1)، عشان الندّافة تكتب «١-٥٠ من ٢٣١» بدل «صفحة N».
+  const countWhere = where.slice(), countParams = params.slice();
   if (cursor) {
     where.push('(p.month < ? OR (p.month = ? AND (p.submitted_at < ? OR (p.submitted_at = ? AND p.id < ?))))');
     params.push(cursor[0], cursor[0], cursor[1], cursor[1], cursor[2]);
   }
-  const { results } = await ctx.db.prepare(
-    `SELECT p.id, p.subscription_id, p.family_id, f.parent_name AS family_name, p.child_id, c.name AS child_name, p.teacher_id, t.name AS teacher_name, p.month, p.memorized_from, p.memorized_to,
+  const [{ results }, counted] = await Promise.all([
+    ctx.db.prepare(
+      `SELECT p.id, p.subscription_id, p.family_id, f.parent_name AS family_name, p.child_id, c.name AS child_name, p.teacher_id, t.name AS teacher_name, p.month, p.memorized_from, p.memorized_to,
        p.level_key, p.rating, p.surah_completed, p.teacher_notes, p.support_points, p.next_month_plan, p.content_state, p.send_state,
        p.approved_by, p.approved_at, p.send_error, p.version, p.submitted_at, p.reviewed_by, p.reviewed_at, p.sent_to_parent_at, p.sent_by, p.updated_at
      FROM progress_reports p JOIN children c ON c.id = p.child_id JOIN teachers t ON t.id = p.teacher_id
        LEFT JOIN families f ON f.id = p.family_id AND f.deleted_at IS NULL
      WHERE ${where.join(' AND ')} ORDER BY p.month DESC, p.submitted_at DESC, p.id DESC LIMIT ${limit + 1}`,
-  ).bind(...params).all<{ month: string; submitted_at: string; id: string }>();
+    ).bind(...params).all<{ month: string; submitted_at: string; id: string }>(),
+    ctx.db.prepare(
+      `SELECT COUNT(*) AS n FROM progress_reports p JOIN children c ON c.id = p.child_id JOIN teachers t ON t.id = p.teacher_id
+         LEFT JOIN families f ON f.id = p.family_id AND f.deleted_at IS NULL
+       WHERE ${countWhere.join(' AND ')}`,
+    ).bind(...countParams).first<{ n: number }>(),
+  ]);
   const items = results.slice(0, limit), last = items[items.length - 1];
-  return { items, next_cursor: results.length > limit && last ? `${last.month}|${last.submitted_at}|${last.id}` : null };
+  const total = counted?.n;
+  return { items, next_cursor: results.length > limit && last ? `${last.month}|${last.submitted_at}|${last.id}` : null, ...(Number.isSafeInteger(total) && (total as number) >= 0 ? { total } : {}) };
 }
 
 /** الاشتراكات اللي محتاجة تقرير الشهر ده (للمدرس: طلابه النشطين). */

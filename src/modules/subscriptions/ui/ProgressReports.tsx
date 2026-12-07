@@ -28,10 +28,10 @@ function monthOptions(now: Date): FilterOption[] {
 export function ProgressReports({ me, onOpen }: { me: Me; onOpen: (reportId: string, month?: string) => void }) {
   const pending = useResource<Pending>('progress-pending', s => api('GET', '/progress-reports/pending', undefined, s));
   const pendingMonth = pending.resource.status === 'ready' ? pending.resource.data.month : undefined;
-  const [nameInput, setNameInput] = useState(''), [statusFilter, setStatusFilter] = useState(''), [monthFilter, setMonthFilter] = useState(''), [cursors, setCursors] = useState<string[]>([]);
-  const search = useDebouncedValue(nameInput.trim()), cursor = cursors.at(-1);
+  const [nameInput, setNameInput] = useState(''), [statusFilter, setStatusFilter] = useState(''), [monthFilter, setMonthFilter] = useState(''), [cursors, setCursors] = useState<{ id: string; offset: number }[]>([]);
+  const search = useDebouncedValue(nameInput.trim()), cursor = cursors.at(-1)?.id;
   useEffect(() => { setCursors([]); }, [search, statusFilter, monthFilter]);
-  const list = useResource<{ items: Report[]; next_cursor: string | null }>('progress-list:' + JSON.stringify([search, statusFilter, monthFilter, cursor ?? null]), s => {
+  const list = useResource<{ items: Report[]; next_cursor: string | null; total?: number }>('progress-list:' + JSON.stringify([search, statusFilter, monthFilter, cursor ?? null]), s => {
     const qs = new URLSearchParams();
     if (search) qs.set('q', search);
     if (statusFilter) qs.set('status', statusFilter);
@@ -55,7 +55,9 @@ export function ProgressReports({ me, onOpen }: { me: Me; onOpen: (reportId: str
     { id: 'month', label: 'الشهر', value: monthFilter, onRemove: () => setMonthFilter('') },
   ]);
   const actions = <button type="button" className="link" onClick={list.reload}>تحديث</button>;
-  const cursorPager = listPage ? { count: cursors.length, next: listPage.next_cursor, onBack: () => setCursors(c => c.slice(0, -1)), onNext: (next: string) => setCursors(c => [...c, next]) } : undefined;
+  // السيرفر بيرجّع الإجمالي على نفس الفلتر، فالترقيم بيكتب المدى زي الفواتير بدل «صفحة N».
+  const offset = cursors.at(-1)?.offset ?? 0, loaded = listPage?.items.length ?? 0;
+  const cursorPager = listPage ? { count: cursors.length, next: listPage.next_cursor, total: listPage.total, from: loaded ? offset + 1 : 0, to: offset + loaded, onBack: () => setCursors(c => c.slice(0, -1)), onNext: (next: string) => setCursors(c => [...c, { id: next, offset: offset + loaded }]) } : undefined;
   const searchCfg = { label: 'بحث باسم الطالب أو الأسرة أو المدرس', value: nameInput, onChange: setNameInput, placeholder: 'اكتب اسم الطالب أو الأسرة أو المدرس' };
   const registered = useToolbar({ search: searchCfg, filters, facets, actions, cursorPager }, JSON.stringify([nameInput, statusFilter, monthFilter, cursors, list.resource.status, cursorPager?.next ?? null]));
   return <section dir="rtl">

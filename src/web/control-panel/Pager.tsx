@@ -36,9 +36,14 @@ export function Pager({ label, canPrev, canNext, onPrev, onNext, prevReason, nex
   </nav>;
 }
 
+/** نص المدى «١-٨٠ من ٢٣١» — مكان واحد بيرسمه، سواء الترقيم بالـoffset أو بالـcursor. */
+export function rangeText(from: number, to: number, total?: number): ReactNode {
+  return total === 0 ? <>{text.noResults}</> : <NumRange from={from} to={to} total={total} separator={text.rangeSeparator} />;
+}
+
 /** نص المدى للترقيم بالـoffset — مصدره `PagerInfo` اللي الشاشة بتبنيه من إجماليها. */
 export function rangeLabel(pager: PagerInfo): ReactNode {
-  return pager.total === 0 ? <>{text.noResults}</> : <NumRange from={pager.from} to={pager.to} total={pager.total} separator={text.rangeSeparator} />;
+  return rangeText(pager.from, pager.to, pager.total);
 }
 
 /** الترقيم بالـoffset (الشاشات اللي بتحسب من/إلى/إجمالي) على نفس الكومبوننت. */
@@ -46,7 +51,23 @@ export function pagerPropsFromInfo(pager: PagerInfo): PagerProps {
   return { label: rangeLabel(pager), canPrev: pager.canPrev, canNext: pager.canNext, onPrev: pager.onPrev, onNext: pager.onNext, prevReason: pager.prevReason, nextReason: pager.nextReason, note: pager.note };
 }
 
-/** الترقيم بالـcursor على نفس الكومبوننت: الإجمالي مش معروف، فالنص هو رقم الصفحة. */
-export function cursorPagerProps(cursor: { count: number; next: string | null; onBack: () => void; onNext: (cursor: string) => void; label?: ReactNode }): PagerProps {
-  return { label: cursor.label ?? <>صفحة {(cursor.count + 1).toLocaleString('ar-EG-u-nu-latn')}</>, canPrev: cursor.count > 0, canNext: !!cursor.next, onPrev: cursor.onBack, onNext: () => { if (cursor.next) cursor.onNext(cursor.next); } };
+/** الترقيم بالـcursor على نفس الكومبوننت. */
+export type CursorPagerInput = {
+  count: number; next: string | null; onBack: () => void; onNext: (cursor: string) => void; label?: ReactNode;
+  /**
+   * المدى اللي الشاشة عارفاه من السيرفر (offset الصفحة الحالية + عدد صفوفها + الإجمالي).
+   * وجوده بيخلي النص «١-٨٠ من ٢٣١» زي أي قايمة تانية؛ غيابه بيرجع لرقم الصفحة — مش شكل تاني.
+   */
+  from?: number; to?: number; total?: number;
+};
+
+/** نص الترقيم: المدى لو الإجمالي معروف، وإلا رقم الصفحة. ده المكان الوحيد اللي بيقرر. */
+export function cursorLabel(c: Pick<CursorPagerInput, 'count' | 'from' | 'to' | 'total' | 'label'>): ReactNode {
+  if (c.label !== undefined) return c.label;
+  const known = typeof c.total === 'number' && Number.isSafeInteger(c.total) && c.total >= 0 && typeof c.from === 'number' && typeof c.to === 'number' && c.from >= 0 && c.to >= c.from;
+  return known ? rangeText(c.from!, c.to!, c.total) : <>صفحة {(c.count + 1).toLocaleString('ar-EG-u-nu-latn')}</>;
+}
+
+export function cursorPagerProps(cursor: CursorPagerInput): PagerProps {
+  return { label: cursorLabel(cursor), canPrev: cursor.count > 0, canNext: !!cursor.next, onPrev: cursor.onBack, onNext: () => { if (cursor.next) cursor.onNext(cursor.next); } };
 }

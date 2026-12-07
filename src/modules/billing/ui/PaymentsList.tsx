@@ -37,7 +37,7 @@ export function PaymentsList({ me, revision, name, onChanged }: {
   const [currency, setCurrency] = useState<'' | Currency>('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [cursors, setCursors] = useState<string[]>([]);
+  const [cursors, setCursors] = useState<{ id: string; offset: number }[]>([]);
   const [detail, setDetail] = useState<string | null>(null);
   const defaultView = useDefaultView();
   const [chosenView, setView] = useState<'list' | 'kanban' | null>(null);
@@ -49,12 +49,17 @@ export function PaymentsList({ me, revision, name, onChanged }: {
   const badRange = (!!from && !isDay(from)) || (!!to && !isDay(to)) || (!!from && !!to && from > to);
 
   const resource = useResource(
-    badRange ? null : JSON.stringify(['billing-payments', me.user.id, accessKey(me), revision, cursors.at(-1) ?? null, settled, currency, from, to]),
-    s => payments(me, s, cursors.at(-1), { q: settled || undefined, currency: currency || undefined, from: from || undefined, to: to || undefined }),
+    badRange ? null : JSON.stringify(['billing-payments', me.user.id, accessKey(me), revision, cursors.at(-1)?.id ?? null, settled, currency, from, to]),
+    s => payments(me, s, cursors.at(-1)?.id, { q: settled || undefined, currency: currency || undefined, from: from || undefined, to: to || undefined }),
     FINANCE_STALE_MS,
   );
   const page = resource.resource.status === 'ready' ? resource.resource.data : null;
   const rows = page?.rows ?? [];
+  // المدى زي قايمة الفواتير: offset الصفحة الحالية + عدد صفوفها + إجمالي السيرفر (بيتبعت مع count=1).
+  // الـcursor مالوش offset مخزّن، فبنتذكره مع كل خطوة — من غيره النص بيرجع «صفحة N».
+  const offset = cursors.at(-1)?.offset ?? 0;
+  const rangeFrom = rows.length ? offset + 1 : 0;
+  const rangeTo = rows.length ? offset + rows.length : 0;
 
   const reset = () => { setCursors([]); setDetail(null); };
   const changeSearch = (value: string) => { setSearch(value.slice(0, 60)); reset(); };
@@ -91,9 +96,9 @@ export function PaymentsList({ me, revision, name, onChanged }: {
       {hasFilters && <ActionButton action={LOCAL_ACTION} tone="utility" label="مسح الفلاتر" onClick={clearFilters} />}
     </>,
     facets: filterFacets(active),
-    cursorPager: page ? { count: cursors.length, next: page.next_cursor, onBack: () => { setDetail(null); setCursors(c => c.slice(0, -1)); }, onNext: c => { setDetail(null); setCursors(old => [...old, c]); } } : undefined,
+    cursorPager: page ? { count: cursors.length, next: page.next_cursor, from: rangeFrom, to: rangeTo, total: page.total, onBack: () => { setDetail(null); setCursors(c => c.slice(0, -1)); }, onNext: c => { setDetail(null); setCursors(old => [...old, { id: c, offset: rangeTo }]); } } : undefined,
     view: { mode: view, available: ['list', 'kanban'], onChange: m => { if (m !== 'form') setView(m); } },
-  }, JSON.stringify([search, currency, from, to, cursors.length, page?.next_cursor ?? null, page?.rows.length ?? 0, view, badRange, detail]));
+  }, JSON.stringify([search, currency, from, to, cursors.length, page?.next_cursor ?? null, page?.rows.length ?? 0, page?.total ?? null, view, badRange, detail]));
 
   const expanded = (r: Payment) => {
     const allocations = billingGaps.historicalAllocations(r);

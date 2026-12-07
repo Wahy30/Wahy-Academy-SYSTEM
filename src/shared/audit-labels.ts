@@ -12,6 +12,14 @@ const LABELS: Record<string, string> = {
   password_change: 'غيّر كلمة السر', password_reset_redeem: 'استخدم كود استعادة كلمة السر', email_code: 'اتبعتله كود على الإيميل',
   totp_enroll_start: 'بدأ تسجيل المصادقة الثنائية', totp_used: 'استخدم كود المصادقة الثنائية', mfa: 'دخل بتحقق ثنائي',
   revoke_all: 'قفل كل الجلسات', suspend_teacher: 'اتوقف مدرس', lift_suspension: 'اتشال تعليق المدرس',
+  // طلب أحمد ٧ ديسمبر ٢٠٢٦: كل إجراء على كيانات الساتر ليه سطر مفهوم — مفيش «تحديث على السجل».
+  return_to_draft: 'رجعت لمسودة', reissue: 'اتعملت مسودة بديلة', credit_application: 'اتطبّق عليها رصيد دائن',
+  payment_reversal: 'اتعكست دفعة', reconciliation_accept: 'اتقبل بند المطابقة', recompute: 'اتعاد حساب المطابقة',
+  change_close: 'اتقفل التغيير', generate_lessons: 'اتولدت الحصص', default_join_url: 'اتغيّر لينك الحصة الافتراضي',
+  emergency_suspend: 'اتوقف طارئ', lift: 'اتشال الإيقاف', attendance: 'اتسجل الحضور', group: 'اتجمعت',
+  offer: 'اتعرض', report: 'اتكتب التقرير', reschedule: 'اتأجلت', opt_out: 'اتوقف عن الرسائل',
+  ads_opt_out: 'اتوقف عن الإعلانات', merged_into: 'اتدمجت في أسرة تانية', priority_suggested: 'اتقترحت الأولوية',
+  redact_related: 'اتخفى', revise: 'اتعدّل', configure: 'اتضبط', upload: 'اترفع',
 };
 export const auditActionText = (action: string): string => LABELS[action] ?? 'تحديث على السجل';
 

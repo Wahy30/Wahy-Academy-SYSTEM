@@ -98,6 +98,18 @@ it('صف نظام بيتكتب بالدالة الوحيدة: kind=system، meta
   expect(body.rows[0]!.meta).toEqual([{ field: 'state', label: 'الحالة', from: 'draft', to: 'posted' }]);
 });
 
+it('تعديل حقل على الأسرة بيظهر في الساتر بالقيمة القديمة والجديدة', async () => {
+  const f = await createCard('+12025550152');
+  const patch = await call(rt, 'PATCH', '/api/families/' + f.family.id, { role: 'owner', body: { next_step: 'اتصل بيهم بكرة', expected_updated_at: f.family.updated_at } });
+  expect(patch.status).toBe(200);
+  const list = await call(rt, 'GET', '/api/chatter/family/' + f.family.id, { role: 'owner' });
+  const body = await list.json() as { rows: { kind: string; author_name: string | null; meta: { field: string; label: string; from: string | null; to: string | null }[] | null }[] };
+  const row = body.rows.find(r => r.kind === 'system' && r.meta?.some(m => m.field === 'next_step'));
+  expect(row).toBeDefined();
+  expect(row!.author_name).toBe('مالك تجريبي');
+  expect(row!.meta).toEqual(expect.arrayContaining([{ field: 'next_step', label: 'الخطوة الجاية', from: 'call back', to: 'اتصل بيهم بكرة' }]));
+});
+
 it('كود نظام أو مصدر مش مسموح بيترفض قبل أي كتابة', () => {
   const calls: unknown[] = [];
   const tx = { run: (...a: unknown[]) => { calls.push(a); return tx; } } as unknown as Tx;
@@ -247,7 +259,8 @@ it('سجل المراجعة بيتقرا في نفس الخط الزمني: نف
   expect(ids).not.toContain('audit:a_merge');
   expect(ids).not.toContain('audit:a_dup');
   expect(ids.indexOf('m_sys')).toBeLessThan(ids.indexOf('audit:a_create'));
-  expect(body.rows.find((r) => r.id === 'audit:a_create')).toMatchObject({ kind: 'system', body: 'مالك تجريبي — اتسجل' });
+  // الكاتب بقى عمود لوحده (author_name) والجسم فيه الفعل بس — العرض بيركّبهم
+  expect(body.rows.find((r) => r.id === 'audit:a_create')).toMatchObject({ kind: 'system', body: 'اتسجل', author_name: 'مالك تجريبي' });
   // نفس المؤشر بيشتغل على الرسائل وصفوف السجل مع بعض
   const first = await (await call(rt, 'GET', url + '?limit=2', { role: 'owner' })).json() as { rows: { id: string; created_at: string }[]; next: string | null };
   expect(first.rows.map((r) => r.id)).toEqual(ids.slice(0, 2));
@@ -271,6 +284,6 @@ it('شاتر الأسرة بيجمع أحداث مستنداتها (فواتير
   expect(ids).toContain('audit:a_inv');
   expect(ids).toContain('audit:a_pay');
   expect(ids).not.toContain('audit:a_other'); // فاتورة أسرة تانية مش بتظهر
-  expect(rows.find((r) => r.id === 'audit:a_inv')).toMatchObject({ kind: 'system', body: 'فاتورة: مالك تجريبي — اتصدرت' });
-  expect(rows.find((r) => r.id === 'audit:a_pay')).toMatchObject({ body: 'دفعة: مالك تجريبي — اتسجل' });
+  expect(rows.find((r) => r.id === 'audit:a_inv')).toMatchObject({ kind: 'system', body: 'فاتورة: اتصدرت', author_name: 'مالك تجريبي' });
+  expect(rows.find((r) => r.id === 'audit:a_pay')).toMatchObject({ body: 'دفعة: اتسجل', author_name: 'مالك تجريبي' });
 });

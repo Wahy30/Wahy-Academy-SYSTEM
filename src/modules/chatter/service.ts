@@ -16,7 +16,9 @@ import { ulid } from '../../shared/ulid';
 
 import {ENTITY_TYPES,CHATTER_DOMAIN,isChatterEntity,type EntityType} from '../../contracts/chatter-access';
 import { auditActionText, auditEntityLabel, CHATTER_AUDIT_FILTER } from '../../shared/audit-labels';
+import { CREATE_DIFF_LIMIT, DIFF_LIMIT, diffMeta, reasonMeta, type MetaField } from '../../shared/audit-diff';
 export {ENTITY_TYPES,type EntityType} from '../../contracts/chatter-access';
+export type { MetaField };
 export const KINDS = ['message', 'note', 'system'] as const;
 export type Kind = (typeof KINDS)[number];
 export const BODY_MAX = 4000;
@@ -25,7 +27,6 @@ export const BODY_MAX = 4000;
 
 
 export interface Ctx { db: D1Database; tx: Tx; auth: Authorization; now: Date }
-export interface MetaField { field: string; label: string; from: string | null; to: string | null }
 export interface Message {
   id: string; entity_type: EntityType; entity_id: string; kind: Kind; body: string;
   meta: MetaField[] | null; author: string; author_name: string | null; created_at: string;
@@ -197,19 +198,21 @@ export async function list(ctx: Ctx, entityType: EntityType, entityId: string, b
   // الدمج في اللاير (هنا) مرة واحدة، فأي شاشة بتركّب Chatter بتاخد نفس السجل من غير ربط يدوي.
   const audit = auditScope(entityType, entityId, ctx.auth);
   const branches = [
-    `SELECT m.id AS id, m.kind AS kind, m.body AS body, m.meta_json AS meta_json, m.created_by AS author, m.created_at AS created_at, NULL AS audit_action, NULL AS audit_entity
+    `SELECT m.id AS id, m.kind AS kind, m.body AS body, m.meta_json AS meta_json, m.created_by AS author, m.created_at AS created_at,
+            NULL AS audit_action, NULL AS audit_entity, NULL AS audit_before, NULL AS audit_after, NULL AS audit_reason
        FROM entity_messages m
       WHERE m.entity_type = ? AND m.entity_id = ? AND m.deleted_at IS NULL AND EXISTS (${target.sql})`,
   ];
   if (audit) branches.push(
-    `SELECT 'audit:' || a.id AS id, 'system' AS kind, NULL AS body, NULL AS meta_json, a.actor AS author, a.at AS created_at, a.action AS audit_action, a.entity AS audit_entity
+    `SELECT 'audit:' || a.id AS id, 'system' AS kind, NULL AS body, NULL AS meta_json, a.actor AS author, a.at AS created_at,
+            a.action AS audit_action, a.entity AS audit_entity, a.before_json AS audit_before, a.after_json AS audit_after, a.reason AS audit_reason
        FROM audit_log a
       WHERE (${audit.sql}) AND ${CHATTER_AUDIT_FILTER}
         AND NOT EXISTS (SELECT 1 FROM entity_messages m2
                          WHERE m2.entity_type = ? AND m2.entity_id = ? AND m2.kind = 'system' AND m2.created_at = a.at)`);
   const rows = (await ctx.db.prepare(
     `WITH merged AS (${branches.join(' UNION ALL ')})
-     SELECT id, kind, body, meta_json, author, created_at, audit_action, audit_entity,
+     SELECT id, kind, body, meta_json, author, created_at, audit_action, audit_entity, audit_before, audit_after, audit_reason,
             CASE WHEN author GLOB 'user:*' THEN (SELECT u.name FROM users u WHERE u.id = substr(author, 6))
                  WHEN meta_json IS NOT NULL THEN (SELECT u.name FROM users u WHERE u.id = (SELECT substr(json_extract(mv.value, '$.to'), 6) FROM json_each(merged.meta_json) mv WHERE json_extract(mv.value, '$.field') = '${ACTOR_FIELD}' LIMIT 1))
                  ELSE NULL END AS author_name
@@ -221,20 +224,32 @@ export async function list(ctx: Ctx, entityType: EntityType, entityId: string, b
     ...(cursor ?? []), take + 1,
   ).all<{
     id: string; kind: Kind; body: string | null; meta_json: string | null;
-    author: string; created_at: string; audit_action: string | null; audit_entity: string | null; author_name: string | null;
+    author: string; created_at: string; audit_action: string | null; audit_entity: string | null;
+    audit_before: string | null; audit_after: string | null; audit_reason: string | null; author_name: string | null;
   }>()).results;
-  const page = rows.slice(0, take).map((r): Message => r.audit_action === null
-    ? { id: r.id, entity_type: entityType, entity_id: entityId, kind: r.kind, body: r.body ?? '', meta: r.meta_json ? JSON.parse(r.meta_json) as MetaField[] : null, author: r.author, author_name: r.author_name, created_at: r.created_at }
-    : { id: r.id, entity_type: entityType, entity_id: entityId, kind: 'system', body: auditBody(r.audit_entity, entityType, r.author_name, r.author, r.audit_action), meta: null, author: r.author, author_name: r.author_name, created_at: r.created_at });
+  const page = rows.slice(0, take).map((r): Message => {
+    const base = { id: r.id, entity_type: entityType, entity_id: entityId, author: r.author, author_name: r.author_name, created_at: r.created_at };
+    if (r.audit_action === null) return { ...base, kind: r.kind, body: r.body ?? '', meta: asMeta(parseJson(r.meta_json)) };
+    // صف سجل المراجعة: نص الإجراء + فروق الحقول (من X إلى Y) + السبب — من نفس الصف، مش من الشاشة.
+    const reason = reasonMeta(r.audit_reason);
+    const diff = diffMeta(entityType, parseJson(r.audit_before), parseJson(r.audit_after), r.audit_action === 'create' ? CREATE_DIFF_LIMIT : DIFF_LIMIT);
+    const meta = reason ? [reason, ...diff] : diff;
+    return { ...base, kind: 'system', body: auditBody(r.audit_entity, entityType, r.audit_action), meta: meta.length ? meta : null };
+  });
   const last = page.at(-1);
   return { rows: page, next: rows.length > take && last ? last.created_at + '|' + last.id : null };
 }
 
-/** نص سطر السجل: «فاتورة: مالك تجريبي — اتصدرت». اسم المستند بيظهر بس لما الحدث بتاع مستند تابع مش الكيان نفسه. */
-function auditBody(entity: string | null, entityType: EntityType, authorName: string | null, author: string, action: string): string {
-  const who = authorName ?? (author.startsWith('user:') ? 'مستخدم' : 'النظام');
+const parseJson = (text: string | null): unknown => {
+  if (text === null) return null;
+  try { return JSON.parse(text); } catch { return null; }
+};
+const asMeta = (value: unknown): MetaField[] | null => (Array.isArray(value) ? value as MetaField[] : null);
+
+/** نص سطر السجل: «فاتورة: اتصدرت». صاحب السطر بييجي من `author_name`، مش من النص. */
+function auditBody(entity: string | null, entityType: EntityType, action: string): string {
   const label = entity && entity !== AUDIT_ENTITY[entityType] ? auditEntityLabel(entity) : null;
-  return (label ? label + ': ' : '') + who + ' — ' + auditActionText(action);
+  return (label ? label + ': ' : '') + auditActionText(action);
 }
 
 /** كتابة رسالة أو ملاحظة بشرية. الرسالة والملاحظة نفس الجدول وفرقهم `kind` (زي mail.mt_comment / mail.mt_note). */

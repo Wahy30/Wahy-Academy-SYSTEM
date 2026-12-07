@@ -13,12 +13,13 @@ import { providerClassifier, classificationSignals, ProviderUnavailable } from '
 // The original generated-range endpoint remains local only; uploaded rows have a distinct owner-only path.
 function local(env:{APP_ENV:string}){if(env.APP_ENV!=='local')throw new ApiError('forbidden','synthetic old chats are local only');}
 const activeStaff="SELECT 1 FROM users WHERE id=?1 AND role<>'teacher' AND active=1 AND deleted_at IS NULL";
-interface ChatRow { id:string; external_id:string; batch_id:string; family_id:string|null; job_id:string|null; phone_e164:string|null; parent_name:string|null; raw_text:string|null; ai_category:string|null; priority:string|null; status:string; updated_at:string; created_by:string|null; assignee_id:string; archive_key:string|null; ai_reserved_day:string|null; ai_reserved_neurons:number }
+interface ChatRow { id:string; external_id:string; batch_id:string; family_id:string|null; job_id:string|null; phone_e164:string|null; parent_name:string|null; raw_text:string|null; ai_category:string|null; priority:string|null; status:string; reason_key:string|null; updated_at:string; created_by:string|null; assignee_id:string; archive_key:string|null; ai_reserved_day:string|null; ai_reserved_neurons:number }
 const rowSql='SELECT r.*,b.assignee_id,b.archive_key FROM old_chats r JOIN old_chat_batches b ON b.id=r.batch_id WHERE r.id=?1 AND r.deleted_at IS NULL AND b.deleted_at IS NULL';
 async function readRow(db:D1Database,id:string){return db.prepare(rowSql).bind(id).first<ChatRow>();}
 function guard(tx:HandlerTx,r:ChatRow){tx.expect('old_chats',r.id,r.updated_at);tx.assert('SELECT 1 FROM old_chats WHERE id=?1 AND status=?2 AND family_id IS ?3 AND deleted_at IS NULL',[r.id,r.status,r.family_id]);}
-function failRow(tx:HandlerTx,id:string,at:string,reason:'importer_inactive'|'invalid_fixture'|'job_failed'){
-  tx.run("UPDATE old_chats SET status='failed',reason_key=?2,raw_text=NULL,parent_name=NULL,phone_e164=NULL,updated_at=?3 WHERE id=?1 AND status='pending'",[id,reason,at],{entity:'old_chats',entityId:id,action:'classify_failed',after:{reason_key:reason}});
+function failRow(tx:HandlerTx,id:string,at:string,reason:'importer_inactive'|'invalid_fixture'|'job_failed',prev:{status:string;reason_key:string|null}){
+  // «قبل» من الصف المقروء — الحدث بيقول من أنهي حالة لفشل ولأي سبب
+  tx.run("UPDATE old_chats SET status='failed',reason_key=?2,raw_text=NULL,parent_name=NULL,phone_e164=NULL,updated_at=?3 WHERE id=?1 AND status='pending'",[id,reason,at],{entity:'old_chats',entityId:id,action:'classify_failed',before:{status:prev.status,reason_key:prev.reason_key},after:{status:'failed',reason_key:reason}});
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Existing duplicate lookup includes reserved removed numbers; never reactivate those contacts.
@@ -105,17 +106,17 @@ export const classifyOldChat:JobRunner=async(job,ctx)=>{
   const r=await readRow(db,id);if(!r||r.status!=='pending'||r.job_id!==job.id)return done(0);
   const uploaded=r.archive_key!==null;if(!uploaded)local(env);
   guard(tx,r);const auth=await jobAuth(db,r.created_by);
-  if(!auth||auth.principal.kind!=='user'||(uploaded&&auth.principal.role!=='owner')){failRow(tx,id,at,'importer_inactive');return done();}
+  if(!auth||auth.principal.kind!=='user'||(uploaded&&auth.principal.role!=='owner')){failRow(tx,id,at,'importer_inactive',r);return done();}
   let result:Awaited<ReturnType<typeof fakeClassifier.classify>>;
   if(!uploaded){
     assertImporter(tx,auth.principal.userId);
-    const fixture=fixtureFor(r);if(!fixture){failRow(tx,id,at,'invalid_fixture');return done();}
+    const fixture=fixtureFor(r);if(!fixture){failRow(tx,id,at,'invalid_fixture',r);return done();}
     result=await fakeClassifier.classify(fixture.raw_text);
   }else{
     assertOwner(tx,auth.principal.userId);
     const config=await readOldChatConfig(env),classifier=providerClassifier(env,config);
     if(!classifier)return done(0); // cleanup requeues when deployment/config permits; do not starve other jobs.
-    if(!r.raw_text){failRow(tx,id,at,'invalid_fixture');return done();}
+    if(!r.raw_text){failRow(tx,id,at,'invalid_fixture',r);return done();}
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     // An opt-out row never spends the reserved neuron budget; the classifier also short-circuits it before any model call.
     const optOut=config.provider==='workers_ai'&&classificationSignals(r.raw_text).opt_out;
@@ -124,7 +125,7 @@ export const classifyOldChat:JobRunner=async(job,ctx)=>{
       if(job.cursor!==cursor||r.ai_reserved_day!==day){
         if(await reserved(db,day)+AI_RESERVE>config.daily_neurons)return done(0);
         tx.assert('SELECT 1 WHERE (SELECT COALESCE(SUM(ai_reserved_neurons),0) FROM old_chats WHERE ai_reserved_day=?1)+?2<=?3',[day,AI_RESERVE,config.daily_neurons]);
-        tx.run('UPDATE old_chats SET ai_reserved_day=?2,ai_reserved_neurons=CASE WHEN ai_reserved_day=?2 THEN ai_reserved_neurons+?3 ELSE ?3 END,updated_at=?4 WHERE id=?1 AND status=\'pending\'',[id,day,AI_RESERVE,at],{entity:'old_chats',entityId:id,action:'reserve_ai_budget',after:{day,neurons:AI_RESERVE}});
+        tx.run('UPDATE old_chats SET ai_reserved_day=?2,ai_reserved_neurons=CASE WHEN ai_reserved_day=?2 THEN ai_reserved_neurons+?3 ELSE ?3 END,updated_at=?4 WHERE id=?1 AND status=\'pending\'',[id,day,AI_RESERVE,at],{entity:'old_chats',entityId:id,action:'reserve_ai_budget',before:{status:r.status,ai_reserved_day:r.ai_reserved_day,ai_reserved_neurons:r.ai_reserved_neurons},after:{status:'pending',ai_reserved_day:day,ai_reserved_neurons:AI_RESERVE}});
         return {cursor,done:false,processed:0};
       }
       // A day rollover or lowered budget stops already-reserved work; a requeue makes a new reservation.
@@ -133,7 +134,7 @@ export const classifyOldChat:JobRunner=async(job,ctx)=>{
     if(optOut)result={category:'opt_out',priority:'cold'};
     else try{result=await classifier.classify(r.raw_text);}catch(e){if(e instanceof ProviderUnavailable)return done(0);throw e;}
   }
-  tx.run("UPDATE old_chats SET status='classified',ai_category=?2,priority=?3,updated_at=?4 WHERE id=?1 AND status='pending'",[id,result.category,result.priority,at],{entity:'old_chats',entityId:id,action:uploaded?'classify_uploaded_chat':'classify_fake_chat',after:{ai_category:result.category,priority:result.priority}});
+  tx.run("UPDATE old_chats SET status='classified',ai_category=?2,priority=?3,updated_at=?4 WHERE id=?1 AND status='pending'",[id,result.category,result.priority,at],{entity:'old_chats',entityId:id,action:uploaded?'classify_uploaded_chat':'classify_fake_chat',before:{status:r.status,ai_category:r.ai_category,priority:r.priority},after:{status:'classified',ai_category:result.category,priority:result.priority}});
   return done();
 };
 async function convertChat(c:Parameters<RouteHandler>[0],uploaded:boolean){
@@ -159,7 +160,7 @@ async function convertChat(c:Parameters<RouteHandler>[0],uploaded:boolean){
   let familyId:string;
   if(match.family){await assertLiveContact(db,tx,normalized);const f=match.family;if(!f.source_key||!f.next_step||!f.next_step_at||!f.assignee_id||f.contact_opt_out)throw conflict();tx.expect('families',f.id,f.updated_at);tx.assert(activeStaff,[f.assignee_id]);familyId=f.id;}
   else{tx.assert(activeStaff,[r.assignee_id]);familyId=await queueFamily({db,tx,auth:c.var.auth!,now},{contacts:[{phone:normalized}],source_key:'old_chat',next_step:'Review historical conversation',next_step_at:now.toISOString(),assignee_id:r.assignee_id,parent_name:r.parent_name});}
-  tx.run("UPDATE old_chats SET status='converted',family_id=?2,updated_at=?3 WHERE id=?1 AND status='classified'",[r.id,familyId,now.toISOString()],{entity:'old_chats',entityId:r.id,action:uploaded?'convert_uploaded_chat':'convert_fake_chat',after:{family_id:familyId}});
+  tx.run("UPDATE old_chats SET status='converted',family_id=?2,updated_at=?3 WHERE id=?1 AND status='classified'",[r.id,familyId,now.toISOString()],{entity:'old_chats',entityId:r.id,action:uploaded?'convert_uploaded_chat':'convert_fake_chat',before:{status:r.status,family_id:r.family_id},after:{status:'converted',family_id:familyId}});
   await commitStage(tx);return c.json({id:r.id,family_id:familyId,status:'converted'});
 }
 export const convertOldChat:RouteHandler=c=>convertChat(c,false);
@@ -170,14 +171,14 @@ export const oldChatStatus:RouteHandler=async c=>{
 };
 export const oldChatCleanup:PeriodicHook=async({env,tx,now})=>{
   if(env.APP_ENV!=='local'&&!deploymentReady(env))return;
-  const rows=(await env.DB.prepare("SELECT r.id,r.updated_at FROM old_chats r JOIN jobs j ON j.id=r.job_id WHERE r.status='pending' AND j.status='failed' AND r.deleted_at IS NULL ORDER BY r.created_at,r.id LIMIT 10").all<{id:string;updated_at:string}>()).results;
-  for(const r of rows){tx.expect('old_chats',r.id,r.updated_at);tx.assert("SELECT 1 FROM old_chats r JOIN jobs j ON j.id=r.job_id WHERE r.id=?1 AND r.status='pending' AND j.status='failed'",[r.id]);failRow(tx,r.id,now.toISOString(),'job_failed');}
+  const rows=(await env.DB.prepare("SELECT r.id,r.updated_at,r.reason_key FROM old_chats r JOIN jobs j ON j.id=r.job_id WHERE r.status='pending' AND j.status='failed' AND r.deleted_at IS NULL ORDER BY r.created_at,r.id LIMIT 10").all<{id:string;updated_at:string;reason_key:string|null}>()).results;
+  for(const r of rows){tx.expect('old_chats',r.id,r.updated_at);tx.assert("SELECT 1 FROM old_chats r JOIN jobs j ON j.id=r.job_id WHERE r.id=?1 AND r.status='pending' AND j.status='failed'",[r.id]);failRow(tx,r.id,now.toISOString(),'job_failed',{status:'pending',reason_key:r.reason_key});}
   const config=await readOldChatConfig(env),day=now.toISOString().slice(0,10);
   if(!providerReady(env,config)||config.provider==='workers_ai'&&await reserved(env.DB,day)+AI_RESERVE>config.daily_neurons)return;
   // A quota/config pause finishes its old job without touching the row. Requeue at most ten, no raw payload.
   const deferred=(await env.DB.prepare("SELECT r.id,r.job_id,r.updated_at FROM old_chats r JOIN old_chat_batches b ON b.id=r.batch_id JOIN jobs j ON j.id=r.job_id WHERE b.archive_key IS NOT NULL AND r.status='pending' AND j.status='done' AND r.deleted_at IS NULL AND b.deleted_at IS NULL AND (?1=0 OR r.ai_reserved_day IS NULL OR r.ai_reserved_day<>?2) ORDER BY r.created_at,r.id LIMIT 10").bind(config.provider==='workers_ai'?1:0,day).all<{id:string;job_id:string;updated_at:string}>()).results;
   for(const r of deferred){
     tx.expect('old_chats',r.id,r.updated_at);tx.assert("SELECT 1 FROM old_chats WHERE id=?1 AND job_id=?2 AND status='pending'",[r.id,r.job_id]);
-    const job=tx.enqueueJob('imports.oldChatClassify',{rowId:r.id});tx.run("UPDATE old_chats SET job_id=?2,updated_at=?3 WHERE id=?1 AND status='pending'",[r.id,job,now.toISOString()],{entity:'old_chats',entityId:r.id,action:'resume_classification',after:{status:'pending',job_id:job}});
+    const job=tx.enqueueJob('imports.oldChatClassify',{rowId:r.id});tx.run("UPDATE old_chats SET job_id=?2,updated_at=?3 WHERE id=?1 AND status='pending'",[r.id,job,now.toISOString()],{entity:'old_chats',entityId:r.id,action:'resume_classification',before:{status:'pending',job_id:r.job_id},after:{status:'pending',job_id:job}});
   }
 };

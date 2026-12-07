@@ -559,7 +559,7 @@ export async function removeContact(ctx: Ctx, familyId: string, contactId: strin
   if (c.is_primary === 1) fail('cannot remove the primary number; set another number as primary first');
   const at = now.toISOString();
   tx.expect('family_contacts', contactId, exp);
-  invalidateRemovedPhone(tx, contactId, at);
+  await invalidateRemovedPhone(ctx.db, tx, contactId, at);
   tx.run(
     `UPDATE family_contacts SET deleted_at = ?2, updated_at = ?2 WHERE id = ?1 AND updated_at = ?3`,
     [contactId, at, exp],
@@ -954,7 +954,7 @@ export async function mergeFamilies(ctx: Ctx, targetId: string, input: Input) {
   );
   tx.run(`UPDATE referrals SET referred_family_id = ?2, updated_at = ?3 WHERE referred_family_id = ?1 AND deleted_at IS NULL`, [S, T, at], m('referrals_referred'));
   tx.run(`UPDATE referrals SET referrer_family_id = ?2, updated_at = ?3 WHERE referrer_family_id = ?1 AND deleted_at IS NULL`, [S, T, at], m('referrals_referrer', { ids: moved.referrals }));
-  mergeImportRows(tx, S, T, at);
+  await mergeImportRows(db, tx, S, T, at);
   // الكارت الناتج بيورّث علم الكبت من أي الكارتين ← هويات الكارتين كلها تتكتب للقناة الممنوعة.
   const mergeIds = await cardSuppressionIdentities(db, [T, S]);
   if (target.contact_opt_out === 1 || source.contact_opt_out === 1) writeSuppression(tx, 'messages', mergeIds, T, at);
@@ -1033,7 +1033,7 @@ export async function anonymizeFamily(ctx: Ctx, id: string, input: Input) {
     writeSuppression(tx, 'ads', suppressionIds, id, at, 'erasure');
     // evidence is free text and may name the person: erase it, keep the hash rows (the suppression itself must survive erasure).
     tx.run(`UPDATE opt_out_suppression SET evidence = NULL, updated_at = ?2, updated_by = ?3 WHERE family_id IN ${family} AND evidence IS NOT NULL`, [id, at, tx.actor], { entity: 'opt_out_suppression', entityId: id, action: 'anonymize', after: { cleared: ['evidence'] } });
-    eraseImportRows(tx, id, at);
+    await eraseImportRows(db, tx, id, at);
     tx.run(
       `UPDATE family_contacts SET phone_e164 = NULL, is_primary = 0, deleted_at = COALESCE(deleted_at, ?2), updated_at = ?2 WHERE family_id IN ${family}`,
       [id, at],

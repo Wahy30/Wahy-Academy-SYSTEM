@@ -155,7 +155,14 @@ describe('E2 strict JSON and financial lifecycle',()=>{
     // Runtime writes one request-level audit for successful no-op HTTP writes; no domain audit is repeated.
     const b=await create(input(f,i,2));expect((await decide(b.request_id,'reject')).status).toBe(200);expect(await financial()).toEqual(before);
     await fail(()=>decide(b.request_id,'confirm'),409,'conflict',decidedError);await fail(()=>decide(b.request_id,'reject'),409,'conflict',decidedError);
-    await fail(()=>post({...body,txn_ref:key(8)}),409,'conflict','idempotency key already used for a different payment request');
+    // قرار 7 ديسمبر 2026: نفس المفتاح ببيانات مختلفة بقى 409 بسبب idempotency_key_reused، والنص عربي
+    // بيقول الفرق الفعلي — بدل «idempotency key already used for a different payment request».
+    const reuse=await post({...body,txn_ref:key(8)});expect(reuse.status).toBe(409);
+    const reuseBody=await reuse.json() as {error:{code:string;reason?:string;message:string}};
+    expect(reuseBody.error.code).toBe('conflict');
+    expect(reuseBody.error.reason).toBe('idempotency_key_reused');
+    expect(reuseBody.error.message).toContain('بيانات مختلفة');
+    expect(reuseBody.error.message).toContain('المرجع الخارجي');
   });
   it('confirmation emits one payment and conversion, real outbox replay skips, second payment never converts again',async()=>{
     const {f,i,body}=await fixture(),cur=await computeStage(env.DB,f);

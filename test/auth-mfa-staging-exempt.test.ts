@@ -28,6 +28,22 @@ describe('استثناء التحقق بخطوتين لحساب فحص المح�
     expect(r.json).toEqual({ next: 'enroll' });
   });
 
+  it('muse_owner (مالك) على الستيدج بيدخل بجلسة كاملة من غير كود', async () => {
+    const u = await seedUser('owner', { username: 'muse_owner' });
+    const r = await send('POST', '/auth/login', { body: { username: u.username, password: PW }, envOverride: { APP_ENV: 'staging' } });
+    expect(r.status).toBe(200);
+    expect(r.json).toEqual({ next: 'done' });
+    const me = await send('GET', '/auth/me', { cookie: r.cookie, envOverride: { APP_ENV: 'staging' } });
+    expect(me.status).toBe(200);
+    expect(me.json.user).toMatchObject({ username: 'muse_owner', role: 'owner' });
+  });
+
+  it('نفس muse_owner على الإنتاج لازم يظبط تحقق بخطوتين الأول', async () => {
+    const u = await seedUser('owner', { username: 'muse_owner' });
+    const r = await send('POST', '/auth/login', { body: { username: u.username, password: PW }, envOverride: { APP_ENV: 'production' } });
+    expect(r.json).toEqual({ next: 'enroll' });
+  });
+
   it('محاسب تاني على الستيدج بيتطلب منه التحقق — الاستثناء بالاسم مش بالدور', async () => {
     const u = await seedAccountant('qa_acct2');
     const r = await send('POST', '/auth/login', { body: { username: u.username, password: PW }, envOverride: { APP_ENV: 'staging' } });

@@ -1,6 +1,7 @@
 // HTTP adapters for the finance screens (docs/CLAUDE-CODE-API-REQUESTS.md). No business logic: gate → strict input → service.
 import type { RouteHandler } from '../../contracts/module';
 import { readJson, invalid } from './validation';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { financeCtx, staffPayrollCtx, ownTeacher, pathId, noQuery, body, bindId } from './finance-auth';
 import { readPriceConfirmation,confirmPrice } from './price-confirmation';
 import { listPrices, createPrice, withdrawPrice } from './prices';
@@ -50,7 +51,16 @@ export const confirmInvoiceDraftRoute: RouteHandler = async (c) => {
 export const expenseCategoriesRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); return c.json(await exp.expenseCategories(ctx)); };
 export const createExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); return c.json(await exp.createExpenseRoute(ctx, await readJson(c.req.raw))); };
 // بلاغ QA ٧ ديسمبر ٢٠٢٦: قراءة قائمة المصروفات للمحاسب زي باقي مسارات القراءة (ER) — بوابات الكتابة (E) زي ما هي.
-export const listExpenseDraftsRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'ER'); noQuery(c); return c.json(await exp.listExpenseDrafts(ctx)); };
+// مراجعة ٧ ديسمبر ٢٠٢٦: القايمة كانت بترفض أي فلتر برسالة إنجليزي. بقت تقبل limit و currency،
+// والفلترة الكاملة (بحث/حالة/تصنيف/تواريخ/إجمالي لكل عملة) مكانها /billing/expense-documents زي ما هي.
+export const listExpenseDraftsRoute: RouteHandler = async (c) => {
+  const ctx = await financeCtx(c, 'ER'), q = c.req.queries();
+  // قرار المنسق ٧ ديسمبر ٢٠٢٦: البارامتر الغلط بيترفض برسالة عربية بتسمّيه **وبتوجّه للراوت الصح**
+  // اللي فيه الفلترة الكاملة — المحاسب مش المفروض يدوّر بنفسه.
+  const bad = Object.keys(q).find((k) => !['limit', 'currency'].includes(k) || q[k]?.length !== 1);
+  if (bad) return invalid(REASON_TEXT.expense_drafts_query_unsupported, 'expense_drafts_query_unsupported', bad);
+  return c.json(await exp.listExpenseDrafts(ctx, { limit: q.limit?.[0], currency: q.currency?.[0] }));
+};
 export const listExpenseDocumentsRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'ER'); const q = noQuery(c, ['q','status','currency','category','from','to','limit','offset','payee','description']); return c.json(await exp.listExpenseDocuments(ctx, Object.fromEntries(Object.entries(q).map(([k,v]) => [k,v?.[0]])))); };
 export const readExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'ER'); noQuery(c); return c.json(await exp.readExpenseRoute(ctx, pathId(c))); };
 export const reviseExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); const id = pathId(c); return c.json(await exp.reviseExpenseRoute(ctx, id, await readJson(c.req.raw))); };

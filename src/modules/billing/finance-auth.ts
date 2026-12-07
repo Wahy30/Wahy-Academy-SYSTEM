@@ -5,6 +5,7 @@ import { ApiError, type ApiErrorReason, type Authorization } from '../../contrac
 import type { RouteHandler, Tx } from '../../contracts/module';
 import type { Permission } from '../../contracts/permissions';
 import { effectiveScope } from '../../contracts/effective-grants';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { EXPENSE_ACCESS } from '../../contracts/expense-access';
 import { PAYROLL_ACCESS } from '../../contracts/payroll-access';
 import { AD_SPEND_ACCESS } from '../../contracts/ad-spend-access';
@@ -118,7 +119,10 @@ export async function ownTeacher(c: C, lookup?: (role: Role, p: Permission) => s
 export function pathId(c: C): string { const id = c.req.param('id'); if (!isId(id)) return invalid('invalid path id'); return id; }
 export function noQuery(c: C, allowed: readonly string[] = []) {
   const q = c.req.queries();
-  if (Object.keys(q).some((k) => !allowed.includes(k) || q[k]?.length !== 1)) return invalid('invalid query parameters');
+  // قرار الرسائل ٧ ديسمبر ٢٠٢٦: مفيش نص إنجليزي ولا رفض مجهول — الرسالة بتسمّي البارامتر الغلط والبديل المتاح.
+  const bad = Object.keys(q).find((k) => !allowed.includes(k) || q[k]?.length !== 1);
+  // النص من المصدر الواحد (REASON_TEXT) واسم البارامتر بيتحمل في الحقل `field` عشان الشاشة تقدر تسمّيه.
+  if (bad) return invalid(REASON_TEXT.query_param_unsupported, 'query_param_unsupported', bad);
   return q;
 }
 export function body(v: unknown): Record<string, unknown> { if (!v || typeof v !== 'object' || Array.isArray(v)) return invalid('invalid request body'); return v as Record<string, unknown>; }

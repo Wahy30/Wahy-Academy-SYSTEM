@@ -1,6 +1,7 @@
 // General expense EXP-01..06 + manual ad spend AD-01/02 (docs/CLAUDE-CODE-API-REQUESTS.md §4/§5). Pilot only, owner unconfirmed.
 // Adapters over expenses.ts / expense-ledger.ts / ad-spend.ts; projections are allowlisted, no history/journals/payments leak.
 import type { Ctx } from './service';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { conflict, invalid } from './validation';
 import { categoryLabel } from './account-labels';
 import { EXPENSE_CATEGORY_LIST_SQL, expenseState, createExpense, reviseExpense, cancelExpense } from './expenses';
@@ -28,11 +29,19 @@ export async function createExpenseRoute(ctx: Ctx, input: unknown) {
 }
 async function existing(ctx: Ctx, id: string) { const e = await expenseState(ctx.db, id); if (!e) return notFound('expense unavailable'); return e; }
 /** 02n: قائمة مسودات المصروفات (الأحدث الأول). مسودات فقط وإسقاط محدود: مفيش journal ولا تاريخ ولا مستند. owner/admin بنفس بوابة باقي مسارات المصروفات. */
-export async function listExpenseDrafts(ctx: Ctx) {
-  const rows = (await ctx.db.prepare("SELECT expense_id, version, category_code, currency, amount, expense_date, payee_label, description FROM expense_state WHERE status = 'draft' ORDER BY created_at DESC, expense_id DESC LIMIT 101")
+export async function listExpenseDrafts(ctx: Ctx, q: Record<string, string | undefined> = {}) {
+  // قرار ٧ ديسمبر ٢٠٢٦: limit (١–١٠٠، الافتراضي ١٠٠) و currency (USD/EGP) — والفلترة الكاملة في
+  // /billing/expense-documents. الحد الأعلى مقصود: الصفحة بتحمّل القايمة كلها مرة واحدة.
+  const raw = q.limit;
+  if (raw !== undefined && (!/^\d{1,3}$/.test(raw) || Number(raw) < 1 || Number(raw) > 100)) return invalid(REASON_TEXT.field_invalid_format,'field_invalid_format','limit');
+  const limit = raw === undefined ? 100 : Number(raw);
+  const currency = q.currency;
+  if (currency !== undefined && currency !== 'USD' && currency !== 'EGP') return invalid(REASON_TEXT.field_invalid_format,'field_invalid_format','currency');
+  const rows = (await ctx.db.prepare("SELECT expense_id, version, category_code, currency, amount, expense_date, payee_label, description FROM expense_state WHERE status = 'draft' AND (?1 IS NULL OR currency = ?1) ORDER BY created_at DESC, expense_id DESC LIMIT ?2")
+    .bind(currency ?? null, limit + 1)
     .all<{ expense_id: string; version: number; category_code: string; currency: string; amount: number; expense_date: string; payee_label: string; description: string }>()).results;
-  const truncated = rows.length > 100;
-  return { truncated, rows: rows.slice(0, 100) };
+  const truncated = rows.length > limit;
+  return { truncated, rows: rows.slice(0, limit) };
 }
 /** One statement gives the exact filtered count and page in the same SQLite snapshot.
  * No aggregate money is inferred from a document list or across currencies. */

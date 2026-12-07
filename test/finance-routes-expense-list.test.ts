@@ -49,8 +49,20 @@ describe('02n drafts list', () => {
       expect(Object.keys(row).sort()).toEqual(['amount', 'category_code', 'currency', 'description', 'expense_date', 'expense_id', 'payee_label', 'version']);
     }
   });
+  // قرار المنسق ٧ ديسمبر ٢٠٢٦: المسودات بتقبل limit و currency بس، وأي بارامتر تاني بيرفض برسالة
+  // بتسمّي البارامتر وبتوجّه للراوت اللي فيه الفلترة الكاملة (/billing/expense-documents).
   it('الاستعلام (query string) مرفوض والعدد محدود', async () => {
-    await expectError(snapshot, () => http('GET', '/billing/expenses?status=confirmed', { role: 'admin' }), 400, 'validation');
+    await expectError(snapshot, () => http('GET', '/billing/expenses?status=confirmed', { role: 'admin' }), 400, 'validation', 'البارامتر الغلط اتسمّى في الرسالة');
+  });
+  it('يقبل limit و currency ويفلتر بيهم', async () => {
+    const usd = await draft({ currency: 'USD' }), egp = await draft({ currency: 'EGP' });
+    const page = await ok<{ truncated: boolean; rows: { expense_id: string; currency: string }[] }>(http('GET', '/billing/expenses?currency=USD&limit=5', { role: 'admin' }));
+    expect(page.rows.length).toBeLessThanOrEqual(5);
+    expect(page.rows.every((r) => r.currency === 'USD')).toBe(true);
+    expect(page.rows.some((r) => r.expense_id === usd)).toBe(true);
+    expect(page.rows.some((r) => r.expense_id === egp)).toBe(false);
+    await expectError(snapshot, () => http('GET', '/billing/expenses?limit=0', { role: 'admin' }), 400, 'validation', 'حد الصفحة غلط');
+    await expectError(snapshot, () => http('GET', '/billing/expenses?currency=EUR', { role: 'admin' }), 400, 'validation', 'العملة غلط');
   });
 });
 

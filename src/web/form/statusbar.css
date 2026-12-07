@@ -8,7 +8,9 @@
 .wahy-form-state:last-child { border-start-end-radius: 6px; border-end-end-radius: 6px; }
 /* الحالة الحالية: زي أودو — غامقة ومليانة، والباقي فاتح. */
 .wahy-form-state.active { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 700; }
-.wahy-form-state-actions { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+/* قرار 7 ديسمبر 2026: الأزرار بتترص من فوق مش في النص — الزرار اللي مالوش سبب يفضل على نفس سطر إخواته،
+   وكل سطر سبب بيفضل تحت الزرار بتاعه بالظبط (كان align-items:center فكان بيزحّ الزرار اللي بلا سبب لنص السطر). */
+.wahy-form-state-actions { display: flex; align-items: flex-start; gap: .4rem; flex-wrap: wrap; }
 @media (max-width: 475px) {
   .wahy-form-statusbar { flex-wrap: wrap; overflow: visible; row-gap: .5rem; }
   .wahy-form-state { white-space: nowrap; }

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { META_SPEND_MAX_DAYS, validMetaSpendPeriod, type MetaConnectionStatus, type MetaSpendPeriod } from '../../../contracts/meta-connection';
 import { api } from '../../../web/api';
 import { ErrorState, LoadingState, ltrIsolate } from '../../../web/components';
+import { DateField } from '../../../web/components';
 import { formatDate } from '../../../web/format';
 import { useMutation } from '../../../web/useMutation';
 import { useResource } from '../../../web/useResource';
@@ -31,10 +32,8 @@ function MetaPeriodReport({connected}: {connected: boolean}) {
   return <section aria-label="تقرير صرف Meta">
     <h4>صرف Meta خلال فترة</h4>
     <form noValidate onSubmit={submit} className="billing-fields">
-      <label>من تاريخ<input type="date" dir="ltr" required value={from}
-        onChange={event => setFrom(event.target.value)}/></label>
-      <label>إلى تاريخ<input type="date" dir="ltr" required value={to} min={from || undefined}
-        onChange={event => setTo(event.target.value)}/></label>
+      <DateField label="من تاريخ" required value={from} onChange={setFrom}/>
+      <DateField label="إلى تاريخ" required value={to} min={from || undefined} onChange={setTo}/>
       <p className="hint">التاريخين محسوبين ضمن الفترة بتوقيت الحساب الإعلاني. الحد الأقصى {META_SPEND_MAX_DAYS} يوم.</p>
       <button type="submit" className="primary-action" disabled={!connected || busy || invalid || !from || !to}>
         {busy ? 'جاري جلب التقرير…' : 'عرض تقرير Meta'}

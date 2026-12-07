@@ -12,6 +12,7 @@ import { cairoToday } from '../../../shared/time';
 import { Money, Result, Table } from './parts';
 import { voidReasons, type VoidReason } from './payroll-client';
 import { canPayStaffPayroll, canSettleStaffPayroll, confirmStaffPayroll, listStaffPayroll, payStaffPayroll, staffPayrollDetail, voidStaffPayroll, type StaffPayrollDetail, type StaffPayrollRow } from './staff-payroll-client';
+import { DateField } from '../../../web/components';
 
 const statusLabel: Record<StaffPayrollRow['status'], string> = { draft: 'مسودة', confirmed: 'معتمد', cancelled: 'ملغي', voided: 'معكوس' };
 export const SETTLE_OWNER_ONLY = 'اعتماد الاستحقاق وعكس الاعتماد مسموحين للمالك فقط.';
@@ -50,7 +51,7 @@ function Actions({ me, d, onDone }: { me: Me; d: StaffPayrollDetail; onDone: () 
         <fieldset disabled={busy}><legend>تسجيل صرف</legend>
           <div className="billing-fields">
             <label>المبلغ<input required dir="ltr" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
-            <label>تاريخ الصرف<input required type="date" dir="ltr" value={date} onChange={(e) => setDate(e.target.value)} /></label>
+            <DateField label="تاريخ الصرف" required value={date} onChange={setDate} />
           </div>
           <p className="hint">المتبقي: <Money amount={d.outstanding} currency={d.currency} /></p>
           <button type="submit" className="primary-action" disabled={busy || !amount}>تسجيل الصرف</button>

@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { REASON_TEXT } from '../../../shared/reason-text';
 import type { Me } from '../../../web/api';
-import { CairoDateField, ConfirmDialog, ErrorState } from '../../../web/components';
+import { DateField, ConfirmDialog, ErrorState } from '../../../web/components';
 import { cairoDateToUtc, todayInCairo } from '../../../web/format';
 import { DisabledReason, ReasonedButton, reasonAttrs } from '../../../web/disabled-reason';
 /** B8-04: سبب تعطيل حذف التخصيص الوحيد. */
@@ -101,7 +101,7 @@ function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
       <label>العملة<select required value={currency} onChange={e=>{setCurrency(e.target.value as Currency|'');resetLines();}}><option value="">اختار العملة</option>{CURRENCIES.map(c=><option key={c} value={c}>{c}</option>)}</select></label>
       <label>المبلغ المستلم (بالعملة المختارة)<input required dir="ltr" inputMode="decimal" value={amount} onChange={e=>setAmount(e.target.value)} placeholder="0.00" aria-invalid={amountIssue ? true : undefined} aria-describedby={amountIssue ? 'payment-amount-reason' : undefined}/></label>
       {amountIssue && <DisabledReason id="payment-amount-reason" tone="warn">{amountIssue}</DisabledReason>}
-      <CairoDateField label="تاريخ الدفع (القاهرة)" required value={date} onChange={setDate}/>
+      <DateField label="تاريخ الدفع (القاهرة)" required value={date} onChange={setDate}/>
       {mode==='record'?<label className="billing-full">مرجع العملية الخارجي (اختياري — رقم العملية في البنك أو المحفظة)<input value={externalRef} onChange={e=>setExternalRef(e.target.value)} maxLength={64} placeholder="مثال: TRX-88213" aria-describedby="external-ref-hint" /></label>:null}
     {mode==='record'?<p className="hint" id="external-ref-hint">نفس المرجع على نفس الحساب والعملة بيترفض، عشان محدش يسجّل نفس العملية مرتين.</p>:null}
     {mode==='record'&&<label className="billing-full">الحساب المستلِم (نقدي، بنك، بوابة، محفظة)<select value={accountId} onChange={e=>setAccountId(e.target.value)}><option value="">الافتراضي (كاش)</option>{accounts.resource.status==='ready'&&accounts.resource.data.map(a=><option key={a.account_id} value={a.account_id}>{a.number?a.number+' '+a.label:a.label}</option>)}</select></label>}

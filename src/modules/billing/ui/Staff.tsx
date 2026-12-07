@@ -8,6 +8,7 @@ import { Result, Table } from './parts';
 import { formatDate } from '../../../web/format';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { createStaffMember, loadDepartments, loadStaff, reviseStaffMember, type StaffMemberBody, type StaffMemberView } from './staff-client';
+import { DateField } from '../../../web/components';
 
 type Draft = { name: string; job: string; phone: string; hire: string; active: boolean };
 const empty: Draft = { name: '', job: '', phone: '', hire: '', active: true };
@@ -36,7 +37,7 @@ function StaffForm({ title, member, canEdit, busy, onSave, onCancel }: { title: 
         <label>اسم العامل<input value={d.name} disabled={linked} maxLength={120} onChange={(e) => setD((s) => ({ ...s, name: e.target.value }))} /></label>
         <label>الوظيفة<input value={d.job} maxLength={80} onChange={(e) => setD((s) => ({ ...s, job: e.target.value }))} /></label>
         <label>التليفون<input dir="ltr" value={d.phone} maxLength={32} onChange={(e) => setD((s) => ({ ...s, phone: e.target.value }))} /></label>
-        <label>تاريخ التعيين<input type="date" value={d.hire} onChange={(e) => setD((s) => ({ ...s, hire: e.target.value }))} /></label>
+        <DateField label="تاريخ التعيين" value={d.hire} onChange={(v) => setD((s) => ({ ...s, hire: v }))} />
         <label className="billing-check"><input type="checkbox" checked={d.active} onChange={(e) => setD((s) => ({ ...s, active: e.target.checked }))} /> شغال</label>
       </div>
       {reason && <DisabledReason id="staff-reason">{reason}</DisabledReason>}

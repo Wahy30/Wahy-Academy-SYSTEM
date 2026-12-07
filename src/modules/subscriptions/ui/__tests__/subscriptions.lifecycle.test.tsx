@@ -15,6 +15,7 @@ import type { LifecycleAction, LifecycleKind, Subscription } from '../types';
 import { me, response, sig, subLabels, transport, without, fakeBackend } from './fixtures';
 import { otherTeacher, capacity } from './fixtures.booking';
 import { now, today, returnDate, active, held, released, stoppedAck, pause, stop, resume, rereserve, pausedAck, replacement } from './fixtures.lifecycle';
+import { dmy } from '../../../../web/components';
 const actor=me();
 const req=(s:Subscription,a:LifecycleAction,t:Teacher|undefined=a.kind==='rereserve'?otherTeacher:undefined,override=false)=>lifecycleRequest(s,a,override,t,now);
 afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();});
@@ -141,7 +142,7 @@ describe('lifecycle DOM forms and gates',()=>{
     const send=vi.fn();await render(kind==='pause'?<PauseForm locked={false} onSubmit={send} onCancel={vi.fn()}/>:<StopForm labels={subLabels} locked={false} onSubmit={send} onCancel={vi.fn()}/>);
     const label=kind==='pause'?'تأكيد الإيقاف المؤقت':'تأكيد الإيقاف النهائي';
     expect(button(label)?.disabled).toBe(true);await submit();expect(send).not.toHaveBeenCalled();
-    const field=host.querySelector<HTMLInputElement|HTMLSelectElement>(kind==='pause'?'input[type=date]':'select')!;
+    const field=host.querySelector<HTMLInputElement|HTMLSelectElement>(kind==='pause'?'input[placeholder="يوم/شهر/سنة"]':'select')!;
     await set(field,kind==='pause'?returnDate:'other');
     const area=host.querySelector<HTMLTextAreaElement>('textarea')!;expect(area.maxLength).toBe(NOTE_MAX);expect(host.textContent).toContain('ممنوع كتابة أسماء أو أرقام تليفونات');
     await set(area,'x'.repeat(NOTE_MAX+1));expect(button(label)?.disabled).toBe(true);await submit();expect(send).not.toHaveBeenCalled();
@@ -153,7 +154,7 @@ describe('lifecycle DOM forms and gates',()=>{
   it('screen routes active pause to form and returns same detail after verified success',async()=>{
     let current=active;const f=vi.fn(async(url:string,init?:RequestInit)=>{if(init?.method==='POST'){current=pausedAck;return response({subscription:pausedAck});}return fakeBackend(url,{subscriptions:[current],subscription:current});});
     vi.stubGlobal('fetch',f);await render(<SubscriptionsShell me={actor}/>);await click(active.id);await click('إيقاف مؤقت');
-    expect(button('الباقات')?.disabled).toBe(true);await set(host.querySelector<HTMLInputElement>('input[type=date]')!,returnDate);await click('تأكيد الإيقاف المؤقت');
+    expect(button('الباقات')?.disabled).toBe(true);await set(host.querySelector<HTMLInputElement>('input[placeholder="يوم/شهر/سنة"]')!,dmy(returnDate));await click('تأكيد الإيقاف المؤقت');
     expect(button('رجوع من الإيقاف المؤقت')).toBeDefined();expect(button('تغيير الاشتراك')).toBeUndefined();expect(button('إيقاف مؤقت')).toBeUndefined();expect(host.textContent).toContain('المكان محجوز');
   });
   it('screen routes released resume to new detail ID after successful ack',async()=>{
@@ -166,7 +167,7 @@ describe('lifecycle DOM forms and gates',()=>{
   });
   it('editor locks navigation on malformed acknowledgement and offers only review',async()=>{
     transport({});const cancel=vi.fn(),saved=vi.fn();await render(<LifecycleEditor me={actor} subscription={active} kind="pause" labels={subLabels} onCancel={cancel} onSaved={saved}/>);
-    await set(host.querySelector<HTMLInputElement>('input[type=date]')!,returnDate);await click('تأكيد الإيقاف المؤقت');
+    await set(host.querySelector<HTMLInputElement>('input[placeholder="يوم/شهر/سنة"]')!,dmy(returnDate));await click('تأكيد الإيقاف المؤقت');
     expect(button('رجوع')?.disabled).toBe(true);expect(button('تأكيد الإيقاف المؤقت')?.disabled).toBe(true);expect(button('مراجعة الاشتراك من النظام')).toBeDefined();expect(saved).not.toHaveBeenCalled();expect(cancel).not.toHaveBeenCalled();
   });
 });

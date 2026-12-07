@@ -104,12 +104,7 @@ export function CairoDateTimeField({ label, value, onChange, disabled, required 
   return <label>{label}<input type="datetime-local" dir="ltr" step={60} required={required} disabled={disabled} value={value} onChange={(e) => onChange(e.target.value)} /></label>;
 }
 
-/** تاريخ بس (بدون وقت) بتوقيت القاهرة — لحقول زي تاريخ الدفع اللي مش محتاجة ساعة (ملاحظة QA 5 ديسمبر). */
-export function CairoDateField({ label, value, onChange, disabled, required, id, max, bare }: { label: string; value: string; onChange: (value: string) => void; disabled?: boolean; required?: boolean; id?: string; max?: string; bare?: boolean }) {
-  // bare: الحقل جوه FormField اللي بيعمل الليبل، فبنكرر الليبل هنا (نفس قاعدة DateField). aria-label بيفضل عشان القارئ.
-  const input = <input id={id} type="date" dir="ltr" max={max} aria-label={label} required={required} disabled={disabled} value={value} onChange={(e) => onChange(e.target.value)} />;
-  return bare ? input : <label>{label}{input}</label>;
-}
+
 
 // الحوار انتقل لـ src/web/dialog.tsx (مرحلة D)؛ التصدير من هنا بيفضل زي ما هو للشاشات اللي بتستورده.
 export { ConfirmDialog } from './dialog';
@@ -126,17 +121,20 @@ export const realDate = (iso: string) => {
   return probe.getUTCFullYear() === y && probe.getUTCMonth() === mo - 1 && probe.getUTCDate() === d;
 };
 export const toIso = (text: string) => {
-  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(text.trim());
+  const s = text.trim();
+  // بنكتب dd/mm/yyyy، وبنسيب ISO يعدّي كمان (لزق أو تعبئة من كود) — العرض بيتظبط لوحده عند الخروج من الحقل.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return realDate(s) ? s : '';
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s);
   if (!m) return '';
   const iso = `${m[3]}-${m[2]}-${m[1]}`;
   return realDate(iso) ? iso : '';
 };
-export function DateField({ label, value, onChange, min, max, required, disabled, id, bare }: { label: string; value: string; onChange: (isoDate: string) => void; min?: string; max?: string; required?: boolean; disabled?: boolean; id?: string; bare?: boolean }) {
+export function DateField({ label, value, onChange, min, max, required, disabled, id, bare, invalid }: { label: string; value: string; onChange: (isoDate: string) => void; min?: string; max?: string; required?: boolean; disabled?: boolean; id?: string; bare?: boolean; invalid?: boolean }) {
   const [text, setText] = useState(dmy(value));
   const typed = text.trim().length > 0, bad = typed && !toIso(text);
-  const input = <input id={id} dir="ltr" inputMode="numeric" placeholder="يوم/شهر/سنة" pattern="\d{2}/\d{2}/\d{4}" aria-label={label} required={required} disabled={disabled} value={text}
-    onChange={(e) => { const v = e.target.value; setText(v); onChange(toIso(v)); }}
-    onBlur={() => { if (!toIso(text)) setText(dmy(value)); }} />;
+  const input = <input id={id} dir="ltr" inputMode="numeric" placeholder="يوم/شهر/سنة" pattern="\d{2}/\d{2}/\d{4}|\d{4}-\d{2}-\d{2}" aria-label={label} required={required} disabled={disabled} aria-invalid={invalid || bad ? true : undefined} value={text}
+    onChange={(e) => { const v = e.target.value; setText(v); const iso = toIso(v); if (iso === '') { onChange(''); return; } if (min && iso < min) return; if (max && iso > max) return; onChange(iso); }}
+    onBlur={() => { const iso = toIso(text); setText(iso === '' ? dmy(value) : dmy(iso)); }} />;
   // QA 5 ديسمبر: الصيغة مش مفهومة أو اليوم مش موجود — الرسالة مقروءة لقارئ الشاشة كمان
   // قرار ٧ ديسمبر ٢٠٢٦: التلميح يظهر والحقل فاضي أو الكتابة غلط، ويختفي لما التاريخ يبقى صح (الشاشات فيها ٤ تواريخ فالتلميح تحت كل واحد تقيل).
   const hint = bad

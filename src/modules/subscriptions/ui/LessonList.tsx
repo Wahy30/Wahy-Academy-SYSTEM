@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { EmptyState, ErrorState, FilterBar, StatusBadge, ltrIsolate } from '../../../web/components';
+import { DateField } from '../../../web/components';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { FilterSelect, filterFacets, optionLabel, type FilterOption } from '../../../web/control-panel/FilterControls';
@@ -26,7 +27,7 @@ export function LessonFilters({query,labels,own,onApply}:{query:LessonQuery;labe
     ...(own?[]:[{id:'teacher_id',label:'معرف المدرس',value:query.teacher_id,onRemove:clear('teacher_id')}]),
     {id:'subscription_id',label:'معرف الاشتراك',value:query.subscription_id,onRemove:clear('subscription_id')},
   ]);
-  const filters = <form noValidate onSubmit={submit}><FilterBar><label>من (القاهرة)<input type="date" value={draft.from} onChange={e=>update('from',e.target.value)}/></label><label>إلى (غير شامل)<input type="date" value={draft.to} onChange={e=>update('to',e.target.value)}/></label>
+  const filters = <form noValidate onSubmit={submit}><FilterBar><DateField label="من (القاهرة)" value={draft.from} onChange={v=>update('from',v)}/><DateField label="إلى (غير شامل)" value={draft.to} onChange={v=>update('to',v)}/>
     <FilterSelect label="الحالة" value={draft.status} options={statusOptions} allLabel="كل الحالات" onChange={v=>update('status',v)}/>
     {!own&&<label>معرف المدرس<input dir="ltr" value={draft.teacher_id} onChange={e=>update('teacher_id',e.target.value)}/></label>}<label>معرف الاشتراك<input dir="ltr" value={draft.subscription_id} onChange={e=>update('subscription_id',e.target.value)}/></label><label>حد النتائج<input type="number" min={1} max={LIST_LIMIT_MAX} value={draft.limit} onChange={e=>update('limit',Number(e.target.value))}/></label><button type="submit" className="primary-action">عرض النتائج</button></FilterBar>{invalid&&<ErrorState message="راجع التواريخ والفلاتر."/>}</form>;
   const registered = useToolbar({ filters, facets }, JSON.stringify([draft, query, invalid, labels.lesson_statuses, own]));

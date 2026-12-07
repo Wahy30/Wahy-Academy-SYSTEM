@@ -1,5 +1,6 @@
 import { useState, type ReactNode, type FormEvent } from 'react';
 import { EmptyState, ErrorState, FilterBar, MonthField, ResourceResult, StatusBadge, ltrIsolate, monthLabel } from '../../../web/components';
+import { DateField } from '../../../web/components';
 import { formatDate, numberText } from '../../../web/format';
 import type { Resource } from '../../../web/useResource';
 import { validMonth, validRange, type Measure, type Sample } from './client';
@@ -22,7 +23,7 @@ export { defaultRange } from './periods';
 export function RangeFilter({range,onApply,onRefresh}:{range:{from:string;to:string};onApply:(range:{from:string;to:string})=>void;onRefresh:()=>void}){
   const [from,setFrom]=useState(range.from),[to,setTo]=useState(range.to),[error,setError]=useState(false);
   function apply(e:FormEvent){e.preventDefault();if(!validRange(from,to)){setError(true);return;}setError(false);if(from===range.from&&to===range.to)onRefresh();else onApply({from,to});}
-  return <form noValidate onSubmit={apply}><FilterBar><label>من يوم<input type="date" required value={from} onChange={e=>{setFrom(e.target.value);setError(false);}}/></label><label>إلى يوم (مش شامل)<input type="date" required value={to} onChange={e=>{setTo(e.target.value);setError(false);}}/></label><button type="submit" className="primary-action">عرض التقرير</button></FilterBar><p className="reports-note">بتوقيت القاهرة · الحد الأقصى 31 يوم · يوم النهاية مش محسوب.</p>{error&&<ErrorState message="الفترة لازم تكون موجبة وبحد أقصى 31 يوم."/>}</form>;
+  return <form noValidate onSubmit={apply}><FilterBar><DateField label="من يوم" required value={from} onChange={v=>{setFrom(v);setError(false);}}/><DateField label="إلى يوم (مش شامل)" required value={to} onChange={v=>{setTo(v);setError(false);}}/><button type="submit" className="primary-action">عرض التقرير</button></FilterBar><p className="reports-note">بتوقيت القاهرة · الحد الأقصى 31 يوم · يوم النهاية مش محسوب.</p>{error&&<ErrorState message="الفترة لازم تكون موجبة وبحد أقصى 31 يوم."/>}</form>;
 }
 export function Period({from,to,month}:{from?:string;to?:string;month?:string}){return <p className="reports-period">{month?<>الشهر: <bdi>{monthLabel(month)}</bdi></>:<>{formatDate(from, '') && formatDate(to, '') ? <>الفترة: {ltrIsolate(formatDate(from))} إلى {ltrIsolate(formatDate(to))} (غير شامل)</> : null}</>} <span>· توقيت القاهرة</span></p>;}
 export function Bars({items,label,onSelect}:{items:readonly {label:string;value:Measure;tone?:string;sample?:Sample|null;note?:ReactNode}[];label:string;onSelect?:(index:number)=>void}){

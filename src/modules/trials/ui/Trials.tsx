@@ -17,6 +17,7 @@ import { defaultList, isMinute, validList, type Action, type BookingFamily, type
 import { BookingForm } from './BookingForm';
 import { GroupStatus, TrialDetail } from './TrialDetail';
 import { TimeSide } from './TrialSlots';
+import { DateField } from '../../../web/components';
 // مقياس 7 ديسمبر: محجوزة/اتأجلت تيل · حضرت أخضر · محضرتش أصفر · اتلغت أحمر.
 const TRIAL_TONES: Record<string, 'info' | 'success' | 'warning' | 'danger'> = { booked: 'info', attended: 'success', no_show: 'warning', rescheduled: 'info', cancelled: 'danger' };
 type View={kind:'list'|'create'}|{kind:'detail'|'rebook';id:string};
@@ -75,7 +76,7 @@ export function Trials({me,record,rebook,onOpen,onCreate,onRebook,onBack}:{me:Me
     ...(familyOptions?[{id:'family_id',label:'الأسرة',value:query.family_id,display:optionLabel(familyFilterOptions,query.family_id),onRemove:()=>changeFilter('family_id','')}]:[]),
     {id:'waiting_group_link',label:'مستني جروب واتساب التجربة',value:query.waiting_group_link,display:'نعم',onRemove:()=>changeFilter('waiting_group_link','')},
   ]):undefined;
-  const filters = scopeReady && view.kind === 'list' && catalogs ? <FilterBar><label>من (القاهرة)<input type="date" value={query.from} disabled={busy} onChange={e=>changeFilter('from',e.target.value)}/></label><label>إلى قبل (القاهرة)<input type="date" value={query.to} disabled={busy} onChange={e=>changeFilter('to',e.target.value)}/></label>
+  const filters = scopeReady && view.kind === 'list' && catalogs ? <FilterBar><DateField label="من (القاهرة)" value={query.from} disabled={busy} onChange={v=>changeFilter('from',v)}/><DateField label="إلى قبل (القاهرة)" value={query.to} disabled={busy} onChange={v=>changeFilter('to',v)}/>
       <FilterSelect label="الحالة" value={query.status} disabled={busy} options={statusOptions} allLabel="كل الحالات" onChange={v=>changeFilter('status',v)}/>
       {showTeacher&&<FilterSelect label="المدرس" value={query.teacher_id} disabled={busy} options={teacherOptions} allLabel="كل المدرسين" onChange={v=>changeFilter('teacher_id',v)}/>}
       {familyOptions&&<FilterSelect label="الأسرة (الأسر المتاحة في الصفحة الأولى)" value={query.family_id} disabled={busy} options={familyFilterOptions} allLabel="كل الأسر" onChange={v=>changeFilter('family_id',v)}/>}

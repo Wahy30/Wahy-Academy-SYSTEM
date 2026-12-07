@@ -6,7 +6,7 @@ import { PauseForm } from './PauseForm';
 import { ResumeForm } from './ResumeForm';
 import { StopForm } from './StopForm';
 import { canLifecycle, canLoadRereserve, reviewLifecycle, writeLifecycle, bookingSnapshot, canChangeSubscription, canOverrideCapacity, reviewBooking, writeSubscription } from './client';
-import { bookingPlan, lifecycleRequest } from './validation';
+import { canBackdateEntry, bookingPlan, lifecycleRequest } from './validation';
 import type { LifecycleAction, LifecycleIntent, LifecycleKind, LifecycleResult, SubscriptionLabels, BookingDraft, BookingFamily, BookingPlan, BookingResult, Package, Subscription } from './types';
 type Phase='idle'|'pending'|'uncertain'|'rejected'|'reviewing'|'complete';
 type ReviewBlock={plan:BookingPlan;before:string[];phase:'uncertain'|'rejected'};
@@ -18,7 +18,7 @@ export function useBookingMutation(me:Me){
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;controller.current?.abort();controller.current=null;};},[]);
   const run=useCallback(async(d:BookingDraft,f:BookingFamily,t:Teacher,p:Package,old?:Subscription):Promise<BookingResult|null>=>{
     if(!mounted.current||lock.current!=='idle')return null;
-    const now=new Date(),plan=bookingPlan(d,f,t,p,canOverrideCapacity(me),old,now);
+    const now=new Date(),plan=bookingPlan(d,f,t,p,canOverrideCapacity(me),old,now,canBackdateEntry(me));
     if(!plan){setMessage('راجع بيانات الاشتراك والجدول.');return null;}
     const abort=new AbortController();controller.current=abort;transition('pending');setMessage(null);
     let before:string[]|null=null;

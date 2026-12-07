@@ -9,7 +9,7 @@ import { getMyTeacher, listTeachers } from '../../teachers/ui/client';
 import { LIST_LIMIT_MAX, NOTE_MAX, STOP_REASON_KEYS, SUBSCRIPTION_STATUS_KEYS } from '../keys';
 import { addDays, CAIRO_TZ, isIanaZone, isIsoDate, localDate } from '../../../shared/time';
 import { REASON_TEXT } from '../../../shared/reason-text';
-import { assertConflictAck, assertConflictLesson, conflictRequest, CONFLICT_STATUSES, orderedConflicts, parseConflict, sameConflict, validConflictQuery, lifecycleState, lifecycleRequest, sameSlots, bookingPlan, bookingBody, matchesBooking, matchesBookingMoney, parseCapacity, validBookingTeacher, defaultSubscriptions, lessonActionBody, lessonIntent, instant, malformed, nonempty, nullableDate, nullableId, nullableInstant, oneOf, orderedLessons, orderedPackages, orderedSchedules, orderedSubscriptions, parseLesson, parsePackageRef, parsePrice, parseSchedule, record, unique, validCurrency, validLessonQuery, validMoney, validSubscriptionQuery } from './validation';
+import { canBackdateEntry, assertConflictAck, assertConflictLesson, conflictRequest, CONFLICT_STATUSES, orderedConflicts, parseConflict, sameConflict, validConflictQuery, lifecycleState, lifecycleRequest, sameSlots, bookingPlan, bookingBody, matchesBooking, matchesBookingMoney, parseCapacity, validBookingTeacher, defaultSubscriptions, lessonActionBody, lessonIntent, instant, malformed, nonempty, nullableDate, nullableId, nullableInstant, oneOf, orderedLessons, orderedPackages, orderedSchedules, orderedSubscriptions, parseLesson, parsePackageRef, parsePrice, parseSchedule, record, unique, validCurrency, validLessonQuery, validMoney, validSubscriptionQuery } from './validation';
 import type { ConflictAction, ConflictIntent, ConflictQuery, ConflictResult, ConflictSubscription, LessonConflict, LifecycleAction, LifecycleIntent, LifecycleKind, LifecycleResult, BookingCapacity, BookingDraft, BookingFamily, BookingFamilyChoice, BookingPlan, BookingResult, LessonAction, LessonIntent, LessonWriteResult, FamilyNames, Lesson, LessonLabels, LessonQuery, Limited, Package, Subscription, SubscriptionLabels, SubscriptionQuery } from './types';
 const denied=()=>new HttpError(403,'forbidden'),invalid=()=>new HttpError(400,'validation'),notFound=()=>new HttpError(404,'not_found');
 export const readSubscriptions=(me:Me)=>permissionScope(me,'subscriptions.read')==='all';
@@ -253,7 +253,7 @@ export const BOOKING_CONFLICTS:Readonly<Record<string,string>>=Object.fromEntrie
 ].flatMap(([k,v])=>[[k,v],[k+DST,v]]));
 export async function writeSubscription(me:Me,d:BookingDraft,f:BookingFamily,t:Teacher,p:Package,signal:AbortSignal,old?:Subscription,now=new Date()):Promise<BookingResult>{
   if(!canBookSubscription(me)||(old&&!canChangeSubscription(me,old)))throw denied();
-  const plan=bookingPlan(d,f,t,p,canOverrideCapacity(me),old,now);
+  const plan=bookingPlan(d,f,t,p,canOverrideCapacity(me),old,now,canBackdateEntry(me));
   if(!plan)throw invalid();
   const v=await api<unknown>('POST',old?'/subscriptions/'+encodeURIComponent(old.id)+'/change':'/subscriptions',bookingBody(plan),signal,BOOKING_CONFLICTS);
   if(!record(v))throw malformed();

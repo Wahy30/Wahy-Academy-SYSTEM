@@ -5,7 +5,7 @@ import { ErrorState, LoadingState } from '../../../web/components';
 import { useResource } from '../../../web/useResource';
 import { todayInCairo } from '../../../web/format';
 import { bookingFamily, bookingPackages, bookingTeachers, canBookSubscription, canChangeSubscription, canOverrideCapacity, getBookingCapacity } from './client';
-import { bookingDraft, bookingPlan, bookingMissing, eligibleFamily, lessonsText } from './validation';
+import { bookingDraft, bookingPlan, bookingMissing, canBackdateEntry, eligibleFamily, lessonsText } from './validation';
 import { FamilyChildPicker } from './FamilyChildPicker';
 import { PackagePicker } from './PackagePicker';
 import { ScheduleEditor } from './ScheduleEditor';
@@ -34,7 +34,7 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef
   function update<K extends keyof BookingDraft>(key:K,value:BookingDraft[K]){setDraft(d=>({...d,[key]:value}));}
   // توقيت الأسرة هو الافتراضي لما التوقيت يكون فاضي (الزرار القديم لسه موجود للتغيير)
   useEffect(()=>{if(!old&&family?.timezone&&draft.tz==='')setDraft(d=>d.tz===''?{...d,tz:family.timezone!}:d);},[old,family?.timezone,draft.tz]);
-  const plan=family&&teacher&&pkg?bookingPlan(draft,family,teacher,pkg,canOverrideCapacity(me),old):null;
+  const plan=family&&teacher&&pkg?bookingPlan(draft,family,teacher,pkg,canOverrideCapacity(me),old,new Date(),canBackdateEntry(me)):null;
   async function doSave():Promise<boolean>{if(!allowed||!plan||!family||!teacher||!pkg||capacity.resource.status!=='ready'){setInvalid(true);focusMissing();return false;}setInvalid(false);const result=await mutation.run(draft,family,teacher,pkg,old);if(result){onSaved(result.subscription,result.capacity);return true;}return false;}
   async function submit(e:FormEvent){e.preventDefault();await doSave();}
   if(saveRef)saveRef.current=doSave;
@@ -72,7 +72,7 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef
     {draft.family_id&&families.resource.status==='loading'&&<LoadingState/>}
     {teachers.resource.status==='error'?<ErrorState message={teachers.resource.message} retry={teachers.reload}/>:teachers.resource.status!=='ready'?<LoadingState/>:<label>المدرس<select value={draft.teacher_id} disabled={locked} onChange={e=>setDraft(d=>({...d,teacher_id:e.target.value,override_reason:''}))}><option value="">اختار المدرس</option>{teachers.resource.data.map(t=><option dir="auto" key={t.id} value={t.id}>{t.name}</option>)}</select></label>}
     {packages.resource.status==='error'?<ErrorState message={packages.resource.message} retry={packages.reload}/>:packages.resource.status!=='ready'?<LoadingState/>:<PackagePicker packages={packages.resource.data} currentPackageId={currentPackageId} value={draft.package_id} labels={labels.packages} disabled={locked} onChange={id=>update('package_id',id)}/>}
-    {!old&&<><label>تاريخ البداية (القاهرة)<input type="date" min={todayInCairo()} value={draft.start_date} disabled={locked} onChange={e=>update('start_date',e.target.value)}/></label><label>عملة الاشتراك (محتاجة تأكيد المالك)<select value={draft.currency} disabled={locked} onChange={e=>update('currency',e.target.value)}><option value="">اختار العملة بنفسك</option>{CURRENCIES.map(c=><option key={c} value={c}>{c}</option>)}</select></label></>}
+    {!old&&<><label>تاريخ البداية (القاهرة)<input type="date" min={canBackdateEntry(me)?undefined:todayInCairo()} value={draft.start_date} disabled={locked} onChange={e=>update('start_date',e.target.value)}/></label>{canBackdateEntry(me)&&draft.start_date&&draft.start_date<todayInCairo()&&<label>سبب الإدخال بأثر رجعي (إلزامي)<textarea value={draft.backdate_reason} disabled={locked} maxLength={300} onChange={e=>update('backdate_reason',e.target.value)} aria-describedby="backdate-reason-hint"/><small className="hint" id="backdate-reason-hint">الاشتراك هيبدأ في الماضي. السبب بيتسجل في السجل، والحصص القديمة مش هتتولد لوحدها — بتتولد من زرار «توليد حصص بأثر رجعي» في شاشة الاشتراك.</small></label>}<label>عملة الاشتراك (محتاجة تأكيد المالك)<select value={draft.currency} disabled={locked} onChange={e=>update('currency',e.target.value)}><option value="">اختار العملة بنفسك</option>{CURRENCIES.map(c=><option key={c} value={c}>{c}</option>)}</select></label></>}
     {family?.timezone&&!old&&<button type="button" disabled={locked} onClick={()=>update('tz',family.timezone!)}>استخدام توقيت الأسرة ({family.timezone})</button>}
     <ScheduleEditor slots={draft.schedules} count={pkg?.lessons_per_week??0} hasPackage={!!pkg} tz={draft.tz} disabled={locked} onChange={s=>update('schedules',s)} onZone={tz=>update('tz',tz)}/>
     {capacity.resource.status==='ready'?<CapacityWarning capacity={capacity.resource.data}/>:capacity.resource.status==='error'?<ErrorState message={capacity.resource.message} retry={capacity.reload}/>:teacher?<LoadingState/>:null}

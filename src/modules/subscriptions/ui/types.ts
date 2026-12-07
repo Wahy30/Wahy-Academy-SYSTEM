@@ -37,9 +37,9 @@ export interface LessonWriteResult { lesson:Lesson; replacement?:Lesson }
 export interface BookingFamily extends FamilyNames { timezone:string|null; stage_key:string; deleted_at:string|null; merged_into_id:string|null; anonymized_at:string|null }
 export interface BookingFamilyChoice {id:string;parent_name:string|null}
 export interface BookingSlot {weekday:number;start_local:string}
-export interface BookingDraft {family_id:string;child_id:string;teacher_id:string;package_id:string;currency:string;start_date:string;tz:string;schedules:BookingSlot[];override_reason:string}
+export interface BookingDraft {family_id:string;child_id:string;teacher_id:string;package_id:string;currency:string;start_date:string;tz:string;schedules:BookingSlot[];override_reason:string;backdate_reason:string}
 export interface BookingCapacity {used_minutes:number;max_minutes:number;percent:number;warn_percent:number;near_limit:boolean;at_limit:boolean}
-export interface BookingPlan {family_id:string;child_id:string;teacher_id:string;package:PackageRef;start_date:string;tz:string;schedules:BookingSlot[];currency?:Currency;replaces_subscription_id:string|null;expected_updated_at?:string;override_reason?:string;keptMoney?:Pick<Subscription,'agreed_amount'|'price_list_id'>}
+export interface BookingPlan {family_id:string;child_id:string;teacher_id:string;package:PackageRef;start_date:string;tz:string;schedules:BookingSlot[];currency?:Currency;replaces_subscription_id:string|null;expected_updated_at?:string;override_reason?:string;backdate_reason?:string;keptMoney?:Pick<Subscription,'agreed_amount'|'price_list_id'>}
 export interface BookingResult {subscription:Subscription;capacity:BookingCapacity}
 
 export type LifecycleKind='pause'|'resume'|'rereserve'|'stop';

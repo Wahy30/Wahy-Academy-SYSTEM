@@ -73,7 +73,8 @@ export function canOpenPage(me: Me, page: Page): boolean {
     case 'progressReport': return can(me, 'progressReports.read');
     case 'teachers': return can(me, 'teachers.read');
     case 'trials': return can(me, 'trials.read');
-    case 'subscriptions': return permissionScope(me, 'subscriptions.read') === 'all';
+    // المدرس عنده subscriptions.read بنطاق own — نفس نمط الحصص (7 ديسمبر 2026، QA): all || own.
+    case 'subscriptions': { const scope = permissionScope(me, 'subscriptions.read'); return scope === 'all' || scope === 'own'; }
     case 'lessons': { const scope = permissionScope(me, 'subscriptions.read'); return scope === 'all' || scope === 'own'; }
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     case 'tasks': { const scope=permissionScope(me,'tasks.read'); return ((me.user.role==='sales'&&scope==='own')||(['owner','admin','coordinator'].includes(me.user.role)&&scope==='all'))&&permissionScope(me,'families.read')===scope&&permissionScope(me,'teachers.read')==='all'&&permissionScope(me,'subscriptions.read')==='all'; }

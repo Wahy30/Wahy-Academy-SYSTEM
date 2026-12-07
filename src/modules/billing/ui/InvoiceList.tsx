@@ -1,4 +1,4 @@
-import { settlementText } from '../settlement-labels';
+import { documentText, settlementText } from '../settlement-labels';
 import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Me } from '../../../web/api';
 import { EmptyState, ErrorState, LoadingState, NumRange } from '../../../web/components';
@@ -147,7 +147,22 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
       const rem = billingGaps.remaining(r.inv);
       return rem === null ? <UnavailableInline/> : <Money amount={rem} currency={r.inv.currency}/>;
     } },
-    { key: 'status', label: 'حالة السداد', sortable: true, width: '9.5rem', render: r => r.kind === 'draft' ? <Badge status="draft"/> : <SettlementBadge status={r.inv.status} settlement={(r.inv as {settlement?:string|null}).settlement}/> },
+    // قرار اللجنة 7 ديسمبر 2026: «المسدد» الكاش بس، و«المخصوم بإشعار» عمود لوحده — مفيش رقم واحد مدموج.
+    { key: 'paid', label: 'المسدد', align: 'end', sortable: true, render: r => {
+      if (r.kind === 'draft') return <span className="billing-note">لسه ما اتحسبش</span>;
+      const paid = (r.inv as { paid_amount?: number | null }).paid_amount;
+      return typeof paid === 'number' ? <Money amount={paid} currency={r.inv.currency}/> : <UnavailableInline/>;
+    } },
+    { key: 'credited', label: 'المخصوم بإشعار', align: 'end', sortable: true, render: r => {
+      if (r.kind === 'draft') return <span className="billing-note">لسه ما اتحسبش</span>;
+      const credited = (r.inv as { credited_amount?: number | null }).credited_amount;
+      return typeof credited === 'number' ? <Money amount={credited} currency={r.inv.currency}/> : <UnavailableInline/>;
+    } },
+    // حالة المستند (دورة الحياة) وحالة التسوية (المتبقي وطريقة تغطيته) عمودين منفصلين، مش تصنيف واحد مدموج.
+    { key: 'document', label: 'حالة المستند', sortable: false, width: '7rem', render: r => r.kind === 'draft'
+      ? <Badge status="draft"/>
+      : <>{documentText((r.inv as { document?: string | null }).document ?? (r.inv.status === 'void' ? 'void' : 'issued'))}</> },
+    { key: 'status', label: 'حالة التسوية', sortable: true, width: '9.5rem', render: r => r.kind === 'draft' ? <span className="billing-note">—</span> : <SettlementBadge status={r.inv.status} settlement={(r.inv as {settlement?:string|null}).settlement}/> },
   ];
 
   // الشرائح: الفلاتر النشطة ظاهرة في الشريط، و× بيشيل الفلتر ده بس.

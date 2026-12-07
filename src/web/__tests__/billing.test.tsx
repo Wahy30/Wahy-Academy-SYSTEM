@@ -33,7 +33,9 @@ describe('billing screen pilot',()=>{
       : response({ rows: [{ ...invoice, status: 'open' }], next_cursor: null }));
     vi.stubGlobal('fetch', fetch);
     await act(async () => root.render(<Billing me={owner} />));
-    expect(host.querySelectorAll('.lv-table thead th')).toHaveLength(8); // + عمود «#» (طلب أحمد 5 ديسمبر) + «تاريخ الفاتورة» أول عمود (7 ديسمبر)
+    // قرار اللجنة 7 ديسمبر 2026: + «المسدد» (كاش) + «المخصوم بإشعار» + «حالة المستند» — فصل حالة المستند
+    // عن حالة التسوية، ومفيش رقم واحد مدموج.
+    expect(host.querySelectorAll('.lv-table thead th')).toHaveLength(11); // + عمود «#» (5 ديسمبر) + «تاريخ الفاتورة» أول عمود (7 ديسمبر)
     const originalShow = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal');
     const originalClose = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'close');
     Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value() { this.setAttribute('open', ''); } });

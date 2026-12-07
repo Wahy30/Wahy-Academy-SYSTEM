@@ -10,6 +10,8 @@ import { sourceIssues } from '../src/modules/billing/ledger-legacy';
 import { recomputeAll } from '../src/modules/billing/reconciliation-issues-store';
 import { stageJournal } from '../src/modules/billing/ledger-posting';
 import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
+import { readPeriodCloseChecklist } from '../src/modules/billing/ledger-close-checklist';
+import { changePeriodLock } from '../src/modules/billing/ledger-periods';
 const at=jan.toISOString(),timeout=120000;
 beforeAll(async()=>{await resetFamilies();},timeout);
 const family=async(phone:string)=>(await createCard(phone)).family.id;
@@ -40,6 +42,10 @@ it('R3-06 البند المزدوج: الحارس القديم بيقفل سبت
   await recomputeAll(env.DB);
   expect(await stmt("SELECT period_key,posting_period_key,issue,accepted FROM reconciliation_issues WHERE source_type='payment' AND source_id=?1",p.payment_id).first())
     .toMatchObject({period_key:'2026-09',posting_period_key:'2026-12',issue:'amount_mismatch',accepted:0});
+  // الشاشة والـ٤٠٩ من نفس الـpredicate: نفس الصف الحقيقي، نفس الحكم.
+  expect(await readPeriodCloseChecklist(ctx(owner),{period:'2026-09',limit:100,after:null})).toMatchObject({can_close:false,ready:false,period_issue_count:1});
+  await expect(changePeriodLock(ctx(owner),{period:'2026-09',action:'close',expected_version:0,expected_locked:false}))
+    .rejects.toMatchObject({code:'conflict',reasonCode:'period_needs_reconciliation'});
   // محاولة الإقفال نفسها اللي التريجر بيحرسها (INSERT في period_lock_actions) — مش خدمة changePeriodLock،
   // لأن الشاشة بتمنع الإقفال قبل الداتابيز بعد ما العدّاد بقى يعد الفترتين (٢/٣).
   const closeAttempt=(period:string)=>run("INSERT INTO period_lock_actions(id,period,version,action,created_at,created_by,issue_count) VALUES(?1,?2,1,'close',?3,'user:u_owner',0)",ulid(),period,at);

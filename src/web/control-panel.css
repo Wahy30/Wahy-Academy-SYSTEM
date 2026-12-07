@@ -58,16 +58,30 @@
 /* بند 3: الشرائح جوه إطار البحث — الإطار بقى على الحاوية، والإنبت جواه من غير حدود.
    ولازم الحاوية تفضل مرنة على الموبايل: كانت بتاخد 26rem فبتزق «فلاتر» بره الشاشة. */
 .wahy-odoo-panel .wahy-odoo-search > .cp-search-field { flex: 1 1 auto; min-inline-size: 0; padding: 0 .25rem; gap: .35rem; border: 1px solid var(--border-strong); border-radius: var(--radius); }
-.wahy-odoo-panel .wahy-odoo-search > .cp-search-field:focus-within { border-color: var(--brand); }
+
 .wahy-odoo-panel .wahy-odoo-search .cp-search-field > .cp-search { flex: 1 1 auto; min-inline-size: 0; }
 .wahy-odoo-panel .wahy-odoo-search .cp-search-field input[type=search] { border: 0; padding-inline: 0; background: transparent; }
 .wahy-odoo-panel .wahy-odoo-search .cp-search-field .cp-facets { flex: 0 1 auto; flex-wrap: nowrap; overflow: hidden; }
-/* طلب أحمد 5 ديسمبر: مفيش حلقة خضرا حوالين خانة البحث — إطار محايد رفيع بدلها. */
-.wahy-odoo-panel .wahy-odoo-search input[type=search]:focus,
-.wahy-odoo-panel .wahy-odoo-search input[type=search]:focus-visible {
-  outline: 1px solid var(--border-strong);
+/* أحمد 8 ديسمبر 2026 (١:١٩): حالة التركيز بتتعرّف في الكومبوننت — حلقة واحدة على الغلاف، والحقل الداخلي
+   من غير حدود ولا حلقة ولا خلفية. ده بيسقط قرار 5 ديسمبر («إطار محايد رفيع»): مع غلاف البحث الجديد
+   كان بيطلع خطين — إطار الغلاف + outline الحقل — والـoutline بيتقص عند الجناب المدوّرة. */
+.wahy-odoo-panel .wahy-odoo-search :is(input[type=search], input[type=tel]):focus,
+.wahy-odoo-panel .wahy-odoo-search :is(input[type=search], input[type=tel]):focus-visible {
+  outline: none;
   outline-offset: 0;
   box-shadow: none;
+  border-color: transparent;
+  background: transparent;
+}
+/* الغلاف هو اللي بيلبس الحلقة الواحدة، بنفس نصف قطره، وبلون التوكن (تباين 11:1 على الأبيض). */
+.wahy-odoo-panel .wahy-odoo-search > .cp-search-field:focus-within {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 2px var(--brand);
+}
+/* نفس المعالجة لو البحث اترسم من غير غلاف (label مباشرة): الحلقة على الحقل نفسه، مرة واحدة. */
+.wahy-odoo-panel .wahy-odoo-search > label:focus-within input[type=search] {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 2px var(--brand);
 }
 .wahy-odoo-panel :is(.control-panel-filter-menu, .wahy-odoo-dropdown) > summary {
   display: flex;

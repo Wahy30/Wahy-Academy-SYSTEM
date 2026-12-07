@@ -69,7 +69,19 @@ button.link:hover:not(:disabled) { background: var(--brand-soft); border-color: 
 input, select, textarea { font: inherit; font-size: .93rem; color: var(--ink); min-height: 40px; padding: .5rem .75rem; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); transition: border-color .15s, box-shadow .15s; max-width: 100%; }
 textarea { line-height: 1.6; }
 input:hover, select:hover, textarea:hover { border-color: #b5c2bd; }
-input:focus, select:focus, textarea:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-ring); }
+/* أحمد 8 ديسمبر 2026 (١:١٩): حلقة تركيز واحدة لكل حقل — الحدود والحلقة على نفس الحقل وبلا فاصل بينهم،
+   بلون التوكن (تباين 11:1 على الأبيض) بدل تدرّج 20% اللي كان تحت 3:1.
+   النطاق المزدوج (shell + panel) مقصود: قواعد الحاوية بتحط على نفس الحقل إطار محايد + outline،
+   فالحلقة هنا لازم تكسب عليهم عشان تفضل واحدة. */
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand); }
+.shell :is(input, select, textarea):focus,
+.shell :is(input, select, textarea):focus-visible,
+.shell .wahy-odoo-panel :is(input, select, textarea):focus,
+.shell .wahy-odoo-panel :is(input, select, textarea):focus-visible {
+  outline: none;
+  border-color: var(--brand);
+  box-shadow: 0 0 0 2px var(--brand);
+}
 input[type=checkbox], input[type=radio] { min-height: auto; width: 1.05rem; height: 1.05rem; accent-color: var(--brand); padding: 0; }
 input:disabled, select:disabled, textarea:disabled { background: var(--surface-2); color: var(--muted); }
 label { display: grid; gap: .3rem; text-align: start; font-size: .87rem; font-weight: 600; color: var(--ink-2); }
@@ -145,6 +157,8 @@ dl { margin: 0; }
 .screen-dialog::backdrop { background: #0b1f1a73; backdrop-filter: blur(2px); }
 .screen-dialog .screen-actions { margin-block-start: 1.25rem; justify-content: flex-start; }
 .shell :focus-visible, .screen-dialog :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+/* الحقول بتاخد حلقتها من قاعدتها فوق — الـoutline العام كان بيزوّد خط تاني حوالين الحقل. */
+.screen-dialog :is(input, select, textarea):focus-visible { outline: none; }
 table { width: 100%; border-collapse: collapse; background: var(--surface); font-size: .9rem; }
 th, td { padding: .75rem .9rem; border-bottom: 1px solid var(--border); text-align: start; vertical-align: middle; }
 th { background: var(--surface-2); color: var(--muted); font-weight: 700; font-size: .78rem; letter-spacing: .02em; white-space: nowrap; }

@@ -16,6 +16,8 @@
   --sidebar-2: var(--wahy-container);
   --sidebar-ink: #c9d8d3;
   --page: #f4f6f5;
+  /* ارتفاع الزرار المشترك على الديسكتوب. 44 تحت 640 (تحت في بلوك الموبايل). */
+  --control-min-h: 30px;
   --surface: #ffffff;
   --surface-2: #f8faf9;
   --border: #e2e7e5;

@@ -9,7 +9,7 @@
 .reports-tabs { display: flex; flex-wrap: wrap; gap: .45rem; border-block-end: 1px solid #e3d6bc; padding-block-end: .5rem; }
 .reports-tabs button { background: transparent; color: #665335; border: 1px solid transparent; padding: .55rem 1.2rem; }
 .reports-tabs button[aria-pressed=true] { background: #fff; color: #6e4f18; border-color: #d8bd82; box-shadow: 0 2px 5px #5c42100d; }
-.reports-screen button { min-height: 44px; font-weight: 600; }
+.reports-screen button { font-weight: 600; }
 .reports-panel, .reports-gaps { background: #fffdf8; border: 1px solid #e6d8bd; border-radius: 16px; padding: clamp(.85rem,2.3vw,1.6rem); box-shadow: 0 5px 22px #6245170a; min-width: 0; }
 .reports-panel { display: grid; gap: 1rem; }
 .reports-screen h3 { margin: 0; color: #594322; font-size: 1.13rem; }

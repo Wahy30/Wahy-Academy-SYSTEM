@@ -184,7 +184,7 @@
 @media(max-width:600px){.payroll-fields { grid-template-columns:minmax(0,1fr); }.payroll-grid { grid-template-columns:minmax(0,1fr); }.payroll-screen .screen-actions>button { flex:1 1 100%; }.payroll-facts>div { grid-template-columns:minmax(0,1fr); gap:.15rem; }}
 .payroll-screen :focus-visible,.payroll-screen :is(h2,h3,h4)[tabindex="-1"]:focus { outline:2px solid var(--brand); outline-offset:3px; box-shadow:0 0 0 3px #FFFFFF; }
 .payroll-screen :is(input:not([type=checkbox]),select,textarea) { min-inline-size:0; max-inline-size:100%; box-sizing:border-box; border-color:#8A7B65; min-height:44px; }
-.payroll-screen :is(button,summary) { min-height:44px; min-inline-size:0; max-inline-size:100%; white-space:normal; overflow-wrap:anywhere; box-sizing:border-box; }
+.payroll-screen :is(button,summary) { min-inline-size:0; max-inline-size:100%; white-space:normal; overflow-wrap:anywhere; box-sizing:border-box; }
 .payroll-screen :is(fieldset,section,article,header,div,dl,dt,dd,label,details,bdi,h2,h3,h4,p) { min-inline-size:0; max-inline-size:100%; overflow-wrap:anywhere; }
 .payroll-screen :is(bdi,summary) { white-space:normal; }
 @media(max-width:640px){.payroll-screen .screen-heading>div { min-inline-size:0; max-inline-size:100%; } .payroll-screen .screen-actions>button { flex:1 1 100%; }}
@@ -203,7 +203,7 @@
 .invoice-screen fieldset { min-width:0; margin:0; padding:0; border:0; display:grid; gap:.8rem; }
 .invoice-screen label { display:grid; gap:.35rem; min-width:0; font-size:14px; }
 .invoice-screen input:not([type=checkbox]),.invoice-screen select { min-width:0; width:100%; min-height:44px; border-color:var(--border); box-sizing:border-box; color:var(--ink); }
-.invoice-screen button { min-height:44px; white-space:normal; }
+.invoice-screen button { white-space:normal; }
 .invoice-screen button.invoice-secondary { background:var(--surface); color:var(--primary); border:1px solid var(--border); }
 .invoice-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.75rem; }
 .invoice-line-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.75rem; }
@@ -231,7 +231,7 @@
 @media(max-width:640px){ .invoice-grid,.invoice-line-grid,.invoice-cards { grid-template-columns:minmax(0,1fr); } .invoice-actions button { flex:1 1 100%; } .invoice-screen .screen-heading h2 { font-size:24px; } }
 .invoice-screen :focus-visible,.invoice-screen :is(h2,h3,h4)[tabindex="-1"]:focus { outline:2px solid var(--brand); outline-offset:3px; box-shadow:0 0 0 3px #FFFFFF; }
 .invoice-screen :is(input:not([type=checkbox]),select,textarea) { min-inline-size:0; max-inline-size:100%; box-sizing:border-box; border-color:#8A7B65; min-height:44px; }
-.invoice-screen :is(button,summary) { min-height:44px; min-inline-size:0; max-inline-size:100%; white-space:normal; overflow-wrap:anywhere; box-sizing:border-box; }
+.invoice-screen :is(button,summary) { min-inline-size:0; max-inline-size:100%; white-space:normal; overflow-wrap:anywhere; box-sizing:border-box; }
 .invoice-screen :is(fieldset,section,article,header,div,dl,dt,dd,label,details,bdi,h2,h3,h4,p) { min-inline-size:0; max-inline-size:100%; overflow-wrap:anywhere; }
 .invoice-screen :is(bdi,summary) { white-space:normal; }
 @media(max-width:640px){.invoice-screen .screen-heading>div { min-inline-size:0; max-inline-size:100%; } .invoice-screen .screen-actions>button { flex:1 1 100%; }}
@@ -258,7 +258,7 @@
 @media(max-width:640px){.expense-screen .expense-values,.expense-screen .expense-cancel{grid-template-columns:minmax(0,1fr)}.expense-screen .screen-actions>button{flex:1 1 auto}.expense-screen .billing-form-footer .screen-actions{width:100%}}
 .expense-screen :focus-visible,.expense-screen :is(h2,h3,h4)[tabindex="-1"]:focus { outline:2px solid var(--brand); outline-offset:3px; box-shadow:0 0 0 3px #FFFFFF; }
 .expense-screen :is(input:not([type=checkbox]),select,textarea) { min-inline-size:0; max-inline-size:100%; box-sizing:border-box; border-color:#8A7B65; min-height:44px; }
-.expense-screen :is(button,summary) { min-height:44px; min-inline-size:0; max-inline-size:100%; white-space:normal; overflow-wrap:anywhere; box-sizing:border-box; }
+.expense-screen :is(button,summary) { min-inline-size:0; max-inline-size:100%; white-space:normal; overflow-wrap:anywhere; box-sizing:border-box; }
 .expense-screen :is(fieldset,section,article,header,div,dl,dt,dd,label,details,bdi,h2,h3,h4,p) { min-inline-size:0; max-inline-size:100%; overflow-wrap:anywhere; }
 .expense-screen :is(bdi,summary) { white-space:normal; }
 @media(max-width:640px){.expense-screen .screen-heading>div { min-inline-size:0; max-inline-size:100%; } .expense-screen .screen-actions>button { flex:1 1 100%; }}

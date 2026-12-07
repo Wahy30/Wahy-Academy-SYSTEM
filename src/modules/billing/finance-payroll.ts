@@ -51,7 +51,7 @@ async function confirmationBlock(ctx: Ctx, r: Row) {
 async function rowById(db: D1Database, id: string) { const r = await db.prepare(ROW_SQL + ' WHERE s.payroll_id=?1').bind(id).first<Row>(); if (!r) return notFound('payroll unavailable'); return r; }
 export async function readPayrollDetail(ctx: Ctx, id: string) { const r = await rowById(ctx.db, id); return { row: project(r), confirmation_block: await confirmationBlock(ctx, r) }; }
 function only(v: Record<string, unknown>, keys: readonly string[]) {
-  if (Object.keys(v).some((k) => !keys.includes(k)) || keys.some((k) => !Object.prototype.hasOwnProperty.call(v, k))) return invalid('invalid payroll request fields');
+  if (Object.keys(v).some((k) => !keys.includes(k)) || keys.some((k) => !Object.prototype.hasOwnProperty.call(v, k))) return invalid('فيه حقول ناقصة أو زيادة في طلب المرتب. شيل الحقول الزيادة وابعت المطلوب بس.','field_invalid_format');
   return v;
 }
 /** AC-G09 strict new rule on these routes: period_end > period_start (the direct service still accepts equality; flagged in RESULT.md). */

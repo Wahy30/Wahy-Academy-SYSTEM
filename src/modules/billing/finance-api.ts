@@ -113,7 +113,7 @@ const staffPayrollOut = (r: Record<string, unknown>) => ({
 export const voidPayrollRoute: RouteHandler = async (c) => {
   const ctx = await financeCtx(c, 'PV'); noQuery(c); const id = pathId(c);
   const v = bindId(body(await readJson(c.req.raw)), 'payroll_id', id, false);
-  if (Object.keys(v).some((k) => !['payroll_id', 'expected_version', 'reason_code'].includes(k))) return invalid('invalid payroll request fields');
+  if (Object.keys(v).some((k) => !['payroll_id', 'expected_version', 'reason_code'].includes(k))) return invalid('فيه حقول ناقصة أو زيادة في طلب المرتب. شيل الحقول الزيادة وابعت المطلوب بس.','field_invalid_format');
   const r = await voidTeacherPayroll(ctx, v);
   return c.json({ payroll_id: r.payroll_id, version: r.version, journal_id: r.journal_id });
 };

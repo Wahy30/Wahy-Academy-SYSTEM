@@ -86,7 +86,7 @@ export async function recordStaffPayrollPayment(ctx:Ctx,raw:unknown){
   const e=await staffPayrollState(ctx.db,id);
   if(!e||e.status!=='confirmed'||e.currency!==cur||!e.posting_date||day<e.posting_date)return conflict('confirmed staff payroll unavailable for payment');
   const paid=await staffPayrollPaid(ctx.db,id);
-  if(paid>e.amount||n>e.amount-paid)return conflict('staff payroll payment exceeds outstanding');
+  if(paid>e.amount||n>e.amount-paid)return conflict('المبلغ اللي بندفعه أكبر من المتبقي على استحقاق المرتب ده. راجع المتبقي قبل الدفع.','payroll_exceeds_outstanding');
   await enabledSource(ctx,'staff_payroll_payment');
   if(await isPeriodLocked(ctx.db,day))return conflict('staff payroll payment period locked');
   const payable=await expenseAccount(ctx,'salary_payable'),cash=await expenseAccount(ctx,'cash'),pid=ulid();

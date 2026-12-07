@@ -116,7 +116,7 @@ export async function acceptReconciliationIssue(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),v=fields(input,['source_type','source_id','issue','reason']);
   if(typeof v.source_type!=='string'||!ACCEPT_SOURCES.includes(v.source_type as typeof ACCEPT_SOURCES[number]))return invalid('unsupported reconciliation source type');
   const id=sourceId(v.source_id);
-  if(typeof v.issue!=='string'||!ISSUE_CODES.includes(v.issue as typeof ISSUE_CODES[number]))return invalid('unsupported reconciliation issue');
+  if(typeof v.issue!=='string'||!ISSUE_CODES.includes(v.issue as typeof ISSUE_CODES[number]))return invalid('كود المشكلة مش من أكواد المطابقة المعروفة. حدّث الصفحة واختار البند من القايمة.','field_invalid_format','issue');
   const reason=v.reason;
   if(typeof reason!=='string'||reason.trim()!==reason||reason.length<3||reason.length>300||/[\x00-\x1f\x7f]/.test(reason))return invalid('invalid acceptance reason','field_invalid_format','reason');
   // بتقبل بند موجود فعلًا في المطابقة دلوقتي بس — مش رقم مكتوب بليد.

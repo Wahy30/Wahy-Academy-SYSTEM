@@ -84,7 +84,7 @@ interface SelectionStats{line_count:number;debit:number|null;credit:number|null;
  */
 export async function readLedgerReport(ctx:Ctx,input:unknown){
   await ledgerAuth(ctx,false,false,true);const v=fields(input,['kind','period_start','period_end','currency','limit','after']),kind=v.kind as Kind,cur=currency(v.currency),end=date(v.period_end),start=v.period_start===null?null:date(v.period_start),limit=v.limit,after=v.after;
-  if(!KINDS.includes(kind)||(kind==='balances')!==(start===null)||start!==null&&start>end)return invalid('invalid ledger report period or kind');
+  if(!KINDS.includes(kind)||(kind==='balances')!==(start===null)||start!==null&&start>end)return invalid('نوع التقرير أو الفترة مش صح. اختار نوع من القايمة وفترة صحيحة، وخلّي البداية قبل النهاية.','field_invalid_format','kind');
   if(typeof limit!=='number'||!Number.isSafeInteger(limit)||limit<1||limit>100||after!==null&&(typeof after!=='string'||after.length>512))return invalid('invalid ledger report page');
   const sel=SELECTION(kind),binds=[cur,start,end];
   let stats:SelectionStats|null,groupRows:GroupRow[];
@@ -131,7 +131,7 @@ export async function readLedgerReport(ctx:Ctx,input:unknown){
 export const EXPORT_MAX_LINES=20000;
 export async function readLedgerExportLines(ctx:Ctx,input:unknown){
   await ledgerAuth(ctx);const v=fields(input,['kind','period_start','period_end','currency']),kind=v.kind as Kind,cur=currency(v.currency),end=date(v.period_end),start=v.period_start===null?null:date(v.period_start);
-  if(!KINDS.includes(kind)||(kind==='balances')!==(start===null)||start!==null&&start>end)return invalid('invalid ledger report period or kind');
+  if(!KINDS.includes(kind)||(kind==='balances')!==(start===null)||start!==null&&start>end)return invalid('نوع التقرير أو الفترة مش صح. اختار نوع من القايمة وفترة صحيحة، وخلّي البداية قبل النهاية.','field_invalid_format','kind');
   const rows=(await ctx.db.prepare(`${SELECT} AND j.currency=?1 AND (?2 IS NULL OR j.posting_date>=?2) AND j.posting_date<=?3 AND ${KIND_FILTER[kind]} ORDER BY j.posting_date,j.id,l.id LIMIT ${EXPORT_MAX_LINES+1}`)
     .bind(cur,start,end).all<LedgerLine&{account_number:string|null;account_label:string|null}>()).results;
   if(rows.length>EXPORT_MAX_LINES)return conflict(TOO_MANY_ROWS);

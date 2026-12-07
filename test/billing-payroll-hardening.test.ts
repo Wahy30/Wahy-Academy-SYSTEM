@@ -135,7 +135,7 @@ describe('Phase F guard hardening — fictional fixtures',()=>{
     const p=await recordPayrollPayment(ctx(),payInput(id,400));await recordPayrollPayment(ctx(),payInput(id,600));
     await corrupt('billing_payroll_payments_no_update','UPDATE payroll_payments SET amount=?2 WHERE id=?1',p.payroll_payment_id,1001);
     await rejectedMessage(()=>readPayroll(ctx(),id),'payroll balance invalid');
-    await rejectedMessage(()=>recordPayrollPayment(ctx(),payInput(id,1)),'payroll payment exceeds outstanding');
+    await rejectedMessage(()=>recordPayrollPayment(ctx(),payInput(id,1)),"الدفعة أكبر من المتبقي على المرتب ده. راجع المتبقي قبل الدفع.");
     await corrupt('billing_payroll_payments_no_update','UPDATE payroll_payments SET amount=?2 WHERE id=?1',p.payroll_payment_id,Number.MAX_SAFE_INTEGER);
     await rejectedMessage(()=>readPayroll(ctx(),id),'invalid payroll payment total');
     await corrupt('billing_payroll_payments_no_update','UPDATE payroll_payments SET amount=?2 WHERE id=?1',p.payroll_payment_id,400);

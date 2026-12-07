@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
-import { ErrorState, LoadingState, EmptyState, DateField, ActionButton } from '../../../web/components';
+import { ErrorState, LoadingState, EmptyState, DateField, SimpleButton } from '../../../web/components';
 import { localDate, CAIRO_TZ } from '../../../shared/time';
 import { getTeacherProfile, teacherBookable, TEACHER_NO_ACCOUNT_REASON, type Teacher } from '../../teachers/ui/client';
 import { TRIAL_MIN_MINUTES, TRIAL_MAX_MINUTES, SLOTS_DEFAULT_DAYS, SLOTS_MAX_DAYS } from '../keys';
@@ -47,10 +47,10 @@ export function BookingForm({me,teachers,old,knownFamily,busy,refreshToken,onSav
       <label>مدة التجربة بالدقائق<input type="number" min={TRIAL_MIN_MINUTES} max={TRIAL_MAX_MINUTES} step={1} required value={duration} onChange={e=>{setDuration(e.target.value);clearSlots();}}/></label>
       <DateField label="من تاريخ أوقات التدريس المتاحة" value={chosenFrom} onChange={v=>{setFrom(v);clearSlots();}} /><p className="hint">بداية البحث حسب منطقة إتاحة المدرس: <span dir="ltr">{zone??'مش محدد'}</span></p>
       <label>عدد أيام البحث<input type="number" required min={1} max={SLOTS_MAX_DAYS} value={days} onChange={e=>{setDays(e.target.value);clearSlots();}}/></label>
-      <ActionButton type="submit" disabled={!canSearch||duration===''} disabledReason={need.join(' · ')}>عرض المواعيد الفاضية</ActionButton>
+      <SimpleButton type="submit" disabled={!canSearch||duration===''} disabledReason={need.join(' · ')}>عرض المواعيد الفاضية</SimpleButton>
     </fieldset></form>
     {invalid&&<ErrorState message="راجع المدرس والمدة وتاريخ البحث."/>}{resource.status==='loading'&&<LoadingState/>}{resource.status==='error'&&<ErrorState message={resource.message} retry={()=>{setStart('');setRevision(r=>r+1);reload();}}/>}
     {resource.status==='ready'&&query&&<TrialSlots key={slotKey(query)+':'+revision} result={resource.data} duration={query.duration_min} selected={start} busy={busy} onSelect={setStart}/>}
-        <div className="screen-actions"><ActionButton variant="primary" disabled={busy||!ready} disabledReason={!selection?'اختار فترة من المواعيد الأول':!ready?'الفترة المختارة مش صالحة، اختار فترة تانية':null} onClick={save}>{old?'تأكيد إعادة الحجز':'تأكيد الحجز'}</ActionButton><button type="button" className="link" disabled={busy} onClick={onCancel}>رجوع</button></div>
+        <div className="screen-actions"><SimpleButton variant="primary" disabled={busy||!ready} disabledReason={!selection?'اختار فترة من المواعيد الأول':!ready?'الفترة المختارة مش صالحة، اختار فترة تانية':null} onClick={save}>{old?'تأكيد إعادة الحجز':'تأكيد الحجز'}</SimpleButton><button type="button" className="link" disabled={busy} onClick={onCancel}>رجوع</button></div>
   </section>;
 }

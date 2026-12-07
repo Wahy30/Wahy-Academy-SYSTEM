@@ -46,7 +46,7 @@ export function LoadingState() { return <div className="loading-state"><p role="
 // قاعدة اللجنة 7 ديسمبر 2026: الـprimary حصري للإجراء الوحيد اللي بينقل السجل لحالته التالية.
 // التعديل/الحفظ صيانة = secondary، والـdefault هنا secondary مش primary — الـprimary اختيار صريح.
 // الحاوية (ActionBar) هي اللي تفرض «primary واحد»، مش الزرار.
-export function ActionButton({ children, onClick, disabled, disabledReason, variant = 'secondary', type = 'button' }: {
+export function SimpleButton({ children, onClick, disabled, disabledReason, variant = 'secondary', type = 'button' }: {
   children: ReactNode; onClick?: () => void; disabled?: boolean; disabledReason?: string | null; variant?: 'primary' | 'secondary' | 'link'; type?: 'button' | 'submit';
 }) {
   const cls = variant === 'primary' ? 'primary-action' : variant === 'secondary' ? 'config-secondary' : 'link';

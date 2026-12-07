@@ -5,6 +5,8 @@ import { CairoDateField, ConfirmDialog, ErrorState } from '../../../web/componen
 import { cairoDateToUtc, todayInCairo } from '../../../web/format';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 /** B8-04: سبب تعطيل حذف التخصيص الوحيد. */
+/** سقف سطور التخصيص في الدفعة الواحدة — السبب بيتقال للمستخدم مش يتساب في tooltip. */
+export const ALLOC_MAX_REASON='أقصى ٥٠ سطر تخصيص في الدفعة الواحدة. قسّم الدفعة على دفعتين لو محتاج أكتر.';
 const ALLOC_MIN_REASON='لازم تفضل جهة واحدة على الأقل للدفعة. ضيف تخصيص تاني لو عايز تحذف ده.';
 import { useResource } from '../../../web/useResource';
 import { useMutation } from '../../../web/useMutation';
@@ -92,8 +94,9 @@ function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
         <label>مبلغ التخصيص {currency||''}<input required dir="ltr" inputMode="decimal" value={line.amount} onChange={e=>changeLine(line.id,{amount:e.target.value})}/></label><button type="button" className="billing-secondary" disabled={lines.length===1} aria-label={'حذف تخصيص '+(i+1)} {...reasonAttrs(lines.length===1 ? ALLOC_MIN_REASON : null, 'alloc-min-reason')} onClick={()=>setLines(old=>old.filter(l=>l.id!==line.id))}>حذف</button>
       </div>)}
       {lines.length===1 && <DisabledReason id="alloc-min-reason">{ALLOC_MIN_REASON}</DisabledReason>}
+      {lines.length>=50 && <DisabledReason id="alloc-max-reason">{ALLOC_MAX_REASON}</DisabledReason>}
       {(!family || !currency) && <DisabledReason id="alloc-invoice-reason">{!family ? 'اختار الأسرة الأول عشان تقدر تختار الفاتورة.' : 'اختار العملة الأول عشان تقدر تختار الفاتورة.'}</DisabledReason>}
-      <button type="button" className="billing-secondary" disabled={lines.length>=50} onClick={()=>setLines(old=>[...old,{id:String(sequence.current++),invoice:'',amount:''}])}>+ إضافة تخصيص</button>
+      <button type="button" className="billing-secondary" disabled={lines.length>=50} {...reasonAttrs(lines.length>=50 ? ALLOC_MAX_REASON : null, 'alloc-max-reason')} onClick={()=>setLines(old=>[...old,{id:String(sequence.current++),invoice:'',amount:''}])}>+ إضافة تخصيص</button>
     </fieldset><div className="billing-form-footer"><div><span className="hint">المبلغ المراد تسجيله</span><div>{parseMinor(amount)!==null?<Money amount={parseMinor(amount)} currency={currency}/>:<span aria-label="المبلغ لسه ما اتكتبش">—</span>}</div></div><button type="submit" className="primary-action" disabled={busy}>مراجعة {mode==='record'?'الدفعة':'الطلب'}</button></div></form>
     {review&&<ConfirmDialog title={mode==='record'?'تأكيد تسجيل الدفعة':'تأكيد إرسال الطلب'} busy={mutation.pending} onCancel={()=>setReview(null)} onConfirm={()=>void send(review)} confirmLabel={mode==='record'?'تسجيل الدفعة':'إرسال الطلب'}><div className="billing-dialog"><p>تأكد من المبلغ والتخصيصات قبل المتابعة.</p><Money amount={review.amount} currency={review.currency}/><p>الأسرة: {familyName?<bdi>{familyName}</bdi>:<UnavailableInline/>}</p><AllocationList items={review.allocations} currency={review.currency} label="هيتوزع على الفواتير دي"/><p className="hint">الحالة بعد التسجيل بتتحدد وقت الحفظ.</p></div></ConfirmDialog>}
   </section>;

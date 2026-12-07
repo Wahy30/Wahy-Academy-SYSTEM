@@ -39,7 +39,7 @@
    محتاج ~480px في مساحة 444px فكان بيطلع أفقي. تحت 521 القواعد العادية بتلف على سطرين. */
 @media (min-width: 521px) {
   .wahy-form-states { gap: 0; flex-wrap: nowrap; }
-  .wahy-form-state { --arrow: 9px; position: relative; display: inline-flex; align-items: center; min-block-size: 26px; padding-block: 0; padding-inline: calc(var(--arrow) + .55rem) calc(var(--arrow) + .35rem); margin-inline-start: -4px; border: 0; border-radius: 0; background: var(--c-tray); color: var(--muted, var(--c-muted)); font-size: .74rem; white-space: nowrap;
+  .wahy-form-state { --arrow: 9px; position: relative; display: inline-flex; align-items: center; min-block-size: 26px; padding-block: 0; padding-inline: calc(var(--arrow) + .55rem) calc(var(--arrow) + .35rem); margin-inline-start: -4px; border: 0; border-radius: 0; background: var(--c-tray); color: var(--c-ghost); font-size: .74rem; white-space: nowrap;
     clip-path: polygon(100% 0, var(--arrow) 0, 0 50%, var(--arrow) 100%, 100% 100%, calc(100% - var(--arrow)) 50%); }
   .wahy-form-state:first-child { margin-inline-start: 0; padding-inline-start: .7rem; border-width: 0; border-radius: 0; clip-path: polygon(100% 0, var(--arrow) 0, 0 50%, var(--arrow) 100%, 100% 100%); }
   .wahy-form-state:last-child { border-radius: 0; }

@@ -293,8 +293,9 @@ html[data-layout="list"] main .list-empty, html[data-layout="list"] main .loadin
   html[data-layout="list"] main table :is(th, td):first-child { padding-inline-start: 1rem !important; }
   html[data-layout="list"] main table :is(th, td):last-child { padding-inline-end: 1rem !important; }
   html[data-layout="list"] main .families-table :is(th, td).families-name { background: var(--surface); }
-  html[data-layout="list"] main table tbody .lv-num { color: var(--muted); background: inherit; font-weight: 400; }
-  html[data-layout="list"] main table thead th .lv-sort { font-weight: 700; color: inherit; }
+
+  html[data-layout="list"] main table .lv-num { background: inherit; font-weight: 400; }
+  html[data-layout="list"] main table thead th .lv-sort { font-weight: 700; color: var(--ink); }
   html[data-layout="list"] main table :is(.cell-sub) { font-size: .74rem; }
   html[data-layout="list"] main table :is(td, th) :is(button.link, a.link) { min-height: 0; padding-block: 0; line-height: 1.35; }
   /* عمود «#» العام (عدّاد CSS على الجداول القديمة) بنفس شكل الليست: أبيض وخفيف */

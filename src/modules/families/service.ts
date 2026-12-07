@@ -448,10 +448,12 @@ export async function addContact(ctx: Ctx, familyId: string, input: Input) {
   const at = now.toISOString();
   const cid = owner?.id ?? ulid();
   if (c!.is_primary) {
+    // الشاتر لازم يقول الرقم الأساسي اتغيّر من مين لمين (طلب أحمد 7 ديسمبر: قبل/بعد مش «اتعدّل»).
+    const prevPrimary = await db.prepare('SELECT id FROM family_contacts WHERE family_id = ?1 AND is_primary = 1 AND deleted_at IS NULL').bind(familyId).first<{ id: string }>();
     tx.run(
       `UPDATE family_contacts SET is_primary = 0, updated_at = ?2 WHERE family_id = ?1 AND is_primary = 1 AND deleted_at IS NULL`,
       [familyId, at],
-      { entity: 'family_contacts', entityId: familyId, action: 'unset_primary' },
+      { entity: 'family_contacts', entityId: familyId, action: 'unset_primary', before: { contact_id: prevPrimary?.id ?? null, is_primary: 1 }, after: { contact_id: prevPrimary?.id ?? null, is_primary: 0 } },
     );
   }
   if (owner) {
@@ -523,10 +525,11 @@ export async function updateContact(ctx: Ctx, familyId: string, contactId: strin
   const at = now.toISOString();
   tx.expect('family_contacts', contactId, exp);
   if (makePrimary) {
+    const prevPrimary = await ctx.db.prepare('SELECT id FROM family_contacts WHERE family_id = ?1 AND is_primary = 1 AND deleted_at IS NULL AND id <> ?2').bind(familyId, contactId).first<{ id: string }>();
     tx.run(
       `UPDATE family_contacts SET is_primary = 0, updated_at = ?2 WHERE family_id = ?1 AND is_primary = 1 AND deleted_at IS NULL`,
       [familyId, at],
-      { entity: 'family_contacts', entityId: familyId, action: 'unset_primary' },
+      { entity: 'family_contacts', entityId: familyId, action: 'unset_primary', before: { contact_id: prevPrimary?.id ?? null, is_primary: 1 }, after: { contact_id: prevPrimary?.id ?? null, is_primary: 0, promoted_contact_id: contactId } },
     );
   }
   tx.run(

@@ -72,8 +72,13 @@ it('نوع كيان مش معروف يترفض', async () => {
 });
 
 it('دور من غير صلاحية الشاتر بياخد 403', async () => {
-  const r = await call(rt, 'GET', path(), { role: 'sales' });
-  expect(r.status).toBe(403);
+  // قرار 7 ديسمبر 2026: المبيعات بقى عندها billing.read بنطاق own (عشان تقرا الفاتورة اللي بتدفع عليها)،
+  // فبقت بتعدي بوابة الصلاحية وتوصل لفحص النطاق (404 لسجل برّه نطاقها) بدل 403.
+  // الـ403 لسه بيتحقق لدور مالوش chatter.read أصلاً — زي المدرس.
+  const forbidden = await call(rt, 'GET', path(), { role: 'teacher' });
+  expect(forbidden.status).toBe(403);
+  const scoped = await call(rt, 'GET', path(), { role: 'sales' });
+  expect(scoped.status).toBe(404);
 });
 
 it('صف نظام بيتكتب بالدالة الوحيدة: kind=system، meta منظمة، وcreated_by باسم الوحدة', async () => {

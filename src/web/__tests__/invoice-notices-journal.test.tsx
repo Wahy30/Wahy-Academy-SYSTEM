@@ -152,14 +152,15 @@ it('تاب القيود: بنود اليومية بالحساب والمدين �
   expect(foot[0]!.textContent).toBe('55.00 USD'); expect(foot[1]!.textContent).toBe('55.00 USD');
 });
 
-it('CSS: التمرير جوه شاشة السجل على الديسكتوب بس، الشاتر والفورم كل واحد بسكرول لوحده، ومفيش فراغ تحت', () => {
+it('CSS: السكرول على الصفحة، والساتر عمود بكامل الارتفاع وبيسكرول لوحده، ومفيش فراغ تحت', () => {
   const css = readFileSync(new NodeURL('../form/form.css', import.meta.url), 'utf8');
   const desktop = css.slice(css.indexOf('@media (min-width: 768px)'));
   expect(desktop).toMatch(/\.content:has\(\.wahy-form-view\[data-record\]\) \{ padding-block-end: 0; \}/);
-  expect(desktop).toMatch(/\.wahy-form-view\[data-record\] \{ block-size: calc\(100dvh - var\(--shell-bar-h, 46px\) - var\(--cp-h, 0px\)\);[^}]*overflow-y: auto/);
-  // المستند مالوش سكرول داخلي — السكرول على حاوية العرض، والـaside هو اللي بيسكرول لوحده.
+  // الصفحة هي اللي بتسكرول: العرض ارتفاعه من محتواه، والمستند مالوش سكرول داخلي.
+  expect(desktop).toMatch(/\.wahy-form-view\[data-record\] \{ block-size: auto; min-block-size: calc\(100dvh - var\(--shell-bar-h, 46px\) - var\(--cp-h, 0px\)\); overflow: visible; \}/);
   expect(css).toMatch(/\.wahy-form-layout\[data-has-aside=true\] > \.wahy-form-main \{ min-block-size: 0; overflow: visible;/);
-  expect(css).toMatch(/\.wahy-form-view\[data-record\] \.wahy-form-aside \{[^}]*overflow-y: auto/);
+  // الساتر عمود بكامل الارتفاع المتاح (مش ارتفاع محتواه) وبيسكرول جوه نفسه.
+  expect(css).toMatch(/\.wahy-form-view\[data-record\] \.wahy-form-aside \{[^}]*overflow-y: auto[^}]*block-size: calc\(100dvh - var\(--shell-bar-h, 46px\) - var\(--cp-h, 0px\)\)[^}]*max-block-size: none/);
   expect(css).not.toMatch(/padding: 12px var\(--wahy-form-padding-inline\) 96px/);
   // شيت إجراءات الموبايل الثابت لسه ليه مساحته.
   expect(css.slice(css.indexOf('@media (max-width: 475px)'))).toMatch(/padding-block-end: 96px/);

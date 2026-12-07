@@ -97,7 +97,7 @@ export async function listRows(db:D1Database,kind:'invoices'|'payments',family:s
   const WAS_RETURNED=kind==='invoices'?",(SELECT 1 FROM invoice_draft_history hr2 JOIN invoice_drafts dr2 ON dr2.id=hr2.draft_id WHERE hr2.status='returned' AND dr2.root_id="+CHAIN_ROOT_COL('i')+" LIMIT 1) AS was_returned":'';
   const REPLACEMENT=kind==='invoices'?",(SELECT i3.reference FROM invoice_draft_history cr3 JOIN invoice_drafts dr3 ON dr3.id=cr3.draft_id JOIN invoices i3 ON i3.id=cr3.invoice_id AND i3.status<>'void' AND i3.deleted_at IS NULL WHERE cr3.status='confirmed' AND cr3.invoice_id<>i.id AND dr3.root_id="+CHAIN_ROOT_COL('i')+" ORDER BY cr3.created_at DESC,cr3.id DESC LIMIT 1) AS replacement_reference":'';
   // لقطة اسم الأسرة وقت الإصدار: القايمة بتعرضها زي المستند بالظبط (عيب QA 5 ديسمبر)، مش الاسم الحالي.
-const cols=kind==='invoices'?`i.id,i.family_id,i.reference,i.period_start,i.period_end,i.due_date,i.currency,i.subtotal,i.discount_total,i.total,i.status,${CASH} AS cash,${ALLOCATED} AS allocated,i.family_name_snapshot,i.family_name_state_snapshot`+ORIGIN+WAS_RETURNED+REPLACEMENT:`i.id,i.family_id,i.reference,i.kind,i.amount,i.currency,i.paid_at,i.external_ref,${paymentReversedSql('i.id')} AS reversed,
+const cols=kind==='invoices'?`i.id,i.family_id,i.reference,i.period_start,i.period_end,i.due_date,i.invoice_date,i.currency,i.subtotal,i.discount_total,i.total,i.status,${CASH} AS cash,${ALLOCATED} AS allocated,i.family_name_snapshot,i.family_name_state_snapshot`+ORIGIN+WAS_RETURNED+REPLACEMENT:`i.id,i.family_id,i.reference,i.kind,i.amount,i.currency,i.paid_at,i.external_ref,${paymentReversedSql('i.id')} AS reversed,
   (SELECT r.mode FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=i.id ORDER BY s.created_at DESC LIMIT 1) AS reversal_mode,
   (SELECT s.created_at FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=i.id ORDER BY s.created_at DESC LIMIT 1) AS reversal_date,
   (SELECT r.amount FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=i.id ORDER BY s.created_at DESC LIMIT 1) AS reversal_amount,
@@ -113,6 +113,10 @@ const cols=kind==='invoices'?`i.id,i.family_id,i.reference,i.period_start,i.peri
   const f=listFilter(kind,family,status,ref,2,review,q,cur);
   const range=kind==='payments'?paymentPaidAtRange(fromIso,toExclusiveIso,3+f.binds.length):{sql:'',binds:[] as string[]};
   const sql='SELECT '+cols+' FROM '+kind+' i WHERE (?1=\'\' OR i.id<?1) AND '+f.sql+range.sql+' ORDER BY i.id DESC LIMIT ?2';
+  return (await db.prepare(sql).bind(cursor,limit,...f.binds,...range.binds).all<{id:string}>()).results;
+  const sql=kind==='invoices'
+    ?'SELECT '+cols+' FROM invoices i WHERE (?1=\'\' OR (COALESCE(i.invoice_date,\'\'),i.id)<((SELECT COALESCE(c.invoice_date,\'\') FROM invoices c WHERE c.id=?1),?1)) AND '+f.sql+' ORDER BY COALESCE(i.invoice_date,\'\') DESC,i.id DESC LIMIT ?2'
+    :'SELECT '+cols+' FROM '+kind+' i WHERE (?1=\'\' OR i.id<?1) AND '+f.sql+range.sql+' ORDER BY i.id DESC LIMIT ?2';
   return (await db.prepare(sql).bind(cursor,limit,...f.binds,...range.binds).all<{id:string}>()).results;
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it

@@ -51,18 +51,21 @@ function parseTrial(v:unknown,me:Me):Trial {
 function parseEnvelope(data:unknown,me:Me):Trial{if(!isRecord(data))throw malformed();return parseTrial(data.trial,me);}
 const path=(id:string)=>'/trials/'+encodeURIComponent(id);
 export async function trialLabels(signal:AbortSignal):Promise<TrialLabels>{const [trial_statuses,child_levels]=await Promise.all([loadLabels('trial_statuses',signal),loadLabels('child_levels',signal)]);return {trial_statuses,child_levels};}
-export async function listTrials(me:Me,q:ListQuery,own:Teacher|null,signal:AbortSignal):Promise<Trial[]>{
+/** newest: قايمة التجارب (زي أودو، طلب أحمد 7 ديسمبر) بتطلب الأحدث الأول من السيرفر. */
+export async function listTrials(me:Me,q:ListQuery,own:Teacher|null,signal:AbortSignal,newest=false):Promise<Trial[]>{
   if(!readTrials(me)||(permissionScope(me,'trials.read')==='own'&&(!own||own.user_id!==me.user.id)))throw denied();
   if(!validList(q))throw invalid();
   if(q.teacher_id&&!inTrialScope(me,{teacher_id:q.teacher_id},own))throw denied();
   const p=new URLSearchParams({from:q.from,to:q.to,limit:String(q.limit)});
   for(const k of ['status','teacher_id','family_id','waiting_group_link'] as const)if(q[k])p.set(k,q[k]);
+  if(newest)p.set('order','desc');
   const data=await api<unknown>('GET','/trials?'+p,undefined,signal);
   if(!isRecord(data)||!Array.isArray(data.trials))throw malformed();
   const rows=data.trials.map(v=>parseTrial(v,me));
   if(duplicate(rows))throw malformed();
   // family_id is canonicalized by the API; do not discard a canonical replacement here.
-  return orderedTrials(rows.filter(t=>inTrialScope(me,t,own)&&(!q.teacher_id||q.teacher_id===t.teacher_id)&&(!q.status||q.status===t.status)&&(!q.waiting_group_link||t.waiting_group_link)&&t.cairo.date>=q.from&&t.cairo.date<q.to));
+  const kept=orderedTrials(rows.filter(t=>inTrialScope(me,t,own)&&(!q.teacher_id||q.teacher_id===t.teacher_id)&&(!q.status||q.status===t.status)&&(!q.waiting_group_link||t.waiting_group_link)&&t.cairo.date>=q.from&&t.cairo.date<q.to));
+  return newest?kept.reverse():kept;
 }
 export async function getTrial(me:Me,id:string,own:Teacher|null,signal:AbortSignal):Promise<Trial>{
   if(!readTrials(me)||(permissionScope(me,'trials.read')==='own'&&(!own||own.user_id!==me.user.id)))throw denied();

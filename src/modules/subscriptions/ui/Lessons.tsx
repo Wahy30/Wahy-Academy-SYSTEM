@@ -20,7 +20,7 @@ function LessonScreen({me}:{me:Me}){
   const own=useResource(ownScope?'own-teacher':null,s=>ownLessonTeacher(me,s));
   const labels=useResource('lesson-labels',s=>lessonLabels(me,s),60_000); // أداء: أسماء الحصص بتتغير نادرًا؛ دقيقة كاش بدل طلب في كل فتح
   const teacher=own.resource.status==='ready'?own.resource.data:null;
-  const list=useResource(!ownScope||teacher?JSON.stringify([query,teacher?.id??null]):null,s=>listLessons(me,query,teacher,s));
+  const list=useResource(!ownScope||teacher?JSON.stringify([query,teacher?.id??null]):null,s=>listLessons(me,query,teacher,s,undefined,true)); // الأحدث الأول (زي أودو)
   const mutation=useSubscriptionMutation(me,teacher);
   // رد متأخر (حفظ رابط، مراجعة، تأجيل) بيحدّث الحصة المفتوحة بس، ومبيفتحش تفاصيل لو المستخدم رجع للقايمة.
   const keep=(l:Lesson)=>setSelected(cur=>cur&&(cur.id===l.id||cur.rescheduled_to_id===l.id)?l:cur);
@@ -38,7 +38,7 @@ export function PagedLessons({me,base,query,own,labels,onOpen}:{me:Me;base:Limit
     if(!cur.next||cur.busy)return;const mine=++run.current,ctrl=new AbortController();
     setSt({...cur,busy:true,error:false});
     try{
-      const page=await listLessons(me,query,own,ctrl.signal,cur.next);
+      const page=await listLessons(me,query,own,ctrl.signal,cur.next,true);
       if(mine!==run.current)return;
       const seen=new Set(cur.rows.map(r=>r.id)),rows=[...cur.rows,...page.rows.filter(r=>!seen.has(r.id))];
       setSt({base,rows,next:page.next,busy:false,error:false});

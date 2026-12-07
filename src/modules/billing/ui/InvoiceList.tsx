@@ -28,7 +28,7 @@ export function useInvoiceListState(){
   const [status, setStatus] = useState<InvoiceStatus | 'draft' | 'review' | ''>('');
   const [cursors, setCursors] = useState<{ id: string; offset: number }[]>([]);
   const [search, setSearch] = useState('');
-  const [sort, setSort] = useState<SortState | null>({ key: 'due_date', dir: 'desc' });
+  const [sort, setSort] = useState<SortState | null>({ key: 'invoice_date', dir: 'desc' }) // زي أودو: الأحدث بتاريخ الفاتورة الأول — نفس ترتيب السيرفر;
   const [groupBy, setGroupBy] = useState('');
   const [exportError, setExportError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
@@ -87,16 +87,18 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
   const value = (r: Row) => r.kind === 'invoice' ? {
     family: name(r.inv.family_id, r.inv.family_name, r.inv.family_name_state),
     reference: r.inv.reference ?? noInvoiceReference,
-    total: r.inv.total, currency: r.inv.currency, due: r.inv.due_date, status: r.inv.status,
+    total: r.inv.total, currency: r.inv.currency, due: r.inv.due_date, date: r.inv.invoice_date ?? '', status: r.inv.status,
     remaining: billingGaps.remaining(r.inv),
   } : {
     family: name(r.draft.family_id, r.draft.family_name),
     reference: r.draft.reference ?? 'مسودة',
-    total: r.draft.total, currency: r.draft.currency, due: r.draft.due_date, status: 'draft',
+    total: r.draft.total, currency: r.draft.currency, due: r.draft.due_date, date: '', status: 'draft',
     remaining: null,
   };
   const sorted = useMemo(() => {
-    if (!sort) return rows;
+    // الترتيب الافتراضي هو ترتيب السيرفر نفسه (تاريخ الفاتورة ثم المعرّف، تنازلي) — مفيش إعادة ترتيب للصفحة.
+    if (!sort || (sort.key === 'invoice_date' && sort.dir === 'desc')) return rows;
+    if (sort.key === 'invoice_date') return [...rows].reverse();
     const sign = sort.dir === 'asc' ? 1 : -1;
     const key = (r: Row) => {
       const v = value(r);
@@ -120,7 +122,9 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
       onClick={event => { event.stopPropagation(); onReturnToDraft(row.inv.id); }}
       onKeyDown={event => event.stopPropagation()}>{text.returnToDraft}</button>
     : null;
+  // ترتيب الأعمدة (طلب أحمد 7 ديسمبر، زي أودو): التاريخ أول، بعده المستند والأسرة، بعده الاستحقاق والمبالغ والحالة.
   const columns: ListColumn<Row>[] = [
+    { key: 'invoice_date', label: 'تاريخ الفاتورة', sortable: true, width: '8rem', render: r => r.kind === 'draft' ? <span className="hint">مسودة</span> : formatDate(r.inv.invoice_date ?? undefined, 'مش محدد') },
     { key: 'family', label: 'الأسرة / الفاتورة', sortable: true, render: r => {
       const v = value(r);
       return <div className="billing-cell">
@@ -135,14 +139,14 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
         {returnAction(r)}
       </div>;
     } },
-    { key: 'total', label: 'قيمة الفاتورة', align: 'end', sortable: true, render: r => { const v = value(r); return <Money amount={v.total} currency={v.currency}/>; } },
     { key: 'due_date', label: 'الاستحقاق', sortable: true, render: r => formatDate(value(r).due, 'مش محدد') },
-    { key: 'status', label: 'حالة السداد', sortable: true, width: '9.5rem', render: r => r.kind === 'draft' ? <Badge status="draft"/> : <SettlementBadge status={r.inv.status}/> },
+    { key: 'total', label: 'قيمة الفاتورة', align: 'end', sortable: true, render: r => { const v = value(r); return <Money amount={v.total} currency={v.currency}/>; } },
     { key: 'remaining', label: 'المتبقي', align: 'end', sortable: true, render: r => {
       if (r.kind === 'draft') return <span className="billing-note">لسه ما اتحسبش</span>;
       const rem = billingGaps.remaining(r.inv);
       return rem === null ? <UnavailableInline/> : <Money amount={rem} currency={r.inv.currency}/>;
     } },
+    { key: 'status', label: 'حالة السداد', sortable: true, width: '9.5rem', render: r => r.kind === 'draft' ? <Badge status="draft"/> : <SettlementBadge status={r.inv.status}/> },
   ];
 
   // الشرائح: الفلاتر النشطة ظاهرة في الشريط، و× بيشيل الفلتر ده بس.
@@ -152,6 +156,7 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
     ...(typed ? [{ id: 'search', label: text.search, value: typed, onRemove: () => updateSearch('') }] : []),
   ];
   const csvColumns = [
+    { key: 'invoice_date', label: 'تاريخ الفاتورة', value: (r: Row) => r.kind === 'draft' ? 'مسودة' : formatDate(r.inv.invoice_date ?? undefined, 'مش محدد') },
     { key: 'family', label: 'الأسرة', value: (r: Row) => value(r).family },
     { key: 'reference', label: 'رقم الفاتورة', value: (r: Row) => value(r).reference },
     { key: 'total', label: 'قيمة الفاتورة', value: (r: Row) => moneyText(value(r).total, value(r).currency) },

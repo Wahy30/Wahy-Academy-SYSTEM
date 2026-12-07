@@ -6,7 +6,7 @@ import { normalizePhone } from '../../../shared/phone';
 
 // TODO(owner): Unconfirmed, owner to confirm — family page size 25.
 export const FAMILY_PAGE_SIZE = 25;
-export interface FamilySummary { id: string; parent_name: string | null; source_key: string; stage_key: string; priority: string | null; next_step: string; next_step_at: string; assignee_id: string; out_of_market: boolean; contact_opt_out: boolean; ads_opt_out: boolean; timezone: string | null; updated_at: string; primary_phone?: string | null; matched_child?: string | null }
+export interface FamilySummary { id: string; parent_name: string | null; source_key: string; stage_key: string; priority: string | null; next_step: string; next_step_at: string; assignee_id: string; out_of_market: boolean; contact_opt_out: boolean; ads_opt_out: boolean; timezone: string | null; updated_at: string; created_at?: string; primary_phone?: string | null; matched_child?: string | null }
 export interface Family extends FamilySummary { email: string | null; country: string | null; state_city: string | null; language: string | null; notes: string | null; timezone_source: 'auto' | 'manual'; anonymized_at: string | null; merged_into_id: string | null; deleted_at: string | null }
 export interface Contact { id: string; phone_e164?: string | null; relation: string; is_primary: boolean; has_whatsapp: boolean | null; updated_at: string }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it

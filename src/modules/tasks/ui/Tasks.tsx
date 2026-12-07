@@ -26,10 +26,11 @@ const familyName=(row:TaskView)=>row.family_name??(row.scope==='family'?'أسر�
 function TaskTable({rows,me,onOpen}:{rows:TaskView[];me:Me;onOpen?:(id:string)=>void}){
   if(!rows.length)return <EmptyState/>;
   return <ListView label="قائمة المهام" rows={rows} rowKey={row=>row.id} tableLayout="responsive" columns={[
+      // التاريخ أول عمود (طلب أحمد 7 ديسمبر). الترتيب فاضل بالموعد الأقرب/المتأخر الأول زي أنشطة أودو — دي قايمة شغل.
+      { key:'due', label:'الموعد (القاهرة)', render:row=><>{due(row.due_at)}</> },
       { key:'task', label:'المهمة', render:row=><>{onOpen?<button type="button" className="link" onClick={()=>onOpen(row.id)}>{taskLabel(row)}</button>:taskLabel(row)}</> },
       { key:'family', label:'الأسرة', render:row=><>{familyName(row)}</> },
       { key:'scope', label:'النطاق', render:row=><>{scopeLabels[row.scope]??unavailable}</> },
-      { key:'due', label:'الموعد (القاهرة)', render:row=><>{due(row.due_at)}</> },
       { key:'assignee', label:'المسؤول', render:row=><>{assignee(row,me)}</> },
       { key:'status', label:'الحالة', render:row=><><StatusBadge>{statusLabels[row.status]??unavailable}</StatusBadge></> }
     ]}/>;

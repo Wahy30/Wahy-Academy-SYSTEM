@@ -35,8 +35,9 @@
   --wahy-form-padding-inline: 16px;
   --wahy-form-padding-block: 24px;
   --wahy-form-grid-columns: 12;
-  --wahy-form-main-track: 2fr;
-  --wahy-form-aside-track: 1fr;
+  /* قرار الأب ٧ ديسمبر ٢٠٢٦: الشاتِر ٣٠٪ زي مرجع أودو بالظبط (كان ١ من ٣ = ٣٣.٣٪) — ٧:٣ = ٣٠٪. */
+  --wahy-form-main-track: 7fr;
+  --wahy-form-aside-track: 3fr;
   --wahy-form-grid-gap: 12px;
   --wahy-form-field-gap: 8px;
 }

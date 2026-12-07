@@ -13,7 +13,7 @@ it('الجدول بيدخل في الحاوية: width 100% وmin-width 0، وم
 });
 
 it('عمود الأسرة 240px كحد أقصى والخلايا بتلف بدل ما تمدد الجدول', () => {
-  expect(css).toContain('.families-table th:first-child, .families-table td:first-child { width: 15rem; min-width: 0; max-width: 15rem; }');
+  expect(css).toContain('.families-table th.families-name, .families-table td.families-name { width: 15rem; min-width: 0; max-width: 15rem; }');
   expect(css).toContain('.families-table th, .families-table td { padding: .5rem .55rem; white-space: normal; }');
   expect(css).not.toContain('.families-table th, .families-table td { padding: .5rem .55rem; white-space: normal; overflow-wrap: anywhere; }');
 });
@@ -24,12 +24,12 @@ it('مفيش كسر حرف حرف في خلايا الأسر والأعمدة ا
   expect(css).toContain('.families-table td[data-label="الخطوة التالية"] { min-width: 9rem; }');
   expect(css).toContain('.families-table td[data-label="الحالة"] { min-width: 5rem; }');
   expect(css).toContain('.families-table td[data-label="الأولوية"] { min-width: 5rem; }');
-  expect(css).toContain('.families-table td:first-child button.link { display: inline; max-width: 100%; white-space: normal; text-align: start; }');
+  expect(css).toContain('.families-table td.families-name button.link { display: inline; max-width: 100%; white-space: normal; text-align: start; }');
   expect(css).not.toContain('.families-table td[data-label="الخطوة التالية"] { min-width: 9rem; overflow-wrap: anywhere; }');
 });
 
 it('التثبيت شغال على كل المقاسات (مش تحت 1100px بس) وبيتلغي في الموبايل', () => {
-  expect(css).toContain('.families-table th:first-child, .families-table td:first-child { position: sticky; inset-inline-start: 3rem; z-index: 2;');
+  expect(css).toContain('.families-table th.families-name, .families-table td.families-name { position: sticky; inset-inline-start: 3rem; z-index: 2;');
   expect(css).toContain('@media (max-width: 1100px) { .families-table table { min-width: 60rem; } }');
-  expect(css).toContain('.families-table th:first-child, .families-table td:first-child { position: static; width: auto; min-width: 0; max-width: none; }');
+  expect(css).toContain('.families-table th.families-name, .families-table td.families-name { position: static; width: auto; min-width: 0; max-width: none; }');
 });

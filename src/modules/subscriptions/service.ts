@@ -246,7 +246,7 @@ export async function list(ctx: Ctx, q: Record<string, string | undefined>) {
   }
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   const limit = parseLimit(q.limit, 100, LIST_LIMIT_MAX);
-  const { results } = await ctx.db.prepare(`SELECT * FROM subscriptions WHERE ${where.join(' AND ')} ORDER BY start_date DESC, id LIMIT ?`).bind(...params, limit).all<SubscriptionRow>();
+  const { results } = await ctx.db.prepare(`SELECT * FROM subscriptions WHERE ${where.join(' AND ')} ORDER BY start_date DESC, id DESC LIMIT ?`).bind(...params, limit).all<SubscriptionRow>();
   // بند 4 Dec 2026: الشاشة بتعرف الإجمالي الحقيقي للفلتر الحالي، مش بس عدد المعروض.
   const total = (await ctx.db.prepare(`SELECT COUNT(*) AS n FROM subscriptions WHERE ${where.join(' AND ')}`).bind(...params).first<{ n: number }>())?.n ?? 0;
   return { subscriptions: await subscriptionViews(ctx.db, ctx.auth, results, ctx.now), total };
@@ -269,14 +269,18 @@ export async function listLessons(ctx: Ctx, q: Record<string, string | undefined
   // إجمالي المطابق للفلتر (من غير المؤشر) — بيتحسب قبل إضافة شرط after.
   const filterWhere = where.join(' AND '), filterParams = [...params];
   // صفحات بمؤشر (starts_at,id) بنفس ترتيب القايمة: after=<ISO starts_at>|<id>. من غيره السلوك زي ما كان.
+  // order=desc (شاشة الحصص — طلب أحمد 7 ديسمبر، زي أودو): الأحدث الأول، والمؤشر بيمشي في نفس الاتجاه.
+  // من غيره الترتيب تصاعدي زي ما كان (أي مستهلك تاني للـAPI ما اتأثرش).
+  if (q.order !== undefined && q.order !== 'desc') fail('order must be desc');
+  const desc = q.order === 'desc';
   if (q.after !== undefined) {
     const m = /^(\d{4}-\d\d-\d\dT[\d:.]+Z)\|([A-Za-z0-9_-]{1,64})$/.exec(q.after);
     if (!m) fail('after must be <starts_at>|<id>');
-    where.push('(starts_at > ? OR (starts_at = ? AND id > ?))'), params.push(m![1], m![1], m![2]);
+    where.push(desc ? '(starts_at < ? OR (starts_at = ? AND id < ?))' : '(starts_at > ? OR (starts_at = ? AND id > ?))'), params.push(m![1], m![1], m![2]);
   }
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   const limit = parseLimit(q.limit, 100, LIST_LIMIT_MAX);
-  const { results } = await ctx.db.prepare(`SELECT * FROM lessons WHERE ${where.join(' AND ')} ORDER BY starts_at, id LIMIT ?`).bind(...params, limit).all<LessonRow>();
+  const { results } = await ctx.db.prepare(`SELECT * FROM lessons WHERE ${where.join(' AND ')} ORDER BY ${desc ? 'starts_at DESC, id DESC' : 'starts_at, id'} LIMIT ?`).bind(...params, limit).all<LessonRow>();
   const total = (await ctx.db.prepare(`SELECT COUNT(*) AS n FROM lessons WHERE ${filterWhere}`).bind(...filterParams).first<{ n: number }>())?.n ?? 0;
   return { lessons: await lessonViews(ctx.db, ctx.auth, results), total };
 }

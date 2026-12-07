@@ -10,6 +10,7 @@ import { record,type Ctx } from '../src/modules/billing/service';
 import { createRefundApproval,recordRefund,REFUND_ENABLE_KEY } from '../src/modules/billing/refunds';
 import { postJournal } from '../src/modules/billing/ledger-posting';
 import { reconcileLedger,backfillLedgerSource } from '../src/modules/billing/ledger-reconciliation';
+import { recomputeAll } from '../src/modules/billing/reconciliation-issues-store';
 import { sourceIssues,type LegacyType } from '../src/modules/billing/ledger-legacy';
 import { changePeriodLock } from '../src/modules/billing/ledger-periods';
 import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
@@ -131,12 +132,16 @@ it('AUD-002 ported midnight probe: exact dates, historical mismatches and atomic
   const f=await family(),i=await invoice(f,'USD','2026-01-15T22:30:00.000Z'),p=await paid(f,i,'USD','2026-01-15T22:30:00.000Z',10);
   await valid('invoice',i,'2026-01-16');await valid('payment',p.payment_id,'2026-01-16');
   await valid('refund',await refund(p.payment_id,'USD','2026-01-15T22:30:00.000Z'),'2026-01-16');
+  // قرار ٧ ديسمبر ٢٠٢٦: القراءة مبقتش بتعيد الحساب — إعادة الحساب فعل صريح، فالتست بينداها بنفسه قبل ما يقرا.
+  await recomputeAll(env.DB);
   expect((await reconcile()).issues).toEqual([]);
   // Close preflight is clean; simulate an existing source timestamp drifting across the winter midnight edge before commit.
   const db=env.DB,proxy=Object.create(db) as D1Database;proxy.prepare=db.prepare.bind(db);let raced=false,settled:Awaited<ReturnType<typeof snapshot>>|undefined;
   proxy.batch=async stmts=>{raced=true;await run("UPDATE payments SET paid_at='2026-01-15T21:30:00.000Z' WHERE id=?1",p.payment_id);settled=await snapshot();return db.batch(stmts);};
   await expect(close(proxy)).rejects.toMatchObject({code:'conflict'});expect(raced).toBe(true);expect(await snapshot()).toEqual(settled);
   // عقد جديد: صف البند بقى معاه مرجع المستند المقروء (PAY/…) بدل ما الشاشة تعرض الـULID الخام.
+  // قرار ٧ ديسمبر ٢٠٢٦: القراءة مبقتش بتعيد الحساب — إعادة الحساب فعل صريح، فالتست بينداها بنفسه قبل ما يقرا.
+  await recomputeAll(env.DB);
   expect((await reconcile()).issues).toEqual([expect.objectContaining({source_type:'payment',source_id:p.payment_id,issue:'posting_date_mismatch',document_ref:expect.stringMatching(/^PAY\//)})]);
   const before=await snapshot();await expect(close()).rejects.toMatchObject({code:'conflict'});
   await expect(run("INSERT INTO period_lock_actions(id,period,version,action,created_at,created_by) VALUES(?1,'2026-01',1,'close',?2,'user:u_owner')",ulid(),at)).rejects.toThrow(/ledger_reconciliation_conflict/);expect(await snapshot()).toEqual(before);

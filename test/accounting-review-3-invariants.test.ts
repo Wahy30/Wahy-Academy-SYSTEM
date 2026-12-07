@@ -113,6 +113,8 @@ it('R3-05 documented acceptance clears the close veto without hiding the issue',
   await active('invoice','payment');const f=await family('+12025550175'),i=(await invoice(f,'USD',false)).id;
   await record(ctx(),{...receipt(f,i,400),paid_at:at});
   await setStatus(i,'paid').run();
+  // قرار ٧ ديسمبر ٢٠٢٦: القراءة مبقتش بتعيد الحساب — إعادة الحساب فعل صريح، فالتست بينداها بنفسه قبل ما يقرا.
+  await recomputeAll(env.DB);
   const accept=(input:unknown)=>acceptReconciliationIssue(ctx(),input);
   try{
     const period=(await journal('invoice',i)).posting_date.slice(0,7);

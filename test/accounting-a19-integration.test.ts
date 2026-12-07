@@ -13,6 +13,7 @@ import { createInvoiceDraft } from '../src/modules/billing/invoice-drafts';
 import { confirmInvoiceDraft } from '../src/modules/billing/invoice-lifecycle';
 import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
 import { backfillLedgerSource,reconcileLedger } from '../src/modules/billing/ledger-reconciliation';
+import { recomputeAll } from '../src/modules/billing/reconciliation-issues-store';
 import { changePeriodLock } from '../src/modules/billing/ledger-periods';
 import { reversePayment } from '../src/modules/billing/payment-reversals';
 import { onLedgerPaymentRecorded,sourceIssues } from '../src/modules/billing/ledger-legacy';
@@ -104,6 +105,8 @@ it('A19 versioned close wins races; retry, historical backfill, event, reports a
  expect(await stmt('SELECT * FROM payment_posting_deferrals WHERE payment_id=?1',historical.payment_id).first()).toEqual(priorEvidence);
  expect((await journal(historical.payment_id)).posting_date).toBe('2026-03-01');
  const boundaryStable=await snapshot();expect(await reversePayment(ctx(owner,env.DB,new Date('2026-05-02T12:00:00.000Z')),boundaryInput)).toEqual(later);expect(await snapshot()).toEqual(boundaryStable);
+  // قرار ٧ ديسمبر ٢٠٢٦: القراءة مبقتش بتعيد الحساب — إعادة الحساب فعل صريح، فالتست بينداها بنفسه قبل ما يقرا.
+ await recomputeAll(env.DB);
  expect((await reconcileLedger(ctx(),{limit:100,after:null})).issues).toEqual([]);
  // Reopening the receipt month later does not invalidate or move an authorized historical deferral.
  // إعادة الفتح هنا لازم تكون لاحق فعليًا: الساعة مجمّدة فكل الإجراءات بنفس المللي ثانية، والتست بيقول «لاحقًا».

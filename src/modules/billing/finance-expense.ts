@@ -4,7 +4,7 @@ import type { Ctx } from './service';
 import { conflict, invalid } from './validation';
 import { categoryLabel } from './account-labels';
 import { EXPENSE_CATEGORY_LIST_SQL, expenseState, createExpense, reviseExpense, cancelExpense } from './expenses';
-import { confirmExpense, readExpenseDocument, voidExpense, requireExpenseRead } from './expense-ledger';
+import { confirmExpense, readExpenseDocument, voidExpense, requireExpenseRead, recordExpensePayment } from './expense-ledger';
 import { safeExpenseMetadata, EXPENSE_PAYEES, EXPENSE_DESCRIPTIONS } from './expense-labels';
 import { isIsoDate } from '../../shared/time';
 import type { ExpenseState } from './expenses';
@@ -86,6 +86,14 @@ export async function confirmExpenseRoute(ctx: Ctx, id: string, input: unknown) 
   if (v.deferral_reason !== null) return invalid('deferral not permitted on this route');
   await existing(ctx, id);
   const r = await confirmExpense(ctx, v);return { expense_id: r.expense_id, version: r.version, journal_id: r.journal_id };
+}
+/** نقص وظيفي (بلاغ QA ٧ ديسمبر ٢٠٢٦): دالة تسجيل دفع المصروف كانت موجودة من غير مسار API، فمصروف معتمد يفضل مفتوح للأبد.
+ *  نفس نمط دفعات المرتبات: currency/amount/payment_date/idempotency_key، والمعرّف من المسار ولازم يطابق الجسم. */
+export async function payExpenseRoute(ctx: Ctx, id: string, input: unknown) {
+  const v = only(bindId(body(input), 'expense_id', id, true), ['expense_id', 'currency', 'amount', 'payment_date', 'idempotency_key']);
+  await existing(ctx, id);
+  const r = await recordExpensePayment(ctx, v);
+  return { expense_payment_id: r.expense_payment_id, journal_id: r.journal_id };
 }
 export async function voidExpenseRoute(ctx: Ctx, id: string, input: unknown) {
   const v = only(bindId(body(input), 'expense_id', id, true), ['expense_id', 'expected_version', 'reason_code']);await existing(ctx, id);

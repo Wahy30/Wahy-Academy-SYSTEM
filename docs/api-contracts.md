@@ -88,3 +88,22 @@
 `POST /api/billing/credit-notes/:id/confirm` كان معلن عليه `billing.recordPayment` — صلاحية المحاسب شايلها — بينما الدالة (`ledgerAuth` في `credit-notes-api.ts`) بتشترط دور owner/admin. الإعلان بقى `billing.creditNoteApprove`: صلاحية جديدة ممنوحة للمالك والإدارة بس (عبر `FULL` في `ROLE_GRANTS`)، والمحاسب مش شايلها، والسلوك نفسه ما اتغيّرش لأن الفحص الثابت كان موجود أصلًا. إلغاء الإشعار (`/cancel`) وإنشاؤه (`POST /billing/credit-notes`) لسه على `billing.recordPayment` — دول مسارين مختلفين، ولو اتطلب توحيدهم ده قرار لوحده.
 
 > **درس (٧ ديسمبر ٢٠٢٦):** العقد اللي بيتقرا من الكود مش العقد اللي بيتجرّب. أي عقد جديد لازم يتأكد بنداء حقيقي واحد على الستيدج قبل ما يتكتب هنا — الحقول الاختيارية اللي السيرفر بيحقنها، والحقول اللي لازم تكون موجودة بقيمة null، مش باينة من قراءة الكود.
+
+## ٤) دفع المصروف — `POST /api/billing/expenses/:id/payments` (جديد ٧ ديسمبر ٢٠٢٦)
+المصدر: `finance-expense.ts` `payExpenseRoute` + `expense-ledger.ts` `recordExpensePayment`. كان ناقص: الدالة موجودة والمسار مش موجود، فمصروف معتمد يفضل مفتوح للأبد.
+
+```json
+{
+  "expense_id": "<نفس رقم المسار>",
+  "currency": "EGP",
+  "amount": 150000,
+  "payment_date": "2026-12-07",
+  "idempotency_key": "5d1f7c2a-3b4e-4a69-9c8d-2e1f0a9b8c7d"
+}
+```
+- `expense_id` إجباري في الجسم ولازم يطابق المسار (زي دفعات المرتبات بالظبط).
+- مسموح: `expense_id, currency, amount, payment_date, idempotency_key` بس.
+- شرط النجاح: المصروف `confirmed`، والعملة = عملة المصروف، والمبلغ ≤ المتبقي غير المدفوع، و`payment_date` ≥ `posting_date`، والفترة مش مقفولة.
+- القيد: مدين «مصروفات مستحقة» / دائن «النقدية».
+- الرد: `{expense_payment_id, journal_id}`.
+- ملاحظة ترتيب: الراوت بيتأكد إن المصروف موجود (404) قبل ما يفحص شكل مفتاح الـidempotency أو المبلغ.

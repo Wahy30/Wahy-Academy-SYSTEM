@@ -119,6 +119,8 @@ export const def: ModuleDef = {
     { method:'GET', path:'/billing/expenses/:id', handler:'readExpenseRoute', permission:'billing.recordPayment' },
     { method:'PATCH', path:'/billing/expenses/:id', handler:'reviseExpenseRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/expenses/:id/confirm', handler:'confirmExpenseRoute', permission:'billing.recordPayment' },
+    // بلاغ QA ٧ ديسمبر ٢٠٢٦: دفع المصروف (مدين مصروفات مستحقة / دائن النقدية) بقى له مسار.
+    { method:'POST', path:'/billing/expenses/:id/payments', handler:'payExpenseRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/expenses/:id/cancel', handler:'cancelExpenseRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/expenses/:id/void', handler:'voidExpenseRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/ad-spend/accounts', handler:'adSpendAccountsRoute', permission:'adSpend.read' },

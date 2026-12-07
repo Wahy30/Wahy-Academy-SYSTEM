@@ -193,7 +193,7 @@ async function rejectedClose(label:string){
   expect(await stable()).toEqual(before);expect(await readFeed()).toEqual(input);
   await expect(rawClose(),label+' raw DB fence').rejects.toThrow(/ledger_reconciliation_conflict/);
   expect(await stable()).toEqual(before);expect(await readFeed()).toEqual(input);
-  expect(await state()).toEqual({period,version:0,locked:false});
+  expect(await state()).toEqual({period,version:0,locked:false,closed_issue_count:null});
 }
 for(const v of views)it('R3-11A '+v[0]+' exact 99/100/101/500/501 issue paging and close fences',async()=>{
   const manifest=fixtures(v,501);
@@ -218,7 +218,7 @@ for(const v of views)it('R3-11A '+v[0]+' exact 99/100/101/500/501 issue paging a
     };
     await expect(close(proxy),v[0]+' race').rejects.toMatchObject({code:'conflict',message:'period state or reconciliation changed'});
     expect(batches).toBe(1);expect(winner).toBeDefined();expect(await stable()).toEqual(winner);
-    expect(await readFeed()).toEqual([late]);expect(await state()).toEqual({period,version:0,locked:false});
+    expect(await readFeed()).toEqual([late]);expect(await state()).toEqual({period,version:0,locked:false,closed_issue_count:null});
     await counts([late],v[0]+' late');
     await run('DELETE FROM '+feed);await counts([],v[0]+' restored');
     expect(await stable()).toEqual(original);
@@ -294,7 +294,7 @@ it('R3-11B real historical issues, late close race, authorized backfill and sepa
   };
   await expect(close(proxy)).rejects.toMatchObject({code:'conflict',message:'period state or reconciliation changed'});
   expect(batches).toBe(1);expect(winner).toBeDefined();expect(await stable()).toEqual(winner);
-  expect(await state()).toEqual({period,version:0,locked:false});
+  expect(await state()).toEqual({period,version:0,locked:false,closed_issue_count:null});
   expect((await check(100)).issues).toEqual([{source_type:'invoice',source_id:late,issue:'missing'}]);
   await backfillLedgerSource(ctx(owner,env.DB,jan),{source_type:'invoice',source_id:late});
   expect((await check(100)).ready).toBe(true);
@@ -303,5 +303,5 @@ it('R3-11B real historical issues, late close race, authorized backfill and sepa
     expect(report.currency).toBe(currency);expect(report.balanced).toBe(true);expect(report.total).toMatchObject({debit:total,credit:total});expect(report.line_count).toBe(currency==='USD'?2:4);
   }
   expect(await close()).toEqual({period,version:1,locked:true});
-  expect(await state()).toEqual({period,version:1,locked:true});
+  expect(await state()).toEqual({period,version:1,locked:true,closed_issue_count:0});
 },timeout);

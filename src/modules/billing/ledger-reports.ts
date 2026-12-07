@@ -118,7 +118,14 @@ export async function readLedgerReport(ctx:Ctx,input:unknown){
     const all=byKey.get(g.gk)??[],ls=all.slice(0,Math.max(0,budget));budget-=ls.length;
     return {...t,key:orderKey(g),account_id:source?null:g.account_id,account_code:source?null:g.account_code,account_number:source?null:(g.account_number??null),account_label:source?null:(g.account_label??null),account_type:source?null:g.account_type,category_code:income?g.category_code:null,category_label:income?categoryLabel(g.category_code,null):null,source_type:source||income?g.effective:null,line_count:g.line_count,lines:ls,lines_truncated:g.line_count>ls.length,journal_ids:[...new Set(ls.map(l=>l.journal_id))],normal_balance:normalBalance(source?null:g.account_type,t.debit_balance)};
   });
-  return {kind,currency:cur,period_start:start,period_end:end,as_of:kind==='balances'?end:null,total,balanced:true,line_count:stats.line_count,row_count:mapped.length,rows,next_cursor:eligible.length>limit?rows[rows.length-1]!.key:null};
+  // سيناريو ٤٢ (قرار اللجنة 7 ديسمبر 2026): `balanced` كان راية ثابتة true بينما الحارس فوق بيتحسب على الدفتر كله
+  // بينما صفوف التقرير مفلترة — يعني الشاشة كانت بتقول «متوازن» عن حاجة تانية غير اللي بتعرضها.
+  // دلوقتي: في ميزان المراجعة وإجماليات المصادر (التوازن قاعدة فيها) بيتحسب من نفس صفوف التقرير،
+  // ولو مش متوازن بيرجع خطأ صريح مش راية كدابة. وفي الأرصدة/الأرباح والخسائر/حركة النقدية التوازن مش قاعدة
+  // فالحقل مبيتبعتش خالص بدل ما يبعت true.
+  const balancedKind=kind==='trial_balance'||kind==='source_totals',balanced=total.debit===total.credit;
+  if(balancedKind&&!balanced)return conflict('ledger report rows are unbalanced');
+  return {kind,currency:cur,period_start:start,period_end:end,as_of:kind==='balances'?end:null,total,...(balancedKind?{balanced}:{}),line_count:stats.line_count,row_count:mapped.length,rows,next_cursor:eligible.length>limit?rows[rows.length-1]!.key:null};
 }
 /** تصدير حركات الدفتر: كل الحركات المطابقة للفلاتر، من غير سقف العرض. سقف أمان أعلى بكتير برسالة واضحة. */
 export const EXPORT_MAX_LINES=20000;

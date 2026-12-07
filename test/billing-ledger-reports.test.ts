@@ -259,9 +259,13 @@ describe('Phase H unified ledger reports and close',()=>{
         stmts.push(db.prepare("UPDATE journal_entries SET status='posted',posted_at=?2,updated_at=?2 WHERE id=?1").bind(j,at));
       }
       await db.batch(stmts);
-      if(start===240)for(const {kind,read} of cappedReports)expect(await read()).toMatchObject({kind,line_count:500,balanced:true});
+      // قرار اللجنة 7 ديسمبر 2026 (سيناريو ٤٢): `balanced` بقى محسوب من صفوف التقرير، ومبيتبعتش خالص
+      // في الأنواع اللي التوازن مش قاعدة فيها (الأرصدة/الأرباح والخسائر/حركة النقدية).
+      if(start===240)for(const {kind,read} of cappedReports){const r=await read();expect(r).toMatchObject({kind,line_count:500});
+        if(kind==='trial_balance'||kind==='source_totals')expect(r.balanced).toBe(true);else expect('balanced' in r).toBe(false);}
     }
-    for(const {kind,read} of cappedReports){const r=await read();expect(r).toMatchObject({kind,line_count:502,balanced:true});
+    for(const {kind,read} of cappedReports){const r=await read();expect(r).toMatchObject({kind,line_count:502});
+      if(kind==='trial_balance'||kind==='source_totals')expect(r.balanced).toBe(true);else expect('balanced' in r).toBe(false);
       for(const row of r.rows){expect(row.lines.length).toBeLessThanOrEqual(200);expect(row.lines_truncated).toBe(row.line_count>row.lines.length);}}
     const big=await report('trial_balance','USD','2026-01-01');
     expect(big.total).toMatchObject({debit:502/2,credit:502/2});expect(big.rows.reduce((n,r)=>n+r.debit,0)).toBe(251);

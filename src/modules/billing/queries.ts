@@ -1,4 +1,3 @@
-import { invoiceStateOf } from './invoice-state';
 import { PAYMENT_WITHOUT_JOURNAL_WARNING } from './payment-journal-alert';
 import { CURRENCIES,type Currency } from '../../contracts/types';
 import { conflict } from './validation';
@@ -26,8 +25,30 @@ export interface PaymentView{payment_id:string;reference:string|null;amount:numb
 export const paymentReversedSql = (idExpr: string) => `EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=${idExpr})`;
 export const paymentNotReversedSql = (idExpr: string) => `NOT ${paymentReversedSql(idExpr)}`;
 const CASH=`COALESCE((SELECT SUM(a.amount) FROM payment_allocations a WHERE a.invoice_id=i.id AND a.deleted_at IS NULL AND ${paymentNotReversedSql('a.payment_id')}),0)`;
+/**
+ * مفاتيح حالة التسوية اللي الشاشة بتفلتر بيها — الخمسة بتوع اللجنة + «ملغاة».
+ * «ملغاة» مش حالة تسوية (الملغاة مالهاش تسوية)، بس القايمة بتعرضها، فمن غير عدّادها
+ * `sum(counts)` مايساويش `total` (طلب المنسق 4:08 م: مجموع العدّادات = إجمالي القايمة بالظبط).
+ */
+export const SETTLEMENT_FILTER_KEYS=['unsettled','partially_settled','settled_in_full','settled_by_credit','mixed_settlement','void'] as const;
+export type SettlementFilterKey=typeof SETTLEMENT_FILTER_KEYS[number];
 export const INVOICE_ALLOCATED_SQL=`(COALESCE((SELECT SUM(a.amount) FROM payment_allocations a WHERE a.invoice_id=i.id AND a.deleted_at IS NULL AND ${paymentNotReversedSql('a.payment_id')}),0)+COALESCE((SELECT SUM(h.debt_reduction) FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id WHERE n.invoice_id=i.id AND h.status='confirmed'),0)+COALESCE((SELECT SUM(a.amount) FROM credit_applications a WHERE a.invoice_id=i.id),0))`;
 const ALLOCATED = INVOICE_ALLOCATED_SQL;
+/**
+ * نفس تصنيف `invoiceState` (invoice-state.ts) مكتوب في SQL — بنفس ترتيب الشروط بالحرف.
+ * ليه؟ الفلتر والعدّادات لازم يتحسبوا في نفس الاستعلام على نفس الصفوف، و`invoiceState` JS مش بيتنادى من SQL.
+ * التطابق بين الاتنين مقفول بتست جدولي (`test/billing-settlement-filter.test.ts`) بيمشي على كل الحدود:
+ * التست بينادي الدالة دي بأعمدة جدول مؤقت ويقارن كل صف بـ`invoiceStateOf`.
+ */
+export const settlementCaseSql=(cash:string=CASH,allocated:string=ALLOCATED,total='i.total',status='i.status')=>`CASE
+ WHEN ${status}='void' THEN 'void'
+ WHEN ${cash}>=${total} THEN 'settled_in_full'
+ WHEN ${cash}=0 AND ${allocated}=0 THEN 'unsettled'
+ WHEN ${cash}=0 AND ${total}-${allocated}=0 THEN 'settled_by_credit'
+ WHEN ${cash}>0 AND (${allocated}-${cash})>0 AND ${total}-${allocated}<=0 THEN 'mixed_settlement'
+ ELSE 'partially_settled' END`;
+export const SETTLEMENT_CASE_SQL=settlementCaseSql();
+
 export async function invoiceRows(db:D1Database,ids:string[]){
   return (await db.prepare(`SELECT i.id,i.family_id,i.currency,i.total,i.status,i.reference,${CASH} AS cash,${ALLOCATED} AS allocated FROM invoices i WHERE i.deleted_at IS NULL AND i.id IN (SELECT value FROM json_each(?1))`).bind(JSON.stringify(ids)).all<InvoiceRow>()).results;
 }
@@ -48,7 +69,7 @@ const CHAIN_ROOT_COL=(alias:string)=>`(SELECT dd.root_id FROM invoice_drafts dd 
 // بحث نصي على السيرفر (q): رقم الفاتورة أو اسم الأسرة المسجّل وقت الإصدار. بيدخل في نفس الفلتر
 // عشان العدّاد والندّافة يتحسبوا على نفس الشرط (عيب QA 5 ديسمبر: البحث كان بيفلتر الصفوف محليًا).
 const likePattern=(v:string)=>'%'+v.replace(/[%_\\]/g,' ')+'%';
-function listFilter(kind:'invoices'|'payments',family:string|null,status:string|null,ref:string|null,offset:number,review:string|null=null,q:string|null=null,cur:string|null=null){
+function listFilter(kind:'invoices'|'payments',family:string|null,status:string|null,ref:string|null,offset:number,review:string|null=null,q:string|null=null,cur:string|null=null,settlement:string|null=null){
   const binds:string[]=[];
   let sql='i.deleted_at IS NULL';
   if(q!==null&&q!==''){binds.push(likePattern(q));sql+=' AND (i.reference LIKE ?'+(offset+binds.length)+(kind==='invoices'?" OR i.family_name_snapshot LIKE ?"+(offset+binds.length):'')+')';}
@@ -63,6 +84,8 @@ function listFilter(kind:'invoices'|'payments',family:string|null,status:string|
   // فلتر «ملغاة» صريح بيعرض الأصلية الملغاة كمان (بعلامة في الشاشة)، عشان مفيش فاتورة تختفي من غير طريق.
   const hideReturned=kind==='invoices'&&status!=='void'?" AND (i.status<>'void' OR NOT EXISTS(SELECT 1 FROM invoice_draft_history hr JOIN invoice_drafts dr ON dr.id=hr.draft_id WHERE hr.status='returned' AND dr.root_id="+CHAIN_ROOT_COL('i')+") OR (NOT EXISTS(SELECT 1 FROM invoice_drafts dl JOIN invoice_draft_state sl ON sl.draft_id=dl.id AND sl.status='draft' WHERE dl.root_id="+CHAIN_ROOT_COL('i')+") AND NOT EXISTS(SELECT 1 FROM invoice_draft_history cl JOIN invoice_drafts dcl ON dcl.id=cl.draft_id JOIN invoices i2 ON i2.id=cl.invoice_id AND i2.status<>'void' AND i2.deleted_at IS NULL WHERE cl.status='confirmed' AND cl.invoice_id<>i.id AND dcl.root_id="+CHAIN_ROOT_COL('i')+")))":'';
   if(kind==='invoices'&&status!=='void')sql+=hideReturned;
+  // فلتر حالة التسوية (طلب المنسق 4:08 م): نفس التعبير اللي العدّادات بتتحسب بيه، فالشريحة والقايمة رقم واحد.
+  if(kind==='invoices'&&settlement!==null){binds.push(settlement);sql+=' AND ('+SETTLEMENT_CASE_SQL+')=?'+(offset+binds.length);}
   return {sql,binds};
 }
 /**
@@ -80,24 +103,21 @@ export const paymentPaidAtRange = (fromIso:string|null,toExclusiveIso:string|nul
 /** عدّ الصفوف على نفس فلاتر القايمة (من غير cursor/limit) — للندّافة «1-80 / الإجمالي». */
 /**
  * عدّادات حالات التسوية على **نفس فلتر القايمة** (نفس `listFilter` بالحرف، بما فيه قاعدة إخفاء الأصلية الملغاة).
- * بتتحسب بـ`invoiceStateOf` — نفس الدالة اللي العرض بيقراها — فمفيش تعبير SQL تاني بيوصف الحالة،
- * ومجموع العدّادات = إجمالي القايمة بحكم البناء (نفس الفلتر ونفس الصفوف).
- * لو الفلتر رجّع أكتر من 20,000 صف، بترجّع null (العدّاد يغيب) بدل ما تعرض رقم ناقص.
+ * بتتحسب بـ`SETTLEMENT_CASE_SQL` — نفس التعبير اللي فلتر الشريحة بيستخدم — فالشريحة والقايمة والإجمالي
+ * كلهم من استعلام واحد ومن نفس الصفوف، ومجموع العدّادات = إجمالي القايمة بحكم البناء.
+ * التطابق مع `invoiceState` (اللي العرض بيقراها) مقفول بتست جدولي.
  */
 export async function settlementCounts(db:D1Database,family:string|null,status:string|null=null,ref:string|null=null,review:string|null=null,q:string|null=null,cur:string|null=null){
+  // من غير فلتر التسوية نفسه: كل شريحة بتعرض عدّادها هي، مش عدّاد الشريحة المختارة.
   const f=listFilter('invoices',family,status,ref,0,review,q,cur);
-  const rows=(await db.prepare(`SELECT i.total AS total,i.status AS status,${CASH} AS cash,${ALLOCATED} AS allocated FROM invoices i WHERE ${f.sql} LIMIT 20001`).bind(...f.binds).all<{total:number;status:string;cash:number;allocated:number}>()).results;
-  if(rows.length>20000)return null;
+  const rows=(await db.prepare(`SELECT ${SETTLEMENT_CASE_SQL} AS k,COUNT(*) AS n FROM invoices i WHERE ${f.sql} GROUP BY k`).bind(...f.binds).all<{k:string|null;n:number}>()).results;
   const counts:Record<string,number>={};
-  for(const r of rows){
-    if(!Number.isSafeInteger(r.total)||!Number.isSafeInteger(r.cash)||!Number.isSafeInteger(r.allocated)||r.allocated<0||r.cash<0||r.cash>r.allocated)return null;
-    const key=invoiceStateOf(r).settlement;
-    if(key)counts[key]=(counts[key]??0)+1;
-  }
+  // «مفيش عدّاد لحالة صفر» (طلب المنسق): الحالات اللي مش موجودة مش بتتبعت أصلًا.
+  for(const r of rows)if(r.k&&Number(r.n)>0)counts[r.k]=Number(r.n);
   return counts;
 }
-export async function countRows(db:D1Database,kind:'invoices'|'payments',family:string|null,status:string|null=null,ref:string|null=null,review:string|null=null,q:string|null=null,cur:string|null=null,fromIso:string|null=null,toExclusiveIso:string|null=null){
-  const f=listFilter(kind,family,status,ref,0,review,q,cur),range=kind==='payments'?paymentPaidAtRange(fromIso,toExclusiveIso,1+f.binds.length):{sql:'',binds:[] as string[]};
+export async function countRows(db:D1Database,kind:'invoices'|'payments',family:string|null,status:string|null=null,ref:string|null=null,review:string|null=null,q:string|null=null,cur:string|null=null,fromIso:string|null=null,toExclusiveIso:string|null=null,settlement:string|null=null){
+  const f=listFilter(kind,family,status,ref,0,review,q,cur,settlement),range=kind==='payments'?paymentPaidAtRange(fromIso,toExclusiveIso,1+f.binds.length):{sql:'',binds:[] as string[]};
   const row=await db.prepare('SELECT COUNT(*) AS n FROM '+kind+' i WHERE '+f.sql+range.sql).bind(...f.binds,...range.binds).first<{n:number}>();
   return Number(row?.n??0);
 }
@@ -111,7 +131,7 @@ export async function futureInvoiceTotals(db:D1Database,family:string|null,statu
     GROUP BY i.currency`).bind(...f.binds).all<{currency:string;n:number;total:number}>();
   return rows.results.map(r=>({currency:r.currency,count:Number(r.n),total:Number(r.total)}));
 }
-export async function listRows(db:D1Database,kind:'invoices'|'payments',family:string|null,cursor:string,limit:number,status:string|null=null,ref:string|null=null,review:string|null=null,q:string|null=null,cur:string|null=null,fromIso:string|null=null,toExclusiveIso:string|null=null){
+export async function listRows(db:D1Database,kind:'invoices'|'payments',family:string|null,cursor:string,limit:number,status:string|null=null,ref:string|null=null,review:string|null=null,q:string|null=null,cur:string|null=null,fromIso:string|null=null,toExclusiveIso:string|null=null,settlement:string|null=null){
   // Invoices carry the settled amount (same ALLOCATED as the payment guards) so screens can show what is still due.
   // FIN-47: القايمة بترجع النقدي والمسدد منفصلين. قبل كده كانت بترجع المسدد باسم paid_amount، فأي عميل جديد كان هياخد ٧٠
   // لمكان ٣٠ في نفس الفاتورة اللي صورة الفاتورة بتقول عليها ٣٠ نقدي.
@@ -134,7 +154,7 @@ const cols=kind==='invoices'?`i.id,i.family_id,i.reference,i.period_start,i.peri
   (NOT EXISTS(SELECT 1 FROM payment_allocations a WHERE a.payment_id=i.id AND a.deleted_at IS NULL)) AS unallocated`;
   // Newest first: ULID order tracks creation order, so a fresh invoice or payment lands on page 1, not the last page.
   // 0140 (أحمد 12:48 ص): البحث برقم الفاتورة المخزّن — الشاشات بتقبل الرقم أو المعرّف الداخلي، والمعرّف مايتعرضش للموظف.
-  const f=listFilter(kind,family,status,ref,2,review,q,cur);
+  const f=listFilter(kind,family,status,ref,2,review,q,cur,settlement);
   const range=kind==='payments'?paymentPaidAtRange(fromIso,toExclusiveIso,3+f.binds.length):{sql:'',binds:[] as string[]};
   const sql=kind==='invoices'
     ?'SELECT '+cols+' FROM invoices i WHERE (?1=\'\' OR (COALESCE(i.invoice_date,\'\'),i.id)<((SELECT COALESCE(c.invoice_date,\'\') FROM invoices c WHERE c.id=?1),?1)) AND '+f.sql+' ORDER BY COALESCE(i.invoice_date,\'\') DESC,i.id DESC LIMIT ?2'

@@ -20,12 +20,13 @@ export const exportInvoicesRoute: RouteHandler = async (c) => {
   // بوابة التصدير (export.full، مالك ومدير) ثم سياق قراءة القايمة نفسه: list بيطلب billing.read حرفيًا.
   const read = await financeReadCtx(c, 'X');
   const ctx = { ...read, auth: { ...read.auth, permission: 'billing.read' as const } };
-  const q = noQuery(c, ['status', 'family_id', 'reference', 'review', 'q', 'format']);
+  const q = noQuery(c, ['status', 'family_id', 'reference', 'review', 'q', 'format', 'settlement']);
   const format = q.format?.[0] ?? 'csv';
   if (format !== 'csv') return invalid('invalid export format');
   // نفس مفاتيح الفلتر اللي القايمة بتقبلها — مفيش فلتر بيتحسب في المتصفح.
   const base: Record<string, string[]> = {};
-  for (const k of ['status', 'family_id', 'reference', 'review', 'q']) { const v = q[k]; if (v) base[k] = v; }
+  // شريحة حالة التسوية بتتفلتر في السيرفر، فالتصدير لازم يتبع نفس الشريحة اللي المستخدم شايفها.
+  for (const k of ['status', 'family_id', 'reference', 'review', 'q', 'settlement']) { const v = q[k]; if (v) base[k] = v; }
   const probe = await list(ctx, 'invoices', { ...base, limit: ['1'], count: ['1'] });
   const total = probe.total ?? 0;
   if (total > MAX_ROWS) return invalid('الملف أكبر من 50 ألف صف؛ ضيّق الفلتر');

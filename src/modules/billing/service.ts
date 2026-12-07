@@ -9,7 +9,7 @@ import { REASON_TEXT } from '../../shared/reason-text';
 import { readConfig } from '../../config/read';
 import { familyNameStates } from '../families/queries';
 import { PAYMENT_WITHOUT_JOURNAL_WARNING } from './payment-journal-alert';
-import { ASSERT_INVOICE, LIVE_FAMILY_SQL, byKey, countRows, futureInvoiceTotals, invoiceRows, invoiceSettlement, listRows, paymentView, settlementCounts, type AllocationView, type PaymentView } from './queries';
+import { ASSERT_INVOICE, LIVE_FAMILY_SQL, SETTLEMENT_FILTER_KEYS, byKey, countRows, futureInvoiceTotals, invoiceRows, invoiceSettlement, listRows, paymentView, settlementCounts, type AllocationView, type PaymentView } from './queries';
 import { allocationLimit, checkAllocationLimit, conflict, invalid, isId, MAX_PAGE_SIZE, moneyText, normalize, sha256, type PaymentInput } from './validation';
 import { sourceEnabled,stageNewPaymentLedger } from './ledger-legacy';
 import { ledgerAuth,guardActor,ledgerConflict,paymentWriteAuth,DIRECT_PAYMENT_ROLES } from './ledger-common';
@@ -169,7 +169,7 @@ export async function list(ctx:Ctx,kind:'invoices'|'payments',q:Record<string,st
   requireScope(ctx.auth,'billing.read');
   // عيب 7 ديسمبر 2026: أي مفتاح زيادة كان بيرفض الطلب كله بـfield_unknown («الصفحة مش متزامنة»)،
   // فالفلتر الصح (status) كان يبان مرفوض. دلوقتي الرفض بيسمّي المفتاح، والرسالة بتقول «مش مدعوم».
-  const unsupported=Object.keys(q).find(k=>!['family_id','limit','cursor','status','reference','count','review','q','currency','from','to'].includes(k)||q[k]?.length!==1);
+  const unsupported=Object.keys(q).find(k=>!['family_id','limit','cursor','status','reference','count','review','q','currency','from','to','settlement'].includes(k)||q[k]?.length!==1);
   if(unsupported!==undefined)return invalid(REASON_TEXT.filter_unsupported,'filter_unsupported',unsupported);
   const status=q.status?.[0]??null,family=q.family_id?.[0]??null,cursor=q.cursor?.[0]??'',raw=q.limit?.[0]??'50',limit=Number(raw);
   if((family!==null&&!isId(family))||(q.cursor!==undefined&&!isId(cursor)))return invalid('المعرّف في الفلتر مش صحيح. راجع الفلتر أو حمّل الصفحة تاني.','field_invalid_format');
@@ -182,6 +182,10 @@ export async function list(ctx:Ctx,kind:'invoices'|'payments',q:Record<string,st
   if(ref!==null&&(kind!=='invoices'||!/^(INV-[A-Za-z0-9]{8}|INV\/\d{4}\/\d{5})$/.test(ref)))return invalid('رقم الفاتورة مش بالصيغة المتوقعة (INV/2026/00001 أو INV-XXXXXXXX).','field_invalid_format','reference');
   // أقصى حجم صفحة 100 — الرسالة بتقول الحد بدل «القيمة مش بالصيغة الصح».
   if(!/^[1-9][0-9]*$/.test(raw)||!Number.isSafeInteger(limit)||limit>MAX_PAGE_SIZE)return invalid('أقصى حجم للصفحة '+MAX_PAGE_SIZE+' صف. قلّل limit وجرّب تاني.','filter_unsupported','limit');
+  // فلتر حالة التسوية (طلب المنسق 4:08 م): الشريحة بتفلتر القايمة على السيرفر بنفس تصنيف العرض.
+  // «ملغاة» مقبولة هنا كمان عشان مجموع العدّادات يساوي إجمالي القايمة، والملغاة مالهاش حالة تسوية.
+  const settle=q.settlement?.[0]??null;
+  if(settle!==null&&(kind!=='invoices'||!SETTLEMENT_FILTER_KEYS.includes(settle as never)))return invalid('حالة التسوية المطلوبة مش في القايمة. اختار شريحة من اللي بتظهر في الشاشة.','filter_unsupported','settlement');
   const cur=q.currency?.[0]??null;
   if(cur!==null&&(cur!=='USD'&&cur!=='EGP'))return invalid('العملة لازم تكون USD أو EGP.','filter_unsupported','currency');
   // بحث نصي على السيرفر: بيدخل في نفس فلتر القايمة والعدّ، فالندّافة والعدّاد بيتقاسوا عليه (عيب QA 5 ديسمبر).
@@ -196,7 +200,7 @@ export async function list(ctx:Ctx,kind:'invoices'|'payments',q:Record<string,st
   if(fromRaw!==null&&toRaw!==null&&fromRaw>toRaw)return invalid('بداية الفلتر بعد نهايته. صحّح التاريخين وجرّب تاني.','field_invalid_format','from');
   const fromIso=fromRaw===null?null:zonedToUtc(fromRaw,'00:00',CAIRO_TZ).toISOString();
   const toIso=toRaw===null?null:zonedToUtc(addDays(toRaw,1),'00:00',CAIRO_TZ).toISOString();
-  const rows=await listRows(ctx.db,kind,family,cursor,limit+1,status,ref,review,search,cur,fromIso,toIso),page=rows.slice(0,limit) as ({id:string;family_id:string;total?:number;status?:string;allocated?:number})[];
+  const rows=await listRows(ctx.db,kind,family,cursor,limit+1,status,ref,review,search,cur,fromIso,toIso,settle),page=rows.slice(0,limit) as ({id:string;family_id:string;total?:number;status?:string;allocated?:number})[];
   // Family names for any human user who holds billing.read (route-guarded: owner, admin, accountant). Decision 5 Dec: whoever may view the invoice sees the name.
   // Service tokens get null with state 'restricted'. Anonymized cards give null with state 'erased'.
   const p=ctx.auth.principal,human=p.kind==='user';
@@ -239,7 +243,7 @@ export async function list(ctx:Ctx,kind:'invoices'|'payments',q:Record<string,st
   // «1-80 / الإجمالي»: العدّ بيتحسب على نفس الفلاتر، وبيتبعت بس لما الشاشة تطلبه (count=1) عشان شكل الرد القديم ما يتغيرش.
   const wantTotal=q.count?.[0]==='1';
   // المطابقة الآلية محتاجة العدد مع كل صفحة (AC7): لما from/to موجودين العدد بيتبعت دايمًا.
-  const total=(wantTotal||fromRaw!==null||toRaw!==null)?await countRows(ctx.db,kind,family,status,ref,review,search,cur,fromIso,toIso):undefined;
+  const total=(wantTotal||fromRaw!==null||toRaw!==null)?await countRows(ctx.db,kind,family,status,ref,review,search,cur,fromIso,toIso,settle):undefined;
   // «منها N فواتير لفترات مستقبلية»: العدّ من السيرفر على نفس الفلاتر — الفواتير المستقبلية مش لازم تبقى في الصفحة المحمّلة.
   const future=wantTotal&&kind==='invoices'?await futureInvoiceTotals(ctx.db,family,status,ref,review,search):undefined;
   // قرار اللجنة 7 ديسمبر 2026: عدّادات حالات التسوية من السيرفر على نفس الفلتر (مش من الصفحة المحمّلة)،

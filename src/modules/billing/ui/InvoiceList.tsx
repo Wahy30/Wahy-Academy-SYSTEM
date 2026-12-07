@@ -8,7 +8,7 @@ import { ListView, useDefaultView, type ListColumn, type SortState } from '../..
 import { useToolbar, type Facet } from '../../../web/shell/ControlPanel';
 import { controlPanelLabels as text } from '../../../web/labels';
 import { normalizeDigits } from '../../../shared/search';
-import { billingGaps, canRecord, canReturn, invoiceDrafts, invoices, validCurrency, validInvoiceReference, type DraftRow, type Invoice, type InvoiceStatus, type Page } from './client';
+import { billingGaps, canRecord, canReturn, invoiceDrafts, invoices, validCurrency, validInvoiceReference, type DraftRow, type Invoice, type InvoiceStatus, type Page, type SettlementKey } from './client';
 import { listPageSize } from '../../../web/list/page-size';
 import { exportRowsFor, nameStateLabel } from './export-rows';
 import { csvFilename, downloadCsv, downloadServerFile, toCsv } from '../../../web/list/csv';
@@ -20,6 +20,8 @@ import { Badge, Money, RECORD_PAYMENT_NOTE, ReturnedVoidNote, SettlementBadge, U
 type Row = { kind: 'invoice'; inv: Invoice } | { kind: 'draft'; draft: DraftRow };
 const rowId = (r: Row) => r.kind === 'invoice' ? r.inv.id : r.draft.id;
 const QUICK = Object.entries(text.invoiceFilters) as [keyof typeof text.invoiceFilters, string][];
+// شرائح حالة التسوية (طلب المنسق 4:08 م): الخمسة بتوع اللجنة، بنص واحد من `settlementText` مع العدّاد من السيرفر.
+const SETTLE_CHIPS = ['unsettled', 'partially_settled', 'settled_in_full', 'settled_by_credit', 'mixed_settlement'] as const;
 function subscribePageSize(notify: () => void) {
   window.addEventListener('resize', notify);
   return () => window.removeEventListener('resize', notify);
@@ -27,6 +29,8 @@ function subscribePageSize(notify: () => void) {
 
 export function useInvoiceListState(){
   const [status, setStatus] = useState<InvoiceStatus | 'draft' | 'review' | ''>('');
+  // شريحة حالة التسوية — بتتفلتر على السيرفر بنفس تصنيف العرض، مش بالعمود المخزّن.
+  const [settlement, setSettlement] = useState<SettlementKey | null>(null);
   const [cursors, setCursors] = useState<{ id: string; offset: number }[]>([]);
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<SortState | null>({ key: 'invoice_date', dir: 'desc' }) // زي أودو: الأحدث بتاريخ الفاتورة الأول — نفس ترتيب السيرفر;
@@ -35,7 +39,7 @@ export function useInvoiceListState(){
   const [selected, setSelected] = useState<string[]>([]);
   const [draftPage, setDraftPage] = useState(0);
   const [viewOverride, setViewOverride] = useState<'list' | 'kanban' | null>(null);
-  return {status,setStatus,cursors,setCursors,search,setSearch,sort,setSort,groupBy,setGroupBy,exportError,setExportError,selected,setSelected,draftPage,setDraftPage,viewOverride,setViewOverride};
+  return {status,setStatus,settlement,setSettlement,cursors,setCursors,search,setSearch,sort,setSort,groupBy,setGroupBy,exportError,setExportError,selected,setSelected,draftPage,setDraftPage,viewOverride,setViewOverride};
 }
 
 export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDraft, onRecordPayment, onNewPayment, onReturnToDraft, onRequestPayment, canRequestPayment }: {
@@ -49,7 +53,7 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
   onRequestPayment?: () => void;
   canRequestPayment?: boolean;
 }) {
-  const {status,setStatus,cursors,setCursors,search,setSearch,sort,setSort,groupBy,setGroupBy,exportError,setExportError,selected,setSelected,draftPage,setDraftPage,viewOverride,setViewOverride}=state;
+  const {status,setStatus,settlement,setSettlement,cursors,setCursors,search,setSearch,sort,setSort,groupBy,setGroupBy,exportError,setExportError,selected,setSelected,draftPage,setDraftPage,viewOverride,setViewOverride}=state;
   const defaultView=useDefaultView();
   const view = viewOverride ?? defaultView;
   const pageSize = useSyncExternalStore(subscribePageSize, listPageSize, listPageSize);
@@ -64,13 +68,22 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
   };
   const updateStatus = (value: typeof status) => {
     setStatus(value);
+    // فلتر الحالة المخزّنة وشريحة التسوية متعارضين (فاتورة ملغاة مالهاش حالة تسوية) — اختيار واحد بيلغي التاني.
+    setSettlement(null);
+    setCursors([]);
+    setSelected([]);
+    setDraftPage(0);
+  };
+  const updateSettlement = (value: SettlementKey | null) => {
+    setSettlement(value);
+    setStatus('');
     setCursors([]);
     setSelected([]);
     setDraftPage(0);
   };
   // البحث بيمشي على السيرفر (q) — نفس مسار الفلاتر، فالعدّاد والندّافة بيتقاسوا عليه.
   const serverSearch = typed && !reference ? typed : undefined;
-  const invoicePage = useResource(status === 'draft' ? null : JSON.stringify([pageSize, cursors, revision, status, reference ?? null, serverSearch ?? null]), s => invoices(me, s, cursors.at(-1)?.id, undefined, status && status !== 'draft' && status !== 'review' ? status : undefined, reference, status === 'review' ? 'required' : undefined, serverSearch),FINANCE_STALE_MS);
+  const invoicePage = useResource(status === 'draft' ? null : JSON.stringify([pageSize, cursors, revision, status, settlement, reference ?? null, serverSearch ?? null]), s => invoices(me, s, cursors.at(-1)?.id, undefined, status && status !== 'draft' && status !== 'review' ? status : undefined, reference, status === 'review' ? 'required' : undefined, serverSearch, settlement ?? undefined),FINANCE_STALE_MS);
   const draftsRes = useResource(canRecord(me) ? JSON.stringify(['drafts', revision]) : null, s => invoiceDrafts(me, s),FINANCE_STALE_MS);
 
   const page = invoicePage.resource.status === 'ready' ? invoicePage.resource.data : null;
@@ -223,12 +236,20 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
         const qs = new URLSearchParams();
         if (status) qs.set('status', status);
         if (reference) qs.set('reference', reference); else if (serverSearch) qs.set('q', serverSearch);
+        // نفس شريحة حالة التسوية اللي القايمة مفلترة بيها — التصدير مايطلعش صفوف مش على الشاشة.
+        if (settlement) qs.set('settlement', settlement);
         setExportError(null);
         void downloadServerFile('/api/billing/invoices/export' + (qs.size ? '?' + qs.toString() : ''), csvFilename('invoices')).then(setExportError);
       },
     },
+    // شرائح حالة التسوية (طلب المنسق 4:08 م): العدّاد من السيرفر على نفس فلتر القايمة، والضغط بيفلتر القايمة،
+    // والحالة اللي عدّادها صفر مش بتتعرض أصلًا. «ملغاة» عدّادها من حالة المستند لأنها مالهاش تسوية.
     filters: <>
-      {QUICK.filter(([key]) => key !== 'draft' || canRecord(me)).map(([key, label]) =>
+      <button type="button" className="secondary wahy-odoo-filter-chip" aria-pressed={!status && !settlement} onClick={() => updateSettlement(null)}>{text.invoiceFilters['']}</button>
+      {SETTLE_CHIPS.filter(key => (page?.settlement_counts?.[key] ?? 0) > 0).map(key =>
+        <button type="button" key={key} className="secondary wahy-odoo-filter-chip" aria-pressed={settlement === key} onClick={() => updateSettlement(settlement === key ? null : key)}>{settlementText(key)} ({page!.settlement_counts![key]})</button>)}
+      {(page?.settlement_counts?.void ?? 0) > 0 && <button type="button" className="secondary wahy-odoo-filter-chip" aria-pressed={settlement === 'void'} onClick={() => updateSettlement(settlement === 'void' ? null : 'void')}>{documentText('void')} ({page!.settlement_counts!.void})</button>}
+      {QUICK.filter(([key]) => (key === 'draft' && canRecord(me)) || key === 'review').map(([key, label]) =>
         <button type="button" key={key} className="secondary wahy-odoo-filter-chip" aria-pressed={status === key} onClick={() => updateStatus(key)}>{label}</button>)}
     </>,
     grouping: {

@@ -77,11 +77,13 @@ describe('billing screen pilot',()=>{
   });
   it('shows open drafts as «مسودة» rows with no number (a draft has no invoice number) and keeps them out of the invoice counts',async()=>{
     const draftId='01ARZ3NDEKTSV4RRFFQ69G5FB1';
-    const fetch=vi.fn(async(url:string)=>url.includes('/billing/invoice-drafts')?response({rows:[{id:draftId,family_id:family,family_name:'أسرة مسودة',due_date:'2026-12-10',currency:'USD',total:9000,status:'draft'}]}):response({rows:[{...invoice,status:'open'}],next_cursor:null}));vi.stubGlobal('fetch',fetch);
+    const fetch=vi.fn(async(url:string)=>url.includes('/billing/invoice-drafts')?response({rows:[{id:draftId,family_id:family,family_name:'أسرة مسودة',due_date:'2026-12-10',currency:'USD',total:9000,status:'draft'}]}):response({rows:[{...invoice,status:'open'}],next_cursor:null,settlement_counts:{unsettled:1}}));vi.stubGlobal('fetch',fetch);
     await act(async()=>root.render(<PanelHost page="billing" args={{}} onNavigate={()=>{}}><Billing me={owner}/></PanelHost>));
     await waitForToolbar();
     const chips=[...host.querySelectorAll<HTMLButtonElement>('.wahy-odoo-filter-chip')].map(b=>b.textContent);
-    expect(chips).toEqual(['الكل','غير مسددة','مسددة جزئيًا','مسددة','مسودات','ملغاة','مراجعة مطلوبة']);
+    // عقد 7 ديسمبر 2026 (طلب المنسق 4:08 م): الشرائح بقت حالات التسوية المشتقة بعدّاد من السيرفر،
+    // مش العمود المخزّن. الحالة اللي عدّادها صفر مش بتتعرض، و«ملغاة» بتظهر بس لما يكون فيه ملغاة.
+    expect(chips).toEqual(['الكل','غير مسددة (1)','مسودات','مراجعة مطلوبة']);
     // قرار (أ) 5 ديسمبر: جدول واحد — المسودة صف جوه جدول الفواتير بس مع فلتر «مسودات»، مفيش بلوك منفصل فوق الجدول.
     expect(host.querySelector('.billing-drafts-block')).toBeNull();
     expect(host.textContent).not.toContain('أسرة مسودة');
@@ -129,7 +131,7 @@ describe('billing screen pilot',()=>{
   // Ahmed 2:20: the invoice title itself must be tappable — a draft opens the draft editor, an issued invoice opens its detail dialog.
   it('invoice titles are tappable: draft opens the editor, issued opens the detail dialog',async()=>{
     const draftId='01ARZ3NDEKTSV4RRFFQ69G5FB2',spy=vi.fn();
-    const fetch=vi.fn(async(url:string)=>url.includes('/billing/invoice-drafts')?response({rows:[{id:draftId,family_id:family,family_name:'أسرة مسودة',due_date:'2026-12-10',currency:'USD',total:9000,status:'draft'}]}):response({rows:[{...invoice,status:'open'}],next_cursor:null}));vi.stubGlobal('fetch',fetch);
+    const fetch=vi.fn(async(url:string)=>url.includes('/billing/invoice-drafts')?response({rows:[{id:draftId,family_id:family,family_name:'أسرة مسودة',due_date:'2026-12-10',currency:'USD',total:9000,status:'draft'}]}):response({rows:[{...invoice,status:'open'}],next_cursor:null,settlement_counts:{unsettled:1}}));vi.stubGlobal('fetch',fetch);
     await act(async()=>root.render(<PanelHost page="billing" args={{}} onNavigate={()=>{}}><Billing me={owner} onOpenDraftEditor={spy}/></PanelHost>));
     await waitForToolbar();
     // قرار (أ): المسودة بتظهر في الجدول مع فلتر «مسودات» بس.
@@ -153,8 +155,8 @@ describe('billing screen pilot',()=>{
     const second = { ...invoice, id: payment, reference: 'INV-Q69G5FAX', status: 'paid' };
     const fetch = noDrafts(url => {
       const query = new URL(url, 'https://example.test').searchParams;
-      return response(query.has('reference') ? { rows: [second], next_cursor: null, total: 1 }
-        : { rows: [invoice, second], next_cursor: null, total: 183 });
+      return response(query.has('reference') ? { rows: [second], next_cursor: null, total: 1, settlement_counts: { unsettled: 100, settled_in_full: 83 } }
+        : { rows: [invoice, second], next_cursor: null, total: 183, settlement_counts: { unsettled: 100, settled_in_full: 83 } });
     });
     vi.stubGlobal('fetch',fetch);
     await act(async()=>root.render(<PanelHost page="billing" args={{}} onNavigate={()=>{}}><Billing me={owner}/></PanelHost>));
@@ -164,7 +166,7 @@ describe('billing screen pilot',()=>{
     expect(panel.textContent).not.toContain('المفضلة');
     expect(panel).not.toBeNull();
     expect(panel.textContent).toContain('بحث برقم الفاتورة');
-    expect([...panel.querySelectorAll('.wahy-odoo-filter-chip')].map(b=>b.textContent)).toEqual(['الكل','غير مسددة','مسددة جزئيًا','مسددة','مسودات','ملغاة','مراجعة مطلوبة']);
+    expect([...panel.querySelectorAll('.wahy-odoo-filter-chip')].map(b=>b.textContent)).toEqual(['الكل','غير مسددة (100)','مسددة بالكامل (83)','مسودات','مراجعة مطلوبة']);
     // كروت العدادات القديمة اتشالت من الصفحة
     expect(host.querySelector('.billing-summary')).toBeNull();
     expect(host.querySelector('.billing-filter-bar, .billing-list-heading select')).toBeNull();
@@ -212,13 +214,15 @@ describe('billing screen pilot',()=>{
 
   it('managed invoice route restores list search, quick filter and view when the shell returns from a record',async()=>{
   const open=vi.fn(),close=vi.fn(),row={...invoice,status:'open' as const};
-  vi.stubGlobal('fetch',noDrafts(url=>response(url.includes('/page')?{}:{rows:[row],next_cursor:null,total:1})));
+  vi.stubGlobal('fetch',noDrafts(url=>response(url.includes('/page')?{}:{rows:[row],next_cursor:null,total:1,settlement_counts:{unsettled:1}})));
   const render=async(record?:string)=>{await act(async()=>root.render(<PanelHost page="billing" args={{}} familyId={record} onNavigate={()=>{}}><Billing me={owner} initialInvoiceId={record} onOpenInvoice={open} onCloseInvoice={close}/></PanelHost>));if(!record)await waitForToolbar();};
-  await render();await act(async()=>[...host.querySelectorAll<HTMLButtonElement>('.wahy-odoo-filter-chip')].find(b=>b.textContent==='غير مسددة')!.click());
+  await render();await act(async()=>[...host.querySelectorAll<HTMLButtonElement>('.wahy-odoo-filter-chip')].find(b=>b.textContent==='غير مسددة (1)')!.click());
+  // الشريحة بتفلتر على السيرفر: الطلب بيحمل settlement=unsettled، مش فلتر محلي على الصفحة المحمّلة.
+  expect(vi.mocked(globalThis.fetch).mock.calls.some(([u])=>String(u).includes('settlement=unsettled'))).toBe(true);
   const input=host.querySelector<HTMLInputElement>('.wahy-odoo-panel input[type="search"]')!;
   await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,'INV-Q69G5FAV');input.dispatchEvent(new Event('input',{bubbles:true}));});
   await act(async()=>host.querySelector<HTMLButtonElement>('button.billing-heading-link')!.click());expect(open).toHaveBeenCalledWith(id);
   await render(id);await render();
-  expect(host.querySelector<HTMLInputElement>('.wahy-odoo-panel input[type="search"]')?.value).toBe('INV-Q69G5FAV');expect([...host.querySelectorAll('.wahy-odoo-filter-chip')].find(b=>b.textContent==='غير مسددة')?.getAttribute('aria-pressed')).toBe('true');
+  expect(host.querySelector<HTMLInputElement>('.wahy-odoo-panel input[type="search"]')?.value).toBe('INV-Q69G5FAV');expect([...host.querySelectorAll('.wahy-odoo-filter-chip')].find(b=>b.textContent==='غير مسددة (1)')?.getAttribute('aria-pressed')).toBe('true');
 });
 });

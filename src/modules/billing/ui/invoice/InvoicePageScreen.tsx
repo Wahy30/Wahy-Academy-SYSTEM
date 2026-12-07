@@ -4,7 +4,8 @@ import { api, errorText, type Me } from '../../../../web/api';
 import { cairoDay, formatDate, formatInstant } from '../../../../web/format';
 import { ltrIsolate } from '../../../../web/components';
 import { TableScroll } from '../../../../web/list/TableScroll';
-import { Money, RECORD_PAYMENT_NOTE, UnavailableInline, noInvoiceReference, settlementLabels, PARTIAL_WITH_CREDIT_LABEL, CREDIT_CHIP_LABEL } from '../parts';
+import { Money, RECORD_PAYMENT_NOTE, UnavailableInline, noInvoiceReference, CREDIT_CHIP_LABEL } from '../parts';
+import { settlementText } from '../../settlement-labels';
 import { returnToDraft, validId, draftIssueFailure, canRecord } from '../client';
 import { CONFIRM_CONFLICTS } from './client';
 import { InvoicePrintPages } from './InvoicePrintPages';
@@ -113,11 +114,14 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   };
   const blocked = (key: string) => { const a = actions[key]; return a && a.visible && !a.allowed ? a.reason ?? 'الإجراء مش متاح حاليًا.' : null; };
   const docBadge = isDraft ? DRAFT_LABELS[(data as { draft: DraftDoc }).draft.status] ?? 'مسودة' : data?.invoice?.status === 'void' ? ((data as { returned?: boolean }).returned ? 'رجعت لمسودة' : 'ملغاة') : 'صادرة';
-  const settleBadge = !isDraft && data?.invoice ? (data.invoice.status === 'void' ? 'لا ينطبق' : settlementLabels[data.invoice.status] ?? 'لا ينطبق') : 'لا ينطبق';
-  const creditChip = !isDraft && data?.credit_notes?.some(n => n.status === 'confirmed');
-  // صياغة معتمدة (5 ديسمبر): «مسددة جزئيًا بإشعار دائن» شارة واحدة بدل شارتين ورا بعض.
-  const mergedCredit = !isDraft && creditChip && data?.invoice?.status === 'partial';
-  const settleText = mergedCredit ? PARTIAL_WITH_CREDIT_LABEL : settleBadge;
+  // قرار اللجنة 7 ديسمبر 2026: الصفحة بتعرض حالة التسوية المشتقة اللي السيرفر بيبعتها، مش العمود المخزّن —
+  // عشان 00236 تقول «تسوية مختلطة» هنا زي القايمة بالحرف، مش «مسددة».
+  const settlement = (data as { invoice?: { settlement?: string | null } } | null)?.invoice?.settlement ?? null;
+  const settleBadge = !isDraft && data?.invoice ? (data.invoice.status === 'void' ? 'لا ينطبق' : settlementText(settlement)) : 'لا ينطبق';
+  const creditChip = !isDraft && !!data?.credit_notes?.some(n => n.status === 'confirmed');
+  // الشريحة بتفضل بس لما التصنيف مايقولش نوع التغطية بنفسه (جزئية + إشعار)، عشان مفيش نص مكرر.
+  const showCreditChip = creditChip && settlement === 'partially_settled';
+  const settleText = settleBadge;
   // الشارات في سطر واحد بفاصلة ومسافة (كانت بتتلزق «صادرة،مسددة جزئيًا»).
   // الحالة اللي شريط الحالة بيعرضها: المسودة مسودة، والملغاة/المرتجعة ملغاة، والباقي من حالة السداد على الخادم.
   const statusState: InvoiceState = isDraft ? 'draft' : data?.invoice?.status === 'void' ? 'void' : ((data?.invoice?.status as InvoiceState | undefined) ?? 'open');
@@ -155,7 +159,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
     // قاعدة 5 ديسمبر: الفعل اللي الحساب مايقدرش يعمله يختفي مع سطر بيقول مين المسؤول.
     !isDraft && !!data && !canRecord(me) && { key: 'record', role: 'note', tone: 'info', content: RECORD_PAYMENT_NOTE('على الفاتورة دي') },
   ];
-  const badges = [docBadge, settleBadge ? settleText : null, creditChip && !mergedCredit ? CREDIT_CHIP_LABEL : null, !isDraft && data?.review ? 'تمت المراجعة' : null].filter((b): b is string => !!b);
+  const badges = [docBadge, settleBadge ? settleText : null, showCreditChip ? CREDIT_CHIP_LABEL : null, !isDraft && data?.review ? 'تمت المراجعة' : null].filter((b): b is string => !!b);
   return <section className="invoice-route" aria-label="صفحة الفاتورة">
     <FormViewLayout record notices={<FormNotices label="تنبيهات الفاتورة" items={notices} />} statusbar={data && doc && <InvoiceStatusBar state={statusState}>
         {isDraft && onEditDraft && doc && btn('edit_draft', 'تعديل المسودة', () => onEditDraft(doc.family_id, (data as { draft: DraftDoc }).draft.id), 'primary-action')}

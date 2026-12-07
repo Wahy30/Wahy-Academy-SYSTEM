@@ -106,7 +106,10 @@ export function FamilyStatement({ me, familyId, onOpenInvoice, onOpenFull, onLoa
             { key: 'period', label: 'الفترة', render: (i) => <>{ltrIsolate(formatDate(i.period_start))} إلى {ltrIsolate(formatDate(i.period_end))}{isFuture(i) && <> <StatusBadge>مستقبلي</StatusBadge></>}</> },
             { key: 'due_date', label: 'الاستحقاق', render: (i) => <>{formatDate(i.due_date)}</> },
             { key: 'total', label: 'الإجمالي', render: (i) => <><Money amount={i.total} currency={i.currency} /></> },
-            { key: 'allocated', label: 'المسدد', render: (i) => <><Money amount={i.allocated} currency={i.currency} /></> },
+            // عيب قاسه جيميناي 7 ديسمبر 2026: الخانة كانت بتعرض `allocated` (كاش + إشعار + رصيد) وتسميه «المسدد»،
+            // فكشف الأسرة كان بيقول 120.00 وصفحة الفاتورة 0.00. المسدد = الكاش بس، والمخصوم بإشعار عمود لوحده.
+            { key: 'cash', label: 'المسدد', render: (i) => <><Money amount={i.cash} currency={i.currency} /></> },
+            { key: 'credit', label: 'المخصوم بإشعار', render: (i) => <><Money amount={i.credit} currency={i.currency} /></> },
             { key: 'remaining', label: 'المتبقي', render: (i) => <><Money amount={i.remaining} currency={i.currency} /></> },
             { key: 'status', label: 'الحالة', render: (i) => <>{statementSettlement(i)}</> },
           ]} />

@@ -1,3 +1,4 @@
+import { settlementText } from '../settlement-labels';
 import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Me } from '../../../web/api';
 import { EmptyState, ErrorState, LoadingState, NumRange } from '../../../web/components';
@@ -12,7 +13,7 @@ import { listPageSize } from '../../../web/list/page-size';
 import { exportRowsFor, nameStateLabel } from './export-rows';
 import { csvFilename, downloadCsv, downloadServerFile, toCsv } from '../../../web/list/csv';
 import { moneyText } from './money';
-import { Badge, Money, RECORD_PAYMENT_NOTE, ReturnedVoidNote, SettlementBadge, UnavailableInline, noInvoiceReference } from './parts';
+import { Badge, Money, RECORD_PAYMENT_NOTE, ReturnedVoidNote, SettlementBadge, UnavailableInline, noInvoiceReference, settlementLabels } from './parts';
 
 // شاشة الفواتير بالليست الموحد (مواصفة 4 ديسمبر 2026): شريط التحكم بيملك البحث والفلاتر والندّافة،
 // والليست كثيفة زي أودو (صف 31-34px، checkbox أول عمود، أعمدة قابلة للترتيب، 80 صف للصفحة، وكانبان على الموبايل).
@@ -230,7 +231,10 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
   }, JSON.stringify([cursors, pageSize, revision, status, search, groupBy, sort, view, page?.rows, total, page?.next_cursor,
     selected, draftIndex, draftList]));
 
-  const groupLabel = groupBy === 'status' ? (r: Row) => value(r).status === 'open' ? 'غير مسددة' : value(r).status === 'partial' ? 'مسددة جزئيًا' : value(r).status === 'paid' ? 'مسددة' : value(r).status === 'void' ? 'ملغاة' : 'مسودات'
+  // قرار اللجنة 7 ديسمبر 2026: تجميع «الحالة» بنفس تصنيف العرض، مش بعمود مخزّن.
+  // الردود القديمة اللي مش بتبعت `settlement` بترجع لتسمية الحالة القديمة، مش «مش متاحة» لكل صف.
+  const groupLabel = groupBy === 'status' ? (r: Row) => r.kind === 'draft' ? 'مسودات'
+    : (() => { const st = (r.inv as { settlement?: string | null }).settlement; return st ? settlementText(st) : settlementLabels[r.inv.status] ?? 'مش متاحة'; })()
     : groupBy === 'currency' ? (r: Row) => value(r).currency
     : undefined;
 

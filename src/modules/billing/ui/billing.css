@@ -161,7 +161,7 @@
 .payroll-totals { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr)); gap:.85rem; margin:0 0 .85rem; }
 .payroll-total { display:grid; gap:.35rem; margin:0; background:var(--neutral-soft); border:1px solid var(--border); border-radius:12px; padding:.8rem 1rem; }
 .payroll-total>div { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); gap:.5rem; align-items:baseline; }
-.payroll-total dt { color:var(--muted); font-size:13.5px; }
+.payroll-total dt { color:var(--c-ghost); font-size:13.5px; }
 .payroll-total dd { margin:0; min-width:0; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
 .payroll-total-head { border-bottom:1px solid var(--border); padding-bottom:.35rem; }
 .payroll-total-head dd { font-weight:700; }

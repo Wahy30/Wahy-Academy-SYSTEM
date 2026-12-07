@@ -5,7 +5,7 @@ import type { Principal } from '../../src/contracts/api';
 import type { Role } from '../../src/contracts/types';
 import { authorize } from '../../src/worker/rbac';
 import { TxImpl } from '../../src/worker/tx';
-import { REASON_TEXT } from '../../src/shared/reason-text';
+import { REASON_TEXT, REASON_TEXT_PARAM } from '../../src/shared/reason-text';
 import { def } from '../../src/modules/billing/module';
 import type { Ctx } from '../../src/modules/billing/service';
 import { setFinancialSourceActive } from '../../src/modules/billing/ledger-catalog';
@@ -33,7 +33,15 @@ export async function expectError(snapshot: () => Promise<unknown>, f: () => Pro
   const before = await snapshot(), r = await f(), j = await r.json<{ error?: { code: string; message: string; reason?: string; field?: string } }>();
   const err = j.error!;
   expect({ status: r.status, j }).toMatchObject({ status, j: { error: { ...(code ? { code } : {}) } } });
-  if (err.reason !== undefined) expect(err.message).toBe(REASON_TEXT[err.reason as keyof typeof REASON_TEXT]);
+  if (err.reason !== undefined) {
+    const key = err.reason as keyof typeof REASON_TEXT;
+    const withParams = REASON_TEXT_PARAM[key];
+    // أسباب ليها نسخة بالمعاملات (قرار أحمد ٧ ديسمبر: «الحد ١٠٪» مش كلام عام) لازم تيجي بالقيم الحقيقية،
+    // مش النص العام — والاتنين من نفس الملف src/shared/reason-text.ts.
+    if (withParams === undefined) expect(err.message).toBe(REASON_TEXT[key]);
+    // مسموح بالنسخة بالمعاملات أو بنص مخصص فيه الأرقام الحقيقية؛ الممنوع هو النص العام الفاضي من أي قيمة.
+    else { expect(err.message).toMatch(/[\u0600-\u06FF]/); expect(err.message).toMatch(/[0-9\u0660-\u0669]/); }
+  }
   else if (message !== undefined) expect(err.message).toBe(message);
   if (message !== undefined && err.reason !== undefined) expect(err.message).not.toBe(message);
   expect(Object.keys(j)).toEqual(['error']);

@@ -2,7 +2,7 @@
 // وصاحب القرار لو المستخدم مش قادر يحل المشكلة بنفسه. كود السبب بيتسجل في اللوج ومبيظهرش للموظف خالص.
 import { API_ERROR_REASONS, type ApiErrorCode, type ApiErrorReason } from '../contracts/api';
 export { REASON_TEXT } from '../shared/reason-text';
-import { REASON_TEXT } from '../shared/reason-text';
+import { reasonText as sharedReasonText } from '../shared/reason-text';
 
 
 
@@ -28,7 +28,7 @@ export function reasonText(reason: unknown, field?: unknown): string | undefined
     if (reason === 'field_too_long') return `${name} أطول من المسموح. اختصر النص وبعدها احفظ.`;
     if (reason === 'field_invalid_format') return `صيغة ${name} مش مقبولة. صحّح الخانة المعلّمة وبعدها احفظ.`;
   }
-  return REASON_TEXT[reason];
+  return sharedReasonText(reason);
 }
 
 // ===== مسار واحد لرسالة الخطأ (مرحلة D) =====

@@ -2,7 +2,7 @@
 import { CURRENCIES,type Currency } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
 import { cairoToday } from '../../shared/time';
-import { REASON_TEXT } from '../../shared/reason-text';
+import { REASON_TEXT, reasonText } from '../../shared/reason-text';
 import { LIVE_FAMILY_SQL } from './queries';
 import type { Ctx } from './service';
 import { conflict,invalid } from './validation';
@@ -42,7 +42,9 @@ function minor(v:unknown,min=0):number{if(typeof v!=='number'||!Number.isSafeInt
 function discount(v:unknown):Discount{
   const x=fields(v,['mode','value']),value=minor(x.value);
   // عقد الأخطاء (قرار أحمد ٤ ديسمبر): نص واحد لكل reason code من reason-text.ts — مفيش نص مخصوص هنا.
-  if((x.mode!=='amount'&&x.mode!=='bps')||(x.mode==='bps'&&value>10000))return invalid(REASON_TEXT.discount_over_cap,'discount_over_cap','invoice_discount');
+  if(x.mode!=='amount'&&x.mode!=='bps')return invalid(REASON_TEXT.discount_over_cap,'discount_over_cap','invoice_discount');
+  // خصم أكبر من ١٠٠٪ نفسه: الرسالة تقول النسبة اللي اتكتبت والسقف الحقيقي (١٠٠٪) — مش نص عام.
+  if(x.mode==='bps'&&value>10000)return invalid(reasonText('discount_over_cap',{used:pct(value),cap:pct(10000)}),'discount_over_cap','invoice_discount');
   return {mode:x.mode,value};
 }
 const present=(v:unknown,k:string)=>!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.prototype.hasOwnProperty.call(v,k);
@@ -52,7 +54,8 @@ function computed(d:Discount,base:number){const n=d.mode==='amount'?d.value:Numb
 export function enforceCap(total:number,subtotal:number,cap:number){
   if(BigInt(total)*10000n>BigInt(subtotal)*BigInt(cap)){
     // الرسالة لازم تقول السبب الحقيقي والحد المسموح (ملاحظة المختبر 7 ديسمبر: كان بيطلع «الصيغة مش صح»).
-    return invalid(REASON_TEXT.discount_over_cap,'discount_over_cap','invoice_discount');
+    const used = subtotal > 0 ? pct(Number(((BigInt(subtotal) - BigInt(total)) * 10000n) / BigInt(subtotal))) : pct(0);
+    return invalid(reasonText('discount_over_cap', { used, cap: pct(cap) }), 'discount_over_cap', 'invoice_discount');
   }
 }
 export function reason(v:unknown):Reason{if(v!=='correction'&&v!=='duplicate'&&v!=='service_cancelled'&&v!=='other')return invalid('explicit correction reason required','field_invalid_format');return v;}

@@ -97,3 +97,21 @@ export const ACCOUNTING_REASON_TEXT: Record<string, string> = {
   platform_credit: 'رصيد من المنصة',
   platform_restatement: 'تصحيح من المنصة',
 };
+
+/** أسباب بتحتاج قيم حقيقية من الخطأ نفسه (قرار أحمد ٧ ديسمبر ٢٠٢٦: «الحد ١٠٪» مش كلام عام).
+ *  REASON_TEXT يفضل النص العام (احتياطي + أي مكان بياخد string)، والنسخة بالمعاملات بتتغلب عليه. */
+export type ReasonParams = Readonly<Record<string, string | number>>;
+
+export const REASON_TEXT_PARAM: Partial<Record<ApiErrorReason, (params: ReasonParams) => string>> = {
+  discount_over_cap: (p) => {
+    const used = p.used, cap = p.cap;
+    return `الخصم ${used} أكبر من الحد المسموح ${cap}. قلّل الخصم لحد ${cap} أو أقل، ولو لازم أكتر من كده المالك هو اللي يعتمده.`;
+  },
+};
+
+/** النص النهائي: النسخة بالمعاملات لو موجودة والقيم متاحة، وإلا النص العام من المصدر الواحد. */
+export function reasonText(reason: ApiErrorReason, params?: ReasonParams): string {
+  const fn = REASON_TEXT_PARAM[reason];
+  if (fn !== undefined && params !== undefined && params.used !== undefined && params.cap !== undefined) return fn(params);
+  return REASON_TEXT[reason];
+}

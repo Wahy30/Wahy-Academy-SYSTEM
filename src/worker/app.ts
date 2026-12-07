@@ -3,7 +3,7 @@ import type { Env } from './env';
 import { API_ERROR_STATUS, API_PREFIX, ApiError, type ApiErrorBody, type ApiErrorCode, type Principal } from '../contracts/api';
 import { CSRF_EXEMPT_GUARDS, RUN_AFTER_COMMIT_JOBS, type AppEnv } from '../contracts/module';
 import { runJobBatch } from './jobs';
-import { REASON_TEXT } from '../shared/reason-text';
+import { REASON_TEXT, reasonText } from '../shared/reason-text';
 import { PUBLIC_GUARDED } from '../contracts/permissions';
 import type { ActorRef } from '../contracts/types';
 import type { Runtime } from './registry';
@@ -32,7 +32,7 @@ function errorBody(code: ApiErrorBody['error']['code'], message: string, reason?
   // الرسالة المفصّلة اللي المسار بيبعتها (فيها اسم الموظف أو اسم المصدر) بتتغلب على نص القاموس العام،
   // والقايمة بتفضل احتياطي لما الرسالة تكون كود داخلي إنجليزي. من غير كده الاسم كان بيضيع في الرد (QA 5 ديسمبر).
   const detailed = /[\u0600-\u06FF]/.test(message ?? '');
-  const shown = reason === undefined || detailed ? message : REASON_TEXT[reason];
+  const shown = reason === undefined || detailed ? message : reasonText(reason);
   return { error: reason === undefined ? { code, message: shown } : { code, message: shown, reason, ...(field === undefined ? {} : { field }) } };
 }
 

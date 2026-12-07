@@ -69,6 +69,22 @@ export const NOTIFICATION_CATEGORY_LABELS: Record<NotificationCategory, string> 
   events: 'طابور الأحداث', cron: 'المهام المجدولة', jobs: 'الشغل في الخلفية', integrations: 'الربط الخارجي',
   privacy: 'الخصوصية', payments: 'لينكات الدفع', ledger: 'الدفتر والصرف', business: 'مالية/أعمال', security: 'الأمان', system: 'السيستم',
 };
+
+export type NotificationCategoryFilter = NotificationCategory | 'all';
+/** ترتيب فلتر المركز: «الكل» الأول، وبعده الأعمال والمال أولًا لأنها اللي بتتطلب فعل. */
+export const NOTIFICATION_CATEGORY_FILTERS: readonly NotificationCategoryFilter[] = ['all', 'business', 'payments', 'ledger', 'security', 'events', 'cron', 'jobs', 'integrations', 'privacy', 'system'];
+/**
+ * نفس تصنيف القراءة، لكن كشرط SQL: التصنيف بيتحسب من بادئة dedupe_key، فبنبني نفس قاعدة NOTIFICATION_RULES.
+ * «system» هو الافتراضي (أي مفتاح مش مطابق لأي قاعدة) عشان الفلتر ما يوريش تصنيف فاضي.
+ */
+export function categorySql(column: string, category: NotificationCategoryFilter): string | null {
+  if (category === 'all') return null;
+  const eq = (p: string) => `substr(${column}, 1, ${p.length}) = '${p}'`;
+  if (category === 'system') return '(' + NOTIFICATION_RULES.map(r => `substr(${column}, 1, ${r.prefix.length}) <> '${r.prefix}'`).join(' AND ') + ')';
+  const mine = NOTIFICATION_RULES.filter(r => r.category === category).map(r => eq(r.prefix));
+  return mine.length ? '(' + mine.join(' OR ') + ')' : '0';
+}
+
 export const NOTIFICATION_SEVERITY_LABELS: Record<NotificationSeverity, string> = { critical: 'حرج', warning: 'تحذير', info: 'معلومة' };
 export const SEVERITY_RANK: Record<NotificationSeverity, number> = { critical: 0, warning: 1, info: 2 };
 

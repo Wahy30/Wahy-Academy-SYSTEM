@@ -2,7 +2,7 @@
 // في نفس مركز الإشعارات، وكل حدث بيفتح الشاشة اللي بتخصه. التست بيحرس التصنيف والخطورة واللينك لكل حدث،
 // وإن مفيش حدث اتسجل مرتين بمفتاح واحد.
 import { describe, expect, it } from 'vitest';
-import { classifyNotification, NOTIFICATION_CATEGORY_LABELS, NOTIFICATION_RULES, SEVERITY_RANK } from '../src/shared/system-notifications';
+import { categorySql, classifyNotification, NOTIFICATION_CATEGORY_FILTERS, NOTIFICATION_CATEGORY_LABELS, NOTIFICATION_RULES, SEVERITY_RANK } from '../src/shared/system-notifications';
 
 const cases: [string, 'critical' | 'warning', string][] = [
   ['approval_requested:inv-1', 'warning', 'tasks'],
@@ -42,5 +42,32 @@ describe('تصنيف إشعارات الأعمال', () => {
 
   it('مفتاح مش متسجل بيرجع للتصنيف الافتراضي، مش business', () => {
     expect(classifyNotification('something_else:1').category).toBe('system');
+  });
+});
+
+describe('فلتر التصنيف في SQL بيمشي على نفس قاعدة القراءة', () => {
+  it('«الكل» مالوش شرط', () => {
+    expect(categorySql('n.dedupe_key', 'all')).toBeNull();
+  });
+
+  it('تصنيف الأعمال بيطابق بادئاته بس', () => {
+    const sql = categorySql('n.dedupe_key', 'business')!;
+    for (const prefix of ['approval_requested:', 'treasury_issue:', 'period_reopened:', 'auto_renewal_failed:'])
+      expect(sql).toContain(`substr(n.dedupe_key, 1, ${prefix.length}) = '${prefix}'`);
+    expect(sql).not.toContain('cron_5m_failed');
+    expect(sql).not.toContain('portal_login_flood');
+  });
+
+  it('«system» هو الافتراضي: عكس كل البادئات', () => {
+    const sql = categorySql('n.dedupe_key', 'system')!;
+    expect(sql).toMatch(/^\(substr\(n\.dedupe_key, 1, \d+\) <> '/);
+    for (const r of NOTIFICATION_RULES) expect(sql).toContain(`<> '${r.prefix}'`);
+  });
+
+  it('كل تصنيف في الفلتر ليه شرط أو هو «الكل»', () => {
+    for (const c of NOTIFICATION_CATEGORY_FILTERS) {
+      if (c === 'all') continue;
+      expect(categorySql('n.dedupe_key', c), c).toMatch(/^\(/);
+    }
   });
 });

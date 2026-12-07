@@ -7,8 +7,8 @@ import { effectiveScope } from '../../contracts/effective-grants';
 import { readJsonObject } from '../../shared/body';
 import { ulid } from '../../shared/ulid';
 import {
-  classifyNotification, notificationState, notificationTitle, NOTIFICATION_FILTERS, NOTIFICATION_PAGE_SIZE, notificationScopeSql, SYSTEM_NOTIFICATION_UPSERT,
-  type LiveSignal, type NotificationFilter, type NotificationPage, type NotificationSummary, type SystemNotification,
+  categorySql, classifyNotification, notificationState, notificationTitle, NOTIFICATION_CATEGORY_FILTERS, NOTIFICATION_FILTERS, NOTIFICATION_PAGE_SIZE, notificationScopeSql, SYSTEM_NOTIFICATION_UPSERT,
+  type LiveSignal, type NotificationCategoryFilter, type NotificationFilter, type NotificationPage, type NotificationSummary, type SystemNotification,
 } from '../../shared/system-notifications';
 import { CRON_STALE_AFTER_MS } from '../../worker/cron-health-policy';
 import { getUserRef } from './queries';
@@ -39,12 +39,14 @@ function toNotification(r: Row): SystemNotification {
 }
 
 const CURSOR = /^(\d{4}-\d{2}-\d{2}T[\d:.]+Z)\|([A-Za-z0-9_]{1,64})$/;
-export async function listNotifications(db: D1Database, userId: string, filter: NotificationFilter, cursor: string | null): Promise<NotificationPage> {
+export async function listNotifications(db: D1Database, userId: string, filter: NotificationFilter, cursor: string | null, category: NotificationCategoryFilter = 'all'): Promise<NotificationPage> {
   const m = cursor === null ? null : CURSOR.exec(cursor);
   if (cursor !== null && !m) throw new ApiError('validation', 'مؤشر الصفحة مش صالح. ارجع لأول القائمة.');
   const where = ['n.deleted_at IS NULL', notificationScopeSql('n.dedupe_key')];
   if (filter === 'unread') where.push(UNREAD);
   if (filter === 'open') where.push("t.status = 'open' AND t.deleted_at IS NULL");
+  const categoryWhere = categorySql('n.dedupe_key', category);
+  if (categoryWhere) where.push(categoryWhere);
   if (m) where.push('(n.last_at < ?2 OR (n.last_at = ?2 AND n.id < ?3))');
   const rows = (await db.prepare(
     `SELECT n.id, n.dedupe_key, n.title, n.occurrences, n.first_at, n.last_at,
@@ -106,14 +108,16 @@ export function markNotificationsRead(tx: Tx, userId: string, target: { all: tru
   tx.run(upsert.replace('%IDS%', `AND n.id IN (${marks})`), [prefix, userId, at, tx.actor, ...ids], { entity: 'system_notification_reads', entityId: userId, action: 'mark_read', after: { ids, read_at: at } });
 }
 
-/** GET /api/system/notifications?filter=all|unread|open&cursor= */
+/** GET /api/system/notifications?filter=all|unread|open&category=<تصنيف>&cursor= */
 export const notificationsList: RouteHandler = async (c) => {
   const userId = await viewer(c);
   const filter = (c.req.query('filter') ?? 'all') as NotificationFilter;
   if (!NOTIFICATION_FILTERS.includes(filter)) throw new ApiError('validation', 'فلتر الإشعارات مش معروف');
+  const category = (c.req.query('category') ?? 'all') as NotificationCategoryFilter;
+  if (!NOTIFICATION_CATEGORY_FILTERS.includes(category)) throw new ApiError('validation', 'تصنيف الإشعارات مش معروف');
   const cursor = c.req.query('cursor') ?? null;
   if (cursor !== null && cursor.length > 128) throw new ApiError('validation', 'مؤشر الصفحة مش صالح. ارجع لأول القائمة.');
-  return c.json(await listNotifications(c.env.DB, userId, filter, cursor));
+  return c.json(await listNotifications(c.env.DB, userId, filter, cursor, category));
 };
 
 /** GET /api/system/notifications/summary — عداد الجرس (غير المقروء + الإشارات الحية). */

@@ -7,8 +7,8 @@ import { canOpenPage, type Page } from '../access';
 import { cairoDay, formatInstantShort } from '../format';
 import { Icon } from '../icons';
 import {
-  NOTIFICATION_CATEGORY_LABELS, NOTIFICATION_SEVERITY_LABELS, SEVERITY_RANK,
-  type LiveSignal, type NotificationFilter, type NotificationLink, type NotificationPage, type NotificationSummary, type SystemNotification,
+  NOTIFICATION_CATEGORY_LABELS, NOTIFICATION_CATEGORY_FILTERS, NOTIFICATION_SEVERITY_LABELS, SEVERITY_RANK,
+  type LiveSignal, type NotificationCategoryFilter, type NotificationFilter, type NotificationLink, type NotificationPage, type NotificationSummary, type SystemNotification,
 } from '../../shared/system-notifications';
 
 /** العداد بيتحدث كل دقيقة والتبويب ظاهر بس — نداء واحد خفيف (من غير تحميل القائمة). */
@@ -38,6 +38,7 @@ function dayLabel(iso: string, now = new Date()): string {
 export function useSystemNotifications(enabled: boolean) {
   const [summary, setSummary] = useState<NotificationSummary | null>(null);
   const [filter, setFilter] = useState<NotificationFilter>('all');
+  const [category, setCategory] = useState<NotificationCategoryFilter>('all');
   const [items, setItems] = useState<SystemNotification[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [state, setState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
@@ -52,12 +53,12 @@ export function useSystemNotifications(enabled: boolean) {
     } catch { /* العداد صامت: الجرس بيفضل بآخر قيمة */ }
   }, [enabled]);
 
-  const load = useCallback(async (f: NotificationFilter, more: string | null = null) => {
+  const load = useCallback(async (f: NotificationFilter, more: string | null = null, cat: NotificationCategoryFilter = 'all') => {
     if (!enabled) return;
     const my = ++seq.current;
     setState('loading'); setError('');
     try {
-      const q = '?filter=' + f + (more ? '&cursor=' + encodeURIComponent(more) : '');
+      const q = '?filter=' + f + (cat !== 'all' ? '&category=' + cat : '') + (more ? '&cursor=' + encodeURIComponent(more) : '');
       const page = await api<NotificationPage>('GET', '/system/notifications' + q);
       if (my !== seq.current) return;
       const got = Array.isArray(page?.items) ? page.items : [];
@@ -84,7 +85,7 @@ export function useSystemNotifications(enabled: boolean) {
 
   const badge = (summary?.unread ?? 0) + (summary?.live.length ?? 0);
   const critical = (summary?.unread_critical ?? 0) + (summary?.live.filter(l => l.severity === 'critical').length ?? 0);
-  return { summary, badge, critical, filter, setFilter, items, cursor, state, error, load, markRead, refreshSummary };
+  return { summary, badge, critical, filter, setFilter, category, setCategory, items, cursor, state, error, load, markRead, refreshSummary };
 }
 
 function SeverityDot({ severity }: { severity: SystemNotification['severity'] }) {
@@ -97,7 +98,7 @@ export function NotificationBell({ me, onNavigate }: { me: Me; onNavigate: (p: P
   const n = useSystemNotifications(enabled);
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null), button = useRef<HTMLButtonElement>(null);
-  useEffect(() => { if (open) { void n.load(n.filter); void n.refreshSummary(); } }, [open, n.filter]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open) { void n.load(n.filter, null, n.category); void n.refreshSummary(); } }, [open, n.filter, n.category]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!open) return;
     const off = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
@@ -134,6 +135,11 @@ export function NotificationBell({ me, onNavigate }: { me: Me; onNavigate: (p: P
           {FILTER_LABELS[f]}{f === 'unread' && (n.summary?.unread ?? 0) > 0 ? ` (${n.summary!.unread})` : ''}
         </button>)}
       </div>
+      <label className="notif-category">التصنيف
+        <select value={n.category} aria-label="فلتر تصنيف الإشعارات" onChange={e => n.setCategory(e.target.value as NotificationCategoryFilter)}>
+          {NOTIFICATION_CATEGORY_FILTERS.map(c => <option key={c} value={c}>{c === 'all' ? 'كل التصنيفات' : NOTIFICATION_CATEGORY_LABELS[c]}</option>)}
+        </select>
+      </label>
       {n.error && <p className="notif-error" role="alert">{n.error}</p>}
       <ul className="notif-list" aria-busy={n.state === 'loading'}>
         {n.items.map(item => {
@@ -155,11 +161,11 @@ export function NotificationBell({ me, onNavigate }: { me: Me; onNavigate: (p: P
             </button>
           </li>;
         })}
-        {n.state === 'ready' && n.items.length === 0 && <li className="notif-empty">مفيش إشعارات {n.filter === 'all' ? '' : FILTER_LABELS[n.filter]}</li>}
+        {n.state === 'ready' && n.items.length === 0 && <li className="notif-empty">مفيش إشعارات {n.filter === 'all' ? '' : FILTER_LABELS[n.filter]}{n.category === 'all' ? '' : ' في ' + NOTIFICATION_CATEGORY_LABELS[n.category]}</li>}
         {n.state === 'loading' && <li className="notif-empty">بيحمّل…</li>}
       </ul>
       <div className="notif-foot">
-        {n.cursor && <button type="button" className="link" disabled={n.state === 'loading'} onClick={() => void n.load(n.filter, n.cursor)}>عرض الأقدم</button>}
+        {n.cursor && <button type="button" className="link" disabled={n.state === 'loading'} onClick={() => void n.load(n.filter, n.cursor, n.category)}>عرض الأقدم</button>}
         {canOpenPage(me, 'systemHealth') && <button type="button" className="link" onClick={() => go('systemHealth')}>صحة السيستم</button>}
         {canOpenPage(me, 'tasks') && <button type="button" className="link" onClick={() => go('tasks')}>مهام النظام</button>}
       </div>

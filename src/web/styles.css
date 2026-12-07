@@ -702,6 +702,9 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .notif-filters { display: flex; gap: .25rem; padding: .4rem .6rem; border-bottom: 1px solid #e8eeeb; }
 .notif-filters button { background: none; border: 1px solid transparent; border-radius: 999px; padding: .15rem .65rem; min-height: 0; font-size: 12px; color: #43524d; }
 .notif-filters button.active { background: #e6f0ed; border-color: #c9dcd5; color: var(--wahy-primary); font-weight: 700; }
+/* فلتر التصنيف في مركز الإشعارات (قرار 7 ديسمبر): «مالية/أعمال» تصنيف بيتفلتر من هنا. */
+.notif-category { display: flex; align-items: center; gap: .4rem; padding: .35rem .6rem; border-bottom: 1px solid #e8eeeb; font-size: 12px; color: #43524d; }
+.notif-category select { min-height: 28px; padding: .1rem .4rem; font-size: 12px; }
 .notif-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
 .notif-day { padding: .45rem .8rem .2rem; font-size: 11px; font-weight: 700; color: #6b7a75; }
 .notif-list li > button { width: 100%; display: flex; align-items: flex-start; gap: .55rem; background: none; border: 0; border-radius: 0; padding: .55rem .8rem; min-height: 0; color: inherit; text-align: start; }

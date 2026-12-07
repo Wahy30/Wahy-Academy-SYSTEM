@@ -6,7 +6,7 @@ import { createCard,req } from './support/families-harness';
 import { record } from '../src/modules/billing/service';
 import { sourceIssues } from '../src/modules/billing/ledger-legacy';
 import { readPeriodCloseChecklist } from '../src/modules/billing/ledger-close-checklist';
-import { acceptReconciliationIssue } from '../src/modules/billing/ledger-reconciliation';
+import { acceptReconciliationIssue, RECONCILIATION_VIEWS } from '../src/modules/billing/ledger-reconciliation';
 import { readPeriodState,changePeriodLock } from '../src/modules/billing/ledger-periods';
 import { redactAudit } from '../src/worker/audit-redaction';
 const at=jan.toISOString(),timeout=120000;
@@ -161,5 +161,20 @@ it('R3-12 period readiness never contradicts can_close',async()=>{
     expect(other.global_ready).toBe(false);
     expect(other).toMatchObject({ready:true,can_close:true,period_issue_count:0});
     expect(other.ready||other.can_close).toBe(true);
+  }finally{await setStatus(i,'partial').run();}
+},timeout);
+
+// R3-13 (قرار المنسق ٧ ديسمبر ٢٠٢٦): view واحدة بتجمع الـ١٣ مصدر بدل ٣٩ statement في الطلب الواحد.
+// العقد: نفس الصفوف بالحرف — مش منطق جديد، مجرد تجميع.
+it('R3-13 the combined issues view returns exactly the 13 source views',async()=>{
+  await active('invoice','payment');const f=await family('+12025550177'),i=(await invoice(f,'USD',false)).id;
+  await setStatus(i,'paid').run();
+  try{
+    const key=(r:{source_type:string;source_id:string;issue:string})=>r.source_type+'|'+r.source_id+'|'+r.issue;
+    const perView=(await Promise.all(RECONCILIATION_VIEWS.map(v=>stmt(`SELECT source_type,COALESCE(source_id,'') AS source_id,issue FROM ${v}`).all()))).flatMap(r=>(r.results??[]) as {source_type:string;source_id:string;issue:string}[]);
+    const all=((await stmt("SELECT source_type,COALESCE(source_id,'') AS source_id,issue FROM ledger_reconciliation_all_issues").all()).results??[]) as {source_type:string;source_id:string;issue:string}[];
+    expect(perView.length).toBeGreaterThan(0);
+    expect(all.map(key).sort()).toEqual(perView.map(key).sort());
+    expect(new Set(all.map(key)).size).toBe(all.length); // مفيش تكرار من التركيب
   }finally{await setStatus(i,'partial').run();}
 },timeout);

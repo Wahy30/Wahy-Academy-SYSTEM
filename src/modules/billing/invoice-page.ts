@@ -3,6 +3,7 @@
 // عشان الشاشة ما تحتاجش تلف على أكتر من مصدر وتقرر الأهلية بنفسها (الخادم هو الحكم، والفعل غير المؤهل بيتعطّل بسبب آمن).
 // الصلاحيات: billing.read للمستند (زي شاشة الفاتورة الحالية)، وbilling.recordPayment لبيانات الفلوس،
 // billing.voidInvoice للإلغاء/الإرجاع، billing.readLedger للقيود، billing.notes للملاحظات. الفعل غير المصرّح به مبيتبعتش أصلاً.
+import { paymentReversedSql } from './queries';
 import { ApiError } from '../../contracts/api';
 import type { Permission } from '../../contracts/permissions';
 import { effectiveScope } from '../../contracts/effective-grants';
@@ -20,7 +21,7 @@ export interface ActionView { visible: boolean; allowed: boolean; reason?: strin
 type Actions = Record<'edit_draft' | 'confirm_draft' | 'cancel_draft' | 'delete_draft' | 'record_payment' | 'apply_credit' | 'credit_note' | 'return_to_draft' | 'preview' | 'note' | 'ledger' | 'review', ActionView>;
 
 const PAYMENTS_SQL = `SELECT p.id,p.reference,p.paid_at,p.amount,p.currency,p.kind,
-  EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=p.id) AS reversed
+  ${paymentReversedSql('p.id')} AS reversed
   FROM payment_allocations a JOIN payments p ON p.id=a.payment_id
   WHERE a.invoice_id=?1 AND a.deleted_at IS NULL AND p.deleted_at IS NULL
   ORDER BY p.paid_at,p.id LIMIT 200`;

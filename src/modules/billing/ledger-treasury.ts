@@ -1,5 +1,6 @@
 // M8 gateway fee, M9 opening balance, M10 internal transfer: fixed-shape journals built here, never free-form input.
 // Each posts through postJournal (period locks, balance and account rules apply). Totals stay in integer minor units per currency.
+import { paymentReversedSql } from './queries';
 import { CURRENCIES,type Currency } from '../../contracts/types';
 import { ledgerSourceOff } from '../../shared/reason-text';
 import { cairoToday } from '../../shared/time';
@@ -71,7 +72,7 @@ export async function recordGatewayFee(ctx:Ctx,input:unknown){
   const paymentId=await paymentIdFrom(ctx,v.payment_id,'payment_id');
   const amount=amt(v.amount);
   const p=await ctx.db.prepare(`SELECT p.id,p.amount,p.currency,p.paid_at,COALESCE(p.account_id,'la_cash') AS account_id,
-    EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=p.id) AS reversed
+    ${paymentReversedSql('p.id')} AS reversed
     FROM payments p WHERE p.id=?1 AND p.deleted_at IS NULL`).bind(paymentId).first<{id:string;amount:number;currency:Currency;paid_at:string;account_id:string;reversed:number}>();
   if(!p||p.reversed)return conflict('payment unavailable for a gateway fee');
   if(amount>p.amount)return invalid('fee cannot exceed the payment');

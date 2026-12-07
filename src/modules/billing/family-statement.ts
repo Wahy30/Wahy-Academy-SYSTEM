@@ -1,5 +1,6 @@
 // كشف حساب الأسرة (طلب أحمد 5 ديسمبر 8:30 ص، المجموعة 1): شاشة كاملة فيها الفواتير والدفعات
 // والإشعارات الدائنة والمرتجعات والرصيد لكل عملة. قراءة بس، من نفس جداول المحاسبة الموجودة.
+import { paymentNotReversedSql, paymentReversedSql } from './queries';
 import { ApiError } from '../../contracts/api';
 import { LOTS_SQL } from './invoice-page';
 import type { Currency } from '../../contracts/types';
@@ -9,7 +10,7 @@ import type { Ctx } from './service';
 
 // نفس تعريفات التسوية المستخدمة في قايمة الفواتير (queries.ts): الكاش = تخصيصات مش معكوسة،
 // والمُسوّى = كاش + تخفيض دين إشعار دائن مؤكد + رصيد دائن مطبّق.
-const CASH = "COALESCE((SELECT SUM(a.amount) FROM payment_allocations a WHERE a.invoice_id=i.id AND a.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=a.payment_id)),0)";
+const CASH = `COALESCE((SELECT SUM(a.amount) FROM payment_allocations a WHERE a.invoice_id=i.id AND a.deleted_at IS NULL AND ${paymentNotReversedSql('a.payment_id')}),0)`;
 const CREDIT = "(COALESCE((SELECT SUM(h.debt_reduction) FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id WHERE n.invoice_id=i.id AND h.status='confirmed'),0)+COALESCE((SELECT SUM(a.amount) FROM credit_applications a WHERE a.invoice_id=i.id),0))";
 const ALLOCATED = '(' + CASH + '+' + CREDIT + ')';
 
@@ -113,7 +114,7 @@ export async function readFamilyStatement(ctx: Ctx, familyId: string, range: Sta
 
   const payments = (await ctx.db.prepare(
     `SELECT * FROM (SELECT p.id,p.reference,p.paid_at,p.amount,p.currency,p.kind,${POSTED_ON('p')} AS posted_on,
-       EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=p.id) AS reversed
+       ${paymentReversedSql('p.id')} AS reversed
      FROM payments p WHERE p.family_id IN ${FAMILY_AND_MERGED_SQL} AND p.kind='payment' AND p.deleted_at IS NULL
      ORDER BY p.paid_at DESC, p.id DESC LIMIT ${LIMIT + 1}) WHERE ${between('posted_on')}`,
   ).bind(...args).all<Omit<StatementPayment, 'reversed'> & { reversed: number }>()).results;

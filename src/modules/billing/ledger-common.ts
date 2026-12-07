@@ -56,7 +56,8 @@ export function flag(v:unknown):number{if(typeof v!=='boolean')return invalid(RE
 // الدور الفعلي من role_key (المحاسب): القراءة على العمود القديم كانت بترفض المحاسب بـ403 not_permitted.
 const ACTOR="SELECT 1 FROM users WHERE id=?1 AND COALESCE(role_key, role)=?2 AND active=1 AND deleted_at IS NULL";
 export async function ledgerAuth(ctx:Ctx,ownerOnly=false,allowStaged=false,anyRole=false){
-  requireScope(ctx.auth,'billing.recordPayment');
+  // اعتماد الإشعار الدائن بقى إعلانه billing.creditNoteApprove (قرار أحمد ٧ ديسمبر ٢٠٢٦) — المسار ده بس بيوصل للدالة بالصلاحية دي؛ شرط الدور تحت ما اتغيّرش.
+  requireScope(ctx.auth,['billing.recordPayment','billing.creditNoteApprove']);
   const p=ctx.auth.principal;
   // QA المحاسب 5 ديسمبر: قراءة حالة الشهر والعدّادات مسموحة لأي دور عنده الصلاحيات (المحاسب)، والكتابة (إقفال/فتح) بتفضل بنفس الشروط القديمة.
   if(p.kind!=='user'||(anyRole?false:(p.role!=='owner'&&(ownerOnly||p.role!=='admin')))||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden','ledger administration required','not_permitted');

@@ -13,8 +13,11 @@ import { ledgerAuth,guardActor,ledgerConflict } from './ledger-common';
 import { guardPossibleDuplicate } from './duplicates';
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 export interface Ctx{db:D1Database;tx:Tx;auth:Authorization;now:Date;appEnv?:unknown}
-export function requireScope(auth:Authorization,permission:'billing.read'|'billing.recordPayment'){
-  if(auth.permission!==permission||auth.scope!=='all')throw new ApiError('forbidden','billing scope is not supported','not_permitted');
+type BillingPermission='billing.read'|'billing.recordPayment'|'billing.creditNoteApprove';
+/** بيقبل صلاحية واحدة أو أكتر: الراوت بيسجّل الصلاحية اللي الميدلوير منحها، والدالة بتتحقق إنها واحدة من صلاحياتها المسموحة (مش أي صلاحية تانية بنفس النطاق). */
+export function requireScope(auth:Authorization,permission:BillingPermission|readonly BillingPermission[]){
+  const allowed:readonly BillingPermission[]=Array.isArray(permission)?permission:[permission as BillingPermission];
+  if(!allowed.includes(auth.permission as BillingPermission)||auth.scope!=='all')throw new ApiError('forbidden','billing scope is not supported','not_permitted');
 }
 async function replay(db:D1Database,key:string,fingerprint:string,v:PaymentInput):Promise<PaymentView|null>{
   const p=await byKey(db,key);if(!p)return null;

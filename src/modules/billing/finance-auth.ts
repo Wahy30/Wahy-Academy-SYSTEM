@@ -22,7 +22,8 @@ export const GATES = {
   /** IR: قراءة حالة الشهر والعدّادات — صلاحية قراءة بس (المحاسب يقرأ، والإقفال والفتح على Gate L للمالك). roles فاضية = أي دور عنده الـgrants. */
   IR: { route: ['billing.read', 'billing.recordPayment'], grants: ['billing.read'], roles: [], ownerOnly: false },
   /** C: invoice void / credit note corrections (spec §11) — same effective access as I. */
-  C: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
+  // C: اعتماد الإشعار الدائن بقى إعلانه billing.creditNoteApprove (قرار أحمد ٧ ديسمبر ٢٠٢٦) — البوابة بتقبل الاتنين، والدور لسه مالك/إدارة.
+  C: { route: ['billing.recordPayment', 'billing.creditNoteApprove'], grants: ['billing.read', 'billing.recordPayment', 'billing.creditNoteApprove'], roles: ['owner', 'admin'], ownerOnly: false },
   E: { route: ['billing.recordPayment'], grants: [...EXPENSE_ACCESS.write.grants], roles: [...EXPENSE_ACCESS.write.roles], ownerOnly: false },
   ER: { route: ['billing.recordPayment'], grants: [...EXPENSE_ACCESS.read.grants], roles: [...EXPENSE_ACCESS.read.roles], ownerOnly: false, anyRole: true },
   /** QA-I31 (ruling relayed by the parent): admin may READ the manual ad-spend accounts; every write stays gate A (owner only). */

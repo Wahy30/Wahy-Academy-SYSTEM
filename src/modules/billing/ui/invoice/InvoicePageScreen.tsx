@@ -20,6 +20,7 @@ import { PACKAGE_LABELS } from '../../../subscriptions/keys';
 import { periodShiftedText } from '../../../../shared/arabic';
 import { actorDisplayName, describeEvent } from '../LedgerAudit';
 import { OpenInvoice } from './OpenInvoice';
+import { CreditNoteRecord, PaymentRecord } from './RecordDetails';
 import { Chatter,canReadChatter,type ChatterExtra } from '../../../chatter/ui/Chatter';
 import { recordPanel, useToolbar } from '../../../../web/shell/ControlPanel';
 import { FormViewLayout, FormSheet, FormGrid, FormField, FormNotices, RecordStatusBar, type FormNotice } from '../../../../web/form';
@@ -62,6 +63,8 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   const saved = useRef(false);
   const [tab, setTab] = useState<'lines' | 'payments' | 'credit_notes' | 'ledger'>('lines'), [preview, setPreview] = useState(false), [returnOpen, setReturnOpen] = useState(false), [reason, setReason] = useState('');
   const [deleteOpen,setDeleteOpen]=useState(false);
+  // عيب تنقّل 8 ديسمبر 2026: صفوف الدفعات والإشعارات الدائنة بتفتح سجلها (توسيع الصف) بدل ما تبقى صفوف ساكتة.
+  const [openPayment, setOpenPayment] = useState<string | null>(null), [openCreditNote, setOpenCreditNote] = useState<string | null>(null);
   const [creditOpen, setCreditOpen] = useState(false), [creditAmount, setCreditAmount] = useState('');
   const [cnOpen, setCnOpen] = useState(false), [cnAmount, setCnAmount] = useState(''), [cnReason, setCnReason] = useState(''), [cnData, setCnData] = useState<{ creditable: number; reasons: string[] | null } | null>(null);
   const [ledger, setLedger] = useState<LedgerView | null>(null), [ledgerError, setLedgerError] = useState(false);
@@ -292,14 +295,20 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
             </div>
           </div>
         </> },
-        { key: 'payments', label: 'الدفعات', count: data.payments?.length, content: (!data.payments ? <p>{doc.status === 'draft' ? 'مفيش دفعات على المسودة.' : 'الدفعات مش متاحة لحسابك.'}</p> : data.payments.length === 0 ? <p>مفيش دفعات على الفاتورة.</p> : <ListView label="الدفعات" rows={data.payments} rowKey={p=>p.id} showEmptyTable columns={[
+        { key: 'payments', label: 'الدفعات', count: data.payments?.length, content: (!data.payments ? <p>{doc.status === 'draft' ? 'مفيش دفعات على المسودة.' : 'الدفعات مش متاحة لحسابك.'}</p> : data.payments.length === 0 ? <p>مفيش دفعات على الفاتورة.</p> : <ListView label="الدفعات" rows={data.payments} rowKey={p=>p.id} showEmptyTable
+                onRowClick={p=>setOpenPayment(openPayment===p.id?null:p.id)}
+                rowDetail={p=>openPayment===p.id?<PaymentRecord id={p.id} reference={p.reference}/>:null}
+                columns={[
                 {key:'reference',label:'الرقم',render:p=>p.reference?<bdi dir="ltr">{p.reference}</bdi>:<UnavailableInline/>},
                 {key:'paid_at',label:'التاريخ',render:p=>formatBusinessDate(p.paid_at,'مش متاح')},
                 {key:'created_at',label:'وقت التسجيل',render:p=>formatInstant(p.created_at,undefined,'مش متاح')},
                 {key:'amount',label:'إجمالي الدفعة',render:p=><Money amount={p.amount} currency={p.currency}/>},
                 {key:'status',label:'الحالة',render:p=>p.reversed?'معكوسة':'غير معكوسة'},
               ]}/>) },
-        { key: 'credit_notes', label: 'الإشعارات الدائنة', count: data.credit_notes?.length, content: (!data.credit_notes ? <p>الإشعارات مش متاحة لحسابك.</p> : data.credit_notes.length === 0 ? <p>مفيش إشعارات دائنة.</p> : <ListView label="الإشعارات الدائنة" rows={data.credit_notes} rowKey={n=>n.id} showEmptyTable columns={[
+        { key: 'credit_notes', label: 'الإشعارات الدائنة', count: data.credit_notes?.length, content: (!data.credit_notes ? <p>الإشعارات مش متاحة لحسابك.</p> : data.credit_notes.length === 0 ? <p>مفيش إشعارات دائنة.</p> : <ListView label="الإشعارات الدائنة" rows={data.credit_notes} rowKey={n=>n.id} showEmptyTable
+                onRowClick={n=>setOpenCreditNote(openCreditNote===n.id?null:n.id)}
+                rowDetail={n=>openCreditNote===n.id?<CreditNoteRecord id={n.id} reference={n.reference}/>:null}
+                columns={[
                 {key:'reference',label:'الرقم',render:n=>n.reference?<bdi dir="ltr">{n.reference}</bdi>:<UnavailableInline/>},
                 {key:'amount',label:'المبلغ',render:n=><Money amount={n.amount} currency={n.currency}/>},
                 {key:'status',label:'الحالة',render:n=>n.status==='confirmed'?'مؤكد':n.status==='cancelled'||n.status==='void'?'ملغاة':<>مسودة {n.created_by!==`user:${me.user.id}`&&<ActionButton action={{visible:true,allowed:!busy,reason:'فيه طلب شغال، استنى لما يخلص.'}} tone="utility" label="تأكيد الإشعار" onClick={()=>void act(()=>api('POST','/billing/credit-notes/'+n.id+'/confirm',{}),'الإشعار اتأكد.')}/>} <ActionButton action={{visible:true,allowed:!busy,reason:'فيه طلب شغال، استنى لما يخلص.'}} tone="utility" label="إلغاء المسودة" onClick={()=>void act(()=>api('POST','/billing/credit-notes/'+n.id+'/cancel',{}),'مسودة الإشعار اتلغت.')}/></>},

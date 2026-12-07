@@ -74,8 +74,8 @@ describe('control panel — one grid row is the accepted shape', () => {
     it('breadcrumbs → search → navigation, in that order, all inside one main grid', async () => {
       await act(async () => root.render(<ControlPanel page="billing" args={{}} onNavigate={() => {}} cfg={{
         search: { label: 'بحث برقم الفاتورة', value: '', onChange: () => {} },
-        view: { value: 'list', onChange: () => {} },
-        pager: { page: 1, pageCount: 3, onPage: () => {} },
+        view: { mode: 'list', onChange: () => {} },
+        pager: { from: 1, to: 30, total: 90, canPrev: false, canNext: true, onPrev: () => {}, onNext: () => {} },
       }} />));
       await vi.waitFor(() => { expect(host.querySelector('.wahy-odoo-panel .o_control_panel_main')).not.toBeNull(); });
       const main = host.querySelector('.wahy-odoo-panel .o_control_panel_main')!;

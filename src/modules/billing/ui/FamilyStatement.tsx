@@ -72,13 +72,13 @@ export function FamilyStatement({ me, familyId, onOpenInvoice, onOpenFull, onLoa
             <dl className="sales-details">
               <div><dt>إجمالي المفوتر</dt><dd><Money amount={t.invoiced} currency={t.currency} /></dd></div>
               <div><dt>المحصّل (كاش على الفواتير)</dt><dd><Money amount={t.paid} currency={t.currency} /></dd></div>
-              <div><dt>المخصوم بإشعارات دائنة</dt><dd><Money amount={t.credited} currency={t.currency} /></dd></div>
+              <div><dt>مخصوم (إشعار دائن + رصيد مطبّق)</dt><dd><Money amount={t.credited} currency={t.currency} /></dd></div>
               <div><dt>المتبقي على الأسرة</dt><dd><Money amount={t.remaining} currency={t.currency} /></dd></div>
               {t.over_allocated > 0 && <div><dt>مخصص أكتر من إجمالي الفاتورة (استثناء)</dt><dd><Money amount={t.over_allocated} currency={t.currency} /></dd></div>}
               <div><dt>مرتجع للأسرة</dt><dd><Money amount={t.refunds} currency={t.currency} /></dd></div>
               <div><dt>عكس دفعات (حركة مستقلة)</dt><dd><Money amount={t.reversals} currency={t.currency} /></dd></div>
             </dl>
-            <p className="hint">المفوتر ناقص المحصّل وناقص المخصوم بإشعارات دائنة يساوي المتبقي. المرتجع مابيتخصمش من المتبقي لأنه فلوس رجعت للأسرة مش دين على فاتورة. عكس الدفعة بيظهر كحركة مستقلة ومابيتخصمش تاني، لأن تخصيصاته أصلًا مش محسوبة في المحصّل.</p>
+            <p className="hint">المفوتر ناقص المحصّل وناقص المخصوم (إشعار دائن + رصيد مطبّق) يساوي المتبقي. المرتجع مابيتخصمش من المتبقي لأنه فلوس رجعت للأسرة مش دين على فاتورة. عكس الدفعة بيظهر كحركة مستقلة ومابيتخصمش تاني، لأن تخصيصاته أصلًا مش محسوبة في المحصّل.</p>
           </section>)}</div>}
         {(d.balances ?? []).length > 0 && <div className="family-statement-totals">
           {(d.balances ?? []).map((b) => <section className="family-statement-total" key={'bal' + b.currency} aria-label="رصيد الأسرة المتاح">
@@ -107,9 +107,11 @@ export function FamilyStatement({ me, familyId, onOpenInvoice, onOpenFull, onLoa
             { key: 'due_date', label: 'الاستحقاق', render: (i) => <>{formatDate(i.due_date)}</> },
             { key: 'total', label: 'الإجمالي', render: (i) => <><Money amount={i.total} currency={i.currency} /></> },
             // عيب قاسه جيميناي 7 ديسمبر 2026: الخانة كانت بتعرض `allocated` (كاش + إشعار + رصيد) وتسميه «المسدد»،
-            // فكشف الأسرة كان بيقول 120.00 وصفحة الفاتورة 0.00. المسدد = الكاش بس، والمخصوم بإشعار عمود لوحده.
+            // فكشف الأسرة كان بيقول 120.00 وصفحة الفاتورة 0.00. المسدد = الكاش بس، والمخصوم عمودين (إشعار دائن / رصيد مطبّق).
             { key: 'cash', label: 'المسدد', render: (i) => <><Money amount={i.cash} currency={i.currency} /></> },
-            { key: 'credit', label: 'المخصوم بإشعار', render: (i) => <><Money amount={i.credit} currency={i.currency} /></> },
+            // قرار 7 ديسمبر 2026 (عيب 00239): إشعار دائن ≠ رصيد مطبّق — كل واحد بعموده، ومفيش تسمية بتخلطهم.
+            { key: 'credit_note', label: 'مخصوم بإشعار دائن', render: (i) => typeof i.credit_note_amount === 'number' ? <><Money amount={i.credit_note_amount} currency={i.currency} /></> : <UnavailableInline /> },
+            { key: 'credit_applied', label: 'رصيد مطبّق', render: (i) => typeof i.credit_applied_amount === 'number' ? <><Money amount={i.credit_applied_amount} currency={i.currency} /></> : <UnavailableInline /> },
             { key: 'remaining', label: 'المتبقي', render: (i) => <><Money amount={i.remaining} currency={i.currency} /></> },
             { key: 'status', label: 'الحالة', render: (i) => <>{statementSettlement(i)}</> },
           ]} />

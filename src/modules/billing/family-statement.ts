@@ -11,14 +11,17 @@ import type { Ctx } from './service';
 // نفس تعريفات التسوية المستخدمة في قايمة الفواتير (queries.ts): الكاش = تخصيصات مش معكوسة،
 // والمُسوّى = كاش + تخفيض دين إشعار دائن مؤكد + رصيد دائن مطبّق.
 const CASH = `COALESCE((SELECT SUM(a.amount) FROM payment_allocations a WHERE a.invoice_id=i.id AND a.deleted_at IS NULL AND ${paymentNotReversedSql('a.payment_id')}),0)`;
-const CREDIT = "(COALESCE((SELECT SUM(h.debt_reduction) FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id WHERE n.invoice_id=i.id AND h.status='confirmed'),0)+COALESCE((SELECT SUM(a.amount) FROM credit_applications a WHERE a.invoice_id=i.id),0))";
+// قرار 7 ديسمبر 2026 (عيب 00239): الإشعار الدائن والرصيد المطبّق منفصلين — مفيش عمود واحد بيسمّي الاتنين «إشعار».
+const CREDIT_NOTE = "COALESCE((SELECT SUM(h.debt_reduction) FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id WHERE n.invoice_id=i.id AND h.status='confirmed'),0)";
+const CREDIT_APPLIED = "COALESCE((SELECT SUM(a.amount) FROM credit_applications a WHERE a.invoice_id=i.id),0)";
+const CREDIT = '(' + CREDIT_NOTE + '+' + CREDIT_APPLIED + ')';
 const ALLOCATED = '(' + CASH + '+' + CREDIT + ')';
 
 export interface StatementInvoice {
   id: string; reference: string | null; period_start: string; period_end: string; due_date: string;
   // تاريخ الترحيل = قيد الإصدار المرحّل. الفاتورة بتتحسب في الشهر ده، والفترة حاجة تانية (قرار 5 ديسمبر).
   posted_on: string | null;
-  currency: Currency; total: number; status: string; cash: number; credit: number; allocated: number; remaining: number;
+  currency: Currency; total: number; status: string; cash: number; credit: number; credit_note_amount?: number; credit_applied_amount?: number; allocated: number; remaining: number;
 }
 export interface StatementPayment {
   id: string; reference: string | null; paid_at: string; amount: number; currency: Currency; kind: string; reversed: boolean;
@@ -106,7 +109,7 @@ export async function readFamilyStatement(ctx: Ctx, familyId: string, range: Sta
   const invoices = (await ctx.db.prepare(
     `SELECT * FROM (SELECT i.id,i.reference,i.period_start,i.period_end,i.due_date,i.currency,i.total,i.status,
       (SELECT MIN(j.posting_date) FROM journal_entries j WHERE j.source_type='invoice' AND j.source_id=i.id AND j.posting_kind='issue' AND j.status='posted') AS posted_on,
-      ${CASH} AS cash,${CREDIT} AS credit,${ALLOCATED} AS allocated
+      ${CASH} AS cash,${CREDIT_NOTE} AS credit_note_amount,${CREDIT_APPLIED} AS credit_applied_amount,${CREDIT} AS credit,${ALLOCATED} AS allocated
      FROM invoices i
      WHERE i.family_id IN ${FAMILY_AND_MERGED_SQL} AND i.deleted_at IS NULL
      ORDER BY COALESCE(posted_on,'') DESC, i.period_start DESC, i.id DESC LIMIT ${LIMIT + 1}) WHERE ${between('posted_on')}`,

@@ -33,9 +33,14 @@ describe('billing screen pilot',()=>{
       : response({ rows: [{ ...invoice, status: 'open' }], next_cursor: null }));
     vi.stubGlobal('fetch', fetch);
     await act(async () => root.render(<Billing me={owner} />));
-    // قرار اللجنة 7 ديسمبر 2026: + «المسدد» (كاش) + «المخصوم بإشعار» + «حالة المستند» — فصل حالة المستند
-    // عن حالة التسوية، ومفيش رقم واحد مدموج.
-    expect(host.querySelectorAll('.lv-table thead th')).toHaveLength(11); // + عمود «#» (5 ديسمبر) + «تاريخ الفاتورة» أول عمود (7 ديسمبر)
+    // قرار اللجنة 7 ديسمبر 2026: + «المسدد» (كاش) + «مخصوم بإشعار دائن» + «رصيد مطبّق» + «حالة المستند» —
+    // فصل حالة المستند عن حالة التسوية، ومفيش رقم واحد مدموج.
+    // عيب 00239 (7 ديسمبر): الإشعار الدائن والرصيد المطبّق عمودين، ومفيش عمود بيسمّي الرصيد المطبّق «إشعار».
+    const heads = Array.from(host.querySelectorAll('.lv-table thead th')).map(t => (t.textContent ?? '').trim());
+    expect(heads).toHaveLength(12); // + عمود «#» (5 ديسمبر) + «تاريخ الفاتورة» أول عمود (7 ديسمبر)
+    expect(heads).toContain('مخصوم بإشعار دائن');
+    expect(heads).toContain('رصيد مطبّق');
+    expect(heads.some(h => h.includes('إشعار') && !h.includes('دائن'))).toBe(false);
     const originalShow = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal');
     const originalClose = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'close');
     Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value() { this.setAttribute('open', ''); } });

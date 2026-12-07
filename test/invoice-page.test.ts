@@ -11,6 +11,8 @@ import { record } from '../src/modules/billing/service';
 import { createInvoiceDraft } from '../src/modules/billing/invoice-drafts';
 import { RETURN_GUARD_MESSAGES } from '../src/modules/billing/finance-invoice';
 import { confirmInvoiceDraft } from '../src/modules/billing/invoice-lifecycle';
+import { createCreditNote,confirmCreditNote } from '../src/modules/billing/credit-notes';
+import { REASONS } from '../src/modules/billing/invoice-page';
 import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
 import { ulid } from '../src/shared/ulid';
 import { createCard, frt, resetFamilies } from './support/families-harness';
@@ -246,4 +248,33 @@ it('accountant reads the invoice but the record-payment action is hidden', async
   expect(j.actions.record_payment).toEqual({ visible: false, allowed: false });
   expect(j.actions.preview).toEqual({ visible: true, allowed: true });
   expect(Array.isArray(j.payments)).toBe(true);
+});
+
+// مصدر الإشعار الدائن لازم يكون مفعّل عشان الاعتماد يقيد (قرار محاسبي، مش سلوك الشاشة).
+const enableCreditNoteSource = async () => {
+  const s = await env.DB.prepare('SELECT updated_at FROM financial_source_types WHERE code=?1').bind('credit_note').first<{ updated_at: string }>();
+  await setFinancialSourceActive(ctx(owner), { source_type: 'credit_note', active: true, expected_updated_at: s!.updated_at });
+};
+// عيب 00239 (7 ديسمبر 2026): «إضافة إشعار دائن» كان شغّال على فاتورة مقفولة ومفيش فيها فلوس مدفوعة،
+// فالمستخدم يقدر يعمل إشعار على فاتورة اتقفلت أصلًا بإشعار أو برصيد مطبّق. الفعل يتقفل بسبب مكتوب.
+it('عيب 00239: فاتورة اتقفلت بإشعار ومفيش كاش مدفوع ← إضافة إشعار دائن مقفولة بسبب واضح', async () => {
+  const b = await fixture();
+  await enableCreditNoteSource();
+  const n = await createCreditNote(ctx(admin), { invoice_id: b.invoice_id, amount: 900, currency: 'USD', reason_code: 'correction', idempotency_key: crypto.randomUUID() });
+  await confirmCreditNote(ctx(owner), n.credit_note_id);
+  const j = await (await page(b.invoice_id)).json<Record<string, any>>();
+  expect(j).toMatchObject({ paid_amount: 0, remaining: 0, credit_note_reduction: 900 });
+  expect(j.actions.credit_note).toEqual({ visible: true, allowed: false, reason: REASONS.nothingToCredit });
+});
+
+// نفس الفاتورة لو فيها كاش مدفوع، الإشعار لسه ليه معنى (بيرجّع فلوس) — الشرط مش «المتبقي صفر» لوحده.
+it('عيب 00239: فاتورة اتقفلت بإشعار وفيها كاش مدفوع ← إضافة إشعار دائن مسموحة', async () => {
+  const b = await fixture();
+  await enableCreditNoteSource();
+  await record(ctx(admin), { family_id: b.family_id, amount: 100, currency: 'USD', paid_at: at, idempotency_key: crypto.randomUUID(), allocations: [{ invoice_id: b.invoice_id, amount: 100 }] });
+  const n = await createCreditNote(ctx(admin), { invoice_id: b.invoice_id, amount: 800, currency: 'USD', reason_code: 'correction', idempotency_key: crypto.randomUUID() });
+  await confirmCreditNote(ctx(owner), n.credit_note_id);
+  const j = await (await page(b.invoice_id)).json<Record<string, any>>();
+  expect(j).toMatchObject({ paid_amount: 100, remaining: 0 });
+  expect(j.actions.credit_note).toEqual({ visible: true, allowed: true });
 });

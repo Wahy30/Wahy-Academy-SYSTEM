@@ -9,6 +9,9 @@ export const LIVE_FAMILY_SQL=CANONICAL_FAMILY_SQL+' AND anonymized_at IS NULL';
 export const NO_RECORDED_PAYMENT_SQL=`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM payments WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND kind='payment' AND deleted_at IS NULL)`;
 // cash = فلوس حقيقية بس (صافي بعد العكوس)؛ allocated = cash + إشعارات دائنة + أرصدة مطبّقة.
 // قرار المنسق 7 ديسمبر 2026: الحالة بتتشتق من الاتنين منفصلين، مش من allocated لوحده.
+// قرار 7 ديسمبر 2026 (عيب 00239): «إشعار دائن» و«رصيد مطبّق» حاجتين مختلفتين — كل واحدة بعمودها، ومفيش تسمية بتخلطهم.
+export const CREDIT_NOTE_SQL=`COALESCE((SELECT SUM(h.debt_reduction) FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id WHERE n.invoice_id=i.id AND h.status='confirmed'),0)`;
+export const CREDIT_APPLIED_SQL=`COALESCE((SELECT SUM(a.amount) FROM credit_applications a WHERE a.invoice_id=i.id),0)`;
 export interface InvoiceRow{id:string;family_id:string;currency:Currency;total:number;status:string;allocated:number;cash:number;reference:string|null}
 export interface PaymentRow{id:string;family_id:string;amount:number;currency:Currency;request_hash:string;deleted_at:string|null;reference?:string|null;created_by?:string}
 // invoice_reference: رقم الفاتورة المقروء بدل المعرّف الداخلي (أحمد 1:11 ص).
@@ -118,7 +121,7 @@ export async function listRows(db:D1Database,kind:'invoices'|'payments',family:s
   const WAS_RETURNED=kind==='invoices'?",(SELECT 1 FROM invoice_draft_history hr2 JOIN invoice_drafts dr2 ON dr2.id=hr2.draft_id WHERE hr2.status='returned' AND dr2.root_id="+CHAIN_ROOT_COL('i')+" LIMIT 1) AS was_returned":'';
   const REPLACEMENT=kind==='invoices'?",(SELECT i3.reference FROM invoice_draft_history cr3 JOIN invoice_drafts dr3 ON dr3.id=cr3.draft_id JOIN invoices i3 ON i3.id=cr3.invoice_id AND i3.status<>'void' AND i3.deleted_at IS NULL WHERE cr3.status='confirmed' AND cr3.invoice_id<>i.id AND dr3.root_id="+CHAIN_ROOT_COL('i')+" ORDER BY cr3.created_at DESC,cr3.id DESC LIMIT 1) AS replacement_reference":'';
   // لقطة اسم الأسرة وقت الإصدار: القايمة بتعرضها زي المستند بالظبط (عيب QA 5 ديسمبر)، مش الاسم الحالي.
-const cols=kind==='invoices'?`i.id,i.family_id,i.reference,i.period_start,i.period_end,i.due_date,i.invoice_date,i.currency,i.subtotal,i.discount_total,i.total,i.status,${CASH} AS cash,${ALLOCATED} AS allocated,i.family_name_snapshot,i.family_name_state_snapshot`+ORIGIN+WAS_RETURNED+REPLACEMENT:`i.id,i.family_id,i.reference,i.kind,i.amount,i.currency,i.paid_at,i.external_ref,${paymentReversedSql('i.id')} AS reversed,
+const cols=kind==='invoices'?`i.id,i.family_id,i.reference,i.period_start,i.period_end,i.due_date,i.invoice_date,i.currency,i.subtotal,i.discount_total,i.total,i.status,${CASH} AS cash,${ALLOCATED} AS allocated,${CREDIT_NOTE_SQL} AS credit_note_amount,${CREDIT_APPLIED_SQL} AS credit_applied_amount,i.family_name_snapshot,i.family_name_state_snapshot`+ORIGIN+WAS_RETURNED+REPLACEMENT:`i.id,i.family_id,i.reference,i.kind,i.amount,i.currency,i.paid_at,i.external_ref,${paymentReversedSql('i.id')} AS reversed,
   (SELECT r.mode FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=i.id ORDER BY s.created_at DESC LIMIT 1) AS reversal_mode,
   (SELECT s.created_at FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=i.id ORDER BY s.created_at DESC LIMIT 1) AS reversal_date,
   (SELECT r.amount FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=i.id ORDER BY s.created_at DESC LIMIT 1) AS reversal_amount,

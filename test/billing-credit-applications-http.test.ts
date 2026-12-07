@@ -5,7 +5,7 @@ import type { Principal } from '../src/contracts/api';
 import { authorize } from '../src/worker/rbac';
 import { TxImpl } from '../src/worker/tx';
 import { def } from '../src/modules/billing/module';
-import { record,type Ctx } from '../src/modules/billing/service';
+import { list as listBilling,record,type Ctx } from '../src/modules/billing/service';
 import { createInvoiceDraft,DISCOUNT_CAP_KEY,OWNER_DISCOUNT_CAP_KEY } from '../src/modules/billing/invoice-drafts';
 import { confirmInvoiceDraft,voidConfirmedInvoice,returnInvoiceToDraft,readConfirmedInvoicePayments } from '../src/modules/billing/invoice-lifecycle';
 import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
@@ -159,4 +159,23 @@ describe('أرصدة الأسر — تطبيق رصيد على فاتورة عب
     expect((await r.json<{ error: { reason?: string } }>()).error.reason).toBe('duplicate_record');
     expect(await rows('credit_applications')).toEqual(stable);
   });
+});
+
+// عيب 00239 (7 ديسمبر 2026): «إشعار دائن» و«رصيد مطبّق» حاجتين مختلفتين، وكانوا في عمود واحد
+// اسمه «المخصوم بإشعار» — فإشعار ٥٠ كان بيتقال عليه إنه إشعار ١٥٠. القايمة والكشف بيرجّعوا الرقمين منفصلين.
+it('عيب 00239: الإشعار الدائن والرصيد المطبّق رقمين منفصلين في القايمة وفي كشف الأسرة', async () => {
+  const f = await surplus(), target = await secondInvoice(f);
+  await enable('credit_application'); await enable('credit_note');
+  const noteId = await note(target.i, 50);
+  await confirmCreditNote(ctx(owner), noteId);
+  await ok(await http('POST', '/billing/credit-applications', { role: 'owner', body: applicationInput(f.lot, target.i, 100) }));
+  const readCtx: Ctx = { db: env.DB, now, tx: undefined as never, auth: { principal: { kind: 'user', userId: 'u_admin', role: 'admin' }, permission: 'billing.read', scope: 'all' } as never };
+  const listed = (await listBilling(readCtx, 'invoices', { family_id: [f.f] })).rows as Record<string, unknown>[];
+  const row = listed.find(r => r.id === target.i)!;
+  expect(row).toMatchObject({ credit_note_amount: 50, credit_applied_amount: 100, paid_amount: 0, credited_amount: 150 });
+  expect(row.remaining).toBe((row.total as number) - 150);
+  const res = await http('GET', '/billing/families/' + f.f + '/statement', { role: 'owner' });
+  expect(res.status).toBe(200);
+  const inv = (await res.json<{ invoices: Record<string, unknown>[] }>()).invoices.find(i => i.id === target.i)!;
+  expect(inv).toMatchObject({ credit_note_amount: 50, credit_applied_amount: 100, cash: 0, credit: 150, allocated: 150 });
 });

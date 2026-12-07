@@ -82,7 +82,8 @@ const hidden: ActionView = { visible: false, allowed: false };
 const show = (allowed: boolean, reason?: string): ActionView => ({ visible: true, allowed, ...(allowed || !reason ? {} : { reason }) });
 
 /** سبب آمن بالعربي: بيتقال للموظف من غير ما يكشف بيانات مالية أو داخلية. */
-const REASONS = {
+// مصدَّر عشان التستات تشد النص من نفس المصدر اللي الشاشة بتقراه (مش نسخة تانية من الرسالة).
+export const REASONS = {
   draftOnly: 'الإجراء ده على المسودة بس.',
   issuedBefore: 'المسودة دي اتأكدت قبل كده — استخدم «إلغاء المسودة» بدل الإخفاء عشان السجل يفضل موجود.',
   issuedOnly: 'الإجراء ده على الفاتورة الصادرة بس.',
@@ -90,6 +91,8 @@ const REASONS = {
   settled: 'الفاتورة مسددة.',
   // قرار اللجنة 7 ديسمبر 2026: السبب لازم يقول اللي قفل الفاتورة — إشعار أو رصيد مش فلوس.
   settledByCredit: 'مفيش متبقي على الفاتورة — اتقفلت بإشعار دائن أو رصيد مطبّق.',
+  // عيب 00239 (قياس 7 ديسمبر 2026): «إضافة إشعار دائن» كان شغّال على فاتورة مقفولة ومفيش فيها فلوس.
+  nothingToCredit: 'مفيش متبقي ومفيش مبلغ مدفوع — الفاتورة اتقفلت بإشعار دائن أو رصيد مطبّق، فمفيش حاجة يتعمل عليها إشعار.',
   // 5 ديسمبر: كانت نفس جملة البانر بالحرف، فصفحة الفاتورة الملغاة كانت بتعرض «الفاتورة ملغاة.» مرتين.
   void: 'مش متاح على فاتورة ملغاة.',
   noPermission: 'الإجراء مش متاح لحسابك.',
@@ -202,7 +205,7 @@ export async function readInvoicePage(ctx: Ctx, id: string) {
     cancel_draft: hidden, delete_draft: hidden,
     record_payment: g.finance && g.canRecordPayment ? (issued && !owesNothing && managed ? show(true) : show(false, status === 'void' ? REASONS.void : owesNothing ? settledReason : REASONS.notManaged)) : hidden,
     apply_credit: g.finance && g.ledgerAdmin ? (issued && !owesNothing && managed && (balances?.max_apply ?? 0) > 0 ? show(true) : show(false, status === 'void' ? REASONS.void : owesNothing ? settledReason : !managed ? REASONS.notManaged : REASONS.noCredit)) : hidden,
-    credit_note: g.finance && g.ledgerAdmin ? (issued && managed ? show(true) : show(false, status === 'void' ? REASONS.void : REASONS.notManaged)) : hidden,
+    credit_note: g.finance && g.ledgerAdmin ? (issued && managed && !(owesNothing && !(typeof paid === 'number' && paid > 0)) ? show(true) : show(false, status === 'void' ? REASONS.void : !managed ? REASONS.notManaged : REASONS.nothingToCredit)) : hidden,
     // DEF-2: نفس الحراسات بنفس الترتيب اللي السيرفر بيرفض بيه (firstReturnGuard)، فالسبب المعروض هو السبب اللي هيظهر فعلًا.
     return_to_draft: g.voidInvoice ? (issued && !owesNothing && managed && returnBlock === null ? show(true) : show(false, status === 'void' ? REASONS.void : owesNothing ? settledReason : !managed ? REASONS.notManaged : returnBlock ?? REASONS.moneyLinked)) : hidden,
     preview: g.read ? show(true) : hidden,

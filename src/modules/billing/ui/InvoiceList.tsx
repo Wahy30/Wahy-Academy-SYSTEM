@@ -147,16 +147,22 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
       const rem = billingGaps.remaining(r.inv);
       return rem === null ? <UnavailableInline/> : <Money amount={rem} currency={r.inv.currency}/>;
     } },
-    // قرار اللجنة 7 ديسمبر 2026: «المسدد» الكاش بس، و«المخصوم بإشعار» عمود لوحده — مفيش رقم واحد مدموج.
+    // قرار اللجنة 7 ديسمبر 2026: «المسدد» الكاش بس، والمخصوم عمودين — إشعار دائن و رصيد مطبّق — مفيش رقم واحد مدموج.
     { key: 'paid', label: 'المسدد', align: 'end', sortable: true, render: r => {
       if (r.kind === 'draft') return <span className="billing-note">لسه ما اتحسبش</span>;
       const paid = (r.inv as { paid_amount?: number | null }).paid_amount;
       return typeof paid === 'number' ? <Money amount={paid} currency={r.inv.currency}/> : <UnavailableInline/>;
     } },
-    { key: 'credited', label: 'المخصوم بإشعار', align: 'end', sortable: true, render: r => {
+    // قرار 7 ديسمبر 2026 (عيب 00239): «إشعار دائن» و«رصيد مطبّق» عمودين — الاتنين بيخصموا من المتبقي بس مش نفس الحاجة.
+    { key: 'credit_note', label: 'مخصوم بإشعار دائن', align: 'end', sortable: true, render: r => {
       if (r.kind === 'draft') return <span className="billing-note">لسه ما اتحسبش</span>;
-      const credited = (r.inv as { credited_amount?: number | null }).credited_amount;
-      return typeof credited === 'number' ? <Money amount={credited} currency={r.inv.currency}/> : <UnavailableInline/>;
+      const v = (r.inv as { credit_note_amount?: number | null }).credit_note_amount;
+      return typeof v === 'number' ? <Money amount={v} currency={r.inv.currency}/> : <UnavailableInline/>;
+    } },
+    { key: 'credit_applied', label: 'رصيد مطبّق', align: 'end', sortable: true, render: r => {
+      if (r.kind === 'draft') return <span className="billing-note">لسه ما اتحسبش</span>;
+      const v = (r.inv as { credit_applied_amount?: number | null }).credit_applied_amount;
+      return typeof v === 'number' ? <Money amount={v} currency={r.inv.currency}/> : <UnavailableInline/>;
     } },
     // حالة المستند (دورة الحياة) وحالة التسوية (المتبقي وطريقة تغطيته) عمودين منفصلين، مش تصنيف واحد مدموج.
     { key: 'document', label: 'حالة المستند', sortable: false, width: '7rem', render: r => r.kind === 'draft'

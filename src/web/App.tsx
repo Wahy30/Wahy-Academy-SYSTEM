@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { NavGuardProvider, useNavGuard } from './nav-guard';
 import { advanceApiSession, api, HttpError, onSessionExpired, ROLE_LABELS, type Me } from './api';
 import { setResourceScope } from './resource-cache';
 import { clearLogoutPending, hasLogoutPending, markLogoutPending } from './logout-pending';
@@ -145,7 +146,11 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
   const { page, familyId, args } = route;
   // C1: علّم المدخل الحالي بصاحبه عند الإقلاع/الدخول. لازم الرابط الحالي نفسه — السلسلة الفاضية بتشيل الهاش وترجّع الرئيسية.
   useEffect(() => { window.history.replaceState({ who: me.user.id }, '', window.location.href); }, [me.user.id]); // C1: علّم المدخل الحالي بصاحبه عند الإقلاع/الدخول (من غير تغيير الرابط) — مفيش مدخل من غير صاحب
-  const push = (r: RouteState) => { setUnknownLink(false); setRoute(r); const h = toHash(r); if (window.location.hash !== h) window.history.pushState({ who: me.user.id }, '', h); }; // M4: كل مدخل متعلّم بصاحبه
+  // م٣.٥: كل تنقّل بيعدّي على حارس التنقّل الأول — لو فيه تغييرات مش محفوظة، الشل بيسأل بدل ما يضيّعها.
+  const nav = useNavGuard();
+  const routeRef = useRef(route); routeRef.current = route;
+  const pushNow = (r: RouteState) => { setUnknownLink(false); setRoute(r); const h = toHash(r); if (window.location.hash !== h) window.history.pushState({ who: me.user.id }, '', h); }; // M4: كل مدخل متعلّم بصاحبه
+  const push = (r: RouteState) => nav.ask(() => pushNow(r));
   // آخر صفحة لكل قسم لكل مستخدم (بند 4): بتتسجّل على كل تنقّل — بما فيه الرابط المباشر وBack/Forward.
   const routeKey = page + ':' + (familyId ?? '') + ':' + JSON.stringify(args);
   useEffect(() => { rememberPage(me.user.id, route); }, [me.user.id, routeKey]);
@@ -172,15 +177,31 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
         setRoute({ page: 'launcher', args: {} });
         return;
       }
+      // م٣.٥: زرار رجوع المتصفح مش حارس تنقّل لوحده — بنرجّع الرابط الحالي مكانه الأول ونسأل،
+      // وبعد الموافقة ننفّذ نفس الانتقال اللي المتصفح كان هيعمله.
+      if (nav.blocked()) {
+        const target = window.location.href;
+        window.history.pushState({ who: me.user.id }, '', toHash(routeRef.current));
+        nav.ask(() => { window.history.pushState({ who: me.user.id }, '', target); follow(); });
+        return;
+      }
       window.history.replaceState({ who: me.user.id }, '', window.location.href);
       follow();
     };
     // لينك مباشر اتفتح في تاب شغّال (مفيش history state ومفيش popstate) بيوصل كـ hashchange بس — من غيره الشاشة بتفضل الرئيسية (QA على 22ff327)
-    const onHash = () => { window.history.replaceState({ who: me.user.id }, '', window.location.href); follow(); };
+    const onHash = () => {
+      if (nav.blocked()) {
+        const target = window.location.href;
+        window.history.replaceState({ who: me.user.id }, '', toHash(routeRef.current));
+        nav.ask(() => { window.history.pushState({ who: me.user.id }, '', target); follow(); });
+        return;
+      }
+      window.history.replaceState({ who: me.user.id }, '', window.location.href); follow();
+    };
     window.addEventListener('popstate', onPop);
     window.addEventListener('hashchange', onHash);
     return () => { window.removeEventListener('popstate', onPop); window.removeEventListener('hashchange', onHash); };
-  }, [me]);
+  }, [me, nav]);
   const go = (next: Page, nextArgs?: PageArgs) => { navigate(next, nextArgs); window.scrollTo?.({ top: 0 }); };
   // صفحة الأقسام: الشل بيبقى .launcher-shell والمحتوى .launcher-outlet (ستايل أحمد)
   return <div className={page === 'launcher' ? 'shell app-shell launcher-shell' : 'shell app-shell'}>
@@ -251,5 +272,5 @@ export function App() {
   if (bootError) return <main><p role="alert">تعذر التحقق من الجلسة. تحقق من الاتصال وحاول مرة أخرى.</p><button type="button" onClick={() => { setBootError(false); refresh(); }}>إعادة المحاولة</button></main>;
   if (me === undefined) return <main role="status">جاري التحميل…</main>;
   if (me === null) return <Login onDone={refresh} />;
-  return <SessionShell key={me.user.id} me={me} refresh={refresh} logout={() => void logout()} />;
+  return <NavGuardProvider><SessionShell key={me.user.id} me={me} refresh={refresh} logout={() => void logout()} /></NavGuardProvider>;
 }

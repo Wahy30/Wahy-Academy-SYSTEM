@@ -7,7 +7,8 @@ export interface LedgerLine { line_id: string; journal_id: string; source_type: 
 export interface ReportRow { key: string; account_code: string | null; account_number?: string | null; account_label?: string | null; account_type: string | null; category_code: string | null; category_label?: string | null; source_type: string | null; debit: number; credit: number; revenue: number; expense: number; net_income: number; cash_in: number; cash_out: number; cash_net: number; normal_balance: number; line_count: number; lines: LedgerLine[]; lines_truncated: boolean; journal_ids: string[] }
 export interface Report { kind: ReportKind; currency: Cur; period_start: string | null; period_end: string; total: Record<string, number>; line_count: number; row_count: number; rows: ReportRow[]; next_cursor: string | null }
 export interface JournalDetail { journal: { id: string; source_type: string; source_id: string; posting_kind: string; posting_date: string; currency: Cur }; lines: LedgerLine[]; total: { debit: number; credit: number }; source: { source_type: string; available: boolean } }
-export interface Checklist { period: string; version: number; locked: boolean; issue_count: number; issue_count_at_close: number | null; draft_journal_count: number; ready: boolean; can_close: boolean; can_reopen: boolean }
+export interface LedgerIssue { source_type: string; source_id: string; issue: string }
+export interface Checklist { period: string; version: number; locked: boolean; issue_count: number; issue_count_at_close: number | null; draft_journal_count: number; ready: boolean; can_close: boolean; can_reopen: boolean; issues: LedgerIssue[]; next_cursor: LedgerIssue | null }
 // QA المحاسب 5 ديسمبر: قراءة الحالة والعدّادات بالصلاحية (billing.read + billing.recordPayment + billing.periodClose)، والإقفال والفتح لسه للمالك (canChangePeriodLock).
 export const canReadLedgerReports = (me: Me) => permissionScope(me, 'billing.read') === 'all' && permissionScope(me, 'billing.recordPayment') === 'all';
 export const canChangePeriodLock = (me: Me) => me.user.role === 'owner' && canReadLedgerReports(me);
@@ -33,7 +34,8 @@ export async function loadJournal(me: Me, id: string, signal: AbortSignal): Prom
 export async function loadChecklist(me: Me, period: string, signal: AbortSignal): Promise<Checklist> {
   if (!canReadLedgerReports(me)) throw new HttpError(403, 'forbidden');
   const r = await api<Checklist>('GET', '/billing/ledger/periods/' + encodeURIComponent(period) + '/checklist?limit=20', undefined, signal);
-  if (!r || typeof r.locked !== 'boolean' || !int(r.version) || !int(r.issue_count)) throw bad();
+  if (!r || typeof r.locked !== 'boolean' || !int(r.version) || !int(r.issue_count) || !Array.isArray(r.issues)
+    || r.issues.some((i) => !i || typeof i.source_type !== 'string' || typeof i.source_id !== 'string' || typeof i.issue !== 'string')) throw bad();
   return r;
 }
 export function changeLock(me: Me, c: Checklist, action: 'close' | 'reopen', reason: string) {

@@ -5,12 +5,26 @@ import { useResource } from '../../../web/useResource';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { Money, Pager, Result, Table } from './parts';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
-import { canChangePeriodLock, canReadLedgerReports, changeLock, loadChecklist, loadJournal, loadReport, type Checklist, type Cur, type ReportKind, type ReportRow } from './ledger-reports-client';
+import { canChangePeriodLock, canReadLedgerReports, changeLock, loadChecklist, loadJournal, loadReport, type Checklist, type Cur, type LedgerIssue, type ReportKind, type ReportRow } from './ledger-reports-client';
+import { readAdSpendEntry } from './ad-spend-client';
 import { DateField } from '../../../web/components';
 
 export const REPORT_LABELS: Record<ReportKind, string> = { trial_balance: 'ميزان المراجعة', income_statement: 'الأرباح والخسائر', cash_movements: 'حركة النقدية', balances: 'الأرصدة' };
 const SOURCES: Record<string, string> = { invoice: 'فواتير', payment: 'دفعات', refund: 'مرتجعات', credit_note: 'إشعارات دائنة', credit_application: 'استخدام رصيد', payment_reversal: 'عكس دفعة', expense: 'مصروفات', expense_payment: 'سداد مصروفات', payroll_accrual: 'استحقاق مدرسين', payroll_payment: 'صرف مرتبات', ad_spend: 'صرف إعلاني' };
 const srcName = (s: string) => SOURCES[s] ?? 'مصدر آخر';
+// أسماء مشاكل المطابقة بالعربي — كود إنجليزي خام ممنوع يوصل للمستخدم (قاعدة الرسائل).
+const ISSUE_LABELS: Record<string, string> = {
+  invalid_source: 'بيانات المستند مش مكتملة',
+  missing: 'مفيش قيد في الدفتر',
+  duplicate: 'أكتر من قيد لنفس المستند',
+  orphan: 'قيد مالوش مستند',
+  amount_mismatch: 'القيد مش مطابق للمستند',
+  unposted_draft: 'قيد لسه مسودة',
+  unsupported_source: 'نوع مصدر مش مدعوم',
+  cancellation_without_receipt: 'إلغاء مرتجع من غير إيصال',
+  receipt_without_restore: 'إيصال إلغاء من غير رجوع رصيد',
+  restore_without_receipt: 'رجوع رصيد من غير إيصال',
+};
 // الأسماء من الداتا بس (ledger_accounts.label)؛ مش موجود = «غير متاح»، وممنوع الكود يظهر كبديل.
 const acctName = (acct: Record<string, string>, code: string) => acct[code] ?? 'مش متاح';
 // بند ٥: عمود رقم في ميزان المراجعة والأرباح والخسائر بس.
@@ -122,6 +136,18 @@ function PeriodClose({ me }: { me: Me }) {
     {ok && <Result resource={resource} reload={reload}>{(c) => <>
       <p>الحالة: <strong>{c.locked ? 'مقفول' : 'مفتوح'}</strong> · {c.locked ? <>مشاكل مطابقة وقت الإقفال: <strong>{c.issue_count_at_close ?? 'مش مسجّل'}</strong></> : <>مشاكل مطابقة: <strong>{c.issue_count}</strong></>} · قيود مسودة: <strong>{c.draft_journal_count}</strong>{!c.locked && <> · {c.ready ? 'جاهز للإقفال' : 'مش جاهز للإقفال'}</>}</p> {/* حكم الجاهزية لشهر مفتوح بس — شهر مقفول مالهوش جاهزية إقفال (دفعة أرقام المالك 1، رِلي المنسق 2:39:39 م) */}
       {c.locked&&<p className="hint">حالة الدفاتر دلوقتي: <strong>{c.issue_count}</strong> {c.issue_count===1?'مشكلة':'مشاكل'} في كل الفترات — رقم متغيّر، مش رقم الإقفال.</p>}
+      {/* تقرير الفروق (قرار 7 ديسمبر 2026): العدّاد لوحده كان بيقول «فيه مشاكل» ومحدش يعرف هي إيه.
+          كل سطر بيقول المصدر والمشكلة والمستند، والمستند بيتقرا من مساره — الصرف الإعلاني بيفتح صفه هنا. */}
+      {c.issues.length>0 && <div className="billing-panel-inner">
+        <h4>تقرير الفروق</h4>
+        <p className="hint">كل سطر مستند مش مطابق لدفتر الحسابات. التاريخ لوحده مش سبب تعارض — اللي بيمنع الغلط هو المبلغ والعملة والطرف والحساب.</p>
+        <ListView label="تقرير الفروق" rows={c.issues} rowKey={(i:LedgerIssue)=>i.source_type+':'+i.source_id+':'+i.issue} tableLayout="plain" tableAdapter={Table} showEmptyTable columns={[
+          {key:'source',label:'المصدر',headerScope:'col',rowHeader:true,render:(i:LedgerIssue)=><>{srcName(i.source_type)}</>},
+          {key:'issue',label:'المشكلة',headerScope:'col',render:(i:LedgerIssue)=><>{ISSUE_LABELS[i.issue]??'مشكلة مطابقة'}</>},
+          {key:'document',label:'المستند',headerScope:'col',dir:'ltr',render:(i:LedgerIssue)=><>{i.source_id}{i.source_type==='ad_spend'&&<AdSpendIssueRow me={me} id={i.source_id}/>}</>},
+        ]}/>
+        {c.issues.some((i:LedgerIssue)=>i.source_type!=='ad_spend')&&<p className="hint">الفواتير بتتفتح من «فواتير الأسر»، والدفعات من صفحة الفاتورة اللي عليها الدفعة.</p>}
+      </div>}
       {/* B8-09/B8-10: فتح الشهر للمالك بس في الإصدار الأول، والسطر بيقول المحال إليه. */}
       {!owner && <p className="hint">{c.locked ? 'فتح الشهر للمالك بس. كلّم المالك لو لازم يتفتح.' : 'إقفال الشهر للمالك بس. كلّم المالك.'}</p>}
       {owner && !c.locked && <>
@@ -137,4 +163,15 @@ function PeriodClose({ me }: { me: Me }) {
       {confirm && <p role="group" aria-label="تأكيد"><strong>{confirm === 'close' ? 'تأكيد إقفال ' : 'تأكيد فتح '}{c.period}؟</strong> {confirm === 'reopen' && <span>فتح الشهر بيسمح بتعديل قيود اتقفلت. تكمل؟</span>} <button type="button" className="primary-action" disabled={busy} onClick={() => void apply(c, confirm)}>أيوه</button> <button type="button" className="billing-secondary" disabled={busy} onClick={() => setConfirm(null)}>لأ</button></p>}
     </>}</Result>}
   </section>;
+}
+
+/** صف صرف إعلاني مالوش قيد: بيتقرا من مساره الخاص (مش مسار قيد اليومية اللي بياخد معرّف قيد).
+ * بيعرض المبلغ والتاريخ والحساب وحالته — من غير ما حد يضطر يفتح شاشة تانية. */
+function AdSpendIssueRow({ me, id }: { me: Me; id: string }) {
+  const [open, setOpen] = useState(false);
+  const { resource, reload } = useResource(open ? 'ad-spend-issue:' + me.user.id + ':' + id : null, (s) => readAdSpendEntry(me, id, s));
+  return <div>
+    <button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'اخفاء الصف' : 'عرض الصف'}</button>
+    {open && <Result resource={resource} reload={reload}>{(e) => <span className="hint"> · <Money amount={e.amount} currency={e.currency} /> · <bdi dir="ltr">{e.day}</bdi> · {e.account_label} · {e.journal_id === null ? (e.period_locked ? 'مش مترحّل، والشهر مقفول (محتاج تأجيل)' : 'مش مترحّل') : 'مترحّل في ' + (e.posting_date ?? '')}</span>}</Result>}
+  </div>;
 }

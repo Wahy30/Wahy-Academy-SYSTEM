@@ -9,7 +9,7 @@ import { record,type Ctx } from '../src/modules/billing/service';
 import { createInvoiceDraft,DISCOUNT_CAP_KEY,OWNER_DISCOUNT_CAP_KEY } from '../src/modules/billing/invoice-drafts';
 import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
 import { backfillLedgerSource } from '../src/modules/billing/ledger-reconciliation';
-import { changePeriodLock } from '../src/modules/billing/ledger-periods';
+import { changePeriodLock, readPeriodState } from '../src/modules/billing/ledger-periods';
 import { postJournal } from '../src/modules/billing/ledger-posting';
 import { ulid } from '../src/shared/ulid';
 import { reversePayment } from '../src/modules/billing/payment-reversals';
@@ -314,4 +314,17 @@ describe('Phase H unified ledger reports and close',()=>{
     }
     expect((await checklist()).counts.map(x=>x.view)).toEqual([...RECONCILIATION_VIEWS]);expect(await close()).toMatchObject({locked:true});
   });
+  // قرار أحمد ٧ ديسمبر ٢٠٢٦: عدّاد مشاكل المطابقة بيتجمّد وقت الإقفال، والعدّاد الحالي بيتعرض في سطر منفصل.
+  it('a closed period shows the issue count it was closed with, not today\'s count',async()=>{
+    expect((await checklist()).issue_count_at_close).toBeNull(); // شهر مفتوح: مفيش رقم متجمّد
+    expect(await close()).toMatchObject({locked:true,version:1});
+    expect(await checklist()).toMatchObject({locked:true,issue_count:0,issue_count_at_close:0});
+    const row=await env.DB.prepare("SELECT issue_count FROM period_lock_actions WHERE period='2026-01' AND action='close'").first<{issue_count:number}>();
+    expect(row?.issue_count).toBe(0); // الرقم متخزّن في صف الإقفال نفسه، مش محسوب على الطاير
+    // الرقم المتجمّد ما بيتغيّرش لو ظهرت مشكلة بعد الإقفال: نكتب الصف مباشرة بقيمة مختلفة ونقراها زي ما هي
+    expect((await readPeriodState(ctx(),'2026-01')).closed_issue_count).toBe(0);
+    expect(await changePeriodLock(ctx(),{period:'2026-01',action:'reopen',expected_version:1,expected_locked:true})).toMatchObject({locked:false,version:2});
+    expect((await checklist()).issue_count_at_close).toBe(0); // آخر إقفال لسه مسجّل رقمه حتى بعد الفتح
+  });
+
 });

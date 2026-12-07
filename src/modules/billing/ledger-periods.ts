@@ -15,7 +15,10 @@ const STATE_SQL=`SELECT COALESCE((SELECT MAX(version) FROM period_lock_actions W
 export async function readPeriodState(ctx:Ctx,input:unknown){
   await ledgerAuth(ctx,false,false,true);const period=month(input),state=await ctx.db.prepare(STATE_SQL).bind(period).first<{version:number;locked:number}>();
   if(!state)return conflict('period state unavailable','invalid_state');
-  return {period,version:state.version,locked:state.locked===1};
+  // قرار أحمد ٧ ديسمبر ٢٠٢٦: الشهر المقفول بيعرض عدّاد المشاكل اللي اتجمّد وقت الإقفال، مش العدّاد الحالي.
+  const closed=await ctx.db.prepare("SELECT issue_count FROM period_lock_actions WHERE period=?1 AND action='close' ORDER BY version DESC LIMIT 1").bind(period).first<{issue_count:number|null}>();
+  const closedIssueCount=closed&&Number.isSafeInteger(closed.issue_count)?closed.issue_count:null;
+  return {period,version:state.version,locked:state.locked===1,closed_issue_count:closedIssueCount};
 }
 /** Close is global fail-closed across currently supported legacy sources, not only this month's documents.
  * Expected version and lock state cover races with a pre-existing raw version-0 lock.
@@ -30,7 +33,17 @@ export async function changePeriodLock(ctx:Ctx,input:unknown){
   if((action!=='close'&&action!=='reopen')||typeof v.expected_version!=='number'||!Number.isSafeInteger(v.expected_version)||v.expected_version<0||typeof v.expected_locked!=='boolean')return invalid('invalid period action');
   const old=await ctx.db.prepare(STATE_SQL).bind(period).first<{version:number;locked:number}>();
   if(!old||old.version!==v.expected_version||(old.locked===1)!==v.expected_locked)return conflict('period changed','period_changed');
-  if(action==='close')for(const view of RECONCILIATION_VIEWS){if(await ctx.db.prepare('SELECT 1 FROM '+view+' LIMIT 1').first())return conflict('ledger reconciliation required before close','period_needs_reconciliation');}
+  let issuesAtClose:number|null=null;
+  if(action==='close'){
+    let sum=0;
+    for(const view of RECONCILIATION_VIEWS){
+      const r=await ctx.db.prepare('SELECT COUNT(*) AS c FROM '+view).first<{c:number}>();
+      if(!r||!Number.isSafeInteger(r.c)||r.c<0)return conflict('ledger reconciliation required before close','period_needs_reconciliation');
+      if(r.c>0)return conflict('ledger reconciliation required before close','period_needs_reconciliation');
+      sum+=r.c;
+    }
+    issuesAtClose=sum; // بيتسجّل مع صف الإقفال — الرقم ده هو اللي بيفضل معروض على الشهر المقفول
+  }
   if(action==='close'&&await ctx.db.prepare("SELECT 1 FROM journal_entries WHERE status='draft' LIMIT 1").first())return conflict('unposted journals prevent close','period_has_draft_journals');
   const locked=action==='close';
   if((old.locked===1)===locked)return {period,version:old.version,locked};
@@ -38,7 +51,7 @@ export async function changePeriodLock(ctx:Ctx,input:unknown){
   guardActor(ctx,actor);
   ctx.tx.assert('SELECT 1 WHERE COALESCE((SELECT MAX(version) FROM period_lock_actions WHERE period=?1),0)=?2 AND EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period=?1)=?3',[period,old.version,old.locked]);
   const id=ulid(),at=ctx.now.toISOString();
-  ctx.tx.run('INSERT INTO period_lock_actions(id,period,version,action,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6)',[id,period,version,action,at,ctx.tx.actor],{entity:'period_lock_actions',entityId:id,action,before:{period,version:old.version,locked:old.locked===1},after:reason===undefined?{period,version,locked}:{period,version,locked,reason}});
+  ctx.tx.run('INSERT INTO period_lock_actions(id,period,version,action,created_at,created_by,issue_count) VALUES(?1,?2,?3,?4,?5,?6,?7)',[id,period,version,action,at,ctx.tx.actor,issuesAtClose],{entity:'period_lock_actions',entityId:id,action,before:{period,version:old.version,locked:old.locked===1},after:reason===undefined?{period,version,locked,issue_count:issuesAtClose}:{period,version,locked,reason,issue_count:issuesAtClose}});
   try{await ctx.tx.commit();}catch(e){if(ledgerConflict(e)||/ledger_period_conflict|ledger_reconciliation_conflict/i.test(String(e)))return conflict('period state or reconciliation changed','period_needs_reconciliation');throw e;}
   return {period,version,locked};
 }

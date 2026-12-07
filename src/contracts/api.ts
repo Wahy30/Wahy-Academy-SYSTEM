@@ -56,7 +56,7 @@ export const API_ERROR_REASONS = [
   // 401/409/429 — رابط دخول بوابة الأهل (كل سبب برسالته، مش «الرابط منتهي» لكل حاجة)
   'link_invalid', 'link_expired', 'link_used', 'link_superseded', 'too_many_attempts',
   // 400 — تحقق
-  'field_required', 'field_too_long', 'field_invalid_format', 'currency_mismatch', 'field_unknown', 'too_many_matches', 'phone_in_note', 'payment_not_found', 'wrong_password',
+  'field_required', 'field_too_long', 'field_invalid_format', 'currency_mismatch', 'field_unknown', 'filter_unsupported', 'too_many_matches', 'phone_in_note', 'payment_not_found', 'wrong_password',
   // 500 — خطأ غير متوقع
   'unexpected',
   // نصوص موحّدة للعميل (7 ديسمبر 2026): نفس المعنى كان متكرر بصيغ مختلفة في المكوّنات

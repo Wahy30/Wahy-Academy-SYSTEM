@@ -71,3 +71,21 @@ it('server-side search filters the rows and the count on the same term',async()=
   expect(byRef.status).toBe(200);
   expect(b).toBeTruthy();
 });
+
+// عيب 7 ديسمبر 2026 (ميوس): GET /api/billing/invoices كان بيرفض الطلب كله بـfield_unknown («الصفحة مش متزامنة»)
+// لما يتبعت currency/offset/limit=300، فالفلتر الصح (status) كان يبان مرفوض. دلوقتي العملة مدعومة فعلًا،
+// وأي فلتر أو حجم صفحة مش مدعوم بيرجع سبب واضح `filter_unsupported` بيسمّي المفتاح.
+it('فلاتر القايمة: العملة مدعومة، والفلتر غير المدعوم بيرجع سبب واضح', async () => {
+  const f = (await createCard('+12125550194', { parent_name: 'Fictional Parent' })).family.id, usd = await invoice(f, 5000), egp = ulid();
+  await env.DB.prepare("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at,family_name_snapshot,family_name_state_snapshot) VALUES(?1,?2,'2026-11-01','2026-12-01','2026-11-05','EGP',100,0,100,'open',?3,?3,'Fictional Parent','named')").bind(egp, f, at).run();
+  const get = async (path: string) => { const r = await call(frt, 'GET', path, { role: 'admin' }); return { status: r.status, body: await r.json<{ rows?: { id: string }[]; error?: { reason?: string; field?: string } }>() }; };
+  const onlyUsd = await get('/api/billing/invoices?currency=USD');
+  expect(onlyUsd.status).toBe(200);
+  expect((onlyUsd.body.rows ?? []).map((r) => r.id)).toEqual([usd]);
+  expect((await get('/api/billing/invoices?status=open')).status).toBe(200);
+  for (const path of ['/api/billing/invoices?offset=5', '/api/billing/invoices?limit=300', '/api/billing/invoices?currency=XYZ']) {
+    const r = await get(path);
+    expect(r.status).toBe(400);
+    expect(r.body.error?.reason).toBe('filter_unsupported');
+  }
+});

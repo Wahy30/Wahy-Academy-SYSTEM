@@ -1,0 +1,81 @@
+/* شريط الحالة — أرقام أودو 14 بالحرف (odoo14_statusbar_reference-a091cea9.md §٢).
+   مكتوب بالخصائص المنطقية (inline-start/end) عشان RTL يتقلب لوحده زي rtlcss في أودو. */
+.o_form_statusbar {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  padding-inline-start: 16px;
+  border-bottom: 1px solid #ced4da;
+  background-color: #fff;
+}
+.o_form_statusbar > .o_statusbar_status {
+  display: flex;
+  align-items: center;
+  align-content: space-around;
+  margin-inline-start: auto;
+  flex-flow: row-reverse wrap-reverse;
+  align-self: stretch;
+  align-items: stretch;
+}
+.o_statusbar_status > .o_arrow_button {
+  min-height: 33px;
+  font-size: 11px;
+  font-weight: bold;
+  position: relative;
+  padding-inline-start: 22px;
+  color: #495057;
+  border-width: 0;
+  border-radius: 0;
+  transition: all 0.1s ease 0s;
+}
+.o_statusbar_status > .o_arrow_button:first-child {
+  padding-inline-end: 16px;
+  overflow-x: hidden;
+}
+.o_statusbar_status > .o_arrow_button:last-child {
+  padding-inline-start: 15px;
+  border-inline-start: 1px solid #ced4da;
+}
+.o_statusbar_status > .o_arrow_button:active { box-shadow: none; }
+.o_statusbar_status > .o_arrow_button.disabled {
+  opacity: 1;
+  color: #adb5bd;
+  pointer-events: none;
+  border-inline-start: 1px solid #dee2e6;
+}
+.o_statusbar_status > .o_arrow_button:not(:first-child)::before,
+.o_statusbar_status > .o_arrow_button:not(:first-child)::after {
+  content: " ";
+  display: block;
+  position: absolute;
+  top: 0;
+  inset-inline-end: -10px;
+  border-top: 16px solid transparent;
+  border-bottom: 17px solid transparent;
+  border-inline-start: 11px solid #fff;
+  transition: border 0.2s ease 0s;
+}
+.o_statusbar_status > .o_arrow_button:not(:first-child)::before {
+  inset-inline-end: -11px;
+  border-inline-start-color: #dee2e6;
+}
+.o_statusbar_status > .o_arrow_button:not(.disabled):hover,
+.o_statusbar_status > .o_arrow_button:not(.disabled):active,
+.o_statusbar_status > .o_arrow_button:not(.disabled):focus {
+  color: #7C7BAD;
+  background-color: #e9ecef;
+}
+.o_statusbar_status > .o_arrow_button:not(.disabled):hover::after,
+.o_statusbar_status > .o_arrow_button:not(.disabled):active::after,
+.o_statusbar_status > .o_arrow_button:not(.disabled):focus::after {
+  border-inline-start-color: #e9ecef;
+}
+.o_statusbar_status > .o_arrow_button.btn-primary.disabled {
+  color: #7C7BAD;
+  font-size: 11px;
+  background-color: #e9ecef;
+  cursor: default;
+}
+.o_statusbar_status > .o_arrow_button.btn-primary.disabled::after {
+  border-inline-start-color: #e9ecef;
+}

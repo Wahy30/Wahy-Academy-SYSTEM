@@ -54,6 +54,3 @@
 .status-pill[data-family=subscription][data-tone=active]  { background: #e5f4ec; color: #1a7f4b; border-color: #bfe0cd; }
 .status-pill[data-family=subscription][data-tone=paused]  { background: #fff5d6; color: #9a6700; border-color: #f0dc9c; }
 .status-pill[data-family=subscription][data-tone=stopped] { background: #ffdad6; color: #b3261e; border-color: #f1c6c1; }
-
-/* الشارة جوه شريط الحالة (InvoiceStatusBar): الغلاف بتاع الشريط بياخد شكله من الوسم نفسه، مش لونين فوق بعض. */
-.wahy-form-status-badge:has(.status-pill) { background: none; border: 0; padding: 0; color: inherit; }

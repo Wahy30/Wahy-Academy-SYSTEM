@@ -1,5 +1,5 @@
 // قرار أحمد 7 ديسمبر 2026: «طالما عملنا كومبوننت معيّن يبقى أي صفحة تستخدمه» — الحالة بتترسم بـStatusPill
-// في الأربع أماكن: كانبان القايمة، سطر شارات صفحة الفاتورة، شارة شريط الحالة، وعمود الحالة في كشف الأسرة.
+// في أماكنها: كانبان القايمة، سطر شارات صفحة الفاتورة، وعمود الحالة في كشف الأسرة. (شريط الحالة خرج بقرار أحمد 7 ديسمبر.)
 // الملف ده بيرندر الأماكن اللي بتترندر لوحدها (الكانبان، شريط الحالة، الكشف)؛ سطر شارات صفحة الفاتورة
 // متغطي في invoice-page-screen.test.tsx (نفس الرندر، شارة .status-pill جوه .invoice-badges).
 import { act, createElement, useEffect } from 'react';
@@ -36,14 +36,13 @@ it('الكانبان: شارة الحالة مكوّن StatusPill بدرجة ا�
   expect(pill?.textContent).toBe('مسوّاة جزئيًا');
 });
 
-it('شارة شريط الحالة: StatusPill جوه غلاف الشريط بنفس درجة التسوية', { timeout: 20000 }, async () => {
+it('شريط الحالة: مفيش شارة تسوية خالص (قرار أحمد 7 ديسمبر) — الشرائح للمستند بس', { timeout: 20000 }, async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const [{ InvoiceStatusBar }] = await Promise.all([import('../../modules/billing/ui/invoice/InvoiceStatusBar')]);
   await mount(createElement(InvoiceStatusBar, { document: 'issued', settlement: 'partially_settled' }));
-  const pill = host.querySelector('.wahy-form-status-badge .status-pill');
-  expect(pill).not.toBeNull();
-  expect(pill?.getAttribute('data-tone')).toBe('success-soft');
-  expect(pill?.textContent).toBe('مسوّاة جزئيًا');
+  // الشريط المايل على الفاتورة بيقول التسوية، فالشريط العلوي مبيكرّرهاش ومبيسيبش خانة فاضية.
+  expect(host.querySelector('.wahy-form-status-badge')).toBeNull();
+  expect([...host.querySelectorAll('.wahy-form-state')].map(s => s.textContent)).toEqual(['مسودة', 'صادرة']);
 });
 
 it('كشف الأسرة: عمود الحالة بيترسم بـStatusPill مش نص عريان', { timeout: 20000 }, async () => {

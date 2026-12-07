@@ -1,54 +1,36 @@
-/* شريط حالة في ركن المستند — أرقام أودو 14 بالحرف، مرآة RTL.
-   المرجع: /downloads/odoo14_ribbon_reference-9d44da35.md (web/static/src/scss/ribbon.scss).
+/* شريط حالة في ركن المستند — الشكل النهائي (صورة المالك، 7 ديسمبر 2026، مقيسة بالبكسل).
 
-   الأرقام من الكود مش من العين:
-   - الصندوق: 150×150، overflow:hidden، position:absolute، مفيش transform-origin.
-   - الشريط (<span>): 225×48، padding:0 44px، display:grid + align-items:center،
-     box-shadow:0 5px 10px rgba(0,0,0,.1)، rotate(45deg)، top:30px، left:-15px.
-   - مثلثين الزاوية (::before/::after): border:5px solid #2980b9، z-index:-1،
-     ::before top:0;left:0 و ::after bottom:0;right:0، وفي -top-right
-     border-top-color و border-right-color = black.
+   الشكل المطلوب، بالحواف:
+   - الركن نفسه **أبيض**، والشريط بيعدّي جنبه (زي أودو).
+   - الطرف العلوي **بيتقص على حرف الكارت العلوي** (صفر فراغ).
+   - الطرف التاني **نهاية حرة جوه المستند**، بعيدة عن الحرف الشمال — الشريط مش بيقطع الكارت.
+   - زاوية 45°، سماكة 48px، ظل خفيف تحت الحرف السفلي.
+   - **مفيش مثلثات زاوية** (`::before`/`::after`): عندنا بتبان خربشة، مش زي أودو.
 
-   RTL (نفس اللي rtlcss بتعمله في أودو، من نفس المرجع — البند ٢):
-   right:0 → left:0 · left:0 → right:0 · border-right-color → border-left-color ·
-   left:-15px → right:-15px · rotate(45deg) → rotate(-45deg) · padding متماثل زي ما هو.
-
-   الركن بيبقى أبيض (زي أودو بالظبط) والشريط بيعدّي جنبه، وطرف الشريط بيتقطع على
-   حرف المستند من فوق ومن الشمال لأن الصندوق 150×150 على الركن و overflow:hidden.
-   الشكل مش بيتغيّر: النسب دي هي الشكل. لو النص العربي مش داخل، بيتغيّر الارتفاع
-   والعرض بس بنفس النسب (زي ما المالك سمح)، مش الهندسة. */
+   الهندسة (إحداثيات فيزيائية من ركن المستند الأعلى الشمال، من غير `transform-origin`):
+   الشريط 225×48، مركزه (144، 40)، بيدور 45° فينزل يمين-تحت.
+   محوره y = x − 104، فبيقطع الحرف العلوي عند x = 70..138، وطرفه الحر بين (206,136) و(240,102).
+   يعني أقرب بكسل أخضر للحرف الشمال ≈ 46px، وأبعد نقطة يمين ≈ 240px — عشان كده إزاحة رأس
+   المستند 250px (تحته الشريط بيغطي النص). */
 
 .state-ribbon {
   position: absolute;
-  /* الركن الأعلى الشمال في العربي = top:0 + left:0 */
   top: 0;
   left: 0;
   z-index: 5;
-  width: 150px;
-  height: 150px;
+  width: 260px;
+  height: 180px;
   overflow: hidden;
   pointer-events: none;
 }
-
-/* مثلثي الزاوية: دول اللي بيخلّوا الشريط متطبّق على الركن بدل ما يبان ملزوق. */
-.state-ribbon::before,
-.state-ribbon::after {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  display: block;
-  border: 5px solid #2980b9;
-  border-top-color: black;
-  border-left-color: black;
-}
-.state-ribbon::before { top: 0; right: 0; }
-.state-ribbon::after { bottom: 0; left: 0; }
 
 .state-ribbon > span {
   position: absolute;
   z-index: 1;
   display: grid;
   align-items: center;
+  left: 31px;
+  top: 16px;
   width: 225px;
   height: 48px;
   padding: 0 44px;
@@ -64,10 +46,7 @@
   text-align: center;
   overflow: hidden;
   user-select: none;
-  /* RTL: right:-15px + rotate(-45deg) */
-  right: -15px;
-  top: 30px;
-  transform: rotate(-45deg);
+  transform: rotate(45deg);
 }
 
 /* الحجم بطول النص (ribbon.js:37-40): > ١٥ حرف ← ١٢px · > ١٠ ← ١٥px · غير كده ١٨px. */
@@ -79,7 +58,7 @@
    الإزاحة على **رأس المستند بس** (أول عنصر)، مش margin على الكارت كله — وتحت ٤٨٠px الشريط
    مختفي فمفيش إزاحة أصلًا. */
 .invoice-doc { position: relative; overflow: hidden; }
-.invoice-doc > :first-child { max-inline-size: calc(100% - 168px); }
+.invoice-doc > :first-child { max-inline-size: calc(100% - 250px); }
 @media (max-width: 480px) {
   .state-ribbon { display: none; }
   .invoice-doc > :first-child { max-inline-size: 100%; }

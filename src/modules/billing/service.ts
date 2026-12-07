@@ -187,7 +187,9 @@ export async function list(ctx:Ctx,kind:'invoices'|'payments',q:Record<string,st
     const name=kind==='invoices'?family_name_snapshot??null:live?.name??null;
     const state=kind==='invoices'?family_name_state_snapshot??'unknown':live?.state??'unknown';
     const base={...plain,family_name:human?name:null,family_name_state:human?state:'restricted'};
-    if(kind!=='invoices')return base;
+    // 7 ديسمبر 2026 (ميوس): القايمة كانت مفيهاش أي علم إن الدفعة اتعكست، فمقدرش يعزل فرق
+    // /billing/payments عن revenue-series. reversed=true معناها فيه عكس مكتمل (بقيد/إيصال) على الدفعة.
+    if(kind!=='invoices')return {...base,reversed:(base as {reversed?:number|null}).reversed===1};
     if((base as {reference?:string|null}).reference==null)console.error('posted invoice without stored reference',JSON.stringify({invoice_id:r.id}));
     const {allocated,cash,...rest}=base as typeof base & {cash?:number},total=r.total!;
     const remaining=r.status==='void'?0:Number.isSafeInteger(allocated)&&allocated!>=0&&allocated!<=total?total-allocated!:null;

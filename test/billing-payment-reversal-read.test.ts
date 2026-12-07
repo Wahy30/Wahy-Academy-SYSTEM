@@ -95,3 +95,19 @@ describe('أكواد سبب العكس الخمسة على الـAPI', () => {
     for (const code of codes) expect(bad.json.error.message).toContain(code);
   });
 });
+
+// 7 ديسمبر 2026 (ميوس): علم reversed في قايمة الدفعات نفسها — قبل كده كان بيبان بس من /allocations.
+describe('قايمة الدفعات بترجّع علم reversed', () => {
+  it('دفعة اتعكست = reversed:true، ودفعة عادية = reversed:false', async () => {
+    const r = await reversed();
+    const inv = await invoice((await createCard('+12025550' + String(600 + phone++))).family.id);
+    const plainPay = await req('POST', '/billing/payments', 'admin', { family_id: inv.f, amount: 100, currency: 'USD', paid_at: late, idempotency_key: crypto.randomUUID(), txn_ref: null, allocations: [{ invoice_id: inv.id, amount: 100 }] });
+    expect(plainPay.status).toBe(200);
+    const list = await req('GET', '/billing/payments?limit=100', 'admin');
+    expect(list.status).toBe(200);
+    const rows = list.json.rows as { id: string; reversed: boolean }[];
+    expect(rows.find((x) => x.id === r.paymentId)?.reversed).toBe(true);
+    expect(rows.find((x) => x.id === (plainPay.json.payment_id as string))?.reversed).toBe(false);
+    expect(rows.every((x) => typeof x.reversed === 'boolean')).toBe(true);
+  });
+});

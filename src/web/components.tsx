@@ -131,6 +131,9 @@ export const toIso = (text: string) => {
 };
 export function DateField({ label, value, onChange, min, max, required, disabled, id, bare, invalid }: { label: string; value: string; onChange: (isoDate: string) => void; min?: string; max?: string; required?: boolean; disabled?: boolean; id?: string; bare?: boolean; invalid?: boolean }) {
   const [text, setText] = useState(dmy(value));
+  // فورم بيتبني قبل ما بيانات السجل توصل: القيمة بتيجي بعد أول رندر، والحقل لازم يتبعها
+  // (باج 8 ديسمبر 2026: مسودة مصروف مخزّنة 07/12 كانت بتتعرض 08/12 = تاريخ النهارده).
+  useEffect(() => { setText(dmy(value)); }, [value]);
   const typed = text.trim().length > 0, bad = typed && !toIso(text);
   const input = <input id={id} dir="ltr" inputMode="numeric" placeholder="يوم/شهر/سنة" pattern="\d{2}/\d{2}/\d{4}|\d{4}-\d{2}-\d{2}" aria-label={label} required={required} disabled={disabled} aria-invalid={invalid || bad ? true : undefined} value={text}
     onChange={(e) => { const v = e.target.value; setText(v); const iso = toIso(v); if (iso === '') { onChange(''); return; } if (min && iso < min) return; if (max && iso > max) return; onChange(iso); }}

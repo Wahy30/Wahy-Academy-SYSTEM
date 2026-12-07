@@ -2,7 +2,9 @@ import { useEffect,useState,useSyncExternalStore } from 'react';
 import { ListView,useDefaultView,type ListColumn } from '../../../web/list/ListView';
 import { listPageSize } from '../../../web/list/page-size';
 import { useToolbar,type Facet } from '../../../web/shell/ControlPanel';
-import { EmptyState,ErrorState,LoadingState,StatusBadge } from '../../../web/components';
+import { DateField,EmptyState,ErrorState,LoadingState,StatusBadge } from '../../../web/components';
+import { FilterSelect } from '../../../web/control-panel/FilterControls';
+import { ActionButton,LOCAL_ACTION } from '../../../web/actions';
 import { useResource } from '../../../web/useResource';
 import { useDebouncedValue } from '../../../web/search';
 import { accessKey } from '../../../web/access';
@@ -38,9 +40,20 @@ export function ExpenseList({me,state,onState,onNew,onOpen}:{me:Me;state:Expense
  ];
  const names:Record<keyof ExpenseFilters,string>={q:'البحث',status:'الحالة',currency:'العملة',category:'كود التصنيف',payee:'الجهة المستفيدة',description:'الوصف',from:'من تاريخ',to:'إلى تاريخ'};
  const facets:Facet[]=Object.entries(filters).filter(([k,v])=>k!=='q'&&v).map(([k,v])=>({id:k,label:names[k as keyof ExpenseFilters],value:k==='status'?expenseStates[v as keyof typeof expenseStates]:k==='payee'?optionLabel(payees,v):k==='description'?optionLabel(descriptions,v):v,onRemove:()=>change(k as keyof ExpenseFilters,'')}));
- useToolbar({actions:writable?<button type="button" className="primary-action" onClick={onNew}>جديد</button>:undefined,
+ // 7 ديسمبر 2026: الزراير على الكومبوننت الموحّد (ActionButton) والفلاتر على الكومبوننت المشترك — مفيش select مكتوب بالإيد.
+ const hasFilters=Object.entries(filters).some(([k,v])=>k!=='q'&&v);
+ useToolbar({actions:writable?<ActionButton action={LOCAL_ACTION} tone="primary" label="جديد" onClick={onNew}/>:undefined,
   search:{label:'بحث المصروفات',value:filters.q,onChange:v=>change('q',v.slice(0,64)),placeholder:'رقم المصروف أو كود التصنيف'},
-  filters:<><label>الحالة<select value={filters.status} onChange={e=>change('status',e.target.value)}><option value="">الكل</option>{Object.entries(expenseStates).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label><label>العملة<select value={filters.currency} onChange={e=>change('currency',e.target.value)}><option value="">الكل</option><option>USD</option><option>EGP</option></select></label><label>كود التصنيف<input dir="ltr" maxLength={64} value={filters.category} onChange={e=>change('category',e.target.value)}/></label><label>الجهة المستفيدة<select value={filters.payee} onChange={e=>change('payee',e.target.value)}><option value="">الكل</option>{Object.entries(payees).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label><label>الوصف<select value={filters.description} onChange={e=>change('description',e.target.value)}><option value="">الكل</option>{Object.entries(descriptions).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label><label>من تاريخ<input type="date" value={filters.from} onChange={e=>change('from',e.target.value)}/></label><label>إلى تاريخ<input type="date" value={filters.to} onChange={e=>change('to',e.target.value)}/></label><button type="button" className="secondary" onClick={()=>onState(initialExpenseList())}>مسح الفلاتر</button></>,
+  filters:<>
+    <FilterSelect label="الحالة" value={filters.status} allLabel="الكل" options={Object.entries(expenseStates).map(([value,label])=>({value,label}))} onChange={v=>change('status',v)}/>
+    <FilterSelect label="العملة" value={filters.currency} allLabel="الكل" options={[{value:'USD',label:'USD'},{value:'EGP',label:'EGP'}]} onChange={v=>change('currency',v)}/>
+    <label>كود التصنيف<input dir="ltr" maxLength={64} value={filters.category} onChange={e=>change('category',e.target.value)}/></label>
+    <FilterSelect label="الجهة المستفيدة" value={filters.payee} allLabel="الكل" options={Object.entries(payees).map(([value,label])=>({value,label}))} onChange={v=>change('payee',v)}/>
+    <FilterSelect label="الوصف" value={filters.description} allLabel="الكل" options={Object.entries(descriptions).map(([value,label])=>({value,label}))} onChange={v=>change('description',v)}/>
+    <DateField label="من تاريخ" value={filters.from} max={filters.to||undefined} onChange={v=>change('from',v)}/>
+    <DateField label="إلى تاريخ" value={filters.to} min={filters.from||undefined} onChange={v=>change('to',v)}/>
+    {hasFilters&&<ActionButton action={LOCAL_ACTION} tone="utility" label="مسح الفلاتر" onClick={()=>onState(initialExpenseList())}/>}
+  </>,
   facets,view:{mode:view,available:['list','kanban'],onChange:m=>{if(m!=='form')setView(m);}},
   pager:data&&!needsPage?{from:data.total?offset+1:0,to:offset+data.rows.length,total:data.total,canPrev:page>0,canNext:offset+data.rows.length<data.total,onPrev:()=>onState({...state,page:Math.max(0,page-1)}),onNext:()=>onState({...state,page:page+1}),}:undefined
  },JSON.stringify([state,limit,view,data?.total,data?.rows.length,needsPage,writable]));

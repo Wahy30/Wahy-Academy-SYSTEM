@@ -250,7 +250,8 @@ it('سجل المراجعة بيتقرا في نفس الخط الزمني: نف
     aud('a_dup', 'create', '2026-12-05T09:03:00.000Z'),
   ]);
   // صف نظام مكتوب لنفس الحدث في نفس الثانية ← سطر السجل بتاعه بيتجاهل (مصدرين لنفس الحدث)
-  await env.DB.prepare("INSERT INTO entity_messages(id,entity_type,entity_id,kind,body,created_by,created_at) VALUES('m_sys','family',?1,'system','تم إنشاء فاتورة','module:billing','2026-12-05T09:03:00.000Z')").bind(family.id).run();
+  // صف نظام حقيقي بيحمل اسم الفاعل (زي invoice.created بعد الإصلاح) — ده اللي بيستبعد سطر السجل المكرر
+  await env.DB.prepare("INSERT INTO entity_messages(id,entity_type,entity_id,kind,body,created_by,created_at,meta_json) VALUES('m_sys','family',?1,'system','تم إنشاء فاتورة','module:billing','2026-12-05T09:03:00.000Z','[{\"field\":\"actor\",\"label\":\"أنشأها\",\"from\":null,\"to\":\"user:u_owner\"}]')").bind(family.id).run();
   const url = `/api/chatter/family/${family.id}`;
   const body = await (await call(rt, 'GET', url, { role: 'owner' })).json() as { rows: { id: string; kind: string; body: string; created_at: string }[]; next: string | null };
   const ids = body.rows.map((r) => r.id);
@@ -286,4 +287,17 @@ it('شاتر الأسرة بيجمع أحداث مستنداتها (فواتير
   expect(ids).not.toContain('audit:a_other'); // فاتورة أسرة تانية مش بتظهر
   expect(rows.find((r) => r.id === 'audit:a_inv')).toMatchObject({ kind: 'system', body: 'فاتورة: اتصدرت', author_name: 'مالك تجريبي' });
   expect(rows.find((r) => r.id === 'audit:a_pay')).toMatchObject({ body: 'دفعة: اتسجل', author_name: 'مالك تجريبي' });
+
+});
+
+it('صف نظام من غير اسم مايشيلش سطر السجل — الحدث بيفضل ظاهر بالاسم اللي في الداتابيز', async () => {
+  const { family } = await createCard('+12025550160');
+  const at = '2026-12-06T10:00:00.000Z';
+  await env.DB.prepare("INSERT INTO entity_messages(id,entity_type,entity_id,kind,body,created_by,created_at) VALUES('m_empty','family',?1,'system','حدث قديم','module:billing',?2)").bind(family.id, at).run();
+  await env.DB.prepare("INSERT INTO audit_log(id,user_id,actor,entity,entity_id,action,before_json,after_json,request_id,at) VALUES('a_named',NULL,'user:u_owner','families',?1,'update',?2,?3,NULL,?4)").bind(family.id, JSON.stringify({ next_step: 'a' }), JSON.stringify({ next_step: 'b' }), at).run();
+  const rows = (await (await call(rt, 'GET', '/api/chatter/family/' + family.id, { role: 'owner' })).json() as { rows: { id: string; author_name: string | null; meta: { field: string }[] | null }[] }).rows;
+  const row = rows.find((r) => r.id === 'audit:a_named');
+  // الحدث اللي في الداتابيز مايتشالش لصالح صف نظام فاضي، واسم الفاعل بيوصل للشاشة
+  expect(row).toBeDefined();
+  expect(row!.author_name).toBe('مالك تجريبي');
 });

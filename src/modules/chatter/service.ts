@@ -194,6 +194,8 @@ export async function list(ctx: Ctx, entityType: EntityType, entityId: string, b
     if (parts.length !== 2 || !at || at.length > 40 || !Number.isFinite(Date.parse(at)) || !idOk(id)) throw new ApiError('validation', 'invalid chatter cursor', 'field_invalid_format', 'before');
     cursor = [at, id];
   }
+  // صف النظام بيستبعد سطر السجل بنفس الثانية بس لو الصف نفسه شايل اسم الفاعل — صف نظام فاضي
+  // مايشيلش الحدث، وإلا الحدث بيختفي من الشاشة ومعاه الاسم اللي في الداتابيز.
   // الخط الزمني كله استعلام واحد: رسائل الكيان + صفوف سجل المراجعة، مدموجين بنفس الترتيب ونفس المؤشر.
   // الدمج في اللاير (هنا) مرة واحدة، فأي شاشة بتركّب Chatter بتاخد نفس السجل من غير ربط يدوي.
   const audit = auditScope(entityType, entityId, ctx.auth);
@@ -209,7 +211,8 @@ export async function list(ctx: Ctx, entityType: EntityType, entityId: string, b
        FROM audit_log a
       WHERE (${audit.sql}) AND ${CHATTER_AUDIT_FILTER}
         AND NOT EXISTS (SELECT 1 FROM entity_messages m2
-                         WHERE m2.entity_type = ? AND m2.entity_id = ? AND m2.kind = 'system' AND m2.created_at = a.at)`);
+                         WHERE m2.entity_type = ? AND m2.entity_id = ? AND m2.kind = 'system' AND m2.created_at = a.at
+                           AND (m2.created_by GLOB 'user:*' OR EXISTS (SELECT 1 FROM json_each(m2.meta_json) j WHERE json_extract(j.value, '$.field') = '${ACTOR_FIELD}')))`);
   const rows = (await ctx.db.prepare(
     `WITH merged AS (${branches.join(' UNION ALL ')})
      SELECT id, kind, body, meta_json, author, created_at, audit_action, audit_entity, audit_before, audit_after, audit_reason,

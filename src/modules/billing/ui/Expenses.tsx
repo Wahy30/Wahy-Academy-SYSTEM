@@ -119,7 +119,7 @@ function Screen({me,initialView}:{me:Me;initialView:'list'|'new'}){
  }
  function newExpense(){if(busy||reviewRef.current||!expenseGrant(me))return;setListOpen(false);setRecord(null);setBase(initialExpense());setInput(initialExpense());setEditing(true);setFeedback(null);setCancelReason('');setVoidReason('');}
  function openExpense(r:ExpenseDocumentRow){if(busy||reviewRef.current||!expenseReadGrant(me))return;setRecord({expense_id:r.expense_id,version:r.version,terminal:r.status!=='draft',categoryCode:r.category_code,categoryLabel:r.category_label});setListOpen(false);setBase(initialExpense());setInput(initialExpense());setEditing(false);setFeedback(null);setCancelReason('');setVoidReason('');recordHistory.openPanel(r.expense_id);}
- function leaveList(){setPendingList(false);setRecord(null);setBase(initialExpense());setInput(initialExpense());setEditing(false);setFeedback(null);setListOpen(true);setCancelReason('');setVoidReason('');}
+ function leaveList(){setPendingList(false);recordHistory.closePanel();setRecord(null);setBase(initialExpense());setInput(initialExpense());setEditing(false);setFeedback(null);setListOpen(true);setCancelReason('');setVoidReason('');}
  function requestList(){if(busy||reviewRef.current)return;if(expenseDirty)setPendingList(true);else leaveList();}
  async function saveAndReturn(){if(busy||reviewRef.current)return;const i=buildExpenseIntent();if(!i){setPendingList(false);return;}reviewRef.current=i;setReview(i);const ok=await send();if(ok)leaveList();else setPendingList(false);}
  const busyReason=busy?'في عملية لسه نتيجتها مش مؤكدة أو جاري تنفيذها. راجع نتيجتها الأول.':null;

@@ -17,7 +17,7 @@ export function SystemHealth({me}:{me:Me}){
 }
 function Screen({me}:{me:Me}){
   const data=useResource('system-health',s=>loadSystemHealth(me,s));
-  return <section className="reports-screen" dir="rtl"><PageHeader title="صحة السيستم" action={<button type="button" onClick={data.reload}>تحديث</button>}><p className="reports-intro">المهام الدورية والأحداث والمهام المجدولة والأرقام اليومية. أي فشل بيطلع كمان مهمة تنبيه للإدارة.</p></PageHeader>
+  return <section className="reports-screen" dir="rtl"><PageHeader action={<button type="button" onClick={data.reload}>تحديث</button>}><p className="reports-intro">المهام الدورية والأحداث والمهام المجدولة والأرقام اليومية. أي فشل بيطلع كمان مهمة تنبيه للإدارة.</p></PageHeader>
     <ReportResult resource={data.resource} reload={data.reload}>{r=><>
       <p className="reports-period">آخر قراءة: {formatInstant(r.asOf)}</p>
       <ListView label="المهام الدورية" rows={[{label:'كل 5 دقايق',c:r.cron.every5m},{label:'اليومي',c:r.cron.daily}]} rowKey={x=>x.label} tableLayout="plain" columns={[

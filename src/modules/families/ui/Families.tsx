@@ -88,7 +88,7 @@ export function Families({me,initialId,onOpenInvoice,onOpenStatement}:{me:Me;ini
   const labels=useResource(readFamilies(me)?'families-labels':null,familyLabels,LABELS_STALE_MS);
   const allowed=writeFamilies(me)&&seePhones(me), labelData=labels.resource.status==='ready'?labels.resource.data:null;
   const open=(id:string)=>setView({kind:'detail',id}),back=()=>setView({kind:'list'});
-  return <section><PageHeader title="الأسر"><p className="hint">إدارة بيانات العملاء والمتابعة. المرحلة هنا محفوظة مؤقتًا وقد تتأخر دقايق؛ المرحلة الفعلية في لوحة المبيعات.</p></PageHeader>
+  return <section><PageHeader><p className="hint">إدارة بيانات العملاء والمتابعة. المرحلة هنا محفوظة مؤقتًا وقد تتأخر دقايق؛ المرحلة الفعلية في لوحة المبيعات.</p></PageHeader>
     {(view.kind==='list'||view.kind==='lost')&&readFamilies(me)&&<div className="screen-actions"><button type="button" className="link" aria-pressed={view.kind==='list'} onClick={back}>كل الأسر</button><button type="button" className="link" aria-pressed={view.kind==='lost'} onClick={()=>setView({kind:'lost'})}>عملاء يحتاجون متابعة</button></div>}
     {labels.resource.status==='idle'&&<EmptyState message="الصفحة مش متاحة لحسابك."/>}{labels.resource.status==='error'&&<ErrorState message={labels.resource.message} retry={labels.reload}/>}
     {/* أداء (5 ديسمبر): القايمة بتبدأ طلبها بالتوازي مع اللابلز بدل ما تستناها — كانت waterfall بطلبين ورا بعض.

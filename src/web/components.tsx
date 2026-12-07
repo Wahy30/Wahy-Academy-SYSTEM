@@ -98,8 +98,10 @@ export function CairoDateTimeField({ label, value, onChange, disabled, required 
 }
 
 /** تاريخ بس (بدون وقت) بتوقيت القاهرة — لحقول زي تاريخ الدفع اللي مش محتاجة ساعة (ملاحظة QA 5 ديسمبر). */
-export function CairoDateField({ label, value, onChange, disabled, required }: { label: string; value: string; onChange: (value: string) => void; disabled?: boolean; required?: boolean }) {
-  return <label>{label}<input type="date" dir="ltr" required={required} disabled={disabled} value={value} onChange={(e) => onChange(e.target.value)} /></label>;
+export function CairoDateField({ label, value, onChange, disabled, required, id, max, bare }: { label: string; value: string; onChange: (value: string) => void; disabled?: boolean; required?: boolean; id?: string; max?: string; bare?: boolean }) {
+  // bare: الحقل جوه FormField اللي بيعمل الليبل، فبنكرر الليبل هنا (نفس قاعدة DateField). aria-label بيفضل عشان القارئ.
+  const input = <input id={id} type="date" dir="ltr" max={max} aria-label={label} required={required} disabled={disabled} value={value} onChange={(e) => onChange(e.target.value)} />;
+  return bare ? input : <label>{label}{input}</label>;
 }
 
 // الحوار انتقل لـ src/web/dialog.tsx (مرحلة D)؛ التصدير من هنا بيفضل زي ما هو للشاشات اللي بتستورده.

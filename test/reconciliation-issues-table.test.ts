@@ -3,7 +3,8 @@
 // والبند اللي تاريخه مش معروف بيفضل يمنع)، وإعادة الحساب idempotent، وبوّابة الإقفال بتقارن بند بند.
 import { beforeAll, it } from 'vitest';
 import { createCard } from './support/families-harness';
-import { env, expect, resetFamilies, admin, ctx, run, ulid } from './support/accounting-review-2';
+import { env, expect, resetFamilies, admin, owner, ctx, run, ulid } from './support/accounting-review-2';
+import { recomputeReconciliation } from '../src/modules/billing/ledger-reconciliation';
 import { recomputeAll, periodEquivalence, tableIssueSet, viewIssueSet, computeFingerprint, readFingerprint, recomputeAndVerify, recomputeIfStale, derivedRowCount, saveFingerprint } from '../src/modules/billing/reconciliation-issues-store';
 
 beforeAll(resetFamilies, 120000);
@@ -72,3 +73,21 @@ it('مسح الجدول المشتق من غير تغيير في المصدر ب
   expect((await recomputeIfStale(env.DB)).recomputed).toBe(true);
   expect((await recomputeIfStale(env.DB)).recomputed).toBe(false);
 });
+
+// قرار الأب ٧ ديسمبر ٢٠٢٦: إعادة الحساب فعل صريح مسجّل — الحساب برّه، والكتابة (البنود + صف التدقيق) في batch واحد،
+// وإعادة حساب من غير أثر في السجل أسوأ من إعادة حساب فشلت.
+it('إعادة الحساب: صف تدقيق واحد باسم الفاعل في نفس المعاملة، والمحاسب مرفوض', async () => {
+  const count = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE entity='reconciliation_issues' AND action='recompute'").first<{ n: number }>())!.n;
+  const before = await count();
+  const r = await recomputeReconciliation(ctx(owner));
+  expect(Number.isSafeInteger(r.before)).toBe(true); expect(Number.isSafeInteger(r.after)).toBe(true);
+  expect(Array.isArray(r.added)).toBe(true); expect(Array.isArray(r.removed)).toBe(true); expect(typeof r.at).toBe('string');
+  expect(await count()).toBe(before + 1);
+  const row = (await env.DB.prepare("SELECT actor,user_id,before_json,after_json,reason FROM audit_log WHERE entity='reconciliation_issues' AND action='recompute' ORDER BY at DESC LIMIT 1").first<{ actor: string; user_id: string; before_json: string; after_json: string; reason: string }>())!;
+  expect(row.actor).toBe('user:' + owner.userId); expect(row.user_id).toBe(owner.userId);
+  expect(JSON.parse(row.before_json)).toHaveProperty('issues'); expect(JSON.parse(row.after_json)).toHaveProperty('added');
+  expect(row.reason).toContain('إعادة حساب');
+  // المحاسب بيقرا المطابقة وبيسجّل مصروف، بس إعادة الحساب مش من حقه.
+  await expect(recomputeReconciliation(ctx({ kind: 'user', userId: 'u_accountant', role: 'accountant' }))).rejects.toMatchObject({ code: 'forbidden' });
+  expect(await count()).toBe(before + 1);
+}, 120000);

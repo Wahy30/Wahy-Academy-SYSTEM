@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
-import { ErrorState, LoadingState, EmptyState } from '../../../web/components';
+import { ErrorState, LoadingState, EmptyState, DateField } from '../../../web/components';
 import { localDate, CAIRO_TZ } from '../../../shared/time';
 import { getTeacherProfile, teacherBookable, TEACHER_NO_ACCOUNT_REASON, type Teacher } from '../../teachers/ui/client';
 import { TRIAL_MIN_MINUTES, TRIAL_MAX_MINUTES, SLOTS_DEFAULT_DAYS, SLOTS_MAX_DAYS } from '../keys';
@@ -45,7 +45,7 @@ export function BookingForm({me,teachers,old,knownFamily,busy,refreshToken,onSav
       {teacherRead.resource.status==='loading'&&<LoadingState/>}{teacherRead.resource.status==='error'&&<ErrorState message={teacherRead.resource.message} retry={teacherRead.reload}/>}
       {teacher&&!teacher.active&&<EmptyState message="المدرس الحالي مش نشط."/>}
       <label>مدة التجربة بالدقائق<input type="number" min={TRIAL_MIN_MINUTES} max={TRIAL_MAX_MINUTES} step={1} required value={duration} onChange={e=>{setDuration(e.target.value);clearSlots();}}/></label>
-      <label>من تاريخ أوقات التدريس المتاحة<input type="date" required value={chosenFrom} onChange={e=>{setFrom(e.target.value);clearSlots();}}/></label><p className="hint">بداية البحث حسب منطقة إتاحة المدرس: <span dir="ltr">{zone??'مش محدد'}</span></p>
+      <DateField label="من تاريخ أوقات التدريس المتاحة" value={chosenFrom} onChange={v=>{setFrom(v);clearSlots();}} /><p className="hint">بداية البحث حسب منطقة إتاحة المدرس: <span dir="ltr">{zone??'مش محدد'}</span></p>
       <label>عدد أيام البحث<input type="number" required min={1} max={SLOTS_MAX_DAYS} value={days} onChange={e=>{setDays(e.target.value);clearSlots();}}/></label>
       <button className="primary-action" type="submit" disabled={!canSearch||duration===''}>عرض المواعيد الفاضية</button>
     </fieldset></form>

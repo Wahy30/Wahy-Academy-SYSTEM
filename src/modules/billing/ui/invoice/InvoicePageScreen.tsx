@@ -7,6 +7,7 @@ import { TableScroll } from '../../../../web/list/TableScroll';
 import { Money, RECORD_PAYMENT_NOTE, UnavailableInline, noInvoiceReference } from '../parts';
 import { settlementHeadline, settlementText } from '../../settlement-labels';
 import { ReasonedButton } from '../../../../web/disabled-reason';
+import { ActionBar, ActionButton, LOCAL_ACTION, type ActionTone, type ActionView } from '../../../../web/actions';
 import { returnToDraft, validId, draftIssueFailure, canRecord } from '../client';
 import { CONFIRM_CONFLICTS } from './client';
 import { InvoicePrintPages } from './InvoicePrintPages';
@@ -29,7 +30,7 @@ import { Notebook } from '../../../../web/form/notebook/Notebook';
  * GET /billing/invoices/:id/page. الفعل غير المصرّح به مخفي، والمصرّح به غير المؤهل معطّل بسبب آمن.
  * الشارات: المستند «مسودة/صادرة/ملغاة/رجعت لمسودة»، والسداد «غير مسددة/مسددة جزئيًا/مسددة» (قاموس واحد).
  */
-type Action = { visible: boolean; allowed: boolean; reason?: string };
+type Action = ActionView;
 type Line = { subscription_id: string; amount: number; discount_amount: number; child_name: string | null; package_key: string | null };
 type DraftDoc = { id: string; family_id: string; reference: string | null; period_start: string; period_end: string; due_date: string; currency: 'USD' | 'EGP'; subtotal: number; discount_total: number; total: number; status: string; family_name: string | null; lines: Line[]; returned?: boolean; origin_invoice_id?: string | null };
 type IssuedDoc = { invoice: { id: string; family_id: string; period_start: string; period_end: string; due_date: string; currency: 'USD' | 'EGP'; subtotal: number; discount_total: number; total: number; status: string }; reference?: string | null; family_name: string | null; paid_amount?: number | null; credit_applied?: number | null; credit_note_reduction?: number | null; remaining?: number | null; lines: Line[]; returned_as_credit?: number | null };
@@ -109,13 +110,8 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
     : { id: c.id, at: c.at, text: actorDisplayName(c as never) + ' — ' + describeEvent(c as never), note: false }), [data]);
   // أرصدة متاحة للأسرة: بس اللي ليه رصيد فعلي، والقسم كله بيختفي لو القائمة فاضية.
   const creditLots = (data?.balances?.lots ?? []).filter(l => typeof l.available === 'number' && l.available > 0);
-  const btn = (key: string, label: string, onClick: () => void, cls = 'billing-secondary') => {
-    const a = actions[key]; if (!a?.visible) return null;
-    // قاعدة أحمد 7 ديسمبر 2026: السبب نص ظاهر تحت الأزرار، مش tooltip. كل سبب بيتكتب مرة واحدة في البلوك تحت،
-    // والزرار مربوط بيه بـaria-describedby — فمفيش تكرار لنفس السبب على أكتر من زرار.
-    // قاعدة 7 ديسمبر 2026: كل زرار مقفول ليه سطره هو، ومربوط بيه لوحده — مش بلوك مشترك.
-    return <ReasonedButton type="button" className={cls} disabled={!a.allowed || busy} reason={a.allowed ? null : a.reason ?? 'الإجراء مش متاح حاليًا.'} onClick={onClick}>{label}</ReasonedButton>;
-  };
+  // كمبوننت الزراير الموحّد: الأهلية والسبب من رد السيرفر بس، والترتيب والشكل من ActionBar.
+  const act_ = (key: string, label: string, onClick: () => void, tone: ActionTone = 'secondary') => <ActionButton key={key} action={actions[key]} label={label} onClick={onClick} tone={tone} busy={busy} />;
   const blocked = (key: string) => { const a = actions[key]; return a && a.visible && !a.allowed ? a.reason ?? 'الإجراء مش متاح حاليًا.' : null; };
   const docBadge = isDraft ? DRAFT_LABELS[(data as { draft: DraftDoc }).draft.status] ?? 'مسودة' : data?.invoice?.status === 'void' ? ((data as { returned?: boolean }).returned ? 'رجعت لمسودة' : 'ملغاة') : 'صادرة';
   // قرار اللجنة 7 ديسمبر 2026: الصفحة بتعرض حالة التسوية المشتقة اللي السيرفر بيبعتها، مش العمود المخزّن —
@@ -168,23 +164,25 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   const badges = [docBadge, settleBadge ? settleText : null, !isDraft && data?.review ? 'تمت المراجعة' : null].filter((b): b is string => !!b);
   return <section className="invoice-route" aria-label="صفحة الفاتورة">
     <FormViewLayout record notices={<FormNotices label="تنبيهات الفاتورة" items={notices} />} statusbar={data && doc && <InvoiceStatusBar document={barDoc} settlement={barSettlement} coverage={coverage}>
-        {isDraft && onEditDraft && doc && btn('edit_draft', 'تعديل المسودة', () => onEditDraft(doc.family_id, (data as { draft: DraftDoc }).draft.id), 'primary-action')}
-        {isDraft && btn('confirm_draft', 'إصدار الفاتورة', () => void act(async () => {
+<ActionBar>
+                {isDraft && onEditDraft && doc && act_('edit_draft', 'تعديل المسودة', () => onEditDraft(doc.family_id, (data as { draft: DraftDoc }).draft.id), 'primary')}
+        {isDraft && act_('confirm_draft', 'إصدار الفاتورة', () => void act(async () => {
           // نفس نصوص تعارض الإصدار اللي المعالج بيستخدمها: تعارض الفترة بيقول السبب الحقيقي مش «السجل ده موجود قبل كده».
           const r = await api<{ invoice_id?: unknown }>('POST', '/billing/invoice-drafts/' + (data as { draft: DraftDoc }).draft.id + '/confirm', {}, undefined, CONFIRM_CONFLICTS).catch((e: unknown) => { throw draftIssueFailure(e); });
           const newId = typeof r?.invoice_id === 'string' ? r.invoice_id : null;
           if (newId && validId(newId) && onIssued) { leaving.current = true; onIssued(newId); }
           return r;
-        }, 'الفاتورة اتصدرت.'), 'primary-action')}
-        {isDraft && btn('cancel_draft', 'إلغاء المسودة', () => void act(() => api('POST', '/billing/invoice-drafts/' + (data as { draft: DraftDoc }).draft.id + '/cancel', { reason_code: 'correction' }), 'المسودة اتلغت.'))}
-        {isDraft && btn('delete_draft', 'إخفاء المسودة', () => setDeleteOpen(true), 'billing-danger')}
-        {!isDraft && onRecordPayment && canRecord(me) && btn('record_payment', 'تسجيل دفعة', () => onRecordPayment({ id, family_id: doc.family_id, family_name: family, currency }))}
-        {!isDraft && btn('credit_note', 'إضافة إشعار دائن', () => { setCnOpen(true); void api<{ creditable: number; reasons: string[] | null }>('GET', '/billing/invoices/' + id + '/credit').then(d => { setCnData({ creditable: d.creditable, reasons: d.reasons }); setCnReason(d.reasons?.[0] ?? ''); }).catch(() => setCnData(null)); })}
-        {!isDraft && btn('return_to_draft', 'إرجاع لمسودة', () => setReturnOpen(true))}
-        {!isDraft && btn('review', 'تمت المراجعة', () => void act(() => api('POST', '/billing/invoices/' + id + '/review', {}), 'اتسجلت المراجعة.'))}
-        {!isDraft && btn('preview', 'معاينة الصورة', () => setPreview(true))}
-        {!isDraft && <button type="button" className="invoice-secondary" disabled={printing||!!printUrl} title={printing||!!printUrl?'الملف بيتجهز…':undefined} onClick={() => void printNow()}>{printing ? 'بيتجهز للطباعة…' : 'طباعة PDF'}</button>}
-        <button type="button" className="link" onClick={onClose}>إغلاق</button>
+        }, 'الفاتورة اتصدرت.'), 'primary')}
+        {isDraft && act_('cancel_draft', 'إلغاء المسودة', () => void act(() => api('POST', '/billing/invoice-drafts/' + (data as { draft: DraftDoc }).draft.id + '/cancel', { reason_code: 'correction' }), 'المسودة اتلغت.'))}
+        {isDraft && act_('delete_draft', 'إخفاء المسودة', () => setDeleteOpen(true), 'danger')}
+        {!isDraft && onRecordPayment && canRecord(me) && act_('record_payment', 'تسجيل دفعة', () => onRecordPayment({ id, family_id: doc.family_id, family_name: family, currency }))}
+        {!isDraft && act_('credit_note', 'إضافة إشعار دائن', () => { setCnOpen(true); void api<{ creditable: number; reasons: string[] | null }>('GET', '/billing/invoices/' + id + '/credit').then(d => { setCnData({ creditable: d.creditable, reasons: d.reasons }); setCnReason(d.reasons?.[0] ?? ''); }).catch(() => setCnData(null)); })}
+        {!isDraft && act_('return_to_draft', 'إرجاع لمسودة', () => setReturnOpen(true))}
+        {!isDraft && act_('review', 'تمت المراجعة', () => void act(() => api('POST', '/billing/invoices/' + id + '/review', {}), 'اتسجلت المراجعة.'))}
+        {!isDraft && act_('preview', 'معاينة الصورة', () => setPreview(true))}
+        {!isDraft && <ActionButton key="print" tone="utility" action={LOCAL_ACTION} busy={printing || !!printUrl} label={printing ? 'بيتجهز للطباعة…' : 'طباعة PDF'} onClick={() => void printNow()} />}
+        <ActionButton key="close" tone="utility" action={LOCAL_ACTION} label="إغلاق" onClick={onClose} />
+        </ActionBar>
       </InvoiceStatusBar>} aside={data && doc && canReadChatter(me,isDraft?'invoice_draft':'invoice') && <aside><Chatter me={me} entityType={isDraft ? 'invoice_draft' : 'invoice'} entityId={chatterId} extra={chatterExtra} /></aside>}><FormSheet>
     {/* قاعدة 5 ديسمبر: الفعل اللي الحساب مايقدرش يعمله يختفي مع سطر بيقول مين المسؤول (QA: المحاسب شاف زر تسجيل دفعة وضغطه فرجع 403). */}
     {/* QA 5 ديسمبر: بعد «تأكيد وإصدار» الصفحة بتاخد ثواني لحد ما التحميل يخلص — هيكل تحميل بدل نص «جارٍ تحميل» أو «مش متاح». */}
@@ -264,7 +262,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
         </>}
         {/* DE-DISP-01 (QA 4 Dec 2026): لو فيه جزء محجوز، السطر ده بيقول السبب ببساطة قبل الزرار. */}
         {typeof data.balances.reserved === 'number' && data.balances.reserved > 0 && <p className="hint">الجزء المحجوز مربوط بطلب استرداد لسه مفتوح. بيتفك لوحده لما الطلب يتلغي أو يتقفل، وبعدها يبقى متاح للاستخدام.</p>}
-        {btn('apply_credit', 'استخدم رصيد الأسرة', openCredit)}
+        {act_('apply_credit', 'استخدم رصيد الأسرة', openCredit)}
       </section>}
       <Notebook<'payments' | 'credit_notes' | 'ledger'> label="تفاصيل الفاتورة" activeKey={tab} onChange={setTab} tabs={[
         { key: 'payments', label: 'الدفعات', content: (!data.payments ? <p>{doc.status === 'draft' ? 'مفيش دفعات على المسودة.' : 'الدفعات مش متاحة لحسابك.'}</p> : data.payments.length === 0 ? <p>مفيش دفعات على الفاتورة.</p> : <TableScroll label="الدفعات" className="table-scroll"><table className="billing-table"><thead><tr><th>الرقم</th><th>التاريخ</th><th>وقت التسجيل</th><th>إجمالي الدفعة</th><th>الحالة</th></tr></thead><tbody>{data.payments.map(p => <tr key={p.id}><td>{p.reference ? <bdi dir="ltr">{p.reference}</bdi> : <UnavailableInline />}</td><td>{formatBusinessDate(p.paid_at, 'مش متاح')}</td><td>{formatInstant(p.created_at, undefined, 'مش متاح')}</td><td><Money amount={p.amount} currency={p.currency} /></td><td>{p.reversed ? 'معكوسة' : 'غير معكوسة'}</td></tr>)}</tbody></table></TableScroll>) },

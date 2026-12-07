@@ -1,0 +1,58 @@
+import { Children, isValidElement, type ReactElement, type ReactNode } from 'react';
+import { ReasonedButton } from '../disabled-reason';
+import './actions.css';
+
+/**
+ * كمبوننت الزراير الموحّد (قرار أحمد 7 ديسمبر 2026 — «كمبوننت واحد»، زي ViewButton في أودو بس الأهلية من السيرفر).
+ *
+ * السيرفر هو اللي بيقرر لكل إجراء: `visible` (يظهر ولا لأ)، `allowed` (يتضغط ولا لأ)، و`reason` (ليه مقفول).
+ * القاعدة اللي السيرفر بيمشي عليها:
+ *  - الإجراء اللي مالوش معنى في الحالة دي خالص (دفعة على فاتورة مسددة، إرجاع ملغاة لمسودة) ← `visible=false`.
+ *  - الإجراء اللي المستخدم متوقعه بس فيه عائق يتحل (فترة مقفولة، دفعة مربوطة) ← ظاهر مقفول وتحته سببه.
+ * الشاشة مبتحسبش أهلية بنفسها: بتسلّم الرد للكمبوننت ده وبس.
+ */
+export type ActionView = { visible: boolean; allowed: boolean; reason?: string };
+export type ActionTone = 'primary' | 'secondary' | 'danger' | 'utility';
+export const ACTION_UNAVAILABLE = 'الإجراء مش متاح حاليًا.';
+const TONE_ORDER: Record<ActionTone, number> = { primary: 0, secondary: 1, danger: 2, utility: 3 };
+
+export type ActionButtonProps = {
+  action: ActionView | null | undefined;
+  label: ReactNode;
+  onClick: () => void;
+  tone?: ActionTone;
+  /** طلب شغّال: الزرار بيتقفل مؤقتًا من غير سطر سبب (مش عائق، ده انتظار). */
+  busy?: boolean;
+  /** داخلي: ActionBar بيرقّي أول إجراء متاح لأساسي لو مفيش أساسي ظاهر. */
+  promoted?: boolean;
+  className?: string;
+};
+
+export function ActionButton({ action, label, onClick, tone = 'secondary', busy = false, promoted = false, className }: ActionButtonProps) {
+  if (!action?.visible) return null;
+  const shown: ActionTone = promoted ? 'primary' : tone;
+  const reason = action.allowed ? null : action.reason ?? ACTION_UNAVAILABLE;
+  return <ReasonedButton type="button" data-tone={shown} className={'wahy-action wahy-action-' + shown + (className ? ' ' + className : '')}
+    disabled={!action.allowed || busy} aria-busy={busy || undefined} reason={reason} onClick={onClick}>{label}</ReasonedButton>;
+}
+
+/** إجراء محلي مش جاي من السيرفر (طباعة، إغلاق): ظاهر ومسموح دايمًا. */
+export const LOCAL_ACTION: ActionView = { visible: true, allowed: true };
+
+type ActionChild = ReactElement<ActionButtonProps>;
+const isAction = (c: ReactNode): c is ActionChild => isValidElement(c) && c.type === ActionButton;
+
+/**
+ * شريط الإجراءات: ترتيب ثابت في كل السيستم — الأساسي، بعده الثانوي، بعده الخطر، وفي الآخر الأدوات (طباعة/إغلاق).
+ * لو مفيش أساسي ظاهر ومسموح، أول ثانوي مسموح بياخد شكل الأساسي (زي أودو: زرار واحد ملوّن على الأكتر).
+ */
+export function ActionBar({ children }: { children?: ReactNode }) {
+  const items = Children.toArray(children).filter(isAction).filter(c => c.props.action?.visible);
+  const sorted = items.map((c, i) => ({ c, i })).sort((a, b) => (TONE_ORDER[a.c.props.tone ?? 'secondary'] - TONE_ORDER[b.c.props.tone ?? 'secondary']) || a.i - b.i).map(x => x.c);
+  const hasPrimary = sorted.some(c => c.props.tone === 'primary' && c.props.action?.allowed);
+  const promoteKey = hasPrimary ? null : sorted.find(c => (c.props.tone ?? 'secondary') === 'secondary' && c.props.action?.allowed)?.key ?? null;
+  return <>{sorted.map(c => {
+    const demote = c.props.tone === 'primary' && !c.props.action?.allowed;
+    return <ActionButton {...c.props} key={c.key} tone={demote ? 'secondary' : c.props.tone} promoted={c.key === promoteKey} />;
+  })}</>;
+}

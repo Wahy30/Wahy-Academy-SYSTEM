@@ -55,11 +55,21 @@
 
 /* الحاوية اللي الشريط بيتحط جواها في شاشة الفاتورة:
    position:relative عشان الشريط يتثبت على ركنها، وoverflow:hidden عشان ما يطلعش بره الكارت.
-   الإزاحة على **رأس المستند بس** (أول عنصر)، مش margin على الكارت كله — وتحت ٤٨٠px الشريط
-   مختفي فمفيش إزاحة أصلًا. */
+
+   عيب 7 ديسمبر 2026: القاعدة كانت `.invoice-doc > :first-child` — والشريط نفسه هو أول عنصر
+   جوه `.invoice-doc`، فالقاعدة كانت بتصيب الشريط (ومالهاش أي أثر على عنصر مطلق) وتسيب العنوان
+   من غير إزاحة خالص على الشاشة الحقيقية. الإزاحة دلوقتي على عناصر الرأس بالاسم:
+   العنوان، وسطر الأسرة اللي بعده، والشارات. الشريط مش منهم.
+
+   الإزاحة على **رأس المستند بس**، مش margin على الكارت كله — وتحت ٤٨٠px الشريط مختفي فمفيش
+   إزاحة أصلًا. */
 .invoice-doc { position: relative; overflow: hidden; }
-.invoice-doc > :first-child { max-inline-size: calc(100% - 250px); }
+.invoice-doc > .invoice-title-wrap,
+.invoice-doc > .invoice-title-wrap + p,
+.invoice-doc > .invoice-badges { max-inline-size: calc(100% - 250px); }
 @media (max-width: 480px) {
   .state-ribbon { display: none; }
-  .invoice-doc > :first-child { max-inline-size: 100%; }
+  .invoice-doc > .invoice-title-wrap,
+  .invoice-doc > .invoice-title-wrap + p,
+  .invoice-doc > .invoice-badges { max-inline-size: 100%; }
 }

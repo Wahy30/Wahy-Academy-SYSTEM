@@ -51,7 +51,7 @@ async function invoice(f:Fixture,start='2026-01-01',end='2026-02-01'){
   return (await confirmInvoiceDraft(ctx(),{draft_id:d.draft_id})).invoice_id;
 }
 async function paid(f:Fixture,i:string){
-  const p=await record(ctx(owner),{family_id:f.f,amount:1000,currency:'USD',paid_at:at,idempotency_key:key(),allocations:[{invoice_id:i,amount:1000}]});
+  const p=await record(ctx(admin),{family_id:f.f,amount:1000,currency:'USD',paid_at:at,idempotency_key:key(),allocations:[{invoice_id:i,amount:1000}]});
   await backfillLedgerSource(ctx(),{source_type:'payment',source_id:p.payment_id});return p.payment_id;
 }
 
@@ -60,7 +60,7 @@ it('credit left by a reversed payment can be refunded in cash: debit family cred
   for(const s of ['invoice','payment','payment_reversal','refund','journal_reversal'])await enable(s);
   await run('INSERT INTO settings(id,key,value_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?4)',ulid(),REFUND_ENABLE_KEY,'true',at);
   const f=await fixture(),i=await invoice(f),p=await paid(f,i);
-  await reversePayment(ctx(),{payment_id:p,currency:'USD',mode:'to_credit',reason_code:'other',reversal_reason:'إلغاء الفاتورة: تجربة',idempotency_key:key()});
+  await reversePayment(ctx(owner),{payment_id:p,currency:'USD',mode:'to_credit',reason_code:'other',reversal_reason:'إلغاء الفاتورة: تجربة',idempotency_key:key()});
   const lot=(await readFamilyCredit(ctx(owner),{family_id:f.f,currency:'USD'})).lots[0]!;expect(lot.balance).toBe(1000);
   const a=await stmt('SELECT id FROM payment_allocations WHERE payment_id=?1',p).first<{id:string}>();if(!a)throw Error('missing allocation');
   const ask=(amount:number,k:string)=>createRefundApproval(ctx(owner),{payment_id:p,amount,currency:'USD',reason_code:'service_cancelled',allocations:[{allocation_id:a.id,amount}],idempotency_key:k,requester_user_id:'u_admin',credit_lot_id:lot.id});
@@ -83,7 +83,7 @@ it('refund facts: credit-lot refund after reversal-to-credit stays valid; cash r
   for(const s of ['invoice','payment','payment_reversal','refund','journal_reversal'])await enable(s);
   if(!(await stmt('SELECT 1 FROM settings WHERE key=?1 AND deleted_at IS NULL',REFUND_ENABLE_KEY).first()))await run('INSERT INTO settings(id,key,value_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?4)',ulid(),REFUND_ENABLE_KEY,'true',at);
   const f=await fixture(),i=await invoice(f),p=await paid(f,i);
-  await reversePayment(ctx(),{payment_id:p,currency:'USD',mode:'to_credit',reason_code:'other',reversal_reason:'إلغاء الفاتورة: تجربة',idempotency_key:key()});
+  await reversePayment(ctx(owner),{payment_id:p,currency:'USD',mode:'to_credit',reason_code:'other',reversal_reason:'إلغاء الفاتورة: تجربة',idempotency_key:key()});
   const lot=(await readFamilyCredit(ctx(owner),{family_id:f.f,currency:'USD'})).lots[0]!;
   const a=await stmt('SELECT id FROM payment_allocations WHERE payment_id=?1',p).first<{id:string}>();if(!a)throw Error('missing allocation');
   const k=key(),approval=await createRefundApproval(ctx(owner),{payment_id:p,amount:400,currency:'USD',reason_code:'service_cancelled',allocations:[{allocation_id:a.id,amount:400}],idempotency_key:k,requester_user_id:'u_admin',credit_lot_id:lot.id});
@@ -93,7 +93,7 @@ it('refund facts: credit-lot refund after reversal-to-credit stays valid; cash r
   // حالة كاش على دفعة متعكسة: صف تركيبي (مصدر refund مقفول عشان تريجر القيد النشط يتخطى) — لازم يفضل invalid.
   // أسرة تانية مستقلة (حارس 0029 بيرفض مرتجع لو فيه payments بنوع refund في نفس النسب): دفعة اتعكست لرصيد وعليها مرتجع كاش تركيبي.
   const f2=await fixture(),i2=await invoice(f2),p2=await paid(f2,i2);
-  await reversePayment(ctx(),{payment_id:p2,currency:'USD',mode:'to_credit',reason_code:'other',reversal_reason:'إلغاء الفاتورة: تجربة ٢',idempotency_key:key()});
+  await reversePayment(ctx(owner),{payment_id:p2,currency:'USD',mode:'to_credit',reason_code:'other',reversal_reason:'إلغاء الفاتورة: تجربة ٢',idempotency_key:key()});
   const a2=(await stmt('SELECT id FROM payment_allocations WHERE payment_id=?1',p2).first<{id:string}>())!;
   // حماية الصفوف الجديدة: تريجر 0127 بيمنع إنشاء مرتجع كاش على دفعة متعكسة من الأساس.
   await expect(createRefundApproval(ctx(owner),{payment_id:p2,amount:100,currency:'USD',reason_code:'service_cancelled',allocations:[{allocation_id:a2.id,amount:100}],idempotency_key:key(),requester_user_id:'u_admin'})).rejects.toThrow();
@@ -116,7 +116,7 @@ it('same credit lot cannot be refunded twice: reservation blocks a second approv
   await run('INSERT OR IGNORE INTO settings(id,key,value_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?4)',ulid(),REFUND_ENABLE_KEY,'true',at);
   await run('UPDATE settings SET value_json=?1 WHERE key=?2','true',REFUND_ENABLE_KEY);
   const f=await fixture(),i=await invoice(f),p=await paid(f,i);
-  await reversePayment(ctx(),{payment_id:p,currency:'USD',mode:'to_credit',reason_code:'other',reversal_reason:'إلغاء الفاتورة: تجربة',idempotency_key:key()});
+  await reversePayment(ctx(owner),{payment_id:p,currency:'USD',mode:'to_credit',reason_code:'other',reversal_reason:'إلغاء الفاتورة: تجربة',idempotency_key:key()});
   const lot=(await readFamilyCredit(ctx(owner),{family_id:f.f,currency:'USD'})).lots.find(l=>l.balance>0)!;expect(lot.balance).toBeGreaterThan(0);
   const a=await stmt('SELECT id FROM payment_allocations WHERE payment_id=?1',p).first<{id:string}>();if(!a)throw Error('missing allocation');
   const ask=(amount:number,k:string)=>createRefundApproval(ctx(owner),{payment_id:p,amount,currency:'USD',reason_code:'service_cancelled',allocations:[{allocation_id:a.id,amount}],idempotency_key:k,requester_user_id:'u_admin',credit_lot_id:lot.id});

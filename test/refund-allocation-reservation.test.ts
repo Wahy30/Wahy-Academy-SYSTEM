@@ -33,7 +33,7 @@ async function setup(){
 async function legacyPayment(){
   const f=(await createCard('+1214555'+String(++phone).padStart(4,'0'))).family.id,ids=[ulid(),ulid()];
   for(const [i,total] of [600,400].entries())await run("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at) VALUES(?1,?2,'2026-01-01','2026-02-01','2026-01-05','USD',?3,0,?3,'open',?4,?4)",ids[i],f,total,at);
-  const payment=await record(ctx(owner),{family_id:f,amount:1000,currency:'USD',paid_at:at,idempotency_key:key(),allocations:ids.map((invoice_id,i)=>({invoice_id,amount:i===0?600:400}))});
+  const payment=await record(ctx(admin),{family_id:f,amount:1000,currency:'USD',paid_at:at,idempotency_key:key(),allocations:ids.map((invoice_id,i)=>({invoice_id,amount:i===0?600:400}))});
   const allocations=(await stmt('SELECT id,amount FROM payment_allocations WHERE payment_id=?1 ORDER BY amount DESC',payment.payment_id).all<{id:string;amount:number}>()).results;
   return {paymentId:payment.payment_id,allocations};
 }

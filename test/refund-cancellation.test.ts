@@ -52,7 +52,7 @@ async function legacyPayment(){
   const f=(await createCard('+1212555'+String(++phone).padStart(4,'0'))).family.id,ids=[ulid(),ulid()];
   for(const [i,total] of [600,400].entries())await run("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at) VALUES(?1,?2,'2026-01-01','2026-02-01','2026-01-05','USD',?3,0,?3,'open',?4,?4)",ids[i],f,total,at);
   // المالك هو اللي بيسجل الدفعة عشان الأدمن يقدر يعكسها (الحارس بيمنع المسجّل يعكس بنفسه).
-  const payment=await record(ctx(owner),{family_id:f,amount:1000,currency:'USD',paid_at:at,idempotency_key:key(),allocations:ids.map((invoice_id,i)=>({invoice_id,amount:i===0?600:400}))});
+  const payment=await record(ctx(admin),{family_id:f,amount:1000,currency:'USD',paid_at:at,idempotency_key:key(),allocations:ids.map((invoice_id,i)=>({invoice_id,amount:i===0?600:400}))});
   const allocations=(await stmt('SELECT id,amount FROM payment_allocations WHERE payment_id=?1 ORDER BY amount DESC',payment.payment_id).all<{id:string;amount:number}>()).results;
   return {f,paymentId:payment.payment_id,allocations};
 }
@@ -68,7 +68,7 @@ async function managedPayment(){
   await run("INSERT INTO subscriptions(id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,start_date,schedule_tz,created_at,updated_at) VALUES(?1,?2,?3,?4,'pkg_m30_w2',1000,'USD','2026-01-01','Africa/Cairo',?5,?5)",sub,child,f,t,at);
   const discount={mode:'amount',value:0},d=await createInvoiceDraft(ctx(),{family_id:f,period_start:'2026-01-01',period_end:'2026-02-01',due_date:'2026-01-05',currency:'USD',discount,lines:[{subscription_id:sub,currency:'USD',amount:1000,discount}]});
   const invoice_id=(await confirmInvoiceDraft(ctx(),{draft_id:d.draft_id})).invoice_id;
-  const payment=await record(ctx(owner),{family_id:f,amount:1000,currency:'USD',paid_at:at,idempotency_key:key(),allocations:[{invoice_id,amount:1000}]});
+  const payment=await record(ctx(admin),{family_id:f,amount:1000,currency:'USD',paid_at:at,idempotency_key:key(),allocations:[{invoice_id,amount:1000}]});
   const allocations=(await stmt('SELECT id,amount FROM payment_allocations WHERE payment_id=?1',payment.payment_id).all<{id:string;amount:number}>()).results;
   return {f,sub,paymentId:payment.payment_id,allocations};
 }
@@ -104,7 +104,7 @@ it('cash refund cancel: owner only, reversal journal posted, receipt links it, r
 it('credit-lot refund cancel: lot balance restored through credit_lot_restores (credit_ledger untouched), journal reversed, refund stops blocking the close',async()=>{
   await setup();
   const {f,paymentId,allocations}=await managedPayment();
-  await reversePayment(ctx(),{payment_id:paymentId,currency:'USD',mode:'to_credit',reason_code:'other',reversal_reason:'إلغاء الفاتورة: تجربة',idempotency_key:key()});
+  await reversePayment(ctx(owner),{payment_id:paymentId,currency:'USD',mode:'to_credit',reason_code:'other',reversal_reason:'إلغاء الفاتورة: تجربة',idempotency_key:key()});
   const before=(await readFamilyCredit(ctx(owner),{family_id:f,currency:'USD'})).lots[0]!;
   const k=key(),a=await createRefundApproval(ctx(owner),{payment_id:paymentId,amount:400,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key:k,allocations:[{allocation_id:allocations[0]!.id,amount:400}],credit_lot_id:before.id});
   const refundId=(await recordRefund(ctx(admin),{approval_id:a.approval_id,idempotency_key:k})).refund_id;
@@ -158,7 +158,7 @@ it('database guards: owner-only append-only tables, receipt binds journal and re
   await expect(run("INSERT INTO credit_lot_restores(id,refund_id,lot_id,amount,currency,created_at,created_by) VALUES(?1,?2,?3,400,'USD',?4,'user:u_admin')",ulid(),refundId,ulid(),at)).rejects.toThrow(/billing_refund_conflict/);
   // الحالات المُشيرة التلاتة موجودة: تطبيق رصيد (credit_applications.origin_id) + موافقة ومرتجع بلوت — وسلامة المراجع سليمة بعد الإلغاء.
   const {f,sub,paymentId:pid2,allocations:al2}=await managedPayment();
-  await reversePayment(ctx(),{payment_id:pid2,currency:'USD',mode:'to_credit',reason_code:'other',reversal_reason:'إلغاء الفاتورة: تجربة',idempotency_key:key()});
+  await reversePayment(ctx(owner),{payment_id:pid2,currency:'USD',mode:'to_credit',reason_code:'other',reversal_reason:'إلغاء الفاتورة: تجربة',idempotency_key:key()});
   const lot=(await readFamilyCredit(ctx(owner),{family_id:f,currency:'USD'})).lots[0]!;
   const discount={mode:'amount',value:0},d2=await createInvoiceDraft(ctx(),{family_id:f,period_start:'2026-02-01',period_end:'2026-03-01',due_date:'2026-02-05',currency:'USD',discount,lines:[{subscription_id:sub,currency:'USD',amount:500,discount}]});
   const inv2=(await confirmInvoiceDraft(ctx(),{draft_id:d2.draft_id})).invoice_id;
@@ -208,7 +208,7 @@ async function craftReversal(refundId:string){
 it('receipt without restore: no revenue or marketing correction, no restore, no coverage release, replay conflicts as incomplete',async()=>{
   await setup();
   const {f,paymentId,allocations}=await managedPayment();
-  await reversePayment(ctx(),{payment_id:paymentId,currency:'USD',mode:'to_credit',reason_code:'other',reversal_reason:'إلغاء الفاتورة: تجربة',idempotency_key:key()});
+  await reversePayment(ctx(owner),{payment_id:paymentId,currency:'USD',mode:'to_credit',reason_code:'other',reversal_reason:'إلغاء الفاتورة: تجربة',idempotency_key:key()});
   const lot=(await readFamilyCredit(ctx(owner),{family_id:f,currency:'USD'})).lots[0]!;
   const k=key(),a=await createRefundApproval(ctx(owner),{payment_id:paymentId,amount:400,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key:k,allocations:[{allocation_id:allocations[0]!.id,amount:400}],credit_lot_id:lot.id});
   const refundId=(await recordRefund(ctx(admin),{approval_id:a.approval_id,idempotency_key:k})).refund_id;
@@ -272,8 +272,8 @@ it('0135 dynamic: a raw approval insert exceeding only the allocation cover is a
   await run("INSERT INTO subscriptions(id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,start_date,schedule_tz,created_at,updated_at) VALUES(?1,?2,?3,?4,'pkg_m30_w2',2000,'USD','2026-01-01','Africa/Cairo',?5,?5)",sub,child,f,t,at);
   const discount={mode:'amount',value:0},d=await createInvoiceDraft(ctx(),{family_id:f,period_start:'2026-01-01',period_end:'2026-02-01',due_date:'2026-01-05',currency:'USD',discount,lines:[{subscription_id:sub,currency:'USD',amount:2000,discount}]});
   const invoiceId=(await confirmInvoiceDraft(ctx(),{draft_id:d.draft_id})).invoice_id;
-  const payment=await record(ctx(owner),{family_id:f,amount:600,currency:'USD',paid_at:at,idempotency_key:key(),allocations:[{invoice_id:invoiceId,amount:600}]});
-  await record(ctx(owner),{family_id:f,amount:600,currency:'USD',paid_at:at,idempotency_key:key(),allocations:[{invoice_id:invoiceId,amount:600}]});
+  const payment=await record(ctx(admin),{family_id:f,amount:600,currency:'USD',paid_at:at,idempotency_key:key(),allocations:[{invoice_id:invoiceId,amount:600}]});
+  await record(ctx(admin),{family_id:f,amount:600,currency:'USD',paid_at:at,idempotency_key:key(),allocations:[{invoice_id:invoiceId,amount:600}]});
   const a2=(await stmt('SELECT id FROM payment_allocations WHERE payment_id=?1',payment.payment_id).first<{id:string}>())!.id;
   const n1=await createCreditNote(ctx(),{invoice_id:invoiceId,amount:2000,currency:'USD',reason_code:'correction',idempotency_key:key()});
   await confirmCreditNote(ctx(owner),n1.credit_note_id);

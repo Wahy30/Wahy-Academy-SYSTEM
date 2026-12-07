@@ -7,7 +7,9 @@ import { loadLabels, labelFor } from '../../../web/labels';
 import { useResource } from '../../../web/useResource';
 import { monthLabel } from '../../../web/components';
 import { loadMonthly, loadWeekly, type PeriodFunnel, type Ratio } from './client';
-import { Metric, MetricFrame, MonthFilter, NumberValue, Period, ReportResult, SampleView } from './ReportComponents';
+import { Bars, Metric, MetricFrame, MonthFilter, numberText, NumberValue, Period, ReportResult, SampleView } from './ReportComponents';
+import { STAGE_DEFAULT_LABELS } from './FunnelReport';
+import { STAGE_KEYS } from '../../../contracts/types';
 
 /** العينة صغيرة؟ (نفس القاعدة في شاشة التقارير وكارت الرئيسية — الرقم لازم يبقى واحد في الاتنين). */
 export const isSmallRatio=(r:{denominator:number|null;smallSample:boolean|null})=>r.smallSample===true||(r.denominator!==null&&r.denominator<5);
@@ -19,8 +21,11 @@ function RatioMetric({label,r}:{label:string;r:Ratio}){
     return <MetricFrame label={label} sample={sample}>{SMALL_SAMPLE_TEXT}</MetricFrame>;
   return <Metric label={label} value={r.percent} unit="%" sample={sample}/>;
 }
-function FunnelSummary({p}:{p:PeriodFunnel}){
+export function FunnelSummary({p}:{p:PeriodFunnel}){
   const f=p.funnel;
+  // قرار 7 ديسمبر 2026: الشاشة كانت بتعرض ٣ مراحل بس، فمراحل فيها حركة (مشترك مستني الدفع، خسارة، عرض اتقدم)
+  // كانت بتختفي والشهر يبان أحسن من حقيقته. كل مرحلة فيها حركة بتظهر، واللي مش في الواجهة المضغوطة تحت تفصيلة قابلة للفتح.
+  const moved=STAGE_KEYS.filter(k=>(f.entered?.[k] ?? 0)>0);
   return <>{!f.available&&<p className="reports-notice" role="status">ملخص الفترة لسه بيتحسب. الأرقام مش متاحة، مش صفر.</p>}
     <div className="reports-metric-grid">
       <Metric label="أسر دخلت مرحلة تجربة محجوزة" value={f.entered.trial_booked} unit="أسرة" sample={f.stageSamples.trial_booked}/>
@@ -29,6 +34,9 @@ function FunnelSummary({p}:{p:PeriodFunnel}){
       <RatioMetric label="اتحوّلوا ÷ حضروا التجربة" r={p.perAttended}/>
       <RatioMetric label="المدفوع ÷ المحادثات الجديدة" r={p.perNewConversation}/>
     </div>
+    {moved.length>0&&<details className="reports-all-stages" open={moved.length<=3}><summary>كل المراحل اللي فيها حركة ({numberText(moved.length)})</summary>
+      <Bars label="أسر دخلت كل مرحلة" items={moved.map(k=>({label:STAGE_DEFAULT_LABELS[k]??k,value:f.entered?.[k]??0,sample:f.stageSamples?.[k]}))}/>
+    </details>}
     <p className="reports-note">نسب حركة الفترة بتاريخ الحدث، مش فوج متطابق. ممكن</p></>;
 }
 export function WeeklyReport({me}:{me:Me}){

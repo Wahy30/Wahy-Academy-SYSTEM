@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import type { Me } from '../../../web/api';
 import { FormViewLayout, FormSheet } from '../../../web/form';
+import { ChatterAside } from '../../chatter/ui/ChatterAside';
+import { canReadChatter } from '../../chatter/ui/Chatter';
 import { NameText, StatusBadge } from '../../../web/components';
 import { labelFor } from '../../../web/labels';
 import { writeAvailability, writeTeachers, type TeacherLabels, type Profile, type Staff, type Slot } from './client';
@@ -14,7 +16,7 @@ import type { TeacherDraft, SlotDraft } from './validation';
 export function TeacherProfile({me,profile,labels,busy,onSave,onSlotSave,onSlotDelete,onSuspend}:{me:Me;profile:Profile;labels:TeacherLabels;busy:boolean;onSave:(draft:TeacherDraft,staff:readonly Staff[])=>void;onSlotSave:(draft:SlotDraft,slot?:Slot)=>void;onSlotDelete:(slot:Slot)=>void;onSuspend:(reason:string,note:string)=>void}){
   const [editing,setEditing]=useState(false),[suspending,setSuspending]=useState(false);
   const t=profile.teacher,write=writeTeachers(me),availability=writeAvailability(me,t);
-  return <FormViewLayout><FormSheet><section className="card"><div className="screen-heading"><div><h3><NameText>{t.name}</NameText></h3><StatusBadge>{t.active?'نشط':'مش نشط'}</StatusBadge></div><div className="screen-actions">{write&&<button className="primary-action" type="button" disabled={busy||editing||suspending} onClick={()=>setEditing(true)}>تعديل الملف</button>}{write&&t.active&&<button className="link" type="button" disabled={busy||editing||suspending} onClick={()=>setSuspending(true)}>تعليق الطوارئ</button>}</div></div>
+  return <FormViewLayout aside={canReadChatter(me,'teacher')&&<ChatterAside me={me} entityType="teacher" entityId={t.id}/>}><FormSheet><section className="card"><div className="screen-heading"><div><h3><NameText>{t.name}</NameText></h3><StatusBadge>{t.active?'نشط':'مش نشط'}</StatusBadge></div><div className="screen-actions">{write&&<button className="primary-action" type="button" disabled={busy||editing||suspending} onClick={()=>setEditing(true)}>تعديل الملف</button>}{write&&t.active&&<button className="link" type="button" disabled={busy||editing||suspending} onClick={()=>setSuspending(true)}>تعليق الطوارئ</button>}</div></div>
     <dl className="coordination-details"><dt>النوع</dt><dd>{labelFor(labels.teacher_genders,t.gender)}</dd>{t.subjects.length>0&&<><dt>المواد</dt><dd>{t.subjects.map(k=>labelFor(labels.teacher_subjects,k)).join('، ')}</dd></>}{t.languages.length>0&&<><dt>اللغات</dt><dd>{t.languages.map(k=>labelFor(labels.teacher_languages,k)).join('، ')}</dd></>}<dt>الحد الأسبوعي</dt><dd>{t.max_weekly_minutes} دقيقة</dd><dt>الحساب</dt><dd>{t.user_id?'مرتبط':'غير مرتبط'}</dd></dl>
     {!t.active&&!write&&<p className="hint">الملف مش نشط. سبب الإيقاف وسجل التعليق متاحين للإدارة.</p>}</section>
     {write&&<SuspensionHistory me={me} teacherId={t.id} active={t.active} labels={labels}/>}

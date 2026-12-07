@@ -4,6 +4,8 @@ import { labelFor } from '../../../web/labels';
 import { formatInstant } from '../../../web/format';
 import type { Me } from '../../../web/api';
 import { FormViewLayout, FormSheet } from '../../../web/form';
+import { ChatterAside } from '../../chatter/ui/ChatterAside';
+import { canReadChatter } from '../../chatter/ui/Chatter';
 import type { Teacher } from '../../teachers/ui/client';
 import { inFamilyScope } from '../../families/ui/client';
 import { canReadTrialFamily, canSeeReport, type TrialLabels } from './client';
@@ -15,7 +17,7 @@ export function GroupStatus({trial}:{trial:Trial}){
 }
 export function TrialDetail({me,trial,own,known,family,teachers,labels,busy,onAction,onRebook}:{me:Me;trial:Trial;own:Teacher|null;known:readonly Trial[];family:BookingFamily|null;teachers:readonly Teacher[];labels:TrialLabels;busy:boolean;onAction:(a:Action)=>void;onRebook:()=>void}){
   const visibleFamily=family&&family.id===trial.family_id&&canReadTrialFamily(me)&&inFamilyScope(me,family)?family:null;
-  return <FormViewLayout><FormSheet><section className="card"><div className="screen-heading"><h3>تفاصيل التجربة</h3><StatusBadge>{labelFor(labels.trial_statuses,trial.status)}</StatusBadge></div><dl className="trial-details">
+  return <FormViewLayout aside={canReadChatter(me,'trial')&&<ChatterAside me={me} entityType="trial" entityId={trial.id}/>}><FormSheet><section className="card"><div className="screen-heading"><h3>تفاصيل التجربة</h3><StatusBadge>{labelFor(labels.trial_statuses,trial.status)}</StatusBadge></div><dl className="trial-details">
     <dt>الأسرة</dt><dd><NameText>{visibleFamily ? (visibleFamily.parent_name??'بدون اسم') : <NamedId id={trial.family_id}/>}</NameText></dd><dt>الطفل</dt><dd><NameText>{visibleFamily?.children.find(c=>c.id===trial.child_id)?.name??trial.child_id}</NameText></dd><dt>المدرس</dt><dd><NameText>{teachers.find(t=>t.id===trial.teacher_id)?.name??(own?.id===trial.teacher_id?own.name:trial.teacher_id)}</NameText></dd>
     <dt>القاهرة</dt><dd><TimeSide side={trial.cairo}/></dd><dt>العميل</dt><dd><TimeSide side={trial.client}/></dd><dt>المدة</dt><dd>{trial.duration_min} دقيقة</dd><dt>جروب واتساب التجربة</dt><dd><GroupStatus trial={trial}/></dd><dt>إرسال العرض</dt><dd>{trial.offer_sent_at?formatInstant(trial.offer_sent_at):'لسه متسجلش'}</dd>
     {trial.rescheduled_from_id&&<><dt>إعادة حجز من</dt><dd><NamedId id={trial.rescheduled_from_id}/></dd></>}

@@ -107,8 +107,8 @@ function RecordChatter({ me, entityType, entityId, extra, title = 'سجل الت
   };
   const hasExtra = !!extra?.length;
   const timeline = [
-    ...(rows ?? []).filter(r => !(hasExtra && r.kind === 'system')).map(r => ({ key: r.kind + r.id, id: r.id as string | null, canDelete: mayDelete(r), at: r.created_at, kind: r.kind, text: r.body, author: r.author_name ?? (r.kind === 'system' ? 'النظام' : 'مستخدم مش معروف') })),
-    ...(extra ?? []).map(x => ({ key: 'x' + x.id, id: null as string | null, canDelete: false, at: x.at, kind: (x.note ? 'note' : 'event') as 'note' | 'event', text: x.text, author: null })),
+    ...(rows ?? []).filter(r => !(hasExtra && r.kind === 'system')).map(r => ({ key: r.kind + r.id, id: r.id as string | null, canDelete: mayDelete(r), at: r.created_at, kind: r.kind, text: r.body, author: r.author_name ?? (r.kind === 'system' ? 'النظام' : 'مستخدم مش معروف'), meta: r.meta })),
+    ...(extra ?? []).map(x => ({ key: 'x' + x.id, id: null as string | null, canDelete: false, at: x.at, kind: (x.note ? 'note' : 'event') as 'note' | 'event', text: x.text, author: null, meta: null })),
   ].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
 
   return <section className="chatter" {...RTL} aria-label={title}>
@@ -137,6 +137,7 @@ function RecordChatter({ me, entityType, entityId, extra, title = 'سجل الت
               <time dateTime={item.at}>{formatInstant(item.at, undefined, 'مش متاح')}</time>
               {KIND_LABEL[item.kind as ChatterRow['kind']] && <span className="chatter-kind">{KIND_LABEL[item.kind as ChatterRow['kind']]}</span>}
               <span className="chatter-body">{item.author ? <><b>{item.author}</b> — </> : null}{item.text}</span>
+              {item.meta && item.meta.length > 0 && <ul className="chatter-tracking">{item.meta.map(m => <li key={m.field}>{m.label}: <bdi>{m.from ?? 'فاضي'}</bdi> ← <bdi>{m.to ?? 'فاضي'}</bdi></li>)}</ul>}
               {item.canDelete && item.id && <button type="button" className="link chatter-delete" disabled={busy || olderBusy || loading} onClick={() => void del(item.id!)}>حذف</button>}
             </li>)}</ol>}
     {!loading && !error && next && <button type="button" className="link" disabled={!visible || busy || olderBusy} onClick={() => void loadOlder()}>{olderBusy ? 'جارٍ تحميل الأقدم…' : 'عرض الرسائل الأقدم'}</button>}

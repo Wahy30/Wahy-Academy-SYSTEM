@@ -4,7 +4,7 @@ import type { ActorRef, Currency } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
 import { readConfig } from '../../config/read';
 import { ledgerConflict } from './ledger-common';
-import { FAMILY_IDS_ASSIGNED_SQL, getFamilyScoped, scopeWhere } from '../families/queries';
+import { FAMILY_IDS_ASSIGNED_SQL, familyNameStates, getFamilyScoped, scopeWhere } from '../families/queries';
 import { checkPayment, guardRequestIdentity, paymentIdentity, planPayment, requireScope, type Ctx } from './service';
 import { allocationLimit, checkAllocationLimit, conflict, duplicateAck, invalid, isId, MAX_PAGE_SIZE, normalize, type AllocationInput } from './validation';
 
@@ -161,6 +161,11 @@ async function readRequestPage(ctx:Ctx,q:Record<string,string[]|undefined>,creat
   const visible=assignee===null?'1':`family_id IN (${FAMILY_IDS_ASSIGNED_SQL.replace('?', '?6')})`;
   const sql='SELECT '+columns+', ('+visible+') AS family_visible FROM payment_requests WHERE deleted_at IS NULL AND id>?1 AND (?3 IS NULL OR (family_id=?3 AND ('+visible+'))) AND (?4 IS NULL OR status=?4)'+(creator===null?'':' AND created_by=?5')+' ORDER BY id LIMIT ?2';
   const rows=(await ctx.db.prepare(sql).bind(cursor,limit+1,family,status,...(creator===null?[]:[creator]),...(assignee===null?[]:[assignee])).all<(ListRow|Omit<ListRow,'decided_by'>)&{family_visible:number}>()).results,page=rows.slice(0,limit);
+  // قرار المنسق ٧ ديسمبر ٢٠٢٦: صفوف الطلبات كانت بترجع `family_id` بس، فشاشة الاعتماد كانت بتكتب
+  // «مش متاح» في كل صف ومحدش يعرف طلب مين. الاسم والحالة من نفس المصدر اللي قايمة الفواتير
+  // والمدفوعات بتقرا منه (`familyNameStates`)، ومش بيرجعوا لصف برّه نطاق المندوب ولا لغير المستخدم البشري.
+  const human=p.kind==='user';
+  const fams=human?await familyNameStates(ctx.db,page.filter(r=>r.family_visible).map(r=>r.family_id)):new Map<string,{name:string|null;state:string}>();
   // One bounded query for invoice allocation details, so administration can review before deciding.
   const visibleIds=page.filter(r=>r.family_visible).map(r=>r.id);
   const allocations=visibleIds.length?(await ctx.db.prepare('SELECT a.request_id,a.invoice_id,a.amount,i.reference AS invoice_reference FROM payment_request_allocations a LEFT JOIN invoices i ON i.id=a.invoice_id WHERE a.deleted_at IS NULL AND a.request_id IN (SELECT value FROM json_each(?1)) ORDER BY a.request_id,a.invoice_id').bind(JSON.stringify(visibleIds)).all<AllocationInput&{request_id:string;invoice_reference:string|null}>()).results:[];
@@ -170,5 +175,10 @@ async function readRequestPage(ctx:Ctx,q:Record<string,string[]|undefined>,creat
   // Only the generated financial link/note is exposed; ordinary free-text rejection notes stay private.
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // Apply the existing visibility rule to the new superseded payment link and generated note too.
-  return {rows:page.map(({family_visible,superseded_payment_id,system_note,confirmed_payment_reference,...r})=>family_visible?{...r,...(confirmed_payment_reference?{confirmed_payment_reference}:{}),...(superseded_payment_id?{superseded_payment_id,reason_note:system_note}:{}),allocations:byRequest.get(r.id)??[]}:{...r,family_id:null,amount:null,currency:null,confirmed_payment_id:null,allocations:[]}),next_cursor:rows.length>limit?page[page.length-1]!.id:null};
+  const shaped=page.map(({family_visible,superseded_payment_id,system_note,confirmed_payment_reference,...r})=>{
+    const live=family_visible?fams.get(r.family_id):undefined;
+    const names={family_name:human&&family_visible?live?.name??null:null,family_name_state:human&&family_visible?live?.state??'unknown':'restricted'};
+    return family_visible?{...r,...names,...(confirmed_payment_reference?{confirmed_payment_reference}:{}),...(superseded_payment_id?{superseded_payment_id,reason_note:system_note}:{}),allocations:byRequest.get(r.id)??[]}:{...r,...names,family_id:null,amount:null,currency:null,confirmed_payment_id:null,allocations:[]};
+  });
+  return {rows:shaped,next_cursor:rows.length>limit?page[page.length-1]!.id:null};
 }

@@ -191,7 +191,7 @@ describe('E2 strict JSON and financial lifecycle',()=>{
     expect(result).toMatchObject({request_id:a.request_id,status:'confirmed',confirmed_payment_id:expect.any(String)});
     expect(await revenue()).toEqual([{currency:'USD',amount:100}]);
     const mine=await call(frt,'GET',path+'/mine',{role:'sales'});expect(mine.status).toBe(200);
-    expect(await mine.json()).toEqual({rows:[{id:a.request_id,family_id:f,amount:100,currency:'USD',paid_at:at,status:'confirmed',created_at:expect.any(String),created_by:'user:u_sales',decided_at:expect.any(String),reason_code:null,confirmed_payment_id:result.confirmed_payment_id,confirmed_payment_reference:result.confirmed_payment_reference,allocations:[{invoice_id:i,amount:100,invoice_reference:null}]}],next_cursor:null});
+    expect(await mine.json()).toEqual({rows:[{id:a.request_id,family_id:f,amount:100,currency:'USD',paid_at:at,status:'confirmed',created_at:expect.any(String),created_by:'user:u_sales',decided_at:expect.any(String),reason_code:null,confirmed_payment_id:result.confirmed_payment_id,confirmed_payment_reference:result.confirmed_payment_reference,family_name:expect.any(String),family_name_state:'named',allocations:[{invoice_id:i,amount:100,invoice_reference:null}]}],next_cursor:null});
     const before=await snapshot();
     for(const url of ['/api/billing/payments','/api/billing/invoices',path,'/api/billing/ledger/health','/api/billing/prices/'+i,'/api/billing/invoice-drafts/'+i,'/api/reports/funnel?from=2026-01-01&to=2026-02-01','/api/reports/acquisition?from=2026-01-01&to=2026-02-01','/api/reports/decision-metrics?month=2026-01','/api/reports/hours?month=2026-01','/api/reports/stop-reasons?month=2026-01']){const r=await call(frt,'GET',url,{role:'sales'});expect(r.status,url).toBe(403);expect(await r.json()).toMatchObject({error:{code:'forbidden',message:expect.any(String)}});}
     expect(await snapshot()).toEqual(before);
@@ -212,9 +212,11 @@ describe('E2 financial list, explicit field projection and cursor',()=>{
     expect((await decide(b.request_id,'confirm',{role:'admin'},{duplicate_ack:true})).status).toBe(200);expect((await decide(c.request_id,'reject')).status).toBe(200);
     const all=await page(),ids=[a.request_id,b.request_id,c.request_id].sort();expect(all.rows.map(x=>x.id)).toEqual(ids);expect(all.next_cursor).toBeNull();
     const pending=all.rows.find(x=>x.id===a.request_id)!;
-    expect(pending).toMatchObject({family_id:f,status:'pending',amount:100,currency:'USD',allocations:[{invoice_id:i,amount:100}],confirmed_payment_id:null,reason_code:null});
+    expect(pending).toMatchObject({family_id:f,status:'pending',amount:100,currency:'USD',family_name:'Fake Parent',family_name_state:'named',allocations:[{invoice_id:i,amount:100}],confirmed_payment_id:null,reason_code:null});
     expect(all.rows.find(x=>x.id===c.request_id)).toMatchObject({family_id:g,status:'rejected',currency:'EGP',reason_code:'no_proof',allocations:[{invoice_id:j,amount:100}]});
-    const allowed=['id','family_id','amount','currency','paid_at','status','created_at','created_by','decided_by','decided_at','reason_code','confirmed_payment_id','confirmed_payment_reference','allocations'].sort();
+    // قرار المنسق ٧ ديسمبر ٢٠٢٦: الصف بقى شايل اسم الأسرة وحالتها (كانت الشاشة بتكتب «مش متاح» في كل صف)،
+    // من نفس مصدر قايمة الفواتير والمدفوعات — وبرّه نطاق المندوب بترجع null/'restricted'.
+    const allowed=['id','family_id','amount','currency','paid_at','status','created_at','created_by','decided_by','decided_at','reason_code','confirmed_payment_id','confirmed_payment_reference','family_name','family_name_state','allocations'].sort();
     for(const row of all.rows){const keys=Object.keys(row).sort();expect(keys.filter(k=>k!=='confirmed_payment_reference')).toEqual(allowed.filter(k=>k!=='confirmed_payment_reference'));if('confirmed_payment_reference' in row)expect(row.id).toBe(b.request_id);for(const a of row.allocations)expect(Object.keys(a).sort()).toEqual(['amount','invoice_id','invoice_reference']);}
     expect(JSON.stringify(all)).not.toContain(key(9));expect(JSON.stringify(all)).not.toMatch(/txn_ref|request_hash|idempotency_key_hash/);
     expect((await page('?family_id='+f)).rows.map(x=>x.id)).toEqual([a.request_id,b.request_id].sort());

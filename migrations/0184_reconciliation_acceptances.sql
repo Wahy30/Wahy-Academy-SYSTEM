@@ -16,11 +16,6 @@ CREATE TRIGGER ledger_reconciliation_acceptances_no_update BEFORE UPDATE ON ledg
 BEGIN SELECT RAISE(ABORT,'ledger_immutable'); END;
 CREATE TRIGGER ledger_reconciliation_acceptances_no_delete BEFORE DELETE ON ledger_reconciliation_acceptances
 BEGIN SELECT RAISE(ABORT,'ledger_immutable'); END;
--- نفس حارس الإقفال بالحرف، بس البند المقبول مبقاش بيمنع. نطاق الحارس زي ما هو (legacy + المسودات) — مش بيوسّع.
-DROP TRIGGER ledger_period_actions_reconciled;
-CREATE TRIGGER ledger_period_actions_reconciled BEFORE INSERT ON period_lock_actions
-WHEN NEW.action='close' AND (
-  EXISTS(SELECT 1 FROM ledger_legacy_issues i WHERE NOT EXISTS(SELECT 1 FROM ledger_reconciliation_acceptances a
-    WHERE a.source_type=i.source_type AND a.source_id=i.source_id AND a.issue=i.issue))
-  OR EXISTS(SELECT 1 FROM journal_entries WHERE status='draft'))
-BEGIN SELECT RAISE(ABORT,'ledger_reconciliation_conflict'); END;
+-- ملاحظة: حارس الإقفال (ledger_period_actions_reconciled) **متغيّرش** هنا — تعديله عشان يستثني
+-- البند المقبول (وكمان فلتر الفترة) محتاج شغل مع تستات الحارس (accounting-review-3-reconciliation-stress
+-- بيتحقق من شكل الحارس لكل view)، فبيتم في ميجريشن منفصلة مع تحديث العقد في نفس الكوميت.

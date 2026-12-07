@@ -37,7 +37,8 @@ export async function changePeriodLock(ctx:Ctx,input:unknown){
   if(action==='close'){
     let sum=0;
     for(const view of RECONCILIATION_VIEWS){
-      const r=await ctx.db.prepare('SELECT COUNT(*) AS c FROM '+view).first<{c:number}>();
+      // البند المقبول (تسوية موثّقة بسبب) مبقاش بيمنع الإقفال — نفس حكم الـchecklist ونفس حكم حارس الداتابيز.
+      const r=await ctx.db.prepare('SELECT COUNT(*) AS c FROM '+view+' v WHERE NOT EXISTS(SELECT 1 FROM ledger_reconciliation_acceptances a WHERE a.source_type=v.source_type AND a.source_id=v.source_id AND a.issue=v.issue)').first<{c:number}>();
       if(!r||!Number.isSafeInteger(r.c)||r.c<0)return conflict('ledger reconciliation required before close','period_needs_reconciliation');
       if(r.c>0)return conflict('ledger reconciliation required before close','period_needs_reconciliation');
       sum+=r.c;

@@ -7,7 +7,7 @@ import { toCsv, toXlsx } from '../../shared/export-format';
 import { readInvoiceLedger } from './invoice-page';
 import { readPeriodState, changePeriodLock } from './ledger-periods';
 import { readPeriodCloseChecklist } from './ledger-close-checklist';
-import { readPostingDeferrals } from './ledger-reconciliation';
+import { readPostingDeferrals,acceptReconciliationIssue } from './ledger-reconciliation';
 import { readAgingReport } from './aging';
 import { invalid, readJson } from './validation';
 import { readJson as readGeneralJson } from '../../shared/body';
@@ -118,6 +118,7 @@ export const setOpeningBalanceRoute: RouteHandler = async (c) => { const ctx = a
 export const accountTransferRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await transferBetweenAccounts(ctx, body(await readJson(c.req.raw)))); };
 export const gatewayFeeRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await recordGatewayFee(ctx, body(await readJson(c.req.raw)))); };
 export const accountReconciliationsRoute: RouteHandler = async (c) => { const ctx = await financeReadCtx(c, 'AC'), q = noQuery(c, ['period']); return c.json(await listReconciliations(ctx, { period: one(q, 'period') })); };
+export const acceptReconciliationIssueRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await acceptReconciliationIssue(ctx, body(await readJson(c.req.raw)))); };
 export const reconcileAccountRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await reconcileAccount(ctx, body(await readJson(c.req.raw)))); };
 
 // ── M32/M33: FX conversion between a USD and an EGP account; owner drawings and contributions (owner only). ──

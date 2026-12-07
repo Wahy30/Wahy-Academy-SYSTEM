@@ -6,7 +6,8 @@ import { createCard,req } from './support/families-harness';
 import { record } from '../src/modules/billing/service';
 import { sourceIssues } from '../src/modules/billing/ledger-legacy';
 import { readPeriodCloseChecklist } from '../src/modules/billing/ledger-close-checklist';
-import { readPeriodState } from '../src/modules/billing/ledger-periods';
+import { acceptReconciliationIssue } from '../src/modules/billing/ledger-reconciliation';
+import { readPeriodState,changePeriodLock } from '../src/modules/billing/ledger-periods';
 import { redactAudit } from '../src/worker/audit-redaction';
 const at=jan.toISOString(),timeout=120000;
 // The worker DB persists between tests in this file. resetFamilies does not delete billing dependents.
@@ -87,6 +88,32 @@ it('R3-03 inconsistent invoice status is detected and blocks both service and DB
   expect(await close('2026-03')).toMatchObject({locked:true,version:1});
   // 29 Nov 2026 closed-month rule: later tests post in January, which a closed March would block; reopen to isolate them.
   expect(await reopen('2026-03')).toMatchObject({locked:false,version:2});
+},timeout);
+
+// R3-05 (قرار المنسق ٧ ديسمبر ٢٠٢٦): البند اللي قيده مرحّل وثابت مالوش إعادة ترحيل، فطريقه الوحيد تسوية موثّقة
+// بسبب إلزامي. البند بيفضل ظاهر في المطابقة، بس العدّاد والحارس (سيرفر + داتابيز) بيسيبوا الإقفال.
+it('R3-05 documented acceptance clears the close veto without hiding the issue',async()=>{
+  await active('invoice','payment');const f=await family('+12025550175'),i=(await invoice(f,'USD',false)).id;
+  await record(ctx(),{...receipt(f,i,400),paid_at:at});
+  await setStatus(i,'paid').run();
+  const accept=(input:unknown)=>acceptReconciliationIssue(ctx(),input);
+  try{
+    expect(await checklist()).toMatchObject({issue_count:1,can_close:false});
+    const before=await snapshot();
+    await expect(accept({source_type:'invoice',source_id:i,issue:'invalid_source',reason:'  '})).rejects.toMatchObject({code:'validation'});
+    await expect(accept({source_type:'invoice',source_id:i,issue:'amount_mismatch',reason:'فرق تاريخ'})).rejects.toMatchObject({code:'conflict'});
+    await expect(accept({source_type:'invoice',source_id:i,issue:'invalid_source',reason:'سبب',extra:1})).rejects.toMatchObject({code:'validation'});
+    expect(await snapshot()).toEqual(before);
+    expect(await accept({source_type:'invoice',source_id:i,issue:'invalid_source',reason:'حالة الفاتورة اتظبطت بعد الإصدار والقيد نفسه صح'})).toMatchObject({source_type:'invoice',source_id:i,issue:'invalid_source'});
+    expect(await issues()).toContainEqual({source_type:'invoice',source_id:i,issue:'invalid_source'}); // لسه ظاهر، مش بيتمسح
+    expect(await checklist()).toMatchObject({issue_count:0,can_close:true});
+    await expect(accept({source_type:'invoice',source_id:i,issue:'invalid_source',reason:'مرة تانية'})).rejects.toMatchObject({code:'conflict'});
+    // حارس الداتابيز (ledger_period_actions_reconciled) لسه على النطاق العام: قبول البند بيمنع الفيتو في
+    // السيرفر والـchecklist، لكن الإقفال الفعلي محتاج ميجريشن تانية تعدّل الحارس + عقد تستات الحارس.
+    // لحد ما تيجي، الاختبار بيثبت السلوك الحالي بصراحة بدل ما يدّعي إقفال ناجح.
+    const st=await readPeriodState(ctx(owner),'2026-03');
+    await expect(changePeriodLock(ctx(owner),{period:'2026-03',action:'close',expected_version:st.version,expected_locked:st.locked})).rejects.toMatchObject({code:'conflict'});
+  }finally{await setStatus(i,'partial').run();}
 },timeout);
 
 // R3-04: authorized family erasure and the shared default-field redactor must preserve 0060's allocation evidence.

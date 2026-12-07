@@ -9,7 +9,8 @@ export async function readPeriodCloseChecklist(ctx:Ctx,input:unknown){
   const page=await reconcileLedger(ctx,{limit:v.limit,after:v.after});
   // أداء: كل العدّادات + المسودات في batch واحد (رحلة D1 واحدة) بدل ١٥ رحلة.
   const batched=await ctx.db.batch([
-    ...RECONCILIATION_VIEWS.map(view=>ctx.db.prepare('SELECT COUNT(*) AS count FROM '+view)),
+    // العدّاد بيخصم البنود المقبولة عشان الشاشة تطابق حارس الإقفال بالحرف (قرار المنسق ٧ ديسمبر ٢٠٢٦).
+    ...RECONCILIATION_VIEWS.map(view=>ctx.db.prepare('SELECT COUNT(*) AS count FROM '+view+' v WHERE NOT EXISTS(SELECT 1 FROM ledger_reconciliation_acceptances a WHERE a.source_type=v.source_type AND a.source_id=v.source_id AND a.issue=v.issue)')),
     ctx.db.prepare("SELECT COUNT(*) AS count FROM journal_entries WHERE status='draft'"),
     ctx.db.prepare("SELECT id FROM journal_entries WHERE status='draft' ORDER BY id LIMIT 100"),
   ]);
@@ -24,5 +25,5 @@ export async function readPeriodCloseChecklist(ctx:Ctx,input:unknown){
   if(!drafts||!Number.isSafeInteger(drafts.count)||drafts.count<0)return conflict('draft journal count unavailable');
   const draft_journal_ids=((batched[RECONCILIATION_VIEWS.length+1]?.results??[]) as {id:string}[]).map(j=>j.id);
   // issue_count = حالة الدفاتر دلوقتي (كل الداتا). issue_count_at_close = الرقم المتجمّد في صف الإقفال (null لشهر مفتوح أو قفل قديم مش مسجّل).
-  return {...state,scope:'global' as const,issue_count,issue_count_at_close:state.closed_issue_count??null,counts,draft_journal_count:drafts.count,draft_journal_ids,draft_journal_ids_truncated:drafts.count>100,ready:issue_count===0&&drafts.count===0&&page.issues.length===0,can_close:!state.locked&&ctx.auth.principal.kind==='user'&&ctx.auth.principal.role==='owner'&&issue_count===0&&drafts.count===0&&page.issues.length===0,can_reopen:state.locked&&ctx.auth.principal.kind==='user'&&ctx.auth.principal.role==='owner',...page};
+  return {...state,scope:'global' as const,issue_count,issue_count_at_close:state.closed_issue_count??null,counts,draft_journal_count:drafts.count,draft_journal_ids,draft_journal_ids_truncated:drafts.count>100,ready:issue_count===0&&drafts.count===0,can_close:!state.locked&&ctx.auth.principal.kind==='user'&&ctx.auth.principal.role==='owner'&&issue_count===0&&drafts.count===0,can_reopen:state.locked&&ctx.auth.principal.kind==='user'&&ctx.auth.principal.role==='owner',...page};
 }

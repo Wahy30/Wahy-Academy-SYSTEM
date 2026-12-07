@@ -8,6 +8,7 @@ import { invalid,conflict } from './validation';
 import { fields,sourceId,ledgerAuth,guardActor,ledgerConflict,paymentIdFrom } from './ledger-common';
 import { LEGACY_SOURCE_LABEL,legacyType,sourceEnabled,sourceIssues,stageLegacy,type LegacyIssue } from './ledger-legacy';
 import { ledgerSourceOff } from '../../shared/reason-text';
+import { ulid } from '../../shared/ulid';
 import { backfillAdSpend } from './ad-spend-ledger';
 
 // D1's compound SELECT limit: do not UNION these views in SQL.
@@ -98,6 +99,31 @@ export async function backfillLedgerSource(ctx:Ctx,input:unknown,why?:{reason:st
     return conflict('القيد مش هيتسجل: فيه سجلات متعارضة على نفس المستند. راجع «المطابقة الشهرية» في «الأرصدة والتحويلات» وصلّح الفرق، وبعدها جرّب ترحيل القيد تاني.');
   }
   return result;
+}
+
+const ACCEPT_SOURCES=['invoice','payment','refund','credit_note','payment_reversal','credit_application','credit_ledger','ad_spend','ad_spend_observation','expense','expense_payment','payroll_accrual','payroll_payment','refund_cancellation','allocation'] as const;
+/** قرار المنسق ٧ ديسمبر ٢٠٢٦: البنود اللي مالهاش قيد يتعاد ترحيله (amount_mismatch و invalid_source على مستند
+ *  قيده مرحّل وثابت) مالهاش طريق تنزيل، وكانت بتمنع قفل كل الشهور للأبد. القبول الموثّق = تسوية بشرية بسبب
+ *  إلزامي بتتسجل للأبد باسم صاحبها. البند بيفضل ظاهر في المطابقة، بس مبقاش فيتو على الإقفال.
+ *  البوابة زي postMissingJournal (owner/admin) والتدقيق إلزامي. مفيش قبول جماعي ومفيش قبول لبند مش موجود.
+ */
+export async function acceptReconciliationIssue(ctx:Ctx,input:unknown){
+  const actor=await ledgerAuth(ctx),v=fields(input,['source_type','source_id','issue','reason']);
+  if(typeof v.source_type!=='string'||!ACCEPT_SOURCES.includes(v.source_type as typeof ACCEPT_SOURCES[number]))return invalid('unsupported reconciliation source type');
+  const id=sourceId(v.source_id);
+  if(typeof v.issue!=='string'||!ISSUE_CODES.includes(v.issue as typeof ISSUE_CODES[number]))return invalid('unsupported reconciliation issue');
+  const reason=v.reason;
+  if(typeof reason!=='string'||reason.trim()!==reason||reason.length<3||reason.length>300||/[\x00-\x1f\x7f]/.test(reason))return invalid('invalid acceptance reason','field_invalid_format','reason');
+  // بتقبل بند موجود فعلًا في المطابقة دلوقتي بس — مش رقم مكتوب بليد.
+  const checks=await ctx.db.batch(RECONCILIATION_VIEWS.map(view=>ctx.db.prepare(`SELECT 1 AS found FROM ${view} WHERE source_type=?1 AND source_id=?2 AND issue=?3 LIMIT 1`).bind(v.source_type,id,v.issue)));
+  if(!checks.some(r=>(r.results??[]).length>0))return conflict('reconciliation issue not found','invalid_state');
+  guardActor(ctx,actor);
+  const already=await ctx.db.prepare('SELECT id FROM ledger_reconciliation_acceptances WHERE source_type=?1 AND source_id=?2 AND issue=?3').bind(v.source_type,id,v.issue).first<{id:string}>();
+  if(already)return conflict('reconciliation issue already accepted','invalid_state');
+  const acceptanceId=ulid(),at=ctx.now.toISOString();
+  ctx.tx.run('INSERT INTO ledger_reconciliation_acceptances(id,source_type,source_id,issue,reason,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7)',[acceptanceId,v.source_type,id,v.issue,reason,at,ctx.tx.actor],{entity:'ledger_reconciliation_acceptances',entityId:acceptanceId,action:'create',after:{source_type:v.source_type,source_id:id,issue:v.issue,reason}});
+  await ctx.tx.commit();
+  return {acceptance_id:acceptanceId,source_type:v.source_type,source_id:id,issue:v.issue};
 }
 
 /** QA-I28: owner-or-admin (accountant decision Q5), audited action that posts the ledger entry a payment (or refund/invoice) is missing, for example because its source was OFF when it was recorded. Same checks as the automatic backfill; a reason is required. */

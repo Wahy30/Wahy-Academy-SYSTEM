@@ -41,9 +41,9 @@ export async function changePeriodLock(ctx:Ctx,input:unknown){
     // قرار الأب ٧ ديسمبر ٢٠٢٦: قبل الإقفال إعادة حساب كاملة متزامنة للجدول، وبعدها مقارنة بند بند بالـ13 view.
     // أي فرق = رفض الإقفال، والبصمة مش بتتحفظ — الجدول مايتقالش عليه محدّث وهو مش مطابق.
     const verify=await recomputeAndVerify(ctx.db,ctx.now);
-    if(!verify.ok)return conflict('بنود المطابقة في الجدول مش مطابقة للداتابيز نفسها، فالإقفال اترفض. حدّث الصفحة وجرّب تاني، ولو بتتكرر كلّم الإدارة.','period_needs_reconciliation');
+    if(!verify.ok)return conflict('بنود المطابقة في الجدول مش مطابقة للداتابيز نفسها، فالإقفال اترفض. حدّث الصفحة وجرّب تاني، ولو بتتكرر كلّم الإدارة.','period_table_mismatch');
     issuesAtClose=await periodIssueCount(ctx,period);
-    if(issuesAtClose>0)return conflict('ledger reconciliation required before close','period_needs_reconciliation');
+    if(issuesAtClose>0)return conflict('ledger reconciliation required before close','period_has_open_issues');
   }
   if(action==='close'&&await periodDraftJournalCount(ctx,period)>0)return conflict('unposted journals prevent close','period_has_draft_journals');
   const locked=action==='close';

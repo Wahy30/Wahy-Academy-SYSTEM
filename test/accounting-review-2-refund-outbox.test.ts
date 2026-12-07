@@ -9,13 +9,16 @@ import { module } from '../src/modules/billing/module';
 import { module as chatterModule } from '../src/modules/chatter/module';
 import { buildRuntime } from '../src/worker/registry';
 import { dispatchEvent } from '../src/worker/outbox';
+import type { Principal } from '../src/contracts/api';
 import type { EventPayloads } from '../src/contracts/events';
 let paymentId:string,v:{approval_id:string;idempotency_key:string};
+// المنفّذ ≠ مسجّل السداد (قرار ٧ ديسمبر ٢٠٢٦): الدفعة اتسجلت بـu_admin، فالمرتجع بينفذه u_owner2.
+const owner2:Principal={kind:'user',userId:'u_owner2',role:'owner'};
 beforeAll(async()=>{
  await resetFamilies();await active('invoice','payment','refund');await refundGate();const {f,id}=await invoice(undefined,'USD',false);await close('2026-01');
  const p=await record(ctx(),receipt(f,id,400));paymentId=p.payment_id;expect(await journal('payment',paymentId)).toMatchObject({posting_date:'2026-02-01'});await close('2026-02');
  const allocation=await stmt('SELECT id FROM payment_allocations WHERE payment_id=?1',paymentId).first<{id:string}>();if(!allocation)throw Error('missing refund allocation');
- const body={payment_id:paymentId,amount:100,currency:'USD',reason_code:'service_cancelled',allocations:[{allocation_id:allocation.id,amount:100}],idempotency_key:crypto.randomUUID(),requester_user_id:'u_admin'};
+ const body={payment_id:paymentId,amount:100,currency:'USD',reason_code:'service_cancelled',allocations:[{allocation_id:allocation.id,amount:100}],idempotency_key:crypto.randomUUID(),requester_user_id:'u_owner2'};
  const a=await createRefundApproval(ctx(owner),body);v={approval_id:a.approval_id,idempotency_key:body.idempotency_key};expect(await issues()).toEqual([]);await close('2026-03');
 },120000);
 it('R2-06 actual refund outbox handler cannot authorize deferral; retry and duplicate after authorized backfill are read-only',async()=>{
@@ -24,7 +27,7 @@ it('R2-06 actual refund outbox handler cannot authorize deferral; retry and dupl
  expect(await stmt("SELECT period FROM ledger_effective_period_locks WHERE period='2026-03'").first()).toEqual({period:'2026-03'});
  expect(await stmt("SELECT period FROM ledger_effective_period_locks WHERE period='2026-04'").first()).toBeNull();
  await run("UPDATE financial_source_types SET active=0 WHERE code='refund'");
- const r=await recordRefund(ctx(),v);await active('refund');
+ const r=await recordRefund(ctx(owner2),v);await active('refund');
  expect(await stmt("SELECT active FROM financial_source_types WHERE code='refund'").first()).toEqual({active:1});
  expect(await stmt('SELECT created_at,amount,currency,credit_lot_id FROM refunds WHERE id=?1',r.refund_id).first()).toEqual({created_at:'2026-03-10T12:00:00.000Z',amount:100,currency:'USD',credit_lot_id:null});
  expect(await sourceIssues(env.DB,'refund',r.refund_id)).toEqual(['missing']);

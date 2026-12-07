@@ -126,7 +126,9 @@ it('مفيش شاشة بتكتب اسم صفحة كعنوان — اللي فا�
       const full = join(dir, entry);
       if (statSync(full).isDirectory()) { if (entry !== '__tests__') walk(full); continue; }
       if (!entry.endsWith('.tsx')) continue;
-      if (/PageHeader\s+title=/.test(readFileSync(full, 'utf8'))) found.push(full.slice(rootDir.length + 1));
+      const body = readFileSync(full, 'utf8');
+      const hit = body.match(/PageHeader\s+title=(?:"([^"]*)"|\{([^}]*)\})/);
+      if (hit) found.push(full.slice(rootDir.length + 1) + ' → ' + (hit[1] ?? hit[2]!.trim()));
     }
   };
   walk(rootDir);
@@ -135,8 +137,13 @@ it('مفيش شاشة بتكتب اسم صفحة كعنوان — اللي فا�
   // - Payroll: «مرتباتي» / «مرتبات المدرسين» — حسب الدور، مسارين في م٤.
   // - IssueInvoice: «إصدار فاتورة» / «تعديل مسودة فاتورة» — حسب الحالة، مسارين في م٤.
   // - Tasks: «المهام» / «إنشاء مهمة جديدة» / «تفاصيل المهمة» — حسب الحالة، مسارات في م٤.
-  expect(found.sort()).toEqual([
+  const allowed = new Set([
     'billing/ui/Payroll.tsx', 'billing/ui/invoice/IssueInvoice.tsx',
     'subscriptions/ui/ProgressReportPage.tsx', 'tasks/ui/Tasks.tsx',
   ]);
+  // الرسالة بتقول اسم الشاشة والملف والنص — مش «فشل» بس.
+  const unexpected = found.filter((f) => !allowed.has(f.split(' → ')[0]!));
+  expect(unexpected, 'شاشات بقت بتكتب عنوان صفحة في الكود (المفروض الشريط بس): ' + unexpected.join(' | ')).toEqual([]);
+  const missing = [...allowed].filter((f) => !found.some((x) => x.startsWith(f + ' → ')));
+  expect(missing, 'شاشات كانت مثبتة إن عنوانها اسم سجل/حالة ومابقتش كذلك: ' + missing.join(' | ')).toEqual([]);
 });

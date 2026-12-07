@@ -134,7 +134,7 @@ function StageLabels({ canEdit }: { canEdit: boolean }) {
       {resource.status === 'loading' && <LoadingState />}
       {resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
       {resource.status === 'ready' && labels.length === 0 && <EmptyState message="مفيش مراحل متسجلة لسه." />}
-      {labels.length > 0 && <ListView label="أسماء المراحل" rows={labels} rowKey={l=>l.key} tableLayout="plain" tableAdapter={StageLabelsTable} columns={[
+      {labels.length > 0 && <ListView label="أسماء المراحل" rows={labels} rowKey={l=>l.key} tableAdapter={StageLabelsTable} columns={[
         {key:'stage',label:'المرحلة',render:l=><>{l.default_label}</>},
         {key:'name',label:'الاسم المعروض',render:l=><><input aria-label={`الاسم المعروض لـ ${l.default_label}`} value={draft[l.key] ?? ''} maxLength={60} disabled={!canEdit || saving !== null} onChange={(e) => setDraft({ ...draft, [l.key]: e.target.value })} /></>},
         {key:'save',label:'حفظ',render:l=><>{l.customized && <span className="hint">معدَّل · الافتراضي: {l.default_label}</span>}{' '}

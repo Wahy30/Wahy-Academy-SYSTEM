@@ -1,4 +1,5 @@
 // شاشة صلاحيات الأدوار (طلب أحمد 6 ديسمبر 2026): مصفوفة دور × صلاحية على شكل أودو —
+import { TableScroll } from '../../../web/list/TableScroll';
 // نفس شريط التحكم (مسار + بحث + فلاتر)، جدول لكل مجال صلاحيات، checkbox لكل خلية، والنطاق جنبها.
 // القيم الافتراضية جاية من مصفوفة الكود نفسها (ROLE_GRANTS)، وأي تعديل بيتحفظ ويطبق فعليًا على الـAPI.
 import { useEffect, useMemo, useState } from 'react';
@@ -121,7 +122,7 @@ export function Permissions({ me }: { me: Me }) {
       if (!perms.length) return null;
       return <section className="card perm-area" key={area}>
         <h3>{area}</h3>
-        <div className="table-scroll">
+        <TableScroll label={'مصفوفة الصلاحيات: ' + area} className="table-scroll">
           <table className="perm-table">
             <thead><tr><th className="perm-role-col">الدور</th>{perms.map(p => <th key={p} title={p}><span className="perm-name">{PERMISSION_LABELS[p]}</span><code>{p}</code>{PERMISSION_LOCKS[p] && <span className="perm-lock" role="note">{'🔒 مقفولة: ' + PERMISSION_LOCKS[p]}</span>}{dead.has(p) && <span className="perm-lock perm-warn" role="note" title={PERMISSION_NO_EFFECT_REASON[p] ?? 'السيرفر مش بيقرا المفتاح ده'}>{'⛔ مش فعّال: ' + (PERMISSION_NO_EFFECT_REASON[p] ?? 'السيرفر مش بيقرا المفتاح ده')}</span>}
                     {!dead.has(p) && !PERMISSION_LOCKS[p] && PERMISSION_WARNINGS[p] && <span className="perm-lock perm-warn" role="note" title={PERMISSION_WARNINGS[p]}>⚠️ أثر جزئي: جزء من الصلاحية دي لسه مقفول بالسيرفر</span>}</th>)}</tr></thead>
@@ -160,7 +161,7 @@ export function Permissions({ me }: { me: Me }) {
               </tr>;
             })}</tbody>
           </table>
-        </div>
+        </TableScroll>
       </section>;
     })}
     {noEffect.length > 0 && <p className="hint perm-noeffect" role="note">المفاتيح المعلّمة «مش فعّال» معلنة في العقد بس السيرفر مش بيقراها على أي مسار فعلي، فمش بتتقاس ولا بتتعدّل: {noEffect.map(p => PERMISSION_LABELS[p] + ' (' + p + ')').join('، ')}.</p>}

@@ -16,7 +16,7 @@ export function ImportReport({report,onNext,onRefresh,busy}:{report:Report;onNex
   {report.status!=='completed'&&<p role="alert">{notSent?`الاستيراد مكملش: وصل للسيستم ${report.total} صف من ${expected}، و${notSent} صف لسه متبعتش خالص. الأرقام دي جزئية. كمّل الاستيراد بنفس الملف ونفس رقم الجلسة.`:'الاستيراد لسه مكملش، فالأرقام دي جزئية لحد ما يبقى «مكتمل».'}</p>}
   <p role="status">المتوقع من الملف: {dash(expected)} · وصل للسيستم: {report.total} · اتعمل جديد: {report.succeeded-report.existing} · كان موجود قبل كده (اتربط من غير تعديل): {report.existing} · فشل: {report.failed} · منتظر: {report.pending} · لسه متبعتش: {dash(notSent)}</p>
   <p>مكرر مرفوض (ضمن الفاشل): {report.duplicates_rejected} · بدون سعر مطابق (ضمن الجديد): {report.no_list_price}</p>
-  <ListView label="الأعداد حسب النوع" rows={KINDS} rowKey={k=>k} tableLayout="plain" tableAdapter={ImportTable} columns={[
+  <ListView label="الأعداد حسب النوع" rows={KINDS} rowKey={k=>k} tableAdapter={ImportTable} columns={[
     {key:'kind',label:'النوع',render:k=><>{KIND_LABELS[k]}</>},
     {key:'declared',label:'المتوقع',render:k=><>{dash(report.declared[k])}</>},
     {key:'total',label:'وصل',render:k=><>{report.by_kind[k].total}</>},
@@ -27,7 +27,7 @@ export function ImportReport({report,onNext,onRefresh,busy}:{report:Report;onNex
     {key:'not_sent',label:'لسه متبعتش',render:k=><>{dash(missing(report.declared[k],report.by_kind[k].total))}</>},
     {key:'duplicates',label:'مكرر مرفوض',render:k=><>{report.by_kind[k].duplicates_rejected}</>},
     {key:'no_price',label:'بدون سعر مطابق',render:k=><>{report.by_kind[k].no_list_price}</>}]}/>
-  <ListView label="صفوف التقرير" rows={report.rows} rowKey={r=>r.kind+':'+r.row_number} tableLayout="plain" tableAdapter={ImportTable} showEmptyTable columns={[
+  <ListView label="صفوف التقرير" rows={report.rows} rowKey={r=>r.kind+':'+r.row_number} tableAdapter={ImportTable} showEmptyTable columns={[
     {key:'kind',label:'النوع',render:r=><>{KIND_LABELS[r.kind]}</>},
     {key:'row',label:'الصف',render:r=><>{r.row_number}</>},
     {key:'status',label:'الحالة',render:r=><>{{pending:'منتظر',succeeded:'نجح',failed:'فشل',erased:'محذوف'}[r.status]}</>},

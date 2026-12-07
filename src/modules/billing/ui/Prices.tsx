@@ -42,7 +42,7 @@ function PriceTable({label,children}:{label:string;children:ReactNode}){return <
 function PackageGroup({ me, minutes, packages, rows, busy, onToggle, onConfirm, onWithdraw }: { me: Me; minutes: number; packages: PackageView[]; rows: PriceView[]; busy: boolean; onToggle: (p: PackageView, active: boolean) => void; onConfirm: (r: PriceView) => void; onWithdraw: (r: PriceView) => void }) {
   return <article className="billing-panel" aria-label={`باقات ${minutes} دقيقة`}>
     <header className="billing-panel-heading"><h3>حصة {minutes} دقيقة</h3></header>
-    <ListView label={`أسعار باقات ${minutes} دقيقة`} rows={packages.map(p=>({p,list:rows.filter(r=>r.package_id===p.id)}))} rowKey={x=>x.p.id} tableRowLabel={x=>packageName(x.p)} tableLayout="plain" tableAdapter={PriceTable} showEmptyTable columns={[
+    <ListView label={`أسعار باقات ${minutes} دقيقة`} rows={packages.map(p=>({p,list:rows.filter(r=>r.package_id===p.id)}))} rowKey={x=>x.p.id} tableRowLabel={x=>packageName(x.p)} tableAdapter={PriceTable} showEmptyTable columns={[
       {key:'package',label:'الباقة',render:({p,list})=><><span className="cell-main">{p.lessons_per_week} حصص في الأسبوع</span><span className="cell-sub">{packageName(p)}</span></>},
       {key:'sale',label:'البيع',render:({p,list})=><>{list.length === 0 ? <StatusBadge tone="neutral">مسودة</StatusBadge> : p.active ? <StatusBadge tone="success">بتتباع</StatusBadge> : <StatusBadge tone="danger">موقوفة</StatusBadge>}</>},
       {key:'price',label:'السعر الشهري',render:({p,list})=><>{list.length ? list.map((r) => <div key={r.id}><Money amount={r.amount} currency={r.currency} /></div>) : <span className="hint">مفيش سعر. الباقة دي مسودة — حدّد سعرها عشان تبقى نشطة.</span>}</>},

@@ -14,9 +14,9 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi
 const counts = { total: 0, succeeded: 0, existing: 0, failed: 0, pending: 0, duplicates_rejected: 0, no_list_price: 0 };
 const report = (rows: Report['rows']): Report => ({ ...counts, total: rows.length, status: 'completed', declared: { teachers: null, families: null, children: null, subscriptions: null }, by_kind: { teachers: { ...counts }, families: { ...counts, total: 1, succeeded: 1 }, children: { ...counts }, subscriptions: { ...counts } }, rows, next: null });
 
-it('تقرير الاستيراد: جدولين جوه import-scroll بنفس الأعمدة، والصفوف الفاضية بتسيب رأس الجدول', async () => {
+it('تقرير الاستيراد: جدولين على الليست الموحّد بنفس الأعمدة، والصفوف الفاضية بتسيب رأس الجدول', async () => {
   await act(async () => root.render(<ImportReport report={report([])} busy={false} onNext={() => {}} onRefresh={() => {}} />));
-  const tables = host.querySelectorAll('.import-scroll > table');
+  const tables = host.querySelectorAll('.list-view > table.lv-table');
   expect(tables).toHaveLength(2);
   expect(Array.from(tables[0]!.querySelectorAll('thead th')).map(t => t.textContent)).toEqual(['النوع', 'المتوقع', 'وصل', 'اتعمل جديد', 'كان موجود', 'فشل', 'منتظر', 'لسه متبعتش', 'مكرر مرفوض', 'بدون سعر مطابق']);
   expect(tables[0]!.querySelectorAll('tbody tr')).toHaveLength(4);
@@ -27,7 +27,7 @@ it('تقرير الاستيراد: جدولين جوه import-scroll بنفس ا
 it('تقرير الاستيراد: صف لكل سطر بنفس النصوص', async () => {
   vi.spyOn(console, 'info').mockImplementation(() => {});
   await act(async () => root.render(<ImportReport report={report([{ kind: 'families', row_number: 2, status: 'succeeded', reason_key: null, origin: 'server' }])} busy={false} onNext={() => {}} onRefresh={() => {}} />));
-  const row = host.querySelectorAll('.import-scroll > table')[1]!.querySelector('tbody tr')!;
+  const row = host.querySelectorAll('.list-view > table.lv-table')[1]!.querySelector('tbody tr')!;
   expect(Array.from(row.querySelectorAll('td')).slice(1).map(t => t.textContent)).toEqual(['2', 'نجح', 'مش محدد', 'السيستم']);
 });
 

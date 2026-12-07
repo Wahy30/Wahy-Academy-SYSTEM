@@ -31,7 +31,7 @@ describe('packages and prices screen', () => {
     expect(host.textContent).toContain('مسودة');
     expect(host.textContent).toContain('الباقة دي مسودة — حدّد سعرها عشان تبقى نشطة.');
     expect(host.textContent).not.toContain('موقوفة');
-    const tables=host.querySelectorAll('table.price-table');expect(tables).toHaveLength(2);expect(tables[0]!.querySelector('tbody tr')?.getAttribute('aria-label')).toBe('30 دقيقة × 2 في الأسبوع');expect(tables[0]!.querySelectorAll('thead th')).toHaveLength(6);
+    const tables=host.querySelectorAll('table.lv-table');expect(tables).toHaveLength(2);expect(tables[0]!.querySelector('tbody tr')?.getAttribute('aria-label')).toBe('30 دقيقة × 2 في الأسبوع');expect(tables[0]!.querySelectorAll('thead th')).toHaveLength(6);
     expect(buttons('تأكيد السعر')).toHaveLength(0);
     expect(buttons('سحب')).toHaveLength(1);
     const [pkg, currency] = Array.from(priceForm().querySelectorAll('select'));

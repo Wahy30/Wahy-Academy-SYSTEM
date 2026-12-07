@@ -29,12 +29,14 @@ function opaque(v:unknown,field:string):string{if(typeof v!=='string'||!UUID.tes
 export interface AllocationInput{invoice_id:string;amount:number}
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 export function duplicateAck(value:unknown):boolean{if(value!==undefined&&typeof value!=='boolean')return invalid('duplicate_ack must be boolean','field_invalid_format','duplicate_ack');return value===true;}
-export interface PaymentInput{family_id:string;amount:number;currency:Currency;paid_at:string;idempotency_key:string;txn_ref:string|null;allocations:AllocationInput[];duplicate_ack?:boolean;account_id?:string}
+export interface PaymentInput{family_id:string;amount:number;currency:Currency;paid_at:string;idempotency_key:string;txn_ref:string|null;allocations:AllocationInput[];duplicate_ack?:boolean;account_id?:string;external_ref?:string}
 export function normalize(input:unknown,limit=MAX_ALLOCATIONS,replayCandidate=false,allowAck=false):PaymentInput{
-  const v=object(input,['family_id','amount','currency','paid_at','idempotency_key','txn_ref','allocations',...(allowAck?['duplicate_ack','account_id']:[])]),ack=duplicateAck(v.duplicate_ack);
+  const v=object(input,['family_id','amount','currency','paid_at','idempotency_key','txn_ref','allocations',...(allowAck?['duplicate_ack','account_id','external_ref']:[])]),ack=duplicateAck(v.duplicate_ack);
   const family_id=id(v.family_id,'family_id'),total=amount(v.amount);
   // M7: optional receiving account (cash, bank, gateway, wallet...). Omitted means the default 'cash' account.
   if(v.account_id!==undefined&&(typeof v.account_id!=='string'||!/^[A-Za-z0-9_-]{1,64}$/.test(v.account_id)))return invalid('account_id must be a ledger account id','field_invalid_format','account_id');
+  // مرجع العملية الخارجي (TRX/بنكي): مقروء للمطابقة، حروف وأرقام ومسافة و . _ / - بس، ٣–٦٤ حرف.
+  if(v.external_ref!==undefined&&(typeof v.external_ref!=='string'||v.external_ref.trim()!==v.external_ref||!/^[A-Za-z0-9][A-Za-z0-9 ._/-]{2,63}$/.test(v.external_ref)))return invalid('external_ref must be 3-64 safe characters','field_invalid_format','external_ref');
   if(!CURRENCIES.includes(v.currency as Currency))return invalid('explicit supported currency required','field_invalid_format','currency');
   // تاريخ السداد: الشاشة بتبعت ISO كامل بالمللي ثانية. بنقبل كمان التاريخ لوحده (يتحوّل لمنتصف ليل UTC)
   // وأي وقت كامل بمنطقة زمنية (Z أو +02:00) وبنطبّعه على ISO UTC، عشان الطلب يبقى صالح من أي عميل.
@@ -65,7 +67,7 @@ export function normalize(input:unknown,limit=MAX_ALLOCATIONS,replayCandidate=fa
   }).sort((a,b)=>a.invoice_id.localeCompare(b.invoice_id));
   // مجموع التخصيصات لازم يساوي مبلغ الدفعة: الباقي غير المخصص مالوش lot رصيد دائن (شوف التعليق في service.ts).
   if(remaining!==0)return invalid('allocations must equal payment amount','allocation_total_mismatch','allocations');
-  return {family_id,amount:total,currency:v.currency as Currency,paid_at,idempotency_key,txn_ref,allocations,...(ack?{duplicate_ack:true}:{}),...(typeof v.account_id==='string'?{account_id:v.account_id}:{})};
+  return {family_id,amount:total,currency:v.currency as Currency,paid_at,idempotency_key,txn_ref,allocations,...(ack?{duplicate_ack:true}:{}),...(typeof v.account_id==='string'?{account_id:v.account_id}:{}),...(typeof v.external_ref==='string'?{external_ref:v.external_ref}:{})};
 }
 export async function sha256(v:string):Promise<string>{
   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v));

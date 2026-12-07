@@ -104,3 +104,21 @@ it('رسايل الدفعة: بند صفري ودفع أكبر من المتبق
   expect(body.error.message).toContain('المتبقي');
   expect(body.error.message).toContain('10.00 USD');
 });
+
+// قرار 7 ديسمبر 2026: مرجع العملية الخارجي (TRX/بنكي) على الدفعة + حارس تفرّد على نفس الحساب/العملة.
+it('مرجع العملية الخارجي: بيتخزن، ونفس المرجع على نفس العملة مرفوض، وعلى عملة تانية مسموح', async () => {
+  const f = (await createCard('+12125550196', { parent_name: 'Fictional Parent' })).family.id, i = await invoice(f, 1000);
+  const post = (ref: string, currency: 'USD' | 'EGP' = 'USD', amount = 100) => call(frt, 'POST', '/api/billing/payments', { role: 'admin', body: { family_id: f, amount, currency, paid_at: at, idempotency_key: crypto.randomUUID(), txn_ref: null, external_ref: ref, allocations: [{ invoice_id: i, amount }] } });
+  const first = await post('TRX-88213');
+  expect(first.status).toBe(200);
+  const stored = await env.DB.prepare('SELECT external_ref FROM payments WHERE family_id=?1').bind(f).first<{ external_ref: string }>();
+  expect(stored).toMatchObject({ external_ref: 'TRX-88213' });
+  const again = await post('TRX-88213');
+  expect(again.status).toBe(409);
+  const body = await again.json<{ error: { reason: string; field?: string } }>();
+  expect(body.error.reason).toBe('duplicate_record');
+  expect(body.error.field).toBe('external_ref');
+  const bad = await post('TRX*88213');
+  expect(bad.status).toBe(400);
+  expect((await bad.json<{ error: { field?: string } }>()).error.field).toBe('external_ref');
+});

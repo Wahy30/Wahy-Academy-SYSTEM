@@ -25,6 +25,8 @@ function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
   const [familyCursors,setFamilyCursors]=useState<string[]>([]),[invoiceCursors,setInvoiceCursors]=useState<string[]>([]),[review,setReview]=useState<Draft|null>(null),[receipt,setReceipt]=useState<Receipt|RequestAck|null>(null),[error,setError]=useState(''),[retryReviewed,setRetryReviewed]=useState(false),[duplicate,setDuplicate]=useState<Draft|null>(null),[separate,setSeparate]=useState(false);
   const sequence=useRef(1),attempt=useRef<Draft|null>(null),mutation=useMutation(),busy=mutation.pending||mutation.uncertain||!!review||!!receipt;
   const [accountId,setAccountId]=useState(''),accounts=useResource(mode==='record'&&privileged?'cash-accounts':null,s=>cashAccounts(s));
+  // مرجع العملية الخارجي (قرار 7 ديسمبر 2026): بيظهر للمحاسب/الإدارة في وضع التسجيل المباشر، وبيتبعت مع الدفعة.
+  const [externalRef,setExternalRef]=useState('');
   const families=useResource(privileged&&!fixedFamily?JSON.stringify(familyCursors):null,s=>listFamilies(me,{stage:'',phone:'',cursor:familyCursors.at(-1)},s));
   const choices=useResource(privileged&&validId(family)?JSON.stringify([family,invoiceCursors]):null,s=>invoices(me,s,invoiceCursors.at(-1),family));
   const selectable=choices.resource.status==='ready'?choices.resource.data.rows.filter(i=>i.currency===currency&&(i.status==='open'||i.status==='partial')):[];
@@ -52,7 +54,9 @@ function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
       const left=row.total-(row.allocated??0);
       if(a.amount>left){setError(`المبلغ المخصص أكبر من المتبقي على الفاتورة ${row.reference??''} — المتبقي ${moneyText(left,currency)}.`.replace('  ',' '));return;}
     }
-    const facts={family_id:family,amount:total,currency,paid_at:paidAt,allocations,...(mode==='record'&&accountId?{account_id:accountId}:{})};
+    const external=externalRef.trim();
+    if(external&&!/^[A-Za-z0-9][A-Za-z0-9 ._/-]{2,63}$/.test(external)){setError('مرجع العملية الخارجي لازم يكون من ٣ لـ٦٤ حرف، حروف وأرقام ومسافة و . _ / - بس.');return;}
+    const facts={family_id:family,amount:total,currency,paid_at:paidAt,allocations,...(mode==='record'&&accountId?{account_id:accountId}:{}),...(mode==='record'&&external?{external_ref:external}:{})};
     try{const previous=attempt.current;const same=previous&&JSON.stringify({...previous,idempotency_key:undefined})===JSON.stringify(facts);const draft:Draft={...facts,idempotency_key:same&&previous?previous.idempotency_key:crypto.randomUUID()};setReview(draft);}
     catch{setError(REASON_TEXT.insecure_context);}
   }
@@ -77,7 +81,9 @@ function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
       <label>العملة<select required value={currency} onChange={e=>{setCurrency(e.target.value as Currency|'');resetLines();}}><option value="">اختار العملة</option>{CURRENCIES.map(c=><option key={c} value={c}>{c}</option>)}</select></label>
       <label>المبلغ المستلم (بالعملة المختارة)<input required dir="ltr" inputMode="decimal" value={amount} onChange={e=>setAmount(e.target.value)} placeholder="0.00"/></label>
       <CairoDateField label="تاريخ الدفع (القاهرة)" required value={date} onChange={setDate}/>
-      {mode==='record'?<label className="billing-full">الحساب المستلِم (نقدي، بنك، بوابة، محفظة)<select value={accountId} onChange={e=>setAccountId(e.target.value)}><option value="">الافتراضي (كاش)</option>{accounts.resource.status==='ready'&&accounts.resource.data.map(a=><option key={a.account_id} value={a.account_id}>{a.number?a.number+' '+a.label:a.label}</option>)}</select></label>:<div className="billing-full"><span className="billing-field-label">وسيلة الدفع</span><Unavailable>الـ API الحالي لا يدعم تسجيل الوسيلة.</Unavailable></div>}
+      {mode==='record'?<label className="billing-full">مرجع العملية الخارجي (اختياري — رقم العملية في البنك أو المحفظة)<input value={externalRef} onChange={e=>setExternalRef(e.target.value)} maxLength={64} placeholder="مثال: TRX-88213" aria-describedby="external-ref-hint" /></label>:null}
+    {mode==='record'?<p className="hint" id="external-ref-hint">نفس المرجع على نفس الحساب والعملة بيترفض، عشان محدش يسجّل نفس العملية مرتين.</p>:null}
+    {mode==='record'?<label className="billing-full">الحساب المستلِم (نقدي، بنك، بوابة، محفظة)<select value={accountId} onChange={e=>setAccountId(e.target.value)}><option value="">الافتراضي (كاش)</option>{accounts.resource.status==='ready'&&accounts.resource.data.map(a=><option key={a.account_id} value={a.account_id}>{a.number?a.number+' '+a.label:a.label}</option>)}</select></label>:<div className="billing-full"><span className="billing-field-label">وسيلة الدفع</span><Unavailable>الـ API الحالي لا يدعم تسجيل الوسيلة.</Unavailable></div>}
     </div></fieldset><fieldset disabled={busy}><legend>توزيع الدفعة على الفواتير</legend><p className="hint">ادخل مبلغ كل تخصيص. النظام بيتحقق من الرصيد والعملة والحالة قبل الحفظ.</p>
       {!privileged&&!salesChoices&&<Unavailable>اختيار الفواتير للمبيعات لسه مش متاح. استخدم معرّف فاتورة معروف للأسرة فقط؛ بدون عرض أسعار أو أرصدة.</Unavailable>}
       {privileged&&family&&<Result resource={choices.resource} reload={choices.reload}>{p=><><Pager count={invoiceCursors.length} next={p.next_cursor} onBack={()=>setInvoiceCursors(c=>c.slice(0,-1))} onNext={c=>setInvoiceCursors(old=>[...old,c])}/>{currency&&!selectable.length&&<p className="hint">مفيش فواتير مفتوحة أو جزئية بالعملة دي في الصفحة الحالية.</p>}</>}</Result>}

@@ -28,7 +28,7 @@ async function replay(db:D1Database,key:string,fingerprint:string,v:PaymentInput
   return saved;
 }
 const CASH_ACCOUNT_SQL="SELECT 1 FROM ledger_accounts WHERE id=?1 AND active=1 AND is_cash_type=1 AND account_type='asset'";
-export type PaymentFacts=Pick<PaymentInput,'family_id'|'amount'|'currency'|'paid_at'|'allocations'|'account_id'>;
+export type PaymentFacts=Pick<PaymentInput,'family_id'|'amount'|'currency'|'paid_at'|'allocations'|'account_id'|'external_ref'>;
 export async function paymentIdentity(v:PaymentInput){
   const key=await sha256('billing:key:'+v.idempotency_key),ref=v.txn_ref===null?null:await sha256('billing:ref:'+v.txn_ref);
   const fingerprint=await sha256(JSON.stringify(v.account_id===undefined?[v.family_id,v.amount,v.currency,v.paid_at,ref,v.allocations]:[v.family_id,v.amount,v.currency,v.paid_at,ref,v.allocations,v.account_id]));
@@ -86,15 +86,23 @@ export async function planPayment(ctx:Ctx,v:PaymentFacts,{key,ref,fingerprint}:A
     if(!await ctx.db.prepare(CASH_ACCOUNT_SQL).bind(accountId).first())return conflict('receiving account must be an active cash-type asset account','invalid_state');
     ctx.tx.assert(CASH_ACCOUNT_SQL,[accountId]);
   }
+  // مرجع العملية الخارجي (قرار 7 ديسمبر 2026): نفس المرجع على نفس الحساب/العملة = مرفوض برسالة واضحة.
+  // الفهرس الفريد في 0182 هو الحارس الأخير لو اتنين سجّلوا في نفس اللحظة.
+  const externalRef=v.external_ref??null;
+  if(externalRef!==null){
+    const dup=await ctx.db.prepare("SELECT 1 FROM payments WHERE external_ref=?1 AND currency=?2 AND COALESCE(account_id,'')=COALESCE(?3,'') AND deleted_at IS NULL").bind(externalRef,v.currency,accountId).first();
+    if(dup)return conflict('payment external reference already used','duplicate_record','external_ref');
+    ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM payments WHERE external_ref=?1 AND currency=?2 AND COALESCE(account_id,'')=COALESCE(?3,'') AND deleted_at IS NULL)",[externalRef,v.currency,accountId]);
+  }
   const paymentId=ulid(),at=ctx.now.toISOString(),actor=ctx.tx.actor;
   // 0141 (قرار أحمد، رِلي المنسق 1:22 ص): رقم مقروء PAY/YYYY/NNNNN بعدّاد سنوي مستقل، زي الفواتير — بيتخزن وقت التسجيل
   // ومبيتشتقش من المعرف. الفهرس الفريد (journal, reference) هو الضمان الصارم، والقراءة بتاخد أعلى رقم في النطاق.
   const year=cairoToday(ctx.now).slice(0,4),prefix='PAY/'+year+'/';
   const maxRef=(await ctx.db.prepare("SELECT MAX(CAST(SUBSTR(reference,LENGTH(reference)-4) AS INTEGER)) AS m FROM payments WHERE journal='PAY' AND reference LIKE ?1").bind(prefix+'%').first<{m:number|null}>())?.m??0;
   const reference=prefix+String(maxRef+1).padStart(5,'0');
-  ctx.tx.run("INSERT INTO payments(id,family_id,kind,amount,currency,paid_at,idempotency_key_hash,request_hash,txn_ref_hash,created_at,updated_at,created_by,account_id,journal,reference) VALUES(?1,?2,'payment',?3,?4,?5,?6,?7,?8,?9,?9,?10,?11,'PAY',?12)",
-    [paymentId,v.family_id,v.amount,v.currency,v.paid_at,key,fingerprint,ref,at,actor,accountId,reference],
-    {entity:'payments',entityId:paymentId,action:'create',after:{family_id:v.family_id,kind:'payment',amount:v.amount,currency:v.currency,paid_at:v.paid_at,reference,...(accountId!==null?{account_id:accountId}:{}),...(options.duplicateAck?{duplicate_ack:true}:{})}});
+  ctx.tx.run("INSERT INTO payments(id,family_id,kind,amount,currency,paid_at,idempotency_key_hash,request_hash,txn_ref_hash,created_at,updated_at,created_by,account_id,journal,reference,external_ref) VALUES(?1,?2,'payment',?3,?4,?5,?6,?7,?8,?9,?9,?10,?11,'PAY',?12,?13)",
+    [paymentId,v.family_id,v.amount,v.currency,v.paid_at,key,fingerprint,ref,at,actor,accountId,reference,externalRef],
+    {entity:'payments',entityId:paymentId,action:'create',after:{family_id:v.family_id,kind:'payment',amount:v.amount,currency:v.currency,paid_at:v.paid_at,reference,...(accountId!==null?{account_id:accountId}:{}),...(externalRef!==null?{external_ref:externalRef}:{}),...(options.duplicateAck?{duplicate_ack:true}:{})}});
   for(const a of allocations){
     const allocationId=ulid(),old=byId.get(a.invoice_id)!;
     ctx.tx.run('INSERT INTO payment_allocations(id,payment_id,invoice_id,currency,amount,invoice_status_after,created_at,updated_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?7,?8)',

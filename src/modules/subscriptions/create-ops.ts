@@ -1,3 +1,4 @@
+import { cairoToday } from '../../shared/time';
 import type { AuditEntry, HandlerTx, Tx } from '../../contracts/module';
 import type { EventName, EventPayloads } from '../../contracts/events';
 import { ulid } from '../../shared/ulid';
@@ -25,6 +26,14 @@ export function bookingBuffer(target: HandlerTx) {
   return {tx,flush(){if(flushed)throw Error('booking buffer already flushed');flushed=true;for(const op of ops)op();}};
 }
 
+/** أثر رجعي في السجل: عدد الأيام في الماضي + السبب المكتوب (قرار أحمد 7 ديسمبر 2026). */
+function backdateAudit(startDate: string, now: Date, input: Input) {
+  const today = cairoToday(now);
+  if (startDate >= today) return {};
+  const days = Math.round((Date.parse(today) - Date.parse(startDate)) / 86400000);
+  return { backdated: true, backdated_days: days, backdate_reason: String(input.backdate_reason ?? '').slice(0, 300) };
+}
+
 export async function insertSubscription(ctx: Ctx, p: Plan, money: { priceId: string | null; amount: number; currency: string }, input: Input, ignore?: readonly string[], source: 'manual' | 'import' = 'manual') {
   const { db, tx, now } = ctx;
   const cap = await checkCapacity(ctx, p.teacherId, p.pkg.lesson_minutes * p.schedules.length, p.replaces?.teacher_id === p.teacherId ? p.replaces.id : '', input);
@@ -45,7 +54,7 @@ export async function insertSubscription(ctx: Ctx, p: Plan, money: { priceId: st
        replaces_subscription_id, schedule_tz, lessons_generated_until, created_at, created_by, updated_at)
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?15, 'active', ?9, ?10, ?11, ?12, ?13, ?14, ?13)`,
     [subId, p.childId, p.familyId, p.teacherId, p.pkg.id, money.priceId, money.amount, money.currency, p.startDate, row.replaces_subscription_id, p.tz, until, at, tx.actor, source],
-    { entity: 'subscriptions', entityId: subId, action: 'create', after: { ...row, capacity_override_reason_key: cap.override } },
+    { entity: 'subscriptions', entityId: subId, action: 'create', after: { ...row, capacity_override_reason_key: cap.override, ...backdateAudit(p.startDate, now, input) } },
   );
   const inserted = insertSchedules(tx, subId, p, at);
   // التوليد الأول في نفس الطلب — كل حصة بتتفحص لوحدها كمان (H-02). قرار أحمد: تضارب معروف وقت الإنشاء/التغيير ← 409 (strict)،

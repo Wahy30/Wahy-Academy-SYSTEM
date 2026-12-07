@@ -301,6 +301,22 @@ const DROP_SET_SQL = `SELECT 1 WHERE (SELECT COUNT(*) FROM lessons WHERE ${DROP_
  * اشتراك جديد لطفل: الباقة + المدرس + الجدول + العملة + تاريخ البداية. السعر بيتنسخ من price_list (الساري يوم البداية)
  * في agreed_amount — تغيير القائمة بعد كده مبيغيرش الاشتراك (Snapshot — CLAUDE.md §٦). مفيش سعر في القائمة ← 409.
  */
+/**
+ * إدخال اشتراك بتاريخ بداية في الماضي (قرار أحمد 7 ديسمبر 2026): المالك والـadmin بس، بسبب مكتوب إلزامي،
+ * والسبب والأيام بيتسجلوا في الـaudit. مفيش توليد حصص أو فواتير تلقائي للمدة السابقة — المولّد بيبدأ من
+ * النهاردة أصلًا، والحصص القديمة بتتولد بإجراء منفصل من شاشة الاشتراك عشان مايتعملش شغل محاسبي من غير قرار صريح.
+ */
+function backdatedEntry(ctx: Ctx, startDate: string, today: string, input: Input) {
+  const p = ctx.auth.principal;
+  const admin = p.kind === 'user' && (p.role === 'owner' || p.role === 'admin');
+  if (!admin) throw new ApiError('validation', 'إدخال اشتراك بتاريخ بداية في الماضي مسموح للمالك أو الأدمن بس. كلّم المالك لو محتاجه.', 'not_permitted', 'start_date');
+  const raw = input.backdate_reason;
+  if (typeof raw !== 'string' || raw.trim() !== raw || raw.length < 3 || raw.length > 300 || /[\x00-\x1f\x7f]/.test(raw)) {
+    throw new ApiError('validation', 'سبب الإدخال بأثر رجعي مطلوب (من 3 لـ300 حرف) عشان يتسجل في السجل. اكتب السبب وبعدها احفظ.', 'field_required', 'backdate_reason');
+  }
+  void startDate; void today;
+}
+
 export async function create(ctx: Ctx, input: Input) {
   const { db, tx, now } = ctx;
   const child = await getChildRef(db, id(input.child_id, 'child_id'));
@@ -313,7 +329,8 @@ export async function create(ctx: Ctx, input: Input) {
   if (!pkg || pkg.active !== 1) throw new ApiError('not_found', 'package not found');
   const currency = oneOf(input.currency, CURRENCIES, 'currency');
   const startDate = input.start_date === undefined ? cairoToday(now) : (isIsoDate(input.start_date) ? (input.start_date as string) : fail('start_date must be YYYY-MM-DD'));
-  if (startDate < cairoToday(now)) fail('start_date cannot be in the past');
+  const today = cairoToday(now);
+  if (startDate < today) backdatedEntry(ctx, startDate, today, input);
   const tzIn = input.tz === undefined ? family.timezone ?? CAIRO_TZ : input.tz;
   if (!isIanaZone(tzIn)) fail('tz must be an IANA zone');
   const p: Plan = {

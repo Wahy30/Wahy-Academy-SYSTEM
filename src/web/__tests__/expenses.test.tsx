@@ -72,7 +72,7 @@ describe('expense screen, proposed endpoints only',()=>{
   await expect(drafts(actor('owner'),signal())).resolves.toEqual({truncated:false,rows:[draftRow]});
   fetch.mockImplementation(async()=>response({truncated:false,rows:[{...draftRow,amount:-1}]}));await expect(drafts(actor('owner'),signal())).rejects.toMatchObject({status:500});
  });
- it('complete list: opens saved records in the common form, retains all statuses, rejects malformed rows, and allows accountant read only',async()=>{
+ it('complete list: opens saved records in the common form, retains all statuses, rejects malformed rows, and gives the accountant create without record actions',async()=>{
   const {receipt_ref,...withoutReceipt}=facts;
   const a={...withoutReceipt,expense_id:id,version:1,category_label:'تصنيف تجريبي',status:'draft',posting_date:null},b={...a,expense_id:journal,version:2,status:'confirmed',posting_date:day},c={...a,expense_id:account,version:2,status:'cancelled'};
   let bad=false;
@@ -87,10 +87,10 @@ describe('expense screen, proposed endpoints only',()=>{
   await vi.waitFor(()=>expect(host.querySelectorAll('table[aria-label="قائمة المصروفات"] tbody tr')).toHaveLength(3));
   const totals=host.querySelector('[data-expense-totals]');expect(totals).not.toBeNull();expect(totals!.textContent).toContain('900.00 USD');expect(totals!.textContent).toContain('2 USD');expect(totals!.textContent).toContain('على 2 صف من 3');
   expect(host.textContent).toContain('مسودة محفوظة');expect(host.textContent).toContain('مصروف مؤكد');expect(host.textContent).toContain('مسودة ملغاة');
-  expect(host.textContent).toContain('حسابك للقراءة فقط');expect(button('جديد')).toBeUndefined();
+  expect(host.textContent).not.toContain('حسابك للقراءة فقط');expect(button('جديد')?.disabled).toBe(false);
   await act(async()=>host.querySelector<HTMLTableRowElement>('table[aria-label="قائمة المصروفات"] tbody tr')!.click());
   await vi.waitFor(()=>expect(host.querySelector('.wahy-form-sheet .expense-record')).not.toBeNull());
-  expect(host.textContent).toContain('مسودة محفوظة');expect(button('تعديل المسودة')).toBeUndefined();expect(button('مراجعة ترحيل المصروف')).toBeUndefined();expect(button('مراجعة الإلغاء')).toBeUndefined();expect(button('مراجعة العكس')).toBeUndefined();expect(host.querySelector('form')).toBeNull();
+  expect(host.textContent).toContain('مسودة محفوظة');expect(host.textContent).toContain('السجل ده للعرض عندك');expect(button('تعديل المسودة')).toBeUndefined();expect(button('مراجعة ترحيل المصروف')).toBeUndefined();expect(button('مراجعة الإلغاء')).toBeUndefined();expect(button('مراجعة العكس')).toBeUndefined();expect(host.querySelector('form')).toBeNull();
   expect(fetch.mock.calls.every(([u,i])=>i?.method==='GET'&&!u.includes('expense-categories')&&!u.includes('/chatter/'))).toBe(true);
   await vi.waitFor(()=>expect(button('رجوع للقائمة')).toBeDefined());await click('رجوع للقائمة');
   await vi.waitFor(()=>expect(host.querySelectorAll('table[aria-label="قائمة المصروفات"] tbody tr')).toHaveLength(3));

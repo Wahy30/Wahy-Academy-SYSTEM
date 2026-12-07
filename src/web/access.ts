@@ -10,6 +10,8 @@ export const permissionScope = (me: Me, permission: Permission) => can(me,permis
 // قرار 5 ديسمبر 2026 (فحص QA للمحاسب): البوابة على الصلاحية نفسها مش على اسم الدور — أي دور عنده billing.recordPayment بنطاق all بيفتح الشاشة.
 export const ledgerUiGrant = (me: Me): boolean => permissionScope(me,'billing.recordPayment')==='all';
 export const expenseUiGrant = (me: Me): boolean => expenseAllowed('write',me.user.role,p=>permissionScope(me,p));
+// نفس بوابة السيرفر لعمليات السجل بعد الإنشاء (تعديل/اعتماد/إلغاء/عكس = ledgerAuth: مالك أو أدمن).
+export const expenseManageUiGrant = (me: Me): boolean => expenseAllowed('manage',me.user.role,p=>permissionScope(me,p));
 export const expenseReadUiGrant = (me: Me): boolean => expenseAllowed('read',me.user.role,p=>permissionScope(me,p));
 export const manualAdUiGrant = (me: Me): boolean => ledgerUiGrant(me)&&me.user.role==='owner'&&permissionScope(me,'adSpend.manage')==='all'&&permissionScope(me,'adSpend.read')==='all';
 export const PAGES = [

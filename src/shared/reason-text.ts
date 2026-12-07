@@ -77,6 +77,7 @@ export const REASON_TEXT: Record<ApiErrorReason, string> = {
   teacher_suspended: 'حساب المدرس عليه تعليق مؤقت، فمينفعش تحجز معاه دلوقتي. شيل التعليق من صفحة المدرسين أو اختار مدرس تاني.',
   teacher_outside_availability: 'المواعيد اللي اخترتها برّه إتاحة المدرس. شوف إتاحة المدرس في صفحته واختار ميعاد جواها.',
   teacher_timezone_mismatch: 'الميعاد برّه إتاحة المدرس بسبب فرق التوقيت. راجع إتاحة المدرس بتوقيته قبل ما تأكّد.',
+  teacher_availability_dst_gap: 'الميعاد ده جوه إتاحة المدرس في جزء من السنة، وبرّاها في الأسابيع اللي فيها فرق توقيت صيفي بين توقيت الأسرة وتوقيت المدرس. اختار ميعاد يبعد عن حدود النافذة شوية، أو خلّي الإدارة توسّع إتاحة المدرس.',
   discount_over_cap: 'الخصم أكبر من الحد المسموح. قلّل نسبة الخصم أو المبلغ، ولو لازم خصم أكبر من السقف المالك هو اللي يعتمده.',
   // مصدر يومية مقفول — النص المفصّل بيتبني في ledgerSourceOff وفي مساعدات الوركر، وده احتياطي لأي عميل.
   ledger_source_switched_off: 'مصدر اليومية اللي العملية دي بتحتاجه مقفول على النظام دلوقتي. المالك هو اللي بيفتحه من شاشة «إعدادات الحسابات»، قسم «مصادر دفتر الحسابات»، وبعد ما يفتحه جرّب تاني.',
@@ -110,6 +111,8 @@ export const ACCOUNTING_REASON_TEXT: Record<string, string> = {
 export type ReasonParams = Readonly<Record<string, string | number>>;
 
 export const REASON_TEXT_PARAM: Partial<Record<ApiErrorReason, (params: ReasonParams) => string>> = {
+  // قرار 7 ديسمبر 2026: الميعاد بيقع جوه الإتاحة في جزء من السنة وبرّاها في أسابيع فرق التوقيت الصيفي — لازم يتقال صريح.
+  teacher_availability_dst_gap: (p) => `الميعاد ده جوه إتاحة المدرس في جزء من السنة، وبرّاها في الأسابيع اللي فيها فرق توقيت صيفي بين توقيت الأسرة (${p.family}) وتوقيت المدرس (${p.teacher}). اختار ميعاد يبعد عن حدود النافذة شوية، أو خلّي الإدارة توسّع إتاحة المدرس.`,
   teacher_timezone_mismatch: (p) => `الميعاد برّه إتاحة المدرس بسبب فرق التوقيت: الأسرة بتوقيت ${p.family}، والمدرس بتوقيت ${p.teacher}. راجع الميعاد بالتوقيتين قبل ما تأكّد.`,
   discount_over_cap: (p) => {
     const used = p.used, cap = p.cap;
@@ -121,6 +124,7 @@ export const REASON_TEXT_PARAM: Partial<Record<ApiErrorReason, (params: ReasonPa
 const REQUIRED_PARAMS: Partial<Record<ApiErrorReason, readonly string[]>> = {
   discount_over_cap: ['used', 'cap'],
   teacher_timezone_mismatch: ['family', 'teacher'],
+  teacher_availability_dst_gap: ['family', 'teacher'],
 };
 
 export function reasonText(reason: ApiErrorReason, params?: ReasonParams): string {

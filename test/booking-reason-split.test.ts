@@ -55,6 +55,19 @@ describe('سبب رفض الحجز بيقول الحالة الحقيقية', ()
     expect(r.json.error.message).toContain('القاهرة');   // توقيت الأسرة/الحجز
   });
 
+  it('الميعاد جوه الإتاحة في جزء من السنة وبرّاها في أسابيع فرق التوقيت الصيفي ← teacher_availability_dst_gap', async () => {
+    const t = await teacher(), child = await familyId('+12125550905');
+    // إتاحة المدرس بتوقيت الرياض (مافيش توقيت صيفي) ١٦:٠٠–٢٣:٠٠، والحجز بتوقيت القاهرة (فيها توقيت صيفي):
+    // ١٥:٣٠ القاهرة = ١٦:٣٠ الرياض في الشتا (جوه) و= ١٥:٣٠ الرياض في الصيف (برّه) ← فرق التوقيت الصيفي.
+    await env.DB.prepare("UPDATE teacher_availability SET tz = 'Asia/Riyadh' WHERE teacher_id = ?1").bind(t).run();
+    const r = await req('POST', '/subscriptions', 'coordinator', body(child, t, '15:30'));
+    expect(r.status).toBe(409);
+    expectErrorBody(r.json, 'conflict', undefined, 'teacher_availability_dst_gap');
+    expect(r.json.error.message).toContain('الرياض');
+    expect(r.json.error.message).toContain('القاهرة');
+    expect(r.json.error.message).toContain('توقيت صيفي');
+  });
+
   it('ملف المدرس موقوف ← teacher_inactive', async () => {
     const t = await teacher(), child = await familyId('+12125550903');
     await env.DB.prepare('UPDATE teachers SET active = 0 WHERE id = ?1').bind(t).run();

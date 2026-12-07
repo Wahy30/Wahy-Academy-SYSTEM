@@ -119,10 +119,10 @@ export const toIso = (text: string) => {
   const iso = `${m[3]}-${m[2]}-${m[1]}`;
   return realDate(iso) ? iso : '';
 };
-export function DateField({ label, value, onChange }: { label: string; value: string; onChange: (isoDate: string) => void }) {
+export function DateField({ label, value, onChange, min, max, required, disabled }: { label: string; value: string; onChange: (isoDate: string) => void; min?: string; max?: string; required?: boolean; disabled?: boolean }) {
   const [text, setText] = useState(dmy(value));
   const typed = text.trim().length > 0, bad = typed && !toIso(text);
-  return <label>{label}<input dir="ltr" inputMode="numeric" placeholder="يوم/شهر/سنة" pattern="\d{2}/\d{2}/\d{4}" aria-label={label} value={text}
+  return <label>{label}<input dir="ltr" inputMode="numeric" placeholder="يوم/شهر/سنة" pattern="\d{2}/\d{2}/\d{4}" aria-label={label} required={required} disabled={disabled} value={text}
     onChange={(e) => { const v = e.target.value; setText(v); onChange(toIso(v)); }}
     onBlur={() => { if (!toIso(text)) setText(dmy(value)); }} />
     {/* QA 5 ديسمبر: الصيغة مش مفهومة أو اليوم مش موجود — الرسالة مقروءة لقارئ الشاشة كمان */}

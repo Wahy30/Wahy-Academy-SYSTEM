@@ -156,6 +156,16 @@ export async function checkPlan(ctx: Ctx, p: Plan) {
     const clock = (v: string) => { const [h, m] = v.split(':').map(Number) as [number, number]; return h * 60 + m; };
     const zoneMiss = items.map((it) => slots.find((sl) => sl.tz !== p.tz && sl.weekday === it.weekday && clock(it.start) >= clock(sl.start) && clock(it.start) + it.minutes <= clock(sl.start) + sl.minutes)).find((x) => x !== undefined);
     if (zoneMiss !== undefined) throw new BookingError('conflict', reasonText('teacher_timezone_mismatch', { family: zoneLabel(p.tz), teacher: zoneLabel(zoneMiss.tz) }), 'teacher_unavailable', 'teacher_timezone_mismatch');
+    // السبب التالت (قرار 7 ديسمبر 2026): الميعاد جوه الإتاحة في نظام توقيت والميعاد نفسه برّاها في النظام التاني
+    // (فرق التوقيت الصيفي بين توقيت الأسرة وتوقيت المدرس) — رسالة مستقلة تقول التوقيتين وخطوة الإصلاح.
+    const dstGap = items.some((it) => {
+      const insideCount = regimes.filter((o) => outsideAvailability([it], slots, [o]).length === 0).length;
+      return insideCount > 0 && insideCount < regimes.length;
+    });
+    if (dstGap) {
+      const teacherTz = slots.find((sl) => sl.tz !== p.tz)?.tz ?? slots[0]?.tz ?? p.tz;
+      throw new BookingError('conflict', reasonText('teacher_availability_dst_gap', { family: zoneLabel(p.tz), teacher: zoneLabel(teacherTz) }), 'teacher_unavailable', 'teacher_availability_dst_gap');
+    }
     throw new BookingError('conflict', `schedule is outside the teacher's availability${dstNote}`, 'teacher_unavailable', 'teacher_outside_availability');
   }
   if (recurringConflicts(items, teacherRec.items, regimes).length || exactConflicts(items, teacherRec.items, windows).length) {

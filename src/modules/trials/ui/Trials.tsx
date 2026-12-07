@@ -77,7 +77,7 @@ export function Trials({me}:{me:Me}){
       <label className="trial-check"><input type="checkbox" disabled={busy} checked={query.waiting_group_link==='true'} onChange={e=>changeFilter('waiting_group_link',e.target.checked?'true':'')}/>مستني جروب واتساب التجربة</label><button type="button" className="link" disabled={busy} onClick={list.reload}>تحديث التجارب</button></FilterBar> : undefined;
   const registered = useToolbar({ filters, facets }, JSON.stringify([allowed, scopeReady, view.kind, query, busy, catalogs, teachers, familyOptions, ownScope, readTeachers(me)]));
   if(!allowed)return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
-  return <section className="coordination-trials"><PageHeader title="التجارب" action={view.kind==='list'&&bookable?<button type="button" className="primary-action" disabled={busy} onClick={()=>navigate({kind:'create'})}>حجز تجربة</button>:undefined}/>
+  return <section className="coordination-trials"><PageHeader action={view.kind==='list'&&bookable?<button type="button" className="primary-action" disabled={busy} onClick={()=>navigate({kind:'create'})}>حجز تجربة</button>:undefined}/>
     {me.user.role==='sales'&&<p className="hint">التجارب الحالية بتظهر لكل الأسر. الحجز الجديد وتفاصيل الأسرة في نطاق الأسر المسندة لحسابك فقط. إعادة الحجز والإجراءات على التجارب الموجودة تفضل حسب صلاحياتك.</p>}
     {notice&&<p role="status">{notice}</p>}{mutation.message&&<ErrorState message={mutation.message}/>}
     {mutation.uncertain&&<section className="card"><h3>مراجعة نتيجة العملية</h3><p>راجع البيانات الحالية قبل أي محاولة تانية. متكررش إجراء ممكن يكون اتنفذ.</p><button type="button" className="primary-action" disabled={mutation.pending} onClick={review}>مراجعة البيانات من السيستم</button>

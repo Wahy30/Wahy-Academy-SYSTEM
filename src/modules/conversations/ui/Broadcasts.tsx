@@ -59,7 +59,7 @@ export function Broadcasts({ me }: { me: Me }) {
   function focusSegment() { const root = segFormRef.current; if (!root) return; const el = [...root.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select')].find((x) => !x.disabled && !x.value); (el ?? root.querySelector<HTMLElement>('input, select'))?.focus(); }
   function focusSend() { const id = !segment ? 'broadcast-segment' : !msgReady ? (tpl ? 'broadcast-template' : 'broadcast-text') : 'broadcast-preview'; document.getElementById(id)?.focus(); }
   return <section className="conversations" dir="rtl">{confirmNode}
-    <PageHeader title="الإرسال لشريحة"><p className="hint">كل مستلم بيتفحص بنفس قواعد الإرسال: طلب عدم التواصل، نافذة الرد، ومنع القوالب التسويقية لأرقام أمريكا. الإرسال بيبدأ بعد الموافقة بس.</p></PageHeader>
+    <PageHeader><p className="hint">كل مستلم بيتفحص بنفس قواعد الإرسال: طلب عدم التواصل، نافذة الرد، ومنع القوالب التسويقية لأرقام أمريكا. الإرسال بيبدأ بعد الموافقة بس.</p></PageHeader>
     <section className="card"><h3>الشرائح</h3>
       {segs.resource.status === 'loading' && <LoadingState />}{segs.resource.status === 'error' && <ErrorState message={segs.resource.message} retry={segs.reload} />}
       {segs.resource.status === 'ready' && (items(segs.resource.data).length === 0 ? <EmptyState message="مفيش شرائح لسه." /> :

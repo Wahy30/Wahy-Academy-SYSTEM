@@ -54,7 +54,7 @@ export function Teachers({me}:{me:Me}){
   function review(){if(!mutation.uncertain||mutation.pending)return;setReviewing(true);setRevision(r=>r+1);if(view.kind==='create'){setActive('');list.reload();}else detail.reload();}
   const reviewed=reviewing&&(view.kind==='create'?list.resource.status==='ready':detail.resource.status==='ready');
   if(!allowed)return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
-  return <section className="coordination-teachers"><PageHeader title="المدرسين" action={view.kind==='list'&&writer?<button type="button" className="primary-action" disabled={busy} onClick={()=>navigate({kind:'create'})}>إضافة مدرس</button>:undefined}/>
+  return <section className="coordination-teachers"><PageHeader action={view.kind==='list'&&writer?<button type="button" className="primary-action" disabled={busy} onClick={()=>navigate({kind:'create'})}>إضافة مدرس</button>:undefined}/>
     {notice&&<p role="status">{notice}</p>}{mutation.message&&<ErrorState message={mutation.message}/>}
     {mutation.uncertain&&<><p className="hint">راجع البيانات من النظام قبل أي محاولة جديدة. لو الإجراء اتنفذ فعلًا، متكررهوش.</p><button type="button" onClick={review}>مراجعة البيانات من النظام</button>{reviewed&&<button type="button" onClick={()=>{mutation.resetAfterReview();setReviewing(false);if(view.kind==='create')setView({kind:'list'});}}>راجعت البيانات، السماح بالتعديل</button>}</>}
     {view.kind!=='list'&&!own&&<button type="button" className="link" disabled={busy} onClick={()=>navigate({kind:'list'})}>رجوع للمدرسين</button>}

@@ -209,7 +209,7 @@
 .wahy-odoo-panel .wahy-odoo-actions-wrap { position: relative; min-width: 0; max-width: 100%; display: flex; }
 .wahy-odoo-panel .wahy-odoo-actions-fade {
   position: absolute; inset-block: 0; inset-inline-end: 0; inline-size: .9rem; pointer-events: none;
-  background: linear-gradient(to var(--fade-dir, left), color-mix(in srgb, var(--surface, #fff) 92%, transparent), transparent);
+  background: linear-gradient(to var(--fade-dir, left), color-mix(in srgb, var(--surface, var(--c-surface)) 92%, transparent), transparent);
 }
 @media (max-width: 900px) {
   .wahy-odoo-panel .o_control_panel_main { grid-template-columns: minmax(0,1fr); grid-template-areas: "search" "actions" "navigation"; }
@@ -288,7 +288,7 @@
 /* الشرائح: الفلاتر النشطة ظاهرة في الشريط، و× بيشيل الفلتر ده بس (مواصفة أودو §1) */
 .cp-facets { display: flex; flex-wrap: wrap; gap: .35rem; padding: .35rem .1rem; }
 
-.cp-facet { display: inline-flex; align-items: center; gap: .3rem; max-width: 100%; padding: .15rem .35rem .15rem .6rem; border: 1px solid var(--brand); border-radius: 999px; background: var(--brand-soft); color: var(--brand-ink, #0f3d31); font-size: .78rem; font-weight: 600; }
+.cp-facet { display: inline-flex; align-items: center; gap: .3rem; max-width: 100%; padding: .15rem .35rem .15rem .6rem; border: 1px solid var(--brand); border-radius: 999px; background: var(--brand-soft); color: var(--brand-ink, var(--c-primary-dark)); font-size: .78rem; font-weight: 600; }
 
 .cp-facet-label { opacity: .85; }
 
@@ -296,7 +296,7 @@
 
 .cp-facet-x { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border: 0; border-radius: 50%; background: transparent; color: inherit; font-size: .9rem; line-height: 1; cursor: pointer; }
 
-.cp-facet-x:hover { background: #0f3d3122; }
+.cp-facet-x:hover { background: color-mix(in srgb, var(--c-primary-dark) 13%, transparent); }
 
 /* Shared SearchInput's native label remains accessible; both layout adapters use this wrapper. */
 .wahy-odoo-panel .cp-search > label { display: flex; flex: 1 1 auto; min-inline-size: 0; width: 100%; margin: 0; }

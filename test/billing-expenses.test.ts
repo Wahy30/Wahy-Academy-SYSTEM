@@ -12,6 +12,7 @@ import { confirmExpense,recordExpensePayment,voidExpense,readExpense,readExpense
 import { postJournal,reverseJournal } from '../src/modules/billing/ledger-posting';
 import { changePeriodLock } from '../src/modules/billing/ledger-periods';
 import { reconcileLedger } from '../src/modules/billing/ledger-reconciliation';
+import { recomputeAll } from '../src/modules/billing/reconciliation-issues-store';
 import { createFinancialCategory,reviseFinancialCategory,setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
 import { resetFamilies } from './support/families-harness';
 import { PRIVACY_REGISTRY } from '../src/worker/privacy';
@@ -198,7 +199,8 @@ it('concurrent voids leave exactly one voided row and one reversal journal; the 
 });
 const payInput=(expense_id:string,amount:number,currency='USD',payment_date=day)=>({expense_id,amount,currency,payment_date,idempotency_key:crypto.randomUUID()});
 const voidInput=(expense_id:string,expected_version=2)=>({expense_id,expected_version,reason_code:'correction'});
-const issues=async()=>(await reconcileLedger(ctx(owner),{limit:100,after:null})).issues;
+// قرار الأب ٧ ديسمبر ٢٠٢٦: القراءة مبقتش بتعيد الحساب — الفيكستشر بيكتب برّه المعاملة، فبنعمل الفعل الصريح قبل القراءة.
+const issues=async()=>{await recomputeAll(env.DB);return (await reconcileLedger(ctx(owner),{limit:100,after:null})).issues;};
 const close=(period:string,clock=now)=>changePeriodLock(ctx(owner,env.DB,clock),{period,action:'close',expected_version:0,expected_locked:false});
 const reopen=(period:string,clock=now)=>changePeriodLock(ctx(owner,env.DB,clock),{period,action:'reopen',expected_version:1,expected_locked:true});
 const report=(period_start='2026-01-01',period_end='2026-01-31',currency='USD',category_code:string|null=null)=>readExpensesByPeriod(ctx(),{period_start,period_end,currency,category_code});

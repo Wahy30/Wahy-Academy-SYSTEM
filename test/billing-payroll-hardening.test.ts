@@ -14,6 +14,7 @@ import { changePeriodLock } from '../src/modules/billing/ledger-periods';
 import { reconcileLedger } from '../src/modules/billing/ledger-reconciliation';
 import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
 import { resetFamilies } from './support/families-harness';
+import { recomputeAll } from '../src/modules/billing/reconciliation-issues-store';
 const at='2026-01-15T12:00:00.000Z',now=new Date(at),day='2026-01-14';
 const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'};
 function ctx(p:Principal=admin,db=env.DB,clock=now):Ctx{return {db,now:clock,auth:authorize(p,'billing.recordPayment')!,tx:new TxImpl({db,module:def,actor:p.kind==='user'?`user:${p.userId}`:`service:${p.tokenId}`,now:()=>clock})};}
@@ -44,7 +45,7 @@ const confirmInput=(payroll_id:string,expected_version=1,deferral_reason:string|
 const confirm=(id:string)=>confirmPayroll(ctx(owner),confirmInput(id));
 const payInput=(payroll_id:string,amount:number,currency='USD',payment_date=day)=>({payroll_id,amount,currency,payment_date,idempotency_key:crypto.randomUUID()});
 const voidInput=(payroll_id:string,expected_version=2)=>({payroll_id,expected_version,reason_code:'correction'});
-const issues=async()=>(await reconcileLedger(ctx(owner),{limit:100,after:null})).issues;
+const issues=async()=>{await recomputeAll(env.DB);return (await reconcileLedger(ctx(owner),{limit:100,after:null})).issues;};
 const close=(period:string,clock=now)=>changePeriodLock(ctx(owner,env.DB,clock),{period,action:'close',expected_version:0,expected_locked:false});
 const report=(period_start='2026-01-01',period_end='2026-01-31',currency='USD',category_code:string|null=null)=>readPayrollByPeriod(ctx(),{period_start,period_end,currency,category_code});
 

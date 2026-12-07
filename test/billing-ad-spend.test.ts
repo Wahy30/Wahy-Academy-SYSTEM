@@ -13,6 +13,7 @@ import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog'
 import { changePeriodLock } from '../src/modules/billing/ledger-periods';
 import { reconcileLedger,postMissingJournal } from '../src/modules/billing/ledger-reconciliation';
 import { resetFamilies } from './support/families-harness';
+import { recomputeAll } from '../src/modules/billing/reconciliation-issues-store';
 const at='2026-01-15T12:00:00.000Z',now=new Date(at),day='2026-01-14',early='2026-01-15T09:00:00.000Z',later='2026-01-15T10:00:00.000Z',latest='2026-01-15T11:00:00.000Z';
 const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'},sales:Principal={kind:'user',userId:'u_sales',role:'sales'};
 function ctx(p:Principal=admin,db=env.DB,clock=now):Ctx{return {db,now:clock,auth:authorize(p,'billing.recordPayment')!,tx:new TxImpl({db,module:def,actor:p.kind==='user'?`user:${p.userId}`:`service:${p.tokenId}`,now:()=>clock})};}
@@ -103,7 +104,7 @@ async function enableSpend(){
   await setFinancialSourceActive(ctx(owner),{source_type:'ad_spend',active:true,expected_updated_at:r!.updated_at});
 }
 const readDay=(id:string,d=day,campaign_key:string|null=null)=>readAdSpendDay(ctx(),{account_id:id,day:d,campaign_key});
-const reconcile=async()=>(await reconcileLedger(ctx(owner),{limit:100,after:null})).issues;
+const reconcile=async()=>{await recomputeAll(env.DB);return (await reconcileLedger(ctx(owner),{limit:100,after:null})).issues;};
 const close=(period:string,clock=now)=>changePeriodLock(ctx(owner,env.DB,clock),{period,action:'close',expected_version:0,expected_locked:false});
 async function entry(id:string,n:number,observed=early){return (await pull(api(id,n,observed)))[0]!.entry_id!;}
 describe('Phase G2 accounting adapter',()=>{

@@ -25,18 +25,24 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 export function requireAll(auth: Authorization) {
   if (auth.permission !== 'reports.read' || auth.scope !== 'all') throw new ApiError('forbidden', 'التقارير دي لحساب معاه صلاحية «كل التقارير» بس. كلّم المالك يدّيك الصلاحية.');
 }
+// قرار الرسائل ٧ ديسمبر ٢٠٢٦: مفيش نص إنجليزي ولا رفض مجهول — الرسالة بتسمّي البارامتر الغلط والبديل المتاح.
 function exactParams(q: Params, keys: readonly string[]) {
-  if (Object.keys(q).some((key) => !keys.includes(key)) || keys.some((key) => q[key]?.length !== 1)) fail('invalid report query parameters');
+  const unsupported = Object.keys(q).find((key) => !keys.includes(key));
+  if (unsupported) fail(`البارامتر «${unsupported}» مش مدعوم في التقرير ده. المتاح: ${keys.join('، ')}.`);
+  const repeated = keys.find((key) => (q[key]?.length ?? 0) > 1);
+  if (repeated) fail(`البارامتر «${repeated}» لازم يتبعت مرة واحدة بس.`);
+  const missing = keys.find((key) => q[key]?.length !== 1);
+  if (missing) fail(`البارامتر «${missing}» مطلوب في التقرير ده.`);
 }
-function dateParam(value: string | undefined): string {
-  if (!isIsoDate(value)) throw new ApiError('validation', 'dates must be valid YYYY-MM-DD (Cairo)');
+function dateParam(name: string, value: string | undefined): string {
+  if (!isIsoDate(value)) throw new ApiError('validation', `البارامتر «${name}» لازم يكون تاريخ صحيح بالشكل YYYY-MM-DD بتوقيت القاهرة.`);
   return value;
 }
 export function monthParam(q: Params): string {
   exactParams(q, ['month']);
   const value = q.month?.[0];
   // Keep previous/next month and the owning query's date arithmetic within four-digit years.
-  if (!value || !/^\d{4}-(0[1-9]|1[0-2])$/.test(value) || value < '1001-01' || value > '9998-12') fail('month must be valid YYYY-MM (Cairo)');
+  if (!value || !/^\d{4}-(0[1-9]|1[0-2])$/.test(value) || value < '1001-01' || value > '9998-12') fail('البارامتر «month» لازم يكون شهر صحيح بالشكل YYYY-MM بتوقيت القاهرة.');
   return value!;
 }
 function previousMonth(month: string): string {
@@ -48,10 +54,10 @@ export async function funnel(ctx: Ctx, q: Params) {
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   exactParams(q, q.basis===undefined?['from','to']:['from','to','basis']);
   const basis=q.basis?.[0]??'event_date';
-  if(basis!=='event_date'&&basis!=='first_conversation')return fail('invalid funnel basis');
-  const from = dateParam(q.from?.[0]), to = dateParam(q.to?.[0]);
+  if(basis!=='event_date'&&basis!=='first_conversation')return fail('البارامتر «basis» لازم يكون event_date أو first_conversation.');
+  const from = dateParam('from', q.from?.[0]), to = dateParam('to', q.to?.[0]);
   const days = (Date.parse(to) - Date.parse(from)) / 86_400_000;
-  if (days <= 0 || days > MAX_RANGE_DAYS) fail('from/to must define a positive range of at most 31 calendar days (to exclusive)');
+  if (days <= 0 || days > MAX_RANGE_DAYS) fail('البارامترين «from» و«to» لازم يعرّفوا فترة موجبة، و«to» حصري، بأقصى 31 يوم.');
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   const stored = await readFunnelSummary(ctx.db, from, to,basis);
   // منطق العد التراكمي بيتغير، والملخص المخزّن ممكن يكون قديم أو لسه ما اتحسبش:
@@ -91,11 +97,11 @@ const reasonSample = (rows: Reason[]) => sample(rows.reduce((n, row) => n + row.
 export async function funnelFamilies(ctx: Ctx, q: Params) {
   requireAll(ctx.auth);
   exactParams(q, ['from', 'to', 'stage']);
-  const from = dateParam(q.from?.[0]), to = dateParam(q.to?.[0]);
+  const from = dateParam('from', q.from?.[0]), to = dateParam('to', q.to?.[0]);
   const days = (Date.parse(to) - Date.parse(from)) / 86_400_000;
-  if (days <= 0 || days > MAX_RANGE_DAYS) fail('from/to must define a positive range of at most 31 calendar days (to exclusive)');
+  if (days <= 0 || days > MAX_RANGE_DAYS) fail('البارامترين «from» و«to» لازم يعرّفوا فترة موجبة، و«to» حصري، بأقصى 31 يوم.');
   const stage = q.stage?.[0] ?? '';
-  if (!STAGE_KEYS.includes(stage as StageKey)) fail('invalid stage');
+  if (!STAGE_KEYS.includes(stage as StageKey)) fail('البارامتر «stage» مش من مراحل المسار المعروفة.');
   const result = await funnelStageFamilies(ctx.db, zonedToUtc(from, '00:00', CAIRO_TZ).toISOString(), zonedToUtc(to, '00:00', CAIRO_TZ).toISOString(), stage as StageKey);
   return { ...meta, basis: 'first_conversation', from, to, to_exclusive: true, stage, count: result.count, returned: result.families.length, limit: result.limit, families: result.families };
 }
@@ -162,9 +168,9 @@ export async function acquisition(ctx: Ctx, q: Params, now = new Date()) {
   const user=await getUserRef(ctx.db,p.userId);
   if(!user?.active||user.role!==p.role)throw new ApiError('forbidden','التقرير ده مش متاح لدور حسابك. كلّم المالك لو محتاجه.');
   exactParams(q, ['from', 'to']);
-  const from = dateParam(q.from?.[0]), to = dateParam(q.to?.[0]);
+  const from = dateParam('from', q.from?.[0]), to = dateParam('to', q.to?.[0]);
   const days = (Date.parse(to) - Date.parse(from)) / 86_400_000;
-  if (days <= 0 || days > MAX_RANGE_DAYS) fail('from/to must define a positive range of at most 31 calendar days (to exclusive)');
+  if (days <= 0 || days > MAX_RANGE_DAYS) fail('البارامترين «from» و«to» لازم يعرّفوا فترة موجبة، و«to» حصري، بأقصى 31 يوم.');
   return acquisitionQuery(ctx.db, from, to, now);
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -187,9 +193,11 @@ export async function monthlyRevenue(ctx:Ctx,q:Params){
 const addMonths=(month:string,n:number)=>{const t=Number(month.slice(0,4))*12+Number(month.slice(5))-1+n;return `${Math.floor(t/12)}-${String(t%12+1).padStart(2,'0')}`;};
 export async function revenueSeries(ctx:Ctx,q:Params,now=new Date()){
   await requireRevenueReader(ctx);
-  if(Object.keys(q).some(k=>k!=='month')||(q.month!==undefined&&q.month.length!==1))fail('invalid report query parameters');
+  const extra=Object.keys(q).find(k=>k!=='month');
+  if(extra)fail(`البارامتر «${extra}» مش مدعوم في التقرير ده. المتاح: month.`);
+  if(q.month!==undefined&&q.month.length!==1)fail('البارامتر «month» لازم يتبعت مرة واحدة بس.');
   const current=cairoToday(now).slice(0,7),end=q.month===undefined?current:monthParam(q);
-  if(end>current)fail('month cannot be in the future (Cairo)');
+  if(end>current)fail('البارامتر «month» بعد الشهر الحالي بتوقيت القاهرة؛ التقرير ده بيرجع الشهور اللي عدّت لحد الشهر الحالي.');
   const first=(await ctx.db.prepare("SELECT MIN(paid_at) AS t FROM payments WHERE kind='payment' AND deleted_at IS NULL").first<{t:string|null}>())?.t;
   const firstMonth=first?localDate(new Date(first),CAIRO_TZ).slice(0,7):null;
   const months=[];

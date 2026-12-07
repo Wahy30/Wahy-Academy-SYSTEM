@@ -83,12 +83,16 @@ const keyCols = (level: AdsLevel) => level === 'campaign' ? ['campaign_id'] : le
 
 export async function adsReport(ctx: { db: D1Database; auth: Authorization }, q: Record<string, string[] | undefined>) {
   await requireAdsReader(ctx.db, ctx.auth);
-  if (Object.keys(q).some((k) => !['from', 'to', 'level'].includes(k) || q[k]?.length !== 1)) fail('invalid report query parameters');
+  // قرار الرسائل ٧ ديسمبر ٢٠٢٦: الرسالة بتسمّي البارامتر الغلط والبديل المتاح، ومفيش نص إنجليزي.
+  const extra = Object.keys(q).find((k) => !['from', 'to', 'level'].includes(k));
+  if (extra) fail(`البارامتر «${extra}» مش مدعوم في التقرير ده. المتاح: from، to، level.`);
+  const repeated = ['from', 'to', 'level'].find((k) => (q[k]?.length ?? 0) > 1);
+  if (repeated) fail(`البارامتر «${repeated}» لازم يتبعت مرة واحدة بس.`);
   const from = q.from?.[0], to = q.to?.[0], level = (q.level?.[0] ?? 'campaign') as AdsLevel;
-  if (!isIsoDate(from) || !isIsoDate(to)) fail('dates must be valid YYYY-MM-DD (Cairo)');
+  if (!isIsoDate(from) || !isIsoDate(to)) fail(`البارامتر «${!isIsoDate(from) ? 'from' : 'to'}» لازم يكون تاريخ صحيح بالشكل YYYY-MM-DD بتوقيت القاهرة.`);
   const days = (Date.parse(to!) - Date.parse(from!)) / 86_400_000;
-  if (days <= 0 || days > ADS_MAX_DAYS) fail('range must be 1–92 days, to exclusive');
-  if (!['campaign', 'adset', 'ad'].includes(level)) fail('level must be campaign, adset or ad');
+  if (days <= 0 || days > ADS_MAX_DAYS) fail('البارامترين «from» و«to» لازم يعرّفوا فترة موجبة، و«to» حصري، بأقصى 92 يوم.');
+  if (!['campaign', 'adset', 'ad'].includes(level)) fail('البارامتر «level» لازم يكون campaign أو adset أو ad.');
   return adsReportData(ctx.db, from!, to!, level);
 }
 

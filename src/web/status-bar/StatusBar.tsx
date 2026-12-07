@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import './status-bar.css';
 
 /**
@@ -12,7 +13,7 @@ import './status-bar.css';
  * - الحالية: `btn o_arrow_button btn-primary disabled` + `aria-current="step"` + `aria-checked="true"`.
  * - غير الحالية: `btn-secondary`، ومعاها `disabled` لو مش قابلة للضغط.
  */
-export type StatusState = { key: string; label: string };
+export type StatusState = { key: string; label: ReactNode };
 
 export type StatusBarProps = {
   /** الحالات بالترتيب المنطقي: الأقدم الأول، الأحدث الآخر (زي أودو). */
@@ -38,7 +39,8 @@ export function StatusBar({ states, current, onSelect, disabled = false, label =
           const isCurrent = state.key === current;
           const canClick = clickable && !isCurrent;
           const className = 'btn o_arrow_button ' + (isCurrent ? 'btn-primary disabled' : 'btn-secondary' + (canClick ? '' : ' disabled'));
-          const ariaLabel = isCurrent ? `${state.label} — الحالة الحالية` : canClick ? `غيّر الحالة إلى ${state.label}` : `${state.label} — مش الحالة الحالية`;
+          const name = typeof state.label === 'string' ? state.label : String(state.key);
+          const ariaLabel = isCurrent ? `${name} — الحالة الحالية` : canClick ? `غيّر الحالة إلى ${name}` : `${name} — مش الحالة الحالية`;
           return (
             <button
               key={state.key}

@@ -5,7 +5,9 @@ import './statusbar.css';
 export type FormStatusStep<K extends string> = { key: K; label: ReactNode };
 export type FormStatusbarProps<K extends string> = { states: readonly FormStatusStep<K>[]; activeKey: K; statusLabel: string; actionsLabel: string; children?: ReactNode;
   /** حالة مش مرحلة (زي تسوية الفاتورة): شارة جنب الأسهم، مش سهم زيادة. */
-  badge?: ReactNode };
+  badge?: ReactNode;
+  /** رندر الحبات بشكل مختلف (زي شريط أودو السهمي) — الافتراضي هو الحبات الحالية، فمفيش تغيير لبقية الشاشات. */
+  renderStates?: () => ReactNode };
 
 /**
  * قاعدة أحمد 7 ديسمبر 2026 (بعد مراجعة الشكل): **الشريط صف أزرار بارتفاع واحد، وممنوع جواه أي نص متغير الطول.**
@@ -15,7 +17,7 @@ export type FormStatusbarProps<K extends string> = { states: readonly FormStatus
  * وأكتر من سببين بيتجمعوا تحت سطر بيفتح ويقفل — ولما يفتح بيتكتب «إخفاء» عشان المستخدم يعرف إنه يقدر يقفل تاني.
  * المنطق (aria-describedby لكل زرار على سطره) في ReasonedButton، ومش بيتغير.
  */
-export function FormStatusbar<K extends string>({ states, activeKey, statusLabel, actionsLabel, children, badge }: FormStatusbarProps<K>) {
+export function FormStatusbar<K extends string>({ states, activeKey, statusLabel, actionsLabel, children, badge, renderStates }: FormStatusbarProps<K>) {
   const [open, setOpen] = useState(false), actionsId = useId(), toggle = useRef<HTMLButtonElement>(null);
   const hasActions = Children.toArray(children).length > 0, expanded = open && hasActions;
   // سطور أسباب الأزرار: الأزرار بتسجّلها بترتيب الرندر، والمنطقة دي هي اللي بترسمها (مش الشريط).
@@ -47,9 +49,11 @@ export function FormStatusbar<K extends string>({ states, activeKey, statusLabel
   }, [expanded, actionsId]);
   const line = (item: ReasonLine) => <p key={item.id} id={item.id} role="status" className="disabled-reason"><b>{item.label}</b> — {item.reason}</p>;
   return <div className="wahy-form-statusbar" data-actions={expanded ? 'open' : 'closed'}>
-    <ol className="wahy-form-states" aria-label={statusLabel}>
-      {states.map(s => <li key={s.key} className={'wahy-form-state' + (s.key === activeKey ? ' active' : '')} aria-current={s.key === activeKey ? 'step' : undefined}>{s.label}</li>)}
-    </ol>
+    {renderStates
+      ? renderStates()
+      : <ol className="wahy-form-states" aria-label={statusLabel}>
+        {states.map(s => <li key={s.key} className={'wahy-form-state' + (s.key === activeKey ? ' active' : '')} aria-current={s.key === activeKey ? 'step' : undefined}>{s.label}</li>)}
+      </ol>}
     {badge ? <span className="wahy-form-status-badge" role="status">{badge}</span> : null}
     {hasActions && <>
       <button ref={toggle} type="button" className="wahy-form-actions-toggle" aria-expanded={expanded} aria-controls={actionsId} onClick={() => setOpen(v => !v)}>{expanded ? 'إخفاء الإجراءات' : 'إجراءات'}</button>

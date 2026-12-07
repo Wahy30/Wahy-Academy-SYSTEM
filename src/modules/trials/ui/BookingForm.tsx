@@ -51,6 +51,6 @@ export function BookingForm({me,teachers,old,knownFamily,busy,refreshToken,onSav
     </fieldset></form>
     {invalid&&<ErrorState message="راجع المدرس والمدة وتاريخ البحث."/>}{resource.status==='loading'&&<LoadingState/>}{resource.status==='error'&&<ErrorState message={resource.message} retry={()=>{setStart('');setRevision(r=>r+1);reload();}}/>}
     {resource.status==='ready'&&query&&<TrialSlots key={slotKey(query)+':'+revision} result={resource.data} duration={query.duration_min} selected={start} busy={busy} onSelect={setStart}/>}
-        <div className="screen-actions"><ActionButton disabled={busy||!ready} disabledReason={!selection?'اختار فترة من المواعيد الأول':!ready?'الفترة المختارة مش صالحة، اختار فترة تانية':null} onClick={save}>{old?'تأكيد إعادة الحجز':'تأكيد الحجز'}</ActionButton><button type="button" className="link" disabled={busy} onClick={onCancel}>رجوع</button></div>
+        <div className="screen-actions"><ActionButton variant="primary" disabled={busy||!ready} disabledReason={!selection?'اختار فترة من المواعيد الأول':!ready?'الفترة المختارة مش صالحة، اختار فترة تانية':null} onClick={save}>{old?'تأكيد إعادة الحجز':'تأكيد الحجز'}</ActionButton><button type="button" className="link" disabled={busy} onClick={onCancel}>رجوع</button></div>
   </section>;
 }

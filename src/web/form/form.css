@@ -34,11 +34,12 @@
     .wahy-form-grid-item[data-span=true] { grid-column: span min(var(--wahy-form-span),var(--wahy-form-grid-columns)); }
   }
 }
-@container wahy-form (min-width: 1280px) {
+@container wahy-form (min-width: 1260px) {
   .wahy-form-layout[data-has-aside=true] { grid-template-columns: minmax(0,var(--wahy-form-main-track)) minmax(0,var(--wahy-form-aside-track)); grid-template-areas: "main aside"; }
   .wahy-form-layout[data-has-aside=true] > .wahy-form-aside { inline-size: 100%; max-inline-size: none; margin: 0; }
 }
 
+/* عتبة العمودين 1260 = 1280 نافذة − 20px سكرول بار (وسكرول بار 15px بيدي 1265). العتبة بتتقاس على الحاوية مش على النافذة. */
 /* ---------- شاشة السجل بشكل أودو (طلب أحمد 7 ديسمبر 2026) ----------
    بتشتغل بس على FormViewLayout اللي فيه شريط حالة أو شاتر (data-record). الشاشات التانية زي ما هي.
    1) الفورم لازق في شريط التحكم وبعرض المساحة كلها: البادينج بتاع main بيتشال، وأي عنصر جنب الفورم بياخد هامشه.
@@ -56,7 +57,7 @@ main:has(.wahy-form-view[data-record]) .screen-heading:not(.wahy-form-view *) { 
 .wahy-form-view[data-record] .wahy-form-statusbar-slot .wahy-form-statusbar { margin: 0; }
 .wahy-form-view[data-record] .wahy-form-sheet-background { flex: 1 1 auto; padding: 12px var(--wahy-form-padding-inline) 96px; }
 .wahy-form-view[data-record] .wahy-form-sheet { margin-block: 0; padding: var(--wahy-form-padding-block) calc(var(--wahy-form-padding-inline) * 2); border-color: var(--border); box-shadow: 0 5px 20px -15px rgba(0,0,0,.55); }
-/* الشاتر تحت الفورم (أقل من 1280px): بلوك بعرض الورقة على نفس الخلفية. */
+/* الشاتر تحت الفورم (أقل من 1260px): بلوك بعرض الورقة على نفس الخلفية. */
 .wahy-form-view[data-record] .wahy-form-aside { padding-block-end: 96px; }
 .wahy-form-aside .chatter { border-radius: 0; box-shadow: none; padding: 12px 16px; gap: .5rem; }
 .wahy-form-aside .chatter-tabs { gap: 0; border-block-end: 1px solid var(--border); }
@@ -64,7 +65,7 @@ main:has(.wahy-form-view[data-record]) .screen-heading:not(.wahy-form-view *) { 
 /* !important هنا عشان أزرار billing-secondary/primary-action عليها !important عامة في styles.css (سطر 59). */
 .wahy-form-aside .chatter .chatter-tabs button[aria-pressed=true], .billing-screen .wahy-form-aside .chatter .chatter-tabs button[aria-pressed=true] { color: var(--brand) !important; border-block-end-color: var(--brand) !important; }
 .wahy-form-aside .chatter-actions .primary-action { min-height: 30px; padding: .25rem .9rem; font-size: .82rem; }
-@container wahy-form (min-width: 1280px) {
+@container wahy-form (min-width: 1260px) {
   /* الشاتر جنب الفورم: عمود أبيض بطول الشاشة وخط فاصل بينه وبين الفورم (الشاتر يمين زي ما هو). */
   .wahy-form-view[data-record] .wahy-form-layout[data-has-aside=true] > .wahy-form-aside { background: var(--surface); border-left: 1px solid var(--border); padding-block-end: 96px; }
   .wahy-form-view[data-record] .wahy-form-aside .chatter { border: 0; background: transparent; }

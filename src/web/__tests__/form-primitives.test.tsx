@@ -71,7 +71,7 @@ it('FormViewLayout retains field and aside DOM on rerender and keeps responsive 
   const fixture = () => <FormViewLayout aside={<textarea defaultValue="note" />}><FormSheet><FormGrid items={[{key:'field',span:6,content:<input defaultValue="draft" />}]} /></FormSheet></FormViewLayout>;
   await render(fixture()); const input = host.querySelector('input')!, area = host.querySelector('textarea')!; input.value = 'unsaved'; area.value = 'unsaved note';
   await render(fixture()); expect(host.querySelector('input')).toBe(input); expect(host.querySelector('textarea')).toBe(area); expect(input.value).toBe('unsaved'); expect(area.value).toBe('unsaved note');
-  expect(formCss).toContain('@container wahy-form (min-width: 768px)'); expect(formCss).toContain('@container wahy-form (min-width: 1280px)'); // قرار 7 ديسمبر: العمودين من 1280 عشان 1440 (شاشة أحمد) تبقى عمودين;
+  expect(formCss).toContain('@container wahy-form (min-width: 768px)'); expect(formCss).toContain('@container wahy-form (min-width: 1260px)'); // قرار 7 ديسمبر: العمودين من 1260 = 1280 نافذة − سكرول بار (شاشة أحمد) تبقى عمودين;
   // قرار أحمد 7 ديسمبر: عمود الشاتر 30% من الثلث — 7fr:3fr بدل 2fr:1fr (كانت 33.3%). التوكِن نفسه هو اللي بيتأكد، مش رقم مدفون.
   expect(tokens).toMatch(/--wahy-form-main-track:\s*7fr;/); expect(tokens).toMatch(/--wahy-form-aside-track:\s*3fr;/);
 });

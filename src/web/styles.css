@@ -273,6 +273,9 @@ table > tfoot > tr::before { content: ''; display: table-cell; border-bottom: 1p
 
 /* ---------- توحيد شاشات الفلوس والتقارير مع نظام التصميم ---------- */
 :is(.config-form, .billing-screen, .billing-form, .billing-dialog, .invoice-screen, .expense-screen, .payroll-screen, .reports-screen, .followup-screen, .decision-screen) { --page: var(--surface-2); --surface: #fff; --ink: #17211e; --muted: #687571; --border: #e2e7e5; --primary: var(--brand); --danger: #b3261e; --success-soft: #e5f4ec; --warning-soft: #fff5d6; --neutral-soft: #f4f6f5; }
+/* قرار 7 ديسمبر (فحص بصري 1440): الشاشة اللي جواها سجل مفتوح بتاخد العرض كله.
+   الحد الأقصى 86rem + التوسيط هما اللي كانوا بيسيبوا 25px رمادي على كل جنب في سجل المصروف. */
+:is(.billing-screen, .invoice-screen, .reports-screen):has(.wahy-form-view[data-record]) { max-width: none; margin-inline: 0; }
 .billing-screen .screen-heading h2, .billing-form .screen-heading h2, .reports-screen .screen-heading h2, .followup-screen .screen-heading h2, .decision-screen .screen-heading h2 { font-size: 1.55rem; color: var(--ink); }
 .config-panel, .billing-panel, .reports-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow); }
 .config-panel h3, .config-form legend, .billing-panel h3, .billing-form legend { color: var(--ink); }

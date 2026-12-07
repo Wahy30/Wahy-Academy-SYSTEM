@@ -27,14 +27,15 @@ it('اللون المحايد ثابت في الكومبوننت مش من با�
   expect(base).not.toContain('var(--border)');
 });
 
-it('الاشتراكات: التلات حالات مختلفة بصريًا — نشط أخضر · موقوف مؤقتًا أصفر · موقوف رمادي', () => {
+it('الاشتراكات: التلات حالات مختلفة بصريًا — نشط أخضر · موقوف مؤقتًا أصفر · موقوف أحمر', () => {
   const active = block('.status-pill[data-family=subscription][data-tone=active]');
   const paused = block('.status-pill[data-family=subscription][data-tone=paused]');
   const stopped = block('.status-pill[data-family=subscription][data-tone=stopped]');
   expect(new Set([active, paused, stopped]).size).toBe(3);
   expect(active).toContain('var(--success-soft)');
   expect(paused).toContain('var(--warning-soft)');
-  expect(stopped).toBe('background: #f8faf9; border-color: #e2e7e5; color: #33403c;');
+  // قرار أحمد: «موقوف نهائي» أحمر زي «ملغاة» في المستندات — نفس النوع.
+  expect(stopped).toContain('var(--danger-soft)');
 });
 
 it('«صادرة» و«مسددة بالكامل» هما الوحيدين اللي لونهم واحد — أي حالة تانية متفرّقة', () => {

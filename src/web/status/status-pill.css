@@ -38,10 +38,10 @@
 .status-pill[data-family=request][data-tone=confirmed] { background: var(--success-soft); color: var(--success); border-color: #bfe0cd; }
 .status-pill[data-family=request][data-tone=rejected]  { background: var(--danger-soft); color: var(--danger); border-color: #f1c6c1; }
 /* الاشتراكات (تصحيح المنسق 7 ديسمبر 2026): التلات حالات لازم يتفرّقوا بالعين، بنفس باليتة طلبات الدفع —
-   نشط = نجاح (أخضر) · موقوف مؤقتًا = تحذير (أصفر) · موقوف = محايد (رمادي). */
+   نشط = نجاح (أخضر) · موقوف مؤقتًا = تحذير (أصفر) · موقوف = خطر (أحمر) — قرار أحمد 7 ديسمبر: «ملغاة» في المستندات أحمر ونفس النوع. */
 .status-pill[data-family=subscription][data-tone=active]  { background: var(--success-soft); color: var(--success); border-color: #bfe0cd; }
 .status-pill[data-family=subscription][data-tone=paused]  { background: var(--warning-soft); color: var(--warning); border-color: #f0dc9c; }
-.status-pill[data-family=subscription][data-tone=stopped] { background: #f8faf9; border-color: #e2e7e5; color: #33403c; }
+.status-pill[data-family=subscription][data-tone=stopped] { background: var(--danger-soft); color: var(--danger); border-color: #f1c6c1; }
 
 /* الشارة جوه شريط الحالة (InvoiceStatusBar): الغلاف بتاع الشريط بياخد شكله من الوسم نفسه، مش لونين فوق بعض. */
 .wahy-form-status-badge:has(.status-pill) { background: none; border: 0; padding: 0; color: inherit; }

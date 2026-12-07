@@ -53,10 +53,10 @@ main:has(.wahy-form-view[data-record]) .screen-heading:not(.wahy-form-view *) { 
 .wahy-form-view[data-record] .wahy-form-main { display: flex; flex-direction: column; }
 .wahy-form-view[data-record] .wahy-form-statusbar-slot { position: relative; padding: 6px var(--wahy-form-padding-inline); border-block-end: 1px solid var(--border); background: var(--surface); }
 .wahy-form-view[data-record] .wahy-form-statusbar-slot .wahy-form-statusbar { margin: 0; }
-.wahy-form-view[data-record] .wahy-form-sheet-background { flex: 1 1 auto; padding: 12px var(--wahy-form-padding-inline) 96px; }
+.wahy-form-view[data-record] .wahy-form-sheet-background { flex: 1 1 auto; padding: 12px var(--wahy-form-padding-inline) 24px; }
 .wahy-form-view[data-record] .wahy-form-sheet { margin-block: 0; padding: var(--wahy-form-padding-block) calc(var(--wahy-form-padding-inline) * 2); border-color: var(--border); box-shadow: 0 5px 20px -15px rgba(0,0,0,.55); }
 /* الشاتر تحت الفورم (أقل من 1534px): بلوك بعرض الورقة على نفس الخلفية. */
-.wahy-form-view[data-record] .wahy-form-aside { padding-block-end: 96px; }
+.wahy-form-view[data-record] .wahy-form-aside { padding-block-end: 24px; }
 .wahy-form-aside .chatter { border-radius: 0; box-shadow: none; padding: 12px 16px; gap: .5rem; }
 .wahy-form-aside .chatter-tabs { gap: 0; border-block-end: 1px solid var(--border); }
 .wahy-form-aside .chatter .chatter-tabs button, .billing-screen .wahy-form-aside .chatter .chatter-tabs button { min-height: 32px; padding: .3rem .8rem; border: 0 !important; border-block-end: 2px solid transparent !important; border-radius: 0 !important; background: transparent !important; color: var(--ink-2, #44564f) !important; font-weight: 600; box-shadow: none !important; }
@@ -65,7 +65,43 @@ main:has(.wahy-form-view[data-record]) .screen-heading:not(.wahy-form-view *) { 
 .wahy-form-aside .chatter-actions .primary-action { min-height: 30px; padding: .25rem .9rem; font-size: .82rem; }
 @container wahy-form (min-width: 1534px) {
   /* الشاتر جنب الفورم: عمود أبيض بطول الشاشة وخط فاصل بينه وبين الفورم (الشاتر يمين زي ما هو). */
-  .wahy-form-view[data-record] .wahy-form-layout[data-has-aside=true] > .wahy-form-aside { background: var(--surface); border-left: 1px solid var(--border); padding-block-end: 96px; }
+  .wahy-form-view[data-record] .wahy-form-layout[data-has-aside=true] > .wahy-form-aside { background: var(--surface); border-left: 1px solid var(--border); padding-block-end: 24px; }
   .wahy-form-view[data-record] .wahy-form-aside .chatter { border: 0; background: transparent; }
   .wahy-form-view[data-record] .wahy-form-aside .chatter-list { max-height: none; overflow: visible; }
 }
+
+/* ---------- التمرير بشكل أودو (طلب أحمد 7 ديسمبر، 2:45 و2:54 م) ----------
+   على الديسكتوب الصفحة نفسها مبتتمررش: شاشة السجل مساحة ثابتة تحت شريط التحكم، والتمرير جواها بس ولما المحتوى يستدعيه.
+   - الشاتر جنب الفورم (1534px+): الفورم ليه سكرول لوحده على حافته اللي جنب الشاتر، والشاتر ليه سكرول لوحده؛
+     كل واحد بيظهر بس لو محتواه أطول من الشاشة (فاتورة بسيطة = مفيش سكرول خالص).
+   - الشاتر تحت الفورم (أقل من 1534px): سكرول واحد للسجل كله.
+   - شريط الحالة لازق فوق وهو بيتمرر، والفراغ اللي تحت الصفحة (88px مساحة زرار المساعد) بيتشال من شاشة السجل.
+   الموبايل (أقل من 768px) زي ما هو: الصفحة بتتمرر عادي، وتحت 476px مساحة لشيت الإجراءات الثابت. */
+@media (min-width: 768px) {
+  .content:has(.wahy-form-view[data-record]) { padding-block-end: 0; }
+  .wahy-form-view[data-record] { block-size: calc(100dvh - var(--shell-bar-h, 46px) - var(--cp-h, 0px)); min-block-size: 0; overflow-y: auto; scrollbar-gutter: auto; }
+  .wahy-form-view[data-record] > .wahy-form-layout { min-block-size: 0; }
+  .wahy-form-view[data-record] .wahy-form-statusbar-slot { position: sticky; inset-block-start: 0; z-index: 6; }
+}
+@container wahy-form (min-width: 1534px) {
+  .wahy-form-view[data-record] > .wahy-form-layout[data-has-aside=true] { flex: 1 1 0; block-size: 100%; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  /* direction: ltr على الحاوية بس عشان السكرول بار ييجي على الحافة اللي جنب الشاتر؛ المحتوى نفسه بيفضل RTL. */
+  .wahy-form-view[data-record] .wahy-form-layout[data-has-aside=true] > :is(.wahy-form-main, .wahy-form-aside) { min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; direction: ltr; }
+  .wahy-form-view[data-record] .wahy-form-layout[data-has-aside=true] > :is(.wahy-form-main, .wahy-form-aside)[dir=rtl] > * { direction: rtl; }
+}
+@media (max-width: 475px) {
+  .wahy-form-view[data-record] .wahy-form-sheet-background, .wahy-form-view[data-record] .wahy-form-aside { padding-block-end: 96px; }
+}
+
+/* ---------- شريط التنبيهات (FormNotices): تحت شريط الحالة وفوق الورقة، بعرض الورقة ---------- */
+.wahy-form-notices-slot { max-inline-size: var(--wahy-form-sheet-max-width); margin: 0 auto 10px; }
+.wahy-form-notices { display: grid; gap: 6px; }
+.wahy-form-notice { --tone-bg: #e8f1f8; --tone-bd: #b9d3e6; --tone-ink: #1f4d6e; display: flex; align-items: center; gap: .75rem; padding: 7px 14px; border: 1px solid var(--tone-bd); border-radius: 4px; background: var(--tone-bg); color: var(--tone-ink); font-size: .86rem; line-height: 1.5; }
+.wahy-form-notice[data-tone=success] { --tone-bg: #e6f4ea; --tone-bd: #b7dcc2; --tone-ink: #1e5631; }
+.wahy-form-notice[data-tone=warning] { --tone-bg: #fff6dc; --tone-bd: #efd88f; --tone-ink: #6b4e00; }
+.wahy-form-notice[data-tone=danger] { --tone-bg: #fbe9e9; --tone-bd: #eab8b8; --tone-ink: #842029; }
+.wahy-form-notice-text { flex: 1 1 auto; min-inline-size: 0; overflow-wrap: anywhere; }
+.wahy-form-notice-action { flex: 0 0 auto; }
+.wahy-form-view .wahy-form-notice-action :is(button, a) { min-height: 0; min-block-size: 0; padding: 0; border: 0; background: none; color: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; box-shadow: none; }
+.wahy-form-notice-action :is(button):disabled { opacity: .55; cursor: not-allowed; }
+@media (max-width: 475px) { .wahy-form-notice { flex-wrap: wrap; } }

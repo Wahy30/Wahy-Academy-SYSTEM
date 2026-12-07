@@ -57,6 +57,12 @@ export const ERROR_CODE_TEXT: Record<ApiErrorCode, string> = {
 // القاعدة: مفيش صف من غير نص إنجليزي متأكدين إنه موجود في كود السيرفر — اللي مش موجود مبيتضافش.
 const SESSION_TEXT = ERROR_CODE_TEXT.unauthorized;
 const PERMISSION_TEXT = 'الإجراء ده مش لحسابك. كلّم المالك أو المحاسب المسؤول، ولو المفروض يكون عندك الصلاحية قول له الإجراء اللي بتحاول تعمله.';
+// ملاحظة جرد 7 ديسمبر 2026 (جيميناي): أربع رسائل طلعت من الجرد ومش موجودة في كود السيرفر بالنص ده،
+// فمتحوّلتش ومتضافتش هنا — عشان محدش يرجع يجيبها تاني:
+//   invalid ledger report period or kind  (المسار ده بيرجّع عربي أصلاً: ledger-reports.ts)
+//   invalid payroll request fields        (الموجود: invalid staff payroll request fields)
+//   payroll payment exceeds outstanding   (الموجود: expense payment exceeds outstanding)
+//   unsupported reconciliation issue      (الموجود: reconciliation issue already accepted / not found)
 export type ServerMessageRow = { match: string; text: string };
 export const SERVER_MESSAGE_TEXT: Record<string, ServerMessageRow> = {
   // الـ٩ اللي جت من القياس — اللي منها متأكد في الكود بس

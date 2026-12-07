@@ -14,7 +14,10 @@ const NAME_STATE: Record<string, string> = { named: 'مسجل عند الإصد�
 // الملف بيروح لمحاسب: كل مبلغ بكسرين، والعملة عمود لوحده (مش ملزوقة في نص المبلغ).
 const amount = (minor: number | null | undefined): Cell => (Number.isSafeInteger(minor) ? ((minor as number) / 100).toFixed(2) : 'مش متاح');
 
-interface ExportRow { reference: string | null; due_date: string | null; invoice_date?: string | null; status: string; document?: string | null; settlement?: string | null; currency: string; total: number; cash?: number | null; credit_note_amount?: number | null; credit_applied_amount?: number | null; remaining: number | null; family_name: string | null; family_name_state: string }
+// عيب 7 ديسمبر 2026 (قاسه المنسق على 938b2e1d): عمود «المسدد» طالع «مش متاح» في ٢٣٠ صف من ٢٣٠.
+// السبب: التصدير كان بيقرا `cash` من صف القايمة، و`list` في service.ts بيفكّ `cash` و`allocated`
+// وبيعرضهم باسمين تانيين — `paid_amount` (نقدي) و`settled` (المسدَّد الكلي). الحقل الصح هنا: `paid_amount`.
+interface ExportRow { reference: string | null; due_date: string | null; invoice_date?: string | null; status: string; document?: string | null; settlement?: string | null; currency: string; total: number; paid_amount?: number | null; credit_note_amount?: number | null; credit_applied_amount?: number | null; remaining: number | null; family_name: string | null; family_name_state: string }
 
 export const exportInvoicesRoute: RouteHandler = async (c) => {
   // بوابة التصدير (export.full، مالك ومدير) ثم سياق قراءة القايمة نفسه: list بيطلب billing.read حرفيًا.
@@ -39,7 +42,7 @@ export const exportInvoicesRoute: RouteHandler = async (c) => {
   for (;;) {
     const page = await list(ctx, 'invoices', { ...base, limit: [String(PAGE)], ...(cursor ? { cursor: [cursor] } : {}) }) as unknown as { rows: ExportRow[]; next_cursor: string | null };
     for (const r of page.rows) {
-      rows.push([r.family_name ?? 'مش متاح', r.reference ?? 'مش متاح', amount(r.total), r.invoice_date ?? 'مش محدد', amount(r.cash), amount(r.credit_note_amount), amount(r.credit_applied_amount), r.currency, r.due_date ?? 'مش محدد', documentText(r.document), settlementText(r.settlement), NAME_STATE[r.family_name_state] ?? 'مش معروف', amount(r.remaining)]);
+      rows.push([r.family_name ?? 'مش متاح', r.reference ?? 'مش متاح', amount(r.total), r.invoice_date ?? 'مش محدد', amount(r.paid_amount), amount(r.credit_note_amount), amount(r.credit_applied_amount), r.currency, r.due_date ?? 'مش محدد', documentText(r.document), settlementText(r.settlement), NAME_STATE[r.family_name_state] ?? 'مش معروف', amount(r.remaining)]);
     }
     if (!page.next_cursor || rows.length >= MAX_ROWS) break;
     cursor = page.next_cursor;

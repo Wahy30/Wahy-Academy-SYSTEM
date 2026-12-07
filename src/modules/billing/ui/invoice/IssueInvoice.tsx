@@ -47,7 +47,7 @@ function Screen({me,initialFamilyId,initialDraftId,onIssued}:{me:Me;initialFamil
   const pick=(id:string)=>{picked.current=true;setFamily(id);};
   const unpick=()=>{setFamily(null);window.history.replaceState(window.history.state,'','#/issueInvoice');};
   // initialDraftId: لينك «تعديل المسودة» بيحمّل مسودة محددة من الخادم بقيمها (Gemini 121) — والعنوان بيقول إنك بتعدّل مسودة قائمة مش فاتورة جديدة
-  return <ViewContainer view="form" dir="rtl" className="invoice-screen"><PageHeader title={initialDraftId?'تعديل مسودة فاتورة':'إصدار فاتورة'}><p>{initialDraftId?'مسودة قائمة بقيمها المحفوظة في النظام. التأكيد والإصدار من مراجعة المسودة بعد الحفظ.':'فاتورة مبيعات للأسرة عن اشتراكات محددة. مفيش تسجيل دفعة من الشاشة دي.'}</p></PageHeader>
+  return <ViewContainer view="form" dir="rtl" className="invoice-screen"><PageHeader><p>{initialDraftId?'مسودة قائمة بقيمها المحفوظة في النظام. التأكيد والإصدار من مراجعة المسودة بعد الحفظ.':'فاتورة مبيعات للأسرة عن اشتراكات محددة. مفيش تسجيل دفعة من الشاشة دي.'}</p></PageHeader>
     {p.resource.status==='error'?<ReadFailure code={p.resource.code} message={p.resource.message} retry={p.reload}/>:p.resource.status!=='ready'?<div className="invoice-state"><LoadingState/></div>:family?<FamilyScreen key={family+':'+(initialDraftId??'')} me={me} id={family} draftId={initialDraftId} policy={p.resource.data} back={unpick} onIssued={onIssued}/>:<FormViewLayout statusbar={<InvoiceSteps step={1}/>}><FormSheet><FamilyPicker me={me} restoreFocus={picked.current} onPick={pick}/></FormSheet></FormViewLayout>}
   </ViewContainer>;
 }

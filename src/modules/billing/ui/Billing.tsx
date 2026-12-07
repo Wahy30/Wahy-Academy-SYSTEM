@@ -43,16 +43,15 @@ function Screen({me,initialInvoiceId,initialTab,initialStatus,onOpenDraftEditor,
   // أداء (5 ديسمبر، جرد Gemini §8.1): شيلنا طلب families?limit=25 اللي كان بيتعمل على كل فتح لمجرد حل أسماء.
   // السجل نفسه بيحمل family_name وحالته، والنداء ده كان بيتستخدم في الحالات النادرة اللي الاسم فيها ناقص.
   const name=(_id:string,fromRow?:string|null,state?:string|null)=>{const t=fromRow?.trim();if(t)return t==='[REDACTED]'?'مخفي بطلب صاحبه':t;if(state==='erased')return'مخفي بطلب صاحبه';if(state==='unnamed')return'أسرة بدون اسم';return'مش متاح';};
-  // عيب 7 ديسمبر 2026: العنوان الكبير مخفي على صفحات الليست (list.css)، فالمسار هو اللي بيحمل اسم الشاشة.
-  // التابات في نفس الصفحة، فمن غير ما الشاشة تعلن تابها المسار بيفضل «فواتير الأسر» على التلاتة.
-  const tabCrumb=tab==='payments'?'سجل المدفوعات':tab==='requests'?'مراجعة طلبات الدفع':null;
-  useToolbar(tabCrumb?{record:{label:tabCrumb}}:{},'billing-tab:'+(tabCrumb??'invoices'));
+  // م٢: اسم التاب من جدول المسارات (`billing.payments` / `billing.requests`) — الشاشة مابتمررش اسم تاب.
+  // الشريط بيقرا التاب من الـargs بتاعة المسار، فالاسم واحد في المنيو والشريط والعنوان.
+  useToolbar({},'billing-tab:'+tab);
   const paymentPage=useResource(tab==='payments'&&!form?JSON.stringify([cursors,revision]):null,s=>payments(me,s,cursors.at(-1)));
   // طلب أحمد 2:20 ص: اسم/رقم الفاتورة نفسه لينك بينفتح — مسودة ← شاشة الإصدار للتعديل، صادرة ← صورة الفاتورة
   const openDraftEditor=(fam:string,draft?:string)=>{if(!managed)setOpenId(null);onOpenDraftEditor?.(fam,draft);};
   function change(){setRevision(v=>v+1);}
   const invoiceView = !form && tab==='invoices' ? openId : null;
-  return <ViewContainer view={invoiceView?'form':'list'} className="billing-screen" dir="rtl"><PageHeader title="فواتير الأسر"><p className="billing-intro">إدارة مستحقات الأسر والدفعات المسجلة ومراجعة الطلبات.</p></PageHeader>
+  return <ViewContainer view={invoiceView?'form':'list'} className="billing-screen" dir="rtl"><PageHeader><p className="billing-intro">إدارة مستحقات الأسر والدفعات المسجلة ومراجعة الطلبات.</p></PageHeader>
     {form?<PaymentForm me={me} mode={form.mode} initialInvoice={form.invoice} onSaved={change} onClose={()=>{setForm(null);change();}}/>:invoiceView?<InvoicePageScreen key={invoiceView} me={me} id={invoiceView} onClose={()=>setOpenId(null)} onEditDraft={onOpenDraftEditor?openDraftEditor:undefined} onRecordPayment={v=>setForm({mode:'record',invoice:v as unknown as Invoice})} onIssued={onOpenInvoice}/>:<>      <section className="billing-panel">{!openId&&<header className="billing-panel-heading billing-list-heading"><div><h3>{tab==='invoices'?'سجل الفواتير':tab==='payments'?'سجل المدفوعات':'مراجعة طلبات الدفع'}</h3><p className="hint">{tab==='invoices'?'تابع حالة كل فاتورة واستحقاقها.':tab==='payments'?'دفعات مسجلة فعلًا. كل عملة معروضة لوحدها.':'الطلب المعلق مش دفعة مؤكدة ولا إيراد.'}</p></div>{tab==='payments'&&<button type="button" className="billing-secondary" onClick={paymentPage.reload}>تحديث</button>}</header>}
       {/* صفحة المدفوعات: مفيش فيها زر «تسجيل دفعة» لحساب مش من المالك/الإدارة — السطر بيقول السبب بدل ما الاختفاء يبقى صامت. */}
       {tab==='payments'&&!canRecord(me)&&<RecordPaymentNote/>}

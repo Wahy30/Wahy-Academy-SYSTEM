@@ -27,7 +27,7 @@ export function Conversations({ me, onOpenFamily }: { me: Me; onOpenFamily?: (id
   const [view, setView] = useState<'awaiting' | 'all'>('awaiting'), [open, setOpen] = useState<string | null>(null);
   const { resource, reload } = useResource<Inbox>('inbox:' + view, s => api('GET', '/conversations?view=' + view, undefined, s));
   return <section className="conversations" dir="rtl">
-    <PageHeader title="المحادثات"><p className="hint">الرسايل الجاية من respond.io. «مستني رد» محسوب بساعات الشغل بتوقيت القاهرة.</p></PageHeader>
+    <PageHeader><p className="hint">الرسايل الجاية من respond.io. «مستني رد» محسوب بساعات الشغل بتوقيت القاهرة.</p></PageHeader>
     <div className="screen-actions">
       <button type="button" className={view === 'awaiting' ? 'primary-action' : 'link'} onClick={() => setView('awaiting')}>مستني رد</button>
       <button type="button" className={view === 'all' ? 'primary-action' : 'link'} onClick={() => setView('all')}>كل المحادثات</button>

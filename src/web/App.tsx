@@ -1,4 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { NavGuardProvider, useNavGuard } from './nav-guard';
+import { PageTitleProvider } from './page-title';
+import { routeLabel } from './routes';
 import { advanceApiSession, api, HttpError, onSessionExpired, ROLE_LABELS, type Me } from './api';
 import { setResourceScope } from './resource-cache';
 import { clearLogoutPending, hasLogoutPending, markLogoutPending } from './logout-pending';
@@ -86,11 +89,11 @@ function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor,
     case 'decisionMetrics': return <><DecisionMetrics /><WeeklySummary /></>;
     case 'reports': return <Reports me={me} initialTab={args.tab} initialBasis={args.basis} />;
     case 'systemHealth': return <SystemHealth me={me} />;
-    case 'families': return <Families me={me} initialId={familyId} onOpenInvoice={openInvoice} onOpenStatement={openStatement} />;
+    case 'families': return <Families me={me} record={args.record} lost={args.tab === 'lost'} onOpen={(id) => navigate('families', { record: id })} onCreate={() => navigate('families', { record: 'new' })} onLost={() => navigate('families', { tab: 'lost' })} onBack={() => navigate('families')} onOpenInvoice={openInvoice} onOpenStatement={openStatement} />;
     case 'pipeline': return <Pipeline me={me} onOpenFamily={openFamily} />;
-    case 'teachers': return <Teachers me={me} />;
-    case 'trials': return <Trials me={me} />;
-    case 'subscriptions': return <Subscriptions me={me} initialStatus={args.status} />;
+    case 'teachers': return <Teachers me={me} record={args.record} onOpen={(id) => navigate('teachers', { record: id })} onCreate={() => navigate('teachers', { record: 'new' })} onBack={() => navigate('teachers')} />;
+    case 'trials': return <Trials me={me} record={args.record} rebook={args.tab === 'rebook'} onOpen={(id) => navigate('trials', { record: id })} onCreate={() => navigate('trials', { record: 'new' })} onRebook={(id) => navigate('trials', { record: id, tab: 'rebook' })} onBack={() => navigate('trials')} />;
+    case 'subscriptions': return <Subscriptions me={me} initialStatus={args.status} record={args.record} tab={args.tab} onOpen={(id) => navigate('subscriptions', { record: id })} onCreate={() => navigate('subscriptions', { record: 'new' })} onTab={(tab) => navigate('subscriptions', tab === 'list' ? {} : { tab })} onBack={() => navigate('subscriptions')} />;
     case 'lessons': return <Lessons me={me} />;
     case 'progressReports': return <ProgressReports me={me} onOpen={openReport} />;
     case 'progressReport': return <ProgressReportPage me={me} reportId={familyId} sub={args.sub} month={args.month} onBack={() => navigate('progressReports')} />;
@@ -118,7 +121,7 @@ function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor,
     case 'payroll': return <Payroll me={me} />;
     case 'payrollRead': return <Payroll me={me} mode="read" />;
     case 'payrollOwn': return <Payroll me={me} mode="own" />;
-    case 'tasks': return <Tasks me={me} onOpenFamily={openFamily} />;
+    case 'tasks': return <Tasks me={me} record={args.record} onOpen={(id) => navigate('tasks', { record: id })} onCreate={() => navigate('tasks', { record: 'new' })} onBack={() => navigate('tasks')} onOpenFamily={openFamily} />;
     case 'users': return <Users meId={me.user.id} />;
     case 'permissions': return <Permissions me={me} />;
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -145,25 +148,49 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
   const { page, familyId, args } = route;
   // C1: علّم المدخل الحالي بصاحبه عند الإقلاع/الدخول. لازم الرابط الحالي نفسه — السلسلة الفاضية بتشيل الهاش وترجّع الرئيسية.
   useEffect(() => { window.history.replaceState({ who: me.user.id }, '', window.location.href); }, [me.user.id]); // C1: علّم المدخل الحالي بصاحبه عند الإقلاع/الدخول (من غير تغيير الرابط) — مفيش مدخل من غير صاحب
-  const push = (r: RouteState) => { setUnknownLink(false); setRoute(r); const h = toHash(r); if (window.location.hash !== h) window.history.pushState({ who: me.user.id }, '', h); }; // M4: كل مدخل متعلّم بصاحبه
+  // م٣.٥: كل تنقّل بيعدّي على حارس التنقّل الأول — لو فيه تغييرات مش محفوظة، الشل بيسأل بدل ما يضيّعها.
+  const nav = useNavGuard();
+  const routeRef = useRef(route); routeRef.current = route;
+  // م٤ (عيب تنقّل من قياس QA): مكان السكرول ملك المسار مش الشاشة.
+  // كل تنقّل جديد بيبدأ من فوق؛ الرجوع بالـback بيرجّع مكانه. الشاشات مالهاش دعوة بالأمر ده.
+  const scrollMemory = useRef(new Map<string, number>());
+  const navIntent = useRef<'push' | 'pop'>('push');
+  const here = () => toHash(routeRef.current);
+  const rememberScroll = () => { scrollMemory.current.set(here(), Math.max(0, window.scrollY || 0)); };
+  const pushNow = (r: RouteState) => { rememberScroll(); navIntent.current = 'push'; setUnknownLink(false); setRoute(r); const h = toHash(r); if (window.location.hash !== h) window.history.pushState({ who: me.user.id }, '', h); }; // M4: كل مدخل متعلّم بصاحبه
+  const push = (r: RouteState) => nav.ask(() => pushNow(r));
   // آخر صفحة لكل قسم لكل مستخدم (بند 4): بتتسجّل على كل تنقّل — بما فيه الرابط المباشر وBack/Forward.
   const routeKey = page + ':' + (familyId ?? '') + ':' + JSON.stringify(args);
   useEffect(() => { rememberPage(me.user.id, route); }, [me.user.id, routeKey]);
+  // تنقّل جديد ← من فوق. رجوع ← مكان الصفحة اللي قبلها. بنعيد التثبيت في الإطار اللي بعد الرسم
+  // لأن المحتوى بيكتمل بعد أول فريم، والرجوع على صفحة لسه بتتحمّل كان بيوقع على صفر.
+  const firstRender = useRef(true);
+  useEffect(() => {
+    // أول رسم مش تنقّل: بنسيب المتصفح يعمل اللي بيعمله (إعادة تحميل الصفحة بترجّع مكانها بنفسها).
+    if (firstRender.current) { firstRender.current = false; navIntent.current = 'push'; return; }
+    const intent = navIntent.current; navIntent.current = 'push';
+    const top = intent === 'pop' ? (scrollMemory.current.get(here()) ?? 0) : 0;
+    const jump = () => window.scrollTo?.({ top, left: 0 });
+    jump();
+    const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(jump) : 0;
+    return () => { if (raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf); };
+  }, [routeKey]);
   const navigate = (next: Page, nextArgs: PageArgs = {}) => push({ page: next, args: nextArgs });
-  const openFamily = (id: string) => { if (canOpenPage(me, 'families')) push({ page: 'families', familyId: id, args: {} }); };
+  const openFamily = (id: string) => { if (canOpenPage(me, 'families')) push({ page: 'families', familyId: id, args: { record: id } }); };
   // R1: صفحة الفاتورة الصادرة بتيجي من الرابط (#/billing/<id>) — نفس مسار فتح الفاتورة من القايمة.
-  const openInvoice = (id: string) => { if (canOpenPage(me, 'billing')) push({ page: 'billing', familyId: id, args: {} }); };
+  const openInvoice = (id: string) => { if (canOpenPage(me, 'billing')) push({ page: 'billing', familyId: id, args: { record: id } }); };
   // كشف حساب الأسرة شاشة مستقلة (طلب أحمد 5 ديسمبر): رابط من القسم على البطاقة + لينك مباشر.
-  const openStatement = (id: string) => { if (canOpenPage(me, 'billingStatement')) push({ page: 'billingStatement', familyId: id, args: {} }); };
+  const openStatement = (id: string) => { if (canOpenPage(me, 'billingStatement')) push({ page: 'billingStatement', familyId: id, args: { record: id } }); };
   // صفحة كتابة تقرير التقدم (قرار 4: صفحة كاملة): موجود ← #/progressReport/<id>، جديد ← #/progressReport?sub=..&month=..
   const openReport = (reportId: string, month?: string) => {
     if (!canOpenPage(me, 'progressReport')) return;
     if (reportId.startsWith('new:')) push({ page: 'progressReport', args: { sub: reportId.slice(4), ...(month ? { month } : {}) } });
-    else push({ page: 'progressReport', familyId: reportId, args: {} });
+    else push({ page: 'progressReport', familyId: reportId, args: { record: reportId } });
   };
-  const openDraftEditor = (id: string, draftId?: string) => { if (canOpenPage(me, 'issueInvoice')) push({ page: 'issueInvoice', familyId: id, args: draftId ? { draft: draftId } : {} }); }; // «تعديل المسودة» من قائمة الفواتير (طلب أحمد 2:20 ص) — بمُعرّف المسودة نفسه (Gemini 121)
+  const openDraftEditor = (id: string, draftId?: string) => { if (canOpenPage(me, 'issueInvoice')) push({ page: 'issueInvoice', familyId: id, args: { record: id, ...(draftId ? { draft: draftId } : {}) } }); }; // «تعديل المسودة» من قائمة الفواتير (طلب أحمد 2:20 ص) — بمُعرّف المسودة نفسه (Gemini 121)
   useEffect(() => { // Back/Forward ولينك اتلزق في نفس التاب: المتصفح بيغير الهاش والشل بيتبعه — مفيش خروج ولا شاشة دخول في النص
-    const follow = () => setRoute(guarded(parseHash(window.location.hash)));
+    // الرجوع (popstate/hashchange): بنسجّل مكان الصفحة اللي بنسيبها، والعلم بيقول للإفكت يرجّع مكان الصفحة اللي راجعين لها.
+    const follow = () => { rememberScroll(); navIntent.current = 'pop'; setRoute(guarded(parseHash(window.location.hash))); };
     const onPop = () => {
       const st = window.history.state as { who?: unknown } | null;
       // D-ADD-01: تنقّل الهاش في نفس المستند بيعمل مدخل جديد بـ state فاضي — ده تنقّل المستخدم نفسه، مش مدخل حد تاني.
@@ -172,23 +199,39 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
         setRoute({ page: 'launcher', args: {} });
         return;
       }
+      // م٣.٥: زرار رجوع المتصفح مش حارس تنقّل لوحده — بنرجّع الرابط الحالي مكانه الأول ونسأل،
+      // وبعد الموافقة ننفّذ نفس الانتقال اللي المتصفح كان هيعمله.
+      if (nav.blocked()) {
+        const target = window.location.href;
+        window.history.pushState({ who: me.user.id }, '', toHash(routeRef.current));
+        nav.ask(() => { window.history.pushState({ who: me.user.id }, '', target); follow(); });
+        return;
+      }
       window.history.replaceState({ who: me.user.id }, '', window.location.href);
       follow();
     };
     // لينك مباشر اتفتح في تاب شغّال (مفيش history state ومفيش popstate) بيوصل كـ hashchange بس — من غيره الشاشة بتفضل الرئيسية (QA على 22ff327)
-    const onHash = () => { window.history.replaceState({ who: me.user.id }, '', window.location.href); follow(); };
+    const onHash = () => {
+      if (nav.blocked()) {
+        const target = window.location.href;
+        window.history.replaceState({ who: me.user.id }, '', toHash(routeRef.current));
+        nav.ask(() => { window.history.pushState({ who: me.user.id }, '', target); follow(); });
+        return;
+      }
+      window.history.replaceState({ who: me.user.id }, '', window.location.href); follow();
+    };
     window.addEventListener('popstate', onPop);
     window.addEventListener('hashchange', onHash);
     return () => { window.removeEventListener('popstate', onPop); window.removeEventListener('hashchange', onHash); };
-  }, [me]);
-  const go = (next: Page, nextArgs?: PageArgs) => { navigate(next, nextArgs); window.scrollTo?.({ top: 0 }); };
+  }, [me, nav]);
+  const go = (next: Page, nextArgs?: PageArgs) => { navigate(next, nextArgs); }; // السكرول بيتظبط في إفكت المسار تحت، مش هنا
   // صفحة الأقسام: الشل بيبقى .launcher-shell والمحتوى .launcher-outlet (ستايل أحمد)
   return <div className={page === 'launcher' ? 'shell app-shell launcher-shell' : 'shell app-shell'}>
     <ShellBar me={me} page={page} args={args} familyId={familyId} onNavigate={go} onLogout={logout} assistant={<AssistantChat page={pageLabel(page)} />} />
     <div className={page === 'launcher' ? 'content launcher-outlet' : 'content'}>
       {page === 'launcher' && unknownLink && <p role="alert" className="shell-route-notice">الرابط اللي اتفتح مش معروف. اتنقلت لصفحة الأقسام — اختار القسم من تحت.</p>}
       <PanelHost page={page} args={args} familyId={familyId} onNavigate={go} me={me}>
-        <main><NoticeProvider>{canOpenPage(me, page) ? <Suspense fallback={<LoadingState/>}><PageContent key={accessKey(me)+':'+page+':'+(page==='billing'?'':familyId??'')+':'+JSON.stringify(args)} page={page} args={args} me={me} refresh={refresh} familyId={familyId} openFamily={openFamily} openDraftEditor={openDraftEditor} openInvoice={openInvoice} openStatement={openStatement} openReport={openReport} navigate={go} /></Suspense> : <p role="alert">الصفحة مش متاحة لحسابك. لو محتاجها كلّم المالك أو المحاسب المسؤول.</p>}</NoticeProvider></main>
+        <main><PageTitleProvider route={routeLabel(page, args)}><NoticeProvider>{canOpenPage(me, page) ? <Suspense fallback={<LoadingState/>}><PageContent key={accessKey(me)+':'+page+':'+(page==='billing'?'':familyId??'')+':'+JSON.stringify(args)} page={page} args={args} me={me} refresh={refresh} familyId={familyId} openFamily={openFamily} openDraftEditor={openDraftEditor} openInvoice={openInvoice} openStatement={openStatement} openReport={openReport} navigate={go} /></Suspense> : <p role="alert">الصفحة مش متاحة لحسابك. لو محتاجها كلّم المالك أو المحاسب المسؤول.</p>}</NoticeProvider></PageTitleProvider></main>
       </PanelHost>
     </div>
   </div>;
@@ -251,5 +294,5 @@ export function App() {
   if (bootError) return <main><p role="alert">تعذر التحقق من الجلسة. تحقق من الاتصال وحاول مرة أخرى.</p><button type="button" onClick={() => { setBootError(false); refresh(); }}>إعادة المحاولة</button></main>;
   if (me === undefined) return <main role="status">جاري التحميل…</main>;
   if (me === null) return <Login onDone={refresh} />;
-  return <SessionShell key={me.user.id} me={me} refresh={refresh} logout={() => void logout()} />;
+  return <NavGuardProvider><SessionShell key={me.user.id} me={me} refresh={refresh} logout={() => void logout()} /></NavGuardProvider>;
 }

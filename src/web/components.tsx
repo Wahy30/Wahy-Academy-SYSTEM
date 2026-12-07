@@ -9,14 +9,23 @@ import type { Resource } from './useResource';
 import { SkeletonRows } from './pending';
 import { TableScroll } from './list/TableScroll';
 import { READ_FAIL_TEXT, READ_OFFLINE_TEXT } from './error-text';
+import { usePageTitle } from './page-title';
 
 export function PermissionGate({ me, permission, children }: { me: Me; permission: Permission; children: ReactNode }) {
   return can(me, permission) ? <>{children}</> : null;
 }
-export function PageHeader({ title, action, children }: { title: string; action?: ReactNode; children?: ReactNode }) {
+/**
+ * هيدر الشاشة: الوصف والأزرار. اسم الصفحة مابيتكتبش هنا — مكانه الشريط (م٣، نهج أودو:
+ * الشريط بيقول انت فين، والعنوان الكبير — لو موجود — بيقول السجل إيه).
+ * `title` بيفضل اختياري للشاشات اللي عنوانها الكبير اسم سجل أو حالة، وبتتحول لمسارات في م٤.
+ */
+export function PageHeader({ title, action, children }: { title?: string; action?: ReactNode; children?: ReactNode }) {
+  // العنوان: اللي الشاشة بتمرره (اسم سجل/حالة)، وإلا اسم المسار نفسه من الشل — مصدر واحد مع الشريط.
+  const routeTitle = usePageTitle();
+  const heading = title ?? routeTitle ?? undefined;
   // الوصف بيروح لشريط التحكم (تحت المسار) لما يكون موجود؛ الشاشات اللي مالهاش شريط بتطبعها زي الأول.
   const inPanel = usePageDescription(children);
-  return <header className="screen-heading"><div><h2>{title}</h2>{!inPanel && children}</div>{action}</header>;
+  return <header className="screen-heading"><div>{heading && <h2>{heading}</h2>}{!inPanel && children}</div>{action}</header>;
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -43,6 +52,10 @@ export function ActionButton({ children, onClick, disabled, disabledReason, vari
     <button type={type} className={cls} disabled={disabled} onClick={onClick} aria-describedby={reason ? undefined : undefined}>{children}</button>
     {reason ? <span className="hint" role="status">{reason}</span> : null}
   </>;
+}
+/** م٤: نسخة سجل مخزنة معروضة والطلب شغّال في الخلفية — بنقولها صريح بدل skeleton أو سكوت. */
+export function UpdatingNotice({ show }: { show?: boolean }) {
+  return show ? <p className="hint" role="status">بيتحدّث من النظام…</p> : null;
 }
 export function EmptyState({ message = 'مفيش بيانات مطابقة للبحث.' }: { message?: string }) { return <p className="hint" role="status">{message}</p>; }
 /** message must come from errorText or fixed UI copy, never raw API errors.

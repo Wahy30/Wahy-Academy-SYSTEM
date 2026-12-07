@@ -76,7 +76,7 @@ it('opens a saved draft with its own period, due date, extra discount and lines 
     const h=document.createElement('div');document.body.append(h);const r=createRoot(h);
     vi.stubGlobal('fetch',fake({seedDraft:{id:draftId,input:seed}}));
     await act(async()=>r.render(<IssueInvoice me={actor('admin')} initialFamilyId={family} initialDraftId={draftId}/>));
-    expect(h.textContent).toContain('تعديل مسودة فاتورة');
+    expect(h.textContent).toContain('مسودة قائمة بقيمها المحفوظة'); // العنوان بقى في الشريط (م٤)؛ الشاشة بتقول الحالة في الوصف
     const field=(label:string)=>labelInput(h,label);
     expect(field('بداية الفترة').value).toBe(dmyv(want.start));
     expect(field('نهاية الفترة (مش شاملة)').value).toBe(dmyv(want.end));
@@ -105,7 +105,7 @@ it('after a revision the browser hash follows the new draft id, so a reload reop
   const h=document.createElement('div');document.body.append(h);const r=createRoot(h);
   vi.stubGlobal('fetch',fake({seedDraft:{id:draft,input:seed}}));
   await act(async()=>r.render(<IssueInvoice me={actor('admin')} initialFamilyId={family} initialDraftId={draft}/>));
-  expect(h.textContent).toContain('تعديل مسودة فاتورة');
+  expect(h.textContent).toContain('مسودة قائمة بقيمها المحفوظة'); // العنوان بقى في الشريط (م٤)؛ الشاشة بتقول الحالة في الوصف
   const btn=(l:string)=>Array.from(h.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===l)!;
   const reasonSel=Array.from(h.querySelectorAll('select')).find(s=>s.querySelector('option')?.textContent==='اختار السبب')!;
   await act(async()=>{Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value')!.set!.call(reasonSel,'correction');reasonSel.dispatchEvent(new Event('change',{bubbles:true}));});
@@ -134,7 +134,7 @@ it('after a revision the browser hash follows the new draft id, so a reload reop
   window.location.hash='#/issueInvoice/'+family+'?draft='+revised;
   const h2=document.createElement('div');document.body.append(h2);const r2=createRoot(h2);
   await act(async()=>r2.render(<IssueInvoice me={actor('admin')} initialFamilyId={family} initialDraftId={revised}/>));
-  expect(h2.textContent).toContain('تعديل مسودة فاتورة');
+  expect(h2.textContent).toContain('مسودة قائمة بقيمها المحفوظة'); // العنوان بقى في الشريط (م٤)
   expect(h2.textContent).not.toContain('المسودة ما بقتش متاحة');
   await act(async()=>r2.unmount());h2.remove();window.location.hash='';vi.unstubAllGlobals();
 });

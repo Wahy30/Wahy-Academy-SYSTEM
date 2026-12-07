@@ -8,7 +8,7 @@ import { ConflictDetail } from '../ConflictDetail';
 import { ConflictList } from '../ConflictList';
 import { ConflictResolutionForm } from '../ConflictResolutionForm';
 import { LessonConflicts } from '../LessonConflicts';
-import { Subscriptions } from '../Subscriptions';
+import { SubscriptionsShell } from './shell';
 import { NOTE_MAX } from '../../keys';
 import type { ConflictAction, ConflictQuery, ConflictSubscription, LessonConflict, Lesson } from '../types';
 import { me, sig, response, transport, without, fakeBackend, urlPath } from './fixtures';
@@ -190,7 +190,7 @@ describe('conflict DOM gates, display and input handling',()=>{
   it('subscriptions tab loads conflicts only when opened, locks navigation while detail open, and renders verified result',async()=>{
     const load=vi.spyOn(client,'listConflicts').mockResolvedValue({rows:[open],limitReached:false}),write=vi.spyOn(client,'writeConflict').mockResolvedValue({conflict:dismissed,lesson:null});
     vi.stubGlobal('fetch',vi.fn(async(url:string)=>fakeBackend(url)));
-    await render(<Subscriptions me={actor}/>);expect(load).not.toHaveBeenCalled();await click('تضاربات الحصص');expect(load).toHaveBeenCalledTimes(1);
+    await render(<SubscriptionsShell me={actor}/>);expect(load).not.toHaveBeenCalled();await click('تضاربات الحصص');expect(load).toHaveBeenCalledTimes(1);
     await click(open.id);expect(button('الباقات')?.disabled).toBe(true);await click('تجاهل التضارب');await click('تأكيد الحل');
     expect(write).toHaveBeenCalledTimes(1);expect(host.textContent).toContain('اتحل');expect(button('تجاهل التضارب')).toBeUndefined();await click('رجوع للتضاربات');expect(button('الباقات')?.disabled).toBe(false);
   });

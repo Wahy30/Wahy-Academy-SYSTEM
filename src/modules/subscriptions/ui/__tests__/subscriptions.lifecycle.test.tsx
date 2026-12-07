@@ -7,7 +7,7 @@ import { PauseForm } from '../PauseForm';
 import { StopForm } from '../StopForm';
 import { ResumeForm } from '../ResumeForm';
 import { LifecycleEditor, SubscriptionActions } from '../SubscriptionActions';
-import { Subscriptions } from '../Subscriptions';
+import { SubscriptionsShell } from './shell';
 import { NOTE_MAX, STOP_REASON_KEYS, SYSTEM_STOP_REASONS, CAPACITY_OVERRIDE_KEYS } from '../../keys';
 import { addDays } from '../../../../shared/time';
 import type { Teacher } from '../../../teachers/ui/client';
@@ -152,7 +152,7 @@ describe('lifecycle DOM forms and gates',()=>{
   });
   it('screen routes active pause to form and returns same detail after verified success',async()=>{
     let current=active;const f=vi.fn(async(url:string,init?:RequestInit)=>{if(init?.method==='POST'){current=pausedAck;return response({subscription:pausedAck});}return fakeBackend(url,{subscriptions:[current],subscription:current});});
-    vi.stubGlobal('fetch',f);await render(<Subscriptions me={actor}/>);await click(active.id);await click('إيقاف مؤقت');
+    vi.stubGlobal('fetch',f);await render(<SubscriptionsShell me={actor}/>);await click(active.id);await click('إيقاف مؤقت');
     expect(button('الباقات')?.disabled).toBe(true);await set(host.querySelector<HTMLInputElement>('input[type=date]')!,returnDate);await click('تأكيد الإيقاف المؤقت');
     expect(button('رجوع من الإيقاف المؤقت')).toBeDefined();expect(button('تغيير الاشتراك')).toBeUndefined();expect(button('إيقاف مؤقت')).toBeUndefined();expect(host.textContent).toContain('المكان محجوز');
   });
@@ -161,7 +161,7 @@ describe('lifecycle DOM forms and gates',()=>{
     vi.spyOn(client,'rereserveTeachers').mockResolvedValue([otherTeacher]);vi.spyOn(client,'rereserveCapacity').mockResolvedValue(capacity);
     const detail=vi.spyOn(client,'getSubscription').mockImplementation(async(_me,id)=>id===released.id?released:replacement);
     vi.stubGlobal('fetch',vi.fn(async(url:string)=>fakeBackend(url,{subscriptions:[released],subscription:released})));
-    await render(<Subscriptions me={actor}/>);await click(released.id);await click('إعادة حجز المكان');
+    await render(<SubscriptionsShell me={actor}/>);await click(released.id);await click('إعادة حجز المكان');
     await set(host.querySelector<HTMLSelectElement>('select')!,otherTeacher.id);await click('تأكيد إعادة الحجز');expect(write).toHaveBeenCalledTimes(1);expect(detail.mock.calls.some(c=>c[1]===replacement.id)).toBe(true);expect(button('تغيير الاشتراك')).toBeDefined();
   });
   it('editor locks navigation on malformed acknowledgement and offers only review',async()=>{

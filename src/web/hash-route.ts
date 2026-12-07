@@ -2,7 +2,8 @@
 // وBack/Forward بيتنقلوا جوه التطبيق بدل ما يخرجوا منه أو يوصلوا لشاشة الدخول (طلب أحمد 3).
 import { PAGES, type Page } from './access';
 
-export type PageArgs = { tab?: string; status?: string; basis?: string; draft?: string; sub?: string; month?: string };
+// record = السجل المفتوح على الشاشة (مهمة/أسرة/فاتورة…). الهوية بالـID مش بالاسم، فالرابط بيفتح نفس السجل.
+export type PageArgs = { tab?: string; status?: string; basis?: string; draft?: string; sub?: string; month?: string; record?: string };
 export type RouteState = { page: Page; familyId?: string; args: PageArgs };
 const KNOWN = new Set<string>(PAGES.map((p) => p.key));
 /** روابط قديمة/خارجية بتوصل بصفحة مش موجودة بالاسم ده ← الصفحة الصح (QA 5 ديسمبر: /invoices → #/billing). */
@@ -27,10 +28,12 @@ export function parseHash(hash: string): RouteState | null {
   const month = q.get('month'); if (month && /^\d{4}-(0[1-9]|1[0-2])$/.test(month)) args.month = month;
   // كشف حساب الأسرة شاشة مستقلة: #/billing/families/<familyId>/statement
   if (page === 'billing' && segs[1] === 'families' && segs[2] && segs[3] === 'statement') {
-    try { return { page: 'billingStatement', familyId: decodeURIComponent(segs[2]), args }; } catch { return null; }
+    try { const id = decodeURIComponent(segs[2]); return { page: 'billingStatement', familyId: id, args: { ...args, record: id } }; } catch { return null; }
   }
   let familyId: string | undefined;
   if (segs[1]) { try { familyId = decodeURIComponent(segs[1]); } catch { return null; } } // هاش مكسور الترميز (رابط اتقصّ في شات مثلًا) ← null مش URIError وشاشة بيضا (مراجعة UX: H2)
+  // السجل المفتوح هوية في المسار (م٤): نفس الـID اللي في الرابط، عشان المسار يعرف يقول «تفاصيل المهمة» مش «المهام».
+  if (familyId) args.record = familyId;
   return { page: page as Page, ...(familyId ? { familyId } : {}), args };
 }
 
@@ -41,8 +44,10 @@ export function toHash(route: RouteState): string {
     const s2 = qs.toString();
     return '#/billing/families/' + encodeURIComponent(route.familyId) + '/statement' + (s2 ? '?' + s2 : '');
   }
+  // السجل بيتكتب كجزء من المسار (#/tasks/<id>) مش كباراميتر، فمابيتكررش في الـquery.
+  const record = route.args.record ?? route.familyId;
   let h = '#/' + route.page;
-  if (route.familyId) h += '/' + encodeURIComponent(route.familyId);
+  if (record) h += '/' + encodeURIComponent(record);
   const q = new URLSearchParams();
   if (route.args.tab) q.set('tab', route.args.tab);
   if (route.args.status) q.set('status', route.args.status);

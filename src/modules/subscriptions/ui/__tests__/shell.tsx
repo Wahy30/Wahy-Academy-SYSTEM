@@ -1,0 +1,25 @@
+// شل مصغّر للاختبارات: بيحمل المسار الحالي (record/tab) وبيعدّي التنقّل على حارس التنقّل،
+// زي الشل الحقيقي — فالضغط على تاب أو سجل بيغيّر المسار، والفورم المتغيّر بيسأل قبل ما ينتقل.
+import { useState } from 'react';
+import type { Me } from '../../../../web/api';
+import { NavGuardProvider, useNavGuard } from '../../../../web/nav-guard';
+import { Subscriptions } from '../Subscriptions';
+
+export function SubscriptionsShell({ me, initialStatus }: { me: Me; initialStatus?: string }) {
+  return <NavGuardProvider><Inner me={me} initialStatus={initialStatus} /></NavGuardProvider>;
+}
+function Inner({ me, initialStatus }: { me: Me; initialStatus?: string }) {
+  const nav = useNavGuard();
+  const [route, setRoute] = useState<{ record?: string; tab?: string }>({});
+  const go = (next: { record?: string; tab?: string }) => nav.ask(() => setRoute(next));
+  return <Subscriptions
+    me={me}
+    initialStatus={initialStatus}
+    record={route.record}
+    tab={route.tab}
+    onOpen={(id) => go({ record: id })}
+    onCreate={() => go({ record: 'new' })}
+    onTab={(tab) => go(tab === 'list' ? {} : { tab })}
+    onBack={() => go({})}
+  />;
+}

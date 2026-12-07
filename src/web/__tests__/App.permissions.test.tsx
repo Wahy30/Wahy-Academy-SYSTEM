@@ -54,16 +54,21 @@ describe('App permission and session boundaries', () => {
     expect(fetchMock.mock.calls.some(([u])=>String(u).includes('/api/billing/expense'))).toBe(false);
   });
   it('blocks_page_render_without_permission', async () => {
-    await render(); await click('الأسر'); expect(host.querySelector('main h2')?.textContent).toBe('الأسر');
+    // م٣: العنوان الكبير بقى في الشريط مش في main. الدليل على إن الصفحة رُسمت: الشريط بيقول اسمها،
+    // والدليل على المنع: رسالة «الصفحة مش متاحة» نفسها — أقوى من مجرد غياب h2.
+    await render(); await click('الأسر');
+    expect(host.querySelector('.cp-crumbs')?.textContent ?? '').toContain('الأسر');
     me = fakeMe('teacher'); await focus();
-    expect(host.querySelector('main h2')).toBeNull(); expect(host.querySelector('main [role="alert"]')).not.toBeNull();
+    expect(host.querySelector('main [role="alert"]')?.textContent ?? '').toContain('الصفحة مش متاحة لحسابك');
     me = fakeMe('owner'); await focus(); await click('مراحل المبيعات');
-    me = fakeMe('teacher'); await focus(); expect(host.querySelector('main h2')).toBeNull();
+    expect(host.querySelector('.cp-crumbs')?.textContent ?? '').toContain('مراحل المبيعات');
+    me = fakeMe('teacher'); await focus();
+    expect(host.querySelector('main [role="alert"]')?.textContent ?? '').toContain('الصفحة مش متاحة لحسابك');
   });
   it('protects_existing_users_page_and_does_not_fetch_after_revocation', async () => {
     await render(); await click('المستخدمين'); expect(fetchMock.mock.calls.some(c => c[0] === '/api/users')).toBe(true);
     fetchMock.mockClear(); me = fakeMe('admin'); await focus();
-    expect(host.querySelector('main h2')).toBeNull();
+    expect(host.querySelector('main table')).toBeNull();
     expect(fetchMock.mock.calls.some(c => c[0] === '/api/users')).toBe(false);
   });
   it('requires_import_role_even_if_permission_is_present', async () => {

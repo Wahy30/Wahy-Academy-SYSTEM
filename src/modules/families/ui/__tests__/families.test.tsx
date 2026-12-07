@@ -47,9 +47,14 @@ describe('families sales guards',()=>{
   });
   afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.restoreAllMocks();vi.unstubAllGlobals();});
   // شريط التحكم بقى في الكور: البحث والفلاتر والندّافة بتترندر من PanelHost، فالصفحة لوحدها مش كفاية.
-  const render=async(role:Role,initialId?:string)=>{await act(async()=>root.render(<PanelHost page="families" args={{}} onNavigate={()=>{}}><Families me={me(role)} initialId={initialId}/></PanelHost>));};
+  // م٤: الحالة من المسار — التست بيمثّل الشل (سجل/تاب/رجوع).
+  let rec: string | undefined; let lostTab = false; let currentRole: Role;
+  const el = (role: Role) => <PanelHost page="families" args={{}} onNavigate={()=>{}}><Families me={me(role)} record={rec} lost={lostTab} onOpen={(id) => { rec = id; lostTab = false; }} onCreate={() => { rec = 'new'; lostTab = false; }} onLost={() => { lostTab = true; }} onBack={() => { rec = undefined; lostTab = false; }} /></PanelHost>;
+  async function rerender(){await act(async()=>root.render(el(currentRole)));}
+  const render=async(role:Role,initialId?:string)=>{currentRole=role;rec=initialId;lostTab=false;await rerender();};
   const button=(name:string)=>[...host.querySelectorAll('button')].find(b=>b.textContent===name);
-  const click=async(name:string)=>{const b=button(name);expect(b).toBeDefined();await act(async()=>b!.click());};
+  // بنعيد الرندر بس لو الضغطة غيّرت المسار (سجل/تاب) — زي الشل.
+  const click=async(name:string)=>{const b=button(name);expect(b).toBeDefined();const r0=rec,t0=lostTab;await act(async()=>b!.click());if(rec!==r0||lostTab!==t0)await rerender();};
   const requests=(method:string,path:string)=>transport.mock.calls.filter(c=>c[1]?.method===method&&new URL(String(c[0]),'https://example.invalid').pathname===path);
   async function input(name:string,value:string){
     const labelEl=[...host.querySelectorAll('label')].find(l=>l.textContent?.startsWith(name));

@@ -1,5 +1,7 @@
 import { scopeFor, type Permission } from '../contracts/permissions';
 import type { Me } from './api';
+import type { PageArgs } from './hash-route';
+import { routeAccess, type Page } from './routes';
 import { expenseAllowed } from '../contracts/expense-access';
 import { payrollAllowed } from '../contracts/payroll-access';
 import { adSpendAllowed } from '../contracts/ad-spend-access';
@@ -12,52 +14,9 @@ export const ledgerUiGrant = (me: Me): boolean => permissionScope(me,'billing.re
 export const expenseUiGrant = (me: Me): boolean => expenseAllowed('write',me.user.role,p=>permissionScope(me,p));
 export const expenseReadUiGrant = (me: Me): boolean => expenseAllowed('read',me.user.role,p=>permissionScope(me,p));
 export const manualAdUiGrant = (me: Me): boolean => ledgerUiGrant(me)&&me.user.role==='owner'&&permissionScope(me,'adSpend.manage')==='all'&&permissionScope(me,'adSpend.read')==='all';
-export const PAGES = [
-  { key: 'launcher', label: 'الأقسام' },
-  { key: 'home', label: 'الرئيسية' }, // القسم اسمه «الداشبورد» — العنصر «الرئيسية» عشان مفيش تكرار (QA جيميناي)
-  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  { key: 'decisionMetrics', label: 'لوحة القرارات' },
-  { key: 'reports', label: 'التقارير' },
-  { key: 'families', label: 'الأسر' },
-  { key: 'pipeline', label: 'مراحل المبيعات' },
-  { key: 'conversations', label: 'المحادثات' },
-  { key: 'broadcasts', label: 'الإرسال لشريحة' },
-  { key: 'teachers', label: 'المدرسين' },
-  { key: 'trials', label: 'التجارب' },
-  { key: 'subscriptions', label: 'الاشتراكات' },
-  { key: 'lessons', label: 'الحصص' },
-  { key: 'progressReports', label: 'تقارير التقدم' },
-  { key: 'progressReport', label: 'تقرير تقدم' }, // صفحة الكتابة الكاملة (قرار 4: صفحة مش لوحة تحت القايمة)
-  // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  { key: 'tasks', label: 'المهام' },
-  { key: 'billing', label: 'فواتير الأسر' },
-  { key: 'billingStatement', label: 'كشف حساب الأسرة' },
-  { key: 'corrections', label: 'المدينون المتأخرون' },
-  { key: 'issueInvoice', label: 'إصدار فاتورة' },
-  { key: 'prices', label: 'الباقات والأسعار' },
-  { key: 'financeSettings', label: 'إعدادات الحسابات' },
-  { key: 'ledgerReports', label: 'تقارير الحسابات وإقفال الشهر' },
-  { key: 'exchangeRates', label: 'أسعار الصرف' },
-  { key: 'ledgerAccounts', label: 'شجرة الحسابات' },
-  { key: 'ledgerTreasury', label: 'الأرصدة والتحويلات' },
-  { key: 'fxSettings', label: 'مصدر سعر الصرف' },
-  { key: 'aging', label: 'أعمار الديون' }, // بند م20: تقرير قراءة للمالك والمحاسب
-  { key: 'ledgerAudit', label: 'سجل المراجعة' },
-  { key: 'expenses', label: 'المصروفات والصرف الإعلاني' },
-  { key: 'adSpend', label: 'الصرف الإعلاني' },
-  { key: 'payroll', label: 'مرتبات المدرسين' },
-  { key: 'payrollRead', label: 'استحقاقات المدرسين' },
-  { key: 'payrollOwn', label: 'مرتباتي' },
-  { key: 'staff', label: 'العاملين' },
-  { key: 'staffPayroll', label: 'مرتبات العاملين' },
-  { key: 'users', label: 'المستخدمين' },
-  { key: 'permissions', label: 'صلاحيات الأدوار' },
-  { key: 'systemHealth', label: 'صحة السيستم' },
-  { key: 'settings', label: 'الإعدادات' },
-  { key: 'imports', label: 'الاستيراد' },
-  { key: 'account', label: 'حسابي' },
-] as const;
-export type Page = (typeof PAGES)[number]['key'];
+// الصفحات والمسارات: المصدر الوحيد جدول المسارات في routes.ts — ممنوع تكرار الأسماء أو الشجرة هنا.
+export { PAGES } from './routes';
+export type { Page } from './routes';
 export function canOpenPage(me: Me, page: Page): boolean {
   switch (page) {
     case 'home': return true;
@@ -125,5 +84,13 @@ export function canOpenPage(me: Me, page: Page): boolean {
     case 'imports': return can(me, 'imports.manage') && (me.user.role === 'owner' || me.user.role === 'admin');
     default: return false;
   }
+}
+
+/** صلاحية المسار: صلاحية الصفحة + صلاحية المسار نفسه (تاب الطلبات مثلًا). المصدر الوحيد للاتنين هنا. */
+export function canOpenRoute(me: Me, page: Page, args: PageArgs = {}): boolean {
+  if (!canOpenPage(me, page)) return false;
+  // التاب: مسموح أو قراءة بس = يفتح. ممنوع أو قرار مفتوح = لأ.
+  const access = routeAccess(me, page, args);
+  return access === 'allow' || access === 'read';
 }
 export const accessKey = (me: Me): string => JSON.stringify([me.user.role,[...me.permissions].sort(),me.scopes===undefined?null:Object.entries(me.scopes).sort(([a],[b])=>a.localeCompare(b))]);

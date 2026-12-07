@@ -1,12 +1,78 @@
-/* ألوان وحي — المكان الوحيد للألوان الأساسية (لوحة نظام تصميم Stitch، اعتمدها أحمد ٣٠ نوفمبر ٢٠٢٦).
-   غيّر هنا بس: كل المتغيرات في styles.css وباقي ملفات الـ CSS مبنية على دول (فاتح/غامق/شفاف بـ color-mix). */
+/* ألوان وحي — المكان الوحيد للألوان في النظام كله (ملف Sanctuary Precision، اعتمده أحمد ٧ ديسمبر ٢٠٢٦).
+   قاعدة: مفيش لون literal في أي ملف تاني. أي لون محتاج شفافية = color-mix(in srgb, var(--c-x) N%, transparent).
+   الأسماء القديمة (--wahy-*) باقية كـaliases لحد ما كل استخداماتها تتحوّل. */
 :root {
-  --wahy-primary: #004335;        /* Primary — الأفعال الأساسية والشريط الجانبي */
-  --wahy-container: #0f5c4b;      /* Container — الأسطح الخضرا والـ hover */
-  --wahy-gold: #7d5700;           /* Gold Accent — اللمسات الذهبي والنصوص الذهبي */
-  --wahy-gold-light: #ffdeaa;     /* Gold Light — خلفيات ذهبي فاتحة */
-  --wahy-surface-tint: #e5eeff;   /* Surface Tint — خلفيات المعلومات */
-  --wahy-error-notice: #ffdad6;   /* Error Notice — خلفية رسايل الخطأ */
+  /* ---------- الأسطح والحدود ---------- */
+  --c-canvas: #f8fafc;            /* Level 0 — خلفية التطبيق */
+  --c-surface: #ffffff;           /* Level 1 — كروت/جداول/حقوق */
+  --c-tray: #f1f5f9;              /* تابات/هوفر/شريط أدوات */
+  --c-border: #e2e8f0;            /* الحد الافتراضي 1px */
+  --c-border-input: #cbd5e1;      /* حد الحقول + Level 3 */
+
+  /* ---------- النص ---------- */
+  --c-text-strong: #0f172a;       /* نص أساسي */
+  --c-text: #1e293b;              /* نص ثانوي / hover */
+  --c-muted: #64748b;             /* نص خافت / labels */
+  --c-ghost: #475569;             /* زر شفاف */
+
+  /* ---------- الأخضر الأساسي ---------- */
+  --c-primary: #0f5c4b;           /* CTA / زر أساسي / عنصر نشط */
+  --c-primary-dark: #004335;      /* الشريط الجانبي والرأس */
+  --c-primary-hover: #0b4639;
+  --c-primary-active: #08362c;
+  --c-on-primary: #ffffff;
+  --c-nav: #0d2f28;               /* Tertiary / Navigation Dark */
+
+  /* ---------- الذهبي: ٦ توكنز بس ---------- */
+  --c-gold: #7d5700;              /* secondary — نص ذهبي */
+  --c-gold-container: #fcc666;    /* secondary-container */
+  --c-gold-on-container: #755100; /* on-secondary-container */
+  --c-gold-soft: #ffdeaa;         /* secondary-fixed — خلفية */
+  --c-gold-line: #f3be5f;         /* secondary-fixed-dim — حدود */
+  --c-gold-ink: #271900;          /* on-secondary-fixed — نص غامق */
+
+  /* ---------- الحالة: Active / Paid ---------- */
+  --c-paid-text: #065f46;
+  --c-paid-fg: #10b981;
+  --c-paid-bg: #ecfdf5;
+  --c-paid-border: #a7f3d0;
+
+  /* ---------- الحالة: Pending / Scheduled ---------- */
+  --c-pending-text: #92400e;
+  --c-pending-fg: #f59e0b;
+  --c-pending-bg: #fffbeb;
+  --c-pending-border: #fde68a;
+
+  /* ---------- الحالة: Critical / Overdue / Canceled ---------- */
+  --c-critical-text: #991b1b;
+  --c-critical-fg: #ef4444;
+  --c-critical-bg: #fef2f2;
+  --c-critical-border: #fecaca;
+
+  /* ---------- الحالة: Informational / Trial ---------- */
+  --c-info-text: #1e40af;
+  --c-info-fg: #3b82f6;
+  --c-info-bg: #eff6ff;
+  --c-info-border: #bfdbfe;
+
+  /* ---------- الخطأ ---------- */
+  --c-error: #ba1a1a;
+  --c-error-container: #ffdad6;
+
+  /* ---------- طبقات ---------- */
+  --c-scrim: rgba(13, 47, 40, 0.35);
+  --c-shadow-1: rgba(15, 23, 42, 0.06);
+  --c-shadow-2: rgba(15, 23, 42, 0.08);
+}
+
+/* ---------- aliases قديمة (تتشال بعد تحويل كل استخداماتها) ---------- */
+:root {
+  --wahy-primary: var(--c-primary-dark);
+  --wahy-container: var(--c-primary);
+  --wahy-gold: var(--c-gold);
+  --wahy-gold-light: var(--c-gold-soft);
+  --wahy-surface-tint: var(--c-info-bg);
+  --wahy-error-notice: var(--c-error-container);
 }
 
 /* مقياس الخطوط (مواصفة 4 ديسمبر 2026): قيمة واحدة لكل نوع، وكل الشاشات بتاخدها من هنا. */

@@ -8,9 +8,23 @@ const root = fileURLToPath(new NodeURL('../../', import.meta.url));
 const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => { const p = join(dir, f); return statSync(p).isDirectory() ? files(p) : p.endsWith('.css') ? [p] : []; });
 const tokens = readFileSync(new NodeURL('../tokens.css', import.meta.url), 'utf8');
 
-it('tokens.css has the six Stitch colors', () => {
-  for (const [k, v] of [['primary', '#004335'], ['container', '#0f5c4b'], ['gold', '#7d5700'], ['gold-light', '#ffdeaa'], ['surface-tint', '#e5eeff'], ['error-notice', '#ffdad6']])
-    expect(tokens).toMatch(new RegExp(`--wahy-${k}:\\s*${v};`, 'i'));
+it('tokens.css is the single source of the Sanctuary Precision palette', () => {
+  for (const [k, v] of [
+    ['c-primary', '#0f5c4b'], ['c-primary-dark', '#004335'], ['c-nav', '#0d2f28'],
+    ['c-canvas', '#f8fafc'], ['c-surface', '#ffffff'], ['c-tray', '#f1f5f9'],
+    ['c-border', '#e2e8f0'], ['c-text-strong', '#0f172a'], ['c-muted', '#64748b'],
+    ['c-gold', '#7d5700'], ['c-gold-container', '#fcc666'], ['c-gold-on-container', '#755100'],
+    ['c-gold-soft', '#ffdeaa'], ['c-gold-line', '#f3be5f'], ['c-gold-ink', '#271900'],
+    ['c-paid-text', '#065f46'], ['c-paid-bg', '#ecfdf5'], ['c-paid-border', '#a7f3d0'],
+    ['c-pending-text', '#92400e'], ['c-pending-bg', '#fffbeb'], ['c-pending-border', '#fde68a'],
+    ['c-critical-text', '#991b1b'], ['c-critical-bg', '#fef2f2'], ['c-critical-border', '#fecaca'],
+    ['c-info-text', '#1e40af'], ['c-info-bg', '#eff6ff'], ['c-info-border', '#bfdbfe'],
+    ['c-error', '#ba1a1a'], ['c-error-container', '#ffdad6'],
+  ]) expect(tokens).toMatch(new RegExp(`--${k}:\\s*${v};`, 'i'));
+});
+it('the six old --wahy-* names are aliases, not literal colors', () => {
+  for (const k of ['primary', 'container', 'gold', 'gold-light', 'surface-tint', 'error-notice'])
+    expect(tokens).toMatch(new RegExp(`--wahy-${k}:\\s*var\\(--c-`, 'i'));
 });
 it('main.tsx loads tokens before styles', () => {
   const main = readFileSync(new NodeURL('../main.tsx', import.meta.url), 'utf8');

@@ -171,20 +171,19 @@ function CreateTaskScreen({me,onCreated,onBack}:{me:Me;onCreated:(id:string)=>vo
     <TaskCreateForm me={me} busy={busy} onSubmit={submit} onCancel={onBack}/>
   </>;
 }
-type Screen={kind:'list'}|{kind:'create'}|{kind:'detail';id:string};
-function TaskWorkspace({me,onOpenFamily}:{me:Me;onOpenFamily:(id:string)=>void}){
-  const [screen,setScreen]=useState<Screen>({kind:'list'});
-  const back=()=>setScreen({kind:'list'}),open=(id:string)=>{if(isUlid(id))setScreen({kind:'detail',id});};
-  const title=screen.kind==='detail'?'تفاصيل المهمة':screen.kind==='create'?'إنشاء مهمة جديدة':'المهام';
+// م٤: القايمة والإنشاء والتفاصيل مسارات مش state جوه الشاشة — الرابط بيفتح نفس الشاشة بعد الريفرش،
+// والشريط بيقول انت فين من الجدول (`#/tasks`، `#/tasks/new`، `#/tasks/<id>`). العنوان مابيتكتبش هنا.
+function TaskWorkspace({me,record,onOpen,onCreate,onBack,onOpenFamily}:{me:Me;record?:string;onOpen:(id:string)=>void;onCreate:()=>void;onBack:()=>void;onOpenFamily:(id:string)=>void}){
+  const kind=record==='new'?'create':record?'detail':'list';
   return <section className="task-workspace">
-    <PageHeader title={title}>
+    <PageHeader>
       <p className="hint">متابعة المهام ومواعيدها حسب صلاحيات حسابك.</p>
     </PageHeader>
-    {screen.kind==='list'&&<TaskList me={me} onOpen={open} onCreate={()=>setScreen({kind:'create'})}/>}
-    {screen.kind==='detail'&&<TaskDetail key={screen.id} me={me} id={screen.id} onBack={back} onOpenFamily={onOpenFamily}/>}
-    {screen.kind==='create'&&canWriteTasks(me)&&<CreateTaskScreen me={me} onCreated={open} onBack={back}/>}
+    {kind==='list'&&<TaskList me={me} onOpen={onOpen} onCreate={onCreate}/>}
+    {kind==='detail'&&<TaskDetail key={record} me={me} id={record!} onBack={onBack} onOpenFamily={onOpenFamily}/>}
+    {kind==='create'&&(canWriteTasks(me)?<CreateTaskScreen me={me} onCreated={onOpen} onBack={onBack}/>:<p role="alert">إنشاء المهام متاح للحسابات اللي عندها صلاحية الكتابة.</p>)}
   </section>;
 }
-export function Tasks({me,onOpenFamily}:{me:Me;onOpenFamily:(id:string)=>void}){
-  return canReadTasks(me)?<TaskWorkspace key={me.user.id+':'+accessKey(me)} me={me} onOpenFamily={onOpenFamily}/>:<p role="alert">الصفحة مش متاحة لحسابك.</p>;
+export function Tasks({me,record,onOpen,onCreate,onBack,onOpenFamily}:{me:Me;record?:string;onOpen:(id:string)=>void;onCreate:()=>void;onBack:()=>void;onOpenFamily:(id:string)=>void}){
+  return canReadTasks(me)?<TaskWorkspace key={me.user.id+':'+accessKey(me)} me={me} record={record} onOpen={onOpen} onCreate={onCreate} onBack={onBack} onOpenFamily={onOpenFamily}/>:<p role="alert">الصفحة مش متاحة لحسابك.</p>;
 }

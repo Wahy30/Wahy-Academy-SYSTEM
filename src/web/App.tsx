@@ -121,7 +121,7 @@ function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor,
     case 'payroll': return <Payroll me={me} />;
     case 'payrollRead': return <Payroll me={me} mode="read" />;
     case 'payrollOwn': return <Payroll me={me} mode="own" />;
-    case 'tasks': return <Tasks me={me} onOpenFamily={openFamily} />;
+    case 'tasks': return <Tasks me={me} record={args.record} onOpen={(id) => navigate('tasks', { record: id })} onCreate={() => navigate('tasks', { record: 'new' })} onBack={() => navigate('tasks')} onOpenFamily={openFamily} />;
     case 'users': return <Users meId={me.user.id} />;
     case 'permissions': return <Permissions me={me} />;
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it

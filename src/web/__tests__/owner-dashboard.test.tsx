@@ -94,7 +94,7 @@ describe('every dashboard number = the number on its detail screen', () => {
   it('open tasks = Tasks (default «مفتوحة»)', async () => {
     await render(<OwnerDashboard me={owner} onNavigate={() => {}} />); const d = kpi('open-tasks');
     expect(d).toBe('3');
-    await render(<Tasks me={owner} onOpenFamily={() => {}} />);
+    await render(<Tasks me={owner} onOpen={() => {}} onCreate={() => {}} onBack={() => {}} onOpenFamily={() => {}} />);
     expect(String(host.querySelectorAll('table tbody tr').length)).toBe(d);
   });
   it('system alerts read the same health report as صحة السيستم', async () => {

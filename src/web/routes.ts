@@ -51,7 +51,12 @@ export const ROUTE_TABLE = {
   progressReports: [{ key: 'progressReports', label: 'تقارير التقدم', section: 'education' }],
   // صفحة الكتابة الكاملة: سجل بيتبع قايمة التقارير — والرجوع للقايمة من الشريط نفسه.
   progressReport: [{ key: 'progressReport', label: 'تقرير تقدم', section: 'education', parent: 'progressReports' }],
-  tasks: [{ key: 'tasks', label: 'المهام', section: 'sales' }],
+  // المهام: القايمة والإنشاء والتفاصيل مسارات، والسجل المفتوح هويته في الرابط (#/tasks/<id>).
+  tasks: [
+    { key: 'tasks', label: 'المهام', section: 'sales' },
+    { key: 'tasks.create', label: 'إنشاء مهمة جديدة', section: 'sales', args: { record: 'new' }, parent: 'tasks' },
+    { key: 'tasks.detail', label: 'تفاصيل المهمة', section: 'sales', args: { record: '*' }, parent: 'tasks' },
+  ],
   billing: [
     { key: 'billing', label: 'فواتير الأسر', section: 'accounts' },
     // التابات: نفس الشاشة، هوية مختلفة. الاسم هنا هو اللي الشريط هيستخدمه لما الشاشة تبطّل تمرر تابها (م٢).

@@ -35,12 +35,15 @@ const baseMocks = (me: () => Promise<Response>) => vi.fn(async (url: string) => 
 
 describe('hash-route helpers', () => {
   it('round-trips page/family/args and rejects unknown pages', () => {
-    expect(parseHash('#/families/abc?tab=x&status=y')).toEqual({ page: 'families', familyId: 'abc', args: { tab: 'x', status: 'y' } });
+    // م٤: السجل المفتوح بقى هوية في المسار (record) — نفس الـID اللي في الرابط.
+    expect(parseHash('#/families/abc?tab=x&status=y')).toEqual({ page: 'families', familyId: 'abc', args: { tab: 'x', status: 'y', record: 'abc' } });
     expect(parseHash('#/billing')).toEqual({ page: 'billing', args: {} });
     expect(parseHash('#/nope')).toBeNull();
     expect(parseHash('')).toBeNull();
     expect(parseHash('#/')).toBeNull();
     expect(toHash({ page: 'families', familyId: 'a b', args: { status: 'late' } })).toBe('#/families/a%20b?status=late');
+    // والسجل ما بيتكررش في الـquery لو جاي من args
+    expect(toHash({ page: 'tasks', args: { record: '01ABC' } })).toBe('#/tasks/01ABC');
     expect(toHash({ page: 'home', args: {} })).toBe('#/home');
   });
   it('a malformed (bad-encoding) hash parses to null instead of throwing (H2)', () => {

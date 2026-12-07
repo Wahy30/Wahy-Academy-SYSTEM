@@ -50,7 +50,8 @@ it('the trail is the same as the bar before the change (zero visual change in م
   for (const r of ROUTES) {
     const args = r.args ?? {};
     // مسارات الحالة (`args` فيها '*') اتولدت في م٤، مالهاش خط أساس في م١ — بيتقفل عليها في تست لوحدها تحت.
-    if (Object.values(args).includes('*')) continue;
+    // مسارات السجل/الحالة اتولدت في م٤، مالهاش خط أساس في م١ (بيتقفل عليها في تستات م٤ فوق).
+    if ('record' in args || Object.values(args).includes('*')) continue;
     // التابات بتعلن نفسها كسجل من الشاشة في المرحلة دي، فالشكل اللي بيتعرض هو «بسجل»؛ بدون سجل هي مسألة م٢.
     if (!r.args?.tab) expect(resolveTrail(r.page, args).map((c) => c.label), 'بدون سجل: ' + r.key).toEqual(legacyLabels(r.page, args));
     // الشاشة لسه بتمرر اسم السجل/التاب بنفسها في المرحلة دي، والنتيجة بالحرف زي الأول.
@@ -151,9 +152,9 @@ it('مفيش شاشة بتكتب اسم صفحة كعنوان — اللي فا�
   // - ProgressReportPage: اسم التقرير من الداتا (اسم الطفل + الشهر).
   // - Payroll بقى بياخد عنوانه من المسار (payrollOwn = «مرتباتي»)، فخرج من القايمة.
   // - IssueInvoice خرجت في م٤: المسودة بقت مسار لوحدها («تعديل مسودة فاتورة») والشريط هو اللي بيقولها.
-  // - Tasks: «المهام» / «إنشاء مهمة جديدة» / «تفاصيل المهمة» — حسب الحالة، مسارات في م٤.
+  // - Tasks خرجت في م٤: القايمة/الإنشاء/التفاصيل مسارات، والشريط هو اللي بيقولهم.
   const allowed = new Set([
-    'subscriptions/ui/ProgressReportPage.tsx', 'tasks/ui/Tasks.tsx',
+    'subscriptions/ui/ProgressReportPage.tsx',
   ]);
   // الرسالة بتقول اسم الشاشة والملف والنص — مش «فشل» بس.
   const unexpected = found.filter((f) => !allowed.has(f.split(' → ')[0]!));

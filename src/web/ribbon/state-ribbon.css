@@ -40,7 +40,9 @@
 /* الدرجات: لون أساسي + درجة أغمق للتدرّج. الأخضر الفاتح خلفيته فاتحة ونصه غامق عشان التباين. */
 .state-ribbon[data-tone=success]      { --ribbon-bg: #16a34a; --ribbon-bg-2: #15803d; }
 .state-ribbon[data-tone=success-soft] { --ribbon-bg: #bbf7d0; --ribbon-bg-2: #86efac; --ribbon-ink: #14532d; }
-.state-ribbon[data-tone=info]         { --ribbon-bg: #0d9488; --ribbon-bg-2: #0f766e; }
+/* قرار أحمد 7 ديسمبر 2026 (بتفويض المنسق): «مسوّاة بإشعار دائن» مالهاش شكلين — التركواز #0d9488
+   كان لون سادس برّه الخمسة، والشريط بقى عائلة الأزرق نفس قيم status-pill.css: #e5eeff/#cfe0ee/#1f5f8b. */
+.state-ribbon[data-tone=info]         { --ribbon-bg: #e5eeff; --ribbon-bg-2: #cfe0ee; --ribbon-ink: #1f5f8b; }
 .state-ribbon[data-tone=danger]       { --ribbon-bg: #dc2626; --ribbon-bg-2: #b91c1c; }
 
 .state-ribbon-band {

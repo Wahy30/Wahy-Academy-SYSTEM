@@ -139,7 +139,7 @@ export async function backfillPreviewFor(ctx: Ctx, subId: string, startDate: str
     return await previewBackfill(ctx, subId, { from: startDate, to: to < startDate ? startDate : to, reason: String(reason ?? 'إدخال اشتراك جاري') }) as unknown as Record<string, unknown>;
   } catch (e) {
     if (!(e instanceof ApiError)) throw e;
-    const code = e.reasonCode ?? 'invalid_state';
+    const code = e.reasonCode ?? 'unexpected';
     return { unavailable: true, reason: code, message: REASON_TEXT[code] ?? REASON_TEXT.invalid_state };
   }
 }

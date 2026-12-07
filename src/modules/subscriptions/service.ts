@@ -355,13 +355,18 @@ export async function create(ctx: Ctx, input: Input) {
   const backfill_preview = startDate < today && input.backfill_lessons !== false
     ? await backfillPreviewFor(ctx, subId, startDate, input.backdate_reason)
     : undefined;
+  const draftPeriodEnd = periodEndOf(input, startDate);
+  const draftDays = Math.round((Date.parse(draftPeriodEnd ?? startDate) - Date.parse(startDate)) / 86_400_000) || 30;
   const invoice_draft = startDate < today && input.create_invoice !== false
     ? await (async () => {
         try {
-          return { draft_id: await draftForBackdatedSubscription(ctx, { subId, familyId, currency, amount: price.amount, startDate, serviceAmount: serviceAmountOf(input), periodEnd: periodEndOf(input, startDate) }) };
+          const d = await draftForBackdatedSubscription(ctx, { subId, childId: child.id, familyId, currency, amount: price.amount, startDate, serviceAmount: serviceAmountOf(input, price.amount, draftDays), periodEnd: draftPeriodEnd });
+          return { draft_id: d.draft_id, ...(d.warning ? { warning: d.warning } : {}) };
         } catch (e) {
           if (!(e instanceof ApiError)) throw e; // فشل D1/الشبكة ميتحوّلش لـ«مش متاح»
-          const code = e.reasonCode ?? 'invalid_state';
+          const code = e.reasonCode ?? 'unexpected';
+          // منع صريح (فاتورة صادرة بتغطي نفس الفترة) برسالة فيها رقمها، مش «مش متاح».
+          if (code === 'duplicate_record') return { blocked: true as const, reason: code, field: e.field ?? null, message: e.message };
           return { unavailable: true as const, reason: code, field: e.field ?? null, message: REASON_TEXT[code] ?? REASON_TEXT.invalid_state };
         }
       })()
@@ -373,10 +378,13 @@ export async function create(ctx: Ctx, input: Input) {
  * حكم دوت 7 ديسمبر 2026: تناسب نص الشهر **بند خدمة بمبلغ** (سطر في الفاتورة بوصف اللي اتباع فعلًا)،
  * مش خصم — الخصم بيقلل سعر، والبند بيوصف خدمة. agreed_amount يفضل مرجع تعاقدي على الاشتراك.
  */
-function serviceAmountOf(input: Input): number | undefined {
+function serviceAmountOf(input: Input, agreedAmount: number, periodDays: number): number | undefined {
   const v = input.service_amount;
   if (v === undefined || v === null) return undefined;
   if (typeof v !== 'number' || !Number.isSafeInteger(v) || v <= 0) throw new ApiError('validation', 'مبلغ بند الخدمة لازم يكون مبلغ صحيح أكبر من صفر (بالسنت/القرش).', 'field_invalid_format', 'service_amount');
+  // مراجعة جيميناي v4: سقف للبند — المبلغ المتفق عليه لكل شهر خدمة (بالتقريب لفوق)، مش رقم مفتوح.
+  const max = agreedAmount * Math.max(1, Math.ceil(periodDays / 30));
+  if (v > max) throw new ApiError('validation', 'مبلغ بند الخدمة أكبر من المتفق عليه للفترة دي (الحد ' + max + '). راجع المبلغ أو عدّل agreed_amount.', 'field_invalid_format', 'service_amount');
   return v;
 }
 /** نهاية فترة الفاتورة لو المستخدم اختار مدة أطول من شهر (لازم بعد البداية). */
@@ -384,6 +392,9 @@ function periodEndOf(input: Input, startDate: string): string | undefined {
   const v = input.invoice_period_end;
   if (v === undefined || v === null) return undefined;
   if (!isIsoDate(v) || v <= startDate) throw new ApiError('validation', 'نهاية فترة الفاتورة لازم تكون تاريخ بعد تاريخ البداية.', 'field_invalid_format', 'invoice_period_end');
+  // سقف المدة زي MAX_BACKFILL_DAYS (مراجعة جيميناي v4): مفيش فترة مفتوحة على البحري.
+  const maxEnd = addDays(startDate, 366);
+  if ((v as string) > maxEnd) throw new ApiError('validation', 'أقصى مدة لفترة الفاتورة سنة (' + maxEnd + '). قسّمها على أكتر من فاتورة.', 'field_invalid_format', 'invoice_period_end');
   return v as string;
 }
 

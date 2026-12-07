@@ -75,7 +75,7 @@ main:has(.wahy-form-view[data-record]) .screen-heading:not(.wahy-form-view *) { 
 /* قياس 7 ديسمبر 2026 (1600×810): الفراغ الرمادي تحت الورقة كان 24px؛ 12px كفاية وبيوفّر 12px من
    المساحة الرأسية اللي كانت بتطلّع شريط على عمود المستند. */
 .wahy-form-view[data-record] .wahy-form-sheet-background { flex: 1 1 auto; padding: var(--wahy-form-surface-padding-block) var(--wahy-form-padding-inline); }
-.wahy-form-view[data-record] .wahy-form-sheet { margin-block: 0; padding: var(--wahy-form-padding-block) calc(var(--wahy-form-padding-inline) * 2) var(--wahy-form-padding-block-end); border-color: var(--border); box-shadow: 0 5px 20px -15px rgba(0,0,0,.55); }
+.wahy-form-view[data-record] .wahy-form-sheet { margin-block: 0; padding: var(--wahy-form-padding-block) calc(var(--wahy-form-padding-inline) * 2) var(--wahy-form-padding-block-end); border-color: var(--border); box-shadow: 0 5px 20px -15px color-mix(in srgb, var(--c-text-strong) 55%, transparent); }
 /* الشاتر تحت الفورم (أقل من 1260px): بلوك بعرض الورقة على نفس الخلفية.
    قرار ٧ ديسمبر ٢٠٢٦: 24px بدل 96px — الـ96px كان الفراغ الزايد تحت الصفحة (قاعدة الموبايل ≤475px سايباها 96px). */
 .wahy-form-view[data-record] .wahy-form-aside { padding-block-end: 24px; }

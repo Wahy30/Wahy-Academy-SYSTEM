@@ -475,7 +475,7 @@ export async function removeAvailability(ctx: Ctx, teacherId: string, slotId: st
   const current = await availabilityOf(db, teacherId);
   await protectBookings(db, tx, teacherId, current, current.filter((r) => r.id !== slotId), now);
   tx.run(`UPDATE teacher_availability SET deleted_at = ?2, updated_at = ?2 WHERE id = ?1 AND updated_at = ?3`, [slotId, at, exp], {
-    entity: 'teacher_availability', entityId: slotId, action: 'delete', before: slotView(before),
+    entity: 'teacher_availability', entityId: slotId, action: 'delete', before: slotView(before), after: { deleted_at: at, updated_at: at },
   });
   await commit(tx);
   return getProfile(ctx, teacherId);

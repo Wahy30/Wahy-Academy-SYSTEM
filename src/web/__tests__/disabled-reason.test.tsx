@@ -20,7 +20,7 @@ it('links the button to its reason only when there is one', () => {
 it('close-month reason names the first missing condition only', () => {
   const c = (over: Record<string, unknown>) => ({ period: '2026-11', locked: false, ready: false, can_close: false, draft_journal_count: 0, issue_count: 0, ...over }) as never;
   expect(closeReason(c({ can_close: true }))).toBeNull();
-  expect(closeReason(c({ draft_journal_count: 2, issue_count: 3 }))).toContain('قيود مسودة');
-  expect(closeReason(c({ issue_count: 3 }))).toContain('فروق في الحسابات');
+  expect(closeReason(c({ draft_journal_count: 2, period_issue_count: 3 }))).toContain('قيود مسودة');
+  expect(closeReason(c({ period_issue_count: 3 }))).toContain('فروق في حسابات الشهر');
   expect(closeReason(c({}))).toContain('مش جاهز للإقفال');
 });

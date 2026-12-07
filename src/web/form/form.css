@@ -117,6 +117,13 @@ main:has(.wahy-form-view[data-record]) .screen-heading:not(.wahy-form-view *) { 
    الموبايل (أقل من 768px) زي ما هو: الصفحة بتتمرر عادي، وتحت 476px مساحة لشيت الإجراءات الثابت. */
 @media (min-width: 768px) {
   .content:has(.wahy-form-view[data-record]) { padding-block-end: 0; }
+  /* مواصفة أحمد 7 ديسمبر 2026 (قياس: مصروف +67px واشتراك +36px سكرول على الصفحة): شاشة السجل كانت مضبوطة
+     بس غلافها (main / section.billing-screen / …) لسه بياخد ارتفاع محتواه، فالصفحة بتطول. القاعدة دي على كل
+     الأغلفة بين .content وشاشة السجل (بأي عمق لحد اتنين، زي main > section): طولها من الأب، مقصوصة،
+     والتمرير جوه شاشة السجل بس. مفيش استثناء لشاشة بعينها. */
+  .content:has(.wahy-form-view[data-record]) { block-size: calc(100dvh - var(--shell-bar-h, 46px) - var(--cp-h, 0px)); min-block-size: 0; overflow: clip; }
+  .content:has(.wahy-form-view[data-record]) > *:has(.wahy-form-view[data-record]),
+  .content:has(.wahy-form-view[data-record]) > * > *:has(.wahy-form-view[data-record]) { min-block-size: 0; overflow: clip; flex: 1 1 auto; block-size: auto; }
   /* مواصفة أحمد 7 ديسمبر 2026 (السكرول المزدوج): شاشة السجل طولها ثابت = الشاشة ناقص الشريط العلوي
      والكنترول بانل، والصفحة نفسها مبتتمررش — scrollHeight === innerHeight. التمرير جوه الشاشة بس. */
   .wahy-form-view[data-record] { block-size: calc(100dvh - var(--shell-bar-h, 46px) - var(--cp-h, 0px)); min-block-size: 0; overflow-y: auto; scrollbar-gutter: auto; }

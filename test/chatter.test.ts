@@ -313,3 +313,31 @@ it('شاتر رقم الأسرة: صف حقيقي بلافتة عربية واس
   expect(created!.body).toBe('اتسجل');
   expect(created!.author_name).toBe('Fake admin');
 });
+
+it.each([
+  ['expense', 'expenses', "INSERT INTO expenses(id,idempotency_key_hash,created_at,created_by) VALUES(?1,'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',?2,'user:u_owner')", 'update', { amount: 1000, currency: 'USD' }, { amount: 1200, currency: 'USD' }, 'اتعدّل', 'amount'],
+  ['task', 'tasks', "INSERT INTO tasks(id,scope,type_key,title,due_at,assignee_id,created_at,updated_at) VALUES(?1,'system','followup','Fixture task',?2,'u_sales',?2,?2)", 'complete', { status: 'open' }, { status: 'done' }, 'اتقفلت', 'status'],
+  ['user', 'users', "INSERT INTO users(id,name,username,password_hash,role,created_at,updated_at) VALUES(?1,'Fixture user','fx_user','x','sales',?2,?2)", 'update', { email: 'a@b.c', role: 'sales' }, { email: 'd@e.f', role: 'owner' }, 'اتعدّل', null],
+])('شاتر %s: صف حقيقي، لافتة عربية، اسم الفاعل، والفرق من الداتابيز', async (type, entity, insert, action, before, after, label, diffField) => {
+  const at = '2026-12-07T09:00:00.000Z', id = 'fx_' + type;
+  await env.DB.prepare(insert).bind(id, at).run();
+  await env.DB.prepare("INSERT INTO audit_log(id,user_id,actor,entity,entity_id,action,before_json,after_json,request_id,at) VALUES(?1,NULL,'user:u_owner',?2,?3,?4,?5,?6,NULL,?7)")
+    .bind('fx_aud_' + type, entity, id, action, JSON.stringify(before), JSON.stringify(after), at).run();
+  const res = await call(rt, 'GET', '/api/chatter/' + type + '/' + id, { role: 'owner' });
+  expect(res.status).toBe(200);
+  const rows = (await res.json() as { rows: { id: string; body: string; author_name: string | null; meta: { field: string; from: string | null; to: string | null }[] | null }[] }).rows;
+  const row = rows.find((r) => r.id === 'audit:fx_aud_' + type);
+  expect(row, type).toBeDefined();
+  expect(row!.body).toBe(label);
+  const owner = await env.DB.prepare("SELECT name FROM users WHERE id='u_owner'").first<{ name: string }>();
+  expect(row!.author_name).toBe(owner!.name);
+  if (diffField) {
+    const diff = row!.meta?.find((m) => m.field === diffField);
+    expect(diff, type + ' diff').toBeDefined();
+    expect(diff!.to).not.toBeNull();
+  } else {
+    // سطر users مايعرضش إيميل ولا دور — ولا حتى كسطر فرق
+    expect(JSON.stringify(row!.meta ?? [])).not.toContain('@');
+    expect(row!.meta ?? []).toHaveLength(0);
+  }
+});

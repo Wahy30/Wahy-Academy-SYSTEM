@@ -256,7 +256,7 @@ export async function list(ctx: Ctx, entityType: EntityType, entityId: string, b
     if (r.audit_action === null) return { ...base, kind: r.kind, body: r.body ?? '', meta: asMeta(parseJson(r.meta_json)) };
     // صف سجل المراجعة: نص الإجراء + فروق الحقول (من X إلى Y) + السبب — من نفس الصف، مش من الشاشة.
     const reason = reasonMeta(r.audit_reason);
-    const diff = diffMeta(entityType, parseJson(r.audit_before), parseJson(r.audit_after), r.audit_action === 'create' ? CREATE_DIFF_LIMIT : DIFF_LIMIT);
+    const diff = diffMeta(r.audit_entity ?? entityType, parseJson(r.audit_before), parseJson(r.audit_after), r.audit_action === 'create' ? CREATE_DIFF_LIMIT : DIFF_LIMIT);
     const meta = reason ? [reason, ...diff] : diff;
     return { ...base, kind: 'system', body: auditBody(r.audit_entity, entityType, r.audit_action), meta: meta.length ? meta : null };
   });

@@ -227,7 +227,7 @@ export async function cancelLink(ctx: Ctx, id: string) {
     ctx.tx.assert("SELECT 1 FROM payment_links WHERE id = ?1 AND status = 'cancelling'", [l.id]);
     ctx.tx.run("UPDATE payment_links SET next_check_at = NULL WHERE id = ?1 AND status = 'cancelling'", [l.id], // من غير ما نلمس updated_at: مهلة الـ24 ساعة بتتحسب من أول إلغاء، مش من آخر محاولة
       
-      { entity: 'payment_links', entityId: l.id, action: 'cancel_retry', after: {} });
+      { entity: 'payment_links', entityId: l.id, action: 'cancel_retry', before: { status: l.status, next_check_at: l.next_check_at }, after: { status: l.status, next_check_at: null } });
     ctx.tx.enqueueJob(PAYLINK_CANCEL_JOB, {});
     await ctx.tx.commit();
     return ctx.db.prepare(`SELECT ${VIEW_COLS} FROM payment_links WHERE id = ?1`).bind(id).first<LinkView>();
@@ -254,14 +254,14 @@ export async function forceCloseLink(ctx: Ctx, id: string, input: Record<string,
   const at = ctx.now.toISOString();
   ctx.tx.assert("SELECT 1 FROM payment_links WHERE id = ?1 AND status = 'cancelling'", [l.id]);
   ctx.tx.run("UPDATE payment_links SET status = 'external', error = 'closed_manually', closed_at = ?2, next_check_at = NULL, updated_at = ?2 WHERE id = ?1 AND status = 'cancelling'", [l.id, at],
-    { entity: 'payment_links', entityId: l.id, action: 'force_close', after: { reason: why, previous_status: 'cancelling' } });
+    { entity: 'payment_links', entityId: l.id, action: 'force_close', before: { status: l.status, error: l.error }, after: { status: 'external', error: 'closed_manually', reason: why } });
   await ctx.tx.commit();
   return ctx.db.prepare(`SELECT ${VIEW_COLS} FROM payment_links WHERE id = ?1`).bind(id).first<LinkView>();
 }
 
 function markCancelling(tx: HandlerTx, l: LinkRow, now: Date, why: string) {
   tx.run("UPDATE payment_links SET status = 'cancelling', error = ?2, next_check_at = NULL, updated_at = ?3 WHERE id = ?1 AND status = 'open'", [l.id, why, now.toISOString()],
-    { entity: 'payment_links', entityId: l.id, action: 'cancel', after: { reason: why } });
+    { entity: 'payment_links', entityId: l.id, action: 'cancel', before: { status: l.status, error: l.error }, after: { status: 'cancelling', error: why } });
 }
 
 // ===== jobs =====
@@ -319,7 +319,7 @@ function applyOutcome(ctx: HandlerCtx, l: LinkRow, o: Outcome, alerts: string[])
   if (o.kind === 'paid') {
     guard(l.status);
     tx.run("UPDATE payment_links SET status = 'paid', provider_txn_id = ?2, paid_at = ?3, closed_at = ?3, next_check_at = NULL, checks = checks + 1, updated_at = ?3 WHERE id = ?1",
-      [l.id, o.txnId, at], { entity: 'payment_links', entityId: l.id, action: 'paid', after: { amount: l.amount, currency: l.currency } });
+      [l.id, o.txnId, at], { entity: 'payment_links', entityId: l.id, action: 'paid', before: { status: l.status, amount: l.amount, currency: l.currency }, after: { status: 'paid', amount: l.amount, currency: l.currency } });
     tx.emit('paylink.paid', { linkId: l.id, familyId: l.family_id, invoiceId: l.invoice_id, amountMinor: l.amount, currency: l.currency, providerTxnId: o.txnId });
   } else if (o.kind === 'external') {
     guard(l.status);

@@ -100,7 +100,7 @@ export function completeOpenTasks(tx: HandlerTx, keys: readonly string[], reason
     `UPDATE tasks SET status = 'done', updated_at = ?2 WHERE status = 'open' AND deleted_at IS NULL AND ${predicate}`,
     [taskId ?? JSON.stringify(keys), now.toISOString()],
     taskId ? { entity:'tasks', entityId:taskId, action:'complete', before:{status:'open'}, after:{status:'done',reason} }
-      : { entity: 'tasks', entityId: keys[0]!, action: 'complete', after: { dedupe_keys: keys, reason } },
+      : { entity: 'tasks', entityId: keys[0]!, action: 'complete', before: { status: 'open', dedupe_keys: keys }, after: { status: 'done', dedupe_keys: keys, reason } },
   );
 }
 
@@ -110,7 +110,7 @@ export function cancelOpenTasks(tx: HandlerTx, keys: readonly string[], reason: 
   tx.run(
     `UPDATE tasks SET status = 'cancelled', updated_at = ?2 WHERE status = 'open' AND deleted_at IS NULL AND dedupe_key IN (SELECT value FROM json_each(?1))`,
     [JSON.stringify(keys), now.toISOString()],
-    { entity: 'tasks', entityId: keys[0]!, action: 'cancel', after: { dedupe_keys: keys, reason } },
+    { entity: 'tasks', entityId: keys[0]!, action: 'cancel', before: { status: 'open', dedupe_keys: keys }, after: { status: 'cancelled', dedupe_keys: keys, reason } },
   );
 }
 
@@ -124,7 +124,7 @@ export function cancelContactTasks(tx: HandlerTx, familyId: string, now: Date): 
     `UPDATE tasks SET status = 'cancelled', updated_at = ?2 WHERE status = 'open' AND deleted_at IS NULL AND family_id IN ${FAMILY_AND_MERGED_SQL}
        AND type_key IN (SELECT value FROM json_each(?3))`,
     [familyId, now.toISOString(), JSON.stringify(CONTACT_TASK_TYPES)],
-    { entity: 'tasks', entityId: familyId, action: 'cancel', after: { family_id: familyId, reason: 'contact_opt_out', types: CONTACT_TASK_TYPES } },
+    { entity: 'tasks', entityId: familyId, action: 'cancel', before: { status: 'open', family_id: familyId, types: CONTACT_TASK_TYPES }, after: { status: 'cancelled', family_id: familyId, reason: 'contact_opt_out', types: CONTACT_TASK_TYPES } },
   );
 }
 

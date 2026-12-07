@@ -20,6 +20,11 @@ const LABELS: Record<string, string> = {
   offer: 'اتعرض', report: 'اتكتب التقرير', reschedule: 'اتأجلت', opt_out: 'اتوقف عن الرسائل',
   ads_opt_out: 'اتوقف عن الإعلانات', merged_into: 'اتدمجت في أسرة تانية', priority_suggested: 'اتقترحت الأولوية',
   redact_related: 'اتخفى', revise: 'اتعدّل', configure: 'اتضبط', upload: 'اترفع',
+  // المجموعة الأولى من الأنواع الجديدة (٨ ديسمبر ٢٠٢٦): مهام، أرقام أسرة، لينكات دفع
+  complete: 'اتقفلت', unset_primary: 'اتشال كرقم أساسي',
+  cancel_retry: 'اتعادت محاولة الإلغاء', force_close: 'اتقفلت قسرًا', opened: 'اتفتح',
+  paid: 'اتدفع', failed: 'فشل', external: 'اتعالج خارجيًا', auto_cancel: 'اتلغى تلقائيًا',
+  link_family: 'اتربط بأسرة', opt_out_block: 'اتمنع (العميل مش عايز رسائل)',
 };
 export const auditActionText = (action: string): string => LABELS[action] ?? 'تحديث على السجل';
 

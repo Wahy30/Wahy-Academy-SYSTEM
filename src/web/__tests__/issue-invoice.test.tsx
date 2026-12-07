@@ -382,7 +382,9 @@ it('discount and line wording: «نوع/مبلغ …», unified «قيمة ال�
   await start(fake());
   expect(host.textContent).toContain('أقصى خصم');
   expect(host.textContent).toContain('العادي');
-  expect(host.textContent).toContain('والمالك ليه حد تاني');
+  // ٧ ديسمبر ٢٠٢٦: الجملة القديمة «(العادي …، والمالك ليه حد تاني)» كانت بتتقري كأنها مكسورة، فاتفصلت لجملتين واضحتين.
+  expect(host.textContent).toContain('الحد العادي');
+  expect(host.textContent).toContain('والمالك ممكن يكون ليه حد أعلى');
   expect(host.textContent).not.toContain('حد الخصم:');
   expect(host.textContent).toContain('قيمة البند:');
   expect(host.textContent).not.toContain('السعر المتفق عليه');

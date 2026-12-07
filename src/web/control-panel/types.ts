@@ -12,7 +12,6 @@ export type Facet = { id: string; label: string; value?: string; onRemove: () =>
 /** تصدير CSV: بيصدّر الصفوف الظاهرة بعد الفلاتر، ومفيش تصدير من غير سبب واضح لو مش متاح. */
 export type ExportInfo = { label?: string; onExport: () => void; reason?: string | null };
 export type PanelConfig = {
-  variant?: 'odoo';
   onFocusResults?: () => void;
   record?: Crumb;
   /** مسار مخصص (شاشات أعمق من «صفحة + سجل»)، بيحل محل المسار الافتراضي كله. */

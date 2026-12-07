@@ -106,12 +106,12 @@ export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
       {/* شاشة السجل مالهاش بحث ولا شرائح: من غير السطر ده كان بيتطبع إطار فاضي رفيع تحت الرأس. */}
       {hasSearch && createPortal(search, slots.search)}
       {createPortal(pager, slots.pager)}
-    </> : failed ? <div className="control-panel-fallback">
+    </> : <div className="control-panel-fallback" data-state={failed ? 'failed' : 'mounting'}>
       {actions}{hasSearch && search}{pager}
       {cfg.view && choices.length > 1 && <label>{text.view}<select value={view} onChange={event => { const choice = choices.find(option => option.value === event.target.value); if (choice) cfg.view?.onChange(choice.value); }}>
         {choices.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
       </select></label>}
-    </div> : null}
+    </div>}
   </section>;
 }
 

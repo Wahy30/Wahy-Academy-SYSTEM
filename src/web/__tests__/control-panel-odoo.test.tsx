@@ -7,6 +7,8 @@ import { ControlPanel, PanelHost } from '../shell/ControlPanel';
 import OdooControlPanel from '../ControlPanel';
 import { panelExportProps, panelPagerButtonProps } from '../control-panel/PanelParts';
 
+// الشريط الموحّد (قرار أحمد 7 ديسمبر): بيبدأ بنسخة React لحد ما مكوّن أودو يتركّب، فالاختبارات بتستنى التركيب.
+const ready = (host: HTMLElement) => vi.waitFor(() => { expect(host.querySelector('.wahy-odoo-panel')).not.toBeNull(); expect(host.querySelector('.control-panel-fallback')).toBeNull(); });
 const stylesCss = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../list/list.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../control-panel.css', import.meta.url), 'utf8');
 
 // بند 3 (شكل أودو 19): مسار القسم/القائمة/السجل، مبدّل عرض قائمة/كانبان/نموذج بالأيقونات،
@@ -43,7 +45,8 @@ describe('control panel — Odoo 19 shape', () => {
     await act(async () => root.render(<ControlPanel page="families" args={{}} onNavigate={() => {}} cfg={{
       view: { mode: 'list', available: ['list', 'kanban'], onChange },
     }} />));
-    const buttons = () => [...host.querySelectorAll<HTMLButtonElement>('.cp-views button')];
+    await ready(host);
+    const buttons = () => [...host.querySelectorAll<HTMLButtonElement>('.o_switch_view')];
     expect(buttons().map(b => b.getAttribute('aria-label'))).toEqual(['قائمة', 'كانبان']);
     // المبدّل أيقونات زي أودو: مفيش نص جوه الزرار
     expect(buttons().every(b => (b.textContent ?? '').trim() === '')).toBe(true);
@@ -59,7 +62,8 @@ describe('control panel — Odoo 19 shape', () => {
       record: { label: 'INV-Q69G5FAX' },
       view: { mode: 'form', available: ['form', 'list'], onChange },
     }} />));
-    const buttons = () => [...host.querySelectorAll<HTMLButtonElement>('.cp-views button')];
+    await ready(host);
+    const buttons = () => [...host.querySelectorAll<HTMLButtonElement>('.o_switch_view')];
     expect(buttons().map(b => b.getAttribute('aria-label'))).toEqual(['قائمة', 'نموذج']);
     expect(buttons().find(b => b.getAttribute('aria-label') === 'نموذج')!.getAttribute('aria-pressed')).toBe('true');
     await act(async () => buttons().find(b => b.getAttribute('aria-label') === 'قائمة')!.click());
@@ -72,7 +76,8 @@ describe('control panel — Odoo 19 shape', () => {
     await act(async () => root.render(<ControlPanel page="billing" args={{}} onNavigate={() => {}} cfg={{
       view: { mode: 'list', available: ['list'], onChange: () => {} },
     }} />));
-    expect(host.querySelector('.cp-views')).toBeNull();
+    await ready(host);
+    expect(host.querySelectorAll('.o_switch_view')).toHaveLength(0);
   });
 
   // ملاحظة أحمد 5 ديسمبر: كان العنوان والـplaceholder الاتنين ظاهرين فوق بعض في خانة البحث.
@@ -99,7 +104,8 @@ describe('shared control panel contract', () => {
   it('Odoo adapter renders filters and grouping without an empty search box', async () => {
     const filter = vi.fn(), grouping = vi.fn();
     await act(async () => root.render(<OdooControlPanel breadcrumbs={<span>السجلات</span>} cfg={{ filters:<button type="button" onClick={filter}>نشط</button>, grouping:{value:'',options:[{value:'',label:'بدون'},{value:'status',label:'الحالة'}],onChange:grouping} }}/>));
-    await vi.waitFor(() => expect(host.querySelector('.control-panel-filter-menu')).not.toBeNull());
+    await ready(host);
+    expect(host.querySelector('.control-panel-filter-menu')).not.toBeNull();
     expect(host.querySelector('.cp-search-field')).toBeNull();
     const menu = host.querySelector<HTMLDetailsElement>('.control-panel-filter-menu')!; menu.open = true;
     await act(async () => menu.querySelector<HTMLButtonElement>('button')!.click());
@@ -122,13 +128,13 @@ describe('shared control panel contract', () => {
     const onExport=vi.fn(), onPrev=vi.fn(), onNext=vi.fn(), onGroup=vi.fn();
     const render=(blocked:boolean)=>act(async()=>{const cfg={export:{onExport,reason:blocked?'مفيش صفوف':null},pager:{from:1,to:25,total:50,canPrev:!blocked,canNext:!blocked,onPrev,onNext,prevReason:blocked?'دي أول صفحة.':null,nextReason:blocked?'مفيش صفحة تالية.':null},grouping:{value:'',options:[{value:'',label:'بدون'},{value:'status',label:'الحالة'}],onChange:onGroup}};root.render(adapter==='react'?<ControlPanel page="billing" args={{}} onNavigate={()=>{}} cfg={cfg}/>:<OdooControlPanel breadcrumbs={<span>السجلات</span>} cfg={cfg}/>);});
     const buttons=()=>({exportButton:[...host.querySelectorAll('button')].find(b=>b.textContent==='تصدير الصفحة الظاهرة CSV')!,previous:host.querySelector<HTMLButtonElement>('button[aria-label="الصفحة السابقة"]')!,next:host.querySelector<HTMLButtonElement>('button[aria-label="الصفحة التالية"]')!});
-    await render(true);await vi.waitFor(()=>expect(buttons().exportButton).toBeTruthy());
+    await render(true);await ready(host);expect(buttons().exportButton).toBeTruthy();
     for(const button of Object.values(buttons())){expect(button.disabled).toBe(true);expect(button.getAttribute('aria-describedby')).toBeTruthy();await act(async()=>button.click());}
     expect(onExport).not.toHaveBeenCalled();expect(onPrev).not.toHaveBeenCalled();expect(onNext).not.toHaveBeenCalled();
     await render(false);await vi.waitFor(()=>expect(buttons().exportButton.disabled).toBe(false));
     for(const button of Object.values(buttons())){expect(button.disabled).toBe(false);await act(async()=>button.click());}
     expect(onExport).toHaveBeenCalledTimes(1);expect(onPrev).toHaveBeenCalledTimes(1);expect(onNext).toHaveBeenCalledTimes(1);
-    const select=host.querySelector<HTMLSelectElement>(adapter==='react'?'.cp-grouping select':'.control-panel-filter-options select')!;
+    const select=host.querySelector<HTMLSelectElement>('.control-panel-filter-options select')!;
     await act(async()=>{select.value='status';select.dispatchEvent(new Event('change',{bubbles:true}));});expect(onGroup).toHaveBeenCalledWith('status');
   });
   it('guards action callbacks even when invoked without a native disabled button',()=>{
@@ -140,7 +146,8 @@ describe('shared control panel contract', () => {
   it('both layouts show the same explicit zero-results message', async () => {
     const pager={from:1,to:0,total:0,canPrev:false,canNext:false,onPrev:vi.fn(),onNext:vi.fn()};
     await act(async () => root.render(<ControlPanel page="billing" args={{}} onNavigate={()=>{}} cfg={{pager}}/>));
-    expect(host.querySelector('.cp-range')?.textContent).toBe('مفيش نتائج');
+    await ready(host);
+    expect(host.querySelector('.wahy-odoo-range')?.textContent).toBe('مفيش نتائج');
     await act(async () => root.render(<OdooControlPanel breadcrumbs={<span>السجلات</span>} cfg={{pager}}/>));
     await vi.waitFor(() => expect(host.querySelector('.wahy-odoo-range')?.textContent).toBe('مفيش نتائج'));
   });
@@ -166,11 +173,11 @@ describe('control panel review regressions', () => {
   it('uses one shared search input and preserves the numeric range contract in the React adapter', async () => {
     const onChange=vi.fn(), pager={from:26,to:50,total:183,canPrev:true,canNext:true,onPrev:vi.fn(),onNext:vi.fn()};
     const render=(numeric:boolean)=>act(async()=>root.render(<ControlPanel page="families" args={{}} onNavigate={()=>{}} cfg={{search:{label:'بحث',value:'',onChange,numeric},pager}}/>));
-    await render(false); const input=host.querySelector<HTMLInputElement>('[data-search-input]')!;
+    await render(false); await ready(host); const input=host.querySelector<HTMLInputElement>('[data-search-input]')!;
     expect(input.type).toBe('search'); expect(input.closest('label')?.textContent).toBe('بحث');
-    const range=host.querySelector('.cp-range')!;
+    const range=host.querySelector('.wahy-odoo-range')!;
     expect(range.getAttribute('dir')).toBe('rtl'); expect(range.textContent).toBe('\u206626-50\u2069 من \u2066183\u2069');
-    await render(true); const phone=host.querySelector<HTMLInputElement>('[data-search-input]')!;
+    await render(true); await ready(host); const phone=host.querySelector<HTMLInputElement>('[data-search-input]')!;
     expect(phone.type).toBe('tel'); expect(phone.dir).toBe('ltr');
     await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(phone,'+١٢٣ abc'); phone.dispatchEvent(new Event('input',{bubbles:true}));});
     expect(onChange).toHaveBeenLastCalledWith('+123');
@@ -179,5 +186,5 @@ describe('control panel review regressions', () => {
 
 it('Odoo action scrollport becomes keyboard focusable when measured overflowing and retains every action',async()=>{
   const host=document.createElement('div');document.body.append(host);const root=createRoot(host);vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);const action=vi.fn();
-  try{await act(async()=>root.render(<OdooControlPanel breadcrumbs={<span>السجلات</span>} cfg={{actions:<><button onClick={action}>أول إجراء</button><button onClick={action}>آخر إجراء</button></>}}/>));await vi.waitFor(()=>expect(host.querySelector('.wahy-odoo-actions')).not.toBeNull());const el=host.querySelector<HTMLElement>('.wahy-odoo-actions')!;let width=200;Object.defineProperty(el,'clientWidth',{configurable:true,get:()=>width});Object.defineProperty(el,'scrollWidth',{configurable:true,get:()=>400});await act(async()=>el.dispatchEvent(new Event('scroll')));expect(el.tabIndex).toBe(0);expect(el.getAttribute('role')).toBe('region');expect(host.querySelector('[data-testid="actions-fade"]')).not.toBeNull();await act(async()=>el.querySelectorAll('button')[1]!.click());expect(action).toHaveBeenCalledTimes(1);width=400;await act(async()=>el.dispatchEvent(new Event('scroll')));expect(el.hasAttribute('tabindex')).toBe(false);expect(host.querySelector('[data-testid="actions-fade"]')).toBeNull();}finally{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();}
+  try{await act(async()=>root.render(<OdooControlPanel breadcrumbs={<span>السجلات</span>} cfg={{actions:<><button onClick={action}>أول إجراء</button><button onClick={action}>آخر إجراء</button></>}}/>));await ready(host);const el=host.querySelector<HTMLElement>('.wahy-odoo-actions')!;let width=200;Object.defineProperty(el,'clientWidth',{configurable:true,get:()=>width});Object.defineProperty(el,'scrollWidth',{configurable:true,get:()=>400});await act(async()=>el.dispatchEvent(new Event('scroll')));expect(el.tabIndex).toBe(0);expect(el.getAttribute('role')).toBe('region');expect(host.querySelector('[data-testid="actions-fade"]')).not.toBeNull();await act(async()=>el.querySelectorAll('button')[1]!.click());expect(action).toHaveBeenCalledTimes(1);width=400;await act(async()=>el.dispatchEvent(new Event('scroll')));expect(el.hasAttribute('tabindex')).toBe(false);expect(host.querySelector('[data-testid="actions-fade"]')).toBeNull();}finally{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();}
 });

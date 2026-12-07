@@ -88,7 +88,6 @@
 }
 .wahy-odoo-panel .control-panel-filter-menu[open] > summary,
 .wahy-odoo-panel .control-panel-filter-menu > summary:hover { background: var(--brand-soft); color: var(--brand); }
-.wahy-odoo-panel .control-panel-filter-count { color: var(--brand); font-variant-numeric: tabular-nums; }
 .wahy-odoo-panel summary::-webkit-details-marker { display: none; }
 .wahy-odoo-panel :is(.control-panel-filter-menu, .wahy-odoo-dropdown) {
   border: 0;
@@ -193,10 +192,6 @@
 @media print { .wahy-odoo-panel :is(.o_control_panel_main_buttons, .o_control_panel_actions, .o_control_panel_navigation) { display: none; } }
 
 .wahy-odoo-panel .wahy-odoo-filter-buttons,
-.wahy-odoo-panel .wahy-odoo-facets { display: flex; flex-wrap: wrap; gap: .35rem; }
-.wahy-odoo-panel .wahy-odoo-facets { padding: .25rem 1rem; }
-.wahy-odoo-panel .wahy-odoo-facets > span { background: var(--brand-soft); border-radius: var(--radius); padding-inline: .5rem; overflow-wrap: anywhere; }
-.wahy-odoo-panel .wahy-odoo-facets button { min-height: 28px; padding: 0 .35rem; }
 .wahy-odoo-panel .wahy-odoo-range { white-space: nowrap; }
 .wahy-odoo-panel .wahy-odoo-actions { align-items: center; }
 
@@ -225,11 +220,8 @@
   .wahy-odoo-panel .wahy-odoo-actions > * { flex: 0 0 auto; }
 }
 
-/* ---------- شريط التحكم القديم (.control-panel / .cp-*) — منقول من styles.css (6 ديسمبر 2026، نقل فقط) ---------- */
-/* شريط التحكم: صف المسار 44px + صف البحث والفلاتر والندّافة 44px = 88px، ونفس حشو المحتوى */
-.control-panel { position: sticky; top: var(--shell-bar-h); z-index: 25; background: var(--surface); border-bottom: 1px solid var(--border); padding: 5px 16px; }
-
-.cp-top { display: flex; align-items: center; gap: 1rem; min-height: 30px; }
+/* ---------- أجزاء مشتركة جوه شريط التحكم الموحّد (المسار، خانة البحث، الشرائح، ندّافة المؤشر) ---------- */
+/* الشريط القديم (.control-panel) اتشال 7 ديسمبر: كل الشاشات بقت على الشريط الموحّد. */
 
 .cp-crumbs { display: flex; align-items: center; gap: .35rem; min-width: 0; flex: 1; overflow: hidden; }
 
@@ -243,13 +235,7 @@
 
 .cp-crumbs .topbar-title strong { font-size: 18px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
 
-.cp-actions { display: flex; align-items: center; gap: .5rem; flex: none; }
-
-.cp-actions button, .cp-actions a { min-height: 32px; font-size: .82rem; }
-
-.cp-bottom { display: flex; align-items: center; gap: .6rem; min-height: 30px; }
-
-.cp-search, .cp-search-empty { flex: 0 1 21rem; min-width: 10rem; }
+.cp-search { flex: 0 1 21rem; min-width: 10rem; }
 
 .cp-search { position: relative; display: flex; align-items: center; }
 
@@ -270,51 +256,8 @@
 
 .cp-search-field .cp-facet { font-size: .72rem; padding: 0 .2rem 0 .45rem; }
 
-.cp-controls { display: flex; align-items: center; gap: .35rem; flex: none; }
-
-.cp-pop { position: relative; }
-
-.cp-pop summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: .3rem; min-height: 26px; padding: .3rem .65rem; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--ink-2); font-size: .82rem; font-weight: 600; }
-
-.cp-pop summary::-webkit-details-marker { display: none; }
-
-.cp-pop[open] summary { border-color: var(--brand); color: var(--brand-hover); }
-
-.cp-pop-body { position: absolute; inset-inline-start: 0; top: calc(100% + 6px); z-index: 35; min-width: 18rem; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-md, 0 10px 24px #0f2d251f); padding: .75rem; display: grid; gap: .6rem; }
-
-.cp-grouping { display: flex; align-items: center; gap: .35rem; font-size: .82rem; color: var(--ink-2); font-weight: 600; }
-
-.cp-grouping select { min-height: 26px; font-size: var(--font-size-body); }
-
-.cp-btn { display: inline-flex; align-items: center; gap: .3rem; min-height: 26px; padding: .3rem .65rem; font-size: .82rem; background: var(--surface); border: 1px solid var(--border-strong); color: var(--ink-2); border-radius: 8px; }
-
-.cp-btn:hover:not(:disabled) { border-color: var(--brand); color: var(--brand-hover); }
-
-.cp-trailing { display: flex; align-items: center; gap: .5rem; margin-inline-start: auto; flex: none; }
-
-.cp-views { display: flex; border: 1px solid var(--border-strong); border-radius: 8px; overflow: hidden; }
-
-.cp-views button { display: inline-flex; align-items: center; justify-content: center; width: 32px; background: var(--surface); border: 0; box-shadow: none; color: var(--ink-2); min-height: 26px; padding: 0; font-size: .8rem; font-weight: 600; border-radius: 0; }
-
-.cp-views button[aria-pressed="true"] { background: var(--brand-soft); color: var(--brand-hover); }
-
-.cp-pager { display: flex; align-items: center; gap: .3rem; min-width: 0; }
-
-.cp-pager button { min-height: 26px; min-width: 44px; width: 44px; padding: 0; display: grid; place-items: center; background: var(--surface); border: 1px solid var(--border-strong); color: var(--ink-2); border-radius: 8px; font-size: 1rem; line-height: 1; }
-
-.cp-pager button:hover:not(:disabled) { border-color: var(--brand); color: var(--brand-hover); }
-
-.cp-range-note { font-size: .72rem; color: var(--muted); white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-
-.cp-range { font-size: .82rem; font-weight: 700; color: var(--ink-2); font-variant-numeric: tabular-nums; padding: 0 .35rem; white-space: nowrap; }
-
-.cp-bottom .disabled-reason { position: absolute; }
-
 @media (max-width: 900px) {
   /* الموبايل (قرار أحمد 4 ديسمبر): شريط التحكم صف واحد مضغوط — مسار + بحث + فلاتر، والندّافة سطر تحته، الارتفاع الكلي ≤ 110px */
-  .control-panel { padding: 3px 12px; display: grid; grid-template-columns: minmax(0,1.45fr) minmax(96px,1fr) auto auto; grid-template-areas: "crumbs search pop pop" "actions actions actions actions" "pager pager pager pager"; align-items: center; gap: 2px 6px; }
-  .cp-top, .cp-bottom, .cp-controls { display: contents; }
-  .control-panel .cp-crumbs { grid-area: crumbs; min-width: 0; overflow: hidden; }
   .cp-crumbs .topbar-title { flex: 0 1 auto; min-width: 0; }
   /* Keep section and page readable; wrap if the available inline space is insufficient. */
   .cp-crumbs .cp-crumb, .cp-crumbs .cp-sep { display: inline; font-size: .72rem; color: var(--muted); }
@@ -323,42 +266,19 @@
   .cp-crumbs .cp-sep { flex: none; }
   .cp-crumbs .topbar-title strong { white-space: normal; overflow-wrap: anywhere; overflow: visible; text-overflow: clip; }
   .cp-crumbs .topbar-title strong { font-size: 14px; }
-  .cp-search, .cp-search-empty, .cp-search-field { grid-area: search; min-width: 0; flex: none; }
+  .cp-search, .cp-search-field { grid-area: search; min-width: 0; flex: none; }
   .cp-search-field { padding: 0 4px; }
   .cp-search-field .cp-facet-value { max-width: 5.5rem; }
   .cp-search-label { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .cp-search input { min-width: 0; width: 100%; min-height: 26px; height: 26px; font-size: .82rem; }
-  .cp-pop { grid-area: pop; justify-self: end; }
-  .cp-pop summary { min-height: 26px; padding: .1rem .5rem; }
-  .cp-actions { grid-area: actions; min-width: 0; }
-  .cp-actions button, .cp-actions a { min-height: 26px; height: 26px; padding: 0 .5rem; font-size: .78rem; }
-  .cp-grouping, .cp-btn { display: none; }
-  .cp-trailing { grid-area: pager; justify-self: stretch; margin-inline-start: 0; min-width: 0; }
-  .cp-pager { width: 100%; }
-  .cp-range-note { flex: 1 1 auto; text-align: start; }
-  .cp-pager button { min-width: 44px; width: 44px; min-height: 44px; height: 44px; } /* هدف لمس 44px (بند QA) */
-  .cp-range { padding: 0 .2rem; font-size: .78rem; }
-  .cp-views { display: none; }
-  .control-panel .cp-reasons { display: none; } /* على الموبايل أسباب تعطيل الأسهم بتطول الشريط؛ الندّافة بتفضل واضحة */
   .shell-user-btn .who { display: none; }
 }
 
 /* <details> المقفول لازم يخفي محتواه: قاعدة display: grid على الجسم بتغلب سلوك المتصفح */
-.cp-pop:not([open]) .cp-pop-body { display: none; }
-
-.cp-reasons { display: inline-flex; flex-wrap: nowrap; gap: .4rem; margin-inline-start: .35rem; padding: 0; color: var(--muted); font-size: .74rem; font-weight: 500; white-space: nowrap; }
-
-.cp-reasons .disabled-reason { margin: 0; }
-
-.control-panel .disabled-reason { position: static; }
 
 /* سبب تعطيل أسهم الندّافة سطر هادي رمادي، مش شريط تحذير */
-.cp-reasons .disabled-reason { color: inherit; font-size: inherit; font-weight: inherit; }
 
 /* فلاتر سريعة في شريط التحكم (بدل كروت العدادات اللي كانت جوّه الصفحة) */
-.cp-chip { background: transparent; border: 1px solid var(--border); border-radius: 999px; padding: .2rem .6rem; font-size: .8rem; font-weight: 600; min-height: 30px; color: var(--ink); }
-
-.cp-chip[aria-pressed="true"] { background: var(--brand-soft); border-color: var(--brand); color: var(--brand-ink, #0f3d31); }
 
 /* الشرائح: الفلاتر النشطة ظاهرة في الشريط، و× بيشيل الفلتر ده بس (مواصفة أودو §1) */
 .cp-facets { display: flex; flex-wrap: wrap; gap: .35rem; padding: .35rem .1rem; }
@@ -374,7 +294,7 @@
 .cp-facet-x:hover { background: #0f3d3122; }
 
 /* Shared SearchInput's native label remains accessible; both layout adapters use this wrapper. */
-:is(.control-panel, .wahy-odoo-panel) .cp-search > label { display: flex; flex: 1 1 auto; min-inline-size: 0; width: 100%; margin: 0; }
+.wahy-odoo-panel .cp-search > label { display: flex; flex: 1 1 auto; min-inline-size: 0; width: 100%; margin: 0; }
 .wahy-odoo-panel .wahy-odoo-search:has(> .control-panel-filter-menu:only-child) { min-inline-size: 0; }
 .wahy-odoo-panel .wahy-odoo-search .cp-search-field input[type=tel] { width: 100%; height: 38px; min-height: 38px; border: 0; padding-inline: 0; background: transparent; font-size: .875rem; }
 

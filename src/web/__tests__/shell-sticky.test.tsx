@@ -32,9 +32,9 @@ it('الشل ما بيوسّعش الصفحة على الموبايل: الدر�
 // QA 5 ديسمبر: رأس الجدول كان بينزل 98px جوه حاويته (إزاحة ثابتة) ويغطي صف. العقد الجديد: الرأس بيلتصق
 // بـ0 جوه حاوية الجدول (هي الـscrollport)، والحماية من شريط الصفحة بتفضل scroll-padding على html.
 it('شريط التحكم ثابت تحت النافبار، ورأس الجدول بيلتصق جوه حاويته مش بإزاحة', () => {
-  expect(decl('.control-panel', 'position')).toBe('sticky');
-  expect(decl('.control-panel', 'top')).toBe('var(--shell-bar-h)');
-  expect(decl('.control-panel', 'z-index')).toBe('25');
+  expect(decl('.wahy-odoo-panel', 'position')).toBe('sticky');
+  expect(decl('.wahy-odoo-panel', 'top')).toBe('var(--shell-bar-h, 0px)');
+  expect(decl('.wahy-odoo-panel', 'z-index')).toBe('25');
   expect(decl('.shell-bar', 'position')).toBe('sticky');
   expect(decl('.shell-bar', 'top')).toBe('0');
   expect(decl('.shell-bar', 'min-height')).toBe('46px');

@@ -38,7 +38,7 @@ function FieldValues({items}:{items:readonly [string,ReactNode][]}){return <dl c
 function Facts({facts,label}:{facts:ExpenseFacts|ExpenseView;label:string}){return <FieldValues items={[[ 'التصنيف',label],['الجهة المستفيدة',optionLabel(payees,facts.payee_label)],['الوصف',optionLabel(descriptions,facts.description)],['تاريخ المصروف (القاهرة)',formatDate(facts.expense_date)],['مرجع إيصال داخلي',facts.receipt_ref?'مطلوب / محفوظ':'مش مضاف']]}/>;}
 function ExpenseRecordToolbar({label,onBack,blocked}:{label:string|null;onBack:()=>void;blocked:string|null}){
  const latest=useRef(onBack);latest.current=onBack;const back=()=>latest.current();
- useToolbar({...recordPanel(label,back,{variant:'odoo'}),...(blocked?{view:undefined}:{}),actions:<><button type="button" className="secondary" disabled={!!blocked} {...reasonAttrs(blocked,'expense-back-reason')} onClick={back}>رجوع للقائمة</button>{blocked&&<DisabledReason id="expense-back-reason">{blocked}</DisabledReason>}</>},JSON.stringify([label,blocked]));return null;
+ useToolbar({...recordPanel(label,back),...(blocked?{view:undefined}:{}),actions:<><button type="button" className="secondary" disabled={!!blocked} {...reasonAttrs(blocked,'expense-back-reason')} onClick={back}>رجوع للقائمة</button>{blocked&&<DisabledReason id="expense-back-reason">{blocked}</DisabledReason>}</>},JSON.stringify([label,blocked]));return null;
 }
 export function Expenses({me,initialView='list'}:{me:Me;initialView?:'list'|'new'}){
  if(!expenseReadGrant(me)&&!adGrant(me))return <UnavailablePanel message="القسم مش متاح لحسابك. كلّم المالك لو محتاج صلاحية قراءة المصروفات."/>;

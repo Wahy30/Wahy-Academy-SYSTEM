@@ -174,7 +174,6 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
   const from = invoicesRows.length ? offset + 1 : 0;
   const to = invoicesRows.length ? offset + invoicesRows.length : 0;
   useToolbar({
-    variant: 'odoo',
     onFocusResults: () => results.current?.focus(),
     actions: <>
       {canRecord(me) ? <button type="button" className="primary-action" onClick={onNewPayment}>{text.recordPayment}</button> : <span className="billing-notice" role="note">{RECORD_PAYMENT_NOTE()}</span>}

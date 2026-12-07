@@ -85,7 +85,6 @@ export function Permissions({ me }: { me: Me }) {
 
   const canEdit = me.user.role === 'owner' && !readOnly;
   useToolbar({
-    variant: 'odoo',
     actions: canEdit ? <>
       <button type="button" className="primary-action" disabled={busy || !dirty.length} onClick={() => void save()}>حفظ التغييرات{dirty.length ? ' (' + dirty.length + ')' : ''}</button>
       <button type="button" className="billing-secondary" disabled={busy || !dirty.length} onClick={() => setDraft(view ? view.grants : null)}>تراجع</button>

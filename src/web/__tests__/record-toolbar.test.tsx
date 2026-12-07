@@ -21,12 +21,13 @@ it('a record screen registers its breadcrumb and its form switcher through the p
   await act(async () => root.render(<PanelHost page="families" args={{}} onNavigate={() => {}}>
     <RecordStub label="أسرة النور" onBack={back} />
   </PanelHost>));
+  await vi.waitFor(() => expect(host.querySelector('.control-panel-fallback')).toBeNull());
   // المسار: القسم › القائمة › السجل
   const crumbs = host.querySelector('.cp-crumbs')!;
   expect(crumbs.textContent).toContain('أسرة النور');
   expect(crumbs.textContent).not.toContain('undefined');
   expect(crumbs.textContent).not.toContain('null');
-  const buttons = [...host.querySelectorAll<HTMLButtonElement>('.cp-views button')];
+  const buttons = [...host.querySelectorAll<HTMLButtonElement>('.o_switch_view')];
   expect(buttons.map(b => b.getAttribute('aria-label'))).toEqual(['قائمة', 'نموذج']);
   expect(buttons.find(b => b.getAttribute('aria-label') === 'نموذج')!.getAttribute('aria-pressed')).toBe('true');
   await act(async () => buttons.find(b => b.getAttribute('aria-label') === 'قائمة')!.click());
@@ -40,5 +41,4 @@ it('the record label is the real invoice reference, «مسودة» for a draft, 
   // السجل اللي لسه بيحمّل: مفيش مسار سجل خالص بدل معرّف خام
   expect(recordPanel(null, () => {})).not.toHaveProperty('record');
   expect(recordPanel('INV/2026/00161', () => {})).toMatchObject({ record: { label: 'INV/2026/00161' }, view: { mode: 'form', available: ['form', 'list'] } });
-  expect(recordPanel('INV/2026/00161', () => {}, { variant: 'odoo' }).variant).toBe('odoo');
 });

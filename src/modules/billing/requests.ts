@@ -156,7 +156,7 @@ export async function listMyRequests(ctx:Ctx,q:Record<string,string[]|undefined>
   return readRequestPage(ctx,q,'user:'+p.userId);
 }
 async function readRequestPage(ctx:Ctx,q:Record<string,string[]|undefined>,creator:string|null){
-  if(Object.keys(q).some(k=>!['family_id','status','limit','cursor'].includes(k)||q[k]?.length!==1))return invalid('invalid query parameters','field_unknown');
+  if(Object.keys(q).some(k=>!['family_id','status','limit','cursor','count'].includes(k)||q[k]?.length!==1))return invalid('invalid query parameters','field_unknown');
   const family=q.family_id?.[0]??null,status=q.status?.[0]??null,cursor=q.cursor?.[0]??'',raw=q.limit?.[0]??'50',limit=Number(raw);
   if((family!==null&&!isId(family))||(q.cursor!==undefined&&!isId(cursor)))return invalid('invalid family or cursor','field_invalid_format');
   if(status!==null&&!['pending','confirmed','rejected'].includes(status))return invalid('invalid payment request status','field_invalid_format','status');
@@ -187,5 +187,10 @@ async function readRequestPage(ctx:Ctx,q:Record<string,string[]|undefined>,creat
     const names={family_name:human&&family_visible?live?.name??null:null,family_name_state:human&&family_visible?live?.state??'unknown':'restricted'};
     return family_visible?{...r,...names,...(confirmed_payment_reference?{confirmed_payment_reference}:{}),...(superseded_payment_id?{superseded_payment_id,reason_note:system_note}:{}),allocations:byRequest.get(r.id)??[]}:{...r,...names,family_id:null,amount:null,currency:null,confirmed_payment_id:null,allocations:[]};
   });
-  return {rows:shaped,next_cursor:rows.length>limit?page[page.length-1]!.id:null};
+  // عيب 7 ديسمبر 2026: القايمة كانت بتعرض عدّاد الصفحة بس. الإجمالي بيتحسب بنفس الفلتر (من غير المؤشر)
+  // وبس لما الكلاينت يطلبه بـcount=1 — عشان أي عميل قديم مايتغيرش عنده حاجة.
+  const wantCount=q.count?.[0]==='1';
+  if(q.count!==undefined&&!wantCount)return invalid('count must be 1','field_invalid_format','count');
+  const total=wantCount?(await ctx.db.prepare('SELECT COUNT(*) AS n FROM payment_requests WHERE deleted_at IS NULL AND (?1 IS NULL OR (family_id=?1 AND ('+visible.replace('?6','?4')+'))) AND (?2 IS NULL OR status=?2)'+(creator===null?'':' AND created_by=?3')).bind(family,status,...(creator===null?[]:[creator]),...(assignee===null?[]:[assignee])).first<{n:number}>())?.n??0:undefined;
+  return {rows:shaped,next_cursor:rows.length>limit?page[page.length-1]!.id:null,...(total!==undefined?{total}:{})};
 }

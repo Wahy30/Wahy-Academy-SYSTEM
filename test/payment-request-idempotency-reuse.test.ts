@@ -61,3 +61,14 @@ it('نفس المفتاح من شخص تاني = idempotency_key_reused بنص �
   expect(b.message).toContain('شخص آخر');
   expect((await count())!.n).toBe(1);
 });
+
+it('count=1 بيرجع إجمالي الطلبات بنفس الفلتر، وأي قيمة تانية بترجع 400',async()=>{
+  const v=await fixture();
+  expect((await post(v)).status).toBe(200);
+  const all=await call(frt,'GET','/api/billing/payment-requests?count=1',{role:'admin'});
+  expect(all.status).toBe(200);
+  expect((await all.json() as {total?:number}).total).toBe(1);
+  const filtered=await call(frt,'GET','/api/billing/payment-requests?count=1&status=rejected',{role:'admin'});
+  expect((await filtered.json() as {total?:number}).total).toBe(0);
+  expect((await call(frt,'GET','/api/billing/payment-requests?count=2',{role:'admin'})).status).toBe(400);
+});

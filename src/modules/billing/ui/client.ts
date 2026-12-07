@@ -14,7 +14,7 @@ export interface Payment {id:string;family_id:string;reference?:string|null;kind
 export interface Allocation {invoice_id:string;amount:number;/** رقم الفاتورة المقروء — المعرّف الداخلي مبيظهرش للموظف. */invoice_reference?:string|null}
 export interface RecordedAllocation extends Allocation {status:'partial'|'paid'}
 export interface Receipt {payment_id:string;reference?:string|null;amount:number;currency:Currency;allocations:RecordedAllocation[]}
-export interface PaymentRequest {id:string;family_id:string;amount:number;currency:Currency;paid_at:string;status:RequestStatus;created_by:string;reason_code:string|null;confirmed_payment_id:string|null;confirmed_payment_reference?:string|null;family_name?:string|null;family_name_state?:string;allocations:Allocation[]}
+export interface PaymentRequest {id:string;family_id:string;amount:number;currency:Currency;paid_at:string;created_at:string;status:RequestStatus;created_by:string;reason_code:string|null;confirmed_payment_id:string|null;confirmed_payment_reference?:string|null;family_name?:string|null;family_name_state?:string;allocations:Allocation[]}
 export interface RequestAck {request_id:string;status:RequestStatus}
 export interface Reason {code:string;label:string;active:boolean;requires_note:boolean}
 export interface Page<T> {rows:T[];next_cursor:string|null;total?:number;future_total?:{currency:Currency;count:number;total:number}[]}
@@ -111,7 +111,8 @@ function allocationsMatch(items:unknown,total:number):items is Allocation[]{
 export async function requests(me:Me,signal:AbortSignal,cursor?:string,status?:RequestStatus,family?:string,mine=false){
   if(mine?!canRequest(me):!admin(me)||!readBilling(me))throw denied();
   // السيرفر بيرفض أي باراميتر غير family_id/status/limit/cursor — فمفيش count هنا (كان بيرجّع 400 field_unknown)
-  return page<PaymentRequest>('/billing/payment-requests'+(mine?'/mine':'')+query(cursor,family,status,undefined,false),signal,r=>facts(r)&&validAmount(r.amount)&&requestStatuses.includes(r.status)&&typeof r.created_by==='string'&&typeof r.paid_at==='string'&&(r.confirmed_payment_reference==null||validPaymentReference(r.confirmed_payment_reference))&&allocationsMatch(r.allocations,r.amount)&&(!family||r.family_id===family)&&(!status||r.status===status)&&(!mine||r.created_by==='user:'+me.user.id));
+  const build=(withCount:boolean)=>'/billing/payment-requests'+(mine?'/mine':'')+query(cursor,family,status,undefined,false)+(withCount?(query(cursor,family,status,undefined,false)?'&':'?')+'count=1':'');
+  return pageWithTotal<PaymentRequest>(build,signal,r=>facts(r)&&validAmount(r.amount)&&requestStatuses.includes(r.status)&&typeof r.created_by==='string'&&typeof r.paid_at==='string'&&typeof r.created_at==='string'&&(r.confirmed_payment_reference==null||validPaymentReference(r.confirmed_payment_reference))&&allocationsMatch(r.allocations,r.amount)&&(!family||r.family_id===family)&&(!status||r.status===status)&&(!mine||r.created_by==='user:'+me.user.id));
 }
 export async function reasons(me:Me,signal:AbortSignal){
   if(!canReasons(me))throw denied();

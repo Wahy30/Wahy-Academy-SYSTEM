@@ -18,6 +18,7 @@ import { ACTIVE_USER_WITH_ROLE_SQL } from '../core/queries';
 import { effectiveScope } from '../../contracts/effective-grants';
 import { validJoinUrl } from '../subscriptions/keys';
 import { bool, expected, fail, has, keyList, minutes, oneOf, queueTeacher, teacherUser, text, zone } from './create-ops';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { canonicalFamilyId, getFamilyScoped } from '../families/queries';
 import { DEFAULT_AVAILABILITY_TZ, GENDER_KEYS, LANGUAGE_KEYS, OCCURRENCES_DEFAULT_DAYS, OCCURRENCES_MAX_DAYS, SUBJECT_KEYS, SUSPEND_REASON_KEYS } from './keys';
 import {
@@ -441,7 +442,7 @@ export async function updateAvailability(ctx: Ctx, teacherId: string, slotId: st
   await availabilityWriter(db, tx, auth, teacherId);
   const before = await slotOf(db, teacherId, slotId);
   const exp = expected(input.expected_updated_at);
-  if (exp !== before.updated_at) throw new ApiError('conflict', 'availability changed since you loaded it; reload');
+  if (exp !== before.updated_at) throw new ApiError('conflict', REASON_TEXT.record_changed, 'record_changed');
   const old: Slot = { weekday: before.weekday, start_local: before.start_local, end_local: before.end_local, tz: before.tz };
   const s = slotInput(input, old)[0]!; // التعديل سطر واحد بس (فترة عابرة لنص الليل = حذف + إضافة)
   const fields = (Object.keys(s) as (keyof Slot)[]).filter((k) => s[k] !== old[k]);
@@ -472,7 +473,7 @@ export async function removeAvailability(ctx: Ctx, teacherId: string, slotId: st
   // كشرط تفاؤلي، و`tx.expect` تحت بيمنع الكتابة لو الفترة اتغيّرت بين القراءة والكتابة. لو العميل بعت القيمة
   // بنحترمها ونرفض بـ409. الحماية الحقيقية من حذف فترة محجوزة هي protectBookings تحت، مش شرط النسخة.
   const exp = input.expected_updated_at === undefined ? before.updated_at : expected(input.expected_updated_at);
-  if (exp !== before.updated_at) throw new ApiError('conflict', 'availability changed since you loaded it; reload');
+  if (exp !== before.updated_at) throw new ApiError('conflict', REASON_TEXT.record_changed, 'record_changed');
   const at = now.toISOString();
   tx.expect('teacher_availability', slotId, exp);
   const current = await availabilityOf(db, teacherId);

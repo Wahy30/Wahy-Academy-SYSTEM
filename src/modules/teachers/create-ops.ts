@@ -44,7 +44,7 @@ export function bool(v: unknown, field: string): boolean {
 export function expected(v: unknown): string {
   // QA 7 ديسمبر 2026: الرسالة كانت إنجليزي داخلي «expected_updated_at required (reload)» وبتوصل للمستخدم.
   // بقت من قاموس الأسباب العربي المشترك، وبنفس كود السبب اللي الشاشة بتعرف تترجمه.
-  if (typeof v !== 'string' || !v) throw new ApiError('validation', REASON_TEXT.field_invalid_format, 'field_invalid_format');
+  if (typeof v !== 'string' || !v) throw new ApiError('validation', REASON_TEXT.field_unknown, 'field_unknown');
   return v as string;
 }
 

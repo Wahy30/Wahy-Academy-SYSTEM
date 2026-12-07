@@ -1,4 +1,4 @@
-// 02n: قائمة مسودات المصروفات (GET /billing/expenses) — owner/admin بس، مسودات فقط، إسقاط محدود. Fictional fixtures only.
+// 02n: قائمة مسودات المصروفات (GET /billing/expenses) — قراءة (owner/admin/accountant) وكتابة owner/admin بس، مسودات فقط، إسقاط محدود. Fictional fixtures only.
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ulid } from '../src/shared/ulid';
@@ -29,6 +29,13 @@ describe('02n drafts list', () => {
     await draft();
     if (role === 'owner' || role === 'admin') await ok(list(role as 'admin'));
     else await expectError(snapshot, () => list(role as 'admin'), 403, 'forbidden');
+  });
+  it('المحاسب بيقرا القائمة ويكتب لأ — قراءة المصروفات (ER) مش الكتابة (E) — بلاغ QA ٧ ديسمبر ٢٠٢٦', async () => {
+    const acct = storedRoleOf('accountant');
+    await run("INSERT INTO users(id,name,username,email,password_hash,role,role_key,active,created_at,updated_at) VALUES('u_accountant_drafts','Fake Accountant','fake_acct_drafts','fake_acct_drafts@example.test','x',?1,?2,1,?3,?3)",acct.stored,acct.key,new Date().toISOString());
+    const id = await draft();
+    expect(await ok(http('GET', '/billing/expenses', { role: 'accountant' }))).toMatchObject({ rows: [{ expense_id: id }] });
+    await expectError(snapshot, () => http('POST', '/billing/expenses', { role: 'accountant', body: { expense: facts(), idempotency_key: uuid() } }), 403, 'forbidden');
   });
   it('بترجّع المسودات بس (المؤكد والملغي لأ) بإسقاط آمن من غير journal ولا تاريخ', async () => {
     const a = await draft({ amount: 1100 }), b = await draft({ amount: 1200 }), c = await draft({ amount: 1300 }), k = await draft({ amount: 1400 });

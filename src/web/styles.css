@@ -541,31 +541,16 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
    القياس بعد الشيل (1600×810): تاريخ الفاتورة 109.9 · الفاتورة 226.5 · الأسرة 705.3 · الاستحقاق 116.9 · قيمة الفاتورة 99.1 · حالة المستند 92.9 · حالة التسوية 143.2 — الجدول 1585، صفر overflow. */
 /* صفحة الفاتورة كراوت كامل (قرار أحمد 4 ديسمبر): مفيش مودال، والأوامر في شريط ثابت فوق */
 .invoice-route { display: block; padding: 0; background: var(--surface); }
-.invoice-actionbar { position: sticky; top: calc(var(--shell-bar-h) + var(--cp-h, 0px)); z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; padding: .45rem .2rem; margin-block-end: .5rem; background: var(--surface); border-block-end: 1px solid var(--border); }
 .invoice-skeleton { display: grid; gap: .5rem; padding: .6rem .2rem; }
 .invoice-skeleton-bar { display: block; height: .9rem; border-radius: .35rem; background: linear-gradient(90deg, var(--border) 25%, var(--surface) 50%, var(--border) 75%); background-size: 200% 100%; animation: invoice-skeleton-sweep 1.2s linear infinite; }
 .invoice-skeleton-bar.w40 { width: 40%; } .invoice-skeleton-bar.w55 { width: 55%; } .invoice-skeleton-bar.w65 { width: 65%; } .invoice-skeleton-bar.w70 { width: 70%; } .invoice-skeleton-bar.w90 { width: 90%; }
 @keyframes invoice-skeleton-sweep { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .invoice-skeleton-bar { animation: none; } }
-.invoice-route .invoice-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, max-content)); justify-content: start; gap: .3rem 2rem; }
-/* QA 5 ديسمبر: كان عمودين بعرض الصفحة كلها فبيسيب فراغ رأسي كبير في نص الفورم على 1440 — بقت حزم ملزوقة زي أودو */
-.invoice-route .invoice-meta > div { display: flex; align-items: baseline; gap: .45rem; }
-.invoice-route table td, .invoice-route table th { white-space: nowrap; }
 /* 390: أي جدول أعرض من الحاوية بيتحرك جوه نفسه، والصفحة نفسها ما بتعملش تمرير أفقي (QA 5 ديسمبر) */
 .invoice-route { min-width: 0; max-width: 100%; }
 .table-scroll { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
 .table-scroll > table { min-width: 520px; }
-.invoice-route .table-scroll > table { width: 100%; }
 
-/* QA 5 ديسمبر 2026: كتلة مجاميع الفاتورة كانت بتخرج برة كارت الصفحة. بقت شبكة بعمود واحد مرن جوه حدود الكارت،
-   وكل سطر: التسمية في البداية والمبلغ في النهاية، وبتلف على 390 بدل ما تمدّ الصفحة. */
-.invoice-route .invoice-totals { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin: .9rem 0 0; padding: .3rem .9rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); min-inline-size: 0; max-inline-size: 100%; }
-.invoice-route .invoice-totals > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .2rem 1rem; padding-block: .4rem; border-block-end: 1px solid var(--border); min-inline-size: 0; }
-.invoice-route .invoice-totals > div:last-child { border-block-end: 0; }
-.invoice-route .invoice-totals dt { color: var(--muted); font-size: .87rem; font-weight: 600; min-inline-size: 0; }
-.invoice-route .invoice-totals dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; min-inline-size: 0; overflow-wrap: anywhere; }
-.invoice-route .invoice-totals > div:last-child dd { font-size: 1.15rem; }
-@media (max-width: 480px) { .invoice-route .invoice-totals { padding-inline: .6rem; } .invoice-route .invoice-totals > div { gap: .1rem .5rem; } }
 /* كثافة صفوف الليست الموحد (مواصفة أحمد): سطر واحد لكل خلية على الديسكتوب، وارتفاع الصف 31-34px */
 @media (min-width: 901px) {
   /* كثافة أودو: كل خلية سطر واحد، ولو مفيش مساحة بيتقص بـ… بدل ما الصف يلفّ سطرين */

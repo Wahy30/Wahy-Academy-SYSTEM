@@ -58,7 +58,15 @@ it('فاتورة صادرة: شارة «صادرة» وشارة السداد م�
   expect(main.querySelector('.wahy-form-sheet .invoice-lines')).not.toBeNull();
   expect(aside.querySelector('.chatter')).not.toBeNull();expect(aside.querySelector('.wahy-form-statusbar')).toBeNull();
   expect(main.querySelectorAll('.wahy-form-grid-item')).toHaveLength(4);
-  const notes = Array.from(main.querySelectorAll<HTMLButtonElement>('.wahy-notebook-tab')).find(b => b.textContent === 'الإشعارات الدائنة')!;
+  // قرار أحمد 7 ديسمبر 2026 («زي أودو»): أول تبويب «بنود الفاتورة» وفيه البنود والمجاميع؛ الدفعات تبويب جنبه بعدّاد.
+  const tabs = Array.from(main.querySelectorAll<HTMLButtonElement>('.wahy-notebook-tab'));
+  expect(tabs.map(b => b.textContent)).toEqual(['بنود الفاتورة', 'الدفعات', 'الإشعارات الدائنة', 'القيود']);
+  expect(tabs[0]!.getAttribute('aria-selected')).toBe('true');
+  expect(main.querySelector('[role="tabpanel"]:not([hidden]) .invoice-lines')).not.toBeNull();
+  expect(main.querySelector('[role="tabpanel"]:not([hidden]) .invoice-due')?.getAttribute('data-state')).toBe('overdue') // استحقاق 2026 عدّى والمتبقي 5.00;
+  const payments = tabs[1]!, notes = tabs[2]!;
+  expect(payments.getAttribute('data-count')).toBe('1');
+  await act(async () => payments.click());
   expect(main.querySelector('[role="tabpanel"]:not([hidden])')?.textContent).toContain('PAY/2026/00089');
   await act(async () => notes.click());expect(notes.getAttribute('aria-selected')).toBe('true');
   expect(main.querySelector('[role="tabpanel"]:not([hidden])')?.textContent).toContain('مفيش إشعارات دائنة');expect(main.textContent).not.toContain('PAY/2026/00089');

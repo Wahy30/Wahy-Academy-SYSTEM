@@ -310,6 +310,8 @@
   .invoice-lines td::before { content: attr(data-label); color: var(--muted); font-size: .83rem; flex: 0 0 auto; }
   .invoice-lines td[colspan] { justify-content: flex-start; }
   .invoice-lines td[colspan]::before { content: none; }
+  /* رقم السطر في الكارت «#1» زي كروت القوايم (list.css)، مش رقم لوحده في سطر. */
+  .invoice-lines tbody tr::before { display: block; width: auto; padding: 0 0 .2rem; border: 0; color: var(--brand); text-align: start; content: '#' counter(row); }
   /* زر مساعد وحي العايم بيغطي أول خانة في نموذج تسجيل الدفعة — النموذج ياخد مساحة تحت. */
   .billing-form { padding-block-end: 4.5rem; }
 }
@@ -320,15 +322,14 @@
   .invoice-lines-wrap { overflow-x: visible; }
   .table-scroll > table.invoice-lines { min-width: 0; width: 100%; max-width: 100%; }
   .invoice-lines td { width: auto; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
-  /* B-01 (Chromium 390, b712f49): once the table is display:block the caption kept table-caption and shrank to one glyph per line. */
-  .invoice-lines caption { display: block; inline-size: 100%; text-align: start; }
 }
 
 /* «أرصدة متاحة» في صفحة الفاتورة: كل رصيد كارت بسطر لوحده (كانت الصفوف ملزوقة — QA 5 ديسمبر) */
-.invoice-credit-lots { margin-block-start: .9rem; }
-.invoice-credit-lots h4 { margin: 0 0 .55rem; font-size: .95rem; color: var(--ink); }
-.invoice-credit-lots ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }
-.invoice-credit-lots li { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; padding: .55rem .7rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.invoice-credit-lots { margin: 0; }
+.invoice-credit-lots h4 { margin: 0 0 4px; font-size: .9rem; color: var(--ink); }
+.invoice-credit-lots ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; border-block: 1px solid var(--border); }
+.invoice-credit-lots li { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; padding: 4px 2px; }
+.invoice-credit-lots li + li { border-block-start: 1px solid var(--border); }
 .invoice-credit-lots .credit-lot-source { font-weight: 600; }
 .invoice-credit-lots time { color: var(--muted); font-size: .78rem; }
 .invoice-credit-lots li button { margin-inline-start: auto; }
@@ -369,45 +370,44 @@
 
 /* ---------- صفحة الفاتورة مدمجة وواضحة (طلب أحمد 7 ديسمبر 2026، 2:45 م) ----------
    كثافة أودو: سطور 32px، مسافات أقل، المجاميع عمود صغير في آخر الورقة، والأرصدة سطور خفيفة مش كروت. عرض بس. */
-.invoice-route .wahy-form-state-actions > :is(button, a) { min-height: 30px; padding: .2rem .75rem; font-size: .82rem; }
-.invoice-route .wahy-form-content { gap: 8px; }
 .invoice-route .invoice-title-wrap h3 { margin: 0; font-size: 1.45rem; font-weight: 700; line-height: 1.3; }
 .invoice-route .wahy-form-content > p { margin: 0; font-size: .9rem; }
-.invoice-route .invoice-badges { color: var(--muted); font-size: .82rem; }
-.invoice-route .wahy-form-grid-tracks { row-gap: 2px; }
-.invoice-route .wahy-form-field { align-items: center; min-block-size: 28px; }
-.invoice-route .wahy-form-field-label { color: var(--ink-2); }
-.invoice-route .invoice-lines-wrap { margin-block-start: 6px; }
-.invoice-route .invoice-lines caption { caption-side: top; text-align: start; font-weight: 700; font-size: .9rem; padding-block-end: 4px; }
-@media (min-width: 641px) {
-  .invoice-route .invoice-lines :is(th, td) { padding-block: 5px; line-height: 1.35; }
-  .invoice-route .invoice-lines thead th { font-size: .8rem; }
-  .invoice-route table > thead > tr::before, .invoice-route table > tbody > tr::before { padding-block: 5px; }
-  /* المجاميع عمود صغير على طرف الورقة (زي أودو)، مش بلوك بعرض الصفحة. */
-  .invoice-route .wahy-form-content .invoice-totals { inline-size: min(100%, 380px); margin: 6px 0 0; margin-inline-start: auto; padding: 2px 0; border: 0; border-radius: 0; background: transparent; }
-  .invoice-route .wahy-form-content .invoice-totals > div { padding-block: 3px; border-block-end: 0; }
-  .invoice-route .wahy-form-content .invoice-totals > div:last-child { margin-block-start: 3px; padding-block-start: 6px; border-block-start: 1px solid var(--border-strong); }
+/* ملخص تحت البنود (شكل أودو، 7 ديسمبر 2026): المجاميع عمود على طرف الورقة، ورصيد الأسرة والأرصدة المتاحة في
+   الناحية التانية. المكان الوحيد لشكل المجاميع — كانت متعرّفة مرتين (كارت في styles.css وتصحيحه هنا). */
+.invoice-lines-summary { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-block-start: 14px; min-inline-size: 0; }
+.invoice-lines-summary-side { display: grid; gap: 12px; align-content: start; min-inline-size: 0; }
+.invoice-lines-summary-side:empty { display: none; }
+.invoice-totals { display: grid; gap: 0; margin: 0; min-inline-size: 0; font-variant-numeric: tabular-nums; }
+.invoice-totals > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .2rem 1.5rem; padding-block: 4px; min-inline-size: 0; }
+.invoice-totals dt { color: var(--muted); font-weight: 600; }
+.invoice-totals dd { margin: 0; color: var(--ink); font-weight: 700; overflow-wrap: anywhere; }
+/* إجمالي الفاتورة: خط فوقه وبولد (أودو Total). */
+.invoice-totals > .invoice-grand-total { margin-block-start: 2px; padding-block-start: 6px; border-block-start: 1px solid var(--border-strong); }
+.invoice-grand-total :is(dt, dd) { color: var(--ink); font-weight: 800; }
+.invoice-totals > .invoice-due { margin-block-start: 8px; padding: 8px 12px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--border); }
+.invoice-totals > .invoice-due dt { color: var(--ink); font-weight: 700; }
+.invoice-totals > .invoice-due dd { font-size: 1.2rem; font-weight: 800; }
+.invoice-due[data-state=due] { background: var(--warning-soft); border-color: color-mix(in srgb, var(--warning) 30%, transparent); }
+.invoice-due[data-state=due] :is(dt, dd) { color: var(--warning); }
+.invoice-due[data-state=overdue] { background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 30%, transparent); }
+.invoice-due[data-state=overdue] :is(dt, dd) { color: var(--danger); }
+.invoice-due[data-state=settled] { background: var(--success-soft); border-color: color-mix(in srgb, var(--success) 30%, transparent); }
+.invoice-due[data-state=settled] :is(dt, dd) { color: var(--success); }
+@media (min-width: 768px) {
+  /* الملخص عمودين: الأرصدة في البداية (يمين) والمجاميع على الطرف (شمال) زي أودو. */
+  .invoice-lines-summary { grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 32px; }
+  .invoice-lines-summary > .invoice-totals { grid-column: 2; grid-row: 1; }
+  .invoice-lines-summary > .invoice-lines-summary-side { grid-column: 1; grid-row: 1; }
 }
-.invoice-route .wahy-form-content .invoice-totals > div:last-child dd { font-size: 1.05rem; }
-.invoice-route .invoice-credit-lots { margin-block-start: 4px; }
-.invoice-route .invoice-credit-lots h4, .invoice-route .invoice-balances h4 { margin: 0 0 4px; font-size: .9rem; }
-.invoice-route .invoice-credit-lots ul { gap: 0; border-block: 1px solid var(--border); }
-.invoice-route .invoice-credit-lots li { padding: 4px 2px; border: 0; border-radius: 0; background: transparent; }
-.invoice-route .invoice-credit-lots li + li { border-block-start: 1px solid var(--border); }
-.invoice-route :is(.invoice-credit-lots, .invoice-balances) button { min-height: 28px; padding: .15rem .7rem; font-size: .8rem; }
-.invoice-route .invoice-balances { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
-.invoice-route .invoice-balances > h4 { flex: 1 0 100%; }
-.invoice-route .invoice-balances > p { margin: 0; font-size: .85rem; }
-.invoice-route .wahy-notebook { margin-block-start: 6px; }
-.invoice-route .wahy-notebook-tabs .wahy-notebook-tab { min-block-size: 30px; padding: .2rem .8rem; }
-.invoice-route .wahy-notebook-panel > p { margin: 8px 2px; color: var(--muted); }
-.invoice-route .billing-table :is(th, td) { padding-block: 5px; }
-/* النماذج اللي بتفتح من أزرار الشريط (تطبيق رصيد، إشعار دائن، إرجاع لمسودة، إخفاء) بتظهر أول الورقة جنب الزرار، مش آخر الصفحة. */
-.invoice-route .wahy-form-content > :is(form, div).screen-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; margin: 0 0 4px; padding: 10px 12px; border: 1px solid var(--border); border-inline-start: 3px solid var(--brand); border-radius: 4px; background: var(--surface-2); }
-.invoice-route .wahy-form-content > .screen-actions label { display: grid; gap: 2px; font-size: .82rem; }
-.invoice-route .wahy-form-content > .screen-actions :is(input, select) { min-height: 30px; padding-block: 2px; }
-.invoice-route .wahy-form-content > .screen-actions button { min-height: 30px; padding: .15rem .8rem; }
-.invoice-route .wahy-form-content > .screen-actions > p { flex: 1 0 100%; margin: 0; }
+/* الأرصدة المتاحة ورصيد الأسرة جنب المجاميع: سطور خفيفة مش كروت، وأرقام تسمية/قيمة، وزراير على قد كلامها. */
+.invoice-balances h4 { margin: 0 0 4px; font-size: .9rem; color: var(--ink); }
+:is(.invoice-credit-lots, .invoice-balances) button { min-height: 28px; padding: .15rem .7rem; font-size: .8rem; }
+.invoice-balances { display: grid; gap: 6px; justify-items: start; }
+.invoice-balances > p { margin: 0; font-size: .85rem; }
+.invoice-balance-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: 6px 16px; margin: 0; inline-size: 100%; }
+.invoice-balance-facts > div { display: grid; gap: 0; }
+.invoice-balance-facts dt { color: var(--muted); font-size: .78rem; font-weight: 600; }
+.invoice-balance-facts dd { margin: 0; color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
 
 /* ---------- بنود اليومية (JournalItems) بشكل أودو: الحساب، البيان، مدين، دائن، وإجمالي تحت ---------- */
 .journal-items { inline-size: 100%; border-collapse: collapse; font-size: .85rem; }

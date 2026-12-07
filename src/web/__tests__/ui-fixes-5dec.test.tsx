@@ -46,7 +46,9 @@ it('keeps the assistant trigger in the top bar flow and only the dialog in the o
   expect(css).toMatch(/@media \(max-width: 480px\)[\s\S]*?\.shell-panel-icon \{ display: grid/);
 });
 
-it('gives every available-credit row its own card instead of glued rows', () => {
-  expect(billingCss).toMatch(/\.invoice-credit-lots ul \{ list-style: none;[^}]*display: grid; gap: \.45rem/);
-  expect(billingCss).toMatch(/\.invoice-credit-lots li \{ display: flex;[^}]*border: 1px solid var\(--border\)/);
+it('gives every available-credit row its own separated line instead of glued rows', () => {
+  // ٧ ديسمبر ٢٠٢٦: تعريف واحد — سطور مفصولة بخط (كان كارت هنا وصفحة الفاتورة بتلغيه).
+  expect(billingCss).toMatch(/\.invoice-credit-lots ul \{ list-style: none;[^}]*display: grid; gap: 0; border-block: 1px solid var\(--border\)/);
+  expect(billingCss).toMatch(/\.invoice-credit-lots li \+ li \{ border-block-start: 1px solid var\(--border\)/);
+  expect(billingCss).not.toMatch(/\.invoice-route \.invoice-credit-lots/);
 });

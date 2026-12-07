@@ -48,7 +48,9 @@ export async function reconcileLedger(ctx:Ctx,input:unknown){
     .bind(after?.source_type??null,after?.source_id??null,after?.issue??null,limit+1,period).all<IssueRow>();
   const page=(rows.results??[]) as IssueRow[];
   const issues=page.slice(0,limit);
-  return {issues,next_cursor:page.length>limit?issues[issues.length-1]!:null};
+  // المؤشر بيتفلتر بالحقول التلاتة بس: `cursor()` بيرفض أي حقل زيادة، و`document_ref` حقل عرض مش هوية.
+  const last=page.length>limit?issues[issues.length-1]!:null;
+  return {issues,next_cursor:last?{source_type:last.source_type,source_id:last.source_id,issue:last.issue}:null};
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Advisory all-time health counts, not a replacement for reconciliation or period close.

@@ -1,5 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { NavGuardProvider, useNavGuard } from './nav-guard';
+import { PageTitleCtx } from './page-title';
+import { routeLabel } from './routes';
 import { advanceApiSession, api, HttpError, onSessionExpired, ROLE_LABELS, type Me } from './api';
 import { setResourceScope } from './resource-cache';
 import { clearLogoutPending, hasLogoutPending, markLogoutPending } from './logout-pending';
@@ -209,7 +211,7 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
     <div className={page === 'launcher' ? 'content launcher-outlet' : 'content'}>
       {page === 'launcher' && unknownLink && <p role="alert" className="shell-route-notice">الرابط اللي اتفتح مش معروف. اتنقلت لصفحة الأقسام — اختار القسم من تحت.</p>}
       <PanelHost page={page} args={args} familyId={familyId} onNavigate={go} me={me}>
-        <main><NoticeProvider>{canOpenPage(me, page) ? <Suspense fallback={<LoadingState/>}><PageContent key={accessKey(me)+':'+page+':'+(page==='billing'?'':familyId??'')+':'+JSON.stringify(args)} page={page} args={args} me={me} refresh={refresh} familyId={familyId} openFamily={openFamily} openDraftEditor={openDraftEditor} openInvoice={openInvoice} openStatement={openStatement} openReport={openReport} navigate={go} /></Suspense> : <p role="alert">الصفحة مش متاحة لحسابك. لو محتاجها كلّم المالك أو المحاسب المسؤول.</p>}</NoticeProvider></main>
+        <main><PageTitleCtx.Provider value={routeLabel(page, args)}><NoticeProvider>{canOpenPage(me, page) ? <Suspense fallback={<LoadingState/>}><PageContent key={accessKey(me)+':'+page+':'+(page==='billing'?'':familyId??'')+':'+JSON.stringify(args)} page={page} args={args} me={me} refresh={refresh} familyId={familyId} openFamily={openFamily} openDraftEditor={openDraftEditor} openInvoice={openInvoice} openStatement={openStatement} openReport={openReport} navigate={go} /></Suspense> : <p role="alert">الصفحة مش متاحة لحسابك. لو محتاجها كلّم المالك أو المحاسب المسؤول.</p>}</NoticeProvider></PageTitleCtx.Provider></main>
       </PanelHost>
     </div>
   </div>;

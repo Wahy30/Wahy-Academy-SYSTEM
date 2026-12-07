@@ -9,6 +9,7 @@ import type { Resource } from './useResource';
 import { SkeletonRows } from './pending';
 import { TableScroll } from './list/TableScroll';
 import { READ_FAIL_TEXT, READ_OFFLINE_TEXT } from './error-text';
+import { usePageTitle } from './page-title';
 
 export function PermissionGate({ me, permission, children }: { me: Me; permission: Permission; children: ReactNode }) {
   return can(me, permission) ? <>{children}</> : null;
@@ -19,9 +20,12 @@ export function PermissionGate({ me, permission, children }: { me: Me; permissio
  * `title` بيفضل اختياري للشاشات اللي عنوانها الكبير اسم سجل أو حالة، وبتتحول لمسارات في م٤.
  */
 export function PageHeader({ title, action, children }: { title?: string; action?: ReactNode; children?: ReactNode }) {
+  // العنوان: اللي الشاشة بتمرره (اسم سجل/حالة)، وإلا اسم المسار نفسه من الشل — مصدر واحد مع الشريط.
+  const routeTitle = usePageTitle();
+  const heading = title ?? routeTitle ?? undefined;
   // الوصف بيروح لشريط التحكم (تحت المسار) لما يكون موجود؛ الشاشات اللي مالهاش شريط بتطبعها زي الأول.
   const inPanel = usePageDescription(children);
-  return <header className="screen-heading"><div>{title && <h2>{title}</h2>}{!inPanel && children}</div>{action}</header>;
+  return <header className="screen-heading"><div>{heading && <h2>{heading}</h2>}{!inPanel && children}</div>{action}</header>;
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it

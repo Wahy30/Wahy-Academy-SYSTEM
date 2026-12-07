@@ -134,11 +134,11 @@ it('مفيش شاشة بتكتب اسم صفحة كعنوان — اللي فا�
   walk(rootDir);
   // م٣ (نهج أودو): اسم الصفحة في الشريط بس. الأربعة دول عنوانهم الكبير مش اسم صفحة:
   // - ProgressReportPage: اسم التقرير من الداتا (اسم الطفل + الشهر).
-  // - Payroll: «مرتباتي» / «مرتبات المدرسين» — حسب الدور، مسارين في م٤.
+  // - Payroll بقى بياخد عنوانه من المسار (payrollOwn = «مرتباتي»)، فخرج من القايمة.
   // - IssueInvoice: «إصدار فاتورة» / «تعديل مسودة فاتورة» — حسب الحالة، مسارين في م٤.
   // - Tasks: «المهام» / «إنشاء مهمة جديدة» / «تفاصيل المهمة» — حسب الحالة، مسارات في م٤.
   const allowed = new Set([
-    'billing/ui/Payroll.tsx', 'billing/ui/invoice/IssueInvoice.tsx',
+    'billing/ui/invoice/IssueInvoice.tsx',
     'subscriptions/ui/ProgressReportPage.tsx', 'tasks/ui/Tasks.tsx',
   ]);
   // الرسالة بتقول اسم الشاشة والملف والنص — مش «فشل» بس.

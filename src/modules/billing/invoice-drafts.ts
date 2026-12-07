@@ -2,6 +2,7 @@
 import { CURRENCIES,type Currency } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
 import { cairoToday } from '../../shared/time';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { LIVE_FAMILY_SQL } from './queries';
 import type { Ctx } from './service';
 import { conflict,invalid } from './validation';
@@ -40,7 +41,8 @@ export function discountDecision(policy:DiscountPolicy,v:Pick<DraftFacts,'discou
 function minor(v:unknown,min=0):number{if(typeof v!=='number'||!Number.isSafeInteger(v)||v<min||Object.is(v,-0))return invalid('invalid invoice minor amount','field_invalid_format');return v;}
 function discount(v:unknown):Discount{
   const x=fields(v,['mode','value']),value=minor(x.value);
-  if((x.mode!=='amount'&&x.mode!=='bps')||(x.mode==='bps'&&value>10000))return invalid('الخصم لازم يكون مبلغ، أو نسبة من 0٪ لـ100٪. راجع قيمة الخصم.','discount_over_cap','invoice_discount');
+  // عقد الأخطاء (قرار أحمد ٤ ديسمبر): نص واحد لكل reason code من reason-text.ts — مفيش نص مخصوص هنا.
+  if((x.mode!=='amount'&&x.mode!=='bps')||(x.mode==='bps'&&value>10000))return invalid(REASON_TEXT.discount_over_cap,'discount_over_cap','invoice_discount');
   return {mode:x.mode,value};
 }
 const present=(v:unknown,k:string)=>!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.prototype.hasOwnProperty.call(v,k);
@@ -50,8 +52,7 @@ function computed(d:Discount,base:number){const n=d.mode==='amount'?d.value:Numb
 export function enforceCap(total:number,subtotal:number,cap:number){
   if(BigInt(total)*10000n>BigInt(subtotal)*BigInt(cap)){
     // الرسالة لازم تقول السبب الحقيقي والحد المسموح (ملاحظة المختبر 7 ديسمبر: كان بيطلع «الصيغة مش صح»).
-    const used=subtotal>0?pct(Number((BigInt(total)*10000n)/BigInt(subtotal))):pct(0);
-    return invalid('الخصم '+used+' أكبر من الحد المسموح '+pct(cap)+'. قلّل الخصم لحد '+pct(cap)+' أو أقل، ولو لازم أكتر من كده المالك هو اللي يعتمده.','discount_over_cap','invoice_discount');
+    return invalid(REASON_TEXT.discount_over_cap,'discount_over_cap','invoice_discount');
   }
 }
 export function reason(v:unknown):Reason{if(v!=='correction'&&v!=='duplicate'&&v!=='service_cancelled'&&v!=='other')return invalid('explicit correction reason required','field_invalid_format');return v;}

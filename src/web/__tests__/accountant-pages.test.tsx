@@ -2,17 +2,19 @@
 import { describe, expect, it } from 'vitest';
 import { ROLE_GRANTS } from '../../contracts/permissions';
 import type { Role } from '../../contracts/types';
-import { canOpenPage, expenseUiGrant, expenseReadUiGrant } from '../access';
+import { expenseManageUiGrant, canOpenPage, expenseUiGrant, expenseReadUiGrant } from '../access';
 import type { Me } from '../api';
 
 const me = (role: Role): Me => ({ user: { id: 'u_test', name: 'اسم تجريبي', username: 'fictional', role, totp_enabled: true, mfa_required: false }, permissions: Object.keys(ROLE_GRANTS[role]) });
 
 describe('المحاسب — بوابات الصفحات على الصلاحيات', () => {
-  it('شاشة المصروفات بتفتح للمحاسب قراءة فقط، ومالك وإدارة يقدروا يكتبوا', () => {
+  it('شاشة المصروفات بتفتح للمحاسب وبيسجّل مصروف، والتعديل والاعتماد للمالك والإدارة', () => {
     expect(canOpenPage(me('accountant'), 'expenses')).toBe(true);
     expect(expenseReadUiGrant(me('accountant'))).toBe(true);
-    expect(expenseUiGrant(me('accountant'))).toBe(false);
-    for(const r of ['owner','admin'] as const) expect(expenseUiGrant(me(r))).toBe(true);
+    // قرار ٧ ديسمبر ٢٠٢٦ (بند أحمد ٤): المحاسب بيسجّل المصروف — write مش manage.
+    expect(expenseUiGrant(me('accountant'))).toBe(true);
+    expect(expenseManageUiGrant(me('accountant'))).toBe(false);
+    for(const r of ['owner','admin'] as const) { expect(expenseUiGrant(me(r))).toBe(true); expect(expenseManageUiGrant(me(r))).toBe(true); }
     for(const r of ['sales','teacher','marketing','coordinator'] as const) expect(expenseReadUiGrant(me(r))).toBe(false);
   });
   it('شاشة المرتبات (إدارة) لسه مقفولة للمحاسب لأنه مالوش payroll.manage، ومفتوحة للمالك', () => {

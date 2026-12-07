@@ -12,6 +12,6 @@
 .meta-connection-form input { min-height:44px; }
 .meta-connection-actions { display:flex; flex-wrap:wrap; gap:.5rem; margin-top:.8rem; }
 .meta-connection-actions button,.meta-connection-form button { max-width:100%; white-space:normal; overflow-wrap:anywhere; }
-.meta-disconnect { background:var(--danger); color:#fff; }
+.meta-disconnect { background:var(--danger); color:var(--c-surface); }
 .meta-confirm { margin-top:.75rem; border:1px solid var(--gold-soft); border-radius:10px; padding:.8rem; }
 @media (max-width:640px) { .meta-connection { padding:1rem; } .meta-connection-status { grid-template-columns:minmax(0,1fr); } .meta-connection-actions { display:grid; grid-template-columns:minmax(0,1fr); } }

@@ -15,7 +15,7 @@
 /* proposed by engineer, ChatGPT and Gemini; owners have NOT seen it */
 /* Available headline cards stay unchanged. Native disclosure defaults closed at every width; no JS viewport or layout dependency. */
 .decision-available h4 { color: var(--ink); font-size: .9rem; margin: 0 0 .5rem; }
-.decision-unavailable { margin-block-start: .75rem; min-width: 0; border: 1px solid var(--gold-soft); border-radius: 12px; background: #fff; }
+.decision-unavailable { margin-block-start: .75rem; min-width: 0; border: 1px solid var(--gold-soft); border-radius: 12px; background: var(--c-surface); }
 .decision-unavailable > summary { box-sizing: border-box; padding: .65rem .8rem; color: var(--ink); font-size: .9rem; font-weight: 600; cursor: pointer; }
 .decision-unavailable > summary:focus-visible { outline: 2px solid var(--gold-dark); outline-offset: 3px; border-radius: 10px; }
 .decision-unavailable-list { min-width: 0; border-block-start: 1px solid var(--gold-soft); }

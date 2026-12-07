@@ -3,7 +3,7 @@
 .convo-thread { margin-top: 1rem; min-width: 0; overflow-wrap: anywhere; }
 .convo-messages { list-style: none; padding: 0; margin: 1rem 0; display: flex; flex-direction: column; gap: .5rem; max-height: 28rem; overflow-y: auto; }
 .convo-messages li { max-width: 80%; padding: .6rem .8rem; border-radius: 12px; border: 1px solid var(--gold-soft); white-space: pre-wrap; }
-.convo-messages li.in { align-self: flex-start; background: #fff; }
+.convo-messages li.in { align-self: flex-start; background: var(--c-surface); }
 .convo-messages li.out { align-self: flex-end; background: var(--cream); }
 .convo-messages small { display: block; color: var(--muted); font-size: .8rem; margin-top: .25rem; }
 .convo-send { display: grid; grid-template-columns: minmax(0, 1fr); gap: .7rem; margin-top: .8rem; max-width: 40rem; }

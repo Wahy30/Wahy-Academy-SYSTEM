@@ -9,6 +9,7 @@ import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { useAct } from '../../conversations/ui/shared';
 import { recordPanel, useToolbar } from '../../../web/shell/ControlPanel';
 import { useConfirm } from '../../../web/dialog';
+import { useRecordTitle } from '../../../web/page-title';
 
 type Report = {
   id: string; subscription_id: string; family_id: string; child_id: string; teacher_id: string; month: string;
@@ -47,6 +48,8 @@ export function ProgressReportPage({ me, reportId, sub, month, onBack }: { me: M
   const childName = detail.resource.status === 'ready' ? detail.resource.data.child_name : null;
   const recordLabel = r ? 'تقرير ' + (childName ?? 'طالب بدون اسم') + ' · ' + r.month : reportId ? null : 'تقرير جديد' + (month ? ' · ' + month : '');
   useToolbar(recordPanel(recordLabel, onBack), JSON.stringify([recordLabel]));
+  // عنوان الصفحة = اسم التقرير من الداتا (الطفل والشهر) لما يوصل؛ قبل كده اسم المسار العام.
+  useRecordTitle(recordLabel);
   const locked = !!r && (r.content_state === 'approved' || r.send_state === 'sent');
   const requiredMissing = !support.trim() || !plan.trim();
   const reportMonth = r?.month ?? month ?? '';

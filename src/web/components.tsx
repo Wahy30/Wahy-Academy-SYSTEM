@@ -126,7 +126,10 @@ export function DateField({ label, value, onChange, min, max, required, disabled
     onChange={(e) => { const v = e.target.value; setText(v); onChange(toIso(v)); }}
     onBlur={() => { if (!toIso(text)) setText(dmy(value)); }} />;
   // QA 5 ديسمبر: الصيغة مش مفهومة أو اليوم مش موجود — الرسالة مقروءة لقارئ الشاشة كمان
-  const hint = <span className="hint" role={bad ? 'alert' : undefined} aria-live="polite">{bad ? 'التاريخ ده مش موجود في التقويم. اكتب تاريخ حقيقي يوم/شهر/سنة زي 05/12/2026.' : 'يوم/شهر/سنة — مثال 05/12/2026'}</span>;
+  // قرار ٧ ديسمبر ٢٠٢٦: التلميح يظهر والحقل فاضي أو الكتابة غلط، ويختفي لما التاريخ يبقى صح (الشاشات فيها ٤ تواريخ فالتلميح تحت كل واحد تقيل).
+  const hint = bad
+    ? <span className="hint" role="alert" aria-live="polite">التاريخ ده مش موجود في التقويم. اكتب تاريخ حقيقي يوم/شهر/سنة زي 05/12/2026.</span>
+    : typed ? null : <span className="hint">يوم/شهر/سنة — مثال 05/12/2026</span>;
   // bare: الحقل جوه FormField (اللي بيعمل الـlabel والـhtmlFor)، فمبنكررش الليبل هنا.
   return bare ? <>{input}{hint}</> : <label>{label}{input}{hint}</label>;
 }

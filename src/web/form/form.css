@@ -126,6 +126,9 @@ main:has(.wahy-form-view[data-record]) .screen-heading:not(.wahy-form-view *) { 
   /* طلب أحمد 7 ديسمبر (11 م): السكرول بار كان بيبدأ جنب شريط الحالة (فراغ صغير على طرفه) لأن العمود كله كان
      حاوية التمرير والشريط sticky جواها. زي أودو: شريط الحالة برّه التمرير، والورقة بس هي اللي بتتمرر،
      فالسكرول بار بيبدأ تحت الشريط ومفيش حاجة جنبه. */
+  /* طلب أحمد 7 ديسمبر (12 ص): مفيش مسافة بين العمودين — الشاتر ليه حدّ وخلفية بتاعته، والـcolumn-gap كان
+     بيسيب شريط رمادي (~24px) جنب شريط الحالة. */
+  .wahy-form-view[data-record] > .wahy-form-layout[data-has-aside=true] { column-gap: 0; }
   .wahy-form-view[data-record] .wahy-form-layout[data-has-aside=true] > .wahy-form-main { min-block-size: 0; overflow: clip; }
   /* الشريط هنا برّه التمرير: مالوش لازمة sticky. لو فضل sticky جوه عمود overflow ممكن كروم يرسمه في مكان غلط فوق الورقة
      (صورة أحمد 7 ديسمبر 11:38 م: الشريط راكب على بيانات الفاتورة). clip بدل hidden عشان العمود نفسه مايبقاش حاوية تمرير. */

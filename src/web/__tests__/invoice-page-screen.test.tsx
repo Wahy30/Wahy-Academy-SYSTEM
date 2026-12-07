@@ -279,6 +279,7 @@ it('مسودة فترة عليها فاتورة تانية: السبب مكتو�
 it('المعالجات جوه الصفحة: استخدام رصيد الأسرة وإضافة إشعار دائن والقيود', { timeout: 20000 }, async () => {
   const page = issued({
     actions: { apply_credit: { visible: true, allowed: true }, credit_note: { visible: true, allowed: true }, ledger: { visible: true, allowed: true }, note: { visible: false } },
+    remaining: 90000,
     balances: { currency: 'USD', balance: 5000, reserved: 0, available: 5000, max_apply: 5000, lots: [{ id: 'L1', reference: 'CN/2026/00007', balance: 5000, reserved: 0, available: 5000 }] },
     credit_notes: [{ id: 'CN1', reference: 'CN/2026/00008', amount: 2000, currency: 'USD', status: 'draft', debt_reduction: 2000, credit_amount: 0 }],
   });
@@ -326,7 +327,9 @@ it('المعالجات جوه الصفحة: استخدام رصيد الأسرة
 
 // قرار أحمد 4 Dec 2026: قسم «أرصدة متاحة» — كل رصيد بسطر (المبلغ والتاريخ و«إضافة»)، وبيختفي خالص لو مفيش أرصدة.
 const lot = (over: Record<string, unknown> = {}) => ({ id: 'L1', source_type: 'credit_note', reference: 'CN/2026/00012', original_amount: 30000, balance: 30000, reserved: 0, available: 30000, created_at: '2026-11-20T09:00:00.000Z', ...over });
-const withLots = (lots: unknown[]) => issued({ balances: { currency: 'USD', balance: 30000, reserved: 0, available: 30000, max_apply: 30000, lots }, actions: { ...issued().actions, apply_credit: { visible: true, allowed: true } } });
+// قرار 7 ديسمبر 2026: أقصى مبلغ للتطبيق بقى بياخد المتبقي على الفاتورة في الحساب، فالـfixture لازم يسمح
+// بـ300.00 (لوت 30000) — غير كده الزرار بيفتح على المتبقي الحقيقي (5.00).
+const withLots = (lots: unknown[]) => issued({ remaining: 90000, balances: { currency: 'USD', balance: 30000, reserved: 0, available: 30000, max_apply: 30000, lots }, actions: { ...issued().actions, apply_credit: { visible: true, allowed: true } } });
 
 it('فاتورة صادرة بأرصدة: القسم ظاهر بالمبلغ والتاريخ وزرار «إضافة»، والزرار يفتح الفورم ويحط المبلغ', { timeout: 20000 }, async () => {
   await open(withLots([lot()]));

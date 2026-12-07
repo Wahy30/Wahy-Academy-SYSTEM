@@ -2,7 +2,8 @@ import { Children, useCallback, useEffect, useId, useRef, useState, type ReactNo
 import { ReasonLinesContext, type ReasonLine } from '../reason-lines';
 import './statusbar.css';
 
-export type FormStatusStep<K extends string> = { key: K; label: ReactNode };
+import type { FormStatusStep } from './form-status-types';
+export type { FormStatusStep };
 export type FormStatusbarProps<K extends string> = { states: readonly FormStatusStep<K>[]; activeKey: K; statusLabel: string; actionsLabel: string; children?: ReactNode;
   /** حالة مش مرحلة (زي تسوية الفاتورة): شارة جنب الأسهم، مش سهم زيادة. */
   badge?: ReactNode;

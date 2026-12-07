@@ -9,7 +9,8 @@ export const LIST_PAGE_SIZE_MOBILE = 25;
 export const LIST_MOBILE_MAX_WIDTH = 640;
 
 export function listPageSize(): number {
-  const w = typeof window === 'undefined' ? 0 : window.innerWidth;
+  // `window` مش موجود في lib بتاع العامل (workers-types) — الملف ده مشترك، فبنقرا العرض من globalThis.
+  const w = (globalThis as { innerWidth?: number }).innerWidth ?? 0;
   return w > 0 && w <= LIST_MOBILE_MAX_WIDTH ? LIST_PAGE_SIZE_MOBILE : LIST_PAGE_SIZE_DESKTOP;
 }
 

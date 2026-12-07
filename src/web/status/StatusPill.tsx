@@ -18,7 +18,8 @@ export type DocumentTone = 'draft' | 'posted' | 'cancel';
 export type RequestTone = 'pending' | 'confirmed' | 'rejected';
 // الاشتراكات (قرار أحمد 7 ديسمبر 2026): «نشط» و«موقوف» نفس الخلفية ونفس الإطار ونفس لون النص —
 // الفرق كلمة النص بس. الدرجتين مختلفتين في الاسم عشان الكود يفرّق، والشكل واحد في الـCSS.
-export type SubscriptionTone = 'active' | 'paused' | 'stopped';
+import type { SubscriptionTone } from './tones';
+export type { SubscriptionTone };
 // «warning» = الأصفر في مقياس الخمسة (نفس قيم `.screen-badge[data-tone=warning]`) — اتضاف 7 ديسمبر 2026
 // لحالة واحدة بس: «تسوية مختلطة»، عشان تفرق عن «غير مسددة» الرمادي (قرار أحمد).
 export type StatusTone = RibbonTone | DocumentTone | RequestTone | SubscriptionTone | 'warning';

@@ -43,12 +43,14 @@ export async function api<T>(method: string, path: string, body?: unknown, signa
   const generation = sessionGeneration;
   let res: Response;
   try {
+    // `credentials`/`cache` مش موجودين في RequestInit بتاع العامل (workers-types)، والملف ده بيتقرا من الاتنين
+    // (الواجهة والطبقة المشتركة). الكاست بيوصف الشكل اللي بنبعته فعلًا للمتصفح من غير ما نضعّف نوع الرد.
     res = await fetch('/api' + path, {
       method, credentials: 'same-origin', cache: 'no-store', signal,
       // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
       headers: body === undefined && ['GET','HEAD'].includes(method.toUpperCase()) ? undefined : { 'content-type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    } as RequestInit);
   } catch { throw new RequestError(); }
   const data = await res.json().catch(() => null) as { error?: { code?: unknown; message?: unknown; reason?: unknown; field?: unknown } } | null;
   if (!res.ok) {

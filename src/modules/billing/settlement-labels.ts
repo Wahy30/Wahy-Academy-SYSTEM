@@ -1,7 +1,7 @@
 // مصدر واحد لنصوص حالة التسوية وحالة المستند — القايمة والتصدير والصفحة وصورة الفاتورة كلهم بيقروا من هنا.
 // قرار المنسق 7 ديسمبر 2026: «مفيش عمود واحد مدموج. القايمة والتصدير يقرأوا نفس التصنيف.»
 import type { DocumentState, SettlementState } from './invoice-state';
-import type { FormStatusStep } from '../../web/form/FormStatusbar';
+import type { FormStatusStep } from '../../web/form/form-status-types';
 export const SETTLEMENT_TEXT: Record<SettlementState, string> = {
   unsettled: 'غير مسددة',
   partially_settled: 'مسوّاة جزئيًا',

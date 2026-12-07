@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { api, errorText, type Me } from '../../../../web/api';
 import { cairoDay, formatDate, formatInstant, formatBusinessDate } from '../../../../web/format';
 import { ltrIsolate } from '../../../../web/components';
 import { TableScroll } from '../../../../web/list/TableScroll';
+import { ListView } from '../../../../web/list/ListView';
 import { Money, RECORD_PAYMENT_NOTE, UnavailableInline, noInvoiceReference } from '../parts';
 import { settlementHeadline, settlementText } from '../../settlement-labels';
 import { invoiceRibbonState, settlementTone } from '../../ribbon-state';
@@ -32,6 +33,8 @@ import { Notebook } from '../../../../web/form/notebook/Notebook';
  * GET /billing/invoices/:id/page. الفعل غير المصرّح به مخفي، والمصرّح به غير المؤهل معطّل بسبب آمن.
  * الشارات: المستند «مسودة/صادرة/ملغاة/رجعت لمسودة»، والسداد «غير مسددة/مسددة جزئيًا/مسددة» (قاموس واحد).
  */
+/** غلاف جدول بنود الفاتورة: نفس الـCSS القديم (invoice-lines-wrap/invoice-lines) والصفوف من الليست الموحّد. */
+function InvoiceLinesTable({label,children}:{label:string;children:ReactNode}){return <TableScroll label={label} className="table-scroll invoice-lines-wrap"><table className="invoice-lines">{children}</table></TableScroll>;}
 type Action = ActionView;
 type Line = { subscription_id: string; amount: number; discount_amount: number; child_name: string | null; package_key: string | null };
 type DraftDoc = { id: string; family_id: string; reference: string | null; period_start: string; period_end: string; due_date: string; currency: 'USD' | 'EGP'; subtotal: number; discount_total: number; total: number; status: string; family_name: string | null; lines: Line[]; returned?: boolean; origin_invoice_id?: string | null };
@@ -234,8 +237,13 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
           تحت البنود الملخص — المجاميع على الطرف، ورصيد الأسرة والأرصدة المتاحة جنبها (زي «Outstanding credits» في أودو). */}
       <Notebook<'lines' | 'payments' | 'credit_notes' | 'ledger'> label="تفاصيل الفاتورة" activeKey={tab} onChange={setTab} tabs={[
         { key: 'lines', label: 'بنود الفاتورة', count: lines.length, content: <>
-          <TableScroll label="بنود الفاتورة" className="table-scroll invoice-lines-wrap"><table className="invoice-lines"><thead><tr><th>الطالب</th><th>الباقة</th><th>المبلغ</th><th>الخصم</th><th>الصافي</th></tr></thead>
-            <tbody>{lines.length === 0 ? <tr><td colSpan={5}>مفيش بنود معروضة.</td></tr> : lines.map(l => <tr key={l.subscription_id}><td data-label="الطالب">{l.child_name ?? 'مش متاح'}</td><td data-label="الباقة">{l.package_key ? PACKAGE_LABELS[l.package_key as keyof typeof PACKAGE_LABELS] ?? 'مش متاح' : 'مش متاح'}</td><td data-label="المبلغ"><Money amount={l.amount} currency={currency} /></td><td data-label="الخصم">{l.discount_amount>0?<Money amount={l.discount_amount} currency={currency} />:'مفيش خصم'}</td><td data-label="الصافي"><Money amount={l.amount - l.discount_amount} currency={currency} /></td></tr>)}</tbody></table></TableScroll>
+          <ListView label="بنود الفاتورة" rows={lines} rowKey={l=>l.subscription_id} showEmptyTable tableLayout="plain" tableAdapter={InvoiceLinesTable} columns={[
+              {key:'child',label:'الطالب',render:l=>l.child_name ?? 'مش متاح'},
+              {key:'package',label:'الباقة',render:l=>l.package_key ? PACKAGE_LABELS[l.package_key as keyof typeof PACKAGE_LABELS] ?? 'مش متاح' : 'مش متاح'},
+              {key:'amount',label:'المبلغ',render:l=><Money amount={l.amount} currency={currency}/>},
+              {key:'discount',label:'الخصم',render:l=>l.discount_amount>0?<Money amount={l.discount_amount} currency={currency}/>:'مفيش خصم'},
+              {key:'net',label:'الصافي',render:l=><Money amount={l.amount-l.discount_amount} currency={currency}/>},
+            ]}/>
           <div className="invoice-lines-summary">
             <dl className="invoice-totals">
               <div><dt>الإجمالي قبل الخصم</dt><dd>{note(doc.subtotal, currency)}</dd></div>
@@ -284,8 +292,20 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
             </div>
           </div>
         </> },
-        { key: 'payments', label: 'الدفعات', count: data.payments?.length, content: (!data.payments ? <p>{doc.status === 'draft' ? 'مفيش دفعات على المسودة.' : 'الدفعات مش متاحة لحسابك.'}</p> : data.payments.length === 0 ? <p>مفيش دفعات على الفاتورة.</p> : <TableScroll label="الدفعات" className="table-scroll"><table className="billing-table"><thead><tr><th>الرقم</th><th>التاريخ</th><th>وقت التسجيل</th><th>إجمالي الدفعة</th><th>الحالة</th></tr></thead><tbody>{data.payments.map(p => <tr key={p.id}><td>{p.reference ? <bdi dir="ltr">{p.reference}</bdi> : <UnavailableInline />}</td><td>{formatBusinessDate(p.paid_at, 'مش متاح')}</td><td>{formatInstant(p.created_at, undefined, 'مش متاح')}</td><td><Money amount={p.amount} currency={p.currency} /></td><td>{p.reversed ? 'معكوسة' : 'غير معكوسة'}</td></tr>)}</tbody></table></TableScroll>) },
-        { key: 'credit_notes', label: 'الإشعارات الدائنة', count: data.credit_notes?.length, content: (!data.credit_notes ? <p>الإشعارات مش متاحة لحسابك.</p> : data.credit_notes.length === 0 ? <p>مفيش إشعارات دائنة.</p> : <TableScroll label="الإشعارات الدائنة" className="table-scroll"><table className="billing-table"><thead><tr><th>الرقم</th><th>المبلغ</th><th>الحالة</th><th>اتخصم من المستحق</th><th>اتضاف لرصيد الأسرة</th></tr></thead><tbody>{data.credit_notes.map(n => <tr key={n.id}><td>{n.reference ? <bdi dir="ltr">{n.reference}</bdi> : <UnavailableInline />}</td><td><Money amount={n.amount} currency={n.currency} /></td><td>{n.status === 'confirmed' ? 'مؤكد' : n.status === 'cancelled' || n.status === 'void' ? 'ملغاة' : <>مسودة {n.created_by !== `user:${me.user.id}` && <button type="button" className="link" disabled={busy} onClick={() => void act(() => api('POST', '/billing/credit-notes/' + n.id + '/confirm', {}), 'الإشعار اتأكد.')}>تأكيد الإشعار</button>} <button type="button" className="link" disabled={busy} onClick={() => void act(() => api('POST', '/billing/credit-notes/' + n.id + '/cancel', {}), 'مسودة الإشعار اتلغت.')}>إلغاء المسودة</button></>}</td><td><Money amount={n.debt_reduction} currency={n.currency} /></td><td><Money amount={n.credit_amount} currency={n.currency} /></td></tr>)}</tbody></table></TableScroll>) },
+        { key: 'payments', label: 'الدفعات', count: data.payments?.length, content: (!data.payments ? <p>{doc.status === 'draft' ? 'مفيش دفعات على المسودة.' : 'الدفعات مش متاحة لحسابك.'}</p> : data.payments.length === 0 ? <p>مفيش دفعات على الفاتورة.</p> : <ListView label="الدفعات" rows={data.payments} rowKey={p=>p.id} showEmptyTable columns={[
+                {key:'reference',label:'الرقم',render:p=>p.reference?<bdi dir="ltr">{p.reference}</bdi>:<UnavailableInline/>},
+                {key:'paid_at',label:'التاريخ',render:p=>formatBusinessDate(p.paid_at,'مش متاح')},
+                {key:'created_at',label:'وقت التسجيل',render:p=>formatInstant(p.created_at,undefined,'مش متاح')},
+                {key:'amount',label:'إجمالي الدفعة',render:p=><Money amount={p.amount} currency={p.currency}/>},
+                {key:'status',label:'الحالة',render:p=>p.reversed?'معكوسة':'غير معكوسة'},
+              ]}/>) },
+        { key: 'credit_notes', label: 'الإشعارات الدائنة', count: data.credit_notes?.length, content: (!data.credit_notes ? <p>الإشعارات مش متاحة لحسابك.</p> : data.credit_notes.length === 0 ? <p>مفيش إشعارات دائنة.</p> : <ListView label="الإشعارات الدائنة" rows={data.credit_notes} rowKey={n=>n.id} showEmptyTable columns={[
+                {key:'reference',label:'الرقم',render:n=>n.reference?<bdi dir="ltr">{n.reference}</bdi>:<UnavailableInline/>},
+                {key:'amount',label:'المبلغ',render:n=><Money amount={n.amount} currency={n.currency}/>},
+                {key:'status',label:'الحالة',render:n=>n.status==='confirmed'?'مؤكد':n.status==='cancelled'||n.status==='void'?'ملغاة':<>مسودة {n.created_by!==`user:${me.user.id}`&&<ActionButton action={{visible:true,allowed:!busy,reason:'فيه طلب شغال، استنى لما يخلص.'}} tone="utility" label="تأكيد الإشعار" onClick={()=>void act(()=>api('POST','/billing/credit-notes/'+n.id+'/confirm',{}),'الإشعار اتأكد.')}/>} <ActionButton action={{visible:true,allowed:!busy,reason:'فيه طلب شغال، استنى لما يخلص.'}} tone="utility" label="إلغاء المسودة" onClick={()=>void act(()=>api('POST','/billing/credit-notes/'+n.id+'/cancel',{}),'مسودة الإشعار اتلغت.')}/></>},
+                {key:'debt',label:'اتخصم من المستحق',render:n=><Money amount={n.debt_reduction} currency={n.currency}/>},
+                {key:'credit',label:'اتضاف لرصيد الأسرة',render:n=><Money amount={n.credit_amount} currency={n.currency}/>},
+              ]}/>) },
         ...(actions.ledger?.visible ? [{ key: 'ledger' as const, label: 'القيود', content: (actions.ledger?.visible ? (ledgerError ? <p>القيود ما اتحمّلتش. حدّث الصفحة.</p> : !ledger ? <p>جارٍ تحميل القيود…</p> : <JournalItems entries={ledger.entries} label="القيود" />) : null) }] : []),
       ]} />
       {preview && <OpenInvoice me={me} id={id} onClose={() => setPreview(false)} onEditDraft={onEditDraft} />}

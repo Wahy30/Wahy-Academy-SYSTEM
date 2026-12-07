@@ -26,10 +26,12 @@ export type Mode='record'|'request';
 export const admin=(me:Me)=>me.user.role==='owner'||me.user.role==='admin';
 export const readBilling=(me:Me)=>permissionScope(me,'billing.read')==='all';
 export const writeBilling=(me:Me)=>permissionScope(me,'billing.recordPayment')==='all';
-export const canRecord=(me:Me)=>admin(me)&&readBilling(me)&&writeBilling(me);
+// قرار 7 ديسمبر 2026: تسجيل الدفعة للمحاسب كمان — نفس شرط السيرفر بالحرف (DIRECT_PAYMENT_ROLES + الصلاحية).
+export const canRecord=(me:Me)=>(admin(me)||me.user.role==='accountant')&&readBilling(me)&&writeBilling(me);
 // Sales writes are own-scoped here (8e450df); the API re-checks the family scope.
 export const canRequest=(me:Me)=>(admin(me)&&writeBilling(me))||(me.user.role==='sales'&&permissionScope(me,'billing.recordPayment')==='own');
-export const canDecide=(me:Me)=>canRecord(me);
+// اعتماد طلبات الدفع لسه للمالك/الإدارة (Gate C على السيرفر) — المحاسب بيسجّل دفعة مباشرة، مش بيعتمد طلبات.
+export const canDecide=(me:Me)=>admin(me)&&readBilling(me)&&writeBilling(me);
 export const canReasons=(me:Me)=>canDecide(me)&&can(me,'settings.manage');
 export const validId=(v:unknown):v is string=>typeof v==='string'&&/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(v);
 /** 0140 (بند حاجز، رِلي المنسق 11:07 م): الواجهة بتقبل الشكلين — القديم INV-XXXXXXXX (الفواتير 135-157) والجديد INV/YYYY/NNNNN — عشان مفيش لحظة كسر وقت الانتقال. */

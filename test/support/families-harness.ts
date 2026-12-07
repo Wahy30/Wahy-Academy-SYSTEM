@@ -13,16 +13,18 @@ const STAFF: [string, Role][] = [
   ['u_coordinator', 'coordinator'], ['u_teacher', 'teacher'], ['u_sales2', 'sales'], ['u_teacher2', 'teacher'],
 ];
 
-// جداول append-only (trigger بيمنع الحذف) — الاختبارات بس بتشيل الـ trigger مؤقتًا وترجّعه زي ما كان.
-async function clearAppendOnly(table: string, trigger: string) {
-  const row = await env.DB
-    .prepare("SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = ?1")
-    .bind(trigger)
-    .first<{ sql: string }>();
+// جداول append-only (trigger بيمنع الحذف) — الاختبارات بس بتشيل كل حراس الجدول مؤقتًا وترجّعهم زي ما كانوا.
+async function clearAppendOnly(table: string) {
+  const rows = (
+    await env.DB
+      .prepare("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name = ?1 AND sql IS NOT NULL ORDER BY name")
+      .bind(table)
+      .all<{ name: string; sql: string }>()
+  ).results;
   await env.DB.batch([
-    env.DB.prepare(`DROP TRIGGER IF EXISTS ${trigger}`),
+    ...rows.map((r) => env.DB.prepare(`DROP TRIGGER IF EXISTS ${r.name}`)),
     env.DB.prepare(`DELETE FROM ${table}`),
-    ...(row ? [env.DB.prepare(row.sql)] : []),
+    ...rows.map((r) => env.DB.prepare(r.sql)),
   ]);
 }
 
@@ -45,8 +47,14 @@ export async function resetFamilies() {
     'email_log', 'payment_links', 'portal_sessions', 'portal_logins'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   // مهمة ٧: الحصص والجداول والاشتراكات بتشاور على الكروت والمدرسين (والحصص على نفسها) ← تتمسح الأول. الباقات (seed) بتفضل.
   // الفواتير وأبناؤها بيمسكوا على الاشتراكات (invoice_issuances/invoice_lines/invoice_reviews) ← يتشالوا قبلها.
-  await clearAppendOnly('invoice_issuances', 'billing_issuance_no_delete');
-  await env.DB.batch(['invoice_reviews', 'invoice_lines'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+  await clearAppendOnly('invoice_issuances');
+  await clearAppendOnly('invoice_reviews');
+  await clearAppendOnly('invoice_lines');
+  // المسودات بتمسك على الاشتراكات كمان (invoice_drafts.subscription_id) ← تتشال قبل الاشتراكات.
+  await clearAppendOnly('invoice_draft_lines');
+  await clearAppendOnly('invoice_draft_requests');
+  await clearAppendOnly('invoice_draft_history');
+  await clearAppendOnly('invoice_drafts');
   await env.DB.batch([
     env.DB.prepare('DELETE FROM lesson_conflicts'), env.DB.prepare('DELETE FROM lessons WHERE rescheduled_to_id IS NOT NULL OR makeup_of_id IS NOT NULL'), env.DB.prepare('DELETE FROM lessons'),
     env.DB.prepare('DELETE FROM schedules'), env.DB.prepare('UPDATE subscriptions SET replaces_subscription_id = NULL'), env.DB.prepare('DELETE FROM subscriptions'),
@@ -59,21 +67,20 @@ export async function resetFamilies() {
   await env.DB.prepare('DELETE FROM assistant_chats').run();
   await env.DB.batch(['teacher_rates', 'teacher_availability', 'teachers'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   // سجل تأجيل ترحيل الفواتير append-only وبيمسك على invoices ← يتشال قبل الفواتير.
-  await clearAppendOnly('invoice_posting_deferrals', 'billing_invoice_deferral_no_delete');
+  await clearAppendOnly('invoice_posting_deferrals');
   // سلسلة الفلوس كلها بتمسك على invoices/families ← بتتشال قبلهم بالترتيب (الأبناء الأول).
-  await clearAppendOnly('payment_posting_deferrals', 'billing_payment_deferral_no_delete');
-  await clearAppendOnly('refund_posting_deferrals', 'billing_refund_deferral_no_delete');
+  await clearAppendOnly('payment_posting_deferrals');
+  await clearAppendOnly('refund_posting_deferrals');
   // الدفاتر كمان append-only: القيود والأقفال بتتفضّى بنفس الطريقة عشان كل تست يبدأ بدفاتر نضيفة
   // (قيد من تست قديم من غير مستنده بيطلع «orphan» ويمنع إقفال الشهر في التست اللي بعده).
-  await clearAppendOnly('journal_lines', 'ledger_journal_lines_no_delete');
-  await clearAppendOnly('journal_entries', 'ledger_journal_entries_no_delete');
-  await clearAppendOnly('period_lock_actions', 'ledger_period_actions_no_delete');
-  await clearAppendOnly('period_locks', 'ledger_period_locks_no_delete');
+  await clearAppendOnly('journal_lines');
+  await clearAppendOnly('journal_entries');
+  await clearAppendOnly('period_lock_actions');
+  await clearAppendOnly('period_locks');
   await env.DB.batch(['payment_allocation_reversals', 'payment_reversal_receipts', 'payment_reversals', 'credit_applications',
     'credit_lot_restores', 'credit_note_history', 'credit_notes', 'credit_ledger', 'payment_request_allocations',
     'refund_approval_cancellations', 'refund_cancellation_receipts', 'refund_cancellations', 'refund_approvals', 'refunds',
-    'payment_allocations', 'payments', 'payment_requests', 'invoice_draft_lines', 'invoice_draft_requests', 'invoice_draft_history',
-    'invoice_drafts'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+    'payment_allocations', 'payments', 'payment_requests'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   await env.DB.batch(
     // الفواتير بتشاور على الكروت (FK) — بتتمسح قبل الأسر، والأبناء قبلها بالترتيب.
     ['invoices', 'referrals', 'ads_attribution', 'preapproved_map', 'family_objections', 'qualification_answers', 'children', 'family_contacts', 'opt_out_suppression']

@@ -60,6 +60,21 @@ describe('المحاسب — سجل الفاتورة (activity) مفتوح با�
   });
 });
 
+describe('المحاسب — تسجيل الدفعة (قرار 7 ديسمبر 2026)', () => {
+  // العيب اللي اتشاف على الستيدج: المحاسب عنده billing.recordPayment في /api/auth/me، والسيرفر بيرفضه 403 not_permitted
+  // لأن البوابة كانت على اسم الدور (owner/admin) مش على الصلاحية. المحاسب بيسجّل دفعة، والمبيعات لسه ممنوعة.
+  it('المحاسب بيسجّل دفعة مباشرة على فاتورة مفتوحة، والمبيعات بتترفض', async () => {
+    const id = await issuedInvoice();
+    const family = (await env.DB.prepare('SELECT family_id FROM invoices WHERE id=?1').bind(id).first<{ family_id: string }>())!.family_id;
+    const pay = (role: Role) => call(frt, 'POST', '/api/billing/payments', { role, body: { family_id: family, amount: 100, currency: 'USD', paid_at: '2026-01-10T12:00:00.000Z', idempotency_key: crypto.randomUUID(), txn_ref: null, allocations: [{ invoice_id: id, amount: 100 }] } });
+    const ok = await pay('accountant');
+    expect(ok.status).toBe(200);
+    const denied = await pay('sales');
+    expect(denied.status).toBe(403);
+    expect(await denied.json<{ error: { reason: string } }>()).toMatchObject({ error: { reason: 'not_permitted' } });
+  });
+});
+
 describe('المحاسب — قراءة حالة إقفال الشهر من غير قدرة على الإقفال', () => {
   // الحالة والعدّادات على Gate IR (صلاحية قراءة)، والإقفال والفتح على Gate L (المالك بس). الفحص على طبقة البوابات لأنها المكان اللي بيحدد مين يعدي.
   it('بوابة القراءة بتقبل المحاسب، وبوابة الإقفال بترفضه', () => {

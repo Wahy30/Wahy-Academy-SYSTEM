@@ -1,6 +1,7 @@
 // Partial Task 9 — Billing Slice 1 (A), UNREVIEWED. No invoice issuing, refunds or automatic charging.
 import { ApiError, type Authorization } from '../../contracts/api';
 import type { Tx } from '../../contracts/module';
+import type { Role } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
 import { cairoToday } from '../../shared/time';
 import { readConfig } from '../../config/read';
@@ -106,10 +107,13 @@ export async function planPayment(ctx:Ctx,v:PaymentFacts,{key,ref,fingerprint}:A
   ctx.tx.emit('payment.recorded',{paymentId,familyId:v.family_id,amountMinor:v.amount,currency:v.currency});
   return {payment_id:paymentId,reference,amount:v.amount,currency:v.currency,allocations,...(ledgerActive?{}:{ledger_warning:PAYMENT_WITHOUT_JOURNAL_WARNING})};
 }
+const DIRECT_PAYMENT_ROLES: Role[]=['owner','admin','accountant'];
 export async function record(ctx:Ctx,input:unknown):Promise<PaymentView>{
   const p=ctx.auth.principal;
-  // a staff user who is not owner/admin gets the administration message even with own scope (sales)
-  if(p.kind==='user'&&p.role!=='owner'&&p.role!=='admin')throw new ApiError('forbidden','direct payment requires administration','not_permitted');
+  // قرار 7 ديسمبر 2026 (أحمد على الستيدج: المحاسب عنده billing.recordPayment في /api/auth/me وبياخد 403):
+  // تسجيل الدفعة شغل المحاسب بالتعريف — البوابة بتتحقق من الصلاحية مش من اسم الدور. المبيعات لسه ممنوعة
+  // (own scope مش كتابة مباشرة)، والمرتجعات/الإلغاء/الإقفال بواباتهم زي ما هي.
+  if(p.kind==='user'&&!DIRECT_PAYMENT_ROLES.includes(p.role))throw new ApiError('forbidden','direct payment requires administration','not_permitted');
   requireScope(ctx.auth,'billing.recordPayment');
   if(p.kind!=='user')throw new ApiError('forbidden','direct payment requires administration','not_permitted');
   const limit=await allocationLimit(ctx.db),v=normalize(input,limit,true,true),identity=await paymentIdentity(v),{key,ref,fingerprint}=identity;

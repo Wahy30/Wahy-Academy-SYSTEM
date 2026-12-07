@@ -10,7 +10,6 @@
 .decision-metric, .decision-trials { min-width: 0; box-sizing: border-box; padding: 1rem; margin: 0; box-shadow: none; }
 .decision-metric h3, .decision-trials h3 { font-size: 1rem; line-height: 1.5; margin: 0; color: var(--ink); }
 .decision-value { font-size: clamp(1.35rem, 4vw, 1.85rem); font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; margin-block: .35rem; overflow-wrap: anywhere; }
-.decision-screen .screen-badge { font-size: .85rem; }
 .decision-screen button { min-height: 44px; }
 @media (min-width: 600px) { .decision-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 1050px) { .decision-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }

@@ -53,7 +53,6 @@
 .billing-id { font-size: .76rem; overflow-wrap: anywhere; word-break: break-word; color: #6c6254; font-variant-numeric: tabular-nums; }
 .billing-family { overflow-wrap: anywhere; font-weight: 600; }
 .billing-subline { display: block; margin-block-start: .3rem; text-align: start; }
-.billing-status .screen-badge { font-size: .82rem; font-weight: 600; white-space: nowrap; padding: .25rem .65rem; }
 .billing-unavailable { display: grid; gap: .15rem; max-width: 20rem; padding: .55rem .7rem; background: #f5f1e8; border: 1px dashed #d3c5aa; border-radius: 8px; color: #645944; font-size: .82rem; overflow-wrap: anywhere; }
 .billing-unavailable-title { font-weight: 700; color: #55472f; }
 .billing-unavailable small { font-size: .76rem; }
@@ -113,11 +112,8 @@
 .billing-secondary,.billing-screen button.billing-secondary,.followup-screen button.followup-secondary { color:var(--primary); border-color:var(--border); background:var(--surface); }
 .billing-screen input,.billing-screen select,.billing-form input,.billing-form select,.billing-dialog select,.billing-dialog textarea,.reports-screen input,.followup-screen select,.funnel-screen select { border-color:var(--border); color:var(--ink); }
 .billing-screen button,.billing-form button,.billing-dialog button,.sales-column button,.sales-row button,.sales-form button { min-height:44px; }
-.billing-screen .screen-badge,.reports-screen .screen-badge,.followup-screen .screen-badge { font-size:13px; white-space:normal; overflow-wrap:anywhere; }
-.billing-status-paid .screen-badge,.billing-status-confirmed .screen-badge { background:var(--success-soft); color:var(--primary); }
-.billing-status-partial .screen-badge,.billing-status-pending .screen-badge,.followup-next_step_overdue .screen-badge,.reports-small .screen-badge { background:var(--warning-soft); color:#73531B; }
-.billing-status-open .screen-badge { background:var(--info-soft); color:#354D69; }
-.billing-status-void .screen-badge,.billing-status-rejected .screen-badge,.followup-assignee_inactive .screen-badge { background:var(--danger-soft); color:#833828; }
+/* الطول بس — المقاس بقى واحد في status-pill.css. */
+.billing-screen .screen-badge,.reports-screen .screen-badge { white-space:normal; overflow-wrap:anywhere; }
 .billing-scroll,.reports-desktop-reasons .screen-table-scroll,.followup-desktop .screen-table-scroll { max-height:65vh; overflow:auto; border-color:var(--border);  scrollbar-gutter: stable; }
 .billing-scroll .screen-table-scroll { overflow:visible; }
 .billing-scroll table,.reports-desktop-reasons table,.followup-desktop table { border-collapse:separate; border-spacing:0; overflow:visible; }

@@ -1,8 +1,8 @@
 /* وسم الحالة الموحّد — الشكل هنا، والنص من الكومبوننت المستدعي. */
-/* قرار أحمد 7 ديسمبر 2026: المقاس واحد في كل الشاشات — متغيّر واحد بس لو احتجنا نغيّره.
-   والحدّ الرمادي واللون المحايد قيم ثابتة هنا مش من باليتة الصفحة: صفحة الفواتير بتقلب `--border` لبيج
-   (#E5D8BF) فكان نفس الوسم بيطلع بإطار مختلف من شاشة لشاشة. */
-.status-pill {
+/* المصدر الوحيد لشكل وسم الحالة: الوسم الموحّد `.status-pill` والغلاف القديم `.screen-badge` (٤٦ مكان).
+   قرار 7 ديسمبر 2026: المقاس واحد، والحدّ والخلفية والنص قيم ثابتة هنا مش من باليتة الصفحة —
+   صفحة الفواتير بتقلب `--border` لبيج (#E5D8BF) وكان نفس الوسم بيطلع بإطار مختلف من شاشة لشاشة. */
+.status-pill, .screen-badge {
   --status-pill-height: 22px;
   --status-pill-font: .78rem;
   --status-pill-bg: #f8faf9;
@@ -10,7 +10,8 @@
   --status-pill-ink: #33403c;
   display: inline-flex;
   align-items: center;
-  height: var(--status-pill-height);
+  gap: .3rem;
+  min-block-size: var(--status-pill-height);
   padding-inline: .55rem;
   border: 1px solid var(--status-pill-border);
   border-radius: 999px;
@@ -21,6 +22,9 @@
   line-height: 1;
   white-space: nowrap;
 }
+/* الوسم الموحّد بارتفاع ثابت (نصه سطر واحد)، والغلاف القديم بيطول لو النص العربي لف على سطرين. */
+.status-pill { height: var(--status-pill-height); }
+
 /* تسوية: نفس توكنز مكوّن الشريط بتاع كلود بالحرف (state-ribbon.css) — مش قيم جديدة.
    success #16a34a · success-soft #bbf7d0/#14532d · info #0d9488 · danger #dc2626 */
 .status-pill[data-family=settlement][data-tone=success]      { background: #16a34a; border-color: #15803d; color: #fff; }

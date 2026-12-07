@@ -102,8 +102,10 @@
 .billing-tabs button,.reports-tabs button { color:var(--muted); }
 .billing-tabs button[aria-pressed=true],.reports-tabs button[aria-pressed=true] { color:var(--primary); background:var(--success-soft); border-color:#BDD6CB; box-shadow:none; }
 .billing-screen input,.billing-screen select,.billing-form input,.billing-form select,.billing-dialog select,.billing-dialog textarea,.reports-screen input,.followup-screen select,.funnel-screen select { border-color:var(--border); color:var(--ink); }
-.billing-screen .screen-badge,.reports-screen .screen-badge,.followup-screen .screen-badge { font-size:13px; white-space:normal; overflow-wrap:anywhere; }
-.billing-status-partial .screen-badge,.billing-status-pending .screen-badge,.followup-next_step_overdue .screen-badge,.reports-small .screen-badge { background:var(--warning-soft); color:#73531B; }
+/* الطول بس — المقاس بقى واحد في status-pill.css. */
+.billing-screen .screen-badge,.reports-screen .screen-badge { white-space:normal; overflow-wrap:anywhere; }
+/* الأصفر محفوظ لـ«عينة صغيرة» بس؛ كلاسات .billing-status-* و.followup-* ميتة (مفيش حاجة بتصدرها). */
+.reports-small .screen-badge { background:var(--warning-soft); color:#73531B; }
 .reports-bar-track>span { background:var(--gold); }
 .reports-bar-track>span.positive { background:var(--primary); }
 .reports-notice { border-inline-start-color:var(--gold); }

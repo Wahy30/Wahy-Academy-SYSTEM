@@ -10,13 +10,22 @@ import { StatusPill } from '../status/StatusPill';
 let host: HTMLDivElement, root: Root;
 afterEach(() => { act(() => root?.unmount()); host?.remove(); vi.unstubAllGlobals(); });
 const css = readFileSync('src/web/status/status-pill.css', 'utf8');
-const block = (sel: string) => { const i = css.indexOf(sel + ' '); const open = css.indexOf('{', i), close = css.indexOf('}', open); return css.slice(open + 1, close).replace(/\s+/g, ' ').trim(); };
+// بيقبل القاعدة سواء كانت لوحدها أو في قايمة محدّدات (`.status-pill, .screen-badge {`).
+const block = (sel: string) => {
+  const m = new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*[,{]').exec(css);
+  if (!m) throw new Error('rule not found: ' + sel);
+  const open = css.indexOf('{', m.index), close = css.indexOf('}', open);
+  return css.slice(open + 1, close).replace(/\s+/g, ' ').trim();
+};
 
 it('مقاس واحد للوسم في كل الشاشات — متغيّر واحد بس', () => {
   expect(css.match(/--status-pill-height:/g)).toHaveLength(1);
   expect(css.match(/--status-pill-font:/g)).toHaveLength(1);
-  expect(block('.status-pill')).toContain('height: var(--status-pill-height)');
-  expect(block('.status-pill')).toContain('font-size: var(--status-pill-font)');
+  const base = block('.status-pill');
+  expect(base).toContain('min-block-size: var(--status-pill-height)');
+  expect(base).toContain('font-size: var(--status-pill-font)');
+  // الوسم الموحّد بارتفاع ثابت، والغلاف القديم بيطول لو النص لف على سطرين.
+  expect(css).toContain('.status-pill { height: var(--status-pill-height); }');
 });
 
 it('اللون المحايد ثابت في الكومبوننت مش من باليتة الصفحة (مفيش إطار بيج في الفواتير)', () => {

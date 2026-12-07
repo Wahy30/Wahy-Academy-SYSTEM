@@ -7,6 +7,7 @@ import { toCsv, toXlsx } from '../../shared/export-format';
 import { readInvoiceLedger } from './invoice-page';
 import { readPeriodState, changePeriodLock } from './ledger-periods';
 import { readPeriodCloseChecklist } from './ledger-close-checklist';
+import { readPostingDeferrals } from './ledger-reconciliation';
 import { readAgingReport } from './aging';
 import { invalid, readJson } from './validation';
 import { readJson as readGeneralJson } from '../../shared/body';
@@ -52,6 +53,11 @@ export const ledgerExportRoute: RouteHandler = async (c) => {
 export const ledgerJournalRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await readLedgerJournal(ctx, c.req.param('id'))); };
 /** تبويب «القيود» في صفحة الفاتورة (تصميم #18): نفس بوابة billing.readLedger. */
 export const invoiceLedgerRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'I'); noQuery(c); return c.json(await readInvoiceLedger(ctx, pathId(c))); };
+/** سجل التأجيل لمستند واحد (فاتورة/دفعة/مرتجع): التاريخ الأصلي، تاريخ الترحيل، والسبب. قراءة بس. */
+export const postingDeferralsRoute: RouteHandler = async (c) => {
+  const ctx = await financeCtx(c, 'I'), q = noQuery(c, ['source_type', 'source_id']);
+  return c.json(await readPostingDeferrals(ctx, { source_type: q.source_type?.[0] ?? null, source_id: q.source_id?.[0] ?? null }));
+};
 export const ledgerPeriodStateRoute: RouteHandler = async (c) => { const ctx = await financeReadCtx(c, 'IR'); noQuery(c); return c.json(await readPeriodState(ctx, period(c))); };
 /** GET /billing/ledger/periods/:period/checklist[?limit&after] where after is the JSON cursor returned as next_cursor. */
 export const ledgerCloseChecklistRoute: RouteHandler = async (c) => {

@@ -47,15 +47,19 @@ export async function stageLegacy(ctx:LedgerStageCtx,type:LegacyType,id:string,e
   if(!d||d.valid!==1||(expected&&(d.amount!==expected.amount||d.currency!==expected.currency)))return conflict('legacy source facts invalid');
   const issues=await sourceIssues(ctx.db,type,id);
   if(issues.some(i=>i!=='missing'))return conflict('legacy source has reconciliation differences');
-  // الفواتير: تاريخ القيد هو تاريخ الفاتورة (وبيتزحزح لو شهرها مقفول). الدفعات والمرتجعات: يوم المستند زي ما هو.
-  const day=type==='invoice'?await invoicePostingDayOf(ctx,id,d):await postingDate(ctx.db,d.instant);
+  // الفواتير: تاريخ القيد هو تاريخ الفاتورة، والزحزحة المشروعة بتبقى مسجّلة في سجل تأجيل (زي الدفعات بالظبط).
+  // السجل بيحمل التاريخ اللي القيد اترحّل بيه فعلًا، فالمطابقة مابقتش تعتمد على حالة القفل النهاردة:
+  // الشهر يتفتح تاني والقيد يفضل مطابق، لأنه حصل واتسجل وقت ما كان مقفول.
+  const deferral=type==='invoice'?await invoiceDeferral(ctx.db,id):null;
+  const shift=type==='invoice'&&deferral===null?await invoicePostingDayOf(ctx,id,d):null;
+  const day=deferral!==null?deferral.posting_date:shift!==null?shift.day:await postingDate(ctx.db,d.instant);
   if(!issues.includes('missing')){
     const saved=await ctx.db.prepare("SELECT id,posting_date FROM journal_entries WHERE source_type=?1 AND source_id=?2 AND posting_kind=?3 AND status='posted'").bind(type,id,d.posting_kind).first<{id:string;posting_date:string}>();
     if(type==='payment'||type==='refund'){
       const table=type==='payment'?'ledger_payment_posting_dates':'ledger_refund_posting_dates';
       const dates=await ctx.db.prepare('SELECT original_date,posting_date,valid,deferred_journal_id FROM '+table+' WHERE source_id=?1').bind(id).first<{original_date:string|null;posting_date:string|null;valid:number;deferred_journal_id:string|null}>();
       if(!saved||!dates||dates.valid!==1||dates.original_date!==day||saved.posting_date!==dates.posting_date||dates.deferred_journal_id!==null&&saved.id!==dates.deferred_journal_id)return conflict('legacy posting date differs');
-    }else if(!saved||saved.posting_date!==day)return conflict('legacy posting date differs');
+    }else if(!saved||saved.posting_date!==day||deferral!==null&&deferral.journal_id!==saved.id)return conflict('legacy posting date differs');
     return {journal_id:saved.id,inserted:false};
   }
   // QA 5 ديسمبر: النص الإنجليزي القديم كان بيتمسح في الواجهة فالشاشة تقع على «البيانات اتغيّرت».
@@ -67,6 +71,7 @@ export async function stageLegacy(ctx:LedgerStageCtx,type:LegacyType,id:string,e
   ctx.tx.assert('SELECT 1 FROM ledger_legacy_documents WHERE source_type=?1 AND source_id=?2 AND posting_kind=?3 AND currency=?4 AND instant=?5 AND amount=?6 AND gross=?7 AND discount=?8 AND valid=1',[type,id,d.posting_kind,d.currency,d.instant,d.amount,d.gross,d.discount]);
   ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_legacy_issues WHERE source_type=?1 AND source_id=?2 AND issue<>'missing')",[type,id]);
   const r=type==='payment'?await stagePaymentLedger(ctx,d,expectedLines,allowDeferral):type==='refund'?await stageRefundLedger(ctx,d,expectedLines,allowDeferral):await stageMappedLegacy(ctx,d,day,expectedLines);
+  if(type==='invoice'&&shift!==null&&shift.shiftedFrom!==null)await insertInvoiceDeferral(ctx,id,r.journal_id,shift.shiftedFrom,day);
   return {...r,inserted:true};
 }
 export const LEGACY_SOURCE_LABEL:Record<string,string>={payment:'الدفعات',refund:'المرتجعات',invoice:'الفواتير'};
@@ -117,7 +122,16 @@ export async function invoicePostingDay(ctx:{db:D1Database;now:Date},invoiceDate
 }
 async function invoicePostingDayOf(ctx:LedgerStageCtx,id:string,d:LegacyDocument){
   const own=(await ctx.db.prepare('SELECT invoice_date FROM invoices WHERE id=?1').bind(id).first<{invoice_date:string|null}>())?.invoice_date??null;
-  return own===null?postingDate(ctx.db,d.instant):(await invoicePostingDay(ctx,own)).day;
+  return own===null?{day:await postingDate(ctx.db,d.instant),shiftedFrom:null}:invoicePostingDay(ctx,own);
+}
+interface InvoiceDeferral{original_date:string;posting_date:string;journal_id:string}
+const invoiceDeferral=(db:D1Database,id:string)=>db.prepare('SELECT original_date,posting_date,journal_id FROM invoice_posting_deferrals WHERE invoice_id=?1').bind(id).first<InvoiceDeferral>();
+/** إثبات الزحزحة: بيتكتب مرة واحدة مع القيد نفسه (تاريخ الفاتورة الأصلي، تاريخ الترحيل، وأثر القفل اللي اضطرها). */
+async function insertInvoiceDeferral(ctx:LedgerStageCtx,id:string,journalId:string,original:string,posting:string){
+  const at=ctx.now.toISOString(),reason='closed_period_invoice_shift',deferralId=ulid();
+  const action=await ctx.db.prepare("SELECT a.id FROM period_lock_actions a WHERE a.action='close' AND a.period>=substr(?1,1,7) AND a.period<substr(?2,1,7) ORDER BY a.period DESC,a.version DESC LIMIT 1").bind(original,posting).first<{id:string}>();
+  ctx.tx.run('INSERT INTO invoice_posting_deferrals(id,invoice_id,journal_id,original_date,posting_date,reason_code,period_lock_action_id,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)',
+    [deferralId,id,journalId,original,posting,reason,action?.id??null,at,ctx.tx.actor],{entity:'invoice_posting_deferrals',entityId:deferralId,action:'create',after:{invoice_id:id,journal_id:journalId,original_date:original,posting_date:posting,reason_code:reason}});
 }
 export async function stageNewInvoiceLedger(ctx:LedgerStageCtx,id:string,v:{currency:Currency;total:number;subtotal:number;discount_total:number},invoiceDate?:string){
   if(!await sourceEnabled(ctx.db,'invoice'))return conflict('invoice ledger source disabled','invalid_state');
@@ -128,6 +142,7 @@ export async function stageNewInvoiceLedger(ctx:LedgerStageCtx,id:string,v:{curr
   // التاريخ الوحيد: تاريخ الفاتورة، وإلا يوم المستند زي قبل كده.
   const {day,shiftedFrom}=await invoicePostingDay(ctx,invoiceDate===undefined?await postingDate(ctx.db,d.instant):invoiceDate);
   const j=await stageMappedLegacy(ctx,d,day,lines);
+  if(shiftedFrom!==null)await insertInvoiceDeferral(ctx,id,j.journal_id,shiftedFrom,day);
   return {...j,posting_date:day,shifted_from:shiftedFrom};
 }
 

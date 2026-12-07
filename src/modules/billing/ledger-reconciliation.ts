@@ -63,6 +63,18 @@ export async function readLedgerHealth(ctx:Ctx){
   }))};
 }
 
+/** قراءة سجل التأجيل لمستند واحد: إثبات زحزحة قيد الفاتورة أو تأجيل الدفعة/المرتجع.
+ * قراءة بس — مفيش أي كتابة. ده اللي المحقق بيفتحه لما يشوف فرق تاريخ: الواقعة نفسها، مش حالة القفل الحالية. */
+export async function readPostingDeferrals(ctx:Ctx,input:unknown){
+  await ledgerAuth(ctx);
+  const v=fields(input,['source_type','source_id']),type=v.source_type,id=sourceId(v.source_id);
+  const table=type==='payment'?'payment_posting_deferrals':type==='refund'?'refund_posting_deferrals':type==='invoice'?'invoice_posting_deferrals':null;
+  if(table===null)return invalid('unsupported deferral source type');
+  const key=type==='payment'?'payment_id':type==='refund'?'refund_id':'invoice_id';
+  const deferral=await ctx.db.prepare('SELECT id,'+key+' AS source_id,journal_id,original_date,posting_date,reason_code,period_lock_action_id,created_at,created_by FROM '+table+' WHERE '+key+'=?1').bind(id).first<Record<string,unknown>>();
+  return {source_type:type,source_id:id,deferral:deferral??null};
+}
+
 /** Retry one exact authoritative document, not arbitrary journal facts. No auto-repair of drift,
  * duplicates, orphans or unsupported legacy refund payments. A19 permits a human-authorized
  * missing payment or unlinked historical refund to be explicitly deferred; other closed sources remain blocked. Caller loops missing IDs.

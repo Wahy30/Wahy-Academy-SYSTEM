@@ -6,7 +6,7 @@
   justify-content: space-between;
   padding-inline-start: 16px;
   border-bottom: 1px solid #ced4da;
-  background-color: #fff;
+  background-color: var(--c-surface);
 }
 .o_form_statusbar > .o_statusbar_status {
   display: flex;
@@ -52,7 +52,7 @@
   inset-inline-end: -10px;
   border-top: 16px solid transparent;
   border-bottom: 17px solid transparent;
-  border-inline-start: 11px solid #fff;
+  border-inline-start: 11px solid var(--c-surface);
   transition: border 0.2s ease 0s;
 }
 .o_statusbar_status > .o_arrow_button:not(:first-child)::before {

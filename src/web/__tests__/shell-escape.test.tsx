@@ -113,8 +113,8 @@ it('المنسدلة بتتقفل لو الزر خرج من الشاشة بعد 
 });
 
 it('مؤشر الفوكس على الشريط أبيض، مش لون البراند نفسه', () => {
-  expect(decl('.shell-bar :focus-visible', 'outline')).toBe('2px solid #fff');
-  expect(decl('.shell-bar button:focus-visible', 'box-shadow')).toContain('#ffffff8c');
+  expect(decl('.shell-bar :focus-visible', 'outline')).toBe('2px solid var(--c-on-primary)');
+  expect(decl('.shell-bar button:focus-visible', 'box-shadow')).toContain('color-mix(in srgb, var(--c-on-primary) 55%, transparent)');
   const src = readFileSync(new NodeURL('../shell/ShellBar.tsx', import.meta.url), 'utf8');
   expect(src).toMatch(/'Escape'/);
   expect(src).toMatch(/addEventListener\('resize', reposition\)/);

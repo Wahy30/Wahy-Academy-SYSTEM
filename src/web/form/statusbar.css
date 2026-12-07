@@ -7,7 +7,7 @@
 .wahy-form-state:first-child { border-start-start-radius: 6px; border-end-start-radius: 6px; border-inline-start-width: 1px; }
 .wahy-form-state:last-child { border-start-end-radius: 6px; border-end-end-radius: 6px; }
 /* الحالة الحالية: زي أودو — غامقة ومليانة، والباقي فاتح. */
-.wahy-form-state.active { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 700; }
+.wahy-form-state.active { background: var(--brand); border-color: var(--brand); color: var(--c-on-primary); font-weight: 700; }
 /* قرار 7 ديسمبر 2026: الأزرار بتترص من فوق مش في النص — الزرار اللي مالوش سبب يفضل على نفس سطر إخواته،
    وكل سطر سبب بيفضل تحت الزرار بتاعه بالظبط (كان align-items:center فكان بيزحّ الزرار اللي بلا سبب لنص السطر). */
 .wahy-form-state-actions { display: flex; align-items: flex-start; gap: .4rem; flex-wrap: wrap; }
@@ -45,7 +45,7 @@
   .wahy-form-state:last-child { border-radius: 0; }
   [dir=ltr] .wahy-form-state { clip-path: polygon(0 0, calc(100% - var(--arrow)) 0, 100% 50%, calc(100% - var(--arrow)) 100%, 0 100%, var(--arrow) 50%); }
   [dir=ltr] .wahy-form-state:first-child { clip-path: polygon(0 0, calc(100% - var(--arrow)) 0, 100% 50%, calc(100% - var(--arrow)) 100%, 0 100%); }
-  .wahy-form-state.active { background: var(--brand); color: #fff; }
+  .wahy-form-state.active { background: var(--brand); color: var(--c-on-primary); }
   .wahy-form-state-actions { gap: .3rem; }
   .wahy-form-state-actions > :is(button, a) { padding: .2rem .7rem; font-size: .8rem; border-radius: 4px; }
 }

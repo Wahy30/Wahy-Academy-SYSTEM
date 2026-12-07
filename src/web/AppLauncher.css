@@ -32,7 +32,7 @@
   padding: 32px;
   font-family: var(--font);
   color: var(--ink);
-  background-color: #fff;
+  background-color: var(--c-surface);
   background-image: radial-gradient(ellipse 62% 46% at 50% 42%, color-mix(in srgb, var(--wahy-gold-light) 26%, transparent), transparent 72%);
 }
 .launcher-shell .launcher-outlet > main { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; padding: 0; }
@@ -56,7 +56,7 @@
 @media (max-width: 640px) {
   /* أحمد (5 ديسمبر): أيقونات الموبايل — الدايرة 80 والصورة 48، والليبل 13 زي الديسكتوب. */
   .launcher-page { --launcher-disc-size: 80px; --launcher-image-size: 48px; padding: 24px 18px;
-    background-image: linear-gradient(165deg, color-mix(in srgb, var(--wahy-primary) 7%, #fff), #fff 62%); }
+    background-image: linear-gradient(165deg, color-mix(in srgb, var(--wahy-primary) 7%, var(--c-surface)), var(--c-surface) 62%); }
   .launcher-content { margin-block-start: 2vh; }
   .launcher-label { white-space: nowrap; }
   .launcher-content { gap: 28px; }

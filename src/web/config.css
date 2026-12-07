@@ -6,7 +6,7 @@
 .config-form{color:var(--ink);line-height:1.67;}
 .config-form *{box-sizing:border-box;min-inline-size:0;}
 .config-form button{font-weight:600;}
-.config-form input,.config-form select{font:inherit;width:100%;min-height:40px;padding:.65rem .75rem;background:#fff;border:1px solid var(--border-strong);border-radius:var(--radius);color:var(--ink);}
+.config-form input,.config-form select{font:inherit;width:100%;min-height:40px;padding:.65rem .75rem;background:var(--c-surface);border:1px solid var(--border-strong);border-radius:var(--radius);color:var(--ink);}
 .config-form fieldset{display:grid;gap:.9rem;min-inline-size:0;}
 .config-form legend{font-weight:700;}
 .config-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:1rem;align-items:start;}

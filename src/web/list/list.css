@@ -142,7 +142,7 @@ table.lv-table > thead > tr::before, table.lv-table > tbody > tr::before { conte
 
 .lv-table .lv-sort:hover:not(:disabled) { color: var(--brand-hover); background: transparent; }
 .lv-table thead .lv-sort:hover:not(:disabled) { color: var(--lv-head-ink); text-decoration: underline; }
-.lv-table thead input[type="checkbox"] { accent-color: #fff; }
+.lv-table thead input[type="checkbox"] { accent-color: var(--c-on-primary); }
 
 .lv-table td button.link { padding-inline: 0; min-height: 0; font-weight: 600; }
 
@@ -286,7 +286,7 @@ html[data-layout="list"] main .list-empty, html[data-layout="list"] main .loadin
 
 /* الجدول نفسه — كل جداول صفحات الليست (المكوّن الموحد بكل أشكاله: compact وresponsive وplain). */
 @media (min-width: 701px) {
-  html[data-layout="list"] main table :is(thead th) { height: var(--list-head-h); padding: 0 .6rem; background: var(--lv-head-bg, #F8FAFC); color: var(--lv-head-ink, #64748B); font-size: .75rem; font-weight: 700; border-bottom: 1px solid #E2E8F0; white-space: nowrap; text-align: start; }
+  html[data-layout="list"] main table :is(thead th) { height: var(--list-head-h); padding: 0 .6rem; background: var(--lv-head-bg); color: var(--lv-head-ink); font-size: .75rem; font-weight: 700; border-bottom: 1px solid var(--c-border); white-space: nowrap; text-align: start; }
   html[data-layout="list"] main table tbody :is(td, th) { height: var(--list-row-h); padding: .25rem .6rem; font-size: var(--list-font); line-height: 1.35; border-bottom: 1px solid var(--c-border); vertical-align: middle; }
   html[data-layout="list"] main table tbody tr:hover > :is(td, th) { background: var(--c-tray); }
   html[data-layout="list"] main table tbody tr.lv-selected > :is(td, th) { background: var(--brand-soft); }

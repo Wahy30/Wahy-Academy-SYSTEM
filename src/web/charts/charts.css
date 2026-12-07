@@ -10,7 +10,7 @@
 @container (max-width: 600px) { .chart-line svg { min-width: 100%; } }
 .chart-axis { stroke: var(--c-gold-line); stroke-width: 1; }
 .chart-path { stroke: var(--brand); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
-.chart-dot { fill: var(--gold); stroke: #fff; stroke-width: 1.5; }
+.chart-dot { fill: var(--gold); stroke: var(--c-on-primary); stroke-width: 1.5; }
 .chart-dot:focus { outline: 2px solid var(--brand); }
 .chart-tick { font-size: 11px; fill: var(--c-gold); }
 .chart-value { font-size: 12px; font-weight: 700; fill: var(--brand); }

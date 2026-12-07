@@ -7,7 +7,7 @@
   /* مبنية على tokens.css — متغيرش الألوان هنا، غيّرها هناك. */
   --brand: var(--wahy-primary);
   --brand-hover: var(--wahy-container);
-  --brand-soft: color-mix(in srgb, var(--wahy-container) 10%, #fff);
+  --brand-soft: color-mix(in srgb, var(--wahy-container) 10%, var(--c-surface));
   --brand-ring: color-mix(in srgb, var(--wahy-container) 20%, transparent);
   --gold: var(--wahy-gold);
   --gold-dark: color-mix(in srgb, var(--c-gold) 80%, var(--c-gold-ink));

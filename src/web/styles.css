@@ -286,7 +286,7 @@ table > tfoot > tr::before { content: ''; display: table-cell; border-bottom: 1p
 .config-panel h3, .config-form legend, .billing-panel h3, .billing-form legend { color: var(--ink); }
 .billing-screen label, .billing-dialog label, .billing-field-label { color: var(--ink-2); }
 .billing-screen input, .billing-screen select, .billing-form input, .billing-form select, .billing-dialog select, .billing-dialog textarea { border-color: var(--border-strong); border-radius: var(--radius); min-height: 40px; }
-.section-tabs { display: inline-flex; flex-wrap: wrap; gap: .25rem; padding: .3rem; background: var(--c-paid-border); border: 0; border-radius: 12px; }
+.section-tabs { display: inline-flex; flex-wrap: wrap; gap: .25rem; padding: .3rem; background: var(--c-tray); border: 0; border-radius: 12px; }
 .section-tabs button { background: transparent; color: var(--ink-2); border: 0; box-shadow: none; min-height: 36px; padding: .45rem 1rem; }
 .section-tabs button:hover:not(:disabled) { background: color-mix(in srgb, var(--c-on-primary) 60%, transparent); color: var(--ink); }
 .section-tabs button[aria-pressed=true] { background: var(--c-on-primary); color: var(--brand); box-shadow: var(--shadow-sm); }
@@ -324,7 +324,7 @@ button.ref-link:hover:not(:disabled) { background: var(--brand-soft) !important;
 .drive-link h4 { margin: 0; }
 .drive-steps { margin: 0; padding-inline-start: 1.3rem; display: grid; gap: .45rem; line-height: 1.7; }
 .drive-copy { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .35rem; }
-.drive-copy code { background: var(--surface-2, var(--c-paid-bg)); padding: .3rem .55rem; border-radius: 6px; word-break: break-all; }
+.drive-copy code { background: var(--surface-2, var(--c-tray)); padding: .3rem .55rem; border-radius: 6px; word-break: break-all; }
 .drive-fields { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); align-items: end; }
 .drive-fields label { display: grid; gap: .3rem; font-weight: 600; }
 .drive-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
@@ -343,7 +343,7 @@ td a.start-lesson { margin-top: 0; min-height: 36px; padding: .35rem .9rem; }
 @media (max-width: 600px) { section > a.start-lesson { display: flex; width: 100%; } }
 
 .skeleton { display: grid; gap: .5rem; margin-block-start: .5rem; }
-.skeleton-row { display: block; height: 2rem; border-radius: .375rem; background: linear-gradient(90deg, var(--c-paid-border) 25%, var(--c-paid-bg) 50%, var(--c-paid-border) 75%); background-size: 200% 100%; animation: skeleton-shimmer 1.2s linear infinite; }
+.skeleton-row { display: block; height: 2rem; border-radius: .375rem; background: linear-gradient(90deg, var(--c-border) 25%, var(--c-canvas) 50%, var(--c-border) 75%); background-size: 200% 100%; animation: skeleton-shimmer 1.2s linear infinite; }
 @keyframes skeleton-shimmer { to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .skeleton-row { animation: none; } }
 
@@ -664,7 +664,7 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
    الموبايل: عمود واحد وكل رقم تحت اسمه. */
 .report-page .report-head { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; justify-content: space-between; }
 .report-page .report-facts, .report-page .report-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .5rem .9rem; margin: 0; }
-.report-page .report-facts > div, .report-page .report-numbers > div { background: var(--surface-2, var(--c-info-bg)); border-radius: 8px; padding: .45rem .6rem; }
+.report-page .report-facts > div, .report-page .report-numbers > div { background: var(--surface-2, var(--c-canvas)); border-radius: 8px; padding: .45rem .6rem; }
 .report-page dt { font-size: .78rem; color: var(--muted, var(--c-info-text)); margin: 0 0 .15rem; }
 .report-page dd { margin: 0; font-weight: 600; }
 .report-page .report-badges { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
@@ -684,21 +684,21 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .launcher-bar .shell-notif-btn { background: transparent; border-color: transparent; color: inherit; }
 .shell-notif-badge { position: absolute; top: -5px; inset-inline-end: -5px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; background: var(--wahy-gold); color: var(--c-on-primary); font-size: 10.5px; font-weight: 700; line-height: 17px; text-align: center; }
 .shell-notif-btn.has-critical .shell-notif-badge { background: var(--c-critical-text); }
-.shell-notif-panel { position: absolute; top: calc(100% + 8px); inset-inline-end: 0; z-index: 70; width: min(380px, calc(100vw - 16px)); max-height: 75vh; display: flex; flex-direction: column; background: var(--c-on-primary); color: var(--c-nav); border: 1px solid var(--c-paid-border); border-radius: 10px; box-shadow: 0 10px 28px color-mix(in srgb, var(--c-text-strong) 15%, transparent); overflow: hidden; text-align: start; }
+.shell-notif-panel { position: absolute; top: calc(100% + 8px); inset-inline-end: 0; z-index: 70; width: min(380px, calc(100vw - 16px)); max-height: 75vh; display: flex; flex-direction: column; background: var(--c-on-primary); color: var(--c-nav); border: 1px solid var(--c-border); border-radius: 10px; box-shadow: 0 10px 28px color-mix(in srgb, var(--c-text-strong) 15%, transparent); overflow: hidden; text-align: start; }
 .shell-notif-panel button { box-shadow: none; }
 .notif-head, .notif-foot { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .55rem .8rem; }
-.notif-head { border-bottom: 1px solid var(--c-paid-border); }
-.notif-foot { border-top: 1px solid var(--c-paid-border); justify-content: flex-start; flex-wrap: wrap; }
+.notif-head { border-bottom: 1px solid var(--c-border); }
+.notif-foot { border-top: 1px solid var(--c-border); justify-content: flex-start; flex-wrap: wrap; }
 .shell-notif-panel .link { background: none; border: 0; padding: 0; min-height: 0; color: var(--wahy-primary); font-size: 12px; text-decoration: underline; }
 .shell-notif-panel .link:disabled { color: var(--c-muted); text-decoration: none; }
 .notif-live { list-style: none; margin: 0; padding: .35rem .5rem; background: var(--c-surface); border-bottom: 1px solid var(--c-gold-soft); }
 .notif-live button { width: 100%; display: flex; align-items: center; gap: .5rem; background: none; border: 0; padding: .3rem .3rem; min-height: 0; color: inherit; text-align: start; font-size: 12.5px; }
 .notif-live small { margin-inline-start: auto; color: var(--wahy-gold); font-size: 11px; white-space: nowrap; }
-.notif-filters { display: flex; gap: .25rem; padding: .4rem .6rem; border-bottom: 1px solid var(--c-paid-border); }
+.notif-filters { display: flex; gap: .25rem; padding: .4rem .6rem; border-bottom: 1px solid var(--c-border); }
 .notif-filters button { background: none; border: 1px solid transparent; border-radius: 999px; padding: .15rem .65rem; min-height: 0; font-size: 12px; color: var(--c-text-strong); }
-.notif-filters button.active { background: var(--c-paid-border); border-color: var(--c-paid-border); color: var(--wahy-primary); font-weight: 700; }
+.notif-filters button.active { background: var(--c-paid-bg); border-color: var(--c-paid-border); color: var(--wahy-primary); font-weight: 700; }
 /* فلتر التصنيف في مركز الإشعارات (قرار 7 ديسمبر): «مالية/أعمال» تصنيف بيتفلتر من هنا. */
-.notif-category { display: flex; align-items: center; gap: .4rem; padding: .35rem .6rem; border-bottom: 1px solid var(--c-paid-border); font-size: 12px; color: var(--c-text-strong); }
+.notif-category { display: flex; align-items: center; gap: .4rem; padding: .35rem .6rem; border-bottom: 1px solid var(--c-border); font-size: 12px; color: var(--c-text-strong); }
 .notif-category select { min-height: 28px; padding: .1rem .4rem; font-size: 12px; }
 .notif-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
 .notif-day { padding: .45rem .8rem .2rem; font-size: 11px; font-weight: 700; color: var(--c-muted); }

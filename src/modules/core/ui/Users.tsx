@@ -163,7 +163,7 @@ export function Users({ meId }: { meId: string }) {
               ) : (
                 <span><button type="button" className="link" onClick={() => setEmailDraft({ id: u.id, value: '' })}>ضيف الإيميل</button><span className="hint">مطلوب لاستعادة كلمة السر</span></span>
               ))}</>},
-        {key:'role',label:'الدور',render:u=><>
+        {key:'role',label:'الدور',headerClassName:'lv-sticky-end',cellClassName:'lv-sticky-end',render:u=><>
                 {roleEdit === u.id && u.id !== meId ? (
                   <select autoFocus aria-label={`دور المستخدم: ${u.name}`} value={u.role} disabled={patching || needsReload} onChange={(e) => { setRoleEdit(null); void patch(u, { role: e.target.value as Role }); }} onBlur={() => setRoleEdit(null)}>
                     {ROLES.map((r) => (
@@ -187,7 +187,7 @@ export function Users({ meId }: { meId: string }) {
                 </button>
                 {(u.id === meId || patching || needsReload) && <DisabledReason id={'user-toggle-' + u.id}>{u.id === meId ? 'مش ممكن تغيّر حالة حسابك بنفسك.' : 'فيه تحديث شغال، استنى لما يخلص.'}</DisabledReason>}
               </>},
-        {key:'actions',label:'إجراءات',headerClassName:'cell-actions',cellClassName:'cell-actions',render:u=><>
+        {key:'actions',label:'إجراءات',width:'var(--lv-actions-w)',headerClassName:'cell-actions',cellClassName:'cell-actions',render:u=><>
                 <details className="row-menu">
                   <summary aria-label={`إجراءات ${u.name}`}>⋯</summary>
                   <div className="row-menu-panel">

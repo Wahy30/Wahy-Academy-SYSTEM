@@ -74,6 +74,7 @@ export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
       const a=region.getBoundingClientRect(), b=target.getBoundingClientRect(), left=b.left<a.left?b.left-a.left:b.right>a.right?b.right-a.right:0;
       if (left) region.scrollBy({left,behavior:'instant'});
     }} role={actionsScroll?'region':undefined} aria-label={actionsScroll?'إجراءات قابلة للتمرير أفقيًا':undefined} tabIndex={actionsScroll?0:undefined}>
+      {cfg.create}
       {cfg.export && <button type="button" className="secondary" {...panelExportProps(cfg.export, exportId)}>
         {cfg.export.label ?? text.exportVisible}
       </button>}

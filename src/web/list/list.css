@@ -91,8 +91,10 @@ table.lv-table > thead > tr::before, table.lv-table > tbody > tr::before { conte
 
 .lv-table { width: 100%; border-collapse: collapse; font-size: var(--list-font); }
 
-/* رأس زي أودو (7 ديسمبر): أبيض، عنوان غامق بحجم الصفوف، وخط أغمق تحته. */
-.lv-table thead th { position: sticky; top: 0; z-index: 2; height: var(--list-head-h); padding: 0 .6rem; background: var(--surface); border-bottom: 1px solid var(--border-strong); color: var(--ink); font-weight: 700; font-size: var(--list-font); text-align: start; white-space: nowrap; }
+/* رأس الجدول (طلب أحمد 7 ديسمبر مساءً): ثابت فوق وبلون الهوية بدرجة أغمق شوية من الشريط، والعنوان أبيض.
+   اللون في متغير واحد عشان كل خلايا الرأس (العادية و«#» والمثبتة) تاخده من مكان واحد. */
+.lv-table { --lv-head-bg: color-mix(in srgb, var(--brand) 88%, #000); --lv-head-ink: #fff; }
+.lv-table thead th { position: sticky; top: 0; z-index: 2; height: var(--list-head-h); padding: 0 .6rem; background: var(--lv-head-bg); border-bottom: 0; color: var(--lv-head-ink); font-weight: 700; font-size: var(--list-font); text-align: start; white-space: nowrap; }
 
 .lv-table tbody td { height: var(--list-row-h); padding: 0 .6rem; border-bottom: 1px solid #eceff0; vertical-align: middle; }
 
@@ -110,13 +112,13 @@ table.lv-table > thead > tr::before, table.lv-table > tbody > tr::before { conte
 /* عمود مثبّت على حافة الجدول (inline-end = الشمال في RTL): آلية واحدة لأي عمود يتحبس،
    والإزاحة من --lv-sticky-offset عشان أكتر من عمود يتحبسوا ورا بعض من غير تراكب (قرار الأب 7 ديسمبر). */
 .lv-table .lv-sticky-end { position: sticky; inset-inline-end: var(--lv-sticky-offset, 0); z-index: 2; background: var(--surface); box-shadow: inset 1px 0 0 var(--border); }
-.lv-table thead th.lv-sticky-end { z-index: 5; background: var(--surface-2); }
+.lv-table thead th.lv-sticky-end { z-index: 5; background: var(--lv-head-bg); }
 .lv-table tbody tr:hover td.lv-sticky-end, .lv-table tbody tr.lv-selected td.lv-sticky-end { background: var(--brand-soft); }
 
 /* عمود «#» (طلب أحمد 5 ديسمبر): رقم الصف وبيتثبت مع الهيدر وقت السكرول الأفقي. */
 .lv-table .lv-num { width: 3.1rem; min-width: 3.1rem; text-align: end; font-variant-numeric: tabular-nums; color: var(--muted); background: var(--surface); }
 
-.lv-table thead th.lv-num { z-index: 4; inset-inline-start: 0; }
+.lv-table thead th.lv-num { z-index: 4; inset-inline-start: 0; background: var(--lv-head-bg); color: var(--lv-head-ink); }
 
 .lv-table tbody td.lv-num { position: sticky; inset-inline-start: 0; z-index: 1; }
 
@@ -138,6 +140,8 @@ table.lv-table > thead > tr::before, table.lv-table > tbody > tr::before { conte
 .lv-table .lv-sort { background: transparent; border: 0; box-shadow: none; padding: 0; color: inherit; font: inherit; font-weight: 700; min-height: 0; display: inline-flex; gap: .2rem; }
 
 .lv-table .lv-sort:hover:not(:disabled) { color: var(--brand-hover); background: transparent; }
+.lv-table thead .lv-sort:hover:not(:disabled) { color: var(--lv-head-ink); text-decoration: underline; }
+.lv-table thead input[type="checkbox"] { accent-color: #fff; }
 
 .lv-table td button.link { padding-inline: 0; min-height: 0; font-weight: 600; }
 
@@ -222,7 +226,8 @@ main table.lv-table { overflow: visible; }
        على حاوية الصفحة، مش إزاحة جوه الجدول. */
     inset-block-start: 0;
     z-index: 3;
-    background: var(--surface); /* أبيض زي أودو (7 ديسمبر) */
+    background: var(--lv-head-bg, var(--surface));
+    color: var(--lv-head-ink, inherit);
   }
 }
 
@@ -280,18 +285,27 @@ html[data-layout="list"] main .list-empty, html[data-layout="list"] main .loadin
 
 /* الجدول نفسه — كل جداول صفحات الليست (المكوّن الموحد بكل أشكاله: compact وresponsive وplain). */
 @media (min-width: 701px) {
-  html[data-layout="list"] main table :is(thead th) { height: var(--list-head-h); padding: 0 .6rem; background: var(--surface); color: var(--ink); font-size: var(--list-font); font-weight: 700; border-bottom: 1px solid var(--border-strong); white-space: nowrap; text-align: start; }
+  html[data-layout="list"] main table :is(thead th) { height: var(--list-head-h); padding: 0 .6rem; background: var(--lv-head-bg, var(--surface)); color: var(--lv-head-ink, var(--ink)); font-size: var(--list-font); font-weight: 700; border-bottom: 1px solid var(--border-strong); white-space: nowrap; text-align: start; }
   html[data-layout="list"] main table tbody :is(td, th) { height: var(--list-row-h); padding: .25rem .6rem; font-size: var(--list-font); line-height: 1.35; border-bottom: 1px solid #eceff0; vertical-align: middle; }
   html[data-layout="list"] main table tbody tr:hover > :is(td, th) { background: #f4f6f6; }
   html[data-layout="list"] main table tbody tr.lv-selected > :is(td, th) { background: var(--brand-soft); }
   html[data-layout="list"] main table :is(th, td):first-child { padding-inline-start: 1rem !important; }
   html[data-layout="list"] main table :is(th, td):last-child { padding-inline-end: 1rem !important; }
   html[data-layout="list"] main .families-table :is(th, td).families-name { background: var(--surface); }
-  html[data-layout="list"] main table .lv-num { color: var(--muted); background: inherit; font-weight: 400; }
-  html[data-layout="list"] main table thead th .lv-sort { font-weight: 700; color: var(--ink); }
+  html[data-layout="list"] main table tbody .lv-num { color: var(--muted); background: inherit; font-weight: 400; }
+  html[data-layout="list"] main table thead th .lv-sort { font-weight: 700; color: inherit; }
   html[data-layout="list"] main table :is(.cell-sub) { font-size: .74rem; }
   html[data-layout="list"] main table :is(td, th) :is(button.link, a.link) { min-height: 0; padding-block: 0; line-height: 1.35; }
   /* عمود «#» العام (عدّاد CSS على الجداول القديمة) بنفس شكل الليست: أبيض وخفيف */
   html[data-layout="list"] main table > thead > tr::before { background: var(--surface); color: var(--muted); border-bottom: 1px solid var(--border-strong); font-size: var(--list-font); padding-inline: 1rem .4rem; }
   html[data-layout="list"] main table > tbody > tr::before { background: inherit; border-bottom: 1px solid #eceff0; font-weight: 400; font-size: .78rem; padding-inline: 1rem .4rem; }
+}
+
+/* هيدر الجدول ثابت (طلب أحمد 7 ديسمبر مساءً): كان بيطلع مع الصفحة لأن .list-view عليها overflow-x:auto،
+   فبقت هي حاوية الـsticky وهي مش بتتمرر رأسيًا — top:0 جواها مالوش أثر والصفحة هي اللي بتتمرر.
+   على صفحات الليست (ديسكتوب) الأعمدة بتلف بدل ما تعمل سكرول أفقي (1890aa8d)، فالحاوية مش محتاجة تمرير:
+   بترجع عادية، والرأس بيلتصق في الشاشة تحت التوب بار وشريط التحكم — نفس المسافة اللي scroll-padding بيستخدمها. */
+@media (min-width: 701px) {
+  html[data-layout="list"] .list-view { overflow: visible; }
+  html[data-layout="list"] .list-view .lv-table thead th { top: calc(var(--shell-bar-h, 0px) + var(--cp-h, 0px)); }
 }

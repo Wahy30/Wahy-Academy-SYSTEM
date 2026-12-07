@@ -7,7 +7,7 @@ import type { Crumb, PanelConfig } from '../control-panel/types';
 import { resolveTrail } from '../routes/resolve';
 import { Breadcrumbs } from '../Breadcrumbs';
 import { isListLayout } from '../list/layout';
-import { PageDescriptionCtx, type DescriptionRenderer } from '../page-description';
+import { ListLayoutCtx, PageDescriptionCtx, type DescriptionRenderer } from '../page-description';
 // قرار أحمد 7 ديسمبر: شريط واحد بشكل واحد في كل الشاشات (شكل الفواتير). بقى في كل صفحة، فمبقاش فيه فايدة من التحميل المتأخر.
 import OdooControlPanel from '../ControlPanel';
 
@@ -73,7 +73,7 @@ export function PanelHost({ page, args, familyId, onNavigate, me, children }: { 
   </PanelCtx.Provider>;
   return <PanelCtx.Provider value={store}>
     <ControlPanel innerRef={setPanel} page={page} args={args} familyId={familyId} cfg={cfg} onNavigate={onNavigate} me={me} />
-    {children}
+    <ListLayoutCtx.Provider value={listLayout}>{children}</ListLayoutCtx.Provider>
   </PanelCtx.Provider>;
 }
 

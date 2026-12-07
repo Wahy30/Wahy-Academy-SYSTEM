@@ -15,6 +15,7 @@ import { csvFilename, downloadCsv, downloadServerFile, toCsv } from '../../../we
 import { moneyText } from './money';
 import { Money, ReturnedVoidNote, UnavailableInline, noInvoiceReference, settlementLabels } from './parts';
 import { StatusPill } from '../../../web/status/StatusPill';
+import { ActionButton, LOCAL_ACTION } from '../../../web/actions';
 import { settlementPillTone } from '../ribbon-state';
 // مصدر واحد لنص التسوية ودرجتها: الحقل المشتق (`settlement`) لو موجود، وإلا تسمية الحالة القديمة
 // (ردود قديمة من غير `settlement`) — عشان الشارة والعمود والتجميع ما يختلفوش على نفس السطر.
@@ -58,11 +59,13 @@ export function useInvoiceListState(){
   return {status,setStatus,settlement,setSettlement,documentFilter,setDocumentFilter,cursors,setCursors,search,setSearch,sort,setSort,groupBy,setGroupBy,exportError,setExportError,selected,setSelected,draftPage,setDraftPage,viewOverride,setViewOverride};
 }
 
-export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDraft }: {
+export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDraft, onCreateInvoice }: {
   state: ReturnType<typeof useInvoiceListState>; me: Me; revision: number;
   name: (id: string, fromRow?: string | null, state?: string | null) => string;
   onOpenInvoice: (id: string) => void;
   onEditDraft: (familyId: string, draftId?: string) => void;
+  /** «إنشاء فاتورة»: بيفتح شاشة الإصدار من اختيار الأسرة. مش موجود = الحساب مالوش صلاحية الإصدار. */
+  onCreateInvoice?: () => void;
 }) {
   const {status,setStatus,settlement,setSettlement,documentFilter,setDocumentFilter,cursors,setCursors,search,setSearch,sort,setSort,groupBy,setGroupBy,exportError,setExportError,selected,setSelected,draftPage,setDraftPage,viewOverride,setViewOverride}=state;
   const defaultView=useDefaultView();
@@ -218,6 +221,7 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
   const to = invoicesRows.length ? offset + invoicesRows.length : 0;
   useToolbar({
     onFocusResults: () => results.current?.focus(),
+    create: onCreateInvoice && <ActionButton action={LOCAL_ACTION} tone="primary" label="إنشاء فاتورة" onClick={onCreateInvoice} />,
     actions: <>
       {exportError && <span className="billing-notice" role="alert">{exportError}</span>}
       <button type="button" className="billing-secondary" onClick={invoicePage.reload}>{text.refreshList}</button>
@@ -289,8 +293,6 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
       <ErrorState message={draftsRes.resource.message} retry={draftsRes.reload} />}
     {selected.length > 0 && <p className="hint" role="status">{selected.length} محددة. <button type="button" className="link" onClick={() => setSelected([])}>إلغاء التحديد</button></p>}
     {status === 'draft' && draftList.length > 0 && <p className="hint">المسودات مش محسوبة في إجمالي الفواتير.</p>}
-    {/* قرار أحمد ٧ ديسمبر ٢٠٢٦: القايمة بتشمل فواتير أسر ممسوحة، وأعمار الديون بتستثنيها — السطر ده بيمنع الفرق يبان كأنه خطأ. */}
-    <p className="hint">القايمة بتشمل فواتير الأسر الممسوحة (بياناتها اتشالت واسمها بيظهر «محذوف»)، وأعمار الديون بتستثنيها — فإجمالي هنا ممكن يزيد عن إجمالي هناك.</p>
     {(page || status === 'draft') && <ListView
       label={status === 'draft' ? 'مسودات' : 'الفواتير'}
       rows={status === 'draft' ? draftWindow : sorted}

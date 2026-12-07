@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Permission } from '../contracts/permissions';
-import { usePageDescription } from './page-description';
+import { ListLayoutCtx, usePageDescription } from './page-description';
 import type { Me } from './api';
 import { can } from './access';
 import { WEEKDAYS, type Label } from './labels';
@@ -24,8 +24,11 @@ export function PageHeader({ title, action, children }: { title?: string; action
   const routeTitle = usePageTitle();
   const heading = title ?? routeTitle ?? undefined;
   // الوصف بيروح لشريط التحكم (تحت المسار) لما يكون موجود؛ الشاشات اللي مالهاش شريط بتطبعها زي الأول.
-  const inPanel = usePageDescription(children);
-  return <header className="screen-heading"><div>{heading && <h2>{heading}</h2>}{!inPanel && children}</div>{action}</header>;
+  const listLayout = useContext(ListLayoutCtx);
+  const inPanel = usePageDescription(listLayout ? null : children);
+  // صفحة الليست: العنوان في المسار والوصف مش بيتعرض، فلو مفيش زرار الهيدر مالوش وجود (من غير فراغ فوق الجدول).
+  if (listLayout && !action) return null;
+  return <header className="screen-heading"><div>{heading && <h2>{heading}</h2>}{!inPanel && !listLayout && children}</div>{action}</header>;
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it

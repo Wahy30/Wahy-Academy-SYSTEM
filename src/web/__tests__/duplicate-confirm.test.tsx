@@ -132,3 +132,55 @@ it('اسم الأسرة المكرر بيسأل الأول، والإعادة ب
     if (closeD) Object.defineProperty(HTMLDialogElement.prototype, 'close', closeD); else Reflect.deleteProperty(HTMLDialogElement.prototype, 'close');
   }
 });
+
+// 8 ديسمبر 2026: مسار إضافة الطفل جوه بطاقة الأسرة كان لسه بيقف عند الرفض من غير أي مخرج.
+const FAM_ID = '01JFAMABCDEFGHJKMNPQRSTVWX';
+const CARD = {
+  family: { id: FAM_ID, parent_name: 'أسرة تجريبية', stage_key: 'new', assignee_id: 'fictional-owner', priority: 'warm', source_key: 'facebook', next_step: 'مكالمة', next_step_at: null, created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z', email: null, country: 'EG', state_city: null, language: 'ar', notes: null, timezone_source: 'auto', anonymized_at: null, merged_into_id: null, deleted_at: null, contact_opt_out: false, out_of_market: false },
+  contacts: [], children: [], qualification_answers: [], objections: [],
+};
+
+it('اسم الطفل المكرر جوه بطاقة الأسرة بيسأل الأول، والإعادة بتروح بعلم confirm_duplicate', async () => {
+  const { FamilyDetail } = await import('../../modules/families/ui/FamilyDetail');
+  const { FAMILY_CATALOGS } = await import('../../modules/families/ui/client');
+  posts = [];
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    const p = new URL(url, 'https://fictional.test').pathname;
+    if (p === '/api/families/' + FAM_ID + '/children' && init?.method === 'POST') {
+      posts.push({ body: JSON.parse(String(init.body)) as Record<string, unknown> });
+      if (posts.length === 1) return json({ error: { code: 'conflict', reason: 'possible_duplicate', message: 'duplicate' } }, 409);
+      return json({ family: CARD.family, contacts: [], children: [], qualification_answers: [], objections: [] }, 201);
+    }
+    if (p === '/api/families/' + FAM_ID) return json(CARD);
+    if (p.startsWith('/api/settings/labels/')) return json({ labels: [] });
+    return json({});
+  }));
+  const showD = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal');
+  const closeD = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'close');
+  Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, writable: true, value: function (this: HTMLDialogElement) { this.setAttribute('open', ''); } });
+  Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, writable: true, value: function (this: HTMLDialogElement) { this.removeAttribute('open'); } });
+  try {
+    await act(async () => root.render(<FamilyDetail me={me} id={FAM_ID} labels={Object.fromEntries(FAMILY_CATALOGS.map((k) => [k, []])) as never} onBack={() => {}} />));
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    const addChild = [...host.querySelectorAll('button')].find((b) => b.textContent === 'إضافة طفل')!;
+    await act(async () => addChild.click());
+    await type(host.querySelector<HTMLInputElement>('form.sales-form input')!, 'يوسف');
+    const save = host.querySelector<HTMLButtonElement>('form.sales-form button.primary-action')!;
+    await act(async () => save.click());
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(posts).toHaveLength(1);
+    expect(posts[0]!.body.confirm_duplicate).toBeUndefined();
+    const dialog = host.querySelector('dialog[open]');
+    expect(dialog, 'دايلوج التأكيد').not.toBeNull();
+    expect(dialog!.textContent).toContain('فيه سجل بنفس الاسم');
+    const confirm = [...dialog!.querySelectorAll('button')].find((b) => b.textContent === 'أضفه')!;
+    await act(async () => confirm.click());
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(posts).toHaveLength(2);
+    expect(posts[1]!.body.confirm_duplicate).toBe(true);
+    expect(posts[1]!.body.name).toBe('يوسف');
+  } finally {
+    if (showD) Object.defineProperty(HTMLDialogElement.prototype, 'showModal', showD); else Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
+    if (closeD) Object.defineProperty(HTMLDialogElement.prototype, 'close', closeD); else Reflect.deleteProperty(HTMLDialogElement.prototype, 'close');
+  }
+});

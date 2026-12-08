@@ -37,6 +37,7 @@ export function FamilyDetail({me,id,labels,onBack,onOpenInvoice,onOpenStatement}
   // التأكيد ودليل رجوع الموافقة داخل الشاشة بدل window.confirm/window.prompt (مرحلة D).
   const {ask,askReason,node:dialogNode}=useConfirm();
   const mutation=useMutation(),[notice,setNotice]=useState<string|null>(null),[reviewing,setReviewing]=useState(false);
+  const [duplicateName,setDuplicateName]=useState(false);
   // 8 ديسمبر 2026: فورم تعديل البطاقة بقى مدخل هيستوري — الرجوع بيقفله ويفضل على البطاقة،
   // ولو فيه تعديل مش محفوظ بيسأل قبل ما يضيّعه. الحالة بتتقرا من الفورم نفسه (prop) مش من الشاشة.
   const [formDirty,setFormDirty]=useState(false);
@@ -47,15 +48,24 @@ export function FamilyDetail({me,id,labels,onBack,onOpenInvoice,onOpenStatement}
   const editing=edit.open!==null;
   async function askDiscard(){if(await ask({title:'فيه تعديل مش محفوظ',body:'لو رجعت دلوقتي، اللي كتبته في بطاقة الأسرة هيتلغي.',confirmLabel:'سيب التعديل'}))edit.closePanel();}
   useEffect(()=>{if(!editing)return;const el=formRef.current;if(!el)return;el.scrollIntoView?.({block:'start',behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});el.querySelector<HTMLElement>('input,select,textarea')?.focus({preventScroll:true});},[editing]);
-  async function submit(c:Change){
+  async function submit(c:Change,confirmed=false){
     if(resource.status!=='ready'||!editFamily(me,resource.data.family)||!seePhones(me)||mutation.uncertain)return;
     const f=resource.data.family;
     setNotice(null);const result=await mutation.run(s=>changeFamily(me,f,c,s));
-    if(result.status==='success'){edit.closePanel();setNotice('اتحفظ.');reload();}
+    if(result.status==='success'){setDuplicateName(false);edit.closePanel();setNotice('اتحفظ.');reload();}
+    // 8 ديسمبر 2026: إضافة طفل باسم طفل مسجّل في نفس الأسرة بيرجع possible_duplicate، والواجهة كانت بتقف عند نص خام.
+    // نفس قاعدة شاشة الإنشاء: سؤال بكومبونت التأكيد، والإعادة بعلم confirm_duplicate في نفس الطلب.
+    if(result.status==='error'&&result.reason==='possible_duplicate'&&!confirmed){
+      setDuplicateName(true);
+      if(await ask({title:'فيه سجل بنفس الاسم',body:'فيه طفل مسجّل بنفس الاسم في الأسرة دي. لو ده طفل تاني فعلًا، أكّد الإضافة.',confirmLabel:'أضفه'}))
+        await submit({...c,body:{...c.body,confirm_duplicate:true}},true);
+      return;
+    }
     if(result.status==='error'){setNotice(result.message);if(result.code==='conflict'){edit.closePanel();reload();}}
   }
   return <section><FormViewLayout record aside={resource.status==='ready'&&canReadChatter(me,'family')&&<ChatterAside me={me} entityType="family" entityId={id}/>}><FormSheet><div className="screen-actions"><button className="link" type="button" disabled={mutation.pending} onClick={onBack}>رجوع للأسر</button><button className="link" type="button" disabled={mutation.pending||mutation.uncertain} onClick={()=>{setNotice(null);edit.closePanel();reload();}}>تحديث بطاقة الأسرة</button></div>
-    {notice&&<p className="note" role="status">{notice}</p>}
+    {notice&&!duplicateName&&<p className="note" role="status">{notice}</p>}
+    {duplicateName&&!mutation.pending&&<p className="hint" role="status">الاسم متكرر — الإضافة محتاجة تأكيدك.</p>}
     {mutation.uncertain&&<ErrorState code={mutation.code ?? 'result_uncertain'}/>}
     {mutation.uncertain&&!reviewing&&<button type="button" onClick={()=>{edit.closePanel();setReviewing(true);reload();}}>مراجعة البيانات من النظام</button>}
     {mutation.uncertain&&reviewing&&resource.status==='ready'&&<button type="button" onClick={()=>{mutation.resetAfterReview();setReviewing(false);}}>راجعت البيانات، السماح بالتعديل</button>}

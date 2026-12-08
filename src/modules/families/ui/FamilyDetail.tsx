@@ -79,7 +79,9 @@ export function FamilyDetail({me,id,labels,onBack,onOpenInvoice,onOpenStatement}
     })()}
     {/* أداء (بند 2، 5 ديسمبر): كشف الحساب بيبدأ طلبه بالتوازي مع قراءة بطاقة الأسرة — مش مستني البطاقة،
         لأن اللي محتاجه هو معرّف الأسرة اللي في المسار أصلًا. قبل كده كان تسلسل: بطاقة (≈310ms) ثم كشف (≈590ms). */}
-    <FamilyStatement me={me} familyId={id} onOpenInvoice={onOpenInvoice} onOpenFull={onOpenStatement?()=>onOpenStatement(id):undefined}/>
+    {/* الكارت بيتطلب بالتوازي مع البطاقة (أداء)، بس مش بيترندر لو قراءة الأسرة نفسها فشلت:
+        سجل مش موجود مش معناه إن كشفه موجود — وكان بيطلع تنبيهين متطابقين لنفس الـ404. */}
+    {resource.status!=='error'&&<FamilyStatement me={me} familyId={id} onOpenInvoice={onOpenInvoice} onOpenFull={onOpenStatement?()=>onOpenStatement(id):undefined}/>}
     {resource.status==='ready'&&(()=>{const {family:f,contacts,children,qualification_answers,objections}=resource.data,phones=seePhones(me),writable=editFamily(me,f)&&phones,busy=mutation.pending||mutation.uncertain;
       return <>
       <FamilyPaymentRequest me={me} family={f}/>

@@ -65,6 +65,19 @@ describe('families sales guards',()=>{
     });
   }
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // (٢) ٨ ديسمبر ٢٠٢٦: أسرة مش موجودة كانت بتطلع تنبيهين متطابقين — واحد لقراءة الأسرة، وواحد لكشف الحساب
+  // اللي كان بيترندر بره أي حارس. السبب: كارت لسجل مش موجود. الحل: الكارت ما يترندرش لو قراءة الأسرة فشلت.
+  it('أسرة مش موجودة: تنبيه واحد بس وكارت الكشف مش موجود',async()=>{
+    const gone={error:{code:'not_found',message:'fictional-private-note',reason:'record_gone'}};
+    vi.stubGlobal('fetch',vi.fn(async(url:string)=>{const u=new URL(url,'https://example.invalid');
+      if(u.pathname.startsWith('/api/settings/labels/'))return response({labels:[]});
+      if(u.pathname==='/api/users')return response({users:staff});
+      return response(gone,404);}));
+    await render('owner',id);
+    await act(async()=>{await new Promise(r=>setTimeout(r,0));});
+    expect(host.querySelectorAll('[role="alert"]')).toHaveLength(1);
+    expect(host.querySelector('.family-statement')).toBeNull();
+  });
   it('names every rendered family list, creation and detail form control in Arabic',async()=>{
     await render('owner');expectArabicControlNames(host,3);
     await click('إضافة أسرة');expectArabicControlNames(host,15);

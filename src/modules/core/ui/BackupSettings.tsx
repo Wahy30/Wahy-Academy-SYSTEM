@@ -5,6 +5,7 @@ import { useResource } from '../../../web/useResource';
 import { formatInstant } from '../../../web/format';
 import { ConfigGroup } from './ConfigGroup';
 import { ErrorState, LoadingState } from '../../../web/components';
+import { TextField } from '../../../web/form';
 
 type Link = { source: 'secrets' | 'screen' | null; client_saved: boolean; client_id: string | null; linked: boolean; linking: boolean; error: string | null; linked_at: string | null };
 type Status = { enabled: boolean; every_days: number; keep_count: number; configured: boolean; missing: string[]; can_link: boolean; link: Link; last: { status: string; date: string | null; finished_at: string | null; files: number; rows: number; error: string | null } | null };
@@ -63,8 +64,8 @@ export function BackupSettings({ me }: { me: Me }) {
           <li>انسخ معرّف التطبيق والمفتاح السري للتطبيق وحطهم هنا:</li>
         </ol>
         <div className="drive-fields">
-          <label>معرّف التطبيق<input dir="ltr" value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder="1234-abc.apps.googleusercontent.com" autoComplete="off" /></label>
-          <label>المفتاح السري للتطبيق<input dir="ltr" type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" /></label>
+          <TextField label="معرّف التطبيق" dir="ltr" value={clientId} onChange={setClientId} placeholder="1234-abc.apps.googleusercontent.com" autoComplete="off" />
+          <TextField label="المفتاح السري للتطبيق" dir="ltr" type="password" value={secret} onChange={setSecret} autoComplete="off" />
           <button type="button" disabled={busy || !clientId.trim() || !secret.trim()} onClick={() => void saveClient()}>احفظ</button>
           {editClient && <button type="button" className="config-secondary" onClick={() => setEditClient(false)}>إلغاء</button>}
         </div>

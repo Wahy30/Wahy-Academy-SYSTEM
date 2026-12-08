@@ -5,6 +5,7 @@ import { FileField } from '../../../web/components';
 import type { AcademyInfo } from '../../billing/ui/invoice/invoice-image';
 import { profileProblem } from '../../../shared/academy-profile';
 import { normalizeAcademy } from '../../billing/ui/invoice/academy';
+import { CheckField, TextField } from '../../../web/form';
 
 const FIELDS: { key: Exclude<keyof AcademyInfo, 'logo_has_name'>; label: string; hint?: string; dir?: 'ltr'; area?: boolean }[] = [
   { key: 'name', label: 'اسم الأكاديمية (عربي)' },
@@ -48,10 +49,14 @@ export function AcademySettings({ canEdit }: { canEdit: boolean }) {
   return <section className="config-panel" aria-labelledby="academy-h"><h3 id="academy-h">بيانات الأكاديمية</h3>
     <p className="config-note">الفواتير بتقرأ الاسم والشعار والتواصل من هنا. الحقل الفاضي مش بيظهر. التعديل للمالك بس.</p>
     {form && <form noValidate onSubmit={save} className="academy-form">
-      {FIELDS.map(f => <label key={f.key}>{f.label}{f.area
-        ? <textarea value={form[f.key]} maxLength={400} disabled={!canEdit || busy} onChange={e => setForm({ ...form, [f.key]: e.target.value })} />
-        : <input value={form[f.key]} dir={f.dir} maxLength={200} disabled={!canEdit || busy} onChange={e => setForm({ ...form, [f.key]: e.target.value })} />}{f.hint && <small>{f.hint}</small>}</label>)}
-      <label><span><input type="checkbox" checked={form.logo_has_name} disabled={!canEdit || busy} onChange={e => setForm({ ...form, logo_has_name: e.target.checked })} /> الشعار فيه اسم الأكاديمية</span><small>لو مفعّلة مش بيتكرر الاسم جنب الشعار في الفاتورة.</small></label>
+      {FIELDS.map(f => f.area
+        ? <label key={f.key}>{f.label}<textarea value={form[f.key]} maxLength={400} disabled={!canEdit || busy} onChange={e => setForm({ ...form, [f.key]: e.target.value })} />{f.hint && <small>{f.hint}</small>}</label>
+        : <TextField key={f.key} label={f.label} value={form[f.key]} dir={f.dir} maxLength={200} disabled={!canEdit || busy}
+            reason={!canEdit ? 'التعديل للمالك بس.' : busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} help={f.hint}
+            onChange={v => setForm({ ...form, [f.key]: v })} />)}
+      <CheckField ariaLabel="الشعار فيه اسم الأكاديمية" label="الشعار فيه اسم الأكاديمية" checked={form.logo_has_name} disabled={!canEdit || busy}
+        reason={!canEdit ? 'التعديل للمالك بس.' : busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} help="لو مفعّلة مش بيتكرر الاسم جنب الشعار في الفاتورة."
+        onChange={v => setForm({ ...form, logo_has_name: v })} />
       <div className="academy-logo-upload">
         <span>الشعار الحالي:</span> <img src={form.logo_url} alt="الشعار الحالي" style={{ maxHeight: 48, verticalAlign: 'middle' }} />
         {canEdit && (logoBusy ? <span className="hint">بيترفع…</span> : <FileField label="رفع شعار جديد" accept="image/png,image/jpeg,image/webp" disabled={logoBusy || busy} onFile={f => void uploadLogo(f)} />)}

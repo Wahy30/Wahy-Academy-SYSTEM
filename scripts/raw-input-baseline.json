@@ -1,6 +1,6 @@
 {
   "frozen_at": "local",
-  "max": 34,
+  "max": 31,
   "version": 2,
   "note": "قايمة متجمّدة لملفات الشاشات اللي لسه بتكتب عناصر خام: <input> · <textarea> · <select>. بتنزل بس. الأرقام جنب كل ملف هي عدد كل نوع فيه، وبيتأكد منها السكربت.",
   "files": [
@@ -53,22 +53,10 @@
       "selects": 1
     },
     {
-      "path": "src/modules/conversations/ui/Broadcasts.tsx",
-      "inputs": 0,
-      "textareas": 0,
-      "selects": 4
-    },
-    {
       "path": "src/modules/conversations/ui/Conversations.tsx",
       "inputs": 0,
       "textareas": 0,
       "selects": 1
-    },
-    {
-      "path": "src/modules/conversations/ui/Templates.tsx",
-      "inputs": 0,
-      "textareas": 0,
-      "selects": 3
     },
     {
       "path": "src/modules/core/ui/ConfigGroup.tsx",
@@ -99,12 +87,6 @@
       "inputs": 0,
       "textareas": 0,
       "selects": 2
-    },
-    {
-      "path": "src/modules/imports/ui/MappingEditor.tsx",
-      "inputs": 0,
-      "textareas": 0,
-      "selects": 5
     },
     {
       "path": "src/modules/imports/ui/OldChats.tsx",

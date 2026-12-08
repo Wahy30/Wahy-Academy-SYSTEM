@@ -4,7 +4,7 @@ import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { api, type Me } from '../../../web/api';
 import { can } from '../../../web/access';
 import { useResource } from '../../../web/useResource';
-import { EmptyState, ErrorState, LoadingState, PageHeader, StatusBadge, ltrIsolate } from '../../../web/components';
+import { EmptyState, ErrorState, LabelSelect, LoadingState, PageHeader, StatusBadge, ltrIsolate } from '../../../web/components';
 import { ListView } from '../../../web/list/ListView';
 import { formatInstant } from '../../../web/format';
 import { loadLabels, type Label } from '../../../web/labels';
@@ -71,9 +71,9 @@ export function Broadcasts({ me }: { me: Me }) {
           {approver && <button type="button" className="link" disabled={busy} onClick={async () => { if (await ask({ title: 'حذف الشريحة؟', body: s.name, confirmLabel: 'حذف' })) void act('DELETE', '/conversations/segments/' + encodeURIComponent(s.id), {}, 'اتحذفت الشريحة.'); }}>حذف</button>}</li>)}</ul>)}
       <form ref={segFormRef} noValidate className="convo-send" onSubmit={(e) => { if (!f || !name.trim()) { e.preventDefault(); focusSegment(); return; } void createSegment(e); }}>
         <TextField label="اسم الشريحة" value={name} maxLength={80} required disabled={busy} reason={busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} onChange={setName} />
-        <label>الفلتر<select value={filter} required disabled={busy} onChange={e => setFilter(e.target.value)}><option value="">اختار</option>{filters.map(x => <option key={x.key} value={x.key}>{x.label}</option>)}</select></label>
+        <LabelSelect label="الفلتر" value={filter} required disabled={busy} onChange={setFilter} options={filters.map(x => ({key:x.key,label:x.label}))} />
         {f?.params.includes('days') && <TextField label={'عدد الأيام' + (days.trim() ? ` (${days.trim()})` : '')} dir="ltr" type="number" min={1} max={365} value={days} required disabled={busy} reason={busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} onChange={setDays} />}
-        {f?.params.includes('stage_key') && <label>المرحلة<select value={stage} required disabled={busy} onChange={e => setStage(e.target.value)}><option value="">اختار</option>{stages.resource.status === 'ready' && stages.resource.data.map(l => <option key={l.key} value={l.key}>{l.label}</option>)}</select></label>}
+        {f?.params.includes('stage_key') && <LabelSelect label="المرحلة" value={stage} required disabled={busy} onChange={setStage} options={stages.resource.status === 'ready' ? stages.resource.data.map(l => ({key:l.key,label:l.label})) : []} />}
         {/* B8-11: أول شرط ناقص بس. */}
         {segmentReason && <DisabledReason id="segment-reason">{segmentReason}</DisabledReason>}
         <button type="submit" disabled={busy} onClick={(e) => { if (!f || !name.trim()) { e.preventDefault(); focusSegment(); } }} {...reasonAttrs(segmentReason, 'segment-reason')}>حفظ الشريحة</button>
@@ -82,8 +82,8 @@ export function Broadcasts({ me }: { me: Me }) {
 
     <section className="card"><h3>إضافة إرسال</h3>
       <div className="convo-send">
-        <label>الشريحة<select id="broadcast-segment" value={segment} disabled={busy} onChange={e => { setSegment(e.target.value); setPreview(null); }}><option value="">اختار</option>{segs.resource.status === 'ready' && items(segs.resource.data).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-        <label>قالب<select id="broadcast-template" value={tpl} disabled={busy} onChange={e => { setTpl(e.target.value); setPreview(null); }}><option value="">رسالة حرة (للي نافذة الرد بتاعتهم مفتوحة بس)</option>{tplList.map(t => <option key={t.id} value={t.id}>{templateLabel(t, stages.resource.status === 'ready' ? stages.resource.data : null)}</option>)}</select></label>
+        <LabelSelect label="الشريحة" id="broadcast-segment" value={segment} disabled={busy} onChange={v => { setSegment(v); setPreview(null); }} options={segs.resource.status === 'ready' ? items(segs.resource.data).map(s => ({key:s.id,label:s.name})) : []} />
+        <LabelSelect label="قالب" id="broadcast-template" emptyLabel="رسالة حرة (للي نافذة الرد بتاعتهم مفتوحة بس)" value={tpl} disabled={busy} onChange={v => { setTpl(v); setPreview(null); }} options={tplList.map(t => ({key:t.id,label:templateLabel(t, stages.resource.status === 'ready' ? stages.resource.data : null)}))} />
         {!tpl && <TextArea label="الرسالة" id="broadcast-text" rows={3} maxLength={1024} value={text} disabled={busy} onChange={(v) => { setText(v); setPreview(null); }} />}
         {sendReason && <DisabledReason id="send-reason">{sendReason}</DisabledReason>}
         {draftReason && draftReason !== sendReason && <DisabledReason id="draft-reason">{draftReason}</DisabledReason>}

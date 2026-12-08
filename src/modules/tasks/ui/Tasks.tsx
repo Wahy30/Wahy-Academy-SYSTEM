@@ -59,7 +59,9 @@ function TaskList({me,onOpen,onCreate}:{me:Me;onOpen:(id:string)=>void;onCreate:
   ]);
   const actions=<>{canWriteTasks(me)&&<button className="primary-action" type="button" onClick={onCreate}>مهمة جديدة</button>}<RefreshButton onClick={reload} target="المهام" /></>;
   // السيرفر بيرجّع الإجمالي مع الصفحة، فالترقيم بيكتب المدى زي الفواتير بدل «صفحة N».
-  const offset=cursors.at(-1)?.offset??0,loaded=resource.status==='ready'?resource.data.rows.length:0,late=resource.status==='ready'?resource.data.rows.filter(isOverdue).length:0;
+  // ٨ ديسمبر ٢٠٢٦: العدّاد بقى على كل المهام المطابقة للفلتر (`overdue` من السيرفر) بدل صفوف الصفحة —
+  // «٣٠ متأخرة» و٣٠ منهم بس على الصفحة كان رقم بيطمّن غلط. مفيش رقم بديل محسوب هنا لو السيرفر مش بيرجّعه.
+  const offset=cursors.at(-1)?.offset??0,loaded=resource.status==='ready'?resource.data.rows.length:0,late=resource.status==='ready'?(resource.data.overdue??0):0;
   const cursorPager=resource.status==='ready'?{count:cursors.length,next:resource.data.next_cursor,total:resource.data.total,from:loaded?offset+1:0,to:offset+loaded,onBack:()=>setCursors(c=>c.slice(0,-1)),onNext:(next:string)=>setCursors(c=>[...c,{id:next,offset:offset+loaded}])}:undefined;
   const registered=useToolbar({filters,facets,actions,cursorPager},JSON.stringify([status,scope,cursors,resource.status,cursorPager?.next,canWriteTasks(me),me.user.role]));
   return <>{!registered&&<FilterBar>{filters}{actions}</FilterBar>}
@@ -67,7 +69,7 @@ function TaskList({me,onOpen,onCreate}:{me:Me;onOpen:(id:string)=>void;onCreate:
     {resource.status==='error'&&<ErrorState message={resource.message} retry={reload}/>}
     {resource.status==='ready'&&<>
       {/* الإجمالي بقى في ندّافة الشريط («١-٨٠ من ٢٣١») — سطر تاني بنفس الرقم كان بيبقى رقمين لنفس الحاجة. */}
-      {late>0&&<p className="task-overdue-note" role="status" data-overdue-count>فيه {late.toLocaleString('ar-EG-u-nu-latn')} مهمة فات موعدها في الصفحة دي ومحتاجة حد يتحرّك فيها.</p>}
+      {late>0&&<p className="task-overdue-note" role="status" data-overdue-count>فيه {late.toLocaleString('ar-EG-u-nu-latn')} مهمة فات موعدها ومحتاجة حد يتحرّك فيها.</p>}
       <TaskTable rows={resource.data.rows} me={me} onOpen={onOpen}/>
       {!registered&&cursorPager&&<CursorPager {...cursorPager} className="screen-actions task-pagination" previousClassName="link" reasonPrefix="tasks"/>}
     </>}

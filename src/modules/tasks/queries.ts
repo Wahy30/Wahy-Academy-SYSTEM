@@ -102,6 +102,12 @@ export async function countTaskRows(db:D1Database,auth:Authorization,filters:Tas
   const w=readWhere(auth,{...filters,cursor:undefined});
   return (await db.prepare(`SELECT COUNT(*) AS n ${READ_FROM} WHERE ${w.sql}`).bind(...w.params).first<{n:number}>())!.n;
 }
+/** ٨ ديسمبر ٢٠٢٦: عدّاد «متأخرة» كان بيعد صفوف الصفحة (٣٠) بس، فمهمة متأخرة على صفحة تانية كانت بتختفي من العدّاد.
+ *  نفس شرط الشيب بالحرف (status='open' و due_at فات) بس على كل المهام المطابقة للفلتر، مش على الصفحة. */
+export async function countOverdueTaskRows(db:D1Database,auth:Authorization,filters:TaskReadFilters,now:string):Promise<number>{
+  const w=readWhere(auth,{...filters,cursor:undefined});
+  return (await db.prepare(`SELECT COUNT(*) AS n ${READ_FROM} WHERE ${w.sql} AND t.status='open' AND t.due_at<?`).bind(...w.params,now).first<{n:number}>())!.n;
+}
 export async function getTaskRow(db:D1Database,auth:Authorization,id:string):Promise<TaskReadRow|null>{
   const w=readWhere(auth,{},id);
   return db.prepare(`SELECT ${READ_COLUMNS} ${READ_FROM} WHERE ${w.sql}`).bind(...w.params).first<TaskReadRow>();

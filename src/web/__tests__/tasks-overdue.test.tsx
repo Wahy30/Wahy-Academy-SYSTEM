@@ -15,14 +15,15 @@ describe('قائمة المهام: المهمة اللي فات موعدها ب�
   let host: HTMLDivElement, root: Root;
   beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
   afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
-  const render = async (rows: unknown[]) => {
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => url.includes('/tasks') ? response({ rows, next_cursor: null, total: rows.length }) : response({ error: { code: 'not_found' } })));
+  // العدّاد بقى جاي من السيرفر (`overdue` على كل المهام المطابقة للفلتر) مش محسوب من صفوف الصفحة.
+  const render = async (rows: unknown[], overdue: number) => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => url.includes('/tasks') ? response({ rows, next_cursor: null, total: rows.length, overdue }) : response({ error: { code: 'not_found' } })));
     await act(async () => root.render(<Tasks me={me} onOpen={() => {}} onCreate={() => {}} onBack={() => {}} onOpenFamily={() => {}} />));
     await act(async () => {});
   };
 
   it('an open task past its due date is marked «متأخرة» and counted above the list', async () => {
-    await render([row(1, '2026-11-28T10:00:00.000Z'), row(2, '2027-06-01T10:00:00.000Z')]);
+    await render([row(1, '2026-11-28T10:00:00.000Z'), row(2, '2027-06-01T10:00:00.000Z')], 1);
     const marks = host.querySelectorAll('[data-overdue]');
     expect(marks).toHaveLength(1);
     expect(marks[0]!.textContent).toBe('متأخرة');
@@ -32,8 +33,17 @@ describe('قائمة المهام: المهمة اللي فات موعدها ب�
   });
 
   it('a future task and a completed past task are not marked', async () => {
-    await render([row(1, '2027-06-01T10:00:00.000Z'), row(2, '2026-11-28T10:00:00.000Z', 'done')]);
+    await render([row(1, '2027-06-01T10:00:00.000Z'), row(2, '2026-11-28T10:00:00.000Z', 'done')], 0);
     expect(host.querySelectorAll('[data-overdue]')).toHaveLength(0);
     expect(host.querySelector('[data-overdue-count]')).toBeNull();
+  });
+
+  it('counts every matching overdue task, not just the rows on this page', async () => {
+    // الصفحة فيها مهمة متأخرة واحدة بس من ٤٠ — الرقم اللي فوق لازم يبقى ٤٠، ومفيش «في الصفحة دي».
+    await render([row(1, '2026-11-28T10:00:00.000Z'), row(2, '2027-06-01T10:00:00.000Z')], 40);
+    expect(host.querySelectorAll('[data-overdue]')).toHaveLength(1);
+    const note = host.querySelector('[data-overdue-count]')?.textContent ?? '';
+    expect(note).toContain('40 مهمة فات موعدها');
+    expect(note).not.toContain('في الصفحة دي');
   });
 });

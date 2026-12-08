@@ -9,7 +9,7 @@ import { isUlid } from '../../shared/ulid';
 import { getUserRef } from '../core/queries';
 import { TASK_TYPE_LABELS, FALLBACK_ASSIGNEE } from './keys';
 import { DEFAULT_SYSTEM_ALERT_ASSIGNEE } from '../../worker/alerts';
-import { countTaskRows, getTaskRow, listTaskRows, type TaskReadFilters, type TaskReadRow } from './queries';
+import { countOverdueTaskRows, countTaskRows, getTaskRow, listTaskRows, type TaskReadFilters, type TaskReadRow } from './queries';
 
 export interface Ctx { db: D1Database; auth: Authorization }
 const fail=():never=>{throw new ApiError('validation','invalid tasks query');};
@@ -58,7 +58,9 @@ function view(row:TaskReadRow){
 export async function list(ctx:Ctx,q:URLSearchParams){
   await requireRead(ctx);
   const {filters,limit}=filtersOf(q), rows=await listTaskRows(ctx.db,ctx.auth,filters,limit+1), total=await countTaskRows(ctx.db,ctx.auth,filters), page=rows.slice(0,limit), last=page[page.length-1];
-  return {rows:page.map(view),total,next_cursor:rows.length>limit&&last?`${last.due_at}|${last.id}`:null};
+  // عدّاد المتأخرات على كل المهام المطابقة للفلتر، مش على الصفحة — نفس شرط الشيب في الواجهة (open و due_at فات).
+  const overdue=await countOverdueTaskRows(ctx.db,ctx.auth,filters,new Date().toISOString());
+  return {rows:page.map(view),total,overdue,next_cursor:rows.length>limit&&last?`${last.due_at}|${last.id}`:null};
 }
 export async function detail(ctx:Ctx,id:string,q:URLSearchParams){
   await requireRead(ctx);

@@ -1,23 +1,260 @@
 {
   "frozen_at": "local",
-  "max": 4,
-  "note": "قايمة متجمّدة لملفات الشاشات اللي لسه بتكتب <input> خام. بتنزل بس. الرقم جنب كل ملف هو عدد المدخلات الخام فيه، وبيتأكد منه السكربت.",
+  "max": 42,
+  "version": 2,
+  "note": "قايمة متجمّدة لملفات الشاشات اللي لسه بتكتب عناصر خام: <input> · <textarea> · <select>. بتنزل بس. الأرقام جنب كل ملف هي عدد كل نوع فيه، وبيتأكد منها السكربت.",
   "files": [
     {
-      "path": "src/modules/billing/ui/ExchangeRates.tsx",
-      "inputs": 1
+      "path": "src/modules/assistant/ui/AssistantChat.tsx",
+      "inputs": 0,
+      "textareas": 1,
+      "selects": 0
+    },
+    {
+      "path": "src/modules/billing/ui/AdSpend.tsx",
+      "inputs": 0,
+      "textareas": 0,
+      "selects": 1
+    },
+    {
+      "path": "src/modules/billing/ui/AgingReport.tsx",
+      "inputs": 0,
+      "textareas": 0,
+      "selects": 1
+    },
+    {
+      "path": "src/modules/billing/ui/FinanceSettings.tsx",
+      "inputs": 0,
+      "textareas": 0,
+      "selects": 1
+    },
+    {
+      "path": "src/modules/billing/ui/FxRateSettings.tsx",
+      "inputs": 0,
+      "textareas": 0,
+      "selects": 1
     },
     {
       "path": "src/modules/billing/ui/LedgerAccounts.tsx",
-      "inputs": 3
+      "inputs": 0,
+      "textareas": 0,
+      "selects": 1
+    },
+    {
+      "path": "src/modules/billing/ui/LedgerTreasury.tsx",
+      "inputs": 0,
+      "textareas": 1,
+      "selects": 0
+    },
+    {
+      "path": "src/modules/billing/ui/PaymentRequests.tsx",
+      "inputs": 0,
+      "textareas": 1,
+      "selects": 0
     },
     {
       "path": "src/modules/billing/ui/Staff.tsx",
-      "inputs": 3
+      "inputs": 0,
+      "textareas": 0,
+      "selects": 1
+    },
+    {
+      "path": "src/modules/billing/ui/StaffPayroll.tsx",
+      "inputs": 0,
+      "textareas": 0,
+      "selects": 1
+    },
+    {
+      "path": "src/modules/billing/ui/invoice/InvoicePageScreen.tsx",
+      "inputs": 0,
+      "textareas": 0,
+      "selects": 1
+    },
+    {
+      "path": "src/modules/chatter/ui/Chatter.tsx",
+      "inputs": 0,
+      "textareas": 1,
+      "selects": 0
+    },
+    {
+      "path": "src/modules/conversations/ui/Broadcasts.tsx",
+      "inputs": 0,
+      "textareas": 0,
+      "selects": 4
+    },
+    {
+      "path": "src/modules/conversations/ui/Conversations.tsx",
+      "inputs": 0,
+      "textareas": 1,
+      "selects": 1
+    },
+    {
+      "path": "src/modules/conversations/ui/Templates.tsx",
+      "inputs": 0,
+      "textareas": 0,
+      "selects": 3
+    },
+    {
+      "path": "src/modules/core/ui/ConfigGroup.tsx",
+      "inputs": 0,
+      "textareas": 0,
+      "selects": 1
     },
     {
       "path": "src/modules/core/ui/Login.tsx",
-      "inputs": 7
+      "inputs": 1,
+      "textareas": 0,
+      "selects": 0
+    },
+    {
+      "path": "src/modules/families/ui/FamilyChildren.tsx",
+      "inputs": 0,
+      "textareas": 0,
+      "selects": 1
+    },
+    {
+      "path": "src/modules/families/ui/FamilyContacts.tsx",
+      "inputs": 0,
+      "textareas": 0,
+      "selects": 2
+    },
+    {
+      "path": "src/modules/families/ui/FamilyPhase2.tsx",
+      "inputs": 0,
+      "textareas": 1,
+      "selects": 2
+    },
+    {
+      "path": "src/modules/families/ui/FamilyQualification.tsx",
+      "inputs": 0,
+      "textareas": 1,
+      "selects": 0
+    },
+    {
+      "path": "src/modules/imports/ui/MappingEditor.tsx",
+      "inputs": 0,
+      "textareas": 0,
+      "selects": 5
+    },
+    {
+      "path": "src/modules/imports/ui/OldChats.tsx",
+      "inputs": 0,
+      "textareas": 1,
+      "selects": 2
+    },
+    {
+      "path": "src/modules/paylinks/ui/PayPalConnection.tsx",
+      "inputs": 0,
+      "textareas": 0,
+      "selects": 1
+    },
+    {
+      "path": "src/modules/permissions/ui/Permissions.tsx",
+      "inputs": 0,
+      "textareas": 0,
+      "selects": 1
+    },
+    {
+      "path": "src/modules/pipeline/ui/MoveCardDialog.tsx",
+      "inputs": 0,
+      "textareas": 1,
+      "selects": 2
+    },
+    {
+      "path": "src/modules/subscriptions/ui/AttendanceForm.tsx",
+      "inputs": 0,
+      "textareas": 1,
+      "selects": 1
+    },
+    {
+      "path": "src/modules/subscriptions/ui/CapacityWarning.tsx",
+      "inputs": 0,
+      "textareas": 0,
+      "selects": 1
+    },
+    {
+      "path": "src/modules/subscriptions/ui/ConflictResolutionForm.tsx",
+      "inputs": 0,
+      "textareas": 0,
+      "selects": 1
+    },
+    {
+      "path": "src/modules/subscriptions/ui/FamilyChildPicker.tsx",
+      "inputs": 0,
+      "textareas": 0,
+      "selects": 2
+    },
+    {
+      "path": "src/modules/subscriptions/ui/LessonChangeForm.tsx",
+      "inputs": 0,
+      "textareas": 0,
+      "selects": 2
+    },
+    {
+      "path": "src/modules/subscriptions/ui/PackagePicker.tsx",
+      "inputs": 0,
+      "textareas": 0,
+      "selects": 1
+    },
+    {
+      "path": "src/modules/subscriptions/ui/PauseForm.tsx",
+      "inputs": 0,
+      "textareas": 1,
+      "selects": 0
+    },
+    {
+      "path": "src/modules/subscriptions/ui/ProgressReportPage.tsx",
+      "inputs": 0,
+      "textareas": 0,
+      "selects": 1
+    },
+    {
+      "path": "src/modules/subscriptions/ui/ResumeForm.tsx",
+      "inputs": 0,
+      "textareas": 0,
+      "selects": 1
+    },
+    {
+      "path": "src/modules/subscriptions/ui/StopForm.tsx",
+      "inputs": 0,
+      "textareas": 0,
+      "selects": 1
+    },
+    {
+      "path": "src/modules/subscriptions/ui/SubscriptionForm.tsx",
+      "inputs": 0,
+      "textareas": 1,
+      "selects": 2
+    },
+    {
+      "path": "src/modules/subscriptions/ui/SubstituteForm.tsx",
+      "inputs": 0,
+      "textareas": 0,
+      "selects": 1
+    },
+    {
+      "path": "src/modules/tasks/ui/TaskFields.tsx",
+      "inputs": 0,
+      "textareas": 0,
+      "selects": 1
+    },
+    {
+      "path": "src/modules/teachers/ui/SuspendTeacherDialog.tsx",
+      "inputs": 0,
+      "textareas": 1,
+      "selects": 0
+    },
+    {
+      "path": "src/modules/trials/ui/FamilyChildPicker.tsx",
+      "inputs": 0,
+      "textareas": 0,
+      "selects": 2
+    },
+    {
+      "path": "src/modules/trials/ui/TrialReportForm.tsx",
+      "inputs": 0,
+      "textareas": 1,
+      "selects": 0
     }
   ]
 }

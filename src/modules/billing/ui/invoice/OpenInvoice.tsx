@@ -11,13 +11,14 @@ import { FAMILY_NAME_UNAVAILABLE_NOTE, FamilyNameUnavailableError, buildStoredIn
 /** فتح الفاتورة / صورة: بتتجاب من السيرفر وتتبني من السجل المخزن، وبتشتغل لأي فاتورة صادرة. المسودة بتتوضح برسالة بدل صورة. */
 export function OpenInvoice({me,id,onClose,onEditDraft}:{me:Me;id:string;onClose:()=>void;onEditDraft?:(familyId:string,draftId:string)=>void}){
   const [file,setFile]=useState<{blob:Blob;name:string;url:string}|null>(null),[draft,setDraft]=useState<string|null>(null),[draftFam,setDraftFam]=useState<string|null>(null),[draftRef,setDraftRef]=useState<string|null>(null),[note,setNote]=useState('جارٍ تجهيز الفاتورة…'),[retry,setRetry]=useState(0),[lang,setLang]=useState<InvoiceLang>('ar'),[src,setSrc]=useState<{doc:Extract<InvoiceDocument,{invoice:unknown}>;academy:AcademyInfo}|null>(null),sharing=useRef(false);
+  const [busy,setBusy]=useState(false);
   // الجلب مرة واحدة (الفاتورة + بيانات الأكاديمية)، والرسم بيتعاد لما اللغة تتغير من غير جلب تاني.
-  useEffect(()=>{const ac=new AbortController();setSrc(null);setFile(null);setDraft(null);setDraftFam(null);setDraftRef(null);setNote('جارٍ تجهيز الفاتورة…');(async()=>{try{
+  useEffect(()=>{const ac=new AbortController();setSrc(null);setFile(null);setDraft(null);setDraftFam(null);setDraftRef(null);setNote('جارٍ تجهيز الفاتورة…');setBusy(true);(async()=>{try{
     const doc=await invoiceDocument(me,id,ac.signal);
-    if('draft' in doc){setDraft(doc.draft.status);setDraftFam(doc.draft.family_id??null);setDraftRef(doc.draft.reference??null);setNote('');return;}
+    if('draft' in doc){setDraft(doc.draft.status);setDraftFam(doc.draft.family_id??null);setDraftRef(doc.draft.reference??null);setNote('');setBusy(false);return;}
     const academy=await loadAcademy(ac.signal).catch(()=>NO_ACADEMY);
-    if(!ac.signal.aborted)setSrc({doc,academy});
-  }catch{if(!ac.signal.aborted)setNote('تعذر فتح الفاتورة. اطلع من الصفحة وارجع لها من قايمة الفواتير، ولو بتتكرر ابعت للمالك رقم الفاتورة ووقت المحاولة.');}})();return()=>ac.abort();},[me,id,retry]);
+    if(!ac.signal.aborted){setSrc({doc,academy});setBusy(false);}
+  }catch{if(!ac.signal.aborted){setBusy(false);setNote(retry>0?'لسه مش راضي يفتح الفاتورة. ابعت للمالك رقم الفاتورة ووقت المحاولة.':'تعذر فتح الفاتورة. اضغط «حاول تاني» تحت — ولو فشل تاني ابعت للمالك رقم الفاتورة ووقت المحاولة.');}}})();return()=>ac.abort();},[me,id,retry]);
   useEffect(()=>{if(!src)return;let live=true,lease:ReturnType<typeof objectUrlLease>|null=null;setFile(null);setNote('جارٍ تجهيز الفاتورة…');(async()=>{try{
     const logo=await loadLogo(src.academy.logo_url);
     const blob=await renderInvoicePng(buildStoredInvoiceModel({...src.doc.invoice,reference:src.doc.reference,void_reason:src.doc.void_reason,returned_as_credit:src.doc.returned_as_credit,family_name:src.doc.family_name,family_name_state:src.doc.family_name_state,paid_amount:src.doc.paid_amount,credit_applied:src.doc.credit_applied,credit_note_reduction:src.doc.credit_note_reduction,remaining:src.doc.remaining,lines:src.doc.lines},PACKAGE_LABELS,{lang,academy:src.academy}),logo);
@@ -30,6 +31,7 @@ export function OpenInvoice({me,id,onClose,onEditDraft}:{me:Me;id:string;onClose
     {draft!==null&&<p role="status">دي مسودة محفوظة. بعد ما تحفظ التعديل راجعها وبعدين أكّد الإصدار.</p>}{draft!==null&&draftRef&&<p className="hint">رقمها عند الإصدار: <bdi dir="ltr">{draftRef}</bdi></p>}
     {file&&<img className="open-invoice-image" src={file.url} alt="معاينة صورة الفاتورة" style={{maxWidth:'100%'}}/>}
     {note&&<p role="status">{note}</p>}
+    {!file&&draft===null&&<button type="button" className="billing-secondary" disabled={busy} onClick={()=>setRetry(r=>r+1)}>حاول تاني</button>}
     <div className="screen-actions">{draft!==null&&draftFam&&onEditDraft&&me?.user&&canOpenPage(me,'issueInvoice')?<button type="button" className="primary-action" onClick={()=>onEditDraft(draftFam,id)}>فتح شاشة إصدار الفاتورة</button>:null}{draft===null&&<button type="button" className="primary-action" disabled={!file} onClick={saveShare}>حفظ ومشاركة الصورة</button>}{draft===null&&<button type="button" className="billing-secondary" disabled={!file} onClick={savePdf}>حفظ أو مشاركة نسخة للطباعة</button>}{note.startsWith('تعذر فتح')&&<button type="button" className="link" onClick={()=>setRetry(n=>n+1)}>إعادة المحاولة</button>}<button type="button" className="link" onClick={onClose}>إغلاق</button></div>
   </Dialog>;
 }

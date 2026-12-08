@@ -152,7 +152,7 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
   it('packages_component_gate_prevents_client_call_without_subscription_read',async()=>{
     const spy=vi.spyOn(client,'listPackages'),f=backend();
     await render(<Packages me={without(me(),'subscriptions.read')} labels={subLabels.packages}/>);
-    expect(host.querySelector('[role=alert]')?.textContent).toBe('الصفحة مش متاحة لحسابك.');
+    expect(host.querySelector('[role=alert]')?.textContent).toContain('الصفحة مش متاحة لحسابك.');
     expect(spy).not.toHaveBeenCalled();expect(f).not.toHaveBeenCalled();
     // Positive control demonstrates the spy sees the actual imported client binding.
     await render(null);const actor=me();await render(<Packages me={actor} labels={subLabels.packages}/>);

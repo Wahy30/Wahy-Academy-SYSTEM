@@ -1,0 +1,22 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": [
+      "ES2022"
+    ],
+    "types": [
+      "@cloudflare/workers-types",
+      "@cloudflare/vitest-plugin/types",
+      "node"
+    ],
+    "noEmit": true
+  },
+  "include": [
+    "test/**/*.ts",
+    "src/shared/**/*.test.ts",
+    "src/integrations/**/*.test.ts"
+  ],
+  "exclude": [
+    "src/shared/error-text-invoice-unavailable.test.ts"
+  ]
+}

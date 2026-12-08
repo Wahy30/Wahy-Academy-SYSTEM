@@ -1,8 +1,10 @@
 import './billing.css';
 import { REASON_TEXT } from '../../../shared/reason-text';
 import { RETRY_LABEL, registeredText } from '../../../shared/error-text';
-import { useRef,useState,type FormEvent,type ReactNode } from 'react';
+import { useEffect,useRef,useState,type FormEvent,type ReactNode } from 'react';
 import { useFinanceHeadingFocus } from './useFinanceHeadingFocus';
+import { useConfirm } from '../../../web/dialog';
+import { usePanelHistory } from '../../../web/use-panel-history';
 
 import type { Me } from '../../../web/api';
 import { TextField } from '../../../web/form/TextField';
@@ -65,19 +67,29 @@ export function Payroll({me,mode='manage',record,onOpen,onBack}:{me:Me;mode?:'ma
   return <Screen key={me.user.id+accessKey(me)+mode} me={me} mode={mode} record={record} onOpen={onOpen} onBack={onBack}/>;
 }
 function Screen({me,mode,record,onOpen,onBack}:{me:Me;mode:'manage'|'read'|'own';record?:string;onOpen:(id:string)=>void;onBack:()=>void}){
-  const own=mode==='own',manage=mode==='manage',[cursors,setCursors]=useState<string[]>([]),selected=record??null,[editing,setEditing]=useState<PayrollRow|null|undefined>(undefined),[revision,setRevision]=useState(0);
+  const own=mode==='own',manage=mode==='manage',[cursors,setCursors]=useState<string[]>([]),selected=record??null,[revision,setRevision]=useState(0);
+  // 8 ديسمبر 2026: محرر الاستحقاق (جديد أو تعديل مسودة) خطوة جوه الشاشة، فبيدخل الهيستوري —
+  // الرجوع بيقفله ويرجّع للسجل، ولو فيه تعديل مش محفوظ بيسأل قبل ما يضيّعه.
+  const [formDirty,setFormDirty]=useState(false),rowRef=useRef<PayrollRow|null>(null);
+  const {ask,node:dialogNode}=useConfirm();
+  const editor=usePanelHistory<string>(()=>{setFormDirty(false);rowRef.current=null;},{isDirty:()=>formDirty,onBlocked:()=>{void askDiscard();}});
+  const editing=editor.open===null?undefined:rowRef.current;
+  const openEditor=(r:PayrollRow|null)=>{rowRef.current=r;editor.openPanel(r?r.payroll_id:'new');};
+  async function askDiscard(){if(await ask({title:'فيه تعديل مش محفوظ',body:'لو رجعت دلوقتي، اللي كتبته في استحقاق المرتب هيتلغي.',confirmLabel:'سيب التعديل'}))editor.closePanel();}
   const teachers=useLoad(!own?'payroll-teachers':null,s=>listTeachers(me,'',s));
   const listing=useLoad(editing===undefined&&!selected?JSON.stringify([mode,cursors,revision]):null,s=>own?listOwnPayroll(me,s,cursors.at(-1)):listPayroll(me,s,cursors.at(-1)));
   const names=data(teachers.resource),heading=useFinanceHeadingFocus(editing!==undefined?'editor':selected?'detail':'list');
-  function saved(id:string){setEditing(undefined);setRevision(n=>n+1);onOpen(id);}
-  function back(){setEditing(undefined);setRevision(n=>n+1);onBack();}
-  return <section className={'billing-screen payroll-screen payroll-' + mode} dir="rtl"><PageHeader action={manage&&!selected&&editing===undefined&&data(listing.resource)?<button type="button" className="primary-action" onClick={()=>setEditing(null)}>+ إضافة استحقاق</button>:undefined}><p className="billing-intro">{own?'عرض استحقاقاتك المسجلة فقط.':'تسجيل الاستحقاقات يدويًا من غير حساب تلقائي أو صرف.'}</p></PageHeader>
-    {editing!==undefined?<Editor key={editing?.payroll_id??'new'} me={me} original={editing} teachers={teachers} onSaved={saved} onBack={()=>{setEditing(undefined);if(editing===null)back();}}/>:selected?<Detail key={selected} me={me} id={selected} manage={manage} name={id=>teacherName(names,id)} onEdit={setEditing} onBack={back}/>:<section className="billing-panel"><header className="billing-list-heading"><div><h3 ref={heading} tabIndex={-1}>{own?'استحقاقاتي':'سجل الاستحقاقات'}</h3><p className="hint">كل مبلغ بعملته الأصلية. اعتماد الاستحقاق لا يعني صرفه.</p></div><button type="button" className="billing-secondary" onClick={()=>{listing.reload();if(!own)teachers.reload();}}>تحديث</button></header><Result resource={listing.resource} reload={listing.reload}>{p=><>{p.totals?.length?<PayrollTotals totals={p.totals}/>:null}{p.rows.length?<div className="payroll-grid" role="list" aria-label="استحقاقات المرتبات">{p.rows.map(r=><Row key={r.payroll_id} row={r} name={own?p.teacher_name??'مش متاح':teacherName(names,r.teacher_id)} own={own} onOpen={own?undefined:()=>onOpen(r.payroll_id)}/>)}</div>:<EmptyState message="مفيش استحقاقات مسجلة في هذه الصفحة."/>}<Pager count={cursors.length} next={p.next_cursor} onBack={()=>setCursors(c=>c.slice(0,-1))} onNext={c=>setCursors(old=>[...old,c])}/></>}</Result></section>}{mode==='read'&&<PeriodReport me={me}/>}
+  function saved(id:string){editor.closePanel();setRevision(n=>n+1);onOpen(id);}
+  function back(){editor.dismiss();setRevision(n=>n+1);onBack();}
+  return <section className={'billing-screen payroll-screen payroll-' + mode} dir="rtl">{dialogNode}<PageHeader action={manage&&!selected&&editing===undefined&&data(listing.resource)?<button type="button" className="primary-action" onClick={()=>openEditor(null)}>+ إضافة استحقاق</button>:undefined}><p className="billing-intro">{own?'عرض استحقاقاتك المسجلة فقط.':'تسجيل الاستحقاقات يدويًا من غير حساب تلقائي أو صرف.'}</p></PageHeader>
+    {editing!==undefined?<Editor key={editor.open} me={me} original={editing} teachers={teachers} onDirtyChange={setFormDirty} onSaved={saved} onBack={()=>{const wasNew=editor.open==='new';editor.closePanel();if(wasNew)back();}}/>:selected?<Detail key={selected} me={me} id={selected} manage={manage} name={id=>teacherName(names,id)} onEdit={(r)=>openEditor(r)} onBack={back}/>:<section className="billing-panel"><header className="billing-list-heading"><div><h3 ref={heading} tabIndex={-1}>{own?'استحقاقاتي':'سجل الاستحقاقات'}</h3><p className="hint">كل مبلغ بعملته الأصلية. اعتماد الاستحقاق لا يعني صرفه.</p></div><button type="button" className="billing-secondary" onClick={()=>{listing.reload();if(!own)teachers.reload();}}>تحديث</button></header><Result resource={listing.resource} reload={listing.reload}>{p=><>{p.totals?.length?<PayrollTotals totals={p.totals}/>:null}{p.rows.length?<div className="payroll-grid" role="list" aria-label="استحقاقات المرتبات">{p.rows.map(r=><Row key={r.payroll_id} row={r} name={own?p.teacher_name??'مش متاح':teacherName(names,r.teacher_id)} own={own} onOpen={own?undefined:()=>onOpen(r.payroll_id)}/>)}</div>:<EmptyState message="مفيش استحقاقات مسجلة في هذه الصفحة."/>}<Pager count={cursors.length} next={p.next_cursor} onBack={()=>setCursors(c=>c.slice(0,-1))} onNext={c=>setCursors(old=>[...old,c])}/></>}</Result></section>}{mode==='read'&&<PeriodReport me={me}/>}
   </section>;
 }
 function initial(r:PayrollRow|null):PayrollDraftInput{const today=cairoToday(new Date());return r?{teacher_id:r.teacher_id,category_code:r.category_code,period_start:r.period_start,period_end:r.period_end,amount:String(BigInt(r.amount)/100n)+'.'+String(BigInt(r.amount)%100n).padStart(2,'0'),currency:r.currency}:{teacher_id:'',category_code:'',period_start:today.slice(0,7)+'-01',period_end:today,amount:'',currency:''};}
-function Editor({me,original,teachers,onSaved,onBack}:{me:Me;original:PayrollRow|null;teachers:ReturnType<typeof useLoad<Teacher[]>>;onSaved:(id:string)=>void;onBack:()=>void}){
+function Editor({me,original,teachers,onSaved,onBack,onDirtyChange}:{me:Me;original:PayrollRow|null;teachers:ReturnType<typeof useLoad<Teacher[]>>;onSaved:(id:string)=>void;onBack:()=>void;onDirtyChange?:(dirty:boolean)=>void}){
   const [form,setForm]=useState(()=>initial(original)),[review,setReview]=useState<PayrollFacts|null>(null),[error,setError]=useState(''),[missing,setMissing]=useState(false);
+  // 8 ديسمبر 2026: المحرر بيقول للشاشة لو فيه تعديل مش محفوظ، عشان الرجوع يسأل قبل ما يضيّعه.
+  useEffect(()=>{onDirtyChange?.(JSON.stringify(form)!==JSON.stringify(initial(original)));},[form,original,onDirtyChange]);
   const attempt=useRef<{payroll:PayrollFacts;idempotency_key:string}|null>(null),mutation=useMutation(),categories=useLoad('payroll-categories',s=>payrollCategories(me,s)),ts=data(teachers.resource),cs=data(categories.resource),busy=mutation.pending||mutation.uncertain;
   const heading=useFinanceHeadingFocus(review?'review':'editor',true);
   const patch=(k:keyof PayrollDraftInput,v:string)=>{setForm(f=>({...f,[k]:v}));setError('');};

@@ -226,5 +226,44 @@ describe('manual payroll pilot (proposed routes, fake transport)',()=>{
     await change('المبلغ ('+confirmed.currency+')',String(confirmed.amount));expect(button('تسجيل الصرف')?.disabled).toBe(true);
     await act(async()=>root.unmount());root=createRoot(host);await render(me('admin'),'read');await click('فتح التفاصيل');expect(button('تسجيل الصرف')).toBeUndefined();
   });
+
+  // 8 ديسمبر 2026: محرر الاستحقاق خطوة جوه الشاشة، فبيدخل الهيستوري؛ والرجوع بيقفله مش بيطلّع الموظف بره.
+  const withHistory = async (run: (pushes: string[]) => Promise<void>) => {
+    const realPush = window.history.pushState.bind(window.history), pushes: string[] = [];
+    const showD = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal');
+    const closeD = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'close');
+    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, writable: true, value: function (this: HTMLDialogElement) { this.setAttribute('open', ''); } });
+    Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, writable: true, value: function (this: HTMLDialogElement) { this.removeAttribute('open'); } });
+    window.history.pushState = ((st: unknown, t: string, u?: string | URL | null) => { pushes.push(String(u)); return realPush(st as never, t, u); }) as typeof window.history.pushState;
+    try { await run(pushes); } finally {
+      window.history.pushState = realPush;
+      if (showD) Object.defineProperty(HTMLDialogElement.prototype, 'showModal', showD); else Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
+      if (closeD) Object.defineProperty(HTMLDialogElement.prototype, 'close', closeD); else Reflect.deleteProperty(HTMLDialogElement.prototype, 'close');
+    }
+  };
+  const backKey = async () => { await act(async () => { window.dispatchEvent(new PopStateEvent('popstate', { state: null })); }); };
+
+  it('محرر الاستحقاق: الرجوع بيقفله ويرجّع للسجل', async () => {
+    await withHistory(async (pushes) => {
+      await render();
+      await click('+ إضافة استحقاق');
+      expect(pushes).toHaveLength(1);
+      expect(host.querySelector('.payroll-editor')).not.toBeNull();
+      await backKey();
+      expect(pushes).toHaveLength(1);
+      await vi.waitFor(async () => { await act(async () => {}); expect(host.querySelector('.payroll-editor')).toBeNull(); });
+    });
+  });
+
+  it('محرر الاستحقاق: تعديل غير محفوظ ⇒ الرجوع بيسأل والمحرر بيفضل', async () => {
+    await withHistory(async () => {
+      await render();
+      await click('+ إضافة استحقاق');
+      await change('المبلغ', '1500');
+      await backKey();
+      expect(host.querySelector('dialog[open]')).not.toBeNull();
+      expect(host.querySelector('.payroll-editor')).not.toBeNull();
+    });
+  });
 });
 

@@ -18,7 +18,7 @@ type View = { roles: Role[]; permissions: Permission[]; defaults: Record<Role, G
 const ROLE_LABEL: Record<Role, string> = { owner: 'المالك', admin: 'الإدارة', accountant: 'المحاسب', marketing: 'التسويق', sales: 'المبيعات', coordinator: 'التنسيق', teacher: 'المدرس' };
 // ترحيل الـcheckbox على CheckField المشترك (٨ ديسمبر ٢٠٢٦) — جدول جدول، وكل جدول بيتخرج من القايمة دي
 // في كوميته. اللي لسه بره القايمة بيفضل على الـinput الخام بنفس السلوك بالحرف.
-const CHECKFIELD_AREAS = new Set<string>(['الأسر','الفواتير والحسابات','أخرى','المدرسين','الاشتراكات والحضور','التجارب','تقارير التقدم']);
+const CHECKFIELD_AREAS = new Set<string>(['الأسر','الفواتير والحسابات','أخرى','المدرسين','الاشتراكات والحضور','التجارب','تقارير التقدم','موافقات الآراء','الإرسال لشريحة','الشارتر','المرتبات','الصرف الإعلاني']);
 const SCOPE_LABEL: Record<Scope, string> = { all: 'الكل', own: 'صفوفه', team: 'الفريق', active_only: 'الساري فقط' };
 const SCOPES: Scope[] = ['all', 'own', 'team', 'active_only'];
 // معرّف سطر سبب المفتاح المقفول: الكنترول المعطّل بيشاور عليه بـaria-describedby، فالسبب

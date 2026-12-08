@@ -72,8 +72,8 @@ export function Settings({ canEdit, canManageMeta = false, canImportOldChats = f
           
           <p>كل قسم بيتحفظ لوحده، وكل تغيير بيتسجل باسمك وتاريخه.</p>
         </div>
-        {onOpenUsers && <button type="button" className="config-secondary" onClick={onOpenUsers}>المستخدمين والصلاحيات</button>}
-        {onOpenPermissions && <button type="button" className="config-secondary" onClick={onOpenPermissions}>صلاحيات الأدوار</button>}
+        {onOpenUsers && <ActionButton shape="legacy" reasonVisible={false} className="config-secondary" label={<>المستخدمين والصلاحيات</>} onClick={onOpenUsers} />}
+        {onOpenPermissions && <ActionButton shape="legacy" reasonVisible={false} className="config-secondary" label={<>صلاحيات الأدوار</>} onClick={onOpenPermissions} />}
       </PageHeader>
       {tabs.length > 1 && (
         <SectionTabs<SettingsTab> label="أقسام الإعدادات" sticky choices={tabs.map(t=>[t,TAB_LABELS[t]] as const)} active={active} onChange={setTab}/>

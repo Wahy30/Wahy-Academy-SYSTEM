@@ -13,6 +13,7 @@ import { ScreenContainer } from '../../../web/ViewContainer';
 import { FormNotices, CheckField } from '../../../web/form';
 import { TextField } from '../../../web/form';
 import { LabelSelect } from '../../../web/components';
+import { ActionButton } from '../../../web/actions';
 
 /** أسماء الحسابات عربي (دفعة التعريب، بند ٢). الحساب المعروف بيتعرض باسمه العربي؛ وغير المعروف باسمه المخزّن، وممنوع الكود النصي. */
 
@@ -52,7 +53,7 @@ export function LedgerAccounts({ me }: { me: Me }) {
         {key:'name',label:'الاسم',headerScope:'col',render:a=>a.label && a.label.trim() ? a.label : 'مش متاح'},
         {key:'type',label:'النوع',headerScope:'col',render:a=><>{TYPES[a.account_type] ?? 'نوع آخر'}{a.is_cash_type ? ' (حساب نقدي)' : ''}</>},
         {key:'status',label:'الحالة',headerScope:'col',render:a=>a.active ? 'نشط' : 'مش نشط'},
-        {key:'action',label:'',headerScope:'col',render:a=>owner ? <button type="button" className="billing-secondary" disabled={busy} onClick={() => void toggle(a)}>{a.active ? 'إيقاف' : 'تشغيل'}</button> : null}
+        {key:'action',label:'',headerScope:'col',render:a=>owner ? <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" action={{ visible: true, allowed: !(busy) }} label={<>{a.active ? 'إيقاف' : 'تشغيل'}</>} onClick={() => void toggle(a)} /> : null}
       ]}/>; }}</Result>
     </section>
     {!owner && <p className="hint" role="note">إضافة حساب أو إيقافه للمالك بس.</p>}

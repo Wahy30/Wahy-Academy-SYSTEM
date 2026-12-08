@@ -76,7 +76,7 @@ export function AdSpend({ me }: { me: Me }) {
         {key:'kind',label:'النوع',headerScope:'col',render:r=><>{kindLabel[r.kind]}</>},
         {key:'source',label:'المصدر',headerScope:'col',render:r=><>{sourceLabel[r.source]}</>},
         {key:'status',label:'الحالة',headerScope:'col',render:r=><><PostingState row={r} /></>},
-        {key:'action',label:'إجراءات',headerScope:'col',render:r=><><button type="button" className="billing-secondary" onClick={() => detail.openPanel(r.id)}>فتح المستند</button></>}
+        {key:'action',label:'إجراءات',headerScope:'col',render:r=><><ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label={<>فتح المستند</>} onClick={() => detail.openPanel(r.id)} /></>}
       ]}/>}</Result>
     <p className="billing-table-note">الترحيل والتأجيل للمالك. التصحيح بيتم بمستند تسوية جديد، مش بتعديل مستند مرحّل.</p>
     {!write && <DisabledReason id="ad-spend-read-only">{OWNER_ONLY}</DisabledReason>}
@@ -100,7 +100,7 @@ function AdSpendDetail({ me, id, write, onBack }: { me: Me; id: string; write: b
     finally { setBusy(false); }
   }
   return <ScreenContainer className="billing-screen" width="reading">
-    <div className="screen-heading"><div><h2>مستند صرف إعلاني</h2><p className="billing-intro">مستند واحد بقيده المحاسبي لو اترحّل.</p></div><button type="button" className="billing-secondary" onClick={onBack}>رجوع للقايمة</button></div>
+    <div className="screen-heading"><div><h2>مستند صرف إعلاني</h2><p className="billing-intro">مستند واحد بقيده المحاسبي لو اترحّل.</p></div><ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label={<>رجوع للقايمة</>} onClick={onBack} /></div>
     {notice && <FormNotices items={[{ key: 'notice', tone: 'neutral', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
     <Result resource={detail.resource} reload={detail.reload}>{(r) => <>
       <dl className="payroll-facts">

@@ -4,7 +4,7 @@ import { errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { PageHeader, EmptyState } from '../../../web/components';
 import { ListView } from '../../../web/list/ListView';
-import { LinkButton, AddButton } from '../../../web/actions';
+import { ActionButton, LinkButton, AddButton } from '../../../web/actions';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { browserSearchKey } from '../../../shared/search';
 import { Result, Table } from './parts';
@@ -55,7 +55,7 @@ export function StaffForm({ title, member, canEdit, busy, onSave, onCancel, onDi
       {reason && <DisabledReason id="staff-reason">{reason}</DisabledReason>}
       <div className="billing-form-footer">
         <button type="submit" disabled={!canEdit || busy} {...reasonAttrs(reason, 'staff-reason')}>{member ? 'حفظ التعديل' : 'إضافة العامل'}</button>
-        {onCancel && <button type="button" className="billing-secondary" disabled={busy} onClick={onCancel}>إلغاء</button>}
+        {onCancel && <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" action={{ visible: true, allowed: !(busy) }} label={<>إلغاء</>} onClick={onCancel} />}
       </div>
     </fieldset>
   </form>;
@@ -101,7 +101,7 @@ export function Staff({ me, onOpenPayroll }: { me: Me; onOpenPayroll?: () => voi
         {key:'phone',label:'التليفون',headerScope:'col',dir:'ltr',render:m=><>{m.phone ?? 'مش متاح'}</>},
         {key:'hire',label:'تاريخ التعيين',headerScope:'col',render:m=><>{m.hire_date ? formatDate(m.hire_date) : 'مش متاح'}</>},
         {key:'status',label:'الحالة',headerScope:'col',render:m=><>{m.active === 1 ? 'شغال' : 'موقوف'}</>},
-        {key:'action',label:'إجراءات',headerScope:'col',render:m=><>{canEdit && !m.anonymized_at ? <button type="button" className="billing-secondary" disabled={busy} onClick={() => { if (editing === m.id) form.closePanel(); else form.openPanel(m.id); }}>{editing === m.id ? 'إغلاق' : 'تعديل'}</button> : null}</>}
+        {key:'action',label:'إجراءات',headerScope:'col',render:m=><>{canEdit && !m.anonymized_at ? <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" action={{ visible: true, allowed: !(busy) }} label={<>{editing === m.id ? 'إغلاق' : 'تعديل'}</>} onClick={() => { if (editing === m.id) form.closePanel(); else form.openPanel(m.id); }} /> : null}</>}
       ]}/>; }}</Result>
       {canEdit && editing && (() => { const m = staff.resource.status === 'ready' ? staff.resource.data.find((x) => x.id === editing) : undefined; return m ? <StaffForm key={m.id} title={'تعديل بطاقة ' + (m.display_label ?? '')} member={m} canEdit={canEdit} busy={busy} onCancel={() => form.closePanel()} onDirtyChange={setFormDirty} onSave={(body) => void act(() => reviseStaffMember(me, m.id, m.version, body), 'اتحفظت بطاقة العامل.')} /> : null; })()}
     </>}</Result>

@@ -63,8 +63,8 @@ function LedgerSources({ me }: { me: Me }) {
       {/* الاسم العربي بس؛ الكود الإنجليزي معرّف داخلي وممنوع يظهر (دفعة التعريب، بند ٣). */}
       <span>{SOURCE_LABELS[src.code] ?? 'مصدر مش معروف'}: <strong>{src.active ? 'نشط' : 'مقفول'}</strong></span>{' '}
       {pending?.code === src.code
-        ? <><ActionButton shape="legacy" reasonVisible={false} className="primary-action" label={src.active ? 'أيوه، اقفله' : 'أيوه، شغّله'} action={{ visible: true, allowed: !(busy) }} onClick={() => void apply(src)} /> <button type="button" className="billing-secondary" disabled={busy} onClick={() => setPending(null)}>رجوع</button></>
-        : <button type="button" className="billing-secondary" disabled={busy} onClick={() => { setNotice(null); setPending(src); }}>{src.active ? 'إقفال' : 'تشغيل'}</button>}
+        ? <><ActionButton shape="legacy" reasonVisible={false} className="primary-action" label={src.active ? 'أيوه، اقفله' : 'أيوه، شغّله'} action={{ visible: true, allowed: !(busy) }} onClick={() => void apply(src)} /> <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" action={{ visible: true, allowed: !(busy) }} label={<>رجوع</>} onClick={() => setPending(null)} /></>
+        : <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" action={{ visible: true, allowed: !(busy) }} label={<>{src.active ? 'إقفال' : 'تشغيل'}</>} onClick={() => { setNotice(null); setPending(src); }} />}
     </li>)}</ul>}</Result>
   </section>;
 }

@@ -22,7 +22,7 @@ const statementSettlement = (i: { total: number; cash: number; allocated: number
 import { refundReasonLabel } from './reversal-reasons';
 import { DateField } from '../../../web/components';
 import { RefreshButton } from '../../../web/actions/RefreshButton';
-import { LinkButton } from '../../../web/actions';
+import { ActionButton, LinkButton } from '../../../web/actions';
 // نفس لفظ اختيار نوع العكس في شاشة التصحيحات، عشان المستخدم يشوف نفس المصطلح في المكانين.
 const reversalMode: Record<string, string> = { cash_correction: 'تصحيح: الدفعة متحسبش خالص', to_credit: 'الفلوس تفضل رصيد للأسرة' };
 const ref = (value: string | null) => (value ? <bdi className="billing-id" dir="ltr">{value}</bdi> : <span className="billing-unavailable-inline">مش متاح</span>);
@@ -62,7 +62,7 @@ export function FamilyStatement({ me, familyId, onOpenInvoice, onOpenFull, onLoa
   </section>;
   if (!allowed) return null;
   return <section className="billing-panel family-statement" aria-labelledby="family-statement-title">
-    <header className="billing-panel-heading"><div><h3 id="family-statement-title">كشف حساب الأسرة</h3><p className="hint">كل حركة مالية مسجلة للأسرة. الجنيه والدولار منفصلين ومبيجموش مع بعض.</p></div><div className="family-statement-actions"><label className="hint">من تاريخ الترحيل<DateField bare label="من تاريخ الترحيل" value={from} max={to || undefined} onChange={setFrom} /></label><label className="hint">إلى<DateField bare label="إلى تاريخ الترحيل" value={to} min={from || undefined} onChange={setTo} /></label>{active && <LinkButton type="button" onClick={() => { setFrom(''); setTo(''); }}>مسح الفلتر</LinkButton>}{onOpenFull && <button type="button" className="billing-secondary" onClick={onOpenFull}>فتح كشف الحساب</button>}<RefreshButton onClick={reload} target="الكشف" variant="secondary" /></div></header>
+    <header className="billing-panel-heading"><div><h3 id="family-statement-title">كشف حساب الأسرة</h3><p className="hint">كل حركة مالية مسجلة للأسرة. الجنيه والدولار منفصلين ومبيجموش مع بعض.</p></div><div className="family-statement-actions"><label className="hint">من تاريخ الترحيل<DateField bare label="من تاريخ الترحيل" value={from} max={to || undefined} onChange={setFrom} /></label><label className="hint">إلى<DateField bare label="إلى تاريخ الترحيل" value={to} min={from || undefined} onChange={setTo} /></label>{active && <LinkButton type="button" onClick={() => { setFrom(''); setTo(''); }}>مسح الفلتر</LinkButton>}{onOpenFull && <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label={<>فتح كشف الحساب</>} onClick={onOpenFull} />}<RefreshButton onClick={reload} target="الكشف" variant="secondary" /></div></header>
     {resource.status === 'idle' && <EmptyState message="الكشف مش متاح لحسابك." />}
     {resource.status === 'loading' && <LoadingState />}
     {resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
@@ -102,7 +102,7 @@ export function FamilyStatement({ me, familyId, onOpenInvoice, onOpenFull, onLoa
         </div>}
         <div className="billing-panel-heading">
           <h4>الفواتير</h4>
-          {d.invoices.length > 0 && <button type="button" className="billing-secondary" onClick={() => downloadCsv(csvFilename('family-statement'), toCsv(invoiceCsvColumns, d.invoices))}>تصدير CSV</button>}
+          {d.invoices.length > 0 && <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label={<>تصدير CSV</>} onClick={() => downloadCsv(csvFilename('family-statement'), toCsv(invoiceCsvColumns, d.invoices))} />}
         </div>
         {d.invoices.length === 0 ? <EmptyState message={`مفيش فواتير للأسرة.`} /> : <>
           <ListView label="فواتير الأسرة" rows={d.invoices} rowKey={i => i.id} tableLayout="responsive" tableAdapter={Table} columns={[

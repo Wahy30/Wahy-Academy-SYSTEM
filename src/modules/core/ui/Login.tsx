@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, errorText } from '../../../web/api';
 import { PasswordField, TextField } from '../../../web/form';
-import { LinkButton } from '../../../web/actions';
+import { ActionButton, LinkButton } from '../../../web/actions';
 
 type Step = 'password' | 'totp' | 'enroll' | 'reset' | 'forgot';
 type Next = { next: 'done' | 'totp' | 'enroll' };
@@ -134,21 +134,20 @@ export function Login({ onDone, resetLink, onLeave }: { onDone: () => void; rese
             <LinkButton type="button" onClick={() => { setError(null); setForgotSent(false); setStep('forgot'); }}>
               نسيت كلمة السر
             </LinkButton>
-            <button type="button" className="invoice-secondary" onClick={() => { setError(null); setDone(false); setStep('reset'); }}>
+            <ActionButton shape="legacy" reasonVisible={false} className="invoice-secondary" label={<>
               عندي كود استعادة كلمة سر
-            </button>
+            </>} onClick={() => { setError(null); setDone(false); setStep('reset'); }} />
           </>
         )}
         {step === 'reset' && !done && forgotSent && (
-          <button type="button" className="invoice-secondary" disabled={busy || resendIn > 0}
-            onClick={() => { setError(null); setBusy(true); void requestReset(forgotEmail.trim()).catch((e2) => setError(errorText(e2))).finally(() => setBusy(false)); }}>
+          <ActionButton shape="legacy" reasonVisible={false} className="invoice-secondary" action={{ visible: true, allowed: !(busy || resendIn > 0) }} label={<>
             {resendIn > 0 ? `ابعت الكود تاني بعد ${Math.floor(resendIn / 60)}:${String(resendIn % 60).padStart(2, '0')}` : 'ابعت الكود تاني'}
-          </button>
+          </>} onClick={() => { setError(null); setBusy(true); void requestReset(forgotEmail.trim()).catch((e2) => setError(errorText(e2))).finally(() => setBusy(false)); }} />
         )}
         {(step === 'reset' && !done || step === 'forgot') && (
-          <button type="button" className="invoice-secondary" onClick={() => { setError(null); setStep('password'); }}>
+          <ActionButton shape="legacy" reasonVisible={false} className="invoice-secondary" label={<>
             رجوع للدخول
-          </button>
+          </>} onClick={() => { setError(null); setStep('password'); }} />
         )}
       </form>
     </div>

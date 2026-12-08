@@ -26,6 +26,7 @@ import { EmptyState, ErrorState, LabelSelect, UnavailablePage } from '../../../w
 import { WRITE_FAIL_STEPS, type UiErrorCode } from '../../../shared/error-text';
 import { FormNotices, CheckField, TextArea, TextField } from '../../../web/form';
 import { ScreenContainer } from '../../../web/ViewContainer';
+import { ActionButton } from '../../../web/actions';
 // QA-I28: plain words for why a payment reversal is refused.
 export const REVERSAL_CONFLICTS: Readonly<Record<string, string>> = {
   [REVERSAL_SELF_REASON]: 'مينفعش تعكس الدفعة دي بنفسك لأنك أنت اللي سجلتها. لازم مسؤول تاني عنده صلاحية العكس ينفذها.',
@@ -256,7 +257,7 @@ function CreditNoteSection({ me }: { me: Me }) {
           {key:'state',label:'الحالة',headerScope:'col',render:n=><>{NOTE_STATUS[n.status]}</>},
           {key:'debt',label:'اتشال من الدين',headerScope:'col',render:n=><>{n.status === 'confirmed' ? <Money amount={n.debt_reduction} currency={n.currency} /> : 'لسه ما اتأكدش'}</>},
           {key:'credit',label:'بقى رصيد',headerScope:'col',render:n=><>{n.status === 'confirmed' ? <Money amount={n.credit_amount} currency={n.currency} /> : 'لسه ما اتأكدش'}</>},
-          {key:'action',label:'إجراء',headerScope:'col',render:n=>{const mine=n.created_by==='user:'+me.user.id;return <>{n.status === 'draft' ? <><button type="button" disabled={busy || mine} title={mine ? 'اللي عمل المسودة ميأكدهاش' : undefined} onClick={() => void confirm(n)}>أكّد</button> <button type="button" className="billing-secondary" disabled={busy} onClick={() => void cancel(n)}>الغي</button>{mine && <span className="hint"> لازم حد تاني يأكّدها</span>}</> : ''}</>;}}
+          {key:'action',label:'إجراء',headerScope:'col',render:n=>{const mine=n.created_by==='user:'+me.user.id;return <>{n.status === 'draft' ? <><button type="button" disabled={busy || mine} title={mine ? 'اللي عمل المسودة ميأكدهاش' : undefined} onClick={() => void confirm(n)}>أكّد</button> <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" action={{ visible: true, allowed: !(busy) }} label={<>الغي</>} onClick={() => void cancel(n)} />{mine && <span className="hint"> لازم حد تاني يأكّدها</span>}</> : ''}</>;}}
         ]}/>}
       {i?.managed && <><div className="billing-fields">
         <TextField label={'مبلغ الإشعار (' + i.currency + ')'} dir="ltr" inputMode="decimal" value={amountText} onChange={setAmount} invalid={amountText !== '' && !canCreate} />

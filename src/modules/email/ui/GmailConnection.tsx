@@ -73,7 +73,7 @@ export function GmailConnection() {
         <li>في <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noreferrer">Google Cloud</a> بحساب الأكاديمية (ممكن نفس مشروع النسخ الاحتياطي)، فعّل <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noreferrer">Gmail API</a>.</li>
         <li>في شاشة الموافقة (OAuth consent) اعمل Publish app عشان الربط ميقفش بعد 7 أيام.</li>
         <li>اعمل OAuth client من نوع Web application، وفي Authorized redirect URIs حط:
-          <div className="drive-copy"><code dir="ltr">{redirectUri}</code><button type="button" className="config-secondary" onClick={() => copy(redirectUri)}>انسخ</button></div></li>
+          <div className="drive-copy"><code dir="ltr">{redirectUri}</code><ActionButton shape="legacy" reasonVisible={false} className="config-secondary" label={<>انسخ</>} onClick={() => copy(redirectUri)} /></div></li>
       </ol>
       <div className="drive-fields">
         <TextField label="معرّف التطبيق" dir="ltr" placeholder={d.client_id ?? '1234-abc.apps.googleusercontent.com'} value={clientId} onChange={setClientId} autoComplete="off" />
@@ -81,14 +81,14 @@ export function GmailConnection() {
         <TextField label="إيميل الإرسال (نفس حساب Gmail)" dir="ltr" placeholder={d.from_address ?? 'admin@wahyacademy.online'} value={from} onChange={setFrom} />
         <TextField label="اسم المرسل" placeholder={d.from_name ?? 'Wahy Academy'} value={name} onChange={setName} maxLength={60} />
         <button type="button" disabled={busy} onClick={() => void saveClient()}>احفظ</button>
-        {edit && <button type="button" className="config-secondary" onClick={() => setEdit(false)}>إلغاء</button>}
+        {edit && <ActionButton shape="legacy" reasonVisible={false} className="config-secondary" label={<>إلغاء</>} onClick={() => setEdit(false)} />}
       </div>
     </div>}
     {d?.client_saved && !edit && <div className="drive-actions">
       {!d.linked && <button type="button" disabled={busy || d.linking} onClick={() => void start()}>اربط Gmail</button>}
-      {d.linked && <button type="button" className="config-secondary" disabled={busy} onClick={() => void act(async () => { await api('POST', '/email/connection/test', {}); setNotice({ ok: true, text: 'بعتنا إيميل تجربة لعنوان الإرسال.' }); })}>ابعت إيميل تجربة</button>}
-      {d.linked && <button type="button" className="config-secondary" disabled={busy} onClick={() => void act(async () => { await api('DELETE', '/email/connection'); setNotice({ ok: true, text: 'اتفك الربط.' }); })}>فك الربط</button>}
-      <button type="button" className="config-secondary" disabled={busy} onClick={() => setEdit(true)}>غيّر البيانات</button>
+      {d.linked && <ActionButton shape="legacy" reasonVisible={false} className="config-secondary" action={{ visible: true, allowed: !(busy) }} label={<>ابعت إيميل تجربة</>} onClick={() => void act(async () => { await api('POST', '/email/connection/test', {}); setNotice({ ok: true, text: 'بعتنا إيميل تجربة لعنوان الإرسال.' }); })} />}
+      {d.linked && <ActionButton shape="legacy" reasonVisible={false} className="config-secondary" action={{ visible: true, allowed: !(busy) }} label={<>فك الربط</>} onClick={() => void act(async () => { await api('DELETE', '/email/connection'); setNotice({ ok: true, text: 'اتفك الربط.' }); })} />}
+      <ActionButton shape="legacy" reasonVisible={false} className="config-secondary" action={{ visible: true, allowed: !(busy) }} label={<>غيّر البيانات</>} onClick={() => setEdit(true)} />
     </div>}
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="config-callout">{notice.text}</p>}
   </section>;

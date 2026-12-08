@@ -225,7 +225,7 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
     create: onCreateInvoice && <AddButton noun="فاتورة" onClick={onCreateInvoice} />,
     actions: <>
       {exportError && <span className="billing-notice" role="alert">{exportError}</span>}
-      <button type="button" className="billing-secondary" onClick={invoicePage.reload}>{text.refreshList}</button>
+      <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label={<>{text.refreshList}</>} onClick={invoicePage.reload} />
     </>,
     search: { label: text.invoiceSearch, value: search, onChange: updateSearch, placeholder: text.invoicePlaceholder },
     facets,

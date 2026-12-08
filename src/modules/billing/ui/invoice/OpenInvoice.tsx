@@ -33,7 +33,7 @@ export function OpenInvoice({me,id,onClose,onEditDraft}:{me:Me;id:string;onClose
     {draft!==null&&<p role="status">دي مسودة محفوظة. بعد ما تحفظ التعديل راجعها وبعدين أكّد الإصدار.</p>}{draft!==null&&draftRef&&<p className="hint">رقمها عند الإصدار: <bdi dir="ltr">{draftRef}</bdi></p>}
     {file&&<img className="open-invoice-image" src={file.url} alt="معاينة صورة الفاتورة" style={{maxWidth:'100%'}}/>}
     {note&&<p role="status">{note}</p>}
-    {!file&&draft===null&&<button type="button" className="billing-secondary" disabled={busy} onClick={()=>setRetry(r=>r+1)}>حاول تاني</button>}
+    {!file&&draft===null&&<ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" action={{ visible: true, allowed: !(busy) }} label={<>حاول تاني</>} onClick={()=>setRetry(r=>r+1)} />}
     <div className="screen-actions">{draft!==null&&draftFam&&onEditDraft&&me?.user&&canOpenPage(me,'issueInvoice')?<ActionButton shape="legacy" reasonVisible={false} className="primary-action" label={<>فتح شاشة إصدار الفاتورة</>} onClick={()=>onEditDraft(draftFam,id)} />:null}{draft===null&&<ActionButton shape="legacy" reasonVisible={false} className="primary-action" label="حفظ ومشاركة الصورة" action={{ visible: true, allowed: !(!file) }} onClick={saveShare} />}{draft===null&&<ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label="حفظ أو مشاركة نسخة للطباعة" action={{ visible: true, allowed: !(!file) }} onClick={savePdf} />}{note.startsWith('تعذر فتح')&&<LinkButton type="button" onClick={()=>setRetry(n=>n+1)}>إعادة المحاولة</LinkButton>}<LinkButton type="button" onClick={onClose}>إغلاق</LinkButton></div>
   </Dialog>;
 }

@@ -45,7 +45,7 @@ export function PayPalConnection() {
     </div>}
     {d?.configured && <div className="drive-actions">
       <ActionButton shape="legacy" reasonVisible={false} className="config-secondary" label="اختبر الاتصال" action={{ visible: true, allowed: !(busy || d.test_status === 'testing') }} onClick={() => void act(async () => { await api('POST', '/paylinks/connection/test'); setNotice({ ok: true, text: 'الاختبار بدأ، ثواني وحدّث.' }); })} />
-      <button type="button" className="config-secondary" disabled={busy} onClick={() => void save({ enabled: !d.enabled })}>{d.enabled ? 'إيقاف الروابط' : 'فعّل الروابط'}</button>
+      <ActionButton shape="legacy" reasonVisible={false} className="config-secondary" action={{ visible: true, allowed: !(busy) }} label={<>{d.enabled ? 'إيقاف الروابط' : 'فعّل الروابط'}</>} onClick={() => void save({ enabled: !d.enabled })} />
       <ActionButton shape="legacy" reasonVisible={false} className="config-secondary" label="فك الربط" action={{ visible: true, allowed: !(busy) }} onClick={() => void act(async () => { await api('DELETE', '/paylinks/connection'); setNotice({ ok: true, text: 'اتفك الربط.' }); })} />
     </div>}
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="config-callout">{notice.text}</p>}

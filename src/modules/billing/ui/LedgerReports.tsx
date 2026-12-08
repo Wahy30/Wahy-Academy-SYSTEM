@@ -121,7 +121,7 @@ function reportColumns(kind:ReportKind,cur:Cur,open:string|null,setOpen:(key:str
 }
 function ReportRowDetail({row,cur,onJournal}:{row:ReportRow;cur:Cur;onJournal:(id:string)=>void}){
   return <ul className="billing-settings">
-    {row.lines.map((l) => <li key={l.line_id}><bdi dir="ltr">{l.posting_date}</bdi> {srcName(l.source_type)} {l.debit > 0 ? <>مدين <Money amount={l.debit} currency={cur} /></> : <>دائن <Money amount={l.credit} currency={cur} /></>} <button type="button" className="billing-secondary" onClick={() => onJournal(l.journal_id)}>عرض القيد</button></li>)}
+    {row.lines.map((l) => <li key={l.line_id}><bdi dir="ltr">{l.posting_date}</bdi> {srcName(l.source_type)} {l.debit > 0 ? <>مدين <Money amount={l.debit} currency={cur} /></> : <>دائن <Money amount={l.credit} currency={cur} /></>} <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label={<>عرض القيد</>} onClick={() => onJournal(l.journal_id)} /></li>)}
     {row.lines_truncated && <li className="hint">معروض أول {row.lines.length} سطر بس. الأرقام فوق شاملة كل الأسطر؛ ضيّق الفترة عشان تشوف الباقي.</li>}
   </ul>;
 }
@@ -136,7 +136,7 @@ function JournalView({ me, id, onClose, acct }: { me: Me; id: string; onClose: (
         {key:'credit',label:'دائن',headerScope:'col',render:l=>l.credit>0?<Money amount={l.credit} currency={d.journal.currency}/>:''}
       ]} footer={<tr><th scope="row">الإجمالي</th><td><Money amount={d.total.debit} currency={d.journal.currency} /></td><td><Money amount={d.total.credit} currency={d.journal.currency} /></td></tr>}/>
     </>}</Result>
-    <button type="button" className="billing-secondary" onClick={onClose}>إغلاق</button>
+    <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label={<>إغلاق</>} onClick={onClose} />
   </section>;
 }
 /** B8-10: أول شرط ناقص بس، بسبب واحد وخطوة واحدة. */
@@ -209,7 +209,7 @@ function PeriodClose({ me }: { me: Me }) {
           <div style={{ minHeight: '2.4em' }}>{!acceptReady && <DisabledReason id="accept-issue-reason-why" tone="warn">{acceptProblem}</DisabledReason>}</div>
           <div className="billing-form-footer">
             <ActionButton shape="legacy" reasonVisible={false} label="تأكيد القبول" action={{ visible: true, allowed: !(acceptBusy || !acceptReady) }} onClick={() => { if (!acceptReady) { document.getElementById('accept-issue-reason')?.focus(); return; } void acceptRow(accepting); }} />
-            <button type="button" className="billing-secondary" disabled={acceptBusy} onClick={() => { setAccepting(null); setAcceptReason(''); }}>إلغاء</button>
+            <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" action={{ visible: true, allowed: !(acceptBusy) }} label={<>إلغاء</>} onClick={() => { setAccepting(null); setAcceptReason(''); }} />
           </div>
         </div>}
         {c.issues.some((i:LedgerIssue)=>i.source_type!=='ad_spend')&&<p className="hint">الفواتير بتتفتح من «فواتير الأسر»، والدفعات من صفحة الفاتورة اللي عليها الدفعة.</p>}
@@ -239,7 +239,7 @@ function PeriodClose({ me }: { me: Me }) {
         <div className="billing-form-footer">{/* B8-09 (قاعدة 5 ديسمبر): السبب الناقص مانع يقدر المستخدم يصلحه، فالزرار شغال والضغط بيودّي على الخانة. */}
           <button type="button" className="billing-secondary" disabled={busy} onClick={() => { if (reason.trim().length < 3) { document.getElementById('reopen-reason-input')?.focus(); return; } setConfirm('reopen'); }} {...reasonAttrs(reason.trim().length < 3 ? 'اكتب سبب فتح الشهر، 3 حروف على الأقل. السبب هيتسجل باسمك.' : null, 'reopen-reason')}>فتح الشهر</button></div>
       </>}
-      {confirm && <p role="group" aria-label="تأكيد"><strong>{confirm === 'close' ? 'تأكيد إقفال ' : 'تأكيد فتح '}{c.period}؟</strong> {confirm === 'reopen' && <span>فتح الشهر بيسمح بتعديل قيود اتقفلت. تكمل؟</span>} <ActionButton shape="legacy" reasonVisible={false} className="primary-action" label="أيوه" action={{ visible: true, allowed: !(busy) }} onClick={() => void apply(c, confirm)} /> <button type="button" className="billing-secondary" disabled={busy} onClick={() => setConfirm(null)}>لأ</button></p>}
+      {confirm && <p role="group" aria-label="تأكيد"><strong>{confirm === 'close' ? 'تأكيد إقفال ' : 'تأكيد فتح '}{c.period}؟</strong> {confirm === 'reopen' && <span>فتح الشهر بيسمح بتعديل قيود اتقفلت. تكمل؟</span>} <ActionButton shape="legacy" reasonVisible={false} className="primary-action" label="أيوه" action={{ visible: true, allowed: !(busy) }} onClick={() => void apply(c, confirm)} /> <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" action={{ visible: true, allowed: !(busy) }} label={<>لأ</>} onClick={() => setConfirm(null)} /></p>}
     </>}</Result>}
   </section>;
 }

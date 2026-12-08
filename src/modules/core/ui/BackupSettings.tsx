@@ -61,20 +61,20 @@ export function BackupSettings({ me }: { me: Me }) {
           <li>فعّل <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noreferrer">Google Drive API</a> للمشروع (زرار Enable).</li>
           <li>افتح <a href="https://console.cloud.google.com/auth/branding" target="_blank" rel="noreferrer">شاشة الموافقة (OAuth consent)</a>: اختار External، اكتب اسم التطبيق وإيميلك، وبعدين من Audience اضغط <b>Publish app</b>. لو سبتها Testing الربط هيقف بعد 7 أيام.</li>
           <li>افتح <a href="https://console.cloud.google.com/auth/clients/create" target="_blank" rel="noreferrer">Create OAuth client</a>: النوع Web application، وفي Authorized redirect URIs حط العنوان ده بالظبط:
-            <div className="drive-copy"><code dir="ltr">{redirectUri}</code><button type="button" className="config-secondary" onClick={() => copy(redirectUri)}>انسخ</button></div></li>
+            <div className="drive-copy"><code dir="ltr">{redirectUri}</code><ActionButton shape="legacy" reasonVisible={false} className="config-secondary" label={<>انسخ</>} onClick={() => copy(redirectUri)} /></div></li>
           <li>انسخ معرّف التطبيق والمفتاح السري للتطبيق وحطهم هنا:</li>
         </ol>
         <div className="drive-fields">
           <TextField label="معرّف التطبيق" dir="ltr" value={clientId} onChange={setClientId} placeholder="1234-abc.apps.googleusercontent.com" autoComplete="off" />
           <TextField label="المفتاح السري للتطبيق" dir="ltr" type="password" value={secret} onChange={setSecret} autoComplete="off" />
           <ActionButton shape="legacy" reasonVisible={false} label="احفظ" action={{ visible: true, allowed: !(busy || !clientId.trim() || !secret.trim()) }} onClick={() => void saveClient()} />
-          {editClient && <button type="button" className="config-secondary" onClick={() => setEditClient(false)}>إلغاء</button>}
+          {editClient && <ActionButton shape="legacy" reasonVisible={false} className="config-secondary" label={<>إلغاء</>} onClick={() => setEditClient(false)} />}
         </div>
       </>}
       {link.client_saved && !editClient && <div className="drive-actions">
         {!link.linked && <ActionButton shape="legacy" reasonVisible={false} label="اربط Google Drive" action={{ visible: true, allowed: !(busy || link.linking) }} onClick={() => void startLink()} />}
         {link.linked && <ActionButton shape="legacy" reasonVisible={false} className="config-secondary" label="فك الربط" action={{ visible: true, allowed: !(busy) }} onClick={() => void unlink()} />}
-        <button type="button" className="config-secondary" disabled={busy} onClick={() => setEditClient(true)}>غيّر مفتاح التطبيق</button>
+        <ActionButton shape="legacy" reasonVisible={false} className="config-secondary" action={{ visible: true, allowed: !(busy) }} label={<>غيّر مفتاح التطبيق</>} onClick={() => setEditClient(true)} />
         {link.client_id && <small className="hint" dir="ltr">{link.client_id}</small>}
       </div>}
     </div>}

@@ -44,15 +44,15 @@ function Actions({ me, d, onDone }: { me: Me; d: StaffPayrollDetail; onDone: () 
       {settle && review !== 'confirm' && <ActionButton shape="legacy" reasonVisible={false} className="primary-action" action={{ visible: true, allowed: !(busy) }} label={<>مراجعة الاعتماد</>} onClick={() => setReview('confirm')} />}
       {settle && review === 'confirm' && <div className="payroll-review"><h4>تأكيد اعتماد استحقاق العامل</h4>
         <p className="hint">الاعتماد بيرحّل قيد استحقاق في دفتر الحسابات على تاريخ نهاية الفترة. مينفعش يتراجع بعد كده غير بعكس.</p>
-        <div className="screen-actions"><ActionButton shape="legacy" reasonVisible={false} className="primary-action" label="اعتماد الاستحقاق" action={{ visible: true, allowed: !(busy) }} onClick={() => void act(() => confirmStaffPayroll(me, d, signal()), 'اتعمد الاستحقاق واترحّل القيد.')} /><button type="button" className="billing-secondary" disabled={busy} onClick={() => setReview(null)}>رجوع</button></div></div>}
+        <div className="screen-actions"><ActionButton shape="legacy" reasonVisible={false} className="primary-action" label="اعتماد الاستحقاق" action={{ visible: true, allowed: !(busy) }} onClick={() => void act(() => confirmStaffPayroll(me, d, signal()), 'اتعمد الاستحقاق واترحّل القيد.')} /><ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" action={{ visible: true, allowed: !(busy) }} label={<>رجوع</>} onClick={() => setReview(null)} /></div></div>}
     </>}
     {d.status === 'confirmed' && <>
       {!settle && <><button type="button" className="billing-secondary" disabled {...reasonAttrs(SETTLE_OWNER_ONLY, 'staff-payroll-settle-reason')}>عكس الاعتماد</button><DisabledReason id="staff-payroll-settle-reason">{SETTLE_OWNER_ONLY}</DisabledReason></>}
-      {settle && review !== 'void' && <button type="button" className="billing-secondary" disabled={busy} onClick={() => setReview('void')}>مراجعة عكس الاعتماد</button>}
+      {settle && review !== 'void' && <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" action={{ visible: true, allowed: !(busy) }} label={<>مراجعة عكس الاعتماد</>} onClick={() => setReview('void')} />}
       {settle && review === 'void' && <div className="payroll-review"><h4>تأكيد عكس اعتماد الاستحقاق</h4>
         <LabelSelect label="سبب العكس" allowEmpty={false} value={reason} disabled={busy} onChange={v => setReason(v as VoidReason)} options={voidReasons.map(([key, label]) => ({key,label}))}/>
         <p className="hint">العكس مسموح لاستحقاق لسه عليه صرف صفر. لو فيه صرف مسجّل، اعكس الصرف الأول.</p>
-        <div className="screen-actions"><ActionButton shape="legacy" reasonVisible={false} className="primary-action" label="عكس الاعتماد" action={{ visible: true, allowed: !(busy || !reason) }} onClick={() => void act(() => voidStaffPayroll(me, d, reason, signal()), 'اتعمل عكس الاعتماد.')} /><button type="button" className="billing-secondary" disabled={busy} onClick={() => setReview(null)}>رجوع</button></div></div>}
+        <div className="screen-actions"><ActionButton shape="legacy" reasonVisible={false} className="primary-action" label="عكس الاعتماد" action={{ visible: true, allowed: !(busy || !reason) }} onClick={() => void act(() => voidStaffPayroll(me, d, reason, signal()), 'اتعمل عكس الاعتماد.')} /><ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" action={{ visible: true, allowed: !(busy) }} label={<>رجوع</>} onClick={() => setReview(null)} /></div></div>}
       {pay && d.outstanding > 0 && <form className="billing-panel" onSubmit={(e) => { e.preventDefault(); void act(() => payStaffPayroll(me, d, { amount, payment_date: date }, signal()), 'اتسجّل الصرف.'); }}>
         <fieldset disabled={busy}><legend>تسجيل صرف</legend>
           <div className="billing-fields">
@@ -86,7 +86,7 @@ function Panel({ me, id, onClose }: { me: Me; id: string; onClose: () => void })
       ]}/>}
       <Actions me={me} d={d} onDone={res.reload} />
     </>}</Result>
-    <div className="screen-actions"><button type="button" className="billing-secondary" onClick={onClose}>رجوع للقايمة</button></div>
+    <div className="screen-actions"><ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label={<>رجوع للقايمة</>} onClick={onClose} /></div>
   </section>;
 }
 
@@ -104,7 +104,7 @@ export function StaffPayroll({ me }: { me: Me }) {
         {key:'period',label:'الفترة',headerScope:'col',render:r=><>{iso(r.period_start)} ← {iso(r.period_end)}</>},
         {key:'amount',label:'المبلغ',headerScope:'col',render:r=><><Money amount={r.amount} currency={r.currency} /></>},
         {key:'status',label:'الحالة',headerScope:'col',render:r=><>{statusLabel[r.status]}</>},
-        {key:'actions',label:'إجراءات',headerScope:'col',render:r=><><button type="button" className="billing-secondary" onClick={() => detail.openPanel(r.payroll_id)} aria-label={'فتح تفاصيل استحقاق ' + (r.member_label ?? r.staff_member_id)}>التفاصيل</button></>}
+        {key:'actions',label:'إجراءات',headerScope:'col',render:r=><><ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" ariaLabel={'فتح تفاصيل استحقاق ' + (r.member_label ?? r.staff_member_id)} label={<>التفاصيل</>} onClick={() => detail.openPanel(r.payroll_id)} /></>}
       ]}/>}</Result>}
   </ScreenContainer>;
 }

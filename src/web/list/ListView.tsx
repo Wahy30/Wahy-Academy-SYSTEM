@@ -126,7 +126,7 @@ export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, 
           return <Fragment key={id}><tr aria-label={tableRowLabel?.(row)} className={[selected.includes(id) ? 'lv-selected' : '', onRowClick ? 'lv-clickable' : '', extraClass ?? ''].join(' ').trim() || (extraClass === '' ? '' : undefined)} tabIndex={onRowClick ? 0 : undefined} onClick={onRowClick ? e => { if (isSurfaceClick(e)) onRowClick(row); } : undefined} onKeyDown={onRowClick ? e => openOnKey(e, () => onRowClick(row)) : undefined}>
             {selectable && <td className="lv-check"><input type="checkbox" aria-label="تحديد الصف" checked={selected.includes(id)} onChange={() => toggle(id)} /></td>}
             {columns.map((c, i) => {const Cell=c.rowHeader?'th':'td';return <Cell {...c.cellData?.(row)} scope={c.rowHeader?'row':undefined} key={c.key} data-label={c.mobileLabel === null ? undefined : c.mobileLabel ?? (responsive ? c.label : undefined)} dir={c.dir} className={[c.align === 'end' ? 'lv-end' : '', c.grow ? 'lv-grow' : '', c.cellClassName ?? ''].filter(Boolean).join(' ') || undefined}>
-              {i === 0 && onOpen && !onRowClick ? <button type="button" className="link" onClick={() => onOpen(row)}>{c.render(row)}</button> : c.render(row)}
+              {(() => { const v = i === 0 && onOpen && !onRowClick ? <button type="button" className="link" onClick={() => onOpen(row)}>{c.render(row)}</button> : c.render(row); return v == null || v === false || v === '' ? <span data-empty-cell /> : v; })()}
             </Cell>;})}
           </tr>{detail!=null&&detail!==false&&<tr><td colSpan={columns.length+(selectable?1:0)}>{detail}</td></tr>}</Fragment>;
         })())}

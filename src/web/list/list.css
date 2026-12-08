@@ -76,6 +76,10 @@
   .screen-table-scroll:not(.no-cards) td:last-child { border-bottom: 0; }
   .screen-table-scroll:not(.no-cards) td::before { content: attr(data-label); display: block; direction: rtl; text-align: right; color: var(--muted); font-size: .76rem; font-weight: 600; margin-block-end: .15rem; }
   .screen-table-scroll:not(.no-cards) td button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  /* جوه كارت الموبايل الشيب شكله زرار فورم — المرجع هنا نص، والشيب يفضل على الديسكتوب. */
+  .screen-table-scroll:not(.no-cards) td button.ref-link { background: transparent; border: 0; padding: 0; min-height: 0; font-size: .82rem; font-weight: 600; color: var(--ink); max-width: 100%; overflow: visible; text-overflow: clip; white-space: normal; }
+  /* الخلية الفاضية مش بتترسم: الكومبوننت بيعلّمها data-empty. */
+  .screen-table-scroll:not(.no-cards) td:has(> [data-empty-cell]:only-child) { display: none; }
 }
 
 .billing-scroll .screen-table-scroll { border: 0; box-shadow: none; border-radius: 0; }
@@ -154,7 +158,9 @@
   .lv-table thead { display: none; }
   .lv-table, .lv-table tbody, .lv-table tr, .lv-table td { display: block; width: auto; }
   .lv-table tbody tr { border: 1px solid var(--border); border-radius: 12px; padding: .5rem .65rem; margin-block-end: .5rem; }
-  .lv-table tbody td { border: 0; height: auto; padding: .18rem 0; display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: .5rem; }
+  /* كارت الموبايل: القاعدة الوحيدة لشكل الخلية هي ≤٦٤٠ تحت (عنوان فوق القيمة).
+     القاعدة اللي كانت هنا (شبكة 7.5rem: عنوان جنب القيمة) اتشالت — كانت بتتعارض معاها والغلبة كانت بتحسم، مش التصميم. */
+  .lv-table tbody td { border: 0; height: auto; padding: .18rem 0; }
 }
 
 /* رؤوس مجموعات الليست (تجميع حسب) — سطر رفيع بلون الخلفية، مش صف بيانات */

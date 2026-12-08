@@ -14,6 +14,7 @@ import { voidReasons, type VoidReason } from './payroll-client';
 import { canPayStaffPayroll, canSettleStaffPayroll, confirmStaffPayroll, listStaffPayroll, payStaffPayroll, staffPayrollDetail, voidStaffPayroll, type StaffPayrollDetail, type StaffPayrollRow } from './staff-payroll-client';
 import { DateField } from '../../../web/components';
 import { ScreenContainer } from '../../../web/ViewContainer';
+import { TextField } from '../../../web/form';
 
 const statusLabel: Record<StaffPayrollRow['status'], string> = { draft: 'مسودة', confirmed: 'معتمد', cancelled: 'ملغي', voided: 'معكوس' };
 export const SETTLE_OWNER_ONLY = 'اعتماد الاستحقاق وعكس الاعتماد مسموحين للمالك فقط.';
@@ -51,7 +52,7 @@ function Actions({ me, d, onDone }: { me: Me; d: StaffPayrollDetail; onDone: () 
       {pay && d.outstanding > 0 && <form className="billing-panel" onSubmit={(e) => { e.preventDefault(); void act(() => payStaffPayroll(me, d, { amount, payment_date: date }, signal()), 'اتسجّل الصرف.'); }}>
         <fieldset disabled={busy}><legend>تسجيل صرف</legend>
           <div className="billing-fields">
-            <label>المبلغ<input required dir="ltr" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
+            <TextField label="المبلغ" required dir="ltr" inputMode="decimal" value={amount} disabled={busy} reason={busy?'جاري التسجيل — استنى لحد ما يخلص.':null} onChange={setAmount} />
             <DateField label="تاريخ الصرف" required value={date} onChange={setDate} />
           </div>
           <p className="hint">المتبقي: <Money amount={d.outstanding} currency={d.currency} /></p>

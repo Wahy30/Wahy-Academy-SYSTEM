@@ -1,6 +1,6 @@
 {
   "frozen_at": "local",
-  "max": 39,
+  "max": 35,
   "note": "قايمة متجمّدة لملفات الشاشات اللي لسه بتكتب <input> خام. بتنزل بس. الرقم جنب كل ملف هو عدد المدخلات الخام فيه، وبيتأكد منه السكربت.",
   "files": [
     {
@@ -36,23 +36,7 @@
       "inputs": 4
     },
     {
-      "path": "src/modules/billing/ui/Prices.tsx",
-      "inputs": 1
-    },
-    {
       "path": "src/modules/billing/ui/Staff.tsx",
-      "inputs": 3
-    },
-    {
-      "path": "src/modules/billing/ui/StaffPayroll.tsx",
-      "inputs": 1
-    },
-    {
-      "path": "src/modules/billing/ui/invoice/InvoicePageScreen.tsx",
-      "inputs": 3
-    },
-    {
-      "path": "src/modules/billing/ui/invoice/IssueInvoice.tsx",
       "inputs": 3
     },
     {

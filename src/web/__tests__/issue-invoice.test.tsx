@@ -175,7 +175,7 @@ describe('sales invoice pilot',()=>{
   it('uses server cap, refuses mixed currencies, and keeps missing amount blank',async()=>{
     const fetch=await start();expect(host.textContent).toContain('12.50%');await choose(0);expect(input('قيمة البند (USD)').value).toBe('48.00');expect(host.textContent).toContain('من الاشتراك');
     await choose(1);expect(host.textContent).toContain('مينفعش تجمع اشتراكات بعملات مختلفة');expect(host.querySelectorAll('input[type=checkbox]:checked')).toHaveLength(1);
-    await choose(2);const amounts=Array.from(host.querySelectorAll('label')).filter(l=>l.textContent==='قيمة البند (USD)').map(l=>l.querySelector('input')!);expect(amounts.map(i=>i.value)).toEqual(['48.00','']);expect(amounts[1]?.placeholder).toBe('مش متاح');await choose(2);
+    await choose(2);const amounts=Array.from(host.querySelectorAll<HTMLInputElement>('input[aria-label^="قيمة البند (USD)"]'));expect(amounts.map(i=>i.value)).toEqual(['48.00','']);expect(amounts[1]?.placeholder).toBe('مش متاح');await choose(2);
     await change(input('تاريخ الاستحقاق'),currentPeriod().end);await change(input('مبلغ الخصم الإضافي'),'7.00');await click('معاينة الفاتورة');// 7 ديسمبر 2026: رسالة السقف بقت من المصدر المشترك وبتحمل النسبة الفعلية والسقف (مش جملة عامة).
     expect(host.textContent).toContain('أكبر من الحد المسموح');expect(posts(fetch)).toHaveLength(0);
     await change(input('مبلغ الخصم الإضافي'),'6.00');await click('معاينة الفاتورة');expect(button('حفظ كمسودة')).toBeTruthy();

@@ -11,6 +11,7 @@ import { formatDate } from '../../../web/format';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { canConfirmPrices, canTogglePackages, confirmPrice, createPackage, createPrice, loadPrices, setPackageActive, withdrawPrice, type PackageView, type PriceView, type PricesData } from './prices-client';
 import { DateField } from '../../../web/components';
+import { TextField } from '../../../web/form';
 // مقياس 7 ديسمبر: ساري أخضر · هيبدأ تيل · قديم محايد.
 const STATE_TONES: Record<string, 'success' | 'info' | 'neutral'> = { current: 'success', scheduled: 'info', past: 'neutral' };
 
@@ -98,7 +99,7 @@ function AddPrice({ me, data, busy, onSave }: { me: Me; data: PricesData; busy: 
     <fieldset><legend>سعر جديد</legend><div className="billing-fields">
       <LabelSelect label="الباقة" value={pkg} required options={active.map((p) => ({ key: p.id, label: packageName(p) }))} onChange={setPkg} />
       <LabelSelect label="العملة" value={currency} allowEmpty={false} options={CURRENCIES.map((c) => ({ key: c, label: c }))} onChange={(v) => setCurrency(v as Currency)} />
-      <label>السعر الشهري<input inputMode="decimal" dir="ltr" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" aria-invalid={amount !== '' && minor === null} /></label>
+      <TextField label="السعر الشهري" inputMode="decimal" dir="ltr" value={amount} onChange={setAmount} placeholder="0.00" invalid={amount !== '' && minor === null} />
       <DateField label="يبدأ من (القاهرة)" min={data.today} value={from} onChange={setFrom} />
     </div>
     {shown && reason && <DisabledReason id="price-reason">{reason}</DisabledReason>}

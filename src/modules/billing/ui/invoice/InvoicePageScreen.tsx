@@ -24,7 +24,7 @@ import { OpenInvoice } from './OpenInvoice';
 import { CreditNoteRecord, PaymentRecord } from './RecordDetails';
 import { Chatter,canReadChatter,type ChatterExtra } from '../../../chatter/ui/Chatter';
 import { recordPanel, useToolbar } from '../../../../web/shell/ControlPanel';
-import { FormViewLayout, FormSheet, FormGrid, FormField, FormNotices, RecordStatusBar, type FormNotice } from '../../../../web/form';
+import { FormViewLayout, FormSheet, FormGrid, FormField, FormNotices, RecordStatusBar, type FormNotice, TextField } from '../../../../web/form';
 import { JournalItems, type JournalEntry } from '../JournalItems';
 import { useDocumentPrint } from '../../../../web/documents/print';
 import { Notebook } from '../../../../web/form/notebook/Notebook';
@@ -212,17 +212,17 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
         {/* عيب ٧ ديسمبر ٢٠٢٦: القايمة كانت بتعرض كل المصادر بما فيها اللي متاحها 0.00 (وهي مخفية في «أرصدة متاحة»)،
             والمصدر الواحد مكانش كافي لتطبيق المبلغ كله. بقى فيه سطر بيقول المصادر بترتيب الخصم بدل قايمة مضلّلة. */}
         <p className="hint">{creditLots.length === 1 ? <>المصدر: {creditLots[0]!.reference ?? 'رصيد الأسرة'}، متاح {((creditLots[0]!.available ?? 0) / 100).toFixed(2)} {currency}</> : <>هيتخصم بالترتيب: {applyPlan(parseMinor(creditAmount) ?? 0).map(step => { const lot = creditLots.find(l => l.id === step.id); return (lot?.reference ?? 'رصيد الأسرة') + ' ' + (step.amount / 100).toFixed(2); }).join(' ثم ') || '—'}</>}</p>
-        <label>المبلغ<input inputMode="decimal" dir="ltr" value={creditAmount} onChange={e => setCreditAmount(e.target.value)} placeholder="0.00" /></label>
+        <TextField label="المبلغ" ariaLabel="المبلغ من رصيد الأسرة" inputMode="decimal" dir="ltr" value={creditAmount} onChange={setCreditAmount} placeholder="0.00" />
         <button type="submit" className="billing-secondary" disabled={busy} title={busy?'الطلب شغّال…':undefined}>تطبيق الرصيد</button>
         <button type="button" className="link" onClick={() => setCreditOpen(false)}>تراجع</button>
       </form>}
       {cnOpen && <form noValidate className="screen-actions" role="group" aria-label="إضافة إشعار دائن" onSubmit={e => { e.preventDefault(); const amt = parseMinor(cnAmount); if (!cnData || amt === null || amt <= 0 || amt > cnData.creditable || !cnReason) { setFlash('راجع المبلغ والسبب وحاول تاني.'); return; } void act(() => api('POST', '/billing/credit-notes', { invoice_id: id, amount: amt, currency, reason_code: cnReason, idempotency_key: crypto.randomUUID() }), 'مسودة الإشعار اتحفظت؛ لازم حد تاني يأكدها.').then(() => { setCnOpen(false); setCnAmount(''); }); }}>
-        <label>المبلغ<input inputMode="decimal" dir="ltr" value={cnAmount} onChange={e => setCnAmount(e.target.value)} placeholder="0.00" /></label>
+        <TextField label="المبلغ" ariaLabel="المبلغ في إشعار دائن" inputMode="decimal" dir="ltr" value={cnAmount} onChange={setCnAmount} placeholder="0.00" />
         <label>السبب<select value={cnReason} onChange={e => setCnReason(e.target.value)}>{(cnData?.reasons ?? []).map(r => <option key={r} value={r}>{r === 'correction' ? 'تصحيح' : r === 'duplicate' ? 'فاتورة مكررة' : r === 'service_cancelled' ? 'إلغاء الخدمة' : 'سبب تاني'}</option>)}</select></label>
         <button type="submit" className="billing-secondary" disabled={busy} title={busy?'الطلب شغّال…':undefined}>حفظ المسودة</button>
         <button type="button" className="link" onClick={() => setCnOpen(false)}>تراجع</button>
       </form>}
-      {returnOpen && <div className="screen-actions" role="group" aria-label="إرجاع الفاتورة لمسودة"><label>سبب الإرجاع<input value={reason} onChange={e => setReason(e.target.value)} /></label><button type="button" className="billing-danger" disabled={reason.trim().length < 3 || busy} title={busy?'الطلب شغّال…':reason.trim().length<3?'اكتب سبب الإرجاع (٣ حروف على الأقل).':undefined} onClick={() => void act(async () => { const r = await returnToDraft(me, id, reason.trim()); if (onEditDraft) onEditDraft(doc!.family_id, r.draft_id); return r; }, 'الفاتورة رجعت لمسودة.').then(() => { setReturnOpen(false); setReason(''); })}>تأكيد الإرجاع لمسودة</button><button type="button" className="link" onClick={() => setReturnOpen(false)}>تراجع</button></div>}
+      {returnOpen && <div className="screen-actions" role="group" aria-label="إرجاع الفاتورة لمسودة"><TextField label="سبب الإرجاع" value={reason} onChange={setReason} /><button type="button" className="billing-danger" disabled={reason.trim().length < 3 || busy} title={busy?'الطلب شغّال…':reason.trim().length<3?'اكتب سبب الإرجاع (٣ حروف على الأقل).':undefined} onClick={() => void act(async () => { const r = await returnToDraft(me, id, reason.trim()); if (onEditDraft) onEditDraft(doc!.family_id, r.draft_id); return r; }, 'الفاتورة رجعت لمسودة.').then(() => { setReturnOpen(false); setReason(''); })}>تأكيد الإرجاع لمسودة</button><button type="button" className="link" onClick={() => setReturnOpen(false)}>تراجع</button></div>}
       {deleteOpen && isDraft && <div className="screen-actions" role="group" aria-label="إخفاء المسودة">
         <p className="billing-notice">الإخفاء بيشيل المسودة من القايمة ومش هتظهر تاني. لو عايز يفضل أثرها ظاهر في السجل، استخدم «إلغاء المسودة». في الحالتين بيسيب صف تدقيق باسم اللي عملها والوقت.</p>
         <button type="button" className="billing-danger" disabled={busy} onClick={() => void act(async () => {

@@ -10,7 +10,7 @@ import { useEffect,useId,useRef,useState,type FormEvent,type ReactNode } from 'r
 import { useFinanceHeadingFocus } from './useFinanceHeadingFocus';
 import type { Me } from '../../../web/api';
 import { accessKey, permissionScope } from '../../../web/access';
-import { EmptyState,ErrorState,LabelSelect,LoadingState,PageHeader,StatusBadge } from '../../../web/components';
+import { EmptyState,ErrorState,LabelSelect,LoadingState,PageHeader,SectionTabs,StatusBadge } from '../../../web/components';
 import { formatDate,todayInCairo } from '../../../web/format';
 import { useResource,type Resource } from '../../../web/useResource';
 import { useMutation } from '../../../web/useMutation';
@@ -172,7 +172,7 @@ function Screen({me,initialView,routeRecord,onCreate,onOpen,onBack}:{me:Me;initi
   </section>;
  }
  return <section className="billing-screen expense-screen" dir="rtl"><PageHeader><p className="billing-intro">تسجيل المصروفات ومراجعتها، والصرف الإعلاني لكل حساب وعملة. تسجيل السداد مش من الشاشة دي.</p></PageHeader>
- <nav className="section-tabs billing-tabs" aria-label="أقسام المصروفات"><button type="button" aria-pressed={tab==='expense'} disabled={busy||!!review} {...reasonAttrs(backBlocked,backReasonId)} onClick={()=>switchTab('expense')}>المصروفات العامة</button><button type="button" aria-pressed={tab==='ad'} disabled={busy||!!review} {...reasonAttrs(backBlocked,backReasonId)} onClick={()=>switchTab('ad')}>الصرف الإعلاني</button></nav>{backBlocked&&<DisabledReason id={backReasonId}>{backBlocked}</DisabledReason>}
+ <SectionTabs<'expense'|'ad'> label="أقسام المصروفات" choices={[['expense','المصروفات العامة'],['ad','الصرف الإعلاني']]} active={tab} disabled={busy||!!review} reason={backBlocked} reasonId={backReasonId} onChange={switchTab}/>{backBlocked&&<DisabledReason id={backReasonId}>{backBlocked}</DisabledReason>}
  {pendingTab&&!review&&<UnsavedPrompt busy={busy} canSave={expenseDirty&&expenseGrant(me)} saveNote="تسجيل الصرف الإعلاني محتاج مراجعة قبل الحفظ، فمفيش حفظ مباشر من هنا." onSave={()=>void saveAndLeave(pendingTab)} onDiscard={()=>leaveTo(pendingTab)} onStay={()=>setPendingTab(null)}/>}
  {pendingList&&!review&&<UnsavedPrompt busy={busy} canSave={editable} onSave={()=>void saveAndReturn()} onDiscard={leaveList} onStay={()=>setPendingList(false)}/>}
  {tab==='ad'&&!review&&adGrant(me)&&permissionScope(me,'settings.manage')==='all'&&<MetaSpend/>}

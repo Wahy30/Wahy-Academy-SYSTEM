@@ -76,7 +76,7 @@ export function Settings({ canEdit, canManageMeta = false, canImportOldChats = f
         {onOpenPermissions && <button type="button" className="config-secondary" onClick={onOpenPermissions}>صلاحيات الأدوار</button>}
       </PageHeader>
       {tabs.length > 1 && (
-        <SectionTabs<SettingsTab> label="أقسام الإعدادات" choices={tabs.map(t=>[t,TAB_LABELS[t]] as const)} active={active} onChange={setTab}/>
+        <SectionTabs<SettingsTab> label="أقسام الإعدادات" sticky choices={tabs.map(t=>[t,TAB_LABELS[t]] as const)} active={active} onChange={setTab}/>
       )}
       <div className="settings-body">
         {active === 'stages' && <StageLabels canEdit={canEdit} />}

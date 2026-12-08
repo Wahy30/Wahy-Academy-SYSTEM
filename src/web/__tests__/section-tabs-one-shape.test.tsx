@@ -19,10 +19,20 @@ it('SectionTabs owns its look: fixed class, no className prop, disabled locks ev
   expect(change).toHaveBeenCalledExactlyOnceWith('b');
 });
 it('section tabs have one shape: no screen-level tab class or CSS, and Subscriptions uses SectionTabs',()=>{
-  for(const f of ['modules/core/ui/Settings.tsx','modules/reports/ui/Reports.tsx','modules/subscriptions/ui/Subscriptions.tsx']) expect(src(f),f).not.toMatch(/settings-tabs|reports-tabs/);
-  for(const f of ['modules/core/ui/settings.css','modules/reports/ui/reports.css']) expect(src(f),f).not.toMatch(/-tabs\b/);
+  for(const f of ['modules/core/ui/Settings.tsx','modules/reports/ui/Reports.tsx','modules/subscriptions/ui/Subscriptions.tsx','modules/billing/ui/Expenses.tsx']) expect(src(f),f).not.toMatch(/settings-tabs|reports-tabs|billing-tabs|<nav className="section-tabs/);
+  for(const f of ['modules/core/ui/settings.css','modules/reports/ui/reports.css','modules/billing/ui/billing.css']) expect(src(f),f).not.toMatch(/-tabs\b/);
   const subs=src('modules/subscriptions/ui/Subscriptions.tsx');
   expect(subs).toContain('<SectionTabs');
   expect(subs).not.toMatch(/aria-pressed/);
   expect(src('web/styles.css')).toMatch(/\.section-tabs button\[aria-pressed=true\][^{]*\{[^}]*inset 0 2px 0 var\(--brand\)/);
+});
+
+it('sticky is a SectionTabs prop (off by default, on only in Settings); reason reaches every tab',async()=>{
+  await act(async()=>root.render(<SectionTabs label="أقسام" choices={[['a','أ'],['b','ب']] as const} active="a" onChange={vi.fn()} disabled reason="اقفل المراجعة الأول" reasonId="why"/>));
+  expect(host.querySelector('nav')!.hasAttribute('data-sticky')).toBe(false);
+  expect([...host.querySelectorAll('button')].every(b=>b.getAttribute('aria-describedby')==='why'&&b.title==='اقفل المراجعة الأول')).toBe(true);
+  await act(async()=>root.render(<SectionTabs label="أقسام" choices={[['a','أ']] as const} active="a" onChange={vi.fn()} sticky/>));
+  expect(host.querySelector('nav')!.getAttribute('data-sticky')).toBe('true');
+  expect(src('modules/core/ui/Settings.tsx')).toMatch(/<SectionTabs<SettingsTab>[^>]* sticky/);
+  expect(src('web/styles.css')).toMatch(/\.section-tabs\[data-sticky\] \{ position: sticky/);
 });

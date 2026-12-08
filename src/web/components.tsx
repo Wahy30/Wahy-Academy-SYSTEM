@@ -293,7 +293,8 @@ export function LocalStartTimeField({label,value,onChange,required,dir}:{label:s
 }
 
 /** Controlled section navigation. Callers own allowed choices and screen state; not a record Notebook. */
-export function SectionTabs<T extends string>({label,choices,active,onChange,disabled}:{label:string;choices:readonly (readonly [T,string])[];active:T;onChange:(value:T)=>void;/** كل التابات مقفولة (مثلًا أثناء تحرير غير محفوظ). الشاشة بتكتب سببه جنبها. */disabled?:boolean}){
-  return <nav className="section-tabs" aria-label={label}>{choices.map(([key,text])=><button key={key} type="button" aria-pressed={active===key} disabled={disabled} onClick={()=>onChange(key)}>{text}</button>)}</nav>;
+export function SectionTabs<T extends string>({label,choices,active,onChange,disabled,reason,reasonId,sticky=false}:{label:string;choices:readonly (readonly [T,string])[];active:T;onChange:(value:T)=>void;/** كل التابات مقفولة (مثلًا أثناء تحرير غير محفوظ). */disabled?:boolean;/** سبب القفل: بيتوصّل بكل تاب (title + aria-describedby)، والسطر الظاهر مسؤولية الشاشة بنفس `reasonId`. */reason?:string|null;reasonId?:string;/** الشريط يلزق فوق عند التمرير على الديسكتوب (Settings). الافتراضي لأ. */sticky?:boolean}){
+  const attrs=reason&&reasonId?{'aria-describedby':reasonId,title:reason}:{};
+  return <nav className="section-tabs" data-sticky={sticky||undefined} aria-label={label}>{choices.map(([key,text])=><button key={key} type="button" aria-pressed={active===key} disabled={disabled} {...attrs} onClick={()=>onChange(key)}>{text}</button>)}</nav>;
 }
 

@@ -9,7 +9,7 @@ import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { acceptanceReasonProblem } from '../../../shared/reconciliation-codes';
 import { acceptIssue, canAcceptIssue, canChangePeriodLock, canReadLedgerReports, changeLock, loadChecklist, loadJournal, loadReport, recomputeIssues, type AcceptedIssue, type Checklist, type Cur, type LedgerIssue, type ReportKind, type ReportRow } from './ledger-reports-client';
 import { readAdSpendEntry } from './ad-spend-client';
-import { DateField, EmptyState, LabelSelect, StatusBadge, FilterBar } from '../../../web/components';
+import { DateField, EmptyState, ErrorState, FilterBar, LabelSelect, StatusBadge } from '../../../web/components';
 // عيلة amount_mismatch من مصدر واحد: الشاشة والـstore بيقروا نفس الثابت.
 import { AMOUNT_MISMATCH_CODES } from '../../../shared/reconciliation-codes';
 import { ScreenContainer } from '../../../web/ViewContainer';
@@ -99,7 +99,7 @@ function Reports({ me }: { me: Me }) {
     <h3>التقارير</h3>
     {!inPanel && filters}
     {!valid && <p role="alert" className="billing-notice">اختار تواريخ صحيحة (البداية قبل النهاية).</p>}
-    {accts.resource.status === 'error' && <p role="alert" className="billing-notice" data-account-names-error>تعذّر تحميل أسماء الحسابات، فبعض البنود ظاهرة بالكود. حدّث الصفحة لعرض الأسماء. <button type="button" className="link" onClick={accts.reload}>إعادة المحاولة</button></p>}
+    {accts.resource.status === 'error' && <ErrorState code={accts.resource.code} detail="أسماء الحسابات ما اتحمّلتش، فبعض البنود ظاهرة بالكود." fixSteps={['اضغط «تحديث البيانات» في الشريط ده.', 'لو لسه بيحصل، ابعت للمالك اسم الشاشة ووقت المحاولة.']} retry={accts.reload} />}
     {valid && <Result resource={resource} reload={reload}>{(r) => <>
       <p className="hint">{r.row_count.toLocaleString('en-US')} حسابًا محاسبيًا · {r.line_count.toLocaleString('en-US')} سطر قيد. {kind === 'balances' ? 'الرصيد تراكمي لحد التاريخ ده.' : ''}</p>
       {r.rows.length === 0 ? <p className="billing-notice" role="status">مفيش حركة مرحَّلة في الفترة دي.</p> : <ListView label={REPORT_LABELS[kind]} rows={r.rows} rowKey={row=>row.key} tableLayout="plain" tableAdapter={Table} columns={reportColumns(kind,currency,open,setOpen)} rowDetail={row=>open===row.key?<ReportRowDetail row={row} cur={currency} onJournal={setJournal}/>:null} footer={kind==='balances'?<><tr><td colSpan={4} className="hint">مفيش إجمالي في الأرصدة: الحسابات أنواع مختلفة (أصول والتزامات) ومش بيتجمعوا في رقم واحد.</td></tr></>:<><tr>{NUM_COL[kind] && <td />}<th scope="row">الإجمالي</th>{kind === 'trial_balance' && <><td><Money amount={r.total.debit} currency={currency} /></td><td><Money amount={r.total.credit} currency={currency} /></td></>}{kind === 'income_statement' && <><td><Money amount={r.total.revenue} currency={currency} /></td><td><Money amount={r.total.expense} currency={currency} /></td></>}{kind === 'cash_movements' && <><td><Money amount={r.total.cash_in} currency={currency} /></td><td><Money amount={r.total.cash_out} currency={currency} /></td><td><Money amount={r.total.cash_net} currency={currency} /></td></>}<td /></tr>

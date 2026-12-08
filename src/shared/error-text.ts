@@ -75,6 +75,18 @@ const PERMISSION_TEXT = 'الإجراء ده مش لحسابك. كلّم الم�
 //   invalid payroll request fields        (الموجود: invalid staff payroll request fields)
 //   payroll payment exceeds outstanding   (الموجود: expense payment exceeds outstanding)
 //   unsupported reconciliation issue      (الموجود: reconciliation issue already accepted / not found)
+/**
+ * كود الخطأ اللي الشاشة بتبعته للكومبوننت — كود API أو سبب. **النص مش بيتكتب في الشاشة.**
+ * (قرار المالك ٨ ديسمبر ٢٠٢٦: مفيش رسالة خطأ من غير كود مسجّل.)
+ */
+export type UiErrorCode = ApiErrorCode | ApiErrorReason;
+/** الكود العام اللي بيتعرض لما مفيش كود — مش نص السيرفر الحر (الباب الخلفي). */
+export const GENERIC_ERROR_CODE: ApiErrorCode = 'internal';
+/** نص السجل لكود. undefined لو الكود مش مسجّل — والكومبوننت بيعرض العام، مش النص الحر. */
+export function registeredText(code: string): string | undefined {
+  if (Object.prototype.hasOwnProperty.call(ERROR_CODE_TEXT, code)) return ERROR_CODE_TEXT[code as ApiErrorCode];
+  return reasonText(code);
+}
 export type ServerMessageRow = { match: string; text: string };
 export const SERVER_MESSAGE_TEXT: Record<string, ServerMessageRow> = {
   // الـ٩ اللي جت من القياس — اللي منها متأكد في الكود بس

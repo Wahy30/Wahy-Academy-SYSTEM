@@ -34,5 +34,7 @@ jobs:
         run: node scripts/raw-input-guard.mjs
       - name: One button component — no new direct disabled-reason imports
         run: node scripts/reasoned-button-guard.mjs
+      - name: Error text must carry a registered code
+        run: node scripts/error-text-guard.mjs
       - name: Row numbering lives on mobile cards only
         run: node scripts/row-numbering-guard.mjs

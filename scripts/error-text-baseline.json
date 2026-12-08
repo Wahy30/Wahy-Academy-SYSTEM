@@ -1,0 +1,570 @@
+{
+  "frozen_at": "update",
+  "note": "مواضع الشكل القديم (message=/cause=) والرسائل المكتوبة بإيد. بتنزل بس: --update بيرفض يرفع أي رقم.",
+  "files": [
+    {
+      "path": "src/modules/assistant/ui/AssistantChat.tsx",
+      "legacy": 0,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/billing/ui/AdSpend.tsx",
+      "legacy": 0,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/billing/ui/AgingReport.tsx",
+      "legacy": 1,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/billing/ui/Corrections.tsx",
+      "legacy": 3,
+      "alerts": 2,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/billing/ui/ExchangeRates.tsx",
+      "legacy": 0,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/billing/ui/ExpenseList.tsx",
+      "legacy": 2,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/billing/ui/Expenses.tsx",
+      "legacy": 3,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/billing/ui/FamilyStatement.tsx",
+      "legacy": 1,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/billing/ui/FinanceSettings.tsx",
+      "legacy": 0,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/billing/ui/FxRateSettings.tsx",
+      "legacy": 0,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/billing/ui/InvoiceList.tsx",
+      "legacy": 2,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/billing/ui/LedgerAccounts.tsx",
+      "legacy": 0,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/billing/ui/LedgerAudit.tsx",
+      "legacy": 0,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/billing/ui/LedgerReports.tsx",
+      "legacy": 0,
+      "alerts": 4,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/billing/ui/LedgerTreasury.tsx",
+      "legacy": 0,
+      "alerts": 4,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/billing/ui/MetaSpend.tsx",
+      "legacy": 4,
+      "alerts": 2,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/billing/ui/PaymentForm.tsx",
+      "legacy": 3,
+      "alerts": 2,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/billing/ui/PaymentRequests.tsx",
+      "legacy": 1,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/billing/ui/PaymentsList.tsx",
+      "legacy": 2,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/billing/ui/Payroll.tsx",
+      "legacy": 6,
+      "alerts": 2,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/billing/ui/invoice/InvoicePageScreen.tsx",
+      "legacy": 0,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/billing/ui/invoice/IssueInvoice.tsx",
+      "legacy": 0,
+      "alerts": 10,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/billing/ui/invoice/RecordDetails.tsx",
+      "legacy": 2,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/chatter/ui/Chatter.tsx",
+      "legacy": 0,
+      "alerts": 2,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/conversations/ui/Broadcasts.tsx",
+      "legacy": 3,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/conversations/ui/Conversations.tsx",
+      "legacy": 2,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/conversations/ui/RespondioConnection.tsx",
+      "legacy": 1,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/conversations/ui/Templates.tsx",
+      "legacy": 1,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/core/ui/BackupSettings.tsx",
+      "legacy": 1,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/core/ui/ConfigGroup.tsx",
+      "legacy": 0,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/core/ui/IntegrationsOverview.tsx",
+      "legacy": 0,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/core/ui/Settings.tsx",
+      "legacy": 1,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/core/ui/Users.tsx",
+      "legacy": 0,
+      "alerts": 2,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/email/ui/GmailConnection.tsx",
+      "legacy": 1,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/families/ui/Families.tsx",
+      "legacy": 4,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/families/ui/FamilyChildren.tsx",
+      "legacy": 1,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/families/ui/FamilyContacts.tsx",
+      "legacy": 1,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/families/ui/FamilyDetail.tsx",
+      "legacy": 2,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/families/ui/FamilyForm.tsx",
+      "legacy": 2,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/families/ui/FamilyPhase2.tsx",
+      "legacy": 2,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/families/ui/PreapprovedMessages.tsx",
+      "legacy": 1,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/imports/ui/ImportReport.tsx",
+      "legacy": 0,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/imports/ui/MappingEditor.tsx",
+      "legacy": 0,
+      "alerts": 2,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/imports/ui/OldChats.tsx",
+      "legacy": 0,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/meta/ui/MetaCapi.tsx",
+      "legacy": 1,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/meta/ui/MetaConnection.tsx",
+      "legacy": 1,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/paylinks/ui/FamilyPayLinks.tsx",
+      "legacy": 0,
+      "alerts": 2,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/paylinks/ui/PayPalConnection.tsx",
+      "legacy": 1,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/permissions/ui/Permissions.tsx",
+      "legacy": 0,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/pipeline/ui/MoveCardDialog.tsx",
+      "legacy": 3,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/pipeline/ui/Pipeline.tsx",
+      "legacy": 4,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/reports/ui/AdsReport.tsx",
+      "legacy": 1,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/reports/ui/DecisionMetrics.tsx",
+      "legacy": 1,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/reports/ui/MarketingAdsReport.tsx",
+      "legacy": 1,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/reports/ui/ReportComponents.tsx",
+      "legacy": 2,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/reports/ui/Reports.tsx",
+      "legacy": 0,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/reports/ui/SystemHealth.tsx",
+      "legacy": 0,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/subscriptions/ui/AttendanceForm.tsx",
+      "legacy": 1,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/subscriptions/ui/ConflictDetail.tsx",
+      "legacy": 1,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/subscriptions/ui/ConflictList.tsx",
+      "legacy": 1,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/subscriptions/ui/ConflictResolutionForm.tsx",
+      "legacy": 3,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/subscriptions/ui/FamilyChildPicker.tsx",
+      "legacy": 2,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/subscriptions/ui/LessonActions.tsx",
+      "legacy": 3,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/subscriptions/ui/LessonChangeForm.tsx",
+      "legacy": 1,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/subscriptions/ui/LessonConflicts.tsx",
+      "legacy": 1,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/subscriptions/ui/LessonList.tsx",
+      "legacy": 1,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/subscriptions/ui/Lessons.tsx",
+      "legacy": 4,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/subscriptions/ui/Packages.tsx",
+      "legacy": 1,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/subscriptions/ui/ProgressReportPage.tsx",
+      "legacy": 1,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/subscriptions/ui/ProgressReports.tsx",
+      "legacy": 2,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/subscriptions/ui/ResumeForm.tsx",
+      "legacy": 4,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/subscriptions/ui/SubscriptionActions.tsx",
+      "legacy": 2,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/subscriptions/ui/SubscriptionForm.tsx",
+      "legacy": 6,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/subscriptions/ui/SubscriptionList.tsx",
+      "legacy": 1,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/subscriptions/ui/Subscriptions.tsx",
+      "legacy": 3,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/subscriptions/ui/SubstituteForm.tsx",
+      "legacy": 1,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/tasks/ui/TaskFields.tsx",
+      "legacy": 3,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/tasks/ui/TaskForms.tsx",
+      "legacy": 0,
+      "alerts": 2,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/tasks/ui/Tasks.tsx",
+      "legacy": 5,
+      "alerts": 2,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/teachers/ui/AvailabilityPreview.tsx",
+      "legacy": 2,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/teachers/ui/SuspendTeacherDialog.tsx",
+      "legacy": 1,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/teachers/ui/SuspensionHistory.tsx",
+      "legacy": 1,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/teachers/ui/TeacherForm.tsx",
+      "legacy": 2,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/teachers/ui/TeacherLinkForm.tsx",
+      "legacy": 0,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/teachers/ui/Teachers.tsx",
+      "legacy": 5,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/teachers/ui/WeeklyAvailability.tsx",
+      "legacy": 1,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/trials/ui/BookingForm.tsx",
+      "legacy": 4,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/trials/ui/FamilyChildPicker.tsx",
+      "legacy": 2,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/trials/ui/TrialReportForm.tsx",
+      "legacy": 1,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/modules/trials/ui/Trials.tsx",
+      "legacy": 9,
+      "alerts": 0,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/web/App.tsx",
+      "legacy": 0,
+      "alerts": 4,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/web/PublicPages.tsx",
+      "legacy": 0,
+      "alerts": 6,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/web/notice.tsx",
+      "legacy": 0,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    },
+    {
+      "path": "src/web/shell/NotificationBell.tsx",
+      "legacy": 0,
+      "alerts": 1,
+      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
+    }
+  ]
+}

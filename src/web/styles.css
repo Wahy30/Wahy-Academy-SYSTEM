@@ -785,3 +785,6 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 
 /* خطوات الإصلاح جوه شريط الخطأ (قرار المالك ٨ ديسمبر ٢٠٢٦). مفيش لون ولا حجم خط هنا: بيورثوا من .screen-error. */
 .screen-error-steps { margin: .35rem 0 0; padding-inline-start: 1.1rem; }
+
+/* تفصيل تقني تحت سبب الخطأ (قرار المالك ٨ ديسمبر ٢٠٢٦). بخط أصغر من السبب، ومن غير لون جديد. */
+.screen-error-detail { margin: .25rem 0 0; color: var(--c-muted); }

@@ -8,7 +8,7 @@ import { ARABIC_MONTHS } from '../shared/months';
 import type { Resource } from './useResource';
 import { SkeletonRows } from './pending';
 import { TableScroll } from './list/TableScroll';
-import { READ_FAIL_TEXT, READ_OFFLINE_TEXT } from './error-text';
+import { GENERIC_ERROR_CODE, READ_FAIL_TEXT, READ_OFFLINE_TEXT, registeredText, type UiErrorCode } from './error-text';
 import { usePageTitle } from './page-title';
 
 export function PermissionGate({ me, permission, children }: { me: Me; permission: Permission; children: ReactNode }) {
@@ -78,13 +78,22 @@ export function EmptyState({ message = 'مفيش بيانات مطابقة لل�
 /** message must come from errorText or fixed UI copy, never raw API errors.
  *  QA الموبايل 5 ديسمبر: التنبيه كان بيطلع برة الشاشة لما المستخدم عامل سكرول (top=-733 عند scrollY=1056)،
  *  ومفيش زر إغلاق فبيفضل معروض. الحل: بعد أي خطأ بنجيب التنبيه في الشاشة ونركّز عليه، وفيه زر إغلاق ظاهر. */
-/** الشكل الجديد (قرار المالك ٨ ديسمبر ٢٠٢٦): سبب + خطوات إصلاح أفعال. */
-type ErrorStateCause = { cause: string; fixSteps: [string, ...string[]]; message?: never; retry?: () => void };
-/** @deprecated الشكل القديم — رسالة واحدة من غير سبب وخطوات. مؤقت: بيتبدّل موضع موضع في دفعة الأسطح،
- *  وأي موضع جديد يكتب `cause` + `fixSteps`. بيتشال خالص آخر الدفعة. */
-type ErrorStateMessage = { message: string; cause?: never; fixSteps?: never; retry?: () => void };
-export function ErrorState(props: ErrorStateCause | ErrorStateMessage) {
-  const message = props.message;
+/**
+ * الشكل الوحيد المسموح للجديد (قرار المالك ٨ ديسمبر ٢٠٢٦): **كود مسجّل**، مش نص.
+ * النص بيتجاب من `src/shared/error-text.ts`. ولو الكود مش مسجّل، بيتعرض الكود العام —
+ * **مش النص الحر**، عشان الباب الخلفي يفضل مقفول.
+ * `detail` تفصيل تحت السبب (نص السيرفر مثلًا)، ومش بديل عن السبب.
+ */
+type ErrorStateCode = { code: UiErrorCode; detail?: string; fixSteps?: [string, ...string[]]; message?: never; cause?: never; retry?: () => void };
+/** @deprecated نص حر كسبب. بيتبدّل موضع موضع، و`scripts/error-text-guard.mjs` بيمنع زيادته. */
+type ErrorStateCause = { cause: string; fixSteps?: [string, ...string[]]; message?: never; code?: never; detail?: string; retry?: () => void };
+/** @deprecated الشكل الأقدم — رسالة واحدة. نفس القاعدة: القايمة بتنزل بس. */
+type ErrorStateMessage = { message: string; fixSteps?: [string, ...string[]]; cause?: never; code?: never; detail?: string; retry?: () => void };
+export function ErrorState(props: ErrorStateCode | ErrorStateCause | ErrorStateMessage) {
+  const codeKey = 'code' in props ? props.code : undefined;
+  const message = 'message' in props ? props.message : 'cause' in props ? props.cause : undefined;
+  // سقف الطول (عقد مع السيرفر ٨ ديسمبر ٢٠٢٦): detail تفصيل تحت السبب، مش رسالة. الطويل بيتقصّ.
+  const detail = props.detail && props.detail.length > 300 ? props.detail.slice(0, 297) + '…' : props.detail;
   const steps = props.fixSteps ?? [];
   const retry = props.retry;
   const ref = useRef<HTMLDivElement>(null);
@@ -110,12 +119,16 @@ export function ErrorState(props: ErrorStateCause | ErrorStateMessage) {
       if (!active || active === document.body || active === el) el.focus({ preventScroll: true });
     }, 0);
     return () => clearTimeout(timer);
-  }, [message]);
+  }, [message, codeKey]);
   if (closed) return null;
-  const text = (message ?? props.cause ?? '').trim() || (offline ? READ_OFFLINE_TEXT : READ_FAIL_TEXT);
+  // كود مسجّل → نص السجل. كود مش مسجّل أو مفيش كود → الكود العام. النص الحر يبقى detail، مش السبب.
+  const text = codeKey
+    ? (registeredText(codeKey) ?? registeredText(GENERIC_ERROR_CODE) ?? '')
+    : ((message ?? '').trim() || (offline ? READ_OFFLINE_TEXT : READ_FAIL_TEXT));
   return <div className="screen-error" role="alert" tabIndex={-1} ref={ref}>
     {offline && <p className="screen-offline">مفيش اتصال بالإنترنت من الجهاز. اتأكد من الشبكة، وبعد ما ترجع اضغط «تحديث البيانات».</p>}
     <p>{text}</p>
+    {detail && detail.trim() && detail.trim() !== text && <p className="screen-error-detail">{detail}</p>}
     {steps.length > 0 && <ol className="screen-error-steps">{steps.map((step, i) => <li key={i}>{step}</li>)}</ol>}
     {retry && <button type="button" className="link" onClick={retry}>تحديث البيانات</button>}
     <button type="button" className="link" aria-label="إغلاق التنبيه" onClick={() => setClosed(true)}>إغلاق</button>

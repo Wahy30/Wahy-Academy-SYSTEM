@@ -166,9 +166,14 @@
 /* على الموبايل الجدول بيتحول كروت — رقم الصف بيفضل ظاهر أول الكارت (طلب أحمد 5 ديسمبر). */
 
 .lv-table .lv-check input { width: 15px; height: 15px; }
+/* (inventory) القاعدة العامة `input, select, textarea { min-height: 40px }` بتخلي المربع ١٥×٤٠
+   وتاخد ٢٦px من الصف. المربع مقاسه ١٥px، وهدف اللمس بييجي من حشو الخلية تحت. */
+.lv-table .lv-check input[type="checkbox"] { min-height: 0; }
 /* موبايل (قرار الأب 7 ديسمبر): مساحة اللمس ٤٤px تيجي من حشو الخلية، والمربع نفسه يفضل 15px
    عشان عرض عمود التحديد ما يتغيرش والجدول ما يتكسرش. */
-@media (max-width: 640px) { .lv-table .lv-check { padding-block: 14.5px; } }
+/* (inventory) الحشو على td/th مش على الصنف لوحده: `.screen-table-scroll:not(.no-cards) td` (0,2,1)
+   بيغلب `.lv-table .lv-check` (0,2,0) فالحشو كان بيتحسب 4.8px. والمقياس ١٦px مش ١٤.٥. */
+@media (max-width: 640px), (pointer: coarse) { .lv-table td.lv-check, .lv-table th.lv-check { padding-block: 16px; } }
 /* كروت الموبايل مش جدول بيتسحب: التثبيت بيتلغي عشان ما يعلقش خلية فوق التانية. */
 @media (max-width: 640px) { .screen-table-scroll.mobile-cards .lv-table .lv-sticky-end, .mobile-cards .lv-sticky-end { position: static; box-shadow: none; } }
 

@@ -44,8 +44,11 @@ it('شريط كشف حساب الأسرة بيلف على سطور مش بيمد
 
 it('مربع التحديد في القوايم: مساحة اللمس ٤٤px بالحشو، والمربع نفسه ١٥px', () => {
   expect(list).toMatch(/\.lv-table \.lv-check input \{ width: 15px; height: 15px; \}/);
-  const block = mobileBlockWith(list, '.lv-table .lv-check { padding-block: 14.5px; }');
-  expect(block).toMatch(/\.lv-table \.lv-check \{ padding-block: 14\.5px; \}/);
+  // (inventory) القاعدة العامة `input, select, textarea { min-height: 40px }` بتخلي المربع ١٥×٤٠.
+  expect(list).toMatch(/\.lv-table \.lv-check input\[type="checkbox"\] \{ min-height: 0; \}/);
+  // (inventory) الحشو على td/th: `.screen-table-scroll:not(.no-cards) td` (0,2,1) بيغلب الصنف لوحده (0,2,0).
+  const block = mobileBlockWith(list, '.lv-table td.lv-check, .lv-table th.lv-check { padding-block: 16px; }');
+  expect(block).toMatch(/\.lv-table td\.lv-check, \.lv-table th\.lv-check \{ padding-block: 16px; \}/);
   // 15px مربع + 14.5px فوق + 14.5px تحت = 44px
-  expect(15 + 14.5 * 2).toBe(44);
+  expect(15 + 16 * 2).toBeGreaterThanOrEqual(44);
 });

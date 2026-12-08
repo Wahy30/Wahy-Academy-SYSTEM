@@ -604,8 +604,8 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
   .lv-table tbody td .badge { white-space: nowrap; padding-block: 0; line-height: 1.5; font-size: .72rem; }
   .lv-table tbody td.cell-status, .lv-table thead th.cell-status { min-width: 8rem; }
   .lv-table tbody td.cell-date, .lv-table thead th.cell-date { min-width: 7.5rem; }
-  /* الـcheckbox كان بياخد 40px فبيرفع الصف لـ51 — هنا بقى 16px */
-  .lv-table .lv-check input[type="checkbox"] { width: 16px; height: 16px; min-height: 0; margin: 0; }
+  /* مقاس المربع ملك قاعدة هدف اللمس (٣٢px للماوس، ٤٤px للمس) — هنا المسافة بس */
+  .lv-table .lv-check input[type="checkbox"] { margin: 0; }
   /* محاذاة العناصر على middle بدل baseline: الـbaseline كان بيضيف ~12px تحت الشارة */
   .lv-table tbody td { line-height: 1.2; }
   .lv-table tbody td > *, .lv-table tbody td .billing-status, .lv-table tbody td .badge { vertical-align: middle; }

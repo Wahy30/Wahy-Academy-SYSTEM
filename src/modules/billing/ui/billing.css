@@ -19,7 +19,7 @@
 .family-statement-actions [data-date-field] { min-width: 0; max-width: 100%; }
 .billing-screen .screen-filters { justify-content: space-between; align-items: end; margin-block-end: 1rem; }
 .billing-screen label, .billing-dialog label { font-size: .89rem; font-weight: 600; color: var(--c-gold); }
-.billing-screen input, .billing-screen select, .billing-form input, .billing-form select, .billing-dialog select, .billing-dialog textarea { font: inherit; width: 100%; min-height: 44px; padding: .65rem .75rem; background: var(--c-surface); border: 1px solid var(--c-border); border-radius: 9px; color: var(--c-gold-ink); }
+.billing-screen input:not([type="checkbox"]):not([type="radio"]), .billing-screen select, .billing-form input:not([type="checkbox"]):not([type="radio"]), .billing-form select, .billing-dialog select, .billing-dialog textarea { font: inherit; width: 100%; min-height: 44px; padding: .65rem .75rem; background: var(--c-surface); border: 1px solid var(--c-border); border-radius: 9px; color: var(--c-gold-ink); }
 .billing-screen .screen-filters label { flex: 0 1 20rem; }
 .billing-dialog textarea { min-height: 6rem; resize: vertical; }
 .billing-secondary { background: var(--c-surface); color: var(--c-gold); border: 1px solid var(--c-gold-line); border-radius: 9px; padding: .45rem .85rem; }

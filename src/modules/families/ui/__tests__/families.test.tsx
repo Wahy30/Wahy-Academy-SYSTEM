@@ -70,6 +70,13 @@ describe('families sales guards',()=>{
     await click('إضافة أسرة');expectArabicControlNames(host,15);
     await input('المنطقة الزمنية','manual');await click('إضافة رقم آخر');
     expect(host.querySelectorAll('input[type="radio"]')).toHaveLength(2);
+    // الرقم الأساسي مجموعة راديو واحدة اسمها «الرقم الأساسي» — مش راديو مبعتر جوه كل بطاقة رقم.
+    const radios=[...host.querySelectorAll<HTMLInputElement>('input[type="radio"][name="primary-contact"]')];
+    const group=radios[0]?.closest('[role="group"]');
+    expect(group).not.toBeNull();
+    expect(document.getElementById(group!.getAttribute('aria-labelledby')!)?.textContent).toContain('الرقم الأساسي');
+    await act(async()=>radios[1]!.click());
+    expect(host.querySelectorAll<HTMLInputElement>('input[type="radio"][name="primary-contact"]')[1]!.checked).toBe(true);
     expectArabicControlNames(host,20);
     await click('إلغاء');await click('أسرة تجريبية');
     expectArabicControlNames(host,3);

@@ -2,6 +2,7 @@ import { normalizedText } from '../../../shared/text';
 import { useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
 import { DateField, LabelSelect, ErrorState, LoadingState } from '../../../web/components';
+import { TextField, CheckField, RadioField } from '../../../web/form';
 import { cairoDateTimeInput, cairoInputToUtc, zoneText } from '../../../web/format';
 import { useResource } from '../../../web/useResource';
 import { phoneDefaults } from '../../../shared/phone';
@@ -80,30 +81,30 @@ export function FamilyForm({ me, labels, original, busy, onSave, onCancel }: { m
     <h3>{original?'تعديل بيانات الأسرة':'إضافة أسرة'}</h3>
     {invalid&&<ErrorState message={issues.length?'فيه خانات لازم تتملى قبل الحفظ: '+issues.map(i=>i.label).join('، ')+'.':'فيه بيانات مش مقبولة. راجع الخانات وجرّب تاني.'}/>}
     <fieldset disabled={busy}><div className="sales-fields">
-      <label>اسم ولي الأمر<input id="family-parent_name" required={!original||original.parent_name!==null||draft.parent_name!==''} maxLength={120} aria-invalid={messageFor('parent_name')?true:undefined} value={draft.parent_name} onChange={e=>change('parent_name',e.target.value)}/>{messageFor('parent_name')&&<span className="field-error">{messageFor('parent_name')}</span>}</label>
-      <label>البريد الإلكتروني<input type="email" dir="ltr" maxLength={200} value={draft.email} onChange={e=>change('email',e.target.value)}/></label>
-      <label>كود الدولة<input maxLength={2} dir="ltr" value={draft.country} onChange={e=>change('country',e.target.value.toUpperCase())}/></label>
-      <label>الولاية / المدينة<input maxLength={120} value={draft.state_city} onChange={e=>change('state_city',e.target.value)}/></label>
-      <label>اللغة<input maxLength={20} value={draft.language} onChange={e=>change('language',e.target.value)}/></label>
+      <TextField id="family-parent_name" label="اسم ولي الأمر" required={!original||original.parent_name!==null||draft.parent_name!==''} maxLength={120} invalid={!!messageFor('parent_name')} error={messageFor('parent_name')} value={draft.parent_name} onChange={v=>change('parent_name',v)}/>
+      <TextField label="البريد الإلكتروني" type="email" dir="ltr" maxLength={200} value={draft.email} onChange={v=>change('email',v)}/>
+      <TextField label="كود الدولة" maxLength={2} dir="ltr" value={draft.country} onChange={v=>change('country',v.toUpperCase())}/>
+      <TextField label="الولاية / المدينة" maxLength={120} value={draft.state_city} onChange={v=>change('state_city',v)}/>
+      <TextField label="اللغة" maxLength={20} value={draft.language} onChange={v=>change('language',v)}/>
       <LabelSelect id="family-source_key" label="المصدر" required value={draft.source_key} options={labels.sources} message={messageFor('source_key')} onChange={v=>change('source_key',v)}/>
       <LabelSelect id="family-priority" label="الأولوية" value={draft.priority} emptyLabel="بدون تحديد" options={PRIORITIES.map(p=>({key:p,label:PRIORITY_LABELS[p]}))} message={messageFor('priority')} onChange={v=>change('priority',v)}/>
-      <label>الخطوة التالية<input id="family-next_step" required maxLength={300} aria-invalid={messageFor('next_step')?true:undefined} value={draft.next_step} onChange={e=>change('next_step',e.target.value)}/>{messageFor('next_step')&&<span className="field-error">{messageFor('next_step')}</span>}</label>
+      <TextField id="family-next_step" label="الخطوة التالية" required maxLength={300} invalid={!!messageFor('next_step')} error={messageFor('next_step')} value={draft.next_step} onChange={v=>change('next_step',v)}/>
       <label>موعد المتابعة (القاهرة)<DateField bare withTime id="family-next_step_at" label="موعد المتابعة (القاهرة)" required invalid={!!messageFor('next_step_at')} value={draft.next_step_at} onChange={v=>change('next_step_at',v)} />{messageFor('next_step_at')&&<span className="field-error">{messageFor('next_step_at')}</span>}</label>
       <LabelSelect id="family-assignee_id" label="المسؤول" required allowEmpty={false} value={draft.assignee_id} options={[{key:me.user.id,label:'حسابي'},...(original&&original.assignee_id!==me.user.id&&!people.some(u=>u.id===original.assignee_id)?[{key:original.assignee_id,label:'المسؤول الحالي'}]:[]),...people.filter(u=>u.id!==me.user.id).map(u=>({key:u.id,label:u.name}))]} message={messageFor('assignee_id')} onChange={v=>change('assignee_id',v)}/>
       <LabelSelect label="المنطقة الزمنية" allowEmpty={false} value={draft.timezone_mode} options={[{key:'auto',label:'تلقائي من الرقم الأساسي'},{key:'manual',label:'تحديد يدوي'}]} onChange={v=>change('timezone_mode',v==='manual'?'manual':'auto')}/>
       {draft.timezone_mode==='auto'&&<p className="hint">{autoZone?'التوقيت المتوقع: '+zoneText(autoZone):'لو المنطقة مش معروفة من الرقم، حددها يدويًا أو راجعها في بطاقة الأسرة.'}</p>}
-      {draft.timezone_mode==='manual'&&<label>المنطقة الزمنية<input id="family-timezone" required dir="ltr" placeholder="America/New_York" aria-invalid={messageFor('timezone')?true:undefined} value={draft.timezone} onChange={e=>change('timezone',e.target.value)}/>{messageFor('timezone')&&<span className="field-error">{messageFor('timezone')}</span>}</label>}
-      {original&&<label className="sales-check"><input type="checkbox" checked={draft.out_of_market} onChange={e=>change('out_of_market',e.target.checked)}/>خارج السوق</label>}
+      {draft.timezone_mode==='manual'&&<TextField id="family-timezone" label="المنطقة الزمنية" required dir="ltr" placeholder="America/New_York" invalid={!!messageFor('timezone')} error={messageFor('timezone')} value={draft.timezone} onChange={v=>change('timezone',v)}/>}
+      {original&&<CheckField ariaLabel="خارج السوق" label="خارج السوق" checked={draft.out_of_market} onChange={v=>change('out_of_market',v)}/>}
       <label className="sales-wide">ملاحظات<textarea maxLength={2000} value={draft.notes} onChange={e=>change('notes',e.target.value)}/></label>
     </div>
     {staff.resource.status==='loading'&&<LoadingState/>}{staff.resource.status==='error'&&<ErrorState message={staff.resource.message} retry={staff.reload}/>}
     {!canLoadStaff(me)&&<p className="hint">تقدر تسند الأسرة لحسابك أو تسيب المسؤول الحالي بس.</p>}
     {!original&&<section><h4>أرقام التواصل</h4>{draft.contacts.map((c,i)=><div className="sales-fields sales-contact" key={i}>
-      <label>رقم التواصل {i+1}<input id={'family-phone-'+i} required type="tel" dir="ltr" aria-invalid={messageFor('contacts')?true:undefined} value={c.phone} onChange={e=>updatePhone(i,{phone:e.target.value})}/>{i===0&&messageFor('contacts')&&<span className="field-error">{messageFor('contacts')}</span>}</label>
+      <TextField id={'family-phone-'+i} label={'رقم التواصل '+(i+1)} required type="tel" dir="ltr" invalid={!!messageFor('contacts')} error={i===0?messageFor('contacts'):undefined} value={c.phone} onChange={v=>updatePhone(i,{phone:v})}/>
       <LabelSelect label="العلاقة" allowEmpty={false} value={c.relation} options={RELATIONS.map(r=>({key:r,label:RELATION_LABELS[r]}))} onChange={v=>updatePhone(i,{relation:v})}/>
       <LabelSelect label="واتساب" emptyLabel="مش معروف" value={c.has_whatsapp} options={[{key:'yes',label:'نعم'},{key:'no',label:'لا'}]} onChange={v=>updatePhone(i,{has_whatsapp:v==='yes'?'yes':v==='no'?'no':''})}/>
-      <label className="sales-check"><input type="radio" name="primary-contact" checked={draft.primary===i} onChange={()=>change('primary',i)}/>رقم أساسي</label>
       {draft.contacts.length>1&&<button type="button" className="link" onClick={()=>removePhone(i)}>حذف الرقم من النموذج</button>}</div>)}
+      <RadioField label="الرقم الأساسي" name="primary-contact" value={String(draft.primary)} options={draft.contacts.map((_,i)=>({value:String(i),label:'رقم التواصل '+(i+1)}))} onChange={v=>change('primary',Number(v))}/>
       {draft.contacts.length<5&&<button type="button" className="link" onClick={()=>change('contacts',[...draft.contacts,blankPhone()])}>إضافة رقم آخر</button>}</section>}
     </fieldset><div className="screen-actions"><button className="primary-action" type="submit" disabled={busy}>حفظ الأسرة</button><button className="link" type="button" disabled={busy} onClick={onCancel}>إلغاء</button></div><p className="hint">الخانات اللي عليها * لازم تتملى.</p>
   </form>;

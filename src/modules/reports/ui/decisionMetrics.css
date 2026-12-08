@@ -25,5 +25,6 @@
 .decision-metric--unavailable h3 { font-size: .85rem; font-weight: 600; }
 .decision-metric--unavailable .decision-value { font-size: .85rem; color: var(--muted); margin: 0; }
 .decision-screen .decision-metric--unavailable .hint { grid-column: 1 / -1; font-size: .8rem; margin: 0; }
-.decision-screen .decision-metric--unavailable .screen-badge { grid-column: 1 / -1; justify-self: start; font-size: .75rem; padding: .05rem .45rem; }
+/* باتش ج: موضع الشارة بس — التلوين والمقاس من الكومبوننت. */
+.decision-screen .decision-metric--unavailable .screen-badge { grid-column: 1 / -1; justify-self: start; }
 @media (min-width: 600px) { .decision-metric--unavailable { grid-template-columns: minmax(0, 1.2fr) auto minmax(0, 1fr); } .decision-screen .decision-metric--unavailable .hint { grid-column: auto; } }

@@ -97,12 +97,32 @@ describe('billing invoice preflight and concurrent balance',()=>{
     await clash(()=>post(pay(f,[allocation(i,401)],2)),invoiceError);
     expect((await post(pay(f,[allocation(i,400)],2))).status).toBe(200);
   });
-  it('rejects open with prior allocations and partial without allocations',async()=>{
-    const {f,i}=await fixture(),j=await invoice(f,1000,'USD','partial');
-    await clash(()=>post(pay(f,[allocation(j)])),invoiceError);
-    expect((await post(pay(f,[allocation(i)]))).status).toBe(200);
+  // عُدِّل ٨ ديسمبر ٢٠٢٦: العقد اللي التست ده كان بيثبته (الحالة المخزّنة هي الحارس) اتشال عن قصد
+  // بقرار ٧ ديسمبر ٢٠٢٦ — `checkPayment` (src/modules/billing/service.ts:73) بقى يرفض من **المتبقي
+  // الحقيقي** (dueLeft<=0) ومن `void`، مش من شكل الحالة المخزّنة. السبب من الستيدج: الفواتير 00232
+  // و00236 كانت مخزّنة «مسددة» ومتبقيها مش صفر (اتقفلت بإشعار دائن)، فالحالة المخزّنة بقت **مرآة**
+  // للفلوس بتتصحح على كل كتابة (service.ts:128، credit-notes:105، credit-applications:45،
+  // payment-reversals:88)، ومش شرط خامس للقبول. اللي اتغيّر في التست: بقى يثبت العقد الجديد بدل ما
+  // يثبت الفحص القديم، وحراس الفلوس نفسها لسه مقيسة هنا.
+  it('a stale stored status neither blocks a payment nor survives it; money guards still hold',async()=>{
+    const {f,i}=await fixture(),statusOf=async(id:string)=>(await env.DB.prepare('SELECT status FROM invoices WHERE id=?1').bind(id).first<{status:string}>())?.status;
+    // الحارس: ٤٠٩ + سبب + صفر كتابة.
+    const guard=async(run:()=>Promise<Response>)=>{const before=await snapshot(),r=await run();expect(r.status).toBe(409);
+      expect(await r.json()).toMatchObject({error:{code:'conflict',reason:'invalid_state'}});expect(await snapshot()).toEqual(before);};
+    // (أ) `partial` من غير أي تخصيص (حالة مخزّنة غلط): المتبقي الحقيقي = الإجمالي، فالدفعة بتتسجل
+    // والحالة بعدها بتتشتق من الفلوس (١٠٠ من ١٠٠٠ = partial).
+    const j=await invoice(f,1000,'USD','partial');
+    expect((await post(pay(f,[allocation(j)]))).status).toBe(200);
+    expect(await statusOf(j)).toBe('partial');
+    // (ب) `open` وفيه تخصيصات (حالة مخزّنة غلط في الاتجاه التاني): الباقي بيتسجل والحالة تتصحح لـ paid.
+    expect((await post(pay(f,[allocation(i,600)],2))).status).toBe(200);
     await env.DB.prepare("UPDATE invoices SET status='open' WHERE id=?1").bind(i).run();
-    await clash(()=>post(pay(f,[allocation(i)],2)),invoiceError);
+    expect((await post(pay(f,[allocation(i,400)],3))).status).toBe(200);
+    expect(await statusOf(i)).toBe('paid');
+    // (ج) حراس الفلوس زي ما هم: مفيش متبقي، والملغاة — رفض ٤٠٩ ومن غير أي كتابة (reject بيتأكد من ده).
+    await guard(()=>post(pay(f,[allocation(i,1)],4)));
+    const voided=await invoice(f,1000,'USD','void');
+    await guard(()=>post(pay(f,[allocation(voided,1)],5)));
   });
   // Real SQLite CHECKs prevent these malformed numeric rows. Inject only the read result, not DB writes,
   // to verify fail-closed behavior even if a future query/driver or migration returns invalid numbers.

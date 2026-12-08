@@ -46,8 +46,8 @@ export function Account({ me, onChanged }: { me: Me; onChanged: () => void }) {
       {/* proposed by engineer, ChatGPT and Gemini; owners have NOT seen it */}
       <form noValidate className="card inline-form" onSubmit={(e) => { e.preventDefault(); void changePw(); }}>
         <h3>تغيير كلمة السر</h3>
-        <TextField label="الحالية" labelHidden type="password" placeholder="الحالية" dir="ltr" autoComplete="current-password" value={pw.current} onChange={(v) => setPw({ ...pw, current: v })} required />
-        <TextField label="الجديدة (10 حروف على الأقل)" labelHidden type="password" placeholder="الجديدة (10 حروف على الأقل)" dir="ltr" autoComplete="new-password" value={pw.next} onChange={(v) => setPw({ ...pw, next: v })} required />
+        <TextField label="الحالية" labelHidden ariaLabel="الحالية" type="password" placeholder="الحالية" dir="ltr" autoComplete="current-password" value={pw.current} onChange={(v) => setPw({ ...pw, current: v })} required />
+        <TextField label="الجديدة (10 حروف على الأقل)" labelHidden ariaLabel="الجديدة (10 حروف على الأقل)" type="password" placeholder="الجديدة (10 حروف على الأقل)" dir="ltr" autoComplete="new-password" value={pw.next} onChange={(v) => setPw({ ...pw, next: v })} required />
         <ActionButton tone="primary" label="حفظ" action={{ visible: true, allowed: !pwReason, reason: pwReason ?? undefined }} onClick={() => void changePw()} />
       </form>
       <div className="card">
@@ -59,7 +59,7 @@ export function Account({ me, onChanged }: { me: Me; onChanged: () => void }) {
             <p>حط المفتاح ده في تطبيق المصادقة (إدخال يدوي):</p>
             <code className="secret" dir="ltr">{enroll.secret.replace(/(.{4})/g, '$1 ').trim()}</code>
             {/* proposed by engineer, ChatGPT and Gemini; owners have NOT seen it */}
-            <TextField label="الكود" labelHidden inputMode="numeric" pattern="\d{6}" maxLength={6} placeholder="الكود" dir="ltr" value={code} onChange={(v) => setCode(v.replace(/\D/g, ''))} required />
+            <TextField label="الكود" labelHidden ariaLabel="الكود" inputMode="numeric" pattern="\d{6}" maxLength={6} placeholder="الكود" dir="ltr" value={code} onChange={(v) => setCode(v.replace(/\D/g, ''))} required />
             <ActionButton tone="primary" label="تأكيد" action={LOCAL_ACTION} onClick={() => void confirm()} />
           </form>
         ) : (

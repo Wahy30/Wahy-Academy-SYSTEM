@@ -18,14 +18,15 @@ describe('شجرة شريط الحسابات (مطابقة أودو 19)', () => 
       expect(item.children!.length, item.label).toBeGreaterThan(0);
       for (const child of item.children!) expect(child.page, item.label + ':' + child.label).toBeTruthy();
     }
-    // قرار أحمد 7 ديسمبر 2026 (عيب ميوس): اسم البند = عنوان الشاشة «المدينون المتأخرون»، مش «إشعارات دائنة».
+    // قرار ٨ ديسمبر ٢٠٢٦: الشاشة اسمها «التصحيحات» (عكس دفعة · إشعار دائن · المرتجعات · الفواتير المتأخرة)،
+    // وبند واحد بس في «مراجعة» — كانت مرتين باسم «المدينون المتأخرون» فما حد لاقى شاشة المرتجعات.
     // البحث بالاسم مش بالفهرس: حذف بند من المنيو (زي «لوحة البيانات» 8 ديسمبر 2026) بيزحّ الفهارس كلها.
     const group = (label: string) => accounts.items.find(i => i.label === label)!.children!.map(c => c.label);
-    expect(group('حسابات الأسر')).toEqual(['فواتير الأسر', 'إصدار فاتورة', 'المدينون المتأخرون', 'المدفوعات', 'الأسر']);
+    expect(group('حسابات الأسر')).toEqual(['فواتير الأسر', 'إصدار فاتورة', 'المدفوعات', 'الأسر']);
     expect(group('المحاسبة')).toEqual(['العمليات']);
     // قرار المنسق ٧ ديسمبر ٢٠٢٦: بند «طلبات الدفع المعلّقة» (تبويب `billing?tab=requests`) انتقل من «البيانات»
     // لأول «مراجعة» وبقى باسمه الحقيقي — كان اسمه «تذكيرات الفاتورة» تحت «البيانات» فما حد لاقى شاشة الاعتماد.
-    expect(group('مراجعة')).toEqual(['طلبات الدفع المعلّقة', 'سجل المراجعة', 'ميزان المراجعة', 'المدفوعات', 'فواتير صادرة غير مسددة', 'الفواتير الصادرة']);
+    expect(group('مراجعة')).toEqual(['التصحيحات', 'طلبات الدفع المعلّقة', 'سجل المراجعة', 'ميزان المراجعة', 'المدفوعات', 'فواتير صادرة غير مسددة', 'الفواتير الصادرة']);
     expect(accounts.settings?.label).toBe('إعدادات الحسابات');
     expect(JSON.stringify(accounts)).not.toContain('1099');
   });
@@ -38,7 +39,7 @@ describe('شجرة شريط الحسابات (مطابقة أودو 19)', () => 
 
   it('التنقّل فيه الشاشات الشغالة بس: مفيش بند فاضي ولا بند «قريب»', () => {
     const ownerLabels = labels(me('owner'));
-    expect(ownerLabels).toContain('المدينون المتأخرون');
+    expect(ownerLabels).toContain('التصحيحات');
     expect(ownerLabels).toContain('فواتير الأسر');
     expect(ownerLabels).not.toContain('الموردون'); // مجموعة كلها شاشات مش مستخدمة → اتشالت بالكامل
     for (const role of ['owner', 'admin', 'accountant', 'sales', 'coordinator', 'teacher'] as const) {
@@ -46,7 +47,7 @@ describe('شجرة شريط الحسابات (مطابقة أودو 19)', () => 
       expect(reachable.filter(i => !i.page && !(i.children ?? []).length), role).toEqual([]);
     }
     const teacherLabels = labels(me('teacher'));
-    expect(teacherLabels).not.toContain('المدينون المتأخرون');
+    expect(teacherLabels).not.toContain('التصحيحات');
     expect(teacherLabels).toContain('مرتباتي');
   });
 

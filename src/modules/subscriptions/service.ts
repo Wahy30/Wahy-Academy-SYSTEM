@@ -244,12 +244,24 @@ export async function list(ctx: Ctx, q: Record<string, string | undefined>) {
     const state = oneOf(q.pause_reservation_state, ['held', 'released'] as const, 'pause_reservation_state');
     where.push("status = 'paused'", state === 'held' ? 'pause_released_on IS NULL' : 'pause_released_on IS NOT NULL');
   }
+  // الإجمالي المطابق للفلتر (من غير المؤشر) — بيتحسب قبل إضافة شرط after، وإلا الرقم بيصغر كل صفحة
+  // والموظف يفتكر إن القايمة بتخلص (قاعدة المالك ٨ ديسمبر ٢٠٢٦).
+  const filterWhere = where.join(' AND '), filterParams = [...params];
+  // صفحات بمؤشر (start_date,id) بنفس ترتيب القايمة: after=<YYYY-MM-DD>|<id>. من غيره السلوك زي ما كان.
+  if (q.after !== undefined) {
+    const m = /^(\d{4}-\d\d-\d\d)\|([A-Za-z0-9_-]{1,64})$/.exec(q.after);
+    if (!m) fail('after must be <start_date>|<id>');
+    where.push('(start_date < ? OR (start_date = ? AND id < ?))'), params.push(m![1], m![1], m![2]);
+  }
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   const limit = parseLimit(q.limit, 100, LIST_LIMIT_MAX);
   const { results } = await ctx.db.prepare(`SELECT * FROM subscriptions WHERE ${where.join(' AND ')} ORDER BY start_date DESC, id DESC LIMIT ?`).bind(...params, limit).all<SubscriptionRow>();
   // بند 4 Dec 2026: الشاشة بتعرف الإجمالي الحقيقي للفلتر الحالي، مش بس عدد المعروض.
-  const total = (await ctx.db.prepare(`SELECT COUNT(*) AS n FROM subscriptions WHERE ${where.join(' AND ')}`).bind(...params).first<{ n: number }>())?.n ?? 0;
-  return { subscriptions: await subscriptionViews(ctx.db, ctx.auth, results, ctx.now), total };
+  const total = (await ctx.db.prepare(`SELECT COUNT(*) AS n FROM subscriptions WHERE ${filterWhere}`).bind(...filterParams).first<{ n: number }>())?.n ?? 0;
+  // المؤشر بيرجع بس لما الصفحة تبقى كاملة: صفحة ناقصة معناها آخر صفحة، ومؤشر عليها بيخلي الموظف يدوس «التالي» على صفحة فاضية.
+  const last = results[results.length - 1];
+  const next_cursor = results.length === limit && last ? `${last.start_date}|${last.id}` : null;
+  return { subscriptions: await subscriptionViews(ctx.db, ctx.auth, results, ctx.now), total, next_cursor };
 }
 
 /** الحصص جوه النطاق. فلاتر: subscription_id، teacher_id، status، from/to (تاريخ بتوقيت القاهرة). */

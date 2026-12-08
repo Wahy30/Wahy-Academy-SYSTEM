@@ -1,18 +1,19 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
-import { EmptyState, ErrorState, FilterBar, StatusBadge, ltrIsolate } from '../../../web/components';
+import { EmptyState, ErrorState, FilterBar, StatusBadge } from '../../../web/components';
 import { StatusPill } from '../../../web/status/StatusPill';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { FilterSelect, filterFacets, optionLabel, type FilterOption } from '../../../web/control-panel/FilterControls';
+import { Pager, rangeText } from '../../../web/control-panel/Pager';
 import { formatDate } from '../../../web/format';
 import { useDirectory } from '../../../web/directory';
 import { labelFor } from '../../../web/labels';
 import { LIST_LIMIT_MAX, SUBSCRIPTION_STATUS_KEYS, SUBSCRIPTION_TONES } from '../keys';
 import { MoneyDisplay } from './MoneyDisplay';
-import { seeMoney } from './client';
+import { listSubscriptions, seeMoney } from './client';
 import { validSubscriptionQuery } from './validation';
-import type { Limited, Subscription, SubscriptionLabels, SubscriptionQuery } from './types';
+import type { Limited, Subscription, SubscriptionCursor, SubscriptionLabels, SubscriptionQuery } from './types';
 const RESERVATION_OPTIONS:FilterOption[]=[{value:'held',label:'محجوز'},{value:'released',label:'اتحرر'}];
 export function SubscriptionFilters({me,query,labels,onApply}:{me?:Me;query:SubscriptionQuery;labels:SubscriptionLabels;onApply:(q:SubscriptionQuery)=>void}){
   const teachers=useDirectory(me,[]).teacherList();
@@ -37,10 +38,8 @@ export function SubscriptionFilters({me,query,labels,onApply}:{me?:Me;query:Subs
   const registered = useToolbar({ filters, facets }, JSON.stringify([draft, query, invalid, labels.subscription_statuses, teachers]));
   return registered ? null : filters;
 }
-export function SubscriptionList({me,data,labels,onOpen}:{me:Me;data:Limited<Subscription>;labels:SubscriptionLabels;onOpen:(id:string)=>void}){
+export function SubscriptionList({me,data,labels,onOpen}:{me:Me;data:Limited<Subscription,SubscriptionCursor>;labels:SubscriptionLabels;onOpen:(id:string)=>void}){
   const names=useDirectory(me,data.rows.map(s=>s.family_id));
-  // بند 4 Dec 2026: «معروض X من Y» من إجمالي السيرفر، والفلاتر بتحكم على الكل.
-  const shown=data.rows.length, total=data.total;
   const columns: ListColumn<Subscription>[] = [
     // زي أودو (طلب أحمد 7 ديسمبر): تاريخ البداية أول، والسيرفر بيرتب الأحدث بداية الأول (start_date DESC, id DESC).
     {key:'start',label:'البداية',render:s=>formatDate(s.start_date)}, {key:'end',label:'النهاية',render:s=>s.end_date?formatDate(s.end_date):'مفتوح'},
@@ -50,5 +49,30 @@ export function SubscriptionList({me,data,labels,onOpen}:{me:Me;data:Limited<Sub
   ];
   if(seeMoney(me)) columns.push({key:'amount',label:'المبلغ المتفق عليه',render:s=><MoneyDisplay me={me} amount={s.agreed_amount} currency={s.currency}/>});
   columns.push({key:'open',label:'رقم الاشتراك',render:s=>{const child=names.child(s.family_id,s.child_id),openLabel='فتح اشتراك '+(child??'مش متاح')+(s.package?' — '+labelFor(labels.packages,s.package.key):'');return <button type="button" className="link ref-link" data-id={s.id} title={openLabel} aria-label={openLabel} onClick={()=>onOpen(s.id)}>فتح الاشتراك</button>;},renderText:s=>{const child=names.child(s.family_id,s.child_id);return (child??'مش متاح')+(s.package?' — '+labelFor(labels.packages,s.package.key):'');}});
-  return <>{total!==undefined&&total>shown&&<p role="status" className="hint">معروض {ltrIsolate(`${shown ? '1' : '0'}-${shown} / ${total}`)} اشتراك بالفلتر الحالي. ضيّق الفلاتر أو زوّد حد النتائج لعرض الباقي.</p>}{total===undefined&&data.limitReached&&<p role="status" className="hint">تم الوصول لحد النتائج: {shown ? 'معروض أول ' + shown + ' صف بس، و' : ''}ممكن فيه صفوف تانية مش ظاهرة. ضيّق الفلاتر أو زوّد حد النتائج.</p>}{!data.rows.length?<EmptyState/>:<ListView label="قائمة الاشتراكات" rows={data.rows} rowKey={s=>s.id} columns={columns} tableLayout="responsive"/>}</>;
+  return <>{!data.rows.length?<EmptyState/>:<ListView label="قائمة الاشتراكات" rows={data.rows} rowKey={s=>s.id} columns={columns} tableLayout="responsive"/>}</>;
+}
+
+/** ترقيم قائمة الاشتراكات: صفحة واحدة في المرة بمؤشر السيرفر (start_date,id) — «1-100 من 153» وأسهم،
+ *  مفيش «ضيّق الفلاتر» ولا «عرض المزيد» (قرار المالك ٨ ديسمبر ٢٠٢٦: السيستم مبيطلبش من الموظف يعمل شغل السيستم).
+ *  الإجمالي جاي من السيرفر ومحسوب قبل شرط المؤشر، فبيفضل ثابت على كل الصفحات. */
+export function PagedSubscriptions({me,base,query,labels,onOpen}:{me:Me;base:Limited<Subscription,SubscriptionCursor>;query:SubscriptionQuery;labels:SubscriptionLabels;onOpen:(id:string)=>void}){
+  type Pg={after:SubscriptionCursor|undefined;offset:number};
+  const [st,setSt]=useState<{base:Limited<Subscription,SubscriptionCursor>;rows:Subscription[];next:SubscriptionCursor|undefined;pages:Pg[];busy:boolean;error:boolean}|null>(null);
+  const run=useRef(0);
+  const cur=st&&st.base===base?st:{base,rows:base.rows??[],next:base.next,pages:[{after:undefined,offset:0}],busy:false,error:false};
+  const go=async(pages:Pg[])=>{
+    if(cur.busy)return;const mine=++run.current,ctrl=new AbortController();
+    setSt({...cur,busy:true,error:false});
+    try{
+      const page=await listSubscriptions(me,query,ctrl.signal,pages[pages.length-1]!.after);
+      if(mine!==run.current)return;
+      setSt({base,rows:page.rows,next:page.next,pages,busy:false,error:false});
+    }catch{if(mine===run.current)setSt({...cur,busy:false,error:true});}
+  };
+  const rows=cur.rows??[],last=cur.pages[cur.pages.length-1]!;
+  // آخر القايمة بيتقال بالكلام مش بس بتعطيل السهم (قاعدة ٤، ٨ ديسمبر ٢٠٢٦).
+  const note=!cur.next?(cur.pages.length>1||cur.base.total===undefined?'دي آخر صفحة':undefined):undefined;
+  return <><SubscriptionList me={me} data={{...cur.base,rows}} labels={labels} onOpen={onOpen}/>
+    <Pager label={rangeText(rows.length?last.offset+1:0,last.offset+rows.length,cur.base.total)} canPrev={cur.pages.length>1} canNext={!!cur.next} prevReason={cur.busy?'بيتم تحميل الصفحة':null} nextReason={cur.busy?'بيتم تحميل الصفحة':null} note={note} onPrev={()=>{if(cur.pages.length>1)void go(cur.pages.slice(0,-1));}} onNext={()=>{if(cur.next)void go([...cur.pages,{after:cur.next,offset:last.offset+rows.length}]);}}/>
+    {cur.error&&<p role="alert" className="hint">تعذر تحميل الصفحة. جرّب تاني.</p>}</>;
 }

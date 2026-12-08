@@ -10,7 +10,7 @@ import { LIST_LIMIT_MAX, NOTE_MAX, STOP_REASON_KEYS, SUBSCRIPTION_STATUS_KEYS } 
 import { addDays, CAIRO_TZ, isIanaZone, isIsoDate, localDate } from '../../../shared/time';
 import { REASON_TEXT } from '../../../shared/reason-text';
 import { canBackdateEntry, assertConflictAck, assertConflictLesson, conflictRequest, CONFLICT_STATUSES, orderedConflicts, parseConflict, sameConflict, validConflictQuery, lifecycleState, lifecycleRequest, sameSlots, bookingPlan, bookingBody, matchesBooking, matchesBookingMoney, parseCapacity, validBookingTeacher, defaultSubscriptions, lessonActionBody, lessonIntent, instant, malformed, nonempty, nullableDate, nullableId, nullableInstant, oneOf, orderedLessons, orderedPackages, orderedSchedules, orderedSubscriptions, parseLesson, parsePackageRef, parsePrice, parseSchedule, record, unique, validCurrency, validLessonQuery, validMoney, validSubscriptionQuery } from './validation';
-import type { ConflictAction, ConflictIntent, ConflictQuery, ConflictResult, ConflictSubscription, LessonConflict, LifecycleAction, LifecycleIntent, LifecycleKind, LifecycleResult, BookingCapacity, BookingDraft, BookingFamily, BookingFamilyChoice, BookingPlan, BookingResult, LessonAction, LessonIntent, LessonWriteResult, FamilyNames, Lesson, LessonLabels, LessonQuery, Limited, Package, Subscription, SubscriptionLabels, SubscriptionQuery } from './types';
+import type { ConflictAction, ConflictIntent, ConflictQuery, ConflictResult, ConflictSubscription, LessonConflict, LifecycleAction, LifecycleIntent, LifecycleKind, LifecycleResult, BookingCapacity, BookingDraft, BookingFamily, BookingFamilyChoice, BookingPlan, BookingResult, LessonAction, LessonIntent, LessonWriteResult, FamilyNames, Lesson, LessonLabels, LessonQuery, Limited, Package, Subscription, SubscriptionCursor, SubscriptionLabels, SubscriptionQuery } from './types';
 const denied=()=>new HttpError(403,'forbidden'),invalid=()=>new HttpError(400,'validation'),notFound=()=>new HttpError(404,'not_found');
 // QA ٧ ديسمبر: الحارس ده كان 'all' بس، فالمدرس (own) كان بياخد «الصفحة مش متاحة» رغم إن خريطة الوصول (web/access.ts)
 // بتسمح بـ all||own. الحارس المحلي بيتبع نفس القاعدة من مصدر واحد — مفيش شاشة أضيق من البوابة.
@@ -57,16 +57,19 @@ function parsePackage(v:unknown,me:Me):Package{
   return out;
 }
 function array(data:unknown,key:string):unknown[]{if(!record(data)||!Array.isArray(data[key]))throw malformed();return data[key] as unknown[];}
-export async function listSubscriptions(me:Me,q:SubscriptionQuery,signal:AbortSignal):Promise<Limited<Subscription>>{
+export async function listSubscriptions(me:Me,q:SubscriptionQuery,signal:AbortSignal,after?:SubscriptionCursor):Promise<Limited<Subscription,SubscriptionCursor>>{
   if(!readSubscriptions(me))throw denied();
   if(!validSubscriptionQuery(q))throw invalid();
   const p=new URLSearchParams({limit:String(q.limit)});for(const k of ['status','teacher_id','child_id','family_id','pause_reservation_state'] as const)if(q[k])p.set(k,q[k]);
-  const body=await api<{subscriptions?:unknown[];total?:unknown}>('GET','/subscriptions?'+p,undefined,signal);
+  if(after)p.set('after',after.start_date+'|'+after.id);
+  const body=await api<{subscriptions?:unknown[];total?:unknown;next_cursor?:unknown}>('GET','/subscriptions?'+p,undefined,signal);
   const rows=array(body,'subscriptions').map(v=>parseSubscription(v,me));
   const total=typeof body.total==='number'?body.total:undefined;
+  const cursor=typeof body.next_cursor==='string'?/^(\d{4}-\d\d-\d\d)\|([A-Za-z0-9_-]{1,64})$/.exec(body.next_cursor):null;
+  if(body.next_cursor!==null&&body.next_cursor!==undefined&&!cursor)throw malformed();
   if(!unique(rows))throw malformed();
   // family_id is canonicalized by server; do not discard a canonical replacement.
-  return {rows:orderedSubscriptions(rows.filter(r=>(!q.status||r.status===q.status)&&(!q.teacher_id||r.teacher_id===q.teacher_id)&&(!q.child_id||r.child_id===q.child_id)&&(!q.pause_reservation_state||r.status==='paused'&&r.pause_reservation_state===q.pause_reservation_state))),limitReached:rows.length>=q.limit,...(total===undefined?{}:{total})};
+  return {rows:orderedSubscriptions(rows.filter(r=>(!q.status||r.status===q.status)&&(!q.teacher_id||r.teacher_id===q.teacher_id)&&(!q.child_id||r.child_id===q.child_id)&&(!q.pause_reservation_state||r.status==='paused'&&r.pause_reservation_state===q.pause_reservation_state))),limitReached:rows.length>=q.limit,...(total===undefined?{}:{total}),...(cursor?{next:{start_date:cursor[1]!,id:cursor[2]!}}:{})};
 }
 export async function getSubscription(me:Me,id:string,signal:AbortSignal):Promise<Subscription>{
   if(!readSubscriptions(me))throw denied();
@@ -238,7 +241,7 @@ export async function getBookingCapacity(me:Me,teacherId:string,signal:AbortSign
   if(!record(v)||v.teacher_id!==teacherId)throw malformed();
   return parseCapacity(v);
 }
-export async function bookingSnapshot(me:Me,childId:string,signal:AbortSignal):Promise<Limited<Subscription>>{
+export async function bookingSnapshot(me:Me,childId:string,signal:AbortSignal):Promise<Limited<Subscription,SubscriptionCursor>>{
   if(!canBookSubscription(me))throw denied();
   if(!nonempty(childId))throw invalid();
   return listSubscriptions(me,{...defaultSubscriptions(),child_id:childId,limit:200},signal);

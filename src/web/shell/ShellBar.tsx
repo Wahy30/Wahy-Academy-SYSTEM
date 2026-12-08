@@ -6,6 +6,7 @@ import { Icon } from '../icons';
 import { SECTIONS, itemMatches, itemPages, menuKey, sectionForRoute, sectionSettings, visibleItems, type MenuItem } from './sections';
 import { pageLabel } from '../Navigation';
 import { NotificationBell } from './NotificationBell';
+import { usePanelHistory } from '../use-panel-history';
 
 // الشريط العلوي المشترك (مواصفة أحمد 5 ديسمبر 2026، تصميم أودو بمنطق React — مفيش كود أودو):
 // ديسكتوب: زر «الأقسام» ثابت + اسم القسم + منيوهات القسم الحالي بس (منيو ليها صب بتفتح منسدلة
@@ -32,13 +33,14 @@ export function ShellBar({ me, page, args, familyId, onNavigate, onLogout, assis
   // الزر اللي فتح المنسدلة أو اللوحة: Escape بيرجّع الفوكس عليه (بند 1 في مراجعة Gemini 5 ديسمبر)
   const opener = useRef<HTMLElement | null>(null);
   const placeMenu = (el: HTMLElement) => { opener.current = el; setMenuAt(menuPos(el)); };
-  const [panel, setPanel] = useState(false);
+  // 8 ديسمبر 2026: لوحة قايمة الموبايل بتغطي الشاشة (role=dialog) — بقت مدخل هيستوري، والرجوع بيقفلها.
+  const panelNav = usePanelHistory<string>(), panel = panelNav.open !== null;
   const bar = useRef<HTMLElement>(null);
   const argsKey = JSON.stringify(args);
-  useEffect(() => { setUser(false); setOpenMenu(null); setPanel(false); }, [page, argsKey]); // التنقل بيقفل القوايم واللوحة
+  useEffect(() => { setUser(false); setOpenMenu(null); panelNav.dismiss(); }, [page, argsKey]); // التنقل بيقفل القوايم واللوحة
   useEffect(() => {
     if (!user && !openMenu && !panel) return;
-    const off = (e: MouseEvent) => { if (!bar.current?.contains(e.target as Node)) { setUser(false); setOpenMenu(null); setPanel(false); } };
+    const off = (e: MouseEvent) => { if (!bar.current?.contains(e.target as Node)) { setUser(false); setOpenMenu(null); panelNav.dismiss(); } };
     document.addEventListener('mousedown', off);
     return () => document.removeEventListener('mousedown', off);
   }, [user, openMenu, panel]);
@@ -49,7 +51,7 @@ export function ShellBar({ me, page, args, familyId, onNavigate, onLogout, assis
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       const target = opener.current;
-      setUser(false); setOpenMenu(null); setPanel(false);
+      setUser(false); setOpenMenu(null); panelNav.closePanel();
       if (target && document.contains(target)) target.focus();
       opener.current = null;
     };
@@ -72,7 +74,7 @@ export function ShellBar({ me, page, args, familyId, onNavigate, onLogout, assis
     return () => { window.removeEventListener('resize', reposition); window.removeEventListener('scroll', reposition, true); };
   }, [openMenu]);
   const go = (item: MenuItem) => {
-    setUser(false); setOpenMenu(null); setPanel(false);
+    setUser(false); setOpenMenu(null); panelNav.dismiss();
     if (item.page) onNavigate(item.page, item.args);
   };
   // ارتفاع الشريط الفعلي: الـsticky تحته (شريط التحكم ورأس الجدول) لازم يتبع الارتفاع الجديد لو الشريط لفّ سطر.
@@ -113,7 +115,7 @@ export function ShellBar({ me, page, args, familyId, onNavigate, onLogout, assis
     if (el && el.scrollWidth > el.clientWidth + 1 && fit > 0) setFit(fit - 1); // بيتقلص منيو منيو لحد ما الزحمة تتفك
   });
   const profile = <div className="shell-user">
-    <button type="button" className="shell-user-btn" aria-label={'قائمة المستخدم: ' + me.user.name} aria-haspopup="menu" aria-expanded={user} onClick={(e) => { opener.current = e.currentTarget; setUser(o => !o); setOpenMenu(null); setPanel(false); }}>
+    <button type="button" className="shell-user-btn" aria-label={'قائمة المستخدم: ' + me.user.name} aria-haspopup="menu" aria-expanded={user} onClick={(e) => { opener.current = e.currentTarget; setUser(o => !o); setOpenMenu(null); panelNav.dismiss(); }}>
       <span className="avatar" aria-hidden="true">{me.user.name.trim().charAt(0)}</span>
       <span className="who"><span className="shell-user-name" title={me.user.name}>{me.user.name}</span><small>{ROLE_LABELS[me.user.role]}</small></span>
     </button>
@@ -125,7 +127,7 @@ export function ShellBar({ me, page, args, familyId, onNavigate, onLogout, assis
     </div>
   </div>;
   // زر «الأقسام» الثابت: بيرجّع لصفحة الأقسام (#/launcher) من أي شاشة — مش بيفتح آخر صفحة ولا قائمة
-  const sectionsButton = <button type="button" className="shell-home" aria-label="الأقسام" title="الأقسام" onClick={() => { setOpenMenu(null); setPanel(false); onNavigate('launcher'); }}>
+  const sectionsButton = <button type="button" className="shell-home" aria-label="الأقسام" title="الأقسام" onClick={() => { setOpenMenu(null); panelNav.dismiss(); onNavigate('launcher'); }}>
     <Icon name="home" size={19} /><span className="shell-home-label">الأقسام</span>
   </button>;
   const matches = (item: MenuItem) => itemMatches(item, page, args);
@@ -180,16 +182,16 @@ export function ShellBar({ me, page, args, familyId, onNavigate, onLogout, assis
     {!launcher && <>{sectionsButton}
     <span className="shell-section-name" title={section.label}>{section.label}</span>
     {isSmall
-      ? <button type="button" className="shell-panel-toggle" aria-label="القائمة" aria-haspopup="dialog" aria-expanded={panel} onClick={(e) => { opener.current = e.currentTarget; setPanel(o => !o); setOpenMenu(null); setUser(false); }}><span className="shell-panel-icon"><Icon name="menu" size={19} /></span><span className="shell-panel-label">القائمة<span aria-hidden="true"> ▾</span></span></button>
+      ? <button type="button" className="shell-panel-toggle" aria-label="القائمة" aria-haspopup="dialog" aria-expanded={panel} onClick={(e) => { opener.current = e.currentTarget; (panel ? panelNav.closePanel() : panelNav.openPanel('panel')); setOpenMenu(null); setUser(false); }}><span className="shell-panel-icon"><Icon name="menu" size={19} /></span><span className="shell-panel-label">القائمة<span aria-hidden="true"> ▾</span></span></button>
       : desktopNav}
     <nav className="shell-all-pages" aria-hidden="true">
       {allPages.map(item => item.page && <button type="button" key={secKey(item)} onClick={() => go(item)}>{pageLabel(item.page)}</button>)}
     </nav></>}
     <div className="shell-trailing">
       {!launcher && settings && <button type="button" className="shell-settings" onClick={() => go(settings)} aria-label={settings.label} title={settings.label}><Icon name="gear" size={18} /></button>}
-      <NotificationBell me={me} onNavigate={(p) => { setUser(false); setOpenMenu(null); setPanel(false); onNavigate(p); }} />
+      <NotificationBell me={me} onNavigate={(p) => { setUser(false); setOpenMenu(null); panelNav.dismiss(); onNavigate(p); }} />
       {profile}
-      {assistant && <div className="shell-assistant-slot" onClickCapture={e => { if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return; setUser(false); setOpenMenu(null); setPanel(false); }}>{assistant}</div>}
+      {assistant && <div className="shell-assistant-slot" onClickCapture={e => { if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return; setUser(false); setOpenMenu(null); panelNav.dismiss(); }}>{assistant}</div>}
     </div>
     {!launcher && isSmall && mobilePanel}
   </header>;

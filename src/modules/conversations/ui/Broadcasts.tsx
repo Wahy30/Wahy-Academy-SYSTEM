@@ -14,6 +14,7 @@ import { blockText, templateLabel, useAct, type Template, items } from './shared
 import './conversations.css';
 import { RefreshButton } from '../../../web/actions/RefreshButton';
 import { TextArea, TextField } from '../../../web/form';
+import { usePanelHistory } from '../../../web/use-panel-history';
 // مقياس 7 ديسمبر: مسودة محايد · اتوافق تيل · بتتبعت أصفر · خلصت أخضر · اتلغت أحمر.
 const BROADCAST_TONES: Record<string, 'neutral' | 'info' | 'warning' | 'success' | 'danger'> = { draft: 'neutral', approved: 'info', sending: 'warning', done: 'success', cancelled: 'danger' };
 
@@ -36,6 +37,9 @@ export function Broadcasts({ me }: { me: Me }) {
   const approver = can(me, 'broadcasts.approve');
   const [name, setName] = useState(''), [filter, setFilter] = useState(''), [days, setDays] = useState('14'), [stage, setStage] = useState('');
   const [segment, setSegment] = useState(''), [tpl, setTpl] = useState(''), [text, setText] = useState(''), [preview, setPreview] = useState<Preview | null>(null), [open, setOpen] = useState<string | null>(null);
+  // 8 ديسمبر 2026: صندوق المعاينة بيدخل الهيستوري، فالرجوع بيقفله بدل ما يطلّع من الشاشة.
+  const previewStep = usePanelHistory<string>(() => setPreview(null));
+  const clearPreview = () => { previewStep.closePanel(); setPreview(null); };
   const filters = segs.resource.status === 'ready' ? segs.resource.data.filters ?? [] : [];
   const tplList = templates.resource.status === 'ready' ? items(templates.resource.data).filter(t => t.provider_name) : [];
   const f = filters.find(x => x.key === filter);
@@ -48,7 +52,7 @@ export function Broadcasts({ me }: { me: Me }) {
   async function doPreview() {
     setPreview(null);
     const r = await act<Preview>('POST', '/conversations/segments/' + encodeURIComponent(segment) + '/preview', message(), 'دي المعاينة.');
-    if (r) setPreview(r);
+    if (r) { setPreview(r); previewStep.openPanel('preview'); }
   }
   async function createBroadcast() {
     if (await act('POST', '/conversations/broadcasts', { segment_id: segment, ...message() }, 'اتعملت مسودة إرسال. محتاجة موافقة الإدارة أو المالك.')) { setPreview(null); setText(''); setTpl(''); }
@@ -83,15 +87,15 @@ export function Broadcasts({ me }: { me: Me }) {
 
     <section className="card"><h3>إضافة إرسال</h3>
       <div className="convo-send">
-        <LabelSelect label="الشريحة" id="broadcast-segment" value={segment} disabled={busy} onChange={v => { setSegment(v); setPreview(null); }} options={segs.resource.status === 'ready' ? items(segs.resource.data).map(s => ({key:s.id,label:s.name})) : []} />
+        <LabelSelect label="الشريحة" id="broadcast-segment" value={segment} disabled={busy} onChange={v => { setSegment(v); clearPreview(); }} options={segs.resource.status === 'ready' ? items(segs.resource.data).map(s => ({key:s.id,label:s.name})) : []} />
         <LabelSelect label="قالب" id="broadcast-template" emptyLabel="رسالة حرة (للي نافذة الرد بتاعتهم مفتوحة بس)" value={tpl} disabled={busy} onChange={v => { setTpl(v); setPreview(null); }} options={tplList.map(t => ({key:t.id,label:templateLabel(t, stages.resource.status === 'ready' ? stages.resource.data : null)}))} />
-        {!tpl && <TextArea label="الرسالة" id="broadcast-text" rows={3} maxLength={1024} value={text} disabled={busy} onChange={(v) => { setText(v); setPreview(null); }} />}
+        {!tpl && <TextArea label="الرسالة" id="broadcast-text" rows={3} maxLength={1024} value={text} disabled={busy} onChange={(v) => { setText(v); clearPreview(); }} />}
         {sendReason && <DisabledReason id="send-reason">{sendReason}</DisabledReason>}
         {draftReason && draftReason !== sendReason && <DisabledReason id="draft-reason">{draftReason}</DisabledReason>}
         <div className="screen-actions"><ActionButton shape="legacy" reasonVisible={false} label="معاينة" action={{ visible: true, allowed: !(busy) }} onClick={() => { if (!segment || !msgReady) { focusSend(); return; } void doPreview(); }} />
           <ActionButton shape="legacy" reasonVisible={false} className="primary-action" label="حفظ كمسودة" action={{ visible: true, allowed: !(busy) }} onClick={() => { if (draftReason) { focusSend(); return; } void createBroadcast(); }} /></div>
       </div>
-      {preview && <PreviewBox p={preview} />}
+      {previewStep.open && preview && <PreviewBox p={preview} />}
     </section>
 
     <section className="card"><h3>الإرسالات</h3>

@@ -11,6 +11,7 @@ import { useToolbar } from '../../../web/shell/ControlPanel';
 import { Money } from '../../../shared/ui/MoneyView';
 import { RefreshButton } from '../../../web/actions/RefreshButton';
 import { TextField } from '../../../web/form';
+import { usePanelHistory } from '../../../web/use-panel-history';
 
 type SyncStatus = MetaConnectionStatus & {days: {date: string; spend: number}[]};
 type Snapshot = {date: string; requested_at: string; spend: number | null};
@@ -122,7 +123,8 @@ export function AddManualAdAccount({onAdded, reload}: {
   onAdded: (id: string) => void;
   reload: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  // 8 ديسمبر 2026: فورم إضافة الحساب الإعلاني بيدخل الهيستوري، فالرجوع بيقفله بدل ما يطلّع من الشاشة.
+  const addForm = usePanelHistory<string>(), open = addForm.open !== null;
   const [id, setId] = useState('');
   const mutation = useMutation();
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -134,14 +136,14 @@ export function AddManualAdAccount({onAdded, reload}: {
     ));
     if (result.status === 'success') {
       onAdded(result.data.account_id);
-      setOpen(false);
+      addForm.closePanel();
       setId('');
     }
     if (result.status === 'uncertain' || result.status === 'error' && result.code === 'conflict') reload();
   }
   return <div>
     <button type="button" className="billing-secondary" aria-expanded={open} disabled={mutation.pending}
-      onClick={() => setOpen(value => !value)}>إضافة حساب إعلاني</button>
+      onClick={() => (open ? addForm.closePanel() : addForm.openPanel('add'))}>إضافة حساب إعلاني</button>
     {open && <form noValidate onSubmit={save} className="billing-fields">
       <TextField label="معرّف حساب Meta المصري" dir="ltr" inputMode="numeric" maxLength={36} required pattern="(act_)?[0-9٠-٩]{8,32}"
         value={id} onChange={setId} disabled={mutation.pending} reason={mutation.pending?'جاري التسجيل — استنى لحد ما يخلص.':null} />

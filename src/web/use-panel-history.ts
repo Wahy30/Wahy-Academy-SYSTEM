@@ -17,7 +17,7 @@ export function usePanelHistory<T extends string = string>(
   onClose?: () => void,
   // حارس التعديل غير المحفوظ: لو رجع false العنصر بيتقفل عادي؛ لو رجع true الرجوع ما بيضيّعش الشغل.
   guard?: { isDirty: () => boolean; onBlocked: () => void },
-): { open: T | null; openPanel: (key: T) => void; closePanel: () => void } {
+): { open: T | null; openPanel: (key: T) => void; closePanel: () => void; /** يقفل من غير ما يلمس الهيستوري — لما التنقّل نفسه يكون حرّك الهيستوري. */ dismiss: () => void } {
   const [open, setOpen] = useState<T | null>(null);
   // علم: المدخل الحالي بتاعنا إحنا. الرجوع بيقفله؛ أي popstate تاني (تنقّل حقيقي) مبيلمسش حاجة.
   const ours = useRef(false);
@@ -58,5 +58,9 @@ export function usePanelHistory<T extends string = string>(
     window.history.back();
   }, []);
 
-  return { open, openPanel, closePanel };
+  // قفل بلا لمس الهيستوري: بيتنادى لما حاجة تانية (تنقّل، ضغطة برّه) تكون قفلت العنصر،
+  // فمينفعش نرجع خطوة لورا ونلغي التنقّل اللي المستخدم عمله.
+  const dismiss = useCallback(() => { setOpen(null); ours.current = false; }, []);
+
+  return { open, openPanel, closePanel, dismiss };
 }

@@ -17,7 +17,7 @@
     },
     {
       "path": "src/modules/billing/ui/Expenses.tsx",
-      "inputs": 5
+      "inputs": 3
     },
     {
       "path": "src/modules/billing/ui/FxRateSettings.tsx",

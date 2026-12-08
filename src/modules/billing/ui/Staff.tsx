@@ -12,6 +12,8 @@ import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { createStaffMember, loadDepartments, loadStaff, reviseStaffMember, type StaffMemberBody, type StaffMemberView } from './staff-client';
 import { DateField } from '../../../web/components';
 import { ScreenContainer } from '../../../web/ViewContainer';
+import { useConfirm } from '../../../web/dialog';
+import { usePanelHistory } from '../../../web/use-panel-history';
 import { CheckField } from '../../../web/form';
 import { TextField } from '../../../web/form';
 import { LabelSelect } from '../../../web/components';
@@ -60,7 +62,14 @@ export function StaffForm({ title, member, canEdit, busy, onSave, onCancel, onDi
 
 export function Staff({ me, onOpenPayroll }: { me: Me; onOpenPayroll?: () => void }) {
   const departments = useResource('staff-departments:' + me.user.id, (s) => loadDepartments(me, s));
-  const [department, setDepartment] = useState(''), [editing, setEditing] = useState<string | null>(null), [adding, setAdding] = useState(false), [busy, setBusy] = useState(false), [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [department, setDepartment] = useState(''), [busy, setBusy] = useState(false), [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  // 8 ديسمبر 2026: فورم العامل (إضافة أو تعديل) بيدخل الهيستوري — الرجوع بيقفله ويفضل على القايمة،
+  // ولو فيه تعديل مش محفوظ بيسأل قبل ما يضيّعه. حالة واحدة: 'new' أو معرّف العامل.
+  const [formDirty, setFormDirty] = useState(false);
+  const { ask, node: dialogNode } = useConfirm();
+  const form = usePanelHistory<string>(() => setFormDirty(false), { isDirty: () => formDirty, onBlocked: () => { void askDiscard(); } });
+  const adding = form.open === 'new', editing = form.open !== null && form.open !== 'new' ? form.open : null;
+  async function askDiscard() { if (await ask({ title: 'فيه تعديل مش محفوظ', body: 'لو رجعت دلوقتي، اللي كتبته في بطاقة العامل هيتلغي.', confirmLabel: 'سيب التعديل' })) form.closePanel(); }
   const list = departments.resource.status === 'ready' && (department || departments.resource.data[0]?.code) ? (department || departments.resource.data[0]!.code) : '';
   const staff = useResource(list ? 'staff:' + me.user.id + ':' + list : null, (s) => loadStaff(me, list, s));
   const canEdit = me.user.role === 'owner' || me.user.role === 'admin';
@@ -69,30 +78,31 @@ export function Staff({ me, onOpenPayroll }: { me: Me; onOpenPayroll?: () => voi
   const [query, setQuery] = useState('');
   const depts = departments.resource.status === 'ready' ? departments.resource.data : null;
   useToolbar({
-    actions: canEdit && !adding ? <button type="button" className="primary-action" disabled={busy} onClick={() => { setAdding(true); setEditing(null); }}>إضافة عامل</button> : undefined,
+    actions: canEdit && !adding ? <button type="button" className="primary-action" disabled={busy} onClick={() => form.openPanel('new')}>إضافة عامل</button> : undefined,
     search: { label: 'بحث باسم العامل أو الوظيفة أو التليفون', value: query, onChange: setQuery, placeholder: 'اسم أو وظيفة أو رقم' },
-    filters: depts ? <LabelSelect label="القسم" allowEmpty={false} value={list} onChange={v => { setDepartment(v); setEditing(null); }} options={depts.map((x) => ({key:x.code,label:x.label_ar}))}/> : null,
+    filters: depts ? <LabelSelect label="القسم" allowEmpty={false} value={list} onChange={v => { setDepartment(v); if (form.open !== null && form.open !== 'new') form.closePanel(); }} options={depts.map((x) => ({key:x.code,label:x.label_ar}))}/> : null,
   }, JSON.stringify([query, list, canEdit, adding, busy, depts?.length ?? 0]));
   async function act(fn: () => Promise<unknown>, done: string) {
     setBusy(true); setNotice(null);
-    try { await fn(); setNotice({ ok: true, text: done }); setAdding(false); setEditing(null); staff.reload(); } catch (e) { setNotice({ ok: false, text: errorText(e) }); } finally { setBusy(false); }
+    try { await fn(); setNotice({ ok: true, text: done }); form.closePanel(); setFormDirty(false); staff.reload(); } catch (e) { setNotice({ ok: false, text: errorText(e) }); } finally { setBusy(false); }
   }
   return <ScreenContainer className="billing-screen" width="reading">
+    {dialogNode}
     <PageHeader><p className="billing-intro">بطاقة كل عامل: القسم والوظيفة والتليفون وتاريخ التعيين والحالة. المرتب بيتسجل في {onOpenPayroll ? <button type="button" className="link" onClick={onOpenPayroll}>مرتبات العاملين</button> : 'مرتبات العاملين'}، مش هنا.</p></PageHeader>
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <Result resource={departments.resource} reload={departments.reload}>{(depts) => <>
       {/* QA 5 ديسمبر: تغيير القسم مبيقفلش فورم الإضافة — الفورم كان بيختفي أول ما تختار القسم */}
       {!canEdit && <p className="hint">تعديل بطاقات العاملين للمالك والأدمن بس. كلّم المالك لو فيه بيانات ناقصة.</p>}
-      {canEdit && adding && <StaffForm title="عامل جديد" canEdit={canEdit} busy={busy} onCancel={() => setAdding(false)} onSave={(body) => void act(() => createStaffMember(me, { department_code: list, ...body }), 'اتضافت بطاقة العامل.')} />}
+      {canEdit && adding && <StaffForm title="عامل جديد" canEdit={canEdit} busy={busy} onCancel={() => form.closePanel()} onDirtyChange={setFormDirty} onSave={(body) => void act(() => createStaffMember(me, { department_code: list, ...body }), 'اتضافت بطاقة العامل.')} />}
       <Result resource={staff.resource} reload={staff.reload}>{(rows) => { const needle = browserSearchKey(query); const shown = needle === '' ? rows : rows.filter((m) => browserSearchKey((m.display_label ?? '') + ' ' + (m.job_title ?? '') + ' ' + (m.phone ?? '')).includes(needle)); return shown.length === 0 ? <EmptyState message={needle === '' ? 'مفيش عاملين في القسم ده.' : 'مفيش عامل مطابق للبحث في القسم ده.'} /> : <ListView label="العاملين" rows={shown} rowKey={m=>m.id} tableLayout="plain" tableAdapter={Table} columns={[
         {key:'name',label:'الاسم',headerScope:'col',render:m=><>{m.anonymized_at ? 'مخفي بطلب صاحبه' : m.display_label ?? 'مش متاح'}</>},
         {key:'job',label:'الوظيفة',headerScope:'col',render:m=><>{m.job_title ?? 'مش متاح'}</>},
         {key:'phone',label:'التليفون',headerScope:'col',dir:'ltr',render:m=><>{m.phone ?? 'مش متاح'}</>},
         {key:'hire',label:'تاريخ التعيين',headerScope:'col',render:m=><>{m.hire_date ? formatDate(m.hire_date) : 'مش متاح'}</>},
         {key:'status',label:'الحالة',headerScope:'col',render:m=><>{m.active === 1 ? 'شغال' : 'موقوف'}</>},
-        {key:'action',label:'إجراءات',headerScope:'col',render:m=><>{canEdit && !m.anonymized_at ? <button type="button" className="billing-secondary" disabled={busy} onClick={() => { setEditing(editing === m.id ? null : m.id); setAdding(false); }}>{editing === m.id ? 'إغلاق' : 'تعديل'}</button> : null}</>}
+        {key:'action',label:'إجراءات',headerScope:'col',render:m=><>{canEdit && !m.anonymized_at ? <button type="button" className="billing-secondary" disabled={busy} onClick={() => { if (editing === m.id) form.closePanel(); else form.openPanel(m.id); }}>{editing === m.id ? 'إغلاق' : 'تعديل'}</button> : null}</>}
       ]}/>; }}</Result>
-      {canEdit && editing && (() => { const m = staff.resource.status === 'ready' ? staff.resource.data.find((x) => x.id === editing) : undefined; return m ? <StaffForm key={m.id} title={'تعديل بطاقة ' + (m.display_label ?? '')} member={m} canEdit={canEdit} busy={busy} onCancel={() => setEditing(null)} onSave={(body) => void act(() => reviseStaffMember(me, m.id, m.version, body), 'اتحفظت بطاقة العامل.')} /> : null; })()}
+      {canEdit && editing && (() => { const m = staff.resource.status === 'ready' ? staff.resource.data.find((x) => x.id === editing) : undefined; return m ? <StaffForm key={m.id} title={'تعديل بطاقة ' + (m.display_label ?? '')} member={m} canEdit={canEdit} busy={busy} onCancel={() => form.closePanel()} onDirtyChange={setFormDirty} onSave={(body) => void act(() => reviseStaffMember(me, m.id, m.version, body), 'اتحفظت بطاقة العامل.')} /> : null; })()}
     </>}</Result>
   </ScreenContainer>;
 }

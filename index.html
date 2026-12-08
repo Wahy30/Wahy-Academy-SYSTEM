@@ -5,9 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>سيستم وحي</title>
     <link rel="license" href="/licenses/odoo-control-panel.txt">
+    <!-- مؤشر الإقلاع (٨ ديسمبر ٢٠٢٦): الصفحة تفضل بيضا من أول طلب لحد ما الـJS يحمّل ويرسم. المؤشر ده
+         بيقفل الفراغ ده، وستايله مضمّن هنا مش في styles.css لأن styles.css بيتحمّل مع الباندل نفسه —
+         يعني كان هيظهر في نفس اللحظة اللي هو بيغطيها. مخفي في الأول وبيظهر بعد ٣٠٠ مللي ثانية
+         (لو التحميل كان سريع ما بيحصلش وميض)، و`opacity` مش `display:none` عشان قارئ الشاشة يسمعه. -->
+    <style>
+      .boot-loader { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .75rem; font-family: Cairo, system-ui, sans-serif; color: #5b6472; background: #fff; opacity: 0; animation: boot-reveal 1ms linear 300ms forwards; }
+      .boot-loader span { font-size: .95rem; }
+      .boot-spinner { width: 28px; height: 28px; border-radius: 50%; border: 3px solid #dfe3e9; border-top-color: #5b6472; animation: boot-spin .8s linear infinite; }
+      @keyframes boot-reveal { to { opacity: 1; } }
+      @keyframes boot-spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { .boot-spinner { animation: none; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="boot-loader" role="status" aria-live="polite"><span class="boot-spinner" aria-hidden="true"></span><span>بيحمّل النظام…</span></div></div>
     <script type="module" src="/src/web/main.tsx"></script>
   </body>
 </html>

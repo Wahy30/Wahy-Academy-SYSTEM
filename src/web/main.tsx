@@ -7,39 +7,23 @@ import '@fontsource/cairo/700.css';
 import '@fontsource/cairo/800.css';
 import { App } from './App';
 import { Portal, Unsubscribe } from './PublicPages';
+import { bootWatchdog, chunkError, handleChunkFailure, sessionEnv } from './boot-recovery';
 import './tokens.css';
 import './styles.css';
 
-// باندل جديد = شنكات قديمة بتتشال، فأي تاب مفتوح على نسخة قديمة بيقع في dynamic import
-// فبنعمل reload مرة واحدة (بحرس في sessionStorage) ولو فشل تاني بنقول للمستخدم فيه نسخة جديدة.
-const STALE_KEY = 'wahy:chunk-reload';
-const chunkError = (m: string) => /dynamically imported module|Importing a module script failed|ChunkLoadError|Failed to fetch/i.test(m);
-function staleBanner() {
-  if (document.getElementById('stale-banner')) return;
-  const el = document.createElement('div');
-  el.id = 'stale-banner';
-  el.setAttribute('role', 'alert');
-  el.className = 'stale-banner';
-  el.textContent = 'فيه نسخة جديدة من النظام. حدّث الصفحة عشان تكمل.';
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.textContent = 'تحديث الصفحة';
-  btn.onclick = () => { sessionStorage.removeItem(STALE_KEY); location.reload(); };
-  el.append(' ', btn);
-  document.body.append(el);
-}
-function onStale() {
-  if (sessionStorage.getItem(STALE_KEY)) { staleBanner(); return; }
-  sessionStorage.setItem(STALE_KEY, '1');
-  location.reload();
-}
-window.addEventListener('unhandledrejection', e => { const m = String((e.reason && e.reason.message) || e.reason || ''); if (chunkError(m)) onStale(); });
-window.addEventListener('error', e => { const m = String(e.message || ''); if (chunkError(m)) onStale(); });
+// باندل جديد = شنكات قديمة بتتشال، فأي تاب مفتوح على نسخة قديمة بيقع في dynamic import.
+// كل السلوك ده في `boot-recovery.ts` (مصدر واحد): هنا بنوصّل المستمعين بس، و`App.tsx` بينادي نفس الدالة
+// من مسار الرندر، وحارس الإقلاع بيتأكد إن الصفحة مش سايبة المستخدم على شاشة فاضية.
+const env = sessionEnv();
+const onFailure = () => { handleChunkFailure(env); };
+window.addEventListener('unhandledrejection', e => { const m = String((e.reason && e.reason.message) || e.reason || ''); if (chunkError(m)) onFailure(); });
+window.addEventListener('error', e => { const m = String(e.message || ''); if (chunkError(m)) onFailure(); });
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     {window.location.pathname === '/unsubscribe' ? <Unsubscribe /> : window.location.pathname === '/portal' ? <Portal /> : <App />}
   </StrictMode>,
 );
-// التطبيق قام سليم = مفيش حاجة معلّقة، فالمرة الجاية لو حصل خطأ شنك نعمل reload عادي
-setTimeout(() => sessionStorage.removeItem(STALE_KEY), 3000);
+// الإقلاع الناجح بيمسح العدّاد (جوه الحارس)، والفاشل بيعمل محاولة تانية وبعدها بيقول للمستخدم.
+// مؤشر الإقلاع جوّه #root، فعدّ الأبناء مش كفاية — لازم نتأكد إن React رسم حاجة غير المؤشر.
+bootWatchdog({ ...env, rootEmpty: () => !document.querySelector('#root > :not(.boot-loader)') });

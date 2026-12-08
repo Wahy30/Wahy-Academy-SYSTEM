@@ -18,7 +18,10 @@ async function cleanup() {
   await wipe([...LEDGER_GUARDS, ...found], [...TABLES, 'journal_lines', 'journal_entries', 'period_lock_actions', 'period_locks'], [env.DB.prepare('DELETE FROM settings WHERE key=?1').bind(AD_SPEND_CATEGORY_KEY)]);
 }
 // المحاسب مخزّن role='coordinator' + role_key='accountant' (0156) — بدون السيد ده مسارات القراءة بترجّع 403.
+// ٨ ديسمبر ٢٠٢٦: الهارنس المشترك (`test/support/families-harness.ts:112`) بيدخل نفس الصف (`u_accountant`)
+// جوّا `resetFamilies()` قبلنا، فالإدخال التاني كان بيخبط `UNIQUE constraint failed: users.username`.
 async function seedAccountant() {
+  if (await env.DB.prepare("SELECT 1 FROM users WHERE id='u_accountant' OR username='u_accountant'").first()) return;
   await run('INSERT INTO users(id,name,username,email,password_hash,role,role_key,active,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,1,?8,?8)', 'u_accountant', 'Fake accountant', 'u_accountant', 'u_accountant@example.test', 'x', 'coordinator', 'accountant', new Date().toISOString());
 }
 beforeEach(async () => { await cleanup(); await resetFamilies(); await seedAccountant(); await setSource('ad_spend', true); });

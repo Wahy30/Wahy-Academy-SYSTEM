@@ -41,6 +41,18 @@ const totals = `${layering.stdout ?? ''}${layering.stderr ?? ''}`
 if (totals.length) console.log(totals.join('\n'));
 if (layeringCode !== 0) failed++;
 
+// حارس تغيير السلوك — **تحذير استكشافي بس، مش بوابة.**
+// بيرجع ٠ دايمًا وممنوع يأثر على كود الخروج (مفيش failed++ هنا).
+// سببه: كوميت «نقل حقل» شال بلوك تأكيد تسجيل الصفر ومحدش لاحظ.
+const headSha = spawnSync('git', ['rev-parse', '--short=12', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout?.trim() ?? '';
+if (headSha) {
+  const behavior = spawnSync(process.execPath, [join(root, 'scripts', 'behavior-change-guard.mjs'), '--commit', headSha], { cwd: root, encoding: 'utf8' });
+  const behaviorCode = behavior.status === null ? 1 : behavior.status;
+  console.log(`behavior-change-guard (تحذير استكشافي — مش بوابة) exit=${behaviorCode} — لا يؤثر على النشر`);
+  const behaviorOut = `${behavior.stdout ?? ''}${behavior.stderr ?? ''}`.trim();
+  if (behaviorOut) console.log(behaviorOut);
+}
+
 if (failed) {
   console.error(`✖ ${failed} بوابة فشلت — مفيش نشر.`);
   process.exit(1);

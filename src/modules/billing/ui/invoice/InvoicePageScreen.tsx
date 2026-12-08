@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { api, errorText, type Me } from '../../../../web/api';
 import { cairoDay, formatDate, formatInstant, formatBusinessDate } from '../../../../web/format';
-import { EmptyState, ltrIsolate } from '../../../../web/components';
+import { EmptyState, ErrorState, ltrIsolate } from '../../../../web/components';
+import type { UiErrorCode } from '../../../../shared/error-text';
 import { TableScroll } from '../../../../web/list/TableScroll';
 import { ListView } from '../../../../web/list/ListView';
 import { Money, RECORD_PAYMENT_NOTE, UnavailableInline, noInvoiceReference } from '../parts';
@@ -59,7 +60,7 @@ export const invoiceRecordLabel = (isDraft: boolean, reference: string | null): 
 const note = (v: number | null | undefined, currency: 'USD' | 'EGP') => (typeof v === 'number' ? <Money amount={v} currency={currency} /> : <UnavailableInline />);
 
 export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPayment, onIssued }: { me: Me; id: string; onClose: () => void; onEditDraft?: (familyId: string, draftId: string) => void; onIssued?: (invoiceId: string) => void; onRecordPayment?: (invoice: { id: string; family_id: string; family_name?: string | null; currency: 'USD' | 'EGP' }) => void }) {
-  const [data, setData] = useState<PageData | null>(null), [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false), [flash, setFlash] = useState<string | null>(null), [reload, setReload] = useState(0);
+  const [data, setData] = useState<PageData | null>(null), [error, setError] = useState<{ code: UiErrorCode; detail?: string } | null>(null), [tries, setTries] = useState(0), [busy, setBusy] = useState(false), [flash, setFlash] = useState<string | null>(null), [reload, setReload] = useState(0);
   const saved = useRef(false);
   const [tab, setTab] = useState<'lines' | 'payments' | 'credit_notes' | 'ledger'>('lines'), [preview, setPreview] = useState(false), [returnOpen, setReturnOpen] = useState(false), [reason, setReason] = useState('');
   const [deleteOpen,setDeleteOpen]=useState(false);
@@ -73,10 +74,18 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   const printLayout=useRef<InvoiceImageLayout>({height:0,breaks:[]});
   const {url:printUrl,printing,note:printNote,print:printNow}=useDocumentPrint(async()=>{const {renderInvoiceBlob}=await import('./invoice-render');const layout:InvoiceImageLayout={height:0,breaks:[]};const blob=await renderInvoiceBlob(me,id,'ar',layout);printLayout.current=layout;return blob;},{unavailable:'المسودة مالهاش نسخة للطباعة قبل الإصدار.',failed:'تعذر تجهيز نسخة الطباعة، حاول تاني.',blocked:'المتصفح مش بيسمح بالطباعة من هنا.'});
   useEffect(() => { const ac = new AbortController(); setData(null); setError(null); (async () => {
-    if (!validId(id)) { setError('فتح الصفحة دي مش متاح لحسابك. لو محتاج تستخدمها، راجع المالك.'); return; }
+    if (!validId(id)) { setError({ code: 'forbidden' }); return; }
     try { const r = await api<PageData>('GET', '/billing/invoices/' + id + '/page', undefined, ac.signal); if (!ac.signal.aborted) setData(r); }
-    catch (e) { if (!ac.signal.aborted) setError(saved.current ? 'التغيير اتحفظ، بس الصفحة ما اتحدّثتش. حدّث الصفحة، وما تكرّرش الإجراء.' : (e as { code?: string }).code === 'forbidden' ? 'فتح الصفحة دي مش متاح لحسابك. لو محتاج تستخدمها، راجع المالك.' : errorText(e)); }
-  })(); return () => ac.abort(); }, [id, reload]);
+    catch (e) {
+      if (ac.signal.aborted) return;
+      const code = (e as { code?: UiErrorCode }).code ?? 'network';
+      setError(saved.current
+        ? { code: 'internal', detail: 'التغيير اتحفظ، بس الصفحة ما اتحدّثتش. حدّث الصفحة، وما تكرّرش الإجراء.' }
+        : code === 'forbidden' ? { code: 'forbidden' }
+        : tries > 0 ? { code, detail: 'لسه مش راضي يفتح الفاتورة. ابعت للمالك رقم الفاتورة ووقت المحاولة.' }
+        : { code });
+    }
+  })(); return () => ac.abort(); }, [id, reload, tries]);
   useEffect(() => {
     if (tab !== 'ledger' || ledger) return;
     const ac = new AbortController();
@@ -197,7 +206,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
     {/* قاعدة 5 ديسمبر: الفعل اللي الحساب مايقدرش يعمله يختفي مع سطر بيقول مين المسؤول (QA: المحاسب شاف زر تسجيل دفعة وضغطه فرجع 403). */}
     {/* QA 5 ديسمبر: بعد «تأكيد وإصدار» الصفحة بتاخد ثواني لحد ما التحميل يخلص — هيكل تحميل بدل نص «جارٍ تحميل» أو «مش متاح». */}
     {!data && !error && <div className="invoice-skeleton" role="status" aria-busy="true" aria-label="جارٍ تحميل الفاتورة"><span className="invoice-skeleton-bar w40" /><span className="invoice-skeleton-bar w70" /><span className="invoice-skeleton-bar w55" /><span className="invoice-skeleton-bar w90" /><span className="invoice-skeleton-bar w65" /></div>}
-    {error && <><p role="alert" className="billing-notice">{error}</p><div className="screen-actions"><button type="button" className="link" onClick={onClose}>إغلاق</button></div></>}
+    {error && <><ErrorState code={error.code} detail={error.detail} retry={() => { setTries(t => t + 1); setReload(n => n + 1); }} /><div className="screen-actions"><button type="button" className="link" onClick={onClose}>إغلاق</button></div></>}
     {data && doc && <div className="wahy-form-content">
       {creditOpen && <form noValidate className="screen-actions" role="group" aria-label="استخدام رصيد الأسرة" onSubmit={e => { e.preventDefault(); const amt = parseMinor(creditAmount); if (amt === null || amt <= 0 || amt > applyCap()) { setFlash('المبلغ لازم يكون أكبر من صفر وفي حدود المتاح.'); return; } const plan = applyPlan(amt); if (!plan.length) { setFlash('مفيش رصيد متاح للتطبيق.'); return; } void act(async () => { let applied = 0; for (const step of plan) { try { await api('POST', '/billing/credit-applications', { origin_id: step.id, invoice_id: id, amount: step.amount, currency, idempotency_key: crypto.randomUUID() }); applied += step.amount; } catch (err) { if (applied > 0) throw new Error('اتطبق ' + (applied / 100).toFixed(2) + ' من ' + (amt / 100).toFixed(2) + ' — الباقي ما اتحفظش. راجع الفاتورة وجرّب تاني.'); throw err; } } }, 'الرصيد اتطبق على الفاتورة.').then(() => { setCreditOpen(false); setCreditAmount(''); }); }}>
         {/* عيب ٧ ديسمبر ٢٠٢٦: القايمة كانت بتعرض كل المصادر بما فيها اللي متاحها 0.00 (وهي مخفية في «أرصدة متاحة»)،

@@ -123,12 +123,6 @@
       "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
     },
     {
-      "path": "src/modules/billing/ui/invoice/InvoicePageScreen.tsx",
-      "legacy": 0,
-      "alerts": 1,
-      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
-    },
-    {
       "path": "src/modules/billing/ui/invoice/IssueInvoice.tsx",
       "legacy": 0,
       "alerts": 10,

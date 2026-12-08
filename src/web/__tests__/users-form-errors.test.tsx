@@ -32,7 +32,7 @@ it('a rejected new user shows a red inline error under the field and keeps every
   const { host, root } = await mount(posts);
   try {
     const inputs = Array.from(host.querySelectorAll<HTMLInputElement>('form input'));
-    const byLabel = (l: string) => inputs.find((i) => i.getAttribute('aria-label') === l)!;
+    const byLabel = (l: string) => inputs.find((i) => (i.getAttribute('aria-label') ?? (i.labels?.[0]?.textContent ?? '').replace(/\s*\*/, '').trim()) === l)!;
     await act(async () => {
       setValue(byLabel('الاسم'), 'موظف تجريبي');
       setValue(byLabel('اسم المستخدم'), 'fake_user');
@@ -47,7 +47,7 @@ it('a rejected new user shows a red inline error under the field and keeps every
     // الرسالة جنب خانة اسم المستخدم نفسها، مش فوق الجدول.
     const usernameField = byLabel('اسم المستخدم');
     expect(usernameField.getAttribute('aria-invalid')).toBe('true');
-    expect(usernameField.closest('label')!.contains(alert!)).toBe(true);
+    expect(usernameField.closest('.wahy-form-field')!.contains(alert!)).toBe(true);
     // القيم اللي كتبها فاضلة.
     expect(byLabel('الاسم').value).toBe('موظف تجريبي');
     expect(byLabel('اسم المستخدم').value).toBe('fake_user');
@@ -61,7 +61,7 @@ it('an invalid email is caught before any request, under the email field', async
   const { host, root } = await mount(posts);
   try {
     const inputs = Array.from(host.querySelectorAll<HTMLInputElement>('form input'));
-    const byLabel = (l: string) => inputs.find((i) => i.getAttribute('aria-label') === l)!;
+    const byLabel = (l: string) => inputs.find((i) => (i.getAttribute('aria-label') ?? (i.labels?.[0]?.textContent ?? '').replace(/\s*\*/, '').trim()) === l)!;
     await act(async () => {
       setValue(byLabel('الاسم'), 'موظف تجريبي');
       setValue(byLabel('اسم المستخدم'), 'fake_user');
@@ -72,7 +72,7 @@ it('an invalid email is caught before any request, under the email field', async
     expect(posts).toHaveLength(0); // مفيش رحلة للخادم
     const alert = host.querySelector('form [role="alert"]')!;
     expect(alert.textContent).toContain('name@example.com');
-    expect(byLabel('الإيميل').closest('label')!.contains(alert)).toBe(true);
+    expect(byLabel('الإيميل').closest('.wahy-form-field')!.contains(alert)).toBe(true);
     expect(byLabel('الإيميل').value).toBe('abc');
   } finally { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); }
 });

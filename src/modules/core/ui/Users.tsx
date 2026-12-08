@@ -174,7 +174,7 @@ export function Users({ meId }: { meId: string }) {
         <div className="invoice-state" role="alert">
           <p><strong>كود الاستعادة لـ {issuedCode.name} (بيظهر مرة واحدة بس، فانسخه وسلّمه للشخص نفسه دلوقتي):</strong></p>
           <p><code className="secret" dir="ltr">{issuedCode.code}</code> <ActionButton action={LOCAL_ACTION} tone="utility" label="نسخ" onClick={() => void navigator.clipboard?.writeText(issuedCode.code)} /></p>
-          <p className="hint">صالح لحد {new Date(issuedCode.expires_at).toLocaleTimeString('ar-EG')}، وصاحبه بيختار كلمة سر جديدة بنفسه من شاشة الدخول، وكلمة سره القديمة بتموت أول ما يسترده. لو الحساب عليه تحقق بخطوتين هيطلب كود التطبيق كمان.</p>
+          <p className="hint">صالح لحد {formatInstant(issuedCode.expires_at)}، وصاحبه بيختار كلمة سر جديدة بنفسه من شاشة الدخول، وكلمة سره القديمة بتموت أول ما يسترده. لو الحساب عليه تحقق بخطوتين هيطلب كود التطبيق كمان.</p>
           <ActionButton action={LOCAL_ACTION} tone="utility" label="تمام، اخفي الكود" onClick={() => setIssuedCode(null)} />
         </div>
       )}

@@ -12,7 +12,7 @@ import { formatDate, formatInstant, invoicesText, numberText, percentText } from
 import { useDirectory } from './directory';
 import { EmptyState, ResourceResult } from './components';
 import { ListView } from './list/ListView';
-import { canReadPeriodReports, canReadReports, canReadRevenueSeries, loadRevenueSeries, canReadSystemHealth, loadFunnel, loadHours, loadMonthly, loadSystemHealth, loadWeekly, type HealthStatus } from '../modules/reports/ui/client';
+import { canReadPeriodReports, canReadReports, canReadRevenueSeries, loadRevenueSeries, canReadSystemHealth, loadFunnel, loadHours, loadSystemHealth, loadWeekly, type Funnel, type HealthStatus } from '../modules/reports/ui/client';
 import { currentReportMonth, completedReportMonth, defaultRange } from '../modules/reports/ui/periods';
 import { SMALL_SAMPLE_TEXT, isSmallRatio } from '../modules/reports/ui/PeriodReports';
 import { FunnelChart, RevenueSeriesChart } from '../modules/reports/ui/OwnerCharts';
@@ -46,6 +46,13 @@ export const DASHBOARD_GAPS: readonly { label: string; why: string }[] = [
 function useSource<T>(enabled: boolean, key: string, load: (s: AbortSignal) => Promise<T>) {
   return useResource<T>(enabled ? key : null, load);
 }
+/** نسبة «اتحوّلوا ÷ حضروا التجربة» من قمع أول محادثة — نفس الرقمين اللي شاشة القمع بتعرضهم (مدفوع ÷ حضروا).
+ *  أساس «تاريخ الحدث» مالوش مقام فوج، فالشاشة نفسها بتقول إن النسبة متاحة بأساس أول محادثة بس — والكارت كان
+ *  بيقرا من تقرير الشهر اللي فات بأساس تاريخ الحدث، فالمقام يطلع صفر ويعرض «مفيش حاضرين يتقسم عليهم» وده مش صحيح. */
+const attendedRatio = (f: Funnel) => {
+  const numerator = f.converted, denominator = f.entered.trial_attended ?? null;
+  return { numerator, denominator, percent: numerator === null || denominator === null || denominator === 0 ? null : Math.round(numerator / denominator * 10000) / 100, smallSample: denominator === null ? null : denominator < 20 };
+};
 function Kpi<T>({ id, label, sub, r, value, open, tone, why }: { id: string; label: string; sub: string; r: Resource<T>; value: (d: T) => ReactNode; open: () => void; tone?: string; why?: (d: T) => string | null }) {
   const reason = r.status === 'ready' && why ? why(r.data) : null;
   return <button type="button" className={'kpi dash-kpi ' + (tone ?? '')} data-kpi={id} onClick={open}>
@@ -61,9 +68,8 @@ const HEALTH: Record<HealthStatus, string> = { ok: 'سليم', stale: 'متأخ�
 
 export function OwnerDashboard({ me, onNavigate }: { me: Me; onNavigate: Nav }) {
   const reports = canReadReports(me), period = canReadPeriodReports(me), overdue = canReadOverdue(me), subs = readSubscriptions(me) && canOpenPage(me, 'subscriptions'), tasks = canReadTasks(me), health = canReadSystemHealth(me);
-  const hoursMonth = DASHBOARD_SOURCES.hoursMonth(), monthlyMonth = DASHBOARD_SOURCES.monthlyMonth(), range = DASHBOARD_SOURCES.funnelRange();
+  const hoursMonth = DASHBOARD_SOURCES.hoursMonth(), range = DASHBOARD_SOURCES.funnelRange();
   const hours = useSource(reports, 'dash-hours:' + hoursMonth, s => loadHours(me, hoursMonth, s));
-  const monthly = useSource(period, 'dash-monthly:' + monthlyMonth, s => loadMonthly(me, monthlyMonth, s));
   const weekly = useSource(period, 'dash-weekly', s => loadWeekly(me, s));
   const funnel = useSource(reports, 'dash-funnel-cohort:' + range.from + range.to, s => loadFunnel(me, range.from, range.to, s, 'first_conversation'));
   const revenueOk = canReadRevenueSeries(me);
@@ -90,8 +96,8 @@ export function OwnerDashboard({ me, onNavigate }: { me: Me; onNavigate: Nav }) 
           return <span className="dash-money"><span data-value={u.count}>{invoicesText(u.count)} · {u.balance === null ? 'مش متاح' : <Money amount={u.balance} currency="USD" />}</span>{e && e.count > 0 && <small>{e.count} بالجنيه · {e.balance === null ? 'مش متاح' : <Money amount={e.balance} currency="EGP" />}</small>}</span>; }} />}
       {reports && <Kpi id="hours-churn" label="معدل فقد الساعات" sub={'الشهر الحالي ' + hoursMonth + ' · من ساعات بداية الشهر بس (اشتراكات بدأت واتوقفت جواه خارج المعدل)'} tone="warn" r={hours.resource} why={d => d.metrics.hours_churn_percent === null ? 'مش متاح: مفيش ساعات افتتاحية في الشهر ده' : null} open={() => onNavigate('reports', { tab: 'hours' })}
         value={d => <span data-value={numberText(d.metrics.hours_churn_percent)}>{percentText(d.metrics.hours_churn_percent)}</span>} />}
-      {period && <Kpi id="conversion" label="اتحوّلوا ÷ حضروا التجربة" sub={'الشهر اللي فات ' + monthlyMonth + '' + (monthly.resource.status === 'ready' && (monthly.resource.data.current.perAttended.percent ?? 0) > 100 ? ' · أكتر من 100%، فيه تسجيل بعد التجربة' : '')} r={monthly.resource} why={d => { const p = d.current.perAttended; return p.percent === null ? 'مش متاح: ملخص الشهر لسه ما اتحسبش، أو مفيش حاضرين يتقسم عليهم' : isSmallRatio(p) ? 'العينة صغيرة (' + numberText(p.numerator) + ' من ' + numberText(p.denominator) + ')، النسبة مش معروضة لحد ما العينة تكبر، زي شاشة التقارير بالظبط' + ((p.percent ?? 0) > 100 ? ' · أكتر من 100%، فيه تسجيل بعد التجربة' : '') : null; }} open={() => onNavigate('reports', { tab: 'monthly' })}
-        value={d => { const p = d.current.perAttended; return isSmallRatio(p) ? <span data-value="small">{SMALL_SAMPLE_TEXT}</span> : <span data-value={numberText(p.percent)}>{percentText(p.percent)}</span>; }} />}
+      {reports && <Kpi id="conversion" label="اتحوّلوا ÷ حضروا التجربة" sub={'آخر 30 يوم · من ' + formatDate(range.from) + ' لحد ' + formatDate(range.to) + (funnel.resource.status === 'ready' && (attendedRatio(funnel.resource.data).percent ?? 0) > 100 ? ' · أكتر من 100%، فيه تسجيل بعد التجربة' : '')} r={funnel.resource} why={d => { const p = attendedRatio(d); return !d.available ? 'مش متاح: ملخص الفترة لسه بيتحسب. الأرقام مش متاحة، مش صفر.' : p.percent === null ? 'مش متاح: التقرير مرجّعش عدد اللي حضروا التجربة واللي دفعوا في الفترة دي.' : isSmallRatio(p) ? 'العينة صغيرة (' + numberText(p.numerator) + ' من ' + numberText(p.denominator) + ')، النسبة مش معروضة لحد ما العينة تكبر، زي شاشة التقارير بالظبط' : null; }} open={() => onNavigate('reports', { tab: 'funnel', basis: 'first_conversation' })}
+        value={d => { const p = attendedRatio(d); return !d.available ? <span data-value="unavailable">مش متاح</span> : isSmallRatio(p) ? <span data-value="small">{SMALL_SAMPLE_TEXT}</span> : <span data-value={numberText(p.percent)}>{percentText(p.percent)}</span>; }} />}
       {period && <Kpi id="trials-week" label="تجارب اتحجزت" sub="آخر 7 أيام كاملة" tone="gold" r={weekly.resource} why={d => typeof d.current.funnel.entered.trial_booked !== 'number' ? 'مش متاح: ملخص الأسبوع لسه ما اتحسبش، وبيتحسب من الشغل اليومي. التجارب المحجوزة نفسها شوفها في صفحة التجارب.' : null} open={() => onNavigate('reports', { tab: 'weekly' })}
         value={d => { const f = d.current.funnel.entered; return <span data-value={numberText(f.trial_booked)}>{numberText(f.trial_booked)}</span>; }} />}
       {subs && <Kpi id="active-subs" label="اشتراكات نشطة" sub="اشتراكات نشطة (بتشمل اللي بتبدأ قريب)" tone="info" r={active.resource} open={() => onNavigate('subscriptions', { status: 'active' })}

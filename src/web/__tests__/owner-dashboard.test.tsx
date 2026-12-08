@@ -18,7 +18,7 @@ const me = (role: Role): Me => ({ user: { id: 'fictional-' + role, name: 'اسم
 const meta = { source: 'system', timezone: 'Africa/Cairo' };
 const s = (n: number) => ({ count: n, small_sample: n < 20 });
 const response = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
-const funnel = (from: string, to: string) => ({ ...meta, basis: 'event_date', from, to, to_exclusive: true, summary_status: 'available', entered: { new_conversation: 30, qualified: 21, trial_booked: 12, trial_attended: 9, paid: 4 }, converted: 4, samples: { entered: { new_conversation: s(30), qualified: s(21), trial_booked: s(12), trial_attended: s(9), paid: s(4) }, converted: s(4) } });
+const funnel = (from: string, to: string, basis = 'event_date') => ({ ...meta, basis, from, to, to_exclusive: true, summary_status: 'available', entered: { new_conversation: 30, qualified: 21, trial_booked: 12, trial_attended: 9, paid: 4 }, converted: 4, samples: { entered: { new_conversation: s(30), qualified: s(21), trial_booked: s(12), trial_attended: s(9), paid: s(4) }, converted: s(4), ...(basis === 'first_conversation' ? { cohort: s(30) } : {}) }, ...(basis === 'first_conversation' ? { cohort_size: 30, conversion_percent: 13.33 } : {}) });
 const ratios = { converted_per_attended: { numerator: 4, denominator: 9, percent: 44.44, small_sample: true }, converted_per_new_conversation_stage: { numerator: 4, denominator: 30, percent: 13.33, small_sample: false } };
 const hoursFor = (month: string) => ({ ...meta, month, opening_hours: 120, closing_hours: 128, added_hours: 14, stopped_hours: 6, hours_churn_percent: 5, student_churn_percent: 4, students_active_start: 40, students_stopped: 2, samples: { hours_churn: s(40), student_churn: s(40), opening_students: s(40), stopped_students: s(2) } });
 const health={...meta,as_of:'2026-11-29T10:00:00.000Z',today:'2026-11-29',cron:{every5m:{status:'ok',at:'2026-11-29T09:58:00.000Z',last_success_at:'2026-11-29T09:58:00.000Z',duration_ms:20,last_success_age_ms:120000,threshold_ms:7200000,stale:false},daily:{status:'stale',at:'2026-11-27T01:00:00.000Z',last_success_at:'2026-11-27T01:00:00.000Z',duration_ms:900,last_success_age_ms:205200000,threshold_ms:93600000,stale:true}},events:{status:'failed',failed_count:2,retryable_failed_count:1,max_attempts:5},jobs:{status:'ok',queued_count:0,running_count:0,failed_count:0,backlog_count:0,backlog_status:'ok',failed_status:'ok'},daily_stats:{status:'ok',window:'current_month_to_date',window_days:29,metrics:[{metric_key:'a',last_stat_date:'2026-11-29',source_current:true,status:'ok'}]},system_alerts:{status:'stale',open_count:3,due_today:2,overdue:1,planned:0,undated:0,due_total:3}};
@@ -29,7 +29,7 @@ const overdue = (currency: 'USD' | 'EGP', balances: number[]) => ({ currency, gr
 
 function backend(url: string) {
   const u = new URL(url, 'https://fictional.invalid'), q = u.searchParams;
-  if (u.pathname === '/api/reports/funnel') return response(funnel(q.get('from')!, q.get('to')!));
+  if (u.pathname === '/api/reports/funnel') return response(funnel(q.get('from')!, q.get('to')!, q.get('basis') ?? 'event_date'));
   if (u.pathname === '/api/reports/hours') return response(hoursFor(q.get('month')!));
   if (u.pathname === '/api/reports/weekly') return response({ ...meta, report: 'weekly', as_of: 'x', period: { from: '2026-11-22', to: '2026-11-29' }, funnel: funnel('2026-11-22', '2026-11-29'), event_flow_ratios: ratios });
   if (u.pathname === '/api/reports/monthly') { const month = q.get('month')!, [y, m] = month.split('-').map(Number) as [number, number], prev = m === 1 ? (y - 1) + '-12' : y + '-' + String(m - 1).padStart(2, '0'), next = m === 12 ? (y + 1) + '-01' : y + '-' + String(m + 1).padStart(2, '0');
@@ -58,16 +58,24 @@ describe('every dashboard number = the number on its detail screen', () => {
     await render(<Reports me={owner} initialTab="hours" />);
     expect(metric('معدل فقد الساعات')).toContain(d!);
   });
-  // QA 4 Dec 2026: العينة الصغيرة (٤ من ٩) بتتعرض «عينة صغيرة جداً» في التقارير، فلازم الكارت يقول نفس الكلام
-  // بدل ما يعرض نسبة 44.44% مش معروضة في شاشة التفاصيل — الرقم في الرئيسية = الرقم في التفاصيل.
-  it('paid ÷ attended = Reports › تقرير المالك الشهري (same default month)', async () => {
+  // ٨ ديسمبر ٢٠٢٦: الكارت كان بيقرا النسبة من تقرير الشهر اللي فات بأساس «تاريخ الحدث»، والمقام يطلع صفر
+  // فيعرض «مفيش حاضرين يتقسم عليهم» والرقم موجود في القمع. الكارت بقى من قمع أول محادثة، بنفس فترة اللوحة.
+  it('paid ÷ attended = Reports › القمع (same first_conversation cohort, same range)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const r = await backend(url); if (!url.includes('/reports/funnel')) return r;
+      const j = await r.json() as any; j.entered.trial_attended = 40; j.converted = 10; j.samples.entered.trial_attended = s(40);
+      return response(j);
+    }));
     await render(<OwnerDashboard me={owner} onNavigate={() => {}} />);
-    expect(host.querySelector('[data-kpi="conversion"]')?.textContent).toContain('عينة صغيرة جداً');
-    expect(kpi('conversion')).toBe('small');
-    await render(<Reports me={owner} initialTab="monthly" />);
-    const card = [...host.querySelectorAll('.reports-metric')].find(a => a.querySelector('h4')?.textContent === 'اتحوّلوا ÷ حضروا التجربة');
-    expect(card?.textContent).toContain('عينة صغيرة جداً');
-    expect(host.textContent).not.toContain('44.44');
+    expect(kpi('conversion')).toBe('25');
+    expect(host.querySelector('[data-kpi="conversion"]')?.textContent).toContain('25%');
+    expect(host.querySelector('[data-kpi="conversion"]')?.textContent).not.toContain('مفيش حاضرين');
+    await render(<Reports me={owner} initialTab="funnel" initialBasis="first_conversation" />);
+    expect(metric('أسر دخلت مدفوع أو نشط')).toContain('10');
+    // جدول القمع تحت زر «عرض البيانات» — بنقراه من الدوم بعد ما نفتحه، زي ما الموظف بيعمل.
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-chart-toggle]')!.click());
+    const attended = [...host.querySelectorAll('table[aria-label="قمع التحويل"] tbody tr')].find(tr => tr.firstElementChild?.textContent === 'تجربة حضرت');
+    expect(attended?.children[1]?.textContent).toBe('40');
   });
   it('trials booked = Reports › التقرير الأسبوعي', async () => {
     await render(<OwnerDashboard me={owner} onNavigate={() => {}} />); const d = kpi('trials-week');
@@ -111,7 +119,7 @@ describe('cards open their detail screen', () => {
     await render(<OwnerDashboard me={me('owner')} onNavigate={nav} />);
     const click = async (id: string) => act(async () => host.querySelector<HTMLButtonElement>(`[data-kpi="${id}"]`)!.click());
     await click('overdue'); await click('hours-churn'); await click('conversion'); await click('trials-week'); await click('active-subs'); await click('open-tasks');
-    expect(nav.mock.calls).toEqual([['corrections'], ['reports', { tab: 'hours' }], ['reports', { tab: 'monthly' }], ['reports', { tab: 'weekly' }], ['subscriptions', { status: 'active' }], ['tasks']]);
+    expect(nav.mock.calls).toEqual([['corrections'], ['reports', { tab: 'hours' }], ['reports', { tab: 'funnel', basis: 'first_conversation' }], ['reports', { tab: 'weekly' }], ['subscriptions', { status: 'active' }], ['tasks']]);
   });
 });
 
@@ -148,7 +156,7 @@ describe('no fake numbers', () => {
     expect(DASHBOARD_GAPS.map(g => g.label)).not.toContain('إجمالي الإيراد الشهري');
   });
   it('م214: over 100% the conversion KPI says why', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => { const r = await backend(url); if (!url.includes('/reports/monthly')) return r; const j = await r.json() as any; j.current.event_flow_ratios.converted_per_attended.percent = 120; return response(j); }));
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => { const r = await backend(url); if (!url.includes('/reports/funnel')) return r; const j = await r.json() as any; j.entered.trial_attended = 30; j.samples.entered.trial_attended = s(30); j.converted = 40; return response(j); }));
     await render(<OwnerDashboard me={me('owner')} onNavigate={() => {}} />);
     expect(host.querySelector('[data-kpi="conversion"]')?.textContent).toContain('أكتر من 100%، فيه تسجيل بعد التجربة');
   });

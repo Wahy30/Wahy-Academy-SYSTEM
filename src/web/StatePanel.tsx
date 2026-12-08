@@ -6,7 +6,9 @@ export type StateAction = { label: string; onClick: () => void };
 /**
  * `StatePanel` — الكومبوننت الوحيد اللي بيرسم حالة غير المحتوى (مواصفة المالك ٨ ديسمبر ٢٠٢٦):
  * `empty` (مفيش حاجة لسه + اللي المفروض يحصل) · `error` (حصل إيه + خطوات الإصلاح) ·
- * `loading` (هيكل عظمي مش سبينر) · `unavailable` (مفيش صلاحية + مين يقدر يدّيها).
+ * `loading` (هيكل عظمي مش سبينر).
+ *
+ * حالة «مفيش صلاحية» مش هنا: `UnavailablePage` هي اللي بتغطيها (١٣ استخدام في الحي).
  *
  * التوقيع بيمنع الغلط بالكومبايلر مش بالمراجعة: حالة الخطأ **لازم** يكون معاها `cause` و`fixSteps`
  * (عنصر واحد على الأقل)، فمستحيل تتكتب رسالة خطأ من غير سبب وخطوة إصلاح.
@@ -14,8 +16,7 @@ export type StateAction = { label: string; onClick: () => void };
 export type StatePanelProps =
   | { state: 'empty'; title: string; description: string; action?: StateAction }
   | { state: 'error'; title: string; cause: string; fixSteps: [string, ...string[]] }
-  | { state: 'loading'; title: string }
-  | { state: 'unavailable'; title: string; description: string; whoCanGrant: string };
+  | { state: 'loading'; title: string };
 
 export function StatePanel(props: StatePanelProps) {
   if (props.state === 'error')
@@ -33,14 +34,6 @@ export function StatePanel(props: StatePanelProps) {
       <section className="wahy-state" data-state="loading" role="status" aria-busy="true">
         <p className="wahy-state-title">{props.title}</p>
         <div className="wahy-state-skeleton" aria-hidden="true"><span /><span /><span /></div>
-      </section>
-    );
-  if (props.state === 'unavailable')
-    return (
-      <section className="wahy-state" data-state="unavailable" role="status">
-        <p className="wahy-state-title">{props.title}</p>
-        <p className="wahy-state-description">{props.description}</p>
-        <p className="wahy-state-grant">{props.whoCanGrant}</p>
       </section>
     );
   return (

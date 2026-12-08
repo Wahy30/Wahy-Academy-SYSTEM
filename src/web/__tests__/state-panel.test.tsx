@@ -34,10 +34,6 @@ describe('StatePanel', () => {
     expect(panel.querySelector('.wahy-state-skeleton')?.getAttribute('aria-hidden')).toBe('true');
     expect(panel.textContent).toContain('بيتم التحميل');
   });
-  it('unavailable: بيقول مين يقدر يدّي الصلاحية', async () => {
-    await render(<StatePanel state="unavailable" title="مش متاح" description="محتاج صلاحية الاشتراكات." whoCanGrant="المالك أو الأدمن" />);
-    expect(host.textContent).toContain('المالك أو الأدمن');
-  });
   it('النوع بيمنع خطأ من غير سبب وخطوات', () => {
     // @ts-expect-error حالة الخطأ لازم يكون معاها cause و fixSteps
     const bad = { state: 'error', title: 'مش قدرنا نحفظ' } satisfies Parameters<typeof StatePanel>[0];

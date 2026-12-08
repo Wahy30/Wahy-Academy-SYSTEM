@@ -3,7 +3,7 @@ import '../../../web/config.css'; // عناصر الإعدادات المشتر�
 import { useState } from 'react';
 import { api, errorText } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
-import { TextField } from '../../../web/form';
+import { TextArea, TextField } from '../../../web/form';
 
 type T = { template_key: string; category: string; subject: string; body: string };
 const NAMES: Record<string, string> = { followup_1: 'متابعة أولى', followup_2: 'متابعة تانية', payment_link: 'رابط الدفع', overdue_reminder: 'تذكير فاتورة متأخرة', portal_login: 'دخول بوابة ولي الأمر' };
@@ -22,7 +22,7 @@ export function EmailTemplates() {
       {open !== t.template_key && <button type="button" className="config-secondary" onClick={() => { setOpen(t.template_key); setDraft({ subject: t.subject, body: t.body }); }}>تعديل</button>}
       {open === t.template_key && <div className="drive-fields">
         <TextField label="العنوان" dir="ltr" value={draft.subject} maxLength={150} onChange={(v) => setDraft({ ...draft, subject: v })} />
-        <label>النص<textarea dir="ltr" rows={8} value={draft.body} maxLength={4000} onChange={(e) => setDraft({ ...draft, body: e.target.value })} /></label>
+        <TextArea label="النص" dir="ltr" rows={8} maxLength={4000} value={draft.body} onChange={(v) => setDraft({ ...draft, body: v })} />
         <button type="button" disabled={busy} onClick={() => void save(t.template_key)}>احفظ</button>
         <button type="button" className="config-secondary" onClick={() => setOpen(null)}>إلغاء</button>
       </div>}

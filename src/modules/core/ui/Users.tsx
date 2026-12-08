@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, errorText, HttpError, ROLE_LABELS, type Role } from '../../../web/api';
+import { formatInstant } from '../../../web/format';
 import { EmptyState, LabelSelect, NameText, PageHeader, StatusBadge } from '../../../web/components';
 import { FilterSelect, filterFacets } from '../../../web/control-panel/FilterControls';
 import { useToolbar } from '../../../web/shell/ControlPanel';
@@ -21,7 +22,8 @@ interface User {
   updated_at: string;
 }
 const ROLES = Object.keys(ROLE_LABELS) as Role[];
-const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' }) : 'لسه ما دخلش');
+// صيغة اللحظة على الدالة المشتركة (formatInstant) — قاعدة ٨ ديسمبر: الشاشة «٨ ديسمبر ٢٠٢٦»، والتصدير ISO.
+const fmt = (iso: string | null) => (iso ? formatInstant(iso) : 'لسه ما دخلش');
 const EMAIL_ERRORS: Record<string, string> = { 'email required': 'الإيميل مطلوب. ضيف إيميل الموظف (بيستخدمه في استعادة كلمة السر).', 'enter a valid email': 'اكتب إيميل صحيح.', 'username already taken': 'اسم المستخدم ده متاخد قبل كده. اختار اسم تاني.' };
 
 /** رسالة الخادم بتتوجه للخانة المسؤولة عنها، عشان الخطأ يظهر جنبها مش فوق الجدول. */

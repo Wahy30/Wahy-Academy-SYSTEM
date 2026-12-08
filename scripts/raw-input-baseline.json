@@ -1,6 +1,6 @@
 {
   "frozen_at": "local",
-  "max": 44,
+  "max": 41,
   "note": "قايمة متجمّدة لملفات الشاشات اللي لسه بتكتب <input> خام. بتنزل بس. الرقم جنب كل ملف هو عدد المدخلات الخام فيه، وبيتأكد منه السكربت.",
   "files": [
     {
@@ -80,10 +80,6 @@
       "inputs": 7
     },
     {
-      "path": "src/modules/core/ui/Settings.tsx",
-      "inputs": 1
-    },
-    {
       "path": "src/modules/core/ui/Users.tsx",
       "inputs": 5
     },
@@ -138,14 +134,6 @@
     {
       "path": "src/modules/subscriptions/ui/LessonList.tsx",
       "inputs": 3
-    },
-    {
-      "path": "src/modules/subscriptions/ui/ProgressReportPage.tsx",
-      "inputs": 4
-    },
-    {
-      "path": "src/modules/subscriptions/ui/ScheduleEditor.tsx",
-      "inputs": 1
     },
     {
       "path": "src/modules/subscriptions/ui/SubscriptionList.tsx",

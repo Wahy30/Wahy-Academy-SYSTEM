@@ -7,6 +7,7 @@ import { useResource } from '../../../web/useResource';
 import { EmptyState, ErrorState, LoadingState, SectionTabs } from '../../../web/components';
 import { ScreenContainer } from '../../../web/ViewContainer';
 import { ListView } from '../../../web/list/ListView';
+import { TextField } from '../../../web/form';
 import { MetaConnection } from '../../meta/ui/MetaConnection';
 import { RespondioConnection } from '../../conversations/ui/RespondioConnection';
 import { MetaCapi } from '../../meta/ui/MetaCapi';
@@ -137,7 +138,7 @@ function StageLabels({ canEdit }: { canEdit: boolean }) {
       {resource.status === 'ready' && labels.length === 0 && <EmptyState message="مفيش مراحل متسجلة لسه." />}
       {labels.length > 0 && <ListView label="أسماء المراحل" rows={labels} rowKey={l=>l.key} tableAdapter={StageLabelsTable} columns={[
         {key:'stage',label:'المرحلة',render:l=><>{l.default_label}</>},
-        {key:'name',label:'الاسم المعروض',render:l=><><input aria-label={`الاسم المعروض لـ ${l.default_label}`} value={draft[l.key] ?? ''} maxLength={60} disabled={!canEdit || saving !== null} onChange={(e) => setDraft({ ...draft, [l.key]: e.target.value })} /></>},
+        {key:'name',label:'الاسم المعروض',render:l=><TextField label={`الاسم المعروض لـ ${l.default_label}`} labelHidden value={draft[l.key] ?? ''} maxLength={60} disabled={!canEdit || saving !== null} reason={!canEdit ? 'التعديل للمالك بس.' : saving !== null ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} onChange={(v) => setDraft({ ...draft, [l.key]: v })} />},
         {key:'save',label:'حفظ',render:l=><>{l.customized && <span className="hint">معدَّل · الافتراضي: {l.default_label}</span>}{' '}
                 {canEdit && draft[l.key] !== undefined && draft[l.key] !== l.label && (
                   <button type="button" disabled={saving !== null || !draft[l.key]?.trim()} onClick={() => void save(l.key)}>

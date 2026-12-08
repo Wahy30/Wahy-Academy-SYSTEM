@@ -10,6 +10,7 @@ import { useAct } from '../../conversations/ui/shared';
 import { recordPanel, useToolbar } from '../../../web/shell/ControlPanel';
 import { useConfirm } from '../../../web/dialog';
 import { useRecordTitle } from '../../../web/page-title';
+import { CheckField, TextField } from '../../../web/form';
 
 type Report = {
   id: string; subscription_id: string; family_id: string; child_id: string; teacher_id: string; month: string;
@@ -55,6 +56,8 @@ export function ProgressReportPage({ me, reportId, sub, month, onBack }: { me: M
   // عنوان الصفحة = اسم التقرير من الداتا (الطفل والشهر) لما يوصل؛ قبل كده اسم المسار العام.
   useRecordTitle(recordLabel);
   const locked = !!r && (r.content_state === 'approved' || r.send_state === 'sent');
+  // سبب التعطيل محسوب من نفس الشرط اللي بيعطّل الحقول: مقفول ≠ بيتحفظ.
+  const fieldReason = locked ? 'التقرير معتمد أو اتبعت، فمينفعش يتعدّل. التصحيح بيعمل نسخة جديدة موثّق بسبب.' : busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : null;
   const requiredMissing = !support.trim() || !plan.trim();
   const reportMonth = r?.month ?? month ?? '';
   const saveBody = () => ({
@@ -103,10 +106,10 @@ export function ProgressReportPage({ me, reportId, sub, month, onBack }: { me: M
       </section>
       <form noValidate className="card report-form" onSubmit={save}>
         <h3>محتوى التقرير</h3>
-        <label>الحفظ من<input value={from} maxLength={80} disabled={busy || locked} onChange={e => setFrom(e.target.value)} /></label>
-        <label>الحفظ لحد<input value={to} maxLength={80} disabled={busy || locked} onChange={e => setTo(e.target.value)} /></label>
+        <TextField label="الحفظ من" value={from} maxLength={80} disabled={busy || locked} reason={fieldReason} onChange={setFrom} />
+        <TextField label="الحفظ لحد" value={to} maxLength={80} disabled={busy || locked} reason={fieldReason} onChange={setTo} />
         <label>التقييم (1–5)<select value={rating} disabled={busy || locked} onChange={e => setRating(e.target.value)}>{[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n}</option>)}</select></label>
-        <label className="check"><input type="checkbox" checked={surah} disabled={busy || locked} onChange={e => setSurah(e.target.checked)} /> ختم سورة الشهر ده</label>
+        <CheckField ariaLabel="ختم سورة الشهر ده" label="ختم سورة الشهر ده" checked={surah} disabled={busy || locked} reason={fieldReason} onChange={setSurah} />
         <label>ملاحظات المدرس<textarea rows={3} maxLength={1000} value={notes} disabled={busy || locked} onChange={e => setNotes(e.target.value)} /></label>
         <label>نقاط تحتاج دعم (إجباري للاعتماد)<textarea rows={3} maxLength={1000} value={support} disabled={busy || locked} onChange={e => setSupport(e.target.value)} /></label>
         <label>خطة الشهر الجاي (إجباري للاعتماد)<textarea rows={3} maxLength={1000} value={plan} disabled={busy || locked} onChange={e => setPlan(e.target.value)} /></label>
@@ -123,7 +126,7 @@ export function ProgressReportPage({ me, reportId, sub, month, onBack }: { me: M
       {r && <section className="card">
         <h3>الاعتماد والإرسال</h3>
         <div className="screen-actions">
-          {r.content_state === 'approved' && !r.superseded_by_id && <label>سبب التصحيح<input value={reason} maxLength={500} disabled={busy} onChange={e => setReason(e.target.value)} /></label>}
+          {r.content_state === 'approved' && !r.superseded_by_id && <TextField label="سبب التصحيح" value={reason} maxLength={500} disabled={busy} reason={busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} onChange={setReason} />}
           {r.content_state === 'approved' && !r.superseded_by_id && <button type="button" className="link" disabled={busy || !reason.trim()}
             {...reasonAttrs(!reason.trim() ? 'اكتب سبب التصحيح الأول عشان النسخة الجديدة تبقى موثّقة.' : null, 'report-correction-reason')}
             onClick={() => void act('POST', '/progress-reports/' + encodeURIComponent(r.id) + '/correct', { correction_reason: reason.trim() }, 'اتعملت نسخة مصححة (مسودة).')}>نسخة مصححة</button>}

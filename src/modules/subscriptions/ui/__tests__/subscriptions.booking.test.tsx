@@ -16,6 +16,7 @@ import { CAPACITY_OVERRIDE_KEYS } from '../../keys';
 import type { BookingDraft, BookingFamily, Subscription } from '../types';
 import { me, note, response, sig, subLabels, transport, urlPath, without, fakeBackend } from './fixtures';
 import { bookingNow, bookingFamilyFixture as family, bookingTeacher as teacher, bookingPackage as pkg, otherTeacher, otherPackage, bookingDraftFixture as draft, changedDraft, oldSubscription as old, createdSubscription as created, changedSubscription as changed, capacity, slots } from './fixtures.booking';
+import { fieldByLabel } from '../../../../web/__tests__/helpers/field';
 const actor=me();
 const plan=(d=draft,f=family,t=teacher,p=pkg,o?:Subscription,override=false)=>bookingPlan(d,f,t,p,override,o,bookingNow);
 const body=(d=draft,f=family,t=teacher,p=pkg,o?:Subscription,override=false)=>{const result=plan(d,f,t,p,o,override);return result?bookingBody(result):null;};
@@ -144,7 +145,8 @@ describe('booking DOM, loader gates and submit',()=>{
   const render=async(node:ReactNode)=>{await act(async()=>root.render(node));};
   const button=(s:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===s||b.dataset.id===s);
   const click=async(s:string)=>{const b=button(s);expect(b).toBeDefined();await act(async()=>b!.click());};
-  function input(label:string){return Array.from(host.querySelectorAll('label')).find(l=>l.firstChild?.textContent?.startsWith(label))?.querySelector<HTMLInputElement|HTMLSelectElement>('input,select');}
+  // سطر البحث بس اتغيّر: الحقل المشترك بيحط الليبل والحقل إخوات موصولين بـ`for`، فبنستخدم الهيلبر المشترك.
+  function input(label:string){return fieldByLabel<HTMLInputElement|HTMLSelectElement>(host,label,'input,select')??undefined;}
   async function set(label:string,value:string){
     const el=input(label);expect(el).toBeDefined();const proto=el instanceof HTMLSelectElement?HTMLSelectElement.prototype:HTMLInputElement.prototype;
     await act(async()=>{Object.getOwnPropertyDescriptor(proto,'value')!.set!.call(el,value);el!.dispatchEvent(new Event(el instanceof HTMLSelectElement?'change':'input',{bubbles:true}));});

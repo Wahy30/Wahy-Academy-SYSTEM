@@ -1,6 +1,6 @@
 import { ActionButton, LOCAL_ACTION } from './actions/ActionButton';
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { PageErrorBoundary } from './page-error-boundary';
+import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { chunkError, handleChunkFailure, sessionEnv } from './boot-recovery';
 import { NavGuardProvider, useNavGuard } from './nav-guard';
 import { PageTitleProvider } from './page-title';
 import { routeLabel } from './routes';
@@ -268,10 +268,23 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
     <div className={page === 'launcher' ? 'content launcher-outlet' : 'content'} data-chrome={flushChrome ? 'flush' : undefined}>
       {page === 'launcher' && unknownLink && <p role="alert" className="shell-route-notice">الرابط اللي اتفتح مش معروف. اتنقلت لصفحة الأقسام — اختار القسم من تحت.</p>}
       <PanelHost page={page} args={args} familyId={familyId} onNavigate={go} me={me}>
-        <main data-chrome={flushChrome ? 'flush' : undefined}><PageTitleProvider route={routeLabel(page, args)}><NoticeProvider>{canOpenPage(me, page) ? <PageErrorBoundary key={accessKey(me)+':'+page}><Suspense fallback={<LoadingState/>}><PageContent key={accessKey(me)+':'+page+':'+(page==='billing'?'':familyId??'')+':'+JSON.stringify(args)} page={page} args={args} me={me} refresh={refresh} familyId={familyId} openFamily={openFamily} openDraftEditor={openDraftEditor} openInvoice={openInvoice} openStatement={openStatement} openReport={openReport} navigate={go} /></Suspense></PageErrorBoundary> : <p role="alert">الصفحة مش متاحة لحسابك. لو محتاجها كلّم المالك أو المحاسب المسؤول.</p>}</NoticeProvider></PageTitleProvider></main>
+        <main data-chrome={flushChrome ? 'flush' : undefined}><PageTitleProvider route={routeLabel(page, args)}><NoticeProvider>{canOpenPage(me, page) ? <ChunkBoundary><Suspense fallback={<LoadingState/>}><PageContent key={accessKey(me)+':'+page+':'+(page==='billing'?'':familyId??'')+':'+JSON.stringify(args)} page={page} args={args} me={me} refresh={refresh} familyId={familyId} openFamily={openFamily} openDraftEditor={openDraftEditor} openInvoice={openInvoice} openStatement={openStatement} openReport={openReport} navigate={go} /></Suspense></ChunkBoundary> : <p role="alert">الصفحة مش متاحة لحسابك. لو محتاجها كلّم المالك أو المحاسب المسؤول.</p>}</NoticeProvider></PageTitleProvider></main>
       </PanelHost>
     </div>
   </div>;
+}
+// حارس الرندر (٨ ديسمبر ٢٠٢٦): فشل تحميل شنك بيطلع من `React.lazy` وقت الرندر، مش من
+// `unhandledrejection` — فمن غير الحدود دي الحارس في main.tsx ما بيشوفهوش والصفحة تفضل بيضا.
+// نفس الدالة، نفس النص، مصدر واحد. أي خطأ مش خطأ شنك بيطلع زي الأول عشان ما نخفيش عيب حقيقي.
+class ChunkBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(error: unknown) {
+    const message = String((error as { message?: string } | null)?.message ?? error ?? '');
+    if (chunkError(message)) { handleChunkFailure(sessionEnv()); return; }
+    setTimeout(() => { throw error; });
+  }
+  render() { return this.state.failed ? null : this.props.children; }
 }
 const INPUTS = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;
 

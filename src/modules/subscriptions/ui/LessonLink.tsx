@@ -40,7 +40,7 @@ export function LessonLinkForm({ me, lesson, own, locked, onUpdated }: { me: Me;
     <form noValidate className="screen-filters" onSubmit={submit}>
       <FilterInput id={`link-input-${lesson.id}`} label="الرابط" dir="ltr" type="url" inputMode="url" value={value} maxLength={500} disabled={busy || locked} invalid={!valid} placeholder="https://meet.google.com/..." onChange={(v) => setValue(v)} />
       {/* B8-05 (قاعدة 5 ديسمبر): رابط ناقص/غلط/مش متغيّر مانع يقدر المستخدم يصلحه — الزرار شغال والضغط يودّي على الخانة. */}
-      <button type="submit" disabled={busy || locked} onClick={(e) => { if (!valid || !changed || clearsSaved) { e.preventDefault(); document.getElementById(`link-input-${lesson.id}`)?.focus(); } }} {...reasonAttrs(reason, 'link-reason')}>{busy ? 'جارٍ الحفظ…' : 'حفظ الرابط'}</button>
+      <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || locked) }} type="submit" onClick={(e) => { if (!valid || !changed || clearsSaved) { e.preventDefault(); document.getElementById(`link-input-${lesson.id}`)?.focus(); } }} {...reasonAttrs(reason, 'link-reason')} label={<>{busy ? 'جارٍ الحفظ…' : 'حفظ الرابط'}</>} />
       {ownLink && <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label="شيل الرابط" action={{ visible: true, allowed: !(busy || locked) }} onClick={() => void save(null)} />}
     </form>
     {reason && <DisabledReason id="link-reason">{reason}</DisabledReason>}

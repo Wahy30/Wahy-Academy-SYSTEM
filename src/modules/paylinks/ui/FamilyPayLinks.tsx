@@ -39,7 +39,7 @@ export function FamilyPayLinks({ me, familyId }: { me: Me; familyId: string }) {
         {canForceClose && closing === l.id && <form noValidate onSubmit={(e) => { e.preventDefault(); void act(async () => { await api('POST', '/paylinks/' + l.id + '/force-close', { reason: why.trim() }); setClosing(null); }); }}>
           <p className="hint">الإنهاء اليدوي بيفك الفاتورة من الرابط، بس مفيش تأكيد إن PayPal ألغاه. افتح PayPal وتأكد إن الرابط مش شغال قبل ما تكمّل.</p>
           <TextField label="سبب الإنهاء (هيظهر في سجل التغييرات)" value={why} onChange={setWhy} maxLength={300} required />
-          <button type="submit" disabled={busy || why.trim().length < 3}>اقفل الرابط</button> <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label={<>رجوع</>} onClick={() => setClosing(null)} />
+          <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || why.trim().length < 3) }} type="submit" label={<>اقفل الرابط</>} /> <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label={<>رجوع</>} onClick={() => setClosing(null)} />
         </form>}</>}
     </li>)}</ul>}
     {notice && <FormNotices items={[{ key: 'notice', tone: 'neutral', role: 'status', content: notice }]} />}

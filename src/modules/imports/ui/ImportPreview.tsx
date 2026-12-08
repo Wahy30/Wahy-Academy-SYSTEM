@@ -1,3 +1,4 @@
+import { ActionButton } from '../../../web/ui/actions/ActionButton';
 import { useState } from 'react';
 import { EmptyState } from '../../../web/ui/components';
 import { LIMITS, KINDS } from './mapping-model';
@@ -25,7 +26,7 @@ export function ImportPreview({preview,confirmed,onConfirm,allowRejected,onAllow
     {key:'row',label:'الصف',render:r=><>{r.row_number}</>},
     {key:'cells',label:'القيم المحولة',render:r=><dl>{Object.entries(r.cells).map(([k,v])=><div key={k}><dt><code>{k}</code></dt><dd>{typeof v==='string'?v:JSON.stringify(v)}</dd></div>)}</dl>},
     {key:'issues',label:'الأخطاء',render:r=><>{r.issues.length?r.issues.map((i,n)=><div key={n} className="error">{fieldLabel(i.field)}: {issueLabel(i.code)}</div>):'صالح مبدئيًا'}</>}]}/>
-  <div className="import-actions"><button disabled={!p} onClick={()=>setPage(p-1)}>السابق</button><span>{p+1} / {pages}</span><button disabled={p+1>=pages} onClick={()=>setPage(p+1)}>التالي</button></div>
+  <div className="import-actions"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(!p) }} onClick={()=>setPage(p-1)} label={<>السابق</>} /><span>{p+1} / {pages}</span><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(p+1>=pages) }} onClick={()=>setPage(p+1)} label={<>التالي</>} /></div>
   {bad>0&&<CheckField ariaLabel="استيراد الصالح وتسجيل الباقي كمرفوض" label="استيراد الصالح وتسجيل الباقي كمرفوض" checked={allowRejected} onChange={onAllow}/>}
   <CheckField ariaLabel="راجعت الربط والمعاينة وأوافق على إرسال الصفوف" label="راجعت الربط والمعاينة وأوافق على إرسال الصفوف" checked={confirmed} disabled={confirmBlocked} reason={confirmReason} onChange={onConfirm}/>
   </section>;

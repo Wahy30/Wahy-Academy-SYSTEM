@@ -1,4 +1,5 @@
 // قوالب الرسايل (الإدارة/المالك): الفئة بتحدد الحارس — التسويقي ممنوع لأرقام أمريكا برّا نافذة الـ24 ساعة.
+import { ActionButton } from '../../../web/ui/actions/ActionButton';
 import { useState, type FormEvent } from 'react';
 import { api } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
@@ -50,7 +51,7 @@ export function Templates() {
           <TextField label="اسم القالب في respond.io" dir="ltr" value={eProvider} pattern="[a-z0-9_]{1,120}" disabled={busy} onChange={setEProvider} />
           <TextField label="اللغة" dir="ltr" value={eLanguage} pattern="[a-z]{2}(_[A-Z]{2})?" required disabled={busy} onChange={setELanguage} />
           <TextArea label="النص (للعرض والمعاينة)" rows={3} maxLength={1024} value={eBody} required disabled={busy} onChange={setEBody} />
-          <button type="submit" disabled={busy}>حفظ التعديل</button>
+          <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} type="submit" label={<>حفظ التعديل</>} />
         </form>}</li>)}</ul>)}
     <form noValidate className="convo-send" onSubmit={create}>
       <TextField label="مفتاح الخطوة" dir="ltr" value={step} pattern="[a-z][a-z0-9_]{0,59}" required disabled={busy} onChange={setStep} />
@@ -58,7 +59,7 @@ export function Templates() {
       <TextField label="اسم القالب في respond.io" dir="ltr" value={provider} pattern="[a-z0-9_]{1,120}" disabled={busy} onChange={setProvider} />
       <TextField label="اللغة" dir="ltr" value={language} pattern="[a-z]{2}(_[A-Z]{2})?" required disabled={busy} onChange={setLanguage} />
       <TextArea label="النص (للعرض والمعاينة)" rows={3} maxLength={1024} value={body} required disabled={busy} onChange={setBody} />
-      <button type="submit" disabled={busy}>إضافة قالب</button>
+      <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} type="submit" label={<>إضافة قالب</>} />
     </form>
     <Feedback />
   </section>;

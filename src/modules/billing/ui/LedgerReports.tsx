@@ -230,14 +230,14 @@ function PeriodClose({ me }: { me: Me }) {
       {/* B8-09/B8-10: فتح الشهر للمالك بس في الإصدار الأول، والسطر بيقول المحال إليه. */}
       {!owner && <p className="hint">{c.locked ? 'فتح الشهر للمالك بس. كلّم المالك لو لازم يتفتح.' : 'إقفال الشهر للمالك بس. كلّم المالك.'}</p>}
       {owner && !c.locked && <>
-        <button type="button" disabled={busy || !c.can_close} onClick={() => setConfirm('close')} {...reasonAttrs(closeReason(c, owner), 'close-reason')}>إقفال الشهر</button>
+        <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || !c.can_close) }} onClick={() => setConfirm('close')} {...reasonAttrs(closeReason(c, owner), 'close-reason')} label={<>إقفال الشهر</>} />
         {closeReason(c, owner) && <DisabledReason id="close-reason">{closeReason(c, owner)}</DisabledReason>}
       </>}
       {owner && c.locked && <>
         <TextField label="سبب الفتح" id="reopen-reason-input" value={reason} maxLength={300} onChange={setReason} />
         <div style={{ minHeight: '2.4em' }}>{reason.trim().length < 3 && <DisabledReason id="reopen-reason" tone="warn">اكتب سبب فتح الشهر، 3 حروف على الأقل. السبب هيتسجل باسمك.</DisabledReason>}</div>
         <div className="billing-form-footer">{/* B8-09 (قاعدة 5 ديسمبر): السبب الناقص مانع يقدر المستخدم يصلحه، فالزرار شغال والضغط بيودّي على الخانة. */}
-          <button type="button" className="billing-secondary" disabled={busy} onClick={() => { if (reason.trim().length < 3) { document.getElementById('reopen-reason-input')?.focus(); return; } setConfirm('reopen'); }} {...reasonAttrs(reason.trim().length < 3 ? 'اكتب سبب فتح الشهر، 3 حروف على الأقل. السبب هيتسجل باسمك.' : null, 'reopen-reason')}>فتح الشهر</button></div>
+          <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} className="billing-secondary" onClick={() => { if (reason.trim().length < 3) { document.getElementById('reopen-reason-input')?.focus(); return; } setConfirm('reopen'); }} {...reasonAttrs(reason.trim().length < 3 ? 'اكتب سبب فتح الشهر، 3 حروف على الأقل. السبب هيتسجل باسمك.' : null, 'reopen-reason')} label={<>فتح الشهر</>} /></div>
       </>}
       {confirm && <p role="group" aria-label="تأكيد"><strong>{confirm === 'close' ? 'تأكيد إقفال ' : 'تأكيد فتح '}{c.period}؟</strong> {confirm === 'reopen' && <span>فتح الشهر بيسمح بتعديل قيود اتقفلت. تكمل؟</span>} <ActionButton shape="legacy" reasonVisible={false} className="primary-action" label="أيوه" action={{ visible: true, allowed: !(busy) }} onClick={() => void apply(c, confirm)} /> <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" action={{ visible: true, allowed: !(busy) }} label={<>لأ</>} onClick={() => setConfirm(null)} /></p>}
     </>}</Result>}

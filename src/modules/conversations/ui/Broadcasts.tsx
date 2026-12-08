@@ -82,7 +82,7 @@ export function Broadcasts({ me }: { me: Me }) {
         {f?.params.includes('stage_key') && <LabelSelect label="المرحلة" value={stage} required disabled={busy} onChange={setStage} options={stages.resource.status === 'ready' ? stages.resource.data.map(l => ({key:l.key,label:l.label})) : []} />}
         {/* B8-11: أول شرط ناقص بس. */}
         {segmentReason && <DisabledReason id="segment-reason">{segmentReason}</DisabledReason>}
-        <button type="submit" disabled={busy} onClick={(e) => { if (!f || !name.trim()) { e.preventDefault(); focusSegment(); } }} {...reasonAttrs(segmentReason, 'segment-reason')}>حفظ الشريحة</button>
+        <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} type="submit" onClick={(e) => { if (!f || !name.trim()) { e.preventDefault(); focusSegment(); } }} {...reasonAttrs(segmentReason, 'segment-reason')} label={<>حفظ الشريحة</>} />
       </form>
     </section>
 

@@ -251,12 +251,12 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
     // شرائح حالة التسوية (طلب المنسق 4:08 م): العدّاد من السيرفر على نفس فلتر القايمة، والضغط بيفلتر القايمة،
     // والحالة اللي عدّادها صفر مش بتتعرض أصلًا. «ملغاة» عدّادها من حالة المستند لأنها مالهاش تسوية.
     filters: <>
-      <button type="button" className="secondary wahy-odoo-filter-chip" aria-pressed={!status && !settlement} onClick={() => updateSettlement(null)}>{text.invoiceFilters['']}</button>
+      <ActionButton shape="legacy" reasonVisible={false} className="secondary wahy-odoo-filter-chip" ariaPressed={!status && !settlement} onClick={() => updateSettlement(null)} label={<>{text.invoiceFilters['']}</>} />
       {SETTLE_CHIPS.filter(key => (page?.settlement_counts?.[key] ?? 0) > 0).map(key =>
-        <button type="button" key={key} className="secondary wahy-odoo-filter-chip" aria-pressed={settlement === key} onClick={() => updateSettlement(settlement === key ? null : key)}>{settlementText(key)} ({page!.settlement_counts![key]})</button>)}
-      {(page?.settlement_counts?.void ?? 0) > 0 && <button type="button" className="secondary wahy-odoo-filter-chip" aria-pressed={settlement === 'void'} onClick={() => updateSettlement(settlement === 'void' ? null : 'void')}>{documentText('void')} ({page!.settlement_counts!.void})</button>}
+        <ActionButton shape="legacy" reasonVisible={false} key={key} className="secondary wahy-odoo-filter-chip" ariaPressed={settlement === key} onClick={() => updateSettlement(settlement === key ? null : key)} label={<>{settlementText(key)} ({page!.settlement_counts![key]})</>} />)}
+      {(page?.settlement_counts?.void ?? 0) > 0 && <ActionButton shape="legacy" reasonVisible={false} className="secondary wahy-odoo-filter-chip" ariaPressed={settlement === 'void'} onClick={() => updateSettlement(settlement === 'void' ? null : 'void')} label={<>{documentText('void')} ({page!.settlement_counts!.void})</>} />}
       {QUICK.filter(([key]) => (key === 'draft' && canRecord(me)) || key === 'review').map(([key, label]) =>
-        <button type="button" key={key} className="secondary wahy-odoo-filter-chip" aria-pressed={status === key} onClick={() => updateStatus(key)}>{label}</button>)}
+        <ActionButton shape="legacy" reasonVisible={false} key={key} className="secondary wahy-odoo-filter-chip" ariaPressed={status === key} onClick={() => updateStatus(key)} label={<>{label}</>} />)}
     </>,
     grouping: {
       value: groupBy,

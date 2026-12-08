@@ -1,3 +1,4 @@
+import { ActionButton } from '../../../web/ui/actions/ActionButton';
 import { useState } from 'react';
 import { EmptyState, ErrorState, FilterBar, StatusBadge } from '../../../web/ui/components';
 import { FilterSelect } from '../../../web/control-panel/FilterControls';
@@ -18,7 +19,7 @@ export function ConflictFilters({query,onApply}:{query:ConflictQuery;onApply:(q:
   const [draft,setDraft]=useState(query),[invalid,setInvalid]=useState(false);
   return <form noValidate onSubmit={e=>{e.preventDefault();if(!validConflictQuery(draft)){setInvalid(true);return;}setInvalid(false);onApply(draft);}}><FilterBar>
     <FilterSelect label="الحالة" value={draft.status} onChange={v=>setDraft(d=>({...d,status:v as ConflictStatus}))} options={CONFLICT_STATUSES.map(k=>({ value:k, label:conflictStatuses[k] }))} />
-    <FilterInput label="معرف الاشتراك" dir="ltr" value={draft.subscription_id} onChange={v=>setDraft(d=>({...d,subscription_id:v}))}/><button type="submit" className="primary-action">عرض التضاربات</button>
+    <FilterInput label="معرف الاشتراك" dir="ltr" value={draft.subscription_id} onChange={v=>setDraft(d=>({...d,subscription_id:v}))}/><ActionButton shape="legacy" reasonVisible={false} type="submit" className="primary-action" label={<>عرض التضاربات</>} />
   </FilterBar>{invalid&&<ErrorState message="راجع الفلاتر."/>}</form>;
 }
 export function ConflictList({data,onOpen}:{data:Limited<LessonConflict>;onOpen:(c:LessonConflict)=>void}){

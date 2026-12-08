@@ -93,7 +93,7 @@ function CreateFamily({me,labels,onOpen,onBack}:{me:Me;labels:FamilyLabels;onOpe
     {duplicate&&<div className="screen-error" role="alert">الرقم مرتبط بأسرة بالفعل. {duplicate.id&&<LinkButton type="button" onClick={()=>onOpen(duplicate.id!)}>فتح الأسرة الموجودة</LinkButton>}</div>}
     {mutation.uncertain&&<p className="hint">ارجع لقائمة الأسر وراجع إذا كان بطاقة الأسرة اتعمل قبل أي محاولة جديدة.</p>}
     <FamilyForm me={me} labels={labels} busy={mutation.pending||mutation.uncertain} onSave={body=>void save(body)} onCancel={onBack}/>
-    {mutation.uncertain&&<button type="button" onClick={onBack}>رجوع للمراجعة</button>}
+    {mutation.uncertain&&<ActionButton shape="legacy" reasonVisible={false} onClick={onBack} label={<>رجوع للمراجعة</>} />}
   </>;
 }
 // م٤: الأسر بأربع مسارات (`#/families`, `#/families?tab=lost`, `#/families/new`, `#/families/<id>`).

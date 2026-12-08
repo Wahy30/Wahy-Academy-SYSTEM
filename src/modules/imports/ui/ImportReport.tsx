@@ -1,3 +1,4 @@
+import { ActionButton } from '../../../web/ui/actions/ActionButton';
 import { KINDS } from './mapping-model';
 import { EmptyState } from '../../../web/ui/components';
 import { safeReason, type Report } from './import-client';
@@ -35,5 +36,5 @@ export function ImportReport({report,onNext,onRefresh,busy}:{report:Report;onNex
     {key:'status',label:'الحالة',render:r=><>{{pending:'منتظر',succeeded:'نجح',failed:'فشل',erased:'محذوف'}[r.status]}</>},
     {key:'reason',label:'السبب الثابت',render:r=><>{r.reason_key===null?'مش محدد':reasonText(r.reason_key)}</>},
     {key:'origin',label:'المصدر',render:r=><>{r.origin==='client'?'الواجهة (مش مؤكد من السيستم)':'السيستم'}</>}]}/>
-  <div className="import-actions"><button disabled={busy} onClick={onRefresh}>تحديث / أول صفحة</button><Pager showPrevious={false} label="صفوف التقرير" canPrev={false} canNext={!busy&&!!report.next} nextReason={!report.next?"مفيش صفحة تانية.":null} onPrev={()=>{}} onNext={onNext} /></div></section>;
+  <div className="import-actions"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} onClick={onRefresh} label={<>تحديث / أول صفحة</>} /><Pager showPrevious={false} label="صفوف التقرير" canPrev={false} canNext={!busy&&!!report.next} nextReason={!report.next?"مفيش صفحة تانية.":null} onPrev={()=>{}} onNext={onNext} /></div></section>;
 }

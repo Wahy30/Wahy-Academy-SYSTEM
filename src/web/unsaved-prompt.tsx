@@ -10,7 +10,7 @@ export function UnsavedPrompt({ busy = false, canSave = true, saveNote, onSave, 
     {!canSave && saveNote && <p className="hint">{saveNote}</p>}
     <div className="screen-actions">
       {canSave && <ActionButton shape="legacy" reasonVisible={false} className="primary-action" action={{ visible: true, allowed: !(busy) }} label={<>حفظ وانتقال</>} onClick={onSave} />}
-      <button type="button" disabled={busy} onClick={onDiscard}>انتقال من غير حفظ</button>
+      <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} onClick={onDiscard} label={<>انتقال من غير حفظ</>} />
       <LinkButton type="button" disabled={busy} onClick={onStay}>فضل هنا</LinkButton>
     </div>
   </div>;

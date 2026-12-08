@@ -107,11 +107,11 @@ const lifecycleOptions=[['pause','إيقاف مؤقت'],['resume','رجوع من
 export function SubscriptionActions({me,subscription,onChange,onLifecycle}:{me:Me;subscription:Subscription;onChange:()=>void;onLifecycle?:(kind:LifecycleKind)=>void}){
   const change=canChangeSubscription(me,subscription),choices=lifecycleOptions.filter(([kind])=>canLifecycle(me,subscription,kind));
   if(!change&&!choices.length)return null;
-  return <section className="card"><h3>إجراءات الاشتراك</h3><div className="screen-actions">{change&&<ActionButton shape="legacy" reasonVisible={false} className="primary-action" label={<>تغيير الاشتراك</>} onClick={onChange} />}{onLifecycle&&choices.map(([kind,label])=><button type="button" key={kind} onClick={()=>onLifecycle(kind)}>{label}</button>)}</div>{change&&<p className="hint">التغيير بيقفل الاشتراك القديم وينشئ اشتراك جديد، من غير تعديل الحصص الماضية.</p>}</section>;
+  return <section className="card"><h3>إجراءات الاشتراك</h3><div className="screen-actions">{change&&<ActionButton shape="legacy" reasonVisible={false} className="primary-action" label={<>تغيير الاشتراك</>} onClick={onChange} />}{onLifecycle&&choices.map(([kind,label])=><ActionButton shape="legacy" reasonVisible={false} key={kind} onClick={()=>onLifecycle(kind)} label={<>{label}</>} />)}</div>{change&&<p className="hint">التغيير بيقفل الاشتراك القديم وينشئ اشتراك جديد، من غير تعديل الحصص الماضية.</p>}</section>;
 }
 export function LifecycleEditor({me,subscription,kind,labels,onCancel,onSaved}:{me:Me;subscription:Subscription;kind:LifecycleKind;labels:SubscriptionLabels;onCancel:()=>void;onSaved:(r:LifecycleResult)=>void}){
   const mutation=useLifecycleMutation(me);
-  if(!canLifecycle(me,subscription,kind))return <><ErrorState message="الإجراء ده مش متاح لحسابك أو لحالة الاشتراك دلوقتي. راجع حالة الاشتراك، ولو سليمة كلّم المالك."/><button type="button" onClick={onCancel}>رجوع</button></>;
+  if(!canLifecycle(me,subscription,kind))return <><ErrorState message="الإجراء ده مش متاح لحسابك أو لحالة الاشتراك دلوقتي. راجع حالة الاشتراك، ولو سليمة كلّم المالك."/><ActionButton shape="legacy" reasonVisible={false} onClick={onCancel} label={<>رجوع</>} /></>;
   async function submit(a:LifecycleAction,t?:Teacher){if(a.kind!==kind||!canLifecycle(me,subscription,kind))return;const result=await mutation.run(subscription,a,t);if(result)onSaved(result);}
   async function review(){const result=await mutation.review();if(result)onSaved(result);}
   const props={locked:mutation.locked,onCancel,onSubmit:(a:LifecycleAction,t?:Teacher)=>void submit(a,t)};

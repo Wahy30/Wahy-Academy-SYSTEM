@@ -1,3 +1,4 @@
+import { ActionButton } from './ui/actions/ActionButton';
 import { Fragment } from 'react';
 import type { Page } from './access';
 import type { PageArgs } from './hash-route';
@@ -10,6 +11,6 @@ export function Breadcrumbs({ trail, onNavigate }: { trail: Crumb[]; onNavigate:
   return <nav className="cp-crumbs" aria-label={text.breadcrumbs}>
     {trail.map((c, i) => i === trail.length - 1
       ? <span className="topbar-title" key={'c' + i} aria-current="page"><strong>{c.label}</strong></span>
-      : <Fragment key={'c' + i}><button type="button" className="cp-crumb" onClick={() => c.page && onNavigate(c.page, c.args)}>{c.label}</button><span className="cp-sep" aria-hidden="true">›</span></Fragment>)}
+      : <Fragment key={'c' + i}><ActionButton shape="legacy" reasonVisible={false} className="cp-crumb" onClick={() => c.page && onNavigate(c.page, c.args)} label={<>{c.label}</>} /><span className="cp-sep" aria-hidden="true">›</span></Fragment>)}
   </nav>;
 }

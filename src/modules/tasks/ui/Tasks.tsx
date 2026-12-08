@@ -104,7 +104,7 @@ function TaskDetail({me,id,onBack,onOpenFamily}:{me:Me;id:string;onBack:()=>void
     </div>
     {notice&&<p className={failed?'error':'note'} role={failed?'alert':'status'}>{notice}</p>}
     {mutation.uncertain&&<ErrorState code={mutation.code ?? 'result_uncertain'}/>}
-    {mutation.uncertain&&!reviewing&&<button type="button" onClick={()=>{actionPanel.closePanel();setAction(null);setReviewing(true);reload();}}>مراجعة البيانات من السيستم</button>}
+    {mutation.uncertain&&!reviewing&&<ActionButton shape="legacy" reasonVisible={false} onClick={()=>{actionPanel.closePanel();setAction(null);setReviewing(true);reload();}} label={<>مراجعة البيانات من السيستم</>} />}
     {mutation.uncertain&&reviewing&&resource.status==='ready'&&<ResumeAfterReview kind="edit" onResume={()=>{mutation.resetAfterReview();setReviewing(false);}}/>}
     {resource.status==='loading'&&<LoadingState/>}
     {resource.status==='error'&&<ErrorState message={resource.message} retry={mutation.pending?undefined:reload}/>}
@@ -125,8 +125,8 @@ function TaskDetail({me,id,onBack,onOpenFamily}:{me:Me;id:string;onBack:()=>void
           </div>}
           {writable?<div className="screen-actions">
             <ActionButton shape="legacy" reasonVisible={false} className="primary-action" action={{ visible: true, allowed: !(busy) }} label={<>إتمام المهمة</>} onClick={()=>{setAction('complete');actionPanel.openPanel('complete');}} />
-            <button type="button" disabled={busy} onClick={()=>{setAction('reschedule');actionPanel.openPanel('reschedule');}}>إعادة الجدولة</button>
-            <button type="button" disabled={busy} onClick={()=>{setAction('assign');actionPanel.openPanel('assign');}}>تغيير المسؤول</button>
+            <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} onClick={()=>{setAction('reschedule');actionPanel.openPanel('reschedule');}} label={<>إعادة الجدولة</>} />
+            <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} onClick={()=>{setAction('assign');actionPanel.openPanel('assign');}} label={<>تغيير المسؤول</>} />
           </div>:<p className="hint">{row.status==='open'?'التعديل مش متاح للمهمة دي أو لحسابك.':'المهمة مقفولة ومينفعش تتعدل.'}</p>}
         </section>
         {writable&&actionPanel.open!==null&&action&&<TaskActionForm key={action+':'+row.version} me={me} row={row} action={action} busy={busy} onSubmit={c=>void submit(c)} onCancel={()=>{actionPanel.closePanel();setAction(null);}}/>}
@@ -177,7 +177,7 @@ function CreateTaskScreen({me,onCreated,onBack}:{me:Me;onCreated:(id:string)=>vo
     {needsReview&&<section className="card" aria-label="مراجعة طلب الإنشاء">
       <h3>مراجعة طلب الإنشاء</h3>
       <p>ممكن تكون المهمة اتعملت فعلاً. بيانات الطلب ومفتاحه محفوظين في الشاشة الحالية لمنع إنشاء مهمة مكررة.</p>
-      {!reviewing&&<button type="button" disabled={mutation.pending} onClick={()=>setReviewing(true)}>مراجعة قائمة المهام</button>}
+      {!reviewing&&<ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(mutation.pending) }} onClick={()=>setReviewing(true)} label={<>مراجعة قائمة المهام</>} />}
       {reviewing&&resource.status==='loading'&&<LoadingState/>}
       {reviewing&&resource.status==='error'&&<ErrorState message={resource.message} retry={reload}/>}
       {reviewing&&resource.status==='ready'&&<>

@@ -1,3 +1,4 @@
+import { ActionButton } from '../../../web/ui/actions/ActionButton';
 import '../../../shared/ui/config.css'; // عناصر الإعدادات المشتركة (G): من غير اعتماد على ستايل الفواتير
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../../../web/api';
@@ -62,7 +63,7 @@ export function AcademySettings({ canEdit }: { canEdit: boolean }) {
         {canEdit && (logoBusy ? <span className="hint">بيترفع…</span> : <FileField label="رفع شعار جديد" accept="image/png,image/jpeg,image/webp" disabled={logoBusy || busy} onFile={f => void uploadLogo(f)} />)}
         <small>PNG أو JPG أو WebP بحد أقصى 512 كيلوبايت. PNG شفاف هو الأفضل. الافتراضي الشعار الشفاف للأكاديمية.</small>
       </div>
-      {canEdit && <button type="submit" className="primary-action" disabled={busy}>{busy ? 'جارٍ الحفظ…' : 'حفظ'}</button>}
+      {canEdit && <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} type="submit" className="primary-action" label={<>{busy ? 'جارٍ الحفظ…' : 'حفظ'}</>} />}
     </form>}
     {msg && <p role={msg.ok ? 'status' : 'alert'}>{msg.text}</p>}
   </section>;

@@ -1,3 +1,4 @@
+import { ActionButton } from '../ui/actions/ActionButton';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ROLE_LABELS, type Me } from '../api';
 import type { Page } from '../access';
@@ -115,29 +116,29 @@ export function ShellBar({ me, page, args, familyId, onNavigate, onLogout, assis
     if (el && el.scrollWidth > el.clientWidth + 1 && fit > 0) setFit(fit - 1); // بيتقلص منيو منيو لحد ما الزحمة تتفك
   });
   const profile = <div className="shell-user">
-    <button type="button" className="shell-user-btn" aria-label={'قائمة المستخدم: ' + me.user.name} aria-haspopup="menu" aria-expanded={user} onClick={(e) => { opener.current = e.currentTarget; setUser(o => !o); setOpenMenu(null); panelNav.dismiss(); }}>
+    <ActionButton shape="legacy" reasonVisible={false} className="shell-user-btn" ariaLabel={'قائمة المستخدم: ' + me.user.name} aria-haspopup="menu" aria-expanded={user} onClick={(e) => { opener.current = e.currentTarget; setUser(o => !o); setOpenMenu(null); panelNav.dismiss(); }} label={<>
       <span className="avatar" aria-hidden="true">{me.user.name.trim().charAt(0)}</span>
       <span className="who"><span className="shell-user-name" title={me.user.name}>{me.user.name}</span><small>{ROLE_LABELS[me.user.role]}</small></span>
-    </button>
+    </>} />
     <div className="shell-drop shell-user-menu" role="menu" aria-label={'قائمة المستخدم: ' + me.user.name} hidden={!user}>
       <div className="shell-user-menu-name" role="none" aria-hidden="true" dir="auto">{me.user.name}</div>
-      <button type="button" role="menuitem" onClick={() => { setUser(false); onNavigate('account'); }}>الملف الشخصي</button>
-      <button type="button" role="menuitem" onClick={() => { setUser(false); onNavigate('settings'); }}>إعداداتي</button>
-      <button type="button" role="menuitem" className="danger" onClick={() => { setUser(false); onLogout(); }}>تسجيل الخروج</button>
+      <ActionButton shape="legacy" reasonVisible={false} role="menuitem" onClick={() => { setUser(false); onNavigate('account'); }} label={<>الملف الشخصي</>} />
+      <ActionButton shape="legacy" reasonVisible={false} role="menuitem" onClick={() => { setUser(false); onNavigate('settings'); }} label={<>إعداداتي</>} />
+      <ActionButton shape="legacy" reasonVisible={false} role="menuitem" className="danger" onClick={() => { setUser(false); onLogout(); }} label={<>تسجيل الخروج</>} />
     </div>
   </div>;
   // زر «الأقسام» الثابت: بيرجّع لصفحة الأقسام (#/launcher) من أي شاشة — مش بيفتح آخر صفحة ولا قائمة
-  const sectionsButton = <button type="button" className="shell-home" aria-label="الأقسام" title="الأقسام" onClick={() => { setOpenMenu(null); panelNav.dismiss(); onNavigate('launcher'); }}>
+  const sectionsButton = <ActionButton shape="legacy" reasonVisible={false} className="shell-home" ariaLabel="الأقسام" title="الأقسام" onClick={() => { setOpenMenu(null); panelNav.dismiss(); onNavigate('launcher'); }} label={<>
     <Icon name="home" size={19} /><span className="shell-home-label">الأقسام</span>
-  </button>;
+  </>} />;
   const matches = (item: MenuItem) => itemMatches(item, page, args);
   const topItem = (item: MenuItem) => {
     const active = matches(item);
-    if (item.page) return <button type="button" key={secKey(item)} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined} onClick={() => go(item)}>{item.label}</button>;
+    if (item.page) return <ActionButton shape="legacy" reasonVisible={false} key={secKey(item)} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined} onClick={() => go(item)} label={<>{item.label}</>} />;
     return <div className="shell-more" key={secKey(item)}>
-      <button type="button" className={active ? 'active' : ''} aria-haspopup="menu" aria-expanded={openMenu === secKey(item)} onClick={(e) => { placeMenu(e.currentTarget); setOpenMenu(o => o === secKey(item) ? null : secKey(item)); }}>{item.label}<span aria-hidden="true"> ▾</span></button>
+      <ActionButton shape="legacy" reasonVisible={false} className={active ? 'active' : ''} aria-haspopup="menu" aria-expanded={openMenu === secKey(item)} onClick={(e) => { placeMenu(e.currentTarget); setOpenMenu(o => o === secKey(item) ? null : secKey(item)); }} label={<>{item.label}<span aria-hidden="true"> ▾</span></>} />
       <div className="shell-drop shell-drop-fixed" role="menu" hidden={openMenu !== secKey(item)} style={menuAt ? { top: menuAt.top, left: menuAt.left } : undefined}>
-        {(item.children ?? []).map(child => <button type="button" role="menuitem" key={secKey(child)} className={matches(child) ? 'active' : ''} onClick={() => go(child)}>{child.label}</button>)}
+        {(item.children ?? []).map(child => <ActionButton shape="legacy" reasonVisible={false} role="menuitem" key={secKey(child)} className={matches(child) ? 'active' : ''} onClick={() => go(child)} label={<>{child.label}</>} />)}
       </div>
     </div>;
   };
@@ -149,13 +150,13 @@ export function ShellBar({ me, page, args, familyId, onNavigate, onLogout, assis
   const desktopNav = <nav className="shell-menu" ref={navRef} aria-label={'قائمة ' + section.label}>
     {shown.map(topItem)}
     {extra.length > 0 && <div className="shell-more" key={moreKey}>
-      <button type="button" className={extra.some(matches) ? 'active' : ''} aria-haspopup="menu" aria-expanded={openMenu === moreKey} onClick={(e) => { placeMenu(e.currentTarget); setOpenMenu(o => o === moreKey ? null : moreKey); }}>المزيد<span aria-hidden="true"> ▾</span></button>
+      <ActionButton shape="legacy" reasonVisible={false} className={extra.some(matches) ? 'active' : ''} aria-haspopup="menu" aria-expanded={openMenu === moreKey} onClick={(e) => { placeMenu(e.currentTarget); setOpenMenu(o => o === moreKey ? null : moreKey); }} label={<>المزيد<span aria-hidden="true"> ▾</span></>} />
       <div className="shell-drop shell-drop-fixed" role="menu" hidden={openMenu !== moreKey} style={menuAt ? { top: menuAt.top, left: menuAt.left } : undefined}>
         {extra.map(item => (item.page)
-          ? <button type="button" role="menuitem" key={secKey(item)} className={matches(item) ? 'active' : ''} onClick={() => go(item)}>{item.label}</button>
+          ? <ActionButton shape="legacy" reasonVisible={false} role="menuitem" key={secKey(item)} className={matches(item) ? 'active' : ''} onClick={() => go(item)} label={<>{item.label}</>} />
           : <div className="shell-drop-group" key={secKey(item)} role="group" aria-label={item.label}>
               <span className="shell-drop-title">{item.label}</span>
-              {(item.children ?? []).map(child => <button type="button" role="menuitem" key={secKey(child)} className={matches(child) ? 'active' : ''} onClick={() => go(child)}>{child.label}</button>)}
+              {(item.children ?? []).map(child => <ActionButton shape="legacy" reasonVisible={false} role="menuitem" key={secKey(child)} className={matches(child) ? 'active' : ''} onClick={() => go(child)} label={<>{child.label}</>} />)}
             </div>)}
       </div>
     </div>}
@@ -163,10 +164,10 @@ export function ShellBar({ me, page, args, familyId, onNavigate, onLogout, assis
   // موبايل: لوحة واحدة فيها مجموعات القسم قابلة للتوسيع (بند 2) — details/summary أصلية بلا حالة إضافية
   const mobilePanel = <div className="shell-panel" role="dialog" aria-label={'قائمة ' + section.label} hidden={!panel}>
     {items.map(item => (item.page)
-      ? <button type="button" key={secKey(item)} className={matches(item) ? 'active' : ''} onClick={() => go(item)}>{item.label}</button>
+      ? <ActionButton shape="legacy" reasonVisible={false} key={secKey(item)} className={matches(item) ? 'active' : ''} onClick={() => go(item)} label={<>{item.label}</>} />
       : <details className="shell-mgroup" key={secKey(item)} open={matches(item)}>
           <summary>{item.label}</summary>
-          {(item.children ?? []).map(child => <button type="button" key={secKey(child)} className={matches(child) ? 'active' : ''} onClick={() => go(child)}>{child.label}</button>)}
+          {(item.children ?? []).map(child => <ActionButton shape="legacy" reasonVisible={false} key={secKey(child)} className={matches(child) ? 'active' : ''} onClick={() => go(child)} label={<>{child.label}</>} />)}
         </details>)}
   </div>;
   // كل صفحات النظام في مكان واحد مخفي بصريًا: التنقّل المباشر (وشاشات المساعدة واختبارات التنقّل) بيلاقي أي صفحة
@@ -182,13 +183,13 @@ export function ShellBar({ me, page, args, familyId, onNavigate, onLogout, assis
     {!launcher && <>{sectionsButton}
     <span className="shell-section-name" title={section.label}>{section.label}</span>
     {isSmall
-      ? <button type="button" className="shell-panel-toggle" aria-label="القائمة" aria-haspopup="dialog" aria-expanded={panel} onClick={(e) => { opener.current = e.currentTarget; (panel ? panelNav.closePanel() : panelNav.openPanel('panel')); setOpenMenu(null); setUser(false); }}><span className="shell-panel-icon"><Icon name="menu" size={19} /></span><span className="shell-panel-label">القائمة<span aria-hidden="true"> ▾</span></span></button>
+      ? <ActionButton shape="legacy" reasonVisible={false} className="shell-panel-toggle" ariaLabel="القائمة" aria-haspopup="dialog" aria-expanded={panel} onClick={(e) => { opener.current = e.currentTarget; (panel ? panelNav.closePanel() : panelNav.openPanel('panel')); setOpenMenu(null); setUser(false); }} label={<><span className="shell-panel-icon"><Icon name="menu" size={19} /></span><span className="shell-panel-label">القائمة<span aria-hidden="true"> ▾</span></span></>} />
       : desktopNav}
     <nav className="shell-all-pages" aria-hidden="true">
-      {allPages.map(item => item.page && <button type="button" key={secKey(item)} onClick={() => go(item)}>{pageLabel(item.page)}</button>)}
+      {allPages.map(item => item.page && <ActionButton shape="legacy" reasonVisible={false} key={secKey(item)} onClick={() => go(item)} label={<>{pageLabel(item.page)}</>} />)}
     </nav></>}
     <div className="shell-trailing">
-      {!launcher && settings && <button type="button" className="shell-settings" onClick={() => go(settings)} aria-label={settings.label} title={settings.label}><Icon name="gear" size={18} /></button>}
+      {!launcher && settings && <ActionButton shape="legacy" reasonVisible={false} className="shell-settings" onClick={() => go(settings)} ariaLabel={settings.label} title={settings.label} label={<><Icon name="gear" size={18} /></>} />}
       <NotificationBell me={me} onNavigate={(p) => { setUser(false); setOpenMenu(null); panelNav.dismiss(); onNavigate(p); }} />
       {profile}
       {assistant && <div className="shell-assistant-slot" onClickCapture={e => { if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return; setUser(false); setOpenMenu(null); panelNav.dismiss(); }}>{assistant}</div>}

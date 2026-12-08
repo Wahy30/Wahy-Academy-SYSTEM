@@ -1,5 +1,6 @@
 // نظرة عامة على الربطات في شاشة الإعدادات (للمالك بس): كارت لكل ربط موجود فعلًا في السيستم بحالته الحالية،
 // و«إدارة» بتفتح شاشة الربط نفسها. الحالة بتتقرا من نفس endpoints الحالة (قراءة بس، من غير أي قيمة سرية).
+import { ActionButton } from '../../../web/ui/actions/ActionButton';
 import '../../../shared/ui/config.css'; // عناصر الإعدادات المشتركة (G): من غير اعتماد على ستايل الفواتير
 import { api } from '../../../web/api';
 import { useResource, type Resource } from '../../../web/useResource';
@@ -103,7 +104,7 @@ function IntegrationCard({ item, selected, onManage }: { item: (typeof INTEGRATI
     <p className="hint">{item.purpose}</p>
     {resource.status === 'error' && <p className="integration-detail" role="alert">{resource.message} <LinkButton type="button" onClick={reload}>حاول تاني</LinkButton></p>}
     {health?.detail && <p className="integration-detail">{health.detail}</p>}
-    <button type="button" className={selected ? 'config-secondary' : undefined} aria-pressed={selected} aria-label={`إدارة ربط ${item.name}`} onClick={onManage}>{selected ? 'مفتوح تحت' : 'إدارة'}</button>
+    <ActionButton shape="legacy" reasonVisible={false} className={selected ? 'config-secondary' : undefined} ariaPressed={selected} ariaLabel={`إدارة ربط ${item.name}`} onClick={onManage} label={<>{selected ? 'مفتوح تحت' : 'إدارة'}</>} />
   </article>;
 }
 function cardHealth(key: IntegrationKey, r: Resource<unknown>): Health | null {

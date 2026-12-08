@@ -1,3 +1,4 @@
+import { ActionButton } from '../../../web/ui/actions/ActionButton';
 import { useEffect, useState } from 'react';
 import type { Me } from '../../../web/api';
 import { DateField, ErrorState, LoadingState } from '../../../web/ui/components';
@@ -30,5 +31,5 @@ export function ConflictResolutionForm({me,conflict:c,kind,locked,onSubmit,onCan
     {loadTeachers&&(teachers.resource.status==='error'?<ErrorState code={teachers.resource.code} read network={teachers.resource.network} retry={teachers.reload}/>:teachers.resource.status==='ready'?<LabelSelect label="مدرس التعويض (اختياري)" emptyLabel="مدرس الاشتراك الحالي" value={teacherId} disabled={locked} onChange={setTeacher} options={choices.map(t=>({key:t.id,label:t.name}))}/>:<LoadingState/>)}<p className="hint">النظام بيتحقق من أوقات التدريس المتاحة والتضارب.</p></>}
     {kind==='regenerate'&&<p className="hint">إعادة التوليد في نفس الموعد الأصلي باستخدام مدرس الاشتراك الحالي. لازم الموعد يكون في المستقبل.</p>}
     {kind==='dismiss'&&<><p className="hint">إغلاق التضارب من غير إنشاء حصة.</p><LifecycleNote value={note} disabled={locked} onChange={setNote}/></>}
-    <div className="screen-actions"><button type="submit" className="primary-action" disabled={locked||!valid}>تأكيد الحل</button><button type="button" disabled={locked} onClick={onCancel}>رجوع للتضارب</button></div></form>;
+    <div className="screen-actions"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(locked||!valid) }} type="submit" className="primary-action" label={<>تأكيد الحل</>} /><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(locked) }} onClick={onCancel} label={<>رجوع للتضارب</>} /></div></form>;
 }

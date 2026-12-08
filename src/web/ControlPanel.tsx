@@ -1,3 +1,4 @@
+import { ActionButton } from './ui/actions/ActionButton';
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { DisabledReason } from './ui/disabled-reason';
@@ -78,9 +79,9 @@ export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
       if (left) region.scrollBy({left,behavior:'instant'});
     }} role={actionsScroll?'region':undefined} aria-label={actionsScroll?'إجراءات قابلة للتمرير أفقيًا':undefined} tabIndex={actionsScroll?0:undefined}>
       {cfg.create}
-      {cfg.export && <button type="button" className="secondary" {...panelExportProps(cfg.export, exportId)}>
+      {cfg.export && <ActionButton shape="legacy" reasonVisible={false} className="secondary" {...panelExportProps(cfg.export, exportId)} label={<>
         {cfg.export.label ?? text.exportVisible}
-      </button>}
+      </>} />}
       {cfg.export?.reason && <DisabledReason id={exportId}>{cfg.export.reason}</DisabledReason>}
       {cfg.actions}
     </div>

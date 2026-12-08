@@ -1,4 +1,5 @@
 // ربط respond.io من شاشة الإعدادات (قاعدة v2.3): للمالك بس، القيم write-only ومشفرة في D1، والاختبار job بعد الطلب.
+import { ActionButton } from '../../../web/ui/actions/ActionButton';
 import { useState, type FormEvent } from 'react';
 import { api } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
@@ -57,17 +58,17 @@ export function RespondioConnection() {
         <TextField label="مفتاح توقيع الإشعارات التلقائية" dir="ltr" type="password" autoComplete="new-password" minLength={8} maxLength={4096} disabled={busy || !d.key_available} value={hookKey} onChange={setHookKey} />
         <TextField label="معرّف القناة" dir="ltr" inputMode="numeric" pattern="[0-9]{0,15}" value={channel ?? (d.channel_id ? String(d.channel_id) : '')} disabled={busy} onChange={setChannel} />
         <TextField label="رقم الواتساب بتاعنا بالصيغة الدولية" dir="ltr" placeholder="+20…" value={number ?? d.business_number ?? ''} disabled={busy} onChange={setNumber} />
-        <button type="submit" disabled={busy || !d.key_available}>{d.configured ? 'حفظ التعديل' : 'حفظ الربط'}</button>
+        <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || !d.key_available) }} type="submit" label={<>{d.configured ? 'حفظ التعديل' : 'حفظ الربط'}</>} />
       </form>
       <div className="meta-connection-actions">
-        <button type="button" disabled={busy || !d.configured || d.test_status === 'testing'} onClick={() => void act('POST', path + '/test', {}, 'اتطلب الاختبار. حدّث الحالة بعد دقيقة.')}>اختبار الاتصال</button>
-        <button type="button" disabled={busy || !d.configured} onClick={() => void act('POST', path, { sending_enabled: !d.sending_enabled }, d.sending_enabled ? 'اتقفل الإرسال.' : 'اتفعّل الإرسال.')}>{d.sending_enabled ? 'إيقاف الإرسال' : 'تفعيل الإرسال'}</button>
-        <button type="button" disabled={busy || !d.configured} onClick={() => void act('POST', path, { lifecycle_sync: !d.lifecycle_sync }, 'اتحفظ.')}>{d.lifecycle_sync ? 'إيقاف مزامنة المراحل' : 'تفعيل مزامنة المراحل'}</button>
+        <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || !d.configured || d.test_status === 'testing') }} onClick={() => void act('POST', path + '/test', {}, 'اتطلب الاختبار. حدّث الحالة بعد دقيقة.')} label={<>اختبار الاتصال</>} />
+        <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || !d.configured) }} onClick={() => void act('POST', path, { sending_enabled: !d.sending_enabled }, d.sending_enabled ? 'اتقفل الإرسال.' : 'اتفعّل الإرسال.')} label={<>{d.sending_enabled ? 'إيقاف الإرسال' : 'تفعيل الإرسال'}</>} />
+        <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || !d.configured) }} onClick={() => void act('POST', path, { lifecycle_sync: !d.lifecycle_sync }, 'اتحفظ.')} label={<>{d.lifecycle_sync ? 'إيقاف مزامنة المراحل' : 'تفعيل مزامنة المراحل'}</>} />
         <RefreshButton onClick={reload} target="الحالة" />
-        {d.configured && <button type="button" className="meta-disconnect" disabled={busy} onClick={() => setConfirm(true)}>فصل الربط</button>}
+        {d.configured && <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} className="meta-disconnect" onClick={() => setConfirm(true)} label={<>فصل الربط</>} />}
       </div>
       {confirm && <div className="meta-confirm"><p>هيتحذف مفتاح الوصول ومفتاح التوقيع ويتقفل الإرسال. الرسايل القديمة بتفضل محفوظة. ألغِ مفتاح الوصول من respond.io كمان.</p>
-        <div className="meta-connection-actions"><button type="button" className="meta-disconnect" disabled={busy} onClick={() => { setConfirm(false); void act('DELETE', path, {}, 'اتفصل الربط.'); }}>تأكيد الفصل</button><LinkButton type="button" onClick={() => setConfirm(false)}>إلغاء</LinkButton></div></div>}
+        <div className="meta-connection-actions"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} className="meta-disconnect" onClick={() => { setConfirm(false); void act('DELETE', path, {}, 'اتفصل الربط.'); }} label={<>تأكيد الفصل</>} /><LinkButton type="button" onClick={() => setConfirm(false)}>إلغاء</LinkButton></div></div>}
       <p className="hint">الإشعارات التلقائية محتاجة باقة respond.io اللي فيها Webhooks. حط الرابط اللي فوق في respond.io واختار أحداث الرسايل الجديدة.</p>
     </>}
     <Feedback />

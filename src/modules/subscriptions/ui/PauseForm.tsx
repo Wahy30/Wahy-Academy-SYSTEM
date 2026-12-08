@@ -1,3 +1,4 @@
+import { ActionButton } from '../../../web/ui/actions/ActionButton';
 import { TextArea } from '../../../web/form';
 import { useState } from 'react';
 import { CAIRO_TZ, addDays, localDate } from '../../../shared/time';
@@ -15,5 +16,5 @@ export function PauseForm({locked,onSubmit,onCancel}:{locked:boolean;onSubmit:(a
     <p className="hint">تاريخ الرجوع إجباري. مدة حجز المكان حسب الاتفاق مع الأسرة: لو سبتها فاضية بتمشي على المدة الافتراضية من الإعدادات. بعد تحرير المكان لازم حجز جديد.</p>
     <DateField label="تاريخ الرجوع (القاهرة)" min={addDays(today,1)} max={addDays(today,366)} value={date} disabled={locked} onChange={setDate} required/>
     <DateField label="المكان محجوز لحد (حسب الاتفاق، اختياري)" min={addDays(today,2)} max={addDays(today,366)} value={hold} disabled={locked} onChange={setHold} invalid={!holdOk}/><span className="hint">هيطلع تنبيه للمسؤول قبل الرجوع بكام يوم عشان يفكّر الأسرة.</span>
-    <LifecycleNote value={note} disabled={locked} onChange={setNote}/><div className="screen-actions"><button type="submit" className="primary-action" disabled={locked||!valid}>تأكيد الإيقاف المؤقت</button><button type="button" disabled={locked} onClick={onCancel}>رجوع</button></div></form>;
+    <LifecycleNote value={note} disabled={locked} onChange={setNote}/><div className="screen-actions"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(locked||!valid) }} type="submit" className="primary-action" label={<>تأكيد الإيقاف المؤقت</>} /><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(locked) }} onClick={onCancel} label={<>رجوع</>} /></div></form>;
 }

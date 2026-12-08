@@ -1,4 +1,5 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+import { ActionButton } from '../../../web/ui/actions/ActionButton';
 import { useRef, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
 import type { TaskScope } from '../../../contracts/types';
@@ -53,7 +54,7 @@ export function TaskCreateForm({me,busy,onSubmit,onCancel}:{me:Me;busy:boolean;o
     <p className="hint">المهام المرتبطة بالفواتير والتجارب والإنذارات بتتولد من السيستم، مش من شاشة الإنشاء اليدوي.</p>
     {reason && <DisabledReason id="task-create-reason">{reason}</DisabledReason>}
     <div className="screen-actions">
-      <button className="primary-action" type="submit" disabled={busy} onClick={(e)=>{if(!valid){e.preventDefault();focusMissing();}}} {...reasonAttrs(reason, 'task-create-reason')}>{busy?'جارٍ الحفظ…':'إنشاء المهمة'}</button>
+      <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} className="primary-action" type="submit" onClick={(e)=>{if(!valid){e.preventDefault();focusMissing();}}} {...reasonAttrs(reason, 'task-create-reason')} label={<>{busy?'جارٍ الحفظ…':'إنشاء المهمة'}</>} />
       <LinkButton type="button" disabled={busy} onClick={onCancel}>إلغاء الإنشاء</LinkButton>
     </div>
   </form>;
@@ -82,7 +83,7 @@ export function TaskActionForm({me,row,action,busy,onSubmit,onCancel}:ActionProp
       {when&&!due&&<p role="alert">{DUE_INVALID}</p>}
     </div>}
     <div className="screen-actions">
-      <button className="primary-action" type="submit" disabled={busy||!valid}>{busy?'جارٍ الحفظ…':action==='complete'?'تأكيد الإتمام':'حفظ التعديل'}</button>
+      <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy||!valid) }} className="primary-action" type="submit" label={<>{busy?'جارٍ الحفظ…':action==='complete'?'تأكيد الإتمام':'حفظ التعديل'}</>} />
       <LinkButton type="button" disabled={busy} onClick={onCancel}>إلغاء التعديل</LinkButton>
     </div>
   </form>;

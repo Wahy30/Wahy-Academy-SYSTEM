@@ -1,4 +1,5 @@
 // Monthly exchange rate screen (master plan M5). Reference only: nothing here converts or sums USD and EGP. Owner writes, owner/admin reads.
+import { ActionButton } from '../../../web/ui/actions/ActionButton';
 import './billing.css';
 import { useState } from 'react';
 import { api, errorText, HttpError, type Me } from '../../../web/api';
@@ -70,7 +71,7 @@ export function ExchangeRates({ me }: { me: Me }) {
       {rate !== '' && scaled === null && <FormNotices items={[{ key: 'bad-rate', tone: 'neutral', role: 'alert', content: 'اكتب رقم موجب بحد أقصى 6 أرقام بعد العلامة.' }]} />}
       {askConfirm && <CheckField ariaLabel="أأكد إن السعر ده صح مع إنه مختلف عن آخر سعر بأكتر من 3%" checked={confirmLarge} onChange={setConfirmLarge} label="أأكد إن السعر ده صح مع إنه مختلف عن آخر سعر بأكتر من 3%" />}
       {notice && <FormNotices items={[{ key: 'notice', tone: 'neutral', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
-      <button type="button" disabled={busy || scaled === null || !dateOk || reference.trim().length < 3} {...reasonAttrs(saveReason, 'fx-save-reason')} onClick={() => void save()}>تسجيل</button>{saveReason && <DisabledReason id="fx-save-reason">{saveReason}</DisabledReason>}
+      <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || scaled === null || !dateOk || reference.trim().length < 3) }} {...reasonAttrs(saveReason, 'fx-save-reason')} onClick={() => void save()} label={<>تسجيل</>} />{saveReason && <DisabledReason id="fx-save-reason">{saveReason}</DisabledReason>}
     </section> : <p className="hint">تسجيل الأسعار للمالك بس.</p>}
   </ScreenContainer>;
 }

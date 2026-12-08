@@ -129,7 +129,7 @@ export function Permissions({ me }: { me: Me }) {
     </> : <span className="billing-notice" role="note">تعديل الصلاحيات للمالك بس.</span>,
     search: { label: 'بحث بالصلاحية', value: query, onChange: setQuery, placeholder: 'اكتب اسم الصلاحية' },
     filters: <>
-      {ROLES.map(r => <button key={r} type="button" className="secondary wahy-odoo-filter-chip" aria-pressed={role === r} onClick={() => setRole(role === r ? '' : r)}>{ROLE_LABEL[r]}</button>)}
+      {ROLES.map(r => <ActionButton shape="legacy" reasonVisible={false} key={r} className="secondary wahy-odoo-filter-chip" ariaPressed={role === r} onClick={() => setRole(role === r ? '' : r)} label={<>{ROLE_LABEL[r]}</>} />)}
     </>,
   }, JSON.stringify([busy, dirty.length, query, role, !!view]));
 

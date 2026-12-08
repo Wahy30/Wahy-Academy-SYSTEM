@@ -1,6 +1,7 @@
 // لوحة المالك (شكل Stitch الكثيف — قرار أحمد 30 نوفمبر 2026). القاعدة: كل رقم هنا جاي من نفس دالة التحميل ونفس الفلاتر الافتراضية
 // اللي بتستخدمها شاشة التفاصيل بتاعته، ومن غير أي حساب منفصل — فالرقم هنا = الرقم اللي هتلاقيه لما تفتح بطاقة الأسرة.
 // أي حاجة السيستم مبيغذيهاش لسه بتظهر في «مؤشرات لسه مش متاحة» من غير أرقام.
+import { ActionButton } from './ui/actions/ActionButton';
 import './ownerDashboard.css';
 import type { ReactNode } from 'react';
 import type { Me } from './api';
@@ -57,11 +58,11 @@ const attendedRatio = (f: Funnel) => {
 };
 function Kpi<T>({ id, label, sub, r, value, open, tone, why }: { id: string; label: string; sub: string; r: Resource<T>; value: (d: T) => ReactNode; open: () => void; tone?: string; why?: (d: T) => string | null }) {
   const reason = r.status === 'ready' && why ? why(r.data) : null;
-  return <button type="button" className={'kpi dash-kpi ' + (tone ?? '')} data-kpi={id} onClick={open}>
+  return <ActionButton shape="legacy" reasonVisible={false} className={'kpi dash-kpi ' + (tone ?? '')} data-kpi={id} onClick={open} label={<>
     <span className="kpi-body"><span className="kpi-label">{label}</span>
       <span className="kpi-value">{r.status === 'ready' ? value(r.data) : r.status === 'error' ? <span className="dash-unavailable">معرفتش أحمّل. حدّث الصفحة وجرّب تاني.</span> : '…'}</span>
       <span className="kpi-sub">{reason ?? sub}</span></span>
-  </button>;
+  </>} />;
 }
 function Panel({ title, hint, action, children, id }: { title: string; hint?: string; action?: ReactNode; children: ReactNode; id: string }) {
   return <section className="dash-panel" aria-labelledby={id}><header><div><h3 id={id}>{title}</h3>{hint && <p className="hint">{hint}</p>}</div>{action}</header>{children}</section>;

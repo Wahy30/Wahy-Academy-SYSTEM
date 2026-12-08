@@ -64,7 +64,7 @@ function Consents({ me, familyId, closed }: { me: Me; familyId: string; closed: 
       <TextField label="الدليل (رابط الرسالة أو ملاحظة)" value={evidence} maxLength={500} required disabled={busy} reason={busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} onChange={setEvidence} />
       <TextArea label="الرأي نفسه (نص أو رابط)" rows={2} maxLength={2000} value={content} disabled={busy} reason={busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} onChange={setContent} />
       <CheckField ariaLabel="ولي الأمر وافق صراحةً على صور/صوت الطفل" label="ولي الأمر وافق صراحةً على صور/صوت الطفل" checked={media} disabled={busy} reason={busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} onChange={setMedia} />
-      <button type="submit" disabled={busy}>تسجيل موافقة</button>
+      <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} type="submit" label={<>تسجيل موافقة</>} />
     </form>}
     <Feedback />
   </section>;

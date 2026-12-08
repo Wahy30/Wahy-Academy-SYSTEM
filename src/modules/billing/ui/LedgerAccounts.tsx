@@ -68,7 +68,7 @@ export function LedgerAccounts({ me }: { me: Me }) {
       </div>
       {code !== '' && !validCode(code) && <FormNotices items={[{ key: 'bad-code', tone: 'neutral', role: 'alert', content: 'الكود حروف إنجليزي صغيرة وأرقام و_ بس.' }]} />}
       {why !== '' && <p className="hint" role="status">الزر مقفول: {why}</p>}
-      <button type="button" disabled={busy || !canAdd} onClick={() => void create()}>إضافة</button>
+      <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || !canAdd) }} onClick={() => void create()} label={<>إضافة</>} />
     </section>}
   </ScreenContainer>;
 }

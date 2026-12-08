@@ -1,4 +1,5 @@
 // المرحلة 3: مؤشرات الإعلانات ومطابقة ميتا بالأكاديمية — بتاريخ أول محادثة، بالدولار (المصري بسعر الصرف).
+import { ActionButton } from '../../../web/ui/actions/ActionButton';
 import { useState, type FormEvent } from 'react';
 import { api, type Me } from '../../../web/api';
 import { EmptyState, ErrorState, LoadingState, StatusBadge, UnavailablePage } from '../../../web/ui/components';
@@ -68,7 +69,7 @@ function FullAdsReport({ me }: { me: Me }) {
       <DateField label="من" value={draft.from} onChange={v => setDraft({ ...draft, from: v })} />
       <DateField label="لحد (مش شامل)" value={draft.to} onChange={v => setDraft({ ...draft, to: v })} />
       <FilterSelect label="المستوى" value={draft.level} onChange={v => setDraft({ ...draft, level: v })} options={[{ value: 'campaign', label: 'الحملة' }, { value: 'adset', label: 'المجموعة' }, { value: 'ad', label: 'الإعلان' }]} />
-      <button type="submit">عرض</button><RefreshButton onClick={reload} />
+      <ActionButton shape="legacy" reasonVisible={false} type="submit" label={<>عرض</>} /><RefreshButton onClick={reload} />
     </form>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {resource.status === 'ready' && (resource.data.rows.length === 0 ? <EmptyState className="reports-note" message={`مفيش صرف ولا محادثات من إعلانات في الفترة دي.`} /> : <ListView label="مؤشرات الإعلانات" tableLayout="responsive" rowKey={row=>row.key} columns={columns.map(col=>({...col,headerScope:'col'}))}

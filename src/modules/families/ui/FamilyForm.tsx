@@ -1,3 +1,4 @@
+import { ActionButton } from '../../../web/ui/actions/ActionButton';
 import { normalizedText } from '../../../shared/text';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
@@ -128,6 +129,6 @@ export function FamilyForm({ me, labels, original, busy, onSave, onCancel, onDir
       {draft.contacts.length>1&&<LinkButton type="button" onClick={()=>removePhone(i)}>حذف الرقم من النموذج</LinkButton>}</div>)}
       <RadioField label="الرقم الأساسي" name="primary-contact" value={String(draft.primary)} options={draft.contacts.map((_,i)=>({value:String(i),label:'رقم التواصل '+(i+1)}))} onChange={v=>change('primary',Number(v))}/>
       {draft.contacts.length<5&&<LinkButton type="button" onClick={()=>change('contacts',[...draft.contacts,blankPhone()])}>إضافة رقم آخر</LinkButton>}</section>}
-    </fieldset><div className="screen-actions"><button className="primary-action" type="submit" disabled={busy}>حفظ الأسرة</button><LinkButton type="button" disabled={busy} onClick={onCancel}>إلغاء</LinkButton></div><p className="hint">الخانات اللي عليها * لازم تتملى.</p>
+    </fieldset><div className="screen-actions"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} className="primary-action" type="submit" label={<>حفظ الأسرة</>} /><LinkButton type="button" disabled={busy} onClick={onCancel}>إلغاء</LinkButton></div><p className="hint">الخانات اللي عليها * لازم تتملى.</p>
   </form>;
 }

@@ -80,12 +80,12 @@ export function GmailConnection() {
         <TextField label="المفتاح السري للتطبيق" dir="ltr" type="password" value={secret} onChange={setSecret} autoComplete="off" />
         <TextField label="إيميل الإرسال (نفس حساب Gmail)" dir="ltr" placeholder={d.from_address ?? 'admin@wahyacademy.online'} value={from} onChange={setFrom} />
         <TextField label="اسم المرسل" placeholder={d.from_name ?? 'Wahy Academy'} value={name} onChange={setName} maxLength={60} />
-        <button type="button" disabled={busy} onClick={() => void saveClient()}>احفظ</button>
+        <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} onClick={() => void saveClient()} label={<>احفظ</>} />
         {edit && <ActionButton shape="legacy" reasonVisible={false} className="config-secondary" label={<>إلغاء</>} onClick={() => setEdit(false)} />}
       </div>
     </div>}
     {d?.client_saved && !edit && <div className="drive-actions">
-      {!d.linked && <button type="button" disabled={busy || d.linking} onClick={() => void start()}>اربط Gmail</button>}
+      {!d.linked && <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || d.linking) }} onClick={() => void start()} label={<>اربط Gmail</>} />}
       {d.linked && <ActionButton shape="legacy" reasonVisible={false} className="config-secondary" action={{ visible: true, allowed: !(busy) }} label={<>ابعت إيميل تجربة</>} onClick={() => void act(async () => { await api('POST', '/email/connection/test', {}); setNotice({ ok: true, text: 'بعتنا إيميل تجربة لعنوان الإرسال.' }); })} />}
       {d.linked && <ActionButton shape="legacy" reasonVisible={false} className="config-secondary" action={{ visible: true, allowed: !(busy) }} label={<>فك الربط</>} onClick={() => void act(async () => { await api('DELETE', '/email/connection'); setNotice({ ok: true, text: 'اتفك الربط.' }); })} />}
       <ActionButton shape="legacy" reasonVisible={false} className="config-secondary" action={{ visible: true, allowed: !(busy) }} label={<>غيّر البيانات</>} onClick={() => setEdit(true)} />

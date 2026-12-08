@@ -117,7 +117,7 @@ export function ProgressReportPage({ me, reportId, sub, month, onBack }: { me: M
         <TextArea label="نقاط تحتاج دعم (إجباري للاعتماد)" rows={3} maxLength={1000} value={support} disabled={busy || locked} onChange={setSupport} />
         <TextArea label="خطة الشهر الجاي (إجباري للاعتماد)" rows={3} maxLength={1000} value={plan} disabled={busy || locked} onChange={setPlan} />
         <div className="screen-actions">
-          {writer && !locked && <button type="submit" disabled={busy}>حفظ المسودة</button>}
+          {writer && !locked && <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} type="submit" label={<>حفظ المسودة</>} />}
           {locked && <DisabledReason id="report-locked">التقرير معتمد أو اتبعت، فمينفعش يتعدّل. التصحيح بيعمل نسخة جديدة موثّقة بسبب.</DisabledReason>}
           {r && !locked && can(me, 'progressReports.review') && <LinkButton type="button" disabled={busy || requiredMissing || !canApprove(me, r)} {...reasonAttrs(requiredMissing ? 'اكتب «نقاط تحتاج دعم» و«خطة الشهر الجاي» الأول.' : !canApprove(me, r) ? 'الاعتماد للمشرف الأكاديمي (المالك أو الأدمن)، ومش اللي كتب التقرير.' : null, 'report-approve-reason')} onClick={() => void act('POST', '/progress-reports/' + encodeURIComponent(r.id) + '/approve', { expected_updated_at: r.updated_at }, 'اتعمد.')}>اعتماد</LinkButton>}
           {r && !locked && requiredMissing && <DisabledReason id="report-required-reason">اكتب «نقاط تحتاج دعم» و«خطة الشهر الجاي» الأول.</DisabledReason>}

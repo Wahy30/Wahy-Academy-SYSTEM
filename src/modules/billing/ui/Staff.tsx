@@ -54,7 +54,7 @@ export function StaffForm({ title, member, canEdit, busy, onSave, onCancel, onDi
       </div>
       {reason && <DisabledReason id="staff-reason">{reason}</DisabledReason>}
       <div className="billing-form-footer">
-        <button type="submit" disabled={!canEdit || busy} {...reasonAttrs(reason, 'staff-reason')}>{member ? 'حفظ التعديل' : 'إضافة العامل'}</button>
+        <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(!canEdit || busy) }} type="submit" {...reasonAttrs(reason, 'staff-reason')} label={<>{member ? 'حفظ التعديل' : 'إضافة العامل'}</>} />
         {onCancel && <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" action={{ visible: true, allowed: !(busy) }} label={<>إلغاء</>} onClick={onCancel} />}
       </div>
     </fieldset>

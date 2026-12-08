@@ -1,4 +1,4 @@
-import { Children, isValidElement, type ReactElement, type ReactNode } from 'react';
+import { Children, isValidElement, type ButtonHTMLAttributes, type MouseEvent, type ReactElement, type ReactNode, type Ref } from 'react';
 import { ReasonedButton } from '../disabled-reason';
 import './actions.css';
 
@@ -22,13 +22,27 @@ export type ActionTone = 'primary' | 'secondary' | 'danger' | 'utility';
 export const ACTION_UNAVAILABLE = 'الإجراء ده مش متاح لحسابك دلوقتي. كلّم المالك أو المحاسب المسؤول، ولو المفروض يكون متاح قول له اسم الإجراء اللي بتحاول تعمله.';
 const TONE_ORDER: Record<ActionTone, number> = { primary: 0, secondary: 1, danger: 2, utility: 3 };
 
-export type ActionButtonProps = {
+/** خصايص الزرار الأصلي اللي بتعدّي زي ما هي (ترحيل الزراير الخام، ٨ ديسمبر ٢٠٢٦): ARIA الحالة والربط،
+ *  والمعرّف، واللغة، ولوحة المفاتيح، وdata-* — من غير ما الشاشة تكتب `<button>` بنفسها. */
+type PassThrough = Pick<ButtonHTMLAttributes<HTMLButtonElement>, 'id' | 'lang' | 'tabIndex' | 'autoFocus' | 'form' | 'onKeyDown' | 'onMouseDown' | 'onFocus' | 'onBlur'
+  | 'aria-describedby' | 'aria-expanded' | 'aria-controls' | 'aria-haspopup' | 'aria-current' | 'aria-selected' | 'aria-keyshortcuts'> & { [data: `data-${string}`]: string | number | boolean | undefined };
+
+export type ActionButtonProps = PassThrough & {
+  /** نوع الزرار في الفورم: `submit` للزرار اللي بيبعت الفورم (onSubmit بتاعه هو اللي شغال). الافتراضي `button`. */
+  type?: 'button' | 'submit' | 'reset';
+  /** مرجع على الزرار (فوكس من الشاشة). */
+  buttonRef?: Ref<HTMLButtonElement>;
+  /** تعطيل جاي من props جاهزة (`panelExportProps`/`panelPagerButtonProps`) — بيتجمع مع `action.allowed` و`busy`. */
+  disabled?: boolean;
+  /** نفس `ariaLabel` بالاسم الأصلي — للـprops الجاهزة اللي بتتفرد على الزرار. */
+  'aria-label'?: string;
   /** دور ARIA اختياري — بيتحط على الزرار نفسه لما الكومبوننت بيبقى بند جوه قائمة (`menuitem`). الافتراضي: مفيش دور. */
   role?: string;
   /** اختياري (قرار المالك ٨ ديسمبر ٢٠٢٦): إجراء محلي مش جاي من السيرفر = ظاهر ومسموح. */
   action?: ActionView | null;
   label: ReactNode;
-  onClick: () => void;
+  /** اختياري لزرار `submit` (الفورم هو اللي بيتعامل). */
+  onClick?: (event: MouseEvent<HTMLButtonElement>) => void;
   tone?: ActionTone;
   /** طلب شغّال: الزرار بيتقفل مؤقتًا من غير سطر سبب (مش عائق، ده انتظار). */
   busy?: boolean;
@@ -59,16 +73,19 @@ export type ActionButtonProps = {
 /** إجراء محلي مش جاي من السيرفر (طباعة، إغلاق): ظاهر ومسموح دايمًا. */
 export const LOCAL_ACTION: ActionView = { visible: true, allowed: true };
 
-export function ActionButton({ action = LOCAL_ACTION, label, onClick, tone = 'secondary', busy = false, promoted = false, className, ariaLabel, reasonVisible = true, shape, title, ariaPressed, role }: ActionButtonProps) {
+export function ActionButton({ action = LOCAL_ACTION, label, onClick, tone = 'secondary', busy = false, promoted = false, className, ariaLabel, reasonVisible = true, shape, title, ariaPressed, role, type = 'button', buttonRef, disabled = false, 'aria-label': ariaLabelAttr, ...pass }: ActionButtonProps) {
   if (!action?.visible) return null;
   const shown: ActionTone = promoted ? 'primary' : tone;
   // `legacy` = شكل الشاشة الحالي (مفيش كلاسات .wahy-action*): الكومبوننت بيملك السلوك والشكل لسه للشاشة.
   const legacy = shape === 'legacy';
   // في `legacy` مفيش سبب مخترع: الزرار بيفضل مقفول زي ما كان، من غير tooltip أو سطر جديد.
   const reason = action.allowed ? null : action.reason ?? (legacy ? null : ACTION_UNAVAILABLE);
-  return <ReasonedButton type="button" role={role} data-tone={shown} data-shape={legacy ? 'legacy' : undefined} title={title} aria-pressed={ariaPressed}
+  // legacy من غير سبب خالص (الشاشة مابتبعتش `action.reason`): مفيش سطر سبب ممكن يظهر، فالغلاف مالوش لازمة —
+  // الزرار بيترسم لوحده عشان مكانه في الـDOM يفضل زي الزرار الخام بالظبط (selectors زي `.x > button`).
+  const bare = legacy && action.reason === undefined;
+  return <ReasonedButton {...pass} type={type} buttonRef={buttonRef} role={role} data-tone={shown} data-shape={legacy ? 'legacy' : undefined} title={title} aria-pressed={ariaPressed}
     className={(legacy ? 'wahy-action-legacy' : 'wahy-action wahy-action-' + shown) + (className ? ' ' + className : '')}
-    disabled={!action.allowed || busy} aria-busy={busy || undefined} aria-label={ariaLabel} reason={reason} reasonLine={reasonVisible} onClick={onClick}>{label}</ReasonedButton>;
+    disabled={!action.allowed || busy || disabled} aria-busy={busy || undefined} aria-label={ariaLabel ?? ariaLabelAttr} reason={reason} reasonLine={reasonVisible} bare={bare} onClick={onClick}>{label}</ReasonedButton>;
 }
 
 

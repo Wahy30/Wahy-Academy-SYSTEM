@@ -58,8 +58,8 @@ function PackageGroup({ me, minutes, packages, rows, busy, onToggle, onConfirm, 
       {key:'status',label:'حالة السعر',render:({p,list})=><>{list.map((r) => <div key={r.id} className="screen-actions"><StatusBadge tone={STATE_TONES[r.state]}>{STATE_LABEL[r.state]}</StatusBadge>{r.confirmed ? <StatusBadge tone="success">متأكد</StatusBadge> : <StatusBadge tone="warning">مش متأكد</StatusBadge>}</div>)}</>},
       {key:'actions',label:'إجراءات',render:({p,list})=><><RowMenu open={menu.open === p.id} onOpenChange={(next) => (next ? menu.openPanel(p.id) : menu.closePanel())} label={`إجراءات ${packageName(p)}`} rowKey={p.id}>
             {list.map((r) => <span key={r.id} className="screen-actions">
-              {!r.confirmed && canConfirmPrices(me) && <button type="button" disabled={busy} onClick={() => onConfirm(r)}>تأكيد السعر</button>}
-              {!r.confirmed && !r.in_use && <button type="button" className="billing-danger" disabled={busy} onClick={() => onWithdraw(r)}>سحب</button>}
+              {!r.confirmed && canConfirmPrices(me) && <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} onClick={() => onConfirm(r)} label={<>تأكيد السعر</>} />}
+              {!r.confirmed && !r.in_use && <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} className="billing-danger" onClick={() => onWithdraw(r)} label={<>سحب</>} />}
             </span>)}
             {canTogglePackages(me) && p.updated_at && <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" action={{ visible: true, allowed: !(busy) }} label={<>{p.active ? 'إيقاف البيع' : 'تفعيل البيع'}</>} onClick={() => onToggle(p, !p.active)} />}
         </RowMenu></>}
@@ -80,7 +80,7 @@ function AddPackage({ me, busy, onSave }: { me: Me; busy: boolean; onSave: (body
         <LabelSelect label="حصص في الأسبوع" value={String(lessons)} allowEmpty={false} options={[1, 2, 3, 4, 5, 6, 7].map((n) => ({ key: String(n), label: String(n) }))} onChange={(v) => setLessons(Number(v))} />
       </div>
       <p className="hint">الباقة الجديدة بتتعمل مسودة، لحد ما تحدّد لها سعر من «سعر جديد» — وبعدها فعّلها من «⋯» عشان تبقى بتتباع.</p>
-      <div className="billing-form-footer"><button type="submit" disabled={busy}>إضافة الباقة</button></div>
+      <div className="billing-form-footer"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} type="submit" label={<>إضافة الباقة</>} /></div>
     </fieldset>
   </form>;
 }
@@ -107,6 +107,6 @@ function AddPrice({ me, data, busy, onSave }: { me: Me; data: PricesData; busy: 
       <DateField label="يبدأ من (القاهرة)" min={data.today} value={from} onChange={setFrom} />
     </div>
     {shown && reason && <DisabledReason id="price-reason">{reason}</DisabledReason>}
-    <div className="billing-form-footer"><button type="submit" disabled={busy || (!!reason && !fixable)} onClick={(e) => { if (!valid) { e.preventDefault(); setShown(true); focusMissing(); } }} {...reasonAttrs(reason, 'price-reason')}>حفظ السعر</button></div></fieldset>
+    <div className="billing-form-footer"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || (!!reason && !fixable)) }} type="submit" onClick={(e) => { if (!valid) { e.preventDefault(); setShown(true); focusMissing(); } }} {...reasonAttrs(reason, 'price-reason')} label={<>حفظ السعر</>} /></div></fieldset>
   </form>;
 }

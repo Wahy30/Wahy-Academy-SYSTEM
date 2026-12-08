@@ -1,3 +1,4 @@
+import { ActionButton } from '../ui/actions/ActionButton';
 import { useId, type ReactNode } from 'react';
 import { DisabledReason, reasonAttrs } from '../ui/disabled-reason';
 import { NumRange } from '../ui/components';
@@ -27,9 +28,9 @@ export type PagerProps = {
 export function Pager({ label, canPrev, canNext, onPrev, onNext, prevReason, nextReason, note, showPrevious = true }: PagerProps) {
   const previousId = useId(), nextId = useId();
   return <nav className="control-panel-pager" aria-label={text.pagination}>
-    {showPrevious && <button type="button" className="secondary control-panel-previous" aria-label={text.previous} disabled={!canPrev} {...reasonAttrs(prevReason ?? null, previousId)} onClick={() => { if (canPrev) onPrev(); }}><span aria-hidden="true" /></button>}
+    {showPrevious && <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(!canPrev) }} className="secondary control-panel-previous" ariaLabel={text.previous} {...reasonAttrs(prevReason ?? null, previousId)} onClick={() => { if (canPrev) onPrev(); }} label={<><span aria-hidden="true" /></>} />}
     <span className="wahy-odoo-range" dir="rtl">{label}</span>
-    <button type="button" className="secondary control-panel-next" aria-label={text.next} disabled={!canNext} {...reasonAttrs(nextReason ?? null, nextId)} onClick={() => { if (canNext) onNext(); }}><span aria-hidden="true" /></button>
+    <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(!canNext) }} className="secondary control-panel-next" ariaLabel={text.next} {...reasonAttrs(nextReason ?? null, nextId)} onClick={() => { if (canNext) onNext(); }} label={<><span aria-hidden="true" /></>} />
     {note && <span className="wahy-odoo-pager-note">{note}</span>}
     {prevReason && <DisabledReason id={previousId}>{prevReason}</DisabledReason>}
     {nextReason && <DisabledReason id={nextId}>{nextReason}</DisabledReason>}

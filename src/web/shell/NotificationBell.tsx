@@ -1,6 +1,7 @@
 // جرس إشعارات السيستم — المكوّن الوحيد والـ hook الوحيد للإشعارات في الواجهة.
 // أي شاشة أو شريط عايز يعرض إشعارات السيستم يستخدم <NotificationBell> أو useSystemNotifications، مفيش نسخة تانية.
 // المصدر: /api/system/notifications (السجل الدايم) + /summary (العداد والإشارات الحية). للمالك والإدارة بس.
+import { ActionButton } from '../ui/actions/ActionButton';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, readErrorText, type Me } from '../api';
 import { canOpenPage, type Page } from '../access';
@@ -133,11 +134,11 @@ export function NotificationBell({ me, onNavigate }: { me: Me; onNavigate: (p: P
   const label = ['الإشعارات', n.badge > 0 ? `${n.badge} جديد` : '', n.liveCount > 0 ? `${n.liveCount} حالة دلوقتي` : ''].filter(Boolean).join(' · ');
   let lastDay = '';
   return <div className="shell-notif" ref={box}>
-    <button type="button" ref={button} className={'shell-notif-btn' + (n.critical ? ' has-critical' : '') + (n.liveCount > 0 ? ' has-live' : '')} aria-label={label} title={label} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(o => !o)}>
+    <ActionButton shape="legacy" reasonVisible={false} buttonRef={button} className={'shell-notif-btn' + (n.critical ? ' has-critical' : '') + (n.liveCount > 0 ? ' has-live' : '')} ariaLabel={label} title={label} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(o => !o)} label={<>
       <Icon name="bell" size={18} />
       {n.badge > 0 && <span className="shell-notif-badge" aria-hidden="true">{n.badge > 99 ? '99+' : n.badge}</span>}
       {n.liveCount > 0 && <span className={'shell-notif-live' + (n.critical ? ' critical' : '')} aria-hidden="true" />}
-    </button>
+    </>} />
     {open && <div className="shell-notif-panel" role="dialog" aria-label="الإشعارات">
       <div className="notif-head">
         <strong>الإشعارات</strong>
@@ -145,9 +146,9 @@ export function NotificationBell({ me, onNavigate }: { me: Me; onNavigate: (p: P
       </div>
       {live.length > 0 && <ul className="notif-live" aria-label="حالة السيستم دلوقتي">
         {live.map((l: LiveSignal) => <li key={l.key}>
-          <button type="button" onClick={() => go(l.link)} disabled={!canOpenPage(me, l.link as Page)}>
+          <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(!canOpenPage(me, l.link as Page)) }} onClick={() => go(l.link)} label={<>
             <SeverityDot severity={l.severity} /><span className="notif-title">{l.title}</span><small>حالة دلوقتي</small>
-          </button>
+          </>} />
         </li>)}
       </ul>}
       <SectionTabs label="فلتر الإشعارات" active={n.filter} onChange={n.setFilter}

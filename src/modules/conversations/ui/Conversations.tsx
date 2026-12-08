@@ -38,7 +38,7 @@ export function Conversations({ me, onOpenFamily }: { me: Me; onOpenFamily?: (id
     <PageHeader><p className="hint">الرسايل الجاية من respond.io. «مستني رد» محسوب بساعات الشغل بتوقيت القاهرة.</p></PageHeader>
     <div className="screen-actions">
       <ActionButton shape="legacy" reasonVisible={false} className={view === 'awaiting' ? 'wahy-selected' : 'link'} ariaPressed={view === 'awaiting'} label="مستني رد" action={LOCAL_ACTION} onClick={() => setView('awaiting')} />
-      <button type="button" aria-pressed={view === 'all'} className={view === 'all' ? 'wahy-selected' : 'link'} onClick={() => setView('all')}>كل المحادثات</button>
+      <ActionButton shape="legacy" reasonVisible={false} ariaPressed={view === 'all'} className={view === 'all' ? 'wahy-selected' : 'link'} onClick={() => setView('all')} label={<>كل المحادثات</>} />
       <RefreshButton onClick={reload} target="القايمة" />
     </div>
     {resource.status === 'loading' && <LoadingState />}
@@ -108,7 +108,7 @@ export function ThreadView({ me, familyId, onClose, onOpenFamily }: { me: Me; fa
         {tpl ? <p className="hint"><bdi dir="auto">{chosen?.body}</bdi></p> : <TextArea label="الرسالة" value={text} maxLength={4000} rows={3} disabled={busy} reason={busy ? 'جاري الإرسال — استنى لحد ما يخلص.' : null} onChange={setText} />}
         {!tpl && t.text_block && <p className="hint" role="note">ممنوع رسالة حرة: {blockText(t.text_block)}</p>}
         {usBlocked && <p className="hint" role="note">{blockText('us_marketing_block')}</p>}
-        <button type="submit" disabled={busy || !t.sending_enabled || (tpl ? usBlocked || t.family.contact_opt_out : !canSendText)}>إرسال</button>
+        <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || !t.sending_enabled || (tpl ? usBlocked || t.family.contact_opt_out : !canSendText)) }} type="submit" label={<>إرسال</>} />
       </form>
       {aiOn && <div className="convo-drafts"><h4>مسودات المساعد</h4><p className="hint">المساعد بيكتب مسودة بس. مفيش حاجة بتتبعت إلا لما تراجعها وتضغط إرسال.</p>
         <ActionButton shape="legacy" reasonVisible={false} className="link" label="اكتبلي مسودة متابعة" action={{ visible: true, allowed: !(busy) }} onClick={() => void act('POST', '/assistant/families/' + encodeURIComponent(familyId) + '/drafts', {}, 'اتطلبت مسودة. حدّث بعد شوية.')} />

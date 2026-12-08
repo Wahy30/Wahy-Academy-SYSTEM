@@ -32,7 +32,7 @@ it('uses one header and trailing action group in both variants without a second 
   await render('billing');
   expect(host.querySelector('.shell-bar')).toBe(header); expect(host.querySelector('.shell-trailing')).toBe(actions);
   expect(host.querySelector('.shell-user-btn')).toBe(profile); expect(button()).toBe(assistant);
-  expect(Array.from(actions.children).map(x => x.className)).toEqual(['shell-settings', 'shell-notif', 'shell-user', 'shell-assistant-slot']);
+  expect(Array.from(actions.children).map(x => [...x.classList].filter(c => c !== 'wahy-action-legacy').join(' '))).toEqual(['shell-settings', 'shell-notif', 'shell-user', 'shell-assistant-slot']);
   // جرس الإشعارات (للمالك) بيقرا عداده بس؛ المساعد نفسه لسه ما بيطلبش حاجة قبل ما يتفتح.
   expect(host.querySelectorAll('.assistant-fab')).toHaveLength(1); expect(assistantCalls()).toHaveLength(0);
 });

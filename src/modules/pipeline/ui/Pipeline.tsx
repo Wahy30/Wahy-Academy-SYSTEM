@@ -57,7 +57,7 @@ function BoardContent({me,board,onOpenFamily,onRefresh}:{me:Me;board:Board;onOpe
   return <>{dialogNode}
     <div className="screen-actions"><RefreshButton onClick={()=>onRefresh()} target="اللوحة" busy={mutation.pending||mutation.uncertain} /></div>
     {mutation.message&&<ErrorState code={mutation.code}/>}
-    {mutation.uncertain&&<button type="button" onClick={()=>onRefresh('راجع المرحلة الحالية قبل أي نقل جديد.')}>مراجعة اللوحة من السيستم</button>}
+    {mutation.uncertain&&<ActionButton shape="legacy" reasonVisible={false} onClick={()=>onRefresh('راجع المرحلة الحالية قبل أي نقل جديد.')} label={<>مراجعة اللوحة من السيستم</>} />}
     {card&&canMoveCard(me,card)&&!mutation.uncertain&&<MoveCardDialog key={card.id+':'+card.expected_last_history_id} me={me} card={card} columns={state.columns} busy={mutation.pending} onCancel={()=>closePanels()} onDirtyChange={setMoveDirty} onMove={body=>void submit(body)}/>}
     {historyCard&&<HistoryPanel key={historyCard.id} me={me} card={historyCard} columns={state.columns} onClose={()=>closePanels()}/>}
     {more.resource.status==='error'&&<ErrorState code={more.resource.code} read network={more.resource.network} retry={more.reload}/>}

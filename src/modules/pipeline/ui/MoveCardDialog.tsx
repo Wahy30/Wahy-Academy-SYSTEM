@@ -1,3 +1,4 @@
+import { ActionButton } from '../../../web/ui/actions/ActionButton';
 import { TextArea } from '../../../web/form';
 import { useEffect, useRef, useState } from 'react';
 import { ErrorState, LoadingState } from '../../../web/ui/components';
@@ -36,6 +37,6 @@ export function MoveCardDialog({me,card,columns,busy,onCancel,onMove,onDirtyChan
       {catalog&&<LabelSelect label="السبب" required emptyLabel="اختار السبب" value={reason} onChange={setReason} disabled={reasons.resource.status!=='ready'} options={options.map(l=>({key:l.key,label:l.label}))}/>}
       <TextArea className="sales-wide" label="ملاحظة (اختياري)" value={note} maxLength={1000} onChange={setNote} help="متكتبش اسم أو رقم تليفون أو أي بيانات شخصية هنا."/>
     </div></fieldset>{reasons.resource.status==='loading'&&<LoadingState/>}{reasons.resource.status==='error'&&<ErrorState code={reasons.resource.code} read network={reasons.resource.network} retry={reasons.reload}/>}
-    <div className="screen-actions"><button type="submit" className="primary-action" disabled={busy||!valid}>تأكيد النقل</button><LinkButton type="button" disabled={busy} onClick={onCancel}>إلغاء النقل</LinkButton></div></form>
+    <div className="screen-actions"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy||!valid) }} type="submit" className="primary-action" label={<>تأكيد النقل</>} /><LinkButton type="button" disabled={busy} onClick={onCancel}>إلغاء النقل</LinkButton></div></form>
   </section>;
 }

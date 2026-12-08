@@ -1,3 +1,4 @@
+import { ActionButton } from '../ui/actions/ActionButton';
 import { LabelSelect, NumRange } from '../ui/components';
 // disabled-reason: props factory — الملف بيرجّع props بس؛ السطر الظاهر بيترندر في ControlPanel.tsx:80,127-128.
 import { reasonAttrs } from '../ui/disabled-reason';
@@ -21,7 +22,7 @@ export function PanelSearchField({ search, facets }: Pick<PanelConfig, 'search' 
       {facets.map(facet => <span className="cp-facet" key={facet.id}>
         <span className="cp-facet-label">{facet.label}</span>
         {facet.value && <span className="cp-facet-value"><bdi>{facet.value}</bdi></span>}
-        <button type="button" className="cp-facet-x" aria-label={text.removeFilter(facet.label)} onClick={facet.onRemove}>×</button>
+        <ActionButton shape="legacy" reasonVisible={false} className="cp-facet-x" ariaLabel={text.removeFilter(facet.label)} onClick={facet.onRemove} label={<>×</>} />
       </span>)}
     </div>}
   </div>;

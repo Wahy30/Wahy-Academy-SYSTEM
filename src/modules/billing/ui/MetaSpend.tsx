@@ -143,15 +143,14 @@ export function AddManualAdAccount({onAdded, reload}: {
     if (result.status === 'uncertain' || result.status === 'error' && result.code === 'conflict') reload();
   }
   return <div>
-    <button type="button" className="billing-secondary" aria-expanded={open} disabled={mutation.pending}
-      onClick={() => (open ? addForm.closePanel() : addForm.openPanel('add'))}>إضافة حساب إعلاني</button>
+    <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(mutation.pending) }} className="billing-secondary" aria-expanded={open} onClick={() => (open ? addForm.closePanel() : addForm.openPanel('add'))} label={<>إضافة حساب إعلاني</>} />
     {open && <form noValidate onSubmit={save} className="billing-fields">
       <TextField label="معرّف حساب Meta المصري" dir="ltr" inputMode="numeric" maxLength={36} required pattern="(act_)?[0-9٠-٩]{8,32}"
         value={id} onChange={setId} disabled={mutation.pending} reason={mutation.pending?'جاري التسجيل — استنى لحد ما يخلص.':null} />
       <p>العملة جنيه مصري (EGP). تقدر تسجّل الصرف يدويًا بعد حفظ الحساب.</p>
-      <button type="submit" className="primary-action" disabled={mutation.pending || mutation.uncertain}>
+      <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(mutation.pending || mutation.uncertain) }} type="submit" className="primary-action" label={<>
         {mutation.pending ? 'جارٍ الحفظ…' : 'حفظ الحساب'}
-      </button>
+      </>} />
       {mutation.message && <ErrorState cause={mutation.message} fixSteps={WRITE_FAIL_STEPS} />}
       {mutation.uncertain && <ResumeAfterReview kind="retry" detail="قائمة الحسابات" onResume={mutation.resetAfterReview}/>}
     </form>}

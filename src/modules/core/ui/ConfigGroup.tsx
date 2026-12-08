@@ -1,3 +1,4 @@
+import { ActionButton } from '../../../web/ui/actions/ActionButton';
 import { useState } from 'react';
 import { errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
@@ -84,7 +85,7 @@ function SettingRow({ item, onSave }: { item: ConfigItem; onSave: (v: number, re
     <fieldset><legend>{m.label}</legend>{m.hint && <p className="hint">{m.hint}</p>}
       <p className="hint">الحالي: <bdi dir="ltr">{shown(m.kind, item.value)}</bdi>{item.customized ? '' : ' (الافتراضي)'}</p>
       <div className="config-fields">{input}<TextField label="السبب" value={reason} maxLength={200} onChange={setReason} /></div>
-      <div className="config-footer">{tried && problem && <FormNotices items={[{ key: 'problem', tone: 'config', role: 'alert', content: problem }]} />}<button type="submit" disabled={busy}>حفظ</button></div>
+      <div className="config-footer">{tried && problem && <FormNotices items={[{ key: 'problem', tone: 'config', role: 'alert', content: problem }]} />}<ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} type="submit" label={<>حفظ</>} /></div>
     </fieldset>
   </form>;
 }

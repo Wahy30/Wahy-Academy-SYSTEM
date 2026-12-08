@@ -41,7 +41,7 @@ export function PayPalConnection() {
       <TextField label="معرّف التطبيق" dir="ltr" value={clientId} onChange={setClientId} autoComplete="off" placeholder={d.configured ? 'محفوظ. اكتب واحد جديد لو عايز تغيّره' : ''} />
       <TextField label="المفتاح السري للتطبيق" dir="ltr" type="password" value={secret} onChange={setSecret} autoComplete="off" />
       <LabelSelect label="البيئة" allowEmpty={false} value={mode || d.mode} onChange={v => setMode(v as 'sandbox' | 'live')} options={[{key:'sandbox',label:'تجربة (Sandbox)'},{key:'live',label:'حقيقي (Live)'}]}/>
-      <button type="button" disabled={busy || (!d.configured && (!clientId.trim() || !secret.trim()))} onClick={() => void save()}>احفظ</button>
+      <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || (!d.configured && (!clientId.trim() || !secret.trim()))) }} onClick={() => void save()} label={<>احفظ</>} />
     </div>}
     {d?.configured && <div className="drive-actions">
       <ActionButton shape="legacy" reasonVisible={false} className="config-secondary" label="اختبر الاتصال" action={{ visible: true, allowed: !(busy || d.test_status === 'testing') }} onClick={() => void act(async () => { await api('POST', '/paylinks/connection/test'); setNotice({ ok: true, text: 'الاختبار بدأ، ثواني وحدّث.' }); })} />

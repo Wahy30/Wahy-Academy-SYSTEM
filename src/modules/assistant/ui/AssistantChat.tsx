@@ -86,7 +86,7 @@ export function AssistantChat({ page }: { page: string }) {
         <span className="assistant-avatar"><Sparkle /></span>
         <div className="assistant-title"><strong>مساعد وحي</strong><span><i className="assistant-dot" />{pending ? 'بيكتب…' : 'بيقرا من بيانات السيستم حسب صلاحيتك'}</span></div>
         <ActionButton shape="legacy" reasonVisible={false} className="assistant-icon" ariaLabel="حذف المحادثة" title="حذف المحادثة" label={<TrashIcon />} action={{ visible: true, allowed: items.length !== 0 }} onClick={() => void clear()} />
-        <button type="button" className="assistant-icon" aria-label="قفل" title="قفل" onClick={() => panel.closePanel()}><CloseIcon /></button>
+        <ActionButton shape="legacy" reasonVisible={false} className="assistant-icon" ariaLabel="قفل" title="قفل" onClick={() => panel.closePanel()} label={<><CloseIcon /></>} />
       </header>
       <div className="assistant-list" ref={list} aria-live="polite">
         {items.length === 0 && <div className="assistant-welcome">
@@ -113,9 +113,9 @@ export function AssistantChat({ page }: { page: string }) {
       <form noValidate className="assistant-input" onSubmit={send}>
         <TextArea inputRef={input} className="assistant-composer" rows={1} maxLength={1000} value={text} placeholder={pending ? 'استنى الرد…' : 'اكتب رسالتك…'} disabled={busy} reason={busy ? 'المساعد بيجهّز الرد — استنى لحد ما يخلص.' : null} onChange={setText}
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void ask(text); } }} ariaLabel="رسالتك للمساعد" />
-        <button type="submit" className="assistant-send" aria-label="إرسال" disabled={busy || pending || !text.trim()}><SendIcon /></button>
+        <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || pending || !text.trim()) }} type="submit" className="assistant-send" ariaLabel="إرسال" label={<><SendIcon /></>} />
       </form>
     </section>, document.body)}
-    <button ref={trigger} type="button" className="assistant-fab" aria-label={open ? 'قفل مساعد وحي' : 'مساعد وحي'} aria-controls={open ? panelId : undefined} aria-expanded={open} onClick={() => (open ? panel.closePanel() : panel.openPanel('assistant'))}>{open ? <CloseIcon /> : <Sparkle />}</button>
+    <ActionButton shape="legacy" reasonVisible={false} buttonRef={trigger} className="assistant-fab" ariaLabel={open ? 'قفل مساعد وحي' : 'مساعد وحي'} aria-controls={open ? panelId : undefined} aria-expanded={open} onClick={() => (open ? panel.closePanel() : panel.openPanel('assistant'))} label={<>{open ? <CloseIcon /> : <Sparkle />}</>} />
   </div>;
 }

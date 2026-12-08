@@ -46,11 +46,11 @@ export function MetaConnection(){
       <form noValidate className="meta-connection-form" onSubmit={save} autoComplete="off">
         <TextField label="معرّف الحساب الإعلاني" dir="ltr" inputMode="numeric" pattern="[0-9]{1,32}" maxLength={32} autoComplete="off" disabled={disabled} required value={accountId} onChange={setAccountId}/>
         <TextField label="مفتاح الوصول (قراءة بس)" dir="ltr" type="password" autoComplete="new-password" minLength={8} maxLength={4096} disabled={disabled} required value={accessToken} onChange={setAccessToken}/>
-        <button type="submit" disabled={disabled}>{data.configured===true?'استبدال بيانات الربط':'حفظ الربط'}</button>
+        <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(disabled) }} type="submit" label={<>{data.configured===true?'استبدال بيانات الربط':'حفظ الربط'}</>} />
       </form>
       <div className="meta-connection-actions"><ActionButton shape="legacy" reasonVisible={false} label="اختبار الاتصال" action={{ visible: true, allowed: !(disabled||data.configured!==true||data.connection_status==='testing'||data.connection_status==='key_unavailable'||data.connection_status==='deployment_pending') }} onClick={()=>void act('POST',path+'/test',{},'اتطلب الاختبار. حدّث الحالة بعد ما المهمة تشتغل.')} />
         <RefreshButton onClick={refresh} target="الحالة" busy={mutation.pending} />
-        {data.configured===true&&<button type="button" className="meta-disconnect" disabled={disabled} onClick={()=>{setAccountId('');setAccessToken('');disconnect.openPanel('confirm');}}>فصل الربط</button>}</div>
+        {data.configured===true&&<ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(disabled) }} className="meta-disconnect" onClick={()=>{setAccountId('');setAccessToken('');disconnect.openPanel('confirm');}} label={<>فصل الربط</>} />}</div>
       {confirmDisconnect&&data.configured===true&&<div className="meta-confirm"><p>هيتوقف السحب الجديد، وبيانات الصرف القديمة هتفضل محفوظة. الغي صلاحية مفتاح الوصول من Meta كمان.</p><div className="meta-connection-actions"><ActionButton shape="legacy" reasonVisible={false} className="meta-disconnect" label="تأكيد الفصل" action={{ visible: true, allowed: !(disabled) }} onClick={()=>void act('DELETE',path,{},'اتفصل الربط.')} /><LinkButton type="button" disabled={mutation.pending} onClick={()=>disconnect.closePanel()}>إلغاء</LinkButton></div></div>}
     </>}
     {message&&<p role="status" className="note">{message}</p>}{mutation.message&&<p role="alert" className="error">{mutation.message}</p>}

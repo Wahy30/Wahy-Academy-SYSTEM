@@ -52,7 +52,6 @@
 .billing-money { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--c-text-strong); display: inline-block; letter-spacing: .015em; }
 .billing-id { font-size: .76rem; overflow-wrap: anywhere; word-break: break-word; color: var(--c-gold); font-variant-numeric: tabular-nums; }
 .billing-family { overflow-wrap: anywhere; font-weight: 600; }
-.billing-subline { display: block; margin-block-start: .3rem; text-align: start; }
 .billing-unavailable { display: grid; gap: .15rem; max-width: 20rem; padding: .55rem .7rem; background: var(--c-surface); border: 1px dashed var(--c-gold-line); border-radius: 8px; color: var(--c-gold); font-size: .82rem; overflow-wrap: anywhere; }
 .billing-unavailable-title { font-weight: 700; color: var(--c-gold); }
 .billing-unavailable small { font-size: .76rem; }
@@ -68,12 +67,9 @@
    auto-fit فباقي الفورمات بتاخد اللي يكفيها عادي. */
 .billing-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 12rem),1fr)); gap: 1rem; align-items: start; }
 .billing-full { grid-column: 1/-1; }
-.billing-field-label { display: block; color: var(--c-gold); font-size: .89rem; font-weight: 600; margin-block-end: .35rem; }
 .billing-allocation-edit { display: grid; grid-template-columns: minmax(0,2fr) minmax(0,1fr) auto; gap: .65rem; align-items: end; padding-block-end: .7rem; border-block-end: 1px solid var(--c-border); }
 .billing-form-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; padding: .85rem 0 0; }
 .billing-form-footer .billing-money, .billing-dialog > .billing-money { font-size: 1.4rem; }
-.billing-check { display: flex; align-items: center; gap: .5rem; margin-block: .7rem; }
-.billing-check input[type=checkbox] { width: auto; min-height: auto; }
 .billing-dialog { overflow-wrap: anywhere; }
 .billing-dialog .billing-scroll table { min-width: 26rem; }
 .billing-dialog p, .billing-gap p { margin: 0; }
@@ -131,14 +127,8 @@
 }
 .billing-list-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.65rem; }
 .billing-list-heading>div { flex:1 1 12rem; min-width:0; }
-.billing-truncated-id,.followup-truncated-id { display:inline-block; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; direction:ltr; unicode-bidi:isolate; vertical-align:bottom; font-size:13px; color:var(--muted); }
-.billing-full-id,.followup-full-id { display:inline-block; max-width:100%; white-space:normal; overflow-wrap:anywhere; word-break:break-all; direction:ltr; unicode-bidi:isolate; font-size:13px; color:var(--muted); }
 .billing-desktop-rows .billing-subline,.followup-desktop .followup-subline { display:block; max-width:100%; min-width:0; font-size:13px; color:var(--muted); }
 .billing-desktop-rows td:first-child { max-width:15rem; min-width:8rem; }
-.billing-row-details,.followup-row-details { border-block-start:1px solid var(--border); margin-block-start:.6rem; font-size:13px; color:var(--muted); overflow-wrap:anywhere; }
-.billing-row-details summary,.followup-row-details summary { display:list-item; cursor:pointer; padding:.65rem 0; font-weight:500; color:var(--primary); }
-.billing-row-details:not([open])>div,.followup-row-details:not([open])>div { display:none; }
-.billing-row-details[open]>div,.followup-row-details[open]>div { padding-block:.25rem; }
 @media(min-width:641px){
   .billing-desktop-rows .billing-scroll { max-height:max(480px,calc(100vh - 220px)); overflow:auto; scroll-padding-block-start:64px; }
 }
@@ -194,16 +184,11 @@
 .invoice-panel,.invoice-line,.invoice-state { min-width:0; border:1px solid var(--border); border-radius:14px; background:var(--surface); padding:clamp(.75rem,2vw,1.25rem); }
 .invoice-panel { display:grid; gap:1rem; }
 .invoice-panel h3,.invoice-panel h4,.invoice-state h3 { margin:0; }
-.invoice-steps { display:flex; flex-wrap:wrap; gap:.5rem; color:var(--muted); font-size:13px; }
-.invoice-steps span { padding:.4rem .75rem; border-radius:8px; background:var(--neutral-soft); }
-.invoice-steps [aria-current="step"] { color:var(--primary); background:var(--success-soft); font-weight:700; }
 .invoice-screen fieldset { min-width:0; margin:0; padding:0; border:0; display:grid; gap:.8rem; }
 .invoice-screen label { display:grid; gap:.35rem; min-width:0; font-size:14px; }
 .invoice-screen input:not([type=checkbox]),.invoice-screen select { min-width:0; width:100%; min-height:44px; border-color:var(--border); box-sizing:border-box; color:var(--ink); }
 .invoice-screen button { white-space:normal; }
 .invoice-screen button.invoice-secondary { background:var(--surface); color:var(--primary); border:1px solid var(--border); }
-.invoice-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.75rem; }
-.invoice-line-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.75rem; }
 .invoice-line { display:grid; gap:.65rem; }
 .invoice-line header { display:flex; align-items:center; justify-content:space-between; gap:.75rem; flex-wrap:wrap; }
 .invoice-screen .invoice-choice { display:flex; align-items:center; gap:.6rem; min-height:44px; font-weight:600; }
@@ -233,8 +218,6 @@
 .invoice-screen :is(bdi,summary) { white-space:normal; }
 @media(max-width:640px){.invoice-screen .screen-heading>div { min-inline-size:0; max-inline-size:100%; } .invoice-screen .screen-actions>button { flex:1 1 100%; }}
 .invoice-screen,.invoice-panel,.invoice-line,.invoice-state,.invoice-summary,.invoice-screen fieldset { grid-template-columns:minmax(0,1fr); box-sizing:border-box; }
-.invoice-steps { list-style:none; padding:0; margin:0; }
-.invoice-steps li { padding:.4rem .75rem; border-radius:8px; background:var(--neutral-soft); }
 @media(max-width:640px){.invoice-summary dl>div { flex-direction:column; align-items:stretch; } .invoice-screen .invoice-actions>button { flex:1 1 100%; }}
 .expense-screen .expense-record,.expense-screen .expense-review,.expense-screen .expense-state{display:grid;gap:1rem;min-width:0;overflow-wrap:anywhere}
 .expense-screen .expense-state{background:var(--neutral-soft);border:1px solid var(--border);border-radius:12px;padding:1rem;justify-items:start}
@@ -262,13 +245,7 @@
 .expense-screen :is(.expense-record,.expense-review,.expense-state,.billing-form fieldset) { grid-template-columns:minmax(0,1fr); box-sizing:border-box; }
 .expense-screen .expense-identifiers summary { padding-block:.55rem; }
 @media(max-width:640px){.expense-screen .billing-fields { grid-template-columns:minmax(0,1fr); } .expense-screen .billing-form-footer { flex-wrap:wrap; } .expense-screen .billing-form-footer>button { width:100%; }}
-.billing-price-list { list-style:none; margin:0; padding:0; display:grid; gap:.5rem; }
-.billing-price-list li { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; padding:.5rem 0; border-block-end:1px solid var(--border); }
-.billing-price-list li:last-child { border-block-end:0; }
 .billing-screen .billing-panel-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; }
-.expense-draft-list{list-style:none;margin:0;padding:0;display:grid;gap:.5rem}
-.expense-draft-list li{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;justify-content:space-between;padding:.5rem 0;border-bottom:1px solid var(--border,var(--c-border))}
-@media (max-width:480px){.expense-draft-list li{flex-direction:column;align-items:stretch}.expense-draft-list li button{width:100%}}
 @media (max-width: 480px) {
   .billing-scroll.overdue-table { overflow-x: visible; }
   .billing-scroll.overdue-table .cell-status { min-width: 0; }
@@ -277,7 +254,6 @@
 }
 .billing-invoice-link{display:block;padding:0;margin-top:2px;font-size:.85em}
 .billing-note{color:var(--c-muted);font-size:.9em}
-.billing-danger-link{color:var(--danger);font-size:.9em}
 .open-invoice-void{margin:.6rem 0 0}
 .open-invoice-void.screen-actions{margin-top:.8rem;border-top:1px dashed var(--border);padding-top:.8rem}
 /* بلوك المسودات فوق جدول الفواتير (قرار المنسق 5 ديسمبر): عدّاد خاص، والجدول تحته فواتير بس */
@@ -334,7 +310,6 @@
 .invoice-title-wrap { position:relative; isolation:isolate; }
 /* عيب QA الموبايل 5 ديسمبر: العلامة المائية كانت ورا العنوان فبتراكبه. بقت خلفية الكارت نفسه
    (تحت المحتوى في ركن الكارت)، فمستحيل تتراكب مع أي نص مقروء. */
-.invoice-main-col { position:relative; isolation:isolate; }
 .invoice-ghost-ref { position:absolute; inset-inline-end:.6rem; bottom:.6rem; z-index:-1; font-size:clamp(1.5rem,5.5vw,2.8rem); font-weight:700; line-height:1; letter-spacing:-.02em; color:var(--ink); opacity:.06; pointer-events:none; user-select:none; white-space:nowrap; max-width:calc(100% - 1.2rem); overflow:hidden; text-overflow:ellipsis; }
 @media (max-width:475px){ .invoice-ghost-ref { font-size:1.6rem; opacity:.07; } }
 @media (prefers-contrast:more){ .invoice-ghost-ref { opacity:.16; } }

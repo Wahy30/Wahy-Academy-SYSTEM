@@ -4,6 +4,11 @@ export interface Env {
   /** P10: pepper هاش سجل الكبت (base64، ٣٢ بايت). اختياري لحد ما المالك يضبطه كـ secret. */
   SUPPRESSION_PEPPER?: string;
   APP_ENV: 'local' | 'staging' | 'production';
+  /**
+   * أسماء معفية من التحقق بخطوتين — **ستيدج بس**، ومفصولة بفواصل. مصدرها `[env.staging.vars]` في wrangler.toml،
+   * وممنوع تظهر في vars الإنتاج (حارس `mfa-exempt-config.test.ts` بيفشل لو ظهرت).
+   */
+  MFA_STAGING_EXEMPT?: string;
   // Fail-closed staging outbound guard (see src/integrations/outbound-guard.ts): absent = every real third-party call blocked on staging.
   STAGING_OUTBOUND_ENABLED?: string;
   /** short git sha للـ build، بيتحط وقت الـ deploy (`--var BUILD_SHA:...`) وبيظهر في /api/health. مش سر. */

@@ -1,31 +1,34 @@
 import { expect, it } from 'vitest';
-import { MFA_REQUIRED_ROLES, MFA_STAGING_EXEMPT_USERNAMES, needsMfa } from '../auth';
+import { MFA_REQUIRED_ROLES, needsMfa } from '../auth';
 
 /**
- * حارس WAHY-QA-016 (٨ ديسمبر ٢٠٢٦): الشاشة كانت بتقول «مطلوب أول دخول» لحساب معفى على الستيدج.
- * القرار: الاستثناءات تفضل، والحقيقة تبان في الشاشة.
+ * حارس بند ٨ ديسمبر ٢٠٢٦ (قرار أحمد: التحقق بخطوتين يرجع قبل النشر):
+ * الإعفاء من 2FA كان **قايمة أسماء في كود الإنتاج** (`MFA_STAGING_EXEMPT_USERNAMES`)، وفيها `mona` و`hisham`
+ * (أدمن حقيقيين). القاعدة اللي الحارس بيثبتها عامة مش «الملف الفلاني ما يحتويش كلمة»:
  *
- * الحارس **سلوكي مش نصّي**: بيسأل نفس الدالة اللي بتفرض القاعدة، لكل اسم في قائمة الاستثناء.
- * لو حد نقل الشرط أو غيّر اسم المتغير أو خلى الاستثناء يسري على البرودكشن، ده بيفشل.
- * حارس بيدوّر على `appEnv === 'staging'` في النص بيموت أول rename ويعدّي أخضر وهو مش بيفحص حاجة.
+ * 1. سلوكيًا: البرودكشن بيطلب 2FA على كل دور إجباري **حتى لو إعداد الإعفاء اتنسخ للبرودكشن بالغلط**.
+ * 2. إعداديًا: الإعفاء موجود في `[env.staging.vars]` بس، ومش موجود في `[vars]` ولا في `[env.production.vars]`.
+ * 3. أسماء الإدارة الحقيقية مش في إعداد الإعفاء أصلاً.
  */
-it('كل اسم في قائمة استثناء الستيدج بيتطلب عليه 2FA على البرودكشن', () => {
-  expect(MFA_STAGING_EXEMPT_USERNAMES.length).toBeGreaterThan(0);
-  for (const username of MFA_STAGING_EXEMPT_USERNAMES) {
+const STAGING = 'qa_acct1,muse_owner,qa_role_admin';
+
+it('البرودكشن بيطلب 2FA على كل دور إجباري حتى لو إعداد الإعفاء موجود', () => {
+  for (const username of STAGING.split(',')) {
     for (const role of MFA_REQUIRED_ROLES) {
-      expect({ username, role, production: needsMfa({ role, totp_secret_enc: null, username }, 'production') })
+      expect({ username, role, production: needsMfa({ role, totp_secret_enc: null, username }, 'production', STAGING) })
         .toEqual({ username, role, production: true });
     }
-    // ونفس الاسم على الستيدج: معفى (ده السبب اللي الـQA شافه).
-    expect(needsMfa({ role: 'owner', totp_secret_enc: null, username }, 'staging')).toBe(false);
-    // و«local» مش ستيدج — الاستثناء مربوط بالبيئة بالاسم مش بأي بيئة غير برودكشن.
-    expect(needsMfa({ role: 'owner', totp_secret_enc: null, username }, 'local')).toBe(true);
   }
+  // و«local» مش ستيدج: الاستثناء مربوط بالبيئة بالاسم، مش بأي بيئة غير برودكشن.
+  expect(needsMfa({ role: 'owner', totp_secret_enc: null, username: 'qa_acct1' }, 'local', STAGING)).toBe(true);
 });
 
-it('الاستثناء مش بيسرّب: أي اسم برّه القائمة بيتطلب على الستيدج', () => {
-  expect(needsMfa({ role: 'owner', totp_secret_enc: null, username: 'someone_else' }, 'staging')).toBe(true);
-  expect(needsMfa({ role: 'admin', totp_secret_enc: null, username: 'qa_admin2' }, 'staging')).toBe(true);
+it('الستيدج بيعفي الأسماء اللي في الإعداد بس', () => {
+  expect(needsMfa({ role: 'owner', totp_secret_enc: null, username: 'qa_acct1' }, 'staging', STAGING)).toBe(false);
+  expect(needsMfa({ role: 'owner', totp_secret_enc: null, username: 'someone_else' }, 'staging', STAGING)).toBe(true);
+  // إعداد فاضي أو مش موجود = مفيش إعفاء لحد
+  expect(needsMfa({ role: 'owner', totp_secret_enc: null, username: 'qa_acct1' }, 'staging', '')).toBe(true);
+  expect(needsMfa({ role: 'owner', totp_secret_enc: null, username: 'qa_acct1' }, 'staging', undefined)).toBe(true);
 });
 
 it('الأدوار الإجبارية: المالك والإدارة والمحاسب بس', () => {

@@ -19,23 +19,15 @@ import { TEACHER_LOGIN_ALLOWED_SQL, TEACHER_SESSION_VALID_SQL } from '../teacher
 export const MFA_REQUIRED_ROLES: readonly Role[] = ['owner', 'admin', 'accountant']; // المحاسب بيمسك فلوس، فبيدخل بنفس تشديد الإدارة
 
 /**
- * استثناء مؤقت (قرار الإدارة 5 ديسمبر 2026): حساب فحص المحاسب qa_acct1 على الستيدج بس بيدخل من غير تحقق بخطوتين،
- * عشان الفحص يركّز على القوائم والصلاحيات. مربوط باسم المستخدم وببيئة staging تحديدًا، ومش بيلغي القاعدة لحساب تاني.
- * **قبل أي نشر للإنتاج: الحساب qa_acct1 يتشال خالص والاستثناء ده يتشال معاه** (بند في docs/WAHY-MASTER-PLAN.md).
+ * إعفاء التحقق بخطوتين على الستيدج بس — **مش أسماء في الكود** (بند ٨ ديسمبر ٢٠٢٦: الإعفاء في كود الإنتاج خطر).
+ * القايمة بقت إعداد بيئة: `MFA_STAGING_EXEMPT` في `wrangler.toml` تحت `[env.staging.vars]` فقط.
+ * شرطين لازم يتحققوا مع بعض: `APP_ENV === 'staging'` **و**الاسم في الإعداد. لو الإعداد اتنسخ بالغلط للبرودكشن،
+ * شرط البيئة لوحده بيمنع الإعفاء — والحارس `mfa-exempt-config.test.ts` بيفشل لو الإعداد ظهر في vars الإنتاج.
  */
-export const MFA_STAGING_EXEMPT_USERNAMES: readonly string[] = [
-  'qa_acct1', 'muse_owner',
-  // أكونتات فحص الأدوار الخمسة (طلب أحمد 7 ديسمبر 2026): المختبر بيدخل بكل دور من غير authenticator على الستيدج بس.
-  'qa_role_admin', 'qa_role_marketing', 'qa_role_sales', 'qa_role_coordinator', 'qa_role_teacher',
-  // فصل المهام: معتمد تاني غير المنشئ (qa_role_approver = coordinator + role_key accountant) — 7 ديسمبر 2026
-  'qa_role_approver',
-  // حسابي الإدارة على الستيدج (منى/هشام) — طلب أحمد ٧ ديسمبر: يفتحوا من غير authenticator عشان الفحص (ستيدج بس).
-  'mona', 'hisham',
-];
-// 7 ديسمبر 2026 (طلب أحمد): اتضاف muse_owner — أكونت مالك لميوس على الستيدج بس، عشان يدخل من غير authenticator.
-// نفس القيد بالحرف: الاستثناء شغال لما APP_ENV === 'staging' فقط، والاتنين لازم يتشالوا قبل أي نشر للإنتاج.
-export const mfaStagingExempt = (username: string | null | undefined, appEnv: string | undefined) =>
-  appEnv === 'staging' && !!username && MFA_STAGING_EXEMPT_USERNAMES.includes(username);
+export const mfaStagingExempt = (username: string | null | undefined, appEnv: string | undefined, configured?: string): boolean => {
+  if (appEnv !== 'staging' || !username || !configured) return false;
+  return configured.split(',').map(name => name.trim()).filter(name => name !== '').includes(username);
+};
 export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 /** جلسة نص الطريق (مستني كود 2FA أو تفعيله). */
 export const PARTIAL_SESSION_TTL_MS = 10 * 60 * 1000;
@@ -134,7 +126,7 @@ export async function resolvePrincipal(req: Request, env: Env): Promise<Principa
     .bind(await sha256Hex(token), now)
     .first<{ user_id: string; username: string; role: Role; mfa_at: string | null }>();
   if (!row) return null;
-  if (MFA_REQUIRED_ROLES.includes(row.role) && !row.mfa_at && !mfaStagingExempt(row.username, env.APP_ENV)) return null; // دفاع إضافي
+  if (MFA_REQUIRED_ROLES.includes(row.role) && !row.mfa_at && !mfaStagingExempt(row.username, env.APP_ENV, env.MFA_STAGING_EXEMPT)) return null; // دفاع إضافي
   return { kind: 'user', userId: row.user_id, role: row.role, grants: await resolveGrants(env.DB, row.role) };
 }
 
@@ -366,11 +358,11 @@ export function revokeAllSessions(tx: Pick<Tx, 'run'>, userId: string, now: Date
 }
 
 /**
- * هل الحساب ده لازم يعدّي تحقق بخطوتين؟ التصدير مقصود: الحارس السلوكي (`mfa-exempt.test.ts`) بيتحقق إن
- * كل اسم في قائمة استثناء الستيدج بيتطلب عليه 2FA على البرودكشن — قبل وبعد أي إعادة كتابة للشرط.
+ * هل الحساب ده لازم يعدّي تحقق بخطوتين؟ التصدير مقصود: الحارس السلوكي (`mfa-exempt-config.test.ts`) بيتحقق إن
+ * البرودكشن بيطلب 2FA حتى لو إعداد الإعفاء اتنسخ غلط، وإن الإعداد مش موجود في vars الإنتاج أصلاً.
  */
-export const needsMfa = (u: Pick<UserRow, 'role' | 'totp_secret_enc' | 'username'>, appEnv: string | undefined) =>
-  !mfaStagingExempt(u.username, appEnv) && (MFA_REQUIRED_ROLES.includes(u.role) || u.totp_secret_enc !== null);
+export const needsMfa = (u: Pick<UserRow, 'role' | 'totp_secret_enc' | 'username'>, appEnv: string | undefined, exemptUsernames?: string) =>
+  !mfaStagingExempt(u.username, appEnv, exemptUsernames) && (MFA_REQUIRED_ROLES.includes(u.role) || u.totp_secret_enc !== null);
 
 export type LoginResult = { token: string; ttl: number; stage: SessionStage };
 
@@ -399,12 +391,12 @@ export async function login(c: Context<AppEnv>, input: Record<string, unknown>, 
   // migration 0156: الدور الفعلي من role_key (سقوط آمن على role القديم) — من غيره المحاسب كان بيدخل بصلاحيات «التنسيق» ومن غير إلزام التحقق.
   const effective: UserRow = { ...user, role: (user.role_key ?? user.role) as Role };
   // المالك والإدارة والمحاسب: لو الـ 2FA مش ممكن يتعمل (المفتاح مش متظبط) ← نقفل بدل ما نعدّي من غيره.
-  if (needsMfa(effective, c.env.APP_ENV) && !c.env.TOTP_ENC_KEY) throw new ApiError('internal', REASON_TEXT.totp_not_configured, 'totp_not_configured');
+  if (needsMfa(effective, c.env.APP_ENV, c.env.MFA_STAGING_EXEMPT) && !c.env.TOTP_ENC_KEY) throw new ApiError('internal', REASON_TEXT.totp_not_configured, 'totp_not_configured');
 
   // المحاولة دي صح: بنفكّ الحجز اللي اتحجز قبل التحقق (مش تصفير) — رصيد المحاولات مايتاكلش بكلمة سر صح.
   releaseAttempt(tx, [uKey, await ipKey(c.req.raw)], now);
-  if (!needsMfa(effective, c.env.APP_ENV)) clearFailures(tx, uKey, now); // مستخدم الـ 2FA بيتصفّر عدّاده بعد نجاح الكود بس (تدقيق خارجي ١١)
-  const stage: SessionStage = !needsMfa(effective, c.env.APP_ENV) ? 'full' : user.totp_secret_enc ? 'mfa_pending' : 'mfa_enroll';
+  if (!needsMfa(effective, c.env.APP_ENV, c.env.MFA_STAGING_EXEMPT)) clearFailures(tx, uKey, now); // مستخدم الـ 2FA بيتصفّر عدّاده بعد نجاح الكود بس (تدقيق خارجي ١١)
+  const stage: SessionStage = !needsMfa(effective, c.env.APP_ENV, c.env.MFA_STAGING_EXEMPT) ? 'full' : user.totp_secret_enc ? 'mfa_pending' : 'mfa_enroll';
   const session = await createSession(tx, c.req.raw, user.id, user.auth_version, stage, null, now);
   if (stage === 'full') markLogin(tx, user.id, now);
   await commitAuth(tx);

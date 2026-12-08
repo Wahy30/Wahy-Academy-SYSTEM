@@ -49,6 +49,9 @@ invocation_logs = true
 
 [env.staging.vars]
 APP_ENV = "staging"
+# إعفاء التحقق بخطوتين — ستيدج بس (بند ٨ ديسمبر ٢٠٢٦). ممنوع تظهر في [env.production.vars] أو في [vars].
+# ٨ ديسمبر: مونى وهشام اتشالوا من الإعفاء (طلب أحمد: 2FA يرجع قبل النشر). الباقي حسابات فحص.
+MFA_STAGING_EXEMPT = "qa_acct1,muse_owner,qa_role_admin,qa_role_marketing,qa_role_sales,qa_role_coordinator,qa_role_teacher,qa_role_approver"
 # قرار أحمد ٠٣/١٢: staging يبعت إيميل حقيقي بس لقائمة السماح (email.staging_allowlist) — الفحص على العنوان النهائي وقت الإرسال.
 STAGING_OUTBOUND_ENABLED = "yes"
 

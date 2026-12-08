@@ -163,7 +163,7 @@ export const authChangePassword: RouteHandler = async (c) => {
 // H: كل حساب معاه receives_tasks من نفس قاعدة تحقق كتابة المهام (المصفوفة الفعلية، قراءة جديدة) —
 // قايمة «اختيار المسؤول» في الواجهة بتمشي عليها بدل المصفوفة الافتراضية، فمفيش فرق بعد تعديل الصلاحيات.
 export const usersList: RouteHandler = async (c) => {
-  const [users, overrides] = await Promise.all([listUsers(c.env.DB, c.req.query('limit'), c.env.APP_ENV), readOverrides(c.env.DB)]);
+  const [users, overrides] = await Promise.all([listUsers(c.env.DB, c.req.query('limit'), c.env.APP_ENV, c.env.MFA_STAGING_EXEMPT), readOverrides(c.env.DB)]);
   return c.json({ users: users.map(u => ({ ...u, receives_tasks: canReceiveTasks(u.role, effectiveGrants(u.role, overrides)) })) });
 };
 // t22 audit: a service token with users.manage must never create or manage OWNER accounts (token theft = owner takeover).

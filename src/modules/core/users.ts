@@ -76,12 +76,12 @@ export async function getUserView(db: D1Database, id: string): Promise<UserView 
   return r ? toView(r) : null;
 }
 
-export async function listUsers(db: D1Database, rawLimit?: string, appEnv?: string): Promise<UserView[]> {
+export async function listUsers(db: D1Database, rawLimit?: string, appEnv?: string, exemptUsernames?: string): Promise<UserView[]> {
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   const limit = parseLimit(rawLimit, 100, 200);
   const { results } = await db.prepare(`SELECT ${VIEW_COLS} FROM users WHERE deleted_at IS NULL ORDER BY active DESC, name LIMIT ?1`).bind(limit).all<ViewRow>();
   // الاستثناء بيتحسب بالسيرفر من نفس الدالة اللي بتفرض القاعدة — مفيش نسخة تانية من الشرط في الواجهة.
-  return results.map(r => ({ ...toView(r), mfa_exempt: mfaStagingExempt(r.username, appEnv) }));
+  return results.map(r => ({ ...toView(r), mfa_exempt: mfaStagingExempt(r.username, appEnv, exemptUsernames) }));
 }
 
 /** العمود القديم بيقبل ست أدوار بس؛ المحاسب بيتسجل فيه 'coordinator' والدور الفعلي في role_key. */

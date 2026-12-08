@@ -44,11 +44,18 @@ export async function readPeriodCloseChecklist(ctx:Ctx,input:unknown){
     // الفلتر: يوم المستند بنفس تعبير `issueDay` اللي بيحكم البند والعدّاد (مصدر واحد، فلتر واحد).
     // قرار الأب ٧ ديسمبر ٢٠٢٦: عمود «مين وامتى» كان بيعرض معرّف داخلي (`01M96…`) — ممنوع معرّف داخلي في نص للمستخدم.
     // الاسم بيتقرا من `users` بنفس المصدر، والكاتب اللي مش مستخدم بيظهر «النظام».
-    ctx.db.prepare(`SELECT i.source_type,i.source_id,i.issue,i.reason,i.created_by,i.created_at,${DOCUMENT_REF_SQL} AS document_ref,
-      CASE WHEN i.created_by LIKE 'user:%' THEN COALESCE((SELECT u.name FROM users u WHERE u.id=substr(i.created_by,6)),'مستخدم') ELSE 'النظام' END AS actor_name,
+    // 0204 (٨ ديسمبر ٢٠٢٦): السبب بقى **لكل كود** مش للمرساة. القايمة بقت صف لكل (مستند+كود) من
+    // `ledger_reconciliation_acceptance_codes`، والسبب COALESCE بترتيب: عمود السبب الجديد (0204) ←
+    // صف سجل المراجعة اللي القبول القديم كتبه (`entity_id='<مرساة>:<كود>'`، ledger-reconciliation.ts) ←
+    // سبب المرساة (شكل الـbackfill بتاع 0193 وقبول ما قبل 0193). القراءة بس، مفيش كتابة ولا ترحيل صفوف.
+    ctx.db.prepare(`SELECT i.source_type,i.source_id,c.code AS issue,
+      COALESCE(c.reason,(SELECT json_extract(l.after_json,'$.reason') FROM audit_log l WHERE l.entity='ledger_reconciliation_acceptance_codes' AND l.action='create' AND l.entity_id=c.acceptance_id||':'||c.code ORDER BY l.at DESC,l.id DESC LIMIT 1),i.reason) AS reason,
+      c.created_by,c.created_at,${DOCUMENT_REF_SQL} AS document_ref,
+      CASE WHEN c.created_by LIKE 'user:%' THEN COALESCE((SELECT u.name FROM users u WHERE u.id=substr(c.created_by,6)),'مستخدم') ELSE 'النظام' END AS actor_name,
       -- تصحيح السبب append-only (قرار أحمد ٧ ديسمبر ٢٠٢٦): أحدث صف reason_correction على نفس القبول.
       (SELECT l.after_json FROM audit_log l WHERE l.entity='ledger_reconciliation_acceptances' AND l.action='reason_correction' AND l.entity_id=i.id ORDER BY l.at DESC,l.id DESC LIMIT 1) AS correction_json
-      FROM ledger_reconciliation_acceptances i WHERE substr(${issueDay},1,7)=?1 ORDER BY i.created_at DESC,i.id DESC LIMIT 51`).bind(state.period),
+      FROM ledger_reconciliation_acceptance_codes c JOIN ledger_reconciliation_acceptances i ON i.id=c.acceptance_id
+      WHERE substr(${issueDay},1,7)=?1 ORDER BY c.created_at DESC,c.code LIMIT 51`).bind(state.period),
     // قرار الأب ٧ ديسمبر ٢٠٢٦: القبول اليتيم (قبول لمستند مالوش أي بند مطابقة دلوقتي — البند اتصلح بعد القبول)
     // لازم يبقى له سطح. عدّاد واحد في الـchecklist اللي المالك بيقراه، مش تحذير في اللوج محدش بيشوفه.
     // العدّاد على مستوى **المستند** مش الكود: صف القبول بيحمل كود العيلة (`amount_mismatch`) اللي مش بيطابق

@@ -217,9 +217,9 @@ function PeriodClose({ me }: { me: Me }) {
       {/* تاب «مقبول»: البند المقبول بيختفي من المعلّق وبيفضل ظاهر هنا بمين ومتى والسبب — مش بيتمسح. */}
       {c.orphan_acceptances>0 && <p className="hint">فيه {c.orphan_acceptances} قبول لمستند مالوش بند مطابقة دلوقتي — يعني البند اتصلح بعد القبول. القبول سجل تاريخ وبيفضل باسم صاحبه، ومش بيمنع أي حاجة.</p>}
       {c.accepted_issues.length>0 && <div className="billing-panel-inner">
-        <h4>بنود مقبولة ({c.accepted_issues.length}{c.accepted_truncated?' من أكتر':''})</h4>
-        <p className="hint">تسويات موثّقة اتقبلت بمراجعة بشرية. مش بتتمسح ومش بتعدّل الدفتر — سجل دايم باسم صاحبها.</p>
-        <ListView label="بنود مقبولة" rows={c.accepted_issues} rowKey={(a:AcceptedIssue)=>a.source_type+':'+a.source_id+':'+a.issue} tableLayout="plain" tableAdapter={Table} empty={<EmptyState message="مفيش بنود مقبولة في الفترة دي."/>} columns={[
+        <h4>أكواد مقبولة ({c.accepted_issues.length}{c.accepted_truncated?' من أكتر':''})</h4>
+        <p className="hint">تسويات موثّقة اتقبلت بمراجعة بشرية، كود كود: المستند الواحد ممكن يبقى عليه أكتر من كود مقبول، والعدّاد فوق بعدد الأكواد اللي في القايمة. مش بتتمسح ومش بتعدّل الدفتر — سجل دايم باسم صاحبها.</p>
+        <ListView label="أكواد مقبولة" rows={c.accepted_issues} rowKey={(a:AcceptedIssue)=>a.source_type+':'+a.source_id+':'+a.issue} tableLayout="plain" tableAdapter={Table} empty={<EmptyState message="مفيش أكواد مقبولة في الفترة دي."/>} columns={[
           {key:'source',label:'المصدر',headerScope:'col',rowHeader:true,render:(a:AcceptedIssue)=><>{srcName(a.source_type)}</>},
           {key:'issue',label:'المشكلة',headerScope:'col',render:(a:AcceptedIssue)=><>{ISSUE_LABELS[a.issue]??'مشكلة مطابقة'}</>},
           {key:'document',label:'المستند',headerScope:'col',dir:'ltr',render:(a:AcceptedIssue)=><><bdi dir="ltr" title={a.source_id}>{a.document_ref ?? 'غير متاح'}</bdi></>},

@@ -173,7 +173,9 @@ export async function acceptReconciliationIssue(ctx:Ctx,input:unknown){
   const anchorRow=await ctx.db.prepare('SELECT id FROM ledger_reconciliation_acceptances WHERE source_type=?1 AND source_id=?2 AND issue=?3').bind(v.source_type,id,anchor).first<{id:string}>();
   const acceptanceId=anchorRow?.id??ulid();
   if(!anchorRow)ctx.tx.run('INSERT INTO ledger_reconciliation_acceptances(id,source_type,source_id,issue,reason,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7)',[acceptanceId,v.source_type,id,anchor,reason,at,ctx.tx.actor],{entity:'ledger_reconciliation_acceptances',entityId:acceptanceId,action:'create',after:{source_type:v.source_type,source_id:id,issue:anchor,reason}});
-  ctx.tx.run('INSERT INTO ledger_reconciliation_acceptance_codes(acceptance_id,code,created_at,created_by) VALUES(?1,?2,?3,?4)',[acceptanceId,v.issue,at,ctx.tx.actor],{entity:'ledger_reconciliation_acceptance_codes',entityId:acceptanceId+':'+v.issue,action:'create',after:{source_type:v.source_type,source_id:id,issue:v.issue,reason}});
+  // 0204 (٨ ديسمبر ٢٠٢٦): السبب بقى على صف الكود نفسه، مش على المرساة بس — كل (مستند+كود) له سببه،
+  // والشاشة بتعرض سبب آخر قبول لكل كود. المرساة بتفضل زي ما هي (بيانات موجودة مش بتتلمس).
+  ctx.tx.run('INSERT INTO ledger_reconciliation_acceptance_codes(acceptance_id,code,reason,created_at,created_by) VALUES(?1,?2,?3,?4,?5)',[acceptanceId,v.issue,reason,at,ctx.tx.actor],{entity:'ledger_reconciliation_acceptance_codes',entityId:acceptanceId+':'+v.issue,action:'create',after:{source_type:v.source_type,source_id:id,issue:v.issue,reason}});
   // قرار أحمد 7 ديسمبر 2026 (8:41 م): القبول بيتسجل كمان **على المستند نفسه** — كده بيبان في سجل المراجعة
   // وفي شاتر الفاتورة/الدفعة، وأعمدة المستند (رقم الفاتورة/الكود) تبقى مليانة بدل ما تطلع فاضية.
   // الشهر من جدول بنود المطابقة (شهر الترحيل الفعلي لو البند اتأجل، وإلا شهر المستند) — نفس تعريف الفترة عند الإقفال.

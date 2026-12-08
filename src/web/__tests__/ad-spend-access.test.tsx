@@ -55,6 +55,19 @@ describe('شاشة الصرف الإعلاني', () => {
     expect(transport).not.toHaveBeenCalled();
   });
 
+  // ٨ ديسمبر ٢٠٢٦: «صفر متسجل» مش «يوم ناقص» — القايمة بتحط علامة على الإجمالي الأساسي بصفر، وواحد بس.
+  it('labels a recorded zero base on the list and leaves a nonzero base unlabelled', async () => {
+    const zero = { ...ROW, id: '01M94QA546MF92V45MQG5HAK99', day: '2026-10-15', amount: 0 };
+    transport = vi.fn(async (url: string) => url.includes('/billing/ad-spend/defer-reasons') ? json({ reasons: REASONS }) : json({ entries: [zero, ROW], next_cursor: null }));
+    vi.stubGlobal('fetch', transport);
+    await render(me('marketing'));
+    await vi.waitFor(() => expect(host.textContent).toContain('صفر متسجل'));
+    expect(host.querySelectorAll('[data-zero-spend]')).toHaveLength(1);
+    const chip = host.querySelector('[data-zero-spend]')!;
+    const line = chip.closest('tr, [role="row"], li')?.textContent ?? chip.parentElement?.textContent ?? '';
+    expect(line).toContain('0.00');
+    expect(host.querySelector('[data-zero-spend]')!.closest('tr, [role="row"], li')?.textContent ?? '').not.toContain('123.00');
+  });
   // ٨ ديسمبر ٢٠٢٦: يوم المستند كان «14/10/2026» وسط شاشات بتكتب «8 ديسمبر 2026».
   it('the document day reads in the same Arabic date format as the rest of the system', async () => {
     await render(me('marketing'));

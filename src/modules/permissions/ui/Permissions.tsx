@@ -209,7 +209,7 @@ export function Permissions({ me }: { me: Me }) {
                   {scope && <select aria-label={'نطاق ' + PERMISSION_LABELS[p] + ' لـ' + ROLE_LABEL[r]} value={scope} disabled={!canEdit || busy || locked} aria-describedby={PERMISSION_LOCKS[p] ? reasonId(p) : undefined} onChange={e => setCell(r, p, e.target.value as Scope)}>
                     {SCOPES.map(s => <option key={s} value={s}>{SCOPE_LABEL[s]}</option>)}
                   </select>}
-                  {canEdit && hasCellOverride && !locked && <button type="button" className="link perm-cell-default" disabled={busy} aria-label={'إرجاع ' + PERMISSION_LABELS[p] + ' لدور ' + ROLE_LABEL[r] + ' للافتراضي'} onClick={() => setCell(r, p, undefined)}>افتراضي</button>}
+                  {canEdit && hasCellOverride && !locked && <button type="button" className="perm-cell-default" disabled={busy} aria-label={'إرجاع ' + PERMISSION_LABELS[p] + ' لدور ' + ROLE_LABEL[r] + ' للافتراضي'} onClick={() => setCell(r, p, undefined)}>افتراضي</button>}
                 </td>;
               })}
             </tr>;

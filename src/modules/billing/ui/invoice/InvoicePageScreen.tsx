@@ -30,6 +30,7 @@ import { JournalItems, type JournalEntry } from '../JournalItems';
 import { useDocumentPrint } from '../../../../web/documents/print';
 import { Notebook } from '../../../../web/form/notebook/Notebook';
 import { LabelSelect } from '../../../../web/components';
+import { usePanelHistory } from '../../../../web/use-panel-history';
 
 /**
  * صفحة الفاتورة (التصميم المقفول #18، مواصفة كودكس). كل الأرقام والأهلية من قراءة واحدة:
@@ -67,7 +68,8 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   const [tab, setTab] = useState<'lines' | 'payments' | 'credit_notes' | 'ledger'>('lines'), [preview, setPreview] = useState(false), [returnOpen, setReturnOpen] = useState(false), [reason, setReason] = useState('');
   const [deleteOpen,setDeleteOpen]=useState(false);
   // عيب تنقّل 8 ديسمبر 2026: صفوف الدفعات والإشعارات الدائنة بتفتح سجلها (توسيع الصف) بدل ما تبقى صفوف ساكتة.
-  const [openPayment, setOpenPayment] = useState<string | null>(null), [openCreditNote, setOpenCreditNote] = useState<string | null>(null);
+  // 8 ديسمبر 2026: توسيع صف الدفعة/الإشعار بيدخل الهيستوري، فالرجوع بيقفل الصف مش الصفحة.
+  const paymentRow = usePanelHistory<string>(), creditRow = usePanelHistory<string>();
   const [creditOpen, setCreditOpen] = useState(false), [creditAmount, setCreditAmount] = useState('');
   const [cnOpen, setCnOpen] = useState(false), [cnAmount, setCnAmount] = useState(''), [cnReason, setCnReason] = useState(''), [cnData, setCnData] = useState<{ creditable: number; reasons: string[] | null } | null>(null);
   const [ledger, setLedger] = useState<LedgerView | null>(null), [ledgerError, setLedgerError] = useState(false);
@@ -307,8 +309,8 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
           </div>
         </> },
         { key: 'payments', label: 'الدفعات', count: data.payments?.length, content: (!data.payments ? <p>{doc.status === 'draft' ? 'مفيش دفعات على المسودة.' : 'الدفعات مش متاحة لحسابك.'}</p> : data.payments.length === 0 ? <p>مفيش دفعات على الفاتورة.</p> : <ListView label="الدفعات" rows={data.payments} rowKey={p=>p.id} empty={<EmptyState message="مفيش دفعات على الفاتورة."/>}
-                onRowClick={p=>setOpenPayment(openPayment===p.id?null:p.id)}
-                rowDetail={p=>openPayment===p.id?<PaymentRecord id={p.id} reference={p.reference}/>:null}
+                onRowClick={p=>paymentRow.open===p.id?paymentRow.closePanel():paymentRow.openPanel(p.id)}
+                rowDetail={p=>paymentRow.open===p.id?<PaymentRecord id={p.id} reference={p.reference}/>:null}
                 columns={[
                 {key:'reference',label:'الرقم',render:p=>p.reference?<bdi dir="ltr">{p.reference}</bdi>:<UnavailableInline/>},
                 {key:'paid_at',label:'التاريخ',render:p=>formatBusinessDate(p.paid_at,'مش متاح')},
@@ -317,8 +319,8 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
                 {key:'status',label:'الحالة',render:p=>p.reversed?'معكوسة':'غير معكوسة'},
               ]}/>) },
         { key: 'credit_notes', label: 'الإشعارات الدائنة', count: data.credit_notes?.length, content: (!data.credit_notes ? <p>الإشعارات مش متاحة لحسابك.</p> : data.credit_notes.length === 0 ? <p>مفيش إشعارات دائنة.</p> : <ListView label="الإشعارات الدائنة" primaryColumns={['reference','amount','status']} rows={data.credit_notes} rowKey={n=>n.id} empty={<EmptyState message="مفيش إشعارات دائنة."/>}
-                onRowClick={n=>setOpenCreditNote(openCreditNote===n.id?null:n.id)}
-                rowDetail={n=>openCreditNote===n.id?<CreditNoteRecord id={n.id} reference={n.reference}/>:null}
+                onRowClick={n=>creditRow.open===n.id?creditRow.closePanel():creditRow.openPanel(n.id)}
+                rowDetail={n=>creditRow.open===n.id?<CreditNoteRecord id={n.id} reference={n.reference}/>:null}
                 columns={[
                 {key:'reference',label:'الرقم',render:n=>n.reference?<bdi dir="ltr">{n.reference}</bdi>:<UnavailableInline/>},
                 {key:'amount',label:'المبلغ',render:n=><Money amount={n.amount} currency={n.currency}/>},

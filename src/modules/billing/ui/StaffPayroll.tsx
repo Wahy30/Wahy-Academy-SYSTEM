@@ -18,6 +18,7 @@ import { DateField } from '../../../web/components';
 import { ScreenContainer } from '../../../web/ViewContainer';
 import { TextField } from '../../../web/form';
 import { LabelSelect } from '../../../web/components';
+import { usePanelHistory } from '../../../web/use-panel-history';
 
 const statusLabel: Record<StaffPayrollRow['status'], string> = { draft: 'مسودة', confirmed: 'معتمد', cancelled: 'ملغي', voided: 'معكوس' };
 export const SETTLE_OWNER_ONLY = 'اعتماد الاستحقاق وعكس الاعتماد مسموحين للمالك فقط.';
@@ -91,18 +92,19 @@ function Panel({ me, id, onClose }: { me: Me; id: string; onClose: () => void })
 
 export function StaffPayroll({ me }: { me: Me }) {
   const list = useResource('staff-payroll:' + me.user.id, (s) => listStaffPayroll(me, s));
-  const [open, setOpen] = useState<string | null>(null);
+  // 8 ديسمبر 2026: بانل التفاصيل بيدخل الهيستوري، والرجوع بيرجّع للقايمة.
+  const detail = usePanelHistory<string>();
   const actions = canSettleStaffPayroll(me) || canPayStaffPayroll(me);
   return <ScreenContainer className="billing-screen" width="reading">
     <PageHeader><p className="billing-intro">استحقاق كل عامل بالفترة وحالته والمصروف والمتبقي. الاعتماد والعكس للمالك، وتسجيل الصرف للمالك والأدمن.</p></PageHeader>
     {!actions && <p className="hint" role="note">{READ_ONLY}</p>}
-    {open ? <Panel me={me} id={open} onClose={() => setOpen(null)} /> : <Result resource={list.resource} reload={list.reload}>{(p) => p.rows.length === 0 ? <EmptyState message="مفيش استحقاقات مرتبات عاملين مسجّلة." /> : <ListView label="مرتبات العاملين" rows={p.rows} rowKey={r=>r.payroll_id} tableLayout="plain" primaryColumns={['member','amount','actions']} tableAdapter={Table} columns={[
+    {detail.open ? <Panel me={me} id={detail.open} onClose={() => detail.closePanel()} /> : <Result resource={list.resource} reload={list.reload}>{(p) => p.rows.length === 0 ? <EmptyState message="مفيش استحقاقات مرتبات عاملين مسجّلة." /> : <ListView label="مرتبات العاملين" rows={p.rows} rowKey={r=>r.payroll_id} tableLayout="plain" primaryColumns={['member','amount','actions']} tableAdapter={Table} columns={[
         {key:'member',label:'العامل',headerScope:'col',render:r=><>{r.member_label ?? r.staff_member_id}</>},
         {key:'department',label:'القسم',headerScope:'col',render:r=><>{r.department_label ?? r.department_code}</>},
         {key:'period',label:'الفترة',headerScope:'col',render:r=><>{iso(r.period_start)} ← {iso(r.period_end)}</>},
         {key:'amount',label:'المبلغ',headerScope:'col',render:r=><><Money amount={r.amount} currency={r.currency} /></>},
         {key:'status',label:'الحالة',headerScope:'col',render:r=><>{statusLabel[r.status]}</>},
-        {key:'actions',label:'إجراءات',headerScope:'col',render:r=><><button type="button" className="billing-secondary" onClick={() => setOpen(r.payroll_id)} aria-label={'فتح تفاصيل استحقاق ' + (r.member_label ?? r.staff_member_id)}>التفاصيل</button></>}
+        {key:'actions',label:'إجراءات',headerScope:'col',render:r=><><button type="button" className="billing-secondary" onClick={() => detail.openPanel(r.payroll_id)} aria-label={'فتح تفاصيل استحقاق ' + (r.member_label ?? r.staff_member_id)}>التفاصيل</button></>}
       ]}/>}</Result>}
   </ScreenContainer>;
 }

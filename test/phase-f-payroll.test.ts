@@ -38,6 +38,11 @@ afterEach(cleanup);
 /** المحاسب مخزّن role='coordinator' + role_key='accountant' (0156) — وكل فيكستشر مستخدم لازم storedRoleOf. */
 async function seedAccountant() {
   const { stored, key } = storedRoleOf('accountant');
+  // ٨ ديسمبر ٢٠٢٦: الهارنس المشترك (`test/support/families-harness.ts:112`) بيدخل نفس الصف
+  // (`u_accountant` / نفس الـusername) جوّا `resetFamilies()` اللي بتتنادى قبلنا، فالإدخال التاني
+  // كان بيخبط `UNIQUE constraint failed: users.username` والملف كله (٢٣ تست) كان أحمر.
+  // بنسجّل بس لو مش موجود — نفس القيم بالظبط، ومفيش مسح لصفوف مرتبطة.
+  if (await env.DB.prepare("SELECT 1 FROM users WHERE id='u_accountant' OR username='u_accountant'").first()) return;
   await run('INSERT INTO users(id,name,username,email,password_hash,role,role_key,active,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,1,?8,?8)', 'u_accountant', 'Fake accountant', 'u_accountant', 'u_accountant@example.test', 'x', stored, key, at);
 }
 const member = async (department = 'marketing') => (await createStaffMember(ctx(admin), { department_code: department, active: true, user_id: null, teacher_id: null, display_label: 'Fictional Staff Phase F' })).id;

@@ -19,7 +19,13 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const baselinePath = join(root, 'scripts', 'raw-input-baseline.json');
 const args = new Set(process.argv.slice(2));
-const RAW_INPUT = /<input[\s/>]/;
+// ٨ ديسمبر ٢٠٢٦: الحارس بقى بيعدّ التلاتة — input · textarea · select. عدّ الـinput لوحده كان أمان كاذب:
+// ٢ textarea خام كانوا ممكن يفضلوا في شاشة والقايمة تقول «نضيفة».
+const RAW = {
+  inputs: /<input[\s/>]/g,
+  textareas: /<textarea[\s/>]/g,
+  selects: /<select[\s/>]/g,
+};
 
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
@@ -36,14 +42,20 @@ const screens = walk(join(root, 'src', 'modules'))
   .sort();
 
 const found = screens
-  .map(p => ({ path: p, inputs: (readFileSync(join(root, p), 'utf8').match(/<input[\s/>]/g) ?? []).length }))
-  .filter(x => x.inputs > 0);
+  .map(p => {
+    const text = readFileSync(join(root, p), 'utf8');
+    const counts = { path: p };
+    for (const [key, re] of Object.entries(RAW)) counts[key] = (text.match(re) ?? []).length;
+    return counts;
+  })
+  .filter(x => x.inputs + x.textareas + x.selects > 0);
 
 if (args.has('--update')) {
   const next = {
     frozen_at: (() => { try { return process.env.GITHUB_SHA?.slice(0, 12) ?? 'local'; } catch { return 'local'; } })(),
     max: found.length,
-    note: 'قايمة متجمّدة لملفات الشاشات اللي لسه بتكتب <input> خام. بتنزل بس. الرقم جنب كل ملف هو عدد المدخلات الخام فيه، وبيتأكد منه السكربت.',
+    version: 2,
+    note: 'قايمة متجمّدة لملفات الشاشات اللي لسه بتكتب عناصر خام: <input> · <textarea> · <select>. بتنزل بس. الأرقام جنب كل ملف هي عدد كل نوع فيه، وبيتأكد منها السكربت.',
     files: found,
   };
   writeFileSync(baselinePath, `${JSON.stringify(next, null, 2)}\n`);
@@ -57,26 +69,40 @@ try { baseline = JSON.parse(readFileSync(baselinePath, 'utf8')); } catch {
   process.exit(2);
 }
 
-const listed = new Map(baseline.files.map(f => [f.path, f.inputs]));
-const foundMap = new Map(found.map(f => [f.path, f.inputs]));
+if (baseline.version !== 2) {
+  console.error('القايمة قديمة (نسخة ١: <input> بس) — شغّل --update في كوميت لوحده عشان الحارس يعدّ textarea وselect كمان.');
+  process.exit(2);
+}
+const keys = Object.keys(RAW);
+const listed = new Map(baseline.files.map(f => [f.path, f]));
+const foundMap = new Map(found.map(f => [f.path, f]));
 const newOffenders = found.filter(f => !listed.has(f.path));
 const cleaned = [...listed.keys()].filter(p => !foundMap.has(p));
-const grown = found.filter(f => listed.has(f.path) && listed.get(f.path) !== f.inputs)
-  .map(f => ({ path: f.path, was: listed.get(f.path), now: f.inputs }));
+const grown = [];
+for (const f of found) {
+  const was = listed.get(f.path);
+  if (!was) continue;
+  for (const k of keys) {
+    const before = was[k] ?? 0;
+    if (before !== f[k]) grown.push({ path: f.path, kind: k, was: before, now: f[k] });
+  }
+}
+const totals = Object.fromEntries(keys.map(k => [k, found.reduce((n, f) => n + f[k], 0)]));
 
-const result = { total: found.length, listed: listed.size, newOffenders, cleaned, grown, cap: baseline.max };
+const result = { total: found.length, listed: listed.size, totals, newOffenders, cleaned, grown, cap: baseline.max };
 
 if (args.has('--json')) {
   console.log(JSON.stringify(result, null, 2));
 } else {
-  console.log(`حارس <input> الخام — ${found.length} ملف شاشة فيهم مدخلات خام (القايمة: ${listed.size}، السقف: ${baseline.max})`);
+  console.log(`حارس العناصر الخام — ${found.length} ملف شاشة فيهم عناصر خام (القايمة: ${listed.size}، السقف: ${baseline.max})`);
+  console.log(`   input: ${totals.inputs} · textarea: ${totals.textareas} · select: ${totals.selects}`);
   if (newOffenders.length) {
     console.log(`\nشاشات جديدة بتكتب <input> خام — استخدم FormField:`);
-    for (const f of newOffenders) console.log(`   ${f.path} (${f.inputs})`);
+    for (const f of newOffenders) console.log(`   ${f.path} (input ${f.inputs} · textarea ${f.textareas} · select ${f.selects})`);
   }
   if (grown.length) {
     console.log(`\nمدخلات خام اتزوّدت في ملفات موجودة في القايمة:`);
-    for (const g of grown) console.log(`   ${g.path}: ${g.was} → ${g.now}`);
+    for (const g of grown) console.log(`   ${g.path} [${g.kind}]: ${g.was} → ${g.now}`);
   }
   if (cleaned.length) {
     console.log(`\nشاشات اتحوّلت للـFormField — شيلها من القايمة في نفس الكوميت:`);
@@ -88,4 +114,4 @@ if (newOffenders.length || grown.length || cleaned.length) {
   console.error('\nفشل: القايمة متجمّدة وبتنزل بس. حوّل الشاشة لـFormField، أو لو ده مش ممكن دلوقتي اكتب السبب وحدّث القايمة في نفس الكوميت.');
   process.exit(1);
 }
-console.log('\nتمام: مفيش <input> خام جديد، والقايمة مطابقة للشجرة.');
+console.log('\nتمام: مفيش عناصر خام جديدة، والقايمة مطابقة للشجرة.');

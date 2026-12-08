@@ -142,4 +142,8 @@ it('rollback drops the additive columns cleanly',async()=>{
   expect(await cols('invoices')).not.toContain('reference');expect(await cols('invoice_drafts')).not.toContain('reference');
   expect(await cols('invoices')).not.toContain('journal');expect(await cols('credit_notes')).not.toContain('journal');
   expect(await cols('credit_notes')).not.toContain('reference');
-});
+// ٨ ديسمبر ٢٠٢٦: التست ده ٥ ALTER TABLE DROP COLUMN + trigger/index جوه workerd — قِسنا ٣.٤–٣.٥ ثانية محليًا،
+// والحد الافتراضي في vitest ٥ ثواني. على رَنة CI الأبطأ بيعدّي الحد في فشل متقطع (run 48166988530 وقع،
+// ونفس الكوميت عدّى في run 48170503028). مش عيب منتج ومش تعارض DDL بين تستات: كل ملف ليه تخزين معزول
+// وبينفّذ تستاته بالتسلسل، والـDDL في آخر الملف بالتصميم. الحد الصريح بيسيب الافتراضي لغيره.
+},30000);

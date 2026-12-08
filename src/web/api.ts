@@ -1,6 +1,8 @@
 // Same-origin /api; the HttpOnly session cookie is never read by the client.
 import { clearResourceCache } from './resource-cache';
-import { API_ERROR_CODES, type ApiErrorCode } from '../contracts/api';
+import { API_ERROR_CODES, type ApiErrorCode, type ApiErrorCounts } from '../contracts/api';
+// صياغة الأعداد المتأثرة مصدرها واحد (`countsText`) — نفس الجملة اللي السيرفر بيركّبها في نص الخطأ.
+import { countsText } from '../shared/reason-text';
 import type { Permission, Scope } from '../contracts/permissions';
 import { errorText as coreErrorText, FORBIDDEN_TEXT, READ_FAIL_TEXT, READ_OFFLINE_TEXT, reasonText, type ErrorDetails } from './error-text';
 
@@ -11,9 +13,29 @@ export const MAKER_CHECKER_REASON = 'المنشئ لا يعتمد بنفسه';
 /** exact server text when the payment's recorder tries to reverse it (also reached by voiding a paid invoice) */
 export const REVERSAL_SELF_REASON = 'مسجل السداد لا يعكسه بنفسه';
 const safeCode = (value: unknown): ApiErrorCode => typeof value === 'string' && (API_ERROR_CODES as readonly string[]).includes(value) ? value as ApiErrorCode : 'internal';
+/** الأعداد المتأثرة من `counts`: أرقام موجبة بس؛ أي نوع تاني بيتشال قبل ما يوصل للشاشة. */
+const countsFrom = (value: unknown): ApiErrorCounts | undefined => {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const out: Record<string, number> = {};
+  for (const [key, n] of Object.entries(value as Record<string, unknown>)) if (typeof n === 'number' && Number.isFinite(n) && n > 0) out[key] = n;
+  return Object.keys(out).length > 0 ? out as ApiErrorCounts : undefined;
+};
+/** جملة واحدة لكل الشاشات: النص الأصلي + «المتأثر بالمنع: 96 حصة و26 اشتراك.» */
+const withCounts = (text: string, counts: ApiErrorCounts | undefined): string => {
+  const clause = countsText(counts);
+  return clause === '' ? text : `${text} المتأثر بالمنع: ${clause}.`;
+};
+/**
+ * ٤٠٩ «حد تاني عدّل» هو الوحيد اللي بيتعمله إعادة تحميل وتحديث تلقائي.
+ * ٤٠٩ بسبب منظم (`teacher_unavailable`، `last_owner`…) منع قاعدة عمل مقصود — نصه بيتعرض زي ما هو، ومفيش حاجة اتغيّرت.
+ */
+export function isStaleConflict(e: unknown): boolean {
+  return e instanceof HttpError && e.status === 409 && (e.reason === undefined || e.reason === 'record_changed');
+}
+
 export class HttpError extends Error {
   readonly code: ApiErrorCode;
-  constructor(readonly status: number, code: unknown, _ignoredServerMessage?: string, readonly safeConflictMessage?: string, readonly businessText?: string, readonly field?: string, /** سبب السيرفر المنظم (reason) — أدق من كود HTTP، والواجهة بتعرض نصه من السجل. */ readonly reason?: string, /** تفاصيل السيرفر المنظمة (رقم المستند المانع…) — الحقيقة اللي كانت بتضيع قبل كده. */ readonly details?: ErrorDetails) {
+  constructor(readonly status: number, code: unknown, _ignoredServerMessage?: string, readonly safeConflictMessage?: string, readonly businessText?: string, readonly field?: string, /** سبب السيرفر المنظم (reason) زي ما جه — أدق من كود HTTP، والواجهة بتعرض نصه من السجل. */ readonly reason?: string, /** تفاصيل السيرفر المنظمة (رقم المستند المانع…) — الحقيقة اللي كانت بتضيع قبل كده. */ readonly details?: ErrorDetails, /** الأعداد المتأثرة من `counts` (حصص/اشتراكات/تجارب) — بتركّب منها جملة «المتأثر بالمنع». */ readonly counts?: ApiErrorCounts) {
     const safe = safeCode(code);
     super(businessText ?? coreErrorText({ code: safe })); this.code = safe;
   }
@@ -59,7 +81,7 @@ export async function api<T>(method: string, path: string, body?: unknown, signa
       body: body === undefined ? undefined : JSON.stringify(body),
     } as RequestInit);
   } catch { throw new RequestError(); }
-  const data = await res.json().catch(() => null) as { error?: { code?: unknown; message?: unknown; reason?: unknown; field?: unknown; details?: unknown } } | null;
+  const data = await res.json().catch(() => null) as { error?: { code?: unknown; message?: unknown; reason?: unknown; field?: unknown; details?: unknown; counts?: unknown } } | null;
   if (!res.ok) {
     const code = res.status === 401 ? 'unauthorized' : safeCode(data?.error?.code);
     const intent: RequestIntent = path.startsWith('/auth/') ? 'auth' : 'session';
@@ -81,7 +103,13 @@ export async function api<T>(method: string, path: string, body?: unknown, signa
     const details = rawDetails !== null && typeof rawDetails === 'object' && !Array.isArray(rawDetails)
       ? Object.fromEntries(Object.entries(rawDetails as Record<string, unknown>).filter(([, value]) => typeof value === 'string')) as Record<string, string>
       : undefined;
-    throw new HttpError(res.status, code, undefined, mapped, mapped ? undefined : detailed ?? reason, field, reasonText(data?.error?.reason, data?.error?.field) ? String(data?.error?.reason) : undefined, details);
+    // الأعداد المتأثرة بتتقرا من `counts` وبتتضاف لنفس النص — من غيرها «96 حصة» كانت بتضيع في الطريق للشاشة.
+    const counts = countsFrom(data?.error?.counts);
+    const mappedText = mapped === undefined ? undefined : withCounts(mapped, counts);
+    const businessBase = mapped === undefined ? detailed ?? reason : undefined;
+    // السبب المنظم بيتحفظ زي ما جه (مش بس اللي ليه نص في السجل) — عليه بيتحدد تعارض نسخة ولا منع قاعدة عمل.
+    const rawReason = typeof data?.error?.reason === 'string' ? data.error.reason : undefined;
+    throw new HttpError(res.status, code, undefined, mappedText, businessBase === undefined ? undefined : withCounts(businessBase, counts), field, rawReason, details, counts);
   }
   if (data === null) throw new RequestError();
   return data as T;

@@ -112,6 +112,8 @@ code.secret { display: block; padding: .85rem; background: var(--surface-2); bor
 .card > h3:first-child, .card > h2:first-child { margin-bottom: .85rem; }
 .hint { color: var(--hint); font-size: .85rem; font-weight: 400; }
 .field-error { display: block; color: var(--danger); font-size: .85rem; font-weight: 600; margin-top: .2rem; }
+/* ٨ ديسمبر ٢٠٢٦: نص المنع جوه الحوار — نفس لون/وزن `.field-error` مع مسافة عن نص الحوار قبله. */
+.dialog-error { margin-top: .6rem; font-weight: 500; line-height: 1.7; }
 .note { background: var(--info-soft); color: var(--c-info-text); border: 1px solid var(--c-info-border); border-inline-start: 4px solid var(--info); border-radius: var(--radius); padding: .7rem .9rem; }
 .error { color: var(--danger); }
 .muted { opacity: .55; }

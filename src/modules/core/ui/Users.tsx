@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { api, errorText, HttpError, ROLE_LABELS, type Role } from '../../../web/api';
+import { api, errorText, HttpError, isStaleConflict, ROLE_LABELS, type Role } from '../../../web/api';
 import { formatInstant } from '../../../web/format';
 import { userLabel } from '../../../web/labels';
-import { EmptyState, LabelSelect, NameText, PageHeader, StatusBadge } from '../../../web/components';
+import { EmptyState, ErrorState, LabelSelect, NameText, PageHeader, StatusBadge } from '../../../web/components';
 import { FilterSelect, filterFacets } from '../../../web/control-panel/FilterControls';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { ActionButton, LOCAL_ACTION } from '../../../web/actions';
@@ -29,6 +29,12 @@ const ROLES = Object.keys(ROLE_LABELS) as Role[];
 // صيغة اللحظة على الدالة المشتركة (formatInstant) — قاعدة ٨ ديسمبر: الشاشة «٨ ديسمبر ٢٠٢٦»، والتصدير ISO.
 const fmt = (iso: string | null) => (iso ? formatInstant(iso) : 'لسه ما دخلش');
 const EMAIL_ERRORS: Record<string, string> = { 'email required': 'الإيميل مطلوب. ضيف إيميل الموظف (بيستخدمه في استعادة كلمة السر).', 'enter a valid email': 'اكتب إيميل صحيح.', 'username already taken': 'اسم المستخدم ده متاخد قبل كده. اختار اسم تاني.' };
+// ٨ ديسمبر ٢٠٢٦ (QA): منع إيقاف مدرس عليه حصص/اشتراكات جاية بيرجع ٤٠٩ بسبب منظم وأعداد في `counts`.
+// النص هنا بيقول السبب وخطوة الإصلاح؛ الأعداد المتأثرة بتتضاف من الطبقة المشتركة (`countsText`) فمفيش رقم مكتوب بإيد.
+const GUARD_ERRORS: Record<string, string> = {
+  ...EMAIL_ERRORS,
+  teacher_unavailable: 'مينفعش نقفل حساب المدرس ده أو نغيّر دوره وفيه حصص أو اشتراكات جاية متأثرة. علّق ملف المدرس مؤقتًا من شاشة المدرسين أو انقل الحصص لمدرس تاني، وبعدها كرّر العملية.',
+};
 
 /** رسالة الخادم بتتوجه للخانة المسؤولة عنها، عشان الخطأ يظهر جنبها مش فوق الجدول. */
 function fieldForError(e: unknown, shown: string): 'name' | 'username' | 'email' | 'password' {
@@ -82,7 +88,8 @@ export function Users({ meId }: { meId: string }) {
       return { ok: true };
     } catch (e) {
       // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
-      if (reloadOnConflict && e instanceof HttpError && e.status === 409) {
+      // تعارض النسخة بس هو اللي بيعمل إعادة تحميل؛ منع قاعدة عمل (٤٠٩ بسبب منظم) بيظهر نصه زي ما هو.
+      if (reloadOnConflict && isStaleConflict(e)) {
         setNeedsReload(true);
         if (await load()) setMsg(conflictMessage);
       } else setMsg(errorText(e));
@@ -133,11 +140,33 @@ export function Users({ meId }: { meId: string }) {
     patchLock.current = true; setPatching(true);
     try { await fn(); } finally { patchLock.current = false; setPatching(false); }
   };
+  // تعديل واحد على مستخدم: الخطأ بيطلع زي ما هو، وتعارض النسخة بس هو اللي بيعمل إعادة تحميل.
+  const patchNow = async (u: User, body: Partial<User>) => {
+    try {
+      await api('PATCH', `/users/${u.id}`, { ...body, expected_updated_at: u.updated_at }, undefined, GUARD_ERRORS);
+    } catch (e) {
+      if (isStaleConflict(e)) { setNeedsReload(true); await load(); }
+      throw e;
+    }
+  };
   const patch = async (u: User, body: Partial<User>) => {
     if (needsReload) return;
-    // تأكيد صريح بالاسم قبل تعطيل حساب — التعطيل بيقفل الجلسات فورًا
-    if (body.active === false && u.active && !(await ask({ title: `إيقاف حساب ${userLabel(u)}`, body: `${ROLE_LABELS[u.role]} · هيتقفل فورًا وكل جلساته هتتنهي.`, confirmLabel: 'إيقاف الحساب' }))) return;
-    return withPatchLock(() => act(() => api('PATCH', `/users/${u.id}`, { ...body, expected_updated_at: u.updated_at }, undefined, EMAIL_ERRORS), 'اتحفظ.', true));
+    // تأكيد صريح بالاسم قبل تعطيل حساب — التعطيل بيقفل الجلسات فورًا.
+    // الحوار بيفضل مفتوح لحد ما السيرفر يرد: لو المنع رفض الإيقاف، السبب والأعداد المتأثرة بيظهروا جواه.
+    if (body.active === false && u.active) {
+      setMsg(null);
+      const done = await ask({
+        title: `إيقاف حساب ${userLabel(u)}`,
+        body: `${ROLE_LABELS[u.role]} · هيتقفل فورًا وكل جلساته هتتنهي.`,
+        confirmLabel: 'إيقاف الحساب',
+        run: () => withPatchLock(() => patchNow(u, body)),
+        // السبب من سطح الحالة المسجّل: كود مسجّل + تفصيل السيرفر (فيه الأعداد المتأثرة).
+        renderFailure: (f) => <ErrorState code={f.code} detail={f.detail} />,
+      });
+      if (done) { setMsg('اتحفظ.'); await load(); }
+      return;
+    }
+    return withPatchLock(() => act(() => patchNow(u, body), 'اتحفظ.'));
   };
   const saveEmail = (u: User) => {
     if (!emailDraft || emailDraft.id !== u.id) return;
@@ -178,7 +207,7 @@ export function Users({ meId }: { meId: string }) {
   return (
     <section>
       <PageHeader>{'حساب لكل فرد، ومفيش حساب مشترك. التحقق بخطوتين إجباري للمالك والإدارة والمحاسب.'}</PageHeader>
-      {msg && <p className="note">{msg}</p>}
+      {msg && <p className="note" role="status">{msg}</p>}
       {issuedCode && (
         <div className="invoice-state" role="alert">
           <p><strong>كود الاستعادة لـ {issuedCode.name} (بيظهر مرة واحدة بس، فانسخه وسلّمه للشخص نفسه دلوقتي):</strong></p>

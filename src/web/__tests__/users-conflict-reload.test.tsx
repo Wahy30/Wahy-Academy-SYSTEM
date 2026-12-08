@@ -44,7 +44,12 @@ it('reloads users on 409 and sends the fresh version on explicit retry', async (
     expect(reads).toBe(2); expect(toggle().disabled).toBe(true);
     expect(patches).toEqual([{ active: false, expected_updated_at: old }]);
     await act(async () => release(response({ users: [{ ...user, updated_at: fresh }] })));
-    expect(host.textContent).toContain('اتغيّر من حد تاني، حدّثنا القائمة، راجع وجرّب تاني');
+    // ٨ ديسمبر ٢٠٢٦ — عقد اتغيّر بقصد: الحوار بقى بيفضل مفتوح لحد ما السيرفر يرد، فتعارض النسخة بيتقال **جوه الحوار**
+    // (المكان اللي الموظف داس فيه) بدل نص عام فوق الجدول. نفس الأثر بالحرف: إعادة تحميل + زرار تحديث +
+    // إعادة المحاولة بالنسخة الجديدة (`expected_updated_at` = fresh) من غير ما الموظف يشوف نص عام بعيد عن مكانه.
+    // ٨ ديسمبر ٢٠٢٦: النص بيترسم من `ErrorState` بكود مسجّل (`conflict` لتعارض النسخة، `business_rule_block`
+    // لمنع قاعدة عمل) — نفس الجملة اللي كانت بتتعرض، من غير نص حر في الحوار.
+    expect(host.querySelector('dialog')!.textContent).toContain('البيانات اتغيّرت من وقت ما فتحت الصفحة');
     expect(toggle().disabled).toBe(false);
     await act(async () => toggle().click());
     await act(async () => confirmToggle().click());

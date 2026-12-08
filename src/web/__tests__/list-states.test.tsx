@@ -91,7 +91,7 @@ it.each([...cases,taskCase])('$nav: loading, designed empty state, safe Arabic e
   await act(async()=>failure.resolve(response({error:{code:'forbidden',message:RAW}},403)));
   await click(checkError('حسابك ملوش صلاحية يعمل الإجراء ده. كلّم المالك أو المحاسب المسؤول.',label));
   expect(reads).toBe(3);
-  await click(checkError('مش قادر أعرض البيانات دلوقتي. حدّث الصفحة وجرّب تاني، ولو بتتكرر كلّم الإدارة.',label));
+  await click(checkError('مش قادر أعرض البيانات دلوقتي. اضغط «تحديث البيانات» وجرّب تاني، ولو بتتكرر كلّم الإدارة.',label));
   expect(reads).toBe(4);
   await click(checkError('مش قادر أوصل للنظام دلوقتي. اتأكد من الاتصال وجرّب تحديث الصفحة.',label));
   expect(reads).toBe(5);
@@ -112,7 +112,7 @@ it.each(cases)('$nav: label catalog failure shows safe Arabic error and retries 
     return ordinary(p);
   }));
   await open(nav);
-  const retry=checkError('مش قادر أعرض البيانات دلوقتي. حدّث الصفحة وجرّب تاني، ولو بتتكرر كلّم الإدارة.',label),before=labelReads;
+  const retry=checkError('مش قادر أعرض البيانات دلوقتي. اضغط «تحديث البيانات» وجرّب تاني، ولو بتتكرر كلّم الإدارة.',label),before=labelReads;
   expect(before).toBeGreaterThan(0);failLabels=false;
   await click(retry);expect(labelReads).toBeGreaterThan(before);checkEmpty(label);
 });

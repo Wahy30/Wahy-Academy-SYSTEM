@@ -2,7 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { ErrorState } from '../components';
-import { ERROR_CODE_TEXT, errorText, READ_FAIL_TEXT, READ_OFFLINE_TEXT } from '../../shared/error-text';
+import { ERROR_CODE_TEXT, errorText, READ_FAIL_TEXT, READ_OFFLINE_TEXT, RETRY_LABEL } from '../../shared/error-text';
 import type { ApiErrorCode } from '../../contracts/api';
 
 /**
@@ -22,10 +22,13 @@ it('كل كود في السجل، لو الخطأ قراءة، نصه مفيهو
   }
 });
 
-it('نص القراءة الافتراضي هو نص «حدّث الصفحة»، ونص الشبكة هو نص الاتصال', () => {
+it('نص القراءة الافتراضي بينادي على زرار «تحديث البيانات» بنفس اسمه، ونص الشبكة هو نص الاتصال', () => {
   expect(errorText({ code: 'internal', read: true })).toBe(READ_FAIL_TEXT);
   expect(errorText({ code: 'internal', read: true, network: true })).toBe(READ_OFFLINE_TEXT);
   expect(READ_FAIL_TEXT).not.toContain('اتسجلت');
+  // ٨ ديسمبر ٢٠٢٦ (قرار المالك): حالة واحدة بنص واحد — النص لازم ينادي على الزرار اللي جنبه بنفس اسمه،
+  // وإلا الموظف بيقرا تعليمة وزرار تاني بيقول حاجة تانية.
+  expect(READ_FAIL_TEXT).toContain(RETRY_LABEL);
   expect(READ_OFFLINE_TEXT).not.toContain('اتسجلت');
 });
 

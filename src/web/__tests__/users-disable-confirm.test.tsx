@@ -28,7 +28,13 @@ it('تعطيل مستخدم بيسأل تأكيد فيه اسمه في حوار 
   Object.defineProperty(proto, 'close', { configurable: true, writable: true, value: function (this: HTMLDialogElement) { this.removeAttribute('open'); } });
   try {
     await act(async () => root.render(<Users meId="u_owner_fake" />));
-    const toggle = () => Array.from(host.querySelectorAll<HTMLButtonElement>('tbody button')).find((b) => b.textContent === 'إيقاف')!;
+    // ٦٤ (مقصود): الإجراء اتنقل جوّه قايمة الصف واسمه بقى «إيقاف الحساب» — فالتست بيفتح القايمة الأول
+    // ويدوس من جواها، زي ما الموظف بيعمل بالظبط.
+    const toggle = () => {
+      const menu = host.querySelector<HTMLDetailsElement>('tbody td.cell-actions details')!;
+      if (!menu.open) menu.querySelector('summary')!.click();
+      return Array.from(menu.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent === 'إيقاف الحساب')!;
+    };
     const dialogButton = (text: string) => Array.from(host.querySelectorAll<HTMLButtonElement>('dialog button')).find((b) => b.textContent === text)!;
     await act(async () => toggle().click());
     const dialog = host.querySelector('dialog');

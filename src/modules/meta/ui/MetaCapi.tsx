@@ -1,8 +1,9 @@
 // ربط ميتا CAPI والجماهير من شاشة الإعدادات (قاعدة v2.3): للمالك بس، التوكن write-only ومشفر، والاختبار/الإرسال jobs بعد الطلب.
-import { useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { api } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { ErrorState, LoadingState, StatusBadge } from '../../../web/components';
+import { TextField } from '../../../web/form';
 import { formatInstant } from '../../../web/format';
 import { useAct } from '../../conversations/ui/shared';
 import './metaConnection.css';
@@ -24,20 +25,21 @@ const AUD: Record<'paid' | 'current', string> = { paid: 'الأسر اللي د�
 export function MetaCapi() {
   const { resource, reload } = useResource<View>('meta-capi', s => api('GET', path, undefined, s));
   const { act, busy, Feedback } = useAct(reload);
-  const token = useRef<HTMLInputElement>(null);
+  // ٨ ديسمبر ٢٠٢٦: خانة المفتاح بقت `TextField` (controlled) — كانت بتقرا القيمة من الـref بدل state.
   const [f, setF] = useState<Record<string, string>>({});
+  const [token, setToken] = useState('');
   const [confirm, setConfirm] = useState(false);
   const raw = resource.status === 'ready' ? resource.data : null;
   // ردود ناقصة (نسخة قديمة من السيرفر) متكسرش الشاشة.
   const d: View | null = raw ? { ...raw, events: Object.assign({ queued: 0, sent: 0, skipped: 0, failed: 0, last_sent_at: null }, raw.events ?? {}), audiences: Array.isArray(raw.audiences) ? raw.audiences : [] } : null;
   const val = (k: keyof View) => f[k] ?? String((d?.[k] as string | null) ?? '');
-  const field = (k: keyof View) => ({ value: val(k), onChange: (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value }), disabled: busy, dir: 'ltr' as const });
+  const field = (k: keyof View) => ({ value: val(k), onChange: (v: string) => setF({ ...f, [k]: v }), disabled: busy, dir: 'ltr' as const });
   function save(e: FormEvent) {
     e.preventDefault(); if (!d || busy) return;
     const body: Record<string, unknown> = {};
-    const t = token.current?.value.trim() ?? ''; if (t) body.access_token = t;
+    const t = token.trim(); if (t) body.access_token = t;
     for (const k of ['dataset_id', 'waba_id', 'test_event_code', 'paid_audience_id', 'current_audience_id', 'graph_version'] as const) if (f[k] !== undefined) body[k] = f[k].trim() || (k === 'graph_version' ? undefined : null);
-    if (token.current) token.current.value = '';
+    setToken('');
     void act('POST', path, body, 'اتحفظ. اختبر الاتصال.').then(() => setF({}));
   }
   return <section className="card meta-connection" dir="rtl" aria-labelledby="capi-title">
@@ -53,13 +55,13 @@ export function MetaCapi() {
       </dl>
       <p className="hint">{d.has_token ? 'مفتاح الوصول محفوظ ومش بيظهر تاني. سيب الخانة فاضية عشان تحتفظ بالقديم.' : 'مفيش مفتاح محفوظ لسه. اكتب مفتاح الوصول من System User عشان تربط.'}</p>
       <form noValidate className="meta-connection-form" onSubmit={save} autoComplete="off">
-        <label>مفتاح الوصول (Access token) من System User فيه ads_management<input ref={token} dir="ltr" type="password" autoComplete="new-password" minLength={8} maxLength={4096} disabled={busy || !d.key_available} required={!d.has_token} /></label>
-        <label>رقم مجموعة البيانات (Dataset / Pixel)<input inputMode="numeric" pattern="[0-9]{1,32}" required {...field('dataset_id')} /></label>
-        <label>معرّف حساب واتساب للأعمال (WhatsApp Business Account ID) للأحداث اللي جاية من إعلان واتساب<input inputMode="numeric" pattern="[0-9]{0,32}" {...field('waba_id')} /></label>
-        <label>كود اختبار الأحداث (Test event code)، اختياري لأول تجربة<input pattern="[A-Za-z0-9_]{0,40}" {...field('test_event_code')} /></label>
-        <label>رقم جمهور «اللي دفعوا»<input inputMode="numeric" pattern="[0-9]{0,32}" {...field('paid_audience_id')} /></label>
-        <label>رقم جمهور «العملاء الحاليين»<input inputMode="numeric" pattern="[0-9]{0,32}" {...field('current_audience_id')} /></label>
-        <label>Graph API version<input pattern="v[0-9]{1,3}\.0" {...field('graph_version')} /></label>
+        <TextField label="مفتاح الوصول (Access token) من System User فيه ads_management" dir="ltr" type="password" autoComplete="new-password" minLength={8} maxLength={4096} disabled={busy || !d.key_available} required={!d.has_token} value={token} onChange={setToken} />
+        <TextField label="رقم مجموعة البيانات (Dataset / Pixel)" inputMode="numeric" pattern="[0-9]{1,32}" required {...field('dataset_id')} />
+        <TextField label="معرّف حساب واتساب للأعمال (WhatsApp Business Account ID) للأحداث اللي جاية من إعلان واتساب" inputMode="numeric" pattern="[0-9]{0,32}" {...field('waba_id')} />
+        <TextField label="كود اختبار الأحداث (Test event code)، اختياري لأول تجربة" pattern="[A-Za-z0-9_]{0,40}" {...field('test_event_code')} />
+        <TextField label="رقم جمهور «اللي دفعوا»" inputMode="numeric" pattern="[0-9]{0,32}" {...field('paid_audience_id')} />
+        <TextField label="رقم جمهور «العملاء الحاليين»" inputMode="numeric" pattern="[0-9]{0,32}" {...field('current_audience_id')} />
+        <TextField label="Graph API version" pattern="v[0-9]{1,3}\.0" {...field('graph_version')} />
         <button type="submit" disabled={busy || !d.key_available}>{d.configured ? 'حفظ التعديل' : 'حفظ الربط'}</button>
       </form>
       <div className="meta-connection-actions">

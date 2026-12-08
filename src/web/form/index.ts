@@ -5,6 +5,7 @@ export { FormField, type FormFieldProps } from './FormField';
 export { CheckField, type CheckFieldProps } from './CheckField';
 export { RadioField, type RadioFieldProps, type RadioOption } from './RadioField';
 export { TextField, type TextFieldProps } from './TextField';
+export { TextArea, type TextAreaProps } from './TextArea';
 export { FormStatusbar, type FormStatusbarProps, type FormStatusStep } from './FormStatusbar';
 export { RecordStatusBar } from './RecordStatusBar';
 export { FormNotices, type FormNotice, type FormNoticeTone } from './FormNotices';

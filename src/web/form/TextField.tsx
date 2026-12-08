@@ -2,13 +2,18 @@ import { useId, type ReactNode, type Ref } from 'react';
 import { FormField } from './FormField';
 import './form.css';
 
+/**
+ * الاسم: `label` ظاهر، أو `ariaLabel` لقارئ الشاشة لما الليبل بيترسم بره الحقل (عمود تاني في الجدول).
+ * **واحد منهم على الأقل إلزامي** — حقل من غير اسم خالص مالوش معنى لقارئ الشاشة.
+ */
+type TextFieldName = { label: ReactNode; ariaLabel?: string } | { label?: undefined; ariaLabel: string };
+
 /** الخصائص المشتركة بين الحقل القابل للكتابة وحقل القراءة. */
 type TextFieldBase = {
-  label: ReactNode;
   value: string;
   id?: string;
   name?: string;
-  type?: 'text' | 'number' | 'email' | 'tel' | 'search' | 'password';
+  type?: 'text' | 'number' | 'email' | 'tel' | 'search' | 'password' | 'url';
   inputMode?: 'text' | 'numeric' | 'decimal' | 'tel' | 'email' | 'search' | 'url';
   placeholder?: string;
   dir?: 'ltr' | 'rtl' | 'auto';
@@ -42,10 +47,10 @@ type TextFieldBase = {
  * حقل قراءة (`readOnly`): مفيش `onChange` خالص. تمرير `onChange` مع `readOnly` **مرفوض في الـtypes** —
  * حقل «قراءة» بيستقبل كتابة ده تناقض، والسماح بيه بيفتح باب إن حد يكتب على قيمة مش ملكه.
  */
-type ReadOnlyTextFieldProps = TextFieldBase & { readOnly: true; onChange?: never };
+type ReadOnlyTextFieldProps = TextFieldBase & TextFieldName & { readOnly: true; onChange?: never };
 
 /** الحقل العادي: `onChange` إلزامي — حقل قابل للكتابة من غير هاندلر = حقل ميت. */
-type EditableTextFieldProps = TextFieldBase & { readOnly?: boolean; onChange: (value: string) => void };
+type EditableTextFieldProps = TextFieldBase & TextFieldName & { readOnly?: boolean; onChange: (value: string) => void };
 
 export type TextFieldProps = ReadOnlyTextFieldProps | EditableTextFieldProps;
 
@@ -54,7 +59,8 @@ export type TextFieldProps = ReadOnlyTextFieldProps | EditableTextFieldProps;
  * والحقل هنا بيملك `<input>` والوصف بتاعه بس. مفيش منطق تحقق مكرر: `invalid` جاي من الشاشة.
  *
  * ٨ ديسمبر ٢٠٢٦: `onChange` بقى اختياري في حالة `readOnly` بس (كان إلزامي فما كانش فيه حقل قراءة)،
- * و`inputRef` بتنقل المرجع لـ`<input>` — الشاشات اللي بتفوكس على الحقل الغلط عند الخطأ بتحتاجها.
+ * و`inputRef` بتنقل المرجع لـ`<input>`، و`label` بقى اختياري لما فيه `ariaLabel`،
+ * و`type` قبل `url`، و`pattern`/`minLength` بيتنقلوا زي `maxLength`.
  */
 export function TextField({ label, value, onChange, id, name, type = 'text', inputMode, placeholder, dir, required, disabled, readOnly, invalid, autoFocus, maxLength, minLength, pattern, min, max, step, autoComplete, help, error, reason, ariaLabel, labelHidden, onBlur , inputRef }: TextFieldProps) {
   const auto = useId();

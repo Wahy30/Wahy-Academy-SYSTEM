@@ -34,6 +34,8 @@
 .wahy-form-grid-tracks { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--wahy-form-grid-gap); min-inline-size: 0; align-items: start; }
 .wahy-form-grid-item { grid-column: 1 / -1; min-inline-size: 0; }
 .wahy-form-field { display: grid; grid-template-columns: minmax(0,.7fr) minmax(0,1.3fr); gap: var(--wahy-form-field-gap); align-items: start; min-inline-size: 0; }
+/* حقل من غير ليبل ظاهر (الليبل بره، والـ`aria-label` على الحقل): عمود واحد بدل عمود الليبل الفاضي. */
+.wahy-form-field[data-no-label] { grid-template-columns: minmax(0,1fr); }
 .wahy-form-field-label, .wahy-form-field-value { min-inline-size: 0; overflow-wrap: anywhere; }
 /* Override the global label grid so the caption and required marker share one line. */
 .wahy-form-field-label { display: block; font-size: inherit; line-height: inherit; font-weight: 700; color: var(--ink); }

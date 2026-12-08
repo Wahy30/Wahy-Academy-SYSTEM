@@ -85,3 +85,28 @@ describe('TextField — حقل قراءة وref (٨ ديسمبر ٢٠٢٦)', () 
     expect(document.activeElement).toBe(input);
   });
 });
+
+describe('TextField — الاسم والنوع (٨ ديسمبر ٢٠٢٦)', () => {
+  it('ariaLabel لوحده كفاية: الحقل بياخد الاسم، ومفيش ليبل ظاهر ولا عمود ليبل فاضي', () => {
+    act(() => root.render(<TextField ariaLabel="بحث في الأسر" value="" onChange={() => {}} />));
+    const input = host.querySelector<HTMLInputElement>('input')!;
+    expect(input.getAttribute('aria-label')).toBe('بحث في الأسر');
+    expect(host.querySelector('label')).toBeNull();
+    expect(host.querySelector('.wahy-form-field-label')).toBeNull();
+    expect(host.querySelector('.wahy-form-field')!.hasAttribute('data-no-label')).toBe(true);
+  });
+  it('من غير label ولا ariaLabel مرفوض في الـtypes', () => {
+    // @ts-expect-error — حقل من غير اسم خالص مالوش معنى لقارئ الشاشة
+    const bad = <TextField value="" onChange={() => {}} />;
+    expect(bad).toBeTruthy();
+  });
+  it('type="url" وpattern وminLength بيتنقلوا للحقل', () => {
+    act(() => root.render(<TextField label="الرابط" type="url" inputMode="url" pattern="https?://.+" minLength={3} maxLength={200} value="" onChange={() => {}} />));
+    const input = host.querySelector<HTMLInputElement>('input')!;
+    expect(input.type).toBe('url');
+    expect(input.getAttribute('inputmode')).toBe('url');
+    expect(input.getAttribute('pattern')).toBe('https?://.+');
+    expect(input.getAttribute('minlength')).toBe('3');
+    expect(input.getAttribute('maxlength')).toBe('200');
+  });
+});

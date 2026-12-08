@@ -87,9 +87,13 @@ describe('App permission and session boundaries', () => {
     await act(async () => d.resolve(response({}))); expect(host.querySelector('nav')).toBeNull();
   });
   it('clears_data_when_user_changes', async () => {
-    await render(); await click('المستخدمين'); expect(host.querySelector('main h2')).not.toBeNull();
+    // ٨ ديسمبر ٢٠٢٦: العنوان الكبير بقى في شريط المسار مش في main (زي blocks_page_render_without_permission)،
+    // فالدليل على إن صفحة المستخدمين رُسمت هو اسم المسار في الشريط، والدليل على المسح هو محتوى main نفسه.
+    await render(); await click('المستخدمين');
+    expect(host.querySelector('.cp-crumbs')?.textContent ?? '').toContain('المستخدمين');
     me = fakeMe('owner', 'fictional-user-b'); await focus();
-    expect(host.querySelector('main h2')).toBeNull(); expect(host.querySelector('main')?.textContent).toContain('اختر القسم');
+    expect(host.querySelector('.cp-crumbs')?.textContent ?? '').not.toContain('المستخدمين');
+    expect(host.querySelector('main')?.textContent).toContain('اختر القسم');
   });
   it('clears_page_state_after_permission_change', async () => {
     await render(); await click('الإعدادات');

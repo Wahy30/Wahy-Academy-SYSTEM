@@ -83,13 +83,14 @@ describe('aging report screen', () => {
     await act(async () => root.render(<PanelHost page="aging" args={{}} onNavigate={() => {}}><AgingReport me={me('owner')} /></PanelHost>));
     // فلتر العملة والتواريخ بقى في شريط التحكم — التست بيستنى الشريط قبل ما يقرا الحقول.
     await vi.waitFor(async () => { await act(async () => {}); expect(host.querySelector('.wahy-odoo-panel select')).toBeTruthy(); });
-    // 7 ديسمبر 2026: حقول التاريخ بقت مكوّن واحد dd/mm/yyyy (مش input[type=date] اللي بيعرض صيغة المتصفح).
-    const field = (label: string) => host.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+    // ٨ ديسمبر ٢٠٢٦ (قرار أحمد): DateField رجع لتقويم الجهاز الأصلي (type=date) — مفيش كتابة يدوية ولا
+    // placeholder نصي. الهوك الثابت `data-date-field` هو اللي التستات بتسند عليه، والقيمة ISO.
+    const field = (label: string) => host.querySelector<HTMLInputElement>(`input[data-date-field][aria-label="${label}"]`)!;
     // React بيتتبع قيمة الإنبت بنفسه، فالتغيير لازم يعدي على الـsetter الأصلي مش على .value مباشرة.
     const type = (el: HTMLInputElement, v: string) => { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!; set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); };
-    expect(field('من (اختياري)').getAttribute('placeholder')).toBe('يوم/شهر/سنة');
-    await act(async () => type(field('من (اختياري)'), '10/12/2026'));
-    await act(async () => type(field('إلى (اختياري)'), '01/12/2026'));
+    expect(field('من (اختياري)').type).toBe('date');
+    await act(async () => type(field('من (اختياري)'), '2026-12-10'));
+    await act(async () => type(field('إلى (اختياري)'), '2026-12-01'));
     expect(host.textContent).toContain('اختار تواريخ صحيحة');
   });
 });

@@ -126,9 +126,11 @@ export async function requests(me:Me,signal:AbortSignal,cursor?:string,status?:R
   // قرار ٧ ديسمبر ٢٠٢٦ (تعديل): القايمة للقراءة لأي حساب عنده `billing.read` بنطاق all — نفس شرط
   // السيرفر بالحرف (`requireScope` في `listRequests`). الاعتماد والرفض لسه للمالك والأدمن (`canDecide`).
   if(mine?!canRequest(me):!readBilling(me))throw denied();
-  // السيرفر بيرفض أي باراميتر غير family_id/status/limit/cursor — فمفيش count هنا خالص (كان بيرجّع 400 field_unknown).
-  // كان الكود بيبعت count=1 في أول نداء ويستنى 400 عشان يبطّله: طلب فاشل مضمون في كل مرة، والإجمالي «مش متاح» أصلاً.
-  const build=()=>'/billing/payment-requests'+(mine?'/mine':'')+query(cursor,family,status,undefined,false);
+  // السيرفر بقى يقبل count (requests.ts: `['family_id','status','limit','cursor','count']`) ويرجّع `total`
+  // بنفس الفلتر من غير المؤشر لما نطلب count=1 — قرار 7 ديسمبر 2026. التعليق القديم اللي كان بيمنع الطلب
+  // (400 field_unknown) بقى قديم، والنداء كان لسه بيتبني بـwithCount=false فكارت «إجمالي الطلبات بالفلتر»
+  // كان بيقول «مش متاح» على طول (عيب 8 ديسمبر 2026 المقيس على الستيدج).
+  const build=(withCount:boolean)=>'/billing/payment-requests'+(mine?'/mine':'')+query(cursor,family,status,undefined,withCount);
   return pageWithTotal<PaymentRequest>(build,signal,r=>facts(r)&&validAmount(r.amount)&&requestStatuses.includes(r.status)&&typeof r.created_by==='string'&&typeof r.paid_at==='string'&&typeof r.created_at==='string'&&(r.confirmed_payment_reference==null||validPaymentReference(r.confirmed_payment_reference))&&allocationsMatch(r.allocations,r.amount)&&(!family||r.family_id===family)&&(!status||r.status===status)&&(!mine||r.created_by==='user:'+me.user.id));
 }
 export async function reasons(me:Me,signal:AbortSignal){

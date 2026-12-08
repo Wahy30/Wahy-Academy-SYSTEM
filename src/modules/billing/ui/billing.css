@@ -110,6 +110,16 @@
 .billing-screen input,.billing-screen select,.billing-form input,.billing-form select,.billing-dialog select,.billing-dialog textarea { border-color:var(--border); color:var(--ink); }
 .billing-scroll { max-height:65vh; overflow:auto; border-color:var(--border);  scrollbar-gutter: stable; }
 .billing-scroll .screen-table-scroll { overflow:visible; }
+/* عيب 8 ديسمبر 2026 (مقيس على الستيدج عند ١٩٢٠): رأس جدول الفواتير مش بيثبت. السبب إن `.screen-table-scroll`
+   عليها `overflow-x:auto` (list.css)، وبالقاعدة لما محور يبقى auto التاني `visible` بيتحسب auto كمان —
+   فبقت scrollport رأسي بارتفاع تلقائي مش بيتمرر أبدًا (scrollHeight = clientHeight = 2693)، والـth الـsticky
+   مالوش scrollport حيّ، والصفحة هي اللي بتتمرر فالرأس بيمشي (top = -1387 بعد سكرول 1500px).
+   على الديسكتوب أعمدة الليست بتلف بدل السكرول الأفقي (1890aa8d)، فالحاوية مش محتاجة تمرير: بترجع عادية،
+   والرأس بيلتصق تحت الشريط العلوي وشريط التحكم — نفس قاعدة list.css لصفحات الليست بالحرف. */
+@media (min-width: 901px) {
+  .billing-screen .screen-table-scroll { overflow: visible; }
+  .billing-screen .screen-table-scroll .lv-table thead th { inset-block-start: calc(var(--shell-bar-h, 46px) + var(--cp-h, 0px)); }
+}
 .billing-scroll table { border-collapse:separate; border-spacing:0; overflow:visible; }
 .billing-scroll th { position:sticky; inset-block-start:0; z-index:1; }
 .billing-scroll td,.billing-scroll th { font-size:14px; line-height:1.5; padding:.55rem .65rem; white-space:normal; overflow-wrap:anywhere; vertical-align:middle; }

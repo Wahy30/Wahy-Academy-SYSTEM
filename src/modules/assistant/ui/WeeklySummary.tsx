@@ -9,7 +9,7 @@ interface Summary { id: string; body: string | null; status: string; created_at:
 const latinDigits = (s: string) => s.replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6f0));
 /** علامات ماركداون خام (**نقطة**، -، •، #) مكانها التنسيق مش الشاشة — بتتشال واللي بين النجوم بيتقفل. */
 function SummaryLine({ text }: { text: string }) {
-  const clean = latinDigits(text).replace(/^[\s#>-]*/, '').replace(/^\d+[.)]\s*/, '');
+  const clean = latinDigits(text).replace(/^[\s#>-]*/, '').replace(/^[*•]\s+/, '').replace(/^\d+[.)]\s*/, '');
   const parts = clean.split(/(\*\*[^*]+\*\*)/g).filter(Boolean);
   return <li>{parts.map((part, i) => part.startsWith('**') && part.endsWith('**') && part.length > 4
     ? <strong key={i}>{part.slice(2, -2)}</strong>

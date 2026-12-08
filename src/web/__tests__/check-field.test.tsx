@@ -42,6 +42,18 @@ describe('CheckField — الحقل المشترك للـcheckbox', () => {
     expect(css).toMatch(/\.wahy-check-field-label \{[^}]*min-block-size: 44px[^}]*min-inline-size: 44px/);
     expect(css).toMatch(/\.wahy-check-field-label input\[type="checkbox"\] \{[^}]*min-block-size: auto/);
   });
+  // ٨ ديسمبر ٢٠٢٦: صفوف جدول الصلاحيات كانت ٤٦/٥٤px بسبب الـ32px على اللابل جوه الخلية.
+  // القرار: الخلية جدول سياق كثيف — اللابل مالوش min-block-size على المؤشر الدقيق،
+  // وهدف اللمس ٤٤px يفضل على coarse (والقاعدة اللي فوق بتثبته).
+  it('اللابل جوه خلية جدول: مفيش min-block-size على الماوس، و٤٤px بتفضل على اللمس', () => {
+    const css = readFileSync(new NodeURL('../form/form.css', import.meta.url), 'utf8');
+    expect(css).toMatch(/@media \(pointer: fine\) \{\s*:is\(td, th\) \.wahy-check-field-label \{ min-block-size: 0; \}/);
+    // الـ٤٤px لسه في بلوك اللمس، ومفيش قاعدة تانية بتلغيها.
+    expect(css).toMatch(/@media \(pointer: coarse\) \{\s*\.wahy-check-field-label \{ min-block-size: 44px; min-inline-size: 44px; \}/);
+    // ومفيش حشو زيادة على الخلية نفسها في القاعدة دي.
+    const fine = css.slice(css.indexOf('@media (pointer: fine)'));
+    expect(fine.slice(0, fine.indexOf('}') + 2)).not.toMatch(/padding/);
+  });
 });
 
 describe('CheckField — layout', () => {

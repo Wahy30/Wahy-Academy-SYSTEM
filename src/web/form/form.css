@@ -202,6 +202,13 @@
 @media (pointer: coarse) {
   .wahy-check-field-label { min-block-size: 44px; min-inline-size: 44px; }
 }
+/* (inventory) خلية جدول سياق كثيف: الوحدة فيه ارتفاع الصف مش هدف اللمس. الـ32px على اللابل كانت
+   بتضيف ١٢px لكل صف في جدول الصلاحيات (صف ٤٦px بدل ~٣٤). على المؤشر الدقيق (ماوس) اللابل جوه
+   td/th مالوش min-block-size؛ وعلى اللمس الـ٤٤px بتفضل زي ما هي من غير أي حشو زيادة على الخلية.
+   ملاحظة: الإشارة هي `pointer` الأساسية — لابتوب بماوس = دقيق حتى لو شاشته تاتش. */
+@media (pointer: fine) {
+  :is(td, th) .wahy-check-field-label { min-block-size: 0; }
+}
 .wahy-check-field-label input[type="checkbox"] { inline-size: 1.05rem; block-size: 1.05rem; min-inline-size: 1.05rem; min-block-size: auto; margin: 0; accent-color: var(--brand); }
 .wahy-check-field[data-disabled] .wahy-check-field-label { cursor: not-allowed; color: var(--muted); }
 .wahy-check-field-reason { color: var(--muted); font-size: .78rem; }

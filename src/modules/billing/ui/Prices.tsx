@@ -11,7 +11,7 @@ import { formatDate } from '../../../web/format';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { canConfirmPrices, canTogglePackages, confirmPrice, createPackage, createPrice, loadPrices, setPackageActive, withdrawPrice, type PackageView, type PriceView, type PricesData } from './prices-client';
 import { DateField } from '../../../web/components';
-import { TextField } from '../../../web/form';
+import { FormNotices, TextField } from '../../../web/form';
 // مقياس 7 ديسمبر: ساري أخضر · هيبدأ تيل · قديم محايد.
 const STATE_TONES: Record<string, 'success' | 'info' | 'neutral'> = { current: 'success', scheduled: 'info', past: 'neutral' };
 
@@ -27,7 +27,7 @@ export function Prices({ me }: { me: Me }) {
   }
   return <section className="billing-screen">
     <PageHeader><p className="billing-intro">كل سعر بيتسجل كنسخة جديدة بتاريخ بداية، والقديم بيفضل في السجل. الاشتراك بياخد السعر الساري يوم بدايته، والفاتورة في التشغيل الفعلي محتاجة سعر متأكد من المالك.</p></PageHeader>
-    {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
+    {notice && <FormNotices items={[{ key: 'notice', tone: 'neutral', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
     <Result resource={resource} reload={reload}>{(d) => <>
       <AddPackage me={me} busy={busy} onSave={(body) => act(() => createPackage(me, body), 'الباقة اتضافت. ضيف لها سعر من «سعر جديد».')} />
       <AddPrice me={me} data={d} busy={busy} onSave={(body) => act(() => createPrice(me, body), 'السعر اتسجل. محتاج تأكيد المالك.')} />

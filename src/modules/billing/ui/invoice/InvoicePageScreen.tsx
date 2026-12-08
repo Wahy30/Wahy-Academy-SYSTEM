@@ -225,7 +225,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
       </form>}
       {returnOpen && <div className="screen-actions" role="group" aria-label="إرجاع الفاتورة لمسودة"><TextField label="سبب الإرجاع" value={reason} onChange={setReason} /><button type="button" className="billing-danger" disabled={reason.trim().length < 3 || busy} title={busy?'الطلب شغّال…':reason.trim().length<3?'اكتب سبب الإرجاع (٣ حروف على الأقل).':undefined} onClick={() => void act(async () => { const r = await returnToDraft(me, id, reason.trim()); if (onEditDraft) onEditDraft(doc!.family_id, r.draft_id); return r; }, 'الفاتورة رجعت لمسودة.').then(() => { setReturnOpen(false); setReason(''); })}>تأكيد الإرجاع لمسودة</button><button type="button" className="link" onClick={() => setReturnOpen(false)}>تراجع</button></div>}
       {deleteOpen && isDraft && <div className="screen-actions" role="group" aria-label="إخفاء المسودة">
-        <p className="billing-notice">الإخفاء بيشيل المسودة من القايمة ومش هتظهر تاني. لو عايز يفضل أثرها ظاهر في السجل، استخدم «إلغاء المسودة». في الحالتين بيسيب صف تدقيق باسم اللي عملها والوقت.</p>
+        <FormNotices items={[{ key: 'hide-draft', tone: 'neutral', content: 'الإخفاء بيشيل المسودة من القايمة ومش هتظهر تاني. لو عايز يفضل أثرها ظاهر في السجل، استخدم «إلغاء المسودة». في الحالتين بيسيب صف تدقيق باسم اللي عملها والوقت.' }]} />
         <button type="button" className="billing-danger" disabled={busy} onClick={() => void act(async () => {
           const r = await api<{ deleted?: unknown }>('DELETE', '/billing/invoice-drafts/' + (data as { draft: DraftDoc }).draft.id);
           return r;

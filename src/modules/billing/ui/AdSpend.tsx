@@ -4,6 +4,7 @@ import './billing.css';
 import { useState } from 'react';
 import { errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
+import { FormNotices } from '../../../web/form';
 import { PageHeader, EmptyState } from '../../../web/components';
 import { StatusPill } from '../../../web/status/StatusPill';
 import { ListView } from '../../../web/list/ListView';
@@ -96,7 +97,7 @@ function AdSpendDetail({ me, id, write, onBack }: { me: Me; id: string; write: b
   }
   return <ScreenContainer className="billing-screen" width="reading">
     <div className="screen-heading"><div><h2>مستند صرف إعلاني</h2><p className="billing-intro">مستند واحد بقيده المحاسبي لو اترحّل.</p></div><button type="button" className="billing-secondary" onClick={onBack}>رجوع للقايمة</button></div>
-    {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
+    {notice && <FormNotices items={[{ key: 'notice', tone: 'neutral', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
     <Result resource={detail.resource} reload={detail.reload}>{(r) => <>
       <dl className="payroll-facts">
         <div><dt>اليوم</dt><dd>{formatDate(r.day)}</dd></div>

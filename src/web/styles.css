@@ -132,32 +132,21 @@ dl { margin: 0; }
 
 /* ---------- الهيكل: قايمة جانبية + محتوى ---------- */
 .shell { min-height: 100vh; display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); }
-.sidebar { position: sticky; top: 0; height: 100vh; overflow-y: auto; background: linear-gradient(180deg, var(--sidebar) 0, color-mix(in srgb, var(--wahy-primary) 80%, var(--c-text-strong)) 100%); color: var(--sidebar-ink); display: flex; flex-direction: column; border-inline-end: 1px solid color-mix(in srgb, var(--c-on-primary) 5%, transparent); scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--c-on-primary) 15%, transparent) transparent; }
 .sidebar-brand { display: flex; align-items: center; gap: .75rem; padding: 1.2rem 1.25rem 1rem; border-bottom: 1px solid color-mix(in srgb, var(--c-on-primary) 7%, transparent); }
 .sidebar-brand img { width: 42px; height: 42px;  object-fit: contain; background: transparent; }
 .sidebar-brand strong { display: block; color: var(--c-on-primary); font-size: 1.02rem; line-height: 1.3; }
 .sidebar-brand span { font-size: .76rem; color: var(--c-paid-fg); }
-.sidebar nav { display: grid; gap: .1rem; padding: .75rem .75rem 1rem; }
-.nav-group { margin: .9rem .6rem .35rem; font-size: .72rem; font-weight: 700; letter-spacing: .04em; color: var(--c-paid-fg); }
-.nav-group:first-child { margin-top: .2rem; }
-.sidebar nav button { width: 100%; justify-content: flex-start; gap: .7rem; background: transparent; border: 0; box-shadow: none; color: var(--sidebar-ink); font-weight: 500; font-size: .9rem; padding: .55rem .75rem; min-height: 40px; border-radius: 9px; white-space: normal; text-align: start; }
-.sidebar nav button svg { flex: none; opacity: .8; }
-.sidebar nav button:hover:not(:disabled) { background: color-mix(in srgb, var(--c-on-primary) 6%, transparent); color: var(--c-on-primary); }
 .sidebar nav button.active { background: color-mix(in srgb, var(--c-on-primary) 9%, transparent); color: var(--c-on-primary); font-weight: 700; box-shadow: inset -3px 0 0 var(--gold); }
 .sidebar nav button.active svg { opacity: 1; color: var(--c-gold-line); }
-.sidebar-foot { margin-top: auto; padding: .9rem 1.25rem 1.2rem; border-top: 1px solid color-mix(in srgb, var(--c-on-primary) 7%, transparent); font-size: .75rem; color: var(--c-paid-fg); }
 .content { min-width: 0; display: flex; flex-direction: column; }
-.topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 1rem; min-height: 64px; padding: .6rem 2rem; background: color-mix(in srgb, var(--c-on-primary) 90%, transparent); backdrop-filter: saturate(1.4) blur(8px); border-bottom: 1px solid var(--border); }
 .topbar-title { flex: 1; min-width: 0; }
 .topbar-title .crumb { display: block; font-size: .75rem; color: var(--muted); font-weight: 600; }
 .topbar-title strong { font-size: 1.05rem; color: var(--ink); }
-.user-chip { display: flex; align-items: center; gap: .6rem; padding: .25rem .35rem .25rem .8rem; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); }
 .avatar { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--brand); color: var(--c-on-primary); font-weight: 700; font-size: .9rem; flex: none; }
 .who { display: grid; line-height: 1.25; font-size: .85rem; color: var(--ink); font-weight: 600; }
 .who small { color: var(--muted); font-weight: 500; font-size: .74rem; }
 .topbar button.logout { background: var(--surface); color: var(--ink-2); border-color: var(--border-strong); min-height: 36px; padding: .4rem .85rem; }
 .topbar button.logout:hover:not(:disabled) { color: var(--danger); border-color: var(--c-critical-border); background: var(--danger-soft); }
-.logo-sm { height: 40px; }
 
 /* ---------- عناوين الشاشات والفلاتر ---------- */
 .screen-heading, .screen-actions, .screen-filters { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
@@ -285,7 +274,6 @@ button.kpi:hover:not(:disabled) { background: var(--surface); border-color: var(
 /* ---------- الموبايل ---------- */
 @media (max-width: 960px) {
   .shell { grid-template-columns: minmax(0, 1fr); }
-  .topbar { padding: .5rem 1rem; }
   main { padding: 1.1rem 1rem 7rem; }
 }
 
@@ -401,8 +389,6 @@ td a.start-lesson { margin-top: 0; min-height: 36px; padding: .35rem .9rem; }
 
 .named-id { display: inline-block; max-width: 12ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; overflow-wrap: normal; margin-top: 0; }
 /* الكود بيفضل في الـDOM (title وaria وقراءة الشاشة) لكن مش بيتعرض: بيظهر بدله النص من data-label */
-.id-label { font-size: 0; }
-.id-label::after { content: attr(data-label); font-size: .9rem; }
 .named-id-only { font-size: .8rem; max-width: 20ch; color: inherit; }
 
 /* موبايل: أهداف لمس لا تقل عن ٤٤px للأزرار والروابط الصغيرة (مراجعة 390px) */
@@ -420,22 +406,18 @@ td a.start-lesson { margin-top: 0; min-height: 36px; padding: .35rem .9rem; }
   /* المساعد على الموبايل أيقونة في الشريط العلوي (قرار أحمد 5 ديسمبر) — مفيش زر طافي، فمفيش موضع هنا. */
   .invoice-choice { min-height: 44px; display: flex; align-items: center; gap: .6rem; }
   .invoice-choice input[type="checkbox"] { width: 28px; height: 28px; flex: none; }
-  .bidi-ltr { direction: ltr; unicode-bidi: isolate; display: inline-block; }
   .sales-board button + button, .sales-board .named-id { margin-block: .15rem; }
 }
 
 /* الـ id النصي يفضل في الـ DOM (title/aria) لكن مش ظاهر؛ القواعد دي لازم تكسب على .ref-link (font-size !important) والـ max-width */
 button.ref-link.id-label { font-size: 0 !important; max-width: none !important; overflow: visible !important; }
 button.ref-link.id-label::after { font-size: .9rem; font-family: inherit; }
-.id-label[data-label=""]::after { content: none; }
 
 /* B8: سطر سبب تعطيل الزرار — نص مقروء في الواجهة، ولون تحذيري للحالات الخطيرة. */
 .disabled-reason { margin: 4px 0; color: var(--warning, var(--c-gold-ink)); font-size: .92em; }
 .disabled-reason.warn { background: var(--warning-soft, var(--c-gold-soft)); padding: 4px 8px; border-radius: 6px; }
 
 /* أيقونات الأقسام (مجموعة B): 24px في السايدبار و32px على الكروت، بدون tint/filter. */
-.nav-group { display: flex; align-items: center; gap: .5rem; }
-.nav-group img { width: 24px; height: 24px; flex: 0 0 24px; }
 .section-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .75rem; margin-block-end: 1rem; }
 .section-card { display: flex; align-items: center; gap: .6rem; padding: .75rem .9rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); font-weight: 700; color: var(--brand); text-align: start; }
 .section-card img { width: 32px; height: 32px; flex: 0 0 32px; }
@@ -576,9 +558,6 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .shell-all-pages { display: none; }
 /* القوايم المخفية بـ hidden لازم تختفي فعلاً: قاعدة display: grid بتغلب [hidden] الافتراضي */
 .shell-drop[hidden], .shell-all-pages[hidden] { display: none; }
-.shell-apps { position: relative; flex: none; }
-.shell-apps-menu { inset-inline-start: 0; min-width: 13rem; }
-.shell-apps-menu button { text-align: start; }
 /* توزيع أعمدة قايمة الفواتير بقى في الكومبوننت المشترك (طلب أحمد 7 ديسمبر 2026):
    `ListView` بيعلّم العمود المرن بـ`grow`، و`list.css` بتعمل `data-sizing="content"` (عرض بالمحتوى + الباقي للعمود المرن).
    الكتلة اللي كانت هنا (تخطيط ثابت + عروض ثابتة + ellipsis لكل خلية، عيب QA 5 ديسمبر) اتشالت:
@@ -624,18 +603,13 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
    الشاشات اللي مالهاش شريط تحكم (زي إصدار فاتورة) كانت بتفضل من غير أي عنوان ظاهر —
    header.screen-heading كان 1px وx بره الشاشة. دلوقتي PageHeader بيرسم عنوانه لما الشاشة مش في وضع الليست. */
 .screen-heading > div > h2.screen-title { position: static; width: auto; height: auto; margin: 0; padding: 0; overflow: visible; clip-path: none; white-space: normal; border: 0; font-size: 1.35rem; }
-.billing-drafts-pager { display: inline-flex; align-items: center; gap: .35rem; margin-inline-start: .5rem; font-size: .8rem; font-weight: 600; }
 .stale-banner { position: fixed; inset-block-start: .75rem; inset-inline: 50%; transform: translateX(50%); z-index: 90; display: flex; align-items: center; gap: .5rem; background: var(--c-critical-text); color: var(--c-on-primary); padding: .6rem .9rem; border-radius: 10px; font-size: .85rem; box-shadow: var(--shadow-md, 0 10px 24px color-mix(in srgb, var(--c-text-strong) 20%, transparent)); }
 .stale-banner button { background: var(--c-on-primary); color: var(--c-critical-text); border: 0; border-radius: 8px; padding: .3rem .7rem; font-weight: 700; }
 /* قرار أحمد 7 ديسمبر 2026: خلية الأسرة بتلف بدل nowrap — العمود المرن بيلف على 1100 بدل سكرول أفقي.
    باقي أعمدة الجدول (المبالغ والتواريخ) سطر واحد عن طريق `list.css`: `tbody td:not(.lv-grow){white-space:nowrap}`. */
 .billing-cell { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem; min-width: 0; overflow: hidden; }
-.billing-cell-actions { display: flex; flex-wrap: wrap; gap: .25rem; justify-content: flex-end; }
 
 /* شريط أودو: قوايم الأقسام صف واحد أفقي جوه النافبار (عيب 5 ديسمبر: كانت بتتراص أعمدة فوق عنوان الصفحة وتغطي الفلاتر) */
-.o_main_navbar { display: flex; flex-wrap: nowrap; align-items: center; }
-.o_main_navbar .o_menu_sections { display: flex !important; flex-direction: row !important; align-items: center; flex-wrap: nowrap; min-width: 0; overflow: hidden; }
-.o_main_navbar .o_menu_sections > * { flex: 0 0 auto; white-space: nowrap; }
 
 /* Mobile: compact controls fit on one row when space allows; never clip the section name when space is tighter. */
 @media (max-width: 900px) {
@@ -662,13 +636,8 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .shell-drop-group button { padding-inline-start: 1.2rem; }
 
 /* ---------- الشاتر الموحد (قرار الأغلبية 5 ديسمبر 2026): عمود يمين فوق 1400px، وتحت الفورم تحت كده ---------- */
-.invoice-doc-layout { display: block; }
-.invoice-doc-layout > .invoice-chatter-col { margin-block-start: 1rem; }
 @media (min-width: 1401px) {
-  .invoice-doc-layout { display: grid; grid-template-columns: 360px minmax(0, 1fr); align-items: start; gap: 1rem; }
   /* في RTL أول مسار جريد على اليمين: الشاتر في المسار الأول والفورم في التاني، وترتيب الـDOM بيفضل الفورم الأول */
-  .invoice-doc-layout > .invoice-chatter-col { grid-column: 1; grid-row: 1; margin-block-start: 0; }
-  .invoice-doc-layout > .invoice-main-col { grid-column: 2; grid-row: 1; min-width: 0; }
   .invoice-chatter-col .chatter { position: sticky; top: calc(var(--shell-bar-h) + .75rem); }
 }
 /* قرار 7 ديسمبر 2026 (شريط سكرول بيظهر في عمود الشاتر على شاشة أحمد ومش في هيَدلس): كل مقاسات

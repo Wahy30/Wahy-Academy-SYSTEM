@@ -57,12 +57,6 @@
       "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
     },
     {
-      "path": "src/modules/billing/ui/LedgerAccounts.tsx",
-      "legacy": 0,
-      "alerts": 1,
-      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
-    },
-    {
       "path": "src/modules/billing/ui/LedgerAudit.tsx",
       "legacy": 0,
       "alerts": 1,

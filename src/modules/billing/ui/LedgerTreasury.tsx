@@ -5,7 +5,7 @@ import { HttpError, api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { Result, Table } from './parts';
 
-import { TextField } from '../../../web/form';
+import { FormNotices, TextField } from '../../../web/form';
 import { PageHeader, LabelSelect, MonthField, UnavailablePage, DateField } from '../../../web/components';
 import { ListView } from '../../../web/list/ListView';
 import { canChangePeriodLock, canReadLedgerScreen } from './ledger-reports-client';
@@ -74,7 +74,7 @@ export function LedgerTreasury({ me }: { me: Me }) {
   // نفس الخيارات اللي كانت بتتكتب بالإيد، بس كبيانات تروح لـ`LabelSelect` المشترك.
   const accOpts = (a: Cash[]) => a.map((x) => ({ key: x.account_id, label: x.number ? x.number + ' ' + x.label : x.label }));
   return <ScreenContainer className="billing-screen" width="reading">
-    {!owner && <p className="billing-notice" role="status">الكتابة في الشاشة دي للمالك بس — اللي ظاهر لحسابك للقراءة.</p>}
+    {!owner && <FormNotices items={[{ key: 'owner-only', tone: 'neutral', role: 'status', content: 'الكتابة في الشاشة دي للمالك بس — اللي ظاهر لحسابك للقراءة.' }]} />}
     <PageHeader><p className="billing-intro">رصيد أول المدة، التحويل بين حسابين، ورسوم البوابة على الدفعة. كل عملة لوحدها (جنيه ودولار مش بيتجمعوا).</p></PageHeader>
     {notice && <p ref={noticeRef} tabIndex={-1} role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <Result resource={accounts.resource} reload={accounts.reload}>{(a) => <>
@@ -100,7 +100,7 @@ export function LedgerTreasury({ me }: { me: Me }) {
           <TextField label="المبلغ" dir="ltr" inputMode="decimal" value={tAmt} onChange={setTAmt} />
           <DateField label="التاريخ" value={tDay} onChange={setTDay} />
         </div>
-        {tFrom !== '' && tFrom === tTo && <p role="alert" className="billing-notice">اختار حسابين مختلفين.</p>}
+        {tFrom !== '' && tFrom === tTo && <FormNotices items={[{ key: 'same-account', tone: 'neutral', role: 'alert', content: 'اختار حسابين مختلفين.' }]} />}
         {/* الزرار المقفول لازم يقول ناقص إيه (قاعدة أحمد: الإجراء غير الجاهز يظهر بسبب ظاهر) */}
         <MissingLine items={tMissing} busy={busy} blocked={tFrom !== '' && tFrom === tTo} />
         <button type="button" disabled={!owner || busy || !tFrom || !tTo || tFrom === tTo || t === null || t <= 0 || !tDay} onClick={() => void run(async () => { await api('POST', '/billing/ledger/transfers', { transfer_id: tId.current, from_account_id: tFrom, to_account_id: tTo, currency: tCur, amount: t, posting_date: tDay }); tId.current = ulidLike(); setTAmt(''); }, 'اتسجّل التحويل.')}>تحويل</button>

@@ -16,7 +16,7 @@ import { voidReasons, type VoidReason } from './payroll-client';
 import { canPayStaffPayroll, canSettleStaffPayroll, confirmStaffPayroll, listStaffPayroll, payStaffPayroll, staffPayrollDetail, voidStaffPayroll, type StaffPayrollDetail, type StaffPayrollRow } from './staff-payroll-client';
 import { DateField } from '../../../web/components';
 import { ScreenContainer } from '../../../web/ViewContainer';
-import { TextField } from '../../../web/form';
+import { FormNotices, TextField } from '../../../web/form';
 import { LabelSelect } from '../../../web/components';
 import { usePanelHistory } from '../../../web/use-panel-history';
 
@@ -38,7 +38,7 @@ function Actions({ me, d, onDone }: { me: Me; d: StaffPayrollDetail; onDone: () 
   }
   const signal = () => new AbortController().signal;
   return <>
-    {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
+    {notice && <FormNotices items={[{ key: 'notice', tone: 'neutral', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
     {d.status === 'draft' && <>
       {!settle && <><button type="button" className="primary-action" disabled {...reasonAttrs(SETTLE_OWNER_ONLY, 'staff-payroll-settle-reason')}>اعتماد الاستحقاق</button><DisabledReason id="staff-payroll-settle-reason">{SETTLE_OWNER_ONLY}</DisabledReason></>}
       {settle && review !== 'confirm' && <button type="button" className="primary-action" disabled={busy} onClick={() => setReview('confirm')}>مراجعة الاعتماد</button>}

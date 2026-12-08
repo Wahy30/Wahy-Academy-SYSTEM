@@ -10,7 +10,7 @@ import { ListView } from '../../../web/list/ListView';
 import { EmptyState, PageHeader, UnavailablePage } from '../../../web/components';
 import { canChangePeriodLock, canReadLedgerReports } from './ledger-reports-client';
 import { ScreenContainer } from '../../../web/ViewContainer';
-import { CheckField } from '../../../web/form';
+import { FormNotices, CheckField } from '../../../web/form';
 import { TextField } from '../../../web/form';
 import { LabelSelect } from '../../../web/components';
 
@@ -45,7 +45,7 @@ export function LedgerAccounts({ me }: { me: Me }) {
   useToolbar({ search: { label: 'بحث بالرقم أو الاسم', value: q, onChange: setQ, placeholder: '1040 أو مدينو الرسوم' } }, JSON.stringify([q, owner, busy]));
   return <ScreenContainer className="billing-screen" width="reading">
     <PageHeader><p className="billing-intro">الحسابات اللي الفلوس بتتحرك فيها (نقدية، بنك، بوابة دفع، محافظ). مفيش حذف: الحساب بيتوقف بس، وحركاته القديمة تفضل. الإضافة والإيقاف للمالك بس.</p></PageHeader>
-    {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
+    {notice && <FormNotices items={[{ key: 'notice', tone: 'neutral', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
     <section className="billing-panel" aria-label="الحسابات">
       <Result resource={resource} reload={reload}>{(r) => { const needle = browserSearchKey(q); const rows = needle === '' ? r.accounts : r.accounts.filter((a) => browserSearchKey((a.number ?? '') + ' ' + (a.label ?? '')).includes(needle)); return <ListView label="شجرة الحسابات" rows={rows} rowKey={a=>a.account_id} tableLayout="plain" tableAdapter={Table} empty={<EmptyState message="مفيش حسابات على البحث ده."/>} columns={[
         {key:'number',label:'الرقم',headerScope:'col',dir:'ltr',render:a=>a.number ?? 'مش متاح'},
@@ -65,7 +65,7 @@ export function LedgerAccounts({ me }: { me: Me }) {
         <LabelSelect label="النوع" allowEmpty={false} value={type} onChange={setType} options={Object.keys(TYPES).map((k) => ({key:k,label:TYPES[k]}))}/>
         {type === 'asset' && <CheckField ariaLabel="حساب نقدي (بيستقبل ويدفع فلوس: نقدية، بنك، بوابة، محفظة)" checked={cashType} onChange={setCashType} label="حساب نقدي (بيستقبل ويدفع فلوس: نقدية، بنك، بوابة، محفظة)" />}
       </div>
-      {code !== '' && !validCode(code) && <p role="alert" className="billing-notice">الكود حروف إنجليزي صغيرة وأرقام و_ بس.</p>}
+      {code !== '' && !validCode(code) && <FormNotices items={[{ key: 'bad-code', tone: 'neutral', role: 'alert', content: 'الكود حروف إنجليزي صغيرة وأرقام و_ بس.' }]} />}
       {why !== '' && <p className="hint" role="status">الزر مقفول: {why}</p>}
       <button type="button" disabled={busy || !canAdd} onClick={() => void create()}>إضافة</button>
     </section>}

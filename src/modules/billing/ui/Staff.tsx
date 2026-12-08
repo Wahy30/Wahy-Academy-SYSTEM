@@ -15,7 +15,7 @@ import { DateField } from '../../../web/components';
 import { ScreenContainer } from '../../../web/ViewContainer';
 import { useConfirm } from '../../../web/dialog';
 import { usePanelHistory } from '../../../web/use-panel-history';
-import { CheckField } from '../../../web/form';
+import { FormNotices, CheckField } from '../../../web/form';
 import { TextField } from '../../../web/form';
 import { LabelSelect } from '../../../web/components';
 
@@ -90,7 +90,7 @@ export function Staff({ me, onOpenPayroll }: { me: Me; onOpenPayroll?: () => voi
   return <ScreenContainer className="billing-screen" width="reading">
     {dialogNode}
     <PageHeader><p className="billing-intro">بطاقة كل عامل: القسم والوظيفة والتليفون وتاريخ التعيين والحالة. المرتب بيتسجل في {onOpenPayroll ? <button type="button" className="link" onClick={onOpenPayroll}>مرتبات العاملين</button> : 'مرتبات العاملين'}، مش هنا.</p></PageHeader>
-    {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
+    {notice && <FormNotices items={[{ key: 'notice', tone: 'neutral', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
     <Result resource={departments.resource} reload={departments.reload}>{(depts) => <>
       {/* QA 5 ديسمبر: تغيير القسم مبيقفلش فورم الإضافة — الفورم كان بيختفي أول ما تختار القسم */}
       {!canEdit && <p className="hint">تعديل بطاقات العاملين للمالك والأدمن بس. كلّم المالك لو فيه بيانات ناقصة.</p>}

@@ -189,7 +189,7 @@ function PeriodClose({ me }: { me: Me }) {
       {c.issues.length>0 && <div className="billing-panel-inner">
         <h4>تقرير الفروق</h4>
         <p className="hint">كل سطر مستند مش مطابق لدفتر الحسابات. التاريخ لوحده مش سبب تعارض — اللي بيمنع الغلط هو المبلغ والعملة والطرف والحساب.</p>
-        <ListView label="تقرير الفروق" rows={c.issues} rowKey={(i:LedgerIssue)=>i.source_type+':'+i.source_id+':'+i.issue} tableLayout="plain" tableAdapter={Table} empty={<EmptyState message="مفيش فروق في الفترة دي."/>} columns={[
+        <ListView label="تقرير الفروق" primaryColumns={['source','issue','accept']} rows={c.issues} rowKey={(i:LedgerIssue)=>i.source_type+':'+i.source_id+':'+i.issue} tableLayout="plain" tableAdapter={Table} empty={<EmptyState message="مفيش فروق في الفترة دي."/>} columns={[
           {key:'source',label:'المصدر',headerScope:'col',rowHeader:true,render:(i:LedgerIssue)=><>{srcName(i.source_type)}</>},
           {key:'issue',label:'المشكلة',headerScope:'col',render:(i:LedgerIssue)=><>{ISSUE_LABELS[i.issue]??'مشكلة مطابقة'}{i.issue==='posting_date_mismatch'&&i.document_day&&i.journal_posting_date&&<span className="hint"> — القيد مرحّل {i.journal_posting_date} والمستند بتاريخ {i.document_day}</span>}</>},
           {key:'document',label:'المستند',headerScope:'col',dir:'ltr',render:(i:LedgerIssue)=><><bdi dir="ltr" title={i.source_id}>{i.document_ref ?? '—'}</bdi>{i.source_type==='ad_spend'&&<AdSpendIssueRow me={me} id={i.source_id}/>}</>},

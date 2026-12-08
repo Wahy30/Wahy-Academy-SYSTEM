@@ -92,7 +92,7 @@ export function StaffPayroll({ me }: { me: Me }) {
   return <ScreenContainer className="billing-screen" width="reading">
     <div className="screen-heading"><div><h2>مرتبات العاملين</h2><p className="billing-intro">استحقاق كل عامل بالفترة وحالته والمصروف والمتبقي. الاعتماد والعكس للمالك، وتسجيل الصرف للمالك والأدمن.</p></div></div>
     {!actions && <p className="hint" role="note">{READ_ONLY}</p>}
-    {open ? <Panel me={me} id={open} onClose={() => setOpen(null)} /> : <Result resource={list.resource} reload={list.reload}>{(p) => p.rows.length === 0 ? <EmptyState message="مفيش استحقاقات مرتبات عاملين مسجّلة." /> : <ListView label="مرتبات العاملين" rows={p.rows} rowKey={r=>r.payroll_id} tableLayout="plain" tableAdapter={Table} columns={[
+    {open ? <Panel me={me} id={open} onClose={() => setOpen(null)} /> : <Result resource={list.resource} reload={list.reload}>{(p) => p.rows.length === 0 ? <EmptyState message="مفيش استحقاقات مرتبات عاملين مسجّلة." /> : <ListView label="مرتبات العاملين" rows={p.rows} rowKey={r=>r.payroll_id} tableLayout="plain" primaryColumns={['member','amount','actions']} tableAdapter={Table} columns={[
         {key:'member',label:'العامل',headerScope:'col',render:r=><>{r.member_label ?? r.staff_member_id}</>},
         {key:'department',label:'القسم',headerScope:'col',render:r=><>{r.department_label ?? r.department_code}</>},
         {key:'period',label:'الفترة',headerScope:'col',render:r=><>{iso(r.period_start)} ← {iso(r.period_end)}</>},

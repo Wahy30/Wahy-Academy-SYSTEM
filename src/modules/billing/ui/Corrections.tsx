@@ -241,7 +241,7 @@ function CreditNoteSection({ me }: { me: Me }) {
       {!id.trim() && <DisabledReason id="invoice-lookup-reason">اكتب رقم الفاتورة.</DisabledReason>}
       {error && <p role="alert" className="billing-notice">{error}</p>}
       {i && <p className="hint">فاتورة بإجمالي <Money amount={i.total} currency={i.currency} />، المسدد منها <Money amount={i.settled} currency={i.currency} />، عليها إشعارات دائنة متأكدة بـ <Money amount={data!.credited} currency={i.currency} />، وفاضل يتعمل عليها لحد <Money amount={data!.creditable} currency={i.currency} />.{i.managed ? '' : ' الفاتورة دي مش متأكدة في الحسابات (فاتورة قديمة)، فالمرتجع عليها بيتعمل مباشرة من قسم المرتجعات.'}</p>}
-      {data && data.notes.length > 0 && <ListView label="الإشعارات الدائنة على الفاتورة" rows={data.notes} rowKey={n=>n.id} tableLayout="plain" tableAdapter={Table} empty={<EmptyState message="مفيش إشعارات دائنة على الفاتورة دي."/>} columns={[
+      {data && data.notes.length > 0 && <ListView label="الإشعارات الدائنة على الفاتورة" rows={data.notes} rowKey={n=>n.id} tableLayout="plain" primaryColumns={['ref','amount','action']} tableAdapter={Table} empty={<EmptyState message="مفيش إشعارات دائنة على الفاتورة دي."/>} columns={[
           {key:'ref',label:'الرقم',headerScope:'col',render:n=><>{n.reference ? <bdi dir="ltr">{n.reference}</bdi> : n.status === 'confirmed' ? <UnavailableInline /> : 'لسه ما اتصدرش'}</>},
           {key:'amount',label:'المبلغ',headerScope:'col',render:n=><><Money amount={n.amount} currency={n.currency} /></>},
           {key:'reason',label:'السبب',headerScope:'col',render:n=><>{CREDIT_REASONS[n.reason_code] ?? n.reason_code}</>},

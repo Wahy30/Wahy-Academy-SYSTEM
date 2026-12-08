@@ -305,7 +305,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
                 {key:'amount',label:'إجمالي الدفعة',render:p=><Money amount={p.amount} currency={p.currency}/>},
                 {key:'status',label:'الحالة',render:p=>p.reversed?'معكوسة':'غير معكوسة'},
               ]}/>) },
-        { key: 'credit_notes', label: 'الإشعارات الدائنة', count: data.credit_notes?.length, content: (!data.credit_notes ? <p>الإشعارات مش متاحة لحسابك.</p> : data.credit_notes.length === 0 ? <p>مفيش إشعارات دائنة.</p> : <ListView label="الإشعارات الدائنة" rows={data.credit_notes} rowKey={n=>n.id} empty={<EmptyState message="مفيش إشعارات دائنة."/>}
+        { key: 'credit_notes', label: 'الإشعارات الدائنة', count: data.credit_notes?.length, content: (!data.credit_notes ? <p>الإشعارات مش متاحة لحسابك.</p> : data.credit_notes.length === 0 ? <p>مفيش إشعارات دائنة.</p> : <ListView label="الإشعارات الدائنة" primaryColumns={['reference','amount','status']} rows={data.credit_notes} rowKey={n=>n.id} empty={<EmptyState message="مفيش إشعارات دائنة."/>}
                 onRowClick={n=>setOpenCreditNote(openCreditNote===n.id?null:n.id)}
                 rowDetail={n=>openCreditNote===n.id?<CreditNoteRecord id={n.id} reference={n.reference}/>:null}
                 columns={[

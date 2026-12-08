@@ -64,7 +64,9 @@
 .billing-form form, .billing-form fieldset, .billing-dialog { display: grid; gap: .9rem; }
 .billing-form fieldset { border: 1px solid var(--c-border); border-radius: 12px; padding: 1rem; margin: .75rem 0 0; }
 .billing-form legend { color: var(--c-gold); font-weight: 700; padding-inline: .35rem; }
-.billing-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 16rem),1fr)); gap: 1rem; align-items: start; }
+/* (٨٦) ١٢rem بدل ١٦rem: أربعة حقول في صف واحد على ١٠٢٤ (كانت التالتة بتلف لوحدها فتبان حقل تاني مختلف الأهمية).
+   auto-fit فباقي الفورمات بتاخد اللي يكفيها عادي. */
+.billing-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 12rem),1fr)); gap: 1rem; align-items: start; }
 .billing-full { grid-column: 1/-1; }
 .billing-field-label { display: block; color: var(--c-gold); font-size: .89rem; font-weight: 600; margin-block-end: .35rem; }
 .billing-allocation-edit { display: grid; grid-template-columns: minmax(0,2fr) minmax(0,1fr) auto; gap: .65rem; align-items: end; padding-block-end: .7rem; border-block-end: 1px solid var(--c-border); }

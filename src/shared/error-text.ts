@@ -79,11 +79,15 @@ const PERMISSION_TEXT = 'الإجراء ده مش لحسابك. كلّم الم�
  * كود الخطأ اللي الشاشة بتبعته للكومبوننت — كود API أو سبب. **النص مش بيتكتب في الشاشة.**
  * (قرار المالك ٨ ديسمبر ٢٠٢٦: مفيش رسالة خطأ من غير كود مسجّل.)
  */
-export type UiErrorCode = ApiErrorCode | ApiErrorReason;
+/** نصوص ليها كود في الواجهة بس (مش كود API): انقطاع الشبكة مش كود سيرفر. */
+export const UI_ONLY_TEXT = { network: READ_OFFLINE_TEXT } as const;
+export type UiOnlyCode = keyof typeof UI_ONLY_TEXT;
+export type UiErrorCode = ApiErrorCode | ApiErrorReason | UiOnlyCode;
 /** الكود العام اللي بيتعرض لما مفيش كود — مش نص السيرفر الحر (الباب الخلفي). */
 export const GENERIC_ERROR_CODE: ApiErrorCode = 'internal';
 /** نص السجل لكود. undefined لو الكود مش مسجّل — والكومبوننت بيعرض العام، مش النص الحر. */
 export function registeredText(code: string): string | undefined {
+  if (Object.prototype.hasOwnProperty.call(UI_ONLY_TEXT, code)) return UI_ONLY_TEXT[code as UiOnlyCode];
   if (Object.prototype.hasOwnProperty.call(ERROR_CODE_TEXT, code)) return ERROR_CODE_TEXT[code as ApiErrorCode];
   return reasonText(code);
 }

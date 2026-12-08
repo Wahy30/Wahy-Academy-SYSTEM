@@ -22,7 +22,7 @@ type Setup = { enabled: boolean; requesters: { id: string; name: string; role: s
 // تسميات أسباب العكس والمرتجع بقت من ملف مشترك واحد (مراجعة 7 ديسمبر 2026).
 import { REVERSAL_REASONS, REFUND_REASONS } from './reversal-reasons';
 import { EmptyState, ErrorState, LabelSelect, UnavailablePage } from '../../../web/components';
-import { WRITE_FAIL_STEPS } from '../../../shared/error-text';
+import { WRITE_FAIL_STEPS, type UiErrorCode } from '../../../shared/error-text';
 import { ScreenContainer } from '../../../web/ViewContainer';
 // QA-I28: plain words for why a payment reversal is refused.
 export const REVERSAL_CONFLICTS: Readonly<Record<string, string>> = {
@@ -49,6 +49,11 @@ export const REFUND_CONFLICTS: Readonly<Record<string, string>> = {
   'refund payment unavailable or currency mismatch': 'الدفعة مش متاحة للمرتجع أو العملة مختلفة.',
 };
 const label = (list: readonly (readonly [string, string])[], k: string) => list.find(([v]) => v === k)?.[1] ?? 'سبب مش معروف';
+
+/** خطأ الشاشة: الكود اللي بيتعرض، والنص الحر (لو فيه) تفصيل تحته — مش الرسالة. */
+type ScreenError = { code: UiErrorCode; detail?: string };
+/** انقطاع الشبكة مالوش كود سيرفر: كود الواجهة `network`، ونصه من نفس السجل. */
+const fromError = (e: unknown): ScreenError => e instanceof RequestError ? { code: 'network' } : { code: 'internal' };
 
 export function Corrections({ me }: { me: Me }) {
   if (!canRecord(me)) return <UnavailablePage title="المدينون المتأخرون" need="محتاجة صلاحية تسجيل التصحيحات." />;
@@ -99,7 +104,7 @@ export function OverdueTotal({ summary }: { summary: ReturnType<typeof overdueSu
 const PAY_LOOKUP_REASON = 'اكتب رقم الدفعة، زي PAY/2026/00001. رقم الفاتورة مش بيتقبل هنا.';
 const payOk = (id: string) => { const v = id.trim(); return validId(v) || validPaymentReference(v); };
 function usePaymentLookup() {
-  const [id, setId] = useState(''), [facts, setFacts] = useState<PaymentFacts | null>(null), [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false);
+  const [id, setId] = useState(''), [facts, setFacts] = useState<PaymentFacts | null>(null), [error, setError] = useState<ScreenError | null>(null), [busy, setBusy] = useState(false);
   // QA 5 ديسمبر: ضغطة واحدة كانت بتطلع طلبين GET لنفس الرقم — حارس طلب واحد شغال في المرة.
   const inFlight = useRef(false);
   const load = async () => {
@@ -107,11 +112,11 @@ function usePaymentLookup() {
     inFlight.current = true;
     setError(null); setFacts(null);
     const v = id.trim();
-    if (!validId(v) && !validPaymentReference(v)) { setError(PAY_LOOKUP_REASON); return; }
+    if (!validId(v) && !validPaymentReference(v)) { setError({ code: 'validation', detail: PAY_LOOKUP_REASON }); return; }
     setBusy(true);
     // بند 9: رقم الدفعة المقروء PAY/YYYY/NNNNN فيه «/» فمينفعش يبقى جزء من المسار — بيتبعت كـ query على مسار مستقل.
     const path = validId(v) ? '/billing/payments/' + v + '/allocations' : '/billing/payment-allocations?reference=' + encodeURIComponent(v);
-    try { setFacts(await api<PaymentFacts>('GET', path)); } catch (e) { setError(errorText(e)); } finally { inFlight.current = false; setBusy(false); }
+    try { setFacts(await api<PaymentFacts>('GET', path)); } catch (e) { setError(fromError(e)); } finally { inFlight.current = false; setBusy(false); }
   };
   return { id, setId, facts, setFacts, error, busy, load };
 }
@@ -123,7 +128,7 @@ function PaymentLookup({ lookup, inputRef }: { lookup: ReturnType<typeof usePaym
   return <><div className="billing-fields"><label>رقم الدفعة<input ref={inputRef} dir="ltr" value={lookup.id} onChange={(e) => { lookup.setId(e.target.value); lookup.setFacts(null); }} placeholder="PAY/2026/00001" /></label>
     <div className="billing-form-footer"><button type="button" className="billing-secondary" disabled={lookup.busy || !payOk(lookup.id)} onClick={() => void lookup.load()} {...reasonAttrs(payOk(lookup.id) ? null : PAY_LOOKUP_REASON, reasonId)}>هات بيانات الدفعة</button></div></div>
     {!payOk(lookup.id) && <DisabledReason id={reasonId}>{PAY_LOOKUP_REASON}</DisabledReason>}
-    {lookup.error && <ErrorState cause={lookup.error} fixSteps={WRITE_FAIL_STEPS} />}
+    {lookup.error && <ErrorState code={lookup.error.code} detail={lookup.error.detail} fixSteps={WRITE_FAIL_STEPS} />}
     {f && <p className="hint">دفعة بمبلغ <Money amount={f.amount} currency={f.currency} /> بتاريخ {formatDate(cairoDay(f.paid_at))}، متخصصة على {invoicesText(lookup.facts!.allocations.length)}{f.reversed ? ' · الدفعة دي اتعكست قبل كده' : ''}{f.refunded ? <> · اترجع منها <Money amount={f.refunded} currency={f.currency} /></> : null}.</p>}
     {f && lookup.facts!.allocations.length > 0 && <ul className="hint">{lookup.facts!.allocations.map((a) => <li key={a.id}>فاتورة {a.invoice_reference ?? noInvoiceReference}: {statusLabels[a.invoice_status] ?? 'مش متاحة'} · المتبقي <Money amount={a.invoice_balance} currency={f.currency} /></li>)}</ul>}</>;
 }
@@ -196,27 +201,27 @@ export const CREDIT_CONFLICTS: Readonly<Record<string, string>> = {
   'correction accounting period locked': 'الشهر المحاسبي ده مقفول.',
 };
 function CreditNoteSection({ me }: { me: Me }) {
-  const [id, setId] = useState(''), [data, setData] = useState<InvoiceCredit | null>(null), [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false);
+  const [id, setId] = useState(''), [data, setData] = useState<InvoiceCredit | null>(null), [error, setError] = useState<ScreenError | null>(null), [busy, setBusy] = useState(false);
   const [amountText, setAmount] = useState(''), [reason, setReason] = useState(''), [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const load = async (typed = id.trim()) => {
     setError(null);
     // 0140 (أحمد 12:48 ص + 1:06 ص): الخانة بتقبل رقم الفاتورة أو المعرّف الداخلي، لكن بعد الجلب بتعرض رقم الفاتورة بس،
     // والمعرّف الداخلي مبيظهرش ولا كمثال ولا كقيمة محفوظة؛ ولو الفاتورة بلا رقم مخزّن تظهر «غير متاح» مش المُدخل القديم.
-    if (typed === UNAVAILABLE_REF && data) { setBusy(true); try { const d = await api<InvoiceCredit>('GET', '/billing/invoices/' + data.invoice.id + '/credit'); setData(d); setReason((r) => r && d.reasons?.includes(r) ? r : d.reasons?.[0] ?? ''); } catch (e) { setError(errorText(e)); } finally { setBusy(false); } return; }
-    if (!validId(typed) && !validInvoiceReference(typed)) { setData(null); setError('رقم الفاتورة مش صحيح. انسخه من «فواتير الأسر».'); return; }
+    if (typed === UNAVAILABLE_REF && data) { setBusy(true); try { const d = await api<InvoiceCredit>('GET', '/billing/invoices/' + data.invoice.id + '/credit'); setData(d); setReason((r) => r && d.reasons?.includes(r) ? r : d.reasons?.[0] ?? ''); } catch (e) { setError(fromError(e)); } finally { setBusy(false); } return; }
+    if (!validId(typed) && !validInvoiceReference(typed)) { setData(null); setError({ code: 'validation', detail: 'رقم الفاتورة مش صحيح. انسخه من «فواتير الأسر».' }); return; }
     setBusy(true);
     try {
       let invoiceId = typed;
       if (!validId(typed)) {
         const found = await api<{ rows?: { id?: string }[] }>('GET', '/billing/invoices?limit=1&reference=' + encodeURIComponent(typed));
         const hit = Array.isArray(found?.rows) ? found.rows.find((r) => validId(r?.id)) : undefined;
-        if (!hit) { setData(null); setError('مفيش فاتورة بالرقم ده. راجع الرقم من «فواتير الأسر».'); return; }
+        if (!hit) { setData(null); setError({ code: 'not_found', detail: 'مفيش فاتورة بالرقم ده. راجع الرقم من «فواتير الأسر».' }); return; }
         invoiceId = hit.id!;
       }
       const d = await api<InvoiceCredit>('GET', '/billing/invoices/' + invoiceId + '/credit');
       setData(d); setId(d.invoice.reference ?? UNAVAILABLE_REF);
       setReason((r) => r && d.reasons?.includes(r) ? r : d.reasons?.[0] ?? '');
-    } catch (e) { setData(null); setError(errorText(e)); } finally { setBusy(false); }
+    } catch (e) { setData(null); setError(fromError(e)); } finally { setBusy(false); }
   };
   const act = async (fn: () => Promise<unknown>, ok: string) => {
     setBusy(true); setNotice(null);
@@ -240,7 +245,7 @@ function CreditNoteSection({ me }: { me: Me }) {
       <div className="billing-fields"><label>رقم الفاتورة<input dir="ltr" value={id} onChange={(e) => { setId(e.target.value); setData(null); setNotice(null); }} placeholder="INV/2026/00161" /></label>
         <div className="billing-form-footer"><button type="button" className="billing-secondary" disabled={busy || !id.trim()} onClick={() => void load()} {...reasonAttrs(id.trim() ? null : 'اكتب رقم الفاتورة.', 'invoice-lookup-reason')}>هات بيانات الفاتورة</button></div></div>
       {!id.trim() && <DisabledReason id="invoice-lookup-reason">اكتب رقم الفاتورة.</DisabledReason>}
-      {error && <ErrorState cause={error} fixSteps={WRITE_FAIL_STEPS} />}
+      {error && <ErrorState code={error.code} detail={error.detail} fixSteps={WRITE_FAIL_STEPS} />}
       {i && <p className="hint">فاتورة بإجمالي <Money amount={i.total} currency={i.currency} />، المسدد منها <Money amount={i.settled} currency={i.currency} />، عليها إشعارات دائنة متأكدة بـ <Money amount={data!.credited} currency={i.currency} />، وفاضل يتعمل عليها لحد <Money amount={data!.creditable} currency={i.currency} />.{i.managed ? '' : ' الفاتورة دي مش متأكدة في الحسابات (فاتورة قديمة)، فالمرتجع عليها بيتعمل مباشرة من قسم المرتجعات.'}</p>}
       {data && data.notes.length > 0 && <ListView label="الإشعارات الدائنة على الفاتورة" rows={data.notes} rowKey={n=>n.id} tableLayout="plain" primaryColumns={['ref','amount','action']} tableAdapter={Table} empty={<EmptyState message="مفيش إشعارات دائنة على الفاتورة دي."/>} columns={[
           {key:'ref',label:'الرقم',headerScope:'col',render:n=><>{n.reference ? <bdi dir="ltr">{n.reference}</bdi> : n.status === 'confirmed' ? <UnavailableInline /> : 'لسه ما اتصدرش'}</>},
@@ -287,7 +292,7 @@ export function useRefundApproval() {
 function RefundApprove({ setup }: { setup: Setup }) {
   const lookup = usePaymentLookup(), [amountText, setAmount] = useState(''), [reason, setReason] = useState('service_cancelled'), [who, setWho] = useState('');
   const approval = useRefundApproval(), key = approval.key, code = approval.done, busy = approval.busy;
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ScreenError | null>(null);
   // Credit lots (from confirmed credit notes) on this payment's invoices: a confirmed invoice is refunded only from one of them.
   const [lots, setLots] = useState<CreditLot[] | null>(null), [lotId, setLotId] = useState('');
   useEffect(() => {
@@ -301,11 +306,11 @@ function RefundApprove({ setup }: { setup: Setup }) {
   const valid = !!p && (!p.reversed || (!!lot && lot.payment_id === p.id)) && amount !== null && amount > 0 && amount <= left && !!who && (!lot || !!lotAllocation);
   const split = () => { if (lot) return lotAllocation && amount !== null && amount <= lotAllocation.amount ? [{ allocation_id: lotAllocation.id, amount }] : null; let rest = amount ?? 0; const out: { allocation_id: string; amount: number }[] = []; for (const a of lookup.facts?.allocations ?? []) { if (rest <= 0) break; const n = Math.min(rest, a.amount); out.push({ allocation_id: a.id, amount: n }); rest -= n; } return rest === 0 ? out : null; };
   const submit = async () => {
-    const allocations = split(); if (!p || !allocations || amount === null) { setError('المبلغ أكبر من المتبقي على الفواتير المختارة. قلّل المبلغ أو ضيف فاتورة تانية.'); return; }
+    const allocations = split(); if (!p || !allocations || amount === null) { setError({ code: 'validation', detail: 'المبلغ أكبر من المتبقي على الفواتير المختارة. قلّل المبلغ أو ضيف فاتورة تانية.' }); return; }
     setError(null);
     let failed: unknown = null;
     const out = await approval.submit(async (k) => { try { await api('POST', '/billing/refund-approvals', { payment_id: p.id, amount, currency: p.currency, reason_code: reason, allocations, idempotency_key: k, requester_user_id: who, ...(lot ? { credit_lot_id: lot.id } : {}) }, undefined, REFUND_CONFLICTS); } catch (e) { failed = e; throw e; } });
-    if (out === 'error') setError(failed instanceof RequestError ? 'الاتصال اتقطع قبل ما نتأكد إن الموافقة اتسجلت. البيانات والمفتاح محفوظين زي ما هما: حاول تاني بنفس البيانات، ولو متأكد إنها ما اتسجلتش اضغط «موافقة جديدة».' : errorText(failed));
+    if (out === 'error') setError({ code: 'internal', detail: failed instanceof RequestError ? 'الاتصال اتقطع قبل ما نتأكد إن الموافقة اتسجلت. البيانات والمفتاح محفوظين زي ما هم، فتقدر تعيد بنفس البيانات.' : errorText(failed) });
   };
   const fresh = () => { setAmount(''); setWho(''); setLotId(''); setError(null); approval.begin(); };
   if (!setup.requesters.length) return <p className="hint">محتاج حساب إدارة أو مالك تاني نشط عشان يسجّل المرتجع.</p>;
@@ -317,7 +322,7 @@ function RefundApprove({ setup }: { setup: Setup }) {
       <LabelSelect label="السبب" value={reason} allowEmpty={false} options={REFUND_REASONS.map(([k, l]) => ({ key: k, label: l }))} onChange={setReason} />
       <LabelSelect label="اللي هيسجّل المرتجع" value={who} options={setup.requesters.map((u) => ({ key: u.id, label: u.name }))} onChange={setWho} />
     </div>
-    {error && <ErrorState cause={error} fixSteps={WRITE_FAIL_STEPS} />}
+    {error && <ErrorState code={error.code} detail={error.detail} fixSteps={WRITE_FAIL_STEPS} />}
     {code && <p role="status" className="billing-notice">اتوافق على المرتجع. ابعت الكود ده للي هيسجّله: <bdi dir="ltr" className="cell-id">{code}</bdi></p>}
     <div className="billing-form-footer">{!key || code
       ? <button type="button" disabled={busy} onClick={fresh}>إعادة ضبط الموافقة</button>

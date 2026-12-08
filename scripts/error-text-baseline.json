@@ -22,7 +22,7 @@
     },
     {
       "path": "src/modules/billing/ui/Corrections.tsx",
-      "legacy": 3,
+      "legacy": 0,
       "alerts": 2,
       "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
     },

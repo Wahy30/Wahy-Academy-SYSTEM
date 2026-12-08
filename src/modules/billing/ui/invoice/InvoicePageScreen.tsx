@@ -171,7 +171,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   ];
   const bar = invoiceBarSteps(barDoc);
   return <section className="invoice-route" aria-label="صفحة الفاتورة">
-    <FormViewLayout record notices={<FormNotices label="تنبيهات الفاتورة" items={notices} />} statusbar={data && doc && <RecordStatusBar steps={bar.steps} active={bar.active} label="حالة الفاتورة" actionsLabel="إجراءات الفاتورة">
+    <FormViewLayout record notices={<FormNotices label="تنبيهات الفاتورة" items={notices} />} statusbar={data && doc && <RecordStatusBar steps={bar.steps} active={bar.active} tone={bar.active === 'draft' ? 'neutral' : bar.active === 'void' ? 'danger' : 'success'} label="حالة الفاتورة" actionsLabel="إجراءات الفاتورة">
 <ActionBar>
                 {isDraft && onEditDraft && doc && act_('edit_draft', 'تعديل المسودة', () => onEditDraft(doc.family_id, (data as { draft: DraftDoc }).draft.id), 'primary')}
         {isDraft && act_('confirm_draft', 'إصدار الفاتورة', () => void act(async () => {

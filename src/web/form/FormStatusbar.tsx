@@ -3,8 +3,11 @@ import { ReasonLinesContext, type ReasonLine } from '../reason-lines';
 import './statusbar.css';
 
 import type { FormStatusStep } from './form-status-types';
+import type { BadgeTone } from '../status/tones';
 export type { FormStatusStep };
 export type FormStatusbarProps<K extends string> = { states: readonly FormStatusStep<K>[]; activeKey: K; statusLabel: string; actionsLabel: string; children?: ReactNode;
+  /** درجة الحالة الحالية (باتش ب، قرار ٨ ديسمبر ٢٠٢٦): الحالة النشطة في هيدر السجل هي المكان الوحيد اللي بيلبس الصلب. */
+  tone?: BadgeTone;
   /** حالة مش مرحلة (زي تسوية الفاتورة): شارة جنب الأسهم، مش سهم زيادة. */
   badge?: ReactNode;
   /** رندر الحبات بشكل مختلف (زي شريط أودو السهمي) — الافتراضي هو الحبات الحالية، فمفيش تغيير لبقية الشاشات. */
@@ -25,7 +28,7 @@ export type FormStatusbarProps<K extends string> = { states: readonly FormStatus
  * وأكتر من سببين بيتجمعوا تحت سطر بيفتح ويقفل — ولما يفتح بيتكتب «إخفاء» عشان المستخدم يعرف إنه يقدر يقفل تاني.
  * المنطق (aria-describedby لكل زرار على سطره) في ReasonedButton، ومش بيتغير.
  */
-export function FormStatusbar<K extends string>({ states, activeKey, statusLabel, actionsLabel, children, badge, renderStates }: FormStatusbarProps<K>) {
+export function FormStatusbar<K extends string>({ states, activeKey, statusLabel, actionsLabel, children, badge, tone, renderStates }: FormStatusbarProps<K>) {
   const [open, setOpen] = useState(false), actionsId = useId(), toggle = useRef<HTMLButtonElement>(null);
   const hasActions = Children.toArray(children).length > 0, expanded = open && hasActions;
   // سطور أسباب الأزرار: الأزرار بتسجّلها بترتيب الرندر، والمنطقة دي هي اللي بترسمها (مش الشريط).
@@ -60,7 +63,7 @@ export function FormStatusbar<K extends string>({ states, activeKey, statusLabel
     {renderStates
       ? renderStates()
       : <ol className="wahy-form-states" aria-label={statusLabel}>
-        {states.map(s => <li key={s.key} className={'wahy-form-state' + (s.key === activeKey ? ' active' : '')} aria-current={s.key === activeKey ? 'step' : undefined}>{s.label}</li>)}
+        {states.map(s => <li key={s.key} className={'wahy-form-state' + (s.key === activeKey ? ' active' : '')} data-tone={s.key === activeKey ? tone : undefined} aria-current={s.key === activeKey ? 'step' : undefined}>{s.label}</li>)}
       </ol>}
     {badge ? <span className="wahy-form-status-badge" role="status">{badge}</span> : null}
     {hasActions && <>

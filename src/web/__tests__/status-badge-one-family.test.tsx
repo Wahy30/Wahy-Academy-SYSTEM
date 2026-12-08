@@ -48,6 +48,8 @@ it('كل حالة ليها درجة واحدة من الخمسة — والخر�
   for (const [state, tone] of Object.entries(TONE_OF)) expect(TONES, `${state} → ${tone}`).toContain(tone);
   // قرار ٨ ديسمبر ٢٠٢٦: «مسودة» محايد رمادي — مش سيان ومش أزرق معلوماتي.
   expect(TONE_OF.draft).toBe('neutral');
+  // «ملغاة» في المستند أحمر (قرار أحمد ٧ ديسمبر ٢٠٢٦، مؤكد ٨ ديسمبر) — نفس أحمر «مرفوضة» و«موقوف».
+  expect(TONE_OF.cancel).toBe('danger');
   // استثناء أحمد المحمي (٧ ديسمبر ٢٠٢٦): التلات حالات تلات درجات مختلفة عشان يتفرّقوا بالعين.
   expect([TONE_OF.active, TONE_OF.paused, TONE_OF.stopped]).toEqual(['success', 'warning', 'danger']);
   // مفيش حالة من غير درجة.

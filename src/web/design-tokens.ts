@@ -11,6 +11,7 @@ export const TOKENS = {
   textStrong: '#0f172a', // --c-text-strong
   text: '#1e293b', // --c-text
   muted: '#64748b', // --c-muted
+  hint: '#475569', // --c-hint
   ghost: '#475569', // --c-ghost
   primary: '#0f5c4b', // --c-primary
   primaryDark: '#004335', // --c-primary-dark

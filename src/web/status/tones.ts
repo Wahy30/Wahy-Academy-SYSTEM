@@ -21,9 +21,14 @@ export const TONE_OF: Record<StatusTone, BadgeTone> = {
   success: 'success', 'success-soft': 'success', warning: 'warning', danger: 'danger', info: 'info', neutral: 'neutral',
   // «مسودة» محايد رمادي (قرار ٨ ديسمبر ٢٠٢٦): السيان #17a2b8 كان لون سادس برّه الخمسة،
   // والأزرق المعلوماتي مش معناها — «مسودة» = لسه مش حاجة، والرمادي هو ده بالظبط.
-  draft: 'neutral', posted: 'success', cancel: 'neutral',
+  // «ملغاة» خطر أحمر (قرار أحمد ٧ ديسمبر ٢٠٢٦، مؤكد ٨ ديسمبر): نفس أحمر «مرفوضة» و«موقوف» — متوحّدوش على رمادي.
+  draft: 'neutral', posted: 'success', cancel: 'danger',
   pending: 'warning', confirmed: 'success', rejected: 'danger',
   active: 'success', paused: 'warning', stopped: 'danger',
 };
+/** درجة الحالة النشطة في هيدر السجل (باتش ب): الحالة اللي مش في الخريطة بترجع undefined،
+ *  فالهيدر بيفضل بلون البراند زي الأول بدل ما يدّعي درجة مش معروفة. */
+export const headerTone = (state?: string | null): BadgeTone | undefined =>
+  state && state in TONE_OF ? TONE_OF[state as StatusTone] : undefined;
 /** أي حالة مش في الخريطة بترجع محايد — ومفيش حالة في الشاشات من غير درجة. */
 export const badgeTone = (tone?: StatusTone | null): BadgeTone => (tone ? TONE_OF[tone] : 'neutral');

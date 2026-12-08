@@ -1,6 +1,7 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 import type { Me } from '../../../web/api';
 import { FormViewLayout, FormSheet, RecordStatusBar } from '../../../web/form';
+import { headerTone } from '../../../web/status/tones';
 import { formatDate } from '../../../web/format';
 import { labelFor } from '../../../web/labels';
 import { NamedId, NameText, StatusBadge } from '../../../web/components';
@@ -22,7 +23,7 @@ export function SubscriptionDetail({me,subscription:s,labels,family,familyPendin
   const namesPending=readFamilyNames(me)&&familyPending;
   // موجة ٤: الحالة في شريط الحالة بس (قاعدة أحمد 7 ديسمبر) — مفيش بادج تاني بيعيدها جوه التفاصيل.
   const states = labels.subscription_statuses.map(l => ({ key: l.key, label: l.label }));
-  return <FormViewLayout statusbar={<RecordStatusBar steps={states} active={s.status} label="حالة الاشتراك" />}><FormSheet><section className="card"><h3>تفاصيل الاشتراك</h3><dl className="sub-details">
+  return <FormViewLayout statusbar={<RecordStatusBar steps={states} active={s.status} tone={headerTone(s.status)} label="حالة الاشتراك" />}><FormSheet><section className="card"><h3>تفاصيل الاشتراك</h3><dl className="sub-details">
     <dt>الاشتراك</dt><dd><bdi dir="auto" title={s.id}>{s.package?labelFor(labels.packages,s.package.key):'اشتراك'}</bdi></dd><dt>الأسرة</dt><dd><NameText>{visible ? (visible.parent_name??'بدون اسم') : namesPending?wait:unavailable(s.family_id)}</NameText></dd><dt>الطفل</dt><dd><NameText>{visible?.children.find(c=>c.id===s.child_id)?.name??(visible===null&&namesPending?wait:unavailable(s.child_id))}</NameText></dd><dt>المدرس</dt><dd>{teacherName?<bdi>{teacherName}</bdi>:dir.teachersReady?unavailable(s.teacher_id):wait}</dd>
     <dt>الباقة</dt><dd>{s.package?labelFor(labels.packages,s.package.key):'مش متاح'}</dd><dt>المصدر</dt><dd>{s.source==='manual'?'يدوي':'استيراد'}</dd>
     <dt>البداية</dt><dd>{formatDate(s.start_date)}</dd>{s.end_date&&<><dt>النهاية (غير شاملة)</dt><dd>{formatDate(s.end_date)}</dd></>}<dt>المنطقة الزمنية</dt><dd dir="ltr">{s.schedule_tz}</dd>{s.replaces_subscription_id&&<><dt>الاشتراك السابق</dt><dd><span title={s.replaces_subscription_id}>اشتراك سابق</span></dd></>}

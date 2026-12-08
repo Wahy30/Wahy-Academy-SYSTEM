@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { BadgeTone } from '../status/tones';
 import { FormStatusbar, type FormStatusStep } from './FormStatusbar';
 
 /**
@@ -7,13 +8,15 @@ import { FormStatusbar, type FormStatusStep } from './FormStatusbar';
  * الخطوات والحالية والليبل. ممنوع أي شاشة تعمل غلاف محلي لنفس الشريط (كان فيه `InvoiceStatusBar`).
  * الشاشات اللي مالهاش حالات متحطش الشريط خالص، مش شريط فاضي.
  */
-export function RecordStatusBar<K extends string>({ steps, active, label, actionsLabel = 'إجراءات السجل', badge, children }: {
+export function RecordStatusBar<K extends string>({ steps, active, label, actionsLabel = 'إجراءات السجل', badge, tone, children }: {
   steps: readonly FormStatusStep<K>[];
   active: K;
   label: string;
   actionsLabel?: string;
   badge?: ReactNode;
+  /** درجة الحالة الحالية: بتلوّن الحالة النشطة في الهيدر. من غيرها تفضل بلون البراند زي الأول. */
+  tone?: BadgeTone;
   children?: ReactNode;
 }) {
-  return <FormStatusbar states={steps} activeKey={active} statusLabel={label} actionsLabel={actionsLabel} badge={badge}>{children}</FormStatusbar>;
+  return <FormStatusbar states={steps} activeKey={active} statusLabel={label} actionsLabel={actionsLabel} badge={badge} tone={tone}>{children}</FormStatusbar>;
 }

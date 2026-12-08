@@ -21,9 +21,9 @@ describe('StatusPill', () => {
     expect(el.getAttribute('data-family')).toBeNull();
     expect(el.getAttribute('data-tone')).toBe('success');
   });
-  it('«ملغاة» بتتحوّل لدرجة محايد من الخريطة الواحدة', async () => {
+  it('«ملغاة» بتتحوّل لدرجة خطر من الخريطة الواحدة (قرار أحمد ٧ ديسمبر ٢٠٢٦)', async () => {
     const el = await render(<StatusPill tone="cancel">ملغاة</StatusPill>);
-    expect(el.getAttribute('data-tone')).toBe('neutral');
+    expect(el.getAttribute('data-tone')).toBe('danger');
   });
   it('من غير درجة: الوسم الافتراضي محايد — مفيش حالة من غير درجة', async () => {
     const el = await render(<StatusPill>غير مسددة</StatusPill>);

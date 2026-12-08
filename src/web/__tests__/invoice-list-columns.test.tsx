@@ -66,12 +66,16 @@ it('«ملغاة» حمرا في العمودين، و«تسوية مختلطة�
   const mixed = { ...row, id: '01JABCDEFGHJKMNPQRSTVW1235', reference: 'INV/2026/00163', settlement: 'mixed_settlement' };
   const unsettled = { ...row, id: '01JABCDEFGHJKMNPQRSTVW1236', reference: 'INV/2026/00164', settlement: 'unsettled' };
   await mountRows([voidRow, mixed, unsettled]);
-  const pills = [...host.querySelectorAll<HTMLElement>('tbody tr')].map(tr => [...tr.querySelectorAll<HTMLElement>('.status-pill')].map(p => ({ text: p.textContent, tone: p.dataset.tone ?? null, family: p.dataset.family ?? null })));
-  // صف الملغاة: عمود المستند وعمود التسوية بنفس النص ونفس الدرجة ونفس العائلة → نفس اللون بالظبط.
+  // نفس الخليتين بتترسموا مرتين في الـDOM: مرة في الأعمدة الظاهرة ومرة جوه خلية «باقي الأعمدة»
+  // (`.lv-more` اللي بتظهر على العروض الضيقة). القياس هنا على الأعمدة الظاهرة بس عشان ميتحسبوش مرتين.
+  const pills = [...host.querySelectorAll<HTMLElement>('tbody tr')].map(tr => [...tr.querySelectorAll<HTMLElement>('.status-pill')]
+    .filter(p => !p.closest('.lv-more'))
+    .map(p => ({ text: p.textContent, tone: p.dataset.tone ?? null })));
+  // صف الملغاة: عمود المستند وعمود التسوية بنفس النص ونفس الدرجة → نفس اللون بالظبط (قرار أحمد ٧ ديسمبر: ملغاة حمرا).
   expect(pills[0]).toHaveLength(2);
-  expect(pills[0][0]).toEqual({ text: 'ملغاة', tone: 'cancel', family: 'document' });
-  expect(pills[0][1]).toEqual({ text: 'ملغاة', tone: 'cancel', family: 'document' });
+  expect(pills[0][0]).toEqual({ text: 'ملغاة', tone: 'danger' });
+  expect(pills[0][1]).toEqual({ text: 'ملغاة', tone: 'danger' });
   // التسوية المختلطة: أصفر المقياس، مش رمادي زي «غير مسددة».
-  expect(pills[1].at(-1)).toEqual({ text: 'تسوية مختلطة', tone: 'warning', family: 'settlement' });
-  expect(pills[2].at(-1)).toEqual({ text: 'غير مسددة', tone: null, family: 'settlement' });
+  expect(pills[1].at(-1)).toEqual({ text: 'تسوية مختلطة', tone: 'warning' });
+  expect(pills[2].at(-1)).toEqual({ text: 'غير مسددة', tone: 'neutral' });
 });

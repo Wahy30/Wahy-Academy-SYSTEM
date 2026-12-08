@@ -8,6 +8,14 @@
 .wahy-form-state:last-child { border-start-end-radius: 6px; border-end-end-radius: 6px; }
 /* الحالة الحالية: زي أودو — غامقة ومليانة، والباقي فاتح. */
 .wahy-form-state.active { background: var(--brand); border-color: var(--brand); color: var(--c-on-primary); font-weight: 700; }
+/* باتش ب (قرار ٨ ديسمبر ٢٠٢٦): الصلب محجوز لحالة السجل في هيدره — واحدة في الصفحة، بلون معناها
+   مش أخضر ثابت. قبل كده «مسودة» و«صادرة» و«ملغاة» كانوا كلهم نفس الأخضر الغامق، فالهيدر مكانش بيقول الحالة.
+   ممنوع الصلب على خلية في جدول أو صف في قايمة. */
+.wahy-form-state.active[data-tone=success] { background: var(--status-success-solid-bg); border-color: var(--status-success-solid-bg); color: var(--status-solid-ink); }
+.wahy-form-state.active[data-tone=warning] { background: var(--status-warning-solid-bg); border-color: var(--status-warning-solid-bg); color: var(--status-solid-ink); }
+.wahy-form-state.active[data-tone=danger]  { background: var(--status-danger-solid-bg);  border-color: var(--status-danger-solid-bg);  color: var(--status-solid-ink); }
+.wahy-form-state.active[data-tone=info]    { background: var(--status-info-solid-bg);    border-color: var(--status-info-solid-bg);    color: var(--status-solid-ink); }
+.wahy-form-state.active[data-tone=neutral] { background: var(--status-neutral-solid-bg); border-color: var(--status-neutral-solid-bg); color: var(--status-solid-ink); }
 /* قرار 7 ديسمبر 2026: الأزرار بتترص من فوق مش في النص — الزرار اللي مالوش سبب يفضل على نفس سطر إخواته،
    وكل سطر سبب بيفضل تحت الزرار بتاعه بالظبط (كان align-items:center فكان بيزحّ الزرار اللي بلا سبب لنص السطر). */
 .wahy-form-state-actions { display: flex; align-items: flex-start; gap: .4rem; flex-wrap: wrap; }

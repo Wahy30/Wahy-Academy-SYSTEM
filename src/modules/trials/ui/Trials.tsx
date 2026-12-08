@@ -89,7 +89,7 @@ export function Trials({me,record,rebook,onOpen,onCreate,onRebook,onBack}:{me:Me
     {me.user.role==='sales'&&<p className="hint">التجارب الحالية بتظهر لكل الأسر. الحجز الجديد وتفاصيل الأسرة في نطاق الأسر المسندة لحسابك فقط. إعادة الحجز والإجراءات على التجارب الموجودة تفضل حسب صلاحياتك.</p>}
     {notice&&<p role="status">{notice}</p>}{mutation.message&&<ErrorState code={mutation.code}/>}
     {mutation.uncertain&&<section className="card"><h3>مراجعة نتيجة العملية</h3><p>راجع البيانات الحالية قبل أي محاولة تانية. متكررش إجراء ممكن يكون اتنفذ.</p><button type="button" className="primary-action" disabled={mutation.pending} onClick={review}>مراجعة البيانات من السيستم</button>
-      {reviewing&&reviewQuery&&reviewRead.resource.status==='loading'&&<LoadingState/>}{reviewing&&reviewQuery&&reviewRead.resource.status==='error'&&<ErrorState code={reviewRead.resource.code} retry={review}/>}
+      {reviewing&&reviewQuery&&reviewRead.resource.status==='loading'&&<LoadingState/>}{reviewing&&reviewQuery&&reviewRead.resource.status==='error'&&<ErrorState code={reviewRead.resource.code} read network={reviewRead.resource.network} retry={review}/>}
       {reviewing&&reviewQuery&&reviewRead.resource.status==='ready'&&<><p className="hint">نتائج يوم الحجز والمدرس المطلوبين. الحد 200. عدم ظهور تجربة مش دليل إن الحجز فشل.</p><ListView label="مراجعة الحجوزات" rows={reviewRead.resource.data} rowKey={trial=>trial.id} tableLayout="responsive" empty={<EmptyState message="مفيش تجارب مطابقة للاختيار ده."/>} columns={[
         { key: 'cairo', label: 'التجربة (القاهرة)', render: trial => <TimeSide side={trial.cairo}/> },
         { key: 'child', label: 'الطفل', render: trial => <NameText>{trial.child_name??'مش متاح'}</NameText> },
@@ -97,12 +97,12 @@ export function Trials({me,record,rebook,onOpen,onCreate,onRebook,onBack}:{me:Me
       ]}/></>}
       {reviewed&&<button type="button" className="link" onClick={finishReview}>راجعت البيانات، السماح بالتعديل</button>}</section>}
     {view.kind!=='list'&&<button type="button" className="link" disabled={busy} onClick={()=>leave(onBack)}>رجوع للتجارب</button>}
-    {ownRead.resource.status==='loading'&&<LoadingState/>}{ownRead.resource.status==='error'&&<ErrorState code={ownRead.resource.code} retry={ownRead.reload}/>}
-    {labels.resource.status==='loading'&&<LoadingState/>}{labels.resource.status==='error'&&<ErrorState code={labels.resource.code} retry={labels.reload}/>}
-    {teacherRead.resource.status==='error'&&<ErrorState code={teacherRead.resource.code} retry={teacherRead.reload}/>}
+    {ownRead.resource.status==='loading'&&<LoadingState/>}{ownRead.resource.status==='error'&&<ErrorState code={ownRead.resource.code} read network={ownRead.resource.network} retry={ownRead.reload}/>}
+    {labels.resource.status==='loading'&&<LoadingState/>}{labels.resource.status==='error'&&<ErrorState code={labels.resource.code} read network={labels.resource.network} retry={labels.reload}/>}
+    {teacherRead.resource.status==='error'&&<ErrorState code={teacherRead.resource.code} read network={teacherRead.resource.network} retry={teacherRead.reload}/>}
     {scopeReady&&view.kind==='list'&&catalogs&&<><p className="hint">الفترة الافتراضية اليوم إلى +7 أيام بتوقيت القاهرة. تاريخ النهاية مش شامل. حد القائمة {query.limit} تجربة.</p>
       {!registered && filters}
-      {!validList(query)&&<ErrorState message="راجع فلاتر البحث والتواريخ."/>}{list.resource.status==='loading'&&<LoadingState/>}{list.resource.status==='error'&&<ErrorState code={list.resource.code} retry={list.reload}/>}
+      {!validList(query)&&<ErrorState message="راجع فلاتر البحث والتواريخ."/>}{list.resource.status==='loading'&&<LoadingState/>}{list.resource.status==='error'&&<ErrorState code={list.resource.code} read network={list.resource.network} retry={list.reload}/>}
       {list.resource.status==='ready'&&<>{rows.length>=query.limit&&<p className="hint">النتائج محدودة. ضيّق فترة البحث أو الفلاتر لعرض باقي التجارب.</p>}{!rows.length?<EmptyState/>:<ListView label="قائمة التجارب" rows={rows} rowKey={t=>t.id} tableLayout="responsive" columns={[
       { key:'cairo', label:'القاهرة', render:t=><><TimeSide side={t.cairo}/></> },
       { key:'client', label:'توقيت الأسرة', render:t=><><TimeSide side={t.client}/></> },
@@ -114,7 +114,7 @@ export function Trials({me,record,rebook,onOpen,onCreate,onRebook,onBack}:{me:Me
     ]}/>}</>}
     </>}
     {scopeReady&&view.kind==='create'&&bookable&&<BookingForm key={'create:'+revision} me={me} teachers={teachers} knownFamily={null} busy={busy} refreshToken={refreshToken} onSave={saveBooking} onCancel={()=>leave(onBack)}/>}
-    {scopeReady&&detailId&&<>{detail.resource.status==='loading'&&<LoadingState/>}{detail.resource.status==='error'&&<ErrorState code={detail.resource.code} retry={mutation.uncertain?review:detail.reload}/>}
+    {scopeReady&&detailId&&<>{detail.resource.status==='loading'&&<LoadingState/>}{detail.resource.status==='error'&&<ErrorState code={detail.resource.code} read network={detail.resource.network} retry={mutation.uncertain?review:detail.reload}/>}
       {current&&catalogs&&view.kind==='detail'&&<><UpdatingNotice show={detail.refreshing}/><button type="button" className="link" disabled={busy} onClick={()=>{setAck(null);detail.reload();familyRead.reload();}}>تحديث التجربة</button><TrialDetail key={current.id+':'+revision} me={me} trial={current} own={own} known={rows} family={family} teachers={teachers} labels={catalogs} busy={busy} onAction={action} onRebook={()=>{if(canRebook(me,current,own,rows,family))leave(()=>onRebook(current.id));}}/></>}
       {current&&view.kind==='rebook'&&canRebook(me,current,own,rows,family)&&<BookingForm key={current.id+':'+revision} me={me} teachers={teachers} old={current} knownFamily={family} busy={busy} refreshToken={refreshToken} onSave={saveBooking} onCancel={()=>leave(()=>onOpen(current.id))}/>}
       {current&&view.kind==='rebook'&&!canRebook(me,current,own,rows,family)&&<ErrorState message="مينفعش تعيد الحجز والتجربة في حالتها دي. راجع حالة التجربة."/>}

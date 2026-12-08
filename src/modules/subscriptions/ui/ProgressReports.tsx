@@ -64,7 +64,7 @@ export function ProgressReports({ me, onOpen }: { me: Me; onOpen: (reportId: str
   return <section dir="rtl">
     <PageHeader><p className="hint">{reviewer ? 'راجع تقارير المدرسين وابعتها لولي الأمر. الإرسال بيحترم قواعد التواصل المسموح بيها (موافقة ولي الأمر والتوقيت).' : 'اكتب تقرير الشهر لكل طالب. المتابعة هي اللي بتراجعه وتبعته للأهل.'}</p></PageHeader>
     {writer && <section><h3>محتاجين تقرير الشهر ده {pending.resource.status === 'ready' && `(${pending.resource.data.month})`}</h3>
-      {pending.resource.status === 'loading' && <LoadingState />}{pending.resource.status === 'error' && <ErrorState code={pending.resource.code} retry={pending.reload} />}
+      {pending.resource.status === 'loading' && <LoadingState />}{pending.resource.status === 'error' && <ErrorState code={pending.resource.code} read network={pending.resource.network} retry={pending.reload} />}
       {pending.resource.status === 'ready' && (items(pending.resource.data).length === 0 ? <EmptyState message="كل الطلاب ليهم تقرير الشهر ده." /> :
         <ul className="convo-list">{items(pending.resource.data).map(p => <li key={p.subscription_id}><NameText>{p.child_name}</NameText> · {p.teacher_name}
           {/* الشهر لازم يتبعت مع الاشتراك: صفحة التقرير الجديد مبتعرفش الشهر من غيره، والحفظ كان بيترفض (اختبار القبول 7 ديسمبر). */}
@@ -72,7 +72,7 @@ export function ProgressReports({ me, onOpen }: { me: Me; onOpen: (reportId: str
     </section>}
     <section><h3>التقارير</h3>
       {!registered && <FilterBar><SearchInput {...searchCfg} />{filters}{actions}</FilterBar>}
-      {list.resource.status === 'loading' && <LoadingState />}{list.resource.status === 'error' && <ErrorState code={list.resource.code} retry={list.reload} />}
+      {list.resource.status === 'loading' && <LoadingState />}{list.resource.status === 'error' && <ErrorState code={list.resource.code} read network={list.resource.network} retry={list.reload} />}
       {listPage && <ListView label="تقارير التقدم" rows={items(listPage)} rowKey={r => r.id} tableLayout="responsive"
         empty={<EmptyState message={search || statusFilter || monthFilter ? 'مفيش تقارير مطابقة للفلتر.' : 'مفيش تقارير لسه.'} />}
         columns={[

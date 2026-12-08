@@ -52,7 +52,7 @@ export const FORBIDDEN_TEXT = 'حسابك ملوش صلاحية يعمل الإ�
 export const READ_FAIL_TEXT = 'مش قادر أعرض البيانات دلوقتي. حدّث الصفحة وجرّب تاني، ولو بتتكرر كلّم الإدارة.';
 export const READ_OFFLINE_TEXT = 'مش قادر أوصل للنظام دلوقتي. اتأكد من الاتصال وجرّب تحديث الصفحة.';
 export const ERROR_CODE_TEXT: Record<ApiErrorCode, string> = {
-  unauthorized: 'الجلسة انتهت أو بيانات الدخول مش مقبولة، فالنظام مش عارف ينفّذ العملية دي. سجّل الدخول تاني وارجع لنفس الشاشة. أي حاجة في الصفحة مش محفوظة مش هتترجع لوحدها.',
+  unauthorized: 'الجلسة انتهت أو بيانات الدخول مش مقبولة، فالنظام مش عارف يكمّل الطلب ده. سجّل الدخول تاني وارجع لنفس الشاشة. أي حاجة في الصفحة مش محفوظة مش هتترجع لوحدها.',
   forbidden: FORBIDDEN_TEXT,
   csrf: 'الصفحة قديمة فالنظام رفض الطلب. حدّث الصفحة وجرّب تاني.',
   not_found: 'السجل المطلوب مش موجود في النظام، يا إما اتمسح يا إما الرابط قديم. ارجع للقائمة وافتحه من هناك، ولو لسه مش لاقيه كلّم المسؤول.',
@@ -67,6 +67,10 @@ export const ERROR_CODE_TEXT: Record<ApiErrorCode, string> = {
 // قرار 7 ديسمبر 2026 (طلب المالك): الخريطة كانت مفهرسة بكود الخطأ بس، و«validation» واحدة بتغطي
 // خانة غلط وفلتر غلط بنفس النص. كل صف هنا ليه اسم مفتاح، ونص السيرفر بالحرف (match)، ونص عربي واحد (text).
 // القاعدة: مفيش صف من غير نص إنجليزي متأكدين إنه موجود في كود السيرفر — اللي مش موجود مبيتضافش.
+/** نصوص القراءة اللي بتختلف عن نص الكود: نفس السبب، بس من غير كلام عن عملية اتحفظت أو اتسجلت. */
+const READ_CODE_TEXT: Partial<Record<ApiErrorCode, string>> = {
+  unavailable: 'الداتابيز مشغولة دلوقتي ومقدرناش نحمّل البيانات. استنى ١٠ ثواني وجرّب تاني.',
+};
 const SESSION_TEXT = ERROR_CODE_TEXT.unauthorized;
 const PERMISSION_TEXT = 'الإجراء ده مش لحسابك. كلّم المالك أو المحاسب المسؤول، ولو المفروض يكون عندك الصلاحية قول له الإجراء اللي بتحاول تعمله.';
 // ملاحظة جرد 7 ديسمبر 2026 (جيميناي): أربع رسائل طلعت من الجرد ومش موجودة في كود السيرفر بالنص ده،
@@ -229,5 +233,7 @@ export function errorText(facts: ErrorFacts = {}): string {
   if (facts.network) return facts.read ? READ_OFFLINE_TEXT : 'حصلت مشكلة في الاتصال. جرّب تاني.';
   const code = isCode(facts.code) ? facts.code : 'internal';
   if (facts.read && code === 'internal') return READ_FAIL_TEXT;
+  // نص الكود مكتوب لكتابة (بيتكلم عن «العملية» و«السجل»)، ومش بينفع لقايمة فشل تحميلها. القراءة ليها نصها.
+  if (facts.read && READ_CODE_TEXT[code]) return READ_CODE_TEXT[code];
   return ERROR_CODE_TEXT[code];
 }

@@ -65,7 +65,7 @@ export function Broadcasts({ me }: { me: Me }) {
   return <section className="conversations" dir="rtl">{confirmNode}
     <PageHeader><p className="hint">كل مستلم بيتفحص بنفس قواعد الإرسال: طلب عدم التواصل، نافذة الرد، ومنع القوالب التسويقية لأرقام أمريكا. الإرسال بيبدأ بعد الموافقة بس.</p></PageHeader>
     <section className="card"><h3>الشرائح</h3>
-      {segs.resource.status === 'loading' && <LoadingState />}{segs.resource.status === 'error' && <ErrorState code={segs.resource.code} retry={segs.reload} />}
+      {segs.resource.status === 'loading' && <LoadingState />}{segs.resource.status === 'error' && <ErrorState code={segs.resource.code} read network={segs.resource.network} retry={segs.reload} />}
       {segs.resource.status === 'ready' && (items(segs.resource.data).length === 0 ? <EmptyState message="مفيش شرائح لسه." /> :
         <ul className="convo-list">{items(segs.resource.data).map(s => <li key={s.id}><b>{s.name}</b> · {s.filter_label}{typeof s.params.stage_key === 'string' && stages.resource.status === 'ready' && `: ${stages.resource.data.find(l => l.key === s.params.stage_key)?.label ?? s.params.stage_key}`}
           {approver && <button type="button" className="link" disabled={busy} onClick={async () => { if (await ask({ title: 'حذف الشريحة؟', body: s.name, confirmLabel: 'حذف' })) void act('DELETE', '/conversations/segments/' + encodeURIComponent(s.id), {}, 'اتحذفت الشريحة.'); }}>حذف</button>}</li>)}</ul>)}
@@ -94,7 +94,7 @@ export function Broadcasts({ me }: { me: Me }) {
     </section>
 
     <section className="card"><h3>الإرسالات</h3>
-      {list.resource.status === 'loading' && <LoadingState />}{list.resource.status === 'error' && <ErrorState code={list.resource.code} retry={list.reload} />}
+      {list.resource.status === 'loading' && <LoadingState />}{list.resource.status === 'error' && <ErrorState code={list.resource.code} read network={list.resource.network} retry={list.reload} />}
       {list.resource.status === 'ready' && (items(list.resource.data).length === 0 ? <EmptyState message="مفيش إرسالات لسه." /> :
         <ListView label="الإرسالات" rows={items(list.resource.data)} rowKey={b=>b.id} tableLayout="responsive" columns={[
           {key:'segment',label:'الشريحة',render:b=>b.segment_name},

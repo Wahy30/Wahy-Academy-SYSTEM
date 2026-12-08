@@ -8,7 +8,7 @@ import { ARABIC_MONTHS } from '../shared/months';
 import type { Resource } from './useResource';
 import { SkeletonRows } from './pending';
 import { TableScroll } from './list/TableScroll';
-import { GENERIC_ERROR_CODE, READ_FAIL_TEXT, READ_OFFLINE_TEXT, RETRY_LABEL, registeredText, type UiErrorCode } from './error-text';
+import { errorText, GENERIC_ERROR_CODE, READ_FAIL_TEXT, READ_OFFLINE_TEXT, RETRY_LABEL, registeredText, type UiErrorCode } from './error-text';
 import { usePageTitle } from './page-title';
 
 export function PermissionGate({ me, permission, children }: { me: Me; permission: Permission; children: ReactNode }) {
@@ -84,7 +84,7 @@ export function EmptyState({ message = 'مفيش بيانات مطابقة لل�
  * **مش النص الحر**، عشان الباب الخلفي يفضل مقفول.
  * `detail` تفصيل تحت السبب (نص السيرفر مثلًا)، ومش بديل عن السبب.
  */
-type ErrorStateCode = { code: UiErrorCode | null; detail?: string; fixSteps?: [string, ...string[]]; message?: never; cause?: never; retry?: () => void };
+type ErrorStateCode = { code: UiErrorCode | null; /** فشل تحميل (قراءة) مش كتابة: النص بيتغيّر لنص «حدّث الصفحة». */ read?: boolean; /** فشل شبكة (مش رفض سيرفر) — جاي من `api.ts` عن طريق الريسورس. */ network?: boolean; detail?: string; fixSteps?: [string, ...string[]]; message?: never; cause?: never; retry?: () => void };
 /** @deprecated نص حر كسبب. بيتبدّل موضع موضع، و`scripts/error-text-guard.mjs` بيمنع زيادته. */
 type ErrorStateCause = { cause: string; fixSteps?: [string, ...string[]]; message?: never; code?: never; detail?: string; retry?: () => void };
 /** @deprecated الشكل الأقدم — رسالة واحدة. نفس القاعدة: القايمة بتنزل بس. */
@@ -129,8 +129,13 @@ export function ErrorState(props: ErrorStateCode | ErrorStateCause | ErrorStateM
   }, [message, codeKey]);
   if (closed) return null;
   // كود مسجّل → نص السجل. كود مش مسجّل أو مفيش كود → الكود العام. النص الحر يبقى detail، مش السبب.
+  // قراءة ولا كتابة؟ القراءة بتيجي من حقائق الريسورس (`read`/`network` من `api.ts`): قراءة + internal =
+  // «مش قادر أعرض البيانات»، قراءة + شبكة = «مش قادر أوصل للنظام». الكتابة زي ما هي بالحرف: السجل الأول،
+  // وبعده نص الكود. من غير الحقائق دي قراءة فاشلة كانت بتقرا كأن عملية كتابة مش مؤكدة.
+  const read = 'read' in props ? props.read : undefined;
+  const network = ('network' in props ? props.network : false) || offline;
   const text = codeKey
-    ? (registeredText(codeKey) ?? registeredText(GENERIC_ERROR_CODE) ?? '')
+    ? (read ? errorText({ code: codeKey, read: true, network }) : (registeredText(codeKey) ?? errorText({ code: codeKey, network })))
     : ((message ?? '').trim() || (offline ? READ_OFFLINE_TEXT : READ_FAIL_TEXT));
   return <div className="screen-error" role="alert" tabIndex={-1} ref={ref}>
     {offline && <p className="screen-offline">مفيش اتصال بالإنترنت من الجهاز. اتأكد من الشبكة، وبعد ما ترجع اضغط «تحديث البيانات».</p>}

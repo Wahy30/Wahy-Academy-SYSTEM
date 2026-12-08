@@ -89,7 +89,7 @@ export function MetaSpend() {
       <p>الحساب الدولاري. السحب اليومي يحفظ الصرف عن اليوم المكتمل بتوقيت الحساب الإعلاني.</p>
     </header>
     {sync.resource.status === 'loading' && <LoadingState/>}
-    {sync.resource.status === 'error' && <ErrorState code={sync.resource.code} retry={sync.reload}/>}
+    {sync.resource.status === 'error' && <ErrorState code={sync.resource.code} read network={sync.resource.network} retry={sync.reload}/>}
     {data && <>
       {!enabled && <p>السحب مش متاح حاليًا. راجع حالة ربط Meta في الإعدادات.</p>}
       <div className="screen-actions">

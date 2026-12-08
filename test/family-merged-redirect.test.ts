@@ -5,7 +5,8 @@ import { ulid } from '../src/shared/ulid';
 import { createCard, req, resetFamilies } from './support/families-harness';
 
 beforeEach(resetFamilies);
-const notFound = { status: 404, json: { error: { code: 'not_found', message: 'family not found' } } };
+// ٨ ديسمبر ٢٠٢٦: الرسالة بقت عربية والنص التقني انتقل لـ`details.detail`.
+const notFound = { status: 404, json: { error: { code: 'not_found', message: 'السجل المطلوب مش موجود في النظام، يا إما اتمسح يا إما الرابط قديم. ارجع للقائمة وافتحه من هناك، ولو لسه مش لاقيه كلّم المسؤول.', details: { detail: 'family not found' } } } };
 const path = (id: string) => '/families/' + id;
 const getStamp = async (id: string) => (await env.DB.prepare('SELECT updated_at FROM families WHERE id=?1').bind(id).first<{updated_at:string}>())!.updated_at;
 
@@ -15,7 +16,8 @@ it.each(['u_sales', 'u_sales2'] as const)('real merge preserves family-read scop
   const s = await createCard('+12025550181', { assignee_id: assignee });
   const t = await createCard('+12025550182', { assignee_id: assignee === 'u_sales' ? 'u_sales2' : 'u_sales' });
   const source = s.family.id, target = t.family.id, missing = ulid();
-  const hint = { status: 404, json: { error: { code: 'not_found', message: 'family merged into '+target } } };
+  // ٨ ديسمبر ٢٠٢٦: الرسالة بقت عربية، ورقم الأسرة المدمجة انتقل من `message` لـ`details.detail`.
+  const hint = { status: 404, json: { error: { code: 'not_found', message: 'الأسرة دي مدمجة في أسرة تانية، فالسجل ده اتحوّل. افتح الأسرة الجديدة من قايمة الأسر.', details: { detail: 'family merged into '+target } } } };
   // قرار أحمد 4 Dec 2026: الجسم بيحمل نص السبب العربي، والصلاحية الداخلية بتتسجل في السجل بس.
 const forbidden = { status: 403, json: { error: { code: 'forbidden', message: REASON_TEXT.not_permitted, reason: 'not_permitted' } } };
   const own = assignee === 'u_sales';

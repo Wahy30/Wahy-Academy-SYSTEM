@@ -35,7 +35,9 @@ const p = (id: string, action = '') => '/billing/invoice-drafts/' + id + (action
 describe('INV role matrix and gates (AC-G01/G02)', () => {
   it.each(ROLES)('%s on all six routes', async (role) => {
     const { draft } = await fixture(), id = await createOk(draft()), allowed = role === 'owner' || role === 'admin';
-    const calls: [string, string, unknown][] = [['GET', '/billing/invoice-discount-policy', undefined], ['POST', '/billing/invoice-drafts', { ...draft(), idempotency_key: uuid() }], ['GET', p(id), undefined],
+    // ٨ ديسمبر ٢٠٢٦: قرار ٧ ديسمبر (اللجنة ب) — مسودة نشطة واحدة بس لكل (أسرة + عملة + فترة متداخلة)،
+    // فالتكرار بقى 409 duplicate_record. النداء التاني هنا بيسأل «الرول يقدر ينشئ» فبقى بفترة مختلفة عشان يفضل 200.
+    const calls: [string, string, unknown][] = [['GET', '/billing/invoice-discount-policy', undefined], ['POST', '/billing/invoice-drafts', { ...draft({ period_start: '2026-03-01', period_end: '2026-04-01', due_date: '2026-03-05', invoice_date: '2026-03-05' }), idempotency_key: uuid() }], ['GET', p(id), undefined],
       ['POST', p(id, 'revise'), { reason_code: 'correction', draft: draft({ due_date: '2026-01-06' }) }], ['POST', p(id, 'cancel'), { reason_code: 'duplicate' }], ['POST', p(id, 'confirm'), {}]];
     for (const [method, path, body] of calls.slice(0, allowed ? 3 : 6)) {
       if (allowed) await ok(http(method, path, { role, body }));
@@ -88,7 +90,8 @@ describe('INV-02/03 create + read', () => {
     await expectError(snapshot, () => create(body, 'owner'), 409, 'conflict', 'invoice draft replay differs');
     for (const bad of [undefined, 'x', '00000000-0000-1000-8000-000000000000']) await expectError(snapshot, () => create({ ...draft(), idempotency_key: bad }), 400, 'validation');
     await expectError(snapshot, () => create(draft()), 400, 'validation');
-    const twin = { ...draft({ due_date: '2026-01-07' }), idempotency_key: uuid() }, rs = await Promise.all([create(twin), create(twin)]);
+    // ٨ ديسمبر ٢٠٢٦: فترة مختلفة عن أي مسودة تانية في نفس التست — مسودة نشطة واحدة لكل فترة (قرار ٧ ديسمبر).
+    const twin = { ...draft({ period_start: '2026-05-01', period_end: '2026-06-01', due_date: '2026-05-05', invoice_date: '2026-05-05' }), idempotency_key: uuid() }, rs = await Promise.all([create(twin), create(twin)]);
     const ids = await Promise.all(rs.map((r) => r.json<{ draft_id: string }>()));
     expect(rs.map((r) => r.status)).toEqual([200, 200]);expect(ids[0]).toEqual(ids[1]);
     expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM invoice_draft_requests').first('n')).toBe(2);
@@ -174,7 +177,8 @@ describe('INV-06 confirm', () => {
     expect(closedText).toContain('مقفول');
     expect(await snapshot()).toEqual(closedBefore);
     expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM invoices').first('n')).toBe(0);
-    const id2 = await createOk(draft({ due_date: '2026-01-08' }));
+    // ٨ ديسمبر ٢٠٢٦: فترة مختلفة — مسودة نشطة واحدة لكل فترة (قرار ٧ ديسمبر)، والتست ده بيسأل عن المصدر المقفول مش عن التكرار.
+    const id2 = await createOk(draft({ period_start: '2026-07-01', period_end: '2026-08-01', due_date: '2026-07-05', invoice_date: '2026-07-05' }));
     await setSource('invoice', false);
     await expectError(snapshot, () => http('POST', p(id2, 'confirm'), { role: 'admin', body: {} }), 409, 'conflict');
   });

@@ -33,28 +33,26 @@
   --c-gold-ink: #271900;          /* on-secondary-fixed — نص غامق */
 
   /* ---------- الحالة: Active / Paid ---------- */
-  --c-paid-text: #065f46;
+  --c-paid-text: #0f5c4b;
   --c-paid-fg: #10b981;
   --c-paid-bg: #ecfdf5;
-  --c-paid-border: #a7f3d0;
+  --c-paid-border: #abf1da;
 
   /* ---------- الحالة: Pending / Scheduled ---------- */
-  --c-pending-text: #92400e;
-  --c-pending-fg: #f59e0b;
+  --c-pending-text: #7d5700;
   --c-pending-bg: #fffbeb;
-  --c-pending-border: #fde68a;
+  --c-pending-border: #ffdeaa;
 
   /* ---------- الحالة: Critical / Overdue / Canceled ---------- */
-  --c-critical-text: #991b1b;
-  --c-critical-fg: #ef4444;
+  --c-critical-text: #93000a;
   --c-critical-bg: #fef2f2;
-  --c-critical-border: #fecaca;
+  --c-critical-border: #ffdad6;
 
   /* ---------- الحالة: Informational / Trial ---------- */
   --c-info-text: #1e40af;
   --c-info-fg: #3b82f6;
-  --c-info-bg: #eff6ff;
-  --c-info-border: #bfdbfe;
+  --c-info-bg: #eff4ff;
+  --c-info-border: #cbdbf5;
 
   /* ---------- الخطأ ---------- */
   --c-error: #ba1a1a;

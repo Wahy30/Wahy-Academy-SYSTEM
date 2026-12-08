@@ -25,22 +25,20 @@ export const TOKENS = {
   goldSoft: '#ffdeaa', // --c-gold-soft
   goldLine: '#f3be5f', // --c-gold-line
   goldInk: '#271900', // --c-gold-ink
-  paidText: '#065f46', // --c-paid-text
+  paidText: '#0f5c4b', // --c-paid-text
   paidFg: '#10b981', // --c-paid-fg
   paidBg: '#ecfdf5', // --c-paid-bg
-  paidBorder: '#a7f3d0', // --c-paid-border
-  pendingText: '#92400e', // --c-pending-text
-  pendingFg: '#f59e0b', // --c-pending-fg
+  paidBorder: '#abf1da', // --c-paid-border
+  pendingText: '#7d5700', // --c-pending-text
   pendingBg: '#fffbeb', // --c-pending-bg
-  pendingBorder: '#fde68a', // --c-pending-border
-  criticalText: '#991b1b', // --c-critical-text
-  criticalFg: '#ef4444', // --c-critical-fg
+  pendingBorder: '#ffdeaa', // --c-pending-border
+  criticalText: '#93000a', // --c-critical-text
   criticalBg: '#fef2f2', // --c-critical-bg
-  criticalBorder: '#fecaca', // --c-critical-border
+  criticalBorder: '#ffdad6', // --c-critical-border
   infoText: '#1e40af', // --c-info-text
   infoFg: '#3b82f6', // --c-info-fg
-  infoBg: '#eff6ff', // --c-info-bg
-  infoBorder: '#bfdbfe', // --c-info-border
+  infoBg: '#eff4ff', // --c-info-bg
+  infoBorder: '#cbdbf5', // --c-info-border
   error: '#ba1a1a', // --c-error
   errorContainer: '#ffdad6', // --c-error-container
   shadow2: 'rgba(15, 23, 42, 0.08)', // --c-shadow-2
@@ -61,7 +59,7 @@ export const TOKENS = {
   wahyContainer: '#0f5c4b', // --wahy-container
   wahyGold: '#7d5700', // --wahy-gold
   wahyGoldLight: '#ffdeaa', // --wahy-gold-light
-  wahySurfaceTint: '#eff6ff', // --wahy-surface-tint
+  wahySurfaceTint: '#eff4ff', // --wahy-surface-tint
   wahyErrorNotice: '#ffdad6', // --wahy-error-notice
 } as const;
 

@@ -15,13 +15,22 @@ it('tokens.css is the single source of the Sanctuary Precision palette', () => {
     ['c-border', '#e2e8f0'], ['c-text-strong', '#0f172a'], ['c-muted', '#64748b'],
     ['c-gold', '#7d5700'], ['c-gold-container', '#fcc666'], ['c-gold-on-container', '#755100'],
     ['c-gold-soft', '#ffdeaa'], ['c-gold-line', '#f3be5f'], ['c-gold-ink', '#271900'],
-    ['c-paid-text', '#065f46'], ['c-paid-bg', '#ecfdf5'], ['c-paid-border', '#a7f3d0'],
-    ['c-pending-text', '#92400e'], ['c-pending-bg', '#fffbeb'], ['c-pending-border', '#fde68a'],
-    ['c-critical-text', '#991b1b'], ['c-critical-bg', '#fef2f2'], ['c-critical-border', '#fecaca'],
-    ['c-info-text', '#1e40af'], ['c-info-bg', '#eff6ff'], ['c-info-border', '#bfdbfe'],
+    ['c-paid-text', '#0f5c4b'], ['c-paid-bg', '#ecfdf5'], ['c-paid-border', '#abf1da'],
+    ['c-pending-text', '#7d5700'], ['c-pending-bg', '#fffbeb'], ['c-pending-border', '#ffdeaa'],
+    ['c-critical-text', '#93000a'], ['c-critical-bg', '#fef2f2'], ['c-critical-border', '#ffdad6'],
+    ['c-info-text', '#1e40af'], ['c-info-bg', '#eff4ff'], ['c-info-border', '#cbdbf5'],
     ['c-error', '#ba1a1a'], ['c-error-container', '#ffdad6'],
   ]) expect(tokens).toMatch(new RegExp(`--${k}:\\s*${v};`, 'i'));
 });
+// الذهبي: ٦ توكنات، كلها مسافة صفر من بالِت Sanctuary Precision (secondary/secondary-container/…).
+// ده الحارس اللي بيمنع أي قيمة ذهبية تدخل من برّه البالِت — كان بيشتغل باستثناءات، بقى من غيرها.
+it('كل توكنات الذهبي قيمها من البالِت الرسمي بالحرف', () => {
+  for (const [k, v] of [
+    ['c-gold', '#7d5700'], ['c-gold-container', '#fcc666'], ['c-gold-on-container', '#755100'],
+    ['c-gold-soft', '#ffdeaa'], ['c-gold-line', '#f3be5f'], ['c-gold-ink', '#271900'],
+  ]) expect(tokens).toMatch(new RegExp(`--${k}:\\s*${v};`, 'i'));
+});
+
 it('the six old --wahy-* names are aliases, not literal colors', () => {
   for (const k of ['primary', 'container', 'gold', 'gold-light', 'surface-tint', 'error-notice'])
     expect(tokens).toMatch(new RegExp(`--wahy-${k}:\\s*var\\(--c-`, 'i'));

@@ -69,8 +69,9 @@ describe('first-conversation funnel',()=>{
     const before=await cells(),r=await get();expect(r.status).toBe(200);
     // كوهورت فاضي من غير ملخص مخزّن: الأساس التراكمي بيتحسب لحظيًا = صفر مقاس، مش «غير متاح».
     expect(r.json).toMatchObject({summary_status:'available',entered:{},cohort_size:0,converted:0,conversion_percent:null,samples:{cohort:{count:0,small_sample:true}}});
-    // أساس تاريخ الحدث لسه بيعتمد على الملخص المخزّن، فمن غيره «غير متاح».
-    expect((await req('GET',url()+'&basis=event_date','marketing')).json).toMatchObject({summary_status:'unavailable'});
+    // قرار أحمد ٧ ديسمبر ٢٠٢٦: مفيش «غير متاح» للأبد. أساس تاريخ الحدث من غير ملخص مخزّن بيتحسب لحظيًا
+    // من نفس المصدر، فصفر مقاس = 'available' بالقيمة. 'unavailable' بتفضل للحالة اللي المصدر نفسه بيرجّع فيها null.
+    expect((await req('GET',url()+'&basis=event_date','marketing')).json).toMatchObject({summary_status:'available',entered:{},converted:0});
     expect(await cells()).toBe(before);
     await warm();const empty=await get();expect(empty.json).toMatchObject({summary_status:'available',entered:{},cohort_size:0,converted:0,conversion_percent:null,samples:{cohort:{count:0,small_sample:true}}});
     const after=await cells();await get();expect(await cells()).toBe(after);

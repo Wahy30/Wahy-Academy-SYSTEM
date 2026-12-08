@@ -62,6 +62,16 @@ export async function readPeriodCloseChecklist(ctx:Ctx,input:unknown){
     // أي كود دقيق بعد 0192، فالعدّ على الكود كان هيعدّ كل القبولات.
     ctx.db.prepare(`SELECT COUNT(*) AS c FROM ledger_reconciliation_acceptances a
       WHERE NOT EXISTS(SELECT 1 FROM reconciliation_issues i WHERE i.source_type=a.source_type AND i.source_id=a.source_id)`),
+    // قرار الأب ٨ ديسمبر ٢٠٢٦ (١ب): بند اتكشف **بعد** ما شهره اتقفل لازم يبقى له سطح في أول شهر مفتوح،
+    // ويفضل ظاهر لحد ما يتحل أو يتقبل بسبب مسجل. السطح ده قراءة بس — الفيتو (ready/can_close) والحارس
+    // على فترة البند زي ما هما (0185/0190: مفيش توسيع للحارس). الشرط: الشهر المطلوب = أول شهر بعد آخر
+    // شهر مقفول، والبند غير مقبول وفترة مستنده ≤ آخر شهر مقفول.
+    ctx.db.prepare(`SELECT r.source_type,r.source_id,r.issue,r.period_key,${DOCUMENT_REF_SQL} AS document_ref
+      FROM reconciliation_issues r
+      WHERE r.accepted=0 AND r.period_key IS NOT NULL AND r.period_key < ?1
+        AND r.period_key <= COALESCE((SELECT MAX(period) FROM ledger_effective_period_locks),'')
+        AND ?1 = strftime('%Y-%m',date(COALESCE((SELECT MAX(period) FROM ledger_effective_period_locks),'0000-01')||'-01','+1 month'))
+      ORDER BY r.period_key DESC,r.source_id LIMIT 51`).bind(state.period),
   ]);
   const countRows=((batched[0]?.results??[]) as {view:string|null;count:number}[]);
   // صف مش سليم (null أو عدّاد مش عدد صحيح غير سالب) = قراءة فاسدة؛ بنرفض بدل ما نعتبرها صفر.
@@ -84,6 +94,7 @@ export async function readPeriodCloseChecklist(ctx:Ctx,input:unknown){
   if(!drafts||!Number.isSafeInteger(drafts.count)||drafts.count<0)return conflict('draft journal count unavailable');
   const draft_journal_ids=((batched[2]?.results??[]) as {id:string}[]).map(j=>j.id);
   const accepted=((batched[3]?.results??[]) as {source_type:string;source_id:string;issue:string;reason:string;created_by:string;created_at:string;document_ref:string|null;actor_name:string}[]);
+  const postClose=((batched[5]?.results??[]) as {source_type:string;source_id:string;issue:string;period_key:string;document_ref:string|null}[]);
   const orphanRow=(batched[4]?.results?.[0]??null) as {c:number}|null;
   if(!orphanRow||!Number.isSafeInteger(orphanRow.c)||orphanRow.c<0)return conflict('orphan acceptance count unavailable');
   // issue_count = حالة الدفاتر دلوقتي (كل الداتا). issue_count_at_close = الرقم المتجمّد في صف الإقفال (null لشهر مفتوح أو قفل قديم مش مسجّل).
@@ -93,5 +104,5 @@ export async function readPeriodCloseChecklist(ctx:Ctx,input:unknown){
   const periodIssues=await periodIssueCount(ctx,state.period),periodDrafts=await periodDraftJournalCount(ctx,state.period);
   // قرار الأب ٧ ديسمبر ٢٠٢٦: الفترة المقفولة رقمها مجمّد ومش بيتحسب من جديد عند الفتح — بنقول آخر إعادة حساب إمتى.
   const frozen=state.locked,recomputed_at=frozen?await periodRecomputeAt(ctx.db,state.period):await lastRecomputeAt(ctx.db);
-  return {...state,scope:'period' as const,frozen,recomputed_at,issue_count,issue_count_at_close:state.closed_issue_count??null,counts,draft_journal_count:drafts.count,draft_journal_ids,draft_journal_ids_truncated:drafts.count>100,period_issue_count:periodIssues,period_draft_journal_count:periodDrafts,global_ready:issue_count===0&&drafts.count===0,accepted_issues:accepted.slice(0,50),accepted_truncated:accepted.length>50,orphan_acceptances:orphanRow.c,ready:!state.locked&&periodIssues===0&&periodDrafts===0,can_close:!state.locked&&ctx.auth.principal.kind==='user'&&ctx.auth.principal.role==='owner'&&periodIssues===0&&periodDrafts===0,can_reopen:state.locked&&ctx.auth.principal.kind==='user'&&ctx.auth.principal.role==='owner',...page};
+  return {...state,scope:'period' as const,frozen,recomputed_at,issue_count,issue_count_at_close:state.closed_issue_count??null,counts,draft_journal_count:drafts.count,draft_journal_ids,draft_journal_ids_truncated:drafts.count>100,period_issue_count:periodIssues,period_draft_journal_count:periodDrafts,global_ready:issue_count===0&&drafts.count===0,accepted_issues:accepted.slice(0,50),accepted_truncated:accepted.length>50,post_close_issues:postClose.slice(0,50),post_close_truncated:postClose.length>50,orphan_acceptances:orphanRow.c,ready:!state.locked&&periodIssues===0&&periodDrafts===0,can_close:!state.locked&&ctx.auth.principal.kind==='user'&&ctx.auth.principal.role==='owner'&&periodIssues===0&&periodDrafts===0,can_reopen:state.locked&&ctx.auth.principal.kind==='user'&&ctx.auth.principal.role==='owner',...page};
 }

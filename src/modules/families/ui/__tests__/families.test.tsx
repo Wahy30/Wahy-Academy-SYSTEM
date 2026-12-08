@@ -14,6 +14,7 @@ import { childChange, childDraft } from '../FamilyChildren';
 import { contactChange, contactDraft, removeContactChange } from '../FamilyContacts';
 import { answerChange } from '../FamilyQualification';
 import { assignmentAllowed, changeFamily, getFamily, listFamilies, lookupPhone, staffList, type Contact, type Family, type FamilyCard, type FamilyLabels, type Staff } from '../client';
+import { fieldByLabel } from '../../../../web/__tests__/helpers/field';
 
 const self='fictional-staff', other='fictional-other-staff', id='fictional-family', stamp='2026-01-01T12:00:00.000Z', phone='+12025550101', hidden='FICTIONAL_PRIVATE_SENTINEL';
 const me=(role:Role):Me=>({user:{id:self,name:'موظف تجريبي',username:'fictional',role,totp_enabled:true,mfa_required:false},permissions:Object.keys(ROLE_GRANTS[role])});
@@ -57,8 +58,7 @@ describe('families sales guards',()=>{
   const click=async(name:string)=>{const b=button(name);expect(b).toBeDefined();const r0=rec,t0=lostTab;await act(async()=>b!.click());if(rec!==r0||lostTab!==t0)await rerender();};
   const requests=(method:string,path:string)=>transport.mock.calls.filter(c=>c[1]?.method===method&&new URL(String(c[0]),'https://example.invalid').pathname===path);
   async function input(name:string,value:string){
-    const labelEl=[...host.querySelectorAll('label')].find(l=>l.textContent?.startsWith(name));
-    const el=labelEl?.querySelector<HTMLInputElement|HTMLSelectElement>('input,select');expect(el).toBeDefined();
+    const el=fieldByLabel<HTMLInputElement|HTMLSelectElement>(host,name,'input,select');expect(el).toBeDefined();
     await act(async()=>{
       if(el instanceof HTMLSelectElement){el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));}
       else if(el instanceof HTMLInputElement){Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(el,value);el.dispatchEvent(new Event('input',{bubbles:true}));}

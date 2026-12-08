@@ -11,6 +11,7 @@ import { Trials } from '../Trials';
 import { BookingForm } from '../BookingForm';
 import { TrialDetail } from '../TrialDetail';
 import { type BookingFamily, type Trial, type Window } from '../validation';
+import { fieldByLabel } from '../../../../web/__tests__/helpers/field';
 const stamp='2026-11-25T09:00:00.000Z',version='2026-11-25T09:01:00.000Z',day=todayInCairo(),start=zonedToUtc(day,'12:00',CAIRO_TZ).toISOString(),end=new Date(Date.parse(start)+30*60_000).toISOString();
 const teacher:Teacher={id:'fictional-teacher',user_id:'fictional-user',name:'مدرس تجريبي',gender:'male',subjects:[],languages:[],max_weekly_minutes:600,active:true,updated_at:stamp},teacher2={...teacher,id:'fictional-teacher-2',name:'مدرس تجريبي تاني'};
 const family:BookingFamily={id:'fictional-family',assignee_id:'fictional-user',parent_name:'أسرة تجريبية',timezone:null,stage_key:'qualified',deleted_at:null,merged_into_id:null,anonymized_at:null,contact_opt_out:false,children:[{id:'fictional-child',name:'طفل تجريبي'},{id:'fictional-child-2',name:'طفل تاني'}]};
@@ -59,7 +60,7 @@ describe('trial screens',()=>{
   });
   afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.restoreAllMocks();vi.unstubAllGlobals();});
   const button=(name:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===name);
-  const field=<T extends HTMLElement>(name:string,selector:string):T=>{const el=Array.from(host.querySelectorAll<HTMLLabelElement>('label')).find(l=>l.textContent?.startsWith(name))?.querySelector<T>(selector);expect(el).toBeDefined();return el!;};
+  const field=<T extends HTMLElement>(name:string,selector:string):T=>{const el=fieldByLabel<T>(host,name,selector);expect(el).toBeDefined();return el!;};
   const input=(name:string)=>field<HTMLInputElement>(name,'input');
   async function click(name:string){const b=button(name);expect(b).toBeDefined();const r0=rec,t0=rebookTab;await act(async()=>b!.click());if(rec!==r0||rebookTab!==t0)await rerender();}
   async function select(name:string,value:string){const el=field<HTMLSelectElement>(name,'select');await act(async()=>{el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));});}

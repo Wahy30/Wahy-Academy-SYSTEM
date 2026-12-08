@@ -59,5 +59,18 @@ npx wrangler d1 time-travel restore wahy-staging --env staging --timestamp=2026-
   الـ script بيعمل الجداول، وبعدين الصفوف، وبعدين الـ indexes والـ triggers. لو جزء ناقص بيقف ومبيطلعش SQL ناقص.
 - **التيستات:** `test/drive-backup.test.ts` (Google متمثل في الذاكرة) والـ script اتجرب محليًا على قاعدة SQLite صغيرة.
 
-## ٤. اللي مش موجود (عن قصد)
+## ٤. تمرين استرجاع محلي (بيتكرر قبل أي نشر)
+
+`scripts/verify-restore-local.sh` — بيشتغل على القاعدة المحلية بس، ومحتاج `npx wrangler d1 migrations apply DB --local` قبلها مرة.
+
+1. `npx wrangler d1 export DB --local --output dump.sql` — نسخة كاملة (شكل + صفوف).
+2. استرجاع الـdump في ملف SQLite فاضي (python3) بـ`foreign_keys=OFF` وقت التحميل، وبعدها `PRAGMA foreign_key_check` و`PRAGMA integrity_check`.
+3. مقارنة الأصل بالمسترجع: عدد الجداول والـtriggers والـviews والفهارس، **وصفوف كل جدول**، وقايمة `d1_migrations`.
+4. الحكم: ✅ لو كل ده متطابق.
+
+**نتيجة التشغيل ٨ ديسمبر ٢٠٢٦ (شجرة الستيدج `5f324705` + ميجريشن 0205):** 148 جدول · 660 trigger · 43 view · 526 فهرس · 200/200 migration · صفوف 147 جدول متطابقة · `foreign_key_check` نضيف · `integrity_check` ok.
+
+**عيب معروف في التصدير الأصلي (متصلحش عن قصد — مش جزء من النشر):** `wrangler d1 export` بيكتب صفوف الجدول ورا تعريفه على طول، فصفوف `audit_log` بتتكتب قبل ما جدول `audit_redactions` (اللي فيه FK عليه) يتعمل — و`wrangler d1 execute --file` بيرفض الـdump الكامل بـ`no such table: main.audit_redactions`. عشان كده الاسترجاع في التمرين بيحمّل بـFK مقفول وبعدها بيتحقق. الـTime Travel مش متأثر (استرجاع من جهة Cloudflare)، ومسار Drive بيبني الـSQL بترتيبه الصح من `scripts/drive-backup-restore.mjs`.
+
+## ٥. اللي مش موجود (عن قصد)
 - مفيش R2 ولا أي تخزين ملفات مدفوع. النسخة الخارجية الوحيدة هي Drive بتاع المالك (مجاني).

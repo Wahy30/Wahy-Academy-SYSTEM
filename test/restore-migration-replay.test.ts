@@ -40,7 +40,9 @@ it('migration replay preserves local fixture counts, rows, schema and family ano
   };
   await blocked();await fkCheck();
   const before=await snapshot(),objects=await schema();
-  expect(Object.fromEntries(before.map(t=>[t.table,t.count]))).toMatchObject({users:8,families:2,family_contacts:2,children:2});
+  // users = STAFF في test/support/families-harness (٩) + u_accountant (١). الرقم ده بيثبت إن الفيكستشر موجود مش أكتر؛
+  // المقارنة الحقيقية بعد إعادة الـmigrations هي snapshot كامل تحت.
+  expect(Object.fromEntries(before.map(t=>[t.table,t.count]))).toMatchObject({users:10,families:2,family_contacts:2,children:2});
   expect(before.find(t=>t.table==='audit_log')!.count).toBeGreaterThan(0);
   expect(objects).toEqual(expect.arrayContaining([expect.objectContaining({type:'trigger',name:'families_anonymized_guard'}),expect.objectContaining({type:'trigger',name:'children_anonymized_update'})]));
   await applyD1Migrations(env.DB,env.TEST_MIGRATIONS);

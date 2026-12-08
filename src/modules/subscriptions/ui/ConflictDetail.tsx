@@ -16,7 +16,6 @@ type Phase='idle'|'pending'|'uncertain'|'reviewing'|'complete';
 type HookMessage={code?:UiErrorCode;text?:string;detail?:string};
 const errorState=(e:unknown):HookMessage=>{const reason=(e as {reason?:UiErrorCode}).reason;return {code:reason,text:errorText(e)};};
 const textOf=(m:HookMessage|null):string|null=>m?(m.text??(m.code?registeredText(m.code)??'':'')):null;
-const uncertain='نتيجة الحل غير مؤكدة. افتح التضارب تاني وراجع حالته قبل ما تحاول تاني.';
 export function useConflictMutation(me:Me){
   const [phase,setPhase]=useState<Phase>('idle'),[message,setMessage]=useState<HookMessage|null>(null);
   const lock=useRef<Phase>('idle'),block=useRef<{row:LessonConflict;intent:ConflictIntent;rejected:boolean}|null>(null),mounted=useRef(false),controller=useRef<AbortController|null>(null);

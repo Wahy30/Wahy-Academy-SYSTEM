@@ -1,3 +1,4 @@
+import { registeredText } from '../../../../shared/error-text';
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -19,7 +20,7 @@ const held:Lesson={...row,status:'held',updated_at:version};
 const replacement:Lesson={...lessonAt(at),id:'fictional-new-lesson',updated_at:version};
 const old:Lesson={...row,status:'rescheduled',changed_by_party:'family',rescheduled_to_id:replacement.id,updated_at:version};
 const conflictText='البيانات اتغيّرت. لازم تراجع الحصة قبل المحاولة مرة تانية.';
-const uncertainText='نتيجة العملية غير مؤكدة. راجع البيانات قبل المحاولة مرة تانية.';
+const uncertainText=registeredText('result_uncertain')!;
 const malformed={status:500,code:'internal'};
 const conflict=()=>response({error:{code:'conflict'}},409);
 function shift(l:Lesson,at:string):Lesson{const t=lessonAt(at);return {...l,starts_at:t.starts_at,ends_at:t.ends_at,cairo:t.cairo,client:t.client};}

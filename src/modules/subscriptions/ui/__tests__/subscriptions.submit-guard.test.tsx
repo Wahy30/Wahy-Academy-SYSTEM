@@ -1,3 +1,5 @@
+import { registeredText } from '../../../../shared/error-text';
+const uncertainText=registeredText('result_uncertain')!;
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -46,7 +48,7 @@ describe('lesson synchronous submit and explicit review guards, independent of d
   });
   it('malformed_ack_locks_direct_writes_until_verified_review',async()=>{
     const f=backend(()=>response({lesson:{...ack,id:'fictional-wrong-id'}}),()=>response({lessons:[ack]}));await render();
-    expect(await run()).toBeNull();expect(hook.phase).toBe('uncertain');expect(hook.message).toContain('غير مؤكدة');
+    expect(await run()).toBeNull();expect(hook.phase).toBe('uncertain');expect(hook.message).toContain(uncertainText);
     expect(await run()).toBeNull();expect(posts(f)).toHaveLength(1);expect(reads(f)).toHaveLength(0);
     expect(await review()).toEqual({lesson:ack});expect(hook.phase).toBe('idle');expect(await run()).toBeNull();expect(posts(f)).toHaveLength(1);expect(reads(f)).toHaveLength(1);
   });
@@ -120,8 +122,8 @@ describe('lesson synchronous submit and explicit review guards, independent of d
     const click=async(text:string)=>{expect(button(text)).toBeDefined();await act(async()=>button(text).click());};
     await click(row.id);await click('تسجيل الحضور');
     await act(async()=>{const select=host.querySelector<HTMLSelectElement>('form select')!;select.value='held';select.dispatchEvent(new Event('change',{bubbles:true}));const area=host.querySelector('textarea')!;Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(area,secret);area.dispatchEvent(new Event('input',{bubbles:true}));});
-    await click('تأكيد الحضور');expect(writeCount).toBe(1);expect(host.textContent).toContain('غير مؤكدة');expect(button('رجوع للحصص').disabled).toBe(true);expect(button('تسجيل الحضور').disabled).toBe(true);const kept=host.querySelector<HTMLTextAreaElement>('textarea');expect(kept).not.toBeNull();expect(kept!.disabled).toBe(true);expect(kept!.value).toBe(secret);
-    await click('مراجعة الحصة من النظام');expect(host.textContent).toContain('غير مؤكدة');expect(button('رجوع للحصص').disabled).toBe(true);expect(writeCount).toBe(1);
+    await click('تأكيد الحضور');expect(writeCount).toBe(1);expect(host.textContent).toContain(uncertainText);expect(button('رجوع للحصص').disabled).toBe(true);expect(button('تسجيل الحضور').disabled).toBe(true);const kept=host.querySelector<HTMLTextAreaElement>('textarea');expect(kept).not.toBeNull();expect(kept!.disabled).toBe(true);expect(kept!.value).toBe(secret);
+    await click('مراجعة الحصة من النظام');expect(host.textContent).toContain(uncertainText);expect(button('رجوع للحصص').disabled).toBe(true);expect(writeCount).toBe(1);
     reviewed=true;await click('مراجعة الحصة من النظام');expect(button('رجوع للحصص').disabled).toBe(false);expect(button('تسجيل الحضور')).toBeUndefined();expect(writeCount).toBe(1);
     expect(host.textContent).not.toContain(secret);expect(f.mock.calls.every(c=>!c[0].includes(secret))).toBe(true);expect(storage).not.toHaveBeenCalled();
     for(const spy of logSpies)expect(JSON.stringify(spy.mock.calls)).not.toContain(secret);

@@ -1,9 +1,10 @@
-import type { UiErrorCode } from '../shared/error-text';
+import { registeredText, type UiErrorCode } from '../shared/error-text';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorText, HttpError } from './api';
 import type { ApiErrorCode } from '../contracts/api';
 
-export const UNCERTAIN_WRITE = 'نتيجة العملية غير مؤكدة. راجع البيانات قبل المحاولة مرة تانية.';
+// نص واحد للحالة الواحدة: الحالة بتيجي من السجل، مفيش جملة خطأ مكتوبة في الكود (قرار المالك ٨ ديسمبر).
+export const UNCERTAIN_WRITE = registeredText('result_uncertain')!;
 export type MutationResult<T> = { status: 'success'; data: T } | { status: 'error'; code: ApiErrorCode; message: string } | { status: 'uncertain'; message: string } | { status: 'busy' | 'stale' };
 /** One write at a time; an uncertain write requires explicit review before another submission. */
 export function useMutation() {

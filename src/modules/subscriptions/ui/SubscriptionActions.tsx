@@ -14,7 +14,6 @@ type ReviewBlock={plan:BookingPlan;before:string[];phase:'uncertain'|'rejected'}
 type HookMessage={code?:UiErrorCode;text?:string;detail?:string};
 const errorState=(e:unknown):HookMessage=>{const reason=(e as {reason?:UiErrorCode}).reason;return {code:reason,text:errorText(e)};};
 const textOf=(m:HookMessage|null):string|null=>m?(m.text??(m.code?registeredText(m.code)??'':'')):null;
-const uncertain='نتيجة العملية غير مؤكدة. راجع اشتراكات الطفل قبل أي محاولة تانية.';
 export function useBookingMutation(me:Me){
   const [phase,setPhase]=useState<Phase>('idle'),[message,setMessage]=useState<HookMessage|null>(null);
   const lock=useRef<Phase>('idle'),block=useRef<ReviewBlock|null>(null),mounted=useRef(false),controller=useRef<AbortController|null>(null);
@@ -64,7 +63,6 @@ export function useBookingMutation(me:Me){
 }
 
 type LifecycleBlock={row:Subscription;intent:LifecycleIntent;phase:'uncertain'|'rejected'};
-const lifecycleUncertain='نتيجة العملية غير مؤكدة. افتح الاشتراك تاني وراجع حالته قبل ما تحاول تاني.';
 export function useLifecycleMutation(me:Me){
   const [phase,setPhase]=useState<Phase>('idle'),[message,setMessage]=useState<HookMessage|null>(null);
   const lock=useRef<Phase>('idle'),block=useRef<LifecycleBlock|null>(null),mounted=useRef(false),controller=useRef<AbortController|null>(null);

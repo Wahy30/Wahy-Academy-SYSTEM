@@ -31,11 +31,16 @@ describe('task workspace permissions, requests and session fences',()=>{
   const openList=async()=>{await render();await click('المهام');};
   const openDetail=async()=>{await openList();await click('متابعة');};
   const openCreate=async()=>{await openList();await click('مهمة جديدة');};
+  // بنلاقي الحقل بالليبل مهما كان شكله: جوه الليبل، ولا مربوط بـfor، ولا جنبه في نفس الغلاف، ولا بـaria-label.
+  // مفيش افتراض إن الحقل ابن الليبل ولا إنه <input> خام (الحقول بقت DateField/TextField).
   async function field(label:string,value:string,tag:'input'|'select'='input'){
-    const el=Array.from(host.querySelectorAll('label')).find(l=>l.textContent?.startsWith(label))?.querySelector(tag);
-    expect(el).toBeDefined();
-    const proto=tag==='select'?HTMLSelectElement.prototype:HTMLInputElement.prototype;
-    await act(async()=>{Object.getOwnPropertyDescriptor(proto,'value')!.set!.call(el,value);el!.dispatchEvent(new Event(tag==='select'?'change':'input',{bubbles:true}));});
+    const lab=[...host.querySelectorAll('label')].find(l=>l.textContent?.startsWith(label));
+    const byFor=lab?.htmlFor?host.querySelector(`[id="${lab.htmlFor}"]`):null;
+    const el=(lab?.querySelector(tag)??byFor??lab?.parentElement?.querySelector(tag)??host.querySelector(`${tag}[aria-label="${label}"]`)) as HTMLInputElement|HTMLSelectElement|null;
+    expect(el,`الحقل «${label}» مش موجود`).toBeTruthy();
+    const setter=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el!),'value')?.set
+      ??Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!;
+    await act(async()=>{setter.call(el,value);el!.dispatchEvent(new Event(tag==='select'?'change':'input',{bubbles:true}));});
   }
   const fillSystem=async()=>{await field('نطاق المهمة','system','select');await field('موعد المهمة بتوقيت القاهرة','2027-01-17T15:00');};
   beforeEach(()=>{
@@ -207,7 +212,7 @@ describe('task workspace permissions, requests and session fences',()=>{
   it('reuses the same create body and UUID after uncertain delivery and explicit review',async()=>{
     await openCreate();await fillSystem();writeError=500;
     await click('إنشاء المهمة');
-    expect(host.textContent).toContain('نتيجة العملية غير مؤكدة');
+    expect(host.textContent).toContain('مش عارفين لو العملية اتسجلت');
     expect(host.textContent).not.toContain('FAKE_PRIVATE_ERROR');
     expect(button('إلغاء الإنشاء')?.disabled).toBe(true);
     expect(button('راجعت القائمة، إعادة نفس الطلب')).toBeUndefined();

@@ -1,3 +1,4 @@
+import { registeredText } from '../../../shared/error-text';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorText, HttpError, type Me } from '../../../web/api';
 import type { Teacher } from '../../teachers/ui/client';
@@ -6,7 +7,7 @@ import { lessonIntent } from './validation';
 import type { Lesson, LessonAction, LessonIntent, LessonWriteResult } from './types';
 type Phase='idle'|'pending'|'conflict'|'uncertain'|'reviewing';
 type Block={phase:'conflict'|'uncertain';row:Lesson;intent:LessonIntent;replacementId?:string};
-const UNCERTAIN='نتيجة العملية غير مؤكدة. راجع البيانات قبل المحاولة مرة تانية.';
+const UNCERTAIN=registeredText('result_uncertain')!;
 const CONFLICT='البيانات اتغيّرت. لازم تراجع الحصة قبل المحاولة مرة تانية.';
 export function useSubscriptionMutation(me:Me,own:Teacher|null){
   const [phase,setPhase]=useState<Phase>('idle'),[message,setMessage]=useState<string|null>(null);

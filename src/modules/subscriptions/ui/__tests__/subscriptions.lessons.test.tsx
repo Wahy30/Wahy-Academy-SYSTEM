@@ -115,7 +115,7 @@ describe('lesson actions DOM and form gates',()=>{
     expect(el!.value).toBe(value);
   };
   const submit=async()=>{const form=host.querySelector('form.lesson-action-form');expect(form).not.toBeNull();await act(async()=>form!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));};
-  const actions=(actor:Me,row:Lesson,profile:typeof own|null=null,locked=false)=><LessonActions me={actor} lesson={row} own={profile} labels={labels} locked={locked} onSubmit={vi.fn()}/>;
+  const actions=(actor:Me,row:Lesson,profile:typeof own|null=null,busy=false)=><LessonActions me={actor} lesson={row} own={profile} labels={labels} busy={busy} onSubmit={vi.fn()}/>;
   const buttons=()=>Array.from(host.querySelectorAll('button')).map(b=>b.textContent);
   it.each(['sales','marketing'] as const)('no action buttons or loader calls for %s',async role=>{
     const spy=vi.spyOn(client,'listActionTeachers');await render(actions(me(role),started));expect(buttons()).toEqual([]);expect(host.textContent).not.toContain('إجراءات الحصة');expect(spy).not.toHaveBeenCalled();
@@ -135,33 +135,33 @@ describe('lesson actions DOM and form gates',()=>{
   });
   it('action form callback rejects a mismatched kind independently of client permission',async()=>{
     const onSubmit=vi.fn(),spy=vi.spyOn(attendanceModule,'AttendanceForm').mockImplementation(props=><button type="button" onClick={()=>props.onSubmit(cancel)}>fictional mismatched submit</button>);
-    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} locked={false} onSubmit={onSubmit}/>);
+    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} busy={false} onSubmit={onSubmit}/>);
     await click('تسجيل الحضور');expect(spy).toHaveBeenCalled();await click('fictional mismatched submit');expect(onSubmit).not.toHaveBeenCalled();
   });
   it('action callback rechecks current eligibility after form opens',async()=>{
     const onSubmit=vi.fn(),eligible=vi.spyOn(client,'canLessonAction');
-    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} locked={false} onSubmit={onSubmit}/>);
+    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} busy={false} onSubmit={onSubmit}/>);
     await click('تسجيل الحضور');await set('form select','held');eligible.mockReturnValue(false);await submit();expect(onSubmit).not.toHaveBeenCalled();
   });
   it('attendance open does not invoke teacher directory loader',async()=>{const spy=vi.spyOn(client,'listActionTeachers');await render(actions(me(),started));await click('تسجيل الحضور');expect(host.querySelector('textarea')).not.toBeNull();expect(spy).not.toHaveBeenCalled();});
   it('open reschedule form keeps its values through a locked round-trip',async()=>{
     vi.spyOn(client,'listActionTeachers').mockResolvedValue([own,other]);
     const onSubmit=vi.fn(async()=>false);
-    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} locked={false} onSubmit={onSubmit}/>);
+    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} busy={false} onSubmit={onSubmit}/>);
     await click('تأجيل الحصة');
     await act(async()=>{});
     await set('form.lesson-action-form select','family');
     await pickDateTime(host,host.querySelector<HTMLButtonElement>('form.lesson-action-form button[data-date-field]')!,'2026-12-21T17:00');
-    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} locked={true} onSubmit={onSubmit}/>);
-    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} locked={false} onSubmit={onSubmit}/>);
+    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} busy={true} onSubmit={onSubmit}/>);
+    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} busy={false} onSubmit={onSubmit}/>);
     expect(host.querySelector<HTMLButtonElement>('form.lesson-action-form button[data-date-field]')!.textContent).toContain('21/12/2026');expect(host.querySelector<HTMLInputElement>('form.lesson-action-form input[type=time]')!.value).toBe('17:00');
     expect(host.querySelector<HTMLSelectElement>('form.lesson-action-form select')!.value).toBe('family');
   });
   it('failure message clears when another action form opens after it',async()=>{
     const onSubmit=vi.fn(async()=>false);
-    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} locked={false} onSubmit={onSubmit}/>);
+    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} busy={false} onSubmit={onSubmit}/>);
     await click('إلغاء الحصة');
-    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} locked={false} onSubmit={onSubmit} message="المدرس مشغول في الموعد ده"/>);
+    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} busy={false} onSubmit={onSubmit} message="المدرس مشغول في الموعد ده"/>);
     expect(host.textContent).toContain('المدرس مشغول في الموعد ده');
     await click('رجوع');await click('تأجيل الحصة');expect(host.textContent).not.toContain('المدرس مشغول في الموعد ده');
   });

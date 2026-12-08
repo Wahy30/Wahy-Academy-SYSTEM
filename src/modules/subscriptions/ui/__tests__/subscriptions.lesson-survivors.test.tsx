@@ -126,7 +126,7 @@ describe('Commit 2 survivors: direct hook and component tests',()=>{
   });
   it.each([['null',null],['array',[]],['string','fictional invalid envelope']] as const)('S02 non-object %s response leaves write uncertain',async(_kind,data)=>{
     const f=backend(()=>response(data),()=>response({lessons:[held]}));
-    await render();expect(await run()).toBeNull();expect(hook.phase).toBe('uncertain');expect(hook.locked).toBe(true);expect(posts(f)).toHaveLength(1);
+    await render();expect(await run()).toBeNull();expect(hook.phase).toBe('uncertain');expect(hook.submitDisabled).toBe(true);expect(posts(f)).toHaveLength(1);
   });
   it('S10 uncertain student_absent review rejects held and accepts only requested outcome',async()=>{
     let outcome=held;const f=backend(()=>response({}),()=>response({lessons:[outcome]}));
@@ -172,7 +172,7 @@ describe('Commit 2 survivors: direct hook and component tests',()=>{
     const slow=deferred<Response>(),f=backend(phase==='conflict'?conflict:()=>response({}),()=>slow.promise);
     await render();expect(hook.busy).toBe(false);await run();expect(hook.phase).toBe(phase);expect(hook.busy).toBe(false);
     let pending!:Promise<LessonWriteResult|null>;await act(async()=>{pending=hook.review();});
-    expect(hook.phase).toBe('reviewing');expect(hook.busy).toBe(true);expect(hook.locked).toBe(true);
+    expect(hook.phase).toBe('reviewing');expect(hook.busy).toBe(true);expect(hook.submitDisabled).toBe(true);
     await act(async()=>slow.resolve(response({lessons:phase==='conflict'?[row]:[held]})));
     expect(await pending).not.toBeNull();expect(hook.phase).toBe('idle');expect(hook.busy).toBe(false);expect(reads(f)).toHaveLength(1);
   });
@@ -183,13 +183,13 @@ describe('Commit 2 survivors: direct hook and component tests',()=>{
   const button=(label:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(x=>x.textContent===label);
   it('S16 open substitute form disappears at start while other actions remain permitted',async()=>{
     const loader=vi.spyOn(client,'listActionTeachers').mockResolvedValue([{...own,id:teacher,user_id:'fictional-other-user'}]);
-    const save=vi.fn(),view=()=> <LessonActions me={actor} lesson={future} own={null} labels={lessonLabels} locked={false} onSubmit={save}/>;
+    const save=vi.fn(),view=()=> <LessonActions me={actor} lesson={future} own={null} labels={lessonLabels} busy={false} onSubmit={save}/>;
     await render(view());await click('مدرس بديل');expect(host.querySelector('form')).not.toBeNull();expect(loader).toHaveBeenCalledTimes(1);
     vi.setSystemTime(new Date(future.starts_at));await render(view());
     expect(button('مدرس بديل')).toBeUndefined();expect(host.querySelector('form')).toBeNull();expect(button('تسجيل الحضور')?.disabled).toBe(false);expect(button('إلغاء الحصة')?.disabled).toBe(false);expect(save).not.toHaveBeenCalled();
   });
   it('S17 successful submit closes open form after pending lock is released without relying on a row remount',async()=>{
-    const save=vi.fn(),view=(locked:boolean)=><LessonActions me={actor} lesson={row} own={null} labels={lessonLabels} locked={locked} onSubmit={save}/>;
+    const save=vi.fn(),view=(locked:boolean)=><LessonActions me={actor} lesson={row} own={null} labels={lessonLabels} busy={locked} onSubmit={save}/>;
     await render(view(false));await click('تسجيل الحضور');
     const select=host.querySelector<HTMLSelectElement>('form select')!;
     await act(async()=>{select.value='held';select.dispatchEvent(new Event('change',{bubbles:true}));});

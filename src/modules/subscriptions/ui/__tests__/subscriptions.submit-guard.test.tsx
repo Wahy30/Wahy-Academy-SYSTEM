@@ -52,6 +52,15 @@ describe('lesson synchronous submit and explicit review guards, independent of d
     expect(await run()).toBeNull();expect(posts(f)).toHaveLength(1);expect(reads(f)).toHaveLength(0);
     expect(await review()).toEqual({lesson:ack});expect(hook.phase).toBe('idle');expect(await run()).toBeNull();expect(posts(f)).toHaveLength(1);expect(reads(f)).toHaveLength(1);
   });
+  it('screen_conflict_maps_to_stale: مقفول وسبب ومراجعة، مش uncertain',async()=>{
+    // تعارض معروف (409 من غير رسالة آمنة): مفيش كتابة حصلت، الصف بايت، والطريق مراجعة واحدة.
+    const f=backend(()=>response({error:{code:'conflict'}},409),()=>response({lessons:[ack]}));await render();
+    expect(await run()).toBeNull();expect(hook.phase).toBe('conflict');
+    expect(hook.submitDisabled).toBe(true);expect(hook.busy).toBe(false);expect(hook.showReason).toBe(true);expect(hook.showReview).toBe(true);
+    expect(hook.message).not.toContain(uncertainText);
+    expect(await run()).toBeNull();expect(posts(f)).toHaveLength(1);
+    expect(await review()).toEqual({lesson:ack});expect(hook.phase).toBe('idle');
+  });
   it('transport_error_stays_uncertain_and_failed_review_never_unlocks',async()=>{
     let fail=true;const f=backend(()=>Promise.reject(new Error(note)),()=>fail?response({error:{code:'internal',message:note}},500):response({lessons:[ack]}));await render();
     expect(await run()).toBeNull();expect(hook.phase).toBe('uncertain');expect(hook.message).not.toContain(note);
@@ -108,7 +117,7 @@ describe('lesson synchronous submit and explicit review guards, independent of d
     let pending!:Promise<LessonWriteResult|null>;await act(async()=>{pending=hook.review();});const request=reads(f)[0]![1];expect(request?.signal?.aborted).toBe(false);
     await render(null);expect(request?.signal?.aborted).toBe(true);await act(async()=>slow.resolve(response({lessons:[ack]})));expect(await pending).toBeNull();
   });
-  it('screen_uncertain_state_disables_back_and_actions_until_review_without_replaying_notes',async()=>{
+  it('screen_uncertain_state_blocks_actions_and_allows_back_until_review_without_replaying_notes',async()=>{
     const secret='fictional-private-write-note',logSpies=(['log','info','warn','error','debug'] as const).map(k=>vi.spyOn(console,k).mockImplementation(()=>{})),storage=vi.spyOn(Storage.prototype,'setItem');
     let reviewed=false,writeCount=0;const f=vi.fn(async(url:string,init?:RequestInit)=>{
       if(init?.method==='POST'){writeCount++;return response({lesson:{...ack,id:'fictional-wrong-id',note:secret}});}
@@ -122,8 +131,9 @@ describe('lesson synchronous submit and explicit review guards, independent of d
     const click=async(text:string)=>{expect(button(text)).toBeDefined();await act(async()=>button(text).click());};
     await click(row.id);await click('تسجيل الحضور');
     await act(async()=>{const select=host.querySelector<HTMLSelectElement>('form select')!;select.value='held';select.dispatchEvent(new Event('change',{bubbles:true}));const area=host.querySelector('textarea')!;Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(area,secret);area.dispatchEvent(new Event('input',{bubbles:true}));});
-    await click('تأكيد الحضور');expect(writeCount).toBe(1);expect(host.textContent).toContain(uncertainText);expect(button('رجوع للحصص').disabled).toBe(true);expect(button('تسجيل الحضور').disabled).toBe(true);const kept=host.querySelector<HTMLTextAreaElement>('textarea');expect(kept).not.toBeNull();expect(kept!.disabled).toBe(true);expect(kept!.value).toBe(secret);
-    await click('مراجعة الحصة من النظام');expect(host.textContent).toContain(uncertainText);expect(button('رجوع للحصص').disabled).toBe(true);expect(writeCount).toBe(1);
+    await click('تأكيد الحضور');expect(writeCount).toBe(1);expect(host.textContent).toContain(uncertainText);// قرار ٨ ديسمبر ٢٠٢٦: الرجوع يتبع busy (مسموح في uncertain) والإجراءات تتبع submitDisabled (مقفولة).
+    expect(button('رجوع للحصص').disabled).toBe(false);expect(button('تسجيل الحضور').disabled).toBe(true);const kept=host.querySelector<HTMLTextAreaElement>('textarea');expect(kept).not.toBeNull();expect(kept!.disabled).toBe(true);expect(kept!.value).toBe(secret);
+    await click('مراجعة الحصة من النظام');expect(host.textContent).toContain(uncertainText);expect(button('رجوع للحصص').disabled).toBe(false);expect(writeCount).toBe(1);
     reviewed=true;await click('مراجعة الحصة من النظام');expect(button('رجوع للحصص').disabled).toBe(false);expect(button('تسجيل الحضور')).toBeUndefined();expect(writeCount).toBe(1);
     expect(host.textContent).not.toContain(secret);expect(f.mock.calls.every(c=>!c[0].includes(secret))).toBe(true);expect(storage).not.toHaveBeenCalled();
     for(const spy of logSpies)expect(JSON.stringify(spy.mock.calls)).not.toContain(secret);

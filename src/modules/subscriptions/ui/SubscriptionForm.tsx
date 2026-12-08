@@ -44,7 +44,8 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef
   if(saveRef)saveRef.current=doSave;
   async function review(){const result=await mutation.review();if(result)onSaved(result);}
   if(!allowed)return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
-  const locked=mutation.locked;
+  // `locked` هنا معناه «الفورم متقفل للإرسال» = submitDisabled، مش «فيه طلب شغال» (ده `busy`).
+  const locked=mutation.submitDisabled;
   // QA: زرار التأكيد كان بيتقفل بصمت. أي قفل لازم يقول السبب وخطوة الإصلاح.
   // B8-01: نص السطر حسب أول شرط ناقص، بالترتيب اللي في المواصفة.
   const slotsNeeded=pkg?.lessons_per_week??0;
@@ -82,6 +83,6 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef
     {capacity.resource.status==='ready'?<CapacityWarning capacity={capacity.resource.data}/>:capacity.resource.status==='error'?<ErrorState code={capacity.resource.code} read network={capacity.resource.network} retry={capacity.reload}/>:teacher?<LoadingState/>:null}
     <CapacityOverride me={me} value={draft.override_reason} disabled={locked} onChange={v=>update('override_reason',v)}/>
     {invalid&&<ErrorState code="form_invalid"/>}<MutationError state={mutation.error}/>
-    {mutation.busy&&<LoadingState/>}{blockReason&&<p className="hint" id="booking-block-reason" role="status">{blockReason}</p>}<div className="screen-actions"><button type="submit" className="primary-action" disabled={mutation.busy||(!!blockReason&&!pressable)} title={blockReason??undefined} aria-describedby={blockReason?'booking-block-reason':undefined} onClick={e=>{if(blockReason){e.preventDefault();focusMissing();}}}>{old?'تأكيد تغيير الاشتراك':'تأكيد إنشاء الاشتراك'}</button><button type="button" disabled={locked} onClick={onCancel}>رجوع</button></div></form>
-    {(mutation.phase==='uncertain'||mutation.phase==='rejected')&&<ActionButton shape="legacy" reasonVisible={false} label="مراجعة اشتراكات الطفل من النظام" action={LOCAL_ACTION} onClick={()=>void review()} />}</section>;
+    {mutation.busy&&<LoadingState/>}{blockReason&&<p className="hint" id="booking-block-reason" role="status">{blockReason}</p>}<div className="screen-actions"><button type="submit" className="primary-action" disabled={mutation.busy||(!!blockReason&&!pressable)} title={blockReason??undefined} aria-describedby={blockReason?'booking-block-reason':undefined} onClick={e=>{if(blockReason){e.preventDefault();focusMissing();}}}>{old?'تأكيد تغيير الاشتراك':'تأكيد إنشاء الاشتراك'}</button><button type="button" disabled={mutation.busy} onClick={onCancel}>رجوع</button></div></form>
+    {mutation.showReview&&<ActionButton shape="legacy" reasonVisible={false} label="مراجعة اشتراكات الطفل من النظام" action={LOCAL_ACTION} onClick={()=>void review()} />}</section>;
 }

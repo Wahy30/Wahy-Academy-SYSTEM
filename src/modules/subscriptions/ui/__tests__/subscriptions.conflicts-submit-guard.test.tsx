@@ -48,7 +48,7 @@ describe('conflict mutation locks independent of disabled buttons',()=>{
     const write=vi.spyOn(client,'writeConflict').mockResolvedValue({conflict:made,lesson:makeupLesson});await render(without(actor,'teachers.read'));expect(await run(open,{...makeup,teacher_id:otherTeacher.id})).toBeNull();expect(write).not.toHaveBeenCalled();
   });
   it('malformed ACK keeps lock, unchanged review never retries uncertain POST',async()=>{
-    const f=conflictBackend(()=>response({conflict:{...dismissed,resolution_key:'makeup'}}));await render();expect(await run()).toBeNull();expect(hook.phase).toBe('uncertain');expect(hook.locked).toBe(true);expect(hook.busy).toBe(false);
+    const f=conflictBackend(()=>response({conflict:{...dismissed,resolution_key:'makeup'}}));await render();expect(await run()).toBeNull();expect(hook.phase).toBe('uncertain');expect(hook.submitDisabled).toBe(true);expect(hook.busy).toBe(false);
     expect(await run()).toBeNull();expect(await review()).toBeNull();expect(hook.phase).toBe('uncertain');expect(await run()).toBeNull();expect(posts(f)).toHaveLength(1);expect(reads(f)).toHaveLength(3);
   });
   it('network failure review succeeds only after exact resolved conflict and verified lesson',async()=>{
@@ -60,9 +60,9 @@ describe('conflict mutation locks independent of disabled buttons',()=>{
     const f=conflictBackend(()=>response({conflict:made}),()=>response({error:{code:'not_found'}},404));await render();
     await run(open,makeup);expect(hook.phase).toBe('uncertain');expect(await review()).toBeNull();expect(hook.phase).toBe('uncertain');expect(await run()).toBeNull();expect(posts(f)).toHaveLength(1);
   });
-  it('known 409 unlocks only after exact unchanged read and explicit submit, never automatic retry',async()=>{
+  it('known 409 opens submit with the reason, never automatic retry',async()=>{
     let fail=true;const f=conflictBackend(()=>fail?response({error:{code:'conflict'}},409):response({conflict:dismissed}));await render();
-    expect(await run()).toBeNull();expect(hook.phase).toBe('uncertain');expect(await run()).toBeNull();expect(await review()).toBeNull();expect(hook.phase).toBe('idle');expect(posts(f)).toHaveLength(1);
+    expect(await run()).toBeNull();expect(hook.phase).toBe('rejected');expect(hook.submitDisabled).toBe(false);expect(hook.showReason).toBe(true);expect(hook.showReview).toBe(false);expect(posts(f)).toHaveLength(1);
     fail=false;expect(await run()).toEqual({conflict:dismissed,lesson:null});expect(posts(f)).toHaveLength(2);
   });
   it('known rejection with changed version remains locked',async()=>{

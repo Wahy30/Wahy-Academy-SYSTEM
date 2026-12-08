@@ -10,14 +10,14 @@ import { ScheduleEditor } from './ScheduleEditor';
 import { CapacityOverride, CapacityWarning } from './CapacityWarning';
 import type { BookingSlot, LifecycleAction, Subscription, SubscriptionLabels } from './types';
 import { LabelSelect } from '../../../web/components';
-export function ResumeForm({me,subscription:s,labels,locked,onSubmit,onCancel}:{me:Me;subscription:Subscription;labels:SubscriptionLabels;locked:boolean;onSubmit:(a:LifecycleAction,t?:Teacher)=>void;onCancel:()=>void}){
+export function ResumeForm({me,subscription:s,labels,locked,busy,onSubmit,onCancel}:{me:Me;subscription:Subscription;labels:SubscriptionLabels;locked:boolean;busy?:boolean;onSubmit:(a:LifecycleAction,t?:Teacher)=>void;onCancel:()=>void}){
   if(canLifecycle(me,s,'resume'))return <form noValidate className="subscription-lifecycle-form" onSubmit={e=>{e.preventDefault();if(!locked&&heldCanResume(s))onSubmit({kind:'resume'});}}>
     <p className="hint">الرجوع لنفس الاشتراك والجدول. النظام بيتحقق من الحصص وأوقات التدريس المتاحة.</p>{!heldCanResume(s)&&<ErrorState message="حجز المكان محتاج تحديث من النظام قبل الرجوع."/>}
-    <div className="screen-actions"><button type="submit" className="primary-action" disabled={locked||!heldCanResume(s)}>تأكيد الرجوع</button><button type="button" disabled={locked} onClick={onCancel}>رجوع</button></div></form>;
+    <div className="screen-actions"><button type="submit" className="primary-action" disabled={locked||!heldCanResume(s)}>تأكيد الرجوع</button><button type="button" disabled={busy??locked} onClick={onCancel}>رجوع</button></div></form>;
   if(!canLifecycle(me,s,'rereserve'))return null;
-  return <ReleasedForm me={me} subscription={s} labels={labels} locked={locked} onSubmit={onSubmit} onCancel={onCancel}/>;
+  return <ReleasedForm me={me} subscription={s} labels={labels} locked={locked} busy={busy} onSubmit={onSubmit} onCancel={onCancel}/>;
 }
-function ReleasedForm({me,subscription:s,labels,locked,onSubmit,onCancel}:{me:Me;subscription:Subscription;labels:SubscriptionLabels;locked:boolean;onSubmit:(a:LifecycleAction,t?:Teacher)=>void;onCancel:()=>void}){
+function ReleasedForm({me,subscription:s,labels,locked,busy,onSubmit,onCancel}:{me:Me;subscription:Subscription;labels:SubscriptionLabels;locked:boolean;busy?:boolean;onSubmit:(a:LifecycleAction,t?:Teacher)=>void;onCancel:()=>void}){
   const [teacherId,setTeacher]=useState(s.teacher_id),[tz,setTz]=useState(s.schedule_tz),[slots,setSlots]=useState<BookingSlot[]>(()=>s.schedules.map(x=>({weekday:x.weekday,start_local:x.start_local}))),[reason,setReason]=useState('');
   const allowed=canLoadRereserve(me,s);
   const teachers=useResource(allowed?'rereserve-teachers':null,signal=>rereserveTeachers(me,s,signal));
@@ -25,7 +25,7 @@ function ReleasedForm({me,subscription:s,labels,locked,onSubmit,onCancel}:{me:Me
   const cap=useResource(allowed&&teacher?teacher.id:null,signal=>rereserveCapacity(me,s,teacher!.id,signal));
   const action:LifecycleAction={kind:'rereserve',teacher_id:teacherId,tz,schedules:slots,override_reason:reason};
   const valid=!!lifecycleRequest(s,action,canOverrideCapacity(me),teacher);
-  if(!allowed)return <><ErrorState message="حسابك ملوش صلاحية قراءة المدرسين فمش هتقدر تختار مدرس. كلّم المالك."/><button type="button" disabled={locked} onClick={onCancel}>رجوع</button></>;
+  if(!allowed)return <><ErrorState message="حسابك ملوش صلاحية قراءة المدرسين فمش هتقدر تختار مدرس. كلّم المالك."/><button type="button" disabled={busy??locked} onClick={onCancel}>رجوع</button></>;
   return <form noValidate className="subscription-lifecycle-form" onSubmit={e=>{e.preventDefault();if(locked||!allowed||cap.resource.status!=='ready'||!teacher||!lifecycleRequest(s,action,canOverrideCapacity(me),teacher))return;onSubmit(action,teacher);}}>
     <p className="hint">المكان اتحرر. إعادة الحجز هتنشئ اشتراك جديد مرتبط بالقديم بنفس الباقة، بعد فحص النظام للمواعيد والسعة.</p>
     <p>الباقة: {s.package?labelFor(labels.packages,s.package.key):'مش متاح'}</p>
@@ -33,5 +33,5 @@ function ReleasedForm({me,subscription:s,labels,locked,onSubmit,onCancel}:{me:Me
     <ScheduleEditor slots={slots} count={s.package?.lessons_per_week??0} tz={tz} disabled={locked} onChange={setSlots} onZone={setTz}/>
     {cap.resource.status==='ready'?<CapacityWarning capacity={cap.resource.data}/>:cap.resource.status==='error'?<ErrorState code={cap.resource.code} read network={cap.resource.network} retry={cap.reload}/>:teacher?<LoadingState/>:null}
     <CapacityOverride me={me} value={reason} disabled={locked} onChange={setReason}/>
-    <div className="screen-actions"><button type="submit" className="primary-action" disabled={locked||!valid||cap.resource.status!=='ready'}>تأكيد إعادة الحجز</button><button type="button" disabled={locked} onClick={onCancel}>رجوع</button></div></form>;
+    <div className="screen-actions"><button type="submit" className="primary-action" disabled={locked||!valid||cap.resource.status!=='ready'}>تأكيد إعادة الحجز</button><button type="button" disabled={busy??locked} onClick={onCancel}>رجوع</button></div></form>;
 }

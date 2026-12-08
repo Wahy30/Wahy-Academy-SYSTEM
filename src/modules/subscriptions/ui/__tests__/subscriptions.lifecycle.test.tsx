@@ -171,6 +171,7 @@ describe('lifecycle DOM forms and gates',()=>{
   it('editor locks navigation on malformed acknowledgement and offers only review',async()=>{
     transport({});const cancel=vi.fn(),saved=vi.fn();await render(<LifecycleEditor me={actor} subscription={active} kind="pause" labels={subLabels} onCancel={cancel} onSaved={saved}/>);
     await pickDate(host.querySelector<HTMLButtonElement>('button[data-date-field]')!,returnDate);await click('تأكيد الإيقاف المؤقت');
-    expect(button('رجوع')?.disabled).toBe(true);expect(button('تأكيد الإيقاف المؤقت')?.disabled).toBe(true);expect(button('مراجعة الاشتراك من النظام')).toBeDefined();expect(saved).not.toHaveBeenCalled();expect(cancel).not.toHaveBeenCalled();
+    // الرجوع مسموح في uncertain (يتبع busy)، والإرسال مقفول (يتبع submitDisabled).
+    expect(button('رجوع')?.disabled).toBe(false);expect(button('تأكيد الإيقاف المؤقت')?.disabled).toBe(true);expect(button('مراجعة الاشتراك من النظام')).toBeDefined();expect(saved).not.toHaveBeenCalled();expect(cancel).not.toHaveBeenCalled();
   });
 });

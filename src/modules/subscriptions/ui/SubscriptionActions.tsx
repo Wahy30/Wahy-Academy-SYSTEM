@@ -1,4 +1,5 @@
 import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
+import { phaseRules } from '../../../shared/phase-rules';
 import { registeredText, type UiErrorCode } from '../../../shared/error-text';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorText, FORBIDDEN_TEXT, HttpError, type Me } from '../../../web/api';
@@ -21,7 +22,7 @@ export function useBookingMutation(me:Me){
   const transition=(p:Phase)=>{lock.current=p;setPhase(p);};
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;controller.current?.abort();controller.current=null;};},[]);
   const run=useCallback(async(d:BookingDraft,f:BookingFamily,t:Teacher,p:Package,old?:Subscription):Promise<BookingResult|null>=>{
-    if(!mounted.current||lock.current!=='idle')return null;
+    if(!mounted.current||phaseRules(lock.current).submitDisabled)return null;
     const now=new Date(),plan=bookingPlan(d,f,t,p,canOverrideCapacity(me),old,now,canBackdateEntry(me));
     if(!plan){setMessage({code:'form_invalid'});return null;}
     const abort=new AbortController();controller.current=abort;transition('pending');setMessage(null);
@@ -54,13 +55,14 @@ export function useBookingMutation(me:Me){
       const unchanged=b.plan.replaces_subscription_id===null||result.rows.some(s=>s.id===b.plan.replaces_subscription_id&&s.status==='active'&&s.updated_at===b.plan.expected_updated_at);
       // Only a known rejection + complete read + no newly seen rows allows another explicit submit.
       if(b.phase==='rejected'&&result.complete&&unchanged&&result.rows.every(s=>b.before.includes(s.id))){block.current=null;transition('idle');setMessage({code:'review_done_list'});return null;}
-      transition(b.phase);setMessage({code:'result_uncertain'});return null;
+      // مراجعة ماوصلتش لقرار (صف جديد / نسخة اتغيّرت / قراءة ناقصة) = مش عارفين، مش «مرفوض».
+      transition('uncertain');setMessage({code:'result_uncertain'});return null;
     }catch{
-      if(mounted.current&&controller.current===abort){transition(b.phase);setMessage({code:'result_uncertain'});}
+      if(mounted.current&&controller.current===abort){transition('uncertain');setMessage({code:'result_uncertain'});}
       return null;
     }finally{if(controller.current===abort)controller.current=null;}
   },[me]);
-  return {run,review,phase,message:textOf(message),error:message,locked:phase!=='idle',busy:phase==='pending'||phase==='reviewing'};
+  return {...phaseRules(phase),run,review,phase,message:textOf(message),error:message};
 }
 
 type LifecycleBlock={row:Subscription;intent:LifecycleIntent;phase:'uncertain'|'rejected'};
@@ -70,7 +72,7 @@ export function useLifecycleMutation(me:Me){
   const transition=(p:Phase)=>{lock.current=p;setPhase(p);};
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;controller.current?.abort();controller.current=null;};},[]);
   const run=useCallback(async(row:Subscription,action:LifecycleAction,teacher?:Teacher):Promise<LifecycleResult|null>=>{
-    if(!mounted.current||lock.current!=='idle')return null;
+    if(!mounted.current||phaseRules(lock.current).submitDisabled)return null;
     if(!canLifecycle(me,row,action.kind)||(action.kind==='rereserve'&&!canLoadRereserve(me,row))){setMessage({code:'forbidden'});return null;}
     const now=new Date(),request=lifecycleRequest(row,action,canOverrideCapacity(me),teacher,now);
     if(!request){setMessage({code:'subscription_invalid'});return null;}
@@ -95,13 +97,14 @@ export function useLifecycleMutation(me:Me){
       if(!mounted.current||controller.current!==abort)return null;
       if(result.match){block.current=null;transition('complete');return {subscription:result.match};}
       if(b.phase==='rejected'&&result.unchanged){block.current=null;transition('idle');setMessage({code:'review_done_lifecycle'});return null;}
-      transition(b.phase);setMessage({code:'result_uncertain'});return null;
+      // مراجعة ماوصلتش لقرار (صف جديد / نسخة اتغيّرت / قراءة ناقصة) = مش عارفين، مش «مرفوض».
+      transition('uncertain');setMessage({code:'result_uncertain'});return null;
     }catch{
-      if(mounted.current&&controller.current===abort){transition(b.phase);setMessage({code:'result_uncertain'});}
+      if(mounted.current&&controller.current===abort){transition('uncertain');setMessage({code:'result_uncertain'});}
       return null;
     }finally{if(controller.current===abort)controller.current=null;}
   },[me]);
-  return {run,review,phase,message:textOf(message),error:message,locked:phase!=='idle',busy:phase==='pending'||phase==='reviewing'};
+  return {...phaseRules(phase),run,review,phase,message:textOf(message),error:message};
 }
 const lifecycleOptions=[['pause','إيقاف مؤقت'],['resume','رجوع من الإيقاف المؤقت'],['rereserve','إعادة حجز المكان'],['stop','إيقاف نهائي']] as const;
 export function SubscriptionActions({me,subscription,onChange,onLifecycle}:{me:Me;subscription:Subscription;onChange:()=>void;onLifecycle?:(kind:LifecycleKind)=>void}){
@@ -114,9 +117,9 @@ export function LifecycleEditor({me,subscription,kind,labels,onCancel,onSaved}:{
   if(!canLifecycle(me,subscription,kind))return <><ErrorState message="الإجراء ده مش متاح لحسابك أو لحالة الاشتراك دلوقتي. راجع حالة الاشتراك، ولو سليمة كلّم المالك."/><button type="button" onClick={onCancel}>رجوع</button></>;
   async function submit(a:LifecycleAction,t?:Teacher){if(a.kind!==kind||!canLifecycle(me,subscription,kind))return;const result=await mutation.run(subscription,a,t);if(result)onSaved(result);}
   async function review(){const result=await mutation.review();if(result)onSaved(result);}
-  const props={locked:mutation.locked,onCancel,onSubmit:(a:LifecycleAction,t?:Teacher)=>void submit(a,t)};
+  const props={locked:mutation.submitDisabled,busy:mutation.busy,onCancel,onSubmit:(a:LifecycleAction,t?:Teacher)=>void submit(a,t)};
   return <section className="card"><h3>{lifecycleOptions.find(([k])=>k===kind)?.[1]}</h3>
     {kind==='pause'?<PauseForm {...props}/>:kind==='stop'?<StopForm {...props} labels={labels}/>:<ResumeForm {...props} me={me} subscription={subscription} labels={labels}/>}
     <MutationError state={mutation.error}/> {mutation.busy&&<LoadingState/>}
-    {(mutation.phase==='uncertain'||mutation.phase==='rejected')&&<ActionButton shape="legacy" reasonVisible={false} label="مراجعة الاشتراك من النظام" action={LOCAL_ACTION} onClick={()=>void review()} />}</section>;
+    {mutation.showReview&&<ActionButton shape="legacy" reasonVisible={false} label="مراجعة الاشتراك من النظام" action={LOCAL_ACTION} onClick={()=>void review()} />}</section>;
 }

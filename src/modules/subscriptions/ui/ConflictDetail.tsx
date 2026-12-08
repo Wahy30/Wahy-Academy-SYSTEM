@@ -1,4 +1,5 @@
 import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
+import { phaseRules } from '../../../shared/phase-rules';
 import { registeredText, type UiErrorCode } from '../../../shared/error-text';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorText, FORBIDDEN_TEXT, HttpError, type Me } from '../../../web/api';
@@ -16,7 +17,8 @@ import { useConfirm } from '../../../web/dialog';
 import type { ConflictAction, ConflictIntent, ConflictResult, ConflictSubscription, LessonConflict } from './types';
 import { conflictTones } from './ConflictList';
 import { LinkButton } from '../../../web/actions';
-type Phase='idle'|'pending'|'uncertain'|'reviewing'|'complete';
+// ٨ ديسمبر ٢٠٢٦: الرفض المعروف بقى طور باسمه (`rejected`) بدل boolean مخبّي جوّه `uncertain`.
+type Phase='idle'|'pending'|'rejected'|'uncertain'|'reviewing'|'complete';
 type HookMessage={code?:UiErrorCode;text?:string;detail?:string};
 const errorState=(e:unknown):HookMessage=>{const reason=(e as {reason?:UiErrorCode}).reason;return {code:reason,text:errorText(e)};};
 const textOf=(m:HookMessage|null):string|null=>m?(m.text??(m.code?registeredText(m.code)??'':'')):null;
@@ -26,7 +28,7 @@ export function useConflictMutation(me:Me){
   const transition=(p:Phase)=>{lock.current=p;setPhase(p);};
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;controller.current?.abort();controller.current=null;};},[]);
   const run=useCallback(async(row:LessonConflict,a:ConflictAction,sub?:ConflictSubscription,teachers:readonly Teacher[]=[]):Promise<ConflictResult|null>=>{
-    if(!mounted.current||lock.current!=='idle')return null;
+    if(!mounted.current||phaseRules(lock.current).submitDisabled)return null;
     if(!canResolveConflict(me,row)||(a.action==='makeup'&&a.teacher_id!==undefined&&!canLoadConflictTeachers(me,row))){setMessage({code:'forbidden'});return null;}
     const now=new Date(),request=conflictRequest(row,a,sub,teachers,now);
     if(!request){setMessage({code:'conflict_invalid'});return null;}
@@ -40,11 +42,11 @@ export function useConflictMutation(me:Me){
       if(!mounted.current||controller.current!==abort)return null;
       // Retain no submitted note or raw exception. Only known HTTP rejection may unlock after unchanged read.
       const rejected=e instanceof HttpError&&e.status>=400&&e.status<500;
-      block.current={row:safeRow,intent:request.intent,rejected};transition('uncertain');setMessage(rejected?errorState(e):{code:'result_uncertain'});return null;
+      block.current={row:safeRow,intent:request.intent,rejected};transition(rejected?'rejected':'uncertain');setMessage(rejected?errorState(e):{code:'result_uncertain'});return null;
     }finally{if(controller.current===abort)controller.current=null;}
   },[me]);
   const review=useCallback(async():Promise<ConflictResult|null>=>{
-    const b=block.current;if(!mounted.current||!b||lock.current!=='uncertain')return null;
+    const b=block.current;if(!mounted.current||!b||lock.current!==(b.rejected?'rejected':'uncertain'))return null;
     const abort=new AbortController();controller.current=abort;transition('reviewing');setMessage(null);
     try{
       const result=await reviewConflict(me,b.row,b.intent,abort.signal);
@@ -56,7 +58,7 @@ export function useConflictMutation(me:Me){
       if(mounted.current&&controller.current===abort){transition('uncertain');setMessage({code:'result_uncertain'});}return null;
     }finally{if(controller.current===abort)controller.current=null;}
   },[me]);
-  return {run,review,phase,message:textOf(message),error:message,locked:phase!=='idle',busy:phase==='pending'||phase==='reviewing'};
+  return {...phaseRules(phase),run,review,phase,message:textOf(message),error:message};
 }
 export function ConflictDetail({me,conflict:c,onBack,onSaved}:{me:Me;conflict:LessonConflict;onBack:()=>void;onSaved:(r:ConflictResult)=>void}){
   // 8 ديسمبر 2026: محرر حل التعارض بيدخل الهيستوري — الرجوع بيقفله ويفضل على التفاصيل،
@@ -71,10 +73,10 @@ export function ConflictDetail({me,conflict:c,onBack,onSaved}:{me:Me;conflict:Le
   const allowed=canResolveConflict(me,c);
   async function submit(a:ConflictAction,sub?:ConflictSubscription,teachers?:readonly Teacher[]){if(!allowed||a.action!==kind)return;const result=await mutation.run(c,a,sub,teachers);if(result)onSaved(result);}
   async function review(){const result=await mutation.review();if(result)onSaved(result);}
-  return <section className="card">{dialogNode}<LinkButton type="button" disabled={mutation.locked} onClick={onBack}>رجوع للتضاربات</LinkButton><h3>تفاصيل التضارب</h3><dl className="sub-details">
+  return <section className="card">{dialogNode}<LinkButton type="button" disabled={mutation.busy} onClick={onBack}>رجوع للتضاربات</LinkButton><h3>تفاصيل التضارب</h3><dl className="sub-details">
     <dt>الاشتراك</dt><dd data-id={c.subscription_id}>اشتراك مسجل (الرقم الداخلي مخفي)</dd><dt>المدرس</dt><dd data-id={c.teacher_id}>{teacherName?<bdi dir="auto">{teacherName}</bdi>:<span className="muted">اسم المدرس مش متاح</span>}</dd><dt>الموعد الأصلي (القاهرة)</dt><dd><TimeSide side={c.cairo}/></dd><dt>المدة بالدقائق</dt><dd>{c.duration_min}</dd><dt>السبب</dt><dd>{conflictReasons[c.reason_key]}</dd><dt>الحالة</dt><dd><StatusBadge tone={conflictTones[c.status]}>{conflictStatuses[c.status]}</StatusBadge></dd><dt>تاريخ الحل</dt><dd>{formatInstant(c.resolved_at,undefined,'لسه ما اتحلتش')}</dd><dt>طريقة الحل</dt><dd>{c.resolution_key?conflictResolutions[c.resolution_key]:'لسه ما اتحلتش'}</dd>{c.resolved_lesson_id&&<><dt>الحصة الناتجة</dt><dd data-id={c.resolved_lesson_id}>تم إنشاء حصة بديلة</dd></>}</dl>
-    {allowed&&!kind&&<div className="screen-actions">{resolutionActions.map(([k,label])=><button type="button" key={k} disabled={mutation.locked} onClick={()=>{setKind(k);kindPanel.openPanel(k);}}>{label}</button>)}</div>}
-    {allowed&&kindPanel.open!==null&&kind&&<ConflictResolutionForm key={kind} me={me} conflict={c} kind={kind} locked={mutation.locked} onSubmit={(a,s,t)=>void submit(a,s,t)} onCancel={()=>{kindPanel.closePanel();setKind(null);}} onDirtyChange={setFormDirty}/>}
+    {allowed&&!kind&&<div className="screen-actions">{resolutionActions.map(([k,label])=><button type="button" key={k} disabled={mutation.submitDisabled} onClick={()=>{setKind(k);kindPanel.openPanel(k);}}>{label}</button>)}</div>}
+    {allowed&&kindPanel.open!==null&&kind&&<ConflictResolutionForm key={kind} me={me} conflict={c} kind={kind} locked={mutation.submitDisabled} busy={mutation.busy} onSubmit={(a,s,t)=>void submit(a,s,t)} onCancel={()=>{kindPanel.closePanel();setKind(null);}} onDirtyChange={setFormDirty}/>}
     <MutationError state={mutation.error}/> {mutation.busy&&<LoadingState/>}
-    {mutation.phase==='uncertain'&&<ActionButton shape="legacy" reasonVisible={false} label="مراجعة التضارب من النظام" action={LOCAL_ACTION} onClick={()=>void review()} />}</section>;
+    {mutation.showReview&&<ActionButton shape="legacy" reasonVisible={false} label="مراجعة التضارب من النظام" action={LOCAL_ACTION} onClick={()=>void review()} />}</section>;
 }

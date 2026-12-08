@@ -1,4 +1,5 @@
 import { registeredText } from '../../../shared/error-text';
+import { phaseRules } from '../../../shared/phase-rules';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorText, HttpError, type Me } from '../../../web/api';
 import type { Teacher } from '../../teachers/ui/client';
@@ -15,7 +16,7 @@ export function useSubscriptionMutation(me:Me,own:Teacher|null){
   const transition=(next:Phase)=>{lock.current=next;setPhase(next);};
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;controller.current?.abort();controller.current=null;};},[]);
   const run=useCallback(async(row:Lesson,action:LessonAction):Promise<LessonWriteResult|null>=>{
-    if(!mounted.current||lock.current!=='idle'||(consumed.current.get(row.id)??'')>=row.updated_at)return null;
+    if(!mounted.current||phaseRules(lock.current).submitDisabled||(consumed.current.get(row.id)??'')>=row.updated_at)return null;
     const abort=new AbortController();controller.current=abort;transition('pending');setMessage(null);
     try{
       const result=await writeLesson(me,row,own,action,abort.signal);
@@ -42,5 +43,8 @@ export function useSubscriptionMutation(me:Me,own:Teacher|null){
       return null;
     }finally{if(controller.current===abort)controller.current=null;}
   },[me,own]);
-  return {run,review,phase,message,locked:phase!=='idle',busy:phase==='pending'||phase==='reviewing'};
+  // `conflict` معناه: السيرفر رفض لأن البيانات اتغيّرت، ومفيش كتابة حصلت. في القواعد المشتركة اسمه
+  // `stale` (مقفول + سبب + مراجعة) — مش `uncertain` اللي معناه «مانعرفش». الطور الداخلي بيفضل باسمه
+  // لأن الرسالة اللي بتتعرض مرتبطة بيه.
+  return {...phaseRules(phase==='conflict'?'stale':phase),run,review,phase,message};
 }

@@ -57,3 +57,31 @@ describe('TextField — غلاف حوالى FormField', () => {
     expect(rule).not.toMatch(/visibility: hidden/);
   });
 });
+
+describe('TextField — حقل قراءة وref (٨ ديسمبر ٢٠٢٦)', () => {
+  it('readOnly من غير onChange بيرندر كحقل قراءة', () => {
+    act(() => root.render(<TextField label="العملة" value="EGP" readOnly />));
+    const input = host.querySelector<HTMLInputElement>('input')!;
+    expect(input.value).toBe('EGP');
+    expect(input.readOnly).toBe(true);
+    expect(input.disabled).toBe(false);
+    expect(host.textContent).toContain('العملة');
+  });
+  it('readOnly بقيمة boolean مع onChange مسموح — الشاشات بتفتح وتقفل الحقل حسب الحالة', () => {
+    act(() => root.render(<TextField label="العملة" value="EGP" readOnly={Boolean(1)} onChange={() => {}} />));
+    expect(host.querySelector<HTMLInputElement>('input')!.readOnly).toBe(true);
+  });
+  it('حقل قابل للكتابة من غير onChange مرفوض في الـtypes', () => {
+    // @ts-expect-error — حقل مفتوح من غير هاندلر = حقل ميت
+    const bad = <TextField label="المبلغ" value="10" />;
+    expect(bad).toBeTruthy();
+  });
+  it('inputRef بتوصّل الفوكس للحقل فعلًا', () => {
+    const ref = { current: null as HTMLInputElement | null };
+    act(() => root.render(<TextField label="الاسم" value="" onChange={() => {}} inputRef={ref} />));
+    const input = host.querySelector<HTMLInputElement>('input')!;
+    expect(ref.current).toBe(input);
+    act(() => ref.current!.focus());
+    expect(document.activeElement).toBe(input);
+  });
+});

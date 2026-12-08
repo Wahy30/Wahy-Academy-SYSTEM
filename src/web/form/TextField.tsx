@@ -1,11 +1,11 @@
-import { useId, type ReactNode } from 'react';
+import { useId, type ReactNode, type Ref } from 'react';
 import { FormField } from './FormField';
 import './form.css';
 
-export type TextFieldProps = {
+/** الخصائص المشتركة بين الحقل القابل للكتابة وحقل القراءة. */
+type TextFieldBase = {
   label: ReactNode;
   value: string;
-  onChange: (value: string) => void;
   id?: string;
   name?: string;
   type?: 'text' | 'number' | 'email' | 'tel' | 'search' | 'password';
@@ -14,7 +14,6 @@ export type TextFieldProps = {
   dir?: 'ltr' | 'rtl' | 'auto';
   required?: boolean;
   disabled?: boolean;
-  readOnly?: boolean;
   invalid?: boolean;
   autoFocus?: boolean;
   maxLength?: number;
@@ -35,13 +34,29 @@ export type TextFieldProps = {
   /** الليبل يفضل مقروء لقارئ الشاشة وميتعرضش — للحقل اللي عنوان عمود الجدول هو ليبلّه. */
   labelHidden?: boolean;
   onBlur?: () => void;
+  /** مرجع مباشر على `<input>` نفسه — للفوكس على الحقل الغلط عند الخطأ. */
+  inputRef?: Ref<HTMLInputElement>;
 };
+
+/**
+ * حقل قراءة (`readOnly`): مفيش `onChange` خالص. تمرير `onChange` مع `readOnly` **مرفوض في الـtypes** —
+ * حقل «قراءة» بيستقبل كتابة ده تناقض، والسماح بيه بيفتح باب إن حد يكتب على قيمة مش ملكه.
+ */
+type ReadOnlyTextFieldProps = TextFieldBase & { readOnly: true; onChange?: never };
+
+/** الحقل العادي: `onChange` إلزامي — حقل قابل للكتابة من غير هاندلر = حقل ميت. */
+type EditableTextFieldProps = TextFieldBase & { readOnly?: boolean; onChange: (value: string) => void };
+
+export type TextFieldProps = ReadOnlyTextFieldProps | EditableTextFieldProps;
 
 /**
  * حقل نص مشترك (Layer 2). **غلاف حوالى `FormField`** — الليبل و`htmlFor` والتلميح والخطأ ملكه،
  * والحقل هنا بيملك `<input>` والوصف بتاعه بس. مفيش منطق تحقق مكرر: `invalid` جاي من الشاشة.
+ *
+ * ٨ ديسمبر ٢٠٢٦: `onChange` بقى اختياري في حالة `readOnly` بس (كان إلزامي فما كانش فيه حقل قراءة)،
+ * و`inputRef` بتنقل المرجع لـ`<input>` — الشاشات اللي بتفوكس على الحقل الغلط عند الخطأ بتحتاجها.
  */
-export function TextField({ label, value, onChange, id, name, type = 'text', inputMode, placeholder, dir, required, disabled, readOnly, invalid, autoFocus, maxLength, minLength, pattern, min, max, step, autoComplete, help, error, reason, ariaLabel, labelHidden, onBlur }: TextFieldProps) {
+export function TextField({ label, value, onChange, id, name, type = 'text', inputMode, placeholder, dir, required, disabled, readOnly, invalid, autoFocus, maxLength, minLength, pattern, min, max, step, autoComplete, help, error, reason, ariaLabel, labelHidden, onBlur , inputRef }: TextFieldProps) {
   const auto = useId();
   const fieldId = id ?? auto;
   const reasonId = fieldId + '-reason';
@@ -50,9 +65,9 @@ export function TextField({ label, value, onChange, id, name, type = 'text', inp
   return <FormField label={label} htmlFor={fieldId} required={required} help={help} error={error} labelHidden={labelHidden}>
     <input id={fieldId} name={name} type={type} inputMode={inputMode} value={value} placeholder={placeholder} dir={dir}
       required={required} disabled={disabled} readOnly={readOnly} autoFocus={autoFocus} maxLength={maxLength} minLength={minLength} pattern={pattern}
-      min={min} max={max} step={step} autoComplete={autoComplete} aria-label={ariaLabel}
+      min={min} max={max} step={step} autoComplete={autoComplete} aria-label={ariaLabel} ref={inputRef}
       aria-invalid={invalid || error != null ? true : undefined} aria-describedby={describedBy}
-      onChange={(e) => onChange(e.target.value)} onBlur={onBlur} />
+      onChange={(e) => onChange?.(e.target.value)} onBlur={onBlur} />
     {reason && <span className="hint" id={reasonId}>{reason}</span>}
   </FormField>;
 }

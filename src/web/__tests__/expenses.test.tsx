@@ -27,7 +27,20 @@ describe('expense screen, proposed endpoints only',()=>{
  const render=async(me=actor('owner'))=>{await act(async()=>root.render(<Expenses initialView="new" me={me}/>));};
  const button=(label:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===label);
  const click=async(label:string)=>{const b=button(label);expect(b).toBeDefined();expect(b!.disabled).toBe(false);await act(async()=>b!.click());};
- const field=(label:string)=>Array.from(host.querySelectorAll('label')).find(l=>l.firstChild?.textContent===label)?.querySelector<HTMLInputElement|HTMLSelectElement>('input,select');
+ // الحقل ممكن يكون جوه الليبل (input خام) أو بره الليبل موصول بيه بـ`for` (FormField/TextField) — الاتنين بيتلاقوا.
+ const field=(label:string)=>{
+  // اسم الليبل ممكن يكون متبوع بعلامة «مطلوب» (*) من FormField — الاسم هو اللي بيتقارن، مش النص كله.
+  const nameOf=(l:HTMLLabelElement)=>(l.firstChild?.textContent??'').replace(/\s*\*$/,'').trim();
+  const l=Array.from(host.querySelectorAll('label')).find(l=>nameOf(l)===label);
+  if(!l) return undefined;
+  const inside=l.querySelector<HTMLInputElement|HTMLSelectElement>('input,select');
+  if(inside) return inside;
+  // الحقل اللي في نفس غلاف FormField (الليبل و`for` ملك الكومبوننت، والـid الداخلي ممكن يختلف).
+  const w=l.closest('.wahy-form-field')?.querySelector('input,select');
+  if(w) return w as HTMLInputElement|HTMLSelectElement;
+  const id=l.getAttribute('for');const linked=id?document.getElementById(id):null;
+  return (linked as HTMLInputElement|HTMLSelectElement|null)??undefined;
+ };
  async function value(label:string,v:string){const el=field(label);expect(el).toBeTruthy();const select=el instanceof HTMLSelectElement,proto=select?HTMLSelectElement.prototype:HTMLInputElement.prototype;await act(async()=>{Object.getOwnPropertyDescriptor(proto,'value')!.set!.call(el,v);el!.dispatchEvent(new Event(select?'change':'input',{bubbles:true}));});}
  async function fillExpense(){await value('تصنيف المصروف',facts.category_code);await value('الجهة المستفيدة',facts.payee_label);await value('العملة',facts.currency);await value('المبلغ','48٫01');await value('تاريخ المصروف (القاهرة)',day);await value('وصف المصروف',facts.description);}
  async function prepareExpense(){await fillExpense();await click('مراجعة المصروف');expect(host.querySelector('.expense-review .billing-money')?.textContent).toBe(moneyText(facts.amount,facts.currency));}
@@ -167,7 +180,7 @@ describe('expense screen, proposed endpoints only',()=>{
  });
  it('focuses review, return, saved record and ad entry without positive tabindex',async()=>{
   const fetch=vi.fn(async(url:string,init?:RequestInit)=>url.endsWith('expense-categories')?response(catalog):url.endsWith('/accounts')?response(adCatalog):init?.method==='POST'?response({expense_id:id,version:1}):response(read()));vi.stubGlobal('fetch',fetch);await render();
-  expect(host.querySelector('.expense-screen')?.getAttribute('dir')).toBe('rtl');const date=field('تاريخ المصروف (القاهرة)') as HTMLInputElement;expect(date.dir).toBe('ltr');expect(date.required).toBe(true);expect(field('المبلغ')?.labels?.[0]?.textContent).toBe('المبلغ');
+  expect(host.querySelector('.expense-screen')?.getAttribute('dir')).toBe('rtl');const date=field('تاريخ المصروف (القاهرة)') as HTMLInputElement;expect(date.dir).toBe('ltr');expect(date.required).toBe(true);expect(field('المبلغ')?.labels?.[0]?.textContent?.trim()).toMatch(/^المبلغ/);
   await prepareExpense();expect(document.activeElement).toBe(host.querySelector('.expense-review h3'));await click('رجوع');expect(document.activeElement?.textContent).toBe('تسجيل مصروف جديد');await click('مراجعة المصروف');await click('حفظ المسودة');
   // قرار أحمد 7 ديسمبر 2026 (8:39 م): عنوان السجل هوية مش حالة — الحالة في شريط الحالة.
   expect(document.activeElement).toBe(host.querySelector('.expense-record h3'));expect(host.querySelector('.wahy-form-state.active')?.textContent).toBe('مسودة');expect(host.querySelector('.expense-record [role=alert]')).toBeNull();
@@ -302,7 +315,19 @@ describe('expense review names the wrong field', () => {
   beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); vi.stubGlobal('crypto', { randomUUID: () => key }); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
   afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
   const button = (label: string) => Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b => b.textContent === label)!;
-  const field = (label: string) => Array.from(host.querySelectorAll('label')).find(l => l.firstChild?.textContent === label)?.querySelector<HTMLInputElement | HTMLSelectElement>('input,select');
+  // نفس بحث الهيلبر الأول: الاسم من غير علامة «مطلوب»، والحقل ممكن يكون جوه الليبل أو في غلاف FormField.
+  const field = (label: string) => {
+    const nameOf = (l: HTMLLabelElement) => (l.firstChild?.textContent ?? '').replace(/\s*\*$/, '').trim();
+    const l = Array.from(host.querySelectorAll('label')).find(l => nameOf(l) === label);
+    if (!l) return undefined;
+    const inside = l.querySelector<HTMLInputElement | HTMLSelectElement>('input,select');
+    if (inside) return inside;
+    const wrapped = l.closest('.wahy-form-field')?.querySelector('input,select');
+    if (wrapped) return wrapped as HTMLInputElement | HTMLSelectElement;
+    const id = l.getAttribute('for');
+    const linked = id ? document.getElementById(id) : null;
+    return (linked as HTMLInputElement | HTMLSelectElement | null) ?? undefined;
+  };
   const value = async (label: string, v: string) => { const el = field(label)!; const sel = el instanceof HTMLSelectElement, proto = sel ? HTMLSelectElement.prototype : HTMLInputElement.prototype; await act(async () => { Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, v); el.dispatchEvent(new Event(sel ? 'change' : 'input', { bubbles: true })); }); };
   it('an empty form names the category and marks it, and a zero amount names the amount', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => response(catalog)));

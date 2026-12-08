@@ -121,7 +121,7 @@ it('R3-05 documented acceptance clears the close veto without hiding the issue',
     expect(await checklistOf(period)).toMatchObject({period_issue_count:1,can_close:false});
     const before=await snapshot();
     await expect(accept({source_type:'invoice',source_id:i,issue:'invalid_source',reason:'  '})).rejects.toMatchObject({code:'validation'});
-    await expect(accept({source_type:'invoice',source_id:i,issue:'amount_mismatch',reason:'فرق تاريخ'})).rejects.toMatchObject({code:'conflict'});
+    await expect(accept({source_type:'invoice',source_id:i,issue:'amount_mismatch',reason:'فرق تاريخ في القيد المرحّل'})).rejects.toMatchObject({code:'conflict'});
     await expect(accept({source_type:'invoice',source_id:i,issue:'invalid_source',reason:'سبب',extra:1})).rejects.toMatchObject({code:'validation'});
     expect(await snapshot()).toEqual(before);
     expect(await accept({source_type:'invoice',source_id:i,issue:'invalid_source',reason:'حالة الفاتورة اتظبطت بعد الإصدار والقيد نفسه صح'})).toMatchObject({source_type:'invoice',source_id:i,issue:'invalid_source'});
@@ -132,7 +132,7 @@ it('R3-05 documented acceptance clears the close veto without hiding the issue',
     expect(acceptedPage).toMatchObject({period_issue_count:0,can_close:true,ready:true,global_ready:true,accepted_truncated:false});
     expect(acceptedPage.accepted_issues).toContainEqual(expect.objectContaining({source_type:'invoice',source_id:i,issue:'invalid_source',
       reason:'حالة الفاتورة اتظبطت بعد الإصدار والقيد نفسه صح',created_by:'user:u_admin',created_at:expect.any(String)}));
-    await expect(accept({source_type:'invoice',source_id:i,issue:'invalid_source',reason:'مرة تانية'})).rejects.toMatchObject({code:'conflict',reasonCode:'already_accepted'});
+    await expect(accept({source_type:'invoice',source_id:i,issue:'invalid_source',reason:'مرة تانية بنفس السبب للاختبار'})).rejects.toMatchObject({code:'conflict',reasonCode:'already_accepted'});
     // حارس الداتابيز (ledger_period_actions_reconciled) لسه على النطاق العام: قبول البند بيمنع الفيتو في
     // السيرفر والـchecklist، لكن الإقفال الفعلي محتاج ميجريشن تانية تعدّل الحارس + عقد تستات الحارس.
     // لحد ما تيجي، الاختبار بيثبت السلوك الحالي بصراحة بدل ما يدّعي إقفال ناجح.

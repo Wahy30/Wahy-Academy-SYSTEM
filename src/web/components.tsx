@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { Ref } from 'react';
 import type { Permission } from '../contracts/permissions';
 import { ListLayoutCtx, usePageDescription } from './page-description';
@@ -10,6 +10,7 @@ import type { Resource } from './useResource';
 import { SkeletonRows } from './pending';
 import { TableScroll } from './list/TableScroll';
 import { detailsText, errorText, GENERIC_ERROR_CODE, READ_FAIL_TEXT, READ_OFFLINE_TEXT, RETRY_LABEL, registeredText, type ErrorDetails, type UiErrorCode } from './error-text';
+import { formatDate } from './format';
 import { usePageTitle } from './page-title';
 
 export function PermissionGate({ me, permission, children }: { me: Me; permission: Permission; children: ReactNode }) {
@@ -213,17 +214,45 @@ export const toIso = (text: string) => {
   const iso = `${m[3]}-${m[2]}-${m[1]}`;
   return realDate(iso) ? iso : '';
 };
-export function DateField({ label, value, onChange, min, max, required, disabled, readOnly, name, id, bare, invalid, withTime }: { label: string; value: string; onChange: (isoDate: string) => void; min?: string; max?: string; required?: boolean; disabled?: boolean; readOnly?: boolean; name?: string; id?: string; bare?: boolean; invalid?: boolean; withTime?: boolean }) {
+export function DateField({ label, value, onChange, min, max, required, disabled, readOnly, name, id, bare, invalid, withTime, describedBy, onBoundIssue }: { label: string; value: string; onChange: (isoDate: string) => void; min?: string; max?: string; required?: boolean; disabled?: boolean; readOnly?: boolean; name?: string; id?: string; bare?: boolean; invalid?: boolean; withTime?: boolean; describedBy?: string; onBoundIssue?: (issue: string | null) => void }) {
   // قرار ٨ ديسمبر ٢٠٢٦ (أحمد): تقويم الجهاز الأصلي بدل الكتابة اليدوية — النظام بيرسمه أحسن، وصيانته علينا للأبد لو رسمناه بإيدنا.
   // الشكل زي TextField (.field-shell) عشان ما يبقاش شكل تالت في الشاشة، وفوقه أيقونة تقويم ومسح.
   // data-date-field هوك ثابت للسيلكتورات والتستات: نص الواجهة والـplaceholder بيتغيّروا، الهوك بيقعد.
+  // ٨ ديسمبر ٢٠٢٦ (تدقيق التحويلات): min/max بقوا عقد الكومبوننت مش سمة للمتصفح بس. الفورمات اللي فيها
+  // noValidate بتتخطى تحقق المتصفح، فكان تاريخ برّه النطاق بيعدي وبيتحفظ. دلوقتي الحقل بيرفض القيمة بنفسه،
+  // بيرجّع الحقل فاضي زي التاريخ المستحيل، وبيقول للمستخدم ليه بتنسيق الشاشة (`formatDate`) مش ISO خام.
+  const auto = useId();
+  const fieldId = id ?? auto;
+  const [boundIssue, setBoundIssue] = useState<string | null>(null);
+  const issueId = fieldId + '-bound';
+  // الحقل اللي فيه وقت بياخد «يوم + ساعة»، وmin/max بيتكتبوا يوم بس — فالمقارنة على اليوم.
+  const dayOf = (v: string) => (withTime ? v.slice(0, 10) : v);
+  // النطاق يوم دايمًا حتى لو جاله وقت من برّه: أول ١٠ حروف هي اليوم، والباقي مش بيفرق في المقارنة.
+  const bound = (v?: string) => (v ? v.slice(0, 10) : '');
+  const minDay = bound(min), maxDay = bound(max);
+  const outOfRange = (v: string) => { const d = dayOf(v); return (!!minDay && d < minDay) || (!!maxDay && d > maxDay); };
+  const rangeText = () => minDay && maxDay ? `التاريخ لازم يكون بين ${formatDate(minDay)} و${formatDate(maxDay)}.`
+    : minDay ? `التاريخ لازم يكون من ${formatDate(minDay)} أو بعده.`
+      : `التاريخ لازم يكون لحد ${formatDate(maxDay)}.`;
+  // الشاشة اللي بترسم رسالتها بنفسها جنب الحقل لازم تعرف إن الكومبوننت شايل المشكلة،
+  // وإلا المستخدم يشوف رسالتين على حقل واحد وواحدة منهم مش صح.
+  const report = (issue: string | null) => { setBoundIssue(issue); onBoundIssue?.(issue); };
+  // القيمة اللي برّه النطاق ما بتوصلش للشاشة: بنرجّع فاضي، والرسالة بتفضل معروضة لحد ما يختار تاريخ صح.
+  const change = (raw: string) => {
+    if (raw && outOfRange(raw)) { report(rangeText()); onChange(''); return; }
+    report(null);
+    onChange(raw);
+  };
+  // النطاق بيتغيّر من برّه (زي «إلى» اللي بياخد min من «من») — الرسالة القديمة ما تفضلش معلّقة على قيمة بقت صح.
+  useEffect(() => { setBoundIssue(old => { if (!(old && (!!value && !outOfRange(value)))) return old; onBoundIssue?.(null); return null; }); }, [value, min, max]);
   const input = <span className="field-shell date-field">
-    <input id={id} name={name} dir="ltr" type={withTime ? 'datetime-local' : 'date'} data-date-field="" min={min || undefined} max={max || undefined} aria-label={label} required={required} disabled={disabled} readOnly={readOnly} aria-invalid={invalid ? true : undefined} value={value || ''}
-      onChange={(e) => onChange(e.target.value)} />
+    <input id={fieldId} name={name} dir="ltr" type={withTime ? 'datetime-local' : 'date'} data-date-field="" min={min || undefined} max={max || undefined} aria-label={label} required={required} disabled={disabled} readOnly={readOnly} aria-invalid={invalid || boundIssue ? true : undefined} aria-describedby={[boundIssue ? issueId : '', describedBy ?? ''].filter(Boolean).join(' ') || undefined} value={value || ''}
+      onChange={(e) => change(e.target.value)} />
     <svg className="date-field-icon" aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
-    {value ? <button type="button" className="date-field-clear" aria-label={'مسح ' + label} onClick={() => onChange('')}>×</button> : null}
+    {value ? <button type="button" className="date-field-clear" aria-label={'مسح ' + label} onClick={() => { report(null); onChange(''); }}>×</button> : null}
   </span>;
-  return bare ? <>{input}</> : <label>{label}{input}</label>;
+  const message = boundIssue ? <span className="field-error" id={issueId} role="alert">{boundIssue}</span> : null;
+  return bare ? <>{input}{message}</> : <label>{label}{input}{message}</label>;
 }
 
 /** «2026-11» ← «نوفمبر 2026». نفس قاعدة `arabicMonthText` في shared/arabic، وبتتعرّف هنا كمان عشان الشاشات

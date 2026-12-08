@@ -24,3 +24,29 @@ it('shared date field keeps the native calendar contract and the dd/mm/yyyy help
     expect(host.querySelector('[role="alert"]')).toBeNull();
   }finally{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();}
 });
+
+// تدقيق التحويلات ٨ ديسمبر ٢٠٢٦: `min`/`max` بقوا عقد الكومبوننت مش سمة للمتصفح بس. الفورم اللي فيه
+// `noValidate` بيتخطى تحقق المتصفح، فالتاريخ اللي برّه النطاق كان بيعدي. الحقل لازم يرفضه بنفسه، يرجّع
+// القيمة فاضية زي التاريخ المستحيل، ويقول السبب بتنسيق الشاشة (مش ISO خام).
+it('shared date field rejects a date outside min/max inside a noValidate form, and says why in the screen format',async()=>{
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
+  const host=document.createElement('div');document.body.appendChild(host);const root=createRoot(host),onChange=vi.fn();
+  const setValue=async(input:HTMLInputElement,v:string)=>{await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,v);input.dispatchEvent(new Event('input',{bubbles:true}));});};
+  try{
+    await act(async()=>root.render(<form noValidate><DateField label="تاريخ الدفع" value="2026-12-06" min="2026-12-01" max="2026-12-10" onChange={onChange}/></form>));
+    const input=host.querySelector('input')!;
+    await setValue(input,'2026-12-08');
+    expect(onChange).toHaveBeenLastCalledWith('2026-12-08');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    await setValue(input,'2026-12-20');
+    expect(onChange).toHaveBeenLastCalledWith('');
+    const alert=host.querySelector('[role="alert"]')!;
+    expect(alert.textContent).toContain('ديسمبر');
+    expect(alert.textContent).not.toContain('2026-12-10');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(input.getAttribute('aria-describedby')).toBe(alert.id);
+    await setValue(input,'2026-12-09');
+    expect(onChange).toHaveBeenLastCalledWith('2026-12-09');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+  }finally{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();}
+});

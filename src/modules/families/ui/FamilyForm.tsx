@@ -94,6 +94,8 @@ export function FamilyForm({ me, labels, original, busy, onSave, onCancel }: { m
   const issues=familyIssues(me,draft,labels,people,original),messageFor=(field:string)=>invalid?issues.find(i=>i.field===field)?.message:undefined;
   // الخطأ على كل رقم فيه مشكلة، مش على أول رقم بس.
   const rowErrors=invalid?contactRowErrors(draft.contacts):[];
+  // الكومبوننت بيعمل تقرير عن مشكلة النطاق، والشاشة بتسيب رسالتها في الحالة دي عشان مايبقاش فيه رسالتين.
+  const [boundIssue,setBoundIssue]=useState<string|null>(null);
   function submit(e: FormEvent) { e.preventDefault(); if(busy)return; if(issues.length){setInvalid(true);const first=issues[0]!.field;document.getElementById(first==='contacts'?'family-phone-0':'family-'+first)?.focus();return;} const body=buildFamilyBody(me,draft,labels,people,original); if(!body){setInvalid(true);return;} onSave(body); }
   return <form className="card sales-form" onSubmit={submit} autoComplete="off" noValidate>
     <h3>{original?'تعديل بيانات الأسرة':'إضافة أسرة'}</h3>
@@ -107,7 +109,7 @@ export function FamilyForm({ me, labels, original, busy, onSave, onCancel }: { m
       <LabelSelect id="family-source_key" label="المصدر" required value={draft.source_key} options={labels.sources} message={messageFor('source_key')} onChange={v=>change('source_key',v)}/>
       <LabelSelect id="family-priority" label="الأولوية" value={draft.priority} emptyLabel="بدون تحديد" options={PRIORITIES.map(p=>({key:p,label:PRIORITY_LABELS[p]}))} message={messageFor('priority')} onChange={v=>change('priority',v)}/>
       <TextField id="family-next_step" label="الخطوة التالية" required maxLength={300} invalid={!!messageFor('next_step')} error={messageFor('next_step')} value={draft.next_step} onChange={v=>change('next_step',v)}/>
-      <label>موعد المتابعة (القاهرة)<DateField bare withTime id="family-next_step_at" label="موعد المتابعة (القاهرة)" required invalid={!!messageFor('next_step_at')} value={draft.next_step_at} onChange={v=>change('next_step_at',v)} />{messageFor('next_step_at')&&<span className="field-error">{messageFor('next_step_at')}</span>}</label>
+      <label>موعد المتابعة (القاهرة)<DateField bare withTime id="family-next_step_at" label="موعد المتابعة (القاهرة)" required invalid={!!messageFor('next_step_at')} value={draft.next_step_at} onChange={v=>change('next_step_at',v)} onBoundIssue={setBoundIssue} />{!boundIssue&&messageFor('next_step_at')&&<span className="field-error">{messageFor('next_step_at')}</span>}</label>
       <LabelSelect id="family-assignee_id" label="المسؤول" required allowEmpty={false} value={draft.assignee_id} options={[{key:me.user.id,label:'حسابي'},...(original&&original.assignee_id!==me.user.id&&!people.some(u=>u.id===original.assignee_id)?[{key:original.assignee_id,label:'المسؤول الحالي'}]:[]),...people.filter(u=>u.id!==me.user.id).map(u=>({key:u.id,label:u.name}))]} message={messageFor('assignee_id')} onChange={v=>change('assignee_id',v)}/>
       <LabelSelect label="المنطقة الزمنية" allowEmpty={false} value={draft.timezone_mode} options={[{key:'auto',label:'تلقائي من الرقم الأساسي'},{key:'manual',label:'تحديد يدوي'}]} onChange={v=>change('timezone_mode',v==='manual'?'manual':'auto')}/>
       {draft.timezone_mode==='auto'&&<p className="hint">{autoZone?'التوقيت المتوقع: '+zoneText(autoZone):'لو المنطقة مش معروفة من الرقم، حددها يدويًا أو راجعها في بطاقة الأسرة.'}</p>}

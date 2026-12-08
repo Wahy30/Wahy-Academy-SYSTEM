@@ -27,8 +27,10 @@ export function PageHeader({ title, action, children }: { title?: string; action
   // الوصف بيروح لشريط التحكم (تحت المسار) لما يكون موجود؛ الشاشات اللي مالهاش شريط بتطبعها زي الأول.
   const listLayout = useContext(ListLayoutCtx);
   const inPanel = usePageDescription(listLayout ? null : children);
-  // صفحة الليست: العنوان في المسار والوصف مش بيتعرض، فلو مفيش زرار الهيدر مالوش وجود (من غير فراغ فوق الجدول).
-  if (listLayout && !action) return null;
+  // العنوان بيترسم دايمًا: في وضع الليست كان بيرجع null لما مفيش زرار، فالعنوان كان بيختفي من الـDOM
+  // خالص (مش بس بصريًا) — يعني قارئ الشاشة كمان كان بيخسر عنوان الصفحة. `listLayout` بيحكم على
+  // صف الأزرار بس، و`null` بقت للحالة الوحيدة اللي مفيش فيها عنوان ولا زرار أصلًا.
+  if (!heading && !action) return null;
   return <header className={listLayout ? 'screen-heading screen-heading--list' : 'screen-heading'}><div>{heading && <h2 className={listLayout ? undefined : 'screen-title'}>{heading}</h2>}{!inPanel && !listLayout && children}</div>{action}</header>;
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it

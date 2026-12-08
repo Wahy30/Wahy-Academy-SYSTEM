@@ -1,16 +1,12 @@
 // ربط ميتا CAPI والجماهير من شاشة الإعدادات (قاعدة v2.3): للمالك بس، التوكن write-only ومشفر، والاختبار/الإرسال jobs بعد الطلب.
-import { Panel } from '../../../web/ui/Panel';
-import { ActionButton } from '../../../web/ui/actions/ActionButton';
+import { Panel, ActionButton, ErrorState, LoadingState, StatusBadge, RefreshButton, LinkButton } from '../../../web/ui';
 import { useState, type FormEvent } from 'react';
 import { api } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
-import { ErrorState, LoadingState, StatusBadge } from '../../../web/ui/components';
 import { TextField } from '../../../web/form';
 import { formatInstant } from '../../../web/format';
 import { useAct } from '../../conversations/ui/shared';
 import './metaConnection.css';
-import { RefreshButton } from '../../../web/ui/actions/RefreshButton';
-import { LinkButton } from '../../../web/ui/actions';
 
 interface View {
   configured: boolean; key_available: boolean; has_token: boolean; dataset_id: string | null; waba_id: string | null; graph_version: string; test_event_code: string | null;

@@ -1,12 +1,9 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-import { Panel } from '../../../web/ui/Panel';
+import { Panel, headerTone, NamedId, NameText, StatusBadge, LoadingState, StatusPill } from '../../../web/ui';
 import type { Me } from '../../../web/api';
 import { FormViewLayout, FormSheet, RecordStatusBar } from '../../../web/form';
-import { headerTone } from '../../../web/ui/status/tones';
 import { formatDate } from '../../../web/format';
 import { labelFor } from '../../../web/labels';
-import { NamedId, NameText, StatusBadge, LoadingState } from '../../../web/ui/components';
-import { StatusPill } from '../../../web/ui/status/StatusPill';
 import { SUBSCRIPTION_TONES } from '../keys';
 import { shortId, useDirectory } from '../../../web/directory';
 import { inFamilyNamesScope, readFamilyNames, seeMoney, seeNotes } from './client';

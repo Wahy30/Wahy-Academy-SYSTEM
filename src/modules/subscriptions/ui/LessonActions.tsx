@@ -1,10 +1,8 @@
-import { Panel } from '../../../web/ui/Panel';
-import { ActionButton } from '../../../web/ui/actions/ActionButton';
+import { Panel, ActionButton, ErrorState, LoadingState } from '../../../web/ui';
+import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import { useEffect, useState } from 'react';
 import type { Me } from '../../../web/api';
 import { permissionScope } from '../../../web/access';
-import { ErrorState, LoadingState } from '../../../web/ui/components';
-import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import { useResource } from '../../../web/useResource';
 import type { Teacher } from '../../teachers/ui/client';
 import { canLessonAction, listActionTeachers } from './client';

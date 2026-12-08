@@ -1,6 +1,5 @@
-import { Panel } from './ui/Panel';
+import { Panel, ActionButton, LinkButton } from './ui';
 import { useEffect, useRef } from 'react';
-import { ActionButton, LinkButton } from './ui/actions';
 /** B8-03 / B8-14: سؤال التغييرات غير المحفوظة قبل الانتقال بين التابات. بدون تغيير الانتقال حر. */
 export const UNSAVED_QUESTION = 'في تغييرات لسه ما اتحفظتش. تحفظها قبل ما تنتقل؟';
 export function UnsavedPrompt({ busy = false, canSave = true, saveNote, onSave, onDiscard, onStay }: { busy?: boolean; canSave?: boolean; saveNote?: string; onSave: () => void; onDiscard: () => void; onStay: () => void }) {

@@ -1,12 +1,10 @@
 // Ahmed 29 Nov 2026: automatic encrypted backup copy to Google Drive, controlled from settings.
-import { Panel } from '../../../web/ui/Panel';
-import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
+import { Panel, ActionButton, LOCAL_ACTION, ErrorState, LoadingState } from '../../../web/ui';
 import { useEffect, useRef, useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { formatInstant } from '../../../web/format';
 import { ConfigGroup } from './ConfigGroup';
-import { ErrorState, LoadingState } from '../../../web/ui/components';
 import { FormNotices, TextField } from '../../../web/form';
 
 type Link = { source: 'secrets' | 'screen' | null; client_saved: boolean; client_id: string | null; linked: boolean; linking: boolean; error: string | null; linked_at: string | null };

@@ -1,11 +1,9 @@
-import { Panel } from '../../../web/ui/Panel';
+import { Panel, EmptyState, DateField, LabelSelect, ConfirmDialog, ErrorState, ActionButton, LOCAL_ACTION, StatusPill } from '../../../web/ui';
 import { useRef, useState, type FormEvent } from 'react';
 import { REASON_TEXT } from '../../../shared/reason-text';
 import type { Me } from '../../../web/api';
-import { EmptyState, DateField, LabelSelect, ConfirmDialog, ErrorState } from '../../../web/ui/components';
 import { CheckField, TextField } from '../../../web/form';
 import { cairoDateToUtc, todayInCairo } from '../../../web/format';
-import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions';
 /** B8-04: سبب تعطيل حذف التخصيص الوحيد. */
 /** سقف سطور التخصيص في الدفعة الواحدة — السبب بيتقال للمستخدم مش يتساب في tooltip. */
 export const ALLOC_MAX_REASON='أقصى ٥٠ سطر تخصيص في الدفعة الواحدة. قسّم الدفعة على دفعتين لو محتاج أكتر.';
@@ -20,7 +18,6 @@ import { externalRefProblem } from '../../../shared/external-ref';
 import { moneyInputError, moneyText, parseMinor, splitProblemText } from './money';
 import { AllocationList, Pager, Result, Unavailable, UnavailableInline, noInvoiceReference, statusLabels, requestTone } from './parts';
 import { Money } from '../../../shared/ui/MoneyView';
-import { StatusPill } from '../../../web/ui/status/StatusPill';
 type Line={id:string;invoice:string;amount:string};
 type Props={me:Me;mode:Mode;fixedFamily?:Pick<FamilySummary,'id'|'parent_name'>;initialInvoice?:Invoice;onSaved?:()=>void;onClose?:()=>void};
 export function PaymentForm(props:Props){

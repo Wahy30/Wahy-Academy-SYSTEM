@@ -1,12 +1,9 @@
-import { Panel } from '../../../web/ui/Panel';
-import { ActionButton } from '../../../web/ui/actions/ActionButton';
+import { Panel, ActionButton, ErrorState, LabelSelect, LinkButton } from '../../../web/ui';
 import { useEffect, useState, type FormEvent } from 'react';
-import { ErrorState, LabelSelect } from '../../../web/ui/components';
 import type { Label } from '../../../web/labels';
 import { reportBody, type Action, type Trial } from './validation';
 import { TextField } from '../../../web/form';
 import { TextArea } from '../../../web/form';
-import { LinkButton } from '../../../web/ui/actions';
 export function TrialReportForm({trial,labels,busy,onSave,onCancel,onDirtyChange}:{trial:Trial;labels:readonly Label[];busy:boolean;onSave:(action:Action)=>void;onCancel:()=>void;onDirtyChange?:(dirty:boolean)=>void}){
   const [level,setLevel]=useState(trial.report?.level_key??''),[plan,setPlan]=useState(trial.report?.plan??''),[lessons,setLessons]=useState(trial.report?.lessons_per_week?String(trial.report.lessons_per_week):''),[invalid,setInvalid]=useState(false);
   // 8 ديسمبر 2026: الفورم بيقول للشاشة لو فيه تعديل مش محفوظ، عشان الرجوع يسأل قبل ما يضيّعه.

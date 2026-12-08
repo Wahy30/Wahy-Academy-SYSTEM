@@ -1,6 +1,6 @@
 // Keep existing record-layout breakpoint and initial lazy mobile fetch. Once opened,
 // keep the same composer mounted, but refresh the timeline on every actual reopen.
-import { ActionButton } from '../../../web/ui/actions/ActionButton';
+import { ActionButton } from '../../../web/ui';
 import { useEffect, useId, useState } from 'react';
 import type { Me } from '../../../web/api';
 import { accessKey } from '../../../web/access';

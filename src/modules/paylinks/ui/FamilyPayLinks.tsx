@@ -1,7 +1,5 @@
 // المرحلة 4: روابط الدفع على كارت الأسرة (نفس صلاحية «تسجيل دفعة»). الرابط بيتعمل بعد الطلب، فالشاشة بتتحدث لوحدها.
-import { LoadingState } from '../../../web/ui/components';
-import { Panel } from '../../../web/ui/Panel';
-import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
+import { LoadingState, Panel, ActionButton, LOCAL_ACTION } from '../../../web/ui';
 import { useEffect, useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';

@@ -1,6 +1,5 @@
-import { Panel } from '../../../web/ui/Panel';
+import { Panel, ErrorState, LoadingState } from '../../../web/ui';
 import { useResource } from '../../../web/useResource';
-import { ErrorState, LoadingState } from '../../../web/ui/components';
 import { ListView } from '../../../web/list/ListView';
 import { formatInstant } from '../../../web/format';
 import { labelFor } from '../../../web/labels';

@@ -1,13 +1,10 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-import { Panel } from '../../../web/ui/Panel';
+import { Panel, ActionButton, LOCAL_ACTION, ResumeAfterReview, NameText, EmptyState, ErrorState, FilterBar, LoadingState, PageHeader, StatusBadge, UpdatingNotice, UnavailablePage, DateField, RefreshButton, LinkButton, AddButton } from '../../../web/ui';
 import { useState } from 'react';
-import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
-import { ResumeAfterReview } from '../../../web/ui/actions/ResumeAfterReview';
 import type { Me } from '../../../web/api';
 import { permissionScope } from '../../../web/access';
 import { LABELS_STALE_MS, RECORD_STALE_MS, useResource } from '../../../web/useResource';
 import { useMutation } from '../../../web/useMutation';
-import { NameText, EmptyState, ErrorState, FilterBar, LoadingState, PageHeader, StatusBadge, UpdatingNotice, UnavailablePage } from '../../../web/ui/components';
 import { ListView } from '../../../web/list/ListView';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { FilterSelect, filterFacets, optionLabel, type FilterOption } from '../../../web/control-panel/FilterControls';
@@ -21,9 +18,6 @@ import { defaultList, isMinute, validList, type Action, type BookingFamily, type
 import { BookingForm } from './BookingForm';
 import { GroupStatus, TrialDetail } from './TrialDetail';
 import { TimeSide } from './TrialSlots';
-import { DateField } from '../../../web/ui/components';
-import { RefreshButton } from '../../../web/ui/actions/RefreshButton';
-import { LinkButton, AddButton } from '../../../web/ui/actions';
 // مقياس 7 ديسمبر: محجوزة/اتأجلت تيل · حضرت أخضر · محضرتش أصفر · اتلغت أحمر.
 const TRIAL_TONES: Record<string, 'info' | 'success' | 'warning' | 'danger'> = { booked: 'info', attended: 'success', no_show: 'warning', rescheduled: 'info', cancelled: 'danger' };
 type View={kind:'list'|'create'}|{kind:'detail'|'rebook';id:string};

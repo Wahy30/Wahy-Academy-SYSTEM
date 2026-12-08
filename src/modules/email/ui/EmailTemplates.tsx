@@ -1,6 +1,5 @@
 // المرحلة 4: نصوص الإيميلات (المالك والإدارة). الإيميل التسويقي لازم يفضل فيه {unsubscribe_link}.
-import { Panel } from '../../../web/ui/Panel';
-import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
+import { Panel, ActionButton, LOCAL_ACTION } from '../../../web/ui';
 import '../../../shared/ui/config.css'; // عناصر الإعدادات المشتركة (G): من غير اعتماد على ستايل الفواتير
 import { useState } from 'react';
 import { api, errorText } from '../../../web/api';

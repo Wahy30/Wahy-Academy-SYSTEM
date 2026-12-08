@@ -1,7 +1,6 @@
-import { ActionButton } from '../ui/actions/ActionButton';
-import { LabelSelect, NumRange } from '../ui/components';
-// disabled-reason: props factory — الملف بيرجّع props بس؛ السطر الظاهر بيترندر في ControlPanel.tsx:80,127-128.
+import { ActionButton, LabelSelect, NumRange } from '../ui';
 import { reasonAttrs } from '../ui/disabled-reason';
+// disabled-reason: props factory — الملف بيرجّع props بس؛ السطر الظاهر بيترندر في ControlPanel.tsx:80,127-128.
 import type { ExportInfo } from './types';
 import { controlPanelLabels as text } from '../labels';
 import { SearchInput } from '../search';

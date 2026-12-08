@@ -1,7 +1,5 @@
-import { ActionButton } from '../../../web/ui/actions/ActionButton';
+import { ActionButton, EmptyState, ErrorState, FilterBar, StatusBadge, DateField, LinkButton } from '../../../web/ui';
 import { useState, type FormEvent } from 'react';
-import { EmptyState, ErrorState, FilterBar, StatusBadge } from '../../../web/ui/components';
-import { DateField } from '../../../web/ui/components';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { FilterInput, FilterSelect, filterFacets, optionLabel, type FilterOption } from '../../../web/control-panel/FilterControls';
@@ -15,7 +13,6 @@ import { TimeSide } from './TimeSide';
 import { StartLessonButton } from './LessonLink';
 import type { Lesson, LessonLabels, LessonQuery, Limited } from './types';
 import { LESSON_STATUS_TONES } from '../keys';
-import { LinkButton } from '../../../web/ui/actions';
 export function LessonFilters({query,labels,own,onApply}:{query:LessonQuery;labels:LessonLabels;own:boolean;onApply:(q:LessonQuery)=>void}){
   const [draft,setDraft]=useState(query),[invalid,setInvalid]=useState(false);
   function update<K extends keyof LessonQuery>(k:K,v:LessonQuery[K]){setDraft(d=>({...d,[k]:v}));}

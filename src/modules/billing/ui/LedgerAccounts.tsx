@@ -1,5 +1,5 @@
 // Financial account catalog screen (master plan M6). Owner only. Accounts are added or switched off, never deleted.
-import { Panel } from '../../../web/ui/Panel';
+import { Panel, EmptyState, PageHeader, UnavailablePage, ScreenContainer, LabelSelect, ActionButton } from '../../../web/ui';
 import './billing.css';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { browserSearchKey } from '../../../shared/search';
@@ -8,13 +8,9 @@ import { api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { Result, Table } from './parts';
 import { ListView } from '../../../web/list/ListView';
-import { EmptyState, PageHeader, UnavailablePage } from '../../../web/ui/components';
 import { canChangePeriodLock, canReadLedgerReports } from './ledger-reports-client';
-import { ScreenContainer } from '../../../web/ui/ViewContainer';
 import { FormNotices, CheckField } from '../../../web/form';
 import { TextField } from '../../../web/form';
-import { LabelSelect } from '../../../web/ui/components';
-import { ActionButton } from '../../../web/ui/actions';
 
 /** أسماء الحسابات عربي (دفعة التعريب، بند ٢). الحساب المعروف بيتعرض باسمه العربي؛ وغير المعروف باسمه المخزّن، وممنوع الكود النصي. */
 

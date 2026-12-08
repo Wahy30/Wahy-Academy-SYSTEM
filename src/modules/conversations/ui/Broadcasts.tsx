@@ -1,22 +1,17 @@
 // الإرسال لشريحة: شرائح من فلاتر ثابتة ← معاينة بالعدد وأسباب الاستبعاد ← موافقة (إدارة/مالك) ← إرسال بدفعات.
-import { Panel } from '../../../web/ui/Panel';
-import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
-import { useRef, useState, type FormEvent } from 'react';
+import { Panel, ActionButton, LOCAL_ACTION, EmptyState, ErrorState, LabelSelect, LoadingState, PageHeader, StatusBadge, ltrIsolate, useConfirm, RefreshButton, LinkButton } from '../../../web/ui';
 import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
+import { useRef, useState, type FormEvent } from 'react';
 import { api, type Me } from '../../../web/api';
 import { can } from '../../../web/access';
 import { useResource } from '../../../web/useResource';
-import { EmptyState, ErrorState, LabelSelect, LoadingState, PageHeader, StatusBadge, ltrIsolate } from '../../../web/ui/components';
 import { ListView } from '../../../web/list/ListView';
 import { formatInstant } from '../../../web/format';
 import { loadLabels, type Label } from '../../../web/labels';
-import { useConfirm } from '../../../web/ui/dialog';
 import { blockText, templateLabel, useAct, type Template, items } from './shared';
 import './conversations.css';
-import { RefreshButton } from '../../../web/ui/actions/RefreshButton';
 import { TextArea, TextField } from '../../../web/form';
 import { usePanelHistory } from '../../../web/use-panel-history';
-import { LinkButton } from '../../../web/ui/actions';
 // مقياس 7 ديسمبر: مسودة محايد · اتوافق تيل · بتتبعت أصفر · خلصت أخضر · اتلغت أحمر.
 const BROADCAST_TONES: Record<string, 'neutral' | 'info' | 'warning' | 'success' | 'danger'> = { draft: 'neutral', approved: 'info', sending: 'warning', done: 'success', cancelled: 'danger' };
 

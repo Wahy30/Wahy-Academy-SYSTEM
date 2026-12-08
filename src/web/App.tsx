@@ -1,4 +1,4 @@
-import { ActionButton, LOCAL_ACTION } from './ui/actions/ActionButton';
+import { ActionButton, LOCAL_ACTION, NoticeProvider, LoadingState } from './ui';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { PageErrorBoundary } from './page-error-boundary';
 import { NavGuardProvider, useNavGuard } from './nav-guard';
@@ -13,8 +13,6 @@ import { dropAllLocalDrafts } from './local-drafts';
 import { pageLabel } from './Navigation';
 import { ShellBar } from './shell/ShellBar';
 import { PanelHost } from './shell/ControlPanel';
-import { NoticeProvider } from './ui/notice';
-import { LoadingState } from './ui/components';
 import AppLauncher, { DEFAULT_SECTIONS, type LauncherSection } from './AppLauncher';
 import { SECTIONS, visibleItems, type SectionKey } from './shell/sections';
 import { rememberPage, resolveSectionTarget } from './shell/last-page';

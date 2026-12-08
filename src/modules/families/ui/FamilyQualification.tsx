@@ -1,8 +1,6 @@
-import { Panel } from '../../../web/ui/Panel';
-import { ActionButton } from '../../../web/ui/actions/ActionButton';
+import { Panel, ActionButton, EmptyState, LabelSelect, ltrIsolate } from '../../../web/ui';
 import { useState, type FormEvent } from 'react';
 import { labelFor, type Label } from '../../../web/labels';
-import { EmptyState, LabelSelect, ltrIsolate } from '../../../web/ui/components';
 import { formatInstant } from '../../../web/format';
 import { TextField } from '../../../web/form';
 import { versioned, type Answer, type Objection, type Change, type FamilyLabels } from './client';

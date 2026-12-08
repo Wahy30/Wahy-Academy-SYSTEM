@@ -1,8 +1,7 @@
-import { Panel } from '../../../web/ui/Panel';
+import { Panel, EmptyState, ErrorState, LoadingState, UnavailablePage } from '../../../web/ui';
 import type { Me } from '../../../web/api';
 import { accessKey } from '../../../web/access';
 import { useResource } from '../../../web/useResource';
-import { EmptyState, ErrorState, LoadingState, UnavailablePage } from '../../../web/ui/components';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { formatDate } from '../../../web/format';
 import { labelFor, type Label } from '../../../web/labels';

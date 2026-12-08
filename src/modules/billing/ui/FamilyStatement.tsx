@@ -1,9 +1,8 @@
 // كشف حساب الأسرة (طلب أحمد 5 ديسمبر 8:30 ص، المجموعة 1): الفواتير والدفعات والإشعارات والمرتجعات
 // والرصيد المتبقي في مكان واحد. الجنيه والدولار منفصلين ومبيجموش مع بعض.
-import { Panel } from '../../../web/ui/Panel';
+import { Panel, EmptyState, ErrorState, LoadingState, StatusBadge, ltrIsolate, StatusPill, DateField, RefreshButton, ActionButton, LinkButton } from '../../../web/ui';
 import { useEffect, useState } from 'react';
 import type { Me } from '../../../web/api';
-import { EmptyState, ErrorState, LoadingState, StatusBadge, ltrIsolate } from '../../../web/ui/components';
 import { formatDate, formatInstant, formatBusinessDate } from '../../../web/format';
 import { csvFilename, downloadCsv, toCsv, type CsvColumn } from '../../../web/list/csv';
 import { ListView } from '../../../web/list/ListView';
@@ -12,7 +11,6 @@ import { familyStatement, readBilling, validId, type StatementInvoice } from './
 import { moneyText } from './money';
 import { Table, Unavailable, UnavailableInline, currencyName } from './parts';
 import { Money } from '../../../shared/ui/MoneyView';
-import { StatusPill } from '../../../web/ui/status/StatusPill';
 import { settlementTone } from '../ribbon-state';
 import { invoiceStateOf } from '../invoice-state';
 import { settlementText } from '../settlement-labels';
@@ -21,9 +19,6 @@ const statementSettlement = (i: { total: number; cash: number; allocated: number
 
 // تسميات أسباب المرتجع من الملف المشترك (مراجعة 7 ديسمبر 2026: كانت بصيغة رابعة مختلفة).
 import { refundReasonLabel } from './reversal-reasons';
-import { DateField } from '../../../web/ui/components';
-import { RefreshButton } from '../../../web/ui/actions/RefreshButton';
-import { ActionButton, LinkButton } from '../../../web/ui/actions';
 // نفس لفظ اختيار نوع العكس في شاشة التصحيحات، عشان المستخدم يشوف نفس المصطلح في المكانين.
 const reversalMode: Record<string, string> = { cash_correction: 'تصحيح: الدفعة متحسبش خالص', to_credit: 'الفلوس تفضل رصيد للأسرة' };
 const ref = (value: string | null) => (value ? <bdi className="billing-id" dir="ltr">{value}</bdi> : <span className="billing-unavailable-inline">مش متاح</span>);

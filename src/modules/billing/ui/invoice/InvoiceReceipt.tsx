@@ -1,11 +1,9 @@
-import { Panel } from '../../../../web/ui/Panel';
-import { ActionButton, LOCAL_ACTION } from '../../../../web/ui/actions/ActionButton';
+import { Panel, ActionButton, LOCAL_ACTION, LinkButton } from '../../../../web/ui';
 import { useEffect, useRef, useState, type Ref } from 'react';
 import { loadAcademy, loadLogo } from './academy';
 import { FAMILY_NAME_UNAVAILABLE_NOTE, FamilyNameUnavailableError, buildInvoiceImageModel, invoiceFileName, NO_ACADEMY, renderInvoicePng, shareOrDownload, type AcademyInfo, type InvoiceLang } from './invoice-image';
 import { InvoicePreview } from './InvoicePreview';
 import type { Facts,FamilyData,LineEdit } from './types';
-import { LinkButton } from '../../../../web/ui/actions';
 export function InvoiceReceipt({id,reference,facts,data,edits,headingRef}:{id:string;reference?:string;facts:Facts;data:FamilyData;edits:Record<string,LineEdit>;headingRef?:Ref<HTMLHeadingElement>}){
   const [file,setFile]=useState<{blob:Blob;name:string}|null>(null),[note,setNote]=useState('جارٍ تجهيز الفاتورة…'),[retry,setRetry]=useState(0),[lang,setLang]=useState<InvoiceLang>('en'),[academy,setAcademy]=useState<AcademyInfo|null>(null),sharing=useRef(false);
   // F4: الملف بيتجهز قبل الضغط عشان المشاركة تتم جوه حركة المستخدم (iOS). F10: بيتلغي لو الشاشة اتقفلت.

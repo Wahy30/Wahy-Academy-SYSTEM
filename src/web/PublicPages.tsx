@@ -1,6 +1,6 @@
 // المرحلة 4: صفحات عامة لولي الأمر (من غير حساب موظف): إلغاء إيميلات المتابعة، وبوابة ولي الأمر.
 // اللغة الافتراضية عربي (إلا لو المتصفح إنجليزي أو اختيار محفوظ يقول غير كده) — القارئ الأول هو ولي الأمر. التوكن بيتشال من شريط العنوان أول ما الصفحة تفتح.
-import { ActionButton, LOCAL_ACTION } from './ui/actions/ActionButton';
+import { ActionButton, LOCAL_ACTION } from './ui';
 import { useEffect, useState } from 'react';
 import { addDays } from '../shared/time';
 import { clearLogoutPending, hasLogoutPending, markLogoutPending } from './logout-pending';

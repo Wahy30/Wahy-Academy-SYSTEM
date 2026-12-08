@@ -1,13 +1,10 @@
-import { Panel } from '../../../web/ui/Panel';
-import { ActionButton } from '../../../web/ui/actions/ActionButton';
+import { Panel, ActionButton, ResourceResult, LabelSelect } from '../../../web/ui';
 import { useState } from 'react';
 import { errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
-import { ResourceResult } from '../../../web/ui/components';
 import { canEditFinanceSettings, loadFinanceSettings, saveFinanceSetting, type ConfigItem } from './config-settings-client';
 import '../../../shared/ui/config.css';
 import { FormNotices, TextField } from '../../../web/form';
-import { LabelSelect } from '../../../web/ui/components';
 
 type Kind = 'bps' | 'money' | 'mode' | 'scope' | 'int' | 'toggle';
 /** Display meta for known keys; unknown finance keys still show as plain integers. */

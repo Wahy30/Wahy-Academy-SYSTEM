@@ -1,9 +1,7 @@
-import { Panel } from '../../../web/ui/Panel';
+import { Panel, ActionButton, LOCAL_ACTION, PageHeader } from '../../../web/ui';
 import { useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
-import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions';
 import { TextField } from '../../../web/form';
-import { PageHeader } from '../../../web/ui/components';
 
 /** حسابي: تغيير كلمة السر + تفعيل 2FA (اختياري لغير المالك والإدارة). */
 export function Account({ me, onChanged }: { me: Me; onChanged: () => void }) {

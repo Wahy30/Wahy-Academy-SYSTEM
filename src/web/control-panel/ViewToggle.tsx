@@ -1,4 +1,4 @@
-import { ActionButton } from '../ui/actions/ActionButton';
+import { ActionButton } from '../ui';
 import { controlPanelLabels as text } from '../labels';
 import type { ViewMode } from './types';
 

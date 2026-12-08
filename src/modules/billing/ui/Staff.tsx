@@ -1,24 +1,18 @@
-import { Panel } from '../../../web/ui/Panel';
+import { Panel, PageHeader, EmptyState, ActionButton, LinkButton, AddButton, DateField, ScreenContainer, useConfirm, LabelSelect } from '../../../web/ui';
+import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import './billing.css';
 import { useEffect, useRef, useState } from 'react';
 import { errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
-import { PageHeader, EmptyState } from '../../../web/ui/components';
 import { ListView } from '../../../web/list/ListView';
-import { ActionButton, LinkButton, AddButton } from '../../../web/ui/actions';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { browserSearchKey } from '../../../shared/search';
 import { Result, Table } from './parts';
 import { formatDate } from '../../../web/format';
-import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import { createStaffMember, loadDepartments, loadStaff, reviseStaffMember, type StaffMemberBody, type StaffMemberView } from './staff-client';
-import { DateField } from '../../../web/ui/components';
-import { ScreenContainer } from '../../../web/ui/ViewContainer';
-import { useConfirm } from '../../../web/ui/dialog';
 import { usePanelHistory } from '../../../web/use-panel-history';
 import { FormNotices, CheckField } from '../../../web/form';
 import { TextField } from '../../../web/form';
-import { LabelSelect } from '../../../web/ui/components';
 
 type Draft = { name: string; job: string; phone: string; hire: string; active: boolean };
 const empty: Draft = { name: '', job: '', phone: '', hire: '', active: true };

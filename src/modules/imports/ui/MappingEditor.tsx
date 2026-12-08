@@ -1,10 +1,9 @@
-import { Panel } from '../../../web/ui/Panel';
-import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
+import { Panel, ActionButton, LOCAL_ACTION, FileField, LabelSelect, LoadingState, ScreenContainer, useConfirm, LinkButton } from '../../../web/ui';
+import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import { FIELDS, KINDS, newMapping, widthOf, type ImportKind, type Sheet, type Selection } from './mapping-model';
 import { loadMapping, saveMapping, deleteMapping } from './mapping-storage';
 import type { Selections } from './normalize';
 import { useState } from 'react';
-import { FileField, LabelSelect, LoadingState } from '../../../web/ui/components';
 export const KIND_LABELS:Record<ImportKind,string>={teachers:'المدرسين',families:'الأسر',children:'الأطفال',subscriptions:'الاشتراكات'};
 export function MappingEditor({sheets,selections,userId,onChange}:{sheets:Sheet[];selections:Selections;userId:string;onChange:(value:Selections)=>void}){
   const [message,setMessage]=useState('');
@@ -24,7 +23,6 @@ export function MappingEditor({sheets,selections,userId,onChange}:{sheets:Sheet[
 }
 
 import { useEffect, useRef } from 'react';
-import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import { readWorkbook } from './excel-adapter';
 import { buildPreview, type Preview } from './normalize';
 import { ImportPreview } from './ImportPreview';
@@ -32,11 +30,8 @@ import { ImportReport } from './ImportReport';
 import { makeClient, safeError, validImportId, ImportError, type Report, type Cursor } from './import-client';
 import { confirmPreview, RunGate, runImport } from './import-runner';
 import './import.css';
-import { ScreenContainer } from '../../../web/ui/ViewContainer';
 import { TextField } from '../../../web/form';
 import { usePanelHistory } from '../../../web/use-panel-history';
-import { useConfirm } from '../../../web/ui/dialog';
-import { LinkButton } from '../../../web/ui/actions';
 
 
 export default function Wizard({userId}:{userId:string}){

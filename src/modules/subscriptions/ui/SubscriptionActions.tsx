@@ -1,10 +1,8 @@
-import { Panel } from '../../../web/ui/Panel';
-import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
+import { Panel, ActionButton, LOCAL_ACTION, ErrorState, LoadingState, MutationError } from '../../../web/ui';
 import { registeredText, type UiErrorCode } from '../../../shared/error-text';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorText, FORBIDDEN_TEXT, HttpError, type Me } from '../../../web/api';
 import type { Teacher } from '../../teachers/ui/client';
-import { ErrorState, LoadingState, MutationError } from '../../../web/ui/components';
 import { PauseForm } from './PauseForm';
 import { ResumeForm } from './ResumeForm';
 import { StopForm } from './StopForm';

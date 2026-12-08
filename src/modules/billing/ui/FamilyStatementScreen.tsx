@@ -1,14 +1,11 @@
 // كشف حساب الأسرة كشاشة مستقلة (طلب أحمد 5 ديسمبر: «شاشة كاملة»): نفس محتوى القسم على بطاقة الأسرة،
 // بمسار خاص #/billing/families/:id/statement ومسار تنقّل «الحسابات › فواتير الأسر › كشف حساب الأسرة».
-import { Panel } from '../../../web/ui/Panel';
+import { Panel, ScreenContainer, PageHeader, LinkButton } from '../../../web/ui';
 import { useState } from 'react';
 import type { Me } from '../../../web/api';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { canOpenPage } from '../../../web/access';
 import { FamilyStatement } from './FamilyStatement';
-import { ScreenContainer } from '../../../web/ui/ViewContainer';
-import { PageHeader } from '../../../web/ui/components';
-import { LinkButton } from '../../../web/ui/actions';
 
 export function FamilyStatementScreen({ me, familyId, onOpenInvoice, onBack }: {
   me: Me; familyId?: string; onOpenInvoice?: (invoiceId: string) => void; onBack: () => void;

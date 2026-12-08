@@ -1,14 +1,11 @@
 // المرحلة 4: ربط PayPal من الإعدادات (قاعدة v2.3) — للمالك بس. القيم السرية مبترجعش للشاشة أبدًا.
-import { Panel } from '../../../web/ui/Panel';
-import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
+import { Panel, ActionButton, LOCAL_ACTION, ErrorState, LoadingState, LabelSelect } from '../../../web/ui';
 import '../../../shared/ui/config.css'; // عناصر الإعدادات المشتركة (G): من غير اعتماد على ستايل الفواتير
 import { useState } from 'react';
 import { api, errorText } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { formatInstant } from '../../../web/format';
-import { ErrorState, LoadingState } from '../../../web/ui/components';
 import { TextField } from '../../../web/form';
-import { LabelSelect } from '../../../web/ui/components';
 
 type Status = { configured: boolean; key_available: boolean; mode: 'sandbox' | 'live'; enabled: boolean; test_status: string; test_error: string | null; tested_at: string | null; links: Record<string, number> };
 const TEST: Record<string, string> = { not_tested: 'لسه ما اتجربش', testing: 'بنجرب…', connected: 'شغال', failed: 'فشل' };

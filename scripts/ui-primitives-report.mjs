@@ -8,6 +8,8 @@
 //   raw_state_text— نص فاضي/تحميل مكتوب بإيد («جارٍ التحميل…»، «مفيش …») بدل `EmptyState`/`LoadingState`.
 //   raw_tabs      — `role="tablist"` مكتوب بإيد بدل `Notebook`.
 //   primitive_defs— تعريف كومبوننت بدائي (زرار/شارة/حالة/بانل/تابات) برّه `src/web/ui/`.
+//   deep_ui_import— استيراد من جوّه `src/web/ui/<ملف>` بدل المدخل الواحد `web/ui` (disabled-reason مستثنى:
+//                   حارس الأزرار هو اللي بيعدّه). سطر لكل ملف بدل سطر لكل كومبوننت = دين الطبقات (ب) ما يكبرش.
 // كل رقم ليه سقف في scripts/ui-primitives-baseline.json، والسقف بينزل بس: أي زيادة = البوابة تفشل.
 //
 //   node scripts/ui-primitives-report.mjs            // تقرير + حكم
@@ -80,7 +82,7 @@ function childTexts(el) {
 const baselineEarly = existsSync(baselinePath) ? JSON.parse(readFileSync(baselinePath, 'utf8')) : null;
 const stateExceptions = baselineEarly?.state_text_exceptions ?? [];
 const usedExceptions = new Set();
-const hits = { raw_button: [], raw_panel: [], raw_state_text: [], raw_tabs: [], primitive_defs: [] };
+const hits = { raw_button: [], raw_panel: [], raw_state_text: [], raw_tabs: [], primitive_defs: [], deep_ui_import: [] };
 for (const p of files) {
   if (isUi(p)) continue;
   const src = readFileSync(join(root, p), 'utf8');
@@ -89,6 +91,10 @@ for (const p of files) {
   const visit = v => {
     if (Array.isArray(v)) { v.forEach(visit); return; }
     const n = obj(v); if (!n) return;
+    if (n.type === 'ImportDeclaration' && typeof n.source?.value === 'string' && n.source.value.startsWith('.')) {
+      const target = join(dirname(p), n.source.value).split('\\').join('/');
+      if (/^src\/web\/ui\/.+/.test(target) && !/\/disabled-reason$/.test(target) && !/\.css$/.test(target) && target !== 'src/web/ui/index') hits.deep_ui_import.push(`${p}:${lineOf(src, n.start)} ${n.source.value}`);
+    }
     if (n.type === 'JSXElement') {
       const op = n.openingElement; const name = jsxName(op);
       const at = `${p}:${lineOf(src, n.start)}`;

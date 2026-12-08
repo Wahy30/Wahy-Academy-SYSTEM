@@ -1,9 +1,7 @@
-import { Panel } from '../../../web/ui/Panel';
-import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
+import { Panel, ActionButton, LOCAL_ACTION, ErrorState, LoadingState, MutationError, StatusBadge, useConfirm, LinkButton } from '../../../web/ui';
 import { registeredText, type UiErrorCode } from '../../../shared/error-text';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorText, FORBIDDEN_TEXT, HttpError, type Me } from '../../../web/api';
-import { ErrorState, LoadingState, MutationError, StatusBadge } from '../../../web/ui/components';
 import { formatInstant } from '../../../web/format';
 import { useDirectory } from '../../../web/directory';
 import type { Teacher } from '../../teachers/ui/client';
@@ -13,10 +11,8 @@ import { conflictReasons, conflictResolutions, conflictStatuses } from './Confli
 import { ConflictResolutionForm, resolutionActions, type ResolutionKind } from './ConflictResolutionForm';
 import { TimeSide } from './TimeSide';
 import { usePanelHistory } from '../../../web/use-panel-history';
-import { useConfirm } from '../../../web/ui/dialog';
 import type { ConflictAction, ConflictIntent, ConflictResult, ConflictSubscription, LessonConflict } from './types';
 import { conflictTones } from './ConflictList';
-import { LinkButton } from '../../../web/ui/actions';
 type Phase='idle'|'pending'|'uncertain'|'reviewing'|'complete';
 type HookMessage={code?:UiErrorCode;text?:string;detail?:string};
 const errorState=(e:unknown):HookMessage=>{const reason=(e as {reason?:UiErrorCode}).reason;return {code:reason,text:errorText(e)};};

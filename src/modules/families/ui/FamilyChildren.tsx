@@ -1,14 +1,10 @@
-import { Panel } from '../../../web/ui/Panel';
-import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
+import { Panel, ActionButton, LOCAL_ACTION, EmptyState, NameText, ErrorState, LabelSelect, useConfirm, LinkButton } from '../../../web/ui';
 import { useState, type FormEvent } from 'react';
-import { EmptyState, NameText, ErrorState, LabelSelect } from '../../../web/ui/components';
 import { formatInstant } from '../../../web/format';
 import { GENDER_LABELS, TEACHER_GENDER_PREFS, itemPath, versioned, type Child, type Change, type FamilyLabels } from './client';
 import { labelFor } from '../../../web/labels';
-import { useConfirm } from '../../../web/ui/dialog';
 import { TextArea, TextField } from '../../../web/form';
 import { usePanelHistory } from '../../../web/use-panel-history';
-import { LinkButton } from '../../../web/ui/actions';
 /** عيب QA 5 ديسمبر: طفل عنده سنة ميلاد كان بيتعرض «السن مش محدد». الجدول فيه سنة الميلاد بس (مفيش تاريخ ميلاد كامل)،
  *  فالسن بيتحسب من سنة الميلاد كل مرة من غير ما يتخزن — يعني بيتحدث لوحده مع الوقت، ومكتوب إنه تقريبي (± سنة). */
 export function childAgeText(c: { birth_year: number | null; age_at: number | null; age_recorded_at: string | null }, year = new Date().getFullYear()): string {

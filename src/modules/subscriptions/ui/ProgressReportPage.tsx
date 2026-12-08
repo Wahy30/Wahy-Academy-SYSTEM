@@ -1,20 +1,15 @@
 // صفحة كتابة تقرير التقدم — صفحة كاملة مش لوحة تحت القايمة (قرار 06/12/2026).
 // فورم منظم: الأرقام (حضور الحصص) بتيجي من النظام ومش بتتكتب هنا، و«نقاط تحتاج دعم» و«خطة الشهر الجاي» إجباريين للاعتماد.
-import { Panel } from '../../../web/ui/Panel';
-import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
+import { Panel, ActionButton, LOCAL_ACTION, ErrorState, LoadingState, NameText, PageHeader, StatusBadge, useConfirm, LabelSelect, LinkButton } from '../../../web/ui';
+import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, type Me } from '../../../web/api';
 import { can } from '../../../web/access';
 import { useResource } from '../../../web/useResource';
-import { ErrorState, LoadingState, NameText, PageHeader, StatusBadge } from '../../../web/ui/components';
-import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import { useAct } from '../../conversations/ui/shared';
 import { recordPanel, useToolbar } from '../../../web/shell/ControlPanel';
-import { useConfirm } from '../../../web/ui/dialog';
 import { useRecordTitle } from '../../../web/page-title';
 import { CheckField, TextArea, TextField } from '../../../web/form';
-import { LabelSelect } from '../../../web/ui/components';
-import { LinkButton } from '../../../web/ui/actions';
 
 type Report = {
   id: string; subscription_id: string; family_id: string; child_id: string; teacher_id: string; month: string;

@@ -1,15 +1,12 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-import { Panel } from '../../../web/ui/Panel';
-import { ActionButton } from '../../../web/ui/actions/ActionButton';
+import { Panel, ActionButton, CairoDateTimeField, LabelSelect, LinkButton } from '../../../web/ui';
+import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import { useRef, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
 import type { TaskScope } from '../../../contracts/types';
-import { CairoDateTimeField, LabelSelect } from '../../../web/ui/components';
 import { cairoDateTimeInput, cairoInputToUtc } from '../../../web/format';
 import { AssigneeField, FamilyField, TeacherField } from './TaskFields';
-import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import { scopeLabels, validAssignee, validInstant, validCreate, type TaskChange, type TaskCreate, type TaskView } from './client';
-import { LinkButton } from '../../../web/ui/actions';
 
 // رسالة واحدة لموعد مش صالح (كانت متكررة حرفيًا في الإنشاء وإعادة الجدولة) + خطوة التصحيح.
 const DUE_INVALID = 'الموعد مش صالح بتوقيت القاهرة. اختار تاريخ ووقت صح.';

@@ -1,13 +1,10 @@
 // نظرة عامة على الربطات في شاشة الإعدادات (للمالك بس): كارت لكل ربط موجود فعلًا في السيستم بحالته الحالية،
 // و«إدارة» بتفتح شاشة الربط نفسها. الحالة بتتقرا من نفس endpoints الحالة (قراءة بس، من غير أي قيمة سرية).
-import { LoadingState } from '../../../web/ui/components';
-import { ActionButton } from '../../../web/ui/actions/ActionButton';
+import { LoadingState, ActionButton, StatusPill, type StatusTone, LinkButton } from '../../../web/ui';
 import '../../../shared/ui/config.css'; // عناصر الإعدادات المشتركة (G): من غير اعتماد على ستايل الفواتير
 import { api } from '../../../web/api';
 import { useResource, type Resource } from '../../../web/useResource';
 import { formatDate, formatInstant } from '../../../web/format';
-import { StatusPill, type StatusTone } from '../../../web/ui/status/StatusPill';
-import { LinkButton } from '../../../web/ui/actions';
 
 export type IntegrationKey = 'respondio' | 'metaSpend' | 'metaCapi' | 'paypal' | 'gmail' | 'drive';
 export type Tone = 'ok' | 'warn' | 'off' | 'error';

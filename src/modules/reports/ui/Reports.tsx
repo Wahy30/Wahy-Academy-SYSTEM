@@ -1,10 +1,8 @@
-import { Panel } from '../../../web/ui/Panel';
+import { Panel, PageHeader, SectionTabs, ScreenContainer } from '../../../web/ui';
 import './reports.css';
 import { useState } from 'react';
 import type { Me } from '../../../web/api';
 import { accessKey } from '../../../web/access';
-import { PageHeader, SectionTabs } from '../../../web/ui/components';
-import { ScreenContainer } from '../../../web/ui/ViewContainer';
 import { canReadPeriodReports, canReadReports, reportGaps } from './client';
 import { FunnelReport } from './FunnelReport';
 import { HoursReport } from './HoursReport';

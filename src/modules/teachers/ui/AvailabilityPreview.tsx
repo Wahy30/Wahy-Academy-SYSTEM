@@ -1,9 +1,6 @@
-import { Panel } from '../../../web/ui/Panel';
-import { ActionButton } from '../../../web/ui/actions/ActionButton';
+import { Panel, ActionButton, EmptyState, ErrorState, LoadingState, DateField } from '../../../web/ui';
 import { useState, type FormEvent } from 'react';
 import { useResource } from '../../../web/useResource';
-import { EmptyState, ErrorState, LoadingState } from '../../../web/ui/components';
-import { DateField } from '../../../web/ui/components';
 import { FilterInput } from '../../../web/control-panel/FilterControls';
 import type { Me } from '../../../web/api';
 import { ListView } from '../../../web/list/ListView';

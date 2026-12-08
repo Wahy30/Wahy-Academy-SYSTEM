@@ -1,17 +1,13 @@
 // الرسايل المعتمدة مسبقًا (preapproved_map): بتتطابق مع إعلانات فيسبوك/واتساب قبل ما الأسرة تتعمل.
 // القراءة لكل من عنده families.read، والكتابة settings.manage (نفس بوابة الراوت على السيرفر).
-import { Panel } from '../../../web/ui/Panel';
-import { ActionButton } from '../../../web/ui/actions/ActionButton';
+import { Panel, ActionButton, EmptyState, ErrorState, LoadingState, ResumeAfterReview, LinkButton } from '../../../web/ui';
 import { useState, type FormEvent } from 'react';
 import { api } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { useMutation } from '../../../web/useMutation';
-import { EmptyState, ErrorState, LoadingState } from '../../../web/ui/components';
-import { ResumeAfterReview } from '../../../web/ui/actions/ResumeAfterReview';
 import { TextField } from '../../../web/form/TextField';
 import { TextArea } from '../../../web/form/TextArea';
 import { usePanelHistory } from '../../../web/use-panel-history';
-import { LinkButton } from '../../../web/ui/actions';
 
 export interface Preapproved { id: string; message_text: string; campaign_id: string | null; ad_id: string | null; active: number; updated_at: string }
 

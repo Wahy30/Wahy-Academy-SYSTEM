@@ -1,9 +1,7 @@
-import { Panel } from '../../../web/ui/Panel';
-import { ActionButton } from '../../../web/ui/actions/ActionButton';
+import { Panel, ActionButton, FileField } from '../../../web/ui';
 import '../../../shared/ui/config.css'; // عناصر الإعدادات المشتركة (G): من غير اعتماد على ستايل الفواتير
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../../../web/api';
-import { FileField } from '../../../web/ui/components';
 import type { AcademyInfo } from '../../billing/ui/invoice/invoice-image';
 import { profileProblem } from '../../../shared/academy-profile';
 import { normalizeAcademy } from '../../billing/ui/invoice/academy';

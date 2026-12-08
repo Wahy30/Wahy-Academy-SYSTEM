@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Me } from '../../../web/api';
 import { accessKey } from '../../../web/access';
-import { ErrorState, LoadingState } from '../../../web/ui/components';
+import { ErrorState, LoadingState } from '../../../web/ui';
 import { useResource } from '../../../web/useResource';
 import { listConflicts, readConflicts } from './client';
 import { defaultConflicts } from './validation';

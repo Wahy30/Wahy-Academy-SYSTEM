@@ -1,8 +1,7 @@
 // لوحة المالك (شكل Stitch الكثيف — قرار أحمد 30 نوفمبر 2026). القاعدة: كل رقم هنا جاي من نفس دالة التحميل ونفس الفلاتر الافتراضية
 // اللي بتستخدمها شاشة التفاصيل بتاعته، ومن غير أي حساب منفصل — فالرقم هنا = الرقم اللي هتلاقيه لما تفتح بطاقة الأسرة.
 // أي حاجة السيستم مبيغذيهاش لسه بتظهر في «مؤشرات لسه مش متاحة» من غير أرقام.
-import { Panel } from './ui/Panel';
-import { ActionButton } from './ui/actions/ActionButton';
+import { Panel, ActionButton, EmptyState, ResourceResult, LinkButton } from './ui';
 import './ownerDashboard.css';
 import type { ReactNode } from 'react';
 import type { Me } from './api';
@@ -12,7 +11,6 @@ import type { PageArgs } from './App';
 import { useResource, type Resource } from './useResource';
 import { formatDate, formatInstant, invoicesText, numberText, percentText } from './format';
 import { useDirectory } from './directory';
-import { EmptyState, ResourceResult } from './ui/components';
 import { ListView } from './list/ListView';
 import { canReadPeriodReports, canReadReports, canReadRevenueSeries, loadRevenueSeries, canReadSystemHealth, loadFunnel, loadHours, loadSystemHealth, loadWeekly, type Funnel, type HealthStatus } from '../modules/reports/ui/client';
 import { currentReportMonth, completedReportMonth, defaultRange } from '../modules/reports/ui/periods';
@@ -26,7 +24,6 @@ import { defaultSubscriptions } from '../modules/subscriptions/ui/validation';
 import { canReadTasks, listTasks, taskLabel } from '../modules/tasks/ui/client';
 import type { StageKey } from '../contracts/types';
 import { FormNotices } from './form';
-import { LinkButton } from './ui/actions';
 
 type Nav = (page: Page, args?: PageArgs) => void;
 

@@ -1,12 +1,10 @@
-import { ActionButton } from '../../../web/ui/actions/ActionButton';
+import { ActionButton, ErrorState, LabelSelect } from '../../../web/ui';
 import { TextArea } from '../../../web/form';
 import { useState, type FormEvent } from 'react';
-import { ErrorState } from '../../../web/ui/components';
 import { labelFor } from '../../../web/labels';
 import { NOTE_MAX, PHONE_NOTE_MESSAGE, hasPhoneLike } from '../keys';
 import { ATTENDANCE_STATUSES, lessonActionBody } from './validation';
 import type { AttendanceStatus, Lesson, LessonAction, LessonLabels } from './types';
-import { LabelSelect } from '../../../web/ui/components';
 export function LessonNote({note,onChange,disabled}:{note:string;onChange:(s:string)=>void;disabled:boolean}){
   return <TextArea label="ملاحظة (اختياري)" value={note} maxLength={NOTE_MAX} disabled={disabled} reason={disabled ? 'الحقل متوقف لحد ما العملية تخلص.' : null} onChange={onChange} help={<>ممنوع كتابة أسماء أو أرقام تليفونات · {NOTE_MAX} حرف بحد أقصى</>} error={hasPhoneLike(note)?PHONE_NOTE_MESSAGE:null}/>;
 }

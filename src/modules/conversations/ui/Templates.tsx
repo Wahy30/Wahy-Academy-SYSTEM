@@ -1,15 +1,12 @@
 // قوالب الرسايل (الإدارة/المالك): الفئة بتحدد الحارس — التسويقي ممنوع لأرقام أمريكا برّا نافذة الـ24 ساعة.
-import { Panel } from '../../../web/ui/Panel';
-import { ActionButton } from '../../../web/ui/actions/ActionButton';
+import { Panel, ActionButton, EmptyState, ErrorState, LabelSelect, LoadingState, LinkButton } from '../../../web/ui';
 import { useState, type FormEvent } from 'react';
 import { api } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
-import { EmptyState, ErrorState, LabelSelect, LoadingState } from '../../../web/ui/components';
 import { TextArea, TextField } from '../../../web/form';
 import { CATEGORY_LABELS, templateLabel, useAct, type Template, items } from './shared';
 import { loadLabels, type Label } from '../../../web/labels';
 import { usePanelHistory } from '../../../web/use-panel-history';
-import { LinkButton } from '../../../web/ui/actions';
 
 export function Templates() {
   const { resource, reload } = useResource<{ items: Template[] }>('templates-all', s => api('GET', '/conversations/templates?all=1', undefined, s));

@@ -1,10 +1,7 @@
-import { ActionButton } from '../../../web/ui/actions/ActionButton';
+import { ActionButton, EmptyState, ErrorState, FilterBar, StatusBadge, StatusPill, LinkButton, AddButton } from '../../../web/ui';
 import { useRef, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
-import { EmptyState, ErrorState, FilterBar, StatusBadge } from '../../../web/ui/components';
-import { StatusPill } from '../../../web/ui/status/StatusPill';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
-import { LinkButton, AddButton } from '../../../web/ui/actions';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { FilterInput, FilterSelect, filterFacets, optionLabel, type FilterOption } from '../../../web/control-panel/FilterControls';
 import { Pager, rangeText } from '../../../web/control-panel/Pager';

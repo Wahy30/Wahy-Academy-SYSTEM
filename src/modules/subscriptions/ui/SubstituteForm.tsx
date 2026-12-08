@@ -1,10 +1,8 @@
-import { ActionButton } from '../../../web/ui/actions/ActionButton';
+import { ActionButton, ErrorState, LabelSelect } from '../../../web/ui';
 import { useState, type FormEvent } from 'react';
-import { ErrorState } from '../../../web/ui/components';
 import type { Teacher } from '../../teachers/ui/client';
 import { lessonActionBody } from './validation';
 import type { Lesson, LessonAction } from './types';
-import { LabelSelect } from '../../../web/ui/components';
 export function SubstituteForm({lesson,teachers,busy,onSubmit,onCancel}:{lesson:Lesson;teachers:readonly Teacher[];busy:boolean;onSubmit:(a:LessonAction)=>void;onCancel:()=>void}){
   const [teacher,setTeacher]=useState(''),[invalid,setInvalid]=useState(false);
   const choices=teachers.filter(t=>t.active&&t.user_id!==null&&t.id!==lesson.teacher_id);

@@ -1,6 +1,5 @@
 // ملخص الأسبوع من المساعد الذكي: أرقام مجمعة بس، بيتعمل لوحده كل سبت الصبح لو المساعد مفعّل.
-import { EmptyState } from '../../../web/ui/components';
-import { Panel } from '../../../web/ui/Panel';
+import { EmptyState, Panel } from '../../../web/ui';
 import { api } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { formatInstant } from '../../../web/format';

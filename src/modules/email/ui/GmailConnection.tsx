@@ -1,14 +1,12 @@
 // المرحلة 4: ربط Gmail للإرسال (OAuth بصلاحية الإرسال بس) من الإعدادات — للمالك. نفس طريقة ربط Google Drive.
-import { Panel } from '../../../web/ui/Panel';
+import { Panel, ErrorState, LoadingState, ActionButton } from '../../../web/ui';
 import '../../../shared/ui/config.css'; // عناصر الإعدادات المشتركة (G): من غير اعتماد على ستايل الفواتير
 import { useEffect, useRef, useState } from 'react';
 import { api, errorText } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { formatInstant } from '../../../web/format';
-import { ErrorState, LoadingState } from '../../../web/ui/components';
 import { TextField } from '../../../web/form/TextField';
 import { TextArea } from '../../../web/form/TextArea';
-import { ActionButton } from '../../../web/ui/actions';
 
 const TEST: Record<string, string> = { testing: 'جارٍ الاختبار', connected: 'الاتصال شغال', failed: 'الاتصال بجيميل فشل. راجع بيانات الربط وجرّب تاني.' };
 type Status = { key_available: boolean; client_saved: boolean; client_id: string | null; from_address: string | null; from_name: string | null; linked: boolean; linking: boolean; error: string | null; linked_at: string | null; test_status: string; test_error: string | null; emails: Record<string, number>; allowlist_extra?: string[] };

@@ -1,6 +1,5 @@
-import { ActionButton } from '../../../web/ui/actions/ActionButton';
+import { ActionButton, EmptyState } from '../../../web/ui';
 import { useState } from 'react';
-import { EmptyState } from '../../../web/ui/components';
 import { ListView } from '../../../web/list/ListView';
 import { formatInstant } from '../../../web/format';
 import { TimeRange } from '../../../web/schedule/TimeRange';

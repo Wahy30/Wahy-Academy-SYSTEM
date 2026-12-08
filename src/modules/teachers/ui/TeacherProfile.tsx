@@ -1,10 +1,8 @@
-import { Panel } from '../../../web/ui/Panel';
+import { Panel, useConfirm, NameText, StatusBadge, ActionButton, LinkButton } from '../../../web/ui';
 import { useState } from 'react';
 import type { Me } from '../../../web/api';
 import { FormViewLayout, FormSheet } from '../../../web/form';
-import { useConfirm } from '../../../web/ui/dialog';
 import { usePanelHistory } from '../../../web/use-panel-history';
-import { NameText, StatusBadge } from '../../../web/ui/components';
 import { labelFor } from '../../../web/labels';
 import { writeAvailability, writeTeachers, type TeacherLabels, type Profile, type Staff, type Slot } from './client';
 import { TeacherForm } from './TeacherForm';
@@ -14,7 +12,6 @@ import { SuspendTeacherDialog } from './SuspendTeacherDialog';
 import { TeacherLinkForm } from './TeacherLinkForm';
 import { SuspensionHistory } from './SuspensionHistory';
 import type { TeacherDraft, SlotDraft } from './validation';
-import { ActionButton, LinkButton } from '../../../web/ui/actions';
 export function TeacherProfile({me,profile,labels,busy,onSave,onSlotSave,onSlotDelete,onSuspend}:{me:Me;profile:Profile;labels:TeacherLabels;busy:boolean;onSave:(draft:TeacherDraft,staff:readonly Staff[])=>void;onSlotSave:(draft:SlotDraft,slot?:Slot)=>void;onSlotDelete:(slot:Slot)=>void;onSuspend:(reason:string,note:string)=>void}){
   // 8 ديسمبر 2026: تعديل الملف وحوار تعليق الطوارئ بيدخلوا الهيستوري — الرجوع بيقفلهم ويفضل على الملف،
   // ولو فيه تعديل مش محفوظ في الفورم بيسأل قبل ما يضيّعه.

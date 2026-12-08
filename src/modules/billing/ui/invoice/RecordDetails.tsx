@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ErrorState, LoadingState } from '../../../../web/ui/components';
+import { ErrorState, LoadingState } from '../../../../web/ui';
 import { READ_FAIL_STEPS } from '../../../../shared/error-text';
 import { api, errorText } from '../../../../web/api';
 import { formatBusinessDate, formatInstant } from '../../../../web/format';

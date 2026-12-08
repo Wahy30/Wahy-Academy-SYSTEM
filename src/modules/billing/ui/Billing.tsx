@@ -1,9 +1,8 @@
 import './billing.css';
-import { ScreenContainer, ViewContainer } from '../../../web/ui/ViewContainer';
+import { ScreenContainer, ViewContainer, PageHeader, UnavailablePage } from '../../../web/ui';
 import { useEffect, useState } from 'react';
 import type { Me } from '../../../web/api';
 import { accessKey } from '../../../web/access';
-import { PageHeader, UnavailablePage } from '../../../web/ui/components';
 import { parseHash, toHash, type PageArgs } from '../../../web/hash-route';
 import { validId, readBilling, canDecide, type Invoice, type Mode, type RequestStatus, type SettlementKey, type DocumentFilter } from './client';
 import { RequestsReviewNote, ReturnedVoidNote } from './parts';

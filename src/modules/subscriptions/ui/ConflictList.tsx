@@ -1,6 +1,5 @@
-import { ActionButton } from '../../../web/ui/actions/ActionButton';
+import { ActionButton, EmptyState, ErrorState, FilterBar, StatusBadge, LinkButton } from '../../../web/ui';
 import { useState } from 'react';
-import { EmptyState, ErrorState, FilterBar, StatusBadge } from '../../../web/ui/components';
 import { FilterSelect } from '../../../web/control-panel/FilterControls';
 import { FilterInput } from '../../../web/control-panel/FilterControls';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
@@ -8,7 +7,6 @@ import { formatInstant } from '../../../web/format';
 import { CONFLICT_STATUSES, validConflictQuery } from './validation';
 import { TimeSide } from './TimeSide';
 import type { ConflictQuery, ConflictResolution, ConflictStatus, LessonConflict, Limited } from './types';
-import { LinkButton } from '../../../web/ui/actions';
 // TODO(owner): no server label catalog for these keys yet; confirm display labels.
 export const conflictStatuses:Record<ConflictStatus,string>={open:'مفتوح',resolved:'اتحل',cancelled:'اتلغى'};
 // مقياس 7 ديسمبر: مفتوح محتاج انتباه · اتحل خلص · اتلغى ملغي.

@@ -1,9 +1,8 @@
-import { ActionButton } from '../ui/actions/ActionButton';
+import { ActionButton, Icon } from '../ui';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ROLE_LABELS, type Me } from '../api';
 import type { Page } from '../access';
 import type { PageArgs } from '../hash-route';
-import { Icon } from '../ui/icons';
 import { SECTIONS, itemMatches, itemPages, menuKey, sectionForRoute, sectionSettings, visibleItems, type MenuItem } from './sections';
 import { pageLabel } from '../Navigation';
 import { NotificationBell } from './NotificationBell';

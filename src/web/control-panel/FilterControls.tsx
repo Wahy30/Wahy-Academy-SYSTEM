@@ -1,5 +1,5 @@
 import { TextField } from '../form/TextField';
-import { LabelSelect } from '../ui/components';
+import { LabelSelect } from '../ui';
 import type { Facet } from './types';
 
 /** One filter choice: `value` is the domain key, `label` is what staff read. */

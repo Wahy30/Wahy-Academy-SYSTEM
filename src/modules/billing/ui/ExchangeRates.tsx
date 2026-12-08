@@ -1,6 +1,6 @@
 // Monthly exchange rate screen (master plan M5). Reference only: nothing here converts or sums USD and EGP. Owner writes, owner/admin reads.
-import { Panel } from '../../../web/ui/Panel';
-import { ActionButton } from '../../../web/ui/actions/ActionButton';
+import { Panel, ActionButton, DateField, LabelSelect, PageHeader, UnavailablePage, ScreenContainer } from '../../../web/ui';
+import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import './billing.css';
 import { useState } from 'react';
 import { api, errorText, HttpError, type Me } from '../../../web/api';
@@ -9,10 +9,7 @@ import { Result, Table } from './parts';
 import { ListView } from '../../../web/list/ListView';
 import { canChangePeriodLock, canReadLedgerReports } from './ledger-reports-client';
 import { cairoDay, formatDate } from '../../../web/format';
-import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
-import { DateField, LabelSelect, PageHeader, UnavailablePage } from '../../../web/ui/components';
 import { FormNotices, CheckField, TextField } from '../../../web/form';
-import { ScreenContainer } from '../../../web/ui/ViewContainer';
 
 export interface RateRow { id: string; from_currency: string; to_currency: string; effective_date: string; rate_scaled: number; rate_scale: number; created_by: string; created_at: string }
 const CUR = ['USD', 'EGP'] as const;

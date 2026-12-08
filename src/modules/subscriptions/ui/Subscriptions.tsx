@@ -1,9 +1,8 @@
-import { Panel } from '../../../web/ui/Panel';
+import { Panel, ErrorState, LoadingState, PageHeader, SectionTabs, UnavailablePage, LinkButton } from '../../../web/ui';
 import { useRef, useState } from 'react';
 import type { Me } from '../../../web/api';
 import { accessKey } from '../../../web/access';
 import { LABELS_STALE_MS, useResource } from '../../../web/useResource';
-import { ErrorState, LoadingState, PageHeader, SectionTabs, UnavailablePage } from '../../../web/ui/components';
 import { useUnsavedGuard } from '../../../web/nav-guard';
 import { readConflicts, canBookSubscription, familyNames, getSubscription, listSubscriptions, readFamilyNames, readSubscriptions, subscriptionLabels } from './client';
 import { defaultSubscriptions } from './validation';
@@ -15,7 +14,6 @@ import { SubscriptionForm } from './SubscriptionForm';
 import { LifecycleEditor, SubscriptionActions } from './SubscriptionActions';
 import { CapacityWarning } from './CapacityWarning';
 import type { BookingCapacity, LifecycleKind, LifecycleResult, Subscription, SubscriptionLabels } from './types';
-import { LinkButton } from '../../../web/ui/actions';
 // م٤: القايمة/الباقات/التضاربات/الإنشاء/السجل مسارات (#/subscriptions, #/subscriptions?tab=packages,
 // #/subscriptions?tab=conflicts, #/subscriptions/new, #/subscriptions/<id>) مش state جوه الشاشة.
 export function Subscriptions({me,initialStatus,record,tab,onOpen,onCreate,onTab,onBack}:{me:Me;initialStatus?:string;record?:string;tab?:string;onOpen:(id:string)=>void;onCreate:()=>void;onTab:(tab:'list'|'packages'|'conflicts')=>void;onBack:()=>void}){

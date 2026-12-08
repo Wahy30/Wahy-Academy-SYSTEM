@@ -1,5 +1,4 @@
-import { Panel } from '../../../web/ui/Panel';
-import { EmptyState } from '../../../web/ui/components';
+import { Panel, EmptyState } from '../../../web/ui';
 import { ListView } from '../../../web/list/ListView';
 import type { Schedule } from './types';
 import { TimeSide } from './TimeSide';

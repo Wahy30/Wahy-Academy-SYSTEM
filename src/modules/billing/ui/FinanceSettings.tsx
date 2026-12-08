@@ -1,5 +1,4 @@
-import { Panel } from '../../../web/ui/Panel';
-import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
+import { Panel, ActionButton, LOCAL_ACTION, PageHeader, UnavailablePage, ScreenContainer, LabelSelect } from '../../../web/ui';
 import './billing.css';
 import { useEffect, useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
@@ -7,9 +6,6 @@ import { useResource } from '../../../web/useResource';
 import { Result } from './parts';
 import { canEditFinanceSettings, canManageLedgerSources, loadLedgerSources, setLedgerSource, type LedgerSource } from './finance-settings-client';
 import { ConfigGroup } from '../../core/ui/ConfigGroup';
-import { PageHeader, UnavailablePage } from '../../../web/ui/components';
-import { ScreenContainer } from '../../../web/ui/ViewContainer';
-import { LabelSelect } from '../../../web/ui/components';
 import { FormNotices } from '../../../web/form';
 
 export function FinanceSettings({ me }: { me: Me }) {

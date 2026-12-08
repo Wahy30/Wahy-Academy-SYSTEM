@@ -1,7 +1,5 @@
-import { Panel } from '../../../web/ui/Panel';
-import { ActionButton } from '../../../web/ui/actions/ActionButton';
+import { Panel, ActionButton, EmptyState } from '../../../web/ui';
 import { KINDS } from './mapping-model';
-import { EmptyState } from '../../../web/ui/components';
 import { safeReason, type Report } from './import-client';
 import { KIND_LABELS } from './MappingEditor';
 import { ImportTable } from './ImportTable';

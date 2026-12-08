@@ -1,6 +1,6 @@
 // شاشة «أعمار الديون» (بند م20): جدول لكل أسرة بالشرائح 0–30 / 31–60 / 61–90 / +90 يوم، من تاريخ الاستحقاق
 // (ولو الفاتورة من غير استحقاق، من تاريخ الفاتورة). قراءة بس — مفيش أي زرار كتابة في الشاشة.
-import { Panel } from '../../../web/ui/Panel';
+import { Panel, DateField, ErrorState, PageHeader, UnavailablePage, ScreenContainer, LabelSelect } from '../../../web/ui';
 import './billing.css';
 import { useState } from 'react';
 import type { Me } from '../../../web/api';
@@ -9,11 +9,8 @@ import { useResource } from '../../../web/useResource';
 import { Result, Table } from './parts';
 import { Money } from '../../../shared/ui/MoneyView';
 import { AGING_BUCKETS, canReadAging, loadAging, type AgingBucket, type AgingCur, type AgingRow } from './aging-client';
-import { DateField, ErrorState, PageHeader, UnavailablePage } from '../../../web/ui/components';
 import { formatDate } from '../../../web/format';
 import { useToolbar } from '../../../web/shell/ControlPanel';
-import { ScreenContainer } from '../../../web/ui/ViewContainer';
-import { LabelSelect } from '../../../web/ui/components';
 import { FormNotices } from '../../../web/form';
 
 const BUCKET_LABELS: Record<AgingBucket, string> = { not_due: 'غير مستحقة', '0_30': '0–30 يوم', '31_60': '31–60 يوم', '61_90': '61–90 يوم', over_90: 'أكتر من 90 يوم' };

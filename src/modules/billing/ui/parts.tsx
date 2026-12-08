@@ -1,7 +1,6 @@
 import { cloneElement, type ReactElement, type ReactNode } from 'react';
-import { DataTable, EmptyState } from '../../../web/ui/components';
+import { DataTable, EmptyState, type RequestTone } from '../../../web/ui';
 import { Money } from '../../../shared/ui/MoneyView';
-import type { RequestTone } from '../../../web/ui/status/StatusPill';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { TableScroll } from '../../../web/list/TableScroll';
 import { FormNotices } from '../../../web/form';

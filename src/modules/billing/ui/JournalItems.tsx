@@ -1,8 +1,7 @@
 import { Fragment } from 'react';
 import { formatDate } from '../../../web/format';
-import { EmptyState, DataTable } from '../../../web/ui/components';
+import { EmptyState, DataTable, StatusPill } from '../../../web/ui';
 import { Money } from '../../../shared/ui/MoneyView';
-import { StatusPill } from '../../../web/ui/status/StatusPill';
 
 /**
  * بنود اليومية (Journal Items) بشكل أودو: كل قيد عنوان صغير (التاريخ ونوعه)، وتحته سطر لكل حساب

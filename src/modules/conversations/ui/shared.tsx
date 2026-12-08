@@ -4,8 +4,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../../web/api';
 import { useMutation } from '../../../web/useMutation';
-import { NoticeLine, useOptionalNotice } from '../../../web/ui/notice';
-import { ResumeAfterReview } from '../../../web/ui/actions/ResumeAfterReview';
+import { NoticeLine, useOptionalNotice, ResumeAfterReview } from '../../../web/ui';
 import './conversations.css';
 
 export function useAct(reload: () => void) {

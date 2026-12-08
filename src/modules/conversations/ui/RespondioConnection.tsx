@@ -1,16 +1,12 @@
 // ربط respond.io من شاشة الإعدادات (قاعدة v2.3): للمالك بس، القيم write-only ومشفرة في D1، والاختبار job بعد الطلب.
-import { Panel } from '../../../web/ui/Panel';
-import { ActionButton } from '../../../web/ui/actions/ActionButton';
+import { Panel, ActionButton, ErrorState, LoadingState, StatusBadge, RefreshButton, LinkButton } from '../../../web/ui';
 import { useState, type FormEvent } from 'react';
 import { api } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
-import { ErrorState, LoadingState, StatusBadge } from '../../../web/ui/components';
 import { formatInstant } from '../../../web/format';
 import { useAct } from './shared';
 import '../../meta/ui/metaConnection.css';
-import { RefreshButton } from '../../../web/ui/actions/RefreshButton';
 import { TextField } from '../../../web/form/TextField';
-import { LinkButton } from '../../../web/ui/actions';
 
 interface View {
   configured: boolean; key_available: boolean; has_api_token: boolean; has_webhook_key: boolean; channel_id: number | null; business_number: string | null;

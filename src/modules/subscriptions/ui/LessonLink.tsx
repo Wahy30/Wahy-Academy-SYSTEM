@@ -1,6 +1,6 @@
 // رابط الحصة (0091 + 0092): زرار «ابدأ الحصة» للي بيشوف الرابط، وفورم الإضافة/التغيير/الشيل للي يقدر يسجل حضور الحصة (المدرس صاحبها، التنسيق، الإدارة).
-import { Panel } from '../../../web/ui/Panel';
-import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
+import { Panel, ActionButton, LOCAL_ACTION } from '../../../web/ui';
+import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import { useState, type FormEvent } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { validJoinUrl } from '../keys';
@@ -8,7 +8,6 @@ import { canAttendLesson } from './client';
 import type { Teacher } from '../../teachers/ui/client';
 import { parseLesson } from './validation';
 import type { Lesson } from './types';
-import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import { FilterInput } from '../../../web/control-panel/FilterControls';
 
 /** زرار بيفتح الرابط في تاب جديدة. بيظهر بس لحصة لسه scheduled وعليها رابط صحيح. */

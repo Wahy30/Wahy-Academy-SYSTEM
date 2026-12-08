@@ -1,8 +1,6 @@
-import { Panel } from '../../../web/ui/Panel';
-import { ActionButton } from '../../../web/ui/actions/ActionButton';
+import { Panel, ActionButton, ErrorState, LoadingState, LabelSelect, LinkButton } from '../../../web/ui';
 import { TextArea } from '../../../web/form';
 import { useEffect, useRef, useState } from 'react';
-import { ErrorState, LoadingState } from '../../../web/ui/components';
 import { useResource } from '../../../web/useResource';
 import { loadLabels } from '../../../web/labels';
 import type { Me } from '../../../web/api';
@@ -10,8 +8,6 @@ import { editFamily, getFamily } from '../../families/ui/client';
 import { REASONS_BY_STAGE } from '../keys';
 import { canMoveCard, moveBody, moveTargets, type BoardCard, type Column, type MoveBody } from './client';
 import type { StageKey } from '../../../contracts/types';
-import { LabelSelect } from '../../../web/ui/components';
-import { LinkButton } from '../../../web/ui/actions';
 
 export function MoveCardDialog({me,card,columns,busy,onCancel,onMove,onDirtyChange}:{me:Me;card:BoardCard;columns:Column[];busy:boolean;onCancel:()=>void;onMove:(body:MoveBody)=>void;onDirtyChange?:(dirty:boolean)=>void}){
   const [target,setTarget]=useState<StageKey|''>(''),[reason,setReason]=useState(''),[note,setNote]=useState('');

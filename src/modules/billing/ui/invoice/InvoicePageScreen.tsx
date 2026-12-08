@@ -2,16 +2,14 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { api, errorText, type Me } from '../../../../web/api';
 import { cairoDay, formatDate, formatInstant, formatBusinessDate } from '../../../../web/format';
-import { EmptyState, ErrorState, DataTable, ltrIsolate, LoadingState } from '../../../../web/ui/components';
+import { EmptyState, ErrorState, DataTable, ltrIsolate, LoadingState, StateRibbon, LinkButton, ActionBar, ActionButton, LOCAL_ACTION, type ActionTone, type ActionView, Notebook, LabelSelect } from '../../../../web/ui';
+import { ReasonedButton } from '../../../../web/ui/disabled-reason';
 import type { UiErrorCode } from '../../../../shared/error-text';
 import { ListView } from '../../../../web/list/ListView';
 import { RECORD_PAYMENT_NOTE, UnavailableInline, noInvoiceReference } from '../parts';
 import { Money } from '../../../../shared/ui/MoneyView';
 import { invoiceBarSteps, settlementHeadline, settlementText } from '../../settlement-labels';
 import { invoiceRibbonState, settlementTone } from '../../ribbon-state';
-import { StateRibbon } from '../../../../web/ui/ribbon/StateRibbon';
-import { ReasonedButton } from '../../../../web/ui/disabled-reason';
-import { LinkButton, ActionBar, ActionButton, LOCAL_ACTION, type ActionTone, type ActionView } from '../../../../web/ui/actions';
 import { returnToDraft, validId, draftIssueFailure, canRecord } from '../client';
 import { CONFIRM_CONFLICTS } from './client';
 import { InvoicePrintPages } from './InvoicePrintPages';
@@ -27,8 +25,6 @@ import { recordPanel, useToolbar } from '../../../../web/shell/ControlPanel';
 import { FormViewLayout, FormSheet, FormGrid, FormField, FormNotices, RecordStatusBar, type FormNotice, TextField } from '../../../../web/form';
 import { JournalItems, type JournalEntry } from '../JournalItems';
 import { useDocumentPrint } from '../../../../web/documents/print';
-import { Notebook } from '../../../../web/ui/notebook/Notebook';
-import { LabelSelect } from '../../../../web/ui/components';
 import { usePanelHistory } from '../../../../web/use-panel-history';
 
 /**

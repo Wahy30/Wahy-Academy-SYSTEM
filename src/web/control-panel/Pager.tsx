@@ -1,7 +1,6 @@
-import { ActionButton } from '../ui/actions/ActionButton';
-import { useId, type ReactNode } from 'react';
+import { ActionButton, NumRange } from '../ui';
 import { DisabledReason, reasonAttrs } from '../ui/disabled-reason';
-import { NumRange } from '../ui/components';
+import { useId, type ReactNode } from 'react';
 import { controlPanelLabels as text } from '../labels';
 import type { PagerInfo } from './types';
 

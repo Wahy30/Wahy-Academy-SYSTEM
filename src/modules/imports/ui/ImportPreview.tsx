@@ -1,7 +1,5 @@
-import { Panel } from '../../../web/ui/Panel';
-import { ActionButton } from '../../../web/ui/actions/ActionButton';
+import { Panel, ActionButton, EmptyState } from '../../../web/ui';
 import { useState } from 'react';
-import { EmptyState } from '../../../web/ui/components';
 import { LIMITS, KINDS } from './mapping-model';
 import { KIND_LABELS } from './MappingEditor';
 import type { Preview } from './normalize';

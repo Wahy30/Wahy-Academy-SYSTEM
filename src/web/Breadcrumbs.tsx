@@ -1,4 +1,4 @@
-import { ActionButton } from './ui/actions/ActionButton';
+import { ActionButton } from './ui';
 import { Fragment } from 'react';
 import type { Page } from './access';
 import type { PageArgs } from './hash-route';

@@ -1,14 +1,11 @@
-import { Panel } from '../../../web/ui/Panel';
+import { Panel, EmptyState, ConfirmDialog, useConfirm, ActionButton, LinkButton } from '../../../web/ui';
 import { useState } from 'react';
 import type { Me } from '../../../web/api';
-import { EmptyState, ConfirmDialog } from '../../../web/ui/components';
 import type { Teacher } from '../../teachers/ui/client';
 import { canAct, canRebook, type TrialLabels } from './client';
 import type { Action, BookingFamily, Trial } from './validation';
 import { TrialReportForm } from './TrialReportForm';
 import { usePanelHistory } from '../../../web/use-panel-history';
-import { useConfirm } from '../../../web/ui/dialog';
-import { ActionButton, LinkButton } from '../../../web/ui/actions';
 const options:readonly {label:string;action:Action}[]=[{label:'حضرت',action:{kind:'attendance',status:'attended'}},{label:'محضرتش',action:{kind:'attendance',status:'no_show'}},{label:'الرابط اتبعت',action:{kind:'group',group_link_sent:true}},{label:'الأسرة دخلت جروب واتساب التجربة',action:{kind:'group',group_joined:true}},{label:'إلغاء التجربة',action:{kind:'cancel'}},{label:'تسجيل إرسال العرض',action:{kind:'offer'}}];
 export function TrialActions({me,trial,own,known,family,labels,busy,onAction,onRebook}:{me:Me;trial:Trial;own:Teacher|null;known:readonly Trial[];family:BookingFamily|null;labels:TrialLabels;busy:boolean;onAction:(a:Action)=>void;onRebook:()=>void}){
   // 8 ديسمبر 2026: تأكيد الإجراء وتقرير التجربة بيدخلوا الهيستوري — الرجوع بيقفلهم ويفضل على التجربة،

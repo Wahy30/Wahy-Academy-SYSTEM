@@ -1,4 +1,4 @@
-import { ActionButton } from '../ui/actions/ActionButton';
+import { ActionButton } from '../ui';
 import { useState, type ReactNode, type Ref } from 'react';
 import { TextField } from './TextField';
 import './form.css';

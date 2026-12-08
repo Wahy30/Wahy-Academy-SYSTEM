@@ -1,6 +1,4 @@
-import { Panel } from '../../../web/ui/Panel';
-import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
-import { ResumeAfterReview } from '../../../web/ui/actions/ResumeAfterReview';
+import { Panel, ActionButton, LOCAL_ACTION, ResumeAfterReview, NameText, EmptyState, ErrorState, LoadingState, StatusBadge, useConfirm, LinkButton } from '../../../web/ui';
 import { FamilyPaymentRequest } from '../../billing/ui/FamilyPaymentRequest';
 import { FamilyStatement } from '../../billing/ui/FamilyStatement';
 import { FamilyPayLinks } from '../../paylinks/ui/FamilyPayLinks';
@@ -9,7 +7,6 @@ import type { Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { zoneText } from '../../../web/format';
 import { useMutation } from '../../../web/useMutation';
-import { NameText, EmptyState, ErrorState, LoadingState, StatusBadge } from '../../../web/ui/components';
 import { REASON_TEXT } from '../../../shared/reason-text';
 import { labelFor, languageLabel, nextStepLabel } from '../../../web/labels';
 import { formatInstant } from '../../../web/format';
@@ -20,12 +17,10 @@ import { FamilyChildren } from './FamilyChildren';
 import { FamilyQualification } from './FamilyQualification';
 import { FamilyPhase2 } from './FamilyPhase2';
 import { recordPanel, useToolbar } from '../../../web/shell/ControlPanel';
-import { useConfirm } from '../../../web/ui/dialog';
 import { ChatterAside } from '../../chatter/ui/ChatterAside';
 import { canReadChatter } from '../../chatter/ui/Chatter';
 import { FormViewLayout, FormSheet } from '../../../web/form';
 import { changeFamily, editFamily, getFamily, readFamilies, seePhones, versioned, PRIORITY_LABELS, type Change, type FamilyLabels } from './client';
-import { LinkButton } from '../../../web/ui/actions';
 // مقياس 7 ديسمبر: المراحل مسار مش حالة — كلها محايد، والمراحل المكتملة بس تيل.
 const STAGE_TONES: Record<string, 'neutral' | 'info'> = { paid: 'info', active: 'info' };
 

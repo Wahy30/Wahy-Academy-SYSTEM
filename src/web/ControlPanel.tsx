@@ -1,8 +1,7 @@
-import { ActionButton } from './ui/actions/ActionButton';
+import { ActionButton, Icon } from './ui';
+import { DisabledReason } from './ui/disabled-reason';
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
-import { DisabledReason } from './ui/disabled-reason';
-import { Icon } from './ui/icons';
 import { controlPanelLabels as text } from './labels';
 import { mountControlPanel, type OdooSlots } from './odoo-control-panel/mount';
 import { PanelPageRange, PanelSearchField, panelViewChoices, PanelGroupingSelect, panelExportProps, panelPagerButtonProps } from './control-panel/PanelParts';

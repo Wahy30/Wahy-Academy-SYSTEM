@@ -66,8 +66,11 @@ button:hover:not(:disabled) { background: var(--brand-hover); border-color: var(
 button:active:not(:disabled) { transform: translateY(1px); }
 button:disabled { opacity: .5; cursor: not-allowed; box-shadow: none; }
 button:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-color); outline-offset: 2px; }
-.file-field { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
-.file-field-input { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.file-field { position: relative; display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+/* (٦٥) الكونترول الخام مخفي بصريًا و**صفر مساحة**: absolute جوه حاوية relative، و1×1 بـ`max-width` و`min-height:0`
+   عشان قواعد عامة (`input{min-height:40px}`) أو قاعدة شاشة (`input[type=file]{width:100%}`) ما توسّعوش.
+   `clip-path` لوحده مش كفاية: بيلوّن مش بياخد مساحة ولا بيمنع قاعدة أعرض من الكلاس. */
+.file-field-input { position: absolute; inset-block-start: 0; inset-inline-start: 0; width: 1px; max-width: 1px; height: 1px; min-height: 0; padding: 0; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; opacity: 0; pointer-events: none; }
 .file-field-name { color: var(--muted); font-size: .85rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .primary-action, button.primary-action { background: var(--brand); border-color: var(--brand); color: var(--c-on-primary); }
 button.link { background: transparent; border-color: transparent; color: var(--brand); box-shadow: none; padding: .45rem .7rem; min-height: 36px; text-decoration: none; }

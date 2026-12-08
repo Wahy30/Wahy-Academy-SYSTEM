@@ -130,3 +130,14 @@ it('الشاشات بقت تعلن حاويتها من كومبوننت واحد
     expect(src).not.toMatch(/<(section|div)[^>]*className="[a-z-]*-screen"/);
   }
 });
+it('الكونترول المخفي في FileField صفر مساحة (عيب 8 ديسمبر: فراغ أبيض فوق زرار «اختيار ملف»)', () => {
+  const ff = rule(styles, '.file-field-input');
+  expect(ff).not.toBeNull();
+  expect(ff).toMatch(/position: absolute/);
+  expect(ff).toMatch(/width: 1px/);
+  expect(ff).toMatch(/max-width: 1px/);
+  expect(ff).toMatch(/height: 1px/);
+  expect(ff).toMatch(/min-height: 0/);
+  expect(ff).toMatch(/opacity: 0/);
+  expect(rule(styles, '.file-field')).toMatch(/position: relative/);
+});

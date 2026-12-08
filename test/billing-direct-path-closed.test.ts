@@ -29,7 +29,18 @@ const financial=async()=>({payments:await rows('payments'),allocations:await row
 const snapshot=async()=>({financial:await financial(),requests:await rows('payment_requests'),requested:await rows('payment_request_allocations'),audit:await rows('audit_log')});
 async function denied(run:()=>Promise<Response>,expected=message,status=403,code='forbidden'){
   const before=await snapshot(),r=await run();expect(r.status).toBe(status);// عقد رسائل الخطأ: رفض الدور بيحمل سبب not_permitted؛ رفض توكن الخدمة مالوش سبب (مسار تاني)
-  expect(await r.json()).toEqual({error:{code,message:expected.startsWith('token ')?expected:REASON_TEXT.not_permitted,...(expected.startsWith('token ')?{}:{reason:'not_permitted'})}}); // قرار أحمد: message بيطابق نص السبب العربيexpect(await snapshot()).toEqual(before);
+  const body=await r.json() as {error:{code:string;message:string;reason?:string;details?:Record<string,string>}};
+  expect(body.error.code).toBe(code);
+  if(expected.startsWith('token ')){
+    // مسار توكن الخدمة: مفيش سبب منظم، فالنص الإنجليزي بيتسجل في details.detail والرسالة المعروضة عربي.
+    expect(body.error.reason).toBeUndefined();
+    expect(body.error.details).toEqual({detail:expected});
+    expect(body.error.message).toMatch(/[\u0600-\u06FF]/);
+  }else{
+    expect(body.error.reason).toBe('not_permitted');
+    expect(body.error.message).toBe(REASON_TEXT.not_permitted);
+  }
+  expect(await snapshot()).toEqual(before);
 }
 describe('E4 direct payment is human administration only',()=>{
   it('sales cannot record a valid direct payment or probe validation, but can create and read its pending request',async()=>{

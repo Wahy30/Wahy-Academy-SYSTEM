@@ -400,7 +400,7 @@ describe('Phase C boundary and race coverage — fictional data',()=>{
   it('refuses to correct an unpaid invoice with a second posted journal',async()=>{
     const {body}=await fixture(),id=await draft(body);await enable();await enable('journal_reversal');const r=await confirm(id);
     await historicalDuplicateFixture(env.DB,db=>postJournal(ctx(owner,db),{source_type:'invoice',source_id:r.invoice_id,posting_kind:'second_issue',posting_date:'2026-01-15',currency:'USD',reversal_of:null,lines:[{account_id:'la_receivable',category_version_id:null,currency:'USD',debit:856,credit:0,reverses_line_id:null},{account_id:'la_tuition',category_version_id:'fv_tuition_1',currency:'USD',debit:0,credit:856,reverses_line_id:null}]}));
-    expect(await issues()).toContainEqual({source_type:'invoice',source_id:r.invoice_id,issue:'duplicate'});
+    expect(await issues()).toContainEqual(expect.objectContaining({source_type:'invoice',source_id:r.invoice_id,issue:'duplicate'}));
     const before=await snapshot();
     await expect(voidConfirmedInvoice(ctx(),correction(id))).rejects.toMatchObject({code:'conflict',message:'invoice must reconcile before correction'});
     expect(await snapshot()).toEqual(before);

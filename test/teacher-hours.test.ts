@@ -4,6 +4,7 @@ import { cairoToday } from '../src/shared/time';
 import { ulid } from '../src/shared/ulid';
 import { createCard, frt, req, resetFamilies } from './support/families-harness';
 import { call } from './support/harness';
+import { expectErrorBody } from './support/reason-body';
 
 beforeEach(resetFamilies);
 const month='2026-05',at='2026-04-01T00:00:00.000Z';
@@ -47,10 +48,10 @@ it('teacher hours expose only integer held minutes for the actual teacher and Ca
     expect(await req('GET',path(empty),role)).toEqual(result(empty,null));
   }
   expect(await req('GET',path(a),'teacher')).toEqual(result(a,75));
-  const missing={status:404,json:{error:{code:'not_found',message:'teacher not found'}}};
-  expect(await req('GET',path(b),'teacher')).toEqual(missing);
-  expect(await req('GET',path(ulid()),'teacher')).toEqual(missing);
-  expect(await req('GET',path(ulid()),'admin')).toEqual(missing);
+  const missing=(r:{status:number;json:unknown})=>{expect(r.status).toBe(404);expectErrorBody(r.json,'not_found','teacher not found');};
+  missing(await req('GET',path(b),'teacher'));
+  missing(await req('GET',path(ulid()),'teacher'));
+  missing(await req('GET',path(ulid()),'admin'));
   for(const role of ['sales','marketing'] as const)expect((await req('GET',path(a),role)).status).toBe(403);
   expect((await req('GET',path(a),null)).status).toBe(401);
   expect((await call(frt,'GET','/api'+path(a),{token:'teachers.hours.read'})).status).toBe(403);

@@ -30,7 +30,7 @@ it('R3-08 paid to partial or open drift is detected and blocks service and raw p
     try{
       expect(await settlement(i)).toEqual({status,total:1000,allocated:1000});
       expect(await sourceIssues(env.DB,'invoice',i)).toContain('invalid_source');
-      expect(await issues()).toContainEqual({source_type:'invoice',source_id:i,issue:'invalid_source'});
+      expect(await issues()).toContainEqual(expect.objectContaining({source_type:'invoice',source_id:i,issue:'invalid_source'}));
       expect(await checklist()).toMatchObject({ready:false,can_close:false});
       const before=await snapshot();
       await expect(close('2026-03')).rejects.toMatchObject({code:'conflict',message:'ledger reconciliation required before close'});

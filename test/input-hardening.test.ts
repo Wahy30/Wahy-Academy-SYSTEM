@@ -2,6 +2,7 @@ import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ulid } from '../src/shared/ulid';
 import { cardInput, createCard, n, req, resetFamilies } from './support/families-harness';
+import { expectErrorBody } from './support/reason-body';
 
 beforeEach(resetFamilies);
 describe('strict request input (fictional fixtures)', () => {
@@ -10,7 +11,7 @@ describe('strict request input (fictional fixtures)', () => {
     const before = await n('SELECT COUNT(*) AS n FROM users');
     for (const active of ['false', 'true', 0, 1, null]) {
       const r = await req('POST', '/users', 'owner', { ...body, active });
-      expect(r).toMatchObject({ status: 400, json: { error: { code: 'validation', message: 'active must be true or false' } } });
+      expect(r.status).toBe(400); expectErrorBody(r.json, 'validation', 'active must be true or false');
       expect(await n('SELECT COUNT(*) AS n FROM users')).toBe(before);
     }
     expect(await req('POST', '/users', 'owner', body)).toMatchObject({ status: 201, json: { user: { active: true } } });
@@ -52,7 +53,7 @@ describe('strict request input (fictional fixtures)', () => {
     expect(await env.DB.prepare('SELECT deleted_at,merged_into_id FROM families WHERE id=?1').bind(f).first()).toMatchObject({ deleted_at: expect.any(String), merged_into_id: g });
     expect(await env.DB.prepare('SELECT family_id FROM payment_requests WHERE id=?1').bind(first.json.request_id).first()).toEqual({ family_id: g });
     const fresh = await req('POST', path, 'sales', { ...body, idempotency_key: crypto.randomUUID() });
-    expect(fresh).toEqual({ status: 404, json: { error: { code: 'not_found', message: 'family not found' } } });
+    expect(fresh.status).toBe(404); expectErrorBody(fresh.json, 'not_found', 'family not found');
     expect(JSON.stringify(fresh.json)).not.toContain(g);
     expect(await req('POST', path, 'sales', body)).toEqual(first);
     expect(await n('SELECT COUNT(*) AS n FROM payment_requests')).toBe(1);

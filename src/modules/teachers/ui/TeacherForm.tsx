@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
 import { ErrorState, LabelSelect, LoadingState } from '../../../web/components';
+import { CheckField, TextField } from '../../../web/form';
 import { useResource } from '../../../web/useResource';
 import { useConfirm } from '../../../web/dialog';
 import { canLoadTeacherUsers, teacherUsers, type TeacherLabels, type Teacher, type Staff } from './client';
@@ -16,12 +17,12 @@ export function TeacherForm({me,labels,original,busy,onSave,onCancel}:{me:Me;lab
   async function submit(e:FormEvent){e.preventDefault();if(busy)return;if(missing.length){setInvalid(true);document.getElementById('teacher-'+missing[0])?.focus();return;}if(!teacherBody(draft,original,staff,canLink)){setInvalid(true);return;}if(original&&original.user_id!==null&&draft.user_id!==original.user_id&&!(await ask({title:draft.user_id===null?(canLink?'هتفك ربط حساب المستخدم عن ملف المدرس. تقدر تربطه تاني بعدين. تكمّل؟':'هتفك ربط حساب المستخدم عن ملف المدرس. اللي يقدر يربطه تاني هو المالك بس. تكمّل؟'):'هتغيّر الحساب المرتبط بملف المدرس. تكمّل؟',confirmLabel:'تكملة'})))return;if(original&&draft.active!==original.active&&!(await ask({title:'تأكيد تغيير حالة نشاط الملف؟',confirmLabel:'تأكيد'})))return;onSave(draft,staff);}
   return <form className="card coordination-form" onSubmit={e=>void submit(e)} noValidate><h3>{original?'تعديل ملف المدرس':'إضافة مدرس'}</h3>{confirmNode}
     {invalid&&<ErrorState message={missing.length?'فيه خانات لازم تتملى قبل الحفظ: '+missing.map(k=>TEACHER_FIELD_LABELS[k]).join('، ')+'.':'فيه بيانات مش مقبولة. راجع الخانات وجرّب تاني.'}/>}
-    <fieldset disabled={busy}><label>اسم المدرس<input id="teacher-name" required maxLength={120} aria-invalid={fieldMessage('name')?true:undefined} value={draft.name} onChange={e=>update('name',e.target.value)}/>{fieldMessage('name')&&<span className="field-error">{fieldMessage('name')}</span>}</label>
+    <fieldset disabled={busy}><TextField label="اسم المدرس" id="teacher-name" required maxLength={120} invalid={!!fieldMessage('name')} error={fieldMessage('name')} value={draft.name} onChange={v=>update('name',v)}/>
     <LabelSelect id="teacher-gender" label="النوع" required value={draft.gender} options={labels.teacher_genders} message={fieldMessage('gender')} onChange={v=>update('gender',v)}/>
-    <fieldset><legend>المواد</legend>{labels.teacher_subjects.map(l=><label className="coordination-check" key={l.key}><input type="checkbox" checked={draft.subjects.includes(l.key)} onChange={()=>toggle('subjects',l.key)}/>{l.label}</label>)}</fieldset>
-    <fieldset><legend>لغات التدريس</legend>{labels.teacher_languages.map(l=><label className="coordination-check" key={l.key}><input type="checkbox" checked={draft.languages.includes(l.key)} onChange={()=>toggle('languages',l.key)}/>{l.label}</label>)}</fieldset>
-    <label>الحد الأسبوعي بالدقائق<input id="teacher-max_weekly_minutes" type="number" required min={1} max={10080} step={1} aria-invalid={fieldMessage('max_weekly_minutes')?true:undefined} value={draft.max_weekly_minutes} onChange={e=>update('max_weekly_minutes',e.target.value)}/>{fieldMessage('max_weekly_minutes')&&<span className="field-error">{fieldMessage('max_weekly_minutes')}</span>}</label>
-    <label className="coordination-check"><input type="checkbox" checked={draft.active} onChange={e=>update('active',e.target.checked)}/>نشط</label>
+    <fieldset><legend>المواد</legend>{labels.teacher_subjects.map(l=><CheckField key={l.key} ariaLabel={l.label} label={l.label} checked={draft.subjects.includes(l.key)} onChange={()=>toggle('subjects',l.key)}/>)}</fieldset>
+    <fieldset><legend>لغات التدريس</legend>{labels.teacher_languages.map(l=><CheckField key={l.key} ariaLabel={l.label} label={l.label} checked={draft.languages.includes(l.key)} onChange={()=>toggle('languages',l.key)}/>)}</fieldset>
+    <TextField label="الحد الأسبوعي بالدقائق" id="teacher-max_weekly_minutes" type="number" required min={1} max={10080} step={1} invalid={!!fieldMessage('max_weekly_minutes')} error={fieldMessage('max_weekly_minutes')} value={draft.max_weekly_minutes} onChange={v=>update('max_weekly_minutes',v)}/>
+    <CheckField ariaLabel="نشط" label="نشط" checked={draft.active} onChange={v=>update('active',v)}/>
     {original&&original.active!==draft.active&&<p className="hint">{draft.active?'التفعيل بيرفع تعليق الحساب المرتبط بس، لو فيه. الجلسات القديمة المعلقة مش بترجع.':'الإيقاف العادي ممكن يترفض لو فيه حجوزات. استخدم تعليق الطوارئ للضرورة بس.'}</p>}
     {canLink&&<>{resource.status==='loading'&&<LoadingState/>}{resource.status==='error'&&<ErrorState message={resource.message} retry={reload}/>}<LabelSelect label="حساب المدرس" value={draft.user_id??''} disabled={resource.status!=='ready'} emptyLabel="بدون حساب" options={[...(original?.user_id&&!staff.some(u=>u.id===original.user_id)?[{key:original.user_id,label:'الحساب المرتبط حاليًا'}]:[]),...staff.map(u=>({key:u.id,label:u.name}))]} onChange={v=>update('user_id',v||null)} /></>}
     {!canLink&&<p className="hint">اختيار حساب جديد للمالك فقط. {original?.user_id?'الملف مرتبط بحساب.':'الملف غير مرتبط بحساب.'}</p>}

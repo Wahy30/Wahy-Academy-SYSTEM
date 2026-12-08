@@ -13,7 +13,7 @@ import { formatDate } from '../../../web/format';
 import type { Me } from '../../../web/api';
 import { expenseDocuments,expenseGrant,expenseStates,emptyExpenseFilters,optionLabel,payees,descriptions,type ExpenseDocumentRow,type ExpenseFilters } from './expense-client';
 import { currencyName } from './parts';
-import { Money } from '../../../shared/ui/Money';
+import { Money } from '../../../shared/ui/MoneyView';
 import { moneyText } from './money';
 // مقياس 7 ديسمبر: مسودة محايد · مؤكد أخضر · ملغاة أحمر · معكوس تيل.
 const EXPENSE_TONES: Record<string, 'neutral' | 'success' | 'danger' | 'info'> = { draft: 'neutral', confirmed: 'success', cancelled: 'danger', voided: 'info' };

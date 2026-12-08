@@ -7,7 +7,7 @@ import type { UiErrorCode } from '../../../../shared/error-text';
 import { TableScroll } from '../../../../web/list/TableScroll';
 import { ListView } from '../../../../web/list/ListView';
 import { RECORD_PAYMENT_NOTE, UnavailableInline, noInvoiceReference } from '../parts';
-import { Money } from '../../../../shared/ui/Money';
+import { Money } from '../../../../shared/ui/MoneyView';
 import { invoiceBarSteps, settlementHeadline, settlementText } from '../../settlement-labels';
 import { invoiceRibbonState, settlementTone } from '../../ribbon-state';
 import { StateRibbon } from '../../../../web/ribbon/StateRibbon';

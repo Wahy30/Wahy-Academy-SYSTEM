@@ -5,7 +5,7 @@ import { useResource } from '../../../web/useResource';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { Pager, Result, Table } from './parts';
-import { Money } from '../../../shared/ui/Money';
+import { Money } from '../../../shared/ui/MoneyView';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { acceptanceReasonProblem } from '../../../shared/reconciliation-codes';
 import { acceptIssue, canAcceptIssue, canChangePeriodLock, canReadLedgerReports, changeLock, loadChecklist, loadJournal, loadReport, recomputeIssues, type AcceptedIssue, type Checklist, type Cur, type LedgerIssue, type ReportKind, type ReportRow } from './ledger-reports-client';

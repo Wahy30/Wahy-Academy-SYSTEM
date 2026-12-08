@@ -10,7 +10,7 @@ import { useResource } from '../../../web/useResource';
 import { familyStatement, readBilling, validId, type StatementInvoice } from './client';
 import { moneyText } from './money';
 import { Table, Unavailable, UnavailableInline, currencyName } from './parts';
-import { Money } from '../../../shared/ui/Money';
+import { Money } from '../../../shared/ui/MoneyView';
 import { StatusPill } from '../../../web/status/StatusPill';
 import { settlementTone } from '../ribbon-state';
 import { invoiceStateOf } from '../invoice-state';

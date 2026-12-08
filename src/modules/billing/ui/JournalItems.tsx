@@ -1,7 +1,7 @@
 import { Fragment } from 'react';
 import { formatDate } from '../../../web/format';
 import { DataTable } from '../../../web/components';
-import { Money } from '../../../shared/ui/Money';
+import { Money } from '../../../shared/ui/MoneyView';
 import { StatusPill } from '../../../web/status/StatusPill';
 
 /**

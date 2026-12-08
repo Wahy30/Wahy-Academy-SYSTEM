@@ -17,7 +17,7 @@ import { useMutation } from '../../../web/useMutation';
 import { CURRENCIES,type Currency } from '../../../contracts/types';
 import { AddManualAdAccount, MetaSpend } from './MetaSpend';
 import { Field, Unavailable } from './parts';
-import { Money } from '../../../shared/ui/Money';
+import { Money } from '../../../shared/ui/MoneyView';
 import { UnsavedPrompt } from '../../../web/unsaved-prompt';
 import { moneyInputError, parseMinor } from './money';
 import { expenseGrant,expenseManage,expenseReadGrant,adGrant,payees,descriptions,cancelReasons,voidReasons,adReasons,optionLabel,validDay,parseSpendMinor,minorInput,categories,accounts,readExpense,createExpenseWriter,load,validFacts,type Loaded,type Account,type ExpenseFacts,type ExpenseView,type ExpenseAck,type Intent,type ManualSpend,type ExpenseDocumentRow } from './expense-client';

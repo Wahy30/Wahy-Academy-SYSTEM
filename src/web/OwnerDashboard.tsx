@@ -18,7 +18,7 @@ import { SMALL_SAMPLE_TEXT, isSmallRatio } from '../modules/reports/ui/PeriodRep
 import { FunnelChart, RevenueSeriesChart } from '../modules/reports/ui/OwnerCharts';
 import { STAGE_DEFAULT_LABELS } from '../modules/reports/ui/FunnelReport';
 import { canReadOverdue, loadOverdue, overdueSummary } from '../modules/billing/ui/overdue-client';
-import { Money } from '../shared/ui/Money';
+import { Money } from '../shared/ui/MoneyView';
 import { listSubscriptions, readSubscriptions } from '../modules/subscriptions/ui/client';
 import { defaultSubscriptions } from '../modules/subscriptions/ui/validation';
 import { canReadTasks, listTasks, taskLabel } from '../modules/tasks/ui/client';

@@ -4,7 +4,7 @@ import { READ_FAIL_STEPS } from '../../../../shared/error-text';
 import { api, errorText } from '../../../../web/api';
 import { formatBusinessDate, formatInstant } from '../../../../web/format';
 import { UnavailableInline } from '../parts';
-import { Money } from '../../../../shared/ui/Money';
+import { Money } from '../../../../shared/ui/MoneyView';
 
 // سجل الدفعة وسجل الإشعار الدائن على صفحة الفاتورة (عيب تنقّل 8 ديسمبر 2026):
 // الصفوف كانت بتتضغط ومفيش حاجة بتفتح. الخادم كان فيه مسارين قراءة اتعملوا 7 ديسمبر ومحدش وصّلهم بالشاشة:

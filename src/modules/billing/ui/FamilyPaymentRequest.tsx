@@ -9,7 +9,7 @@ import { inFamilyScope } from '../../families/ui/client';
 import { canCreateRequest, canRequest, requests } from './client';
 import { PaymentForm } from './PaymentForm';
 import { Pager, Result, Table, requestTone, statusLabels } from './parts';
-import { Money } from '../../../shared/ui/Money';
+import { Money } from '../../../shared/ui/MoneyView';
 import { StatusPill } from '../../../web/status/StatusPill';
 import { ListView } from '../../../web/list/ListView';
 

@@ -6,7 +6,7 @@ import type { Me } from '../../../web/api';
 import { ListView } from '../../../web/list/ListView';
 import { useResource } from '../../../web/useResource';
 import { Result, Table } from './parts';
-import { Money } from '../../../shared/ui/Money';
+import { Money } from '../../../shared/ui/MoneyView';
 import { AGING_BUCKETS, canReadAging, loadAging, type AgingBucket, type AgingCur, type AgingRow } from './aging-client';
 import { DateField, ErrorState, PageHeader, UnavailablePage } from '../../../web/components';
 import { formatDate } from '../../../web/format';

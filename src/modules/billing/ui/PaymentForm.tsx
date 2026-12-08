@@ -17,7 +17,7 @@ import { DUPLICATE_WARNING, isDuplicateMessage, billingGaps, canRecord, canReque
 import { externalRefProblem } from '../../../shared/external-ref';
 import { moneyInputError, moneyText, parseMinor, splitProblemText } from './money';
 import { AllocationList, Pager, Result, Unavailable, UnavailableInline, noInvoiceReference, statusLabels, requestTone } from './parts';
-import { Money } from '../../../shared/ui/Money';
+import { Money } from '../../../shared/ui/MoneyView';
 import { StatusPill } from '../../../web/status/StatusPill';
 type Line={id:string;invoice:string;amount:string};
 type Props={me:Me;mode:Mode;fixedFamily?:Pick<FamilySummary,'id'|'parent_name'>;initialInvoice?:Invoice;onSaved?:()=>void;onClose?:()=>void};

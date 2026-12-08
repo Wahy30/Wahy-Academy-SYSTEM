@@ -14,7 +14,7 @@ import { exportRowsFor, nameStateLabel } from './export-rows';
 import { csvFilename, downloadCsv, downloadServerFile, toCsv } from '../../../web/list/csv';
 import { moneyText } from './money';
 import { ReturnedVoidNote, UnavailableInline, noInvoiceReference, settlementLabels } from './parts';
-import { Money } from '../../../shared/ui/Money';
+import { Money } from '../../../shared/ui/MoneyView';
 import { StatusPill } from '../../../web/status/StatusPill';
 import { ActionButton, LOCAL_ACTION } from '../../../web/actions';
 import { settlementPillTone } from '../ribbon-state';

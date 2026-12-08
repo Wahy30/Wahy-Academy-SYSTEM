@@ -8,7 +8,7 @@ import { formatDate } from '../../../web/format';
 import { useMutation } from '../../../web/useMutation';
 import { useResource } from '../../../web/useResource';
 import { useToolbar } from '../../../web/shell/ControlPanel';
-import { Money } from '../../../shared/ui/Money';
+import { Money } from '../../../shared/ui/MoneyView';
 import { RefreshButton } from '../../../web/actions/RefreshButton';
 import { TextField } from '../../../web/form';
 

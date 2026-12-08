@@ -20,6 +20,17 @@ describe('fx rate settings screen', () => {
     await act(async () => root.render(<FxRateSettings me={me('admin')} />));
     expect(fetch).not.toHaveBeenCalled();
   });
+  // ٨ ديسمبر ٢٠٢٦: «1 USD = 53.922479 EGP» و«2026-12-07» — سعر بستة منازل وتاريخ ISO وسط شاشات عربية.
+  it('the last rate reads with four decimals at most, on an Arabic date', async () => {
+    const fetch = vi.fn(async () => json({ ...data, last_rate: { effective_date: '2026-12-07', rate_scaled: 53922479, status: 'accepted', source: 'x' } }));
+    vi.stubGlobal('fetch', fetch);
+    await act(async () => root.render(<FxRateSettings me={me('owner')} />));
+    const line = host.querySelector('[data-last-rate]')?.textContent ?? '';
+    expect(line).toContain('1 USD = 53.9225 EGP');
+    expect(line).not.toContain('53.922479');
+    expect(line).toContain('7 ديسمبر 2026');
+    expect(line).not.toContain('2026-12-07');
+  });
   it('shows the attribution link, toggles a source with its version stamp, and sends the manual rate with a confirmation flag', async () => {
     const fetch = vi.fn(async (u: string, init?: RequestInit) => init?.method === 'POST' ? json({ ok: true }) : json(data)); vi.stubGlobal('fetch', fetch);
     await act(async () => root.render(<FxRateSettings me={me('owner')} />));

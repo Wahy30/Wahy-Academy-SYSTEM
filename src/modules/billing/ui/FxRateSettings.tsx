@@ -6,9 +6,10 @@ import { ListView } from '../../../web/list/ListView';
 import { useResource } from '../../../web/useResource';
 import { Result, Table } from './parts';
 import { canChangePeriodLock, canReadLedgerScreen } from './ledger-reports-client';
-import { scaleRate, showRate } from './ExchangeRates';
+import { scaleRate, rateText } from './ExchangeRates';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { DateField, EmptyState, UnavailablePage } from '../../../web/components';
+import { formatDate } from '../../../web/format';
 import { ScreenContainer } from '../../../web/ViewContainer';
 
 interface Src { code: string; label: string; url: string; attribution: { text: string; url: string } | null; enabled: boolean; updated_at: string | null }
@@ -32,7 +33,7 @@ export function FxRateSettings({ me }: { me: Me }) {
   }
   const test = async (code: string) => {
     setTests((t) => ({ ...t, [code]: 'بيجرب…' }));
-    try { const r = await api<{ ok: boolean; rate_scaled: number | null; error: string | null }>('POST', '/billing/fx-sources/test', { code }); setTests((t) => ({ ...t, [code]: r.ok && r.rate_scaled ? 'شغال: 1 USD = ' + showRate(r.rate_scaled, 1_000_000) + ' EGP' : 'مش شغال (' + (r.error ?? '') + ')' })); }
+    try { const r = await api<{ ok: boolean; rate_scaled: number | null; error: string | null }>('POST', '/billing/fx-sources/test', { code }); setTests((t) => ({ ...t, [code]: r.ok && r.rate_scaled ? 'شغال: 1 USD = ' + rateText(r.rate_scaled, 1_000_000) + ' EGP' : 'مش شغال (' + (r.error ?? '') + ')' })); }
     catch (e) { setTests((t) => ({ ...t, [code]: errorText(e) })); }
   };
   return <ScreenContainer className="billing-screen" width="reading">
@@ -42,7 +43,7 @@ export function FxRateSettings({ me }: { me: Me }) {
     <Result resource={resource} reload={reload}>{(d) => <>
       <section className="billing-panel" aria-label="المصادر">
         <h3>المصادر (قائمة ثابتة)</h3>
-        <p className="hint">{d.last_rate ? 'آخر سعر: ' + d.last_rate.effective_date + ' — 1 USD = ' + showRate(d.last_rate.rate_scaled, 1_000_000) + ' EGP (' + (STATUS[d.last_rate.status] ?? 'مش معروف') + ')' : 'مفيش سعر لسه.'}</p>
+        <p className="hint" data-last-rate>{d.last_rate ? 'آخر سعر: ' + formatDate(d.last_rate.effective_date) + ' — 1 USD = ' + rateText(d.last_rate.rate_scaled, 1_000_000) + ' EGP (' + (STATUS[d.last_rate.status] ?? 'مش معروف') + ')' : 'مفيش سعر لسه.'}</p>
         <ListView label="مصادر سعر الصرف" rows={d.sources} rowKey={s=>s.code} tableLayout="plain" tableAdapter={Table} empty={<EmptyState message="مفيش مصادر سعر صرف مسجّلة. أضف مصدر الأول."/>} columns={[
           {key:'source',label:'المصدر',headerScope:'col',render:s=><>{s.label}{s.attribution && <><br /><a href={s.attribution.url} target="_blank" rel="noopener noreferrer">{s.attribution.text}</a></>}</>},
           {key:'status',label:'الحالة',headerScope:'col',render:s=><>{s.enabled ? 'نشط' : 'مش نشط'} <button type="button" disabled={!owner || busy || !s.updated_at} {...reasonAttrs(!owner || busy || !s.updated_at ? 'استنى لما التحديث يخلص.' : null, 'fx-source-' + s.code)} onClick={() => void run(() => api('POST', '/billing/fx-sources/enable', { code: s.code, enabled: !s.enabled, expected_updated_at: s.updated_at }), s.enabled ? 'اتقفل المصدر.' : 'اتفتح المصدر.')}>{s.enabled ? 'إقفال' : 'تشغيل'}</button>{(busy || !s.updated_at) && <DisabledReason id={'fx-source-' + s.code}>استنى لما التحديث يخلص.</DisabledReason>}</>},

@@ -93,7 +93,7 @@
     },
     {
       "path": "src/modules/core/ui/Login.tsx",
-      "inputs": 8
+      "inputs": 7
     },
     {
       "path": "src/modules/core/ui/Settings.tsx",

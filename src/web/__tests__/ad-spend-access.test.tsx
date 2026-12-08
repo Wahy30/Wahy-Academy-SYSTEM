@@ -55,6 +55,13 @@ describe('شاشة الصرف الإعلاني', () => {
     expect(transport).not.toHaveBeenCalled();
   });
 
+  // ٨ ديسمبر ٢٠٢٦: يوم المستند كان «14/10/2026» وسط شاشات بتكتب «8 ديسمبر 2026».
+  it('the document day reads in the same Arabic date format as the rest of the system', async () => {
+    await render(me('marketing'));
+    expect(host.textContent).toContain('14 أكتوبر 2026');
+    expect(host.textContent).not.toContain('14/10/2026');
+  });
+
   it('التسويق: قراءة بس — القايمة بتيجي من السيرفر باسم الحساب وحالة الترحيل، ومفيش زرار ترحيل', async () => {
     await render(me('marketing'));
     expect(host.textContent).toContain('القراءة فقط');
@@ -100,7 +107,7 @@ describe('شاشة الصرف الإعلاني', () => {
     detail = { ...ROW, journal_id: '01M94QA546MF92V45MQG5HAK99', posting_date: '2026-11-01', posting_reason: 'late_ad_spend', journal: { id: '01M94QA546MF92V45MQG5HAK99', posting_date: '2026-11-01', currency: 'USD', status: 'posted' }, period_locked: true };
     await render(me('owner'));
     await click('فتح المستند');
-    expect(host.textContent).toContain('قيد يوم 01/11/2026');
+    expect(host.textContent).toContain('قيد يوم 1 نوفمبر 2026');
     expect(host.textContent).toContain('مرحّل');
     expect(host.textContent).not.toContain('01M94QA546MF92V45MQG5HAK99');
     expect(host.querySelector('[data-journal-id="01M94QA546MF92V45MQG5HAK99"]')).toBeTruthy();

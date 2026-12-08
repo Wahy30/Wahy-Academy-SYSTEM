@@ -8,6 +8,7 @@ import { canLoadConflictTeachers, canResolveConflict, conflictSubscription, conf
 import { conflictRequest } from './validation';
 import { LifecycleNote } from './PauseForm';
 import type { ConflictAction, ConflictSubscription, LessonConflict } from './types';
+import { LabelSelect } from '../../../web/components';
 export type ResolutionKind=ConflictAction['action'];
 export const resolutionActions=[['makeup','حصة تعويض'],['regenerate','إعادة توليد الحصة'],['dismiss','تجاهل التضارب']] as const;
 export function ConflictResolutionForm({me,conflict:c,kind,locked,onSubmit,onCancel}:{me:Me;conflict:LessonConflict;kind:ResolutionKind;locked:boolean;onSubmit:(a:ConflictAction,sub?:ConflictSubscription,teachers?:readonly Teacher[])=>void;onCancel:()=>void}){
@@ -24,7 +25,7 @@ export function ConflictResolutionForm({me,conflict:c,kind,locked,onSubmit,onCan
     <h4>{resolutionActions.find(([k])=>k===kind)?.[1]}</h4>
     {needSub&&(sub.resource.status==='error'?<ErrorState code={sub.resource.code} read network={sub.resource.network} retry={sub.reload}/>:sub.resource.status!=='ready'?<LoadingState/>:context?.status!=='active'?<ErrorState message="الاشتراك مش نشط، راجع حالته."/>:<p className="hint">مدرس الاشتراك الحالي: <span dir="ltr" className="named-id" title={context.teacher_id}>{context.teacher_id}</span></p>)}
     {kind==='makeup'&&<><label>موعد التعويض (القاهرة)<DateField bare withTime label="موعد التعويض (القاهرة)" value={at} disabled={locked} onChange={setAt} /></label>{starts&&<p className="hint">القاهرة: {formatInstant(starts)}</p>}
-    {loadTeachers&&(teachers.resource.status==='error'?<ErrorState code={teachers.resource.code} read network={teachers.resource.network} retry={teachers.reload}/>:teachers.resource.status==='ready'?<label>مدرس التعويض (اختياري)<select value={teacherId} disabled={locked} onChange={e=>setTeacher(e.target.value)}><option value="">مدرس الاشتراك الحالي</option>{choices.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>:<LoadingState/>)}<p className="hint">النظام بيتحقق من أوقات التدريس المتاحة والتضارب.</p></>}
+    {loadTeachers&&(teachers.resource.status==='error'?<ErrorState code={teachers.resource.code} read network={teachers.resource.network} retry={teachers.reload}/>:teachers.resource.status==='ready'?<LabelSelect label="مدرس التعويض (اختياري)" emptyLabel="مدرس الاشتراك الحالي" value={teacherId} disabled={locked} onChange={setTeacher} options={choices.map(t=>({key:t.id,label:t.name}))}/>:<LoadingState/>)}<p className="hint">النظام بيتحقق من أوقات التدريس المتاحة والتضارب.</p></>}
     {kind==='regenerate'&&<p className="hint">إعادة التوليد في نفس الموعد الأصلي باستخدام مدرس الاشتراك الحالي. لازم الموعد يكون في المستقبل.</p>}
     {kind==='dismiss'&&<><p className="hint">إغلاق التضارب من غير إنشاء حصة.</p><LifecycleNote value={note} disabled={locked} onChange={setNote}/></>}
     <div className="screen-actions"><button type="submit" className="primary-action" disabled={locked||!valid}>تأكيد الحل</button><button type="button" disabled={locked} onClick={onCancel}>رجوع للتضارب</button></div></form>;

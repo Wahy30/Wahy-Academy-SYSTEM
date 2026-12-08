@@ -1,6 +1,6 @@
 {
   "frozen_at": "local",
-  "max": 31,
+  "max": 20,
   "version": 2,
   "note": "قايمة متجمّدة لملفات الشاشات اللي لسه بتكتب عناصر خام: <input> · <textarea> · <select>. بتنزل بس. الأرقام جنب كل ملف هي عدد كل نوع فيه، وبيتأكد منها السكربت.",
   "files": [
@@ -111,72 +111,6 @@
       "inputs": 0,
       "textareas": 0,
       "selects": 2
-    },
-    {
-      "path": "src/modules/subscriptions/ui/AttendanceForm.tsx",
-      "inputs": 0,
-      "textareas": 0,
-      "selects": 1
-    },
-    {
-      "path": "src/modules/subscriptions/ui/CapacityWarning.tsx",
-      "inputs": 0,
-      "textareas": 0,
-      "selects": 1
-    },
-    {
-      "path": "src/modules/subscriptions/ui/ConflictResolutionForm.tsx",
-      "inputs": 0,
-      "textareas": 0,
-      "selects": 1
-    },
-    {
-      "path": "src/modules/subscriptions/ui/FamilyChildPicker.tsx",
-      "inputs": 0,
-      "textareas": 0,
-      "selects": 2
-    },
-    {
-      "path": "src/modules/subscriptions/ui/LessonChangeForm.tsx",
-      "inputs": 0,
-      "textareas": 0,
-      "selects": 2
-    },
-    {
-      "path": "src/modules/subscriptions/ui/PackagePicker.tsx",
-      "inputs": 0,
-      "textareas": 0,
-      "selects": 1
-    },
-    {
-      "path": "src/modules/subscriptions/ui/ProgressReportPage.tsx",
-      "inputs": 0,
-      "textareas": 0,
-      "selects": 1
-    },
-    {
-      "path": "src/modules/subscriptions/ui/ResumeForm.tsx",
-      "inputs": 0,
-      "textareas": 0,
-      "selects": 1
-    },
-    {
-      "path": "src/modules/subscriptions/ui/StopForm.tsx",
-      "inputs": 0,
-      "textareas": 0,
-      "selects": 1
-    },
-    {
-      "path": "src/modules/subscriptions/ui/SubscriptionForm.tsx",
-      "inputs": 0,
-      "textareas": 0,
-      "selects": 2
-    },
-    {
-      "path": "src/modules/subscriptions/ui/SubstituteForm.tsx",
-      "inputs": 0,
-      "textareas": 0,
-      "selects": 1
     },
     {
       "path": "src/modules/tasks/ui/TaskFields.tsx",

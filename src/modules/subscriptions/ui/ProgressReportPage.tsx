@@ -11,6 +11,7 @@ import { recordPanel, useToolbar } from '../../../web/shell/ControlPanel';
 import { useConfirm } from '../../../web/dialog';
 import { useRecordTitle } from '../../../web/page-title';
 import { CheckField, TextArea, TextField } from '../../../web/form';
+import { LabelSelect } from '../../../web/components';
 
 type Report = {
   id: string; subscription_id: string; family_id: string; child_id: string; teacher_id: string; month: string;
@@ -108,7 +109,7 @@ export function ProgressReportPage({ me, reportId, sub, month, onBack }: { me: M
         <h3>محتوى التقرير</h3>
         <TextField label="الحفظ من" value={from} maxLength={80} disabled={busy || locked} reason={fieldReason} onChange={setFrom} />
         <TextField label="الحفظ لحد" value={to} maxLength={80} disabled={busy || locked} reason={fieldReason} onChange={setTo} />
-        <label>التقييم (1–5)<select value={rating} disabled={busy || locked} onChange={e => setRating(e.target.value)}>{[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n}</option>)}</select></label>
+        <LabelSelect label="التقييم (1–5)" allowEmpty={false} value={rating} disabled={busy || locked} onChange={setRating} options={[1, 2, 3, 4, 5].map(n => ({key:String(n),label:String(n)}))}/>
         <CheckField ariaLabel="ختم سورة الشهر ده" label="ختم سورة الشهر ده" layout="inline" checked={surah} disabled={busy || locked} reason={fieldReason} onChange={setSurah} />
         <TextArea label="ملاحظات المدرس" rows={3} maxLength={1000} value={notes} disabled={busy || locked} onChange={setNotes} />
         <TextArea label="نقاط تحتاج دعم (إجباري للاعتماد)" rows={3} maxLength={1000} value={support} disabled={busy || locked} onChange={setSupport} />

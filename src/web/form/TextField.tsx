@@ -19,6 +19,7 @@ type TextFieldBase = {
   dir?: 'ltr' | 'rtl' | 'auto';
   required?: boolean;
   disabled?: boolean;
+  readOnly?: boolean;
   invalid?: boolean;
   autoFocus?: boolean;
   maxLength?: number;

@@ -15,6 +15,9 @@ type View = { roles: Role[]; permissions: Permission[]; defaults: Record<Role, G
 const ROLE_LABEL: Record<Role, string> = { owner: 'المالك', admin: 'الإدارة', accountant: 'المحاسب', marketing: 'التسويق', sales: 'المبيعات', coordinator: 'التنسيق', teacher: 'المدرس' };
 const SCOPE_LABEL: Record<Scope, string> = { all: 'الكل', own: 'صفوفه', team: 'الفريق', active_only: 'الساري فقط' };
 const SCOPES: Scope[] = ['all', 'own', 'team', 'active_only'];
+// معرّف سطر سبب المفتاح المقفول: الكنترول المعطّل بيشاور عليه بـaria-describedby، فالسبب
+// بيتقال مع الحقل نفسه لقارئ الشاشة بدل ما يفضل نص في رأس العمود بس.
+const reasonId = (p: Permission) => 'perm-reason-' + p;
 const sorted = (g: Grants) => Object.keys(g).sort().map(k => [k, g[k as Permission]]);
 // القيمة الفعّالة: مفتاح موجود = قيمته (وnull معناها ممنوع)، مفتاح غايب = الافتراضي.
 const eff = (g: Grants, d: Grants, p: Permission): Scope | null => (p in g ? g[p] ?? null : d[p] ?? null);
@@ -124,7 +127,7 @@ export function Permissions({ me }: { me: Me }) {
       return <section className="card perm-area" key={area}>
         <h3>{area}</h3>
         <DataTable label={'مصفوفة الصلاحيات: ' + area}>
-          <thead><tr><th className="perm-role-col">الدور</th>{perms.map(p => <th key={p} title={p}><span className="perm-name">{PERMISSION_LABELS[p]}</span><code>{p}</code>{PERMISSION_LOCKS[p] && <span className="perm-lock" role="note">{'🔒 مقفولة: ' + PERMISSION_LOCKS[p]}</span>}{dead.has(p) && <span className="perm-lock perm-warn" role="note" title={PERMISSION_NO_EFFECT_REASON[p] ?? 'السيرفر مش بيقرا المفتاح ده'}>{'⛔ مش فعّال: ' + (PERMISSION_NO_EFFECT_REASON[p] ?? 'السيرفر مش بيقرا المفتاح ده')}</span>}
+          <thead><tr><th className="perm-role-col">الدور</th>{perms.map(p => <th key={p} title={p}><span className="perm-name">{PERMISSION_LABELS[p]}</span><code>{p}</code>{PERMISSION_LOCKS[p] && <span className="perm-lock" role="note" id={reasonId(p)}>{'🔒 مقفولة: ' + PERMISSION_LOCKS[p]}</span>}{dead.has(p) && <span className="perm-lock perm-warn" role="note" title={PERMISSION_NO_EFFECT_REASON[p] ?? 'السيرفر مش بيقرا المفتاح ده'}>{'⛔ مش فعّال: ' + (PERMISSION_NO_EFFECT_REASON[p] ?? 'السيرفر مش بيقرا المفتاح ده')}</span>}
                   {!dead.has(p) && !PERMISSION_LOCKS[p] && PERMISSION_WARNINGS[p] && <span className="perm-lock perm-warn" role="note" title={PERMISSION_WARNINGS[p]}>⚠️ أثر جزئي: جزء من الصلاحية دي لسه مقفول بالسيرفر</span>}</th>)}</tr></thead>
           <tbody>{roles.map(r => {
             const isDefault = sameEff(current[r] ?? {}, view.defaults[r] ?? {}, view.defaults[r] ?? {});
@@ -134,7 +137,7 @@ export function Permissions({ me }: { me: Me }) {
               <th scope="row" className="perm-role-col">
                 <span>{ROLE_LABEL[r]}</span>
                 {!isDefault && <span className="perm-changed" title="مختلف عن الافتراضي">معدّل</span>}
-                {canEdit && hasOverride && <button type="button" className="link perm-reset" disabled={busy} onClick={() => resetRole(r)}>إعادة تعيين للافتراضي</button>}
+                {canEdit && hasOverride && <button type="button" className="link perm-reset" disabled={busy} aria-label={'إعادة تعيين دور ' + ROLE_LABEL[r] + ' للافتراضي'} onClick={() => resetRole(r)}>إعادة تعيين للافتراضي</button>}
               </th>
               {perms.map(p => {
                 // الأساس نسخة كودكس (checkbox + النطاق + ⚠️ للمفتاح نصف-المقيد)، والقيمة المعروضة فعّالة
@@ -149,13 +152,14 @@ export function Permissions({ me }: { me: Me }) {
                 return <td key={p} className={changed ? 'perm-cell changed' : 'perm-cell'}>
                   <label className="perm-check">
                     <input type="checkbox" checked={!!scope} disabled={!canEdit || busy || locked} aria-label={ROLE_LABEL[r] + ' — ' + PERMISSION_LABELS[p]}
+                      aria-describedby={PERMISSION_LOCKS[p] ? reasonId(p) : undefined}
                       onChange={e => setCell(r, p, e.target.checked ? (def ?? 'all') : null)} />
                   </label>
                   {partial && <span className="perm-cell-warn" role="img" aria-label="جزء من الصلاحية لسه مقفول بالسيرفر" title="جزء من الصلاحية لسه مقفول بالسيرفر">⚠️</span>}
-                  {scope && <select aria-label={'نطاق ' + PERMISSION_LABELS[p] + ' لـ' + ROLE_LABEL[r]} value={scope} disabled={!canEdit || busy || locked} onChange={e => setCell(r, p, e.target.value as Scope)}>
+                  {scope && <select aria-label={'نطاق ' + PERMISSION_LABELS[p] + ' لـ' + ROLE_LABEL[r]} value={scope} disabled={!canEdit || busy || locked} aria-describedby={PERMISSION_LOCKS[p] ? reasonId(p) : undefined} onChange={e => setCell(r, p, e.target.value as Scope)}>
                     {SCOPES.map(s => <option key={s} value={s}>{SCOPE_LABEL[s]}</option>)}
                   </select>}
-                  {canEdit && hasCellOverride && !locked && <button type="button" className="link perm-cell-default" disabled={busy} onClick={() => setCell(r, p, undefined)}>افتراضي</button>}
+                  {canEdit && hasCellOverride && !locked && <button type="button" className="link perm-cell-default" disabled={busy} aria-label={'إرجاع ' + PERMISSION_LABELS[p] + ' لدور ' + ROLE_LABEL[r] + ' للافتراضي'} onClick={() => setCell(r, p, undefined)}>افتراضي</button>}
                 </td>;
               })}
             </tr>;

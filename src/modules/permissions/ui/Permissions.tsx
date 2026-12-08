@@ -1,5 +1,5 @@
 // شاشة صلاحيات الأدوار (طلب أحمد 6 ديسمبر 2026): مصفوفة دور × صلاحية على شكل أودو —
-import { TableScroll } from '../../../web/list/TableScroll';
+import { DataTable } from '../../../web/components';
 import { ScreenContainer } from '../../../web/ViewContainer';
 // نفس شريط التحكم (مسار + بحث + فلاتر)، جدول لكل مجال صلاحيات، checkbox لكل خلية، والنطاق جنبها.
 // القيم الافتراضية جاية من مصفوفة الكود نفسها (ROLE_GRANTS)، وأي تعديل بيتحفظ ويطبق فعليًا على الـAPI.
@@ -123,46 +123,44 @@ export function Permissions({ me }: { me: Me }) {
       if (!perms.length) return null;
       return <section className="card perm-area" key={area}>
         <h3>{area}</h3>
-        <TableScroll label={'مصفوفة الصلاحيات: ' + area} className="table-scroll">
-          <table className="perm-table">
-            <thead><tr><th className="perm-role-col">الدور</th>{perms.map(p => <th key={p} title={p}><span className="perm-name">{PERMISSION_LABELS[p]}</span><code>{p}</code>{PERMISSION_LOCKS[p] && <span className="perm-lock" role="note">{'🔒 مقفولة: ' + PERMISSION_LOCKS[p]}</span>}{dead.has(p) && <span className="perm-lock perm-warn" role="note" title={PERMISSION_NO_EFFECT_REASON[p] ?? 'السيرفر مش بيقرا المفتاح ده'}>{'⛔ مش فعّال: ' + (PERMISSION_NO_EFFECT_REASON[p] ?? 'السيرفر مش بيقرا المفتاح ده')}</span>}
-                    {!dead.has(p) && !PERMISSION_LOCKS[p] && PERMISSION_WARNINGS[p] && <span className="perm-lock perm-warn" role="note" title={PERMISSION_WARNINGS[p]}>⚠️ أثر جزئي: جزء من الصلاحية دي لسه مقفول بالسيرفر</span>}</th>)}</tr></thead>
-            <tbody>{roles.map(r => {
-              const isDefault = sameEff(current[r] ?? {}, view.defaults[r] ?? {}, view.defaults[r] ?? {});
-              // زرار «إعادة تعيين» بيظهر لما يكون فيه استثناء محفوظ للدور، حتى لو قيمته زي الافتراضي.
-              const hasOverride = Object.keys(current[r] ?? {}).length > 0;
-              return <tr key={r}>
-                <th scope="row" className="perm-role-col">
-                  <span>{ROLE_LABEL[r]}</span>
-                  {!isDefault && <span className="perm-changed" title="مختلف عن الافتراضي">معدّل</span>}
-                  {canEdit && hasOverride && <button type="button" className="link perm-reset" disabled={busy} onClick={() => resetRole(r)}>إعادة تعيين للافتراضي</button>}
-                </th>
-                {perms.map(p => {
-                  // الأساس نسخة كودكس (checkbox + النطاق + ⚠️ للمفتاح نصف-المقيد)، والقيمة المعروضة فعّالة
-                  // (override لو موجود، وإلا افتراضي الدور) — عشان الخلية ما توريش «شغالة» لمفتاح ممنوع صريح.
-                  const def = view.defaults[r]?.[p] ?? null, scope = eff(current[r] ?? {}, view.defaults[r] ?? {}, p);
-                  const isDead = dead.has(p);
-                  const changed = scope !== def, locked = !!PERMISSION_LOCKS[p] || isDead, partial = !locked && !!PERMISSION_WARNINGS[p];
-                  // «افتراضي» بتظهر لما الخلية عليها استثناء محفوظ (زي زر الدور)، حتى لو قيمته زي الافتراضي،
-                  // عشان تقدر ترجّع خلية واحدة من غير ما ترجّع الدور كله.
-                  const hasCellOverride = p in (current[r] ?? {});
-                  if (isDead) return <td key={p} className="perm-cell"><span className="billing-notice" role="note">مش فعّال</span></td>;
-                  return <td key={p} className={changed ? 'perm-cell changed' : 'perm-cell'}>
-                    <label className="perm-check">
-                      <input type="checkbox" checked={!!scope} disabled={!canEdit || busy || locked} aria-label={ROLE_LABEL[r] + ' — ' + PERMISSION_LABELS[p]}
-                        onChange={e => setCell(r, p, e.target.checked ? (def ?? 'all') : null)} />
-                    </label>
-                    {partial && <span className="perm-cell-warn" role="img" aria-label="جزء من الصلاحية لسه مقفول بالسيرفر" title="جزء من الصلاحية لسه مقفول بالسيرفر">⚠️</span>}
-                    {scope && <select aria-label={'نطاق ' + PERMISSION_LABELS[p] + ' لـ' + ROLE_LABEL[r]} value={scope} disabled={!canEdit || busy || locked} onChange={e => setCell(r, p, e.target.value as Scope)}>
-                      {SCOPES.map(s => <option key={s} value={s}>{SCOPE_LABEL[s]}</option>)}
-                    </select>}
-                    {canEdit && hasCellOverride && !locked && <button type="button" className="link perm-cell-default" disabled={busy} onClick={() => setCell(r, p, undefined)}>افتراضي</button>}
-                  </td>;
-                })}
-              </tr>;
-            })}</tbody>
-          </table>
-        </TableScroll>
+        <DataTable label={'مصفوفة الصلاحيات: ' + area}>
+          <thead><tr><th className="perm-role-col">الدور</th>{perms.map(p => <th key={p} title={p}><span className="perm-name">{PERMISSION_LABELS[p]}</span><code>{p}</code>{PERMISSION_LOCKS[p] && <span className="perm-lock" role="note">{'🔒 مقفولة: ' + PERMISSION_LOCKS[p]}</span>}{dead.has(p) && <span className="perm-lock perm-warn" role="note" title={PERMISSION_NO_EFFECT_REASON[p] ?? 'السيرفر مش بيقرا المفتاح ده'}>{'⛔ مش فعّال: ' + (PERMISSION_NO_EFFECT_REASON[p] ?? 'السيرفر مش بيقرا المفتاح ده')}</span>}
+                  {!dead.has(p) && !PERMISSION_LOCKS[p] && PERMISSION_WARNINGS[p] && <span className="perm-lock perm-warn" role="note" title={PERMISSION_WARNINGS[p]}>⚠️ أثر جزئي: جزء من الصلاحية دي لسه مقفول بالسيرفر</span>}</th>)}</tr></thead>
+          <tbody>{roles.map(r => {
+            const isDefault = sameEff(current[r] ?? {}, view.defaults[r] ?? {}, view.defaults[r] ?? {});
+            // زرار «إعادة تعيين» بيظهر لما يكون فيه استثناء محفوظ للدور، حتى لو قيمته زي الافتراضي.
+            const hasOverride = Object.keys(current[r] ?? {}).length > 0;
+            return <tr key={r}>
+              <th scope="row" className="perm-role-col">
+                <span>{ROLE_LABEL[r]}</span>
+                {!isDefault && <span className="perm-changed" title="مختلف عن الافتراضي">معدّل</span>}
+                {canEdit && hasOverride && <button type="button" className="link perm-reset" disabled={busy} onClick={() => resetRole(r)}>إعادة تعيين للافتراضي</button>}
+              </th>
+              {perms.map(p => {
+                // الأساس نسخة كودكس (checkbox + النطاق + ⚠️ للمفتاح نصف-المقيد)، والقيمة المعروضة فعّالة
+                // (override لو موجود، وإلا افتراضي الدور) — عشان الخلية ما توريش «شغالة» لمفتاح ممنوع صريح.
+                const def = view.defaults[r]?.[p] ?? null, scope = eff(current[r] ?? {}, view.defaults[r] ?? {}, p);
+                const isDead = dead.has(p);
+                const changed = scope !== def, locked = !!PERMISSION_LOCKS[p] || isDead, partial = !locked && !!PERMISSION_WARNINGS[p];
+                // «افتراضي» بتظهر لما الخلية عليها استثناء محفوظ (زي زر الدور)، حتى لو قيمته زي الافتراضي،
+                // عشان تقدر ترجّع خلية واحدة من غير ما ترجّع الدور كله.
+                const hasCellOverride = p in (current[r] ?? {});
+                if (isDead) return <td key={p} className="perm-cell"><span className="billing-notice" role="note">مش فعّال</span></td>;
+                return <td key={p} className={changed ? 'perm-cell changed' : 'perm-cell'}>
+                  <label className="perm-check">
+                    <input type="checkbox" checked={!!scope} disabled={!canEdit || busy || locked} aria-label={ROLE_LABEL[r] + ' — ' + PERMISSION_LABELS[p]}
+                      onChange={e => setCell(r, p, e.target.checked ? (def ?? 'all') : null)} />
+                  </label>
+                  {partial && <span className="perm-cell-warn" role="img" aria-label="جزء من الصلاحية لسه مقفول بالسيرفر" title="جزء من الصلاحية لسه مقفول بالسيرفر">⚠️</span>}
+                  {scope && <select aria-label={'نطاق ' + PERMISSION_LABELS[p] + ' لـ' + ROLE_LABEL[r]} value={scope} disabled={!canEdit || busy || locked} onChange={e => setCell(r, p, e.target.value as Scope)}>
+                    {SCOPES.map(s => <option key={s} value={s}>{SCOPE_LABEL[s]}</option>)}
+                  </select>}
+                  {canEdit && hasCellOverride && !locked && <button type="button" className="link perm-cell-default" disabled={busy} onClick={() => setCell(r, p, undefined)}>افتراضي</button>}
+                </td>;
+              })}
+            </tr>;
+          })}</tbody>
+        </DataTable>
       </section>;
     })}
     {noEffect.length > 0 && <p className="hint perm-noeffect" role="note">المفاتيح المعلّمة «مش فعّال» معلنة في العقد بس السيرفر مش بيقراها على أي مسار فعلي، فمش بتتقاس ولا بتتعدّل: {noEffect.map(p => PERMISSION_LABELS[p] + ' (' + p + ')').join('، ')}.</p>}

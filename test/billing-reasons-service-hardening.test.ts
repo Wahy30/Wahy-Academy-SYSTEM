@@ -47,7 +47,8 @@ async function domainError(id:string,input:unknown,code:ApiErrorCode,status:numb
   expect(API_ERROR_STATUS[(error as ApiError).code]).toBe(status);await assertPending(id,before);
 }
 describe('3B rejection guard mutation survivors',()=>{
-  it.each([[64,409,'conflict',unknownReason],[65,400,'validation',invalidReason]] as const)('service and HTTP agree at the %i-character code boundary',async(length,status,code,message)=>{
+  // ٨ ديسمبر ٢٠٢٦ (3616db0c، بند ٥): الكتالوج مش بيتحدد بالطول — أي مفتاح مش نشط = 400 field_required
+  it.each([[64,400,'validation',unknownReason],[65,400,'validation',invalidReason]] as const)('service and HTTP agree at the %i-character code boundary',async(length,status,code,message)=>{
     const id=await fixture(),reason_code='a'.repeat(length);
     expect(reason_code).toHaveLength(length);expect(reason_code).toMatch(/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/);
     expect(await env.DB.prepare('SELECT code FROM payment_rejection_reasons WHERE code=?1').bind(reason_code).first()).toBeNull();

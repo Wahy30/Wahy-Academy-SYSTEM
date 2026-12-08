@@ -175,7 +175,7 @@ it('acknowledgment never decides a request; the separate review keeps the differ
   // القرار المنفصل يحتفظ بقاعدة الشخص المختلف وكتالوج الأسباب النشط.
   await expect(decide(ctx(admin),r.request_id,{decision:'reject',reason_code:'duplicate'})).rejects.toMatchObject({code:'forbidden',message:'cannot decide own payment request'});expect(await snapshot()).not.toEqual(before);expect(await row(r.request_id)).toMatchObject({status:'pending'});
   await env.DB.prepare("UPDATE payment_rejection_reasons SET active=0 WHERE code='duplicate'").run();
-  try{await expect(decide(ctx(owner),r.request_id,{decision:'reject',reason_code:'duplicate'})).rejects.toMatchObject({code:'conflict',message:'payment request rejection reason unavailable or requires a note'});expect(await row(r.request_id)).toMatchObject({status:'pending'});}
+  try{await expect(decide(ctx(owner),r.request_id,{decision:'reject',reason_code:'duplicate'})).rejects.toMatchObject({code:'validation',field:'note',message:'payment request rejection reason unavailable or requires a note'});expect(await row(r.request_id)).toMatchObject({status:'pending'});} // ٨ ديسمبر ٢٠٢٦ (3616db0c، بند ٥): مفتاح مش في الكتالوج = 400 field_required مش 409
   finally{await env.DB.prepare("UPDATE payment_rejection_reasons SET active=1 WHERE code='duplicate'").run();}
   expect((await decide(ctx(owner),r.request_id,{decision:'reject',reason_code:'duplicate'})).status).toBe('rejected');
 });

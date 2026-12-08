@@ -177,7 +177,14 @@ describe('legacy outbox posting adapters',()=>{
     const p=await duplicateEvent('payment.recorded',{paymentId:f.payment,familyId:f.f,amountMinor:601,currency:'USD'});
     const r=await duplicateEvent('payment.refunded',{paymentId:f.payment,familyId:f.f,amountMinor:101,currency:'USD'});
     const before=await ledger();
-    expect(await dispatch(p)).toBe('retry');expect(await dispatch(r)).toBe('retry');expect(await ledger()).toEqual(before);
+    expect(await dispatch(p)).toBe('retry');
+    // ٨ ديسمبر ٢٠٢٦ (3616db0c، بند ٦): حدث مرتجع مالوش مرتجع مسجل = رفض تجاري متوقع → يتسجل refund_event_no_match ويخلص done
+    expect(await dispatch(r)).toBe('done');
+    const after=await ledger();
+    expect(after.slice(0,2)).toEqual(before.slice(0,2)); // مجلة المحاسبة ما اتلمستش: مفيش قيد مختلق
+    expect(after[2].length).toBe(before[2].length+1); // سطر audit واحد للحدث بس
+    const audit=await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE entity='refunds' AND action='refund_event_no_match'").first<{n:number}>();
+    expect(audit!.n).toBe(1);
   });
 });
 

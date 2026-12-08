@@ -4,6 +4,7 @@ import { formatInstant } from '../../../web/format';
 import { GENDER_LABELS, TEACHER_GENDER_PREFS, itemPath, versioned, type Child, type Change, type FamilyLabels } from './client';
 import { labelFor } from '../../../web/labels';
 import { useConfirm } from '../../../web/dialog';
+import { TextField } from '../../../web/form';
 /** عيب QA 5 ديسمبر: طفل عنده سنة ميلاد كان بيتعرض «السن مش محدد». الجدول فيه سنة الميلاد بس (مفيش تاريخ ميلاد كامل)،
  *  فالسن بيتحسب من سنة الميلاد كل مرة من غير ما يتخزن — يعني بيتحدث لوحده مع الوقت، ومكتوب إنه تقريبي (± سنة). */
 export function childAgeText(c: { birth_year: number | null; age_at: number | null; age_recorded_at: string | null }, year = new Date().getFullYear()): string {
@@ -40,9 +41,9 @@ export function FamilyChildren({children,labels,privateFields,writable,busy,onCh
     {children.map(c=><div className="sales-row" key={c.id}><div><b><NameText>{c.name??'مش متاح'}</NameText></b><p className="hint">{childAgeText(c)}</p><p>{c.level_key?labelFor(labels.child_levels,c.level_key):'مستوى مش محدد'} · {c.goal_key?labelFor(labels.child_goals,c.goal_key):'هدف مش محدد'} · {c.teacher_gender_pref?GENDER_LABELS[c.teacher_gender_pref]??'مش محدد':'بدون تفضيل'}</p>{privateFields&&c.notes&&<p>{c.notes}</p>}</div>{writable&&<div className="screen-actions"><button className="link" type="button" disabled={busy} onClick={()=>open(c.id,c)}>تعديل الطفل</button><button className="link" type="button" disabled={busy} onClick={()=>{void (async()=>{if(await ask({title:'حذف بيانات الطفل',body:`بيانات ${c.name??'الطفل'} هتتشال من البطاقة. الخطوة دي بتتسجل في سجل التغييرات.`,confirmLabel:'حذف الطفل'}))onChange({method:'DELETE',suffix:itemPath('children',c.id),body:versioned(c.updated_at)});})();}}>حذف الطفل</button></div>}</div>)}
     {writable&&<button type="button" disabled={busy} onClick={()=>open('new')}>إضافة طفل</button>}
     {writable&&editing!==null&&<form noValidate className="sales-form" onSubmit={submit} autoComplete="off"><fieldset disabled={busy}><div className="sales-fields">
-      <label>اسم الطفل<input required maxLength={120} value={draft.name} onChange={e=>change('name',e.target.value)}/></label>
-      <label>سنة الميلاد<input type="number" min={1990} max={new Date().getUTCFullYear()} value={draft.birth_year} onChange={e=>change('birth_year',e.target.value)}/></label>
-      <label>السن وقت التسجيل<input type="number" min={0} max={30} value={draft.age} onChange={e=>change('age',e.target.value)}/></label>
+      <TextField label="اسم الطفل" required maxLength={120} value={draft.name} onChange={v=>change('name',v)} />
+      <TextField label="سنة الميلاد" type="number" min={1990} max={new Date().getUTCFullYear()} value={draft.birth_year} onChange={v=>change('birth_year',v)} />
+      <TextField label="السن وقت التسجيل" type="number" min={0} max={30} value={draft.age} onChange={v=>change('age',v)} />
       <LabelSelect label="المستوى" value={draft.level_key} options={labels.child_levels} onChange={v=>change('level_key',v)}/>
       <LabelSelect label="الهدف" value={draft.goal_key} options={labels.child_goals} onChange={v=>change('goal_key',v)}/>
       <label>تفضيل المدرس<select value={draft.teacher_gender_pref} onChange={e=>change('teacher_gender_pref',e.target.value)}><option value="">بدون تحديد</option>{TEACHER_GENDER_PREFS.map(g=><option key={g} value={g}>{GENDER_LABELS[g]}</option>)}</select></label>

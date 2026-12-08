@@ -1,7 +1,7 @@
 {
-  "frozen_at": "48afd6ad",
-  "max": 57,
-  "note": "قايمة متجمّدة لملفات الشاشات (بما فيها مجلدات ui الفرعية) اللي لسه بتكتب <input> خام. بتنزل بس. الرقم جنب كل ملف هو عدد المدخلات الخام فيه، وبيتأكد منه السكربت.",
+  "frozen_at": "local",
+  "max": 56,
+  "note": "قايمة متجمّدة لملفات الشاشات اللي لسه بتكتب <input> خام. بتنزل بس. الرقم جنب كل ملف هو عدد المدخلات الخام فيه، وبيتأكد منه السكربت.",
   "files": [
     {
       "path": "src/modules/billing/ui/Corrections.tsx",
@@ -110,10 +110,6 @@
     {
       "path": "src/modules/email/ui/GmailConnection.tsx",
       "inputs": 4
-    },
-    {
-      "path": "src/modules/families/ui/FamilyChildren.tsx",
-      "inputs": 3
     },
     {
       "path": "src/modules/families/ui/FamilyContacts.tsx",

@@ -77,7 +77,7 @@ describe('3B catalog-backed rejection',()=>{
     const owner=await call(frt,'GET',path,{role:'admin'}),mine=await call(frt,'GET',path+'/mine',{role:'sales'});
     expect(owner.status).toBe(200);expect(mine.status).toBe(200);
     const a=await owner.json<{rows:Record<string,unknown>[]}>(),s=await mine.json<{rows:Record<string,unknown>[]}>();
-    const keys=['id','family_id','amount','currency','paid_at','status','created_at','created_by','decided_by','decided_at','reason_code','confirmed_payment_id','allocations'];
+    const keys=['id','family_id','family_name','family_name_state','amount','currency','paid_at','status','created_at','created_by','decided_by','decided_at','reason_code','confirmed_payment_id','allocations'];
     expect(a.rows).toHaveLength(1);expect(s.rows).toHaveLength(1);
     expect(Object.keys(a.rows[0]!).sort()).toEqual([...keys].sort());expect(Object.keys(s.rows[0]!).sort()).toEqual(keys.filter(k=>k!=='decided_by').sort());
   });

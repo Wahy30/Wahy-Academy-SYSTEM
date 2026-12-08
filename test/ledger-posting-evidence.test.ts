@@ -63,7 +63,7 @@ it('زحزحة الفاتورة وتأجيل الدفعة بيفضلوا مطا�
   expect(await issues()).toEqual([]);
 
   // فتح نوفمبر تاني: الزحزحة والتأجيل كانوا واقعتين مشروعتين وقتهم، فمفيش تعارض جديد.
-  await changePeriodLock(ctx(owner, env.DB, jan), { period: '2025-11', action: 'reopen', expected_version: 1, expected_locked: true, reason: 'مراجعة الفترة' });
+  await changePeriodLock(ctx(owner, env.DB, new Date('2026-02-10T09:00:00.000Z')), { period: '2025-11', action: 'reopen', expected_version: 1, expected_locked: true, reason: 'مراجعة الفترة' });
   expect(await issues()).toEqual([]);
   // سجل التأجيل نفسه هو الإثبات، ومقروء من الـAPI (كان مفيش مسار قراءة ليه خالص).
   const invoiceDeferral = await readPostingDeferrals(ctx(owner, env.DB, jan), { source_type: 'invoice', source_id: shifted });

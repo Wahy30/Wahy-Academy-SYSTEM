@@ -9,10 +9,12 @@ import { sourceIssues } from '../src/modules/billing/ledger-legacy';
 import { readPeriodCloseChecklist } from '../src/modules/billing/ledger-close-checklist';
 import { readPeriodState } from '../src/modules/billing/ledger-periods';
 import { redactAudit } from '../src/worker/audit-redaction';
+import { recomputeAll } from '../src/modules/billing/reconciliation-issues-store';
 const at=jan.toISOString(),timeout=120000;
 beforeAll(async()=>{await resetFamilies();await active('invoice','payment','payment_reversal');},timeout);
 const family=async(phone:string)=>(await createCard(phone)).family.id;
-const checklist=()=>readPeriodCloseChecklist(ctx(owner),{period:'2026-03',limit:100,after:null});
+// قرار ٧ ديسمبر ٢٠٢٦: البند بينتمي لفترة المستند (invoice_date) مش لفترة الترحيل — مستند الفاتورة هنا يناير.
+const checklist=()=>readPeriodCloseChecklist(ctx(owner),{period:'2026-01',limit:100,after:null});
 const settlement=(i:string)=>stmt('SELECT i.status,i.total,COALESCE((SELECT SUM(a.amount) FROM payment_allocations a WHERE a.invoice_id=i.id AND a.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=a.payment_id)),0) AS allocated FROM invoices i WHERE i.id=?1',i).first();
 
 // R3-08 acceptance (0038_credit_settlement.sql:333-339; ledger-periods.ts:28-29):
@@ -27,15 +29,17 @@ it('R3-08 paid to partial or open drift is detected and blocks service and raw p
   const pristine=await snapshot();
   for(const status of ['partial','open'] as const){
     await run('UPDATE invoices SET status=?2 WHERE id=?1',i,status);
+    // كتابة برّه الـtx مبتلمسش updated_at ولا change_seq، فالبصمة مش بتتحرك — التست لازم يعيد الحساب بنفسه.
+    await recomputeAll(env.DB);
     try{
       expect(await settlement(i)).toEqual({status,total:1000,allocated:1000});
       expect(await sourceIssues(env.DB,'invoice',i)).toContain('invalid_source');
-      expect(await issues()).toContainEqual({source_type:'invoice',source_id:i,issue:'invalid_source'});
+      expect(await issues()).toEqual(expect.arrayContaining([expect.objectContaining({source_type:'invoice',source_id:i,issue:'invalid_source'})]));
       expect(await checklist()).toMatchObject({ready:false,can_close:false});
       const before=await snapshot();
-      await expect(close('2026-03')).rejects.toMatchObject({code:'conflict',message:'ledger reconciliation required before close'});
-      await expect(run("INSERT INTO period_lock_actions(id,period,version,action,created_at,created_by) VALUES(?1,'2026-03',1,'close',?2,'user:u_owner')",ulid(),mar.toISOString())).rejects.toThrow(/ledger_reconciliation_conflict/);
-      expect(await snapshot()).toEqual(before);expect(await readPeriodState(ctx(owner),'2026-03')).toMatchObject({locked:false,version:0});
+      await expect(close('2026-01')).rejects.toMatchObject({code:'conflict',message:'ledger reconciliation required before close'});
+      await expect(run("INSERT INTO period_lock_actions(id,period,version,action,created_at,created_by) VALUES(?1,'2026-01',1,'close',?2,'user:u_owner')",ulid(),mar.toISOString())).rejects.toThrow(/ledger_reconciliation_conflict/);
+      expect(await snapshot()).toEqual(before);expect(await readPeriodState(ctx(owner),'2026-01')).toMatchObject({locked:false,version:0});
     }finally{await run("UPDATE invoices SET status='paid' WHERE id=?1",i);}
     expect(await snapshot()).toEqual(pristine);expect(await issues()).toEqual([]);expect(await sourceIssues(env.DB,'payment',p.payment_id)).toEqual([]);
   }

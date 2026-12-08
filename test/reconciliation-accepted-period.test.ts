@@ -14,6 +14,8 @@ async function openInvoice() {
 }
 async function accept(acceptanceId: string, id: string, at: string) {
   await run("INSERT INTO ledger_reconciliation_acceptances(id,source_type,source_id,issue,reason,created_by,created_at) VALUES(?1,'invoice',?2,'missing','حالة الفاتورة اتظبطت بعد الإصدار والقيد نفسه صح','user:u_owner',?3)", acceptanceId, id, at);
+  // من 0193 القايمة بتقرا الكود الدقيق من ledger_reconciliation_acceptance_codes، فالقبول لازم يكتب صفه.
+  await run("INSERT INTO ledger_reconciliation_acceptance_codes(acceptance_id,code,created_at,created_by) VALUES(?1,'missing',?2,'user:u_owner')", acceptanceId, at);
 }
 it('قبول على بند ديسمبر مش بيظهر في سبتمبر، والشهر اللي مفيهوش قبولات بيرجّع قايمة فاضية', async () => {
   await active('invoice', 'payment');

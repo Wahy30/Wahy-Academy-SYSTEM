@@ -24,7 +24,10 @@ export default defineConfig({
     include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
     // أداة يدوية بملفات أوراكل خارجية — مش جزء من تستات CI الافتراضية (رِلي المنسق 7:32 م)
     // بوابة الألوان بتقرا الملفات من الديسك (node:fs) — بتشتغل في vitest.web.config.ts مش جوه workerd.
-    exclude: [...configDefaults.exclude, 'test/odoo-comparison.test.ts', 'test/no-raw-colors.test.ts'],
+    // استثناء تاني بنفس السبب: أي تست بيقرا ملفات من الديسك بـnode:fs مابيشتغلش جوه workerd (ENOENT)،
+    // فمكانه vitest.web.config.ts (jsdom). متشيلوش من هنا من غير ما تنقله هناك.
+    exclude: [...configDefaults.exclude, 'test/odoo-comparison.test.ts', 'test/no-raw-colors.test.ts',
+      'src/web/__tests__/statusbar-flow.test.ts'],
     setupFiles: ['./test/apply-migrations.ts'],
   },
 });

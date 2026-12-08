@@ -7,6 +7,7 @@ import { formatInstant } from '../../../web/format';
 import { useAct } from './shared';
 import '../../meta/ui/metaConnection.css';
 import { RefreshButton } from '../../../web/actions/RefreshButton';
+import { TextField } from '../../../web/form/TextField';
 
 interface View {
   configured: boolean; key_available: boolean; has_api_token: boolean; has_webhook_key: boolean; channel_id: number | null; business_number: string | null;
@@ -52,8 +53,8 @@ export function RespondioConnection() {
       <form noValidate className="meta-connection-form" onSubmit={save} autoComplete="off">
         <label>مفتاح الوصول من respond.io<input ref={token} dir="ltr" type="password" autoComplete="new-password" minLength={8} maxLength={4096} disabled={busy || !d.key_available} required={!d.has_api_token} /></label>
         <label>مفتاح توقيع الإشعارات التلقائية<input ref={hook} dir="ltr" type="password" autoComplete="new-password" minLength={8} maxLength={4096} disabled={busy || !d.key_available} /></label>
-        <label>معرّف القناة<input dir="ltr" inputMode="numeric" pattern="[0-9]{0,15}" value={channel ?? (d.channel_id ? String(d.channel_id) : '')} disabled={busy} onChange={e => setChannel(e.target.value)} /></label>
-        <label>رقم الواتساب بتاعنا بالصيغة الدولية<input dir="ltr" placeholder="+20…" value={number ?? d.business_number ?? ''} disabled={busy} onChange={e => setNumber(e.target.value)} /></label>
+        <TextField label="معرّف القناة" dir="ltr" inputMode="numeric" pattern="[0-9]{0,15}" value={channel ?? (d.channel_id ? String(d.channel_id) : '')} disabled={busy} onChange={setChannel} />
+        <TextField label="رقم الواتساب بتاعنا بالصيغة الدولية" dir="ltr" placeholder="+20…" value={number ?? d.business_number ?? ''} disabled={busy} onChange={setNumber} />
         <button type="submit" disabled={busy || !d.key_available}>{d.configured ? 'حفظ التعديل' : 'حفظ الربط'}</button>
       </form>
       <div className="meta-connection-actions">

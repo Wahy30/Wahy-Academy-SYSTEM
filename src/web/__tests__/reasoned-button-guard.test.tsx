@@ -73,6 +73,7 @@ const RESUME_FILES: readonly string[] = [
   'src/modules/meta/ui/MetaConnection.tsx',
   'src/modules/tasks/ui/Tasks.tsx',
   'src/modules/teachers/ui/Teachers.tsx',
+  'src/modules/trials/ui/Trials.tsx',
 ];
 
 it('زرار الاستئناف بعد المراجعة من الكومبوننت الواحد — مش <button> خام ولا ActionButton مباشرة', () => {

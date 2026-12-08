@@ -1,6 +1,7 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 import { useState } from 'react';
 import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
+import { ResumeAfterReview } from '../../../web/actions/ResumeAfterReview';
 import type { Me } from '../../../web/api';
 import { permissionScope } from '../../../web/access';
 import { LABELS_STALE_MS, RECORD_STALE_MS, useResource } from '../../../web/useResource';
@@ -96,7 +97,7 @@ export function Trials({me,record,rebook,onOpen,onCreate,onRebook,onBack}:{me:Me
         { key: 'child', label: 'الطفل', render: trial => <NameText>{trial.child_name??'مش متاح'}</NameText> },
         { key: 'status', label: 'الحالة', render: trial => catalogs ? labelFor(catalogs.trial_statuses,trial.status) : 'مش متاح' },
       ]}/></>}
-      {reviewed&&<ActionButton shape="legacy" reasonVisible={false} className="link" label="راجعت البيانات، السماح بالتعديل" action={LOCAL_ACTION} onClick={finishReview} />}</section>}
+      {reviewed&&<ResumeAfterReview kind="edit" onResume={finishReview}/>}</section>}
     {view.kind!=='list'&&<button type="button" className="link" disabled={busy} onClick={()=>leave(onBack)}>رجوع للتجارب</button>}
     {ownRead.resource.status==='loading'&&<LoadingState/>}{ownRead.resource.status==='error'&&<ErrorState code={ownRead.resource.code} read network={ownRead.resource.network} retry={ownRead.reload}/>}
     {labels.resource.status==='loading'&&<LoadingState/>}{labels.resource.status==='error'&&<ErrorState code={labels.resource.code} read network={labels.resource.network} retry={labels.reload}/>}

@@ -62,7 +62,7 @@ export function AcademySettings({ canEdit }: { canEdit: boolean }) {
         {canEdit && (logoBusy ? <span className="hint">بيترفع…</span> : <FileField label="رفع شعار جديد" accept="image/png,image/jpeg,image/webp" disabled={logoBusy || busy} onFile={f => void uploadLogo(f)} />)}
         <small>PNG أو JPG أو WebP بحد أقصى 512 كيلوبايت. PNG شفاف هو الأفضل. الافتراضي الشعار الشفاف للأكاديمية.</small>
       </div>
-      {canEdit && <button type="submit" className="primary-action" disabled={busy}>{busy ? 'بيتحفظ…' : 'حفظ'}</button>}
+      {canEdit && <button type="submit" className="primary-action" disabled={busy}>{busy ? 'جارٍ الحفظ…' : 'حفظ'}</button>}
     </form>}
     {msg && <p role={msg.ok ? 'status' : 'alert'}>{msg.text}</p>}
   </section>;

@@ -23,7 +23,7 @@ export function TeacherLinkForm({ teacherId, initial, locked }: { teacherId: str
     <p className="hint">بيتستخدم لأي حصة مفيش عليها رابط خاص بيها. لازم يبدأ بـ https://. المبيعات مبتشوفوش.</p>
     <form noValidate className="screen-filters" onSubmit={submit}>
       <FilterInput label="الرابط" dir="ltr" type="url" inputMode="url" value={value} maxLength={500} disabled={busy || locked} invalid={!valid} placeholder="https://meet.google.com/..." onChange={(v) => setValue(v)} />
-      <button type="submit" disabled={busy || locked || !valid || !changed}>{busy ? 'بيتحفظ…' : 'حفظ الرابط'}</button>
+      <button type="submit" disabled={busy || locked || !valid || !changed}>{busy ? 'جارٍ الحفظ…' : 'حفظ الرابط'}</button>
       {saved && <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label="شيل الرابط" action={{ visible: true, allowed: !(busy || locked) }} onClick={() => void save(null)} />}
     </form>
     {!valid && <p role="alert" className="hint">الرابط لازم يبدأ بـ https:// ومن غير مسافات.</p>}

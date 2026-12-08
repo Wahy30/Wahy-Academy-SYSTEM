@@ -142,7 +142,7 @@ function StageLabels({ canEdit }: { canEdit: boolean }) {
         {key:'name',label:'الاسم المعروض',render:l=><TextField label={`الاسم المعروض لـ ${l.default_label}`} labelHidden value={draft[l.key] ?? ''} maxLength={60} disabled={!canEdit || saving !== null} reason={!canEdit ? 'التعديل للمالك بس.' : saving !== null ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} onChange={(v) => setDraft({ ...draft, [l.key]: v })} />},
         {key:'save',label:'حفظ',render:l=><>{l.customized && <span className="hint">معدَّل · الافتراضي: {l.default_label}</span>}{' '}
                 {canEdit && draft[l.key] !== undefined && draft[l.key] !== l.label && (
-                  <ActionButton shape="legacy" reasonVisible={false} label={saving === l.key ? 'بيتحفظ…' : 'حفظ'} action={{ visible: true, allowed: !(saving !== null || !draft[l.key]?.trim()) }} onClick={() => void save(l.key)} />
+                  <ActionButton shape="legacy" reasonVisible={false} label={saving === l.key ? 'جارٍ الحفظ…' : 'حفظ'} action={{ visible: true, allowed: !(saving !== null || !draft[l.key]?.trim()) }} onClick={() => void save(l.key)} />
                 )}</>}
       ]}/>}
     </section>

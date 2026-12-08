@@ -235,7 +235,7 @@ export async function runDraft(job: JobRecord, ctx: HandlerCtx): Promise<JobBatc
 
 // ===== ملخص الأسبوع (أرقام مجمعة بس — مفيش بيانات أسر) =====
 const weeklyPrompt = (stats: Record<string, number>) =>
-  `أنت محلل لأكاديمية وحي. اكتب ملخص أسبوعي بالعربي في ٤ نقط قصيرة من الأرقام دي بس، ونقطة أخيرة باقتراح عملي واحد. ممنوع تخترع أرقام.\n${buildDataBlock('owner', [{ key: 'report.summary', value: JSON.stringify(stats), cap: 2000 }], { redactNames: [] })}`; // أرقام مجمعة بس — مفيش نص حر يتستر
+  `أنت محلل لأكاديمية وحي. اكتب ملخص أسبوعي بالمصري (عامية مصرية مكتوبة زي باقي السيستم) في ٤ نقط قصيرة من الأرقام دي بس، ونقطة أخيرة باقتراح عملي واحد. الأرقام باللاتيني (123) مش عربي-هندي، وممنوع أي ماركداون أو نجوم أو عناوين: كل نقطة سطر لوحده يبدأ بـ«- »، من غير أي كلام زيادة. ممنوع تخترع أرقام.\n${buildDataBlock('owner', [{ key: 'report.summary', value: JSON.stringify(stats), cap: 2000 }], { redactNames: [] })}`; // أرقام مجمعة بس — مفيش نص حر يتستر
 export const weeklySummaryDaily: DailyHook = async (ctx) => {
   if (weekdayOf(ctx.today) !== 6) return; // السبت الصبح: ملخص الأسبوع اللي فات (من السبت للجمعة)
   const b = await budget(ctx.env.DB, ctx.now);

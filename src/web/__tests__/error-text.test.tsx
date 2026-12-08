@@ -6,6 +6,10 @@ import { errorText as errorTextDirect, reasonText, REASON_TEXT, SERVER_MESSAGE_T
 import { API_ERROR_REASONS } from '../../contracts/api';
 
 const response = (body: unknown, status: number) => new Response(JSON.stringify(body), { status });
+// أسماء خدمات بتتكتب لاتيني في الشاشات نفسها — مسموحة **بالاسم** (واللي مش مستخدم في القاموس بيفشل التست).
+// أي تسلسل لاتيني تاني — بأي حالة أحرف — في نص عربي بيفشل، مش الأسماء الصغيرة بس.
+const BRAND_NAMES = ['respond.io', 'PayPal'];
+const stripBrands = (text: string) => BRAND_NAMES.reduce((out, brand) => out.split(brand).join(' '), text);
 afterEach(() => vi.unstubAllGlobals());
 
 describe('نص سبب الخطأ', () => {
@@ -21,8 +25,19 @@ it('كل_كود_سبب_له_نص_عربي_واحد_من_غير_كود_داخلي
       expect(text!.length).toBeGreaterThan(0);
       // كود السبب بيتسجل في اللوج بس، ومبيظهرش للموظف.
       expect(text).not.toContain(reason);
-      expect(text).not.toMatch(/[a-z_]{4,}/);
+      expect(stripBrands(text!)).not.toMatch(/[A-Za-z]{2,}/);
     }
+  });
+
+  it('الاسم اللاتيني المسموح بالاسم بس — أي كلمة لاتينية تانية بتفشل', () => {
+    expect(stripBrands('اتصال respond.io مش متاح')).not.toMatch(/[A-Za-z]{2,}/);
+    expect(stripBrands('اتصال PayPal مش متاح')).not.toMatch(/[A-Za-z]{2,}/);
+    // أي كلمة لاتينية تانية بتفشل، بحالة كبيرة أو صغيرة (الحارس القديم كان بيسيب الكبيرة بالصدفة).
+    expect(stripBrands('اتصال stripe مش متاح')).toMatch(/[A-Za-z]{2,}/);
+    expect(stripBrands('الفلتر مش مدعوم في الـAPI')).toMatch(/[A-Za-z]{2,}/);
+    // القايمة مقتصرة على أسماء مستخدمة فعلًا في القاموس — مفيش استثناء بلا استخدام.
+    const all = API_ERROR_REASONS.map((r) => REASON_TEXT[r]).join(' ');
+    for (const brand of BRAND_NAMES) expect(all).toContain(brand);
   });
 
   it('النصوص_الخمسة_الأساسية_زي_ما_اتفق', () => {

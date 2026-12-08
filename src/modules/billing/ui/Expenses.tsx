@@ -6,7 +6,7 @@ import { FormViewLayout,FormSheet,FormStatusbar,CheckField,TextField } from '../
 import { recordPanel,useToolbar } from '../../../web/shell/ControlPanel';
 import { routeByKey } from '../../../web/routes';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
-import { useId,useRef,useState,type FormEvent,type ReactNode } from 'react';
+import { useEffect,useId,useRef,useState,type FormEvent,type ReactNode } from 'react';
 import { useFinanceHeadingFocus } from './useFinanceHeadingFocus';
 import type { Me } from '../../../web/api';
 import { accessKey, permissionScope } from '../../../web/access';
@@ -64,6 +64,16 @@ function Screen({me,initialView,routeRecord,onCreate,onOpen,onBack}:{me:Me;initi
  const listOpen=view==='list',openId=view==='list'||view==='new'?null:view;
  const [tab,setTab]=useState<Tab>(expenseReadGrant(me)?'expense':'ad'),[input,setInput]=useState(initialExpense),[ad,setAd]=useState(initialAd),[editing,setEditing]=useState(initialView==='new'),[cancelReason,setCancelReason]=useState(''),[review,setReview]=useState<Intent|null>(null),[adReceipt,setAdReceipt]=useState<{spend:ManualSpend;entry_id:string;label:string}|null>(null),[feedback,setFeedback]=useState<{unavailable:boolean;message:string}|null>(null),[retryChecked,setRetryChecked]=useState(false),[zeroAck,setZeroAck]=useState(false),[badField,setBadField]=useState<string|null>(null),[reconcile,setReconcile]=useState(false),[pendingTab,setPendingTab]=useState<Tab|null>(null),[base,setBase]=useState<ExpenseInput>(initialExpense);
  const [listState,setListState]=useState(initialExpenseList),[pendingList,setPendingList]=useState(false),[voidReason,setVoidReason]=useState('');
+ // ٨ ديسمبر ٢٠٢٦ — استثناء مقصود عن `8501c1f8`: النسخة الأصلية ما كانتش بتصفّر التأكيد خالص، فالبوابة بتفضل
+ // مقفولة بعد أول استخدام (أو بتفضل مفتوحة على هدف تاني). بنصفّره لما **الهدف** يتغيّر — المبلغ، أو اليوم،
+ // أو نوع السجل — مش عند كل render: التصفير على كل render بيعلّم الموظف يكبس كل مرة، والتصفير على كل حاجة بيكسر التدفق العادي.
+ const zeroTarget=review?.kind==='ad'?`${review.spend.kind}|${review.spend.amount}|${review.spend.day}`:null;
+ const zeroTargetRef=useRef<string|null>(null);
+ useEffect(()=>{
+  if(zeroTarget===null)return; // مفيش هدف معروض (رجع للفورم) — التأكيد بيفضل، ومش بنصفّره على كل render
+  if(zeroTargetRef.current!==null&&zeroTargetRef.current!==zeroTarget)setZeroAck(false);
+  zeroTargetRef.current=zeroTarget;
+ },[zeroTarget]);
  const [write]=useState(()=>createExpenseWriter(me));
  const mutation=useMutation(),reviewRef=useRef<Intent|null>(null),uncertainRef=useRef(false);
  const catalog=useResource(tab==='expense'&&!listOpen&&(openId?expenseManage(me):expenseGrant(me))?JSON.stringify(['expense-catalog',me.user.id,accessKey(me)]):null,s=>load(()=>categories(me,s)));
@@ -118,7 +128,7 @@ function Screen({me,initialView,routeRecord,onCreate,onOpen,onBack}:{me:Me;initi
   if(result.status==='success'){
    uncertainRef.current=false;reviewRef.current=null;setReview(null);
    if(result.data.kind==='expense'){const saved=result.data;if(saved.ack.expense_id!==openId)go(saved.ack.expense_id);setBase(input);setEditing(false);setCancelReason('');setVoidReason('');stored.reload();}
-   else if(i.kind==='ad')setAdReceipt({spend:i.spend,entry_id:result.data.entry_id,label:adAccounts.find(a=>a.id===i.spend.account_id)?.label??'مش متاح'});
+   else if(i.kind==='ad'){zeroTargetRef.current=null;setZeroAck(false);setAdReceipt({spend:i.spend,entry_id:result.data.entry_id,label:adAccounts.find(a=>a.id===i.spend.account_id)?.label??'مش متاح'});}
    return true;
   }else if(result.status==='uncertain'){uncertainRef.current=true;setFeedback({unavailable:true,message:'نتيجة العملية مش مؤكدة أو الاتصال مش متاح. راجع السجل قبل ما تعيد نفس الطلب، ومتعملش طلب تاني.'});}
   else if(result.status==='error'){

@@ -8,7 +8,7 @@ import { ARABIC_MONTHS } from '../shared/months';
 import type { Resource } from './useResource';
 import { SkeletonRows } from './pending';
 import { TableScroll } from './list/TableScroll';
-import { GENERIC_ERROR_CODE, READ_FAIL_TEXT, READ_OFFLINE_TEXT, registeredText, type UiErrorCode } from './error-text';
+import { GENERIC_ERROR_CODE, READ_FAIL_TEXT, READ_OFFLINE_TEXT, RETRY_LABEL, registeredText, type UiErrorCode } from './error-text';
 import { usePageTitle } from './page-title';
 
 export function PermissionGate({ me, permission, children }: { me: Me; permission: Permission; children: ReactNode }) {
@@ -137,7 +137,7 @@ export function ErrorState(props: ErrorStateCode | ErrorStateCause | ErrorStateM
     <p>{text}</p>
     {detail && detail.trim() && detail.trim() !== text && <p className="screen-error-detail">{detail}</p>}
     {steps.length > 0 && <ol className="screen-error-steps">{steps.map((step, i) => <li key={i}>{step}</li>)}</ol>}
-    {retry && <button type="button" className="link" onClick={retry}>تحديث البيانات</button>}
+    {retry && <button type="button" className="link" onClick={retry}>{RETRY_LABEL}</button>}
     <button type="button" className="link" aria-label="إغلاق التنبيه" onClick={() => setClosed(true)}>إغلاق</button>
   </div>;
 }

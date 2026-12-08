@@ -3,6 +3,7 @@ import { useEffect,useId,useRef,useState } from 'react';
 import { ScreenContainer, ViewContainer } from '../../../../web/ViewContainer';
 import { FormViewLayout, FormSheet, FormGrid, FormField, FormStatusbar, CheckField, TextField } from '../../../../web/form';
 import { SearchInput, useDebouncedValue } from '../../../../web/search';
+import { RETRY_LABEL, registeredText } from '../../../../shared/error-text';
 import { DateField, LabelSelect } from '../../../../web/components';
 import { useFinanceHeadingFocus } from '../useFinanceHeadingFocus';
 import { accessKey,canOpenPage } from '../../../../web/access';
@@ -25,11 +26,11 @@ import type { Discount,DraftInput,DraftView,Facts,FamilyData,InvoiceSubscription
 import { loadLocalDraft,storeLocalDraft,dropLocalDraft } from '../../../../web/local-drafts';
 import { parseHash,toHash } from '../../../../web/hash-route';
 import { Chatter,canReadChatter } from '../../../chatter/ui/Chatter';
-function Unavailable({retry}:{retry?:()=>void}){return <div className="invoice-state invoice-unavailable" role="alert"><h3>خدمة إصدار الفواتير مش متاحة</h3><p>مش قادرين نفتح إصدار الفواتير دلوقتي. جرّب تحديث الصفحة، ولو المشكلة فضلت المالك يراجع تفعيل الخدمة لحسابك. ما اتفترضتش أي مبالغ.</p>{retry&&<button type="button" className="invoice-secondary" onClick={retry}>تحديث البيانات</button>}</div>;}
+function Unavailable({retry,onBack}:{retry?:()=>void;onBack?:()=>void}){return <div className="invoice-state invoice-unavailable" role="alert"><h3>خدمة إصدار الفواتير مش متاحة</h3><p>{registeredText('invoice_unavailable')}</p><div className="invoice-actions">{retry&&<button type="button" className="invoice-secondary" onClick={retry}>{RETRY_LABEL}</button>}{onBack&&<button type="button" className="invoice-secondary" onClick={onBack}>اختيار أسرة أخرى</button>}</div></div>;}
 const reasons:Record<Reason,string>={correction:'تصحيح',duplicate:'فاتورة مكررة',service_cancelled:'إلغاء الخدمة',other:'سبب تاني'};
 // QA 5 ديسمبر (P2): الرسالة كانت بتقول «اتلغت من مكان تاني» في حالات عادية (مثلاً بعد الإرجاع لمسودة). كل حالة ليها كلامها: إيه حصل + أعمل إيه.
 function deadDraftMessage(status?:string){switch(status){case 'cancelled':return 'المسودة دي اتلغت، فمفيش حاجة قابلة للتعديل هنا. لو محتاج، ابدأ مسودة جديدة.';case 'returned':return 'الفاتورة دي اترجعت لمسودة (اتعمل لها قيد عكسي)، فمش بتتعدل من الشاشة دي. راجع الفواتير وابدأ مسودة جديدة لو محتاج تعديل.';case 'superseded':return 'المسودة دي اتحل محلها إصدار أحدث، فمش بتتعدل من هنا. افتح الإصدار الأحدث.';case 'voided':return 'الفاتورة دي ملغية، فمش بتتعدل من هنا.';default:return 'المسودة دي مبقاش فيها مسودة قابلة للتعديل. فتحنالك فورم جديد.';}}
-function ReadFailure({code,message,retry}:{code:ApiErrorCode;message:string;retry:()=>void}){return ['forbidden','not_found','csrf','unauthorized','internal'].includes(code)?<Unavailable retry={retry}/>:<ErrorState code={code} detail={message} retry={retry}/>;}
+function ReadFailure({code,message,retry,onBack}:{code:ApiErrorCode;message:string;retry:()=>void;onBack?:()=>void}){return ['forbidden','not_found','csrf','unauthorized','internal'].includes(code)?<Unavailable retry={retry} onBack={onBack}/>:<><ErrorState code={code} detail={message} retry={retry}/>{onBack&&<button type="button" className="invoice-secondary" onClick={onBack}>اختيار أسرة أخرى</button>}</>;}
 function InvoiceSteps({step}:{step:1|2|3}){return <FormStatusbar states={['1 الأسرة','2 إعداد ومعاينة','3 تأكيد وإصدار'].map((label,i)=>({key:String(i+1),label}))} activeKey={String(step)} statusLabel="خطوات إصدار الفاتورة" actionsLabel="إجراءات إصدار الفاتورة"/>;}
 function ReasonSelect({value,onChange}:{value:Reason|'';onChange:(v:Reason|'')=>void}){return <LabelSelect label="سبب التعديل أو الإلغاء" value={value} emptyLabel="اختار السبب" options={Object.entries(reasons).map(([k,v])=>({key:k,label:v}))} onChange={v=>onChange(v as Reason|'')} />;}
 function DiscountFields({label,mode,value,onMode,onValue,context}:{label:string;mode:Discount['mode'];value:string;onMode:(v:Discount['mode'])=>void;onValue:(v:string)=>void;context?:string}){
@@ -62,10 +63,10 @@ function FamilyPicker({me,onPick,restoreFocus}:{me:Me;onPick:(id:string)=>void;r
 }
 function FamilyScreen({me,id,draftId,policy:p,back,onIssued}:{me:Me;id:string;draftId?:string;policy:Policy;back:()=>void;onIssued?:(invoiceId:string)=>void}){
   const r=useResource(id,s=>familyData(me,id,s)),d=useResource(draftId??null,s=>readDraft(me,draftId!,s));
-  if(r.resource.status==='error')return <><ReadFailure code={r.resource.code} message={r.resource.message} retry={r.reload}/><button type="button" className="invoice-secondary" onClick={back}>اختيار أسرة أخرى</button></>;
+  if(r.resource.status==='error')return <ReadFailure code={r.resource.code} message={r.resource.message} retry={r.reload} onBack={back}/>;
   if(r.resource.status!=='ready')return <div className="invoice-state"><LoadingState/></div>;
   if(draftId){
-    if(d.resource.status==='error')return <><ReadFailure code={d.resource.code} message={d.resource.message} retry={d.reload}/><button type="button" className="invoice-secondary" onClick={back}>اختيار أسرة أخرى</button></>;
+    if(d.resource.status==='error')return <ReadFailure code={d.resource.code} message={d.resource.message} retry={d.reload} onBack={back}/>;
     if(d.resource.status!=='ready')return <div className="invoice-state"><LoadingState/></div>;
     const draft=d.resource.data;
     if(draft.family_id!==id)return <section className="invoice-state" role="alert"><h4>المسودة دي مش للأسرة دي</h4><p>الرابط ده بتاع مسودة لأسرة تانية. الإصدار موقوف. افتح المسودة من قائمة الفواتير.</p><button type="button" className="invoice-secondary" onClick={back}>اختيار أسرة أخرى</button></section>; // Gemini 16/ChatGPT 11: من غير المطابقة دي جهاز تاني كان ممكن يفتح شاشة إصدار على مسودة غلط

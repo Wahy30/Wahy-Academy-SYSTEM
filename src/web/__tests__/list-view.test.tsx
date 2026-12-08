@@ -165,11 +165,32 @@ it('retains specialized header and cell classes, explicit empty row class, and r
   await act(async()=>host.querySelector<HTMLButtonElement>('tbody button')!.click());expect(action).toHaveBeenCalledExactlyOnceWith('a');
 });
 
-it('compact list exposes a keyboard-focusable scrollport only while measured content overflows, retaining all columns',async()=>{
-  await act(async()=>root.render(<ListView label="السجلات" rows={rows} rowKey={r=>r.id} columns={columns}/>));const box=host.querySelector<HTMLElement>('.list-view')!;let width=300;
+it('the list exposes a keyboard-focusable scrollport only while measured content overflows, retaining all columns',async()=>{
+  // النموذج الافتراضي بقى الجدول المشترك (قرار 8 ديسمبر 2026): الحاوي اللي بيقيس الفايض هو `.screen-table-scroll` مش `.list-view` بتاع الكومبوننت القديم.
+  await act(async()=>root.render(<ListView label="السجلات" rows={rows} rowKey={r=>r.id} columns={columns}/>));const box=host.querySelector<HTMLElement>('.screen-table-scroll')!;let width=300;
   Object.defineProperty(box,'clientWidth',{configurable:true,get:()=>width});Object.defineProperty(box,'scrollWidth',{configurable:true,get:()=>600});
   await act(async()=>window.dispatchEvent(new Event('resize')));expect(box.getAttribute('role')).toBe('region');expect(box.tabIndex).toBe(0);expect(host.querySelector('.lv-scroll-hint')?.textContent).toContain('باقي الأعمدة');expect(box.querySelectorAll('thead th')).toHaveLength(2);expect(box.querySelectorAll('tbody td')).toHaveLength(4);
   width=600;await act(async()=>window.dispatchEvent(new Event('resize')));expect(box.hasAttribute('tabindex')).toBe(false);expect(host.querySelector('.lv-scroll-hint')).toBeNull();
+});
+it('خلية «تفاصيل» مش بتتولد فوق ٦٤٠px: الأعمدة كلها ظاهرة كأعمدة، فمفيش عمود زيادة في الـDOM',async()=>{
+  // قياس 7 ديسمبر 2026: عند ٧٦٨ النموذج المرن طلع ٩٦.٣px مقابل ٣٨.٣px لأن خلية «تفاصيل» كانت بتظهر كعمود.
+  // العلاج رندر شرطي مش إخفاء بـCSS (قرار 8 ديسمبر 2026) — فالتست بيشوف الـDOM مش الستايل.
+  const cols=[{key:'a',label:'أ',render:(r:Row)=>r.name},{key:'b',label:'ب',render:(r:Row)=>r.amount},{key:'c',label:'ج',render:(r:Row)=>r.id}];
+  const realMM=window.matchMedia;
+  try{
+    // jsdom افتراضيًا matchMedia مابيرجّعش matches → ديسكتوب → مفيش خلية «تفاصيل».
+    await act(async()=>root.render(<ListView label="السجلات" rows={rows} rowKey={r=>r.id} columns={cols}/>));
+    expect(host.querySelector('td.lv-more')).toBeNull();
+    expect(host.querySelectorAll('tbody tr:first-child td')).toHaveLength(3);
+    // وعلى وضع الكارت (≤٦٤٠) الخلية موجودة ومقفولة — الوصول للبيانات محفوظ.
+    window.matchMedia=((q:string)=>({matches:true,media:q,addEventListener(){},removeEventListener(){},addListener(){},removeListener(){},onchange:null,dispatchEvent(){return false;}})) as unknown as typeof window.matchMedia;
+    // مونتاج جديد: الحالة بتتقرأ وقت التركيب، مش وقت إعادة الرسم.
+    const div=document.createElement('div');document.body.appendChild(div);const cardRoot=createRoot(div);
+    await act(async()=>cardRoot.render(<ListView label="السجلات" rows={rows} rowKey={r=>r.id} columns={cols}/>));
+    const more=div.querySelector('td.lv-more');expect(more).not.toBeNull();
+    expect(more!.querySelector('details')!.hasAttribute('open')).toBe(false);
+    await act(async()=>cardRoot.unmount());div.remove();
+  } finally { window.matchMedia=realMM; }
 });
 it('kanban selection uses a dedicated touch target without opening the card',async()=>{
   const select=vi.fn(),open=vi.fn();await act(async()=>root.render(<ListView label="سجلات" rows={rows} rowKey={r=>r.id} columns={columns} selectable onSelect={select} onOpen={open} view="kanban" kanban={r=>({title:r.name})}/>));const target=host.querySelector<HTMLLabelElement>('.lv-card-select')!;expect(target.querySelector('input[type="checkbox"]')).not.toBeNull();await act(async()=>target.click());expect(select).toHaveBeenCalledExactlyOnceWith(['a']);expect(open).not.toHaveBeenCalled();

@@ -77,7 +77,7 @@ describe('screen states', () => {
     expect(host.querySelector('[role=alert]')).not.toBeNull(); expect(host.querySelector('table')).toBeNull();
     fail = false; await click('تحديث البيانات');
     expect(host.querySelector<HTMLInputElement>('table input')?.value).toBe('محادثة جديدة');
-    const table=host.querySelector('table.lv-table[aria-label="أسماء المراحل"]')!;expect(table.parentElement?.className).toContain('list-view');expect([...table.querySelectorAll('th')].map(h=>h.textContent)).toEqual(['المرحلة','الاسم المعروض','حفظ']);expect(table.querySelectorAll('tbody tr')).toHaveLength(1);
+    const table=host.querySelector('table[aria-label="أسماء المراحل"]')!;expect(table.parentElement?.className).toContain('screen-table-scroll');expect([...table.querySelectorAll('th')].map(h=>h.textContent)).toEqual(['المرحلة','الاسم المعروض','حفظ']);expect(table.querySelectorAll('tbody tr')).toHaveLength(1);
   });
   it('stage labels preserve edit, save and read-only behavior through the shared list',async()=>{
     const modified={labels:[{...stages.labels[0]!,label:'مرحلة معدلة',customized:true}]};

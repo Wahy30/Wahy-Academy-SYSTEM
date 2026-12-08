@@ -83,23 +83,32 @@
   .screen-table-scroll:not(.no-cards) tbody { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
   .screen-table-scroll:not(.no-cards) tbody tr { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; height: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: .5rem; box-shadow: var(--shadow-sm); }
   .screen-table-scroll:not(.no-cards) tbody tr::before { display: block; width: auto; text-align: start; padding: .15rem .5rem; border: 0; color: var(--brand); content: '#' counter(row); }
-  .screen-table-scroll:not(.no-cards) td { display: block; min-width: 0; max-width: 100%; overflow-wrap: anywhere; padding: .45rem .5rem; }
+  /* كل حقل على وش الكارت سطر واحد: اللابل على جنب والقيمة جنبه (قرار أحمد 8 ديسمبر 2026 — ٤ أقسام × سطرين = ٣٢٤px). */
+  .screen-table-scroll:not(.no-cards) td { display: block; min-width: 0; max-width: 100%; padding: .3rem .5rem; }
   .screen-table-scroll:not(.no-cards) td:last-child { border-bottom: 0; }
-  .screen-table-scroll:not(.no-cards) td::before { content: attr(data-label); display: block; direction: rtl; text-align: right; color: var(--muted); font-size: .76rem; font-weight: 600; margin-block-end: .15rem; }
+  .screen-table-scroll:not(.no-cards) td::before { content: attr(data-label); display: inline; color: var(--muted); font-size: .76rem; font-weight: 600; margin-inline-end: .35rem; }
   .screen-table-scroll:not(.no-cards) td button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
   /* كارت الموبايل: ٣ سطور كحد أقصى — أول عمودين ظاهرين، والباقي جوه «تفاصيل». */
   .screen-table-scroll:not(.no-cards) td[data-more] { display: none; }
   .screen-table-scroll:not(.no-cards) td.lv-more { display: block; padding: .25rem .5rem 0; }
   .screen-table-scroll:not(.no-cards) td.lv-more details > summary { cursor: pointer; color: var(--brand); font-size: .8rem; font-weight: 600; list-style: none; }
   .screen-table-scroll:not(.no-cards) td.lv-more details[open] > summary { margin-block-end: .25rem; }
-  .lv-more dl { margin: 0; display: grid; gap: .2rem; }
-  .lv-more dt { color: var(--muted); font-size: .74rem; }
-  .lv-more dd { margin: 0; font-weight: 600; }
+  /* «تفاصيل»: سطر واحد للحقل — اللابل على جنب والقيمة جنبه (قرار أحمد 8 ديسمبر 2026، من 0067). */
+  /* «مقفولة» لازم تعني مخفية فعلًا: قاعدة `display: grid` على `dl` بتغلب ستايل المتصفح اللي بيخفي محتوى `<details>` المقفول،
+     فالمحتوى كان بيترسم والكارت بيطول ٩٣px زيادة (قياس 8 ديسمبر 2026: ٣٢٤px على `lessons`). */
+  .lv-more details:not([open]) > *:not(summary) { display: none; }
+  .lv-more details[open] dl { margin: 0; display: grid; gap: .15rem; }
+  .lv-more dl > div { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: baseline; gap: .4rem; }
+  .lv-more dt { color: var(--muted); font-size: .74rem; white-space: nowrap; }
+  .lv-more dd { margin: 0; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
   /* جوه كارت الموبايل الشيب شكله زرار فورم — المرجع هنا نص، والشيب يفضل على الديسكتوب. */
   .screen-table-scroll:not(.no-cards) td button.ref-link { background: transparent; border: 0; padding: 0; min-height: 0; font-size: .82rem; font-weight: 600; color: var(--ink); max-width: 100%; overflow: visible; text-overflow: clip; white-space: normal; }
   /* الخلية الفاضية مش بتترسم: الكومبوننت بيعلّمها data-empty. */
+  /* سطر واحد بـellipsis: الطول هو اللي بيتحكم في عدد الكروت اللي بتشوفها. */
+  .screen-table-scroll:not(.no-cards) td:not(.lv-more) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .screen-table-scroll:not(.no-cards) td:has(> [data-empty-cell]:only-child) { display: none; }
 }
+
 
 .billing-scroll .screen-table-scroll { border: 0; box-shadow: none; border-radius: 0; }
 

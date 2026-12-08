@@ -82,7 +82,12 @@ it.each([
     expect(declaration(rules,prefix+' tbody','grid-template-columns')).toBe('minmax(0, 1fr)');
     expect(declaration(rules,prefix+' tbody tr','display')).toBe('grid');
     expect(declaration(rules,prefix+' tbody tr','grid-template-columns')).toBe('minmax(0, 1fr)');
-    expect(declaration(rules,prefix+' td','overflow-wrap')).toBe('anywhere');
+    // قرار 8 ديسمبر 2026: وش الكارت سطر واحد لكل حقل — القيمة بتتقصّ بـellipsis بدل ما تلفّ سطرين.
+    expect(declaration(rules,prefix+' td:not(.lv-more)','white-space')).toBe('nowrap');
+    expect(declaration(rules,prefix+' td:not(.lv-more)','text-overflow')).toBe('ellipsis');
+    expect(declaration(rules,prefix+' td:not(.lv-more)','overflow')).toBe('hidden');
+    // وجوه «تفاصيل» بيلفّ عادي: القيمة الكاملة لازم تبان لما تتفتح.
+    expect(declaration(rules,'.lv-more dd','overflow-wrap')).toBe('anywhere');
     expect(declaration(rules,prefix,'overflow-x')).toBe('visible');
     const headers=Array.from(table!.querySelectorAll('thead th'),th=>th.textContent);
     const rows=Array.from(table!.querySelectorAll('tbody tr'));expect(rows).toHaveLength(2);

@@ -69,7 +69,11 @@ function openOnKey(event: KeyboardEvent<HTMLElement>, open: () => void) {
   event.preventDefault(); open();
 }
 
-export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, selectable, selected = [], onSelect, sort, onSort, view = 'list', kanban, groupBy, empty, loading, primaryColumns, rowOffset = 0, tableLayout = 'compact', tableRowClassName, tableRowLabel, footer, rowDetail, tableAdapter: TableAdapter = DataTable }: ListViewProps<T>) {
+export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, selectable, selected = [], onSelect, sort, onSort, view = 'list', kanban, groupBy, empty, loading, primaryColumns, rowOffset = 0, tableLayout = 'responsive', tableRowClassName, tableRowLabel, footer, rowDetail, tableAdapter: TableAdapter = DataTable }: ListViewProps<T>) {
+  // خلية «تفاصيل» بتتولد بس في وضع الكارت (≤٦٤٠px، نفس بريك بوينت list.css).
+  // فوق ٦٤٠ كل الأعمدة ظاهرة كأعمدة، فالخلية بتبقى عمود زيادة مش موجود في التصميم — فمش بتترندر أصلًا (قرار 7 ديسمبر 2026).
+  const [cards, setCards] = useState(() => (typeof window !== 'undefined' && window.matchMedia?.('(max-width: 640px)').matches) ?? false);
+  useEffect(() => { const q = typeof window !== 'undefined' ? window.matchMedia?.('(max-width: 640px)') : null; if (!q) return; const on = () => setCards(q.matches); q.addEventListener('change', on); return () => q.removeEventListener('change', on); }, []);
   const toggle = (id: string) => onSelect?.(selected.includes(id) ? selected.filter(x => x !== id) : [...selected, id]);
   const selectedSet = new Set(selected), pageIds = rows.map(rowKey), pageIdSet = new Set(pageIds);
   const allSelected = rows.length > 0 && pageIds.every(id => selectedSet.has(id));
@@ -133,7 +137,7 @@ export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, 
             {columns.map((c, i) => {const Cell=c.rowHeader?'th':'td';return <Cell {...c.cellData?.(row)} data-more={primaryKeys.includes(c.key)?undefined:''} scope={c.rowHeader?'row':undefined} key={c.key} data-label={c.mobileLabel === null ? undefined : c.mobileLabel ?? (responsive ? c.label : undefined)} dir={c.dir} className={[c.align === 'end' ? 'lv-end' : '', c.grow ? 'lv-grow' : '', c.cellClassName ?? ''].filter(Boolean).join(' ') || undefined}>
               {(() => { const v = i === 0 && onOpen && !onRowClick ? <button type="button" className="link" onClick={() => onOpen(row)}>{c.render(row)}</button> : c.render(row); return v == null || v === false || v === '' ? <span data-empty-cell /> : v; })()}
             </Cell>;})}
-            {moreColumns.length>0 && <td className="lv-more" colSpan={moreColumns.length}>
+            {moreColumns.length>0 && cards && <td className="lv-more" colSpan={moreColumns.length}>
               <details><summary>تفاصيل</summary>
                 <dl>{moreColumns.map(c => <div key={c.key}><dt>{c.label}</dt><dd>{c.render(row)}</dd></div>)}</dl>
               </details>

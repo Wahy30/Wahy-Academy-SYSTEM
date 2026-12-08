@@ -182,11 +182,11 @@ export function Users({ meId }: { meId: string }) {
       <div className="users-table"><ListView label="المستخدمين" rows={filtered} rowKey={u=>u.id} empty={<EmptyState message="مفيش مستخدمين على الفلتر ده. جرّب تغيّر الفلتر."/>} tableRowClassName={u=>u.active?'':'muted'} columns={[
         {key:'name',label:'الاسم',render:u=><><NameText>{u.name}</NameText> <span className="hint lv-inline-note" dir="ltr">· {u.username}</span></>},
         {key:'email',label:'الإيميل',cellClassName:'cell-wrap',dir:'ltr',render:u=><>{u.email ?? ''}{!u.email && (emailDraft?.id === u.id ? (
-                <span>
-                  <input aria-label={`إيميل ${u.name}`} placeholder="الإيميل" dir="ltr" value={emailDraft.value} onChange={(e) => setEmailDraft({ id: u.id, value: e.target.value })} />
+                <div>
+                  <TextField ariaLabel={`إيميل ${u.name}`} placeholder="الإيميل" dir="ltr" value={emailDraft.value} onChange={(v) => setEmailDraft({ id: u.id, value: v })} />
                   <ActionButton action={{ visible: true, allowed: !(patching || needsReload), reason: 'فيه تحديث شغال، استنى لما يخلص.' }} busy={patching} tone="utility" label="حفظ" onClick={() => void saveEmail(u)} />
                   <ActionButton action={LOCAL_ACTION} tone="utility" label="إلغاء" onClick={() => setEmailDraft(null)} />
-                </span>
+                </div>
               ) : (
                 <span><ActionButton action={LOCAL_ACTION} tone="utility" label="ضيف الإيميل" onClick={() => setEmailDraft({ id: u.id, value: '' })} /><span className="hint">مطلوب لاستعادة كلمة السر</span></span>
               ))}</>},

@@ -1,15 +1,11 @@
 {
   "frozen_at": "local",
-  "max": 9,
+  "max": 4,
   "note": "قايمة متجمّدة لملفات الشاشات اللي لسه بتكتب <input> خام. بتنزل بس. الرقم جنب كل ملف هو عدد المدخلات الخام فيه، وبيتأكد منه السكربت.",
   "files": [
     {
       "path": "src/modules/billing/ui/ExchangeRates.tsx",
       "inputs": 1
-    },
-    {
-      "path": "src/modules/billing/ui/Expenses.tsx",
-      "inputs": 2
     },
     {
       "path": "src/modules/billing/ui/LedgerAccounts.tsx",
@@ -20,24 +16,8 @@
       "inputs": 3
     },
     {
-      "path": "src/modules/conversations/ui/RespondioConnection.tsx",
-      "inputs": 4
-    },
-    {
       "path": "src/modules/core/ui/Login.tsx",
       "inputs": 7
-    },
-    {
-      "path": "src/modules/core/ui/Users.tsx",
-      "inputs": 1
-    },
-    {
-      "path": "src/modules/families/ui/PreapprovedMessages.tsx",
-      "inputs": 4
-    },
-    {
-      "path": "src/modules/meta/ui/MetaConnection.tsx",
-      "inputs": 2
     }
   ]
 }

@@ -173,7 +173,7 @@
    عشان عرض عمود التحديد ما يتغيرش والجدول ما يتكسرش. */
 /* (inventory) الحشو على td/th مش على الصنف لوحده: `.screen-table-scroll:not(.no-cards) td` (0,2,1)
    بيغلب `.lv-table .lv-check` (0,2,0) فالحشو كان بيتحسب 4.8px. والمقياس ١٦px مش ١٤.٥. */
-@media (max-width: 640px), (pointer: coarse) { .lv-table td.lv-check, .lv-table th.lv-check { padding-block: 16px; } }
+@media (max-width: 640px), (pointer: coarse) { .lv-table td.lv-check, .lv-table th.lv-check { padding-block: 16px; min-block-size: 44px; min-inline-size: 44px; } }
 /* كروت الموبايل مش جدول بيتسحب: التثبيت بيتلغي عشان ما يعلقش خلية فوق التانية. */
 @media (max-width: 640px) { .screen-table-scroll.mobile-cards .lv-table .lv-sticky-end, .mobile-cards .lv-sticky-end { position: static; box-shadow: none; } }
 

@@ -47,8 +47,22 @@ it('مربع التحديد في القوايم: مساحة اللمس ٤٤px ب
   // (inventory) القاعدة العامة `input, select, textarea { min-height: 40px }` بتخلي المربع ١٥×٤٠.
   expect(list).toMatch(/\.lv-table \.lv-check input\[type="checkbox"\] \{ min-height: 0; \}/);
   // (inventory) الحشو على td/th: `.screen-table-scroll:not(.no-cards) td` (0,2,1) بيغلب الصنف لوحده (0,2,0).
-  const block = mobileBlockWith(list, '.lv-table td.lv-check, .lv-table th.lv-check { padding-block: 16px; }');
-  expect(block).toMatch(/\.lv-table td\.lv-check, \.lv-table th\.lv-check \{ padding-block: 16px; \}/);
+  const block = mobileBlockWith(list, '.lv-table td.lv-check, .lv-table th.lv-check {');
+  expect(block).toMatch(/\.lv-table td\.lv-check, \.lv-table th\.lv-check \{[^}]*padding-block: 16px/);
+  // (inventory) هدف اللمس ٤٤×٤٤ في بلوك اللمس. الـCSS هو اللي بيضمنه، مش حسبة في التست:
+  // jsdom مفيهاش محرك رسم، فـ`getBoundingClientRect()` بترجع صفر وأي تست بيقيس صندوق بيكدب.
+  expect(block).toMatch(/\.lv-table td\.lv-check, \.lv-table th\.lv-check \{[^}]*min-block-size: 44px/);
+  expect(block).toMatch(/\.lv-table td\.lv-check, \.lv-table th\.lv-check \{[^}]*min-inline-size: 44px/);
+  // ومفيش قاعدة تانية على نفس الخلية بتحط `min-block-size` أو `min-height` تنافسها —
+  // الخاصية الموجودة ومغلوبة هي نفس العيب القديم (القاعدة كانت موجودة والمتصفح طبّق 4.8px).
+  const listRules = list.replace(/\/\*[\s\S]*?\*\//g, ''); // الكومنتات بتتشال قبل الفحص
+  const competing = [...listRules.matchAll(/[^{}]*\.lv-check[^{}]*\{[^}]*\}/g)]
+    .map(m => m[0])
+    .filter(rule => /min-block-size|min-height/.test(rule))
+    .filter(rule => !/min-block-size: 44px/.test(rule))
+    // القاعدة اللي بتقيس المربع نفسه (`.lv-check input`) مش الخلية — دي مش منافسة.
+    .filter(rule => !/\.lv-check\s+(input|>)/.test(rule.split('{')[0]));
+  expect(competing).toEqual([]);
   // 15px مربع + 14.5px فوق + 14.5px تحت = 44px
   expect(15 + 16 * 2).toBeGreaterThanOrEqual(44);
 });

@@ -9,6 +9,7 @@ import { Result, Table } from './parts';
 import { ListView } from '../../../web/list/ListView';
 import { EmptyState, PageHeader } from '../../../web/components';
 import { canChangePeriodLock, canReadLedgerReports } from './ledger-reports-client';
+import { ScreenContainer } from '../../../web/ViewContainer';
 
 /** أسماء الحسابات عربي (دفعة التعريب، بند ٢). الحساب المعروف بيتعرض باسمه العربي؛ وغير المعروف باسمه المخزّن، وممنوع الكود النصي. */
 
@@ -39,7 +40,7 @@ export function LedgerAccounts({ me }: { me: Me }) {
     : name.trim().length > 120 ? 'الاسم أطول من ١٢٠ حرف.' : '';
   // حاوية واحدة (قرار أحمد 8 ديسمبر 2026): البحث في شريط التحكم بدل سطر جوه البانل.
   useToolbar({ search: { label: 'بحث بالرقم أو الاسم', value: q, onChange: setQ, placeholder: '1040 أو مدينو الرسوم' } }, JSON.stringify([q, owner, busy]));
-  return <section className="billing-screen">
+  return <ScreenContainer className="billing-screen" width="reading">
     <PageHeader><p className="billing-intro">الحسابات اللي الفلوس بتتحرك فيها (نقدية، بنك، بوابة دفع، محافظ). مفيش حذف: الحساب بيتوقف بس، وحركاته القديمة تفضل. الإضافة والإيقاف للمالك بس.</p></PageHeader>
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <section className="billing-panel" aria-label="الحسابات">
@@ -65,5 +66,5 @@ export function LedgerAccounts({ me }: { me: Me }) {
       {why !== '' && <p className="hint" role="status">الزر مقفول: {why}</p>}
       <button type="button" disabled={busy || !canAdd} onClick={() => void create()}>إضافة</button>
     </section>}
-  </section>;
+  </ScreenContainer>;
 }

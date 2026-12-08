@@ -10,6 +10,7 @@ import { AGING_BUCKETS, canReadAging, loadAging, type AgingBucket, type AgingCur
 import { DateField, PageHeader, UnavailablePage } from '../../../web/components';
 import { formatDate } from '../../../web/format';
 import { useToolbar } from '../../../web/shell/ControlPanel';
+import { ScreenContainer } from '../../../web/ViewContainer';
 
 const BUCKET_LABELS: Record<AgingBucket, string> = { not_due: 'غير مستحقة', '0_30': '0–30 يوم', '31_60': '31–60 يوم', '61_90': '61–90 يوم', over_90: 'أكتر من 90 يوم' };
 // تاريخ النهاردة بتوقيت القاهرة — نفس الافتراضي على السيرفر، عشان الشاشة ما تطلبش تاريخ مختلف كل مرة.
@@ -34,7 +35,7 @@ export function AgingReport({ me }: { me: Me }) {
       <DateField label="إلى (اختياري)" value={end} onChange={setEnd} />
     </>,
   }, JSON.stringify([currency, asOf, start, end, valid]));
-  return <section className="billing-screen">
+  return <ScreenContainer className="billing-screen" width="reading">
     <PageHeader>
       <p className="billing-intro">باقي كل فاتورة غير مسددة مقسوم على شرائح حسب عدد الأيام من تاريخ الاستحقاق. الدولار والجنيه منفصلين ومبيجمعوش مع بعض. الفاتورة اللي ميعادها لسه مجاش بتظهر في شريحة «غير مستحقة» لوحدها، مش مع المتأخر.</p>
     </PageHeader>
@@ -53,5 +54,5 @@ export function AgingReport({ me }: { me: Me }) {
         ]} footer={<tr><th scope="row">الإجمالي العام</th>{AGING_BUCKETS.map((b) => <td key={b}><Money amount={r.totals[b]} currency={currency} /></td>)}<td><Money amount={r.totals.total} currency={currency} /></td><td>{r.invoice_count.toLocaleString('en-US')}</td></tr>}/>}
       </>}</Result>}
     </section>
-  </section>;
+  </ScreenContainer>;
 }

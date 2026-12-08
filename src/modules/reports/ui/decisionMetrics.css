@@ -1,6 +1,6 @@
 /* proposed by engineer, ChatGPT and Gemini; owners have NOT seen it */
 /* Mobile-first, scoped to the report; reuse gold/cream tokens and shared card/state styles. */
-.decision-screen { min-width: 0; max-width: 80rem; margin-inline: auto; line-height: 1.65; overflow-wrap: anywhere; }
+.decision-screen { min-width: 0; line-height: 1.65; overflow-wrap: anywhere; }
 .decision-screen .screen-heading > div { min-width: 0; }
 .decision-screen .screen-heading p, .decision-screen .hint { margin-block: .35rem; }
 .decision-period { overflow-wrap: anywhere; }

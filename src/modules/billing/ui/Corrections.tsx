@@ -22,6 +22,7 @@ type Setup = { enabled: boolean; requesters: { id: string; name: string; role: s
 // تسميات أسباب العكس والمرتجع بقت من ملف مشترك واحد (مراجعة 7 ديسمبر 2026).
 import { REVERSAL_REASONS, REFUND_REASONS } from './reversal-reasons';
 import { EmptyState, LabelSelect, UnavailablePage } from '../../../web/components';
+import { ScreenContainer } from '../../../web/ViewContainer';
 // QA-I28: plain words for why a payment reversal is refused.
 export const REVERSAL_CONFLICTS: Readonly<Record<string, string>> = {
   [REVERSAL_SELF_REASON]: 'مينفعش تعكس الدفعة دي بنفسك لأنك أنت اللي سجلتها. لازم مسؤول تاني عنده صلاحية العكس ينفذها.',
@@ -50,13 +51,13 @@ const label = (list: readonly (readonly [string, string])[], k: string) => list.
 
 export function Corrections({ me }: { me: Me }) {
   if (!canRecord(me)) return <UnavailablePage title="المدينون المتأخرون" need="محتاجة صلاحية تسجيل التصحيحات." />;
-  return <section className="billing-screen">
+  return <ScreenContainer className="billing-screen" width="reading">
     <div className="screen-heading"><div><h2>المدينون المتأخرون</h2><p className="billing-intro">الفواتير المتأخرة، وعكس دفعة اتسجلت غلط، والإشعارات الدائنة، والمرتجعات. كل خطوة بتتسجل مين عملها وإمتى، ومفيش حاجة بتتحذف.</p></div></div>
     <OverdueSection me={me} />
     <ReversalSection me={me} />
     <CreditNoteSection me={me} />
     <RefundSection me={me} />
-  </section>;
+  </ScreenContainer>;
 }
 
 function OverdueTable({label,mobileCards,children}:{label:string;mobileCards:boolean;children:ReactNode}){return <Table label={label} className="overdue-table" mobileCards={mobileCards}>{children}</Table>;}

@@ -11,6 +11,7 @@ import { formatDate } from '../../../web/format';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { createStaffMember, loadDepartments, loadStaff, reviseStaffMember, type StaffMemberBody, type StaffMemberView } from './staff-client';
 import { DateField } from '../../../web/components';
+import { ScreenContainer } from '../../../web/ViewContainer';
 
 type Draft = { name: string; job: string; phone: string; hire: string; active: boolean };
 const empty: Draft = { name: '', job: '', phone: '', hire: '', active: true };
@@ -70,7 +71,7 @@ export function Staff({ me, onOpenPayroll }: { me: Me; onOpenPayroll?: () => voi
     setBusy(true); setNotice(null);
     try { await fn(); setNotice({ ok: true, text: done }); setAdding(false); setEditing(null); staff.reload(); } catch (e) { setNotice({ ok: false, text: errorText(e) }); } finally { setBusy(false); }
   }
-  return <section className="billing-screen">
+  return <ScreenContainer className="billing-screen" width="reading">
     <div className="screen-heading"><div><h2>العاملين</h2><p className="billing-intro">بطاقة كل عامل: القسم والوظيفة والتليفون وتاريخ التعيين والحالة. المرتب بيتسجل في {onOpenPayroll ? <button type="button" className="link" onClick={onOpenPayroll}>مرتبات العاملين</button> : 'مرتبات العاملين'}، مش هنا.</p></div></div>
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <Result resource={departments.resource} reload={departments.reload}>{(depts) => <>
@@ -87,5 +88,5 @@ export function Staff({ me, onOpenPayroll }: { me: Me; onOpenPayroll?: () => voi
       ]}/>; }}</Result>
       {canEdit && editing && (() => { const m = staff.resource.status === 'ready' ? staff.resource.data.find((x) => x.id === editing) : undefined; return m ? <StaffForm key={m.id} title={'تعديل بطاقة ' + (m.display_label ?? '')} member={m} canEdit={canEdit} busy={busy} onCancel={() => setEditing(null)} onSave={(body) => void act(() => reviseStaffMember(me, m.id, m.version, body), 'اتحفظت بطاقة العامل.')} /> : null; })()}
     </>}</Result>
-  </section>;
+  </ScreenContainer>;
 }

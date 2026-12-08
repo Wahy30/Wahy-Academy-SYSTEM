@@ -12,6 +12,7 @@ import { DateField, Money, Pager, Result, Table } from './parts';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { FilterSelect } from '../../../web/control-panel/FilterControls';
 import { AD_SPEND_PAGE_SIZES, adSpendDeferReasons, canReadAdSpend, canWriteAdSpend, deferAdSpendEntry, listAdSpendEntries, postAdSpendEntry, readAdSpendEntry, type AdSpendEntryRow, type AdSpendFilter } from './ad-spend-client';
+import { ScreenContainer } from '../../../web/ViewContainer';
 
 const OWNER_ONLY = 'ترحيل الصرف الإعلاني وتأجيله مسموحين للمالك فقط.';
 const READ_ONLY = 'القراءة فقط: الترحيل والتأجيل للمالك. كلّم المالك لو فيه مستند محتاج ترحيل.';
@@ -58,7 +59,7 @@ export function AdSpend({ me }: { me: Me }) {
     } : undefined,
   }, JSON.stringify([filter, limit, cursors, list.resource.status, next, rows.length]));
   if (open) return <AdSpendDetail me={me} id={open} write={write} onBack={() => { setOpen(null); list.reload(); }} />;
-  return <section className="billing-screen">
+  return <ScreenContainer className="billing-screen" width="reading">
     <div className="screen-heading"><div><h2>الصرف الإعلاني</h2><p className="billing-intro">مستندات الصرف على حسابات المنصات: اليوم والحساب والمبلغ بعملته. الترحيل بيسجّل قيد المصروف في الدفتر.</p></div></div>
     {!write && <p className="hint" role="note">{READ_ONLY}</p>}
     {!registered && <><div className="billing-fields">{filters}</div><Pager count={cursors.length} next={next} onBack={() => { setOpen(null); setCursors((c) => c.slice(0, -1)); }} onNext={() => { if (next) { setOpen(null); setCursors((old) => [...old, next]); } }} /></>}
@@ -74,7 +75,7 @@ export function AdSpend({ me }: { me: Me }) {
     <p className="billing-table-note">الترحيل والتأجيل للمالك. التصحيح بيتم بمستند تسوية جديد، مش بتعديل مستند مرحّل.</p>
     {!write && <DisabledReason id="ad-spend-read-only">{OWNER_ONLY}</DisabledReason>}
     <span {...reasonAttrs(write ? null : OWNER_ONLY, 'ad-spend-read-only')} />
-  </section>;
+  </ScreenContainer>;
 }
 
 function AdSpendDetail({ me, id, write, onBack }: { me: Me; id: string; write: boolean; onBack: () => void }) {
@@ -92,7 +93,7 @@ function AdSpendDetail({ me, id, write, onBack }: { me: Me; id: string; write: b
     catch (e) { setNotice({ ok: false, text: errorText(e) }); }
     finally { setBusy(false); }
   }
-  return <section className="billing-screen">
+  return <ScreenContainer className="billing-screen" width="reading">
     <div className="screen-heading"><div><h2>مستند صرف إعلاني</h2><p className="billing-intro">مستند واحد بقيده المحاسبي لو اترحّل.</p></div><button type="button" className="billing-secondary" onClick={onBack}>رجوع للقايمة</button></div>
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <Result resource={detail.resource} reload={detail.reload}>{(r) => <>
@@ -118,5 +119,5 @@ function AdSpendDetail({ me, id, write, onBack }: { me: Me; id: string; write: b
       </>}
       {!write && <p className="hint" role="note">{READ_ONLY}</p>}
     </>}</Result>
-  </section>;
+  </ScreenContainer>;
 }

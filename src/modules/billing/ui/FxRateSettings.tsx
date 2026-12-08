@@ -9,6 +9,7 @@ import { canChangePeriodLock, canReadLedgerScreen } from './ledger-reports-clien
 import { scaleRate, showRate } from './ExchangeRates';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { DateField, EmptyState, UnavailablePage } from '../../../web/components';
+import { ScreenContainer } from '../../../web/ViewContainer';
 
 interface Src { code: string; label: string; url: string; attribution: { text: string; url: string } | null; enabled: boolean; updated_at: string | null }
 interface Sources { sources: Src[]; last_rate: { effective_date: string; rate_scaled: number; status: string; source: string } | null }
@@ -34,7 +35,7 @@ export function FxRateSettings({ me }: { me: Me }) {
     try { const r = await api<{ ok: boolean; rate_scaled: number | null; error: string | null }>('POST', '/billing/fx-sources/test', { code }); setTests((t) => ({ ...t, [code]: r.ok && r.rate_scaled ? 'شغال: 1 USD = ' + showRate(r.rate_scaled, 1_000_000) + ' EGP' : 'مش شغال (' + (r.error ?? '') + ')' })); }
     catch (e) { setTests((t) => ({ ...t, [code]: errorText(e) })); }
   };
-  return <section className="billing-screen">
+  return <ScreenContainer className="billing-screen" width="reading">
     {!owner && <p className="billing-notice" role="status">الكتابة في الشاشة دي للمالك بس — اللي ظاهر لحسابك للقراءة.</p>}
     <div className="screen-heading"><div><h2>مصدر سعر الصرف</h2><p className="billing-intro">السعر بيتجاب تلقائي مرة في اليوم من مصدرين متفقين (فرق أقل من 1%). لو اتغيّر أكتر من 3% بيتوقف لحد ما المالك يأكده. لازم مصدرين على الأقل يفضلوا شغالين. الدولار والجنيه مش بيتجمعوا.</p></div></div>
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
@@ -62,5 +63,5 @@ export function FxRateSettings({ me }: { me: Me }) {
         <button type="button" disabled={!owner || busy || scaled === null || ref.trim().length < 3 || !/^\d{4}-\d{2}-\d{2}$/.test(day)} {...reasonAttrs(manualReason, 'fx-manual-reason')} onClick={() => void run(async () => { await api('POST', '/billing/exchange-rates/manual', { effective_date: day, rate: scaled! / 1_000_000, source: src, reference: ref.trim(), confirm_large_change: big, idempotency_key: manualKey.current }); manualKey.current = crypto.randomUUID(); setRate(''); setRef(''); setBig(false); }, 'اتسجّل السعر اليدوي.')}>تسجيل السعر</button>{manualReason && <DisabledReason id="fx-manual-reason">{manualReason}</DisabledReason>}
       </section>
     </>}</Result>
-  </section>;
+  </ScreenContainer>;
 }

@@ -77,7 +77,7 @@ export function DecisionMetrics() {
   });
   const trials = data?.attended_trials;
   const hasTrials = trials !== undefined && validValue(trials) && trials.value! >= 0;
-  return <ScreenContainer className="decision-screen" dir="rtl" label="لوحة القرارات">
+  return <ScreenContainer className="decision-screen" width="reading" maxWidth="80rem" dir="rtl" label="لوحة القرارات">
     <PageHeader action={<button type="button" className="link" onClick={reload}>تحديث المؤشرات</button>}><p className="hint">اقتصاد اكتساب الأسر وقيمتها المحققة</p></PageHeader>
     <MonthField label="الشهر (بتوقيت القاهرة)" value={month} onChange={setMonth} />
     {(resource.status === 'idle' || resource.status === 'loading') && <div className="card"><LoadingState /></div>}

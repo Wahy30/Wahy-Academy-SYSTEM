@@ -32,6 +32,22 @@ describe('weekly, monthly and system health screens',()=>{
   beforeEach(()=>{vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);host=document.createElement('div');document.body.append(host);root=createRoot(host);});
   afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();});
   const signal=()=>new AbortController().signal;
+  // ٨ ديسمبر ٢٠٢٦: «فشلت نهائيًا: 10 · مستنية إعادة: 0» كانت بتقرا كأن مفيش مشكلة. اللي فشل نهائيًا خلاص مش هيتعاد.
+  it('dead events say they are finished and will not retry, not a reassuring zero', async () => {
+    const fetch = vi.fn(async (url: string) => {
+      const r = await backend(url); if (!url.includes('/reports/system-health')) return r;
+      const j = await r.json() as any; j.events = { ...j.events, failed_count: 10, retryable_failed_count: 0 };
+      return response(j);
+    });
+    vi.stubGlobal('fetch', fetch);
+    await act(async () => root.render(<SystemHealth me={me('owner')} />));
+    await act(async () => {});
+    expect(host.querySelector('[data-events]')?.textContent).toContain('فشلت نهائيًا: 10 (خلصت، ومش هتتعاد لوحدها)');
+    const note = host.querySelector('[data-events-dead]')?.textContent ?? '';
+    expect(note).toContain('مش هيعيدها لوحده');
+    expect(note).toContain('مستنية إعادة');
+    expect(note).toContain('يعيده بالإيد');
+  });
   it('first-conversation basis sends basis and reads the cohort; an unavailable summary is null, not zero',async()=>{
     const fetch=vi.fn(async(url:string)=>backend(url));vi.stubGlobal('fetch',fetch);
     const f=await loadFunnel(me('owner'),'2026-11-01','2026-11-29',signal(),'first_conversation');

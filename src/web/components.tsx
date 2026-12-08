@@ -54,10 +54,15 @@ export function FileField({ label, accept, disabled, onFile }: { label: string; 
   </div>;
 }
 export function FilterBar({ children }: { children: ReactNode }) { return <div className="screen-filters">{children}</div>; }
-/** درجات معنى واحد لكل السيستم (قرار 7 ديسمبر 2026): أخضر = شغال/خلص · أصفر = محتاج انتباه · أحمر = ملغي/مرفوض · تيل = حالة خاصة · رمادي = محايد/لسه. */
+/** خمس درجات معنى لكل السيستم (قرار ٨ ديسمبر ٢٠٢٦): أخضر = شغال/خلص · أصفر = محتاج انتباه · أحمر = ملغي/مرفوض · أزرق = معلوماتي · رمادي = محايد/لسه. */
 export type { BadgeTone } from './status/tones';
-import type { BadgeTone } from './status/tones';
-export function StatusBadge({ children, tone }: { children: ReactNode; tone?: BadgeTone }) { return <span className="screen-badge" data-tone={tone ?? 'neutral'}>{children}</span>; }
+import type { BadgeEmphasis, BadgeSize, BadgeTone } from './status/tones';
+/**
+ * الشارة الواحدة: خمس درجات وثلاث أحجام، واللون من tokens.css — مفيش لون شارة في أي شاشة.
+ * soft هو الافتراضي في كل مكان. `emphasis="solid"` محجوز لحالة السجل في هيدره: واحدة في الصفحة،
+ * وممنوع على خلية في جدول أو صف في قايمة (الاختبار status-badge-one-family بيحرس ده).
+ */
+export function StatusBadge({ children, tone, size = 'sm', emphasis = 'soft', title }: { children: ReactNode; tone?: BadgeTone; size?: BadgeSize; emphasis?: BadgeEmphasis; title?: string }) { return <span className="screen-badge" data-tone={tone ?? 'neutral'} data-size={size} data-emphasis={emphasis} title={title}>{children}</span>; }
 /** نفس الشكل بالحرف — الصفوف بقت من SkeletonRows المشتركة (مرحلة D) عشان أي جدول يستخدمها لوحده. */
 export function LoadingState() {
   // على صفحات الليست المحتوى بعرض الشاشة، فالهوامش الجانبية بتيجي من الكومبوننت نفسه مش من قاعدة على html.

@@ -8,12 +8,12 @@
  * (نشط أخضر · موقوف مؤقتًا أصفر · موقوف أحمر) — عشان يتفرّقوا بالعين.
  */
 import type { ReactNode } from 'react';
-import { badgeTone, type StatusTone } from './tones';
+import { badgeTone, type BadgeSize, type StatusTone } from './tones';
 import './status-pill.css';
 
-export type { DocumentTone, RequestTone, SubscriptionTone, StatusTone } from './tones';
+export type { BadgeEmphasis, BadgeSize, DocumentTone, RequestTone, SubscriptionTone, StatusTone } from './tones';
 
-export function StatusPill({ tone, children, title }: { tone?: StatusTone; children: ReactNode; title?: string }) {
+export function StatusPill({ tone, children, size = 'sm', title }: { tone?: StatusTone; children: ReactNode; size?: BadgeSize; title?: string }) {
   // الدرجة من الخريطة الواحدة — مفيش `data-family` تاني: نفس الحالة بتطلع بنفس الدرجة في كل شاشة.
-  return <span className="status-pill" data-tone={badgeTone(tone)} title={title}>{children}</span>;
+  return <span className="status-pill" data-tone={badgeTone(tone)} data-size={size} title={title}>{children}</span>;
 }

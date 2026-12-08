@@ -60,6 +60,45 @@
   --c-error: #ba1a1a;
   --c-error-container: #ffdad6;
 
+  /* ---------- الشارات: عائلة واحدة، خمس درجات (قرار ٨ ديسمبر ٢٠٢٦) ----------
+     الدرجة بتعني الحالة مش الشاشة: أخضر = شغال/خلص · أصفر = محتاج انتباه · أحمر = ملغي/مرفوض ·
+     أزرق = معلوماتي · رمادي = محايد/لسه. أي شارة في أي شاشة بتاخد درجتها من هنا ومفيش لون شارة في أي ملف تاني.
+     soft (خلفية فاتحة + إطار + حبر) هو الافتراضي في كل مكان.
+     solid محجوز لحالة السجل في هيدره بس — واحدة في الصفحة، وممنوع على خلية في جدول أو صف في قايمة. */
+  --status-success-bg: var(--c-paid-bg);
+  --status-success-border: var(--c-paid-border);
+  --status-success-ink: var(--c-paid-text);
+  --status-warning-bg: var(--c-pending-bg);
+  --status-warning-border: var(--c-pending-border);
+  --status-warning-ink: var(--c-pending-text);
+  --status-danger-bg: var(--c-error-container);
+  --status-danger-border: var(--c-critical-border);
+  --status-danger-ink: var(--c-critical-text);
+  --status-info-bg: var(--c-info-bg);
+  --status-info-border: var(--c-info-border);
+  --status-info-ink: var(--c-info-text);
+  --status-neutral-bg: var(--c-tray);
+  --status-neutral-border: var(--c-border);
+  --status-neutral-ink: var(--c-ghost);
+  /* الصلب: خلفية الدرجة = نفس حبر الدرجة (تباين ٦.٩–٨.٦ مع الأبيض)، مش لون جديد. */
+  --status-success-solid-bg: var(--c-paid-text);
+  --status-warning-solid-bg: var(--c-pending-text);
+  --status-danger-solid-bg: var(--c-critical-text);
+  --status-info-solid-bg: var(--c-info-text);
+  --status-neutral-solid-bg: var(--c-ghost);
+  --status-solid-ink: var(--c-on-primary);
+
+  /* أحجام الشارة: sm = خلية جدول أو صف قايمة · md = هيدر سجل أو عنوان كارت · count = عدّاد رقمي */
+  --status-h-sm: 22px;
+  --status-h-md: 26px;
+  --status-h-count: 18px;
+  --status-font-sm: var(--font-size-table);
+  --status-font-md: var(--font-size-body);
+  --status-font-count: 11px;
+  --status-pad-x: .55rem;
+  --status-pad-x-count: .3rem;
+  --status-radius: 999px;
+
   /* ---------- طبقات ---------- */
   --c-scrim: rgba(13, 47, 40, 0.35);
   --c-shadow-1: rgba(15, 23, 42, 0.06);

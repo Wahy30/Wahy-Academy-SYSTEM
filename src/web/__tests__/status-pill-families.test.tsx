@@ -6,18 +6,23 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { StatusPill } from '../status/StatusPill';
+import { TONE_OF } from '../status/tones';
 
 let host: HTMLDivElement, root: Root;
 afterEach(() => { act(() => root?.unmount()); host?.remove(); vi.unstubAllGlobals(); });
 const css = readFileSync('src/web/status/status-pill.css', 'utf8');
-// الألوان بقت توكنز في tokens.css (مرحلة الألوان، 7 ديسمبر 2026). الاختبار بيقارن القيم بعد الفك.
+// كل اللون بقى في tokens.css (قرار ٨ ديسمبر ٢٠٢٦): الشارة بتشاور على `--status-*` واللي بيشاور على `--c-*`.
+// الاختبار بيفك السلسلة كلها ويقارن القيمة النهائية، عشان يفضل بيحرس اللون الحقيقي مش اسم المتغير.
 const tokensCss = readFileSync('src/web/tokens.css', 'utf8');
+const declared = new Map<string, string>();
+for (const m of tokensCss.matchAll(/(--[a-zA-Z0-9-]+)\s*:\s*([^;]+);/g)) declared.set(m[1]!, m[2]!.trim());
+const resolveVars = (s: string, depth = 0): string => depth > 6 ? s
+  : s.replace(/var\((--[a-z0-9-]+)\)/g, (_, n: string) => resolveVars(declared.get(n) ?? `var(${n})`, depth + 1));
 const tok = (name: string) => {
-  const m = new RegExp(`--${name}:\\s*(#[0-9a-f]{3,8})`, 'i').exec(tokensCss);
-  if (!m) throw new Error('token not found: ' + name);
-  return m[1]!.toLowerCase();
+  const value = resolveVars(`var(--${name})`).trim();
+  if (!/^#[0-9a-f]{3,8}$/i.test(value)) throw new Error('token is not a literal colour: ' + name + ' = ' + value);
+  return value.toLowerCase();
 };
-const resolve = (s: string) => s.replace(/var\(--(c-[a-z-]+)\)/g, (_, n: string) => tok(n));
 // بيقبل القاعدة سواء كانت لوحدها أو في قايمة محدّدات (`.status-pill, .screen-badge {`).
 const raw = (sel: string) => {
   const m = new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*[,{]').exec(css);
@@ -25,25 +30,28 @@ const raw = (sel: string) => {
   const open = css.indexOf('{', m.index), close = css.indexOf('}', open);
   return css.slice(open + 1, close).replace(/\s+/g, ' ').trim();
 };
-const block = (sel: string) => resolve(raw(sel));
+const block = (sel: string) => resolveVars(raw(sel));
 
-it('مقاس واحد للوسم في كل الشاشات — متغيّر واحد بس', () => {
-  expect(css.match(/--status-pill-height:/g)).toHaveLength(1);
-  expect(css.match(/--status-pill-font:/g)).toHaveLength(1);
-  const base = block('.status-pill');
-  expect(base).toContain('min-block-size: var(--status-pill-height)');
-  expect(base).toContain('font-size: var(--status-pill-font)');
+it('مقاس واحد للوسم في كل الشاشات — تعريف واحد لكل مقاس في tokens.css', () => {
+  for (const name of ['--status-h-sm', '--status-h-md', '--status-h-count', '--status-font-sm', '--status-font-md', '--status-font-count'])
+    expect(tokensCss.match(new RegExp(`${name}:`, 'g')), name).toHaveLength(1);
+  const base = raw('.status-pill');
+  expect(base).toContain('--status-h: var(--status-h-sm)');
+  expect(base).toContain('--status-font: var(--status-font-sm)');
+  expect(base).toContain('min-block-size: var(--status-h)');
+  expect(base).toContain('font-size: var(--status-font)');
   // الوسم الموحّد بارتفاع ثابت، والغلاف القديم بيطول لو النص لف على سطرين.
-  expect(css).toContain('.status-pill { height: var(--status-pill-height); }');
+  expect(css).toContain('.status-pill { height: var(--status-h); }');
 });
 
 it('اللون المحايد ثابت في الكومبوننت مش من باليتة الصفحة (مفيش إطار بيج في الفواتير)', () => {
-  const base = block('.status-pill');
-  expect(raw('.status-pill')).toContain('--status-pill-border: var(--c-border)');
-  expect(raw('.status-pill')).toContain('--status-pill-bg: var(--c-canvas)');
-  expect(raw('.status-pill')).toContain('--status-pill-ink: var(--c-text)');
-  // مش من باليتة الصفحة: مفيش var(--border) ولا أي متغيّر بيتقلب من الشاشة.
-  expect(raw('.status-pill')).not.toContain('var(--border)');
+  const base = raw('.status-pill');
+  expect(base).toContain('--status-bg: var(--status-neutral-bg)');
+  expect(base).toContain('--status-line: var(--status-neutral-border)');
+  expect(base).toContain('--status-ink: var(--status-neutral-ink)');
+  // مش من باليتة الصفحة: مفيش متغيّر بيتقلب من الشاشة.
+  expect(base).not.toContain('var(--border)');
+  expect(base).not.toContain('var(--warning-soft)');
 });
 
 // قرار مالك محمي (٧ ديسمبر 2026): التلات حالات ليهم تلات درجات مختلفة — متوحّدوش على درجة واحدة.
@@ -59,10 +67,13 @@ it('الاشتراكات: التلات حالات مختلفة بصريًا — 
   expect(stopped).toContain(tok('c-error-container'));
 });
 
-it('«صادرة» و«مسددة بالكامل» درجة واحدة، و«مسودة» و«معلوماتي» درجة واحدة', () => {
+it('«صادرة» و«مسددة بالكامل» درجة واحدة، و«مسودة» محايد مش أزرق', () => {
   expect(block('.status-pill[data-tone=success]')).toBe(block('.screen-badge[data-tone=success]'));
-  // قرار 8 ديسمبر 2026: الدرجة بتعني الحالة مش الشاشة — مسودة المستند ومعلوماتي التسوية نفس الأزرق.
+  // قرار 8 ديسمبر 2026: الدرجة بتعني الحالة مش الشاشة — نفس الحالة بنفس القيم في الوسم والشارة.
   expect(block('.status-pill[data-tone=info]')).toBe(block('.screen-badge[data-tone=info]'));
+  // قرار ٨ ديسمبر ٢٠٢٦: «مسودة» محايد — السيان #17a2b8 كان لون سادس، والأزرق المعلوماتي مش معناها.
+  expect(TONE_OF.draft).toBe('neutral');
+  expect(block('.status-pill[data-tone=info]')).not.toBe(block('.status-pill[data-tone=neutral]'));
   // قرار أحمد 7 ديسمبر 2026: «ملغاة» محايدة (مقفولة، مش مشكلة) و«خطر» على Critical — لازم يفضلوا متفرقين.
   expect(block('.status-pill[data-tone=neutral]')).not.toBe(block('.status-pill[data-tone=danger]'));
   expect(block('.status-pill[data-tone=neutral]')).toContain(tok('c-tray'));

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { WEEKDAYS } from './labels';
-import { ARABIC_MONTHS } from '../shared/months';
+import { WEEKDAYS } from '../labels';
+import { ARABIC_MONTHS } from '../../shared/months';
 import './date-picker.css';
 
 /** تقويم عربي RTL للكمبوننت المشترك (`DateField` في components.tsx).

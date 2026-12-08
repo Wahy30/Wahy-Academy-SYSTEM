@@ -1,23 +1,18 @@
+import { Panel, PageHeader, EmptyState, ActionButton, LinkButton, AddButton, DateField, ScreenContainer, useConfirm, LabelSelect } from '../../../web/ui';
+import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import './billing.css';
 import { useEffect, useRef, useState } from 'react';
 import { errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
-import { PageHeader, EmptyState } from '../../../web/components';
 import { ListView } from '../../../web/list/ListView';
-import { ActionButton, LinkButton, AddButton } from '../../../web/actions';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { browserSearchKey } from '../../../shared/search';
 import { Result, Table } from './parts';
 import { formatDate } from '../../../web/format';
-import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { createStaffMember, loadDepartments, loadStaff, reviseStaffMember, type StaffMemberBody, type StaffMemberView } from './staff-client';
-import { DateField } from '../../../web/components';
-import { ScreenContainer } from '../../../web/ViewContainer';
-import { useConfirm } from '../../../web/dialog';
 import { usePanelHistory } from '../../../web/use-panel-history';
 import { FormNotices, CheckField } from '../../../web/form';
 import { TextField } from '../../../web/form';
-import { LabelSelect } from '../../../web/components';
 
 type Draft = { name: string; job: string; phone: string; hire: string; active: boolean };
 const empty: Draft = { name: '', job: '', phone: '', hire: '', active: true };
@@ -43,7 +38,7 @@ export function StaffForm({ title, member, canEdit, busy, onSave, onCancel, onDi
     if (reason) { focusMissing(); return; }
     onSave({ display_label: linked ? undefined : d.name.trim(), job_title: d.job.trim() || null, phone: d.phone.trim() || null, hire_date: d.hire.trim() || null, active: d.active ? 1 : 0 });
   }
-  return <form ref={formRef} noValidate className="billing-form billing-panel" onSubmit={submit}>
+  return <Panel as="form" variant="billing" ref={formRef} noValidate className="billing-form" onSubmit={submit}>
     <fieldset disabled={!canEdit || busy}><legend>{title}</legend>
       <div className="billing-fields">
         <TextField label="اسم العامل" value={d.name} disabled={linked} maxLength={120} onChange={(v) => setD((s) => ({ ...s, name: v }))} />
@@ -54,11 +49,11 @@ export function StaffForm({ title, member, canEdit, busy, onSave, onCancel, onDi
       </div>
       {reason && <DisabledReason id="staff-reason">{reason}</DisabledReason>}
       <div className="billing-form-footer">
-        <button type="submit" disabled={!canEdit || busy} {...reasonAttrs(reason, 'staff-reason')}>{member ? 'حفظ التعديل' : 'إضافة العامل'}</button>
+        <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(!canEdit || busy) }} type="submit" {...reasonAttrs(reason, 'staff-reason')} label={<>{member ? 'حفظ التعديل' : 'إضافة العامل'}</>} />
         {onCancel && <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" action={{ visible: true, allowed: !(busy) }} label={<>إلغاء</>} onClick={onCancel} />}
       </div>
     </fieldset>
-  </form>;
+  </Panel>;
 }
 
 export function Staff({ me, onOpenPayroll }: { me: Me; onOpenPayroll?: () => void }) {

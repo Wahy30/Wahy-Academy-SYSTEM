@@ -1,9 +1,9 @@
+import { ActionButton, type BadgeTone } from '../ui';
 import { Children, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ReasonLinesContext, type ReasonLine } from '../reason-lines';
 import './statusbar.css';
 
 import type { FormStatusStep } from './form-status-types';
-import type { BadgeTone } from '../status/tones';
 export type { FormStatusStep };
 export type FormStatusbarProps<K extends string> = { states: readonly FormStatusStep<K>[]; activeKey: K; statusLabel: string; actionsLabel: string; children?: ReactNode;
   /** درجة الحالة الحالية (باتش ب، قرار ٨ ديسمبر ٢٠٢٦): الحالة النشطة في هيدر السجل هي المكان الوحيد اللي بيلبس الصلب. */
@@ -67,7 +67,7 @@ export function FormStatusbar<K extends string>({ states, activeKey, statusLabel
       </ol>}
     {badge ? <span className="wahy-form-status-badge" role="status">{badge}</span> : null}
     {hasActions && <>
-      <button ref={toggle} type="button" className="wahy-form-actions-toggle" aria-expanded={expanded} aria-controls={actionsId} onClick={() => setOpen(v => !v)}>{expanded ? 'إخفاء الإجراءات' : 'إجراءات'}</button>
+      <ActionButton shape="legacy" reasonVisible={false} buttonRef={toggle} className="wahy-form-actions-toggle" aria-expanded={expanded} aria-controls={actionsId} onClick={() => setOpen(v => !v)} label={<>{expanded ? 'إخفاء الإجراءات' : 'إجراءات'}</>} />
       <div className="wahy-form-state-actions" id={actionsId} role="group" aria-label={actionsLabel}>
         <ReasonLinesContext.Provider value={register}>{children}</ReasonLinesContext.Provider>
       </div>

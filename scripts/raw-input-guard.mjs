@@ -37,7 +37,7 @@ const RAW = {
 // القايمة مسجّلة في الكود مش في ملف بيانات، وكل اسم معاه سببه — أي توسيع ليها بيبان في الـdiff
 // وبيتراجع. مفيش استثناء لشاشة ولا لغلاف في الشل.
 const PRIMITIVES = new Map([
-  ['src/web/components.tsx', 'المصدر الوحيد للـmarkup المشترك: LabelSelect · DateField · MonthYear · WeekdayPicker'],
+  ['src/web/ui/components.tsx', 'المصدر الوحيد للـmarkup المشترك: LabelSelect · DateField · MonthYear · WeekdayPicker'],
   ['src/web/form/TextField.tsx', 'الـprimitive نفسه — بيرسم <input> لكل شاشة'],
   ['src/web/form/TextArea.tsx', 'الـprimitive نفسه — بيرسم <textarea>'],
   ['src/web/form/CheckField.tsx', 'الـprimitive نفسه — بيرسم <input type="checkbox">'],

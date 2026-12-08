@@ -1,5 +1,4 @@
-import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
-import { ResumeAfterReview } from '../../../web/actions/ResumeAfterReview';
+import { Panel, ActionButton, LOCAL_ACTION, ResumeAfterReview, NameText, EmptyState, ErrorState, LoadingState, StatusBadge, useConfirm, LinkButton } from '../../../web/ui';
 import { FamilyPaymentRequest } from '../../billing/ui/FamilyPaymentRequest';
 import { FamilyStatement } from '../../billing/ui/FamilyStatement';
 import { FamilyPayLinks } from '../../paylinks/ui/FamilyPayLinks';
@@ -8,7 +7,6 @@ import type { Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { zoneText } from '../../../web/format';
 import { useMutation } from '../../../web/useMutation';
-import { NameText, EmptyState, ErrorState, LoadingState, StatusBadge } from '../../../web/components';
 import { REASON_TEXT } from '../../../shared/reason-text';
 import { labelFor, languageLabel, nextStepLabel } from '../../../web/labels';
 import { formatInstant } from '../../../web/format';
@@ -19,12 +17,10 @@ import { FamilyChildren } from './FamilyChildren';
 import { FamilyQualification } from './FamilyQualification';
 import { FamilyPhase2 } from './FamilyPhase2';
 import { recordPanel, useToolbar } from '../../../web/shell/ControlPanel';
-import { useConfirm } from '../../../web/dialog';
 import { ChatterAside } from '../../chatter/ui/ChatterAside';
 import { canReadChatter } from '../../chatter/ui/Chatter';
 import { FormViewLayout, FormSheet } from '../../../web/form';
 import { changeFamily, editFamily, getFamily, readFamilies, seePhones, versioned, PRIORITY_LABELS, type Change, type FamilyLabels } from './client';
-import { LinkButton } from '../../../web/actions';
 // مقياس 7 ديسمبر: المراحل مسار مش حالة — كلها محايد، والمراحل المكتملة بس تيل.
 const STAGE_TONES: Record<string, 'neutral' | 'info'> = { paid: 'info', active: 'info' };
 
@@ -69,11 +65,11 @@ export function FamilyDetail({me,id,labels,onBack,onOpenInvoice,onOpenStatement}
     {notice&&!duplicateName&&<p className="note" role="status">{notice}</p>}
     {duplicateName&&!mutation.pending&&<p className="hint" role="status">الاسم متكرر — الإضافة محتاجة تأكيدك.</p>}
     {mutation.uncertain&&<ErrorState code={mutation.code ?? 'result_uncertain'}/>}
-    {mutation.uncertain&&!reviewing&&<button type="button" onClick={()=>{edit.closePanel();setReviewing(true);reload();}}>مراجعة البيانات من النظام</button>}
+    {mutation.uncertain&&!reviewing&&<ActionButton shape="legacy" reasonVisible={false} onClick={()=>{edit.closePanel();setReviewing(true);reload();}} label={<>مراجعة البيانات من النظام</>} />}
     {mutation.uncertain&&reviewing&&resource.status==='ready'&&<ResumeAfterReview kind="edit" onResume={()=>{mutation.resetAfterReview();setReviewing(false);}}/>}
     {resource.status==='idle'&&<EmptyState message="الصفحة مش متاحة."/>}{resource.status==='loading'&&<LoadingState/>}{resource.status==='error'&&<ErrorState message={resource.message} retry={reload}/>}
     {resource.status==='ready'&&(()=>{const {family:f,contacts,children,qualification_answers,objections}=resource.data,phones=seePhones(me),writable=editFamily(me,f)&&phones,busy=mutation.pending||mutation.uncertain;
-      return <><section className="card"><div className="screen-heading"><div><h3><NameText>{f.parent_name??'أسرة بدون اسم'}</NameText></h3><StatusBadge tone={STAGE_TONES[f.stage_key]}>{labelFor(labels.stages,f.stage_key)}</StatusBadge> {f.anonymized_at&&<StatusBadge tone="info">مخفية الهوية</StatusBadge>} {f.out_of_market&&<StatusBadge tone="neutral">خارج السوق</StatusBadge>} {f.contact_opt_out&&<StatusBadge tone="warning">عدم التواصل</StatusBadge>}</div>{writable&&<ActionButton shape="legacy" reasonVisible={false} className="primary-action" action={{ visible: true, allowed: !(busy) }} label={<>تعديل الأسرة</>} onClick={()=>edit.openPanel('family')} />}</div>
+      return <><Panel><div className="screen-heading"><div><h3><NameText>{f.parent_name??'أسرة بدون اسم'}</NameText></h3><StatusBadge tone={STAGE_TONES[f.stage_key]}>{labelFor(labels.stages,f.stage_key)}</StatusBadge> {f.anonymized_at&&<StatusBadge tone="info">مخفية الهوية</StatusBadge>} {f.out_of_market&&<StatusBadge tone="neutral">خارج السوق</StatusBadge>} {f.contact_opt_out&&<StatusBadge tone="warning">عدم التواصل</StatusBadge>}</div>{writable&&<ActionButton shape="legacy" reasonVisible={false} className="primary-action" action={{ visible: true, allowed: !(busy) }} label={<>تعديل الأسرة</>} onClick={()=>edit.openPanel('family')} />}</div>
       <dl className="sales-details"><div><dt>المصدر</dt><dd>{labelFor(labels.sources,f.source_key)}</dd></div>{f.priority&&PRIORITY_LABELS[f.priority]&&<div><dt>الأولوية</dt><dd>{PRIORITY_LABELS[f.priority]}</dd></div>}{f.country&&<div><dt>الدولة</dt><dd>{f.country}</dd></div>}<div><dt>المنطقة الزمنية</dt><dd>{f.timezone?zoneText(f.timezone):'مش محددة، محتاجة مراجعة'}</dd></div><div><dt>المسؤول</dt><dd>{f.assignee_id===me.user.id?'حسابي':'موظف آخر'}</dd></div>{f.next_step_at&&<div><dt>متابعة بتوقيت القاهرة</dt><dd>{formatInstant(f.next_step_at)}</dd></div>}{f.timezone&&<div><dt>متابعة بتوقيت الأسرة</dt><dd>{formatInstant(f.next_step_at,f.timezone)}</dd></div>}{phones&&<>{f.email&&<div><dt>البريد الإلكتروني</dt><dd>{f.email}</dd></div>}{f.state_city&&<div><dt>الولاية / المدينة</dt><dd>{f.state_city}</dd></div>}{f.language&&<div><dt>اللغة</dt><dd>{languageLabel(f.language)}</dd></div>}{f.next_step&&<div><dt>الخطوة التالية</dt><dd>{nextStepLabel(f.next_step)}</dd></div>}{f.notes&&<div><dt>الملاحظات</dt><dd>{f.notes}</dd></div>}</>}</dl>
       {writable&&<ActionButton shape="legacy" reasonVisible={false} className="link" label={f.contact_opt_out?'السماح بالتواصل':'عدم التواصل'} action={{ visible: true, allowed: !(busy) }} onClick={()=>{
         // رجوع الموافقة محتاج دليل بيتسجل في الـ audit (بند التشديد 2).
@@ -98,7 +94,7 @@ export function FamilyDetail({me,id,labels,onBack,onOpenInvoice,onOpenStatement}
           }
         })();
       }} />}
-      </section>{writable&&editing&&<div ref={formRef} className="family-form-anchor"><FamilyForm me={me} labels={labels} original={f} busy={busy} onDirtyChange={setFormDirty} onSave={body=>void submit({method:'PATCH',suffix:'',body})} onCancel={()=>edit.closePanel()}/></div>}</>;
+      </Panel>{writable&&editing&&<div ref={formRef} className="family-form-anchor"><FamilyForm me={me} labels={labels} original={f} busy={busy} onDirtyChange={setFormDirty} onSave={body=>void submit({method:'PATCH',suffix:'',body})} onCancel={()=>edit.closePanel()}/></div>}</>;
     })()}
     {/* أداء (بند 2، 5 ديسمبر): كشف الحساب بيبدأ طلبه بالتوازي مع قراءة بطاقة الأسرة — مش مستني البطاقة،
         لأن اللي محتاجه هو معرّف الأسرة اللي في المسار أصلًا. قبل كده كان تسلسل: بطاقة (≈310ms) ثم كشف (≈590ms). */}

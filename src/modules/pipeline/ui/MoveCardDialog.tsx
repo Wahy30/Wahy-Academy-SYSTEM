@@ -1,6 +1,6 @@
+import { Panel, ActionButton, ErrorState, LoadingState, LabelSelect, LinkButton } from '../../../web/ui';
 import { TextArea } from '../../../web/form';
 import { useEffect, useRef, useState } from 'react';
-import { ErrorState, LoadingState } from '../../../web/components';
 import { useResource } from '../../../web/useResource';
 import { loadLabels } from '../../../web/labels';
 import type { Me } from '../../../web/api';
@@ -8,8 +8,6 @@ import { editFamily, getFamily } from '../../families/ui/client';
 import { REASONS_BY_STAGE } from '../keys';
 import { canMoveCard, moveBody, moveTargets, type BoardCard, type Column, type MoveBody } from './client';
 import type { StageKey } from '../../../contracts/types';
-import { LabelSelect } from '../../../web/components';
-import { LinkButton } from '../../../web/actions';
 
 export function MoveCardDialog({me,card,columns,busy,onCancel,onMove,onDirtyChange}:{me:Me;card:BoardCard;columns:Column[];busy:boolean;onCancel:()=>void;onMove:(body:MoveBody)=>void;onDirtyChange?:(dirty:boolean)=>void}){
   const [target,setTarget]=useState<StageKey|''>(''),[reason,setReason]=useState(''),[note,setNote]=useState('');
@@ -27,7 +25,7 @@ export function MoveCardDialog({me,card,columns,busy,onCancel,onMove,onDirtyChan
   const ref=useRef<HTMLSelectElement>(null);
   useEffect(()=>{const previous=document.activeElement;return()=>{if(previous instanceof HTMLElement&&previous.isConnected)previous.focus();};},[]);
   useEffect(()=>{if(allowed)ref.current?.focus();},[allowed]);
-  return <section className="card" aria-label="نقل بطاقة الأسرة"><h3>نقل بطاقة الأسرة</h3><p className="hint">المدفوع والمستمر بيتحددوا بالأحداث فقط.</p>
+  return <Panel aria-label="نقل بطاقة الأسرة"><h3>نقل بطاقة الأسرة</h3><p className="hint">المدفوع والمستمر بيتحددوا بالأحداث فقط.</p>
     {detail.resource.status==='loading'&&<LoadingState/>}{detail.resource.status==='error'&&<ErrorState code={detail.resource.code} read network={detail.resource.network} retry={detail.reload}/>}
     {detail.resource.status==='ready'&&!allowed&&<ErrorState message="مينفعش تنقل بطاقة الأسرة دي بحسابك أو بحالتها الحالية. راجع حالة الأسرة، ولو سليمة كلّم المالك."/>}
     <form noValidate className="sales-form" autoComplete="off" onSubmit={e=>{e.preventDefault();if(valid&&body&&!busy)onMove(body);}}><fieldset disabled={busy||!allowed}><div className="sales-fields">
@@ -36,6 +34,6 @@ export function MoveCardDialog({me,card,columns,busy,onCancel,onMove,onDirtyChan
       {catalog&&<LabelSelect label="السبب" required emptyLabel="اختار السبب" value={reason} onChange={setReason} disabled={reasons.resource.status!=='ready'} options={options.map(l=>({key:l.key,label:l.label}))}/>}
       <TextArea className="sales-wide" label="ملاحظة (اختياري)" value={note} maxLength={1000} onChange={setNote} help="متكتبش اسم أو رقم تليفون أو أي بيانات شخصية هنا."/>
     </div></fieldset>{reasons.resource.status==='loading'&&<LoadingState/>}{reasons.resource.status==='error'&&<ErrorState code={reasons.resource.code} read network={reasons.resource.network} retry={reasons.reload}/>}
-    <div className="screen-actions"><button type="submit" className="primary-action" disabled={busy||!valid}>تأكيد النقل</button><LinkButton type="button" disabled={busy} onClick={onCancel}>إلغاء النقل</LinkButton></div></form>
-  </section>;
+    <div className="screen-actions"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy||!valid) }} type="submit" className="primary-action" label={<>تأكيد النقل</>} /><LinkButton type="button" disabled={busy} onClick={onCancel}>إلغاء النقل</LinkButton></div></form>
+  </Panel>;
 }

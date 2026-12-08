@@ -83,10 +83,6 @@
    قرار ٧ ديسمبر ٢٠٢٦: 24px بدل 96px — الـ96px كان الفراغ الزايد تحت الصفحة (قاعدة الموبايل ≤475px سايباها 96px). */
 .wahy-form-view[data-record] .wahy-form-aside { padding-block-end: 24px; }
 .wahy-form-aside .chatter { border-radius: 0; box-shadow: none; padding: 12px 16px; gap: .5rem; }
-.wahy-form-aside .chatter-tabs { gap: 0; border-block-end: 1px solid var(--border); }
-.wahy-form-aside .chatter .chatter-tabs button { min-height: 32px; padding: .3rem .8rem; border: 0 !important; border-block-end: 2px solid transparent !important; border-radius: 0 !important; background: transparent !important; color: var(--ink-2, var(--c-muted)) !important; font-weight: 600; box-shadow: none !important; }
-/* !important هنا عشان أزرار billing-secondary/primary-action عليها !important عامة في styles.css (سطر 59). */
-.wahy-form-aside .chatter .chatter-tabs button[aria-pressed=true] { color: var(--brand) !important; border-block-end-color: var(--brand) !important; }
 .wahy-form-aside .chatter-actions .primary-action { min-height: 30px; padding: .25rem .9rem; font-size: .82rem; }
 @container wahy-form (min-width: 1260px) {
   /* الشاتر جنب الفورم: عمود أبيض بطول الشاشة وخط فاصل بينه وبين الفورم (الشاتر يمين زي ما هو). */
@@ -246,8 +242,8 @@
 /* درجة `reports` (الذهبي): نقل حرفي لشكل `.reports-notice` القديم — الأساس في styles.css:326
    (خلفية --surface-2 · حد --border · نصف قطر --radius) والتجاوزات في reports.css:20 و:99.
    مقيس من المتصفح: حشو .85rem 1rem · حد 1px + شريط 3px ذهبي في البداية · نصف قطر 8px ·
-   خلفية color-mix(gold-soft 45%, surface) · لون --gold-dark · خط .9rem · هامش 0. */
-.wahy-form-notice[data-tone=reports] { display: block; padding: .85rem 1rem; margin: 0; border: 0; border-inline-start: 3px solid var(--gold); border-radius: 8px; background: color-mix(in srgb, var(--gold-soft) 45%, var(--c-surface)); color: var(--gold-dark); font-size: .9rem; line-height: inherit; }
+   خلفية --c-gold-soft (لون بالِتة؛ الخلط القديم كان بيطلّع لون برّه البالِتة) · لون --gold-dark · خط .9rem · هامش 0. */
+.wahy-form-notice[data-tone=reports] { display: block; padding: .85rem 1rem; margin: 0; border: 0; border-inline-start: 3px solid var(--gold); border-radius: 8px; background: var(--c-gold-soft); color: var(--gold-dark); font-size: .9rem; line-height: inherit; }
 
 
 /* درجة `config`: نقل حرفي لشكل `.config-notice` (styles.css:326 + config.css:14).

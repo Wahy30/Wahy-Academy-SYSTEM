@@ -1,13 +1,11 @@
 // كشف حساب الأسرة كشاشة مستقلة (طلب أحمد 5 ديسمبر: «شاشة كاملة»): نفس محتوى القسم على بطاقة الأسرة،
 // بمسار خاص #/billing/families/:id/statement ومسار تنقّل «الحسابات › فواتير الأسر › كشف حساب الأسرة».
+import { Panel, ScreenContainer, PageHeader, LinkButton } from '../../../web/ui';
 import { useState } from 'react';
 import type { Me } from '../../../web/api';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { canOpenPage } from '../../../web/access';
 import { FamilyStatement } from './FamilyStatement';
-import { ScreenContainer } from '../../../web/ViewContainer';
-import { PageHeader } from '../../../web/components';
-import { LinkButton } from '../../../web/actions';
 
 export function FamilyStatementScreen({ me, familyId, onOpenInvoice, onBack }: {
   me: Me; familyId?: string; onOpenInvoice?: (invoiceId: string) => void; onBack: () => void;
@@ -23,7 +21,7 @@ export function FamilyStatementScreen({ me, familyId, onOpenInvoice, onBack }: {
     description: name ?? undefined,
     view: { mode: 'form', available: ['form', 'list'], onChange: m => { if (m === 'list') onBack(); } },
   }, 'statement:' + (familyId ?? '') + ':' + (name ?? ''));
-  if (!allowed) return <section className="card"><p className="hint">كشف الحساب متاح للمحاسبة.</p></section>;
+  if (!allowed) return <Panel><p className="hint">كشف الحساب متاح للمحاسبة.</p></Panel>;
   return <ScreenContainer className="statement-screen" width="wide">
     <PageHeader/>
     <div className="screen-actions"><LinkButton type="button" onClick={onBack}>رجوع لفواتير الأسر</LinkButton></div>

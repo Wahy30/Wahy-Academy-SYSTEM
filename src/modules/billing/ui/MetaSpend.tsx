@@ -1,19 +1,15 @@
+import { Panel, EmptyState, ErrorState, LoadingState, ltrIsolate, DateField, RefreshButton, ResumeAfterReview, ActionButton } from '../../../web/ui';
 import { useState, type FormEvent } from 'react';
 import { META_SPEND_MAX_DAYS, validMetaSpendPeriod, type MetaConnectionStatus, type MetaSpendPeriod } from '../../../contracts/meta-connection';
 import { api } from '../../../web/api';
-import { EmptyState, ErrorState, LoadingState, ltrIsolate } from '../../../web/components';
 import { WRITE_FAIL_STEPS } from '../../../shared/error-text';
-import { DateField } from '../../../web/components';
 import { formatDate } from '../../../web/format';
 import { useMutation } from '../../../web/useMutation';
 import { useResource } from '../../../web/useResource';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { Money } from '../../../shared/ui/MoneyView';
-import { RefreshButton } from '../../../web/actions/RefreshButton';
-import { ResumeAfterReview } from '../../../web/actions/ResumeAfterReview';
 import { TextField } from '../../../web/form';
 import { usePanelHistory } from '../../../web/use-panel-history';
-import { ActionButton } from '../../../web/actions';
 
 type SyncStatus = MetaConnectionStatus & {days: {date: string; spend: number}[]};
 type Snapshot = {date: string; requested_at: string; spend: number | null};
@@ -86,7 +82,7 @@ export function MetaSpend() {
   const enabled = data?.connection_status === 'connected' &&
     !['deployment pending', 'blocked: accounting cutover'].includes(data.pull_status);
 
-  return <section className="billing-panel">
+  return <Panel variant="billing" >
     <header className="billing-panel-heading">
       <h3>الصرف المسحوب من Meta</h3>
       <p>الحساب الدولاري. السحب اليومي يحفظ الصرف عن اليوم المكتمل بتوقيت الحساب الإعلاني.</p>
@@ -117,7 +113,7 @@ export function MetaSpend() {
         <div key={day.date}><dt>{formatDate(day.date)}</dt><dd><Money amount={day.spend} currency="USD"/></dd></div>
       )}</dl> : <EmptyState className="" message={`لسه مفيش صرف محفوظ من السحب اليومي.`} />}
     </>}
-  </section>;
+  </Panel>;
 }
 
 export function AddManualAdAccount({onAdded, reload}: {
@@ -143,15 +139,14 @@ export function AddManualAdAccount({onAdded, reload}: {
     if (result.status === 'uncertain' || result.status === 'error' && result.code === 'conflict') reload();
   }
   return <div>
-    <button type="button" className="billing-secondary" aria-expanded={open} disabled={mutation.pending}
-      onClick={() => (open ? addForm.closePanel() : addForm.openPanel('add'))}>إضافة حساب إعلاني</button>
+    <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(mutation.pending) }} className="billing-secondary" aria-expanded={open} onClick={() => (open ? addForm.closePanel() : addForm.openPanel('add'))} label={<>إضافة حساب إعلاني</>} />
     {open && <form noValidate onSubmit={save} className="billing-fields">
       <TextField label="معرّف حساب Meta المصري" dir="ltr" inputMode="numeric" maxLength={36} required pattern="(act_)?[0-9٠-٩]{8,32}"
         value={id} onChange={setId} disabled={mutation.pending} reason={mutation.pending?'جاري التسجيل — استنى لحد ما يخلص.':null} />
       <p>العملة جنيه مصري (EGP). تقدر تسجّل الصرف يدويًا بعد حفظ الحساب.</p>
-      <button type="submit" className="primary-action" disabled={mutation.pending || mutation.uncertain}>
+      <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(mutation.pending || mutation.uncertain) }} type="submit" className="primary-action" label={<>
         {mutation.pending ? 'جارٍ الحفظ…' : 'حفظ الحساب'}
-      </button>
+      </>} />
       {mutation.message && <ErrorState cause={mutation.message} fixSteps={WRITE_FAIL_STEPS} />}
       {mutation.uncertain && <ResumeAfterReview kind="retry" detail="قائمة الحسابات" onResume={mutation.resetAfterReview}/>}
     </form>}

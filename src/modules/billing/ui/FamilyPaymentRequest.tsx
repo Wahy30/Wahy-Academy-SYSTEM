@@ -1,8 +1,8 @@
+import { Panel, EmptyState, StatusPill, ActionButton, LinkButton } from '../../../web/ui';
 import './billing.css';
 import { useState } from 'react';
 import type { Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
-import { EmptyState } from '../../../web/components';
 import { formatDate } from '../../../web/format';
 import type { Family } from '../../families/ui/client';
 import { inFamilyScope } from '../../families/ui/client';
@@ -10,9 +10,7 @@ import { canCreateRequest, canRequest, requests } from './client';
 import { PaymentForm } from './PaymentForm';
 import { Pager, Result, Table, requestTone, statusLabels } from './parts';
 import { Money } from '../../../shared/ui/MoneyView';
-import { StatusPill } from '../../../web/status/StatusPill';
 import { ListView } from '../../../web/list/ListView';
-import { ActionButton, LinkButton } from '../../../web/actions';
 
 export function FamilyPaymentRequest({ me, family }: { me: Me; family: Family }) {
   if (me.user.role !== 'sales' || !canRequest(me) || !inFamilyScope(me, family) || family.anonymized_at || family.merged_into_id || family.deleted_at) return null;
@@ -38,16 +36,16 @@ function SalesRequest({ me, family }: { me: Me; family: Family }) {
   // ويدّيله زرار تاني. بيشوف اللي هو بيعمله فعلًا — طلباته — تحت عنوان بيقول كده، مش عنوان إجراء ممنوع عليه.
   if (!canCreateRequest(me)) {
     return (
-      <section className="billing-screen billing-panel">
+      <Panel variant="billing" className="billing-screen">
         <h3>طلبات الدفع اللي بعتها</h3>
         <LinkButton type="button" aria-expanded={history} onClick={() => setHistory((v) => !v)}>طلباتي لهذه الأسرة</LinkButton>
         {history && <Result resource={list.resource} reload={list.reload}>{rows}</Result>}
-      </section>
+      </Panel>
     );
   }
 
   return (
-    <section className="billing-screen billing-panel">
+    <Panel variant="billing" className="billing-screen">
       <h3>طلب تسجيل دفعة</h3>
       <p className="hint">سجل مبلغ وصل من الأسرة للمراجعة. مفيش وصول للفواتير أو الإيرادات من حساب المبيعات.</p>
       {open
@@ -55,6 +53,6 @@ function SalesRequest({ me, family }: { me: Me; family: Family }) {
         : <ActionButton shape="legacy" reasonVisible={false} className="primary-action" label={<>طلب تسجيل دفعة</>} onClick={() => setOpen(true)} />}
       <LinkButton type="button" aria-expanded={history} onClick={() => setHistory((v) => !v)}>طلباتي لهذه الأسرة</LinkButton>
       {history && <Result resource={list.resource} reload={list.reload}>{rows}</Result>}
-    </section>
+    </Panel>
   );
 }

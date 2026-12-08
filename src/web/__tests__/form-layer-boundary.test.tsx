@@ -20,9 +20,8 @@ const extensions = ['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts', '.mjs', '.cjs'
 const foundation = new Set(['access.ts','api.ts','design-tokens.ts','directory.ts','error-text.ts','format.ts','hash-route.ts','labels.ts','local-drafts.ts','logout-pending.ts','resource-cache.ts','routes.ts','shell/sections.ts','useMutation.ts','useResource.ts','use-panel-history.ts']);
 const composition = new Set(['App.tsx','Home.tsx','OwnerDashboard.tsx','PublicPages.tsx','main.tsx','ownerDashboard.css']);
 // عناصر واجهة مشتركة (طبقة ١): بتستورد الأساس بس، وأي طبقة أعلى بتستوردها.
-const globals = new Set(['dialog.tsx','pending.tsx','notice.tsx','components.tsx','ViewContainer.tsx','ViewContainer.css','ControlPanel.tsx','Navigation.tsx','icons.tsx','search.tsx','disabled-reason.tsx','unsaved-prompt.tsx','AppLauncher.tsx','AppLauncher.css','control-panel.css','styles.css',
-  'page-title.tsx','page-description.ts','reason-lines.ts','nav-guard.tsx','Breadcrumbs.tsx','ScreenTitle.tsx','StatePanel.tsx','StatusNotice.tsx',
-  'actions/ActionButton.tsx','actions/ResumeAfterReview.tsx','actions/AddButton.tsx','actions/RefreshButton.tsx','actions/LinkButton.tsx','actions/index.ts','status/StatusPill.tsx','status/tones.ts','status-bar/StatusBar.tsx','ribbon/StateRibbon.tsx',
+const globals = new Set(['ControlPanel.tsx','Navigation.tsx','search.tsx','unsaved-prompt.tsx','AppLauncher.tsx','AppLauncher.css','control-panel.css','styles.css',
+  'page-title.tsx','page-description.ts','reason-lines.ts','nav-guard.tsx','Breadcrumbs.tsx',
   'routes/resolve.ts',
   // (inventory ٨ ديسمبر ٢٠٢٦) بدائيات الإدخال المشتركة (TextField/FormField/CheckField/RadioField/TextArea/
   // PasswordField) هي كنترولات عامة زي StatusPill وActionButton — أي واجهة في طبقة ١ بتحتاجها (dialog،
@@ -32,16 +31,16 @@ const globals = new Set(['dialog.tsx','pending.tsx','notice.tsx','components.tsx
   'form/FormField.tsx','form/TextField.tsx','form/TextArea.tsx','form/CheckField.tsx','form/RadioField.tsx','form/PasswordField.tsx',
   // (inventory) ملفات الإقلاع في جذر src/web: بتشتغل قبل/حول التطبيق، مش جواه، ومابتعتمدش على أي كلاس أعلى.
   'boot-recovery.ts','page-error-boundary.tsx',
-  // (inventory ٨ ديسمبر ٢٠٢٦) تقويم التاريخ المشترك: كومبوننت عرضي زي dialog/components — بيستورد
-  // الأساس (labels, shared/months) وملف الستايل بس، وcomponents.tsx بيركّبه. مش بيركّب حاجة فوقه.
-  'date-picker.tsx']);
+]);
+// (٨ ديسمبر ٢٠٢٦) كل الكومبوننتس المشتركة (أزرار، شارات، حالات فاضي/تحميل/خطأ، حوار، تابات، تقويم، أيقونات)
+// في فولدر واحد `src/web/ui/` — طبقة ١ بالفولدر، مش بالاسم. حارس `ui-primitives-guard` بيمنع أي بدائي برّه.
 function layer(p: string): number {
   if (/^src\/(shared|contracts)\//.test(p)) return 0;
   if (p === 'src/web/tokens.css' || foundation.has(p.replace(/^src\/web\//,''))) return 0;
   // أي ملف ستايل في src/web طبقة ١: الستايل مفيش فيه منطق، وتصنيفه بالملف كان بيطلع «upward» كل ما
   // كومبوننت جديد يستورد ملفه. tokens.css فوق ده فاضل طبقة ٠.
   if (p.startsWith('src/web/') && p.endsWith('.css')) return 1;
-  if (/^src\/web\/(shell|list|charts|documents|schedule|odoo-control-panel|control-panel|form\/notebook)\//.test(p) || globals.has(p.replace(/^src\/web\//,''))) return 1;
+  if (/^src\/web\/(shell|list|charts|documents|schedule|odoo-control-panel|control-panel|ui)\//.test(p) || globals.has(p.replace(/^src\/web\//,''))) return 1;
   if (p.startsWith('src/web/form/')) return 2;
   // App/Home/PublicPages and feature/server modules are not shared UI; do not make
   // existing feature-to-feature dependencies a migration prerequisite.

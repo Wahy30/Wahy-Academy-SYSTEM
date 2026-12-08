@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
-import { ConfirmDialog } from '../components';
+import { ConfirmDialog } from '../ui/components';
 import { Users } from '../../modules/core/ui/Users';
 import { response, stamp } from '../../modules/subscriptions/ui/__tests__/fixtures';
 import { expectArabicControlNames } from './arabic-control-names';

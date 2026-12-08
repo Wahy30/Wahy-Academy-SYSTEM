@@ -1,5 +1,5 @@
-import type { SubscriptionTone } from '../../web/status/tones';
-import type { BadgeTone } from '../../web/status/tones';
+import type { SubscriptionTone } from '../../web/ui/status/tones';
+import type { BadgeTone } from '../../web/ui/status/tones';
 import { REASON_TEXT } from '../../shared/reason-text';
 // مفاتيح وحدة subscriptions — ثابتة في الكود، والأسماء المعروضة من settings (labels.<catalog>.<key>).
 // ممنوع منطق على الاسم العربي. مفتاح جديد = سطر هنا ويتراجع.

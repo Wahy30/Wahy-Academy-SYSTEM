@@ -1,4 +1,4 @@
-import { ActionButton, LOCAL_ACTION } from './actions/ActionButton';
+import { ActionButton, LOCAL_ACTION, NoticeProvider, LoadingState } from './ui';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { PageErrorBoundary } from './page-error-boundary';
 import { NavGuardProvider, useNavGuard } from './nav-guard';
@@ -13,8 +13,6 @@ import { dropAllLocalDrafts } from './local-drafts';
 import { pageLabel } from './Navigation';
 import { ShellBar } from './shell/ShellBar';
 import { PanelHost } from './shell/ControlPanel';
-import { NoticeProvider } from './notice';
-import { LoadingState } from './components';
 import AppLauncher, { DEFAULT_SECTIONS, type LauncherSection } from './AppLauncher';
 import { SECTIONS, visibleItems, type SectionKey } from './shell/sections';
 import { rememberPage, resolveSectionTarget } from './shell/last-page';
@@ -329,8 +327,8 @@ export function App() {
   if (loggingOut) return <LoadingState variant="text" as="main" label="جارٍ تسجيل الخروج…" />;
   if (logoutFailed) return <main><p role="alert">تعذر تسجيل الخروج. تحقق من الاتصال وحاول مرة أخرى.</p>
     <ActionButton shape="legacy" reasonVisible={false} label="إعادة المحاولة" action={LOCAL_ACTION} onClick={() => void logout()} />
-    <button type="button" onClick={() => { clearLogoutPending('staff'); setLogoutFailed(false); refresh(); }}>البقاء مسجلًا</button></main>;
-  if (bootError) return <main><p role="alert">تعذر التحقق من الجلسة. تحقق من الاتصال وحاول مرة أخرى.</p><button type="button" onClick={() => { setBootError(false); refresh(); }}>إعادة المحاولة</button></main>;
+    <ActionButton shape="legacy" reasonVisible={false} onClick={() => { clearLogoutPending('staff'); setLogoutFailed(false); refresh(); }} label={<>البقاء مسجلًا</>} /></main>;
+  if (bootError) return <main><p role="alert">تعذر التحقق من الجلسة. تحقق من الاتصال وحاول مرة أخرى.</p><ActionButton shape="legacy" reasonVisible={false} onClick={() => { setBootError(false); refresh(); }} label={<>إعادة المحاولة</>} /></main>;
   if (me === undefined) return <LoadingState variant="text" as="main" label="جارٍ التحميل…" />;
   if (me === null) return <Login onDone={refresh} />;
   return <NavGuardProvider><SessionShell key={me.user.id} me={me} refresh={refresh} logout={() => void logout()} /></NavGuardProvider>;

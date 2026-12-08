@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { readFileSync } from 'node:fs';
-import { StateRibbon, ribbonSize, RIBBON_TONES } from '../ribbon/StateRibbon';
+import { StateRibbon, ribbonSize, RIBBON_TONES } from '../ui/ribbon/StateRibbon';
 
 let host: HTMLDivElement | null = null, root: Root | null = null;
 const render = async (el: React.ReactElement) => {
@@ -35,8 +35,8 @@ describe('StateRibbon', () => {
   });
 
   it('كل درجة ليها لون في الـCSS، والـCSS متحمّل من الستايل الأساسي', () => {
-    const css = readFileSync('src/web/ribbon/state-ribbon.css', 'utf8');
+    const css = readFileSync('src/web/ui/ribbon/state-ribbon.css', 'utf8');
     for (const t of RIBBON_TONES) expect(css).toContain(`[data-tone=${t}]`);
-    expect(readFileSync('src/web/styles.css', 'utf8')).toContain("@import './ribbon/state-ribbon.css';");
+    expect(readFileSync('src/web/styles.css', 'utf8')).toContain("@import './ui/ribbon/state-ribbon.css';");
   });
 });

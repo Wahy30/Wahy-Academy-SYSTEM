@@ -1,5 +1,6 @@
 // شاشة «أعمار الديون» (بند م20): جدول لكل أسرة بالشرائح 0–30 / 31–60 / 61–90 / +90 يوم، من تاريخ الاستحقاق
 // (ولو الفاتورة من غير استحقاق، من تاريخ الفاتورة). قراءة بس — مفيش أي زرار كتابة في الشاشة.
+import { Panel, DateField, ErrorState, PageHeader, UnavailablePage, ScreenContainer, LabelSelect } from '../../../web/ui';
 import './billing.css';
 import { useState } from 'react';
 import type { Me } from '../../../web/api';
@@ -8,11 +9,8 @@ import { useResource } from '../../../web/useResource';
 import { Result, Table } from './parts';
 import { Money } from '../../../shared/ui/MoneyView';
 import { AGING_BUCKETS, canReadAging, loadAging, type AgingBucket, type AgingCur, type AgingRow } from './aging-client';
-import { DateField, ErrorState, PageHeader, UnavailablePage } from '../../../web/components';
 import { formatDate } from '../../../web/format';
 import { useToolbar } from '../../../web/shell/ControlPanel';
-import { ScreenContainer } from '../../../web/ViewContainer';
-import { LabelSelect } from '../../../web/components';
 import { FormNotices } from '../../../web/form';
 
 const BUCKET_LABELS: Record<AgingBucket, string> = { not_due: 'غير مستحقة', '0_30': '0–30 يوم', '31_60': '31–60 يوم', '61_90': '61–90 يوم', over_90: 'أكتر من 90 يوم' };
@@ -42,7 +40,7 @@ export function AgingReport({ me }: { me: Me }) {
     <PageHeader>
       <p className="billing-intro">باقي كل فاتورة غير مسددة مقسوم على شرائح حسب عدد الأيام من تاريخ الاستحقاق. الدولار والجنيه منفصلين ومبيجمعوش مع بعض. الفاتورة اللي ميعادها لسه مجاش بتظهر في شريحة «غير مستحقة» لوحدها، مش مع المتأخر.</p>
     </PageHeader>
-    <section className="billing-panel" aria-label="أعمار الديون">
+    <Panel variant="billing" aria-label="أعمار الديون">
       <p className="hint">«من/إلى» بيفلتروا على تاريخ ترحيل الفاتورة في الدفتر. من غيرهم التقرير بيشمل الفواتير الصادرة لحد التاريخ اللي فوق، والأرصدة محسوبة على التخصيصات الحالية.</p>
       {/* قرار أحمد ٧ ديسمبر ٢٠٢٦: كل رقم في الشاشة يقول بيعدّ إيه — التقرير بيستثني الأسر الممسوحة، وقايمة الفواتير لأ. */}
       <p className="hint">الأرقام دي <strong>بدون الأسر الممسوحة</strong> (الأسر اللي اتمسحت بياناتها مش داخلة في الإجمالي ولا في عدد الأسر)، بينما قايمة الفواتير بتعرض فواتيرها — عشان كده ممكن تلاقي فرق بين الاتنين.</p>
@@ -56,6 +54,6 @@ export function AgingReport({ me }: { me: Me }) {
           {key:'count',label:'الفواتير',headerScope:'col',render:x=>x.invoices.toLocaleString('en-US')}
         ]} footer={<tr><th scope="row">الإجمالي العام</th>{AGING_BUCKETS.map((b) => <td key={b}><Money amount={r.totals[b]} currency={currency} /></td>)}<td><Money amount={r.totals.total} currency={currency} /></td><td>{r.invoice_count.toLocaleString('en-US')}</td></tr>}/>}
       </>}</Result>}
-    </section>
+    </Panel>
   </ScreenContainer>;
 }

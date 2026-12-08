@@ -3,7 +3,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { PageHeader } from '../components';
+import { PageHeader } from '../ui/components';
 import { PageTitleProvider, useRecordTitle } from '../page-title';
 
 function RecordScreen({ title }: { title: string | null }) {

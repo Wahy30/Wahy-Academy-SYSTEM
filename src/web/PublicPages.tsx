@@ -1,6 +1,6 @@
 // المرحلة 4: صفحات عامة لولي الأمر (من غير حساب موظف): إلغاء إيميلات المتابعة، وبوابة ولي الأمر.
 // اللغة الافتراضية عربي (إلا لو المتصفح إنجليزي أو اختيار محفوظ يقول غير كده) — القارئ الأول هو ولي الأمر. التوكن بيتشال من شريط العنوان أول ما الصفحة تفتح.
-import { ActionButton, LOCAL_ACTION } from './actions/ActionButton';
+import { ActionButton, LOCAL_ACTION } from './ui';
 import { useEffect, useState } from 'react';
 import { addDays } from '../shared/time';
 import { clearLogoutPending, hasLogoutPending, markLogoutPending } from './logout-pending';
@@ -66,7 +66,7 @@ function useDocumentLang(lang: Lang) {
   }, [lang]);
 }
 const LangSwitch = ({ lang, set }: { lang: Lang; set: (l: Lang) => void }) =>
-  <button type="button" className="lang-switch" data-lang-switch lang={lang === 'ar' ? 'en' : 'ar'} onClick={() => pickLang(lang === 'ar' ? 'en' : 'ar', set)}>{lang === 'ar' ? 'English' : 'العربية'}</button>;
+  <ActionButton shape="legacy" reasonVisible={false} className="lang-switch" data-lang-switch lang={lang === 'ar' ? 'en' : 'ar'} onClick={() => pickLang(lang === 'ar' ? 'en' : 'ar', set)} label={<>{lang === 'ar' ? 'English' : 'العربية'}</>} />;
 
 const UNSUB = {
   en: { ask: 'Stop follow-up emails from Wahy Academy?', btn: 'Unsubscribe', done: 'You will not receive follow-up emails from us anymore. Messages about your existing classes and payments may still reach you.', bad: 'This link is not valid. Reply to any of our emails and we will remove you by hand.' },
@@ -80,7 +80,7 @@ export function Unsubscribe() {
   return <Shell ar={lang === 'ar'} extra={<LangSwitch lang={lang} set={setLang} />}>
     {state === 'done' ? <p role="status">{u.done}</p>
       : state === 'bad' ? <p role="alert">{u.bad}</p>
-      : <><p>{u.ask}</p><button type="button" disabled={state === 'busy'} onClick={() => void go()}>{u.btn}</button></>}
+      : <><p>{u.ask}</p><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(state === 'busy') }} onClick={() => void go()} label={<>{u.btn}</>} /></>}
   </Shell>;
 }
 
@@ -234,7 +234,7 @@ export function Portal() {
       {inlineStatus && <p className="hint" role="status">{inlineStatus}</p>}
       {sendLocked && <span className="hint">{t.wait} {wait} {t.seconds}</span>}
       {/* «حد المحاولات»: مفيش إرسال ممكن دلوقتي، فالزرار بيتشال خالص بدل ما يبقى معطّل بلا فايدة. */}
-      {state !== 'limited' && <button type="submit" disabled={sendLocked}>{state === 'sent' || state === 'cooldown' ? t.resend : t.send}</button>}
+      {state !== 'limited' && <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(sendLocked) }} type="submit" label={<>{state === 'sent' || state === 'cooldown' ? t.resend : t.send}</>} />}
     </form>}
     {state === 'ready' && view && <>
       <h1>{t.hello} <bdi>{view.parent_first_name}</bdi></h1>

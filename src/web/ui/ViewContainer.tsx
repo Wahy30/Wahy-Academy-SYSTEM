@@ -1,5 +1,5 @@
 import { useContext, type ReactNode } from 'react';
-import { ListLayoutCtx } from './page-description';
+import { ListLayoutCtx } from '../page-description';
 import './ViewContainer.css';
 
 /** مفتاح form/list بس — مش بيعلن عرض ولا بيشيل كلاس شاشة (قرار أحمد 8 ديسمبر 2026).

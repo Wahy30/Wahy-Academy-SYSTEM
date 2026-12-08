@@ -1,6 +1,6 @@
+import { ActionButton, DateField, ErrorState, LoadingState, LabelSelect } from '../../../web/ui';
 import { useEffect, useState } from 'react';
 import type { Me } from '../../../web/api';
-import { DateField, ErrorState, LoadingState } from '../../../web/components';
 import { cairoInputToUtc, formatInstant } from '../../../web/format';
 import { useResource } from '../../../web/useResource';
 import type { Teacher } from '../../teachers/ui/client';
@@ -8,7 +8,6 @@ import { canLoadConflictTeachers, canResolveConflict, conflictSubscription, conf
 import { conflictRequest } from './validation';
 import { LifecycleNote } from './PauseForm';
 import type { ConflictAction, ConflictSubscription, LessonConflict } from './types';
-import { LabelSelect } from '../../../web/components';
 export type ResolutionKind=ConflictAction['action'];
 export const resolutionActions=[['makeup','حصة تعويض'],['regenerate','إعادة توليد الحصة'],['dismiss','تجاهل التضارب']] as const;
 export function ConflictResolutionForm({me,conflict:c,kind,locked,busy,onSubmit,onCancel,onDirtyChange}:{me:Me;conflict:LessonConflict;kind:ResolutionKind;locked:boolean;busy?:boolean;onSubmit:(a:ConflictAction,sub?:ConflictSubscription,teachers?:readonly Teacher[])=>void;onCancel:()=>void;onDirtyChange?:(dirty:boolean)=>void}){
@@ -30,5 +29,5 @@ export function ConflictResolutionForm({me,conflict:c,kind,locked,busy,onSubmit,
     {loadTeachers&&(teachers.resource.status==='error'?<ErrorState code={teachers.resource.code} read network={teachers.resource.network} retry={teachers.reload}/>:teachers.resource.status==='ready'?<LabelSelect label="مدرس التعويض (اختياري)" emptyLabel="مدرس الاشتراك الحالي" value={teacherId} disabled={locked} onChange={setTeacher} options={choices.map(t=>({key:t.id,label:t.name}))}/>:<LoadingState/>)}<p className="hint">النظام بيتحقق من أوقات التدريس المتاحة والتضارب.</p></>}
     {kind==='regenerate'&&<p className="hint">إعادة التوليد في نفس الموعد الأصلي باستخدام مدرس الاشتراك الحالي. لازم الموعد يكون في المستقبل.</p>}
     {kind==='dismiss'&&<><p className="hint">إغلاق التضارب من غير إنشاء حصة.</p><LifecycleNote value={note} disabled={locked} onChange={setNote}/></>}
-    <div className="screen-actions"><button type="submit" className="primary-action" disabled={locked||!valid}>تأكيد الحل</button><button type="button" disabled={busy??locked} onClick={onCancel}>رجوع للتضارب</button></div></form>;
+    <div className="screen-actions"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(locked||!valid) }} type="submit" className="primary-action" label={<>تأكيد الحل</>} /><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy??locked) }} onClick={onCancel} label={<>رجوع للتضارب</>} /></div></form>;
 }

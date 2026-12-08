@@ -1,6 +1,5 @@
+import { ActionButton, EmptyState, ErrorState, FilterBar, StatusBadge, DateField, LinkButton } from '../../../web/ui';
 import { useState, type FormEvent } from 'react';
-import { EmptyState, ErrorState, FilterBar, StatusBadge } from '../../../web/components';
-import { DateField } from '../../../web/components';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { FilterInput, FilterSelect, filterFacets, optionLabel, type FilterOption } from '../../../web/control-panel/FilterControls';
@@ -14,7 +13,6 @@ import { TimeSide } from './TimeSide';
 import { StartLessonButton } from './LessonLink';
 import type { Lesson, LessonLabels, LessonQuery, Limited } from './types';
 import { LESSON_STATUS_TONES } from '../keys';
-import { LinkButton } from '../../../web/actions';
 export function LessonFilters({query,labels,own,onApply}:{query:LessonQuery;labels:LessonLabels;own:boolean;onApply:(q:LessonQuery)=>void}){
   const [draft,setDraft]=useState(query),[invalid,setInvalid]=useState(false);
   function update<K extends keyof LessonQuery>(k:K,v:LessonQuery[K]){setDraft(d=>({...d,[k]:v}));}
@@ -30,7 +28,7 @@ export function LessonFilters({query,labels,own,onApply}:{query:LessonQuery;labe
   ]);
   const filters = <form noValidate onSubmit={submit}><FilterBar><DateField label="من (القاهرة)" value={draft.from} onChange={v=>update('from',v)}/><DateField label="إلى (غير شامل)" value={draft.to} onChange={v=>update('to',v)}/>
     <FilterSelect label="الحالة" value={draft.status} options={statusOptions} allLabel="كل الحالات" onChange={v=>update('status',v)}/>
-    {!own&&<FilterInput label="معرف المدرس" dir="ltr" value={draft.teacher_id} onChange={v=>update('teacher_id',v)}/>}<FilterInput label="معرف الاشتراك" dir="ltr" value={draft.subscription_id} onChange={v=>update('subscription_id',v)}/><FilterInput label="حد النتائج" type="number" inputMode="numeric" min={1} max={LIST_LIMIT_MAX} value={draft.limit} onChange={v=>update('limit',Number(v))}/><button type="submit" className="primary-action">عرض النتائج</button></FilterBar>{invalid&&<ErrorState message="راجع التواريخ والفلاتر."/>}</form>;
+    {!own&&<FilterInput label="معرف المدرس" dir="ltr" value={draft.teacher_id} onChange={v=>update('teacher_id',v)}/>}<FilterInput label="معرف الاشتراك" dir="ltr" value={draft.subscription_id} onChange={v=>update('subscription_id',v)}/><FilterInput label="حد النتائج" type="number" inputMode="numeric" min={1} max={LIST_LIMIT_MAX} value={draft.limit} onChange={v=>update('limit',Number(v))}/><ActionButton shape="legacy" reasonVisible={false} type="submit" className="primary-action" label={<>عرض النتائج</>} /></FilterBar>{invalid&&<ErrorState message="راجع التواريخ والفلاتر."/>}</form>;
   const registered = useToolbar({ filters, facets }, JSON.stringify([draft, query, invalid, labels.lesson_statuses, own]));
   return registered ? null : filters;
 }

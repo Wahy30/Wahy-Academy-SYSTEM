@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { ViewContainer } from '../ViewContainer';
+import { ViewContainer } from '../ui/ViewContainer';
 import { Billing } from '../../modules/billing/ui/Billing';
 import type { Me } from '../api';
 import { readFileSync } from 'node:fs';
@@ -15,7 +15,7 @@ it('the shared container preserves its child and applies full-width only to form
   expect(section.dataset.view).toBe('list');expect(section.classList.contains('wahy-view-container')).toBe(true);
   await act(async () => root.render(<ViewContainer view="form"><input defaultValue="draft" /></ViewContainer>));
   expect(host.querySelector('section')).toBe(section);expect(section.dataset.view).toBe('form');expect(host.querySelector('input')).toBe(input);expect(input.value).toBe('edited');
-  const css = readFileSync(new NodeURL('../ViewContainer.css', import.meta.url), 'utf8');
+  const css = readFileSync(new NodeURL('../ui/ViewContainer.css', import.meta.url), 'utf8');
   expect(css).toMatch(/\.wahy-view-container\[data-view="form"\]\s*\{[^}]*max-width:none/);expect(css).not.toContain('[data-view="list"]');
 });
 const id='01ARZ3NDEKTSV4RRFFQ69G5FAV',family='01ARZ3NDEKTSV4RRFFQ69G5FAW',payment='01ARZ3NDEKTSV4RRFFQ69G5FAX';

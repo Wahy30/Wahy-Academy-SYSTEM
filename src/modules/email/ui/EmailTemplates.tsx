@@ -1,5 +1,5 @@
 // المرحلة 4: نصوص الإيميلات (المالك والإدارة). الإيميل التسويقي لازم يفضل فيه {unsubscribe_link}.
-import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
+import { Panel, ActionButton, LOCAL_ACTION } from '../../../web/ui';
 import '../../../shared/ui/config.css'; // عناصر الإعدادات المشتركة (G): من غير اعتماد على ستايل الفواتير
 import { useState } from 'react';
 import { api, errorText } from '../../../web/api';
@@ -18,7 +18,7 @@ export function EmailTemplates() {
   const [busy, setBusy] = useState(false), [notice, setNotice] = useState<string | null>(null);
   const list = resource.status === 'ready' && Array.isArray(resource.data?.templates) ? resource.data.templates : [];
   const save = async (key: string) => { setBusy(true); setNotice(null); try { await api('PATCH', '/email/templates/' + key, draft); edit.closePanel(); setNotice('اتحفظ.'); reload(); } catch (e) { setNotice(errorText(e)); } finally { setBusy(false); } };
-  return <section className="config-card" aria-labelledby="email-tpl-h">
+  return <Panel variant="config-card" aria-labelledby="email-tpl-h">
     <h3 id="email-tpl-h">نصوص الإيميلات</h3>
     <p className="hint">المتغيرات: {'{parent_first_name}'} {'{amount}'} {'{link}'} {'{due_date}'} {'{unsubscribe_link}'}. أهالي أمريكا بيتكلموا إنجليزي غالبًا، فالنصوص الافتراضية إنجليزي.</p>
     <ul className="plain-list">{list.map((t) => <li key={t.template_key}>
@@ -32,5 +32,5 @@ export function EmailTemplates() {
       </div>}
     </li>)}</ul>
     {notice && <p role="status" className="config-callout">{notice}</p>}
-  </section>;
+  </Panel>;
 }

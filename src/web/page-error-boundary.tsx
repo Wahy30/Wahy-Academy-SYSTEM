@@ -1,6 +1,6 @@
 import { Component, type ReactNode } from 'react';
 import { chunkError, handleChunkFailure, sessionEnv, type StaleEnv } from './boot-recovery';
-import { StatusNotice } from './StatusNotice';
+import { StatusNotice } from './ui';
 import { RENDER_ERROR_LABEL, RENDER_ERROR_TEXT } from '../shared/error-text';
 
 // حدود خطأ الرندر (٨ ديسمبر ٢٠٢٦). قبل كده أي خطأ رندر = صفحة بيضا تمامًا قدام الموظف، ومفيش أي أثر

@@ -1,6 +1,6 @@
 import { moneyText } from '../money';
 import { formatDate } from '../../../../web/format';
-import { NameText } from '../../../../web/components';
+import { NameText } from '../../../../web/ui';
 import type { Facts,FamilyData,LineEdit } from './types';
 export function Money({amount,currency}:{amount:number;currency:Facts['currency']}){return <bdi dir="ltr" className="invoice-money">{moneyText(amount,currency)}</bdi>;}
 export function InvoicePreview({facts,data,edits}:{facts:Facts;data:FamilyData;edits:Record<string,LineEdit>}){

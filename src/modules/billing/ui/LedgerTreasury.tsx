@@ -1,4 +1,5 @@
 // Opening balances, internal transfers and gateway fees (master plan M8, M9, M10). Owner only on screen. USD and EGP are never summed.
+import { Panel, ActionButton, EmptyState, PageHeader, LabelSelect, MonthField, UnavailablePage, DateField, StatusBadge, ScreenContainer, LinkButton } from '../../../web/ui';
 import './billing.css';
 import { useEffect, useRef, useState } from 'react';
 import { HttpError, api, errorText, type Me } from '../../../web/api';
@@ -6,16 +7,12 @@ import { useResource } from '../../../web/useResource';
 import { Result, Table } from './parts';
 
 import { FormNotices, TextField } from '../../../web/form';
-import { EmptyState, PageHeader, LabelSelect, MonthField, UnavailablePage, DateField } from '../../../web/components';
 import { ListView } from '../../../web/list/ListView';
 import { canChangePeriodLock, canReadLedgerScreen } from './ledger-reports-client';
 import { moneyText, parseMinor } from './money';
 import { isUlid } from '../../../shared/ulid';
 import { reasonText } from '../../../web/error-text';
-import { StatusBadge } from '../../../web/components';
-import { ScreenContainer } from '../../../web/ViewContainer';
 import { TextArea } from '../../../web/form';
-import { LinkButton } from '../../../web/actions';
 
 
 
@@ -79,7 +76,7 @@ export function LedgerTreasury({ me }: { me: Me }) {
     <PageHeader><p className="billing-intro">رصيد أول المدة، التحويل بين حسابين، ورسوم البوابة على الدفعة. كل عملة لوحدها (جنيه ودولار مش بيتجمعوا).</p></PageHeader>
     {notice && <FormNotices focusRef={noticeRef} tabIndex={-1} items={[{ key: 'notice', tone: 'neutral', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
     <Result resource={accounts.resource} reload={accounts.reload}>{(a) => <>
-      <section className="billing-panel" aria-label="الأرصدة الافتتاحية">
+      <Panel variant="billing" aria-label="الأرصدة الافتتاحية">
         <h3>الأرصدة الافتتاحية (بتاريخ 1 ديسمبر 2026)</h3>
         <Result resource={openings.resource} reload={openings.reload}>{(r) => r.balances.length === 0 ? <EmptyState message={`مفيش رصيد افتتاحي متسجل.`} /> : <ListView label="الأرصدة الافتتاحية" rows={r.balances} rowKey={b=>b.account_id + b.currency} tableLayout="plain" tableAdapter={Table} columns={[
           {key:'account',label:'الحساب',headerScope:'col',render:b=><>{name(b.account_id)}</>},
@@ -90,9 +87,9 @@ export function LedgerTreasury({ me }: { me: Me }) {
           <LabelSelect label="العملة" value={oCur} allowEmpty={false} options={CURS.map((c) => ({ key: c, label: c }))} onChange={setOCur} />
           <TextField label="الرصيد" dir="ltr" inputMode="decimal" value={oAmt} onChange={setOAmt} />
         </div>
-        <button type="button" disabled={!owner || busy || !oAcc || o === null} onClick={() => void run(async () => { await api('POST', '/billing/ledger/opening-balances', { account_id: oAcc, currency: oCur, amount: o }); setOAmt(''); }, 'اتسجّل الرصيد الافتتاحي.')}>حفظ الرصيد</button>
-      </section>
-      <section className="billing-panel" aria-label="تحويل بين حسابين">
+        <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(!owner || busy || !oAcc || o === null) }} onClick={() => void run(async () => { await api('POST', '/billing/ledger/opening-balances', { account_id: oAcc, currency: oCur, amount: o }); setOAmt(''); }, 'اتسجّل الرصيد الافتتاحي.')} label={<>حفظ الرصيد</>} />
+      </Panel>
+      <Panel variant="billing" aria-label="تحويل بين حسابين">
         <h3>تحويل بين حسابين</h3>
         <div className="billing-fields">
           <LabelSelect label="من" value={tFrom} options={accOpts(a.accounts)} onChange={setTFrom} />
@@ -104,9 +101,9 @@ export function LedgerTreasury({ me }: { me: Me }) {
         {tFrom !== '' && tFrom === tTo && <FormNotices items={[{ key: 'same-account', tone: 'neutral', role: 'alert', content: 'اختار حسابين مختلفين.' }]} />}
         {/* الزرار المقفول لازم يقول ناقص إيه (قاعدة أحمد: الإجراء غير الجاهز يظهر بسبب ظاهر) */}
         <MissingLine items={tMissing} busy={busy} blocked={tFrom !== '' && tFrom === tTo} />
-        <button type="button" disabled={!owner || busy || !tFrom || !tTo || tFrom === tTo || t === null || t <= 0 || !tDay} onClick={() => void run(async () => { await api('POST', '/billing/ledger/transfers', { transfer_id: tId.current, from_account_id: tFrom, to_account_id: tTo, currency: tCur, amount: t, posting_date: tDay }); tId.current = ulidLike(); setTAmt(''); }, 'اتسجّل التحويل.')}>تحويل</button>
-      </section>
-      <section className="billing-panel" aria-label="تحويل عملة">
+        <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(!owner || busy || !tFrom || !tTo || tFrom === tTo || t === null || t <= 0 || !tDay) }} onClick={() => void run(async () => { await api('POST', '/billing/ledger/transfers', { transfer_id: tId.current, from_account_id: tFrom, to_account_id: tTo, currency: tCur, amount: t, posting_date: tDay }); tId.current = ulidLike(); setTAmt(''); }, 'اتسجّل التحويل.')} label={<>تحويل</>} />
+      </Panel>
+      <Panel variant="billing" aria-label="تحويل عملة">
         <h3>تحويل عملة (دولار إلى جنيه)</h3>
         <p className="hint">بيتسجّل بالمبلغين الفعليين. الفرق عن سعر الصرف المرجعي بيروح على حساب فروق العملة، والدولار والجنيه مش بيتجمعوا.</p>
         <div className="billing-fields">
@@ -117,9 +114,9 @@ export function LedgerTreasury({ me }: { me: Me }) {
           <DateField label="التاريخ" value={cDay} onChange={setCDay} />
         </div>
         <MissingLine busy={busy} items={[!cU && 'حساب الدولار', !cE && 'حساب الجنيه', !(typeof cu === 'number' && cu > 0) && 'المبلغ بالدولار', !(typeof ce === 'number' && ce > 0) && 'المبلغ بالجنيه', !cDay && 'التاريخ']} />
-        <button type="button" disabled={!owner || busy || !cU || !cE || cu === null || cu <= 0 || ce === null || ce <= 0 || !cDay} onClick={() => void run(async () => { await api('POST', '/billing/ledger/fx-conversions', { conversion_id: cId.current, usd_account_id: cU, egp_account_id: cE, usd_amount: cu, egp_amount: ce, posting_date: cDay }); cId.current = ulidLike(); setCUa(''); setCEa(''); }, 'اتسجّل تحويل العملة.')}>تسجيل التحويل</button>
-      </section>
-      <section className="billing-panel" aria-label="الحساب الجاري للمالك">
+        <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(!owner || busy || !cU || !cE || cu === null || cu <= 0 || ce === null || ce <= 0 || !cDay) }} onClick={() => void run(async () => { await api('POST', '/billing/ledger/fx-conversions', { conversion_id: cId.current, usd_account_id: cU, egp_account_id: cE, usd_amount: cu, egp_amount: ce, posting_date: cDay }); cId.current = ulidLike(); setCUa(''); setCEa(''); }, 'اتسجّل تحويل العملة.')} label={<>تسجيل التحويل</>} />
+      </Panel>
+      <Panel variant="billing" aria-label="الحساب الجاري للمالك">
         <h3>الحساب الجاري للمالك (سحب أو إيداع)</h3>
         <div className="billing-fields">
           <LabelSelect label="النوع" value={wKind} allowEmpty={false} options={[{ key: 'owner-drawings', label: 'سحب شخصي' }, { key: 'owner-contributions', label: 'إيداع من المالك' }]} onChange={(v) => setWKind(v as typeof wKind)} />
@@ -129,9 +126,9 @@ export function LedgerTreasury({ me }: { me: Me }) {
           <DateField label="التاريخ" value={wDay} onChange={setWDay} />
         </div>
         <MissingLine busy={busy} items={[!wAcc && 'الحساب', !(typeof w === 'number' && w > 0) && 'المبلغ', !wDay && 'التاريخ']} />
-        <button type="button" disabled={!owner || busy || !wAcc || w === null || w <= 0 || !wDay} onClick={() => void run(async () => { await api('POST', '/billing/ledger/' + wKind, { transaction_id: wId.current, account_id: wAcc, currency: wCur, amount: w, posting_date: wDay }); wId.current = ulidLike(); setWAmt(''); }, 'اتسجّلت الحركة على الحساب الجاري.')}>تسجيل</button>
-      </section>
-      <section className="billing-panel" aria-label="ترحيل قيد ناقص">
+        <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(!owner || busy || !wAcc || w === null || w <= 0 || !wDay) }} onClick={() => void run(async () => { await api('POST', '/billing/ledger/' + wKind, { transaction_id: wId.current, account_id: wAcc, currency: wCur, amount: w, posting_date: wDay }); wId.current = ulidLike(); setWAmt(''); }, 'اتسجّلت الحركة على الحساب الجاري.')} label={<>تسجيل</>} />
+      </Panel>
+      <Panel variant="billing" aria-label="ترحيل قيد ناقص">
         <h3>ترحيل قيد ناقص لدفعة</h3>
         <p className="hint">لدفعة اتسجلت والمصدر مقفول فملهاش قيد في دفتر الحسابات (بتظهر «ناقصة» في المطابقة وتمنع قفل الشهر). المصدر «الدفعات» لازم يكون مفتوح. العملية بتتسجل بالسبب. اكتب رقم الدفعة زي ما هو معروض في شاشة المدفوعات، مثال PAY/2026/00001.</p>
         <div className="billing-fields">
@@ -140,9 +137,9 @@ export function LedgerTreasury({ me }: { me: Me }) {
         </div>
         <MissingLine busy={busy} items={[!mPay && 'رقم الدفعة', mWhy.trim().length < 3 && 'السبب (3 حروف على الأقل)']} />
         {mPayBad && <p className="hint" role="alert">{reasonText('field_invalid_format', 'payment_id')}</p>}
-        <button type="button" disabled={!owner || busy || !mPay || mPayBad || mWhy.trim().length < 3} onClick={() => void run(async () => { await api('POST', '/billing/ledger/post-missing-journal', { source_type: 'payment', source_id: mPay, reason: mWhy.trim() }); setMPay(''); setMWhy(''); }, 'اترحّل القيد الناقص للدفعة.')}>ترحيل القيد</button>
-      </section>
-      <section className="billing-panel" aria-label="رسوم البوابة">
+        <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(!owner || busy || !mPay || mPayBad || mWhy.trim().length < 3) }} onClick={() => void run(async () => { await api('POST', '/billing/ledger/post-missing-journal', { source_type: 'payment', source_id: mPay, reason: mWhy.trim() }); setMPay(''); setMWhy(''); }, 'اترحّل القيد الناقص للدفعة.')} label={<>ترحيل القيد</>} />
+      </Panel>
+      <Panel variant="billing" aria-label="رسوم البوابة">
         <h3>رسوم البوابة أو البنك على دفعة</h3>
         <div className="billing-fields">
           <TextField label="رقم الدفعة" invalid={fPayBad || badField === 'payment_id'} dir="ltr" placeholder="PAY/2026/00001" value={fPay} onChange={(v) => setFPay(v.trim())} />
@@ -150,9 +147,9 @@ export function LedgerTreasury({ me }: { me: Me }) {
         </div>
         <MissingLine busy={busy} items={[!fPay && 'رقم الدفعة', !(typeof f === 'number' && f > 0) && 'قيمة الرسوم']} />
         {fPayBad && <p className="hint" role="alert">{reasonText('field_invalid_format', 'payment_id')}</p>}
-        <button type="button" disabled={!owner || busy || !fPay || fPayBad || f === null || f <= 0} onClick={() => void run(async () => { await api('POST', '/billing/ledger/gateway-fees', { payment_id: fPay, amount: f }); setFAmt(''); }, 'اتسجّلت الرسوم على الدفعة.')}>تسجيل الرسوم</button>
-      </section>
-      <section className="billing-panel" aria-label="المطابقة الشهرية">
+        <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(!owner || busy || !fPay || fPayBad || f === null || f <= 0) }} onClick={() => void run(async () => { await api('POST', '/billing/ledger/gateway-fees', { payment_id: fPay, amount: f }); setFAmt(''); }, 'اتسجّلت الرسوم على الدفعة.')} label={<>تسجيل الرسوم</>} />
+      </Panel>
+      <Panel variant="billing" aria-label="المطابقة الشهرية">
         <h3>تسوية لكل حساب</h3>
         <div className="billing-fields"><MonthField label="الشهر" value={period} onChange={setPeriod} /></div>
         {validPeriod && <Result resource={recon.resource} reload={recon.reload}>{(d) => d.accounts.length === 0 ? <EmptyState message={`مفيش حركة على حسابات نقدية لحد الشهر ده.`} /> : <ListView label="المطابقة الشهرية" rows={d.accounts} rowKey={x=>x.account_id + x.currency} tableLayout="plain" tableAdapter={Table} columns={[
@@ -173,9 +170,9 @@ export function LedgerTreasury({ me }: { me: Me }) {
           <TextField label="رصيد الكشف في آخر الشهر" dir="ltr" inputMode="decimal" value={rAmt} onChange={setRAmt} />
         </div>
         <MissingLine busy={busy} items={[!validPeriod && 'الشهر (زي 2026-12)', !rAcc && 'الحساب', r === null && 'رصيد الكشف']} />
-        <button type="button" disabled={!owner || busy || !validPeriod || !rAcc || r === null} onClick={() => void run(async () => { await api('POST', '/billing/ledger/reconciliations', { account_id: rAcc, currency: rCur, period, statement_balance: r }); setRAmt(''); }, 'اتسجّلت المطابقة.')}>سجّل المطابقة</button>
-      </section>
-      <section className="billing-panel" aria-label="استيراد ملف">
+        <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(!owner || busy || !validPeriod || !rAcc || r === null) }} onClick={() => void run(async () => { await api('POST', '/billing/ledger/reconciliations', { account_id: rAcc, currency: rCur, period, statement_balance: r }); setRAmt(''); }, 'اتسجّلت المطابقة.')} label={<>سجّل المطابقة</>} />
+      </Panel>
+      <Panel variant="billing" aria-label="استيراد ملف">
         <h3>استيراد تحويلات ورسوم من ملف CSV</h3>
         {/* QA 4 Dec 2026: أسماء الأعمدة الإنجليزي هي أسماء أعمدة ملف الاستيراد نفسها، فبتتعرض كسطر جاهز للنسخ مش جملة شرح. */}
         <p className="hint">أول سطر في الملف لازم يكون بأسماء الأعمدة دي بالترتيب، وانسخه زي ما هو:
@@ -185,13 +182,13 @@ export function LedgerTreasury({ me }: { me: Me }) {
         <p className="hint">المعاينة مبتكتبش حاجة، والتسجيل بيتم صف صف ولو الملف اتعاد مبيتسجلش مرتين.</p>
         <TextArea label="محتوى الملف" dir="ltr" rows={6} value={csv} onChange={(v) => { setCsv(v); setCsvPre(null); }} />
         <MissingLine busy={busy} items={[csv.trim() === '' && 'محتوى الملف']} />
-        <button type="button" disabled={!owner || busy || csv.trim() === ''} onClick={() => void run(async () => { setCsvPre(await api('POST', '/billing/ledger/csv-import/preview', { csv })); }, 'المعاينة جاهزة.')}>معاينة</button>
+        <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(!owner || busy || csv.trim() === '') }} onClick={() => void run(async () => { setCsvPre(await api('POST', '/billing/ledger/csv-import/preview', { csv })); }, 'المعاينة جاهزة.')} label={<>معاينة</>} />
         {csvPre && <>
           <p role="status">{csvPre.valid} صف سليم و{csvPre.invalid} فيه مشكلة.</p>
           {csvPre.rows.filter((x) => x.problems.length > 0).map((x) => <p key={x.line} role="alert">سطر {x.line} ({x.reference}): {x.problems.join('، ')}</p>)}
-          <button type="button" disabled={!owner || busy || csvPre.invalid > 0 || csvPre.valid === 0} onClick={() => void run(async () => { let posted = 0, already = 0; for (const x of csvPre.rows) { const r = await api<{ status: string }>('POST', '/billing/ledger/csv-import/apply', { csv, line: x.line }); if (r.status === 'already_applied') already++; else posted++; } setCsv(''); setCsvPre(null); const ar = (n: number, one: string, few: string, many: string) => `${n} ${n === 1 ? one : n === 2 ? few : n >= 3 && n <= 10 ? many : one}`; return posted === 0 ? 'كل الصفوف كانت مطبّقة قبل كده. مفيش قيود جديدة.' : already === 0 ? (posted === 1 ? 'اتسجّل صف واحد.' : `اتسجّل ${posted} صفوف.`) : `${ar(posted, 'صف جديد', 'صفين جداد', 'صفوف جداد')} و${ar(already, 'صف كان مطبّق قبل كده', 'صفين كانوا مطبّقين قبل كده', 'صفوف كانت مطبّقة قبل كده')}، مفيش قيود مكررة.`; }, 'اتسجّلت الصفوف.')}>تسجيل كل الصفوف</button>
+          <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(!owner || busy || csvPre.invalid > 0 || csvPre.valid === 0) }} onClick={() => void run(async () => { let posted = 0, already = 0; for (const x of csvPre.rows) { const r = await api<{ status: string }>('POST', '/billing/ledger/csv-import/apply', { csv, line: x.line }); if (r.status === 'already_applied') already++; else posted++; } setCsv(''); setCsvPre(null); const ar = (n: number, one: string, few: string, many: string) => `${n} ${n === 1 ? one : n === 2 ? few : n >= 3 && n <= 10 ? many : one}`; return posted === 0 ? 'كل الصفوف كانت مطبّقة قبل كده. مفيش قيود جديدة.' : already === 0 ? (posted === 1 ? 'اتسجّل صف واحد.' : `اتسجّل ${posted} صفوف.`) : `${ar(posted, 'صف جديد', 'صفين جداد', 'صفوف جداد')} و${ar(already, 'صف كان مطبّق قبل كده', 'صفين كانوا مطبّقين قبل كده', 'صفوف كانت مطبّقة قبل كده')}، مفيش قيود مكررة.`; }, 'اتسجّلت الصفوف.')} label={<>تسجيل كل الصفوف</>} />
         </>}
-      </section>
+      </Panel>
     </>}</Result>
   </ScreenContainer>;
 }

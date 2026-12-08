@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ActionButton } from '../actions';
+import { ActionButton } from '../ui/actions';
 
 let host: HTMLDivElement, root: Root;
 const blocked = { visible: true, allowed: false, reason: 'الكتابة في الشاشة دي للمالك بس.' };

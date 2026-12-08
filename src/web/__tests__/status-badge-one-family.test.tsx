@@ -7,10 +7,10 @@ import { URL as NodeURL, fileURLToPath } from 'node:url';
 import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
-import { StatusBadge } from '../components';
-import { TONE_OF, badgeTone, type BadgeTone } from '../status/tones';
+import { StatusBadge } from '../ui/components';
+import { TONE_OF, badgeTone, type BadgeTone } from '../ui/status/tones';
 
-const css = readFileSync('src/web/status/status-pill.css', 'utf8');
+const css = readFileSync('src/web/ui/status/status-pill.css', 'utf8');
 const tokensCss = readFileSync('src/web/tokens.css', 'utf8');
 const TONES: BadgeTone[] = ['success', 'warning', 'danger', 'info', 'neutral'];
 

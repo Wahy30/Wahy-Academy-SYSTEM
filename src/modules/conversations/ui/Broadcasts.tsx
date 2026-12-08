@@ -1,21 +1,17 @@
 // الإرسال لشريحة: شرائح من فلاتر ثابتة ← معاينة بالعدد وأسباب الاستبعاد ← موافقة (إدارة/مالك) ← إرسال بدفعات.
-import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
+import { Panel, ActionButton, LOCAL_ACTION, EmptyState, ErrorState, LabelSelect, LoadingState, PageHeader, StatusBadge, ltrIsolate, useConfirm, RefreshButton, LinkButton } from '../../../web/ui';
+import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import { useRef, useState, type FormEvent } from 'react';
-import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { api, type Me } from '../../../web/api';
 import { can } from '../../../web/access';
 import { useResource } from '../../../web/useResource';
-import { EmptyState, ErrorState, LabelSelect, LoadingState, PageHeader, StatusBadge, ltrIsolate } from '../../../web/components';
 import { ListView } from '../../../web/list/ListView';
 import { formatInstant } from '../../../web/format';
 import { loadLabels, type Label } from '../../../web/labels';
-import { useConfirm } from '../../../web/dialog';
 import { blockText, templateLabel, useAct, type Template, items } from './shared';
 import './conversations.css';
-import { RefreshButton } from '../../../web/actions/RefreshButton';
 import { TextArea, TextField } from '../../../web/form';
 import { usePanelHistory } from '../../../web/use-panel-history';
-import { LinkButton } from '../../../web/actions';
 // مقياس 7 ديسمبر: مسودة محايد · اتوافق تيل · بتتبعت أصفر · خلصت أخضر · اتلغت أحمر.
 const BROADCAST_TONES: Record<string, 'neutral' | 'info' | 'warning' | 'success' | 'danger'> = { draft: 'neutral', approved: 'info', sending: 'warning', done: 'success', cancelled: 'danger' };
 
@@ -70,7 +66,7 @@ export function Broadcasts({ me }: { me: Me }) {
   function focusSend() { const id = !segment ? 'broadcast-segment' : !msgReady ? (tpl ? 'broadcast-template' : 'broadcast-text') : 'broadcast-preview'; document.getElementById(id)?.focus(); }
   return <section className="conversations" dir="rtl">{confirmNode}
     <PageHeader><p className="hint">كل مستلم بيتفحص بنفس قواعد الإرسال: طلب عدم التواصل، نافذة الرد، ومنع القوالب التسويقية لأرقام أمريكا. الإرسال بيبدأ بعد الموافقة بس.</p></PageHeader>
-    <section className="card"><h3>الشرائح</h3>
+    <Panel><h3>الشرائح</h3>
       {segs.resource.status === 'loading' && <LoadingState />}{segs.resource.status === 'error' && <ErrorState code={segs.resource.code} read network={segs.resource.network} retry={segs.reload} />}
       {segs.resource.status === 'ready' && (items(segs.resource.data).length === 0 ? <EmptyState message="مفيش شرائح لسه." /> :
         <ul className="convo-list">{items(segs.resource.data).map(s => <li key={s.id}><b>{s.name}</b> · {s.filter_label}{typeof s.params.stage_key === 'string' && stages.resource.status === 'ready' && `: ${stages.resource.data.find(l => l.key === s.params.stage_key)?.label ?? s.params.stage_key}`}
@@ -82,11 +78,11 @@ export function Broadcasts({ me }: { me: Me }) {
         {f?.params.includes('stage_key') && <LabelSelect label="المرحلة" value={stage} required disabled={busy} onChange={setStage} options={stages.resource.status === 'ready' ? stages.resource.data.map(l => ({key:l.key,label:l.label})) : []} />}
         {/* B8-11: أول شرط ناقص بس. */}
         {segmentReason && <DisabledReason id="segment-reason">{segmentReason}</DisabledReason>}
-        <button type="submit" disabled={busy} onClick={(e) => { if (!f || !name.trim()) { e.preventDefault(); focusSegment(); } }} {...reasonAttrs(segmentReason, 'segment-reason')}>حفظ الشريحة</button>
+        <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} type="submit" onClick={(e) => { if (!f || !name.trim()) { e.preventDefault(); focusSegment(); } }} {...reasonAttrs(segmentReason, 'segment-reason')} label={<>حفظ الشريحة</>} />
       </form>
-    </section>
+    </Panel>
 
-    <section className="card"><h3>إضافة إرسال</h3>
+    <Panel><h3>إضافة إرسال</h3>
       <div className="convo-send">
         <LabelSelect label="الشريحة" id="broadcast-segment" value={segment} disabled={busy} onChange={v => { setSegment(v); clearPreview(); }} options={segs.resource.status === 'ready' ? items(segs.resource.data).map(s => ({key:s.id,label:s.name})) : []} />
         <LabelSelect label="قالب" id="broadcast-template" emptyLabel="رسالة حرة (للي نافذة الرد بتاعتهم مفتوحة بس)" value={tpl} disabled={busy} onChange={v => { setTpl(v); setPreview(null); }} options={tplList.map(t => ({key:t.id,label:templateLabel(t, stages.resource.status === 'ready' ? stages.resource.data : null)}))} />
@@ -97,9 +93,9 @@ export function Broadcasts({ me }: { me: Me }) {
           <ActionButton shape="legacy" reasonVisible={false} className="primary-action" label="حفظ كمسودة" action={{ visible: true, allowed: !(busy) }} onClick={() => { if (draftReason) { focusSend(); return; } void createBroadcast(); }} /></div>
       </div>
       {previewStep.open && preview && <PreviewBox p={preview} />}
-    </section>
+    </Panel>
 
-    <section className="card"><h3>الإرسالات</h3>
+    <Panel><h3>الإرسالات</h3>
       {list.resource.status === 'loading' && <LoadingState />}{list.resource.status === 'error' && <ErrorState code={list.resource.code} read network={list.resource.network} retry={list.reload} />}
       {list.resource.status === 'ready' && (items(list.resource.data).length === 0 ? <EmptyState message="مفيش إرسالات لسه." /> :
         <ListView label="الإرسالات" rows={items(list.resource.data)} rowKey={b=>b.id} tableLayout="responsive" columns={[
@@ -111,7 +107,7 @@ export function Broadcasts({ me }: { me: Me }) {
           {key:'action',label:'',mobileLabel:null,render:b=><LinkButton type="button" onClick={()=>setOpen(open===b.id?null:b.id)}>{open===b.id?'قفل':'تفاصيل'}</LinkButton>}
         ]}/>)}
       {open && <BroadcastDetail key={open} id={open} approver={approver} act={act} busy={busy} />}
-    </section>
+    </Panel>
     <Feedback />
   </section>;
 }

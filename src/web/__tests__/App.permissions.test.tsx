@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { type Me, type Role } from '../api';
 import { ROLE_GRANTS } from '../../contracts/permissions';
-import { PermissionGate } from '../components';
+import { PermissionGate } from '../ui/components';
 import { menuItem, openPage } from './shell-nav';
 
 const fakeMe = (role: Role, id = 'fictional-user-a'): Me => ({ user: { id, name: 'موظف تجريبي', username: 'fictional', role, totp_enabled: true, mfa_required: false }, permissions: Object.keys(ROLE_GRANTS[role]) });

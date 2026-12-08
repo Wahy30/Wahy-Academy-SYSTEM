@@ -1,6 +1,5 @@
 // شاشة صلاحيات الأدوار (طلب أحمد 6 ديسمبر 2026): مصفوفة دور × صلاحية على شكل أودو —
-import { DataTable } from '../../../web/components';
-import { ScreenContainer } from '../../../web/ViewContainer';
+import { Panel, DataTable, LoadingState, ScreenContainer, LinkButton, ActionButton, LOCAL_ACTION, useConfirm, LabelSelect } from '../../../web/ui';
 // نفس شريط التحكم (مسار + بحث + فلاتر)، جدول لكل مجال صلاحيات، checkbox لكل خلية، والنطاق جنبها.
 // القيم الافتراضية جاية من مصفوفة الكود نفسها (ROLE_GRANTS)، وأي تعديل بيتحفظ ويطبق فعليًا على الـAPI.
 import { useEffect, useMemo, useState } from 'react';
@@ -9,10 +8,7 @@ import { useToolbar } from '../../../web/shell/ControlPanel';
 import { PERMISSION_AREA, PERMISSION_LABELS, PERMISSIONS, PERMISSIONS_NO_EFFECT, PERMISSION_LOCKS, PERMISSION_NO_EFFECT_REASON, PERMISSION_WARNINGS, ROLE_GRANTS, type Permission, type Scope } from '../../../contracts/permissions';
 import { ROLES, type Role } from '../../../contracts/types';
 import { CheckField, FormNotices, type FormNoticeTone } from '../../../web/form';
-import { LinkButton, ActionButton, LOCAL_ACTION } from '../../../web/actions';
-import { useConfirm } from '../../../web/dialog';
 import './permissions.css';
-import { LabelSelect } from '../../../web/components';
 
 type Grants = Partial<Record<Permission, Scope | null>>;
 type View = { roles: Role[]; permissions: Permission[]; defaults: Record<Role, Grants>; grants: Record<Role, Grants>; overrides?: Partial<Record<Role, Grants>>; updated_at: string | null };
@@ -129,12 +125,12 @@ export function Permissions({ me }: { me: Me }) {
     </> : <span className="billing-notice" role="note">تعديل الصلاحيات للمالك بس.</span>,
     search: { label: 'بحث بالصلاحية', value: query, onChange: setQuery, placeholder: 'اكتب اسم الصلاحية' },
     filters: <>
-      {ROLES.map(r => <button key={r} type="button" className="secondary wahy-odoo-filter-chip" aria-pressed={role === r} onClick={() => setRole(role === r ? '' : r)}>{ROLE_LABEL[r]}</button>)}
+      {ROLES.map(r => <ActionButton shape="legacy" reasonVisible={false} key={r} className="secondary wahy-odoo-filter-chip" ariaPressed={role === r} onClick={() => setRole(role === r ? '' : r)} label={<>{ROLE_LABEL[r]}</>} />)}
     </>,
   }, JSON.stringify([busy, dirty.length, query, role, !!view]));
 
   if (error) return <p role="alert" className="billing-notice">{error}</p>;
-  if (!view || !current) return <p role="status">جارٍ تحميل الصلاحيات…</p>;
+  if (!view || !current) return <LoadingState variant="text" label="جارٍ تحميل الصلاحيات…" />;
 
   const noEffect = view.permissions.filter(p => PERMISSIONS_NO_EFFECT.includes(p));
   // قرار 7 ديسمبر 2026: المفتاح اللي السيرفر بيرفضه بيظهر «مش فعّال» مع السبب بدل ما يتشال من الجدول —
@@ -157,7 +153,7 @@ export function Permissions({ me }: { me: Me }) {
       readOnly ? { key: 'readonly', content: 'الشاشة دي بتعرض مصفوفة الصلاحيات الافتراضية. الحفظ والاستثناءات بيتفعّلوا بعد ما التحديث ينزل.', tone: 'warning' as const, role: 'note' as const } : null,
       dirty.length > 0 ? { key: 'dirty', content: 'فيه تعديلات مش متحفظة على: ' + dirty.map(r => ROLE_LABEL[r]).join('، ') + '.', tone: 'warning' as const, role: 'status' as const } : null,
     ]} />
-    <section className="card perm-roles" aria-label="أدوار الصلاحيات">
+    <Panel className="perm-roles" aria-label="أدوار الصلاحيات">
       <h3>أدوار الصلاحيات</h3>
       {/* تحت ٧٢٠px الشريط بيتقفل ورا الزرار ده — فوقها الشريط مفتوح دايمًا (الزرار مخفي بالـCSS). */}
       <LinkButton type="button" className="perm-roles-toggle" aria-expanded={rolesOpen} aria-controls="perm-roles-list" onClick={() => setRolesOpen(o => !o)}>
@@ -174,11 +170,11 @@ export function Permissions({ me }: { me: Me }) {
           </li>;
         })}
       </ul>
-    </section>
+    </Panel>
     {areas.map(area => {
       const perms = visible.filter(p => (PERMISSION_AREA[p] ?? 'أخرى') === area);
       if (!perms.length) return null;
-      return <section className="card perm-area" key={area}>
+      return <Panel className="perm-area" key={area}>
         <h3>{area}</h3>
         <DataTable label={'مصفوفة الصلاحيات: ' + area}>
           <thead><tr><th className="perm-role-col">الدور</th>{perms.map(p => <th key={p} data-permission-key={p}><span className="perm-name">{PERMISSION_LABELS[p]}</span>{PERMISSION_LOCKS[p] && <span className="perm-lock" role="note" id={reasonId(p)}>{'🔒 مقفولة: ' + PERMISSION_LOCKS[p]}</span>}{dead.has(p) && <span className="perm-lock perm-warn" role="note" title={PERMISSION_NO_EFFECT_REASON[p] ?? 'الإعداد ده مش مفعّل'}>{'⛔ مش فعّال: ' + (PERMISSION_NO_EFFECT_REASON[p] ?? 'الإعداد ده مش مفعّل')}</span>}
@@ -217,7 +213,7 @@ export function Permissions({ me }: { me: Me }) {
             </tr>;
           })}</tbody>
         </DataTable>
-      </section>;
+      </Panel>;
     })}
     {noEffect.length > 0 && <FormNotices label="صلاحيات بلا أثر" items={[{ key: 'noeffect', content: 'الصلاحيات المعلّمة «مش فعّال» مسجّلة في النظام بس مش مفعّلة، فمش بتتقاس ولا بتتعدّل: ' + noEffect.map(p => PERMISSION_LABELS[p]).join('، ') + '.', tone: 'warning' as const, role: 'note' as const }]} />}
     <p className="hint">الافتراضي هو الصلاحيات الأصلية للأدوار؛ «معدّل» معناه إن الدور ده مختلف عن الافتراضي، و«إعادة تعيين للافتراضي» بترجّعه للمصفوفة الأصلية. الحفظ بيتطبّق على النظام مش على الشاشة بس.{view.updated_at ? ' آخر تعديل: ' + new Date(view.updated_at).toLocaleString('ar-EG') : ''}</p>

@@ -1,10 +1,10 @@
-import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
+import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
 import { TextArea } from '../../../web/form';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
 import { CURRENCIES } from '../../../contracts/types';
-import { ErrorState, LoadingState, MutationError } from '../../../web/components';
-import { DateField } from '../../../web/components';
+import { ErrorState, LoadingState, MutationError } from '../../../web/ui/components';
+import { DateField } from '../../../web/ui/components';
 import { useResource } from '../../../web/useResource';
 import { todayInCairo } from '../../../web/format';
 import { bookingFamily, bookingPackages, bookingTeachers, canBookSubscription, canChangeSubscription, canOverrideCapacity, getBookingCapacity } from './client';
@@ -15,7 +15,7 @@ import { ScheduleEditor } from './ScheduleEditor';
 import { CapacityOverride, CapacityWarning } from './CapacityWarning';
 import { useBookingMutation } from './SubscriptionActions';
 import type { BookingCapacity, BookingDraft, Subscription, SubscriptionLabels } from './types';
-import { LabelSelect } from '../../../web/components';
+import { LabelSelect } from '../../../web/ui/components';
 export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef}:{me:Me;old?:Subscription;labels:SubscriptionLabels;onCancel:()=>void;onSaved:(s:Subscription,capacity?:BookingCapacity)=>void;onDirty?:(dirty:boolean)=>void;saveRef?:{current:(()=>Promise<boolean>)|null}}){
   const [draft,setDraft]=useState(()=>bookingDraft(old)),[invalid,setInvalid]=useState(false),[initial]=useState(()=>JSON.stringify(bookingDraft(old)));
   // B8-03: العلم يطلع للأب؛ تعديل المنطقة الزمنية التلقائي من الأسرة مش بيعدّ تغيير لوحده (الأسرة نفسها تغيير).

@@ -2,14 +2,12 @@
 // ومعه composer بيتكلم في نفس المسار (/api/chatter/:entityType/:entityId). التعليق العام (message)
 // والملاحظة الداخلية (note) نفس الجدول وفرقهم `kind` زي mail.mt_comment / mail.mt_note في أودو.
 import { FormNotices, TextArea } from '../../../web/form';
-import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
+import { ActionButton, LOCAL_ACTION, LoadingState, SectionTabs, LinkButton } from '../../../web/ui';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { formatInstant } from '../../../web/format';
 import { accessKey,permissionScope } from '../../../web/access';
 import { chatterCapability } from '../../../contracts/chatter-access';
-import { LoadingState } from '../../../web/components';
-import { LinkButton } from '../../../web/actions';
 export const canReadChatter=(me:Me,entity:string)=>chatterCapability(entity,p=>permissionScope(me,p));
 export const canWriteChatter=(me:Me,entity:string)=>chatterCapability(entity,p=>permissionScope(me,p),true);
 
@@ -120,10 +118,7 @@ function RecordChatter({ me, entityType, entityId, extra, title = 'سجل الت
   return <section className="chatter" {...RTL} aria-label={title}>
     <h4>{title}</h4>
     {writable&&<div className="chatter-composer">
-      <div className="chatter-tabs" role="group" aria-label="نوع المدخل">
-        <button type="button" aria-pressed={kind === 'message'} className={kind === 'message' ? 'wahy-selected' : 'billing-secondary'} disabled={busy} onClick={() => setKind('message')}>تعليق عام</button>
-        <button type="button" aria-pressed={kind === 'note'} className={kind === 'note' ? 'wahy-selected' : 'billing-secondary'} disabled={busy} onClick={() => setKind('note')}>ملاحظة داخلية</button>
-      </div>
+      <SectionTabs label="نوع المدخل" choices={[['message', 'تعليق عام'], ['note', 'ملاحظة داخلية']] as const} active={kind} disabled={busy} onChange={setKind} />
       <TextArea className="chatter-field" label={kind === 'note' ? 'ملاحظة داخلية' : 'تعليق عام'} value={text} maxLength={4000} disabled={busy} reason={busy ? 'جاري الإرسال — استنى لحد ما يخلص.' : null} placeholder={kind === 'note' ? 'ملاحظة للفريق، مش بتظهر للأسرة.' : 'تعليق مسجل على المستند.'} onChange={setText} />
       <div className="chatter-actions">
         <ActionButton shape="legacy" reasonVisible={false} className="primary-action" label={kind === 'note' ? 'إضافة الملاحظة' : 'إرسال التعليق'} action={{ visible: true, allowed: !(busy || olderBusy || loading || !text.trim()) }} onClick={() => void send()} />

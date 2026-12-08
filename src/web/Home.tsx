@@ -1,12 +1,11 @@
+import { ActionButton, Icon, PageHeader } from './ui';
 import { useEffect, useState } from 'react';
 import { addDays, cairoToday } from '../shared/time';
 import { api, ROLE_LABELS, type Me } from './api';
 import { canOpenPage, permissionScope, type Page } from './access';
-import { Icon } from './icons';
 import { groupIconSrc, PAGE_ICONS, pageLabel } from './Navigation';
 import { SECTIONS, visibleItems } from './shell/sections';
 import { OwnerDashboard, canSeeOwnerDashboard } from './OwnerDashboard';
-import { PageHeader } from './components';
 import type { PageArgs } from './App';
 
 // الرئيسية: أرقام سريعة من نفس الـ API بنفس صلاحيات الحساب، واختصارات للشغل اليومي.
@@ -40,10 +39,10 @@ function SectionCards({ me, onNavigate }: { me: Me; onNavigate: (page: Page) => 
   // كروت الأقسام من تعريف الشل نفسه: الكارت بيفتح لوحة القسم (أول عنصر متاح) مش أول صفحة في قائمة قديمة.
   const sections = SECTIONS.map(s => ({ title: s.label, home: (visibleItems(me, s)[0]?.page ?? s.home) })).filter(s => visibleItems(me, SECTIONS.find(x => x.label === s.title)!).length > 0);
   if (!sections.length) return null;
-  return <section className="section-cards" aria-label="أقسام النظام">{sections.map(g => <button type="button" key={g.title} className="section-card" onClick={() => onNavigate(g.home)}>
+  return <section className="section-cards" aria-label="أقسام النظام">{sections.map(g => <ActionButton shape="legacy" reasonVisible={false} key={g.title} className="section-card" onClick={() => onNavigate(g.home)} label={<>
     <img src={groupIconSrc(g.title, 'light')} alt="" width={32} height={32} aria-hidden="true" />
     <span>{g.title}</span>
-  </button>)}</section>;
+  </>} />)}</section>;
 }
 
 export function Home({ me, onNavigate }: { me: Me; onNavigate: (page: Page, args?: PageArgs) => void }) {
@@ -66,10 +65,10 @@ function StaffHome({ me, onNavigate }: { me: Me; onNavigate: (page: Page) => voi
       <div><h2 className="home-hero-title">أهلًا {me.user.name}</h2><p>{ROLE_LABELS[me.user.role]} · ده ملخص سريع لشغل الأكاديمية النهارده.</p></div>
       <div className="home-date"><strong>{date}</strong><span>بتوقيت القاهرة</span></div>
     </section>
-    {tiles.length > 0 && <section className="kpi-grid" aria-label="أرقام سريعة">{tiles.map(t => <button type="button" key={t.key} className="kpi" onClick={() => onNavigate(t.page)}>
+    {tiles.length > 0 && <section className="kpi-grid" aria-label="أرقام سريعة">{tiles.map(t => <ActionButton shape="legacy" reasonVisible={false} key={t.key} className="kpi" onClick={() => onNavigate(t.page)} label={<>
       <span className={'kpi-icon ' + (t.tone ?? '')}><Icon name={t.icon} size={22} /></span>
       <span className="kpi-body"><span className="kpi-label">{t.label}</span>{shown(values[t.key], t.key) !== '' && <span className="kpi-value">{shown(values[t.key], t.key)}</span>}<span className="kpi-sub">{t.sub}</span></span>
-    </button>)}</section>}
-    {quick.length > 0 && <section className="home-section"><h3>اختصارات</h3><div className="quick-grid">{quick.map(p => <button type="button" key={p} className="quick" onClick={() => onNavigate(p)}><Icon name={PAGE_ICONS[p]} />{pageLabel(p)}</button>)}</div></section>}
+    </>} />)}</section>}
+    {quick.length > 0 && <section className="home-section"><h3>اختصارات</h3><div className="quick-grid">{quick.map(p => <ActionButton shape="legacy" reasonVisible={false} key={p} className="quick" onClick={() => onNavigate(p)} label={<><Icon name={PAGE_ICONS[p]} />{pageLabel(p)}</>} />)}</div></section>}
   </div>;
 }

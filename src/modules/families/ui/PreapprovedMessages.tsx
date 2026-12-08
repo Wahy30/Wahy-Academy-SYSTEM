@@ -1,15 +1,13 @@
 // الرسايل المعتمدة مسبقًا (preapproved_map): بتتطابق مع إعلانات فيسبوك/واتساب قبل ما الأسرة تتعمل.
 // القراءة لكل من عنده families.read، والكتابة settings.manage (نفس بوابة الراوت على السيرفر).
+import { Panel, ActionButton, EmptyState, ErrorState, LoadingState, ResumeAfterReview, LinkButton } from '../../../web/ui';
 import { useState, type FormEvent } from 'react';
 import { api } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { useMutation } from '../../../web/useMutation';
-import { EmptyState, ErrorState, LoadingState } from '../../../web/components';
-import { ResumeAfterReview } from '../../../web/actions/ResumeAfterReview';
 import { TextField } from '../../../web/form/TextField';
 import { TextArea } from '../../../web/form/TextArea';
 import { usePanelHistory } from '../../../web/use-panel-history';
-import { LinkButton } from '../../../web/actions';
 
 export interface Preapproved { id: string; message_text: string; campaign_id: string | null; ad_id: string | null; active: number; updated_at: string }
 
@@ -50,7 +48,7 @@ export function PreapprovedMessages() {
       { message_text: eMsg.trim(), campaign_id: eCampaign.trim(), ad_id: eAd.trim(), expected_updated_at: m.updated_at }, 'اتحفظت الرسالة المعتمدة.');
     if (done) edit.closePanel();
   }
-  return <section className="card" aria-labelledby="pre-h"><h3 id="pre-h">الرسايل المعتمدة مسبقًا</h3>
+  return <Panel aria-labelledby="pre-h"><h3 id="pre-h">الرسايل المعتمدة مسبقًا</h3>
     <p className="hint">النص اللي بيتطابق مع رسالة الإعلان قبل إنشاء الأسرة. المطابقة على النص نفسه، فلازم يبقى مطابق للإعلان بالحرف.</p>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {resource.status === 'ready' && (list.length === 0 ? <EmptyState message="مفيش رسايل معتمدة لسه." /> :
@@ -63,15 +61,15 @@ export function PreapprovedMessages() {
           <TextArea label="النص" rows={2} maxLength={500} value={eMsg} required disabled={busy} onChange={setEMsg} />
           <TextField label="معرّف الحملة" dir="ltr" value={eCampaign} maxLength={64} disabled={busy} onChange={setECampaign} />
           <TextField label="معرّف الإعلان" dir="ltr" value={eAd} maxLength={64} disabled={busy} onChange={setEAd} />
-          <button type="submit" disabled={busy}>حفظ التعديل</button>
+          <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} type="submit" label={<>حفظ التعديل</>} />
         </form>}
       </li>)}</ul>)}
     <form noValidate className="convo-send" onSubmit={create}>
       <TextArea label="النص" rows={2} maxLength={500} value={msg} required disabled={busy} onChange={setMsg} />
       <TextField label="معرّف الحملة" dir="ltr" value={campaign} maxLength={64} disabled={busy} onChange={setCampaign} />
       <TextField label="معرّف الإعلان" dir="ltr" value={ad} maxLength={64} disabled={busy} onChange={setAd} />
-      <button type="submit" disabled={busy}>إضافة رسالة معتمدة</button>
+      <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} type="submit" label={<>إضافة رسالة معتمدة</>} />
     </form>
     <Feedback />
-  </section>;
+  </Panel>;
 }

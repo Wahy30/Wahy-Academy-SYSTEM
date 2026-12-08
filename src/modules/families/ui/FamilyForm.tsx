@@ -1,14 +1,13 @@
+import { Panel, ActionButton, DateField, LabelSelect, ErrorState, LoadingState, LinkButton } from '../../../web/ui';
 import { normalizedText } from '../../../shared/text';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
-import { DateField, LabelSelect, ErrorState, LoadingState } from '../../../web/components';
 import { TextField, CheckField, RadioField } from '../../../web/form';
 import { cairoDateTimeInput, cairoInputToUtc, zoneText } from '../../../web/format';
 import { useResource } from '../../../web/useResource';
 import { phoneDefaults } from '../../../shared/phone';
 import { assignmentAllowed, canLoadStaff, normalizedPhone, PRIORITIES, PRIORITY_LABELS, RELATIONS, RELATION_LABELS, staffList, versioned, type Family, type FamilyLabels, type Staff } from './client';
 import { TextArea } from '../../../web/form/TextArea';
-import { LinkButton } from '../../../web/actions';
 
 export interface PhoneDraft { phone: string; relation: string; has_whatsapp: ''|'yes'|'no' }
 export interface FamilyDraft { parent_name: string; email: string; country: string; state_city: string; language: string; notes: string; source_key: string; priority: string; next_step: string; next_step_at: string; assignee_id: string; timezone: string; timezone_mode: 'auto'|'manual'; out_of_market: boolean; contacts: PhoneDraft[]; primary: number }
@@ -99,7 +98,7 @@ export function FamilyForm({ me, labels, original, busy, onSave, onCancel, onDir
   // الكومبوننت بيعمل تقرير عن مشكلة النطاق، والشاشة بتسيب رسالتها في الحالة دي عشان مايبقاش فيه رسالتين.
   const [boundIssue,setBoundIssue]=useState<string|null>(null);
   function submit(e: FormEvent) { e.preventDefault(); if(busy)return; if(issues.length){setInvalid(true);const first=issues[0]!.field;document.getElementById(first==='contacts'?'family-phone-0':'family-'+first)?.focus();return;} const body=buildFamilyBody(me,draft,labels,people,original); if(!body){setInvalid(true);return;} onSave(body); }
-  return <form className="card sales-form" onSubmit={submit} autoComplete="off" noValidate>
+  return <Panel as="form" className="sales-form" onSubmit={submit} autoComplete="off" noValidate>
     <h3>{original?'تعديل بيانات الأسرة':'إضافة أسرة'}</h3>
     {invalid&&<ErrorState message={issues.length?'فيه خانات لازم تتملى قبل الحفظ: '+issues.map(i=>i.label).join('، ')+'.':'فيه بيانات مش مقبولة. راجع الخانات وجرّب تاني.'}/>}
     <fieldset disabled={busy}><div className="sales-fields">
@@ -128,6 +127,6 @@ export function FamilyForm({ me, labels, original, busy, onSave, onCancel, onDir
       {draft.contacts.length>1&&<LinkButton type="button" onClick={()=>removePhone(i)}>حذف الرقم من النموذج</LinkButton>}</div>)}
       <RadioField label="الرقم الأساسي" name="primary-contact" value={String(draft.primary)} options={draft.contacts.map((_,i)=>({value:String(i),label:'رقم التواصل '+(i+1)}))} onChange={v=>change('primary',Number(v))}/>
       {draft.contacts.length<5&&<LinkButton type="button" onClick={()=>change('contacts',[...draft.contacts,blankPhone()])}>إضافة رقم آخر</LinkButton>}</section>}
-    </fieldset><div className="screen-actions"><button className="primary-action" type="submit" disabled={busy}>حفظ الأسرة</button><LinkButton type="button" disabled={busy} onClick={onCancel}>إلغاء</LinkButton></div><p className="hint">الخانات اللي عليها * لازم تتملى.</p>
-  </form>;
+    </fieldset><div className="screen-actions"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} className="primary-action" type="submit" label={<>حفظ الأسرة</>} /><LinkButton type="button" disabled={busy} onClick={onCancel}>إلغاء</LinkButton></div><p className="hint">الخانات اللي عليها * لازم تتملى.</p>
+  </Panel>;
 }

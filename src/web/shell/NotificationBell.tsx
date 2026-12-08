@@ -1,18 +1,16 @@
 // جرس إشعارات السيستم — المكوّن الوحيد والـ hook الوحيد للإشعارات في الواجهة.
 // أي شاشة أو شريط عايز يعرض إشعارات السيستم يستخدم <NotificationBell> أو useSystemNotifications، مفيش نسخة تانية.
 // المصدر: /api/system/notifications (السجل الدايم) + /summary (العداد والإشارات الحية). للمالك والإدارة بس.
+import { ActionButton, LabelSelect, SectionTabs, LoadingState, Icon, LinkButton } from '../ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, readErrorText, type Me } from '../api';
 import { canOpenPage, type Page } from '../access';
 import { toHash } from '../hash-route';
 import { cairoDay, formatInstantShort } from '../format';
-import { LabelSelect } from '../components';
-import { Icon } from '../icons';
 import {
   NOTIFICATION_CATEGORY_LABELS, NOTIFICATION_CATEGORY_FILTERS, NOTIFICATION_SEVERITY_LABELS, SEVERITY_RANK,
   type LiveSignal, type NotificationCategoryFilter, type NotificationFilter, type NotificationLink, type NotificationPage, type NotificationSummary, type SystemNotification,
 } from '../../shared/system-notifications';
-import { LinkButton } from '../actions';
 
 /** العداد بيتحدث كل دقيقة والتبويب ظاهر بس — نداء واحد خفيف (من غير تحميل القائمة). */
 export const NOTIFICATIONS_POLL_MS = 60_000;
@@ -133,11 +131,11 @@ export function NotificationBell({ me, onNavigate }: { me: Me; onNavigate: (p: P
   const label = ['الإشعارات', n.badge > 0 ? `${n.badge} جديد` : '', n.liveCount > 0 ? `${n.liveCount} حالة دلوقتي` : ''].filter(Boolean).join(' · ');
   let lastDay = '';
   return <div className="shell-notif" ref={box}>
-    <button type="button" ref={button} className={'shell-notif-btn' + (n.critical ? ' has-critical' : '') + (n.liveCount > 0 ? ' has-live' : '')} aria-label={label} title={label} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(o => !o)}>
+    <ActionButton shape="legacy" reasonVisible={false} buttonRef={button} className={'shell-notif-btn' + (n.critical ? ' has-critical' : '') + (n.liveCount > 0 ? ' has-live' : '')} ariaLabel={label} title={label} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(o => !o)} label={<>
       <Icon name="bell" size={18} />
       {n.badge > 0 && <span className="shell-notif-badge" aria-hidden="true">{n.badge > 99 ? '99+' : n.badge}</span>}
       {n.liveCount > 0 && <span className={'shell-notif-live' + (n.critical ? ' critical' : '')} aria-hidden="true" />}
-    </button>
+    </>} />
     {open && <div className="shell-notif-panel" role="dialog" aria-label="الإشعارات">
       <div className="notif-head">
         <strong>الإشعارات</strong>
@@ -145,16 +143,13 @@ export function NotificationBell({ me, onNavigate }: { me: Me; onNavigate: (p: P
       </div>
       {live.length > 0 && <ul className="notif-live" aria-label="حالة السيستم دلوقتي">
         {live.map((l: LiveSignal) => <li key={l.key}>
-          <button type="button" onClick={() => go(l.link)} disabled={!canOpenPage(me, l.link as Page)}>
+          <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(!canOpenPage(me, l.link as Page)) }} onClick={() => go(l.link)} label={<>
             <SeverityDot severity={l.severity} /><span className="notif-title">{l.title}</span><small>حالة دلوقتي</small>
-          </button>
+          </>} />
         </li>)}
       </ul>}
-      <div className="notif-filters" role="tablist" aria-label="فلتر الإشعارات">
-        {(Object.keys(FILTER_LABELS) as NotificationFilter[]).map(f => <button type="button" role="tab" key={f} aria-selected={n.filter === f} className={n.filter === f ? 'active' : ''} onClick={() => n.setFilter(f)}>
-          {FILTER_LABELS[f]}{f === 'unread' && (n.summary?.unread ?? 0) > 0 ? ` (${n.summary!.unread})` : ''}
-        </button>)}
-      </div>
+      <SectionTabs label="فلتر الإشعارات" active={n.filter} onChange={n.setFilter}
+        choices={(Object.keys(FILTER_LABELS) as NotificationFilter[]).map(f => [f, FILTER_LABELS[f] + (f === 'unread' && (n.summary?.unread ?? 0) > 0 ? ` (${n.summary!.unread})` : '')] as const)} />
       {/* ٨ ديسمبر ٢٠٢٦: على `LabelSelect` المشترك — نفس `<label className="notif-category">` ونفس الاسم على `aria-label`. */}
       <LabelSelect className="notif-category" label="التصنيف" ariaLabel="فلتر تصنيف الإشعارات" allowEmpty={false}
         value={n.category} onChange={v => n.setCategory(v as NotificationCategoryFilter)}
@@ -183,7 +178,7 @@ export function NotificationBell({ me, onNavigate }: { me: Me; onNavigate: (p: P
           </li>;
         })}
         {n.state === 'ready' && n.items.length === 0 && <li className="notif-empty">{['مفيش إشعارات', n.filter === 'all' ? '' : FILTER_LABELS[n.filter], n.category === 'all' ? '' : 'في ' + NOTIFICATION_CATEGORY_LABELS[n.category]].filter(Boolean).join(' ')}</li>}
-        {n.state === 'loading' && <li className="notif-empty">بيحمّل…</li>}
+        {n.state === 'loading' && <LoadingState variant="text" as="li" className="notif-empty" label="بيحمّل…" />}
       </ul>
       <div className="notif-foot">
         {n.cursor && <LinkButton type="button" disabled={n.state === 'loading'} onClick={() => void n.load(n.filter, n.cursor, n.category)}>عرض الأقدم</LinkButton>}

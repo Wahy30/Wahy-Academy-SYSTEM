@@ -1,6 +1,6 @@
 import { TextArea } from '../../../web/form';
 import { useState } from 'react';
-import { ConfirmDialog, LabelSelect, ErrorState } from '../../../web/components';
+import { ConfirmDialog, LabelSelect, ErrorState } from '../../../web/ui';
 import type { Teacher, TeacherLabels } from './client';
 import { suspendBody } from './validation';
 export function SuspendTeacherDialog({teacher,labels,busy,onCancel,onSuspend}:{teacher:Teacher;labels:TeacherLabels;busy:boolean;onCancel:()=>void;onSuspend:(reason:string,note:string)=>void}){

@@ -1,8 +1,7 @@
 import { Fragment } from 'react';
 import { formatDate } from '../../../web/format';
-import { EmptyState, DataTable } from '../../../web/components';
+import { EmptyState, DataTable, StatusPill } from '../../../web/ui';
 import { Money } from '../../../shared/ui/MoneyView';
-import { StatusPill } from '../../../web/status/StatusPill';
 
 /**
  * بنود اليومية (Journal Items) بشكل أودو: كل قيد عنوان صغير (التاريخ ونوعه)، وتحته سطر لكل حساب
@@ -28,7 +27,7 @@ export function JournalItems({ entries, label = 'بنود اليومية' }: { e
       {entries.map(e => <Fragment key={e.id}>
         <tbody className="journal-entry" aria-label={journalSourceLabel(e.source_type) + ' ' + formatDate(e.posting_date, '')}>
           <tr className="journal-entry-head"><th scope="rowgroup" colSpan={4}><span className="ji-date">{formatDate(e.posting_date, 'مش متاح')}</span><span className="ji-kind">{journalSourceLabel(e.source_type)}</span>{e.status && e.status !== 'posted' && <StatusPill>غير مرحّل</StatusPill>}</th></tr>
-          {e.lines.length === 0 ? <tr><td colSpan={4}>مفيش سطور في القيد ده.</td></tr> : e.lines.map((l, i) => <tr key={i}>
+          {e.lines.length === 0 ? <tr><EmptyState as="td" colSpan={4} className="" message="مفيش سطور في القيد ده." /></tr> : e.lines.map((l, i) => <tr key={i}>
             <td className="ji-account">{l.account_number && <bdi dir="ltr" className="ji-code">{l.account_number}</bdi>} {accountName(l)}</td>
             <td className="ji-label">{journalSourceLabel(e.source_type)}</td>
             <td className="ji-num" data-zero={l.debit === 0 || undefined}><Money amount={l.debit} currency={e.currency} /></td>

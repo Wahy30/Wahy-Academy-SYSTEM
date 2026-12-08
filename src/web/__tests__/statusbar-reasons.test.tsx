@@ -4,7 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FormStatusbar } from '../form/FormStatusbar';
-import { ReasonedButton } from '../disabled-reason';
+import { ReasonedButton } from '../ui/disabled-reason';
 
 let host: HTMLDivElement, root: Root;
 beforeEach(() => { host = document.createElement('div'); document.body.append(host); root = createRoot(host); });

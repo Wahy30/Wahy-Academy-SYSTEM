@@ -1,9 +1,8 @@
-import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
+import { ActionButton, LOCAL_ACTION, ErrorState, LoadingState, PageHeader, UnavailablePage, LinkButton } from '../../../web/ui';
 import { useRef, useState } from 'react';
 import type { Me } from '../../../web/api';
 import { accessKey, permissionScope } from '../../../web/access';
 import { useResource } from '../../../web/useResource';
-import { ErrorState, LoadingState, PageHeader, UnavailablePage } from '../../../web/components';
 import { getLesson, lessonLabels, listLessons, ownLessonTeacher, readLessons } from './client';
 import { defaultLessons } from './validation';
 import { LessonFilters, LessonList } from './LessonList';
@@ -12,7 +11,6 @@ import { Pager, rangeText } from '../../../web/control-panel/Pager';
 import { useSubscriptionMutation } from './useSubscriptionMutation';
 import type { Teacher } from '../../teachers/ui/client';
 import type { Lesson, LessonAction, LessonLabels, LessonQuery, Limited } from './types';
-import { LinkButton } from '../../../web/actions';
 // م٤: الحصة المفتوحة مسار (`#/lessons/<id>`) مش state جوه الشاشة — الرابط المباشر وإعادة التحميل بيفتحوا الحصة،
 // والسجل بيتقرا من `GET /lessons/:id` بنفس شكل صف القايمة.
 export function Lessons({me,record,onOpen,onBack}:{me:Me;record?:string;onOpen:(id:string)=>void;onBack:()=>void}){

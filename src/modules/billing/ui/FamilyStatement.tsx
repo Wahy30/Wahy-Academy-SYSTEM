@@ -1,8 +1,8 @@
 // كشف حساب الأسرة (طلب أحمد 5 ديسمبر 8:30 ص، المجموعة 1): الفواتير والدفعات والإشعارات والمرتجعات
 // والرصيد المتبقي في مكان واحد. الجنيه والدولار منفصلين ومبيجموش مع بعض.
+import { Panel, EmptyState, ErrorState, LoadingState, StatusBadge, ltrIsolate, StatusPill, DateField, RefreshButton, ActionButton, LinkButton } from '../../../web/ui';
 import { useEffect, useState } from 'react';
 import type { Me } from '../../../web/api';
-import { EmptyState, ErrorState, LoadingState, StatusBadge, ltrIsolate } from '../../../web/components';
 import { formatDate, formatInstant, formatBusinessDate } from '../../../web/format';
 import { csvFilename, downloadCsv, toCsv, type CsvColumn } from '../../../web/list/csv';
 import { ListView } from '../../../web/list/ListView';
@@ -11,7 +11,6 @@ import { familyStatement, readBilling, validId, type StatementInvoice } from './
 import { moneyText } from './money';
 import { Table, Unavailable, UnavailableInline, currencyName } from './parts';
 import { Money } from '../../../shared/ui/MoneyView';
-import { StatusPill } from '../../../web/status/StatusPill';
 import { settlementTone } from '../ribbon-state';
 import { invoiceStateOf } from '../invoice-state';
 import { settlementText } from '../settlement-labels';
@@ -20,9 +19,6 @@ const statementSettlement = (i: { total: number; cash: number; allocated: number
 
 // تسميات أسباب المرتجع من الملف المشترك (مراجعة 7 ديسمبر 2026: كانت بصيغة رابعة مختلفة).
 import { refundReasonLabel } from './reversal-reasons';
-import { DateField } from '../../../web/components';
-import { RefreshButton } from '../../../web/actions/RefreshButton';
-import { ActionButton, LinkButton } from '../../../web/actions';
 // نفس لفظ اختيار نوع العكس في شاشة التصحيحات، عشان المستخدم يشوف نفس المصطلح في المكانين.
 const reversalMode: Record<string, string> = { cash_correction: 'تصحيح: الدفعة متحسبش خالص', to_credit: 'الفلوس تفضل رصيد للأسرة' };
 const ref = (value: string | null) => (value ? <bdi className="billing-id" dir="ltr">{value}</bdi> : <span className="billing-unavailable-inline">مش متاح</span>);
@@ -52,16 +48,16 @@ export function FamilyStatement({ me, familyId, onOpenInvoice, onOpenFull, onLoa
   const familyName = resource.status === 'ready' ? (resource.data.family.name ?? null) : null;
   useEffect(() => { onLoaded?.(familyName); }, [familyName, onLoaded]);
   // مفيش صلاحية محاسبة: بلوك صغير بنص واضح بدل فراغ يخلي المستخدم يحسب الشاشة بايظة.
-  if (!readBilling(me) && validId(familyId)) return <section className="billing-panel family-statement" aria-labelledby="family-statement-title">
+  if (!readBilling(me) && validId(familyId)) return <Panel variant="billing" className="family-statement" aria-labelledby="family-statement-title">
     <header className="billing-panel-heading"><div><h3 id="family-statement-title">كشف حساب الأسرة</h3><p className="hint">كشف الحساب متاح للمحاسبة.</p></div></header>
-  </section>;
+  </Panel>;
   // معرّف مش ULID: رسالة واضحة بدل شاشة بيضا (ملاحظة QA 5 ديسمبر).
-  if (!validId(familyId)) return <section className="billing-panel family-statement" aria-labelledby="family-statement-title">
+  if (!validId(familyId)) return <Panel variant="billing" className="family-statement" aria-labelledby="family-statement-title">
     <header className="billing-panel-heading"><div><h3 id="family-statement-title">كشف حساب الأسرة</h3><p className="hint">كل حركة مالية مسجلة للأسرة.</p></div></header>
     <p role="alert">رقم الأسرة في الرابط مش صالح. ارجع لقايمة الأسر واختار أسرة من القايمة.</p>
-  </section>;
+  </Panel>;
   if (!allowed) return null;
-  return <section className="billing-panel family-statement" aria-labelledby="family-statement-title">
+  return <Panel variant="billing" className="family-statement" aria-labelledby="family-statement-title">
     <header className="billing-panel-heading"><div><h3 id="family-statement-title">كشف حساب الأسرة</h3><p className="hint">كل حركة مالية مسجلة للأسرة. الجنيه والدولار منفصلين ومبيجموش مع بعض.</p></div><div className="family-statement-actions"><label className="hint">من تاريخ الترحيل<DateField bare label="من تاريخ الترحيل" value={from} max={to || undefined} onChange={setFrom} /></label><label className="hint">إلى<DateField bare label="إلى تاريخ الترحيل" value={to} min={from || undefined} onChange={setTo} /></label>{active && <LinkButton type="button" onClick={() => { setFrom(''); setTo(''); }}>مسح الفلتر</LinkButton>}{onOpenFull && <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label={<>فتح كشف الحساب</>} onClick={onOpenFull} />}<RefreshButton onClick={reload} target="الكشف" variant="secondary" /></div></header>
     {resource.status === 'idle' && <EmptyState message="الكشف مش متاح لحسابك." />}
     {resource.status === 'loading' && <LoadingState />}
@@ -158,7 +154,7 @@ export function FamilyStatement({ me, familyId, onOpenInvoice, onOpenFull, onLoa
         {d.truncated && <Unavailable>الكشف بيعرض أول 200 حركة من كل نوع. فيه حركات أقدم مش ظاهرة هنا؛ استخدم سجل فواتير الأسر للباقي.</Unavailable>}
       </>;
     })()}
-  </section>;
+  </Panel>;
 }
 
 /** إجمالي الفواتير المستقبلية لكل عملة — من نفس صفوف الشاشة، عشان السطر يطابق الجدول بالحرف. */

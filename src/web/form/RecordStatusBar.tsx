@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { BadgeTone } from '../status/tones';
+import type { BadgeTone } from '../ui';
 import { FormStatusbar, type FormStatusStep } from './FormStatusbar';
 
 /**

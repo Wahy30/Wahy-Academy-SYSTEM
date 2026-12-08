@@ -2,7 +2,7 @@
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { StatusBar } from '../status-bar/StatusBar';
+import { StatusBar } from '../ui/status-bar/StatusBar';
 
 let host: HTMLDivElement, root: Root;
 beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); });

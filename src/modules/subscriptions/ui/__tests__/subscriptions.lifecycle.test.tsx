@@ -15,7 +15,7 @@ import type { LifecycleAction, LifecycleKind, Subscription } from '../types';
 import { me, response, sig, subLabels, transport, without, fakeBackend } from './fixtures';
 import { otherTeacher, capacity } from './fixtures.booking';
 import { now, today, returnDate, active, held, released, stoppedAck, pause, stop, resume, rereserve, pausedAck, replacement } from './fixtures.lifecycle';
-import { dmy } from '../../../../web/components';
+import { dmy } from '../../../../web/ui/components';
 const actor=me();
 const req=(s:Subscription,a:LifecycleAction,t:Teacher|undefined=a.kind==='rereserve'?otherTeacher:undefined,override=false)=>lifecycleRequest(s,a,override,t,now);
 afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();});

@@ -1,13 +1,12 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+import { Panel, ActionButton, CairoDateTimeField, LabelSelect, LinkButton } from '../../../web/ui';
+import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import { useRef, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
 import type { TaskScope } from '../../../contracts/types';
-import { CairoDateTimeField, LabelSelect } from '../../../web/components';
 import { cairoDateTimeInput, cairoInputToUtc } from '../../../web/format';
 import { AssigneeField, FamilyField, TeacherField } from './TaskFields';
-import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { scopeLabels, validAssignee, validInstant, validCreate, type TaskChange, type TaskCreate, type TaskView } from './client';
-import { LinkButton } from '../../../web/actions';
 
 // رسالة واحدة لموعد مش صالح (كانت متكررة حرفيًا في الإنشاء وإعادة الجدولة) + خطوة التصحيح.
 const DUE_INVALID = 'الموعد مش صالح بتوقيت القاهرة. اختار تاريخ ووقت صح.';
@@ -37,7 +36,7 @@ export function TaskCreateForm({me,busy,onSubmit,onCancel}:{me:Me;busy:boolean;o
   const focusMissing=()=>{const root=formRef.current;if(!root)return;
     const fields=[...root.querySelectorAll<HTMLInputElement|HTMLSelectElement>('select, input:not([type="checkbox"]):not([type="hidden"])')].filter(el=>!el.disabled&&!el.value);
     (fields[0]??root.querySelector<HTMLElement>('select, input'))?.focus();};
-  return <form noValidate className="card sales-form" aria-label="إنشاء مهمة" onSubmit={submit} autoComplete="off" ref={formRef}>
+  return <Panel as="form" noValidate className="sales-form" aria-label="إنشاء مهمة" onSubmit={submit} autoComplete="off" ref={formRef}>
     <h3>بيانات المهمة</h3>
     <fieldset disabled={busy}>
       <div className="sales-fields">
@@ -53,10 +52,10 @@ export function TaskCreateForm({me,busy,onSubmit,onCancel}:{me:Me;busy:boolean;o
     <p className="hint">المهام المرتبطة بالفواتير والتجارب والإنذارات بتتولد من السيستم، مش من شاشة الإنشاء اليدوي.</p>
     {reason && <DisabledReason id="task-create-reason">{reason}</DisabledReason>}
     <div className="screen-actions">
-      <button className="primary-action" type="submit" disabled={busy} onClick={(e)=>{if(!valid){e.preventDefault();focusMissing();}}} {...reasonAttrs(reason, 'task-create-reason')}>{busy?'جارٍ الحفظ…':'إنشاء المهمة'}</button>
+      <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} className="primary-action" type="submit" onClick={(e)=>{if(!valid){e.preventDefault();focusMissing();}}} {...reasonAttrs(reason, 'task-create-reason')} label={<>{busy?'جارٍ الحفظ…':'إنشاء المهمة'}</>} />
       <LinkButton type="button" disabled={busy} onClick={onCancel}>إلغاء الإنشاء</LinkButton>
     </div>
-  </form>;
+  </Panel>;
 }
 interface ActionProps {
   me:Me;row:TaskView;action:TaskChange['kind'];busy:boolean;onSubmit:(change:TaskChange)=>void;onCancel:()=>void;
@@ -73,7 +72,7 @@ export function TaskActionForm({me,row,action,busy,onSubmit,onCancel}:ActionProp
     else if(action==='assign')onSubmit({kind:'assign',assignee_id:assignee});
     else if(due)onSubmit({kind:'reschedule',due_at:due});
   }
-  return <form noValidate className="card sales-form" aria-label={titles[action]} onSubmit={submit}>
+  return <Panel as="form" noValidate className="sales-form" aria-label={titles[action]} onSubmit={submit}>
     <h3>{titles[action]}</h3>
     {action==='complete'&&<p>تأكيد إن المهمة اتنفذت. الإجراء بيغير حالة المهمة فقط، ومبيغيرش حالة الأسرة أو الاشتراك.</p>}
     {action==='assign'&&<AssigneeField me={me} scope={row.scope} value={assignee} onChange={setAssignee} busy={busy}/>}
@@ -82,8 +81,8 @@ export function TaskActionForm({me,row,action,busy,onSubmit,onCancel}:ActionProp
       {when&&!due&&<p role="alert">{DUE_INVALID}</p>}
     </div>}
     <div className="screen-actions">
-      <button className="primary-action" type="submit" disabled={busy||!valid}>{busy?'جارٍ الحفظ…':action==='complete'?'تأكيد الإتمام':'حفظ التعديل'}</button>
+      <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy||!valid) }} className="primary-action" type="submit" label={<>{busy?'جارٍ الحفظ…':action==='complete'?'تأكيد الإتمام':'حفظ التعديل'}</>} />
       <LinkButton type="button" disabled={busy} onClick={onCancel}>إلغاء التعديل</LinkButton>
     </div>
-  </form>;
+  </Panel>;
 }

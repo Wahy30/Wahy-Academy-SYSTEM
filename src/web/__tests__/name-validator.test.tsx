@@ -1,6 +1,6 @@
 import { expect,it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { NameText } from '../components';
+import { NameText } from '../ui/components';
 import { newMapping } from '../../modules/imports/ui/mapping-model';
 import { normalizeRow } from '../../modules/imports/ui/normalize';
 

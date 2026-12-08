@@ -1,5 +1,5 @@
 // المرحلة 4: روابط الدفع على كارت الأسرة (نفس صلاحية «تسجيل دفعة»). الرابط بيتعمل بعد الطلب، فالشاشة بتتحدث لوحدها.
-import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
+import { LoadingState, Panel, ActionButton, LOCAL_ACTION } from '../../../web/ui';
 import { useEffect, useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
@@ -22,13 +22,13 @@ export function FamilyPayLinks({ me, familyId }: { me: Me; familyId: string }) {
   useEffect(() => { if (!pending) return; const t = setTimeout(reload, 3000); return () => clearTimeout(t); }, [pending, reload, d]);
   // QA: القسم كان بيرجع null وهو بيتحمّل أو لما الطلب يفشل، فكان بيختفي من الكارت من غير أي أثر.
   if (!allowed) return null;
-  if (resource.status === 'error') return <section className="card billing-panel" role="alert"><h3>روابط الدفع</h3><p>مش قادرين نجيب روابط الدفع دلوقتي: {resource.message}</p><ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label={<>حاول تاني</>} onClick={reload} /></section>;
-  if (!d) return <section className="card billing-panel" aria-busy="true"><h3>روابط الدفع</h3><p className="hint">بيتحمّل…</p></section>;
-  if (!Array.isArray(d.links)) return <section className="card billing-panel" role="alert"><h3>روابط الدفع</h3><p>الرد وصل بشكل مش متوقع، فمش بنعرض بيانات ناقصة.</p><ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label={<>حاول تاني</>} onClick={reload} /></section>;
-  if (!d.enabled && !d.links.length) return <section className="card billing-panel"><h3>روابط الدفع</h3><p className="hint">ربط PayPal مش متظبط في الإعدادات، فمفيش روابط دفع تتفتح.</p></section>;
+  if (resource.status === 'error') return <Panel variant={['card', 'billing']} role="alert"><h3>روابط الدفع</h3><p>مش قادرين نجيب روابط الدفع دلوقتي: {resource.message}</p><ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label={<>حاول تاني</>} onClick={reload} /></Panel>;
+  if (!d) return <Panel variant={['card', 'billing']} aria-busy="true"><h3>روابط الدفع</h3><LoadingState variant="text" className="hint" label="بيتحمّل…" /></Panel>;
+  if (!Array.isArray(d.links)) return <Panel variant={['card', 'billing']} role="alert"><h3>روابط الدفع</h3><p>الرد وصل بشكل مش متوقع، فمش بنعرض بيانات ناقصة.</p><ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label={<>حاول تاني</>} onClick={reload} /></Panel>;
+  if (!d.enabled && !d.links.length) return <Panel variant={['card', 'billing']} ><h3>روابط الدفع</h3><p className="hint">ربط PayPal مش متظبط في الإعدادات، فمفيش روابط دفع تتفتح.</p></Panel>;
   const act = async (fn: () => Promise<unknown>) => { setBusy(true); setNotice(null); try { await fn(); reload(); } catch (e) { setNotice(errorText(e)); } finally { setBusy(false); } };
   const copy = (u: string) => { void navigator.clipboard?.writeText(u); setNotice('الرابط اتنسخ. ابعته لولي الأمر.'); };
-  return <section className="card billing-panel" aria-labelledby={'paylinks-' + familyId}>
+  return <Panel variant={['card', 'billing']} aria-labelledby={'paylinks-' + familyId}>
     <h3 id={'paylinks-' + familyId}>روابط الدفع</h3>
     {d.enabled && (d.invoices ?? []).length > 0 && <ul className="plain-list">{d.invoices.map((i) => <li key={i.id}>فاتورة {i.period_start ?? ''} · متبقي {usd(i.balance)} <ActionButton shape="legacy" reasonVisible={false} label="اعمل رابط دفع" action={{ visible: true, allowed: !(busy) }} onClick={() => void act(() => api('POST', '/paylinks', { invoice_id: i.id }))} /></li>)}</ul>}
     {d.links.length > 0 && <ul className="plain-list">{d.links.map((l) => <li key={l.id}>
@@ -39,9 +39,9 @@ export function FamilyPayLinks({ me, familyId }: { me: Me; familyId: string }) {
         {canForceClose && closing === l.id && <form noValidate onSubmit={(e) => { e.preventDefault(); void act(async () => { await api('POST', '/paylinks/' + l.id + '/force-close', { reason: why.trim() }); setClosing(null); }); }}>
           <p className="hint">الإنهاء اليدوي بيفك الفاتورة من الرابط، بس مفيش تأكيد إن PayPal ألغاه. افتح PayPal وتأكد إن الرابط مش شغال قبل ما تكمّل.</p>
           <TextField label="سبب الإنهاء (هيظهر في سجل التغييرات)" value={why} onChange={setWhy} maxLength={300} required />
-          <button type="submit" disabled={busy || why.trim().length < 3}>اقفل الرابط</button> <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label={<>رجوع</>} onClick={() => setClosing(null)} />
+          <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || why.trim().length < 3) }} type="submit" label={<>اقفل الرابط</>} /> <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label={<>رجوع</>} onClick={() => setClosing(null)} />
         </form>}</>}
     </li>)}</ul>}
     {notice && <FormNotices items={[{ key: 'notice', tone: 'neutral', role: 'status', content: notice }]} />}
-  </section>;
+  </Panel>;
 }

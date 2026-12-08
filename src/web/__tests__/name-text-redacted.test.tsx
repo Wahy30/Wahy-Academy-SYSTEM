@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
-import { NameText } from '../components';
+import { NameText } from '../ui/components';
 
 // Gemini 78: قيمة الستر المخزنة '[REDACTED]' (أسرة اتمسحت بطلب) مينفعش تظهر خام في أي شاشة بتعرض اسم.
 it('NameText shows a plain Arabic label for the stored erasure marker and an empty name, and real names unchanged', async () => {

@@ -1,0 +1,82 @@
+{
+  "note": "سقف البدائيات المكتوبة بإيد برّه src/web/ui. بينزل بس (node scripts/ui-primitives-report.mjs --update بيرفض أي زيادة). الهدف صفر في كل بند.",
+  "max": {
+    "raw_button": 6,
+    "raw_panel": 3,
+    "raw_state_text": 1,
+    "raw_tabs": 0,
+    "primitive_defs": 0,
+    "deep_ui_import": 11
+  },
+  "files": {
+    "raw_button": 4,
+    "raw_panel": 3,
+    "raw_state_text": 1,
+    "raw_tabs": 0,
+    "primitive_defs": 0,
+    "deep_ui_import": 4
+  },
+  "max_state_text_exceptions": 12,
+  "state_text_exceptions": [
+    {
+      "path": "src/modules/billing/ui/AdSpend.tsx",
+      "text": "مفيش قيد — المستند",
+      "reason": "قيمة بديلة جوه خانة بيانات (dd/جملة قيمة)، مش حالة فاضي لقايمة أو قسم — مكانها جوّه السطر نفسه."
+    },
+    {
+      "path": "src/modules/billing/ui/FxRateSettings.tsx",
+      "text": "مفيش سعر لسه.",
+      "reason": "قيمة بديلة جوه خانة بيانات (dd/جملة قيمة)، مش حالة فاضي لقايمة أو قسم — مكانها جوّه السطر نفسه."
+    },
+    {
+      "path": "src/modules/billing/ui/LedgerReports.tsx",
+      "text": "مفيش إجمالي في الأرصدة",
+      "reason": "جملة معلومة بتشرح سلوك (مش حالة فاضي/تحميل) — بتبدأ بـ«مفيش» بالصدفة."
+    },
+    {
+      "path": "src/modules/billing/ui/invoice/IssueInvoice.tsx",
+      "text": "مفيش حاجة هتتكتب تاني",
+      "reason": "جملة معلومة بتشرح سلوك (مش حالة فاضي/تحميل) — بتبدأ بـ«مفيش» بالصدفة."
+    },
+    {
+      "path": "src/modules/billing/ui/invoice/IssueInvoice.tsx",
+      "text": "مفيش شروط مكتوبة في إعدادات",
+      "reason": "جملة معلومة بتشرح سلوك (مش حالة فاضي/تحميل) — بتبدأ بـ«مفيش» بالصدفة."
+    },
+    {
+      "path": "src/modules/conversations/ui/Broadcasts.tsx",
+      "text": "مفيش حد هيتبعتله",
+      "reason": "جملة عدّ في معاينة الإرسال (كام هيتبعتلهم من كام) — رقم، مش حالة فاضي."
+    },
+    {
+      "path": "src/modules/conversations/ui/RespondioConnection.tsx",
+      "text": "مفيش مفتاح وصول محفوظ",
+      "reason": "شرح حالة الربط فوق خانة المفتاح (محفوظ/مش محفوظ) — جملة إرشاد، مش حالة فاضي."
+    },
+    {
+      "path": "src/modules/meta/ui/MetaCapi.tsx",
+      "text": "مفيش مفتاح محفوظ لسه",
+      "reason": "شرح حالة الربط فوق خانة المفتاح (محفوظ/مش محفوظ) — جملة إرشاد، مش حالة فاضي."
+    },
+    {
+      "path": "src/modules/core/ui/BackupSettings.tsx",
+      "text": "مفيش نسخة لسه",
+      "reason": "قيمة بديلة جوه خانة بيانات (dd/جملة قيمة)، مش حالة فاضي لقايمة أو قسم — مكانها جوّه السطر نفسه."
+    },
+    {
+      "path": "src/modules/reports/ui/DecisionMetrics.tsx",
+      "text": "مفيش أيام مرصودة",
+      "reason": "قيمة بديلة جوه خانة بيانات (dd/جملة قيمة)، مش حالة فاضي لقايمة أو قسم — مكانها جوّه السطر نفسه."
+    },
+    {
+      "path": "src/modules/reports/ui/DecisionMetrics.tsx",
+      "text": "مفيش أيام محفوظة في الشهر",
+      "reason": "قيمة بديلة جوه خانة بيانات (dd/جملة قيمة)، مش حالة فاضي لقايمة أو قسم — مكانها جوّه السطر نفسه."
+    },
+    {
+      "path": "src/modules/subscriptions/ui/LessonDetail.tsx",
+      "text": "مفيش رابط لسه",
+      "reason": "قيمة بديلة جوه خانة بيانات (dd/جملة قيمة)، مش حالة فاضي لقايمة أو قسم — مكانها جوّه السطر نفسه."
+    }
+  ]
+}

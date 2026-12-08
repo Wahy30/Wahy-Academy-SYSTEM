@@ -3,7 +3,7 @@
 import { Component, act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { NoticeProvider, useNotice, useOptionalNotice } from '../notice';
+import { NoticeProvider, useNotice, useOptionalNotice } from '../ui/notice';
 import { useAct } from '../../modules/conversations/ui/shared';
 
 let host: HTMLDivElement, root: Root;

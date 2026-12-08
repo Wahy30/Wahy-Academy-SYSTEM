@@ -1,5 +1,6 @@
 // Keep existing record-layout breakpoint and initial lazy mobile fetch. Once opened,
 // keep the same composer mounted, but refresh the timeline on every actual reopen.
+import { ActionButton } from '../../../web/ui';
 import { useEffect, useId, useState } from 'react';
 import type { Me } from '../../../web/api';
 import { accessKey } from '../../../web/access';
@@ -31,9 +32,9 @@ function ReadableAside({ me, entityType, entityId, extra, title }: Props) {
   }, []);
   const show = open;
   return <aside className="record-aside" aria-label={title ?? 'سجل التغييرات والملاحظات'}>
-    {!wide && <button type="button" className="record-aside-toggle" aria-expanded={show} aria-controls={panelId} onClick={() => setView(v => ({ ...v, open: !v.open, visited: true, refreshVersion: v.refreshVersion + (v.open ? 0 : 1) }))}>
+    {!wide && <ActionButton shape="legacy" reasonVisible={false} className="record-aside-toggle" aria-expanded={show} aria-controls={panelId} onClick={() => setView(v => ({ ...v, open: !v.open, visited: true, refreshVersion: v.refreshVersion + (v.open ? 0 : 1) }))} label={<>
       {show ? 'إخفاء سجل التغييرات والملاحظات' : 'سجل التغييرات والملاحظات'}
-    </button>}
+    </>} />}
     <div id={panelId} hidden={!show} style={show ? undefined : { display: 'none' }}>
       {(visited || show) && <Chatter me={me} entityType={entityType} entityId={entityId} extra={extra} visible={show} refreshVersion={refreshVersion} {...(title ? { title } : {})} />}
     </div>

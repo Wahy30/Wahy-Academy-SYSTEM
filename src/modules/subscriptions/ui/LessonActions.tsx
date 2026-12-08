@@ -1,8 +1,8 @@
+import { Panel, ActionButton, ErrorState, LoadingState } from '../../../web/ui';
+import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import { useEffect, useState } from 'react';
 import type { Me } from '../../../web/api';
 import { permissionScope } from '../../../web/access';
-import { ErrorState, LoadingState } from '../../../web/components';
-import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { useResource } from '../../../web/useResource';
 import type { Teacher } from '../../teachers/ui/client';
 import { canLessonAction, listActionTeachers } from './client';
@@ -27,11 +27,11 @@ export function LessonActions({me,lesson,own,labels,busy,submitDisabled,onSubmit
   // النموذج بيتقفل لو فيه طلب شغّال أو لو الإرسال ممنوع دلوقتي (uncertain/complete) — مش لما الطلب مرفوض.
   const blocked=busy||!!submitDisabled;
   const props={lesson,busy:blocked,onSubmit:submit,onCancel:()=>setOpen(null)};
-  return <section className="card"><h3>إجراءات الحصة</h3><div className="screen-actions">{choices.map(([k,label])=><button type="button" key={k} disabled={blocked||!!active} {...reasonAttrs(active?'فيه إجراء مفتوح تحت؛ اقفله الأول عشان تفتح إجراء تاني.':null,'lesson-action-reason')} onClick={()=>{if(k!==active)setMessageHidden(true);setOpen(k);}}>{label}</button>)}</div>
+  return <Panel><h3>إجراءات الحصة</h3><div className="screen-actions">{choices.map(([k,label])=><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(blocked||!!active) }} key={k} {...reasonAttrs(active?'فيه إجراء مفتوح تحت؛ اقفله الأول عشان تفتح إجراء تاني.':null,'lesson-action-reason')} onClick={()=>{if(k!==active)setMessageHidden(true);setOpen(k);}} label={<>{label}</>} />)}</div>
     {active&&<DisabledReason id="lesson-action-reason">فيه إجراء مفتوح تحت؛ اقفله الأول عشان تفتح إجراء تاني.</DisabledReason>}
     {active==='attendance'&&<AttendanceForm {...props} labels={labels}/>}
     {active==='cancel'&&<LessonChangeForm {...props} kind="cancel" labels={labels} teachers={[]}/>}
-    {needsTeachers&&(permissionScope(me,'teachers.read')!=='all'?active==='reschedule'?<LessonChangeForm {...props} kind="reschedule" labels={labels} teachers={[]}/>:<><ErrorState message="صلاحية قراءة المدرسين مش متاحة."/><button type="button" onClick={()=>setOpen(null)}>رجوع</button></>:teachers.resource.status==='error'?<><ErrorState code={teachers.resource.code} read network={teachers.resource.network} retry={teachers.reload}/><button type="button" onClick={()=>setOpen(null)}>رجوع</button></>:teachers.resource.status!=='ready'?<LoadingState/>:active==='substitute'?<SubstituteForm {...props} teachers={available}/>:<LessonChangeForm {...props} kind="reschedule" labels={labels} teachers={available}/>)}
+    {needsTeachers&&(permissionScope(me,'teachers.read')!=='all'?active==='reschedule'?<LessonChangeForm {...props} kind="reschedule" labels={labels} teachers={[]}/>:<><ErrorState message="صلاحية قراءة المدرسين مش متاحة."/><ActionButton shape="legacy" reasonVisible={false} onClick={()=>setOpen(null)} label={<>رجوع</>} /></>:teachers.resource.status==='error'?<><ErrorState code={teachers.resource.code} read network={teachers.resource.network} retry={teachers.reload}/><ActionButton shape="legacy" reasonVisible={false} onClick={()=>setOpen(null)} label={<>رجوع</>} /></>:teachers.resource.status!=='ready'?<LoadingState/>:active==='substitute'?<SubstituteForm {...props} teachers={available}/>:<LessonChangeForm {...props} kind="reschedule" labels={labels} teachers={available}/>)}
     {active&&message&&!messageHidden&&<ErrorState message={message}/>}
-  </section>;
+  </Panel>;
 }

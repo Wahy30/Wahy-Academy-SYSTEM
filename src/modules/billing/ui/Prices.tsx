@@ -1,3 +1,5 @@
+import { Panel, PageHeader, EmptyState, LabelSelect, StatusBadge, DataTable, DateField, ActionButton } from '../../../web/ui';
+import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import './billing.css';
 import { useRef, useState, type ReactNode } from 'react';
 import { CURRENCIES, type Currency } from '../../../contracts/types';
@@ -5,17 +7,13 @@ import { errorText, type Me } from '../../../web/api';
 import { ListView } from '../../../web/list/ListView';
 import { RowMenu } from '../../../web/list/RowMenu';
 import { useResource } from '../../../web/useResource';
-import { PageHeader, EmptyState, LabelSelect, StatusBadge, DataTable } from '../../../web/components';
 import { Result } from './parts';
 import { Money } from '../../../shared/ui/MoneyView';
 import { parseMinor } from './money';
 import { formatDate } from '../../../web/format';
-import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { usePanelHistory } from '../../../web/use-panel-history';
 import { canConfirmPrices, canTogglePackages, confirmPrice, createPackage, createPrice, loadPrices, setPackageActive, withdrawPrice, type PackageView, type PriceView, type PricesData } from './prices-client';
-import { DateField } from '../../../web/components';
 import { FormNotices, TextField } from '../../../web/form';
-import { ActionButton } from '../../../web/actions';
 // مقياس 7 ديسمبر: ساري أخضر · هيبدأ تيل · قديم محايد.
 const STATE_TONES: Record<string, 'success' | 'info' | 'neutral'> = { current: 'success', scheduled: 'info', past: 'neutral' };
 
@@ -48,7 +46,7 @@ function PriceTable({label,children}:{label:string;children:ReactNode}){return <
 function PackageGroup({ me, minutes, packages, rows, busy, onToggle, onConfirm, onWithdraw }: { me: Me; minutes: number; packages: PackageView[]; rows: PriceView[]; busy: boolean; onToggle: (p: PackageView, active: boolean) => void; onConfirm: (r: PriceView) => void; onWithdraw: (r: PriceView) => void }) {
   // نفس عيب 8 ديسمبر: قايمة «⋯» بتدخل الهيستوري، والرجوع بيقفلها والموظف بيفضل في الشاشة.
   const menu = usePanelHistory<string>();
-  return <article className="billing-panel" aria-label={`باقات ${minutes} دقيقة`}>
+  return <Panel as="article" variant="billing" aria-label={`باقات ${minutes} دقيقة`}>
     <header className="billing-panel-heading"><h3>حصة {minutes} دقيقة</h3></header>
     <ListView label={`أسعار باقات ${minutes} دقيقة`} rows={packages.map(p=>({p,list:rows.filter(r=>r.package_id===p.id)}))} rowKey={x=>x.p.id} tableRowLabel={x=>packageName(x.p)} tableAdapter={PriceTable} empty={<EmptyState message="مفيش أسعار مسجّلة للباقات دي."/>} columns={[
       {key:'package',label:'الباقة',render:({p,list})=><><span className="cell-main">{p.lessons_per_week} حصص في الأسبوع</span><span className="cell-sub">{packageName(p)}</span></>},
@@ -58,13 +56,13 @@ function PackageGroup({ me, minutes, packages, rows, busy, onToggle, onConfirm, 
       {key:'status',label:'حالة السعر',render:({p,list})=><>{list.map((r) => <div key={r.id} className="screen-actions"><StatusBadge tone={STATE_TONES[r.state]}>{STATE_LABEL[r.state]}</StatusBadge>{r.confirmed ? <StatusBadge tone="success">متأكد</StatusBadge> : <StatusBadge tone="warning">مش متأكد</StatusBadge>}</div>)}</>},
       {key:'actions',label:'إجراءات',render:({p,list})=><><RowMenu open={menu.open === p.id} onOpenChange={(next) => (next ? menu.openPanel(p.id) : menu.closePanel())} label={`إجراءات ${packageName(p)}`} rowKey={p.id}>
             {list.map((r) => <span key={r.id} className="screen-actions">
-              {!r.confirmed && canConfirmPrices(me) && <button type="button" disabled={busy} onClick={() => onConfirm(r)}>تأكيد السعر</button>}
-              {!r.confirmed && !r.in_use && <button type="button" className="billing-danger" disabled={busy} onClick={() => onWithdraw(r)}>سحب</button>}
+              {!r.confirmed && canConfirmPrices(me) && <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} onClick={() => onConfirm(r)} label={<>تأكيد السعر</>} />}
+              {!r.confirmed && !r.in_use && <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} className="billing-danger" onClick={() => onWithdraw(r)} label={<>سحب</>} />}
             </span>)}
             {canTogglePackages(me) && p.updated_at && <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" action={{ visible: true, allowed: !(busy) }} label={<>{p.active ? 'إيقاف البيع' : 'تفعيل البيع'}</>} onClick={() => onToggle(p, !p.active)} />}
         </RowMenu></>}
     ]}/>
-  </article>;
+  </Panel>;
 }
 
 /** طلب أحمد 5 ديسمبر: باقة جديدة بشكل جديد (مدة الحصة + عدد الحصص). شكل الباقة القائمة مقفول، فالتغيير = باقة جديدة. */
@@ -73,16 +71,16 @@ function AddPackage({ me, busy, onSave }: { me: Me; busy: boolean; onSave: (body
   // قاعدة أحمد 5 ديسمبر: إجراء مش من دور الحساب ما يختفيش في صمت — يظهر سطر واحد بيقول لمين.
   // الصلاحية الحقيقية: settings.manage بنطاق كامل — المالك والإدارة. النص لازم يطابق الصلاحية مش العكس.
   if (!canTogglePackages(me)) return <p className="hint">إنشاء باقة جديدة متاح للمالك والإدارة.</p>;
-  return <form noValidate className="billing-form billing-panel" onSubmit={(e) => { e.preventDefault(); onSave({ lesson_minutes: minutes, lessons_per_week: lessons }); }}>
+  return <Panel as="form" variant="billing" noValidate className="billing-form" onSubmit={(e) => { e.preventDefault(); onSave({ lesson_minutes: minutes, lessons_per_week: lessons }); }}>
     <fieldset disabled={busy}><legend>باقة جديدة</legend>
       <div className="billing-fields">
         <LabelSelect label="مدة الحصة" value={String(minutes)} allowEmpty={false} options={[30, 45, 60].map((m) => ({ key: String(m), label: m + ' دقيقة' }))} onChange={(v) => setMinutes(Number(v))} />
         <LabelSelect label="حصص في الأسبوع" value={String(lessons)} allowEmpty={false} options={[1, 2, 3, 4, 5, 6, 7].map((n) => ({ key: String(n), label: String(n) }))} onChange={(v) => setLessons(Number(v))} />
       </div>
       <p className="hint">الباقة الجديدة بتتعمل مسودة، لحد ما تحدّد لها سعر من «سعر جديد» — وبعدها فعّلها من «⋯» عشان تبقى بتتباع.</p>
-      <div className="billing-form-footer"><button type="submit" disabled={busy}>إضافة الباقة</button></div>
+      <div className="billing-form-footer"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} type="submit" label={<>إضافة الباقة</>} /></div>
     </fieldset>
-  </form>;
+  </Panel>;
 }
 
 function AddPrice({ me, data, busy, onSave }: { me: Me; data: PricesData; busy: boolean; onSave: (b: { package_id: string; currency: Currency; amount: number; effective_from: string }) => void }) {
@@ -99,7 +97,7 @@ function AddPrice({ me, data, busy, onSave }: { me: Me; data: PricesData; busy: 
   const reason = !pkg ? 'اختار الباقة.' : minor === null ? 'اكتب مبلغ صحيح أكبر من صفر.'
     : from < data.today ? (me.user.role === 'owner' ? 'تاريخ بداية السعر لازم يكون النهارده أو بعده. لو السعر لازم ينسحب لتاريخ فات، كلّم المالك.' : 'تاريخ بداية السعر لازم يكون النهارده أو بعده. لو السعر لازم ينسحب لتاريخ فات، كلّم المالك.')
     : null;
-  return <form ref={formRef} noValidate className="billing-form billing-panel" onBlur={() => setShown(true)} onSubmit={(e) => { e.preventDefault(); if (!valid) { setShown(true); focusMissing(); return; } onSave({ package_id: pkg, currency, amount: minor!, effective_from: from }); }}>
+  return <Panel as="form" variant="billing" ref={formRef} noValidate className="billing-form" onBlur={() => setShown(true)} onSubmit={(e) => { e.preventDefault(); if (!valid) { setShown(true); focusMissing(); return; } onSave({ package_id: pkg, currency, amount: minor!, effective_from: from }); }}>
     <fieldset><legend>سعر جديد</legend><div className="billing-fields">
       <LabelSelect label="الباقة" value={pkg} required options={active.map((p) => ({ key: p.id, label: packageName(p) }))} onChange={setPkg} />
       <LabelSelect label="العملة" value={currency} allowEmpty={false} options={CURRENCIES.map((c) => ({ key: c, label: c }))} onChange={(v) => setCurrency(v as Currency)} />
@@ -107,6 +105,6 @@ function AddPrice({ me, data, busy, onSave }: { me: Me; data: PricesData; busy: 
       <DateField label="يبدأ من (القاهرة)" min={data.today} value={from} onChange={setFrom} />
     </div>
     {shown && reason && <DisabledReason id="price-reason">{reason}</DisabledReason>}
-    <div className="billing-form-footer"><button type="submit" disabled={busy || (!!reason && !fixable)} onClick={(e) => { if (!valid) { e.preventDefault(); setShown(true); focusMissing(); } }} {...reasonAttrs(reason, 'price-reason')}>حفظ السعر</button></div></fieldset>
-  </form>;
+    <div className="billing-form-footer"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || (!!reason && !fixable)) }} type="submit" onClick={(e) => { if (!valid) { e.preventDefault(); setShown(true); focusMissing(); } }} {...reasonAttrs(reason, 'price-reason')} label={<>حفظ السعر</>} /></div></fieldset>
+  </Panel>;
 }

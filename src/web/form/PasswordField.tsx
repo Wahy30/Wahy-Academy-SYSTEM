@@ -1,3 +1,4 @@
+import { ActionButton } from '../ui';
 import { useState, type ReactNode, type Ref } from 'react';
 import { TextField } from './TextField';
 import './form.css';
@@ -42,10 +43,9 @@ export type PasswordFieldProps = {
 export function PasswordField({ inputRef, ...props }: PasswordFieldProps) {
   const [shown, setShown] = useState(false);
   return <TextField {...props} inputRef={inputRef} type={shown ? 'text' : 'password'} trailing={
-    <button type="button" className="wahy-password-reveal" aria-label="إظهار كلمة السر" aria-pressed={shown}
-      onClick={() => setShown((v) => !v)}>
+    <ActionButton shape="legacy" reasonVisible={false} className="wahy-password-reveal" ariaLabel="إظهار كلمة السر" ariaPressed={shown} onClick={() => setShown((v) => !v)} label={<>
       <EyeIcon crossed={shown} />
-    </button>
+    </>} />
   } />;
 }
 

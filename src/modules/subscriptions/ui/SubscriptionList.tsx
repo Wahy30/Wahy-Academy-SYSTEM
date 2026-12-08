@@ -1,9 +1,7 @@
+import { ActionButton, EmptyState, ErrorState, FilterBar, StatusBadge, StatusPill, LinkButton, AddButton } from '../../../web/ui';
 import { useRef, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
-import { EmptyState, ErrorState, FilterBar, StatusBadge } from '../../../web/components';
-import { StatusPill } from '../../../web/status/StatusPill';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
-import { LinkButton, AddButton } from '../../../web/actions';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { FilterInput, FilterSelect, filterFacets, optionLabel, type FilterOption } from '../../../web/control-panel/FilterControls';
 import { Pager, rangeText } from '../../../web/control-panel/Pager';
@@ -35,7 +33,7 @@ export function SubscriptionFilters({me,query,labels,onApply,onCreate}:{me?:Me;q
   const filters = <form noValidate onSubmit={submit}><FilterBar><FilterSelect label="الحالة" value={draft.status} options={statusOptions} allLabel="كل الحالات" onChange={v=>update('status',v)}/>
     <FilterSelect label="حجز المكان" value={draft.pause_reservation_state} options={RESERVATION_OPTIONS} allLabel="الكل" onChange={v=>update('pause_reservation_state',v as SubscriptionQuery['pause_reservation_state'])}/>
     {teachers.length>0?<FilterSelect label="المدرس" value={draft.teacher_id} options={teacherOptions(draft.teacher_id)} allLabel="كل المدرسين" onChange={v=>update('teacher_id',v)}/>:<FilterInput label="معرف المدرس" dir="ltr" value={draft.teacher_id} onChange={v=>update('teacher_id',v)}/>}{(['child_id','family_id'] as const).map((k,i)=><FilterInput key={k} label={['معرف الطفل','معرف الأسرة'][i]} dir="ltr" value={draft[k]} onChange={v=>update(k,v)}/>)}
-    <FilterInput label="حد النتائج" type="number" inputMode="numeric" min={1} max={LIST_LIMIT_MAX} value={draft.limit} onChange={v=>update('limit',Number(v))}/><button type="submit" className="primary-action">عرض النتائج</button></FilterBar>{invalid&&<ErrorState message="راجع الفلاتر وحد النتائج."/>}</form>;
+    <FilterInput label="حد النتائج" type="number" inputMode="numeric" min={1} max={LIST_LIMIT_MAX} value={draft.limit} onChange={v=>update('limit',Number(v))}/><ActionButton shape="legacy" reasonVisible={false} type="submit" className="primary-action" label={<>عرض النتائج</>} /></FilterBar>{invalid&&<ErrorState message="راجع الفلاتر وحد النتائج."/>}</form>;
   const registered = useToolbar({ filters, facets, actions: onCreate ? <AddButton noun="اشتراك" onClick={onCreate} /> : undefined }, JSON.stringify([draft, query, invalid, labels.subscription_statuses, teachers, !!onCreate]));
   return registered ? null : filters;
 }

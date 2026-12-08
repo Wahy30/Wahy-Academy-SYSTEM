@@ -1,4 +1,4 @@
-import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
+import { Panel, ActionButton, LOCAL_ACTION, PageHeader, UnavailablePage, ScreenContainer, LabelSelect } from '../../../web/ui';
 import './billing.css';
 import { useEffect, useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
@@ -6,9 +6,6 @@ import { useResource } from '../../../web/useResource';
 import { Result } from './parts';
 import { canEditFinanceSettings, canManageLedgerSources, loadLedgerSources, setLedgerSource, type LedgerSource } from './finance-settings-client';
 import { ConfigGroup } from '../../core/ui/ConfigGroup';
-import { PageHeader, UnavailablePage } from '../../../web/components';
-import { ScreenContainer } from '../../../web/ViewContainer';
-import { LabelSelect } from '../../../web/components';
 import { FormNotices } from '../../../web/form';
 
 export function FinanceSettings({ me }: { me: Me }) {
@@ -27,13 +24,13 @@ export function PortalPreview({ me }: { me: Me }) {
   useEffect(() => { if (!show) return; const c = new AbortController(); api<{ families: { id: string; name: string | null; invoices: number }[] }>('GET', '/portal/preview-families', undefined, c.signal).then(r => { if (!c.signal.aborted) setList(r.families); }).catch(() => {}); return () => c.abort(); }, [show]);
   if (!show) return null;
   const open = async () => { setBusy(true); setErr(null); try { await api('POST', '/portal/preview', pick ? { family_id: pick } : {}); window.location.assign('/portal'); } catch (e) { setErr(errorText(e)); setBusy(false); } };
-  return <section className="billing-panel" aria-label="معاينة بوابة ولي الأمر">
+  return <Panel variant="billing" aria-label="معاينة بوابة ولي الأمر">
     <h3>معاينة بوابة ولي الأمر (staging بس)</h3>
     <p className="hint">بتفتح البوابة كأنك ولي أمر لأسرة وهمية (example.com / example.test). مفيش إيميل بيتبعت ومفتاح البوابة مبيتغيرش. الجلسة ساعتين. تقدر تختار أسرة معينة للتجربة.</p>
     {err && <FormNotices items={[{ key: 'err', tone: 'neutral', role: 'alert', content: err }]} />}
     <LabelSelect label="أسرة التجربة" emptyLabel="أنسب أسرة تلقائيًا (عليها فواتير)" value={pick} onChange={setPick} options={list.map(f => ({key:f.id,label:(f.name ?? 'أسرة تجريبية') + ' · ' + f.invoices + ' فاتورة'}))}/>
     <ActionButton shape="legacy" reasonVisible={false} className="primary-action" label="افتح معاينة البوابة" action={{ visible: true, allowed: !(busy) }} onClick={() => void open()} />
-  </section>;
+  </Panel>;
 }
 /** Plain-language names for the ledger source codes; unknown codes show as the code itself. */
 export const SOURCE_LABELS: Record<string, string> = {
@@ -54,7 +51,7 @@ function LedgerSources({ me }: { me: Me }) {
     catch (e) { setNotice({ ok: false, text: errorText(e) }); setPending(null); reload(); }
     finally { setBusy(false); }
   }
-  return <section className="billing-panel" aria-label="مصادر دفتر الحسابات">
+  return <Panel variant="billing" aria-label="مصادر دفتر الحسابات">
     <h3>مصادر دفتر الحسابات</h3>
     <p className="hint">لما المصدر يكون مقفول، تأكيد العملية دي (فاتورة، مصروف، استحقاق…) بيترفض ومفيش حاجة بتتسجل. للمالك بس، وكل تغيير بيتسجل باسمك ووقته.</p>
     <p className="hint">تنبيه: تشغيل «تسجيل الدفعات» معناه إن تسجيل أي دفعة بيبقى للمالك والإدارة بس.</p>
@@ -66,6 +63,6 @@ function LedgerSources({ me }: { me: Me }) {
         ? <><ActionButton shape="legacy" reasonVisible={false} className="primary-action" label={src.active ? 'أيوه، اقفله' : 'أيوه، شغّله'} action={{ visible: true, allowed: !(busy) }} onClick={() => void apply(src)} /> <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" action={{ visible: true, allowed: !(busy) }} label={<>رجوع</>} onClick={() => setPending(null)} /></>
         : <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" action={{ visible: true, allowed: !(busy) }} label={<>{src.active ? 'إقفال' : 'تشغيل'}</>} onClick={() => { setNotice(null); setPending(src); }} />}
     </li>)}</ul>}</Result>
-  </section>;
+  </Panel>;
 }
 export { ConfigGroup } from '../../core/ui/ConfigGroup';

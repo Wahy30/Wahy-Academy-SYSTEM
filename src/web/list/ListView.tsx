@@ -1,10 +1,9 @@
+import { ActionButton, DataTable, EmptyState, LoadingState, LinkButton } from '../ui';
 import { Fragment, useContext, useEffect, useState, type ReactNode, type MouseEvent, type KeyboardEvent, type ComponentType } from 'react';
 import { CheckField } from '../form/CheckField';
 import './list.css'; // CSS الليست والجداول والكانبان — منقول من styles.css (6 ديسمبر 2026)
-import { DataTable, EmptyState, LoadingState } from '../components';
 import { TableScroll } from './TableScroll';
 import { ListLayoutCtx } from '../page-description';
-import { LinkButton } from '../../web/actions';
 
 // الليست الموحد (مواصفة 4 ديسمبر 2026): مكوّن واحد لكل الشاشات — صف 31-34px، خط 13px،
 // رأس ثابت، checkbox أول عمود، أعمدة قابلة للترتيب، وكانبان بنفس البيانات على الشاشات الضيقة.
@@ -129,7 +128,7 @@ export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, 
       <thead><tr>
         {selectable && <th className="lv-check"><CheckField layout="inline" ariaLabel="تحديد كل الصفوف" checked={allSelected} indeterminate={someSelected && !allSelected} onChange={selectPage} /></th>}
         {columns.map(c => <th key={c.key} scope={c.headerScope} data-more={primaryKeys.includes(c.key)?undefined:''} style={c.width ? { width: c.width } : undefined} className={[c.align === 'end' ? 'lv-end' : '', c.grow ? 'lv-grow' : '', c.headerClassName ?? ''].filter(Boolean).join(' ') || undefined} aria-sort={sort?.key === c.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
-          {c.sortable && onSort ? <button type="button" className="lv-sort" onClick={() => onSort(nextSort(c.key))}>{c.label}{sort?.key === c.key && <span aria-hidden="true">{sort.dir === 'asc' ? ' ↑' : ' ↓'}</span>}</button> : c.label}
+          {c.sortable && onSort ? <ActionButton shape="legacy" reasonVisible={false} className="lv-sort" onClick={() => onSort(nextSort(c.key))} label={<>{c.label}{sort?.key === c.key && <span aria-hidden="true">{sort.dir === 'asc' ? ' ↑' : ' ↓'}</span>}</>} /> : c.label}
         </th>)}
       </tr></thead>
       <tbody>

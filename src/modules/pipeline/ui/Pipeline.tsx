@@ -1,6 +1,6 @@
+import { Panel, NameText, EmptyState, ErrorState, LoadingState, PageHeader, StatusBadge, RefreshButton, useConfirm, ActionButton, LinkButton } from '../../../web/ui';
 import { useEffect, useState } from 'react';
 import type { Me } from '../../../web/api';
-import { NameText, EmptyState, ErrorState, LoadingState, PageHeader, StatusBadge } from '../../../web/components';
 import { useResource } from '../../../web/useResource';
 import { KanbanBoard } from '../../../web/list/KanbanBoard';
 import { useMutation } from '../../../web/useMutation';
@@ -11,10 +11,7 @@ import { applyMove, cardsForStage, initialBoard, mergeBoardPage } from './board-
 import { canMoveCard, getBoard, getHistory, moveCard, type Board, type BoardCard, type Column, type MoveBody } from './client';
 import { MoveCardDialog } from './MoveCardDialog';
 import type { StageKey } from '../../../contracts/types';
-import { RefreshButton } from '../../../web/actions/RefreshButton';
 import { usePanelHistory } from '../../../web/use-panel-history';
-import { useConfirm } from '../../../web/dialog';
-import { ActionButton, LinkButton } from '../../../web/actions';
 // مقياس 7 ديسمبر: أولوية عالية أحمر · متوسطة أصفر · منخفضة محايد.
 const PRIORITY_TONES: Record<string, 'danger' | 'warning' | 'neutral'> = { hot: 'danger', warm: 'warning', cold: 'neutral' };
 
@@ -23,10 +20,10 @@ function HistoryPanel({me,card,columns,onClose}:{me:Me;card:BoardCard;columns:Co
     const [history,lost,disqualified]=await Promise.all([getHistory(me,card.id,s),loadLabels('lost_reasons',s),loadLabels('disqualify_reasons',s)]);return {history,lost,disqualified};
   });
   const label=(k:StageKey)=>columns.find(c=>c.stage_key===k)?.label??'مش معروفة';
-  return <section className="card"><div className="screen-heading"><h3>سجل المراحل</h3><LinkButton type="button" onClick={onClose}>قفل السجل</LinkButton></div>
+  return <Panel><div className="screen-heading"><h3>سجل المراحل</h3><LinkButton type="button" onClick={onClose}>قفل السجل</LinkButton></div>
     {resource.status==='loading'&&<LoadingState/>}{resource.status==='error'&&<ErrorState message={resource.message} retry={reload}/>}
     {resource.status==='ready'&&<><p>الحالية: {label(resource.data.history.current.stage_key)}</p>{resource.data.history.history.length===0?<EmptyState message="مفيش انتقالات."/>:<ol>{resource.data.history.history.map(h=><li key={h.id}>{label(h.from_stage_key)} ← {label(h.to_stage_key)} · {formatInstant(h.at)} (القاهرة){h.by_name&&<span className="hint"> · سجّلها {h.by_name}</span>}{h.reason_key&&<p>{labelFor(h.to_stage_key==='lost'?resource.data.lost:resource.data.disqualified,h.reason_key)}</p>}{seePhones(me)&&h.note&&<p>{h.note}</p>}{h.merged_from_family_id&&<span className="hint">انتقال من بطاقة مدموجة</span>}</li>)}</ol>}</>}
-  </section>;
+  </Panel>;
 }
 function BoardContent({me,board,onOpenFamily,onRefresh}:{me:Me;board:Board;onOpenFamily:(id:string)=>void;onRefresh:(notice?:string)=>void}){
   const [state,setState]=useState(()=>initialBoard(board)),[selected,setSelected]=useState<string|null>(null),[history,setHistory]=useState<string|null>(null),[page,setPage]=useState<{stage:StageKey;cursor:string}|null>(null);
@@ -57,7 +54,7 @@ function BoardContent({me,board,onOpenFamily,onRefresh}:{me:Me;board:Board;onOpe
   return <>{dialogNode}
     <div className="screen-actions"><RefreshButton onClick={()=>onRefresh()} target="اللوحة" busy={mutation.pending||mutation.uncertain} /></div>
     {mutation.message&&<ErrorState code={mutation.code}/>}
-    {mutation.uncertain&&<button type="button" onClick={()=>onRefresh('راجع المرحلة الحالية قبل أي نقل جديد.')}>مراجعة اللوحة من السيستم</button>}
+    {mutation.uncertain&&<ActionButton shape="legacy" reasonVisible={false} onClick={()=>onRefresh('راجع المرحلة الحالية قبل أي نقل جديد.')} label={<>مراجعة اللوحة من السيستم</>} />}
     {card&&canMoveCard(me,card)&&!mutation.uncertain&&<MoveCardDialog key={card.id+':'+card.expected_last_history_id} me={me} card={card} columns={state.columns} busy={mutation.pending} onCancel={()=>closePanels()} onDirtyChange={setMoveDirty} onMove={body=>void submit(body)}/>}
     {historyCard&&<HistoryPanel key={historyCard.id} me={me} card={historyCard} columns={state.columns} onClose={()=>closePanels()}/>}
     {more.resource.status==='error'&&<ErrorState code={more.resource.code} read network={more.resource.network} retry={more.reload}/>}

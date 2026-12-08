@@ -1,13 +1,12 @@
 // قوالب الرسايل (الإدارة/المالك): الفئة بتحدد الحارس — التسويقي ممنوع لأرقام أمريكا برّا نافذة الـ24 ساعة.
+import { Panel, ActionButton, EmptyState, ErrorState, LabelSelect, LoadingState, LinkButton } from '../../../web/ui';
 import { useState, type FormEvent } from 'react';
 import { api } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
-import { EmptyState, ErrorState, LabelSelect, LoadingState } from '../../../web/components';
 import { TextArea, TextField } from '../../../web/form';
 import { CATEGORY_LABELS, templateLabel, useAct, type Template, items } from './shared';
 import { loadLabels, type Label } from '../../../web/labels';
 import { usePanelHistory } from '../../../web/use-panel-history';
-import { LinkButton } from '../../../web/actions';
 
 export function Templates() {
   const { resource, reload } = useResource<{ items: Template[] }>('templates-all', s => api('GET', '/conversations/templates?all=1', undefined, s));
@@ -35,7 +34,7 @@ export function Templates() {
   }
   const all = resource.status === 'ready' ? items(resource.data) : [];
   const shown = filter === 'all' ? all : all.filter(t => t.category === filter);
-  return <section className="card" aria-labelledby="tpl-h"><h3 id="tpl-h">قوالب الرسايل</h3>
+  return <Panel aria-labelledby="tpl-h"><h3 id="tpl-h">قوالب الرسايل</h3>
     <p className="hint">«اسم القالب في respond.io» لازم يطابق قالب واتساب المعتمد. القالب من غير اسم مبيتبعتش.</p>
     <LabelSelect label="اعرض فئة" value={filter} disabled={busy} allowEmpty={false} onChange={setFilter} options={[{key:'all',label:'كل الفئات'},...Object.entries(CATEGORY_LABELS).map(([k, l]) => ({key:k,label:l}))]} />
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
@@ -50,7 +49,7 @@ export function Templates() {
           <TextField label="اسم القالب في respond.io" dir="ltr" value={eProvider} pattern="[a-z0-9_]{1,120}" disabled={busy} onChange={setEProvider} />
           <TextField label="اللغة" dir="ltr" value={eLanguage} pattern="[a-z]{2}(_[A-Z]{2})?" required disabled={busy} onChange={setELanguage} />
           <TextArea label="النص (للعرض والمعاينة)" rows={3} maxLength={1024} value={eBody} required disabled={busy} onChange={setEBody} />
-          <button type="submit" disabled={busy}>حفظ التعديل</button>
+          <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} type="submit" label={<>حفظ التعديل</>} />
         </form>}</li>)}</ul>)}
     <form noValidate className="convo-send" onSubmit={create}>
       <TextField label="مفتاح الخطوة" dir="ltr" value={step} pattern="[a-z][a-z0-9_]{0,59}" required disabled={busy} onChange={setStep} />
@@ -58,8 +57,8 @@ export function Templates() {
       <TextField label="اسم القالب في respond.io" dir="ltr" value={provider} pattern="[a-z0-9_]{1,120}" disabled={busy} onChange={setProvider} />
       <TextField label="اللغة" dir="ltr" value={language} pattern="[a-z]{2}(_[A-Z]{2})?" required disabled={busy} onChange={setLanguage} />
       <TextArea label="النص (للعرض والمعاينة)" rows={3} maxLength={1024} value={body} required disabled={busy} onChange={setBody} />
-      <button type="submit" disabled={busy}>إضافة قالب</button>
+      <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} type="submit" label={<>إضافة قالب</>} />
     </form>
     <Feedback />
-  </section>;
+  </Panel>;
 }

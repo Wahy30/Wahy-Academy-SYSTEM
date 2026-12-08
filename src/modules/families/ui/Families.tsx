@@ -2,18 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import { SearchInput, useDebouncedValue } from '../../../web/search';
 import type { Me } from '../../../web/api';
 import { useMutation } from '../../../web/useMutation';
-import { useConfirm } from '../../../web/dialog';
+import { useConfirm, NameText, EmptyState, ErrorState, FilterBar, LabelSelect, LoadingState, PageHeader, StatusBadge, ActionButton, LinkButton, AddButton, RefreshButton } from '../../../web/ui';
+import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import { LABELS_STALE_MS, FINANCE_STALE_MS, useResource } from '../../../web/useResource';
-import { NameText, EmptyState, ErrorState, FilterBar, LabelSelect, LoadingState, PageHeader, StatusBadge } from '../../../web/components';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
-import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { useToolbar, type ViewMode } from '../../../web/shell/ControlPanel';
 import { cairoDay, formatDate, formatInstant, formatInstantShort } from '../../../web/format';
 import { labelFor, nextStepLabel } from '../../../web/labels';
 import { FamilyForm } from './FamilyForm';
 import { FamilyDetail } from './FamilyDetail';
 import { autoOpenMatch, createFamily, FAMILY_PAGE_SIZE, familyLabels, inFamilyScope, listFamilies, lostFamilies, lookupPhone, readFamilies, seePhones, writeFamilies, PRIORITY_LABELS, type FamilyLabels } from './client';
-import { ActionButton, LinkButton, AddButton, RefreshButton } from '../../../web/actions';
 
 function FamilyList({me,labels,onOpen,onCreate,onImport}:{me:Me;labels:FamilyLabels|null;onOpen:(id:string)=>void;onCreate:()=>void;onImport:()=>void}){
   const phones=seePhones(me),canImport=me.permissions.includes('imports.manage'),[stage,setStage]=useState(''),[nameInput,setNameInput]=useState(''),[phoneInput,setPhoneInput]=useState(''),[cursors,setCursors]=useState<string[]>([]),[mode,setMode]=useState<ViewMode>('list');
@@ -93,7 +91,7 @@ function CreateFamily({me,labels,onOpen,onBack}:{me:Me;labels:FamilyLabels;onOpe
     {duplicate&&<div className="screen-error" role="alert">الرقم مرتبط بأسرة بالفعل. {duplicate.id&&<LinkButton type="button" onClick={()=>onOpen(duplicate.id!)}>فتح الأسرة الموجودة</LinkButton>}</div>}
     {mutation.uncertain&&<p className="hint">ارجع لقائمة الأسر وراجع إذا كان بطاقة الأسرة اتعمل قبل أي محاولة جديدة.</p>}
     <FamilyForm me={me} labels={labels} busy={mutation.pending||mutation.uncertain} onSave={body=>void save(body)} onCancel={onBack}/>
-    {mutation.uncertain&&<button type="button" onClick={onBack}>رجوع للمراجعة</button>}
+    {mutation.uncertain&&<ActionButton shape="legacy" reasonVisible={false} onClick={onBack} label={<>رجوع للمراجعة</>} />}
   </>;
 }
 // م٤: الأسر بأربع مسارات (`#/families`, `#/families?tab=lost`, `#/families/new`, `#/families/<id>`).

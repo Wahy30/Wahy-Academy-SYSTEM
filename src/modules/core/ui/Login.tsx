@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, errorText } from '../../../web/api';
 import { PasswordField, TextField } from '../../../web/form';
-import { ActionButton, LinkButton } from '../../../web/actions';
+import { ActionButton, LinkButton } from '../../../web/ui/actions';
 
 type Step = 'password' | 'totp' | 'enroll' | 'reset' | 'forgot';
 type Next = { next: 'done' | 'totp' | 'enroll' };

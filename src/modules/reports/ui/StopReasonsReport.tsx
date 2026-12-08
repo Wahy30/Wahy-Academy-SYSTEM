@@ -2,7 +2,7 @@ import { ListView } from '../../../web/list/ListView';
 import { useState } from 'react';
 import type { Me } from '../../../web/api';
 import { can } from '../../../web/access';
-import { StatusBadge } from '../../../web/components';
+import { StatusBadge } from '../../../web/ui';
 import { currentReportMonth } from './periods';
 import { loadLabels, labelFor } from '../../../web/labels';
 import { useResource } from '../../../web/useResource';

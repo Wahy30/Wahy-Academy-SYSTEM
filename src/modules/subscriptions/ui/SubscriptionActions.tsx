@@ -1,10 +1,9 @@
-import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
+import { Panel, ActionButton, LOCAL_ACTION, ErrorState, LoadingState, MutationError } from '../../../web/ui';
 import { phaseRules } from '../../../shared/phase-rules';
 import { registeredText, type UiErrorCode } from '../../../shared/error-text';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorText, FORBIDDEN_TEXT, HttpError, type Me } from '../../../web/api';
 import type { Teacher } from '../../teachers/ui/client';
-import { ErrorState, LoadingState, MutationError } from '../../../web/components';
 import { PauseForm } from './PauseForm';
 import { ResumeForm } from './ResumeForm';
 import { StopForm } from './StopForm';
@@ -110,16 +109,16 @@ const lifecycleOptions=[['pause','إيقاف مؤقت'],['resume','رجوع من
 export function SubscriptionActions({me,subscription,onChange,onLifecycle}:{me:Me;subscription:Subscription;onChange:()=>void;onLifecycle?:(kind:LifecycleKind)=>void}){
   const change=canChangeSubscription(me,subscription),choices=lifecycleOptions.filter(([kind])=>canLifecycle(me,subscription,kind));
   if(!change&&!choices.length)return null;
-  return <section className="card"><h3>إجراءات الاشتراك</h3><div className="screen-actions">{change&&<ActionButton shape="legacy" reasonVisible={false} className="primary-action" label={<>تغيير الاشتراك</>} onClick={onChange} />}{onLifecycle&&choices.map(([kind,label])=><button type="button" key={kind} onClick={()=>onLifecycle(kind)}>{label}</button>)}</div>{change&&<p className="hint">التغيير بيقفل الاشتراك القديم وينشئ اشتراك جديد، من غير تعديل الحصص الماضية.</p>}</section>;
+  return <Panel><h3>إجراءات الاشتراك</h3><div className="screen-actions">{change&&<ActionButton shape="legacy" reasonVisible={false} className="primary-action" label={<>تغيير الاشتراك</>} onClick={onChange} />}{onLifecycle&&choices.map(([kind,label])=><ActionButton shape="legacy" reasonVisible={false} key={kind} onClick={()=>onLifecycle(kind)} label={<>{label}</>} />)}</div>{change&&<p className="hint">التغيير بيقفل الاشتراك القديم وينشئ اشتراك جديد، من غير تعديل الحصص الماضية.</p>}</Panel>;
 }
 export function LifecycleEditor({me,subscription,kind,labels,onCancel,onSaved}:{me:Me;subscription:Subscription;kind:LifecycleKind;labels:SubscriptionLabels;onCancel:()=>void;onSaved:(r:LifecycleResult)=>void}){
   const mutation=useLifecycleMutation(me);
-  if(!canLifecycle(me,subscription,kind))return <><ErrorState message="الإجراء ده مش متاح لحسابك أو لحالة الاشتراك دلوقتي. راجع حالة الاشتراك، ولو سليمة كلّم المالك."/><button type="button" onClick={onCancel}>رجوع</button></>;
+  if(!canLifecycle(me,subscription,kind))return <><ErrorState message="الإجراء ده مش متاح لحسابك أو لحالة الاشتراك دلوقتي. راجع حالة الاشتراك، ولو سليمة كلّم المالك."/><ActionButton shape="legacy" reasonVisible={false} onClick={onCancel} label={<>رجوع</>} /></>;
   async function submit(a:LifecycleAction,t?:Teacher){if(a.kind!==kind||!canLifecycle(me,subscription,kind))return;const result=await mutation.run(subscription,a,t);if(result)onSaved(result);}
   async function review(){const result=await mutation.review();if(result)onSaved(result);}
   const props={locked:mutation.submitDisabled,busy:mutation.busy,onCancel,onSubmit:(a:LifecycleAction,t?:Teacher)=>void submit(a,t)};
-  return <section className="card"><h3>{lifecycleOptions.find(([k])=>k===kind)?.[1]}</h3>
+  return <Panel><h3>{lifecycleOptions.find(([k])=>k===kind)?.[1]}</h3>
     {kind==='pause'?<PauseForm {...props}/>:kind==='stop'?<StopForm {...props} labels={labels}/>:<ResumeForm {...props} me={me} subscription={subscription} labels={labels}/>}
     <MutationError state={mutation.error}/> {mutation.busy&&<LoadingState/>}
-    {mutation.showReview&&<ActionButton shape="legacy" reasonVisible={false} label="مراجعة الاشتراك من النظام" action={LOCAL_ACTION} onClick={()=>void review()} />}</section>;
+    {mutation.showReview&&<ActionButton shape="legacy" reasonVisible={false} label="مراجعة الاشتراك من النظام" action={LOCAL_ACTION} onClick={()=>void review()} />}</Panel>;
 }

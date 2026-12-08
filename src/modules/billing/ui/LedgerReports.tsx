@@ -1,4 +1,5 @@
-import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
+import { ActionButton, LOCAL_ACTION, PageHeader, DateField, EmptyState, ErrorState, FilterBar, LabelSelect, StatusBadge, ScreenContainer, LinkButton } from '../../../web/ui';
+import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import './billing.css';
 import { useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
@@ -7,16 +8,12 @@ import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { Pager, Result, Table } from './parts';
 import { Money } from '../../../shared/ui/MoneyView';
-import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { acceptanceReasonProblem } from '../../../shared/reconciliation-codes';
 import { acceptIssue, canAcceptIssue, canChangePeriodLock, canReadLedgerReports, changeLock, loadChecklist, loadJournal, loadReport, recomputeIssues, type AcceptedIssue, type Checklist, type Cur, type LedgerIssue, type ReportKind, type ReportRow } from './ledger-reports-client';
 import { readAdSpendEntry } from './ad-spend-client';
-import { PageHeader, DateField, EmptyState, ErrorState, FilterBar, LabelSelect, StatusBadge } from '../../../web/components';
 // عيلة amount_mismatch من مصدر واحد: الشاشة والـstore بيقروا نفس الثابت.
 import { AMOUNT_MISMATCH_CODES } from '../../../shared/reconciliation-codes';
-import { ScreenContainer } from '../../../web/ViewContainer';
 import { FormNotices, TextField } from '../../../web/form';
-import { LinkButton } from '../../../web/actions';
 
 export const REPORT_LABELS: Record<ReportKind, string> = { trial_balance: 'ميزان المراجعة', income_statement: 'الأرباح والخسائر', cash_movements: 'حركة النقدية', balances: 'الأرصدة' };
 const SOURCES: Record<string, string> = { invoice: 'فواتير', payment: 'دفعات', refund: 'مرتجعات', credit_note: 'إشعارات دائنة', credit_application: 'استخدام رصيد', payment_reversal: 'عكس دفعة', expense: 'مصروفات', expense_payment: 'سداد مصروفات', payroll_accrual: 'استحقاق مدرسين', payroll_payment: 'صرف مرتبات', ad_spend: 'صرف إعلاني' };
@@ -230,14 +227,14 @@ function PeriodClose({ me }: { me: Me }) {
       {/* B8-09/B8-10: فتح الشهر للمالك بس في الإصدار الأول، والسطر بيقول المحال إليه. */}
       {!owner && <p className="hint">{c.locked ? 'فتح الشهر للمالك بس. كلّم المالك لو لازم يتفتح.' : 'إقفال الشهر للمالك بس. كلّم المالك.'}</p>}
       {owner && !c.locked && <>
-        <button type="button" disabled={busy || !c.can_close} onClick={() => setConfirm('close')} {...reasonAttrs(closeReason(c, owner), 'close-reason')}>إقفال الشهر</button>
+        <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || !c.can_close) }} onClick={() => setConfirm('close')} {...reasonAttrs(closeReason(c, owner), 'close-reason')} label={<>إقفال الشهر</>} />
         {closeReason(c, owner) && <DisabledReason id="close-reason">{closeReason(c, owner)}</DisabledReason>}
       </>}
       {owner && c.locked && <>
         <TextField label="سبب الفتح" id="reopen-reason-input" value={reason} maxLength={300} onChange={setReason} />
         <div style={{ minHeight: '2.4em' }}>{reason.trim().length < 3 && <DisabledReason id="reopen-reason" tone="warn">اكتب سبب فتح الشهر، 3 حروف على الأقل. السبب هيتسجل باسمك.</DisabledReason>}</div>
         <div className="billing-form-footer">{/* B8-09 (قاعدة 5 ديسمبر): السبب الناقص مانع يقدر المستخدم يصلحه، فالزرار شغال والضغط بيودّي على الخانة. */}
-          <button type="button" className="billing-secondary" disabled={busy} onClick={() => { if (reason.trim().length < 3) { document.getElementById('reopen-reason-input')?.focus(); return; } setConfirm('reopen'); }} {...reasonAttrs(reason.trim().length < 3 ? 'اكتب سبب فتح الشهر، 3 حروف على الأقل. السبب هيتسجل باسمك.' : null, 'reopen-reason')}>فتح الشهر</button></div>
+          <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} className="billing-secondary" onClick={() => { if (reason.trim().length < 3) { document.getElementById('reopen-reason-input')?.focus(); return; } setConfirm('reopen'); }} {...reasonAttrs(reason.trim().length < 3 ? 'اكتب سبب فتح الشهر، 3 حروف على الأقل. السبب هيتسجل باسمك.' : null, 'reopen-reason')} label={<>فتح الشهر</>} /></div>
       </>}
       {confirm && <p role="group" aria-label="تأكيد"><strong>{confirm === 'close' ? 'تأكيد إقفال ' : 'تأكيد فتح '}{c.period}؟</strong> {confirm === 'reopen' && <span>فتح الشهر بيسمح بتعديل قيود اتقفلت. تكمل؟</span>} <ActionButton shape="legacy" reasonVisible={false} className="primary-action" label="أيوه" action={{ visible: true, allowed: !(busy) }} onClick={() => void apply(c, confirm)} /> <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" action={{ visible: true, allowed: !(busy) }} label={<>لأ</>} onClick={() => setConfirm(null)} /></p>}
     </>}</Result>}

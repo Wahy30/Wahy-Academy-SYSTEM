@@ -55,7 +55,7 @@ it('الجدول ما بيتحوّلش لعرض بالمحتوى غير لما �
   expect(src).toMatch(/const contentSized = columns\.some\(c => c\.grow\)/);
   // الترحيل على المسار المشترك: ListView بتمرّر العلم للـadapter، و`DataTable` هي اللي بتحط `data-sizing` على الجدول.
   expect(src).toMatch(/contentSized=\{contentSized\}/);
-  const comp = readFileSync(new NodeURL('../components.tsx', import.meta.url), 'utf8');
+  const comp = readFileSync(new NodeURL('../ui/components.tsx', import.meta.url), 'utf8');
   expect(comp).toMatch(/data-sizing=\{contentSized\?'content':undefined\}/);
 });
 it('رأس الجدول الثابت بيلتصق بـ0 جوه حاويته، مش بإزاحة ثابتة تحت شريط الصفحة (QA 5 ديسمبر)', () => {
@@ -87,7 +87,7 @@ it('«تصدير CSV» أول زرار في شريط التحكم (أقصى ال
 
 it('هيدر الليست بيلبس كلاسه من الكومبوننت، ومفيش قاعدة بتحكم شكله من برّاه (8 ديسمبر 2026)', () => {
   const list = readFileSync(new NodeURL('../list/list.css', import.meta.url), 'utf8');
-  const comp = readFileSync(new NodeURL('../components.tsx', import.meta.url), 'utf8');
+  const comp = readFileSync(new NodeURL('../ui/components.tsx', import.meta.url), 'utf8');
   // PageHeader عارف إنه في ليست من ListLayoutCtx، فبيعلنها بنفسه بدل ما الشل يلغي شكله بـhtml[data-layout="list"].
   expect(comp).toMatch(/listLayout \? 'screen-heading screen-heading--list' : 'screen-heading'/);
   expect(list).toMatch(/\.screen-heading\.screen-heading--list\s*\{\s*margin:\s*0;\s*padding:\s*\.4rem 1rem 0/);
@@ -105,7 +105,7 @@ it('السطر التانوي في الخلية مقاس واحد، ومفيش �
 
 it('كثافة صفوف الليست ملك الجدول نفسه، مش قاعدة على main (8 ديسمبر 2026)', () => {
   const list = readFileSync(new NodeURL('../list/list.css', import.meta.url), 'utf8');
-  const comp = readFileSync(new NodeURL('../components.tsx', import.meta.url), 'utf8');
+  const comp = readFileSync(new NodeURL('../ui/components.tsx', import.meta.url), 'utf8');
   const view = readFileSync(new NodeURL('../list/ListView.tsx', import.meta.url), 'utf8');
   expect(list).toMatch(/table\[data-density="list"\] tbody :is\(td, th\) \{ height: var\(--list-row-h\)/);
   expect(list).toMatch(/table\[data-density="list"\] :is\(th, td\):first-child \{ padding-inline-start: 1rem/);
@@ -121,7 +121,7 @@ it('خلية الجدول بتمنع خروج المحتوى، وقايمة ال
   expect(styles).toMatch(/\.screen-table-scroll td button\.link \{[^}]*max-inline-size: 100%;[^}]*overflow: hidden;[^}]*text-overflow: ellipsis;/);
 });
 it('الشاشات بقت تعلن حاويتها من كومبوننت واحد (8 ديسمبر 2026)', () => {
-  const vc = readFileSync(new NodeURL('../ViewContainer.tsx', import.meta.url), 'utf8');
+  const vc = readFileSync(new NodeURL('../ui/ViewContainer.tsx', import.meta.url), 'utf8');
   expect(vc).toMatch(/export function ScreenContainer/);
   expect(vc).toMatch(/data-density=\{list \? 'list' : undefined\}/);
   for (const f of ['../../modules/reports/ui/Reports.tsx', '../../modules/core/ui/Settings.tsx', '../../modules/permissions/ui/Permissions.tsx']) {

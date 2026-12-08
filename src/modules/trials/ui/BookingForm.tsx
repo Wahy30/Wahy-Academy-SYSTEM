@@ -1,8 +1,7 @@
+import { Panel, ErrorState, LoadingState, EmptyState, DateField, LabelSelect, ActionButton, LOCAL_ACTION } from '../../../web/ui';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
-import { ErrorState, LoadingState, EmptyState, DateField, LabelSelect } from '../../../web/components';
-import { ActionButton, LOCAL_ACTION } from '../../../web/actions';
 import { localDate, CAIRO_TZ } from '../../../shared/time';
 import { getTeacherProfile, teacherBookable, TEACHER_NO_ACCOUNT_REASON, type Teacher } from '../../teachers/ui/client';
 import { TRIAL_MIN_MINUTES, TRIAL_MAX_MINUTES, SLOTS_DEFAULT_DAYS, SLOTS_MAX_DAYS } from '../keys';
@@ -42,7 +41,7 @@ export function BookingForm({me,teachers,old,knownFamily,busy,refreshToken,onSav
   function save(){if(busy||!ready||!selection||!teacher)return;onSave(family,old?.child_id??childId,selection,teacher);}
   const active=teachers.filter(t=>t.active);
   const eligible=active.filter(teacherBookable);
-  return <section className="card trial-form"><h3>{old?'إعادة حجز تجربة':'حجز تجربة جديدة'}</h3>
+  return <Panel className="trial-form"><h3>{old?'إعادة حجز تجربة':'حجز تجربة جديدة'}</h3>
     {old?<p className="hint">إعادة الحجز للطفل نفسه فقط. التجربة الأصلية المحجوزة تبقى مؤجلة، وعدم الحضور يفضل مسجل. المدة والمدرس الحاليين ظاهرين وقابلين للتغيير.</p>:<><FamilyChildPicker me={me} familyId={familyId} childId={childId} family={family} busy={busy} onFamily={id=>{setFamilyId(id);setChildId('');clearSlots();}} onChild={id=>{setChildId(id);clearSlots();}}/>{familyRead.resource.status==='loading'&&<LoadingState/>}{familyRead.resource.status==='error'&&<ErrorState code={familyRead.resource.code} read network={familyRead.resource.network} retry={familyRead.reload}/>}</>}
     <form noValidate className="trial-form" onSubmit={search}><fieldset disabled={busy}><LabelSelect label="المدرس" required value={teacherId} emptyLabel="اختار المدرس" onChange={v=>{setTeacherId(v);setFrom('');clearSlots();}} options={[...(old&&teacherId===old.teacher_id&&!eligible.some(t=>t.id===teacherId)?[{key:teacherId,label:'المدرس الحالي (ممكن مايكونش متاح)'}]:[]),...active.map(t=>({key:t.id,label:teacherBookable(t)?t.name:t.name+' — '+TEACHER_NO_ACCOUNT_REASON,disabled:!teacherBookable(t),reason:teacherBookable(t)?null:TEACHER_NO_ACCOUNT_REASON,dir:'auto' as const}))]} />
       {teacherRead.resource.status==='loading'&&<LoadingState/>}{teacherRead.resource.status==='error'&&<ErrorState code={teacherRead.resource.code} read network={teacherRead.resource.network} retry={teacherRead.reload}/>}
@@ -55,5 +54,5 @@ export function BookingForm({me,teachers,old,knownFamily,busy,refreshToken,onSav
     {invalid&&<ErrorState message="راجع المدرس والمدة وتاريخ البحث."/>}{resource.status==='loading'&&<LoadingState/>}{resource.status==='error'&&<ErrorState message={resource.message} retry={()=>{setStart('');setRevision(r=>r+1);reload();}}/>}
     {resource.status==='ready'&&query&&<TrialSlots key={slotKey(query)+':'+revision} result={resource.data} duration={query.duration_min} selected={start} busy={busy} onSelect={setStart}/>}
         <div className="screen-actions"><ActionButton action={{visible:true,allowed:!(busy||!ready),reason:!selection?'اختار فترة من المواعيد الأول':'الفترة المختارة مش صالحة، اختار فترة تانية'}} tone="primary" label={old?'تأكيد إعادة الحجز':'تأكيد الحجز'} onClick={save} /><ActionButton action={LOCAL_ACTION} tone="utility" label="رجوع" onClick={onCancel} /></div>
-  </section>;
+  </Panel>;
 }

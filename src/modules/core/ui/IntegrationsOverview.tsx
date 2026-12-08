@@ -1,11 +1,10 @@
 // نظرة عامة على الربطات في شاشة الإعدادات (للمالك بس): كارت لكل ربط موجود فعلًا في السيستم بحالته الحالية،
 // و«إدارة» بتفتح شاشة الربط نفسها. الحالة بتتقرا من نفس endpoints الحالة (قراءة بس، من غير أي قيمة سرية).
+import { LoadingState, ActionButton, StatusPill, type StatusTone, LinkButton } from '../../../web/ui';
 import '../../../shared/ui/config.css'; // عناصر الإعدادات المشتركة (G): من غير اعتماد على ستايل الفواتير
 import { api } from '../../../web/api';
 import { useResource, type Resource } from '../../../web/useResource';
 import { formatDate, formatInstant } from '../../../web/format';
-import { StatusPill, type StatusTone } from '../../../web/status/StatusPill';
-import { LinkButton } from '../../../web/actions';
 
 export type IntegrationKey = 'respondio' | 'metaSpend' | 'metaCapi' | 'paypal' | 'gmail' | 'drive';
 export type Tone = 'ok' | 'warn' | 'off' | 'error';
@@ -98,12 +97,12 @@ function IntegrationCard({ item, selected, onManage }: { item: (typeof INTEGRATI
     <header><h4 id={`int-${item.key}`}><bdi dir="auto">{item.name}</bdi></h4>
       {/* دفعة التوحيد ٢ (7 ديسمبر 2026): الشارة بقت الوسم الموحّد بدل `.integration-chip` الملوّن محليًا —
           شغال أخضر · محتاج متابعة أصفر · فيه مشكلة أحمر · مش مربوط رمادي. النقطة الملونة اتشالت معاها. */}
-      {health ? <StatusPill tone={INTEGRATION_TONES[health.tone]} title={TONE_LABEL[health.tone]}>{health.label}</StatusPill> : <span className="integration-chip" role="status">جارٍ التحميل…</span>}
+      {health ? <StatusPill tone={INTEGRATION_TONES[health.tone]} title={TONE_LABEL[health.tone]}>{health.label}</StatusPill> : <LoadingState variant="text" as="span" className="integration-chip" />}
     </header>
     <p className="hint">{item.purpose}</p>
     {resource.status === 'error' && <p className="integration-detail" role="alert">{resource.message} <LinkButton type="button" onClick={reload}>حاول تاني</LinkButton></p>}
     {health?.detail && <p className="integration-detail">{health.detail}</p>}
-    <button type="button" className={selected ? 'config-secondary' : undefined} aria-pressed={selected} aria-label={`إدارة ربط ${item.name}`} onClick={onManage}>{selected ? 'مفتوح تحت' : 'إدارة'}</button>
+    <ActionButton shape="legacy" reasonVisible={false} className={selected ? 'config-secondary' : undefined} ariaPressed={selected} ariaLabel={`إدارة ربط ${item.name}`} onClick={onManage} label={<>{selected ? 'مفتوح تحت' : 'إدارة'}</>} />
   </article>;
 }
 function cardHealth(key: IntegrationKey, r: Resource<unknown>): Health | null {

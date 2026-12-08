@@ -41,9 +41,6 @@ export const TOKENS = {
   infoBorder: '#cbdbf5', // --c-info-border
   error: '#ba1a1a', // --c-error
   errorContainer: '#ffdad6', // --c-error-container
-  shadow2: 'rgba(15, 23, 42, 0.08)', // --c-shadow-2
-  shadow1: 'rgba(15, 23, 42, 0.06)', // --c-shadow-1
-  scrim: 'rgba(13, 47, 40, 0.35)', // --c-scrim
   printBrand: '#004335', // --c-print-brand
   printInkStrong: '#172B26', // --c-print-ink-strong
   printInk: '#374151', // --c-print-ink

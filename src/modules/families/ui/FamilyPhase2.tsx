@@ -1,19 +1,15 @@
 // على كارت الأسرة: موافقات آراء الأهالي وطلبات الترشيح (المرحلة 2).
-import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
+import { Panel, ActionButton, LOCAL_ACTION, useConfirm, DateField, EmptyState, ErrorState, LoadingState, StatusBadge, LabelSelect, LinkButton } from '../../../web/ui';
 import { useState, type FormEvent } from 'react';
-import { useConfirm } from '../../../web/dialog';
 import { api, type Me } from '../../../web/api';
 import { can, permissionScope } from '../../../web/access';
 import { useResource } from '../../../web/useResource';
-import { DateField, EmptyState, ErrorState, LoadingState, StatusBadge } from '../../../web/components';
 import { cairoInputToUtc, formatInstant } from '../../../web/format';
 import { useAct, items } from '../../conversations/ui/shared';
 import { ThreadView } from '../../conversations/ui/Conversations';
 import { CheckField, TextField } from '../../../web/form';
 import { TextArea } from '../../../web/form';
-import { LabelSelect } from '../../../web/components';
 import { usePanelHistory } from '../../../web/use-panel-history';
-import { LinkButton } from '../../../web/actions';
 
 // مقياس 7 ديسمبر: مستني أصفر · رشّح حد أخضر · رفض أحمر.
 const OUTCOME_TONES: Record<string, 'warning' | 'success' | 'danger'> = { pending: 'warning', referred: 'success', declined: 'danger' };
@@ -32,10 +28,10 @@ export function FamilyPhase2({ me, familyId, closed }: { me: Me; familyId: strin
 function FamilyConversation({ me, familyId }: { me: Me; familyId: string }) {
   // 8 ديسمبر 2026: المحادثة بتحل محل الكارت — بقت مدخل هيستوري، والرجوع بيرجّع للكارت.
   const thread = usePanelHistory<string>();
-  return <section className="card"><h3>المحادثة والمساعد الذكي</h3>
+  return <Panel><h3>المحادثة والمساعد الذكي</h3>
     {thread.open ? <ThreadView me={me} familyId={familyId} onClose={() => thread.closePanel()} />
       : <><p className="hint">الرسايل، والإرسال، ومسودات المساعد واقتراح الأولوية.</p><LinkButton type="button" onClick={() => thread.openPanel('thread')}>فتح المحادثة</LinkButton></>}
-  </section>;
+  </Panel>;
 }
 
 function Consents({ me, familyId, closed }: { me: Me; familyId: string; closed: boolean }) {
@@ -50,7 +46,7 @@ function Consents({ me, familyId, closed }: { me: Me; familyId: string; closed: 
     const at = cairoInputToUtc(given); if (!at) return;
     if (await act('POST', base, { scope, method, consent_given_at: at, evidence_ref: evidence.trim(), content_ref: content.trim() || null, includes_child_media: media }, 'اتسجلت الموافقة.')) { setEvidence(''); setContent(''); setGiven(''); setMedia(false); }
   }
-  return <section className="card"><h3>موافقات آراء الأهالي</h3>{confirmNode}
+  return <Panel><h3>موافقات آراء الأهالي</h3>{confirmNode}
     <p className="hint">الرأي ممنوع يتعلم «متاح» لنطاق من غير موافقة سارية عليه. السحب بيوقف الاستخدام من تاريخه. صور أو صوت الطفل محتاجين موافقة صريحة لوحدهم.</p>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {resource.status === 'ready' && (items(resource.data).length === 0 ? <EmptyState message="مفيش موافقات مسجلة." /> :
@@ -64,10 +60,10 @@ function Consents({ me, familyId, closed }: { me: Me; familyId: string; closed: 
       <TextField label="الدليل (رابط الرسالة أو ملاحظة)" value={evidence} maxLength={500} required disabled={busy} reason={busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} onChange={setEvidence} />
       <TextArea label="الرأي نفسه (نص أو رابط)" rows={2} maxLength={2000} value={content} disabled={busy} reason={busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} onChange={setContent} />
       <CheckField ariaLabel="ولي الأمر وافق صراحةً على صور/صوت الطفل" label="ولي الأمر وافق صراحةً على صور/صوت الطفل" checked={media} disabled={busy} reason={busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} onChange={setMedia} />
-      <button type="submit" disabled={busy}>تسجيل موافقة</button>
+      <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} type="submit" label={<>تسجيل موافقة</>} />
     </form>}
     <Feedback />
-  </section>;
+  </Panel>;
 }
 
 function ReferralAsks({ me, familyId, closed }: { me: Me; familyId: string; closed: boolean }) {
@@ -75,7 +71,7 @@ function ReferralAsks({ me, familyId, closed }: { me: Me; familyId: string; clos
   const { resource, reload } = useResource<{ items: Ask[]; allowed_now: boolean }>('referral-asks:' + familyId, s => api('GET', base, undefined, s));
   const { act, busy, Feedback } = useAct(reload);
   const writable = can(me, 'families.write') && !closed;
-  return <section className="card"><h3>طلبات الترشيح</h3>
+  return <Panel><h3>طلبات الترشيح</h3>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {resource.status === 'ready' && <>
       {items(resource.data).length === 0 ? <EmptyState message="ماطلبناش ترشيح من الأسرة دي." /> :
@@ -87,5 +83,5 @@ function ReferralAsks({ me, familyId, closed }: { me: Me; familyId: string; clos
         : <p className="hint">مينفعش نطلب ترشيح دلوقتي (طلبنا قريب، أو الأسرة طالبة عدم التواصل).</p>)}
     </>}
     <Feedback />
-  </section>;
+  </Panel>;
 }

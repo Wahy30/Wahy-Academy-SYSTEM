@@ -1,13 +1,11 @@
 // المرحلة 4: ربط PayPal من الإعدادات (قاعدة v2.3) — للمالك بس. القيم السرية مبترجعش للشاشة أبدًا.
-import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
+import { Panel, ActionButton, LOCAL_ACTION, ErrorState, LoadingState, LabelSelect } from '../../../web/ui';
 import '../../../shared/ui/config.css'; // عناصر الإعدادات المشتركة (G): من غير اعتماد على ستايل الفواتير
 import { useState } from 'react';
 import { api, errorText } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { formatInstant } from '../../../web/format';
-import { ErrorState, LoadingState } from '../../../web/components';
 import { TextField } from '../../../web/form';
-import { LabelSelect } from '../../../web/components';
 
 type Status = { configured: boolean; key_available: boolean; mode: 'sandbox' | 'live'; enabled: boolean; test_status: string; test_error: string | null; tested_at: string | null; links: Record<string, number> };
 const TEST: Record<string, string> = { not_tested: 'لسه ما اتجربش', testing: 'بنجرب…', connected: 'شغال', failed: 'فشل' };
@@ -26,7 +24,7 @@ export function PayPalConnection() {
     await api('POST', '/paylinks/connection', body);
     setSecret(''); setClientId(''); setNotice({ ok: true, text: 'اتحفظ.' });
   });
-  return <section className="config-card" aria-labelledby="paypal-h">
+  return <Panel variant="config-card" aria-labelledby="paypal-h">
     <h3 id="paypal-h">روابط الدفع (PayPal)</h3>
     <p className="hint">السيستم بيعمل فاتورة PayPal برابط دفع لفاتورة الدولار. لما PayPal يأكد إن الفلوس وصلت، بتظهر «طلب دفعة» في شاشة طلبات الدفع وتأكدها الإدارة بنفسها. مفيش بيانات بطاقة بتعدي على السيستم.</p>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
@@ -41,7 +39,7 @@ export function PayPalConnection() {
       <TextField label="معرّف التطبيق" dir="ltr" value={clientId} onChange={setClientId} autoComplete="off" placeholder={d.configured ? 'محفوظ. اكتب واحد جديد لو عايز تغيّره' : ''} />
       <TextField label="المفتاح السري للتطبيق" dir="ltr" type="password" value={secret} onChange={setSecret} autoComplete="off" />
       <LabelSelect label="البيئة" allowEmpty={false} value={mode || d.mode} onChange={v => setMode(v as 'sandbox' | 'live')} options={[{key:'sandbox',label:'تجربة (Sandbox)'},{key:'live',label:'حقيقي (Live)'}]}/>
-      <button type="button" disabled={busy || (!d.configured && (!clientId.trim() || !secret.trim()))} onClick={() => void save()}>احفظ</button>
+      <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || (!d.configured && (!clientId.trim() || !secret.trim()))) }} onClick={() => void save()} label={<>احفظ</>} />
     </div>}
     {d?.configured && <div className="drive-actions">
       <ActionButton shape="legacy" reasonVisible={false} className="config-secondary" label="اختبر الاتصال" action={{ visible: true, allowed: !(busy || d.test_status === 'testing') }} onClick={() => void act(async () => { await api('POST', '/paylinks/connection/test'); setNotice({ ok: true, text: 'الاختبار بدأ، ثواني وحدّث.' }); })} />
@@ -49,5 +47,5 @@ export function PayPalConnection() {
       <ActionButton shape="legacy" reasonVisible={false} className="config-secondary" label="فك الربط" action={{ visible: true, allowed: !(busy) }} onClick={() => void act(async () => { await api('DELETE', '/paylinks/connection'); setNotice({ ok: true, text: 'اتفك الربط.' }); })} />
     </div>}
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="config-callout">{notice.text}</p>}
-  </section>;
+  </Panel>;
 }

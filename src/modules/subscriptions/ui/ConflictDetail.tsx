@@ -1,9 +1,8 @@
-import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
+import { Panel, ActionButton, LOCAL_ACTION, ErrorState, LoadingState, MutationError, StatusBadge, useConfirm, LinkButton } from '../../../web/ui';
 import { phaseRules } from '../../../shared/phase-rules';
 import { registeredText, type UiErrorCode } from '../../../shared/error-text';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorText, FORBIDDEN_TEXT, HttpError, type Me } from '../../../web/api';
-import { ErrorState, LoadingState, MutationError, StatusBadge } from '../../../web/components';
 import { formatInstant } from '../../../web/format';
 import { useDirectory } from '../../../web/directory';
 import type { Teacher } from '../../teachers/ui/client';
@@ -13,10 +12,8 @@ import { conflictReasons, conflictResolutions, conflictStatuses } from './Confli
 import { ConflictResolutionForm, resolutionActions, type ResolutionKind } from './ConflictResolutionForm';
 import { TimeSide } from './TimeSide';
 import { usePanelHistory } from '../../../web/use-panel-history';
-import { useConfirm } from '../../../web/dialog';
 import type { ConflictAction, ConflictIntent, ConflictResult, ConflictSubscription, LessonConflict } from './types';
 import { conflictTones } from './ConflictList';
-import { LinkButton } from '../../../web/actions';
 // ٨ ديسمبر ٢٠٢٦: الرفض المعروف بقى طور باسمه (`rejected`) بدل boolean مخبّي جوّه `uncertain`.
 type Phase='idle'|'pending'|'rejected'|'uncertain'|'reviewing'|'complete';
 type HookMessage={code?:UiErrorCode;text?:string;detail?:string};
@@ -73,10 +70,10 @@ export function ConflictDetail({me,conflict:c,onBack,onSaved}:{me:Me;conflict:Le
   const allowed=canResolveConflict(me,c);
   async function submit(a:ConflictAction,sub?:ConflictSubscription,teachers?:readonly Teacher[]){if(!allowed||a.action!==kind)return;const result=await mutation.run(c,a,sub,teachers);if(result)onSaved(result);}
   async function review(){const result=await mutation.review();if(result)onSaved(result);}
-  return <section className="card">{dialogNode}<LinkButton type="button" disabled={mutation.busy} onClick={onBack}>رجوع للتضاربات</LinkButton><h3>تفاصيل التضارب</h3><dl className="sub-details">
+  return <Panel>{dialogNode}<LinkButton type="button" disabled={mutation.busy} onClick={onBack}>رجوع للتضاربات</LinkButton><h3>تفاصيل التضارب</h3><dl className="sub-details">
     <dt>الاشتراك</dt><dd data-id={c.subscription_id}>اشتراك مسجل (الرقم الداخلي مخفي)</dd><dt>المدرس</dt><dd data-id={c.teacher_id}>{teacherName?<bdi dir="auto">{teacherName}</bdi>:<span className="muted">اسم المدرس مش متاح</span>}</dd><dt>الموعد الأصلي (القاهرة)</dt><dd><TimeSide side={c.cairo}/></dd><dt>المدة بالدقائق</dt><dd>{c.duration_min}</dd><dt>السبب</dt><dd>{conflictReasons[c.reason_key]}</dd><dt>الحالة</dt><dd><StatusBadge tone={conflictTones[c.status]}>{conflictStatuses[c.status]}</StatusBadge></dd><dt>تاريخ الحل</dt><dd>{formatInstant(c.resolved_at,undefined,'لسه ما اتحلتش')}</dd><dt>طريقة الحل</dt><dd>{c.resolution_key?conflictResolutions[c.resolution_key]:'لسه ما اتحلتش'}</dd>{c.resolved_lesson_id&&<><dt>الحصة الناتجة</dt><dd data-id={c.resolved_lesson_id}>تم إنشاء حصة بديلة</dd></>}</dl>
-    {allowed&&!kind&&<div className="screen-actions">{resolutionActions.map(([k,label])=><button type="button" key={k} disabled={mutation.submitDisabled} onClick={()=>{setKind(k);kindPanel.openPanel(k);}}>{label}</button>)}</div>}
+    {allowed&&!kind&&<div className="screen-actions">{resolutionActions.map(([k,label])=><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(mutation.submitDisabled) }} key={k} onClick={()=>{setKind(k);kindPanel.openPanel(k);}} label={<>{label}</>} />)}</div>}
     {allowed&&kindPanel.open!==null&&kind&&<ConflictResolutionForm key={kind} me={me} conflict={c} kind={kind} locked={mutation.submitDisabled} busy={mutation.busy} onSubmit={(a,s,t)=>void submit(a,s,t)} onCancel={()=>{kindPanel.closePanel();setKind(null);}} onDirtyChange={setFormDirty}/>}
     <MutationError state={mutation.error}/> {mutation.busy&&<LoadingState/>}
-    {mutation.showReview&&<ActionButton shape="legacy" reasonVisible={false} label="مراجعة التضارب من النظام" action={LOCAL_ACTION} onClick={()=>void review()} />}</section>;
+    {mutation.showReview&&<ActionButton shape="legacy" reasonVisible={false} label="مراجعة التضارب من النظام" action={LOCAL_ACTION} onClick={()=>void review()} />}</Panel>;
 }

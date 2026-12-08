@@ -1,5 +1,6 @@
 // Automatic FX rate settings (master plan M44, M45, M49). Owner only. The source list is fixed in code; here the owner turns sources on or off, tests one, and can enter a manual rate when the automatic one is missing.
-import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
+import { Panel, ActionButton, LOCAL_ACTION, PageHeader, DateField, EmptyState, UnavailablePage, ScreenContainer, LabelSelect } from '../../../web/ui';
+import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import './billing.css';
 import { useState, useRef } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
@@ -8,12 +9,8 @@ import { useResource } from '../../../web/useResource';
 import { Result, Table } from './parts';
 import { canChangePeriodLock, canReadLedgerScreen } from './ledger-reports-client';
 import { scaleRate, rateText } from './ExchangeRates';
-import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
-import { PageHeader, DateField, EmptyState, UnavailablePage } from '../../../web/components';
 import { formatDate } from '../../../web/format';
-import { ScreenContainer } from '../../../web/ViewContainer';
 import { CheckField, FormNotices, TextField } from '../../../web/form';
-import { LabelSelect } from '../../../web/components';
 
 interface Src { code: string; label: string; url: string; attribution: { text: string; url: string } | null; enabled: boolean; updated_at: string | null }
 interface Sources { sources: Src[]; last_rate: { effective_date: string; rate_scaled: number; status: string; source: string } | null }
@@ -44,7 +41,7 @@ export function FxRateSettings({ me }: { me: Me }) {
     <PageHeader><p className="billing-intro">السعر بيتجاب تلقائي مرة في اليوم من مصدرين متفقين (فرق أقل من 1%). لو اتغيّر أكتر من 3% بيتوقف لحد ما المالك يأكده. لازم مصدرين على الأقل يفضلوا شغالين. الدولار والجنيه مش بيتجمعوا.</p></PageHeader>
     {notice && <FormNotices items={[{ key: 'notice', tone: 'neutral', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
     <Result resource={resource} reload={reload}>{(d) => <>
-      <section className="billing-panel" aria-label="المصادر">
+      <Panel variant="billing" aria-label="المصادر">
         <h3>المصادر (قائمة ثابتة)</h3>
         <p className="hint" data-last-rate>{d.last_rate ? 'آخر سعر: ' + formatDate(d.last_rate.effective_date) + ' — 1 USD = ' + rateText(d.last_rate.rate_scaled, 1_000_000) + ' EGP (' + (STATUS[d.last_rate.status] ?? 'مش معروف') + ')' : 'مفيش سعر لسه.'}</p>
         <ListView label="مصادر سعر الصرف" rows={d.sources} rowKey={s=>s.code} tableLayout="plain" tableAdapter={Table} empty={<EmptyState message="مفيش مصادر سعر صرف مسجّلة. أضف مصدر الأول."/>} columns={[
@@ -52,8 +49,8 @@ export function FxRateSettings({ me }: { me: Me }) {
           {key:'status',label:'الحالة',headerScope:'col',render:s=><>{s.enabled ? 'نشط' : 'مش نشط'} <ActionButton shape="legacy" reasonVisible={false} label={s.enabled ? 'إقفال' : 'تشغيل'} action={{ visible: true, allowed: !(!owner || busy || !s.updated_at) }} onClick={() => void run(() => api('POST', '/billing/fx-sources/enable', { code: s.code, enabled: !s.enabled, expected_updated_at: s.updated_at }), s.enabled ? 'اتقفل المصدر.' : 'اتفتح المصدر.')} />{(busy || !s.updated_at) && <DisabledReason id={'fx-source-' + s.code}>استنى لما التحديث يخلص.</DisabledReason>}</>},
           {key:'test',label:'تجربة',headerScope:'col',render:s=><><ActionButton shape="legacy" reasonVisible={false} label="جرّب الاتصال" action={LOCAL_ACTION} onClick={() => void test(s.code)} /> <span role="status">{tests[s.code]}</span></>}
         ]}/>
-      </section>
-      <section className="billing-panel" aria-label="سعر يدوي">
+      </Panel>
+      <Panel variant="billing" aria-label="سعر يدوي">
         <h3>سعر يدوي (لو الجلب التلقائي فشل)</h3>
         <p className="hint">بيتقبل بس لو مفيش سعر تلقائي سليم لليوم ده. لازم مصدر ومرجع. السعر اليدوي مش بيتغيّر ولا بيتحذف تلقائيًا.</p>
         <div className="billing-fields">
@@ -65,7 +62,7 @@ export function FxRateSettings({ me }: { me: Me }) {
         <CheckField ariaLabel="أؤكد إن الفرق عن آخر سعر أكتر من 3% (لو ده الحال)" label="أؤكد إن الفرق عن آخر سعر أكتر من 3% (لو ده الحال)" layout="inline" checked={big} onChange={setBig} />
         {rate !== '' && scaled === null && <FormNotices items={[{ key: 'rate', tone: 'neutral', role: 'alert', content: 'اكتب رقم موجب بحد أقصى 6 أرقام بعد العلامة.' }]} />}
         <ActionButton shape="legacy" reasonVisible={false} label="تسجيل السعر" action={{ visible: true, allowed: !(!owner || busy || scaled === null || ref.trim().length < 3 || !/^\d{4}-\d{2}-\d{2}$/.test(day)) }} onClick={() => void run(async () => { await api('POST', '/billing/exchange-rates/manual', { effective_date: day, rate: scaled! / 1_000_000, source: src, reference: ref.trim(), confirm_large_change: big, idempotency_key: manualKey.current }); manualKey.current = crypto.randomUUID(); setRate(''); setRef(''); setBig(false); }, 'اتسجّل السعر اليدوي.')} />{manualReason && <DisabledReason id="fx-manual-reason">{manualReason}</DisabledReason>}
-      </section>
+      </Panel>
     </>}</Result>
   </ScreenContainer>;
 }

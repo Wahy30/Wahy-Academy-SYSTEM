@@ -4,7 +4,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PageHeader } from '../components';
+import { PageHeader } from '../ui/components';
 import { PageTitleProvider } from '../page-title';
 import { ListLayoutCtx } from '../page-description';
 

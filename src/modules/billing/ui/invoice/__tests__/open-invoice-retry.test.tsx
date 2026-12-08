@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const invoiceDocument = vi.fn();
 vi.mock('../../client', () => ({ invoiceDocument: (...args: unknown[]) => invoiceDocument(...args) }));
-vi.mock('../../../../../web/dialog', () => ({ Dialog: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
+vi.mock('../../../../../web/ui/dialog', () => ({ Dialog: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 vi.mock('../../../../../web/access', () => ({ canOpenPage: () => false }));
 vi.mock('../../../../../web/documents/download', () => ({ objectUrlLease: () => ({ url: 'blob:test' }) }));
 vi.mock('../../../../subscriptions/keys', () => ({ PACKAGE_LABELS: {} }));

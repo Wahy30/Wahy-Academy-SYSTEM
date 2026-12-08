@@ -10,7 +10,7 @@ import { FunnelChart } from './OwnerCharts';
 import { Bars, defaultRange, GapPanel, Metric, numberText, Period, RangeFilter, ReportEmpty, ReportResult } from './ReportComponents';
 import { FormNotices, RadioField } from '../../../web/form';
 import { usePanelHistory } from '../../../web/use-panel-history';
-import { LinkButton } from '../../../web/actions';
+import { LinkButton } from '../../../web/ui';
 // Match Core's STAGE_DEFAULT_LABELS (core/labels.ts) without importing its worker dependencies.
 export const STAGE_DEFAULT_LABELS: Record<StageKey, string> = {
   new_conversation: 'محادثة جديدة',

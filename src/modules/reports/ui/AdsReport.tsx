@@ -1,8 +1,7 @@
 // المرحلة 3: مؤشرات الإعلانات ومطابقة ميتا بالأكاديمية — بتاريخ أول محادثة، بالدولار (المصري بسعر الصرف).
+import { ActionButton, EmptyState, ErrorState, LoadingState, StatusBadge, UnavailablePage, DateField, RefreshButton } from '../../../web/ui';
 import { useState, type FormEvent } from 'react';
 import { api, type Me } from '../../../web/api';
-import { EmptyState, ErrorState, LoadingState, StatusBadge, UnavailablePage } from '../../../web/components';
-import { DateField } from '../../../web/components';
 import { FilterSelect } from '../../../web/control-panel/FilterControls';
 import { todayInCairo } from '../../../web/format';
 import { currentReportMonth } from './periods';
@@ -19,7 +18,6 @@ interface Row {
 }
 interface Report { level: string; rows: Row[]; total: Row }
 export const canReadAdsReport = (me: Me) => ['owner', 'admin', 'marketing'].includes(me.user.role);
-import { RefreshButton } from '../../../web/actions/RefreshButton';
 const usd = (m: number | null | undefined) => m == null || !Number.isFinite(m) ? 'مش متاح' : '$' + (m / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
 const REASON: Record<string, string> = { zero_denominator: 'مش متاح', missing_exchange_rate: 'ناقص سعر صرف', sales_cost_missing: 'ناقص مرتبات المبيعات والتسويق' };
 function M({ m, kind = 'usd' }: { m?: Metric; kind?: 'usd' | 'ratio' | 'pct' }) {
@@ -68,7 +66,7 @@ function FullAdsReport({ me }: { me: Me }) {
       <DateField label="من" value={draft.from} onChange={v => setDraft({ ...draft, from: v })} />
       <DateField label="لحد (مش شامل)" value={draft.to} onChange={v => setDraft({ ...draft, to: v })} />
       <FilterSelect label="المستوى" value={draft.level} onChange={v => setDraft({ ...draft, level: v })} options={[{ value: 'campaign', label: 'الحملة' }, { value: 'adset', label: 'المجموعة' }, { value: 'ad', label: 'الإعلان' }]} />
-      <button type="submit">عرض</button><RefreshButton onClick={reload} />
+      <ActionButton shape="legacy" reasonVisible={false} type="submit" label={<>عرض</>} /><RefreshButton onClick={reload} />
     </form>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {resource.status === 'ready' && (resource.data.rows.length === 0 ? <EmptyState className="reports-note" message={`مفيش صرف ولا محادثات من إعلانات في الفترة دي.`} /> : <ListView label="مؤشرات الإعلانات" tableLayout="responsive" rowKey={row=>row.key} columns={columns.map(col=>({...col,headerScope:'col'}))}

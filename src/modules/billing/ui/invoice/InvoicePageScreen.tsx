@@ -2,16 +2,14 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { api, errorText, type Me } from '../../../../web/api';
 import { cairoDay, formatDate, formatInstant, formatBusinessDate } from '../../../../web/format';
-import { EmptyState, ErrorState, DataTable, ltrIsolate } from '../../../../web/components';
+import { EmptyState, ErrorState, DataTable, ltrIsolate, LoadingState, StateRibbon, LinkButton, ActionBar, ActionButton, LOCAL_ACTION, type ActionTone, type ActionView, Notebook, LabelSelect } from '../../../../web/ui';
+import { ReasonedButton } from '../../../../web/ui/disabled-reason';
 import type { UiErrorCode } from '../../../../shared/error-text';
 import { ListView } from '../../../../web/list/ListView';
 import { RECORD_PAYMENT_NOTE, UnavailableInline, noInvoiceReference } from '../parts';
 import { Money } from '../../../../shared/ui/MoneyView';
 import { invoiceBarSteps, settlementHeadline, settlementText } from '../../settlement-labels';
 import { invoiceRibbonState, settlementTone } from '../../ribbon-state';
-import { StateRibbon } from '../../../../web/ribbon/StateRibbon';
-import { ReasonedButton } from '../../../../web/disabled-reason';
-import { LinkButton, ActionBar, ActionButton, LOCAL_ACTION, type ActionTone, type ActionView } from '../../../../web/actions';
 import { returnToDraft, validId, draftIssueFailure, canRecord } from '../client';
 import { CONFIRM_CONFLICTS } from './client';
 import { InvoicePrintPages } from './InvoicePrintPages';
@@ -27,8 +25,6 @@ import { recordPanel, useToolbar } from '../../../../web/shell/ControlPanel';
 import { FormViewLayout, FormSheet, FormGrid, FormField, FormNotices, RecordStatusBar, type FormNotice, TextField } from '../../../../web/form';
 import { JournalItems, type JournalEntry } from '../JournalItems';
 import { useDocumentPrint } from '../../../../web/documents/print';
-import { Notebook } from '../../../../web/form/notebook/Notebook';
-import { LabelSelect } from '../../../../web/components';
 import { usePanelHistory } from '../../../../web/use-panel-history';
 
 /**
@@ -216,13 +212,13 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
             والمصدر الواحد مكانش كافي لتطبيق المبلغ كله. بقى فيه سطر بيقول المصادر بترتيب الخصم بدل قايمة مضلّلة. */}
         <p className="hint">{creditLots.length === 1 ? <>المصدر: {creditLots[0]!.reference ?? 'رصيد الأسرة'}، متاح {((creditLots[0]!.available ?? 0) / 100).toFixed(2)} {currency}</> : <>هيتخصم بالترتيب: {applyPlan(parseMinor(creditAmount) ?? 0).map(step => { const lot = creditLots.find(l => l.id === step.id); return (lot?.reference ?? 'رصيد الأسرة') + ' ' + (step.amount / 100).toFixed(2); }).join(' ثم ') || 'غير محدد'}</>}</p>
         <TextField label="المبلغ" ariaLabel="المبلغ من رصيد الأسرة" inputMode="decimal" dir="ltr" value={creditAmount} onChange={setCreditAmount} placeholder="0.00" />
-        <button type="submit" className="billing-secondary" disabled={busy} title={busy?'الطلب شغّال…':undefined}>تطبيق الرصيد</button>
+        <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} type="submit" className="billing-secondary" title={busy?'الطلب شغّال…':undefined} label={<>تطبيق الرصيد</>} />
         <LinkButton type="button" onClick={() => setCreditOpen(false)}>تراجع</LinkButton>
       </form>}
       {cnOpen && <form noValidate className="screen-actions" role="group" aria-label="إضافة إشعار دائن" onSubmit={e => { e.preventDefault(); const amt = parseMinor(cnAmount); if (!cnData || amt === null || amt <= 0 || amt > cnData.creditable || !cnReason) { setFlash('راجع المبلغ والسبب وحاول تاني.'); return; } void act(() => api('POST', '/billing/credit-notes', { invoice_id: id, amount: amt, currency, reason_code: cnReason, idempotency_key: crypto.randomUUID() }), 'مسودة الإشعار اتحفظت؛ لازم حد تاني يأكدها.').then(() => { setCnOpen(false); setCnAmount(''); }); }}>
         <TextField label="المبلغ" ariaLabel="المبلغ في إشعار دائن" inputMode="decimal" dir="ltr" value={cnAmount} onChange={setCnAmount} placeholder="0.00" />
         <LabelSelect label="السبب" allowEmpty={false} value={cnReason} onChange={setCnReason} options={(cnData?.reasons ?? []).map(r => ({key:r,label:r === 'correction' ? 'تصحيح' : r === 'duplicate' ? 'فاتورة مكررة' : r === 'service_cancelled' ? 'إلغاء الخدمة' : 'سبب تاني'}))}/>
-        <button type="submit" className="billing-secondary" disabled={busy} title={busy?'الطلب شغّال…':undefined}>حفظ المسودة</button>
+        <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} type="submit" className="billing-secondary" title={busy?'الطلب شغّال…':undefined} label={<>حفظ المسودة</>} />
         <LinkButton type="button" onClick={() => setCnOpen(false)}>تراجع</LinkButton>
       </form>}
       {returnOpen && <div className="screen-actions" role="group" aria-label="إرجاع الفاتورة لمسودة"><TextField label="سبب الإرجاع" value={reason} onChange={setReason} /><ActionButton shape="legacy" reasonVisible={false} className="billing-danger" title={busy?'الطلب شغّال…':reason.trim().length<3?'اكتب سبب الإرجاع (٣ حروف على الأقل).':undefined} label="تأكيد الإرجاع لمسودة" action={{ visible: true, allowed: !(reason.trim().length < 3 || busy) }} onClick={() => void act(async () => { const r = await returnToDraft(me, id, reason.trim()); if (onEditDraft) onEditDraft(doc!.family_id, r.draft_id); return r; }, 'الفاتورة رجعت لمسودة.').then(() => { setReturnOpen(false); setReason(''); })} /><LinkButton type="button" onClick={() => setReturnOpen(false)}>تراجع</LinkButton></div>}
@@ -307,7 +303,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
             </div>
           </div>
         </> },
-        { key: 'payments', label: 'الدفعات', count: data.payments?.length, content: (!data.payments ? <p>{doc.status === 'draft' ? 'مفيش دفعات على المسودة.' : 'الدفعات مش متاحة لحسابك.'}</p> : data.payments.length === 0 ? <EmptyState className="" message={`مفيش دفعات على الفاتورة.`} /> : <ListView label="الدفعات" rows={data.payments} rowKey={p=>p.id} empty={<EmptyState message="مفيش دفعات على الفاتورة."/>}
+        { key: 'payments', label: 'الدفعات', count: data.payments?.length, content: (!data.payments ? (doc.status === 'draft' ? <EmptyState className="" message="مفيش دفعات على المسودة." /> : <p>الدفعات مش متاحة لحسابك.</p>) : data.payments.length === 0 ? <EmptyState className="" message={`مفيش دفعات على الفاتورة.`} /> : <ListView label="الدفعات" rows={data.payments} rowKey={p=>p.id} empty={<EmptyState message="مفيش دفعات على الفاتورة."/>}
                 onRowClick={p=>paymentRow.open===p.id?paymentRow.closePanel():paymentRow.openPanel(p.id)}
                 rowDetail={p=>paymentRow.open===p.id?<PaymentRecord id={p.id} reference={p.reference}/>:null}
                 columns={[
@@ -327,7 +323,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
                 {key:'debt',label:'اتخصم من المستحق',render:n=><Money amount={n.debt_reduction} currency={n.currency}/>},
                 {key:'credit',label:'اتضاف لرصيد الأسرة',render:n=><Money amount={n.credit_amount} currency={n.currency}/>},
               ]}/>) },
-        ...(actions.ledger?.visible ? [{ key: 'ledger' as const, label: 'القيود', content: (actions.ledger?.visible ? (ledgerError ? <p>القيود ما اتحمّلتش. حدّث الصفحة.</p> : !ledger ? <p>جارٍ تحميل القيود…</p> : <JournalItems entries={ledger.entries} label="القيود" />) : null) }] : []),
+        ...(actions.ledger?.visible ? [{ key: 'ledger' as const, label: 'القيود', content: (actions.ledger?.visible ? (ledgerError ? <p>القيود ما اتحمّلتش. حدّث الصفحة.</p> : !ledger ? <LoadingState variant="text" label="جارٍ تحميل القيود…" /> : <JournalItems entries={ledger.entries} label="القيود" />) : null) }] : []),
       ]} />
       {preview && <OpenInvoice me={me} id={id} onClose={() => setPreview(false)} onEditDraft={onEditDraft} />}
     </div>}

@@ -64,8 +64,11 @@ async function cleanup(){
     const keys=Object.keys(row);return db.prepare('INSERT INTO '+table+'('+keys.join(',')+') VALUES('+keys.map((_,j)=>'?'+(j+1)).join(',')+')').bind(...keys.map(k=>row[k]));
   }));
   await db.batch([...guardNames.map(n=>db.prepare('DROP TRIGGER '+n)),db.prepare('UPDATE payments SET account_id=NULL WHERE account_id IS NOT NULL'),...deleteOrder.map(t=>db.prepare('DELETE FROM '+t)),...restore,...guards.map(g=>db.prepare(g!.sql)),db.prepare('DELETE FROM settings WHERE key=?1').bind(REFUND_ENABLE_KEY)]);}
+// 9 ديسمبر 2026: الـcleanup بيعمل ~60 جملة DDL/DML (فك وإعادة بناء 29 trigger) + resetFamilies.
+// محليًا ~180ms، وفي CI على شارد فيه 26 ملف عدّى الـ10s (hookTimeout الافتراضي) فبقى
+// STACK_TRACE_ERROR (اللي هو في الحقيقة «Hook timed out»). ميزانية صريحة للهوك ده بس.
 beforeEach(async()=>{await cleanup();await resetFamilies();
-  await run("INSERT OR IGNORE INTO users(id,name,username,email,password_hash,role,active,created_at,updated_at) VALUES('u_admin2','Fake admin 2','u_admin2','u_admin2@example.test','x','admin',1,?1,?1)",at);});
+  await run("INSERT OR IGNORE INTO users(id,name,username,email,password_hash,role,active,created_at,updated_at) VALUES('u_admin2','Fake admin 2','u_admin2','u_admin2@example.test','x','admin',1,?1,?1)",at);},30000);
 afterEach(cleanup);
 async function enable(type:Source|Treasury|'payment_reversal'){
   const s=await env.DB.prepare('SELECT updated_at FROM financial_source_types WHERE code=?1').bind(type).first<{updated_at:string}>();

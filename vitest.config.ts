@@ -22,14 +22,6 @@ export default defineConfig({
   ],
   test: {
     include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
-    // 9 ديسمبر 2026: ميزانية الوقت الافتراضية (5s تست / 10s هوك) أقل من تكلفة البيئة نفسها.
-    // تطبيق الـmigrations على D1 في workerd لوحده بياخد ~5s لكل ملف، والشارد بيشغّل 26 ملف
-    // على رانر 2 vCPU، فكانت تستات سليمة بتفشل بـSTACK_TRACE_ERROR (اللي هو في الحقيقة
-    // "Hook timed out" — vitest بيبدّل الـstack). الأرقام من CI: 11276ms و10249ms على هوكات
-    // billing-ledger-legacy/billing-payroll-hardening، و5025ms على trials.test.tsx.
-    // مش تخفيف: مفيش أي assertion اتغيّر، ده بس وقت كافي للبيئة.
-    testTimeout: 30000,
-    hookTimeout: 30000,
     // أداة يدوية بملفات أوراكل خارجية — مش جزء من تستات CI الافتراضية (رِلي المنسق 7:32 م)
     // بوابة الألوان بتقرا الملفات من الديسك (node:fs) — بتشتغل في vitest.web.config.ts مش جوه workerd.
     // استثناء تاني بنفس السبب: أي تست بيقرا ملفات من الديسك بـnode:fs مابيشتغلش جوه workerd (ENOENT)،

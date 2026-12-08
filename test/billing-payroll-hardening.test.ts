@@ -32,7 +32,9 @@ let teacherId:string;
 async function teacher(active=1){
   const id=ulid();await run("INSERT INTO teachers(id,name,gender,max_weekly_minutes,active,created_at,updated_at) VALUES(?1,'Fictional teacher','male',600,?2,?3,?3)",id,active,at);return id;
 }
-beforeEach(async()=>{await cleanup();await resetFamilies();teacherId=await teacher();});afterEach(cleanup);
+// نفس سبب billing-ledger-legacy: cleanup تقيل + resetFamilies، ومهلة الهوك الافتراضية 10s
+// عدّاها في CI (10249ms) فبقى STACK_TRACE_ERROR. ميزانية صريحة للهوك ده بس.
+beforeEach(async()=>{await cleanup();await resetFamilies();teacherId=await teacher();},30000);afterEach(cleanup);
 const facts=(category_code='teacher_pay',currency='USD',amount=1000,teacher_id=teacherId)=>({category_code,currency,amount,period_start:'2026-01-01',period_end:day,teacher_id});
 const input=(payroll=facts())=>({payroll,idempotency_key:crypto.randomUUID()});
 const draft=async(payroll=facts())=>(await createPayroll(ctx(),input(payroll))).payroll_id;

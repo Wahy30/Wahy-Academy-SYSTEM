@@ -198,8 +198,10 @@ export function Permissions({ me }: { me: Me }) {
                 // «افتراضي» بتظهر لما الخلية عليها استثناء محفوظ (زي زر الدور)، حتى لو قيمته زي الافتراضي،
                 // عشان تقدر ترجّع خلية واحدة من غير ما ترجّع الدور كله.
                 const hasCellOverride = p in (current[r] ?? {});
-                if (isDead) return <td key={p} className="perm-cell"><span className="billing-notice" role="note">مش فعّال</span></td>;
-                return <td key={p} className={changed ? 'perm-cell changed' : 'perm-cell'}>
+                if (isDead) return <td key={p} className="perm-cell" data-label={PERMISSION_LABELS[p]}><span className="billing-notice" role="note">مش فعّال</span></td>;
+                // data-label: اسم العمود بيفضل مع الخلية في وضع الكروت على الموبايل (٨ ديسمبر ٢٠٢٦) —
+                // من غيره الكارت بيبقى صناديق اختيار من غير ما تقول هي أنهي صلاحية.
+                return <td key={p} data-label={PERMISSION_LABELS[p]} className={changed ? 'perm-cell changed' : 'perm-cell'}>
                   <label className="perm-check">
                     <input type="checkbox" checked={!!scope} disabled={!canEdit || busy || locked} aria-label={ROLE_LABEL[r] + ' — ' + PERMISSION_LABELS[p]}
                       aria-describedby={PERMISSION_LOCKS[p] ? reasonId(p) : undefined}

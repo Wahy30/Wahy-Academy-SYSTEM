@@ -1,23 +1,23 @@
 {
-  "measured_at": "98c67b3a31f3",
+  "measured_at": "10f83744b8e9",
   "provisional": false,
   "schema": 2,
-  "note": "أرقام الإنتاج بس (بدون __tests__). (أ) مخالفة حقيقية والبوابة بتقفل عليها. (ب) دين الحركة الكبيرة: بيتقرا وبيتتبع ومش بيقفل البناء، وهدفه صفر. البيسلاين بيتقاس على الشجرة اللي الكوميت نازل عليها.",
+  "note": "أرقام الإنتاج بس (بدون __tests__). (أ) مخالفة حقيقية والبوابة بتقفل عليها. (ب) دين الحركة الكبيرة: بيتقرا وبيتتبع ومش بيقفل البناء، وهدفه صفر. البيسلاين بيتقاس على الشجرة اللي الكوميت نازل عليها. ٨ ديسمبر ٢٠٢٦: (ب) domain→web:layer1 407→410 (+٣: web/form، web/dialog، web/actions — شاشة الصلاحيات استخدمت Layer 1 المشتركة). (أ) ما اتغيرش.",
   "counts": {
     "web→domain": 48,
-    "domain→web": 683,
+    "domain→web": 686,
     "core→web": 32,
     "core→domain": 29,
     "domain→domain": 182,
     "domain→web:app": 276,
     "core→web:app": 16,
-    "domain→web:layer1": 407,
+    "domain→web:layer1": 410,
     "core→web:layer1": 16
   },
   "totals": {
-    "modulesToWeb": 715,
+    "modulesToWeb": 718,
     "modulesToWebApp": 292,
-    "modulesToWebLayer1": 423,
+    "modulesToWebLayer1": 426,
     "webToModules": 48,
     "coreToModules": 29,
     "domainToDomain": 182

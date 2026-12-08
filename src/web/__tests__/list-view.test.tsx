@@ -252,13 +252,10 @@ const RAW_CONTROL = /(<input\b|<select\b|<textarea\b)/;
 const ROW_SELECT = /(aria-label="تحديد (كل )?الصف|aria-label=\{'تحديد|className="lv-check")/;
 
 /**
- * استثناء مؤقت مشروط بمهلة: شاشة الصلاحيات هي الوحيدة اللي فيها كنترول في خلية من غير اسم عمودها.
- * بتخرج من القايمة لما ١٣٩/١٤١ ينزلوا (CheckField/LabelSelect بيعرضوا اسمهم جوه الخلية).
- * ممنوع تكبر: أي اسم جديد هنا معناه عيب جديد على الموبايل.
+ * مفيش استثناءات. شاشة الصلاحيات كانت الوحيدة واتصلحت بنفسها (data-label على كل خلية كنترول،
+ * ٨ ديسمبر ٢٠٢٦) بدل ما تستنى الكومبوننت. ممنوع يتضاف اسم هنا: أي اسم = عيب جديد على الموبايل.
  */
-const PENDING_CARD_CELL_LABELS: readonly string[] = [
-  'src/modules/permissions/ui/Permissions.tsx',
-];
+const PENDING_CARD_CELL_LABELS: readonly string[] = [];
 
 function walkSrc(dir: string, out: string[] = []): string[] {
   for (const name of guardReaddir(dir)) {

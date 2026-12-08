@@ -90,9 +90,8 @@
   .screen-table-scroll:not(.no-cards) td button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
   /* كارت الموبايل: ٣ سطور كحد أقصى — أول عمودين ظاهرين، والباقي جوه «تفاصيل». */
   .screen-table-scroll:not(.no-cards) td[data-more] { display: none; }
-  .screen-table-scroll:not(.no-cards) td.lv-more { display: block; padding: .25rem .5rem 0; }
-  .screen-table-scroll:not(.no-cards) td.lv-more details > summary { cursor: pointer; color: var(--brand); font-size: .8rem; font-weight: 600; list-style: none; }
-  .screen-table-scroll:not(.no-cards) td.lv-more details[open] > summary { margin-block-end: .25rem; }
+  /* (٨٢) قواعد `td.lv-more` التلاتة اتشالت من هنا: نفس السلكتور موجود في بلوك ١١٤٩ اللي بيغطي ٦٤٠ وبييجي بعدها،
+     فكانت ميتة بالكامل (كل تصريح فيها بيتغلب بنفسه من بعدها). */
   /* «تفاصيل»: سطر واحد للحقل — اللابل على جنب والقيمة جنبه (قرار أحمد 8 ديسمبر 2026، من 0067). */
   /* «مقفولة» لازم تعني مخفية فعلًا: قاعدة `display: grid` على `dl` بتغلب ستايل المتصفح اللي بيخفي محتوى `<details>` المقفول،
      فالمحتوى كان بيترسم والكارت بيطول ٩٣px زيادة (قياس 8 ديسمبر 2026: ٣٢٤px على `lessons`). */
@@ -171,7 +170,6 @@
    عشان عرض عمود التحديد ما يتغيرش والجدول ما يتكسرش. */
 @media (max-width: 640px) { .lv-table .lv-check { padding-block: 14.5px; } }
 /* كروت الموبايل مش جدول بيتسحب: التثبيت بيتلغي عشان ما يعلقش خلية فوق التانية. */
-.lv-table .lv-sticky-end { }
 @media (max-width: 640px) { .screen-table-scroll.mobile-cards .lv-table .lv-sticky-end, .mobile-cards .lv-sticky-end { position: static; box-shadow: none; } }
 
 .lv-table .lv-sort { background: transparent; border: 0; box-shadow: none; padding: 0; color: inherit; font: inherit; font-weight: 700; min-height: 0; display: inline-flex; gap: .2rem; }

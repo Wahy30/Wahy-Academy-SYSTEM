@@ -183,3 +183,11 @@
 .wahy-form-view .wahy-form-notice-action :is(button, a) { min-height: 0; min-block-size: 0; padding: 0; border: 0; background: none; color: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; box-shadow: none; }
 .wahy-form-notice-action :is(button):disabled { opacity: .55; cursor: not-allowed; }
 @media (max-width: 475px) { .wahy-form-notice { flex-wrap: wrap; } }
+
+/* الحقل المشترك للـcheckbox (Layer 2، 8 ديسمبر 2026): هدف لمس ٤٤px، والسبب مربوط بـ`aria-describedby`
+   (٤٤ كنترول معطّل على ستيدج كانوا بلا سبب موصول). */
+.wahy-check-field { display: grid; gap: .1rem; min-inline-size: 0; }
+.wahy-check-field-label { display: inline-flex; align-items: center; gap: .5rem; min-block-size: 44px; min-inline-size: 44px; cursor: pointer; }
+.wahy-check-field-label input[type="checkbox"] { inline-size: 1.05rem; block-size: 1.05rem; min-inline-size: 1.05rem; min-block-size: auto; margin: 0; accent-color: var(--brand); }
+.wahy-check-field[data-disabled] .wahy-check-field-label { cursor: not-allowed; color: var(--muted); }
+.wahy-check-field-reason { color: var(--muted); font-size: .78rem; }

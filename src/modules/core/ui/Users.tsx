@@ -5,6 +5,7 @@ import { FilterSelect, filterFacets } from '../../../web/control-panel/FilterCon
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { ActionButton, LOCAL_ACTION } from '../../../web/actions';
 import { ListView } from '../../../web/list/ListView';
+import { TextField } from '../../../web/form/TextField';
 import { useConfirm } from '../../../web/dialog';
 
 interface User {
@@ -215,11 +216,11 @@ export function Users({ meId }: { meId: string }) {
       <form noValidate className="inline-form" onSubmit={create}>
         <h3>مستخدم جديد</h3>
         {/* proposed by engineer, ChatGPT and Gemini; owners have NOT seen it */}
-        <label>الاسم<input ref={fieldRefs.name} aria-label="الاسم" placeholder="الاسم" aria-invalid={invalid('name')} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />{fieldError('name')}</label>
-        <label>اسم المستخدم<input ref={fieldRefs.username} aria-label="اسم المستخدم" placeholder="اسم المستخدم" dir="ltr" aria-invalid={invalid('username')} value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} required />{fieldError('username')}</label>
-        <label>الإيميل<input ref={fieldRefs.email} type="email" aria-label="الإيميل" placeholder="الإيميل" dir="ltr" aria-invalid={invalid('email')} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />{fieldError('email')}</label>
+        <TextField label="الاسم" inputRef={fieldRefs.name} placeholder="الاسم" invalid={invalid('name')} error={fieldError('name')} value={form.name} onChange={(v) => setForm({ ...form, name: v })} required />
+        <TextField label="اسم المستخدم" inputRef={fieldRefs.username} placeholder="اسم المستخدم" dir="ltr" invalid={invalid('username')} error={fieldError('username')} value={form.username} onChange={(v) => setForm({ ...form, username: v })} required />
+        <TextField label="الإيميل" inputRef={fieldRefs.email} type="email" placeholder="الإيميل" dir="ltr" invalid={invalid('email')} error={fieldError('email')} value={form.email} onChange={(v) => setForm({ ...form, email: v })} required />
         <LabelSelect label="الدور" ariaLabel="دور المستخدم الجديد" allowEmpty={false} value={form.role} options={ROLES.map((r) => ({ key: r, label: ROLE_LABELS[r] }))} onChange={(v) => setForm({ ...form, role: v as Role })} />
-        <label>كلمة سر مؤقتة<input ref={fieldRefs.password} type="password" aria-label="كلمة سر مؤقتة" placeholder="كلمة سر مؤقتة" dir="ltr" autoComplete="new-password" minLength={10} aria-invalid={invalid('password')} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />{fieldError('password')}</label>
+        <TextField label="كلمة سر مؤقتة" inputRef={fieldRefs.password} type="password" placeholder="كلمة سر مؤقتة" dir="ltr" autoComplete="new-password" minLength={10} invalid={invalid('password')} error={fieldError('password')} value={form.password} onChange={(v) => setForm({ ...form, password: v })} required />
         <button type="submit" disabled={creating}>إضافة</button>
       </form>
       {confirmNode}

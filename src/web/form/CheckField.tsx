@@ -16,6 +16,12 @@ export type CheckFieldProps = {
   invalid?: boolean;
   id?: string;
   name?: string;
+  /**
+   * `block` (الافتراضي) = المربع فوق والنص والسبب تحته: صح في الفورم.
+   * `inline` = المربع والنص في سطر واحد، والسبب سطر تحته — لخلايا الجداول الكثيفة.
+   * **مش تصغير هدف اللمس**: الليبل بيفضل ٤٤px، اللي بيتغيّر هو الترتيب (أفقي بدل رأسي).
+   */
+  layout?: 'block' | 'inline';
 };
 
 /**
@@ -23,12 +29,12 @@ export type CheckFieldProps = {
  * بيجمع اللي كان مبعتر في ٣ عائلات كلاسات شاشة (`.sales-check` · `.import-check` · `.invoice-choice`):
  * ليبل واحد، هدف لمس ٤٤px، اسم لقارئ الشاشة، وسبب تعطيل موصول.
  */
-export function CheckField({ ariaLabel, checked, onChange, label, help, error, reason, disabled, invalid, id, name }: CheckFieldProps) {
+export function CheckField({ ariaLabel, checked, onChange, label, help, error, reason, disabled, invalid, id, name, layout = 'block' }: CheckFieldProps) {
   const auto = useId();
   const fieldId = id ?? auto;
   const helpId = fieldId + '-help', errorId = fieldId + '-error', reasonId = fieldId + '-reason';
   const describedBy = [reason ? reasonId : null, help != null ? helpId : null, error != null ? errorId : null].filter(Boolean).join(' ') || undefined;
-  return <div className="wahy-check-field" data-disabled={disabled || undefined}>
+  return <div className="wahy-check-field" data-layout={layout} data-disabled={disabled || undefined}>
     <label className="wahy-check-field-label" htmlFor={fieldId}>
       <input id={fieldId} name={name} type="checkbox" checked={checked} disabled={disabled} aria-label={ariaLabel}
         aria-invalid={invalid || error != null ? true : undefined} aria-describedby={describedBy}

@@ -206,7 +206,7 @@ export function Permissions({ me }: { me: Me }) {
                 // من غيره الكارت بيبقى صناديق اختيار من غير ما تقول هي أنهي صلاحية.
                 return <td key={p} data-label={PERMISSION_LABELS[p]} className={changed ? 'perm-cell changed' : 'perm-cell'}>
                   {CHECKFIELD_AREAS.has(area)
-                    ? <CheckField ariaLabel={ROLE_LABEL[r] + ' — ' + PERMISSION_LABELS[p]} checked={!!scope} disabled={!canEdit || busy || locked}
+                    ? <CheckField layout="inline" ariaLabel={ROLE_LABEL[r] + ' — ' + PERMISSION_LABELS[p]} checked={!!scope} disabled={!canEdit || busy || locked}
                         reason={locked ? (PERMISSION_LOCKS[p] ?? PERMISSION_NO_EFFECT_REASON[p] ?? 'مقفولة بالسيرفر') : null}
                         onChange={next => setCell(r, p, next ? (def ?? 'all') : null)} />
                     : <label className="perm-check">

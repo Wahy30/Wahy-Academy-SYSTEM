@@ -43,3 +43,19 @@ describe('CheckField — الحقل المشترك للـcheckbox', () => {
     expect(css).toMatch(/\.wahy-check-field-label input\[type="checkbox"\] \{[^}]*min-block-size: auto/);
   });
 });
+
+describe('CheckField — layout', () => {
+  it('الافتراضي block، والوضع inline بيتعلّم على الحاوية', () => {
+    act(() => root.render(<CheckField ariaLabel="الدور — القراءة" checked={false} onChange={() => {}} label="القراءة" />));
+    expect(host.querySelector('.wahy-check-field')!.getAttribute('data-layout')).toBe('block');
+    act(() => root.render(<CheckField ariaLabel="الدور — القراءة" checked={false} onChange={() => {}} label="القراءة" layout="inline" />));
+    expect(host.querySelector('.wahy-check-field')!.getAttribute('data-layout')).toBe('inline');
+  });
+  it('في الوضع inline السبب بيفضل نص ظاهر وموصول بالحقل', () => {
+    act(() => root.render(<CheckField ariaLabel="الدور — القراءة" checked={false} onChange={() => {}} reason="مقفولة على حسابك." disabled layout="inline" />));
+    const input = host.querySelector('input')!;
+    const id = input.getAttribute('aria-describedby')!;
+    expect(host.querySelector('#' + id)!.textContent).toBe('مقفولة على حسابك.');
+    expect(host.querySelector('#' + id)!.className).toBe('wahy-check-field-reason');
+  });
+});

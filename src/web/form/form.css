@@ -213,3 +213,8 @@
 }
 .wahy-radio-field-label input[type="radio"] { inline-size: 1.05rem; block-size: 1.05rem; min-inline-size: 1.05rem; min-block-size: auto; margin: 0; accent-color: var(--brand); }
 .wahy-radio-field[data-disabled] .wahy-radio-field-label { cursor: not-allowed; }
+
+/* (٩٦) وضع الخلية: المربع والنص في سطر واحد بدل بلوك — الجدول الكثيف مايتضخّمش.
+   هدف اللمس ٤٤px بيفضل من الليبل، والسبب بيلف سطر لوحده تحته (مش tooltip). */
+.wahy-check-field[data-layout="inline"] { display: inline-flex; flex-direction: row; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.wahy-check-field[data-layout="inline"] > :is(.wahy-check-field-reason, .wahy-form-field-help, .wahy-form-field-error) { flex-basis: 100%; }

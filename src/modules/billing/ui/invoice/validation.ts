@@ -63,7 +63,7 @@ export function preview(input:DraftInput,policy:Policy,labels?:Readonly<Record<s
   for(const l of input.lines){if(!validId(l.subscription_id)||seen.has(l.subscription_id)||!minor(l.amount,1)||!minor(l.discount.value))return fail('راجع مبالغ البنود والخصومات.');seen.add(l.subscription_id);}
   const sorted=[...input.lines].sort((a,b)=>a.subscription_id<b.subscription_id?-1:a.subscription_id>b.subscription_id?1:0);
   const result=invoiceDiscountTotals(sorted.map(l=>({amount:l.amount,discount:l.discount,label:labels?.[l.subscription_id]??l.subscription_id})),input.discount,policy.cap_bps);
-  if(!result.ok)return fail(discountProblemText(result));
+  if(!result.ok)return fail(discountProblemText({...result,currency:input.currency}));
   const t=result.totals;
   const lines:Facts['lines']=sorted.map((l,i)=>({subscription_id:l.subscription_id,currency:l.currency,amount:l.amount,discount_mode:l.discount.mode,discount_value:l.discount.value,line_discount:t.lines[i]!.line_discount,invoice_discount:t.lines[i]!.invoice_discount}));
   return {ok:true,facts:{family_id:input.family_id,period_start:input.period_start,period_end:input.period_end,due_date:input.due_date,invoice_date:input.invoice_date,currency:input.currency,subtotal:t.subtotal,discount_mode:input.discount.mode,discount_value:input.discount.value,invoice_discount:t.invoice_discount,discount_total:t.discount_total,total:t.total,cap_bps:policy.cap_bps,lines}};

@@ -83,7 +83,7 @@ export function normalizeDraft(input:unknown,cap:number,today:string=cairoToday(
   const result=invoiceDiscountTotals(base.map(l=>({amount:l.amount,discount:l.discount,label:l.subscription_id})),d,cap);
   if(!result.ok){
     const overCap=result.error==='over_cap';
-    return invalid(discountProblemText(result),overCap?'discount_over_cap':'field_invalid_format',overCap?'invoice_discount':'lines');
+    return invalid(discountProblemText({...result,currency}),overCap?'discount_over_cap':'field_invalid_format',overCap?'invoice_discount':'lines');
   }
   const t=result.totals;
   const lines:DraftLine[]=base.map((l,i)=>({subscription_id:l.subscription_id,currency:l.currency,amount:l.amount,discount_mode:l.discount_mode,discount_value:l.discount_value,line_discount:t.lines[i]!.line_discount,invoice_discount:t.lines[i]!.invoice_discount}));

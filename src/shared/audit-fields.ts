@@ -1,6 +1,8 @@
 // تسميات وتنسيق قيم سجل المراجعة في الساتر — المصدر الوحيد.
 // أي حقل بيتعرض في فرق «من X إلى Y» اسمه العربي من هنا، وأي قيمة (فلوس/تاريخ/نعم-لا/حالة) بتتنسق هنا،
 // فمافيش شاشة بتكتب اسم حقل أو تنسّق قيمة بنفسها (قاعدة أحمد: مكوّن مشترك واحد لكل الشاشات).
+import { moneyText, validCurrency } from './ui/money';
+export { moneyText };
 import { CAIRO_TZ } from './time';
 
 /** اسم الحقل بالعربي. الحقل الغريب بيرجع اسمه التقني بدل ما يختفي — التغيير مايتخباش. */
@@ -96,14 +98,6 @@ const ENUMS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   'credit_notes.status': { draft: 'مسودة', confirmed: 'مؤكد', voided: 'ملغى' },
 };
 
-/** نص مبلغ من الوحدات الصغرى — نفس تنسيق `billing/ui/money.ts` بالحرف (نسخة آمنة للـworker بدون عميل). */
-export function moneyText(amount: unknown, currency: unknown): string | null {
-  if (typeof amount !== 'number' || !Number.isSafeInteger(amount) || typeof currency !== 'string' || !currency) return null;
-  const n = BigInt(amount), abs = n < 0n ? -n : n;
-  const whole = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(abs / 100n);
-  const fraction = new Intl.NumberFormat('en-US', { minimumIntegerDigits: 2, useGrouping: false }).format(abs % 100n);
-  return (n < 0n ? '−' : '') + whole + '.' + fraction + ' ' + currency;
-}
 
 const instant = (value: string): string | null => {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value) || !Number.isFinite(Date.parse(value))) return null;
@@ -127,7 +121,11 @@ export function formatAuditValue(entity: string, field: string, value: unknown, 
   if (value === '[REDACTED]') return null;
   if (typeof value === 'boolean') return value ? 'نعم' : 'لا';
   if (BOOLEAN_FIELDS.has(field) && (value === 0 || value === 1)) return value === 1 ? 'نعم' : 'لا';
-  if (MONEY_FIELDS.has(field) && typeof value === 'number') return moneyText(value, siblings['currency']) ?? String(value);
+  if (MONEY_FIELDS.has(field) && typeof value === 'number') {
+    const text = moneyText(value, siblings['currency']);
+    // العملة مش مسجّلة على الصف: الرقم بيتعرض، وعلامة صريحة إن ده مش مبلغ بعملة محددة.
+    return validCurrency(siblings['currency']) || text === 'مش متاح' ? text : text + ' (عملة غير مسجلة)';
+  }
   if (typeof value === 'string') {
     const enumText = ENUMS[entity + '.' + field]?.[value];
     if (enumText) return enumText;

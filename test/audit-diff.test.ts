@@ -51,8 +51,9 @@ describe('formatAuditValue', () => {
     expect(formatAuditValue('families', 'name', 'أحمد')).toBe('أحمد');
   });
 
-  it('المبلغ من غير عملة بيرجع الرقم زي ما هو بدل ما يخترع عملة', () => {
-    expect(formatAuditValue('invoices', 'total', 1900)).toBe('1900');
+  it('المبلغ من غير عملة بيرجع المبلغ من غير لاحقة عملة، ومش وحدات صغرى ومش عملة مخترعة', () => {
+    expect(formatAuditValue('invoices', 'total', 1900)).toBe('19.00 (عملة غير مسجلة)');
+    expect(formatAuditValue('invoices', 'total', 1900, { currency: 'EGP' })).toBe('19.00 EGP');
     expect(moneyText(1900, 'USD')).toBe('19.00 USD');
   });
 

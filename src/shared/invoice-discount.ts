@@ -4,6 +4,7 @@
 // الشاشة (preview في ui/invoice/validation.ts) والسيرفر (normalizeDraft في invoice-drafts.ts) بينادوا الدالة دي،
 // فمستحيل يطلعوا رقمين مختلفين من نفس المدخلات. أعداد صحيحة بالقرش (minor units) بس.
 import { reasonText } from './reason-text';
+import { moneyText } from './ui/money';
 
 export type DiscountKind = { mode: 'amount' | 'bps'; value: number };
 export type DiscountLineInput = { amount: number; discount: DiscountKind; label?: string };
@@ -20,7 +21,7 @@ export type DiscountTotals = {
 };
 export type DiscountErrorCode = 'line_discount_over_percent' | 'line_discount_over_amount' | 'invoice_discount_over_net' | 'total_not_positive' | 'over_cap' | 'unsafe_integer';
 /** الفشل بيحمل الأرقام الحقيقية عشان الرسالة تقول السبب والحد المسموح، مش جملة عامة. */
-export type DiscountFailure = { ok: false; error: DiscountErrorCode; used?: number; limit?: number; cap_bps?: number; label?: string };
+export type DiscountFailure = { ok: false; error: DiscountErrorCode; used?: number; limit?: number; cap_bps?: number; label?: string; currency?: string };
 export type DiscountResult = { ok: true; totals: DiscountTotals } | DiscountFailure;
 
 /** نسبة مقروءة من الأساس بوينت (2000 ← «20٪») عشان الرسالة تقول السقف الحقيقي مش كود. */
@@ -29,11 +30,6 @@ export function bpsText(bps: number): string {
   return String(Number.isInteger(v) ? v : Number(v.toFixed(2))) + '٪';
 }
 
-/** مبلغ بالقرش لصيغة مقروءة (10101 ← «101.01»). */
-export function moneyText(minor: number): string {
-  const b = BigInt(minor);
-  return String(b / 100n) + '.' + String(b % 100n).padStart(2, '0');
-}
 
 /** مبلغ الخصم على أساس معيّن: مبلغ ثابت زي ما هو، أو نسبة بالأساس بوينت بتقريب نص لفوق. */
 export function discountAmount(discount: DiscountKind, base: number): number {
@@ -69,7 +65,7 @@ export function invoiceDiscountTotals(lines: readonly DiscountLineInput[], disco
 
 /** الرسالة العربية للفشل: السبب الحقيقي + القيمة المسموحة + خطوة الإصلاح، وبنفس الأرقام على الشاشة وفي الـAPI. */
 export function discountProblemText(f: DiscountFailure): string {
-  const used = moneyText(f.used ?? 0), limit = moneyText(f.limit ?? 0);
+  const used = moneyText(f.used ?? 0, f.currency), limit = moneyText(f.limit ?? 0, f.currency);
   // «مين» (البند) + «كام» (القيمة) + «الحد» — رسالة من غير التلاتة مش رسالة (قاعدة الأب 7 ديسمبر).
   const who = f.label === undefined || f.label === '' ? 'خصم البند' : `خصم البند «${f.label}»`;
   switch (f.error) {

@@ -11,7 +11,7 @@ import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { PageHeader, DateField, EmptyState, UnavailablePage } from '../../../web/components';
 import { formatDate } from '../../../web/format';
 import { ScreenContainer } from '../../../web/ViewContainer';
-import { CheckField, TextField } from '../../../web/form';
+import { CheckField, FormNotices, TextField } from '../../../web/form';
 import { LabelSelect } from '../../../web/components';
 
 interface Src { code: string; label: string; url: string; attribution: { text: string; url: string } | null; enabled: boolean; updated_at: string | null }
@@ -39,9 +39,9 @@ export function FxRateSettings({ me }: { me: Me }) {
     catch (e) { setTests((t) => ({ ...t, [code]: errorText(e) })); }
   };
   return <ScreenContainer className="billing-screen" width="reading">
-    {!owner && <p className="billing-notice" role="status">الكتابة في الشاشة دي للمالك بس — اللي ظاهر لحسابك للقراءة.</p>}
+    {!owner && <FormNotices items={[{ key: 'readonly', tone: 'neutral', role: 'status', content: 'الكتابة في الشاشة دي للمالك بس — اللي ظاهر لحسابك للقراءة.' }]} />}
     <PageHeader><p className="billing-intro">السعر بيتجاب تلقائي مرة في اليوم من مصدرين متفقين (فرق أقل من 1%). لو اتغيّر أكتر من 3% بيتوقف لحد ما المالك يأكده. لازم مصدرين على الأقل يفضلوا شغالين. الدولار والجنيه مش بيتجمعوا.</p></PageHeader>
-    {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
+    {notice && <FormNotices items={[{ key: 'notice', tone: 'neutral', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
     <Result resource={resource} reload={reload}>{(d) => <>
       <section className="billing-panel" aria-label="المصادر">
         <h3>المصادر (قائمة ثابتة)</h3>
@@ -62,7 +62,7 @@ export function FxRateSettings({ me }: { me: Me }) {
           <TextField label="المرجع" value={ref} onChange={setRef} />
         </div>
         <CheckField ariaLabel="أؤكد إن الفرق عن آخر سعر أكتر من 3% (لو ده الحال)" label="أؤكد إن الفرق عن آخر سعر أكتر من 3% (لو ده الحال)" layout="inline" checked={big} onChange={setBig} />
-        {rate !== '' && scaled === null && <p role="alert" className="billing-notice">اكتب رقم موجب بحد أقصى 6 أرقام بعد العلامة.</p>}
+        {rate !== '' && scaled === null && <FormNotices items={[{ key: 'rate', tone: 'neutral', role: 'alert', content: 'اكتب رقم موجب بحد أقصى 6 أرقام بعد العلامة.' }]} />}
         <button type="button" disabled={!owner || busy || scaled === null || ref.trim().length < 3 || !/^\d{4}-\d{2}-\d{2}$/.test(day)} {...reasonAttrs(manualReason, 'fx-manual-reason')} onClick={() => void run(async () => { await api('POST', '/billing/exchange-rates/manual', { effective_date: day, rate: scaled! / 1_000_000, source: src, reference: ref.trim(), confirm_large_change: big, idempotency_key: manualKey.current }); manualKey.current = crypto.randomUUID(); setRate(''); setRef(''); setBig(false); }, 'اتسجّل السعر اليدوي.')}>تسجيل السعر</button>{manualReason && <DisabledReason id="fx-manual-reason">{manualReason}</DisabledReason>}
       </section>
     </>}</Result>

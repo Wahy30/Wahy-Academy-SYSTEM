@@ -8,6 +8,7 @@ import { ConfigGroup } from '../../core/ui/ConfigGroup';
 import { PageHeader, UnavailablePage } from '../../../web/components';
 import { ScreenContainer } from '../../../web/ViewContainer';
 import { LabelSelect } from '../../../web/components';
+import { FormNotices } from '../../../web/form';
 
 export function FinanceSettings({ me }: { me: Me }) {
   if (!canEditFinanceSettings(me)) return <UnavailablePage title="إعدادات الحسابات" need="محتاجة صلاحية إدارة إعدادات الحسابات (المالك)." />;
@@ -28,7 +29,7 @@ export function PortalPreview({ me }: { me: Me }) {
   return <section className="billing-panel" aria-label="معاينة بوابة ولي الأمر">
     <h3>معاينة بوابة ولي الأمر (staging بس)</h3>
     <p className="hint">بتفتح البوابة كأنك ولي أمر لأسرة وهمية (example.com / example.test). مفيش إيميل بيتبعت ومفتاح البوابة مبيتغيرش. الجلسة ساعتين. تقدر تختار أسرة معينة للتجربة.</p>
-    {err && <p role="alert" className="billing-notice">{err}</p>}
+    {err && <FormNotices items={[{ key: 'err', tone: 'neutral', role: 'alert', content: err }]} />}
     <LabelSelect label="أسرة التجربة" emptyLabel="أنسب أسرة تلقائيًا (عليها فواتير)" value={pick} onChange={setPick} options={list.map(f => ({key:f.id,label:(f.name ?? 'أسرة تجريبية') + ' · ' + f.invoices + ' فاتورة'}))}/>
     <button type="button" className="primary-action" disabled={busy} onClick={() => void open()}>افتح معاينة البوابة</button>
   </section>;
@@ -56,7 +57,7 @@ function LedgerSources({ me }: { me: Me }) {
     <h3>مصادر دفتر الحسابات</h3>
     <p className="hint">لما المصدر يكون مقفول، تأكيد العملية دي (فاتورة، مصروف، استحقاق…) بيترفض ومفيش حاجة بتتسجل. للمالك بس، وكل تغيير بيتسجل باسمك ووقته.</p>
     <p className="hint">تنبيه: تشغيل «تسجيل الدفعات» معناه إن تسجيل أي دفعة بيبقى للمالك والإدارة بس.</p>
-    {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
+    {notice && <FormNotices items={[{ key: 'notice', tone: 'neutral', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
     <Result resource={resource} reload={reload}>{(rows) => <ul className="billing-settings">{rows.map((src) => <li key={src.code + ':' + src.updated_at}>
       {/* الاسم العربي بس؛ الكود الإنجليزي معرّف داخلي وممنوع يظهر (دفعة التعريب، بند ٣). */}
       <span>{SOURCE_LABELS[src.code] ?? 'مصدر مش معروف'}: <strong>{src.active ? 'نشط' : 'مقفول'}</strong></span>{' '}

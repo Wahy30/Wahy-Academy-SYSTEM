@@ -17,7 +17,7 @@
     {
       "path": "src/modules/billing/ui/AgingReport.tsx",
       "legacy": 1,
-      "alerts": 1,
+      "alerts": 0,
       "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
     },
     {
@@ -51,18 +51,6 @@
       "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
     },
     {
-      "path": "src/modules/billing/ui/FinanceSettings.tsx",
-      "legacy": 0,
-      "alerts": 1,
-      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
-    },
-    {
-      "path": "src/modules/billing/ui/FxRateSettings.tsx",
-      "legacy": 0,
-      "alerts": 1,
-      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
-    },
-    {
       "path": "src/modules/billing/ui/InvoiceList.tsx",
       "legacy": 0,
       "alerts": 1,
@@ -83,7 +71,7 @@
     {
       "path": "src/modules/billing/ui/LedgerReports.tsx",
       "legacy": 0,
-      "alerts": 4,
+      "alerts": 1,
       "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
     },
     {
@@ -341,7 +329,7 @@
     {
       "path": "src/modules/subscriptions/ui/AttendanceForm.tsx",
       "legacy": 1,
-      "alerts": 1,
+      "alerts": 0,
       "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
     },
     {

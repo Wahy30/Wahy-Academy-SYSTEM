@@ -38,7 +38,7 @@ it('form.css: درجة neutral بتحمل أرقام .billing-notice المقي�
 });
 
 it('الشاشات المتحوّلة مبقتش فيها .billing-notice مكتوب بالإيد', () => {
-  for (const f of ['LedgerReports', 'AgingReport', 'LedgerAudit']) {
+  for (const f of ['LedgerReports', 'AgingReport', 'LedgerAudit', 'FxRateSettings', 'FinanceSettings']) {
     const src = readFileSync(new NodeURL(`../../modules/billing/ui/${f}.tsx`, import.meta.url), 'utf8');
     expect(src, `${f} لسه فيها .billing-notice`).not.toContain('billing-notice');
   }

@@ -13,6 +13,7 @@ import { useConfirm } from '../../../web/dialog';
 import { useRecordTitle } from '../../../web/page-title';
 import { CheckField, TextArea, TextField } from '../../../web/form';
 import { LabelSelect } from '../../../web/components';
+import { LinkButton } from '../../../web/actions';
 
 type Report = {
   id: string; subscription_id: string; family_id: string; child_id: string; teacher_id: string; month: string;
@@ -74,7 +75,7 @@ export function ProgressReportPage({ me, reportId, sub, month, onBack }: { me: M
   }
   return <section dir="rtl" className="report-page">
     <PageHeader title={r ? 'تقرير ' + (detail.resource.status === 'ready' ? (detail.resource.data.child_name ?? '') : '') + ' · ' + r.month : 'تقرير جديد' + (reportMonth ? ' · ' + reportMonth : '')}>
-      <button type="button" className="link" onClick={onBack}>رجوع لقايمة التقارير</button>
+      <LinkButton type="button" onClick={onBack}>رجوع لقايمة التقارير</LinkButton>
     </PageHeader>
     {reportId && detail.resource.status === 'loading' && <LoadingState />}
     {reportId && detail.resource.status === 'error' && <ErrorState code={detail.resource.code} read network={detail.resource.network} retry={detail.reload} />}
@@ -118,9 +119,7 @@ export function ProgressReportPage({ me, reportId, sub, month, onBack }: { me: M
         <div className="screen-actions">
           {writer && !locked && <button type="submit" disabled={busy}>حفظ المسودة</button>}
           {locked && <DisabledReason id="report-locked">التقرير معتمد أو اتبعت، فمينفعش يتعدّل. التصحيح بيعمل نسخة جديدة موثّقة بسبب.</DisabledReason>}
-          {r && !locked && can(me, 'progressReports.review') && <button type="button" className="link" disabled={busy || requiredMissing || !canApprove(me, r)}
-            {...reasonAttrs(requiredMissing ? 'اكتب «نقاط تحتاج دعم» و«خطة الشهر الجاي» الأول.' : !canApprove(me, r) ? 'الاعتماد للمشرف الأكاديمي (المالك أو الأدمن)، ومش اللي كتب التقرير.' : null, 'report-approve-reason')}
-            onClick={() => void act('POST', '/progress-reports/' + encodeURIComponent(r.id) + '/approve', { expected_updated_at: r.updated_at }, 'اتعمد.')}>اعتماد</button>}
+          {r && !locked && can(me, 'progressReports.review') && <LinkButton type="button" disabled={busy || requiredMissing || !canApprove(me, r)} {...reasonAttrs(requiredMissing ? 'اكتب «نقاط تحتاج دعم» و«خطة الشهر الجاي» الأول.' : !canApprove(me, r) ? 'الاعتماد للمشرف الأكاديمي (المالك أو الأدمن)، ومش اللي كتب التقرير.' : null, 'report-approve-reason')} onClick={() => void act('POST', '/progress-reports/' + encodeURIComponent(r.id) + '/approve', { expected_updated_at: r.updated_at }, 'اتعمد.')}>اعتماد</LinkButton>}
           {r && !locked && requiredMissing && <DisabledReason id="report-required-reason">اكتب «نقاط تحتاج دعم» و«خطة الشهر الجاي» الأول.</DisabledReason>}
           {r && !locked && !canApprove(me, r) && <DisabledReason id="report-approve-reason">الاعتماد للمشرف الأكاديمي (المالك أو الأدمن)، ومش اللي كتب التقرير.</DisabledReason>}
         </div>
@@ -129,9 +128,7 @@ export function ProgressReportPage({ me, reportId, sub, month, onBack }: { me: M
         <h3>الاعتماد والإرسال</h3>
         <div className="screen-actions">
           {r.content_state === 'approved' && !r.superseded_by_id && <TextField label="سبب التصحيح" value={reason} maxLength={500} disabled={busy} reason={busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} onChange={setReason} />}
-          {r.content_state === 'approved' && !r.superseded_by_id && <button type="button" className="link" disabled={busy || !reason.trim()}
-            {...reasonAttrs(!reason.trim() ? 'اكتب سبب التصحيح الأول عشان النسخة الجديدة تبقى موثّقة.' : null, 'report-correction-reason')}
-            onClick={() => void act('POST', '/progress-reports/' + encodeURIComponent(r.id) + '/correct', { correction_reason: reason.trim() }, 'اتعملت نسخة مصححة (مسودة).')}>نسخة مصححة</button>}
+          {r.content_state === 'approved' && !r.superseded_by_id && <LinkButton type="button" disabled={busy || !reason.trim()} {...reasonAttrs(!reason.trim() ? 'اكتب سبب التصحيح الأول عشان النسخة الجديدة تبقى موثّقة.' : null, 'report-correction-reason')} onClick={() => void act('POST', '/progress-reports/' + encodeURIComponent(r.id) + '/correct', { correction_reason: reason.trim() }, 'اتعملت نسخة مصححة (مسودة).')}>نسخة مصححة</LinkButton>}
           {r.content_state === 'approved' && !reason.trim() && <DisabledReason id="report-correction-reason">اكتب سبب التصحيح الأول عشان النسخة الجديدة تبقى موثّقة.</DisabledReason>}
           {r.content_state === 'approved' && r.send_state !== 'sent' && can(me, 'progressReports.review') && <ActionButton shape="legacy" reasonVisible={false} className="link" label="إرسال لولي الأمر" action={{ visible: true, allowed: !(busy) }} onClick={async () => { if (await confirm.ask({ title: 'إرسال التقرير لولي الأمر؟', body: <p>التقرير هيتبعت لولي أمر <NameText>{childName}</NameText> عن شهر {r.month}.</p>, confirmLabel: 'إرسال' })) void act('POST', '/progress-reports/' + encodeURIComponent(r.id) + '/send', { expected_updated_at: r.updated_at }, 'اتبعت (أو اتسجل فشل الإرسال بسببه).'); }} />}
           {!canApprove(me, r) && r.content_state === 'draft' && <p className="hint">الاعتماد عند المشرف الأكاديمي (المالك أو الأدمن)، ومش اللي كتب التقرير.</p>}

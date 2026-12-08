@@ -6,6 +6,7 @@ import { orderedSlots, slotChange, slotDraft, WEEKDAYS, type Profile, type Slot,
 import { TextField } from '../../../web/form';
 import { usePanelHistory } from '../../../web/use-panel-history';
 import { useConfirm } from '../../../web/dialog';
+import { LinkButton } from '../../../web/actions';
 export function WeeklyAvailability({profile,writable,busy,onSave,onDelete}:{profile:Profile;writable:boolean;busy:boolean;onSave:(draft:SlotDraft,slot?:Slot)=>void;onDelete:(slot:Slot)=>void}){
   const [editor,setEditor]=useState<{slot?:Slot;draft:SlotDraft}|null>(null),[remove,setRemove]=useState<Slot|null>(null),[invalid,setInvalid]=useState(false);
   const slots=orderedSlots(profile.availability);
@@ -27,8 +28,8 @@ export function WeeklyAvailability({profile,writable,busy,onSave,onDelete}:{prof
     { key: 'timezone', label: 'المنطقة الزمنية', dir: 'ltr', render: slot => slot.tz },
   ];
   if (writable) columns.push({ key: 'actions', label: 'الإجراءات', render: slot => <>
-    <button type="button" className="link" disabled={busy||!!editor||!!remove} onClick={()=>open(slot)}>تعديل الفترة</button>
-    <button type="button" className="link" disabled={busy||!!editor||!!remove} onClick={()=>setRemove(slot)}>حذف الفترة</button>
+    <LinkButton type="button" disabled={busy||!!editor||!!remove} onClick={()=>open(slot)}>تعديل الفترة</LinkButton>
+    <LinkButton type="button" disabled={busy||!!editor||!!remove} onClick={()=>setRemove(slot)}>حذف الفترة</LinkButton>
   </> });
   return <section className="card">{confirmNode}<div className="screen-heading"><div><h3>أوقات التدريس الأسبوعية</h3><p className="hint">بداية العرض بالأحد. التوقيت: {slots[0]?.tz??'غير محدد'}</p></div>{writable&&<button className="primary-action" type="button" disabled={busy||!!editor||!!remove} onClick={()=>open()}>إضافة فترة</button>}</div>
     <ListView label="فترات أوقات التدريس الأسبوعية" rows={slots} rowKey={slot=>slot.id} tableLayout="responsive" empty={<EmptyState message="مفيش فترات إتاحة مسجلة."/>} columns={columns}/>
@@ -38,7 +39,7 @@ export function WeeklyAvailability({profile,writable,busy,onSave,onDelete}:{prof
       <TextField label="نهاية الفترة" required dir="ltr" placeholder="HH:MM" maxLength={5} value={editor.draft.end_local} onChange={v=>update('end_local',v)} />
       <TextField label="المنطقة الزمنية" required dir="ltr" maxLength={64} value={editor.draft.tz} readOnly={slots.some(s=>s.id!==editor.slot?.id)} onChange={v=>update('tz',v)} />
       <p className="hint">{editor.slot?'التعديل لفترة واحدة بس. تغيير الفترة لتعدّي نص الليل مش مدعوم.':'الفترة اللي بتعدي نص الليل بتتقسم تلقائيًا على يومين. اكتب 12:00 ص للإشارة لنهاية اليوم. في خانة «إلى» معناها بداية اليوم نفسه.'}</p>
-    </fieldset><div className="screen-actions"><button type="submit" className="primary-action" disabled={busy}>حفظ الفترة</button><button type="button" className="link" disabled={busy} onClick={()=>{setEditor(null);edit.closePanel();}}>رجوع</button></div></form>}
+    </fieldset><div className="screen-actions"><button type="submit" className="primary-action" disabled={busy}>حفظ الفترة</button><LinkButton type="button" disabled={busy} onClick={()=>{setEditor(null);edit.closePanel();}}>رجوع</LinkButton></div></form>}
     {writable&&remove&&<ConfirmDialog title="حذف فترة أوقات التدريس المتاحة" busy={busy} onCancel={()=>setRemove(null)} onConfirm={()=>onDelete(remove)} confirmLabel="تأكيد الحذف"><p>الحذف ممكن يترفض لو الفترة مرتبطة بتجارب أو حصص أو جداول محجوزة.</p></ConfirmDialog>}
   </section>;
 }

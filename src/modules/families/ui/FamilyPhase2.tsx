@@ -13,6 +13,7 @@ import { CheckField, TextField } from '../../../web/form';
 import { TextArea } from '../../../web/form';
 import { LabelSelect } from '../../../web/components';
 import { usePanelHistory } from '../../../web/use-panel-history';
+import { LinkButton } from '../../../web/actions';
 
 // مقياس 7 ديسمبر: مستني أصفر · رشّح حد أخضر · رفض أحمر.
 const OUTCOME_TONES: Record<string, 'warning' | 'success' | 'danger'> = { pending: 'warning', referred: 'success', declined: 'danger' };
@@ -33,7 +34,7 @@ function FamilyConversation({ me, familyId }: { me: Me; familyId: string }) {
   const thread = usePanelHistory<string>();
   return <section className="card"><h3>المحادثة والمساعد الذكي</h3>
     {thread.open ? <ThreadView me={me} familyId={familyId} onClose={() => thread.closePanel()} />
-      : <><p className="hint">الرسايل، والإرسال، ومسودات المساعد واقتراح الأولوية.</p><button type="button" className="link" onClick={() => thread.openPanel('thread')}>فتح المحادثة</button></>}
+      : <><p className="hint">الرسايل، والإرسال، ومسودات المساعد واقتراح الأولوية.</p><LinkButton type="button" onClick={() => thread.openPanel('thread')}>فتح المحادثة</LinkButton></>}
   </section>;
 }
 

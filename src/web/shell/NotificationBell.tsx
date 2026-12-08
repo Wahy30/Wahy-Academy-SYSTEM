@@ -12,6 +12,7 @@ import {
   NOTIFICATION_CATEGORY_LABELS, NOTIFICATION_CATEGORY_FILTERS, NOTIFICATION_SEVERITY_LABELS, SEVERITY_RANK,
   type LiveSignal, type NotificationCategoryFilter, type NotificationFilter, type NotificationLink, type NotificationPage, type NotificationSummary, type SystemNotification,
 } from '../../shared/system-notifications';
+import { LinkButton } from '../actions';
 
 /** العداد بيتحدث كل دقيقة والتبويب ظاهر بس — نداء واحد خفيف (من غير تحميل القائمة). */
 export const NOTIFICATIONS_POLL_MS = 60_000;
@@ -140,7 +141,7 @@ export function NotificationBell({ me, onNavigate }: { me: Me; onNavigate: (p: P
     {open && <div className="shell-notif-panel" role="dialog" aria-label="الإشعارات">
       <div className="notif-head">
         <strong>الإشعارات</strong>
-        <button type="button" className="link" disabled={(n.summary?.unread ?? 0) === 0} onClick={() => void n.markRead({ all: true })}>علّم الكل مقروء</button>
+        <LinkButton type="button" disabled={(n.summary?.unread ?? 0) === 0} onClick={() => void n.markRead({ all: true })}>علّم الكل مقروء</LinkButton>
       </div>
       {live.length > 0 && <ul className="notif-live" aria-label="حالة السيستم دلوقتي">
         {live.map((l: LiveSignal) => <li key={l.key}>
@@ -185,9 +186,9 @@ export function NotificationBell({ me, onNavigate }: { me: Me; onNavigate: (p: P
         {n.state === 'loading' && <li className="notif-empty">بيحمّل…</li>}
       </ul>
       <div className="notif-foot">
-        {n.cursor && <button type="button" className="link" disabled={n.state === 'loading'} onClick={() => void n.load(n.filter, n.cursor, n.category)}>عرض الأقدم</button>}
-        {canOpenPage(me, 'systemHealth') && <button type="button" className="link" onClick={() => go('systemHealth')}>صحة السيستم</button>}
-        {canOpenPage(me, 'tasks') && <button type="button" className="link" onClick={() => go('tasks')}>مهام النظام</button>}
+        {n.cursor && <LinkButton type="button" disabled={n.state === 'loading'} onClick={() => void n.load(n.filter, n.cursor, n.category)}>عرض الأقدم</LinkButton>}
+        {canOpenPage(me, 'systemHealth') && <LinkButton type="button" onClick={() => go('systemHealth')}>صحة السيستم</LinkButton>}
+        {canOpenPage(me, 'tasks') && <LinkButton type="button" onClick={() => go('tasks')}>مهام النظام</LinkButton>}
       </div>
     </div>}
   </div>;

@@ -15,6 +15,7 @@ import { reasonText } from '../../../web/error-text';
 import { StatusBadge } from '../../../web/components';
 import { ScreenContainer } from '../../../web/ViewContainer';
 import { TextArea } from '../../../web/form';
+import { LinkButton } from '../../../web/actions';
 
 
 
@@ -179,7 +180,7 @@ export function LedgerTreasury({ me }: { me: Me }) {
         {/* QA 4 Dec 2026: أسماء الأعمدة الإنجليزي هي أسماء أعمدة ملف الاستيراد نفسها، فبتتعرض كسطر جاهز للنسخ مش جملة شرح. */}
         <p className="hint">أول سطر في الملف لازم يكون بأسماء الأعمدة دي بالترتيب، وانسخه زي ما هو:
           <code className="copy-line" dir="ltr">kind,date,reference,usd_account,egp_account,usd_amount,egp_amount,payment_id,fee_amount</code>
-          <button type="button" className="link" onClick={() => void navigator.clipboard?.writeText('kind,date,reference,usd_account,egp_account,usd_amount,egp_amount,payment_id,fee_amount')}>نسخ السطر</button>
+          <LinkButton type="button" onClick={() => void navigator.clipboard?.writeText('kind,date,reference,usd_account,egp_account,usd_amount,egp_amount,payment_id,fee_amount')}>نسخ السطر</LinkButton>
         </p>
         <p className="hint">المعاينة مبتكتبش حاجة، والتسجيل بيتم صف صف ولو الملف اتعاد مبيتسجلش مرتين.</p>
         <TextArea label="محتوى الملف" dir="ltr" rows={6} value={csv} onChange={(v) => { setCsv(v); setCsvPre(null); }} />

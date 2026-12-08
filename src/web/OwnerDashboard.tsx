@@ -24,6 +24,7 @@ import { defaultSubscriptions } from '../modules/subscriptions/ui/validation';
 import { canReadTasks, listTasks, taskLabel } from '../modules/tasks/ui/client';
 import type { StageKey } from '../contracts/types';
 import { FormNotices } from './form';
+import { LinkButton } from '../web/actions';
 
 type Nav = (page: Page, args?: PageArgs) => void;
 
@@ -112,17 +113,17 @@ export function OwnerDashboard({ me, onNavigate }: { me: Me; onNavigate: Nav }) 
         <ResourceResult resource={revenue.resource} reload={revenue.reload}>{d => <RevenueSeriesChart series={d} />}</ResourceResult>
       </Panel>}
 
-      {reports && <Panel id="dash-funnel-h" title="قمع التحويل" hint={`بأساس أول محادثة: أسر أول محادثة لها وقعت في الفترة، وكام وصلت لكل مرحلة${formatDate(range.from, '') && formatDate(range.to, '') ? ` · من ${formatDate(range.from)} لحد ${formatDate(range.to)} (مش شامل)` : ''}`} action={<button type="button" className="link" onClick={() => onNavigate('reports', { tab: 'funnel', basis: 'first_conversation' })}>التفاصيل</button>}>
+      {reports && <Panel id="dash-funnel-h" title="قمع التحويل" hint={`بأساس أول محادثة: أسر أول محادثة لها وقعت في الفترة، وكام وصلت لكل مرحلة${formatDate(range.from, '') && formatDate(range.to, '') ? ` · من ${formatDate(range.from)} لحد ${formatDate(range.to)} (مش شامل)` : ''}`} action={<LinkButton type="button" onClick={() => onNavigate('reports', { tab: 'funnel', basis: 'first_conversation' })}>التفاصيل</LinkButton>}>
         <ResourceResult resource={funnel.resource} reload={funnel.reload}>{f => !f.available ? <FormNotices items={[{ key: 'reports-status', tone: 'reports', role: 'status', content: <>ملخص الفترة دي لسه بيتحسب. الأرقام مش متاحة، مش صفر.</> }]} />
           : <FunnelChart funnel={f} stageName={k => STAGE_DEFAULT_LABELS[k]} />}</ResourceResult>
       </Panel>}
 
-      {tasks && <Panel id="dash-tasks-h" title="مهام عاجلة" hint="أول المهام المفتوحة، بنفس ترتيب شاشة المهام" action={<button type="button" className="link" onClick={() => onNavigate('tasks')}>كل المهام</button>}>
+      {tasks && <Panel id="dash-tasks-h" title="مهام عاجلة" hint="أول المهام المفتوحة، بنفس ترتيب شاشة المهام" action={<LinkButton type="button" onClick={() => onNavigate('tasks')}>كل المهام</LinkButton>}>
         <ResourceResult resource={openTasks.resource} reload={openTasks.reload}>{d => d.rows.length === 0 ? <EmptyState message="مفيش مهام مفتوحة." /> :
           <><ul className="dash-list">{d.rows.slice(0, 6).map(t => <li key={t.id} className={Date.parse(t.due_at) < Date.now() ? 'late' : undefined}><strong>{taskLabel(t)}</strong><span>{Date.parse(t.due_at) < Date.now() ? 'متأخرة · ' : ''}{formatInstant(t.due_at)}</span></li>)}</ul>{d.rows.length > 6 && <p className="hint" data-showing>بيعرض أول 6 من {numberText(d.total ?? d.rows.length)}{d.next_cursor ? '+' : ''} مهمة.</p>}</>}</ResourceResult>
       </Panel>}
 
-      {subs && <Panel id="dash-paused-h" title="اشتراكات محتاجة متابعة" hint="الاشتراكات الموقوفة مؤقتًا: ميعاد الرجوع بتوقيت القاهرة، ومنطقة الجدول جنبه" action={<button type="button" className="link" onClick={() => onNavigate('subscriptions', { status: 'paused' })}>التفاصيل</button>}>
+      {subs && <Panel id="dash-paused-h" title="اشتراكات محتاجة متابعة" hint="الاشتراكات الموقوفة مؤقتًا: ميعاد الرجوع بتوقيت القاهرة، ومنطقة الجدول جنبه" action={<LinkButton type="button" onClick={() => onNavigate('subscriptions', { status: 'paused' })}>التفاصيل</LinkButton>}>
         <ResourceResult resource={paused.resource} reload={paused.reload}>{d => d.rows.length === 0 ? <EmptyState message="مفيش اشتراكات موقوفة مؤقتًا." /> :
           <><ListView label="اشتراكات محتاجة متابعة" rows={d.rows.slice(0, 8)} rowKey={r=>r.id} tableLayout="plain" columns={[
             {key:'family',label:'الأسرة',render:r=><bdi>{dir.family(r.family_id)?.parent_name ?? 'أسرة بدون اسم'}</bdi>},{key:'child',label:'الطفل',render:r=><bdi>{dir.child(r.family_id,r.child_id) ?? 'طفل بدون اسم'}</bdi>},
@@ -130,7 +131,7 @@ export function OwnerDashboard({ me, onNavigate }: { me: Me; onNavigate: Nav }) 
           ]}/>{(d.total ?? d.rows.length)>8 && <p className="hint" data-showing>بيعرض أول {Math.min(8,d.rows.length)} من {numberText(d.total ?? d.rows.length)}{d.total === undefined && d.limitReached ? '+' : ''} اشتراك.</p>}</>}</ResourceResult>
       </Panel>}
 
-      {health && <Panel id="dash-health-h" title="تنبيهات السيستم" hint="المهام المجدولة والأحداث" action={<button type="button" className="link" onClick={() => onNavigate('systemHealth')}>صحة السيستم</button>}>
+      {health && <Panel id="dash-health-h" title="تنبيهات السيستم" hint="المهام المجدولة والأحداث" action={<LinkButton type="button" onClick={() => onNavigate('systemHealth')}>صحة السيستم</LinkButton>}>
         <ResourceResult resource={sys.resource} reload={sys.reload}>{h => <ul className="dash-list dash-health">
           {([['المهام الدورية (كل 5 دقايق)', h.cron.every5m.status, HEALTH[h.cron.every5m.status]], ['المهام اليومية', h.cron.daily.status, HEALTH[h.cron.daily.status]], ['الأحداث', h.events.status, HEALTH[h.events.status]], ['المهام المجدولة', h.jobs.status, HEALTH[h.jobs.status]], ['الأرقام اليومية', h.dailyStats.status, HEALTH[h.dailyStats.status]], ['تنبيهات مفتوحة', h.alerts.status, h.alerts.status === 'ok' ? 'سليم' : 'محتاج متابعة']] as [string, HealthStatus, string][]).map(([l, s, label]) =>
             <li key={l} className={'h-' + s}><strong>{l}</strong><span>{label}</span></li>)}

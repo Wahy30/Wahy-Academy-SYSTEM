@@ -8,6 +8,7 @@ import { useAct } from './shared';
 import '../../meta/ui/metaConnection.css';
 import { RefreshButton } from '../../../web/actions/RefreshButton';
 import { TextField } from '../../../web/form/TextField';
+import { LinkButton } from '../../../web/actions';
 
 interface View {
   configured: boolean; key_available: boolean; has_api_token: boolean; has_webhook_key: boolean; channel_id: number | null; business_number: string | null;
@@ -66,7 +67,7 @@ export function RespondioConnection() {
         {d.configured && <button type="button" className="meta-disconnect" disabled={busy} onClick={() => setConfirm(true)}>فصل الربط</button>}
       </div>
       {confirm && <div className="meta-confirm"><p>هيتحذف مفتاح الوصول ومفتاح التوقيع ويتقفل الإرسال. الرسايل القديمة بتفضل محفوظة. ألغِ مفتاح الوصول من respond.io كمان.</p>
-        <div className="meta-connection-actions"><button type="button" className="meta-disconnect" disabled={busy} onClick={() => { setConfirm(false); void act('DELETE', path, {}, 'اتفصل الربط.'); }}>تأكيد الفصل</button><button type="button" className="link" onClick={() => setConfirm(false)}>إلغاء</button></div></div>}
+        <div className="meta-connection-actions"><button type="button" className="meta-disconnect" disabled={busy} onClick={() => { setConfirm(false); void act('DELETE', path, {}, 'اتفصل الربط.'); }}>تأكيد الفصل</button><LinkButton type="button" onClick={() => setConfirm(false)}>إلغاء</LinkButton></div></div>}
       <p className="hint">الإشعارات التلقائية محتاجة باقة respond.io اللي فيها Webhooks. حط الرابط اللي فوق في respond.io واختار أحداث الرسايل الجديدة.</p>
     </>}
     <Feedback />

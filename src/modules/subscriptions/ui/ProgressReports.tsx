@@ -14,6 +14,7 @@ import { CONTENT_LABEL, SEND_LABEL } from './ProgressReportPage';
 import { useAct, items } from '../../conversations/ui/shared';
 import { CONTENT_TONE, SEND_TONE } from './ProgressReportPage';
 import { RefreshButton } from '../../../web/actions/RefreshButton';
+import { LinkButton } from '../../../web/actions';
 
 interface Pending { month: string; items: { subscription_id: string; child_name: string | null; teacher_name: string }[] }
 interface Report { id: string; subscription_id: string; family_id: string; family_name: string | null; child_name: string | null; teacher_name: string; month: string; memorized_from: string | null; memorized_to: string | null; rating: number; surah_completed: number; teacher_notes: string | null; support_points: string | null; next_month_plan: string | null; content_state: 'draft' | 'approved'; send_state: 'not_sent' | 'sent' | 'failed'; version: number; submitted_at: string; sent_to_parent_at: string | null; updated_at: string }
@@ -68,7 +69,7 @@ export function ProgressReports({ me, onOpen }: { me: Me; onOpen: (reportId: str
       {pending.resource.status === 'ready' && (items(pending.resource.data).length === 0 ? <EmptyState message="كل الطلاب ليهم تقرير الشهر ده." /> :
         <ul className="convo-list">{items(pending.resource.data).map(p => <li key={p.subscription_id}><NameText>{p.child_name}</NameText> · {p.teacher_name}
           {/* الشهر لازم يتبعت مع الاشتراك: صفحة التقرير الجديد مبتعرفش الشهر من غيره، والحفظ كان بيترفض (اختبار القبول 7 ديسمبر). */}
-          <button type="button" className="link" disabled={busy} onClick={() => onOpen('new:' + p.subscription_id, pendingMonth)}>اكتب التقرير</button></li>)}</ul>)}
+          <LinkButton type="button" disabled={busy} onClick={() => onOpen('new:' + p.subscription_id, pendingMonth)}>اكتب التقرير</LinkButton></li>)}</ul>)}
     </section>}
     <section><h3>التقارير</h3>
       {!registered && <FilterBar><SearchInput {...searchCfg} />{filters}{actions}</FilterBar>}
@@ -83,7 +84,7 @@ export function ProgressReports({ me, onOpen }: { me: Me; onOpen: (reportId: str
           { key: 'teacher', label: 'المدرس', render: r => <NameText>{r.teacher_name}</NameText> },
           { key: 'state', label: 'الحالة', render: r => <><div className="report-badges"><StatusBadge tone={CONTENT_TONE[r.content_state]}>{CONTENT_LABEL[r.content_state]}</StatusBadge><StatusBadge tone={SEND_TONE[r.send_state]}>{SEND_LABEL[r.send_state]}</StatusBadge></div>
             {r.sent_to_parent_at && <div className="hint">اتبعت {formatInstant(r.sent_to_parent_at)}</div>}</> },
-          { key: 'open', label: '', mobileLabel: null, render: r => <div className="screen-actions"><button type="button" className="link" onClick={() => onOpen(r.id)}>{r.content_state === 'draft' ? 'فتح وكتابة' : 'فتح التقرير'}</button></div> },
+          { key: 'open', label: '', mobileLabel: null, render: r => <div className="screen-actions"><LinkButton type="button" onClick={() => onOpen(r.id)}>{r.content_state === 'draft' ? 'فتح وكتابة' : 'فتح التقرير'}</LinkButton></div> },
         ]} />}
       {!registered && cursorPager && <CursorPager {...cursorPager} className="screen-actions" previousClassName="link" nextClassName="link" reasonPrefix="progress" />}
     </section>

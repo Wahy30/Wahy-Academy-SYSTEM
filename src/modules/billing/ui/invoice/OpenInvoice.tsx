@@ -8,6 +8,7 @@ import { PACKAGE_LABELS } from '../../../subscriptions/keys';
 import { invoiceDocument, type InvoiceDocument } from '../client';
 import { loadAcademy, loadLogo } from './academy';
 import { FAMILY_NAME_UNAVAILABLE_NOTE, FamilyNameUnavailableError, buildStoredInvoiceModel, invoiceFileName, NO_ACADEMY, renderInvoicePng, shareOrDownload, type AcademyInfo, type InvoiceLang } from './invoice-image';
+import { LinkButton } from '../../../../web/actions';
 
 /** فتح الفاتورة / صورة: بتتجاب من السيرفر وتتبني من السجل المخزن، وبتشتغل لأي فاتورة صادرة. المسودة بتتوضح برسالة بدل صورة. */
 export function OpenInvoice({me,id,onClose,onEditDraft}:{me:Me;id:string;onClose:()=>void;onEditDraft?:(familyId:string,draftId:string)=>void}){
@@ -33,6 +34,6 @@ export function OpenInvoice({me,id,onClose,onEditDraft}:{me:Me;id:string;onClose
     {file&&<img className="open-invoice-image" src={file.url} alt="معاينة صورة الفاتورة" style={{maxWidth:'100%'}}/>}
     {note&&<p role="status">{note}</p>}
     {!file&&draft===null&&<button type="button" className="billing-secondary" disabled={busy} onClick={()=>setRetry(r=>r+1)}>حاول تاني</button>}
-    <div className="screen-actions">{draft!==null&&draftFam&&onEditDraft&&me?.user&&canOpenPage(me,'issueInvoice')?<button type="button" className="primary-action" onClick={()=>onEditDraft(draftFam,id)}>فتح شاشة إصدار الفاتورة</button>:null}{draft===null&&<ActionButton shape="legacy" reasonVisible={false} className="primary-action" label="حفظ ومشاركة الصورة" action={{ visible: true, allowed: !(!file) }} onClick={saveShare} />}{draft===null&&<ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label="حفظ أو مشاركة نسخة للطباعة" action={{ visible: true, allowed: !(!file) }} onClick={savePdf} />}{note.startsWith('تعذر فتح')&&<button type="button" className="link" onClick={()=>setRetry(n=>n+1)}>إعادة المحاولة</button>}<button type="button" className="link" onClick={onClose}>إغلاق</button></div>
+    <div className="screen-actions">{draft!==null&&draftFam&&onEditDraft&&me?.user&&canOpenPage(me,'issueInvoice')?<button type="button" className="primary-action" onClick={()=>onEditDraft(draftFam,id)}>فتح شاشة إصدار الفاتورة</button>:null}{draft===null&&<ActionButton shape="legacy" reasonVisible={false} className="primary-action" label="حفظ ومشاركة الصورة" action={{ visible: true, allowed: !(!file) }} onClick={saveShare} />}{draft===null&&<ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label="حفظ أو مشاركة نسخة للطباعة" action={{ visible: true, allowed: !(!file) }} onClick={savePdf} />}{note.startsWith('تعذر فتح')&&<LinkButton type="button" onClick={()=>setRetry(n=>n+1)}>إعادة المحاولة</LinkButton>}<LinkButton type="button" onClick={onClose}>إغلاق</LinkButton></div>
   </Dialog>;
 }

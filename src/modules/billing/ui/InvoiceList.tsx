@@ -16,7 +16,7 @@ import { moneyText } from './money';
 import { ReturnedVoidNote, UnavailableInline, noInvoiceReference, settlementLabels } from './parts';
 import { Money } from '../../../shared/ui/MoneyView';
 import { StatusPill } from '../../../web/status/StatusPill';
-import { ActionButton, AddButton, LOCAL_ACTION } from '../../../web/actions';
+import { LinkButton, ActionButton, AddButton, LOCAL_ACTION } from '../../../web/actions';
 import { settlementPillTone } from '../ribbon-state';
 // مصدر واحد لنص التسوية ودرجتها: الحقل المشتق (`settlement`) لو موجود، وإلا تسمية الحالة القديمة
 // (ردود قديمة من غير `settlement`) — عشان الشارة والعمود والتجميع ما يختلفوش على نفس السطر.
@@ -156,16 +156,16 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
       return <div className="billing-cell">
         {/* المسودة اللي لسه من غير رقم: الحالة عندها عمودها بالبادج، فمفيش كلمة «مسودة» تتكرر هنا (ملاحظة أحمد 4 ديسمبر) */}
         {r.kind === 'draft'
-          ? (v.reference !== 'مسودة' ? <button type="button" className="link billing-invoice-link" onClick={() => onEditDraft(r.draft.family_id, r.draft.id)}><bdi dir="ltr">{v.reference}</bdi></button> : null)
-          : <button type="button" className="link billing-invoice-link" onClick={() => onOpenInvoice(r.inv.id)}>فاتورة <bdi dir="ltr">{v.reference}</bdi></button>}
+          ? (v.reference !== 'مسودة' ? <LinkButton type="button" className="billing-invoice-link" onClick={() => onEditDraft(r.draft.family_id, r.draft.id)}><bdi dir="ltr">{v.reference}</bdi></LinkButton> : null)
+          : <LinkButton type="button" className="billing-invoice-link" onClick={() => onOpenInvoice(r.inv.id)}>فاتورة <bdi dir="ltr">{v.reference}</bdi></LinkButton>}
         {r.kind === 'draft' ? (r.draft.returned && <span className="billing-note"> · رجعت لمسودة</span>) : <ReturnedVoidNote row={r.inv}/>}
       </div>;
     } },
     { key: 'family', label: 'الأسرة', sortable: true, grow: true, render: r => {
       const v = value(r);
       return r.kind === 'draft'
-        ? <button type="button" className="link billing-family billing-heading-link" onClick={() => onEditDraft(r.draft.family_id, r.draft.id)}>{v.family}</button>
-        : <button type="button" className="link billing-family billing-heading-link" onClick={() => onOpenInvoice(r.inv.id)}>{v.family}</button>;
+        ? <LinkButton type="button" className="billing-family billing-heading-link" onClick={() => onEditDraft(r.draft.family_id, r.draft.id)}>{v.family}</LinkButton>
+        : <LinkButton type="button" className="billing-family billing-heading-link" onClick={() => onOpenInvoice(r.inv.id)}>{v.family}</LinkButton>;
     } },
     { key: 'due_date', label: 'الاستحقاق', sortable: true, render: r => formatDate(value(r).due, 'مش محدد') },
     { key: 'total', label: 'قيمة الفاتورة', align: 'end', sortable: true, render: r => { const v = value(r); return <Money amount={v.total} currency={v.currency}/>; } },
@@ -292,7 +292,7 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
     {status === 'draft' && draftsRes.resource.status === 'loading' && <LoadingState />}
     {status === 'draft' && draftsRes.resource.status === 'error' &&
       <ErrorState code={draftsRes.resource.code} read network={draftsRes.resource.network} retry={draftsRes.reload} />}
-    {selected.length > 0 && <p className="hint" role="status">{selected.length} محددة. <button type="button" className="link" onClick={() => setSelected([])}>إلغاء التحديد</button></p>}
+    {selected.length > 0 && <p className="hint" role="status">{selected.length} محددة. <LinkButton type="button" onClick={() => setSelected([])}>إلغاء التحديد</LinkButton></p>}
     {status === 'draft' && draftList.length > 0 && <p className="hint">المسودات مش محسوبة في إجمالي الفواتير.</p>}
     {(page || status === 'draft') && <ListView
       label={status === 'draft' ? 'مسودات' : 'الفواتير'}

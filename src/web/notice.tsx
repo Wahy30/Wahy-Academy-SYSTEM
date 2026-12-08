@@ -1,6 +1,7 @@
 // إشعارات الشاشة (مرحلة D): منطقة واحدة للنجاح ومنطقة واحدة للفشل بدل رسالة محلية في كل شاشة.
 // النجاح role="status" (بيتقال من غير مقاطعة)، والفشل role="alert" (لازم يتقال فورًا) — ومفيش اتنين في نفس الوقت.
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { LinkButton } from '../web/actions';
 
 export type NoticeKind = 'success' | 'error';
 export type NoticeItem = { id: number; kind: NoticeKind; text: string };
@@ -9,7 +10,7 @@ export type NoticeItem = { id: number; kind: NoticeKind; text: string };
 export function NoticeLine({ kind, text, onDismiss }: { kind: NoticeKind; text: string; onDismiss?: () => void }) {
   return <p role={kind === 'error' ? 'alert' : 'status'} className={kind === 'error' ? 'error' : 'note'} data-notice={kind}>
     {text}
-    {onDismiss && <button type="button" className="link" aria-label="إغلاق الرسالة" onClick={onDismiss}>إغلاق</button>}
+    {onDismiss && <LinkButton type="button" aria-label="إغلاق الرسالة" onClick={onDismiss}>إغلاق</LinkButton>}
   </p>;
 }
 

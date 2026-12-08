@@ -9,7 +9,7 @@ import { useToolbar } from '../../../web/shell/ControlPanel';
 import { PERMISSION_AREA, PERMISSION_LABELS, PERMISSIONS, PERMISSIONS_NO_EFFECT, PERMISSION_LOCKS, PERMISSION_NO_EFFECT_REASON, PERMISSION_WARNINGS, ROLE_GRANTS, type Permission, type Scope } from '../../../contracts/permissions';
 import { ROLES, type Role } from '../../../contracts/types';
 import { CheckField, FormNotices, type FormNoticeTone } from '../../../web/form';
-import { ActionButton, LOCAL_ACTION } from '../../../web/actions';
+import { LinkButton, ActionButton, LOCAL_ACTION } from '../../../web/actions';
 import { useConfirm } from '../../../web/dialog';
 import './permissions.css';
 import { LabelSelect } from '../../../web/components';
@@ -160,16 +160,16 @@ export function Permissions({ me }: { me: Me }) {
     <section className="card perm-roles" aria-label="أدوار الصلاحيات">
       <h3>أدوار الصلاحيات</h3>
       {/* تحت ٧٢٠px الشريط بيتقفل ورا الزرار ده — فوقها الشريط مفتوح دايمًا (الزرار مخفي بالـCSS). */}
-      <button type="button" className="link perm-roles-toggle" aria-expanded={rolesOpen} aria-controls="perm-roles-list" onClick={() => setRolesOpen(o => !o)}>
+      <LinkButton type="button" className="perm-roles-toggle" aria-expanded={rolesOpen} aria-controls="perm-roles-list" onClick={() => setRolesOpen(o => !o)}>
         {rolesOpen ? 'إخفاء' : 'إظهار'} ({ROLES.length} أدوار{rolesWithOverrides ? ' — ' + rolesWithOverrides + ' عليهم استثناءات' : ' — كلهم زي الافتراضي'})
-      </button>
+      </LinkButton>
       <ul id="perm-roles-list" className={rolesOpen ? 'perm-roles-list is-open' : 'perm-roles-list'}>
         {ROLES.map(r => {
           const impact = resetImpact(current[r] ?? {}, view.defaults[r] ?? {});
           return <li key={r}>
             <span className="perm-roles-name">{ROLE_LABEL[r]}</span>
             {impact.cells > 0 && canEdit
-              ? <button type="button" className="link perm-reset-role" disabled={busy} onClick={() => void askReset(r)}>إرجاع دور {ROLE_LABEL[r]} للافتراضي</button>
+              ? <LinkButton type="button" className="perm-reset-role" disabled={busy} onClick={() => void askReset(r)}>إرجاع دور {ROLE_LABEL[r]} للافتراضي</LinkButton>
               : <span className="hint">{impact.cells > 0 ? 'عليه استثناءات محفوظة — الإرجاع للمالك.' : 'زي الافتراضي — مفيش استثناء بيفرق.'}</span>}
           </li>;
         })}

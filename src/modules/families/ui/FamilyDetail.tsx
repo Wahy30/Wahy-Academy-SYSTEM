@@ -24,6 +24,7 @@ import { ChatterAside } from '../../chatter/ui/ChatterAside';
 import { canReadChatter } from '../../chatter/ui/Chatter';
 import { FormViewLayout, FormSheet } from '../../../web/form';
 import { changeFamily, editFamily, getFamily, readFamilies, seePhones, versioned, PRIORITY_LABELS, type Change, type FamilyLabels } from './client';
+import { LinkButton } from '../../../web/actions';
 // مقياس 7 ديسمبر: المراحل مسار مش حالة — كلها محايد، والمراحل المكتملة بس تيل.
 const STAGE_TONES: Record<string, 'neutral' | 'info'> = { paid: 'info', active: 'info' };
 
@@ -64,7 +65,7 @@ export function FamilyDetail({me,id,labels,onBack,onOpenInvoice,onOpenStatement}
     }
     if(result.status==='error'){setNotice(result.message);if(result.code==='conflict'){edit.closePanel();reload();}}
   }
-  return <section><FormViewLayout record aside={resource.status==='ready'&&canReadChatter(me,'family')&&<ChatterAside me={me} entityType="family" entityId={id}/>}><FormSheet><div className="screen-actions"><button className="link" type="button" disabled={mutation.pending} onClick={onBack}>رجوع للأسر</button><button className="link" type="button" disabled={mutation.pending||mutation.uncertain} onClick={()=>{setNotice(null);edit.closePanel();reload();}}>تحديث بطاقة الأسرة</button></div>
+  return <section><FormViewLayout record aside={resource.status==='ready'&&canReadChatter(me,'family')&&<ChatterAside me={me} entityType="family" entityId={id}/>}><FormSheet><div className="screen-actions"><LinkButton type="button" disabled={mutation.pending} onClick={onBack}>رجوع للأسر</LinkButton><LinkButton type="button" disabled={mutation.pending||mutation.uncertain} onClick={()=>{setNotice(null);edit.closePanel();reload();}}>تحديث بطاقة الأسرة</LinkButton></div>
     {notice&&!duplicateName&&<p className="note" role="status">{notice}</p>}
     {duplicateName&&!mutation.pending&&<p className="hint" role="status">الاسم متكرر — الإضافة محتاجة تأكيدك.</p>}
     {mutation.uncertain&&<ErrorState code={mutation.code ?? 'result_uncertain'}/>}

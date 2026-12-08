@@ -16,6 +16,7 @@ import { validAssignee } from './client';
 import { Pager } from '../../../web/control-panel/Pager';
 import { TextField } from '../../../web/form';
 import { LabelSelect } from '../../../web/components';
+import { LinkButton } from '../../../web/actions';
 
 interface FieldProps {me:Me;value:string;onChange:(value:string)=>void;busy:boolean}
 interface Choice {id:string;name:string}
@@ -33,7 +34,7 @@ export function AssigneeField({me,scope,value,onChange,busy}:FieldProps&{scope:T
     {allowed&&resource.status==='loading'&&<LoadingState/>}
     {allowed&&resource.status==='error'&&<ErrorState message={resource.message} retry={busy?undefined:reload}/>}
     <TextField label="مرجع حساب المسؤول" dir="ltr" autoComplete="off" maxLength={128} value={value} disabled={busy} reason={busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} onChange={v=>onChange(v.trim())} />
-    <button className="link" type="button" disabled={busy} onClick={()=>onChange(me.user.id)}>اختيار حسابي</button>
+    <LinkButton type="button" disabled={busy} onClick={()=>onChange(me.user.id)}>اختيار حسابي</LinkButton>
     {!allowed&&<p className="hint">استخدم مرجع حساب الموظف أو اختار حسابك. صلاحية دليل المستخدمين زي ما هي.</p>}
     <p className="hint">السيستم بيتحقق من نشاط الحساب وصلاحية استلام المهمة.</p>
   </div>;

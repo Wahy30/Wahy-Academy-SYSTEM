@@ -18,7 +18,7 @@ export function MappingEditor({sheets,selections,userId,onChange}:{sheets:Sheet[
     {kind==='subscriptions'&&<><LabelSelect label="وحدة المبلغ" emptyLabel="اختار صراحة" value={m.moneyUnit} onChange={v=>change({moneyUnit:v as typeof m.moneyUnit})} options={[{key:'major',label:'وحدة العملة الأساسية (دولار / جنيه)'},{key:'minor',label:'وحدة صغرى (سنت / قرش)'}]}/><LabelSelect label="صيغة تاريخ البداية" emptyLabel="اختار صراحة" value={m.dateFormat} onChange={v=>change({dateFormat:v as typeof m.dateFormat})} options={[{key:'iso',label:'YYYY-MM-DD (نص)'},{key:'excel',label:'Excel Date'}]}/><p className="hint">المواعيد: قائمة JSON بمفاتيح weekday (0 = الأحد) و start_local (HH:MM). المنطقة الزمنية من الملف.</p></>}
     {kind==='teachers'&&<LabelSelect label="صيغة المواد واللغات" emptyLabel="اختار لو الحقول مربوطة" value={m.listFormat} onChange={v=>change({listFormat:v as typeof m.listFormat})} options={[{key:'json',label:'قائمة JSON'},{key:'comma',label:'مفاتيح بفاصلة إنجليزية'}]}/>}
     {kind==='families'&&<p className="hint">التليفون نص، وتاريخ الخطوة القادمة بصيغة ISO مع Z أو فرق توقيت صريح.</p>}
-    <div className="import-actions"><button type="button" onClick={()=>setMessage(saveMapping(userId,m)?'اتحفظ الربط محليًا.':'مش قادر أحفظ الربط.')}>حفظ الربط</button><button type="button" onClick={()=>{const saved=loadMapping(userId,kind,m.width);if(saved){update(kind,{...s,mapping:saved});setMessage('اتحمّل الربط، راجعه قبل المعاينة.');}else setMessage('مفيش ربط متوافق محفوظ.');}}>تحميل الربط</button><button type="button" className="link" onClick={()=>{deleteMapping(userId,kind);setMessage('اتمسح الربط المحفوظ.');}}>مسح المحفوظ</button></div></>}
+    <div className="import-actions"><button type="button" onClick={()=>setMessage(saveMapping(userId,m)?'اتحفظ الربط محليًا.':'مش قادر أحفظ الربط.')}>حفظ الربط</button><button type="button" onClick={()=>{const saved=loadMapping(userId,kind,m.width);if(saved){update(kind,{...s,mapping:saved});setMessage('اتحمّل الربط، راجعه قبل المعاينة.');}else setMessage('مفيش ربط متوافق محفوظ.');}}>تحميل الربط</button><LinkButton type="button" onClick={()=>{deleteMapping(userId,kind);setMessage('اتمسح الربط المحفوظ.');}}>مسح المحفوظ</LinkButton></div></>}
     </fieldset>;})}{message&&<p role="status">{message}</p>}</section>;
 }
 
@@ -35,6 +35,7 @@ import { ScreenContainer } from '../../../web/ViewContainer';
 import { TextField } from '../../../web/form';
 import { usePanelHistory } from '../../../web/use-panel-history';
 import { useConfirm } from '../../../web/dialog';
+import { LinkButton } from '../../../web/actions';
 
 
 export default function Wizard({userId}:{userId:string}){
@@ -108,7 +109,7 @@ export default function Wizard({userId}:{userId:string}){
     {session?<p>رقم الاستيراد: <code dir="ltr">{session}</code></p>:<><TextField label="رقم الاستيراد" dir="ltr" value={lookup} disabled={busy||!!preview} reason={busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : preview ? 'فيه معاينة مفتوحة — اقفلها الأول عشان تغيّر رقم الاستيراد.' : null} onChange={v=>{setLookup(v);setLookupError('');}} maxLength={80} />{lookupError&&<p className="error" role="alert">{lookupError}</p>}</>}
     {/* B8-12: أول شرط ناقص بس. */}
     {reportReason && <DisabledReason id="import-report-reason">{reportReason}</DisabledReason>}
-    <div className="import-actions"><ActionButton shape="legacy" reasonVisible={false} label="فتح / تحديث التقرير" action={{ visible: true, allowed: !(busy||(!session&&!validImportId(lookup.trim()))||(!session&&!!preview)) }} onClick={()=>fetchReport()} /><button className="link" disabled={busy||uncertainCreate} onClick={clearAll}>مسح الشاشة وبدء جلسة جديدة</button></div></section>
+    <div className="import-actions"><ActionButton shape="legacy" reasonVisible={false} label="فتح / تحديث التقرير" action={{ visible: true, allowed: !(busy||(!session&&!validImportId(lookup.trim()))||(!session&&!!preview)) }} onClick={()=>fetchReport()} /><LinkButton disabled={busy||uncertainCreate} onClick={clearAll}>مسح الشاشة وبدء جلسة جديدة</LinkButton></div></section>
     {report&&<ImportReport report={report} busy={busy} onNext={()=>{if(report.next)fetchReport(report.next);}} onRefresh={()=>fetchReport()}/>}
   </ScreenContainer>;
 }

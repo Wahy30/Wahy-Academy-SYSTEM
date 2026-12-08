@@ -5,6 +5,7 @@ import { api } from '../../../web/api';
 import { useResource, type Resource } from '../../../web/useResource';
 import { formatDate, formatInstant } from '../../../web/format';
 import { StatusPill, type StatusTone } from '../../../web/status/StatusPill';
+import { LinkButton } from '../../../web/actions';
 
 export type IntegrationKey = 'respondio' | 'metaSpend' | 'metaCapi' | 'paypal' | 'gmail' | 'drive';
 export type Tone = 'ok' | 'warn' | 'off' | 'error';
@@ -100,7 +101,7 @@ function IntegrationCard({ item, selected, onManage }: { item: (typeof INTEGRATI
       {health ? <StatusPill tone={INTEGRATION_TONES[health.tone]} title={TONE_LABEL[health.tone]}>{health.label}</StatusPill> : <span className="integration-chip" role="status">جارٍ التحميل…</span>}
     </header>
     <p className="hint">{item.purpose}</p>
-    {resource.status === 'error' && <p className="integration-detail" role="alert">{resource.message} <button type="button" className="link" onClick={reload}>حاول تاني</button></p>}
+    {resource.status === 'error' && <p className="integration-detail" role="alert">{resource.message} <LinkButton type="button" onClick={reload}>حاول تاني</LinkButton></p>}
     {health?.detail && <p className="integration-detail">{health.detail}</p>}
     <button type="button" className={selected ? 'config-secondary' : undefined} aria-pressed={selected} aria-label={`إدارة ربط ${item.name}`} onClick={onManage}>{selected ? 'مفتوح تحت' : 'إدارة'}</button>
   </article>;

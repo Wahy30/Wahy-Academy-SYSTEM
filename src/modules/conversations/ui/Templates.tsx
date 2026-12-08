@@ -7,6 +7,7 @@ import { TextArea, TextField } from '../../../web/form';
 import { CATEGORY_LABELS, templateLabel, useAct, type Template, items } from './shared';
 import { loadLabels, type Label } from '../../../web/labels';
 import { usePanelHistory } from '../../../web/use-panel-history';
+import { LinkButton } from '../../../web/actions';
 
 export function Templates() {
   const { resource, reload } = useResource<{ items: Template[] }>('templates-all', s => api('GET', '/conversations/templates?all=1', undefined, s));
@@ -42,8 +43,8 @@ export function Templates() {
       <ul className="convo-list">{shown.map(t => <li key={t.id}>{templateLabel(t, stageLabels)} · {t.provider_name ? <bdi dir="ltr">{t.provider_name}</bdi> : 'مش مربوط'}{!t.active && ' · مقفول'}
         <div className="hint">مفتاح الخطوة: <bdi dir="ltr">{t.step_key}</bdi> · الفئة: {CATEGORY_LABELS[t.category] ?? t.category} · اللغة: <bdi dir="ltr">{t.language}</bdi></div>
         <div className="hint"><bdi dir="auto">{t.body}</bdi></div>
-        <button type="button" className="link" disabled={busy} onClick={() => (edit.open === t.id ? edit.closePanel() : openEdit(t))}>{edit.open === t.id ? 'إلغاء التعديل' : 'تعديل'}</button>
-        <button type="button" className="link" disabled={busy} onClick={() => void act('PATCH', '/conversations/templates/' + encodeURIComponent(t.id), { active: !t.active, expected_updated_at: t.updated_at }, 'اتحفظ.')}>{t.active ? 'قفل' : 'تفعيل'}</button>
+        <LinkButton type="button" disabled={busy} onClick={() => (edit.open === t.id ? edit.closePanel() : openEdit(t))}>{edit.open === t.id ? 'إلغاء التعديل' : 'تعديل'}</LinkButton>
+        <LinkButton type="button" disabled={busy} onClick={() => void act('PATCH', '/conversations/templates/' + encodeURIComponent(t.id), { active: !t.active, expected_updated_at: t.updated_at }, 'اتحفظ.')}>{t.active ? 'قفل' : 'تفعيل'}</LinkButton>
         {edit.open === t.id && <form noValidate className="convo-send" onSubmit={e => void saveEdit(e, t)}>
           <LabelSelect label="الفئة" value={eCategory} disabled={busy} allowEmpty={false} onChange={setECategory} options={Object.entries(CATEGORY_LABELS).map(([k, l]) => ({key:k,label:l}))} />
           <TextField label="اسم القالب في respond.io" dir="ltr" value={eProvider} pattern="[a-z0-9_]{1,120}" disabled={busy} onChange={setEProvider} />

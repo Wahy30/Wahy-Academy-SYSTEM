@@ -15,6 +15,7 @@ import './conversations.css';
 import { RefreshButton } from '../../../web/actions/RefreshButton';
 import { TextArea, TextField } from '../../../web/form';
 import { usePanelHistory } from '../../../web/use-panel-history';
+import { LinkButton } from '../../../web/actions';
 // مقياس 7 ديسمبر: مسودة محايد · اتوافق تيل · بتتبعت أصفر · خلصت أخضر · اتلغت أحمر.
 const BROADCAST_TONES: Record<string, 'neutral' | 'info' | 'warning' | 'success' | 'danger'> = { draft: 'neutral', approved: 'info', sending: 'warning', done: 'success', cancelled: 'danger' };
 
@@ -107,7 +108,7 @@ export function Broadcasts({ me }: { me: Me }) {
           {key:'status',label:'الحالة',render:b=><StatusBadge tone={BROADCAST_TONES[b.status]}>{STATUS[b.status] ?? 'مش معروف'}</StatusBadge>},
           {key:'result',label:'اتبعت / اتستبعد / فشل',mobileLabel:'النتيجة',render:b=><>{ltrIsolate(`${b.sent_count} / ${b.skipped_count} / ${b.failed_count}`)} من {ltrIsolate(b.recipients_count)}</>},
           {key:'created',label:'تاريخ الإنشاء',render:b=>formatInstant(b.created_at)},
-          {key:'action',label:'',mobileLabel:null,render:b=><button type="button" className="link" onClick={()=>setOpen(open===b.id?null:b.id)}>{open===b.id?'قفل':'تفاصيل'}</button>}
+          {key:'action',label:'',mobileLabel:null,render:b=><LinkButton type="button" onClick={()=>setOpen(open===b.id?null:b.id)}>{open===b.id?'قفل':'تفاصيل'}</LinkButton>}
         ]}/>)}
       {open && <BroadcastDetail key={open} id={open} approver={approver} act={act} busy={busy} />}
     </section>

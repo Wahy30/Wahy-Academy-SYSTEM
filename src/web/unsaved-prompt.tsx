@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { LinkButton } from '../web/actions';
 /** B8-03 / B8-14: سؤال التغييرات غير المحفوظة قبل الانتقال بين التابات. بدون تغيير الانتقال حر. */
 export const UNSAVED_QUESTION = 'في تغييرات لسه ما اتحفظتش. تحفظها قبل ما تنتقل؟';
 export function UnsavedPrompt({ busy = false, canSave = true, saveNote, onSave, onDiscard, onStay }: { busy?: boolean; canSave?: boolean; saveNote?: string; onSave: () => void; onDiscard: () => void; onStay: () => void }) {
@@ -10,7 +11,7 @@ export function UnsavedPrompt({ busy = false, canSave = true, saveNote, onSave, 
     <div className="screen-actions">
       {canSave && <button type="button" className="primary-action" disabled={busy} onClick={onSave}>حفظ وانتقال</button>}
       <button type="button" disabled={busy} onClick={onDiscard}>انتقال من غير حفظ</button>
-      <button type="button" className="link" disabled={busy} onClick={onStay}>فضل هنا</button>
+      <LinkButton type="button" disabled={busy} onClick={onStay}>فضل هنا</LinkButton>
     </div>
   </div>;
 }

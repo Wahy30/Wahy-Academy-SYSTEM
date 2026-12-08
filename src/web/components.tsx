@@ -61,6 +61,7 @@ export function FilterBar({ children }: { children: ReactNode }) { return <div c
 /** خمس درجات معنى لكل السيستم (قرار ٨ ديسمبر ٢٠٢٦): أخضر = شغال/خلص · أصفر = محتاج انتباه · أحمر = ملغي/مرفوض · أزرق = معلوماتي · رمادي = محايد/لسه. */
 export type { BadgeTone } from './status/tones';
 import type { BadgeEmphasis, BadgeSize, BadgeTone } from './status/tones';
+import { LinkButton } from '../web/actions';
 /**
  * الشارة الواحدة: خمس درجات وثلاث أحجام، واللون من tokens.css — مفيش لون شارة في أي شاشة.
  * soft هو الافتراضي في كل مكان. `emphasis="solid"` محجوز لحالة السجل في هيدره: واحدة في الصفحة،
@@ -157,8 +158,8 @@ export function ErrorState(props: ErrorStateCode | ErrorStateCause | ErrorStateM
     <p>{text}</p>
     {detail && detail.trim() && detail.trim() !== text && <p className="screen-error-detail">{detail}</p>}
     {steps.length > 0 && <ol className="screen-error-steps">{steps.map((step, i) => <li key={i}>{step}</li>)}</ol>}
-    {retry && <button type="button" className="link" onClick={retry}>{RETRY_LABEL}</button>}
-    <button type="button" className="link" aria-label="إغلاق التنبيه" onClick={() => setClosed(true)}>إغلاق</button>
+    {retry && <LinkButton type="button" onClick={retry}>{RETRY_LABEL}</LinkButton>}
+    <LinkButton type="button" aria-label="إغلاق التنبيه" onClick={() => setClosed(true)}>إغلاق</LinkButton>
   </div>;
 }
 /** صفحة/قسم مش متاح (بند ٤، ٨ ديسمبر ٢٠٢٦): صيغة واحدة لكل بلوك صلاحية في السيستم — السبب، وإيه اللي محتاجه

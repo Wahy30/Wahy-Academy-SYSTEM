@@ -16,6 +16,7 @@ import { PageHeader, DateField, EmptyState, ErrorState, FilterBar, LabelSelect, 
 import { AMOUNT_MISMATCH_CODES } from '../../../shared/reconciliation-codes';
 import { ScreenContainer } from '../../../web/ViewContainer';
 import { FormNotices, TextField } from '../../../web/form';
+import { LinkButton } from '../../../web/actions';
 
 export const REPORT_LABELS: Record<ReportKind, string> = { trial_balance: 'ميزان المراجعة', income_statement: 'الأرباح والخسائر', cash_movements: 'حركة النقدية', balances: 'الأرصدة' };
 const SOURCES: Record<string, string> = { invoice: 'فواتير', payment: 'دفعات', refund: 'مرتجعات', credit_note: 'إشعارات دائنة', credit_application: 'استخدام رصيد', payment_reversal: 'عكس دفعة', expense: 'مصروفات', expense_payment: 'سداد مصروفات', payroll_accrual: 'استحقاق مدرسين', payroll_payment: 'صرف مرتبات', ad_spend: 'صرف إعلاني' };
@@ -116,7 +117,7 @@ function reportColumns(kind:ReportKind,cur:Cur,open:string|null,setOpen:(key:str
   const amount=(key:'debit'|'credit'|'revenue'|'expense'|'cash_in'|'cash_out'|'cash_net'|'normal_balance',label:string):ListColumn<ReportRow>=>({key,label,headerScope:'col',render:row=><Money amount={row[key]} currency={cur}/>});
   return [...(NUM_COL[kind]?[{key:'number',label:'الرقم',headerScope:'col' as const,dir:'ltr' as const,render:(row:ReportRow)=>row.account_number??'مش متاح'}]:[]),{key:'name',label:'البند',headerScope:'col',rowHeader:true,render:row=>name(row)},
     ...(kind==='trial_balance'?[amount('debit','مدين'),amount('credit','دائن')]:kind==='income_statement'?[amount('revenue','إيراد'),amount('expense','مصروف')]:kind==='cash_movements'?[amount('cash_in','داخل'),amount('cash_out','خارج'),amount('cash_net','الصافي')]:[amount('normal_balance','الرصيد')]),
-    {key:'lines',label:'الأسطر',headerScope:'col',render:row=><button type="button" className="link" title={open===row.key?'اخفاء أسطر القيد':'اعرض أسطر القيد'} aria-label={(open===row.key?'اخفاء أسطر القيد':'اعرض أسطر القيد')+'، '+row.line_count.toLocaleString('en-US')+' سطر'} aria-expanded={open===row.key} onClick={()=>setOpen(open===row.key?null:row.key)}>{row.line_count.toLocaleString('en-US')}</button>}];
+    {key:'lines',label:'الأسطر',headerScope:'col',render:row=><LinkButton type="button" title={open===row.key?'اخفاء أسطر القيد':'اعرض أسطر القيد'} aria-label={(open===row.key?'اخفاء أسطر القيد':'اعرض أسطر القيد')+'، '+row.line_count.toLocaleString('en-US')+' سطر'} aria-expanded={open===row.key} onClick={()=>setOpen(open===row.key?null:row.key)}>{row.line_count.toLocaleString('en-US')}</LinkButton>}];
 }
 function ReportRowDetail({row,cur,onJournal}:{row:ReportRow;cur:Cur;onJournal:(id:string)=>void}){
   return <ul className="billing-settings">
@@ -198,8 +199,7 @@ function PeriodClose({ me }: { me: Me }) {
           {key:'document',label:'المستند',headerScope:'col',dir:'ltr',render:(i:LedgerIssue)=><><bdi dir="ltr" title={i.source_id}>{i.document_ref ?? 'غير متاح'}</bdi>{i.source_type==='ad_spend'&&<AdSpendIssueRow me={me} id={i.source_id}/>}</>},
           // زرار القبول للكودين اللي مالهمش إعادة ترحيل بس، وسبب إلزامي (3–300) قبل ما يتأكد.
           {key:'accept',label:'إجراء',headerScope:'col',render:(i:LedgerIssue)=>canAccept && (AMOUNT_MISMATCH_CODES.includes(i.issue as never) || i.issue==='invalid_source')
-            ? <button type="button" className="link" disabled={acceptBusy} aria-expanded={accepting?.source_id===i.source_id && accepting.issue===i.issue}
-                onClick={() => { setAccepting(accepting?.source_id===i.source_id && accepting.issue===i.issue ? null : i); setAcceptReason(''); }}>قبول البند</button>
+            ? <LinkButton type="button" disabled={acceptBusy} aria-expanded={accepting?.source_id===i.source_id && accepting.issue===i.issue} onClick={() => { setAccepting(accepting?.source_id===i.source_id && accepting.issue===i.issue ? null : i); setAcceptReason(''); }}>قبول البند</LinkButton>
             : <span className="hint">{i.source_type==='payment'?'راجع الدفعة في صفحة الفاتورة اللي عليها الدفعة':i.source_type==='invoice'?'راجع الفاتورة في «فواتير الأسر»':'راجع المستند في شاشته'}</span>},
         ]}/>
         {accepting && <div className="billing-panel-inner" aria-label="قبول بند مطابقة">
@@ -250,7 +250,7 @@ function AdSpendIssueRow({ me, id }: { me: Me; id: string }) {
   const [open, setOpen] = useState(false);
   const { resource, reload } = useResource(open ? 'ad-spend-issue:' + me.user.id + ':' + id : null, (s) => readAdSpendEntry(me, id, s));
   return <div>
-    <button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'اخفاء الصف' : 'عرض الصف'}</button>
+    <LinkButton type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'اخفاء الصف' : 'عرض الصف'}</LinkButton>
     {open && <Result resource={resource} reload={reload}>{(e) => <span className="hint"> · <Money amount={e.amount} currency={e.currency} /> · <bdi dir="ltr">{e.day}</bdi> · {e.account_label} · {e.journal_id === null ? (e.period_locked ? 'مش مترحّل، والشهر مقفول (محتاج تأجيل)' : 'مش مترحّل') : 'مترحّل في ' + (e.posting_date ?? '')}</span>}</Result>}
   </div>;
 }

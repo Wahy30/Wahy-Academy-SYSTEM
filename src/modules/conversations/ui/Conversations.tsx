@@ -14,6 +14,7 @@ import { blockText, CATEGORY_LABELS, MESSAGE_STATUS, templateLabel, useAct, type
 import './conversations.css';
 import { RefreshButton } from '../../../web/actions/RefreshButton';
 import { LabelSelect } from '../../../web/components';
+import { LinkButton } from '../../../web/actions';
 
 interface InboxItem { family_id: string; parent_name: string | null; awaiting_since: string | null; escalated_at: string | null; window_24h_until: string | null; last_client_msg_at: string | null; last_body: string | null; last_direction: string | null; waiting_work_minutes: number | null }
 interface Inbox { sla_minutes: number; items: InboxItem[] }
@@ -48,7 +49,7 @@ export function Conversations({ me, onOpenFamily }: { me: Me; onOpenFamily?: (id
         {key:'last',label:'آخر رسالة',render:i=><bdi dir="auto">{i.last_body ?? 'رسالة ميديا'}</bdi>},
         {key:'waiting',label:'مستني من',render:i=><>{i.waiting_work_minutes == null ? 'مش متاح' : `${i.waiting_work_minutes} دقيقة شغل`}{isLate(i,resource.data.sla_minutes) && <> <StatusBadge tone="warning">متأخر</StatusBadge></>}</>},
         {key:'window',label:'نافذة الرد',render:i=>i.window_24h_until ? formatInstant(i.window_24h_until) : 'مقفول'},
-        {key:'action',label:'',mobileLabel:null,render:i=><button type="button" className="link" onClick={()=>thread.openPanel(i.family_id)}>فتح</button>}
+        {key:'action',label:'',mobileLabel:null,render:i=><LinkButton type="button" onClick={()=>thread.openPanel(i.family_id)}>فتح</LinkButton>}
       ]}/>)}
     {thread.open && <ThreadView key={thread.open} me={me} familyId={thread.open} onClose={() => thread.closePanel()} onOpenFamily={onOpenFamily} />}
   </section>;
@@ -84,7 +85,7 @@ export function ThreadView({ me, familyId, onClose, onOpenFamily }: { me: Me; fa
     <div className="screen-heading"><div><h3 id="thread-h"><NameText>{t.family.parent_name}</NameText></h3>
       {t.phone && <bdi dir="ltr" className="hint">{t.phone}</bdi>} {t.family.contact_opt_out && <StatusBadge tone="neutral">عدم التواصل</StatusBadge>}
       <p className="hint">{t.window_open ? `نافذة الرد مفتوحة لحد ${formatInstant(t.window?.window_72h_until && t.window.window_72h_until > (t.window.window_24h_until ?? '') ? t.window.window_72h_until : t.window?.window_24h_until)}` : 'نافذة الرد مقفولة: قوالب بس.'}{t.us_number && ' · رقم أمريكي: ممنوع القوالب التسويقية برّا نافذة الرد.'}</p></div>
-      <div className="screen-actions">{onOpenFamily && <button type="button" className="link" onClick={() => onOpenFamily(familyId)}>فتح بطاقة الأسرة</button>}<RefreshButton onClick={refresh} target="المحادثة" /><button type="button" className="link" onClick={onClose}>قفل</button></div></div>
+      <div className="screen-actions">{onOpenFamily && <LinkButton type="button" onClick={() => onOpenFamily(familyId)}>فتح بطاقة الأسرة</LinkButton>}<RefreshButton onClick={refresh} target="المحادثة" /><LinkButton type="button" onClick={onClose}>قفل</LinkButton></div></div>
 
     {(t.family.priority_suggested || (writable && aiOn)) && <div className="convo-priority">
       {t.family.priority&&<span>الأولوية الحالية: {PRIORITY[t.family.priority] ?? t.family.priority}</span>}
@@ -112,7 +113,7 @@ export function ThreadView({ me, familyId, onClose, onOpenFamily }: { me: Me; fa
       {aiOn && <div className="convo-drafts"><h4>مسودات المساعد</h4><p className="hint">المساعد بيكتب مسودة بس. مفيش حاجة بتتبعت إلا لما تراجعها وتضغط إرسال.</p>
         <ActionButton shape="legacy" reasonVisible={false} className="link" label="اكتبلي مسودة متابعة" action={{ visible: true, allowed: !(busy) }} onClick={() => void act('POST', '/assistant/families/' + encodeURIComponent(familyId) + '/drafts', {}, 'اتطلبت مسودة. حدّث بعد شوية.')} />
         {draftList.map(d => <div key={d.id} className="sales-row"><div>{d.status === 'pending' ? <span className="hint">بتتكتب…</span> : d.status === 'failed' ? <span className="hint">المساعد معرفش يكتب مسودة.</span> : <bdi dir="auto">{d.body}</bdi>}</div>
-          <div className="screen-actions">{d.status === 'ready' && d.body && <button type="button" className="link" disabled={busy} onClick={() => { setTpl(''); setText(d.body ?? ''); setUsedDraft(d.id); }}>استخدمها</button>}
+          <div className="screen-actions">{d.status === 'ready' && d.body && <LinkButton type="button" disabled={busy} onClick={() => { setTpl(''); setText(d.body ?? ''); setUsedDraft(d.id); }}>استخدمها</LinkButton>}
             {d.status !== 'pending' && <ActionButton shape="legacy" reasonVisible={false} className="link" label="شيلها" action={{ visible: true, allowed: !(busy) }} onClick={() => void act('POST', '/assistant/drafts/' + encodeURIComponent(d.id) + '/close', { status: 'dismissed' }, 'اتشالت المسودة.')} />}</div></div>)}
       </div>}
     </>}

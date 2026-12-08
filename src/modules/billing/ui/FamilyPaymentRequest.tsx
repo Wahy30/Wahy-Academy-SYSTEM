@@ -12,6 +12,7 @@ import { Pager, Result, Table, requestTone, statusLabels } from './parts';
 import { Money } from '../../../shared/ui/MoneyView';
 import { StatusPill } from '../../../web/status/StatusPill';
 import { ListView } from '../../../web/list/ListView';
+import { LinkButton } from '../../../web/actions';
 
 export function FamilyPaymentRequest({ me, family }: { me: Me; family: Family }) {
   if (me.user.role !== 'sales' || !canRequest(me) || !inFamilyScope(me, family) || family.anonymized_at || family.merged_into_id || family.deleted_at) return null;
@@ -39,7 +40,7 @@ function SalesRequest({ me, family }: { me: Me; family: Family }) {
     return (
       <section className="billing-screen billing-panel">
         <h3>طلبات الدفع اللي بعتها</h3>
-        <button type="button" className="link" aria-expanded={history} onClick={() => setHistory((v) => !v)}>طلباتي لهذه الأسرة</button>
+        <LinkButton type="button" aria-expanded={history} onClick={() => setHistory((v) => !v)}>طلباتي لهذه الأسرة</LinkButton>
         {history && <Result resource={list.resource} reload={list.reload}>{rows}</Result>}
       </section>
     );
@@ -52,7 +53,7 @@ function SalesRequest({ me, family }: { me: Me; family: Family }) {
       {open
         ? <PaymentForm me={me} mode="request" fixedFamily={family} onClose={() => setOpen(false)} onSaved={list.reload} />
         : <button type="button" className="primary-action" onClick={() => setOpen(true)}>طلب تسجيل دفعة</button>}
-      <button type="button" className="link" aria-expanded={history} onClick={() => setHistory((v) => !v)}>طلباتي لهذه الأسرة</button>
+      <LinkButton type="button" aria-expanded={history} onClick={() => setHistory((v) => !v)}>طلباتي لهذه الأسرة</LinkButton>
       {history && <Result resource={list.resource} reload={list.reload}>{rows}</Result>}
     </section>
   );

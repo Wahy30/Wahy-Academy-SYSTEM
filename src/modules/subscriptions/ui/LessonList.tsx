@@ -14,6 +14,7 @@ import { TimeSide } from './TimeSide';
 import { StartLessonButton } from './LessonLink';
 import type { Lesson, LessonLabels, LessonQuery, Limited } from './types';
 import { LESSON_STATUS_TONES } from '../keys';
+import { LinkButton } from '../../../web/actions';
 export function LessonFilters({query,labels,own,onApply}:{query:LessonQuery;labels:LessonLabels;own:boolean;onApply:(q:LessonQuery)=>void}){
   const [draft,setDraft]=useState(query),[invalid,setInvalid]=useState(false);
   function update<K extends keyof LessonQuery>(k:K,v:LessonQuery[K]){setDraft(d=>({...d,[k]:v}));}
@@ -41,7 +42,7 @@ export function LessonList({me,data,labels,onOpen,onMore}:{me?:Me;data:Limited<L
   const columns: ListColumn<Lesson>[] = [
     // زي أودو (طلب أحمد 7 ديسمبر): الوقت أول عمود، وشاشة الحصص بتطلب الأحدث الأول.
     {key:'time',label:'الوقت',render:l=>!l.client||l.client.tz!=='Africa/Cairo'?<><span className="cell-main"><TimeSide side={l.cairo}/></span><span className="cell-sub"><TimeSide side={l.client}/></span></>:<TimeSide side={l.cairo}/>},
-    {key:'lesson',label:'الحصة',render:l=>onOpen?<button type="button" className="link ref-link" data-id={l.id} title={rowTitle(l)} aria-label={"فتح "+rowTitle(l)} onClick={()=>onOpen(l)}>{rowTitle(l)}</button>:<span data-id={l.id}>{rowTitle(l)}</span>},
+    {key:'lesson',label:'الحصة',render:l=>onOpen?<LinkButton type="button" className="ref-link" data-id={l.id} title={rowTitle(l)} aria-label={"فتح "+rowTitle(l)} onClick={()=>onOpen(l)}>{rowTitle(l)}</LinkButton>:<span data-id={l.id}>{rowTitle(l)}</span>},
     {key:'family',label:'الأسرة',render:l=>names.family(l.family_id)?.parent_name?<><span className="cell-main"><bdi>{names.family(l.family_id)!.parent_name}</bdi></span><span className="cell-sub" data-id={l.subscription_id}>اشتراك</span></>:<><span className="cell-main">مش متاح</span><span className="cell-sub" data-id={l.subscription_id}>اشتراك</span></>},
     {key:'teacher',label:'المدرس',render:l=>names.teacher(l.teacher_id)?<bdi>{names.teacher(l.teacher_id)}</bdi>:<span data-id={l.teacher_id}>مدرس مش متاح</span>},
     {key:'duration',label:'الدقائق',render:l=>l.duration_min}, {key:'status',label:'الحالة',render:l=><StatusBadge tone={LESSON_STATUS_TONES[l.status]}>{labelFor(labels.lesson_statuses,l.status)}</StatusBadge>},

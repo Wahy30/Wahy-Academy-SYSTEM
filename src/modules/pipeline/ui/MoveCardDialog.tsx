@@ -9,6 +9,7 @@ import { REASONS_BY_STAGE } from '../keys';
 import { canMoveCard, moveBody, moveTargets, type BoardCard, type Column, type MoveBody } from './client';
 import type { StageKey } from '../../../contracts/types';
 import { LabelSelect } from '../../../web/components';
+import { LinkButton } from '../../../web/actions';
 
 export function MoveCardDialog({me,card,columns,busy,onCancel,onMove,onDirtyChange}:{me:Me;card:BoardCard;columns:Column[];busy:boolean;onCancel:()=>void;onMove:(body:MoveBody)=>void;onDirtyChange?:(dirty:boolean)=>void}){
   const [target,setTarget]=useState<StageKey|''>(''),[reason,setReason]=useState(''),[note,setNote]=useState('');
@@ -35,6 +36,6 @@ export function MoveCardDialog({me,card,columns,busy,onCancel,onMove,onDirtyChan
       {catalog&&<LabelSelect label="السبب" required emptyLabel="اختار السبب" value={reason} onChange={setReason} disabled={reasons.resource.status!=='ready'} options={options.map(l=>({key:l.key,label:l.label}))}/>}
       <TextArea className="sales-wide" label="ملاحظة (اختياري)" value={note} maxLength={1000} onChange={setNote} help="متكتبش اسم أو رقم تليفون أو أي بيانات شخصية هنا."/>
     </div></fieldset>{reasons.resource.status==='loading'&&<LoadingState/>}{reasons.resource.status==='error'&&<ErrorState code={reasons.resource.code} read network={reasons.resource.network} retry={reasons.reload}/>}
-    <div className="screen-actions"><button type="submit" className="primary-action" disabled={busy||!valid}>تأكيد النقل</button><button type="button" className="link" disabled={busy} onClick={onCancel}>إلغاء النقل</button></div></form>
+    <div className="screen-actions"><button type="submit" className="primary-action" disabled={busy||!valid}>تأكيد النقل</button><LinkButton type="button" disabled={busy} onClick={onCancel}>إلغاء النقل</LinkButton></div></form>
   </section>;
 }

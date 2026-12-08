@@ -11,7 +11,7 @@ import { invoiceBarSteps, settlementHeadline, settlementText } from '../../settl
 import { invoiceRibbonState, settlementTone } from '../../ribbon-state';
 import { StateRibbon } from '../../../../web/ribbon/StateRibbon';
 import { ReasonedButton } from '../../../../web/disabled-reason';
-import { ActionBar, ActionButton, LOCAL_ACTION, type ActionTone, type ActionView } from '../../../../web/actions';
+import { LinkButton, ActionBar, ActionButton, LOCAL_ACTION, type ActionTone, type ActionView } from '../../../../web/actions';
 import { returnToDraft, validId, draftIssueFailure, canRecord } from '../client';
 import { CONFIRM_CONFLICTS } from './client';
 import { InvoicePrintPages } from './InvoicePrintPages';
@@ -209,7 +209,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
     {/* قاعدة 5 ديسمبر: الفعل اللي الحساب مايقدرش يعمله يختفي مع سطر بيقول مين المسؤول (QA: المحاسب شاف زر تسجيل دفعة وضغطه فرجع 403). */}
     {/* QA 5 ديسمبر: بعد «تأكيد وإصدار» الصفحة بتاخد ثواني لحد ما التحميل يخلص — هيكل تحميل بدل نص «جارٍ تحميل» أو «مش متاح». */}
     {!data && !error && <div className="invoice-skeleton" role="status" aria-busy="true" aria-label="جارٍ تحميل الفاتورة"><span className="invoice-skeleton-bar w40" /><span className="invoice-skeleton-bar w70" /><span className="invoice-skeleton-bar w55" /><span className="invoice-skeleton-bar w90" /><span className="invoice-skeleton-bar w65" /></div>}
-    {error && <><ErrorState code={error.code} detail={error.detail} retry={() => { setTries(t => t + 1); setReload(n => n + 1); }} /><div className="screen-actions"><button type="button" className="link" onClick={onClose}>إغلاق</button></div></>}
+    {error && <><ErrorState code={error.code} detail={error.detail} retry={() => { setTries(t => t + 1); setReload(n => n + 1); }} /><div className="screen-actions"><LinkButton type="button" onClick={onClose}>إغلاق</LinkButton></div></>}
     {data && doc && <div className="wahy-form-content">
       {creditOpen && <form noValidate className="screen-actions" role="group" aria-label="استخدام رصيد الأسرة" onSubmit={e => { e.preventDefault(); const amt = parseMinor(creditAmount); if (amt === null || amt <= 0 || amt > applyCap()) { setFlash('المبلغ لازم يكون أكبر من صفر وفي حدود المتاح.'); return; } const plan = applyPlan(amt); if (!plan.length) { setFlash('مفيش رصيد متاح للتطبيق.'); return; } void act(async () => { let applied = 0; for (const step of plan) { try { await api('POST', '/billing/credit-applications', { origin_id: step.id, invoice_id: id, amount: step.amount, currency, idempotency_key: crypto.randomUUID() }); applied += step.amount; } catch (err) { if (applied > 0) throw new Error('اتطبق ' + (applied / 100).toFixed(2) + ' من ' + (amt / 100).toFixed(2) + ' — الباقي ما اتحفظش. راجع الفاتورة وجرّب تاني.'); throw err; } } }, 'الرصيد اتطبق على الفاتورة.').then(() => { setCreditOpen(false); setCreditAmount(''); }); }}>
         {/* عيب ٧ ديسمبر ٢٠٢٦: القايمة كانت بتعرض كل المصادر بما فيها اللي متاحها 0.00 (وهي مخفية في «أرصدة متاحة»)،
@@ -217,22 +217,22 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
         <p className="hint">{creditLots.length === 1 ? <>المصدر: {creditLots[0]!.reference ?? 'رصيد الأسرة'}، متاح {((creditLots[0]!.available ?? 0) / 100).toFixed(2)} {currency}</> : <>هيتخصم بالترتيب: {applyPlan(parseMinor(creditAmount) ?? 0).map(step => { const lot = creditLots.find(l => l.id === step.id); return (lot?.reference ?? 'رصيد الأسرة') + ' ' + (step.amount / 100).toFixed(2); }).join(' ثم ') || 'غير محدد'}</>}</p>
         <TextField label="المبلغ" ariaLabel="المبلغ من رصيد الأسرة" inputMode="decimal" dir="ltr" value={creditAmount} onChange={setCreditAmount} placeholder="0.00" />
         <button type="submit" className="billing-secondary" disabled={busy} title={busy?'الطلب شغّال…':undefined}>تطبيق الرصيد</button>
-        <button type="button" className="link" onClick={() => setCreditOpen(false)}>تراجع</button>
+        <LinkButton type="button" onClick={() => setCreditOpen(false)}>تراجع</LinkButton>
       </form>}
       {cnOpen && <form noValidate className="screen-actions" role="group" aria-label="إضافة إشعار دائن" onSubmit={e => { e.preventDefault(); const amt = parseMinor(cnAmount); if (!cnData || amt === null || amt <= 0 || amt > cnData.creditable || !cnReason) { setFlash('راجع المبلغ والسبب وحاول تاني.'); return; } void act(() => api('POST', '/billing/credit-notes', { invoice_id: id, amount: amt, currency, reason_code: cnReason, idempotency_key: crypto.randomUUID() }), 'مسودة الإشعار اتحفظت؛ لازم حد تاني يأكدها.').then(() => { setCnOpen(false); setCnAmount(''); }); }}>
         <TextField label="المبلغ" ariaLabel="المبلغ في إشعار دائن" inputMode="decimal" dir="ltr" value={cnAmount} onChange={setCnAmount} placeholder="0.00" />
         <LabelSelect label="السبب" allowEmpty={false} value={cnReason} onChange={setCnReason} options={(cnData?.reasons ?? []).map(r => ({key:r,label:r === 'correction' ? 'تصحيح' : r === 'duplicate' ? 'فاتورة مكررة' : r === 'service_cancelled' ? 'إلغاء الخدمة' : 'سبب تاني'}))}/>
         <button type="submit" className="billing-secondary" disabled={busy} title={busy?'الطلب شغّال…':undefined}>حفظ المسودة</button>
-        <button type="button" className="link" onClick={() => setCnOpen(false)}>تراجع</button>
+        <LinkButton type="button" onClick={() => setCnOpen(false)}>تراجع</LinkButton>
       </form>}
-      {returnOpen && <div className="screen-actions" role="group" aria-label="إرجاع الفاتورة لمسودة"><TextField label="سبب الإرجاع" value={reason} onChange={setReason} /><ActionButton shape="legacy" reasonVisible={false} className="billing-danger" title={busy?'الطلب شغّال…':reason.trim().length<3?'اكتب سبب الإرجاع (٣ حروف على الأقل).':undefined} label="تأكيد الإرجاع لمسودة" action={{ visible: true, allowed: !(reason.trim().length < 3 || busy) }} onClick={() => void act(async () => { const r = await returnToDraft(me, id, reason.trim()); if (onEditDraft) onEditDraft(doc!.family_id, r.draft_id); return r; }, 'الفاتورة رجعت لمسودة.').then(() => { setReturnOpen(false); setReason(''); })} /><button type="button" className="link" onClick={() => setReturnOpen(false)}>تراجع</button></div>}
+      {returnOpen && <div className="screen-actions" role="group" aria-label="إرجاع الفاتورة لمسودة"><TextField label="سبب الإرجاع" value={reason} onChange={setReason} /><ActionButton shape="legacy" reasonVisible={false} className="billing-danger" title={busy?'الطلب شغّال…':reason.trim().length<3?'اكتب سبب الإرجاع (٣ حروف على الأقل).':undefined} label="تأكيد الإرجاع لمسودة" action={{ visible: true, allowed: !(reason.trim().length < 3 || busy) }} onClick={() => void act(async () => { const r = await returnToDraft(me, id, reason.trim()); if (onEditDraft) onEditDraft(doc!.family_id, r.draft_id); return r; }, 'الفاتورة رجعت لمسودة.').then(() => { setReturnOpen(false); setReason(''); })} /><LinkButton type="button" onClick={() => setReturnOpen(false)}>تراجع</LinkButton></div>}
       {deleteOpen && isDraft && <div className="screen-actions" role="group" aria-label="إخفاء المسودة">
         <FormNotices items={[{ key: 'hide-draft', tone: 'neutral', content: 'الإخفاء بيشيل المسودة من القايمة ومش هتظهر تاني. لو عايز يفضل أثرها ظاهر في السجل، استخدم «إلغاء المسودة». في الحالتين بيسيب صف تدقيق باسم اللي عملها والوقت.' }]} />
         <ActionButton shape="legacy" reasonVisible={false} className="billing-danger" label="تأكيد الإخفاء" action={{ visible: true, allowed: !(busy) }} onClick={() => void act(async () => {
           const r = await api<{ deleted?: unknown }>('DELETE', '/billing/invoice-drafts/' + (data as { draft: DraftDoc }).draft.id);
           return r;
         }, 'المسودة اختفت من القايمة.').then(() => { setDeleteOpen(false); onClose(); })} />
-        <button type="button" className="link" onClick={() => setDeleteOpen(false)}>تراجع</button>
+        <LinkButton type="button" onClick={() => setDeleteOpen(false)}>تراجع</LinkButton>
       </div>}
       <div className="invoice-title-wrap">
         <h3>{isDraft ? 'مسودة' : <>فاتورة {ref0 ? <bdi dir="ltr">{ref0}</bdi> : noInvoiceReference}</>}</h3>

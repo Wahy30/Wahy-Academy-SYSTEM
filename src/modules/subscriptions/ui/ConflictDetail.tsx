@@ -15,6 +15,7 @@ import { usePanelHistory } from '../../../web/use-panel-history';
 import { useConfirm } from '../../../web/dialog';
 import type { ConflictAction, ConflictIntent, ConflictResult, ConflictSubscription, LessonConflict } from './types';
 import { conflictTones } from './ConflictList';
+import { LinkButton } from '../../../web/actions';
 type Phase='idle'|'pending'|'uncertain'|'reviewing'|'complete';
 type HookMessage={code?:UiErrorCode;text?:string;detail?:string};
 const errorState=(e:unknown):HookMessage=>{const reason=(e as {reason?:UiErrorCode}).reason;return {code:reason,text:errorText(e)};};
@@ -70,7 +71,7 @@ export function ConflictDetail({me,conflict:c,onBack,onSaved}:{me:Me;conflict:Le
   const allowed=canResolveConflict(me,c);
   async function submit(a:ConflictAction,sub?:ConflictSubscription,teachers?:readonly Teacher[]){if(!allowed||a.action!==kind)return;const result=await mutation.run(c,a,sub,teachers);if(result)onSaved(result);}
   async function review(){const result=await mutation.review();if(result)onSaved(result);}
-  return <section className="card">{dialogNode}<button type="button" className="link" disabled={mutation.locked} onClick={onBack}>رجوع للتضاربات</button><h3>تفاصيل التضارب</h3><dl className="sub-details">
+  return <section className="card">{dialogNode}<LinkButton type="button" disabled={mutation.locked} onClick={onBack}>رجوع للتضاربات</LinkButton><h3>تفاصيل التضارب</h3><dl className="sub-details">
     <dt>الاشتراك</dt><dd data-id={c.subscription_id}>اشتراك مسجل (الرقم الداخلي مخفي)</dd><dt>المدرس</dt><dd data-id={c.teacher_id}>{teacherName?<bdi dir="auto">{teacherName}</bdi>:<span className="muted">اسم المدرس مش متاح</span>}</dd><dt>الموعد الأصلي (القاهرة)</dt><dd><TimeSide side={c.cairo}/></dd><dt>المدة بالدقائق</dt><dd>{c.duration_min}</dd><dt>السبب</dt><dd>{conflictReasons[c.reason_key]}</dd><dt>الحالة</dt><dd><StatusBadge tone={conflictTones[c.status]}>{conflictStatuses[c.status]}</StatusBadge></dd><dt>تاريخ الحل</dt><dd>{formatInstant(c.resolved_at,undefined,'لسه ما اتحلتش')}</dd><dt>طريقة الحل</dt><dd>{c.resolution_key?conflictResolutions[c.resolution_key]:'لسه ما اتحلتش'}</dd>{c.resolved_lesson_id&&<><dt>الحصة الناتجة</dt><dd data-id={c.resolved_lesson_id}>تم إنشاء حصة بديلة</dd></>}</dl>
     {allowed&&!kind&&<div className="screen-actions">{resolutionActions.map(([k,label])=><button type="button" key={k} disabled={mutation.locked} onClick={()=>{setKind(k);kindPanel.openPanel(k);}}>{label}</button>)}</div>}
     {allowed&&kindPanel.open!==null&&kind&&<ConflictResolutionForm key={kind} me={me} conflict={c} kind={kind} locked={mutation.locked} onSubmit={(a,s,t)=>void submit(a,s,t)} onCancel={()=>{kindPanel.closePanel();setKind(null);}} onDirtyChange={setFormDirty}/>}

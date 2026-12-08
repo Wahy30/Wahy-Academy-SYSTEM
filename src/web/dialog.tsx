@@ -2,6 +2,7 @@
 // عشان التأكيد يبقى جزء من الشاشة: اسم اللي بيتأثر، سبب مكتوب لما العملية محتاجة توثيق، وإرجاع الفوكس لمكانه.
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { TextField } from './form/TextField';
+import { LinkButton } from '../web/actions';
 
 export type DialogProps = { title: ReactNode; children?: ReactNode; actions?: ReactNode; onClose: () => void; busy?: boolean; className?: string; ariaLabel?: string };
 
@@ -57,12 +58,12 @@ export function useConfirm() {
   const node = request?.kind === 'confirm'
     ? <Dialog title={request.options.title} onClose={() => answer(false)} actions={<>
       <button type="button" className="primary-action" onClick={() => answer(true)}>{request.options.confirmLabel ?? 'تأكيد'}</button>
-      <button type="button" className="link" onClick={() => answer(false)}>رجوع</button>
+      <LinkButton type="button" onClick={() => answer(false)}>رجوع</LinkButton>
     </>}>{request.options.body}</Dialog>
     : request?.kind === 'reason'
       ? <Dialog title={request.options.title} onClose={() => answer(null)} actions={<>
         <button type="button" className="primary-action" disabled={!text.trim()} onClick={() => answer(text.trim())}>{request.options.confirmLabel ?? 'تأكيد'}</button>
-        <button type="button" className="link" onClick={() => answer(null)}>رجوع</button>
+        <LinkButton type="button" onClick={() => answer(null)}>رجوع</LinkButton>
       </>}>
         {request.options.body}
         <TextField layout="inline" className="dialog-field" label={request.options.label} value={text}
@@ -81,6 +82,6 @@ export type ConfirmDialogProps = { title: string; children?: ReactNode; busy?: b
 export function ConfirmDialog({ title, children, busy = false, confirmDisabled = false, onCancel, onConfirm, confirmLabel = 'تأكيد' }: ConfirmDialogProps) {
   return <Dialog title={title} busy={busy} onClose={onCancel} actions={<>
     <button type="button" disabled={busy || confirmDisabled} className="primary-action" onClick={onConfirm}>{confirmLabel}</button>
-    <button type="button" className="link" disabled={busy} onClick={onCancel}>رجوع</button>
+    <LinkButton type="button" disabled={busy} onClick={onCancel}>رجوع</LinkButton>
   </>}>{children}</Dialog>;
 }

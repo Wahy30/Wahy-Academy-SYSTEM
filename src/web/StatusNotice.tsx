@@ -1,4 +1,5 @@
 import './StatusNotice.css';
+import { LinkButton } from '../web/actions';
 
 /** إجراء واحد جوه الشريط: نص الزرار + اللي بيعمله. */
 export type StatusNoticeAction = { label: string; onClick: () => void };
@@ -24,7 +25,7 @@ export function StatusNotice(props: StatusNoticeProps) {
   return (
     <div className="wahy-notice" data-tone={props.tone} role="status">
       <p className="wahy-notice-text">{props.text}</p>
-      {props.action && <button type="button" className="link" onClick={props.action.onClick}>{props.action.label}</button>}
+      {props.action && <LinkButton type="button" onClick={props.action.onClick}>{props.action.label}</LinkButton>}
     </div>
   );
 }

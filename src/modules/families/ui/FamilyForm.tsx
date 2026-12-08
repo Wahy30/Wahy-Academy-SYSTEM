@@ -8,6 +8,7 @@ import { useResource } from '../../../web/useResource';
 import { phoneDefaults } from '../../../shared/phone';
 import { assignmentAllowed, canLoadStaff, normalizedPhone, PRIORITIES, PRIORITY_LABELS, RELATIONS, RELATION_LABELS, staffList, versioned, type Family, type FamilyLabels, type Staff } from './client';
 import { TextArea } from '../../../web/form/TextArea';
+import { LinkButton } from '../../../web/actions';
 
 export interface PhoneDraft { phone: string; relation: string; has_whatsapp: ''|'yes'|'no' }
 export interface FamilyDraft { parent_name: string; email: string; country: string; state_city: string; language: string; notes: string; source_key: string; priority: string; next_step: string; next_step_at: string; assignee_id: string; timezone: string; timezone_mode: 'auto'|'manual'; out_of_market: boolean; contacts: PhoneDraft[]; primary: number }
@@ -124,9 +125,9 @@ export function FamilyForm({ me, labels, original, busy, onSave, onCancel, onDir
       <TextField id={'family-phone-'+i} label={'رقم التواصل '+(i+1)} required type="tel" dir="ltr" invalid={!!rowErrors[i]} error={rowErrors[i]} value={c.phone} onChange={v=>updatePhone(i,{phone:v})}/>
       <LabelSelect label="العلاقة" allowEmpty={false} value={c.relation} options={RELATIONS.map(r=>({key:r,label:RELATION_LABELS[r]}))} onChange={v=>updatePhone(i,{relation:v})}/>
       <LabelSelect label="واتساب" emptyLabel="مش معروف" value={c.has_whatsapp} options={[{key:'yes',label:'نعم'},{key:'no',label:'لا'}]} onChange={v=>updatePhone(i,{has_whatsapp:v==='yes'?'yes':v==='no'?'no':''})}/>
-      {draft.contacts.length>1&&<button type="button" className="link" onClick={()=>removePhone(i)}>حذف الرقم من النموذج</button>}</div>)}
+      {draft.contacts.length>1&&<LinkButton type="button" onClick={()=>removePhone(i)}>حذف الرقم من النموذج</LinkButton>}</div>)}
       <RadioField label="الرقم الأساسي" name="primary-contact" value={String(draft.primary)} options={draft.contacts.map((_,i)=>({value:String(i),label:'رقم التواصل '+(i+1)}))} onChange={v=>change('primary',Number(v))}/>
-      {draft.contacts.length<5&&<button type="button" className="link" onClick={()=>change('contacts',[...draft.contacts,blankPhone()])}>إضافة رقم آخر</button>}</section>}
-    </fieldset><div className="screen-actions"><button className="primary-action" type="submit" disabled={busy}>حفظ الأسرة</button><button className="link" type="button" disabled={busy} onClick={onCancel}>إلغاء</button></div><p className="hint">الخانات اللي عليها * لازم تتملى.</p>
+      {draft.contacts.length<5&&<LinkButton type="button" onClick={()=>change('contacts',[...draft.contacts,blankPhone()])}>إضافة رقم آخر</LinkButton>}</section>}
+    </fieldset><div className="screen-actions"><button className="primary-action" type="submit" disabled={busy}>حفظ الأسرة</button><LinkButton type="button" disabled={busy} onClick={onCancel}>إلغاء</LinkButton></div><p className="hint">الخانات اللي عليها * لازم تتملى.</p>
   </form>;
 }

@@ -12,6 +12,7 @@ import './metaConnection.css';
 import { RefreshButton } from '../../../web/actions/RefreshButton';
 import { TextField } from '../../../web/form/TextField';
 import { usePanelHistory } from '../../../web/use-panel-history';
+import { LinkButton } from '../../../web/actions';
 const path='/meta/connection';
 const connectionLabels:Record<ConnectionStatus,string>={not_configured:'مش مربوط',key_unavailable:'مفتاح التشفير مش متاح على السيستم فمينفعش نحفظ بيانات الربط. المالك هو اللي يظبطه من إعدادات السيستم.',deployment_pending:'مستني تجهيز النشر',untested:'محفوظ، لسه ما اتختبرش',testing:'جارٍ اختبار الاتصال',connected:'الاتصال اتختبر',failed:'الاتصال فشل. راجع بيانات الربط وجرّب تاني.'};
 const pullLabels:Record<PullStatus,string>={'not configured':'مش مربوط','awaiting connection':'مستني نجاح الاختبار','deployment pending':'مستني تفعيل السحب عند النشر','blocked: accounting cutover':'السحب موقوف لحد مطابقة مصدر المحاسبة',ready:'جاهز للجدولة',queued:'في قائمة الانتظار',running:'جارٍ السحب',observed:'الصرف اترصد',missing:'مفيش بيانات مرصودة',failed:'سحب بيانات Meta فشل. راجع حالة الربط وجرّب تاني.'};
@@ -50,7 +51,7 @@ export function MetaConnection(){
       <div className="meta-connection-actions"><ActionButton shape="legacy" reasonVisible={false} label="اختبار الاتصال" action={{ visible: true, allowed: !(disabled||data.configured!==true||data.connection_status==='testing'||data.connection_status==='key_unavailable'||data.connection_status==='deployment_pending') }} onClick={()=>void act('POST',path+'/test',{},'اتطلب الاختبار. حدّث الحالة بعد ما المهمة تشتغل.')} />
         <RefreshButton onClick={refresh} target="الحالة" busy={mutation.pending} />
         {data.configured===true&&<button type="button" className="meta-disconnect" disabled={disabled} onClick={()=>{setAccountId('');setAccessToken('');disconnect.openPanel('confirm');}}>فصل الربط</button>}</div>
-      {confirmDisconnect&&data.configured===true&&<div className="meta-confirm"><p>هيتوقف السحب الجديد، وبيانات الصرف القديمة هتفضل محفوظة. الغي صلاحية مفتاح الوصول من Meta كمان.</p><div className="meta-connection-actions"><ActionButton shape="legacy" reasonVisible={false} className="meta-disconnect" label="تأكيد الفصل" action={{ visible: true, allowed: !(disabled) }} onClick={()=>void act('DELETE',path,{},'اتفصل الربط.')} /><button type="button" className="link" disabled={mutation.pending} onClick={()=>disconnect.closePanel()}>إلغاء</button></div></div>}
+      {confirmDisconnect&&data.configured===true&&<div className="meta-confirm"><p>هيتوقف السحب الجديد، وبيانات الصرف القديمة هتفضل محفوظة. الغي صلاحية مفتاح الوصول من Meta كمان.</p><div className="meta-connection-actions"><ActionButton shape="legacy" reasonVisible={false} className="meta-disconnect" label="تأكيد الفصل" action={{ visible: true, allowed: !(disabled) }} onClick={()=>void act('DELETE',path,{},'اتفصل الربط.')} /><LinkButton type="button" disabled={mutation.pending} onClick={()=>disconnect.closePanel()}>إلغاء</LinkButton></div></div>}
     </>}
     {message&&<p role="status" className="note">{message}</p>}{mutation.message&&<p role="alert" className="error">{mutation.message}</p>}
     {mutation.uncertain&&data&&<ResumeAfterReview kind="retry" busy={mutation.pending} onResume={()=>{mutation.resetAfterReview();setMessage(null);}}/>}

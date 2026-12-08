@@ -7,6 +7,7 @@ import { labelFor } from '../../../web/labels';
 import { useConfirm } from '../../../web/dialog';
 import { TextArea, TextField } from '../../../web/form';
 import { usePanelHistory } from '../../../web/use-panel-history';
+import { LinkButton } from '../../../web/actions';
 /** عيب QA 5 ديسمبر: طفل عنده سنة ميلاد كان بيتعرض «السن مش محدد». الجدول فيه سنة الميلاد بس (مفيش تاريخ ميلاد كامل)،
  *  فالسن بيتحسب من سنة الميلاد كل مرة من غير ما يتخزن — يعني بيتحدث لوحده مع الوقت، ومكتوب إنه تقريبي (± سنة). */
 export function childAgeText(c: { birth_year: number | null; age_at: number | null; age_recorded_at: string | null }, year = new Date().getFullYear()): string {
@@ -46,7 +47,7 @@ export function FamilyChildren({children,labels,privateFields,writable,busy,onCh
   function submit(e:FormEvent){e.preventDefault();if(!writable||busy)return;const body=childChange(draft,labels,current);if(!body){setInvalid(true);return;}onChange(body);}
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   return <section className="card"><h3>الأطفال ({children.length})</h3>{children.length===0&&<EmptyState message={`مفيش أطفال متسجلين.`} />}
-    {children.map(c=><div className="sales-row" key={c.id}><div><b><NameText>{c.name??'مش متاح'}</NameText></b><p className="hint">{childAgeText(c)}</p><p>{c.level_key?labelFor(labels.child_levels,c.level_key):'مستوى مش محدد'} · {c.goal_key?labelFor(labels.child_goals,c.goal_key):'هدف مش محدد'} · {c.teacher_gender_pref?GENDER_LABELS[c.teacher_gender_pref]??'مش محدد':'بدون تفضيل'}</p>{privateFields&&c.notes&&<p>{c.notes}</p>}</div>{writable&&<div className="screen-actions"><button className="link" type="button" disabled={busy} onClick={()=>open(c.id,c)}>تعديل الطفل</button><ActionButton shape="legacy" reasonVisible={false} className="link" label="حذف الطفل" action={{ visible: true, allowed: !(busy) }} onClick={()=>{void (async()=>{if(await ask({title:'حذف بيانات الطفل',body:`بيانات ${c.name??'الطفل'} هتتشال من البطاقة. الخطوة دي بتتسجل في سجل التغييرات.`,confirmLabel:'حذف الطفل'}))onChange({method:'DELETE',suffix:itemPath('children',c.id),body:versioned(c.updated_at)});})();}} /></div>}</div>)}
+    {children.map(c=><div className="sales-row" key={c.id}><div><b><NameText>{c.name??'مش متاح'}</NameText></b><p className="hint">{childAgeText(c)}</p><p>{c.level_key?labelFor(labels.child_levels,c.level_key):'مستوى مش محدد'} · {c.goal_key?labelFor(labels.child_goals,c.goal_key):'هدف مش محدد'} · {c.teacher_gender_pref?GENDER_LABELS[c.teacher_gender_pref]??'مش محدد':'بدون تفضيل'}</p>{privateFields&&c.notes&&<p>{c.notes}</p>}</div>{writable&&<div className="screen-actions"><LinkButton type="button" disabled={busy} onClick={()=>open(c.id,c)}>تعديل الطفل</LinkButton><ActionButton shape="legacy" reasonVisible={false} className="link" label="حذف الطفل" action={{ visible: true, allowed: !(busy) }} onClick={()=>{void (async()=>{if(await ask({title:'حذف بيانات الطفل',body:`بيانات ${c.name??'الطفل'} هتتشال من البطاقة. الخطوة دي بتتسجل في سجل التغييرات.`,confirmLabel:'حذف الطفل'}))onChange({method:'DELETE',suffix:itemPath('children',c.id),body:versioned(c.updated_at)});})();}} /></div>}</div>)}
     {writable&&<button type="button" disabled={busy} onClick={()=>open('new')}>إضافة طفل</button>}
     {writable&&edit.open!==null&&<form noValidate className="sales-form" onSubmit={submit} autoComplete="off"><fieldset disabled={busy}><div className="sales-fields">
       <TextField label="اسم الطفل" required maxLength={120} value={draft.name} onChange={v=>change('name',v)} />
@@ -56,7 +57,7 @@ export function FamilyChildren({children,labels,privateFields,writable,busy,onCh
       <LabelSelect label="الهدف" value={draft.goal_key} options={labels.child_goals} onChange={v=>change('goal_key',v)}/>
       <LabelSelect label="تفضيل المدرس" emptyLabel="بدون تحديد" value={draft.teacher_gender_pref} onChange={v=>change('teacher_gender_pref',v)} options={TEACHER_GENDER_PREFS.map(g=>({key:g,label:GENDER_LABELS[g]}))}/>
       <TextArea className="sales-wide" label="ملاحظات الطفل" maxLength={1000} value={draft.notes} onChange={v=>change('notes',v)}/>
-    </div></fieldset>{invalid&&<ErrorState message="راجع اسم الطفل والسن وسنة الميلاد."/>}<div className="screen-actions"><button className="primary-action" type="submit" disabled={busy}>حفظ الطفل</button><button className="link" type="button" disabled={busy} onClick={()=>edit.closePanel()}>إلغاء</button></div></form>}
+    </div></fieldset>{invalid&&<ErrorState message="راجع اسم الطفل والسن وسنة الميلاد."/>}<div className="screen-actions"><button className="primary-action" type="submit" disabled={busy}>حفظ الطفل</button><LinkButton type="button" disabled={busy} onClick={()=>edit.closePanel()}>إلغاء</LinkButton></div></form>}
     {dialogNode}
   </section>;
 }

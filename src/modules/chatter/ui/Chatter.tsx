@@ -9,6 +9,7 @@ import { formatInstant } from '../../../web/format';
 import { accessKey,permissionScope } from '../../../web/access';
 import { chatterCapability } from '../../../contracts/chatter-access';
 import { LoadingState } from '../../../web/components';
+import { LinkButton } from '../../../web/actions';
 export const canReadChatter=(me:Me,entity:string)=>chatterCapability(entity,p=>permissionScope(me,p));
 export const canWriteChatter=(me:Me,entity:string)=>chatterCapability(entity,p=>permissionScope(me,p),true);
 
@@ -126,7 +127,7 @@ function RecordChatter({ me, entityType, entityId, extra, title = 'سجل الت
       <TextArea className="chatter-field" label={kind === 'note' ? 'ملاحظة داخلية' : 'تعليق عام'} value={text} maxLength={4000} disabled={busy} reason={busy ? 'جاري الإرسال — استنى لحد ما يخلص.' : null} placeholder={kind === 'note' ? 'ملاحظة للفريق، مش بتظهر للأسرة.' : 'تعليق مسجل على المستند.'} onChange={setText} />
       <div className="chatter-actions">
         <ActionButton shape="legacy" reasonVisible={false} className="primary-action" label={kind === 'note' ? 'إضافة الملاحظة' : 'إرسال التعليق'} action={{ visible: true, allowed: !(busy || olderBusy || loading || !text.trim()) }} onClick={() => void send()} />
-        {text && !busy && <button type="button" className="link" onClick={() => { setText(''); setFlash(null); }}>مسح</button>}
+        {text && !busy && <LinkButton type="button" onClick={() => { setText(''); setFlash(null); }}>مسح</LinkButton>}
       </div>
       {flash && <p role="status" className="hint">{flash}</p>}
     </div>}

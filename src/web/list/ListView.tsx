@@ -4,6 +4,7 @@ import './list.css'; // CSS الليست والجداول والكانبان —
 import { DataTable, EmptyState, LoadingState } from '../components';
 import { TableScroll } from './TableScroll';
 import { ListLayoutCtx } from '../page-description';
+import { LinkButton } from '../../web/actions';
 
 // الليست الموحد (مواصفة 4 ديسمبر 2026): مكوّن واحد لكل الشاشات — صف 31-34px، خط 13px،
 // رأس ثابت، checkbox أول عمود، أعمدة قابلة للترتيب، وكانبان بنفس البيانات على الشاشات الضيقة.
@@ -138,7 +139,7 @@ export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, 
           return <Fragment key={id}><tr aria-label={tableRowLabel?.(row)} className={[selected.includes(id) ? 'lv-selected' : '', onRowClick ? 'lv-clickable' : '', extraClass ?? ''].join(' ').trim() || (extraClass === '' ? '' : undefined)} tabIndex={onRowClick ? 0 : undefined} onClick={onRowClick ? e => { if (isSurfaceClick(e)) onRowClick(row); } : undefined} onKeyDown={onRowClick ? e => openOnKey(e, () => onRowClick(row)) : undefined}>
             {selectable && <td className="lv-check"><CheckField layout="inline" ariaLabel="تحديد الصف" checked={selected.includes(id)} onChange={() => toggle(id)} /></td>}
             {columns.map((c, i) => {const Cell=c.rowHeader?'th':'td';return <Cell {...c.cellData?.(row)} data-more={primaryKeys.includes(c.key)?undefined:''} scope={c.rowHeader?'row':undefined} key={c.key} data-label={c.mobileLabel === null ? undefined : c.mobileLabel ?? (responsive ? c.label : undefined)} dir={c.dir} className={[c.align === 'end' ? 'lv-end' : '', c.grow ? 'lv-grow' : '', c.cellClassName ?? ''].filter(Boolean).join(' ') || undefined}>
-              {(() => { const v = i === 0 && onOpen && !onRowClick ? <button type="button" className="link" onClick={() => onOpen(row)}>{c.render(row)}</button> : c.render(row); return v == null || v === false || v === '' ? <span data-empty-cell /> : v; })()}
+              {(() => { const v = i === 0 && onOpen && !onRowClick ? <LinkButton type="button" onClick={() => onOpen(row)}>{c.render(row)}</LinkButton> : c.render(row); return v == null || v === false || v === '' ? <span data-empty-cell /> : v; })()}
             </Cell>;})}
             {moreColumns.length>0 && narrow && <td className="lv-more" colSpan={moreColumns.length}>
               <details><summary>تفاصيل</summary>

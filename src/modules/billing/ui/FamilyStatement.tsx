@@ -22,6 +22,7 @@ const statementSettlement = (i: { total: number; cash: number; allocated: number
 import { refundReasonLabel } from './reversal-reasons';
 import { DateField } from '../../../web/components';
 import { RefreshButton } from '../../../web/actions/RefreshButton';
+import { LinkButton } from '../../../web/actions';
 // نفس لفظ اختيار نوع العكس في شاشة التصحيحات، عشان المستخدم يشوف نفس المصطلح في المكانين.
 const reversalMode: Record<string, string> = { cash_correction: 'تصحيح: الدفعة متحسبش خالص', to_credit: 'الفلوس تفضل رصيد للأسرة' };
 const ref = (value: string | null) => (value ? <bdi className="billing-id" dir="ltr">{value}</bdi> : <span className="billing-unavailable-inline">مش متاح</span>);
@@ -61,7 +62,7 @@ export function FamilyStatement({ me, familyId, onOpenInvoice, onOpenFull, onLoa
   </section>;
   if (!allowed) return null;
   return <section className="billing-panel family-statement" aria-labelledby="family-statement-title">
-    <header className="billing-panel-heading"><div><h3 id="family-statement-title">كشف حساب الأسرة</h3><p className="hint">كل حركة مالية مسجلة للأسرة. الجنيه والدولار منفصلين ومبيجموش مع بعض.</p></div><div className="family-statement-actions"><label className="hint">من تاريخ الترحيل<DateField bare label="من تاريخ الترحيل" value={from} max={to || undefined} onChange={setFrom} /></label><label className="hint">إلى<DateField bare label="إلى تاريخ الترحيل" value={to} min={from || undefined} onChange={setTo} /></label>{active && <button type="button" className="link" onClick={() => { setFrom(''); setTo(''); }}>مسح الفلتر</button>}{onOpenFull && <button type="button" className="billing-secondary" onClick={onOpenFull}>فتح كشف الحساب</button>}<RefreshButton onClick={reload} target="الكشف" variant="secondary" /></div></header>
+    <header className="billing-panel-heading"><div><h3 id="family-statement-title">كشف حساب الأسرة</h3><p className="hint">كل حركة مالية مسجلة للأسرة. الجنيه والدولار منفصلين ومبيجموش مع بعض.</p></div><div className="family-statement-actions"><label className="hint">من تاريخ الترحيل<DateField bare label="من تاريخ الترحيل" value={from} max={to || undefined} onChange={setFrom} /></label><label className="hint">إلى<DateField bare label="إلى تاريخ الترحيل" value={to} min={from || undefined} onChange={setTo} /></label>{active && <LinkButton type="button" onClick={() => { setFrom(''); setTo(''); }}>مسح الفلتر</LinkButton>}{onOpenFull && <button type="button" className="billing-secondary" onClick={onOpenFull}>فتح كشف الحساب</button>}<RefreshButton onClick={reload} target="الكشف" variant="secondary" /></div></header>
     {resource.status === 'idle' && <EmptyState message="الكشف مش متاح لحسابك." />}
     {resource.status === 'loading' && <LoadingState />}
     {resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
@@ -105,7 +106,7 @@ export function FamilyStatement({ me, familyId, onOpenInvoice, onOpenFull, onLoa
         </div>
         {d.invoices.length === 0 ? <EmptyState message={`مفيش فواتير للأسرة.`} /> : <>
           <ListView label="فواتير الأسرة" rows={d.invoices} rowKey={i => i.id} tableLayout="responsive" tableAdapter={Table} columns={[
-            { key: 'reference', label: 'رقم الفاتورة', render: (i) => <>{i.reference && onOpenInvoice ? <button type="button" className="link" onClick={() => onOpenInvoice(i.id)}>{ref(i.reference)}</button> : ref(i.reference)}</> },
+            { key: 'reference', label: 'رقم الفاتورة', render: (i) => <>{i.reference && onOpenInvoice ? <LinkButton type="button" onClick={() => onOpenInvoice(i.id)}>{ref(i.reference)}</LinkButton> : ref(i.reference)}</> },
             { key: 'posted_on', label: 'تاريخ الترحيل', render: (i) => <>{i.posted_on ? formatDate(i.posted_on) : <UnavailableInline />}</> },
             { key: 'period', label: 'الفترة', render: (i) => <>{ltrIsolate(formatDate(i.period_start))} إلى {ltrIsolate(formatDate(i.period_end))}{isFuture(i) && <> <StatusBadge tone="info">مستقبلي</StatusBadge></>}</> },
             { key: 'due_date', label: 'الاستحقاق', render: (i) => <>{formatDate(i.due_date)}</> },

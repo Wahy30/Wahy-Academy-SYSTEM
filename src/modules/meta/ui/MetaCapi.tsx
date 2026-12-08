@@ -8,6 +8,7 @@ import { formatInstant } from '../../../web/format';
 import { useAct } from '../../conversations/ui/shared';
 import './metaConnection.css';
 import { RefreshButton } from '../../../web/actions/RefreshButton';
+import { LinkButton } from '../../../web/actions';
 
 interface View {
   configured: boolean; key_available: boolean; has_token: boolean; dataset_id: string | null; waba_id: string | null; graph_version: string; test_event_code: string | null;
@@ -74,7 +75,7 @@ export function MetaCapi() {
         {d.has_token && <button type="button" className="meta-disconnect" disabled={busy} onClick={() => setConfirm(true)}>فصل الربط</button>}
       </div>
       {confirm && <div className="meta-confirm"><p>هيتحذف مفتاح الوصول ويتقفل الإرسال. السجل بيفضل محفوظ. الغي مفتاح الوصول من Business Manager كمان.</p>
-        <div className="meta-connection-actions"><button type="button" className="meta-disconnect" disabled={busy} onClick={() => { setConfirm(false); void act('DELETE', path, {}, 'اتفصل الربط.'); }}>تأكيد الفصل</button><button type="button" className="link" onClick={() => setConfirm(false)}>إلغاء</button></div></div>}
+        <div className="meta-connection-actions"><button type="button" className="meta-disconnect" disabled={busy} onClick={() => { setConfirm(false); void act('DELETE', path, {}, 'اتفصل الربط.'); }}>تأكيد الفصل</button><LinkButton type="button" onClick={() => setConfirm(false)}>إلغاء</LinkButton></div></div>}
       <p className="hint">الجماهير: اعمل جمهورين «Custom audience» من نوع «Customer list» فاضيين في Ads Manager وحط أرقامهم هنا. السيستم بيحدثهم كل يوم اتنين (وبالزرار)، ومش بيبعت أي أسرة طلبت عدم التواصل. المشابه 1% بيتعمل مرة من Ads Manager على جمهور «اللي دفعوا».</p>
     </>}
     <Feedback />

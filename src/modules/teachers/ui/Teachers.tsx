@@ -20,6 +20,7 @@ const ACTIVE_OPTIONS:FilterOption[]=[{value:'true',label:'نشط'},{value:'false
 import type { TeacherDraft, SlotDraft } from './validation';
 import { AddButton } from '../../../web/actions/AddButton';
 import { RefreshButton } from '../../../web/actions/RefreshButton';
+import { LinkButton } from '../../../web/actions';
 // م٤: القايمة/الإضافة/الملف مسارات (`#/teachers`, `#/teachers/new`, `#/teachers/<id>`) مش state جوه الشاشة.
 // «مدرسيني» مش مسار لوحده: هي الصفحة نفسها لحساب صلاحيته «قراءة ملفه بس»، واسمها في الشريط «المدرسين».
 type View={kind:'list'|'create'|'mine'}|{kind:'profile';id:string};
@@ -85,7 +86,7 @@ export function Teachers({me,record,onOpen,onCreate,onBack}:{me:Me;record?:strin
     {notice&&<p role="status">{notice}</p>}{mutation.message&&!duplicateName&&<ErrorState code={mutation.code}/>}
     {duplicateName&&!busy&&<p className="hint" role="status">الاسم متكرر — الإضافة محتاجة تأكيدك.</p>}
     {mutation.uncertain&&<><p className="hint">راجع البيانات من النظام قبل أي محاولة جديدة. لو الإجراء اتنفذ فعلًا، متكررهوش.</p><ActionButton shape="legacy" reasonVisible={false} label="مراجعة البيانات من النظام" action={LOCAL_ACTION} onClick={review} />{reviewed&&<ResumeAfterReview kind="edit" onResume={()=>{mutation.resetAfterReview();setReviewing(false);if(view.kind==='create')leave(onBack);}}/>}</>}
-    {view.kind!=='list'&&!own&&<button type="button" className="link" disabled={busy} onClick={()=>leave(onBack)}>رجوع للمدرسين</button>}
+    {view.kind!=='list'&&!own&&<LinkButton type="button" disabled={busy} onClick={()=>leave(onBack)}>رجوع للمدرسين</LinkButton>}
     {labels.resource.status==='loading'&&<LoadingState/>}{labels.resource.status==='error'&&<ErrorState code={labels.resource.code} read network={labels.resource.network} retry={labels.reload}/>}
     {catalogs&&view.kind==='list'&&<>{!registered&&<FilterBar><SearchInput {...searchCfg} disabled={busy}/>{listFilters}{listActions}</FilterBar>}
       {list.resource.status==='loading'&&<LoadingState/>}{list.resource.status==='error'&&<ErrorState code={list.resource.code} read network={list.resource.network} retry={list.reload}/>}
@@ -93,7 +94,7 @@ export function Teachers({me,record,onOpen,onCreate,onBack}:{me:Me;record?:strin
       { key:'teacher', label:'المدرس', render:t=><><NameText>{t.name}</NameText></> },
       { key:'subjects', label:'المواد', render:t=><>{t.subjects.map(k=>labelFor(catalogs.teacher_subjects,k)).join('، ')||'غير محدد'}</> },
       { key:'status', label:'الحالة', render:t=><><StatusBadge tone={t.active?'success':'neutral'}>{t.active?'نشط':'مش نشط'}</StatusBadge></> },
-      { key:'profile', label:'الملف', render:t=><><button type="button" className="link" disabled={busy} onClick={()=>leave(()=>onOpen(t.id))}>فتح الملف</button></> }
+      { key:'profile', label:'الملف', render:t=><><LinkButton type="button" disabled={busy} onClick={()=>leave(()=>onOpen(t.id))}>فتح الملف</LinkButton></> }
     ]}/>}</>;})()}</>}
     {labels.resource.status==='ready'&&view.kind==='create'&&writer&&<><TeacherForm key={revision} me={me} labels={labels.resource.data} busy={busy} onSave={save} onCancel={()=>leave(onBack)}/>{reviewing&&list.resource.status==='loading'&&<LoadingState/>}{reviewing&&list.resource.status==='error'&&<ErrorState code={list.resource.code} read network={list.resource.network} retry={review}/>}
     {reviewing&&list.resource.status==='ready'&&<section className="card"><h3>راجع المدرسين المسجلين</h3>{list.resource.data.length>=500&&<p className="hint">النتائج محدودة. لو الملف ما ظهرش، ده مش معناه إن الحفظ فشل.</p>}{list.resource.data.map(t=><p key={t.id}><NameText>{t.name}</NameText></p>)}</section>}</>}

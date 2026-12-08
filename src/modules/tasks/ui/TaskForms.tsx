@@ -7,6 +7,7 @@ import { cairoDateTimeInput, cairoInputToUtc } from '../../../web/format';
 import { AssigneeField, FamilyField, TeacherField } from './TaskFields';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { scopeLabels, validAssignee, validInstant, validCreate, type TaskChange, type TaskCreate, type TaskView } from './client';
+import { LinkButton } from '../../../web/actions';
 
 // رسالة واحدة لموعد مش صالح (كانت متكررة حرفيًا في الإنشاء وإعادة الجدولة) + خطوة التصحيح.
 const DUE_INVALID = 'الموعد مش صالح بتوقيت القاهرة. اختار تاريخ ووقت صح.';
@@ -53,7 +54,7 @@ export function TaskCreateForm({me,busy,onSubmit,onCancel}:{me:Me;busy:boolean;o
     {reason && <DisabledReason id="task-create-reason">{reason}</DisabledReason>}
     <div className="screen-actions">
       <button className="primary-action" type="submit" disabled={busy} onClick={(e)=>{if(!valid){e.preventDefault();focusMissing();}}} {...reasonAttrs(reason, 'task-create-reason')}>{busy?'جارٍ الحفظ…':'إنشاء المهمة'}</button>
-      <button className="link" type="button" disabled={busy} onClick={onCancel}>إلغاء الإنشاء</button>
+      <LinkButton type="button" disabled={busy} onClick={onCancel}>إلغاء الإنشاء</LinkButton>
     </div>
   </form>;
 }
@@ -82,7 +83,7 @@ export function TaskActionForm({me,row,action,busy,onSubmit,onCancel}:ActionProp
     </div>}
     <div className="screen-actions">
       <button className="primary-action" type="submit" disabled={busy||!valid}>{busy?'جارٍ الحفظ…':action==='complete'?'تأكيد الإتمام':'حفظ التعديل'}</button>
-      <button className="link" type="button" disabled={busy} onClick={onCancel}>إلغاء التعديل</button>
+      <LinkButton type="button" disabled={busy} onClick={onCancel}>إلغاء التعديل</LinkButton>
     </div>
   </form>;
 }

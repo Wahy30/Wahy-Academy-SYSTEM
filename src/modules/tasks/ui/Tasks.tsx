@@ -19,6 +19,7 @@ import { canReadTasks, canWriteTasks, canChangeTask, createTask, changeTask, get
 import { TaskActionForm, TaskCreateForm } from './TaskForms';
 import { AddButton } from '../../../web/actions/AddButton';
 import { RefreshButton } from '../../../web/actions/RefreshButton';
+import { LinkButton } from '../../../web/actions';
 // مقياس 7 ديسمبر: مفتوحة محايد · مكتملة أخضر · ملغاة أحمر.
 const TASK_TONES: Record<string, 'neutral' | 'success' | 'danger'> = { open: 'neutral', done: 'success', cancelled: 'danger' };
 
@@ -39,7 +40,7 @@ function TaskTable({rows,me,onOpen}:{rows:TaskView[];me:Me;onOpen?:(id:string)=>
   return <ListView label="قائمة المهام" rows={rows} rowKey={row=>row.id} tableLayout="responsive" columns={[
       // التاريخ أول عمود (طلب أحمد 7 ديسمبر). الترتيب فاضل بالموعد الأقرب/المتأخر الأول زي أنشطة أودو — دي قايمة شغل.
       { key:'due', label:'الموعد (القاهرة)', render:row=><>{due(row.due_at)}{isOverdue(row)&&<OverdueChip/>}</> },
-      { key:'task', label:'المهمة', render:row=><>{onOpen?<button type="button" className="link" onClick={()=>onOpen(row.id)}>{taskLabel(row)}</button>:taskLabel(row)}</> },
+      { key:'task', label:'المهمة', render:row=><>{onOpen?<LinkButton type="button" onClick={()=>onOpen(row.id)}>{taskLabel(row)}</LinkButton>:taskLabel(row)}</> },
       { key:'family', label:'الأسرة', render:row=><>{familyName(row)}</> },
       { key:'scope', label:'النطاق', render:row=><>{scopeLabels[row.scope]??unavailable}</> },
       { key:'assignee', label:'المسؤول', render:row=><>{assignee(row,me)}</> },
@@ -98,7 +99,7 @@ function TaskDetail({me,id,onBack,onOpenFamily}:{me:Me;id:string;onBack:()=>void
   }
   return <>
     <div className="screen-actions">
-      <button className="link" type="button" disabled={mutation.pending} onClick={onBack}>رجوع للمهام</button>
+      <LinkButton type="button" disabled={mutation.pending} onClick={onBack}>رجوع للمهام</LinkButton>
       <RefreshButton onClick={refresh} target="التفاصيل" busy={busy} />
     </div>
     {notice&&<p className={failed?'error':'note'} role={failed?'alert':'status'}>{notice}</p>}
@@ -119,7 +120,7 @@ function TaskDetail({me,id,onBack,onOpenFamily}:{me:Me;id:string;onBack:()=>void
             <div><dt>المسؤول</dt><dd>{assignee(row,me)}</dd></div>
           </dl>
           {isUlid(row.family_id)&&canOpenPage(me,'families')&&<div className="task-family-link">
-            <button type="button" className="link" disabled={mutation.pending} onClick={()=>onOpenFamily(row.family_id!)}>فتح ملف الأسرة</button>
+            <LinkButton type="button" disabled={mutation.pending} onClick={()=>onOpenFamily(row.family_id!)}>فتح ملف الأسرة</LinkButton>
             {!!permissionScope(me,'families.write')&&!!permissionScope(me,'families.phones.read')&&<p className="hint">لتسجيل طلب عدم التواصل، استخدم الإجراء الموجود في ملف الأسرة.</p>}
           </div>}
           {writable?<div className="screen-actions">

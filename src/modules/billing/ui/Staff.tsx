@@ -4,7 +4,7 @@ import { errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { PageHeader, EmptyState } from '../../../web/components';
 import { ListView } from '../../../web/list/ListView';
-import { AddButton } from '../../../web/actions';
+import { LinkButton, AddButton } from '../../../web/actions';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { browserSearchKey } from '../../../shared/search';
 import { Result, Table } from './parts';
@@ -89,7 +89,7 @@ export function Staff({ me, onOpenPayroll }: { me: Me; onOpenPayroll?: () => voi
   }
   return <ScreenContainer className="billing-screen" width="reading">
     {dialogNode}
-    <PageHeader><p className="billing-intro">بطاقة كل عامل: القسم والوظيفة والتليفون وتاريخ التعيين والحالة. المرتب بيتسجل في {onOpenPayroll ? <button type="button" className="link" onClick={onOpenPayroll}>مرتبات العاملين</button> : 'مرتبات العاملين'}، مش هنا.</p></PageHeader>
+    <PageHeader><p className="billing-intro">بطاقة كل عامل: القسم والوظيفة والتليفون وتاريخ التعيين والحالة. المرتب بيتسجل في {onOpenPayroll ? <LinkButton type="button" onClick={onOpenPayroll}>مرتبات العاملين</LinkButton> : 'مرتبات العاملين'}، مش هنا.</p></PageHeader>
     {notice && <FormNotices items={[{ key: 'notice', tone: 'neutral', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
     <Result resource={departments.resource} reload={departments.reload}>{(depts) => <>
       {/* QA 5 ديسمبر: تغيير القسم مبيقفلش فورم الإضافة — الفورم كان بيختفي أول ما تختار القسم */}

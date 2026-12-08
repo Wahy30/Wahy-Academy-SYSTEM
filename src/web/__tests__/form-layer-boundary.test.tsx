@@ -22,7 +22,7 @@ const composition = new Set(['App.tsx','Home.tsx','OwnerDashboard.tsx','PublicPa
 // عناصر واجهة مشتركة (طبقة ١): بتستورد الأساس بس، وأي طبقة أعلى بتستوردها.
 const globals = new Set(['dialog.tsx','pending.tsx','notice.tsx','components.tsx','ViewContainer.tsx','ViewContainer.css','ControlPanel.tsx','Navigation.tsx','icons.tsx','search.tsx','disabled-reason.tsx','unsaved-prompt.tsx','AppLauncher.tsx','AppLauncher.css','control-panel.css','styles.css',
   'page-title.tsx','page-description.ts','reason-lines.ts','nav-guard.tsx','Breadcrumbs.tsx','ScreenTitle.tsx','StatePanel.tsx','StatusNotice.tsx',
-  'actions/ActionButton.tsx','actions/ResumeAfterReview.tsx','actions/AddButton.tsx','actions/RefreshButton.tsx','actions/index.ts','status/StatusPill.tsx','status/tones.ts','status-bar/StatusBar.tsx','ribbon/StateRibbon.tsx',
+  'actions/ActionButton.tsx','actions/ResumeAfterReview.tsx','actions/AddButton.tsx','actions/RefreshButton.tsx','actions/LinkButton.tsx','actions/index.ts','status/StatusPill.tsx','status/tones.ts','status-bar/StatusBar.tsx','ribbon/StateRibbon.tsx',
   'routes/resolve.ts',
   // (inventory ٨ ديسمبر ٢٠٢٦) بدائيات الإدخال المشتركة (TextField/FormField/CheckField/RadioField/TextArea/
   // PasswordField) هي كنترولات عامة زي StatusPill وActionButton — أي واجهة في طبقة ١ بتحتاجها (dialog،

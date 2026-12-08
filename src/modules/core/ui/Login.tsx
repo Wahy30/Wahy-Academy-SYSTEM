@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, errorText } from '../../../web/api';
 import { PasswordField, TextField } from '../../../web/form';
+import { LinkButton } from '../../../web/actions';
 
 type Step = 'password' | 'totp' | 'enroll' | 'reset' | 'forgot';
 type Next = { next: 'done' | 'totp' | 'enroll' };
@@ -130,9 +131,9 @@ export function Login({ onDone, resetLink, onLeave }: { onDone: () => void; rese
         </button>
         {step === 'password' && (
           <>
-            <button type="button" className="link" onClick={() => { setError(null); setForgotSent(false); setStep('forgot'); }}>
+            <LinkButton type="button" onClick={() => { setError(null); setForgotSent(false); setStep('forgot'); }}>
               نسيت كلمة السر
-            </button>
+            </LinkButton>
             <button type="button" className="invoice-secondary" onClick={() => { setError(null); setDone(false); setStep('reset'); }}>
               عندي كود استعادة كلمة سر
             </button>

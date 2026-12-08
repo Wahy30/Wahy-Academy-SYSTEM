@@ -13,7 +13,7 @@ import { labelFor, nextStepLabel } from '../../../web/labels';
 import { FamilyForm } from './FamilyForm';
 import { FamilyDetail } from './FamilyDetail';
 import { autoOpenMatch, createFamily, FAMILY_PAGE_SIZE, familyLabels, inFamilyScope, listFamilies, lostFamilies, lookupPhone, readFamilies, seePhones, writeFamilies, PRIORITY_LABELS, type FamilyLabels } from './client';
-import { AddButton, RefreshButton } from '../../../web/actions';
+import { LinkButton, AddButton, RefreshButton } from '../../../web/actions';
 
 function FamilyList({me,labels,onOpen,onCreate,onImport}:{me:Me;labels:FamilyLabels|null;onOpen:(id:string)=>void;onCreate:()=>void;onImport:()=>void}){
   const phones=seePhones(me),canImport=me.permissions.includes('imports.manage'),[stage,setStage]=useState(''),[nameInput,setNameInput]=useState(''),[phoneInput,setPhoneInput]=useState(''),[cursors,setCursors]=useState<string[]>([]),[mode,setMode]=useState<ViewMode>('list');
@@ -50,7 +50,7 @@ function FamilyList({me,labels,onOpen,onCreate,onImport}:{me:Me;labels:FamilyLab
     {resource.status==='loading'&&<LoadingState/>}{resource.status==='error'&&<ErrorState message={resource.message} retry={reload}/>}
     {resource.status==='ready'&&(()=>{const rows=(resource.data.families ?? []).filter(f=>inFamilyScope(me,f));
       // زي أودو (طلب أحمد 7 ديسمبر): تاريخ الإضافة أول عمود، والسيرفر بيرتب الأحدث الأول (f.id DESC = ترتيب الإنشاء).
-      const columns: ListColumn<(typeof rows)[number]>[] = [{key:'created',label:'تاريخ الإضافة',headerClassName:'families-created',cellClassName:'families-created',render:f=>formatDate(cairoDay(f.created_at)||null,'مش متاح')},{key:'family',label:'الأسرة',headerClassName:'families-name',cellClassName:'families-name',render:f=><><button className="link" type="button" onClick={()=>onOpen(f.id)}><NameText>{f.parent_name??'أسرة بدون اسم'}</NameText></button>{f.matched_child&&<p className="hint">الطفل: <NameText>{f.matched_child}</NameText>{phones&&f.primary_phone?' · آخر 4 أرقام: '+f.primary_phone.replace(/[^0-9]/g,'').slice(-4):''}</p>}</>}];
+      const columns: ListColumn<(typeof rows)[number]>[] = [{key:'created',label:'تاريخ الإضافة',headerClassName:'families-created',cellClassName:'families-created',render:f=>formatDate(cairoDay(f.created_at)||null,'مش متاح')},{key:'family',label:'الأسرة',headerClassName:'families-name',cellClassName:'families-name',render:f=><><LinkButton type="button" onClick={()=>onOpen(f.id)}><NameText>{f.parent_name??'أسرة بدون اسم'}</NameText></LinkButton>{f.matched_child&&<p className="hint">الطفل: <NameText>{f.matched_child}</NameText>{phones&&f.primary_phone?' · آخر 4 أرقام: '+f.primary_phone.replace(/[^0-9]/g,'').slice(-4):''}</p>}</>}];
       if(phones) columns.push({key:'phone',label:'رقم التواصل',dir:'ltr',render:f=>f.primary_phone??'مش محدد'});
       columns.push({key:'stage',label:'المرحلة',render:f=>labels?labelFor(labels.stages,f.stage_key):'…'},{key:'priority',label:'الأولوية',render:f=>(f.priority&&PRIORITY_LABELS[f.priority])||'مش محددة'});
       if(phones) columns.push({key:'next',label:'الخطوة التالية',render:f=>nextStepLabel(f.next_step)||'مش محدد'});
@@ -61,7 +61,7 @@ function FamilyList({me,labels,onOpen,onCreate,onImport}:{me:Me;labels:FamilyLab
 function LostFamilies({me,labels,onOpen}:{me:Me;labels:FamilyLabels|null;onOpen:(id:string)=>void}){
   const {resource,reload}=useResource(readFamilies(me)?'lost-families':null,s=>lostFamilies(me,s)),phones=seePhones(me);
   type LostRow = Awaited<ReturnType<typeof lostFamilies>>[number];
-  const columns: ListColumn<LostRow>[] = [{key:'family',label:'الأسرة',render:f=><button type="button" className="link" onClick={()=>onOpen(f.id)}><NameText>{f.parent_name??'أسرة بدون اسم'}</NameText></button>},{key:'stage',label:'المرحلة',render:f=>labels?labelFor(labels.stages,f.stage_key):'…'},{key:'source',label:'المصدر',render:f=>labels?labelFor(labels.sources,f.source_key):'…'},{key:'reason',label:'السبب',render:f=>f.lost_reason==='assignee_inactive'?'المسؤول مش نشط':f.lost_reason==='next_step_overdue'?'موعد متابعة فات':'سبب مش متاح'}];
+  const columns: ListColumn<LostRow>[] = [{key:'family',label:'الأسرة',render:f=><LinkButton type="button" onClick={()=>onOpen(f.id)}><NameText>{f.parent_name??'أسرة بدون اسم'}</NameText></LinkButton>},{key:'stage',label:'المرحلة',render:f=>labels?labelFor(labels.stages,f.stage_key):'…'},{key:'source',label:'المصدر',render:f=>labels?labelFor(labels.sources,f.source_key):'…'},{key:'reason',label:'السبب',render:f=>f.lost_reason==='assignee_inactive'?'المسؤول مش نشط':f.lost_reason==='next_step_overdue'?'موعد متابعة فات':'سبب مش متاح'}];
   if(phones) columns.push({key:'next',label:'الخطوة التالية',render:f=>nextStepLabel(f.next_step)||'مش محدد'});
   columns.push({key:'due',label:'الموعد (القاهرة)',render:f=>formatInstant(f.next_step_at,undefined,'مفيش متابعة')});
   return <><p className="hint">القائمة من النظام: موعد متابعة فات أو مسؤول مش نشط. بتظهر لحد 200 أسرة، ومش بتعني مرحلة الخسارة.</p><RefreshButton onClick={reload} target="المتابعات" />{resource.status==='loading'&&<LoadingState/>}{resource.status==='error'&&<ErrorState message={resource.message} retry={reload}/>} {resource.status==='ready'&&(resource.data.length===0?<EmptyState message="مفيش متابعات متأخرة."/>:<ListView label="عملاء يحتاجون متابعة" rows={resource.data} rowKey={f=>f.id} columns={columns} tableLayout="plain"/>)}</>;
@@ -90,7 +90,7 @@ function CreateFamily({me,labels,onOpen,onBack}:{me:Me;labels:FamilyLabels;onOpe
   }
   return <>{confirmNode}{mutation.message&&!duplicateName&&<ErrorState code={mutation.code}/>}
     {duplicateName&&!mutation.pending&&<p className="hint" role="status">الاسم متكرر — الإضافة محتاجة تأكيدك.</p>}
-    {duplicate&&<div className="screen-error" role="alert">الرقم مرتبط بأسرة بالفعل. {duplicate.id&&<button type="button" className="link" onClick={()=>onOpen(duplicate.id!)}>فتح الأسرة الموجودة</button>}</div>}
+    {duplicate&&<div className="screen-error" role="alert">الرقم مرتبط بأسرة بالفعل. {duplicate.id&&<LinkButton type="button" onClick={()=>onOpen(duplicate.id!)}>فتح الأسرة الموجودة</LinkButton>}</div>}
     {mutation.uncertain&&<p className="hint">ارجع لقائمة الأسر وراجع إذا كان بطاقة الأسرة اتعمل قبل أي محاولة جديدة.</p>}
     <FamilyForm me={me} labels={labels} busy={mutation.pending||mutation.uncertain} onSave={body=>void save(body)} onCancel={onBack}/>
     {mutation.uncertain&&<button type="button" onClick={onBack}>رجوع للمراجعة</button>}
@@ -103,7 +103,7 @@ export function Families({me,record,lost,onOpen,onCreate,onLost,onBack,onOpenInv
   const allowed=writeFamilies(me)&&seePhones(me), labelData=labels.resource.status==='ready'?labels.resource.data:null;
   const open=onOpen,back=onBack;
   return <section><PageHeader><p className="hint">إدارة بيانات الأسر والمتابعة. المرحلة هنا محفوظة مؤقتًا وقد تتأخر دقايق؛ المرحلة الفعلية في لوحة المبيعات.</p></PageHeader>
-    {(view.kind==='list'||view.kind==='lost')&&readFamilies(me)&&<div className="screen-actions"><button type="button" className="link" aria-pressed={view.kind==='list'} onClick={back}>كل الأسر</button><button type="button" className="link" aria-pressed={view.kind==='lost'} onClick={onLost}>عملاء يحتاجون متابعة</button></div>}
+    {(view.kind==='list'||view.kind==='lost')&&readFamilies(me)&&<div className="screen-actions"><LinkButton type="button" aria-pressed={view.kind==='list'} onClick={back}>كل الأسر</LinkButton><LinkButton type="button" aria-pressed={view.kind==='lost'} onClick={onLost}>عملاء يحتاجون متابعة</LinkButton></div>}
     {labels.resource.status==='idle'&&<EmptyState message="الصفحة مش متاحة لحسابك."/>}{labels.resource.status==='error'&&<ErrorState code={labels.resource.code} read network={labels.resource.network} retry={labels.reload}/>}
     {/* أداء (5 ديسمبر): القايمة بتبدأ طلبها بالتوازي مع اللابلز بدل ما تستناها — كانت waterfall بطلبين ورا بعض.
         العمود اللي محتاج تسمية بيعرض «…» لحد ما اللابلز توصل، وأي مفتاح خام عمره ما بيظهر. */}

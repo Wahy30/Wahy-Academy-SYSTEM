@@ -22,6 +22,7 @@ import { GroupStatus, TrialDetail } from './TrialDetail';
 import { TimeSide } from './TrialSlots';
 import { DateField } from '../../../web/components';
 import { RefreshButton } from '../../../web/actions/RefreshButton';
+import { LinkButton } from '../../../web/actions';
 // مقياس 7 ديسمبر: محجوزة/اتأجلت تيل · حضرت أخضر · محضرتش أصفر · اتلغت أحمر.
 const TRIAL_TONES: Record<string, 'info' | 'success' | 'warning' | 'danger'> = { booked: 'info', attended: 'success', no_show: 'warning', rescheduled: 'info', cancelled: 'danger' };
 type View={kind:'list'|'create'}|{kind:'detail'|'rebook';id:string};
@@ -98,7 +99,7 @@ export function Trials({me,record,rebook,onOpen,onCreate,onRebook,onBack}:{me:Me
         { key: 'status', label: 'الحالة', render: trial => catalogs ? labelFor(catalogs.trial_statuses,trial.status) : 'مش متاح' },
       ]}/></>}
       {reviewed&&<ResumeAfterReview kind="edit" onResume={finishReview}/>}</section>}
-    {view.kind!=='list'&&<button type="button" className="link" disabled={busy} onClick={()=>leave(onBack)}>رجوع للتجارب</button>}
+    {view.kind!=='list'&&<LinkButton type="button" disabled={busy} onClick={()=>leave(onBack)}>رجوع للتجارب</LinkButton>}
     {ownRead.resource.status==='loading'&&<LoadingState/>}{ownRead.resource.status==='error'&&<ErrorState code={ownRead.resource.code} read network={ownRead.resource.network} retry={ownRead.reload}/>}
     {labels.resource.status==='loading'&&<LoadingState/>}{labels.resource.status==='error'&&<ErrorState code={labels.resource.code} read network={labels.resource.network} retry={labels.reload}/>}
     {teacherRead.resource.status==='error'&&<ErrorState code={teacherRead.resource.code} read network={teacherRead.resource.network} retry={teacherRead.reload}/>}
@@ -112,7 +113,7 @@ export function Trials({me,record,rebook,onOpen,onCreate,onRebook,onBack}:{me:Me
       { key:'teacher', label:'المدرس', render:t=><><NameText>{teachers.find(x=>x.id===t.teacher_id)?.name??('…'+t.teacher_id.slice(-6))}</NameText></> },
       { key:'status', label:'الحالة وجروب الواتساب', render:t=><><StatusBadge tone={TRIAL_TONES[t.status]}>{labelFor(catalogs.trial_statuses,t.status)}</StatusBadge><GroupStatus trial={t}/></> },
       { key:'report', label:'التقرير', render:t=><>{t.report?'مسجل':'لسه مفيش تقرير'}</> },
-      { key:'trial', label:'التجربة', render:t=><><button className="link" type="button" data-id={t.id} aria-label={"فتح التجربة: "+(names.child(t.family_id,t.child_id)??"طفل بدون اسم")} disabled={busy} onClick={()=>leave(()=>onOpen(t.id))}>فتح التجربة</button></> }
+      { key:'trial', label:'التجربة', render:t=><><LinkButton type="button" data-id={t.id} aria-label={"فتح التجربة: "+(names.child(t.family_id,t.child_id)??"طفل بدون اسم")} disabled={busy} onClick={()=>leave(()=>onOpen(t.id))}>فتح التجربة</LinkButton></> }
     ]}/>}</>}
     </>}
     {scopeReady&&view.kind==='create'&&bookable&&<BookingForm key={'create:'+revision} me={me} teachers={teachers} knownFamily={null} busy={busy} refreshToken={refreshToken} onSave={saveBooking} onCancel={()=>leave(onBack)}/>}

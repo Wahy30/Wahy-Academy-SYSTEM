@@ -3,7 +3,7 @@ import type { Me } from '../../../web/api';
 import { EmptyState, ErrorState, FilterBar, StatusBadge } from '../../../web/components';
 import { StatusPill } from '../../../web/status/StatusPill';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
-import { AddButton } from '../../../web/actions';
+import { LinkButton, AddButton } from '../../../web/actions';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { FilterInput, FilterSelect, filterFacets, optionLabel, type FilterOption } from '../../../web/control-panel/FilterControls';
 import { Pager, rangeText } from '../../../web/control-panel/Pager';
@@ -49,7 +49,7 @@ export function SubscriptionList({me,data,labels,onOpen}:{me:Me;data:Limited<Sub
     {key:'package',label:'الباقة',render:s=>s.package?labelFor(labels.packages,s.package.key):'مش متاح'}, {key:'status',label:'الحالة',render:s=><StatusPill tone={SUBSCRIPTION_TONES[s.status]}>{labelFor(labels.subscription_statuses,s.status)}</StatusPill>},
   ];
   if(seeMoney(me)) columns.push({key:'amount',label:'المبلغ المتفق عليه',render:s=><MoneyDisplay me={me} amount={s.agreed_amount} currency={s.currency}/>});
-  columns.push({key:'open',label:'رقم الاشتراك',render:s=>{const child=names.child(s.family_id,s.child_id),openLabel='فتح اشتراك '+(child??'مش متاح')+(s.package?' — '+labelFor(labels.packages,s.package.key):'');return <button type="button" className="link ref-link" data-id={s.id} title={openLabel} aria-label={openLabel} onClick={()=>onOpen(s.id)}>فتح الاشتراك</button>;},renderText:s=>{const child=names.child(s.family_id,s.child_id);return (child??'مش متاح')+(s.package?' — '+labelFor(labels.packages,s.package.key):'');}});
+  columns.push({key:'open',label:'رقم الاشتراك',render:s=>{const child=names.child(s.family_id,s.child_id),openLabel='فتح اشتراك '+(child??'مش متاح')+(s.package?' — '+labelFor(labels.packages,s.package.key):'');return <LinkButton type="button" className="ref-link" data-id={s.id} title={openLabel} aria-label={openLabel} onClick={()=>onOpen(s.id)}>فتح الاشتراك</LinkButton>;},renderText:s=>{const child=names.child(s.family_id,s.child_id);return (child??'مش متاح')+(s.package?' — '+labelFor(labels.packages,s.package.key):'');}});
   return <>{!data.rows.length?<EmptyState/>:<ListView label="قائمة الاشتراكات" rows={data.rows} rowKey={s=>s.id} columns={columns} tableLayout="responsive"/>}</>;
 }
 

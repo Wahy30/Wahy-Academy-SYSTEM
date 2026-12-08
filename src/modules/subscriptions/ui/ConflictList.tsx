@@ -7,6 +7,7 @@ import { formatInstant } from '../../../web/format';
 import { CONFLICT_STATUSES, validConflictQuery } from './validation';
 import { TimeSide } from './TimeSide';
 import type { ConflictQuery, ConflictResolution, ConflictStatus, LessonConflict, Limited } from './types';
+import { LinkButton } from '../../../web/actions';
 // TODO(owner): no server label catalog for these keys yet; confirm display labels.
 export const conflictStatuses:Record<ConflictStatus,string>={open:'مفتوح',resolved:'اتحل',cancelled:'اتلغى'};
 // مقياس 7 ديسمبر: مفتوح محتاج انتباه · اتحل خلص · اتلغى ملغي.
@@ -22,7 +23,7 @@ export function ConflictFilters({query,onApply}:{query:ConflictQuery;onApply:(q:
 }
 export function ConflictList({data,onOpen}:{data:Limited<LessonConflict>;onOpen:(c:LessonConflict)=>void}){
   const columns: ListColumn<LessonConflict>[] = [
-    {key:'conflict',label:'التضارب',dir:'ltr',render:c=><button type="button" className="link" onClick={()=>onOpen(c)}>{c.id}</button>},
+    {key:'conflict',label:'التضارب',dir:'ltr',render:c=><LinkButton type="button" onClick={()=>onOpen(c)}>{c.id}</LinkButton>},
     {key:'subscription',label:'الاشتراك',dir:'ltr',render:c=><span className="named-id" title={c.subscription_id}>{c.subscription_id}</span>}, {key:'teacher',label:'المدرس',dir:'ltr',render:c=><span className="named-id" title={c.teacher_id}>{c.teacher_id}</span>},
     {key:'time',label:'الموعد الأصلي (القاهرة)',render:c=><TimeSide side={c.cairo}/>}, {key:'duration',label:'الدقائق',render:c=>c.duration_min}, {key:'reason',label:'السبب',render:c=>conflictReasons[c.reason_key]},
     {key:'status',label:'الحالة',render:c=><StatusBadge tone={conflictTones[c.status]}>{conflictStatuses[c.status]}</StatusBadge>}, {key:'resolution',label:'الحل',render:c=>c.resolution_key?conflictResolutions[c.resolution_key]:'لسه ما اتحلتش'},

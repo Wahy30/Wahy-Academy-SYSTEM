@@ -13,6 +13,7 @@ import { SuspendTeacherDialog } from './SuspendTeacherDialog';
 import { TeacherLinkForm } from './TeacherLinkForm';
 import { SuspensionHistory } from './SuspensionHistory';
 import type { TeacherDraft, SlotDraft } from './validation';
+import { LinkButton } from '../../../web/actions';
 export function TeacherProfile({me,profile,labels,busy,onSave,onSlotSave,onSlotDelete,onSuspend}:{me:Me;profile:Profile;labels:TeacherLabels;busy:boolean;onSave:(draft:TeacherDraft,staff:readonly Staff[])=>void;onSlotSave:(draft:SlotDraft,slot?:Slot)=>void;onSlotDelete:(slot:Slot)=>void;onSuspend:(reason:string,note:string)=>void}){
   // 8 ديسمبر 2026: تعديل الملف وحوار تعليق الطوارئ بيدخلوا الهيستوري — الرجوع بيقفلهم ويفضل على الملف،
   // ولو فيه تعديل مش محفوظ في الفورم بيسأل قبل ما يضيّعه.
@@ -22,7 +23,7 @@ export function TeacherProfile({me,profile,labels,busy,onSave,onSlotSave,onSlotD
   const editing=panel.open==='edit',suspending=panel.open==='suspend';
   async function askDiscard(){if(await ask({title:'فيه تعديل مش محفوظ',body:'لو رجعت دلوقتي، اللي كتبته في ملف المدرس هيتلغي.',confirmLabel:'سيب التعديل'}))panel.closePanel();}
   const t=profile.teacher,write=writeTeachers(me),availability=writeAvailability(me,t);
-  return <FormViewLayout><FormSheet>{dialogNode}<section className="card"><div className="screen-heading"><div><h3><NameText>{t.name}</NameText></h3><StatusBadge tone={t.active?'success':'neutral'}>{t.active?'نشط':'مش نشط'}</StatusBadge></div><div className="screen-actions">{write&&<button className="primary-action" type="button" disabled={busy||editing||suspending} onClick={()=>panel.openPanel('edit')}>تعديل الملف</button>}{write&&t.active&&<button className="link" type="button" disabled={busy||editing||suspending} onClick={()=>panel.openPanel('suspend')}>تعليق الطوارئ</button>}</div></div>
+  return <FormViewLayout><FormSheet>{dialogNode}<section className="card"><div className="screen-heading"><div><h3><NameText>{t.name}</NameText></h3><StatusBadge tone={t.active?'success':'neutral'}>{t.active?'نشط':'مش نشط'}</StatusBadge></div><div className="screen-actions">{write&&<button className="primary-action" type="button" disabled={busy||editing||suspending} onClick={()=>panel.openPanel('edit')}>تعديل الملف</button>}{write&&t.active&&<LinkButton type="button" disabled={busy||editing||suspending} onClick={()=>panel.openPanel('suspend')}>تعليق الطوارئ</LinkButton>}</div></div>
     <dl className="coordination-details"><dt>النوع</dt><dd>{labelFor(labels.teacher_genders,t.gender)}</dd>{t.subjects.length>0&&<><dt>المواد</dt><dd>{t.subjects.map(k=>labelFor(labels.teacher_subjects,k)).join('، ')}</dd></>}{t.languages.length>0&&<><dt>اللغات</dt><dd>{t.languages.map(k=>labelFor(labels.teacher_languages,k)).join('، ')}</dd></>}<dt>الحد الأسبوعي</dt><dd>{t.max_weekly_minutes} دقيقة</dd><dt>الحساب</dt><dd>{t.user_id?'مرتبط':'غير مرتبط'}</dd></dl>
     {!t.active&&!write&&<p className="hint">الملف مش نشط. سبب الإيقاف وسجل التعليق متاحين للإدارة.</p>}</section>
     {write&&<SuspensionHistory me={me} teacherId={t.id} active={t.active} labels={labels}/>}

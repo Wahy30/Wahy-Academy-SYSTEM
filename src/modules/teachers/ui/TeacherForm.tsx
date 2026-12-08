@@ -6,6 +6,7 @@ import { useResource } from '../../../web/useResource';
 import { useConfirm } from '../../../web/dialog';
 import { canLoadTeacherUsers, teacherUsers, type TeacherLabels, type Teacher, type Staff } from './client';
 import { teacherBody, teacherDraft, teacherMissing, TEACHER_FIELD_LABELS, TEACHER_FIELD_MESSAGES, type TeacherDraft } from './validation';
+import { LinkButton } from '../../../web/actions';
 export function TeacherForm({me,labels,original,busy,onSave,onCancel,onDirtyChange}:{me:Me;labels:TeacherLabels;original?:Teacher;busy:boolean;onSave:(draft:TeacherDraft,staff:readonly Staff[])=>void;onCancel:()=>void;onDirtyChange?:(dirty:boolean)=>void}){
   const [draft,setDraft]=useState(()=>teacherDraft(original)),[invalid,setInvalid]=useState(false);
   // 8 ديسمبر 2026: الفورم بيقول للشاشة لو فيه تعديل مش محفوظ، عشان الرجوع يسأل قبل ما يضيّعه.
@@ -29,7 +30,7 @@ export function TeacherForm({me,labels,original,busy,onSave,onCancel,onDirtyChan
     {canLink&&<>{resource.status==='loading'&&<LoadingState/>}{resource.status==='error'&&<ErrorState message={resource.message} retry={reload}/>}<LabelSelect label="حساب المدرس" value={draft.user_id??''} disabled={resource.status!=='ready'} emptyLabel="بدون حساب" options={[...(original?.user_id&&!staff.some(u=>u.id===original.user_id)?[{key:original.user_id,label:'الحساب المرتبط حاليًا'}]:[]),...staff.map(u=>({key:u.id,label:u.name}))]} onChange={v=>update('user_id',v||null)} /></>}
     {!canLink&&<p className="hint">اختيار حساب جديد للمالك فقط. {original?.user_id?'الملف مرتبط بحساب.':'الملف غير مرتبط بحساب.'}</p>}
     {original?.user_id&&draft.user_id===null&&<p className="hint">لو فيه حجوزات على المدرس، الحفظ هيترفض وهتلاقي السبب هنا.</p>}
-    {!canLink&&original?.user_id&&draft.user_id!==null&&<button type="button" className="link" onClick={()=>update('user_id',null)}>فك ربط الحساب</button>}
-    {!canLink&&original?.user_id&&draft.user_id===null&&<button type="button" className="link" onClick={()=>update('user_id',original.user_id)}>إبقاء الربط</button>}
-    </fieldset><div className="screen-actions"><button className="primary-action" disabled={busy} type="submit">حفظ الملف</button><button type="button" className="link" disabled={busy} onClick={onCancel}>رجوع</button></div></form>;
+    {!canLink&&original?.user_id&&draft.user_id!==null&&<LinkButton type="button" onClick={()=>update('user_id',null)}>فك ربط الحساب</LinkButton>}
+    {!canLink&&original?.user_id&&draft.user_id===null&&<LinkButton type="button" onClick={()=>update('user_id',original.user_id)}>إبقاء الربط</LinkButton>}
+    </fieldset><div className="screen-actions"><button className="primary-action" disabled={busy} type="submit">حفظ الملف</button><LinkButton type="button" disabled={busy} onClick={onCancel}>رجوع</LinkButton></div></form>;
 }

@@ -9,6 +9,7 @@ import { ResumeAfterReview } from '../../../web/actions/ResumeAfterReview';
 import { TextField } from '../../../web/form/TextField';
 import { TextArea } from '../../../web/form/TextArea';
 import { usePanelHistory } from '../../../web/use-panel-history';
+import { LinkButton } from '../../../web/actions';
 
 export interface Preapproved { id: string; message_text: string; campaign_id: string | null; ad_id: string | null; active: number; updated_at: string }
 
@@ -56,8 +57,8 @@ export function PreapprovedMessages() {
       <ul className="convo-list">{list.map(m => <li key={m.id}>
         <bdi dir="auto">{m.message_text}</bdi>{!m.active && ' · مقفولة'}
         <div className="hint">الحملة: {m.campaign_id ? <bdi dir="ltr">{m.campaign_id}</bdi> : 'بدون'} · الإعلان: {m.ad_id ? <bdi dir="ltr">{m.ad_id}</bdi> : 'بدون'}</div>
-        <button type="button" className="link" disabled={busy} onClick={() => (edit.open === m.id ? edit.closePanel() : openEdit(m))}>{edit.open === m.id ? 'إلغاء التعديل' : 'تعديل'}</button>
-        <button type="button" className="link" disabled={busy} onClick={() => void write('PATCH', '/preapproved-messages/' + encodeURIComponent(m.id), { active: !m.active, expected_updated_at: m.updated_at }, 'اتحفظت الحالة.')}>{m.active ? 'قفل' : 'تفعيل'}</button>
+        <LinkButton type="button" disabled={busy} onClick={() => (edit.open === m.id ? edit.closePanel() : openEdit(m))}>{edit.open === m.id ? 'إلغاء التعديل' : 'تعديل'}</LinkButton>
+        <LinkButton type="button" disabled={busy} onClick={() => void write('PATCH', '/preapproved-messages/' + encodeURIComponent(m.id), { active: !m.active, expected_updated_at: m.updated_at }, 'اتحفظت الحالة.')}>{m.active ? 'قفل' : 'تفعيل'}</LinkButton>
         {edit.open === m.id && <form noValidate className="convo-send" onSubmit={e => void saveEdit(e, m)}>
           <TextArea label="النص" rows={2} maxLength={500} value={eMsg} required disabled={busy} onChange={setEMsg} />
           <TextField label="معرّف الحملة" dir="ltr" value={eCampaign} maxLength={64} disabled={busy} onChange={setECampaign} />

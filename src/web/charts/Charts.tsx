@@ -2,11 +2,12 @@
 import './charts.css';
 // Missing values are shown as «غير متاح», never as zero. Charts keep left-to-right chronology and numerals inside an RTL page.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { LinkButton } from '../../web/actions';
 
 export function ChartFrame({ id, table, children }: { id: string; table: ReactNode; children: ReactNode }) {
   const [view, setView] = useState<'chart' | 'table'>('chart');
   return <div className="chart-frame" data-chart-frame={id} data-chart-view={view}>
-    <div className="chart-frame-head"><button type="button" className="link" data-chart-toggle aria-pressed={view === 'table'} onClick={() => setView(view === 'chart' ? 'table' : 'chart')}>{view === 'chart' ? 'عرض البيانات' : 'عرض الرسم'}</button></div>
+    <div className="chart-frame-head"><LinkButton type="button" data-chart-toggle aria-pressed={view === 'table'} onClick={() => setView(view === 'chart' ? 'table' : 'chart')}>{view === 'chart' ? 'عرض البيانات' : 'عرض الرسم'}</LinkButton></div>
     {view === 'chart' ? children : <div className="screen-table-scroll">{table}</div>}
   </div>;
 }

@@ -22,9 +22,16 @@ export class HttpError extends Error {
 // الرسالة العامة بتفضل للحالات اللي السيرفر مش بيرجع فيها سبب. أي نص مش عربي (كود داخلي إنجليزي) ميظهرش.
 // E-3 (جرد رسائل الخطأ §6): 403 كمان — الرسالة العربية المكتوبة في المسار (مين بس اللي يقدر يعمل الإجراء)
 // كانت بتتلغي والواجهة تعرض النص العام. الفلتر العربي وحد الـ300 حرف لسه شغالين.
-export const BUSINESS_MESSAGE_STATUSES = [400, 403, 409] as const;
-export function businessMessage(status: number, detail: unknown): string | undefined {
-  if (!(BUSINESS_MESSAGE_STATUSES as readonly number[]).includes(status)) return undefined;
+/** نيّة الطلب: طلب دخول أو تحقق (`/auth/*`)، ولا طلب على جلسة قايمة. */
+export type RequestIntent = 'auth' | 'session';
+// 8 ديسمبر 2026 (WAHY-QA-001): الحالة لوحدها مش كفاية، لأن نفس الحالة معناها مختلف حسب الطلب.
+// 401 على /auth/* معناها «بيانات الدخول غلط» والسيرفر بيبعت نصها العربي للموظف، فبيوصل زي ما هو.
+// و401 على أي مسار تاني معناها «الجلسة انتهت» — النص الثابت بتاعها هو الصح، ونص السيرفر فيها مش للموظف.
+// 429 كمان: السيرفر بيقول مدة قفل الحساب، والنص العام بيضيّع المدة.
+const BUSINESS_MESSAGE_RULES: Record<number, RequestIntent | 'any'> = { 400: 'any', 401: 'auth', 403: 'any', 409: 'any', 429: 'any' };
+export function businessMessage(status: number, detail: unknown, intent: RequestIntent = 'session'): string | undefined {
+  const rule = BUSINESS_MESSAGE_RULES[status];
+  if (rule === undefined || (rule !== 'any' && rule !== intent)) return undefined;
   if (typeof detail !== 'string') return undefined;
   const text = detail.trim();
   if (!text || text.length > 300 || !/[\u0600-\u06FF]/.test(text)) return undefined;
@@ -55,7 +62,8 @@ export async function api<T>(method: string, path: string, body?: unknown, signa
   const data = await res.json().catch(() => null) as { error?: { code?: unknown; message?: unknown; reason?: unknown; field?: unknown; details?: unknown } } | null;
   if (!res.ok) {
     const code = res.status === 401 ? 'unauthorized' : safeCode(data?.error?.code);
-    if (res.status === 401 && !path.startsWith('/auth/') && generation === sessionGeneration && !signal?.aborted) {
+    const intent: RequestIntent = path.startsWith('/auth/') ? 'auth' : 'session';
+    if (res.status === 401 && intent === 'session' && generation === sessionGeneration && !signal?.aborted) {
       for (const listener of expiredListeners) listener();
     }
     // Optional exact allowlist supplied by the caller; never keep or display the raw server message.
@@ -66,7 +74,7 @@ export async function api<T>(method: string, path: string, body?: unknown, signa
     // قرار أحمد 4 Dec 2026: سبب منظم من السيرفر ← نص عربي فيه السبب وخطوة الإصلاح، وبعده النص العربي الحالي، وبعده الرسالة العامة.
     const reason = reasonText(data?.error?.reason, data?.error?.field);
     // QA 5 ديسمبر: رسالة الـAPI المفصّلة (اسم المصدر/اسم الموظف) هي اللي تظهر زي ما هي، والقاموس احتياطي — نفس ترتيب errorBody على السيرفر.
-    const detailed = businessMessage(res.status, detail);
+    const detailed = businessMessage(res.status, detail, intent);
     const field = typeof data?.error?.field === 'string' ? data.error.field : undefined;
     // تفاصيل السيرفر (`details`): رقم المستند المانع مثلًا. نصوص بس، وأي نوع تاني بيتشال.
     const rawDetails = data?.error?.details;

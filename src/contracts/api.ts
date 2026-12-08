@@ -57,7 +57,7 @@ export const API_ERROR_REASONS = [
   // 403 — الفاعل مش من اللي ليهم حق كتابة المصروف (تريجر 0188)، لازم يقول مين المسموح له
   'expense_writer_not_permitted',
   // 401/409/429 — رابط دخول بوابة الأهل (كل سبب برسالته، مش «الرابط منتهي» لكل حاجة)
-  'link_invalid', 'link_expired', 'link_used', 'link_superseded', 'too_many_attempts',
+  'link_invalid', 'link_expired', 'link_used', 'link_superseded', 'too_many_attempts', 'invalid_code',
   // 400 — تحقق
   'field_required', 'field_too_long', 'field_invalid_format', 'currency_mismatch', 'field_unknown', 'filter_unsupported', 'too_many_matches', 'phone_in_note', 'payment_not_found', 'wrong_password',
   // ٨ ديسمبر ٢٠٢٦ (قرار المالك): حارس جسم الطلب كان بيرجّع نص واحد مجمّع لكل الحالات دي.
@@ -71,6 +71,8 @@ export const API_ERROR_REASONS = [
   'result_uncertain', 'insecure_context', 'section_unavailable',
   // قاعدة عمل مش صيغة: الخصم تعدّى السقف المسموح (7 ديسمبر 2026، ملاحظة المختبر)
   'discount_over_cap',
+  // ٨ ديسمبر ٢٠٢٦: قرارات الأب — الكارت المدموج يوجّه للكارت الجديد، وتاريخ الموافقة ماضي بس (القاعدة على السيرفر).
+  'family_merged', 'consent_date_in_future',
 ] as const;
 export type ApiErrorReason = (typeof API_ERROR_REASONS)[number];
 

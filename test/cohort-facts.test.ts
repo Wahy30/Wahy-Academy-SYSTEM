@@ -2,6 +2,7 @@
 // Real D1 and existing owning-module services, fictional financial facts only.
 import { it } from 'vitest';
 import type { Currency } from '../src/contracts/types';
+import type { Principal } from '../src/contracts/api';
 import { cohortFacts } from '../src/modules/reports/cohort-facts';
 import { firstQualifyingPayments } from '../src/modules/reports/payment-facts';
 import { record } from '../src/modules/billing/service';
@@ -21,13 +22,22 @@ async function legacy(f:string,currency:Currency,amount:number,start='2026-01-01
   if(post)await backfillLedgerSource(ctx(undefined,env.DB,jan),{source_type:'invoice',source_id:id});
   return id;
 }
-const pay=async(f:string,id:string,amount:number,currency:Currency,paid_at:string)=>(await record(ctx(undefined,env.DB,new Date(paid_at)),{...receipt(f,id,amount,currency),paid_at})).payment_id;
+// ٨ ديسمبر ٢٠٢٦: الدفع بيتسجل بعضو admin تالت غير منفّذ الاسترداد — القاعدة في refunds.ts:196
+// بترفض منفّذ استرداد يكون هو نفسه مسجّل الدفعة (maker-checker)، والـfixture القديم كان بيسجّل
+// الاتنين بـ u_admin فكان بيفشل عند recordRefund مش عند التوقّعات.
+let rec:Principal;
+async function recorder():Promise<Principal>{
+  const userId=ulid();
+  await run("INSERT INTO users(id,name,username,password_hash,role,active,created_at,updated_at) VALUES(?1,'Fake Recorder',?1,'x','admin',1,?2,?2)",userId,at);
+  return {kind:'user',userId,role:'admin'};
+}
+const pay=async(f:string,id:string,amount:number,currency:Currency,paid_at:string)=>(await record(ctx(rec,env.DB,new Date(paid_at)),{...receipt(f,id,amount,currency),paid_at})).payment_id;
 async function touch(f:string,account:'usd'|'egp',clicked:string,kind:'first'|'subsequent'='first'){
   await run('INSERT INTO ads_attribution(id,family_id,campaign_id,ad_account,touch,clicked_at,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?6,?6)',ulid(),f,'101',account,kind,clicked);
 }
 const fact=(month:string,currency:Currency,families:number,net_cash_minor:number,revenue_minor:number|null,mature:boolean,paid_families_attributed:number)=>({month,currency,families,net_cash_minor,revenue_minor,mature,paid_families_attributed});
 it('Cairo first-receipt cohorts retain refunded members, signed posted facts, root dedupe and native currencies',async()=>{
-  await resetFamilies();await active('invoice','payment','refund','credit_note');await refundGate();
+  await resetFamilies();await active('invoice','payment','refund','credit_note');await refundGate();rec=await recorder();
   const a=await family('+12025550180'),b=await family('+12025550181'),c=await family('+12025550182'),d=await family('+12025550183');
   const ai=await legacy(a,'USD',10000),bi=await legacy(b,'USD',30000),ci=await legacy(c,'USD',10000),di=await legacy(d,'USD',50000);
   const eg=await legacy(b,'EGP',2000,'2026-02-01','2026-03-01');

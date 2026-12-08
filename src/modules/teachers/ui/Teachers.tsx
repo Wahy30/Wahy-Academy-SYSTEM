@@ -17,6 +17,7 @@ import { FilterSelect, filterFacets, optionLabel, type FilterOption } from '../.
 
 const ACTIVE_OPTIONS:FilterOption[]=[{value:'true',label:'نشط'},{value:'false',label:'مش نشط'}];
 import type { TeacherDraft, SlotDraft } from './validation';
+import { AddButton } from '../../../web/actions/AddButton';
 import { RefreshButton } from '../../../web/actions/RefreshButton';
 // م٤: القايمة/الإضافة/الملف مسارات (`#/teachers`, `#/teachers/new`, `#/teachers/<id>`) مش state جوه الشاشة.
 // «مدرسيني» مش مسار لوحده: هي الصفحة نفسها لحساب صلاحيته «قراءة ملفه بس»، واسمها في الشريط «المدرسين».
@@ -36,7 +37,7 @@ export function Teachers({me,record,onOpen,onCreate,onBack}:{me:Me;record?:strin
   const current=detail.resource.status==='ready'?detail.resource.data:null, catalogs=labels.resource.status==='ready'?labels.resource.data:null;
   // شريط التحكم المشترك (C): البحث وفلتر الحالة والتحديث في الشريط على القايمة، والملف المفتوح بيظهر كسجل في المسار.
   const listFilters=<FilterSelect label="الحالة" value={active} options={ACTIVE_OPTIONS} allLabel="كل الحالات" disabled={busy} onChange={setActive}/>;
-  const listActions=<RefreshButton onClick={list.reload} busy={busy} />;
+  const listActions=<>{writer&&<AddButton noun="مدرس" busy={busy} onClick={()=>leave(onCreate)}/>}<RefreshButton onClick={list.reload} busy={busy} /></>;
   const searchCfg={label:'بحث بالاسم',value:nameInput,onChange:setNameInput,placeholder:'اكتب اسم المدرس'};
   const listMode=view.kind==='list'&&!!catalogs;
   const panel=listMode?{search:searchCfg,filters:listFilters,actions:listActions,facets:filterFacets([{id:'active',label:'الحالة',value:active,display:optionLabel(ACTIVE_OPTIONS,active),onRemove:()=>setActive('')}])}
@@ -79,7 +80,7 @@ export function Teachers({me,record,onOpen,onCreate,onBack}:{me:Me;record?:strin
   function review(){if(!mutation.uncertain||mutation.pending)return;setReviewing(true);setRevision(r=>r+1);if(view.kind==='create'){setActive('');list.reload();}else detail.reload();}
   const reviewed=reviewing&&(view.kind==='create'?list.resource.status==='ready':detail.resource.status==='ready');
   if(!allowed)return <UnavailablePage variant="section" need="محتاجة صلاحية قراءة المدرسين." />;
-  return <section className="coordination-teachers">{confirmNode}<PageHeader action={view.kind==='list'&&writer?<button type="button" className="primary-action" disabled={busy} onClick={()=>leave(onCreate)}>إضافة مدرس</button>:undefined}/>
+  return <section className="coordination-teachers">{confirmNode}<PageHeader/>
     {notice&&<p role="status">{notice}</p>}{mutation.message&&!duplicateName&&<ErrorState code={mutation.code}/>}
     {duplicateName&&!busy&&<p className="hint" role="status">الاسم متكرر — الإضافة محتاجة تأكيدك.</p>}
     {mutation.uncertain&&<><p className="hint">راجع البيانات من النظام قبل أي محاولة جديدة. لو الإجراء اتنفذ فعلًا، متكررهوش.</p><ActionButton shape="legacy" reasonVisible={false} label="مراجعة البيانات من النظام" action={LOCAL_ACTION} onClick={review} />{reviewed&&<button type="button" onClick={()=>{mutation.resetAfterReview();setReviewing(false);if(view.kind==='create')leave(onBack);}}>راجعت البيانات، السماح بالتعديل</button>}</>}

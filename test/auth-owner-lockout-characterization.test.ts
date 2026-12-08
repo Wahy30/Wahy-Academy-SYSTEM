@@ -10,7 +10,8 @@ import { PW,resetAuth,seedUser,send } from './support/auth-harness';
 beforeEach(resetAuth);
 it('characterization: an owner username lock remains global until expiry; policy requires owner decision',async()=>{
   // قرار 7 ديسمبر 2026: الحد بقى ١٠ محاولات/١٥ دقيقة على الحساب (كان ٥/٥)، والـIP بقى حاجز منفصل ٥٠/٥ دقايق.
-  expect(RATE_LIMIT).toEqual({maxFails:10,windowMs:15*60*1000,lockMs:15*60*1000});
+  // ٨ ديسمبر ٢٠٢٦ (WAHY-QA-002): السياسة المسجّلة ٥/٥/٥ — الكود كان ١٠/١٥ (ضعف القرار).
+  expect(RATE_LIMIT).toEqual({maxFails:5,windowMs:5*60*1000,lockMs:5*60*1000});
   const u=await seedUser('owner',{totp:true}),key=await usernameKey(u.username),now=new Date();
   const counter=()=>env.DB.prepare('SELECT fail_count,locked_until FROM login_attempts WHERE key_hash=?1').bind(key).first<{fail_count:number;locked_until:string|null}>();
   for(let i=0;i<RATE_LIMIT.maxFails;i++){

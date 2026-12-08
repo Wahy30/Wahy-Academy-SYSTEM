@@ -3,11 +3,13 @@
 import { useState } from 'react';
 import type { Me } from '../../../../web/api';
 import { NavGuardProvider, useNavGuard } from '../../../../web/nav-guard';
+import { PanelHost } from '../../../../web/shell/ControlPanel';
 import { Subscriptions } from '../Subscriptions';
 import { Lessons } from '../Lessons';
 
 export function SubscriptionsShell({ me, initialStatus }: { me: Me; initialStatus?: string }) {
-  return <NavGuardProvider><Inner me={me} initialStatus={initialStatus} /></NavGuardProvider>;
+  // زرار الإضافة بقى في خانة التولبار، فالشل لازم يرندر PanelHost زي الشل الحقيقي.
+  return <NavGuardProvider><PanelHost page="subscriptions" args={{}} onNavigate={() => {}}><Inner me={me} initialStatus={initialStatus} /></PanelHost></NavGuardProvider>;
 }
 function Inner({ me, initialStatus }: { me: Me; initialStatus?: string }) {
   const nav = useNavGuard();

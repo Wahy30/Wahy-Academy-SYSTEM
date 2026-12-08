@@ -15,7 +15,10 @@ async function person(role:'admin'|'owner'):Promise<Principal>{
  const id=ulid();await run("INSERT INTO users(id,name,username,password_hash,role,active,created_at,updated_at) VALUES(?1,'Fake D8 user',?1,'x',?2,1,?3,?3)",id,role,at);return {kind:'user',userId:id,role};
 }
 const owners=()=>stmt("SELECT COUNT(*) AS n FROM users WHERE role='owner' AND active=1 AND deleted_at IS NULL").first<{n:number}>();
-beforeAll(async()=>{await resetFamilies();await active('invoice','credit_note','payroll_accrual');},timeout);
+// ٨ ديسمبر ٢٠٢٦: الـseed المشترك (families-harness.ts:12) بقى فيه مالكين اتنين (u_owner و u_owner2)،
+// فالتوقّع {n:1} كان قديم والسيناريو «مالك وحيد» مكانش بيتختبر خالص. بنعطّل u_owner2 هنا بس —
+// الـseed المشترك مايتلمسش — فالتوقّعات الأربعة تفضل زي ما هي والفرع الصح هو اللي بيتنفّذ.
+beforeAll(async()=>{await resetFamilies();await run("UPDATE users SET active=0 WHERE id='u_owner2'");await active('invoice','credit_note','payroll_accrual');},timeout);
 async function refused(action:()=>Promise<unknown>){
  const before=await snapshot();await expect(action()).rejects.toMatchObject({code:'forbidden',message});expect(await snapshot()).toEqual(before);
 }

@@ -18,10 +18,11 @@ it('AddButton writes «إضافة <noun>», is the primary tone, and a reason lo
   expect(host.querySelector('button')!.disabled).toBe(true);expect(host.textContent).toContain('الكتابة للمالك بس');
 });
 it('toolbar add buttons on migrated screens go through AddButton, not a raw primary-action button',()=>{
-  for(const [f,noun] of [['modules/families/ui/Families.tsx','أسرة'],['modules/tasks/ui/Tasks.tsx','مهمة'],['modules/billing/ui/InvoiceList.tsx','فاتورة'],['modules/billing/ui/ExpenseList.tsx','مصروف']] as const){
+  for(const [f,noun] of [['modules/families/ui/Families.tsx','أسرة'],['modules/tasks/ui/Tasks.tsx','مهمة'],['modules/billing/ui/InvoiceList.tsx','فاتورة'],['modules/billing/ui/ExpenseList.tsx','مصروف'],['modules/teachers/ui/Teachers.tsx','مدرس'],['modules/subscriptions/ui/SubscriptionList.tsx','اشتراك'],['modules/billing/ui/Staff.tsx','عامل']] as const){
     const s=src(f);expect(s,f).toContain('<AddButton noun="'+noun+'"');
   }
   expect(src('modules/families/ui/Families.tsx')).not.toMatch(/primary-action[^\n]*إضافة أسرة/);
   expect(src('modules/tasks/ui/Tasks.tsx')).not.toContain('مهمة جديدة');
+  for(const f of ['modules/teachers/ui/Teachers.tsx','modules/subscriptions/ui/Subscriptions.tsx']) expect(src(f),f).not.toMatch(/PageHeader action=\{[^\n]{0,400}primary-action/);
   expect(src('modules/billing/ui/InvoiceList.tsx')).not.toContain('إنشاء فاتورة');
 });

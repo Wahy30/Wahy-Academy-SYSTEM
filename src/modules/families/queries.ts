@@ -80,7 +80,8 @@ export async function getFamilyScoped(db: D1Database, auth: Authorization, id: s
     .first<FamilyRow>();
   if (!row) throw new ApiError('not_found', 'family not found');
   if (row.deleted_at) {
-    throw new ApiError('not_found', row.merged_into_id ? `family merged into ${row.merged_into_id}` : 'family not found');
+    if (row.merged_into_id) throw new ApiError('not_found', 'family merged into another card', 'family_merged', undefined, { merged_into_family_id: row.merged_into_id });
+    throw new ApiError('not_found', 'family not found');
   }
   return row;
 }

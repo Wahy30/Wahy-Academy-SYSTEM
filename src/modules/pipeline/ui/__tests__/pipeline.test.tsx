@@ -180,4 +180,11 @@ describe('pipeline sales guards',()=>{
     expect(button('تأكيد النقل')).toBeUndefined();
     expect(posts()).toHaveLength(0);
   });
+  // ٨ ديسمبر ٢٠٢٦: زرار «قفل السجل» كان مكسور بنفس علّة الإلغاء (مقاس: أحمر قبل الإصلاح).
+  it('history_close_button_closes_panel', async () => {
+    await render('sales'); await click('السجل');
+    expect(host.textContent).toContain('سجل المراحل');
+    await click('قفل السجل');
+    expect(host.textContent).not.toContain('سجل المراحل');
+  });
 });

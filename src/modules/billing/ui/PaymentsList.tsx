@@ -9,7 +9,7 @@ import { filterFacets, FilterSelect, type ActiveFilter } from '../../../web/cont
 import { useResource, FINANCE_STALE_MS } from '../../../web/useResource';
 import { useDebouncedValue } from '../../../web/search';
 import { formatBusinessDate } from '../../../web/format';
-import { ActionButton, LOCAL_ACTION } from '../../../web/actions';
+import { ActionButton, LOCAL_ACTION, RefreshButton } from '../../../web/actions';
 import { CURRENCIES, type Currency } from '../../../contracts/types';
 import { billingGaps, canRecord, payments, type Payment } from './client';
 import { AllocationList, RecordPaymentNote, Unavailable, UnavailableInline } from './parts';
@@ -88,7 +88,7 @@ export function PaymentsList({ me, revision, name, onChanged }: {
   ];
 
   useToolbar({
-    actions: <ActionButton action={LOCAL_ACTION} label="تحديث" onClick={() => { resource.reload(); onChanged?.(); }} />,
+    actions: <RefreshButton onClick={() => { resource.reload(); onChanged?.(); }} />,
     search: { label: 'بحث في المدفوعات', value: search, onChange: changeSearch, placeholder: 'رقم الدفعة أو اسم الأسرة' },
     filters: <>
       <FilterSelect label="العملة" value={currency} allLabel="الكل" options={CURRENCIES.map(c => ({ value: c, label: c }))} onChange={v => changeFilter(() => setCurrency(v as '' | Currency))} />

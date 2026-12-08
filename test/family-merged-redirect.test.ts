@@ -17,7 +17,8 @@ it.each(['u_sales', 'u_sales2'] as const)('real merge preserves family-read scop
   const t = await createCard('+12025550182', { assignee_id: assignee === 'u_sales' ? 'u_sales2' : 'u_sales' });
   const source = s.family.id, target = t.family.id, missing = ulid();
   // ٨ ديسمبر ٢٠٢٦: الرسالة بقت عربية، ورقم الأسرة المدمجة انتقل من `message` لـ`details.detail`.
-  const hint = { status: 404, json: { error: { code: 'not_found', message: 'الأسرة دي مدمجة في أسرة تانية، فالسجل ده اتحوّل. افتح الأسرة الجديدة من قايمة الأسر.', details: { detail: 'family merged into '+target } } } };
+  // ٨ ديسمبر ٢٠٢٦: السبب بقى كود (`family_merged`) ورقم الأسرة المدمجة بقى في `details.merged_into_family_id`.
+  const hint = { status: 404, json: { error: { code: 'not_found', message: REASON_TEXT.family_merged, reason: 'family_merged', details: { merged_into_family_id: target } } } };
   // قرار أحمد 4 Dec 2026: الجسم بيحمل نص السبب العربي، والصلاحية الداخلية بتتسجل في السجل بس.
 const forbidden = { status: 403, json: { error: { code: 'forbidden', message: REASON_TEXT.not_permitted, reason: 'not_permitted' } } };
   const own = assignee === 'u_sales';

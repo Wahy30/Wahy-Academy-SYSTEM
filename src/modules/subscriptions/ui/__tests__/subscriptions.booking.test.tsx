@@ -162,20 +162,20 @@ describe('booking DOM, loader gates and submit',()=>{
   });
   it.each(['sales','marketing','teacher'] as const)('no create/change controls in subscriptions screen for %s',async role=>{
     vi.stubGlobal('fetch',vi.fn(async(url:string)=>fakeBackend(url,{subscriptions:[old],subscription:old})));
-    await render(<SubscriptionsShell me={me(role)}/>);expect(button('إنشاء اشتراك')).toBeUndefined();
+    await render(<SubscriptionsShell me={me(role)}/>);expect(button('إضافة اشتراك')).toBeUndefined();
     if(role==='sales'){await click(old.id);expect(button('تغيير الاشتراك')).toBeUndefined();}
   });
   it('owner create controls visible, but booking loaders not called before opening',async()=>{
     const spy=loaders();vi.stubGlobal('fetch',vi.fn(async(url:string)=>fakeBackend(url,{subscriptions:[old]})));
-    await render(<SubscriptionsShell me={actor}/>);expect(button('إنشاء اشتراك')).toBeDefined();for(const s of Object.values(spy))expect(s).not.toHaveBeenCalled();
-    await click('إنشاء اشتراك');expect(spy.families).toHaveBeenCalledTimes(1);expect(spy.teachers).toHaveBeenCalledTimes(1);expect(spy.packages).toHaveBeenCalledTimes(1);expect(spy.family).not.toHaveBeenCalled();expect(spy.capacity).not.toHaveBeenCalled();
+    await render(<SubscriptionsShell me={actor}/>);expect(button('إضافة اشتراك')).toBeDefined();for(const s of Object.values(spy))expect(s).not.toHaveBeenCalled();
+    await click('إضافة اشتراك');expect(spy.families).toHaveBeenCalledTimes(1);expect(spy.teachers).toHaveBeenCalledTimes(1);expect(spy.packages).toHaveBeenCalledTimes(1);expect(spy.family).not.toHaveBeenCalled();expect(spy.capacity).not.toHaveBeenCalled();
   });
   it('B8-03: tabs stay enabled with an open create form; untouched navigates, changed asks first',async()=>{
     loaders();vi.stubGlobal('fetch',vi.fn(async(url:string)=>fakeBackend(url,{subscriptions:[old]})));
-    await render(<SubscriptionsShell me={actor}/>);await click('إنشاء اشتراك');
+    await render(<SubscriptionsShell me={actor}/>);await click('إضافة اشتراك');
     expect(button('الباقات')?.disabled).toBe(false);
     await click('الباقات');expect(host.textContent).not.toContain('في تغييرات لسه ما اتحفظتش');expect(host.querySelector('form.subscription-booking-form')).toBeNull();
-    await click('الاشتراكات');await click('إنشاء اشتراك');await set('الأسرة',family.id);
+    await click('الاشتراكات');await click('إضافة اشتراك');await set('الأسرة',family.id);
     await click('الباقات');expect(host.textContent).toContain('في تغييرات لسه ما اتحفظتش. تحفظها قبل ما تنتقل؟');
     expect(button('حفظ وانتقال')).toBeDefined();expect(button('انتقال من غير حفظ')).toBeDefined();
     await click('فضل هنا');expect(host.textContent).not.toContain('في تغييرات لسه ما اتحفظتش');expect(host.querySelector('form.subscription-booking-form')).not.toBeNull();

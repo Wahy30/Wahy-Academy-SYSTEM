@@ -2,10 +2,11 @@
 // - أول رسالة من رقم جديد على respond.io ← كارت تلقائي (مصدر + خطوة جاية + مسؤول بالدور)، ورقم معروف ← الرسالة بتتربط بالكارت.
 // - اقتراح الأولوية من المساعد بيتكتب هنا (الكاتب الوحيد لـ families)، والموظف هو اللي بيأكده.
 // - طلب الترشيح (referral_asks) وموافقات آراء الأهالي (testimonial_consents).
-import { ApiError, type Authorization } from '../../contracts/api';
+import { ApiError, type ApiErrorReason, type Authorization } from '../../contracts/api';
 import type { EventHandler } from '../../contracts/module';
 import { readConfig } from '../../config/read';
 import { normalizedText } from '../../shared/text';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { ulid } from '../../shared/ulid';
 import { activeUserIdsByRole } from '../core/queries';
 import { getMessage } from '../conversations/queries';
@@ -15,7 +16,7 @@ import { CANONICAL_FAMILY_SQL, familyIdByPhone, getFamilyScoped, isAnonymized, m
 import type { Ctx } from './service';
 import { requireExpectedUpdatedAt } from '../../shared/expected-updated-at';
 
-const invalid = (m: string): never => { throw new ApiError('validation', m); };
+const invalid = (m: string, reason?: ApiErrorReason, field?: string): never => { throw new ApiError('validation', m, reason, field); };
 const SYSTEM_AUTH: Authorization = { principal: { kind: 'service', tokenId: 'respondio', scopes: [] }, permission: 'families.write', scope: 'all' };
 
 /** التوزيع بالدور: المبيعات النشطين، اللي اتسندله أقل كروت في آخر ٣٠ يوم ياخد الجديد. مفيش مبيعات ← الإدارة ثم المالك. */
@@ -211,7 +212,7 @@ export async function recordConsent(ctx: Ctx, familyId: string, input: Record<st
   if (!(METHODS as readonly unknown[]).includes(input.method)) invalid('method: whatsapp / call / form');
   if (input.includes_child_media !== undefined && typeof input.includes_child_media !== 'boolean') invalid('includes_child_media must be true/false');
   const given = typeof input.consent_given_at === 'string' && !Number.isNaN(Date.parse(input.consent_given_at)) ? new Date(input.consent_given_at) : invalid('consent_given_at required');
-  if (given.getTime() > ctx.now.getTime() + 5 * 60_000) invalid('consent_given_at cannot be in the future');
+  if (given.getTime() > ctx.now.getTime() + 5 * 60_000) invalid(REASON_TEXT.consent_date_in_future, 'consent_date_in_future', 'consent_given_at');
   const evidence = normalizedText(input.evidence_ref, 'evidence_ref', 500, true, 'multiline');
   const content = normalizedText(input.content_ref, 'content_ref', 2000, false, 'multiline');
   const by = ctx.auth.principal.kind === 'user' ? ctx.auth.principal.userId : ctx.auth.principal.tokenId;

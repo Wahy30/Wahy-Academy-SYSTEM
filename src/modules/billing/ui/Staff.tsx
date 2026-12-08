@@ -4,6 +4,7 @@ import { errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { PageHeader, EmptyState } from '../../../web/components';
 import { ListView } from '../../../web/list/ListView';
+import { AddButton } from '../../../web/actions';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { browserSearchKey } from '../../../shared/search';
 import { Result, Table } from './parts';
@@ -78,7 +79,7 @@ export function Staff({ me, onOpenPayroll }: { me: Me; onOpenPayroll?: () => voi
   const [query, setQuery] = useState('');
   const depts = departments.resource.status === 'ready' ? departments.resource.data : null;
   useToolbar({
-    actions: canEdit && !adding ? <button type="button" className="primary-action" disabled={busy} onClick={() => form.openPanel('new')}>إضافة عامل</button> : undefined,
+    actions: canEdit && !adding ? <AddButton noun="عامل" busy={busy} onClick={() => form.openPanel('new')} /> : undefined,
     search: { label: 'بحث باسم العامل أو الوظيفة أو التليفون', value: query, onChange: setQuery, placeholder: 'اسم أو وظيفة أو رقم' },
     filters: depts ? <LabelSelect label="القسم" allowEmpty={false} value={list} onChange={v => { setDepartment(v); if (form.open !== null && form.open !== 'new') form.closePanel(); }} options={depts.map((x) => ({key:x.code,label:x.label_ar}))}/> : null,
   }, JSON.stringify([query, list, canEdit, adding, busy, depts?.length ?? 0]));

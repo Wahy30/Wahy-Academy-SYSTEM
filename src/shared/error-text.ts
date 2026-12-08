@@ -186,10 +186,6 @@ export const SERVER_MESSAGE_TEXT: Record<string, ServerMessageRow> = {
   server_invalid_json_or_utf_8: { match: 'invalid JSON or UTF-8', text: 'البيانات الجاية مش مقروءة، فالعملية ماتنفذتش. حمّل الصفحة تاني وأعد المحاولة.' },
   server_service_token_cannot_administer_user_accounts: { match: 'service token cannot administer user accounts', text: 'إدارة حسابات المستخدمين مش بتتعمل من حساب آلي. سجّل دخول بحساب المالك أو الأدمن.' },
 };
-/** رسائل آخرها بيتغيّر (زي «family merged into <id>») — بتتطابق بالبادئة قبل الرجوع لكود الخطأ. */
-const SERVER_MESSAGE_PREFIX: ReadonlyArray<readonly [string, string]> = [
-  ['family merged into ', 'الأسرة دي مدمجة في أسرة تانية، فالسجل ده اتحوّل. افتح الأسرة الجديدة من قايمة الأسر.'],
-];
 const matchesOf = (row: ServerMessageRow): readonly string[] => typeof row.match === 'string' ? [row.match] : row.match;
 const EXACT_LOOKUP: ReadonlyMap<string, string> = new Map(Object.values(SERVER_MESSAGE_TEXT).flatMap((r) => matchesOf(r).map((m) => [m, r.text] as const)));
 /** نص عربي لرسالة سيرفر إنجليزية معروفة، أو undefined لو مش في الجدول (وقتها كود الخطأ بيتكلم). */
@@ -198,7 +194,6 @@ export function serverMessageText(message: unknown): string | undefined {
   const text = message.trim();
   const exact = EXACT_LOOKUP.get(text);
   if (exact !== undefined) return exact;
-  for (const [prefix, arabic] of SERVER_MESSAGE_PREFIX) if (text.startsWith(prefix)) return arabic;
   return undefined;
 }
 

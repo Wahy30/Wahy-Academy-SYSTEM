@@ -9,6 +9,7 @@ import { canChangePeriodLock, canReadLedgerReports } from './ledger-reports-clie
 import { cairoDay, formatDate } from '../../../web/format';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { DateField, LabelSelect, PageHeader, UnavailablePage } from '../../../web/components';
+import { CheckField } from '../../../web/form';
 import { ScreenContainer } from '../../../web/ViewContainer';
 
 export interface RateRow { id: string; from_currency: string; to_currency: string; effective_date: string; rate_scaled: number; rate_scale: number; created_by: string; created_at: string }
@@ -59,7 +60,7 @@ export function ExchangeRates({ me }: { me: Me }) {
       <h3>تسجيل سعر جديد</h3>
       <div className="billing-fields"><DateField label="ساري من" value={date} onChange={setDate} /><label>1 {from} = كام {to}<input dir="ltr" inputMode="decimal" placeholder="51.25" value={rate} onChange={(e) => setRate(e.target.value)} /></label><LabelSelect label="المصدر" value={src} allowEmpty={false} options={[{ key: 'cbe', label: 'البنك المركزي' }, { key: 'bank', label: 'بنك تاني' }, { key: 'other', label: 'مصدر تاني' }]} onChange={(v) => setSrc(v as 'cbe' | 'bank' | 'other')} /><label>المرجع<input dir="rtl" placeholder="مثال: نشرة البنك المركزي" value={reference} onChange={(e) => setReference(e.target.value)} /></label></div>
       {rate !== '' && scaled === null && <p role="alert" className="billing-notice">اكتب رقم موجب بحد أقصى 6 أرقام بعد العلامة.</p>}
-      {askConfirm && <label className="billing-check"><input type="checkbox" checked={confirmLarge} onChange={(e) => setConfirmLarge(e.target.checked)} /> أأكد إن السعر ده صح مع إنه مختلف عن آخر سعر بأكتر من 3%</label>}
+      {askConfirm && <CheckField ariaLabel="أأكد إن السعر ده صح مع إنه مختلف عن آخر سعر بأكتر من 3%" checked={confirmLarge} onChange={setConfirmLarge} label="أأكد إن السعر ده صح مع إنه مختلف عن آخر سعر بأكتر من 3%" />}
       {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
       <button type="button" disabled={busy || scaled === null || !dateOk || reference.trim().length < 3} {...reasonAttrs(saveReason, 'fx-save-reason')} onClick={() => void save()}>تسجيل</button>{saveReason && <DisabledReason id="fx-save-reason">{saveReason}</DisabledReason>}
     </section> : <p className="hint">تسجيل الأسعار للمالك بس.</p>}

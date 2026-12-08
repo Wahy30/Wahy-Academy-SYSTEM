@@ -60,7 +60,7 @@ export function FxRateSettings({ me }: { me: Me }) {
           <label>المصدر<select value={src} onChange={(e) => setSrc(e.target.value)}>{Object.entries(FROM).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
           <TextField label="المرجع" value={ref} onChange={setRef} />
         </div>
-        <CheckField ariaLabel="أؤكد إن الفرق عن آخر سعر أكتر من 3% (لو ده الحال)" label="أؤكد إن الفرق عن آخر سعر أكتر من 3% (لو ده الحال)" checked={big} onChange={setBig} />
+        <CheckField ariaLabel="أؤكد إن الفرق عن آخر سعر أكتر من 3% (لو ده الحال)" label="أؤكد إن الفرق عن آخر سعر أكتر من 3% (لو ده الحال)" layout="inline" checked={big} onChange={setBig} />
         {rate !== '' && scaled === null && <p role="alert" className="billing-notice">اكتب رقم موجب بحد أقصى 6 أرقام بعد العلامة.</p>}
         <button type="button" disabled={!owner || busy || scaled === null || ref.trim().length < 3 || !/^\d{4}-\d{2}-\d{2}$/.test(day)} {...reasonAttrs(manualReason, 'fx-manual-reason')} onClick={() => void run(async () => { await api('POST', '/billing/exchange-rates/manual', { effective_date: day, rate: scaled! / 1_000_000, source: src, reference: ref.trim(), confirm_large_change: big, idempotency_key: manualKey.current }); manualKey.current = crypto.randomUUID(); setRate(''); setRef(''); setBig(false); }, 'اتسجّل السعر اليدوي.')}>تسجيل السعر</button>{manualReason && <DisabledReason id="fx-manual-reason">{manualReason}</DisabledReason>}
       </section>

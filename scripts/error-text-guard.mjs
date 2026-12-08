@@ -46,6 +46,38 @@ function scan(text) {
   return { legacy, modern, alerts };
 }
 
+// ===== سقف النصوص المكتوبة بإيد في ملفات .ts (قرار المالك ٨ ديسمبر ٢٠٢٦) =====
+// السبب: الحارس ده بيمشي على `.tsx` بس، وقواميس التعارض بتتخزن في ملفات `.ts` (client.ts) فبتعدّي من غير ما
+// حد يشوفها — `CREATE_CONFLICT` كان بيقول «تعارض في السجل» والسيرفر عارف رقم الفاتورة المانعة.
+// مش «صفر»: الصفر معناه ٧ ملفات حمرا من أول لحظة. السقف بيمنع الجديد ويسجّل أي تنزيل؛ الترحيل لـ`error-text.ts`
+// تودو لوحده. القايمة دي مسمّاة بالسقف، ومش كل ملفات `.ts`.
+const TS_TEXT_CEILINGS = new Map([
+  ['src/modules/billing/ui/expense-client.ts', 19],
+  ['src/modules/billing/ui/invoice/client.ts', 14],
+  ['src/modules/subscriptions/ui/client.ts', 11],
+  ['src/modules/billing/ui/payroll-client.ts', 10],
+  ['src/modules/billing/ui/staff-payroll-client.ts', 8],
+  ['src/modules/reports/ui/client.ts', 2],
+  ['src/modules/billing/credit-block.ts', 2],
+]);
+const ARABIC = /[\u0600-\u06FF]/;
+/** جملة مكتوبة بإيد: نص عربي ٤٠ حرف أو أكتر، بين علامات، برّه التعليقات. */
+function tsHandwritten(rel) {
+  let text;
+  try { text = readFileSync(join(root, rel), 'utf8'); } catch { return null; }
+  const clean = text.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((line) => { const i = line.indexOf('//'); return i >= 0 ? line.slice(0, i) : line; }).join('\n');
+  let n = 0;
+  for (const m of clean.matchAll(/'([^'\\\n]*(?:\\.[^'\\\n]*)*)'|"([^"\\\n]*(?:\\.[^"\\\n]*)*)"/g)) {
+    const value = (m[1] ?? m[2] ?? '').trim();
+    if (value.length >= 40 && value.includes(' ') && ARABIC.test(value)) n++;
+  }
+  return n;
+}
+const tsText = [...TS_TEXT_CEILINGS.entries()].map(([path, ceiling]) => ({ path, ceiling, now: tsHandwritten(path) }));
+const tsOver = tsText.filter((r) => r.now !== null && r.now > r.ceiling).map((r) => `${r.path}: السقف ${r.ceiling} وبقى ${r.now} — الرسالة الجديدة تتكتب في src/shared/error-text.ts`);
+const tsUnder = tsText.filter((r) => r.now !== null && r.now < r.ceiling).map((r) => `${r.path}: السقف ${r.ceiling} ونزل لـ ${r.now} — نزّل السقف في نفس الكوميت`);
+const tsMissing = tsText.filter((r) => r.now === null).map((r) => `${r.path}: الملف مش موجود — شيله من السقوف`);
+
 const counts = new Map();
 for (const p of walk('src')) {
   if (EXEMPT.some((r) => r.test(p))) continue;
@@ -91,7 +123,7 @@ const cleaned = [...listed.keys()].filter((p) => !counts.has(p));
 const noReason = baseline.files.filter((f) => !f.reason || f.reason.trim().length < 8).map((f) => f.path);
 const totalLegacy = [...counts.values()].reduce((a, v) => a + v.legacy, 0);
 const totalAlerts = [...counts.values()].reduce((a, v) => a + v.alerts, 0);
-const result = { totalLegacy, totalAlerts, files: counts.size, listed: listed.size, added, grown, cleaned, noReason };
+const result = { totalLegacy, totalAlerts, files: counts.size, listed: listed.size, added, grown, cleaned, noReason, tsText, tsOver, tsUnder, tsMissing };
 
 if (args.has('--json')) console.log(JSON.stringify(result, null, 2));
 else {
@@ -100,10 +132,14 @@ else {
   if (grown.length) { console.log('\nملفات زاد فيها الشكل القديم:'); for (const g of grown) console.log('   ' + g); }
   if (cleaned.length) { console.log('\nملفات اتحوّلت — شيلها من القايمة في نفس الكوميت:'); for (const p of cleaned) console.log('   ' + p); }
   if (noReason.length) { console.log('\nأسماء من غير سبب مكتوب:'); for (const p of noReason) console.log('   ' + p); }
+  console.log(`\nسقف نصوص .ts المكتوبة بإيد — ${tsText.filter((r) => r.now !== null).length} ملف مسمّى: ` + tsText.filter((r) => r.now !== null).map((r) => `${r.now}/${r.ceiling}`).join(' · '));
+  if (tsOver.length) { console.log('\nملفات عدّت السقف:'); for (const t of tsOver) console.log('   ' + t); }
+  if (tsUnder.length) { console.log('\nملفات نزلت تحت السقف:'); for (const t of tsUnder) console.log('   ' + t); }
+  if (tsMissing.length) { console.log('\nسقوف لملفات مش موجودة:'); for (const t of tsMissing) console.log('   ' + t); }
 }
 
-if (added.length || grown.length || cleaned.length || noReason.length) {
-  console.error('\nفشل: رسالة الخطأ لازم كود مسجّل، والقايمة بتنزل بس.');
+if (added.length || grown.length || cleaned.length || noReason.length || tsOver.length || tsMissing.length) {
+  console.error('\nفشل: رسالة الخطأ لازم كود مسجّل، والقايمة بتنزل بس. والسقف في ملفات .ts بينزل مش بيزيد.');
   process.exit(1);
 }
-console.log('\nتمام: مفيش شكل قديم جديد، والقايمة مطابقة للشجرة.');
+console.log('\nتمام: مفيش شكل قديم جديد، والقايمة مطابقة للشجرة، وسقوف .ts زي ما هي.');

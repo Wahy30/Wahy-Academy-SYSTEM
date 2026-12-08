@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { api, errorText, type Me } from '../../../../web/api';
 import { cairoDay, formatDate, formatInstant, formatBusinessDate } from '../../../../web/format';
-import { EmptyState, ErrorState, DataTable, ltrIsolate } from '../../../../web/ui/components';
+import { EmptyState, ErrorState, DataTable, ltrIsolate, LoadingState } from '../../../../web/ui/components';
 import type { UiErrorCode } from '../../../../shared/error-text';
 import { ListView } from '../../../../web/list/ListView';
 import { RECORD_PAYMENT_NOTE, UnavailableInline, noInvoiceReference } from '../parts';
@@ -307,7 +307,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
             </div>
           </div>
         </> },
-        { key: 'payments', label: 'الدفعات', count: data.payments?.length, content: (!data.payments ? <p>{doc.status === 'draft' ? 'مفيش دفعات على المسودة.' : 'الدفعات مش متاحة لحسابك.'}</p> : data.payments.length === 0 ? <EmptyState className="" message={`مفيش دفعات على الفاتورة.`} /> : <ListView label="الدفعات" rows={data.payments} rowKey={p=>p.id} empty={<EmptyState message="مفيش دفعات على الفاتورة."/>}
+        { key: 'payments', label: 'الدفعات', count: data.payments?.length, content: (!data.payments ? (doc.status === 'draft' ? <EmptyState className="" message="مفيش دفعات على المسودة." /> : <p>الدفعات مش متاحة لحسابك.</p>) : data.payments.length === 0 ? <EmptyState className="" message={`مفيش دفعات على الفاتورة.`} /> : <ListView label="الدفعات" rows={data.payments} rowKey={p=>p.id} empty={<EmptyState message="مفيش دفعات على الفاتورة."/>}
                 onRowClick={p=>paymentRow.open===p.id?paymentRow.closePanel():paymentRow.openPanel(p.id)}
                 rowDetail={p=>paymentRow.open===p.id?<PaymentRecord id={p.id} reference={p.reference}/>:null}
                 columns={[
@@ -327,7 +327,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
                 {key:'debt',label:'اتخصم من المستحق',render:n=><Money amount={n.debt_reduction} currency={n.currency}/>},
                 {key:'credit',label:'اتضاف لرصيد الأسرة',render:n=><Money amount={n.credit_amount} currency={n.currency}/>},
               ]}/>) },
-        ...(actions.ledger?.visible ? [{ key: 'ledger' as const, label: 'القيود', content: (actions.ledger?.visible ? (ledgerError ? <p>القيود ما اتحمّلتش. حدّث الصفحة.</p> : !ledger ? <p>جارٍ تحميل القيود…</p> : <JournalItems entries={ledger.entries} label="القيود" />) : null) }] : []),
+        ...(actions.ledger?.visible ? [{ key: 'ledger' as const, label: 'القيود', content: (actions.ledger?.visible ? (ledgerError ? <p>القيود ما اتحمّلتش. حدّث الصفحة.</p> : !ledger ? <LoadingState variant="text" label="جارٍ تحميل القيود…" /> : <JournalItems entries={ledger.entries} label="القيود" />) : null) }] : []),
       ]} />
       {preview && <OpenInvoice me={me} id={id} onClose={() => setPreview(false)} onEditDraft={onEditDraft} />}
     </div>}

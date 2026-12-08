@@ -1,6 +1,6 @@
 // شاشة صلاحيات الأدوار (طلب أحمد 6 ديسمبر 2026): مصفوفة دور × صلاحية على شكل أودو —
 import { Panel } from '../../../web/ui/Panel';
-import { DataTable } from '../../../web/ui/components';
+import { DataTable, LoadingState } from '../../../web/ui/components';
 import { ScreenContainer } from '../../../web/ui/ViewContainer';
 // نفس شريط التحكم (مسار + بحث + فلاتر)، جدول لكل مجال صلاحيات، checkbox لكل خلية، والنطاق جنبها.
 // القيم الافتراضية جاية من مصفوفة الكود نفسها (ROLE_GRANTS)، وأي تعديل بيتحفظ ويطبق فعليًا على الـAPI.
@@ -135,7 +135,7 @@ export function Permissions({ me }: { me: Me }) {
   }, JSON.stringify([busy, dirty.length, query, role, !!view]));
 
   if (error) return <p role="alert" className="billing-notice">{error}</p>;
-  if (!view || !current) return <p role="status">جارٍ تحميل الصلاحيات…</p>;
+  if (!view || !current) return <LoadingState variant="text" label="جارٍ تحميل الصلاحيات…" />;
 
   const noEffect = view.permissions.filter(p => PERMISSIONS_NO_EFFECT.includes(p));
   // قرار 7 ديسمبر 2026: المفتاح اللي السيرفر بيرفضه بيظهر «مش فعّال» مع السبب بدل ما يتشال من الجدول —

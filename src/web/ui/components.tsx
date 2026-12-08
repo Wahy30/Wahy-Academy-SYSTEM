@@ -73,16 +73,18 @@ import { LinkButton } from './actions';
  */
 export function StatusBadge({ children, tone, size = 'sm', emphasis = 'soft', title, wrap }: { children: ReactNode; tone?: BadgeTone; size?: BadgeSize; emphasis?: BadgeEmphasis; title?: string; wrap?: boolean }) { return <span className="screen-badge" data-tone={tone ?? 'neutral'} data-size={size} data-emphasis={emphasis} data-wrap={wrap ? 'true' : undefined} title={title}>{children}</span>; }
 /** نفس الشكل بالحرف — الصفوف بقت من SkeletonRows المشتركة (مرحلة D) عشان أي جدول يستخدمها لوحده. */
-export function LoadingState({ variant = 'skeleton', label = 'جارٍ التحميل…', className = '', as: Tag = 'p' }: {
+export function LoadingState({ variant = 'skeleton', label = 'جارٍ التحميل…', className = '', as: Tag = 'p', colSpan }: {
   /** `text` = سطر الحالة بس، بنفس الوسم والصنف اللي كانت الشاشة بترسمهم — للحالات اللي مش تحميل ليست. */
   variant?: 'skeleton' | 'text';
   label?: string;
   className?: string;
-  as?: 'p' | 'span' | 'main';
+  as?: 'p' | 'span' | 'main' | 'li' | 'td';
+  /** لما `as="td"`: الخلية بتاخد عرض الجدول. */
+  colSpan?: number;
 } = {}) {
   // على صفحات الليست المحتوى بعرض الشاشة، فالهوامش الجانبية بتيجي من الكومبوننت نفسه مش من قاعدة على html.
   const listLayout = useContext(ListLayoutCtx);
-  if (variant === 'text') return <Tag className={className} role="status">{label}</Tag>;
+  if (variant === 'text') return <Tag className={className || undefined} role="status" colSpan={Tag === 'td' ? colSpan : undefined}>{label}</Tag>;
   return <div className={listLayout ? 'loading-state loading-state--list' : 'loading-state'}><p role="status">{label}</p><SkeletonRows /></div>;
 }
 /** م٤: نسخة سجل مخزنة معروضة والطلب شغّال في الخلفية — بنقولها صريح بدل skeleton أو سكوت. */
@@ -91,7 +93,10 @@ export function UpdatingNotice({ show }: { show?: boolean }) {
 }
 /** حالة فراغ. `className` افتراضيًا `hint` — الشاشات اللي بتكتب الحالة بلا صنف (أو بصنف تاني زي
  *  `reports-note`) بتمرّره صريح، فالشكل المرسوم مبيتغيرش والوسم بس هو اللي بيتوحّد (قرار المالك ٨ ديسمبر ٢٠٢٦). */
-export function EmptyState({ message = 'مفيش بيانات مطابقة للبحث.', className = 'hint', as: Tag = 'p' }: { message?: string; className?: string; as?: 'p' | 'span' }) { return <Tag className={className} role="status">{message}</Tag>; }
+export function EmptyState({ message = 'مفيش بيانات مطابقة للبحث.', className = 'hint', as: Tag = 'p', colSpan, title }: { message?: string; className?: string; as?: 'p' | 'span' | 'li' | 'td'; /** لما `as="td"`: الخلية بتاخد عرض الجدول. */ colSpan?: number; /** عنوان قصير قبل الرسالة («مفيش بيانات للفترة») — `<strong>` قبل السطر، والحاوية مسؤولية الشاشة. */ title?: string }) {
+  const line = <Tag className={className || undefined} role="status" colSpan={Tag === 'td' ? colSpan : undefined}>{message}</Tag>;
+  return title ? <><strong>{title}</strong>{line}</> : line;
+}
 /** message must come from errorText or fixed UI copy, never raw API errors.
  *  QA الموبايل 5 ديسمبر: التنبيه كان بيطلع برة الشاشة لما المستخدم عامل سكرول (top=-733 عند scrollY=1056)،
  *  ومفيش زر إغلاق فبيفضل معروض. الحل: بعد أي خطأ بنجيب التنبيه في الشاشة ونركّز عليه، وفيه زر إغلاق ظاهر. */

@@ -7,7 +7,7 @@ import { api, readErrorText, type Me } from '../api';
 import { canOpenPage, type Page } from '../access';
 import { toHash } from '../hash-route';
 import { cairoDay, formatInstantShort } from '../format';
-import { LabelSelect, SectionTabs } from '../ui/components';
+import { LabelSelect, SectionTabs, LoadingState } from '../ui/components';
 import { Icon } from '../ui/icons';
 import {
   NOTIFICATION_CATEGORY_LABELS, NOTIFICATION_CATEGORY_FILTERS, NOTIFICATION_SEVERITY_LABELS, SEVERITY_RANK,
@@ -181,7 +181,7 @@ export function NotificationBell({ me, onNavigate }: { me: Me; onNavigate: (p: P
           </li>;
         })}
         {n.state === 'ready' && n.items.length === 0 && <li className="notif-empty">{['مفيش إشعارات', n.filter === 'all' ? '' : FILTER_LABELS[n.filter], n.category === 'all' ? '' : 'في ' + NOTIFICATION_CATEGORY_LABELS[n.category]].filter(Boolean).join(' ')}</li>}
-        {n.state === 'loading' && <li className="notif-empty">بيحمّل…</li>}
+        {n.state === 'loading' && <LoadingState variant="text" as="li" className="notif-empty" label="بيحمّل…" />}
       </ul>
       <div className="notif-foot">
         {n.cursor && <LinkButton type="button" disabled={n.state === 'loading'} onClick={() => void n.load(n.filter, n.cursor, n.category)}>عرض الأقدم</LinkButton>}

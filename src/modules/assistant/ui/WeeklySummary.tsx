@@ -1,4 +1,5 @@
 // ملخص الأسبوع من المساعد الذكي: أرقام مجمعة بس، بيتعمل لوحده كل سبت الصبح لو المساعد مفعّل.
+import { EmptyState } from '../../../web/ui/components';
 import { Panel } from '../../../web/ui/Panel';
 import { api } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
@@ -23,7 +24,7 @@ export function WeeklySummary() {
   const s = resource.data.summary;
   const lines = (s?.body ?? '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
   return <Panel aria-label="ملخص الأسبوع من المساعد"><h3>ملخص الأسبوع من المساعد</h3>
-    {!s ? <p className="hint">لسه مفيش ملخص. المساعد بيكتبه لوحده كل سبت الصبح لو مفعّل من الإعدادات.</p>
+    {!s ? <EmptyState message="لسه مفيش ملخص. المساعد بيكتبه لوحده كل سبت الصبح لو مفعّل من الإعدادات." />
       : s.status === 'pending' ? <p className="hint">بيتكتب…</p>
       : s.status === 'ready' && s.body && lines.length > 0 ? <><ul className="assistant-summary" data-assistant-summary>{lines.map((line, i) => <SummaryLine key={i} text={line} />)}</ul><p className="hint">{formatInstant(s.created_at)} · من أرقام مجمعة بس.</p></>
       : <p className="hint">آخر ملخص ماتكتبش (الحد اليومي خلص أو المساعد مقفول).</p>}

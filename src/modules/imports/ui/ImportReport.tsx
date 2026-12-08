@@ -16,7 +16,7 @@ const missing=(declared:number|null,total:number)=>declared===null?null:Math.max
 const dash=(n:number|null)=>n===null?'مش متاح':n;
 export function ImportReport({report,onNext,onRefresh,busy}:{report:Report;onNext:()=>void;onRefresh:()=>void;busy:boolean}){
   const known=KINDS.every(k=>report.declared[k]!==null),expected=known?KINDS.reduce((n,k)=>n+(report.declared[k]??0),0):null,notSent=missing(expected,report.total);
-  return <Panel ><h3>التقرير الدائم، {report.status==='completed'?'مكتمل':report.status==='sealed'?'مقفول للاستقبال':'مفتوح (مكملش)'}</h3>
+  return <Panel><h3>التقرير الدائم، {report.status==='completed'?'مكتمل':report.status==='sealed'?'مقفول للاستقبال':'مفتوح (مكملش)'}</h3>
   {report.status!=='completed'&&<p role="alert">{notSent?`الاستيراد مكملش: وصل للسيستم ${report.total} صف من ${expected}، و${notSent} صف لسه متبعتش خالص. الأرقام دي جزئية. كمّل الاستيراد بنفس الملف ونفس رقم الجلسة.`:'الاستيراد لسه مكملش، فالأرقام دي جزئية لحد ما يبقى «مكتمل».'}</p>}
   <p role="status">المتوقع من الملف: {dash(expected)} · وصل للسيستم: {report.total} · اتعمل جديد: {report.succeeded-report.existing} · كان موجود قبل كده (اتربط من غير تعديل): {report.existing} · فشل: {report.failed} · منتظر: {report.pending} · لسه متبعتش: {dash(notSent)}</p>
   <p>مكرر مرفوض (ضمن الفاشل): {report.duplicates_rejected} · بدون سعر مطابق (ضمن الجديد): {report.no_list_price}</p>

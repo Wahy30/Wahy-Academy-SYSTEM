@@ -66,8 +66,8 @@ export function ThreadView({ me, familyId, onClose, onOpenFamily }: { me: Me; fa
   const { act, busy, Feedback } = useAct(refresh);
   const [text, setText] = useState(''), [tpl, setTpl] = useState(''), [usedDraft, setUsedDraft] = useState<string | null>(null);
   const writable = can(me, 'families.write');
-  if (resource.status === 'loading') return <Panel ><LoadingState /></Panel>;
-  if (resource.status === 'error') return <Panel ><ErrorState message={resource.message} retry={reload} /></Panel>;
+  if (resource.status === 'loading') return <Panel><LoadingState /></Panel>;
+  if (resource.status === 'error') return <Panel><ErrorState message={resource.message} retry={reload} /></Panel>;
   if (resource.status !== 'ready') return null;
   const t = resource.data, base = '/conversations/' + encodeURIComponent(familyId);
   const tplList = templates.resource.status === 'ready' ? items(templates.resource.data) : [];
@@ -96,7 +96,7 @@ export function ThreadView({ me, familyId, onClose, onOpenFamily }: { me: Me; fa
       {writable && aiOn && <ActionButton shape="legacy" reasonVisible={false} className="link" label="اطلب اقتراح أولوية" action={{ visible: true, allowed: !(busy) }} onClick={() => void act('POST', '/assistant/families/' + encodeURIComponent(familyId) + '/priority', {}, 'اتطلب اقتراح أولوية. حدّث بعد شوية.')} />}
     </div>}
 
-    <ol className="convo-messages">{(t.messages ?? []).length === 0 && <li className="hint">مفيش رسايل.</li>}
+    <ol className="convo-messages">{(t.messages ?? []).length === 0 && <EmptyState as="li" message="مفيش رسايل." />}
       {(t.messages ?? []).map(m => <li key={m.id} className={m.direction === 'in' ? 'in' : 'out'}>
         <bdi dir="auto">{m.body ?? 'مرفق بدون نص'}</bdi>
         <small>{formatInstant(m.at)}{m.direction === 'out' && ` · ${MESSAGE_STATUS[m.status] ?? 'مش معروف'}`}{m.category && ` · ${CATEGORY_LABELS[m.category] ?? m.category}`}{m.broadcast_id && ' · إرسال لشريحة'}{m.error_code && ` · ${blockText(m.error_code)}`}</small>

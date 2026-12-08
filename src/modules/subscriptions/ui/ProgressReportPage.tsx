@@ -95,7 +95,7 @@ export function ProgressReportPage({ me, reportId, sub, month, onBack }: { me: M
           {r.send_state === 'failed' && r.send_error && <span className="hint">سبب فشل الإرسال: {r.send_error}. الإعادة يدوية من المشرف الأكاديمي.</span>}
         </div>}
       </Panel>
-      <Panel >
+      <Panel>
         <h3>أرقام الشهر من الحصص</h3>
         <p className="hint">مسحوبة من حصص الشهر تلقائيًا — مش بتتكتب هنا.</p>
         {detail.resource.status === 'ready' ? <dl className="report-numbers">
@@ -125,7 +125,7 @@ export function ProgressReportPage({ me, reportId, sub, month, onBack }: { me: M
           {r && !locked && !canApprove(me, r) && <DisabledReason id="report-approve-reason">الاعتماد للمشرف الأكاديمي (المالك أو الأدمن)، ومش اللي كتب التقرير.</DisabledReason>}
         </div>
       </Panel>
-      {r && <Panel >
+      {r && <Panel>
         <h3>الاعتماد والإرسال</h3>
         <div className="screen-actions">
           {r.content_state === 'approved' && !r.superseded_by_id && <TextField label="سبب التصحيح" value={reason} maxLength={500} disabled={busy} reason={busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} onChange={setReason} />}

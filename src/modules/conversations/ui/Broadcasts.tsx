@@ -71,7 +71,7 @@ export function Broadcasts({ me }: { me: Me }) {
   function focusSend() { const id = !segment ? 'broadcast-segment' : !msgReady ? (tpl ? 'broadcast-template' : 'broadcast-text') : 'broadcast-preview'; document.getElementById(id)?.focus(); }
   return <section className="conversations" dir="rtl">{confirmNode}
     <PageHeader><p className="hint">كل مستلم بيتفحص بنفس قواعد الإرسال: طلب عدم التواصل، نافذة الرد، ومنع القوالب التسويقية لأرقام أمريكا. الإرسال بيبدأ بعد الموافقة بس.</p></PageHeader>
-    <Panel ><h3>الشرائح</h3>
+    <Panel><h3>الشرائح</h3>
       {segs.resource.status === 'loading' && <LoadingState />}{segs.resource.status === 'error' && <ErrorState code={segs.resource.code} read network={segs.resource.network} retry={segs.reload} />}
       {segs.resource.status === 'ready' && (items(segs.resource.data).length === 0 ? <EmptyState message="مفيش شرائح لسه." /> :
         <ul className="convo-list">{items(segs.resource.data).map(s => <li key={s.id}><b>{s.name}</b> · {s.filter_label}{typeof s.params.stage_key === 'string' && stages.resource.status === 'ready' && `: ${stages.resource.data.find(l => l.key === s.params.stage_key)?.label ?? s.params.stage_key}`}
@@ -87,7 +87,7 @@ export function Broadcasts({ me }: { me: Me }) {
       </form>
     </Panel>
 
-    <Panel ><h3>إضافة إرسال</h3>
+    <Panel><h3>إضافة إرسال</h3>
       <div className="convo-send">
         <LabelSelect label="الشريحة" id="broadcast-segment" value={segment} disabled={busy} onChange={v => { setSegment(v); clearPreview(); }} options={segs.resource.status === 'ready' ? items(segs.resource.data).map(s => ({key:s.id,label:s.name})) : []} />
         <LabelSelect label="قالب" id="broadcast-template" emptyLabel="رسالة حرة (للي نافذة الرد بتاعتهم مفتوحة بس)" value={tpl} disabled={busy} onChange={v => { setTpl(v); setPreview(null); }} options={tplList.map(t => ({key:t.id,label:templateLabel(t, stages.resource.status === 'ready' ? stages.resource.data : null)}))} />
@@ -100,7 +100,7 @@ export function Broadcasts({ me }: { me: Me }) {
       {previewStep.open && preview && <PreviewBox p={preview} />}
     </Panel>
 
-    <Panel ><h3>الإرسالات</h3>
+    <Panel><h3>الإرسالات</h3>
       {list.resource.status === 'loading' && <LoadingState />}{list.resource.status === 'error' && <ErrorState code={list.resource.code} read network={list.resource.network} retry={list.reload} />}
       {list.resource.status === 'ready' && (items(list.resource.data).length === 0 ? <EmptyState message="مفيش إرسالات لسه." /> :
         <ListView label="الإرسالات" rows={items(list.resource.data)} rowKey={b=>b.id} tableLayout="responsive" columns={[

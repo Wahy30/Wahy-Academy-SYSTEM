@@ -15,7 +15,7 @@ export function GapPanel({items}:{items:readonly {label:string;value:null;why:st
 export function ReportResult<T>({resource,reload,children}:{resource:Resource<T>;reload:()=>void;children:(data:T)=>ReactNode}){
   return <ResourceResult resource={resource} reload={reload} wrapError={state=><div className="reports-state reports-state-error"><h3>معرفتش أحمّل التقرير.</h3>{state}</div>} wrapLoading={state=><div className="reports-state">{state}<div className="reports-skeleton" aria-hidden="true"><span/><span/><span/></div></div>}>{children}</ResourceResult>;
 }
-export function ReportEmpty({message}:{message:string}){return <div className="reports-state"><strong>مفيش بيانات للفترة</strong><EmptyState message={message}/></div>;}
+export function ReportEmpty({message}:{message:string}){return <div className="reports-state"><EmptyState title="مفيش بيانات للفترة" message={message}/></div>;}
 export function MonthFilter({month,onApply,onRefresh}:{month:string;onApply:(month:string)=>void;onRefresh:()=>void}){
   const [draft,setDraft]=useState(month),[error,setError]=useState(false);
   function apply(e:FormEvent){e.preventDefault();if(!validMonth(draft)){setError(true);return;}setError(false);if(draft===month)onRefresh();else onApply(draft);}

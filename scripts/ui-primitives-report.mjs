@@ -77,6 +77,9 @@ function childTexts(el) {
   return out;
 }
 
+const baselineEarly = existsSync(baselinePath) ? JSON.parse(readFileSync(baselinePath, 'utf8')) : null;
+const stateExceptions = baselineEarly?.state_text_exceptions ?? [];
+const usedExceptions = new Set();
 const hits = { raw_button: [], raw_panel: [], raw_state_text: [], raw_tabs: [], primitive_defs: [] };
 for (const p of files) {
   if (isUi(p)) continue;
@@ -95,8 +98,10 @@ for (const p of files) {
         if (cls && staticStrings(cls.value).some(s => s.split(/\s+/).some(PANEL_TOKEN))) hits.raw_panel.push(at);
         const role = attr(op, 'role');
         if (role && staticStrings(role.value).includes('tablist')) hits.raw_tabs.push(at);
-        const texts = childTexts(n);
-        if (texts.some(t => LOADING.test(t) || EMPTY.test(t))) hits.raw_state_text.push(at);
+        const texts = childTexts(n).filter(t => LOADING.test(t) || EMPTY.test(t));
+        // استثناء مكتوب بالاسم (state_text_exceptions): جملة معلومة أو قيمة بديلة في خانة، مش حالة فاضي/تحميل.
+        const excepted = texts.length && texts.every(t => stateExceptions.some(e => e.path === p && t.trim().startsWith(e.text) && (usedExceptions.add(e), true)));
+        if (texts.length && !excepted) hits.raw_state_text.push(at);
       }
     }
     if ((n.type === 'FunctionDeclaration' || n.type === 'VariableDeclarator') && PRIMITIVE_NAMES.has(obj(n.id)?.name)) hits.primitive_defs.push(`${p}:${lineOf(src, n.start)} ${n.id.name}`);
@@ -109,13 +114,15 @@ const fileCounts = Object.fromEntries(Object.entries(hits).map(([k, v]) => [k, n
 
 if (args.has('--list')) { for (const [k, v] of Object.entries(hits)) { console.log(`## ${k} (${v.length})`); for (const h of v) console.log('  ' + h); } process.exit(0); }
 
-const baseline = existsSync(baselinePath) ? JSON.parse(readFileSync(baselinePath, 'utf8')) : null;
+const baseline = baselineEarly;
+const staleExceptions = stateExceptions.filter(e => !usedExceptions.has(e));
+const badExceptions = stateExceptions.filter(e => !e.reason || e.reason.trim().length < 8 || !e.text || e.text.length < 6);
 const over = baseline ? Object.keys(counts).filter(k => counts[k] > (baseline.max?.[k] ?? 0)) : Object.keys(counts);
 const lower = baseline ? Object.keys(counts).filter(k => counts[k] < (baseline.max?.[k] ?? 0)) : [];
 
 if (args.has('--update')) {
   if (baseline && over.length) { console.error(`ممنوع: السقف بينزل بس — زاد: ${over.map(k => `${k} ${baseline.max[k]}→${counts[k]}`).join('، ')}`); process.exit(1); }
-  writeFileSync(baselinePath, JSON.stringify({ note: 'سقف البدائيات المكتوبة بإيد برّه src/web/ui. بينزل بس (node scripts/ui-primitives-report.mjs --update بيرفض أي زيادة). الهدف صفر في كل بند.', max: counts, files: fileCounts }, null, 2) + '\n');
+  writeFileSync(baselinePath, JSON.stringify({ note: 'سقف البدائيات المكتوبة بإيد برّه src/web/ui. بينزل بس (node scripts/ui-primitives-report.mjs --update بيرفض أي زيادة). الهدف صفر في كل بند.', max: counts, files: fileCounts, max_state_text_exceptions: baseline?.max_state_text_exceptions ?? stateExceptions.length, state_text_exceptions: stateExceptions }, null, 2) + '\n');
   console.log('اتكتب السقف:', JSON.stringify(counts)); process.exit(0);
 }
 if (args.has('--json')) console.log(JSON.stringify({ counts, files: fileCounts, max: baseline?.max ?? null, over, lower }, null, 2));
@@ -124,6 +131,9 @@ else {
   if (lower.length) console.log(`نزل تحت السقف: ${lower.map(k => `${k} ${baseline.max[k]}→${counts[k]}`).join('، ')} — شغّل --update في نفس الكوميت.`);
 }
 if (!baseline) { console.error('مفيش scripts/ui-primitives-baseline.json — فشل مقصود.'); process.exit(2); }
+if (staleExceptions.length) { console.error(`✗ استثناء نص مكتوب ومش مستخدم (يتشال): ${staleExceptions.map(e => e.path + ' «' + e.text + '»').join('، ')}`); process.exit(1); }
+if (badExceptions.length) { console.error(`✗ استثناء من غير سبب أو نص كفاية: ${badExceptions.map(e => e.path).join('، ')}`); process.exit(1); }
+if (stateExceptions.length > (baseline.max_state_text_exceptions ?? 0)) { console.error(`✗ قايمة الاستثناءات كبرت: ${stateExceptions.length} > ${baseline.max_state_text_exceptions} — القايمة بتنزل بس.`); process.exit(1); }
 if (over.length) { console.error(`✗ زاد فوق السقف: ${over.map(k => `${k} ${baseline.max[k]}→${counts[k]}`).join('، ')} — استخدم الكومبوننت من src/web/ui.`); process.exit(1); }
 if (lower.length) { console.error('✗ السقف لازم يتحدّث لتحت في نفس الكوميت (عشان الرقم ميرجعش يزيد بالسكوت).'); process.exit(1); }
 console.log('تمام: مفيش زيادة على السقف.');

@@ -15,11 +15,11 @@ function ReasonText({s,labels}:{s:Suspension;labels:TeacherLabels}){
 }
 export function SuspensionHistory({me,teacherId,active,labels}:{me:Me;teacherId:string;active:boolean;labels:TeacherLabels}){
   const {resource,reload}=useResource(teacherId+':suspensions',s=>listSuspensions(me,teacherId,s));
-  if(resource.status==='error')return <Panel ><h3>سجل تعليق الطوارئ</h3><ErrorState message={resource.message} retry={reload}/></Panel>;
-  if(resource.status!=='ready')return <Panel ><h3>سجل تعليق الطوارئ</h3><LoadingState/></Panel>;
+  if(resource.status==='error')return <Panel><h3>سجل تعليق الطوارئ</h3><ErrorState message={resource.message} retry={reload}/></Panel>;
+  if(resource.status!=='ready')return <Panel><h3>سجل تعليق الطوارئ</h3><LoadingState/></Panel>;
   const rows=resource.data,last=rows[0];
-  if(!last)return active?null:<Panel ><h3>سجل تعليق الطوارئ</h3><p className="hint">الملف مش نشط، ومفيش تعليق مسجل. كمّل بيانات التعليق من «تعديل الملف» أو راجع الإدارة.</p></Panel>;
-  return <Panel ><h3>سجل تعليق الطوارئ</h3>
+  if(!last)return active?null:<Panel><h3>سجل تعليق الطوارئ</h3><p className="hint">الملف مش نشط، ومفيش تعليق مسجل. كمّل بيانات التعليق من «تعديل الملف» أو راجع الإدارة.</p></Panel>;
+  return <Panel><h3>سجل تعليق الطوارئ</h3>
     {!active&&<dl className="coordination-details">
       <dt>سبب التعليق</dt><dd><ReasonText s={last} labels={labels}/></dd>
       <dt>الملاحظة</dt><dd>{last.note??'مش متاح'}</dd>

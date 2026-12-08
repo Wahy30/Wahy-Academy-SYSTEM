@@ -24,7 +24,7 @@ function HistoryPanel({me,card,columns,onClose}:{me:Me;card:BoardCard;columns:Co
     const [history,lost,disqualified]=await Promise.all([getHistory(me,card.id,s),loadLabels('lost_reasons',s),loadLabels('disqualify_reasons',s)]);return {history,lost,disqualified};
   });
   const label=(k:StageKey)=>columns.find(c=>c.stage_key===k)?.label??'مش معروفة';
-  return <Panel ><div className="screen-heading"><h3>سجل المراحل</h3><LinkButton type="button" onClick={onClose}>قفل السجل</LinkButton></div>
+  return <Panel><div className="screen-heading"><h3>سجل المراحل</h3><LinkButton type="button" onClick={onClose}>قفل السجل</LinkButton></div>
     {resource.status==='loading'&&<LoadingState/>}{resource.status==='error'&&<ErrorState message={resource.message} retry={reload}/>}
     {resource.status==='ready'&&<><p>الحالية: {label(resource.data.history.current.stage_key)}</p>{resource.data.history.history.length===0?<EmptyState message="مفيش انتقالات."/>:<ol>{resource.data.history.history.map(h=><li key={h.id}>{label(h.from_stage_key)} ← {label(h.to_stage_key)} · {formatInstant(h.at)} (القاهرة){h.by_name&&<span className="hint"> · سجّلها {h.by_name}</span>}{h.reason_key&&<p>{labelFor(h.to_stage_key==='lost'?resource.data.lost:resource.data.disqualified,h.reason_key)}</p>}{seePhones(me)&&h.note&&<p>{h.note}</p>}{h.merged_from_family_id&&<span className="hint">انتقال من بطاقة مدموجة</span>}</li>)}</ol>}</>}
   </Panel>;

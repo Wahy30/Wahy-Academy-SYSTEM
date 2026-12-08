@@ -24,7 +24,7 @@ export function FamilyStatementScreen({ me, familyId, onOpenInvoice, onBack }: {
     description: name ?? undefined,
     view: { mode: 'form', available: ['form', 'list'], onChange: m => { if (m === 'list') onBack(); } },
   }, 'statement:' + (familyId ?? '') + ':' + (name ?? ''));
-  if (!allowed) return <Panel ><p className="hint">كشف الحساب متاح للمحاسبة.</p></Panel>;
+  if (!allowed) return <Panel><p className="hint">كشف الحساب متاح للمحاسبة.</p></Panel>;
   return <ScreenContainer className="statement-screen" width="wide">
     <PageHeader/>
     <div className="screen-actions"><LinkButton type="button" onClick={onBack}>رجوع لفواتير الأسر</LinkButton></div>

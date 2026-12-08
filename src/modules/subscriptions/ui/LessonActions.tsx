@@ -27,7 +27,7 @@ export function LessonActions({me,lesson,own,labels,locked,onSubmit,message}:{me
   if(!choices.length)return null;
   const available=teachers.resource.status==='ready'?teachers.resource.data:[];
   const props={lesson,busy:locked,onSubmit:submit,onCancel:()=>setOpen(null)};
-  return <Panel ><h3>إجراءات الحصة</h3><div className="screen-actions">{choices.map(([k,label])=><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(locked||!!active) }} key={k} {...reasonAttrs(active?'فيه إجراء مفتوح تحت؛ اقفله الأول عشان تفتح إجراء تاني.':null,'lesson-action-reason')} onClick={()=>{if(k!==active)setMessageHidden(true);setOpen(k);}} label={<>{label}</>} />)}</div>
+  return <Panel><h3>إجراءات الحصة</h3><div className="screen-actions">{choices.map(([k,label])=><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(locked||!!active) }} key={k} {...reasonAttrs(active?'فيه إجراء مفتوح تحت؛ اقفله الأول عشان تفتح إجراء تاني.':null,'lesson-action-reason')} onClick={()=>{if(k!==active)setMessageHidden(true);setOpen(k);}} label={<>{label}</>} />)}</div>
     {active&&<DisabledReason id="lesson-action-reason">فيه إجراء مفتوح تحت؛ اقفله الأول عشان تفتح إجراء تاني.</DisabledReason>}
     {active==='attendance'&&<AttendanceForm {...props} labels={labels}/>}
     {active==='cancel'&&<LessonChangeForm {...props} kind="cancel" labels={labels} teachers={[]}/>}

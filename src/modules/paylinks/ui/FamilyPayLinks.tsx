@@ -1,4 +1,5 @@
 // المرحلة 4: روابط الدفع على كارت الأسرة (نفس صلاحية «تسجيل دفعة»). الرابط بيتعمل بعد الطلب، فالشاشة بتتحدث لوحدها.
+import { LoadingState } from '../../../web/ui/components';
 import { Panel } from '../../../web/ui/Panel';
 import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
 import { useEffect, useState } from 'react';
@@ -24,7 +25,7 @@ export function FamilyPayLinks({ me, familyId }: { me: Me; familyId: string }) {
   // QA: القسم كان بيرجع null وهو بيتحمّل أو لما الطلب يفشل، فكان بيختفي من الكارت من غير أي أثر.
   if (!allowed) return null;
   if (resource.status === 'error') return <Panel variant={['card', 'billing']} role="alert"><h3>روابط الدفع</h3><p>مش قادرين نجيب روابط الدفع دلوقتي: {resource.message}</p><ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label={<>حاول تاني</>} onClick={reload} /></Panel>;
-  if (!d) return <Panel variant={['card', 'billing']} aria-busy="true"><h3>روابط الدفع</h3><p className="hint">بيتحمّل…</p></Panel>;
+  if (!d) return <Panel variant={['card', 'billing']} aria-busy="true"><h3>روابط الدفع</h3><LoadingState variant="text" className="hint" label="بيتحمّل…" /></Panel>;
   if (!Array.isArray(d.links)) return <Panel variant={['card', 'billing']} role="alert"><h3>روابط الدفع</h3><p>الرد وصل بشكل مش متوقع، فمش بنعرض بيانات ناقصة.</p><ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label={<>حاول تاني</>} onClick={reload} /></Panel>;
   if (!d.enabled && !d.links.length) return <Panel variant={['card', 'billing']} ><h3>روابط الدفع</h3><p className="hint">ربط PayPal مش متظبط في الإعدادات، فمفيش روابط دفع تتفتح.</p></Panel>;
   const act = async (fn: () => Promise<unknown>) => { setBusy(true); setNotice(null); try { await fn(); reload(); } catch (e) { setNotice(errorText(e)); } finally { setBusy(false); } };

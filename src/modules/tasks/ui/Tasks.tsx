@@ -112,7 +112,7 @@ function TaskDetail({me,id,onBack,onOpenFamily}:{me:Me;id:string;onBack:()=>void
     {resource.status==='ready'&&(()=>{
       const row=resource.data,writable=canChangeTask(me,row);
       return <>
-        <Panel >
+        <Panel>
           <div className="screen-heading"><h3>{taskLabel(row)}</h3><StatusBadge tone={TASK_TONES[row.status]}>{statusLabels[row.status]}</StatusBadge></div>
           <dl className="sales-details">
             <div><dt>الأسرة</dt><dd>{familyName(row)}</dd></div>

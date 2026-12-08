@@ -1,5 +1,6 @@
 // نظرة عامة على الربطات في شاشة الإعدادات (للمالك بس): كارت لكل ربط موجود فعلًا في السيستم بحالته الحالية،
 // و«إدارة» بتفتح شاشة الربط نفسها. الحالة بتتقرا من نفس endpoints الحالة (قراءة بس، من غير أي قيمة سرية).
+import { LoadingState } from '../../../web/ui/components';
 import { ActionButton } from '../../../web/ui/actions/ActionButton';
 import '../../../shared/ui/config.css'; // عناصر الإعدادات المشتركة (G): من غير اعتماد على ستايل الفواتير
 import { api } from '../../../web/api';
@@ -99,7 +100,7 @@ function IntegrationCard({ item, selected, onManage }: { item: (typeof INTEGRATI
     <header><h4 id={`int-${item.key}`}><bdi dir="auto">{item.name}</bdi></h4>
       {/* دفعة التوحيد ٢ (7 ديسمبر 2026): الشارة بقت الوسم الموحّد بدل `.integration-chip` الملوّن محليًا —
           شغال أخضر · محتاج متابعة أصفر · فيه مشكلة أحمر · مش مربوط رمادي. النقطة الملونة اتشالت معاها. */}
-      {health ? <StatusPill tone={INTEGRATION_TONES[health.tone]} title={TONE_LABEL[health.tone]}>{health.label}</StatusPill> : <span className="integration-chip" role="status">جارٍ التحميل…</span>}
+      {health ? <StatusPill tone={INTEGRATION_TONES[health.tone]} title={TONE_LABEL[health.tone]}>{health.label}</StatusPill> : <LoadingState variant="text" as="span" className="integration-chip" />}
     </header>
     <p className="hint">{item.purpose}</p>
     {resource.status === 'error' && <p className="integration-detail" role="alert">{resource.message} <LinkButton type="button" onClick={reload}>حاول تاني</LinkButton></p>}

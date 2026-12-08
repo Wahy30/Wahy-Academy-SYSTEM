@@ -10,6 +10,8 @@ import { bookingFamily, getSlots, type BookingFamily, type Selection, type SlotQ
 import { familyOpen, placement, slotKey, validSlotQuery } from './validation';
 import { FamilyChildPicker } from './FamilyChildPicker';
 import { TrialSlots } from './TrialSlots';
+import { TextField } from '../../../web/form';
+
 export function BookingForm({me,teachers,old,knownFamily,busy,refreshToken,onSave,onCancel}:{me:Me;teachers:readonly Teacher[];old?:Trial;knownFamily:BookingFamily|null;busy:boolean;refreshToken:number;onSave:(family:BookingFamily|null,childId:string,selection:Selection,teacher:Teacher)=>void;onCancel:()=>void}){
   const [familyId,setFamilyId]=useState(''),[childId,setChildId]=useState(''),[teacherId,setTeacherId]=useState(old?.teacher_id??''),[duration,setDuration]=useState(old?String(old.duration_min):''),[from,setFrom]=useState(''),[days,setDays]=useState(String(SLOTS_DEFAULT_DAYS)),[query,setQuery]=useState<SlotQuery|null>(null),[start,setStart]=useState(''),[invalid,setInvalid]=useState(false),[revision,setRevision]=useState(0);
   const familyRead=useResource(!old&&familyId?'booking-family:'+familyId:null,s=>bookingFamily(me,familyId,s)),teacherRead=useResource(teacherId?'booking-teacher:'+teacherId:null,s=>getTeacherProfile(me,teacherId,s));
@@ -45,9 +47,9 @@ export function BookingForm({me,teachers,old,knownFamily,busy,refreshToken,onSav
     <form noValidate className="trial-form" onSubmit={search}><fieldset disabled={busy}><LabelSelect label="المدرس" required value={teacherId} emptyLabel="اختار المدرس" onChange={v=>{setTeacherId(v);setFrom('');clearSlots();}} options={[...(old&&teacherId===old.teacher_id&&!eligible.some(t=>t.id===teacherId)?[{key:teacherId,label:'المدرس الحالي (ممكن مايكونش متاح)'}]:[]),...active.map(t=>({key:t.id,label:teacherBookable(t)?t.name:t.name+' — '+TEACHER_NO_ACCOUNT_REASON,disabled:!teacherBookable(t),reason:teacherBookable(t)?null:TEACHER_NO_ACCOUNT_REASON,dir:'auto' as const}))]} />
       {teacherRead.resource.status==='loading'&&<LoadingState/>}{teacherRead.resource.status==='error'&&<ErrorState message={teacherRead.resource.message} retry={teacherRead.reload}/>}
       {teacher&&!teacher.active&&<EmptyState message="المدرس الحالي مش نشط."/>}
-      <label>مدة التجربة بالدقائق<input type="number" min={TRIAL_MIN_MINUTES} max={TRIAL_MAX_MINUTES} step={1} required value={duration} onChange={e=>{setDuration(e.target.value);clearSlots();}}/></label>
+      <TextField label="مدة التجربة بالدقائق" type="number" min={TRIAL_MIN_MINUTES} max={TRIAL_MAX_MINUTES} step={1} required value={duration} onChange={v=>{setDuration(v);clearSlots();}} />
       <DateField label="من تاريخ أوقات التدريس المتاحة" value={chosenFrom} onChange={v=>{setFrom(v);clearSlots();}} /><p className="hint">بداية البحث حسب منطقة إتاحة المدرس: <span dir="ltr">{zone??'مش محدد'}</span></p>
-      <label>عدد أيام البحث<input type="number" required min={1} max={SLOTS_MAX_DAYS} value={days} onChange={e=>{setDays(e.target.value);clearSlots();}}/></label>
+      <TextField label="عدد أيام البحث" type="number" required min={1} max={SLOTS_MAX_DAYS} value={days} onChange={v=>{setDays(v);clearSlots();}} />
       <ActionButton action={{visible:true,allowed:!(!canSearch||duration===''),reason:need.join(' · ')}} label="عرض المواعيد الفاضية" onClick={()=>search()} />
     </fieldset></form>
     {invalid&&<ErrorState message="راجع المدرس والمدة وتاريخ البحث."/>}{resource.status==='loading'&&<LoadingState/>}{resource.status==='error'&&<ErrorState message={resource.message} retry={()=>{setStart('');setRevision(r=>r+1);reload();}}/>}

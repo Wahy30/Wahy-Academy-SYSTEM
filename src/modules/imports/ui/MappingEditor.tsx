@@ -12,7 +12,7 @@ export function MappingEditor({sheets,selections,userId,onChange}:{sheets:Sheet[
     const change=(patch:Partial<NonNullable<typeof m>>)=>{if(s&&m)update(kind,{...s,mapping:{...m,...patch}});};
     return <fieldset key={kind} className="import-fieldset"><legend>{KIND_LABELS[kind]}</legend>
     <label>الشيت<select aria-label={'sheet '+kind} value={s?.sheetIndex??''} onChange={e=>{const v=e.target.value;update(kind,v===''?undefined:{sheetIndex:Number(v),mapping:newMapping(kind,widthOf(sheets[Number(v)]!))});}}><option value="">مش ضمن الاستيراد</option>{sheets.map((x,i)=><option key={i} value={i}>{x.sheet}</option>)}</select></label>
-    {s&&sheet&&m&&<><label>رقم صف العناوين<input type="number" min={1} max={sheet.data.length} value={m.headerRow} onChange={e=>change({headerRow:Number(e.target.value)})}/></label>
+    {s&&sheet&&m&&<><TextField label="رقم صف العناوين" type="number" min={1} max={sheet.data.length} value={String(m.headerRow)} onChange={v=>change({headerRow:Number(v)})} />
     <div className="import-fields">{FIELDS(kind).map(field=><label key={field}><code dir="ltr">{field}</code><select aria-label={kind+' '+field} value={m.bindings[field]??''} onChange={e=>{const bindings={...m.bindings};if(e.target.value==='')delete bindings[field];else bindings[field]=Number(e.target.value);change({bindings});}}><option value="">مش مربوط</option>{Array.from({length:m.width},(_,i)=><option key={i} value={i}>{i+1}، {String(sheet.data[m.headerRow-1]?.[i]??'').slice(0,80)}</option>)}</select></label>)}</div>
     {kind==='subscriptions'&&<><label>وحدة المبلغ<select value={m.moneyUnit} onChange={e=>change({moneyUnit:e.target.value as typeof m.moneyUnit})}><option value="">اختار صراحة</option><option value="major">وحدة العملة الأساسية (دولار / جنيه)</option><option value="minor">وحدة صغرى (سنت / قرش)</option></select></label><label>صيغة تاريخ البداية<select value={m.dateFormat} onChange={e=>change({dateFormat:e.target.value as typeof m.dateFormat})}><option value="">اختار صراحة</option><option value="iso">YYYY-MM-DD (نص)</option><option value="excel">Excel Date</option></select></label><p className="hint">المواعيد: قائمة JSON بمفاتيح weekday (0 = الأحد) و start_local (HH:MM). المنطقة الزمنية من الملف.</p></>}
     {kind==='teachers'&&<label>صيغة المواد واللغات<select value={m.listFormat} onChange={e=>change({listFormat:e.target.value as typeof m.listFormat})}><option value="">اختار لو الحقول مربوطة</option><option value="json">قائمة JSON</option><option value="comma">مفاتيح بفاصلة إنجليزية</option></select></label>}
@@ -31,6 +31,8 @@ import { makeClient, safeError, validImportId, ImportError, type Report, type Cu
 import { confirmPreview, RunGate, runImport } from './import-runner';
 import './import.css';
 import { ScreenContainer } from '../../../web/ViewContainer';
+import { TextField } from '../../../web/form';
+
 
 export default function Wizard({userId}:{userId:string}){
   const [sheets,setSheets]=useState<Sheet[]>([]),[selections,setSelections]=useState<Selections>({});
@@ -92,7 +94,7 @@ export default function Wizard({userId}:{userId:string}){
     {preview&&<><fieldset disabled={busy||locked} className="import-fieldset"><ImportPreview key={revision.current} preview={preview} confirmed={confirmed} allowRejected={allowRejected} onAllow={v=>{setAllowRejected(v);setConfirmed(false);confirmedRevision.current=-1;}} onConfirm={v=>{setConfirmed(v);confirmedRevision.current=v?revision.current:-1;}}/></fieldset>
     <button type="button" disabled={busy||!confirmed||uncertainCreate} onClick={start}>{session?'استكمال نفس الجلسة':'تنفيذ الاستيراد'}</button></>}
     <section className="card"><h3>4. التقرير الدائم</h3><p className="hint">احتفظ برقم الجلسة في مكان آمن. إعادة فتح التقرير مش بتكمّل إرسال ملف مقفول أو ملغي.</p>
-    {session?<p>رقم الاستيراد: <code dir="ltr">{session}</code></p>:<><label>رقم الاستيراد<input dir="ltr" value={lookup} disabled={busy||!!preview} onChange={e=>{setLookup(e.target.value);setLookupError('');}} maxLength={80}/></label>{lookupError&&<p className="error" role="alert">{lookupError}</p>}</>}
+    {session?<p>رقم الاستيراد: <code dir="ltr">{session}</code></p>:<><TextField label="رقم الاستيراد" dir="ltr" value={lookup} disabled={busy||!!preview} reason={busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : preview ? 'فيه معاينة مفتوحة — اقفلها الأول عشان تغيّر رقم الاستيراد.' : null} onChange={v=>{setLookup(v);setLookupError('');}} maxLength={80} />{lookupError&&<p className="error" role="alert">{lookupError}</p>}</>}
     {/* B8-12: أول شرط ناقص بس. */}
     {reportReason && <DisabledReason id="import-report-reason">{reportReason}</DisabledReason>}
     <div className="import-actions"><button disabled={busy||(!session&&!validImportId(lookup.trim()))||(!session&&!!preview)} onClick={()=>fetchReport()} {...reasonAttrs(reportReason, 'import-report-reason')}>فتح / تحديث التقرير</button><button className="link" disabled={busy||uncertainCreate} onClick={clearAll}>مسح الشاشة وبدء جلسة جديدة</button></div></section>

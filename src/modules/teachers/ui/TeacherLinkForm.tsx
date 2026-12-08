@@ -2,6 +2,7 @@
 import { useState, type FormEvent } from 'react';
 import { api, errorText } from '../../../web/api';
 import { validJoinUrl } from '../../subscriptions/keys';
+import { FilterInput } from '../../../web/control-panel/FilterControls';
 
 export function TeacherLinkForm({ teacherId, initial, locked }: { teacherId: string; initial: string | null; locked: boolean }) {
   const [saved, setSaved] = useState(initial), [value, setValue] = useState(initial ?? ''), [busy, setBusy] = useState(false), [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -20,7 +21,7 @@ export function TeacherLinkForm({ teacherId, initial, locked }: { teacherId: str
     <h3 id={`tlink-h-${teacherId}`}>رابط الحصص الافتراضي</h3>
     <p className="hint">بيتستخدم لأي حصة مفيش عليها رابط خاص بيها. لازم يبدأ بـ https://. المبيعات مبتشوفوش.</p>
     <form noValidate className="screen-filters" onSubmit={submit}>
-      <label>الرابط<input dir="ltr" type="url" inputMode="url" value={value} maxLength={500} disabled={busy || locked} aria-invalid={!valid} placeholder="https://meet.google.com/..." onChange={(e) => setValue(e.target.value)} /></label>
+      <FilterInput label="الرابط" dir="ltr" type="url" inputMode="url" value={value} maxLength={500} disabled={busy || locked} invalid={!valid} placeholder="https://meet.google.com/..." onChange={(v) => setValue(v)} />
       <button type="submit" disabled={busy || locked || !valid || !changed}>{busy ? 'بيتحفظ…' : 'حفظ الرابط'}</button>
       {saved && <button type="button" className="billing-secondary" disabled={busy || locked} onClick={() => void save(null)}>شيل الرابط</button>}
     </form>

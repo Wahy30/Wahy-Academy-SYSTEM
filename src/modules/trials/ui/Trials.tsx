@@ -8,6 +8,7 @@ import { NameText, EmptyState, ErrorState, FilterBar, LoadingState, PageHeader, 
 import { ListView } from '../../../web/list/ListView';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { FilterSelect, filterFacets, optionLabel, type FilterOption } from '../../../web/control-panel/FilterControls';
+import { CheckField } from '../../../web/form';
 import { labelFor } from '../../../web/labels';
 import { useDirectory } from '../../../web/directory';
 import { addDays, CAIRO_TZ, localDate } from '../../../shared/time';
@@ -81,7 +82,7 @@ export function Trials({me,record,rebook,onOpen,onCreate,onRebook,onBack}:{me:Me
       <FilterSelect label="الحالة" value={query.status} disabled={busy} options={statusOptions} allLabel="كل الحالات" onChange={v=>changeFilter('status',v)}/>
       {showTeacher&&<FilterSelect label="المدرس" value={query.teacher_id} disabled={busy} options={teacherOptions} allLabel="كل المدرسين" onChange={v=>changeFilter('teacher_id',v)}/>}
       {familyOptions&&<FilterSelect label="الأسرة (الأسر المتاحة في الصفحة الأولى)" value={query.family_id} disabled={busy} options={familyFilterOptions} allLabel="كل الأسر" onChange={v=>changeFilter('family_id',v)}/>}
-      <label className="trial-check"><input type="checkbox" disabled={busy} checked={query.waiting_group_link==='true'} onChange={e=>changeFilter('waiting_group_link',e.target.checked?'true':'')}/>مستني جروب واتساب التجربة</label><RefreshButton onClick={list.reload} target="التجارب" busy={busy} /></FilterBar> : undefined;
+      <CheckField ariaLabel="مستني جروب واتساب التجربة" label="مستني جروب واتساب التجربة" disabled={busy} checked={query.waiting_group_link==='true'} onChange={v=>changeFilter('waiting_group_link',v?'true':'')}/><RefreshButton onClick={list.reload} target="التجارب" busy={busy} /></FilterBar> : undefined;
   const registered = useToolbar({ filters, facets }, JSON.stringify([allowed, scopeReady, view.kind, query, busy, catalogs, teachers, familyOptions, ownScope, readTeachers(me)]));
   if(!allowed)return <UnavailablePage variant="section" need="محتاجة صلاحية قراءة التجارب." />;
   return <section className="coordination-trials"><PageHeader action={view.kind==='list'&&bookable?<button type="button" className="primary-action" disabled={busy} onClick={()=>leave(onCreate)}>حجز تجربة</button>:undefined}/>

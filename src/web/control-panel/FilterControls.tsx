@@ -22,13 +22,17 @@ export function FilterSelect({ label, value, options, allLabel, onChange, disabl
  * Shared free-text filter (0023) — نفس شكل `FilterSelect`: `<label>` + حقل، في نفس صف الفلاتر، من غير أي ستايل بإيد.
  * `dir` للحقول اللي محتواها معرّفات لاتينية، و`type`/`inputMode`/`min`/`max` لحد النتائج.
  */
-export function FilterInput({ label, value, onChange, type = 'text', inputMode, maxLength, min, max, placeholder, dir, disabled, className }: {
-  label: string; value: string | number; onChange: (value: string) => void; type?: 'text' | 'number';
-  inputMode?: 'numeric' | 'text'; maxLength?: number; min?: number; max?: number; placeholder?: string;
-  dir?: 'ltr' | 'rtl' | 'auto'; disabled?: boolean; className?: string;
+export function FilterInput({ label, value, onChange, id, type = 'text', inputMode, maxLength, min, max, placeholder, dir, disabled, invalid, required, className }: {
+  label: string; value: string | number; onChange: (value: string) => void; id?: string; type?: 'text' | 'number' | 'url';
+  inputMode?: 'numeric' | 'text' | 'url'; maxLength?: number; min?: number; max?: number; placeholder?: string;
+  dir?: 'ltr' | 'rtl' | 'auto'; disabled?: boolean;
+  /** الحقل فيه قيمة مرفوضة — `aria-invalid` بس، مفيش تحقق خاص جوه الحقل. */
+  invalid?: boolean;
+  required?: boolean; className?: string;
 }) {
-  return <label className={className}>{label}<input type={type} value={value} dir={dir} inputMode={inputMode} maxLength={maxLength}
-    min={min} max={max} placeholder={placeholder} disabled={disabled} onChange={e => onChange(e.target.value)} /></label>;
+  return <label className={className}>{label}<input id={id} type={type} value={value} dir={dir} inputMode={inputMode} maxLength={maxLength}
+    min={min} max={max} placeholder={placeholder} disabled={disabled} required={required} aria-invalid={invalid || undefined}
+    onChange={e => onChange(e.target.value)} /></label>;
 }
 
 /** A filter that should appear as a removable chip in the shared panel while it is active. */

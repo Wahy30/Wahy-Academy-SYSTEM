@@ -28,6 +28,18 @@ describe('FilterInput', () => {
     await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(), '25'); input().dispatchEvent(new Event('input', { bubbles: true })); });
     expect(seen).toEqual(['25']);
   });
+  it('الرابط: type و inputMode و id و required على الحقل، وinvalid بتعمل aria-invalid', async () => {
+    await render(<FilterInput id="link-input-x" label="الرابط" type="url" inputMode="url" value="" required invalid onChange={() => {}} />);
+    expect(input().id).toBe('link-input-x');
+    expect(input().type).toBe('url');
+    expect(input().getAttribute('inputmode')).toBe('url');
+    expect(input().required).toBe(true);
+    expect(input().getAttribute('aria-invalid')).toBe('true');
+  });
+  it('من غير invalid مفيش aria-invalid خالص', async () => {
+    await render(<FilterInput label="الرابط" type="url" value="" onChange={() => {}} />);
+    expect(input().hasAttribute('aria-invalid')).toBe(false);
+  });
   it('معطّل بيعطّل الحقل نفسه، مش اللابل', async () => {
     await render(<FilterInput label="كود التصنيف" value="" maxLength={64} placeholder="كود" disabled onChange={() => {}} />);
     expect(input().disabled).toBe(true);

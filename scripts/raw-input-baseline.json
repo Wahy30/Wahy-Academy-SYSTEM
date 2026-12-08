@@ -1,6 +1,6 @@
 {
   "frozen_at": "local",
-  "max": 25,
+  "max": 17,
   "note": "قايمة متجمّدة لملفات الشاشات اللي لسه بتكتب <input> خام. بتنزل بس. الرقم جنب كل ملف هو عدد المدخلات الخام فيه، وبيتأكد منه السكربت.",
   "files": [
     {
@@ -9,10 +9,6 @@
     },
     {
       "path": "src/modules/billing/ui/ExchangeRates.tsx",
-      "inputs": 1
-    },
-    {
-      "path": "src/modules/billing/ui/ExpenseList.tsx",
       "inputs": 1
     },
     {
@@ -72,36 +68,8 @@
       "inputs": 1
     },
     {
-      "path": "src/modules/subscriptions/ui/ConflictList.tsx",
-      "inputs": 1
-    },
-    {
-      "path": "src/modules/subscriptions/ui/LessonLink.tsx",
-      "inputs": 1
-    },
-    {
-      "path": "src/modules/subscriptions/ui/LessonList.tsx",
-      "inputs": 3
-    },
-    {
-      "path": "src/modules/subscriptions/ui/SubscriptionList.tsx",
-      "inputs": 3
-    },
-    {
-      "path": "src/modules/teachers/ui/AvailabilityPreview.tsx",
-      "inputs": 2
-    },
-    {
       "path": "src/modules/teachers/ui/TeacherForm.tsx",
       "inputs": 5
-    },
-    {
-      "path": "src/modules/teachers/ui/TeacherLinkForm.tsx",
-      "inputs": 1
-    },
-    {
-      "path": "src/modules/trials/ui/Trials.tsx",
-      "inputs": 1
     }
   ]
 }

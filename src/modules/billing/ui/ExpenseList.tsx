@@ -4,6 +4,7 @@ import { listPageSize } from '../../../web/list/page-size';
 import { useToolbar,type Facet } from '../../../web/shell/ControlPanel';
 import { DateField,EmptyState,ErrorState,LoadingState,StatusBadge } from '../../../web/components';
 import { FilterSelect } from '../../../web/control-panel/FilterControls';
+import { FilterInput } from '../../../web/control-panel/FilterControls';
 import { ActionButton,LOCAL_ACTION } from '../../../web/actions';
 import { useResource } from '../../../web/useResource';
 import { useDebouncedValue } from '../../../web/search';
@@ -47,7 +48,7 @@ export function ExpenseList({me,state,onState,onNew,onOpen}:{me:Me;state:Expense
   filters:<>
     <FilterSelect label="الحالة" value={filters.status} allLabel="الكل" options={Object.entries(expenseStates).map(([value,label])=>({value,label}))} onChange={v=>change('status',v)}/>
     <FilterSelect label="العملة" value={filters.currency} allLabel="الكل" options={[{value:'USD',label:'USD'},{value:'EGP',label:'EGP'}]} onChange={v=>change('currency',v)}/>
-    <label>كود التصنيف<input dir="ltr" maxLength={64} value={filters.category} onChange={e=>change('category',e.target.value)}/></label>
+    <FilterInput label="كود التصنيف" dir="ltr" maxLength={64} value={filters.category} onChange={v=>change('category',v)}/>
     <FilterSelect label="الجهة المستفيدة" value={filters.payee} allLabel="الكل" options={Object.entries(payees).map(([value,label])=>({value,label}))} onChange={v=>change('payee',v)}/>
     <FilterSelect label="الوصف" value={filters.description} allLabel="الكل" options={Object.entries(descriptions).map(([value,label])=>({value,label}))} onChange={v=>change('description',v)}/>
     <DateField label="من تاريخ" value={filters.from} max={filters.to||undefined} onChange={v=>change('from',v)}/>

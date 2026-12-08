@@ -1,0 +1,18 @@
+{
+  "measured_at": "88427350fda4",
+  "provisional": false,
+  "note": "أرقام الإنتاج بس (بدون __tests__). البيسلاين بيتقاس على الشجرة اللي الكوميت نازل عليها. التحديث بإيد ومقصود، وبيبان في الـdiff.",
+  "counts": {
+    "web→domain": 48,
+    "domain→web": 681,
+    "core→web": 32,
+    "core→domain": 29,
+    "domain→domain": 182
+  },
+  "totals": {
+    "modulesToWeb": 713,
+    "webToModules": 48,
+    "coreToModules": 29,
+    "domainToDomain": 182
+  }
+}

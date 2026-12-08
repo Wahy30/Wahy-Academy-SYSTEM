@@ -54,5 +54,5 @@ export function PagedLessons({me,base,query,own,labels,onOpen}:{me:Me;base:Limit
   const note=!cur.next?(cur.pages.length>1||cur.base.total===undefined?'دي آخر صفحة':undefined):undefined;
   return <><LessonList me={me} data={{...cur.base,rows,limitReached:false}} labels={labels} onOpen={onOpen}/>
     <Pager label={rangeText(rows.length?last.offset+1:0,last.offset+rows.length,cur.base.total)} canPrev={cur.pages.length>1} canNext={!!cur.next} prevReason={cur.busy?'بيتم تحميل الصفحة':null} nextReason={cur.busy?'بيتم تحميل الصفحة':null} note={note} onPrev={()=>{if(cur.pages.length>1)void go(cur.pages.slice(0,-1));}} onNext={()=>{if(cur.next)void go([...cur.pages,{after:cur.next,offset:last.offset+rows.length}]);}}/>
-    {cur.error&&<p role="alert" className="hint">تعذر تحميل الصفحة. جرّب تاني.</p>}</>;
+    {cur.error&&<p role="alert" className="hint">تعذر تحميل الصفحة. اضغط نفس السهم تاني — الصفحة اللي انت عليها ما اتغيرتش.</p>}</>;
 }

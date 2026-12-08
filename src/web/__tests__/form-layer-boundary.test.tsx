@@ -11,6 +11,12 @@ const slash = (p: string) => p.split(sep).join('/');
 const extensions = ['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts', '.mjs', '.cjs', '.d.ts'];
 // الأساس (طبقة ٠): بيانات ومسارات وثوابت. الملفات دي اتضافت بعد ما الحارس اتكتب، وكانت بتطلع
 // «unclassified web source» — وده اللي كان بيخلي الاستيراد منها يبان «upward».
+// قاعدة (٨ ديسمبر ٢٠٢٦): أي ملف جديد تحت src/web لازم يتسجّل في الطبقة بتاعته في الجداول اللي تحت **قبل**
+// ما أي ملف يستورد منه — التسجيل جزء من نفس الكوميت اللي بيضيف الملف.
+// السبب: الطبقة بتتحدد بالاسم من الجداول دي، والملف اللي مش مسجّل بيطلع «unclassified web source»
+// (شوف التعليق فوق)، فأي استيراد منه بيتحسب «upward» والحارس يفشل — وده مش عيب في الملف المستورد
+// ولا في المستورد، الناقص هو السطر هنا. آخر مرة اتكررت: actions/AddButton.tsx اتسجل في ecd923e9
+// بعد ما طلع مخالفتين (unclassified + upward من actions/index.ts)، والملف نفسه مكانش فيه عيب.
 const foundation = new Set(['access.ts','api.ts','design-tokens.ts','directory.ts','error-text.ts','format.ts','hash-route.ts','labels.ts','local-drafts.ts','logout-pending.ts','resource-cache.ts','routes.ts','shell/sections.ts','useMutation.ts','useResource.ts','use-panel-history.ts']);
 const composition = new Set(['App.tsx','Home.tsx','OwnerDashboard.tsx','PublicPages.tsx','main.tsx','ownerDashboard.css']);
 // عناصر واجهة مشتركة (طبقة ١): بتستورد الأساس بس، وأي طبقة أعلى بتستوردها.

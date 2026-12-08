@@ -11,6 +11,7 @@ import { loadLabels, type Label } from '../../../web/labels';
 import { blockText, CATEGORY_LABELS, MESSAGE_STATUS, templateLabel, useAct, type Template, items } from './shared';
 import './conversations.css';
 import { RefreshButton } from '../../../web/actions/RefreshButton';
+import { LabelSelect } from '../../../web/components';
 
 interface InboxItem { family_id: string; parent_name: string | null; awaiting_since: string | null; escalated_at: string | null; window_24h_until: string | null; last_client_msg_at: string | null; last_body: string | null; last_direction: string | null; waiting_work_minutes: number | null }
 interface Inbox { sla_minutes: number; items: InboxItem[] }
@@ -98,7 +99,7 @@ export function ThreadView({ me, familyId, onClose, onOpenFamily }: { me: Me; fa
     {writable && <>
       {!t.sending_enabled && <p className="hint">الإرسال مقفول لحد ما المالك يربط respond.io ويفعّل الإرسال من الإعدادات.</p>}
       <form noValidate className="convo-send" onSubmit={send}>
-        <label>قالب<select value={tpl} disabled={busy} onChange={e => setTpl(e.target.value)}><option value="">رسالة حرة</option>{tplList.map(x => <option key={x.id} value={x.id} disabled={!x.provider_name}>{templateLabel(x, stageLabels.resource.status === 'ready' ? stageLabels.resource.data : null)}{!x.provider_name ? ' (مش مربوط)' : ''}</option>)}</select></label>
+        <LabelSelect label="قالب" emptyLabel="رسالة حرة" value={tpl} disabled={busy} onChange={setTpl} options={tplList.map(x => ({key:x.id,label:templateLabel(x, stageLabels.resource.status === 'ready' ? stageLabels.resource.data : null)+(!x.provider_name ? ' (مش مربوط)' : ''),disabled:!x.provider_name}))}/>
         {tpl ? <p className="hint"><bdi dir="auto">{chosen?.body}</bdi></p> : <TextArea label="الرسالة" value={text} maxLength={4000} rows={3} disabled={busy} reason={busy ? 'جاري الإرسال — استنى لحد ما يخلص.' : null} onChange={setText} />}
         {!tpl && t.text_block && <p className="hint" role="note">ممنوع رسالة حرة: {blockText(t.text_block)}</p>}
         {usBlocked && <p className="hint" role="note">{blockText('us_marketing_block')}</p>}

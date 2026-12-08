@@ -10,6 +10,7 @@ import { useAct, items } from '../../conversations/ui/shared';
 import { ThreadView } from '../../conversations/ui/Conversations';
 import { CheckField, TextField } from '../../../web/form';
 import { TextArea } from '../../../web/form';
+import { LabelSelect } from '../../../web/components';
 
 // مقياس 7 ديسمبر: مستني أصفر · رشّح حد أخضر · رفض أحمر.
 const OUTCOME_TONES: Record<string, 'warning' | 'success' | 'danger'> = { pending: 'warning', referred: 'success', declined: 'danger' };
@@ -53,8 +54,8 @@ function Consents({ me, familyId, closed }: { me: Me; familyId: string; closed: 
         {full && c.evidence_ref && <div className="hint">الدليل: <bdi dir="auto">{c.evidence_ref}</bdi></div>}{c.content_ref && <div><bdi dir="auto">{c.content_ref}</bdi></div>}
         {recorder && !c.withdrawn_at && <button type="button" className="link" disabled={busy} onClick={async () => { if (await ask({ title: 'تسجيل سحب الموافقة؟', confirmLabel: 'تسجيل السحب' })) void act('POST', base + '/' + encodeURIComponent(c.id) + '/withdraw', {}, 'اتسجل السحب.'); }}>سحب الموافقة</button>}</li>)}</ul>)}
     {recorder && <form noValidate className="convo-send" onSubmit={add}>
-      <label>النطاق<select value={scope} disabled={busy} onChange={e => setScope(e.target.value)}>{Object.entries(SCOPE).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
-      <label>طريقة الموافقة<select value={method} disabled={busy} onChange={e => setMethod(e.target.value)}>{Object.entries(METHOD).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+      <LabelSelect label="النطاق" allowEmpty={false} value={scope} disabled={busy} onChange={setScope} options={Object.entries(SCOPE).map(([k, l]) => ({key:k,label:l}))}/>
+      <LabelSelect label="طريقة الموافقة" allowEmpty={false} value={method} disabled={busy} onChange={setMethod} options={Object.entries(METHOD).map(([k, l]) => ({key:k,label:l}))}/>
       <label>تاريخ الموافقة (القاهرة)<DateField bare withTime label="تاريخ الموافقة (القاهرة)" value={given} required disabled={busy} onChange={setGiven} /></label>
       <TextField label="الدليل (رابط الرسالة أو ملاحظة)" value={evidence} maxLength={500} required disabled={busy} reason={busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} onChange={setEvidence} />
       <TextArea label="الرأي نفسه (نص أو رابط)" rows={2} maxLength={2000} value={content} disabled={busy} reason={busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} onChange={setContent} />

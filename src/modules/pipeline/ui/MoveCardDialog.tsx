@@ -8,6 +8,7 @@ import { editFamily, getFamily } from '../../families/ui/client';
 import { REASONS_BY_STAGE } from '../keys';
 import { canMoveCard, moveBody, moveTargets, type BoardCard, type Column, type MoveBody } from './client';
 import type { StageKey } from '../../../contracts/types';
+import { LabelSelect } from '../../../web/components';
 
 export function MoveCardDialog({me,card,columns,busy,onCancel,onMove}:{me:Me;card:BoardCard;columns:Column[];busy:boolean;onCancel:()=>void;onMove:(body:MoveBody)=>void}){
   const [target,setTarget]=useState<StageKey|''>(''),[reason,setReason]=useState(''),[note,setNote]=useState('');
@@ -27,9 +28,9 @@ export function MoveCardDialog({me,card,columns,busy,onCancel,onMove}:{me:Me;car
     {detail.resource.status==='loading'&&<LoadingState/>}{detail.resource.status==='error'&&<ErrorState code={detail.resource.code} read network={detail.resource.network} retry={detail.reload}/>}
     {detail.resource.status==='ready'&&!allowed&&<ErrorState message="مينفعش تنقل بطاقة الأسرة دي بحسابك أو بحالتها الحالية. راجع حالة الأسرة، ولو سليمة كلّم المالك."/>}
     <form noValidate className="sales-form" autoComplete="off" onSubmit={e=>{e.preventDefault();if(valid&&body&&!busy)onMove(body);}}><fieldset disabled={busy||!allowed}><div className="sales-fields">
-      <label>المرحلة الجديدة<select ref={ref} required value={target} onChange={e=>{const next=moveTargets(card.stage_key).find(k=>k===e.target.value);setTarget(next??'');setReason('');}}><option value="">اختار المرحلة</option>{moveTargets(card.stage_key).map(k=><option key={k} value={k}>{columns.find(c=>c.stage_key===k)?.label??'مش معروفة'}</option>)}</select></label>
+      <LabelSelect selectRef={ref} label="المرحلة الجديدة" required emptyLabel="اختار المرحلة" value={target} onChange={v=>{const next=moveTargets(card.stage_key).find(k=>k===v);setTarget(next??'');setReason('');}} options={moveTargets(card.stage_key).map(k=>({key:k,label:columns.find(c=>c.stage_key===k)?.label??'مش معروفة'}))}/>
       {target==='qualified'&&<p className="hint sales-wide">الأسرة المؤهلة: داخل السوق المستهدف، جاوب على أسئلة السن والمستوى والهدف والمنطقة الزمنية والأوقات المناسبة والإيميل، ومهتم بخدمة بنقدمها.</p>}
-      {catalog&&<label>السبب<select required value={reason} onChange={e=>setReason(e.target.value)} disabled={reasons.resource.status!=='ready'}><option value="">اختار السبب</option>{options.map(l=><option key={l.key} value={l.key}>{l.label}</option>)}</select></label>}
+      {catalog&&<LabelSelect label="السبب" required emptyLabel="اختار السبب" value={reason} onChange={setReason} disabled={reasons.resource.status!=='ready'} options={options.map(l=>({key:l.key,label:l.label}))}/>}
       <TextArea className="sales-wide" label="ملاحظة (اختياري)" value={note} maxLength={1000} onChange={setNote} help="متكتبش اسم أو رقم تليفون أو أي بيانات شخصية هنا."/>
     </div></fieldset>{reasons.resource.status==='loading'&&<LoadingState/>}{reasons.resource.status==='error'&&<ErrorState code={reasons.resource.code} read network={reasons.resource.network} retry={reasons.reload}/>}
     <div className="screen-actions"><button type="submit" className="primary-action" disabled={busy||!valid}>تأكيد النقل</button><button type="button" className="link" disabled={busy} onClick={onCancel}>إلغاء النقل</button></div></form>

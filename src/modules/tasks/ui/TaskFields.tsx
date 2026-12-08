@@ -15,14 +15,12 @@ import { listTeachers } from '../../teachers/ui/client';
 import { validAssignee } from './client';
 import { Pager } from '../../../web/control-panel/Pager';
 import { TextField } from '../../../web/form';
+import { LabelSelect } from '../../../web/components';
 
 interface FieldProps {me:Me;value:string;onChange:(value:string)=>void;busy:boolean}
 interface Choice {id:string;name:string}
 function ChoiceSelect({label,choices,value,onChange,busy}:{label:string;choices:Choice[];value:string;onChange:(v:string)=>void;busy:boolean}){
-  return <label>{label}<select value={choices.some(c=>c.id===value)?value:''} disabled={busy} onChange={e=>{if(e.target.value)onChange(e.target.value);}}>
-    <option value="">اختار من القائمة</option>
-    {choices.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
-  </select></label>;
+  return <LabelSelect label={label} emptyLabel="اختار من القائمة" value={choices.some(c=>c.id===value)?value:''} disabled={busy} onChange={v=>{if(v)onChange(v);}} options={choices.map(c=>({key:c.id,label:c.name}))}/>;
 }
 // H: السيرفر بيحسب receives_tasks من المصفوفة الفعلية بنفس قاعدة تحقق الكتابة؛ الافتراضي احتياطي لرد قديم بس.
 const receivesTasks=(u:{role:Role;receives_tasks?:boolean})=>u.receives_tasks??canReceiveTasks(u.role,{'tasks.read':scopeFor(u.role,'tasks.read')??undefined});

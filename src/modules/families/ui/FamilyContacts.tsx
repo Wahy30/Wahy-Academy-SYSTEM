@@ -3,6 +3,7 @@ import { RELATIONS, RELATION_LABELS, normalizedPhone, versioned, itemPath, type 
 import { ErrorState, StatusBadge } from '../../../web/components';
 import { useConfirm } from '../../../web/dialog';
 import { CheckField, TextField } from '../../../web/form';
+import { LabelSelect } from '../../../web/components';
 export type ContactDraft = { phone: string; relation: string; whatsapp: string; primary: boolean };
 export const contactDraft = (c?: Contact): ContactDraft => ({phone:c?.phone_e164??'',relation:c?.relation??'other',whatsapp:c?.has_whatsapp===true?'yes':c?.has_whatsapp===false?'no':'',primary:c?.is_primary??false});
 export function contactChange(d: ContactDraft,c?: Contact): Change | null {
@@ -25,8 +26,8 @@ export function FamilyContacts({contacts,phones,writable,busy,onChange}:{contact
       {writable&&<button type="button" disabled={busy} onClick={()=>open('new')}>إضافة رقم</button>}
       {writable&&editing!==null&&<form noValidate className="sales-form" onSubmit={submit} autoComplete="off"><fieldset disabled={busy}><div className="sales-fields">
         <TextField label="رقم الهاتف" type="tel" dir="ltr" required readOnly={!!current} value={draft.phone} onChange={v=>setDraft(d=>({...d,phone:v}))} />
-        <label>العلاقة<select value={draft.relation} onChange={e=>setDraft(d=>({...d,relation:e.target.value}))}>{RELATIONS.map(r=><option key={r} value={r}>{RELATION_LABELS[r]}</option>)}</select></label>
-        <label>واتساب<select value={draft.whatsapp} onChange={e=>setDraft(d=>({...d,whatsapp:e.target.value}))}><option value="">مش معروف</option><option value="yes">نعم</option><option value="no">لا</option></select></label>
+        <LabelSelect label="العلاقة" allowEmpty={false} value={draft.relation} onChange={v=>setDraft(d=>({...d,relation:v}))} options={RELATIONS.map(r=>({key:r,label:RELATION_LABELS[r]}))}/>
+        <LabelSelect label="واتساب" emptyLabel="مش معروف" value={draft.whatsapp} onChange={v=>setDraft(d=>({...d,whatsapp:v}))} options={[{key:'yes',label:'نعم'},{key:'no',label:'لا'}]}/>
         <CheckField ariaLabel="رقم أساسي" label="رقم أساسي" disabled={!!current?.is_primary} reason={current?.is_primary?'ده الرقم الأساسي الحالي، فمينفعش يتشال من هنا.':null} checked={draft.primary} onChange={v=>setDraft(d=>({...d,primary:v}))} />
       </div></fieldset>{invalid&&<ErrorState message="راجع بيانات الرقم. لتغيير الرقم أضف رقمًا جديدًا أولًا."/>}<div className="screen-actions"><button className="primary-action" type="submit" disabled={busy}>حفظ الرقم</button><button className="link" type="button" disabled={busy} onClick={()=>setEditing(null)}>إلغاء</button></div></form>}
     </>}

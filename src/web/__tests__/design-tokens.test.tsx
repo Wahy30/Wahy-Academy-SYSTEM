@@ -41,7 +41,7 @@ it('main.tsx loads tokens before styles', () => {
   expect(main.indexOf("./tokens.css")).toBeLessThan(main.indexOf("./styles.css"));
 });
 it('no other CSS file hard-codes a brand color (old or new)', () => {
-  const brand = /#(004335|0f5c4b|7d5700|ffdeaa|e5eeff|ffdad6|b8892f|8a6420|0d2f28|123b33|11634f|12644c|12705b|c49a49)/i;
+  const brand = /#(004335|0f5c4b|7d5700|ffdeaa|e5eeff|ffdad6|b8892f|8a6420|0d2f28|1f4038|123b33|11634f|12644c|12705b|c49a49)/i;
   const offenders = files(root).filter((f) => !f.endsWith('tokens.css') && brand.test(readFileSync(f, 'utf8')));
   expect(offenders).toEqual([]);
 });

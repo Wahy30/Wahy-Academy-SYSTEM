@@ -235,7 +235,7 @@ button.kpi:hover:not(:disabled) { background: var(--surface); border-color: var(
 /* ---------- التنسيق: مدرسين، تجارب، اشتراكات ---------- */
 .coordination-teachers .coordination-form, .coordination-trials .trial-form, .coordination-trials .trial-picker { display: grid; gap: .85rem; }
 .coordination-teachers fieldset, .coordination-trials fieldset { display: grid; gap: .75rem; padding: .9rem; }
-.coordination-teachers .coordination-check, .coordination-trials .trial-check { display: flex; align-items: center; gap: .5rem; }
+.coordination-teachers .coordination-check { display: flex; align-items: center; gap: .5rem; }
 .coordination-teachers .coordination-details, .coordination-trials .trial-details, .coordination-subscriptions .sub-details { display: grid; grid-template-columns: minmax(7rem, 1fr) 2.5fr; gap: 0; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 .coordination-teachers .coordination-details > *, .coordination-trials .trial-details > *, .coordination-subscriptions .sub-details > * { padding: .6rem .85rem; border-bottom: 1px solid var(--border); margin: 0; }
 .coordination-teachers .coordination-details dt, .coordination-trials .trial-details dt, .coordination-subscriptions .sub-details dt { background: var(--surface-2); color: var(--muted); font-size: .84rem; font-weight: 600; }

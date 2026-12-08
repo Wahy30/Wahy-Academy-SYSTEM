@@ -36,14 +36,17 @@ test('G01: import navigation requires role AND permission, and open page is hidd
   await mount(me('admin', [])); expect(button('الاستيراد')).toBeUndefined();
   await mount(me('marketing', ['imports.manage'])); expect(button('الاستيراد')).toBeUndefined();
   await mount(me('owner', ['imports.manage'])); await click('الاستيراد'); await settle();
-  expect(host.textContent).toContain('استيراد البيانات');
+  // العنوان بقى من المسار («الاستيراد»)؛ والدليل إن الصفحة نفسها اتفتحت هو نص جوّه الشاشة.
+  expect(host.querySelector('h2')?.textContent).toBe('الاستيراد');
+  expect(host.textContent).toContain('الملف بيتقري على جهازك بس');
   await click('حسابي');
   let resolve!: (value: Me) => void;
   vi.mocked(api).mockImplementationOnce(() => new Promise<Me>(r => { resolve = r; }) as ReturnType<typeof api>);
   await click('Refresh test session'); await click('الاستيراد'); await settle();
-  expect(host.textContent).toContain('استيراد البيانات');
+  expect(host.querySelector('h2')?.textContent).toBe('الاستيراد');
+  expect(host.textContent).toContain('الملف بيتقري على جهازك بس');
   await act(async () => resolve(me('owner', [])));
-  expect(button('الاستيراد')).toBeUndefined(); expect(host.textContent).not.toContain('استيراد البيانات');
+  expect(button('الاستيراد')).toBeUndefined(); expect(host.textContent).not.toContain('الملف بيتقري على جهازك بس');
 });
 
 import { LIMITS, KINDS, type ImportKind } from '../mapping-model';

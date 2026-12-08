@@ -52,7 +52,10 @@ describe('billing screen pilot',()=>{
     // قرار اللجنة 7 ديسمبر 2026: + «المسدد» (كاش) + «مخصوم بإشعار دائن» + «رصيد مطبّق» + «حالة المستند» —
     // فصل حالة المستند عن حالة التسوية، ومفيش رقم واحد مدموج.
     // عيب 00239 (7 ديسمبر): الإشعار الدائن والرصيد المطبّق عمودين، ومفيش عمود بيسمّي الرصيد المطبّق «إشعار».
-    const heads = Array.from(host.querySelectorAll('.lv-table thead th')).map(t => (t.textContent ?? '').trim());
+    // 8 ديسمبر 2026: الجدول الافتراضي في الليست بقى `DataTable` (‏`tableLayout='responsive'`)،
+    // وبيكتب `aria-label` و`data-density` على `<table>` من غير كلاس. كلاس `lv-table` بقى
+    // للموديل المضغوط (`tableLayout='compact'`) بس. الاختبار بيسأل الدوم الحقيقي: العنوان + الأعمدة.
+    const heads = Array.from(host.querySelectorAll('table[aria-label="الفواتير"] thead th')).map(t => (t.textContent ?? '').trim());
     // طلب أحمد 7 ديسمبر 2026: الأربع أعمدة المالية (المتبقي · المسدد · مخصوم بإشعار دائن · رصيد مطبّق)
     // اتشالوا من الجدول. الأرقام لسه في التصدير (`csvColumns` و`invoice-export.ts`) — التصدير مش الشاشة.
     // 8 بعد شيل عمود «#» (قرار أحمد 8 ديسمبر 2026: مفيش عمود ترقيم في أي جدول)
@@ -66,7 +69,7 @@ describe('billing screen pilot',()=>{
     expect(host.textContent).not.toContain('تسجيل دفعة');
     expect(host.textContent).not.toContain('طلب تسجيل دفعة');
     // الصف نفسه لسه بيفتح صفحة الفاتورة.
-    await act(async () => host.querySelector<HTMLElement>('.lv-table tbody tr.lv-clickable')!.click());
+    await act(async () => host.querySelector<HTMLElement>('table[aria-label="الفواتير"] tbody tr.lv-clickable')!.click());
     expect(fetch.mock.calls.some(([url]) => String(url).endsWith(`/billing/invoices/${id}/page`))).toBe(true);
   });
   it('provides desktop tables and mobile row cards with labelled values, actions and one gap note',async()=>{
@@ -77,16 +80,16 @@ describe('billing screen pilot',()=>{
     const labels=(card:Element)=>Array.from(card.querySelectorAll('dt')).map(d=>d.textContent);
     // التابات بقت في شريط القسم العلوي بس (قرار أحمد 4 ديسمبر)؛ التبديل بييجي من الراوت
     const click=async(label:string)=>{await act(async()=>root.render(<Billing me={owner} initialTab={label==='المدفوعات'?'payments':'requests'}/>));await act(async()=>{});};
-    const table=()=>host.querySelector('.lv-table');expect(table()?.getAttribute('aria-label')).toBe('الفواتير');
+    const table=()=>host.querySelector('table[aria-label="الفواتير"]');expect(table()?.getAttribute('aria-label')).toBe('الفواتير');
     // الليست الموحد: صف واحد لكل فاتورة، والكروت للكانبان على الموبايل بس
-    expect(host.querySelectorAll('.lv-table tbody tr')).toHaveLength(2);
+    expect(host.querySelectorAll('table[aria-label="الفواتير"] tbody tr')).toHaveLength(2);
     expect(host.textContent).not.toContain(id);expect(host.textContent).toContain('فاتورة INV-Q69G5FAV');
-    expect(host.querySelectorAll('.lv-table thead th input[type="checkbox"]')).toHaveLength(1);
+    expect(host.querySelectorAll('table[aria-label="الفواتير"] thead th input[type="checkbox"]')).toHaveLength(1);
     expect(host.querySelector('.billing-table-note')?.textContent).toContain('الرصيد مش متاح');
     // 7 ديسمبر 2026: تاب المدفوعات بقى على الليست الكامل (مش وضع plain) — أعمدة الجدول نفسه،
     // وإجراء الصف كومبوننت زرار، والتحديث مكانه شريط التحكم (اختبار لوحده تحت).
     await click('المدفوعات');
-    const payTable=()=>host.querySelector('.lv-table[aria-label="المدفوعات"]');
+    const payTable=()=>host.querySelector('table[aria-label="المدفوعات"]');
     expect(payTable()).not.toBeNull();
     expect(Array.from(payTable()!.querySelectorAll('thead th')).map(th=>th.textContent)).toEqual(['تاريخ الدفع (القاهرة)','رقم الدفعة','الأسرة','النوع','المبلغ','الحالة','التخصيص']);
     expect(payTable()!.querySelector('tbody tr td button')?.textContent).toBe('عرض التخصيص');
@@ -139,7 +142,8 @@ describe('billing screen pilot',()=>{
     const draftChip=[...host.querySelectorAll<HTMLButtonElement>('.wahy-odoo-filter-chip')].find(b=>b.textContent==='مسودات')!;
     await act(async()=>draftChip.click());await act(async()=>{});
     expect(host.textContent).toContain('أسرة مسودة');expect(host.textContent).toContain('مسودة');expect(host.textContent).not.toContain('INV-'+draftId.slice(-8));expect(host.textContent).not.toContain(draftId);
-    expect(host.querySelectorAll('.lv-table tbody tr')).toHaveLength(1);
+    // فلتر «مسودات» بيعرض جدول اسمه «مسودات» (نفس `ListView`، لابل تاني) — صف واحد بس.
+    expect(host.querySelectorAll('table[aria-label="مسودات"] tbody tr')).toHaveLength(1);
     expect(host.textContent).toContain('أسرة مسودة');expect(host.textContent).not.toContain('فتح الفاتورة / صورة');
   });
   it('a family without a name reads «أسرة بدون اسم» on the invoice and payment cards, never «غير متاح»',async()=>{

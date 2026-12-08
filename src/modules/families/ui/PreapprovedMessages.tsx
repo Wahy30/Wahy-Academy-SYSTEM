@@ -5,6 +5,7 @@ import { api } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { useMutation } from '../../../web/useMutation';
 import { EmptyState, ErrorState, LoadingState } from '../../../web/components';
+import { ResumeAfterReview } from '../../../web/actions/ResumeAfterReview';
 import { TextField } from '../../../web/form/TextField';
 import { TextArea } from '../../../web/form/TextArea';
 import { usePanelHistory } from '../../../web/use-panel-history';
@@ -24,7 +25,7 @@ function useWrite(reload: () => void) {
   const Feedback = () => <>
     {notice && <p role="status" className="note">{notice}</p>}
     {mutation.message && <p role="alert" className="error">{mutation.message}</p>}
-    {mutation.uncertain && <button type="button" className="link" onClick={() => { mutation.resetAfterReview(); setNotice(null); reload(); }}>راجعت الحالة، السماح بمحاولة جديدة</button>}
+    {mutation.uncertain && <ResumeAfterReview kind="retry" onResume={() => { mutation.resetAfterReview(); setNotice(null); reload(); }}/>}
   </>;
   return { write, busy, Feedback };
 }

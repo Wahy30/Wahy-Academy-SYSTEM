@@ -260,9 +260,9 @@ describe('families sales guards',()=>{
     transport.mockImplementation(async (url:string,init?:RequestInit)=>init?.method==='POST'&&url.endsWith('/opt-out')?response({error:{code:'internal',message:hidden}},500):fallback(url,init));
     await render('sales',id);await click('عدم التواصل');await click('تسجيل عدم التواصل'); // عقد مرحلة D: التأكيد حوار في الشاشة بدل window.confirm — مفيش POST قبل التأكيد
     expect(requests('POST','/api/families/'+id+'/opt-out')).toHaveLength(1);expect(button('عدم التواصل')?.disabled).toBe(true);
-    expect(button('راجعت البيانات، السماح بالتعديل')).toBeUndefined();
+    expect(button('راجعت البيانات، اسمح بالتعديل')).toBeUndefined();
     await click('مراجعة البيانات من النظام');expect(requests('GET','/api/families/'+id)).toHaveLength(2);expect(button('عدم التواصل')?.disabled).toBe(true);
-    await click('راجعت البيانات، السماح بالتعديل');expect(button('عدم التواصل')?.disabled).toBe(false);expect(requests('POST','/api/families/'+id+'/opt-out')).toHaveLength(1);
+    await click('راجعت البيانات، اسمح بالتعديل');expect(button('عدم التواصل')?.disabled).toBe(false);expect(requests('POST','/api/families/'+id+'/opt-out')).toHaveLength(1);
   });
   it('refreshes_family_after_conflict_without_replay',async()=>{
     const fallback=transport.getMockImplementation() as unknown as (url: string, init?: RequestInit) => Promise<Response>;

@@ -58,9 +58,9 @@ describe('teacher submit boundary',()=>{
     await open();const retained=probe.profile!;await act(async()=>action(retained));
     expect(writes).toBe(1);expect(probe.run).toHaveBeenCalledTimes(1);expect(host.textContent).toContain('مش عارفين لو العملية اتسجلت');
     await act(async()=>action(retained));expect(probe.run).toHaveBeenCalledTimes(1);expect(writes).toBe(1);
-    await click('مراجعة البيانات من النظام');expect(reads).toBe(2);expect(button('راجعت البيانات، السماح بالتعديل')).toBeDefined();
+    await click('مراجعة البيانات من النظام');expect(reads).toBe(2);expect(button('راجعت البيانات، اسمح بالتعديل')).toBeDefined();
     await act(async()=>action(probe.profile!));expect(probe.run).toHaveBeenCalledTimes(1);
-    await click('راجعت البيانات، السماح بالتعديل');await act(async()=>action(probe.profile!));expect(probe.run).toHaveBeenCalledTimes(2);expect(writes).toBe(2);
+    await click('راجعت البيانات، اسمح بالتعديل');await act(async()=>action(probe.profile!));expect(probe.run).toHaveBeenCalledTimes(2);expect(writes).toBe(2);
   }
   it('teacher_submit_does_not_forward_write_while_uncertain',async()=>verifyBlocked(p=>p.onSave(teacherDraft(profile.teacher),[])));
   it('availability_submit_does_not_forward_write_while_uncertain',async()=>verifyBlocked(p=>p.onSlotSave(range)));
@@ -72,7 +72,7 @@ describe('teacher submit boundary',()=>{
   });
   it('does_not_unlock_teacher_mutation_after_failed_review',async()=>{
     await open();const retained=probe.profile!;await act(async()=>retained.onSlotSave(range));reviewFails=true;await click('مراجعة البيانات من النظام');
-    expect(button('راجعت البيانات، السماح بالتعديل')).toBeUndefined();await act(async()=>retained.onSlotSave(range));expect(probe.run).toHaveBeenCalledTimes(1);expect(writes).toBe(1);
+    expect(button('راجعت البيانات، اسمح بالتعديل')).toBeUndefined();await act(async()=>retained.onSlotSave(range));expect(probe.run).toHaveBeenCalledTimes(1);expect(writes).toBe(1);
   });
   it('does_not_forward_second_teacher_write_while_first_is_pending',async()=>{
     await open();const d=deferred<Response>();writeResponse=()=>d.promise;const retained=probe.profile!;

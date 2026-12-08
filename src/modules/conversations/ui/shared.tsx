@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../../../web/api';
 import { useMutation } from '../../../web/useMutation';
 import { NoticeLine, useOptionalNotice } from '../../../web/notice';
+import { ResumeAfterReview } from '../../../web/actions/ResumeAfterReview';
 import './conversations.css';
 
 export function useAct(reload: () => void) {
@@ -23,7 +24,7 @@ export function useAct(reload: () => void) {
   const Feedback = () => <>
     {!shared && notice && <NoticeLine kind="success" text={notice} />}
     {!shared && failure && <NoticeLine kind="error" text={failure} />}
-    {mutation.uncertain && <button type="button" className="link" onClick={() => { mutation.resetAfterReview(); setNotice(null); reload(); }}>راجعت الحالة، السماح بمحاولة جديدة</button>}
+    {mutation.uncertain && <ResumeAfterReview kind="retry" onResume={() => { mutation.resetAfterReview(); setNotice(null); reload(); }}/>}
   </>;
   return { act, busy, Feedback, setNotice };
 }

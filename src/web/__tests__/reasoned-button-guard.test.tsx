@@ -58,22 +58,28 @@ const PENDING_MIGRATION: readonly string[] = [
   'src/modules/tasks/ui/TaskForms.tsx',
 ];
 /**
- * استثناء مسمّى (قرار المالك ٨ ديسمبر ٢٠٢٦): زراير `mutation.resetAfterReview()` بتصفّر حالة طلب
- * محلي بعد المراجعة، ومش فعل سيرفر. مش بتتحوّل `ActionButton` لأن الكومبوننت بيجرّ دلالات مش موجودة
- * في زرار بيصفّر حالة (حالة انتظار، معالجة فشل، حراس). الشكل واحد لأن الشكل جاي من كلاس الشاشة نفسه
- * (نفس الكلاس اللي الزراير المحوّلة بتستخدمه). أي زرار جديد بالاسم ده يتضاف هنا بالاسم، مش بيتحوّل.
+ * قرار المالك ٨ ديسمبر ٢٠٢٦ (١:٥٢ م): زرار الاستئناف بعد المراجعة بقى **كومبوننت واحد** `ResumeAfterReview`.
+ * الزراير دي بتصفّر حالة طلب محلي (`mutation.resetAfterReview()`) — مش فعل سيرفر — واللي بيختلف بين
+ * الشاشات هو اللي بيحصل بعد فكّ القفل، وبييجي من الشاشة كـ`onResume`. فمكانها الكومبوننت:
+ * ممنوع `<button>` بإيد الشاشة، وممنوع `ActionButton` مباشرة (الاستثناء القديم اتشال بقرار المالك).
+ * أي موضع جديد للاستئناف بعد المراجعة يتضاف هنا بالاسم، ويستخدم الكومبوننت.
  */
-const RESET_ONLY_FILES: readonly string[] = [
+const RESUME_FILES: readonly string[] = [
   'src/modules/billing/ui/MetaSpend.tsx',
+  'src/modules/billing/ui/PaymentRequests.tsx',
   'src/modules/conversations/ui/shared.tsx',
+  'src/modules/families/ui/FamilyDetail.tsx',
+  'src/modules/families/ui/PreapprovedMessages.tsx',
+  'src/modules/meta/ui/MetaConnection.tsx',
   'src/modules/tasks/ui/Tasks.tsx',
   'src/modules/teachers/ui/Teachers.tsx',
 ];
 
-it('زراير resetAfterReview فاضلة <button> خام بالاسم — مش بتتحوّل ActionButton', () => {
-  for (const p of RESET_ONLY_FILES) {
+it('زرار الاستئناف بعد المراجعة من الكومبوننت الواحد — مش <button> خام ولا ActionButton مباشرة', () => {
+  for (const p of RESUME_FILES) {
     const src = readFileSync(join(root, p), 'utf8');
-    expect(src, p).toMatch(/<button[^>]*onClick=\{[^}]*resetAfterReview/);
+    expect(src, p).toMatch(/<ResumeAfterReview\b/);
+    expect(src, p).not.toMatch(/<button[^>]*onClick=\{[^}]*resetAfterReview/);
     expect(src, p).not.toMatch(/<ActionButton[^>]*resetAfterReview/);
   }
 });

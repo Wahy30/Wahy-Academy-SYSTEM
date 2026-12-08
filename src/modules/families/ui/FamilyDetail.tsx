@@ -1,4 +1,5 @@
 import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
+import { ResumeAfterReview } from '../../../web/actions/ResumeAfterReview';
 import { FamilyPaymentRequest } from '../../billing/ui/FamilyPaymentRequest';
 import { FamilyStatement } from '../../billing/ui/FamilyStatement';
 import { FamilyPayLinks } from '../../paylinks/ui/FamilyPayLinks';
@@ -68,7 +69,7 @@ export function FamilyDetail({me,id,labels,onBack,onOpenInvoice,onOpenStatement}
     {duplicateName&&!mutation.pending&&<p className="hint" role="status">الاسم متكرر — الإضافة محتاجة تأكيدك.</p>}
     {mutation.uncertain&&<ErrorState code={mutation.code ?? 'result_uncertain'}/>}
     {mutation.uncertain&&!reviewing&&<button type="button" onClick={()=>{edit.closePanel();setReviewing(true);reload();}}>مراجعة البيانات من النظام</button>}
-    {mutation.uncertain&&reviewing&&resource.status==='ready'&&<button type="button" onClick={()=>{mutation.resetAfterReview();setReviewing(false);}}>راجعت البيانات، السماح بالتعديل</button>}
+    {mutation.uncertain&&reviewing&&resource.status==='ready'&&<ResumeAfterReview kind="edit" onResume={()=>{mutation.resetAfterReview();setReviewing(false);}}/>}
     {resource.status==='idle'&&<EmptyState message="الصفحة مش متاحة."/>}{resource.status==='loading'&&<LoadingState/>}{resource.status==='error'&&<ErrorState message={resource.message} retry={reload}/>}
     {resource.status==='ready'&&(()=>{const {family:f,contacts,children,qualification_answers,objections}=resource.data,phones=seePhones(me),writable=editFamily(me,f)&&phones,busy=mutation.pending||mutation.uncertain;
       return <><section className="card"><div className="screen-heading"><div><h3><NameText>{f.parent_name??'أسرة بدون اسم'}</NameText></h3><StatusBadge tone={STAGE_TONES[f.stage_key]}>{labelFor(labels.stages,f.stage_key)}</StatusBadge> {f.anonymized_at&&<StatusBadge tone="info">مخفية الهوية</StatusBadge>} {f.out_of_market&&<StatusBadge tone="neutral">خارج السوق</StatusBadge>} {f.contact_opt_out&&<StatusBadge tone="warning">عدم التواصل</StatusBadge>}</div>{writable&&<button type="button" className="primary-action" disabled={busy} onClick={()=>edit.openPanel('family')}>تعديل الأسرة</button>}</div>

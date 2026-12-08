@@ -309,9 +309,9 @@ describe('task workspace permissions, requests and session fences',()=>{
     expect(host.textContent).toContain('مش عارفين لو العملية اتسجلت');
     expect(host.textContent).not.toContain('FAKE_PRIVATE_ERROR');
     expect(button('إتمام المهمة')?.disabled).toBe(true);
-    expect(button('راجعت البيانات، السماح بالتعديل')).toBeUndefined();
+    expect(button('راجعت البيانات، اسمح بالتعديل')).toBeUndefined();
     await click('مراجعة البيانات من السيستم');
-    await click('راجعت البيانات، السماح بالتعديل');
+    await click('راجعت البيانات، اسمح بالتعديل');
     expect(button('إتمام المهمة')?.disabled).toBe(false);
     expect(writes()).toHaveLength(1);
   });

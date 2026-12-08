@@ -1,6 +1,7 @@
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
+import { ResumeAfterReview } from '../../../web/actions/ResumeAfterReview';
 import { useState,type FormEvent } from 'react';
 import { api } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
@@ -52,7 +53,7 @@ export function MetaConnection(){
       {confirmDisconnect&&data.configured===true&&<div className="meta-confirm"><p>هيتوقف السحب الجديد، وبيانات الصرف القديمة هتفضل محفوظة. الغي صلاحية مفتاح الوصول من Meta كمان.</p><div className="meta-connection-actions"><ActionButton shape="legacy" reasonVisible={false} className="meta-disconnect" label="تأكيد الفصل" action={{ visible: true, allowed: !(disabled) }} onClick={()=>void act('DELETE',path,{},'اتفصل الربط.')} /><button type="button" className="link" disabled={mutation.pending} onClick={()=>disconnect.closePanel()}>إلغاء</button></div></div>}
     </>}
     {message&&<p role="status" className="note">{message}</p>}{mutation.message&&<p role="alert" className="error">{mutation.message}</p>}
-    {mutation.uncertain&&data&&<button type="button" className="link" disabled={mutation.pending} onClick={()=>{mutation.resetAfterReview();setMessage(null);}}>راجعت الحالة، السماح بمحاولة جديدة</button>}
+    {mutation.uncertain&&data&&<ResumeAfterReview kind="retry" busy={mutation.pending} onResume={()=>{mutation.resetAfterReview();setMessage(null);}}/>}
     <p className="hint">اختبار الخدمة الحقيقية هيتعمل في مرحلة النشر.</p>
   </section>;
 }

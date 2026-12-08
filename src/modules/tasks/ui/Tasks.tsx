@@ -1,6 +1,7 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 import { useRef, useState } from 'react';
 import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
+import { ResumeAfterReview } from '../../../web/actions/ResumeAfterReview';
 import type { Me } from '../../../web/api';
 import { accessKey, canOpenPage, permissionScope } from '../../../web/access';
 import { isUlid } from '../../../shared/ulid';
@@ -103,7 +104,7 @@ function TaskDetail({me,id,onBack,onOpenFamily}:{me:Me;id:string;onBack:()=>void
     {notice&&<p className={failed?'error':'note'} role={failed?'alert':'status'}>{notice}</p>}
     {mutation.uncertain&&<ErrorState code={mutation.code ?? 'result_uncertain'}/>}
     {mutation.uncertain&&!reviewing&&<button type="button" onClick={()=>{actionPanel.closePanel();setAction(null);setReviewing(true);reload();}}>مراجعة البيانات من السيستم</button>}
-    {mutation.uncertain&&reviewing&&resource.status==='ready'&&<button type="button" onClick={()=>{mutation.resetAfterReview();setReviewing(false);}}>راجعت البيانات، السماح بالتعديل</button>}
+    {mutation.uncertain&&reviewing&&resource.status==='ready'&&<ResumeAfterReview kind="edit" onResume={()=>{mutation.resetAfterReview();setReviewing(false);}}/>}
     {resource.status==='loading'&&<LoadingState/>}
     {resource.status==='error'&&<ErrorState message={resource.message} retry={mutation.pending?undefined:reload}/>}
     {resource.status==='ready'&&(()=>{

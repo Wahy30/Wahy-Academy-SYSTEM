@@ -10,6 +10,7 @@ import { useResource } from '../../../web/useResource';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { Money } from '../../../shared/ui/MoneyView';
 import { RefreshButton } from '../../../web/actions/RefreshButton';
+import { ResumeAfterReview } from '../../../web/actions/ResumeAfterReview';
 import { TextField } from '../../../web/form';
 import { usePanelHistory } from '../../../web/use-panel-history';
 
@@ -152,9 +153,7 @@ export function AddManualAdAccount({onAdded, reload}: {
         {mutation.pending ? 'جارٍ الحفظ…' : 'حفظ الحساب'}
       </button>
       {mutation.message && <ErrorState cause={mutation.message} fixSteps={WRITE_FAIL_STEPS} />}
-      {mutation.uncertain && <button type="button" className="billing-secondary" onClick={mutation.resetAfterReview}>
-        راجعت قائمة الحسابات
-      </button>}
+      {mutation.uncertain && <ResumeAfterReview kind="retry" detail="قائمة الحسابات" onResume={mutation.resetAfterReview}/>}
     </form>}
   </div>;
 }

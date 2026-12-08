@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
+import { ResumeAfterReview } from '../../../web/actions/ResumeAfterReview';
 import { SearchInput, useDebouncedValue } from '../../../web/search';
 import { permissionScope } from '../../../web/access';
 import type { Me } from '../../../web/api';
@@ -83,7 +84,7 @@ export function Teachers({me,record,onOpen,onCreate,onBack}:{me:Me;record?:strin
   return <section className="coordination-teachers">{confirmNode}<PageHeader/>
     {notice&&<p role="status">{notice}</p>}{mutation.message&&!duplicateName&&<ErrorState code={mutation.code}/>}
     {duplicateName&&!busy&&<p className="hint" role="status">الاسم متكرر — الإضافة محتاجة تأكيدك.</p>}
-    {mutation.uncertain&&<><p className="hint">راجع البيانات من النظام قبل أي محاولة جديدة. لو الإجراء اتنفذ فعلًا، متكررهوش.</p><ActionButton shape="legacy" reasonVisible={false} label="مراجعة البيانات من النظام" action={LOCAL_ACTION} onClick={review} />{reviewed&&<button type="button" onClick={()=>{mutation.resetAfterReview();setReviewing(false);if(view.kind==='create')leave(onBack);}}>راجعت البيانات، السماح بالتعديل</button>}</>}
+    {mutation.uncertain&&<><p className="hint">راجع البيانات من النظام قبل أي محاولة جديدة. لو الإجراء اتنفذ فعلًا، متكررهوش.</p><ActionButton shape="legacy" reasonVisible={false} label="مراجعة البيانات من النظام" action={LOCAL_ACTION} onClick={review} />{reviewed&&<ResumeAfterReview kind="edit" onResume={()=>{mutation.resetAfterReview();setReviewing(false);if(view.kind==='create')leave(onBack);}}/>}</>}
     {view.kind!=='list'&&!own&&<button type="button" className="link" disabled={busy} onClick={()=>leave(onBack)}>رجوع للمدرسين</button>}
     {labels.resource.status==='loading'&&<LoadingState/>}{labels.resource.status==='error'&&<ErrorState code={labels.resource.code} read network={labels.resource.network} retry={labels.reload}/>}
     {catalogs&&view.kind==='list'&&<>{!registered&&<FilterBar><SearchInput {...searchCfg} disabled={busy}/>{listFilters}{listActions}</FilterBar>}

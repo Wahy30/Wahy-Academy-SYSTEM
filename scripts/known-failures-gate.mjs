@@ -36,6 +36,14 @@ const keyOf = (file, name) => `${file}::${normName(name)}`;
 const known = new Set(baseline.entries.map((e) => keyOf(e.file, e.name)));
 const quarantined = Array.isArray(baseline.quarantined) ? baseline.quarantined : [];
 const quarantinedKeys = new Set(quarantined.map((e) => keyOf(e.file, e.name)));
+// الحجر الصحي مش مخبأ: كل بند لازم reason وowner وexpires، والبوابة تفشل لو أي بند عدّى تاريخه.
+const today = new Date().toISOString().slice(0, 10);
+const quarantineProblems = quarantined.flatMap((e) => {
+  const missing = ['reason', 'owner', 'expires'].filter((k) => !e[k]);
+  if (missing.length) return [`${e.file}${e.name ? ` > ${e.name}` : ''}: ناقص ${missing.join(' / ')}`];
+  if (String(e.expires) < today) return [`${e.file}${e.name ? ` > ${e.name}` : ''}: الحجر انتهى في ${e.expires} — يتشال أو يتجدد بقرار مكتوب، مش تلقائي`];
+  return [];
+});
 
 function collectResultFiles(args) {
   const out = [];
@@ -125,7 +133,7 @@ if (writeBaseline) {
     note: 'البيسلاين ده متولّد من نتيجة CI نفسها (artifacts الشاردز) — كل اسم فيه فاشل فعلاً على الكوميت ده. أي فاشل مش فيه = البوابة تفشل.',
     count: entries.length,
     entries,
-    quarantined: excluded.map((e) => ({ file: e.file, name: e.name ?? null, reason: e.reason ?? '' })),
+    quarantined: excluded.map((e) => ({ file: e.file, name: e.name ?? null, reason: e.reason ?? '', owner: e.owner ?? '', expires: e.expires ?? '' })),
   };
   writeFileSync(writeBaseline, `${JSON.stringify(out, null, 2)}\n`);
   console.log(`known-failures-gate: كتبت بيسلاين فيه ${entries.length} اسم من ${resultFiles.length} ملف نتايج${excluded.length ? ` (+${excluded.length} معزول)` : ''} → ${writeBaseline}`);
@@ -148,6 +156,12 @@ if (fixed.length && !noFixedNote) {
 if (hitsQuarantined.length) {
   console.log('معزول (فليك بيئة — مش في البيسلاين ومش بيفشّل البوابة):');
   for (const f of hitsQuarantined) console.log(`  - ${f.file}${f.name ? ` > ${f.name}` : ' (فشل ملف)'}`);
+}
+
+if (quarantineProblems.length) {
+  console.error('فشل: الحجر الصحي فيه بنود مش سليمة:');
+  for (const p of quarantineProblems) console.error(`  - ${p}`);
+  process.exit(1);
 }
 
 if (unknown.length) {

@@ -1,8 +1,8 @@
 {
   "baseline_commit": "215efe9f67c397669e01adfbe2b1fb1c0d6d0055",
-  "baseline_tree": "38cfff04713c4fe96106a46cfbd7b93d379d9cd7",
+  "baseline_tree": "47a2b25f650c7a32e24c5d48abe5c68c44899fd1",
   "source_run": "48166988530",
-  "generated_at": "2026-12-08T21:45:18.980Z",
+  "generated_at": "2026-12-08T21:47:17.347Z",
   "note": "البيسلاين ده متولّد من نتيجة CI نفسها (artifacts الشاردز) — كل اسم فيه فاشل فعلاً على الكوميت ده. أي فاشل مش فيه = البوابة تفشل.",
   "count": 40,
   "entries": [
@@ -171,7 +171,9 @@
     {
       "file": "test/invoice-reference.test.ts",
       "name": "rollback drops the additive columns cleanly",
-      "reason": "بيعدي محليًا وبيفشل في CI — فليك/فرق بيئة (٨ ديسمبر ٢٠٢٦، run 48166988530). مش عيب منتج ومش فشل معروف: لو دخل البيسلاين هيمنع نشر سليم."
+      "reason": "بيعدي محليًا وبيفشل في CI — فليك/فرق بيئة (٨ ديسمبر ٢٠٢٦، run 48166988530). مش عيب منتج ومش فشل معروف: لو دخل البيسلاين هيمنع نشر سليم.",
+      "owner": "Wahy Agent (task agent)",
+      "expires": "2026-12-15"
     }
   ]
 }

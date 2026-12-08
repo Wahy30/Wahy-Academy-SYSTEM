@@ -46,4 +46,30 @@ describe('قائمة المهام: المهمة اللي فات موعدها ب�
     expect(note).toContain('40 مهمة فات موعدها');
     expect(note).not.toContain('في الصفحة دي');
   });
+
+  // 8 ديسمبر 2026: محرر إجراء المهمة خطوة جوه الشاشة، فبيدخل الهيستوري؛ الرجوع بيقفله والمهمة بتفضل.
+  it('task action form closes on back and keeps the task screen', async () => {
+    const r = row(1, '2027-06-01T10:00:00.000Z');
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const p = new URL(url, 'https://fictional.test').pathname;
+      if (p === '/api/tasks/' + r.id) return response({ task: r });
+      if (p === '/api/tasks') return response({ rows: [r], next_cursor: null, total: 1, overdue: 0 });
+      return response({});
+    }));
+    const realPush = globalThis.history.pushState.bind(globalThis.history), pushes: string[] = [];
+    globalThis.history.pushState = ((s: unknown, t: string, u?: string | URL | null) => { pushes.push(String(u)); return realPush(s as never, t, u); }) as typeof globalThis.history.pushState;
+    try {
+      await act(async () => root.render(<Tasks me={me} record={r.id} onOpen={() => {}} onCreate={() => {}} onBack={() => {}} onOpenFamily={() => {}} />));
+      await act(async () => {});
+      const formsBefore = host.querySelectorAll('form').length;
+      const complete = [...host.querySelectorAll('button')].find((b) => b.textContent === 'إتمام المهمة');
+      expect(complete, 'زرار إتمام المهمة').toBeDefined();
+      await act(async () => complete!.click());
+      expect(pushes).toHaveLength(1);
+      expect(host.querySelectorAll('form').length).toBeGreaterThan(formsBefore);
+      await act(async () => { globalThis.dispatchEvent(new PopStateEvent('popstate', { state: null })); });
+      expect(pushes).toHaveLength(1);
+      expect(host.querySelectorAll('form').length).toBe(formsBefore);
+    } finally { globalThis.history.pushState = realPush; }
+  });
 });

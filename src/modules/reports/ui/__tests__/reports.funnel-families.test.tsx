@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ROLE_GRANTS } from '../../../../contracts/permissions';
 import type { Me } from '../../../../web/api';
-import { StageFamiliesPanel } from '../FunnelReport';
+import { FunnelReport, StageFamiliesPanel } from '../FunnelReport';
 
 const me: Me = { user: { id: 'fictional-staff', name: 'موظف تجريبي', username: 'fictional', role: 'marketing', totp_enabled: true, mfa_required: false }, permissions: Object.keys(ROLE_GRANTS.marketing) };
 const from = '2026-11-05', to = '2026-12-05', nameless = '01M8XQA00000000000000000F1';
@@ -38,4 +38,31 @@ it('shows the first-stage list with a nameless family instead of an error', asyn
   // كل صف بيقول مصدر دخوله بالعربي.
   expect(host.textContent).toContain('استيراد');
   expect(host.textContent).toContain('مباشر');
+});
+
+// 8 ديسمبر 2026: بانل الأسر في المرحلة خطوة جوه التقرير، فبيدخل الهيستوري؛ الرجوع بيقفله والتقرير بيفضل.
+it('stage panel closes on back and keeps the report', async () => {
+  const meta = { source: 'system', timezone: 'Africa/Cairo' };
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    const u = new URL(url, 'https://fictional.test');
+    const ok = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'content-type': 'application/json' } });
+    if (u.pathname === '/api/reports/funnel') return ok({ ...meta, basis: u.searchParams.get('basis') === 'first_conversation' ? 'first_conversation' : 'event_date', from: u.searchParams.get('from'), to: u.searchParams.get('to'), to_exclusive: true, summary_status: 'available', entered: { new_conversation: 2 }, converted: 0 });
+    if (u.pathname.includes('families')) return ok(payload);
+    return ok({ labels: [] });
+  }));
+  const realPush = globalThis.history.pushState.bind(globalThis.history), pushes: string[] = [];
+  globalThis.history.pushState = ((s: unknown, t: string, u?: string | URL | null) => { pushes.push(String(u)); return realPush(s as never, t, u); }) as typeof globalThis.history.pushState;
+  try {
+    await act(async () => root.render(<FunnelReport me={me} />));
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    const stage = host.querySelector<HTMLButtonElement>('.reports-bars button');
+    expect(stage, 'زرار المرحلة').not.toBeNull();
+    await act(async () => stage!.click());
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(pushes).toHaveLength(1);
+    expect(host.textContent).toContain('إغلاق القايمة');
+    await act(async () => { globalThis.dispatchEvent(new PopStateEvent('popstate', { state: null })); });
+    expect(pushes).toHaveLength(1);
+    expect(host.textContent).not.toContain('إغلاق القايمة');
+  } finally { globalThis.history.pushState = realPush; }
 });

@@ -13,3 +13,7 @@
    شرط الشيل: قرار توحيد شكل الزراير — ساعتها الفرع بيتشال من ActionButton والزراير تاخد .wahy-action.
    مقيس بالبكسل: PSNR = inf قبل/بعد في الأربع حالات (بدون كلاس · primary-action · link · billing-secondary). */
 .wahy-action-legacy { /* فاضي بقصد: الشكل جاي من كلاس الشاشة */ }
+
+/* في legacy الغلاف مش جزء من الشكل: من غير display:contents الزرار بيتحوّل من عنصر شبكة/صف
+   لعنصر جوه span، فيتغيّر مكانه — مقيس: PSNR 21.7 و34.5 على زرارين «link» جوه شبكة الشات. */
+.reasoned-button:has(> .wahy-action-legacy) { display: contents; }

@@ -1,5 +1,6 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 import { useRef, useState } from 'react';
+import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
 import type { Me } from '../../../web/api';
 import { accessKey, canOpenPage, permissionScope } from '../../../web/access';
 import { isUlid } from '../../../shared/ulid';
@@ -176,7 +177,7 @@ function CreateTaskScreen({me,onCreated,onBack}:{me:Me;onCreated:(id:string)=>vo
       {reviewing&&resource.status==='ready'&&<>
         <p className="hint">أول صفحة من المهام في نفس النطاق. عدم ظهور المهمة هنا مش دليل إن الطلب فشل.</p>
         <TaskTable rows={resource.data.rows} me={me}/>
-        <button className="primary-action" type="button" disabled={mutation.pending} onClick={retry}>راجعت القائمة، إعادة نفس الطلب</button>
+        <ActionButton shape="legacy" reasonVisible={false} className="primary-action" label="راجعت القائمة، إعادة نفس الطلب" action={{ visible: true, allowed: !mutation.pending }} onClick={retry} />
       </>}
       <p className="hint">متعملش طلب جديد لنفس المهمة قبل ما تتأكد من نتيجة الطلب الحالي.</p>
     </section>}

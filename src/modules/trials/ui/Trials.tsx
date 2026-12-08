@@ -1,5 +1,6 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 import { useState } from 'react';
+import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
 import type { Me } from '../../../web/api';
 import { permissionScope } from '../../../web/access';
 import { LABELS_STALE_MS, RECORD_STALE_MS, useResource } from '../../../web/useResource';
@@ -88,14 +89,14 @@ export function Trials({me,record,rebook,onOpen,onCreate,onRebook,onBack}:{me:Me
   return <section className="coordination-trials"><PageHeader action={view.kind==='list'&&bookable?<button type="button" className="primary-action" disabled={busy} onClick={()=>leave(onCreate)}>حجز تجربة</button>:undefined}/>
     {me.user.role==='sales'&&<p className="hint">التجارب الحالية بتظهر لكل الأسر. الحجز الجديد وتفاصيل الأسرة في نطاق الأسر المسندة لحسابك فقط. إعادة الحجز والإجراءات على التجارب الموجودة تفضل حسب صلاحياتك.</p>}
     {notice&&<p role="status">{notice}</p>}{mutation.message&&<ErrorState code={mutation.code}/>}
-    {mutation.uncertain&&<section className="card"><h3>مراجعة نتيجة العملية</h3><p>راجع البيانات الحالية قبل أي محاولة تانية. متكررش إجراء ممكن يكون اتنفذ.</p><button type="button" className="primary-action" disabled={mutation.pending} onClick={review}>مراجعة البيانات من السيستم</button>
+    {mutation.uncertain&&<section className="card"><h3>مراجعة نتيجة العملية</h3><p>راجع البيانات الحالية قبل أي محاولة تانية. متكررش إجراء ممكن يكون اتنفذ.</p><ActionButton shape="legacy" reasonVisible={false} className="primary-action" label="مراجعة البيانات من السيستم" action={{ visible: true, allowed: !mutation.pending }} onClick={review} />
       {reviewing&&reviewQuery&&reviewRead.resource.status==='loading'&&<LoadingState/>}{reviewing&&reviewQuery&&reviewRead.resource.status==='error'&&<ErrorState code={reviewRead.resource.code} read network={reviewRead.resource.network} retry={review}/>}
       {reviewing&&reviewQuery&&reviewRead.resource.status==='ready'&&<><p className="hint">نتائج يوم الحجز والمدرس المطلوبين. الحد 200. عدم ظهور تجربة مش دليل إن الحجز فشل.</p><ListView label="مراجعة الحجوزات" rows={reviewRead.resource.data} rowKey={trial=>trial.id} tableLayout="responsive" empty={<EmptyState message="مفيش تجارب مطابقة للاختيار ده."/>} columns={[
         { key: 'cairo', label: 'التجربة (القاهرة)', render: trial => <TimeSide side={trial.cairo}/> },
         { key: 'child', label: 'الطفل', render: trial => <NameText>{trial.child_name??'مش متاح'}</NameText> },
         { key: 'status', label: 'الحالة', render: trial => catalogs ? labelFor(catalogs.trial_statuses,trial.status) : 'مش متاح' },
       ]}/></>}
-      {reviewed&&<button type="button" className="link" onClick={finishReview}>راجعت البيانات، السماح بالتعديل</button>}</section>}
+      {reviewed&&<ActionButton shape="legacy" reasonVisible={false} className="link" label="راجعت البيانات، السماح بالتعديل" action={LOCAL_ACTION} onClick={finishReview} />}</section>}
     {view.kind!=='list'&&<button type="button" className="link" disabled={busy} onClick={()=>leave(onBack)}>رجوع للتجارب</button>}
     {ownRead.resource.status==='loading'&&<LoadingState/>}{ownRead.resource.status==='error'&&<ErrorState code={ownRead.resource.code} read network={ownRead.resource.network} retry={ownRead.reload}/>}
     {labels.resource.status==='loading'&&<LoadingState/>}{labels.resource.status==='error'&&<ErrorState code={labels.resource.code} read network={labels.resource.network} retry={labels.reload}/>}

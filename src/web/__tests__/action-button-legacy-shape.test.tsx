@@ -51,4 +51,6 @@ it('actions.css: الـlegacy marker موجود ومفيش عليه تنسيق',
   const css = readFileSync(new NodeURL('../actions/actions.css', import.meta.url), 'utf8');
   expect(css).toContain('.wahy-action-legacy');
   expect(css).toContain('شرط الشيل');
+  // الغلاف لازم يختفي من التخطيط في legacy، وإلا الزرار بيتحوّل من عنصر شبكة لعنصر جوه span (مقيس: PSNR 21.7 و34.5).
+  expect(css).toContain('.reasoned-button:has(> .wahy-action-legacy) { display: contents; }');
 });

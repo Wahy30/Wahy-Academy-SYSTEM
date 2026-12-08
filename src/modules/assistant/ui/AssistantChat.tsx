@@ -1,6 +1,7 @@
 // المساعد: أيقونة داخل الشريط، ونافذة مستقلة عن طبقات الشريط.
 // الرد بيتكتب في الخلفية (job) والواجهة بتتابعه؛ مفيش اتصال بالموديل جوه الطلب.
 import { TextArea } from '../../../web/form';
+import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
 import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { api, errorText } from '../../../web/api';
@@ -81,7 +82,7 @@ export function AssistantChat({ page }: { page: string }) {
       <header className="assistant-head">
         <span className="assistant-avatar"><Sparkle /></span>
         <div className="assistant-title"><strong>مساعد وحي</strong><span><i className="assistant-dot" />{pending ? 'بيكتب…' : 'بيقرا من بيانات السيستم حسب صلاحيتك'}</span></div>
-        <button type="button" className="assistant-icon" aria-label="حذف المحادثة" title="حذف المحادثة" onClick={() => void clear()} disabled={items.length === 0}><TrashIcon /></button>
+        <ActionButton shape="legacy" reasonVisible={false} className="assistant-icon" ariaLabel="حذف المحادثة" title="حذف المحادثة" label={<TrashIcon />} action={{ visible: true, allowed: items.length !== 0 }} onClick={() => void clear()} />
         <button type="button" className="assistant-icon" aria-label="قفل" title="قفل" onClick={() => setOpen(false)}><CloseIcon /></button>
       </header>
       <div className="assistant-list" ref={list} aria-live="polite">
@@ -89,7 +90,7 @@ export function AssistantChat({ page }: { page: string }) {
           <span className="assistant-avatar big"><Sparkle /></span>
           <h4>أهلًا! أنا مساعد وحي</h4>
           <p>اسألني عن أي حاجة في السيستم: أسرة معينة، أرقام المراحل والتجارب، الإيراد، مهامك، أو إزاي تعمل حاجة.</p>
-          <div className="assistant-chips">{SUGGESTIONS.map(s => <button key={s} type="button" onClick={() => void ask(s)}>{s}</button>)}</div>
+          <div className="assistant-chips">{SUGGESTIONS.map(s => <ActionButton key={s} shape="legacy" reasonVisible={false} label={s} action={LOCAL_ACTION} onClick={() => void ask(s)} />)}</div>
         </div>}
         {items.map(m => {
           const d = dayKey(m.created_at), sep = d !== lastDay; lastDay = d;

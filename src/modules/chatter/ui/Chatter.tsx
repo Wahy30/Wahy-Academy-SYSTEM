@@ -2,6 +2,7 @@
 // ومعه composer بيتكلم في نفس المسار (/api/chatter/:entityType/:entityId). التعليق العام (message)
 // والملاحظة الداخلية (note) نفس الجدول وفرقهم `kind` زي mail.mt_comment / mail.mt_note في أودو.
 import { FormNotices, TextArea } from '../../../web/form';
+import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { formatInstant } from '../../../web/format';
@@ -123,7 +124,7 @@ function RecordChatter({ me, entityType, entityId, extra, title = 'سجل الت
       </div>
       <TextArea className="chatter-field" label={kind === 'note' ? 'ملاحظة داخلية' : 'تعليق عام'} value={text} maxLength={4000} disabled={busy} reason={busy ? 'جاري الإرسال — استنى لحد ما يخلص.' : null} placeholder={kind === 'note' ? 'ملاحظة للفريق، مش بتظهر للأسرة.' : 'تعليق مسجل على المستند.'} onChange={setText} />
       <div className="chatter-actions">
-        <button type="button" className="primary-action" disabled={busy || olderBusy || loading || !text.trim()} onClick={() => void send()}>{kind === 'note' ? 'إضافة الملاحظة' : 'إرسال التعليق'}</button>
+        <ActionButton shape="legacy" reasonVisible={false} className="primary-action" label={kind === 'note' ? 'إضافة الملاحظة' : 'إرسال التعليق'} action={{ visible: true, allowed: !(busy || olderBusy || loading || !text.trim()) }} onClick={() => void send()} />
         {text && !busy && <button type="button" className="link" onClick={() => { setText(''); setFlash(null); }}>مسح</button>}
       </div>
       {flash && <p role="status" className="hint">{flash}</p>}
@@ -141,9 +142,9 @@ function RecordChatter({ me, entityType, entityId, extra, title = 'سجل الت
                 <dt>{m.label}</dt>
                 <dd>{m.from !== null && m.from !== undefined && m.from !== '' ? <>من <span className="chatter-value">{m.from}</span> إلى <span className="chatter-value">{m.to ?? 'غير متاح'}</span></> : (m.to ?? 'غير متاح')}</dd>
               </div>)}</dl>}
-              {item.canDelete && item.id && <button type="button" className="link chatter-delete" disabled={busy || olderBusy || loading} onClick={() => void del(item.id!)}>حذف</button>}
+              {item.canDelete && item.id && <ActionButton shape="legacy" reasonVisible={false} className="link chatter-delete" label="حذف" action={{ visible: true, allowed: !(busy || olderBusy || loading) }} onClick={() => void del(item.id!)} />}
             </li>)}</ol>}
-    {!loading && !error && next && <button type="button" className="link" disabled={!visible || busy || olderBusy} onClick={() => void loadOlder()}>{olderBusy ? 'جارٍ تحميل الأقدم…' : 'عرض الرسائل الأقدم'}</button>}
+    {!loading && !error && next && <ActionButton shape="legacy" reasonVisible={false} className="link" label={olderBusy ? 'جارٍ تحميل الأقدم…' : 'عرض الرسائل الأقدم'} action={{ visible: true, allowed: !(!visible || busy || olderBusy) }} onClick={() => void loadOlder()} />}
     {!loading && !error && olderError && <FormNotices items={[{ key: 'older-error', tone: 'neutral', role: 'alert', content: olderError }]} />}
   </section>;
 }

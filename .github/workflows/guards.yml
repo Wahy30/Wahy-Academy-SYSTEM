@@ -30,11 +30,33 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: No new raw <input> in module screens
+      - name: No raw <input>/<textarea>/<select> outside the shared primitives
         run: node scripts/raw-input-guard.mjs
+      - name: A card cell holding a control carries its column name
+        run: node scripts/cell-label-guard.mjs
       - name: One button component — no new direct disabled-reason imports
         run: node scripts/reasoned-button-guard.mjs
       - name: Error text must carry a registered code
         run: node scripts/error-text-guard.mjs
       - name: Row numbering lives on mobile cards only
         run: node scripts/row-numbering-guard.mjs
+
+  # ٨ ديسمبر ٢٠٢٦: `vitest.web.config.ts` ماكانش بيتشغّل في أي workflow — يعني كل تستات الويب
+  # (٣٠٣٨ تست) ماكانتش بتحمي أي PR. الوظيفة دي بتشغّلها على ٣ شرائح بالتوازي.
+  web-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Web tests — shard ${{ matrix.shard }}/3
+        run: npx vitest run --config vitest.web.config.ts --shard=${{ matrix.shard }}/3

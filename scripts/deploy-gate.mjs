@@ -15,7 +15,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const GUARDS = ['error-text-guard', 'raw-input-guard', 'reasoned-button-guard', 'row-numbering-guard', 'palette-guard', 'selection-guard'];
+const GUARDS = ['error-text-guard', 'raw-input-guard', 'cell-label-guard', 'reasoned-button-guard', 'row-numbering-guard', 'palette-guard', 'selection-guard'];
 
 let failed = 0;
 

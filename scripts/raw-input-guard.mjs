@@ -34,13 +34,14 @@ const RAW = {
 };
 
 // المكان الوحيد المسموح فيه العنصر الخام: ملفات الكومبوننتس نفسها (Layer 2).
-// أي ملف تاني — شاشة أو غلاف في الشل — بيستخدمها.
-const PRIMITIVES = new Set([
-  'src/web/components.tsx',
-  'src/web/form/TextField.tsx',
-  'src/web/form/TextArea.tsx',
-  'src/web/form/CheckField.tsx',
-  'src/web/form/RadioField.tsx',
+// القايمة مسجّلة في الكود مش في ملف بيانات، وكل اسم معاه سببه — أي توسيع ليها بيبان في الـdiff
+// وبيتراجع. مفيش استثناء لشاشة ولا لغلاف في الشل.
+const PRIMITIVES = new Map([
+  ['src/web/components.tsx', 'المصدر الوحيد للـmarkup المشترك: LabelSelect · DateField · MonthYear · WeekdayPicker'],
+  ['src/web/form/TextField.tsx', 'الـprimitive نفسه — بيرسم <input> لكل شاشة'],
+  ['src/web/form/TextArea.tsx', 'الـprimitive نفسه — بيرسم <textarea>'],
+  ['src/web/form/CheckField.tsx', 'الـprimitive نفسه — بيرسم <input type="checkbox">'],
+  ['src/web/form/RadioField.tsx', 'الـprimitive نفسه — بيرسم <input type="radio">'],
 ]);
 
 function walk(dir, out = []) {
@@ -52,8 +53,21 @@ function walk(dir, out = []) {
   return out;
 }
 
-/** بنشيل التعليقات قبل العدّ — التاج في كومنت مش عنصر في الشاشة. */
-const stripComments = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
+/** بنشيل التعليقات قبل العدّ — التاج في كومنت مش عنصر في الشاشة. الأسطر بتفضل في مكانها عشان أرقام السطور. */
+const stripComments = (text) => text
+  .replace(/\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, ' '))
+  .replace(/(^|[^:])\/\/[^\n]*/g, (m, p1) => p1 + ' '.repeat(m.length - p1.length));
+
+/** كل عنصر خام في الملف: رقم السطر ونوع التاج — الفشل بيقول المكان بالظبط. */
+const rawHits = (text) => {
+  const hits = [];
+  text.split('\n').forEach((line, i) => {
+    for (const [kind, re] of Object.entries(RAW)) {
+      for (let n = (line.match(re) ?? []).length; n > 0; n--) hits.push({ line: i + 1, tag: kind.slice(0, -1) });
+    }
+  });
+  return hits;
+};
 
 const SCREEN = /^src\/modules\/[^/]+\/ui\/(?:.+\/)?[^/]+\.tsx$/;
 const WEB = /^src\/web\/(?:.+\/)?[^/]+\.tsx$/;
@@ -68,7 +82,7 @@ const scanned = [...walk(join(root, 'src', 'modules')), ...walk(join(root, 'src'
 const found = scanned
   .map(p => {
     const text = stripComments(readFileSync(join(root, p), 'utf8'));
-    const counts = { path: p };
+    const counts = { path: p, hits: rawHits(text) };
     for (const [key, re] of Object.entries(RAW)) counts[key] = (text.match(re) ?? []).length;
     return counts;
   })
@@ -85,7 +99,7 @@ if (args.has('--update')) {
     max: found.length,
     version: 3,
     note: 'قايمة متجمّدة لملفات الشاشات اللي لسه بتكتب عناصر خام: <input> · <textarea> · <select>. بتنزل بس. الأرقام جنب كل ملف هي عدد كل نوع فيه، وبيتأكد منها السكربت.',
-    files: found,
+    files: found.map(({ hits, ...rest }) => rest),
   };
   writeFileSync(baselinePath, `${JSON.stringify(next, null, 2)}\n`);
   console.log(`اتكتبت القايمة: ${found.length} ملف`);
@@ -129,11 +143,17 @@ if (args.has('--json')) {
   console.log(`   input: ${totals.inputs} · textarea: ${totals.textareas} · select: ${totals.selects}`);
   if (newOffenders.length) {
     console.log('\nملفات بتكتب عناصر خام — استخدم الكومبوننت المشترك:');
-    for (const f of newOffenders) console.log(`   ${f.path} (input ${f.inputs} · textarea ${f.textareas} · select ${f.selects})`);
+    for (const f of newOffenders) {
+      console.log(`   ${f.path} — input ${f.inputs} · textarea ${f.textareas} · select ${f.selects}`);
+      for (const h of f.hits) console.log(`   ${f.path}:${h.line}: <${h.tag}>`);
+    }
   }
   if (grown.length) {
     console.log('\nمدخلات خام اتزوّدت في ملفات موجودة في القايمة:');
-    for (const g of grown) console.log(`   ${g.path} [${g.kind}]: ${g.was} → ${g.now}`);
+    for (const g of grown) {
+      console.log(`   ${g.path} [${g.kind}]: ${g.was} → ${g.now}`);
+      for (const h of foundMap.get(g.path)?.hits ?? []) console.log(`   ${g.path}:${h.line}: <${h.tag}>`);
+    }
   }
   if (cleaned.length) {
     console.log('\nملفات اتحوّلت — شيلها من القايمة في نفس الكوميت:');
@@ -145,4 +165,6 @@ if (newOffenders.length || grown.length || cleaned.length) {
   console.error('\nفشل: مفيش عناصر خام بره ملفات الكومبوننتس. حوّل الملف للكومبوننت المشترك، أو وسّع الكومبوننت نفسه.');
   process.exit(1);
 }
+console.log(`\nالكومبوننتس المسموح لها بالـmarkup (${PRIMITIVES.size} ملف، كل واحد وسببه):`);
+for (const [path, why] of PRIMITIVES) console.log(`   ${path} — ${why}`);
 console.log('\nتمام: صفر عناصر خام بره ملفات الكومبوننتس.');

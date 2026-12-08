@@ -4,7 +4,7 @@ import './billing.css';
 import { useState } from 'react';
 import { errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
-import { EmptyState } from '../../../web/components';
+import { PageHeader, EmptyState } from '../../../web/components';
 import { StatusPill } from '../../../web/status/StatusPill';
 import { ListView } from '../../../web/list/ListView';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
@@ -61,7 +61,7 @@ export function AdSpend({ me }: { me: Me }) {
   }, JSON.stringify([filter, limit, cursors, list.resource.status, next, rows.length]));
   if (open) return <AdSpendDetail me={me} id={open} write={write} onBack={() => { setOpen(null); list.reload(); }} />;
   return <ScreenContainer className="billing-screen" width="reading">
-    <div className="screen-heading"><div><h2>الصرف الإعلاني</h2><p className="billing-intro">مستندات الصرف على حسابات المنصات: اليوم والحساب والمبلغ بعملته. الترحيل بيسجّل قيد المصروف في الدفتر.</p></div></div>
+    <PageHeader><p className="billing-intro">مستندات الصرف على حسابات المنصات: اليوم والحساب والمبلغ بعملته. الترحيل بيسجّل قيد المصروف في الدفتر.</p></PageHeader>
     {!write && <p className="hint" role="note">{READ_ONLY}</p>}
     {!registered && <><div className="billing-fields">{filters}</div><Pager count={cursors.length} next={next} onBack={() => { setOpen(null); setCursors((c) => c.slice(0, -1)); }} onNext={() => { if (next) { setOpen(null); setCursors((old) => [...old, next]); } }} /></>}
     <Result resource={list.resource} reload={list.reload}>{(p) => p.rows.length === 0 ? <EmptyState message="مفيش مستندات صرف مطابقة." /> : <ListView label="مستندات الصرف الإعلاني" rows={p.rows} rowKey={r=>r.id} tableLayout="plain" tableAdapter={Table} columns={[

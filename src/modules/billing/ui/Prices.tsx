@@ -4,7 +4,7 @@ import { CURRENCIES, type Currency } from '../../../contracts/types';
 import { errorText, type Me } from '../../../web/api';
 import { ListView } from '../../../web/list/ListView';
 import { useResource } from '../../../web/useResource';
-import { EmptyState, LabelSelect, StatusBadge } from '../../../web/components';
+import { PageHeader, EmptyState, LabelSelect, StatusBadge } from '../../../web/components';
 import { Money, Result } from './parts';
 import { parseMinor } from './money';
 import { formatDate } from '../../../web/format';
@@ -26,7 +26,7 @@ export function Prices({ me }: { me: Me }) {
     try { await fn(); setNotice({ ok: true, text: done }); reload(); } catch (e) { setNotice({ ok: false, text: errorText(e) }); } finally { setBusy(false); }
   }
   return <section className="billing-screen">
-    <div className="screen-heading"><div><h2>الباقات والأسعار</h2><p className="billing-intro">كل سعر بيتسجل كنسخة جديدة بتاريخ بداية، والقديم بيفضل في السجل. الاشتراك بياخد السعر الساري يوم بدايته، والفاتورة في التشغيل الفعلي محتاجة سعر متأكد من المالك.</p></div></div>
+    <PageHeader><p className="billing-intro">كل سعر بيتسجل كنسخة جديدة بتاريخ بداية، والقديم بيفضل في السجل. الاشتراك بياخد السعر الساري يوم بدايته، والفاتورة في التشغيل الفعلي محتاجة سعر متأكد من المالك.</p></PageHeader>
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <Result resource={resource} reload={reload}>{(d) => <>
       <AddPackage me={me} busy={busy} onSave={(body) => act(() => createPackage(me, body), 'الباقة اتضافت. ضيف لها سعر من «سعر جديد».')} />

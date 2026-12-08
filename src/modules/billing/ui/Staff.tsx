@@ -2,7 +2,7 @@ import './billing.css';
 import { useRef, useState } from 'react';
 import { errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
-import { EmptyState } from '../../../web/components';
+import { PageHeader, EmptyState } from '../../../web/components';
 import { ListView } from '../../../web/list/ListView';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { browserSearchKey } from '../../../shared/search';
@@ -75,7 +75,7 @@ export function Staff({ me, onOpenPayroll }: { me: Me; onOpenPayroll?: () => voi
     try { await fn(); setNotice({ ok: true, text: done }); setAdding(false); setEditing(null); staff.reload(); } catch (e) { setNotice({ ok: false, text: errorText(e) }); } finally { setBusy(false); }
   }
   return <ScreenContainer className="billing-screen" width="reading">
-    <div className="screen-heading"><div><h2>العاملين</h2><p className="billing-intro">بطاقة كل عامل: القسم والوظيفة والتليفون وتاريخ التعيين والحالة. المرتب بيتسجل في {onOpenPayroll ? <button type="button" className="link" onClick={onOpenPayroll}>مرتبات العاملين</button> : 'مرتبات العاملين'}، مش هنا.</p></div></div>
+    <PageHeader><p className="billing-intro">بطاقة كل عامل: القسم والوظيفة والتليفون وتاريخ التعيين والحالة. المرتب بيتسجل في {onOpenPayroll ? <button type="button" className="link" onClick={onOpenPayroll}>مرتبات العاملين</button> : 'مرتبات العاملين'}، مش هنا.</p></PageHeader>
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <Result resource={departments.resource} reload={departments.reload}>{(depts) => <>
       {/* QA 5 ديسمبر: تغيير القسم مبيقفلش فورم الإضافة — الفورم كان بيختفي أول ما تختار القسم */}

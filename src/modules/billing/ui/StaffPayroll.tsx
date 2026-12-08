@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { ListView } from '../../../web/list/ListView';
-import { EmptyState } from '../../../web/components';
+import { PageHeader, EmptyState } from '../../../web/components';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { cairoToday } from '../../../shared/time';
 import { Money, Result, Table } from './parts';
@@ -92,7 +92,7 @@ export function StaffPayroll({ me }: { me: Me }) {
   const [open, setOpen] = useState<string | null>(null);
   const actions = canSettleStaffPayroll(me) || canPayStaffPayroll(me);
   return <ScreenContainer className="billing-screen" width="reading">
-    <div className="screen-heading"><div><h2>مرتبات العاملين</h2><p className="billing-intro">استحقاق كل عامل بالفترة وحالته والمصروف والمتبقي. الاعتماد والعكس للمالك، وتسجيل الصرف للمالك والأدمن.</p></div></div>
+    <PageHeader><p className="billing-intro">استحقاق كل عامل بالفترة وحالته والمصروف والمتبقي. الاعتماد والعكس للمالك، وتسجيل الصرف للمالك والأدمن.</p></PageHeader>
     {!actions && <p className="hint" role="note">{READ_ONLY}</p>}
     {open ? <Panel me={me} id={open} onClose={() => setOpen(null)} /> : <Result resource={list.resource} reload={list.reload}>{(p) => p.rows.length === 0 ? <EmptyState message="مفيش استحقاقات مرتبات عاملين مسجّلة." /> : <ListView label="مرتبات العاملين" rows={p.rows} rowKey={r=>r.payroll_id} tableLayout="plain" primaryColumns={['member','amount','actions']} tableAdapter={Table} columns={[
         {key:'member',label:'العامل',headerScope:'col',render:r=><>{r.member_label ?? r.staff_member_id}</>},

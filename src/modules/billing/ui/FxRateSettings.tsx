@@ -8,7 +8,7 @@ import { Result, Table } from './parts';
 import { canChangePeriodLock, canReadLedgerScreen } from './ledger-reports-client';
 import { scaleRate, rateText } from './ExchangeRates';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
-import { DateField, EmptyState, UnavailablePage } from '../../../web/components';
+import { PageHeader, DateField, EmptyState, UnavailablePage } from '../../../web/components';
 import { formatDate } from '../../../web/format';
 import { ScreenContainer } from '../../../web/ViewContainer';
 import { CheckField, TextField } from '../../../web/form';
@@ -40,7 +40,7 @@ export function FxRateSettings({ me }: { me: Me }) {
   };
   return <ScreenContainer className="billing-screen" width="reading">
     {!owner && <p className="billing-notice" role="status">الكتابة في الشاشة دي للمالك بس — اللي ظاهر لحسابك للقراءة.</p>}
-    <div className="screen-heading"><div><h2>مصدر سعر الصرف</h2><p className="billing-intro">السعر بيتجاب تلقائي مرة في اليوم من مصدرين متفقين (فرق أقل من 1%). لو اتغيّر أكتر من 3% بيتوقف لحد ما المالك يأكده. لازم مصدرين على الأقل يفضلوا شغالين. الدولار والجنيه مش بيتجمعوا.</p></div></div>
+    <PageHeader><p className="billing-intro">السعر بيتجاب تلقائي مرة في اليوم من مصدرين متفقين (فرق أقل من 1%). لو اتغيّر أكتر من 3% بيتوقف لحد ما المالك يأكده. لازم مصدرين على الأقل يفضلوا شغالين. الدولار والجنيه مش بيتجمعوا.</p></PageHeader>
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <Result resource={resource} reload={reload}>{(d) => <>
       <section className="billing-panel" aria-label="المصادر">

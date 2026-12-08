@@ -9,7 +9,7 @@ import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { acceptanceReasonProblem } from '../../../shared/reconciliation-codes';
 import { acceptIssue, canAcceptIssue, canChangePeriodLock, canReadLedgerReports, changeLock, loadChecklist, loadJournal, loadReport, recomputeIssues, type AcceptedIssue, type Checklist, type Cur, type LedgerIssue, type ReportKind, type ReportRow } from './ledger-reports-client';
 import { readAdSpendEntry } from './ad-spend-client';
-import { DateField, EmptyState, ErrorState, FilterBar, LabelSelect, StatusBadge } from '../../../web/components';
+import { PageHeader, DateField, EmptyState, ErrorState, FilterBar, LabelSelect, StatusBadge } from '../../../web/components';
 // عيلة amount_mismatch من مصدر واحد: الشاشة والـstore بيقروا نفس الثابت.
 import { AMOUNT_MISMATCH_CODES } from '../../../shared/reconciliation-codes';
 import { ScreenContainer } from '../../../web/ViewContainer';
@@ -68,7 +68,7 @@ const prevMonth = () => { const d = new Date(); d.setUTCDate(1); d.setUTCMonth(d
 export function LedgerReports({ me }: { me: Me }) {
   if (!canReadLedgerReports(me)) return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
   return <ScreenContainer className="billing-screen" width="reading">
-    <div className="screen-heading"><div><h2>تقارير الحسابات وإقفال الشهر</h2><p className="billing-intro">كل الأرقام من دفتر الحسابات المرحَّل بس. الدولار والجنيه منفصلين ومبيجمعوش مع بعض. الإيراد في الأرباح والخسائر بتاريخ إصدار الفاتورة، مش بتاريخ الدفع.</p></div></div>
+    <PageHeader><p className="billing-intro">كل الأرقام من دفتر الحسابات المرحَّل بس. الدولار والجنيه منفصلين ومبيجمعوش مع بعض. الإيراد في الأرباح والخسائر بتاريخ إصدار الفاتورة، مش بتاريخ الدفع.</p></PageHeader>
     <Reports me={me} />
     <PeriodClose me={me} />
   </ScreenContainer>;

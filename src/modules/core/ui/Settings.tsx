@@ -4,7 +4,7 @@ import { clearLabelCache } from '../../../web/labels';
 import { useEffect, useState, type ReactNode } from 'react';
 import { api, errorText } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
-import { EmptyState, ErrorState, LoadingState, SectionTabs } from '../../../web/components';
+import { PageHeader, EmptyState, ErrorState, LoadingState, SectionTabs } from '../../../web/components';
 import { ScreenContainer } from '../../../web/ViewContainer';
 import { ListView } from '../../../web/list/ListView';
 import { TextField } from '../../../web/form';
@@ -66,14 +66,14 @@ export function Settings({ canEdit, canManageMeta = false, canImportOldChats = f
 
   return (
     <ScreenContainer className="settings-screen" width="wide">
-      <header className="screen-heading">
+      <PageHeader>
         <div>
-          <h2>الإعدادات</h2>
+          
           <p>كل قسم بيتحفظ لوحده، وكل تغيير بيتسجل باسمك وتاريخه.</p>
         </div>
         {onOpenUsers && <button type="button" className="config-secondary" onClick={onOpenUsers}>المستخدمين والصلاحيات</button>}
         {onOpenPermissions && <button type="button" className="config-secondary" onClick={onOpenPermissions}>صلاحيات الأدوار</button>}
-      </header>
+      </PageHeader>
       {tabs.length > 1 && (
         <SectionTabs<SettingsTab> label="أقسام الإعدادات" className="section-tabs settings-tabs" choices={tabs.map(t=>[t,TAB_LABELS[t]] as const)} active={active} onChange={setTab}/>
       )}

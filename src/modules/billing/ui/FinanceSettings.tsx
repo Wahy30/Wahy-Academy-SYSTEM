@@ -5,14 +5,14 @@ import { useResource } from '../../../web/useResource';
 import { Result } from './parts';
 import { canEditFinanceSettings, canManageLedgerSources, loadLedgerSources, setLedgerSource, type LedgerSource } from './finance-settings-client';
 import { ConfigGroup } from '../../core/ui/ConfigGroup';
-import { UnavailablePage } from '../../../web/components';
+import { PageHeader, UnavailablePage } from '../../../web/components';
 import { ScreenContainer } from '../../../web/ViewContainer';
 import { LabelSelect } from '../../../web/components';
 
 export function FinanceSettings({ me }: { me: Me }) {
   if (!canEditFinanceSettings(me)) return <UnavailablePage title="إعدادات الحسابات" need="محتاجة صلاحية إدارة إعدادات الحسابات (المالك)." />;
   return <ScreenContainer className="billing-screen" width="reading">
-    <div className="screen-heading"><div><h2>إعدادات الحسابات</h2><p className="billing-intro">حدود الخصم وخصم الأخوات وباقي قيم الحسابات. كل تغيير محتاج سبب، وبيتسجل مين غيّره وإمتى.</p></div></div>
+    <PageHeader><p className="billing-intro">حدود الخصم وخصم الأخوات وباقي قيم الحسابات. كل تغيير محتاج سبب، وبيتسجل مين غيّره وإمتى.</p></PageHeader>
     <ConfigGroup me={me} group="finance" />
     <LedgerSources me={me} />
     <PortalPreview me={me} />

@@ -5,7 +5,7 @@ import { HttpError, api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { DateField, Result, Table } from './parts';
 import { TextField } from '../../../web/form';
-import { LabelSelect, MonthField, UnavailablePage } from '../../../web/components';
+import { PageHeader, LabelSelect, MonthField, UnavailablePage } from '../../../web/components';
 import { ListView } from '../../../web/list/ListView';
 import { canChangePeriodLock, canReadLedgerScreen } from './ledger-reports-client';
 import { moneyText, parseMinor } from './money';
@@ -74,7 +74,7 @@ export function LedgerTreasury({ me }: { me: Me }) {
   const accOpts = (a: Cash[]) => a.map((x) => ({ key: x.account_id, label: x.number ? x.number + ' ' + x.label : x.label }));
   return <ScreenContainer className="billing-screen" width="reading">
     {!owner && <p className="billing-notice" role="status">الكتابة في الشاشة دي للمالك بس — اللي ظاهر لحسابك للقراءة.</p>}
-    <div className="screen-heading"><div><h2>الأرصدة والتحويلات</h2><p className="billing-intro">رصيد أول المدة، التحويل بين حسابين، ورسوم البوابة على الدفعة. كل عملة لوحدها (جنيه ودولار مش بيتجمعوا).</p></div></div>
+    <PageHeader><p className="billing-intro">رصيد أول المدة، التحويل بين حسابين، ورسوم البوابة على الدفعة. كل عملة لوحدها (جنيه ودولار مش بيتجمعوا).</p></PageHeader>
     {notice && <p ref={noticeRef} tabIndex={-1} role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     <Result resource={accounts.resource} reload={accounts.reload}>{(a) => <>
       <section className="billing-panel" aria-label="الأرصدة الافتتاحية">

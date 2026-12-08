@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { ActionButton, LOCAL_ACTION } from '../../../web/actions';
 import { TextField } from '../../../web/form';
+import { PageHeader } from '../../../web/components';
 
 /** حسابي: تغيير كلمة السر + تفعيل 2FA (اختياري لغير المالك والإدارة). */
 export function Account({ me, onChanged }: { me: Me; onChanged: () => void }) {
@@ -40,7 +41,7 @@ export function Account({ me, onChanged }: { me: Me; onChanged: () => void }) {
 
   return (
     <section>
-      <h2>حسابي</h2>
+      <PageHeader/>
       {msg && <p className="note">{msg}</p>}
       {/* proposed by engineer, ChatGPT and Gemini; owners have NOT seen it */}
       <form noValidate className="card inline-form" onSubmit={(e) => { e.preventDefault(); void changePw(); }}>

@@ -103,7 +103,7 @@ export function FamilyStatement({ me, familyId, onOpenInvoice, onOpenFull, onLoa
           <h4>الفواتير</h4>
           {d.invoices.length > 0 && <button type="button" className="billing-secondary" onClick={() => downloadCsv(csvFilename('family-statement'), toCsv(invoiceCsvColumns, d.invoices))}>تصدير CSV</button>}
         </div>
-        {d.invoices.length === 0 ? <p className="hint">مفيش فواتير للأسرة.</p> : <>
+        {d.invoices.length === 0 ? <EmptyState message={`مفيش فواتير للأسرة.`} /> : <>
           <ListView label="فواتير الأسرة" rows={d.invoices} rowKey={i => i.id} tableLayout="responsive" tableAdapter={Table} columns={[
             { key: 'reference', label: 'رقم الفاتورة', render: (i) => <>{i.reference && onOpenInvoice ? <button type="button" className="link" onClick={() => onOpenInvoice(i.id)}>{ref(i.reference)}</button> : ref(i.reference)}</> },
             { key: 'posted_on', label: 'تاريخ الترحيل', render: (i) => <>{i.posted_on ? formatDate(i.posted_on) : <UnavailableInline />}</> },
@@ -122,14 +122,14 @@ export function FamilyStatement({ me, familyId, onOpenInvoice, onOpenFull, onLoa
           {futureTotals(d.invoices).map((f) => <p className="hint" key={f.currency}>منها {futureCount(f.count)} لفترات مستقبلية بإجمالي <Money amount={f.total} currency={f.currency} />. الفترات دي التزام عن سنة جاية، عشان كده بتظهر في الختامي من غير ما تغيّر حساب الفترة الحالية.</p>)}
         </>}
         <h4>الدفعات</h4>
-        {d.payments.length === 0 ? <p className="hint">مفيش دفعات مسجلة.</p> : <ListView label="دفعات الأسرة" rows={d.payments} rowKey={p => p.id} tableLayout="responsive" tableAdapter={Table} columns={[
+        {d.payments.length === 0 ? <EmptyState message={`مفيش دفعات مسجلة.`} /> : <ListView label="دفعات الأسرة" rows={d.payments} rowKey={p => p.id} tableLayout="responsive" tableAdapter={Table} columns={[
             { key: 'reference', label: 'رقم الدفعة', render: (p) => <>{ref(p.reference)}</> },
             { key: 'paid_at', label: 'تاريخ الدفع (القاهرة)', render: (p) => <>{formatBusinessDate(p.paid_at)}</> },
             { key: 'amount', label: 'المبلغ', render: (p) => <><Money amount={p.amount} currency={p.currency} /></> },
             { key: 'status', label: 'الحالة', render: (p) => <>{p.reversed ? <StatusBadge tone="info">معكوسة</StatusBadge> : 'دفعة قايمة'}</> },
           ]} />}
         <h4>عكس الدفعات</h4>
-        {d.reversals.length === 0 ? <p className="hint">مفيش عكس دفعات مسجل.</p> : <ListView label="عكس دفعات الأسرة" rows={d.reversals} rowKey={v => v.id} tableLayout="responsive" tableAdapter={Table} columns={[
+        {d.reversals.length === 0 ? <EmptyState message={`مفيش عكس دفعات مسجل.`} /> : <ListView label="عكس دفعات الأسرة" rows={d.reversals} rowKey={v => v.id} tableLayout="responsive" tableAdapter={Table} columns={[
             { key: 'payment_reference', label: 'الدفعة', render: (v) => <>{ref(v.payment_reference)}</> },
             { key: 'created_at', label: 'التاريخ (القاهرة)', render: (v) => <>{formatInstant(v.created_at)}</> },
             { key: 'amount', label: 'المبلغ', render: (v) => <><Money amount={v.amount} currency={v.currency} /></> },
@@ -137,7 +137,7 @@ export function FamilyStatement({ me, familyId, onOpenInvoice, onOpenFull, onLoa
             { key: 'reason', label: 'السبب', render: (v) => <>{v.reversal_reason ? v.reversal_reason : <UnavailableInline />}</> },
           ]} />}
         <h4>الإشعارات الدائنة</h4>
-        {d.credit_notes.length === 0 ? <p className="hint">مفيش إشعارات دائنة على الأسرة.</p> : <ListView label="إشعارات الأسرة الدائنة" rows={d.credit_notes} rowKey={n => n.id} tableLayout="responsive" tableAdapter={Table} columns={[
+        {d.credit_notes.length === 0 ? <EmptyState message={`مفيش إشعارات دائنة على الأسرة.`} /> : <ListView label="إشعارات الأسرة الدائنة" rows={d.credit_notes} rowKey={n => n.id} tableLayout="responsive" tableAdapter={Table} columns={[
             { key: 'reference', label: 'رقم الإشعار', render: (n) => <>{ref(n.reference)}</> },
             { key: 'invoice_reference', label: 'الفاتورة', render: (n) => <>{ref(n.invoice_reference)}</> },
             { key: 'created_at', label: 'التاريخ (القاهرة)', render: (n) => <>{formatInstant(n.created_at)}</> },
@@ -148,7 +148,7 @@ export function FamilyStatement({ me, familyId, onOpenInvoice, onOpenFull, onLoa
             { key: 'status', label: 'الحالة', render: (n) => <><StatusBadge tone={n.status === 'confirmed' ? 'success' : n.status === 'void' ? 'danger' : 'neutral'}>{n.status === 'confirmed' ? 'مؤكدة' : n.status === 'void' ? 'ملغية' : 'مسودة'}</StatusBadge></> },
           ]} />}
         <h4>المرتجعات</h4>
-        {d.refunds.length === 0 ? <p className="hint">مفيش مرتجعات مسجلة.</p> : <ListView label="مرتجعات الأسرة" rows={d.refunds} rowKey={r => r.id} tableLayout="responsive" tableAdapter={Table} columns={[
+        {d.refunds.length === 0 ? <EmptyState message={`مفيش مرتجعات مسجلة.`} /> : <ListView label="مرتجعات الأسرة" rows={d.refunds} rowKey={r => r.id} tableLayout="responsive" tableAdapter={Table} columns={[
             { key: 'payment_reference', label: 'الدفعة', render: (r) => <>{ref(r.payment_reference)}</> },
             { key: 'created_at', label: 'التاريخ (القاهرة)', render: (r) => <>{formatInstant(r.created_at)}</> },
             { key: 'amount', label: 'المبلغ', render: (r) => <><Money amount={r.amount} currency={r.currency} /></> },

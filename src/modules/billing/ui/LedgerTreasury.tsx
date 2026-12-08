@@ -6,7 +6,7 @@ import { useResource } from '../../../web/useResource';
 import { Result, Table } from './parts';
 
 import { FormNotices, TextField } from '../../../web/form';
-import { PageHeader, LabelSelect, MonthField, UnavailablePage, DateField } from '../../../web/components';
+import { EmptyState, PageHeader, LabelSelect, MonthField, UnavailablePage, DateField } from '../../../web/components';
 import { ListView } from '../../../web/list/ListView';
 import { canChangePeriodLock, canReadLedgerScreen } from './ledger-reports-client';
 import { moneyText, parseMinor } from './money';
@@ -80,7 +80,7 @@ export function LedgerTreasury({ me }: { me: Me }) {
     <Result resource={accounts.resource} reload={accounts.reload}>{(a) => <>
       <section className="billing-panel" aria-label="الأرصدة الافتتاحية">
         <h3>الأرصدة الافتتاحية (بتاريخ 1 ديسمبر 2026)</h3>
-        <Result resource={openings.resource} reload={openings.reload}>{(r) => r.balances.length === 0 ? <p className="hint">مفيش رصيد افتتاحي متسجل.</p> : <ListView label="الأرصدة الافتتاحية" rows={r.balances} rowKey={b=>b.account_id + b.currency} tableLayout="plain" tableAdapter={Table} columns={[
+        <Result resource={openings.resource} reload={openings.reload}>{(r) => r.balances.length === 0 ? <EmptyState message={`مفيش رصيد افتتاحي متسجل.`} /> : <ListView label="الأرصدة الافتتاحية" rows={r.balances} rowKey={b=>b.account_id + b.currency} tableLayout="plain" tableAdapter={Table} columns={[
           {key:'account',label:'الحساب',headerScope:'col',render:b=><>{name(b.account_id)}</>},
           {key:'balance',label:'الرصيد',headerScope:'col',dir:'ltr',render:b=><>{moneyText(b.amount, b.currency)}</>}
         ]}/>}</Result>
@@ -154,7 +154,7 @@ export function LedgerTreasury({ me }: { me: Me }) {
       <section className="billing-panel" aria-label="المطابقة الشهرية">
         <h3>تسوية لكل حساب</h3>
         <div className="billing-fields"><MonthField label="الشهر" value={period} onChange={setPeriod} /></div>
-        {validPeriod && <Result resource={recon.resource} reload={recon.reload}>{(d) => d.accounts.length === 0 ? <p className="hint">مفيش حركة على حسابات نقدية لحد الشهر ده.</p> : <ListView label="المطابقة الشهرية" rows={d.accounts} rowKey={x=>x.account_id + x.currency} tableLayout="plain" tableAdapter={Table} columns={[
+        {validPeriod && <Result resource={recon.resource} reload={recon.reload}>{(d) => d.accounts.length === 0 ? <EmptyState message={`مفيش حركة على حسابات نقدية لحد الشهر ده.`} /> : <ListView label="المطابقة الشهرية" rows={d.accounts} rowKey={x=>x.account_id + x.currency} tableLayout="plain" tableAdapter={Table} columns={[
           {key:'account',label:'الحساب',headerScope:'col',render:x=><>{x.number ? x.number + ' ' + x.label : x.label}{' (' + x.currency + ')'}</>},
           {key:'ledger',label:'رصيد الدفاتر',headerScope:'col',dir:'ltr',render:x=><>{moneyText(x.ledger_balance, x.currency)}</>},
           {key:'statement',label:'رصيد الكشف',headerScope:'col',dir:'ltr',render:x=><>{x.check ? moneyText(x.check.statement_balance, x.currency) : ''}</>},

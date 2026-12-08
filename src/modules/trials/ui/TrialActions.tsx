@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Me } from '../../../web/api';
-import { ConfirmDialog } from '../../../web/components';
+import { EmptyState, ConfirmDialog } from '../../../web/components';
 import type { Teacher } from '../../teachers/ui/client';
 import { canAct, canRebook, type TrialLabels } from './client';
 import type { Action, BookingFamily, Trial } from './validation';
@@ -21,7 +21,7 @@ export function TrialActions({me,trial,own,known,family,labels,busy,onAction,onR
   return <section className="card">{dialogNode}<h3>إجراءات التجربة</h3><div className="screen-actions">{choices.map(o=><button type="button" key={o.label} className="link" disabled={busy||report||!!confirm} onClick={()=>{setConfirm(o);panel.openPanel('confirm');}}>{o.label}</button>)}
     {canRebook(me,trial,own,known,family)&&<button type="button" className="link" disabled={busy||report||!!confirm} onClick={onRebook}>إعادة الحجز</button>}
     {canReport&&<button type="button" className="primary-action" disabled={busy||report||!!confirm} onClick={()=>{setReport(true);panel.openPanel('report');}}>{trial.report?'تعديل التقرير':'كتابة التقرير'}</button>}</div>
-    {!choices.length&&!canRebook(me,trial,own,known,family)&&!canReport&&<p className="hint">مفيش إجراءات متاحة لحالة التجربة وصلاحيات حسابك.</p>}
+    {!choices.length&&!canRebook(me,trial,own,known,family)&&!canReport&&<EmptyState message={`مفيش إجراءات متاحة لحالة التجربة وصلاحيات حسابك.`} />}
     {panel.open!==null&&confirm&&<ConfirmDialog title={confirm.label} busy={busy} confirmLabel="تأكيد الإجراء" onCancel={()=>{panel.closePanel();setConfirm(null);}} onConfirm={()=>{if(!busy&&canAct(me,trial,own,confirm.action.kind))onAction(confirm.action);}}><p>{confirm.action.kind==='offer'?'ده تسجيل إن العرض اتبعت بالفعل، مش إرسال رسالة أو تغيير مرحلة بطاقة الأسرة.':confirm.action.kind==='group'?'ده تسجيل حالة جروب واتساب التجربة فقط، مش إنشاء جروب أو إرسال رابط.':'تأكيد تسجيل الإجراء على التجربة الحالية؟'}</p></ConfirmDialog>}
     {panel.open!==null&&report&&canReport&&<TrialReportForm trial={trial} labels={labels.child_levels} busy={busy} onSave={onAction} onCancel={()=>{panel.closePanel();setReport(false);}} onDirtyChange={setFormDirty}/>}
   </section>;

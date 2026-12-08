@@ -85,7 +85,7 @@ function OverdueSection({ me }: { me: Me }) {
       <div className="screen-actions"><LabelSelect label="العملة" value={currency} allowEmpty={false} options={[{ key: 'USD', label: 'USD' }, { key: 'EGP', label: 'EGP' }]} onChange={(v) => setCurrency(v as Currency)} />
         <button type="button" disabled={busy || resource.status !== 'ready' || !resource.data.invoices.some((i) => !i.marked)} onClick={() => void mark()}>سجّل المتأخرات وطلّع مهام المتابعة</button></div></header>
     {notice && <FormNotices items={[{ key: 'notice', tone: 'neutral', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
-    <Result resource={resource} reload={reload}>{(d) => d.invoices.length === 0 ? <p className="hint">مفيش فواتير متأخرة بالـ {d.currency} (المهلة {d.grace_days} يوم).</p> :
+    <Result resource={resource} reload={reload}>{(d) => d.invoices.length === 0 ? <EmptyState message={`مفيش فواتير متأخرة بالـ ${d.currency} (المهلة ${d.grace_days} يوم).`} /> :
       <><OverdueTotal summary={overdueSummary(d)} /><ListView label="الفواتير المتأخرة" rows={d.invoices} rowKey={i=>i.id} tableLayout="responsive" tableAdapter={OverdueTable} empty={<EmptyState message="مفيش فواتير متأخرة."/>} columns={[
           {key:'family',label:'الأسرة',headerScope:'col',mobileLabel:'الأسرة',render:i=><>{dir.family(i.family_id)?.parent_name ?? 'أسرة بدون اسم'}</>},
           {key:'due',label:'الاستحقاق',headerScope:'col',cellClassName:'cell-date',mobileLabel:'الاستحقاق',render:i=><>{formatDate(i.due_date,'مش محدد')}</>},
@@ -348,7 +348,7 @@ function RefundRecord({ setup, onDone }: { setup: Setup; onDone: () => void }) {
     catch (e) { setNotice({ ok: false, text: errorText(e) }); } finally { setBusy(false); }
   };
   return <form noValidate className="billing-form" onSubmit={(e) => { e.preventDefault(); if (pick && code.trim()) void submit(); }}><fieldset><legend>2. تسجيل مرتجع اتوافق عليه</legend>{reasonNode}
-    {setup.pending.length === 0 ? <p className="hint">مفيش مرتجعات مستنياك.</p> : <>
+    {setup.pending.length === 0 ? <EmptyState message={`مفيش مرتجعات مستنياك.`} /> : <>
       <div className="billing-fields"><LabelSelect label="المرتجع" value={pick} options={setup.pending.map((a) => ({ key: a.id, label: (a.amount / 100).toFixed(2) + ' ' + a.currency + ' · ' + label(REFUND_REASONS, a.reason_code) + (a.approved_by ? ' · وافق ' + a.approved_by : '') }))} onChange={setPick} />
         <TextField label="كود الموافقة" dir="ltr" value={code} onChange={setCode} /></div>
       {notice && <FormNotices items={[{ key: 'notice', tone: 'neutral', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}

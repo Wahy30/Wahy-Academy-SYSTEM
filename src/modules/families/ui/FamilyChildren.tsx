@@ -1,6 +1,6 @@
 import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
 import { useState, type FormEvent } from 'react';
-import { NameText, ErrorState, LabelSelect } from '../../../web/components';
+import { EmptyState, NameText, ErrorState, LabelSelect } from '../../../web/components';
 import { formatInstant } from '../../../web/format';
 import { GENDER_LABELS, TEACHER_GENDER_PREFS, itemPath, versioned, type Child, type Change, type FamilyLabels } from './client';
 import { labelFor } from '../../../web/labels';
@@ -45,7 +45,7 @@ export function FamilyChildren({children,labels,privateFields,writable,busy,onCh
   const change=(k:keyof ChildDraft,v:string)=>setDraft(d=>({...d,[k]:v}));
   function submit(e:FormEvent){e.preventDefault();if(!writable||busy)return;const body=childChange(draft,labels,current);if(!body){setInvalid(true);return;}onChange(body);}
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  return <section className="card"><h3>الأطفال ({children.length})</h3>{children.length===0&&<p className="hint">مفيش أطفال متسجلين.</p>}
+  return <section className="card"><h3>الأطفال ({children.length})</h3>{children.length===0&&<EmptyState message={`مفيش أطفال متسجلين.`} />}
     {children.map(c=><div className="sales-row" key={c.id}><div><b><NameText>{c.name??'مش متاح'}</NameText></b><p className="hint">{childAgeText(c)}</p><p>{c.level_key?labelFor(labels.child_levels,c.level_key):'مستوى مش محدد'} · {c.goal_key?labelFor(labels.child_goals,c.goal_key):'هدف مش محدد'} · {c.teacher_gender_pref?GENDER_LABELS[c.teacher_gender_pref]??'مش محدد':'بدون تفضيل'}</p>{privateFields&&c.notes&&<p>{c.notes}</p>}</div>{writable&&<div className="screen-actions"><button className="link" type="button" disabled={busy} onClick={()=>open(c.id,c)}>تعديل الطفل</button><ActionButton shape="legacy" reasonVisible={false} className="link" label="حذف الطفل" action={{ visible: true, allowed: !(busy) }} onClick={()=>{void (async()=>{if(await ask({title:'حذف بيانات الطفل',body:`بيانات ${c.name??'الطفل'} هتتشال من البطاقة. الخطوة دي بتتسجل في سجل التغييرات.`,confirmLabel:'حذف الطفل'}))onChange({method:'DELETE',suffix:itemPath('children',c.id),body:versioned(c.updated_at)});})();}} /></div>}</div>)}
     {writable&&<button type="button" disabled={busy} onClick={()=>open('new')}>إضافة طفل</button>}
     {writable&&edit.open!==null&&<form noValidate className="sales-form" onSubmit={submit} autoComplete="off"><fieldset disabled={busy}><div className="sales-fields">

@@ -59,7 +59,7 @@ function CurrencyMetrics({ currency, metrics, coverage }: { currency: DecisionCu
   return <section className="decision-currency" aria-label={currency} data-currency={currency}><h3>{currencyLabel[currency]} <bdi dir="ltr">{currency}</bdi></h3>
     <SpendCoverage coverage={coverage} />
     <CacLtvChart currency={currency} metrics={normalized} />
-    <section className="decision-available" aria-label="المؤشرات المتاحة"><h4>المؤشرات المتاحة</h4>{available.length ? <div className="decision-grid">{available.map(metric => <MetricCard key={metric.key} currency={currency} metric={metric} />)}</div> : <p className="hint">مفيش مؤشرات متاحة دلوقتي.</p>}</section>
+    <section className="decision-available" aria-label="المؤشرات المتاحة"><h4>المؤشرات المتاحة</h4>{available.length ? <div className="decision-grid">{available.map(metric => <MetricCard key={metric.key} currency={currency} metric={metric} />)}</div> : <EmptyState message={`مفيش مؤشرات متاحة دلوقتي.`} />}</section>
     {unavailable.length > 0 && <details className="decision-unavailable"><summary>مش متاحة الآن</summary><div className="decision-unavailable-list">{unavailable.map(metric => <MetricCard key={metric.key} currency={currency} metric={metric} />)}</div></details>}
   </section>;
 }

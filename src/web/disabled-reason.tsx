@@ -16,7 +16,7 @@ export const reasonAttrs = (reason: string | null, id: string) => (reason ? { 'a
  * الشريط صف أزرار بارتفاع واحد، وممنوع جواه أي نص متغير الطول — الأسباب بتتجمع في منطقة تحته
  * (FormStatusbar بيرسمها، سطر لكل زرار بيبدأ باسم الزرار). بره الشريط السطر بيفضل تحت الزرار زي الأول.
  */
-export function ReasonedButton({ reason, reasonId, children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { reason: string | null; reasonId?: string }) {
+export function ReasonedButton({ reason, reasonId, reasonLine = true, children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { reason: string | null; reasonId?: string; /** false = السبب يفضل مقروء للقارئ الصوتي بس ومش بيتعرض كسطر. */ reasonLine?: boolean }) {
   // المعرّف بيتولد هنا لو الشاشة ماديتهوش — فمفيش شاشة مضطرة تفكر في aria-describedby.
   const auto = useId();
   const id = reasonId ?? auto;
@@ -32,5 +32,6 @@ export function ReasonedButton({ reason, reasonId, children, ...rest }: ButtonHT
   }, [register, id, reason, label]);
   const button = <button ref={ref} {...rest} {...reasonAttrs(reason, id)}>{children}</button>;
   if (register) return button;
-  return <span className="reasoned-button">{button}{reason ? <DisabledReason id={id}>{reason}</DisabledReason> : null}</span>;
+  // السبب لما يختفي بصريًا لازم يفضل موجود في الشجرة: aria-describedby بيفضل شغال والقراءة الصوتية ما بتخسرش حاجة.
+  return <span className="reasoned-button">{button}{reason ? (reasonLine ? <DisabledReason id={id}>{reason}</DisabledReason> : <span id={id} className="visually-hidden">{reason}</span>) : null}</span>;
 }

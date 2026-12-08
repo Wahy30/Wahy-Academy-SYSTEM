@@ -4,3 +4,6 @@
 .wahy-action-danger { color: var(--danger, var(--c-critical-text)); border-color: currentColor; }
 .wahy-action-utility { border-color: transparent; background: transparent; color: var(--brand); padding-inline: .5rem; box-shadow: none; }
 .wahy-action:disabled { opacity: .55; cursor: not-allowed; }
+
+/* نص للقارئ الصوتي بس: السبب اللي بيتخفي بصريًا (reasonVisible=false) بيفضل موصول بالزرار بـaria-describedby. */
+.reasoned-button .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

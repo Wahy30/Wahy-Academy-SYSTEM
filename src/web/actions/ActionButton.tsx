@@ -29,6 +29,12 @@ export type ActionButtonProps = {
   tone?: ActionTone;
   /** طلب شغّال: الزرار بيتقفل مؤقتًا من غير سطر سبب (مش عائق، ده انتظار). */
   busy?: boolean;
+  /**
+   * سطر السبب ظاهر ولا لأ. **القاعدة:** سبب مش واضح من السياق («الكتابة للمالك بس»، «فيه تحديث شغال») = سطر ظاهر.
+   * سبب واضح من السياق («مفيش تعديلات لسه، مفيش حاجة تتحفظ») = `false`: السطر بيبقى ضوضاء.
+   * **السبب عمره ما بيتشال** — بيختفي بصريًا ويفضل موصول بالزرار لقرّاء الشاشة.
+   */
+  reasonVisible?: boolean;
   /** داخلي: ActionBar بيرقّي أول إجراء متاح لأساسي لو مفيش أساسي ظاهر. */
   promoted?: boolean;
   className?: string;
@@ -36,12 +42,12 @@ export type ActionButtonProps = {
   ariaLabel?: string;
 };
 
-export function ActionButton({ action, label, onClick, tone = 'secondary', busy = false, promoted = false, className, ariaLabel }: ActionButtonProps) {
+export function ActionButton({ action, label, onClick, tone = 'secondary', busy = false, promoted = false, className, ariaLabel, reasonVisible = true }: ActionButtonProps) {
   if (!action?.visible) return null;
   const shown: ActionTone = promoted ? 'primary' : tone;
   const reason = action.allowed ? null : action.reason ?? ACTION_UNAVAILABLE;
   return <ReasonedButton type="button" data-tone={shown} className={'wahy-action wahy-action-' + shown + (className ? ' ' + className : '')}
-    disabled={!action.allowed || busy} aria-busy={busy || undefined} aria-label={ariaLabel} reason={reason} onClick={onClick}>{label}</ReasonedButton>;
+    disabled={!action.allowed || busy} aria-busy={busy || undefined} aria-label={ariaLabel} reason={reason} reasonLine={reasonVisible} onClick={onClick}>{label}</ReasonedButton>;
 }
 
 /** إجراء محلي مش جاي من السيرفر (طباعة، إغلاق): ظاهر ومسموح دايمًا. */

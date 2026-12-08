@@ -22,7 +22,7 @@ it('قفل الحساب مايقفلش المكتب: حساب اتقفل 429، �
   const other = await send('POST', '/auth/login', { body: { username: b.username, password: PW }, ip });
   expect(other.status).toBe(200);
   expect(other.cookie).toBeTruthy();
-}, 120000);
+}, 30000);
 
 it('حد الحساب ٥ محاولات: ٤ غلطات لسه ٤٠١، والخامسة بتقفل اللي بعدها', async () => {
   const u = await seedUser('sales');
@@ -34,7 +34,7 @@ it('حد الحساب ٥ محاولات: ٤ غلطات لسه ٤٠١، والخ�
   expect(fifth.status).toBe(401);
   const after = await send('POST', '/auth/login', { body: { username: u.username, password: PW }, ip: '198.51.100.41' });
   expect(after.status).toBe(429);
-}, 120000);
+}, 30000);
 
 // ٨ ديسمبر ٢٠٢٦ (WAHY-QA-002): البلاغ كان «٦ محاولات غلط وبعدها الكلمة الصح دخلت» — العتبة كانت ١٠.
 it('خمس محاولات غلط تقفل الحساب، والسادسة بالكلمة الصح بترفض ٤٢٩', async () => {
@@ -46,7 +46,7 @@ it('خمس محاولات غلط تقفل الحساب، والسادسة بال
   const sixth = await send('POST', '/auth/login', { body: { username: u.username, password: PW }, ip: '198.51.100.80' });
   expect(sixth.status).toBe(429);
   expect(sixth.json).toMatchObject({ error: { code: 'rate_limited' } });
-}, 120000);
+}, 30000);
 
 // ٨ ديسمبر ٢٠٢٦: القفل لازم يتفك لوحده — مفيش مسار بيسيب الحساب مقفول للأبد.
 it('القفل بيتفك لوحده بعد ٥ دقايق والدخول بالكلمة الصح بيمشي', async () => {
@@ -61,7 +61,7 @@ it('القفل بيتفك لوحده بعد ٥ دقايق والدخول بال�
     expect(after.status).toBe(200);
     expect(after.cookie).toBeTruthy();
   } finally { vi.useRealTimers(); }
-}, 120000);
+}, 30000);
 // ٨ ديسمبر ٢٠٢٦: موظف حقيقي بيغلط في كلمة السر — متسلسل مش متوازي.
 it('٤ غلط ثم الكلمة الصح ← ٢٠٠ (مفيش قفل على موظف غلط ٤ مرات)', async () => {
   const u = await seedUser('sales');
@@ -72,7 +72,7 @@ it('٤ غلط ثم الكلمة الصح ← ٢٠٠ (مفيش قفل على مو
   const ok = await send('POST', '/auth/login', { body: { username: u.username, password: PW }, ip: '198.51.100.135' });
   expect(ok.status).toBe(200);
   expect(ok.cookie).toBeTruthy();
-}, 120000);
+}, 30000);
 
 it('٥ غلط ثم الكلمة الصح ← ٤٢٩ ونص القفل فيه المدة', async () => {
   const u = await seedUser('sales');
@@ -87,4 +87,4 @@ it('٥ غلط ثم الكلمة الصح ← ٤٢٩ ونص القفل فيه ا�
   const again = await send('POST', '/auth/login', { body: { username: u.username, password: PW }, ip: '198.51.100.146' });
   expect(again.status).toBe(429);
   expect(JSON.stringify(again.json)).toContain('الحساب مقفول مؤقتًا');
-}, 120000);
+}, 30000);

@@ -5,6 +5,8 @@ import { api } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { useMutation } from '../../../web/useMutation';
 import { EmptyState, ErrorState, LoadingState } from '../../../web/components';
+import { TextField } from '../../../web/form/TextField';
+import { TextArea } from '../../../web/form/TextArea';
 
 export interface Preapproved { id: string; message_text: string; campaign_id: string | null; ad_id: string | null; active: number; updated_at: string }
 
@@ -54,16 +56,16 @@ export function PreapprovedMessages() {
         <button type="button" className="link" disabled={busy} onClick={() => (editId === m.id ? setEditId(null) : openEdit(m))}>{editId === m.id ? 'إلغاء التعديل' : 'تعديل'}</button>
         <button type="button" className="link" disabled={busy} onClick={() => void write('PATCH', '/preapproved-messages/' + encodeURIComponent(m.id), { active: !m.active, expected_updated_at: m.updated_at }, 'اتحفظت الحالة.')}>{m.active ? 'قفل' : 'تفعيل'}</button>
         {editId === m.id && <form noValidate className="convo-send" onSubmit={e => void saveEdit(e, m)}>
-          <label>النص<textarea rows={2} maxLength={500} value={eMsg} required disabled={busy} onChange={e => setEMsg(e.target.value)} /></label>
-          <label>معرّف الحملة<input dir="ltr" value={eCampaign} maxLength={64} disabled={busy} onChange={e => setECampaign(e.target.value)} /></label>
-          <label>معرّف الإعلان<input dir="ltr" value={eAd} maxLength={64} disabled={busy} onChange={e => setEAd(e.target.value)} /></label>
+          <TextArea label="النص" rows={2} maxLength={500} value={eMsg} required disabled={busy} onChange={setEMsg} />
+          <TextField label="معرّف الحملة" dir="ltr" value={eCampaign} maxLength={64} disabled={busy} onChange={setECampaign} />
+          <TextField label="معرّف الإعلان" dir="ltr" value={eAd} maxLength={64} disabled={busy} onChange={setEAd} />
           <button type="submit" disabled={busy}>حفظ التعديل</button>
         </form>}
       </li>)}</ul>)}
     <form noValidate className="convo-send" onSubmit={create}>
-      <label>النص<textarea rows={2} maxLength={500} value={msg} required disabled={busy} onChange={e => setMsg(e.target.value)} /></label>
-      <label>معرّف الحملة<input dir="ltr" value={campaign} maxLength={64} disabled={busy} onChange={e => setCampaign(e.target.value)} /></label>
-      <label>معرّف الإعلان<input dir="ltr" value={ad} maxLength={64} disabled={busy} onChange={e => setAd(e.target.value)} /></label>
+      <TextArea label="النص" rows={2} maxLength={500} value={msg} required disabled={busy} onChange={setMsg} />
+      <TextField label="معرّف الحملة" dir="ltr" value={campaign} maxLength={64} disabled={busy} onChange={setCampaign} />
+      <TextField label="معرّف الإعلان" dir="ltr" value={ad} maxLength={64} disabled={busy} onChange={setAd} />
       <button type="submit" disabled={busy}>إضافة رسالة معتمدة</button>
     </form>
     <Feedback />

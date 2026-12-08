@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, errorText } from '../../../web/api';
+import { TextField } from '../../../web/form';
 
 type Step = 'password' | 'totp' | 'enroll' | 'reset' | 'forgot';
 type Next = { next: 'done' | 'totp' | 'enroll' };
@@ -87,10 +88,7 @@ export function Login({ onDone, resetLink, onLeave }: { onDone: () => void; rese
         <h1>سيستم وحي</h1>
         {step === 'password' && (
           <>
-            <label>
-              اسم المستخدم
-              <input autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required dir="ltr" />
-            </label>
+            <TextField label="اسم المستخدم" autoComplete="username" value={username} onChange={setUsername} required dir="ltr" />
             <label>
               كلمة السر
               <PasswordField id="login-password" autoComplete="current-password" value={password} onChange={setPassword} required />
@@ -114,38 +112,23 @@ export function Login({ onDone, resetLink, onLeave }: { onDone: () => void; rese
           </div>
         )}
         {step === 'forgot' && (
-          <label>
-            الإيميل المسجل على حسابك
-            <input type="email" autoComplete="email" value={forgotEmail} onChange={(e) => setForgotEmail(e.target.value)} required dir="ltr" />
-          </label>
+          <TextField label="الإيميل المسجل على حسابك" type="email" autoComplete="email" value={forgotEmail} onChange={setForgotEmail} required dir="ltr" />
         )}
         {step === 'reset' && !done && (
           <>
             <p className="note">{forgotSent ? (forgotSendIssue ? 'سجلنا طلبك، بس إرسال الإيميل فيه مشكلة عندنا دلوقتي. لو الكود ماوصلكش، كلم الإدارة.' : 'سجلنا طلبك. كود الاستعادة صالح 30 دقيقة من وقت إرساله. لو ماوصلكش على إيميلك خلال دقايق، جرّب تاني أو كلم الإدارة.') : 'كود الاستعادة بيتبعت على إيميلك وصالح 30 دقيقة. لو اللينك جابك هنا، اسم المستخدم والكود متعبّيين لوحدهم.'}</p>
-            <label>
-              اسم المستخدم
-              <input autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required dir="ltr" />
-            </label>
-            <label>
-              كود الاستعادة
-              <input autoComplete="off" value={resetCode} onChange={(e) => setResetCode(e.target.value.trim().toUpperCase())} required dir="ltr" />
-            </label>
+            <TextField label="اسم المستخدم" autoComplete="username" value={username} onChange={setUsername} required dir="ltr" />
+            <TextField label="كود الاستعادة" autoComplete="off" value={resetCode} onChange={(v) => setResetCode(v.trim().toUpperCase())} required dir="ltr" />
             <label>
               كلمة السر الجديدة (10 حروف على الأقل)
               <PasswordField id="login-new-password" autoComplete="new-password" minLength={10} value={newPassword} onChange={setNewPassword} required />
             </label>
-            <label>
-              كود التحقق بخطوتين (لو مفعّل على حسابك)
-              <input inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} dir="ltr" />
-            </label>
+            <TextField label="كود التحقق بخطوتين (لو مفعّل على حسابك)" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} value={code} onChange={(v) => setCode(v.replace(/\D/g, ''))} dir="ltr" />
           </>
         )}
         {step === 'reset' && done && <p className="note">اتغيرت كلمة السر واتقفلت كل الجلسات القديمة. سجّل دخولك بالجديدة.</p>}
         {(step === 'totp' || step === 'enroll') && (
-          <label>
-            الكود من تطبيق التحقق (6 أرقام)
-            <input inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} required dir="ltr" />
-          </label>
+          <TextField label="الكود من تطبيق التحقق (6 أرقام)" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} value={code} onChange={(v) => setCode(v.replace(/\D/g, ''))} required dir="ltr" />
         )}
         {error && <p className="error">{error}</p>}
         <button type="submit" disabled={busy || (step === 'forgot' && forgotSent)}>

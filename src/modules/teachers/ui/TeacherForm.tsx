@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
 import { ErrorState, LabelSelect, LoadingState } from '../../../web/components';
 import { CheckField, TextField } from '../../../web/form';
@@ -6,8 +6,10 @@ import { useResource } from '../../../web/useResource';
 import { useConfirm } from '../../../web/dialog';
 import { canLoadTeacherUsers, teacherUsers, type TeacherLabels, type Teacher, type Staff } from './client';
 import { teacherBody, teacherDraft, teacherMissing, TEACHER_FIELD_LABELS, TEACHER_FIELD_MESSAGES, type TeacherDraft } from './validation';
-export function TeacherForm({me,labels,original,busy,onSave,onCancel}:{me:Me;labels:TeacherLabels;original?:Teacher;busy:boolean;onSave:(draft:TeacherDraft,staff:readonly Staff[])=>void;onCancel:()=>void}){
+export function TeacherForm({me,labels,original,busy,onSave,onCancel,onDirtyChange}:{me:Me;labels:TeacherLabels;original?:Teacher;busy:boolean;onSave:(draft:TeacherDraft,staff:readonly Staff[])=>void;onCancel:()=>void;onDirtyChange?:(dirty:boolean)=>void}){
   const [draft,setDraft]=useState(()=>teacherDraft(original)),[invalid,setInvalid]=useState(false);
+  // 8 ديسمبر 2026: الفورم بيقول للشاشة لو فيه تعديل مش محفوظ، عشان الرجوع يسأل قبل ما يضيّعه.
+  useEffect(()=>{onDirtyChange?.(JSON.stringify(draft)!==JSON.stringify(teacherDraft(original)));},[draft,original,onDirtyChange]);
   const {ask,node:confirmNode}=useConfirm();
   // B8-16: الزرار شغال دايمًا؛ بعد الضغط بنطلع اللي ناقص بس، ونروح لأول خانة ناقصة.
   const missing=teacherMissing(draft),fieldMessage=(k:'name'|'gender'|'max_weekly_minutes')=>invalid&&missing.includes(k)?TEACHER_FIELD_MESSAGES[k]:undefined;

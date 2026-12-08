@@ -1,5 +1,5 @@
 import './billing.css';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { PageHeader, EmptyState } from '../../../web/components';
@@ -18,12 +18,15 @@ import { LabelSelect } from '../../../web/components';
 
 type Draft = { name: string; job: string; phone: string; hire: string; active: boolean };
 const empty: Draft = { name: '', job: '', phone: '', hire: '', active: true };
+const draftOf = (m?: StaffMemberView): Draft => m ? { name: m.display_label ?? '', job: m.job_title ?? '', phone: m.phone ?? '', hire: m.hire_date ?? '', active: m.active === 1 } : empty;
 const HIRE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const PHONE_RE = /^\+?[0-9][0-9 +()-]{4,30}$/;
 
-function StaffForm({ title, member, canEdit, busy, onSave, onCancel }: { title: string; member?: StaffMemberView; canEdit: boolean; busy: boolean; onSave: (body: Omit<StaffMemberBody, 'department_code'>) => void; onCancel?: () => void }) {
+export function StaffForm({ title, member, canEdit, busy, onSave, onCancel, onDirtyChange }: { title: string; member?: StaffMemberView; canEdit: boolean; busy: boolean; onSave: (body: Omit<StaffMemberBody, 'department_code'>) => void; onCancel?: () => void; onDirtyChange?: (dirty: boolean) => void }) {
   const linked = !!member && (member.user_id !== null || member.teacher_id !== null);
-  const [d, setD] = useState<Draft>(member ? { name: member.display_label ?? '', job: member.job_title ?? '', phone: member.phone ?? '', hire: member.hire_date ?? '', active: member.active === 1 } : empty);
+  const [d, setD] = useState<Draft>(() => draftOf(member));
+  // 8 ديسمبر 2026: الفورم بيقول للشاشة لو فيه تعديل مش محفوظ، عشان الرجوع يسأل قبل ما يضيّعه.
+  useEffect(() => { onDirtyChange?.(JSON.stringify(d) !== JSON.stringify(draftOf(member))); }, [d, member, onDirtyChange]);
   const formRef = useRef<HTMLFormElement | null>(null);
   // أول شرط ناقص بس، بسبب واحد وخطوة واحدة. كل الموانع هنا بيانات → الزرار شغال والضغط بيودّي على الخانة.
   const reason = !linked && !d.name.trim() ? 'اكتب اسم العامل.' : d.phone.trim() && !PHONE_RE.test(d.phone.trim()) ? 'التليفون مش بالشكل الصح. اكتب أرقام، وممكن + ومسافات.' : d.hire.trim() && !HIRE_RE.test(d.hire.trim()) ? 'تاريخ التعيين لازم يكون بالشكل 2026-01-31.' : null;

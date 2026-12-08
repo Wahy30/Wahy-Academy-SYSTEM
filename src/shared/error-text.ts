@@ -265,3 +265,8 @@ export function errorText(facts: ErrorFacts = {}): string {
   if (facts.read && READ_CODE_TEXT[code]) return READ_CODE_TEXT[code];
   return ERROR_CODE_TEXT[code];
 }
+
+// ===== نصوص حدود الخطأ (٨ ديسمبر ٢٠٢٦) =====
+/** خطأ رندر حقيقي (عيب برمجي، مش فشل تحميل). نص مختلف عن بانر النشر عن قصد. */
+export const RENDER_ERROR_TEXT = 'حصل خطأ غير متوقع في الصفحة. حدّث الصفحة، ولو المشكلة كملت كلّم الدعم.';
+export const RENDER_ERROR_LABEL = 'تحديث الصفحة';

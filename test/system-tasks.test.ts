@@ -2,6 +2,9 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { module as tasks } from '../src/modules/tasks/module';
+// ٨ ديسمبر ٢٠٢٦: نفس سبب tasks-followup — `tasks` بتعلن append على `system_notifications` اللي مالكها `core`،
+// فبناء الـruntime بـ[tasks] لوحده كان بيرمي RegistrationError والملف ماكانش بيحمّل.
+import { module as core } from '../src/modules/core/module';
 import { createTask } from '../src/modules/tasks/service';
 import { checkCronHealth } from '../src/modules/core/service';
 import { buildRuntime } from '../src/worker/registry';
@@ -12,7 +15,7 @@ import { ulid } from '../src/shared/ulid';
 import { call, count } from './support/harness';
 import { frt, resetFamilies } from './support/families-harness';
 
-const rt = buildRuntime([tasks]), emptyRt = buildRuntime([]);
+const rt = buildRuntime([core, tasks]), emptyRt = buildRuntime([]);
 const WA_PREFIX = 'wa_business_open:', ASSIGNEE_KEY = 'tasks.system_alert_assignee_id';
 const HOUR = 3600000;
 const base = new Date('2026-11-25T03:00:00.000Z');

@@ -1,7 +1,12 @@
 // إشعارات الأعمال — المرحلة الأولى (قرار لجنة 7 ديسمبر 2026): عشرة أحداث فورية بتتصنّف «مالية/أعمال»
 // في نفس مركز الإشعارات، وكل حدث بيفتح الشاشة اللي بتخصه. التست بيحرس التصنيف والخطورة واللينك لكل حدث،
 // وإن مفيش حدث اتسجل مرتين بمفتاح واحد.
-import { readFileSync } from 'node:fs';
+// ٨ ديسمبر ٢٠٢٦: `readFileSync` بيفشل جوّه بيئة الوركر (الـfs shim بيرمي «no such file or directory, readAll»
+// حتى للملفات اللي موجودة)، فالملفين بيتقروا كـ`?raw` وقت البناء — نفس المحتوى الحرفي والفحص زي ما هو.
+// @ts-expect-error امتداد ?raw مش معروف للـTS، بس Vite بيحوّله لنص وقت البناء.
+import alertsSrc from '../src/modules/tasks/business-alerts.ts?raw';
+// @ts-expect-error نفس السبب.
+import moduleSrc from '../src/modules/tasks/module.ts?raw';
 import { describe, expect, it } from 'vitest';
 import { categorySql, classifyNotification, NOTIFICATION_CATEGORY_FILTERS, NOTIFICATION_CATEGORY_LABELS, NOTIFICATION_RULES, SEVERITY_RANK } from '../src/shared/system-notifications';
 
@@ -74,12 +79,12 @@ describe('فلتر التصنيف في SQL بيمشي على نفس قاعدة �
 });
 
 describe('مفاتيح إشعارات الأعمال اللي بتتكتب فعلاً بتتصنّف «مالية/أعمال»', () => {
-  const src = readFileSync(new URL('../src/modules/tasks/business-alerts.ts', import.meta.url), 'utf8');
+  const src = alertsSrc;
   const prefixes = [...src.matchAll(/dedupeKey: `([a-z_]+):/g)].map(m => m[1]! + ':');
   it('فيه مفاتيح اتقرت من الملف', () => { expect(prefixes.length).toBeGreaterThanOrEqual(3); });
   it.each(prefixes)('%s → business', prefix => { expect(classifyNotification(prefix).category).toBe('business'); });
   it('الثلاث أحداث متسجلين في موديول المهام', () => {
-    const mod = readFileSync(new URL('../src/modules/tasks/module.ts', import.meta.url), 'utf8');
+    const mod = moduleSrc;
     expect(mod).toMatch(/'payment\.refunded': 'onPaymentRefunded'/);
     expect(mod).toMatch(/'subscription\.stopped': 'onSubscriptionStopped'/);
     expect(mod).toMatch(/'lesson\.held': 'onLessonOnDeadSubscription'/);

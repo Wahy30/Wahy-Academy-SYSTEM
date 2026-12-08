@@ -12,6 +12,10 @@ import { dispatchEvent } from '../src/worker/outbox';
 import { buildRuntime } from '../src/worker/registry';
 import { TxImpl } from '../src/worker/tx';
 import { module as tasks } from '../src/modules/tasks/module';
+// ٨ ديسمبر ٢٠٢٦: وحدة tasks بقت بتعلن append على `system_notifications` اللي مالكها `core`،
+// فبناء الـruntime بـ[tasks] لوحده كان بيرمي RegistrationError («shared table not owned by any module»)
+// والملف كله ماكانش بيحمّل. الإنتاج بيسجّل كل الوحدات، فالتست لازم يسجّل مالك الجدول كمان.
+import { module as core } from '../src/modules/core/module';
 import { createTask } from '../src/modules/tasks/service';
 import { onTrialReopened } from '../src/modules/tasks/handlers';
 import { followupDaily, FOLLOWUP_JOB, FOLLOWUP_BATCH } from '../src/modules/tasks/followup-cadence';
@@ -19,7 +23,7 @@ import { computeStage } from '../src/modules/pipeline/queries';
 import { createCard, resetFamilies } from './support/families-harness';
 import { count } from './support/harness';
 
-const rt=buildRuntime([tasks]),today='2026-11-28',now=new Date('2026-11-28T03:00:00.000Z'),at=now.toISOString();
+const rt=buildRuntime([core, tasks]),today='2026-11-28',now=new Date('2026-11-28T03:00:00.000Z'),at=now.toISOString();
 let seq=0;
 const clock=(date:string)=>zonedToUtc(date,'12:00',CAIRO_TZ).toISOString();
 async function family(age:number,createdAt=clock(addDays(today,-age))){

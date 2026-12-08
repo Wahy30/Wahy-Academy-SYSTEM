@@ -14,6 +14,12 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const baselinePath = join(root, 'scripts/worker-suite-baseline.json');
 const outDir = join(root, 'node_modules/.cache/worker-suite-gate');
 const updateBaseline = process.argv.includes('--update-baseline');
+// وضع التشغيل على أجهزة مقيّدة: تقارير شرائح اتشغّلت برّه (vitest --shard=i/n --reporter=json --outputFile=...)
+// بنقراها ونقارن بيها بدل ما نشغّل السويت نفسها في العملية دي.
+const fromReportsIdx = process.argv.indexOf('--from-reports');
+const fromReports = fromReportsIdx > -1 ? process.argv[fromReportsIdx + 1] : null;
+const elapsedIdx = process.argv.indexOf('--elapsed-seconds');
+const externalElapsed = elapsedIdx > -1 ? Number(process.argv[elapsedIdx + 1]) : null;
 
 const coreCount = (() => {
   try {
@@ -71,8 +77,23 @@ function readFailures(reportPaths) {
   return { failedByFile, ranFiles };
 }
 
-const { reports, exitCode } = runSuite();
-const elapsedMs = Date.now() - startedAt;
+let reports;
+let exitCode;
+let elapsedMs;
+if (fromReports) {
+  const { readdirSync } = await import('node:fs');
+  reports = readdirSync(fromReports).filter(f => f.endsWith('.json')).sort().map(f => join(fromReports, f));
+  if (reports.length === 0) {
+    console.error(`[suite-gate] مفيش تقارير في ${fromReports}`);
+    process.exit(1);
+  }
+  exitCode = 0;
+  elapsedMs = externalElapsed != null ? externalElapsed * 1000 : 0;
+  console.log(`[suite-gate] from-reports=${reports.length} reports`);
+} else {
+  ({ reports, exitCode } = runSuite());
+  elapsedMs = Date.now() - startedAt;
+}
 const { failedByFile, ranFiles } = readFailures(reports);
 
 const baseline = existsSync(baselinePath)
@@ -80,8 +101,24 @@ const baseline = existsSync(baselinePath)
   : { head: null, files: {} };
 const baselineFiles = baseline.files ?? {};
 
+// البيزلاين لازم يكون من شجرة موجودة فعلاً في الريبو، وإلا الرقم بيبقى مرجع مستحيل التحقق منه.
+function commitExists(sha) {
+  if (!sha) return false;
+  const r = spawnSync('git', ['cat-file', '-e', `${sha}^{commit}`], { cwd: root, encoding: 'utf8' });
+  return r.status === 0;
+}
+
+if (!updateBaseline && baseline.head && !commitExists(baseline.head)) {
+  console.error(`[suite-gate] FAIL — البيزلاين مش من الشجرة دي: الكوميت ${baseline.head} مش موجود في الريبو`);
+  process.exit(1);
+}
+
 if (updateBaseline) {
-  const next = { head, files: Object.fromEntries([...failedByFile.entries()].sort(([a], [b]) => a.localeCompare(b))) };
+  if (!commitExists(head)) {
+    console.error(`[suite-gate] FAIL — الكوميت ${head} مش موجود في الريبو، مش هكتبه في البيزلاين`);
+    process.exit(1);
+  }
+  const next = { head, measured_at: head, files: Object.fromEntries([...failedByFile.entries()].sort(([a], [b]) => a.localeCompare(b))) };
   writeFileSync(baselinePath, JSON.stringify(next, null, 2) + '\n');
   console.log(`[suite-gate] baseline updated → ${relative(root, baselinePath)} (head ${headShort}, ${Object.keys(next.files).length} failing files, ${[...failedByFile.values()].reduce((a, b) => a + b, 0)} failing tests)`);
   process.exit(exitCode === 0 ? 0 : 1);

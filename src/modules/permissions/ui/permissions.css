@@ -21,6 +21,12 @@
 .perm-roles-list li { display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap; }
 .perm-roles-name { min-width: 5.5rem; font-weight: 700; }
 .perm-reset-role { font-size: .8rem; }
+/* الشريط كان بياكل ٢٨٩px (٣٤٪ من شاشة ٣٩٠×٨٤٤) قبل أول جدول — بيتقفل ورا زرار على الموبايل بس. */
+.perm-roles-toggle { display: none; margin-top: .4rem; font-size: .8rem; }
+@media (max-width: 720px) {
+  .perm-roles-toggle { display: inline-flex; }
+  .perm-roles-list:not(.is-open) { display: none; }
+}
 /* «افتراضي» لكل خلية (قرار 6 ديسمبر): بترجّع الخلية لوحدها من غير ما ترجّع الدور كله. */
 .perm-cell-default { display: inline-block; margin-inline-start: .2rem; font-size: .62rem; padding: 0; }
 .perm-lock { display: block; font-size: .62rem; font-weight: 400; color: var(--muted); white-space: normal; line-height: 1.4; margin-top: .15rem; max-width: 12rem; }

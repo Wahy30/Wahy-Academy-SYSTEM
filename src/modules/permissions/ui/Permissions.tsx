@@ -9,6 +9,7 @@ import { useToolbar } from '../../../web/shell/ControlPanel';
 import { PERMISSION_AREA, PERMISSION_LABELS, PERMISSIONS, PERMISSIONS_NO_EFFECT, PERMISSION_LOCKS, PERMISSION_NO_EFFECT_REASON, PERMISSION_WARNINGS, ROLE_GRANTS, type Permission, type Scope } from '../../../contracts/permissions';
 import { ROLES, type Role } from '../../../contracts/types';
 import { FormNotices, type FormNoticeTone } from '../../../web/form';
+import { ActionButton } from '../../../web/actions';
 import { useConfirm } from '../../../web/dialog';
 import './permissions.css';
 
@@ -41,6 +42,8 @@ const sameEff = (a: Grants, b: Grants, d: Grants) => {
 export function Permissions({ me }: { me: Me }) {
   const [view, setView] = useState<View | null>(null), [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<Partial<Record<Role, Grants>> | null>(null);
+  // الموبايل: الشريط مطوي افتراضيًا (قياس ٨ ديسمبر: ٢٨٩px = ٣٤٪ من شاشة ٣٩٠×٨٤٤ قبل أول جدول).
+  const [rolesOpen, setRolesOpen] = useState(false);
   const [query, setQuery] = useState(''), [role, setRole] = useState<Role | ''>('');
   const [busy, setBusy] = useState(false), [flash, setFlash] = useState<string | null>(null), [readOnly, setReadOnly] = useState(false);
   // نغمة الإشعار جزء من معناه: «جارٍ الحفظ» معلومة، و«اتحفظ» نجاح، ونص الخطأ خطر — كلهم نفس الشريط المشترك.
@@ -114,10 +117,14 @@ export function Permissions({ me }: { me: Me }) {
     });
     if (ok) resetRole(r);
   };
+  // قرار ٨ ديسمبر ٢٠٢٦: زراير الشريط على ActionButton المشترك — نفس الكومبوننت اللي كل الشاشات بتستعمله،
+  // والتقفيل بيجي من `action.allowed` مع سبب ظاهر بدل `disabled` من غير تفسير.
+  const saveAction = { visible: true, allowed: dirty.length > 0, reason: 'مفيش تعديلات لسه — مفيش حاجة تتحفظ.' };
+  const undoAction = { visible: true, allowed: dirty.length > 0, reason: 'مفيش تعديلات تترجع.' };
   useToolbar({
     actions: canEdit ? <>
-      <button type="button" className="primary-action" disabled={busy || !dirty.length} onClick={() => void save()}>حفظ التغييرات{dirty.length ? ' (' + dirty.length + ')' : ''}</button>
-      <button type="button" className="billing-secondary" disabled={busy || !dirty.length} onClick={() => setDraft(view ? view.grants : null)}>تراجع</button>
+      <ActionButton action={saveAction} busy={busy} tone="primary" label={'حفظ التغييرات' + (dirty.length ? ' (' + dirty.length + ')' : '')} onClick={() => void save()} />
+      <ActionButton action={undoAction} busy={busy} tone="secondary" label="تراجع" onClick={() => setDraft(view ? view.grants : null)} />
     </> : <span className="billing-notice" role="note">تعديل الصلاحيات للمالك بس.</span>,
     search: { label: 'بحث بالصلاحية', value: query, onChange: setQuery, placeholder: 'اكتب اسم الصلاحية أو مفتاحها' },
     filters: <>
@@ -131,6 +138,7 @@ export function Permissions({ me }: { me: Me }) {
   const noEffect = view.permissions.filter(p => PERMISSIONS_NO_EFFECT.includes(p));
   // قرار 7 ديسمبر 2026: المفتاح اللي السيرفر بيرفضه بيظهر «مش فعّال» مع السبب بدل ما يتشال من الجدول —
   // الشاشة ما تعرضش مفتاح كأنه شغّال وهو مش شغّال.
+  const rolesWithOverrides = ROLES.filter(r => resetImpact(current[r] ?? {}, view.defaults[r] ?? {}).cells > 0).length;
   const dead = new Set<Permission>(noEffect);
   const shown = view.permissions;
   const areas = [...new Set(shown.map(p => PERMISSION_AREA[p] ?? 'أخرى'))];
@@ -150,7 +158,11 @@ export function Permissions({ me }: { me: Me }) {
     ]} />
     <section className="card perm-roles" aria-label="أدوار الصلاحيات">
       <h3>أدوار الصلاحيات</h3>
-      <ul className="perm-roles-list">
+      {/* تحت ٧٢٠px الشريط بيتقفل ورا الزرار ده — فوقها الشريط مفتوح دايمًا (الزرار مخفي بالـCSS). */}
+      <button type="button" className="link perm-roles-toggle" aria-expanded={rolesOpen} aria-controls="perm-roles-list" onClick={() => setRolesOpen(o => !o)}>
+        {rolesOpen ? 'إخفاء' : 'إظهار'} ({ROLES.length} أدوار{rolesWithOverrides ? ' — ' + rolesWithOverrides + ' عليهم استثناءات' : ' — كلهم زي الافتراضي'})
+      </button>
+      <ul id="perm-roles-list" className={rolesOpen ? 'perm-roles-list is-open' : 'perm-roles-list'}>
         {ROLES.map(r => {
           const impact = resetImpact(current[r] ?? {}, view.defaults[r] ?? {});
           return <li key={r}>

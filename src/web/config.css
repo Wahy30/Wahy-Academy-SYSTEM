@@ -23,7 +23,5 @@
 .config-card h3{margin:0;color:var(--ink);font-size:1.13rem;}
 .config-callout{background:var(--neutral-soft);border:1px solid var(--border);border-radius:12px;padding:1rem;margin-block:1rem;overflow-wrap:anywhere;}
 .config-note{font-size:13px;color:var(--muted);margin:.3rem 0;}
-.config-upload{background:var(--surface)!important;color:var(--ink-2)!important;border:1px solid var(--border-strong)!important;}
-.config-upload:hover:not(:disabled){background:var(--surface-2)!important;border-color:var(--brand)!important;color:var(--brand)!important;}
 .month-field{display:inline-flex;gap:.4rem;align-items:center;}
 .month-field select{min-width:6.5rem;}

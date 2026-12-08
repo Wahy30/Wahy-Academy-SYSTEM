@@ -100,10 +100,13 @@ describe('INV-02/03 create + read', () => {
   });
   it('money validation rejects without writes: zero/negative/float/-0/overflow/mixed currency/unknown currency/100% discount/unknown field/bad dates', async () => {
     const { draft, sub } = await fixture(), line = draft().lines[0]!;
+    // ٨ ديسمبر ٢٠٢٦: حالة الخصم ١٠٠٪ بترجع رسالة أخص من النص العام وبتسمّي الخانة بالعربي،
+    // فبتتأكد لوحدها مع `field` بالاسم بدل ما نطلب من النص العربي يحتوي اسم خانة إنجليزي.
     const bad = [draft({ lines: [{ ...line, amount: 0 }] }), draft({ lines: [{ ...line, amount: -5 }] }), draft({ lines: [{ ...line, amount: 10.5 }] }), draft({ lines: [{ ...line, amount: Number.MAX_SAFE_INTEGER + 2 }] }),
-      draft({ lines: [{ ...line, currency: 'EGP' }] }), draft({ currency: 'EUR', lines: [{ ...line, currency: 'EUR' }] }), draft({ discount: { mode: 'bps', value: 10000 } }), draft({ extra: 1 }),
+      draft({ lines: [{ ...line, currency: 'EGP' }] }), draft({ currency: 'EUR', lines: [{ ...line, currency: 'EUR' }] }), draft({ extra: 1 }),
       draft({ period_end: '2026-01-01' }), draft({ due_date: undefined }), draft({ lines: [line, { ...line }] }), draft({ lines: [{ ...line, subscription_id: sub, discount: { mode: 'bps', value: 10001 } }] })];
     for (const b of bad) await expectError(snapshot, () => create({ ...b, idempotency_key: uuid() }), 400, 'validation');
+    await expectError(snapshot, () => create({ ...draft({ discount: { mode: 'bps', value: 10000 } }), idempotency_key: uuid() }), 400, 'validation', undefined, 'lines');
   });
   it('read: invalid id 400, missing 404, merged/non-live family 404 (no existence leak)', async () => {
     const { f, draft } = await fixture(), id = await createOk(draft());

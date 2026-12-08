@@ -28,7 +28,7 @@ type Opts = NonNullable<Parameters<typeof call>[3]>;
 export const http = (method: string, path: string, opts: Opts = {}) => call(frt, method, '/api' + path, opts);
 /** أسباب رسالتها أخص من النص العام وبتسمّي الخانة (قرار ٧ ديسمبر: رسالة تقول الحقل الغلط بالاسم). */
 const SPECIFIC_REASON = new Set<keyof typeof REASON_TEXT>(['field_invalid_format', 'field_unknown']);
-export async function expectError(snapshot: () => Promise<unknown>, f: () => Promise<Response>, status: number, code?: string, message?: string) {
+export async function expectError(snapshot: () => Promise<unknown>, f: () => Promise<Response>, status: number, code?: string, message?: string, expectedField?: string) {
   // قرار أحمد 4 Dec 2026: عقد جسم الخطأ بقى { code, reason?, field?, message } و`message` = نص السبب العربي من مصدر واحد
   // (src/shared/reason-text.ts). التفصيل الإنجليزي اللي بيتبعت لـApiError بيتسجل في السجل (logRejected) ومبيظهرش للمستخدم،
   // فالتست بيتأكد إنه **مش** ظاهر في الجسم — من غير ما نكتب النص العربي بالحرف هنا.
@@ -46,7 +46,9 @@ export async function expectError(snapshot: () => Promise<unknown>, f: () => Pro
     if (withParams === undefined) {
       // النص العام مقبول. وللأسباب اللي بقت بتسمّي الخانة، النص الأخص مقبول بشرط إنه عربي وفيه اسم الخانة نفسها.
       if (!SPECIFIC_REASON.has(key)) expect(err.message).toBe(REASON_TEXT[key]);
-      else if (err.message !== REASON_TEXT[key]) { expect(err.message).toMatch(/[\u0600-\u06FF]/); if (err.field !== undefined) expect(err.message).toContain(err.field); }
+      // ٨ ديسمبر ٢٠٢٦: الرسالة الأخص بتتأكد من `field` نفسه (مساواة بالظبط) مش من حرف لاتيني جوّه نص عربي.
+      // الشرط القديم (`message` يحتوي اسم الخانة الإنجليزي) كان بيفشل مع رسالة بتسمّي الخانة بالعربي.
+      else if (err.message !== REASON_TEXT[key]) { expect(err.message).toMatch(/[\u0600-\u06FF]/); if (expectedField !== undefined) expect(err.field).toBe(expectedField); else expect(err.field).toBeDefined(); }
     } else {
       // مسموح بالنسخة بالمعاملات أو بنص مخصص فيه الأرقام الحقيقية؛ الممنوع هو النص العام الفاضي من أي قيمة.
       expect(err.message).toMatch(/[\u0600-\u06FF]/); expect(err.message).toMatch(/[0-9\u0660-\u0669]/);

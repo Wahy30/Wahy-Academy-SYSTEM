@@ -704,8 +704,6 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .chatter-value { font-weight: 600; }
 
 /* شاشة سجل بعمود شاتر (تصميم أودو): المحتوى + 360px على الديسكتوب، وبلوك بعرض الشاشة تحت المحتوى على الموبايل. */
-.record-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
-@media (min-width: 1024px) { .record-layout { grid-template-columns: minmax(0, 1fr) 360px; } }
 .record-main, .record-aside { min-width: 0; }
 .record-aside-toggle { width: 100%; text-align: start; }
 

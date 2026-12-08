@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me, Role } from '../api';
 import { canOpenPage } from '../access';
+import { pickDay } from './date-picker-helpers';
 import { FxRateSettings } from '../../modules/billing/ui/FxRateSettings';
 const me = (role: Role): Me => ({ user: { id: 'fictional-' + role, name: 'تجريبي', username: 'fake', role, totp_enabled: true, mfa_required: true }, permissions: ['billing.read', 'billing.recordPayment', 'account.self'], scopes: { 'billing.read': 'all', 'billing.recordPayment': 'all' } } as unknown as Me);
 const json = (data: unknown) => new Response(JSON.stringify(data), { status: 200, headers: { 'content-type': 'application/json' } });
@@ -44,7 +45,9 @@ describe('fx rate settings screen', () => {
     fetch.mockClear();
     const sec = host.querySelector('section[aria-label="سعر يدوي"]')!, btn = () => [...sec.querySelectorAll('button')].find((b) => b.textContent === 'تسجيل السعر') as HTMLButtonElement;
     expect(btn().disabled).toBe(true);
-    await act(async () => { set(sec.querySelectorAll('input')[1]!, '51.25'); set(sec.querySelectorAll('input')[2]!, 'نشرة البنك المركزي'); });
+    // رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: تاريخ السعر بقى PICKER — بنختار اليوم من التقويم، وبعده الخانتين النصيتين.
+    await pickDay(host, sec.querySelector<HTMLButtonElement>('button[data-date-field]')!, '2026-12-08');
+    await act(async () => { set(sec.querySelectorAll('input')[0]!, '51.25'); set(sec.querySelectorAll('input')[1]!, 'نشرة البنك المركزي'); });
     expect(btn().disabled).toBe(false);
     await act(async () => btn().click());
     post = fetch.mock.calls.find((c) => c[1]?.method === 'POST')!;

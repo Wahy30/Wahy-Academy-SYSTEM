@@ -83,14 +83,22 @@ describe('aging report screen', () => {
     await act(async () => root.render(<PanelHost page="aging" args={{}} onNavigate={() => {}}><AgingReport me={me('owner')} /></PanelHost>));
     // فلتر العملة والتواريخ بقى في شريط التحكم — التست بيستنى الشريط قبل ما يقرا الحقول.
     await vi.waitFor(async () => { await act(async () => {}); expect(host.querySelector('.wahy-odoo-panel select')).toBeTruthy(); });
-    // ٨ ديسمبر ٢٠٢٦ (قرار أحمد): DateField رجع لتقويم الجهاز الأصلي (type=date) — مفيش كتابة يدوية ولا
-    // placeholder نصي. الهوك الثابت `data-date-field` هو اللي التستات بتسند عليه، والقيمة ISO.
-    const field = (label: string) => host.querySelector<HTMLInputElement>(`input[data-date-field][aria-label="${label}"]`)!;
-    // React بيتتبع قيمة الإنبت بنفسه، فالتغيير لازم يعدي على الـsetter الأصلي مش على .value مباشرة.
-    const type = (el: HTMLInputElement, v: string) => { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!; set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); };
-    expect(field('من (اختياري)').type).toBe('date');
-    await act(async () => type(field('من (اختياري)'), '2026-12-10'));
-    await act(async () => type(field('إلى (اختياري)'), '2026-12-01'));
+    // رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: الحقل بقى PICKER — زر بيفتح تقويم عربي، مفيش كتابة يدوية ولا حقل
+    // أصلي من المتصفح. الهوك الثابت `data-date-field` والقيمة ISO زي ما هما.
+    const field = (label: string) => host.querySelector<HTMLButtonElement>(`[data-date-field][aria-label="${label}"]`)!;
+    const pick = async (label: string, iso: string) => {
+      await act(async () => { field(label).click(); });
+      for (let i = 0; i < 36 && host.querySelector<HTMLElement>('[role="grid"]')!.dataset.calMonth !== iso.slice(0, 7); i++) {
+        const grid = host.querySelector<HTMLElement>('[role="grid"]')!;
+        const next = iso.slice(0, 7) > grid.dataset.calMonth!;
+        await act(async () => { host.querySelector<HTMLButtonElement>(next ? '[aria-label="الشهر التالي"]' : '[aria-label="الشهر السابق"]')!.click(); });
+      }
+      await act(async () => { host.querySelector<HTMLButtonElement>(`[data-day="${iso}"]`)!.click(); });
+    };
+    expect(field('من (اختياري)').getAttribute('aria-haspopup')).toBe('dialog');
+    expect(host.querySelector('input[type=date]')).toBeNull();
+    await pick('من (اختياري)', '2026-12-10');
+    await pick('إلى (اختياري)', '2026-12-01');
     expect(host.textContent).toContain('اختار تواريخ صحيحة');
   });
 });

@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me, Role } from '../api';
 import { canOpenPage } from '../access';
+import { pickDay } from './date-picker-helpers';
 import { LedgerTreasury } from '../../modules/billing/ui/LedgerTreasury';
 import { isUlid } from '../../shared/ulid';
 const me = (role: Role): Me => ({ user: { id: 'fictional-' + role, name: 'تجريبي', username: 'fake', role, totp_enabled: true, mfa_required: true }, permissions: ['billing.read', 'billing.recordPayment', 'account.self'], scopes: { 'billing.read': 'all', 'billing.recordPayment': 'all' } } as unknown as Me);
@@ -31,22 +32,21 @@ describe('ledger treasury screen', () => {
     const sec = host.querySelector('section[aria-label="تحويل بين حسابين"]')!;
     // قبل أي إدخال: الزرار مقفول وبيقول ناقص إيه بدل ما يقف ساكت
     expect(sec.textContent).toContain('الزرار هيتفتح لما تكمّل');
-    await act(async () => { set(sel('1'), 'la_cash'); set(sel('2'), 'la_cash'); set(sec.querySelectorAll('input')[0]!, '40.5'); set(sec.querySelectorAll('input')[1]!, '2026-12-02'); });
+    const dateTrig = () => sec.querySelector<HTMLButtonElement>('button[data-date-field]')!;
+    await act(async () => { set(sel('1'), 'la_cash'); set(sel('2'), 'la_cash'); set(sec.querySelectorAll('input')[0]!, '40.5'); });
     expect(btn().disabled).toBe(true);
-    // حقل التاريخ بقى تقويم الجهاز الأصلي (قرار أحمد ٨ ديسمبر ٢٠٢٦): مفيش placeholder نصي، والعرض بلغة
-    // الجهاز، والقيمة ISO. اللي بيتحرس هنا: إنه حقل تاريخ مسمّى، وإن حالة «نفس الحساب» بتقول السبب.
-    const dateInput = sec.querySelectorAll('input')[1] as HTMLInputElement;
-    expect(dateInput.type).toBe('date');
-    expect(dateInput.getAttribute('aria-label')).toBe('التاريخ');
+    // رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: حقل التاريخ بقى PICKER عربي (مش تقويم الجهاز) — بنفتح التقويم
+    // ونختار اليوم، والقيمة بتتخزن ISO. اللي بيتحرس هنا: إنه مسمّى «التاريخ»، وإن «نفس الحساب» بتقول السبب.
+    expect(dateTrig().getAttribute('aria-label')).toBe('التاريخ');
+    await pickDay(host, dateTrig(), '2026-12-02');
+    expect(btn().disabled).toBe(true);
     expect(sec.textContent).toContain('اختار حسابين مختلفين');
     await act(async () => { set(sel('2'), 'la_bank'); });
     expect(btn().disabled).toBe(false);
-    // تاريخ مستحيل: التقويم الأصلي بيرفضه بنفسه، فالحقل بيفضل فاضي والزرار مقفول — مفيش نص خطأ
-    // بيتكتب في الشاشة لأن الحالة نفسها مش قابلة للكتابة.
-    await act(async () => { set(sec.querySelectorAll('input')[1]!, '31/02/2026'); });
-    expect((sec.querySelectorAll('input')[1] as HTMLInputElement).value).toBe('');
+    // مسح التاريخ بيرجّع الزرار يقفل تاني — مفيش خانة نصية تتكتب فيها تاريخ مستحيل خلاص.
+    await act(async () => { sec.querySelector<HTMLButtonElement>('.date-field-clear')!.click(); });
     expect(btn().disabled).toBe(true);
-    await act(async () => { set(sec.querySelectorAll('input')[1]!, '2026-12-02'); });
+    await pickDay(host, dateTrig(), '2026-12-02');
     expect(btn().disabled).toBe(false);
     await act(async () => btn().click());
     const post = fetch.mock.calls.find((c) => c[1]?.method === 'POST')!; const b = JSON.parse(String(post[1]!.body));
@@ -65,7 +65,9 @@ describe('ledger treasury screen', () => {
     const sel = (l: string) => host.querySelector(`section[aria-label="تحويل بين حسابين"] label:nth-of-type(${l}) select`)!;
     const btn = () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'تحويل') as HTMLButtonElement;
     const sec = host.querySelector('section[aria-label="تحويل بين حسابين"]')!;
-    await act(async () => { set(sel('1'), 'la_cash'); set(sel('2'), 'la_bank'); set(sec.querySelectorAll('input')[0]!, '40.5'); set(sec.querySelectorAll('input')[1]!, '2026-12-02'); });
+    await act(async () => { set(sel('1'), 'la_cash'); set(sel('2'), 'la_bank'); set(sec.querySelectorAll('input')[0]!, '40.5'); });
+    // رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: تاريخ التحويل بقى من التقويم العربي.
+    await pickDay(host, sec.querySelector<HTMLButtonElement>('button[data-date-field]')!, '2026-12-02');
     await act(async () => btn().click()); // fails (network)
     await act(async () => btn().click()); // retry: same id
     const posts = fetch.mock.calls.filter((c) => c[1]?.method === 'POST');

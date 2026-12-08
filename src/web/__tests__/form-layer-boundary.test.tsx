@@ -31,7 +31,10 @@ const globals = new Set(['dialog.tsx','pending.tsx','notice.tsx','components.tsx
   // مش من `form/index.ts`، لأن البرميل بيصدّر التخطيط كمان.
   'form/FormField.tsx','form/TextField.tsx','form/TextArea.tsx','form/CheckField.tsx','form/RadioField.tsx','form/PasswordField.tsx',
   // (inventory) ملفات الإقلاع في جذر src/web: بتشتغل قبل/حول التطبيق، مش جواه، ومابتعتمدش على أي كلاس أعلى.
-  'boot-recovery.ts','page-error-boundary.tsx']);
+  'boot-recovery.ts','page-error-boundary.tsx',
+  // (inventory ٨ ديسمبر ٢٠٢٦) تقويم التاريخ المشترك: كومبوننت عرضي زي dialog/components — بيستورد
+  // الأساس (labels, shared/months) وملف الستايل بس، وcomponents.tsx بيركّبه. مش بيركّب حاجة فوقه.
+  'date-picker.tsx']);
 function layer(p: string): number {
   if (/^src\/(shared|contracts)\//.test(p)) return 0;
   if (p === 'src/web/tokens.css' || foundation.has(p.replace(/^src\/web\//,''))) return 0;

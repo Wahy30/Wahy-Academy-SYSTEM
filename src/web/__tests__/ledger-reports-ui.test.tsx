@@ -28,7 +28,12 @@ describe('ledger reports screen', () => {
     expect(url).toContain('currency=USD'); expect(url).toContain('kind=trial_balance');
     // صياغة أحمد (4 Dec 2026): «15 حسابًا محاسبيًا · 748 سطر قيد» بدل «15 صف من 748 سطر».
     expect(host.textContent).toContain('1 حسابًا محاسبيًا · 2 سطر قيد');
-    await act(async () => { (host.querySelector('button[aria-expanded]') as HTMLButtonElement).click(); });
+    // حقل الفترة لازم يكون تقويم مش input أصلي.
+    expect(host.querySelector('button[data-date-field]')).not.toBeNull();
+    // ومفيش كتابة يدوية: مفيش input نصي جوه الحقل — القديم كان input[type=date] بيقبل كتابة، فالسطر ده بيفشل عليه.
+    expect([...host.querySelector('.date-field')!.querySelectorAll<HTMLInputElement>('input')].filter(i=>i.type!=='time'&&i.type!=='hidden')).toHaveLength(0);
+    // رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: زرار التاريخ بقى aria-expanded كمان، فبنتخطاه عشان نوصل لزرار فتح الأسطر.
+    await act(async () => { (host.querySelector('button[aria-expanded]:not([data-date-field])') as HTMLButtonElement).click(); });
     expect(host.textContent).toContain('معروض أول 1 سطر بس');
     const table=host.querySelector('table[aria-label="ميزان المراجعة"]')!;expect(table.querySelectorAll('thead th')).toHaveLength(5);expect(table.querySelectorAll('tbody tr')).toHaveLength(2);expect(table.querySelector('tbody tr:nth-child(2) td')?.getAttribute('colspan')).toBe('5');expect(table.querySelector('tfoot th[scope="row"]')?.textContent).toBe('الإجمالي');await act(async()=>table.querySelector<HTMLButtonElement>('button[aria-expanded="true"]')!.click());expect(table.querySelectorAll('tbody tr')).toHaveLength(1);
   });

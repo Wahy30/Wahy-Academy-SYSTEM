@@ -7,6 +7,8 @@ import { afterEach,beforeEach,describe,expect,it,vi } from 'vitest';
 import { Expenses } from '../../modules/billing/ui/Expenses';
 import { ROLE_GRANTS } from '../../contracts/permissions';
 import type { Me,Role } from '../api';
+import { pickDay } from './date-picker-helpers';
+
 
 const entry='01ARZ3NDEKTSV4RRFFQ69G5FAV',acc1='01ARZ3NDEKTSV4RRFFQ69G5FAX',acc2='01ARZ3NDEKTSV4RRFFQ69G5FAZ',key='00000000-0000-4000-8000-000000000001',day='2020-01-01';
 const ACK='متأكد إن المنصة صرفت صفر النهاردة';
@@ -26,6 +28,8 @@ describe('تأكيد الصفر: بيتصفّر مع تغيّر الهدف بس'
  const render=async()=>{await act(async()=>root.render(<Expenses initialView="new" me={actor('owner')}/>));};
  const button=(label:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===label);
  const click=async(label:string)=>{const b=button(label);expect(b,label).toBeDefined();expect(b!.disabled,label).toBe(false);await act(async()=>b!.click());};
+// رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: التاريخ بقى PICKER — بنفتح التقويم ونضغط اليوم زي الموظف.
+ const pickDate=async(label:string,iso:string)=>{const t=host.querySelector<HTMLButtonElement>(`button[data-date-field][aria-label="${label}"]`);expect(t,label).toBeTruthy();await pickDay(host,t!,iso);};
  const field=(label:string)=>{
   const nameOf=(l:HTMLLabelElement)=>(l.firstChild?.textContent??'').replace(/\s*\*$/,'').trim();
   const l=Array.from(host.querySelectorAll('label')).find(l=>nameOf(l)===label);
@@ -48,7 +52,7 @@ describe('تأكيد الصفر: بيتصفّر مع تغيّر الهدف بس'
  };
  const ack=async()=>{const box=ackBox();await act(async()=>{box.click();});};
  const confirmButton=()=>{const b=button('تأكيد تسجيل الصرف');expect(b,'زرار تأكيد تسجيل الصرف').toBeDefined();return b!;};
- const fillAd=async(account:string,amount:string)=>{await value('الحساب الإعلاني',account);await value('اليوم (القاهرة)',day);await value('نوع السجل','base');await value('المبلغ',amount);};
+ const fillAd=async(account:string,amount:string)=>{await value('الحساب الإعلاني',account);await pickDate('اليوم (القاهرة)',day);await value('نوع السجل','base');await value('المبلغ',amount);};
 
  it('أكّد صفر على مبلغ A، غيّر المبلغ لـB، الموافقة لازم ترجع فاضية',async()=>{
   await render();

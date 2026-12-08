@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Me } from '../api';
 import { ROLE_GRANTS } from '../../contracts/permissions';
 import { Teachers } from '../../modules/teachers/ui/Teachers';
+import { pickDateTime } from './date-picker-helpers';
 import { Families } from '../../modules/families/ui/Families';
 
 const me: Me = { user: { id: 'fictional-owner', name: 'موظف تجريبي', username: 'fictional', role: 'owner', totp_enabled: true, mfa_required: true }, permissions: Object.keys(ROLE_GRANTS.owner) };
@@ -109,8 +110,9 @@ it('اسم الأسرة المكرر بيسأل الأول، والإعادة ب
     if (source) await type(source, 'website');
     const next = host.querySelector<HTMLInputElement>('#family-next_step');
     if (next) await type(next, 'متابعة أولى');
-    const when = byLabel('موعد المتابعة');
-    if (when) await type(when, '2027-01-01T10:00');
+    // رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: موعد المتابعة بقى PICKER — بنفتح التقويم ونختار اليوم والوقت.
+    const when = [...host.querySelectorAll<HTMLButtonElement>('button[data-date-field]')].find((b) => (b.getAttribute('aria-label') ?? '').includes('موعد المتابعة'));
+    if (when) await pickDateTime(host, when, '2027-01-01T10:00');
     const phone = host.querySelector<HTMLInputElement>('#family-phone-0') ?? byLabel('رقم التواصل');
     if (phone) await type(phone, '+201000000001');
     const save = [...host.querySelectorAll('button')].find((b) => b.textContent === 'حفظ الأسرة');

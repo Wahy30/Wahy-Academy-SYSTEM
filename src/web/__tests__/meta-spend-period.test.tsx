@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { MetaSpend } from '../../modules/billing/ui/MetaSpend';
+import { pickDay } from './date-picker-helpers';
 
 const json = (v: unknown) => new Response(JSON.stringify(v), { status: 200, headers: { 'content-type': 'application/json' } });
 let host: HTMLDivElement, root: Root;
@@ -22,20 +23,20 @@ it('the button sends the period, and Enter in the date field sends it too', asyn
     return json({});
   }));
   await act(async () => root.render(<MetaSpend />));
-  const inputs = [...host.querySelectorAll<HTMLInputElement>('input')];
-  expect(inputs.length).toBeGreaterThanOrEqual(2);
-  await set(inputs[0]!, '2026-12-01');
-  await set(inputs[1]!, '2026-12-05');
+  // رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: خانة التاريخ بقت PICKER — بنفتح التقويم ونختار اليوم بدل كتابة النص.
+  const trigs = [...host.querySelectorAll<HTMLButtonElement>('button[data-date-field]')];
+  expect(trigs.length).toBeGreaterThanOrEqual(2);
+  await pickDay(host, trigs[0]!, '2026-12-01');
+  await pickDay(host, trigs[1]!, '2026-12-05');
   const btn = [...host.querySelectorAll('button')].find(b => b.textContent === 'عرض تقرير Meta')!;
   expect(btn).toBeDefined();
   await act(async () => btn.click());
   expect(urls.some(u => u.includes('/meta/spend/period') && u.includes('from=2026-12-01') && u.includes('to=2026-12-05'))).toBe(true);
 
   const before = urls.filter(u => u.includes('/meta/spend/period')).length;
-  await set(inputs[0]!, '2026-12-02');
-  await act(async () => {
-    inputs[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-  });
+  // Enter جوه خانة التاريخ بقى بيفتح التقويم (زرار)، فالإرسال بقى بالزرار — والاختيار الجديد لازم يوصل للطلب.
+  await pickDay(host, trigs[0]!, '2026-12-02');
+  await act(async () => { btn.click(); });
   const after = urls.filter(u => u.includes('/meta/spend/period'));
   expect(after.length).toBe(before + 1);
   expect(after[after.length - 1]).toContain('from=2026-12-02');

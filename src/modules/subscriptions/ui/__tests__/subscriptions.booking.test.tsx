@@ -1,4 +1,5 @@
 import { act, type ReactNode } from 'react';
+import { pickDay } from '../../../../web/__tests__/date-picker-helpers';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpError, type Me } from '../../../../web/api';
@@ -148,6 +149,9 @@ describe('booking DOM, loader gates and submit',()=>{
   // سطر البحث بس اتغيّر: الحقل المشترك بيحط الليبل والحقل إخوات موصولين بـ`for`، فبنستخدم الهيلبر المشترك.
   function input(label:string){return fieldByLabel<HTMLInputElement|HTMLSelectElement>(host,label,'input,select')??undefined;}
   async function set(label:string,value:string){
+    // رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: حقل التاريخ بقى PICKER — بنفتح التقويم ونختار اليوم بدل الكتابة.
+    const trig=[...host.querySelectorAll<HTMLButtonElement>('button[data-date-field]')].find(b=>(b.getAttribute('aria-label')??'')===label||(b.closest('label')?.textContent??'').includes(label));
+    if(trig&&/^\d{4}-\d{2}-\d{2}/.test(value)){await pickDay(host,trig,value.slice(0,10));return;}
     const el=input(label);expect(el).toBeDefined();const proto=el instanceof HTMLSelectElement?HTMLSelectElement.prototype:HTMLInputElement.prototype;
     await act(async()=>{Object.getOwnPropertyDescriptor(proto,'value')!.set!.call(el,value);el!.dispatchEvent(new Event(el instanceof HTMLSelectElement?'change':'input',{bubbles:true}));});
     expect(el!.value).toBe(value);

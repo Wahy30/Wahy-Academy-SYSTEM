@@ -17,6 +17,7 @@ import { lessonActionBody, lessonIntent } from '../validation';
 import type { Lesson, LessonAction, LessonLabels } from '../types';
 import { fakeBackend, lesson, lessonAt, lessonLabels, me, note, own, response, sig, transport, urlPath, without } from './fixtures';
 import { LessonsShell } from './shell';
+import { pickDateTime } from '../../../../web/__tests__/date-picker-helpers';
 const now=new Date('2026-12-01T12:00:00.000Z'),version=now.toISOString(),past=lessonAt('2026-11-30T12:00:00.000Z'),future=lessonAt('2026-12-02T12:00:00.000Z'),at='2026-12-03T12:00:00.000Z';
 const other={...own,id:'fictional-other-teacher',user_id:'fictional-other-user',name:'مدرس بديل تجريبي'};
 const attendance:LessonAction={kind:'attendance',status:'held',note:''},substitute:LessonAction={kind:'substitute',teacher_id:other.id},cancel:LessonAction={kind:'cancel',changed_by_party:'family',note:''},reschedule:LessonAction={kind:'reschedule',changed_by_party:'family',starts_at:at,note:''};
@@ -150,10 +151,10 @@ describe('lesson actions DOM and form gates',()=>{
     await click('تأجيل الحصة');
     await act(async()=>{});
     await set('form.lesson-action-form select','family');
-    await set('form.lesson-action-form input[type=datetime-local]','2026-12-21T17:00');
+    await pickDateTime(host,host.querySelector<HTMLButtonElement>('form.lesson-action-form button[data-date-field]')!,'2026-12-21T17:00');
     await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} locked={true} onSubmit={onSubmit}/>);
     await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} locked={false} onSubmit={onSubmit}/>);
-    expect(host.querySelector<HTMLInputElement>('form.lesson-action-form input[type=datetime-local]')!.value).toBe('2026-12-21T17:00');
+    expect(host.querySelector<HTMLButtonElement>('form.lesson-action-form button[data-date-field]')!.textContent).toContain('21/12/2026');expect(host.querySelector<HTMLInputElement>('form.lesson-action-form input[type=time]')!.value).toBe('17:00');
     expect(host.querySelector<HTMLSelectElement>('form.lesson-action-form select')!.value).toBe('family');
   });
   it('failure message clears when another action form opens after it',async()=>{
@@ -184,7 +185,7 @@ describe('lesson actions DOM and form gates',()=>{
   const form=(kind:'attendance'|'cancel'|'reschedule',onSubmit:(a:LessonAction)=>void)=>kind==='attendance'?<AttendanceForm lesson={started} labels={labels} busy={false} onSubmit={onSubmit} onCancel={()=>{}}/>:<LessonChangeForm kind={kind} lesson={started} labels={labels} teachers={[other]} busy={false} onSubmit={onSubmit} onCancel={()=>{}}/>;
   async function fill(kind:'attendance'|'cancel'|'reschedule',text:string){
     await set('form select',kind==='attendance'?'held':'family');
-    if(kind==='reschedule')await set('input[type=datetime-local]',cairoDateTimeInput(later.starts_at));
+    if(kind==='reschedule')await pickDateTime(host,host.querySelector<HTMLButtonElement>('button[data-date-field]')!,cairoDateTimeInput(later.starts_at));
     await set('textarea',text);
   }
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -195,7 +196,7 @@ describe('lesson actions DOM and form gates',()=>{
     vi.setSystemTime(new Date(Date.parse(oldUtc)-3600000));
     const save=vi.fn(),row=lessonAt(oldUtc);expect(cairoDateTimeInput(row.starts_at).slice(11)).toBe('19:00');
     await render(<LessonChangeForm kind="reschedule" lesson={row} labels={labels} teachers={[other]} busy={false} onSubmit={save} onCancel={()=>{}}/>);
-    await set('form select','family');await set('input[type=datetime-local]',wall);await submit();
+    await set('form select','family');await pickDateTime(host,host.querySelector<HTMLButtonElement>('button[data-date-field]')!,wall);await submit();
     expect(save).toHaveBeenCalledTimes(1);expect(save.mock.calls[0]?.[0]).toMatchObject({kind:'reschedule',changed_by_party:'family',starts_at:newUtc});
   });
   it.each(['attendance','cancel','reschedule'] as const)('%s form accepts exact NOTE_MAX with privacy warning and no historical note',async kind=>{
@@ -207,7 +208,7 @@ describe('lesson actions DOM and form gates',()=>{
   });
   it('attendance requires explicit outcome selection before callback',async()=>{const save=vi.fn();await render(form('attendance',save));await submit();expect(save).not.toHaveBeenCalled();expect(host.querySelector('[role=alert]')).not.toBeNull();});
   it('cancel requires explicit party selection before callback',async()=>{const save=vi.fn();await render(form('cancel',save));await submit();expect(save).not.toHaveBeenCalled();expect(host.querySelector('[role=alert]')).not.toBeNull();});
-  it('reschedule requires a valid future Cairo date before callback',async()=>{const save=vi.fn();await render(form('reschedule',save));await set('form select','family');await set('input[type=datetime-local]',cairoDateTimeInput(started.starts_at));await submit();expect(save).not.toHaveBeenCalled();expect(host.querySelector('[role=alert]')).not.toBeNull();});
+  it('reschedule requires a valid future Cairo date before callback',async()=>{const save=vi.fn();await render(form('reschedule',save));await set('form select','family');await pickDateTime(host,host.querySelector<HTMLButtonElement>('button[data-date-field]')!,cairoDateTimeInput(started.starts_at));await submit();expect(save).not.toHaveBeenCalled();expect(host.querySelector('[role=alert]')).not.toBeNull();});
   it('reschedule converts chosen Cairo date to UTC and shows client preview',async()=>{
     const save=vi.fn();await render(form('reschedule',save));await fill('reschedule','fictional');expect(host.textContent).toContain('القاهرة:');expect(host.textContent).toContain('العميل:');await submit();expect(save).toHaveBeenCalledWith({kind:'reschedule',changed_by_party:'family',starts_at:later.starts_at,note:'fictional'});
   });
@@ -263,7 +264,7 @@ describe('lesson actions DOM and form gates',()=>{
   });
   it('reschedule to a past time shows the reason instead of silently doing nothing',async()=>{
     const save=vi.fn();await render(form('reschedule',save));
-    await set('form select','family');await set('input[type=datetime-local]','2020-01-01T10:00');await submit();
+    await set('form select','family');await pickDateTime(host,host.querySelector<HTMLButtonElement>('button[data-date-field]')!,'2020-01-01T10:00');await submit();
     expect(save).not.toHaveBeenCalled();expect(host.querySelector('[role=alert]')?.textContent).toContain('الموعد الجديد لازم يكون بعد دلوقتي');
   });
   it('real reschedule form verifies old link before displaying replacement id',async()=>{

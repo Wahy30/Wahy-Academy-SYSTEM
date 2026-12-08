@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { pickDateTime } from './date-picker-helpers';
 import { App } from '../App';
 import { canOpenPage } from '../access';
 import type { Me } from '../api';
@@ -34,6 +35,12 @@ describe('task workspace permissions, requests and session fences',()=>{
   // بنلاقي الحقل بالليبل مهما كان شكله: جوه الليبل، ولا مربوط بـfor، ولا جنبه في نفس الغلاف، ولا بـaria-label.
   // مفيش افتراض إن الحقل ابن الليبل ولا إنه <input> خام (الحقول بقت DateField/TextField).
   async function field(label:string,value:string,tag:'input'|'select'='input'){
+    // رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: موعد المهمة بقى PICKER — بنفتح التقويم ونختار اليوم والوقت (أو نمسح).
+    const trig=[...host.querySelectorAll<HTMLButtonElement>('button[data-date-field]')].find(b=>(b.getAttribute('aria-label')??'').includes(label)||(b.closest('label')?.textContent??'').startsWith(label));
+    if(trig&&tag==='input'){
+      if(!value){await act(async()=>{trig.closest('.date-field')?.querySelector<HTMLButtonElement>('.date-field-clear')?.click();});return;}
+      await pickDateTime(host,trig,value);return;
+    }
     const lab=[...host.querySelectorAll('label')].find(l=>l.textContent?.startsWith(label));
     const byFor=lab?.htmlFor?host.querySelector(`[id="${lab.htmlFor}"]`):null;
     const el=(lab?.querySelector(tag)??byFor??lab?.parentElement?.querySelector(tag)??host.querySelector(`${tag}[aria-label="${label}"]`)) as HTMLInputElement|HTMLSelectElement|null;
@@ -42,7 +49,12 @@ describe('task workspace permissions, requests and session fences',()=>{
       ??Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!;
     await act(async()=>{setter.call(el,value);el!.dispatchEvent(new Event(tag==='select'?'change':'input',{bubbles:true}));});
   }
-  const fillSystem=async()=>{await field('نطاق المهمة','system','select');await field('موعد المهمة بتوقيت القاهرة','2027-01-17T15:00');};
+  const fillSystem=async()=>{
+    // موعد المهمة لازم يكون تقويم مش input أصلي.
+    expect(host.querySelector('button[data-date-field]')).not.toBeNull();
+    // ومفيش كتابة يدوية: مفيش input نصي جوه الحقل — القديم كان input[type=date] بيقبل كتابة، فالسطر ده بيفشل عليه.
+    expect([...host.querySelector('.date-field')!.querySelectorAll<HTMLInputElement>('input')].filter(i=>i.type!=='time'&&i.type!=='hidden')).toHaveLength(0);
+    await field('نطاق المهمة','system','select');await field('موعد المهمة بتوقيت القاهرة','2027-01-17T15:00');};
   beforeEach(()=>{
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
     host=document.createElement('div');document.body.append(host);root=createRoot(host);

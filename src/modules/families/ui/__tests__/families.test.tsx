@@ -9,6 +9,7 @@ import { cairoDateTimeInput } from '../../../../web/format';
 import type { Label } from '../../../../web/labels';
 import { Families } from '../Families';
 import { PanelHost } from '../../../../web/shell/ControlPanel';
+import { pickDay } from '../../../../web/__tests__/date-picker-helpers';
 import { buildFamilyBody, contactRowErrors, familyDraft } from '../FamilyForm';
 import { childChange, childDraft } from '../FamilyChildren';
 import { contactChange, contactDraft, removeContactChange } from '../FamilyContacts';
@@ -58,6 +59,9 @@ describe('families sales guards',()=>{
   const click=async(name:string)=>{const b=button(name);expect(b).toBeDefined();const r0=rec,t0=lostTab;await act(async()=>b!.click());if(rec!==r0||lostTab!==t0)await rerender();};
   const requests=(method:string,path:string)=>transport.mock.calls.filter(c=>c[1]?.method===method&&new URL(String(c[0]),'https://example.invalid').pathname===path);
   async function input(name:string,value:string){
+    // رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: حقل التاريخ/الوقت بقى PICKER — بنفتح التقويم ونختار اليوم وبعدها الوقت.
+    const trig=[...host.querySelectorAll<HTMLButtonElement>('button[data-date-field]')].find(b=>(b.getAttribute('aria-label')??'')===name||(b.closest('label')?.textContent??'').includes(name));
+    if(trig&&/^\d{4}-\d{2}-\d{2}/.test(value)){await pickDay(host,trig,value.slice(0,10));const t=trig.closest('.date-field')?.querySelector<HTMLInputElement>('input[type="time"]');if(t&&value.length>=16)await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(t,value.slice(11,16));t.dispatchEvent(new Event('input',{bubbles:true}));});return;}
     const el=fieldByLabel<HTMLInputElement|HTMLSelectElement>(host,name,'input,select');expect(el).toBeDefined();
     await act(async()=>{
       if(el instanceof HTMLSelectElement){el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));}
@@ -167,7 +171,12 @@ describe('families sales guards',()=>{
   });
   it('does_not_open_out_of_scope_duplicate',async()=>{
     duplicate={exists:true,family_id:null,phone_e164:phone};
-    await render('sales');await click('إضافة أسرة');await input('اسم ولي الأمر','اسم تجريبي');await input('المصدر','website');await input('الخطوة التالية','متابعة تجريبية');await input('موعد المتابعة',future());await input('رقم التواصل 1',phone);
+    await render('sales');await click('إضافة أسرة');
+    // لازم موعد المتابعة يكون زر تقويم — على النسخة القديمة ده بيفشل.
+    expect(host.querySelector('button[data-date-field]')).not.toBeNull();
+    // ومفيش كتابة يدوية: مفيش input نصي جوه الحقل — القديم كان input[type=date] بيقبل كتابة، فالسطر ده بيفشل عليه.
+    expect([...host.querySelector('.date-field')!.querySelectorAll<HTMLInputElement>('input')].filter(i=>i.type!=='time'&&i.type!=='hidden')).toHaveLength(0);
+    await input('اسم ولي الأمر','اسم تجريبي');await input('المصدر','website');await input('الخطوة التالية','متابعة تجريبية');await input('موعد المتابعة',future());await input('رقم التواصل 1',phone);
     await act(async()=>host.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
     expect(requests('GET','/api/families/lookup')).toHaveLength(1);expect(requests('POST','/api/families')).toHaveLength(0);
     expect(host.textContent).toContain('الرقم مرتبط بأسرة بالفعل');expect(button('فتح الأسرة الموجودة')).toBeUndefined();

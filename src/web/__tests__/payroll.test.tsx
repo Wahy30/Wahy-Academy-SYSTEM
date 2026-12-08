@@ -9,6 +9,7 @@ import { canOpenPage } from '../access';
 import { SECTIONS, visibleItems } from '../shell/sections';
 import type { Me,Role } from '../api';
 import { ROLE_GRANTS } from '../../contracts/permissions';
+import { pickDay } from './date-picker-helpers';
 const teacherId='01ARZ3NDEKTSV4RRFFQ69G5FAV',otherId='01ARZ3NDEKTSV4RRFFQ69G5FAW',id='01ARZ3NDEKTSV4RRFFQ69G5FAX',journal='01ARZ3NDEKTSV4RRFFQ69G5FAY',key='00000000-0000-4000-8000-000000000001';
 const teacher={id:teacherId,user_id:'fake-teacher',name:'مدرس تجريبي',gender:'male',subjects:['tajweed'],languages:['ar'],max_weekly_minutes:600,active:true,updated_at:'2026-01-01T12:00:00.000Z'};
 const me=(role:Role):Me=>({user:{id:'fake-'+role,name:'حساب تجريبي',username:'fake',role,totp_enabled:true,mfa_required:true},permissions:Object.keys(ROLE_GRANTS[role])});
@@ -32,6 +33,8 @@ describe('manual payroll pilot (proposed routes, fake transport)',()=>{
     const norm=(t:string|null|undefined)=>(t??'').replace('*','').trim();
     const l=Array.from(host.querySelectorAll('label')).find(e=>norm(e.textContent)===label) ?? Array.from(host.querySelectorAll('label')).find(e=>norm(e.textContent).startsWith(label));
     const el=(l as HTMLLabelElement|undefined)?.control ?? l?.querySelector<HTMLInputElement|HTMLSelectElement>('input,select');expect(el,label).toBeDefined();
+    // رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: التاريخ بقى PICKER — بنفتح التقويم ونضغط اليوم زي الموظف.
+    if(el instanceof HTMLButtonElement&&el.hasAttribute('data-date-field')){if(!value){const c=el.closest('.date-field')?.querySelector<HTMLButtonElement>('.date-field-clear');if(c)await act(async()=>c.click());return;}await pickDay(host,el,value);return;}
     await act(async()=>{const proto=el instanceof HTMLSelectElement?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value')!.set!.call(el,value);el!.dispatchEvent(new Event('input',{bubbles:true}));el!.dispatchEvent(new Event('change',{bubbles:true}));});
   }
   async function fill(){await change('المدرس',teacherId);await change('تصنيف المصروف','salary');await change('بداية الفترة',facts.period_start);await change('نهاية الفترة / تاريخ الترحيل',facts.period_end);await change('المبلغ','4500.01');await change('العملة','EGP');}
@@ -98,7 +101,12 @@ describe('manual payroll pilot (proposed routes, fake transport)',()=>{
   it('moves focus through list, editor, review and detail with semantic required controls',async()=>{
     rows=[draft];await render();expect(host.querySelector('.payroll-screen')?.getAttribute('dir')).toBe('rtl');expect(host.querySelector('[role=list] [role=listitem]')).not.toBeNull();expect(button('فتح التفاصيل')?.getAttribute('aria-label')).toContain(teacher.name);
     await click('فتح التفاصيل');expect(document.activeElement?.textContent).toBe('تفاصيل الاستحقاق');expect(host.querySelector('[role=listitem]')).toBeNull();await click('العودة للسجل');expect(document.activeElement?.textContent).toBe('سجل الاستحقاقات');
-    await click('+ إضافة استحقاق');expect(document.activeElement?.textContent).toBe('استحقاق جديد');const controls=Array.from(host.querySelectorAll<HTMLInputElement|HTMLSelectElement>('.payroll-fields input,.payroll-fields select'));expect(controls).toHaveLength(6);expect(controls.every(el=>el.required&&el.labels?.length===1)).toBe(true);expect(controls.filter(el=>el instanceof HTMLInputElement&&el.type==='date').every(el=>el.dir==='ltr')).toBe(true);
+    await click('+ إضافة استحقاق');expect(document.activeElement?.textContent).toBe('استحقاق جديد');// رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: حقول التاريخ بقت أزرار PICKER — بنعدّها مع الحقول، والإلزام بقى aria-required.
+    const controls=Array.from(host.querySelectorAll<HTMLInputElement|HTMLSelectElement|HTMLButtonElement>('.payroll-fields input,.payroll-fields select,.payroll-fields button[data-date-field]'));expect(controls).toHaveLength(6);expect(controls.every(el=>(el instanceof HTMLButtonElement?el.getAttribute('aria-required')==='true':el.required)&&el.labels?.length===1)).toBe(true);expect(Array.from(host.querySelectorAll('.payroll-fields .date-field-value')).every(el=>el.getAttribute('dir')==='ltr')).toBe(true);
+    // لازم يكون تقويم مش input: على النسخة القديمة العدد ده صفر، فالتست بيمسك العيب.
+    expect(host.querySelectorAll('.payroll-fields button[data-date-field]').length).toBeGreaterThan(0);
+    // ومفيش كتابة يدوية في حقل التاريخ — القديم كان input[type=date].
+    expect([...host.querySelectorAll<HTMLInputElement>('.payroll-fields .date-field input')].filter(i=>i.type!=='time'&&i.type!=='hidden')).toHaveLength(0);
     await fill();await click('مراجعة المسودة');expect(document.activeElement?.textContent).toBe('مراجعة المسودة قبل الحفظ');await click('رجوع للتعديل');expect(document.activeElement?.textContent).toBe('استحقاق جديد');await click('مراجعة المسودة');await click('حفظ المسودة');expect(document.activeElement?.textContent).toBe('تفاصيل الاستحقاق');await click('مراجعة الاعتماد');expect(document.activeElement?.textContent).toBe('تأكيد اعتماد الاستحقاق');await click('اعتماد الاستحقاق');expect(document.activeElement?.textContent).toBe('تفاصيل الاستحقاق');expect(Array.from(host.querySelectorAll<HTMLElement>('[tabindex]')).every(el=>el.tabIndex<=0)).toBe(true);expect(writes()).toHaveLength(2);
   });
   it('requires separate draft review and final confirm with exact amount/currency, then no edit controls',async()=>{

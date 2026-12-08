@@ -5,6 +5,8 @@ import { ListLayoutCtx, usePageDescription } from './page-description';
 import type { Me } from './api';
 import { can } from './access';
 import { WEEKDAYS, type Label } from './labels';
+import { DateCalendar } from './date-picker';
+import { cairoToday } from '../shared/time';
 import { ARABIC_MONTHS } from '../shared/months';
 import type { Resource } from './useResource';
 import { SkeletonRows } from './pending';
@@ -196,7 +198,9 @@ export function LabelSelect({ label, value, options, onChange, required, disable
 }
 /** حقل تاريخ ووقت موحّد بتوقيت القاهرة (قرار المنسق 3:31 م): شكل واحد في كل الشاشات بدل حقول native متفرقة. */
 export function CairoDateTimeField({ label, value, onChange, disabled, required }: { label: string; value: string; onChange: (value: string) => void; disabled?: boolean; required?: boolean }) {
-  return <label>{label}<input type="datetime-local" dir="ltr" step={60} required={required} disabled={disabled} value={value} onChange={(e) => onChange(e.target.value)} /></label>;
+  // رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: بدل datetime-local الأصلي (اللي كان بيرسم بلغة الجهاز) — نفس الحقل
+  // المشترك بوضع الوقت. العقد زي ما هو: القيمة ISO «YYYY-MM-DDTHH:mm».
+  return <DateField label={label} value={value} onChange={onChange} disabled={disabled} required={required} withTime />;
 }
 
 
@@ -255,11 +259,39 @@ export function DateField({ label, value, onChange, min, max, required, disabled
   };
   // النطاق بيتغيّر من برّه (زي «إلى» اللي بياخد min من «من») — الرسالة القديمة ما تفضلش معلّقة على قيمة بقت صح.
   useEffect(() => { setBoundIssue(old => { if (!(old && (!!value && !outOfRange(value)))) return old; onBoundIssue?.(null); return null; }); }, [value, min, max]);
-  const input = <span className="field-shell date-field">
-    <input id={fieldId} name={name} dir="ltr" type={withTime ? 'datetime-local' : 'date'} data-date-field="" min={min || undefined} max={max || undefined} aria-label={label} required={required} disabled={disabled} readOnly={readOnly} aria-invalid={invalid || boundIssue ? true : undefined} aria-describedby={[boundIssue ? issueId : '', describedBy ?? ''].filter(Boolean).join(' ') || undefined} value={value || ''}
-      onChange={(e) => change(e.target.value)} />
-    <svg className="date-field-icon" aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
-    {value ? <button type="button" className="date-field-clear" aria-label={'مسح ' + label} onClick={() => { report(null); onChange(''); }}>×</button> : null}
+  // رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م (سكرين شوت من #/issueInvoice): الحقل كان بيرسم تقويم المتصفح الأصلي —
+  // mm/dd/yyyy، وتقويم إنجليزي، والمسح فوق الرقم، وأكتر من أيقونة. بقى PICKER: زر بيعرض يوم/شهر/سنة ويفتح
+  // تقويم بتاعنا (date-picker.tsx)، وأيقونة واحدة، والمسح زر مستقل جانب القيمة مش فوقها. مفيش كتابة يدوية.
+  // العقد زي ما هو: `data-date-field` هوك ثابت، والقيمة ISO، ونفس الـprops — ٥٣ مكان استخدام ما اتغيّرش.
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLSpanElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const today = cairoToday(new Date());
+  const dayValue = withTime ? (value || '').slice(0, 10) : (value || '');
+  const timeValue = /T(\d{2}:\d{2})/.exec(value || '')?.[1] ?? '';
+  const close = (refocus: boolean) => { setOpen(false); if (refocus) triggerRef.current?.focus(); };
+  // القائمة بتتقفل بالضغط برّه — زي أي بوبوفر في النظام.
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (event: MouseEvent) => { if (!wrapRef.current?.contains(event.target as Node)) setOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [open]);
+  const input = <span className="field-shell date-field" ref={wrapRef}>
+    <button ref={triggerRef} type="button" id={fieldId} className="date-field-trigger" data-date-field="" aria-label={label}
+      aria-haspopup="dialog" aria-expanded={open} aria-required={required || undefined}
+      aria-invalid={invalid || boundIssue ? true : undefined}
+      aria-describedby={[boundIssue ? issueId : '', describedBy ?? ''].filter(Boolean).join(' ') || undefined}
+      disabled={disabled} onClick={() => { if (!readOnly) setOpen((prev) => !prev); }}>
+      <span className={dayValue ? 'date-field-value' : 'date-field-value is-empty'} dir={dayValue ? 'ltr' : undefined}>{dayValue ? dmy(dayValue) : 'يوم/شهر/سنة'}</span>
+      <svg className="date-field-icon" aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+    </button>
+    {withTime ? <input className="date-field-time" type="time" step={60} aria-label={label + ' — الوقت'} value={timeValue} disabled={disabled} readOnly={readOnly} onChange={(e) => change(`${dayValue || today}T${e.target.value || '00:00'}`)} /> : null}
+    {dayValue ? <button type="button" className="date-field-clear" aria-label={'مسح ' + label} disabled={disabled || readOnly} onClick={() => { report(null); onChange(''); }}>×</button> : null}
+    {name ? <input type="hidden" name={name} value={value || ''} /> : null}
+    {open ? <DateCalendar value={dayValue} min={min} max={max} today={today} label={label}
+      onPick={(day) => { if (!day) { report(null); onChange(''); close(true); return; } change(withTime ? `${day}T${timeValue || '00:00'}` : day); close(true); }}
+      onClose={close} /> : null}
   </span>;
   const message = boundIssue ? <span className="field-error" id={issueId} role="alert">{boundIssue}</span> : null;
   return bare ? <>{input}{message}</> : <label>{label}{input}{message}</label>;

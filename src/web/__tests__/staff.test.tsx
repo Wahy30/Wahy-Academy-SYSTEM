@@ -5,6 +5,7 @@ import { canOpenPage } from '../access';
 import type { Me, Role } from '../api';
 import { Staff } from '../../modules/billing/ui/Staff';
 import { PanelHost } from '../shell/ControlPanel';
+import { pickDay } from './date-picker-helpers';
 const perms = ['payroll.read', 'payroll.manage', 'billing.read', 'billing.recordPayment', 'account.self'];
 const me = (role: Role, permissions = perms): Me => ({ user: { id: 'fictional-' + role, name: 'تجريبي', username: 'fake', role, totp_enabled: true, mfa_required: true }, permissions });
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
@@ -83,7 +84,10 @@ describe('شاشة العاملين', () => {
     const form = host.querySelector('form')!;
     const inputs = Array.from(form.querySelectorAll('input'));
     const set = (el: HTMLInputElement, v: string) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); };
-    await act(async () => { set(inputs[0]!, 'عامل جديد'); set(inputs[1]!, 'مسؤول'); set(inputs[2]!, '+201111111111'); set(inputs[3]!, '2026-02-01'); });
+    await act(async () => { set(inputs[0]!, 'عامل جديد'); set(inputs[1]!, 'مسؤول'); set(inputs[2]!, '+201111111111'); });
+    // رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: تاريخ التعيين بقى PICKER — بنفتحه ونختار اليوم.
+    const hireTrigger=[...form.querySelectorAll<HTMLButtonElement>('button[data-date-field]')].find(b=>b.closest('label,div,section')?.textContent?.includes('تاريخ التعيين'))??form.querySelector<HTMLButtonElement>('button[data-date-field]')!;
+    await pickDay(host, hireTrigger, '2026-02-01');
     await act(async () => button('إضافة العامل')!.click());
     const post = calls.find((c) => c.method === 'POST')!;
     expect(post.url).toBe('/api/billing/staff-members');

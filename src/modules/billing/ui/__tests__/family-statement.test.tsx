@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ROLE_GRANTS } from '../../../../contracts/permissions';
 import type { Me, Role } from '../../../../web/api';
 import { FamilyStatement } from '../FamilyStatement';
+import { pickDay } from '../../../../web/__tests__/date-picker-helpers';
 const id='01M92EH7ZC7RTAJE1ZBC6T36RQ';
 const me=(role:Role):Me=>({user:{id:'u_owner',name:'مالك تجريبي',username:'fictional',role,totp_enabled:true,mfa_required:false},permissions:Object.keys(ROLE_GRANTS[role])});
 const response=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}});
@@ -107,7 +108,7 @@ describe('family statement date filter',()=>{
     await act(async()=>root.render(<FamilyStatement me={me('owner')} familyId={id}/>));
     await act(async()=>{await new Promise(r=>setTimeout(r,0));});
     expect(transport).toHaveBeenCalledTimes(1);
-    await act(async()=>{set(host.querySelector('input[aria-label="من تاريخ الترحيل"]')!,'2026-01-01');});
+    await act(async()=>{await pickDay(host,host.querySelector<HTMLButtonElement>('button[aria-label="من تاريخ الترحيل"]')!,'2026-01-01');});
     await act(async()=>{await new Promise(r=>setTimeout(r,0));});
     const urls=transport.mock.calls.map(c=>String(c[0]));
     expect(urls.some(u=>u.includes('from=2026-01-01'))).toBe(true);

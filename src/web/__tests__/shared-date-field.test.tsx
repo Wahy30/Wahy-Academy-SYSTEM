@@ -3,50 +3,107 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { DateField, dmy, realDate, toIso } from '../components';
 
-// قرار المالك ٨ ديسمبر ٢٠٢٦ (أحمد): الحقل المشترك بيستخدم **تقويم الجهاز الأصلي** (`input[type=date]`) بدل
-// الكتابة اليدوية dd/mm/yyyy. يعني القيمة في الحقل ISO، والعرض بلغة الجهاز (مصري = 06/12/2026)، ومفيش
-// حالة «تاريخ مستحيل» تتكتب بالإيد أصلًا. التست القديم كان بيثبّت الحقل النصي القديم، فكان بيقول إن
-// الحقل بيعرض تاريخ غلط — والحقيقة إن الحقل الأصلي هو اللي بيرسمه. التحويل والتحقق (`dmy`/`realDate`/`toIso`)
-// لسه بيتحرسوا هنا لأن شاشات العرض بتستخدمهم.
-it('shared date field keeps the native calendar contract and the dd/mm/yyyy helpers',async()=>{
-  expect(dmy('2026-12-06')).toBe('06/12/2026');expect(realDate('2024-02-29')).toBe(true);expect(realDate('2026-02-29')).toBe(false);expect(toIso('31/02/2026')).toBe('');expect(toIso('06/12/2026')).toBe('2026-12-06');
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
-  const host=document.createElement('div');document.body.appendChild(host);const root=createRoot(host),onChange=vi.fn();
-  try{
-    await act(async()=>root.render(<DateField label="التاريخ" value="2026-12-06" onChange={onChange}/>));
-    const input=host.querySelector('input')!;
-    expect(input.getAttribute('type')).toBe('date');
-    expect(input.value).toBe('2026-12-06');
-    expect(input.getAttribute('aria-label')).toBe('التاريخ');
-    // التقويم الأصلي بيمنع التواريخ المستحيلة بنفسه: أي قيمة بتيجي منه ISO صحيحة، واللي بيخرج هو ISO.
-    await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,'2026-12-07');input.dispatchEvent(new Event('input',{bubbles:true}));});
+// رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م (تلات سكرين شوت من #/issueInvoice على الستيدج): «mm/dd/yyyy»، «التقويم نفسه
+// إنجليزي (December / Su Mo Tu We Th Fr Sa / Clear / Today)»، «علامة المسح فوق الرقم»، «أكتر من أيقونة جانب
+// الحقل». القرار ده بيلغي القرار السابق (تقويم الجهاز الأصلي): المتصفح بيرسم بلغة الجهاز ومفيش واجهة تضبطه،
+// فالحقل بقى PICKER بتاعنا — عرض يوم/شهر/سنة، تقويم عربي RTL، مسح جانب القيمة، أيقونة واحدة، مفيش كتابة يدوية.
+// العقد زي ما هو: الهوك `data-date-field`، والقيمة ISO، و`dmy`/`realDate`/`toIso` لسه بيتحرسوا هنا.
+
+const render = async (node: React.ReactNode) => {
+  const host = document.createElement('div'); document.body.appendChild(host); const root = createRoot(host);
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  await act(async () => root.render(node));
+  return { host, root, done: async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); } };
+};
+const triggerOf = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('[data-date-field]')!;
+
+it('shared date field is a picker: dd/mm/yyyy, Arabic calendar, ISO value out', async () => {
+  expect(dmy('2026-12-06')).toBe('06/12/2026');
+  expect(realDate('2024-02-29')).toBe(true); expect(realDate('2026-02-29')).toBe(false);
+  expect(toIso('31/02/2026')).toBe(''); expect(toIso('06/12/2026')).toBe('2026-12-06');
+  const onChange = vi.fn();
+  const { host, done } = await render(<DateField label="التاريخ" value="2026-12-06" onChange={onChange} />);
+  try {
+    const trigger = triggerOf(host);
+    expect(trigger.getAttribute('aria-label')).toBe('التاريخ');
+    expect(trigger.getAttribute('aria-haspopup')).toBe('dialog');
+    // العرض يوم/شهر/سنة — مش شهر/يوم/سنة، ومش ISO خام في وش المستخدم.
+    expect(trigger.textContent).toContain('06/12/2026');
+    expect(trigger.textContent).not.toContain('2026-12-06');
+    // مفيش حقل تاريخ أصلي، وأيقونة واحدة بس جانب القيمة.
+    expect(host.querySelector('input[type=date]')).toBeNull();
+    expect(host.querySelectorAll('svg')).toHaveLength(1);
+    await act(async () => trigger.click());
+    const dialog = host.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain('ديسمبر 2026');
+    expect(dialog.textContent).toContain('الأحد');
+    expect(dialog.textContent).toContain('اليوم');
+    expect(dialog.textContent).toContain('مسح');
+    // مفيش أي نص إنجليزي جوه التقويم — ده اللي أحمد شافه في تقويم المتصفح.
+    expect(dialog.textContent).not.toMatch(/December|January|Sun|Mon|Tue|Clear|Today/);
+    const day = host.querySelector<HTMLButtonElement>('[data-day="2026-12-07"]')!;
+    expect(day.getAttribute('aria-label')).toBe('الاثنين 7 ديسمبر 2026');
+    await act(async () => day.click());
     expect(onChange).toHaveBeenLastCalledWith('2026-12-07');
-    expect(host.querySelector('[role="alert"]')).toBeNull();
-  }finally{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();}
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
+  } finally { await done(); }
 });
 
-// تدقيق التحويلات ٨ ديسمبر ٢٠٢٦: `min`/`max` بقوا عقد الكومبوننت مش سمة للمتصفح بس. الفورم اللي فيه
-// `noValidate` بيتخطى تحقق المتصفح، فالتاريخ اللي برّه النطاق كان بيعدي. الحقل لازم يرفضه بنفسه، يرجّع
-// القيمة فاضية زي التاريخ المستحيل، ويقول السبب بتنسيق الشاشة (مش ISO خام).
-it('shared date field rejects a date outside min/max inside a noValidate form, and says why in the screen format',async()=>{
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
-  const host=document.createElement('div');document.body.appendChild(host);const root=createRoot(host),onChange=vi.fn();
-  const setValue=async(input:HTMLInputElement,v:string)=>{await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,v);input.dispatchEvent(new Event('input',{bubbles:true}));});};
-  try{
-    await act(async()=>root.render(<form noValidate><DateField label="تاريخ الدفع" value="2026-12-06" min="2026-12-01" max="2026-12-10" onChange={onChange}/></form>));
-    const input=host.querySelector('input')!;
-    await setValue(input,'2026-12-08');
-    expect(onChange).toHaveBeenLastCalledWith('2026-12-08');
-    expect(host.querySelector('[role="alert"]')).toBeNull();
-    await setValue(input,'2026-12-20');
+it('calendar closes on Escape back to the trigger, and the clear button empties the field in place', async () => {
+  const onChange = vi.fn();
+  const { host, done } = await render(<DateField label="التاريخ" value="2026-12-06" onChange={onChange} />);
+  try {
+    const trigger = triggerOf(host);
+    await act(async () => trigger.click());
+    const grid = host.querySelector<HTMLElement>('[role="grid"]')!;
+    expect(document.activeElement).toBe(host.querySelector('[data-day="2026-12-06"]'));
+    await act(async () => { grid.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    // المسح زر مستقل جانب القيمة (مش فوقها) — وبيفضّي الحقل بقيمة فاضية.
+    const clear = host.querySelector<HTMLButtonElement>('.date-field-clear')!;
+    expect(clear.getAttribute('aria-label')).toBe('مسح التاريخ');
+    await act(async () => clear.click());
     expect(onChange).toHaveBeenLastCalledWith('');
-    const alert=host.querySelector('[role="alert"]')!;
-    expect(alert.textContent).toContain('ديسمبر');
-    expect(alert.textContent).not.toContain('2026-12-10');
-    expect(input.getAttribute('aria-invalid')).toBe('true');
-    expect(input.getAttribute('aria-describedby')).toBe(alert.id);
-    await setValue(input,'2026-12-09');
+  } finally { await done(); }
+});
+
+it('keyboard: RTL arrows move the cursor, Enter picks the focused day', async () => {
+  const onChange = vi.fn();
+  const { host, done } = await render(<DateField label="التاريخ" value="2026-12-06" onChange={onChange} />);
+  try {
+    await act(async () => triggerOf(host).click());
+    const grid = host.querySelector<HTMLElement>('[role="grid"]')!;
+    // RTL: الشمال بيقدّم يوم.
+    await act(async () => { grid.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })); });
+    const next = host.querySelector<HTMLButtonElement>('[data-day="2026-12-07"]')!;
+    expect(document.activeElement).toBe(next);
+    await act(async () => { next.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+    expect(onChange).toHaveBeenLastCalledWith('2026-12-07');
+  } finally { await done(); }
+});
+
+it('days outside min/max are closed, not accepted after the fact', async () => {
+  const onChange = vi.fn();
+  const { host, done } = await render(<DateField label="تاريخ الدفع" value="2026-12-06" min="2026-12-01" max="2026-12-10" onChange={onChange} />);
+  try {
+    await act(async () => triggerOf(host).click());
+    expect(host.querySelector<HTMLButtonElement>('[data-day="2026-12-20"]')!.disabled).toBe(true);
+    expect(host.querySelector<HTMLButtonElement>('[data-day="2026-12-05"]')!.disabled).toBe(false);
+    await act(async () => { host.querySelector<HTMLButtonElement>('[data-day="2026-12-20"]')!.click(); });
+    expect(onChange).not.toHaveBeenCalled();
+    await act(async () => { host.querySelector<HTMLButtonElement>('[data-day="2026-12-09"]')!.click(); });
     expect(onChange).toHaveBeenLastCalledWith('2026-12-09');
-    expect(host.querySelector('[role="alert"]')).toBeNull();
-  }finally{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();}
+  } finally { await done(); }
+});
+
+it('date+time keeps the time when a day is picked', async () => {
+  const onChange = vi.fn();
+  const { host, done } = await render(<DateField label="الموعد" value="2026-12-06T15:00" withTime onChange={onChange} />);
+  try {
+    expect(host.querySelector<HTMLInputElement>('input[type=time]')!.value).toBe('15:00');
+    await act(async () => triggerOf(host).click());
+    await act(async () => { host.querySelector<HTMLButtonElement>('[data-day="2026-12-09"]')!.click(); });
+    expect(onChange).toHaveBeenLastCalledWith('2026-12-09T15:00');
+  } finally { await done(); }
 });

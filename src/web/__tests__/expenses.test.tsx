@@ -10,6 +10,8 @@ import { EXPENSE_RECORD_CONFLICT } from '../../modules/billing/ui/expense-client
 import { canOpenPage } from '../access';
 import { ROLE_GRANTS } from '../../contracts/permissions';
 import type { Me,Role } from '../api';
+import { pickDay } from './date-picker-helpers';
+
 const id='01ARZ3NDEKTSV4RRFFQ69G5FAV',journal='01ARZ3NDEKTSV4RRFFQ69G5FAW',account='01ARZ3NDEKTSV4RRFFQ69G5FAX',entry='01ARZ3NDEKTSV4RRFFQ69G5FAY',key='00000000-0000-4000-8000-000000000001',day='2020-01-01';
 const actor=(role:Role):Me=>({user:{id:'fictional-'+role,name:'تجريبي',username:'fake',role,totp_enabled:true,mfa_required:true},permissions:Object.keys(ROLE_GRANTS[role])});
 const facts:ExpenseFacts={category_code:'demo_operations',currency:'USD',amount:4801,expense_date:day,payee_label:'software_provider',description:'software_subscription',receipt_ref:null};
@@ -41,10 +43,12 @@ describe('expense screen, proposed endpoints only',()=>{
   const id=l.getAttribute('for');const linked=id?document.getElementById(id):null;
   return (linked as HTMLInputElement|HTMLSelectElement|null)??undefined;
  };
+// رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: التاريخ بقى PICKER — بنفتح التقويم ونضغط اليوم زي الموظف.
+ const pickDate=async(label:string,iso:string)=>{const t=host.querySelector<HTMLButtonElement>(`button[data-date-field][aria-label="${label}"]`);expect(t,label).toBeTruthy();await pickDay(host,t!,iso);};
  async function value(label:string,v:string){const el=field(label);expect(el).toBeTruthy();const select=el instanceof HTMLSelectElement,proto=select?HTMLSelectElement.prototype:HTMLInputElement.prototype;await act(async()=>{Object.getOwnPropertyDescriptor(proto,'value')!.set!.call(el,v);el!.dispatchEvent(new Event(select?'change':'input',{bubbles:true}));});}
- async function fillExpense(){await value('تصنيف المصروف',facts.category_code);await value('الجهة المستفيدة',facts.payee_label);await value('العملة',facts.currency);await value('المبلغ','48٫01');await value('تاريخ المصروف (القاهرة)',day);await value('وصف المصروف',facts.description);}
+ async function fillExpense(){await value('تصنيف المصروف',facts.category_code);await value('الجهة المستفيدة',facts.payee_label);await value('العملة',facts.currency);await value('المبلغ','48٫01');await pickDate('تاريخ المصروف (القاهرة)',day);await value('وصف المصروف',facts.description);}
  async function prepareExpense(){await fillExpense();await click('مراجعة المصروف');expect(host.querySelector('.expense-review .billing-money')?.textContent).toBe(moneyText(facts.amount,facts.currency));}
- async function fillAd(kind:'base'|'adjustment',amount:string){await value('الحساب الإعلاني',account);await value('اليوم (القاهرة)',day);await value('نوع السجل',kind);await value('المبلغ',amount);if(kind==='adjustment')await value('سبب التسوية','platform_credit');}
+ async function fillAd(kind:'base'|'adjustment',amount:string){await value('الحساب الإعلاني',account);await pickDate('اليوم (القاهرة)',day);await value('نوع السجل',kind);await value('المبلغ',amount);if(kind==='adjustment')await value('سبب التسوية','platform_credit');}
  it.each(['owner','admin','marketing','sales','coordinator','teacher'] as const)('restricts navigation and service access for %s',async role=>{
   const me=actor(role),fetch=vi.fn(async()=>response(catalog));vi.stubGlobal('fetch',fetch);
   expect(canOpenPage(me,'expenses')).toBe(role==='owner'||role==='admin');expect(expenseGrant(me)).toBe(role==='owner'||role==='admin');expect(adGrant(me)).toBe(role==='owner');
@@ -180,11 +184,11 @@ describe('expense screen, proposed endpoints only',()=>{
  });
  it('focuses review, return, saved record and ad entry without positive tabindex',async()=>{
   const fetch=vi.fn(async(url:string,init?:RequestInit)=>url.endsWith('expense-categories')?response(catalog):url.endsWith('/accounts')?response(adCatalog):init?.method==='POST'?response({expense_id:id,version:1}):response(read()));vi.stubGlobal('fetch',fetch);await render();
-  expect(host.querySelector('.expense-screen')?.getAttribute('dir')).toBe('rtl');const date=field('تاريخ المصروف (القاهرة)') as HTMLInputElement;expect(date.dir).toBe('ltr');expect(date.required).toBe(true);expect(field('المبلغ')?.labels?.[0]?.textContent?.trim()).toMatch(/^المبلغ/);
+  expect(host.querySelector('.expense-screen')?.getAttribute('dir')).toBe('rtl');const dateValue=host.querySelector('button[data-date-field][aria-label="تاريخ المصروف (القاهرة)"] .date-field-value');expect(dateValue!.getAttribute('dir')).toBe('ltr');expect(host.querySelector('button[data-date-field][aria-label="تاريخ المصروف (القاهرة)"]')!.getAttribute('aria-required')).toBe('true');expect(field('المبلغ')?.labels?.[0]?.textContent?.trim()).toMatch(/^المبلغ/);
   await prepareExpense();expect(document.activeElement).toBe(host.querySelector('.expense-review h3'));await click('رجوع');expect(document.activeElement?.textContent).toBe('تسجيل مصروف جديد');await click('مراجعة المصروف');await click('حفظ المسودة');
   // قرار أحمد 7 ديسمبر 2026 (8:39 م): عنوان السجل هوية مش حالة — الحالة في شريط الحالة.
   expect(document.activeElement).toBe(host.querySelector('.expense-record h3'));expect(host.querySelector('.wahy-form-state.active')?.textContent).toBe('مسودة');expect(host.querySelector('.expense-record [role=alert]')).toBeNull();
-  await click('الصرف الإعلاني');expect(document.activeElement?.textContent).toBe('إدخال الصرف الإعلاني اليدوي');expect((field('اليوم (القاهرة)') as HTMLInputElement).dir).toBe('ltr');expect(Array.from(host.querySelectorAll<HTMLElement>('[tabindex]')).every(el=>el.tabIndex<=0)).toBe(true);expect(fetch.mock.calls.filter(([,i])=>i?.method==='POST')).toHaveLength(1);
+  await click('الصرف الإعلاني');expect(document.activeElement?.textContent).toBe('إدخال الصرف الإعلاني اليدوي');expect(host.querySelector('button[data-date-field][aria-label="اليوم (القاهرة)"] .date-field-value')!.getAttribute('dir')).toBe('ltr');expect(Array.from(host.querySelectorAll<HTMLElement>('[tabindex]')).every(el=>el.tabIndex<=0)).toBe(true);expect(fetch.mock.calls.filter(([,i])=>i?.method==='POST')).toHaveLength(1);
  });
  it('requests the selected inclusive period directly from Meta and shows missing days separately', async () => {
   const fetch = vi.fn(async (url: string) => {
@@ -199,8 +203,8 @@ describe('expense screen, proposed endpoints only',()=>{
   vi.stubGlobal('fetch', fetch);
   await render();
   await click('الصرف الإعلاني');
-  await value('من تاريخ', day);
-  await value('إلى تاريخ', '2020-01-03');
+  await pickDate('من تاريخ', day);
+  await pickDate('إلى تاريخ', '2020-01-03');
   await click('عرض تقرير Meta');
   expect(fetch).toHaveBeenCalledWith('/api/meta/spend/period?from=2020-01-01&to=2020-01-03',
     expect.objectContaining({method: 'GET'}));
@@ -312,6 +316,8 @@ describe('expense screen, proposed endpoints only',()=>{
 // QA 5 ديسمبر (بند 82): «مراجعة المصروف» كانت بتطلع رسالة واحدة لأربع احتمالات. كل حقل بقى له رسالته وعلامته.
 describe('expense review names the wrong field', () => {
   let host: HTMLDivElement, root: Root;
+  // رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: التاريخ بقى PICKER — بنفتح التقويم ونضغط اليوم زي الموظف.
+  const pickDate = async (label: string, iso: string) => { const t = host.querySelector<HTMLButtonElement>(`button[data-date-field][aria-label="${label}"]`); expect(t, label).toBeTruthy(); await pickDay(host, t!, iso); };
   beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); vi.stubGlobal('crypto', { randomUUID: () => key }); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
   afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
   const button = (label: string) => Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b => b.textContent === label)!;
@@ -336,7 +342,7 @@ describe('expense review names the wrong field', () => {
     expect(host.querySelector('[role=alert]')?.textContent).toContain('اختار تصنيف المصروف');
     expect(field('تصنيف المصروف')!.getAttribute('aria-invalid')).toBe('true');
     expect(field('المبلغ')!.getAttribute('aria-invalid')).toBeNull();
-    await value('تصنيف المصروف', facts.category_code); await value('الجهة المستفيدة', facts.payee_label); await value('العملة', 'USD'); await value('تاريخ المصروف (القاهرة)', day); await value('وصف المصروف', facts.description); await value('المبلغ', '0');
+    await value('تصنيف المصروف', facts.category_code); await value('الجهة المستفيدة', facts.payee_label); await value('العملة', 'USD'); await pickDate('تاريخ المصروف (القاهرة)', day); await value('وصف المصروف', facts.description); await value('المبلغ', '0');
     await act(async () => button('مراجعة المصروف').click());
     // قرار 7 ديسمبر 2026: رسالة خانة المبلغ بقت من moneyInputError المشتركة (زي فورم الدفع) بدل رسالة محلية عامة.
     // النص القديم «لازم يكون رقم أكبر من صفر» كان بيقول السبب الغلط لـ«1.234»؛ التأكيد على المعنى مش على صياغة قديمة.

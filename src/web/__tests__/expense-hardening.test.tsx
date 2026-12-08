@@ -8,6 +8,8 @@ import { SECTIONS, visibleItems } from '../shell/sections';
 import { canOpenPage,ledgerUiGrant,expenseUiGrant,manualAdUiGrant } from '../access';
 import { ROLE_GRANTS } from '../../contracts/permissions';
 import type { Me,Role } from '../api';
+import { pickDay } from './date-picker-helpers';
+
 const id='01ARZ3NDEKTSV4RRFFQ69G5FAV',account='01ARZ3NDEKTSV4RRFFQ69G5FAX',entry='01ARZ3NDEKTSV4RRFFQ69G5FAY',otherAccount='01ARZ3NDEKTSV4RRFFQ69G5FAZ',key='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',key2='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',day='2020-01-01';
 const actor=(role:Role,id='fictional-'+role):Me=>({user:{id,name:'تجريبي',username:'fake',role,totp_enabled:true,mfa_required:true},permissions:Object.keys(ROLE_GRANTS[role])});
 const facts:ExpenseFacts={category_code:'demo_operations',currency:'USD',amount:4801,expense_date:day,payee_label:'software_provider',description:'software_subscription',receipt_ref:null};
@@ -25,8 +27,10 @@ describe('expense hardening, fictional UI and proposed HTTP boundary',()=>{
  const button=(label:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===label);
  const click=async(label:string)=>{const b=button(label);expect(b).toBeDefined();expect(b!.disabled).toBe(false);await act(async()=>b!.click());};
  // الحقول بقت TextField/DateField: الليبل مش أبو الحقل، فبنوصل للحقل من الليبل (label.control).
+// رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: التاريخ بقى PICKER — بنفتح التقويم ونضغط اليوم زي الموظف.
+ const pickDate=async(label:string,iso:string)=>{const t=host.querySelector<HTMLButtonElement>(`button[data-date-field][aria-label="${label}"]`);expect(t,label).toBeTruthy();await pickDay(host,t!,iso);};
  async function set(label:string,value:string){const norm=(t:string|null|undefined)=>(t??'').replace('*','').trim();const l=Array.from(host.querySelectorAll('label')).find(e=>norm(e.textContent)===label)??Array.from(host.querySelectorAll('label')).find(e=>norm(e.textContent).startsWith(label));const el=(l as HTMLLabelElement|undefined)?.control ?? l?.querySelector<HTMLInputElement|HTMLSelectElement>('input,select');expect(el,label).toBeTruthy();const select=el instanceof HTMLSelectElement;await act(async()=>{Object.getOwnPropertyDescriptor(select?HTMLSelectElement.prototype:HTMLInputElement.prototype,'value')!.set!.call(el,value);el!.dispatchEvent(new Event(select?'change':'input',{bubbles:true}));});}
- async function reviewExpense(){await set('تصنيف المصروف',facts.category_code);await set('الجهة المستفيدة',facts.payee_label);await set('وصف المصروف',facts.description);await set('العملة','USD');await set('المبلغ','48.01');await set('تاريخ المصروف (القاهرة)',day);await click('مراجعة المصروف');}
+ async function reviewExpense(){await set('تصنيف المصروف',facts.category_code);await set('الجهة المستفيدة',facts.payee_label);await set('وصف المصروف',facts.description);await set('العملة','USD');await set('المبلغ','48.01');await pickDate('تاريخ المصروف (القاهرة)',day);await click('مراجعة المصروف');}
  const writes=(calls:[string,RequestInit?][])=>calls.filter(([,init])=>init?.method!=='GET');
  it('uses the actual finance navigation and owner/admin role, not the sales payment grant',async()=>{
   const fetch=vi.fn();vi.stubGlobal('fetch',fetch);
@@ -125,7 +129,7 @@ describe('expense hardening, fictional UI and proposed HTTP boundary',()=>{
  });
  it('keeps account currency explicit and the review as one amount, not an aggregate across accounts',async()=>{
   const fetch=vi.fn(async(url:string,init?:RequestInit)=>url.endsWith('/accounts')?response(adCatalog):url.endsWith('expense-categories')?response(catalog):response({entry_id:entry}));vi.stubGlobal('fetch',fetch);
-  await render();await click('الصرف الإعلاني');await set('الحساب الإعلاني',account);await set('اليوم (القاهرة)',day);await set('المبلغ','0.10');await set('الحساب الإعلاني',otherAccount);await click('مراجعة الصرف');
+  await render();await click('الصرف الإعلاني');await set('الحساب الإعلاني',account);await pickDate('اليوم (القاهرة)',day);await set('المبلغ','0.10');await set('الحساب الإعلاني',otherAccount);await click('مراجعة الصرف');
   const amounts=Array.from(host.querySelectorAll('.expense-review .billing-money'));expect(amounts.map(x=>x.textContent)).toEqual([moneyText(10,'USD')]);expect(writes(fetch.mock.calls)).toHaveLength(0);await click('تأكيد تسجيل الصرف');
   const posts=writes(fetch.mock.calls);expect(posts).toHaveLength(1);expect(JSON.parse(String(posts[0]?.[1]?.body))).toEqual({account_id:otherAccount,day,campaign_key:'account',currency:'USD',amount:10,kind:'base',reason_code:null,idempotency_key:key});expect(fetch.mock.calls.filter(([url])=>url.includes('/meta/')).map(([url,init])=>(init?.method??'GET')+' '+new URL(url,'https://x').pathname).every(c=>c==='GET /api/meta/spend/sync')).toBe(true);
  });

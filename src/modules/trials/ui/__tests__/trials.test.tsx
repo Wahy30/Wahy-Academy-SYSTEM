@@ -7,6 +7,7 @@ import { ROLE_GRANTS } from '../../../../contracts/permissions';
 import { formatInstant, todayInCairo } from '../../../../web/format';
 import { zonedToUtc, CAIRO_TZ, weekdayOf } from '../../../../shared/time';
 import type { Teacher } from '../../../teachers/ui/client';
+import { pickDay } from '../../../../web/__tests__/date-picker-helpers';
 import { Trials } from '../Trials';
 import { BookingForm } from '../BookingForm';
 import { TrialDetail } from '../TrialDetail';
@@ -64,7 +65,11 @@ describe('trial screens',()=>{
   const input=(name:string)=>field<HTMLInputElement>(name,'input');
   async function click(name:string){const b=button(name);expect(b).toBeDefined();const r0=rec,t0=rebookTab;await act(async()=>b!.click());if(rec!==r0||rebookTab!==t0)await rerender();}
   async function select(name:string,value:string){const el=field<HTMLSelectElement>(name,'select');await act(async()=>{el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));});}
-  async function fill(name:string,value:string){const el=input(name);await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(el,value);el.dispatchEvent(new Event('input',{bubbles:true}));});}
+  async function fill(name:string,value:string){
+    // رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: حقول تاريخ التجربة بقت PICKER — بنفتح التقويم ونختار اليوم.
+    const trig=[...host.querySelectorAll<HTMLButtonElement>('button[data-date-field]')].find(b=>(b.getAttribute('aria-label')??'')===name||(b.closest('label')?.textContent??'').includes(name));
+    if(trig&&/^\d{4}-\d{2}-\d{2}/.test(value)){await pickDay(host,trig,value.slice(0,10));return;}
+    const el=input(name);await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(el,value);el.dispatchEvent(new Event('input',{bubbles:true}));});}
   // م٤: الحالة بقت من المسار — التست بيمثّل الشل: بيمسك السجل/التاب الحاليين ويعيد الرندر بعده.
   let rec: string | undefined; let rebookTab = false;
   const el = () => <Trials me={actor} record={rec} rebook={rebookTab} onOpen={(id) => { rec = id; rebookTab = false; }} onCreate={() => { rec = 'new'; rebookTab = false; }} onRebook={(id) => { rec = id; rebookTab = true; }} onBack={() => { rec = undefined; rebookTab = false; }} />;
@@ -81,7 +86,11 @@ describe('trial screens',()=>{
     await render('owner');expectArabicControlNames(host,6);
     await click('حجز تجربة');expectArabicControlNames(host,6);
     await prepareBooking();await loadSlot();
-    expect(host.querySelector('input[type="number"][min="0"]')).not.toBeNull();expectArabicControlNames(host,8);
+    expect(host.querySelector('input[type="number"][min="0"]')).not.toBeNull();
+    // حقول تاريخ التجربة لازم تكون تقويم عربي — على النسخة القديمة العدد صفر.
+    expect(host.querySelectorAll('button[data-date-field]').length).toBeGreaterThan(0);
+    // ومفيش كتابة يدوية في حقول تاريخ التجربة — القديم كان input[type=date].
+    expect([...host.querySelectorAll<HTMLInputElement>('.date-field input')].filter(i=>i.type!=='time'&&i.type!=='hidden')).toHaveLength(0);expectArabicControlNames(host,8);
     await click('رجوع للتجارب');await click('فتح التجربة');
     expectArabicControlNames(host,0);
     await click('إلغاء التجربة');expect(host.querySelector('dialog[open]')).not.toBeNull();expectArabicControlNames(host,0);

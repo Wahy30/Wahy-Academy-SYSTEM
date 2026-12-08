@@ -14,6 +14,7 @@ import type { ConflictAction, ConflictQuery, ConflictSubscription, LessonConflic
 import { me, sig, response, transport, without, fakeBackend, urlPath } from './fixtures';
 import { otherTeacher } from './fixtures.booking';
 import { now, open, context, at, makeupAt, makeup, regenerate, dismiss, made, dismissed, cancelled, makeupLesson, privateNote } from './fixtures.conflicts';
+import { pickDateTime } from '../../../../web/__tests__/date-picker-helpers';
 const actor=me(),q=defaultConflicts(),bad={status:500,code:'internal'};
 const req=(c:LessonConflict,a:ConflictAction,s:ConflictSubscription|undefined=context)=>conflictRequest(c,a,s,[otherTeacher],now);
 afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();});
@@ -174,14 +175,14 @@ describe('conflict DOM gates, display and input handling',()=>{
     vi.spyOn(client,'conflictSubscription').mockResolvedValue(context);vi.spyOn(client,'conflictTeachers').mockResolvedValue([otherTeacher]);const send=vi.fn();
     await render(<ConflictResolutionForm me={actor} conflict={open} kind="makeup" locked={false} onSubmit={send} onCancel={vi.fn()}/>);
     expect(button('تأكيد الحل')?.disabled).toBe(true);await submit();expect(send).not.toHaveBeenCalled();
-    const input=host.querySelector<HTMLInputElement>('input[type=datetime-local]')!;await set(input,'2026-12-04T15:00');
+    await pickDateTime(host,host.querySelector<HTMLButtonElement>('button[data-date-field]')!,'2026-12-04T15:00');
     expect(button('تأكيد الحل')?.disabled).toBe(false);await set(host.querySelector('select')!,otherTeacher.id);await click('تأكيد الحل');
     expect(send).toHaveBeenCalledWith({...makeup,teacher_id:otherTeacher.id},context,[otherTeacher]);
   });
   it('makeup hides optional teacher and never loads directory without teacher permission',async()=>{
     vi.spyOn(client,'conflictSubscription').mockResolvedValue(context);const t=vi.spyOn(client,'conflictTeachers'),send=vi.fn();
     await render(<ConflictResolutionForm me={without(actor,'teachers.read')} conflict={open} kind="makeup" locked={false} onSubmit={send} onCancel={vi.fn()}/>);
-    expect(t).not.toHaveBeenCalled();expect(host.querySelector('select')).toBeNull();await set(host.querySelector<HTMLInputElement>('input')!,'2026-12-04T15:00');await click('تأكيد الحل');expect(send).toHaveBeenCalledWith(makeup,context,[]);
+    expect(t).not.toHaveBeenCalled();expect(host.querySelector('select')).toBeNull();await pickDateTime(host,host.querySelector<HTMLButtonElement>('button[data-date-field]')!,'2026-12-04T15:00');await click('تأكيد الحل');expect(send).toHaveBeenCalledWith(makeup,context,[]);
   });
   it('locked dismiss form cannot be submitted by forced event',async()=>{
     const send=vi.fn();await render(<ConflictResolutionForm me={actor} conflict={open} kind="dismiss" locked onSubmit={send} onCancel={vi.fn()}/>);

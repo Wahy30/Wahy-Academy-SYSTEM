@@ -41,7 +41,7 @@ export function NameText({ children }: { children: ReactNode }) {
   return <bdi dir="auto">{text}</bdi>;
 } // '[REDACTED]' = القيمة المخزنة لأسرة اتمسحت بطلب (Gemini 78)
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-export function DataTable({children,label,mobileCards=false,embedded=false}:{children:ReactNode;label:string;mobileCards?:boolean;embedded?:boolean}){const className=mobileCards?'screen-table-scroll mobile-cards':'screen-table-scroll';const listLayout=useContext(ListLayoutCtx);const table=<table aria-label={label} data-density={listLayout?'list':undefined}>{children}</table>;return embedded?<div className={className}>{table}</div>:<TableScroll label={label} className={className}>{table}</TableScroll>;}
+export function DataTable({children,label,mobileCards=false,embedded=false,contentSized=false}:{children:ReactNode;label:string;mobileCards?:boolean;embedded?:boolean;contentSized?:boolean}){const className=mobileCards?'screen-table-scroll mobile-cards':'screen-table-scroll';const listLayout=useContext(ListLayoutCtx);const table=<table aria-label={label} data-density={listLayout?'list':undefined} data-sizing={contentSized?'content':undefined}>{children}</table>;return embedded?<div className={className}>{table}</div>:<TableScroll label={label} className={className}>{table}</TableScroll>;}
 export function FilterBar({ children }: { children: ReactNode }) { return <div className="screen-filters">{children}</div>; }
 /** درجات معنى واحد لكل السيستم (قرار 7 ديسمبر 2026): أخضر = شغال/خلص · أصفر = محتاج انتباه · أحمر = ملغي/مرفوض · تيل = حالة خاصة · رمادي = محايد/لسه. */
 export type { BadgeTone } from './status/tones';

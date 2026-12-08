@@ -42,7 +42,7 @@ it('توزيع أعمدة قايمة الفواتير بالمحتوى في ال
   const styles = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
   // طلب أحمد 7 ديسمبر 2026: كل عمود بعرض محتواه، والزيادة كلها للعمود المعلَّم `.lv-grow`.
   // `table-layout: auto` جزء من القاعدة: مع `fixed` أي `width: 1%` بتطلع ١٪ حرفيًا فالعمود بيتفعّص.
-  expect(list).toMatch(/\.lv-table\[data-sizing="content"\]\s*\{\s*table-layout:\s*auto/);
+  expect(list).toMatch(/table\[data-sizing="content"\]\s*\{\s*table-layout:\s*auto/);
   expect(list).toMatch(/th:not\(\.lv-grow\):not\(\.lv-check\)\s*\{\s*width:\s*1%/);
   expect(list).toMatch(/thead th\.lv-grow\s*\{\s*width:\s*auto/);
   expect(list).toMatch(/tbody td:not\(\.lv-grow\)\s*\{\s*white-space:\s*nowrap/);
@@ -53,7 +53,10 @@ it('الجدول ما بيتحوّلش لعرض بالمحتوى غير لما �
   const src = readFileSync(new NodeURL('../list/ListView.tsx', import.meta.url), 'utf8');
   expect(src).toMatch(/grow\?:\s*boolean/);
   expect(src).toMatch(/const contentSized = columns\.some\(c => c\.grow\)/);
-  expect(src).toMatch(/data-sizing=\{contentSized\?'content':undefined\}/);
+  // الترحيل على المسار المشترك: ListView بتمرّر العلم للـadapter، و`DataTable` هي اللي بتحط `data-sizing` على الجدول.
+  expect(src).toMatch(/contentSized=\{contentSized\}/);
+  const comp = readFileSync(new NodeURL('../components.tsx', import.meta.url), 'utf8');
+  expect(comp).toMatch(/data-sizing=\{contentSized\?'content':undefined\}/);
 });
 it('رأس الجدول الثابت بيلتصق بـ0 جوه حاويته، مش بإزاحة ثابتة تحت شريط الصفحة (QA 5 ديسمبر)', () => {
   const styles = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../list/list.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../control-panel.css', import.meta.url), 'utf8');

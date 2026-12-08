@@ -72,6 +72,16 @@ describe('revenue series chart', () => {
     expect(host.querySelectorAll('[data-total]')).toHaveLength(0);
     expect(host.querySelectorAll('.chart-currency')).toHaveLength(2);
   });
+  it('عملة ناقصة شهر واحد ما بتعرضش مجموع كامل: «مش متاح» مش رقم جزئي', async () => {
+    // الشهر الأول فيه EGP بس (USD مش موجود) → مجموع USD لازم يبقى «مش متاح»، ومجموع EGP يفضل رقم.
+    const partial = { ...twoMonths, months: [{ month: '2026-11', recorded: true, currencies: [{ currency: 'EGP' as const, gross_received: 0, refunded: 0, refunded_from_credit: 0, reversed_cash: 0, reversed_to_credit: 0, net: 0 }] }, ...twoMonths.months.slice(1)] } as RevenueSeries;
+    await render(<RevenueSeriesChart series={partial} />);
+    const usd = host.querySelector('[data-total=USD]')!;
+    expect(usd.getAttribute('data-value')).toBe('');
+    expect(usd.textContent).toContain('مش متاح');
+    const egp = host.querySelector('[data-total=EGP]')!;
+    expect(egp.getAttribute('data-value')).toBe('0');
+  });
   it('one line chart per currency, table matches, unrecorded months غير متاح', async () => {
     await render(<RevenueSeriesChart series={series} />);
     expect(host.querySelectorAll('[data-currency]')).toHaveLength(2); expect(host.querySelectorAll('svg')).toHaveLength(2);

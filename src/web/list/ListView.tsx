@@ -44,7 +44,7 @@ export type ListViewProps<T> = {
   /** Expanded details occupy a separate non-selectable row spanning the actual visible columns. */
   rowDetail?: (row:T)=>ReactNode;
   /** Legacy table presentation adapter; ListView still owns every row and cell. Used only in non-compact layouts. */
-  tableAdapter?: ComponentType<{ label: string; mobileCards: boolean; children: ReactNode }>;
+  tableAdapter?: ComponentType<{ label: string; mobileCards: boolean; contentSized?: boolean; children: ReactNode }>;
 };
 
 /** الافتراضي: ليست على الكمبيوتر وكانبان على الموبايل — نفس المكوّن، القرار على عرض الشاشة. */
@@ -146,7 +146,7 @@ export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, 
   // التوزيع بالمحتوى بيتفعّل بس لما القايمة بتعلن عمود مرن — القوايم التانية زي ما هي بالحرف.
   const contentSized = columns.some(c => c.grow);
   return tableLayout === 'compact' ? <CompactListTable label={label} contentSized={contentSized}>{content}</CompactListTable>
-    : <TableAdapter label={label} mobileCards={responsive}>{content}</TableAdapter>;
+    : <TableAdapter label={label} mobileCards={responsive} contentSized={contentSized}>{content}</TableAdapter>;
 }
 
 function CompactListTable({label,children,contentSized}:{label:string;children:ReactNode;contentSized?:boolean}){const listLayout=useContext(ListLayoutCtx);return <TableScroll label={label} className="list-view" view="list"><table className="lv-table" aria-label={label} data-sizing={contentSized?'content':undefined} data-density={listLayout?'list':undefined}>{children}</table></TableScroll>;}

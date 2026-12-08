@@ -255,14 +255,14 @@ main table.lv-table { overflow: visible; }
    `table-layout: auto` جزء من القاعدة نفسها: مع `fixed` أي `width: 1%` بتبقى ١٪ حرفيًا (15.85px على 1585)
    فالعمود بيتفعّص بدل ما ياخد عرض محتواه — وده اللي كان بيحصل قبل كده.
    البوابة `data-sizing="content"` على الجدول نفسه: أي ليست ما حدّدتش عمود مرن ما بتتأثرش (زي ما هي بالحرف). */
-.lv-table[data-sizing="content"] { table-layout: auto; }
-.lv-table[data-sizing="content"] thead th:not(.lv-grow):not(.lv-check) { width: 1%; }
-.lv-table[data-sizing="content"] thead th.lv-grow { width: auto; }
-.lv-table[data-sizing="content"] tbody td:not(.lv-grow) { white-space: nowrap; }
+table[data-sizing="content"] { table-layout: auto; }
+table[data-sizing="content"] thead th:not(.lv-grow):not(.lv-check) { width: 1%; }
+table[data-sizing="content"] thead th.lv-grow { width: auto; }
+table[data-sizing="content"] tbody td:not(.lv-grow) { white-space: nowrap; }
 /* قرار أحمد 7 ديسمبر 2026 (بعد قياس 1100×810: 31px سكرول أفقي): العمود المرن بيلف بدل ما يدفع الجدول برّه.
    باقي الأعمدة سطر واحد (القاعدة اللي فوق). `overflow-wrap: anywhere` بيخلّي أقل عرض للعمود المرن أصغر من أطول كلمة،
    فالعمود بياخد الباقي لما يكون فيه مساحة (797px على 1600) وبيضغط لما ما يكونش (صفر سكرول على 1100). */
-.lv-table[data-sizing="content"] tbody td.lv-grow { white-space: normal; overflow-wrap: anywhere; }
+table[data-sizing="content"] tbody td.lv-grow { white-space: normal; overflow-wrap: anywhere; }
 .list-view[data-view="list"] { max-inline-size: 100%; overscroll-behavior-x: contain; scrollbar-color: var(--border-strong) transparent; }
 .list-view[data-view="list"]:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 .lv-scroll-hint { margin: .2rem 0; color: var(--muted); font-size: .75rem; }

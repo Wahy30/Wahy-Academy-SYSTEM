@@ -6,6 +6,7 @@ import { Icon } from './icons';
 import { groupIconSrc, PAGE_ICONS, pageLabel } from './Navigation';
 import { SECTIONS, visibleItems } from './shell/sections';
 import { OwnerDashboard, canSeeOwnerDashboard } from './OwnerDashboard';
+import { PageHeader } from './components';
 import type { PageArgs } from './App';
 
 // الرئيسية: أرقام سريعة من نفس الـ API بنفس صلاحيات الحساب، واختصارات للشغل اليومي.
@@ -46,7 +47,8 @@ function SectionCards({ me, onNavigate }: { me: Me; onNavigate: (page: Page) => 
 }
 
 export function Home({ me, onNavigate }: { me: Me; onNavigate: (page: Page, args?: PageArgs) => void }) {
-  return <><SectionCards me={me} onNavigate={onNavigate} />{canSeeOwnerDashboard(me) ? <OwnerDashboard me={me} onNavigate={onNavigate} /> : <StaffHome me={me} onNavigate={onNavigate} />}</>;
+  // عيب 8 ديسمبر: الرئيسية كانت الشاشة الوحيدة اللي مالهاش هيدر — العنوان في نص الشاشة جوه الهيرو.
+  return <div className="home-page"><PageHeader /><SectionCards me={me} onNavigate={onNavigate} />{canSeeOwnerDashboard(me) ? <OwnerDashboard me={me} onNavigate={onNavigate} /> : <StaffHome me={me} onNavigate={onNavigate} />}</div>;
 }
 function StaffHome({ me, onNavigate }: { me: Me; onNavigate: (page: Page) => void }) {
   const [tiles] = useState(() => tilesFor(me));
@@ -61,7 +63,7 @@ function StaffHome({ me, onNavigate }: { me: Me; onNavigate: (page: Page) => voi
   const shown = (v: number | null | undefined, key: string) => v === undefined ? '…' : v === null ? '' : v >= (key === 'tasks' ? 30 : LIMIT) ? `+${v}` : String(v);
   return <div className="home">
     <section className="home-hero">
-      <div><h1>أهلًا {me.user.name}</h1><p>{ROLE_LABELS[me.user.role]} · ده ملخص سريع لشغل الأكاديمية النهارده.</p></div>
+      <div><h2 className="home-hero-title">أهلًا {me.user.name}</h2><p>{ROLE_LABELS[me.user.role]} · ده ملخص سريع لشغل الأكاديمية النهارده.</p></div>
       <div className="home-date"><strong>{date}</strong><span>بتوقيت القاهرة</span></div>
     </section>
     {tiles.length > 0 && <section className="kpi-grid" aria-label="أرقام سريعة">{tiles.map(t => <button type="button" key={t.key} className="kpi" onClick={() => onNavigate(t.page)}>

@@ -80,7 +80,7 @@ export function OwnerDashboard({ me, onNavigate }: { me: Me; onNavigate: Nav }) 
 
   return <div className="owner-dash">
     <section className="home-hero dash-hero">
-      <div><h1>أهلًا {me.user.name}</h1><p>{ROLE_LABELS[me.user.role]} · ملخص كل أقسام الأكاديمية. كل بطاقة بتفتح شاشة تفاصيلها بنفس الرقم.</p></div>
+      <div><h2 className="home-hero-title">أهلًا {me.user.name}</h2><p>{ROLE_LABELS[me.user.role]} · ملخص كل أقسام الأكاديمية. كل بطاقة بتفتح شاشة تفاصيلها بنفس الرقم.</p></div>
       <div className="home-date"><strong>{date}</strong><span>بتوقيت القاهرة</span></div>
     </section>
 

@@ -190,8 +190,9 @@ table > tbody > tr { counter-increment: row; }
 
 /* ---------- الرئيسية ---------- */
 .home { display: grid; gap: 1.5rem; max-width: 90rem; }
+.home-page { display: grid; gap: 1.5rem; max-width: 90rem; }
 .home-hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.6rem 1.8rem; border-radius: 18px; color: var(--c-on-primary); background: radial-gradient(600px 300px at 0% 0%, color-mix(in srgb, var(--gold) 25%, transparent) 0, transparent 70%), linear-gradient(135deg, var(--wahy-container) 0, var(--wahy-primary) 100%); box-shadow: var(--shadow); }
-.home-hero h1 { color: var(--c-on-primary); font-size: 1.6rem; margin: 0 0 .25rem; }
+.home-hero :is(h1, h2), .home-hero-title { color: var(--c-on-primary); font-size: 1.6rem; margin: 0 0 .25rem; }
 .home-hero p { margin: 0; color: var(--c-paid-border); }
 .home-date { background: color-mix(in srgb, var(--c-on-primary) 10%, transparent); border: 1px solid color-mix(in srgb, var(--c-on-primary) 15%, transparent); border-radius: 12px; padding: .6rem 1rem; text-align: center; min-width: 9rem; }
 .home-date strong { display: block; font-size: 1.05rem; }

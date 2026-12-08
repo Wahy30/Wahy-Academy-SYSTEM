@@ -1,6 +1,6 @@
 {
-  "frozen_at": "ccf2ad6b9600",
-  "max": 21,
+  "frozen_at": "48afd6ad",
+  "max": 20,
   "note": "شاشات لسه بتستورد disabled-reason مباشرة (ReasonedButton/reasonAttrs) بدل ActionButton. القايمة بتنزل بس، وكل اسم معاه سبب وجوده.",
   "files": [
     {
@@ -25,10 +25,6 @@
     },
     {
       "path": "src/modules/billing/ui/LedgerReports.tsx",
-      "reason": "مش منقول بعد — مستني السيرفر يبعت actions للشاشة دي"
-    },
-    {
-      "path": "src/modules/billing/ui/PaymentForm.tsx",
       "reason": "مش منقول بعد — مستني السيرفر يبعت actions للشاشة دي"
     },
     {

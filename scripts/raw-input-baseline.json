@@ -1,6 +1,6 @@
 {
-  "frozen_at": "ccf2ad6b9600",
-  "max": 59,
+  "frozen_at": "48afd6ad",
+  "max": 58,
   "note": "قايمة متجمّدة لملفات الشاشات (بما فيها مجلدات ui الفرعية) اللي لسه بتكتب <input> خام. بتنزل بس. الرقم جنب كل ملف هو عدد المدخلات الخام فيه، وبيتأكد منه السكربت.",
   "files": [
     {
@@ -9,7 +9,7 @@
     },
     {
       "path": "src/modules/billing/ui/ExchangeRates.tsx",
-      "inputs": 4
+      "inputs": 1
     },
     {
       "path": "src/modules/billing/ui/ExpenseList.tsx",
@@ -25,7 +25,7 @@
     },
     {
       "path": "src/modules/billing/ui/LedgerAccounts.tsx",
-      "inputs": 4
+      "inputs": 3
     },
     {
       "path": "src/modules/billing/ui/LedgerReports.tsx",
@@ -40,10 +40,6 @@
       "inputs": 1
     },
     {
-      "path": "src/modules/billing/ui/PaymentForm.tsx",
-      "inputs": 7
-    },
-    {
       "path": "src/modules/billing/ui/Payroll.tsx",
       "inputs": 4
     },
@@ -53,7 +49,7 @@
     },
     {
       "path": "src/modules/billing/ui/Staff.tsx",
-      "inputs": 4
+      "inputs": 3
     },
     {
       "path": "src/modules/billing/ui/StaffPayroll.tsx",

@@ -1,6 +1,6 @@
 {
   "frozen_at": "local",
-  "max": 51,
+  "max": 50,
   "note": "قايمة متجمّدة لملفات الشاشات اللي لسه بتكتب <input> خام. بتنزل بس. الرقم جنب كل ملف هو عدد المدخلات الخام فيه، وبيتأكد منه السكربت.",
   "files": [
     {
@@ -110,10 +110,6 @@
     {
       "path": "src/modules/families/ui/FamilyForm.tsx",
       "inputs": 10
-    },
-    {
-      "path": "src/modules/families/ui/FamilyPhase2.tsx",
-      "inputs": 1
     },
     {
       "path": "src/modules/families/ui/FamilyQualification.tsx",

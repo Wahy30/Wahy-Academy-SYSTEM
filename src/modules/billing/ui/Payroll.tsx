@@ -1,5 +1,6 @@
 import './billing.css';
 import { REASON_TEXT } from '../../../shared/reason-text';
+import { RETRY_LABEL, registeredText } from '../../../shared/error-text';
 import { useRef,useState,type FormEvent,type ReactNode } from 'react';
 import { useFinanceHeadingFocus } from './useFinanceHeadingFocus';
 
@@ -25,7 +26,7 @@ function useLoad<T>(key:string|null,load:(signal:AbortSignal)=>Promise<T>){
   return useResource<Load<T>>(key,async s=>{try{return {kind:'data',data:await load(s)};}catch(e){if(e instanceof NoLinkedTeacher)return {kind:'not_teacher'};if(unavailable(e))return {kind:'unavailable'};throw e;}});
 }
 function data<T>(r:Resource<Load<T>>):T|undefined{return r.status==='ready'&&r.data.kind==='data'?r.data.data:undefined;}
-function Unavailable({retry,children}:{retry?:()=>void;children?:ReactNode}){return <div className="payroll-unavailable" role="alert"><strong>مش متاح حاليًا</strong><p>{children??'مش قادرين نحمّل بيانات المرتبات دلوقتي. جرّب تحديث الصفحة، ولو المشكلة فضلت المالك هو اللي يقدر يراجع صلاحيتك.'}</p>{retry&&<button type="button" className="billing-secondary" onClick={retry}>تحديث البيانات</button>}</div>;}
+function Unavailable({retry,children}:{retry?:()=>void;children?:ReactNode}){return <div className="payroll-unavailable" role="alert"><strong>مش متاح حاليًا</strong><p>{children??registeredText('payroll_unavailable')}</p>{retry&&<button type="button" className="billing-secondary" onClick={retry}>{RETRY_LABEL}</button>}</div>;}
 function Result<T>({resource,reload,children}:{resource:Resource<Load<T>>;reload:()=>void;children:(v:T)=>ReactNode}){
   if(resource.status==='error')return <ErrorState message={resource.message} retry={reload}/>;
   if(resource.status!=='ready')return <LoadingState/>;

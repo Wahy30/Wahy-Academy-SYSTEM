@@ -14,6 +14,7 @@ import { canLoadStaff, staffList, listFamilies, inFamilyScope } from '../../fami
 import { listTeachers } from '../../teachers/ui/client';
 import { validAssignee } from './client';
 import { Pager } from '../../../web/control-panel/Pager';
+import { TextField } from '../../../web/form';
 
 interface FieldProps {me:Me;value:string;onChange:(value:string)=>void;busy:boolean}
 interface Choice {id:string;name:string}
@@ -33,7 +34,7 @@ export function AssigneeField({me,scope,value,onChange,busy}:FieldProps&{scope:T
     {allowed&&resource.status==='ready'&&<ChoiceSelect label="اختيار المسؤول" choices={candidates} value={value} onChange={onChange} busy={busy}/>}
     {allowed&&resource.status==='loading'&&<LoadingState/>}
     {allowed&&resource.status==='error'&&<ErrorState message={resource.message} retry={busy?undefined:reload}/>}
-    <label>مرجع حساب المسؤول<input dir="ltr" autoComplete="off" maxLength={128} value={value} disabled={busy} onChange={e=>onChange(e.target.value.trim())}/></label>
+    <TextField label="مرجع حساب المسؤول" dir="ltr" autoComplete="off" maxLength={128} value={value} disabled={busy} reason={busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} onChange={v=>onChange(v.trim())} />
     <button className="link" type="button" disabled={busy} onClick={()=>onChange(me.user.id)}>اختيار حسابي</button>
     {!allowed&&<p className="hint">استخدم مرجع حساب الموظف أو اختار حسابك. صلاحية دليل المستخدمين زي ما هي.</p>}
     <p className="hint">السيستم بيتحقق من نشاط الحساب وصلاحية استلام المهمة.</p>
@@ -52,7 +53,7 @@ export function FamilyField({me,value,onChange,busy,contact}:FieldProps&{contact
         prevReason={busy?'الطلب شغال دلوقتي.':null} nextReason={busy?'الطلب شغال دلوقتي.':'مفيش أسر تانية في البحث ده.'}
         onPrev={()=>setCursors(c=>c.slice(0,-1))} onNext={()=>{const next=resource.data.next_cursor;if(next)setCursors(c=>[...c,next]);}} />
     </>}
-    <label>مرجع الأسرة<input dir="ltr" value={value} disabled={busy} autoComplete="off" maxLength={26} onChange={e=>onChange(e.target.value.trim())}/></label>
+    <TextField label="مرجع الأسرة" dir="ltr" autoComplete="off" maxLength={26} value={value} disabled={busy} reason={busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} onChange={v=>onChange(v.trim())} />
     {contact&&<p className="hint">مهام التواصل مش متاحة للأسر اللي طلبت عدم التواصل.</p>}
   </div>;
 }
@@ -63,6 +64,6 @@ export function TeacherField({me,value,onChange,busy}:FieldProps){
     {resource.status==='loading'&&<LoadingState/>}
     {resource.status==='error'&&<ErrorState message={resource.message} retry={busy?undefined:reload}/>}
     {resource.status==='ready'&&<ChoiceSelect label="اختيار المدرس" choices={choices} value={value} onChange={onChange} busy={busy}/>}
-    <label>مرجع المدرس<input dir="ltr" value={value} disabled={busy} autoComplete="off" maxLength={26} onChange={e=>onChange(e.target.value.trim())}/></label>
+    <TextField label="مرجع المدرس" dir="ltr" autoComplete="off" maxLength={26} value={value} disabled={busy} reason={busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} onChange={v=>onChange(v.trim())} />
   </div>;
 }

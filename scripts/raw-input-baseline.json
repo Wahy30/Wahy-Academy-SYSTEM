@@ -1,6 +1,6 @@
 {
   "frozen_at": "local",
-  "max": 56,
+  "max": 53,
   "note": "قايمة متجمّدة لملفات الشاشات اللي لسه بتكتب <input> خام. بتنزل بس. الرقم جنب كل ملف هو عدد المدخلات الخام فيه، وبيتأكد منه السكربت.",
   "files": [
     {
@@ -64,10 +64,6 @@
       "inputs": 3
     },
     {
-      "path": "src/modules/conversations/ui/Broadcasts.tsx",
-      "inputs": 2
-    },
-    {
       "path": "src/modules/conversations/ui/RespondioConnection.tsx",
       "inputs": 4
     },
@@ -85,10 +81,6 @@
     },
     {
       "path": "src/modules/core/ui/BackupSettings.tsx",
-      "inputs": 2
-    },
-    {
-      "path": "src/modules/core/ui/ConfigGroup.tsx",
       "inputs": 2
     },
     {
@@ -189,10 +181,6 @@
     },
     {
       "path": "src/modules/subscriptions/ui/SubscriptionList.tsx",
-      "inputs": 3
-    },
-    {
-      "path": "src/modules/tasks/ui/TaskFields.tsx",
       "inputs": 3
     },
     {

@@ -12,6 +12,7 @@ import { useConfirm } from '../../../web/dialog';
 import { blockText, templateLabel, useAct, type Template, items } from './shared';
 import './conversations.css';
 import { RefreshButton } from '../../../web/actions/RefreshButton';
+import { TextField } from '../../../web/form';
 // مقياس 7 ديسمبر: مسودة محايد · اتوافق تيل · بتتبعت أصفر · خلصت أخضر · اتلغت أحمر.
 const BROADCAST_TONES: Record<string, 'neutral' | 'info' | 'warning' | 'success' | 'danger'> = { draft: 'neutral', approved: 'info', sending: 'warning', done: 'success', cancelled: 'danger' };
 
@@ -69,9 +70,9 @@ export function Broadcasts({ me }: { me: Me }) {
         <ul className="convo-list">{items(segs.resource.data).map(s => <li key={s.id}><b>{s.name}</b> · {s.filter_label}{typeof s.params.stage_key === 'string' && stages.resource.status === 'ready' && `: ${stages.resource.data.find(l => l.key === s.params.stage_key)?.label ?? s.params.stage_key}`}
           {approver && <button type="button" className="link" disabled={busy} onClick={async () => { if (await ask({ title: 'حذف الشريحة؟', body: s.name, confirmLabel: 'حذف' })) void act('DELETE', '/conversations/segments/' + encodeURIComponent(s.id), {}, 'اتحذفت الشريحة.'); }}>حذف</button>}</li>)}</ul>)}
       <form ref={segFormRef} noValidate className="convo-send" onSubmit={(e) => { if (!f || !name.trim()) { e.preventDefault(); focusSegment(); return; } void createSegment(e); }}>
-        <label>اسم الشريحة<input value={name} maxLength={80} required disabled={busy} onChange={e => setName(e.target.value)} /></label>
+        <TextField label="اسم الشريحة" value={name} maxLength={80} required disabled={busy} reason={busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} onChange={setName} />
         <label>الفلتر<select value={filter} required disabled={busy} onChange={e => setFilter(e.target.value)}><option value="">اختار</option>{filters.map(x => <option key={x.key} value={x.key}>{x.label}</option>)}</select></label>
-        {f?.params.includes('days') && <label>عدد الأيام{days.trim() ? ` (${days.trim()})` : ''}<input dir="ltr" type="number" min={1} max={365} value={days} required disabled={busy} onChange={e => setDays(e.target.value)} /></label>}
+        {f?.params.includes('days') && <TextField label={'عدد الأيام' + (days.trim() ? ` (${days.trim()})` : '')} dir="ltr" type="number" min={1} max={365} value={days} required disabled={busy} reason={busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} onChange={setDays} />}
         {f?.params.includes('stage_key') && <label>المرحلة<select value={stage} required disabled={busy} onChange={e => setStage(e.target.value)}><option value="">اختار</option>{stages.resource.status === 'ready' && stages.resource.data.map(l => <option key={l.key} value={l.key}>{l.label}</option>)}</select></label>}
         {/* B8-11: أول شرط ناقص بس. */}
         {segmentReason && <DisabledReason id="segment-reason">{segmentReason}</DisabledReason>}

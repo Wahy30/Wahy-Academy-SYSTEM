@@ -1,4 +1,4 @@
-import { NumRange } from '../components';
+import { LabelSelect, NumRange } from '../components';
 // disabled-reason: props factory — الملف بيرجّع props بس؛ السطر الظاهر بيترندر في ControlPanel.tsx:80,127-128.
 import { reasonAttrs } from '../disabled-reason';
 import type { ExportInfo } from './types';
@@ -39,7 +39,7 @@ export function panelPagerButtonProps(pager: PagerInfo, direction: 'prev' | 'nex
   return { 'aria-label': previous ? text.previous : text.next, disabled: !enabled, ...reasonAttrs(reason ?? null, reasonId), onClick: () => { if (enabled) (previous ? pager.onPrev : pager.onNext)(); } };
 }
 export function PanelGroupingSelect({ grouping }: { grouping: NonNullable<PanelConfig['grouping']> }) {
-  return <select value={grouping.value} onChange={event => grouping.onChange(event.target.value)}>
-    {grouping.options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-  </select>;
+  // ٨ ديسمبر ٢٠٢٦: `bare` لأن الليبل مش ظاهر في الشريط — الاسم على `aria-label` من `text.grouping`.
+  return <LabelSelect bare label={text.grouping} allowEmpty={false} value={grouping.value}
+    onChange={grouping.onChange} options={grouping.options.map(o => ({ key: o.value, label: o.label }))} />;
 }

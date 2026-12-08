@@ -120,13 +120,6 @@ dl { margin: 0; }
 .login-card h1 { font-size: 1.45rem; margin: 0; }
 .login-card button[type=submit] { min-height: 46px; font-size: 1rem; margin-top: .25rem; }
 .login-card input { min-height: 46px; }
-/* زرار عين جوه حقل كلمة السر (طلب المالك ٨ ديسمبر ٢٠٢٦): الحقل بيحجز مساحة الزرار على يمينه،
-   والحقل نفسه LTR (الباسورد ASCII) فآخر النص على اليمين — يعني النص بيفضل متحاذي مع حقل اسم المستخدم
-   على الشمال، والزرار في المساحة الفاضية من غير ما يغطّي حاجة. */
-.login-password { position: relative; display: block; }
-.login-password input { width: 100%; padding-right: 2.9rem; }
-.login-password-reveal { position: absolute; top: 50%; right: .3rem; translate: 0 -50%; display: inline-flex; align-items: center; justify-content: center; inline-size: 2.4rem; block-size: 2.4rem; min-height: 0; min-width: 0; padding: 0; border: 0; border-radius: var(--radius); background: transparent; box-shadow: none; color: var(--ink-2); }
-.login-password-reveal:hover:not(:disabled), .login-password-reveal:active:not(:disabled) { background: var(--brand-soft); color: var(--brand); box-shadow: none; transform: none; }
 .logo { width: 120px; margin: 0 auto; }
 .enroll { display: grid; gap: .5rem; text-align: start; }
 

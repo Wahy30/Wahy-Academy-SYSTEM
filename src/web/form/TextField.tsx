@@ -44,6 +44,14 @@ type TextFieldBase = {
   onBlur?: () => void;
   /** مرجع مباشر على `<input>` نفسه — للفوكس على الحقل الغلط عند الخطأ. */
   inputRef?: Ref<HTMLInputElement>;
+  /** 'inline' = الليبل بيلف الحقل (شريط فلتر/حوار) — نفس ماركب الشاشة القديم بالحرف. */
+  layout?: 'stacked' | 'inline';
+  /** كلاس على نص الليبل نفسه. */
+  labelClassName?: string;
+  /** سمات إضافية على عنصر `<input>` نفسه — للسمات اللي التستات أو المتصفح بيدوروا عليها (`data-*`). */
+  inputAttrs?: Record<string, string | undefined>;
+  /** عنصر جوّه الحقل في آخره (زرار «إظهار» في حقل كلمة السر) — الكومبوننت بيملك مكانه، الشاشة بتملك شكله. */
+  trailing?: ReactNode;
 };
 
 /**
@@ -65,18 +73,19 @@ export type TextFieldProps = ReadOnlyTextFieldProps | EditableTextFieldProps;
  * و`inputRef` بتنقل المرجع لـ`<input>`، و`label` بقى اختياري لما فيه `ariaLabel`،
  * و`type` قبل `url`، و`pattern`/`minLength` بيتنقلوا زي `maxLength`.
  */
-export function TextField({ label, value, onChange, id, name, type = 'text', inputMode, placeholder, dir, required, disabled, readOnly, invalid, autoFocus, maxLength, minLength, pattern, min, max, step, autoComplete, help, error, reason, ariaLabel, labelHidden, onBlur , inputRef }: TextFieldProps) {
+export function TextField({ label, value, onChange, id, name, type = 'text', inputMode, placeholder, dir, required, disabled, readOnly, invalid, autoFocus, maxLength, minLength, pattern, min, max, step, autoComplete, help, error, reason, ariaLabel, labelHidden, onBlur , inputRef, layout, labelClassName, inputAttrs, trailing }: TextFieldProps) {
   const auto = useId();
   const fieldId = id ?? auto;
   const reasonId = fieldId + '-reason';
   // نفس معرّفات `FormField` (بيبنيها من htmlFor) — الحقل بيعيد استخدامها بدل ما يعمل وصف تاني.
   const describedBy = [reason ? reasonId : null, help != null ? fieldId + '-help' : null, error != null ? fieldId + '-error' : null].filter(Boolean).join(' ') || undefined;
-  return <FormField label={label} htmlFor={fieldId} required={required} help={help} error={error} labelHidden={labelHidden}>
-    <input id={fieldId} name={name} type={type} inputMode={inputMode} value={value} placeholder={placeholder} dir={dir}
+  const control = <input {...inputAttrs} id={fieldId} name={name} type={type} inputMode={inputMode} value={value} placeholder={placeholder} dir={dir}
       required={required} disabled={disabled} readOnly={readOnly} autoFocus={autoFocus} maxLength={maxLength} minLength={minLength} pattern={pattern}
       min={min} max={max} step={step} autoComplete={autoComplete} aria-label={ariaLabel} ref={inputRef}
       aria-invalid={invalid || error != null ? true : undefined} aria-describedby={describedBy}
-      onChange={(e) => onChange?.(e.target.value)} onBlur={onBlur} />
+      onChange={(e) => onChange?.(e.target.value)} onBlur={onBlur} />;
+  return <FormField label={label} htmlFor={fieldId} required={required} help={help} error={error} labelHidden={labelHidden} layout={layout} labelClassName={labelClassName}>
+    {trailing ? <span className="wahy-field-with-trailing">{control}<span className="wahy-field-trailing">{trailing}</span></span> : control}
     {reason && <span className="hint" id={reasonId}>{reason}</span>}
   </FormField>;
 }

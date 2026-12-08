@@ -1,6 +1,7 @@
 // الحوارات المشتركة (مرحلة D): حوار واحد على <dialog> الأصلي بدل window.confirm/window.prompt،
 // عشان التأكيد يبقى جزء من الشاشة: اسم اللي بيتأثر، سبب مكتوب لما العملية محتاجة توثيق، وإرجاع الفوكس لمكانه.
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { TextField } from './form';
 
 export type DialogProps = { title: ReactNode; children?: ReactNode; actions?: ReactNode; onClose: () => void; busy?: boolean; className?: string; ariaLabel?: string };
 
@@ -64,9 +65,8 @@ export function useConfirm() {
         <button type="button" className="link" onClick={() => answer(null)}>رجوع</button>
       </>}>
         {request.options.body}
-        <label className="dialog-field">{request.options.label}
-          <input value={text} maxLength={request.options.maxLength ?? 500} onChange={e => setText(e.target.value)} />
-        </label>
+        <TextField layout="inline" className="dialog-field" label={request.options.label} value={text}
+          maxLength={request.options.maxLength ?? 500} onChange={setText} />
         {request.options.help != null && <p className="hint">{request.options.help}</p>}
         {!text.trim() && <p className="hint">اكتب النص الأول عشان العملية تتسجل بيه.</p>}
       </Dialog>

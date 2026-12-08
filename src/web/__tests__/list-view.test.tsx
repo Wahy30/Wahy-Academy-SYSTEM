@@ -193,7 +193,7 @@ it('خلية «تفاصيل» مش بتتولد فوق ١١٠٠px: الأعمد�
   } finally { window.matchMedia=realMM; }
 });
 it('kanban selection uses a dedicated touch target without opening the card',async()=>{
-  const select=vi.fn(),open=vi.fn();await act(async()=>root.render(<ListView label="سجلات" rows={rows} rowKey={r=>r.id} columns={columns} selectable onSelect={select} onOpen={open} view="kanban" kanban={r=>({title:r.name})}/>));const target=host.querySelector<HTMLLabelElement>('.lv-card-select')!;expect(target.querySelector('input[type="checkbox"]')).not.toBeNull();await act(async()=>target.click());expect(select).toHaveBeenCalledExactlyOnceWith(['a']);expect(open).not.toHaveBeenCalled();
+  const select=vi.fn(),open=vi.fn();await act(async()=>root.render(<ListView label="سجلات" rows={rows} rowKey={r=>r.id} columns={columns} selectable onSelect={select} onOpen={open} view="kanban" kanban={r=>({title:r.name})}/>));const target=host.querySelector<HTMLLabelElement>('.lv-card-select .wahy-check-field-label')!; // ٨ ديسمبر ٢٠٢٦: المربع بقى على CheckField، وهدفه للمس هو ليبل الكومبوننت جوه `.lv-card-select`.expect(target.querySelector('input[type="checkbox"]')).not.toBeNull();await act(async()=>target.click());expect(select).toHaveBeenCalledExactlyOnceWith(['a']);expect(open).not.toHaveBeenCalled();
 });
 
 it('preserves row header semantics, accessible row names and caller-owned table totals',async()=>{

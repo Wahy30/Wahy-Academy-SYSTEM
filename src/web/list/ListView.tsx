@@ -1,4 +1,5 @@
 import { Fragment, useContext, useEffect, useState, type ReactNode, type MouseEvent, type KeyboardEvent, type ComponentType } from 'react';
+import { CheckField } from '../form';
 import './list.css'; // CSS الليست والجداول والكانبان — منقول من styles.css (6 ديسمبر 2026)
 import { DataTable, EmptyState, LoadingState } from '../components';
 import { TableScroll } from './TableScroll';
@@ -116,7 +117,7 @@ export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, 
       {items.map(item => 'g' in item ? <p key={'g:' + item.g} className="lv-group" role="presentation">{groupText(item.g)}</p> : (() => {
         const row = item.r, card = kanban(row);
         return <div role="listitem" key={rowKey(row)} className="lv-card" tabIndex={onOpen ? 0 : undefined} onClick={onOpen ? e => { if (isSurfaceClick(e)) onOpen(row); } : undefined} onKeyDown={onOpen ? e => openOnKey(e, () => onOpen(row)) : undefined}>
-          <div className="lv-card-top">{selectable && <label className="lv-card-select"><input type="checkbox" aria-label="تحديد الصف" checked={selectedSet.has(rowKey(row))} onChange={() => toggle(rowKey(row))}/></label>}<strong>{card.title}</strong>{card.date && <span className="lv-card-date">{card.date}</span>}</div>
+          <div className="lv-card-top">{selectable && <span className="lv-card-select"><CheckField layout="inline" ariaLabel="تحديد الصف" checked={selectedSet.has(rowKey(row))} onChange={() => toggle(rowKey(row))}/></span>}<strong>{card.title}</strong>{card.date && <span className="lv-card-date">{card.date}</span>}</div>
           {card.amount && <div className="lv-card-amount">{card.amount}</div>}
           <div className="lv-card-bottom">{card.badge}{card.sub && <span className="lv-card-sub">{card.sub}</span>}{card.actions}</div>
         </div>;
@@ -125,7 +126,7 @@ export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, 
   }
   const content = <>
       <thead><tr>
-        {selectable && <th className="lv-check"><input type="checkbox" aria-label="تحديد كل الصفوف" checked={allSelected} ref={el => { if (el) el.indeterminate = someSelected && !allSelected; }} onChange={selectPage} /></th>}
+        {selectable && <th className="lv-check"><CheckField layout="inline" ariaLabel="تحديد كل الصفوف" checked={allSelected} indeterminate={someSelected && !allSelected} onChange={selectPage} /></th>}
         {columns.map(c => <th key={c.key} scope={c.headerScope} data-more={primaryKeys.includes(c.key)?undefined:''} style={c.width ? { width: c.width } : undefined} className={[c.align === 'end' ? 'lv-end' : '', c.grow ? 'lv-grow' : '', c.headerClassName ?? ''].filter(Boolean).join(' ') || undefined} aria-sort={sort?.key === c.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
           {c.sortable && onSort ? <button type="button" className="lv-sort" onClick={() => onSort(nextSort(c.key))}>{c.label}{sort?.key === c.key && <span aria-hidden="true">{sort.dir === 'asc' ? ' ↑' : ' ↓'}</span>}</button> : c.label}
         </th>)}
@@ -135,7 +136,7 @@ export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, 
         {items.map(item => 'g' in item ? <tr key={'g:' + item.g} className="lv-group-row"><td colSpan={columnCount}>{groupText(item.g)}</td></tr> : (() => {
           const row = item.r, id = rowKey(row), extraClass = tableRowClassName?.(row), detail=rowDetail?.(row);
           return <Fragment key={id}><tr aria-label={tableRowLabel?.(row)} className={[selected.includes(id) ? 'lv-selected' : '', onRowClick ? 'lv-clickable' : '', extraClass ?? ''].join(' ').trim() || (extraClass === '' ? '' : undefined)} tabIndex={onRowClick ? 0 : undefined} onClick={onRowClick ? e => { if (isSurfaceClick(e)) onRowClick(row); } : undefined} onKeyDown={onRowClick ? e => openOnKey(e, () => onRowClick(row)) : undefined}>
-            {selectable && <td className="lv-check"><input type="checkbox" aria-label="تحديد الصف" checked={selected.includes(id)} onChange={() => toggle(id)} /></td>}
+            {selectable && <td className="lv-check"><CheckField layout="inline" ariaLabel="تحديد الصف" checked={selected.includes(id)} onChange={() => toggle(id)} /></td>}
             {columns.map((c, i) => {const Cell=c.rowHeader?'th':'td';return <Cell {...c.cellData?.(row)} data-more={primaryKeys.includes(c.key)?undefined:''} scope={c.rowHeader?'row':undefined} key={c.key} data-label={c.mobileLabel === null ? undefined : c.mobileLabel ?? (responsive ? c.label : undefined)} dir={c.dir} className={[c.align === 'end' ? 'lv-end' : '', c.grow ? 'lv-grow' : '', c.cellClassName ?? ''].filter(Boolean).join(' ') || undefined}>
               {(() => { const v = i === 0 && onOpen && !onRowClick ? <button type="button" className="link" onClick={() => onOpen(row)}>{c.render(row)}</button> : c.render(row); return v == null || v === false || v === '' ? <span data-empty-cell /> : v; })()}
             </Cell>;})}

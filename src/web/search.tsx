@@ -1,6 +1,7 @@
 // كومبوننت البحث المشترك (قرار المالك 2026-12-04): أي شاشة فيها بحث بتستخدمه، مفيش input بحث بره المكوّن.
 import { useEffect, useState } from 'react';
 import { normalizeDigits } from '../shared/search';
+import { TextField } from './form';
 
 export const SEARCH_DEBOUNCE_MS = 350;
 export const SEARCH_INPUT_MARK = 'data-search-input';
@@ -19,7 +20,9 @@ export function SearchInput({ label, value, onChange, placeholder, numeric = fal
   const clean = (raw: string) => (numeric ? normalizeDigits(raw).replace(/[^\d+]/g, '') : raw);
   // العنوان مخفي بصريًا زي باقي شاشات البحث (`.cp-search-label`): الـplaceholder هو اللي بيتقرا،
   // وكان الاتنين بيظهروا فوق بعض في شريط أودو (ملاحظة أحمد 5 ديسمبر).
-  return <label><span className="cp-search-label">{label}</span><input {...{ [SEARCH_INPUT_MARK]: '' }} value={value} disabled={disabled} dir={numeric ? 'ltr' : undefined}
-    inputMode={numeric ? 'numeric' : undefined} type={numeric ? 'tel' : 'search'} placeholder={placeholder} autoComplete="off"
-    onChange={(e) => onChange(clean(e.target.value))} /></label>;
+  // ٨ ديسمبر ٢٠٢٦: على `TextField` المشترك بـ`layout="inline"`. الليبل مخفي بصريًا بنفس كلاس الشاشة،
+  // والـ`data-search-input` بينزل على الحقل نفسه من `inputAttrs`.
+  return <TextField layout="inline" label={label} labelClassName="cp-search-label" inputAttrs={{ [SEARCH_INPUT_MARK]: '' }}
+    value={value} disabled={disabled} dir={numeric ? 'ltr' : undefined} inputMode={numeric ? 'numeric' : undefined}
+    type={numeric ? 'tel' : 'search'} placeholder={placeholder} autoComplete="off" onChange={(v) => onChange(clean(v))} />;
 }

@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { addDays } from '../shared/time';
 import { clearLogoutPending, hasLogoutPending, markLogoutPending } from './logout-pending';
 import { moneyText } from '../shared/ui/money';
+import { TextField } from './form';
 
 async function post(path: string, body: unknown): Promise<{ ok: boolean; status: number; json: any }> {
   try {
@@ -208,7 +209,7 @@ export function Portal() {
   const inlineError = askError ?? (state === 'badlink' ? (verifyMsg ?? t.badlink) : state === 'unregistered' ? t.unregistered : state === 'limited' ? t.limited : null);
   const inlineStatus = state === 'sent' ? t.sent : state === 'cooldown' ? t.cooldown : null;
   const sendLocked = (state === 'sent' || state === 'cooldown' || state === 'limited') && wait > 0;
-  const emailField = <label>{t.email} <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} autoComplete="email" aria-invalid={inlineError ? true : undefined} /></label>;
+  const emailField = <TextField layout="inline" label={<>{t.email} </>} type="email" value={email} onChange={setEmail} required maxLength={254} autoComplete="email" invalid={!!inlineError} />;
   return <Shell ar={lang === 'ar'} extra={<LangSwitch lang={lang} set={setLang} />}>
     {state === 'loading' && <p role="status">{t.loading}</p>}
     {state === 'off' && <p>{t.off}</p>}

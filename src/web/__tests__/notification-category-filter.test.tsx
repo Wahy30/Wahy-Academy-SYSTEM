@@ -17,7 +17,8 @@ it('«مالية/أعمال» أول تصنيف بعد «الكل» في الف�
 
 it('الجرس بيبعت التصنيف للسيرفر وبيعرضه كـselect متاح بالكيبورد', () => {
   expect(bell).toMatch(/&category=' \+ cat/);
-  expect(bell).toMatch(/aria-label="فلتر تصنيف الإشعارات"/);
+  // ٨ ديسمبر ٢٠٢٦: الـselect بقى على `LabelSelect` المشترك، فالاسم بينزل كـ`ariaLabel` والكومبوننت بيحطه `aria-label` على الـselect.
+  expect(bell).toMatch(/ariaLabel="فلتر تصنيف الإشعارات"/);
   expect(bell).toMatch(/NOTIFICATION_CATEGORY_FILTERS\.map/);
   expect(bell).toMatch(/\[open, n\.filter, n\.category\]/);
   expect(bell).toMatch(/n\.load\(n\.filter, n\.cursor, n\.category\)/);

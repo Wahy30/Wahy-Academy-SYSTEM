@@ -1,3 +1,5 @@
+import { TextField } from '../form';
+import { LabelSelect } from '../components';
 import type { Facet } from './types';
 
 /** One filter choice: `value` is the domain key, `label` is what staff read. */
@@ -12,10 +14,11 @@ export function FilterSelect({ label, value, options, allLabel, onChange, disabl
   label: string; value: string; options: readonly FilterOption[]; allLabel?: string;
   onChange: (value: string) => void; disabled?: boolean; className?: string;
 }) {
-  return <label className={className}>{label}<select value={value} disabled={disabled} onChange={e => onChange(e.target.value)}>
-    {allLabel !== undefined && <option value="">{allLabel}</option>}
-    {options.map(o => <option key={o.value} dir={o.dir} value={o.value}>{o.label}</option>)}
-  </select></label>;
+  // ٨ ديسمبر ٢٠٢٦: الفلتر على `LabelSelect` المشترك — نفس الـmarkup (`<label>` + `<select>`)، والخيار الفاضي
+  // هو «كل الحالات» بدل «اختار»، و`dir` على الخيار بينزل زي ما هو.
+  return <LabelSelect className={className} label={label} value={value} disabled={disabled} onChange={onChange}
+    allowEmpty={allLabel !== undefined} emptyLabel={allLabel ?? ''}
+    options={options.map(o => ({ key: o.value, label: o.label, dir: o.dir }))} />;
 }
 
 /**
@@ -30,9 +33,10 @@ export function FilterInput({ label, value, onChange, id, type = 'text', inputMo
   invalid?: boolean;
   required?: boolean; className?: string;
 }) {
-  return <label className={className}>{label}<input id={id} type={type} value={value} dir={dir} inputMode={inputMode} maxLength={maxLength}
-    min={min} max={max} placeholder={placeholder} disabled={disabled} required={required} aria-invalid={invalid || undefined}
-    onChange={e => onChange(e.target.value)} /></label>;
+  // ٨ ديسمبر ٢٠٢٦: على `TextField` المشترك بـ`layout="inline"` — اللابل لسه بيلف الحقل زي ما كان.
+  return <TextField className={className} layout="inline" label={label} id={id} type={type} value={String(value)} onChange={onChange}
+    dir={dir} inputMode={inputMode} maxLength={maxLength} min={min} max={max} placeholder={placeholder} disabled={disabled}
+    required={required} invalid={invalid} />;
 }
 
 /** A filter that should appear as a removable chip in the shared panel while it is active. */

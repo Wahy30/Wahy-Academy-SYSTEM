@@ -1,2 +1,3 @@
 export { ActionBar, ActionButton, ACTION_UNAVAILABLE, LOCAL_ACTION, type ActionButtonProps, type ActionTone, type ActionView } from './ActionButton';
 export { RefreshButton, type RefreshButtonProps } from './RefreshButton';
+export { AddButton, type AddButtonProps } from './AddButton';

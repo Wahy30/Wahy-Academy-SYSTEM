@@ -16,7 +16,7 @@ import { moneyText } from './money';
 import { ReturnedVoidNote, UnavailableInline, noInvoiceReference, settlementLabels } from './parts';
 import { Money } from '../../../shared/ui/MoneyView';
 import { StatusPill } from '../../../web/status/StatusPill';
-import { ActionButton, LOCAL_ACTION } from '../../../web/actions';
+import { ActionButton, AddButton, LOCAL_ACTION } from '../../../web/actions';
 import { settlementPillTone } from '../ribbon-state';
 // مصدر واحد لنص التسوية ودرجتها: الحقل المشتق (`settlement`) لو موجود، وإلا تسمية الحالة القديمة
 // (ردود قديمة من غير `settlement`) — عشان الشارة والعمود والتجميع ما يختلفوش على نفس السطر.
@@ -65,7 +65,7 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
   name: (id: string, fromRow?: string | null, state?: string | null) => string;
   onOpenInvoice: (id: string) => void;
   onEditDraft: (familyId: string, draftId?: string) => void;
-  /** «إنشاء فاتورة»: بيفتح شاشة الإصدار من اختيار الأسرة. مش موجود = الحساب مالوش صلاحية الإصدار. */
+  /** «إضافة فاتورة»: بيفتح شاشة الإصدار من اختيار الأسرة. مش موجود = الحساب مالوش صلاحية الإصدار. */
   onCreateInvoice?: () => void;
 }) {
   const {status,setStatus,settlement,setSettlement,documentFilter,setDocumentFilter,cursors,setCursors,search,setSearch,sort,setSort,groupBy,setGroupBy,exportError,setExportError,selected,setSelected,draftPage,setDraftPage,viewOverride,setViewOverride}=state;
@@ -222,7 +222,7 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
   const to = invoicesRows.length ? offset + invoicesRows.length : 0;
   useToolbar({
     onFocusResults: () => results.current?.focus(),
-    create: onCreateInvoice && <ActionButton action={LOCAL_ACTION} tone="primary" label="إنشاء فاتورة" onClick={onCreateInvoice} />,
+    create: onCreateInvoice && <AddButton noun="فاتورة" onClick={onCreateInvoice} />,
     actions: <>
       {exportError && <span className="billing-notice" role="alert">{exportError}</span>}
       <button type="button" className="billing-secondary" onClick={invoicePage.reload}>{text.refreshList}</button>

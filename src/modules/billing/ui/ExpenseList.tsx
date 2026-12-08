@@ -5,7 +5,7 @@ import { useToolbar,type Facet } from '../../../web/shell/ControlPanel';
 import { DateField,EmptyState,ErrorState,LoadingState,StatusBadge } from '../../../web/components';
 import { FilterSelect } from '../../../web/control-panel/FilterControls';
 import { FilterInput } from '../../../web/control-panel/FilterControls';
-import { ActionButton,LOCAL_ACTION } from '../../../web/actions';
+import { ActionButton,AddButton,LOCAL_ACTION } from '../../../web/actions';
 import { useResource } from '../../../web/useResource';
 import { useDebouncedValue } from '../../../web/search';
 import { accessKey } from '../../../web/access';
@@ -44,7 +44,7 @@ export function ExpenseList({me,state,onState,onNew,onOpen}:{me:Me;state:Expense
  const facets:Facet[]=Object.entries(filters).filter(([k,v])=>k!=='q'&&v).map(([k,v])=>({id:k,label:names[k as keyof ExpenseFilters],value:k==='status'?expenseStates[v as keyof typeof expenseStates]:k==='payee'?optionLabel(payees,v):k==='description'?optionLabel(descriptions,v):v,onRemove:()=>change(k as keyof ExpenseFilters,'')}));
  // 7 ديسمبر 2026: الزراير على الكومبوننت الموحّد (ActionButton) والفلاتر على الكومبوننت المشترك — مفيش select مكتوب بالإيد.
  const hasFilters=Object.entries(filters).some(([k,v])=>k!=='q'&&v);
- useToolbar({actions:writable?<ActionButton action={LOCAL_ACTION} tone="primary" label="جديد" onClick={onNew}/>:undefined,
+ useToolbar({actions:writable?<AddButton noun="مصروف" onClick={onNew}/>:undefined,
   search:{label:'بحث المصروفات',value:filters.q,onChange:v=>change('q',v.slice(0,64)),placeholder:'رقم المصروف أو كود التصنيف'},
   filters:<>
     <FilterSelect label="الحالة" value={filters.status} allLabel="الكل" options={Object.entries(expenseStates).map(([value,label])=>({value,label}))} onChange={v=>change('status',v)}/>

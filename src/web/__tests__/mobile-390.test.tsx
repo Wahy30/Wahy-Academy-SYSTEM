@@ -102,7 +102,7 @@ it.each([
       expect(declaration(rules,'main button','min-height')).toBe('44px');
       expect(declaration(base,'.task-workspace input','min-width')).toBe('0');
       expect(declaration(rules,'.task-workspace .sales-fields','grid-template-columns')).toBe('minmax(0,1fr)');
-      const create=Array.from(host.querySelectorAll('button')).find(b=>b.textContent==='مهمة جديدة');
+      const create=Array.from(host.querySelectorAll('button')).find(b=>b.textContent==='إضافة مهمة');
       expect(create).toBeDefined();
       await act(async()=>create!.click());
       const form=host.querySelector('form[aria-label="إنشاء مهمة"]');

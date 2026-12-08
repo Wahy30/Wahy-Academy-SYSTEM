@@ -16,6 +16,7 @@ import { useMutation } from '../../../web/useMutation';
 import { usePanelHistory } from '../../../web/use-panel-history';
 import { canReadTasks, canWriteTasks, canChangeTask, createTask, changeTask, getTask, listTasks, scopeLabels, statusLabels, taskLabel, type TaskChange, type TaskCreate, type TaskFilters, type TaskView } from './client';
 import { TaskActionForm, TaskCreateForm } from './TaskForms';
+import { AddButton } from '../../../web/actions/AddButton';
 import { RefreshButton } from '../../../web/actions/RefreshButton';
 // مقياس 7 ديسمبر: مفتوحة محايد · مكتملة أخضر · ملغاة أحمر.
 const TASK_TONES: Record<string, 'neutral' | 'success' | 'danger'> = { open: 'neutral', done: 'success', cancelled: 'danger' };
@@ -59,7 +60,7 @@ function TaskList({me,onOpen,onCreate}:{me:Me;onOpen:(id:string)=>void;onCreate:
     {id:'status',label:'حالة المهمة',value:status,defaultValue:'open',display:optionLabel(statusOptions,status),onRemove:()=>changeStatus('open')},
     {id:'scope',label:'نطاق المهمة',value:scope,display:optionLabel(scopeOptions,scope),onRemove:()=>changeScope('')},
   ]);
-  const actions=<>{canWriteTasks(me)&&<button className="primary-action" type="button" onClick={onCreate}>مهمة جديدة</button>}<RefreshButton onClick={reload} target="المهام" /></>;
+  const actions=<>{canWriteTasks(me)&&<AddButton noun="مهمة" onClick={onCreate}/>}<RefreshButton onClick={reload} target="المهام" /></>;
   // السيرفر بيرجّع الإجمالي مع الصفحة، فالترقيم بيكتب المدى زي الفواتير بدل «صفحة N».
   // ٨ ديسمبر ٢٠٢٦: العدّاد بقى على كل المهام المطابقة للفلتر (`overdue` من السيرفر) بدل صفوف الصفحة —
   // «٣٠ متأخرة» و٣٠ منهم بس على الصفحة كان رقم بيطمّن غلط. مفيش رقم بديل محسوب هنا لو السيرفر مش بيرجّعه.

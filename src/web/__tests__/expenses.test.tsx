@@ -102,7 +102,7 @@ describe('expense screen, proposed endpoints only',()=>{
   await vi.waitFor(()=>expect(host.querySelectorAll('table[aria-label="قائمة المصروفات"] tbody tr')).toHaveLength(3));
   const totals=host.querySelector('[data-expense-totals]');expect(totals).not.toBeNull();expect(totals!.textContent).toContain('900.00 USD');expect(totals!.textContent).toContain('2 صف');expect(totals!.textContent).toContain('على 2 صف من 3');
   expect(host.textContent).toContain('مسودة محفوظة');expect(host.textContent).toContain('مصروف مؤكد');expect(host.textContent).toContain('مسودة ملغاة');
-  expect(host.textContent).not.toContain('حسابك للقراءة فقط');expect(button('جديد')?.disabled).toBe(false);
+  expect(host.textContent).not.toContain('حسابك للقراءة فقط');expect(button('إضافة مصروف')?.disabled).toBe(false);
   await act(async()=>host.querySelector<HTMLTableRowElement>('table[aria-label="قائمة المصروفات"] tbody tr')!.click());
   await vi.waitFor(()=>expect(host.querySelector('.wahy-form-sheet .expense-record')).not.toBeNull());
   // قرار أحمد 7 ديسمبر 2026 (8:39 م): عنوان السجل هوية (تصنيف + جهة) مش حالة — الحالة في شريط الحالة.
@@ -110,9 +110,9 @@ describe('expense screen, proposed endpoints only',()=>{
   expect(fetch.mock.calls.every(([u,i])=>i?.method==='GET'&&!u.includes('expense-categories')&&!u.includes('/chatter/'))).toBe(true);
   await vi.waitFor(()=>expect(button('رجوع للقائمة')).toBeDefined());await click('رجوع للقائمة');
   await vi.waitFor(()=>expect(host.querySelectorAll('table[aria-label="قائمة المصروفات"] tbody tr')).toHaveLength(3));
-  await click('جديد');await vi.waitFor(()=>expect(host.querySelector('form')).not.toBeNull());expect(host.textContent).toContain('تسجيل مصروف جديد');expect(fetch.mock.calls.some(([u])=>String(u).endsWith('/expense-categories'))).toBe(true);
-  await open(actor('owner'));await vi.waitFor(()=>expect(button('جديد')).toBeDefined());expect(button('جديد')?.disabled).toBe(false);
-  await click('جديد');await vi.waitFor(()=>expect(host.querySelector('form')).not.toBeNull());
+  await click('إضافة مصروف');await vi.waitFor(()=>expect(host.querySelector('form')).not.toBeNull());expect(host.textContent).toContain('تسجيل مصروف جديد');expect(fetch.mock.calls.some(([u])=>String(u).endsWith('/expense-categories'))).toBe(true);
+  await open(actor('owner'));await vi.waitFor(()=>expect(button('إضافة مصروف')).toBeDefined());expect(button('إضافة مصروف')?.disabled).toBe(false);
+  await click('إضافة مصروف');await vi.waitFor(()=>expect(host.querySelector('form')).not.toBeNull());
   bad=true;await open({...actor('owner'),user:{...actor('owner').user,id:'bad-fixture-owner'}});
   await vi.waitFor(()=>expect(host.querySelector('.expense-documents [role="alert"]')).not.toBeNull());
   expect(host.querySelector('table[aria-label="قائمة المصروفات"]')).toBeNull();expect(host.querySelector('form')).toBeNull();

@@ -13,7 +13,7 @@ import { labelFor, nextStepLabel } from '../../../web/labels';
 import { FamilyForm } from './FamilyForm';
 import { FamilyDetail } from './FamilyDetail';
 import { autoOpenMatch, createFamily, FAMILY_PAGE_SIZE, familyLabels, inFamilyScope, listFamilies, lostFamilies, lookupPhone, readFamilies, seePhones, writeFamilies, PRIORITY_LABELS, type FamilyLabels } from './client';
-import { RefreshButton } from '../../../web/actions/RefreshButton';
+import { AddButton, RefreshButton } from '../../../web/actions';
 
 function FamilyList({me,labels,onOpen,onCreate,onImport}:{me:Me;labels:FamilyLabels|null;onOpen:(id:string)=>void;onCreate:()=>void;onImport:()=>void}){
   const phones=seePhones(me),canImport=me.permissions.includes('imports.manage'),[stage,setStage]=useState(''),[nameInput,setNameInput]=useState(''),[phoneInput,setPhoneInput]=useState(''),[cursors,setCursors]=useState<string[]>([]),[mode,setMode]=useState<ViewMode>('list');
@@ -40,7 +40,7 @@ function FamilyList({me,labels,onOpen,onCreate,onImport}:{me:Me;labels:FamilyLab
   const pageNo = cursors.length, pageSize = rowsReady.length || FAMILY_PAGE_SIZE;
   useToolbar({
     // قرار المنسق 5 ديسمبر: الاستيراد الجماعي مالك/أدمن بس — الزرار بيختفي عن المبيعات (بإذن imports.manage) مش بيتعطّل.
-    actions: <><button type="button" className="primary-action" onClick={onCreate}>إضافة أسرة</button>{canImport&&<button type="button" className="billing-secondary" onClick={onImport}>استيراد</button>}</>,
+    actions: <><AddButton noun="أسرة" onClick={onCreate}/>{canImport&&<button type="button" className="billing-secondary" onClick={onImport}>استيراد</button>}</>,
     search: { label: 'بحث باسم الأسرة أو الطفل', value: nameInput, onChange: setNameInput, placeholder: 'اكتب اسم الأسرة أو الطفل' },
     filters: <>{labels&&<LabelSelect label="المرحلة" value={stage} options={labels.stages} onChange={v=>setStage(v)}/>}{phones&&<SearchInput label="بحث برقم التواصل" value={phoneInput} onChange={setPhoneInput} numeric placeholder="اكتب جزء من الرقم"/>}<RefreshButton onClick={reload} /></>,
     view: { mode, available: ['list', 'kanban'], onChange: setMode },

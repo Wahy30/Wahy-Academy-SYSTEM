@@ -30,7 +30,7 @@ describe('task workspace permissions, requests and session fences',()=>{
   const bodyAt=(index:number)=>JSON.parse(String(writes()[index]![1]?.body));
   const openList=async()=>{await render();await click('المهام');};
   const openDetail=async()=>{await openList();await click('متابعة');};
-  const openCreate=async()=>{await openList();await click('مهمة جديدة');};
+  const openCreate=async()=>{await openList();await click('إضافة مهمة');};
   // بنلاقي الحقل بالليبل مهما كان شكله: جوه الليبل، ولا مربوط بـfor، ولا جنبه في نفس الغلاف، ولا بـaria-label.
   // مفيش افتراض إن الحقل ابن الليبل ولا إنه <input> خام (الحقول بقت DateField/TextField).
   async function field(label:string,value:string,tag:'input'|'select'='input'){
@@ -155,13 +155,13 @@ describe('task workspace permissions, requests and session fences',()=>{
   });
   it.each(['sales','coordinator'] as const)('read-only %s cannot see create or update controls',async(role)=>{
     current=me(role);current.permissions.push('tasks.write');
-    await openList();expect(button('مهمة جديدة')).toBeUndefined();
+    await openList();expect(button('إضافة مهمة')).toBeUndefined();
     await click('متابعة');for(const action of actions)expect(button(action)).toBeUndefined();
     expect(writes()).toHaveLength(0);
   });
   it('hides write controls when an owner lacks tasks.write',async()=>{
     current=without(me(),'tasks.write');await openList();
-    expect(button('مهمة جديدة')).toBeUndefined();await click('متابعة');
+    expect(button('إضافة مهمة')).toBeUndefined();await click('متابعة');
     for(const action of actions)expect(button(action)).toBeUndefined();
   });
   it.each(['owner','admin'] as const)('%s can create a system task with the exact Slice 1 body',async(role)=>{
@@ -347,7 +347,7 @@ describe('task workspace permissions, requests and session fences',()=>{
     expect(request[1]?.signal?.aborted).toBe(true);
     await act(async()=>slow.resolve(response({task_id:id})));
     expect(host.textContent).not.toContain('اتحفظت المهمة.');
-    expect(writes()).toHaveLength(1);expect(button('مهمة جديدة')).toBeUndefined();
+    expect(writes()).toHaveLength(1);expect(button('إضافة مهمة')).toBeUndefined();
   });
   it('aborts pending creation when the authenticated user changes',async()=>{
     await openCreate();await fillSystem();const slow=deferred<Response>();writeDelay=slow.promise;

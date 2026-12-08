@@ -1,5 +1,6 @@
 // Shared domain validation and transaction preparation; caller owns commit.
 import { MAX_NAME_UNITS, normalizedText } from '../../shared/text';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { ApiError, type Authorization } from '../../contracts/api';
 import type { HandlerTx } from '../../contracts/module';
 import { normalizePhone, PhoneError, phoneDefaults } from '../../shared/phone';
@@ -256,7 +257,7 @@ export async function queueChild(ctx: WriteCtx, familyId: string, input: Input, 
   const confirmed = manual && input.confirm_duplicate !== undefined ? bool(input.confirm_duplicate, 'confirm_duplicate') : false;
   if (manual && !confirmed) {
     const identity = [familyId, v.name];
-    if (await db.prepare(CHILD_NAME_MATCH).bind(...identity).first()) throw new ApiError('conflict', 'possible_duplicate', 'possible_duplicate');
+    if (await db.prepare(CHILD_NAME_MATCH).bind(...identity).first()) throw new ApiError('conflict', REASON_TEXT.possible_duplicate, 'possible_duplicate');
     tx.assert('SELECT 1 WHERE NOT EXISTS ('+CHILD_NAME_MATCH+')',identity);
   }
   const id = ulid();

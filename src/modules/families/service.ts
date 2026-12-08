@@ -1,4 +1,5 @@
 import { effectiveScope } from '../../contracts/effective-grants';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { invoiceMismatches } from '../billing/invoice-mismatch';
 import { MAX_NAME_UNITS, normalizedMultilineText } from '../../shared/text';
 import { nameSearchClause, phoneSearchClause } from '../../shared/search';
@@ -54,7 +55,7 @@ async function commit(tx: Tx): Promise<void> {
     // migration 0012: سطر جديد على كارت اتدمج/اتمسح في نفس اللحظة.
     if (msg.includes('family_closed')) throw new ApiError('conflict', 'card was merged or deleted', 'record_gone');
     if (/UNIQUE constraint failed: family_contacts\.phone_e164/i.test(msg)) throw new ApiError('conflict', 'الرقم ده مسجل قبل كده. راجع الرقم أو افتح السجل الموجود.');
-    if (/UNIQUE constraint failed/i.test(msg)) throw new ApiError('conflict', 'duplicate record', 'duplicate_record');
+    if (/UNIQUE constraint failed/i.test(msg)) throw new ApiError('conflict', REASON_TEXT.duplicate_record, 'duplicate_record');
     throw e;
   }
 }

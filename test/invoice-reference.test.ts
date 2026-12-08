@@ -142,4 +142,4 @@ it('rollback drops the additive columns cleanly',async()=>{
   expect(await cols('invoices')).not.toContain('reference');expect(await cols('invoice_drafts')).not.toContain('reference');
   expect(await cols('invoices')).not.toContain('journal');expect(await cols('credit_notes')).not.toContain('journal');
   expect(await cols('credit_notes')).not.toContain('reference');
-});
+},30000); // ٨ ديسمبر ٢٠٢٦: التست ده ٥ ALTER TABLE DROP COLUMN + trigger/index — كان ٣.٤ ثانية محليًا وعدّى الـ٥ ثواني على رَنة CI، فبقى timeout صريح بدل الافتراضي

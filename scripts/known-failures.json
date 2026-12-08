@@ -1,9 +1,9 @@
 {
   "baseline_commit": "215efe9f67c397669e01adfbe2b1fb1c0d6d0055",
-  "baseline_tree": "47a2b25f650c7a32e24c5d48abe5c68c44899fd1",
+  "baseline_tree": "db40f875138ba9e1dcd535791e1c0fd16a9d26f6",
   "source_run": "48166988530",
-  "generated_at": "2026-12-08T21:47:17.347Z",
-  "note": "البيسلاين ده متولّد من نتيجة CI نفسها (artifacts الشاردز) — كل اسم فيه فاشل فعلاً على الكوميت ده. أي فاشل مش فيه = البوابة تفشل.",
+  "generated_at": "2026-12-08T21:57:20.795Z",
+  "note": "البيسلاين ده متولّد من نتيجة CI نفسها (artifacts الشاردز) — كل اسم فيه فاشل فعلاً على الكوميت ده. أي فاشل مش فيه = البوابة تفشل. اسم invoice-reference rollback متشالش بعد ما اتصلح (كان timeout ٥ ثواني والتست بياخد ٣.٤ ثانية محليًا وعدّاهم على رَنة CI).",
   "count": 40,
   "entries": [
     {
@@ -167,13 +167,5 @@
       "name": "teacher hours expose only integer held minutes for the actual teacher and Cairo month, with own/all scope"
     }
   ],
-  "quarantined": [
-    {
-      "file": "test/invoice-reference.test.ts",
-      "name": "rollback drops the additive columns cleanly",
-      "reason": "بيعدي محليًا وبيفشل في CI — فليك/فرق بيئة (٨ ديسمبر ٢٠٢٦، run 48166988530). مش عيب منتج ومش فشل معروف: لو دخل البيسلاين هيمنع نشر سليم.",
-      "owner": "Wahy Agent (task agent)",
-      "expires": "2026-12-15"
-    }
-  ]
+  "quarantined": []
 }

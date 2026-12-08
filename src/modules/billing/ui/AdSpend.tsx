@@ -66,7 +66,7 @@ export function AdSpend({ me }: { me: Me }) {
     <Result resource={list.resource} reload={list.reload}>{(p) => p.rows.length === 0 ? <EmptyState message="مفيش مستندات صرف مطابقة." /> : <ListView label="مستندات الصرف الإعلاني" rows={p.rows} rowKey={r=>r.id} tableLayout="plain" tableAdapter={Table} columns={[
         {key:'day',label:'اليوم',headerScope:'col',render:r=><>{formatDate(r.day)}</>},
         {key:'account',label:'الحساب الإعلاني',headerScope:'col',render:r=><>{r.account_label}</>},
-        {key:'amount',label:'المبلغ',headerScope:'col',render:r=><><Money amount={r.amount} currency={r.currency} /></>},
+        {key:'amount',label:'المبلغ',headerScope:'col',render:r=><><Money amount={r.amount} currency={r.currency} />{r.kind==='base'&&r.amount===0&&<small className="hint" data-zero-spend>صفر متسجل</small>}</>},
         {key:'kind',label:'النوع',headerScope:'col',render:r=><>{kindLabel[r.kind]}</>},
         {key:'source',label:'المصدر',headerScope:'col',render:r=><>{sourceLabel[r.source]}</>},
         {key:'status',label:'الحالة',headerScope:'col',render:r=><><PostingState row={r} /></>},

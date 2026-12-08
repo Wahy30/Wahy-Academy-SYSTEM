@@ -247,6 +247,14 @@ describe('expense screen, proposed endpoints only',()=>{
   expect(host.querySelector('.expense-review .billing-money')?.textContent).toBe(moneyText(-1205,'EGP'));expect(fetch.mock.calls.filter(([,i])=>i?.method==='POST')).toHaveLength(0);await click('تأكيد تسجيل الصرف');
   expect(JSON.parse(String(fetch.mock.calls.find(([u])=>u.endsWith('/manual'))?.[1]?.body))).toEqual({account_id:account,day,campaign_key:'account',currency:'EGP',amount:-1205,kind:'adjustment',reason_code:'platform_credit',idempotency_key:key});expect(host.textContent).toContain('اتسجل سجل الصرف الإعلاني');expect(host.textContent).toContain('مش تأكيد للترحيل أو السداد');expect(host.querySelector('.expense-record')?.textContent).not.toContain(id);
  });
+ it('records a deliberate zero base only after an explicit confirmation, never by accident',async()=>{
+  const fetch=vi.fn(async(url:string,init?:RequestInit)=>url.endsWith('expense-categories')?response(catalog):url.endsWith('/accounts')?response(adCatalog):response({entry_id:entry}));vi.stubGlobal('fetch',fetch);await render();await click('الصرف الإعلاني');await fillAd('base','0');await click('مراجعة الصرف');
+  const review=host.querySelector('.expense-review')!;expect(review.textContent).toContain('هتسجّل صفر للنهاردة');expect(review.textContent).toContain('بيظهر «ناقص»');
+  expect(button('تأكيد تسجيل الصرف')?.disabled).toBe(true);expect(fetch.mock.calls.filter(([,i])=>i?.method==='POST')).toHaveLength(0);
+  await act(async()=>host.querySelector<HTMLInputElement>('.expense-review input[type=checkbox]')!.click());
+  expect(button('تأكيد تسجيل الصرف')?.disabled).toBe(false);await click('تأكيد تسجيل الصرف');
+  expect(JSON.parse(String(fetch.mock.calls.find(([u])=>u.endsWith('/manual'))?.[1]?.body))).toMatchObject({amount:0,kind:'base',reason_code:null});
+ });
  it('rejects future days, out-of-allowlist labels and invalid adjustment amounts before fetch',async()=>{
   const fetch=vi.fn();vi.stubGlobal('fetch',fetch);const me=actor('owner');
   expect(validDay('2026-11-28',new Date('2026-11-27T20:00:00.000Z'))).toBe(false);expect(validDay('2026-11-28',new Date('2026-11-27T22:00:00.000Z'))).toBe(true);

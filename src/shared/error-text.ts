@@ -155,7 +155,7 @@ export const SERVER_MESSAGE_TEXT: Record<string, ServerMessageRow> = {
   server_2fa_is_not_configured_on_the_server: { match: '2FA is not configured on the server', text: 'التحقق الثنائي مش مفعّل، فالحساب أقل حماية. كلّم مسؤول النظام يفعّله من إعدادات الأمان.' },
   server_body_must_be_exactly_value_expected_value_reason: { match: 'body must be exactly {value, expected_value, reason}', text: 'حصل خطأ داخلي في الطلب، ومفيش حاجة اتغيرت. حمّل الصفحة تاني وجرّب. لو بتتكرر كلّم مسؤول النظام.' },
   server_unknown_or_non_editable_setting: { match: ['unknown or non-editable setting', 'unknown or non-editable config key'], text: 'الإعداد ده مش موجود أو مش قابل للتعديل من هنا. افتح شاشة الإعدادات واختار إعداد قابل للتعديل.' },
-  server_integration_key_unavailable: { match: 'integration key unavailable', text: 'الربط مش متاح لأن مفتاح التشفير مش مظبوط. ده إعداد عند مسؤول النظام مش في حسابك، فكلّم مسؤول النظام.' },
+  server_integration_key_unavailable: { match: 'integration key unavailable', text: 'الربط مش متاح دلوقتي لأن فيه إعداد ناقص عند مسؤول النظام، ومش في حسابك. كلّم مسؤول النظام يظبطه.' },
   server_administration_required: { match: 'administration required', text: 'الإجراء ده محتاج صلاحية إدارة. اطلبها من المالك من مكان الصلاحيات في النظام.' },
   server_synthetic_old_chats_are_local_only: { match: 'synthetic old chats are local only', text: 'توليد المحادثات التجريبية مش متاح على النظام ده. لو محتاج محادثات تجريبية، كلّم مسؤول النظام.' },
   server_consent_not_found: { match: 'consent not found', text: 'سجل الموافقة مش موجود، غالبًا اتمسح أو اتحدّث من حد تاني. حمّل الصفحة تاني. لو لسه مش لاقيه، افتحه من مكانه في النظام.' },

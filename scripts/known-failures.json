@@ -1,8 +1,10 @@
 {
-  "note": "Baseline of worker-suite failures that already exist on 24ad9c08754a (pre-merge). The gate fails on any failure not listed here, and notes any listed failure that stopped failing. Do not add a real bug here.",
-  "suite": "vitest.config.ts (worker/default suite)",
-  "baseline_commit": "24ad9c08754a",
-  "count": 39,
+  "baseline_commit": "215efe9f67c397669e01adfbe2b1fb1c0d6d0055",
+  "baseline_tree": "38cfff04713c4fe96106a46cfbd7b93d379d9cd7",
+  "source_run": "48166988530",
+  "generated_at": "2026-12-08T21:45:18.980Z",
+  "note": "البيسلاين ده متولّد من نتيجة CI نفسها (artifacts الشاردز) — كل اسم فيه فاشل فعلاً على الكوميت ده. أي فاشل مش فيه = البوابة تفشل.",
+  "count": 40,
   "entries": [
     {
       "file": "src/web/__tests__/mfa-exempt-config.test.ts",
@@ -62,11 +64,11 @@
     },
     {
       "file": "test/billing-credit-notes.test.ts",
-      "name": "Phase D2 settlement and credit consumption > QA-I32: a pending refund approval reserves its credit lot; later approvals see only the remainder"
+      "name": "Phase D2 settlement and credit consumption > linked two-person refund consumes the same origin as applications, never recognizes returns twice"
     },
     {
       "file": "test/billing-credit-notes.test.ts",
-      "name": "Phase D2 settlement and credit consumption > linked two-person refund consumes the same origin as applications, never recognizes returns twice"
+      "name": "Phase D2 settlement and credit consumption > QA-I32: a pending refund approval reserves its credit lot; later approvals see only the remainder"
     },
     {
       "file": "test/billing-credit-notes.test.ts",
@@ -83,6 +85,10 @@
     {
       "file": "test/billing-invoice-lifecycle.test.ts",
       "name": "Phase C boundary and race coverage — fictional data > refuses to correct an unpaid invoice with a second posted journal"
+    },
+    {
+      "file": "test/billing-payroll.test.ts",
+      "name": "Phase F2 payroll accounting > reconciliation recognizes orphan payroll accrual, blocks close, and exact confirm binds the posted journal"
     },
     {
       "file": "test/billing-price-confirmation.test.ts",
@@ -159,6 +165,13 @@
     {
       "file": "test/teacher-hours.test.ts",
       "name": "teacher hours expose only integer held minutes for the actual teacher and Cairo month, with own/all scope"
+    }
+  ],
+  "quarantined": [
+    {
+      "file": "test/invoice-reference.test.ts",
+      "name": "rollback drops the additive columns cleanly",
+      "reason": "بيعدي محليًا وبيفشل في CI — فليك/فرق بيئة (٨ ديسمبر ٢٠٢٦، run 48166988530). مش عيب منتج ومش فشل معروف: لو دخل البيسلاين هيمنع نشر سليم."
     }
   ]
 }

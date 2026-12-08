@@ -17,6 +17,10 @@ const requireResults = flag('--require-results');
 const noFixedNote = flag('--no-fixed-note');
 const expectResults = Number(values('--expect-results')[0] ?? 0);
 const receiptPath = values('--write-receipt')[0] ?? null;
+const writeBaseline = values('--write-baseline')[0] ?? null;
+const sourceRun = values('--source-run')[0] ?? null;
+const sourceCommit = values('--source-commit')[0] ?? null;
+const excludeFile = values('--exclude')[0] ?? null;
 
 function fail(msg) {
   console.error(`known-failures-gate: ${msg}`);
@@ -30,6 +34,8 @@ if (!Array.isArray(baseline.entries)) fail(`baseline has no "entries" array: ${b
 const normName = (v) => String(v ?? '').replace(/\s+/g, ' ').replace(/\s*>\s*/g, ' > ').trim();
 const keyOf = (file, name) => `${file}::${normName(name)}`;
 const known = new Set(baseline.entries.map((e) => keyOf(e.file, e.name)));
+const quarantined = Array.isArray(baseline.quarantined) ? baseline.quarantined : [];
+const quarantinedKeys = new Set(quarantined.map((e) => keyOf(e.file, e.name)));
 
 function collectResultFiles(args) {
   const out = [];
@@ -64,8 +70,12 @@ if (resultFiles.length === 0) {
 }
 
 const norm = (p) => {
+  // مسارات CI بتبقى مطلقة (/home/runner/work/...)، والمحلية نسبية — نطلّع الجزء من test/ أو src/ أو scripts/.
+  const s = String(p).split('\\').join('/');
+  const m = s.match(/\/(test|src|scripts)\//);
+  if (m) return s.slice(m.index + 1);
   const rel = relative(process.cwd(), p).split('\\').join('/');
-  return rel.startsWith('..') ? p.split('\\').join('/') : rel.replace(/^\.\//, '');
+  return rel.startsWith('..') ? s : rel.replace(/^\.\//, '');
 };
 
 const failures = [];
@@ -95,16 +105,49 @@ for (const file of resultFiles) {
 }
 
 const unique = [...new Map(failures.map((f) => [keyOf(f.file, f.name), f])).values()];
-const unknown = unique.filter((f) => !known.has(keyOf(f.file, f.name)));
+
+if (writeBaseline) {
+  // توليد البيسلاين من نتيجة CI نفسها: كل فاشل في الـartifacts بيتكتب بالاسم والملف،
+  // ومعاه كوميت وشجرة ومصدر (رقم الـrun) عشان يبقى واضح البيسلاين مبني على إيه.
+  const { execFileSync } = await import('node:child_process');
+  const git = (args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
+  const excluded = excludeFile && existsSync(excludeFile) ? JSON.parse(readFileSync(excludeFile, 'utf8')) : [];
+  const excludedKeys = new Set(excluded.map((e) => keyOf(e.file, e.name)));
+  const entries = unique
+    .filter((f) => !excludedKeys.has(keyOf(f.file, f.name)))
+    .map((f) => ({ file: f.file, name: f.name }))
+    .sort((a, b) => (a.file + '::' + (a.name ?? '')).localeCompare(b.file + '::' + (b.name ?? '')));
+  const out = {
+    baseline_commit: sourceCommit ?? git(['rev-parse', 'HEAD']),
+    baseline_tree: git(['rev-parse', 'HEAD^{tree}']),
+    source_run: sourceRun,
+    generated_at: new Date().toISOString(),
+    note: 'البيسلاين ده متولّد من نتيجة CI نفسها (artifacts الشاردز) — كل اسم فيه فاشل فعلاً على الكوميت ده. أي فاشل مش فيه = البوابة تفشل.',
+    count: entries.length,
+    entries,
+    quarantined: excluded.map((e) => ({ file: e.file, name: e.name ?? null, reason: e.reason ?? '' })),
+  };
+  writeFileSync(writeBaseline, `${JSON.stringify(out, null, 2)}\n`);
+  console.log(`known-failures-gate: كتبت بيسلاين فيه ${entries.length} اسم من ${resultFiles.length} ملف نتايج${excluded.length ? ` (+${excluded.length} معزول)` : ''} → ${writeBaseline}`);
+  process.exit(0);
+}
+
+const unknown = unique.filter((f) => !known.has(keyOf(f.file, f.name)) && !quarantinedKeys.has(keyOf(f.file, f.name)));
+const hitsQuarantined = unique.filter((f) => quarantinedKeys.has(keyOf(f.file, f.name)));
 const failedKeys = new Set(unique.map((f) => keyOf(f.file, f.name)));
 const fixed = baseline.entries.filter((e) => !failedKeys.has(keyOf(e.file, e.name)));
 
-console.log(`known-failures-gate: ${resultFiles.length} ملف نتايج · فاشل ${unique.length} · معروف ${unique.length - unknown.length} · جديد ${unknown.length} · اتصلح ${fixed.length}`);
+console.log(`known-failures-gate: ${resultFiles.length} ملف نتايج · فاشل ${unique.length} · معروف ${unique.length - unknown.length} · جديد ${unknown.length} · اتصلح ${fixed.length}${hitsQuarantined.length ? ` · معزول ${hitsQuarantined.length}` : ''}`);
 
 if (fixed.length && !noFixedNote) {
   console.log('ملاحظة — دول كانوا في البيسلاين ووقفوا يفشلوا، شيلهم من scripts/known-failures.json:');
   for (const e of fixed.slice(0, 10)) console.log(`  - ${e.file}${e.name ? ` > ${e.name}` : ' (فشل ملف)'}`);
   if (fixed.length > 10) console.log(`  … و${fixed.length - 10} كمان (شيلهم كلهم من الملف).`);
+}
+
+if (hitsQuarantined.length) {
+  console.log('معزول (فليك بيئة — مش في البيسلاين ومش بيفشّل البوابة):');
+  for (const f of hitsQuarantined) console.log(`  - ${f.file}${f.name ? ` > ${f.name}` : ' (فشل ملف)'}`);
 }
 
 if (unknown.length) {

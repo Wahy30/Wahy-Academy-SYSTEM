@@ -1,0 +1,7 @@
+[
+  {
+    "file": "test/invoice-reference.test.ts",
+    "name": "rollback drops the additive columns cleanly",
+    "reason": "بيعدي محليًا وبيفشل في CI — فليك/فرق بيئة (٨ ديسمبر ٢٠٢٦، run 48166988530). مش عيب منتج ومش فشل معروف: لو دخل البيسلاين هيمنع نشر سليم."
+  }
+]

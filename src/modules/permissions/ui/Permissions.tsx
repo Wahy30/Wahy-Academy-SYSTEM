@@ -8,7 +8,7 @@ import { api, errorText, type Me } from '../../../web/api';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { PERMISSION_AREA, PERMISSION_LABELS, PERMISSIONS, PERMISSIONS_NO_EFFECT, PERMISSION_LOCKS, PERMISSION_NO_EFFECT_REASON, PERMISSION_WARNINGS, ROLE_GRANTS, type Permission, type Scope } from '../../../contracts/permissions';
 import { ROLES, type Role } from '../../../contracts/types';
-import { FormNotices, type FormNoticeTone } from '../../../web/form';
+import { CheckField, FormNotices, type FormNoticeTone } from '../../../web/form';
 import { ActionButton } from '../../../web/actions';
 import { useConfirm } from '../../../web/dialog';
 import './permissions.css';
@@ -16,6 +16,9 @@ import './permissions.css';
 type Grants = Partial<Record<Permission, Scope | null>>;
 type View = { roles: Role[]; permissions: Permission[]; defaults: Record<Role, Grants>; grants: Record<Role, Grants>; overrides?: Partial<Record<Role, Grants>>; updated_at: string | null };
 const ROLE_LABEL: Record<Role, string> = { owner: 'المالك', admin: 'الإدارة', accountant: 'المحاسب', marketing: 'التسويق', sales: 'المبيعات', coordinator: 'التنسيق', teacher: 'المدرس' };
+// ترحيل الـcheckbox على CheckField المشترك (٨ ديسمبر ٢٠٢٦) — جدول جدول، وكل جدول بيتخرج من القايمة دي
+// في كوميته. اللي لسه بره القايمة بيفضل على الـinput الخام بنفس السلوك بالحرف.
+const CHECKFIELD_AREAS = new Set<string>(['الأسر']);
 const SCOPE_LABEL: Record<Scope, string> = { all: 'الكل', own: 'صفوفه', team: 'الفريق', active_only: 'الساري فقط' };
 const SCOPES: Scope[] = ['all', 'own', 'team', 'active_only'];
 // معرّف سطر سبب المفتاح المقفول: الكنترول المعطّل بيشاور عليه بـaria-describedby، فالسبب
@@ -202,11 +205,15 @@ export function Permissions({ me }: { me: Me }) {
                 // data-label: اسم العمود بيفضل مع الخلية في وضع الكروت على الموبايل (٨ ديسمبر ٢٠٢٦) —
                 // من غيره الكارت بيبقى صناديق اختيار من غير ما تقول هي أنهي صلاحية.
                 return <td key={p} data-label={PERMISSION_LABELS[p]} className={changed ? 'perm-cell changed' : 'perm-cell'}>
-                  <label className="perm-check">
-                    <input type="checkbox" checked={!!scope} disabled={!canEdit || busy || locked} aria-label={ROLE_LABEL[r] + ' — ' + PERMISSION_LABELS[p]}
-                      aria-describedby={PERMISSION_LOCKS[p] ? reasonId(p) : undefined}
-                      onChange={e => setCell(r, p, e.target.checked ? (def ?? 'all') : null)} />
-                  </label>
+                  {CHECKFIELD_AREAS.has(area)
+                    ? <CheckField ariaLabel={ROLE_LABEL[r] + ' — ' + PERMISSION_LABELS[p]} checked={!!scope} disabled={!canEdit || busy || locked}
+                        reason={locked ? (PERMISSION_LOCKS[p] ?? PERMISSION_NO_EFFECT_REASON[p] ?? 'مقفولة بالسيرفر') : null}
+                        onChange={next => setCell(r, p, next ? (def ?? 'all') : null)} />
+                    : <label className="perm-check">
+                      <input type="checkbox" checked={!!scope} disabled={!canEdit || busy || locked} aria-label={ROLE_LABEL[r] + ' — ' + PERMISSION_LABELS[p]}
+                        aria-describedby={PERMISSION_LOCKS[p] ? reasonId(p) : undefined}
+                        onChange={e => setCell(r, p, e.target.checked ? (def ?? 'all') : null)} />
+                    </label>}
                   {partial && <span className="perm-cell-warn" role="img" aria-label="جزء من الصلاحية لسه مقفول بالسيرفر" title="جزء من الصلاحية لسه مقفول بالسيرفر">⚠️</span>}
                   {scope && <select aria-label={'نطاق ' + PERMISSION_LABELS[p] + ' لـ' + ROLE_LABEL[r]} value={scope} disabled={!canEdit || busy || locked} aria-describedby={PERMISSION_LOCKS[p] ? reasonId(p) : undefined} onChange={e => setCell(r, p, e.target.value as Scope)}>
                     {SCOPES.map(s => <option key={s} value={s}>{SCOPE_LABEL[s]}</option>)}

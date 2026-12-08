@@ -3,9 +3,8 @@
 // وإن مفيش حدث اتسجل مرتين بمفتاح واحد.
 // ٨ ديسمبر ٢٠٢٦: `readFileSync` بيفشل جوّه بيئة الوركر (الـfs shim بيرمي «no such file or directory, readAll»
 // حتى للملفات اللي موجودة)، فالملفين بيتقروا كـ`?raw` وقت البناء — نفس المحتوى الحرفي والفحص زي ما هو.
-// @ts-expect-error امتداد ?raw مش معروف للـTS، بس Vite بيحوّله لنص وقت البناء.
+// `?raw` بيتحل عن طريق @cloudflare/vitest-plugin/types في tsconfig.test.json — مفيش حاجة لـ@ts-expect-error.
 import alertsSrc from '../src/modules/tasks/business-alerts.ts?raw';
-// @ts-expect-error نفس السبب.
 import moduleSrc from '../src/modules/tasks/module.ts?raw';
 import { describe, expect, it } from 'vitest';
 import { categorySql, classifyNotification, NOTIFICATION_CATEGORY_FILTERS, NOTIFICATION_CATEGORY_LABELS, NOTIFICATION_RULES, SEVERITY_RANK } from '../src/shared/system-notifications';

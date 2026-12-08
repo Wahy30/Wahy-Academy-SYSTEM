@@ -26,6 +26,14 @@
 /* الوسم الموحّد بارتفاع ثابت (نصه سطر واحد)، والغلاف القديم بيطول لو النص العربي لف على سطرين. */
 .status-pill { height: var(--status-h); }
 
+/* `wrap` (طلب أحمد ٨ ديسمبر ٢٠٢٦): شارة نصها طويل بتلف على أكتر من سطر بدل ما تطفح بره الحبة.
+   الكابابيليتي موجودة على العائلة كلها، ومفعّلة على أي شارة لحد ما يظهر نص طويل حقيقي. */
+.status-pill[data-wrap], .screen-badge[data-wrap] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  height: auto;
+}
+
 /* الأحجام — sm الافتراضي · md لهيدر السجل وعنوان الكارت · count للعدّاد الرقمي */
 .status-pill[data-size=md], .screen-badge[data-size=md] {
   --status-h: var(--status-h-md);

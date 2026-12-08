@@ -61,8 +61,9 @@ import type { BadgeEmphasis, BadgeSize, BadgeTone } from './status/tones';
  * الشارة الواحدة: خمس درجات وثلاث أحجام، واللون من tokens.css — مفيش لون شارة في أي شاشة.
  * soft هو الافتراضي في كل مكان. `emphasis="solid"` محجوز لحالة السجل في هيدره: واحدة في الصفحة،
  * وممنوع على خلية في جدول أو صف في قايمة (الاختبار status-badge-one-family بيحرس ده).
+ * `wrap` للشارة اللي نصها طويل: بتلف على أكتر من سطر بدل ما تطفح بره الحبة. مش مفعّلة على أي شارة.
  */
-export function StatusBadge({ children, tone, size = 'sm', emphasis = 'soft', title }: { children: ReactNode; tone?: BadgeTone; size?: BadgeSize; emphasis?: BadgeEmphasis; title?: string }) { return <span className="screen-badge" data-tone={tone ?? 'neutral'} data-size={size} data-emphasis={emphasis} title={title}>{children}</span>; }
+export function StatusBadge({ children, tone, size = 'sm', emphasis = 'soft', title, wrap }: { children: ReactNode; tone?: BadgeTone; size?: BadgeSize; emphasis?: BadgeEmphasis; title?: string; wrap?: boolean }) { return <span className="screen-badge" data-tone={tone ?? 'neutral'} data-size={size} data-emphasis={emphasis} data-wrap={wrap ? 'true' : undefined} title={title}>{children}</span>; }
 /** نفس الشكل بالحرف — الصفوف بقت من SkeletonRows المشتركة (مرحلة D) عشان أي جدول يستخدمها لوحده. */
 export function LoadingState() {
   // على صفحات الليست المحتوى بعرض الشاشة، فالهوامش الجانبية بتيجي من الكومبوننت نفسه مش من قاعدة على html.

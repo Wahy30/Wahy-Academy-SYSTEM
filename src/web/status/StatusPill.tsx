@@ -13,7 +13,7 @@ import './status-pill.css';
 
 export type { BadgeEmphasis, BadgeSize, DocumentTone, RequestTone, SubscriptionTone, StatusTone } from './tones';
 
-export function StatusPill({ tone, children, size = 'sm', title }: { tone?: StatusTone; children: ReactNode; size?: BadgeSize; title?: string }) {
+export function StatusPill({ tone, children, size = 'sm', title, wrap }: { tone?: StatusTone; children: ReactNode; size?: BadgeSize; title?: string; wrap?: boolean }) {
   // الدرجة من الخريطة الواحدة — مفيش `data-family` تاني: نفس الحالة بتطلع بنفس الدرجة في كل شاشة.
-  return <span className="status-pill" data-tone={badgeTone(tone)} data-size={size} title={title}>{children}</span>;
+  return <span className="status-pill" data-tone={badgeTone(tone)} data-size={size} data-wrap={wrap ? 'true' : undefined} title={title}>{children}</span>;
 }

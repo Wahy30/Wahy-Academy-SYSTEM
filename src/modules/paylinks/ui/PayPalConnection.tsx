@@ -5,6 +5,7 @@ import { api, errorText } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { formatInstant } from '../../../web/format';
 import { ErrorState, LoadingState } from '../../../web/components';
+import { TextField } from '../../../web/form';
 
 type Status = { configured: boolean; key_available: boolean; mode: 'sandbox' | 'live'; enabled: boolean; test_status: string; test_error: string | null; tested_at: string | null; links: Record<string, number> };
 const TEST: Record<string, string> = { not_tested: 'لسه ما اتجربش', testing: 'بنجرب…', connected: 'شغال', failed: 'فشل' };
@@ -35,8 +36,8 @@ export function PayPalConnection() {
     {d && !d.key_available && <p role="alert">السيستم مش متظبط للتشغيل: مفتاح التشفير ناقص. المالك هو اللي يظبطه من إعدادات السيستم.</p>}
     {d && <div className="drive-fields">
       <p className="hint">من <a href="https://developer.paypal.com/dashboard/applications" target="_blank" rel="noreferrer">PayPal Developer</a> اعمل تطبيق (App) في PayPal وابدأ بـ Sandbox، وانسخ معرّف التطبيق والمفتاح السري للتطبيق هنا. القيم بتتشفر ومبترجعش للشاشة.</p>
-      <label>معرّف التطبيق<input dir="ltr" value={clientId} onChange={(e) => setClientId(e.target.value)} autoComplete="off" placeholder={d.configured ? 'محفوظ. اكتب واحد جديد لو عايز تغيّره' : ''} /></label>
-      <label>المفتاح السري للتطبيق<input dir="ltr" type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" /></label>
+      <TextField label="معرّف التطبيق" dir="ltr" value={clientId} onChange={setClientId} autoComplete="off" placeholder={d.configured ? 'محفوظ. اكتب واحد جديد لو عايز تغيّره' : ''} />
+      <TextField label="المفتاح السري للتطبيق" dir="ltr" type="password" value={secret} onChange={setSecret} autoComplete="off" />
       <label>البيئة<select value={mode || d.mode} onChange={(e) => setMode(e.target.value as 'sandbox' | 'live')}><option value="sandbox">تجربة (Sandbox)</option><option value="live">حقيقي (Live)</option></select></label>
       <button type="button" disabled={busy || (!d.configured && (!clientId.trim() || !secret.trim()))} onClick={() => void save()}>احفظ</button>
     </div>}

@@ -3,6 +3,7 @@ import { ConfirmDialog, EmptyState, ErrorState, WeekdaySelect, LocalStartTimeFie
 import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { clock12Text } from '../../../web/format';
 import { orderedSlots, slotChange, slotDraft, WEEKDAYS, type Profile, type Slot, type SlotDraft } from './validation';
+import { TextField } from '../../../web/form';
 export function WeeklyAvailability({profile,writable,busy,onSave,onDelete}:{profile:Profile;writable:boolean;busy:boolean;onSave:(draft:SlotDraft,slot?:Slot)=>void;onDelete:(slot:Slot)=>void}){
   const [editor,setEditor]=useState<{slot?:Slot;draft:SlotDraft}|null>(null),[remove,setRemove]=useState<Slot|null>(null),[invalid,setInvalid]=useState(false);
   const slots=orderedSlots(profile.availability);
@@ -24,8 +25,8 @@ export function WeeklyAvailability({profile,writable,busy,onSave,onDelete}:{prof
     {writable&&editor&&<form noValidate className="coordination-form" onSubmit={submit}><h4>{editor.slot?'تعديل فترة':'إضافة فترة'}</h4>{invalid&&<ErrorState message="راجع اليوم والأوقات والمنطقة الزمنية. مينفعش تتداخل الفترات أو تتجاوز الحد المسموح."/>}<fieldset disabled={busy}>
       <WeekdaySelect label="اليوم" required value={editor.draft.weekday} onChange={v=>update('weekday',v)}/>
       <LocalStartTimeField label="بداية الفترة" required dir="ltr" value={editor.draft.start_local} onChange={v=>update('start_local',v)}/>
-      <label>نهاية الفترة<input required type="text" dir="ltr" placeholder="HH:MM" maxLength={5} value={editor.draft.end_local} onChange={e=>update('end_local',e.target.value)}/></label>
-      <label>المنطقة الزمنية<input required dir="ltr" maxLength={64} value={editor.draft.tz} readOnly={slots.some(s=>s.id!==editor.slot?.id)} onChange={e=>update('tz',e.target.value)}/></label>
+      <TextField label="نهاية الفترة" required dir="ltr" placeholder="HH:MM" maxLength={5} value={editor.draft.end_local} onChange={v=>update('end_local',v)} />
+      <TextField label="المنطقة الزمنية" required dir="ltr" maxLength={64} value={editor.draft.tz} readOnly={slots.some(s=>s.id!==editor.slot?.id)} onChange={v=>update('tz',v)} />
       <p className="hint">{editor.slot?'التعديل لفترة واحدة بس. تغيير الفترة لتعدّي نص الليل مش مدعوم.':'الفترة اللي بتعدي نص الليل بتتقسم تلقائيًا على يومين. اكتب 12:00 ص للإشارة لنهاية اليوم. في خانة «إلى» معناها بداية اليوم نفسه.'}</p>
     </fieldset><div className="screen-actions"><button type="submit" className="primary-action" disabled={busy}>حفظ الفترة</button><button type="button" className="link" disabled={busy} onClick={()=>setEditor(null)}>رجوع</button></div></form>}
     {writable&&remove&&<ConfirmDialog title="حذف فترة أوقات التدريس المتاحة" busy={busy} onCancel={()=>setRemove(null)} onConfirm={()=>onDelete(remove)} confirmLabel="تأكيد الحذف"><p>الحذف ممكن يترفض لو الفترة مرتبطة بتجارب أو حصص أو جداول محجوزة.</p></ConfirmDialog>}

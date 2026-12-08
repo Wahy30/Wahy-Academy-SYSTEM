@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { formatInstant } from '../../../web/format';
+import { TextField } from '../../../web/form';
 
 type Link = { id: string; invoice_id: string; amount: number; currency: string; status: string; url: string | null; error: string | null; expires_at: string; paid_at: string | null; created_at: string };
 type View = { enabled: boolean; links: Link[]; invoices: { id: string; due_date: string | null; period_start: string | null; balance: number }[] };
@@ -36,7 +37,7 @@ export function FamilyPayLinks({ me, familyId }: { me: Me; familyId: string }) {
         {canForceClose && closing !== l.id && <> <button type="button" className="billing-secondary" disabled={busy} onClick={() => { setClosing(l.id); setWhy(''); }}>إنهاء يدوي</button></>}
         {canForceClose && closing === l.id && <form noValidate onSubmit={(e) => { e.preventDefault(); void act(async () => { await api('POST', '/paylinks/' + l.id + '/force-close', { reason: why.trim() }); setClosing(null); }); }}>
           <p className="hint">الإنهاء اليدوي بيفك الفاتورة من الرابط، بس مفيش تأكيد إن PayPal ألغاه. افتح PayPal وتأكد إن الرابط مش شغال قبل ما تكمّل.</p>
-          <label>سبب الإنهاء (هيظهر في سجل التغييرات)<input value={why} onChange={(e) => setWhy(e.target.value)} maxLength={300} required minLength={3} /></label>
+          <TextField label="سبب الإنهاء (هيظهر في سجل التغييرات)" value={why} onChange={setWhy} maxLength={300} required />
           <button type="submit" disabled={busy || why.trim().length < 3}>اقفل الرابط</button> <button type="button" className="billing-secondary" onClick={() => setClosing(null)}>رجوع</button>
         </form>}</>}
     </li>)}</ul>}

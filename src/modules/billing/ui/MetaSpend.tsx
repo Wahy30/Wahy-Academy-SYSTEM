@@ -10,6 +10,7 @@ import { useResource } from '../../../web/useResource';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { Money } from './parts';
 import { RefreshButton } from '../../../web/actions/RefreshButton';
+import { TextField } from '../../../web/form';
 
 type SyncStatus = MetaConnectionStatus & {days: {date: string; spend: number}[]};
 type Snapshot = {date: string; requested_at: string; spend: number | null};
@@ -142,10 +143,8 @@ export function AddManualAdAccount({onAdded, reload}: {
     <button type="button" className="billing-secondary" aria-expanded={open} disabled={mutation.pending}
       onClick={() => setOpen(value => !value)}>إضافة حساب إعلاني</button>
     {open && <form noValidate onSubmit={save} className="billing-fields">
-      <label>معرّف حساب Meta المصري
-        <input dir="ltr" inputMode="numeric" maxLength={36} required value={id}
-          pattern="(act_)?[0-9٠-٩]{8,32}" onChange={event => setId(event.target.value)} disabled={mutation.pending}/>
-      </label>
+      <TextField label="معرّف حساب Meta المصري" dir="ltr" inputMode="numeric" maxLength={36} required pattern="(act_)?[0-9٠-٩]{8,32}"
+        value={id} onChange={setId} disabled={mutation.pending} reason={mutation.pending?'جاري التسجيل — استنى لحد ما يخلص.':null} />
       <p>العملة جنيه مصري (EGP). تقدر تسجّل الصرف يدويًا بعد حفظ الحساب.</p>
       <button type="submit" className="primary-action" disabled={mutation.pending || mutation.uncertain}>
         {mutation.pending ? 'جارٍ الحفظ…' : 'حفظ الحساب'}

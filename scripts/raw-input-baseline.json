@@ -1,6 +1,6 @@
 {
   "frozen_at": "local",
-  "max": 33,
+  "max": 25,
   "note": "قايمة متجمّدة لملفات الشاشات اللي لسه بتكتب <input> خام. بتنزل بس. الرقم جنب كل ملف هو عدد المدخلات الخام فيه، وبيتأكد منه السكربت.",
   "files": [
     {
@@ -28,10 +28,6 @@
       "inputs": 10
     },
     {
-      "path": "src/modules/billing/ui/MetaSpend.tsx",
-      "inputs": 1
-    },
-    {
       "path": "src/modules/billing/ui/Payroll.tsx",
       "inputs": 4
     },
@@ -48,10 +44,6 @@
       "inputs": 5
     },
     {
-      "path": "src/modules/core/ui/Account.tsx",
-      "inputs": 3
-    },
-    {
       "path": "src/modules/core/ui/Login.tsx",
       "inputs": 7
     },
@@ -64,10 +56,6 @@
       "inputs": 4
     },
     {
-      "path": "src/modules/families/ui/FamilyContacts.tsx",
-      "inputs": 2
-    },
-    {
       "path": "src/modules/families/ui/PreapprovedMessages.tsx",
       "inputs": 4
     },
@@ -77,14 +65,6 @@
     },
     {
       "path": "src/modules/meta/ui/MetaConnection.tsx",
-      "inputs": 2
-    },
-    {
-      "path": "src/modules/paylinks/ui/FamilyPayLinks.tsx",
-      "inputs": 1
-    },
-    {
-      "path": "src/modules/paylinks/ui/PayPalConnection.tsx",
       "inputs": 2
     },
     {
@@ -117,18 +97,6 @@
     },
     {
       "path": "src/modules/teachers/ui/TeacherLinkForm.tsx",
-      "inputs": 1
-    },
-    {
-      "path": "src/modules/teachers/ui/WeeklyAvailability.tsx",
-      "inputs": 2
-    },
-    {
-      "path": "src/modules/trials/ui/TrialReportForm.tsx",
-      "inputs": 1
-    },
-    {
-      "path": "src/modules/trials/ui/TrialSlots.tsx",
       "inputs": 1
     },
     {

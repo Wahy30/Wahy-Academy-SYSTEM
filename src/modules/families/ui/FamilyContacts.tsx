@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { RELATIONS, RELATION_LABELS, normalizedPhone, versioned, itemPath, type Change, type Contact } from './client';
 import { ErrorState, StatusBadge } from '../../../web/components';
 import { useConfirm } from '../../../web/dialog';
+import { CheckField, TextField } from '../../../web/form';
 export type ContactDraft = { phone: string; relation: string; whatsapp: string; primary: boolean };
 export const contactDraft = (c?: Contact): ContactDraft => ({phone:c?.phone_e164??'',relation:c?.relation??'other',whatsapp:c?.has_whatsapp===true?'yes':c?.has_whatsapp===false?'no':'',primary:c?.is_primary??false});
 export function contactChange(d: ContactDraft,c?: Contact): Change | null {
@@ -23,10 +24,10 @@ export function FamilyContacts({contacts,phones,writable,busy,onChange}:{contact
       {contacts.map(c=><div className="sales-row" key={c.id}><div><b dir="ltr">{c.phone_e164??'مش محدد'}</b> · {RELATION_LABELS[c.relation]??'مش محدد'} {c.is_primary&&<StatusBadge>أساسي</StatusBadge>}<div className="hint">واتساب: {c.has_whatsapp===null?'مش معروف':c.has_whatsapp?'نعم':'لا'}</div></div>{writable&&<div className="screen-actions"><button type="button" disabled={busy} className="link" onClick={()=>open(c.id,c)}>تعديل الرقم</button>{!c.is_primary&&<button type="button" disabled={busy} className="link" onClick={async()=>{const change=removeContactChange(c);if(change&&await ask({title:'حذف رقم التواصل؟',body:<bdi dir="ltr">{c.phone_e164??'مش محدد'}</bdi>,confirmLabel:'حذف الرقم'}))onChange(change);}}>حذف الرقم</button>}</div>}</div>)}
       {writable&&<button type="button" disabled={busy} onClick={()=>open('new')}>إضافة رقم</button>}
       {writable&&editing!==null&&<form noValidate className="sales-form" onSubmit={submit} autoComplete="off"><fieldset disabled={busy}><div className="sales-fields">
-        <label>رقم الهاتف<input type="tel" dir="ltr" required readOnly={!!current} value={draft.phone} onChange={e=>setDraft(d=>({...d,phone:e.target.value}))}/></label>
+        <TextField label="رقم الهاتف" type="tel" dir="ltr" required readOnly={!!current} value={draft.phone} onChange={v=>setDraft(d=>({...d,phone:v}))} />
         <label>العلاقة<select value={draft.relation} onChange={e=>setDraft(d=>({...d,relation:e.target.value}))}>{RELATIONS.map(r=><option key={r} value={r}>{RELATION_LABELS[r]}</option>)}</select></label>
         <label>واتساب<select value={draft.whatsapp} onChange={e=>setDraft(d=>({...d,whatsapp:e.target.value}))}><option value="">مش معروف</option><option value="yes">نعم</option><option value="no">لا</option></select></label>
-        <label className="sales-check"><input type="checkbox" disabled={!!current?.is_primary} checked={draft.primary} onChange={e=>setDraft(d=>({...d,primary:e.target.checked}))}/>رقم أساسي</label>
+        <CheckField ariaLabel="رقم أساسي" label="رقم أساسي" disabled={!!current?.is_primary} reason={current?.is_primary?'ده الرقم الأساسي الحالي، فمينفعش يتشال من هنا.':null} checked={draft.primary} onChange={v=>setDraft(d=>({...d,primary:v}))} />
       </div></fieldset>{invalid&&<ErrorState message="راجع بيانات الرقم. لتغيير الرقم أضف رقمًا جديدًا أولًا."/>}<div className="screen-actions"><button className="primary-action" type="submit" disabled={busy}>حفظ الرقم</button><button className="link" type="button" disabled={busy} onClick={()=>setEditing(null)}>إلغاء</button></div></form>}
     </>}
   </section>;

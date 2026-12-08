@@ -18,6 +18,8 @@ export type TextFieldProps = {
   invalid?: boolean;
   autoFocus?: boolean;
   maxLength?: number;
+  /** نمط التحقق الأصلي للمتصفح (`pattern`) — الحقل بيمرّره للمتصفح ومش بيعمل تحقق خاص بيه. */
+  pattern?: string;
   min?: number | string;
   max?: number | string;
   step?: number | string;
@@ -35,7 +37,7 @@ export type TextFieldProps = {
  * حقل نص مشترك (Layer 2). **غلاف حوالى `FormField`** — الليبل و`htmlFor` والتلميح والخطأ ملكه،
  * والحقل هنا بيملك `<input>` والوصف بتاعه بس. مفيش منطق تحقق مكرر: `invalid` جاي من الشاشة.
  */
-export function TextField({ label, value, onChange, id, name, type = 'text', inputMode, placeholder, dir, required, disabled, readOnly, invalid, autoFocus, maxLength, min, max, step, autoComplete, help, error, reason, ariaLabel, onBlur }: TextFieldProps) {
+export function TextField({ label, value, onChange, id, name, type = 'text', inputMode, placeholder, dir, required, disabled, readOnly, invalid, autoFocus, maxLength, pattern, min, max, step, autoComplete, help, error, reason, ariaLabel, onBlur }: TextFieldProps) {
   const auto = useId();
   const fieldId = id ?? auto;
   const reasonId = fieldId + '-reason';
@@ -43,7 +45,7 @@ export function TextField({ label, value, onChange, id, name, type = 'text', inp
   const describedBy = [reason ? reasonId : null, help != null ? fieldId + '-help' : null, error != null ? fieldId + '-error' : null].filter(Boolean).join(' ') || undefined;
   return <FormField label={label} htmlFor={fieldId} required={required} help={help} error={error}>
     <input id={fieldId} name={name} type={type} inputMode={inputMode} value={value} placeholder={placeholder} dir={dir}
-      required={required} disabled={disabled} readOnly={readOnly} autoFocus={autoFocus} maxLength={maxLength}
+      required={required} disabled={disabled} readOnly={readOnly} autoFocus={autoFocus} maxLength={maxLength} pattern={pattern}
       min={min} max={max} step={step} autoComplete={autoComplete} aria-label={ariaLabel}
       aria-invalid={invalid || error != null ? true : undefined} aria-describedby={describedBy}
       onChange={(e) => onChange(e.target.value)} onBlur={onBlur} />

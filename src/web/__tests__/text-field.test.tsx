@@ -29,4 +29,9 @@ describe('TextField — غلاف حوالى FormField', () => {
     act(() => { setter.call(input, '120'); input.dispatchEvent(new Event('input', { bubbles: true })); });
     expect(seen).toEqual(['120']);
   });
+  it('بيمرّر pattern للمتصفح عشان التحقق الأصلي يفضل شغال', () => {
+    act(() => root.render(<TextField label="الكود" value="" onChange={() => {}} inputMode="numeric" maxLength={6} pattern={"\\d{6}"} />));
+    const input = host.querySelector<HTMLInputElement>('input')!;
+    expect(input.getAttribute('pattern')).toBe('\\d{6}');
+  });
 });

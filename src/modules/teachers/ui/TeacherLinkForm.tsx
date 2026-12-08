@@ -1,4 +1,5 @@
 // 0092 — الرابط الافتراضي لحصص المدرس (قرار أحمد): المدرس بيحطه لنفسه، والحصة اللي مفيش عليها رابط خاص بتستخدمه.
+import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
 import { useState, type FormEvent } from 'react';
 import { api, errorText } from '../../../web/api';
 import { validJoinUrl } from '../../subscriptions/keys';
@@ -23,7 +24,7 @@ export function TeacherLinkForm({ teacherId, initial, locked }: { teacherId: str
     <form noValidate className="screen-filters" onSubmit={submit}>
       <FilterInput label="الرابط" dir="ltr" type="url" inputMode="url" value={value} maxLength={500} disabled={busy || locked} invalid={!valid} placeholder="https://meet.google.com/..." onChange={(v) => setValue(v)} />
       <button type="submit" disabled={busy || locked || !valid || !changed}>{busy ? 'بيتحفظ…' : 'حفظ الرابط'}</button>
-      {saved && <button type="button" className="billing-secondary" disabled={busy || locked} onClick={() => void save(null)}>شيل الرابط</button>}
+      {saved && <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label="شيل الرابط" action={{ visible: true, allowed: !(busy || locked) }} onClick={() => void save(null)} />}
     </form>
     {!valid && <p role="alert" className="hint">الرابط لازم يبدأ بـ https:// ومن غير مسافات.</p>}
     {msg && <p role={msg.ok ? 'status' : 'alert'} className="note">{msg.text}</p>}

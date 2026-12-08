@@ -1,4 +1,5 @@
 // رابط الحصة (0091 + 0092): زرار «ابدأ الحصة» للي بيشوف الرابط، وفورم الإضافة/التغيير/الشيل للي يقدر يسجل حضور الحصة (المدرس صاحبها، التنسيق، الإدارة).
+import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
 import { useState, type FormEvent } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { validJoinUrl } from '../keys';
@@ -40,7 +41,7 @@ export function LessonLinkForm({ me, lesson, own, locked, onUpdated }: { me: Me;
       <FilterInput id={`link-input-${lesson.id}`} label="الرابط" dir="ltr" type="url" inputMode="url" value={value} maxLength={500} disabled={busy || locked} invalid={!valid} placeholder="https://meet.google.com/..." onChange={(v) => setValue(v)} />
       {/* B8-05 (قاعدة 5 ديسمبر): رابط ناقص/غلط/مش متغيّر مانع يقدر المستخدم يصلحه — الزرار شغال والضغط يودّي على الخانة. */}
       <button type="submit" disabled={busy || locked} onClick={(e) => { if (!valid || !changed || clearsSaved) { e.preventDefault(); document.getElementById(`link-input-${lesson.id}`)?.focus(); } }} {...reasonAttrs(reason, 'link-reason')}>{busy ? 'بيتحفظ…' : 'حفظ الرابط'}</button>
-      {ownLink && <button type="button" className="billing-secondary" disabled={busy || locked} onClick={() => void save(null)}>شيل الرابط</button>}
+      {ownLink && <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label="شيل الرابط" action={{ visible: true, allowed: !(busy || locked) }} onClick={() => void save(null)} />}
     </form>
     {reason && <DisabledReason id="link-reason">{reason}</DisabledReason>}
     {msg && <p role={msg.ok ? 'status' : 'alert'} className="note">{msg.text}</p>}

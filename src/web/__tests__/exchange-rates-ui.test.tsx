@@ -25,6 +25,15 @@ describe('exchange rate screen', () => {
     expect(host.textContent).toContain('1 USD = 53.9225 EGP');
     expect(host.textContent).not.toContain('53.922479');
   });
+  // ٨ ديسمبر ٢٠٢٦: الصفوف القديمة كانت بتفقد الأصفار («53.922»، «52.4»، «56.0») جنب صف بـ٤ منازل — نفس العمود بشكلين.
+  it('every row carries four decimals, including the ones that end in zeros', async () => {
+    const rows = [{ ...rate, id: 'r3', rate_scaled: 53_922_479 }, { ...rate, id: 'r2', rate_scaled: 52_400_000 }, { ...rate, id: 'r1', rate_scaled: 56_000_000 }];
+    vi.stubGlobal('fetch', vi.fn(async () => json({ rates: rows })));
+    await act(async () => root.render(<ExchangeRates me={me('accountant')} />));
+    const cells = [...host.querySelectorAll('td[data-label="السعر"]')].map((c) => c.textContent);
+    expect(cells).toEqual(['1 USD = 53.9225 EGP', '1 USD = 52.4000 EGP', '1 USD = 56.0000 EGP']);
+    expect(host.textContent).not.toContain('= 52.4 EGP'); expect(host.textContent).not.toContain('= 56.0 EGP');
+  });
   it('only owner and accountant can open the page', () => {
     expect(canOpenPage(me('owner'), 'exchangeRates')).toBe(true);
     // قرار 5 ديسمبر 2026 (تصويت 4-0): المحاسب يقرأ أسعار الصرف كمان، وباقي الأدوار مخفية — والإدارة منها.
@@ -34,8 +43,8 @@ describe('exchange rate screen', () => {
   it('lists rates for the accountant without a form, owner gets the form and saves with a key', async () => {
     const fetch = vi.fn(async (_u: string, init?: RequestInit) => init?.method === 'POST' ? json({ ...rate }) : json({ rates: [rate] })); vi.stubGlobal('fetch', fetch);
     await act(async () => root.render(<ExchangeRates me={me('accountant')} />));
-    expect(host.textContent).toContain('1 USD = 51.25 EGP'); expect(host.querySelector('[aria-label="تسجيل سعر"]')).toBeNull();
-    const table=host.querySelector('table[aria-label="أسعار الصرف"]')!;expect(table).not.toBeNull();expect([...table.querySelectorAll('th[scope="col"]')].map(h=>h.textContent)).toEqual(['ساري من','السعر','اتسجل']);expect(table.querySelector('td[data-label="السعر"][dir="ltr"]')?.textContent).toBe('1 USD = 51.25 EGP');
+    expect(host.textContent).toContain('1 USD = 51.2500 EGP'); expect(host.querySelector('[aria-label="تسجيل سعر"]')).toBeNull();
+    const table=host.querySelector('table[aria-label="أسعار الصرف"]')!;expect(table).not.toBeNull();expect([...table.querySelectorAll('th[scope="col"]')].map(h=>h.textContent)).toEqual(['ساري من','السعر','اتسجل']);expect(table.querySelector('td[data-label="السعر"][dir="ltr"]')?.textContent).toBe('1 USD = 51.2500 EGP');
     act(() => root.unmount()); root = createRoot(host);
     await act(async () => root.render(<ExchangeRates me={me('owner')} />));
     const input = host.querySelector('input[placeholder="51.25"]') as HTMLInputElement, refInput = host.querySelector('input[placeholder="مثال: نشرة البنك المركزي"]') as HTMLInputElement, btn = [...host.querySelectorAll('button')].find((b) => b.textContent === 'تسجيل') as HTMLButtonElement;

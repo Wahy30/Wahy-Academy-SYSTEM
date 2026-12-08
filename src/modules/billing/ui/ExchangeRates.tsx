@@ -21,9 +21,11 @@ export function scaleRate(text: string): number | null {
   return Number.isSafeInteger(n) && n > 0 ? n : null;
 }
 export const showRate = (scaled: number, scale: number) => { const s = String(scaled).padStart(7, '0'), cut = s.length - Math.log10(scale); return (s.slice(0, cut) + '.' + s.slice(cut)).replace(/0+$/, '').replace(/\.$/, '.0'); };
-/** سعر الصرف اللي الموظف بيقراه: ٤ منازل عشرية بالكتير (قرار المالك ٨ ديسمبر ٢٠٢٦ — «53.922479» مش سعر يتقرا).
+/** سعر الصرف اللي الموظف بيقراه: ٤ منازل عشرية **ثابتة على كل صف** (قرار المالك ٨ ديسمبر ٢٠٢٦ — «53.922479» مش سعر يتقرا).
+ *  كان بيقصّ الأصفار فالسعر الواحد بيقرا بشكلين: «53.9225» و«52.4» و«56.0» في نفس العمود. الفورmاتير ده واحد
+ *  لكل شاشة بتعرض سعر (قايمة الأسعار وإعدادات المصدر)، ومحدش بيكتب toFixed في مكان تاني.
  *  تقريب للعرض بس؛ الرقم المخزّن بمنازله الكاملة ومش بيتغير، والقيود بتتحسب من المخزّن. */
-export const rateText = (scaled: number, scale: number) => { const v = scaled / scale; return Number.isFinite(v) ? v.toFixed(4).replace(/0+$/, '').replace(/\.$/, '.0') : 'مش متاح'; };
+export const rateText = (scaled: number, scale: number) => { const v = scaled / scale; return Number.isFinite(v) ? v.toFixed(4) : 'مش متاح'; };
 /** تثبيت عدد المنازل العشرية جوه العمود (رِلي المنسق 2:39:42 م — مراجعة الفلوس): كل الصفوف بتتعبّى لأطول كسور ظاهر، من غير ما رقم يفقد دقته. */
 export const alignRates = (rows: readonly RateRow[]) => { const texts = rows.map((x) => showRate(x.rate_scaled, x.rate_scale)); const maxFrac = texts.reduce((m, t) => Math.max(m, (t.split('.')[1] ?? '').length), 0); return texts.map((t) => { const [w, f = ''] = t.split('.'); return w + '.' + f.padEnd(maxFrac, '0'); }); };
 const today = () => new Date().toISOString().slice(0, 10);

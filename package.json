@@ -18,7 +18,8 @@
     "test:web": "vitest run --config vitest.web.config.ts",
     "predeploy:check": "node scripts/predeploy-check.mjs",
     "deploy:gate": "node scripts/deploy-gate.mjs",
-    "deploy:pages:staging": "npm run deploy:gate && wrangler pages deploy dist --project-name wahy-staging-ui --branch main"
+    "deploy:pages:staging": "npm run deploy:gate && wrangler pages deploy dist --project-name wahy-staging-ui --branch main",
+    "deploy:staging": "npm run deploy:api:staging && npm run deploy:pages:staging"
   },
   "dependencies": {
     "@fontsource/cairo": "^5.3.0",

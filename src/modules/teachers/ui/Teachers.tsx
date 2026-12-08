@@ -6,6 +6,7 @@ import type { Me } from '../../../web/api';
 import { NameText, EmptyState, ErrorState, UpdatingNotice, FilterBar, LoadingState, PageHeader, StatusBadge, UnavailablePage } from '../../../web/components';
 import { ListView } from '../../../web/list/ListView';
 import { useMutation } from '../../../web/useMutation';
+import { useConfirm } from '../../../web/dialog';
 import { LABELS_STALE_MS, RECORD_STALE_MS, useResource } from '../../../web/useResource';
 import { labelFor } from '../../../web/labels';
 import { deleteAvailability, getMyTeacher, getTeacherProfile, listTeachers, readTeachers, saveAvailability, saveTeacher, suspendTeacher, teacherLabels, writeAvailability, writeTeachers, type Profile, type Staff, type Slot } from './client';
@@ -25,6 +26,8 @@ export function Teachers({me,record,onOpen,onCreate,onBack}:{me:Me;record?:strin
   const view:View=record==='new'?{kind:'create'}:record?{kind:'profile',id:record}:own?{kind:'mine'}:{kind:'list'};
   const [active,setActive]=useState(''),[nameInput,setNameInput]=useState(''),[reviewing,setReviewing]=useState(false),[notice,setNotice]=useState(''),[revision,setRevision]=useState(0);
   const mutation=useMutation(),busy=mutation.pending||mutation.uncertain;
+  // 8 ديسمبر 2026: إشارة التكرار في حقل مستقل عن الرسالة، والسؤال بنفس كومبوننت التأكيد.
+  const {ask,node:confirmNode}=useConfirm(),[duplicateName,setDuplicateName]=useState(false);
   const labels=useResource(allowed?'teacher-labels':null,teacherLabels,LABELS_STALE_MS);
   // بحث الاسم بالكومبوننت المشترك — على السيرفر على كل المدرسين.
   const search=useDebouncedValue(nameInput.trim());
@@ -41,7 +44,7 @@ export function Teachers({me,record,onOpen,onCreate,onBack}:{me:Me;record?:strin
   const registered=useToolbar(panel,JSON.stringify([view,listMode,nameInput,active,busy,current?.teacher.name??null]));
   function leave(go:()=>void){if(busy)return;setNotice('');go();}
   async function submit(operation:(signal:AbortSignal)=>Promise<Profile>){
-    if(mutation.uncertain||mutation.pending)return;
+    if(mutation.uncertain||mutation.pending)return null;
     const result=await mutation.run(operation);
     if(result.status==='success'){
       setNotice('اتحفظ.');setRevision(r=>r+1);
@@ -51,16 +54,34 @@ export function Teachers({me,record,onOpen,onCreate,onBack}:{me:Me;record?:strin
     }else if(result.status==='error'&&result.code==='conflict'){
       setNotice('');setRevision(r=>r+1);detail.reload();list.reload();
     }else if(result.status==='uncertain'){setNotice('');setReviewing(false);setRevision(r=>r+1);}else if(result.status==='error'){setRevision(r=>r+1);}
+    return result;
   }
-  function save(draft:TeacherDraft,staff:readonly Staff[]){if(!writer)return;if(view.kind==='create')void submit(s=>saveTeacher(me,draft,staff,s));else if(current)void submit(s=>saveTeacher(me,draft,staff,s,current.teacher));}
+  // 8 ديسمبر 2026: الاسم المكرر بيرجع possible_duplicate والسيرفر بيقبل الإعادة بعلم confirm_duplicate.
+  // الإشارة في حقل مستقل (duplicateName)، والسؤال بنفس كومبوننت التأكيد.
+  async function save(draft:TeacherDraft,staff:readonly Staff[]){
+    if(!writer)return;
+    if(view.kind==='create'){
+      const result=await submit(s=>saveTeacher(me,draft,staff,s));
+      if(result?.status==='error'&&result.reason==='possible_duplicate'){
+        setDuplicateName(true);
+        if(await ask({title:'فيه سجل بنفس الاسم',body:'فيه مدرّس مسجّل بنفس الاسم. لو ده مدرّس تاني فعلًا، أكّد الإضافة.',confirmLabel:'أضفه'})){
+          setDuplicateName(false);
+          await submit(s=>saveTeacher(me,draft,staff,s,undefined,true));
+        }
+      }
+      return;
+    }
+    if(current)void submit(s=>saveTeacher(me,draft,staff,s,current.teacher));
+  }
   function saveSlot(draft:SlotDraft,slot?:Slot){if(!current||!writeAvailability(me,current.teacher) )return;void submit(s=>saveAvailability(me,current,draft,s,slot));}
   function deleteSlot(slot:Slot){if(!current||!writeAvailability(me,current.teacher) )return;void submit(s=>deleteAvailability(me,current,slot,s));}
   function suspend(reason:string,note:string){if(!current||!writer )return;void submit(s=>suspendTeacher(me,current.teacher,reason,note,s));}
   function review(){if(!mutation.uncertain||mutation.pending)return;setReviewing(true);setRevision(r=>r+1);if(view.kind==='create'){setActive('');list.reload();}else detail.reload();}
   const reviewed=reviewing&&(view.kind==='create'?list.resource.status==='ready':detail.resource.status==='ready');
   if(!allowed)return <UnavailablePage variant="section" need="محتاجة صلاحية قراءة المدرسين." />;
-  return <section className="coordination-teachers"><PageHeader action={view.kind==='list'&&writer?<button type="button" className="primary-action" disabled={busy} onClick={()=>leave(onCreate)}>إضافة مدرس</button>:undefined}/>
-    {notice&&<p role="status">{notice}</p>}{mutation.message&&<ErrorState code={mutation.code}/>}
+  return <section className="coordination-teachers">{confirmNode}<PageHeader action={view.kind==='list'&&writer?<button type="button" className="primary-action" disabled={busy} onClick={()=>leave(onCreate)}>إضافة مدرس</button>:undefined}/>
+    {notice&&<p role="status">{notice}</p>}{mutation.message&&!duplicateName&&<ErrorState code={mutation.code}/>}
+    {duplicateName&&!busy&&<p className="hint" role="status">الاسم متكرر — الإضافة محتاجة تأكيدك.</p>}
     {mutation.uncertain&&<><p className="hint">راجع البيانات من النظام قبل أي محاولة جديدة. لو الإجراء اتنفذ فعلًا، متكررهوش.</p><ActionButton shape="legacy" reasonVisible={false} label="مراجعة البيانات من النظام" action={LOCAL_ACTION} onClick={review} />{reviewed&&<button type="button" onClick={()=>{mutation.resetAfterReview();setReviewing(false);if(view.kind==='create')leave(onBack);}}>راجعت البيانات، السماح بالتعديل</button>}</>}
     {view.kind!=='list'&&!own&&<button type="button" className="link" disabled={busy} onClick={()=>leave(onBack)}>رجوع للمدرسين</button>}
     {labels.resource.status==='loading'&&<LoadingState/>}{labels.resource.status==='error'&&<ErrorState code={labels.resource.code} read network={labels.resource.network} retry={labels.reload}/>}

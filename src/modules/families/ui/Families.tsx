@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { SearchInput, useDebouncedValue } from '../../../web/search';
 import type { Me } from '../../../web/api';
 import { useMutation } from '../../../web/useMutation';
+import { useConfirm } from '../../../web/dialog';
 import { LABELS_STALE_MS, FINANCE_STALE_MS, useResource } from '../../../web/useResource';
 import { NameText, EmptyState, ErrorState, FilterBar, LabelSelect, LoadingState, PageHeader, StatusBadge } from '../../../web/components';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
@@ -67,17 +68,28 @@ function LostFamilies({me,labels,onOpen}:{me:Me;labels:FamilyLabels|null;onOpen:
 }
 function CreateFamily({me,labels,onOpen,onBack}:{me:Me;labels:FamilyLabels;onOpen:(id:string)=>void;onBack:()=>void}){
   const mutation=useMutation(),[duplicate,setDuplicate]=useState<{id:string|null}|null>(null);
-  async function save(body:Record<string,unknown>){
+  // 8 ديسمبر 2026: السيرفر بيرفض الاسم المكرر بكود possible_duplicate، والواجهة كانت بتعرض نص خام من غير مخرج.
+  // الإشارة بقت في حقل مستقل (duplicateName)، والموظف بيسأل بنفس كومبوننت التأكيد وبيعيد الإرسال بعلم confirm_duplicate.
+  const {ask,node:confirmNode}=useConfirm();
+  const [duplicateName,setDuplicateName]=useState(false);
+  async function save(body:Record<string,unknown>,confirmed=false){
     if(!writeFamilies(me)||!seePhones(me)||mutation.uncertain)return;
     setDuplicate(null);
     const result=await mutation.run(async signal=>{
       const contacts=body.contacts as {phone:string}[];
       for(const contact of contacts){const found=await lookupPhone(me,contact.phone,signal);if(found.exists)return {kind:'duplicate' as const,id:found.family_id};}
-      const card=await createFamily(me,body,signal);return {kind:'created' as const,id:card.family.id};
+      const card=await createFamily(me,confirmed?{...body,confirm_duplicate:true}:body,signal);return {kind:'created' as const,id:card.family.id};
     });
+    if(result.status==='error'&&result.reason==='possible_duplicate'&&!confirmed){
+      setDuplicateName(true);
+      if(await ask({title:'فيه سجل بنفس الاسم',body:'فيه أسرة مسجّلة بنفس الاسم. لو دي أسرة تانية فعلًا، أكّد الإضافة.',confirmLabel:'أضفها'}))await save(body,true);
+      return;
+    }
+    if(result.status==='success')setDuplicateName(false);
     if(result.status==='success'){if(result.data.kind==='created')onOpen(result.data.id);else setDuplicate({id:result.data.id});}
   }
-  return <>{mutation.message&&<ErrorState code={mutation.code}/>}
+  return <>{confirmNode}{mutation.message&&!duplicateName&&<ErrorState code={mutation.code}/>}
+    {duplicateName&&!mutation.pending&&<p className="hint" role="status">الاسم متكرر — الإضافة محتاجة تأكيدك.</p>}
     {duplicate&&<div className="screen-error" role="alert">الرقم مرتبط بأسرة بالفعل. {duplicate.id&&<button type="button" className="link" onClick={()=>onOpen(duplicate.id!)}>فتح الأسرة الموجودة</button>}</div>}
     {mutation.uncertain&&<p className="hint">ارجع لقائمة الأسر وراجع إذا كان بطاقة الأسرة اتعمل قبل أي محاولة جديدة.</p>}
     <FamilyForm me={me} labels={labels} busy={mutation.pending||mutation.uncertain} onSave={body=>void save(body)} onCancel={onBack}/>

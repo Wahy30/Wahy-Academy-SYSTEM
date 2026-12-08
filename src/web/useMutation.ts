@@ -5,7 +5,7 @@ import type { ApiErrorCode } from '../contracts/api';
 
 // نص واحد للحالة الواحدة: الحالة بتيجي من السجل، مفيش جملة خطأ مكتوبة في الكود (قرار المالك ٨ ديسمبر).
 export const UNCERTAIN_WRITE = registeredText('result_uncertain')!;
-export type MutationResult<T> = { status: 'success'; data: T } | { status: 'error'; code: ApiErrorCode; message: string } | { status: 'uncertain'; message: string } | { status: 'busy' | 'stale' };
+export type MutationResult<T> = { status: 'success'; data: T } | { status: 'error'; code: ApiErrorCode; message: string; reason?: string } | { status: 'uncertain'; message: string } | { status: 'busy' | 'stale' };
 /** One write at a time; an uncertain write requires explicit review before another submission. */
 export function useMutation() {
   const [pending, setPending] = useState(false), [message, setMessage] = useState<string | null>(null), [code, setCode] = useState<UiErrorCode | null>(null), [uncertain, setUncertain] = useState(false), [details, setDetails] = useState<ErrorDetails | null>(null);
@@ -26,7 +26,7 @@ export function useMutation() {
     } catch (e) {
       if (seq !== epoch.current) return { status: 'stale' };
       if (e instanceof HttpError && e.status >= 400 && e.status < 500) {
-        const text = errorText(e); setMessage(text); setCode(e.code); setDetails(e.details ?? null); return { status: 'error', code: e.code, message: text };
+        const text = errorText(e); setMessage(text); setCode(e.code); setDetails(e.details ?? null); return { status: 'error', code: e.code, message: text, reason: e.reason };
       }
       blocked.current = true; setUncertain(true); setMessage(UNCERTAIN_WRITE); setCode('result_uncertain');
       return { status: 'uncertain', message: UNCERTAIN_WRITE };

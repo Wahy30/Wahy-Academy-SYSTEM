@@ -91,11 +91,13 @@ export async function teacherUsers(me:Me,signal:AbortSignal):Promise<Staff[]>{
   return data.users.filter((u:unknown):u is Staff=>record(u)&&nonempty(u.id)&&nonempty(u.name)&&u.role==='teacher'&&u.active===true).map(u=>({id:u.id,name:u.name,role:u.role,active:u.active})).sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
 }
 const sameKeys=(a:readonly string[],b:readonly string[])=>a.length===b.length&&a.every(k=>b.includes(k));
-export async function saveTeacher(me:Me,draft:TeacherDraft,staff:readonly Staff[],signal:AbortSignal,original?:Teacher):Promise<Profile>{
+export async function saveTeacher(me:Me,draft:TeacherDraft,staff:readonly Staff[],signal:AbortSignal,original?:Teacher,confirmDuplicate=false):Promise<Profile>{
   if(!writeTeachers(me)||(original&&!inTeacherScope(me,original)))throw denied();
   const body=teacherBody(draft,original,staff,canLoadTeacherUsers(me));
   if(!body)throw invalid();
-  const p=parseProfile(await api<unknown>(original?'PATCH':'POST',original?teacherPath(original.id):'/teachers',body,signal)),t=p.teacher;
+  // 8 ديسمبر 2026: الاسم المكرر بيرجع possible_duplicate؛ الإعادة بعلم confirm_duplicate هي اللي بتعدّي.
+  const payload:Record<string,unknown>=confirmDuplicate?{...body,confirm_duplicate:true}:body;
+  const p=parseProfile(await api<unknown>(original?'PATCH':'POST',original?teacherPath(original.id):'/teachers',payload,signal)),t=p.teacher;
   if((original&&t.id!==original.id)||!inTeacherScope(me,t)||t.name!==body.name||t.gender!==body.gender||!sameKeys(t.subjects,body.subjects)||!sameKeys(t.languages,body.languages)||t.max_weekly_minutes!==body.max_weekly_minutes||t.active!==body.active||t.user_id!==draft.user_id)throw malformed();
   return p;
 }

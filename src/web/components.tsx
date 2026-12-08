@@ -78,7 +78,15 @@ export function EmptyState({ message = 'مفيش بيانات مطابقة لل�
 /** message must come from errorText or fixed UI copy, never raw API errors.
  *  QA الموبايل 5 ديسمبر: التنبيه كان بيطلع برة الشاشة لما المستخدم عامل سكرول (top=-733 عند scrollY=1056)،
  *  ومفيش زر إغلاق فبيفضل معروض. الحل: بعد أي خطأ بنجيب التنبيه في الشاشة ونركّز عليه، وفيه زر إغلاق ظاهر. */
-export function ErrorState({ message, retry }: { message: string; retry?: () => void }) {
+/** الشكل الجديد (قرار المالك ٨ ديسمبر ٢٠٢٦): سبب + خطوات إصلاح أفعال. */
+type ErrorStateCause = { cause: string; fixSteps: [string, ...string[]]; message?: never; retry?: () => void };
+/** @deprecated الشكل القديم — رسالة واحدة من غير سبب وخطوات. مؤقت: بيتبدّل موضع موضع في دفعة الأسطح،
+ *  وأي موضع جديد يكتب `cause` + `fixSteps`. بيتشال خالص آخر الدفعة. */
+type ErrorStateMessage = { message: string; cause?: never; fixSteps?: never; retry?: () => void };
+export function ErrorState(props: ErrorStateCause | ErrorStateMessage) {
+  const message = props.message;
+  const steps = props.fixSteps ?? [];
+  const retry = props.retry;
   const ref = useRef<HTMLDivElement>(null);
   const [closed, setClosed] = useState(false);
   // فشل الشبكة (7 ديسمبر): لو الجهاز نفسه فاصل عن الإنترنت، بنقولها صريح جنب نص الخطأ بدل ما
@@ -104,10 +112,11 @@ export function ErrorState({ message, retry }: { message: string; retry?: () => 
     return () => clearTimeout(timer);
   }, [message]);
   if (closed) return null;
-  const text = (message ?? '').trim() || (offline ? READ_OFFLINE_TEXT : READ_FAIL_TEXT);
+  const text = (message ?? props.cause ?? '').trim() || (offline ? READ_OFFLINE_TEXT : READ_FAIL_TEXT);
   return <div className="screen-error" role="alert" tabIndex={-1} ref={ref}>
     {offline && <p className="screen-offline">مفيش اتصال بالإنترنت من الجهاز. اتأكد من الشبكة، وبعد ما ترجع اضغط «تحديث البيانات».</p>}
     <p>{text}</p>
+    {steps.length > 0 && <ol className="screen-error-steps">{steps.map((step, i) => <li key={i}>{step}</li>)}</ol>}
     {retry && <button type="button" className="link" onClick={retry}>تحديث البيانات</button>}
     <button type="button" className="link" aria-label="إغلاق التنبيه" onClick={() => setClosed(true)}>إغلاق</button>
   </div>;

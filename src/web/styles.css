@@ -782,3 +782,6 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .wahy-form-statusbar-reasons b{font-weight:700}
 .wahy-form-statusbar-reasons-more>summary{cursor:pointer;color:var(--warning,var(--c-gold-ink));font-size:.92em}
 .wahy-form-statusbar-reasons-more>.disabled-reason{margin-block-start:2px}
+
+/* خطوات الإصلاح جوه شريط الخطأ (قرار المالك ٨ ديسمبر ٢٠٢٦). مفيش لون ولا حجم خط هنا: بيورثوا من .screen-error. */
+.screen-error-steps { margin: .35rem 0 0; padding-inline-start: 1.1rem; }

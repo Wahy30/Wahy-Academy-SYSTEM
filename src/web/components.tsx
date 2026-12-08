@@ -229,17 +229,3 @@ export function SectionTabs<T extends string>({label,className,choices,active,on
   return <nav className={className} aria-label={label}>{choices.map(([key,text])=><button key={key} type="button" aria-pressed={active===key} onClick={()=>onChange(key)}>{text}</button>)}</nav>;
 }
 
-/** سطر عدّاد واحد لكل قايمة: «معروض 1-100 من 272 حصة» و«عرض المزيد» إجراء في نفس السطر.
- *  عيب 8 ديسمبر (قياس lessons): كان فيه سطرين `role="status"` لنفس المعلومة — واحد بيقول العدّاد
- *  والتاني بيقول نفس العدّاد + زر «عرض المزيد» — فقارئ الشاشة كان بيعلن العدّاد مرتين. دلوقتي سطر واحد
- *  و`role="status"` واحد، والخطأ (لو حصل) إعلان منفصل `role="alert"` مش جوه الـstatus. */
-export function ListCountLine({shown,total,unit,onMore,moreBusy=false,moreError=false,noMoreNote}:{shown:number;total?:number;unit:string;onMore?:()=>void;moreBusy?:boolean;moreError?:boolean;noMoreNote?:string}){
-  const showCount=total!==undefined&&total>shown;
-  if(!showCount&&!onMore&&!noMoreNote)return null;
-  const range=ltrIsolate(`${shown?'1':'0'}-${shown}`);
-  return <>{<p role="status" className="hint">
-    {showCount?<>معروض {range} من {ltrIsolate(String(total))} {unit}</>:<>معروض {range} {unit}</>}
-    {onMore?<>، <button type="button" className="link" disabled={moreBusy} onClick={onMore}>{moreBusy?'جاري التحميل…':'عرض المزيد'}</button></>:null}
-    {noMoreNote?<> — {noMoreNote}</>:null}
-  </p>}{moreError?<span role="alert" className="hint">تعذر تحميل المزيد. جرّب تاني.</span>:null}</>;
-}

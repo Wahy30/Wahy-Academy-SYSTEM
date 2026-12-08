@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { EmptyState, ErrorState, FilterBar, ListCountLine, StatusBadge } from '../../../web/components';
+import { EmptyState, ErrorState, FilterBar, StatusBadge } from '../../../web/components';
 import { DateField } from '../../../web/components';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { useToolbar } from '../../../web/shell/ControlPanel';
@@ -34,7 +34,7 @@ export function LessonFilters({query,labels,own,onApply}:{query:LessonQuery;labe
   return registered ? null : filters;
 }
 const rowTitle=(l:Lesson)=>(l.child_name?l.child_name+' · ':'حصة ')+(l.cairo.date?formatDate(l.cairo.date)+' '+clock12Text(l.cairo.start):'مش متاح');
-export function LessonList({me,data,labels,onOpen,onMore,moreBusy,moreError}:{me?:Me;data:Limited<Lesson>;labels:LessonLabels;onOpen?:(lesson:Lesson)=>void;onMore?:()=>void;moreBusy?:boolean;moreError?:boolean}){
+export function LessonList({me,data,labels,onOpen,onMore}:{me?:Me;data:Limited<Lesson>;labels:LessonLabels;onOpen?:(lesson:Lesson)=>void;onMore?:()=>void}){
   const names=useDirectory(me,data.rows.map(l=>l.family_id)),links=data.rows.some(l=>'join_url' in l),
     // قاعدة 4 Dec 2026: عمود فاضي في كل الصفوف بيتشال — عمود «الحصة» بيظهر بس لو فيه حصة ليها رابط فعلًا.
     anyLink=links&&data.rows.some(l=>!!l.join_url);
@@ -49,5 +49,5 @@ export function LessonList({me,data,labels,onOpen,onMore,moreBusy,moreError}:{me
   ];
   if(anyLink) columns.push({key:'link',label:'الرابط',render:l=>l.join_url?<StartLessonButton lesson={l}/>:'',renderText:l=>l.join_url?'الرابط متاح':'غير متاح'});
   const noMore=data.limitReached&&!onMore?`تم الوصول لحد النتائج: ${data.rows.length?'معروض أول '+data.rows.length+' صف بس، و':''}ممكن فيه صفوف تانية مش ظاهرة. ضيّق الفلاتر أو زوّد حد النتائج.`:undefined;
-  return <><ListCountLine shown={data.rows.length} total={data.total} unit="حصة" onMore={data.limitReached?onMore:undefined} moreBusy={moreBusy} moreError={!!moreError} noMoreNote={noMore}/>{!data.rows.length?<EmptyState/>:<ListView label="قائمة الحصص" primaryColumns={['time','lesson','status']} rows={data.rows} rowKey={l=>l.id} columns={columns} tableLayout="responsive"/>}</>;
+  return <>{noMore&&<p role="status" className="hint">{noMore}</p>}{!data.rows.length?<EmptyState/>:<ListView label="قائمة الحصص" primaryColumns={['time','lesson','status']} rows={data.rows} rowKey={l=>l.id} columns={columns} tableLayout="responsive"/>}</>;
 }

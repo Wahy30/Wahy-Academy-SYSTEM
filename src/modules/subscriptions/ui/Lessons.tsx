@@ -7,6 +7,7 @@ import { getLesson, lessonLabels, listLessons, ownLessonTeacher, readLessons } f
 import { defaultLessons } from './validation';
 import { LessonFilters, LessonList } from './LessonList';
 import { LessonDetail } from './LessonDetail';
+import { Pager, rangeText } from '../../../web/control-panel/Pager';
 import { useSubscriptionMutation } from './useSubscriptionMutation';
 import type { Teacher } from '../../teachers/ui/client';
 import type { Lesson, LessonAction, LessonLabels, LessonQuery, Limited } from './types';
@@ -33,20 +34,25 @@ function LessonScreen({me,record,onOpen,onBack}:{me:Me;record?:string;onOpen:(id
   return <section dir="rtl" className="coordination-subscriptions"><PageHeader/>{ownScope&&own.resource.status==='error'?<ErrorState message={own.resource.message} retry={own.reload}/>:ownScope&&!teacher?<LoadingState/>:labels.resource.status==='error'?<ErrorState message={labels.resource.message} retry={labels.reload}/>:labels.resource.status!=='ready'?<LoadingState/>:record?detail.resource.status==='error'?<ErrorState message={detail.resource.message} retry={detail.reload}/>:!selected?<LoadingState/>:<div key="lesson-detail"><button type="button" className="link" disabled={mutation.locked} onClick={onBack}>رجوع للحصص</button>{(mutation.phase==='conflict'||mutation.phase==='uncertain')&&<button type="button" onClick={()=>void review()}>مراجعة الحصة من النظام</button>}{mutation.busy&&<LoadingState/>}<LessonDetail me={me} lesson={selected} own={teacher} labels={labels.resource.data} locked={mutation.locked} onSubmit={submit} message={mutation.message} onUpdated={l=>{keep(l);list.reload();}}/></div>:<div key="lesson-list"><LessonFilters query={query} labels={labels.resource.data} own={ownScope} onApply={setQuery}/>{list.resource.status==='ready'?<PagedLessons me={me} base={list.resource.data} query={query} own={teacher} labels={labels.resource.data} onOpen={l=>onOpen(l.id)}/>:list.resource.status==='error'?<ErrorState message={list.resource.message} retry={list.reload}/>:<LoadingState/>}</div>}</section>;
 }
 
-// صفحات بمؤشر: «عرض المزيد» بيجيب الصفحة اللي بعد آخر صف (starts_at,id) بنفس الفلاتر، ويضيفها تحت. أي تغيير في القايمة الأساسية (فلتر/تحديث) بيبدأ من الأول.
+// ترقيم صفحة-بصفحة بمؤشر السيرفر (قرار المالك ٨ ديسمبر ٢٠٢٦: «1-100 من 272» + أسهم، مش «عرض المزيد»).
+// كل صفحة بتتحل مكان اللي قبلها، والرجوع بيرجع للمؤشر اللي دخل بيه الموظف الصفحة اللي قبلها.
 export function PagedLessons({me,base,query,own,labels,onOpen}:{me:Me;base:Limited<Lesson>;query:LessonQuery;own:Teacher|null;labels:LessonLabels;onOpen:(l:Lesson)=>void}){
-  const [st,setSt]=useState<{base:Limited<Lesson>;rows:Lesson[];next:Limited<Lesson>['next'];busy:boolean;error:boolean}|null>(null);
+  type Pg={after:Limited<Lesson>['next'];offset:number};
+  const [st,setSt]=useState<{base:Limited<Lesson>;rows:Lesson[];next:Limited<Lesson>['next'];pages:Pg[];busy:boolean;error:boolean}|null>(null);
   const run=useRef(0);
-  const cur=st&&st.base===base?st:{base,rows:base.rows,next:base.next,busy:false,error:false};
-  const more=async()=>{
-    if(!cur.next||cur.busy)return;const mine=++run.current,ctrl=new AbortController();
+  const cur=st&&st.base===base?st:{base,rows:base.rows??[],next:base.next,pages:[{after:undefined,offset:0}],busy:false,error:false};
+  const go=async(pages:Pg[])=>{
+    if(cur.busy)return;const mine=++run.current,ctrl=new AbortController();
     setSt({...cur,busy:true,error:false});
     try{
-      const page=await listLessons(me,query,own,ctrl.signal,cur.next,true);
+      const page=await listLessons(me,query,own,ctrl.signal,pages[pages.length-1]!.after,false);
       if(mine!==run.current)return;
-      const seen=new Set(cur.rows.map(r=>r.id)),rows=[...cur.rows,...page.rows.filter(r=>!seen.has(r.id))];
-      setSt({base,rows,next:page.next,busy:false,error:false});
+      setSt({base,rows:page.rows,next:page.next,pages,busy:false,error:false});
     }catch{if(mine===run.current)setSt({...cur,busy:false,error:true});}
   };
-  return <LessonList me={me} data={{...cur.base,rows:cur.rows,limitReached:cur.next!==undefined}} labels={labels} onOpen={onOpen} onMore={cur.next?()=>void more():undefined} moreBusy={cur.busy} moreError={cur.error}/>;
+  const rows=cur.rows??[],last=cur.pages[cur.pages.length-1]!;
+  const note=!cur.next?(cur.pages.length>1||cur.base.total===undefined?'دي آخر صفحة':undefined):undefined;
+  return <><LessonList me={me} data={{...cur.base,rows,limitReached:false}} labels={labels} onOpen={onOpen}/>
+    <Pager label={rangeText(rows.length?last.offset+1:0,last.offset+rows.length,cur.base.total)} canPrev={cur.pages.length>1} canNext={!!cur.next} prevReason={cur.busy?'بيتم تحميل الصفحة':null} nextReason={cur.busy?'بيتم تحميل الصفحة':null} note={note} onPrev={()=>{if(cur.pages.length>1)void go(cur.pages.slice(0,-1));}} onNext={()=>{if(cur.next)void go([...cur.pages,{after:cur.next,offset:last.offset+rows.length}]);}}/>
+    {cur.error&&<p role="alert" className="hint">تعذر تحميل الصفحة. جرّب تاني.</p>}</>;
 }

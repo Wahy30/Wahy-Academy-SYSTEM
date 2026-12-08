@@ -6,10 +6,11 @@ import './form.css';
  * مكوّن عام لأي شاشة سجل: كل تنبيه سطر بلون حسب نوعه، وممكن يكون جنبه زرار إجراء واحد.
  * عرض بس: الشاشة هي اللي بتقرر إيه يظهر ومين مسموحله بالإجراء.
  */
-export type FormNoticeTone = 'info' | 'success' | 'warning' | 'danger';
+export type FormNoticeTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger';
 export type FormNotice = {
   key: string;
   content: ReactNode;
+  /** `neutral` = نفس شكل `.billing-notice` القديم بالبكسل (قرار المالك ٨ ديسمبر ٢٠٢٦: التعميم مش بيغيّر شكل حاجة). */
   tone?: FormNoticeTone;
   /** الدور اللي قارئ الشاشة بيقراه: status للتحديثات، alert للأخطاء، note للمعلومة الثابتة. */
   role?: 'status' | 'alert' | 'note';

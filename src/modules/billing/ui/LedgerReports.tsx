@@ -13,7 +13,7 @@ import { PageHeader, DateField, EmptyState, ErrorState, FilterBar, LabelSelect, 
 // عيلة amount_mismatch من مصدر واحد: الشاشة والـstore بيقروا نفس الثابت.
 import { AMOUNT_MISMATCH_CODES } from '../../../shared/reconciliation-codes';
 import { ScreenContainer } from '../../../web/ViewContainer';
-import { TextField } from '../../../web/form';
+import { FormNotices, TextField } from '../../../web/form';
 
 export const REPORT_LABELS: Record<ReportKind, string> = { trial_balance: 'ميزان المراجعة', income_statement: 'الأرباح والخسائر', cash_movements: 'حركة النقدية', balances: 'الأرصدة' };
 const SOURCES: Record<string, string> = { invoice: 'فواتير', payment: 'دفعات', refund: 'مرتجعات', credit_note: 'إشعارات دائنة', credit_application: 'استخدام رصيد', payment_reversal: 'عكس دفعة', expense: 'مصروفات', expense_payment: 'سداد مصروفات', payroll_accrual: 'استحقاق مدرسين', payroll_payment: 'صرف مرتبات', ad_spend: 'صرف إعلاني' };
@@ -99,11 +99,11 @@ function Reports({ me }: { me: Me }) {
   return <section aria-label="التقارير">
     <h3>التقارير</h3>
     {!inPanel && filters}
-    {!valid && <p role="alert" className="billing-notice">اختار تواريخ صحيحة (البداية قبل النهاية).</p>}
+    {!valid && <FormNotices items={[{ key: 'dates', tone: 'neutral', role: 'alert', content: 'اختار تواريخ صحيحة (البداية قبل النهاية).' }]} />}
     {accts.resource.status === 'error' && <ErrorState code={accts.resource.code} read network={accts.resource.network} detail="أسماء الحسابات ما اتحمّلتش، فبعض البنود ظاهرة بالكود." fixSteps={['اضغط «تحديث البيانات» في الشريط ده.', 'لو لسه بيحصل، ابعت للمالك اسم الشاشة ووقت المحاولة.']} retry={accts.reload} />}
     {valid && <Result resource={resource} reload={reload}>{(r) => <>
       <p className="hint">{r.row_count.toLocaleString('en-US')} حسابًا محاسبيًا · {r.line_count.toLocaleString('en-US')} سطر قيد. {kind === 'balances' ? 'الرصيد تراكمي لحد التاريخ ده.' : ''}</p>
-      {r.rows.length === 0 ? <p className="billing-notice" role="status">مفيش حركة مرحَّلة في الفترة دي.</p> : <ListView label={REPORT_LABELS[kind]} rows={r.rows} rowKey={row=>row.key} tableLayout="plain" tableAdapter={Table} columns={reportColumns(kind,currency,open,setOpen)} rowDetail={row=>open===row.key?<ReportRowDetail row={row} cur={currency} onJournal={setJournal}/>:null} footer={kind==='balances'?<><tr><td colSpan={4} className="hint">مفيش إجمالي في الأرصدة: الحسابات أنواع مختلفة (أصول والتزامات) ومش بيتجمعوا في رقم واحد.</td></tr></>:<><tr>{NUM_COL[kind] && <td />}<th scope="row">الإجمالي</th>{kind === 'trial_balance' && <><td><Money amount={r.total.debit} currency={currency} /></td><td><Money amount={r.total.credit} currency={currency} /></td></>}{kind === 'income_statement' && <><td><Money amount={r.total.revenue} currency={currency} /></td><td><Money amount={r.total.expense} currency={currency} /></td></>}{kind === 'cash_movements' && <><td><Money amount={r.total.cash_in} currency={currency} /></td><td><Money amount={r.total.cash_out} currency={currency} /></td><td><Money amount={r.total.cash_net} currency={currency} /></td></>}<td /></tr>
+      {r.rows.length === 0 ? <FormNotices items={[{ key: 'empty', tone: 'neutral', role: 'status', content: 'مفيش حركة مرحَّلة في الفترة دي.' }]} /> : <ListView label={REPORT_LABELS[kind]} rows={r.rows} rowKey={row=>row.key} tableLayout="plain" tableAdapter={Table} columns={reportColumns(kind,currency,open,setOpen)} rowDetail={row=>open===row.key?<ReportRowDetail row={row} cur={currency} onJournal={setJournal}/>:null} footer={kind==='balances'?<><tr><td colSpan={4} className="hint">مفيش إجمالي في الأرصدة: الحسابات أنواع مختلفة (أصول والتزامات) ومش بيتجمعوا في رقم واحد.</td></tr></>:<><tr>{NUM_COL[kind] && <td />}<th scope="row">الإجمالي</th>{kind === 'trial_balance' && <><td><Money amount={r.total.debit} currency={currency} /></td><td><Money amount={r.total.credit} currency={currency} /></td></>}{kind === 'income_statement' && <><td><Money amount={r.total.revenue} currency={currency} /></td><td><Money amount={r.total.expense} currency={currency} /></td></>}{kind === 'cash_movements' && <><td><Money amount={r.total.cash_in} currency={currency} /></td><td><Money amount={r.total.cash_out} currency={currency} /></td><td><Money amount={r.total.cash_net} currency={currency} /></td></>}<td /></tr>
           {kind === 'income_statement' && <tr>{NUM_COL[kind] && <td />}<th scope="row">صافي الدخل</th><td colSpan={NUM_COL[kind] ? 2 : 3}><Money amount={r.total.net_income} currency={currency} /></td></tr>}</>}/>}
       <Pager count={cursors.length} next={r.next_cursor} onBack={() => { setCursors(cursors.slice(0, -1)); setOpen(null); }} onNext={(c) => { setCursors([...cursors, c]); setOpen(null); }}/>
     </>}</Result>}
@@ -173,14 +173,14 @@ function PeriodClose({ me }: { me: Me }) {
     <h3>إقفال الشهر</h3>
     <p className="hint">القفل بيمنع أي ترحيل بتاريخ جوه الشهر. الإقفال بيترفض لو فيه قيود مسودة أو فروق بين المستندات والدفتر. فتح شهر مقفول للمالك بس وبسبب بيتسجل.</p>
     <div className="billing-fields"><TextField label="الشهر" dir="ltr" placeholder="2026-11" value={period} onChange={(v) => { setPeriod(v); setConfirm(null); setNotice(null); }} /></div>
-    {!ok && <p role="alert" className="billing-notice">اكتب الشهر بالشكل 2026-11.</p>}
-    {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
+    {!ok && <FormNotices items={[{ key: 'month', tone: 'neutral', role: 'alert', content: 'اكتب الشهر بالشكل 2026-11.' }]} />}
+    {notice && <FormNotices items={[{ key: 'notice', tone: 'neutral', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
     {ok && <Result resource={resource} reload={reload}>{(c) => <>
       {/* عيب ٧ ديسمبر ٢٠٢٦: السطر كان بيعرض العدّاد العام جنب حكم جاهزية على الشهر — رقمين بنطاقين مختلفين في سطر واحد. */}
       {/* قرار الأب ٧ ديسمبر ٢٠٢٦: الرقم المجمّد والرقم الحالي بيتعرضوا الاتنين لو اختلفوا — الفرق معلومة محاسبية مش عيب يتخبّى. */}
       <p>الحالة: <strong>{c.locked ? 'مقفول' : 'مفتوح'}</strong> · {c.locked ? <>مشاكل مطابقة وقت الإقفال: <strong>{c.issue_count_at_close ?? 'مش مسجّل'}</strong>{c.issue_count_at_close !== null && c.period_issue_count !== c.issue_count_at_close && <> — دلوقتي: <strong>{c.period_issue_count}</strong></>}</> : <>مشاكل مطابقة في الشهر ده: <strong>{c.period_issue_count}</strong></>} · قيود مسودة: <strong>{c.draft_journal_count}</strong>{!c.locked && <> · {c.ready ? 'جاهز للإقفال' : 'مش جاهز للإقفال'}</>}</p> {/* حكم الجاهزية لشهر مفتوح بس — شهر مقفول مالهوش جاهزية إقفال (دفعة أرقام المالك 1، رِلي المنسق 2:39:39 م) */}
       {!c.locked&&c.issue_count!==c.period_issue_count&&<p className="hint">إجمالي المطابقة على السيستم كله: <strong>{c.issue_count}</strong> بند — رقم عام للعرض، مش فيتو على الشهر ده.</p>}
-      {c.locked && c.issue_count_at_close !== null && c.period_issue_count > c.issue_count_at_close && <p role="alert" className="billing-notice">ظهر {c.period_issue_count - c.issue_count_at_close} بند مطابقة جديد في شهر مقفول بعد الإقفال. ده خطر: مستند اتغيّر أو اتكتب بعد القفل — راجعه قبل أي إقفال تاني.</p>}
+      {c.locked && c.issue_count_at_close !== null && c.period_issue_count > c.issue_count_at_close && <FormNotices items={[{ key: 'post-close', tone: 'neutral', role: 'alert', content: <>ظهر {c.period_issue_count - c.issue_count_at_close} بند مطابقة جديد في شهر مقفول بعد الإقفال. ده خطر: مستند اتغيّر أو اتكتب بعد القفل — راجعه قبل أي إقفال تاني.</> }]} />}
       {c.locked&&<p className="hint">حالة الدفاتر دلوقتي: <strong>{c.issue_count}</strong> {c.issue_count===1?'مشكلة':'مشاكل'} في كل الفترات — رقم متغيّر، مش رقم الإقفال.</p>}
       {/* قرار الأب ٧ ديسمبر ٢٠٢٦: رقم الفترة المقفولة مجمّد عند الإقفال ومش بيتحسب من جديد عند الفتح — بنقول آخر إعادة حساب إمتى. */}
       <p className="hint">{c.frozen ? 'الرقم مجمّد عند الإقفال. ' : ''}آخر إعادة حساب: <bdi dir="ltr">{(c.recomputed_at ?? '').slice(0,16).replace('T',' ') || 'مش مسجّل'}</bdi></p>

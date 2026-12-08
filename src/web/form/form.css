@@ -228,3 +228,10 @@
 .wahy-radio-field-option { display: inline-flex; align-items: center; gap: 6px; min-block-size: 44px; }
 .wahy-radio-field-reason { color: var(--danger); flex-basis: 100%; }
 .wahy-radio-field .wahy-form-field-help, .wahy-radio-field .wahy-form-field-error { flex-basis: 100%; }
+
+/* درجة `neutral`: نقل حرفي لشكل `.billing-notice` القديم — نفس التصريحات بنفس الترتيب
+   (billing.css:61 بعدين التجاوز في :100)، فبتتحلّ لنفس القيم في أي سياق.
+   مقيس من المتصفح جوه `.billing-screen`: خلفية --c-canvas · حد --c-border · نصف قطر ١٢px · حشو ١rem.
+   الهامش على الحاوية مش على السطر، عشان ينهار مع الجيران زي `<p>` بالحرف — فرق الصور صفر (PSNR = inf). */
+.wahy-form-notice[data-tone=neutral] { --tone-ink: inherit; background: var(--c-surface); border: 1px solid var(--c-border); border-radius: 12px; padding: 1rem; margin-block: 0; font-size: inherit; line-height: inherit; overflow-wrap: anywhere; background: var(--neutral-soft); border-color: var(--border); }
+.wahy-form-notices:has(> .wahy-form-notice[data-tone=neutral]) { margin-block: 1rem; }

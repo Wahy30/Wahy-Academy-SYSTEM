@@ -15,6 +15,7 @@ import { periodMonthText } from '../../../web/format';
 import { moneyText } from './money';
 import { ScreenContainer } from '../../../web/ViewContainer';
 import { PageHeader } from '../../../web/components';
+import { FormNotices } from '../../../web/form';
 
 export interface AuditEvent { id: string; at: string; actor: string; actor_name: string | null; entity: string; action: string; source_code: string | null; account_code: string | null; reference?: string | null; before: Record<string, unknown> | null; after: Record<string, unknown> | null; reason?: string | null }
 // مقترح دوت (رِلي المنسق 3:01 م، بند 7 — قسم «مقترح صياغة سجل المراجعة»):
@@ -214,7 +215,7 @@ export function LedgerAudit({ me }: { me: Me }) {
     <PageHeader><p className="billing-intro">مين غيّر إيه وإمتى: تشغيل وإيقاف مصادر الدفتر، وقفل وفتح الشهر بالسبب، وتعديل الحسابات. للقراءة بس: المالك والمحاسب.</p></PageHeader>
     <section aria-label="السجل">
       <Result resource={resource} reload={reload}>{(r) => <>
-        {r.events.length === 0 ? <p className="billing-notice" role="status">مفيش تغييرات مسجلة.</p> : <ListView label="سجل التغييرات" rows={r.events} rowKey={e=>e.id} tableLayout="plain" tableAdapter={Table} columns={[
+        {r.events.length === 0 ? <FormNotices items={[{ key: 'empty', tone: 'neutral', role: 'status', content: 'مفيش تغييرات مسجلة.' }]} /> : <ListView label="سجل التغييرات" rows={r.events} rowKey={e=>e.id} tableLayout="plain" tableAdapter={Table} columns={[
           {key:'at',label:'الوقت (القاهرة)',headerScope:'col',render:e=><>{when(e.at)}</>},
           {key:'actor',label:'مين',headerScope:'col',render:e=><>{actorDisplayName(e)}</>},
           {key:'event',label:'إيه اللي حصل',headerScope:'col',render:e=><>{describeEvent(e)}</>}

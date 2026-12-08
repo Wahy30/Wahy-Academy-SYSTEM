@@ -12,6 +12,7 @@ import { formatDate } from '../../../web/format';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { ScreenContainer } from '../../../web/ViewContainer';
 import { LabelSelect } from '../../../web/components';
+import { FormNotices } from '../../../web/form';
 
 const BUCKET_LABELS: Record<AgingBucket, string> = { not_due: 'غير مستحقة', '0_30': '0–30 يوم', '31_60': '31–60 يوم', '61_90': '61–90 يوم', over_90: 'أكتر من 90 يوم' };
 // تاريخ النهاردة بتوقيت القاهرة — نفس الافتراضي على السيرفر، عشان الشاشة ما تطلبش تاريخ مختلف كل مرة.
@@ -44,10 +45,10 @@ export function AgingReport({ me }: { me: Me }) {
       <p className="hint">«من/إلى» بيفلتروا على تاريخ ترحيل الفاتورة في الدفتر. من غيرهم التقرير بيشمل الفواتير الصادرة لحد التاريخ اللي فوق، والأرصدة محسوبة على التخصيصات الحالية.</p>
       {/* قرار أحمد ٧ ديسمبر ٢٠٢٦: كل رقم في الشاشة يقول بيعدّ إيه — التقرير بيستثني الأسر الممسوحة، وقايمة الفواتير لأ. */}
       <p className="hint">الأرقام دي <strong>بدون الأسر الممسوحة</strong> (الأسر اللي اتمسحت بياناتها مش داخلة في الإجمالي ولا في عدد الأسر)، بينما قايمة الفواتير بتعرض فواتيرها — عشان كده ممكن تلاقي فرق بين الاتنين.</p>
-      {!valid && <p role="alert" className="billing-notice">اختار تواريخ صحيحة (البداية قبل النهاية).</p>}
+      {!valid && <FormNotices items={[{ key: 'dates', tone: 'neutral', role: 'alert', content: 'اختار تواريخ صحيحة (البداية قبل النهاية).' }]} />}
       {valid && <Result resource={resource} reload={reload}>{(r) => r.truncated ? <ErrorState cause="التقرير مش متاح لأن البيانات مش كاملة." fixSteps={['ضيّق فترة الترحيل واضغط «اعرض التقرير» تاني.', 'لو لسه بيحصل، ابعت للمالك الفترة اللي جرّبتها.']} /> : <>
         <p className="hint">{r.invoice_count.toLocaleString('en-US')} فاتورة غير مسددة · {r.rows.length.toLocaleString('en-US')} أسرة · التقرير لحد <bdi>{formatDate(r.as_of)}</bdi>.</p>
-        {r.rows.length === 0 ? <p className="billing-notice" role="status">مفيش فواتير غير مسددة في الفترة دي.</p> : <ListView label="أعمار الديون" rows={r.rows} rowKey={x=>x.family_id} tableLayout="plain" tableAdapter={Table} columns={[
+        {r.rows.length === 0 ? <FormNotices items={[{ key: 'empty', tone: 'neutral', role: 'status', content: 'مفيش فواتير غير مسددة في الفترة دي.' }]} /> : <ListView label="أعمار الديون" rows={r.rows} rowKey={x=>x.family_id} tableLayout="plain" tableAdapter={Table} columns={[
           {key:'family',label:'الأسرة',headerScope:'col',rowHeader:true,render:(x:AgingRow)=>x.family_name??'مش متاح'},
           ...AGING_BUCKETS.map(b=>({key:b,label:BUCKET_LABELS[b],headerScope:'col' as const,render:(x:AgingRow)=><Money amount={x.amounts[b]} currency={currency}/>})),
           {key:'total',label:'الإجمالي',headerScope:'col',render:x=><Money amount={x.total} currency={currency}/>},

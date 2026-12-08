@@ -13,22 +13,35 @@ import { useCallback, useEffect, useRef, useState } from 'react';
  *
  * المدخل بياخد `who` الموجود (الـApp بيعلّم كل مدخل بصاحبه) فمافيش مدخل من غير صاحب.
  */
-export function usePanelHistory<T extends string = string>(onClose?: () => void): { open: T | null; openPanel: (key: T) => void; closePanel: () => void } {
+export function usePanelHistory<T extends string = string>(
+  onClose?: () => void,
+  // حارس التعديل غير المحفوظ: لو رجع false العنصر بيتقفل عادي؛ لو رجع true الرجوع ما بيضيّعش الشغل.
+  guard?: { isDirty: () => boolean; onBlocked: () => void },
+): { open: T | null; openPanel: (key: T) => void; closePanel: () => void } {
   const [open, setOpen] = useState<T | null>(null);
   // علم: المدخل الحالي بتاعنا إحنا. الرجوع بيقفله؛ أي popstate تاني (تنقّل حقيقي) مبيلمسش حاجة.
   const ours = useRef(false);
+  const latest = useRef({ onClose, guard });
+  latest.current = { onClose, guard };
 
   useEffect(() => {
     const onPop = () => {
       if (!ours.current) return;
+      // تعديل مش محفوظ (8 ديسمبر 2026): منسيبش الشاشة ومنضيّعش اللي اتكتب. بنرجّع المدخل مكانه
+      // (فمافيش مدخل ميت ولا مكرر: المدخل اللي رجعناه هو نفسه) ونسأل؛ القرار بيفتح أو بيقفل.
+      if (latest.current.guard?.isDirty()) {
+        window.history.pushState(window.history.state, '', window.location.href);
+        latest.current.guard.onBlocked();
+        return;
+      }
       ours.current = false;
       setOpen(null);
       // الشاشة اللي بتحتفظ ببيانات البانل بنفسها (زي سجل المصروف) بتقفله من هنا كمان.
-      onClose?.();
+      latest.current.onClose?.();
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
-  }, [onClose]);
+  }, []);
 
   const openPanel = useCallback((key: T) => {
     const state = (window.history.state ?? {}) as Record<string, unknown>;

@@ -1,5 +1,5 @@
 import { normalizedText } from '../../../shared/text';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
 import { DateField, LabelSelect, ErrorState, LoadingState } from '../../../web/components';
 import { TextField, CheckField, RadioField } from '../../../web/form';
@@ -81,8 +81,9 @@ export function familyIssues(me: Me,d: FamilyDraft,labels: FamilyLabels,staff: r
 export function familyProblem(me: Me,d: FamilyDraft,labels: FamilyLabels,staff: readonly Staff[],original?: Family,now = Date.now()): string | null {
   return familyIssues(me,d,labels,staff,original,now)[0]?.label ?? null;
 }
-export function FamilyForm({ me, labels, original, busy, onSave, onCancel }: { me: Me; labels: FamilyLabels; original?: Family; busy: boolean; onSave: (body: Record<string,unknown>) => void; onCancel: () => void }) {
+export function FamilyForm({ me, labels, original, busy, onSave, onCancel, onDirtyChange }: { me: Me; labels: FamilyLabels; original?: Family; busy: boolean; onSave: (body: Record<string,unknown>) => void; onCancel: () => void; /** بيتنادى لما يبقى فيه فرق بين اللي اتكتب والبيانات الأصلية — الشاشة بتستخدمه عشان الرجوع ما يضيّعش شغل. */ onDirtyChange?: (dirty: boolean) => void }) {
   const [draft,setDraft]=useState(()=>familyDraft(me,original)),[invalid,setInvalid]=useState(false);
+  useEffect(()=>{onDirtyChange?.(JSON.stringify(draft)!==JSON.stringify(familyDraft(me,original)));},[draft,me,original,onDirtyChange]);
   const staff=useResource(canLoadStaff(me)?'staff':null,s=>staffList(me,s));
   const people=staff.resource.status==='ready'?staff.resource.data:[];
   let autoZone=original?.timezone_source==='auto'?original.timezone:null;

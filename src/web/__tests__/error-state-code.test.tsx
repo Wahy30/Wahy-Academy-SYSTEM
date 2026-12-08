@@ -2,7 +2,7 @@
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ErrorState } from '../components';
+import { ErrorState } from '../ui/components';
 import { ERROR_CODE_TEXT } from '../../shared/error-text';
 
 let host: HTMLDivElement, root: Root;

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { NamedId } from '../components';
+import { NamedId } from '../ui/components';
 describe('NamedId', () => {
   it('shows the name first and the short id as small secondary text with the full id in title', () => {
     const html = renderToStaticMarkup(<NamedId name="Fake Family" id="01M8S4TWYHM3XH65WCPRN4ZV11" />);

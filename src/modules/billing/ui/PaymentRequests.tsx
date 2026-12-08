@@ -1,11 +1,11 @@
-import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
-import { ResumeAfterReview } from '../../../web/actions/ResumeAfterReview';
+import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
+import { ResumeAfterReview } from '../../../web/ui/actions/ResumeAfterReview';
 import { FormNotices, TextArea } from '../../../web/form';
 import { useState } from 'react';
 // عيب 7 ديسمبر 2026: «التفاصيل» بانل بيدخل الهيستوري، فالرجوع بيقفله بدل ما يطلع من الشاشة.
 import { usePanelHistory } from '../../../web/use-panel-history';
 import type { Me } from '../../../web/api';
-import { ConfirmDialog, EmptyState, ErrorState, FilterBar, LabelSelect } from '../../../web/components';
+import { ConfirmDialog, EmptyState, ErrorState, FilterBar, LabelSelect } from '../../../web/ui/components';
 import { FilterSelect } from '../../../web/control-panel/FilterControls';
 import { formatInstant, formatBusinessDate } from '../../../web/format';
 import { useResource } from '../../../web/useResource';
@@ -13,8 +13,8 @@ import { useMutation } from '../../../web/useMutation';
 import { DUPLICATE_WARNING, isDuplicateMessage, canDecide, canReasons, decide, reasons, requests, type PaymentRequest, type RequestStatus } from './client';
 import { AllocationList, Pager, Result, ResponsiveRows, UnavailableInline, statusLabels, requestTone } from './parts';
 import { Money } from '../../../shared/ui/MoneyView';
-import { StatusPill } from '../../../web/status/StatusPill';
-import { RefreshButton } from '../../../web/actions/RefreshButton';
+import { StatusPill } from '../../../web/ui/status/StatusPill';
+import { RefreshButton } from '../../../web/ui/actions/RefreshButton';
 export function PaymentRequests({me,familyName,onChanged,status,onStatus}:{me:Me;familyName:(id:string,fromRow?:string|null,state?:string|null)=>string;onChanged:()=>void;status:RequestStatus|'';onStatus:(next:RequestStatus|'')=>void}){
   const [cursors,setCursors]=useState<{id:string;offset:number}[]>([]),panel=usePanelHistory(),[action,setAction]=useState<{row:PaymentRequest;kind:'confirm'|'reject'}|null>(null),[reason,setReason]=useState(''),[note,setNote]=useState(''),[notice,setNotice]=useState(''),[reviewing,setReviewing]=useState(false),[uncertainId,setUncertainId]=useState<string|null>(null),[duplicate,setDuplicate]=useState<PaymentRequest|null>(null);
   const list=useResource(JSON.stringify([status,cursors]),s=>requests(me,s,cursors.at(-1)?.id,status||undefined)),catalog=useResource((action?.kind==='reject'||panel.open)&&canReasons(me)?'active-reasons':null,s=>reasons(me,s)),mutation=useMutation(),busy=mutation.pending||mutation.uncertain;

@@ -1,5 +1,5 @@
 // 0092 — الرابط الافتراضي لحصص المدرس (قرار أحمد): المدرس بيحطه لنفسه، والحصة اللي مفيش عليها رابط خاص بتستخدمه.
-import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
+import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
 import { useState, type FormEvent } from 'react';
 import { api, errorText } from '../../../web/api';
 import { validJoinUrl } from '../../subscriptions/keys';

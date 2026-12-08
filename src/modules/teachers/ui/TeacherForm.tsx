@@ -1,12 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
-import { ErrorState, LabelSelect, LoadingState } from '../../../web/components';
+import { ErrorState, LabelSelect, LoadingState } from '../../../web/ui/components';
 import { CheckField, TextField } from '../../../web/form';
 import { useResource } from '../../../web/useResource';
-import { useConfirm } from '../../../web/dialog';
+import { useConfirm } from '../../../web/ui/dialog';
 import { canLoadTeacherUsers, teacherUsers, type TeacherLabels, type Teacher, type Staff } from './client';
 import { teacherBody, teacherDraft, teacherMissing, TEACHER_FIELD_LABELS, TEACHER_FIELD_MESSAGES, type TeacherDraft } from './validation';
-import { LinkButton } from '../../../web/actions';
+import { LinkButton } from '../../../web/ui/actions';
 export function TeacherForm({me,labels,original,busy,onSave,onCancel,onDirtyChange}:{me:Me;labels:TeacherLabels;original?:Teacher;busy:boolean;onSave:(draft:TeacherDraft,staff:readonly Staff[])=>void;onCancel:()=>void;onDirtyChange?:(dirty:boolean)=>void}){
   const [draft,setDraft]=useState(()=>teacherDraft(original)),[invalid,setInvalid]=useState(false);
   // 8 ديسمبر 2026: الفورم بيقول للشاشة لو فيه تعديل مش محفوظ، عشان الرجوع يسأل قبل ما يضيّعه.

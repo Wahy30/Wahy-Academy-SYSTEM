@@ -7,7 +7,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Breadcrumbs } from '../Breadcrumbs';
-import { ScreenTitle } from '../ScreenTitle';
+import { ScreenTitle } from '../ui/ScreenTitle';
 import { PAGES, ROUTES, pageLabel, routeLabel } from '../routes';
 import { resolveTrail, trailTitle } from '../routes/resolve';
 import { DETAIL_PARENT, SECTIONS, itemPages, sameItem, sectionForRoute } from '../shell/sections';

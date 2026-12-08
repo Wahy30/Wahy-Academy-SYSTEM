@@ -3,14 +3,14 @@ import { REASON_TEXT } from '../../../shared/reason-text';
 import { RETRY_LABEL, registeredText } from '../../../shared/error-text';
 import { useEffect,useRef,useState,type FormEvent,type ReactNode } from 'react';
 import { useFinanceHeadingFocus } from './useFinanceHeadingFocus';
-import { useConfirm } from '../../../web/dialog';
+import { useConfirm } from '../../../web/ui/dialog';
 import { usePanelHistory } from '../../../web/use-panel-history';
 
 import type { Me } from '../../../web/api';
 import { TextField } from '../../../web/form/TextField';
 import { CheckField } from '../../../web/form/CheckField';
 import { accessKey } from '../../../web/access';
-import { LabelSelect, PageHeader,LoadingState,EmptyState,ErrorState,StatusBadge } from '../../../web/components';
+import { LabelSelect, PageHeader,LoadingState,EmptyState,ErrorState,StatusBadge } from '../../../web/ui/components';
 import { useResource,type Resource } from '../../../web/useResource';
 import { useMutation } from '../../../web/useMutation';
 import { cairoToday } from '../../../shared/time';
@@ -23,8 +23,8 @@ import { ListView } from '../../../web/list/ListView';
 function CategoryTable({label,children}:{label:string;children:ReactNode}){return <table className="billing-table"><caption>{label}</caption>{children}</table>;}
 import { canReadPayroll,canManagePayroll,canReadOwnPayroll,canVoidPayroll,listPayroll,listOwnPayroll,payrollDetail,payrollCategories,parsePayrollInput,validPayrollPeriod,PAYROLL_PERIOD_ERROR,draftAttempt,createPayrollDraft,revisePayrollDraft,confirmPayrollDraft,cancelPayrollDraft,voidPayrollDraft,cancelReasons,voidReasons,payrollPeriodReport,unavailable,NoLinkedTeacher,parsePaymentAmount,recordPayrollPaymentDraft,type PayrollFacts,type PayrollRow,type PayrollDetail,type PayrollDraftInput,type CancelReason,type VoidReason,type PayrollPeriodReport,type PayrollTotal } from './payroll-client';
 import { formatDate } from '../../../web/format';
-import { DateField } from '../../../web/components';
-import { ActionButton } from '../../../web/actions';
+import { DateField } from '../../../web/ui/components';
+import { ActionButton } from '../../../web/ui/actions';
 // مقياس 7 ديسمبر: مسودة محايد · معتمد أخضر · ملغي أحمر · معكوس تيل.
 const PAYROLL_TONES: Record<string, 'neutral' | 'success' | 'danger' | 'info'> = { draft: 'neutral', confirmed: 'success', cancelled: 'danger', voided: 'info' };
 type Load<T>={kind:'data';data:T}|{kind:'unavailable'}|{kind:'not_teacher'};

@@ -7,13 +7,13 @@ import { api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { Result, Table } from './parts';
 import { ListView } from '../../../web/list/ListView';
-import { EmptyState, PageHeader, UnavailablePage } from '../../../web/components';
+import { EmptyState, PageHeader, UnavailablePage } from '../../../web/ui/components';
 import { canChangePeriodLock, canReadLedgerReports } from './ledger-reports-client';
-import { ScreenContainer } from '../../../web/ViewContainer';
+import { ScreenContainer } from '../../../web/ui/ViewContainer';
 import { FormNotices, CheckField } from '../../../web/form';
 import { TextField } from '../../../web/form';
-import { LabelSelect } from '../../../web/components';
-import { ActionButton } from '../../../web/actions';
+import { LabelSelect } from '../../../web/ui/components';
+import { ActionButton } from '../../../web/ui/actions';
 
 /** أسماء الحسابات عربي (دفعة التعريب، بند ٢). الحساب المعروف بيتعرض باسمه العربي؛ وغير المعروف باسمه المخزّن، وممنوع الكود النصي. */
 

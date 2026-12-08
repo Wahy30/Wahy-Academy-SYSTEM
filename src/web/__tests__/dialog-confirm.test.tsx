@@ -4,7 +4,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { useConfirm } from '../dialog';
+import { useConfirm } from '../ui/dialog';
 import { expectArabicControlNames } from './arabic-control-names';
 
 let host: HTMLDivElement, root: Root;

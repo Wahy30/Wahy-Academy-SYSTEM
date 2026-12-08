@@ -7,10 +7,10 @@ import { Result, Table } from './parts';
 import { ListView } from '../../../web/list/ListView';
 import { canChangePeriodLock, canReadLedgerReports } from './ledger-reports-client';
 import { cairoDay, formatDate } from '../../../web/format';
-import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
-import { DateField, LabelSelect, PageHeader, UnavailablePage } from '../../../web/components';
+import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
+import { DateField, LabelSelect, PageHeader, UnavailablePage } from '../../../web/ui/components';
 import { FormNotices, CheckField, TextField } from '../../../web/form';
-import { ScreenContainer } from '../../../web/ViewContainer';
+import { ScreenContainer } from '../../../web/ui/ViewContainer';
 
 export interface RateRow { id: string; from_currency: string; to_currency: string; effective_date: string; rate_scaled: number; rate_scale: number; created_by: string; created_at: string }
 const CUR = ['USD', 'EGP'] as const;

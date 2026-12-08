@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { CairoDateTimeField, ErrorState } from '../../../web/components';
+import { CairoDateTimeField, ErrorState } from '../../../web/ui/components';
 import { cairoInputToUtc, formatInstant } from '../../../web/format';
 import { labelFor } from '../../../web/labels';
 import type { Teacher } from '../../teachers/ui/client';
@@ -7,7 +7,7 @@ import { CHANGED_BY_PARTY_KEYS, type ChangedByParty } from '../keys';
 import { lessonActionBody } from './validation';
 import { LessonNote } from './AttendanceForm';
 import type { Lesson, LessonAction, LessonLabels } from './types';
-import { LabelSelect } from '../../../web/components';
+import { LabelSelect } from '../../../web/ui/components';
 export function LessonChangeForm({kind,lesson,labels,teachers,busy,onSubmit,onCancel}:{kind:'cancel'|'reschedule';lesson:Lesson;labels:LessonLabels;teachers:readonly Teacher[];busy:boolean;onSubmit:(a:LessonAction)=>void;onCancel:()=>void}){
   const [party,setParty]=useState(''),[note,setNote]=useState(''),[at,setAt]=useState(''),[teacher,setTeacher]=useState(''),[invalid,setInvalid]=useState(false);
   const starts=cairoInputToUtc(at),choices=teachers.filter(t=>t.active&&t.user_id!==null&&t.id!==lesson.teacher_id);

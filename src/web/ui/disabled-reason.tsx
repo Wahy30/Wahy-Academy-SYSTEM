@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef } from 'react';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
-import { useReasonLines } from './reason-lines';
+import { useReasonLines } from '../reason-lines';
 /** B8: سبب تعطيل الزرار لازم يبقى سطر ظاهر في الواجهة (الموبايل مفيهوش hover)، مش title بس. */
 export function DisabledReason({ id, tone, children }: { id: string; tone?: 'warn'; children?: ReactNode }) {
   return <p id={id} role="status" className={tone === 'warn' ? 'disabled-reason warn' : 'disabled-reason'}>{children}</p>;

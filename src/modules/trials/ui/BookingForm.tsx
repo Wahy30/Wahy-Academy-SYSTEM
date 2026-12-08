@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
-import { ErrorState, LoadingState, EmptyState, DateField, LabelSelect } from '../../../web/components';
-import { ActionButton, LOCAL_ACTION } from '../../../web/actions';
+import { ErrorState, LoadingState, EmptyState, DateField, LabelSelect } from '../../../web/ui/components';
+import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions';
 import { localDate, CAIRO_TZ } from '../../../shared/time';
 import { getTeacherProfile, teacherBookable, TEACHER_NO_ACCOUNT_REASON, type Teacher } from '../../teachers/ui/client';
 import { TRIAL_MIN_MINUTES, TRIAL_MAX_MINUTES, SLOTS_DEFAULT_DAYS, SLOTS_MAX_DAYS } from '../keys';

@@ -14,7 +14,7 @@ async function mount(node: () => Promise<ReactElement>) {
 afterEach(() => { act(() => root?.unmount()); host?.remove(); vi.unstubAllGlobals(); vi.resetModules(); });
 
 it('EmptyState: الصنف الافتراضي hint، والصنف الفاضي بيفضل فاضي', async () => {
-  await mount(async () => { const { EmptyState } = await import('../components');
+  await mount(async () => { const { EmptyState } = await import('../ui/components');
     return <><EmptyState message="مفيش بيانات" /><EmptyState className="" message="مفيش قيود معروضة." /></>; });
   const [a, b] = [...host.querySelectorAll('p')];
   expect(a.className, 'الافتراضي لازم يفضل hint — كل الشاشات اللي بتستدعيه بلا صنف بتعتمد عليه').toBe('hint');
@@ -25,7 +25,7 @@ it('EmptyState: الصنف الافتراضي hint، والصنف الفاضي �
 });
 
 it('EmptyState: صنف تاني بيتمرّر زي ما هو (reports-note)', async () => {
-  await mount(async () => { const { EmptyState } = await import('../components');
+  await mount(async () => { const { EmptyState } = await import('../ui/components');
     return <EmptyState className="reports-note" message="مفيش صرف في الفترة دي." />; });
   const p = host.querySelector('p')!;
   expect(p.className).toBe('reports-note');
@@ -34,7 +34,7 @@ it('EmptyState: صنف تاني بيتمرّر زي ما هو (reports-note)', a
 
 // الحالات اللي كانت inline (جوه خلية جدول أو جوه نص): الوسم لازم يفضل زي ما هو، مش `<p>`.
 it('EmptyState: as="span" بيرسم span مش p', async () => {
-  await mount(async () => { const { EmptyState } = await import('../components');
+  await mount(async () => { const { EmptyState } = await import('../ui/components');
     return <EmptyState as="span" className="muted" message="مفيش موعد جاي" />; });
   const el = host.firstElementChild!;
   expect(el.tagName).toBe('SPAN');
@@ -44,7 +44,7 @@ it('EmptyState: as="span" بيرسم span مش p', async () => {
 
 // LoadingState: الوضع الافتراضي بيرسم هيكل عظمي، و`variant="text"` بيرسم السطر بس بنفس الوسم والصنف.
 it('LoadingState: skeleton افتراضيًا، وtext بيرسم السطر بس', async () => {
-  await mount(async () => { const { LoadingState } = await import('../components');
+  await mount(async () => { const { LoadingState } = await import('../ui/components');
     return <><LoadingState /><LoadingState variant="text" as="main" label="جارٍ التحميل…" /></>; });
   const skeleton = host.querySelector('.loading-state')!;
   expect(skeleton, 'الافتراضي لازم يفضل هيكل عظمي — ٩٤ موقع بيعتمد عليه').not.toBeNull();

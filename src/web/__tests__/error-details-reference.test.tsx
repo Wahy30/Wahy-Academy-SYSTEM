@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, errorText, HttpError } from '../api';
 import { detailsText, ERROR_CODE_TEXT, REASON_TEXT } from '../error-text';
-import { ErrorState } from '../components';
+import { ErrorState } from '../ui/components';
 
 const response = (body: unknown, status: number) => new Response(JSON.stringify(body), { status });
 const REF = 'INV/2026/00042';

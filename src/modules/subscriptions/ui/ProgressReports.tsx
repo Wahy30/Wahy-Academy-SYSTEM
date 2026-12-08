@@ -3,7 +3,7 @@ import { useState, useEffect } from 'react';
 import { api, type Me } from '../../../web/api';
 import { can } from '../../../web/access';
 import { useResource } from '../../../web/useResource';
-import { EmptyState, ErrorState, FilterBar, LoadingState, NameText, PageHeader, StatusBadge } from '../../../web/components';
+import { EmptyState, ErrorState, FilterBar, LoadingState, NameText, PageHeader, StatusBadge } from '../../../web/ui/components';
 import { SearchInput, useDebouncedValue } from '../../../web/search';
 import { ListView } from '../../../web/list/ListView';
 import { useToolbar } from '../../../web/shell/ControlPanel';
@@ -13,8 +13,8 @@ import { formatInstant } from '../../../web/format';
 import { CONTENT_LABEL, SEND_LABEL } from './ProgressReportPage';
 import { useAct, items } from '../../conversations/ui/shared';
 import { CONTENT_TONE, SEND_TONE } from './ProgressReportPage';
-import { RefreshButton } from '../../../web/actions/RefreshButton';
-import { LinkButton } from '../../../web/actions';
+import { RefreshButton } from '../../../web/ui/actions/RefreshButton';
+import { LinkButton } from '../../../web/ui/actions';
 
 interface Pending { month: string; items: { subscription_id: string; child_name: string | null; teacher_name: string }[] }
 interface Report { id: string; subscription_id: string; family_id: string; family_name: string | null; child_name: string | null; teacher_name: string; month: string; memorized_from: string | null; memorized_to: string | null; rating: number; surah_completed: number; teacher_notes: string | null; support_points: string | null; next_month_plan: string | null; content_state: 'draft' | 'approved'; send_state: 'not_sent' | 'sent' | 'failed'; version: number; submitted_at: string; sent_to_parent_at: string | null; updated_at: string }

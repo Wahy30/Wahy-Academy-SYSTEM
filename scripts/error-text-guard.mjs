@@ -22,7 +22,7 @@ const baselinePath = join(root, 'scripts', 'error-text-baseline.json');
 const args = new Set(process.argv.slice(2));
 
 /** أسطح الحالة نفسها: هي اللي بترسم الرسالة، فمسموح لها تستخدم الشكل القديم جوه تنفيذها. */
-const EXEMPT = [/^src\/web\/components\.tsx$/, /^src\/web\/StatePanel\.tsx$/, /^src\/web\/StatusNotice\.tsx$/, /^src\/web\/__tests__\//];
+const EXEMPT = [/^src\/web\/ui\/components\.tsx$/, /^src\/web\/ui\/StatePanel\.tsx$/, /^src\/web\/ui\/StatusNotice\.tsx$/, /^src\/web\/__tests__\//];
 
 function walk(dir, out = []) {
   for (const name of readdirSync(join(root, dir))) {

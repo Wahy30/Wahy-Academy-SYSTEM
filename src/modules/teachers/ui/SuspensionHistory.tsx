@@ -1,5 +1,5 @@
 import { useResource } from '../../../web/useResource';
-import { ErrorState, LoadingState } from '../../../web/components';
+import { ErrorState, LoadingState } from '../../../web/ui/components';
 import { ListView } from '../../../web/list/ListView';
 import { formatInstant } from '../../../web/format';
 import { labelFor } from '../../../web/labels';

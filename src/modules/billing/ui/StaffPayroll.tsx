@@ -1,23 +1,23 @@
 // م230/F4: شاشة مرتبات العاملين — قايمة، تفاصيل، اعتماد، عكس، وتسجيل صرف.
 // البوابات زي السيرفر بالحرف (PR قراءة / PS اعتماد وعكس للمالك / PP صرف للمالك والأدمن).
 // المحاسب بيقرأ بس: مفيش أي زرار إجراء في الشاشة، وفيه سطر بيقول مين بيعمل الإجراء.
-import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
+import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
 import './billing.css';
 import { useState } from 'react';
 import { errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { ListView } from '../../../web/list/ListView';
-import { PageHeader, EmptyState } from '../../../web/components';
-import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
+import { PageHeader, EmptyState } from '../../../web/ui/components';
+import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import { cairoToday } from '../../../shared/time';
 import { Result, Table } from './parts';
 import { Money } from '../../../shared/ui/MoneyView';
 import { voidReasons, type VoidReason } from './payroll-client';
 import { canPayStaffPayroll, canSettleStaffPayroll, confirmStaffPayroll, listStaffPayroll, payStaffPayroll, staffPayrollDetail, voidStaffPayroll, type StaffPayrollDetail, type StaffPayrollRow } from './staff-payroll-client';
-import { DateField } from '../../../web/components';
-import { ScreenContainer } from '../../../web/ViewContainer';
+import { DateField } from '../../../web/ui/components';
+import { ScreenContainer } from '../../../web/ui/ViewContainer';
 import { FormNotices, TextField } from '../../../web/form';
-import { LabelSelect } from '../../../web/components';
+import { LabelSelect } from '../../../web/ui/components';
 import { usePanelHistory } from '../../../web/use-panel-history';
 
 const statusLabel: Record<StaffPayrollRow['status'], string> = { draft: 'مسودة', confirmed: 'معتمد', cancelled: 'ملغي', voided: 'معكوس' };

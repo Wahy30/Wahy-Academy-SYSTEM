@@ -15,7 +15,7 @@ async function mount(node: () => Promise<ReactElement>) {
 afterEach(() => { act(() => root?.unmount()); host?.remove(); vi.unstubAllGlobals(); vi.resetModules(); });
 
 it('shape=legacy: الكلاس القديم بيفضل، ومفيش كلاس .wahy-action، والوسم data-shape موجود', async () => {
-  await mount(async () => { const { ActionButton } = await import('../actions/ActionButton');
+  await mount(async () => { const { ActionButton } = await import('../ui/actions/ActionButton');
     return <ActionButton shape="legacy" action={{ visible: true, allowed: true }} label="تأكيد" className="billing-secondary" onClick={() => {}} />; });
   const b = host.querySelector('button')!;
   expect(b.className).toContain('billing-secondary');
@@ -27,7 +27,7 @@ it('shape=legacy: الكلاس القديم بيفضل، ومفيش كلاس .wa
 });
 
 it('shape=legacy + reasonVisible=false: السبب في الـARIA بس، مفيش سطر ظاهر', async () => {
-  await mount(async () => { const { ActionButton } = await import('../actions/ActionButton');
+  await mount(async () => { const { ActionButton } = await import('../ui/actions/ActionButton');
     return <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: false, reason: 'الكتابة للمالك بس' }} label="حفظ" onClick={() => {}} />; });
   const b = host.querySelector('button')!;
   expect(b.disabled).toBe(true);
@@ -39,7 +39,7 @@ it('shape=legacy + reasonVisible=false: السبب في الـARIA بس، مفي
 });
 
 it('بدون shape: السلوك القديم ما اتغيّرش — كلاسات .wahy-action* زي ما هي', async () => {
-  await mount(async () => { const { ActionButton } = await import('../actions/ActionButton');
+  await mount(async () => { const { ActionButton } = await import('../ui/actions/ActionButton');
     return <ActionButton action={{ visible: true, allowed: true }} label="حفظ" tone="primary" onClick={() => {}} />; });
   const b = host.querySelector('button')!;
   expect(b.className).toContain('wahy-action');
@@ -48,7 +48,7 @@ it('بدون shape: السلوك القديم ما اتغيّرش — كلاسا
 });
 
 it('actions.css: الـlegacy marker موجود ومفيش عليه تنسيق', () => {
-  const css = readFileSync(new NodeURL('../actions/actions.css', import.meta.url), 'utf8');
+  const css = readFileSync(new NodeURL('../ui/actions/actions.css', import.meta.url), 'utf8');
   expect(css).toContain('.wahy-action-legacy');
   expect(css).toContain('شرط الشيل');
   // الغلاف لازم يختفي من التخطيط في legacy، وإلا الزرار بيتحوّل من عنصر شبكة لعنصر جوه span (مقيس: PSNR 21.7 و34.5).

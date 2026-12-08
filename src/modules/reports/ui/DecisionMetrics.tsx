@@ -2,15 +2,15 @@
 import { useState } from 'react';
 import { api } from '../../../web/api';
 import { completedReportMonth } from './periods';
-import { PageHeader, LoadingState, EmptyState, ErrorState, MonthField, StatusBadge } from '../../../web/components';
+import { PageHeader, LoadingState, EmptyState, ErrorState, MonthField, StatusBadge } from '../../../web/ui/components';
 import { formatDate, formatInstant } from '../../../web/format';
 import { useResource } from '../../../web/useResource';
 import { METRICS, basisLabel, formatMetric, reasonLabel, smallSample, suppressSample, validValue, type DecisionCurrency, type DecisionMetric, type DecisionMetricKey, type DecisionMetricsDto } from './decision-metrics-model';
 import type { SpendDayCoverage } from '../../../contracts/report-coverage';
 import { ChartFrame, CompareBars, ProgressBar } from './Charts';
 import './decisionMetrics.css';
-import { ScreenContainer } from '../../../web/ViewContainer';
-import { RefreshButton } from '../../../web/actions/RefreshButton';
+import { ScreenContainer } from '../../../web/ui/ViewContainer';
+import { RefreshButton } from '../../../web/ui/actions/RefreshButton';
 
 const keys = Object.keys(METRICS) as DecisionMetricKey[];
 const currencies = ['USD', 'EGP'] as const;

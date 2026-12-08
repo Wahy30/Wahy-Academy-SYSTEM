@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { URL as NodeURL } from 'node:url';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ListView, type SortState } from '../list/ListView';
-import { DataTable } from '../components';
+import { DataTable } from '../ui/components';
 import { Table as BillingTable } from '../../modules/billing/ui/parts';
 
 const css = (readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../list/list.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../control-panel.css', import.meta.url), 'utf8')).replace(/\s+/g, ' ');

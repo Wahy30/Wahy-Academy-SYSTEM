@@ -64,21 +64,16 @@ function resolveSpec(fromFile, spec) {
 // ── الطبقة الأولى: مسارات `src/web/` اللي بتصدّر كومبوننتس ومساعدات مشتركة ──────────────
 // القايمة صريحة ومقصودة، وكل سطر فيها بيتقرا في الـdiff. أي مسار مش هنا = كود تطبيق.
 const LAYER1_PATHS = new Set([
-  'components.tsx',        // كومبوننتس العرض المشتركة
+  'ui',                    // كومبوننتس العرض المشتركة كلها (أزرار، شارات، حالات، حوار، تابات) — فولدر واحد (٨ ديسمبر ٢٠٢٦)
   'form',                  // FormField/FormGrid/FormSheet… أدوات الفورم
-  'dialog.tsx',
-  'status', 'status-bar',
-  'actions',
   'list',
   'format.ts',             // تنسيق التواريخ والأرقام للعرض
   'labels.ts',
-  'ViewContainer.tsx',
-  'disabled-reason.tsx',
   'control-panel',         // Pager/FilterControls/ViewToggle… أدوات القوايم
-  'charts', 'ribbon', 'schedule',
+  'charts', 'schedule',
   'documents',             // تحميل/طباعة
   'directory.ts', 'search.tsx',
-  'hash-route.ts', 'design-tokens.ts', 'error-text.ts', 'notice.tsx',
+  'hash-route.ts', 'design-tokens.ts', 'error-text.ts',
   'page-title.tsx', 'unsaved-prompt.tsx', 'nav-guard.tsx',
   'local-drafts.ts', 'use-panel-history.ts',
 ]);

@@ -3,8 +3,8 @@
 // كان تست في src/web/__tests__/reasoned-button-guard.test.tsx، ومفيش workflow بيشغّل vitest.web.config.ts،
 // فالحارس ده مكانش بيتنفّذ في CI. هنا بيتنفّذ.
 //
-// القاعدة (قرار أحمد ٧ ديسمبر): الشاشات بتستخدم ActionButton من src/web/actions بس.
-// ReasonedButton / reasonAttrs / DisabledReason (src/web/disabled-reason.tsx) جوه الطبقة المشتركة بس.
+// القاعدة (قرار أحمد ٧ ديسمبر): الشاشات بتستخدم ActionButton من src/web/ui/actions بس.
+// ReasonedButton / reasonAttrs / DisabledReason (src/web/ui/disabled-reason.tsx) جوه الطبقة المشتركة بس.
 // القايمة في scripts/reasoned-button-baseline.json متجمّدة وبتنزل بس.
 //
 //   node scripts/reasoned-button-guard.mjs
@@ -19,7 +19,7 @@ const baselinePath = join(root, 'scripts', 'reasoned-button-baseline.json');
 const args = new Set(process.argv.slice(2));
 
 /** الطبقة المشتركة: مسموح لها تستورد disabled-reason مباشرة. */
-const SHARED = [/^src\/web\/disabled-reason\.tsx$/, /^src\/web\/actions\//, /^src\/web\/form\//, /^src\/web\/control-panel\//, /^src\/web\/ControlPanel\.tsx$/];
+const SHARED = [/^src\/web\/ui\//, /^src\/web\/form\//, /^src\/web\/control-panel\//, /^src\/web\/ControlPanel\.tsx$/];
 const IMPORTS_REASON = /(?:from\s*|import\s*\(\s*|import\s+)['"`][^'"`]*\/disabled-reason(?:\.tsx?)?['"`]/;
 
 function walk(dir, out = []) {

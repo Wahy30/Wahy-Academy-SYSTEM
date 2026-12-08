@@ -1,5 +1,5 @@
 import { KINDS } from './mapping-model';
-import { EmptyState } from '../../../web/components';
+import { EmptyState } from '../../../web/ui/components';
 import { safeReason, type Report } from './import-client';
 import { KIND_LABELS } from './MappingEditor';
 import { ImportTable } from './ImportTable';

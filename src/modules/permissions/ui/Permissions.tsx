@@ -1,6 +1,6 @@
 // شاشة صلاحيات الأدوار (طلب أحمد 6 ديسمبر 2026): مصفوفة دور × صلاحية على شكل أودو —
-import { DataTable } from '../../../web/components';
-import { ScreenContainer } from '../../../web/ViewContainer';
+import { DataTable } from '../../../web/ui/components';
+import { ScreenContainer } from '../../../web/ui/ViewContainer';
 // نفس شريط التحكم (مسار + بحث + فلاتر)، جدول لكل مجال صلاحيات، checkbox لكل خلية، والنطاق جنبها.
 // القيم الافتراضية جاية من مصفوفة الكود نفسها (ROLE_GRANTS)، وأي تعديل بيتحفظ ويطبق فعليًا على الـAPI.
 import { useEffect, useMemo, useState } from 'react';
@@ -9,10 +9,10 @@ import { useToolbar } from '../../../web/shell/ControlPanel';
 import { PERMISSION_AREA, PERMISSION_LABELS, PERMISSIONS, PERMISSIONS_NO_EFFECT, PERMISSION_LOCKS, PERMISSION_NO_EFFECT_REASON, PERMISSION_WARNINGS, ROLE_GRANTS, type Permission, type Scope } from '../../../contracts/permissions';
 import { ROLES, type Role } from '../../../contracts/types';
 import { CheckField, FormNotices, type FormNoticeTone } from '../../../web/form';
-import { LinkButton, ActionButton, LOCAL_ACTION } from '../../../web/actions';
-import { useConfirm } from '../../../web/dialog';
+import { LinkButton, ActionButton, LOCAL_ACTION } from '../../../web/ui/actions';
+import { useConfirm } from '../../../web/ui/dialog';
 import './permissions.css';
-import { LabelSelect } from '../../../web/components';
+import { LabelSelect } from '../../../web/ui/components';
 
 type Grants = Partial<Record<Permission, Scope | null>>;
 type View = { roles: Role[]; permissions: Permission[]; defaults: Record<Role, Grants>; grants: Record<Role, Grants>; overrides?: Partial<Record<Role, Grants>>; updated_at: string | null };

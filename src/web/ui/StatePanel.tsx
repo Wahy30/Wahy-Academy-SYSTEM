@@ -1,5 +1,5 @@
 import './StatePanel.css';
-import { ActionButton } from '../web/actions';
+import { ActionButton } from './actions';
 
 /** إجراء واحد جوه حالة الفراغ: نص الزرار + اللي بيعمله. */
 export type StateAction = { label: string; onClick: () => void };

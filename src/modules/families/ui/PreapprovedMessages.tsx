@@ -4,12 +4,12 @@ import { useState, type FormEvent } from 'react';
 import { api } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { useMutation } from '../../../web/useMutation';
-import { EmptyState, ErrorState, LoadingState } from '../../../web/components';
-import { ResumeAfterReview } from '../../../web/actions/ResumeAfterReview';
+import { EmptyState, ErrorState, LoadingState } from '../../../web/ui/components';
+import { ResumeAfterReview } from '../../../web/ui/actions/ResumeAfterReview';
 import { TextField } from '../../../web/form/TextField';
 import { TextArea } from '../../../web/form/TextArea';
 import { usePanelHistory } from '../../../web/use-panel-history';
-import { LinkButton } from '../../../web/actions';
+import { LinkButton } from '../../../web/ui/actions';
 
 export interface Preapproved { id: string; message_text: string; campaign_id: string | null; ad_id: string | null; active: number; updated_at: string }
 

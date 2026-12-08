@@ -18,7 +18,7 @@ it('الشاشات المحوّلة بتحاور من الشاشة نفسها، 
 });
 
 it('الحوار المشترك هو اللي بيفتح <dialog>، والشاشات المحوّلة بتستورد useConfirm', () => {
-  const dialog = read('src/web/dialog.tsx');
+  const dialog = read('src/web/ui/dialog.tsx');
   expect(dialog).toContain('showModal');
   expect(dialog).toContain('export function useConfirm');
   for (const p of converted) expect(read(p)).toMatch(/useConfirm/);

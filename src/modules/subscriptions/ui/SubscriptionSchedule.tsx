@@ -1,4 +1,4 @@
-import { EmptyState } from '../../../web/components';
+import { EmptyState } from '../../../web/ui/components';
 import { ListView } from '../../../web/list/ListView';
 import type { Schedule } from './types';
 import { TimeSide } from './TimeSide';

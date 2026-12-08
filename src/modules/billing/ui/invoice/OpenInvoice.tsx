@@ -1,6 +1,6 @@
-import { ActionButton, LOCAL_ACTION } from '../../../../web/actions/ActionButton';
+import { ActionButton, LOCAL_ACTION } from '../../../../web/ui/actions/ActionButton';
 import { useEffect, useRef, useState } from 'react';
-import { Dialog } from '../../../../web/dialog';
+import { Dialog } from '../../../../web/ui/dialog';
 import { objectUrlLease } from '../../../../web/documents/download';
 import type { Me } from '../../../../web/api';
 import { canOpenPage } from '../../../../web/access';
@@ -8,7 +8,7 @@ import { PACKAGE_LABELS } from '../../../subscriptions/keys';
 import { invoiceDocument, type InvoiceDocument } from '../client';
 import { loadAcademy, loadLogo } from './academy';
 import { FAMILY_NAME_UNAVAILABLE_NOTE, FamilyNameUnavailableError, buildStoredInvoiceModel, invoiceFileName, NO_ACADEMY, renderInvoicePng, shareOrDownload, type AcademyInfo, type InvoiceLang } from './invoice-image';
-import { LinkButton } from '../../../../web/actions';
+import { LinkButton } from '../../../../web/ui/actions';
 
 /** فتح الفاتورة / صورة: بتتجاب من السيرفر وتتبني من السجل المخزن، وبتشتغل لأي فاتورة صادرة. المسودة بتتوضح برسالة بدل صورة. */
 export function OpenInvoice({me,id,onClose,onEditDraft}:{me:Me;id:string;onClose:()=>void;onEditDraft?:(familyId:string,draftId:string)=>void}){

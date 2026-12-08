@@ -1,6 +1,6 @@
-import { LabelSelect, NumRange } from '../components';
+import { LabelSelect, NumRange } from '../ui/components';
 // disabled-reason: props factory — الملف بيرجّع props بس؛ السطر الظاهر بيترندر في ControlPanel.tsx:80,127-128.
-import { reasonAttrs } from '../disabled-reason';
+import { reasonAttrs } from '../ui/disabled-reason';
 import type { ExportInfo } from './types';
 import { controlPanelLabels as text } from '../labels';
 import { SearchInput } from '../search';

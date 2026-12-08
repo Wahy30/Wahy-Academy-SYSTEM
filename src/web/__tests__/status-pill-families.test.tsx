@@ -5,12 +5,12 @@ import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
-import { StatusPill } from '../status/StatusPill';
-import { TONE_OF } from '../status/tones';
+import { StatusPill } from '../ui/status/StatusPill';
+import { TONE_OF } from '../ui/status/tones';
 
 let host: HTMLDivElement, root: Root;
 afterEach(() => { act(() => root?.unmount()); host?.remove(); vi.unstubAllGlobals(); });
-const css = readFileSync('src/web/status/status-pill.css', 'utf8');
+const css = readFileSync('src/web/ui/status/status-pill.css', 'utf8');
 // كل اللون بقى في tokens.css (قرار ٨ ديسمبر ٢٠٢٦): الشارة بتشاور على `--status-*` واللي بيشاور على `--c-*`.
 // الاختبار بيفك السلسلة كلها ويقارن القيمة النهائية، عشان يفضل بيحرس اللون الحقيقي مش اسم المتغير.
 const tokensCss = readFileSync('src/web/tokens.css', 'utf8');

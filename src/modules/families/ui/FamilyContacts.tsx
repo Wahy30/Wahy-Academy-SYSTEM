@@ -1,12 +1,12 @@
-import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
+import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
 import { useState, type FormEvent } from 'react';
 import { RELATIONS, RELATION_LABELS, normalizedPhone, versioned, itemPath, type Change, type Contact } from './client';
-import { EmptyState, ErrorState, StatusBadge } from '../../../web/components';
-import { useConfirm } from '../../../web/dialog';
+import { EmptyState, ErrorState, StatusBadge } from '../../../web/ui/components';
+import { useConfirm } from '../../../web/ui/dialog';
 import { CheckField, TextField } from '../../../web/form';
-import { LabelSelect } from '../../../web/components';
+import { LabelSelect } from '../../../web/ui/components';
 import { usePanelHistory } from '../../../web/use-panel-history';
-import { LinkButton } from '../../../web/actions';
+import { LinkButton } from '../../../web/ui/actions';
 export type ContactDraft = { phone: string; relation: string; whatsapp: string; primary: boolean };
 export const contactDraft = (c?: Contact): ContactDraft => ({phone:c?.phone_e164??'',relation:c?.relation??'other',whatsapp:c?.has_whatsapp===true?'yes':c?.has_whatsapp===false?'no':'',primary:c?.is_primary??false});
 export function contactChange(d: ContactDraft,c?: Contact): Change | null {

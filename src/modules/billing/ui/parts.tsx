@@ -1,7 +1,7 @@
 import { cloneElement, type ReactElement, type ReactNode } from 'react';
-import { DataTable, EmptyState } from '../../../web/components';
+import { DataTable, EmptyState } from '../../../web/ui/components';
 import { Money } from '../../../shared/ui/MoneyView';
-import type { RequestTone } from '../../../web/status/StatusPill';
+import type { RequestTone } from '../../../web/ui/status/StatusPill';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { TableScroll } from '../../../web/list/TableScroll';
 import { FormNotices } from '../../../web/form';
@@ -33,7 +33,7 @@ export function RecordPaymentNote({where}:{where?:string}){
 export const CURRENCY_NAMES:Record<string,string>={USD:'الدولار الأمريكي',EGP:'الجنيه المصري'};
 export const currencyName=(code:string)=>CURRENCY_NAMES[code]??code;
 export function Unavailable({children}:{children:ReactNode}){return <span className="billing-unavailable"><span className="billing-unavailable-title">مش متاح حاليًا</span><small>{children}</small></span>;}
-export { ResourceResult as Result } from '../../../web/components';
+export { ResourceResult as Result } from '../../../web/ui/components';
 export function Table({label,children,className,mobileCards}:{label:string;children:ReactNode;className?:string;mobileCards?:boolean}){return <TableScroll className={'billing-scroll'+(className?' '+className:'')} label={label} alwaysFocusable><DataTable label={label} mobileCards={mobileCards} embedded>{children}</DataTable></TableScroll>;}
 // CSS selects exactly one presentation; both use the same row values and actions.
 export type ResponsiveRow={id:string;familyId:string;heading:ReactNode;values:readonly ReactNode[];action?:ReactNode;noId?:boolean};

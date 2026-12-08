@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Me } from '../../../web/api';
-import { DateField, ErrorState, LoadingState } from '../../../web/components';
+import { DateField, ErrorState, LoadingState } from '../../../web/ui/components';
 import { cairoInputToUtc, formatInstant } from '../../../web/format';
 import { useResource } from '../../../web/useResource';
 import type { Teacher } from '../../teachers/ui/client';
@@ -8,7 +8,7 @@ import { canLoadConflictTeachers, canResolveConflict, conflictSubscription, conf
 import { conflictRequest } from './validation';
 import { LifecycleNote } from './PauseForm';
 import type { ConflictAction, ConflictSubscription, LessonConflict } from './types';
-import { LabelSelect } from '../../../web/components';
+import { LabelSelect } from '../../../web/ui/components';
 export type ResolutionKind=ConflictAction['action'];
 export const resolutionActions=[['makeup','حصة تعويض'],['regenerate','إعادة توليد الحصة'],['dismiss','تجاهل التضارب']] as const;
 export function ConflictResolutionForm({me,conflict:c,kind,locked,onSubmit,onCancel,onDirtyChange}:{me:Me;conflict:LessonConflict;kind:ResolutionKind;locked:boolean;onSubmit:(a:ConflictAction,sub?:ConflictSubscription,teachers?:readonly Teacher[])=>void;onCancel:()=>void;onDirtyChange?:(dirty:boolean)=>void}){

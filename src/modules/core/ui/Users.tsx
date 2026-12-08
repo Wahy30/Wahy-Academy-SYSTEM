@@ -2,14 +2,14 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, errorText, HttpError, ROLE_LABELS, type Role } from '../../../web/api';
 import { formatInstant } from '../../../web/format';
 import { userLabel } from '../../../web/labels';
-import { EmptyState, LabelSelect, NameText, PageHeader, StatusBadge } from '../../../web/components';
+import { EmptyState, LabelSelect, NameText, PageHeader, StatusBadge } from '../../../web/ui/components';
 import { FilterSelect, filterFacets } from '../../../web/control-panel/FilterControls';
 import { useToolbar } from '../../../web/shell/ControlPanel';
-import { ActionButton, LOCAL_ACTION } from '../../../web/actions';
+import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions';
 import { ListView } from '../../../web/list/ListView';
 import { RowMenu } from '../../../web/list/RowMenu';
 import { TextField } from '../../../web/form/TextField';
-import { useConfirm } from '../../../web/dialog';
+import { useConfirm } from '../../../web/ui/dialog';
 import { usePanelHistory } from '../../../web/use-panel-history';
 
 interface User {

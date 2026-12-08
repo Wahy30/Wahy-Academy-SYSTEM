@@ -1,12 +1,12 @@
 import { useState, type FormEvent } from 'react';
-import { ConfirmDialog, EmptyState, ErrorState, WeekdaySelect, LocalStartTimeField } from '../../../web/components';
+import { ConfirmDialog, EmptyState, ErrorState, WeekdaySelect, LocalStartTimeField } from '../../../web/ui/components';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { clock12Text } from '../../../web/format';
 import { orderedSlots, slotChange, slotDraft, WEEKDAYS, type Profile, type Slot, type SlotDraft } from './validation';
 import { TextField } from '../../../web/form';
 import { usePanelHistory } from '../../../web/use-panel-history';
-import { useConfirm } from '../../../web/dialog';
-import { ActionButton, LinkButton } from '../../../web/actions';
+import { useConfirm } from '../../../web/ui/dialog';
+import { ActionButton, LinkButton } from '../../../web/ui/actions';
 export function WeeklyAvailability({profile,writable,busy,onSave,onDelete}:{profile:Profile;writable:boolean;busy:boolean;onSave:(draft:SlotDraft,slot?:Slot)=>void;onDelete:(slot:Slot)=>void}){
   const [editor,setEditor]=useState<{slot?:Slot;draft:SlotDraft}|null>(null),[remove,setRemove]=useState<Slot|null>(null),[invalid,setInvalid]=useState(false);
   const slots=orderedSlots(profile.availability);

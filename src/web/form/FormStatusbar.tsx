@@ -3,7 +3,7 @@ import { ReasonLinesContext, type ReasonLine } from '../reason-lines';
 import './statusbar.css';
 
 import type { FormStatusStep } from './form-status-types';
-import type { BadgeTone } from '../status/tones';
+import type { BadgeTone } from '../ui/status/tones';
 export type { FormStatusStep };
 export type FormStatusbarProps<K extends string> = { states: readonly FormStatusStep<K>[]; activeKey: K; statusLabel: string; actionsLabel: string; children?: ReactNode;
   /** درجة الحالة الحالية (باتش ب، قرار ٨ ديسمبر ٢٠٢٦): الحالة النشطة في هيدر السجل هي المكان الوحيد اللي بيلبس الصلب. */

@@ -5,7 +5,7 @@ import { TimeSide as TrialTimeSide } from '../../modules/trials/ui/TrialSlots';
 import { TimeSide as SubscriptionTimeSide } from '../../modules/subscriptions/ui/TimeSide';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
-import { ResourceResult, WeekdaySelect, LocalStartTimeField } from '../components';
+import { ResourceResult, WeekdaySelect, LocalStartTimeField } from '../ui/components';
 import { Result } from '../../modules/billing/ui/parts';
 import { numberText, percentText } from '../format';
 import { numberText as legacyNumber, percentText as legacyPercent } from '../../modules/reports/ui/ReportComponents';

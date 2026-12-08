@@ -1,5 +1,5 @@
 import './StatusNotice.css';
-import { LinkButton } from '../web/actions';
+import { LinkButton } from './actions';
 
 /** إجراء واحد جوه الشريط: نص الزرار + اللي بيعمله. */
 export type StatusNoticeAction = { label: string; onClick: () => void };

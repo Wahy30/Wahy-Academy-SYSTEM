@@ -1,11 +1,11 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 import { useRef, useState } from 'react';
-import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
-import { ResumeAfterReview } from '../../../web/actions/ResumeAfterReview';
+import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
+import { ResumeAfterReview } from '../../../web/ui/actions/ResumeAfterReview';
 import type { Me } from '../../../web/api';
 import { accessKey, canOpenPage, permissionScope } from '../../../web/access';
 import { isUlid } from '../../../shared/ulid';
-import { EmptyState, ErrorState, FilterBar, LoadingState, PageHeader, StatusBadge } from '../../../web/components';
+import { EmptyState, ErrorState, FilterBar, LoadingState, PageHeader, StatusBadge } from '../../../web/ui/components';
 import { REASON_TEXT } from '../../../shared/reason-text';
 import { ListView } from '../../../web/list/ListView';
 import { CursorPager } from '../../../web/control-panel/CursorPager';
@@ -17,9 +17,9 @@ import { useMutation } from '../../../web/useMutation';
 import { usePanelHistory } from '../../../web/use-panel-history';
 import { canReadTasks, canWriteTasks, canChangeTask, createTask, changeTask, getTask, listTasks, scopeLabels, statusLabels, taskLabel, type TaskChange, type TaskCreate, type TaskFilters, type TaskView } from './client';
 import { TaskActionForm, TaskCreateForm } from './TaskForms';
-import { AddButton } from '../../../web/actions/AddButton';
-import { RefreshButton } from '../../../web/actions/RefreshButton';
-import { LinkButton } from '../../../web/actions';
+import { AddButton } from '../../../web/ui/actions/AddButton';
+import { RefreshButton } from '../../../web/ui/actions/RefreshButton';
+import { LinkButton } from '../../../web/ui/actions';
 // مقياس 7 ديسمبر: مفتوحة محايد · مكتملة أخضر · ملغاة أحمر.
 const TASK_TONES: Record<string, 'neutral' | 'success' | 'danger'> = { open: 'neutral', done: 'success', cancelled: 'danger' };
 

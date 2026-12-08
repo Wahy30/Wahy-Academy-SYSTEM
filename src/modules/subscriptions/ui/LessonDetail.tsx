@@ -1,8 +1,8 @@
 import type { Me } from '../../../web/api';
 import { FormViewLayout, FormSheet, RecordStatusBar } from '../../../web/form';
-import { headerTone } from '../../../web/status/tones';
+import { headerTone } from '../../../web/ui/status/tones';
 import { labelFor } from '../../../web/labels';
-import { StatusBadge } from '../../../web/components';
+import { StatusBadge } from '../../../web/ui/components';
 import { useDirectory } from '../../../web/directory';
 import { clock12Text, formatDate } from '../../../web/format';
 import type { Teacher } from '../../teachers/ui/client';

@@ -2,12 +2,12 @@
 import { useRef, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
 import type { TaskScope } from '../../../contracts/types';
-import { CairoDateTimeField, LabelSelect } from '../../../web/components';
+import { CairoDateTimeField, LabelSelect } from '../../../web/ui/components';
 import { cairoDateTimeInput, cairoInputToUtc } from '../../../web/format';
 import { AssigneeField, FamilyField, TeacherField } from './TaskFields';
-import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
+import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import { scopeLabels, validAssignee, validInstant, validCreate, type TaskChange, type TaskCreate, type TaskView } from './client';
-import { LinkButton } from '../../../web/actions';
+import { LinkButton } from '../../../web/ui/actions';
 
 // رسالة واحدة لموعد مش صالح (كانت متكررة حرفيًا في الإنشاء وإعادة الجدولة) + خطوة التصحيح.
 const DUE_INVALID = 'الموعد مش صالح بتوقيت القاهرة. اختار تاريخ ووقت صح.';

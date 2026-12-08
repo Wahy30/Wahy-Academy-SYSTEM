@@ -8,11 +8,11 @@ import { useResource } from '../../../web/useResource';
 import { Result, Table } from './parts';
 import { Money } from '../../../shared/ui/MoneyView';
 import { AGING_BUCKETS, canReadAging, loadAging, type AgingBucket, type AgingCur, type AgingRow } from './aging-client';
-import { DateField, ErrorState, PageHeader, UnavailablePage } from '../../../web/components';
+import { DateField, ErrorState, PageHeader, UnavailablePage } from '../../../web/ui/components';
 import { formatDate } from '../../../web/format';
 import { useToolbar } from '../../../web/shell/ControlPanel';
-import { ScreenContainer } from '../../../web/ViewContainer';
-import { LabelSelect } from '../../../web/components';
+import { ScreenContainer } from '../../../web/ui/ViewContainer';
+import { LabelSelect } from '../../../web/ui/components';
 import { FormNotices } from '../../../web/form';
 
 const BUCKET_LABELS: Record<AgingBucket, string> = { not_due: 'غير مستحقة', '0_30': '0–30 يوم', '31_60': '31–60 يوم', '61_90': '61–90 يوم', over_90: 'أكتر من 90 يوم' };

@@ -1,13 +1,13 @@
 import { useState } from 'react';
-import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
-import { ResumeAfterReview } from '../../../web/actions/ResumeAfterReview';
+import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
+import { ResumeAfterReview } from '../../../web/ui/actions/ResumeAfterReview';
 import { SearchInput, useDebouncedValue } from '../../../web/search';
 import { permissionScope } from '../../../web/access';
 import type { Me } from '../../../web/api';
-import { NameText, EmptyState, ErrorState, UpdatingNotice, FilterBar, LoadingState, PageHeader, StatusBadge, UnavailablePage } from '../../../web/components';
+import { NameText, EmptyState, ErrorState, UpdatingNotice, FilterBar, LoadingState, PageHeader, StatusBadge, UnavailablePage } from '../../../web/ui/components';
 import { ListView } from '../../../web/list/ListView';
 import { useMutation } from '../../../web/useMutation';
-import { useConfirm } from '../../../web/dialog';
+import { useConfirm } from '../../../web/ui/dialog';
 import { LABELS_STALE_MS, RECORD_STALE_MS, useResource } from '../../../web/useResource';
 import { labelFor } from '../../../web/labels';
 import { deleteAvailability, getMyTeacher, getTeacherProfile, listTeachers, readTeachers, saveAvailability, saveTeacher, suspendTeacher, teacherLabels, writeAvailability, writeTeachers, type Profile, type Staff, type Slot } from './client';
@@ -18,9 +18,9 @@ import { FilterSelect, filterFacets, optionLabel, type FilterOption } from '../.
 
 const ACTIVE_OPTIONS:FilterOption[]=[{value:'true',label:'نشط'},{value:'false',label:'مش نشط'}];
 import type { TeacherDraft, SlotDraft } from './validation';
-import { AddButton } from '../../../web/actions/AddButton';
-import { RefreshButton } from '../../../web/actions/RefreshButton';
-import { LinkButton } from '../../../web/actions';
+import { AddButton } from '../../../web/ui/actions/AddButton';
+import { RefreshButton } from '../../../web/ui/actions/RefreshButton';
+import { LinkButton } from '../../../web/ui/actions';
 // م٤: القايمة/الإضافة/الملف مسارات (`#/teachers`, `#/teachers/new`, `#/teachers/<id>`) مش state جوه الشاشة.
 // «مدرسيني» مش مسار لوحده: هي الصفحة نفسها لحساب صلاحيته «قراءة ملفه بس»، واسمها في الشريط «المدرسين».
 type View={kind:'list'|'create'|'mine'}|{kind:'profile';id:string};

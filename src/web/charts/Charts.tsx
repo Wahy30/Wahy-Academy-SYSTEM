@@ -2,7 +2,7 @@
 import './charts.css';
 // Missing values are shown as «غير متاح», never as zero. Charts keep left-to-right chronology and numerals inside an RTL page.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { LinkButton } from '../../web/actions';
+import { LinkButton } from '../ui/actions';
 
 export function ChartFrame({ id, table, children }: { id: string; table: ReactNode; children: ReactNode }) {
   const [view, setView] = useState<'chart' | 'table'>('chart');

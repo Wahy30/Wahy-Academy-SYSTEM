@@ -1,9 +1,9 @@
-import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
+import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
 import { registeredText, type UiErrorCode } from '../../../shared/error-text';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorText, FORBIDDEN_TEXT, HttpError, type Me } from '../../../web/api';
 import type { Teacher } from '../../teachers/ui/client';
-import { ErrorState, LoadingState, MutationError } from '../../../web/components';
+import { ErrorState, LoadingState, MutationError } from '../../../web/ui/components';
 import { PauseForm } from './PauseForm';
 import { ResumeForm } from './ResumeForm';
 import { StopForm } from './StopForm';

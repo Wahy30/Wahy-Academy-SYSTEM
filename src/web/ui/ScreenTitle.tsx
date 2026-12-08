@@ -1,5 +1,5 @@
-import type { Crumb } from './control-panel/types';
-import { trailTitle } from './routes/resolve';
+import type { Crumb } from '../control-panel/types';
+import { trailTitle } from '../routes/resolve';
 
 // العنوان الكبير للشاشة: بياخد آخر عنصر من نفس مسار الشريط، فمستحيل الاتنين يتناقضوا.
 // الشاشات هتبطّل تكتب عنوانها بنفسها في م٣؛ لحد ساعتها الصفحات اللي لسه بتكتبه بتفضل زي ما هي.

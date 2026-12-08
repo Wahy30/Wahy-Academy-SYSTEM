@@ -7,16 +7,16 @@ import { canReceiveTasks } from '../../../contracts/task-assignee';
 import type { Role } from '../../../contracts/types';
 import type { TaskScope } from '../../../contracts/types';
 import { isUlid } from '../../../shared/ulid';
-import { ErrorState, LoadingState } from '../../../web/components';
-import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
+import { ErrorState, LoadingState } from '../../../web/ui/components';
+import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import { useResource } from '../../../web/useResource';
 import { canLoadStaff, staffList, listFamilies, inFamilyScope } from '../../families/ui/client';
 import { listTeachers } from '../../teachers/ui/client';
 import { validAssignee } from './client';
 import { Pager } from '../../../web/control-panel/Pager';
 import { TextField } from '../../../web/form';
-import { LabelSelect } from '../../../web/components';
-import { LinkButton } from '../../../web/actions';
+import { LabelSelect } from '../../../web/ui/components';
+import { LinkButton } from '../../../web/ui/actions';
 
 interface FieldProps {me:Me;value:string;onChange:(value:string)=>void;busy:boolean}
 interface Choice {id:string;name:string}

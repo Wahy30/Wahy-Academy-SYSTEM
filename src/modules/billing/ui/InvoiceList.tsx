@@ -1,7 +1,7 @@
 import { documentText, settlementText } from '../settlement-labels';
 import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Me } from '../../../web/api';
-import { EmptyState, ErrorState, LoadingState, NumRange } from '../../../web/components';
+import { EmptyState, ErrorState, LoadingState, NumRange } from '../../../web/ui/components';
 import { formatDate } from '../../../web/format';
 import { useResource, FINANCE_STALE_MS } from '../../../web/useResource';
 import { ListView, useDefaultView, type ListColumn, type SortState } from '../../../web/list/ListView';
@@ -15,8 +15,8 @@ import { csvFilename, downloadCsv, downloadServerFile, toCsv } from '../../../we
 import { moneyText } from './money';
 import { ReturnedVoidNote, UnavailableInline, noInvoiceReference, settlementLabels } from './parts';
 import { Money } from '../../../shared/ui/MoneyView';
-import { StatusPill } from '../../../web/status/StatusPill';
-import { LinkButton, ActionButton, AddButton, LOCAL_ACTION } from '../../../web/actions';
+import { StatusPill } from '../../../web/ui/status/StatusPill';
+import { LinkButton, ActionButton, AddButton, LOCAL_ACTION } from '../../../web/ui/actions';
 import { settlementPillTone } from '../ribbon-state';
 // مصدر واحد لنص التسوية ودرجتها: الحقل المشتق (`settlement`) لو موجود، وإلا تسمية الحالة القديمة
 // (ردود قديمة من غير `settlement`) — عشان الشارة والعمود والتجميع ما يختلفوش على نفس السطر.

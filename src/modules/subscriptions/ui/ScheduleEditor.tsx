@@ -1,7 +1,7 @@
 import type { BookingSlot } from './types';
 import { lessonsText } from './validation';
-import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
-import { WeekdaySelect, LocalStartTimeField } from '../../../web/components';
+import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
+import { WeekdaySelect, LocalStartTimeField } from '../../../web/ui/components';
 import { TextField } from '../../../web/form';
 export function ScheduleEditor({slots,count,tz,disabled,onChange,onZone,hasPackage=true}:{hasPackage?:boolean;slots:readonly BookingSlot[];count:number;tz:string;disabled:boolean;onChange:(s:BookingSlot[])=>void;onZone:(tz:string)=>void}){
   function update(i:number,patch:Partial<BookingSlot>){onChange(slots.map((s,j)=>i===j?{...s,...patch}:s));}

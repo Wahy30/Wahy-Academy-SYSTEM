@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { EmptyState } from '../../../web/components';
+import { EmptyState } from '../../../web/ui/components';
 import { LIMITS, KINDS } from './mapping-model';
 import { KIND_LABELS } from './MappingEditor';
 import type { Preview } from './normalize';

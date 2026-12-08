@@ -1,4 +1,4 @@
-import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
+import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
 import './billing.css';
 import { useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
@@ -7,16 +7,16 @@ import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { Pager, Result, Table } from './parts';
 import { Money } from '../../../shared/ui/MoneyView';
-import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
+import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import { acceptanceReasonProblem } from '../../../shared/reconciliation-codes';
 import { acceptIssue, canAcceptIssue, canChangePeriodLock, canReadLedgerReports, changeLock, loadChecklist, loadJournal, loadReport, recomputeIssues, type AcceptedIssue, type Checklist, type Cur, type LedgerIssue, type ReportKind, type ReportRow } from './ledger-reports-client';
 import { readAdSpendEntry } from './ad-spend-client';
-import { PageHeader, DateField, EmptyState, ErrorState, FilterBar, LabelSelect, StatusBadge } from '../../../web/components';
+import { PageHeader, DateField, EmptyState, ErrorState, FilterBar, LabelSelect, StatusBadge } from '../../../web/ui/components';
 // عيلة amount_mismatch من مصدر واحد: الشاشة والـstore بيقروا نفس الثابت.
 import { AMOUNT_MISMATCH_CODES } from '../../../shared/reconciliation-codes';
-import { ScreenContainer } from '../../../web/ViewContainer';
+import { ScreenContainer } from '../../../web/ui/ViewContainer';
 import { FormNotices, TextField } from '../../../web/form';
-import { LinkButton } from '../../../web/actions';
+import { LinkButton } from '../../../web/ui/actions';
 
 export const REPORT_LABELS: Record<ReportKind, string> = { trial_balance: 'ميزان المراجعة', income_statement: 'الأرباح والخسائر', cash_movements: 'حركة النقدية', balances: 'الأرصدة' };
 const SOURCES: Record<string, string> = { invoice: 'فواتير', payment: 'دفعات', refund: 'مرتجعات', credit_note: 'إشعارات دائنة', credit_application: 'استخدام رصيد', payment_reversal: 'عكس دفعة', expense: 'مصروفات', expense_payment: 'سداد مصروفات', payroll_accrual: 'استحقاق مدرسين', payroll_payment: 'صرف مرتبات', ad_spend: 'صرف إعلاني' };

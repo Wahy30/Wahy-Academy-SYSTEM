@@ -1,10 +1,10 @@
 import { useState, type ReactNode, type FormEvent } from 'react';
-import { EmptyState, ErrorState, FilterBar, MonthField, ResourceResult, StatusBadge, ltrIsolate, monthLabel } from '../../../web/components';
-import { DateField } from '../../../web/components';
+import { EmptyState, ErrorState, FilterBar, MonthField, ResourceResult, StatusBadge, ltrIsolate, monthLabel } from '../../../web/ui/components';
+import { DateField } from '../../../web/ui/components';
 import { formatDate, numberText } from '../../../web/format';
 import type { Resource } from '../../../web/useResource';
 import { validMonth, validRange, type Measure, type Sample } from './client';
-import { LinkButton } from '../../../web/actions';
+import { LinkButton } from '../../../web/ui/actions';
 export { numberText, percentText } from '../../../web/format';
 export function NumberValue({value,unit,signed=false}:{value:Measure|undefined;unit?:string;signed?:boolean}){return typeof value!=="number"||!Number.isFinite(value)?<span className="reports-unavailable">مش متاح</span>:<span className="reports-number">{unit==='%'?<bdi>{numberText(value,signed)+'%'}</bdi>:<><bdi>{numberText(value,signed)}</bdi>{unit&&<small>{unit}</small>}</>}</span>;}
 export function SampleView({sample}:{sample:Sample|null|undefined}){return sample?<span className="reports-sample"><span>العينة: <NumberValue value={sample.count}/></span>{sample.small_sample&&<span className="reports-small"><StatusBadge tone="warning">عينة صغيرة</StatusBadge></span>}</span>:<span className="reports-sample">حجم العينة: <span className="reports-unavailable">مش متاح</span></span>;}

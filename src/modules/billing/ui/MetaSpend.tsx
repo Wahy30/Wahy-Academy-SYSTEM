@@ -1,19 +1,19 @@
 import { useState, type FormEvent } from 'react';
 import { META_SPEND_MAX_DAYS, validMetaSpendPeriod, type MetaConnectionStatus, type MetaSpendPeriod } from '../../../contracts/meta-connection';
 import { api } from '../../../web/api';
-import { EmptyState, ErrorState, LoadingState, ltrIsolate } from '../../../web/components';
+import { EmptyState, ErrorState, LoadingState, ltrIsolate } from '../../../web/ui/components';
 import { WRITE_FAIL_STEPS } from '../../../shared/error-text';
-import { DateField } from '../../../web/components';
+import { DateField } from '../../../web/ui/components';
 import { formatDate } from '../../../web/format';
 import { useMutation } from '../../../web/useMutation';
 import { useResource } from '../../../web/useResource';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { Money } from '../../../shared/ui/MoneyView';
-import { RefreshButton } from '../../../web/actions/RefreshButton';
-import { ResumeAfterReview } from '../../../web/actions/ResumeAfterReview';
+import { RefreshButton } from '../../../web/ui/actions/RefreshButton';
+import { ResumeAfterReview } from '../../../web/ui/actions/ResumeAfterReview';
 import { TextField } from '../../../web/form';
 import { usePanelHistory } from '../../../web/use-panel-history';
-import { ActionButton } from '../../../web/actions';
+import { ActionButton } from '../../../web/ui/actions';
 
 type SyncStatus = MetaConnectionStatus & {days: {date: string; spend: number}[]};
 type Snapshot = {date: string; requested_at: string; spend: number | null};

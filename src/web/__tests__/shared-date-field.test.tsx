@@ -2,7 +2,7 @@ import { act } from 'react';
 import { readFileSync } from 'node:fs';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
-import { DateField, dmy, realDate, toIso } from '../components';
+import { DateField, dmy, realDate, toIso } from '../ui/components';
 
 // رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م (تلات سكرين شوت من #/issueInvoice على الستيدج): «mm/dd/yyyy»، «التقويم نفسه
 // إنجليزي (December / Su Mo Tu We Th Fr Sa / Clear / Today)»، «علامة المسح فوق الرقم»، «أكتر من أيقونة جانب
@@ -123,7 +123,7 @@ it('the popover is laid out outside the field box, so a narrow cell cannot squee
     expect(host.querySelector('.date-cal')).toBeNull();
     // وعرضه من محتواه: سبع خانات ثابتة واسم الشهر على سطر واحد (من الـCSS نفسه، لأن jsdom مابيحسبش layout).
     // عقد الـCSS: jsdom مابيحسبش layout، فبنقرا القواعد نفسها ونتحرس إن العرض مش مربوط بالأب.
-    const css = readFileSync('src/web/date-picker.css', 'utf8');
+    const css = readFileSync('src/web/ui/date-picker.css', 'utf8');
     const block = (selector: string) => css.slice(css.indexOf(selector), css.indexOf('}', css.indexOf(selector)));
     expect(block('.date-cal {')).toContain('position: fixed');
     expect(block('.date-cal {')).not.toContain('max-width: 100%');

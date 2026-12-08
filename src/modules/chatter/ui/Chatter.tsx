@@ -2,14 +2,14 @@
 // ومعه composer بيتكلم في نفس المسار (/api/chatter/:entityType/:entityId). التعليق العام (message)
 // والملاحظة الداخلية (note) نفس الجدول وفرقهم `kind` زي mail.mt_comment / mail.mt_note في أودو.
 import { FormNotices, TextArea } from '../../../web/form';
-import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
+import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { formatInstant } from '../../../web/format';
 import { accessKey,permissionScope } from '../../../web/access';
 import { chatterCapability } from '../../../contracts/chatter-access';
-import { LoadingState } from '../../../web/components';
-import { LinkButton } from '../../../web/actions';
+import { LoadingState } from '../../../web/ui/components';
+import { LinkButton } from '../../../web/ui/actions';
 export const canReadChatter=(me:Me,entity:string)=>chatterCapability(entity,p=>permissionScope(me,p));
 export const canWriteChatter=(me:Me,entity:string)=>chatterCapability(entity,p=>permissionScope(me,p),true);
 

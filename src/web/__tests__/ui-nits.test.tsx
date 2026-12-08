@@ -2,7 +2,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { api, errorText } from '../api';
-import { NameText } from '../components';
+import { NameText } from '../ui/components';
 import { Teachers } from '../../modules/teachers/ui/Teachers';
 import { FamilyChildren } from '../../modules/families/ui/FamilyChildren';
 import { SubscriptionDetail } from '../../modules/subscriptions/ui/SubscriptionDetail';

@@ -1,15 +1,15 @@
 // «صحة السيستم» (T10-07): owner/admin only. Observational: opening the page never writes or retries anything.
 import './reports.css';
 import type { Me } from '../../../web/api';
-import { PageHeader } from '../../../web/components';
-import { StatusPill, type StatusTone } from '../../../web/status/StatusPill';
+import { PageHeader } from '../../../web/ui/components';
+import { StatusPill, type StatusTone } from '../../../web/ui/status/StatusPill';
 import { formatInstant } from '../../../web/format';
 import { ListView } from '../../../web/list/ListView';
 import { useResource } from '../../../web/useResource';
 import { canReadSystemHealth, loadSystemHealth, type CronSignal, type HealthStatus } from './client';
 import { NumberValue, ReportResult } from './ReportComponents';
-import { ScreenContainer } from '../../../web/ViewContainer';
-import { RefreshButton } from '../../../web/actions/RefreshButton';
+import { ScreenContainer } from '../../../web/ui/ViewContainer';
+import { RefreshButton } from '../../../web/ui/actions/RefreshButton';
 import { FormNotices } from '../../../web/form';
 // مقياس 7 ديسمبر (دفعة التوحيد ٢): نفس الوسم الموحّد ودرجاته الخمس — سليم أخضر · متأخر أصفر ·
 // فشل أحمر · مش معروف محايد (بلا درجة = رمادي الوسم). مفيش كلاس محلي بيلوّن الشارة بعد كده.

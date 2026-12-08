@@ -2,13 +2,13 @@
 import { useState, type FormEvent } from 'react';
 import { api } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
-import { ErrorState, LoadingState, StatusBadge } from '../../../web/components';
+import { ErrorState, LoadingState, StatusBadge } from '../../../web/ui/components';
 import { TextField } from '../../../web/form';
 import { formatInstant } from '../../../web/format';
 import { useAct } from '../../conversations/ui/shared';
 import './metaConnection.css';
-import { RefreshButton } from '../../../web/actions/RefreshButton';
-import { LinkButton } from '../../../web/actions';
+import { RefreshButton } from '../../../web/ui/actions/RefreshButton';
+import { LinkButton } from '../../../web/ui/actions';
 
 interface View {
   configured: boolean; key_available: boolean; has_token: boolean; dataset_id: string | null; waba_id: string | null; graph_version: string; test_event_code: string | null;

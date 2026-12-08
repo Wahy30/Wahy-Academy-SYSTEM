@@ -2,13 +2,13 @@
 import { useState, type FormEvent } from 'react';
 import { api } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
-import { ErrorState, LoadingState, StatusBadge } from '../../../web/components';
+import { ErrorState, LoadingState, StatusBadge } from '../../../web/ui/components';
 import { formatInstant } from '../../../web/format';
 import { useAct } from './shared';
 import '../../meta/ui/metaConnection.css';
-import { RefreshButton } from '../../../web/actions/RefreshButton';
+import { RefreshButton } from '../../../web/ui/actions/RefreshButton';
 import { TextField } from '../../../web/form/TextField';
-import { LinkButton } from '../../../web/actions';
+import { LinkButton } from '../../../web/ui/actions';
 
 interface View {
   configured: boolean; key_available: boolean; has_api_token: boolean; has_webhook_key: boolean; channel_id: number | null; business_number: string | null;

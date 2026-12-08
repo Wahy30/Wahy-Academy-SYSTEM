@@ -4,8 +4,8 @@ import '../../../shared/ui/config.css'; // عناصر الإعدادات الم�
 import { api } from '../../../web/api';
 import { useResource, type Resource } from '../../../web/useResource';
 import { formatDate, formatInstant } from '../../../web/format';
-import { StatusPill, type StatusTone } from '../../../web/status/StatusPill';
-import { LinkButton } from '../../../web/actions';
+import { StatusPill, type StatusTone } from '../../../web/ui/status/StatusPill';
+import { LinkButton } from '../../../web/ui/actions';
 
 export type IntegrationKey = 'respondio' | 'metaSpend' | 'metaCapi' | 'paypal' | 'gmail' | 'drive';
 export type Tone = 'ok' | 'warn' | 'off' | 'error';

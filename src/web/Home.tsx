@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import { addDays, cairoToday } from '../shared/time';
 import { api, ROLE_LABELS, type Me } from './api';
 import { canOpenPage, permissionScope, type Page } from './access';
-import { Icon } from './icons';
+import { Icon } from './ui/icons';
 import { groupIconSrc, PAGE_ICONS, pageLabel } from './Navigation';
 import { SECTIONS, visibleItems } from './shell/sections';
 import { OwnerDashboard, canSeeOwnerDashboard } from './OwnerDashboard';
-import { PageHeader } from './components';
+import { PageHeader } from './ui/components';
 import type { PageArgs } from './App';
 
 // الرئيسية: أرقام سريعة من نفس الـ API بنفس صلاحيات الحساب، واختصارات للشغل اليومي.

@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from 'react';
-import { DisabledReason, reasonAttrs } from '../disabled-reason';
-import { NumRange } from '../components';
+import { DisabledReason, reasonAttrs } from '../ui/disabled-reason';
+import { NumRange } from '../ui/components';
 import { controlPanelLabels as text } from '../labels';
 import type { PagerInfo } from './types';
 

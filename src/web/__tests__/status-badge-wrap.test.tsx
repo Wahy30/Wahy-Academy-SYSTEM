@@ -6,10 +6,10 @@ import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
-import { StatusBadge } from '../components';
-import { StatusPill } from '../status/StatusPill';
+import { StatusBadge } from '../ui/components';
+import { StatusPill } from '../ui/status/StatusPill';
 
-const css = readFileSync('src/web/status/status-pill.css', 'utf8');
+const css = readFileSync('src/web/ui/status/status-pill.css', 'utf8');
 
 it('wrap بتحط data-wrap على العيلتين، والشارة العادية من غيرها', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);

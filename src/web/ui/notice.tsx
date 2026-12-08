@@ -1,7 +1,7 @@
 // إشعارات الشاشة (مرحلة D): منطقة واحدة للنجاح ومنطقة واحدة للفشل بدل رسالة محلية في كل شاشة.
 // النجاح role="status" (بيتقال من غير مقاطعة)، والفشل role="alert" (لازم يتقال فورًا) — ومفيش اتنين في نفس الوقت.
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
-import { LinkButton } from '../web/actions';
+import { LinkButton } from './actions';
 
 export type NoticeKind = 'success' | 'error';
 export type NoticeItem = { id: number; kind: NoticeKind; text: string };

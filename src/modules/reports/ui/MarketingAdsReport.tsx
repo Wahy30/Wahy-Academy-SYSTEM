@@ -1,11 +1,11 @@
 // شاشة التسويق للإعلانات: أرقام إعلانية فقط، شهر ثابت بتوقيت القاهرة (مصدرها /reports/marketing-ads). التقرير الكامل بـ CAC للمالك والإدارة بس.
 import { useState, type FormEvent } from 'react';
 import { api } from '../../../web/api';
-import { EmptyState, ErrorState, LoadingState, MonthField, StatusBadge } from '../../../web/components';
+import { EmptyState, ErrorState, LoadingState, MonthField, StatusBadge } from '../../../web/ui/components';
 import { currentReportMonth } from './periods';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { useResource } from '../../../web/useResource';
-import { RefreshButton } from '../../../web/actions/RefreshButton';
+import { RefreshButton } from '../../../web/ui/actions/RefreshButton';
 
 type Count = { value: number | null; small_sample: boolean };
 type Metric = { value: number | null; small_sample: boolean; reason: string | null };

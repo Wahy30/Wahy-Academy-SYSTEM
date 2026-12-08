@@ -1,19 +1,19 @@
 // على كارت الأسرة: موافقات آراء الأهالي وطلبات الترشيح (المرحلة 2).
-import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
+import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
 import { useState, type FormEvent } from 'react';
-import { useConfirm } from '../../../web/dialog';
+import { useConfirm } from '../../../web/ui/dialog';
 import { api, type Me } from '../../../web/api';
 import { can, permissionScope } from '../../../web/access';
 import { useResource } from '../../../web/useResource';
-import { DateField, EmptyState, ErrorState, LoadingState, StatusBadge } from '../../../web/components';
+import { DateField, EmptyState, ErrorState, LoadingState, StatusBadge } from '../../../web/ui/components';
 import { cairoInputToUtc, formatInstant } from '../../../web/format';
 import { useAct, items } from '../../conversations/ui/shared';
 import { ThreadView } from '../../conversations/ui/Conversations';
 import { CheckField, TextField } from '../../../web/form';
 import { TextArea } from '../../../web/form';
-import { LabelSelect } from '../../../web/components';
+import { LabelSelect } from '../../../web/ui/components';
 import { usePanelHistory } from '../../../web/use-panel-history';
-import { LinkButton } from '../../../web/actions';
+import { LinkButton } from '../../../web/ui/actions';
 
 // مقياس 7 ديسمبر: مستني أصفر · رشّح حد أخضر · رفض أحمر.
 const OUTCOME_TONES: Record<string, 'warning' | 'success' | 'danger'> = { pending: 'warning', referred: 'success', declined: 'danger' };

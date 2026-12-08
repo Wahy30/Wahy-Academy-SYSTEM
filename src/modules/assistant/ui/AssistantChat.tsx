@@ -1,11 +1,11 @@
 // المساعد: أيقونة داخل الشريط، ونافذة مستقلة عن طبقات الشريط.
 // الرد بيتكتب في الخلفية (job) والواجهة بتتابعه؛ مفيش اتصال بالموديل جوه الطلب.
 import { TextArea } from '../../../web/form';
-import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
+import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
 import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { api, errorText } from '../../../web/api';
-import { useConfirm } from '../../../web/dialog';
+import { useConfirm } from '../../../web/ui/dialog';
 import './assistantChat.css';
 import { usePanelHistory } from '../../../web/use-panel-history';
 

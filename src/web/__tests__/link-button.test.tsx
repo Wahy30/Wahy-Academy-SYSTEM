@@ -13,7 +13,7 @@ async function mount(node: () => Promise<ReactElement>) {
 afterEach(() => { act(() => root?.unmount()); host?.remove(); vi.unstubAllGlobals(); vi.resetModules(); });
 
 it('من غير href بيرندر <button> بصنف link', async () => {
-  await mount(async () => { const { LinkButton } = await import('../actions');
+  await mount(async () => { const { LinkButton } = await import('../ui/actions');
     return <LinkButton onClick={() => {}}>فتح</LinkButton>; });
   const el = host.firstElementChild as HTMLElement;
   expect(el.tagName).toBe('BUTTON');
@@ -22,7 +22,7 @@ it('من غير href بيرندر <button> بصنف link', async () => {
 });
 
 it('بـhref بيرندر <a> بنفس الصنف — الوسم هو اللي بيتغيّر بس', async () => {
-  await mount(async () => { const { LinkButton } = await import('../actions');
+  await mount(async () => { const { LinkButton } = await import('../ui/actions');
     return <LinkButton href="/invoices/1" className="billing-invoice-link">الفاتورة</LinkButton>; });
   const el = host.firstElementChild as HTMLElement;
   expect(el.tagName).toBe('A');
@@ -31,7 +31,7 @@ it('بـhref بيرندر <a> بنفس الصنف — الوسم هو اللي �
 });
 
 it('الأصناف السياقية والخصائص بتوصل زي ما هي', async () => {
-  await mount(async () => { const { LinkButton } = await import('../actions');
+  await mount(async () => { const { LinkButton } = await import('../ui/actions');
     return <LinkButton className="row-link" disabled title="عرض الفاتورة" aria-label="عرض" aria-pressed data-id={7}>عرض</LinkButton>; });
   const el = host.firstElementChild as HTMLElement;
   expect(el.className).toBe('link row-link');
@@ -43,7 +43,7 @@ it('الأصناف السياقية والخصائص بتوصل زي ما هي',
 });
 
 it('type="submit" بيتحفظ لما الشاشة تطلبه', async () => {
-  await mount(async () => { const { LinkButton } = await import('../actions');
+  await mount(async () => { const { LinkButton } = await import('../ui/actions');
     return <LinkButton type="submit">حفظ</LinkButton>; });
   expect((host.firstElementChild as HTMLElement).getAttribute('type')).toBe('submit');
 });

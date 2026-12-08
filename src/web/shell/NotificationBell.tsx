@@ -6,13 +6,13 @@ import { api, readErrorText, type Me } from '../api';
 import { canOpenPage, type Page } from '../access';
 import { toHash } from '../hash-route';
 import { cairoDay, formatInstantShort } from '../format';
-import { LabelSelect } from '../components';
-import { Icon } from '../icons';
+import { LabelSelect } from '../ui/components';
+import { Icon } from '../ui/icons';
 import {
   NOTIFICATION_CATEGORY_LABELS, NOTIFICATION_CATEGORY_FILTERS, NOTIFICATION_SEVERITY_LABELS, SEVERITY_RANK,
   type LiveSignal, type NotificationCategoryFilter, type NotificationFilter, type NotificationLink, type NotificationPage, type NotificationSummary, type SystemNotification,
 } from '../../shared/system-notifications';
-import { LinkButton } from '../actions';
+import { LinkButton } from '../ui/actions';
 
 /** العداد بيتحدث كل دقيقة والتبويب ظاهر بس — نداء واحد خفيف (من غير تحميل القائمة). */
 export const NOTIFICATIONS_POLL_MS = 60_000;

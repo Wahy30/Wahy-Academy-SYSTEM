@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Me } from '../../../web/api';
-import { ErrorState, LoadingState } from '../../../web/components';
+import { ErrorState, LoadingState } from '../../../web/ui/components';
 import { useResource } from '../../../web/useResource';
 import { labelFor } from '../../../web/labels';
 import type { Teacher } from '../../teachers/ui/client';
@@ -9,7 +9,7 @@ import { heldCanResume, lifecycleRequest } from './validation';
 import { ScheduleEditor } from './ScheduleEditor';
 import { CapacityOverride, CapacityWarning } from './CapacityWarning';
 import type { BookingSlot, LifecycleAction, Subscription, SubscriptionLabels } from './types';
-import { LabelSelect } from '../../../web/components';
+import { LabelSelect } from '../../../web/ui/components';
 export function ResumeForm({me,subscription:s,labels,locked,onSubmit,onCancel}:{me:Me;subscription:Subscription;labels:SubscriptionLabels;locked:boolean;onSubmit:(a:LifecycleAction,t?:Teacher)=>void;onCancel:()=>void}){
   if(canLifecycle(me,s,'resume'))return <form noValidate className="subscription-lifecycle-form" onSubmit={e=>{e.preventDefault();if(!locked&&heldCanResume(s))onSubmit({kind:'resume'});}}>
     <p className="hint">الرجوع لنفس الاشتراك والجدول. النظام بيتحقق من الحصص وأوقات التدريس المتاحة.</p>{!heldCanResume(s)&&<ErrorState message="حجز المكان محتاج تحديث من النظام قبل الرجوع."/>}

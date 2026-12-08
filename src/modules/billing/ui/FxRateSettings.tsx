@@ -1,5 +1,5 @@
 // Automatic FX rate settings (master plan M44, M45, M49). Owner only. The source list is fixed in code; here the owner turns sources on or off, tests one, and can enter a manual rate when the automatic one is missing.
-import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
+import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
 import './billing.css';
 import { useState, useRef } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
@@ -8,12 +8,12 @@ import { useResource } from '../../../web/useResource';
 import { Result, Table } from './parts';
 import { canChangePeriodLock, canReadLedgerScreen } from './ledger-reports-client';
 import { scaleRate, rateText } from './ExchangeRates';
-import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
-import { PageHeader, DateField, EmptyState, UnavailablePage } from '../../../web/components';
+import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
+import { PageHeader, DateField, EmptyState, UnavailablePage } from '../../../web/ui/components';
 import { formatDate } from '../../../web/format';
-import { ScreenContainer } from '../../../web/ViewContainer';
+import { ScreenContainer } from '../../../web/ui/ViewContainer';
 import { CheckField, FormNotices, TextField } from '../../../web/form';
-import { LabelSelect } from '../../../web/components';
+import { LabelSelect } from '../../../web/ui/components';
 
 interface Src { code: string; label: string; url: string; attribution: { text: string; url: string } | null; enabled: boolean; updated_at: string | null }
 interface Sources { sources: Src[]; last_rate: { effective_date: string; rate_scaled: number; status: string; source: string } | null }

@@ -1,20 +1,20 @@
 // المحادثات: «مستني رد» + المحادثة + الإرسال الفردي (بنفس حارس السيرفر) + مسودات المساعد واقتراح الأولوية.
-import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
+import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
 import { TextArea } from '../../../web/form';
 import { useState, type FormEvent } from 'react';
 import { api, type Me } from '../../../web/api';
 import { can } from '../../../web/access';
 import { useResource } from '../../../web/useResource';
 import { usePanelHistory } from '../../../web/use-panel-history';
-import { EmptyState, ErrorState, LoadingState, NameText, PageHeader, StatusBadge } from '../../../web/components';
+import { EmptyState, ErrorState, LoadingState, NameText, PageHeader, StatusBadge } from '../../../web/ui/components';
 import { ListView } from '../../../web/list/ListView';
 import { formatInstant } from '../../../web/format';
 import { loadLabels, type Label } from '../../../web/labels';
 import { blockText, CATEGORY_LABELS, MESSAGE_STATUS, templateLabel, useAct, type Template, items } from './shared';
 import './conversations.css';
-import { RefreshButton } from '../../../web/actions/RefreshButton';
-import { LabelSelect } from '../../../web/components';
-import { LinkButton } from '../../../web/actions';
+import { RefreshButton } from '../../../web/ui/actions/RefreshButton';
+import { LabelSelect } from '../../../web/ui/components';
+import { LinkButton } from '../../../web/ui/actions';
 
 interface InboxItem { family_id: string; parent_name: string | null; awaiting_since: string | null; escalated_at: string | null; window_24h_until: string | null; last_client_msg_at: string | null; last_body: string | null; last_direction: string | null; waiting_work_minutes: number | null }
 interface Inbox { sla_minutes: number; items: InboxItem[] }

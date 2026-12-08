@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { ErrorState } from '../components';
+import { ErrorState } from '../ui/components';
 import { ERROR_CODE_TEXT, errorText, READ_FAIL_TEXT, READ_OFFLINE_TEXT, RETRY_LABEL } from '../../shared/error-text';
 import type { ApiErrorCode } from '../../contracts/api';
 

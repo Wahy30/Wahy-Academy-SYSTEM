@@ -1,5 +1,5 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-import { NamedId, NameText, StatusBadge } from '../../../web/components';
+import { NamedId, NameText, StatusBadge } from '../../../web/ui/components';
 import { labelFor } from '../../../web/labels';
 import { formatInstant } from '../../../web/format';
 import type { Me } from '../../../web/api';

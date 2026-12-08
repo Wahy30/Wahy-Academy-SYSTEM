@@ -5,7 +5,7 @@ import { can } from '../../../web/access';
 import { completedReportMonth } from './periods';
 import { loadLabels, labelFor } from '../../../web/labels';
 import { useResource } from '../../../web/useResource';
-import { EmptyState, monthLabel } from '../../../web/components';
+import { EmptyState, monthLabel } from '../../../web/ui/components';
 import { loadMonthly, loadWeekly, type PeriodFunnel, type Ratio } from './client';
 import { Bars, Metric, MetricFrame, MonthFilter, numberText, NumberValue, Period, ReportResult, SampleView } from './ReportComponents';
 import { STAGE_DEFAULT_LABELS } from './FunnelReport';
@@ -14,7 +14,7 @@ import { STAGE_KEYS } from '../../../contracts/types';
 /** العينة صغيرة؟ (نفس القاعدة في شاشة التقارير وكارت الرئيسية — الرقم لازم يبقى واحد في الاتنين). */
 export const isSmallRatio=(r:{denominator:number|null;smallSample:boolean|null})=>r.smallSample===true||(r.denominator!==null&&r.denominator<5);
 export const SMALL_SAMPLE_TEXT='عينة صغيرة جداً';
-import { RefreshButton } from '../../../web/actions/RefreshButton';
+import { RefreshButton } from '../../../web/ui/actions/RefreshButton';
 import { FormNotices } from '../../../web/form';
 function RatioMetric({label,r}:{label:string;r:Ratio}){
   const sample=r.denominator===null||r.smallSample===null?null:{count:r.denominator,small_sample:r.smallSample};

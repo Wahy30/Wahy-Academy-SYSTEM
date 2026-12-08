@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Me } from '../../../web/api';
-import { NameText, EmptyState, ErrorState, LoadingState, PageHeader, StatusBadge } from '../../../web/components';
+import { NameText, EmptyState, ErrorState, LoadingState, PageHeader, StatusBadge } from '../../../web/ui/components';
 import { useResource } from '../../../web/useResource';
 import { KanbanBoard } from '../../../web/list/KanbanBoard';
 import { useMutation } from '../../../web/useMutation';
@@ -11,10 +11,10 @@ import { applyMove, cardsForStage, initialBoard, mergeBoardPage } from './board-
 import { canMoveCard, getBoard, getHistory, moveCard, type Board, type BoardCard, type Column, type MoveBody } from './client';
 import { MoveCardDialog } from './MoveCardDialog';
 import type { StageKey } from '../../../contracts/types';
-import { RefreshButton } from '../../../web/actions/RefreshButton';
+import { RefreshButton } from '../../../web/ui/actions/RefreshButton';
 import { usePanelHistory } from '../../../web/use-panel-history';
-import { useConfirm } from '../../../web/dialog';
-import { ActionButton, LinkButton } from '../../../web/actions';
+import { useConfirm } from '../../../web/ui/dialog';
+import { ActionButton, LinkButton } from '../../../web/ui/actions';
 // مقياس 7 ديسمبر: أولوية عالية أحمر · متوسطة أصفر · منخفضة محايد.
 const PRIORITY_TONES: Record<string, 'danger' | 'warning' | 'neutral'> = { hot: 'danger', warm: 'warning', cold: 'neutral' };
 

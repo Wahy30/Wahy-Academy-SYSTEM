@@ -1,10 +1,10 @@
 // Ahmed 29 Nov 2026: overdue invoices, payment reversal and refunds on one screen (owner/admin).
 // The API re-checks every rule; this screen only collects exact facts and shows results.
-import { useConfirm } from '../../../web/dialog';
+import { useConfirm } from '../../../web/ui/dialog';
 import './billing.css';
 import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
 import type { Currency } from '../../../contracts/types';
-import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
+import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import { api, errorText, MAKER_CHECKER_REASON, REVERSAL_SELF_REASON, RequestError, type Me } from '../../../web/api';
 import { ListView } from '../../../web/list/ListView';
 import { useResource } from '../../../web/useResource';
@@ -22,11 +22,11 @@ type CreditLot = { id: string; source_type: string; source_id: string; currency:
 type Setup = { enabled: boolean; requesters: { id: string; name: string; role: string }[]; pending: { id: string; payment_id: string; amount: number; currency: Currency; reason_code: string; created_at: string; approved_by: string | null }[] };
 // تسميات أسباب العكس والمرتجع بقت من ملف مشترك واحد (مراجعة 7 ديسمبر 2026).
 import { REVERSAL_REASONS, REFUND_REASONS } from './reversal-reasons';
-import { EmptyState, ErrorState, LabelSelect, UnavailablePage } from '../../../web/components';
+import { EmptyState, ErrorState, LabelSelect, UnavailablePage } from '../../../web/ui/components';
 import { WRITE_FAIL_STEPS, type UiErrorCode } from '../../../shared/error-text';
 import { FormNotices, CheckField, TextArea, TextField } from '../../../web/form';
-import { ScreenContainer } from '../../../web/ViewContainer';
-import { ActionButton } from '../../../web/actions';
+import { ScreenContainer } from '../../../web/ui/ViewContainer';
+import { ActionButton } from '../../../web/ui/actions';
 // QA-I28: plain words for why a payment reversal is refused.
 export const REVERSAL_CONFLICTS: Readonly<Record<string, string>> = {
   [REVERSAL_SELF_REASON]: 'مينفعش تعكس الدفعة دي بنفسك لأنك أنت اللي سجلتها. لازم مسؤول تاني عنده صلاحية العكس ينفذها.',

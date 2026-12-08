@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { readFileSync } from 'node:fs';
-import { StatusPill } from '../status/StatusPill';
+import { StatusPill } from '../ui/status/StatusPill';
 
 let host: HTMLDivElement | null = null, root: Root | null = null;
 const render = async (el: React.ReactElement) => {
@@ -30,10 +30,10 @@ describe('StatusPill', () => {
     expect(el.getAttribute('data-tone')).toBe('neutral');
   });
   it('كل درجة ليها قاعدة لون في الـCSS، والـCSS متحمّل من الستايل الأساسي', () => {
-    const css = readFileSync('src/web/status/status-pill.css', 'utf8');
+    const css = readFileSync('src/web/ui/status/status-pill.css', 'utf8');
     for (const t of ['success', 'warning', 'danger', 'info', 'neutral']) expect(css).toContain(`data-tone=${t}`);
     // مفيش عائلات تانية في الـCSS: كل الحالات بتمر على الخمس درجات.
     expect(css).not.toContain('[data-family');
-    expect(readFileSync('src/web/styles.css', 'utf8')).toContain("@import './status/status-pill.css';");
+    expect(readFileSync('src/web/styles.css', 'utf8')).toContain("@import './ui/status/status-pill.css';");
   });
 });

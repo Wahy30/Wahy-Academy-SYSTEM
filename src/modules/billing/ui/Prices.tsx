@@ -5,17 +5,17 @@ import { errorText, type Me } from '../../../web/api';
 import { ListView } from '../../../web/list/ListView';
 import { RowMenu } from '../../../web/list/RowMenu';
 import { useResource } from '../../../web/useResource';
-import { PageHeader, EmptyState, LabelSelect, StatusBadge, DataTable } from '../../../web/components';
+import { PageHeader, EmptyState, LabelSelect, StatusBadge, DataTable } from '../../../web/ui/components';
 import { Result } from './parts';
 import { Money } from '../../../shared/ui/MoneyView';
 import { parseMinor } from './money';
 import { formatDate } from '../../../web/format';
-import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
+import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import { usePanelHistory } from '../../../web/use-panel-history';
 import { canConfirmPrices, canTogglePackages, confirmPrice, createPackage, createPrice, loadPrices, setPackageActive, withdrawPrice, type PackageView, type PriceView, type PricesData } from './prices-client';
-import { DateField } from '../../../web/components';
+import { DateField } from '../../../web/ui/components';
 import { FormNotices, TextField } from '../../../web/form';
-import { ActionButton } from '../../../web/actions';
+import { ActionButton } from '../../../web/ui/actions';
 // مقياس 7 ديسمبر: ساري أخضر · هيبدأ تيل · قديم محايد.
 const STATE_TONES: Record<string, 'success' | 'info' | 'neutral'> = { current: 'success', scheduled: 'info', past: 'neutral' };
 

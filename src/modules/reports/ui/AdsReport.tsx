@@ -1,8 +1,8 @@
 // المرحلة 3: مؤشرات الإعلانات ومطابقة ميتا بالأكاديمية — بتاريخ أول محادثة، بالدولار (المصري بسعر الصرف).
 import { useState, type FormEvent } from 'react';
 import { api, type Me } from '../../../web/api';
-import { EmptyState, ErrorState, LoadingState, StatusBadge, UnavailablePage } from '../../../web/components';
-import { DateField } from '../../../web/components';
+import { EmptyState, ErrorState, LoadingState, StatusBadge, UnavailablePage } from '../../../web/ui/components';
+import { DateField } from '../../../web/ui/components';
 import { FilterSelect } from '../../../web/control-panel/FilterControls';
 import { todayInCairo } from '../../../web/format';
 import { currentReportMonth } from './periods';
@@ -19,7 +19,7 @@ interface Row {
 }
 interface Report { level: string; rows: Row[]; total: Row }
 export const canReadAdsReport = (me: Me) => ['owner', 'admin', 'marketing'].includes(me.user.role);
-import { RefreshButton } from '../../../web/actions/RefreshButton';
+import { RefreshButton } from '../../../web/ui/actions/RefreshButton';
 const usd = (m: number | null | undefined) => m == null || !Number.isFinite(m) ? 'مش متاح' : '$' + (m / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
 const REASON: Record<string, string> = { zero_denominator: 'مش متاح', missing_exchange_rate: 'ناقص سعر صرف', sales_cost_missing: 'ناقص مرتبات المبيعات والتسويق' };
 function M({ m, kind = 'usd' }: { m?: Metric; kind?: 'usd' | 'ratio' | 'pct' }) {

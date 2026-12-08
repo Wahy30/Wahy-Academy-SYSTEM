@@ -3,7 +3,7 @@ import { labelFor } from '../../../web/labels';
 import { LifecycleNote } from './PauseForm';
 import { MANUAL_STOP_REASONS, oneOf, validNote } from './validation';
 import type { LifecycleAction, SubscriptionLabels } from './types';
-import { LabelSelect } from '../../../web/components';
+import { LabelSelect } from '../../../web/ui/components';
 export function StopForm({labels,locked,onSubmit,onCancel}:{labels:SubscriptionLabels;locked:boolean;onSubmit:(a:LifecycleAction)=>void;onCancel:()=>void}){
   const [reason,setReason]=useState(''),[note,setNote]=useState('');
   return <form noValidate className="subscription-lifecycle-form" onSubmit={e=>{e.preventDefault();if(locked||!oneOf(reason,MANUAL_STOP_REASONS)||!validNote(note))return;onSubmit({kind:'stop',stop_reason_key:reason,note});setNote('');}}>

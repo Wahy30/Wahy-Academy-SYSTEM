@@ -13,8 +13,8 @@ import { ListView } from '../../../web/list/ListView';
 import { canReadLedgerScreen } from './ledger-reports-client';
 import { periodMonthText } from '../../../web/format';
 import { moneyText } from './money';
-import { ScreenContainer } from '../../../web/ViewContainer';
-import { PageHeader } from '../../../web/components';
+import { ScreenContainer } from '../../../web/ui/ViewContainer';
+import { PageHeader } from '../../../web/ui/components';
 import { FormNotices } from '../../../web/form';
 
 export interface AuditEvent { id: string; at: string; actor: string; actor_name: string | null; entity: string; action: string; source_code: string | null; account_code: string | null; reference?: string | null; before: Record<string, unknown> | null; after: Record<string, unknown> | null; reason?: string | null }

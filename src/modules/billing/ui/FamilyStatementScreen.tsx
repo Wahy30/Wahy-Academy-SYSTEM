@@ -5,9 +5,9 @@ import type { Me } from '../../../web/api';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { canOpenPage } from '../../../web/access';
 import { FamilyStatement } from './FamilyStatement';
-import { ScreenContainer } from '../../../web/ViewContainer';
-import { PageHeader } from '../../../web/components';
-import { LinkButton } from '../../../web/actions';
+import { ScreenContainer } from '../../../web/ui/ViewContainer';
+import { PageHeader } from '../../../web/ui/components';
+import { LinkButton } from '../../../web/ui/actions';
 
 export function FamilyStatementScreen({ me, familyId, onOpenInvoice, onBack }: {
   me: Me; familyId?: string; onOpenInvoice?: (invoiceId: string) => void; onBack: () => void;

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { labelFor, type Label } from '../../../web/labels';
-import { EmptyState, LabelSelect, ltrIsolate } from '../../../web/components';
+import { EmptyState, LabelSelect, ltrIsolate } from '../../../web/ui/components';
 import { formatInstant } from '../../../web/format';
 import { TextField } from '../../../web/form';
 import { versioned, type Answer, type Objection, type Change, type FamilyLabels } from './client';

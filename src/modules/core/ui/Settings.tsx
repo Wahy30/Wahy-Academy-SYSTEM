@@ -1,12 +1,12 @@
 // شاشة الإعدادات مقسومة أقسام (تابات) بدل صفحة طويلة واحدة. كل قسم بيظهر بس للدور اللي يقدر يستخدمه،
 // وكل قسم بيحفظ لوحده زي ما هو (مفيش «حفظ الكل» — كل إعداد ليه سبب وسجل في audit_log).
-import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
+import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
 import { clearLabelCache } from '../../../web/labels';
 import { useEffect, useState, type ReactNode } from 'react';
 import { api, errorText } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
-import { PageHeader, EmptyState, ErrorState, LoadingState, SectionTabs, DataTable } from '../../../web/components';
-import { ScreenContainer } from '../../../web/ViewContainer';
+import { PageHeader, EmptyState, ErrorState, LoadingState, SectionTabs, DataTable } from '../../../web/ui/components';
+import { ScreenContainer } from '../../../web/ui/ViewContainer';
 import { ListView } from '../../../web/list/ListView';
 import { TextField } from '../../../web/form';
 import { MetaConnection } from '../../meta/ui/MetaConnection';

@@ -1,10 +1,10 @@
 import { Fragment, useContext, useEffect, useState, type ReactNode, type MouseEvent, type KeyboardEvent, type ComponentType } from 'react';
 import { CheckField } from '../form/CheckField';
 import './list.css'; // CSS الليست والجداول والكانبان — منقول من styles.css (6 ديسمبر 2026)
-import { DataTable, EmptyState, LoadingState } from '../components';
+import { DataTable, EmptyState, LoadingState } from '../ui/components';
 import { TableScroll } from './TableScroll';
 import { ListLayoutCtx } from '../page-description';
-import { LinkButton } from '../../web/actions';
+import { LinkButton } from '../ui/actions';
 
 // الليست الموحد (مواصفة 4 ديسمبر 2026): مكوّن واحد لكل الشاشات — صف 31-34px، خط 13px،
 // رأس ثابت، checkbox أول عمود، أعمدة قابلة للترتيب، وكانبان بنفس البيانات على الشاشات الضيقة.

@@ -1,20 +1,20 @@
 import { useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { Ref } from 'react';
-import type { Permission } from '../contracts/permissions';
-import { ListLayoutCtx, usePageDescription } from './page-description';
-import type { Me } from './api';
-import { can } from './access';
-import { WEEKDAYS, type Label } from './labels';
+import type { Permission } from '../../contracts/permissions';
+import { ListLayoutCtx, usePageDescription } from '../page-description';
+import type { Me } from '../api';
+import { can } from '../access';
+import { WEEKDAYS, type Label } from '../labels';
 import { createPortal } from 'react-dom';
 import { DateCalendar } from './date-picker';
-import { cairoToday } from '../shared/time';
-import { ARABIC_MONTHS } from '../shared/months';
-import type { Resource } from './useResource';
+import { cairoToday } from '../../shared/time';
+import { ARABIC_MONTHS } from '../../shared/months';
+import type { Resource } from '../useResource';
 import { SkeletonRows } from './pending';
-import { TableScroll } from './list/TableScroll';
-import { detailsText, errorText, GENERIC_ERROR_CODE, READ_FAIL_TEXT, READ_OFFLINE_TEXT, RETRY_LABEL, registeredText, type ErrorDetails, type UiErrorCode } from './error-text';
-import { formatDate } from './format';
-import { usePageTitle } from './page-title';
+import { TableScroll } from '../list/TableScroll';
+import { detailsText, errorText, GENERIC_ERROR_CODE, READ_FAIL_TEXT, READ_OFFLINE_TEXT, RETRY_LABEL, registeredText, type ErrorDetails, type UiErrorCode } from '../error-text';
+import { formatDate } from '../format';
+import { usePageTitle } from '../page-title';
 
 export function PermissionGate({ me, permission, children }: { me: Me; permission: Permission; children: ReactNode }) {
   return can(me, permission) ? <>{children}</> : null;
@@ -64,7 +64,7 @@ export function FilterBar({ children }: { children: ReactNode }) { return <div c
 /** خمس درجات معنى لكل السيستم (قرار ٨ ديسمبر ٢٠٢٦): أخضر = شغال/خلص · أصفر = محتاج انتباه · أحمر = ملغي/مرفوض · أزرق = معلوماتي · رمادي = محايد/لسه. */
 export type { BadgeTone } from './status/tones';
 import type { BadgeEmphasis, BadgeSize, BadgeTone } from './status/tones';
-import { LinkButton } from '../web/actions';
+import { LinkButton } from './actions';
 /**
  * الشارة الواحدة: خمس درجات وثلاث أحجام، واللون من tokens.css — مفيش لون شارة في أي شاشة.
  * soft هو الافتراضي في كل مكان. `emphasis="solid"` محجوز لحالة السجل في هيدره: واحدة في الصفحة،
@@ -206,7 +206,7 @@ export function CairoDateTimeField({ label, value, onChange, disabled, required 
 
 
 
-// الحوار انتقل لـ src/web/dialog.tsx (مرحلة D)؛ التصدير من هنا بيفضل زي ما هو للشاشات اللي بتستورده.
+// الحوار انتقل لـ src/web/ui/dialog.tsx (مرحلة D)؛ التصدير من هنا بيفضل زي ما هو للشاشات اللي بتستورده.
 export { ConfirmDialog } from './dialog';
 
 /** تاريخ بالمصري: العرض dd/mm/yyyy واللي بيتخزن ISO. حقل التاريخ الأصلي كان بيعرض mm/dd/yyyy حسب لغة المتصفح (QA 4 Dec 2026).

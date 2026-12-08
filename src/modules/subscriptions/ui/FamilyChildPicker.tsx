@@ -1,13 +1,13 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 import { useState } from 'react';
 import type { Me } from '../../../web/api';
-import { NameText, ErrorState, LoadingState } from '../../../web/components';
+import { NameText, ErrorState, LoadingState } from '../../../web/ui/components';
 import { useResource } from '../../../web/useResource';
 import { bookingFamilies, canBookSubscription } from './client';
 import { eligibleFamily } from './validation';
 import type { BookingFamily } from './types';
 import { Pager } from '../../../web/control-panel/Pager';
-import { LabelSelect } from '../../../web/components';
+import { LabelSelect } from '../../../web/ui/components';
 export function FamilyChildPicker({me,familyId,childId,family,disabled,fixed,onFamily,onChild}:{me:Me;familyId:string;childId:string;family:BookingFamily|null;disabled:boolean;fixed:boolean;onFamily:(id:string)=>void;onChild:(id:string)=>void}){
   const [cursor,setCursor]=useState<string|undefined>(undefined);
   const list=useResource(!fixed&&canBookSubscription(me)?JSON.stringify(cursor??null):null,s=>bookingFamilies(me,cursor,s));

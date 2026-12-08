@@ -10,7 +10,7 @@ import type { PageArgs } from './App';
 import { useResource, type Resource } from './useResource';
 import { formatDate, formatInstant, invoicesText, numberText, percentText } from './format';
 import { useDirectory } from './directory';
-import { EmptyState, ResourceResult } from './components';
+import { EmptyState, ResourceResult } from './ui/components';
 import { ListView } from './list/ListView';
 import { canReadPeriodReports, canReadReports, canReadRevenueSeries, loadRevenueSeries, canReadSystemHealth, loadFunnel, loadHours, loadSystemHealth, loadWeekly, type Funnel, type HealthStatus } from '../modules/reports/ui/client';
 import { currentReportMonth, completedReportMonth, defaultRange } from '../modules/reports/ui/periods';
@@ -24,7 +24,7 @@ import { defaultSubscriptions } from '../modules/subscriptions/ui/validation';
 import { canReadTasks, listTasks, taskLabel } from '../modules/tasks/ui/client';
 import type { StageKey } from '../contracts/types';
 import { FormNotices } from './form';
-import { LinkButton } from '../web/actions';
+import { LinkButton } from './ui/actions';
 
 type Nav = (page: Page, args?: PageArgs) => void;
 

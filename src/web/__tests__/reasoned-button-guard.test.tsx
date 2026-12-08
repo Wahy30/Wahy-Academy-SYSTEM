@@ -1,7 +1,7 @@
 // @vitest-environment node
 // حارس «كومبوننت زراير واحد» (قرار أحمد ٧ ديسمبر ٢٠٢٦):
-// الشاشات بتستخدم ActionButton من src/web/actions بس. ReasonedButton / reasonAttrs / DisabledReason
-// (src/web/disabled-reason.tsx) جوه الطبقة المشتركة بس.
+// الشاشات بتستخدم ActionButton من src/web/ui/actions بس. ReasonedButton / reasonAttrs / DisabledReason
+// (src/web/ui/disabled-reason.tsx) جوه الطبقة المشتركة بس.
 // القايمة تحت = الشاشات اللي لسه متنقلتش. ممنوع تكبر: كل شاشة بتتنقل بتخرج منها في نفس الكوميت.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,7 +11,7 @@ import { expect, it } from 'vitest';
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 
 /** الطبقة المشتركة (الآلية نفسها، مفيش route بيشاور على حاجة جواها) المسموحلها تستورد disabled-reason مباشرة. */
-const SHARED = [/^src\/web\/disabled-reason\.tsx$/, /^src\/web\/actions\//, /^src\/web\/form\//, /^src\/web\/control-panel\//, /^src\/web\/ControlPanel\.tsx$/];
+const SHARED = [/^src\/web\/ui\//, /^src\/web\/form\//, /^src\/web\/control-panel\//, /^src\/web\/ControlPanel\.tsx$/];
 
 /** شاشات لسه بتستورد disabled-reason مباشرة — بتقل بس. كل اسم فوقه سبب وجوده؛ اسم من غير سبب ممنوع. */
 const PENDING_MIGRATION: readonly string[] = [

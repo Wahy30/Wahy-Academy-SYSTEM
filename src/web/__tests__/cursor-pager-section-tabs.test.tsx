@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach,beforeEach,expect,it,vi } from 'vitest';
 import { CursorPager,BillingCursorPager } from '../control-panel/CursorPager';
 import { Pager } from '../../modules/billing/ui/parts';
-import { SectionTabs } from '../components';
+import { SectionTabs } from '../ui/components';
 let host:HTMLDivElement,root:ReturnType<typeof createRoot>;
 beforeEach(()=>{vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);host=document.createElement('div');document.body.append(host);root=createRoot(host);});
 afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();});

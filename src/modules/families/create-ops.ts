@@ -89,7 +89,7 @@ export function phone(v: unknown): string {
   try {
     return normalizePhone(v);
   } catch (e) {
-    if (e instanceof PhoneError) throw new ApiError('validation', e.message);
+    if (e instanceof PhoneError) throw new ApiError('validation', e.message, e.reason);
     throw e;
   }
 }

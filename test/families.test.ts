@@ -1,6 +1,7 @@
 // مهمة ٣ — معايير التمام (TASKS.md «٣. families»). بيانات وهمية بس.
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { REASON_TEXT } from '../src/shared/reason-text';
 import { cardInput, createCard, future, n, past, req, resetFamilies } from './support/families-harness';
 
 beforeEach(resetFamilies);
@@ -45,7 +46,7 @@ describe('نفس الرقم بأي شكل ميعملش كارتين', () => {
     const local=await req('GET','/families/lookup?phone=+12125550105','admin');
     expect(local).toMatchObject({status:200,json:{exists:true,family_id:us.family.id,phone_e164:'+12125550105'}});
     // Form-style query decoding turns raw + into a space; do not guess a non-NANP country.
-    expect(await req('GET','/families/lookup?phone=+447700900001','admin')).toMatchObject({status:400,json:{error:{code:'validation',message:'write the number with its country code'}}});
+    expect(await req('GET','/families/lookup?phone=+447700900001','admin')).toMatchObject({status:400,json:{error:{code:'validation',reason:'phone_missing_country_code',message:REASON_TEXT.phone_missing_country_code}}});
     expect(await req('GET','/families/lookup?phone=%2B447700900001','admin')).toMatchObject({status:200,json:{exists:true,family_id:gb.family.id,phone_e164:'+447700900001'}});
     expect(await req('GET','/families/lookup?phone='+encodeURIComponent('+４４７７００９００００１'),'admin')).toMatchObject({status:200,json:{exists:true,family_id:gb.family.id,phone_e164:'+447700900001'}});
     expect(await n('SELECT COUNT(*) AS n FROM families')).toBe(2);

@@ -6,6 +6,7 @@ import { EmptyState, ErrorState, LabelSelect, LoadingState } from '../../../web/
 import { TextArea, TextField } from '../../../web/form';
 import { CATEGORY_LABELS, templateLabel, useAct, type Template, items } from './shared';
 import { loadLabels, type Label } from '../../../web/labels';
+import { usePanelHistory } from '../../../web/use-panel-history';
 
 export function Templates() {
   const { resource, reload } = useResource<{ items: Template[] }>('templates-all', s => api('GET', '/conversations/templates?all=1', undefined, s));
@@ -15,20 +16,21 @@ export function Templates() {
   const [step, setStep] = useState(''), [category, setCategory] = useState('utility'), [provider, setProvider] = useState(''), [language, setLanguage] = useState('ar'), [body, setBody] = useState('');
   // فلتر الفئة + تعديل قالب موجود (النص/الفئة/اللغة/اسم القالب) — الـPATCH بياخد expected_updated_at إجباري.
   const [filter, setFilter] = useState<'all' | string>('all');
-  const [editId, setEditId] = useState<string | null>(null);
+  // 8 ديسمبر 2026: نفس عيب شاشة المستخدمين — محرر الصف بيدخل الهيستوري، والرجوع بيقفله.
+  const edit = usePanelHistory<string>();
   const [eBody, setEBody] = useState(''), [eCategory, setECategory] = useState('utility'), [eProvider, setEProvider] = useState(''), [eLanguage, setELanguage] = useState('ar');
   async function create(e: FormEvent) {
     e.preventDefault();
     if (await act('POST', '/conversations/templates', { step_key: step.trim(), category, provider_name: provider.trim() || null, language: language.trim(), body: body.trim() }, 'اتضاف القالب.')) { setStep(''); setProvider(''); setBody(''); }
   }
   function openEdit(t: Template) {
-    setEditId(t.id); setEBody(t.body); setECategory(t.category); setEProvider(t.provider_name ?? ''); setELanguage(t.language);
+    edit.openPanel(t.id); setEBody(t.body); setECategory(t.category); setEProvider(t.provider_name ?? ''); setELanguage(t.language);
   }
   async function saveEdit(e: FormEvent, t: Template) {
     e.preventDefault();
     const done = await act('PATCH', '/conversations/templates/' + encodeURIComponent(t.id),
       { body: eBody.trim(), category: eCategory, provider_name: eProvider.trim() || null, language: eLanguage.trim(), expected_updated_at: t.updated_at }, 'اتحفظ التعديل.');
-    if (done) setEditId(null);
+    if (done) edit.closePanel();
   }
   const all = resource.status === 'ready' ? items(resource.data) : [];
   const shown = filter === 'all' ? all : all.filter(t => t.category === filter);
@@ -40,9 +42,9 @@ export function Templates() {
       <ul className="convo-list">{shown.map(t => <li key={t.id}>{templateLabel(t, stageLabels)} · {t.provider_name ? <bdi dir="ltr">{t.provider_name}</bdi> : 'مش مربوط'}{!t.active && ' · مقفول'}
         <div className="hint">مفتاح الخطوة: <bdi dir="ltr">{t.step_key}</bdi> · الفئة: {CATEGORY_LABELS[t.category] ?? t.category} · اللغة: <bdi dir="ltr">{t.language}</bdi></div>
         <div className="hint"><bdi dir="auto">{t.body}</bdi></div>
-        <button type="button" className="link" disabled={busy} onClick={() => (editId === t.id ? setEditId(null) : openEdit(t))}>{editId === t.id ? 'إلغاء التعديل' : 'تعديل'}</button>
+        <button type="button" className="link" disabled={busy} onClick={() => (edit.open === t.id ? edit.closePanel() : openEdit(t))}>{edit.open === t.id ? 'إلغاء التعديل' : 'تعديل'}</button>
         <button type="button" className="link" disabled={busy} onClick={() => void act('PATCH', '/conversations/templates/' + encodeURIComponent(t.id), { active: !t.active, expected_updated_at: t.updated_at }, 'اتحفظ.')}>{t.active ? 'قفل' : 'تفعيل'}</button>
-        {editId === t.id && <form noValidate className="convo-send" onSubmit={e => void saveEdit(e, t)}>
+        {edit.open === t.id && <form noValidate className="convo-send" onSubmit={e => void saveEdit(e, t)}>
           <LabelSelect label="الفئة" value={eCategory} disabled={busy} allowEmpty={false} onChange={setECategory} options={Object.entries(CATEGORY_LABELS).map(([k, l]) => ({key:k,label:l}))} />
           <TextField label="اسم القالب في respond.io" dir="ltr" value={eProvider} pattern="[a-z0-9_]{1,120}" disabled={busy} onChange={setEProvider} />
           <TextField label="اللغة" dir="ltr" value={eLanguage} pattern="[a-z]{2}(_[A-Z]{2})?" required disabled={busy} onChange={setELanguage} />

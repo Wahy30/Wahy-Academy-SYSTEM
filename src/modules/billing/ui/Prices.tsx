@@ -10,6 +10,7 @@ import { Money } from '../../../shared/ui/MoneyView';
 import { parseMinor } from './money';
 import { formatDate } from '../../../web/format';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
+import { usePanelHistory } from '../../../web/use-panel-history';
 import { canConfirmPrices, canTogglePackages, confirmPrice, createPackage, createPrice, loadPrices, setPackageActive, withdrawPrice, type PackageView, type PriceView, type PricesData } from './prices-client';
 import { DateField } from '../../../web/components';
 import { FormNotices, TextField } from '../../../web/form';
@@ -43,6 +44,8 @@ export function Prices({ me }: { me: Me }) {
 function PriceTable({label,children}:{label:string;children:ReactNode}){return <div className="screen-table-scroll"><table className="price-table" aria-label={label}>{children}</table></div>;}
 
 function PackageGroup({ me, minutes, packages, rows, busy, onToggle, onConfirm, onWithdraw }: { me: Me; minutes: number; packages: PackageView[]; rows: PriceView[]; busy: boolean; onToggle: (p: PackageView, active: boolean) => void; onConfirm: (r: PriceView) => void; onWithdraw: (r: PriceView) => void }) {
+  // نفس عيب 8 ديسمبر: قايمة «⋯» بتدخل الهيستوري، والرجوع بيقفلها والموظف بيفضل في الشاشة.
+  const menu = usePanelHistory<string>();
   return <article className="billing-panel" aria-label={`باقات ${minutes} دقيقة`}>
     <header className="billing-panel-heading"><h3>حصة {minutes} دقيقة</h3></header>
     <ListView label={`أسعار باقات ${minutes} دقيقة`} rows={packages.map(p=>({p,list:rows.filter(r=>r.package_id===p.id)}))} rowKey={x=>x.p.id} tableRowLabel={x=>packageName(x.p)} tableAdapter={PriceTable} empty={<EmptyState message="مفيش أسعار مسجّلة للباقات دي."/>} columns={[
@@ -51,7 +54,7 @@ function PackageGroup({ me, minutes, packages, rows, busy, onToggle, onConfirm, 
       {key:'price',label:'السعر الشهري',render:({p,list})=><>{list.length ? list.map((r) => <div key={r.id}><Money amount={r.amount} currency={r.currency} /></div>) : <span className="hint">مفيش سعر. الباقة دي مسودة — حدّد سعرها عشان تبقى نشطة.</span>}</>},
       {key:'date',label:'يبدأ من',render:({p,list})=><>{list.map((r) => <div key={r.id}>{formatDate(r.effective_from)}</div>)}</>},
       {key:'status',label:'حالة السعر',render:({p,list})=><>{list.map((r) => <div key={r.id} className="screen-actions"><StatusBadge tone={STATE_TONES[r.state]}>{STATE_LABEL[r.state]}</StatusBadge>{r.confirmed ? <StatusBadge tone="success">متأكد</StatusBadge> : <StatusBadge tone="warning">مش متأكد</StatusBadge>}</div>)}</>},
-      {key:'actions',label:'إجراءات',render:({p,list})=><><details className="row-menu"><summary aria-label={`إجراءات ${packageName(p)}`}>⋯</summary>
+      {key:'actions',label:'إجراءات',render:({p,list})=><><details className="row-menu" open={menu.open === p.id} onToggle={(e) => { const el = e.currentTarget; if (el.open && menu.open !== p.id) menu.openPanel(p.id); else if (!el.open && menu.open === p.id) menu.closePanel(); }}><summary aria-label={`إجراءات ${packageName(p)}`}>⋯</summary>
           <div className="row-menu-panel">
             {list.map((r) => <span key={r.id} className="screen-actions">
               {!r.confirmed && canConfirmPrices(me) && <button type="button" disabled={busy} onClick={() => onConfirm(r)}>تأكيد السعر</button>}

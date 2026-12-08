@@ -8,6 +8,7 @@ import { ActionButton, LOCAL_ACTION } from '../../../web/actions';
 import { ListView } from '../../../web/list/ListView';
 import { TextField } from '../../../web/form/TextField';
 import { useConfirm } from '../../../web/dialog';
+import { usePanelHistory } from '../../../web/use-panel-history';
 
 interface User {
   id: string;
@@ -44,7 +45,12 @@ export function Users({ meId }: { meId: string }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [form, setForm] = useState({ name: '', username: '', email: '', role: 'sales' as Role, password: '' });
   const [emailDraft, setEmailDraft] = useState<{ id: string; value: string } | null>(null);
-  const [roleEdit, setRoleEdit] = useState<string | null>(null);
+  // عيب 8 ديسمبر 2026 (قياس QA): المحرر الـinline وقايمة «⋯» كانوا state محلي، فأول رجوع كان بيطلع
+  // الموظف من الشاشة لـ#/lessons. دلوقتي كل عنصر مؤقت بيدخل مدخل هيستوري بنفس الرابط (آلية البانلات
+  // الموجودة)، فالرجوع بيقفله والموظف بيفضل مكانه — ومن غير مدخل زيادة لكل فتحة.
+  const roleEdit = usePanelHistory<string>();
+  const emailEdit = usePanelHistory<string>(() => setEmailDraft(null));
+  const rowMenu = usePanelHistory<string>();
   // تأكيد داخل الشاشة بدل window.confirm (مرحلة D): الاسم بيتقرا في الحوار، والرجوع مالوش أثر.
   const { ask, node: confirmNode } = useConfirm();
   // 7 ديسمبر 2026 (موجة ١): شريط تحكم حقيقي — بحث بالاسم/اسم المستخدم/الإيميل، وفلتر دور وفلتر حالة.
@@ -132,7 +138,7 @@ export function Users({ meId }: { meId: string }) {
   };
   const saveEmail = (u: User) => {
     if (!emailDraft || emailDraft.id !== u.id) return;
-    return withPatchLock(() => act(async () => { await api('PATCH', `/users/${u.id}`, { email: emailDraft.value, expected_updated_at: u.updated_at }, undefined, EMAIL_ERRORS); setEmailDraft(null); }, 'اتحفظ الإيميل.', true));
+    return withPatchLock(() => act(async () => { await api('PATCH', `/users/${u.id}`, { email: emailDraft.value, expected_updated_at: u.updated_at }, undefined, EMAIL_ERRORS); setEmailDraft(null); emailEdit.closePanel(); }, 'اتحفظ الإيميل.', true));
   };
   const reloadAfterConflict = () => withPatchLock(async () => { if (await load()) setMsg(conflictMessage); });
   const [issuedCode, setIssuedCode] = useState<{ name: string; code: string; expires_at: string } | null>(null);
@@ -181,29 +187,29 @@ export function Users({ meId }: { meId: string }) {
       {needsReload && <ActionButton action={{ visible: true, allowed: !patching, reason: 'فيه تحديث شغال، استنى لما يخلص.' }} busy={patching} label="تحديث البيانات" onClick={() => void reloadAfterConflict()} />}
       <div className="users-table"><ListView label="المستخدمين" rows={filtered} rowKey={u=>u.id} empty={<EmptyState message="مفيش مستخدمين على الفلتر ده. جرّب تغيّر الفلتر."/>} tableRowClassName={u=>u.active?'':'muted'} columns={[
         {key:'name',label:'الاسم',render:u=><><NameText>{u.name}</NameText> <span className="hint lv-inline-note" dir="ltr">· {u.username}</span></>},
-        {key:'email',label:'الإيميل',cellClassName:'cell-wrap',dir:'ltr',render:u=><>{u.email ?? ''}{!u.email && (emailDraft?.id === u.id ? (
+        {key:'email',label:'الإيميل',cellClassName:'cell-wrap',dir:'ltr',render:u=><>{u.email ?? ''}{!u.email && (emailEdit.open === u.id && emailDraft?.id === u.id ? (
                 <div>
                   <TextField ariaLabel={`إيميل ${u.name}`} placeholder="الإيميل" dir="ltr" value={emailDraft.value} onChange={(v) => setEmailDraft({ id: u.id, value: v })} />
                   <ActionButton action={{ visible: true, allowed: !(patching || needsReload), reason: 'فيه تحديث شغال، استنى لما يخلص.' }} busy={patching} tone="utility" label="حفظ" onClick={() => void saveEmail(u)} />
-                  <ActionButton action={LOCAL_ACTION} tone="utility" label="إلغاء" onClick={() => setEmailDraft(null)} />
+                  <ActionButton action={LOCAL_ACTION} tone="utility" label="إلغاء" onClick={() => { setEmailDraft(null); emailEdit.closePanel(); }} />
                 </div>
               ) : (
-                <span><ActionButton action={LOCAL_ACTION} tone="utility" label="ضيف الإيميل" onClick={() => setEmailDraft({ id: u.id, value: '' })} /><span className="hint">مطلوب لاستعادة كلمة السر</span></span>
+                <span><ActionButton action={LOCAL_ACTION} tone="utility" label="ضيف الإيميل" onClick={() => { setEmailDraft({ id: u.id, value: '' }); emailEdit.openPanel(u.id); }} /><span className="hint">مطلوب لاستعادة كلمة السر</span></span>
               ))}</>},
         {key:'role',label:'الدور',headerClassName:'lv-sticky-end',cellClassName:'lv-sticky-end',render:u=><>
-                {roleEdit === u.id && u.id !== meId ? (
-                  <LabelSelect bare autoFocus label={`دور المستخدم: ${u.name}`} allowEmpty={false} value={u.role} disabled={patching || needsReload} options={ROLES.map((r) => ({ key: r, label: ROLE_LABELS[r] }))} onChange={(v) => { setRoleEdit(null); void patch(u, { role: v as Role }); }} onBlur={() => setRoleEdit(null)} />
+                {roleEdit.open === u.id && u.id !== meId ? (
+                  <LabelSelect bare autoFocus label={`دور المستخدم: ${u.name}`} allowEmpty={false} value={u.role} disabled={patching || needsReload} options={ROLES.map((r) => ({ key: r, label: ROLE_LABELS[r] }))} onChange={(v) => { roleEdit.closePanel(); void patch(u, { role: v as Role }); }} onBlur={() => roleEdit.closePanel()} />
                 ) : (
                   <>
                     {ROLE_LABELS[u.role]}{' '}
-                    {u.id !== meId && <ActionButton action={{ visible: true, allowed: !(patching || needsReload), reason: 'فيه تحديث شغال، استنى لما يخلص.' }} busy={patching} tone="utility" className="row-link" label="تغيير" onClick={() => setRoleEdit(u.id)} />}
+                    {u.id !== meId && <ActionButton action={{ visible: true, allowed: !(patching || needsReload), reason: 'فيه تحديث شغال، استنى لما يخلص.' }} busy={patching} tone="utility" className="row-link" label="تغيير" onClick={() => roleEdit.openPanel(u.id)} />}
                   </>
                 )}
               </>},
         {key:'mfa',label:'التحقق بخطوتين',render:u=><>{u.totp_enabled ? 'مفعّل' : u.mfa_required ? 'مطلوب أول دخول' : 'مش مفعّل'}</>},
         {key:'status',label:'الحالة',cellClassName:'cell-nowrap',render:u=><StatusBadge tone={u.active ? 'success' : 'danger'}>{u.active ? 'نشط' : 'موقوف'}</StatusBadge>},
         {key:'actions',label:'إجراءات',width:'var(--lv-actions-w)',headerClassName:'cell-actions',cellClassName:'cell-actions',render:u=><>
-                <details className="row-menu">
+                <details className="row-menu" open={rowMenu.open === u.id} onToggle={(e) => { const el = e.currentTarget; if (el.open && rowMenu.open !== u.id) rowMenu.openPanel(u.id); else if (!el.open && rowMenu.open === u.id) rowMenu.closePanel(); }}>
                   <summary aria-label={`إجراءات ${u.name}`}>⋯</summary>
                   <div className="row-menu-panel">
                     <span className="hint row-menu-note">آخر دخول: {fmt(u.last_login_at)}</span>

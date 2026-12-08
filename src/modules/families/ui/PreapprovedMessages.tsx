@@ -7,6 +7,7 @@ import { useMutation } from '../../../web/useMutation';
 import { EmptyState, ErrorState, LoadingState } from '../../../web/components';
 import { TextField } from '../../../web/form/TextField';
 import { TextArea } from '../../../web/form/TextArea';
+import { usePanelHistory } from '../../../web/use-panel-history';
 
 export interface Preapproved { id: string; message_text: string; campaign_id: string | null; ad_id: string | null; active: number; updated_at: string }
 
@@ -32,19 +33,20 @@ export function PreapprovedMessages() {
   const { resource, reload } = useResource<{ messages: Preapproved[] }>('preapproved-messages', s => api('GET', '/preapproved-messages', undefined, s));
   const { write, busy, Feedback } = useWrite(reload);
   const [msg, setMsg] = useState(''), [campaign, setCampaign] = useState(''), [ad, setAd] = useState('');
-  const [editId, setEditId] = useState<string | null>(null);
+  // 8 ديسمبر 2026: محرر الصف بيدخل الهيستوري، فالرجوع بيقفله بدل ما يطلّع الموظف من الشاشة.
+  const edit = usePanelHistory<string>();
   const [eMsg, setEMsg] = useState(''), [eCampaign, setECampaign] = useState(''), [eAd, setEAd] = useState('');
   const list = resource.status === 'ready' && Array.isArray(resource.data.messages) ? resource.data.messages : [];
   async function create(e: FormEvent) {
     e.preventDefault();
     if (await write('POST', '/preapproved-messages', { message_text: msg.trim(), campaign_id: campaign.trim(), ad_id: ad.trim() }, 'اتضافت الرسالة المعتمدة.')) { setMsg(''); setCampaign(''); setAd(''); }
   }
-  function openEdit(m: Preapproved) { setEditId(m.id); setEMsg(m.message_text); setECampaign(m.campaign_id ?? ''); setEAd(m.ad_id ?? ''); }
+  function openEdit(m: Preapproved) { edit.openPanel(m.id); setEMsg(m.message_text); setECampaign(m.campaign_id ?? ''); setEAd(m.ad_id ?? ''); }
   async function saveEdit(e: FormEvent, m: Preapproved) {
     e.preventDefault();
     const done = await write('PATCH', '/preapproved-messages/' + encodeURIComponent(m.id),
       { message_text: eMsg.trim(), campaign_id: eCampaign.trim(), ad_id: eAd.trim(), expected_updated_at: m.updated_at }, 'اتحفظت الرسالة المعتمدة.');
-    if (done) setEditId(null);
+    if (done) edit.closePanel();
   }
   return <section className="card" aria-labelledby="pre-h"><h3 id="pre-h">الرسايل المعتمدة مسبقًا</h3>
     <p className="hint">النص اللي بيتطابق مع رسالة الإعلان قبل إنشاء الأسرة. المطابقة على النص نفسه، فلازم يبقى مطابق للإعلان بالحرف.</p>
@@ -53,9 +55,9 @@ export function PreapprovedMessages() {
       <ul className="convo-list">{list.map(m => <li key={m.id}>
         <bdi dir="auto">{m.message_text}</bdi>{!m.active && ' · مقفولة'}
         <div className="hint">الحملة: {m.campaign_id ? <bdi dir="ltr">{m.campaign_id}</bdi> : 'بدون'} · الإعلان: {m.ad_id ? <bdi dir="ltr">{m.ad_id}</bdi> : 'بدون'}</div>
-        <button type="button" className="link" disabled={busy} onClick={() => (editId === m.id ? setEditId(null) : openEdit(m))}>{editId === m.id ? 'إلغاء التعديل' : 'تعديل'}</button>
+        <button type="button" className="link" disabled={busy} onClick={() => (edit.open === m.id ? edit.closePanel() : openEdit(m))}>{edit.open === m.id ? 'إلغاء التعديل' : 'تعديل'}</button>
         <button type="button" className="link" disabled={busy} onClick={() => void write('PATCH', '/preapproved-messages/' + encodeURIComponent(m.id), { active: !m.active, expected_updated_at: m.updated_at }, 'اتحفظت الحالة.')}>{m.active ? 'قفل' : 'تفعيل'}</button>
-        {editId === m.id && <form noValidate className="convo-send" onSubmit={e => void saveEdit(e, m)}>
+        {edit.open === m.id && <form noValidate className="convo-send" onSubmit={e => void saveEdit(e, m)}>
           <TextArea label="النص" rows={2} maxLength={500} value={eMsg} required disabled={busy} onChange={setEMsg} />
           <TextField label="معرّف الحملة" dir="ltr" value={eCampaign} maxLength={64} disabled={busy} onChange={setECampaign} />
           <TextField label="معرّف الإعلان" dir="ltr" value={eAd} maxLength={64} disabled={busy} onChange={setEAd} />

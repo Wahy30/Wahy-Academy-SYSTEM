@@ -127,7 +127,6 @@
 }
 .billing-list-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.65rem; }
 .billing-list-heading>div { flex:1 1 12rem; min-width:0; }
-.billing-desktop-rows .billing-subline,.followup-desktop .followup-subline { display:block; max-width:100%; min-width:0; font-size:13px; color:var(--muted); }
 .billing-desktop-rows td:first-child { max-width:15rem; min-width:8rem; }
 @media(min-width:641px){
   .billing-desktop-rows .billing-scroll { max-height:max(480px,calc(100vh - 220px)); overflow:auto; scroll-padding-block-start:64px; }
@@ -141,7 +140,6 @@
   .billing-summary>div { min-width:0; overflow-wrap:anywhere; }
   .billing-list-heading>div { flex-basis:0; }
 }
-.billing-desktop-rows .billing-truncated-id,.followup-desktop .followup-truncated-id { max-inline-size:min(100%,11rem); }
 .payroll-screen { min-width:0; overflow-wrap:anywhere; }
 .payroll-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr)); gap:.85rem; align-items:start; }
 /* إجماليات السجل لكل عملة فوق الكروت (طلب أحمد ٧ ديسمبر): عمود لكل عملة، والقراءة من اليمين. */
@@ -176,7 +174,6 @@
 .payroll-screen :is(bdi,summary) { white-space:normal; }
 @media(max-width:640px){.payroll-screen .screen-heading>div { min-inline-size:0; max-inline-size:100%; } .payroll-screen .screen-actions>button { flex:1 1 100%; }}
 .payroll-screen :is(.payroll-grid,.payroll-card,.payroll-review,.payroll-form fieldset) { box-sizing:border-box; }
-.payroll-screen .billing-row-details summary { padding-block:.55rem; }
 @media(max-width:640px){.payroll-screen :is(.payroll-grid,.payroll-fields,.payroll-facts>div) { grid-template-columns:minmax(0,1fr); } .payroll-screen .billing-list-heading { flex-wrap:wrap; }}
 .invoice-screen { display:grid; gap:1rem; color:var(--ink); min-width:0; overflow-wrap:anywhere; }
 .invoice-screen .screen-heading { margin:0; }
@@ -210,7 +207,7 @@
 .invoice-money { white-space:normal; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
 .invoice-warn { padding:.75rem; border-radius:8px; background:var(--neutral-soft); color:var(--ink); margin:0; }
 .invoice-cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.75rem; }
-@media(max-width:640px){ .invoice-grid,.invoice-line-grid,.invoice-cards { grid-template-columns:minmax(0,1fr); } .invoice-actions button { flex:1 1 100%; } .invoice-screen .screen-heading h2 { font-size:24px; } }
+@media(max-width:640px){ .invoice-cards { grid-template-columns:minmax(0,1fr); } .invoice-actions button { flex:1 1 100%; } .invoice-screen .screen-heading h2 { font-size:24px; } }
 .invoice-screen :focus-visible,.invoice-screen :is(h2,h3,h4)[tabindex="-1"]:focus { outline:2px solid var(--brand); outline-offset:3px; box-shadow:0 0 0 3px var(--c-on-primary); }
 .invoice-screen :is(input:not([type=checkbox]),select,textarea) { min-inline-size:0; max-inline-size:100%; box-sizing:border-box; border-color:var(--c-border); min-height:44px; }
 .invoice-screen :is(button,summary) { min-inline-size:0; max-inline-size:100%; white-space:normal; overflow-wrap:anywhere; box-sizing:border-box; }

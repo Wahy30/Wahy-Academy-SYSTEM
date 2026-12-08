@@ -5,6 +5,7 @@ import type { Me } from '../../../web/api';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { canOpenPage } from '../../../web/access';
 import { FamilyStatement } from './FamilyStatement';
+import { ScreenContainer } from '../../../web/ViewContainer';
 
 export function FamilyStatementScreen({ me, familyId, onOpenInvoice, onBack }: {
   me: Me; familyId?: string; onOpenInvoice?: (invoiceId: string) => void; onBack: () => void;
@@ -21,8 +22,8 @@ export function FamilyStatementScreen({ me, familyId, onOpenInvoice, onBack }: {
     view: { mode: 'form', available: ['form', 'list'], onChange: m => { if (m === 'list') onBack(); } },
   }, 'statement:' + (familyId ?? '') + ':' + (name ?? ''));
   if (!allowed) return <section className="card"><p className="hint">كشف الحساب متاح للمحاسبة.</p></section>;
-  return <section className="statement-screen">
+  return <ScreenContainer className="statement-screen" width="wide">
     <div className="screen-actions"><button className="link" type="button" onClick={onBack}>رجوع لفواتير الأسر</button></div>
     <FamilyStatement me={me} familyId={familyId!} onOpenInvoice={onOpenInvoice} onLoaded={setName} />
-  </section>;
+  </ScreenContainer>;
 }

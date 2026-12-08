@@ -13,6 +13,7 @@ import { ListView } from '../../../web/list/ListView';
 import { canReadLedgerScreen } from './ledger-reports-client';
 import { periodMonthText } from '../../../web/format';
 import { moneyText } from './money';
+import { ScreenContainer } from '../../../web/ViewContainer';
 
 export interface AuditEvent { id: string; at: string; actor: string; actor_name: string | null; entity: string; action: string; source_code: string | null; account_code: string | null; reference?: string | null; before: Record<string, unknown> | null; after: Record<string, unknown> | null; reason?: string | null }
 // مقترح دوت (رِلي المنسق 3:01 م، بند 7 — قسم «مقترح صياغة سجل المراجعة»):
@@ -208,7 +209,7 @@ export function LedgerAudit({ me }: { me: Me }) {
   if (!canReadLedgerScreen(me)) return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
   const [cursors, setCursors] = useState<string[]>([]), after = cursors.length ? cursors[cursors.length - 1]! : null;
   const { resource, reload } = useResource(['ledger-audit', me.user.id, after ?? ''].join(':'), (s) => api<{ events: AuditEvent[]; next_cursor: string | null }>('GET', '/billing/ledger/audit?limit=50' + (after ? '&after=' + encodeURIComponent(after) : ''), undefined, s));
-  return <section className="billing-screen">
+  return <ScreenContainer className="billing-screen" width="reading">
     <div className="screen-heading"><div><h2>سجل المراجعة</h2><p className="billing-intro">مين غيّر إيه وإمتى: تشغيل وإيقاف مصادر الدفتر، وقفل وفتح الشهر بالسبب، وتعديل الحسابات. للقراءة بس: المالك والمحاسب.</p></div></div>
     <section aria-label="السجل">
       <Result resource={resource} reload={reload}>{(r) => <>
@@ -220,5 +221,5 @@ export function LedgerAudit({ me }: { me: Me }) {
         <Pager count={cursors.length} next={r.next_cursor} onBack={() => setCursors(cursors.slice(0, -1))} onNext={(c) => setCursors([...cursors, c])}/>
       </>}</Result>
     </section>
-  </section>;
+  </ScreenContainer>;
 }

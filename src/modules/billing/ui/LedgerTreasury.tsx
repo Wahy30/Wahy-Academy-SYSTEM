@@ -11,6 +11,7 @@ import { moneyText, parseMinor } from './money';
 import { isUlid } from '../../../shared/ulid';
 import { reasonText } from '../../../web/error-text';
 import { StatusBadge } from '../../../web/components';
+import { ScreenContainer } from '../../../web/ViewContainer';
 
 
 
@@ -69,7 +70,7 @@ export function LedgerTreasury({ me }: { me: Me }) {
   const tMissing = [!tFrom && 'الحساب اللي هيتحوّل منه', !tTo && 'الحساب اللي هيستلم', !(typeof t === 'number' && t > 0) && 'المبلغ', !tDay && 'التاريخ'].filter((x): x is string => !!x);
   // نفس الخيارات اللي كانت بتتكتب بالإيد، بس كبيانات تروح لـ`LabelSelect` المشترك.
   const accOpts = (a: Cash[]) => a.map((x) => ({ key: x.account_id, label: x.number ? x.number + ' ' + x.label : x.label }));
-  return <section className="billing-screen">
+  return <ScreenContainer className="billing-screen" width="reading">
     {!owner && <p className="billing-notice" role="status">الكتابة في الشاشة دي للمالك بس — اللي ظاهر لحسابك للقراءة.</p>}
     <div className="screen-heading"><div><h2>الأرصدة والتحويلات</h2><p className="billing-intro">رصيد أول المدة، التحويل بين حسابين، ورسوم البوابة على الدفعة. كل عملة لوحدها (جنيه ودولار مش بيتجمعوا).</p></div></div>
     {notice && <p ref={noticeRef} tabIndex={-1} role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
@@ -188,7 +189,7 @@ export function LedgerTreasury({ me }: { me: Me }) {
         </>}
       </section>
     </>}</Result>
-  </section>;
+  </ScreenContainer>;
 }
 // Crockford base32 ULID (26 chars) from the clock and random bytes; the server validates and uses it as the idempotency id.
 function ulidLike(): string {

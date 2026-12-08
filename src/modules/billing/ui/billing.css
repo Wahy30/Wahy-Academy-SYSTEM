@@ -188,7 +188,7 @@
 .payroll-screen :is(.payroll-grid,.payroll-card,.payroll-review,.payroll-form fieldset) { box-sizing:border-box; }
 .payroll-screen .billing-row-details summary { padding-block:.55rem; }
 @media(max-width:640px){.payroll-screen :is(.payroll-grid,.payroll-fields,.payroll-facts>div) { grid-template-columns:minmax(0,1fr); } .payroll-screen .billing-list-heading { flex-wrap:wrap; }}
-.invoice-screen { max-width:72rem; margin-inline:auto; display:grid; gap:1rem; color:var(--ink); min-width:0; overflow-wrap:anywhere; }
+.invoice-screen { display:grid; gap:1rem; color:var(--ink); min-width:0; overflow-wrap:anywhere; }
 .invoice-screen .screen-heading { margin:0; }
 .invoice-screen .screen-heading p,.invoice-note { font-size:13px; color:var(--muted); margin:.3rem 0; }
 .invoice-panel,.invoice-line,.invoice-state { min-width:0; border:1px solid var(--border); border-radius:14px; background:var(--surface); padding:clamp(.75rem,2vw,1.25rem); }

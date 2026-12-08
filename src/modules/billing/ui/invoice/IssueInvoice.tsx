@@ -1,6 +1,6 @@
 import '../billing.css';
 import { useEffect,useId,useRef,useState } from 'react';
-import { ViewContainer } from '../../../../web/ViewContainer';
+import { ScreenContainer, ViewContainer } from '../../../../web/ViewContainer';
 import { FormViewLayout,FormSheet,FormGrid,FormField,FormStatusbar } from '../../../../web/form';
 import { SearchInput, useDebouncedValue } from '../../../../web/search';
 import { DateField, LabelSelect } from '../../../../web/components';
@@ -47,9 +47,9 @@ function Screen({me,initialFamilyId,initialDraftId,onIssued}:{me:Me;initialFamil
   const pick=(id:string)=>{picked.current=true;setFamily(id);};
   const unpick=()=>{setFamily(null);window.history.replaceState(window.history.state,'','#/issueInvoice');};
   // initialDraftId: لينك «تعديل المسودة» بيحمّل مسودة محددة من الخادم بقيمها (Gemini 121) — والعنوان بيقول إنك بتعدّل مسودة قائمة مش فاتورة جديدة
-  return <ViewContainer view="form" dir="rtl" className="invoice-screen"><PageHeader><p>{initialDraftId?'مسودة قائمة بقيمها المحفوظة في النظام. التأكيد والإصدار من مراجعة المسودة بعد الحفظ.':'فاتورة مبيعات للأسرة عن اشتراكات محددة. مفيش تسجيل دفعة من الشاشة دي.'}</p></PageHeader>
+  return <ScreenContainer className="invoice-screen" width="reading" maxWidth="72rem"><ViewContainer view="form" dir="rtl"><PageHeader><p>{initialDraftId?'مسودة قائمة بقيمها المحفوظة في النظام. التأكيد والإصدار من مراجعة المسودة بعد الحفظ.':'فاتورة مبيعات للأسرة عن اشتراكات محددة. مفيش تسجيل دفعة من الشاشة دي.'}</p></PageHeader>
     {p.resource.status==='error'?<ReadFailure code={p.resource.code} message={p.resource.message} retry={p.reload}/>:p.resource.status!=='ready'?<div className="invoice-state"><LoadingState/></div>:family?<FamilyScreen key={family+':'+(initialDraftId??'')} me={me} id={family} draftId={initialDraftId} policy={p.resource.data} back={unpick} onIssued={onIssued}/>:<FormViewLayout flush={false} statusbar={<InvoiceSteps step={1}/>}><FormSheet><FamilyPicker me={me} restoreFocus={picked.current} onPick={pick}/></FormSheet></FormViewLayout>}
-  </ViewContainer>;
+  </ViewContainer></ScreenContainer>;
 }
 function FamilyPicker({me,onPick,restoreFocus}:{me:Me;onPick:(id:string)=>void;restoreFocus:boolean}){
   const [cursors,setCursors]=useState<string[]>([]),[search,setSearch]=useState('');

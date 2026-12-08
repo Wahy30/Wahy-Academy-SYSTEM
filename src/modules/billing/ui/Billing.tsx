@@ -1,5 +1,5 @@
 import './billing.css';
-import { ViewContainer } from '../../../web/ViewContainer';
+import { ScreenContainer, ViewContainer } from '../../../web/ViewContainer';
 import { useEffect, useState } from 'react';
 import type { Me } from '../../../web/api';
 import { accessKey } from '../../../web/access';
@@ -50,7 +50,7 @@ function Screen({me,initialInvoiceId,initialTab,initialStatus,initialSettlement,
   const openDraftEditor=(fam:string,draft?:string)=>{if(!managed)setOpenId(null);onOpenDraftEditor?.(fam,draft);};
   function change(){setRevision(v=>v+1);}
   const invoiceView = !form && tab==='invoices' ? openId : null;
-  return <ViewContainer view={invoiceView?'form':'list'} className="billing-screen" dir="rtl"><PageHeader><p className="billing-intro">إدارة مستحقات الأسر والدفعات المسجلة ومراجعة الطلبات.</p></PageHeader>
+  return <ScreenContainer className="billing-screen" width="reading"><ViewContainer view={invoiceView?'form':'list'} dir="rtl"><PageHeader><p className="billing-intro">إدارة مستحقات الأسر والدفعات المسجلة ومراجعة الطلبات.</p></PageHeader>
     {form?<PaymentForm me={me} mode={form.mode} initialInvoice={form.invoice} onSaved={change} onClose={()=>{setForm(null);change();}}/>:invoiceView?<InvoicePageScreen key={invoiceView} me={me} id={invoiceView} onClose={()=>setOpenId(null)} onEditDraft={onOpenDraftEditor?openDraftEditor:undefined} onRecordPayment={v=>setForm({mode:'record',invoice:v as unknown as Invoice})} onIssued={onOpenInvoice}/>:<>      <section>{/* عنوان الصفحة من الشريط (قرار أحمد 8 ديسمبر 2026): العنوان المكتوب بالإيد هنا كان تكرار للمسار. */}
       {tab==='invoices'&&<InvoiceList state={listState} me={me} revision={revision} name={name} onOpenInvoice={id=>setOpenId(id)} onEditDraft={openDraftEditor} onCreateInvoice={onCreateInvoice}/>}
       {tab==='payments'&&<PaymentsList me={me} revision={revision} name={name} onChanged={change}/>}
@@ -60,7 +60,7 @@ function Screen({me,initialInvoiceId,initialTab,initialStatus,initialSettlement,
       {tab==='requests'&&!canDecide(me)&&<RequestsReviewNote/>}
       {tab==='requests'&&readBilling(me)&&<PaymentRequests me={me} familyName={name} onChanged={change} status={requestStatus} onStatus={changeRequestStatus}/>}
       </section></>}
-  </ViewContainer>;
+  </ViewContainer></ScreenContainer>;
 }
 
 export { ReturnedVoidNote };

@@ -114,7 +114,7 @@ export function Permissions({ me }: { me: Me }) {
   });
   const roles: Role[] = role ? [role] : [...ROLES];
 
-  return <ScreenContainer as="div" className="permissions-screen">
+  return <ScreenContainer as="div" className="permissions-screen" width="wide">
     {flash && <p className="note" role="status">{flash}</p>}
     {readOnly && <p className="billing-notice" role="note">الشاشة دي بتعرض مصفوفة الكود الافتراضية. الحفظ والاستثناءات بيتفعّلوا بعد نشر الـAPI (الفرع لسه ما اتدمجش).</p>}
     {dirty.length > 0 && <p className="hint" role="status">فيه تعديلات مش متحفظة على: {dirty.map(r => ROLE_LABEL[r]).join('، ')}.</p>}

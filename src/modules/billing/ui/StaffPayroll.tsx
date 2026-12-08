@@ -13,6 +13,7 @@ import { Money, Result, Table } from './parts';
 import { voidReasons, type VoidReason } from './payroll-client';
 import { canPayStaffPayroll, canSettleStaffPayroll, confirmStaffPayroll, listStaffPayroll, payStaffPayroll, staffPayrollDetail, voidStaffPayroll, type StaffPayrollDetail, type StaffPayrollRow } from './staff-payroll-client';
 import { DateField } from '../../../web/components';
+import { ScreenContainer } from '../../../web/ViewContainer';
 
 const statusLabel: Record<StaffPayrollRow['status'], string> = { draft: 'مسودة', confirmed: 'معتمد', cancelled: 'ملغي', voided: 'معكوس' };
 export const SETTLE_OWNER_ONLY = 'اعتماد الاستحقاق وعكس الاعتماد مسموحين للمالك فقط.';
@@ -88,7 +89,7 @@ export function StaffPayroll({ me }: { me: Me }) {
   const list = useResource('staff-payroll:' + me.user.id, (s) => listStaffPayroll(me, s));
   const [open, setOpen] = useState<string | null>(null);
   const actions = canSettleStaffPayroll(me) || canPayStaffPayroll(me);
-  return <section className="billing-screen">
+  return <ScreenContainer className="billing-screen" width="reading">
     <div className="screen-heading"><div><h2>مرتبات العاملين</h2><p className="billing-intro">استحقاق كل عامل بالفترة وحالته والمصروف والمتبقي. الاعتماد والعكس للمالك، وتسجيل الصرف للمالك والأدمن.</p></div></div>
     {!actions && <p className="hint" role="note">{READ_ONLY}</p>}
     {open ? <Panel me={me} id={open} onClose={() => setOpen(null)} /> : <Result resource={list.resource} reload={list.reload}>{(p) => p.rows.length === 0 ? <EmptyState message="مفيش استحقاقات مرتبات عاملين مسجّلة." /> : <ListView label="مرتبات العاملين" rows={p.rows} rowKey={r=>r.payroll_id} tableLayout="plain" tableAdapter={Table} columns={[
@@ -99,5 +100,5 @@ export function StaffPayroll({ me }: { me: Me }) {
         {key:'status',label:'الحالة',headerScope:'col',render:r=><>{statusLabel[r.status]}</>},
         {key:'actions',label:'إجراءات',headerScope:'col',render:r=><><button type="button" className="billing-secondary" onClick={() => setOpen(r.payroll_id)} aria-label={'فتح تفاصيل استحقاق ' + (r.member_label ?? r.staff_member_id)}>التفاصيل</button></>}
       ]}/>}</Result>}
-  </section>;
+  </ScreenContainer>;
 }

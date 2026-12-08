@@ -6,15 +6,16 @@ import { Result } from './parts';
 import { canEditFinanceSettings, canManageLedgerSources, loadLedgerSources, setLedgerSource, type LedgerSource } from './finance-settings-client';
 import { ConfigGroup } from '../../core/ui/ConfigGroup';
 import { UnavailablePage } from '../../../web/components';
+import { ScreenContainer } from '../../../web/ViewContainer';
 
 export function FinanceSettings({ me }: { me: Me }) {
   if (!canEditFinanceSettings(me)) return <UnavailablePage title="إعدادات الحسابات" need="محتاجة صلاحية إدارة إعدادات الحسابات (المالك)." />;
-  return <section className="billing-screen">
+  return <ScreenContainer className="billing-screen" width="reading">
     <div className="screen-heading"><div><h2>إعدادات الحسابات</h2><p className="billing-intro">حدود الخصم وخصم الأخوات وباقي قيم الحسابات. كل تغيير محتاج سبب، وبيتسجل مين غيّره وإمتى.</p></div></div>
     <ConfigGroup me={me} group="finance" />
     <LedgerSources me={me} />
     <PortalPreview me={me} />
-  </section>;
+  </ScreenContainer>;
 }
 /** Staging only (host staging.*; the API also refuses outside APP_ENV=staging): the owner opens the parent portal as a fake family, no email, portal switch untouched. */
 export function PortalPreview({ me }: { me: Me }) {

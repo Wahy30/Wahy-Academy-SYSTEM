@@ -29,6 +29,7 @@ import { ImportReport } from './ImportReport';
 import { makeClient, safeError, validImportId, ImportError, type Report, type Cursor } from './import-client';
 import { confirmPreview, RunGate, runImport } from './import-runner';
 import './import.css';
+import { ScreenContainer } from '../../../web/ViewContainer';
 
 export default function Wizard({userId}:{userId:string}){
   const [sheets,setSheets]=useState<Sheet[]>([]),[selections,setSelections]=useState<Selections>({});
@@ -77,7 +78,7 @@ export default function Wizard({userId}:{userId:string}){
       throw e;
     }
   });
-  return <div className="import-screen">
+  return <ScreenContainer as="div" className="import-screen" width="wide">
     <p className="hint">الملف بيتقري على جهازك بس. السيستم بيستقبل الصفوف المحولة بعد موافقتك. استخدم نسخة Values Only بدون بيانات محذوفة أو معادلات.</p>
     <section className="card"><h3>1. اختيار ملف Excel</h3><p className="hint">الحد الأقصى: 10 ميجا / 5,000 صف / 100 عمود. الاستيراد ممكن يستغرق وقت طويل حسب عدد المهام المجدولة.</p>
     <input aria-label="ملف Excel" type="file" accept=".xlsx" disabled={busy||locked} onChange={e=>{const file=e.target.files?.[0];e.target.value='';clearInput();setReport(null);if(file)void operation(async signal=>{const result=await readWorkbook(file,signal);if(!signal.aborted)setSheets(result);});}}/>
@@ -95,5 +96,5 @@ export default function Wizard({userId}:{userId:string}){
     {reportReason && <DisabledReason id="import-report-reason">{reportReason}</DisabledReason>}
     <div className="import-actions"><button disabled={busy||(!session&&!validImportId(lookup.trim()))||(!session&&!!preview)} onClick={()=>fetchReport()} {...reasonAttrs(reportReason, 'import-report-reason')}>فتح / تحديث التقرير</button><button className="link" disabled={busy||uncertainCreate} onClick={clearAll}>مسح الشاشة وبدء جلسة جديدة</button></div></section>
     {report&&<ImportReport report={report} busy={busy} onNext={()=>{if(report.next)fetchReport(report.next);}} onRefresh={()=>fetchReport()}/>}
-  </div>;
+  </ScreenContainer>;
 }

@@ -6,6 +6,7 @@ import { ARCHIVE_BYTES } from '../old-chat-upload-format';
 import { ArchiveError, OLD_CHAT_ROOT, parseArchive, uploadArchive, type Archive, type ClassifierSettings, type Progress, type Provider, type Review } from './old-chat-client';
 import './old-chat.css';
 import { Pager } from '../../../web/control-panel/Pager';
+import { ScreenContainer } from '../../../web/ViewContainer';
 const categories:Record<string,string>={schedule_interest:'مهتم بالمواعيد',price_question:'استفسار عن السعر',no_reply:'مفيش رد واضح',opt_out:'رفض التواصل'};
 const priority:Record<string,string>={hot:'عالية',warm:'متوسطة',cold:'منخفضة'};
 const states:Record<string,string>={pending:'في انتظار التصنيف',classified:'اتصنفت',converted:'مرتبط ببطاقة أسرة',failed:'التصنيف فشل. جرّب تاني بعد شوية.',erased:'اتخفت الهوية'};
@@ -45,7 +46,7 @@ export function OldChats({onOpenFamily}:{onOpenFamily?:(id:string)=>void}){
   const saveSettings=()=>void operation(async signal=>{const c=await api<ClassifierSettings>('PATCH','/settings/old-chats',{provider,daily_neurons:limit},signal);if(!signal.aborted){setConfig(c);setProvider(c.provider);setLimit(c.daily_neurons);setMessage('اتحفظت الإعدادات.');}});
   const convert=(id:string)=>void operation(async signal=>{await api('POST',OLD_CHAT_ROOT+'/'+encodeURIComponent(id)+'/convert',{},signal);if(!signal.aborted){setMessage('اتعملت بطاقة أسرة أو اتربطت ببطاقة موجودة.');await refresh(signal);}});
   const staged=progress?.uploaded??0;
-  return <section className="old-chat-screen" dir="rtl" aria-label="المحادثات القديمة"><header><h2>استيراد المحادثات القديمة</h2><p className="hint">رفع أرشيف واحد وتصنيف المحادثات على دفعات، ثم مراجعة الحالات قبل تحويلها لبطاقات الأسر.</p></header>
+  return <ScreenContainer className="old-chat-screen" width="wide" dir="rtl" label="المحادثات القديمة"><header><h2>استيراد المحادثات القديمة</h2><p className="hint">رفع أرشيف واحد وتصنيف المحادثات على دفعات، ثم مراجعة الحالات قبل تحويلها لبطاقات الأسر.</p></header>
     <section className="card old-chat-panel"><h3>إعدادات التصنيف</h3><p className="hint">اختبار الخدمة الحقيقية معلق لحد تجهيز بيئة الاختبار. نص المحادثات مش بيتبعت للموديل.</p>
       {config&&<><div className="old-chat-grid"><label>مزود التصنيف<select aria-label="مزود التصنيف" value={provider} disabled={busy} onChange={e=>setProvider(e.target.value as Provider)}>{config.available_providers.map(v=><option key={v} value={v}>{modes[v]}</option>)}</select></label><label>حد الاستخدام اليومي<input aria-label="حد التصنيف اليومي" type="number" min={50} max={9000} step={1} value={limit} disabled={busy} onChange={e=>setLimit(Number(e.target.value))}/></label></div><p className="hint">الحالة: {config.ready?'جاهز للتصنيف':'التصنيف موقوف أو مش متظبط'} · الموديل <bdi>{config.model}</bdi></p><button type="button" disabled={busy||!Number.isSafeInteger(limit)||limit<50||limit>9000||(provider===config.provider&&limit===config.daily_neurons)} onClick={saveSettings}>حفظ إعدادات التصنيف</button></>}
       {!config&&!error&&<p role="status">جارٍ تحميل الإعدادات…</p>}
@@ -67,5 +68,5 @@ export function OldChats({onOpenFamily}:{onOpenFamily?:(id:string)=>void}){
           فبتاكل شكل السهم المربّع. الندّافة مالهاش أي علاقة بشكل التابات — تتساب شكل واحد زي كل الشاشات. */}
       <Pager showPrevious={false} label="صفحة المحادثات" canPrev={false} canNext={!busy&&!!review?.next} nextReason={review?.next?"":"مفيش صفحة تانية."} onPrev={()=>{}} onNext={()=>void operation(signal=>refresh(signal,review?.next??undefined))} /></section>}
     </>}
-  </section>;
+  </ScreenContainer>;
 }

@@ -2,9 +2,10 @@ import { useContext, type ReactNode } from 'react';
 import { ListLayoutCtx } from './page-description';
 import './ViewContainer.css';
 
-/** Presentation only. List mode preserves the feature's existing layout; form mode removes its outer width cap. */
-export function ViewContainer({ view, className, dir = 'rtl', children }: { view: 'form' | 'list'; className?: string; dir?: 'rtl' | 'ltr'; children: ReactNode }) {
-  return <section className={'wahy-view-container' + (className ? ' ' + className : '')} data-view={view} dir={dir}>{children}</section>;
+/** مفتاح form/list بس — مش بيعلن عرض ولا بيشيل كلاس شاشة (قرار أحمد 8 ديسمبر 2026).
+ *  الغلاف الخارجي دايمًا ScreenContainer: ScreenContainer (width + class) → ViewContainer (view) → المحتوى. */
+export function ViewContainer({ view, dir = 'rtl', children }: { view: 'form' | 'list'; dir?: 'rtl' | 'ltr'; children: ReactNode }) {
+  return <section className="wahy-view-container" data-view={view} dir={dir}>{children}</section>;
 }
 
 /**

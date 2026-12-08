@@ -7,6 +7,8 @@ import { canonicalFamilyId } from './queries';
 import { assertImporter, boundedBody, commitStage, conflict, done, importUser, invalid, jobAuth } from '../imports/common';
 import { fakeChat, fakeClassifier, FAKE_CHAT_COUNT, OLD_CHAT_BATCH_LIMIT } from '../imports/old-chat-fixtures';
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+import { strayQueryParam } from '../../shared/query-params';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { assertOwner, ownerId, uploadEnvironment, AI_RESERVE, providerReady, readOldChatConfig, deploymentReady } from '../imports/old-chat-policy';
 import { ARCHIVE_LIMIT, archiveKeyValid, CHUNK_LIMIT, digest, uploadChat, type UploadChat } from '../imports/old-chat-upload-format';
 import { providerClassifier, classificationSignals, ProviderUnavailable } from '../../integrations/old-chat-classifier';
@@ -94,7 +96,10 @@ export const uploadedOldChatProgress:RouteHandler=async c=>{
   return c.json({total:header?.total??0,assignee_id:header?.assignee_id??null,uploaded:Object.values(counts).reduce((a,b)=>a+b,0),...counts});
 };
 export const uploadedOldChatReview:RouteHandler=async c=>{
-  const user=ownerId(c.var.auth);uploadEnvironment(c.env);const after=c.req.query('after')??'';
+  const q=c.req.queries();
+  const stray=strayQueryParam(q,['after']);
+  if(stray)throw new ApiError('validation',REASON_TEXT.query_param_unsupported,'query_param_unsupported',stray);
+  const user=ownerId(c.var.auth);uploadEnvironment(c.env);const after=q['after']?.[0]??'';
   if(after&&!/^upload-v1-\d{4}$/.test(after))throw invalid();
   const rows=(await c.env.DB.prepare('SELECT r.id,r.external_id,r.status,r.ai_category,r.priority,r.family_id,r.reason_key FROM old_chats r JOIN old_chat_batches b ON b.id=r.batch_id WHERE b.archive_key IS NOT NULL AND b.created_by=?1 AND b.deleted_at IS NULL AND r.deleted_at IS NULL AND r.external_id>?2 ORDER BY r.external_id LIMIT 51').bind('user:'+user,after).all<{id:string;external_id:string}>()).results;
   return c.json({rows:rows.slice(0,50),next:rows.length>50?rows[49]!.external_id:null});

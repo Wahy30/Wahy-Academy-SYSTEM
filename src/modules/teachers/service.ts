@@ -8,6 +8,7 @@ import { ApiError, type Authorization } from '../../contracts/api';
 import type { Tx } from '../../contracts/module';
 import { CURRENCIES } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
+import { strayQueryParam } from '../../shared/query-params';
 import { addDays, canonicalZone, isIanaZone, isIsoDate, isLocalTime, localDate } from '../../shared/time';
 import { bookedSnapshot, upcomingBookedTrials, UPCOMING_BOOKED_SNAPSHOT_SQL } from '../trials/queries';
 import { heldMinutesForTeacher, lessonsSnapshot, reservingRecurring, TEACHER_RESERVING_SNAPSHOT_SQL, upcomingLessons, UPCOMING_LESSONS_SNAPSHOT_SQL } from '../subscriptions/queries';
@@ -136,6 +137,9 @@ async function clientZone(ctx: Ctx, q: { client_tz?: string; family_id?: string 
 
 /** الإتاحة كمواعيد فعلية لكل تاريخ، بتوقيت مصر + توقيت العميل جنب بعض. */
 export async function getOccurrences(ctx: Ctx, id: string, q: { from?: string; days?: string; client_tz?: string; family_id?: string }) {
+  // البارامتر الغريب بيترفض بالاسم (قرار المالك ٨ ديسمبر ٢٠٢٦: فلتر بيتجاهل بصمت = أرقام مش مفلترة).
+  const stray = strayQueryParam(q as Record<string, unknown>, ['from', 'days', 'client_tz', 'family_id']);
+  if (stray) throw new ApiError('validation', REASON_TEXT.query_param_unsupported, 'query_param_unsupported', stray);
   const t = await getTeacherScoped(ctx.db, ctx.auth, id);
   if (!isIsoDate(q.from)) fail('from must be YYYY-MM-DD');
   const days = q.days === undefined ? OCCURRENCES_DEFAULT_DAYS : Number(q.days);

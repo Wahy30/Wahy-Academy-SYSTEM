@@ -1,4 +1,5 @@
 // الإرسال لشريحة: شرائح من فلاتر ثابتة ← معاينة بالعدد وأسباب الاستبعاد ← موافقة (إدارة/مالك) ← إرسال بدفعات.
+import { Panel } from '../../../web/ui/Panel';
 import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
 import { useRef, useState, type FormEvent } from 'react';
 import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
@@ -70,7 +71,7 @@ export function Broadcasts({ me }: { me: Me }) {
   function focusSend() { const id = !segment ? 'broadcast-segment' : !msgReady ? (tpl ? 'broadcast-template' : 'broadcast-text') : 'broadcast-preview'; document.getElementById(id)?.focus(); }
   return <section className="conversations" dir="rtl">{confirmNode}
     <PageHeader><p className="hint">كل مستلم بيتفحص بنفس قواعد الإرسال: طلب عدم التواصل، نافذة الرد، ومنع القوالب التسويقية لأرقام أمريكا. الإرسال بيبدأ بعد الموافقة بس.</p></PageHeader>
-    <section className="card"><h3>الشرائح</h3>
+    <Panel ><h3>الشرائح</h3>
       {segs.resource.status === 'loading' && <LoadingState />}{segs.resource.status === 'error' && <ErrorState code={segs.resource.code} read network={segs.resource.network} retry={segs.reload} />}
       {segs.resource.status === 'ready' && (items(segs.resource.data).length === 0 ? <EmptyState message="مفيش شرائح لسه." /> :
         <ul className="convo-list">{items(segs.resource.data).map(s => <li key={s.id}><b>{s.name}</b> · {s.filter_label}{typeof s.params.stage_key === 'string' && stages.resource.status === 'ready' && `: ${stages.resource.data.find(l => l.key === s.params.stage_key)?.label ?? s.params.stage_key}`}
@@ -84,9 +85,9 @@ export function Broadcasts({ me }: { me: Me }) {
         {segmentReason && <DisabledReason id="segment-reason">{segmentReason}</DisabledReason>}
         <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} type="submit" onClick={(e) => { if (!f || !name.trim()) { e.preventDefault(); focusSegment(); } }} {...reasonAttrs(segmentReason, 'segment-reason')} label={<>حفظ الشريحة</>} />
       </form>
-    </section>
+    </Panel>
 
-    <section className="card"><h3>إضافة إرسال</h3>
+    <Panel ><h3>إضافة إرسال</h3>
       <div className="convo-send">
         <LabelSelect label="الشريحة" id="broadcast-segment" value={segment} disabled={busy} onChange={v => { setSegment(v); clearPreview(); }} options={segs.resource.status === 'ready' ? items(segs.resource.data).map(s => ({key:s.id,label:s.name})) : []} />
         <LabelSelect label="قالب" id="broadcast-template" emptyLabel="رسالة حرة (للي نافذة الرد بتاعتهم مفتوحة بس)" value={tpl} disabled={busy} onChange={v => { setTpl(v); setPreview(null); }} options={tplList.map(t => ({key:t.id,label:templateLabel(t, stages.resource.status === 'ready' ? stages.resource.data : null)}))} />
@@ -97,9 +98,9 @@ export function Broadcasts({ me }: { me: Me }) {
           <ActionButton shape="legacy" reasonVisible={false} className="primary-action" label="حفظ كمسودة" action={{ visible: true, allowed: !(busy) }} onClick={() => { if (draftReason) { focusSend(); return; } void createBroadcast(); }} /></div>
       </div>
       {previewStep.open && preview && <PreviewBox p={preview} />}
-    </section>
+    </Panel>
 
-    <section className="card"><h3>الإرسالات</h3>
+    <Panel ><h3>الإرسالات</h3>
       {list.resource.status === 'loading' && <LoadingState />}{list.resource.status === 'error' && <ErrorState code={list.resource.code} read network={list.resource.network} retry={list.reload} />}
       {list.resource.status === 'ready' && (items(list.resource.data).length === 0 ? <EmptyState message="مفيش إرسالات لسه." /> :
         <ListView label="الإرسالات" rows={items(list.resource.data)} rowKey={b=>b.id} tableLayout="responsive" columns={[
@@ -111,7 +112,7 @@ export function Broadcasts({ me }: { me: Me }) {
           {key:'action',label:'',mobileLabel:null,render:b=><LinkButton type="button" onClick={()=>setOpen(open===b.id?null:b.id)}>{open===b.id?'قفل':'تفاصيل'}</LinkButton>}
         ]}/>)}
       {open && <BroadcastDetail key={open} id={open} approver={approver} act={act} busy={busy} />}
-    </section>
+    </Panel>
     <Feedback />
   </section>;
 }

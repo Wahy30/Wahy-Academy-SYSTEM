@@ -1,5 +1,6 @@
 // الرسايل المعتمدة مسبقًا (preapproved_map): بتتطابق مع إعلانات فيسبوك/واتساب قبل ما الأسرة تتعمل.
 // القراءة لكل من عنده families.read، والكتابة settings.manage (نفس بوابة الراوت على السيرفر).
+import { Panel } from '../../../web/ui/Panel';
 import { ActionButton } from '../../../web/ui/actions/ActionButton';
 import { useState, type FormEvent } from 'react';
 import { api } from '../../../web/api';
@@ -51,7 +52,7 @@ export function PreapprovedMessages() {
       { message_text: eMsg.trim(), campaign_id: eCampaign.trim(), ad_id: eAd.trim(), expected_updated_at: m.updated_at }, 'اتحفظت الرسالة المعتمدة.');
     if (done) edit.closePanel();
   }
-  return <section className="card" aria-labelledby="pre-h"><h3 id="pre-h">الرسايل المعتمدة مسبقًا</h3>
+  return <Panel aria-labelledby="pre-h"><h3 id="pre-h">الرسايل المعتمدة مسبقًا</h3>
     <p className="hint">النص اللي بيتطابق مع رسالة الإعلان قبل إنشاء الأسرة. المطابقة على النص نفسه، فلازم يبقى مطابق للإعلان بالحرف.</p>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {resource.status === 'ready' && (list.length === 0 ? <EmptyState message="مفيش رسايل معتمدة لسه." /> :
@@ -74,5 +75,5 @@ export function PreapprovedMessages() {
       <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} type="submit" label={<>إضافة رسالة معتمدة</>} />
     </form>
     <Feedback />
-  </section>;
+  </Panel>;
 }

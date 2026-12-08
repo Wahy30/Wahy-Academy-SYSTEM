@@ -1,6 +1,7 @@
 // م230/F4: شاشة مرتبات العاملين — قايمة، تفاصيل، اعتماد، عكس، وتسجيل صرف.
 // البوابات زي السيرفر بالحرف (PR قراءة / PS اعتماد وعكس للمالك / PP صرف للمالك والأدمن).
 // المحاسب بيقرأ بس: مفيش أي زرار إجراء في الشاشة، وفيه سطر بيقول مين بيعمل الإجراء.
+import { Panel } from '../../../web/ui/Panel';
 import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
 import './billing.css';
 import { useState } from 'react';
@@ -53,7 +54,7 @@ function Actions({ me, d, onDone }: { me: Me; d: StaffPayrollDetail; onDone: () 
         <LabelSelect label="سبب العكس" allowEmpty={false} value={reason} disabled={busy} onChange={v => setReason(v as VoidReason)} options={voidReasons.map(([key, label]) => ({key,label}))}/>
         <p className="hint">العكس مسموح لاستحقاق لسه عليه صرف صفر. لو فيه صرف مسجّل، اعكس الصرف الأول.</p>
         <div className="screen-actions"><ActionButton shape="legacy" reasonVisible={false} className="primary-action" label="عكس الاعتماد" action={{ visible: true, allowed: !(busy || !reason) }} onClick={() => void act(() => voidStaffPayroll(me, d, reason, signal()), 'اتعمل عكس الاعتماد.')} /><ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" action={{ visible: true, allowed: !(busy) }} label={<>رجوع</>} onClick={() => setReview(null)} /></div></div>}
-      {pay && d.outstanding > 0 && <form className="billing-panel" onSubmit={(e) => { e.preventDefault(); void act(() => payStaffPayroll(me, d, { amount, payment_date: date }, signal()), 'اتسجّل الصرف.'); }}>
+      {pay && d.outstanding > 0 && <Panel as="form" variant="billing" onSubmit={(e) => { e.preventDefault(); void act(() => payStaffPayroll(me, d, { amount, payment_date: date }, signal()), 'اتسجّل الصرف.'); }}>
         <fieldset disabled={busy}><legend>تسجيل صرف</legend>
           <div className="billing-fields">
             <TextField label="المبلغ" required dir="ltr" inputMode="decimal" value={amount} disabled={busy} reason={busy?'جاري التسجيل — استنى لحد ما يخلص.':null} onChange={setAmount} />
@@ -61,15 +62,15 @@ function Actions({ me, d, onDone }: { me: Me; d: StaffPayrollDetail; onDone: () 
           </div>
           <p className="hint">المتبقي: <Money amount={d.outstanding} currency={d.currency} /></p>
           <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || !amount) }} type="submit" className="primary-action" label={<>تسجيل الصرف</>} />
-        </fieldset></form>}
+        </fieldset></Panel>}
       {pay && d.outstanding === 0 && <p className="hint">الاستحقاق مصروف بالكامل.</p>}
     </>}
   </>;
 }
 
-function Panel({ me, id, onClose }: { me: Me; id: string; onClose: () => void }) {
+function DetailPanel({ me, id, onClose }: { me: Me; id: string; onClose: () => void }) {
   const res = useResource('staff-payroll-detail:' + me.user.id + ':' + id, (s) => staffPayrollDetail(me, id, s));
-  return <section className="billing-panel" aria-label="تفاصيل استحقاق العامل">
+  return <Panel variant="billing" aria-label="تفاصيل استحقاق العامل">
     <Result resource={res.resource} reload={res.reload}>{(d) => <>
       <dl className="payroll-facts staff-payroll-facts">
         <div><dt>العامل</dt><dd>{d.member_label ?? d.staff_member_id}</dd></div>
@@ -87,7 +88,7 @@ function Panel({ me, id, onClose }: { me: Me; id: string; onClose: () => void })
       <Actions me={me} d={d} onDone={res.reload} />
     </>}</Result>
     <div className="screen-actions"><ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label={<>رجوع للقايمة</>} onClick={onClose} /></div>
-  </section>;
+  </Panel>;
 }
 
 export function StaffPayroll({ me }: { me: Me }) {
@@ -98,7 +99,7 @@ export function StaffPayroll({ me }: { me: Me }) {
   return <ScreenContainer className="billing-screen" width="reading">
     <PageHeader><p className="billing-intro">استحقاق كل عامل بالفترة وحالته والمصروف والمتبقي. الاعتماد والعكس للمالك، وتسجيل الصرف للمالك والأدمن.</p></PageHeader>
     {!actions && <p className="hint" role="note">{READ_ONLY}</p>}
-    {detail.open ? <Panel me={me} id={detail.open} onClose={() => detail.closePanel()} /> : <Result resource={list.resource} reload={list.reload}>{(p) => p.rows.length === 0 ? <EmptyState message="مفيش استحقاقات مرتبات عاملين مسجّلة." /> : <ListView label="مرتبات العاملين" rows={p.rows} rowKey={r=>r.payroll_id} tableLayout="plain" primaryColumns={['member','amount','actions']} tableAdapter={Table} columns={[
+    {detail.open ? <DetailPanel me={me} id={detail.open} onClose={() => detail.closePanel()} /> : <Result resource={list.resource} reload={list.reload}>{(p) => p.rows.length === 0 ? <EmptyState message="مفيش استحقاقات مرتبات عاملين مسجّلة." /> : <ListView label="مرتبات العاملين" rows={p.rows} rowKey={r=>r.payroll_id} tableLayout="plain" primaryColumns={['member','amount','actions']} tableAdapter={Table} columns={[
         {key:'member',label:'العامل',headerScope:'col',render:r=><>{r.member_label ?? r.staff_member_id}</>},
         {key:'department',label:'القسم',headerScope:'col',render:r=><>{r.department_label ?? r.department_code}</>},
         {key:'period',label:'الفترة',headerScope:'col',render:r=><>{iso(r.period_start)} ← {iso(r.period_end)}</>},

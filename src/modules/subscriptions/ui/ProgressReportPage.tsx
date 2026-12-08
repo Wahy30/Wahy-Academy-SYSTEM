@@ -1,5 +1,6 @@
 // صفحة كتابة تقرير التقدم — صفحة كاملة مش لوحة تحت القايمة (قرار 06/12/2026).
 // فورم منظم: الأرقام (حضور الحصص) بتيجي من النظام ومش بتتكتب هنا، و«نقاط تحتاج دعم» و«خطة الشهر الجاي» إجباريين للاعتماد.
+import { Panel } from '../../../web/ui/Panel';
 import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, type Me } from '../../../web/api';
@@ -80,7 +81,7 @@ export function ProgressReportPage({ me, reportId, sub, month, onBack }: { me: M
     {reportId && detail.resource.status === 'loading' && <LoadingState />}
     {reportId && detail.resource.status === 'error' && <ErrorState code={detail.resource.code} read network={detail.resource.network} retry={detail.reload} />}
     {(!reportId || detail.resource.status === 'ready') && <>
-      <section className="card report-head">
+      <Panel className="report-head">
         <dl className="report-facts">
           <div><dt>الطالب</dt><dd><NameText>{detail.resource.status === 'ready' ? detail.resource.data.child_name : 'غير محدد'}</NameText></dd></div>
           <div><dt>الأسرة</dt><dd><NameText>{detail.resource.status === 'ready' ? (detail.resource.data.family_name ?? 'أسرة بدون اسم') : 'غير محدد'}</NameText></dd></div>
@@ -93,8 +94,8 @@ export function ProgressReportPage({ me, reportId, sub, month, onBack }: { me: M
           <StatusBadge tone={SEND_TONE[r.send_state]}>{SEND_LABEL[r.send_state]}</StatusBadge>
           {r.send_state === 'failed' && r.send_error && <span className="hint">سبب فشل الإرسال: {r.send_error}. الإعادة يدوية من المشرف الأكاديمي.</span>}
         </div>}
-      </section>
-      <section className="card">
+      </Panel>
+      <Panel >
         <h3>أرقام الشهر من الحصص</h3>
         <p className="hint">مسحوبة من حصص الشهر تلقائيًا — مش بتتكتب هنا.</p>
         {detail.resource.status === 'ready' ? <dl className="report-numbers">
@@ -106,8 +107,8 @@ export function ProgressReportPage({ me, reportId, sub, month, onBack }: { me: M
           <div><dt>دقائق محضورة</dt><dd>{detail.resource.data.numbers.attendance.minutes}</dd></div>
           <div><dt>إجمالي الحصص</dt><dd>{detail.resource.data.numbers.metrics.lessons_total}</dd></div>
         </dl> : <p className="hint">هتظهر بعد أول حفظ للمسودة.</p>}
-      </section>
-      <form noValidate className="card report-form" onSubmit={save}>
+      </Panel>
+      <Panel as="form" noValidate className="report-form" onSubmit={save}>
         <h3>محتوى التقرير</h3>
         <TextField label="الحفظ من" value={from} maxLength={80} disabled={busy || locked} reason={fieldReason} onChange={setFrom} />
         <TextField label="الحفظ لحد" value={to} maxLength={80} disabled={busy || locked} reason={fieldReason} onChange={setTo} />
@@ -123,8 +124,8 @@ export function ProgressReportPage({ me, reportId, sub, month, onBack }: { me: M
           {r && !locked && requiredMissing && <DisabledReason id="report-required-reason">اكتب «نقاط تحتاج دعم» و«خطة الشهر الجاي» الأول.</DisabledReason>}
           {r && !locked && !canApprove(me, r) && <DisabledReason id="report-approve-reason">الاعتماد للمشرف الأكاديمي (المالك أو الأدمن)، ومش اللي كتب التقرير.</DisabledReason>}
         </div>
-      </form>
-      {r && <section className="card">
+      </Panel>
+      {r && <Panel >
         <h3>الاعتماد والإرسال</h3>
         <div className="screen-actions">
           {r.content_state === 'approved' && !r.superseded_by_id && <TextField label="سبب التصحيح" value={reason} maxLength={500} disabled={busy} reason={busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} onChange={setReason} />}
@@ -133,7 +134,7 @@ export function ProgressReportPage({ me, reportId, sub, month, onBack }: { me: M
           {r.content_state === 'approved' && r.send_state !== 'sent' && can(me, 'progressReports.review') && <ActionButton shape="legacy" reasonVisible={false} className="link" label="إرسال لولي الأمر" action={{ visible: true, allowed: !(busy) }} onClick={async () => { if (await confirm.ask({ title: 'إرسال التقرير لولي الأمر؟', body: <p>التقرير هيتبعت لولي أمر <NameText>{childName}</NameText> عن شهر {r.month}.</p>, confirmLabel: 'إرسال' })) void act('POST', '/progress-reports/' + encodeURIComponent(r.id) + '/send', { expected_updated_at: r.updated_at }, 'اتبعت (أو اتسجل فشل الإرسال بسببه).'); }} />}
           {!canApprove(me, r) && r.content_state === 'draft' && <p className="hint">الاعتماد عند المشرف الأكاديمي (المالك أو الأدمن)، ومش اللي كتب التقرير.</p>}
         </div>
-      </section>}
+      </Panel>}
     </>}
     {confirm.node}
     <Feedback />

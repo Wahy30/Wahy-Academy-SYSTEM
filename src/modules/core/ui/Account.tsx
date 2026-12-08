@@ -1,3 +1,4 @@
+import { Panel } from '../../../web/ui/Panel';
 import { useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions';
@@ -44,13 +45,13 @@ export function Account({ me, onChanged }: { me: Me; onChanged: () => void }) {
       <PageHeader/>
       {msg && <p className="note">{msg}</p>}
       {/* proposed by engineer, ChatGPT and Gemini; owners have NOT seen it */}
-      <form noValidate className="card inline-form" onSubmit={(e) => { e.preventDefault(); void changePw(); }}>
+      <Panel as="form" noValidate className="inline-form" onSubmit={(e) => { e.preventDefault(); void changePw(); }}>
         <h3>تغيير كلمة السر</h3>
         <TextField label="الحالية" labelHidden ariaLabel="الحالية" type="password" placeholder="الحالية" dir="ltr" autoComplete="current-password" value={pw.current} onChange={(v) => setPw({ ...pw, current: v })} required />
         <TextField label="الجديدة (10 حروف على الأقل)" labelHidden ariaLabel="الجديدة (10 حروف على الأقل)" type="password" placeholder="الجديدة (10 حروف على الأقل)" dir="ltr" autoComplete="new-password" value={pw.next} onChange={(v) => setPw({ ...pw, next: v })} required />
         <ActionButton tone="primary" label="حفظ" action={{ visible: true, allowed: !pwReason, reason: pwReason ?? undefined }} onClick={() => void changePw()} />
-      </form>
-      <div className="card">
+      </Panel>
+      <Panel as="div" >
         <h3>التحقق بخطوتين</h3>
         {me.user.totp_enabled ? (
           <p>مفعّل. لو الموبايل ضاع، المالك يقدر يلغيه من شاشة المستخدمين.</p>
@@ -65,7 +66,7 @@ export function Account({ me, onChanged }: { me: Me; onChanged: () => void }) {
         ) : (
           <><p>الحالة: مش مفعّل</p><ActionButton label="تفعيل التحقق بخطوتين" action={LOCAL_ACTION} onClick={() => void run(async () => setEnroll(await api('POST', '/auth/2fa/enroll')), '')} /></>
         )}
-      </div>
+      </Panel>
     </section>
   );
 }

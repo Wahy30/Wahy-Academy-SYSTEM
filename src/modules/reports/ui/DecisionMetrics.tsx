@@ -1,4 +1,5 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+import { Panel } from '../../../web/ui/Panel';
 import { useState } from 'react';
 import { api } from '../../../web/api';
 import { completedReportMonth } from './periods';
@@ -22,12 +23,12 @@ function MetricCard({ metric, currency }: { metric: DecisionMetric; currency: De
   const meta = METRICS[metric.key], suppressed = suppressSample(metric);
   const available = metricAvailable(metric);
   const basis = basisLabel(metric.basis);
-  return <article className={available ? 'card decision-metric' : 'decision-metric decision-metric--unavailable'} data-metric={metric.key}><h3>{meta.label}</h3>
+  return <Panel as="article" variant={available ? 'card' : null} className={available ? 'decision-metric' : 'decision-metric decision-metric--unavailable'} data-metric={metric.key}><h3>{meta.label}</h3>
     <p className="decision-value">{available ? <bdi dir="ltr">{formatMetric(metric.value!, metric.unit, currency)}</bdi> : 'مش متاح'}</p>
     {!available && <p className="hint">{suppressed ? reasonLabel('privacy_suppressed') : reasonLabel(metric.reason_code)}</p>}
     {smallSample(metric) && <StatusBadge tone="warning">عينة صغيرة</StatusBadge>}
     {available && basis && <p className="hint">{basis}</p>}
-  </article>;
+  </Panel>;
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Use the existing metric registry/order and missing/duplicate fallback; group only by display availability, never combine currencies.
@@ -81,21 +82,21 @@ export function DecisionMetrics() {
   return <ScreenContainer className="decision-screen" width="reading" maxWidth="80rem" dir="rtl" label="لوحة القرارات">
     <PageHeader action={<RefreshButton onClick={reload} target="المؤشرات" />}><p className="hint">اقتصاد اكتساب الأسر وقيمتها المحققة</p></PageHeader>
     <MonthField label="الشهر (بتوقيت القاهرة)" value={month} onChange={setMonth} />
-    {(resource.status === 'idle' || resource.status === 'loading') && <div className="card"><LoadingState /></div>}
+    {(resource.status === 'idle' || resource.status === 'loading') && <Panel as="div" ><LoadingState /></Panel>}
     {resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {data && <>
       <p className="decision-period hint">{formatDate(data.period.from, '') && formatDate(data.period.to, '') && <>الفترة: <bdi>{formatDate(data.period.from)}</bdi> إلى <bdi>{formatDate(data.period.to)}</bdi> النهاية مش شاملة</>}{formatInstant(data.as_of, undefined, '') && <>{formatDate(data.period.from, '') && formatDate(data.period.to, '') ? ' · ' : ''}آخر رصد: <bdi>{formatInstant(data.as_of)}</bdi> بتوقيت القاهرة</>}</p>
       <p className="note">كل عملة لوحدها. مفيش إجماليات مشتركة ولا تحويل عملات. المؤشرات بتيجي من النظام حسب البيانات المتاحة. اكتمال الإنفاق مفترض من وجود بيانات لكل يوم، مش إثبات مستقل.</p>
-      {data.meta_spend && <section className="card" aria-label="إنفاق ميتا المحفوظ">
+      {data.meta_spend && <Panel aria-label="إنفاق ميتا المحفوظ">
         <h3>إنفاق ميتا المحفوظ</h3>
         <p className="decision-value">{data.meta_spend.total_minor === null ? 'مفيش أيام محفوظة في الشهر ده' :
           <bdi dir="ltr">{formatMetric(data.meta_spend.total_minor, 'minor', 'USD')}</bdi>}</p>
         {data.meta_spend.observed_days > 0 && <p className="hint">{data.meta_spend.observed_days} يوم محفوظ من السحب التلقائي بالدولار.</p>}
         <p className="hint">الإنفاق يدخل في حساب تكلفة الاكتساب لما تكتمل بياناتها. قيمة الأسرة (LTV) تعتمد على بيانات الأسر والمدفوعات في وحي.</p>
-      </section>}
-      {groups.length === 0 && !hasTrials && <div className="card"><EmptyState message="مفيش مؤشرات للفترة المحددة." /></div>}
+      </Panel>}
+      {groups.length === 0 && !hasTrials && <Panel as="div" ><EmptyState message="مفيش مؤشرات للفترة المحددة." /></Panel>}
       {groups.map(({ currency, metrics }) => <CurrencyMetrics key={currency} currency={currency} metrics={metrics} coverage={data.spend_coverage?.[currency]} />)}
-      {trials && <section className="card decision-trials" aria-label="الترجمات"><h3>الترجمات</h3><p className="hint">التجارب الحاضرة</p><p className="decision-value">{hasTrials ? <bdi dir="ltr">{new Intl.NumberFormat('en-US').format(trials.value!)}</bdi> : 'مش متاح'}</p>{!hasTrials && <p className="hint">{reasonLabel(trials.reason_code)}</p>}</section>}
+      {trials && <Panel className="decision-trials" aria-label="الترجمات"><h3>الترجمات</h3><p className="hint">التجارب الحاضرة</p><p className="decision-value">{hasTrials ? <bdi dir="ltr">{new Intl.NumberFormat('en-US').format(trials.value!)}</bdi> : 'مش متاح'}</p>{!hasTrials && <p className="hint">{reasonLabel(trials.reason_code)}</p>}</Panel>}
     </>}
   </ScreenContainer>;
 }

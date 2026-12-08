@@ -1,3 +1,4 @@
+import { Panel } from '../../../web/ui/Panel';
 import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
 import { registeredText, type UiErrorCode } from '../../../shared/error-text';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -71,10 +72,10 @@ export function ConflictDetail({me,conflict:c,onBack,onSaved}:{me:Me;conflict:Le
   const allowed=canResolveConflict(me,c);
   async function submit(a:ConflictAction,sub?:ConflictSubscription,teachers?:readonly Teacher[]){if(!allowed||a.action!==kind)return;const result=await mutation.run(c,a,sub,teachers);if(result)onSaved(result);}
   async function review(){const result=await mutation.review();if(result)onSaved(result);}
-  return <section className="card">{dialogNode}<LinkButton type="button" disabled={mutation.locked} onClick={onBack}>رجوع للتضاربات</LinkButton><h3>تفاصيل التضارب</h3><dl className="sub-details">
+  return <Panel >{dialogNode}<LinkButton type="button" disabled={mutation.locked} onClick={onBack}>رجوع للتضاربات</LinkButton><h3>تفاصيل التضارب</h3><dl className="sub-details">
     <dt>الاشتراك</dt><dd data-id={c.subscription_id}>اشتراك مسجل (الرقم الداخلي مخفي)</dd><dt>المدرس</dt><dd data-id={c.teacher_id}>{teacherName?<bdi dir="auto">{teacherName}</bdi>:<span className="muted">اسم المدرس مش متاح</span>}</dd><dt>الموعد الأصلي (القاهرة)</dt><dd><TimeSide side={c.cairo}/></dd><dt>المدة بالدقائق</dt><dd>{c.duration_min}</dd><dt>السبب</dt><dd>{conflictReasons[c.reason_key]}</dd><dt>الحالة</dt><dd><StatusBadge tone={conflictTones[c.status]}>{conflictStatuses[c.status]}</StatusBadge></dd><dt>تاريخ الحل</dt><dd>{formatInstant(c.resolved_at,undefined,'لسه ما اتحلتش')}</dd><dt>طريقة الحل</dt><dd>{c.resolution_key?conflictResolutions[c.resolution_key]:'لسه ما اتحلتش'}</dd>{c.resolved_lesson_id&&<><dt>الحصة الناتجة</dt><dd data-id={c.resolved_lesson_id}>تم إنشاء حصة بديلة</dd></>}</dl>
     {allowed&&!kind&&<div className="screen-actions">{resolutionActions.map(([k,label])=><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(mutation.locked) }} key={k} onClick={()=>{setKind(k);kindPanel.openPanel(k);}} label={<>{label}</>} />)}</div>}
     {allowed&&kindPanel.open!==null&&kind&&<ConflictResolutionForm key={kind} me={me} conflict={c} kind={kind} locked={mutation.locked} onSubmit={(a,s,t)=>void submit(a,s,t)} onCancel={()=>{kindPanel.closePanel();setKind(null);}} onDirtyChange={setFormDirty}/>}
     <MutationError state={mutation.error}/> {mutation.busy&&<LoadingState/>}
-    {mutation.phase==='uncertain'&&<ActionButton shape="legacy" reasonVisible={false} label="مراجعة التضارب من النظام" action={LOCAL_ACTION} onClick={()=>void review()} />}</section>;
+    {mutation.phase==='uncertain'&&<ActionButton shape="legacy" reasonVisible={false} label="مراجعة التضارب من النظام" action={LOCAL_ACTION} onClick={()=>void review()} />}</Panel>;
 }

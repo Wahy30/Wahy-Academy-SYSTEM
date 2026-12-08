@@ -1,4 +1,5 @@
 // المرحلة 4: روابط الدفع على كارت الأسرة (نفس صلاحية «تسجيل دفعة»). الرابط بيتعمل بعد الطلب، فالشاشة بتتحدث لوحدها.
+import { Panel } from '../../../web/ui/Panel';
 import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
 import { useEffect, useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
@@ -22,13 +23,13 @@ export function FamilyPayLinks({ me, familyId }: { me: Me; familyId: string }) {
   useEffect(() => { if (!pending) return; const t = setTimeout(reload, 3000); return () => clearTimeout(t); }, [pending, reload, d]);
   // QA: القسم كان بيرجع null وهو بيتحمّل أو لما الطلب يفشل، فكان بيختفي من الكارت من غير أي أثر.
   if (!allowed) return null;
-  if (resource.status === 'error') return <section className="card billing-panel" role="alert"><h3>روابط الدفع</h3><p>مش قادرين نجيب روابط الدفع دلوقتي: {resource.message}</p><ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label={<>حاول تاني</>} onClick={reload} /></section>;
-  if (!d) return <section className="card billing-panel" aria-busy="true"><h3>روابط الدفع</h3><p className="hint">بيتحمّل…</p></section>;
-  if (!Array.isArray(d.links)) return <section className="card billing-panel" role="alert"><h3>روابط الدفع</h3><p>الرد وصل بشكل مش متوقع، فمش بنعرض بيانات ناقصة.</p><ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label={<>حاول تاني</>} onClick={reload} /></section>;
-  if (!d.enabled && !d.links.length) return <section className="card billing-panel"><h3>روابط الدفع</h3><p className="hint">ربط PayPal مش متظبط في الإعدادات، فمفيش روابط دفع تتفتح.</p></section>;
+  if (resource.status === 'error') return <Panel variant={['card', 'billing']} role="alert"><h3>روابط الدفع</h3><p>مش قادرين نجيب روابط الدفع دلوقتي: {resource.message}</p><ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label={<>حاول تاني</>} onClick={reload} /></Panel>;
+  if (!d) return <Panel variant={['card', 'billing']} aria-busy="true"><h3>روابط الدفع</h3><p className="hint">بيتحمّل…</p></Panel>;
+  if (!Array.isArray(d.links)) return <Panel variant={['card', 'billing']} role="alert"><h3>روابط الدفع</h3><p>الرد وصل بشكل مش متوقع، فمش بنعرض بيانات ناقصة.</p><ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label={<>حاول تاني</>} onClick={reload} /></Panel>;
+  if (!d.enabled && !d.links.length) return <Panel variant={['card', 'billing']} ><h3>روابط الدفع</h3><p className="hint">ربط PayPal مش متظبط في الإعدادات، فمفيش روابط دفع تتفتح.</p></Panel>;
   const act = async (fn: () => Promise<unknown>) => { setBusy(true); setNotice(null); try { await fn(); reload(); } catch (e) { setNotice(errorText(e)); } finally { setBusy(false); } };
   const copy = (u: string) => { void navigator.clipboard?.writeText(u); setNotice('الرابط اتنسخ. ابعته لولي الأمر.'); };
-  return <section className="card billing-panel" aria-labelledby={'paylinks-' + familyId}>
+  return <Panel variant={['card', 'billing']} aria-labelledby={'paylinks-' + familyId}>
     <h3 id={'paylinks-' + familyId}>روابط الدفع</h3>
     {d.enabled && (d.invoices ?? []).length > 0 && <ul className="plain-list">{d.invoices.map((i) => <li key={i.id}>فاتورة {i.period_start ?? ''} · متبقي {usd(i.balance)} <ActionButton shape="legacy" reasonVisible={false} label="اعمل رابط دفع" action={{ visible: true, allowed: !(busy) }} onClick={() => void act(() => api('POST', '/paylinks', { invoice_id: i.id }))} /></li>)}</ul>}
     {d.links.length > 0 && <ul className="plain-list">{d.links.map((l) => <li key={l.id}>
@@ -43,5 +44,5 @@ export function FamilyPayLinks({ me, familyId }: { me: Me; familyId: string }) {
         </form>}</>}
     </li>)}</ul>}
     {notice && <FormNotices items={[{ key: 'notice', tone: 'neutral', role: 'status', content: notice }]} />}
-  </section>;
+  </Panel>;
 }

@@ -1,3 +1,4 @@
+import { Panel } from '../../../web/ui/Panel';
 import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
 import { FIELDS, KINDS, newMapping, widthOf, type ImportKind, type Sheet, type Selection } from './mapping-model';
 import { loadMapping, saveMapping, deleteMapping } from './mapping-storage';
@@ -8,7 +9,7 @@ export const KIND_LABELS:Record<ImportKind,string>={teachers:'المدرسين',
 export function MappingEditor({sheets,selections,userId,onChange}:{sheets:Sheet[];selections:Selections;userId:string;onChange:(value:Selections)=>void}){
   const [message,setMessage]=useState('');
   const update=(kind:ImportKind,s?:Selection)=>{const next={...selections};if(s)next[kind]=s;else delete next[kind];onChange(next);setMessage('');};
-  return <section className="card"><h3>2. ربط الأعمدة</h3><p className="hint">اختار الشيت وصف العناوين والأعمدة لكل نوع. ممكن تختار نفس الشيت لأكتر من نوع. أرقام المراجع هي أرقام الصفوف في نفس الجلسة، مش أسماء أو أكواد قديمة. راجع الربط كل مرة، حتى لو اتحفظ قبل كده.</p>
+  return <Panel ><h3>2. ربط الأعمدة</h3><p className="hint">اختار الشيت وصف العناوين والأعمدة لكل نوع. ممكن تختار نفس الشيت لأكتر من نوع. أرقام المراجع هي أرقام الصفوف في نفس الجلسة، مش أسماء أو أكواد قديمة. راجع الربط كل مرة، حتى لو اتحفظ قبل كده.</p>
   {KINDS.map(kind=>{const s=selections[kind],sheet=s&&sheets[s.sheetIndex],m=s?.mapping;
     const change=(patch:Partial<NonNullable<typeof m>>)=>{if(s&&m)update(kind,{...s,mapping:{...m,...patch}});};
     return <fieldset key={kind} className="import-fieldset"><legend>{KIND_LABELS[kind]}</legend>
@@ -19,7 +20,7 @@ export function MappingEditor({sheets,selections,userId,onChange}:{sheets:Sheet[
     {kind==='teachers'&&<LabelSelect label="صيغة المواد واللغات" emptyLabel="اختار لو الحقول مربوطة" value={m.listFormat} onChange={v=>change({listFormat:v as typeof m.listFormat})} options={[{key:'json',label:'قائمة JSON'},{key:'comma',label:'مفاتيح بفاصلة إنجليزية'}]}/>}
     {kind==='families'&&<p className="hint">التليفون نص، وتاريخ الخطوة القادمة بصيغة ISO مع Z أو فرق توقيت صريح.</p>}
     <div className="import-actions"><ActionButton shape="legacy" reasonVisible={false} onClick={()=>setMessage(saveMapping(userId,m)?'اتحفظ الربط محليًا.':'مش قادر أحفظ الربط.')} label={<>حفظ الربط</>} /><ActionButton shape="legacy" reasonVisible={false} onClick={()=>{const saved=loadMapping(userId,kind,m.width);if(saved){update(kind,{...s,mapping:saved});setMessage('اتحمّل الربط، راجعه قبل المعاينة.');}else setMessage('مفيش ربط متوافق محفوظ.');}} label={<>تحميل الربط</>} /><LinkButton type="button" onClick={()=>{deleteMapping(userId,kind);setMessage('اتمسح الربط المحفوظ.');}}>مسح المحفوظ</LinkButton></div></>}
-    </fieldset>;})}{message&&<p role="status">{message}</p>}</section>;
+    </fieldset>;})}{message&&<p role="status">{message}</p>}</Panel>;
 }
 
 import { useEffect, useRef } from 'react';
@@ -95,21 +96,21 @@ export default function Wizard({userId}:{userId:string}){
   });
   return <ScreenContainer as="div" className="import-screen" width="wide">{confirmNode}
     <p className="hint">الملف بيتقري على جهازك بس. السيستم بيستقبل الصفوف المحولة بعد موافقتك. استخدم نسخة Values Only بدون بيانات محذوفة أو معادلات.</p>
-    <section className="card"><h3>1. اختيار ملف Excel</h3><p className="hint">الحد الأقصى: 10 ميجا / 5,000 صف / 100 عمود. الاستيراد ممكن يستغرق وقت طويل حسب عدد المهام المجدولة.</p>
+    <Panel ><h3>1. اختيار ملف Excel</h3><p className="hint">الحد الأقصى: 10 ميجا / 5,000 صف / 100 عمود. الاستيراد ممكن يستغرق وقت طويل حسب عدد المهام المجدولة.</p>
     <FileField label="ملف Excel" accept=".xlsx" disabled={busy||locked} onFile={file=>{clearInput();setReport(null);void operation(async signal=>{const result=await readWorkbook(file,signal);if(!signal.aborted)setSheets(result);});}}/>
     {sheets.length>0&&<p role="status">اتقرت {sheets.length} شيت.</p>}
     {busy&&<ActionButton shape="legacy" reasonVisible={false} onClick={stop} label={<>إيقاف ومسح الملف من الواجهة</>} />}
     {busy&&<p role="status">جارٍ التنفيذ… السيستم بيعالج الصفوف على دفعات كل خمس دقايق تقريبًا، والتقرير بيتحدث أول بأول. الزرار مقفول لحد ما الجلسة تخلص. لو قفلت الصفحة، السيستم بيكمّل الجلسة لوحده بعد ما كل الصفوف تتعالج.</p>}
     {error&&<p className="error" role="alert" dir="ltr">{safeError(new Error(error))}</p>}
-    {uncertainCreate&&<p className="error">نتيجة إنشاء الجلسة مش مؤكدة. متبدأش استيراد جديد قبل مراجعة الإدارة. مفيش إعادة تلقائية.</p>}</section>
+    {uncertainCreate&&<p className="error">نتيجة إنشاء الجلسة مش مؤكدة. متبدأش استيراد جديد قبل مراجعة الإدارة. مفيش إعادة تلقائية.</p>}</Panel>
     {!!sheets.length&&!locked&&!busy&&<><MappingEditor sheets={sheets} selections={selections} userId={userId} onChange={v=>{invalidate();setSelections(v);}}/><ActionButton shape="legacy" reasonVisible={false} onClick={()=>{invalidate();setPreview(buildPreview(sheets,selections));previewStep.openPanel('preview');}} label={<>معاينة</>} /></>}
     {previewStep.open&&preview&&<><fieldset disabled={busy||locked} className="import-fieldset"><ImportPreview key={revision.current} preview={preview} confirmed={confirmed} allowRejected={allowRejected} onAllow={v=>{setAllowRejected(v);setConfirmed(false);confirmedRevision.current=-1;}} onConfirm={v=>{setConfirmed(v);confirmedRevision.current=v?revision.current:-1;}}/></fieldset>
     <ActionButton shape="legacy" reasonVisible={false} label={session?'استكمال نفس الجلسة':'تنفيذ الاستيراد'} action={{ visible: true, allowed: !(busy||!confirmed||uncertainCreate) }} onClick={start} /></>}
-    <section className="card"><h3>4. التقرير الدائم</h3><p className="hint">احتفظ برقم الجلسة في مكان آمن. إعادة فتح التقرير مش بتكمّل إرسال ملف مقفول أو ملغي.</p>
+    <Panel ><h3>4. التقرير الدائم</h3><p className="hint">احتفظ برقم الجلسة في مكان آمن. إعادة فتح التقرير مش بتكمّل إرسال ملف مقفول أو ملغي.</p>
     {session?<p>رقم الاستيراد: <code dir="ltr">{session}</code></p>:<><TextField label="رقم الاستيراد" dir="ltr" value={lookup} disabled={busy||!!preview} reason={busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : preview ? 'فيه معاينة مفتوحة — اقفلها الأول عشان تغيّر رقم الاستيراد.' : null} onChange={v=>{setLookup(v);setLookupError('');}} maxLength={80} />{lookupError&&<p className="error" role="alert">{lookupError}</p>}</>}
     {/* B8-12: أول شرط ناقص بس. */}
     {reportReason && <DisabledReason id="import-report-reason">{reportReason}</DisabledReason>}
-    <div className="import-actions"><ActionButton shape="legacy" reasonVisible={false} label="فتح / تحديث التقرير" action={{ visible: true, allowed: !(busy||(!session&&!validImportId(lookup.trim()))||(!session&&!!preview)) }} onClick={()=>fetchReport()} /><LinkButton disabled={busy||uncertainCreate} onClick={clearAll}>مسح الشاشة وبدء جلسة جديدة</LinkButton></div></section>
+    <div className="import-actions"><ActionButton shape="legacy" reasonVisible={false} label="فتح / تحديث التقرير" action={{ visible: true, allowed: !(busy||(!session&&!validImportId(lookup.trim()))||(!session&&!!preview)) }} onClick={()=>fetchReport()} /><LinkButton disabled={busy||uncertainCreate} onClick={clearAll}>مسح الشاشة وبدء جلسة جديدة</LinkButton></div></Panel>
     {report&&<ImportReport report={report} busy={busy} onNext={()=>{if(report.next)fetchReport(report.next);}} onRefresh={()=>fetchReport()}/>}
   </ScreenContainer>;
 }

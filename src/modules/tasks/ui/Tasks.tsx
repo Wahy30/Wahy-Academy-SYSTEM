@@ -1,4 +1,5 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+import { Panel } from '../../../web/ui/Panel';
 import { useRef, useState } from 'react';
 import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
 import { ResumeAfterReview } from '../../../web/ui/actions/ResumeAfterReview';
@@ -111,7 +112,7 @@ function TaskDetail({me,id,onBack,onOpenFamily}:{me:Me;id:string;onBack:()=>void
     {resource.status==='ready'&&(()=>{
       const row=resource.data,writable=canChangeTask(me,row);
       return <>
-        <section className="card">
+        <Panel >
           <div className="screen-heading"><h3>{taskLabel(row)}</h3><StatusBadge tone={TASK_TONES[row.status]}>{statusLabels[row.status]}</StatusBadge></div>
           <dl className="sales-details">
             <div><dt>الأسرة</dt><dd>{familyName(row)}</dd></div>
@@ -128,14 +129,14 @@ function TaskDetail({me,id,onBack,onOpenFamily}:{me:Me;id:string;onBack:()=>void
             <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} onClick={()=>{setAction('reschedule');actionPanel.openPanel('reschedule');}} label={<>إعادة الجدولة</>} />
             <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} onClick={()=>{setAction('assign');actionPanel.openPanel('assign');}} label={<>تغيير المسؤول</>} />
           </div>:<p className="hint">{row.status==='open'?'التعديل مش متاح للمهمة دي أو لحسابك.':'المهمة مقفولة ومينفعش تتعدل.'}</p>}
-        </section>
+        </Panel>
         {writable&&actionPanel.open!==null&&action&&<TaskActionForm key={action+':'+row.version} me={me} row={row} action={action} busy={busy} onSubmit={c=>void submit(c)} onCancel={()=>{actionPanel.closePanel();setAction(null);}}/>}
-        {row.type_key==='followup'&&row.scope==='family'&&<section className="card" aria-label="دورة المتابعة المرجعية">
+        {row.type_key==='followup'&&row.scope==='family'&&<Panel aria-label="دورة المتابعة المرجعية">
           <h3>دورة المتابعة المرجعية</h3>
           <p className="hint">الأيام المحددة في خطة العمل، مش سجل تنفيذ الأسرة ولا مواعيد محجوزة.</p>
           <div className="task-cadence">{FOLLOWUP_DAYS.map(day=><div key={day}><span>اليوم</span><strong>{day}</strong></div>)}</div>
           <p className="hint">سجل تنفيذ الدورة ومواعيدها الفعلية: {unavailable}</p>
-        </section>}
+        </Panel>}
       </>;
     })()}
   </>;
@@ -174,7 +175,7 @@ function CreateTaskScreen({me,onCreated,onBack}:{me:Me;onCreated:(id:string)=>vo
   }
   return <>
     {message&&<ErrorState message={message}/>}
-    {needsReview&&<section className="card" aria-label="مراجعة طلب الإنشاء">
+    {needsReview&&<Panel aria-label="مراجعة طلب الإنشاء">
       <h3>مراجعة طلب الإنشاء</h3>
       <p>ممكن تكون المهمة اتعملت فعلاً. بيانات الطلب ومفتاحه محفوظين في الشاشة الحالية لمنع إنشاء مهمة مكررة.</p>
       {!reviewing&&<ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(mutation.pending) }} onClick={()=>setReviewing(true)} label={<>مراجعة قائمة المهام</>} />}
@@ -186,7 +187,7 @@ function CreateTaskScreen({me,onCreated,onBack}:{me:Me;onCreated:(id:string)=>vo
         <ActionButton shape="legacy" reasonVisible={false} className="primary-action" label="راجعت القائمة، إعادة نفس الطلب" action={{ visible: true, allowed: !mutation.pending }} onClick={retry} />
       </>}
       <p className="hint">متعملش طلب جديد لنفس المهمة قبل ما تتأكد من نتيجة الطلب الحالي.</p>
-    </section>}
+    </Panel>}
     <TaskCreateForm me={me} busy={busy} onSubmit={submit} onCancel={onBack}/>
   </>;
 }

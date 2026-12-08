@@ -1,3 +1,4 @@
+import { Panel } from '../../../web/ui/Panel';
 import './billing.css';
 import { useEffect, useRef, useState } from 'react';
 import { errorText, type Me } from '../../../web/api';
@@ -43,7 +44,7 @@ export function StaffForm({ title, member, canEdit, busy, onSave, onCancel, onDi
     if (reason) { focusMissing(); return; }
     onSave({ display_label: linked ? undefined : d.name.trim(), job_title: d.job.trim() || null, phone: d.phone.trim() || null, hire_date: d.hire.trim() || null, active: d.active ? 1 : 0 });
   }
-  return <form ref={formRef} noValidate className="billing-form billing-panel" onSubmit={submit}>
+  return <Panel as="form" variant="billing" ref={formRef} noValidate className="billing-form" onSubmit={submit}>
     <fieldset disabled={!canEdit || busy}><legend>{title}</legend>
       <div className="billing-fields">
         <TextField label="اسم العامل" value={d.name} disabled={linked} maxLength={120} onChange={(v) => setD((s) => ({ ...s, name: v }))} />
@@ -58,7 +59,7 @@ export function StaffForm({ title, member, canEdit, busy, onSave, onCancel, onDi
         {onCancel && <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" action={{ visible: true, allowed: !(busy) }} label={<>إلغاء</>} onClick={onCancel} />}
       </div>
     </fieldset>
-  </form>;
+  </Panel>;
 }
 
 export function Staff({ me, onOpenPayroll }: { me: Me; onOpenPayroll?: () => void }) {

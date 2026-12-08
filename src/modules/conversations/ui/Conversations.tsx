@@ -1,4 +1,5 @@
 // المحادثات: «مستني رد» + المحادثة + الإرسال الفردي (بنفس حارس السيرفر) + مسودات المساعد واقتراح الأولوية.
+import { Panel } from '../../../web/ui/Panel';
 import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
 import { TextArea } from '../../../web/form';
 import { useState, type FormEvent } from 'react';
@@ -65,8 +66,8 @@ export function ThreadView({ me, familyId, onClose, onOpenFamily }: { me: Me; fa
   const { act, busy, Feedback } = useAct(refresh);
   const [text, setText] = useState(''), [tpl, setTpl] = useState(''), [usedDraft, setUsedDraft] = useState<string | null>(null);
   const writable = can(me, 'families.write');
-  if (resource.status === 'loading') return <section className="card"><LoadingState /></section>;
-  if (resource.status === 'error') return <section className="card"><ErrorState message={resource.message} retry={reload} /></section>;
+  if (resource.status === 'loading') return <Panel ><LoadingState /></Panel>;
+  if (resource.status === 'error') return <Panel ><ErrorState message={resource.message} retry={reload} /></Panel>;
   if (resource.status !== 'ready') return null;
   const t = resource.data, base = '/conversations/' + encodeURIComponent(familyId);
   const tplList = templates.resource.status === 'ready' ? items(templates.resource.data) : [];
@@ -81,7 +82,7 @@ export function ThreadView({ me, familyId, onClose, onOpenFamily }: { me: Me; fa
   }
   const aiOn = ai.resource.status === 'ready' && ai.resource.data.enabled;
   const draftList = drafts.resource.status === 'ready' ? items(drafts.resource.data) : [];
-  return <section className="card convo-thread" aria-labelledby="thread-h">
+  return <Panel className="convo-thread" aria-labelledby="thread-h">
     <div className="screen-heading"><div><h3 id="thread-h"><NameText>{t.family.parent_name}</NameText></h3>
       {t.phone && <bdi dir="ltr" className="hint">{t.phone}</bdi>} {t.family.contact_opt_out && <StatusBadge tone="neutral">عدم التواصل</StatusBadge>}
       <p className="hint">{t.window_open ? `نافذة الرد مفتوحة لحد ${formatInstant(t.window?.window_72h_until && t.window.window_72h_until > (t.window.window_24h_until ?? '') ? t.window.window_72h_until : t.window?.window_24h_until)}` : 'نافذة الرد مقفولة: قوالب بس.'}{t.us_number && ' · رقم أمريكي: ممنوع القوالب التسويقية برّا نافذة الرد.'}</p></div>
@@ -118,5 +119,5 @@ export function ThreadView({ me, familyId, onClose, onOpenFamily }: { me: Me; fa
       </div>}
     </>}
     <Feedback />
-  </section>;
+  </Panel>;
 }

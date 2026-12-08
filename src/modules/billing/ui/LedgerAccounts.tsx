@@ -1,4 +1,5 @@
 // Financial account catalog screen (master plan M6). Owner only. Accounts are added or switched off, never deleted.
+import { Panel } from '../../../web/ui/Panel';
 import './billing.css';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { browserSearchKey } from '../../../shared/search';
@@ -47,7 +48,7 @@ export function LedgerAccounts({ me }: { me: Me }) {
   return <ScreenContainer className="billing-screen" width="reading">
     <PageHeader><p className="billing-intro">الحسابات اللي الفلوس بتتحرك فيها (نقدية، بنك، بوابة دفع، محافظ). مفيش حذف: الحساب بيتوقف بس، وحركاته القديمة تفضل. الإضافة والإيقاف للمالك بس.</p></PageHeader>
     {notice && <FormNotices items={[{ key: 'notice', tone: 'neutral', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
-    <section className="billing-panel" aria-label="الحسابات">
+    <Panel variant="billing" aria-label="الحسابات">
       <Result resource={resource} reload={reload}>{(r) => { const needle = browserSearchKey(q); const rows = needle === '' ? r.accounts : r.accounts.filter((a) => browserSearchKey((a.number ?? '') + ' ' + (a.label ?? '')).includes(needle)); return <ListView label="شجرة الحسابات" rows={rows} rowKey={a=>a.account_id} tableLayout="plain" tableAdapter={Table} empty={<EmptyState message="مفيش حسابات على البحث ده."/>} columns={[
         {key:'number',label:'الرقم',headerScope:'col',dir:'ltr',render:a=>a.number ?? 'مش متاح'},
         {key:'name',label:'الاسم',headerScope:'col',render:a=>a.label && a.label.trim() ? a.label : 'مش متاح'},
@@ -55,9 +56,9 @@ export function LedgerAccounts({ me }: { me: Me }) {
         {key:'status',label:'الحالة',headerScope:'col',render:a=>a.active ? 'نشط' : 'مش نشط'},
         {key:'action',label:'',headerScope:'col',render:a=>owner ? <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" action={{ visible: true, allowed: !(busy) }} label={<>{a.active ? 'إيقاف' : 'تشغيل'}</>} onClick={() => void toggle(a)} /> : null}
       ]}/>; }}</Result>
-    </section>
+    </Panel>
     {!owner && <p className="hint" role="note">إضافة حساب أو إيقافه للمالك بس.</p>}
-    {owner && <section className="billing-panel" aria-label="إضافة حساب">
+    {owner && <Panel variant="billing" aria-label="إضافة حساب">
       <h3>إضافة حساب</h3>
       <div className="billing-fields">
         <TextField label="الرقم المحاسبي (٤ أرقام إنجليزي، فريد)" dir="ltr" inputMode="numeric" value={num} onChange={(v) => setNum(v.replace(/\s+/g, ''))} placeholder="1110" />
@@ -69,6 +70,6 @@ export function LedgerAccounts({ me }: { me: Me }) {
       {code !== '' && !validCode(code) && <FormNotices items={[{ key: 'bad-code', tone: 'neutral', role: 'alert', content: 'الكود حروف إنجليزي صغيرة وأرقام و_ بس.' }]} />}
       {why !== '' && <p className="hint" role="status">الزر مقفول: {why}</p>}
       <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || !canAdd) }} onClick={() => void create()} label={<>إضافة</>} />
-    </section>}
+    </Panel>}
   </ScreenContainer>;
 }

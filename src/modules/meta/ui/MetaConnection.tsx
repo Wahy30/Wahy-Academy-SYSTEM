@@ -1,5 +1,6 @@
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+import { Panel } from '../../../web/ui/Panel';
 import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
 import { ResumeAfterReview } from '../../../web/ui/actions/ResumeAfterReview';
 import { useState,type FormEvent } from 'react';
@@ -38,7 +39,7 @@ export function MetaConnection(){
     void act('POST',path,{account_id,access_token},'اتحفظت بيانات الربط. اختبر الاتصال قبل السحب.');
   }
   const refresh=()=>{setMessage(null);reload();};
-  return <section className="card meta-connection" dir="rtl" aria-labelledby="meta-connection-title">
+  return <Panel className="meta-connection" dir="rtl" aria-labelledby="meta-connection-title">
     <header className="meta-connection-header"><div><h3 id="meta-connection-title">ربط إعلانات Meta</h3><p className="hint">سحب صرف الحساب الدولاري يوميًا · قراءة بس</p></div>{data&&<StatusBadge tone={data.configured===true?'success':'neutral'}>{data.configured===true?'اتحفظ الربط':'مش مربوط'}</StatusBadge>}</header>
     {resource.status==='loading'&&<LoadingState/>}{resource.status==='error'&&<ErrorState message={resource.message} retry={refresh}/>}
     {data&&<><dl className="meta-connection-status"><div><dt>الاتصال</dt><dd>{label(connectionLabels,data.connection_status)}</dd></div><div><dt>السحب اليومي</dt><dd>{label(pullLabels,data.pull_status)}</dd></div></dl>
@@ -56,5 +57,5 @@ export function MetaConnection(){
     {message&&<p role="status" className="note">{message}</p>}{mutation.message&&<p role="alert" className="error">{mutation.message}</p>}
     {mutation.uncertain&&data&&<ResumeAfterReview kind="retry" busy={mutation.pending} onResume={()=>{mutation.resetAfterReview();setMessage(null);}}/>}
     <p className="hint">اختبار الخدمة الحقيقية هيتعمل في مرحلة النشر.</p>
-  </section>;
+  </Panel>;
 }

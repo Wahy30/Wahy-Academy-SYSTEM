@@ -1,5 +1,6 @@
 // شاشة الإعدادات مقسومة أقسام (تابات) بدل صفحة طويلة واحدة. كل قسم بيظهر بس للدور اللي يقدر يستخدمه،
 // وكل قسم بيحفظ لوحده زي ما هو (مفيش «حفظ الكل» — كل إعداد ليه سبب وسجل في audit_log).
+import { Panel } from '../../../web/ui/Panel';
 import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
 import { clearLabelCache } from '../../../web/labels';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -82,8 +83,8 @@ export function Settings({ canEdit, canManageMeta = false, canImportOldChats = f
         {active === 'stages' && <StageLabels canEdit={canEdit} />}
         {active === 'academy' && <AcademySettings canEdit={canManageMeta} />}
         {active === 'operations' && me && <>
-          <section className="config-panel" aria-labelledby="sub-settings-h"><h3 id="sub-settings-h">الاشتراكات</h3><ConfigGroup me={me} group="subscription" /></section>
-          <section className="config-panel" aria-labelledby="p2-settings-h"><h3 id="p2-settings-h">المحادثات والمتابعة والمساعد الذكي</h3><ConfigGroup me={me} group="crm_sales" /><ConfigGroup me={me} group="academic" /><ConfigGroup me={me} group="integrations" /></section>
+          <Panel variant="config" aria-labelledby="sub-settings-h"><h3 id="sub-settings-h">الاشتراكات</h3><ConfigGroup me={me} group="subscription" /></Panel>
+          <Panel variant="config" aria-labelledby="p2-settings-h"><h3 id="p2-settings-h">المحادثات والمتابعة والمساعد الذكي</h3><ConfigGroup me={me} group="crm_sales" /><ConfigGroup me={me} group="academic" /><ConfigGroup me={me} group="integrations" /></Panel>
         </>}
         {active === 'templates' && <><Templates /><PreapprovedMessages /><EmailTemplates /></>}
         {active === 'integrations' && canManageMeta && <>
@@ -130,7 +131,7 @@ function StageLabels({ canEdit }: { canEdit: boolean }) {
   };
 
   return (
-    <section className="config-panel" aria-labelledby="stage-labels-h">
+    <Panel variant="config" aria-labelledby="stage-labels-h">
       <h3 id="stage-labels-h">أسماء المراحل</h3>
       <p className="hint">تغيير الاسم المعروض مبيغيرش المفتاح ولا أي منطق. التقارير والربط الخارجي بالمفتاح.</p>
       {msg && <p role={msg.ok ? 'status' : 'alert'} className="note">{msg.text}</p>}
@@ -145,6 +146,6 @@ function StageLabels({ canEdit }: { canEdit: boolean }) {
                   <ActionButton shape="legacy" reasonVisible={false} label={saving === l.key ? 'جارٍ الحفظ…' : 'حفظ'} action={{ visible: true, allowed: !(saving !== null || !draft[l.key]?.trim()) }} onClick={() => void save(l.key)} />
                 )}</>}
       ]}/>}
-    </section>
+    </Panel>
   );
 }

@@ -1,6 +1,7 @@
 // لوحة المالك (شكل Stitch الكثيف — قرار أحمد 30 نوفمبر 2026). القاعدة: كل رقم هنا جاي من نفس دالة التحميل ونفس الفلاتر الافتراضية
 // اللي بتستخدمها شاشة التفاصيل بتاعته، ومن غير أي حساب منفصل — فالرقم هنا = الرقم اللي هتلاقيه لما تفتح بطاقة الأسرة.
 // أي حاجة السيستم مبيغذيهاش لسه بتظهر في «مؤشرات لسه مش متاحة» من غير أرقام.
+import { Panel } from './ui/Panel';
 import { ActionButton } from './ui/actions/ActionButton';
 import './ownerDashboard.css';
 import type { ReactNode } from 'react';
@@ -64,8 +65,8 @@ function Kpi<T>({ id, label, sub, r, value, open, tone, why }: { id: string; lab
       <span className="kpi-sub">{reason ?? sub}</span></span>
   </>} />;
 }
-function Panel({ title, hint, action, children, id }: { title: string; hint?: string; action?: ReactNode; children: ReactNode; id: string }) {
-  return <section className="dash-panel" aria-labelledby={id}><header><div><h3 id={id}>{title}</h3>{hint && <p className="hint">{hint}</p>}</div>{action}</header>{children}</section>;
+function DashPanel({ title, hint, action, children, id }: { title: string; hint?: string; action?: ReactNode; children: ReactNode; id: string }) {
+  return <Panel variant="dash" title={title} titleId={id} hint={hint || undefined} action={action}>{children}</Panel>;
 }
 const HEALTH: Record<HealthStatus, string> = { ok: 'سليم', stale: 'متأخر', failed: 'فيه فشل', unknown: 'مش معروف' };
 
@@ -110,39 +111,39 @@ export function OwnerDashboard({ me, onNavigate }: { me: Me; onNavigate: Nav }) 
     </section>
 
     <div className="dash-grid">
-      {revenueOk && <Panel id="dash-revenue-h" title="الإيراد الشهري" hint="صافي المقبوض (بعد المردود) بتاريخ الدفع · آخر 12 شهر بتوقيت القاهرة · كل عملة لوحدها. تقارير الحسابات بتعرض أرقام تانية: الميزان بالمقبوض قبل العكسيات، والأرباح والخسائر بتاريخ إصدار الفاتورة.">
+      {revenueOk && <DashPanel id="dash-revenue-h" title="الإيراد الشهري" hint="صافي المقبوض (بعد المردود) بتاريخ الدفع · آخر 12 شهر بتوقيت القاهرة · كل عملة لوحدها. تقارير الحسابات بتعرض أرقام تانية: الميزان بالمقبوض قبل العكسيات، والأرباح والخسائر بتاريخ إصدار الفاتورة.">
         <ResourceResult resource={revenue.resource} reload={revenue.reload}>{d => <RevenueSeriesChart series={d} />}</ResourceResult>
-      </Panel>}
+      </DashPanel>}
 
-      {reports && <Panel id="dash-funnel-h" title="قمع التحويل" hint={`بأساس أول محادثة: أسر أول محادثة لها وقعت في الفترة، وكام وصلت لكل مرحلة${formatDate(range.from, '') && formatDate(range.to, '') ? ` · من ${formatDate(range.from)} لحد ${formatDate(range.to)} (مش شامل)` : ''}`} action={<LinkButton type="button" onClick={() => onNavigate('reports', { tab: 'funnel', basis: 'first_conversation' })}>التفاصيل</LinkButton>}>
+      {reports && <DashPanel id="dash-funnel-h" title="قمع التحويل" hint={`بأساس أول محادثة: أسر أول محادثة لها وقعت في الفترة، وكام وصلت لكل مرحلة${formatDate(range.from, '') && formatDate(range.to, '') ? ` · من ${formatDate(range.from)} لحد ${formatDate(range.to)} (مش شامل)` : ''}`} action={<LinkButton type="button" onClick={() => onNavigate('reports', { tab: 'funnel', basis: 'first_conversation' })}>التفاصيل</LinkButton>}>
         <ResourceResult resource={funnel.resource} reload={funnel.reload}>{f => !f.available ? <FormNotices items={[{ key: 'reports-status', tone: 'reports', role: 'status', content: <>ملخص الفترة دي لسه بيتحسب. الأرقام مش متاحة، مش صفر.</> }]} />
           : <FunnelChart funnel={f} stageName={k => STAGE_DEFAULT_LABELS[k]} />}</ResourceResult>
-      </Panel>}
+      </DashPanel>}
 
-      {tasks && <Panel id="dash-tasks-h" title="مهام عاجلة" hint="أول المهام المفتوحة، بنفس ترتيب شاشة المهام" action={<LinkButton type="button" onClick={() => onNavigate('tasks')}>كل المهام</LinkButton>}>
+      {tasks && <DashPanel id="dash-tasks-h" title="مهام عاجلة" hint="أول المهام المفتوحة، بنفس ترتيب شاشة المهام" action={<LinkButton type="button" onClick={() => onNavigate('tasks')}>كل المهام</LinkButton>}>
         <ResourceResult resource={openTasks.resource} reload={openTasks.reload}>{d => d.rows.length === 0 ? <EmptyState message="مفيش مهام مفتوحة." /> :
           <><ul className="dash-list">{d.rows.slice(0, 6).map(t => <li key={t.id} className={Date.parse(t.due_at) < Date.now() ? 'late' : undefined}><strong>{taskLabel(t)}</strong><span>{Date.parse(t.due_at) < Date.now() ? 'متأخرة · ' : ''}{formatInstant(t.due_at)}</span></li>)}</ul>{d.rows.length > 6 && <p className="hint" data-showing>بيعرض أول 6 من {numberText(d.total ?? d.rows.length)}{d.next_cursor ? '+' : ''} مهمة.</p>}</>}</ResourceResult>
-      </Panel>}
+      </DashPanel>}
 
-      {subs && <Panel id="dash-paused-h" title="اشتراكات محتاجة متابعة" hint="الاشتراكات الموقوفة مؤقتًا: ميعاد الرجوع بتوقيت القاهرة، ومنطقة الجدول جنبه" action={<LinkButton type="button" onClick={() => onNavigate('subscriptions', { status: 'paused' })}>التفاصيل</LinkButton>}>
+      {subs && <DashPanel id="dash-paused-h" title="اشتراكات محتاجة متابعة" hint="الاشتراكات الموقوفة مؤقتًا: ميعاد الرجوع بتوقيت القاهرة، ومنطقة الجدول جنبه" action={<LinkButton type="button" onClick={() => onNavigate('subscriptions', { status: 'paused' })}>التفاصيل</LinkButton>}>
         <ResourceResult resource={paused.resource} reload={paused.reload}>{d => d.rows.length === 0 ? <EmptyState message="مفيش اشتراكات موقوفة مؤقتًا." /> :
           <><ListView label="اشتراكات محتاجة متابعة" rows={d.rows.slice(0, 8)} rowKey={r=>r.id} tableLayout="plain" columns={[
             {key:'family',label:'الأسرة',render:r=><bdi>{dir.family(r.family_id)?.parent_name ?? 'أسرة بدون اسم'}</bdi>},{key:'child',label:'الطفل',render:r=><bdi>{dir.child(r.family_id,r.child_id) ?? 'طفل بدون اسم'}</bdi>},
             {key:'zone',label:'منطقة الجدول',dir:'ltr',render:r=>r.schedule_tz || 'مش محدد'},{key:'return',label:'الرجوع المتوقع',render:r=>formatDate(r.pause_return_date,'مش محدد')},{key:'amount',label:'المتفق عليه',render:r=>r.agreed_amount !== undefined && r.currency ? <Money amount={r.agreed_amount} currency={r.currency}/> : 'مش محدد'}
           ]}/>{(d.total ?? d.rows.length)>8 && <p className="hint" data-showing>بيعرض أول {Math.min(8,d.rows.length)} من {numberText(d.total ?? d.rows.length)}{d.total === undefined && d.limitReached ? '+' : ''} اشتراك.</p>}</>}</ResourceResult>
-      </Panel>}
+      </DashPanel>}
 
-      {health && <Panel id="dash-health-h" title="تنبيهات السيستم" hint="المهام المجدولة والأحداث" action={<LinkButton type="button" onClick={() => onNavigate('systemHealth')}>صحة السيستم</LinkButton>}>
+      {health && <DashPanel id="dash-health-h" title="تنبيهات السيستم" hint="المهام المجدولة والأحداث" action={<LinkButton type="button" onClick={() => onNavigate('systemHealth')}>صحة السيستم</LinkButton>}>
         <ResourceResult resource={sys.resource} reload={sys.reload}>{h => <ul className="dash-list dash-health">
           {([['المهام الدورية (كل 5 دقايق)', h.cron.every5m.status, HEALTH[h.cron.every5m.status]], ['المهام اليومية', h.cron.daily.status, HEALTH[h.cron.daily.status]], ['الأحداث', h.events.status, HEALTH[h.events.status]], ['المهام المجدولة', h.jobs.status, HEALTH[h.jobs.status]], ['الأرقام اليومية', h.dailyStats.status, HEALTH[h.dailyStats.status]], ['تنبيهات مفتوحة', h.alerts.status, h.alerts.status === 'ok' ? 'سليم' : 'محتاج متابعة']] as [string, HealthStatus, string][]).map(([l, s, label]) =>
             <li key={l} className={'h-' + s}><strong>{l}</strong><span>{label}</span></li>)}
           {h.events.failed !== null && h.events.failed > 0 && <li className="h-failed"><strong>أحداث فشلت نهائيًا</strong><span>{numberText(h.events.failed)}</span></li>}
         </ul>}</ResourceResult>
-      </Panel>}
+      </DashPanel>}
 
-      <Panel id="dash-gaps-h" title="مؤشرات لسه مش متاحة" hint="موجودة في التصميم، بس السيستم مبيطلعهاش برقم حقيقي لسه، فمش بنعرض أرقام ليها.">
+      <DashPanel id="dash-gaps-h" title="مؤشرات لسه مش متاحة" hint="موجودة في التصميم، بس السيستم مبيطلعهاش برقم حقيقي لسه، فمش بنعرض أرقام ليها.">
         <ul className="dash-gaps">{DASHBOARD_GAPS.map(g => <li key={g.label}><strong>{g.label}</strong><span>{g.why}</span></li>)}</ul>
-      </Panel>
+      </DashPanel>
     </div>
   </div>;
 }

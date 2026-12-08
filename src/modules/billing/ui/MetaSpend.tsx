@@ -1,3 +1,4 @@
+import { Panel } from '../../../web/ui/Panel';
 import { useState, type FormEvent } from 'react';
 import { META_SPEND_MAX_DAYS, validMetaSpendPeriod, type MetaConnectionStatus, type MetaSpendPeriod } from '../../../contracts/meta-connection';
 import { api } from '../../../web/api';
@@ -86,7 +87,7 @@ export function MetaSpend() {
   const enabled = data?.connection_status === 'connected' &&
     !['deployment pending', 'blocked: accounting cutover'].includes(data.pull_status);
 
-  return <section className="billing-panel">
+  return <Panel variant="billing" >
     <header className="billing-panel-heading">
       <h3>الصرف المسحوب من Meta</h3>
       <p>الحساب الدولاري. السحب اليومي يحفظ الصرف عن اليوم المكتمل بتوقيت الحساب الإعلاني.</p>
@@ -117,7 +118,7 @@ export function MetaSpend() {
         <div key={day.date}><dt>{formatDate(day.date)}</dt><dd><Money amount={day.spend} currency="USD"/></dd></div>
       )}</dl> : <EmptyState className="" message={`لسه مفيش صرف محفوظ من السحب اليومي.`} />}
     </>}
-  </section>;
+  </Panel>;
 }
 
 export function AddManualAdAccount({onAdded, reload}: {

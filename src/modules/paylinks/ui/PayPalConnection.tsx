@@ -1,4 +1,5 @@
 // المرحلة 4: ربط PayPal من الإعدادات (قاعدة v2.3) — للمالك بس. القيم السرية مبترجعش للشاشة أبدًا.
+import { Panel } from '../../../web/ui/Panel';
 import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
 import '../../../shared/ui/config.css'; // عناصر الإعدادات المشتركة (G): من غير اعتماد على ستايل الفواتير
 import { useState } from 'react';
@@ -26,7 +27,7 @@ export function PayPalConnection() {
     await api('POST', '/paylinks/connection', body);
     setSecret(''); setClientId(''); setNotice({ ok: true, text: 'اتحفظ.' });
   });
-  return <section className="config-card" aria-labelledby="paypal-h">
+  return <Panel variant="config-card" aria-labelledby="paypal-h">
     <h3 id="paypal-h">روابط الدفع (PayPal)</h3>
     <p className="hint">السيستم بيعمل فاتورة PayPal برابط دفع لفاتورة الدولار. لما PayPal يأكد إن الفلوس وصلت، بتظهر «طلب دفعة» في شاشة طلبات الدفع وتأكدها الإدارة بنفسها. مفيش بيانات بطاقة بتعدي على السيستم.</p>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
@@ -49,5 +50,5 @@ export function PayPalConnection() {
       <ActionButton shape="legacy" reasonVisible={false} className="config-secondary" label="فك الربط" action={{ visible: true, allowed: !(busy) }} onClick={() => void act(async () => { await api('DELETE', '/paylinks/connection'); setNotice({ ok: true, text: 'اتفك الربط.' }); })} />
     </div>}
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="config-callout">{notice.text}</p>}
-  </section>;
+  </Panel>;
 }

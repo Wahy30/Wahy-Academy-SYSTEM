@@ -1,4 +1,5 @@
 // ربط ميتا CAPI والجماهير من شاشة الإعدادات (قاعدة v2.3): للمالك بس، التوكن write-only ومشفر، والاختبار/الإرسال jobs بعد الطلب.
+import { Panel } from '../../../web/ui/Panel';
 import { ActionButton } from '../../../web/ui/actions/ActionButton';
 import { useState, type FormEvent } from 'react';
 import { api } from '../../../web/api';
@@ -44,7 +45,7 @@ export function MetaCapi() {
     setToken('');
     void act('POST', path, body, 'اتحفظ. اختبر الاتصال.').then(() => setF({}));
   }
-  return <section className="card meta-connection" dir="rtl" aria-labelledby="capi-title">
+  return <Panel className="meta-connection" dir="rtl" aria-labelledby="capi-title">
     <header className="meta-connection-header"><div><h3 id="capi-title">ميتا: ربط التحويلات والجماهير</h3><p className="hint">بيتبعت لميتا: عميل مؤهل، تجربة محجوزة، تجربة حضرت، ودفع بقيمته. رقم وإيميل ولي الأمر بس ومشفرين. مفيش أي بيانات عن الطفل.</p></div>{d && <StatusBadge tone={d.capi_enabled ? 'success' : d.configured ? 'warning' : 'neutral'}>{d.capi_enabled ? 'الإرسال شغال' : d.configured ? 'محفوظ (الإرسال مقفول)' : 'مش مربوط'}</StatusBadge>}</header>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {d && <>
@@ -80,5 +81,5 @@ export function MetaCapi() {
       <p className="hint">الجماهير: اعمل جمهورين «Custom audience» من نوع «Customer list» فاضيين في Ads Manager وحط أرقامهم هنا. السيستم بيحدثهم كل يوم اتنين (وبالزرار)، ومش بيبعت أي أسرة طلبت عدم التواصل. المشابه 1% بيتعمل مرة من Ads Manager على جمهور «اللي دفعوا».</p>
     </>}
     <Feedback />
-  </section>;
+  </Panel>;
 }

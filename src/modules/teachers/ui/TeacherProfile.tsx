@@ -1,3 +1,4 @@
+import { Panel } from '../../../web/ui/Panel';
 import { useState } from 'react';
 import type { Me } from '../../../web/api';
 import { FormViewLayout, FormSheet } from '../../../web/form';
@@ -23,9 +24,9 @@ export function TeacherProfile({me,profile,labels,busy,onSave,onSlotSave,onSlotD
   const editing=panel.open==='edit',suspending=panel.open==='suspend';
   async function askDiscard(){if(await ask({title:'فيه تعديل مش محفوظ',body:'لو رجعت دلوقتي، اللي كتبته في ملف المدرس هيتلغي.',confirmLabel:'سيب التعديل'}))panel.closePanel();}
   const t=profile.teacher,write=writeTeachers(me),availability=writeAvailability(me,t);
-  return <FormViewLayout><FormSheet>{dialogNode}<section className="card"><div className="screen-heading"><div><h3><NameText>{t.name}</NameText></h3><StatusBadge tone={t.active?'success':'neutral'}>{t.active?'نشط':'مش نشط'}</StatusBadge></div><div className="screen-actions">{write&&<ActionButton shape="legacy" reasonVisible={false} className="primary-action" action={{ visible: true, allowed: !(busy||editing||suspending) }} label={<>تعديل الملف</>} onClick={()=>panel.openPanel('edit')} />}{write&&t.active&&<LinkButton type="button" disabled={busy||editing||suspending} onClick={()=>panel.openPanel('suspend')}>تعليق الطوارئ</LinkButton>}</div></div>
+  return <FormViewLayout><FormSheet>{dialogNode}<Panel ><div className="screen-heading"><div><h3><NameText>{t.name}</NameText></h3><StatusBadge tone={t.active?'success':'neutral'}>{t.active?'نشط':'مش نشط'}</StatusBadge></div><div className="screen-actions">{write&&<ActionButton shape="legacy" reasonVisible={false} className="primary-action" action={{ visible: true, allowed: !(busy||editing||suspending) }} label={<>تعديل الملف</>} onClick={()=>panel.openPanel('edit')} />}{write&&t.active&&<LinkButton type="button" disabled={busy||editing||suspending} onClick={()=>panel.openPanel('suspend')}>تعليق الطوارئ</LinkButton>}</div></div>
     <dl className="coordination-details"><dt>النوع</dt><dd>{labelFor(labels.teacher_genders,t.gender)}</dd>{t.subjects.length>0&&<><dt>المواد</dt><dd>{t.subjects.map(k=>labelFor(labels.teacher_subjects,k)).join('، ')}</dd></>}{t.languages.length>0&&<><dt>اللغات</dt><dd>{t.languages.map(k=>labelFor(labels.teacher_languages,k)).join('، ')}</dd></>}<dt>الحد الأسبوعي</dt><dd>{t.max_weekly_minutes} دقيقة</dd><dt>الحساب</dt><dd>{t.user_id?'مرتبط':'غير مرتبط'}</dd></dl>
-    {!t.active&&!write&&<p className="hint">الملف مش نشط. سبب الإيقاف وسجل التعليق متاحين للإدارة.</p>}</section>
+    {!t.active&&!write&&<p className="hint">الملف مش نشط. سبب الإيقاف وسجل التعليق متاحين للإدارة.</p>}</Panel>
     {write&&<SuspensionHistory me={me} teacherId={t.id} active={t.active} labels={labels}/>}
     {write&&editing&&<TeacherForm me={me} labels={labels} original={t} busy={busy} onSave={onSave} onCancel={()=>panel.closePanel()} onDirtyChange={setFormDirty}/>}
     {write&&t.active&&suspending&&<SuspendTeacherDialog teacher={t} labels={labels} busy={busy} onCancel={()=>panel.closePanel()} onSuspend={onSuspend}/>}

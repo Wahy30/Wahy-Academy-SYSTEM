@@ -1,3 +1,4 @@
+import { Panel } from '../../../web/ui/Panel';
 import { ActionButton } from '../../../web/ui/actions/ActionButton';
 import { normalizedText } from '../../../shared/text';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -100,7 +101,7 @@ export function FamilyForm({ me, labels, original, busy, onSave, onCancel, onDir
   // الكومبوننت بيعمل تقرير عن مشكلة النطاق، والشاشة بتسيب رسالتها في الحالة دي عشان مايبقاش فيه رسالتين.
   const [boundIssue,setBoundIssue]=useState<string|null>(null);
   function submit(e: FormEvent) { e.preventDefault(); if(busy)return; if(issues.length){setInvalid(true);const first=issues[0]!.field;document.getElementById(first==='contacts'?'family-phone-0':'family-'+first)?.focus();return;} const body=buildFamilyBody(me,draft,labels,people,original); if(!body){setInvalid(true);return;} onSave(body); }
-  return <form className="card sales-form" onSubmit={submit} autoComplete="off" noValidate>
+  return <Panel as="form" className="sales-form" onSubmit={submit} autoComplete="off" noValidate>
     <h3>{original?'تعديل بيانات الأسرة':'إضافة أسرة'}</h3>
     {invalid&&<ErrorState message={issues.length?'فيه خانات لازم تتملى قبل الحفظ: '+issues.map(i=>i.label).join('، ')+'.':'فيه بيانات مش مقبولة. راجع الخانات وجرّب تاني.'}/>}
     <fieldset disabled={busy}><div className="sales-fields">
@@ -130,5 +131,5 @@ export function FamilyForm({ me, labels, original, busy, onSave, onCancel, onDir
       <RadioField label="الرقم الأساسي" name="primary-contact" value={String(draft.primary)} options={draft.contacts.map((_,i)=>({value:String(i),label:'رقم التواصل '+(i+1)}))} onChange={v=>change('primary',Number(v))}/>
       {draft.contacts.length<5&&<LinkButton type="button" onClick={()=>change('contacts',[...draft.contacts,blankPhone()])}>إضافة رقم آخر</LinkButton>}</section>}
     </fieldset><div className="screen-actions"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} className="primary-action" type="submit" label={<>حفظ الأسرة</>} /><LinkButton type="button" disabled={busy} onClick={onCancel}>إلغاء</LinkButton></div><p className="hint">الخانات اللي عليها * لازم تتملى.</p>
-  </form>;
+  </Panel>;
 }

@@ -1,3 +1,4 @@
+import { Panel } from '../../../web/ui/Panel';
 import { ActionButton } from '../../../web/ui/actions/ActionButton';
 import { useState } from 'react';
 import { EmptyState } from '../../../web/ui/components';
@@ -18,7 +19,7 @@ export function ImportPreview({preview,confirmed,onConfirm,allowRejected,onAllow
   const confirmBlocked=!!preview.issues.length||!preview.rows.length||(bad>0&&!allowRejected);
   const confirmReason=!preview.rows.length?'مفيش صفوف في المعاينة.':preview.issues.length?'في أخطاء في الربط لازم تتحل الأول.':bad>0&&!allowRejected?'في صفوف مرفوضة — علّم استيراد الصالح أو صلّحها.':null;
   const pages=Math.max(1,Math.ceil(preview.rows.length/LIMITS.preview)),p=Math.min(page,pages-1);
-  return <section className="card"><h3>3. المعاينة</h3><p>الإجمالي: {preview.rows.length} · صالح مبدئيًا: {preview.rows.length-bad} · به أخطاء: {bad}</p>
+  return <Panel ><h3>3. المعاينة</h3><p>الإجمالي: {preview.rows.length} · صالح مبدئيًا: {preview.rows.length-bad} · به أخطاء: {bad}</p>
   <p className="hint">التحقق المحلي مش ضمان قبول السيستم. القيم ظاهرة هنا للمراجعة بس. أخطاء التقرير مش بتعرض القيم.</p>
   {preview.issues.map((i,n)=><p className="error" key={n}>{fieldLabel(i.field)}: {issueLabel(i.code)}</p>)}
   <ListView label="معاينة الصفوف" rows={preview.rows.slice(p*LIMITS.preview,(p+1)*LIMITS.preview)} rowKey={r=>r.kind+':'+r.row_number} tableAdapter={ImportTable} empty={<EmptyState message="مفيش صفوف في المعاينة على الصفحة دي."/>} columns={[
@@ -29,5 +30,5 @@ export function ImportPreview({preview,confirmed,onConfirm,allowRejected,onAllow
   <div className="import-actions"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(!p) }} onClick={()=>setPage(p-1)} label={<>السابق</>} /><span>{p+1} / {pages}</span><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(p+1>=pages) }} onClick={()=>setPage(p+1)} label={<>التالي</>} /></div>
   {bad>0&&<CheckField ariaLabel="استيراد الصالح وتسجيل الباقي كمرفوض" label="استيراد الصالح وتسجيل الباقي كمرفوض" checked={allowRejected} onChange={onAllow}/>}
   <CheckField ariaLabel="راجعت الربط والمعاينة وأوافق على إرسال الصفوف" label="راجعت الربط والمعاينة وأوافق على إرسال الصفوف" checked={confirmed} disabled={confirmBlocked} reason={confirmReason} onChange={onConfirm}/>
-  </section>;
+  </Panel>;
 }

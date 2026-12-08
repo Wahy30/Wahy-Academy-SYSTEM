@@ -1,4 +1,5 @@
 // المرحلة 4: ربط Gmail للإرسال (OAuth بصلاحية الإرسال بس) من الإعدادات — للمالك. نفس طريقة ربط Google Drive.
+import { Panel } from '../../../web/ui/Panel';
 import '../../../shared/ui/config.css'; // عناصر الإعدادات المشتركة (G): من غير اعتماد على ستايل الفواتير
 import { useEffect, useRef, useState } from 'react';
 import { api, errorText } from '../../../web/api';
@@ -52,7 +53,7 @@ export function GmailConnection() {
   });
   const start = () => act(async () => { const r = await api<{ url: string }>('POST', '/email/connection/start', { redirect_uri: redirectUri }); sessionStorage.setItem(RETURN_FLAG, '1'); window.location.assign(r.url); });
   const copy = (v: string) => { void navigator.clipboard?.writeText(v); setNotice({ ok: true, text: 'اتنسخ.' }); };
-  return <section className="config-card" aria-labelledby="gmail-h">
+  return <Panel variant="config-card" aria-labelledby="gmail-h">
     <h3 id="gmail-h">الإيميل (Gmail)</h3>
     <p className="hint">الإيميلات بتتبعت من حساب Gmail بتاع الأكاديمية (مجاني). السيستم بياخد صلاحية «إرسال» بس، ومبيقراش أي إيميل.</p>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
@@ -62,12 +63,12 @@ export function GmailConnection() {
       {d.test_status !== 'not_tested' && <><dt>آخر اختبار</dt><dd>{TEST[d.test_status] ?? 'مش معروف'}{d.test_error ? ' · مشكلة مش معروفة' : ''}</dd></>}
     </dl>}
     {d?.error && <p role="alert" className="config-callout">{d.error}</p>}
-    {d && <fieldset className="config-card">
+    {d && <Panel as="fieldset" variant="config-card" >
       <legend>قايمة السماح (ستيدج)</legend>
       <p className="hint">على الستيدج السيستم بيبعت إيميل حقيقي للعناوين دي بس (والتلاتة الأساسية دايمًا مسموحة). أي عنوان تاني بيتمنع. عنوان في كل سطر.</p>
       <TextArea ariaLabel="عناوين مسموحة على الستيدج" dir="ltr" rows={6} value={allowValue} onChange={setAllow} />
       <ActionButton shape="legacy" reasonVisible={false} className="primary-action" action={{ visible: true, allowed: !(busy) }} label={<>احفظ القايمة</>} onClick={saveAllow} />
-    </fieldset>}
+    </Panel>}
     {d && (!d.client_saved || edit) && <div className="drive-link">
       <ol className="drive-steps">
         <li>في <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noreferrer">Google Cloud</a> بحساب الأكاديمية (ممكن نفس مشروع النسخ الاحتياطي)، فعّل <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noreferrer">Gmail API</a>.</li>
@@ -91,5 +92,5 @@ export function GmailConnection() {
       <ActionButton shape="legacy" reasonVisible={false} className="config-secondary" action={{ visible: true, allowed: !(busy) }} label={<>غيّر البيانات</>} onClick={() => setEdit(true)} />
     </div>}
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="config-callout">{notice.text}</p>}
-  </section>;
+  </Panel>;
 }

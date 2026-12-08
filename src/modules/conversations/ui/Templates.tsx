@@ -1,4 +1,5 @@
 // قوالب الرسايل (الإدارة/المالك): الفئة بتحدد الحارس — التسويقي ممنوع لأرقام أمريكا برّا نافذة الـ24 ساعة.
+import { Panel } from '../../../web/ui/Panel';
 import { ActionButton } from '../../../web/ui/actions/ActionButton';
 import { useState, type FormEvent } from 'react';
 import { api } from '../../../web/api';
@@ -36,7 +37,7 @@ export function Templates() {
   }
   const all = resource.status === 'ready' ? items(resource.data) : [];
   const shown = filter === 'all' ? all : all.filter(t => t.category === filter);
-  return <section className="card" aria-labelledby="tpl-h"><h3 id="tpl-h">قوالب الرسايل</h3>
+  return <Panel aria-labelledby="tpl-h"><h3 id="tpl-h">قوالب الرسايل</h3>
     <p className="hint">«اسم القالب في respond.io» لازم يطابق قالب واتساب المعتمد. القالب من غير اسم مبيتبعتش.</p>
     <LabelSelect label="اعرض فئة" value={filter} disabled={busy} allowEmpty={false} onChange={setFilter} options={[{key:'all',label:'كل الفئات'},...Object.entries(CATEGORY_LABELS).map(([k, l]) => ({key:k,label:l}))]} />
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
@@ -62,5 +63,5 @@ export function Templates() {
       <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} type="submit" label={<>إضافة قالب</>} />
     </form>
     <Feedback />
-  </section>;
+  </Panel>;
 }

@@ -1,4 +1,5 @@
 // Ahmed 29 Nov 2026: automatic encrypted backup copy to Google Drive, controlled from settings.
+import { Panel } from '../../../web/ui/Panel';
 import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
 import { useEffect, useRef, useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
@@ -41,7 +42,7 @@ export function BackupSettings({ me }: { me: Me }) {
   const startLink = () => act(async () => { const r = await api<{ url: string }>('POST', '/settings/backup/google/start', { redirect_uri: redirectUri }); sessionStorage.setItem(RETURN_FLAG, '1'); window.location.assign(r.url); });
   const unlink = () => act(async () => { await api('POST', '/settings/backup/google/unlink', {}); setNotice({ ok: true, text: 'اتفك الربط. الملفات القديمة فاضلة في Drive.' }); reload(); });
   const copy = (v: string) => { void navigator.clipboard?.writeText(v); setNotice({ ok: true, text: 'اتنسخ.' }); };
-  return <section className="config-panel" aria-labelledby="backup-h">
+  return <Panel variant="config" aria-labelledby="backup-h">
     <header className="config-panel-heading"><div><h3 id="backup-h">النسخ الاحتياطي</h3>
       <p className="hint">النسخ الأساسي تلقائي عند Cloudflare (النسخ الاحتياطي بنقطة زمنية): تقدر ترجّع القاعدة لأي لحظة في آخر 30 يوم. وفوقه نسخة مشفرة بتتبعت لـ Google Drive بتاعك.</p></div>
       {d && <ActionButton shape="legacy" reasonVisible={false} className="config-secondary" label="اعمل نسخة دلوقتي" action={{ visible: true, allowed: !(busy || !d.configured) }} onClick={() => void run()} />}</header>
@@ -81,5 +82,5 @@ export function BackupSettings({ me }: { me: Me }) {
     {d && !d.can_link && !link.linked && <p className="hint">الربط بيعمله المالك من حسابه.</p>}
     {notice && <FormNotices items={[{ key: 'notice', tone: 'config', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
     <ConfigGroup me={me} group="general" />
-  </section>;
+  </Panel>;
 }

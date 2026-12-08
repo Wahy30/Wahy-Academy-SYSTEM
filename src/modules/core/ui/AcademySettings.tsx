@@ -1,3 +1,4 @@
+import { Panel } from '../../../web/ui/Panel';
 import { ActionButton } from '../../../web/ui/actions/ActionButton';
 import '../../../shared/ui/config.css'; // عناصر الإعدادات المشتركة (G): من غير اعتماد على ستايل الفواتير
 import { useEffect, useState, type FormEvent } from 'react';
@@ -47,7 +48,7 @@ export function AcademySettings({ canEdit }: { canEdit: boolean }) {
     } catch { setMsg({ ok: false, text: 'معرفتش أرفع الشعار، حاول تاني.' }); }
     finally { setLogoBusy(false); }
   }
-  return <section className="config-panel" aria-labelledby="academy-h"><h3 id="academy-h">بيانات الأكاديمية</h3>
+  return <Panel variant="config" aria-labelledby="academy-h"><h3 id="academy-h">بيانات الأكاديمية</h3>
     <p className="config-note">الفواتير بتقرأ الاسم والشعار والتواصل من هنا. الحقل الفاضي مش بيظهر. التعديل للمالك بس.</p>
     {form && <form noValidate onSubmit={save} className="academy-form">
       {FIELDS.map(f => f.area
@@ -66,5 +67,5 @@ export function AcademySettings({ canEdit }: { canEdit: boolean }) {
       {canEdit && <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} type="submit" className="primary-action" label={<>{busy ? 'جارٍ الحفظ…' : 'حفظ'}</>} />}
     </form>}
     {msg && <p role={msg.ok ? 'status' : 'alert'}>{msg.text}</p>}
-  </section>;
+  </Panel>;
 }

@@ -1,3 +1,4 @@
+import { Panel } from '../../../web/ui/Panel';
 import type { Me } from '../../../web/api';
 import { accessKey } from '../../../web/access';
 import { useResource } from '../../../web/useResource';
@@ -28,5 +29,5 @@ export function PackageTable({me,rows,labels}:{me:Me;rows:readonly Package[];lab
 export function Packages({me,labels}:{me:Me;labels:readonly Label[]}){
   const allowed=readPackages(me),{resource,reload}=useResource(allowed?me.user.id+accessKey(me)+':packages':null,s=>listPackages(me,s));
   if(!allowed)return <UnavailablePage variant="section" need="محتاجة صلاحية إدارة الباقات." />;
-  return <section className="card"><h3>الباقات</h3>{seeMoney(me)&&<p className="hint">الأسعار الحالية للقراءة فقط. مش عرض سعر لاشتراك مستقبلي.</p>}{resource.status==='ready'?<PackageTable me={me} rows={resource.data} labels={labels}/>:resource.status==='error'?<ErrorState message={resource.message} retry={reload}/>:<LoadingState/>}</section>;
+  return <Panel ><h3>الباقات</h3>{seeMoney(me)&&<p className="hint">الأسعار الحالية للقراءة فقط. مش عرض سعر لاشتراك مستقبلي.</p>}{resource.status==='ready'?<PackageTable me={me} rows={resource.data} labels={labels}/>:resource.status==='error'?<ErrorState message={resource.message} retry={reload}/>:<LoadingState/>}</Panel>;
 }

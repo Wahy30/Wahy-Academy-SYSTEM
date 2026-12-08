@@ -1,4 +1,5 @@
 // 0092 — الرابط الافتراضي لحصص المدرس (قرار أحمد): المدرس بيحطه لنفسه، والحصة اللي مفيش عليها رابط خاص بتستخدمه.
+import { Panel } from '../../../web/ui/Panel';
 import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
 import { useState, type FormEvent } from 'react';
 import { api, errorText } from '../../../web/api';
@@ -18,7 +19,7 @@ export function TeacherLinkForm({ teacherId, initial, locked }: { teacherId: str
     } catch (e) { setMsg({ ok: false, text: errorText(e) }); } finally { setBusy(false); }
   };
   const submit = (e: FormEvent) => { e.preventDefault(); if (!valid || !changed || busy || locked) return; void save(trimmed || null); };
-  return <section className="card" aria-labelledby={`tlink-h-${teacherId}`}>
+  return <Panel aria-labelledby={`tlink-h-${teacherId}`}>
     <h3 id={`tlink-h-${teacherId}`}>رابط الحصص الافتراضي</h3>
     <p className="hint">بيتستخدم لأي حصة مفيش عليها رابط خاص بيها. لازم يبدأ بـ https://. المبيعات مبتشوفوش.</p>
     <form noValidate className="screen-filters" onSubmit={submit}>
@@ -28,5 +29,5 @@ export function TeacherLinkForm({ teacherId, initial, locked }: { teacherId: str
     </form>
     {!valid && <p role="alert" className="hint">الرابط لازم يبدأ بـ https:// ومن غير مسافات.</p>}
     {msg && <p role={msg.ok ? 'status' : 'alert'} className="note">{msg.text}</p>}
-  </section>;
+  </Panel>;
 }

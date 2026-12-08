@@ -1,3 +1,4 @@
+import { Panel } from '../../../web/ui/Panel';
 import { useState } from 'react';
 import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
 import { ResumeAfterReview } from '../../../web/ui/actions/ResumeAfterReview';
@@ -97,7 +98,7 @@ export function Teachers({me,record,onOpen,onCreate,onBack}:{me:Me;record?:strin
       { key:'profile', label:'الملف', render:t=><><LinkButton type="button" disabled={busy} onClick={()=>leave(()=>onOpen(t.id))}>فتح الملف</LinkButton></> }
     ]}/>}</>;})()}</>}
     {labels.resource.status==='ready'&&view.kind==='create'&&writer&&<><TeacherForm key={revision} me={me} labels={labels.resource.data} busy={busy} onSave={save} onCancel={()=>leave(onBack)}/>{reviewing&&list.resource.status==='loading'&&<LoadingState/>}{reviewing&&list.resource.status==='error'&&<ErrorState code={list.resource.code} read network={list.resource.network} retry={review}/>}
-    {reviewing&&list.resource.status==='ready'&&<section className="card"><h3>راجع المدرسين المسجلين</h3>{list.resource.data.length>=500&&<p className="hint">النتائج محدودة. لو الملف ما ظهرش، ده مش معناه إن الحفظ فشل.</p>}{list.resource.data.map(t=><p key={t.id}><NameText>{t.name}</NameText></p>)}</section>}</>}
+    {reviewing&&list.resource.status==='ready'&&<Panel ><h3>راجع المدرسين المسجلين</h3>{list.resource.data.length>=500&&<p className="hint">النتائج محدودة. لو الملف ما ظهرش، ده مش معناه إن الحفظ فشل.</p>}{list.resource.data.map(t=><p key={t.id}><NameText>{t.name}</NameText></p>)}</Panel>}</>}
     {(view.kind==='profile'||view.kind==='mine')&&<><RefreshButton onClick={()=>{setRevision(r=>r+1);detail.reload();}} target="الملف" busy={busy} /><UpdatingNotice show={detail.refreshing}/>{detail.resource.status==='loading'&&<LoadingState/>}{detail.resource.status==='error'&&<ErrorState code={detail.resource.code} read network={detail.resource.network} retry={mutation.uncertain?review:detail.reload}/>}
     {current&&labels.resource.status==='ready'&&<TeacherProfile key={current.teacher.id+':'+revision} me={me} profile={current} labels={labels.resource.data} busy={busy} onSave={save} onSlotSave={saveSlot} onSlotDelete={deleteSlot} onSuspend={suspend}/>}</>}
   </section>;

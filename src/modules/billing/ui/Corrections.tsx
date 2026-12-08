@@ -1,5 +1,6 @@
 // Ahmed 29 Nov 2026: overdue invoices, payment reversal and refunds on one screen (owner/admin).
 // The API re-checks every rule; this screen only collects exact facts and shows results.
+import { Panel } from '../../../web/ui/Panel';
 import { useConfirm } from '../../../web/ui/dialog';
 import './billing.css';
 import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
@@ -81,7 +82,7 @@ function OverdueSection({ me }: { me: Me }) {
     try { const r = await api<{ event_ids: string[] }>('POST', '/billing/overdue/emit', { currency }); setNotice({ ok: true, text: r.event_ids.length ? `اتسجلت ${overdueInvoicesText(r.event_ids.length)}، والمهام هتطلع للمسؤولين.` : 'كل المتأخرات متسجلة قبل كده.' }); reload(); }
     catch (e) { setNotice({ ok: false, text: errorText(e) }); } finally { setBusy(false); }
   };
-  return <section className="billing-panel" aria-labelledby="overdue-h">
+  return <Panel variant="billing" aria-labelledby="overdue-h">
     <header className="billing-panel-heading"><div><h3 id="overdue-h">الفواتير المتأخرة</h3><p className="hint">فاتورة مفتوحة أو مدفوعة جزئيًا وعدى ميعادها والمهلة. المهلة من «إعدادات الحسابات».</p></div>
       <div className="screen-actions"><LabelSelect label="العملة" value={currency} allowEmpty={false} options={[{ key: 'USD', label: 'USD' }, { key: 'EGP', label: 'EGP' }]} onChange={(v) => setCurrency(v as Currency)} />
         <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || resource.status !== 'ready' || !resource.data.invoices.some((i) => !i.marked)) }} onClick={() => void mark()} label={<>سجّل المتأخرات وطلّع مهام المتابعة</>} /></div></header>
@@ -96,7 +97,7 @@ function OverdueSection({ me }: { me: Me }) {
           {key:'state',label:'الحالة',headerScope:'col',cellClassName:'cell-status',mobileLabel:'الحالة',render:i=><>{i.marked ? 'متعلّمة متأخرة' : 'لسه ما اتعلّمتش كمتأخرة'}</>},
           {key:'invoice',label:'الفاتورة',headerScope:'col',mobileLabel:'الفاتورة',render:i=><><bdi className="cell-id" dir="ltr" title={i.reference ?? undefined}>{'فاتورة '+(i.reference ?? noInvoiceReference)}</bdi></>}
         ]}/></>}</Result>
-  </section>;
+  </Panel>;
 }
 
 /** نفس الملخص اللي بيظهر في كارت «المتأخرات» في لوحة المالك (overdueSummary). */
@@ -167,7 +168,7 @@ function ReversalSection({ me }: { me: Me }) {
     try { await api('POST', '/billing/payment-reversals', { payment_id: p.id, currency: p.currency, mode, reason_code: reason, reversal_reason: written.trim(), idempotency_key: crypto.randomUUID() }, undefined, REVERSAL_CONFLICTS); setNotice({ ok: true, text: mode === 'to_credit' ? 'اتعكست الدفعة: المبلغ بقى رصيد للأسرة، مش مرتجع نقدي. راجع حالة كل فاتورة متأثرة تحت بعد التحديث.' : 'اتعكست الدفعة كتصحيح نقدي مسجل في الدفاتر. راجع حالة كل فاتورة متأثرة تحت بعد التحديث.' }); setSure(false); setWritten(''); await lookup.load(); }
     catch (e) { setNotice({ ok: false, text: errorText(e) }); } finally { setBusy(false); }
   };
-  return <section className="billing-panel" aria-labelledby="reversal-h"><header className="billing-panel-heading"><div><h3 id="reversal-h">عكس دفعة</h3><p className="hint">لدفعة اتسجلت غلط أو مرتين. الدفعة الأصلية بتفضل في السجل، وبيتعمل قيد عكسي. الفلوس مبتتحركش من هنا.</p></div></header>
+  return <Panel variant="billing" aria-labelledby="reversal-h"><header className="billing-panel-heading"><div><h3 id="reversal-h">عكس دفعة</h3><p className="hint">لدفعة اتسجلت غلط أو مرتين. الدفعة الأصلية بتفضل في السجل، وبيتعمل قيد عكسي. الفلوس مبتتحركش من هنا.</p></div></header>
     <form noValidate className="billing-form" onSubmit={(e) => { e.preventDefault(); if (ready) void submit(); }}><fieldset><legend>بيانات العكس</legend>
       <PaymentLookup lookup={lookup} inputRef={payInput} />
       <div className="billing-fields">
@@ -180,7 +181,7 @@ function ReversalSection({ me }: { me: Me }) {
       {notice && <FormNotices items={[{ key: 'notice', tone: 'neutral', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
       {revReason && <DisabledReason id="reverse-reason">{revReason}</DisabledReason>}
       <div className="billing-form-footer"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || hardBlocked) }} type="submit" className="billing-danger" {...reasonAttrs(hardBlocked ? revReason : null, 'reverse-reason')} onClick={(e) => { if (fixTarget) { e.preventDefault(); focusMissing(); } }} label={<>اعكس الدفعة</>} /></div>
-    </fieldset></form></section>;
+    </fieldset></form></Panel>;
 }
 
 // Ahmed 1 Dec 2026 (QA-I15 option A): a confirmed invoice is refunded only from a credit note's credit.
@@ -243,7 +244,7 @@ function CreditNoteSection({ me }: { me: Me }) {
   const create = () => act(() => api('POST', '/billing/credit-notes', { invoice_id: i!.id, amount, currency: i!.currency, reason_code: reason, idempotency_key: crypto.randomUUID() }, undefined, CREDIT_CONFLICTS).then(() => setAmount('')), 'تمّ إنشاء مسودة الإشعار الدائن. لازم حد تاني من الإدارة أو المالك يأكّدها.');
   const confirm = (n: NoteRow) => act(() => api('POST', '/billing/credit-notes/' + n.id + '/confirm', {}, undefined, CREDIT_CONFLICTS), 'اتأكد الإشعار الدائن. لو الفاتورة كانت مدفوعة، المبلغ بقى رصيد للأسرة وتقدر تعمل منه مرتجع تحت.');
   const cancel = (n: NoteRow) => act(() => api('POST', '/billing/credit-notes/' + n.id + '/cancel', {}, undefined, CREDIT_CONFLICTS), 'اتلغت مسودة الإشعار الدائن.');
-  return <section className="billing-panel" aria-labelledby="credit-h"><header className="billing-panel-heading"><div><h3 id="credit-h">إشعار دائن على فاتورة</h3><p className="hint">بيقلل مستحق فاتورة متأكدة. الجزء اللي مكانش لسه مدفوع بيتشال من الدين، والجزء المدفوع بيبقى رصيد للأسرة، ومنه بس يتعمل مرتجع فلوس. محتاج شخصين: واحد يعمل المسودة والتاني يأكّدها.</p></div></header>
+  return <Panel variant="billing" aria-labelledby="credit-h"><header className="billing-panel-heading"><div><h3 id="credit-h">إشعار دائن على فاتورة</h3><p className="hint">بيقلل مستحق فاتورة متأكدة. الجزء اللي مكانش لسه مدفوع بيتشال من الدين، والجزء المدفوع بيبقى رصيد للأسرة، ومنه بس يتعمل مرتجع فلوس. محتاج شخصين: واحد يعمل المسودة والتاني يأكّدها.</p></div></header>
     <form noValidate className="billing-form" onSubmit={(e) => { e.preventDefault(); if (canCreate) void create(); }}><fieldset><legend>الفاتورة</legend>
       <div className="billing-fields"><TextField label="رقم الفاتورة" dir="ltr" value={id} onChange={(v) => { setId(v); setData(null); setNotice(null); }} placeholder="INV/2026/00161" />
         <div className="billing-form-footer"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || !id.trim()) }} className="billing-secondary" onClick={() => void load()} {...reasonAttrs(id.trim() ? null : 'اكتب رقم الفاتورة.', 'invoice-lookup-reason')} label={<>هات بيانات الفاتورة</>} /></div></div>
@@ -267,16 +268,16 @@ function CreditNoteSection({ me }: { me: Me }) {
       {createReason && <DisabledReason id="credit-create-reason">{createReason}</DisabledReason>}
       <div className="billing-form-footer"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || !canCreate) }} type="submit" {...reasonAttrs(createReason, 'credit-create-reason')} label={<>اعمل مسودة إشعار دائن</>} /></div></>}
             {notice && <FormNotices items={[{ key: 'notice', tone: 'neutral', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
-    </fieldset></form></section>;
+    </fieldset></form></Panel>;
 }
 
 function RefundSection({ me }: { me: Me }) {
   const { resource, reload } = useResource('refund-setup:' + me.user.id, (s) => api<Setup>('GET', '/billing/refund-setup', undefined, s));
-  return <section className="billing-panel" aria-labelledby="refund-h"><header className="billing-panel-heading"><div><h3 id="refund-h">المرتجعات</h3><p className="hint">المرتجع محتاج شخصين: واحد من الإدارة أو المالك يوافق، والتاني يسجّله بعد ما الفلوس ترجع فعلًا للأسرة بالكود اللي بيطلع من الموافقة.</p></div></header>
+  return <Panel variant="billing" aria-labelledby="refund-h"><header className="billing-panel-heading"><div><h3 id="refund-h">المرتجعات</h3><p className="hint">المرتجع محتاج شخصين: واحد من الإدارة أو المالك يوافق، والتاني يسجّله بعد ما الفلوس ترجع فعلًا للأسرة بالكود اللي بيطلع من الموافقة.</p></div></header>
     <Result resource={resource} reload={reload}>{(d) => !d.enabled ? <p className="hint">المرتجعات مقفولة حاليًا من الإعدادات.</p> : <>
       <RefundApprove setup={d} />
       <RefundRecord setup={d} onDone={reload} />
-    </>}</Result></section>;
+    </>}</Result></Panel>;
 }
 // دوت round70 (ثانيًا، رِلي 5:31:15 م): المفتاح ما يتولّدش عند الفتح/التحديث — زر «موافقة جديدة» هو اللي بيولّده صراحة. قفل إرسال متزامن جوه المعالج، وعند النتيجة غير المؤكدة المفتاح والبيانات بيفضلوا كما هما فإعادة المحاولة بنفس المفتاح آمنة.
 export function useRefundApproval() {

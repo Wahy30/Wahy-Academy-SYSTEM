@@ -1,3 +1,4 @@
+import { Panel } from '../../../web/ui/Panel';
 import { useState } from 'react';
 import type { Me } from '../../../web/api';
 import { EmptyState, ConfirmDialog } from '../../../web/ui/components';
@@ -19,11 +20,11 @@ export function TrialActions({me,trial,own,known,family,labels,busy,onAction,onR
   const [confirm,setConfirm]=useState<{label:string;action:Action}|null>(null),[report,setReport]=useState(false);
   const canReport=canAct(me,trial,own,'report');
   const choices=options.filter(({action:a})=>canAct(me,trial,own,a.kind)&&!(a.kind==='group'&&(a.group_link_sent&&trial.group_link_sent_at||a.group_joined&&trial.group_joined_at)));
-  return <section className="card">{dialogNode}<h3>إجراءات التجربة</h3><div className="screen-actions">{choices.map(o=><LinkButton type="button" key={o.label} disabled={busy||report||!!confirm} onClick={()=>{setConfirm(o);panel.openPanel('confirm');}}>{o.label}</LinkButton>)}
+  return <Panel >{dialogNode}<h3>إجراءات التجربة</h3><div className="screen-actions">{choices.map(o=><LinkButton type="button" key={o.label} disabled={busy||report||!!confirm} onClick={()=>{setConfirm(o);panel.openPanel('confirm');}}>{o.label}</LinkButton>)}
     {canRebook(me,trial,own,known,family)&&<LinkButton type="button" disabled={busy||report||!!confirm} onClick={onRebook}>إعادة الحجز</LinkButton>}
     {canReport&&<ActionButton shape="legacy" reasonVisible={false} className="primary-action" action={{ visible: true, allowed: !(busy||report||!!confirm) }} label={<>{trial.report?'تعديل التقرير':'كتابة التقرير'}</>} onClick={()=>{setReport(true);panel.openPanel('report');}} />}</div>
     {!choices.length&&!canRebook(me,trial,own,known,family)&&!canReport&&<EmptyState message={`مفيش إجراءات متاحة لحالة التجربة وصلاحيات حسابك.`} />}
     {panel.open!==null&&confirm&&<ConfirmDialog title={confirm.label} busy={busy} confirmLabel="تأكيد الإجراء" onCancel={()=>{panel.closePanel();setConfirm(null);}} onConfirm={()=>{if(!busy&&canAct(me,trial,own,confirm.action.kind))onAction(confirm.action);}}><p>{confirm.action.kind==='offer'?'ده تسجيل إن العرض اتبعت بالفعل، مش إرسال رسالة أو تغيير مرحلة بطاقة الأسرة.':confirm.action.kind==='group'?'ده تسجيل حالة جروب واتساب التجربة فقط، مش إنشاء جروب أو إرسال رابط.':'تأكيد تسجيل الإجراء على التجربة الحالية؟'}</p></ConfirmDialog>}
     {panel.open!==null&&report&&canReport&&<TrialReportForm trial={trial} labels={labels.child_levels} busy={busy} onSave={onAction} onCancel={()=>{panel.closePanel();setReport(false);}} onDirtyChange={setFormDirty}/>}
-  </section>;
+  </Panel>;
 }

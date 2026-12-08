@@ -1,4 +1,5 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+import { Panel } from '../../../web/ui/Panel';
 import { ActionButton } from '../../../web/ui/actions/ActionButton';
 import { useRef, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
@@ -38,7 +39,7 @@ export function TaskCreateForm({me,busy,onSubmit,onCancel}:{me:Me;busy:boolean;o
   const focusMissing=()=>{const root=formRef.current;if(!root)return;
     const fields=[...root.querySelectorAll<HTMLInputElement|HTMLSelectElement>('select, input:not([type="checkbox"]):not([type="hidden"])')].filter(el=>!el.disabled&&!el.value);
     (fields[0]??root.querySelector<HTMLElement>('select, input'))?.focus();};
-  return <form noValidate className="card sales-form" aria-label="إنشاء مهمة" onSubmit={submit} autoComplete="off" ref={formRef}>
+  return <Panel as="form" noValidate className="sales-form" aria-label="إنشاء مهمة" onSubmit={submit} autoComplete="off" ref={formRef}>
     <h3>بيانات المهمة</h3>
     <fieldset disabled={busy}>
       <div className="sales-fields">
@@ -57,7 +58,7 @@ export function TaskCreateForm({me,busy,onSubmit,onCancel}:{me:Me;busy:boolean;o
       <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} className="primary-action" type="submit" onClick={(e)=>{if(!valid){e.preventDefault();focusMissing();}}} {...reasonAttrs(reason, 'task-create-reason')} label={<>{busy?'جارٍ الحفظ…':'إنشاء المهمة'}</>} />
       <LinkButton type="button" disabled={busy} onClick={onCancel}>إلغاء الإنشاء</LinkButton>
     </div>
-  </form>;
+  </Panel>;
 }
 interface ActionProps {
   me:Me;row:TaskView;action:TaskChange['kind'];busy:boolean;onSubmit:(change:TaskChange)=>void;onCancel:()=>void;
@@ -74,7 +75,7 @@ export function TaskActionForm({me,row,action,busy,onSubmit,onCancel}:ActionProp
     else if(action==='assign')onSubmit({kind:'assign',assignee_id:assignee});
     else if(due)onSubmit({kind:'reschedule',due_at:due});
   }
-  return <form noValidate className="card sales-form" aria-label={titles[action]} onSubmit={submit}>
+  return <Panel as="form" noValidate className="sales-form" aria-label={titles[action]} onSubmit={submit}>
     <h3>{titles[action]}</h3>
     {action==='complete'&&<p>تأكيد إن المهمة اتنفذت. الإجراء بيغير حالة المهمة فقط، ومبيغيرش حالة الأسرة أو الاشتراك.</p>}
     {action==='assign'&&<AssigneeField me={me} scope={row.scope} value={assignee} onChange={setAssignee} busy={busy}/>}
@@ -86,5 +87,5 @@ export function TaskActionForm({me,row,action,busy,onSubmit,onCancel}:ActionProp
       <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy||!valid) }} className="primary-action" type="submit" label={<>{busy?'جارٍ الحفظ…':action==='complete'?'تأكيد الإتمام':'حفظ التعديل'}</>} />
       <LinkButton type="button" disabled={busy} onClick={onCancel}>إلغاء التعديل</LinkButton>
     </div>
-  </form>;
+  </Panel>;
 }

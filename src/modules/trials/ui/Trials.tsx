@@ -1,4 +1,5 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+import { Panel } from '../../../web/ui/Panel';
 import { useState } from 'react';
 import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
 import { ResumeAfterReview } from '../../../web/ui/actions/ResumeAfterReview';
@@ -93,14 +94,14 @@ export function Trials({me,record,rebook,onOpen,onCreate,onRebook,onBack}:{me:Me
   return <section className="coordination-trials"><PageHeader/>
     {me.user.role==='sales'&&<p className="hint">التجارب الحالية بتظهر لكل الأسر. الحجز الجديد وتفاصيل الأسرة في نطاق الأسر المسندة لحسابك فقط. إعادة الحجز والإجراءات على التجارب الموجودة تفضل حسب صلاحياتك.</p>}
     {notice&&<p role="status">{notice}</p>}{mutation.message&&<ErrorState code={mutation.code}/>}
-    {mutation.uncertain&&<section className="card"><h3>مراجعة نتيجة العملية</h3><p>راجع البيانات الحالية قبل أي محاولة تانية. متكررش إجراء ممكن يكون اتنفذ.</p><ActionButton shape="legacy" reasonVisible={false} className="primary-action" label="مراجعة البيانات من السيستم" action={{ visible: true, allowed: !mutation.pending }} onClick={review} />
+    {mutation.uncertain&&<Panel ><h3>مراجعة نتيجة العملية</h3><p>راجع البيانات الحالية قبل أي محاولة تانية. متكررش إجراء ممكن يكون اتنفذ.</p><ActionButton shape="legacy" reasonVisible={false} className="primary-action" label="مراجعة البيانات من السيستم" action={{ visible: true, allowed: !mutation.pending }} onClick={review} />
       {reviewing&&reviewQuery&&reviewRead.resource.status==='loading'&&<LoadingState/>}{reviewing&&reviewQuery&&reviewRead.resource.status==='error'&&<ErrorState code={reviewRead.resource.code} read network={reviewRead.resource.network} retry={review}/>}
       {reviewing&&reviewQuery&&reviewRead.resource.status==='ready'&&<><p className="hint">نتائج يوم الحجز والمدرس المطلوبين. الحد 200. عدم ظهور تجربة مش دليل إن الحجز فشل.</p><ListView label="مراجعة الحجوزات" rows={reviewRead.resource.data} rowKey={trial=>trial.id} tableLayout="responsive" empty={<EmptyState message="مفيش تجارب مطابقة للاختيار ده."/>} columns={[
         { key: 'cairo', label: 'التجربة (القاهرة)', render: trial => <TimeSide side={trial.cairo}/> },
         { key: 'child', label: 'الطفل', render: trial => <NameText>{trial.child_name??'مش متاح'}</NameText> },
         { key: 'status', label: 'الحالة', render: trial => catalogs ? labelFor(catalogs.trial_statuses,trial.status) : 'مش متاح' },
       ]}/></>}
-      {reviewed&&<ResumeAfterReview kind="edit" onResume={finishReview}/>}</section>}
+      {reviewed&&<ResumeAfterReview kind="edit" onResume={finishReview}/>}</Panel>}
     {view.kind!=='list'&&<LinkButton type="button" disabled={busy} onClick={()=>leave(onBack)}>رجوع للتجارب</LinkButton>}
     {ownRead.resource.status==='loading'&&<LoadingState/>}{ownRead.resource.status==='error'&&<ErrorState code={ownRead.resource.code} read network={ownRead.resource.network} retry={ownRead.reload}/>}
     {labels.resource.status==='loading'&&<LoadingState/>}{labels.resource.status==='error'&&<ErrorState code={labels.resource.code} read network={labels.resource.network} retry={labels.reload}/>}

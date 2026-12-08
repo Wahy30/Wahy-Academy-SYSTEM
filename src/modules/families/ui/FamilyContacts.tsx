@@ -1,3 +1,4 @@
+import { Panel } from '../../../web/ui/Panel';
 import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
 import { useState, type FormEvent } from 'react';
 import { RELATIONS, RELATION_LABELS, normalizedPhone, versioned, itemPath, type Change, type Contact } from './client';
@@ -28,7 +29,7 @@ export function FamilyContacts({contacts,phones,writable,busy,onChange}:{contact
   async function askDiscard(){if(await ask({title:'فيه تعديل مش محفوظ',body:'لو رجعت دلوقتي، اللي كتبته في الرقم هيتلغي.',confirmLabel:'سيب التعديل'}))edit.closePanel();}
   const open=(id:string,c?:Contact)=>{edit.openPanel(id);setDraft(contactDraft(c));setBase(contactDraft(c));setInvalid(false);};
   const submit=(e:FormEvent)=>{e.preventDefault();if(!writable||!phones||busy)return;const change=contactChange(draft,current);if(!change){setInvalid(true);return;}onChange(change);};
-  return <section className="card"><h3>أرقام التواصل</h3>{confirmNode}
+  return <Panel ><h3>أرقام التواصل</h3>{confirmNode}
     {!phones?<p className="hint">الأرقام مش متاحة لحسابك.</p>:<>
       {contacts.length===0&&<EmptyState message={`مفيش أرقام.`} />}
       {contacts.map(c=><div className="sales-row" key={c.id}><div><b dir="ltr">{c.phone_e164??'مش محدد'}</b> · {RELATION_LABELS[c.relation]??'مش محدد'} {c.is_primary&&<StatusBadge>أساسي</StatusBadge>}<div className="hint">واتساب: {c.has_whatsapp===null?'مش معروف':c.has_whatsapp?'نعم':'لا'}</div></div>{writable&&<div className="screen-actions"><LinkButton type="button" disabled={busy} onClick={()=>open(c.id,c)}>تعديل الرقم</LinkButton>{!c.is_primary&&<ActionButton shape="legacy" reasonVisible={false} className="link" label="حذف الرقم" action={{ visible: true, allowed: !(busy) }} onClick={async()=>{const change=removeContactChange(c);if(change&&await ask({title:'حذف رقم التواصل؟',body:<bdi dir="ltr">{c.phone_e164??'مش محدد'}</bdi>,confirmLabel:'حذف الرقم'}))onChange(change);}} />}</div>}</div>)}
@@ -40,5 +41,5 @@ export function FamilyContacts({contacts,phones,writable,busy,onChange}:{contact
         <CheckField ariaLabel="رقم أساسي" label="رقم أساسي" disabled={!!current?.is_primary} reason={current?.is_primary?'ده الرقم الأساسي الحالي، فمينفعش يتشال من هنا.':null} checked={draft.primary} onChange={v=>setDraft(d=>({...d,primary:v}))} />
       </div></fieldset>{invalid&&<ErrorState message="راجع بيانات الرقم. لتغيير الرقم أضف رقمًا جديدًا أولًا."/>}<div className="screen-actions"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} className="primary-action" type="submit" label={<>حفظ الرقم</>} /><LinkButton type="button" disabled={busy} onClick={()=>edit.closePanel()}>إلغاء</LinkButton></div></form>}
     </>}
-  </section>;
+  </Panel>;
 }

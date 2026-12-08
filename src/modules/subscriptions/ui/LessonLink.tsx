@@ -1,4 +1,5 @@
 // رابط الحصة (0091 + 0092): زرار «ابدأ الحصة» للي بيشوف الرابط، وفورم الإضافة/التغيير/الشيل للي يقدر يسجل حضور الحصة (المدرس صاحبها، التنسيق، الإدارة).
+import { Panel } from '../../../web/ui/Panel';
 import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
 import { useState, type FormEvent } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
@@ -34,7 +35,7 @@ export function LessonLinkForm({ me, lesson, own, locked, onUpdated }: { me: Me;
     } catch (e) { setMsg({ ok: false, text: errorText(e) }); } finally { setBusy(false); }
   };
   const submit = (e: FormEvent) => { e.preventDefault(); if (!valid || !changed || clearsSaved || busy || locked) return; void save(trimmed || null); };
-  return <section className="card" aria-labelledby={`link-h-${lesson.id}`}>
+  return <Panel aria-labelledby={`link-h-${lesson.id}`}>
     <h3 id={`link-h-${lesson.id}`}>رابط الحصة</h3>
     <p className="hint">رابط الاجتماع (Zoom أو Google Meet مثلًا). لازم يبدأ بـ https://. المدرس صاحب الحصة والتنسيق والإدارة بس اللي بيشوفوه.{lesson.join_url_source === 'teacher' && ' الحصة دي بتستخدم رابط المدرس الافتراضي لحد ما تحط رابط خاص بيها.'}</p>
     <form noValidate className="screen-filters" onSubmit={submit}>
@@ -45,5 +46,5 @@ export function LessonLinkForm({ me, lesson, own, locked, onUpdated }: { me: Me;
     </form>
     {reason && <DisabledReason id="link-reason">{reason}</DisabledReason>}
     {msg && <p role={msg.ok ? 'status' : 'alert'} className="note">{msg.text}</p>}
-  </section>;
+  </Panel>;
 }

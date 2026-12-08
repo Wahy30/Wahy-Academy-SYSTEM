@@ -75,7 +75,9 @@ function tsHandwritten(rel) {
 }
 const tsText = [...TS_TEXT_CEILINGS.entries()].map(([path, ceiling]) => ({ path, ceiling, now: tsHandwritten(path) }));
 const tsOver = tsText.filter((r) => r.now !== null && r.now > r.ceiling).map((r) => `${r.path}: السقف ${r.ceiling} وبقى ${r.now} — الرسالة الجديدة تتكتب في src/shared/error-text.ts`);
-const tsUnder = tsText.filter((r) => r.now !== null && r.now < r.ceiling).map((r) => `${r.path}: السقف ${r.ceiling} ونزل لـ ${r.now} — نزّل السقف في نفس الكوميت`);
+const tsUnder = tsText.filter((r) => r.now !== null && r.ceiling - r.now > 0 && r.ceiling - r.now <= 2).map((r) => `${r.path}: السقف ${r.ceiling} ونزل لـ ${r.now} — نزّل السقف في نفس الكوميت`);
+// نزول كبير = السقف بقى واسع وبيسمح بنصوص جديدة تتكتب في نفس المكان. الفرق المسموح خطوتين بس.
+const tsDrift = tsText.filter((r) => r.now !== null && r.ceiling - r.now > 2).map((r) => `${r.path}: السقف ${r.ceiling} والملف بقى ${r.now} — نزّل السقف في نفس الكوميت (فرق أكبر من ٢ بيسيب أماكن مفتوحة)`);
 const tsMissing = tsText.filter((r) => r.now === null).map((r) => `${r.path}: الملف مش موجود — شيله من السقوف`);
 
 const counts = new Map();
@@ -123,7 +125,7 @@ const cleaned = [...listed.keys()].filter((p) => !counts.has(p));
 const noReason = baseline.files.filter((f) => !f.reason || f.reason.trim().length < 8).map((f) => f.path);
 const totalLegacy = [...counts.values()].reduce((a, v) => a + v.legacy, 0);
 const totalAlerts = [...counts.values()].reduce((a, v) => a + v.alerts, 0);
-const result = { totalLegacy, totalAlerts, files: counts.size, listed: listed.size, added, grown, cleaned, noReason, tsText, tsOver, tsUnder, tsMissing };
+const result = { totalLegacy, totalAlerts, files: counts.size, listed: listed.size, added, grown, cleaned, noReason, tsText, tsOver, tsUnder, tsDrift, tsMissing };
 
 if (args.has('--json')) console.log(JSON.stringify(result, null, 2));
 else {
@@ -135,10 +137,11 @@ else {
   console.log(`\nسقف نصوص .ts المكتوبة بإيد — ${tsText.filter((r) => r.now !== null).length} ملف مسمّى: ` + tsText.filter((r) => r.now !== null).map((r) => `${r.now}/${r.ceiling}`).join(' · '));
   if (tsOver.length) { console.log('\nملفات عدّت السقف:'); for (const t of tsOver) console.log('   ' + t); }
   if (tsUnder.length) { console.log('\nملفات نزلت تحت السقف:'); for (const t of tsUnder) console.log('   ' + t); }
+  if (tsDrift.length) { console.log('\nملفات نزلت تحت السقف بفرق كبير:'); for (const t of tsDrift) console.log('   ' + t); }
   if (tsMissing.length) { console.log('\nسقوف لملفات مش موجودة:'); for (const t of tsMissing) console.log('   ' + t); }
 }
 
-if (added.length || grown.length || cleaned.length || noReason.length || tsOver.length || tsMissing.length) {
+if (added.length || grown.length || cleaned.length || noReason.length || tsOver.length || tsDrift.length || tsMissing.length) {
   console.error('\nفشل: رسالة الخطأ لازم كود مسجّل، والقايمة بتنزل بس. والسقف في ملفات .ts بينزل مش بيزيد.');
   process.exit(1);
 }

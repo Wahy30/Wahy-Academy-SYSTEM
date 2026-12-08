@@ -47,7 +47,7 @@ export function LessonList({me,data,labels,onOpen,onMore,moreBusy,moreError}:{me
     {key:'duration',label:'الدقائق',render:l=>l.duration_min}, {key:'status',label:'الحالة',render:l=><StatusBadge tone={LESSON_STATUS_TONES[l.status]}>{labelFor(labels.lesson_statuses,l.status)}</StatusBadge>},
     {key:'changed',label:'اللي غيّر الموعد',render:l=>l.changed_by_party?labelFor(labels.changed_by_parties,l.changed_by_party):''},
   ];
-  if(anyLink) columns.push({key:'link',label:'الرابط',render:l=>l.join_url?<StartLessonButton lesson={l}/>:''});
+  if(anyLink) columns.push({key:'link',label:'الرابط',render:l=>l.join_url?<StartLessonButton lesson={l}/>:'',renderText:l=>l.join_url?'الرابط متاح':'غير متاح'});
   const noMore=data.limitReached&&!onMore?`تم الوصول لحد النتائج: ${data.rows.length?'معروض أول '+data.rows.length+' صف بس، و':''}ممكن فيه صفوف تانية مش ظاهرة. ضيّق الفلاتر أو زوّد حد النتائج.`:undefined;
   return <><ListCountLine shown={data.rows.length} total={data.total} unit="حصة" onMore={data.limitReached?onMore:undefined} moreBusy={moreBusy} moreError={!!moreError} noMoreNote={noMore}/>{!data.rows.length?<EmptyState/>:<ListView label="قائمة الحصص" primaryColumns={['time','lesson','status']} rows={data.rows} rowKey={l=>l.id} columns={columns} tableLayout="responsive"/>}</>;
 }

@@ -72,10 +72,10 @@ function openOnKey(event: KeyboardEvent<HTMLElement>, open: () => void) {
 export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, selectable, selected = [], onSelect, sort, onSort, view = 'list', kanban, groupBy, empty, loading, primaryColumns, rowOffset = 0, tableLayout = 'responsive', tableRowClassName, tableRowLabel, footer, rowDetail, tableAdapter: TableAdapter = DataTable }: ListViewProps<T>) {
   // خلية «تفاصيل» بتتولد بس في وضع الكارت (≤٦٤٠px، نفس بريك بوينت list.css).
   // فوق ٦٤٠ كل الأعمدة ظاهرة كأعمدة، فالخلية بتبقى عمود زيادة مش موجود في التصميم — فمش بتترندر أصلًا (قرار 7 ديسمبر 2026).
-  // «تفاصيل» بتتولد تحت ١١٠٠px: تحت ٦٤٠ الكارت بياخد العمودين الأولين، وبين ٦٤٠ و١٠٠٠ الجدول بيعرض الأعمدة الأساسية بس والباقي جوه «تفاصيل».
+  // «تفاصيل» بتتولد تحت ١١٥٠px: تحت ٦٤٠ الكارت بياخد العمودين الأولين، وبين ٦٤٠ و١٠٠٠ الجدول بيعرض الأعمدة الأساسية بس والباقي جوه «تفاصيل».
   // فوق ١٠٠٠ كل الأعمدة ظاهرة كأعمدة، فمفيش خلية زيادة في الـDOM (قرار 8 ديسمبر 2026).
-  const [narrow, setNarrow] = useState(() => (typeof window !== 'undefined' && window.matchMedia?.('(max-width: 1099px)').matches) ?? false);
-  useEffect(() => { const q = typeof window !== 'undefined' ? window.matchMedia?.('(max-width: 1099px)') : null; if (!q) return; const on = () => setNarrow(q.matches); q.addEventListener('change', on); return () => q.removeEventListener('change', on); }, []);
+  const [narrow, setNarrow] = useState(() => (typeof window !== 'undefined' && window.matchMedia?.('(max-width: 1149px)').matches) ?? false);
+  useEffect(() => { const q = typeof window !== 'undefined' ? window.matchMedia?.('(max-width: 1149px)') : null; if (!q) return; const on = () => setNarrow(q.matches); q.addEventListener('change', on); return () => q.removeEventListener('change', on); }, []);
   const toggle = (id: string) => onSelect?.(selected.includes(id) ? selected.filter(x => x !== id) : [...selected, id]);
   const selectedSet = new Set(selected), pageIds = rows.map(rowKey), pageIdSet = new Set(pageIds);
   const allSelected = rows.length > 0 && pageIds.every(id => selectedSet.has(id));

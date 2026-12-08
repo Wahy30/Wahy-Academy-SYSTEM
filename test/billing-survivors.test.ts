@@ -94,9 +94,9 @@ describe('billing service defense in depth',()=>{
   });
   it('unavailable family is rejected before checking invoice data',async()=>{
     const {f,i,body}=await fixture();
-    await clash(()=>post({...body,family_id:ulid()}),'invalid_state');
+    await clash(()=>post({...body,family_id:ulid()}),'family_unavailable');
     await env.DB.prepare('UPDATE families SET deleted_at=?2 WHERE id=?1').bind(f,at).run();
-    await clash(()=>post(pay(f,[allocation(i)])),'invalid_state');
+    await clash(()=>post(pay(f,[allocation(i)])),'family_unavailable');
   });
 });
 
@@ -120,8 +120,8 @@ describe('billing invoice preflight and concurrent balance',()=>{
   it('a stale stored status neither blocks a payment nor survives it; money guards still hold',async()=>{
     const {f,i}=await fixture(),statusOf=async(id:string)=>(await env.DB.prepare('SELECT status FROM invoices WHERE id=?1').bind(id).first<{status:string}>())?.status;
     // الحارس: ٤٠٩ + سبب + صفر كتابة.
-    const guard=async(run:()=>Promise<Response>)=>{const before=await snapshot(),r=await run();expect(r.status).toBe(409);
-      expect(await r.json()).toMatchObject({error:{code:'conflict',reason:'invalid_state'}});expect(await snapshot()).toEqual(before);};
+    const guard=async(run:()=>Promise<Response>,reason:string)=>{const before=await snapshot(),r=await run();expect(r.status).toBe(409);
+      expect(await r.json()).toMatchObject({error:{code:'conflict',reason}});expect(await snapshot()).toEqual(before);};
     // (أ) `partial` من غير أي تخصيص (حالة مخزّنة غلط): المتبقي الحقيقي = الإجمالي، فالدفعة بتتسجل
     // والحالة بعدها بتتشتق من الفلوس (١٠٠ من ١٠٠٠ = partial).
     const j=await invoice(f,1000,'USD','partial');
@@ -133,9 +133,9 @@ describe('billing invoice preflight and concurrent balance',()=>{
     expect((await post(pay(f,[allocation(i,400)],3))).status).toBe(200);
     expect(await statusOf(i)).toBe('paid');
     // (ج) حراس الفلوس زي ما هم: مفيش متبقي، والملغاة — رفض ٤٠٩ ومن غير أي كتابة (reject بيتأكد من ده).
-    await guard(()=>post(pay(f,[allocation(i,1)],4)));
+    await guard(()=>post(pay(f,[allocation(i,1)],4)),'invoice_fully_paid');
     const voided=await invoice(f,1000,'USD','void');
-    await guard(()=>post(pay(f,[allocation(voided,1)],5)));
+    await guard(()=>post(pay(f,[allocation(voided,1)],5)),'invoice_void');
   });
   // Real SQLite CHECKs prevent these malformed numeric rows. Inject only the read result, not DB writes,
   // to verify fail-closed behavior even if a future query/driver or migration returns invalid numbers.

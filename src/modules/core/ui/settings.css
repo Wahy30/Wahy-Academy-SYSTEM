@@ -1,6 +1,5 @@
 /* شاشة الإعدادات: تابات + كروت الربط. نفس ألوان السيستم (styles.css) — مفيش باليتة جديدة. */
 .settings-screen { display: grid; gap: 1rem; overflow-wrap: anywhere; }
-.settings-tabs { position: sticky; top: .5rem; z-index: 2; }
 .settings-body { display: grid; gap: 1rem; min-width: 0; }
 .settings-body > section { padding: 1rem 1.25rem; }
 .settings-pick { margin: 0; }
@@ -20,8 +19,6 @@
 .tone-warn { border-inline-start-color: var(--warning); }
 .tone-error { border-inline-start-color: var(--danger); }
 @media (max-width: 600px) {
-  .settings-tabs { position: static; display: flex; }
-  .settings-tabs button { flex: 1 1 auto; padding-inline: .6rem; font-size: .86rem; }
   .settings-body > section { padding: .75rem; }
   .integrations-grid { grid-template-columns: minmax(0, 1fr); }
   .integration-card > button { align-self: stretch; }

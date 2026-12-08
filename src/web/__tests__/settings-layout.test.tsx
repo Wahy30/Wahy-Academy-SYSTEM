@@ -15,7 +15,7 @@ beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = docum
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); sessionStorage.clear(); window.history.replaceState(null, '', '/'); });
 const button = (label: string) => [...host.querySelectorAll<HTMLButtonElement | HTMLAnchorElement>('button, a.launcher-link')].find(b => b.textContent === label);
 const click = async (label: string) => { const b = button(label); expect(b, label).toBeDefined(); await act(async () => b!.click()); };
-const tabs = () => [...host.querySelectorAll<HTMLButtonElement>('.settings-tabs button')].map(b => b.textContent);
+const tabs = () => [...host.querySelectorAll<HTMLButtonElement>('.section-tabs button')].map(b => b.textContent);
 const stages = { labels: [{ key: 'new_conversation', label: 'محادثة جديدة', default_label: 'محادثة جديدة', customized: false }] };
 
 describe('tabs follow the role', () => {
@@ -36,7 +36,7 @@ describe('tabs follow the role', () => {
     // QA 5 ديسمبر 2026 (عيب ٤): الإعدادات بقت تتبع بوابة السيرفر مفتاح بمفتاح — المدرس مالوش settings.manage
     // فالصفحة بتقفل برسالة «الصفحة مش متاحة لحسابك» بدل ما تفتح بمدخلات معطّلة وتجيب 403 من /settings/config.
     actor = me('teacher'); await act(async () => window.dispatchEvent(new Event('focus')));
-    expect(host.querySelector('.settings-tabs')).toBeNull();
+    expect(host.querySelector('.section-tabs')).toBeNull();
     expect(host.querySelector('table input')).toBeNull();
     expect(host.querySelector('main [role="alert"]')?.textContent).toContain('الصفحة مش متاحة لحسابك');
   });
@@ -108,14 +108,14 @@ describe('screen states', () => {
     await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="إدارة ربط respond.io"]')!.click());
     expect(host.querySelector('input[type=password]')).not.toBeNull();
     await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="إدارة ربط Google Drive"]')!.click());
-    expect(host.querySelector('.settings-tabs button[aria-pressed=true]')?.textContent).toBe('النسخ الاحتياطي');
+    expect(host.querySelector('.section-tabs button[aria-pressed=true]')?.textContent).toBe('النسخ الاحتياطي');
   });
   it('coming back from the Gmail consent page opens the Gmail card so the link can finish', async () => {
     sessionStorage.setItem('wahy.gmailLink', '1'); window.history.replaceState(null, '', '/?code=fictional-code&state=fictional-state');
     const fetcher = vi.fn(async (url: string, _init?: RequestInit) => url === '/api/auth/me' ? response(me('owner')) : response({ labels: [], items: [], settings: [] }));
     vi.stubGlobal('fetch', fetcher);
     await act(async () => root.render(<App />));
-    expect(host.querySelector('.settings-tabs button[aria-pressed=true]')?.textContent).toBe('الربط والتكاملات');
+    expect(host.querySelector('.section-tabs button[aria-pressed=true]')?.textContent).toBe('الربط والتكاملات');
     expect(fetcher.mock.calls.some(([url, init]) => url === '/api/email/connection/finish' && init?.method === 'POST')).toBe(true);
   });
 });

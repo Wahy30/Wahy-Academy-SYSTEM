@@ -59,7 +59,7 @@ describe('weekly, monthly and system health screens',()=>{
   it('شهر التقرير بيتعرض بالعربي (نوفمبر 2026) ومفيش منتقي شهر بلغة المتصفح',async()=>{
     vi.stubGlobal('fetch',vi.fn(async(url:string)=>backend(url)));
     await act(async()=>root.render(<Reports me={me('owner')}/>));
-    const tab=Array.from(host.querySelectorAll<HTMLButtonElement>('.reports-tabs button')).find(b=>b.textContent==='تقرير المالك الشهري');
+    const tab=Array.from(host.querySelectorAll<HTMLButtonElement>('.section-tabs button')).find(b=>b.textContent==='تقرير المالك الشهري');
     await act(async()=>tab!.click());
     expect(host.textContent).toContain(arabicMonthText(completedReportMonth()));
     expect(host.querySelector('input[type="month"]')).toBeNull();
@@ -68,7 +68,7 @@ describe('weekly, monthly and system health screens',()=>{
   it.each(['owner','admin','marketing'] as const)('%s sees weekly and monthly tabs and both load',async role=>{
     vi.stubGlobal('fetch',vi.fn(async(url:string)=>backend(url)));
     await act(async()=>root.render(<Reports me={me(role)}/>));
-    const tab=(label:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('.reports-tabs button')).find(b=>b.textContent===label);
+    const tab=(label:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('.section-tabs button')).find(b=>b.textContent===label);
     await act(async()=>tab('التقرير الأسبوعي')!.click());
     // QA 4 Dec 2026: نسبة على عينة صغيرة (small_sample) مبقتش تتعرض كرقم — بتتكتب «عينة صغيرة جداً».
     expect(host.textContent).toContain('عينة صغيرة جداً');expect(host.textContent).not.toContain('44.44');expect(host.textContent).toContain('13.33');

@@ -48,7 +48,7 @@ it('legacy finance export is the same component, not a second pager',async()=>{
   expect(host.querySelector('.billing-secondary')).toBeNull();
 });
 it('section buttons preserve labels, selection, allowed choices and callback',async()=>{
-  const change=vi.fn();const render=(active:'one'|'two',allowed:boolean)=>act(async()=>root.render(<SectionTabs label="أقسام" className="old-tabs" choices={allowed?[['one','أول'],['two','ثاني']]:[['one','أول']]} active={active} onChange={change}/>));
-  await render('one',true);expect(host.querySelector('nav.old-tabs')?.getAttribute('aria-label')).toBe('أقسام');const buttons=()=>[...host.querySelectorAll<HTMLButtonElement>('button')];expect(buttons().map(b=>b.getAttribute('aria-pressed'))).toEqual(['true','false']);await act(async()=>buttons()[1]!.click());expect(change).toHaveBeenCalledExactlyOnceWith('two');
+  const change=vi.fn();const render=(active:'one'|'two',allowed:boolean)=>act(async()=>root.render(<SectionTabs label="أقسام" choices={allowed?[['one','أول'],['two','ثاني']]:[['one','أول']]} active={active} onChange={change}/>));
+  await render('one',true);expect(host.querySelector('nav.section-tabs')?.getAttribute('aria-label')).toBe('أقسام');const buttons=()=>[...host.querySelectorAll<HTMLButtonElement>('button')];expect(buttons().map(b=>b.getAttribute('aria-pressed'))).toEqual(['true','false']);await act(async()=>buttons()[1]!.click());expect(change).toHaveBeenCalledExactlyOnceWith('two');
   await render('two',true);expect(buttons().map(b=>b.getAttribute('aria-pressed'))).toEqual(['false','true']);await render('one',false);expect(buttons().map(b=>b.textContent)).toEqual(['أول']);
 });

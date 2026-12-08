@@ -6,9 +6,6 @@
 .reports-screen .screen-heading h2 { color: var(--c-gold-ink); font-size: clamp(1.45rem,2.4vw,2rem); letter-spacing: -.025em; }
 .reports-intro, .reports-panel-heading p { margin: .25rem 0 0; color: var(--c-gold); }
 /* باتش ج (قرار ٨ ديسمبر ٢٠٢٦): الشارة بتاخد درجتها ومقاسها من الكومبوننت — الشاشة مبتعيدش تلوينها. */
-.reports-tabs { display: flex; flex-wrap: wrap; gap: .45rem; border-block-end: 1px solid var(--c-border); padding-block-end: .5rem; }
-.reports-tabs button { background: transparent; color: var(--c-gold); border: 1px solid transparent; padding: .55rem 1.2rem; }
-.reports-tabs button[aria-pressed=true] { background: var(--c-surface); color: var(--c-gold); border-color: var(--c-gold-line); box-shadow: 0 2px 5px color-mix(in srgb, var(--c-gold-ink) 5%, transparent); }
 .reports-screen button { font-weight: 600; }
 .reports-panel, .reports-gaps { background: var(--c-surface); border: 1px solid var(--c-border); border-radius: 16px; padding: clamp(.85rem,2.3vw,1.6rem); box-shadow: 0 5px 22px color-mix(in srgb, var(--c-gold-ink) 4%, transparent); min-width: 0; }
 .reports-panel { display: grid; gap: 1rem; }
@@ -75,8 +72,6 @@
 }
 @media (max-width: 640px) {
   .reports-screen { gap: .75rem; }
-  .reports-tabs { gap: .25rem; }
-  .reports-tabs button { flex: 1 1 auto; padding-inline: .55rem; font-size: .85rem; }
   .reports-screen .screen-filters label,.reports-screen .screen-filters button { flex: 1 1 100%; }
   .reports-metric-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .5rem; }
   .reports-metric { padding: .7rem; }
@@ -97,9 +92,6 @@
 .reports-metric-value { line-height:1.2; font-variant-numeric:tabular-nums; }
 .reports-tone-positive .reports-metric-value { color:var(--primary); }
 .reports-tone-warning .reports-metric-value { color:var(--danger); }
-.reports-tabs { border-color:var(--border); }
-.reports-tabs button { color:var(--c-ghost); }
-.reports-tabs button[aria-pressed=true] { color:var(--primary); background:var(--success-soft); border-color:var(--c-paid-border); box-shadow:none; }
 .reports-screen input { border-color:var(--border); color:var(--ink); }
 /* التلوين المحلي اتشال — الدرجة بتتحدد من الشارة نفسها مش من الشاشة. */
 .reports-bar-track>span { background:var(--gold); }

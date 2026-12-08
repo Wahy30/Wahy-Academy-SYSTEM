@@ -60,7 +60,7 @@ describe('reports dashboard pilot',()=>{
     vi.stubGlobal('fetch',vi.fn(async(url:string)=>!available&&url.startsWith('/api/settings/labels/')?response({error:{code:'internal'}},500):backend(url)));
     // قرار 4 Dec 2026: الأساس الافتراضي بقى «أول محادثة»، والتست ده عن تسميات المراحل فأساسه صريح «بتاريخ الحدث».
     await act(async()=>root.render(<Reports me={me('marketing')} initialBasis="event_date"/>));
-    const tab=host.querySelector('.reports-tabs button[aria-pressed=true]');expect(tab?.textContent).toBe('مراحل التحويل');
+    const tab=host.querySelector('.section-tabs button[aria-pressed=true]');expect(tab?.textContent).toBe('مراحل التحويل');
     const labels=Array.from(host.querySelectorAll('.reports-bar-header > span:first-child')).map(el=>el.textContent);
     expect(labels).toEqual(['محادثة جديدة',available?'مؤهل تجريبي':'أسرة مؤهلة','تجربة محجوزة','تجربة حضرت','عرض اتقدم','مشترك (مستني الدفع)','مدفوع','مستمر','خسارة','مش مؤهل']);
     expect(host.textContent).not.toContain('أسماء المراحل غير متاحة');

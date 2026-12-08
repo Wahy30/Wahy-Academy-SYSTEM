@@ -293,7 +293,7 @@ export function LocalStartTimeField({label,value,onChange,required,dir}:{label:s
 }
 
 /** Controlled section navigation. Callers own allowed choices and screen state; not a record Notebook. */
-export function SectionTabs<T extends string>({label,className,choices,active,onChange}:{label:string;className:string;choices:readonly (readonly [T,string])[];active:T;onChange:(value:T)=>void}){
-  return <nav className={className} aria-label={label}>{choices.map(([key,text])=><button key={key} type="button" aria-pressed={active===key} onClick={()=>onChange(key)}>{text}</button>)}</nav>;
+export function SectionTabs<T extends string>({label,choices,active,onChange,disabled}:{label:string;choices:readonly (readonly [T,string])[];active:T;onChange:(value:T)=>void;/** كل التابات مقفولة (مثلًا أثناء تحرير غير محفوظ). الشاشة بتكتب سببه جنبها. */disabled?:boolean}){
+  return <nav className="section-tabs" aria-label={label}>{choices.map(([key,text])=><button key={key} type="button" aria-pressed={active===key} disabled={disabled} onClick={()=>onChange(key)}>{text}</button>)}</nav>;
 }
 

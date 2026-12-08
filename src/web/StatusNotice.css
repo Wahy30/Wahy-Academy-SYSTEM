@@ -1,0 +1,5 @@
+/* StatusNotice — ألوان من tokens.css بس (--warning/--info وعائلاتها الناعمة). مفيش لون literal ولا حجم خط بإيد. */
+.wahy-notice { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem; padding: 0.6rem 0.9rem; border: 1px solid var(--c-border); border-inline-start: 4px solid var(--info); border-radius: var(--radius); background: var(--info-soft); color: var(--c-text); }
+.wahy-notice[data-tone='warning'] { border-inline-start-color: var(--warning); background: var(--warning-soft); }
+.wahy-notice[data-tone='danger'] { border-inline-start-color: var(--danger); background: var(--danger-soft); }
+.wahy-notice-text { margin: 0; flex: 1 1 18rem; }

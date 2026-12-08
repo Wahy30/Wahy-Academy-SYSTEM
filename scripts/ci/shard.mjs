@@ -21,23 +21,18 @@ const SUITES = {
   worker: {
     config: 'vitest.config.ts',
     roots: ['src', 'test'],
-    match: (p) => p.endsWith('.test.ts'),
-    exclude: ['test/odoo-comparison.test.ts'], // مستثنى في vitest.config.ts نفسه (ملفات أوراكل خارجية)
+    // 8 ديسمبر 2026: مجلدات __tests__ تحت src بتاعة الواجهة (jsdom + node:fs) — vitest.config.ts بيستثنيها،
+    // فمكانها شارد الـweb. لو سيبتها هنا كانت بتتشغّل جوه workerd وتفشل (readFileSync/spawnSync).
+    match: (p) => p.endsWith('.test.ts') && !p.includes('/__tests__/'),
+    exclude: ['test/odoo-comparison.test.ts', 'test/no-raw-colors.test.ts'], // الاتنين في vitest.config.ts exclude (أداة يدوية + بوابة ألوان بتقرا الديسك)
   },
   web: {
     config: 'vitest.web.config.ts',
-    roots: [
-      'src/modules/imports/ui/__tests__',
-      'src/web/__tests__',
-      'src/modules/families/ui/__tests__',
-      'src/modules/pipeline/ui/__tests__',
-      'src/modules/teachers/ui/__tests__',
-      'src/modules/trials/ui/__tests__',
-      'src/modules/subscriptions/ui/__tests__',
-      'src/modules/billing/ui/__tests__',
-      'src/modules/reports/ui/__tests__',
-    ],
-    match: (p) => p.endsWith('.test.tsx'),
+    // نفس include بتاع vitest.web.config.ts بالحرف: أي __tests__ تحت src (ts وtsx) + بوابة الألوان.
+    // القايمة القديمة كانت 9 مجلدات مكتوبة بالاسم، فكانت بتسيب src/modules/core/__tests__ و
+    // src/integrations/__tests__ (وهم في web config) من غير أي شارد — ملف مش بيتشغّل خالص.
+    roots: ['src', 'test'],
+    match: (p) => (p.includes('/__tests__/') && (p.endsWith('.test.ts') || p.endsWith('.test.tsx'))) || p === 'test/no-raw-colors.test.ts',
     exclude: [],
   },
 };

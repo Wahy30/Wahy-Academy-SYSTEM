@@ -9,7 +9,7 @@ import type { ConnectionStatus,PullStatus,MetaConnectionStatus } from '../../../
 import './metaConnection.css';
 import { RefreshButton } from '../../../web/actions/RefreshButton';
 const path='/meta/connection';
-const connectionLabels:Record<ConnectionStatus,string>={not_configured:'مش مربوط',key_unavailable:'مفتاح التشفير مش متاح على السيستم فمينفعش نحفظ بيانات الربط. كلّم المسؤول عن السيستم.',deployment_pending:'مستني تجهيز النشر',untested:'محفوظ، لسه ما اتختبرش',testing:'جارٍ اختبار الاتصال',connected:'الاتصال اتختبر',failed:'الاتصال فشل. راجع بيانات الربط وجرّب تاني.'};
+const connectionLabels:Record<ConnectionStatus,string>={not_configured:'مش مربوط',key_unavailable:'مفتاح التشفير مش متاح على السيستم فمينفعش نحفظ بيانات الربط. المالك هو اللي يظبطه من إعدادات السيستم.',deployment_pending:'مستني تجهيز النشر',untested:'محفوظ، لسه ما اتختبرش',testing:'جارٍ اختبار الاتصال',connected:'الاتصال اتختبر',failed:'الاتصال فشل. راجع بيانات الربط وجرّب تاني.'};
 const pullLabels:Record<PullStatus,string>={'not configured':'مش مربوط','awaiting connection':'مستني نجاح الاختبار','deployment pending':'مستني تفعيل السحب عند النشر','blocked: accounting cutover':'السحب موقوف لحد مطابقة مصدر المحاسبة',ready:'جاهز للجدولة',queued:'في قائمة الانتظار',running:'جارٍ السحب',observed:'الصرف اترصد',missing:'مفيش بيانات مرصودة',failed:'سحب بيانات Meta فشل. راجع حالة الربط وجرّب تاني.'};
 const label=(labels:Record<string,string>,key:unknown)=>typeof key==='string'&&Object.prototype.hasOwnProperty.call(labels,key)?labels[key]:'مش متاح';
 export function MetaConnection(){

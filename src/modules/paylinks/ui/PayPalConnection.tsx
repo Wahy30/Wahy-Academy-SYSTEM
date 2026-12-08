@@ -32,7 +32,7 @@ export function PayPalConnection() {
       <dt>اختبار الاتصال</dt><dd>{TEST[d.test_status] ?? 'مش معروف'}{d.test_error ? ' · ' + (ERR[d.test_error] ?? 'مشكلة مش معروفة') : ''}{d.tested_at ? ' · ' + formatInstant(d.tested_at) : ''}</dd>
       <dt>الروابط</dt><dd>{Object.entries(d.links ?? {}).map(([k, v]) => `${k}: ${v}`).join(' · ') || 'لسه مفيش'}</dd>
     </dl>}
-    {d && !d.key_available && <p role="alert">السيستم مش متظبط للتشغيل: مفتاح التشفير ناقص. كلّم الإدارة.</p>}
+    {d && !d.key_available && <p role="alert">السيستم مش متظبط للتشغيل: مفتاح التشفير ناقص. المالك هو اللي يظبطه من إعدادات السيستم.</p>}
     {d && <div className="drive-fields">
       <p className="hint">من <a href="https://developer.paypal.com/dashboard/applications" target="_blank" rel="noreferrer">PayPal Developer</a> اعمل تطبيق (App) في PayPal وابدأ بـ Sandbox، وانسخ معرّف التطبيق والمفتاح السري للتطبيق هنا. القيم بتتشفر ومبترجعش للشاشة.</p>
       <label>معرّف التطبيق<input dir="ltr" value={clientId} onChange={(e) => setClientId(e.target.value)} autoComplete="off" placeholder={d.configured ? 'محفوظ. اكتب واحد جديد لو عايز تغيّره' : ''} /></label>

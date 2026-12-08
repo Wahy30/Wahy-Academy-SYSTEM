@@ -18,7 +18,7 @@ const when = (v: unknown) => { const s = str(v); return s ? formatInstant(s) : n
 export const HEALTH: Record<IntegrationKey, (d: unknown) => Health> = {
   respondio: (d) => {
     if (!has(d, 'configured')) return unknown();
-    if (d.key_available === false) return { tone: 'error', label: 'مفتاح التشفير مش متاح على السيستم فمينفعش نحفظ بيانات الربط. كلّم المسؤول عن السيستم.' };
+    if (d.key_available === false) return { tone: 'error', label: 'مفتاح التشفير مش متاح على السيستم فمينفعش نحفظ بيانات الربط. المالك هو اللي يظبطه من إعدادات السيستم.' };
     if (!d.configured) return { tone: 'off', label: 'مش مربوط' };
     if (d.test_status === 'failed') return { tone: 'error', label: 'الاتصال فشل. راجع بيانات الربط وجرّب تاني.', detail: when(d.tested_at) ?? undefined };
     if (d.test_status === 'testing') return { tone: 'warn', label: 'جارٍ الاختبار' };
@@ -31,13 +31,13 @@ export const HEALTH: Record<IntegrationKey, (d: unknown) => Health> = {
     if (!has(d, 'connection_status')) return unknown();
     const s = d.connection_status;
     if (s === 'connected') return { tone: 'ok', label: 'الاتصال اتختبر', detail: d.pull_status === 'failed' ? 'آخر سحب للصرف فشل. افتح ربط Meta وجرّب السحب تاني.' : undefined };
-    if (s === 'failed' || s === 'key_unavailable') return { tone: 'error', label: s === 'failed' ? 'الاتصال فشل. راجع بيانات الربط وجرّب تاني.' : 'مفتاح التشفير مش متاح على السيستم فمينفعش نحفظ بيانات الربط. كلّم المسؤول عن السيستم.' };
+    if (s === 'failed' || s === 'key_unavailable') return { tone: 'error', label: s === 'failed' ? 'الاتصال فشل. راجع بيانات الربط وجرّب تاني.' : 'مفتاح التشفير مش متاح على السيستم فمينفعش نحفظ بيانات الربط. المالك هو اللي يظبطه من إعدادات السيستم.' };
     if (s === 'not_configured') return { tone: 'off', label: 'مش مربوط' };
     return { tone: 'warn', label: s === 'testing' ? 'جارٍ الاختبار' : s === 'deployment_pending' ? 'مستني تفعيل السحب عند النشر' : 'محفوظ، لسه ما اتختبرش' };
   },
   metaCapi: (d) => {
     if (!has(d, 'configured')) return unknown();
-    if (d.key_available === false) return { tone: 'error', label: 'مفتاح التشفير مش متاح على السيستم فمينفعش نحفظ بيانات الربط. كلّم المسؤول عن السيستم.' };
+    if (d.key_available === false) return { tone: 'error', label: 'مفتاح التشفير مش متاح على السيستم فمينفعش نحفظ بيانات الربط. المالك هو اللي يظبطه من إعدادات السيستم.' };
     if (!d.configured) return { tone: 'off', label: 'مش مربوط' };
     if (d.test_status === 'failed') return { tone: 'error', label: 'الاتصال فشل. راجع بيانات الربط وجرّب تاني.' };
     if (d.test_status !== 'connected') return { tone: 'warn', label: d.test_status === 'testing' ? 'جارٍ الاختبار' : 'محفوظ، لسه ما اتختبرش' };
@@ -49,7 +49,7 @@ export const HEALTH: Record<IntegrationKey, (d: unknown) => Health> = {
   },
   paypal: (d) => {
     if (!has(d, 'configured')) return unknown();
-    if (d.key_available === false) return { tone: 'error', label: 'مفتاح التشفير مش متاح على السيستم فمينفعش نحفظ بيانات الربط. كلّم المسؤول عن السيستم.' };
+    if (d.key_available === false) return { tone: 'error', label: 'مفتاح التشفير مش متاح على السيستم فمينفعش نحفظ بيانات الربط. المالك هو اللي يظبطه من إعدادات السيستم.' };
     if (!d.configured) return { tone: 'off', label: 'مش مربوط' };
     const mode = d.mode === 'live' ? 'حقيقي (Live)' : 'تجربة (Sandbox)';
     if (d.test_status === 'failed') return { tone: 'error', label: 'الاتصال فشل. راجع بيانات الربط وجرّب تاني.', detail: mode };
@@ -58,7 +58,7 @@ export const HEALTH: Record<IntegrationKey, (d: unknown) => Health> = {
   },
   gmail: (d) => {
     if (!has(d, 'linked')) return unknown();
-    if (d.key_available === false) return { tone: 'error', label: 'مفتاح التشفير مش متاح على السيستم فمينفعش نحفظ بيانات الربط. كلّم المسؤول عن السيستم.' };
+    if (d.key_available === false) return { tone: 'error', label: 'مفتاح التشفير مش متاح على السيستم فمينفعش نحفظ بيانات الربط. المالك هو اللي يظبطه من إعدادات السيستم.' };
     if (str(d.error)) return { tone: 'error', label: 'الربط محتاج يتعمل تاني' };
     if (d.linking) return { tone: 'warn', label: 'بنكمل الربط…' };
     if (!d.linked) return { tone: 'off', label: d.client_saved ? 'مفتاح التطبيق محفوظ · لسه مش مربوط' : 'مش مربوط' };

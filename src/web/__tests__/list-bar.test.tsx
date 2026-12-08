@@ -103,7 +103,7 @@ describe('list bar', () => {
     await act(async () => root.render(<PanelHost page="billing" args={{}} onNavigate={() => {}}><Billing me={owner} /></PanelHost>));
     await vi.waitFor(async () => {
       await act(async () => {});
-      expect(host.querySelector('.wahy-odoo-panel .control-panel-filter-options select')).toBeTruthy();
+      expect(host.querySelector('.wahy-odoo-panel .control-panel-filter-options select')).not.toBeNull();
     });
     const select = () => host.querySelector('.wahy-odoo-panel .control-panel-filter-options select') as HTMLSelectElement;
     const pick = async (v: string) => { const el = select(); await act(async () => { el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); }); await act(async () => {}); };

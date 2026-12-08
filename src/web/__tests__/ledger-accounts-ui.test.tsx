@@ -41,7 +41,7 @@ describe('ledger accounts screen', () => {
     vi.stubGlobal('fetch', vi.fn(async () => json({ accounts: rows })));
     // البحث بقى في شريط التحكم، فالتست بيركّب الحاوية ويستنى الشريط (نفس نمط billing.test.tsx).
     await act(async () => root.render(<PanelHost page="ledgerAccounts" args={{}} onNavigate={() => {}}><LedgerAccounts me={me('owner')} /></PanelHost>));
-    await vi.waitFor(async () => { await act(async () => {}); expect(host.querySelector('.wahy-odoo-panel input[type="search"]')).toBeTruthy(); });
+    await vi.waitFor(async () => { await act(async () => {}); expect(host.querySelector('.wahy-odoo-panel input[type="search"]')).not.toBeNull(); });
     expect([...host.querySelectorAll('th')].map((t) => t.textContent)).toContain('الرقم');
     expect([...host.querySelectorAll('tbody tr')].map((tr) => tr.textContent)).toEqual([expect.stringContaining('1010'), expect.stringContaining('1040')]);
     const search = host.querySelector('input[type="search"]') as HTMLInputElement;

@@ -213,7 +213,7 @@ describe('hash routing (refresh keeps the page; Back stays in the app)', () => {
     expect(window.location.hash).toBe('#/users');
     await act(async () => { window.history.back(); await new Promise(r => setTimeout(r, 20)); });
     // كروت الأقسام بقت روابط <a> (تصميم أحمد)، فـBack بيرجع لآخر صفحة جوه التطبيق مش للأقسام بالضرورة
-    expect(host.querySelector('.launcher-title, .topbar-title strong')).toBeTruthy();
+    expect(host.querySelector('.launcher-title, .topbar-title strong')).not.toBeNull();
     expect(host.querySelector('h1')?.textContent).not.toBe('سيستم وحي');
   });
 });

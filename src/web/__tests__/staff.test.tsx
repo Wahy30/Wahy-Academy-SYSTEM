@@ -29,7 +29,7 @@ describe('شاشة العاملين', () => {
   afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
   const button = (text: string) => Array.from(host.querySelectorAll('button')).find((b) => b.textContent === text);
   // الشاشة بتعلن شريطها والحاوية هي اللي بترسمه — فالتست لازم يركّب الحاوية ويستنى الشريط.
-  const waitForToolbar = () => vi.waitFor(async () => { await act(async () => {}); expect(host.querySelector('.wahy-odoo-panel input[type="search"]')).toBeTruthy(); });
+  const waitForToolbar = () => vi.waitFor(async () => { await act(async () => {}); expect(host.querySelector('.wahy-odoo-panel input[type="search"]')).not.toBeNull(); });
   it('بتفتح للمالك والأدمن والمحاسب، ومش بتفتح للمدرس', () => {
     expect(canOpenPage(me('owner'), 'staff')).toBe(true);
     expect(canOpenPage(me('admin'), 'staff')).toBe(true);

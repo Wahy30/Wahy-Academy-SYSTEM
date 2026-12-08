@@ -123,6 +123,6 @@ describe('شاشة الصرف الإعلاني', () => {
     expect(host.textContent).toContain('قيد يوم 1 نوفمبر 2026');
     expect(host.textContent).toContain('مرحّل');
     expect(host.textContent).not.toContain('01M94QA546MF92V45MQG5HAK99');
-    expect(host.querySelector('[data-journal-id="01M94QA546MF92V45MQG5HAK99"]')).toBeTruthy();
+    expect(host.querySelector('[data-journal-id="01M94QA546MF92V45MQG5HAK99"]')).not.toBeNull();
   });
 });

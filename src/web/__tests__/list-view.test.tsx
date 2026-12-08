@@ -45,7 +45,7 @@ it('رأس العمود بيرتب ويقلب الاتجاه ويعلن aria-sor
   await act(async () => host.querySelector<HTMLButtonElement>('.lv-sort')!.click());
   expect(sort).toEqual({ key: 'name', dir: 'asc' });
   await render();
-  expect(host.querySelector('th[aria-sort="ascending"]')).toBeTruthy();
+  expect(host.querySelector('th[aria-sort="ascending"]')).not.toBeNull();
   await act(async () => host.querySelector<HTMLButtonElement>('.lv-sort')!.click());
   expect(sort).toEqual({ key: 'name', dir: 'desc' });
 });

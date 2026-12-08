@@ -351,7 +351,7 @@ it('مسودة بأرصدة: نفس القسم ظاهر', { timeout: 20000 }, as
   await open({ draft: { id: '01M8ZKTKX8X225JVQSEYE2SSG0', family_id: FAM, reference: null, period_start: '2026-11-01', period_end: '2026-12-01', due_date: '2026-11-05', currency: 'USD', subtotal: 1000, discount_total: 0, total: 1000, family_name: 'أسرة محمد', lines: [] },
     actions: { edit_draft: { visible: true, allowed: true }, confirm_draft: { visible: true, allowed: true }, cancel_draft: { visible: true, allowed: true }, apply_credit: { visible: true, allowed: true } },
     balances: { currency: 'USD', balance: 30000, reserved: 0, available: 30000, max_apply: 30000, lots: [lot()] }, payments: null, credit_notes: null, chatter: [], notes: [] });
-  expect(host.querySelector('section.invoice-credit-lots')).toBeTruthy();
+  expect(host.querySelector('section.invoice-credit-lots')).not.toBeNull();
   expect(host.textContent).toContain('أرصدة متاحة');
 });
 

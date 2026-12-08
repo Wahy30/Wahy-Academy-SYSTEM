@@ -25,7 +25,7 @@ describe('control panel — Odoo 19 shape', () => {
       facets: [{ id: 'status', label: 'حالة السداد', value: 'مسددة', onRemove: removeStatus }],
     }} />));
     const field = host.querySelector('.cp-search-field')!;
-    expect(field.querySelector('input[type=search]')).toBeTruthy();
+    expect(field.querySelector('input[type=search]')).not.toBeNull();
     expect(field.querySelector('.cp-facets')?.textContent).toContain('مسددة');
     // مفيش شرائح بره الخانة
     expect(host.querySelectorAll('.cp-facets')).toHaveLength(1);

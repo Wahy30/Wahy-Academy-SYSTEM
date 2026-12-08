@@ -22,7 +22,7 @@ describe('billing screen pilot',()=>{
   afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();});
   const waitForToolbar = () => vi.waitFor(async () => {
     await act(async () => {});
-    expect(host.querySelector('.wahy-odoo-panel input[type="search"]')).toBeTruthy();
+    expect(host.querySelector('.wahy-odoo-panel input[type="search"]')).not.toBeNull();
   });
   // عيب QA 7 ديسمبر: خانة المبلغ كانت بتقبل نص ومسافة وفاصلة عشرية وسالب وصفر، والرسالة كانت عامة.
   it('خانة المبلغ بتقول السبب والقيمة المسموحة',()=>{

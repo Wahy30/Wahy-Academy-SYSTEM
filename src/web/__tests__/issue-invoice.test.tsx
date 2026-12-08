@@ -576,7 +576,7 @@ describe('invoice local drafts (UX ask 2: refresh never loses half-written work)
     await act(async()=>{await new Promise(r=>setTimeout(r,30));});
     expect(localStorage.getItem(draftKey)).not.toBeNull(); // المسودة بتفضل
     expect(host.textContent).not.toContain('ما بقتش متاحة'); // مفيش مسح ولا فورم فاضي
-    expect(host.querySelector('[role=alert]')).toBeTruthy(); // خطأ القراءة ظاهر
+    expect(host.querySelector('[role=alert]')).not.toBeNull(); // خطأ القراءة ظاهر
   });
   it('a draft confirmed elsewhere ends on an already-issued screen, never a blank form (A1a: duplicate-invoice guard)',async()=>{
     localStorage.setItem(draftKey,JSON.stringify({v:1,at:new Date().toISOString(),period:{start:'2020-01-01',end:'2020-02-01'},due:'2020-02-10',edits:{},mode:'amount',discount:'0',saved:{id:draft,facts:{}},editing:false}));

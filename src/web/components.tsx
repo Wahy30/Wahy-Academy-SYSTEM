@@ -42,6 +42,17 @@ export function NameText({ children }: { children: ReactNode }) {
 } // '[REDACTED]' = القيمة المخزنة لأسرة اتمسحت بطلب (Gemini 78)
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 export function DataTable({children,label,mobileCards=false,embedded=false,contentSized=false}:{children:ReactNode;label:string;mobileCards?:boolean;embedded?:boolean;contentSized?:boolean}){const className=mobileCards?'screen-table-scroll mobile-cards':'screen-table-scroll';const listLayout=useContext(ListLayoutCtx);const table=<table aria-label={label} data-density={listLayout?'list':undefined} data-sizing={contentSized?'content':undefined}>{children}</table>;return embedded?<div className={className}>{table}</div>:<TableScroll label={label} className={className}>{table}</TableScroll>;}
+/** رفع ملف: زرار بشكل النظام + اسم الملف. الكونترول الخام بيطلع بالإنجليزي جوه واجهة عربية، فبيتخبى بصريًا والزرار بيفتحه. */
+export function FileField({ label, accept, disabled, onFile }: { label: string; accept?: string; disabled?: boolean; onFile: (file: File) => void }) {
+  const [name, setName] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  return <div className="file-field">
+    <button type="button" disabled={disabled} onClick={() => input.current?.click()}>{name ? 'تغيير الملف' : 'اختيار ملف'}</button>
+    <input ref={input} className="file-field-input" type="file" accept={accept} disabled={disabled} aria-label={label} tabIndex={-1}
+      onChange={e => { const f = e.target.files?.[0] ?? null; e.target.value = ''; setName(f?.name ?? null); if (f) onFile(f); }} />
+    <span className="file-field-name" dir="auto">{name ? <bdi dir="ltr">{name}</bdi> : 'مافيش ملف مختار'}</span>
+  </div>;
+}
 export function FilterBar({ children }: { children: ReactNode }) { return <div className="screen-filters">{children}</div>; }
 /** درجات معنى واحد لكل السيستم (قرار 7 ديسمبر 2026): أخضر = شغال/خلص · أصفر = محتاج انتباه · أحمر = ملغي/مرفوض · تيل = حالة خاصة · رمادي = محايد/لسه. */
 export type { BadgeTone } from './status/tones';

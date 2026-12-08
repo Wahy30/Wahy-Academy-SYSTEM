@@ -2,6 +2,7 @@ import { FIELDS, KINDS, newMapping, widthOf, type ImportKind, type Sheet, type S
 import { loadMapping, saveMapping, deleteMapping } from './mapping-storage';
 import type { Selections } from './normalize';
 import { useState } from 'react';
+import { FileField } from '../../../web/components';
 export const KIND_LABELS:Record<ImportKind,string>={teachers:'المدرسين',families:'الأسر',children:'الأطفال',subscriptions:'الاشتراكات'};
 export function MappingEditor({sheets,selections,userId,onChange}:{sheets:Sheet[];selections:Selections;userId:string;onChange:(value:Selections)=>void}){
   const [message,setMessage]=useState('');
@@ -81,7 +82,7 @@ export default function Wizard({userId}:{userId:string}){
   return <ScreenContainer as="div" className="import-screen" width="wide">
     <p className="hint">الملف بيتقري على جهازك بس. السيستم بيستقبل الصفوف المحولة بعد موافقتك. استخدم نسخة Values Only بدون بيانات محذوفة أو معادلات.</p>
     <section className="card"><h3>1. اختيار ملف Excel</h3><p className="hint">الحد الأقصى: 10 ميجا / 5,000 صف / 100 عمود. الاستيراد ممكن يستغرق وقت طويل حسب عدد المهام المجدولة.</p>
-    <input aria-label="ملف Excel" type="file" accept=".xlsx" disabled={busy||locked} onChange={e=>{const file=e.target.files?.[0];e.target.value='';clearInput();setReport(null);if(file)void operation(async signal=>{const result=await readWorkbook(file,signal);if(!signal.aborted)setSheets(result);});}}/>
+    <FileField label="ملف Excel" accept=".xlsx" disabled={busy||locked} onFile={file=>{clearInput();setReport(null);void operation(async signal=>{const result=await readWorkbook(file,signal);if(!signal.aborted)setSheets(result);});}}/>
     {sheets.length>0&&<p role="status">اتقرت {sheets.length} شيت.</p>}
     {busy&&<button type="button" onClick={stop}>إيقاف ومسح الملف من الواجهة</button>}
     {busy&&<p role="status">جارٍ التنفيذ… السيستم بيعالج الصفوف على دفعات كل خمس دقايق تقريبًا، والتقرير بيتحدث أول بأول. الزرار مقفول لحد ما الجلسة تخلص. لو قفلت الصفحة، السيستم بيكمّل الجلسة لوحده بعد ما كل الصفوف تتعالج.</p>}

@@ -1,6 +1,7 @@
 import '../../../web/config.css'; // عناصر الإعدادات المشتركة (G): من غير اعتماد على ستايل الفواتير
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../../../web/api';
+import { FileField } from '../../../web/components';
 import type { AcademyInfo } from '../../billing/ui/invoice/invoice-image';
 import { profileProblem } from '../../../shared/academy-profile';
 import { normalizeAcademy } from '../../billing/ui/invoice/academy';
@@ -53,7 +54,7 @@ export function AcademySettings({ canEdit }: { canEdit: boolean }) {
       <label><span><input type="checkbox" checked={form.logo_has_name} disabled={!canEdit || busy} onChange={e => setForm({ ...form, logo_has_name: e.target.checked })} /> الشعار فيه اسم الأكاديمية</span><small>لو مفعّلة مش بيتكرر الاسم جنب الشعار في الفاتورة.</small></label>
       <div className="academy-logo-upload">
         <span>الشعار الحالي:</span> <img src={form.logo_url} alt="الشعار الحالي" style={{ maxHeight: 48, verticalAlign: 'middle' }} />
-        {canEdit && <label className="config-upload" style={{ display: 'inline-block' }}>{logoBusy ? 'بيترفع…' : 'رفع شعار جديد'}<input type="file" accept="image/png,image/jpeg,image/webp" hidden disabled={logoBusy || busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void uploadLogo(f); }} /></label>}
+        {canEdit && (logoBusy ? <span className="hint">بيترفع…</span> : <FileField label="رفع شعار جديد" accept="image/png,image/jpeg,image/webp" disabled={logoBusy || busy} onFile={f => void uploadLogo(f)} />)}
         <small>PNG أو JPG أو WebP بحد أقصى 512 كيلوبايت. PNG شفاف هو الأفضل. الافتراضي الشعار الشفاف للأكاديمية.</small>
       </div>
       {canEdit && <button type="submit" className="primary-action" disabled={busy}>{busy ? 'بيتحفظ…' : 'حفظ'}</button>}

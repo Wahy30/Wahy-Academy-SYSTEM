@@ -11,6 +11,7 @@ import { familyNameStates } from '../families/queries';
 import { PAYMENT_WITHOUT_JOURNAL_WARNING } from './payment-journal-alert';
 import { ASSERT_INVOICE, DOCUMENT_FILTER_KEYS, LIVE_FAMILY_SQL, SETTLEMENT_FILTER_KEYS, byKey, countRows, futureInvoiceTotals, invoiceRows, invoiceSettlement, listRows, paymentView, settlementCounts, type AllocationView, type PaymentView } from './queries';
 import { allocationLimit, checkAllocationLimit, conflict, invalid, isId, MAX_PAGE_SIZE, moneyText, normalize, sha256, type PaymentInput } from './validation';
+import { reasonText } from '../../shared/reason-text';
 import { sourceEnabled,stageNewPaymentLedger } from './ledger-legacy';
 import { ledgerAuth,guardActor,ledgerConflict,paymentWriteAuth,DIRECT_PAYMENT_ROLES } from './ledger-common';
 import { guardPossibleDuplicate } from './duplicates';
@@ -70,7 +71,13 @@ export async function checkPayment(ctx:Ctx,v:PaymentFacts){
   const allocations:AllocationView[]=v.allocations.map(a=>{
     const i=byId.get(a.invoice_id);
     // Uniform error: sales cannot use this route to read another family's invoice details or balance.
-    if(!i||i.family_id!==v.family_id||i.currency!==v.currency||!Number.isSafeInteger(i.total)||!Number.isSafeInteger(i.allocated)||!Number.isSafeInteger(i.cash)||i.allocated<0||i.cash<0||i.cash>i.allocated)return conflict('invoice cannot accept allocation','invalid_state');
+    // ٨ ديسمبر ٢٠٢٦: الأربعة كانوا سبب واحد (`invalid_state`) فالشاشة كانت بتقول «الإجراء مش متاح» من غير ما
+    // تسمّي السبب الحقيقي. بقى لكل فرع سببه، والنص العربي بييجي من القاموس الواحد في shared/reason-text.ts.
+    // «مش موجودة» و«أسرة تانية» **نفس** السبب عن قصد: الرسالة مينفعش تفرّق بينهم، وإلا موظف مبيعات يعرف
+    // برقم فاتورة إنها موجودة عند أسرة تانية (نفس سبب التعليق الأصلي على السطر ده).
+    if(!i||i.family_id!==v.family_id)return conflict('invoice cannot accept allocation','invoice_not_allocatable');
+    if(i.currency!==v.currency)return conflict('invoice cannot accept allocation','currency_mismatch');
+    if(!Number.isSafeInteger(i.total)||!Number.isSafeInteger(i.allocated)||!Number.isSafeInteger(i.cash)||i.allocated<0||i.cash<0||i.cash>i.allocated)return conflict('invoice cannot accept allocation','invoice_totals_invalid');
     // قرار المنسق 7 ديسمبر 2026: الرفض بيتقرر من المتبقي الحقيقي مش من شكل الحالة المخزّنة. الفاتورة اللي
     // اتقفلت بإشعار دائن متبقيها صفر، والرسالة لازم تقول كده بدل «الحالة مش مناسبة».
     const dueLeft=i.total-i.allocated;
@@ -79,7 +86,9 @@ export async function checkPayment(ctx:Ctx,v:PaymentFacts){
     // QA المرحلة 2 (5 ديسمبر): التخصيص الأكبر من المتبقي بياخد سبب الرصيد (والرسالة العربية بتقول إن الرصيد مش كافي)،
     // مع الحفاظ على نفس كود الخطأ ونفس نص الرسالة عشان مفيش عميل أو اختبار يتكسر.
     // عيب 7 ديسمبر 2026: الرسالة كانت عامة («الحالة مش مناسبة») — لازم تقول المتبقي الفعلي (X).
-    if(a.amount>i.total-i.allocated)return conflict('المبلغ أكبر من المتبقي على الفاتورة'+((i.reference)?' '+i.reference:'')+' ('+moneyText(i.total-i.allocated,i.currency)+'). قلّل المبلغ أو سجّل الباقي كدفعة منفصلة.','amount_exceeds_due');
+    // ٨ ديسمبر ٢٠٢٦: كان للكود ده نصين (واحد هنا وواحد في reason-text.ts) — بقى نص واحد في المكان الواحد،
+    // والمبلغ المتبقي بيتبعت كـparams.left بدل ما يتكتب بإيد في جملة تانية.
+    if(a.amount>i.total-i.allocated)return conflict(reasonText('amount_exceeds_due',{left:moneyText(i.total-i.allocated,i.currency),...(i.reference?{ref:i.reference}:{})}),'amount_exceeds_due');
     // رقم الفاتورة المقروء بيتبعت بس لما يكون مخزّن (كل الفواتير الصادرة عندها رقم من 0137/0139)؛ الغياب = «غير متاح» في الشاشة.
     // الحالة بعد التسجيل بتتشتق من الفلوس الحقيقية + المخصوم بنفس الدالة الواحدة، مش شرط خامس.
     const st=invoiceState({total:i.total,paid:i.cash+a.amount,credited:i.allocated-i.cash,void:false});

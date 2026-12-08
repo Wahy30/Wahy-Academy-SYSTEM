@@ -24,7 +24,7 @@ type Setup = { enabled: boolean; requesters: { id: string; name: string; role: s
 import { REVERSAL_REASONS, REFUND_REASONS } from './reversal-reasons';
 import { EmptyState, ErrorState, LabelSelect, UnavailablePage } from '../../../web/components';
 import { WRITE_FAIL_STEPS, type UiErrorCode } from '../../../shared/error-text';
-import { CheckField, TextArea, TextField } from '../../../web/form';
+import { FormNotices, CheckField, TextArea, TextField } from '../../../web/form';
 import { ScreenContainer } from '../../../web/ViewContainer';
 // QA-I28: plain words for why a payment reversal is refused.
 export const REVERSAL_CONFLICTS: Readonly<Record<string, string>> = {
@@ -84,7 +84,7 @@ function OverdueSection({ me }: { me: Me }) {
     <header className="billing-panel-heading"><div><h3 id="overdue-h">الفواتير المتأخرة</h3><p className="hint">فاتورة مفتوحة أو مدفوعة جزئيًا وعدى ميعادها والمهلة. المهلة من «إعدادات الحسابات».</p></div>
       <div className="screen-actions"><LabelSelect label="العملة" value={currency} allowEmpty={false} options={[{ key: 'USD', label: 'USD' }, { key: 'EGP', label: 'EGP' }]} onChange={(v) => setCurrency(v as Currency)} />
         <button type="button" disabled={busy || resource.status !== 'ready' || !resource.data.invoices.some((i) => !i.marked)} onClick={() => void mark()}>سجّل المتأخرات وطلّع مهام المتابعة</button></div></header>
-    {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
+    {notice && <FormNotices items={[{ key: 'notice', tone: 'neutral', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
     <Result resource={resource} reload={reload}>{(d) => d.invoices.length === 0 ? <p className="hint">مفيش فواتير متأخرة بالـ {d.currency} (المهلة {d.grace_days} يوم).</p> :
       <><OverdueTotal summary={overdueSummary(d)} /><ListView label="الفواتير المتأخرة" rows={d.invoices} rowKey={i=>i.id} tableLayout="responsive" tableAdapter={OverdueTable} empty={<EmptyState message="مفيش فواتير متأخرة."/>} columns={[
           {key:'family',label:'الأسرة',headerScope:'col',mobileLabel:'الأسرة',render:i=><>{dir.family(i.family_id)?.parent_name ?? 'أسرة بدون اسم'}</>},
@@ -100,7 +100,7 @@ function OverdueSection({ me }: { me: Me }) {
 
 /** نفس الملخص اللي بيظهر في كارت «المتأخرات» في لوحة المالك (overdueSummary). */
 export function OverdueTotal({ summary }: { summary: ReturnType<typeof overdueSummary> }) {
-  return <p className="billing-notice" role="status" data-overdue-count={summary.count}>{overdueInvoicesText(summary.count)} · المتبقي عليها {summary.balance === null ? 'مش متاح' : <strong><Money amount={summary.balance} currency={summary.currency} /></strong>}{summary.truncated && <> · الجدول بيعرض أقدم الفواتير بس، والعدد والمبلغ فوق للكل</>}</p>;
+  return <FormNotices items={[{ key: 'overdue-total', tone: 'neutral', role: 'status', data: { 'data-overdue-count': summary.count }, content: <>{overdueInvoicesText(summary.count)} · المتبقي عليها {summary.balance === null ? 'مش متاح' : <strong><Money amount={summary.balance} currency={summary.currency} /></strong>}{summary.truncated && <> · الجدول بيعرض أقدم الفواتير بس، والعدد والمبلغ فوق للكل</>}</> }]} />;
 }
 
 const PAY_LOOKUP_REASON = 'اكتب رقم الدفعة، زي PAY/2026/00001. رقم الفاتورة مش بيتقبل هنا.';
@@ -175,8 +175,8 @@ function ReversalSection({ me }: { me: Me }) {
         <TextArea label="سبب العكس كتابةً" id="reverse-written" rows={3} value={written} onChange={(v) => { setWritten(v); setSure(false); }} minLength={8} required placeholder="اكتب سبب العكس بالتفصيل (8 أحرف على الأقل)" />
       </div>
       <CheckField id="reverse-sure" ariaLabel={'متأكد إني عايز أعكس الدفعة دي (' + label(REVERSAL_REASONS, reason) + ')'} label={'متأكد إني عايز أعكس الدفعة دي (' + label(REVERSAL_REASONS, reason) + ')'} checked={sure} onChange={setSure} disabled={!p} />
-      {creditBlocked && <p role="alert" className="billing-notice">{REVERSAL_CONFLICTS[REVERSAL_CREDIT_BLOCK]}</p>}
-      {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
+      {creditBlocked && <FormNotices items={[{ key: 'credit-blocked', tone: 'neutral', role: 'alert', content: REVERSAL_CONFLICTS[REVERSAL_CREDIT_BLOCK] }]} />}
+      {notice && <FormNotices items={[{ key: 'notice', tone: 'neutral', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
       {revReason && <DisabledReason id="reverse-reason">{revReason}</DisabledReason>}
       <div className="billing-form-footer"><button type="submit" className="billing-danger" disabled={busy || hardBlocked} {...reasonAttrs(hardBlocked ? revReason : null, 'reverse-reason')} onClick={(e) => { if (fixTarget) { e.preventDefault(); focusMissing(); } }}>اعكس الدفعة</button></div>
     </fieldset></form></section>;
@@ -262,10 +262,10 @@ function CreditNoteSection({ me }: { me: Me }) {
         <TextField label={'مبلغ الإشعار (' + i.currency + ')'} dir="ltr" inputMode="decimal" value={amountText} onChange={setAmount} invalid={amountText !== '' && !canCreate} />
         <LabelSelect label="السبب" value={reason} allowEmpty={false} options={(data!.reasons ?? []).map((r) => ({ key: r, label: CREDIT_REASONS[r] ?? r }))} onChange={setReason} />
       </div>
-      {data!.reasons === null && <p role="alert" className="billing-notice">أسباب الإشعار الدائن في الإعدادات مش صالحة. المالك يصلحها الأول.</p>}
+      {data!.reasons === null && <FormNotices items={[{ key: 'reasons-invalid', tone: 'neutral', role: 'alert', content: 'أسباب الإشعار الدائن في الإعدادات مش صالحة. المالك يصلحها الأول.' }]} />}
       {createReason && <DisabledReason id="credit-create-reason">{createReason}</DisabledReason>}
       <div className="billing-form-footer"><button type="submit" disabled={busy || !canCreate} {...reasonAttrs(createReason, 'credit-create-reason')}>اعمل مسودة إشعار دائن</button></div></>}
-            {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
+            {notice && <FormNotices items={[{ key: 'notice', tone: 'neutral', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
     </fieldset></form></section>;
 }
 
@@ -325,7 +325,7 @@ function RefundApprove({ setup }: { setup: Setup }) {
       <LabelSelect label="اللي هيسجّل المرتجع" value={who} options={setup.requesters.map((u) => ({ key: u.id, label: u.name }))} onChange={setWho} />
     </div>
     {error && <ErrorState code={error.code} detail={error.detail} fixSteps={WRITE_FAIL_STEPS} />}
-    {code && <p role="status" className="billing-notice">اتوافق على المرتجع. ابعت الكود ده للي هيسجّله: <bdi dir="ltr" className="cell-id">{code}</bdi></p>}
+    {code && <FormNotices items={[{ key: 'refund-code', tone: 'neutral', role: 'status', content: <>اتوافق على المرتجع. ابعت الكود ده للي هيسجّله: <bdi dir="ltr" className="cell-id">{code}</bdi></> }]} />}
     <div className="billing-form-footer">{!key || code
       ? <button type="button" disabled={busy} onClick={fresh}>إعادة ضبط الموافقة</button>
       : <button type="submit" disabled={busy || !valid}>وافق على المرتجع</button>}</div>
@@ -351,7 +351,7 @@ function RefundRecord({ setup, onDone }: { setup: Setup; onDone: () => void }) {
     {setup.pending.length === 0 ? <p className="hint">مفيش مرتجعات مستنياك.</p> : <>
       <div className="billing-fields"><LabelSelect label="المرتجع" value={pick} options={setup.pending.map((a) => ({ key: a.id, label: (a.amount / 100).toFixed(2) + ' ' + a.currency + ' · ' + label(REFUND_REASONS, a.reason_code) + (a.approved_by ? ' · وافق ' + a.approved_by : '') }))} onChange={setPick} />
         <TextField label="كود الموافقة" dir="ltr" value={code} onChange={setCode} /></div>
-      {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
+      {notice && <FormNotices items={[{ key: 'notice', tone: 'neutral', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
       <div className="billing-form-footer"><button type="submit" disabled={busy || !pick || !code.trim()}>سجّل المرتجع</button><button type="button" className="secondary" disabled={busy || !pick} onClick={() => void cancel()}>إلغاء الموافقة دي</button></div></>}
   </fieldset></form>;
 }

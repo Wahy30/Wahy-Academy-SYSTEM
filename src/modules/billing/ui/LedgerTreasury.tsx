@@ -76,7 +76,7 @@ export function LedgerTreasury({ me }: { me: Me }) {
   return <ScreenContainer className="billing-screen" width="reading">
     {!owner && <FormNotices items={[{ key: 'owner-only', tone: 'neutral', role: 'status', content: 'الكتابة في الشاشة دي للمالك بس — اللي ظاهر لحسابك للقراءة.' }]} />}
     <PageHeader><p className="billing-intro">رصيد أول المدة، التحويل بين حسابين، ورسوم البوابة على الدفعة. كل عملة لوحدها (جنيه ودولار مش بيتجمعوا).</p></PageHeader>
-    {notice && <p ref={noticeRef} tabIndex={-1} role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
+    {notice && <FormNotices focusRef={noticeRef} tabIndex={-1} items={[{ key: 'notice', tone: 'neutral', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
     <Result resource={accounts.resource} reload={accounts.reload}>{(a) => <>
       <section className="billing-panel" aria-label="الأرصدة الافتتاحية">
         <h3>الأرصدة الافتتاحية (بتاريخ 1 ديسمبر 2026)</h3>

@@ -4,6 +4,7 @@ import { Money } from '../../../shared/ui/MoneyView';
 import type { RequestTone } from '../../../web/status/StatusPill';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { TableScroll } from '../../../web/list/TableScroll';
+import { FormNotices } from '../../../web/form';
 /** رِلي المنسق 7:36 م: فاتورة مرحّلة مرجعها null = خطأ داتا يتسجّل في السيرفر، ومكان الرقم شرطة طويلة منفردة (مش رقم مخترع). الاستثناء الوحيد المسموح به لقاعدة م216. */
 export const noInvoiceReference = '\u2014';
 // قرار المنسق 7 ديسمبر 2026: قاموس واحد — الفلتر والسجل وعمود التسوية كلهم «مسددة جزئيًا».
@@ -24,9 +25,9 @@ export const RECORD_PAYMENT_NOTE=(where?:string)=>`تسجيل الدفعات م�
  *  بانل شكله مكسور. القايمة والعدّادات بقت بتترسم لأي حساب عنده `billing.read` بنطاق all (نفس بوابة
  *  السيرفر في `listRequests`)، فالسطر ده بقى بيقول اللي فاضل بس: مين بيعتمد ويرفض. */
 export const REQUESTS_REVIEW_NOTE='الاعتماد والرفض بيتعملوا من حساب مالك أو أدمن — حسابك مش من ضمنهم.';
-export function RequestsReviewNote(){return <p className="billing-notice" role="note">{REQUESTS_REVIEW_NOTE}</p>;}
+export function RequestsReviewNote(){return <FormNotices items={[{ key: 'requests-review', tone: 'neutral', role: 'note', content: REQUESTS_REVIEW_NOTE }]} />;}
 export function RecordPaymentNote({where}:{where?:string}){
-  return <p className="billing-notice" role="note">{RECORD_PAYMENT_NOTE(where)}</p>;
+  return <FormNotices items={[{ key: 'record-payment', tone: 'neutral', role: 'note', content: RECORD_PAYMENT_NOTE(where) }]} />;
 }
 /** اسم العملة بالعربي — مصدر واحد لكشف الأسرة وملخص المصروفات، عشان العملة تتسمّى بنفس الاسم في كل شاشة. */
 export const CURRENCY_NAMES:Record<string,string>={USD:'الدولار الأمريكي',EGP:'الجنيه المصري'};

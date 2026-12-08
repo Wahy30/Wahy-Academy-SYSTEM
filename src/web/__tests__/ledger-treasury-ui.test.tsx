@@ -154,7 +154,7 @@ describe('ledger treasury error contract', () => {
     const inputs = sec.querySelectorAll('input');
     await act(async () => { set(inputs[0]!, 'PAY/2026/99999'); set(inputs[1]!, 'قيد ناقص'); });
     await act(async () => ([...sec.querySelectorAll('button')].find((b) => b.textContent === 'ترحيل القيد') as HTMLButtonElement).click());
-    const alert = host.querySelector('p[role="alert"]')!;
+    const alert = host.querySelector('[role="alert"]')!;
     expect(alert.textContent).toContain('مفيش دفعة بالرقم ده');
     expect(sec.querySelector('input[aria-invalid="true"]')).toBe(inputs[0]);
     expect(sec.querySelectorAll('input[aria-invalid="true"]')).toHaveLength(1);
@@ -166,7 +166,7 @@ describe('ledger treasury error contract', () => {
     const inputs = sec.querySelectorAll('input');
     await act(async () => { set(inputs[0]!, 'PAY/2026/00100'); set(inputs[1]!, '5'); });
     await act(async () => ([...sec.querySelectorAll('button')].find((b) => b.textContent === 'تسجيل الرسوم') as HTMLButtonElement).click());
-    const alert = host.querySelector('p[role="alert"]')!;
+    const alert = host.querySelector('[role="alert"]')!;
     expect(alert.textContent).toContain('مصدر «رسوم البوابة» مقفول');
     expect(alert.textContent).not.toBe('مصدر اليومية اللي العملية دي محتاجه مقفول. افتحه من إدارة المصادر وبعدها جرّب تاني.');
   });

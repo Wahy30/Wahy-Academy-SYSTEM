@@ -37,6 +37,25 @@ it('form.css: درجة neutral بتحمل أرقام .billing-notice المقي�
   expect(text).toContain('.wahy-form-notices:has(> .wahy-form-notice[data-tone=neutral]) { margin-block: 1rem; }');
 });
 
+// jsdom مش بيحسب layout (كل getBoundingClientRect بيرجع صفر)، فالارتفاع المرسوم بالبكسل بيتقاس بالهارنس
+// (tokens + styles + form + billing في كروم headless): PSNR = ∞ وصفر بكسل مختلف مقابل `.billing-notice`.
+// اللي ينفع يتقفل هنا هو **كل تصريح بيأثر على الارتفاع**، عشان لو واحد منهم اتمسح أو اتغيّر التست يقع.
+// السبب إن التست ده موجود: أول قياس ليّا طلع «+٢٢px» لأني نسیت أحمّل billing.css — التنبيه القديم طلع
+// بدون حشو فبان أقصر. الحشو هو اللي كان ناقص من قايمة التصريحات، مش من الكومبوننت.
+it('form.css: كل تصريح بيأثر على الارتفاع المرسوم مقفول بالقيمة المقيسة', () => {
+  const rule = css().split('\n').find(l => l.startsWith('.wahy-form-notice[data-tone=neutral]'))!;
+  const heightDecls: [string, string][] = [
+    ['padding: 1rem', 'الحشو هو الفرق اللي ضيّع أول قياس — ١rem على الأربع جهات زي .billing-notice'],
+    ['margin-block: 0', 'الهامش على السطر لازم يبقى صفر، وإلا بيتجمع مع هامش الحاوية'],
+    ['line-height: inherit', 'ارتفاع السطر بيحدد ارتفاع البلوك'],
+    ['font-size: inherit', 'حجم الخط بيحدد ارتفاع السطر'],
+    ['border: 1px solid var(--c-border)', 'سُمك الحد بيدخل في الارتفاع'],
+    ['border-radius: 12px', 'مش بيأثر على الارتفاع، بس بيثبت إنها نفس القاعدة'],
+  ];
+  for (const [decl, why] of heightDecls)
+    expect(rule, `الـneutral tone ناقص "${decl}" — ${why}`).toContain(decl);
+});
+
 it('الشاشات المتحوّلة مبقتش فيها .billing-notice مكتوب بالإيد', () => {
   // InvoiceList مستثنى بقصد: سياقه شريط إجراءات أفقي (.wahy-odoo-actions)، والكومبوننت بيكسر الصف
   // (PSNR 24.3 بدل inf). مستني قرار المالك، مش نسيان.
@@ -45,6 +64,11 @@ it('الشاشات المتحوّلة مبقتش فيها .billing-notice مكت
     'modules/billing/ui/FxRateSettings.tsx', 'modules/billing/ui/FinanceSettings.tsx', 'modules/billing/ui/Prices.tsx',
     'modules/billing/ui/AdSpend.tsx', 'modules/billing/ui/PaymentRequests.tsx', 'modules/billing/ui/invoice/InvoicePageScreen.tsx',
     'modules/chatter/ui/Chatter.tsx', 'modules/paylinks/ui/FamilyPayLinks.tsx',
+    // الدفعة ٢ (٨ ديسمبر ٢٠٢٦): نفس العائلة neutral — تنبيهات الحالة والمعلومة الثابتة.
+    'modules/billing/ui/LedgerTreasury.tsx', 'modules/billing/ui/LedgerAccounts.tsx',
+    'modules/billing/ui/Staff.tsx', 'modules/billing/ui/StaffPayroll.tsx',
+    'modules/billing/ui/ExchangeRates.tsx', 'modules/billing/ui/parts.tsx', 'modules/billing/ui/Corrections.tsx',
+    'modules/billing/ui/Expenses.tsx',
   ];
   for (const f of screens) {
     const src = readFileSync(new NodeURL(`../../${f}`, import.meta.url), 'utf8');

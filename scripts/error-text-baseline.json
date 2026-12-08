@@ -21,18 +21,6 @@
       "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
     },
     {
-      "path": "src/modules/billing/ui/Corrections.tsx",
-      "legacy": 0,
-      "alerts": 2,
-      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
-    },
-    {
-      "path": "src/modules/billing/ui/ExchangeRates.tsx",
-      "legacy": 0,
-      "alerts": 1,
-      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
-    },
-    {
       "path": "src/modules/billing/ui/ExpenseList.tsx",
       "legacy": 2,
       "alerts": 0,
@@ -71,7 +59,7 @@
     {
       "path": "src/modules/billing/ui/LedgerTreasury.tsx",
       "legacy": 0,
-      "alerts": 4,
+      "alerts": 3,
       "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
     },
     {

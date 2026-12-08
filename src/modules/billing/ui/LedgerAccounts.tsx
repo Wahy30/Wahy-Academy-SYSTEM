@@ -1,12 +1,16 @@
 // Financial account catalog screen (master plan M6). Owner only. Accounts are added or switched off, never deleted.
+import { Panel, EmptyState, PageHeader, UnavailablePage, ScreenContainer, LabelSelect, ActionButton } from '../../../web/ui';
 import './billing.css';
-import { SearchInput } from '../../../web/search';
+import { useToolbar } from '../../../web/shell/ControlPanel';
 import { browserSearchKey } from '../../../shared/search';
 import { useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { Result, Table } from './parts';
-import { canChangePeriodLock } from './ledger-reports-client';
+import { ListView } from '../../../web/list/ListView';
+import { canChangePeriodLock, canReadLedgerReports } from './ledger-reports-client';
+import { FormNotices, CheckField } from '../../../web/form';
+import { TextField } from '../../../web/form';
 
 /** أسماء الحسابات عربي (دفعة التعريب، بند ٢). الحساب المعروف بيتعرض باسمه العربي؛ وغير المعروف باسمه المخزّن، وممنوع الكود النصي. */
 
@@ -15,7 +19,10 @@ export const TYPES: Record<string, string> = { asset: 'أصل (نقدي، بنك
 export const validCode = (v: string) => /^[a-z0-9_]{1,64}$/.test(v);
 
 export function LedgerAccounts({ me }: { me: Me }) {
-  if (!canChangePeriodLock(me)) return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
+  // قرار 5 ديسمبر 2026 (تصويت 4-0): القراءة للمالك والمحاسب، والإضافة/الإيقاف للمالك بس — الزراير بتختفي مع سطر بيقول صاحبها.
+  // نفس قاعدة الصفحة في access.ts بالظبط: المالك والمحاسب بس، عشان مفيش شاشة بتفتح من غير بوابتها.
+  if (!(me.user.role === 'owner' || me.user.role === 'accountant') || !canReadLedgerReports(me)) return <UnavailablePage />;
+  const owner = canChangePeriodLock(me);
   const [code, setCode] = useState(''), [num, setNum] = useState(''), [name, setName] = useState(''), [type, setType] = useState('asset'), [cashType, setCashType] = useState(false), [busy, setBusy] = useState(false), [q, setQ] = useState(''), [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const { resource, reload } = useResource('ledger-accounts:' + me.user.id, (s) => api<{ accounts: AccountRow[] }>('GET', '/billing/ledger/accounts', undefined, s));
   async function run(op: () => Promise<unknown>, ok: string) {
@@ -32,28 +39,33 @@ export function LedgerAccounts({ me }: { me: Me }) {
     : !numOk ? 'الرقم لازم ٤ أرقام إنجليزي بالظبط.'
     : name.trim().length === 0 ? 'الاسم مطلوب.'
     : name.trim().length > 120 ? 'الاسم أطول من ١٢٠ حرف.' : '';
-  return <section className="billing-screen">
-    <div className="screen-heading"><div><h2>الحسابات المالية</h2><p className="billing-intro">الحسابات اللي الفلوس بتتحرك فيها (كاش، بنك، بوابة دفع، محافظ). مفيش مسح: الحساب بيتوقف بس، وحركاته القديمة تفضل. المالك بس.</p></div></div>
-    {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
-    <section className="billing-panel" aria-label="الحسابات">
-      <div className="billing-search"><SearchInput label="بحث بالرقم أو الاسم" value={q} onChange={setQ} placeholder="1040 أو مدينو الرسوم" /></div>
-      <Result resource={resource} reload={reload}>{(r) => { const needle = browserSearchKey(q); const rows = needle === '' ? r.accounts : r.accounts.filter((a) => browserSearchKey((a.number ?? '') + ' ' + (a.label ?? '')).includes(needle)); return <Table label="الحسابات المالية">
-        <thead><tr><th scope="col">الرقم</th><th scope="col">الاسم</th><th scope="col">النوع</th><th scope="col">الحالة</th><th scope="col" /></tr></thead>
-        <tbody>{rows.map((a) => <tr key={a.account_id}><td dir="ltr">{a.number ?? 'غير متاح'}</td><td>{a.label && a.label.trim() ? a.label : 'غير متاح'}</td><td>{TYPES[a.account_type] ?? 'نوع آخر'}{a.is_cash_type ? ' (حساب نقدي)' : ''}</td><td>{a.active ? 'نشط' : 'غير نشط'}</td><td><button type="button" className="billing-secondary" disabled={busy} onClick={() => void toggle(a)}>{a.active ? 'إيقاف' : 'تشغيل'}</button></td></tr>)}</tbody>
-      </Table>; }}</Result>
-    </section>
-    <section className="billing-panel" aria-label="إضافة حساب">
+  // حاوية واحدة (قرار أحمد 8 ديسمبر 2026): البحث في شريط التحكم بدل سطر جوه البانل.
+  useToolbar({ search: { label: 'بحث بالرقم أو الاسم', value: q, onChange: setQ, placeholder: '1040 أو مدينو الرسوم' } }, JSON.stringify([q, owner, busy]));
+  return <ScreenContainer className="billing-screen" width="reading">
+    <PageHeader><p className="billing-intro">الحسابات اللي الفلوس بتتحرك فيها (نقدية، بنك، بوابة دفع، محافظ). مفيش حذف: الحساب بيتوقف بس، وحركاته القديمة تفضل. الإضافة والإيقاف للمالك بس.</p></PageHeader>
+    {notice && <FormNotices items={[{ key: 'notice', tone: 'neutral', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
+    <Panel variant="billing" aria-label="الحسابات">
+      <Result resource={resource} reload={reload}>{(r) => { const needle = browserSearchKey(q); const rows = needle === '' ? r.accounts : r.accounts.filter((a) => browserSearchKey((a.number ?? '') + ' ' + (a.label ?? '')).includes(needle)); return <ListView label="شجرة الحسابات" rows={rows} rowKey={a=>a.account_id} tableLayout="plain" tableAdapter={Table} empty={<EmptyState message="مفيش حسابات على البحث ده."/>} columns={[
+        {key:'number',label:'الرقم',headerScope:'col',dir:'ltr',render:a=>a.number ?? 'مش متاح'},
+        {key:'name',label:'الاسم',headerScope:'col',render:a=>a.label && a.label.trim() ? a.label : 'مش متاح'},
+        {key:'type',label:'النوع',headerScope:'col',render:a=><>{TYPES[a.account_type] ?? 'نوع آخر'}{a.is_cash_type ? ' (حساب نقدي)' : ''}</>},
+        {key:'status',label:'الحالة',headerScope:'col',render:a=>a.active ? 'نشط' : 'مش نشط'},
+        {key:'action',label:'',headerScope:'col',render:a=>owner ? <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" action={{ visible: true, allowed: !(busy) }} label={<>{a.active ? 'إيقاف' : 'تشغيل'}</>} onClick={() => void toggle(a)} /> : null}
+      ]}/>; }}</Result>
+    </Panel>
+    {!owner && <p className="hint" role="note">إضافة حساب أو إيقافه للمالك بس.</p>}
+    {owner && <Panel variant="billing" aria-label="إضافة حساب">
       <h3>إضافة حساب</h3>
       <div className="billing-fields">
-        <label>الرقم المحاسبي (٤ أرقام إنجليزي، فريد)<input dir="ltr" inputMode="numeric" value={num} onChange={(e) => setNum(e.target.value.replace(/\s+/g, ''))} placeholder="1110" /></label>
-        <label>الكود الداخلي (حروف إنجليزي صغيرة وأرقام و_)<input dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} placeholder="vodafone_cash" /></label>
-        <label>الاسم<input value={name} maxLength={120} onChange={(e) => setName(e.target.value)} /></label>
-        <label>النوع<select value={type} onChange={(e) => setType(e.target.value)}>{Object.keys(TYPES).map((k) => <option key={k} value={k}>{TYPES[k]}</option>)}</select></label>
-        {type === 'asset' && <label className="billing-check"><input type="checkbox" checked={cashType} onChange={(e) => setCashType(e.target.checked)} />حساب نقدي (بيستقبل ويدفع فلوس: كاش، بنك، بوابة، محفظة)</label>}
+        <TextField label="الرقم المحاسبي (٤ أرقام إنجليزي، فريد)" dir="ltr" inputMode="numeric" value={num} onChange={(v) => setNum(v.replace(/\s+/g, ''))} placeholder="1110" />
+        <TextField label="الكود الداخلي (حروف إنجليزي صغيرة وأرقام و_)" dir="ltr" value={code} onChange={setCode} placeholder="vodafone_cash" />
+        <TextField label="الاسم" value={name} maxLength={120} onChange={setName} />
+        <LabelSelect label="النوع" allowEmpty={false} value={type} onChange={setType} options={Object.keys(TYPES).map((k) => ({key:k,label:TYPES[k]}))}/>
+        {type === 'asset' && <CheckField ariaLabel="حساب نقدي (بيستقبل ويدفع فلوس: نقدية، بنك، بوابة، محفظة)" checked={cashType} onChange={setCashType} label="حساب نقدي (بيستقبل ويدفع فلوس: نقدية، بنك، بوابة، محفظة)" />}
       </div>
-      {code !== '' && !validCode(code) && <p role="alert" className="billing-notice">الكود حروف إنجليزي صغيرة وأرقام و_ بس.</p>}
+      {code !== '' && !validCode(code) && <FormNotices items={[{ key: 'bad-code', tone: 'neutral', role: 'alert', content: 'الكود حروف إنجليزي صغيرة وأرقام و_ بس.' }]} />}
       {why !== '' && <p className="hint" role="status">الزر مقفول: {why}</p>}
-      <button type="button" disabled={busy || !canAdd} onClick={() => void create()}>إضافة</button>
-    </section>
-  </section>;
+      <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || !canAdd) }} onClick={() => void create()} label={<>إضافة</>} />
+    </Panel>}
+  </ScreenContainer>;
 }

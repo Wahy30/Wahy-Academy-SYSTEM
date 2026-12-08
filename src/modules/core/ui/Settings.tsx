@@ -1,18 +1,21 @@
 // شاشة الإعدادات مقسومة أقسام (تابات) بدل صفحة طويلة واحدة. كل قسم بيظهر بس للدور اللي يقدر يستخدمه،
 // وكل قسم بيحفظ لوحده زي ما هو (مفيش «حفظ الكل» — كل إعداد ليه سبب وسجل في audit_log).
+import { Panel, ActionButton, LOCAL_ACTION, PageHeader, EmptyState, ErrorState, LoadingState, SectionTabs, DataTable, ScreenContainer } from '../../../web/ui';
 import { clearLabelCache } from '../../../web/labels';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { api, errorText } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
-import { EmptyState, ErrorState, LoadingState } from '../../../web/components';
+import { ListView } from '../../../web/list/ListView';
+import { TextField } from '../../../web/form';
 import { MetaConnection } from '../../meta/ui/MetaConnection';
 import { RespondioConnection } from '../../conversations/ui/RespondioConnection';
 import { MetaCapi } from '../../meta/ui/MetaCapi';
 import { Templates } from '../../conversations/ui/Templates';
+import { PreapprovedMessages } from '../../families/ui/PreapprovedMessages';
 import { OldChats } from '../../imports/ui/OldChats';
 import type { Me } from '../../../web/api';
-import { ConfigGroup } from '../../billing/ui/FinanceSettings';
-import { canEditFinanceSettings } from '../../billing/ui/finance-settings-client';
+import { ConfigGroup } from './ConfigGroup';
+import { canEditFinanceSettings } from './config-settings-client';
 import { BackupSettings, isDriveReturn } from './BackupSettings';
 import { PayPalConnection } from '../../paylinks/ui/PayPalConnection';
 import { GmailConnection, isGmailReturn } from '../../email/ui/GmailConnection';
@@ -51,7 +54,7 @@ export function settingsTabs(p: { admin: boolean; owner: boolean; oldChats: bool
   ];
 }
 
-export function Settings({ canEdit, canManageMeta = false, canImportOldChats = false, onOpenFamily, onOpenUsers, me }: { canEdit: boolean; canManageMeta?: boolean; canImportOldChats?: boolean; onOpenFamily?: (id: string) => void; onOpenUsers?: () => void; me?: Me }) {
+export function Settings({ canEdit, canManageMeta = false, canImportOldChats = false, onOpenFamily, onOpenUsers, onOpenPermissions, me }: { canEdit: boolean; canManageMeta?: boolean; canImportOldChats?: boolean; onOpenFamily?: (id: string) => void; onOpenUsers?: () => void; onOpenPermissions?: () => void; me?: Me }) {
   const admin = !!me && canEditFinanceSettings(me);
   const tabs = settingsTabs({ admin, owner: canManageMeta, oldChats: canImportOldChats });
   // الرجوع من صفحة موافقة جوجل لازم يفتح الشاشة اللي هتكمّل الربط، وإلا الكود بيضيع.
@@ -61,27 +64,26 @@ export function Settings({ canEdit, canManageMeta = false, canImportOldChats = f
   const pick = (k: IntegrationKey) => { if (k === 'drive') { setTab('backup'); return; } setIntegration(k); requestAnimationFrame?.(() => document.getElementById('integration-detail')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })); };
 
   return (
-    <section className="settings-screen">
-      <header className="screen-heading">
+    <ScreenContainer className="settings-screen" width="wide">
+      <PageHeader>
         <div>
-          <h2>الإعدادات</h2>
+          
           <p>كل قسم بيتحفظ لوحده، وكل تغيير بيتسجل باسمك وتاريخه.</p>
         </div>
-        {onOpenUsers && <button type="button" className="billing-secondary" onClick={onOpenUsers}>المستخدمين والصلاحيات</button>}
-      </header>
+        {onOpenUsers && <ActionButton shape="legacy" reasonVisible={false} className="config-secondary" label={<>المستخدمين والصلاحيات</>} onClick={onOpenUsers} />}
+        {onOpenPermissions && <ActionButton shape="legacy" reasonVisible={false} className="config-secondary" label={<>صلاحيات الأدوار</>} onClick={onOpenPermissions} />}
+      </PageHeader>
       {tabs.length > 1 && (
-        <nav className="reports-tabs settings-tabs" aria-label="أقسام الإعدادات">
-          {tabs.map((t) => <button type="button" key={t} aria-pressed={active === t} onClick={() => setTab(t)}>{TAB_LABELS[t]}</button>)}
-        </nav>
+        <SectionTabs<SettingsTab> label="أقسام الإعدادات" sticky choices={tabs.map(t=>[t,TAB_LABELS[t]] as const)} active={active} onChange={setTab}/>
       )}
       <div className="settings-body">
         {active === 'stages' && <StageLabels canEdit={canEdit} />}
         {active === 'academy' && <AcademySettings canEdit={canManageMeta} />}
         {active === 'operations' && me && <>
-          <section className="billing-panel" aria-labelledby="sub-settings-h"><h3 id="sub-settings-h">الاشتراكات</h3><ConfigGroup me={me} group="subscription" /></section>
-          <section className="billing-panel" aria-labelledby="p2-settings-h"><h3 id="p2-settings-h">المحادثات والمتابعة والمساعد الذكي</h3><ConfigGroup me={me} group="crm_sales" /><ConfigGroup me={me} group="academic" /><ConfigGroup me={me} group="integrations" /></section>
+          <Panel variant="config" aria-labelledby="sub-settings-h"><h3 id="sub-settings-h">الاشتراكات</h3><ConfigGroup me={me} group="subscription" /></Panel>
+          <Panel variant="config" aria-labelledby="p2-settings-h"><h3 id="p2-settings-h">المحادثات والمتابعة والمساعد الذكي</h3><ConfigGroup me={me} group="crm_sales" /><ConfigGroup me={me} group="academic" /><ConfigGroup me={me} group="integrations" /></Panel>
         </>}
-        {active === 'templates' && <><Templates /><EmailTemplates /></>}
+        {active === 'templates' && <><Templates /><PreapprovedMessages /><EmailTemplates /></>}
         {active === 'integrations' && canManageMeta && <>
           <IntegrationsOverview selected={integration} onSelect={pick} />
           {integration === null && <p className="hint settings-pick">اختار ربط من فوق عشان تظبطه أو تختبره.</p>}
@@ -96,9 +98,12 @@ export function Settings({ canEdit, canManageMeta = false, canImportOldChats = f
         {active === 'backup' && me && <BackupSettings me={me} />}
         {active === 'oldChats' && canImportOldChats && <OldChats onOpenFamily={onOpenFamily} />}
       </div>
-    </section>
+    </ScreenContainer>
   );
 }
+
+/** Legacy settings table shell: keep mobile card CSS and the same accessible markup. ListView owns all rows/cells. */
+function StageLabelsTable({label,children}:{label:string;children:ReactNode}){return <DataTable label={label} tableClassName="settings-labels-table">{children}</DataTable>;}
 
 /** الأسماء المعروضة للمراحل. المفتاح ثابت (بيظهر للعلم بس) — اللي بيتغير الاسم بس. */
 function StageLabels({ canEdit }: { canEdit: boolean }) {
@@ -123,41 +128,21 @@ function StageLabels({ canEdit }: { canEdit: boolean }) {
   };
 
   return (
-    <section className="billing-panel" aria-labelledby="stage-labels-h">
+    <Panel variant="config" aria-labelledby="stage-labels-h">
       <h3 id="stage-labels-h">أسماء المراحل</h3>
       <p className="hint">تغيير الاسم المعروض مبيغيرش المفتاح ولا أي منطق. التقارير والربط الخارجي بالمفتاح.</p>
       {msg && <p role={msg.ok ? 'status' : 'alert'} className="note">{msg.text}</p>}
       {resource.status === 'loading' && <LoadingState />}
       {resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
       {resource.status === 'ready' && labels.length === 0 && <EmptyState message="مفيش مراحل متسجلة لسه." />}
-      {labels.length > 0 && <div className="screen-table-scroll"><table aria-label="أسماء المراحل">
-        <thead>
-          <tr>
-            <th>المرحلة</th>
-            <th>الاسم المعروض</th>
-            <th>الافتراضي</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {labels.map((l) => (
-            <tr key={l.key}>
-              <td>{l.default_label}</td>
-              <td>
-                <input aria-label={`الاسم المعروض لـ ${l.default_label}`} value={draft[l.key] ?? ''} maxLength={60} disabled={!canEdit || saving !== null} onChange={(e) => setDraft({ ...draft, [l.key]: e.target.value })} />
-              </td>
-              <td className="hint">{l.default_label}{l.customized ? ' · معدَّل' : ''}</td>
-              <td>
+      {labels.length > 0 && <ListView label="أسماء المراحل" rows={labels} rowKey={l=>l.key} tableAdapter={StageLabelsTable} columns={[
+        {key:'stage',label:'المرحلة',render:l=><>{l.default_label}</>},
+        {key:'name',label:'الاسم المعروض',render:l=><TextField label={`الاسم المعروض لـ ${l.default_label}`} labelHidden value={draft[l.key] ?? ''} maxLength={60} disabled={!canEdit || saving !== null} reason={!canEdit ? 'التعديل للمالك بس.' : saving !== null ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} onChange={(v) => setDraft({ ...draft, [l.key]: v })} />},
+        {key:'save',label:'حفظ',render:l=><>{l.customized && <span className="hint">معدَّل · الافتراضي: {l.default_label}</span>}{' '}
                 {canEdit && draft[l.key] !== undefined && draft[l.key] !== l.label && (
-                  <button type="button" disabled={saving !== null || !draft[l.key]?.trim()} onClick={() => void save(l.key)}>
-                    {saving === l.key ? 'بيتحفظ…' : 'حفظ'}
-                  </button>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table></div>}
-    </section>
+                  <ActionButton shape="legacy" reasonVisible={false} label={saving === l.key ? 'جارٍ الحفظ…' : 'حفظ'} action={{ visible: true, allowed: !(saving !== null || !draft[l.key]?.trim()) }} onClick={() => void save(l.key)} />
+                )}</>}
+      ]}/>}
+    </Panel>
   );
 }

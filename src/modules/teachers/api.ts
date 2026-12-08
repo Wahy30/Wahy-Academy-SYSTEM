@@ -8,6 +8,9 @@ type C = Parameters<RouteHandler>[0];
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 const body = (c: C) => readJsonObject(c.req.raw);
+// QA 7 ديسمبر 2026: حذف فترة إتاحة من غير body مسموح (وميطلبش content-type). الجسم لو اتبعت بيتحقق عادي،
+// ولو اتبعت غلط الرسالة بتقول المشكلة الحقيقية بدل «invalid JSON or UTF-8» اللي كانت مضللة.
+const optionalBody = async (c: C) => (c.req.raw.body === null ? {} : body(c));
 const ctx = (c: C): s.Ctx => {
   if (!c.var.auth) throw new ApiError('unauthorized', 'login required');
   return { db: c.env.DB, tx: c.var.tx, auth: c.var.auth, now: new Date() };
@@ -20,12 +23,13 @@ export const get: RouteHandler = async (c) => c.json(await s.getProfile(ctx(c), 
 export const create: RouteHandler = async (c) => c.json(await s.createTeacher(ctx(c), await body(c)), 201);
 export const update: RouteHandler = async (c) => c.json(await s.updateTeacher(ctx(c), p(c, 'id'), await body(c)));
 export const suspend: RouteHandler = async (c) => c.json(await s.suspendTeacher(ctx(c), p(c, 'id'), await body(c)));
+export const suspensions: RouteHandler = async (c) => c.json(await s.listTeacherSuspensions(ctx(c), p(c, 'id')));
 
 export const occurrences: RouteHandler = async (c) => c.json(await s.getOccurrences(ctx(c), p(c, 'id'), c.req.query()));
 export const defaultJoinUrl: RouteHandler = async (c) => c.json(await s.setDefaultJoinUrl(ctx(c), p(c, 'id'), await body(c)));
 export const addSlot: RouteHandler = async (c) => c.json(await s.addAvailability(ctx(c), p(c, 'id'), await body(c)), 201);
 export const updateSlot: RouteHandler = async (c) => c.json(await s.updateAvailability(ctx(c), p(c, 'id'), p(c, 'slotId'), await body(c)));
-export const removeSlot: RouteHandler = async (c) => c.json(await s.removeAvailability(ctx(c), p(c, 'id'), p(c, 'slotId'), await body(c)));
+export const removeSlot: RouteHandler = async (c) => c.json(await s.removeAvailability(ctx(c), p(c, 'id'), p(c, 'slotId'), await optionalBody(c)));
 
 export const hours: RouteHandler = async (c) => c.json(await s.getHours(ctx(c), p(c, 'id'), c.req.queries()));
 export const rates: RouteHandler = async (c) => c.json(await s.listRates(ctx(c), p(c, 'id')));

@@ -1,4 +1,6 @@
+import { token } from '../../../../web/design-tokens';
 import { moneyText } from '../money';
+import { INVOICE_IMAGE_WIDTH } from './print-pages';
 import { noInvoiceReference, settlementLabels } from '../parts';
 import type { Facts, FamilyData } from './types';
 
@@ -17,20 +19,48 @@ export interface InvoiceImageModel {
   academy: string; logoHasName: boolean; title: string; family: string; reference: string; issued: string;
   period: string; due: string; currency: string;
   lines: InvoiceImageRow[]; totals: InvoiceImageRow[]; footer: InvoiceFooterRow[];
+  /** بلوك الشروط والأحكام على المستند — نص معتمد من فريق الصياغة (5 ديسمبر 2026)، بينزل حرفيًا في اللغتين. */
+  terms: { title: string; items: string[] };
   /** بطاقة الرصيد: بتظهر بس لو السجل فيه تسوية معروفة. الحالة مدعومة بالسجل، والمتأخر مؤشر زيادة. */
   balance?: { kind: 'unpaid' | 'partial' | 'paid' | 'void'; pill: string; overdue?: string; amountLabel: string; amount: string; dueLabel: string; due: string; voidNotice?: string };
   asOf?: string;
 }
 const TEXT = {
-  ar: { na: 'غير متاح', fam: 'أسرة بدون اسم', hidden: 'مخفي بطلب صاحبه', title: 'فاتورة اشتراك', billedTo: 'الفاتورة صادرة إلى', reference: 'رقم الفاتورة', issued: 'تاريخ الإصدار', due: 'تاريخ الاستحقاق', period: 'فترة الاشتراك', price: 'السعر', discount: 'الخصم',
-    subtotal: 'إجمالي البنود', discounts: 'إجمالي الخصومات', total: 'إجمالي الفاتورة بعد الخصم', totalPlain: 'إجمالي الفاتورة', notReceipt: 'هذه فاتورة اشتراك وليست إيصال سداد', payment: 'بيانات الدفع', amountDue: 'المبلغ المستحق', paid: 'المدفوع', paidCash: 'المدفوع', creditSettled: 'مسدد من رصيد الأسرة', creditNote: 'مخصوم بإشعار دائن', overdue: 'متأخرة', voidNotice: 'هذه الفاتورة ملغاة ولا يوجد مبلغ مستحق.', asOf: 'حالة السداد حتى' },
-  en: { na: 'N/A', fam: 'Unnamed family', hidden: "Hidden at the owner's request", title: 'Subscription Invoice', billedTo: 'Billed to', reference: 'Invoice no.', issued: 'Issue date', due: 'Due date', period: 'Subscription period', price: 'Price', discount: 'Discount',
-    subtotal: 'Subtotal', discounts: 'Total discounts', total: 'Invoice total after discount', totalPlain: 'Invoice total', notReceipt: 'This is a subscription invoice, not a payment receipt', payment: 'Payment details', amountDue: 'Amount due', paid: 'Amount paid', paidCash: 'Paid', creditSettled: 'Settled from credit', creditNote: 'Reduced by credit note', unpaid: 'Unpaid', partly: 'Partially paid', paidFull: 'Paid', voided: 'Void', overdue: 'Overdue', voidNotice: 'This invoice is void. No amount is due.', asOf: 'Payment status as of' },
+  ar: { na: 'غير متاح', fam: 'أسرة بدون اسم', hidden: 'مخفي بطلب صاحبه', child: 'طفل بدون اسم', title: 'فاتورة اشتراك', billedTo: 'الفاتورة صادرة إلى', reference: 'رقم الفاتورة', issued: 'تاريخ الإصدار', due: 'تاريخ الاستحقاق', period: 'فترة الاشتراك', price: 'السعر', discount: 'الخصم',
+    subtotal: 'إجمالي البنود', discounts: 'إجمالي الخصومات', total: 'إجمالي الفاتورة بعد الخصم', totalPlain: 'إجمالي الفاتورة', notReceipt: 'هذه فاتورة اشتراك وليست إيصال سداد', payment: 'بيانات الدفع', amountDue: 'المبلغ المستحق', paid: 'المدفوع', paidCash: 'المدفوع', creditSettled: 'مسدد من رصيد الأسرة', creditNote: 'مخصوم بإشعار دائن', overdue: 'متأخرة', voidNotice: 'هذه الفاتورة ملغاة ولا يوجد مبلغ مستحق.', asOf: 'حالة السداد حتى',
+    termsTitle: 'الشروط والأحكام',
+    terms: [
+      'هذه فاتورة اشتراك شهري لدى أكاديمية وحي عن الفترة الموضحة بها.',
+      'تُصدر الفاتورة قبل السداد، ولا تُعد إيصالًا أو إثباتًا للسداد.',
+      'يُقبل السداد بالوسائل المعتمدة لدى الأكاديمية.',
+      'عند الموافقة على طلب الاسترداد، تُسوّى القيمة المعتمدة بإشعار دائن.',
+      'تُراعى في الإلغاء والاسترداد الحقوق المقررة للمستهلك وفقًا للقانون.',
+    ] },
+  en: { na: 'N/A', fam: 'Unnamed family', hidden: "Hidden at the owner's request", child: 'Unnamed child', title: 'Subscription Invoice', billedTo: 'Billed to', reference: 'Invoice no.', issued: 'Issue date', due: 'Due date', period: 'Subscription period', price: 'Price', discount: 'Discount',
+    subtotal: 'Subtotal', discounts: 'Total discounts', total: 'Invoice total after discount', totalPlain: 'Invoice total', notReceipt: 'This is a subscription invoice, not a payment receipt', payment: 'Payment details', amountDue: 'Amount due', paid: 'Amount paid', paidCash: 'Paid', creditSettled: 'Settled from credit', creditNote: 'Reduced by credit note', unpaid: 'Unpaid', partly: 'Partially paid', paidFull: 'Paid', voided: 'Void', overdue: 'Overdue', voidNotice: 'This invoice is void. No amount is due.', asOf: 'Payment status as of',
+    termsTitle: 'Terms and Conditions',
+    terms: [
+      'This is a monthly subscription invoice issued by Wahy Academy for the period shown on it.',
+      'The invoice is issued before payment. It is not a payment receipt and is not proof of payment.',
+      'Payment is accepted through the methods approved by the Academy.',
+      'When a refund request is approved, the approved amount is settled by a credit note.',
+      'Cancellations and refunds are subject to the rights granted to consumers under applicable law.',
+    ] },
 } as const;
 /** اسم اتمسح بطلب صاحبه (القيمة المخزنة '[REDACTED]'): نفس تسمية الواجهة (NameText) على صورة الفاتورة والـ PDF بكل اللغات — ممنوع يتطبع خام (Dot round 10). */
-const nameOr = (n: string | null | undefined, T: { na: string; hidden: string }) => n === '[REDACTED]' ? T.hidden : n ?? T.na;
-/** الحالة الفاضية فعلًا: «أسرة بدون اسم» (القاعدة المعتمدة، زي Corrections.tsx). الاسم مش متاح (unknown، زي خدمة آلية): «غير متاح» — التسمية لازم تفرّق بين الاتنين. الممسوح «[REDACTED]» يفضل «مخفي بطلب صاحبه». */
-const familyOr = (n: string | null | undefined, T: { hidden: string; fam: string; na: string }, state?: string | null) => n === '[REDACTED]' || state === 'erased' ? T.hidden : state === 'unknown' && !n?.trim() ? T.na : n?.trim() ? n : T.fam;
+/** اسم الطفل: ممسوح بطلب صاحبه ← «مخفي بطلب صاحبه»؛ فاضي فعلًا ← «طفل بدون اسم». ممنوع «غير متاح» على مستند العميل. */
+const nameOr = (n: string | null | undefined, T: { child: string; hidden: string }) => n === '[REDACTED]' ? T.hidden : n?.trim() ? n : T.child;
+/** الاسم مش مسموح يتعرض لهذا الحساب (restricted) أو الحالة مش معروفة: مفيش مستند ولا مشاركة ولا طباعة، وممنوع أي نص بديل. */
+export class FamilyNameUnavailableError extends Error { constructor() { super('family name unavailable'); this.name = 'FamilyNameUnavailableError'; } }
+export const FAMILY_NAME_UNAVAILABLE_NOTE = 'اسم الأسرة غير متاح لهذا الحساب، فمعاينة الفاتورة ومشاركتها وطباعتها متوقفة.';
+/** أربع حالات بس من الـ API: named / unnamed / erased / restricted. غير كده (restricted، unknown، قيمة غريبة، أو غير موجودة) ← fail closed. */
+const familyOr = (n: string | null | undefined, T: { hidden: string; fam: string }, state?: string | null) => {
+  if (state === 'erased') return T.hidden;
+  if (state === 'unnamed') return T.fam;
+  // 'backfilled' = صف اتعبّى وقت الترحيل (0057): اسمه بيتعرض عادي من غير أي لافتة، والعلامة للتدقيق بس.
+  if ((state === 'named' || state === 'backfilled') && n?.trim()) return n === '[REDACTED]' ? T.hidden : n.trim();
+  throw new FamilyNameUnavailableError();
+};
 /** اسم الباقة بالإنجليزي من مفتاحها (m30_w2). مفتاح غريب ← مفيش اسم. */
 export function packageLabel(key: string | null | undefined, lang: InvoiceLang, arLabels: Record<string, string>): string | undefined {
   if (!key) return undefined;
@@ -107,7 +137,7 @@ function shell(lang: InvoiceLang, academy: AcademyInfo, id: string, family: stri
   // المرجع من العمود بس (رِلي المنسق 7:35 م): مفيش رقم مخترع من المعرف. فاتورة مرحّلة بلا مرجع = خطأ داتا يتسجّل بوضوح، ومكان الرقم بيبقى الشرطة noInvoiceReference.
   if (ref === undefined) console.error('invoice without stored reference', JSON.stringify({ invoice_id: id }));
   return { lang, labels: { billedTo: T.billedTo, reference: T.reference, issued: T.issued, due: T.due, period: T.period, price: T.price, discount: T.discount }, academy: name, logoHasName: academy.logo_has_name, title: T.title,
-    family: familyOr(family, T, familyState), reference: ref ?? noInvoiceReference, issued: issued === 'غير متاح' ? na : issued, period: range.replaceAll('غير متاح', na), due: longDate(due, lang).replace('غير متاح', na), currency, footer: buildFooter(academy, lang) };
+    family: familyOr(family, T, familyState), reference: ref ?? noInvoiceReference, issued: issued === 'غير متاح' ? na : issued, period: range.replaceAll('غير متاح', na), due: longDate(due, lang).replace('غير متاح', na), currency, footer: buildFooter(academy, lang), terms: { title: T.termsTitle, items: [...T.terms] } };
 }
 function totalsRows(lang: InvoiceLang, subtotal: number, discount: number, total: number, m: (n: number) => string): InvoiceImageRow[] {
   const T = TEXT[lang];
@@ -120,7 +150,7 @@ export function buildInvoiceImageModel(facts: Facts, data: FamilyData, id: strin
   validateInvoiceExport(facts, data);
   const lang = opt.lang ?? 'en', m = (n: number) => moneyText(n, facts.currency);
   return {
-    ...shell(lang, opt.academy ?? NO_ACADEMY, id, data.family.name, facts.period_start, facts.period_end, facts.due_date, facts.currency, undefined, opt.reference),
+    ...shell(lang, opt.academy ?? NO_ACADEMY, id, data.family.name, facts.period_start, facts.period_end, facts.due_date, facts.currency, data.family.name === '[REDACTED]' ? 'erased' : data.family.name?.trim() ? 'named' : 'unnamed', opt.reference),
     lines: facts.lines.map(l => {
       const s = data.subscriptions.find(x => x.id === l.subscription_id);
       const disc = l.line_discount + l.invoice_discount;
@@ -179,16 +209,16 @@ export function buildStoredInvoiceModel(inv: StoredInvoice, packageLabels: Recor
   };
 }
 
-const W = 1080, PAD = 56, FONT = '"Cairo","IBM Plex Sans Arabic","Noto Naskh Arabic",Tahoma,sans-serif';
+const W = INVOICE_IMAGE_WIDTH, PAD = 56, FONT = '"Cairo","IBM Plex Sans Arabic","Noto Naskh Arabic",Tahoma,sans-serif';
 // اسم الملف من المرجع المخزن (0137) — نفس الرقم اللي على الصورة، مش اشتقاق جديد من المعرف.
 export function invoiceFileName(reference: string, ext: 'png' | 'pdf' = 'png', lang: InvoiceLang = 'en') { return 'Wahy_' + reference + '-' + lang.toUpperCase() + '.' + ext; }
 
 /** أيقونات صغيرة inline (SVG paths على شبكة 24x24) بتترسم على الكانفس، فبتظهر في الـ PNG والـ PDF. من غير مكتبة ولا ملف خارجي. */
 const ICONS: Record<FooterIcon, { stroke: string[]; fill: string[]; color: string }> = {
   whatsapp: { stroke: ['M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z'], fill: ['M9 7.8c-.5.5-.7 1.5-.2 2.7 1 2.3 2.9 4 5.1 4.7 1 .3 1.8 0 2.3-.6.3-.4.1-.8-.2-1l-1.5-.8c-.3-.1-.6 0-.8.3l-.4.5c-1.2-.4-2.2-1.4-2.8-2.6l.5-.5c.2-.2.3-.5.1-.8L10.5 7.9c-.2-.3-.9-.4-1.5-.1z'], color: '#1FA855' },
-  email: { stroke: ['M3 5.5h18v13H3z', 'M3.5 6.5 12 13l8.5-6.5'], fill: [], color: '#004335' },
-  web: { stroke: ['M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18z', 'M3 12h18', 'M12 3c3.2 3 3.2 15 0 18', 'M12 3c-3.2 3-3.2 15 0 18'], fill: [], color: '#004335' },
-  pin: { stroke: ['M12 21s-6.5-5.7-6.5-10.5a6.5 6.5 0 0 1 13 0C18.5 15.3 12 21 12 21z', 'M12 8.2a2.3 2.3 0 1 0 0 4.6 2.3 2.3 0 1 0 0-4.6z'], fill: [], color: '#004335' },
+  email: { stroke: ['M3 5.5h18v13H3z', 'M3.5 6.5 12 13l8.5-6.5'], fill: [], color: token('printBrand') },
+  web: { stroke: ['M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18z', 'M3 12h18', 'M12 3c3.2 3 3.2 15 0 18', 'M12 3c-3.2 3-3.2 15 0 18'], fill: [], color: token('printBrand') },
+  pin: { stroke: ['M12 21s-6.5-5.7-6.5-10.5a6.5 6.5 0 0 1 13 0C18.5 15.3 12 21 12 21z', 'M12 8.2a2.3 2.3 0 1 0 0 4.6 2.3 2.3 0 1 0 0-4.6z'], fill: [], color: token('printBrand') },
 };
 const ICON = 34;
 function drawIcon(c: CanvasRenderingContext2D, icon: FooterIcon, x: number, y: number) {
@@ -199,96 +229,147 @@ function drawIcon(c: CanvasRenderingContext2D, icon: FooterIcon, x: number, y: n
   c.restore();
 }
 
-export async function renderInvoicePng(model: InvoiceImageModel, logo?: HTMLImageElement | null): Promise<Blob> {
+/** مكان آمن لقطع الصفحة في الطباعة: بين البنود والإجماليات وسطور الشروط والختام. الرسم نفسه مبيتغيرش. */
+export type InvoiceImageLayout = { height: number; breaks: number[] };
+
+/** الأوزان اللي الفاتورة بترسم بيها فعلًا. Cairo بييجي ملف لكل وزن، فتحميل ٤٠٠/٧٠٠ بس كان بيخلّي ٥٠٠/٦٠٠ يرجعوا لخط بديل. */
+export const INVOICE_FONT_WEIGHTS = ['400', '500', '600', '700'] as const;
+
+/** بيحمّل خط الفاتورة قبل الرسم، وبيرجّع الأوزان اللي مش موجودة. [] معناها الخط جاهز. */
+export async function loadInvoiceFonts(): Promise<string[]> {
+  const fonts = typeof document === 'undefined' ? undefined : document.fonts;
+  if (!fonts?.load || !fonts.check) return [];
+  await Promise.all(INVOICE_FONT_WEIGHTS.map(async w => { try { await fonts.load(w + ' 32px Cairo'); } catch { /* الوزن مش موجود */ } }));
+  try { await fonts.ready; } catch { /* مش موجود */ }
+  return INVOICE_FONT_WEIGHTS.filter(w => { try { return !fonts.check(w + ' 32px Cairo'); } catch { return true; } });
+}
+
+export const INVOICE_FONT_MISSING_EVENT = 'wahy:invoice-font-missing';
+
+/** خط الفاتورة مش جاهز = الورقة هتطلع بخط بديل ومقاسات مختلفة، وده مش هيبان في الصورة نفسها.
+ *  لازم يبان في اللوج وفي حدث على window عشان أي شاشة تقدر تعرضه — مش يسقط في السكوت. */
+export function warnMissingInvoiceFonts(missing: string[]): void {
+  console.warn('[invoice] خط الفاتورة (Cairo) مش محمّل للأوزان: ' + missing.join(', ') + ' — الصورة هتطلع بخط بديل.');
+  if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function' || typeof CustomEvent === 'undefined') return;
+  try { window.dispatchEvent(new CustomEvent(INVOICE_FONT_MISSING_EVENT, { detail: { missing, family: 'Cairo' } })); } catch { /* بيئة من غير CustomEvent */ }
+}
+
+export async function renderInvoicePng(model: InvoiceImageModel, logo?: HTMLImageElement | null, layout?: InvoiceImageLayout): Promise<Blob> {
+  const brk = (v: number) => { if (layout) layout.breaks.push(Math.round(v)); };
   if (model.lines.length > MAX_IMAGE_LINES) throw new Error('too many lines');
-  try { await Promise.all(['700 32px Cairo', '400 32px Cairo'].map(f => document.fonts?.load(f))); await document.fonts?.ready; } catch { /* خط النظام */ }
+  const missingFonts = await loadInvoiceFonts();
+  if (missingFonts.length) warnMissingInvoiceFonts(missingFonts);
   const rtl = model.lang === 'ar', L = model.labels, VO = rtl ? 220 : 330, DV = rtl ? 490 : 540, rows = model.lines.length;
-  const H = 640 + (model.balance ? 190 : 0) + rows * 150 + model.totals.length * 80 + model.footer.length * 44 + (model.asOf ? 44 : 0);
+  const termsH = model.terms.items.length ? 70 + model.terms.items.length * 70 : 0; // مساحة كفاية: كل بند ممكن ياخد سطرين في أي لغة
+  const H = 640 + (model.balance ? 190 : 0) + rows * 150 + model.totals.length * 80 + model.footer.length * 44 + termsH + (model.asOf ? 44 : 0);
   const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
   const c = canvas.getContext('2d'); if (!c) throw new Error('canvas unavailable');
   c.direction = rtl ? 'rtl' : 'ltr'; c.textBaseline = 'alphabetic';
-  c.fillStyle = '#FFFFFF'; c.fillRect(0, 0, W, H);
-  c.fillStyle = '#004335'; c.fillRect(0, 0, W, 170);
-  c.fillStyle = '#B8892F'; c.fillRect(0, 170, W, 8);
+  c.fillStyle = token('printPaper'); c.fillRect(0, 0, W, H);
+  c.fillStyle = token('printBrand'); c.fillRect(0, 0, W, 170);
+  c.fillStyle = token('printRule'); c.fillRect(0, 170, W, 8);
   // كل الإحداثيات مكتوبة للتخطيط العربي (RTL). الإنجليزي نفس التخطيط متعاكس يمين/شمال.
   const X = (x: number) => rtl ? x : W - x, flip = (a: CanvasTextAlign): CanvasTextAlign => rtl || a === 'center' ? a : a === 'right' ? 'left' : 'right';
   const text = (t: string, x: number, y: number, size: number, color: string, weight = '400', align: CanvasTextAlign = 'right', max = W - 2 * PAD) => { const sp = splitIsolate(t, rtl ? 'rtl' : 'ltr'); t = sp.text; c.direction = sp.dir; let sz = size; c.font = weight + ' ' + sz + 'px ' + FONT; while (sz > 18 && c.measureText(t).width > max) { sz -= 2; c.font = weight + ' ' + sz + 'px ' + FONT; } c.fillStyle = color; c.textAlign = flip(align); c.fillText(t, X(x), y); c.direction = rtl ? 'rtl' : 'ltr'; };
   // اللوجو شفاف (كريمي وذهبي): بيترسم مباشرة على الشريط الأخضر بنسبته الأصلية، من غير مربع أبيض
   const LH = 136, LW = logo ? Math.round(LH * (logo.naturalWidth || 1) / (logo.naturalHeight || 1)) : 0;
   if (logo) c.drawImage(logo, rtl ? W - PAD - LW : PAD, 17, LW, LH);
-  if (model.academy && !(logo && model.logoHasName)) text(model.academy, W - PAD - (logo ? LW + 16 : 0), 100, 50, '#FFFFFF', '700', 'right', W - 2 * PAD - LW - 360);
-  text(model.title, PAD, 100, 40, '#F1D9A0', '700', 'left', 340);
+  if (model.academy && !(logo && model.logoHasName)) text(model.academy, W - PAD - (logo ? LW + 16 : 0), 100, 50, token('printPaper'), '700', 'right', W - 2 * PAD - LW - 360);
+  text(model.title, PAD, 100, 40, token('printGoldInk'), '700', 'left', 340);
   let y = 250;
   if (model.balance) {
     const b = model.balance;
     if (b.voidNotice) {
       // م219: ختم «ملغاة» أحمر في رأس الصورة تحت العنوان، وإشعار الإلغاء بخط أكبر بيلتف على سطرين-تلاتة بدل ما يتصغّر (المعاينة 306px كانت بتنزّله لـ ~7px).
       const chipW = 170, chipX = rtl ? PAD : W - PAD - chipW;
-      c.fillStyle = '#B42318'; c.beginPath(); c.roundRect(chipX, 116, chipW, 44, 22); c.fill();
-      text(b.pill, rtl ? chipX + chipW / 2 : W - (chipX + chipW / 2), 148, 30, '#FFFFFF', '700', 'center', chipW - 24);
+      c.fillStyle = token('printAlert'); c.beginPath(); c.roundRect(chipX, 116, chipW, 44, 22); c.fill();
+      text(b.pill, rtl ? chipX + chipW / 2 : W - (chipX + chipW / 2), 148, 30, token('printPaper'), '700', 'center', chipW - 24);
       const SZ = 38, MAXW = W - 2 * PAD - 48; c.font = '700 ' + SZ + 'px ' + FONT;
       const words = b.voidNotice.replace(/\u2066[^\u2069]*\u2069/g, m => m.replace(/ /g, '\u00a0')).split(' '), lines: string[] = [];
       let cur = ''; for (const w of words) { const nx = cur ? cur + ' ' + w : w; if (cur && c.measureText(nx.replace(/[\u2066-\u2069]/g, '')).width > MAXW) { lines.push(cur); cur = w; } else cur = nx; } if (cur) lines.push(cur);
       const LHT = 50, boxH = Math.min(190, 36 + lines.length * LHT);
-      c.fillStyle = '#F3F4F6'; c.beginPath(); c.roundRect(PAD, 200, W - 2 * PAD, boxH, 16); c.fill();
-      lines.forEach((ln, i) => text(ln, W / 2, 200 + 22 + SZ + i * LHT, SZ, '#374151', '700', 'center', W));
+      c.fillStyle = token('printNoteBg'); c.beginPath(); c.roundRect(PAD, 200, W - 2 * PAD, boxH, 16); c.fill();
+      lines.forEach((ln, i) => text(ln, W / 2, 200 + 22 + SZ + i * LHT, SZ, token('printInk'), '700', 'center', W));
     }
     else {
-      c.fillStyle = '#E6F3EE'; c.beginPath(); c.roundRect(PAD, 200, W - 2 * PAD, 150, 16); c.fill();
-      text(b.amountLabel, W - PAD - 24, 246, 28, '#5A6B66'); text(ltr(b.amount), W - PAD - 24, 312, 56, '#004335', '700', 'right', 520);
-      text(b.dueLabel, PAD + 24, 246, 26, '#5A6B66', '400', 'left', 300); text(b.due, PAD + 24, 290, 30, '#172B26', '700', 'left', 300);
-      text(b.pill + (b.overdue ? ' · ' + b.overdue : ''), PAD + 24, 332, 26, b.overdue ? '#B42318' : '#004335', '700', 'left', 360);
+      c.fillStyle = token('printPaidBg'); c.beginPath(); c.roundRect(PAD, 200, W - 2 * PAD, 150, 16); c.fill();
+      text(b.amountLabel, W - PAD - 24, 246, 28, token('printLabel')); text(ltr(b.amount), W - PAD - 24, 312, 56, token('printBrand'), '700', 'right', 520);
+      text(b.dueLabel, PAD + 24, 246, 26, token('printLabel'), '400', 'left', 300); text(b.due, PAD + 24, 290, 30, token('printInkStrong'), '700', 'left', 300);
+      text(b.pill + (b.overdue ? ' · ' + b.overdue : ''), PAD + 24, 332, 26, b.overdue ? token('printAlert') : token('printBrand'), '700', 'left', 360);
     }
     y = 400;
   }
-  text(L.billedTo, W - PAD, y, 28, '#5A6B66'); y += 50;
-  text(iso(model.family), W - PAD, y, 44, '#172B26', '700', 'right', 960); y += 56;
-  text(L.reference, W - PAD, y, 28, '#5A6B66'); text(ltr(model.reference), W - PAD - VO, y, 32, '#172B26', '700', 'right', 600); y += 44;
-  text(L.issued, W - PAD, y, 28, '#5A6B66'); text(model.issued, W - PAD - VO, y, 30, '#172B26', '600', 'right', 600); y += 44;
-  if (!model.balance) { text(L.due, W - PAD, y, 28, '#5A6B66'); text(model.due, W - PAD - VO, y, 30, '#172B26', '600', 'right', 600); y += 44; } // مع بطاقة الرصيد التاريخ فيها
-  text(L.period, W - PAD, y, 28, '#5A6B66'); text(model.period, W - PAD - VO, y, 30, '#172B26', '600', 'right', 640 - VO + 220); y += 30;
-  c.fillStyle = '#E3E8E6'; c.fillRect(PAD, y, W - 2 * PAD, 2); y += 60;
+  brk(y - 34); text(L.billedTo, W - PAD, y, 28, token('printLabel')); y += 50;
+  text(iso(model.family), W - PAD, y, 44, token('printInkStrong'), '700', 'right', 960); y += 56;
+  text(L.reference, W - PAD, y, 28, token('printLabel')); text(ltr(model.reference), W - PAD - VO, y, 32, token('printInkStrong'), '700', 'right', 600); y += 44;
+  text(L.issued, W - PAD, y, 28, token('printLabel')); text(model.issued, W - PAD - VO, y, 30, token('printInkStrong'), '600', 'right', 600); y += 44;
+  if (!model.balance) { text(L.due, W - PAD, y, 28, token('printLabel')); text(model.due, W - PAD - VO, y, 30, token('printInkStrong'), '600', 'right', 600); y += 44; } // مع بطاقة الرصيد التاريخ فيها
+  text(L.period, W - PAD, y, 28, token('printLabel')); text(model.period, W - PAD - VO, y, 30, token('printInkStrong'), '600', 'right', 640 - VO + 220); y += 30;
+  c.fillStyle = token('printHairline'); c.fillRect(PAD, y, W - 2 * PAD, 2); y += 60;
   for (const r of model.lines) {
-    text(iso(r.label), W - PAD, y, 34, '#172B26', '700', 'right', 640); text(ltr(r.value), PAD, y, 34, '#172B26', '700', 'left', 340);
-    if (r.sub) text(iso(r.sub), W - PAD, y + 40, 28, '#5A6B66', '400', 'right', 700);
-    text(L.price, W - PAD, y + 84, 26, '#5A6B66'); text(ltr(r.price ?? ''), W - PAD - 90, y + 84, 26, '#172B26', '500', 'right', 260);
-    if (r.discount) { text(L.discount, W - PAD - 400, y + 84, 26, '#5A6B66', '400', 'right', DV - 400 - 6); text(ltr(r.discount), W - PAD - DV, y + 84, 26, '#172B26', '500', 'right', 260); }
+    brk(y - 46);
+    text(iso(r.label), W - PAD, y, 34, token('printInkStrong'), '700', 'right', 640); text(ltr(r.value), PAD, y, 34, token('printInkStrong'), '700', 'left', 340);
+    if (r.sub) text(iso(r.sub), W - PAD, y + 40, 28, token('printLabel'), '400', 'right', 700);
+    text(L.price, W - PAD, y + 84, 26, token('printLabel')); text(ltr(r.price ?? ''), W - PAD - 90, y + 84, 26, token('printInkStrong'), '500', 'right', 260);
+    if (r.discount) { text(L.discount, W - PAD - 400, y + 84, 26, token('printLabel'), '400', 'right', DV - 400 - 6); text(ltr(r.discount), W - PAD - DV, y + 84, 26, token('printInkStrong'), '500', 'right', 260); }
     y += 150;
   }
-  c.fillStyle = '#E3E8E6'; c.fillRect(PAD, y - 60, W - 2 * PAD, 2);
+  c.fillStyle = token('printHairline'); c.fillRect(PAD, y - 60, W - 2 * PAD, 2);
   for (const r of model.totals) {
+    brk(y - 44);
     const big = !!r.strong;
-    if (big) { c.fillStyle = '#E6F3EE'; c.beginPath(); c.roundRect(PAD - 16, y - 34, W - 2 * PAD + 32, 84, 14); c.fill(); }
-    text(r.label, W - PAD, y + 20, big ? 40 : 32, big ? '#004335' : '#172B26', big ? '700' : '400', 'right', 600);
-    text(ltr(r.value), PAD, y + 20, big ? 48 : 34, big ? '#004335' : '#172B26', big ? '700' : '500', 'left', 400);
+    if (big) { c.fillStyle = token('printPaidBg'); c.beginPath(); c.roundRect(PAD - 16, y - 34, W - 2 * PAD + 32, 84, 14); c.fill(); }
+    text(r.label, W - PAD, y + 20, big ? 40 : 32, big ? token('printBrand') : token('printInkStrong'), big ? '700' : '400', 'right', 600);
+    text(ltr(r.value), PAD, y + 20, big ? 48 : 34, big ? token('printBrand') : token('printInkStrong'), big ? '700' : '500', 'left', 400);
     y += 80;
   }
   y += 20;
+  // بلوك الشروط والأحكام فوق الفوتر: بيطلع في الصورة وفي الطباعة/PDF (الـPDF صورة الفاتورة نفسها).
+  if (model.terms.items.length) {
+    brk(y - 26);
+    text(model.terms.title, W - PAD, y + 6, 30, token('printInkStrong'), '700', 'right');
+    y += 46;
+    const maxW = W - 2 * PAD - 30, textW = maxW - 26;
+    for (const item of model.terms.items) {
+      const words = item.split(' '); let line = '', first = true;
+      // النقطة مرة واحدة لكل بند على هامش بدايته (يمين RTL / شمال LTR)، والنص بيتزح 26px.
+      // سطور التكملة بتطلع من غير نقطة — قبل كده كل سطر ملفوف كان بياخد نقطة فالبند الواحد كان بيتقري بنود.
+      const flush = () => {
+        if (!line) return;
+        brk(y - 28);
+        if (first) {
+          first = false;
+          c.direction = rtl ? 'rtl' : 'ltr'; c.font = '400 24px ' + FONT; c.fillStyle = token('printLabel');
+          c.textAlign = rtl ? 'right' : 'left'; c.fillText('•', rtl ? W - PAD : PAD, y);
+        }
+        text(line, W - PAD - 26, y, 24, token('printLabel'), '400', 'right', textW);
+        y += 34; line = '';
+      };
+      for (const w of words) {
+        const cand = line ? line + ' ' + w : w;
+        c.font = '400 24px ' + FONT;
+        if (line && c.measureText(cand).width > textW) { flush(); line = w; } else line = cand;
+      }
+      flush();
+    }
+    y += 18;
+  }
   for (const f of model.footer) {
-    if (!f.icon) { text(iso(f.text), W / 2, y, f.title ? 26 : 26, f.title ? '#172B26' : '#5A6B66', f.title ? '700' : '400', 'center'); y += 44; continue; }
+    brk(y - 34);
+    if (!f.icon) { text(iso(f.text), W / 2, y, f.title ? 26 : 26, f.title ? token('printInkStrong') : token('printLabel'), f.title ? '700' : '400', 'center'); y += 44; continue; }
     // أيقونة + نص في مجموعة واحدة متوسطة السطر
     const sp = splitIsolate(f.text, rtl ? 'rtl' : 'ltr'); c.direction = sp.dir; c.font = '400 26px ' + FONT; const tw = Math.min(c.measureText(sp.text).width, W - 2 * PAD - ICON - 16), total = ICON + 14 + tw, x0 = (W - total) / 2;
     drawIcon(c, f.icon, x0, y - ICON + 6);
-    c.font = '400 26px ' + FONT; c.fillStyle = '#5A6B66'; c.textAlign = 'left'; c.fillText(sp.text, x0 + ICON + 14, y, W - 2 * PAD - ICON - 16); c.direction = rtl ? 'rtl' : 'ltr';
+    c.font = '400 26px ' + FONT; c.fillStyle = token('printLabel'); c.textAlign = 'left'; c.fillText(sp.text, x0 + ICON + 14, y, W - 2 * PAD - ICON - 16); c.direction = rtl ? 'rtl' : 'ltr';
     y += 44;
   }
-  if (model.asOf) { text(model.asOf, W / 2, y, 24, '#5A6B66', '400', 'center'); y += 44; }
+  if (model.asOf) { brk(y - 30); text(model.asOf, W / 2, y, 24, token('printLabel'), '400', 'center'); y += 44; }
   // قص الفراغ الزيادة تحت آخر سطر
   const out = document.createElement('canvas'); out.width = W; out.height = Math.min(H, y + 30);
+  if (layout) layout.height = out.height;
   const o = out.getContext('2d'); if (!o) throw new Error('canvas unavailable'); o.drawImage(canvas, 0, 0);
   return await new Promise<Blob>((res, rej) => out.toBlob(b => b ? res(b) : rej(new Error('encode failed')), 'image/png'));
 }
 
 /** مشاركة الملف الفعلي لو المتصفح بيدعمها، وإلا تنزيل. الإلغاء مش خطأ. مفيش ادعاء إن الرسالة اتسلمت. */
-export async function shareOrDownload(blob: Blob, name: string, mime = 'image/png'): Promise<'shared' | 'downloaded' | 'cancelled'> {
-  const file = new File([blob], name, { type: mime });
-  const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
-  if (nav.share && nav.canShare?.({ files: [file] })) {
-    try { await nav.share({ files: [file] }); return 'shared'; }
-    catch (e) { if ((e as DOMException)?.name === 'AbortError') return 'cancelled'; }
-  }
-  const url = URL.createObjectURL(blob), a = document.createElement('a');
-  a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  return 'downloaded';
-}
+export { shareOrDownload } from '../../../../web/documents/download';

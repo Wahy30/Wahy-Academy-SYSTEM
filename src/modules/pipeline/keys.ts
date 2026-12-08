@@ -19,7 +19,7 @@ export const DISQUALIFY_REASON_KEYS = ['out_of_market', 'ad_message_only', 'not_
 export const DISQUALIFY_REASON_LABELS: Record<(typeof DISQUALIFY_REASON_KEYS)[number], string> = {
   out_of_market: 'خارج السوق',
   ad_message_only: 'رسالة الإعلان بس ومردش',
-  not_a_customer: 'مش عميل',
+  not_a_customer: 'مش أسرة',
   abusive_spam: 'رسالة مسيئة/سبام',
 };
 

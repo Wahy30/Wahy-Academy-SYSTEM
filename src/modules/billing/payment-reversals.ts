@@ -1,10 +1,11 @@
 // Phase D2: full payment correction or unallocation to credit; no external cash transfer.
+import { invoiceState,mirrorInvoiceStatus } from './invoice-state';
 import { CREDIT_ON_INVOICE_SQL, REVERSAL_CREDIT_BLOCK } from './credit-block';
 import { ulid } from '../../shared/ulid';
 import { cairoToday } from '../../shared/time';
 import type { Currency } from '../../contracts/types';
 import type { Ctx } from './service';
-import { fields,sourceId,ledgerAuth,guardActor,guardDistinctConfirmer,SOLE_OWNER_SELF_APPROVAL } from './ledger-common';
+import { fields,sourceId,ledgerAuth,ledgerReadAuth,guardActor,guardDistinctConfirmer,SOLE_OWNER_SELF_APPROVAL } from './ledger-common';
 import { ApiError } from '../../contracts/api';
 import { conflict,invalid } from './validation';
 import { invoiceRows,ASSERT_INVOICE } from './queries';
@@ -38,8 +39,11 @@ export { SOLE_OWNER_SELF_APPROVAL };
 export async function reversePayment(ctx:Ctx,input:unknown,defer=false){
   const actor=await ledgerAuth(ctx,false,defer),v=fields(input,['payment_id','currency','mode','reason_code','reversal_reason','idempotency_key']),id=sourceId(v.payment_id),cur=currency(v.currency),key=await correctionKey('payment_reversal',v.idempotency_key);
   const mode=v.mode,why=v.reason_code,written=v.reversal_reason;
-  if((mode!=='cash_correction'&&mode!=='to_credit')||typeof why!=='string'||!['correction','duplicate_payment','recording_error','reallocate','other'].includes(why))return invalid('explicit reversal mode and reason required');
-  if(typeof written!=='string'||written.trim().length<8)return invalid('written reversal reason required');
+  // QA المحاسب (7 ديسمبر 2026): الرسالة كانت إنجليزي واحدة مش بتسمّي الحقل الناقص. بقت رسالة لكل خانة
+  // باسم الحقل والقيم المسموحة، عشان اللي بيستدعي الـAPI يعرف يصلّح إيه بالظبط.
+  if(mode!=='cash_correction'&&mode!=='to_credit')return invalid('خانة «نوع العكس» (mode) لازم تكون cash_correction (الدفعة متحسبش خالص) أو to_credit (المبلغ يفضل رصيد للأسرة).','field_invalid_format','mode');
+  if(typeof why!=='string'||!['correction','duplicate_payment','recording_error','reallocate','other'].includes(why))return invalid('خانة «كود السبب» (reason_code) لازم تكون واحدة من: correction، duplicate_payment، recording_error، reallocate، other.','field_invalid_format','reason_code');
+  if(typeof written!=='string'||written.trim().length<8)return invalid('خانة «السبب المكتوب» (reversal_reason) مطلوبة و٨ حروف على الأقل، وده اللي بيتسجل في السجل.','field_invalid_format','reversal_reason');
   const p=await livePayment(ctx,id,cur),existing=await byKey(ctx.db,key)??await byPayment(ctx.db,id);
   if(existing){same(existing,id,cur,mode,why,written.trim(),key,ctx.tx.actor);return result(ctx.db,existing);}
   // A1: the recorder must be known before any actor comparison (payments.created_by is nullable since 0022).
@@ -79,13 +83,18 @@ export async function reversePayment(ctx:Ctx,input:unknown,defer=false){
   for(const a of allocations){const aid=ulid();ctx.tx.run('INSERT INTO payment_allocation_reversals(id,reversal_id,allocation_id,amount,currency,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7)',[aid,rid,a.id,a.amount,cur,at,ctx.tx.actor],{entity:'payment_allocation_reversals',entityId:aid,action:'reverse',after:{reversal_id:rid,allocation_id:a.id,amount:a.amount,currency:cur}});}
   const lot=mode==='to_credit'?stageCreditEntry(ctx,'payment_reversal',rid,null,cur,p.amount):null;
   ctx.tx.run('INSERT INTO payment_reversal_receipts(id,created_at,created_by) VALUES(?1,?2,?3)',[rid,at,ctx.tx.actor],{entity:'payment_reversal_receipts',entityId:rid,action:'confirm',after:{payment_id:id}});
-  for(const a of allocations){const i=invoices.get(a.invoice_id)!,settled=i.allocated-a.amount,status=settled===0?'open':'partial';if(!defer&&i.status!==status)ctx.tx.run('UPDATE invoices SET status=?2,updated_at=?3 WHERE id=?1 AND status=?4',[i.id,status,at,i.status],{entity:'invoices',entityId:i.id,action:'payment_reversal',before:{status:i.status},after:{status,payment_reversal_id:rid}});}
+  // قرار المنسق 7 ديسمبر 2026: عكس الدفعة بينقّص الفلوس الحقيقية بس؛ المخصوم بإشعار بيفضل مكانه، فلو هو اللي
+  // قافل الفاتورة بترجع «مقفولة بإشعار» مش «غير مسددة».
+  for(const a of allocations){const i=invoices.get(a.invoice_id)!,st=invoiceState({total:i.total,paid:i.cash-a.amount,credited:i.allocated-i.cash,void:false}),status=mirrorInvoiceStatus(st,i.allocated-a.amount);if(!defer&&i.status!==status)ctx.tx.run('UPDATE invoices SET status=?2,updated_at=?3 WHERE id=?1 AND status=?4',[i.id,status,at,i.status],{entity:'invoices',entityId:i.id,action:'payment_reversal',before:{status:i.status},after:{status,payment_reversal_id:rid}});}
   if(defer)return {payment_reversal_id:rid,journal_id:j.journal_id,credit_lot_id:lot};
   try{await ctx.tx.commit();}catch(e){if(!correctionConflict(e))throw e;const winner=await byKey(ctx.db,key)??await byPayment(ctx.db,id);if(winner){await ledgerAuth(ctx);await livePayment(ctx,id,cur);same(winner,id,cur,mode,why,written.trim(),key,ctx.tx.actor);return result(ctx.db,winner);}return conflict('payment reversal changed');}
   return {payment_reversal_id:rid,journal_id:j.journal_id,credit_lot_id:lot};
 }
+// قرار المنسق 7 ديسمبر 2026: القراءة بالصلاحية مش باسم الدور — نفس قرار قراءة سجل الفاتورة (readInvoiceActivity).
+// المحاسب عنده billing.recordPayment في المصفوفة المعتمدة وبيفتح صفحة الفاتورة وسجلها، فالبوابة هنا للقراءة بس
+// (ledgerReadAuth = أي دور عنده الصلاحية)، والكتابة (reversePayment) لسه على ledgerAuth بدور مالك/إدارة.
 export async function readPaymentReversal(ctx:Ctx,input:unknown){
-  await ledgerAuth(ctx);const id=sourceId(input),r=await ctx.db.prepare(REVERSAL+'r.id=?1').bind(id).first<Reversal>();if(!r)return conflict('payment reversal unavailable');await livePayment(ctx,r.payment_id,r.currency);
+  await ledgerReadAuth(ctx);const id=sourceId(input),r=await ctx.db.prepare(REVERSAL+'r.id=?1').bind(id).first<Reversal>();if(!r)return conflict('payment reversal unavailable');await livePayment(ctx,r.payment_id,r.currency);
   const allocations=(await ctx.db.prepare('SELECT id,allocation_id,amount,currency FROM payment_allocation_reversals WHERE reversal_id=?1 ORDER BY id').bind(id).all()).results;
   return {...await result(ctx.db,r),payment_id:r.payment_id,mode:r.mode,reason_code:r.reason_code,reversal_reason:r.reversal_reason,amount:r.amount,currency:r.currency,allocations};
 }

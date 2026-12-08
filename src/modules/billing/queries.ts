@@ -6,21 +6,59 @@ export const LIVE_FAMILY_SQL=CANONICAL_FAMILY_SQL+' AND anonymized_at IS NULL';
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Historical recorded payment, not outstanding balance; a refund does not reopen acquisition cadence.
 export const NO_RECORDED_PAYMENT_SQL=`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM payments WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND kind='payment' AND deleted_at IS NULL)`;
-export interface InvoiceRow{id:string;family_id:string;currency:Currency;total:number;status:string;allocated:number;reference:string|null}
-export interface PaymentRow{id:string;family_id:string;amount:number;currency:Currency;request_hash:string;deleted_at:string|null;reference?:string|null}
+// cash = فلوس حقيقية بس (صافي بعد العكوس)؛ allocated = cash + إشعارات دائنة + أرصدة مطبّقة.
+// قرار المنسق 7 ديسمبر 2026: الحالة بتتشتق من الاتنين منفصلين، مش من allocated لوحده.
+// قرار 7 ديسمبر 2026 (عيب 00239): «إشعار دائن» و«رصيد مطبّق» حاجتين مختلفتين — كل واحدة بعمودها، ومفيش تسمية بتخلطهم.
+export const CREDIT_NOTE_SQL=`COALESCE((SELECT SUM(h.debt_reduction) FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id WHERE n.invoice_id=i.id AND h.status='confirmed'),0)`;
+export const CREDIT_APPLIED_SQL=`COALESCE((SELECT SUM(a.amount) FROM credit_applications a WHERE a.invoice_id=i.id),0)`;
+export interface InvoiceRow{id:string;family_id:string;currency:Currency;total:number;status:string;allocated:number;cash:number;reference:string|null}
+export interface PaymentRow{id:string;family_id:string;amount:number;currency:Currency;request_hash:string;deleted_at:string|null;reference?:string|null;created_by?:string}
 // invoice_reference: رقم الفاتورة المقروء بدل المعرّف الداخلي (أحمد 1:11 ص).
 export interface AllocationView{invoice_id:string;amount:number;status:'partial'|'paid';invoice_reference?:string|null}
 export interface PaymentView{payment_id:string;reference:string|null;amount:number;currency:Currency;allocations:AllocationView[];ledger_warning?:string}
 // Settlement includes confirmed credit-note debt reductions (cash receipts remain separate).
-const CASH="COALESCE((SELECT SUM(a.amount) FROM payment_allocations a WHERE a.invoice_id=i.id AND a.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=a.payment_id)),0)";
-const ALLOCATED="(COALESCE((SELECT SUM(a.amount) FROM payment_allocations a WHERE a.invoice_id=i.id AND a.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=a.payment_id)),0)+COALESCE((SELECT SUM(h.debt_reduction) FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id WHERE n.invoice_id=i.id AND h.status='confirmed'),0)+COALESCE((SELECT SUM(a.amount) FROM credit_applications a WHERE a.invoice_id=i.id),0))";
+/**
+ * تعبير واحد للعكس المكتمل (صف عكس + إيصال) — مراجعة جيميناي v3: نفس التعبير كان مكرر في خمس ملفات،
+ * وأي تعديل كان لازم يتعمل خمس مرات. `alias` هو الاسم المستعار لجدول payments في الاستعلام.
+ */
+/** `idExpr` هو تعبير معرّف الدفعة: 'p.id' أو 'a.payment_id'. */
+export const paymentReversedSql = (idExpr: string) => `EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=${idExpr})`;
+export const paymentNotReversedSql = (idExpr: string) => `NOT ${paymentReversedSql(idExpr)}`;
+const CASH=`COALESCE((SELECT SUM(a.amount) FROM payment_allocations a WHERE a.invoice_id=i.id AND a.deleted_at IS NULL AND ${paymentNotReversedSql('a.payment_id')}),0)`;
+/**
+ * مفاتيح حالة التسوية اللي الشاشة بتفلتر بيها — الخمسة بتوع اللجنة + «ملغاة».
+ * «ملغاة» مش حالة تسوية (الملغاة مالهاش تسوية)، بس القايمة بتعرضها، فمن غير عدّادها
+ * `sum(counts)` مايساويش `total` (طلب المنسق 4:08 م: مجموع العدّادات = إجمالي القايمة بالظبط).
+ */
+export const SETTLEMENT_FILTER_KEYS=['unsettled','partially_settled','settled_in_full','settled_by_credit','mixed_settlement','void'] as const;
+/** فلتر حالة المستند (قرار أحمد 7 ديسمبر 2026): تابين في المنيو بيفلتروا فعلاً — «صادرة» = مش ملغاة، و«ملغاة» = الملغاة بس. */
+export const DOCUMENT_FILTER_KEYS=['issued','void'] as const;
+export type DocumentFilterKey=typeof DOCUMENT_FILTER_KEYS[number];
+export type SettlementFilterKey=typeof SETTLEMENT_FILTER_KEYS[number];
+export const INVOICE_ALLOCATED_SQL=`(COALESCE((SELECT SUM(a.amount) FROM payment_allocations a WHERE a.invoice_id=i.id AND a.deleted_at IS NULL AND ${paymentNotReversedSql('a.payment_id')}),0)+COALESCE((SELECT SUM(h.debt_reduction) FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id WHERE n.invoice_id=i.id AND h.status='confirmed'),0)+COALESCE((SELECT SUM(a.amount) FROM credit_applications a WHERE a.invoice_id=i.id),0))`;
+const ALLOCATED = INVOICE_ALLOCATED_SQL;
+/**
+ * نفس تصنيف `invoiceState` (invoice-state.ts) مكتوب في SQL — بنفس ترتيب الشروط بالحرف.
+ * ليه؟ الفلتر والعدّادات لازم يتحسبوا في نفس الاستعلام على نفس الصفوف، و`invoiceState` JS مش بيتنادى من SQL.
+ * التطابق بين الاتنين مقفول بتست جدولي (`test/billing-settlement-filter.test.ts`) بيمشي على كل الحدود:
+ * التست بينادي الدالة دي بأعمدة جدول مؤقت ويقارن كل صف بـ`invoiceStateOf`.
+ */
+export const settlementCaseSql=(cash:string=CASH,allocated:string=ALLOCATED,total='i.total',status='i.status')=>`CASE
+ WHEN ${status}='void' THEN 'void'
+ WHEN ${cash}>=${total} THEN 'settled_in_full'
+ WHEN ${cash}=0 AND ${allocated}=0 THEN 'unsettled'
+ WHEN ${cash}=0 AND ${total}-${allocated}=0 THEN 'settled_by_credit'
+ WHEN ${cash}>0 AND (${allocated}-${cash})>0 AND ${total}-${allocated}<=0 THEN 'mixed_settlement'
+ ELSE 'partially_settled' END`;
+export const SETTLEMENT_CASE_SQL=settlementCaseSql();
+
 export async function invoiceRows(db:D1Database,ids:string[]){
-  return (await db.prepare(`SELECT i.id,i.family_id,i.currency,i.total,i.status,i.reference,${ALLOCATED} AS allocated FROM invoices i WHERE i.deleted_at IS NULL AND i.id IN (SELECT value FROM json_each(?1))`).bind(JSON.stringify(ids)).all<InvoiceRow>()).results;
+  return (await db.prepare(`SELECT i.id,i.family_id,i.currency,i.total,i.status,i.reference,${CASH} AS cash,${ALLOCATED} AS allocated FROM invoices i WHERE i.deleted_at IS NULL AND i.id IN (SELECT value FROM json_each(?1))`).bind(JSON.stringify(ids)).all<InvoiceRow>()).results;
 }
 // Check the actual balance and family/status at commit time, not only a possibly same-millisecond timestamp.
 export const ASSERT_INVOICE=`SELECT 1 FROM invoices i WHERE i.id=?1 AND i.family_id=?2 AND i.currency=?3 AND i.total=?4 AND i.status=?5 AND i.deleted_at IS NULL AND ${ALLOCATED}=?6`;
 export async function byKey(db:D1Database,hash:string){
-  return db.prepare('SELECT id,family_id,reference,amount,currency,request_hash,deleted_at FROM payments WHERE idempotency_key_hash=?1').bind(hash).first<PaymentRow>();
+  return db.prepare('SELECT id,family_id,reference,amount,currency,request_hash,deleted_at,created_by FROM payments WHERE idempotency_key_hash=?1').bind(hash).first<PaymentRow>();
 }
 export async function paymentView(db:D1Database,p:PaymentRow):Promise<PaymentView>{
   // رقم الفاتورة المقروء بيتبعت بس لما يكون موجود: فاتورة من غير رقم مسجّل بتظهر «غير متاح» في الشاشة،
@@ -29,25 +67,104 @@ export async function paymentView(db:D1Database,p:PaymentRow):Promise<PaymentVie
   const posted=await db.prepare("SELECT 1 FROM journal_entries WHERE source_type='payment' AND source_id=?1 AND status='posted' LIMIT 1").bind(p.id).first();
   return {payment_id:p.id,reference:p.reference??null,amount:p.amount,currency:p.currency,allocations,...(posted?{}:{ledger_warning:PAYMENT_WITHOUT_JOURNAL_WARNING})};
 }
-export async function listRows(db:D1Database,kind:'invoices'|'payments',family:string|null,cursor:string,limit:number,status:string|null=null,ref:string|null=null){
+const CHAIN_ROOT_COL=(alias:string)=>`(SELECT dd.root_id FROM invoice_drafts dd JOIN invoice_draft_history hh ON hh.draft_id=dd.id AND hh.status='confirmed' WHERE hh.invoice_id=${alias}.id)`;
+// الفلتر المشترك بين القايمة والعدّ: نفس الشرط بالحرف، عشان «1-80 / الإجمالي» يتحسب على نفس الفلاتر بالظبط.
+// بحث نصي على السيرفر (q): رقم الفاتورة أو اسم الأسرة المسجّل وقت الإصدار. بيدخل في نفس الفلتر
+// عشان العدّاد والندّافة يتحسبوا على نفس الشرط (عيب QA 5 ديسمبر: البحث كان بيفلتر الصفوف محليًا).
+const likePattern=(v:string)=>'%'+v.replace(/[%_\\]/g,' ')+'%';
+function listFilter(kind:'invoices'|'payments',family:string|null,status:string|null,ref:string|null,offset:number,review:string|null=null,q:string|null=null,cur:string|null=null,settlement:string|null=null,document:string|null=null){
+  const binds:string[]=[];
+  let sql='i.deleted_at IS NULL';
+  if(q!==null&&q!==''){binds.push(likePattern(q));sql+=' AND (i.reference LIKE ?'+(offset+binds.length)+(kind==='invoices'?" OR i.family_name_snapshot LIKE ?"+(offset+binds.length):'')+')';}
+  if(family!==null){binds.push(family);sql+=' AND i.family_id=?'+(offset+binds.length);}
+  if(status!==null){binds.push(status);sql+=' AND i.status=?'+(offset+binds.length);}
+  // فلتر العملة (عيب 7 ديسمبر: الشاشة كانت بتبعته والسيرفر بيرفضه كله بـfield_unknown).
+  if(cur!==null){binds.push(cur);sql+=' AND i.currency=?'+(offset+binds.length);}
+  if(ref!==null){binds.push(ref);sql+=' AND i.reference=?'+(offset+binds.length);}
+  // فلتر «مراجعة مطلوبة» (QA المحاسب 5 ديسمبر): الفواتير الصادرة اللي لسه من غير علامة «تمت المراجعة». الملغاة مستثناة.
+  if(review==='required')sql+=" AND i.status<>'void' AND NOT EXISTS(SELECT 1 FROM invoice_reviews rv WHERE rv.invoice_id=i.id)";
+  // أحمد 6:54 م: الأصلية الملغاة بالرجوع لمسودة ما تظهرش في القايمة كعنصر منفصل — بس بشرط وجود حامل حي للسلسلة (مسودة بديلة مفتوحة أو فاتورة معاد إصدارها)، وإلا بتفضل ظاهرة عشان مفيش صف يختفي من غير طريق. الأصلية توصلها من شاشة المسودة ومن سجل التغييرات.
+  // فلتر «ملغاة» صريح بيعرض الأصلية الملغاة كمان (بعلامة في الشاشة)، عشان مفيش فاتورة تختفي من غير طريق.
+  const hideReturned=kind==='invoices'&&status!=='void'?" AND (i.status<>'void' OR NOT EXISTS(SELECT 1 FROM invoice_draft_history hr JOIN invoice_drafts dr ON dr.id=hr.draft_id WHERE hr.status='returned' AND dr.root_id="+CHAIN_ROOT_COL('i')+") OR (NOT EXISTS(SELECT 1 FROM invoice_drafts dl JOIN invoice_draft_state sl ON sl.draft_id=dl.id AND sl.status='draft' WHERE dl.root_id="+CHAIN_ROOT_COL('i')+") AND NOT EXISTS(SELECT 1 FROM invoice_draft_history cl JOIN invoice_drafts dcl ON dcl.id=cl.draft_id JOIN invoices i2 ON i2.id=cl.invoice_id AND i2.status<>'void' AND i2.deleted_at IS NULL WHERE cl.status='confirmed' AND cl.invoice_id<>i.id AND dcl.root_id="+CHAIN_ROOT_COL('i')+")))":'';
+  if(kind==='invoices'&&status!=='void')sql+=hideReturned;
+  // فلتر حالة التسوية (طلب المنسق 4:08 م): نفس التعبير اللي العدّادات بتتحسب بيه، فالشريحة والقايمة رقم واحد.
+  if(kind==='invoices'&&settlement!==null){binds.push(settlement);sql+=' AND ('+SETTLEMENT_CASE_SQL+')=?'+(offset+binds.length);}
+  // فلتر حالة المستند: «صادرة» = مش ملغاة، «ملغاة» = الملغاة. نفس تعبير التسوية، فالتاب والقايمة والعدّاد رقم واحد.
+  if(kind==='invoices'&&document!==null)sql+=document==='issued'?" AND ("+SETTLEMENT_CASE_SQL+")<>'void'":" AND ("+SETTLEMENT_CASE_SQL+")='void'";
+  return {sql,binds};
+}
+/**
+ * فلتر تاريخ على **وقت القبض** (قايمة الدفعات بس). from/to تواريخ القاهرة، والحد الأعلى مفتوح
+ * (to+1 يوم 00:00 القاهرة) عشان آخر يوم الشهر يبقى جوّه. بارامترات مرقّمة بتبدأ من startIndex
+ * عشان ماتتعارضش مع ?1/?2 (cursor/limit) — SQLite بيدّي `?` المجهول رقم ٢ لو ?2 لسه ماتشافش.
+ */
+export const paymentPaidAtRange = (fromIso:string|null,toExclusiveIso:string|null,startIndex:number) => {
+  let sql=''; const binds:string[]=[]; let i=startIndex;
+  if(fromIso!==null){binds.push(fromIso);sql+=' AND i.paid_at>=?'+(i++);}
+  if(toExclusiveIso!==null){binds.push(toExclusiveIso);sql+=' AND i.paid_at<?'+(i++);}
+  return {sql,binds};
+};
+
+/** عدّ الصفوف على نفس فلاتر القايمة (من غير cursor/limit) — للندّافة «1-80 / الإجمالي». */
+/**
+ * عدّادات حالات التسوية على **نفس فلتر القايمة** (نفس `listFilter` بالحرف، بما فيه قاعدة إخفاء الأصلية الملغاة).
+ * بتتحسب بـ`SETTLEMENT_CASE_SQL` — نفس التعبير اللي فلتر الشريحة بيستخدم — فالشريحة والقايمة والإجمالي
+ * كلهم من استعلام واحد ومن نفس الصفوف، ومجموع العدّادات = إجمالي القايمة بحكم البناء.
+ * التطابق مع `invoiceState` (اللي العرض بيقراها) مقفول بتست جدولي.
+ */
+export async function settlementCounts(db:D1Database,family:string|null,status:string|null=null,ref:string|null=null,review:string|null=null,q:string|null=null,cur:string|null=null){
+  // من غير فلتر التسوية نفسه: كل شريحة بتعرض عدّادها هي، مش عدّاد الشريحة المختارة.
+  const f=listFilter('invoices',family,status,ref,0,review,q,cur);
+  const rows=(await db.prepare(`SELECT ${SETTLEMENT_CASE_SQL} AS k,COUNT(*) AS n FROM invoices i WHERE ${f.sql} GROUP BY k`).bind(...f.binds).all<{k:string|null;n:number}>()).results;
+  const counts:Record<string,number>={};
+  // «مفيش عدّاد لحالة صفر» (طلب المنسق): الحالات اللي مش موجودة مش بتتبعت أصلًا.
+  for(const r of rows)if(r.k&&Number(r.n)>0)counts[r.k]=Number(r.n);
+  return counts;
+}
+export async function countRows(db:D1Database,kind:'invoices'|'payments',family:string|null,status:string|null=null,ref:string|null=null,review:string|null=null,q:string|null=null,cur:string|null=null,fromIso:string|null=null,toExclusiveIso:string|null=null,settlement:string|null=null,document:string|null=null){
+  const f=listFilter(kind,family,status,ref,0,review,q,cur,settlement,document),range=kind==='payments'?paymentPaidAtRange(fromIso,toExclusiveIso,1+f.binds.length):{sql:'',binds:[] as string[]};
+  const row=await db.prepare('SELECT COUNT(*) AS n FROM '+kind+' i WHERE '+f.sql+range.sql).bind(...f.binds,...range.binds).first<{n:number}>();
+  return Number(row?.n??0);
+}
+/** الفواتير «المستقبلية»: فترتها بعد شهر ترحيل قيد الإصدار — نفس قاعدة كشف الحساب (قرار 5 ديسمبر).
+ *  الإجمالي لكل عملة على نفس فلاتر القايمة، عشان السطر يطابق اللي المستخدم شايفه مش الصفحة المحمّلة. */
+export async function futureInvoiceTotals(db:D1Database,family:string|null,status:string|null=null,ref:string|null=null,review:string|null=null,q:string|null=null){
+  const f=listFilter('invoices',family,status,ref,0,review,q);
+  const rows=await db.prepare(`SELECT i.currency AS currency,COUNT(*) AS n,COALESCE(SUM(i.total),0) AS total FROM invoices i WHERE ${f.sql}
+    AND i.status<>'void' AND substr(i.period_start,1,7)>(SELECT substr(MIN(j.posting_date),1,7) FROM journal_entries j
+      WHERE j.source_type='invoice' AND j.source_id=i.id AND j.posting_kind='issue' AND j.status='posted')
+    GROUP BY i.currency`).bind(...f.binds).all<{currency:string;n:number;total:number}>();
+  return rows.results.map(r=>({currency:r.currency,count:Number(r.n),total:Number(r.total)}));
+}
+export async function listRows(db:D1Database,kind:'invoices'|'payments',family:string|null,cursor:string,limit:number,status:string|null=null,ref:string|null=null,review:string|null=null,q:string|null=null,cur:string|null=null,fromIso:string|null=null,toExclusiveIso:string|null=null,settlement:string|null=null,document:string|null=null){
   // Invoices carry the settled amount (same ALLOCATED as the payment guards) so screens can show what is still due.
   // FIN-47: القايمة بترجع النقدي والمسدد منفصلين. قبل كده كانت بترجع المسدد باسم paid_amount، فأي عميل جديد كان هياخد ٧٠
   // لمكان ٣٠ في نفس الفاتورة اللي صورة الفاتورة بتقول عليها ٣٠ نقدي.
-  const CHAIN_ROOT_COL=(alias:string)=>`(SELECT dd.root_id FROM invoice_drafts dd JOIN invoice_draft_history hh ON hh.draft_id=dd.id AND hh.status='confirmed' WHERE hh.invoice_id=${alias}.id)`;
   // أول فاتورة مؤكدة في السلسلة: لما تختلف عن الصف نفسه يبقى الصف ده بديل معاد إصدارها والشاشة بتوصّل منه للأصلية الملغاة (0137).
   const ORIGIN=kind==='invoices'?",(SELECT c2.invoice_id FROM invoice_draft_history c2 JOIN invoice_drafts d2 ON d2.id=c2.draft_id WHERE c2.status='confirmed' AND d2.root_id="+CHAIN_ROOT_COL('i')+" ORDER BY c2.created_at ASC,c2.id ASC LIMIT 1) AS origin_invoice_id":'';
   // QA: الأصلية الملغاة اللي اترجعت لمسودة بتظهر في فلتر «ملغاة» بعلامة «اترجعت لمسودة — بديلتها رقم كذا»، فبنحتاج مرجع البديلة وهل فيه إرجاع أصلًا.
   const WAS_RETURNED=kind==='invoices'?",(SELECT 1 FROM invoice_draft_history hr2 JOIN invoice_drafts dr2 ON dr2.id=hr2.draft_id WHERE hr2.status='returned' AND dr2.root_id="+CHAIN_ROOT_COL('i')+" LIMIT 1) AS was_returned":'';
   const REPLACEMENT=kind==='invoices'?",(SELECT i3.reference FROM invoice_draft_history cr3 JOIN invoice_drafts dr3 ON dr3.id=cr3.draft_id JOIN invoices i3 ON i3.id=cr3.invoice_id AND i3.status<>'void' AND i3.deleted_at IS NULL WHERE cr3.status='confirmed' AND cr3.invoice_id<>i.id AND dr3.root_id="+CHAIN_ROOT_COL('i')+" ORDER BY cr3.created_at DESC,cr3.id DESC LIMIT 1) AS replacement_reference":'';
-  const cols=kind==='invoices'?`i.id,i.family_id,i.reference,i.period_start,i.period_end,i.due_date,i.currency,i.subtotal,i.discount_total,i.total,i.status,${CASH} AS cash,${ALLOCATED} AS allocated`+ORIGIN+WAS_RETURNED+REPLACEMENT:'i.id,i.family_id,i.reference,i.kind,i.amount,i.currency,i.paid_at';
-  // أحمد 6:54 م: الأصلية الملغاة بالرجوع لمسودة ما تظهرش في القايمة كعنصر منفصل — بس بشرط وجود حامل حي للسلسلة (مسودة بديلة مفتوحة أو فاتورة معاد إصدارها)، وإلا بتفضل ظاهرة عشان مفيش صف يختفي من غير طريق. الأصلية توصلها من شاشة المسودة ومن سجل التغييرات.
-  // فلتر «ملغاة» صريح بيعرض الأصلية الملغاة كمان (بعلامة في الشاشة)، عشان مفيش فاتورة تختفي من غير طريق.
-  const hideReturned=kind==='invoices'&&status!=='void'?" AND (i.status<>'void' OR NOT EXISTS(SELECT 1 FROM invoice_draft_history hr JOIN invoice_drafts dr ON dr.id=hr.draft_id WHERE hr.status='returned' AND dr.root_id="+CHAIN_ROOT_COL('i')+") OR (NOT EXISTS(SELECT 1 FROM invoice_drafts dl JOIN invoice_draft_state sl ON sl.draft_id=dl.id AND sl.status='draft' WHERE dl.root_id="+CHAIN_ROOT_COL('i')+") AND NOT EXISTS(SELECT 1 FROM invoice_draft_history cl JOIN invoice_drafts dcl ON dcl.id=cl.draft_id JOIN invoices i2 ON i2.id=cl.invoice_id AND i2.status<>'void' AND i2.deleted_at IS NULL WHERE cl.status='confirmed' AND cl.invoice_id<>i.id AND dcl.root_id="+CHAIN_ROOT_COL('i')+")))":'';
+  // لقطة اسم الأسرة وقت الإصدار: القايمة بتعرضها زي المستند بالظبط (عيب QA 5 ديسمبر)، مش الاسم الحالي.
+const cols=kind==='invoices'?`i.id,i.family_id,i.reference,i.period_start,i.period_end,i.due_date,i.invoice_date,i.currency,i.subtotal,i.discount_total,i.total,i.status,${CASH} AS cash,${ALLOCATED} AS allocated,${CREDIT_NOTE_SQL} AS credit_note_amount,${CREDIT_APPLIED_SQL} AS credit_applied_amount,i.family_name_snapshot,i.family_name_state_snapshot`+ORIGIN+WAS_RETURNED+REPLACEMENT:`i.id,i.family_id,i.reference,i.kind,i.amount,i.currency,i.paid_at,i.external_ref,${paymentReversedSql('i.id')} AS reversed,
+  (SELECT r.mode FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=i.id ORDER BY s.created_at DESC LIMIT 1) AS reversal_mode,
+  (SELECT s.created_at FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=i.id ORDER BY s.created_at DESC LIMIT 1) AS reversal_date,
+  (SELECT r.amount FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=i.id ORDER BY s.created_at DESC LIMIT 1) AS reversal_amount,
+  (SELECT d.posting_date FROM payment_posting_deferrals d WHERE d.payment_id=i.id) AS deferred_posting_date,
+  (SELECT d.original_date FROM payment_posting_deferrals d WHERE d.payment_id=i.id) AS deferred_original_date,
+  -- قرار المنسق ٧ ديسمبر ٢٠٢٦: السبب المخزّن + هل التأجيل مستنده قفل حقيقي. الشاشة مكانتش بتقرا الاتنين،
+  -- وكانت بتكتب «استلام بعد إقفال الفترة» لأي صف تأجيل حتى لو مفيش شهر مقفول.
+  (SELECT d.reason_code FROM payment_posting_deferrals d WHERE d.payment_id=i.id) AS deferred_reason_code,
+  (SELECT x.valid FROM ledger_payment_posting_dates x WHERE x.source_id=i.id) AS deferred_evidence_valid,
+  (NOT EXISTS(SELECT 1 FROM payment_allocations a WHERE a.payment_id=i.id AND a.deleted_at IS NULL)) AS unallocated`;
   // Newest first: ULID order tracks creation order, so a fresh invoice or payment lands on page 1, not the last page.
   // 0140 (أحمد 12:48 ص): البحث برقم الفاتورة المخزّن — الشاشات بتقبل الرقم أو المعرّف الداخلي، والمعرّف مايتعرضش للموظف.
-  const refIdx=(family===null?3:4)+(status===null?0:1);
-  const sql='SELECT '+cols+' FROM '+kind+' i WHERE i.deleted_at IS NULL AND (?1=\'\' OR i.id<?1)'+(family===null?'':' AND i.family_id=?3')+(status===null?'':' AND i.status=?'+(family===null?3:4))+(ref===null?'':' AND i.reference=?'+refIdx)+hideReturned+' ORDER BY i.id DESC LIMIT ?2';
-  return (await db.prepare(sql).bind(cursor,limit,...(family===null?[]:[family]),...(status===null?[]:[status]),...(ref===null?[]:[ref])).all<{id:string}>()).results;
+  const f=listFilter(kind,family,status,ref,2,review,q,cur,settlement,document);
+  const range=kind==='payments'?paymentPaidAtRange(fromIso,toExclusiveIso,3+f.binds.length):{sql:'',binds:[] as string[]};
+  const sql=kind==='invoices'
+    ?'SELECT '+cols+' FROM invoices i WHERE (?1=\'\' OR (COALESCE(i.invoice_date,\'\'),i.id)<((SELECT COALESCE(c.invoice_date,\'\') FROM invoices c WHERE c.id=?1),?1)) AND '+f.sql+' ORDER BY COALESCE(i.invoice_date,\'\') DESC,i.id DESC LIMIT ?2'
+    :'SELECT '+cols+' FROM '+kind+' i WHERE (?1=\'\' OR i.id<?1) AND '+f.sql+range.sql+' ORDER BY i.id DESC LIMIT ?2';
+  return (await db.prepare(sql).bind(cursor,limit,...f.binds,...range.binds).all<{id:string}>()).results;
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Until the integrator approves the historical cutover, do not introduce API spend into the legacy store for a currency already represented in Billing.
@@ -56,7 +173,7 @@ export async function hasMetaBillingAccount(db:D1Database,currency:string){retur
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // reviewed by ChatGPT and Gemini only, not an independent human review
-const TASK_PAYMENT_FROM = `FROM payments p WHERE p.id=?1 AND p.kind='payment' AND p.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=p.id)`;
+const TASK_PAYMENT_FROM = `FROM payments p WHERE p.id=?1 AND p.kind='payment' AND p.deleted_at IS NULL AND ${paymentNotReversedSql('p.id')}`;
 export const ASSERT_TASK_PAYMENT = `SELECT 1 ${TASK_PAYMENT_FROM} AND p.family_id=?2 AND p.amount=?3 AND p.currency=?4 AND p.created_at=?5`;
 export async function taskPayment(db:D1Database,id:string):Promise<(PaymentRow & {created_at:string})|null>{
   return db.prepare(`SELECT p.id,p.family_id,p.amount,p.currency,p.request_hash,p.deleted_at,p.created_at ${TASK_PAYMENT_FROM}`).bind(id).first<PaymentRow & {created_at:string}>();
@@ -102,6 +219,6 @@ export async function overdueSummaryForAssistant(db: D1Database, today: string) 
 export async function invoiceSettlement(db:D1Database,id:string){
   // المكوّنات منفصلة (FIN-47): «مدفوع نقدًا» غير «رصيد الأسرة» غير «إشعار دائن». جمعهم في رقم واحد بيخلي الصورة تطبع
   // «مسدد من الرصيد» لفاتورة اتخصمت بإشعار دائن، وده غلط.
-  const r=await db.prepare(`SELECT COALESCE((SELECT SUM(a.amount) FROM payment_allocations a WHERE a.invoice_id=i.id AND a.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=a.payment_id)),0) AS cash,COALESCE((SELECT SUM(h.debt_reduction) FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id WHERE n.invoice_id=i.id AND h.status='confirmed'),0) AS creditNote,COALESCE((SELECT SUM(a.amount) FROM credit_applications a WHERE a.invoice_id=i.id),0) AS creditApplied,${ALLOCATED} AS allocated FROM invoices i WHERE i.id=?1 AND i.deleted_at IS NULL`).bind(id).first<{cash:number;creditNote:number;creditApplied:number;allocated:number}>();
+  const r=await db.prepare(`SELECT COALESCE((SELECT SUM(a.amount) FROM payment_allocations a WHERE a.invoice_id=i.id AND a.deleted_at IS NULL AND ${paymentNotReversedSql('a.payment_id')}),0) AS cash,COALESCE((SELECT SUM(h.debt_reduction) FROM credit_notes n JOIN credit_note_history h ON h.note_id=n.id WHERE n.invoice_id=i.id AND h.status='confirmed'),0) AS creditNote,COALESCE((SELECT SUM(a.amount) FROM credit_applications a WHERE a.invoice_id=i.id),0) AS creditApplied,${ALLOCATED} AS allocated FROM invoices i WHERE i.id=?1 AND i.deleted_at IS NULL`).bind(id).first<{cash:number;creditNote:number;creditApplied:number;allocated:number}>();
   return r&&[r.cash,r.creditNote,r.creditApplied,r.allocated].every(Number.isSafeInteger)?r:null;
 }

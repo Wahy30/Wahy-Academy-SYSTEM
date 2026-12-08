@@ -1,5 +1,6 @@
 // Shared domain validation and transaction preparation; caller owns commit.
 import { MAX_NAME_UNITS, normalizedText } from '../../shared/text';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { ApiError, type Authorization } from '../../contracts/api';
 import type { HandlerTx } from '../../contracts/module';
 import { normalizePhone, PhoneError, phoneDefaults } from '../../shared/phone';
@@ -9,6 +10,7 @@ import { getUserRef } from '../core/queries';
 import { CHILD_GOAL_KEYS, CHILD_LEVEL_KEYS, PRIORITIES, RELATIONS, SOURCE_KEYS, TEACHER_GENDER_PREFS } from './keys';
 import { getFamilyScoped } from './queries';
 import { isSuppressed, suppressionIdentities, suppressionMatchIdentities, writeSuppression } from './opt-out';
+import { requireExpectedUpdatedAt } from '../../shared/expected-updated-at';
 type Input = Record<string, unknown>;
 interface WriteCtx { db: D1Database; tx: HandlerTx; auth: Authorization; now: Date }
 export const fail = (m: string): never => {
@@ -61,9 +63,10 @@ export function bool(v: unknown, field: string): boolean {
   return v as boolean;
 }
 
-export function expected(v: unknown): string {
-  if (typeof v !== 'string' || !v) fail('expected_updated_at required (reload the card)');
-  return v as string;
+export function expected(v: unknown, field = 'expected_updated_at'): string {
+  // عيب QA 5 ديسمبر: رسالة الدمج كانت بتقول «expected_updated_at required» والحقل الناقص كان
+  // `source_expected_updated_at` — فاللي بيقرا الرسالة بيعيد إرسال نفس الحقل اللي هو مبعوته أصلًا.
+  return requireExpectedUpdatedAt(v, field);
 }
 
 export function timeZone(v: unknown): string {
@@ -86,7 +89,7 @@ export function phone(v: unknown): string {
   try {
     return normalizePhone(v);
   } catch (e) {
-    if (e instanceof PhoneError) throw new ApiError('validation', e.message);
+    if (e instanceof PhoneError) throw new ApiError('validation', e.message, e.reason);
     throw e;
   }
 }
@@ -148,7 +151,7 @@ export async function queueFamily(ctx: WriteCtx, input: Input) {
     .bind(JSON.stringify(contacts.map((c) => c.phone_e164)))
     .first<{ family_id: string }>();
   // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
-  if (existing) throw new ApiError('conflict', 'الرقم مسجل');
+  if (existing) throw new ApiError('conflict', 'الرقم ده مسجل قبل كده. راجع الرقم أو افتح السجل الموجود.');
 
   const primary = contacts.find((c) => c.is_primary)!;
   const auto = phoneDefaults(primary.phone_e164, { canada: (await readConfig(db, 'crm_sales.market_canada')) === 1 });
@@ -248,13 +251,13 @@ export const CHILD_NAME_MATCH = 'SELECT 1 FROM children WHERE family_id=?1 AND d
 export async function queueChild(ctx: WriteCtx, familyId: string, input: Input, manual = false) {
   const { db, tx, auth, now } = ctx;
   const f = await getFamilyScoped(db, auth, familyId);
-  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized');
+  if (f.anonymized_at) throw new ApiError('conflict', REASON_TEXT.record_gone, 'record_gone');
   const v: Record<string, unknown> = { age_at: null, age_recorded_at: null, ...childFields(input, now, false) };
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   const confirmed = manual && input.confirm_duplicate !== undefined ? bool(input.confirm_duplicate, 'confirm_duplicate') : false;
   if (manual && !confirmed) {
     const identity = [familyId, v.name];
-    if (await db.prepare(CHILD_NAME_MATCH).bind(...identity).first()) throw new ApiError('conflict', 'possible_duplicate');
+    if (await db.prepare(CHILD_NAME_MATCH).bind(...identity).first()) throw new ApiError('conflict', REASON_TEXT.possible_duplicate, 'possible_duplicate');
     tx.assert('SELECT 1 WHERE NOT EXISTS ('+CHILD_NAME_MATCH+')',identity);
   }
   const id = ulid();

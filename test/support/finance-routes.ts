@@ -5,7 +5,7 @@ import type { Principal } from '../../src/contracts/api';
 import type { Role } from '../../src/contracts/types';
 import { authorize } from '../../src/worker/rbac';
 import { TxImpl } from '../../src/worker/tx';
-import { REASON_TEXT } from '../../src/shared/reason-text';
+import { REASON_TEXT, REASON_TEXT_PARAM } from '../../src/shared/reason-text';
 import { def } from '../../src/modules/billing/module';
 import type { Ctx } from '../../src/modules/billing/service';
 import { setFinancialSourceActive } from '../../src/modules/billing/ledger-catalog';
@@ -26,15 +26,41 @@ export const snapshotOf = (tables: string[]) => async () => Promise.all([...tabl
 export const businessOf = (tables: string[]) => async () => Promise.all([...tables, 'journal_entries', 'journal_lines', 'events'].map(rows));
 type Opts = NonNullable<Parameters<typeof call>[3]>;
 export const http = (method: string, path: string, opts: Opts = {}) => call(frt, method, '/api' + path, opts);
-export async function expectError(snapshot: () => Promise<unknown>, f: () => Promise<Response>, status: number, code?: string, message?: string) {
+/** أسباب رسالتها أخص من النص العام وبتسمّي الخانة (قرار ٧ ديسمبر: رسالة تقول الحقل الغلط بالاسم). */
+const SPECIFIC_REASON = new Set<keyof typeof REASON_TEXT>(['field_invalid_format', 'field_unknown']);
+export async function expectError(snapshot: () => Promise<unknown>, f: () => Promise<Response>, status: number, code?: string, message?: string, expectedField?: string) {
   // قرار أحمد 4 Dec 2026: عقد جسم الخطأ بقى { code, reason?, field?, message } و`message` = نص السبب العربي من مصدر واحد
   // (src/shared/reason-text.ts). التفصيل الإنجليزي اللي بيتبعت لـApiError بيتسجل في السجل (logRejected) ومبيظهرش للمستخدم،
   // فالتست بيتأكد إنه **مش** ظاهر في الجسم — من غير ما نكتب النص العربي بالحرف هنا.
-  const before = await snapshot(), r = await f(), j = await r.json<{ error?: { code: string; message: string; reason?: string; field?: string } }>();
+  const before = await snapshot(), r = await f(), j = await r.json<{ error?: { code: string; message: string; reason?: string; field?: string; details?: { detail?: string } } }>();
   const err = j.error!;
   expect({ status: r.status, j }).toMatchObject({ status, j: { error: { ...(code ? { code } : {}) } } });
-  if (err.reason !== undefined) expect(err.message).toBe(REASON_TEXT[err.reason as keyof typeof REASON_TEXT]);
-  else if (message !== undefined) expect(err.message).toBe(message);
+  if (err.reason !== undefined) {
+    const key = err.reason as keyof typeof REASON_TEXT;
+    const withParams = REASON_TEXT_PARAM[key];
+    // أسباب ليها نسخة بالمعاملات (قرار أحمد ٧ ديسمبر: «الحد ١٠٪» مش كلام عام) لازم تيجي بالقيم الحقيقية،
+    // مش النص العام — والاتنين من نفس الملف src/shared/reason-text.ts.
+    // قرار ٧ ديسمبر ٢٠٢٦: بعض الأسباب بقت بترجع رسالة **أخص** من النص العام وبتسمّي الخانة الغلط بالاسم
+    // (مسار زي `id`، أو حقل زيادة زي `extra`). الشرط هنا إن الرسالة العربية تفضل موجودة وإنها تسمّي الخانة،
+    // مش إنها ترجع للنص العام اللي مبيقولش المستخدم يعمل إيه.
+    if (withParams === undefined) {
+      // النص العام مقبول. وللأسباب اللي بقت بتسمّي الخانة، النص الأخص مقبول بشرط إنه عربي وفيه اسم الخانة نفسها.
+      if (!SPECIFIC_REASON.has(key)) expect(err.message).toBe(REASON_TEXT[key]);
+      // ٨ ديسمبر ٢٠٢٦: الرسالة الأخص بتتأكد من `field` نفسه (مساواة بالظبط) مش من حرف لاتيني جوّه نص عربي.
+      // الشرط القديم (`message` يحتوي اسم الخانة الإنجليزي) كان بيفشل مع رسالة بتسمّي الخانة بالعربي.
+      else if (err.message !== REASON_TEXT[key]) { expect(err.message).toMatch(/[\u0600-\u06FF]/); if (expectedField !== undefined) expect(err.field).toBe(expectedField); else expect(err.field).toBeDefined(); }
+    } else {
+      // مسموح بالنسخة بالمعاملات أو بنص مخصص فيه الأرقام الحقيقية؛ الممنوع هو النص العام الفاضي من أي قيمة.
+      expect(err.message).toMatch(/[\u0600-\u06FF]/); expect(err.message).toMatch(/[0-9\u0660-\u0669]/);
+    }
+  }
+  else if (message !== undefined) {
+    if (/[\u0600-\u06FF]/.test(message)) expect(err.message).toBe(message);
+    else {
+      expect(err.message).toMatch(/[\u0600-\u06FF]/);
+      expect((j.error as { details?: { detail?: string } }).details?.detail).toBe(message);
+    }
+  }
   if (message !== undefined && err.reason !== undefined) expect(err.message).not.toBe(message);
   expect(Object.keys(j)).toEqual(['error']);
   expect(await snapshot()).toEqual(before);

@@ -1,0 +1,38 @@
+/* شاشة صلاحيات الأدوار — كارت لكل مجال، والمصفوفة نفسها على جدول النظام المشترك (DataTable):
+   الشكل والكثافة والحدود وحاوية السكرول وتلميح «اسحب» كلها من الكومبوننت المشترك.
+   الشاشة هنا بتضيف حالة الخلية بس (معدّلة/مقفولة/افتراضي)، مش شكل الجدول. */
+.permissions-screen { display: grid; gap: .75rem; }
+.perm-area h3 { margin: 0 0 .5rem; font-size: .95rem; }
+/* الرأس: الاسم العربي هو العنوان الظاهر، والمفتاح التقني سطر صغير تحته — الاثنين محفوظين. */
+.perm-area thead th .perm-name { display: block; white-space: nowrap; }
+/* استثناء موثّق مؤقت: عمود «الدور» مثبّت وقت السكرول الأفقي لحد ما DataTable ياخد بروب stickyFirst.
+   لما البروب ينزل، السطرين دول بيتشالوا في نفس الكوميت اللي بيستخدمه. */
+.perm-role-col { position: sticky; inset-inline-start: 0; background: var(--surface); z-index: 1; min-width: 8.5rem; text-align: start; white-space: nowrap; }
+.perm-area thead .perm-role-col { z-index: 2; }
+.perm-cell { text-align: center; }
+.perm-cell.changed { background: var(--brand-soft); }
+.perm-check { display: inline-flex; margin: 0; }
+/* ٨ ديسمبر ٢٠٢٦: الخط كان .68rem (١٠.٨٨px) و«صفوفه» كانت بتتقرا «مفيش» في مراجعة بصرية. .78rem = ١٢.٤٨px —
+   مقاس عند ١٤٤٠ وعند ٣٩٠: صفر تمرير أفقي جديد، صفر التفاف جديد، ارتفاع الصف زي ما هو (٦٧px). */
+.perm-cell select { font-size: .78rem; padding: 0 .2rem; min-height: 24px; }
+.perm-changed { display: inline-block; margin-inline-start: .3rem; font-size: .62rem; font-weight: 700; color: var(--brand); }
+/* شريط الأدوار: صف لكل دور وزرار إرجاع واحد. الإرجاع بيمس الدور كله، فمكانه هنا مش في رأس كل جدول
+   (الزرار القديم في ١٨ جدول كان بيغيّر خانات برة الجدول اللي هو واقف فيه — قياس ٨ ديسمبر ٢٠٢٦). */
+.perm-roles-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.perm-roles-list li { display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap; }
+.perm-roles-name { min-width: 5.5rem; font-weight: 700; }
+.perm-reset-role { font-size: .8rem; }
+/* الشريط كان بياكل ٢٨٩px (٣٤٪ من شاشة ٣٩٠×٨٤٤) قبل أول جدول — بيتقفل ورا زرار على الموبايل بس. */
+.perm-roles-toggle { display: none; margin-top: .4rem; font-size: .8rem; }
+@media (max-width: 720px) {
+  .perm-roles-toggle { display: inline-flex; }
+  .perm-roles-list:not(.is-open) { display: none; }
+}
+/* «افتراضي» لكل خلية (قرار 6 ديسمبر): بترجّع الخلية لوحدها من غير ما ترجّع الدور كله. */
+/* زرار «افتراضي»: زرار حقيقي بحدود ومساحة ضغط ٤٤px ولابل ١٢px — مش لينك ولا هدف لمس ٩.٩٢px.
+   (٨ ديسمبر ٢٠٢٦: كان `.link` بخط .62rem، وكان أصغر هدف لمس في الشاشة.) */
+.perm-cell-default { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; min-width: 2.75rem; margin-inline-start: .25rem; padding: 0 .5rem; font-size: .75rem; line-height: 1.2; border: 1px solid var(--border); border-radius: .4rem; background: var(--surface); color: var(--ink, inherit); cursor: pointer; }
+.perm-cell-default:hover:not(:disabled) { border-color: var(--brand); color: var(--brand); }
+.perm-cell-default:disabled { opacity: .55; cursor: default; }
+.perm-lock { display: block; font-size: .75rem; font-weight: 400; color: var(--muted); white-space: normal; line-height: 1.4; margin-top: .15rem; max-width: 12rem; }
+.perm-cell-warn { font-size: .75rem; margin-inline-start: .15rem; cursor: help; }

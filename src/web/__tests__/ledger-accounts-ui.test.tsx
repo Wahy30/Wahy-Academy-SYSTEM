@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me, Role } from '../api';
 import { canOpenPage } from '../access';
 import { LedgerAccounts, validCode } from '../../modules/billing/ui/LedgerAccounts';
+import { PanelHost } from '../shell/ControlPanel';
 const me = (role: Role): Me => ({ user: { id: 'fictional-' + role, name: 'تجريبي', username: 'fake', role, totp_enabled: true, mfa_required: true }, permissions: ['billing.read', 'billing.recordPayment', 'account.self'] });
 const json = (data: unknown) => new Response(JSON.stringify(data), { status: 200, headers: { 'content-type': 'application/json' } });
 const acct = { account_id: 'a1', code: 'cash', label: 'كاش', account_type: 'asset', active: true, updated_at: '2026-12-01T10:00:00.000Z' };
@@ -15,6 +16,8 @@ describe('ledger accounts screen', () => {
   it('codes are lowercase letters, digits and underscore only; only the owner opens the page', () => {
     expect(validCode('vodafone_cash')).toBe(true); for (const v of ['', 'Cash', 'a b', 'x-y', 'ا']) expect(validCode(v)).toBe(false);
     expect(canOpenPage(me('owner'), 'ledgerAccounts')).toBe(true);
+    // قرار 5 ديسمبر 2026 (تصويت 4-0): المحاسب يقرأ الدليل، والإدارة وباقي الأدوار لسه مقفولة.
+    expect(canOpenPage(me('accountant'), 'ledgerAccounts')).toBe(true);
     for (const r of ['admin', 'sales', 'teacher', 'coordinator'] as const) expect(canOpenPage(me(r), 'ledgerAccounts')).toBe(false);
   });
   it('shows nothing to an admin and lets the owner switch an account off using its version stamp', async () => {
@@ -36,7 +39,9 @@ describe('ledger accounts screen', () => {
       { account_id: 'a2', code: 'receivable', number: '1040', label: 'مدينو الرسوم الدراسية (الأسر)', account_type: 'asset', active: true, updated_at: 'x' },
     ];
     vi.stubGlobal('fetch', vi.fn(async () => json({ accounts: rows })));
-    await act(async () => root.render(<LedgerAccounts me={me('owner')} />));
+    // البحث بقى في شريط التحكم، فالتست بيركّب الحاوية ويستنى الشريط (نفس نمط billing.test.tsx).
+    await act(async () => root.render(<PanelHost page="ledgerAccounts" args={{}} onNavigate={() => {}}><LedgerAccounts me={me('owner')} /></PanelHost>));
+    await vi.waitFor(async () => { await act(async () => {}); expect(host.querySelector('.wahy-odoo-panel input[type="search"]')).not.toBeNull(); });
     expect([...host.querySelectorAll('th')].map((t) => t.textContent)).toContain('الرقم');
     expect([...host.querySelectorAll('tbody tr')].map((tr) => tr.textContent)).toEqual([expect.stringContaining('1010'), expect.stringContaining('1040')]);
     const search = host.querySelector('input[type="search"]') as HTMLInputElement;
@@ -48,7 +53,9 @@ describe('ledger accounts screen', () => {
     expect(host.querySelector('tbody')!.textContent).toContain('1010');
     // الاسم من الداتا: كود معروف من غير خريطة واجهة، فالبحث بيستخدم الاسم المخزّن.
     await act(async () => { setValue('النقدية'); search.dispatchEvent(new Event('input', { bubbles: true })); });
-    expect(host.querySelector('tbody')!.textContent).toBe('');
+    // قرار 8 ديسمبر 2026: البحث اللي مفيش له نتيجة بيسيب الهيدر ويحط صف حالة واحد بيقول للموظف.
+    expect(host.querySelector('tbody')!.textContent).toContain('مفيش حسابات على البحث ده.');
+    expect(host.querySelectorAll('th[scope="col"]')).toHaveLength(5);expect(host.querySelectorAll('tbody tr')).toHaveLength(1);expect(host.querySelector('table[aria-label="شجرة الحسابات"]')?.closest('[role="region"]')?.getAttribute('tabindex')).toBe('0');
   });
 
   it('بند ٦ و٧: المسافة بتتشال من خانة الرقم، والزر بيفضل مقفول بسبب مكتوب', async () => {

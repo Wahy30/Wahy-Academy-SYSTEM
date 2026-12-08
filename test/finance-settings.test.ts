@@ -46,7 +46,7 @@ describe('config API', () => {
     await ok(set('admin', A, { value: 3000, expected_value: 2000, reason: 'Equal caps are fine' }));
   });
   it('Claude Q7: owner cap cannot be saved below the admin cap, whichever setting changes', async () => {
-    const msg = 'حد المالك لازم يكون أكبر من أو يساوي حد الإدارة';
+    const msg = 'حد المالك أصغر من حد الإدارة. خلّي حد المالك أكبر من حد الإدارة أو يساويه.';
     const a = await set('owner', 'finance.invoice_discount_owner_cap_bps', { value: 1500, expected_value: 10000, reason: 'Owner cap below admin cap' });
     expect(a.status).toBe(400);expect(JSON.stringify(await a.json())).toContain(msg);
     await ok(set('owner', 'finance.invoice_discount_owner_cap_bps', { value: 3000, expected_value: 10000, reason: 'Lower owner cap' }));
@@ -76,6 +76,8 @@ describe('config API', () => {
   it('accepts every new key in the history table allowlist', async () => {
     for (const k of KEYS) {
       const d = CONFIG_REGISTRY.find((x) => x.key === k)!;
+      // KEYS هنا مفاتيح int بس (مفاتيح الخصم)؛ المفاتيح bool ليها اختبارها لوحدها.
+      if (d.type !== 'int') throw new Error('int key expected: ' + k);
       const v = d.min === d.default ? d.min + 1 : d.min;
       expect((await set('owner', k, { value: v, expected_value: d.default, reason: 'Allowlist check ' + k })).status).toBe(200);
     }

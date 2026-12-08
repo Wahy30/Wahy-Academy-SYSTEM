@@ -2,12 +2,14 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { pickDateTime } from './date-picker-helpers';
 import { App } from '../App';
 import { canOpenPage } from '../access';
 import type { Me } from '../api';
 import { me, response, deferred, without, own, stamp, family } from '../../modules/subscriptions/ui/__tests__/fixtures';
 import { expectArabicControlNames } from './arabic-control-names';
 import type { TaskView } from '../../modules/tasks/ui/client';
+import { menuItem, openPage } from './shell-nav';
 
 const id='01ARZ3NDEKTSV4RRFFQ69G5FAV',second='01ARZ3NDEKTSV4RRFFQ69G5FAW',familyId='01ARZ3NDEKTSV4RRFFQ69G5FAX',teacherId='01ARZ3NDEKTSV4RRFFQ69G5FAY';
 const due='2027-01-15T12:00:00.000Z',cursor=due+'|'+id;
@@ -20,23 +22,39 @@ describe('task workspace permissions, requests and session fences',()=>{
   let detailDelay:Promise<Response>|null,writeDelay:Promise<Response>|null,writeError:number|null,badAck:boolean;
   let transport:ReturnType<typeof vi.fn<(url:string,init?:RequestInit)=>Promise<Response>>>;
   const button=(label:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===label);
-  const nav=()=>Array.from(host.querySelectorAll<HTMLButtonElement>('nav button')).find(b=>b.textContent==='المهام');
+  const nav=()=>menuItem(host,'المهام',act);
   const render=async()=>{await act(async()=>root.render(<App/>));};
   const focus=async()=>{await act(async()=>window.dispatchEvent(new Event('focus')));};
-  const click=async(label:string)=>{const b=button(label);expect(b).toBeDefined();expect(b!.disabled).toBe(false);await act(async()=>b!.click());};
+  const click=async(label:string)=>{const b=button(label)??await openPage(host,label,act);expect(b).toBeDefined();expect(b!.disabled).toBe(false);await act(async()=>b!.click());};
   const reads=()=>transport.mock.calls.filter(([url,init])=>url.startsWith('/api/tasks')&&init?.method==='GET');
   const writes=()=>transport.mock.calls.filter(([url,init])=>url.startsWith('/api/tasks')&&init?.method==='POST');
   const bodyAt=(index:number)=>JSON.parse(String(writes()[index]![1]?.body));
   const openList=async()=>{await render();await click('المهام');};
   const openDetail=async()=>{await openList();await click('متابعة');};
-  const openCreate=async()=>{await openList();await click('مهمة جديدة');};
+  const openCreate=async()=>{await openList();await click('إضافة مهمة');};
+  // بنلاقي الحقل بالليبل مهما كان شكله: جوه الليبل، ولا مربوط بـfor، ولا جنبه في نفس الغلاف، ولا بـaria-label.
+  // مفيش افتراض إن الحقل ابن الليبل ولا إنه <input> خام (الحقول بقت DateField/TextField).
   async function field(label:string,value:string,tag:'input'|'select'='input'){
-    const el=Array.from(host.querySelectorAll('label')).find(l=>l.textContent?.startsWith(label))?.querySelector(tag);
-    expect(el).toBeDefined();
-    const proto=tag==='select'?HTMLSelectElement.prototype:HTMLInputElement.prototype;
-    await act(async()=>{Object.getOwnPropertyDescriptor(proto,'value')!.set!.call(el,value);el!.dispatchEvent(new Event(tag==='select'?'change':'input',{bubbles:true}));});
+    // رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: موعد المهمة بقى PICKER — بنفتح التقويم ونختار اليوم والوقت (أو نمسح).
+    const trig=[...host.querySelectorAll<HTMLButtonElement>('button[data-date-field]')].find(b=>(b.getAttribute('aria-label')??'').includes(label)||(b.closest('label')?.textContent??'').startsWith(label));
+    if(trig&&tag==='input'){
+      if(!value){await act(async()=>{trig.closest('.date-field')?.querySelector<HTMLButtonElement>('.date-field-clear')?.click();});return;}
+      await pickDateTime(host,trig,value);return;
+    }
+    const lab=[...host.querySelectorAll('label')].find(l=>l.textContent?.startsWith(label));
+    const byFor=lab?.htmlFor?host.querySelector(`[id="${lab.htmlFor}"]`):null;
+    const el=(lab?.querySelector(tag)??byFor??lab?.parentElement?.querySelector(tag)??host.querySelector(`${tag}[aria-label="${label}"]`)) as HTMLInputElement|HTMLSelectElement|null;
+    expect(el,`الحقل «${label}» مش موجود`).toBeTruthy();
+    const setter=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el!),'value')?.set
+      ??Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!;
+    await act(async()=>{setter.call(el,value);el!.dispatchEvent(new Event(tag==='select'?'change':'input',{bubbles:true}));});
   }
-  const fillSystem=async()=>{await field('نطاق المهمة','system','select');await field('موعد المهمة بتوقيت القاهرة','2027-01-17T15:00');};
+  const fillSystem=async()=>{
+    // موعد المهمة لازم يكون تقويم مش input أصلي.
+    expect(host.querySelector('button[data-date-field]')).not.toBeNull();
+    // ومفيش كتابة يدوية: مفيش input نصي جوه الحقل — القديم كان input[type=date] بيقبل كتابة، فالسطر ده بيفشل عليه.
+    expect([...host.querySelector('.date-field')!.querySelectorAll<HTMLInputElement>('input')].filter(i=>i.type!=='time'&&i.type!=='hidden')).toHaveLength(0);
+    await field('نطاق المهمة','system','select');await field('موعد المهمة بتوقيت القاهرة','2027-01-17T15:00');};
   beforeEach(()=>{
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
     host=document.createElement('div');document.body.append(host);root=createRoot(host);
@@ -84,7 +102,7 @@ describe('task workspace permissions, requests and session fences',()=>{
       current=me(role);
       if(role==='marketing'||role==='teacher')current.permissions.push('tasks.read');
       const before=reads().length;
-      await focus();expect(Boolean(nav())).toBe(!['marketing','teacher'].includes(role));
+      await focus();expect(Boolean(await nav())).toBe(!['marketing','teacher'].includes(role));
       // Only the home dashboard counter may read tasks, and only for roles that can open the task page.
       if(role==='marketing'||role==='teacher')expect(reads().length).toBe(before);
       for(const c of reads().slice(before))expect(String(c[0])).toMatch(/\/api\/tasks\?status=open&limit=30$/);
@@ -97,18 +115,22 @@ describe('task workspace permissions, requests and session fences',()=>{
   });
   it('lists, pages, filters and opens details without exposing raw fields',async()=>{
     await openList();expectArabicControlNames(host,2);
+    await vi.waitFor(()=>expect(host.querySelector('.control-panel-fallback')).toBeNull());
+    const toolbar=host.querySelector('.wahy-odoo-panel')!;expect(toolbar.querySelector('.control-panel-pager')).not.toBeNull();expect(toolbar.querySelector('.control-panel-filter-menu .screen-filters')).toBeNull();expect(host.querySelector('.task-workspace .screen-filters,.task-workspace .task-pagination')).toBeNull();
+    await act(async()=>{(toolbar.querySelector('.control-panel-filter-menu summary') as HTMLElement).click();});expect(toolbar.querySelector('.control-panel-filter-menu[open]')).not.toBeNull();
     expect(host.querySelector('table[aria-label="قائمة المهام"]')).not.toBeNull();
-    await click('التالية');
+    const taskTable=host.querySelector('table[aria-label="قائمة المهام"]')!;expect(taskTable.parentElement?.classList.contains('mobile-cards')).toBe(true);const heads=[...taskTable.querySelectorAll('thead th')].map(th=>th.textContent);expect(heads).toEqual(['الموعد (القاهرة)','المهمة','الأسرة','النطاق','المسؤول','الحالة']);for(const row of taskTable.querySelectorAll('tbody tr'))expect([...row.querySelectorAll('td')].map(td=>td.getAttribute('data-label'))).toEqual(heads);
+    await act(async()=>host.querySelector<HTMLButtonElement>('.control-panel-next')!.click());
     expect(new URL(reads().at(-1)![0],'https://fictional.test').searchParams.get('cursor')).toBe(cursor);
     expect(host.textContent).toContain('الخطوة الجاية');
-    await click('السابقة');await field('حالة المهمة','all','select');
+    await act(async()=>host.querySelector<HTMLButtonElement>('.control-panel-previous')!.click());await field('حالة المهمة','all','select');
     expect(new URL(reads().at(-1)![0],'https://fictional.test').searchParams.get('status')).toBe('all');
     await click('متابعة');
-    expect(host.textContent).toContain('تفاصيل المهمة');
+    expect(host.textContent).toContain('تفاصيل المهمة');expect(host.querySelector('.control-panel-pager,.control-panel-filter-menu')).toBeNull();
     const cadence=host.querySelector('[aria-label="دورة المتابعة المرجعية"]');
     expect(cadence).not.toBeNull();
     for(const day of ['1','3','7','14','30'])expect(cadence?.textContent).toContain(day);
-    expect(cadence?.textContent).toContain('غير متاح');
+    expect(cadence?.textContent).toContain('مش متاح');
     expect(host.textContent).not.toMatch(/FAKE_PRIVATE|FAKE_INTERNAL/);
     expect(writes()).toHaveLength(0);
     await click('رجوع للمهام');expect(host.querySelector('table')).not.toBeNull();
@@ -126,10 +148,10 @@ describe('task workspace permissions, requests and session fences',()=>{
     expect(host.textContent).toContain('أسرة بدون اسم');
     row={...task,scope:'teacher',family_id:null,teacher_id:teacherId,family_name:null};
     await act(async()=>button('تحديث المهام')!.click());
-    expect(host.textContent).toContain('غير مرتبطة بأسرة');
+    expect(host.textContent).toContain('مش مرتبطة بأسرة');
     // Dot 28: نفس البدائل في فتح التفاصيل نفسه، مش القائمة بس.
     await click('متابعة');
-    expect(host.textContent).toContain('غير مرتبطة بأسرة');
+    expect(host.textContent).toContain('مش مرتبطة بأسرة');
     expect(button('فتح ملف الأسرة')).toBeUndefined();
     await click('رجوع للمهام');
     row={...task,family_name:null};
@@ -139,24 +161,27 @@ describe('task workspace permissions, requests and session fences',()=>{
     await click('رجوع للمهام');
     row={...task,scope:'system',family_id:null,teacher_id:null,family_name:null};
     await act(async()=>button('تحديث المهام')!.click());
-    expect(host.textContent).toContain('غير مرتبطة بأسرة');
+    expect(host.textContent).toContain('مش مرتبطة بأسرة');
     await click('متابعة');
-    expect(host.textContent).toContain('غير مرتبطة بأسرة');
+    expect(host.textContent).toContain('مش مرتبطة بأسرة');
   });
   it.each(['sales','coordinator'] as const)('read-only %s cannot see create or update controls',async(role)=>{
     current=me(role);current.permissions.push('tasks.write');
-    await openList();expect(button('مهمة جديدة')).toBeUndefined();
+    await openList();expect(button('إضافة مهمة')).toBeUndefined();
     await click('متابعة');for(const action of actions)expect(button(action)).toBeUndefined();
     expect(writes()).toHaveLength(0);
   });
   it('hides write controls when an owner lacks tasks.write',async()=>{
     current=without(me(),'tasks.write');await openList();
-    expect(button('مهمة جديدة')).toBeUndefined();await click('متابعة');
+    expect(button('إضافة مهمة')).toBeUndefined();await click('متابعة');
     for(const action of actions)expect(button(action)).toBeUndefined();
   });
   it.each(['owner','admin'] as const)('%s can create a system task with the exact Slice 1 body',async(role)=>{
     current=me(role);await openCreate();expectArabicControlNames(host,4);
-    expect(button('إنشاء المهمة')?.disabled).toBe(true);
+    expect(button('إنشاء المهمة')?.disabled).toBe(false);
+    await click('إنشاء المهمة');
+    expect(writes()).toHaveLength(0);
+    expect(host.contains(document.activeElement)).toBe(true);
     await fillSystem();await click('إنشاء المهمة');
     expect(writes()).toHaveLength(1);expect(writes()[0]![0]).toBe('/api/tasks');
     expect(bodyAt(0)).toEqual({idempotency_key:expect.stringMatching(/^[0-9a-f-]{36}$/i),scope:'system',type_key:'next_step',family_id:null,teacher_id:null,assignee_id:current.user.id,due_at:'2027-01-17T13:00:00.000Z'});
@@ -186,16 +211,20 @@ describe('task workspace permissions, requests and session fences',()=>{
     await openCreate();
     await field('مرجع الأسرة','not-a-valid-id');
     await field('موعد المهمة بتوقيت القاهرة','2027-01-17T15:00');
-    expect(button('إنشاء المهمة')?.disabled).toBe(true);
+    expect(button('إنشاء المهمة')?.disabled).toBe(false);
+    await click('إنشاء المهمة');
+    expect(writes()).toHaveLength(0);
     await field('مرجع الأسرة',familyId);
     await field('موعد المهمة بتوقيت القاهرة','');
-    expect(button('إنشاء المهمة')?.disabled).toBe(true);
+    expect(button('إنشاء المهمة')?.disabled).toBe(false);
+    await click('إنشاء المهمة');
     expect(writes()).toHaveLength(0);
+    expect(host.contains(document.activeElement)).toBe(true);
   });
   it('reuses the same create body and UUID after uncertain delivery and explicit review',async()=>{
     await openCreate();await fillSystem();writeError=500;
     await click('إنشاء المهمة');
-    expect(host.textContent).toContain('نتيجة العملية غير مؤكدة');
+    expect(host.textContent).toContain('مش عارفين لو العملية اتسجلت');
     expect(host.textContent).not.toContain('FAKE_PRIVATE_ERROR');
     expect(button('إلغاء الإنشاء')?.disabled).toBe(true);
     expect(button('راجعت القائمة، إعادة نفس الطلب')).toBeUndefined();
@@ -264,7 +293,7 @@ describe('task workspace permissions, requests and session fences',()=>{
     await click('إتمام المهمة');
     const confirm=button('تأكيد الإتمام')!;
     await act(async()=>{confirm.click();confirm.click();});
-    expect(writes()).toHaveLength(1);expect(button('جاري الحفظ…')?.disabled).toBe(true);
+    expect(writes()).toHaveLength(1);expect(button('جارٍ الحفظ…')?.disabled).toBe(true);
     row={...row,status:'done',version:2};
     await act(async()=>slow.resolve(response({task_id:id})));
     expect(host.textContent).toContain('مكتملة');expect(writes()).toHaveLength(1);
@@ -289,20 +318,20 @@ describe('task workspace permissions, requests and session fences',()=>{
   it('requires a fresh read and explicit review following an uncertain mutation',async()=>{
     await openDetail();writeError=500;
     await click('إتمام المهمة');await click('تأكيد الإتمام');
-    expect(host.textContent).toContain('نتيجة العملية غير مؤكدة');
+    expect(host.textContent).toContain('مش عارفين لو العملية اتسجلت');
     expect(host.textContent).not.toContain('FAKE_PRIVATE_ERROR');
     expect(button('إتمام المهمة')?.disabled).toBe(true);
-    expect(button('راجعت البيانات، السماح بالتعديل')).toBeUndefined();
-    await click('مراجعة البيانات من النظام');
-    await click('راجعت البيانات، السماح بالتعديل');
+    expect(button('راجعت البيانات، اسمح بالتعديل')).toBeUndefined();
+    await click('مراجعة البيانات من السيستم');
+    await click('راجعت البيانات، اسمح بالتعديل');
     expect(button('إتمام المهمة')?.disabled).toBe(false);
     expect(writes()).toHaveLength(1);
   });
   it('treats a mismatched write acknowledgement as uncertain',async()=>{
     await openDetail();badAck=true;
     await click('إتمام المهمة');await click('تأكيد الإتمام');
-    expect(host.textContent).toContain('نتيجة العملية غير مؤكدة');
-    expect(host.textContent).not.toContain('تم حفظ المهمة.');
+    expect(host.textContent).toContain('مش عارفين لو العملية اتسجلت');
+    expect(host.textContent).not.toContain('اتحفظت المهمة.');
     expect(writes()).toHaveLength(1);
   });
   it('links to the existing family screen instead of creating a parallel opt-out route',async()=>{
@@ -318,7 +347,7 @@ describe('task workspace permissions, requests and session fences',()=>{
     await openList();const slow=deferred<Response>();detailDelay=slow.promise;
     await click('متابعة');const request=reads().at(-1)!;
     current=without(current,'tasks.read');await focus();
-    expect(request[1]?.signal?.aborted).toBe(true);expect(nav()).toBeUndefined();
+    expect(request[1]?.signal?.aborted).toBe(true);expect(await menuItem(host,'المهام',act)).toBeUndefined();
     await act(async()=>slow.resolve(response({task})));
     expect(host.textContent).not.toContain('تفاصيل المهمة');
   });
@@ -329,8 +358,8 @@ describe('task workspace permissions, requests and session fences',()=>{
     current=without(current,'tasks.write');await focus();
     expect(request[1]?.signal?.aborted).toBe(true);
     await act(async()=>slow.resolve(response({task_id:id})));
-    expect(host.textContent).not.toContain('تم حفظ المهمة.');
-    expect(writes()).toHaveLength(1);expect(button('مهمة جديدة')).toBeUndefined();
+    expect(host.textContent).not.toContain('اتحفظت المهمة.');
+    expect(writes()).toHaveLength(1);expect(button('إضافة مهمة')).toBeUndefined();
   });
   it('aborts pending creation when the authenticated user changes',async()=>{
     await openCreate();await fillSystem();const slow=deferred<Response>();writeDelay=slow.promise;

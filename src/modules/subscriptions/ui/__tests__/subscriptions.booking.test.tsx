@@ -1,13 +1,14 @@
 import { act, type ReactNode } from 'react';
+import { pickDay } from '../../../../web/__tests__/date-picker-helpers';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Me } from '../../../../web/api';
+import { HttpError, type Me } from '../../../../web/api';
 import * as familyClient from '../../../families/ui/client';
 import * as teacherClient from '../../../teachers/ui/client';
 import * as client from '../client';
 import { bookingBody, bookingDraft, bookingPlan, parseCapacity } from '../validation';
 import { SubscriptionForm } from '../SubscriptionForm';
-import { Subscriptions } from '../Subscriptions';
+import { SubscriptionsShell } from './shell';
 import { SubscriptionActions } from '../SubscriptionActions';
 import { FamilyChildPicker } from '../FamilyChildPicker';
 import { PackagePicker } from '../PackagePicker';
@@ -16,6 +17,7 @@ import { CAPACITY_OVERRIDE_KEYS } from '../../keys';
 import type { BookingDraft, BookingFamily, Subscription } from '../types';
 import { me, note, response, sig, subLabels, transport, urlPath, without, fakeBackend } from './fixtures';
 import { bookingNow, bookingFamilyFixture as family, bookingTeacher as teacher, bookingPackage as pkg, otherTeacher, otherPackage, bookingDraftFixture as draft, changedDraft, oldSubscription as old, createdSubscription as created, changedSubscription as changed, capacity, slots } from './fixtures.booking';
+import { fieldByLabel } from '../../../../web/__tests__/helpers/field';
 const actor=me();
 const plan=(d=draft,f=family,t=teacher,p=pkg,o?:Subscription,override=false)=>bookingPlan(d,f,t,p,override,o,bookingNow);
 const body=(d=draft,f=family,t=teacher,p=pkg,o?:Subscription,override=false)=>{const result=plan(d,f,t,p,o,override);return result?bookingBody(result):null;};
@@ -38,10 +40,10 @@ describe('booking client guards and validation without POST',()=>{
     await expect(client.writeSubscription(actor,changedDraft,family,otherTeacher,pkg,sig,original,bookingNow)).rejects.toMatchObject({status:403});expect(f).not.toHaveBeenCalled();
   });
   it('initial create has no guessed currency, date, zone or selected IDs',()=>{
-    expect(bookingDraft()).toEqual({family_id:'',child_id:'',teacher_id:'',package_id:'',currency:'',start_date:'',tz:'',schedules:[],override_reason:''});
+    expect(bookingDraft()).toEqual({family_id:'',child_id:'',teacher_id:'',package_id:'',currency:'',start_date:'',tz:'',schedules:[],override_reason:'',backdate_reason:''}); // 7 ديسمبر: حقل سبب الأثر الرجعي (فاضي افتراضيًا)
   });
   it('change initializes only scheduling fields and never initializes currency or new start date',()=>{
-    expect(bookingDraft(old)).toEqual({family_id:old.family_id,child_id:old.child_id,teacher_id:old.teacher_id,package_id:old.package!.id,currency:'',start_date:'',tz:old.schedule_tz,schedules:slots,override_reason:''});
+    expect(bookingDraft(old)).toEqual({family_id:old.family_id,child_id:old.child_id,teacher_id:old.teacher_id,package_id:old.package!.id,currency:'',start_date:'',tz:old.schedule_tz,schedules:slots,override_reason:'',backdate_reason:''});
   });
   const invalidDrafts:readonly [string,Partial<BookingDraft>][]=[
     ['wrong_family',{family_id:'fictional-other-family'}],['foreign_child',{child_id:'fictional-other-child'}],
@@ -144,8 +146,12 @@ describe('booking DOM, loader gates and submit',()=>{
   const render=async(node:ReactNode)=>{await act(async()=>root.render(node));};
   const button=(s:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===s||b.dataset.id===s);
   const click=async(s:string)=>{const b=button(s);expect(b).toBeDefined();await act(async()=>b!.click());};
-  function input(label:string){return Array.from(host.querySelectorAll('label')).find(l=>l.firstChild?.textContent?.startsWith(label))?.querySelector<HTMLInputElement|HTMLSelectElement>('input,select');}
+  // سطر البحث بس اتغيّر: الحقل المشترك بيحط الليبل والحقل إخوات موصولين بـ`for`، فبنستخدم الهيلبر المشترك.
+  function input(label:string){return fieldByLabel<HTMLInputElement|HTMLSelectElement>(host,label,'input,select')??undefined;}
   async function set(label:string,value:string){
+    // رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: حقل التاريخ بقى PICKER — بنفتح التقويم ونختار اليوم بدل الكتابة.
+    const trig=[...host.querySelectorAll<HTMLButtonElement>('button[data-date-field]')].find(b=>(b.getAttribute('aria-label')??'')===label||(b.closest('label')?.textContent??'').includes(label));
+    if(trig&&/^\d{4}-\d{2}-\d{2}/.test(value)){await pickDay(host,trig,value.slice(0,10));return;}
     const el=input(label);expect(el).toBeDefined();const proto=el instanceof HTMLSelectElement?HTMLSelectElement.prototype:HTMLInputElement.prototype;
     await act(async()=>{Object.getOwnPropertyDescriptor(proto,'value')!.set!.call(el,value);el!.dispatchEvent(new Event(el instanceof HTMLSelectElement?'change':'input',{bubbles:true}));});
     expect(el!.value).toBe(value);
@@ -160,20 +166,20 @@ describe('booking DOM, loader gates and submit',()=>{
   });
   it.each(['sales','marketing','teacher'] as const)('no create/change controls in subscriptions screen for %s',async role=>{
     vi.stubGlobal('fetch',vi.fn(async(url:string)=>fakeBackend(url,{subscriptions:[old],subscription:old})));
-    await render(<Subscriptions me={me(role)}/>);expect(button('إنشاء اشتراك')).toBeUndefined();
+    await render(<SubscriptionsShell me={me(role)}/>);expect(button('إضافة اشتراك')).toBeUndefined();
     if(role==='sales'){await click(old.id);expect(button('تغيير الاشتراك')).toBeUndefined();}
   });
   it('owner create controls visible, but booking loaders not called before opening',async()=>{
     const spy=loaders();vi.stubGlobal('fetch',vi.fn(async(url:string)=>fakeBackend(url,{subscriptions:[old]})));
-    await render(<Subscriptions me={actor}/>);expect(button('إنشاء اشتراك')).toBeDefined();for(const s of Object.values(spy))expect(s).not.toHaveBeenCalled();
-    await click('إنشاء اشتراك');expect(spy.families).toHaveBeenCalledTimes(1);expect(spy.teachers).toHaveBeenCalledTimes(1);expect(spy.packages).toHaveBeenCalledTimes(1);expect(spy.family).not.toHaveBeenCalled();expect(spy.capacity).not.toHaveBeenCalled();
+    await render(<SubscriptionsShell me={actor}/>);expect(button('إضافة اشتراك')).toBeDefined();for(const s of Object.values(spy))expect(s).not.toHaveBeenCalled();
+    await click('إضافة اشتراك');expect(spy.families).toHaveBeenCalledTimes(1);expect(spy.teachers).toHaveBeenCalledTimes(1);expect(spy.packages).toHaveBeenCalledTimes(1);expect(spy.family).not.toHaveBeenCalled();expect(spy.capacity).not.toHaveBeenCalled();
   });
   it('B8-03: tabs stay enabled with an open create form; untouched navigates, changed asks first',async()=>{
     loaders();vi.stubGlobal('fetch',vi.fn(async(url:string)=>fakeBackend(url,{subscriptions:[old]})));
-    await render(<Subscriptions me={actor}/>);await click('إنشاء اشتراك');
+    await render(<SubscriptionsShell me={actor}/>);await click('إضافة اشتراك');
     expect(button('الباقات')?.disabled).toBe(false);
     await click('الباقات');expect(host.textContent).not.toContain('في تغييرات لسه ما اتحفظتش');expect(host.querySelector('form.subscription-booking-form')).toBeNull();
-    await click('الاشتراكات');await click('إنشاء اشتراك');await set('الأسرة',family.id);
+    await click('الاشتراكات');await click('إضافة اشتراك');await set('الأسرة',family.id);
     await click('الباقات');expect(host.textContent).toContain('في تغييرات لسه ما اتحفظتش. تحفظها قبل ما تنتقل؟');
     expect(button('حفظ وانتقال')).toBeDefined();expect(button('انتقال من غير حفظ')).toBeDefined();
     await click('فضل هنا');expect(host.textContent).not.toContain('في تغييرات لسه ما اتحفظتش');expect(host.querySelector('form.subscription-booking-form')).not.toBeNull();
@@ -198,6 +204,25 @@ describe('booking DOM, loader gates and submit',()=>{
     await render(<CapacityOverride me={me(role)} value="" disabled={false} onChange={vi.fn()}/>);
     expect(Array.from(host.querySelectorAll('option')).map(o=>o.value)).toEqual(role==='owner'||role==='admin'?['',...CAPACITY_OVERRIDE_KEYS]:[]);
   });
+  it('رفض سعة المدرس بيبان بسببه وخطوته، والفورم بيفضل مفتوح مش «البيانات اتغيّرت»',async()=>{
+    loaders();
+    vi.spyOn(client,'writeSubscription').mockRejectedValue(new HttpError(409,'conflict',undefined,client.BOOKING_CONFLICTS['teacher_at_capacity']));
+    vi.spyOn(client,'bookingSnapshot').mockResolvedValue({rows:[],limitReached:false});
+    await render(form(me('owner')));
+    await set('الأسرة',family.id);await set('الطفل',draft.child_id);await set('المدرس',teacher.id);await set('الباقة',pkg.id);
+    await set('تاريخ البداية',draft.start_date);await set('المنطقة الزمنية',draft.tz);await set('عملة الاشتراك','EGP');
+    for(let i=0;i<slots.length;i++){
+      await click('إضافة موعد');
+      const row=host.querySelectorAll('.booking-slot')[i]!;
+      const day=row.querySelector<HTMLSelectElement>('select')!,time=row.querySelector<HTMLInputElement>('input[type=time]')!;
+      await act(async()=>{day.value=String(slots[i]!.weekday);day.dispatchEvent(new Event('change',{bubbles:true}));});
+      await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(time,slots[i]!.start_local);time.dispatchEvent(new Event('input',{bubbles:true}));});
+    }
+    await click('تأكيد إنشاء الاشتراك');
+    expect(host.textContent).toContain('المدرس وصل لحد ساعاته الأسبوعية');
+    expect(host.textContent).not.toContain('البيانات اتغيّرت');
+    expect(button('تأكيد إنشاء الاشتراك')!.disabled).toBe(false);
+  });
   it('create requires explicitly chosen currency even when all other fields valid and server at limit',async()=>{
     const spy=loaders(),save=vi.fn(),write=vi.spyOn(client,'writeSubscription').mockResolvedValue({subscription:created,capacity}),snapshot=vi.spyOn(client,'bookingSnapshot').mockResolvedValue({rows:[],limitReached:false});
     await render(form(me('coordinator'),undefined,save));expect(input('عملة الاشتراك')?.value).toBe('');expect(host.textContent).toContain('محتاجة تأكيد المالك');expect(spy.family).not.toHaveBeenCalled();expect(spy.capacity).not.toHaveBeenCalled();
@@ -215,8 +240,9 @@ describe('booking DOM, loader gates and submit',()=>{
       expect(day.value).toBe(String(slots[i]!.weekday));expect(time.value).toBe(slots[i]!.start_local);
     }
     expect(host.querySelectorAll('.booking-slot')).toHaveLength(pkg.lessons_per_week);expect(input('عملة الاشتراك')?.value).toBe('');
-    expect(button('تأكيد إنشاء الاشتراك')?.disabled).toBe(true);
+    expect(button('تأكيد إنشاء الاشتراك')?.disabled).toBe(false);
     await act(async()=>{host.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));});expect(snapshot).not.toHaveBeenCalled();expect(write).not.toHaveBeenCalled();
+    expect(host.contains(document.activeElement)).toBe(true);
     await set('عملة الاشتراك','EGP');expect(button('تأكيد إنشاء الاشتراك')?.disabled).toBe(false);
     expect(host.textContent).not.toMatch(/12345|123\.45/);expect(host.querySelector('input[name=amount]')).toBeNull();
     await click('تأكيد إنشاء الاشتراك');expect(write).toHaveBeenCalledTimes(1);expect(write.mock.calls[0]?.[1]).toEqual(draft);expect(save).toHaveBeenCalledWith(created,capacity);

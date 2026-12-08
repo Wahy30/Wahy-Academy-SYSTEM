@@ -1,0 +1,103 @@
+/* وسم الحالة — عائلة واحدة (قرار ٨ ديسمبر ٢٠٢٦).
+   المصدر الوحيد لشكل الشارة: `.status-pill` (الوسم الموحّد) و`.screen-badge` (الغلاف القديم، نفس القاعدة بالحرف).
+   خمس درجات معنى وثلاث أحجام، وكل لون من tokens.css (`--status-*`) — مفيش لون مكتوب هنا.
+   soft هو الافتراضي في كل مكان. solid محجوز لحالة السجل في هيدره (واحدة في الصفحة، مش على خلية ولا صف). */
+.status-pill, .screen-badge {
+  --status-h: var(--status-h-sm);
+  --status-font: var(--status-font-sm);
+  --status-bg: var(--status-neutral-bg);
+  --status-line: var(--status-neutral-border);
+  --status-ink: var(--status-neutral-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .3rem;
+  min-block-size: var(--status-h);
+  padding-inline: var(--status-pad-x);
+  border: 1px solid var(--status-line);
+  border-radius: var(--status-radius);
+  background: var(--status-bg);
+  color: var(--status-ink);
+  font-size: var(--status-font);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+/* الوسم الموحّد بارتفاع ثابت (نصه سطر واحد)، والغلاف القديم بيطول لو النص العربي لف على سطرين. */
+.status-pill { height: var(--status-h); }
+
+/* `wrap` (طلب أحمد ٨ ديسمبر ٢٠٢٦): شارة نصها طويل بتلف على أكتر من سطر بدل ما تطفح بره الحبة.
+   الكابابيليتي موجودة على العائلة كلها، ومفعّلة على أي شارة لحد ما يظهر نص طويل حقيقي. */
+.status-pill[data-wrap], .screen-badge[data-wrap] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  height: auto;
+}
+
+/* الأحجام — sm الافتراضي · md لهيدر السجل وعنوان الكارت · count للعدّاد الرقمي */
+.status-pill[data-size=md], .screen-badge[data-size=md] {
+  --status-h: var(--status-h-md);
+  --status-font: var(--status-font-md);
+}
+.status-pill[data-size=count], .screen-badge[data-size=count] {
+  --status-h: var(--status-h-count);
+  --status-font: var(--status-font-count);
+  min-inline-size: var(--status-h-count);
+  padding-inline: var(--status-pad-x-count);
+  font-variant-numeric: tabular-nums;
+}
+
+/* الدرجات: الدرجة بتعني الحالة مش الشاشة — نفس الحالة بتطلع بنفس الدرجة في كل شاشة. */
+.status-pill[data-tone=success], .screen-badge[data-tone=success] {
+  --status-bg: var(--status-success-bg);
+  --status-line: var(--status-success-border);
+  --status-ink: var(--status-success-ink);
+}
+.status-pill[data-tone=warning], .screen-badge[data-tone=warning] {
+  --status-bg: var(--status-warning-bg);
+  --status-line: var(--status-warning-border);
+  --status-ink: var(--status-warning-ink);
+}
+.status-pill[data-tone=danger], .screen-badge[data-tone=danger] {
+  --status-bg: var(--status-danger-bg);
+  --status-line: var(--status-danger-border);
+  --status-ink: var(--status-danger-ink);
+}
+.status-pill[data-tone=info], .screen-badge[data-tone=info] {
+  --status-bg: var(--status-info-bg);
+  --status-line: var(--status-info-border);
+  --status-ink: var(--status-info-ink);
+}
+.status-pill[data-tone=neutral], .screen-badge[data-tone=neutral] {
+  --status-bg: var(--status-neutral-bg);
+  --status-line: var(--status-neutral-border);
+  --status-ink: var(--status-neutral-ink);
+}
+
+/* الصلب — لحالة السجل في هيدره بس: واحدة في الصفحة، وممنوع على خلية في جدول أو صف في قايمة.
+   إشارة ترتيب، فمعناها «دي حالة السجل نفسه» مش «دي مهمة». */
+.status-pill[data-emphasis=solid][data-tone=success], .screen-badge[data-emphasis=solid][data-tone=success] {
+  --status-bg: var(--status-success-solid-bg);
+  --status-line: var(--status-success-solid-bg);
+  --status-ink: var(--status-solid-ink);
+}
+.status-pill[data-emphasis=solid][data-tone=warning], .screen-badge[data-emphasis=solid][data-tone=warning] {
+  --status-bg: var(--status-warning-solid-bg);
+  --status-line: var(--status-warning-solid-bg);
+  --status-ink: var(--status-solid-ink);
+}
+.status-pill[data-emphasis=solid][data-tone=danger], .screen-badge[data-emphasis=solid][data-tone=danger] {
+  --status-bg: var(--status-danger-solid-bg);
+  --status-line: var(--status-danger-solid-bg);
+  --status-ink: var(--status-solid-ink);
+}
+.status-pill[data-emphasis=solid][data-tone=info], .screen-badge[data-emphasis=solid][data-tone=info] {
+  --status-bg: var(--status-info-solid-bg);
+  --status-line: var(--status-info-solid-bg);
+  --status-ink: var(--status-solid-ink);
+}
+.status-pill[data-emphasis=solid][data-tone=neutral], .screen-badge[data-emphasis=solid][data-tone=neutral] {
+  --status-bg: var(--status-neutral-solid-bg);
+  --status-line: var(--status-neutral-solid-bg);
+  --status-ink: var(--status-solid-ink);
+}

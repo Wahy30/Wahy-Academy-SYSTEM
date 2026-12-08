@@ -1,0 +1,8 @@
+/* Only record forms opt into the full available shell width. Existing list geometry is unchanged. */
+.wahy-view-container[data-view="form"] { inline-size:100%; max-inline-size:none; max-width:none; min-inline-size:0; }
+
+/* أنواع عرض الشاشة (قرار أحمد 8 ديسمبر 2026): الشاشة بتعلن نوعها، والـCSS ما بيمسكش كلاس شاشة من برّه.
+   reading = عرض القراية · wide = بعرض الشاشة لجداول عريضة · bleed = ليست بعرض الشاشة. */
+[data-width="reading"] { max-width: 86rem; margin-inline: auto; }
+[data-width="wide"] { max-width: none; }
+[data-width="bleed"] { max-width: none; padding-inline: 0; }

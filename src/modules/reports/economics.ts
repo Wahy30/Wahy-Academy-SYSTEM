@@ -9,14 +9,14 @@ import { moneyRatio } from './acquisition';
 export type EconomicsMoney=Omit<Money,'amountMinor'>&{amountMinor:number|null};
 export type EconomicsResult={value:number|null;currency:Currency;reason:null|'zero_denominator'|'missing_input'};
 const BP=10000n;
-const outOfRange=()=>new ApiError('conflict','المبلغ خارج النطاق');
+const outOfRange=()=>new ApiError('conflict','report amount exceeds safe range','report_data_inconsistent');
 function currencyOf(m:EconomicsMoney):Currency{
-  if(!CURRENCIES.includes(m.currency))throw new ApiError('conflict','invalid currency');
+  if(!CURRENCIES.includes(m.currency))throw new ApiError('conflict','invalid currency','report_data_inconsistent');
   return m.currency;
 }
 function sameCurrency(a:EconomicsMoney,b:EconomicsMoney):Currency{
   const currency=currencyOf(a);
-  if(currency!==currencyOf(b))throw new ApiError('conflict','currency mismatch');
+  if(currency!==currencyOf(b))throw new ApiError('conflict','currency mismatch','report_data_inconsistent');
   return currency;
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it

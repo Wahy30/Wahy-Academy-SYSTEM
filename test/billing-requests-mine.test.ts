@@ -8,6 +8,7 @@ import type { Role } from '../src/contracts/types';
 import { createApp } from '../src/worker/app';
 import { createCard, frt, resetFamilies } from './support/families-harness';
 import { call, ORIGIN } from './support/harness';
+import { ERROR_CODE_TEXT } from '../src/shared/error-text';
 const path='/api/billing/payment-requests',mine=path+'/mine',at='2026-01-15T12:00:00.000Z';
 const id=(n:number)=>String(n).padStart(26,'0'),hash=(n:number)=>n.toString(16).padStart(64,'0');
 type Options=NonNullable<Parameters<typeof call>[3]>;
@@ -91,7 +92,9 @@ describe('E2b mine authorization and ownership',()=>{
       await fail(()=>get(q),400,'validation','invalid query parameters','field_unknown');
     }
     const noDetail=await snapshot(),detail=await call(frt,'GET',mine+'/'+id(1),{role:'sales'});
-    expect(detail.status).toBe(404);expect(await detail.json()).toEqual({error:{code:'not_found',message:'not found'}});expect(await snapshot()).toEqual(noDetail);
+    expect(detail.status).toBe(404);// 7 ديسمبر 2026: `app.notFound` بقى يبعت النص العربي من القاموس مش «not found» الإنجليزي.
+  const detailBody=await detail.json() as {error:{code:string;message:string}};
+  expect(detailBody.error.code).toBe('not_found');expect(detailBody.error.message).toBe(ERROR_CODE_TEXT.not_found);expect(await snapshot()).toEqual(noDetail);
   });
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   it('reassignment preserves creator status but masks financial and family details',async()=>{
@@ -125,7 +128,8 @@ describe('E2b mine authorization and ownership',()=>{
     const c=await confirmed.json<{confirmed_payment_id:string}>();
     const rejected=await call(frt,'POST',path+'/'+id(6)+'/reject',{role:'owner',body:{reason_code:'no_proof'}});expect(rejected.status).toBe(200);
     const foreign=await call(frt,'POST',path+'/'+id(3)+'/reject',{role:'admin',body:{reason_code:'duplicate'}});expect(foreign.status).toBe(200);
-    const all=await page(),common={family_id:f,amount:100,currency:'USD',paid_at:at,created_at:at,created_by:'user:u_sales',allocations:[{invoice_id:i,amount:100,invoice_reference:null}]};
+    // قرار المنسق ٧ ديسمبر ٢٠٢٦: صف الطلب بقى شايل اسم الأسرة وحالتها (كانت الشاشة بتكتب «مش متاح» في كل صف).
+    const all=await page(),common={family_id:f,amount:100,currency:'USD',paid_at:at,created_at:at,created_by:'user:u_sales',family_name:'Fake Parent',family_name_state:'named',allocations:[{invoice_id:i,amount:100,invoice_reference:null}]};
     expect(all.rows).toEqual([
       {...common,id:id(2),status:'pending',decided_at:null,reason_code:null,confirmed_payment_id:null},
       {...common,id:id(4),status:'confirmed',decided_at:expect.any(String),reason_code:null,confirmed_payment_id:c.confirmed_payment_id,confirmed_payment_reference:expect.any(String)},

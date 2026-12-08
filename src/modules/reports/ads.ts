@@ -8,7 +8,7 @@
 import { DIRECTION_BOUNDS } from '../billing/exchange-rates';
 import { cashCorrectedExists, POSTED_NOW } from './cash-corrected';
 import { ApiError, type Authorization } from '../../contracts/api';
-import { scopeFor } from '../../contracts/permissions';
+import { effectiveScope } from '../../contracts/effective-grants';
 import { STAGE_KEYS } from '../../contracts/types';
 import { getUserRef } from '../core/queries';
 import { addDays, CAIRO_TZ, isIsoDate, localDate, zonedToUtc } from '../../shared/time';
@@ -69,26 +69,30 @@ const rate = (n: number | null, d: number | null, source: Metric['source'], dn: 
     : { value: Math.round((n / d) * 10000) / 10000, source, small_sample: dn < SMALL, reason: null };
 
 async function requireAdsReader(db: D1Database, auth: Authorization) {
-  if (auth.permission !== 'reports.read' || auth.scope !== 'all') throw new ApiError('forbidden', 'التقارير دي متاحة لصلاحية «كل التقارير» بس.');
+  if (auth.permission !== 'reports.read' || auth.scope !== 'all') throw new ApiError('forbidden', 'التقارير دي لحساب معاه صلاحية «كل التقارير» بس. كلّم المالك يدّيك الصلاحية.');
   const p = auth.principal;
   // الصرف الإعلاني وتقاريره (CLAUDE.md §١١): المالك والإدارة بس. التسويق ياخد سطح الأرقام الإعلانية فقط
   // /reports/marketing-ads (التقرير ده فيه CAC كامل وتكلفة مبيعات ← ممنوع على التسويق).
   // المبيعات «أرقام الفريق» بس ← ممنوع هنا.
-  if (p.kind !== 'user' || !['owner', 'admin'].includes(p.role) || scopeFor(p.role, 'adSpend.read') !== 'all') throw new ApiError('forbidden', 'التقرير غير متاح لهذا الدور');
+  if (p.kind !== 'user' || !['owner', 'admin'].includes(p.role) || effectiveScope(p, 'adSpend.read') !== 'all') throw new ApiError('forbidden', 'التقرير ده مش متاح لدور حسابك. كلّم المالك لو محتاجه.');
   const u = await getUserRef(db, p.userId);
-  if (!u?.active || u.role !== p.role) throw new ApiError('forbidden', 'التقرير غير متاح لهذا الدور');
+  if (!u?.active || u.role !== p.role) throw new ApiError('forbidden', 'التقرير ده مش متاح لدور حسابك. كلّم المالك لو محتاجه.');
 }
 
 const keyCols = (level: AdsLevel) => level === 'campaign' ? ['campaign_id'] : level === 'adset' ? ['campaign_id', 'adset_id'] : ['campaign_id', 'adset_id', 'ad_id'];
 
 export async function adsReport(ctx: { db: D1Database; auth: Authorization }, q: Record<string, string[] | undefined>) {
   await requireAdsReader(ctx.db, ctx.auth);
-  if (Object.keys(q).some((k) => !['from', 'to', 'level'].includes(k) || q[k]?.length !== 1)) fail('invalid report query parameters');
+  // قرار الرسائل ٧ ديسمبر ٢٠٢٦: الرسالة بتسمّي البارامتر الغلط والبديل المتاح، ومفيش نص إنجليزي.
+  const extra = Object.keys(q).find((k) => !['from', 'to', 'level'].includes(k));
+  if (extra) fail(`البارامتر «${extra}» مش مدعوم في التقرير ده. المتاح: from، to، level.`);
+  const repeated = ['from', 'to', 'level'].find((k) => (q[k]?.length ?? 0) > 1);
+  if (repeated) fail(`البارامتر «${repeated}» لازم يتبعت مرة واحدة بس.`);
   const from = q.from?.[0], to = q.to?.[0], level = (q.level?.[0] ?? 'campaign') as AdsLevel;
-  if (!isIsoDate(from) || !isIsoDate(to)) fail('dates must be valid YYYY-MM-DD (Cairo)');
+  if (!isIsoDate(from) || !isIsoDate(to)) fail(`البارامتر «${!isIsoDate(from) ? 'from' : 'to'}» لازم يكون تاريخ صحيح بالشكل YYYY-MM-DD بتوقيت القاهرة.`);
   const days = (Date.parse(to!) - Date.parse(from!)) / 86_400_000;
-  if (days <= 0 || days > ADS_MAX_DAYS) fail('range must be 1–92 days, to exclusive');
-  if (!['campaign', 'adset', 'ad'].includes(level)) fail('level must be campaign, adset or ad');
+  if (days <= 0 || days > ADS_MAX_DAYS) fail('البارامترين «from» و«to» لازم يعرّفوا فترة موجبة، و«to» حصري، بأقصى 92 يوم.');
+  if (!['campaign', 'adset', 'ad'].includes(level)) fail('البارامتر «level» لازم يكون campaign أو adset أو ad.');
   return adsReportData(ctx.db, from!, to!, level);
 }
 

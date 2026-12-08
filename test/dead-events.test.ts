@@ -78,7 +78,8 @@ it('requeue clears expired locks, rejects live locks without audit, and uses the
   const before=await row(live), auditBefore=await count('SELECT COUNT(*) AS n FROM audit_log');
   for(const role of ['owner','admin'] as const){
     const res=await requeue(live,role);expect(res.status).toBe(409);
-    expect(await res.json()).toMatchObject({error:{code:'conflict',message:'locked by a running worker'}});
+    // الرسالة بقت نص عربي مفهوم من السبب؛ النص التقني فضل للسجلات بس.
+    expect(await res.json()).toMatchObject({error:{code:'conflict',reason:'worker_locked',message:expect.stringContaining('عملية تانية شغالة')}});
   }
   expect(await row(live)).toEqual(before);expect(await count('SELECT COUNT(*) AS n FROM audit_log')).toBe(auditBefore);
   for(const [id,role] of [[expired,'owner'],[boundary,'admin']] as const){

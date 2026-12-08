@@ -1,6 +1,7 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Owner-only write-only credentials. No provider I/O inside an HTTP request.
 import { ApiError } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { validMetaSpendPeriod, type ConnectionStatus, type PullStatus, type MetaConnectionStatus, type MetaSpendPeriod } from '../../contracts/meta-connection';
 import type { HandlerCtx, HandlerTx, JobRecord, JobBatchResult } from '../../contracts/module';
 import type { Env } from '../../worker/env';
@@ -16,9 +17,9 @@ export const META_CONNECTION_JOB='meta.testConnection';
 const ID='meta',TABLE='integration_credentials';
 type Stored={revision:string;account_ciphertext:string;token_ciphertext:string|null;test_job_id:string|null};
 type TestJob={status:string;cursor:string|null};
-const unavailable=():never=>{throw new ApiError('internal','meta connection unavailable');};
+const unavailable=():never=>{throw new ApiError('internal',REASON_TEXT.meta_connection_unavailable, 'meta_connection_unavailable');};
 const invalid=():never=>{throw new ApiError('validation','invalid meta credentials');};
-const conflict=():never=>{throw new ApiError('conflict','meta connection changed or unavailable');};
+const conflict=():never=>{throw new ApiError('conflict','meta connection changed or unavailable', 'record_changed');};
 const read=(db:D1Database)=>db.prepare('SELECT revision,account_ciphertext,token_ciphertext,test_job_id FROM integration_credentials WHERE id=?1').bind(ID).first<Stored>();
 const readTest=async(env:Env,s:Stored)=>s.test_job_id?env.DB.prepare("SELECT status,cursor FROM jobs WHERE id=?1 AND type=?2 AND deleted_at IS NULL AND json_extract(payload_json,'$.revision')=?3 AND json_extract(payload_json,'$.mapping_fingerprint')=?4").bind(s.test_job_id,META_CONNECTION_JOB,s.revision,await metaMappingFingerprint(env)).first<TestJob>():null;
 const tested=(j:TestJob|null)=>j?.status==='done'&&j.cursor==='connected';

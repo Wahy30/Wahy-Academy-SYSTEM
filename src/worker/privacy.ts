@@ -45,11 +45,11 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
   financial_category_history: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'category_id', 'version', 'label', 'account_id', 'active', 'created_at', 'created_by'] },
   financial_source_types: { owner: 'billing', personal: {}, other: ['id', 'code', 'active', 'created_at', 'created_by', 'updated_at'] },
   fx_source_settings: { owner: 'billing', personal: {}, other: ['code', 'enabled', 'created_at', 'created_by', 'updated_at', 'updated_by'] },
-  period_lock_actions: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'period', 'version', 'action', 'created_at', 'created_by'] },
+  period_lock_actions: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'period', 'version', 'action', 'created_at', 'created_by', 'issue_count'] },
   period_locks: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'period', 'created_at', 'created_by'] },
   journal_entries: { owner: 'billing', personal: {}, other: ['id', 'source_type', 'source_id', 'posting_kind', 'posting_date', 'currency', 'reversal_of', 'status', 'posted_at', 'created_at', 'created_by', 'updated_at'] },
   journal_lines: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'entry_id', 'currency', 'account_id', 'category_version_id', 'debit', 'credit', 'reverses_line_id', 'created_at', 'created_by'] },
-  invoice_drafts: { owner: 'billing', personal: {}, other: ['id','family_id','root_id','parent_id','reference','period_start','period_end','due_date','currency','subtotal','discount_mode','discount_value','invoice_discount','discount_total','total','cap_bps','created_at','created_by','updated_at','standard_cap_bps','owner_override'] },
+  invoice_drafts: { owner: 'billing', personal: {}, other: ['id','family_id','root_id','parent_id','reference','period_start','period_end','due_date','invoice_date','currency','subtotal','discount_mode','discount_value','invoice_discount','discount_total','total','cap_bps','created_at','created_by','updated_at','standard_cap_bps','owner_override','deleted_at'] },
   invoice_draft_lines: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','draft_id','subscription_id','currency','amount','discount_mode','discount_value','line_discount','invoice_discount','created_at','created_by'] },
   // 0142: ملاحظات داخلية على الفاتورة — نص موظفين، مش بيانات شخصية، وappend-only.
   invoice_notes: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','invoice_id','body','created_at','created_by'] },
@@ -63,7 +63,7 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
   departments: { owner: 'billing', personal: {}, other: ['code','label_ar','expense_category_code','counts_as_acquisition_cost','active','payroll_backend','version','created_at','created_by','updated_at','updated_by'] },
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // 0068 preserves the legacy CHECK: unlinked labels use REDACTED, linked labels remain null; reads mask both.
-  staff_members: { owner: 'billing', subject: 'staff', personal: { display_label: { cleared: 'null', guarded: true } }, other: ['id','user_id','teacher_id','department_code','active','version','created_at','created_by','updated_at','updated_by','anonymized_at'] },
+  staff_members: { owner: 'billing', subject: 'staff', personal: { display_label: { cleared: 'null', guarded: true }, phone: { cleared: 'null', guarded: true } }, other: ['id','user_id','teacher_id','department_code','job_title','hire_date','active','version','created_at','created_by','updated_at','updated_by','anonymized_at'] },
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // Opaque staff linkage is restricted to payroll; no copied names and no family-erasure behavior.
   staff_payroll_documents: { owner: 'billing', subject: 'staff', personal: {}, appendOnly: true, other: ['id','idempotency_key_hash','created_at','created_by'] },
@@ -71,6 +71,8 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
   payroll_documents: { owner: 'billing', subject: 'teacher', personal: {}, appendOnly: true, other: ['id','idempotency_key_hash','created_at','created_by'] },
   payroll_history: { owner: 'billing', subject: 'teacher', personal: {}, appendOnly: true, other: ['id','payroll_id','version','status','category_code','currency','amount','period_end','teacher_id','period_start','journal_id','category_version_id','posting_date','reason_code','created_at','created_by'] },
   payroll_payments: { owner: 'billing', subject: 'teacher', personal: {}, appendOnly: true, other: ['id','payroll_id','currency','amount','payment_date','journal_id','idempotency_key_hash','created_at','created_by'] },
+  // م230/F6: دفعات مرتبات العاملين — نظير payroll_payments، append-only بنفس الشكل (0172).
+  staff_payroll_payments: { owner: 'billing', subject: 'staff', personal: {}, appendOnly: true, other: ['id','payroll_id','currency','amount','payment_date','journal_id','idempotency_key_hash','created_at','created_by'] },
   expenses: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','idempotency_key_hash','created_at','created_by'] },
   // Non-personal operational labels only, not PII detection; immutable and not family-linked. See DECISIONS.md before production.
   expense_history: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','expense_id','version','status','category_code','currency','amount','expense_date','payee_label','description','receipt_ref','journal_id','category_version_id','posting_date','reason_code','created_at','created_by'] },
@@ -83,13 +85,33 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
   credit_notes: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','invoice_id','amount','currency','reason_code','journal','reference','idempotency_key_hash','created_at','created_by'] },
   credit_note_history: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','note_id','version','status','debt_reduction','credit_amount','journal_id','created_at','created_by'] },
   credit_ledger: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','source_type','source_id','origin_id','currency','amount','created_at','created_by'] },
-  invoices: { owner: 'billing', personal: {}, other: [...BASE, 'family_id', 'reference', 'journal', 'period_start', 'period_end', 'due_date', 'currency', 'subtotal', 'discount_total', 'total', 'status'] },
+  // لقطة اسم الأسرة على الفاتورة الصادرة: بيانات شخصية. عمود الحالة ميتاداتا عن الاسم فبيتصنّف معاه مش لوحده.
+  // المسح = تصفير الاسم عند نهاية مدة الاحتفاظ (إعداد في settings، مش رقم في الكود) أو عند الإخفاء؛
+  // والأرقام والمفاتيح والتواريخ بتفضل. الحارس: trigger invoices_family_name_anonymized_* (0158).
+  // لقطة اسم الأسرة على الفاتورة الصادرة: بيانات شخصية، لكنها متجمدة عند الإصدار ومحكومة بمدة الاحتفاظ (إعداد في settings)
+  // مش بمسار إخفاء الهوية — سطور الفواتير إثبات مالي ممنوع يتغير عند مسح الكارت (R3-09). الحجب وقت العرض من
+  // family_name_hides، والتصفير من مسار الاحتفاظ. الحارس: trigger invoices_family_name_anonymized_* (0158).
+  invoices: { owner: 'billing', personal: {}, other: [...BASE, 'family_id', 'reference', 'journal', 'period_start', 'period_end', 'due_date', 'invoice_date', 'currency', 'subtotal', 'discount_total', 'total', 'status', 'family_name_snapshot', 'family_name_state_snapshot'] },
+  // سجل إخفاء اسم الأسرة: append-only (مفيش تعديل ولا حذف)، ومفيهوش أعمدة شخصية — الأسرة والسبب والمعتمِد.
+  invoice_opening_balances: { owner: 'billing', personal: {}, appendOnly: true, other: ['invoice_id', 'family_id', 'currency', 'amount', 'journal_id', 'posting_date', 'created_at', 'created_by'] },
+  family_name_hides: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'family_id', 'reason', 'approved_by', 'approved_at', 'state', 'created_at', 'created_by', 'updated_at', 'updated_by'] },
   invoice_issuances: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'invoice_id', 'idempotency_key_hash', 'request_hash', 'created_at', 'created_by'] },
   invoice_lines: { owner: 'billing', personal: {}, other: [...BASE, 'invoice_id', 'subscription_id', 'currency', 'amount', 'discount_amount', 'kind'] },
   payment_posting_deferrals: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','payment_id','journal_id','original_date','posting_date','reason_code','period_lock_action_id','created_at','created_by'] },
   refund_posting_deferrals: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','refund_id','journal_id','original_date','posting_date','reason_code','period_lock_action_id','created_at','created_by'] },
-  payments: { owner: 'billing', personal: {}, other: [...BASE, 'family_id', 'kind', 'amount', 'currency', 'paid_at', 'idempotency_key_hash', 'request_hash', 'txn_ref_hash', 'account_id', 'journal', 'reference'] },
+  // 0182: external_ref مرجع العملية البنكية (حروف وأرقام بس — مش اسم ولا بيانات شخصية)، زي txn_ref_hash.
+  payments: { owner: 'billing', personal: {}, other: [...BASE, 'family_id', 'kind', 'amount', 'currency', 'paid_at', 'idempotency_key_hash', 'request_hash', 'txn_ref_hash', 'account_id', 'journal', 'reference', 'external_ref'] },
   account_reconciliations: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'account_id', 'currency', 'period', 'statement_balance', 'ledger_balance', 'difference', 'reconciled', 'created_at', 'created_by'] },
+  // 0187: بنود المطابقة المشتقة — مصدر العدّاد والقايمة. مفيهاش عمود شخصي: مفيش نص حر ولا اسم ولا رقم؛
+  // family_id فيها مشتق من الفاتورة/الدفعة/المرتجع اللي **بتفضل** عند الإخفاء (Billing A: الحقائق المالية محفوظة)،
+  // والجدول بيتعاد بناؤه كامل من الـ13 view (DELETE + INSERT) — فمسح صفوفه مش بيثبت، والصف اللي بيفضل
+  // هو نفس صف الفاتورة اللي فضل. مفاتيح وتواريخ وأكواد ومبالغ بس.
+  reconciliation_issues: {
+    owner: 'billing',
+    personal: {},
+    other: ['issue_key', 'source_type', 'source_id', 'issue', 'issue_day', 'period_key', 'posting_period_key', 'family_id', 'currency', 'amount',
+      'status', 'accepted', 'version', 'refreshed_at', 'created_at', 'created_by', 'updated_at', 'updated_by'],
+  },
   refund_approval_cancellations: { owner: 'billing', personal: {}, appendOnly: true, other: ['approval_id', 'reason', 'cancelled_by', 'cancelled_at'] },
   refund_approvals: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'payment_id', 'amount', 'currency', 'reason_code', 'allocations_json', 'idempotency_key_hash', 'created_at', 'created_by', 'requester_actor','credit_lot_id'] },
   refunds: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'payment_id', 'amount', 'currency', 'reason_code', 'allocations_json', 'idempotency_key_hash', 'created_at', 'created_by', 'approval_id','credit_lot_id'] },
@@ -210,6 +232,8 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
       'rescheduled_to_id', 'makeup_of_id',
       // 0091: لينك اجتماع الحصة (بتاع الأكاديمية/المدرس) — مش بيانات أسرة. ظهوره في الـ API لأصحاب subscriptions.attendance بس.
       'join_url',
+      // 0175: تاريخ توليد الحصة بأثر رجعي — وقت، مش بيانات شخصية.
+      'backfilled_at',
     ],
   },
   // ===== المرحلة ٢ (أحمد، ٢٩ نوفمبر ٢٠٢٦) — المحادثات وتقرير التقدم والموافقات والمساعد (migration 0087).
@@ -242,7 +266,7 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
     other: [...BASE, 'family_id', 'kind', 'template_key', 'ref_id', 'dedupe_key', 'status', 'skip_reason', 'attempts', 'next_attempt_at', 'last_error', 'external_id', 'sent_at'],
   },
   portal_logins: { owner: 'portal', personal: {}, other: [...BASE, 'family_id', 'status', 'expires_at', 'sent_at', 'used_at', 'error', 'portal_auth_version'] },
-  portal_sessions: { owner: 'portal', personal: {}, other: [...BASE, 'family_id', 'token_hash', 'expires_at', 'revoked_at', 'portal_auth_version'] },
+  portal_sessions: { owner: 'portal', personal: {}, other: [...BASE, 'family_id', 'token_hash', 'expires_at', 'revoked_at', 'portal_auth_version', 'login_id'] },
   whatsapp_windows: {
     // cache مشتق من message_log (تواريخ بس).
     owner: 'conversations',
@@ -255,12 +279,15 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
     other: [...BASE, 'broadcast_id', 'family_id', 'status', 'skip_reason', 'message_id'],
   },
   progress_reports: {
-    // ملاحظات المدرس نص حر ← شخصي. الحفظ والتقييم بيفضلوا للتقارير.
+    // نصوص المدرس والمشرف الحرة ← شخصية (ملاحظات، نقاط تحتاج دعم، خطة الشهر الجاي، سبب التصحيح).
+    // الحفظ والتقييم والحالتين والأرقام المسحوبة من الحصص بيفضلوا للتقارير.
     owner: 'subscriptions',
-    personal: { teacher_notes: R },
+    personal: { teacher_notes: R, support_points: R, next_month_plan: R, correction_reason: R },
     other: [
       ...BASE, 'subscription_id', 'family_id', 'child_id', 'teacher_id', 'month', 'memorized_from', 'memorized_to', 'level_key', 'rating', 'surah_completed',
-      'status', 'submitted_at', 'reviewed_by', 'reviewed_at', 'sent_to_parent_at', 'sent_by', 'message_id',
+      'attendance_json', 'metrics_json', 'content_state', 'send_state', 'approved_by', 'approved_at', 'send_error',
+      'submitted_at', 'reviewed_by', 'reviewed_at', 'sent_to_parent_at', 'sent_by', 'message_id',
+      'version', 'supersedes_id', 'superseded_by_id',
     ],
   },
   referral_asks: {
@@ -294,11 +321,11 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
     other: [...BASE, 'teacher_id', 'weekday', 'start_local', 'end_local', 'tz'],
   },
   teacher_suspensions: {
-    // H-03: سجل تعليق الطوارئ على الحساب (append-only) — مفيش نص حر.
+    // H-03: سجل تعليق الطوارئ (append-only) — الملاحظة نص حر بيكتبه الموظف، فهي بيانات شخصية بتتمسح عند الإخفاء.
     owner: 'teachers',
     subject: 'teacher',
-    personal: {},
-    other: [...BASE, 'teacher_id', 'user_id', 'suspended_at', 'lifted_at'],
+    personal: { note: { cleared: 'null', guarded: true } },
+    other: [...BASE, 'teacher_id', 'user_id', 'suspended_at', 'lifted_at', 'reason_key', 'actor'],
   },
   teacher_rates: {
     // مالي مش شخصي — محمي بالصلاحيات (payroll.read: الإدارة + المدرس لنفسه بس).

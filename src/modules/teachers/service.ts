@@ -8,6 +8,7 @@ import { ApiError, type Authorization } from '../../contracts/api';
 import type { Tx } from '../../contracts/module';
 import { CURRENCIES } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
+import { strayQueryParam } from '../../shared/query-params';
 import { addDays, canonicalZone, isIanaZone, isIsoDate, isLocalTime, localDate } from '../../shared/time';
 import { bookedSnapshot, upcomingBookedTrials, UPCOMING_BOOKED_SNAPSHOT_SQL } from '../trials/queries';
 import { heldMinutesForTeacher, lessonsSnapshot, reservingRecurring, TEACHER_RESERVING_SNAPSHOT_SQL, upcomingLessons, UPCOMING_LESSONS_SNAPSHOT_SQL } from '../subscriptions/queries';
@@ -15,9 +16,10 @@ import { fromRange, occurrencesIn, offsetRegimes, outsideAvailability, transitio
 import { assertNoAssignments } from '../../worker/teacher-assignments';
 import { authorize } from '../../worker/rbac';
 import { ACTIVE_USER_WITH_ROLE_SQL } from '../core/queries';
-import { scopeFor } from '../../contracts/permissions';
+import { effectiveScope } from '../../contracts/effective-grants';
 import { validJoinUrl } from '../subscriptions/keys';
 import { bool, expected, fail, has, keyList, minutes, oneOf, queueTeacher, teacherUser, text, zone } from './create-ops';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { canonicalFamilyId, getFamilyScoped } from '../families/queries';
 import { DEFAULT_AVAILABILITY_TZ, GENDER_KEYS, LANGUAGE_KEYS, OCCURRENCES_DEFAULT_DAYS, OCCURRENCES_MAX_DAYS, SUBJECT_KEYS, SUSPEND_REASON_KEYS } from './keys';
 import {
@@ -41,9 +43,9 @@ async function commit(tx: Tx): Promise<void> {
     await tx.commit();
   } catch (e) {
     const msg = String((e as Error)?.message ?? e);
-    if (/UNIQUE constraint failed: teachers\.user_id/i.test(msg)) throw new ApiError('conflict', 'this user is already linked to a teacher');
-    if (/UNIQUE constraint failed: teacher_rates/i.test(msg)) throw new ApiError('conflict', 'a rate already starts on this date for this currency');
-    if (/UNIQUE constraint failed/i.test(msg)) throw new ApiError('conflict', 'duplicate record');
+    if (/UNIQUE constraint failed: teachers\.user_id/i.test(msg)) throw new ApiError('conflict', REASON_TEXT.teacher_user_already_linked, 'teacher_user_already_linked');
+    if (/UNIQUE constraint failed: teacher_rates/i.test(msg)) throw new ApiError('conflict', REASON_TEXT.teacher_rate_exists, 'teacher_rate_exists');
+    if (/UNIQUE constraint failed/i.test(msg)) throw new ApiError('conflict', REASON_TEXT.duplicate_record, 'duplicate_record');
     throw e;
   }
 }
@@ -82,12 +84,14 @@ export async function listTeachers(ctx: Ctx, q: { active?: string; name?: string
   return { teachers: results.map(teacherView) };
 }
 
-const canSeeJoinUrl = (auth: Authorization) =>
-  auth.principal.kind === 'user' ? scopeFor(auth.principal.role, 'subscriptions.attendance') !== null : auth.principal.scopes.includes('subscriptions.attendance');
+const canSeeJoinUrl=(auth:Authorization,t:TeacherRow)=>{
+  const scope=effectiveScope(auth.principal,'subscriptions.attendance');
+  return scope==='all'||(scope==='own'&&auth.principal.kind==='user'&&auth.principal.role==='teacher'&&t.user_id===auth.principal.userId&&t.active===1);
+};
 
 export async function getProfile(ctx: Ctx, id: string) {
   const t = await getTeacherScoped(ctx.db, ctx.auth, id);
-  return { teacher: teacherView(t), availability: (await availabilityOf(ctx.db, id)).map(slotView), ...(canSeeJoinUrl(ctx.auth) ? { default_join_url: t.default_join_url ?? null } : {}) };
+  return { teacher: teacherView(t), availability: (await availabilityOf(ctx.db, id)).map(slotView), ...(canSeeJoinUrl(ctx.auth,t) ? { default_join_url: t.default_join_url ?? null } : {}) };
 }
 
 /** 0092 — الرابط الافتراضي لحصص المدرس: المدرس لنفسه (own)، والتنسيق والإدارة (all) — نفس صلاحية الإتاحة. */
@@ -133,6 +137,9 @@ async function clientZone(ctx: Ctx, q: { client_tz?: string; family_id?: string 
 
 /** الإتاحة كمواعيد فعلية لكل تاريخ، بتوقيت مصر + توقيت العميل جنب بعض. */
 export async function getOccurrences(ctx: Ctx, id: string, q: { from?: string; days?: string; client_tz?: string; family_id?: string }) {
+  // البارامتر الغريب بيترفض بالاسم (قرار المالك ٨ ديسمبر ٢٠٢٦: فلتر بيتجاهل بصمت = أرقام مش مفلترة).
+  const stray = strayQueryParam(q as Record<string, unknown>, ['from', 'days', 'client_tz', 'family_id']);
+  if (stray) throw new ApiError('validation', REASON_TEXT.query_param_unsupported, 'query_param_unsupported', stray);
   const t = await getTeacherScoped(ctx.db, ctx.auth, id);
   if (!isIsoDate(q.from)) fail('from must be YYYY-MM-DD');
   const days = q.days === undefined ? OCCURRENCES_DEFAULT_DAYS : Number(q.days);
@@ -154,7 +161,7 @@ export async function updateTeacher(ctx: Ctx, id: string, input: Input) {
   const { db, tx, auth, now } = ctx;
   const before = await getTeacherScoped(db, auth, id);
   const exp = expected(input.expected_updated_at);
-  if (exp !== before.updated_at) throw new ApiError('conflict', 'teacher changed since you loaded it; reload');
+  if (exp !== before.updated_at) throw new ApiError('conflict', 'teacher changed since you loaded it; reload', 'record_changed');
 
   const set: Record<string, unknown> = {};
   if (has(input, 'user_id')) set.user_id = await teacherUser(db, input.user_id);
@@ -176,7 +183,7 @@ export async function updateTeacher(ctx: Ctx, id: string, input: Input) {
   // (لحد قرار صريح). الجلسات القديمة ميتة في كل الأحوال (لازم دخول جديد).
   const liftUser = (fields.includes('user_id') ? set.user_id : before.user_id) as string | null;
   if (fields.includes('active') && set.active === 1 && liftUser) {
-    tx.run(`UPDATE teacher_suspensions SET lifted_at = ?3, updated_at = ?3 WHERE teacher_id = ?1 AND user_id = ?2 AND lifted_at IS NULL`, [id, liftUser, now.toISOString()], {
+    tx.run(`UPDATE teacher_suspensions SET lifted_at = ?3, updated_at = ?3 WHERE teacher_id = ?1 AND lifted_at IS NULL AND (user_id = ?2 OR (user_id IS NULL AND ?2 IS NULL))`, [id, liftUser, now.toISOString()], {
       entity: 'teacher_suspensions', entityId: id, action: 'lift', after: { teacher_id: id, user_id: liftUser },
     });
   }
@@ -275,7 +282,7 @@ async function checkSlots(db: D1Database, tx: Tx, teacherId: string, slots: Slot
 async function availabilityWriter(db: D1Database, tx: Tx, auth: Authorization, teacherId: string): Promise<void> {
   const t = await getTeacherScoped(db, auth, teacherId);
   if (auth.scope !== 'own') return;
-  if (t.active !== 1) throw new ApiError('forbidden', 'teacher profile is inactive');
+  if (t.active !== 1) throw new ApiError('forbidden', 'teacher profile is inactive', 'teacher_unavailable');
   tx.assert(OWN_ACTIVE_TEACHER_SQL, [teacherId, (auth.principal as { userId: string }).userId]);
 }
 
@@ -327,6 +334,11 @@ async function protectBookings(
     throw new ApiError(
       'conflict',
       `affected_trials=${outTrials} affected_lessons=${outLessons} affected_schedules=${outSet.size}: bookings would fall outside availability; reschedule, cancel or move them first`,
+      'teacher_unavailable',
+      undefined,
+      undefined,
+      undefined,
+      { trials: outTrials, lessons: outLessons, schedules: outSet.size },
     );
   }
 }
@@ -346,12 +358,35 @@ async function protectAssignments(db: D1Database, tx: Tx, teacherId: string, now
  * في core + سطر teacher_suspensions)؛ الحدث teacher.suspended ← core بيلغي الجلسات نفسها (auth_version — تنضيف)، وtasks بتعمل
  * مهمة إعادة توزيع واحدة للتنسيق.
  */
+/** سجل تعليق الطوارئ للمدرس: السبب والملاحظة ومين عمله وامتى.
+ *  المصدر: teacher_suspensions (سطر لكل تعليق، مربوط بحساب أو لأ). السجلات القديمة اللي اتكتبت قبل 0170
+ *  ملهاش سبب في الجدول، فبنكمّلها من audit_log. صلاحية teachers.write بنطاق كامل: بيانات إدارية حساسة. */
+export async function listTeacherSuspensions(ctx: Ctx, id: string) {
+  const { db, auth } = ctx;
+  const p = auth.principal;
+  if (p.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin') || auth.scope !== 'all') throw new ApiError('forbidden', 'owner or admin required');
+  await getTeacherScoped(db, auth, id);
+  const rows = (await db.prepare("SELECT s.id, s.user_id, s.suspended_at, s.lifted_at, s.reason_key, s.note, s.actor, u.name AS actor_name FROM teacher_suspensions s LEFT JOIN users u ON u.id = substr(s.actor, 6) WHERE s.teacher_id = ?1 AND s.deleted_at IS NULL ORDER BY s.suspended_at DESC LIMIT 50").bind(id).all()).results as { id: string; user_id: string | null; suspended_at: string; lifted_at: string | null; reason_key: string | null; note: string | null; actor: string | null; actor_name: string | null }[];
+  // مطابقة بالثانية: سطر الجدول والـaudit بيتكتبوا في نفس اللحظة، لكن ممكن يختلفوا في أجزاء الثانية.
+  const known = new Set(rows.map((r) => r.suspended_at.slice(0, 19)));
+  const legacy = (await db.prepare("SELECT a.id, a.at, a.actor, a.after_json, u.name AS actor_name FROM audit_log a LEFT JOIN users u ON u.id = substr(a.actor, 6) WHERE a.entity='teachers' AND a.entity_id=?1 AND a.action='emergency_suspend' ORDER BY a.at DESC LIMIT 50").bind(id).all()).results as { id: string; at: string; actor: string; after_json: string | null; actor_name: string | null }[];
+  const out = rows.map((r) => ({ id: r.id, at: r.suspended_at, lifted_at: r.lifted_at, actor_name: r.actor_name, reason_key: r.reason_key, note: r.note, linked_account: r.user_id !== null, legacy: false }));
+  for (const r of legacy) {
+    if (known.has(r.at.slice(0, 19))) continue;
+    let a: Record<string, unknown> = {};
+    try { a = r.after_json ? JSON.parse(r.after_json) as Record<string, unknown> : {}; } catch { a = {}; }
+    out.push({ id: r.id, at: r.at, lifted_at: null, actor_name: r.actor_name, reason_key: typeof a.reason_key === 'string' ? a.reason_key : null, note: typeof a.note === 'string' ? a.note : null, linked_account: typeof a.user_id === 'string', legacy: true });
+  }
+  out.sort((x, y) => (x.at < y.at ? 1 : x.at > y.at ? -1 : 0));
+  return out;
+}
+
 export async function suspendTeacher(ctx: Ctx, id: string, input: Input) {
   const { db, tx, auth, now } = ctx;
   const before = await getTeacherScoped(db, auth, id);
   const exp = expected(input.expected_updated_at);
-  if (exp !== before.updated_at) throw new ApiError('conflict', 'teacher changed since you loaded it; reload');
-  if (before.active !== 1) throw new ApiError('conflict', 'teacher is already inactive');
+  if (exp !== before.updated_at) throw new ApiError('conflict', 'teacher changed since you loaded it; reload', 'record_changed');
+  if (before.active !== 1) throw new ApiError('conflict', 'teacher is already inactive', 'teacher_already_inactive');
   const reasonKey = oneOf(input.reason_key, SUSPEND_REASON_KEYS, 'reason_key');
   const note = text(input.note, 'note', 300);
   if (note.length < 5) throw new ApiError('validation', 'note must explain the reason (min 5 characters)');
@@ -362,12 +397,13 @@ export async function suspendTeacher(ctx: Ctx, id: string, input: Input) {
   tx.run(`UPDATE teachers SET active = 0, updated_at = ?2 WHERE id = ?1 AND updated_at = ?3`, [id, at, exp], {
     entity: 'teachers', entityId: id, action: 'emergency_suspend', before: { active: 1 }, after: { active: 0, reason_key: reasonKey, note, user_id: before.user_id },
   });
-  if (before.user_id) {
+  // كل تعليق بيسيب سطر — مربوط بحساب أو لأ — ومعاه السبب والملاحظة ومين عمله (المصدر الدائم للحقيقة).
+  {
     const sid = ulid();
     tx.run(
-      `INSERT INTO teacher_suspensions (id, teacher_id, user_id, suspended_at, created_at, created_by, updated_at) VALUES (?1, ?2, ?3, ?4, ?4, ?5, ?4)`,
-      [sid, id, before.user_id, at, tx.actor],
-      { entity: 'teacher_suspensions', entityId: sid, action: 'create', after: { teacher_id: id, user_id: before.user_id } },
+      `INSERT INTO teacher_suspensions (id, teacher_id, user_id, suspended_at, reason_key, note, actor, created_at, created_by, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?4, ?7, ?4)`,
+      [sid, id, before.user_id, at, reasonKey, note, tx.actor],
+      { entity: 'teacher_suspensions', entityId: sid, action: 'create', after: { teacher_id: id, user_id: before.user_id, reason_key: reasonKey } },
     );
   }
   tx.emit('teacher.suspended', { teacherId: id, userId: before.user_id, reasonKey, suspendedAt: at });
@@ -415,7 +451,7 @@ export async function updateAvailability(ctx: Ctx, teacherId: string, slotId: st
   await availabilityWriter(db, tx, auth, teacherId);
   const before = await slotOf(db, teacherId, slotId);
   const exp = expected(input.expected_updated_at);
-  if (exp !== before.updated_at) throw new ApiError('conflict', 'availability changed since you loaded it; reload');
+  if (exp !== before.updated_at) throw new ApiError('conflict', REASON_TEXT.record_changed, 'record_changed');
   const old: Slot = { weekday: before.weekday, start_local: before.start_local, end_local: before.end_local, tz: before.tz };
   const s = slotInput(input, old)[0]!; // التعديل سطر واحد بس (فترة عابرة لنص الليل = حذف + إضافة)
   const fields = (Object.keys(s) as (keyof Slot)[]).filter((k) => s[k] !== old[k]);
@@ -442,14 +478,17 @@ export async function removeAvailability(ctx: Ctx, teacherId: string, slotId: st
   const { db, tx, auth, now } = ctx;
   await availabilityWriter(db, tx, auth, teacherId);
   const before = await slotOf(db, teacherId, slotId);
-  const exp = expected(input.expected_updated_at);
-  if (exp !== before.updated_at) throw new ApiError('conflict', 'availability changed since you loaded it; reload');
+  // QA 7 ديسمبر 2026: الحذف من غير expected_updated_at مسموح (DELETE من غير body) — بنستخدم آخر نسخة مقروءة
+  // كشرط تفاؤلي، و`tx.expect` تحت بيمنع الكتابة لو الفترة اتغيّرت بين القراءة والكتابة. لو العميل بعت القيمة
+  // بنحترمها ونرفض بـ409. الحماية الحقيقية من حذف فترة محجوزة هي protectBookings تحت، مش شرط النسخة.
+  const exp = input.expected_updated_at === undefined ? before.updated_at : expected(input.expected_updated_at);
+  if (exp !== before.updated_at) throw new ApiError('conflict', REASON_TEXT.record_changed, 'record_changed');
   const at = now.toISOString();
   tx.expect('teacher_availability', slotId, exp);
   const current = await availabilityOf(db, teacherId);
   await protectBookings(db, tx, teacherId, current, current.filter((r) => r.id !== slotId), now);
   tx.run(`UPDATE teacher_availability SET deleted_at = ?2, updated_at = ?2 WHERE id = ?1 AND updated_at = ?3`, [slotId, at, exp], {
-    entity: 'teacher_availability', entityId: slotId, action: 'delete', before: slotView(before),
+    entity: 'teacher_availability', entityId: slotId, action: 'delete', before: slotView(before), after: { deleted_at: at, updated_at: at },
   });
   await commit(tx);
   return getProfile(ctx, teacherId);

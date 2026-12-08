@@ -1,6 +1,6 @@
 /* proposed by engineer, ChatGPT and Gemini; owners have NOT seen it */
 /* Mobile-first, scoped to the report; reuse gold/cream tokens and shared card/state styles. */
-.decision-screen { min-width: 0; max-width: 80rem; margin-inline: auto; line-height: 1.65; overflow-wrap: anywhere; }
+.decision-screen { min-width: 0; line-height: 1.65; overflow-wrap: anywhere; }
 .decision-screen .screen-heading > div { min-width: 0; }
 .decision-screen .screen-heading p, .decision-screen .hint { margin-block: .35rem; }
 .decision-period { overflow-wrap: anywhere; }
@@ -10,15 +10,13 @@
 .decision-metric, .decision-trials { min-width: 0; box-sizing: border-box; padding: 1rem; margin: 0; box-shadow: none; }
 .decision-metric h3, .decision-trials h3 { font-size: 1rem; line-height: 1.5; margin: 0; color: var(--ink); }
 .decision-value { font-size: clamp(1.35rem, 4vw, 1.85rem); font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; margin-block: .35rem; overflow-wrap: anywhere; }
-.decision-screen .screen-badge { font-size: .85rem; }
-.decision-screen button { min-height: 44px; }
 @media (min-width: 600px) { .decision-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 1050px) { .decision-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 /* proposed by engineer, ChatGPT and Gemini; owners have NOT seen it */
 /* Available headline cards stay unchanged. Native disclosure defaults closed at every width; no JS viewport or layout dependency. */
 .decision-available h4 { color: var(--ink); font-size: .9rem; margin: 0 0 .5rem; }
-.decision-unavailable { margin-block-start: .75rem; min-width: 0; border: 1px solid var(--gold-soft); border-radius: 12px; background: #fff; }
-.decision-unavailable > summary { box-sizing: border-box; min-height: 44px; padding: .65rem .8rem; color: var(--ink); font-size: .9rem; font-weight: 600; cursor: pointer; }
+.decision-unavailable { margin-block-start: .75rem; min-width: 0; border: 1px solid var(--gold-soft); border-radius: 12px; background: var(--c-surface); }
+.decision-unavailable > summary { box-sizing: border-box; padding: .65rem .8rem; color: var(--ink); font-size: .9rem; font-weight: 600; cursor: pointer; }
 .decision-unavailable > summary:focus-visible { outline: 2px solid var(--gold-dark); outline-offset: 3px; border-radius: 10px; }
 .decision-unavailable-list { min-width: 0; border-block-start: 1px solid var(--gold-soft); }
 /* Compact title/state row with a full-width reason on narrow screens; allow wrapping rather than clipping translated text. */
@@ -27,5 +25,6 @@
 .decision-metric--unavailable h3 { font-size: .85rem; font-weight: 600; }
 .decision-metric--unavailable .decision-value { font-size: .85rem; color: var(--muted); margin: 0; }
 .decision-screen .decision-metric--unavailable .hint { grid-column: 1 / -1; font-size: .8rem; margin: 0; }
-.decision-screen .decision-metric--unavailable .screen-badge { grid-column: 1 / -1; justify-self: start; font-size: .75rem; padding: .05rem .45rem; }
+/* باتش ج: موضع الشارة بس — التلوين والمقاس من الكومبوننت. */
+.decision-screen .decision-metric--unavailable .screen-badge { grid-column: 1 / -1; justify-self: start; }
 @media (min-width: 600px) { .decision-metric--unavailable { grid-template-columns: minmax(0, 1.2fr) auto minmax(0, 1fr); } .decision-screen .decision-metric--unavailable .hint { grid-column: auto; } }

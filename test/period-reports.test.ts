@@ -1,7 +1,7 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ROLES } from '../src/contracts/types';
+import { ROLES, STAGE_KEYS } from '../src/contracts/types';
 import { CAIRO_TZ, zonedToUtc } from '../src/shared/time';
 import { weeklyReport, monthlyReport, observedRatio, weeklyPeriod, monthlyPeriod } from '../src/modules/reports/period-reports';
 import { hoursReport, HoursReportLimitError } from '../src/modules/subscriptions/queries';
@@ -63,15 +63,28 @@ describe('T10-06 weekly report',()=>{
     expect(r.funnel).toMatchObject({basis:'event_date',entered:{trial_attended:2,paid:1,active:1,subscribed_unpaid:1},converted:1,summary_status:'available'});
     expect(r.event_flow_ratios.converted_per_attended).toEqual({numerator:1,denominator:2,percent:50,small_sample:true});
   });
-  it('never substitutes zero for a missing or stale summary',async()=>{
-    expect((await weeklyReport(ctx,{},now)).funnel.entered).toBeNull();
+  // العقد اتغيّر في 61be2bd1 (قرار أحمد ٧ ديسمبر ٢٠٢٦): التقرير بيحسب من نفس المصدر لحظيًا لو الملخص اليومي مش محسوب
+  // أو قديم، فحالة «مش متاح» (summary_status:'unavailable' وكل القيم null) مبقتش موجودة. التست ده بيتحقق من العقد
+  // الجديد: الملخص القديم بيتجاهل وأرقامه القديمة مش بتتعرض. مش تخفيف — الشرط القديم بقى مستحيل بالتصميم.
+  it('الملخص القديم بيتحسب لحظيًا — الأرقام القديمة مش بتتعرض و«مش متاح» مبقتش حالة',async()=>{
     await warmFunnel('2027-02-01','2027-02-08');
     expect((await weeklyReport(ctx,{},now)).funnel.converted).toBe(0);
     const f=(await createCard('+12125550103')).family.id;
     await history('weekly_late',f,'new_conversation','qualified',iso('2027-02-05'));
-    const stale=await weeklyReport(ctx,{},now);
-    expect(stale.funnel).toMatchObject({entered:null,converted:null,summary_status:'unavailable'});
-    expect(stale.event_flow_ratios.converted_per_attended.percent).toBeNull();
+    const fresh=await weeklyReport(ctx,{},now);
+    expect(fresh.funnel.summary_status).toBe('available');
+    expect(fresh.funnel.entered.qualified).toBe(1);
+    expect(fresh.event_flow_ratios.converted_per_attended.percent).toBeNull();
+  });
+  // شرط الأب ٧ ديسمبر ٢٠٢٦: «صفر حقيقي» و«مفيش بيانات» ميتلخبطوش. فترة مفيهاش ولا انتقال = أصفار صريحة مع
+  // summary_status:'available'، مش null ولا «مش متاح».
+  it('صفر حقيقي ≠ غياب بيانات: فترة بلا انتقالات = أصفار صريحة وحالة available',async()=>{
+    const r=await weeklyReport(ctx,{},now);
+    expect(r.funnel.summary_status).toBe('available');
+    expect(r.funnel.entered).toEqual({});
+    expect(r.funnel.converted).toBe(0);
+    expect(Object.values(r.funnel.samples.entered)).toEqual(STAGE_KEYS.map(()=>({count:0,small_sample:true})));
+    expect(r.event_flow_ratios.converted_per_attended.percent).toBeNull();
   });
   it.each([0,19,20])('marks a denominator of %i correctly',count=>{
     expect(observedRatio(0,count)).toEqual({numerator:0,denominator:count,percent:count===0?null:0,small_sample:count<20});

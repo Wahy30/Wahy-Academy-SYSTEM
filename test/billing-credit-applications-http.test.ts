@@ -5,7 +5,7 @@ import type { Principal } from '../src/contracts/api';
 import { authorize } from '../src/worker/rbac';
 import { TxImpl } from '../src/worker/tx';
 import { def } from '../src/modules/billing/module';
-import { record,type Ctx } from '../src/modules/billing/service';
+import { list as listBilling,record,type Ctx } from '../src/modules/billing/service';
 import { createInvoiceDraft,DISCOUNT_CAP_KEY,OWNER_DISCOUNT_CAP_KEY } from '../src/modules/billing/invoice-drafts';
 import { confirmInvoiceDraft,voidConfirmedInvoice,returnInvoiceToDraft,readConfirmedInvoicePayments } from '../src/modules/billing/invoice-lifecycle';
 import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
@@ -27,6 +27,7 @@ import { createCard,resetFamilies } from './support/families-harness';
 import { http,ok } from './support/finance-routes';
 import { historicalDuplicateFixture } from './support/accounting-historical-journal-fixture';
 import { REASON_TEXT } from '../src/shared/reason-text';
+import { recomputeAll } from '../src/modules/billing/reconciliation-issues-store';
 
 const at='2026-01-15T12:00:00.000Z',now=new Date(at);
 const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'},sales:Principal={kind:'user',userId:'u_sales',role:'sales'};
@@ -60,7 +61,7 @@ async function fixture(currency:'USD'|'EGP'='USD',phone='+12125550180'){
 const draft=async(body:unknown)=>(await createInvoiceDraft(ctx(admin),body)).draft_id;
 const confirm=(id:string,p:Principal=admin,db=env.DB)=>confirmInvoiceDraft(ctx(p,db),{draft_id:id});
 const correction=(id:string)=>({draft_id:id,reason_code:'correction'});
-const issues=async()=>(await reconcileLedger(ctx(),{limit:100,after:null})).issues;
+const issues=async()=>{await recomputeAll(env.DB);return (await reconcileLedger(ctx(),{limit:100,after:null})).issues;};
 const close=()=>changePeriodLock(ctx(),{period:'2026-01',action:'close',expected_version:0,expected_locked:false});
 async function pay(f:string,i:string,amount:number,currency='USD',duplicate_ack=false){
   return record(ctx(admin),{family_id:f,amount,currency,paid_at:at,idempotency_key:crypto.randomUUID(),allocations:[{invoice_id:i,amount}],...(duplicate_ack?{duplicate_ack:true}:{})});
@@ -159,4 +160,23 @@ describe('أرصدة الأسر — تطبيق رصيد على فاتورة عب
     expect((await r.json<{ error: { reason?: string } }>()).error.reason).toBe('duplicate_record');
     expect(await rows('credit_applications')).toEqual(stable);
   });
+});
+
+// عيب 00239 (7 ديسمبر 2026): «إشعار دائن» و«رصيد مطبّق» حاجتين مختلفتين، وكانوا في عمود واحد
+// اسمه «المخصوم بإشعار» — فإشعار ٥٠ كان بيتقال عليه إنه إشعار ١٥٠. القايمة والكشف بيرجّعوا الرقمين منفصلين.
+it('عيب 00239: الإشعار الدائن والرصيد المطبّق رقمين منفصلين في القايمة وفي كشف الأسرة', async () => {
+  const f = await surplus(), target = await secondInvoice(f);
+  await enable('credit_application'); await enable('credit_note');
+  const noteId = await note(target.i, 50);
+  await confirmCreditNote(ctx(owner), noteId);
+  await ok(await http('POST', '/billing/credit-applications', { role: 'owner', body: applicationInput(f.lot, target.i, 100) }));
+  const readCtx: Ctx = { db: env.DB, now, tx: undefined as never, auth: { principal: { kind: 'user', userId: 'u_admin', role: 'admin' }, permission: 'billing.read', scope: 'all' } as never };
+  const listed = (await listBilling(readCtx, 'invoices', { family_id: [f.f] })).rows as Record<string, unknown>[];
+  const row = listed.find(r => r.id === target.i)!;
+  expect(row).toMatchObject({ credit_note_amount: 50, credit_applied_amount: 100, paid_amount: 0, credited_amount: 150 });
+  expect(row.remaining).toBe((row.total as number) - 150);
+  const res = await http('GET', '/billing/families/' + f.f + '/statement', { role: 'owner' });
+  expect(res.status).toBe(200);
+  const inv = (await res.json<{ invoices: Record<string, unknown>[] }>()).invoices.find(i => i.id === target.i)!;
+  expect(inv).toMatchObject({ credit_note_amount: 50, credit_applied_amount: 100, cash: 0, credit: 150, allocated: 150 });
 });

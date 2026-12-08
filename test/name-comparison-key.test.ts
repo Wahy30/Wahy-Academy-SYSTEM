@@ -28,7 +28,8 @@ it('manual and imported teacher duplicates use the shared key without rewriting 
   const first=await create('Okapi Élan');expect(first.status).toBe(201);const id=first.json.teacher.id;
   const legacy='Okapi E\u0301lan';
   await env.DB.prepare('UPDATE teachers SET name=?2 WHERE id=?1').bind(id,legacy).run();
-  expect(await create('okapi élan')).toMatchObject({status:409,json:{error:{code:'conflict',message:'possible_duplicate'}}});
+  // قرار المالك 8 ديسمبر: الرسالة عربية، والإشارة في `reason`.
+  expect(await create('okapi élan')).toMatchObject({status:409,json:{error:{code:'conflict',reason:'possible_duplicate',message:'فيه سجل موجود بنفس البيانات. راجع الاسم أو الرقم قبل ما تحفظ.'}}});
   const session=await req('POST','/imports','admin',{});expect(session.status).toBe(201);
   const staged=await req('POST','/imports/'+session.json.id+'/teachers','admin',{row_number:1,cells:{...fields,name:'OKAPI ÉLAN'}});
   expect(staged.status).toBe(202);expect(await runJobBatch(env,frt,staged.json.job_id)).toBe('done');

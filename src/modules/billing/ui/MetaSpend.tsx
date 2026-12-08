@@ -1,11 +1,15 @@
+import { Panel, EmptyState, ErrorState, LoadingState, ltrIsolate, DateField, RefreshButton, ResumeAfterReview, ActionButton } from '../../../web/ui';
 import { useState, type FormEvent } from 'react';
 import { META_SPEND_MAX_DAYS, validMetaSpendPeriod, type MetaConnectionStatus, type MetaSpendPeriod } from '../../../contracts/meta-connection';
 import { api } from '../../../web/api';
-import { ErrorState, LoadingState } from '../../../web/components';
+import { WRITE_FAIL_STEPS } from '../../../shared/error-text';
 import { formatDate } from '../../../web/format';
 import { useMutation } from '../../../web/useMutation';
 import { useResource } from '../../../web/useResource';
-import { Money } from './parts';
+import { useToolbar } from '../../../web/shell/ControlPanel';
+import { Money } from '../../../shared/ui/MoneyView';
+import { TextField } from '../../../web/form';
+import { usePanelHistory } from '../../../web/use-panel-history';
 
 type SyncStatus = MetaConnectionStatus & {days: {date: string; spend: number}[]};
 type Snapshot = {date: string; requested_at: string; spend: number | null};
@@ -21,32 +25,34 @@ function MetaPeriodReport({connected}: {connected: boolean}) {
   const busy = report.resource.status === 'loading';
   const invalid = !!from && !!to && !validMetaSpendPeriod(from, to);
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function run() {
     if (!connected || busy || !validMetaSpendPeriod(from, to)) return;
     if (filters?.from === from && filters.to === to) report.reload();
     else setFilters({from, to});
   }
+  function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); run(); }
+  // سطر الفلتر في مكانه الواحد (شريط التحكم) زي باقي الشاشات؛ والزرار بقى type="button" لأنه بقى برة الـ<form>.
+  // Enter في خانة التاريخ لسه بيبعت: الهاندلر راكب على سطر الفلتر نفسه، فهو بيتنقل مع الشريط ويشتغل في الحالتين.
+  const filtersUi = <div className="inline-form" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); run(); } }}>
+      <DateField label="من تاريخ" required value={from} onChange={setFrom}/>
+      <DateField label="إلى تاريخ" required value={to} min={from || undefined} onChange={setTo}/>
+      <ActionButton shape="legacy" reasonVisible={false} className="primary-action" action={{ visible: true, allowed: !(!connected || busy || invalid || !from || !to) }} label={<>
+        {busy ? 'جارٍ جلب التقرير…' : 'عرض تقرير Meta'}
+      </>} onClick={run} />
+    </div>;
+  const inPanel = useToolbar({ filters: filtersUi }, JSON.stringify([from, to, connected, busy, invalid]));
 
   return <section aria-label="تقرير صرف Meta">
     <h4>صرف Meta خلال فترة</h4>
-    <form noValidate onSubmit={submit} className="billing-fields">
-      <label>من تاريخ<input type="date" dir="ltr" required value={from}
-        onChange={event => setFrom(event.target.value)}/></label>
-      <label>إلى تاريخ<input type="date" dir="ltr" required value={to} min={from || undefined}
-        onChange={event => setTo(event.target.value)}/></label>
-      <p className="hint">التاريخين محسوبين ضمن الفترة بتوقيت الحساب الإعلاني. الحد الأقصى {META_SPEND_MAX_DAYS} يوم.</p>
-      <button type="submit" className="primary-action" disabled={!connected || busy || invalid || !from || !to}>
-        {busy ? 'جاري جلب التقرير…' : 'عرض تقرير Meta'}
-      </button>
-    </form>
+    {inPanel ? null : <form noValidate onSubmit={submit}>{filtersUi}</form>}
+    <p className="hint">التاريخين محسوبين ضمن الفترة بتوقيت الحساب الإعلاني. الحد الأقصى {META_SPEND_MAX_DAYS} يوم.</p>
     {invalid && <p role="alert">اختار فترة صحيحة بحد أقصى {META_SPEND_MAX_DAYS} يوم.</p>}
     {report.resource.status === 'error' && (report.resource.code === 'validation'
       ? <p role="alert">راجع التواريخ. نهاية الفترة لازم تكون في يوم الحساب الحالي أو قبله.</p>
-      : <ErrorState message="تعذر جلب تقرير الفترة من Meta." retry={report.reload}/>)}
+      : <ErrorState message="تقرير الفترة ما وصلش من Meta. راجع حالة ربط Meta في الإعدادات وجرّب تاني." retry={report.reload}/>)}
     {data && <>
       <div className="expense-total" role="status">
-        <span>{formatDate(data.from, '') && formatDate(data.to, '') ? <>الإنفاق المتاح من {formatDate(data.from)} إلى {formatDate(data.to)}</> : 'الإنفاق المتاح'}</span>
+        <span>{formatDate(data.from, '') && formatDate(data.to, '') ? <>الإنفاق المتاح من {ltrIsolate(formatDate(data.from))} إلى {ltrIsolate(formatDate(data.to))}</> : 'الإنفاق المتاح'}</span>
         {data.total_minor === null ? <span>Meta ما رجّعتش أرقام صرف للفترة دي.</span> :
           <Money amount={data.total_minor} currency="USD"/>}
       </div>
@@ -54,9 +60,9 @@ function MetaPeriodReport({connected}: {connected: boolean}) {
         اخترت {formatDate(data.requested_to)}. حساب Meta لسه في يوم {formatDate(data.to)}، فالتقرير لحد اليوم ده.
       </p>}
       {data.to === data.account_today && <p className="hint">الفترة تشمل اليوم الجاري. رقمه تقديري وقابل للتحديث.</p>}
-      {data.days.some(day => day.spend === null) && <p className="hint">الأيام اللي Meta ما رجّعتش لها بيانات تظهر «غير متاح».</p>}
+      {data.days.some(day => day.spend === null) && <p className="hint">الأيام اللي Meta ما رجّعتش لها بيانات تظهر «مش متاح».</p>}
       <dl className="expense-values">{data.days.map(day =>
-        <div key={day.date}><dt>{formatDate(day.date)}</dt><dd>{day.spend === null ? 'غير متاح' :
+        <div key={day.date}><dt>{formatDate(day.date)}</dt><dd>{day.spend === null ? 'مش متاح' :
           <Money amount={day.spend} currency="USD"/>}</dd></div>
       )}</dl>
     </>}
@@ -76,27 +82,26 @@ export function MetaSpend() {
   const enabled = data?.connection_status === 'connected' &&
     !['deployment pending', 'blocked: accounting cutover'].includes(data.pull_status);
 
-  return <section className="billing-panel">
+  return <Panel variant="billing" >
     <header className="billing-panel-heading">
       <h3>الصرف المسحوب من Meta</h3>
       <p>الحساب الدولاري. السحب اليومي يحفظ الصرف عن اليوم المكتمل بتوقيت الحساب الإعلاني.</p>
     </header>
     {sync.resource.status === 'loading' && <LoadingState/>}
-    {sync.resource.status === 'error' && <ErrorState message={sync.resource.message} retry={sync.reload}/>}
+    {sync.resource.status === 'error' && <ErrorState code={sync.resource.code} read network={sync.resource.network} retry={sync.reload}/>}
     {data && <>
-      {!enabled && <p>السحب غير متاح حاليًا. راجع حالة ربط Meta في الإعدادات.</p>}
+      {!enabled && <p>السحب مش متاح حاليًا. راجع حالة ربط Meta في الإعدادات.</p>}
       <div className="screen-actions">
-        <button type="button" className="primary-action" disabled={!enabled || snapshot.resource.status === 'loading'}
-          onClick={() => setRequest(value => value + 1)}>
-          {snapshot.resource.status === 'loading' ? 'جاري السحب…' : 'اسحب الآن'}
-        </button>
-        <button type="button" className="billing-secondary" onClick={sync.reload}>تحديث السجل اليومي</button>
+        <ActionButton shape="legacy" reasonVisible={false} className="primary-action" action={{ visible: true, allowed: !(!enabled || snapshot.resource.status === 'loading') }} label={<>
+          {snapshot.resource.status === 'loading' ? 'جارٍ السحب…' : 'اسحب الآن'}
+        </>} onClick={() => setRequest(value => value + 1)} />
+        <RefreshButton onClick={sync.reload} target="السجل اليومي" variant="secondary" />
       </div>
       <p className="hint">صرف اليوم الجاري تقديري حسب أحدث أرقام متاحة من Meta وقد يتأخر تحديثه. يظهر هنا لحين إغلاق اليوم.</p>
-      {snapshot.resource.status === 'error' && <ErrorState message="تعذر جلب صرف اليوم الجاري من Meta." retry={snapshot.reload}/>}
+      {snapshot.resource.status === 'error' && <ErrorState message="صرف النهارده ما وصلش من Meta. راجع حالة ربط Meta في الإعدادات وجرّب بعد شوية." retry={snapshot.reload}/>}
       {snapshot.resource.status === 'ready' && <div role="status" className="expense-total">
         <span>صرف اليوم الجاري · {formatDate(snapshot.resource.data.date)}</span>
-        {snapshot.resource.data.spend === null ? <span>لا توجد بيانات متاحة لهذا اليوم بعد.</span> :
+        {snapshot.resource.data.spend === null ? <EmptyState as="span" className="" message={`مفيش بيانات متاحة لهذا اليوم بعد.`} /> :
           <Money amount={snapshot.resource.data.spend} currency="USD"/>}
         <span>وقت الطلب {new Date(snapshot.resource.data.requested_at).toLocaleTimeString('ar-EG', {
           timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit',
@@ -106,16 +111,17 @@ export function MetaSpend() {
       <h4>الأيام المكتملة</h4>
       {data.days.length ? <dl className="expense-values">{data.days.map(day =>
         <div key={day.date}><dt>{formatDate(day.date)}</dt><dd><Money amount={day.spend} currency="USD"/></dd></div>
-      )}</dl> : <p>لسه مفيش صرف محفوظ من السحب اليومي.</p>}
+      )}</dl> : <EmptyState className="" message={`لسه مفيش صرف محفوظ من السحب اليومي.`} />}
     </>}
-  </section>;
+  </Panel>;
 }
 
 export function AddManualAdAccount({onAdded, reload}: {
   onAdded: (id: string) => void;
   reload: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  // 8 ديسمبر 2026: فورم إضافة الحساب الإعلاني بيدخل الهيستوري، فالرجوع بيقفله بدل ما يطلّع من الشاشة.
+  const addForm = usePanelHistory<string>(), open = addForm.open !== null;
   const [id, setId] = useState('');
   const mutation = useMutation();
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -127,27 +133,22 @@ export function AddManualAdAccount({onAdded, reload}: {
     ));
     if (result.status === 'success') {
       onAdded(result.data.account_id);
-      setOpen(false);
+      addForm.closePanel();
       setId('');
     }
     if (result.status === 'uncertain' || result.status === 'error' && result.code === 'conflict') reload();
   }
   return <div>
-    <button type="button" className="billing-secondary" aria-expanded={open} disabled={mutation.pending}
-      onClick={() => setOpen(value => !value)}>إضافة حساب إعلاني</button>
+    <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(mutation.pending) }} className="billing-secondary" aria-expanded={open} onClick={() => (open ? addForm.closePanel() : addForm.openPanel('add'))} label={<>إضافة حساب إعلاني</>} />
     {open && <form noValidate onSubmit={save} className="billing-fields">
-      <label>معرّف حساب Meta المصري
-        <input dir="ltr" inputMode="numeric" maxLength={36} required value={id}
-          pattern="(act_)?[0-9٠-٩]{8,32}" onChange={event => setId(event.target.value)} disabled={mutation.pending}/>
-      </label>
+      <TextField label="معرّف حساب Meta المصري" dir="ltr" inputMode="numeric" maxLength={36} required pattern="(act_)?[0-9٠-٩]{8,32}"
+        value={id} onChange={setId} disabled={mutation.pending} reason={mutation.pending?'جاري التسجيل — استنى لحد ما يخلص.':null} />
       <p>العملة جنيه مصري (EGP). تقدر تسجّل الصرف يدويًا بعد حفظ الحساب.</p>
-      <button type="submit" className="primary-action" disabled={mutation.pending || mutation.uncertain}>
-        {mutation.pending ? 'جاري الحفظ…' : 'حفظ الحساب'}
-      </button>
-      {mutation.message && <p role="alert">{mutation.message}</p>}
-      {mutation.uncertain && <button type="button" className="billing-secondary" onClick={mutation.resetAfterReview}>
-        راجعت قائمة الحسابات
-      </button>}
+      <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(mutation.pending || mutation.uncertain) }} type="submit" className="primary-action" label={<>
+        {mutation.pending ? 'جارٍ الحفظ…' : 'حفظ الحساب'}
+      </>} />
+      {mutation.message && <ErrorState cause={mutation.message} fixSteps={WRITE_FAIL_STEPS} />}
+      {mutation.uncertain && <ResumeAfterReview kind="retry" detail="قائمة الحسابات" onResume={mutation.resetAfterReview}/>}
     </form>}
   </div>;
 }

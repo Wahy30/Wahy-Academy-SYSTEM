@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me, Role } from '../api';
 import { canOpenPage } from '../access';
+import { pickDay } from './date-picker-helpers';
 import { LedgerTreasury } from '../../modules/billing/ui/LedgerTreasury';
 import { isUlid } from '../../shared/ulid';
 const me = (role: Role): Me => ({ user: { id: 'fictional-' + role, name: 'تجريبي', username: 'fake', role, totp_enabled: true, mfa_required: true }, permissions: ['billing.read', 'billing.recordPayment', 'account.self'], scopes: { 'billing.read': 'all', 'billing.recordPayment': 'all' } } as unknown as Me);
@@ -25,12 +26,27 @@ describe('ledger treasury screen', () => {
     const fetch = vi.fn(async (u: string, init?: RequestInit) => init?.method === 'POST' ? json({ journal_id: 'j' }) : json(String(u).includes('reconciliations') ? { period: '2026-12', accounts: [{ account_id: 'la_bank', label: 'بنك', currency: 'EGP', ledger_balance: 12500, check: { statement_balance: 12000, difference: -500, reconciled: false, checked_at: '2026-12-01T10:00:00.000Z', stale: false } }] } : String(u).includes('opening') ? { opening_date: '2026-12-01', balances: [{ account_id: 'la_bank', currency: 'EGP', amount: 12500 }] } : accts)); vi.stubGlobal('fetch', fetch);
     await act(async () => root.render(<LedgerTreasury me={me('owner')} />));
     expect(host.textContent).toContain('بنك'); expect(host.textContent).toContain('فيه فرق');
+    const openings=host.querySelector('table[aria-label="الأرصدة الافتتاحية"]')!,recon=host.querySelector('table[aria-label="المطابقة الشهرية"]')!;expect(openings.querySelectorAll('th[scope="col"]')).toHaveLength(2);expect(openings.querySelectorAll('tbody td[dir="ltr"]')).toHaveLength(1);expect(recon.querySelectorAll('th[scope="col"]')).toHaveLength(5);expect(recon.querySelectorAll('tbody td[dir="ltr"]')).toHaveLength(3);
     const sel = (l: string) => host.querySelector(`section[aria-label="تحويل بين حسابين"] label:nth-of-type(${l}) select`)!;
     const btn = () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'تحويل') as HTMLButtonElement;
     const sec = host.querySelector('section[aria-label="تحويل بين حسابين"]')!;
-    await act(async () => { set(sel('1'), 'la_cash'); set(sel('2'), 'la_cash'); set(sec.querySelectorAll('input')[0]!, '40.5'); set(sec.querySelectorAll('input')[1]!, '2026-12-02'); });
+    // قبل أي إدخال: الزرار مقفول وبيقول ناقص إيه بدل ما يقف ساكت
+    expect(sec.textContent).toContain('الزرار هيتفتح لما تكمّل');
+    const dateTrig = () => sec.querySelector<HTMLButtonElement>('button[data-date-field]')!;
+    await act(async () => { set(sel('1'), 'la_cash'); set(sel('2'), 'la_cash'); set(sec.querySelectorAll('input')[0]!, '40.5'); });
     expect(btn().disabled).toBe(true);
+    // رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: حقل التاريخ بقى PICKER عربي (مش تقويم الجهاز) — بنفتح التقويم
+    // ونختار اليوم، والقيمة بتتخزن ISO. اللي بيتحرس هنا: إنه مسمّى «التاريخ»، وإن «نفس الحساب» بتقول السبب.
+    expect(dateTrig().getAttribute('aria-label')).toBe('التاريخ');
+    await pickDay(host, dateTrig(), '2026-12-02');
+    expect(btn().disabled).toBe(true);
+    expect(sec.textContent).toContain('اختار حسابين مختلفين');
     await act(async () => { set(sel('2'), 'la_bank'); });
+    expect(btn().disabled).toBe(false);
+    // مسح التاريخ بيرجّع الزرار يقفل تاني — مفيش خانة نصية تتكتب فيها تاريخ مستحيل خلاص.
+    await act(async () => { sec.querySelector<HTMLButtonElement>('.date-field-clear')!.click(); });
+    expect(btn().disabled).toBe(true);
+    await pickDay(host, dateTrig(), '2026-12-02');
     expect(btn().disabled).toBe(false);
     await act(async () => btn().click());
     const post = fetch.mock.calls.find((c) => c[1]?.method === 'POST')!; const b = JSON.parse(String(post[1]!.body));
@@ -49,7 +65,9 @@ describe('ledger treasury screen', () => {
     const sel = (l: string) => host.querySelector(`section[aria-label="تحويل بين حسابين"] label:nth-of-type(${l}) select`)!;
     const btn = () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'تحويل') as HTMLButtonElement;
     const sec = host.querySelector('section[aria-label="تحويل بين حسابين"]')!;
-    await act(async () => { set(sel('1'), 'la_cash'); set(sel('2'), 'la_bank'); set(sec.querySelectorAll('input')[0]!, '40.5'); set(sec.querySelectorAll('input')[1]!, '2026-12-02'); });
+    await act(async () => { set(sel('1'), 'la_cash'); set(sel('2'), 'la_bank'); set(sec.querySelectorAll('input')[0]!, '40.5'); });
+    // رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: تاريخ التحويل بقى من التقويم العربي.
+    await pickDay(host, sec.querySelector<HTMLButtonElement>('button[data-date-field]')!, '2026-12-02');
     await act(async () => btn().click()); // fails (network)
     await act(async () => btn().click()); // retry: same id
     const posts = fetch.mock.calls.filter((c) => c[1]?.method === 'POST');
@@ -68,7 +86,11 @@ describe('ledger treasury screen', () => {
     const fetch = vi.fn(async (u: string, init?: RequestInit) => init?.method === 'POST' ? json({ reconciled: true }) : json(String(u).includes('reconciliations') ? { period: '2026-12', accounts: [] } : String(u).includes('opening') ? { opening_date: '2026-12-01', balances: [] } : accts)); vi.stubGlobal('fetch', fetch);
     await act(async () => root.render(<LedgerTreasury me={me('owner')} />));
     const sec = host.querySelector('section[aria-label="المطابقة الشهرية"]')!;
-    await act(async () => { set(sec.querySelector('select')!, 'la_bank'); set(sec.querySelectorAll('input')[1]!, '0'); });
+    // منتقي الشهر بقى MonthField (سيلكتات) بدل input type=month، فبنختار الحقول بأسمائها مش بترتيبها.
+    // ٨ ديسمبر ٢٠٢٦: حقل «رصيد الكشف» بقى `TextField` — الليبل مابقاش بيلف الحقل، فبنوصل له بـ`label.control`.
+    const byLabel = (start: string) => [...sec.querySelectorAll('label')].find((l) => l.textContent?.startsWith(start))!;
+    const control = (start: string) => (byLabel(start).control ?? byLabel(start).querySelector('select,input'))!;
+    await act(async () => { set(control('الحساب'), 'la_bank'); set(control('رصيد الكشف'), '0'); });
     await act(async () => ([...sec.querySelectorAll('button')].find((b) => b.textContent === 'سجّل المطابقة') as HTMLButtonElement).click());
     const post = fetch.mock.calls.find((c) => c[1]?.method === 'POST')!;
     expect(post[0]).toBe('/api/billing/ledger/reconciliations');
@@ -102,7 +124,7 @@ describe('ledger treasury screen', () => {
     await act(async () => btn('معاينة')!.click());
     await act(async () => btn('تسجيل كل الصفوف')!.click());
     const text = host.textContent ?? '';
-    expect(text).toContain('1 صف جديد و1 صف كان مطبّق قبل كده — مفيش قيود مكررة.');
+    expect(text).toContain('1 صف جديد و1 صف كان مطبّق قبل كده، مفيش قيود مكررة.');
     expect(text).not.toContain('اتسجّلت الصفوف.');
   });
 
@@ -115,5 +137,65 @@ describe('ledger treasury screen', () => {
     await act(async () => root.render(<LedgerTreasury me={me('owner')} />));
     const cells = [...host.querySelectorAll('section[aria-label="المطابقة الشهرية"] tbody tr td:first-child')].map((c) => c.textContent);
     expect(cells).toEqual(['1020 البنك (EGP)', '1020 البنك (USD)']);
+  });
+});
+
+// QA 5 ديسمبر: رسالة الخطأ بتسمّي الخانة، والخانة نفسها بتاخد aria-invalid، ورسالة الـAPI المفصّلة بتظهر زي ما هي.
+describe('ledger treasury error contract', () => {
+  let host: HTMLDivElement, root: Root;
+  beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
+  afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
+  const base = (post: () => Response) => vi.fn(async (u: string, init?: RequestInit) => {
+    if (init?.method === 'POST') return post();
+    return json(String(u).includes('reconciliations') ? { period: '2026-12', accounts: [] } : String(u).includes('opening') ? { opening_date: '2026-12-01', balances: [] } : accts);
+  });
+  it('marks the payment-number field the server blamed with aria-invalid and shows its message', async () => {
+    vi.stubGlobal('fetch', base(() => new Response(JSON.stringify({ error: { code: 'validation', message: 'مفيش دفعة بالرقم ده. راجع رقم الدفعة من شاشة المدفوعات وجرّب تاني.', reason: 'payment_not_found', field: 'source_id' } }), { status: 400, headers: { 'content-type': 'application/json' } })));
+    await act(async () => root.render(<LedgerTreasury me={me('owner')} />));
+    const sec = host.querySelector('section[aria-label="ترحيل قيد ناقص"]')!;
+    const inputs = sec.querySelectorAll('input');
+    await act(async () => { set(inputs[0]!, 'PAY/2026/99999'); set(inputs[1]!, 'قيد ناقص'); });
+    await act(async () => ([...sec.querySelectorAll('button')].find((b) => b.textContent === 'ترحيل القيد') as HTMLButtonElement).click());
+    const alert = host.querySelector('[role="alert"]')!;
+    expect(alert.textContent).toContain('مفيش دفعة بالرقم ده');
+    expect(sec.querySelector('input[aria-invalid="true"]')).toBe(inputs[0]);
+    expect(sec.querySelectorAll('input[aria-invalid="true"]')).toHaveLength(1);
+  });
+  it('shows the API message that names the closed source instead of the generic dictionary line', async () => {
+    vi.stubGlobal('fetch', base(() => new Response(JSON.stringify({ error: { code: 'conflict', message: 'مصدر «رسوم البوابة» مقفول، فمينفعش تتسجل عليه حركة دلوقتي. افتحه من إدارة المصادر وبعدها جرّب تاني.', reason: 'ledger_source_switched_off' } }), { status: 409, headers: { 'content-type': 'application/json' } })));
+    await act(async () => root.render(<LedgerTreasury me={me('owner')} />));
+    const sec = host.querySelector('section[aria-label="رسوم البوابة"]')!;
+    const inputs = sec.querySelectorAll('input');
+    await act(async () => { set(inputs[0]!, 'PAY/2026/00100'); set(inputs[1]!, '5'); });
+    await act(async () => ([...sec.querySelectorAll('button')].find((b) => b.textContent === 'تسجيل الرسوم') as HTMLButtonElement).click());
+    const alert = host.querySelector('[role="alert"]')!;
+    expect(alert.textContent).toContain('مصدر «رسوم البوابة» مقفول');
+    expect(alert.textContent).not.toBe('مصدر اليومية اللي العملية دي محتاجه مقفول. افتحه من إدارة المصادر وبعدها جرّب تاني.');
+  });
+});
+
+// QA 5 ديسمبر (جيميناي): رقم دفعة بصيغة غلط كان الزرار بيفتح، والخطأ بيظهر بعد الإرسال بس.
+describe('payment number is checked before sending', () => {
+  let host: HTMLDivElement, root: Root;
+  beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
+  afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
+  it('marks the field, shows the reason and keeps both buttons off for PAY/2026/100', async () => {
+    const fetch = vi.fn(async (u: string, _init?: RequestInit) => json(String(u).includes('reconciliations') ? { period: '2026-12', accounts: [] } : String(u).includes('opening') ? { opening_date: '2026-12-01', balances: [] } : accts));
+    vi.stubGlobal('fetch', fetch);
+    await act(async () => root.render(<LedgerTreasury me={me('owner')} />));
+    const miss = host.querySelector('section[aria-label="ترحيل قيد ناقص"]')!;
+    const fees = host.querySelector('section[aria-label="رسوم البوابة"]')!;
+    await act(async () => { set(miss.querySelectorAll('input')[0]!, 'PAY/2026/100'); set(miss.querySelectorAll('input')[1]!, 'قيد ناقص'); set(fees.querySelectorAll('input')[0]!, 'PAY/2026/100'); set(fees.querySelectorAll('input')[1]!, '5'); });
+    for (const sec of [miss, fees]) {
+      expect(sec.querySelector('input[aria-invalid="true"]')).toBe(sec.querySelectorAll('input')[0]);
+      expect(sec.textContent).toContain('صيغة رقم الدفعة مش مقبولة');
+    }
+    expect(([...miss.querySelectorAll('button')].find((b) => b.textContent === 'ترحيل القيد') as HTMLButtonElement).disabled).toBe(true);
+    expect(([...fees.querySelectorAll('button')].find((b) => b.textContent === 'تسجيل الرسوم') as HTMLButtonElement).disabled).toBe(true);
+    expect(fetch.mock.calls.filter((c) => c[1]?.method === 'POST')).toHaveLength(0);
+    // الصيغة الصحيحة بترجّع الزرار شغال وتشيل العلامة
+    await act(async () => { set(miss.querySelectorAll('input')[0]!, 'PAY/2026/00100'); });
+    expect(miss.querySelector('input[aria-invalid="true"]')).toBeNull();
+    expect(([...miss.querySelectorAll('button')].find((b) => b.textContent === 'ترحيل القيد') as HTMLButtonElement).disabled).toBe(false);
   });
 });

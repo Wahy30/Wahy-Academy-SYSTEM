@@ -15,7 +15,9 @@ export const ORIGIN = 'https://wahy.test';
 /** x-test-role: <role> ← مستخدم · x-test-token: perm1,perm2 ← service token. */
 export async function fakeResolver(req: Request): Promise<Principal | null> {
   const role = req.headers.get('x-test-role');
-  if (role) return { kind: 'user', userId: `u_${role}`, role: role as Role };
+  // 8 ديسمبر 2026: بعض المسارات (المرتجع) بتطلب ٣ أشخاص مختلفين، فالتست محتاج يحدّد المستخدم نفسه مش الدور بس.
+  const explicitUser = req.headers.get('x-test-user');
+  if (role) return { kind: 'user', userId: explicitUser ?? `u_${role}`, role: role as Role };
   const tok = req.headers.get('x-test-token');
   if (tok !== null) return { kind: 'service', tokenId: 't_test', scopes: tok.split(',').filter(Boolean) as Permission[] };
   return null;
@@ -134,11 +136,12 @@ export async function resetTables() {
   );
 }
 
-export async function call(rt: Runtime, method: string, path: string, opts: { role?: Role; token?: string; body?: unknown; origin?: string | null; headers?: Record<string, string>; envOverride?: Partial<Env> } = {}) {
+export async function call(rt: Runtime, method: string, path: string, opts: { role?: Role; user?: string; token?: string; body?: unknown; origin?: string | null; headers?: Record<string, string>; envOverride?: Partial<Env> } = {}) {
   const app = createApp(rt, { resolvePrincipal: fakeResolver });
   const headers = new Headers({ 'content-type': 'application/json' });
   for (const [k, v] of Object.entries(opts.headers ?? {})) headers.set(k, v);
   if (opts.role) headers.set('x-test-role', opts.role);
+  if (opts.user) headers.set('x-test-user', opts.user);
   if (opts.token !== undefined) headers.set('x-test-token', opts.token);
   const origin = opts.origin === undefined ? ORIGIN : opts.origin;
   if (origin !== null && method !== 'GET') headers.set('Origin', origin);

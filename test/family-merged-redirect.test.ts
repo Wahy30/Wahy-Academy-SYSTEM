@@ -5,7 +5,8 @@ import { ulid } from '../src/shared/ulid';
 import { createCard, req, resetFamilies } from './support/families-harness';
 
 beforeEach(resetFamilies);
-const notFound = { status: 404, json: { error: { code: 'not_found', message: 'family not found' } } };
+// ٨ ديسمبر ٢٠٢٦: الرسالة بقت عربية والنص التقني انتقل لـ`details.detail`.
+const notFound = { status: 404, json: { error: { code: 'not_found', message: 'السجل المطلوب مش موجود في النظام، يا إما اتمسح يا إما الرابط قديم. ارجع للقائمة وافتحه من هناك، ولو لسه مش لاقيه كلّم المسؤول.', details: { detail: 'family not found' } } } };
 const path = (id: string) => '/families/' + id;
 const getStamp = async (id: string) => (await env.DB.prepare('SELECT updated_at FROM families WHERE id=?1').bind(id).first<{updated_at:string}>())!.updated_at;
 
@@ -15,7 +16,9 @@ it.each(['u_sales', 'u_sales2'] as const)('real merge preserves family-read scop
   const s = await createCard('+12025550181', { assignee_id: assignee });
   const t = await createCard('+12025550182', { assignee_id: assignee === 'u_sales' ? 'u_sales2' : 'u_sales' });
   const source = s.family.id, target = t.family.id, missing = ulid();
-  const hint = { status: 404, json: { error: { code: 'not_found', message: 'family merged into '+target } } };
+  // ٨ ديسمبر ٢٠٢٦: الرسالة بقت عربية، ورقم الأسرة المدمجة انتقل من `message` لـ`details.detail`.
+  // ٨ ديسمبر ٢٠٢٦: السبب بقى كود (`family_merged`) ورقم الأسرة المدمجة بقى في `details.merged_into_family_id`.
+  const hint = { status: 404, json: { error: { code: 'not_found', message: REASON_TEXT.family_merged, reason: 'family_merged', details: { merged_into_family_id: target } } } };
   // قرار أحمد 4 Dec 2026: الجسم بيحمل نص السبب العربي، والصلاحية الداخلية بتتسجل في السجل بس.
 const forbidden = { status: 403, json: { error: { code: 'forbidden', message: REASON_TEXT.not_permitted, reason: 'not_permitted' } } };
   const own = assignee === 'u_sales';
@@ -40,3 +43,21 @@ const forbidden = { status: 403, json: { error: { code: 'forbidden', message: RE
   expect(await req('GET', path(target), 'teacher')).toEqual(forbidden);
   expect(await req('GET', path(missing), 'teacher')).toEqual(forbidden);
 }, 120000);
+
+// قرار ٧ ديسمبر ٢٠٢٦: دمج الأسر كان بيسيب أثر تقني بس (merge/merge_*) من غير سطر مفهوم، وعلى الكارت الهدف وحده.
+it('الدمج بيسيب سطر مفهوم في شاتر الأسرة الهدف والمصدر', async () => {
+  const s = await createCard('+12025550191', { assignee_id: 'u_sales' });
+  const t = await createCard('+12025550192', { assignee_id: 'u_sales' });
+  const source = s.family.id, target = t.family.id;
+  const merged = await req('POST', path(target) + '/merge', 'admin', { source_family_id: source, expected_updated_at: await getStamp(target), source_expected_updated_at: await getStamp(source) });
+  expect(merged.status).toBe(200);
+  const targetChatter = JSON.stringify((await req('GET', '/chatter/family/' + target, 'admin')).json);
+  expect(targetChatter).toContain('اتدمجت أسرة في الأسرة دي');
+  expect(targetChatter).toContain('أطفال اتنقلوا');
+  expect(targetChatter).toContain(source);
+  expect(targetChatter).toContain('الكارت المصدر اتقفل بعد الدمج');
+  // الكارت المصدر مقفول (404 بالتصميم)، فالسطر بيتحفظ في سجله ومش بيتقرا من شاشة — بيتأكد من الصف نفسه.
+  const sourceRow = await env.DB.prepare("SELECT body, meta_json FROM entity_messages WHERE entity_type = 'family' AND entity_id = ?1 AND kind = 'system'").bind(source).first<{ body: string; meta_json: string }>();
+  expect(sourceRow!.body).toContain('اتقفل');
+  expect(sourceRow!.meta_json).toContain(target);
+});

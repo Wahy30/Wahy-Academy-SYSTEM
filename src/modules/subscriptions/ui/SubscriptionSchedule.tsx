@@ -1,8 +1,18 @@
-import { DataTable, EmptyState } from '../../../web/components';
+import { Panel, EmptyState } from '../../../web/ui';
+import { ListView } from '../../../web/list/ListView';
 import type { Schedule } from './types';
 import { TimeSide } from './TimeSide';
 import { clock12Text } from '../../../web/format';
-const DAYS=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+import { WEEKDAYS as DAYS } from '../../../web/labels';
 export function SubscriptionSchedule({schedules}:{schedules:readonly Schedule[]}){
-  return <section className="card"><h3>الجدول الأسبوعي</h3><p className="hint">المواعيد المتكررة وأقرب موعد حسب الجدول، مش تأكيد إن الحصة اتولدت.</p>{!schedules.length?<EmptyState/>:<DataTable label="الجدول الأسبوعي"><thead><tr><th>اليوم</th><th>الوقت المحلي</th><th>توقيت الجدول</th><th>توقيت القاهرة</th></tr></thead><tbody>{schedules.map(s=><tr key={s.id}><td>{DAYS[s.weekday]}</td><td dir="ltr">{clock12Text(s.start_local)} ({s.tz})</td><td><TimeSide side={s.next.local}/></td><td><TimeSide side={s.next.cairo}/></td></tr>)}</tbody></DataTable>}</section>;
+  return <Panel>
+    <h3>الجدول الأسبوعي</h3>
+    <p className="hint">المواعيد المتكررة وأقرب موعد حسب الجدول، مش تأكيد إن الحصة اتولدت.</p>
+    <ListView label="الجدول الأسبوعي" rows={schedules} rowKey={slot=>slot.id} tableLayout="responsive" empty={<EmptyState/>} columns={[
+      { key: 'day', label: 'اليوم', render: slot => DAYS[slot.weekday] },
+      { key: 'start', label: 'الوقت المحلي', dir: 'ltr', render: slot => <>{clock12Text(slot.start_local)} ({slot.tz})</> },
+      { key: 'local', label: 'توقيت الجدول', render: slot => slot.next ? <TimeSide side={slot.next.local}/> : <EmptyState as="span" className="muted" message={`مفيش موعد جاي`} /> },
+      { key: 'cairo', label: 'توقيت القاهرة', render: slot => slot.next ? <TimeSide side={slot.next.cairo}/> : <span className="muted">غير متاح</span> },
+    ]}/>
+  </Panel>;
 }

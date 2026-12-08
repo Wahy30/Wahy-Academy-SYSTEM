@@ -83,3 +83,83 @@ export function languageLabel(v: string | null | undefined): string {
   if (v === 'en') return 'إنجليزي';
   return 'لغة أخرى';
 }
+
+/** UI copy shared by shell toolbars and their registered list screens. */
+export const controlPanelLabels = {
+  region: 'شريط التحكم',
+  breadcrumbs: 'مسار التنقل',
+  filterMenu: 'الفلاتر والتجميع',
+  filters: 'فلاتر',
+  grouping: 'تجميع حسب',
+  noGrouping: 'بدون تجميع',
+  activeFilters: 'الفلاتر النشطة',
+  removeFilter: (label: string) => `حذف فلتر ${label}`,
+  search: 'بحث',
+  view: 'طريقة العرض',
+  // أسماء طرق العرض زي أودو 19 (بند 3): قائمة / كانبان / نموذج — الأسماء دي هي اللي بتظهر في المبدّل وفي title الزرار.
+  views: { list: 'قائمة', kanban: 'كانبان', form: 'نموذج' },
+  pagination: 'التنقل بين الصفحات',
+  rangeWithTotal: (from: number, to: number, total: number) => `${from}-${to} من ${total}`,
+  // كلمة الوصل بين النطاق والإجمالي — عنصر مستقل عشان ترتيب العربي مايتقلبش
+  rangeSeparator: 'من',
+  noResults: 'مفيش نتائج',
+  previous: 'الصفحة السابقة',
+  next: 'الصفحة التالية',
+  exportVisible: 'تصدير الصفحة الظاهرة CSV',
+  exportEmpty: 'مفيش صفوف ظاهرة للتصدير بالفلاتر الحالية.',
+  refresh: 'تحديث',
+  refreshList: 'تحديث القائمة',
+  invoiceSearch: 'بحث برقم الفاتورة',
+  invoicePlaceholder: 'ابحث برقم الفاتورة…',
+  recordPayment: 'تسجيل دفعة',
+  requestPayment: 'طلب تسجيل دفعة',
+  settlementStatus: 'حالة السداد',
+  currency: 'العملة',
+  returnToDraft: 'إرجاع لمسودة',
+  // قرار 7 ديسمبر 2026: «مسددة جزئيًا» — نفس لفظ عمود التسوية والسجل والمطبوع.
+  invoiceFilters: { '': 'الكل', open: 'غير مسددة', partial: 'مسددة جزئيًا', paid: 'مسددة', draft: 'مسودات', void: 'ملغاة', review: 'مراجعة مطلوبة' },
+} as const;
+
+/** Weekly schedule convention: 0 = Sunday, 6 = Saturday; do not reorder persisted weekday keys. */
+export const WEEKDAYS = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'] as const;
+
+/** قاعدة المصطلحين (اعتماد المالك، ٨ ديسمبر ٢٠٢٦): الكلمتين مقصودتين ومش نسختين من بعض.
+ *  «غير متاح» = مفيش بيانات: قيمة مش موجودة في مخطط أو تقرير أو صورة فاتورة (بديل قيمة، مش حالة).
+ *  «مش متاح» = الكيان نفسه مش متاح: «مدرس مش متاح»، «الأسرة مش متاحة» — حالة في القايمة، مش غياب بيانات.
+ *  مايتوحدوش في كلمة واحدة: لو بقوا كلمة واحدة، الموظف بيقرا خانة فاضية على إنها بيانات ناقصة والعكس.
+ *  أي نص جديد بيدخل بعد كده يتبع القاعدة دي. */
+export const VALUE_UNAVAILABLE = 'غير متاح';
+export const ENTITY_UNAVAILABLE = 'مش متاح';
+
+/**
+ * الاسم اللي بيتعرض للبني آدم، والمعرّف اللي بيتكتب في أي تأكيد (٨ ديسمبر ٢٠٢٦ — عيب `@@@`، WAHY-QA-016).
+ *
+ * القاعدة كانت جوه `NameText` بس، وحوارات التأكيد في شاشة المستخدمين بتحط `u.name` خام، فحوار تعطيل حساب
+ * طلع «إيقاف حساب @@@» — يعني الأدمن مش عارف هو بيوقف مين. الحوار ده بيقفل حساب وكل جلساته،
+ * فالمعرّف لازم يكون فريد: الاسم لوحده مش كفاية (ممكن يبقى فيه حسابين «بدون اسم»).
+ *
+ * مكانها هنا (الأساس) مش مجلد جديد: الملف مسجّل في طبقة ٠ في `form-layer-boundary`، و`components.tsx`
+ * (طبقة ١) وكل الشاشات بيستوردوا منه لتحت.
+ */
+
+/**
+ * اسم مقروء: الفاضي والرموز-بس («@@@»، «---») = «بدون اسم».
+ *
+ * **ليه الاستدعاء محصور في الأسماء مش في أي خلية جدول:** الدالة دي بتستبدل القيمة بنص بديل لما
+ * تبقى مش قابلة للعرض كاسم. خلية جدول بتعرض **قيمة** (رقم أسرة، مبلغ، معرّف، تاريخ) — والقيمة
+ * الغريبة عن الشكل المتوقع مش سبب كافٍ تشيلها من الشاشة. لما `NameText` استدعت الدالة دي على أي
+ * `children`، رقم الأسرة اتحوّل «بدون اسم» واختفى من الخلية، و`trials.test.tsx` حمر. القاعدة:
+ * القيمة بتتعرض زي ما هي؛ الاسم بس هو اللي بيتنضّف.
+ */
+export function readableName(raw: string | null | undefined): string {
+  if (raw === '[REDACTED]') return 'مخفي بطلب صاحبه'; // القيمة المخزنة لأسرة اتمسحت بطلب صاحبها
+  const text = typeof raw === 'string' ? raw.trim() : '';
+  if (!text) return 'بدون اسم';
+  return /[A-Za-z0-9\u0600-\u06FF]/.test(text) ? text : 'بدون اسم';
+}
+
+/** «الاسم · المعرّف» — المعرّف من `username`، ولو فاضي الإيميل، ولو فاضي الـ`id`. */
+export function userLabel(u: { name?: string | null; username?: string | null; email?: string | null; id: string }): string {
+  const who = (u.username ?? '').trim() || (u.email ?? '').trim() || u.id;
+  return `${readableName(u.name)} · ${who}`;
+}

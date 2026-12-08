@@ -1,0 +1,87 @@
+{
+  "frozen_at": "48afd6ad",
+  "max": 20,
+  "note": "شاشات لسه بتستورد disabled-reason مباشرة (ReasonedButton/reasonAttrs) بدل ActionButton. القايمة بتنزل بس، وكل اسم معاه سبب وجوده.",
+  "files": [
+    {
+      "path": "src/modules/billing/ui/AdSpend.tsx",
+      "reason": "مش منقول بعد — مستني السيرفر يبعت actions للشاشة دي"
+    },
+    {
+      "path": "src/modules/billing/ui/Corrections.tsx",
+      "reason": "ملف ممنوع اللمس دلوقتي (شغال فيه حد تاني) — يتنقل لما يتفك"
+    },
+    {
+      "path": "src/modules/billing/ui/ExchangeRates.tsx",
+      "reason": "مش منقول بعد — مستني السيرفر يبعت actions للشاشة دي"
+    },
+    {
+      "path": "src/modules/billing/ui/Expenses.tsx",
+      "reason": "مش منقول بعد — مستني السيرفر يبعت actions للشاشة دي"
+    },
+    {
+      "path": "src/modules/billing/ui/FxRateSettings.tsx",
+      "reason": "مش منقول بعد — مستني السيرفر يبعت actions للشاشة دي"
+    },
+    {
+      "path": "src/modules/billing/ui/LedgerReports.tsx",
+      "reason": "مش منقول بعد — مستني السيرفر يبعت actions للشاشة دي"
+    },
+    {
+      "path": "src/modules/billing/ui/Prices.tsx",
+      "reason": "مش منقول بعد — مستني السيرفر يبعت actions للشاشة دي"
+    },
+    {
+      "path": "src/modules/billing/ui/Staff.tsx",
+      "reason": "مش منقول بعد — مستني السيرفر يبعت actions للشاشة دي"
+    },
+    {
+      "path": "src/modules/billing/ui/StaffPayroll.tsx",
+      "reason": "مش منقول بعد — مستني السيرفر يبعت actions للشاشة دي"
+    },
+    {
+      "path": "src/modules/billing/ui/invoice/InvoicePageScreen.tsx",
+      "reason": "سبب «رصيد الأسرة» لسه محسوب محليًا؛ مستني نقل الحساب لـ invoice-page.ts (ممنوع دلوقتي)"
+    },
+    {
+      "path": "src/modules/billing/ui/invoice/IssueInvoice.tsx",
+      "reason": "مش منقول بعد — مستني السيرفر يبعت actions للشاشة دي"
+    },
+    {
+      "path": "src/modules/conversations/ui/Broadcasts.tsx",
+      "reason": "مش منقول بعد — مستني السيرفر يبعت actions للشاشة دي"
+    },
+    {
+      "path": "src/modules/families/ui/Families.tsx",
+      "reason": "مش منقول بعد — مستني السيرفر يبعت actions للشاشة دي"
+    },
+    {
+      "path": "src/modules/imports/ui/MappingEditor.tsx",
+      "reason": "مش منقول بعد — مستني السيرفر يبعت actions للشاشة دي"
+    },
+    {
+      "path": "src/modules/subscriptions/ui/LessonActions.tsx",
+      "reason": "مش منقول بعد — مستني السيرفر يبعت actions للشاشة دي"
+    },
+    {
+      "path": "src/modules/subscriptions/ui/LessonLink.tsx",
+      "reason": "مش منقول بعد — مستني السيرفر يبعت actions للشاشة دي"
+    },
+    {
+      "path": "src/modules/subscriptions/ui/ProgressReportPage.tsx",
+      "reason": "مش منقول بعد — مستني السيرفر يبعت actions للشاشة دي"
+    },
+    {
+      "path": "src/modules/subscriptions/ui/ScheduleEditor.tsx",
+      "reason": "مش منقول بعد — مستني السيرفر يبعت actions للشاشة دي"
+    },
+    {
+      "path": "src/modules/tasks/ui/TaskFields.tsx",
+      "reason": "مش منقول بعد — مستني السيرفر يبعت actions للشاشة دي"
+    },
+    {
+      "path": "src/modules/tasks/ui/TaskForms.tsx",
+      "reason": "مش منقول بعد — مستني السيرفر يبعت actions للشاشة دي"
+    }
+  ]
+}

@@ -1,11 +1,13 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 import { ApiError, type Authorization } from '../../contracts/api';
 import type { Tx } from '../../contracts/module';
-import { scopeFor } from '../../contracts/permissions';
+import { effectiveScope } from '../../contracts/effective-grants';
 import { TASK_SCOPES, TASK_TYPE_KEYS, type TaskScope, type TaskTypeKey } from '../../contracts/types';
 import { sha256Hex } from '../../shared/crypto';
 import { isUlid, ulid } from '../../shared/ulid';
 import { ACTIVE_USER_WITH_ROLE_SQL, getUserRef } from '../core/queries';
+import { effectiveGrants, readOverrides } from '../core/role-permissions';
+import { canReceiveTasks } from '../../contracts/task-assignee';
 import { CONTACT_TASK_TYPES } from './keys';
 import { CONTACTABLE_FAMILY_SQL, OPEN_FAMILY_SQL, NO_OPEN_FAMILY_FOLLOWUP_SQL, createTask, completeOpenTasks } from './service';
 import { getTaskRow, taskWriteFence, OPERATIONAL_TYPES, type TaskReadRow } from './queries';
@@ -19,7 +21,7 @@ type RequestIdentity={key:string;hash:string};
 
 const invalid=():never=>{throw new ApiError('validation','invalid task request');};
 const denied=():never=>{throw new ApiError('forbidden','task administration required');};
-const conflict=():never=>{throw new ApiError('conflict','task changed or request conflicts');};
+const conflict=():never=>{throw new ApiError('conflict','task changed or request conflicts', 'record_changed');};
 const missing=():never=>{throw new ApiError('not_found','task not found');};
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const NO_RECEIPT='SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM task_write_requests WHERE key_hash=?1)';
@@ -40,7 +42,7 @@ function knownType(v:string):v is TaskTypeKey{return (TASK_TYPE_KEYS as readonly
 
 async function requireWrite(ctx:WriteCtx){
   const p=ctx.auth.principal;
-  if(p.kind!=='user'||!['owner','admin'].includes(p.role)||ctx.auth.permission!=='tasks.write'||ctx.auth.scope!=='all'||scopeFor(p.role,'tasks.write')!=='all'||scopeFor(p.role,'tasks.read')!=='all'||ctx.tx.actor!=='user:'+p.userId)return denied();
+  if(p.kind!=='user'||!['owner','admin'].includes(p.role)||ctx.auth.permission!=='tasks.write'||ctx.auth.scope!=='all'||effectiveScope(p,'tasks.write')!=='all'||effectiveScope(p,'tasks.read')!=='all'||ctx.tx.actor!=='user:'+p.userId)return denied();
   const live=await getUserRef(ctx.db,p.userId);
   if(!live?.active||live.role!==p.role)return denied();
   return p;
@@ -104,7 +106,8 @@ async function assertAssignee(ctx:WriteCtx,id:string,scope:TaskScope,type:string
       ctx.tx.assert(sql,[family,id]);
     }
   }else if(user.role!=='owner'&&user.role!=='admin')return invalid();
-  if(scopeFor(user.role,'tasks.read')===null)return invalid();
+  // H-02: the assignee's role must still hold tasks.read in the owner-edited matrix (fresh read, not the default matrix).
+  if(!canReceiveTasks(user.role,effectiveGrants(user.role,await readOverrides(ctx.db))))return invalid();
   ctx.tx.assert(ACTIVE_USER_WITH_ROLE_SQL,[id,user.role]);
 }
 
@@ -176,7 +179,7 @@ export async function completeTask(ctx:WriteCtx,rawId:string,input:Input):Promis
   const request=await identity('complete',input,[id,expected]);
   return execute(ctx,request,async()=>{
     await openTask(ctx,id,expected);
-    completeOpenTasks(ctx.tx,[],'manual_completion',ctx.now,id);
+    await completeOpenTasks(ctx.db, ctx.tx, [], 'manual_completion', ctx.now, id);
     return id;
   });
 }

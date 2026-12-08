@@ -45,9 +45,10 @@ describe('استعادة كلمة السر بكود مرة واحدة', () => {
     const row = await env.DB.prepare(`SELECT * FROM password_reset_codes WHERE user_id = ?1`).bind(t.id).first<{ code_hash: string; issuer_ip_hash: string }>();
     expect(row).toBeTruthy();
     expect(JSON.stringify(row)).not.toContain(r.json.code);
-    // تنبيه الإصدار
+    // إصدار الكود: سجل مراجعة بس — مفيش مهمة ومفيش إشعار (قرار 7 ديسمبر)
     await flush();
-    expect((await alertRows('reset_code_issued:')).results).toHaveLength(1);
+    expect((await alertRows('reset_code_issued:')).results).toHaveLength(0);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE entity = 'password_reset_codes' AND action = 'issue'").first<{ n: number }>())!.n).toBe(1);
     // الاسترداد من IP مختلف ← مش متعلّم
     const ok = await redeem({ username: t.username, code: r.json.code, password: 'fake-NewPassword-9' }, '203.0.113.77');
     expect(ok.status).toBe(200);
@@ -89,14 +90,14 @@ describe('استعادة كلمة السر بكود مرة واحدة', () => {
     const r = await issue(cookie, t.id);
     const wrong = await redeem({ username: t.username, code: 'ZZZZZZZZZZ', password: 'fake-NewPassword-9' });
     expect(wrong.status).toBe(400);
-    expect(wrong.json.error.message).toBe('الكود غير صالح أو منتهي.');
+    expect(wrong.json.error.message).toBe('الكود مش صالح أو انتهت مدته. اطلب كود جديد.');
     const nobody = await redeem({ username: 'no_such_user_at_all', code: r.json.code, password: 'fake-NewPassword-9' });
     expect(nobody.status).toBe(400);
-    expect(nobody.json.error.message).toBe('الكود غير صالح أو منتهي.');
+    expect(nobody.json.error.message).toBe('الكود مش صالح أو انتهت مدته. اطلب كود جديد.');
     await env.DB.prepare(`UPDATE password_reset_codes SET expires_at = ?1 WHERE user_id = ?2`).bind(new Date(Date.now() - 1000).toISOString(), t.id).run();
     const expired = await redeem({ username: t.username, code: r.json.code, password: 'fake-NewPassword-9' });
     expect(expired.status).toBe(400);
-    expect(expired.json.error.message).toBe('الكود غير صالح أو منتهي.');
+    expect(expired.json.error.message).toBe('الكود مش صالح أو انتهت مدته. اطلب كود جديد.');
   });
 
   it('مستخدم الـ 2FA: الكود لوحده مش كفاية — لازم TOTP', async () => {
@@ -269,3 +270,23 @@ describe('Dot 36 — دورة حياة كود الاستعادة', () => {
     expect(row?.email_error).toBe('not_configured');
   });
 });
+
+// ٨ ديسمبر ٢٠٢٦: طلب كود الاستعادة كان بياخد سياسة قفل الدخول الافتراضية (١٠ محاولات / ١٥ دقيقة)
+// بدل ٥/٥ دقايق اللي الكومنت بيقولها، فالسادس كان بيرجع 200. الحد بقى صريح على مفتاح الـIP لوحده.
+it('طلب كود الاستعادة: ٥ من نفس الـIP وبعدها 429، ومفتاح الدخول مش متأثر', async () => {
+  const ip = '203.0.113.91';
+  const u = await seedUser('sales');
+  for (let i = 0; i < 5; i++) {
+    const r = await send('POST', '/auth/password-reset/request', { body: { email: `ghost-rl-${i}@example.test` }, ip });
+    expect(r.status).toBe(200);
+  }
+  const sixth = await send('POST', '/auth/password-reset/request', { body: { email: 'ghost-rl-6@example.test' }, ip });
+  expect(sixth.status).toBe(429);
+  expect(sixth.json?.error?.code).toBe('rate_limited');
+  // نفس الشبكة، دخول بحساب حقيقي بكلمة السر الصح: لازم يعدّي — القفل على مفتاح طلب الكود بس.
+  const login = await send('POST', '/auth/login', { body: { username: u.username, password: PW }, ip });
+  expect(login.status).not.toBe(429);
+  // شبكة تانية: الطلب عادي، القفل بالـIP مش عام.
+  const other = await send('POST', '/auth/password-reset/request', { body: { email: 'ghost-rl-other@example.test' }, ip: '203.0.113.92' });
+  expect(other.status).toBe(200);
+}, 120000);

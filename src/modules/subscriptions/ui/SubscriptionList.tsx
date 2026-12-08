@@ -1,29 +1,77 @@
-import { useState, type FormEvent } from 'react';
+import { ActionButton, EmptyState, ErrorState, FilterBar, StatusBadge, StatusPill, LinkButton, AddButton } from '../../../web/ui';
+import { useRef, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
-import { DataTable, EmptyState, ErrorState, FilterBar, StatusBadge } from '../../../web/components';
+import { ListView, type ListColumn } from '../../../web/list/ListView';
+import { useToolbar } from '../../../web/shell/ControlPanel';
+import { FilterInput, FilterSelect, filterFacets, optionLabel, type FilterOption } from '../../../web/control-panel/FilterControls';
+import { Pager, rangeText } from '../../../web/control-panel/Pager';
 import { formatDate } from '../../../web/format';
 import { useDirectory } from '../../../web/directory';
 import { labelFor } from '../../../web/labels';
-import { LIST_LIMIT_MAX, SUBSCRIPTION_STATUS_KEYS } from '../keys';
+import { LIST_LIMIT_MAX, SUBSCRIPTION_STATUS_KEYS, SUBSCRIPTION_TONES } from '../keys';
 import { MoneyDisplay } from './MoneyDisplay';
-import { seeMoney } from './client';
+import { listSubscriptions, seeMoney } from './client';
 import { validSubscriptionQuery } from './validation';
-import type { Limited, Subscription, SubscriptionLabels, SubscriptionQuery } from './types';
-export function SubscriptionFilters({me,query,labels,onApply}:{me?:Me;query:SubscriptionQuery;labels:SubscriptionLabels;onApply:(q:SubscriptionQuery)=>void}){
+import type { Limited, Subscription, SubscriptionCursor, SubscriptionLabels, SubscriptionQuery } from './types';
+const RESERVATION_OPTIONS:FilterOption[]=[{value:'held',label:'محجوز'},{value:'released',label:'اتحرر'}];
+export function SubscriptionFilters({me,query,labels,onApply,onCreate}:{me?:Me;query:SubscriptionQuery;labels:SubscriptionLabels;onApply:(q:SubscriptionQuery)=>void;onCreate?:()=>void}){
   const teachers=useDirectory(me,[]).teacherList();
   const [draft,setDraft]=useState(query),[invalid,setInvalid]=useState(false);
   function update<K extends keyof SubscriptionQuery>(k:K,v:SubscriptionQuery[K]){setDraft(d=>({...d,[k]:v}));}
   function submit(e:FormEvent){e.preventDefault();if(!validSubscriptionQuery(draft)){setInvalid(true);return;}setInvalid(false);onApply(draft);}
-  return <form noValidate onSubmit={submit}><FilterBar><label>الحالة<select value={draft.status} onChange={e=>update('status',e.target.value)}><option value="">كل الحالات</option>{SUBSCRIPTION_STATUS_KEYS.map(k=><option key={k} value={k}>{labelFor(labels.subscription_statuses,k)}</option>)}</select></label>
-    <label>حجز المكان<select value={draft.pause_reservation_state} onChange={e=>update('pause_reservation_state',e.target.value)}><option value="">الكل</option><option value="held">محجوز</option><option value="released">اتحرر</option></select></label>
-    {teachers.length>0?<label>المدرس<select value={draft.teacher_id} onChange={e=>update('teacher_id',e.target.value)}><option value="">كل المدرسين</option>{teachers.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}{draft.teacher_id&&!teachers.some(t=>t.id===draft.teacher_id)&&<option value={draft.teacher_id}>المدرس المختار مش في القايمة</option>}</select></label>:<label>معرف المدرس<input dir="ltr" value={draft.teacher_id} onChange={e=>update('teacher_id',e.target.value)}/></label>}{(['child_id','family_id'] as const).map((k,i)=><label key={k}>{['معرف الطفل','معرف الأسرة'][i]}<input dir="ltr" value={draft[k]} onChange={e=>update(k,e.target.value)}/></label>)}
-    <label>حد النتائج<input type="number" min={1} max={LIST_LIMIT_MAX} value={draft.limit} onChange={e=>update('limit',Number(e.target.value))}/></label><button type="submit" className="primary-action">عرض النتائج</button></FilterBar>{invalid&&<ErrorState message="راجع الفلاتر وحد النتائج."/>}</form>;
+  const statusOptions:FilterOption[]=SUBSCRIPTION_STATUS_KEYS.map(k=>({value:k,label:labelFor(labels.subscription_statuses,k)}));
+  // The selected teacher stays selectable even when it is not in the directory page (same as before).
+  const teacherOptions=(selected:string):FilterOption[]=>[...teachers.map(t=>({value:t.id,label:t.name})),...(selected&&!teachers.some(t=>t.id===selected)?[{value:selected,label:'المدرس المختار مش في القايمة'}]:[])];
+  const clear=(k:'status'|'pause_reservation_state'|'teacher_id'|'child_id'|'family_id')=>()=>{const q={...query,[k]:''};setDraft(q);onApply(q);};
+  const facets=filterFacets([
+    {id:'status',label:'الحالة',value:query.status,display:optionLabel(statusOptions,query.status),onRemove:clear('status')},
+    {id:'pause_reservation_state',label:'حجز المكان',value:query.pause_reservation_state,display:optionLabel(RESERVATION_OPTIONS,query.pause_reservation_state),onRemove:clear('pause_reservation_state')},
+    {id:'teacher_id',label:'المدرس',value:query.teacher_id,display:optionLabel(teacherOptions(query.teacher_id),query.teacher_id),onRemove:clear('teacher_id')},
+    {id:'child_id',label:'معرف الطفل',value:query.child_id,onRemove:clear('child_id')},
+    {id:'family_id',label:'معرف الأسرة',value:query.family_id,onRemove:clear('family_id')},
+  ]);
+  const filters = <form noValidate onSubmit={submit}><FilterBar><FilterSelect label="الحالة" value={draft.status} options={statusOptions} allLabel="كل الحالات" onChange={v=>update('status',v)}/>
+    <FilterSelect label="حجز المكان" value={draft.pause_reservation_state} options={RESERVATION_OPTIONS} allLabel="الكل" onChange={v=>update('pause_reservation_state',v as SubscriptionQuery['pause_reservation_state'])}/>
+    {teachers.length>0?<FilterSelect label="المدرس" value={draft.teacher_id} options={teacherOptions(draft.teacher_id)} allLabel="كل المدرسين" onChange={v=>update('teacher_id',v)}/>:<FilterInput label="معرف المدرس" dir="ltr" value={draft.teacher_id} onChange={v=>update('teacher_id',v)}/>}{(['child_id','family_id'] as const).map((k,i)=><FilterInput key={k} label={['معرف الطفل','معرف الأسرة'][i]} dir="ltr" value={draft[k]} onChange={v=>update(k,v)}/>)}
+    <FilterInput label="حد النتائج" type="number" inputMode="numeric" min={1} max={LIST_LIMIT_MAX} value={draft.limit} onChange={v=>update('limit',Number(v))}/><ActionButton shape="legacy" reasonVisible={false} type="submit" className="primary-action" label={<>عرض النتائج</>} /></FilterBar>{invalid&&<ErrorState message="راجع الفلاتر وحد النتائج."/>}</form>;
+  const registered = useToolbar({ filters, facets, actions: onCreate ? <AddButton noun="اشتراك" onClick={onCreate} /> : undefined }, JSON.stringify([draft, query, invalid, labels.subscription_statuses, teachers, !!onCreate]));
+  return registered ? null : filters;
 }
-export function SubscriptionList({me,data,labels,onOpen}:{me:Me;data:Limited<Subscription>;labels:SubscriptionLabels;onOpen:(id:string)=>void}){
+export function SubscriptionList({me,data,labels,onOpen}:{me:Me;data:Limited<Subscription,SubscriptionCursor>;labels:SubscriptionLabels;onOpen:(id:string)=>void}){
   const names=useDirectory(me,data.rows.map(s=>s.family_id));
-  return <>{data.limitReached&&<p role="status" className="hint">تم الوصول لحد النتائج: {data.rows.length ? 'معروض أول ' + data.rows.length + ' صف بس، و' : ''}ممكن فيه صفوف تانية مش ظاهرة. ضيّق الفلاتر أو زوّد حد النتائج.</p>}{!data.rows.length?<EmptyState/>:<DataTable mobileCards label="قائمة الاشتراكات"><thead><tr><th>الطالب</th><th>المدرس</th><th>الباقة</th><th>الحالة</th><th>البداية</th><th>النهاية</th>{seeMoney(me)&&<th>المبلغ المتفق عليه</th>}<th>رقم الاشتراك</th></tr></thead><tbody>{data.rows.map(s=>{const child=names.child(s.family_id,s.child_id),family=names.family(s.family_id),teacher=names.teacher(s.teacher_id),openLabel='فتح اشتراك '+(child??'غير متاح')+(s.package?' — '+labelFor(labels.packages,s.package.key):'');return <tr key={s.id}>
-    <td data-label="الطالب">{child?<><span className="cell-main"><bdi>{child}</bdi></span>{family?.parent_name&&<span className="cell-sub">أسرة <bdi>{family.parent_name}</bdi></span>}</>:<span className="muted" data-label="طفل" data-id={s.child_id}>غير متاح</span>}</td>
-    <td data-label="المدرس">{teacher?<bdi>{teacher}</bdi>:<span className="muted" data-label="مدرس" data-id={s.teacher_id}>غير متاح</span>}</td>
-    <td data-label="الباقة">{s.package?labelFor(labels.packages,s.package.key):'غير متاح'}</td><td data-label="الحالة"><StatusBadge>{labelFor(labels.subscription_statuses,s.status)}</StatusBadge></td><td data-label="البداية">{formatDate(s.start_date)}</td><td data-label="النهاية">{s.end_date?formatDate(s.end_date):'مفتوح'}</td>{seeMoney(me)&&<td data-label="المبلغ المتفق عليه"><MoneyDisplay me={me} amount={s.agreed_amount} currency={s.currency}/></td>}
-    <td data-label="رقم الاشتراك"><button type="button" className="link ref-link" data-id={s.id} title={openLabel} aria-label={openLabel} onClick={()=>onOpen(s.id)}>فتح الاشتراك</button></td></tr>;})}</tbody></DataTable>}</>;
+  const columns: ListColumn<Subscription>[] = [
+    // زي أودو (طلب أحمد 7 ديسمبر): تاريخ البداية أول، والسيرفر بيرتب الأحدث بداية الأول (start_date DESC, id DESC).
+    {key:'start',label:'البداية',render:s=>formatDate(s.start_date)}, {key:'end',label:'النهاية',render:s=>s.end_date?formatDate(s.end_date):'مفتوح'},
+    {key:'child',label:'الطالب',render:s=>{const child=names.child(s.family_id,s.child_id),family=names.family(s.family_id);return child?<><span className="cell-main"><bdi>{child}</bdi></span>{family?.parent_name&&<span className="cell-sub">أسرة <bdi>{family.parent_name}</bdi></span>}</>:<span className="muted" data-label="طفل" data-id={s.child_id}>مش متاح</span>;}},
+    {key:'teacher',label:'المدرس',render:s=>{const teacher=names.teacher(s.teacher_id);return teacher?<bdi>{teacher}</bdi>:<span className="muted" data-label="مدرس" data-id={s.teacher_id}>مش متاح</span>;}},
+    {key:'package',label:'الباقة',render:s=>s.package?labelFor(labels.packages,s.package.key):'مش متاح'}, {key:'status',label:'الحالة',render:s=><StatusPill tone={SUBSCRIPTION_TONES[s.status]}>{labelFor(labels.subscription_statuses,s.status)}</StatusPill>},
+  ];
+  if(seeMoney(me)) columns.push({key:'amount',label:'المبلغ المتفق عليه',render:s=><MoneyDisplay me={me} amount={s.agreed_amount} currency={s.currency}/>});
+  columns.push({key:'open',label:'رقم الاشتراك',render:s=>{const child=names.child(s.family_id,s.child_id),openLabel='فتح اشتراك '+(child??'مش متاح')+(s.package?' — '+labelFor(labels.packages,s.package.key):'');return <LinkButton type="button" className="ref-link" data-id={s.id} title={openLabel} aria-label={openLabel} onClick={()=>onOpen(s.id)}>فتح الاشتراك</LinkButton>;},renderText:s=>{const child=names.child(s.family_id,s.child_id);return (child??'مش متاح')+(s.package?' — '+labelFor(labels.packages,s.package.key):'');}});
+  return <>{!data.rows.length?<EmptyState/>:<ListView label="قائمة الاشتراكات" rows={data.rows} rowKey={s=>s.id} columns={columns} tableLayout="responsive"/>}</>;
+}
+
+/** ترقيم قائمة الاشتراكات: صفحة واحدة في المرة بمؤشر السيرفر (start_date,id) — «1-100 من 153» وأسهم،
+ *  مفيش «ضيّق الفلاتر» ولا «عرض المزيد» (قرار المالك ٨ ديسمبر ٢٠٢٦: السيستم مبيطلبش من الموظف يعمل شغل السيستم).
+ *  الإجمالي جاي من السيرفر ومحسوب قبل شرط المؤشر، فبيفضل ثابت على كل الصفحات. */
+export function PagedSubscriptions({me,base,query,labels,onOpen}:{me:Me;base:Limited<Subscription,SubscriptionCursor>;query:SubscriptionQuery;labels:SubscriptionLabels;onOpen:(id:string)=>void}){
+  type Pg={after:SubscriptionCursor|undefined;offset:number};
+  const [st,setSt]=useState<{base:Limited<Subscription,SubscriptionCursor>;rows:Subscription[];next:SubscriptionCursor|undefined;pages:Pg[];busy:boolean;error:boolean}|null>(null);
+  const run=useRef(0);
+  const cur=st&&st.base===base?st:{base,rows:base.rows??[],next:base.next,pages:[{after:undefined,offset:0}],busy:false,error:false};
+  const go=async(pages:Pg[])=>{
+    if(cur.busy)return;const mine=++run.current,ctrl=new AbortController();
+    setSt({...cur,busy:true,error:false});
+    try{
+      const page=await listSubscriptions(me,query,ctrl.signal,pages[pages.length-1]!.after);
+      if(mine!==run.current)return;
+      setSt({base,rows:page.rows,next:page.next,pages,busy:false,error:false});
+    }catch{if(mine===run.current)setSt({...cur,busy:false,error:true});}
+  };
+  const rows=cur.rows??[],last=cur.pages[cur.pages.length-1]!;
+  // آخر القايمة بيتقال بالكلام مش بس بتعطيل السهم (قاعدة ٤، ٨ ديسمبر ٢٠٢٦).
+  const note=!cur.next?(cur.pages.length>1||cur.base.total===undefined?'دي آخر صفحة':undefined):undefined;
+  return <><SubscriptionList me={me} data={{...cur.base,rows}} labels={labels} onOpen={onOpen}/>
+    <Pager label={rangeText(rows.length?last.offset+1:0,last.offset+rows.length,cur.base.total)} canPrev={cur.pages.length>1} canNext={!!cur.next} prevReason={cur.busy?'بيتم تحميل الصفحة':null} nextReason={cur.busy?'بيتم تحميل الصفحة':null} note={note} onPrev={()=>{if(cur.pages.length>1)void go(cur.pages.slice(0,-1));}} onNext={()=>{if(cur.next)void go([...cur.pages,{after:cur.next,offset:last.offset+rows.length}]);}}/>
+    {cur.error&&<p role="alert" className="hint">تعذر تحميل الصفحة. اضغط نفس السهم تاني — الصفحة اللي انت عليها ما اتغيرتش.</p>}</>;
 }

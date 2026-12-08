@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChartFrame, LineChart, ProgressBar } from '../../modules/reports/ui/Charts';
+import { ChartFrame as SharedChartFrame, LineChart as SharedLineChart, ProgressBar as SharedProgressBar } from '../charts/Charts';
 import { RevenueSeriesChart, FunnelChart } from '../../modules/reports/ui/OwnerCharts';
 import { DecisionMetrics } from '../../modules/reports/ui/DecisionMetrics';
 import { NumberValue, percentText } from '../../modules/reports/ui/ReportComponents';
@@ -34,7 +35,7 @@ describe('ChartFrame / LineChart / ProgressBar', () => {
   });
   it('all-null series says غير متاح', async () => {
     await render(<LineChart ariaLabel="x" format={String} points={[{ label: 'a', value: null }]} />);
-    expect(host.textContent).toContain('غير متاح'); expect(host.querySelector('svg')).toBeNull();
+    expect(host.textContent).toContain('مش متاح'); expect(host.querySelector('svg')).toBeNull();
   });
   it('progress bar exposes the numbers', async () => {
     await render(<ProgressBar label="أيام مسجلة" value={20} max={30} text="20/30" />);
@@ -48,7 +49,7 @@ const twoMonths: RevenueSeries = { to_month: '2026-12', current_month_partial: f
 const tableSum = (c: 'USD' | 'EGP') => [...host.querySelectorAll('tbody tr')].reduce((sum, row) => {
   const cells = [...row.querySelectorAll('td')];
   const usd = cells[1]!.textContent ?? '', egp = cells[2]!.textContent ?? '', raw = c === 'USD' ? usd : egp;
-  if (raw.includes('غير متاح')) return NaN;
+  if (raw.includes('مش متاح')) return NaN;
   return sum + Math.round(Number(raw.replace(/[^0-9.-]/g, '')) * 100);
 }, 0);
 
@@ -64,8 +65,22 @@ describe('revenue series chart', () => {
   it('شهر غير متاح بيخلي المجموع غير متاح بدل رقم ناقص', async () => {
     const missing = { ...twoMonths, months: [{ month: '2026-11', recorded: false, currencies: null }, ...twoMonths.months.slice(1)] } as RevenueSeries;
     await render(<RevenueSeriesChart series={missing} />);
-    expect(host.querySelector('[data-total=USD]')!.getAttribute('data-value')).toBe('');
-    expect(host.querySelector('[data-total=USD]')!.textContent).toContain('غير متاح');
+    // ٧٤ (قرار أحمد 8 ديسمبر): لما مفيش رقم لأي عملة، السطر المشترك بيظهر مرة واحدة بدل سطر لكل عملة.
+    const totals = host.querySelectorAll('.chart-total');
+    expect(totals).toHaveLength(1);
+    expect(totals[0]!.textContent).toContain('إجمالي آخر 12 شهر: مش متاح');
+    expect(host.querySelectorAll('[data-total]')).toHaveLength(0);
+    expect(host.querySelectorAll('.chart-currency')).toHaveLength(2);
+  });
+  it('عملة ناقصة شهر واحد ما بتعرضش مجموع كامل: «مش متاح» مش رقم جزئي', async () => {
+    // الشهر الأول فيه EGP بس (USD مش موجود) → مجموع USD لازم يبقى «مش متاح»، ومجموع EGP يفضل رقم.
+    const partial = { ...twoMonths, months: [{ month: '2026-11', recorded: true, currencies: [{ currency: 'EGP' as const, gross_received: 0, refunded: 0, refunded_from_credit: 0, reversed_cash: 0, reversed_to_credit: 0, net: 0 }] }, ...twoMonths.months.slice(1)] } as RevenueSeries;
+    await render(<RevenueSeriesChart series={partial} />);
+    const usd = host.querySelector('[data-total=USD]')!;
+    expect(usd.getAttribute('data-value')).toBe('');
+    expect(usd.textContent).toContain('مش متاح');
+    const egp = host.querySelector('[data-total=EGP]')!;
+    expect(egp.getAttribute('data-value')).toBe('0');
   });
   it('one line chart per currency, table matches, unrecorded months غير متاح', async () => {
     await render(<RevenueSeriesChart series={series} />);
@@ -74,7 +89,7 @@ describe('revenue series chart', () => {
     expect(host.textContent).toContain('لسه مش كامل');
     await toggle();
     const rows = [...host.querySelectorAll('tbody tr')]; expect(rows).toHaveLength(12);
-    expect(rows[0]!.textContent).toContain('غير متاح'); expect(rows[0]!.textContent).not.toMatch(/0\.00/);
+    expect(rows[0]!.textContent).toContain('مش متاح'); expect(rows[0]!.textContent).not.toMatch(/0\.00/);
     expect(rows[5]!.textContent).toContain('50.00'); // USD net 5000 minor
   });
 });
@@ -95,7 +110,7 @@ describe('funnel conversion', () => {
   });
   it('unavailable conversion shows غير متاح', async () => {
     await render(<FunnelChart funnel={funnel('first_conversion' as never, { available: false })} stageName={k => k} />);
-    expect(host.querySelector('[data-conversion]')!.textContent).toContain('غير متاح');
+    expect(host.querySelector('[data-conversion]')!.textContent).toContain('مش متاح');
   });
 });
 
@@ -105,7 +120,7 @@ describe('decision board charts', () => {
     vi.stubGlobal('fetch', vi.fn(async () => response(withCov))); await render(<DecisionMetrics />);
     const usd = host.querySelector('[data-currency="USD"] [data-chart="cac-ltv"]')!, egp = host.querySelector('[data-currency="EGP"] [data-chart="cac-ltv"]')!;
     expect(usd.querySelector('.chart-compare')).not.toBeNull(); expect(usd.textContent).toContain('30.00');
-    expect(egp.querySelector('.chart-compare')).toBeNull(); expect(egp.textContent).toContain('غير متاح');
+    expect(egp.querySelector('.chart-compare')).toBeNull(); expect(egp.textContent).toContain('مش متاح');
     const bar = host.querySelector('[data-currency="USD"] [role=progressbar]')!; expect(bar.getAttribute('aria-valuetext')).toBe('20/30');
     expect(host.querySelector('[data-currency="USD"]')!.textContent).toContain('أيام مسجلة');
     expect(host.querySelector('[data-currency="EGP"] [role=progressbar]')).toBeNull();
@@ -113,11 +128,11 @@ describe('decision board charts', () => {
 });
 
 describe('percent sign only with a value (QA)', () => {
-  it('percentText', () => { expect(percentText(null)).toBe('غير متاح'); expect(percentText(undefined)).toBe('غير متاح'); expect(percentText(12.5)).toContain('%'); expect(percentText(0)).toContain('%'); });
+  it('percentText', () => { expect(percentText(null)).toBe('مش متاح'); expect(percentText(undefined)).toBe('مش متاح'); expect(percentText(12.5)).toContain('%'); expect(percentText(0)).toContain('%'); });
   it('NumberValue keeps the sign on the same line as the number and never shows it with غير متاح', async () => {
     await render(<><NumberValue value={44.44} unit="%" /><NumberValue value={null} unit="%" /></>);
     const [a, b] = [...host.children];
-    expect(a!.querySelector('small')).toBeNull(); expect(a!.textContent).toContain('44.44%'); expect(b!.textContent).toBe('غير متاح');
+    expect(a!.querySelector('small')).toBeNull(); expect(a!.textContent).toContain('44.44%'); expect(b!.textContent).toBe('مش متاح');
   });
 });
 
@@ -137,7 +152,7 @@ describe('revenue series 409 reason', () => {
 describe('NumberValue non-finite', () => {
   it('NaN and Infinity show غير متاح with no percent sign', async () => {
     await render(<><NumberValue value={Number.NaN} unit="%" /><NumberValue value={Infinity} unit="%" /></>);
-    expect(host.textContent).not.toContain('%'); expect(host.textContent).toContain('غير متاح');
+    expect(host.textContent).not.toContain('%'); expect(host.textContent).toContain('مش متاح');
   });
 });
 
@@ -157,7 +172,7 @@ describe('revenue series unsupported month', () => {
   it('shows the one unsupported month as غير متاح with a note, the rest keeps numbers', async () => {
     const withBad: RevenueSeries = { ...series, months: series.months.map((m, i) => i === 5 ? { month: m.month, recorded: true, currencies: null, unsupported: true } : m) };
     await render(<RevenueSeriesChart series={withBad} />);
-    expect(host.textContent).toContain(withBad.months[5]!.month); expect(host.textContent).toContain('غير متاح');
+    expect(host.textContent).toContain(withBad.months[5]!.month); expect(host.textContent).toContain('مش متاح');
     expect(host.querySelector('[role="status"]')!.textContent).toContain('مردودات قديمة');
   });
 });
@@ -215,3 +230,5 @@ describe('LineChart last value label', () => {
     expect(Number(v.getAttribute('y'))).toBeGreaterThan(Number(c.getAttribute('cy')));
   });
 });
+
+it('legacy chart exports resolve to the standalone shared components',()=>{expect(ChartFrame).toBe(SharedChartFrame);expect(LineChart).toBe(SharedLineChart);expect(ProgressBar).toBe(SharedProgressBar);});

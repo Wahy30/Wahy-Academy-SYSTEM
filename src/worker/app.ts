@@ -3,7 +3,8 @@ import type { Env } from './env';
 import { API_ERROR_STATUS, API_PREFIX, ApiError, type ApiErrorBody, type ApiErrorCode, type Principal } from '../contracts/api';
 import { CSRF_EXEMPT_GUARDS, RUN_AFTER_COMMIT_JOBS, type AppEnv } from '../contracts/module';
 import { runJobBatch } from './jobs';
-import { REASON_TEXT } from '../shared/reason-text';
+import { ERROR_CODE_TEXT, REASON_TEXT, reasonText, serverMessageText } from '../shared/error-text';
+import { countsText } from '../shared/reason-text';
 import { PUBLIC_GUARDED } from '../contracts/permissions';
 import type { ActorRef } from '../contracts/types';
 import type { Runtime } from './registry';
@@ -26,11 +27,33 @@ export interface AppOptions {
   now?: () => Date;
 }
 
-function errorBody(code: ApiErrorBody['error']['code'], message: string, reason?: ApiErrorBody['error']['reason'], field?: string): ApiErrorBody {
-  // قرار أحمد 4 Dec 2026: أي عميل API بيقرا message لازم يلاقي عربي مفهوم، مش رسالة إنجليزية داخلية.
-  // الرسالة الأصلية تفضل للسجلات بس (logRejected)، والجسم بياخد نص السبب العربي من المصدر الواحد.
-  const shown = reason === undefined ? message : REASON_TEXT[reason];
-  return { error: reason === undefined ? { code, message: shown } : { code, message: shown, reason, ...(field === undefined ? {} : { field }) } };
+/** سقف طول التفصيل التقني في `details.detail` (رسالة استثناء طويلة ما تتسربش زي ما هي). */
+const DETAIL_MAX = 500;
+/** أنماط تقنية ممنوعة في `details.detail`: SQL وأسماء جداول وأثر استثناءات. */
+const TECHNICAL_DETAIL = /(constraint failed|sqlite|no such table|syntax error|\bselect\b|\binsert\b|\bupdate\b|\bdelete from\b|TypeError|at Object\.|\bundefined\b)/i;
+
+function errorBody(code: ApiErrorBody['error']['code'], message: string, reason?: ApiErrorBody['error']['reason'], field?: string, details?: Record<string, string>, rows?: number[], counts?: ApiErrorBody['error']['counts']): ApiErrorBody {
+  // قرار أحمد 4 Dec 2026 + قرار المالك 7 Dec 2026 (الخطوات الخمس، نهائي): الجسم بياخد عربي **دائمًا**،
+  // وممنوع رسالة السيرفر الإنجليزية الخام تطلع للمستخدم. الترتيب:
+  //   ١. النص المفصّل اللي المسار بعته (فيه اسم الموظف أو اسم المصدر) — عربي ومحدّد، فبيكسب.
+  //   ٢. نص السبب من القاموس الواحد (`reasonText`)، وبيقدر يستخدم اسم الخانة.
+  //   ٣. رسالة السيرفر الإنجليزية المعروفة (`serverMessageText`) — الـ٩٤٪ اللي بتبعت `new ApiError` من غير `reason`.
+  //   ٤. النص العربي العام لكود الخطأ (`ERROR_CODE_TEXT`).
+  //   ٥. مفيش خطوة خامسة: `ERROR_CODE_TEXT` مغطّي كل `ApiErrorCode` بالـtype، فمفيش طريق للإنجليزي.
+  // الرسالة الأصلية تفضل للسجلات بس (logRejected).
+  const detailed = /[\u0600-\u06FF]/.test(message ?? '');
+  const base = detailed
+    ? message
+    : reason !== undefined ? (reasonText(reason) ?? serverMessageText(message) ?? ERROR_CODE_TEXT[code]) : (serverMessageText(message) ?? ERROR_CODE_TEXT[code]);
+  // الأعداد المتأثرة بتيجي في `counts` والجملة العربية بتتركّب منها هنا، مش رقم مكتوب بإيد في نص.
+  const countsClause = countsText(counts);
+  const shown = countsClause === '' ? base : `${base} المتأثر بالمنع: ${countsClause}.`;
+  // التفصيل التقني ما يضيعش: لما الرسالة الأصلية إنجليزي ومش هي اللي بتتعرض، بتتحفظ في `details.detail`.
+  // سقف ٥٠٠ حرف، وممنوع أي أثر تقني (SQL/جدول/استثناء) يتسرّب: دي تفاصيل بتتسجل، مش بتتعرض.
+  const keepDetail = !detailed && reason === undefined && message !== '' && message !== base && !TECHNICAL_DETAIL.test(message);
+  const detailsOut = details !== undefined ? details : keepDetail ? { detail: message.slice(0, DETAIL_MAX) } : undefined;
+  const extra = { ...(detailsOut === undefined ? {} : { details: detailsOut }), ...(rows === undefined ? {} : { rows }), ...(counts === undefined ? {} : { counts }) };
+  return { error: reason === undefined ? { code, message: shown, ...extra } : { code, message: shown, reason, ...(field === undefined ? {} : { field }), ...extra } };
 }
 
 function actorOf(p: Principal | null): ActorRef {
@@ -51,6 +74,10 @@ function logRejected(req: Request, reason: ApiErrorCode, requestId: string) {
   );
 }
 
+/** قرار المنسق ٧ ديسمبر ٢٠٢٦: سبب الخطأ الداخلي بيفرق بين قراءة وكتابة — راوت قراءة مستحيل يقول
+ *  «ممكن تكون اتسجلت». القراءة (GET/HEAD) بتاخد `read_failed` اللي بيطمّن إن مفيش حاجة اتغيّرت. */
+export const internalReason = (method: string) => (method === 'GET' || method === 'HEAD' ? 'read_failed' : 'unexpected');
+
 export function createApp(rt: Runtime, opts: AppOptions = {}) {
   const resolvePrincipal = opts.resolvePrincipal ?? noAuth;
   const now = opts.now ?? (() => new Date());
@@ -61,13 +88,22 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
   app.onError((err, c) => {
     if (err instanceof ApiError) {
       if (REJECTION_CODES.has(err.code)) logRejected(c.req.raw, err.code, c.get('requestId') ?? ulid());
-      return c.json(errorBody(err.code, err.message, err.reasonCode, err.field), err instanceof BodyTooLarge ? 413 : API_ERROR_STATUS[err.code]);
+      return c.json(errorBody(err.code, err.message, err.reasonCode, err.field, err.details, err.rows, err.counts), err instanceof BodyTooLarge ? 413 : API_ERROR_STATUS[err.code]);
     }
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+    // D1 overload (٧ ديسمبر ٢٠٢٦، من live tail على الستيدج): الداتابيز بترفض **كل** استعلام لمدة ~١٠ ثواني بعد
+    // ما ميزانية الـ١٠ ثواني تتعدّى، والرفض بيوصل لأي راوت حتى `resolvePrincipal`. ده مش خطأ برمجي ولا بيانات،
+    // فـ503 + `Retry-After` أصدق من 500 عام، ومفيش retry جوه الطلب: النافذة ١٠ ثواني فالـretry هيفشل برضه.
+    if (/D1 DB is overloaded|Too many resources consumed/i.test(String((err as Error)?.message ?? err)))
+      return c.json(errorBody('unavailable', 'الداتابيز مشغولة دلوقتي، جرّب تاني بعد ١٠ ثواني.', internalReason(c.req.method)), 503, { 'Retry-After': '10' });
     if(c.req.path.startsWith('/api/imports/old-chats')||c.req.path==='/api/settings/old-chats')console.error('old chat request failed');
     else console.error('unhandled', err);
-    return c.json(errorBody('internal', 'internal error', 'unexpected'), 500);
+    // قرار المنسق ٧ ديسمبر ٢٠٢٦: راوت قراءة مستحيل يقول «ممكن تكون اتسجلت». GET/HEAD بياخدوا سبب قراءة
+    // صريح بيطمّن إن مفيش أي حاجة اتغيّرت؛ الكتابة بتفضل على الرسالة العامة اللي بتحذّر من إعادة المحاولة.
+    return c.json(errorBody('internal', 'internal error', internalReason(c.req.method)), 500);
   });
+  // 7 Dec 2026: `app.notFound` كان بيبعت «not found» إنجليزي من غير `reason`، فالمسار ده كان بيسرّب إنجليزي.
+  // بقى يبعت كود الخطأ، والقاموس هو اللي بيتكلم (`ERROR_CODE_TEXT.not_found`).
   app.notFound((c) => c.json(errorBody('not_found', 'not found'), 404));
 
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -98,6 +134,7 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
       const tx = new TxImpl({
         db: c.env.DB,
         module: module.def,
+        prepareCommit: module.def.prepareCommit,
         actor: actorOf(principal),
         userId: principal?.kind === 'user' ? principal.userId : null,
         requestId,
@@ -145,7 +182,8 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
         // تجاوز حد السياسة الأصغر (payment 16KB مثلًا) بيفضل 400 من readJson زي ما كان — مفيش تغيير في دلالات الأخطاء.
         const bodyKind:BodyKind=route.path==='/settings/academy/logo'?'image':route.path==='/meta/spend'?'meta':(route.path==='/imports'||route.path.startsWith('/imports/'))?'import':route.path.startsWith('/billing/')?'payment':'general';
         let bytes:Uint8Array|null;
-        try{bytes=await capBody(req,Math.max(MAX_REQUEST_BODY_BYTES,bodyKindMax(bodyKind)));}catch(e){if(e instanceof ApiError)throw e;throw new ApiError('validation','invalid JSON or UTF-8');}
+        // ٨ ديسمبر ٢٠٢٦: السقف الصلب (413) بقى يسمّي سببه في مسار JSON؛ مسار الصور سايب زي ما هو عن قصد.
+        try{bytes=await capBody(req,Math.max(MAX_REQUEST_BODY_BYTES,bodyKindMax(bodyKind)),bodyKind==='image'?undefined:'body_too_large');}catch(e){if(e instanceof ApiError)throw e;throw new ApiError('validation',REASON_TEXT.client_out_of_date, 'client_out_of_date');}
         const emptyLogout=allowEmpty&&bytes?.byteLength===0;
         if(media&&allowEmpty&&!emptyLogout)requireMedia(req,media);
         if(media==='application/json'&&req.body&&!emptyLogout){

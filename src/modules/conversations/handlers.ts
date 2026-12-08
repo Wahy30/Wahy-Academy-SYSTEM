@@ -44,7 +44,7 @@ export const onFamilyMerged: EventHandler<'family.merged'> = async (event, { env
        ctwa_clid = CASE WHEN ?4 = 1 THEN NULL ELSE ctwa_clid END
      WHERE family_id = ?1`,
     [S, final, at, anonymized ? 1 : 0], { entity: 'message_log', entityId: final, action: 'merge', after: { source_family_id: S, cleared: anonymized } });
-  tx.run('DELETE FROM whatsapp_windows WHERE family_id = ?1', [S], { entity: 'whatsapp_windows', entityId: S, action: 'merge_drop' });
+  tx.run('DELETE FROM whatsapp_windows WHERE family_id = ?1', [S], { entity: 'whatsapp_windows', entityId: S, action: 'merge_drop', before: { family_id: S }, after: null });
   if (!anonymized) refreshWindow(tx, final, now);
 };
 
@@ -58,14 +58,14 @@ export const onFamilyAnonymized: EventHandler<'family.anonymized'> = async (even
     `UPDATE message_log SET body = CASE WHEN body IS NULL THEN NULL ELSE '${REDACTED}' END, phone_e164 = NULL, contact_name = NULL, ctwa_clid = NULL,
        status = CASE WHEN status = 'queued' THEN 'blocked' ELSE status END, error_code = CASE WHEN status = 'queued' THEN 'family_anonymized' ELSE error_code END, updated_at = ?2
      WHERE family_id IN ${FAMILY_AND_MERGED_SQL}`,
-    [id, at], { entity: 'message_log', entityId: id, action: 'anonymize', after: { cleared: ['body', 'phone_e164', 'contact_name', 'ctwa_clid'] } },
+    [id, at], { entity: 'message_log', entityId: id, action: 'anonymize', before: { rows_with_personal_data: dirty.n }, after: { cleared: ['body', 'phone_e164', 'contact_name', 'ctwa_clid'], queued_blocked: true } },
   );
   const win = await env.DB.prepare(`SELECT COUNT(*) AS n FROM whatsapp_windows WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND awaiting_since IS NOT NULL`).bind(id).first<{ n: number }>();
   if (win?.n) tx.run(`UPDATE whatsapp_windows SET awaiting_since = NULL, escalated_at = NULL, updated_at = ?2 WHERE family_id IN ${FAMILY_AND_MERGED_SQL}`, [id, at],
-    { entity: 'whatsapp_windows', entityId: id, action: 'anonymize' });
+    { entity: 'whatsapp_windows', entityId: id, action: 'anonymize', before: { awaiting_rows: win.n }, after: { awaiting_since: null, escalated_at: null } });
   const rec = await env.DB.prepare(`SELECT COUNT(*) AS n FROM broadcast_recipients WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND status = 'queued'`).bind(id).first<{ n: number }>();
   if (rec?.n) tx.run(`UPDATE broadcast_recipients SET status = 'skipped', skip_reason = 'family_closed', updated_at = ?2 WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND status = 'queued'`, [id, at],
-    { entity: 'broadcast_recipients', entityId: id, action: 'anonymize' });
+    { entity: 'broadcast_recipients', entityId: id, action: 'anonymize', before: { queued_rows: rec.n }, after: { status: 'skipped', skip_reason: 'family_closed' } });
 };
 
 /** opt-out ← الرسايل المستنية في الطابور بتتوقف، و«مستني رد» بيتشال (مفيش متابعة لأسرة طلبت ماحدش يكلمها). */
@@ -75,9 +75,9 @@ export const onFamilyUpdated: EventHandler<'family.updated'> = async (event, { e
   if (!(await env.DB.prepare('SELECT 1 FROM families WHERE id = ?1 AND contact_opt_out = 1').bind(id).first())) return;
   const q = await env.DB.prepare("SELECT COUNT(*) AS n FROM message_log WHERE family_id = ?1 AND status = 'queued'").bind(id).first<{ n: number }>();
   if (q?.n) tx.run("UPDATE message_log SET status = 'blocked', error_code = 'opt_out', updated_at = ?2 WHERE family_id = ?1 AND status = 'queued'", [id, now.toISOString()],
-    { entity: 'message_log', entityId: id, action: 'opt_out_block' });
+    { entity: 'message_log', entityId: id, action: 'opt_out_block', before: { queued_rows: q.n }, after: { status: 'blocked', error_code: 'opt_out' } });
   if (await env.DB.prepare('SELECT 1 FROM whatsapp_windows WHERE family_id = ?1 AND awaiting_since IS NOT NULL').bind(id).first())
-    tx.run('UPDATE whatsapp_windows SET awaiting_since = NULL, escalated_at = NULL, updated_at = ?2 WHERE family_id = ?1', [id, now.toISOString()], { entity: 'whatsapp_windows', entityId: id, action: 'opt_out' });
+    tx.run('UPDATE whatsapp_windows SET awaiting_since = NULL, escalated_at = NULL, updated_at = ?2 WHERE family_id = ?1', [id, now.toISOString()], { entity: 'whatsapp_windows', entityId: id, action: 'opt_out', before: { awaiting_since: 'set' }, after: { awaiting_since: null, escalated_at: null } });
 };
 
 /** مزامنة المرحلة لـ respond.io (Lifecycle) — job بعد الطلب، ولو المزامنة شغالة بس. */
@@ -113,8 +113,13 @@ export const onProgressReportSent: EventHandler<'progressReport.sent'> = async (
   if (await env.DB.prepare('SELECT 1 FROM message_log WHERE family_id = ?1 AND body = ?2 AND sent_via = ?3 AND created_at >= ?4').bind(r.familyId, r.text, 'system', event.at).first()) return;
   const tpl = await env.DB.prepare("SELECT id, category, body FROM message_templates WHERE step_key = 'progress_report' AND active = 1 AND provider_name IS NOT NULL AND deleted_at IS NULL LIMIT 1")
     .first<{ id: string; category: 'marketing' | 'utility' | 'service'; body: string }>();
-  await queueSystemMessage(env.DB, tx, r.familyId, [
+  const queued = await queueSystemMessage(env.DB, tx, r.familyId, [
     { kind: 'text', body: r.text, category: null, templateId: null },
     ...(tpl ? [{ kind: 'template' as const, body: tpl.body, category: tpl.category, templateId: tpl.id }] : []),
   ], now);
+  // حالة الإرسال الحقيقية: قناة الإرسال قبلت الرسالة ← sent، اترفضت (شباك مقفول/رقم مش مسموح) ← failed بالسبب.
+  // «sent» معناها اتبعتت، مش إن ولي الأمر قراها — الليبل في الشاشة «اتبعت».
+  // H (6 ديسمبر): المحادثات مبتكتبش في progress_reports (جدول الاشتراكات) — بتطلع حدث في نفس الـbatch مع سطر الرسالة،
+  // ووحدة الاشتراكات هي اللي بتكتب الحالة. كده الرسالة والنتيجة يا الاتنين يتسجلوا يا ولا واحد.
+  tx.emit('progressReport.delivery', { reportId: event.payload.reportId, ok: queued.status === 'queued', error: queued.status === 'queued' ? null : (queued.block ?? 'send_blocked') });
 };

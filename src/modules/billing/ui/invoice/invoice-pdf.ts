@@ -1,4 +1,5 @@
 /** PDF بسيط (A4، صفحة واحدة) فيه صورة الفاتورة. من غير مكتبة: الصورة JPEG (DCTDecode) جوه ملف PDF مكتوب بإيدينا. النص جوه الـ PDF مش قابل للتحديد (هو نفس الصورة). */
+import { token } from '../../../../web/design-tokens';
 const enc = (s: string) => new TextEncoder().encode(s);
 export function buildImagePdf(jpeg: Uint8Array, w: number, h: number): Uint8Array<ArrayBuffer> {
   if (!(w > 0 && h > 0) || jpeg.length < 4 || jpeg[0] !== 0xff || jpeg[1] !== 0xd8) throw new Error('bad image');
@@ -30,7 +31,7 @@ export async function pngToPdf(png: Blob): Promise<Blob> {
   const bmp = await createImageBitmap(png), c = document.createElement('canvas');
   c.width = bmp.width; c.height = bmp.height;
   const g = c.getContext('2d'); if (!g) throw new Error('canvas');
-  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0); bmp.close?.();
+  g.fillStyle = token('printPaper'); g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0); bmp.close?.();
   const jpg = await new Promise<Blob>((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('encode')), 'image/jpeg', 0.92));
   return new Blob([buildImagePdf(new Uint8Array(await jpg.arrayBuffer()), c.width, c.height)], { type: 'application/pdf' });
 }

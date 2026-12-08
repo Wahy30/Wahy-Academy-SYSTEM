@@ -38,7 +38,7 @@ describe('lifecycle hook: write lock and explicit review independent of DOM disa
   });
   it('malformed ack locks; unchanged review does not unlock uncertain request',async()=>{
     const f=lifecycleBackend(()=>response({subscription:{...pausedAck,pause_return_date:'2026-12-11'}}));await render();
-    expect(await run()).toBeNull();expect(hook.phase).toBe('uncertain');expect(hook.locked).toBe(true);expect(hook.busy).toBe(false);
+    expect(await run()).toBeNull();expect(hook.phase).toBe('uncertain');expect(hook.submitDisabled).toBe(true);expect(hook.busy).toBe(false);
     expect(await run()).toBeNull();expect(await review()).toBeNull();expect(hook.phase).toBe('uncertain');expect(await run()).toBeNull();expect(posts(f)).toHaveLength(1);expect(reads(f)).toHaveLength(1);
   });
   it('failed review stays uncertain, valid subsequent review completes without replay',async()=>{
@@ -55,15 +55,15 @@ describe('lifecycle hook: write lock and explicit review independent of DOM disa
     await render();expect(await run(released,rereserve)).toBeNull();expect(await review()).toBeNull();expect(hook.phase).toBe('uncertain');expect(reads(f)).toHaveLength(1);
     current=closed;expect(await review()).toEqual({subscription:replacement});expect(hook.phase).toBe('complete');expect(reads(f)).toHaveLength(3);expect(posts(f)).toHaveLength(1);
   });
-  it('known 409 locked until unchanged read, no automatic retry',async()=>{
+  it('known 409 opens submit with the safe reason, no automatic retry',async()=>{
     let fail=true;const f=lifecycleBackend(()=>fail?response({error:{code:'conflict',message:'fictional'}},409):response(pauseEnvelope));await render();
-    expect(await run()).toBeNull();expect(hook.phase).toBe('rejected');expect(hook.message).toBe('البيانات اتغيّرت من وقت ما فتحت الصفحة. حدّثها وراجع التغيير قبل ما تأكّد تاني.');expect(await run()).toBeNull();
+    expect(await run()).toBeNull();expect(hook.phase).toBe('rejected');expect(hook.message).toBe('البيانات اتغيّرت من وقت ما فتحت الصفحة. حدّثها وراجع التغيير قبل ما تأكّد تاني.');expect(hook.submitDisabled).toBe(false);expect(hook.showReview).toBe(false);expect(posts(f)).toHaveLength(1);
     expect(await review()).toBeNull();expect(hook.phase).toBe('idle');expect(posts(f)).toHaveLength(1);
     fail=false;expect(await run()).toEqual({subscription:pausedAck});expect(posts(f)).toHaveLength(2);
   });
   it('known rejection cannot unlock when original version changed',async()=>{
     const f=lifecycleBackend(()=>response({error:{code:'conflict'}},409),()=>response({subscription:{...active,updated_at:now.toISOString()}}));
-    await render();await run();await review();expect(hook.phase).toBe('rejected');expect(await run()).toBeNull();expect(posts(f)).toHaveLength(1);
+    await render();await run();await review();expect(hook.phase).toBe('uncertain');expect(hook.submitDisabled).toBe(true);expect(await run()).toBeNull();expect(posts(f)).toHaveLength(1);
   });
   it('review lock blocks write and second review while busy',async()=>{
     const slow=deferred<Response>(),f=lifecycleBackend(()=>response({}),()=>slow.promise);await render();await run();

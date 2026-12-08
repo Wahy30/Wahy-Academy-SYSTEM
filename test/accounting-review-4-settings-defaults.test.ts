@@ -55,7 +55,7 @@ for(const [name,key,principal,cap,discount] of [['R3-16e',DISCOUNT_CAP_KEY,admin
       const v=normalizeDraft(body,p.cap_bps);expect(v).toMatchObject({subtotal:1000,discount_total:discount,total:1000-discount,cap_bps:cap});
       expect(v.lines[0]?.invoice_discount).toBe(discount);
       for(const amount of [v.subtotal,v.discount_total,v.total,v.lines[0]?.invoice_discount]){expect(Number.isSafeInteger(amount)).toBe(true);expect(Object.is(amount,-0)).toBe(false);}
-      expect(()=>normalizeDraft({...body,discount:{mode:'amount',value:discount+1}},p.cap_bps)).toThrow('invoice discount cap exceeded');
+      expect(()=>normalizeDraft({...body,discount:{mode:'amount',value:discount+1}},p.cap_bps)).toThrow(expect.objectContaining({reasonCode:'discount_over_cap'})); // 7 ديسمبر: سبب خاص + سقف حقيقي في النص
       for(const bad of [-0,1.5,Number.MAX_SAFE_INTEGER+1]){
         expect(()=>normalizeDraft({...body,discount:{mode:'amount',value:bad}},p.cap_bps)).toThrow('invalid invoice minor amount');
         expect(()=>normalizeDraft({...body,lines:[{...line,amount:bad}]},p.cap_bps)).toThrow('invalid invoice minor amount');
@@ -64,3 +64,11 @@ for(const [name,key,principal,cap,discount] of [['R3-16e',DISCOUNT_CAP_KEY,admin
     });
   });
 }
+
+// قرار أحمد 5 ديسمبر 2026 (منطق أودو 19): الاستحقاق مش مربوط ببداية الفترة — السيرفر بيقبله
+// والواجهة بتنبه. القاعدة القديمة (رفض على السيرفر) اتشالت في a884f510.
+it('C3/V4: استحقاق قبل بداية الفترة بيعدي السيرفر والتنبيه في الواجهة', () => {
+  const body = { family_id: '01ARZ3NDEKTSV4RRFFQ69G5FAV', period_start: '2026-12-01', period_end: '2027-01-01', due_date: '2026-11-15', currency: 'USD', discount: { mode: 'amount', value: 0 }, lines: [{ subscription_id: '01ARZ3NDEKTSV4RRFFQ69G5FAW', currency: 'USD', amount: 1000, discount: { mode: 'amount', value: 0 } }] };
+  expect(normalizeDraft(body, 2000)).toMatchObject({ due_date: '2026-11-15' });
+  expect(normalizeDraft({ ...body, due_date: '2026-12-01' }, 2000)).toMatchObject({ due_date: '2026-12-01' });
+});

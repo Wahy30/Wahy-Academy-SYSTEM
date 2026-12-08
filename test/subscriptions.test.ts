@@ -8,6 +8,7 @@ import { hoursReport, monthlyHours } from '../src/modules/subscriptions/queries'
 import { handleScheduled, CRON_DAILY, CRON_EVERY_5_MIN } from '../src/worker/cron';
 import { runOutbox } from '../src/worker/outbox';
 import { createCard, frt, n, req, resetFamilies } from './support/families-harness';
+import { expectErrorBody } from './support/reason-body';
 
 const seedSql = () => env.TEST_STAGING_SEED.split('\n').filter((l) => !l.startsWith('--')).join('\n');
 const runSeed = () => env.DB.prepare(seedSql()).run();
@@ -441,13 +442,15 @@ describe('حماية الإتاحة وتعطيل المدرس', () => {
     const slot = slots.find((x: any) => x.weekday === weekdayOf(D1))!;
     const del = await req('DELETE', `/teachers/${t}/availability/${slot.id}`, 'admin', { expected_updated_at: slot.updated_at });
     expect(del.status).toBe(409);
-    expect(del.json.error.message).toMatch(/affected_lessons=2 affected_schedules=1/);
+    // العدد بقى حقل في الجسم، والنص العربي بيتولّد منه — قرار المالك 6 ديسمبر (زي rows).
+    expect(del.json.error).toMatchObject({ reason: 'teacher_unavailable', counts: { lessons: 2, schedules: 1 } });
+    expect(del.json.error.message).toContain('حصتين وموعد');
     const upd = await req('PATCH', `/teachers/${t}/availability/${slot.id}`, 'admin', { start_local: '20:00', expected_updated_at: slot.updated_at });
     expect(upd.status).toBe(409);
     const prof = (await req('GET', `/teachers/${t}`, 'admin')).json.teacher;
     const off = await req('PATCH', `/teachers/${t}`, 'admin', { active: false, expected_updated_at: prof.updated_at });
     expect(off.status).toBe(409);
-    expect(off.json.error.message).toMatch(/affected_lessons=4 affected_subscriptions=1/);
+    expect(off.json.error).toMatchObject({ reason: 'teacher_unavailable', counts: { lessons: 4, subscriptions: 1 } });
     expect((await req('PATCH', `/teachers/${t}`, 'admin', { user_id: null, expected_updated_at: prof.updated_at })).status).toBe(409);
     // بعد الإيقاف ← مسموح.
     await req('POST', `/subscriptions/${s.id}/stop`, 'coordinator', { stop_reason_key: 'other', expected_updated_at: s.updated_at });
@@ -461,7 +464,7 @@ describe('حماية الإتاحة وتعطيل المدرس', () => {
     const prof = (await req('GET', `/teachers/${t}`, 'admin')).json.teacher;
     const off = await req('PATCH', `/teachers/${t}`, 'admin', { active: false, expected_updated_at: prof.updated_at });
     expect(off.status).toBe(409);
-    expect(off.json.error.message).toMatch(/affected_trials=1/);
+    expect(off.json.error).toMatchObject({ reason: 'teacher_unavailable', counts: { trials: 1 } });
   });
 });
 
@@ -490,5 +493,37 @@ describe('الصلاحيات', () => {
     expect((await req('GET', '/subscriptions', 'teacher')).json.subscriptions).toEqual([]);
     expect((await subscribe(f.childId, t, 30, [['21:00']], {}, 'sales')).status).toBe(403);
     expect((await req('GET', `/subscriptions/${s.id}`, 'sales')).status).toBe(200);
+  });
+});
+
+// E-1 (جرد رسائل الخطأ — QA 5 ديسمبر): مسارات الحجز كانت بترجّع الرسالة الإنجليزية الخام. كل سبب بقى له كود
+// ونص عربي فيه خطوة الإصلاح، والجسم بيحمل الاتنين.
+describe('E-1: أسباب الحجز بتوصل للواجهة بالكود والنص العربي', () => {
+  // QA ٧ ديسمبر: السبب القديم teacher_unavailable كان بيغطي ٣ حالات؛ الميعاد برّه الإتاحة بقى له سببه الخاص.
+  it('ميعاد برّا إتاحة المدرس ← 409 teacher_outside_availability', async () => {
+    const t = await teacher();
+    const f = await family('+12125550991');
+    const r = await subscribe(f.childId, t, 30, [['10:00']]);
+    expect(r.status).toBe(409);
+    expectErrorBody(r.json, 'conflict', undefined, 'teacher_outside_availability');
+  });
+  it('حجز تاني متعارض لنفس الطفل ← 409 child_booking_conflict', async () => {
+    const t1 = await teacher();
+    const t2 = await teacher({ confirm_duplicate: true }, 'u_teacher2');
+    const f = await family('+12125550992');
+    await subscribed(f.childId, t1, 30, [['19:00']]);
+    const r = await subscribe(f.childId, t2, 30, [['19:00']]);
+    expect(r.status).toBe(409);
+    expectErrorBody(r.json, 'conflict', undefined, 'child_booking_conflict');
+  });
+  it('أسرة غير مؤهلة ← 409 family_disqualified', async () => {
+    const t = await teacher();
+    const f = await family('+12125550993');
+    const h = await req('GET', `/pipeline/families/${f.familyId}/history`, 'admin');
+    const mv = await req('POST', `/pipeline/families/${f.familyId}/move`, 'admin', { to_stage_key: 'disqualified', reason_key: 'not_a_customer', expected_last_history_id: h.json.current.last_history_id });
+    expect(mv.status).toBe(200);
+    const r = await subscribe(f.childId, t, 30, [['19:00']]);
+    expect(r.status).toBe(409);
+    expectErrorBody(r.json, 'conflict', undefined, 'family_disqualified');
   });
 });

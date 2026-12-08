@@ -3,7 +3,7 @@ import { describe,it,expect,vi,afterEach } from 'vitest';
 import { api } from '../api';
 import { CREATE_CONFLICTS,CONFIRM_CONFLICTS } from '../../modules/billing/ui/invoice/client';
 const root='src/modules/billing/',integrated=existsSync(root+'finance-api.ts')||existsSync(root+'finance-invoice.ts');
-const cases=[['finance-invoice.ts','invoice draft replay differs',CREATE_CONFLICTS,'بيانات إعادة الحفظ أو الحساب مختلفة عن الطلب الأصلي. راجع المسودة المحفوظة؛ لن يتم إنشاء مفتاح بديل تلقائيًا.'],['invoice-issuance.ts','invoice period already issued',CONFIRM_CONFLICTS,'الفاتورة متصدرتش: توجد فاتورة للأسرة في فترة متداخلة. راجع الفواتير الصادرة، ولو عايز تصدر فترة مختلفة ألغِ المسودة وابدأ بفترة تانية.'],['ledger-legacy.ts','invoice ledger source disabled',CONFIRM_CONFLICTS,'تسجيل الفواتير في دفتر الحسابات مقفول حاليًا، فالفاتورة متصدرتش. المالك يقدر يشغّله من «إعدادات الفلوس» ← «مصادر دفتر الحسابات».']] as const;
+const cases=[['finance-invoice.ts','invoice draft replay differs',CREATE_CONFLICTS,'بيانات إعادة الحفظ أو الحساب مختلفة عن الطلب الأصلي. راجع المسودة المحفوظة. مفيش مفتاح بديل هيتعمل تلقائيًا.'],['invoice-issuance.ts','invoice period already issued',CONFIRM_CONFLICTS,'الفاتورة متصدرتش: فيه فاتورة للأسرة في فترة متداخلة. راجع الفواتير الصادرة، ولو عايز تصدر فترة مختلفة الغي المسودة وابدأ بفترة تانية.'],['ledger-legacy.ts','invoice ledger source disabled',CONFIRM_CONFLICTS,'تسجيل الفواتير في دفتر الحسابات مقفول دلوقتي، فالفاتورة متصدرتش. المالك يقدر يشغّله من «إعدادات الحسابات» ← «مصادر دفتر الحسابات».']] as const;
 afterEach(()=>vi.unstubAllGlobals());
 describe('invoice conflict message contract',()=>{
   it.each(cases)('maps %s / %s to fixed Arabic only',async(_file,detail,map,copy)=>{
@@ -16,5 +16,26 @@ describe('invoice conflict message contract',()=>{
     expect((map as Readonly<Record<string,string>>)[detail]).toBe(copy);
     const reason=REASONS[detail];expect(reason,'reason for '+detail).toBeDefined();
     expect(readFileSync(root+file,'utf8')).toContain("conflict('"+detail+"','"+reason+"')");
+  });
+});
+
+// قرار الأب 7 ديسمبر 2026: «رسائل ٤٠٩ في المسودة» — كل تعارض معروف في المسودة له نصه العربي (السبب + الخطوة)،
+// والرسالة العامة «البيانات اتغيّرت» تفضل للحالات اللي مالهاش اسم بس.
+const draftCases: readonly (readonly [string, string, string, string])[] = [
+  ['invoice-drafts.ts', 'draft unavailable', 'invalid_state', 'المسودة اتغيّرت حالتها (اتأكدت أو اتلغت أو اتحذفت) فمينفعش تتعدّل. ارجع لقايمة المسودات وافتحها من هناك.'],
+  ['invoice-drafts.ts', 'draft discount policy differs', 'record_changed', 'سقف الخصم في النظام اتغيّر وانت شغال على المسودة. حمّل المسودة تاني وشوف سقفك الحالي، وبعدها احفظ تاني.'],
+  ['invoice-drafts.ts', 'family unavailable', 'invalid_state', 'الأسرة دي مش متاحة دلوقتي (اتمسحت أو اتقفلت). راجع كارت الأسرة قبل ما تكمّل.'],
+  ['invoice-drafts.ts', 'invoice draft conflicts with existing records', 'record_changed', 'المسودة اتصادمت مع سجل تاني في نفس اللحظة (مسودة أو فاتورة بنفس الأسرة والعملة وفترة متداخلة). حدّث الصفحة وشوف المستند الموجود، وبعدها جرّب تاني.'],
+  ['invoice-drafts.ts', 'invalid invoice discount cap', 'invalid_state', 'سقف الخصم في إعدادات المالية مش رقم صحيح (لازم من 0 لـ100٪). المالك يصلّحه من «إعدادات المالية» وبعدها جرّب تاني.'],
+  ['invoice-drafts.ts', 'draft was issued before and cannot be deleted', 'invalid_state', 'المسودة دي اتأكدت قبل كده فمينفعش تتحذف. استخدم «إلغاء المسودة» بسبب مكتوب، أو ارجع الفاتورة لو محتاج تعديل.'],
+];
+describe('draft 409 messages', () => {
+  it.each(draftCases)('maps %s / %s to its own Arabic copy', async (_file, detail, _reason, copy) => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: { code: 'conflict', message: detail } }), { status: 409 })));
+    await expect(api('POST', '/billing/invoice-drafts', {}, undefined, CREATE_CONFLICTS)).rejects.toMatchObject({ status: 409, code: 'conflict', safeConflictMessage: copy });
+  });
+  it.skipIf(!integrated).each(draftCases)('pins server source %s / %s (integration only)', (file, detail, reason, copy) => {
+    expect((CREATE_CONFLICTS as Readonly<Record<string, string>>)[detail]).toBe(copy);
+    expect(readFileSync(root + file, 'utf8')).toContain("conflict('" + detail + "','" + reason + "')");
   });
 });

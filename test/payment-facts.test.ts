@@ -8,7 +8,7 @@ import { reversePayment } from '../src/modules/billing/payment-reversals';
 import { createRefundApproval,recordRefund } from '../src/modules/billing/refunds';
 import { createCreditNote,confirmCreditNote } from '../src/modules/billing/credit-notes';
 import { createCard } from './support/families-harness';
-import { env,expect,resetFamilies,active,invoice,receipt,ctx,owner,refundGate,stmt,run,snapshot,rows } from './support/accounting-review-2';
+import { env,expect,resetFamilies,active,invoice,receipt,ctx,owner,owner2,refundGate,stmt,run,snapshot,rows } from './support/accounting-review-2';
 
 const iso=(day:number)=>`2026-01-${String(day).padStart(2,'0')}T12:00:00.000Z`;
 const end='2026-02-01T00:00:00.000Z';
@@ -33,9 +33,9 @@ it('first receipts and signed posted customer cash are separate, per root and cu
   const pa=await pay(a,ai.id,1,'USD',16),pb=await pay(b,bi.id,200,'USD',17),pc=await pay(c,ci.id,300,'EGP',18);
   const pr=await pay(refunded,ri.id,400,'USD',16),pt=await pay(credit,ti.id,500,'USD',16),px=await pay(corrected,xi.id,600,'USD',16);
   const allocation=await stmt('SELECT id FROM payment_allocations WHERE payment_id=?1',pr).first<{id:string}>();
-  const body={payment_id:pr,amount:400,currency:'USD',reason_code:'service_cancelled',allocations:[{allocation_id:allocation!.id,amount:400}],idempotency_key:crypto.randomUUID(),requester_user_id:'u_admin'};
+  const body={payment_id:pr,amount:400,currency:'USD',reason_code:'service_cancelled',allocations:[{allocation_id:allocation!.id,amount:400}],idempotency_key:crypto.randomUUID(),requester_user_id:'u_owner2'};
   const approval=await createRefundApproval(ctx(owner,env.DB,new Date(iso(19))),body);
-  await recordRefund(ctx(undefined,env.DB,new Date(iso(20))),{approval_id:approval.approval_id,idempotency_key:body.idempotency_key});
+  await recordRefund(ctx(owner2,env.DB,new Date(iso(20))),{approval_id:approval.approval_id,idempotency_key:body.idempotency_key});
   await reverse(pt,'to_credit',20);await reverse(px,'cash_correction',20);
   const next=await pay(corrected,xi.id,700,'USD',21);
   // Debt-only credit note is not customer cash. Keep it on a different invoice from the reversed receipt.

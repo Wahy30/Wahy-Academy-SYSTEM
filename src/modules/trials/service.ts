@@ -28,6 +28,7 @@ import {
   LIST_LIMIT_MAX, SLOTS_DEFAULT_DAYS, SLOTS_MAX_DAYS, TRIAL_MAX_MINUTES, TRIAL_MIN_MINUTES, TRIAL_STATUS_KEYS, type TrialStatus,
 } from './keys';
 import { groupLinkDeadline, groupStage, isWaitingGroupLink, trialScopeWhere, TRIAL_UNCHANGED_SQL, type TrialRow } from './queries';
+import { requireExpectedUpdatedAt } from '../../shared/expected-updated-at';
 
 type Input = Record<string, unknown>;
 
@@ -51,10 +52,7 @@ function id(v: unknown, field: string): string {
   return v as string;
 }
 
-function expected(v: unknown): string {
-  if (typeof v !== 'string' || !v) fail('expected_updated_at required (reload)');
-  return v as string;
-}
+const expected = (v: unknown): string => requireExpectedUpdatedAt(v);
 
 /** لحظة UTC بالشكل الثابت بالظبط (YYYY-MM-DDTHH:MM:SS.sssZ) — المواعيد اللي بتحصل مرة واحدة بتتخزن UTC. */
 function utcInstant(v: unknown, field: string): Date {
@@ -77,8 +75,8 @@ async function commit(tx: Tx): Promise<void> {
     await tx.commit();
   } catch (e) {
     const msg = String((e as Error)?.message ?? e);
-    if (/family_closed|family_anonymized/.test(msg)) throw new ApiError('conflict', 'family was merged or anonymized; reload');
-    if (/UNIQUE constraint failed: trials\.rescheduled_from_id/i.test(msg)) throw new ApiError('conflict', 'this trial was already rebooked');
+    if (/family_closed|family_anonymized/.test(msg)) throw new ApiError('conflict', 'family was merged or anonymized; reload', 'record_gone');
+    if (/UNIQUE constraint failed: trials\.rescheduled_from_id/i.test(msg)) throw new ApiError('conflict', 'this trial was already rebooked', 'duplicate_record');
     throw e;
   }
 }
@@ -202,9 +200,12 @@ export async function list(ctx: Ctx, q: Record<string, string | undefined>) {
     where.push(`starts_at ${op} ?`), params.push(cairoMidnight(v));
   }
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // order=desc: قايمة التجارب بالأحدث الأول (زي أودو، طلب أحمد 7 ديسمبر). من غيره تصاعدي زي ما كان.
+  if (q.order !== undefined && q.order !== 'desc') fail('order must be desc');
+  const order = q.order === 'desc' ? 'starts_at DESC, id DESC' : 'starts_at, id';
   const limit = parseLimit(q.limit, 100, LIST_LIMIT_MAX);
   const { results } = await ctx.db
-    .prepare(`SELECT * FROM trials WHERE ${where.join(' AND ')} ORDER BY starts_at, id LIMIT ?`)
+    .prepare(`SELECT * FROM trials WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ?`)
     .bind(...params, limit)
     .all<TrialRow>();
   return { trials: await views(ctx.db, results, ctx.auth) };
@@ -325,12 +326,12 @@ async function checkPlacement(ctx: Ctx, p: Placement, excludeTrialId?: string) {
 
   // الكارت: نهائي، مش متخفي، مش disqualified (قرار المالك — مهمة ٦ نقطة ٧).
   const family = await getFamily(db, p.familyId);
-  if (!family || family.merged_into_id) throw new ApiError('conflict', 'family was merged; reload');
+  if (!family || family.merged_into_id) throw new ApiError('conflict', 'family was merged; reload', 'record_gone');
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // TASKS.md:109 previously reopened lost on booking; protect opt-out without changing ordinary opted-out bookings.
   const stage = (await computeStage(db, p.familyId)).stage_key;
-  if (family.anonymized_at || (stage === 'lost' && family.contact_opt_out !== 0)) throw new ApiError('conflict', 'لا يمكن حجز تجربة لهذه الأسرة');
-  if (stage === 'disqualified') throw new ApiError('conflict', 'family is disqualified; trials cannot be booked');
+  if (family.anonymized_at || (stage === 'lost' && family.contact_opt_out !== 0)) throw new ApiError('conflict', 'مينفعش تحجز تجربة للأسرة دي لأن بياناتها اتخفت أو طلبت توقف التواصل معاها. كلّم المالك لو لازم تحجز.');
+  if (stage === 'disqualified') throw new ApiError('conflict', 'family is disqualified; trials cannot be booked', 'family_disqualified');
   tx.assert(CANONICAL_FAMILY_SQL, [p.familyId]);
   tx.assert(CHILD_IN_FAMILY_SQL, [p.childId, p.familyId]);
   tx.assert(NOT_DISQUALIFIED_SQL, [p.familyId]);
@@ -340,7 +341,7 @@ async function checkPlacement(ctx: Ctx, p: Placement, excludeTrialId?: string) {
   // المدرس: نشط ومربوط بحساب نشط (مراجعة مهمة ٥) — وقت الـ commit كمان.
   const t = await getTeacher(db, p.teacherId);
   if (!t) throw new ApiError('not_found', 'teacher not found');
-  if (!(await bookable(db, t.id))) throw new ApiError('conflict', 'teacher is inactive or has no linked active teacher account');
+  if (!(await bookable(db, t.id))) throw new ApiError('conflict', 'teacher is inactive or has no linked active teacher account', 'teacher_not_linked');
   tx.assert(BOOKABLE_TEACHER_SQL, [p.teacherId]);
 
   // جوه موعد إتاحة واحد (لحظات UTC لكل تاريخ لوحده)، والفترات اللي اتحسب منها متغيرتش لحد الـ commit.
@@ -349,7 +350,7 @@ async function checkPlacement(ctx: Ctx, p: Placement, excludeTrialId?: string) {
   const day = localDate(p.start, tzTeacher);
   const occ = expandAvailability(slotsRows, addDays(day, -1), 3, null);
   const hit = occ.find((o) => Date.parse(o.starts_at) <= p.start.getTime() && Date.parse(o.ends_at) >= end.getTime());
-  if (!hit) throw new ApiError('conflict', "outside the teacher's availability");
+  if (!hit) throw new ApiError('conflict', "outside the teacher's availability", 'teacher_unavailable');
   const byId = new Map(slotsRows.map((s) => [s.id, s]));
   for (const sid of hit.slot_ids) tx.assert(SLOT_UNCHANGED_SQL, [sid, p.teacherId, byId.get(sid)!.updated_at]);
 
@@ -384,7 +385,7 @@ export async function book(ctx: Ctx, input: Input) {
   const child = await getChildRef(db, id(input.child_id, 'child_id'));
   if (!child) throw new ApiError('not_found', 'child not found');
   const familyId = await canonicalFamilyId(db, child.family_id);
-  if (familyId !== child.family_id) throw new ApiError('conflict', 'family is being merged; retry');
+  if (familyId !== child.family_id) throw new ApiError('conflict', 'family is being merged; retry', 'record_gone');
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // Conditional own guard only; current sales trials.write is all (permissions.ts:126; TASKS.md:96).
   const family = ctx.auth.scope === 'own' ? await getFamilyScoped(db,ctx.auth,familyId) : await getFamily(db,familyId);
@@ -411,10 +412,10 @@ export async function rebook(ctx: Ctx, trialId: string, input: Input) {
   const { db, tx, auth, now } = ctx;
   const old = await getTrialScoped(db, auth, trialId);
   const exp = expected(input.expected_updated_at);
-  if (exp !== old.updated_at) throw new ApiError('conflict', 'trial changed since you loaded it; reload');
-  if (old.status !== 'booked' && old.status !== 'no_show') throw new ApiError('conflict', `cannot rebook a "${old.status}" trial`);
+  if (exp !== old.updated_at) throw new ApiError('conflict', 'trial changed since you loaded it; reload', 'record_changed');
+  if (old.status !== 'booked' && old.status !== 'no_show') throw new ApiError('conflict', `cannot rebook a "${old.status}" trial`, 'trial_state_blocks');
   const familyId = await canonicalFamilyId(db, old.family_id);
-  if (familyId !== old.family_id) throw new ApiError('conflict', 'family is being merged; retry');
+  if (familyId !== old.family_id) throw new ApiError('conflict', 'family is being merged; retry', 'record_gone');
   const p: Placement = {
     childId: old.child_id,
     familyId,
@@ -442,8 +443,8 @@ export async function rebook(ctx: Ctx, trialId: string, input: Input) {
 async function loadForUpdate(ctx: Ctx, trialId: string, input: Input, allowed: readonly TrialStatus[]) {
   const t = await getTrialScoped(ctx.db, ctx.auth, trialId);
   const exp = expected(input.expected_updated_at);
-  if (exp !== t.updated_at) throw new ApiError('conflict', 'trial changed since you loaded it; reload');
-  if (!allowed.includes(t.status)) throw new ApiError('conflict', `not allowed on a "${t.status}" trial`);
+  if (exp !== t.updated_at) throw new ApiError('conflict', 'trial changed since you loaded it; reload', 'record_changed');
+  if (!allowed.includes(t.status)) throw new ApiError('conflict', `not allowed on a "${t.status}" trial`, 'invalid_state');
   ctx.tx.expect('trials', t.id, exp);
   ctx.tx.assert(TRIAL_UNCHANGED_SQL, [t.id, t.status, exp]);
   assertOwnFamily(ctx, t.family_id);
@@ -455,7 +456,7 @@ export async function attendance(ctx: Ctx, trialId: string, input: Input) {
   const status = input.status;
   if (status !== 'attended' && status !== 'no_show') fail('status: attended or no_show');
   const { t, exp, at } = await loadForUpdate(ctx, trialId, input, ['booked']);
-  if (Date.parse(t.starts_at) > ctx.now.getTime()) throw new ApiError('conflict', 'trial has not started yet');
+  if (Date.parse(t.starts_at) > ctx.now.getTime()) throw new ApiError('conflict', 'trial has not started yet', 'trial_not_started');
   ctx.tx.run(`UPDATE trials SET status = ?2, updated_at = ?3 WHERE id = ?1 AND updated_at = ?4`, [t.id, status, at, exp], {
     entity: 'trials', entityId: t.id, action: 'attendance', before: { status: t.status }, after: { status },
   });
@@ -505,9 +506,9 @@ export async function report(ctx: Ctx, trialId: string, input: Input) {
   const { t, exp, at } = await loadForUpdate(ctx, trialId, input, ['attended']);
   if (ctx.auth.scope === 'own') {
     // مراجعة PR #7: العرض اتبنى على التقرير ← بعد offer_sent_at المدرس ميعدّلش (الإدارة والمالك بس — trials.report all).
-    if (t.offer_sent_at) throw new ApiError('conflict', 'offer already sent; the report can only be changed by admin');
+    if (t.offer_sent_at) throw new ApiError('conflict', 'offer already sent; the report can only be changed by admin', 'report_already_sent');
     const teacher = await getTeacher(ctx.db, t.teacher_id);
-    if (!teacher || teacher.active !== 1) throw new ApiError('forbidden', 'teacher profile is inactive');
+    if (!teacher || teacher.active !== 1) throw new ApiError('forbidden', 'teacher profile is inactive', 'teacher_unavailable');
     ctx.tx.assert(OWN_ACTIVE_TEACHER_SQL, [t.teacher_id, me(ctx.auth)]);
   }
   // (TRIAL_UNCHANGED_SQL في loadForUpdate بيضمن إن offer_sent_at متغيرش بين الفحص والـ commit — أي تعديل بيغير updated_at.)

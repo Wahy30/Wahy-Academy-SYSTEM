@@ -12,7 +12,9 @@ const me = (role: Role): Me => ({ user: { id: 'fictional-user-' + role, name: '�
 const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 let host: HTMLDivElement, root: Root;
 const render = async (el: React.ReactElement) => { await act(async () => { root.render(el); }); };
-const title = () => host.querySelector('.topbar-title strong')?.textContent;
+// عنوان الصفحة نفسه: اللانشر عنوانه «أكاديمية وحي» (وبقى فوقه breadcrumb «الأقسام» في الشريط الرفيع — بند 5)، والباقي من الـbreadcrumb.
+// مقيد بـ .launcher-shell عشان محتوى اللانشر بيفضل في الـDOM لحظة تحميل الشاشة الكسولة الجديدة.
+const title = () => host.querySelector('.launcher-shell .launcher-title')?.textContent ?? host.querySelector('.topbar-title strong')?.textContent;
 const boot = (role: Role) => vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/api/auth/me' ? response(me(role)) : response({ error: { code: 'not_found' } }, 404)));
 
 beforeEach(() => {
@@ -31,30 +33,40 @@ describe('لينك مباشر في الهاش', () => {
     expect(window.location.hash).toBe('#/ledgerReports');
   });
 
+  // م٤: المصروف سجل في المسار — `#/expenses/<id>` بيفتح شاشة المصروف نفسها (اسم المسار «مصروف»)،
+  // مش قايمة المصروفات. الهوية في الرابط هي اللي بتقول الشل يفتح السجل.
+  it('لينك مصروف بالسجل بيفتح شاشة المصروف من الرابط', async () => {
+    window.history.replaceState(null, '', '/#/expenses/01ARZ3NDEKTSV4RRFFQ69G5FAV');
+    boot('owner');
+    await render(<App />);
+    expect(title()).toBe('مصروف');
+    expect(window.location.hash).toBe('#/expenses/01ARZ3NDEKTSV4RRFFQ69G5FAV');
+  });
+
   it('لينك اتلزق في تاب شغّال (hashchange من غير popstate) بينقل للشاشة', async () => {
     window.history.replaceState(null, '', '/#/');
     boot('owner');
     await render(<App />);
-    expect(title()).toBe('الرئيسية');
+    expect(title()).toBe('أكاديمية وحي'); // صفحة الأقسام بقت تصميم أحمد: العنوان «وحي أكاديمي» وتحته «اختر القسم»
     await act(async () => {
       window.history.replaceState(null, '', '/#/ledgerAccounts');
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     });
-    expect(title()).toBe('الحسابات المالية');
+    expect(title()).toBe('شجرة الحسابات');
   });
 
   it('D-ADD-01: تنقّل الهاش في تاب مفتوح بيجيب popstate كمان — الشاشة تتغيّر والهاش يفضل زي ما هو', async () => {
     window.history.replaceState(null, '', '/#/');
     boot('owner');
     await render(<App />);
-    expect(title()).toBe('الرئيسية');
+    expect(title()).toBe('أكاديمية وحي'); // صفحة الأقسام بقت تصميم أحمد: العنوان «وحي أكاديمي» وتحته «اختر القسم»
     await act(async () => {
       // زي المتصفح بالظبط: مدخل جديد بـ state فاضي، وبعده popstate ثم hashchange
       window.history.replaceState(null, '', '/#/families');
       window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     });
-    expect(title()).toBe('الأسر والعملاء');
+    expect(title()).toBe('الأسر');
     expect(window.location.hash).toBe('#/families');
   });
 
@@ -69,10 +81,18 @@ describe('لينك مباشر في الهاش', () => {
     expect(window.location.hash).toBe('#/users');
   });
 
+  it('#/home لسه بيفتح داشبورد الأكاديمية (الافتراضي بقى #/launcher)', async () => {
+    window.history.replaceState(null, '', '/#/home');
+    boot('owner');
+    await render(<App />);
+    expect(title()).toBe('الرئيسية');
+    expect(window.location.hash).toBe('#/home');
+  });
+
   it('هاش لصفحة مش معروفة بيرجع للرئيسية', async () => {
     window.history.replaceState(null, '', '/#/notAPage');
     boot('owner');
     await render(<App />);
-    expect(title()).toBe('الرئيسية');
+    expect(title()).toBe('أكاديمية وحي'); // صفحة الأقسام بقت تصميم أحمد: العنوان «وحي أكاديمي» وتحته «اختر القسم»
   });
 });

@@ -16,6 +16,8 @@ import { Lessons } from '../Lessons';
 import { lessonActionBody, lessonIntent } from '../validation';
 import type { Lesson, LessonAction, LessonLabels } from '../types';
 import { fakeBackend, lesson, lessonAt, lessonLabels, me, note, own, response, sig, transport, urlPath, without } from './fixtures';
+import { LessonsShell } from './shell';
+import { pickDateTime } from '../../../../web/__tests__/date-picker-helpers';
 const now=new Date('2026-12-01T12:00:00.000Z'),version=now.toISOString(),past=lessonAt('2026-11-30T12:00:00.000Z'),future=lessonAt('2026-12-02T12:00:00.000Z'),at='2026-12-03T12:00:00.000Z';
 const other={...own,id:'fictional-other-teacher',user_id:'fictional-other-user',name:'مدرس بديل تجريبي'};
 const attendance:LessonAction={kind:'attendance',status:'held',note:''},substitute:LessonAction={kind:'substitute',teacher_id:other.id},cancel:LessonAction={kind:'cancel',changed_by_party:'family',note:''},reschedule:LessonAction={kind:'reschedule',changed_by_party:'family',starts_at:at,note:''};
@@ -113,7 +115,7 @@ describe('lesson actions DOM and form gates',()=>{
     expect(el!.value).toBe(value);
   };
   const submit=async()=>{const form=host.querySelector('form.lesson-action-form');expect(form).not.toBeNull();await act(async()=>form!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));};
-  const actions=(actor:Me,row:Lesson,profile:typeof own|null=null,locked=false)=><LessonActions me={actor} lesson={row} own={profile} labels={labels} locked={locked} onSubmit={vi.fn()}/>;
+  const actions=(actor:Me,row:Lesson,profile:typeof own|null=null,busy=false)=><LessonActions me={actor} lesson={row} own={profile} labels={labels} busy={busy} onSubmit={vi.fn()}/>;
   const buttons=()=>Array.from(host.querySelectorAll('button')).map(b=>b.textContent);
   it.each(['sales','marketing'] as const)('no action buttons or loader calls for %s',async role=>{
     const spy=vi.spyOn(client,'listActionTeachers');await render(actions(me(role),started));expect(buttons()).toEqual([]);expect(host.textContent).not.toContain('إجراءات الحصة');expect(spy).not.toHaveBeenCalled();
@@ -133,33 +135,33 @@ describe('lesson actions DOM and form gates',()=>{
   });
   it('action form callback rejects a mismatched kind independently of client permission',async()=>{
     const onSubmit=vi.fn(),spy=vi.spyOn(attendanceModule,'AttendanceForm').mockImplementation(props=><button type="button" onClick={()=>props.onSubmit(cancel)}>fictional mismatched submit</button>);
-    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} locked={false} onSubmit={onSubmit}/>);
+    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} busy={false} onSubmit={onSubmit}/>);
     await click('تسجيل الحضور');expect(spy).toHaveBeenCalled();await click('fictional mismatched submit');expect(onSubmit).not.toHaveBeenCalled();
   });
   it('action callback rechecks current eligibility after form opens',async()=>{
     const onSubmit=vi.fn(),eligible=vi.spyOn(client,'canLessonAction');
-    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} locked={false} onSubmit={onSubmit}/>);
+    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} busy={false} onSubmit={onSubmit}/>);
     await click('تسجيل الحضور');await set('form select','held');eligible.mockReturnValue(false);await submit();expect(onSubmit).not.toHaveBeenCalled();
   });
   it('attendance open does not invoke teacher directory loader',async()=>{const spy=vi.spyOn(client,'listActionTeachers');await render(actions(me(),started));await click('تسجيل الحضور');expect(host.querySelector('textarea')).not.toBeNull();expect(spy).not.toHaveBeenCalled();});
   it('open reschedule form keeps its values through a locked round-trip',async()=>{
     vi.spyOn(client,'listActionTeachers').mockResolvedValue([own,other]);
     const onSubmit=vi.fn(async()=>false);
-    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} locked={false} onSubmit={onSubmit}/>);
+    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} busy={false} onSubmit={onSubmit}/>);
     await click('تأجيل الحصة');
     await act(async()=>{});
     await set('form.lesson-action-form select','family');
-    await set('form.lesson-action-form input[type=datetime-local]','2026-12-21T17:00');
-    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} locked={true} onSubmit={onSubmit}/>);
-    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} locked={false} onSubmit={onSubmit}/>);
-    expect(host.querySelector<HTMLInputElement>('form.lesson-action-form input[type=datetime-local]')!.value).toBe('2026-12-21T17:00');
+    await pickDateTime(host,host.querySelector<HTMLButtonElement>('form.lesson-action-form button[data-date-field]')!,'2026-12-21T17:00');
+    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} busy={true} onSubmit={onSubmit}/>);
+    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} busy={false} onSubmit={onSubmit}/>);
+    expect(host.querySelector<HTMLButtonElement>('form.lesson-action-form button[data-date-field]')!.textContent).toContain('21/12/2026');expect(host.querySelector<HTMLInputElement>('form.lesson-action-form input[type=time]')!.value).toBe('17:00');
     expect(host.querySelector<HTMLSelectElement>('form.lesson-action-form select')!.value).toBe('family');
   });
   it('failure message clears when another action form opens after it',async()=>{
     const onSubmit=vi.fn(async()=>false);
-    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} locked={false} onSubmit={onSubmit}/>);
+    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} busy={false} onSubmit={onSubmit}/>);
     await click('إلغاء الحصة');
-    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} locked={false} onSubmit={onSubmit} message="المدرس مشغول في الموعد ده"/>);
+    await render(<LessonActions me={me()} lesson={started} own={null} labels={labels} busy={false} onSubmit={onSubmit} message="المدرس مشغول في الموعد ده"/>);
     expect(host.textContent).toContain('المدرس مشغول في الموعد ده');
     await click('رجوع');await click('تأجيل الحصة');expect(host.textContent).not.toContain('المدرس مشغول في الموعد ده');
   });
@@ -183,7 +185,7 @@ describe('lesson actions DOM and form gates',()=>{
   const form=(kind:'attendance'|'cancel'|'reschedule',onSubmit:(a:LessonAction)=>void)=>kind==='attendance'?<AttendanceForm lesson={started} labels={labels} busy={false} onSubmit={onSubmit} onCancel={()=>{}}/>:<LessonChangeForm kind={kind} lesson={started} labels={labels} teachers={[other]} busy={false} onSubmit={onSubmit} onCancel={()=>{}}/>;
   async function fill(kind:'attendance'|'cancel'|'reschedule',text:string){
     await set('form select',kind==='attendance'?'held':'family');
-    if(kind==='reschedule')await set('input[type=datetime-local]',cairoDateTimeInput(later.starts_at));
+    if(kind==='reschedule')await pickDateTime(host,host.querySelector<HTMLButtonElement>('button[data-date-field]')!,cairoDateTimeInput(later.starts_at));
     await set('textarea',text);
   }
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -194,7 +196,7 @@ describe('lesson actions DOM and form gates',()=>{
     vi.setSystemTime(new Date(Date.parse(oldUtc)-3600000));
     const save=vi.fn(),row=lessonAt(oldUtc);expect(cairoDateTimeInput(row.starts_at).slice(11)).toBe('19:00');
     await render(<LessonChangeForm kind="reschedule" lesson={row} labels={labels} teachers={[other]} busy={false} onSubmit={save} onCancel={()=>{}}/>);
-    await set('form select','family');await set('input[type=datetime-local]',wall);await submit();
+    await set('form select','family');await pickDateTime(host,host.querySelector<HTMLButtonElement>('button[data-date-field]')!,wall);await submit();
     expect(save).toHaveBeenCalledTimes(1);expect(save.mock.calls[0]?.[0]).toMatchObject({kind:'reschedule',changed_by_party:'family',starts_at:newUtc});
   });
   it.each(['attendance','cancel','reschedule'] as const)('%s form accepts exact NOTE_MAX with privacy warning and no historical note',async kind=>{
@@ -206,7 +208,7 @@ describe('lesson actions DOM and form gates',()=>{
   });
   it('attendance requires explicit outcome selection before callback',async()=>{const save=vi.fn();await render(form('attendance',save));await submit();expect(save).not.toHaveBeenCalled();expect(host.querySelector('[role=alert]')).not.toBeNull();});
   it('cancel requires explicit party selection before callback',async()=>{const save=vi.fn();await render(form('cancel',save));await submit();expect(save).not.toHaveBeenCalled();expect(host.querySelector('[role=alert]')).not.toBeNull();});
-  it('reschedule requires a valid future Cairo date before callback',async()=>{const save=vi.fn();await render(form('reschedule',save));await set('form select','family');await set('input[type=datetime-local]',cairoDateTimeInput(started.starts_at));await submit();expect(save).not.toHaveBeenCalled();expect(host.querySelector('[role=alert]')).not.toBeNull();});
+  it('reschedule requires a valid future Cairo date before callback',async()=>{const save=vi.fn();await render(form('reschedule',save));await set('form select','family');await pickDateTime(host,host.querySelector<HTMLButtonElement>('button[data-date-field]')!,cairoDateTimeInput(started.starts_at));await submit();expect(save).not.toHaveBeenCalled();expect(host.querySelector('[role=alert]')).not.toBeNull();});
   it('reschedule converts chosen Cairo date to UTC and shows client preview',async()=>{
     const save=vi.fn();await render(form('reschedule',save));await fill('reschedule','fictional');expect(host.textContent).toContain('القاهرة:');expect(host.textContent).toContain('العميل:');await submit();expect(save).toHaveBeenCalledWith({kind:'reschedule',changed_by_party:'family',starts_at:later.starts_at,note:'fictional'});
   });
@@ -227,11 +229,11 @@ describe('lesson actions DOM and form gates',()=>{
   });
   it('real Lessons teacher profile is loaded via /teachers/me and foreign user cannot reach write UI',async()=>{
     const f=vi.fn(async(url:string)=>urlPath(url)==='/api/teachers/me'?response({teacher:{...own,user_id:other.user_id},availability:[]}):fakeBackend(url));vi.stubGlobal('fetch',f);
-    await render(<Lessons me={me('teacher')}/>);expect(host.querySelector('[role=alert]')).not.toBeNull();expect(f.mock.calls.filter(([u])=>urlPath(u)==='/api/teachers/me')).toHaveLength(1);expect(f.mock.calls.some(([u])=>urlPath(u)==='/api/lessons')).toBe(false);
+    await render(<LessonsShell me={me('teacher')}/>);expect(host.querySelector('[role=alert]')).not.toBeNull();expect(f.mock.calls.filter(([u])=>urlPath(u)==='/api/teachers/me')).toHaveLength(1);expect(f.mock.calls.some(([u])=>urlPath(u)==='/api/lessons')).toBe(false);
   });
   it('real attendance confirms once with current row version, without history or money in form',async()=>{
     let row=started;const calls=vi.fn(async(url:string,init?:RequestInit)=>{if(init?.method==='POST'){row={...row,status:'held',updated_at:version};return response({lesson:{...row,note}});}return fakeBackend(url,{lessons:[{...row,note}]});});vi.stubGlobal('fetch',calls);
-    await render(<Lessons me={me('teacher')}/>);await click(started.id);await click('تسجيل الحضور');await set('form select','held');await set('textarea','fictional');expect(calls.mock.calls.filter(c=>c[1]?.method==='POST')).toHaveLength(0);
+    await render(<LessonsShell me={me('teacher')}/>);await click(started.id);await click('تسجيل الحضور');await set('form select','held');await set('textarea','fictional');expect(calls.mock.calls.filter(c=>c[1]?.method==='POST')).toHaveLength(0);
     await submit();const writes=calls.mock.calls.filter(c=>c[1]?.method==='POST');expect(writes).toHaveLength(1);expect(JSON.parse(String(writes[0]![1]?.body))).toEqual({expected_updated_at:started.updated_at,status:'held',note:'fictional'});expect(host.textContent).not.toContain(note);expect(buttons()).not.toContain('تسجيل الحضور');
   });
   it('real substitute form sends only teacher and shown version after confirmation',async()=>{
@@ -239,13 +241,13 @@ describe('lesson actions DOM and form gates',()=>{
       if(init?.method==='POST'){row={...row,teacher_id:other.id,updated_at:version};return response({lesson:row});}
       if(urlPath(url)==='/api/teachers')return response({teachers:[own,other]});
       return fakeBackend(url,{lessons:[row]});
-    });vi.stubGlobal('fetch',f);await render(<Lessons me={me()}/>);await click(later.id);await click('مدرس بديل');await set('form select',other.id);
+    });vi.stubGlobal('fetch',f);await render(<LessonsShell me={me()}/>);await click(later.id);await click('مدرس بديل');await set('form select',other.id);
     expect(f.mock.calls.filter(c=>c[1]?.method==='POST')).toHaveLength(0);await submit();
     const writes=f.mock.calls.filter(c=>c[1]?.method==='POST');expect(writes).toHaveLength(1);expect(urlPath(writes[0]![0])).toBe('/api/lessons/'+later.id+'/substitute');expect(JSON.parse(String(writes[0]![1]?.body))).toEqual({expected_updated_at:later.updated_at,teacher_id:other.id});expect(host.querySelector('[data-id="'+other.id+'"],[title="'+other.id+'"]')).not.toBeNull();
   });
   it('real cancel form confirms party and version, then removes terminal actions',async()=>{
     let row=started;const f=vi.fn(async(url:string,init?:RequestInit)=>{if(init?.method==='POST'){row={...row,status:'cancelled',changed_by_party:'family',updated_at:version};return response({lesson:row});}return fakeBackend(url,{lessons:[row]});});vi.stubGlobal('fetch',f);
-    await render(<Lessons me={me()}/>);await click(started.id);await click('إلغاء الحصة');await set('form select','family');await set('textarea','fictional');await submit();
+    await render(<LessonsShell me={me()}/>);await click(started.id);await click('إلغاء الحصة');await set('form select','family');await set('textarea','fictional');await submit();
     const writes=f.mock.calls.filter(c=>c[1]?.method==='POST');expect(writes).toHaveLength(1);expect(urlPath(writes[0]![0])).toBe('/api/lessons/'+started.id+'/cancel');expect(JSON.parse(String(writes[0]![1]?.body))).toEqual({expected_updated_at:started.updated_at,changed_by_party:'family',note:'fictional'});expect(buttons()).not.toContain('إلغاء الحصة');
   });
   it('after a reschedule and «رجوع للحصص» no lesson-link card stays on the list',async()=>{
@@ -255,14 +257,14 @@ describe('lesson actions DOM and form gates',()=>{
       if(init?.method==='POST'){rows=[{...old,status:'rescheduled',changed_by_party:'family',rescheduled_to_id:replacement.id,updated_at:version} as Lesson,replacement];return response({lesson:replacement});}
       if(urlPath(url)==='/api/teachers')return response({teachers:[own,other]});
       return fakeBackend(url,{lessons:rows});
-    });vi.stubGlobal('fetch',f);await render(<Lessons me={me()}/>);await click(started.id);await click('تأجيل الحصة');await fill('reschedule','fictional');await submit();
+    });vi.stubGlobal('fetch',f);await render(<LessonsShell me={me()}/>);await click(started.id);await click('تأجيل الحصة');await fill('reschedule','fictional');await submit();
     await click('رجوع للحصص');
     expect([...host.querySelectorAll('h3')].filter(h=>h.textContent==='رابط الحصة')).toHaveLength(0);
     expect(host.querySelector('form.screen-filters input[type=url]')).toBeNull();
   });
   it('reschedule to a past time shows the reason instead of silently doing nothing',async()=>{
     const save=vi.fn();await render(form('reschedule',save));
-    await set('form select','family');await set('input[type=datetime-local]','2020-01-01T10:00');await submit();
+    await set('form select','family');await pickDateTime(host,host.querySelector<HTMLButtonElement>('button[data-date-field]')!,'2020-01-01T10:00');await submit();
     expect(save).not.toHaveBeenCalled();expect(host.querySelector('[role=alert]')?.textContent).toContain('الموعد الجديد لازم يكون بعد دلوقتي');
   });
   it('real reschedule form verifies old link before displaying replacement id',async()=>{
@@ -270,7 +272,7 @@ describe('lesson actions DOM and form gates',()=>{
       if(init?.method==='POST'){rows=[{...started,status:'rescheduled',changed_by_party:'family',rescheduled_to_id:replacement.id,updated_at:version},replacement];return response({lesson:replacement});}
       if(urlPath(url)==='/api/teachers')return response({teachers:[own,other]});
       return fakeBackend(url,{lessons:rows});
-    });vi.stubGlobal('fetch',f);await render(<Lessons me={me()}/>);await click(started.id);await click('تأجيل الحصة');await fill('reschedule','fictional');await submit();
+    });vi.stubGlobal('fetch',f);await render(<LessonsShell me={me()}/>);await click(started.id);await click('تأجيل الحصة');await fill('reschedule','fictional');await submit();
     const writes=f.mock.calls.filter(c=>c[1]?.method==='POST');expect(writes).toHaveLength(1);expect(urlPath(writes[0]![0])).toBe('/api/lessons/'+started.id+'/reschedule');expect(JSON.parse(String(writes[0]![1]?.body))).toEqual({expected_updated_at:started.updated_at,changed_by_party:'family',starts_at:later.starts_at,note:'fictional'});
     expect(f.mock.calls.some(c=>c[1]?.method==='GET'&&new URL(c[0],'https://fictional.test').searchParams.get('subscription_id')===started.subscription_id)).toBe(true);expect(host.querySelector('[data-id="'+replacement.id+'"],[title="'+replacement.id+'"]')).not.toBeNull();expect(buttons()).not.toContain('تأجيل الحصة');
   });

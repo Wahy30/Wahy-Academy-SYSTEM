@@ -1,10 +1,177 @@
-/* ألوان وحي — المكان الوحيد للألوان الأساسية (لوحة نظام تصميم Stitch، اعتمدها أحمد ٣٠ نوفمبر ٢٠٢٦).
-   غيّر هنا بس: كل المتغيرات في styles.css وباقي ملفات الـ CSS مبنية على دول (فاتح/غامق/شفاف بـ color-mix). */
+/* ألوان وحي — المكان الوحيد للألوان في النظام كله (ملف Sanctuary Precision، اعتمده أحمد ٧ ديسمبر ٢٠٢٦).
+   قاعدة: مفيش لون literal في أي ملف تاني. أي لون محتاج شفافية = color-mix(in srgb, var(--c-x) N%, transparent).
+   الأسماء القديمة (--wahy-*) باقية كـaliases لحد ما كل استخداماتها تتحوّل. */
 :root {
-  --wahy-primary: #004335;        /* Primary — الأفعال الأساسية والشريط الجانبي */
-  --wahy-container: #0f5c4b;      /* Container — الأسطح الخضرا والـ hover */
-  --wahy-gold: #7d5700;           /* Gold Accent — اللمسات الذهبي والنصوص الذهبي */
-  --wahy-gold-light: #ffdeaa;     /* Gold Light — خلفيات ذهبي فاتحة */
-  --wahy-surface-tint: #e5eeff;   /* Surface Tint — خلفيات المعلومات */
-  --wahy-error-notice: #ffdad6;   /* Error Notice — خلفية رسايل الخطأ */
+  /* ---------- الأسطح والحدود ---------- */
+  --c-canvas: #f8f9ff;            /* Level 0 — خلفية التطبيق */
+  --c-surface: #ffffff;           /* Level 1 — كروت/جداول/حقوق */
+  --c-tray: #eff4ff;              /* تابات/هوفر/شريط أدوات */
+  --c-border: #e5eeff;            /* الحد الافتراضي 1px */
+  --c-border-input: #cbdbf5;      /* حد الحقول + Level 3 */
+
+  /* ---------- النص ---------- */
+  --c-text-strong: #0b1c30;       /* نص أساسي */
+  --c-text: #213145;              /* نص ثانوي / hover */
+  --c-muted: #6f7975;             /* نص خافت / labels */
+  --c-ghost: #37574f;             /* زر شفاف */
+  --c-hint: #37574f;              /* سطر التلميح — 6.6:1 على البانل الرمادي و7:1 على الأبيض */
+
+  /* ---------- الأخضر الأساسي ---------- */
+  --c-primary: #0f5c4b;           /* CTA / زر أساسي / عنصر نشط */
+  --c-primary-dark: #004335;      /* الشريط الجانبي والرأس */
+  --c-primary-hover: #005141;
+  --c-primary-active: #004335;
+  --c-on-primary: #ffffff;
+  --c-nav: #1f4038;               /* Tertiary / Navigation Dark */
+
+  /* ---------- الذهبي: ٦ توكنز بس ---------- */
+  --c-gold: #7d5700;              /* secondary — نص ذهبي */
+  --c-gold-container: #fcc666;    /* secondary-container */
+  --c-gold-on-container: #755100; /* on-secondary-container */
+  --c-gold-soft: #ffdeaa;         /* secondary-fixed — خلفية */
+  --c-gold-line: #f3be5f;         /* secondary-fixed-dim — حدود */
+  --c-gold-ink: #271900;          /* on-secondary-fixed — نص غامق */
+
+  /* ---------- الحالة: Active / Paid ---------- */
+  --c-paid-text: #0f5c4b;
+  --c-paid-fg: #8fd4be;
+  --c-paid-bg: #c6eadf;
+  --c-paid-border: #abf1da;
+
+  /* ---------- الحالة: Pending / Scheduled ---------- */
+  --c-pending-text: #7d5700;
+  --c-pending-bg: #ffdeaa;
+  --c-pending-border: #f3be5f;
+
+  /* ---------- الحالة: Critical / Overdue / Canceled ---------- */
+  --c-critical-text: #93000a;
+  --c-critical-bg: #ffdad6;
+  --c-critical-border: #ba1a1a;
+
+  /* ---------- الحالة: Informational / Trial ---------- */
+  --c-info-text: #3f4945;
+  --c-info-fg: #3f4945;
+  --c-info-bg: #eff4ff;
+  --c-info-border: #cbdbf5;
+
+  /* ---------- الخطأ ---------- */
+  --c-error: #ba1a1a;
+  --c-error-container: #ffdad6;
+
+  /* ---------- الشارات: عائلة واحدة، خمس درجات (قرار ٨ ديسمبر ٢٠٢٦) ----------
+     الدرجة بتعني الحالة مش الشاشة: أخضر = شغال/خلص · أصفر = محتاج انتباه · أحمر = ملغي/مرفوض ·
+     أزرق = معلوماتي · رمادي = محايد/لسه. أي شارة في أي شاشة بتاخد درجتها من هنا ومفيش لون شارة في أي ملف تاني.
+     soft (خلفية فاتحة + إطار + حبر) هو الافتراضي في كل مكان.
+     solid محجوز لحالة السجل في هيدره بس — واحدة في الصفحة، وممنوع على خلية في جدول أو صف في قايمة. */
+  --status-success-bg: var(--c-paid-bg);
+  --status-success-border: var(--c-paid-border);
+  --status-success-ink: var(--c-paid-text);
+  --status-warning-bg: var(--c-pending-bg);
+  --status-warning-border: var(--c-pending-border);
+  --status-warning-ink: var(--c-pending-text);
+  --status-danger-bg: var(--c-error-container);
+  --status-danger-border: var(--c-critical-border);
+  --status-danger-ink: var(--c-critical-text);
+  --status-info-bg: var(--c-info-bg);
+  --status-info-border: var(--c-info-border);
+  --status-info-ink: var(--c-info-text);
+  --status-neutral-bg: var(--c-tray);
+  --status-neutral-border: var(--c-border);
+  --status-neutral-ink: var(--c-ghost);
+  /* الصلب: خلفية الدرجة = نفس حبر الدرجة (تباين ٦.٩–٨.٦ مع الأبيض)، مش لون جديد. */
+  --status-success-solid-bg: var(--c-paid-text);
+  --status-warning-solid-bg: var(--c-pending-text);
+  --status-danger-solid-bg: var(--c-critical-text);
+  --status-info-solid-bg: var(--c-info-text);
+  --status-neutral-solid-bg: var(--c-ghost);
+  --status-solid-ink: var(--c-on-primary);
+
+  /* أحجام الشارة: sm = خلية جدول أو صف قايمة · md = هيدر سجل أو عنوان كارت · count = عدّاد رقمي */
+  --status-h-sm: 22px;
+  --status-h-md: 26px;
+  --status-h-count: 18px;
+  --status-font-sm: var(--font-size-table);
+  --status-font-md: var(--font-size-body);
+  --status-font-count: 11px;
+  --status-pad-x: .55rem;
+  --status-pad-x-count: .3rem;
+  --status-radius: 999px;
+
+  /* ---------- طبقات ---------- */
+  --c-scrim: color-mix(in srgb, var(--c-nav) 35%, transparent);
+  --c-shadow-1: color-mix(in srgb, var(--c-text-strong) 6%, transparent);
+  --c-shadow-2: color-mix(in srgb, var(--c-text-strong) 8%, transparent);
+
+  /* ---------- طباعة: بالِت الفاتورة المطبوعة ----------
+     الورقة بتوصل لأهل، فالقيم دي ثابتة بالحرف ومش بتتبع بالِت الواجهة.
+     ممنوع تتقرّب لتوكن واجهة ولا تتغيّر إلا بقرار أحمد. */
+  --c-print-brand: #004335;        /* هيدر الفاتورة والأيقونات */
+  --c-print-ink-strong: #172B26;   /* نص الفاتورة الأساسي */
+  --c-print-ink: #374151;          /* نص المربع الرمادي */
+  --c-print-label: #5A6B66;        /* labels والشروط والحواشي */
+  --c-print-paper: #FFFFFF;        /* الورق وأي نص فوق هيدر ملوّن */
+  --c-print-note-bg: #F3F4F6;      /* مربع الملاحظات */
+  --c-print-paid-bg: #E6F3EE;      /* بطاقة المدفوع */
+  --c-print-alert: #B42318;        /* شيب المتأخر */
+  --c-print-gold-ink: #F1D9A0;     /* عنوان الفاتورة */
+  --c-print-hairline: #E3E8E6;     /* الفواصل الرمادية */
+  --c-print-rule: #B8892F;         /* الخط الذهبي 8px تحت الهيدر */
+}
+
+/* ---------- aliases قديمة (تتشال بعد تحويل كل استخداماتها) ---------- */
+:root {
+  --wahy-primary: var(--c-primary-dark);
+  --wahy-container: var(--c-primary);
+  --wahy-gold: var(--c-gold);
+  --wahy-gold-light: var(--c-gold-soft);
+  --wahy-surface-tint: var(--c-info-bg);
+  --wahy-error-notice: var(--c-error-container);
+}
+
+/* مقياس الخطوط (مواصفة 4 ديسمبر 2026): قيمة واحدة لكل نوع، وكل الشاشات بتاخدها من هنا. */
+:root {
+  --font-size-body: 13px;
+  --font-size-table: 12.5px;
+  --line-height-body: 1.5;
+  --font-size-h1: 20px;
+  --font-size-h2: 16px;
+  --font-size-h3: 14px;
+  --shell-bar-h: 46px;
+}
+
+/* الليست الموحد: كثافة أودو 14 (صف 31-34px، خط 13px) في مكان واحد */
+:root {
+  --list-row-h: 33px;
+  --list-head-h: 34px;
+  --list-font: 13px;
+}
+
+/* Form View — layout only; existing brand and list tokens are unchanged. Breakpoints live in form/form.css (CSS query conditions cannot read var()). */
+:root {
+  --wahy-form-sheet-max-width: 1140px;
+  --wahy-form-statusbar-min-height: 33px;
+  --wahy-form-padding-inline: 16px;
+  --wahy-form-padding-block: 24px;
+  /* قرار 7 ديسمبر 2026 (قياس الصفحة الحقيقية على 1600×810، الفاتورة INV/2026/00232): الورقة كانت
+     بتاخد 24 فوق و24 تحت. 19 بكسل بس هي اللي كانت بتطلّع شريط سكرول على عمود المستند، فحشوة
+     الورقة السفلية بقت 8px والعلوية زي ما هي. */
+  --wahy-form-padding-block-end: 8px;
+  --wahy-form-grid-columns: 12;
+  /* قرار الأب ٧ ديسمبر ٢٠٢٦: الشاتِر ٣٠٪ زي مرجع أودو بالظبط (كان ١ من ٣ = ٣٣.٣٪) — ٧:٣ = ٣٠٪. */
+  --wahy-form-main-track: 7fr;
+  --wahy-form-aside-track: 3fr;
+  --wahy-form-grid-gap: 12px;
+  --wahy-form-field-gap: 8px;
+  /* قرار ٧ ديسمبر ٢٠٢٦: المسافة بين بلوكات محتوى الفورم في وضع السجل (كانت 8px مكتوبة في form.css). */
+  --wahy-form-block-gap: 8px;
+  /* حشوة أعلى/أسفل خلفية الورقة في وضع السجل (كانت 12px مكتوبة في form.css). */
+  --wahy-form-surface-padding-block: 12px;
+}
+
+/* حلقة التركيز — تعريف واحد للسيستم كله (طلب أحمد 8 ديسمبر 2026): لون الحلقة، سماكتها، ونصف قطرها.
+   الحقل بيرسم حلقته مرة واحدة: على الغلاف لو الحقل جوّه غلاف، وعلى الحقل نفسه لو مش جوّه غلاف. */
+:root {
+  --focus-ring-color: var(--brand);
+  --focus-ring-width: 2px;
+  --focus-radius: 8px;
 }

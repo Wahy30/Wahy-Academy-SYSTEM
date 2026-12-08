@@ -10,7 +10,7 @@ import { call, count } from './support/harness';
 import { createCard, frt, req, resetFamilies } from './support/families-harness';
 
 const url='/api/tasks', at='2027-01-15T12:00:00.000Z', earlier='2027-01-14T12:00:00.000Z';
-const grants={owner:'all',admin:'all',sales:'own',coordinator:'all',marketing:null,teacher:null} as const;
+const grants={owner:'all',admin:'all',sales:'own',coordinator:'all',accountant:null,marketing:null,teacher:null} as const;
 // Cast solely so the regression suite compiles against the pre-change permission union as well.
 const permission='tasks.read' as Permission;
 const read=(path:string,role:Role)=>call(frt,'GET',url+path,{role});
@@ -137,6 +137,22 @@ describe('tasks read HTTP contract',()=>{
     const sales=await (await read('?limit=1','sales')).json() as {total:number};
     const salesFull=await (await read('?limit=100','sales')).json() as {rows:unknown[]};
     expect(sales.total).toBe(salesFull.rows.length);expect(sales.total).toBeLessThan(full.total);
+  });
+  // ٨ ديسمبر ٢٠٢٦: عدّاد «متأخرة» كان بيعد صفوف الصفحة بس (٣٠)، فمهمة متأخرة على صفحة تانية مكانت بتتحسبش.
+  it('overdue counts every task matching the filter, not just the page, with the chip predicate',async()=>{
+    const f=await setup();
+    const past='2020-06-01T12:00:00.000Z', future='2099-06-01T12:00:00.000Z';
+    for(let i=0;i<31;i++)await task({family:f.own,due:past});
+    await task({family:f.own,due:future});
+    const page=await (await read('?from=2020-06-01&to=2020-06-02&status=open','admin')).json() as {rows:unknown[];total:number;overdue:number;next_cursor:string|null};
+    expect(page.total).toBe(31);expect(page.rows).toHaveLength(30);expect(page.next_cursor).toEqual(expect.any(String));
+    expect(page.overdue).toBe(31); // الصفحة فيها ٣٠، والمتأخرات ٣١
+    const done=await (await read('?from=2020-06-01&to=2020-06-02&status=done','admin')).json() as {overdue:number};
+    expect(done.overdue).toBe(0);
+    const ahead=await (await read('?from=2099-06-01&to=2099-06-02&status=open','admin')).json() as {rows:unknown[];overdue:number};
+    expect(ahead.rows).toHaveLength(1);expect(ahead.overdue).toBe(0);
+    const all=await (await read('','admin')).json() as {overdue:number};
+    expect(all.overdue).toBeGreaterThanOrEqual(31);
   });
   it('uses a safe explicit projection, no-store, and performs no writes',async()=>{
     const f=await setup(), legacy=await task({scope:'system',type:'FAKE_UNKNOWN_TYPE',assignee:'FAKE_PRIVATE_ASSIGNEE'});

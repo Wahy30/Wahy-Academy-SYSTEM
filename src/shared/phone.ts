@@ -2,8 +2,10 @@
 // من غير أي مكتبة: السوق المستهدف أمريكا (+1)، فالمنطق هنا لـ NANP + كود الدولة لأي رقم تاني.
 // مفيش log لأي رقم هنا ولا في أي حتة.
 
+import type { ApiErrorReason } from '../contracts/api';
 import { stripBidi } from './text';
-export class PhoneError extends Error {}
+/** سبب منظّم اختياري: لما الحالة ليها نص عربي مخصّص في REASON_TEXT. */
+export class PhoneError extends Error { constructor(message: string, readonly reason?: ApiErrorReason) { super(message); } }
 
 /** أكواد دول بتستخدم 0 كـ trunk prefix محليًا (مصر، بريطانيا، السعودية، الإمارات). */
 const TRUNK_ZERO_CODES = ['20', '44', '966', '971'];
@@ -34,7 +36,7 @@ export function normalizePhone(input: unknown): string {
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     if (/^01[0125]\d{8}$/.test(digits)) digits = '20' + digits.slice(1);
     else if (digits.length === 10 && /^[2-9]/.test(digits)) digits = '1' + digits;
-    else if (!(digits.length === 11 && digits.startsWith('1'))) throw new PhoneError('write the number with its country code');
+    else if (!(digits.length === 11 && digits.startsWith('1'))) throw new PhoneError('write the number with its country code', 'phone_missing_country_code');
   }
   // صفر الـ trunk بعد كود الدولة (+20 0 10… / +44 0 7…) بيتشال عشان ميبقاش رقمين مختلفين لنفس الخط.
   // للدول اللي في الجدول وبتستخدم trunk 0 بس (إيطاليا مثلًا الصفر جزء من الرقم).

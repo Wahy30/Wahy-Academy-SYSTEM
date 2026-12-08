@@ -17,3 +17,8 @@
   Cache-Control: public, max-age=86400
 /logo-96.png
   Cache-Control: public, max-age=86400
+# أيقونات الأقسام واللانشر ثابتة الاسم زي الشعارات: كاش يوم بدل إعادة التحقق في كل فتحة للرئيسية.
+/nav/*
+  Cache-Control: public, max-age=86400
+/launcher-icons/*
+  Cache-Control: public, max-age=86400

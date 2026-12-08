@@ -1,4 +1,5 @@
 import { ApiError } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import type { HandlerTx, JobRunner, RouteHandler } from '../../contracts/module';
 import { CURRENCIES } from '../../contracts/types';
 import { canonicalZone, isIanaZone, isIsoDate } from '../../shared/time';
@@ -34,7 +35,7 @@ async function dependency(db:D1Database,tx:HandlerTx,importId:string,i:Input,kin
 }
 export const stageSubscription:RouteHandler=async c=>{
   const importId=c.req.param('importId');
-  if(!importId)throw new ApiError('not_found','import session not found');
+  if(!importId)throw new ApiError('not_found',REASON_TEXT.import_session_expired, 'import_session_expired');
   const s=await stageInput(c,'subscriptions'),i=s.input,db=s.db,tx=s.tx;
   // Unconfirmed, owner to confirm: active only; explicit zero allowed; ambiguous date/currency rejected.
   if(i.status!==undefined&&i.status!=='active')throw invalid();

@@ -1,0 +1,9 @@
+/* StatePanel — ألوان من tokens.css بس، مفيش لون literal هنا. */
+.wahy-state { display: flex; flex-direction: column; gap: 0.5rem; padding: 1rem; border: 1px solid var(--c-border); border-radius: 8px; background: var(--c-surface); }
+.wahy-state-title { margin: 0; font-weight: 600; color: var(--c-text-strong); }
+.wahy-state-cause, .wahy-state-description { margin: 0; color: var(--c-muted); }
+.wahy-state-steps { margin: 0; padding-inline-start: 1.25rem; color: var(--c-text); }
+.wahy-state-skeleton { display: flex; flex-direction: column; gap: 0.5rem; }
+.wahy-state-skeleton > span { display: block; height: 0.75rem; border-radius: 4px; background: var(--c-tray); }
+.wahy-state-skeleton > span:nth-child(2) { width: 85%; }
+.wahy-state-skeleton > span:nth-child(3) { width: 60%; }

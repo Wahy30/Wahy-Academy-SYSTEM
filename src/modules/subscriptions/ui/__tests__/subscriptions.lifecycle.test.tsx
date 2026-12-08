@@ -7,7 +7,7 @@ import { PauseForm } from '../PauseForm';
 import { StopForm } from '../StopForm';
 import { ResumeForm } from '../ResumeForm';
 import { LifecycleEditor, SubscriptionActions } from '../SubscriptionActions';
-import { Subscriptions } from '../Subscriptions';
+import { SubscriptionsShell } from './shell';
 import { NOTE_MAX, STOP_REASON_KEYS, SYSTEM_STOP_REASONS, CAPACITY_OVERRIDE_KEYS } from '../../keys';
 import { addDays } from '../../../../shared/time';
 import type { Teacher } from '../../../teachers/ui/client';
@@ -15,6 +15,7 @@ import type { LifecycleAction, LifecycleKind, Subscription } from '../types';
 import { me, response, sig, subLabels, transport, without, fakeBackend } from './fixtures';
 import { otherTeacher, capacity } from './fixtures.booking';
 import { now, today, returnDate, active, held, released, stoppedAck, pause, stop, resume, rereserve, pausedAck, replacement } from './fixtures.lifecycle';
+import { dmy } from '../../../../web/ui/components';
 const actor=me();
 const req=(s:Subscription,a:LifecycleAction,t:Teacher|undefined=a.kind==='rereserve'?otherTeacher:undefined,override=false)=>lifecycleRequest(s,a,override,t,now);
 afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();});
@@ -101,6 +102,9 @@ describe('lifecycle DOM forms and gates',()=>{
   const buttons=()=>Array.from(host.querySelectorAll<HTMLButtonElement>('button'));
   const button=(label:string)=>buttons().find(b=>(b.textContent===label||b.dataset.id===label));
   const click=async(label:string)=>{expect(button(label)).toBeDefined();await act(async()=>button(label)!.click());};
+  // رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: حقل التاريخ بقى PICKER — بنفتح التقويم ونختار اليوم بدل ما نكتب قيمة.
+  // البوبوفر بيترندر في body (portal) — بندوّر عليه في الـdocument مش جوه الشاشة.
+  const pickDate=async(el:HTMLElement,iso:string)=>{await act(async()=>el.click());for(let i=0;i<36&&document.querySelector<HTMLElement>('[role="grid"]')!.dataset.calMonth!==iso.slice(0,7);i++){const grid=document.querySelector<HTMLElement>('[role="grid"]')!;const next=iso.slice(0,7)>grid.dataset.calMonth!;await act(async()=>document.querySelector<HTMLButtonElement>(next?'[aria-label="الشهر التالي"]':'[aria-label="الشهر السابق"]')!.click());}await act(async()=>document.querySelector<HTMLButtonElement>(`[data-day="${iso}"]`)!.click());};
   async function set(el:HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement,value:string){
     const proto=el instanceof HTMLSelectElement?HTMLSelectElement.prototype:el instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;
     await act(async()=>{Object.getOwnPropertyDescriptor(proto,'value')!.set!.call(el,value);el.dispatchEvent(new Event(el instanceof HTMLSelectElement?'change':'input',{bubbles:true}));});
@@ -141,8 +145,8 @@ describe('lifecycle DOM forms and gates',()=>{
     const send=vi.fn();await render(kind==='pause'?<PauseForm locked={false} onSubmit={send} onCancel={vi.fn()}/>:<StopForm labels={subLabels} locked={false} onSubmit={send} onCancel={vi.fn()}/>);
     const label=kind==='pause'?'تأكيد الإيقاف المؤقت':'تأكيد الإيقاف النهائي';
     expect(button(label)?.disabled).toBe(true);await submit();expect(send).not.toHaveBeenCalled();
-    const field=host.querySelector<HTMLInputElement|HTMLSelectElement>(kind==='pause'?'input[type=date]':'select')!;
-    await set(field,kind==='pause'?returnDate:'other');
+    if(kind==='pause')await pickDate(host.querySelector<HTMLButtonElement>('button[data-date-field]')!,returnDate);
+    else await set(host.querySelector<HTMLSelectElement>('select')!,'other');
     const area=host.querySelector<HTMLTextAreaElement>('textarea')!;expect(area.maxLength).toBe(NOTE_MAX);expect(host.textContent).toContain('ممنوع كتابة أسماء أو أرقام تليفونات');
     await set(area,'x'.repeat(NOTE_MAX+1));expect(button(label)?.disabled).toBe(true);await submit();expect(send).not.toHaveBeenCalled();
     await set(area,'x'.repeat(NOTE_MAX));expect(button(label)?.disabled).toBe(false);await click(label);expect(send).toHaveBeenCalledTimes(1);expect(send.mock.calls[0]?.[0]).toMatchObject({kind,note:'x'.repeat(NOTE_MAX)});expect(area.value).toBe('');
@@ -152,8 +156,8 @@ describe('lifecycle DOM forms and gates',()=>{
   });
   it('screen routes active pause to form and returns same detail after verified success',async()=>{
     let current=active;const f=vi.fn(async(url:string,init?:RequestInit)=>{if(init?.method==='POST'){current=pausedAck;return response({subscription:pausedAck});}return fakeBackend(url,{subscriptions:[current],subscription:current});});
-    vi.stubGlobal('fetch',f);await render(<Subscriptions me={actor}/>);await click(active.id);await click('إيقاف مؤقت');
-    expect(button('الباقات')?.disabled).toBe(true);await set(host.querySelector<HTMLInputElement>('input[type=date]')!,returnDate);await click('تأكيد الإيقاف المؤقت');
+    vi.stubGlobal('fetch',f);await render(<SubscriptionsShell me={actor}/>);await click(active.id);await click('إيقاف مؤقت');
+    expect(button('الباقات')?.disabled).toBe(true);await pickDate(host.querySelector<HTMLButtonElement>('button[data-date-field]')!,returnDate);await click('تأكيد الإيقاف المؤقت');
     expect(button('رجوع من الإيقاف المؤقت')).toBeDefined();expect(button('تغيير الاشتراك')).toBeUndefined();expect(button('إيقاف مؤقت')).toBeUndefined();expect(host.textContent).toContain('المكان محجوز');
   });
   it('screen routes released resume to new detail ID after successful ack',async()=>{
@@ -161,12 +165,13 @@ describe('lifecycle DOM forms and gates',()=>{
     vi.spyOn(client,'rereserveTeachers').mockResolvedValue([otherTeacher]);vi.spyOn(client,'rereserveCapacity').mockResolvedValue(capacity);
     const detail=vi.spyOn(client,'getSubscription').mockImplementation(async(_me,id)=>id===released.id?released:replacement);
     vi.stubGlobal('fetch',vi.fn(async(url:string)=>fakeBackend(url,{subscriptions:[released],subscription:released})));
-    await render(<Subscriptions me={actor}/>);await click(released.id);await click('إعادة حجز المكان');
+    await render(<SubscriptionsShell me={actor}/>);await click(released.id);await click('إعادة حجز المكان');
     await set(host.querySelector<HTMLSelectElement>('select')!,otherTeacher.id);await click('تأكيد إعادة الحجز');expect(write).toHaveBeenCalledTimes(1);expect(detail.mock.calls.some(c=>c[1]===replacement.id)).toBe(true);expect(button('تغيير الاشتراك')).toBeDefined();
   });
   it('editor locks navigation on malformed acknowledgement and offers only review',async()=>{
     transport({});const cancel=vi.fn(),saved=vi.fn();await render(<LifecycleEditor me={actor} subscription={active} kind="pause" labels={subLabels} onCancel={cancel} onSaved={saved}/>);
-    await set(host.querySelector<HTMLInputElement>('input[type=date]')!,returnDate);await click('تأكيد الإيقاف المؤقت');
-    expect(button('رجوع')?.disabled).toBe(true);expect(button('تأكيد الإيقاف المؤقت')?.disabled).toBe(true);expect(button('مراجعة الاشتراك من النظام')).toBeDefined();expect(saved).not.toHaveBeenCalled();expect(cancel).not.toHaveBeenCalled();
+    await pickDate(host.querySelector<HTMLButtonElement>('button[data-date-field]')!,returnDate);await click('تأكيد الإيقاف المؤقت');
+    // الرجوع مسموح في uncertain (يتبع busy)، والإرسال مقفول (يتبع submitDisabled).
+    expect(button('رجوع')?.disabled).toBe(false);expect(button('تأكيد الإيقاف المؤقت')?.disabled).toBe(true);expect(button('مراجعة الاشتراك من النظام')).toBeDefined();expect(saved).not.toHaveBeenCalled();expect(cancel).not.toHaveBeenCalled();
   });
 });

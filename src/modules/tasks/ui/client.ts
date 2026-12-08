@@ -10,7 +10,7 @@ export interface TaskView {
   id:string; scope:TaskScope; family_id:string|null; teacher_id:string|null; subscription_id:string|null;
   type_key:TaskTypeKey|null; due_at:string; assignee_id:string|null; assignee_name?:string|null; family_name?:string|null; status:TaskStatus; version:number;
 }
-export interface TaskPage {rows:TaskView[];next_cursor:string|null;total?:number}
+export interface TaskPage {rows:TaskView[];next_cursor:string|null;total?:number;overdue?:number}
 export type TaskFilters={status:TaskStatus|'all';scope:TaskScope|'';cursor?:string};
 export type TaskChange={kind:'complete'}|{kind:'assign';assignee_id:string}|{kind:'reschedule';due_at:string};
 export interface TaskCreate {
@@ -19,7 +19,7 @@ export interface TaskCreate {
 }
 export interface TaskAck {task_id:string}
 export const scopeLabels:Record<TaskScope,string>={family:'أسرة',teacher:'مدرس',system:'النظام'};
-export const statusLabels:Record<TaskStatus,string>={open:'مفتوحة',done:'مكتملة',cancelled:'ملغي'};
+export const statusLabels:Record<TaskStatus,string>={open:'مفتوحة',done:'مكتملة',cancelled:'ملغاة'};
 export const canReadTasks=(me:Me)=>canOpenPage(me,'tasks');
 export const canWriteTasks=(me:Me)=>canReadTasks(me)&&['owner','admin'].includes(me.user.role)&&permissionScope(me,'tasks.write')==='all';
 const denied=()=>new HttpError(403,'forbidden'),invalid=()=>new HttpError(400,'validation'),malformed=()=>new RequestError();
@@ -46,7 +46,7 @@ function visible(me:Me,row:TaskView):boolean{
   if(me.user.role==='coordinator')return row.scope==='family'||row.scope==='teacher';
   return me.user.role==='owner'||me.user.role==='admin';
 }
-export const taskLabel=(row:TaskView)=>knownType(row.type_key)?TASK_TYPE_LABELS[row.type_key]:'مهمة غير مصنفة';
+export const taskLabel=(row:TaskView)=>knownType(row.type_key)?TASK_TYPE_LABELS[row.type_key]:'مهمة مش مصنفة';
 export function canChangeTask(me:Me,row:TaskView):boolean{
   return canWriteTasks(me)&&visible(me,row)&&row.status==='open'&&isUlid(row.id)&&validVersion(row.version)&&knownType(row.type_key);
 }
@@ -69,7 +69,9 @@ export async function listTasks(me:Me,filters:TaskFilters,signal:AbortSignal):Pr
   }
   const rows=data.rows.map(parseTask);
   if(new Set(rows.map(r=>r.id)).size!==rows.length)throw malformed();
-  return {rows:rows.filter(r=>visible(me,r)),next_cursor:data.next_cursor,total:Number.isSafeInteger(data.total)&&(data.total as number)>=rows.length?data.total as number:undefined};
+  return {rows:rows.filter(r=>visible(me,r)),next_cursor:data.next_cursor,total:Number.isSafeInteger(data.total)&&(data.total as number)>=rows.length?data.total as number:undefined,
+    // عدّاد المتأخرات على كل المهام المطابقة للفلتر (مش على الصفحة) — جاي من السيرفر بنفس شرط الشيب.
+    overdue:Number.isSafeInteger(data.overdue)&&(data.overdue as number)>=0?data.overdue as number:undefined};
 }
 export async function getTask(me:Me,id:string,signal:AbortSignal):Promise<TaskView>{
   if(!canReadTasks(me))throw denied();

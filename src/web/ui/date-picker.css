@@ -1,0 +1,61 @@
+/* الكمبوننت المشترك للتاريخ — التنسيق جوه ملفه زي StatePanel/ViewContainer.
+   رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: «علامة المسح فوق الرقم» و«أكتر من أيقونة جانب الحقل».
+   الحل هنا مش تجميل: الزر والمسح والوقت كلهم أبناء flex في الغلاف، فمستحيل يتراكبوا على القيمة،
+   والأيقونة واحدة بس (بتاعة المتصفح اختفت مع الحقل الأصلي). */
+
+.date-field { position: relative; display: inline-flex; align-items: center; gap: .3rem; min-width: 0; }
+
+.date-field-trigger {
+  flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: .5rem;
+  padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer;
+}
+.date-field-trigger:disabled { cursor: default; color: var(--muted); }
+.date-field-value { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.date-field-value.is-empty { color: var(--muted); font-weight: 400; }
+.date-field-icon { flex: 0 0 auto; color: var(--ink-2); opacity: .75; }
+
+/* المسح زر مستقل بحجم ثابت جانب القيمة — مش طبقة فوقها. */
+.date-field-clear {
+  flex: 0 0 auto; width: 1.35rem; height: 1.35rem; display: grid; place-items: center;
+  border: 0; border-radius: 999px; background: transparent; color: var(--ink-2);
+  font: inherit; font-size: 1rem; line-height: 1; cursor: pointer;
+}
+.date-field-clear:hover { background: var(--surface-2); color: var(--ink); }
+.date-field-clear:disabled { opacity: .5; cursor: default; background: transparent; }
+
+.date-field-time { flex: 0 0 auto; width: 6.2rem; }
+
+/* البوبوفر بره صندوق الحقل (portal + position:fixed) وعرضه من محتواه مش من الأب:
+   العرض ثابت بـrem والأعمدة سبع خانات ثابتة، فاسم الشهر والأرقام ما بيتكسروش مهما ضاقت الخانة. */
+.date-cal {
+  position: fixed; z-index: 60;
+  width: 20.5rem; max-width: calc(100vw - 1rem); padding: .7rem;
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-lg);
+  box-shadow: var(--shadow); text-align: start; font-weight: 400;
+}
+.date-cal-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .45rem; }
+.date-cal-title { font-weight: 700; color: var(--ink); font-size: .95rem; white-space: nowrap; }
+.date-cal-nav {
+  width: 1.9rem; height: 1.9rem; display: grid; place-items: center; cursor: pointer;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface);
+  color: var(--ink-2); font: inherit; font-size: 1.05rem; line-height: 1;
+}
+.date-cal-nav:hover { background: var(--surface-2); }
+.date-cal-week, .date-cal-row { display: grid; grid-template-columns: repeat(7, 2.35rem); gap: .15rem; }
+.date-cal-week span { text-align: center; font-size: .66rem; font-weight: 600; color: var(--muted); padding: .2rem 0; white-space: nowrap; }
+.date-cal-grid { display: grid; gap: .15rem; }
+.date-cal-day {
+  padding: .4rem 0; white-space: nowrap; border: 1px solid transparent; border-radius: var(--radius); background: transparent;
+  color: var(--ink); font: inherit; font-size: .85rem; font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.date-cal-day:hover:not(:disabled) { background: var(--brand-soft); }
+.date-cal-day[aria-selected="true"] { background: var(--brand); color: var(--c-on-primary); font-weight: 700; }
+.date-cal-day[aria-current="date"] { border-color: var(--brand); }
+.date-cal-day:disabled { color: var(--muted); opacity: .45; cursor: default; background: transparent; }
+.date-cal-blank { visibility: hidden; }
+.date-cal-actions { display: flex; gap: .4rem; margin-top: .5rem; }
+.date-cal-actions button {
+  flex: 1 1 auto; padding: .35rem; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); color: var(--ink-2); font: inherit; font-size: .8rem; cursor: pointer;
+}
+.date-cal-actions button:hover { background: var(--surface-2); }

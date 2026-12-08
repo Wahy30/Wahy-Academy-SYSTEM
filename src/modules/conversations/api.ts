@@ -1,5 +1,6 @@
 // routes المحادثات — مفيش منطق هنا (service/connection/broadcasts). الصلاحية على كل route في module.ts.
 import { ApiError } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import type { RouteHandler } from '../../contracts/module';
 import { capBody, readJsonObject } from '../../shared/body';
 import { parseInbound } from '../../integrations/respondio';
@@ -22,7 +23,7 @@ const body = (c: C) => (c.req.raw.body ? readJsonObject(c.req.raw) : Promise.res
 const secure = (run: RouteHandler): RouteHandler => async (c) => {
   try { return await run(c); } catch (e) {
     if (e instanceof ApiError) throw e.code === 'validation' || e.code === 'forbidden' || e.code === 'conflict' ? e : new ApiError(e.code, 'respond.io connection unavailable');
-    throw new ApiError('internal', 'respond.io connection unavailable');
+    throw new ApiError('internal', REASON_TEXT.respondio_connection_unavailable, 'respondio_connection_unavailable');
   }
 };
 
@@ -38,8 +39,13 @@ export const webhook: RouteHandler = async (c) => {
 };
 
 // ===== المحادثات =====
-export const inbox: RouteHandler = async (c) => c.json(await s.inbox(ctx(c), { view: c.req.query('view') }));
-export const thread: RouteHandler = async (c) => c.json(await s.thread(ctx(c), param(c, 'familyId')));
+// قرار الإدارة 5 ديسمبر 2026 (فحص QA للمحاسب): دور المحاسب مالوش صلاحية محادثات — الشاشة مخفية عنه، والـAPI بيرفض بنفس القاعدة.
+const denyAccountant = (c: C) => {
+  const p = c.var.auth?.principal;
+  if (p && p.kind === 'user' && p.role === 'accountant') throw new ApiError('forbidden', 'forbidden');
+};
+export const inbox: RouteHandler = async (c) => { denyAccountant(c); return c.json(await s.inbox(ctx(c), { view: c.req.query('view') })); };
+export const thread: RouteHandler = async (c) => { denyAccountant(c); return c.json(await s.thread(ctx(c), param(c, 'familyId'))); };
 export const send: RouteHandler = async (c) => c.json(await s.sendToFamily(ctx(c), param(c, 'familyId'), await readJsonObject(c.req.raw)), 202);
 
 // ===== القوالب =====

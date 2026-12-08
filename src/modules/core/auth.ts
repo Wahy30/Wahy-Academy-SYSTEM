@@ -1,9 +1,12 @@
 // الدخول + 2FA + الجلسات + rate limit (CLAUDE.md §١١ «الدخول»). جزء من service وحدة core.
 // ممنوع log لأي كلمة سر أو كود أو توكن أو سر TOTP — ولا في audit_log.
+import { REASON_TEXT } from '../../shared/reason-text';
+import { isStaleWriteMessage } from '../../shared/messages';
 import type { Context } from 'hono';
 import { ApiError, SESSION_COOKIE, SERVICE_TOKEN_SCHEME, type Principal } from '../../contracts/api';
 import type { AppEnv, RouteGuard, Tx } from '../../contracts/module';
 import { isPermission, scopeFor, type Permission } from '../../contracts/permissions';
+import { resolveGrants } from './role-permissions';
 import type { Role } from '../../contracts/types';
 import type { Env } from '../../worker/env';
 import { DUMMY_PASSWORD_HASH, decryptSecret, encryptSecret, randomBytes, randomToken, sha256Hex, verifyPassword } from '../../shared/crypto';
@@ -13,12 +16,32 @@ import { readJsonObject } from '../../shared/body';
 import { TEACHER_LOGIN_ALLOWED_SQL, TEACHER_SESSION_VALID_SQL } from '../teachers/queries';
 
 /** 2FA إجباري للأدوار دي (CLAUDE.md §١١). اختياري للباقي. */
-export const MFA_REQUIRED_ROLES: readonly Role[] = ['owner', 'admin'];
+export const MFA_REQUIRED_ROLES: readonly Role[] = ['owner', 'admin', 'accountant']; // المحاسب بيمسك فلوس، فبيدخل بنفس تشديد الإدارة
+
+/**
+ * إعفاء التحقق بخطوتين على الستيدج بس — **مش أسماء في الكود** (بند ٨ ديسمبر ٢٠٢٦: الإعفاء في كود الإنتاج خطر).
+ * القايمة بقت إعداد بيئة: `MFA_STAGING_EXEMPT` في `wrangler.toml` تحت `[env.staging.vars]` فقط.
+ * شرطين لازم يتحققوا مع بعض: `APP_ENV === 'staging'` **و**الاسم في الإعداد. لو الإعداد اتنسخ بالغلط للبرودكشن،
+ * شرط البيئة لوحده بيمنع الإعفاء — والحارس `mfa-exempt-config.test.ts` بيفشل لو الإعداد ظهر في vars الإنتاج.
+ */
+export const mfaStagingExempt = (username: string | null | undefined, appEnv: string | undefined, configured?: string): boolean => {
+  if (appEnv !== 'staging' || !username || !configured) return false;
+  return configured.split(',').map(name => name.trim()).filter(name => name !== '').includes(username);
+};
 export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 /** جلسة نص الطريق (مستني كود 2FA أو تفعيله). */
 export const PARTIAL_SESSION_TTL_MS = 10 * 60 * 1000;
 /** rate limit: ٥ محاولات غلط خلال ٥ دقايق ← قفل ٥ دقايق (لليوزر وللـ IP كل واحد لوحده). قرار أحمد ٢٨ نوفمبر. */
+// قرار 7 ديسمبر 2026 (عيب تشغيلي: مكتب ٦ موظفين على شبكة واحدة اتقفل بسبب ٥ غلطات على حساب واحد):
+// القفل أساسًا على **الحساب** (١٠ محاولات / ١٥ دقيقة)، والـIP حاجز أعلى بكتير (٥٠ محاولة / ٥ دقايق) يمنع الهجوم الجماعي بس.
+// ٨ ديسمبر ٢٠٢٦ (WAHY-QA-002): السياسة المنشورة كانت ١٠ محاولات/١٥ دقيقة/قفل ١٥ — ضعف القرار المسجّل
+// (قرار أحمد ٢٨ نوفمبر ٢٠٢٦: ٥ محاولات/٥ دقايق/قفل ٥ دقايق — docs/LOCKOUT_OPTIONS.md:5 وDEPLOY.md:88).
+// رجعنا لـ٥/٥/٥: بيقفل الفجوة وبيقلّل مدة الـDoS في نفس الوقت. حد الشبكة (IP_RATE_LIMIT) زي ما هو.
 export const RATE_LIMIT = { maxFails: 5, windowMs: 5 * 60 * 1000, lockMs: 5 * 60 * 1000 } as const;
+export const IP_RATE_LIMIT = { maxFails: 50, windowMs: 5 * 60 * 1000, lockMs: 5 * 60 * 1000 } as const;
+/** حد طلبات «نسيت كلمة السر» من نفس الـIP: ٥ في ٥ دقايق ← قفل ٥ دقايق. مفتاح منفصل، وما بيغيّرش
+ *  قفل الدخول (RATE_LIMIT = ١٠/١٥) ولا أي مسار تاني. */
+export const RESET_REQUEST_RATE_LIMIT = { maxFails: 5, windowMs: 5 * 60 * 1000, lockMs: 5 * 60 * 1000 } as const;
 
 export type SessionStage = 'mfa_pending' | 'mfa_enroll' | 'full';
 
@@ -28,6 +51,8 @@ export interface UserRow {
   username: string;
   password_hash: string;
   role: Role;
+  /** migration 0156: الدور المالي الحقيقي (المحاسب) — لو موجود بيكسب على role القديم. */
+  role_key?: Role | null;
   totp_secret_enc: string | null;
   totp_pending_enc: string | null;
   totp_last_step: number | null;
@@ -92,17 +117,17 @@ export async function resolvePrincipal(req: Request, env: Env): Promise<Principa
   const token = readCookie(req, SESSION_COOKIE.name);
   if (!token) return null;
   const row = await env.DB.prepare(
-    `SELECT u.id AS user_id, u.role AS role, s.mfa_at AS mfa_at
+    `SELECT u.id AS user_id, u.username AS username, COALESCE(u.role_key,u.role) AS role, s.mfa_at AS mfa_at
        FROM user_sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = ?1 AND s.stage = 'full' AND s.deleted_at IS NULL AND s.expires_at > ?2
         AND u.active = 1 AND u.deleted_at IS NULL AND s.auth_version = u.auth_version AND ${TEACHER_LOGIN_ALLOWED_SQL}
         AND ${TEACHER_SESSION_VALID_SQL}`,
   )
     .bind(await sha256Hex(token), now)
-    .first<{ user_id: string; role: Role; mfa_at: string | null }>();
+    .first<{ user_id: string; username: string; role: Role; mfa_at: string | null }>();
   if (!row) return null;
-  if (MFA_REQUIRED_ROLES.includes(row.role) && !row.mfa_at) return null; // دفاع إضافي
-  return { kind: 'user', userId: row.user_id, role: row.role };
+  if (MFA_REQUIRED_ROLES.includes(row.role) && !row.mfa_at && !mfaStagingExempt(row.username, env.APP_ENV, env.MFA_STAGING_EXEMPT)) return null; // دفاع إضافي
+  return { kind: 'user', userId: row.user_id, role: row.role, grants: await resolveGrants(env.DB, row.role) };
 }
 
 // ---------- rate limit ----------
@@ -111,14 +136,84 @@ export const usernameKey = (username: string) => keyHash(`u:${username.trim().to
 export const ipKey = (req: Request) => keyHash(`ip:${clientIp(req)}`);
 /** مفتاح منفصل لطلبات «نسيت كلمة السر» (رِلي المنسق 2:20:45 — Dot round55): العداد بتاعها مايقفلش الدخول ولا العكس. */
 export const resetIpKey = (req: Request) => keyHash(`reset-ip:${clientIp(req)}`);
+/** مفتاح منفصل لفتح روابط بوابة الأهل (مراجعة 4 Dec 2026، نقطة ٥): محاولات الرابط البايظ متقفلش الدخول ولا العكس. */
+export const portalVerifyIpKey = (req: Request) => keyHash(`portal-verify-ip:${clientIp(req)}`);
 
-export async function assertNotLocked(db: D1Database, keys: string[], now: Date) {
+/**
+ * ٨ ديسمبر ٢٠٢٦ (WAHY-QA-002): حجز المحاولة **ذريًا قبل** التحقق من كلمة السر.
+ * العيب اللي اتقاس على e6e5afa0: ١٠٠ طلب متوازي = ١٠٠ محاولة عدّت (401=100، 429=0)، لأن الفحص كان
+ * بيقرا العداد قبل أي كتابة. دلوقتي كل طلب بياخد رقمه من نفس جملة الـupsert (`RETURNING fail_count`)،
+ * فاللي رقمه أكبر من الحد بيترفض من غير ما كلمة السر تتفحص أصلاً. النافذة: لو `first_fail_at` أقدم
+ * من النافذة، العداد يبدأ من ١. (`login_attempts.key_hash` عليه UNIQUE — migration 0005 سطر ٥٥ — فمفيش ميجريشن.)
+ */
+export async function reserveAttempt(
+  db: D1Database,
+  entries: { key: string; policy: { maxFails: number; windowMs: number; lockMs: number }; account: boolean }[],
+  now: Date,
+): Promise<{ blocked: boolean; account: boolean; minutes: number }> {
+  const at = now.toISOString();
+  let blocked: { account: boolean; minutes: number } | null = null;
+  for (const e of entries) {
+    const windowStart = new Date(now.getTime() - e.policy.windowMs).toISOString();
+    // WHERE على الـupsert: لو العداد وصل الحد، مفيش تحديث ومفيش صف راجع ← الطلب مرفوض من غير زيادة.
+    // كده العداد بيفضل عند الحد بالظبط (مش بيتضخم بمحاولات مرفوضة) والقرار ذري في نفس الجملة.
+    const row = await db.prepare(
+      `INSERT INTO login_attempts (id, key_hash, fail_count, first_fail_at, locked_until, created_at, created_by, updated_at)
+       VALUES (?1, ?2, 1, ?3, NULL, ?3, 'system', ?3)
+       ON CONFLICT (key_hash) DO UPDATE SET
+         fail_count    = CASE WHEN first_fail_at <= ?4 THEN 1 ELSE fail_count + 1 END,
+         first_fail_at = CASE WHEN first_fail_at <= ?4 THEN ?3 ELSE first_fail_at END,
+         updated_at    = ?3
+       WHERE login_attempts.first_fail_at <= ?4 OR login_attempts.fail_count < ?5
+       RETURNING fail_count`,
+    ).bind(ulid(), e.key, at, windowStart, e.policy.maxFails).first<{ fail_count: number }>();
+    if (row === null) {
+      const lockUntil = new Date(now.getTime() + e.policy.lockMs).toISOString();
+      await db.prepare(`UPDATE login_attempts SET locked_until = ?2, updated_at = ?3 WHERE key_hash = ?1`).bind(e.key, lockUntil, at).run();
+      if (!blocked) blocked = { account: e.account, minutes: Math.max(1, Math.ceil(e.policy.lockMs / 60000)) };
+    }
+  }
+  return blocked ? { blocked: true, ...blocked } : { blocked: false, account: false, minutes: 0 };
+}
+
+/**
+ * ٨ ديسمبر ٢٠٢٦: المحاولة اتحجزت قبل التحقق. لو كلمة السر طلعت صح، الحجز بيتفكّ (نقص واحد) —
+ * مش تصفير كامل: عشان محاولة صح ما تكلش من رصيد المحاولات، وفي نفس الوقت فشل كود الـ2FA القديم يفضل محسوب.
+ */
+export function releaseAttempt(tx: Tx, keys: string[], now: Date) {
+  const at = now.toISOString();
+  for (const k of keys) tx.run('UPDATE login_attempts SET fail_count = CASE WHEN fail_count > 0 THEN fail_count - 1 ELSE 0 END, updated_at = ?2 WHERE key_hash = ?1', [k, at], { entity: 'login_attempts', entityId: k.slice(0, 16), action: 'login_released' });
+}
+
+/** تدقيق محاولة فاشلة من غير لمس العداد (العداد اتحجز قبل التحقق). */
+export function auditFailure(tx: Tx, keys: string[], reason: string) {
+  for (const k of keys) tx.audit({ entity: 'login_attempts', entityId: k.slice(0, 16), action: 'login_failed', after: { reason } });
+}
+
+/** ٨ ديسمبر ٢٠٢٦: مدة القفل بتتكتب بأرقام عربية وكلمة عربية صح — «٥ دقايق» مش «5 دقيقة». */
+const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+const arNum = (n: number) => String(n).replace(/\d/g, (d) => AR_DIGITS[Number(d)]!);
+const minutesText = (n: number) => `${arNum(n)} ${n === 1 ? 'دقيقة' : n === 2 ? 'دقيقتين' : 'دقايق'}`;
+
+export async function assertNotLocked(db: D1Database, keys: string[], now: Date, accountKey?: string) {
   const marks = keys.map((_, i) => `?${i + 2}`).join(',');
-  const hit = await db
-    .prepare(`SELECT 1 AS x FROM login_attempts WHERE locked_until > ?1 AND key_hash IN (${marks}) LIMIT 1`)
+  const rows = await db
+    .prepare(`SELECT key_hash, locked_until FROM login_attempts WHERE locked_until > ?1 AND key_hash IN (${marks})`)
     .bind(now.toISOString(), ...keys)
-    .first();
-  if (hit) throw new ApiError('rate_limited', 'too many failed attempts, try again later');
+    .all<{ key_hash: string; locked_until: string }>();
+  const hits = rows.results ?? [];
+  if (!hits.length) return;
+  // الرسالة بتقول المدة (عيب 7 ديسمبر 2026: كانت «too many failed attempts» من غير مدة ومن غير تفريق بين الحساب والشبكة).
+  const until = hits.reduce((m, r) => Math.max(m, Date.parse(r.locked_until)), 0);
+  const minutes = Math.max(1, Math.ceil((until - now.getTime()) / 60000));
+  // ٨ ديسمبر ٢٠٢٦: مفتاح الحساب بيتحدد صريح. كان `keys[0]`، وفي الجارد keys[0] هو الـIP — فقفل حساب
+  // كان بيتقال عليه «قفل شبكة» في المحاولة اللي بعديه.
+  const account = hits.some(r => r.key_hash === (accountKey ?? keys[0]));
+  throw new ApiError('rate_limited',
+    account
+      ? `الحساب مقفول مؤقتًا بعد محاولات دخول غلط كتير. حاول تاني بعد ${minutesText(minutes)}، أو اطلب من المالك يفتحه.`
+      : `محاولات دخول غلط كتير من الشبكة دي. حاول تاني بعد ${minutesText(minutes)}، أو جرّب شبكة تانية.`,
+    'too_many_attempts');
 }
 
 /**
@@ -127,10 +222,10 @@ export async function assertNotLocked(db: D1Database, keys: string[], now: Date)
  * فدفعة طلبات متوازية جدًا ممكن تعدّي أكتر من ٥ تخمينات قبل ما العداد يلحق. القفل بيتطبق بعدها على طول.
  * وقفل اليوزر معناه إن أي حد يقدر يقفل حساب ٥ دقايق بـ ٥ محاولات غلط (قرار أحمد ٢٨ نوفمبر: ٥ محاولات في ٥ دقايق) — tradeoff موثق في DEPLOY.md.
  */
-export function recordFailure(tx: Tx, keys: string[], now: Date, reason: string) {
+export function recordFailure(tx: Tx, keys: string[], now: Date, reason: string, policy: { maxFails: number; windowMs: number; lockMs: number } = RATE_LIMIT) {
   const at = now.toISOString();
-  const windowStart = new Date(now.getTime() - RATE_LIMIT.windowMs).toISOString();
-  const lockUntil = new Date(now.getTime() + RATE_LIMIT.lockMs).toISOString();
+  const windowStart = new Date(now.getTime() - policy.windowMs).toISOString();
+  const lockUntil = new Date(now.getTime() + policy.lockMs).toISOString();
   for (const k of keys) {
     tx.run(
       `INSERT INTO login_attempts (id, key_hash, fail_count, first_fail_at, locked_until, created_at, created_by, updated_at)
@@ -140,7 +235,7 @@ export function recordFailure(tx: Tx, keys: string[], now: Date, reason: string)
          locked_until  = CASE WHEN first_fail_at > ?4 AND fail_count + 1 >= ?5 THEN ?6 ELSE locked_until END,
          first_fail_at = CASE WHEN first_fail_at <= ?4 THEN ?3 ELSE first_fail_at END,
          updated_at    = ?3`,
-      [ulid(), k, at, windowStart, RATE_LIMIT.maxFails, lockUntil, tx.actor],
+      [ulid(), k, at, windowStart, policy.maxFails, lockUntil, tx.actor],
       { entity: 'login_attempts', entityId: k.slice(0, 16), action: 'login_failed', after: { reason } },
     );
   }
@@ -196,7 +291,19 @@ export const loginRateLimitGuard: RouteGuard = async (c) => {
       if (u) keys.push(await usernameKey(u.username));
     }
   }
-  await assertNotLocked(c.env.DB, keys, now);
+  await assertNotLocked(c.env.DB, keys, now, keys[1]);
+  // ٨ ديسمبر ٢٠٢٦: الحجز الذري قبل التحقق — الحد على الحساب ٥ وعلى الشبكة ٥٠، والرفض بيحصل قبل أي فحص لكلمة السر.
+  if (c.req.path.endsWith('/auth/login')) {
+    const verdict = await reserveAttempt(c.env.DB, [
+      { key: keys[0]!, policy: IP_RATE_LIMIT, account: false },
+      ...(keys[1] ? [{ key: keys[1], policy: RATE_LIMIT, account: true }] : []),
+    ], now);
+    if (verdict.blocked) throw new ApiError('rate_limited',
+      verdict.account
+        ? `الحساب مقفول مؤقتًا بعد محاولات دخول غلط كتير. حاول تاني بعد ${minutesText(verdict.minutes)}، أو اطلب من المالك يفتحه.`
+        : `محاولات دخول غلط كتير من الشبكة دي. حاول تاني بعد ${minutesText(verdict.minutes)}، أو جرّب شبكة تانية.`,
+      'too_many_attempts');
+  }
 };
 
 // ---------- الجلسات ----------
@@ -250,7 +357,12 @@ export function revokeAllSessions(tx: Pick<Tx, 'run'>, userId: string, now: Date
   );
 }
 
-const needsMfa = (u: Pick<UserRow, 'role' | 'totp_secret_enc'>) => MFA_REQUIRED_ROLES.includes(u.role) || u.totp_secret_enc !== null;
+/**
+ * هل الحساب ده لازم يعدّي تحقق بخطوتين؟ التصدير مقصود: الحارس السلوكي (`mfa-exempt-config.test.ts`) بيتحقق إن
+ * البرودكشن بيطلب 2FA حتى لو إعداد الإعفاء اتنسخ غلط، وإن الإعداد مش موجود في vars الإنتاج أصلاً.
+ */
+export const needsMfa = (u: Pick<UserRow, 'role' | 'totp_secret_enc' | 'username'>, appEnv: string | undefined, exemptUsernames?: string) =>
+  !mfaStagingExempt(u.username, appEnv, exemptUsernames) && (MFA_REQUIRED_ROLES.includes(u.role) || u.totp_secret_enc !== null);
 
 export type LoginResult = { token: string; ttl: number; stage: SessionStage };
 
@@ -271,15 +383,20 @@ export async function login(c: Context<AppEnv>, input: Record<string, unknown>, 
     ? !!(await db.prepare(`SELECT 1 FROM users u WHERE u.id = ?1 AND ${TEACHER_LOGIN_ALLOWED_SQL}`).bind(user.id).first())
     : false;
   if (!user || !ok || user.active !== 1 || !allowed) {
-    recordFailure(tx, [uKey, await ipKey(c.req.raw)], now, 'bad_credentials');
+    // العداد اتحجز قبل التحقق (reserveAttempt)، فمفيش زيادة تانية هنا — تدقيق بس.
+    auditFailure(tx, [uKey, await ipKey(c.req.raw)], 'bad_credentials');
     await tx.commit();
-    throw new ApiError('unauthorized', 'invalid username or password');
+    throw new ApiError('unauthorized', 'اسم المستخدم أو كلمة السر غلط. اتأكد من البيانات وجرّب تاني.');
   }
-  // المالك والإدارة: لو الـ 2FA مش ممكن يتعمل (المفتاح مش متظبط) ← نقفل بدل ما نعدّي من غيره.
-  if (needsMfa(user) && !c.env.TOTP_ENC_KEY) throw new ApiError('internal', '2FA is not configured on the server');
+  // migration 0156: الدور الفعلي من role_key (سقوط آمن على role القديم) — من غيره المحاسب كان بيدخل بصلاحيات «التنسيق» ومن غير إلزام التحقق.
+  const effective: UserRow = { ...user, role: (user.role_key ?? user.role) as Role };
+  // المالك والإدارة والمحاسب: لو الـ 2FA مش ممكن يتعمل (المفتاح مش متظبط) ← نقفل بدل ما نعدّي من غيره.
+  if (needsMfa(effective, c.env.APP_ENV, c.env.MFA_STAGING_EXEMPT) && !c.env.TOTP_ENC_KEY) throw new ApiError('internal', REASON_TEXT.totp_not_configured, 'totp_not_configured');
 
-  if (!needsMfa(user)) clearFailures(tx, uKey, now); // مستخدم الـ 2FA بيتصفّر عدّاده بعد نجاح الكود بس (تدقيق خارجي ١١)
-  const stage: SessionStage = !needsMfa(user) ? 'full' : user.totp_secret_enc ? 'mfa_pending' : 'mfa_enroll';
+  // المحاولة دي صح: بنفكّ الحجز اللي اتحجز قبل التحقق (مش تصفير) — رصيد المحاولات مايتاكلش بكلمة سر صح.
+  releaseAttempt(tx, [uKey, await ipKey(c.req.raw)], now);
+  if (!needsMfa(effective, c.env.APP_ENV, c.env.MFA_STAGING_EXEMPT)) clearFailures(tx, uKey, now); // مستخدم الـ 2FA بيتصفّر عدّاده بعد نجاح الكود بس (تدقيق خارجي ١١)
+  const stage: SessionStage = !needsMfa(effective, c.env.APP_ENV, c.env.MFA_STAGING_EXEMPT) ? 'full' : user.totp_secret_enc ? 'mfa_pending' : 'mfa_enroll';
   const session = await createSession(tx, c.req.raw, user.id, user.auth_version, stage, null, now);
   if (stage === 'full') markLogin(tx, user.id, now);
   await commitAuth(tx);
@@ -292,16 +409,17 @@ function markLogin(tx: Tx, userId: string, now: Date) {
 }
 
 async function failCode(c: Context<AppEnv>, user: UserRow, now: Date, reason: string): Promise<never> {
-  recordFailure(c.var.tx, [await usernameKey(user.username), await ipKey(c.req.raw)], now, reason);
+  recordFailure(c.var.tx, [await usernameKey(user.username)], now, reason);
+  recordFailure(c.var.tx, [await ipKey(c.req.raw)], now, reason, IP_RATE_LIMIT);
   await c.var.tx.commit();
-  throw new ApiError('unauthorized', 'invalid code');
+  throw new ApiError('unauthorized', 'invalid code', 'invalid_code');
 }
 
 /** الدخول اتلغى/اتغير (reset، تعطيل، تغيير دور) أثناء الطلب ← trigger 0009 رفض الجلسة. */
 const isAuthChanged = (e: unknown) => String((e as Error)?.message ?? e).includes('auth_changed');
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Shared mapping for the live-session assertion in MFA completion and logout.
-const isSessionFenceFailure = (e: unknown) => e instanceof ApiError && e.code === 'conflict' && e.message === 'record changed since you loaded it; reload';
+const isSessionFenceFailure = (e: unknown) => e instanceof ApiError && e.code === 'conflict' && isStaleWriteMessage(e.message);
 
 async function commitAuth(tx: Tx, sessionFenced = false) {
   try {
@@ -320,7 +438,7 @@ async function commitTotpStep(c: Context<AppEnv>, sessionFenced = false) {
   try {
     await c.var.tx.commit();
   } catch (e) {
-    if (String((e as Error)?.message ?? e).includes('totp_replay')) throw new ApiError('unauthorized', 'invalid code');
+    if (String((e as Error)?.message ?? e).includes('totp_replay')) throw new ApiError('unauthorized', 'invalid code', 'invalid_code');
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     // TxImpl maps the session assertion failure to conflict for fenced MFA commits.
     if (isAuthChanged(e) || (sessionFenced && isSessionFenceFailure(e))) throw new ApiError('unauthorized', 'login again');
@@ -376,7 +494,7 @@ export async function enrollStart(c: Context<AppEnv>, now: Date): Promise<{ secr
   if (!s) throw new ApiError('unauthorized', 'login first');
   const user = await sessionUser(c.env.DB, s);
   if (!user) throw new ApiError('unauthorized', 'login first');
-  if (user.totp_secret_enc) throw new ApiError('conflict', '2FA already enabled; ask the owner to reset it');
+  if (user.totp_secret_enc) throw new ApiError('conflict', REASON_TEXT.totp_state, 'totp_state');
   const raw = randomBytes(20);
   const sealed = await encryptSecret(raw, c.env.TOTP_ENC_KEY, user.id);
   c.var.tx.run(`UPDATE users SET totp_pending_enc = ?2, updated_at = ?3 WHERE id = ?1`, [user.id, sealed, now.toISOString()], {
@@ -395,7 +513,7 @@ export async function enrollConfirm(c: Context<AppEnv>, code: unknown, now: Date
   if (!s) throw new ApiError('unauthorized', 'login first');
   const user = await sessionUser(c.env.DB, s);
   if (!user) throw new ApiError('unauthorized', 'login again');
-  if (!user.totp_pending_enc) throw new ApiError('conflict', 'start 2FA setup first');
+  if (!user.totp_pending_enc) throw new ApiError('conflict', REASON_TEXT.totp_state, 'totp_state');
   const secret = await decryptSecret(user.totp_pending_enc, c.env.TOTP_ENC_KEY, user.id);
   const step = await verifyTotp(secret, String(code ?? ''), now, null);
   if (step === null) return failCode(c, user, now, 'bad_totp_enroll');

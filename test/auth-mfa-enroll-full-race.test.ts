@@ -44,7 +44,8 @@ it.each(['logout','expiry','version'] as const)('optional full-session enrollmen
   };
   const result=await send('POST','/auth/2fa/enroll/confirm',{cookie,body:{code:await codeFor(secret)},envOverride:{DB:db}});
   expect(batches).toBe(1);expect(fenced).toBeDefined();
-  expect(result.status).toBe(401);expect(result.json).toMatchObject({error:{code:'unauthorized',message:'login again'}});expect(result.setCookie).toBeNull();
+  // ٨ ديسمبر ٢٠٢٦: نفس 401 و`unauthorized`، والرسالة بقت عربية بدل «login again».
+  expect(result.status).toBe(401);expect(result.json).toMatchObject({error:{code:'unauthorized',message:'الجلسة انتهت أو بيانات الدخول مش مقبولة، فالنظام مش عارف يكمّل الطلب ده. سجّل الدخول تاني وارجع لنفس الشاشة. أي حاجة في الصفحة مش محفوظة مش هتترجع لوحدها.'}});expect(result.setCookie).toBeNull();
   expect(await snapshot()).toEqual(fenced);
   expect(await user()).toMatchObject({totp_secret_enc:null,totp_pending_enc:before!.totp_pending_enc,totp_last_step:null});
   expect(await counter()).toEqual(failures);

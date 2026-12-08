@@ -30,7 +30,7 @@ describe('booking mutation: independent synchronous lock, rejection and read-onl
     await act(async()=>slow.resolve(response(ack)));expect(await pending).toEqual(ack);expect(writes(f)).toHaveLength(1);
   });
   it('completion consumes this form and stale callback cannot replay',async()=>{
-    const f=bookingBackend();await render();expect(await run()).toEqual(ack);expect(hook.phase).toBe('complete');expect(hook.locked).toBe(true);
+    const f=bookingBackend();await render();expect(await run()).toEqual(ack);expect(hook.phase).toBe('complete');expect(hook.submitDisabled).toBe(true);
     expect(await run()).toBeNull();expect(writes(f)).toHaveLength(1);expect(reads(f)).toHaveLength(1);
   });
   it('change synchronous lock covers baseline and POST with original expected version',async()=>{
@@ -77,23 +77,29 @@ describe('booking mutation: independent synchronous lock, rejection and read-onl
     await render();expect(await run(changedDraft,old)).toBeNull();expect(hook.phase).toBe('uncertain');expect(await review()).toBeNull();expect(hook.phase).toBe('uncertain');
     expect(await review()).toEqual(changed);expect(hook.phase).toBe('complete');expect(writes(f)).toHaveLength(1);
   });
-  it('409 no price plain safe error, locked until complete child reread then explicit retry only',async()=>{
+  it('a 409 that carries a known server reason explains itself and leaves the form open',async()=>{
+    const f=bookingBackend(()=>response({error:{code:'conflict',message:'price missing for this package',reason:'price_missing'}},409));await render();
+    expect(await run()).toBeNull();expect(hook.phase).toBe('idle');expect(hook.submitDisabled).toBe(false);expect(hook.message).toContain('الباقات والأسعار');
+    expect(writes(f)).toHaveLength(1);expect(reads(f)).toHaveLength(1);
+  });
+  it('409 known rejection opens submit with the safe reason, no automatic retry',async()=>{
     let fail=true;const f=bookingBackend(()=>fail?conflictResponse():response(ack));await render();
     expect(await run()).toBeNull();expect(hook.phase).toBe('rejected');expect(hook.message).toBe('البيانات اتغيّرت من وقت ما فتحت الصفحة. حدّثها وراجع التغيير قبل ما تأكّد تاني.');expect(hook.message).not.toContain('fictional');
-    expect(await run()).toBeNull();expect(writes(f)).toHaveLength(1);expect(await review()).toBeNull();expect(hook.phase).toBe('idle');expect(writes(f)).toHaveLength(1);
+    // الرفض المعروف مايقفلش الإرسال: السبب ظاهر والزرار شغّال، ومفيش إعادة إرسال من غير ضغطة.
+    expect(writes(f)).toHaveLength(1);expect(hook.submitDisabled).toBe(false);expect(hook.busy).toBe(false);expect(hook.showReason).toBe(true);expect(hook.showReview).toBe(false);
     fail=false;expect(await run()).toEqual(ack);expect(writes(f)).toHaveLength(2);
   });
-  it('known rejection with newly seen nonmatching row stays locked',async()=>{
+  it('known rejection plus review that sees a new row becomes uncertain and locks',async()=>{
     let step=0;const f=bookingBackend(conflictResponse,()=>response({subscriptions:++step===1?[]:[old]}));await render();
-    await run();await review();expect(hook.phase).toBe('rejected');expect(await run()).toBeNull();expect(writes(f)).toHaveLength(1);
+    await run();await review();expect(hook.phase).toBe('uncertain');expect(hook.submitDisabled).toBe(true);expect(await run()).toBeNull();expect(writes(f)).toHaveLength(1);
   });
   it('known rejection with incomplete reread remains locked',async()=>{
     let step=0;const rows=Array.from({length:200},(_,i)=>({...old,id:'fictional-old-'+i})),f=bookingBackend(conflictResponse,()=>response({subscriptions:++step===1?rows.slice(0,199):rows}));await render();
-    await run();await review();expect(hook.phase).toBe('rejected');expect(await run()).toBeNull();expect(writes(f)).toHaveLength(1);
+    await run();await review();expect(hook.phase).toBe('uncertain');expect(hook.submitDisabled).toBe(true);expect(await run()).toBeNull();expect(writes(f)).toHaveLength(1);
   });
   it('known rejected change cannot unlock on changed original version',async()=>{
     let step=0;const f=bookingBackend(conflictResponse,()=>response({subscriptions:++step===1?[old]:[{...old,updated_at:bookingNow.toISOString()}]}));await render();
-    await run(changedDraft,old);await review();expect(hook.phase).toBe('rejected');expect(await run(changedDraft,old)).toBeNull();expect(writes(f)).toHaveLength(1);
+    await run(changedDraft,old);await review();expect(hook.phase).toBe('uncertain');expect(hook.submitDisabled).toBe(true);expect(await run(changedDraft,old)).toBeNull();expect(writes(f)).toHaveLength(1);
   });
   it('review lock blocks double review and write, pending review busy',async()=>{
     let step=0;const slow=deferred<Response>(),f=bookingBackend(()=>response({}),()=>++step===1?response({subscriptions:[]}):slow.promise);await render();await run();

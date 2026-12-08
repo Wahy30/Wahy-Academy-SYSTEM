@@ -4,6 +4,7 @@
 // - الدفع بيتأكد من PayPal نفسه (قراءة حالة الفاتورة عنده) — مش من redirect المتصفح. ساعتها بيطلع `paylink.paid`
 //   ووحدة billing بتعمل «طلب دفعة» مستني تأكيد الإدارة (الخيار A في Q32 — مراجعة بشرية). الوحدة دي مبتكتبش في جداول الفلوس.
 // - فاتورة اتدفعت يدوي أو اتلغت أو المتبقي اتغير ← اللينك بيتلغي عند PayPal تلقائي.
+import { REASON_TEXT } from '../../shared/reason-text';
 import { ApiError, type Authorization } from '../../contracts/api';
 import { productionOutboundOnly } from '../../integrations/outbound-guard';
 import type { EventHandler, HandlerCtx, HandlerTx, JobBatchResult, JobRecord, PeriodicHook, Tx } from '../../contracts/module';
@@ -76,7 +77,7 @@ export async function connectionStatus(ctx: Ctx, env: Env) { await owner(ctx); r
 export async function saveConnection(ctx: Ctx, env: Env, input: Record<string, unknown>) {
   await owner(ctx, true);
   if (Object.keys(input).some((k) => !['client_id', 'secret', 'mode', 'enabled'].includes(k))) invalid('unexpected fields');
-  if (!integrationKeyAvailable(env)) throw new ApiError('conflict', 'encryption key unavailable on the server (INTEGRATION_ENC_KEY)');
+  if (!integrationKeyAvailable(env)) throw new ApiError('conflict', 'encryption key unavailable on the server (INTEGRATION_ENC_KEY)', 'integration_not_configured');
   const old = await readConnection(ctx.db);
   const hasNew = input.client_id !== undefined || input.secret !== undefined;
   if (hasNew && (!validClientId(typeof input.client_id === 'string' ? input.client_id.trim() : '') || !validSecret(typeof input.secret === 'string' ? input.secret.trim() : ''))) invalid('PayPal Client ID and Secret are both required');
@@ -93,7 +94,7 @@ export async function saveConnection(ctx: Ctx, env: Env, input: Record<string, u
     const plainSec = hasNew ? (input.secret as string).trim() : await openIntegrationValue(env, P, 'secret:' + old!.revision, old!.secret_ciphertext!);
     cid = await sealIntegrationValue(env, P, 'client_id:' + revision, plainId);
     sec = await sealIntegrationValue(env, P, 'secret:' + revision, plainSec);
-  } catch { throw new ApiError('internal', 'paypal connection unavailable'); }
+  } catch { throw new ApiError('internal', REASON_TEXT.paypal_connection_unavailable, 'paypal_connection_unavailable'); }
   const credsChanged = hasNew || mode !== old?.mode;
   guardRevision(ctx.tx, old);
   const audit = { entity: TABLE, entityId: ID, action: old ? 'update' : 'connect', after: { credentials_replaced: hasNew, mode, enabled: enabled === 1 } };
@@ -121,7 +122,7 @@ export async function disconnect(ctx: Ctx, env: Env) {
 export async function queueTest(ctx: Ctx, env: Env) {
   await owner(ctx, true);
   const s = await readConnection(ctx.db);
-  if (!s?.secret_ciphertext) throw new ApiError('conflict', 'save the PayPal credentials first');
+  if (!s?.secret_ciphertext) throw new ApiError('conflict', REASON_TEXT.paylink_state, 'paylink_state');
   if (s.test_status === 'testing') return view(env, ctx.db, s);
   guardRevision(ctx.tx, s);
   const job = ctx.tx.enqueueJob(PAYLINK_TEST_JOB, { revision: s.revision });
@@ -206,14 +207,14 @@ function insertLink(tx: HandlerTx, i: { id: string; family_id: string; balance: 
 export async function createLink(ctx: Ctx, input: Record<string, unknown>) {
   if (Object.keys(input).some((k) => k !== 'invoice_id') || typeof input.invoice_id !== 'string' || !/^[0-9A-HJKMNP-TV-Z]{26}$/.test(input.invoice_id)) invalid('invoice_id required');
   const s = await readConnection(ctx.db);
-  if (!s?.enabled || !s.secret_ciphertext) throw new ApiError('conflict', 'PayPal payment links are not turned on in Settings');
+  if (!s?.enabled || !s.secret_ciphertext) throw new ApiError('conflict', REASON_TEXT.paylink_state, 'paylink_state');
   const i = await payableInvoice(ctx.db, input.invoice_id as string);
-  if (!i) throw new ApiError('conflict', 'only an open USD invoice with a balance can get a payment link');
+  if (!i) throw new ApiError('conflict', 'only an open USD invoice with a balance can get a payment link', 'paylink_state');
   await scopedFamily(ctx, i.family_id);
   const live = await ctx.db.prepare("SELECT 1 FROM payment_links WHERE invoice_id = ?1 AND status IN ('creating', 'open', 'cancelling')").bind(i.id).first();
-  if (live) throw new ApiError('conflict', 'this invoice already has a live payment link');
+  if (live) throw new ApiError('conflict', REASON_TEXT.paylink_state, 'paylink_state');
   const id = insertLink(ctx.tx, i, s.mode, ctx.now);
-  try { await ctx.tx.commit(); } catch (e) { if (/UNIQUE constraint failed: payment_links/.test(String(e))) throw new ApiError('conflict', 'this invoice already has a live payment link'); throw e; }
+  try { await ctx.tx.commit(); } catch (e) { if (/UNIQUE constraint failed: payment_links/.test(String(e))) throw new ApiError('conflict', REASON_TEXT.paylink_state, 'paylink_state'); throw e; }
   return ctx.db.prepare(`SELECT ${VIEW_COLS} FROM payment_links WHERE id = ?1`).bind(id).first<LinkView>();
 }
 
@@ -226,12 +227,12 @@ export async function cancelLink(ctx: Ctx, id: string) {
     ctx.tx.assert("SELECT 1 FROM payment_links WHERE id = ?1 AND status = 'cancelling'", [l.id]);
     ctx.tx.run("UPDATE payment_links SET next_check_at = NULL WHERE id = ?1 AND status = 'cancelling'", [l.id], // من غير ما نلمس updated_at: مهلة الـ24 ساعة بتتحسب من أول إلغاء، مش من آخر محاولة
       
-      { entity: 'payment_links', entityId: l.id, action: 'cancel_retry', after: {} });
+      { entity: 'payment_links', entityId: l.id, action: 'cancel_retry', before: { status: l.status, next_check_at: l.next_check_at }, after: { status: l.status, next_check_at: null } });
     ctx.tx.enqueueJob(PAYLINK_CANCEL_JOB, {});
     await ctx.tx.commit();
     return ctx.db.prepare(`SELECT ${VIEW_COLS} FROM payment_links WHERE id = ?1`).bind(id).first<LinkView>();
   }
-  if (l.status !== 'open') throw new ApiError('conflict', 'only an open link can be cancelled');
+  if (l.status !== 'open') throw new ApiError('conflict', REASON_TEXT.paylink_state, 'paylink_state');
   markCancelling(ctx.tx, l, ctx.now, 'cancelled_by_staff');
   ctx.tx.enqueueJob(PAYLINK_CANCEL_JOB, {});
   await ctx.tx.commit();
@@ -253,14 +254,14 @@ export async function forceCloseLink(ctx: Ctx, id: string, input: Record<string,
   const at = ctx.now.toISOString();
   ctx.tx.assert("SELECT 1 FROM payment_links WHERE id = ?1 AND status = 'cancelling'", [l.id]);
   ctx.tx.run("UPDATE payment_links SET status = 'external', error = 'closed_manually', closed_at = ?2, next_check_at = NULL, updated_at = ?2 WHERE id = ?1 AND status = 'cancelling'", [l.id, at],
-    { entity: 'payment_links', entityId: l.id, action: 'force_close', after: { reason: why, previous_status: 'cancelling' } });
+    { entity: 'payment_links', entityId: l.id, action: 'force_close', before: { status: l.status, error: l.error }, after: { status: 'external', error: 'closed_manually', reason: why } });
   await ctx.tx.commit();
   return ctx.db.prepare(`SELECT ${VIEW_COLS} FROM payment_links WHERE id = ?1`).bind(id).first<LinkView>();
 }
 
 function markCancelling(tx: HandlerTx, l: LinkRow, now: Date, why: string) {
   tx.run("UPDATE payment_links SET status = 'cancelling', error = ?2, next_check_at = NULL, updated_at = ?3 WHERE id = ?1 AND status = 'open'", [l.id, why, now.toISOString()],
-    { entity: 'payment_links', entityId: l.id, action: 'cancel', after: { reason: why } });
+    { entity: 'payment_links', entityId: l.id, action: 'cancel', before: { status: l.status, error: l.error }, after: { status: 'cancelling', error: why } });
 }
 
 // ===== jobs =====
@@ -318,7 +319,7 @@ function applyOutcome(ctx: HandlerCtx, l: LinkRow, o: Outcome, alerts: string[])
   if (o.kind === 'paid') {
     guard(l.status);
     tx.run("UPDATE payment_links SET status = 'paid', provider_txn_id = ?2, paid_at = ?3, closed_at = ?3, next_check_at = NULL, checks = checks + 1, updated_at = ?3 WHERE id = ?1",
-      [l.id, o.txnId, at], { entity: 'payment_links', entityId: l.id, action: 'paid', after: { amount: l.amount, currency: l.currency } });
+      [l.id, o.txnId, at], { entity: 'payment_links', entityId: l.id, action: 'paid', before: { status: l.status, amount: l.amount, currency: l.currency }, after: { status: 'paid', amount: l.amount, currency: l.currency } });
     tx.emit('paylink.paid', { linkId: l.id, familyId: l.family_id, invoiceId: l.invoice_id, amountMinor: l.amount, currency: l.currency, providerTxnId: o.txnId });
   } else if (o.kind === 'external') {
     guard(l.status);

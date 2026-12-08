@@ -1,3 +1,6 @@
+import { effectiveScope } from '../../contracts/effective-grants';
+import { REASON_TEXT } from '../../shared/reason-text';
+import { invoiceMismatches } from '../billing/invoice-mismatch';
 import { MAX_NAME_UNITS, normalizedMultilineText } from '../../shared/text';
 import { nameSearchClause, phoneSearchClause } from '../../shared/search';
 // منطق وحدة families — الكاتب الوحيد لجداولها.
@@ -28,7 +31,7 @@ import {
   SOURCE_KEYS,
   TEACHER_GENDER_PREFS,
 } from './keys';
-import { canonicalFamilyId, CANONICAL_FAMILY_SQL, canSeePhones, FAMILY_AND_MERGED_SQL, getFamilyScoped, MERGED_CHAIN_SQL, scopeWhere, type ContactRow, type FamilyRow } from './queries';
+import { canonicalFamilyId, CANONICAL_FAMILY_SQL, canSeePhones, phoneScopeWhere, FAMILY_AND_MERGED_SQL, getFamilyScoped, MERGED_CHAIN_SQL, scopeWhere, type ContactRow, type FamilyRow } from './queries';
 
 type Input = Record<string, unknown>;
 
@@ -48,11 +51,11 @@ async function commit(tx: Tx): Promise<void> {
   } catch (e) {
     const msg = String((e as Error)?.message ?? e);
     // migration 0010: كتابة بيانات شخصية على كارت مخفي (سباق مع الإخفاء) ← الـ batch كله اترفض.
-    if (msg.includes('family_anonymized')) throw new ApiError('conflict', 'card was anonymized');
+    if (msg.includes('family_anonymized')) throw new ApiError('conflict', REASON_TEXT.record_gone, 'record_gone');
     // migration 0012: سطر جديد على كارت اتدمج/اتمسح في نفس اللحظة.
-    if (msg.includes('family_closed')) throw new ApiError('conflict', 'card was merged or deleted');
-    if (/UNIQUE constraint failed: family_contacts\.phone_e164/i.test(msg)) throw new ApiError('conflict', 'الرقم مسجل');
-    if (/UNIQUE constraint failed/i.test(msg)) throw new ApiError('conflict', 'duplicate record');
+    if (msg.includes('family_closed')) throw new ApiError('conflict', REASON_TEXT.record_gone, 'record_gone');
+    if (/UNIQUE constraint failed: family_contacts\.phone_e164/i.test(msg)) throw new ApiError('conflict', 'الرقم ده مسجل قبل كده. راجع الرقم أو افتح السجل الموجود.');
+    if (/UNIQUE constraint failed/i.test(msg)) throw new ApiError('conflict', REASON_TEXT.duplicate_record, 'duplicate_record');
     throw e;
   }
 }
@@ -90,6 +93,8 @@ const firstWord = (v: unknown): string | null => {
 /** One call for list screens: first names only (parent and children), only for families inside the caller's scope. Out-of-scope or unknown ids are simply absent. Marketing gets none (the card blanks names for that role). */
 export async function familyNames(ctx: Ctx, rawIds: string | undefined) {
   if ((rawIds ?? '').length > 100 * 65) throw new ApiError('validation', 'ids must be 1 to 100 comma-separated family ids');
+  // An explicitly empty batch has no names to resolve; keep the response envelope and route authorization.
+  if (rawIds !== undefined && rawIds.trim() === '') return { names: {} };
   const ids = [...new Set((rawIds ?? '').split(',').map((x) => x.trim()).filter(Boolean))];
   if (ids.length === 0 || ids.length > 100 || ids.some((x) => x.length > 64 || !/^[A-Za-z0-9_-]+$/.test(x))) throw new ApiError('validation', 'ids must be 1 to 100 comma-separated family ids');
   // Null-prototype maps: ids like "__proto__" are plain keys, never the object prototype.
@@ -114,7 +119,7 @@ export async function familyNames(ctx: Ctx, rawIds: string | undefined) {
 
 export async function getCard(ctx: Ctx, id: string) {
   const f = await getFamilyScoped(ctx.db, ctx.auth, id);
-  const phones = canSeePhones(ctx.auth);
+  const phones = canSeePhones(ctx.auth,f.assignee_id);
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   const marketing = ctx.auth.principal.kind === 'user' && ctx.auth.principal.role === 'marketing';
   const [contacts, children, answers, objections, referrals, attribution] = await ctx.db.batch<Record<string, unknown>>([
@@ -127,7 +132,11 @@ export async function getCard(ctx: Ctx, id: string) {
       .bind(id),
     ctx.db.prepare('SELECT * FROM ads_attribution WHERE family_id = ?1 AND deleted_at IS NULL ORDER BY clicked_at').bind(id),
   ]);
+  // Q51: تنبيه عدم تطابق اتفاق الاشتراك مع فاتورة قائمة — للمين بيشوف الفلوس بس (billing.read)، قراءة بحتة.
+  const seesMoney = effectiveScope(ctx.auth.principal,'billing.read')==='all';
+  const invoiceMismatch = seesMoney ? await invoiceMismatches(ctx.db, { familyId: f.id }) : [];
   return {
+    invoice_mismatch: invoiceMismatch,
     family: familyView(marketing ? { ...f, email: null, notes: null } : f),
     contacts: (contacts!.results as unknown as ContactRow[]).map((c) => contactView(c, phones)),
     children: marketing ? children!.results.map(c => ({ ...c, name: null })) : children!.results,
@@ -139,7 +148,10 @@ export async function getCard(ctx: Ctx, id: string) {
   };
 }
 
-export async function listFamilies(ctx: Ctx, q: { limit?: string; cursor?: string; stage?: string; phone?: string; name?: string }) {
+export async function listFamilies(ctx: Ctx, q: { limit?: string; cursor?: string; stage?: string; phone?: string; name?: string; search?: string }) {
+  // مراجعة ٧ ديسمبر ٢٠٢٦: `?search=` كان بيتجاهل بصمت ويرجّع كل الأسر. بقى اسم بديل لـ`name`
+  // (نفس البحث بالظبط، مش بحث تاني)، فمفيش بارامتر بحث بيتجاهل من غير ما يقول.
+  if (q.search !== undefined && q.name === undefined) q = { ...q, name: q.search };
   const s = scopeWhere(ctx.auth, 'f.assignee_id');
   const where = ['f.deleted_at IS NULL', s.sql];
   const params: unknown[] = [...s.params];
@@ -152,6 +164,7 @@ export async function listFamilies(ctx: Ctx, q: { limit?: string; cursor?: strin
   const nameClause = q.name ? nameSearchClause('f.parent_name', q.name) : null;
   const childClause = q.name ? nameSearchClause('c.name', q.name) : null;
   // طلب المالك ٤/١٢ (ب): نفس الخانة تدوّر كمان بآخر أرقام الموبايل — بنفس الـscope وبنفس صلاحية الأرقام.
+  const phoneScope=phoneScopeWhere(ctx.auth,'f.assignee_id');
   const phoneInName = q.name && canSeePhones(ctx.auth) ? phoneSearchClause('phone_e164', q.name) : null;
   if (nameClause || phoneInName) {
     const ors: string[] = [];
@@ -160,8 +173,8 @@ export async function listFamilies(ctx: Ctx, q: { limit?: string; cursor?: strin
       params.push(...nameClause.params, ...childClause!.params);
     }
     if (phoneInName) {
-      ors.push(`f.id IN (SELECT family_id FROM family_contacts WHERE deleted_at IS NULL AND ${phoneInName.sql})`);
-      params.push(...phoneInName.params);
+      ors.push(`(${phoneScope.sql} AND f.id IN (SELECT family_id FROM family_contacts WHERE deleted_at IS NULL AND ${phoneInName.sql}))`);
+      params.push(...phoneScope.params,...phoneInName.params);
     }
     where.push(`(${ors.join(' OR ')})`);
   }
@@ -169,14 +182,14 @@ export async function listFamilies(ctx: Ctx, q: { limit?: string; cursor?: strin
     if (!canSeePhones(ctx.auth)) throw new ApiError('forbidden', 'phone search needs families.phones.read');
     const phoneClause = phoneSearchClause('phone_e164', q.phone);
     if (!phoneClause) fail('رقم البحث قصير');
-    where.push(`f.id IN (SELECT family_id FROM family_contacts WHERE deleted_at IS NULL AND ${phoneClause!.sql})`);
-    params.push(...phoneClause!.params);
+    where.push(`(${phoneScope.sql} AND f.id IN (SELECT family_id FROM family_contacts WHERE deleted_at IS NULL AND ${phoneClause!.sql}))`);
+    params.push(...phoneScope.params,...phoneClause!.params);
   }
   // بند 5 من دفعة الأرقام (رِلي المنسق): إجمالي حقيقي بنفس الفلاتر من غير مؤشر الصفحة، زي المهام.
   const total = (await ctx.db.prepare(`SELECT COUNT(*) AS n FROM families f WHERE ${where.join(' AND ')}`).bind(...params).first<{ n: number }>())!.n;
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   if (q.cursor !== undefined) {
-    if (!isUlid(q.cursor)) fail('مؤشر الصفحة غير صالح');
+    if (!isUlid(q.cursor)) fail('مؤشر الصفحة مش صالح. ارجع لأول القائمة وافتح الصفحة تاني.');
     where.push('f.id < ?');
     params.push(q.cursor);
   }
@@ -185,11 +198,11 @@ export async function listFamilies(ctx: Ctx, q: { limit?: string; cursor?: strin
   const { results } = await ctx.db
     .prepare(
       `SELECT f.id, f.parent_name, f.source_key, f.stage_key, f.priority, f.next_step, f.next_step_at, f.assignee_id,
-              f.out_of_market, f.contact_opt_out, f.timezone, f.updated_at
-              ${phones ? ', (SELECT phone_e164 FROM family_contacts c WHERE c.family_id = f.id AND c.is_primary = 1 AND c.deleted_at IS NULL) AS primary_phone' : ''}
+              f.out_of_market, f.contact_opt_out, f.timezone, f.updated_at, f.created_at
+              ${phones ? `, CASE WHEN ${phoneScope.sql} THEN (SELECT phone_e164 FROM family_contacts c WHERE c.family_id = f.id AND c.is_primary = 1 AND c.deleted_at IS NULL) ELSE NULL END AS primary_phone` : ''}
        FROM families f WHERE ${where.join(' AND ')} ORDER BY f.id DESC LIMIT ?`,
     )
-    .bind(...params, limit)
+    .bind(...(phones?phoneScope.params:[]),...params,limit)
     .all<{ id: string; out_of_market: number; contact_opt_out: number }>();
   // اسم الطفل المطابق (لو المطابقة جت من الطفل) — استعلام واحد للصفحة كلها، مش استعلام لكل صف.
   const matchedChild = new Map<string, string>();
@@ -224,7 +237,7 @@ export async function lookupPhone(ctx: Ctx, raw: unknown) {
   const finalId = r.merged_into_id ? await canonicalFamilyId(ctx.db, r.id) : r.id;
   const final = r.merged_into_id ? await ctx.db.prepare('SELECT assignee_id, deleted_at, anonymized_at FROM families WHERE id = ?1').bind(finalId).first<Pick<FamilyRow, 'assignee_id' | 'deleted_at' | 'anonymized_at'>>() : r;
   if (!final || final.deleted_at !== null || final.anonymized_at !== null) return { phone_e164: e164, exists: false, family_id: null };
-  const visible = ctx.auth.scope === 'all' || final.assignee_id === me(ctx.auth);
+  const visible = (ctx.auth.scope === 'all' || ctx.auth.scope==='own'&&final.assignee_id===me(ctx.auth))&&canSeePhones(ctx.auth,final.assignee_id);
   return { phone_e164: e164, exists: true, family_id: visible ? finalId : null };
 }
 
@@ -242,8 +255,8 @@ export async function updateFamily(ctx: Ctx, id: string, input: Input) {
   const { db, tx, auth, now } = ctx;
   const before = await getFamilyScoped(db, auth, id);
   const exp = expected(input.expected_updated_at);
-  if (exp !== before.updated_at) throw new ApiError('conflict', 'card changed since you loaded it; reload');
-  if (before.anonymized_at) throw new ApiError('conflict', 'card was anonymized');
+  if (exp !== before.updated_at) throw new ApiError('conflict', 'card changed since you loaded it; reload', 'record_changed');
+  if (before.anonymized_at) throw new ApiError('conflict', 'card was anonymized', 'record_gone');
 
   const set: Record<string, unknown> = {};
   const has = (k: string) => Object.prototype.hasOwnProperty.call(input, k);
@@ -323,20 +336,20 @@ export async function updateFamily(ctx: Ctx, id: string, input: Input) {
  * بيتسجل في الـ audit وبيترفع الكبت المطابق. */
 export async function setOptOut(ctx: Ctx, id: string, input: Input) {
   const { db, tx, auth, now } = ctx;
-  if (input.channel !== undefined && input.channel !== 'ads' && input.channel !== 'messages') throw new ApiError('validation', 'unknown channel');
+  if (input.channel !== undefined && input.channel !== 'ads' && input.channel !== 'messages') throw new ApiError('validation', REASON_TEXT.client_out_of_date, 'client_out_of_date');
   const channel: OptOutChannel = input.channel === 'ads' ? 'ads' : 'messages';
   const flag = channel === 'ads' ? 'ads_opt_out' : 'contact_opt_out';
   const flagAt = channel === 'ads' ? 'ads_opt_out_at' : 'contact_opt_out_at';
   const before = await getFamilyScoped(db, auth, id);
   const exp = expected(input.expected_updated_at);
   const optOut = bool(input.opt_out, 'opt_out');
-  if (before.anonymized_at && !optOut) throw new ApiError('conflict', 'card was anonymized');
+  if (before.anonymized_at && !optOut) throw new ApiError('conflict', 'card was anonymized', 'record_gone');
   if ((before[flag] === 1) === optOut) return getCard(ctx, id);
   // رجوع الموافقة بدليل (الافتراضي الأأمن لحد قرار المالك): الدليل إجباري ومقروء في الـ audit.
   // رجوع الموافقة (الأشد أمانًا لحد قرار المالك): مالك/إدارة بس، ودليل بطول معقول (مرجع رسالة/لقطة مش كلمة).
   if (!optOut && (auth.principal.kind !== 'user' || !['owner', 'admin'].includes(auth.principal.role))) throw new ApiError('forbidden', 'role cannot lift an opt-out');
   const evidence = optOut ? null : text(input.evidence, 'evidence', 500, true);
-  if (evidence !== null && evidence.length < 10) throw new ApiError('validation', 'evidence too short');
+  if (evidence !== null && evidence.length < 10) throw new ApiError('validation', REASON_TEXT.opt_out_evidence_too_short, 'opt_out_evidence_too_short');
   const at = now.toISOString();
   tx.expect('families', id, exp);
   tx.run(
@@ -430,19 +443,21 @@ export async function backfillOptOutSuppression(ctx: Ctx) {
 export async function addContact(ctx: Ctx, familyId: string, input: Input) {
   const { db, tx, auth, now } = ctx;
   const f = await getFamilyScoped(db, auth, familyId);
-  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized');
+  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized', 'record_gone');
   const [c] = contactsInput([input]);
   c!.is_primary = input.is_primary === true;
   // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
   const owner = await db.prepare('SELECT id, family_id, deleted_at, updated_at FROM family_contacts WHERE phone_e164 = ?1').bind(c!.phone_e164).first<Pick<ContactRow, 'id' | 'family_id' | 'deleted_at' | 'updated_at'>>();
-  if (owner && (owner.family_id !== familyId || owner.deleted_at === null)) throw new ApiError('conflict', 'الرقم مسجل');
+  if (owner && (owner.family_id !== familyId || owner.deleted_at === null)) throw new ApiError('conflict', 'الرقم ده مسجل قبل كده. راجع الرقم أو افتح السجل الموجود.');
   const at = now.toISOString();
   const cid = owner?.id ?? ulid();
   if (c!.is_primary) {
+    // الشاتر لازم يقول الرقم الأساسي اتغيّر من مين لمين (طلب أحمد 7 ديسمبر: قبل/بعد مش «اتعدّل»).
+    const prevPrimary = await db.prepare('SELECT id FROM family_contacts WHERE family_id = ?1 AND is_primary = 1 AND deleted_at IS NULL').bind(familyId).first<{ id: string }>();
     tx.run(
       `UPDATE family_contacts SET is_primary = 0, updated_at = ?2 WHERE family_id = ?1 AND is_primary = 1 AND deleted_at IS NULL`,
       [familyId, at],
-      { entity: 'family_contacts', entityId: familyId, action: 'unset_primary' },
+      { entity: 'family_contacts', entityId: familyId, action: 'unset_primary', before: { contact_id: prevPrimary?.id ?? null, is_primary: 1 }, after: { contact_id: prevPrimary?.id ?? null, is_primary: 0 } },
     );
   }
   if (owner) {
@@ -490,7 +505,7 @@ export async function addContact(ctx: Ctx, familyId: string, input: Input) {
 
 async function contactOf(ctx: Ctx, familyId: string, contactId: string): Promise<ContactRow> {
   const f = await getFamilyScoped(ctx.db, ctx.auth, familyId);
-  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized');
+  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized', 'record_gone');
   const c = await ctx.db
     .prepare('SELECT * FROM family_contacts WHERE id = ?1 AND family_id = ?2 AND deleted_at IS NULL')
     .bind(contactId, familyId)
@@ -514,10 +529,11 @@ export async function updateContact(ctx: Ctx, familyId: string, contactId: strin
   const at = now.toISOString();
   tx.expect('family_contacts', contactId, exp);
   if (makePrimary) {
+    const prevPrimary = await ctx.db.prepare('SELECT id FROM family_contacts WHERE family_id = ?1 AND is_primary = 1 AND deleted_at IS NULL AND id <> ?2').bind(familyId, contactId).first<{ id: string }>();
     tx.run(
       `UPDATE family_contacts SET is_primary = 0, updated_at = ?2 WHERE family_id = ?1 AND is_primary = 1 AND deleted_at IS NULL`,
       [familyId, at],
-      { entity: 'family_contacts', entityId: familyId, action: 'unset_primary' },
+      { entity: 'family_contacts', entityId: familyId, action: 'unset_primary', before: { contact_id: prevPrimary?.id ?? null, is_primary: 1 }, after: { contact_id: prevPrimary?.id ?? null, is_primary: 0, promoted_contact_id: contactId } },
     );
   }
   tx.run(
@@ -544,7 +560,7 @@ export async function removeContact(ctx: Ctx, familyId: string, contactId: strin
   if (c.is_primary === 1) fail('cannot remove the primary number; set another number as primary first');
   const at = now.toISOString();
   tx.expect('family_contacts', contactId, exp);
-  invalidateRemovedPhone(tx, contactId, at);
+  await invalidateRemovedPhone(ctx.db, tx, contactId, at);
   tx.run(
     `UPDATE family_contacts SET deleted_at = ?2, updated_at = ?2 WHERE id = ?1 AND updated_at = ?3`,
     [contactId, at, exp],
@@ -565,7 +581,7 @@ export async function addChild(ctx: Ctx, familyId: string, input: Input) {
 
 async function childOf(ctx: Ctx, familyId: string, childId: string) {
   const f = await getFamilyScoped(ctx.db, ctx.auth, familyId);
-  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized');
+  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized', 'record_gone');
   const c = await ctx.db
     .prepare('SELECT * FROM children WHERE id = ?1 AND family_id = ?2 AND deleted_at IS NULL')
     .bind(childId, familyId)
@@ -613,17 +629,19 @@ export async function removeChild(ctx: Ctx, familyId: string, childId: string, i
   const exp = expected(input.expected_updated_at);
   const at = now.toISOString();
   const free = () => db.prepare(CHILD_WITHOUT_ACTIVE_BOOKINGS_SQL).bind(childId, at).first();
-  if (!await free()) throw new ApiError('conflict', CHILD_BOOKING_CONFLICT);
+  if (!await free()) throw new ApiError('conflict', CHILD_BOOKING_CONFLICT, 'child_booking_conflict');
   tx.expect('children', childId, exp);
   tx.assert(CHILD_WITHOUT_ACTIVE_BOOKINGS_SQL, [childId, at]);
   tx.run(`UPDATE children SET deleted_at = ?2, updated_at = ?2 WHERE id = ?1 AND updated_at = ?3`, [childId, at, exp], {
+    // قبل/بعد لحقل الحذف نفسه: الشاتر بيقول إن الطفل اتشال من إمتى بدل كلمة «اتعدّل» المبهمة.
     entity: 'children', entityId: childId, action: 'delete',
+    before: { deleted_at: null, updated_at: exp }, after: { deleted_at: at, updated_at: at },
   });
   tx.emit('family.updated', { familyId, fields: ['children'] });
   try {
     await commit(tx);
   } catch (e) {
-    if (e instanceof ApiError && e.code === 'conflict' && !await free()) throw new ApiError('conflict', CHILD_BOOKING_CONFLICT);
+    if (e instanceof ApiError && e.code === 'conflict' && !await free()) throw new ApiError('conflict', CHILD_BOOKING_CONFLICT, 'child_booking_conflict');
     throw e;
   }
   return getCard(ctx, familyId);
@@ -635,7 +653,7 @@ export async function removeChild(ctx: Ctx, familyId: string, childId: string, i
 export async function answerQuestion(ctx: Ctx, familyId: string, input: Input) {
   const { db, tx, auth, now } = ctx;
   const f = await getFamilyScoped(db, auth, familyId);
-  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized');
+  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized', 'record_gone');
   const question_key = oneOf(input.question_key, QUALIFICATION_QUESTION_KEYS, 'question_key', true);
   const answer = text(input.answer, 'answer', 500, true);
   const at = now.toISOString();
@@ -669,7 +687,7 @@ export async function answerQuestion(ctx: Ctx, familyId: string, input: Input) {
 export async function addObjection(ctx: Ctx, familyId: string, input: Input) {
   const { db, tx, auth, now } = ctx;
   const f = await getFamilyScoped(db, auth, familyId);
-  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized');
+  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized', 'record_gone');
   const objection_key = oneOf(input.objection_key, OBJECTION_KEYS, 'objection_key', true);
   const note = text(input.note, 'note', 500);
   const id = ulid();
@@ -705,9 +723,9 @@ export async function createReferral(ctx: Ctx, input: Input) {
   const scope = scopeWhere(auth);
   for (const familyId of [referred, referrer]) tx.assert(`SELECT 1 FROM families WHERE id = ? AND deleted_at IS NULL AND ${scope.sql}`, [familyId, ...scope.params]);
   const dup = await db.prepare('SELECT id FROM referrals WHERE referred_family_id = ?1 AND deleted_at IS NULL').bind(referred).first();
-  if (dup) throw new ApiError('conflict', 'this family already has a referrer');
+  if (dup) throw new ApiError('conflict', 'this family already has a referrer', 'duplicate_record');
   // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
-  if (!(await db.prepare(REFERRAL_ACYCLIC_SQL).bind(referrer, referred).first())) throw new ApiError('conflict', 'ترشيح دائري غير مسموح');
+  if (!(await db.prepare(REFERRAL_ACYCLIC_SQL).bind(referrer, referred).first())) throw new ApiError('conflict', 'مينفعش تضيف الترشيح ده لأنه بيرجّع لنفس الأسرة. اختار أسرة مرشِّحة تانية.');
   tx.assert(REFERRAL_ACYCLIC_SQL, [referrer, referred]);
   const id = ulid();
   const at = now.toISOString();
@@ -734,12 +752,12 @@ export async function setReferralReward(ctx: Ctx, id: string, input: Input) {
   const exp = expected(input.expected_updated_at);
   const status = oneOf(input.reward_status, ['approved', 'paid'] as const, 'reward_status', true);
   const allowed = (cur.reward_status === 'open' && status === 'approved') || (cur.reward_status === 'approved' && status === 'paid');
-  if (!allowed) throw new ApiError('conflict', `cannot move reward from ${cur.reward_status} to ${status}`);
+  if (!allowed) throw new ApiError('conflict', `cannot move reward from ${cur.reward_status} to ${status}`, 'reward_status_blocked');
   let value = cur.reward_value;
   let currency = cur.reward_currency;
   if (status === 'approved') {
     // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
-    if (!cur.created_by || cur.created_by === `user:${userId}`) throw new ApiError('conflict', 'لازم اعتماد المكافأة من غير المنشئ');
+    if (!cur.created_by || cur.created_by === `user:${userId}`) throw new ApiError('conflict', 'مينفعش تعتمد مكافأة انت أنشأتها. خلّي حد تاني يعتمدها.');
     // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
     const amount = input.reward_value, max = await settingNumber(db, REFERRAL_REWARD_MAX_KEY, DEFAULT_REFERRAL_REWARD_MAX_MINOR);
     if (typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount <= 0 || amount > max) fail('مبلغ المكافأة خارج الحد المسموح');
@@ -827,8 +845,8 @@ export async function mergeFamilies(ctx: Ctx, targetId: string, input: Input) {
   const target = await getFamilyScoped(db, auth, targetId);
   const source = await getFamilyScoped(db, auth, sourceId);
   const tExp = expected(input.expected_updated_at);
-  const sExp = expected(input.source_expected_updated_at);
-  if (target.anonymized_at || source.anonymized_at) throw new ApiError('conflict', 'cannot merge an anonymized card');
+  const sExp = expected(input.source_expected_updated_at, 'source_expected_updated_at');
+  if (target.anonymized_at || source.anonymized_at) throw new ApiError('conflict', 'cannot merge an anonymized card', 'record_gone');
   const at = now.toISOString();
   const T = targetId;
   const S = sourceId;
@@ -883,6 +901,24 @@ export async function mergeFamilies(ctx: Ctx, targetId: string, input: Input) {
   );
   tx.run(`UPDATE family_contacts SET family_id = ?2, is_primary = 0, updated_at = ?3 WHERE family_id = ?1`, [S, T, at], m('contacts', { ids: moved.contacts }));
   tx.run(`UPDATE children SET family_id = ?2, updated_at = ?3 WHERE family_id = ?1`, [S, T, at], m('children', { ids: moved.children }));
+  // قرار ٧ ديسمبر ٢٠٢٦: دمج الأسر كان بيسيب أثر تقني بس (merge + merge_* في audit_log) من غير سطر مفهوم،
+  // وكان بيبان على الكارت الهدف بس. السطرين دول بيقولوا إيه اللي اتنقل، وعلى الكارتين.
+  ctx.tx.append('chatter.systemMessage', { source: 'families', code: 'family.merged', entityType: 'family', entityId: T, at, meta: [
+    { field: 'source_name', label: 'الأسرة المصدر', from: null, to: source.parent_name ?? S },
+    { field: 'source_id', label: 'كود الأسرة المصدر', from: null, to: S },
+    { field: 'children', label: 'أطفال اتنقلوا', from: null, to: String(moved.children.length) },
+    { field: 'contacts', label: 'أرقام اتنقلت', from: null, to: String(moved.contacts.length) },
+  ] });
+  // قرار ٧ ديسمبر ٢٠٢٦: السطر التاني على الكارت الهدف — الكارت المصدر مقفول ومفيش شاشة تعرض سطره، فبيتقري هنا.
+  ctx.tx.append('chatter.systemMessage', { source: 'families', code: 'family.source_closed', entityType: 'family', entityId: T, at, meta: [
+    { field: 'source_name', label: 'الأسرة المصدر', from: null, to: source.parent_name ?? S },
+    { field: 'source_id', label: 'كود الأسرة المصدر', from: null, to: S },
+  ] });
+  ctx.tx.append('chatter.systemMessage', { source: 'families', code: 'family.merged_into', entityType: 'family', entityId: S, at, meta: [
+    { field: 'target_name', label: 'اتدمجت في', from: null, to: target.parent_name ?? T },
+    { field: 'target_id', label: 'كود الأسرة الهدف', from: null, to: T },
+    { field: 'children', label: 'أطفال اتنقلوا', from: null, to: String(moved.children.length) },
+  ] });
   // سؤال اتجاوب في الكارتين ← إجابة target هي اللي بتفضل، والتانية بتتقفل.
   tx.run(
     `UPDATE qualification_answers SET deleted_at = ?3, updated_at = ?3
@@ -919,7 +955,7 @@ export async function mergeFamilies(ctx: Ctx, targetId: string, input: Input) {
   );
   tx.run(`UPDATE referrals SET referred_family_id = ?2, updated_at = ?3 WHERE referred_family_id = ?1 AND deleted_at IS NULL`, [S, T, at], m('referrals_referred'));
   tx.run(`UPDATE referrals SET referrer_family_id = ?2, updated_at = ?3 WHERE referrer_family_id = ?1 AND deleted_at IS NULL`, [S, T, at], m('referrals_referrer', { ids: moved.referrals }));
-  mergeImportRows(tx, S, T, at);
+  await mergeImportRows(db, tx, S, T, at);
   // الكارت الناتج بيورّث علم الكبت من أي الكارتين ← هويات الكارتين كلها تتكتب للقناة الممنوعة.
   const mergeIds = await cardSuppressionIdentities(db, [T, S]);
   if (target.contact_opt_out === 1 || source.contact_opt_out === 1) writeSuppression(tx, 'messages', mergeIds, T, at);
@@ -998,7 +1034,7 @@ export async function anonymizeFamily(ctx: Ctx, id: string, input: Input) {
     writeSuppression(tx, 'ads', suppressionIds, id, at, 'erasure');
     // evidence is free text and may name the person: erase it, keep the hash rows (the suppression itself must survive erasure).
     tx.run(`UPDATE opt_out_suppression SET evidence = NULL, updated_at = ?2, updated_by = ?3 WHERE family_id IN ${family} AND evidence IS NOT NULL`, [id, at, tx.actor], { entity: 'opt_out_suppression', entityId: id, action: 'anonymize', after: { cleared: ['evidence'] } });
-    eraseImportRows(tx, id, at);
+    await eraseImportRows(db, tx, id, at);
     tx.run(
       `UPDATE family_contacts SET phone_e164 = NULL, is_primary = 0, deleted_at = COALESCE(deleted_at, ?2), updated_at = ?2 WHERE family_id IN ${family}`,
       [id, at],
@@ -1033,6 +1069,7 @@ export async function anonymizeFamily(ctx: Ctx, id: string, input: Input) {
   await child('children');
   await child('qualification_answers');
   await child('family_objections');
+  await child('invoices');
   await child('ads_attribution');
   await child('testimonial_consents');
   await child('referral_asks');

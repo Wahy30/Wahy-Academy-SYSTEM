@@ -7,10 +7,12 @@ import { ROLE_GRANTS } from '../../../../contracts/permissions';
 import { formatInstant, todayInCairo } from '../../../../web/format';
 import { zonedToUtc, CAIRO_TZ, weekdayOf } from '../../../../shared/time';
 import type { Teacher } from '../../../teachers/ui/client';
+import { pickDay } from '../../../../web/__tests__/date-picker-helpers';
 import { Trials } from '../Trials';
 import { BookingForm } from '../BookingForm';
 import { TrialDetail } from '../TrialDetail';
 import { type BookingFamily, type Trial, type Window } from '../validation';
+import { fieldByLabel } from '../../../../web/__tests__/helpers/field';
 const stamp='2026-11-25T09:00:00.000Z',version='2026-11-25T09:01:00.000Z',day=todayInCairo(),start=zonedToUtc(day,'12:00',CAIRO_TZ).toISOString(),end=new Date(Date.parse(start)+30*60_000).toISOString();
 const teacher:Teacher={id:'fictional-teacher',user_id:'fictional-user',name:'مدرس تجريبي',gender:'male',subjects:[],languages:[],max_weekly_minutes:600,active:true,updated_at:stamp},teacher2={...teacher,id:'fictional-teacher-2',name:'مدرس تجريبي تاني'};
 const family:BookingFamily={id:'fictional-family',assignee_id:'fictional-user',parent_name:'أسرة تجريبية',timezone:null,stage_key:'qualified',deleted_at:null,merged_into_id:null,anonymized_at:null,contact_opt_out:false,children:[{id:'fictional-child',name:'طفل تجريبي'},{id:'fictional-child-2',name:'طفل تاني'}]};
@@ -59,12 +61,20 @@ describe('trial screens',()=>{
   });
   afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.restoreAllMocks();vi.unstubAllGlobals();});
   const button=(name:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===name);
-  const field=<T extends HTMLElement>(name:string,selector:string):T=>{const el=Array.from(host.querySelectorAll<HTMLLabelElement>('label')).find(l=>l.textContent?.startsWith(name))?.querySelector<T>(selector);expect(el).toBeDefined();return el!;};
+  const field=<T extends HTMLElement>(name:string,selector:string):T=>{const el=fieldByLabel<T>(host,name,selector);expect(el).toBeDefined();return el!;};
   const input=(name:string)=>field<HTMLInputElement>(name,'input');
-  async function click(name:string){const b=button(name);expect(b).toBeDefined();await act(async()=>b!.click());}
+  async function click(name:string){const b=button(name);expect(b).toBeDefined();const r0=rec,t0=rebookTab;await act(async()=>b!.click());if(rec!==r0||rebookTab!==t0)await rerender();}
   async function select(name:string,value:string){const el=field<HTMLSelectElement>(name,'select');await act(async()=>{el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));});}
-  async function fill(name:string,value:string){const el=input(name);await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(el,value);el.dispatchEvent(new Event('input',{bubbles:true}));});}
-  async function render(role:Role){actor=me(role);await act(async()=>root.render(<Trials me={actor}/>));}
+  async function fill(name:string,value:string){
+    // رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: حقول تاريخ التجربة بقت PICKER — بنفتح التقويم ونختار اليوم.
+    const trig=[...host.querySelectorAll<HTMLButtonElement>('button[data-date-field]')].find(b=>(b.getAttribute('aria-label')??'')===name||(b.closest('label')?.textContent??'').includes(name));
+    if(trig&&/^\d{4}-\d{2}-\d{2}/.test(value)){await pickDay(host,trig,value.slice(0,10));return;}
+    const el=input(name);await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(el,value);el.dispatchEvent(new Event('input',{bubbles:true}));});}
+  // م٤: الحالة بقت من المسار — التست بيمثّل الشل: بيمسك السجل/التاب الحاليين ويعيد الرندر بعده.
+  let rec: string | undefined; let rebookTab = false;
+  const el = () => <Trials me={actor} record={rec} rebook={rebookTab} onOpen={(id) => { rec = id; rebookTab = false; }} onCreate={() => { rec = 'new'; rebookTab = false; }} onRebook={(id) => { rec = id; rebookTab = true; }} onBack={() => { rec = undefined; rebookTab = false; }} />;
+  async function rerender(){await act(async()=>root.render(el()));}
+  async function render(role:Role){actor=me(role);rec=undefined;rebookTab=false;await rerender();}
   async function open(role:Role){await render(role);await click('فتح التجربة');}
   const reads=(prefix:string)=>fetchMock.mock.calls.filter(c=>c[0].startsWith(prefix)).length;
   const writes=()=>fetchMock.mock.calls.filter(c=>c[0].startsWith('/api/trials')&&c[1]?.method==='POST');
@@ -74,9 +84,13 @@ describe('trial screens',()=>{
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   it('names trial filters, booking picker, selected slot and rebooking controls in Arabic',async()=>{
     await render('owner');expectArabicControlNames(host,6);
-    await click('حجز تجربة');expectArabicControlNames(host,6);
+    await click('إضافة تجربة');expectArabicControlNames(host,6);
     await prepareBooking();await loadSlot();
-    expect(host.querySelector('input[type="number"][min="0"]')).not.toBeNull();expectArabicControlNames(host,8);
+    expect(host.querySelector('input[type="number"][min="0"]')).not.toBeNull();
+    // حقول تاريخ التجربة لازم تكون تقويم عربي — على النسخة القديمة العدد صفر.
+    expect(host.querySelectorAll('button[data-date-field]').length).toBeGreaterThan(0);
+    // ومفيش كتابة يدوية في حقول تاريخ التجربة — القديم كان input[type=date].
+    expect([...host.querySelectorAll<HTMLInputElement>('.date-field input')].filter(i=>i.type!=='time'&&i.type!=='hidden')).toHaveLength(0);expectArabicControlNames(host,8);
     await click('رجوع للتجارب');await click('فتح التجربة');
     expectArabicControlNames(host,0);
     await click('إلغاء التجربة');expect(host.querySelector('dialog[open]')).not.toBeNull();expectArabicControlNames(host,0);
@@ -89,18 +103,19 @@ describe('trial screens',()=>{
     expectArabicControlNames(host,3);
     expect(host.querySelector<HTMLTextAreaElement>('form textarea')?.labels?.length).toBe(1);
   });
+  it('preserves one responsive list table, headings and cell labels',async()=>{await render('sales');const tables=[...host.querySelectorAll('table[aria-label="قائمة التجارب"]')];expect(tables).toHaveLength(1);const table=tables[0]!;expect(table.parentElement?.classList.contains('mobile-cards')).toBe(true);const heads=[...table.querySelectorAll('th')].map(th=>th.textContent);expect(heads).toEqual(['القاهرة','توقيت الأسرة','الطفل / الأسرة','المدرس','الحالة وجروب الواتساب','التقرير','التجربة']);expect(table.querySelectorAll('tbody tr').length).toBeGreaterThan(0);for(const row of table.querySelectorAll('tbody tr'))expect([...row.querySelectorAll('td')].map(td=>td.getAttribute('data-label'))).toEqual(heads);});
   it('renders_configured_trial_status_labels',async()=>{await render('sales');expect(host.textContent).toContain('حالة حجز مخصصة');expect(host.textContent).not.toContain('booked');});
   it('renders_configured_report_level_labels',async()=>{current={...attended,report};await open('owner');expect(host.textContent).toContain('مستوى مخصص تجريبي');expect(host.textContent).toContain(plan);});
   it('marketing_sees_report_status_only_without_free_text_or_level_or_lessons',async()=>{current={...attended,report};await open('marketing');expect(host.textContent).toContain('التقرير مسجل');expect(host.textContent).not.toContain(plan);expect(host.textContent).not.toContain('مستوى مخصص تجريبي');expect(host.textContent).not.toContain('الحصص الأسبوعية');expect(button('تعديل التقرير')).toBeUndefined();expect(button('تسجيل إرسال العرض')).toBeUndefined();});
-  it('does_not_load_teacher_directory_for_marketing',async()=>{await open('marketing');expect(reads('/api/teachers')).toBe(0);expect(button('حجز تجربة')).toBeUndefined();});
+  it('does_not_load_teacher_directory_for_marketing',async()=>{await open('marketing');expect(reads('/api/teachers')).toBe(0);expect(button('إضافة تجربة')).toBeUndefined();});
   it('teacher_sees_own_trial_ids_without_child_names_or_family_loaders',async()=>{current={...attended,report:null};await open('teacher');expect(reads('/api/teachers/me')).toBe(1);expect(reads('/api/families')).toBe(0);expect(host.textContent).toContain(base.child_id);expect(host.textContent).not.toContain(family.children[0]!.name);expect(button('كتابة التقرير')).toBeDefined();expect(button('إلغاء التجربة')).toBeUndefined();});
   it('does_not_render_family_phone_in_trial_screens',async()=>{await open('owner');expect(host.textContent).toContain(family.parent_name);expect(host.textContent).not.toContain('fictional-private-phone');});
-  it('sales_trial_actions_remain_available_when_family_scope_denies_detail',async()=>{familyData={...family,assignee_id:'fictional-other-user'};await open('sales');expect(host.textContent).not.toContain(family.parent_name);expect(host.textContent).toContain('الإجراءات المسموحة من النظام');expect(button('إلغاء التجربة')).toBeDefined();expect(button('إعادة الحجز')).toBeDefined();});
+  it('sales_trial_actions_remain_available_when_family_scope_denies_detail',async()=>{familyData={...family,assignee_id:'fictional-other-user'};await open('sales');expect(host.textContent).not.toContain(family.parent_name);expect(host.textContent).toContain('الإجراءات المسموحة من السيستم');expect(button('إلغاء التجربة')).toBeDefined();expect(button('إعادة الحجز')).toBeDefined();});
   it('trial_detail_does_not_render_injected_foreign_family_names',async()=>{await act(async()=>root.render(<TrialDetail me={me('sales')} trial={base} own={null} known={[]} family={{...family,assignee_id:'fictional-other-user'}} teachers={[teacher]} labels={{trial_statuses:[],child_levels:[]}} busy={false} onAction={vi.fn()} onRebook={vi.fn()}/>));expect(host.textContent).toContain(base.family_id);expect(host.textContent).not.toContain(family.parent_name);expect(host.textContent).not.toContain(family.children[0]!.name);});
   it('trial_detail_does_not_render_names_from_wrong_family_id',async()=>{await act(async()=>root.render(<TrialDetail me={me('owner')} trial={base} own={null} known={[]} family={family2} teachers={[teacher]} labels={{trial_statuses:[],child_levels:[]}} busy={false} onAction={vi.fn()} onRebook={vi.fn()}/>));expect(host.textContent).toContain(base.family_id);expect(host.textContent).not.toContain(family2.parent_name);});
   it('renders_trial_group_deadline_from_server',async()=>{await open('sales');expect(host.textContent).toContain('مهلة جروب واتساب التجربة: '+formatInstant(stamp));});
   it('renders_join_pending_separately_from_link_pending',async()=>{current={...base,group_stage:'join_pending',group_link_sent_at:stamp};await open('sales');expect(host.textContent).toContain('الرابط اتبعت، مستني دخول جروب واتساب التجربة');expect(host.textContent).not.toContain('الرابط لسه متبعتش');expect(button('الرابط اتبعت')).toBeUndefined();expect(button('الأسرة دخلت جروب واتساب التجربة')).toBeDefined();});
-  it('renders_null_client_timezone_without_inventing_timezone',async()=>{await open('owner');expect(host.textContent).toContain('غير محدد');});
+  it('renders_null_client_timezone_without_inventing_timezone',async()=>{await open('owner');expect(host.textContent).toContain('مش محدد');});
   it('renders_cross_midnight_trial_with_end_date',async()=>{current={...base,cairo:{...side,start:'23:30',end:'00:00',end_date:'2099-01-02'}};await open('owner');expect(host.textContent).toContain('11:30 م');expect(host.textContent).toContain('12:00 ص');});
   it('does_not_render_raw_trial_conflict_message',async()=>{conflict=true;await open('owner');await click('إلغاء التجربة');await click('تأكيد الإجراء');expect(writes()).toHaveLength(1);expect(host.textContent).not.toContain('fictional-private-conflict');expect(host.textContent).toContain('البيانات اتغيّرت من وقت ما فتحت الصفحة');});
   it('does_not_log_or_persist_trial_report_data',async()=>{current=attended;const log=vi.spyOn(console,'log'),storage=vi.spyOn(Storage.prototype,'setItem');await open('owner');await click('كتابة التقرير');await select('المستوى','beginner');const textarea=field<HTMLTextAreaElement>('الخطة التعليمية','textarea');await act(async()=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(textarea,plan);textarea.dispatchEvent(new Event('input',{bubbles:true}));});await fill('الحصص الأسبوعية','3');await click('حفظ التقرير');expect(writes()).toHaveLength(1);expect(log).not.toHaveBeenCalled();expect(storage).not.toHaveBeenCalled();expect(host.textContent).toContain(plan);});
@@ -114,8 +129,21 @@ describe('trial screens',()=>{
   it('invalidates_selected_slot_when_family_changes',async()=>{await renderBooking();await prepareBooking();await loadSlot();await select('الأسرة',family2.id);expect(button('تأكيد الحجز')?.disabled).toBe(true);expect(button('اختار الفترة')).toBeUndefined();});
   it('invalidates_selected_slot_when_date_range_changes',async()=>{await renderBooking();await prepareBooking();await loadSlot();await fill('من تاريخ أوقات التدريس المتاحة','2099-01-02');expect(button('تأكيد الحجز')?.disabled).toBe(true);expect(button('اختار الفترة')).toBeUndefined();});
   it('invalidates_selected_slot_when_days_change',async()=>{await renderBooking();await prepareBooking();await loadSlot();await fill('عدد أيام البحث','8');expect(button('تأكيد الحجز')?.disabled).toBe(true);expect(button('اختار الفترة')).toBeUndefined();});
-  it('refreshes_slots_after_conflict_without_replaying_booking',async()=>{conflict=true;await render('owner');await click('حجز تجربة');await prepareBooking();await loadSlot();expect(reads('/api/trials/slots')).toBe(1);await click('تأكيد الحجز');expect(writes()).toHaveLength(1);expect(reads('/api/trials/slots')).toBe(2);expect(button('تأكيد الحجز')?.disabled).toBe(true);});
+  it('refreshes_slots_after_conflict_without_replaying_booking',async()=>{conflict=true;await render('owner');await click('إضافة تجربة');await prepareBooking();await loadSlot();expect(reads('/api/trials/slots')).toBe(1);await click('تأكيد الحجز');expect(writes()).toHaveLength(1);expect(reads('/api/trials/slots')).toBe(2);expect(button('تأكيد الحجز')?.disabled).toBe(true);});
   it('ignores_out_of_order_slot_search_response',async()=>{const slow=deferred<Response>();slotOverride=(u)=>u.searchParams.get('duration_min')==='30'?slow.promise:Promise.resolve(response({teacher_id:teacher.id,duration_min:45,bookable:true,client_tz:null,slots:[windowAt('15')]}));await renderBooking();await prepareBooking();await fill('مدة التجربة بالدقائق','30');await click('عرض المواعيد الفاضية');await fill('مدة التجربة بالدقائق','45');await click('عرض المواعيد الفاضية');expect(host.textContent).toContain('5:00 م');await act(async()=>slow.resolve(response({teacher_id:teacher.id,duration_min:30,bookable:true,client_tz:null,slots:[window]})));expect(host.textContent).toContain('5:00 م');expect(host.textContent).not.toContain('2:00 م – 4:00 م');});
   it('ignores_slot_response_after_booking_form_unmounts',async()=>{const slow=deferred<Response>();slotOverride=()=>slow.promise;await renderBooking();await prepareBooking();await fill('مدة التجربة بالدقائق','30');await click('عرض المواعيد الفاضية');const req=fetchMock.mock.calls.find(c=>c[0].startsWith('/api/trials/slots'));expect(req).toBeDefined();await act(async()=>root.render(null));expect(req?.[1]?.signal?.aborted).toBe(true);await act(async()=>slow.resolve(response({teacher_id:teacher.id,duration_min:30,bookable:true,client_tz:null,slots:[window]})));expect(host.textContent).toBe('');});
   it('selects_explicit_utc_start_and_duration_inside_free_window',async()=>{await renderBooking();await prepareBooking();await loadSlot();await click('تأكيد الحجز');expect(formSave).toHaveBeenCalledTimes(1);expect(formSave.mock.calls[0]?.[2]).toMatchObject({starts_at:futureStart,query:{duration_min:30}});expect(window.ends_at).toBe(futureEnd);});
+
+  // 8 ديسمبر 2026: تقرير التجربة خطوة جوه الشاشة، فبيدخل الهيستوري؛ الرجوع بيقفله والتجربة بتفضل.
+  it('report form closes on back and keeps the trial screen', async () => {
+    const realPush = globalThis.history.pushState.bind(globalThis.history), pushes: string[] = [];
+    globalThis.history.pushState = ((s: unknown, t: string, u?: string | URL | null) => { pushes.push(String(u)); return realPush(s as never, t, u); }) as typeof globalThis.history.pushState;
+    try {
+      current = attended; await open('owner'); await click('كتابة التقرير');
+      expect(pushes).toHaveLength(1);
+      await act(async () => { globalThis.dispatchEvent(new PopStateEvent('popstate', { state: null })); });
+      expect(pushes).toHaveLength(1);
+      expect(host.textContent).not.toContain('حفظ التقرير');
+    } finally { globalThis.history.pushState = realPush; }
+  });
 });

@@ -90,7 +90,7 @@ it('subscription cleanup snapshot rejects a failed job made runnable before comm
   const tx=new TxImpl({db:env.DB,module:subscriptionsDef,actor:'cron:every5m',now:()=>now,runtimeCommitOnly:true});
   await subscriptionImportCleanup({env,tx,now});
   await env.DB.prepare("UPDATE jobs SET status='queued' WHERE id=?1").bind(s.job_id).run();
-  await expect(tx.commitByRuntime()).rejects.toThrow(/record changed/);
+  await expect(tx.commitByRuntime()).rejects.toThrow(/السجل اتغير/);
   expect(await outcome(s.id)).toMatchObject({status:'pending',agreed_amount:4800});
   expect(await runJobBatch(env,frt,s.job_id)).toBe('done');expect(await outcome(s.id)).toMatchObject({status:'succeeded'});
 });

@@ -5,18 +5,22 @@
 // ملكية البيانات: tasks (privacy.ts) — title شخصي (بيتمسح بإخفاء الأسرة). الدمج والإخفاء: handlers.ts.
 import type { ModuleDef, ModuleImpl } from '../../contracts/module';
 import * as api from './api';
+import { onPaymentRefunded, onSubscriptionStopped, onLessonOnDeadSubscription } from './business-alerts';
 import { onPauseHold, releasedPauseReview } from './pause-holds';
 import { onLessonAbsent, onLessonScheduleChanged, onInvoiceOverdue, onPaymentRecorded } from './early-warnings';
 import { followupDaily, followupContinuation, FOLLOWUP_JOB } from './followup-cadence';
+import { appendSystemNotification } from '../core/notifications';
 import { whatsappBusinessReminder } from './system-tasks';
 import { onReplyOverdue, onReplied, onReferralAskSuggested, onProgressSubmitted, onProgressSent, progressReportsDaily } from './phase2';
 import {
   groupLinkCheck, onFamilyAnonymized, onFamilyMerged, onFamilyUpdated, onLessonGenerationConflict, onTeacherNearCapacity, onTeacherSuspended, onTrialAttended, onTrialBooked, onTrialCancelled, onTrialGroupJoined, onTrialNoShow,
-  onTrialOfferSent, onTrialRescheduled, onTrialReopened, onResetCodeIssued, onResetCodeFlagged,
+  onTrialOfferSent, onTrialRescheduled, onTrialReopened, onResetCodeFlagged,
 } from './handlers';
 
 export const def: ModuleDef = {
   name: 'tasks',
+  // تنبيه أمني من جوه ترانزاكشن إجراء: الإشعار بيتكتب بـ appender وحدة core (مالكة الجدول).
+  appends: [{ table: 'system_notifications', append: 'core.systemNotification', fn: appendSystemNotification }],
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   routes: [
     { method: 'GET', path: '/tasks', handler: 'list', permission: 'tasks.read' },
@@ -46,8 +50,7 @@ export const def: ModuleDef = {
     'lesson.generationConflict': 'onLessonGenerationConflict',
     'teacher.suspended': 'onTeacherSuspended',
     'subscription.pauseHold': 'onPauseHold',
-    // بند الاستعادة ١: تنبيهات أكواد استعادة كلمة السر.
-    'auth.resetCodeIssued': 'onResetCodeIssued',
+    // بند الاستعادة ١: إصدار الكود سجل مراجعة بس (قرار 7 ديسمبر)؛ الحالة الأمنية بس بتنبه.
     'auth.resetCodeFlagged': 'onResetCodeFlagged',
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     'lesson.absent': 'onLessonAbsent',
@@ -61,6 +64,10 @@ export const def: ModuleDef = {
     'referral.askSuggested': 'onReferralAskSuggested',
     'progressReport.submitted': 'onProgressSubmitted',
     'progressReport.sent': 'onProgressSent',
+    // إشعارات الأعمال — المرحلة الأولى (قرار 7 ديسمبر): الجرس + مهمة نظام لكل حدث مالي/إداري.
+    'payment.refunded': 'onPaymentRefunded',
+    'subscription.stopped': 'onSubscriptionStopped',
+    'lesson.held': 'onLessonOnDeadSubscription',
   },
 };
 
@@ -69,9 +76,10 @@ export const module: ModuleImpl = {
   api,
   handlers: {
     onTrialBooked, onTrialRescheduled, onTrialCancelled, onTrialAttended, onTrialNoShow, onTrialGroupJoined, onTrialOfferSent,
-    onFamilyMerged, onFamilyAnonymized, onFamilyUpdated, onLessonGenerationConflict, onTeacherNearCapacity, onTeacherSuspended, onPauseHold, onTrialReopened, onResetCodeIssued, onResetCodeFlagged,
+    onFamilyMerged, onFamilyAnonymized, onFamilyUpdated, onLessonGenerationConflict, onTeacherNearCapacity, onTeacherSuspended, onPauseHold, onTrialReopened, onResetCodeFlagged,
     onLessonAbsent, onLessonScheduleChanged, onInvoiceOverdue, onPaymentRecorded,
     onReplyOverdue, onReplied, onReferralAskSuggested, onProgressSubmitted, onProgressSent,
+    onPaymentRefunded, onSubscriptionStopped, onLessonOnDeadSubscription,
   },
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   daily: { releasedPauseReview, followupDaily, whatsappBusinessReminder, progressReportsDaily },

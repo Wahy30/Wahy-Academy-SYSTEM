@@ -3,7 +3,7 @@
 import { env } from 'cloudflare:test';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runOutbox } from '../src/worker/outbox';
-import { runJobs } from '../src/worker/jobs';
+import { runJobs, runJobBatch, JOB_LEASE_MS } from '../src/worker/jobs';
 import { runDaily, runEvery5m } from '../src/worker/cron';
 import { b64url } from '../src/shared/crypto';
 import { ulid } from '../src/shared/ulid';
@@ -133,6 +133,48 @@ describe('متابعة أرقام +1 بالإيميل', () => {
     expect(JSON.stringify(await env.DB.prepare('SELECT * FROM email_log').all())).not.toContain('@example.test');
   });
 
+  it('does not replay an unconfirmed delivery after the provider accepted it', async () => {
+    await linkGmail(); const f = await usFamily();
+    setGmailFetcher(async (url, init) => {
+      const response = await google(url, init);
+      if (url.includes('/messages/send')) throw Error('response lost after acceptance');
+      return response;
+    });
+    await daily();
+    expect(sent).toHaveLength(1);
+    expect(await env.DB.prepare('SELECT status,last_error,attempts,sent_at FROM email_log WHERE family_id=?1').bind(f).first()).toMatchObject({status:'failed',last_error:'delivery_unconfirmed',attempts:1,sent_at:null});
+    setGmailFetcher(google); const later = new Date(Date.now()+60*60_000);
+    await runEvery5m(local,frt,later); await settle(later);
+    expect(sent).toHaveLength(1);
+  });
+
+  it('does not replay when the worker loses its lease after provider acceptance', async () => {
+    await linkGmail(); const f = await usFamily(); let recovered = false;
+    setGmailFetcher(async (url, init) => {
+      const response = await google(url,init);
+      if (url.includes('/messages/send')) {
+        const job = await env.DB.prepare("SELECT id FROM jobs WHERE type='email.send' AND status='running'").first<{id:string}>();
+        expect(job).not.toBeNull();
+        expect(await runJobBatch(local,frt,job!.id,new Date(Date.now()+JOB_LEASE_MS+60_000))).toBe('done'); recovered = true;
+      }
+      return response;
+    });
+    await daily(); expect(recovered).toBe(true); expect(sent).toHaveLength(1);
+    expect(await env.DB.prepare('SELECT status,last_error,attempts,sent_at FROM email_log WHERE family_id=?1').bind(f).first()).toMatchObject({status:'failed',last_error:'delivery_unconfirmed',attempts:1,sent_at:null});
+    setGmailFetcher(google); const later = new Date(Date.now()+60*60_000);
+    await runEvery5m(local,frt,later); await settle(later); expect(sent).toHaveLength(1);
+  });
+
+  it('retries a definitive rate-limit rejection and records the confirmed send', async () => {
+    await linkGmail(); const f = await usFamily();
+    setGmailFetcher(async (url,init) => url.includes('/messages/send') ? new Response('{}',{status:429}) : google(url,init));
+    await daily(); expect(sent).toHaveLength(0);
+    expect(await env.DB.prepare('SELECT status,last_error,attempts FROM email_log WHERE family_id=?1').bind(f).first()).toMatchObject({status:'queued',last_error:'rate_limited',attempts:1});
+    setGmailFetcher(google); const later = new Date(Date.now()+60*60_000);
+    await runEvery5m(local,frt,later); await settle(later); expect(sent).toHaveLength(1);
+    expect(await env.DB.prepare('SELECT status,last_error,attempts FROM email_log WHERE family_id=?1').bind(f).first()).toMatchObject({status:'sent',last_error:null,attempts:2});
+  });
+
   it('ولي الأمر رد على الواتساب قبل الإرسال ← الإيميل بيتخطى', async () => {
     await linkGmail();
     const f = await usFamily();
@@ -163,6 +205,13 @@ describe('متابعة أرقام +1 بالإيميل', () => {
   it('قالب تسويقي من غير لينك إلغاء مرفوض، والقوالب للإدارة بس', async () => {
     expect((await req('GET', '/email/templates', 'sales')).status).toBe(403);
     expect((await req('PATCH', '/email/templates/followup_1', 'admin', { subject: 'Hi', body: 'no link here' })).status).toBe(400);
+    // PATCH = دمج جزئي: تعديل العنوان لوحده مايمسحش المتن (كان بيترفض 400 قبل كده)
+    const before = (await req('GET', '/email/templates', 'admin')).json as { templates: { template_key: string; body: string }[] };
+    const oldBody = before.templates.find((t) => t.template_key === 'followup_1')!.body;
+    const onlySubject = await req('PATCH', '/email/templates/followup_1', 'admin', { subject: 'عنوان جديد {parent_first_name}' });
+    expect(onlySubject.status).toBe(200);
+    const after = (await req('GET', '/email/templates', 'admin')).json as { templates: { template_key: string; subject: string; body: string }[] };
+    expect(after.templates.find((t) => t.template_key === 'followup_1')).toMatchObject({ subject: 'عنوان جديد {parent_first_name}', body: oldBody });
     const ok = await req('PATCH', '/email/templates/followup_1', 'admin', { subject: 'Hi {parent_first_name}', body: 'Hello {parent_first_name}\n\n{unsubscribe_link}' });
     expect(ok.status).toBe(200);
   });

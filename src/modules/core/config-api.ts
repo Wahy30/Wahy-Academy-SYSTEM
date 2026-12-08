@@ -10,7 +10,9 @@ import { stageConfigChange } from './settings-history';
 
 /** QA-I30: keys only the owner may change (the permission matrix says owner-only); an admin gets 403. */
 const OWNER_ONLY_KEYS: readonly string[] = ['finance.invoice_discount_owner_cap_bps', 'general.backup_drive_enabled', 'general.backup_every_days', 'general.backup_keep_count']; // مفاتيح النسخ الاحتياطي للمالك بس (قاعدة المراجعة س١)
-const EDITABLE = CONFIG_REGISTRY.filter((d) => d.class === 2 && d.type === 'int');
+// 7 ديسمبر 2026 (QA المحاسب): المفاتيح المنطقية (bool) زي finance.refunds_enabled بقت إعدادات مسجلة
+// قابلة للقراءة والتعديل زي مفاتيح int — قبل كده كانت مستبعدة فالمفتاح مالوش أي مسار إداري.
+const EDITABLE = CONFIG_REGISTRY.filter((d) => d.class === 2 && (d.type === 'int' || d.type === 'bool'));
 function requireAdmin(auth: Authorization | null | undefined) {
   const p = auth?.principal;
   if (!auth || !p || p.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin') || auth.scope !== 'all') throw new ApiError('forbidden', 'owner or admin required');
@@ -22,7 +24,8 @@ export async function listConfig(db: D1Database, auth: Authorization | null | un
   const stored = defs.length ? (await db.prepare('SELECT key,value_json FROM settings WHERE deleted_at IS NULL AND key IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(defs.map((d) => d.key))).all<{ key: string; value_json: string }>()).results : [];
   const raw = new Map(stored.map((r) => [r.key, r.value_json]));
   return {
-    settings: defs.map((d) => ({ key: d.key, group: d.group, min: d.min, max: d.max, default: d.default, value: resolveConfigValue(d, raw.get(d.key) ?? null), customized: raw.has(d.key) })),
+    // حدود int بس؛ bool/enum/string_list ملهاش min/max (7 ديسمبر 2026: أول مفتاح bool في finance).
+    settings: defs.map((d) => ({ key: d.key, group: d.group, ...(d.type === 'int' ? { min: d.min, max: d.max } : {}), default: d.default, value: resolveConfigValue(d, raw.get(d.key) ?? null), customized: raw.has(d.key) })),
   };
 }
 /** PATCH body: { value, expected_value, reason }. expected_value is the value the screen showed (optimistic check). */
@@ -34,7 +37,7 @@ export async function setConfig(db: D1Database, tx: Tx, auth: Authorization | nu
   if (!d) throw new ApiError('not_found', 'unknown or non-editable setting');
   if (OWNER_ONLY_KEYS.includes(key) && (auth!.principal as { role?: string }).role !== 'owner') throw new ApiError('forbidden', 'owner required for this setting');
   const current = await db.prepare('SELECT value_json FROM settings WHERE key=?1 AND deleted_at IS NULL').bind(key).first<{ value_json: string }>();
-  if (resolveConfigValue(d, current?.value_json ?? null) !== input.expected_value) throw new ApiError('conflict', 'setting changed; reload');
+  if (resolveConfigValue(d, current?.value_json ?? null) !== input.expected_value) throw new ApiError('conflict', 'setting changed; reload', 'record_changed');
   const ADMIN_CAP = 'finance.invoice_discount_cap_bps', OWNER_CAP = 'finance.invoice_discount_owner_cap_bps';
   const isCapWrite = (key === ADMIN_CAP || key === OWNER_CAP) && typeof input.value === 'number';
   let otherStored: { id: string; value_json: string; updated_at: string; deleted_at: string | null } | null = null;
@@ -44,7 +47,7 @@ export async function setConfig(db: D1Database, tx: Tx, auth: Authorization | nu
     otherStored = await db.prepare('SELECT id,value_json,updated_at,deleted_at FROM settings WHERE key=?1').bind(other).first<{ id: string; value_json: string; updated_at: string; deleted_at: string | null }>();
     const otherValue = Number(resolveConfigValue(od, otherStored && otherStored.deleted_at === null ? otherStored.value_json : null));
     const [admin, owner] = (key === ADMIN_CAP ? [input.value, otherValue] : [otherValue, input.value]) as [number, number];
-    if (owner < admin) throw new ApiError('validation', 'حد المالك لازم يكون أكبر من أو يساوي حد الإدارة');
+    if (owner < admin) throw new ApiError('validation', 'حد المالك أصغر من حد الإدارة. خلّي حد المالك أكبر من حد الإدارة أو يساويه.');
   }
   const h = await stageConfigChange(db, tx, { id: ulid(), key, newValue: input.value, reason: input.reason, now });
   if (isCapWrite) {

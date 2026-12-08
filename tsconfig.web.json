@@ -5,5 +5,5 @@
     "jsx": "react-jsx",
     "types": []
   },
-  "include": ["src/web", "src/modules/**/ui", "vite.config.ts"]
+  "include": ["src/web", "src/modules/**/ui", "vite.config.ts", "src/shared/error-text-invoice-unavailable.test.ts"]
 }

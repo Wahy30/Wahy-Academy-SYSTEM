@@ -3,6 +3,7 @@
 // Number.isSafeInteger rejects non-numbers without coercion. Do not pin redundant expressions.
 import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { REASON_TEXT } from '../src/shared/reason-text';
 import type { Authorization } from '../src/contracts/api';
 import { authorize } from '../src/worker/rbac';
 import { TxImpl } from '../src/worker/tx';
@@ -33,9 +34,18 @@ const auditCount=()=>count('SELECT COUNT(*) AS n FROM audit_log');
 const createAudits=()=>count("SELECT COUNT(*) AS n FROM audit_log WHERE entity='ad_spend_daily' AND action='create'");
 const records=async()=>(await env.DB.prepare('SELECT * FROM ad_spend_daily ORDER BY id').all()).results;
 const snapshot=async()=>({rows:await records(),audits:await auditCount()});
-async function reject(run:()=>Promise<Response>,status:number,code:string,message:string) {
+async function reject(run:()=>Promise<Response>,status:number,code:string,detail:string) {
   const before=await snapshot(),r=await run();
-  expect(r.status).toBe(status);expect(await r.json()).toMatchObject({error:{code,message}});
+  expect(r.status).toBe(status);
+  const body=await r.json() as {error:{code:string;message:string;details?:Record<string,string>}};
+  expect(body.error.code).toBe(code);
+  // قرار المالك 8 ديسمبر: الرسالة اللي الموظف بيقراها عربية، والتفصيل التقني بيفضل في details.detail.
+  expect(body.error.message).toMatch(/[\u0600-\u06FF]/);
+  // ٨ ديسمبر ٢٠٢٦: لما الرفض بقى له `reason`، الرسالة هي نص القاموس والتفصيل الإنجليزي بيتسجل في السجل
+  // مش في الجسم؛ الحالات اللي لسه من غير سبب بتفضل تتأكد من details.detail.
+  const reason=(body.error as {reason?:string}).reason;
+  if(reason!==undefined)expect(body.error.message).toBe(REASON_TEXT[reason as keyof typeof REASON_TEXT]);
+  else expect(body.error.details?.detail).toBe(detail);
   expect(await snapshot()).toEqual(before);
 }
 const bad=(run:()=>Promise<Response>,message:string)=>reject(run,400,'validation',message);
@@ -103,7 +113,7 @@ describe('meta overlap, conflict detail and commit-time checks',()=>{
     };
     const r=await raw(csv(line(),line('02')),{db:proxy});
     expect(raced).toBe(true);expect(r.status).toBe(409);
-    expect(await r.json()).toMatchObject({error:{code:'conflict',message:'conflicting rows: 2'}});
+    expect(await r.json()).toMatchObject({error:{code:'conflict',details:{detail:'conflicting rows: 2'}}});
     const after=await records();expect(after).toHaveLength(1);expect(after[0]).toMatchObject({date:'2026-01-01',spend:10001});
     expect(await auditCount()).toBe(before);
   });
@@ -118,7 +128,11 @@ describe('meta overlap, conflict detail and commit-time checks',()=>{
     };
     const r=await raw(csv(line(),line('02'),line('03'),line('02')),{db:proxy});
     expect(raced).toBe(true);expect(r.status).toBe(409);
-    expect(await r.json()).toMatchObject({error:{code:'conflict',message:'concurrent import; retry rows: 3, 4, 5'}});
+    // العقد اتغير في F2: الموظف مبيشوفش نص إنجليزي — الجسم بياخد نص السبب العربي مع record_changed،
+    // والتفصيل الإنجليزي (أرقام الصفوف) فضل للسجلات بس. لو الشاشة محتاجة أرقام الصفوف دي محتاجة حقل مستقل.
+    // ٨ ديسمبر ٢٠٢٦: الشجرة بترجّع `concurrent_import_retry` (سبب أدق من record_changed) للنزاع ده،
+    // فالتست بيثبّت الكود اللي الشجرة بترجعه فعلاً بدل ما يثبّت كود أعم.
+    expect(await r.json()).toMatchObject({error:{code:'conflict',reason:'concurrent_import_retry',message:REASON_TEXT.concurrent_import_retry,rows:[3,4,5],details:{detail:'concurrent import; retry rows: 3, 4, 5'}}});
     const after=await records();expect(after).toHaveLength(2);expect(after.map(r=>r.date).sort()).toEqual(['2026-01-01','2026-01-02']);
     expect(await createAudits()-before).toBe(1);
   });

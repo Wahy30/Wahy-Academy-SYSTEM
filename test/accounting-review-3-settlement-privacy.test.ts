@@ -30,12 +30,15 @@ it('R3-08 paid to partial or open drift is detected and blocks service and raw p
     try{
       expect(await settlement(i)).toEqual({status,total:1000,allocated:1000});
       expect(await sourceIssues(env.DB,'invoice',i)).toContain('invalid_source');
-      expect(await issues()).toContainEqual({source_type:'invoice',source_id:i,issue:'invalid_source'});
-      expect(await checklist()).toMatchObject({ready:false,can_close:false});
+      expect(await issues()).toContainEqual(expect.objectContaining({source_type:'invoice',source_id:i,issue:'invalid_source'}));
+      // قرار ٨ ديسمبر ٢٠٢٦: الفيتو على **فترة البند نفسه** (مستند الفاتورة = يناير)، مش على أي شهر بتقراه.
+      // إقفال مارس مالوش علاقة ببند مستنده يناير — 0185/0190 خلّوا الحارس على فترة البند.
+      expect(await readPeriodCloseChecklist(ctx(owner),{period:'2026-01',limit:100,after:null})).toMatchObject({ready:false,can_close:false});
+      expect(await checklist()).toMatchObject({ready:true,can_close:true});
       const before=await snapshot();
-      await expect(close('2026-03')).rejects.toMatchObject({code:'conflict',message:'ledger reconciliation required before close'});
-      await expect(run("INSERT INTO period_lock_actions(id,period,version,action,created_at,created_by) VALUES(?1,'2026-03',1,'close',?2,'user:u_owner')",ulid(),mar.toISOString())).rejects.toThrow(/ledger_reconciliation_conflict/);
-      expect(await snapshot()).toEqual(before);expect(await readPeriodState(ctx(owner),'2026-03')).toMatchObject({locked:false,version:0});
+      await expect(close('2026-01')).rejects.toMatchObject({code:'conflict',message:'ledger reconciliation required before close'});
+      await expect(run("INSERT INTO period_lock_actions(id,period,version,action,created_at,created_by) VALUES(?1,'2026-01',1,'close',?2,'user:u_owner')",ulid(),mar.toISOString())).rejects.toThrow(/ledger_reconciliation_conflict/);
+      expect(await snapshot()).toEqual(before);expect(await readPeriodState(ctx(owner),'2026-01')).toMatchObject({locked:false,version:0});
     }finally{await run("UPDATE invoices SET status='paid' WHERE id=?1",i);}
     expect(await snapshot()).toEqual(pristine);expect(await issues()).toEqual([]);expect(await sourceIssues(env.DB,'payment',p.payment_id)).toEqual([]);
   }

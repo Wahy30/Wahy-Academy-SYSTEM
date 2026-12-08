@@ -73,13 +73,14 @@ describe('meta CSV atomicity and idempotency',()=>{
   it('changed stored values reject whole file with row numbers, including a new row first',async()=>{
     await manual(base); const before=await audits();
     const r=await upload(csv(line('02'),line('01',10001),line('01',10001)));
-    expect(r.status).toBe(409); expect(await r.json()).toMatchObject({error:{code:'conflict',message:'conflicting rows: 3, 4'}});
+    expect(r.status).toBe(409); // قرار المالك 8 ديسمبر: الرسالة عربي، والتفصيل الإنجليزي وأرقام الصفوف في details/rows
+    expect(await r.json()).toMatchObject({error:{code:'conflict',details:{detail:'conflicting rows: 3, 4'},rows:[3,4]}});
     expect(await rows()).toBe(1); expect(await audits()).toBe(before);
     expect((await env.DB.prepare('SELECT spend FROM ad_spend_daily').first<{spend:number}>())!.spend).toBe(10000);
   });
   it('conflicts inside file include all duplicate occurrences; no writes',async()=>{
     const before=await audits(),r=await upload(csv(line(),line('01',10001),line()));
-    expect(r.status).toBe(409);expect(await r.json()).toMatchObject({error:{message:'conflicting rows: 2, 3, 4'}});
+    expect(r.status).toBe(409);expect(await r.json()).toMatchObject({error:{code:'conflict',details:{detail:'conflicting rows: 2, 3, 4'},rows:[2,3,4]}});
     expect(await rows()).toBe(0);expect(await audits()).toBe(before);
   });
   it('bad final row, bad quotes, duplicate header, and fractional CSV integers rejected',async()=>{
@@ -123,7 +124,7 @@ describe('meta CSV atomicity and idempotency',()=>{
     const result=await manual(base,'owner',proxy);
     expect(result.status).toBe(changed?409:200);
     if(!changed)expect(await result.json()).toEqual({inserted:0,skipped:1});
-    else expect(await result.json()).toMatchObject({error:{message:'conflicting rows: 1'}});
+    else expect(await result.json()).toMatchObject({error:{code:'conflict',details:{detail:'conflicting rows: 1'},rows:[1]}});
     expect(await rows()).toBe(1);expect(await audits()-before).toBe(1);
   });
   it('mixed-file race rolls back new rows and audit; retry is safe',async()=>{

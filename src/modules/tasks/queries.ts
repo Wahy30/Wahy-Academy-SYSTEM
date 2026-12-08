@@ -102,6 +102,12 @@ export async function countTaskRows(db:D1Database,auth:Authorization,filters:Tas
   const w=readWhere(auth,{...filters,cursor:undefined});
   return (await db.prepare(`SELECT COUNT(*) AS n ${READ_FROM} WHERE ${w.sql}`).bind(...w.params).first<{n:number}>())!.n;
 }
+/** ٨ ديسمبر ٢٠٢٦: عدّاد «متأخرة» كان بيعد صفوف الصفحة (٣٠) بس، فمهمة متأخرة على صفحة تانية كانت بتختفي من العدّاد.
+ *  نفس شرط الشيب بالحرف (status='open' و due_at فات) بس على كل المهام المطابقة للفلتر، مش على الصفحة. */
+export async function countOverdueTaskRows(db:D1Database,auth:Authorization,filters:TaskReadFilters,now:string):Promise<number>{
+  const w=readWhere(auth,{...filters,cursor:undefined});
+  return (await db.prepare(`SELECT COUNT(*) AS n ${READ_FROM} WHERE ${w.sql} AND t.status='open' AND t.due_at<?`).bind(...w.params,now).first<{n:number}>())!.n;
+}
 export async function getTaskRow(db:D1Database,auth:Authorization,id:string):Promise<TaskReadRow|null>{
   const w=readWhere(auth,{},id);
   return db.prepare(`SELECT ${READ_COLUMNS} ${READ_FROM} WHERE ${w.sql}`).bind(...w.params).first<TaskReadRow>();
@@ -116,4 +122,17 @@ export function taskWriteFence(auth:Authorization,id:string,version:number){
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 export async function countOpenSystemAlerts(db:D1Database):Promise<number>{
   return (await db.prepare("SELECT COUNT(*) AS n FROM tasks WHERE scope='system' AND type_key='system_alert' AND status='open' AND deleted_at IS NULL").first<{n:number}>())!.n;
+}
+
+/** التنبيهات المفتوحة مقسومة بتاريخ الاستحقاق (بتوقيت القاهرة): متأخر / مستحق النهارده / مخطط / من غير تاريخ. */
+export type OpenAlertBuckets={overdue:number;due_today:number;planned:number;undated:number};
+export async function countOpenSystemAlertBuckets(db:D1Database,dayStart:string,nextDayStart:string):Promise<OpenAlertBuckets>{
+  const r=await db.prepare(`SELECT
+      SUM(CASE WHEN due_at IS NOT NULL AND due_at < ?1 THEN 1 ELSE 0 END) AS overdue,
+      SUM(CASE WHEN due_at IS NOT NULL AND due_at >= ?1 AND due_at < ?2 THEN 1 ELSE 0 END) AS due_today,
+      SUM(CASE WHEN due_at IS NOT NULL AND due_at >= ?2 THEN 1 ELSE 0 END) AS planned,
+      SUM(CASE WHEN due_at IS NULL THEN 1 ELSE 0 END) AS undated
+    FROM tasks WHERE scope='system' AND type_key='system_alert' AND status='open' AND deleted_at IS NULL`).bind(dayStart,nextDayStart)
+    .first<{overdue:number|null;due_today:number|null;planned:number|null;undated:number|null}>();
+  return {overdue:r?.overdue??0,due_today:r?.due_today??0,planned:r?.planned??0,undated:r?.undated??0};
 }

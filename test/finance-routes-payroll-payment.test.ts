@@ -31,7 +31,7 @@ describe('payroll payment route', () => {
     const id = await confirmed(), key = uuid();
     const a = await ok<{ payroll_payment_id: string }>(pay(id, 400, 'admin', key));
     expect(await ok(pay(id, 400, 'admin', key))).toEqual(a);
-    await expectError(snapshot, () => pay(id, 601), 409, 'conflict', 'payroll payment exceeds outstanding');
+    await expectError(snapshot, () => pay(id, 601), 409, 'conflict', "الدفعة أكبر من المتبقي على المرتب");
     await ok(pay(id, 600, 'owner'));
     expect(await ok(http('GET', pp(id), { role: 'admin' }))).toMatchObject({ row: { paid_amount: 1000, outstanding: 0 } });
   });

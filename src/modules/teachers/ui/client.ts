@@ -5,6 +5,16 @@ import { canonicalZone, isIanaZone, isIsoDate, isLocalTime } from '../../../shar
 import { validJoinUrl } from '../../subscriptions/keys';
 import { GENDER_KEYS, LANGUAGE_KEYS, SUBJECT_KEYS, OCCURRENCES_MAX_DAYS } from '../keys';
 import { orderedSlots, orderedTeachers, slotChange, suspendBody, teacherBody, type Profile, type Teacher, type Slot, type Staff, type Range, type TeacherDraft, type SlotDraft } from './validation';
+/**
+ * المدرس قابل للاختيار في أي قايمة حجز/تعيين: نشط وله حساب دخول مربوط.
+ * نفس شرط السيرفر (BOOKABLE_TEACHER_SQL) — القايمة بتعرض الكل وتقفل اللي مش مطابق بالسبب، مش تخفيه.
+ */
+export const teacherBookable = (t: { active: boolean; user_id: string | null }): boolean => t.active && !!t.user_id;
+export const TEACHER_NO_ACCOUNT_REASON = 'من غير حساب دخول (مش هيقدر يدخل النظام)';
+/** نص الرفض لما تحاول تحجز/تعيّن مدرس من غير حساب — السيرفر بيرفض برسالة إنجليزي، فبتتترجم هنا مرة واحدة. */
+export const TEACHER_NOT_LINKED_MESSAGE = 'المدرس ده لسه من غير حساب دخول، فمش بيقدر يستلم حصص. كلّم المالك يفعّله، أو اختار مدرس تاني.';
+export const teacherAccountLabel = (t: { user_id: string | null }): string => t.user_id ? 'الحساب: مفتوح' : 'الحساب: لسه من غير حساب دخول';
+
 export type { Profile, Teacher, Slot, Staff } from './validation';
 export const teacherCatalogs=['teacher_subjects','teacher_languages','teacher_genders','teacher_suspend_reasons'] as const;
 export type TeacherLabels=Record<(typeof teacherCatalogs)[number],Label[]>;
@@ -52,6 +62,17 @@ export async function listTeachers(me:Me,active:string,signal:AbortSignal,name='
   if(!record(data)||!Array.isArray(data.teachers))throw malformed();
   return orderedTeachers(data.teachers.map(parseTeacher).filter(t=>inTeacherScope(me,t)&&(active===''||t.active===(active==='true'))));
 }
+export type Suspension={id:string;at:string;lifted_at:string|null;actor_name:string|null;reason_key:string|null;note:string|null;linked_account:boolean;legacy:boolean};
+function parseSuspension(v:unknown):Suspension {
+  if(!record(v)||!nonempty(v.id)||!version(v.at)||!(v.lifted_at===null||version(v.lifted_at))||!(v.actor_name===null||nonempty(v.actor_name))||!(v.reason_key===null||nonempty(v.reason_key))||!(v.note===null||nonempty(v.note))||typeof v.linked_account!=='boolean'||typeof v.legacy!=='boolean')throw malformed();
+  return {id:v.id,at:v.at,lifted_at:v.lifted_at,actor_name:v.actor_name,reason_key:v.reason_key,note:v.note,linked_account:v.linked_account,legacy:v.legacy};
+}
+export async function listSuspensions(me:Me,id:string,signal:AbortSignal):Promise<Suspension[]>{
+  if(!writeTeachers(me))throw denied();
+  const data=await api<unknown>('GET',teacherPath(id)+'/suspensions',undefined,signal);
+  if(!Array.isArray(data))throw malformed();
+  return data.map(parseSuspension);
+}
 export async function getTeacherProfile(me:Me,id:string,signal:AbortSignal):Promise<Profile>{
   if(!readTeachers(me))throw denied();
   const p=parseProfile(await api<unknown>('GET',teacherPath(id),undefined,signal));
@@ -70,11 +91,13 @@ export async function teacherUsers(me:Me,signal:AbortSignal):Promise<Staff[]>{
   return data.users.filter((u:unknown):u is Staff=>record(u)&&nonempty(u.id)&&nonempty(u.name)&&u.role==='teacher'&&u.active===true).map(u=>({id:u.id,name:u.name,role:u.role,active:u.active})).sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
 }
 const sameKeys=(a:readonly string[],b:readonly string[])=>a.length===b.length&&a.every(k=>b.includes(k));
-export async function saveTeacher(me:Me,draft:TeacherDraft,staff:readonly Staff[],signal:AbortSignal,original?:Teacher):Promise<Profile>{
+export async function saveTeacher(me:Me,draft:TeacherDraft,staff:readonly Staff[],signal:AbortSignal,original?:Teacher,confirmDuplicate=false):Promise<Profile>{
   if(!writeTeachers(me)||(original&&!inTeacherScope(me,original)))throw denied();
   const body=teacherBody(draft,original,staff,canLoadTeacherUsers(me));
   if(!body)throw invalid();
-  const p=parseProfile(await api<unknown>(original?'PATCH':'POST',original?teacherPath(original.id):'/teachers',body,signal)),t=p.teacher;
+  // 8 ديسمبر 2026: الاسم المكرر بيرجع possible_duplicate؛ الإعادة بعلم confirm_duplicate هي اللي بتعدّي.
+  const payload:Record<string,unknown>=confirmDuplicate?{...body,confirm_duplicate:true}:body;
+  const p=parseProfile(await api<unknown>(original?'PATCH':'POST',original?teacherPath(original.id):'/teachers',payload,signal)),t=p.teacher;
   if((original&&t.id!==original.id)||!inTeacherScope(me,t)||t.name!==body.name||t.gender!==body.gender||!sameKeys(t.subjects,body.subjects)||!sameKeys(t.languages,body.languages)||t.max_weekly_minutes!==body.max_weekly_minutes||t.active!==body.active||t.user_id!==draft.user_id)throw malformed();
   return p;
 }

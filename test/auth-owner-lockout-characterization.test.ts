@@ -9,6 +9,8 @@ import { TxImpl } from '../src/worker/tx';
 import { PW,resetAuth,seedUser,send } from './support/auth-harness';
 beforeEach(resetAuth);
 it('characterization: an owner username lock remains global until expiry; policy requires owner decision',async()=>{
+  // قرار 7 ديسمبر 2026: الحد بقى ١٠ محاولات/١٥ دقيقة على الحساب (كان ٥/٥)، والـIP بقى حاجز منفصل ٥٠/٥ دقايق.
+  // ٨ ديسمبر ٢٠٢٦ (WAHY-QA-002): السياسة المسجّلة ٥/٥/٥ — الكود كان ١٠/١٥ (ضعف القرار).
   expect(RATE_LIMIT).toEqual({maxFails:5,windowMs:5*60*1000,lockMs:5*60*1000});
   const u=await seedUser('owner',{totp:true}),key=await usernameKey(u.username),now=new Date();
   const counter=()=>env.DB.prepare('SELECT fail_count,locked_until FROM login_attempts WHERE key_hash=?1').bind(key).first<{fail_count:number;locked_until:string|null}>();
@@ -17,10 +19,10 @@ it('characterization: an owner username lock remains global until expiry; policy
     recordFailure(tx,[key],now,'bad_credentials');await tx.commit();
   }
   const expiry=new Date(now.getTime()+RATE_LIMIT.lockMs);
-  expect(await counter()).toEqual({fail_count:5,locked_until:expiry.toISOString()});
+  expect(await counter()).toEqual({fail_count:RATE_LIMIT.maxFails,locked_until:expiry.toISOString()});
   const locked=await send('POST','/auth/login',{body:{username:u.username,password:PW}});
   expect(locked).toMatchObject({status:429,json:{error:{code:'rate_limited'}},setCookie:null});
-  expect(await counter()).toEqual({fail_count:5,locked_until:expiry.toISOString()});
+  expect(await counter()).toEqual({fail_count:RATE_LIMIT.maxFails,locked_until:expiry.toISOString()});
   await expect(assertNotLocked(env.DB,[key],new Date(expiry.getTime()-1))).rejects.toMatchObject({code:'rate_limited'});
   await expect(assertNotLocked(env.DB,[key],expiry)).resolves.toBeUndefined();
   expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM user_sessions WHERE user_id=?1').bind(u.id).first()).toEqual({n:0});

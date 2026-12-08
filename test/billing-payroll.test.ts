@@ -14,6 +14,7 @@ import { changePeriodLock } from '../src/modules/billing/ledger-periods';
 import { reconcileLedger } from '../src/modules/billing/ledger-reconciliation';
 import { createFinancialCategory,reviseFinancialCategory,setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
 import { resetFamilies } from './support/families-harness';
+import { recomputeAll } from '../src/modules/billing/reconciliation-issues-store';
 const at='2026-01-15T12:00:00.000Z',now=new Date(at),day='2026-01-14';
 const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'},sales:Principal={kind:'user',userId:'u_sales',role:'sales'};
 function ctx(p:Principal=admin,db=env.DB,clock=now):Ctx{return {db,now:clock,auth:authorize(p,'billing.recordPayment')!,tx:new TxImpl({db,module:def,actor:p.kind==='user'?`user:${p.userId}`:`service:${p.tokenId}`,now:()=>clock})};}
@@ -81,7 +82,7 @@ const confirmInput=(payroll_id:string,expected_version=1,deferral_reason:string|
 const confirm=(id:string)=>confirmPayroll(ctx(owner),confirmInput(id));
 const payInput=(payroll_id:string,amount:number,currency='USD',payment_date=day)=>({payroll_id,amount,currency,payment_date,idempotency_key:crypto.randomUUID()});
 const voidInput=(payroll_id:string,expected_version=2)=>({payroll_id,expected_version,reason_code:'correction'});
-const issues=async()=>(await reconcileLedger(ctx(owner),{limit:100,after:null})).issues;
+const issues=async()=>{await recomputeAll(env.DB);return (await reconcileLedger(ctx(owner),{limit:100,after:null})).issues;};
 const close=(period:string,clock=now)=>changePeriodLock(ctx(owner,env.DB,clock),{period,action:'close',expected_version:0,expected_locked:false});
 const report=(period_start='2026-01-01',period_end='2026-01-31',currency='USD',category_code:string|null=null)=>readPayrollByPeriod(ctx(),{period_start,period_end,currency,category_code});
 describe('Phase F2 payroll accounting',()=>{
@@ -101,11 +102,11 @@ describe('Phase F2 payroll accounting',()=>{
     expect((await rows('journal_lines')).filter(l=>l.entry_id===payment.journal_id)).toEqual(expect.arrayContaining([expect.objectContaining({account_id:'la_salary_payable',debit:400,credit:0}),expect.objectContaining({account_id:'la_cash',debit:0,credit:400})]));
     expect(await readPayroll(ctx(),id)).toMatchObject({payroll:{teacher_id:teacherId},paid_amount:400,outstanding:600,payment_status:'partial',payments:[{id:payment.payroll_payment_id,amount:400}]});
     const before=await snapshot();expect(await recordPayrollPayment(ctx(),p)).toEqual(payment);expect(await snapshot()).toEqual(before);
-    await rejectedMessage(()=>recordPayrollPayment(ctx(),{...p,amount:401}),'payroll payment replay differs');await rejectedMessage(()=>recordPayrollPayment(ctx(owner),p),'payroll payment replay differs');await rejectedMessage(()=>recordPayrollPayment(ctx(),payInput(id,601)),'payroll payment exceeds outstanding');
+    await rejectedMessage(()=>recordPayrollPayment(ctx(),{...p,amount:401}),'payroll payment replay differs');await rejectedMessage(()=>recordPayrollPayment(ctx(owner),p),'payroll payment replay differs');await rejectedMessage(()=>recordPayrollPayment(ctx(),payInput(id,601)),"الدفعة أكبر من المتبقي على المرتب ده. راجع المتبقي قبل الدفع.");
     await rejectedMessage(()=>voidPayroll(ctx(),voidInput(id)),'paid payroll cannot be voided');
     await recordPayrollPayment(ctx(),payInput(id,600));expect(await readPayroll(ctx(),id)).toMatchObject({paid_amount:1000,outstanding:0,payment_status:'paid'});
     expect(await report()).toMatchObject({recognized_amount:1000,paid_amount:1000,categories:[{category_code:'teacher_pay',movements:expect.arrayContaining([expect.objectContaining({journal_id:r.journal_id,source_type:'payroll_accrual',recognized_amount:1000,teacher_id:teacherId}),expect.objectContaining({journal_id:payment.journal_id,source_type:'payroll_payment',recognized_amount:0,paid_amount:400})])}]});
-    await rejectedMessage(()=>recordPayrollPayment(ctx(),payInput(id,1)),'payroll payment exceeds outstanding');await rejected(()=>reverseJournal(ctx(),{journal_id:payment.journal_id,posting_date:day}));expect(await issues()).toEqual([]);expect(await close('2026-01')).toMatchObject({locked:true});
+    await rejectedMessage(()=>recordPayrollPayment(ctx(),payInput(id,1)),"الدفعة أكبر من المتبقي على المرتب ده. راجع المتبقي قبل الدفع.");await rejected(()=>reverseJournal(ctx(),{journal_id:payment.journal_id,posting_date:day}));expect(await issues()).toEqual([]);expect(await close('2026-01')).toMatchObject({locked:true});
   });
   // actor split for D8 (creator != confirmer), proposed by engineer and ChatGPT; owners have NOT seen it
   it('prevents overlapping confirmed periods across currencies and concurrent confirmation; void allows replacement',async()=>{
@@ -165,6 +166,7 @@ describe('Phase F2 payroll accounting',()=>{
   it('reconciliation recognizes orphan payroll accrual, blocks close, and exact confirm binds the posted journal',async()=>{
     const id=await draft();await enable();
     const r=await postJournal(ctx(),{source_type:'payroll_accrual',source_id:id,posting_kind:'confirm',posting_date:day,currency:'USD',reversal_of:null,lines:[{account_id:'la_teacher_pay',category_version_id:'fv_teacher_pay_1',currency:'USD',debit:1000,credit:0,reverses_line_id:null},{account_id:'la_salary_payable',category_version_id:null,currency:'USD',debit:0,credit:1000,reverses_line_id:null}]});
-    expect(await issues()).toContainEqual({source_type:'payroll_accrual',source_id:id,issue:'orphan'});await rejected(()=>close('2026-01'));expect((await confirm(id)).journal_id).toBe(r.journal_id);expect(await issues()).toEqual([]);expect(await close('2026-01')).toMatchObject({locked:true});
+    // صفوف بنود المطابقة بقت بتحمل حقول إضافية (document_day/document_ref/journal_posting_date) — التأكيد جزئي مش بالشكل الكامل
+    expect(await issues()).toEqual(expect.arrayContaining([expect.objectContaining({source_type:'payroll_accrual',source_id:id,issue:'orphan'})]));await rejected(()=>close('2026-01'));expect((await confirm(id)).journal_id).toBe(r.journal_id);expect(await issues()).toEqual([]);expect(await close('2026-01')).toMatchObject({locked:true});
   });
 });

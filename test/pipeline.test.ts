@@ -7,6 +7,7 @@ import { FINAL_CONVERSION_STAGES, MERGE_ACTOR } from '../src/modules/pipeline/ke
 import { furthest } from '../src/modules/pipeline/handlers';
 import { computeStage, funnelCounts } from '../src/modules/pipeline/queries';
 import { createCard, frt, n, req, resetFamilies } from './support/families-harness';
+import { STALE_WRITE_MESSAGE } from '../src/shared/messages';
 
 beforeEach(resetFamilies);
 
@@ -691,7 +692,8 @@ describe('tx.assert (عقد الـ Tx)', () => {
     const bad = mk().assert('SELECT 1 FROM families WHERE id = ?1', ['missing']);
     bad.run(`INSERT INTO stage_history (id, family_id, from_stage_key, to_stage_key, at, actor, prev_id, created_at, updated_at) VALUES ('sh_assert_2', ?1, 'new_conversation', 'qualified', 'x', 'test', NULL, 'x', 'x')`, [c.family.id], { entity: 'stage_history', entityId: 'sh_assert_2', action: 'create' });
     const err = await bad.commit().then(() => null, (e) => e);
-    expect(String(err?.message ?? err)).toMatch(/record changed/);
+    // 7 ديسمبر 2026: رسالة التعارض بقت عربي في shared/messages.ts — التست بيقفل على المصدر مش على نص إنجليزي قديم.
+    expect(String(err?.message ?? err)).toBe(STALE_WRITE_MESSAGE);
     expect(await n("SELECT COUNT(*) AS n FROM stage_history WHERE id = 'sh_assert_2'")).toBe(0);
     await ok.commit();
     expect(await n("SELECT COUNT(*) AS n FROM stage_history WHERE id = 'sh_assert_1'")).toBe(1);

@@ -13,6 +13,7 @@ import { record, type Ctx } from '../src/modules/billing/service';
 import { authorize } from '../src/worker/rbac';
 import { TxImpl } from '../src/worker/tx';
 import { ulid } from '../src/shared/ulid';
+import { STALE_WRITE_MESSAGE } from '../src/shared/messages';
 import { createCard, resetFamilies } from './support/families-harness';
 
 const table='settings_change_history',key='finance.max_allocations',at='2026-01-15T12:00:00.000Z',now=new Date(at),reason='Adjust allocation policy';
@@ -46,7 +47,10 @@ describe('pure configuration history builder',()=>{
     expect(a.historyRow).toEqual({id:i.id,setting_key:key,old_value_json:'10',new_value_json:'2',changed_by:'user:u_admin',changed_at:at,reason,effective_from:at});
     expect(a.auditEntry).toEqual({entity:table,entityId:i.id,action:'create',before:{setting_key:key,value:10},after:{setting_key:key,value:2,changed_by:'user:u_admin',changed_at:at,effective_from:at}});
   });
-  it.each(CONFIG_REGISTRY)('validates registry type, bounds, and no-op for $key',async d=>{
+  // 7 ديسمبر 2026: finance.refunds_enabled مفتاح bool — الحدود (min/max) مالهاش معنى فيه، فالتست العام للـint
+  // بيفضل على مفاتيح int، والـbool له تست مستقل تحت. (كان بيفترض إن كل مفتاح int وبقى أحمر لما المفتاح اتضاف.)
+  const INT_DEFS=CONFIG_REGISTRY.filter(d=>d.type==='int');
+  it.each(INT_DEFS)('validates registry type, bounds, and no-op for $key',async d=>{
     const base={key:d.key,oldValue:d.min,newValue:d.max};
     const h=buildConfigChange(input(base)).historyRow;expect(h.setting_key).toBe(d.key);expect(JSON.parse(h.new_value_json)).toBe(d.max);await insert(h);
     await insert(buildConfigChange(input({...base,oldValue:d.max,newValue:d.min})).historyRow);
@@ -55,6 +59,22 @@ describe('pure configuration history builder',()=>{
     for(const over of [{new_value_json:String(d.max+1)},{old_value_json:String(d.min-1)},{new_value_json:'"2"'},{new_value_json:h.old_value_json}]){
       const before=await rows(table);await expect(insert({...h,id:ulid(),...over})).rejects.toThrow();expect(await rows(table)).toEqual(before);
     }
+  });
+  it('accepts a boolean setting and rejects numeric or string stand-ins',async()=>{
+    const def=CONFIG_REGISTRY.find(d=>d.key==='finance.refunds_enabled')!;
+    expect(def.type).toBe('bool');
+    const base={key:def.key,oldValue:false,newValue:true};
+    const h=buildConfigChange(input(base)).historyRow;
+    expect(h.new_value_json).toBe('true');expect(h.old_value_json).toBe('false');
+    await insert(h);
+    await insert(buildConfigChange(input({...base,oldValue:true,newValue:false})).historyRow);
+    for(const v of [0,1,'true','false','on',null,undefined,{},[]])bad({...base,newValue:v},'invalid config value');
+    bad({...base,oldValue:true},'config change has no effect');
+    const tx=coreTx(),staged=await stageConfigChange(env.DB,tx,{id:ulid(),key:def.key,newValue:true,reason,now});
+    await tx.commit();
+    expect(await readConfig(env.DB,def.key)).toBe(true);
+    expect((await rows(table)).filter(r=>r.setting_key===def.key).map(r=>r.new_value_json)).toEqual(['true','false','true']);
+    expect(staged.old_value_json).toBe('false');
   });
   it('rejects unregistered keys, missing/invalid reasons, nonhuman actors and invalid IDs/times',()=>{
     for(const k of ['','system_security.token','integrations.api_key','payment.idempotency_key','labels.stages.paid','__proto__'])bad({key:k},'unknown or non-editable config key');
@@ -149,7 +169,8 @@ describe('settings changes do not rewrite recorded financial facts',()=>{
 
 describe('Step 4 mutation hardening: independent commit guards and raw DB bounds',()=>{
   const stored=()=>env.DB.prepare('SELECT * FROM settings WHERE key=?1').bind(key).first<Record<string,unknown>>();
-  const stale={code:'conflict',message:'record changed since you loaded it; reload'};
+  // 7 ديسمبر 2026: رسالة التعارض بقت عربي في shared/messages.ts؛ التست بيقفل على المصدر نفسه مش على نص إنجليزي قديم.
+  const stale={code:'conflict',message:STALE_WRITE_MESSAGE};
   it('two transactions stage against an absent setting; only the first can commit',async()=>{
     expect(await stored()).toBeNull();expect(await rows(table)).toEqual([]);
     const before=await snapshot(),winner=coreTx(),loser=coreTx();

@@ -2,6 +2,7 @@
 // price_list stays the only home of prices. A price row is never edited: a new price = a new row with its own effective_from.
 // Unconfirmed rows can be withdrawn (soft delete) while no subscription uses them; confirmation stays owner-only (price-confirmation.ts).
 import { CURRENCIES, type Currency } from '../../contracts/types';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { ApiError } from '../../contracts/api';
 import { ulid } from '../../shared/ulid';
 import { cairoToday, isIsoDate } from '../../shared/time';
@@ -44,9 +45,9 @@ export async function createPrice(ctx: Ctx, input: unknown) {
   if (typeof v.amount !== 'number' || !Number.isSafeInteger(v.amount) || v.amount <= 0 || v.amount > MAX_PRICE_MINOR) return invalid('amount must be a positive integer in minor units');
   if (!isIsoDate(v.effective_from)) return invalid('effective_from must be YYYY-MM-DD');
   const today = cairoToday(ctx.now);
-  if (v.effective_from < today) return invalid('effective_from cannot be in the past (Cairo)');
+  if (v.effective_from < today) return invalid('سعر جديد مينفعش يبدأ من تاريخ في الماضي ('+today+' بتوقيت القاهرة). اختار النهاردة أو تاريخ جاي.','field_invalid_format','effective_from');
   const pkg = await ctx.db.prepare(PACKAGE_SQL).bind(v.package_id).first<{ id: string; active: number }>();
-  if (!pkg) throw new ApiError('not_found', 'package unavailable');
+  if (!pkg) throw new ApiError('not_found', REASON_TEXT.booking_package_missing, 'booking_package_missing');
   if (pkg.active !== 1) return conflict('package is not active');
   const dup = 'SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM price_list WHERE package_id=?1 AND currency=?2 AND effective_from=?3 AND deleted_at IS NULL)';
   const args = [v.package_id, v.currency, v.effective_from];

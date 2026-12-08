@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Me } from '../../../web/api';
 import { accessKey } from '../../../web/access';
-import { ErrorState, LoadingState } from '../../../web/components';
+import { ErrorState, LoadingState } from '../../../web/ui';
 import { useResource } from '../../../web/useResource';
 import { listConflicts, readConflicts } from './client';
 import { defaultConflicts } from './validation';
@@ -16,5 +16,5 @@ function ConflictScreen({me,onDetailOpen}:{me:Me;onDetailOpen?:(open:boolean)=>v
   const [query,setQuery]=useState(defaultConflicts),[selected,setSelected]=useState<LessonConflict|null>(null);
   const list=useResource(selected?null:JSON.stringify(query),s=>listConflicts(me,query,s));
   if(selected)return <ConflictDetail key={selected.id+':'+selected.updated_at+':'+selected.status} me={me} conflict={selected} onBack={()=>{setSelected(null);onDetailOpen?.(false);list.reload();}} onSaved={r=>{setSelected(r.conflict);list.reload();}}/>;
-  return <section><h3>تضاربات الحصص</h3><ConflictFilters key={JSON.stringify(query)} query={query} onApply={q=>{setQuery(q);list.reload();}}/>{list.resource.status==='ready'?<ConflictList data={list.resource.data} onOpen={c=>{setSelected(c);onDetailOpen?.(true);}}/>:list.resource.status==='error'?<ErrorState message={list.resource.message} retry={list.reload}/>:<LoadingState/>}</section>;
+  return <section><h3>تضاربات الحصص</h3><ConflictFilters key={JSON.stringify(query)} query={query} onApply={q=>{setQuery(q);list.reload();}}/>{list.resource.status==='ready'?<ConflictList data={list.resource.data} onOpen={c=>{setSelected(c);onDetailOpen?.(true);}}/>:list.resource.status==='error'?<ErrorState code={list.resource.code} read network={list.resource.network} retry={list.reload}/>:<LoadingState/>}</section>;
 }

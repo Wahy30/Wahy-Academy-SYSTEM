@@ -1,6 +1,6 @@
 // استعلامات قراءة بس — وحدات تانية (pipeline، tasks، reports) تقدر تستخدمها.
 import { ApiError, type Authorization } from '../../contracts/api';
-import { scopeFor } from '../../contracts/permissions';
+import { effectiveScope } from '../../contracts/effective-grants';
 import { parseLimit } from '../../shared/limit';
 import { b64url, fromB64url } from '../../shared/crypto';
 import { ACTIVE_USER_IDS_SQL } from '../core/queries';
@@ -61,10 +61,14 @@ export function scopeWhere(auth: Authorization, col = 'assignee_id'): { sql: str
 }
 
 /** الدور يقدر يشوف أرقام التليفونات؟ (CLAUDE.md §١١ — بتتشال من الرد لو لأ). */
-export function canSeePhones(auth: Authorization): boolean {
-  const p = auth.principal;
-  if (p.kind === 'service') return p.scopes.includes('families.phones.read');
-  return scopeFor(p.role, 'families.phones.read') !== null;
+export function canSeePhones(auth: Authorization, assigneeId?: string): boolean {
+  const scope=effectiveScope(auth.principal,'families.phones.read');
+  return scope==='all'||(scope==='own'&&auth.principal.kind==='user'&&(assigneeId===undefined||assigneeId===auth.principal.userId));
+}
+/** Intersect the secondary phone scope with the caller's already-scoped family query. */
+export function phoneScopeWhere(auth: Authorization,col='assignee_id'):{sql:string;params:unknown[]} {
+  const scope=effectiveScope(auth.principal,'families.phones.read');
+  return scope==='all'?{sql:'1 = 1',params:[]}:scope==='own'&&auth.principal.kind==='user'?{sql:col+' = ?',params:[auth.principal.userId]}:{sql:'1 = 0',params:[]};
 }
 
 /** الكارت لو موجود وجوه نطاق الطالب — وإلا not_found (منفرقش بين «مش موجود» و«مش بتاعك»). */
@@ -76,7 +80,8 @@ export async function getFamilyScoped(db: D1Database, auth: Authorization, id: s
     .first<FamilyRow>();
   if (!row) throw new ApiError('not_found', 'family not found');
   if (row.deleted_at) {
-    throw new ApiError('not_found', row.merged_into_id ? `family merged into ${row.merged_into_id}` : 'family not found');
+    if (row.merged_into_id) throw new ApiError('not_found', 'family merged into another card', 'family_merged', undefined, { merged_into_family_id: row.merged_into_id });
+    throw new ApiError('not_found', 'family not found');
   }
   return row;
 }
@@ -248,7 +253,7 @@ function lostCursor(raw: string | undefined): LostCursor | undefined {
     if (typeof id !== 'string' || id.length !== 26 || !/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(id) || encodeLostCursor(at, id) !== raw) throw new Error();
     return [at, id];
   } catch {
-    throw new ApiError('validation', 'مؤشر الصفحة غير صالح');
+    throw new ApiError('validation', 'مؤشر الصفحة مش صالح. ارجع لأول القائمة وافتح الصفحة تاني.');
   }
 }
 

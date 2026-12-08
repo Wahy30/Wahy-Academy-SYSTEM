@@ -136,10 +136,10 @@ function restoreArgs(v: unknown, restore: (s: string) => string): unknown {
 // ===== مسودة متابعة =====
 export async function requestDraft(ctx: Ctx, familyId: string) {
   const f = await getFamilyScoped(ctx.db, ctx.auth, familyId);
-  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized');
+  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized', 'record_gone');
   const b = await budget(ctx.db, ctx.now);
-  if (!b.enabled) throw new ApiError('conflict', 'assistant_disabled');
-  if (b.used >= b.limit) throw new ApiError('conflict', 'assistant_daily_limit');
+  if (!b.enabled) throw new ApiError('conflict', 'assistant_disabled', 'assistant_disabled');
+  if (b.used >= b.limit) throw new ApiError('conflict', 'assistant_daily_limit', 'assistant_daily_limit');
   const id = ulid(), at = ctx.now.toISOString();
   const by = ctx.auth.principal.kind === 'user' ? ctx.auth.principal.userId : null;
   ctx.tx.assert(CANONICAL_FAMILY_SQL + ' AND anonymized_at IS NULL', [f.id]);
@@ -169,7 +169,7 @@ export async function familyDrafts(ctx: Omit<Ctx, 'tx'>, familyId: string) {
 export async function closeDraft(ctx: Ctx, id: string, input: Record<string, unknown>) {
   if (input.status !== 'used' && input.status !== 'dismissed') throw new ApiError('validation', 'status: used / dismissed');
   const d = await draftView(ctx, id);
-  if (d.status !== 'ready' && d.status !== 'failed') throw new ApiError('conflict', 'draft not ready');
+  if (d.status !== 'ready' && d.status !== 'failed') throw new ApiError('conflict', 'draft not ready', 'draft_not_ready');
   const at = ctx.now.toISOString();
   ctx.tx.run(`UPDATE assistant_drafts SET status = ?2, updated_at = ?3 WHERE id = ?1 AND status IN ('ready', 'failed')`, [d.id, input.status, at], { entity: 'assistant_drafts', entityId: d.id, action: String(input.status) });
   await ctx.tx.commit();
@@ -235,7 +235,7 @@ export async function runDraft(job: JobRecord, ctx: HandlerCtx): Promise<JobBatc
 
 // ===== ملخص الأسبوع (أرقام مجمعة بس — مفيش بيانات أسر) =====
 const weeklyPrompt = (stats: Record<string, number>) =>
-  `أنت محلل لأكاديمية وحي. اكتب ملخص أسبوعي بالعربي في ٤ نقط قصيرة من الأرقام دي بس، ونقطة أخيرة باقتراح عملي واحد. ممنوع تخترع أرقام.\n${buildDataBlock('owner', [{ key: 'report.summary', value: JSON.stringify(stats), cap: 2000 }], { redactNames: [] })}`; // أرقام مجمعة بس — مفيش نص حر يتستر
+  `أنت محلل لأكاديمية وحي. اكتب ملخص أسبوعي بالمصري (عامية مصرية مكتوبة زي باقي السيستم) في ٤ نقط قصيرة من الأرقام دي بس، ونقطة أخيرة باقتراح عملي واحد. الأرقام باللاتيني (123) مش عربي-هندي، وممنوع أي ماركداون أو نجوم أو عناوين: كل نقطة سطر لوحده يبدأ بـ«- »، من غير أي كلام زيادة. ممنوع تخترع أرقام.\n${buildDataBlock('owner', [{ key: 'report.summary', value: JSON.stringify(stats), cap: 2000 }], { redactNames: [] })}`; // أرقام مجمعة بس — مفيش نص حر يتستر
 export const weeklySummaryDaily: DailyHook = async (ctx) => {
   if (weekdayOf(ctx.today) !== 6) return; // السبت الصبح: ملخص الأسبوع اللي فات (من السبت للجمعة)
   const b = await budget(ctx.env.DB, ctx.now);
@@ -258,8 +258,8 @@ export const weeklySummaryDaily: DailyHook = async (ctx) => {
 // ===== اقتراح الأولوية =====
 export async function requestPriority(ctx: Ctx, familyId: string) {
   const f = await getFamilyScoped(ctx.db, ctx.auth, familyId);
-  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized');
-  if (!(await budget(ctx.db, ctx.now)).enabled) throw new ApiError('conflict', 'assistant_disabled');
+  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized', 'record_gone');
+  if (!(await budget(ctx.db, ctx.now)).enabled) throw new ApiError('conflict', 'assistant_disabled', 'assistant_disabled');
   ctx.tx.enqueueJob(PRIORITY_JOB, { familyId: f.id });
   await ctx.tx.commit();
   return { queued: true };
@@ -330,10 +330,10 @@ export const onFamilyAnonymized: EventHandler<'family.anonymized'> = async (even
 // المساعد بيقرا من بيانات السيستم بأدوات ثابتة بصلاحية المستخدم (tools.ts)، ومبيعملش أي حاجة لوحده.
 const ROLE_AR: Record<string, string> = { owner: 'المالك', admin: 'الإدارة', marketing: 'التسويق', sales: 'المبيعات والمتابعة', coordinator: 'التنسيق', teacher: 'مدرس' };
 const SYSTEM_GUIDE = [
-  'سيستم وحي: نظام إدارة أكاديمية قرآن وتجويد أونلاين (المدرسين في مصر والعملاء في أمريكا).',
-  'المراحل بالترتيب: محادثة جديدة، عميل مؤهل، تجربة محجوزة، تجربة حضرت، عرض اتقدم، مشترك (مستني الدفع)، مدفوع (أول دفعة = التحويل النهائي)، مستمر. والقفل: خسارة أو غير مؤهل وبسبب إجباري.',
+  'سيستم وحي: نظام إدارة أكاديمية قرآن وتجويد أونلاين (المدرسين في مصر والأسر في أمريكا).',
+  'المراحل بالترتيب: محادثة جديدة، أسرة مؤهلة، تجربة محجوزة، تجربة حضرت، عرض اتقدم، مشترك (مستني الدفع)، مدفوع (أول دفعة = التحويل النهائي)، مستمر. والقفل: خسارة أو غير مؤهل وبسبب إجباري.',
   'المؤهل: جوه السوق + رد على أسئلة التأهيل + مهتم بخدمة بنقدمها. كل كارت لازم عليه مصدر وخطوة جاية بتاريخ ومسؤول.',
-  'الشاشات: الأسر والعملاء (الكارت، الأطفال، الأرقام، الدمج)، مراحل المبيعات، المحادثات (رسايل respond.io، مستني رد، مسودات المساعد)، الإرسال لشريحة (معاينة ثم موافقة الإدارة ثم إرسال)، التجارب، الاشتراكات والحصص، تقارير التقدم (المدرس يكتب والمتابعة تراجع وتبعت)، المهام، الفواتير والمدفوعات، لوحة القرارات والتقارير، الإعدادات (كل ربط ببيانات دخول بيتعمل منها للمالك، وكل تغيير محتاج سبب).',
+  'الشاشات: الأسر (الكارت، الأطفال، الأرقام، الدمج)، مراحل المبيعات، المحادثات (رسايل respond.io، مستني رد، مسودات المساعد)، الإرسال لشريحة (معاينة ثم موافقة الإدارة ثم إرسال)، التجارب، الاشتراكات والحصص، تقارير التقدم (المدرس يكتب والمتابعة تراجع وتبعت)، المهام، فواتير الأسر، لوحة القرارات والتقارير، الإعدادات (كل ربط ببيانات دخول بيتعمل منها للمالك، وكل تغيير محتاج سبب).',
   'قواعد: التجربة والاشتراك على مستوى الطفل والدفع على مستوى الأسرة. السيستم بيسجل الدفع ومبيحصّلش. ممنوع قوالب تسويقية لأرقام أمريكا برّه شباك ٢٤ ساعة. الأسرة اللي طالبة عدم التواصل مبيتبعتلهاش حاجة.',
 ].join('\n');
 
@@ -349,14 +349,14 @@ export async function chatAsk(ctx: Ctx, input: Record<string, unknown>) {
   if (!q || q.length > 1000) throw new ApiError('validation', 'question: 1..1000 chars');
   const page = typeof input.page === 'string' ? input.page.slice(0, 60) : null;
   const b = await budget(ctx.db, ctx.now);
-  if (!b.enabled) throw new ApiError('conflict', 'assistant_disabled');
-  if (b.used >= b.limit) throw new ApiError('conflict', 'assistant_daily_limit');
+  if (!b.enabled) throw new ApiError('conflict', 'assistant_disabled', 'assistant_disabled');
+  if (b.used >= b.limit) throw new ApiError('conflict', 'assistant_daily_limit', 'assistant_daily_limit');
   const pending = await ctx.db.prepare(`SELECT COUNT(*) AS n FROM assistant_chats WHERE user_id = ?1 AND status = 'pending' AND deleted_at IS NULL`).bind(ctx.auth.principal.userId).first<{ n: number }>();
-  if ((pending?.n ?? 0) >= 2) throw new ApiError('conflict', 'assistant_busy');
+  if ((pending?.n ?? 0) >= 2) throw new ApiError('conflict', 'assistant_busy', 'assistant_busy');
   const id = ulid(), at = ctx.now.toISOString();
   const jobId = ctx.tx.enqueueJob(CHAT_JOB, { chatId: id });
   ctx.tx.run(`INSERT INTO assistant_chats (id, user_id, question, page, status, job_id, created_at, created_by, updated_at) VALUES (?1, ?2, ?3, ?4, 'pending', ?5, ?6, ?7, ?6)`,
-    [id, ctx.auth.principal.userId, q, page, jobId, at, ctx.tx.actor], { entity: 'assistant_chats', entityId: id, action: 'ask' });
+    [id, ctx.auth.principal.userId, q, page, jobId, at, ctx.tx.actor], { entity: 'assistant_chats', entityId: id, action: 'ask', after: { status: 'pending', page, job_id: jobId, question_chars: q.length } });
   await ctx.tx.commit();
   return { id, status: 'pending' as const };
 }
@@ -365,7 +365,7 @@ export async function chatClear(ctx: Ctx) {
   if (ctx.auth.principal.kind !== 'user') throw new ApiError('forbidden', 'users only');
   const at = ctx.now.toISOString();
   ctx.tx.run(`UPDATE assistant_chats SET deleted_at = ?2, question = '[REDACTED]', answer = NULL, safe_history = NULL, updated_at = ?2 WHERE user_id = ?1 AND deleted_at IS NULL`, [ctx.auth.principal.userId, at],
-    { entity: 'assistant_chats', entityId: ctx.auth.principal.userId, action: 'clear' });
+    { entity: 'assistant_chats', entityId: ctx.auth.principal.userId, action: 'clear', after: { deleted_at: at, question: '[REDACTED]', answer: null, safe_history: null } });
   await ctx.tx.commit();
   return { cleared: true };
 }
@@ -384,7 +384,7 @@ export async function runChat(job: JobRecord, ctx: HandlerCtx): Promise<JobBatch
     return { cursor: status, done: true };
   };
   // audit-28: الحساب لازم يكون لسه فعّال وقت التنفيذ (مش وقت السؤال) — حساب معطّل مبيستهلكش نداء ولا قراءة بدور.
-  if (row.active !== 1 || row.user_deleted_at) return finish('failed', 'الحساب مش فعّال دلوقتي.', null, 'inactive');
+  if (row.active !== 1 || row.user_deleted_at) return finish('failed', 'الحساب ده متوقف فمينفعش يتكتب عليه. فعّله من إعدادات الحسابات وبعدها جرّب تاني.', null, 'inactive');
   const { results: history } = await db.prepare(`SELECT question, answer, safe_history FROM assistant_chats WHERE user_id = ?1 AND status = 'ready' AND deleted_at IS NULL AND created_at < (SELECT created_at FROM assistant_chats WHERE id = ?2) ORDER BY created_at DESC LIMIT 3`).bind(row.user_id, row.id).all<{ question: string; answer: string; safe_history: string | null }>();
   const user = { id: row.user_id, role: row.role as Role };
   // H3 (مراجعة ٢٨/٢٩): ولا اسم بيوصل للموديل في الشات — السؤال والتاريخ ونتيجة الأداة بيترمّزوا برموز محلية، والعرض بيتركب بعد الرد. الافتراضي الأأمن لحد قرار المالك.

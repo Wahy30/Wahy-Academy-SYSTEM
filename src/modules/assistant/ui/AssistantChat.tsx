@@ -1,12 +1,16 @@
-// زرار المساعد العائم: شات بيقرا من بيانات السيستم بأدوات قراءة بصلاحية المستخدم.
+// المساعد: أيقونة داخل الشريط، ونافذة مستقلة عن طبقات الشريط.
 // الرد بيتكتب في الخلفية (job) والواجهة بتتابعه؛ مفيش اتصال بالموديل جوه الطلب.
-import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { TextArea } from '../../../web/form';
+import { ActionButton, LOCAL_ACTION, useConfirm } from '../../../web/ui';
+import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { api, errorText } from '../../../web/api';
 import './assistantChat.css';
+import { usePanelHistory } from '../../../web/use-panel-history';
 
 interface Msg { id: string; question: string; answer: string | null; status: 'pending' | 'ready' | 'failed'; created_at: string; updated_at?: string }
 const ERR: Record<string, string> = { assistant_disabled: 'المساعد مقفول. المالك أو الإدارة يفعّلوه من الإعدادات.', assistant_daily_limit: 'الحد اليومي للمساعد خلص. يرجع بكرة.', assistant_busy: 'استنى الرد اللي قبله يخلص.' };
-const SUGGESTIONS = ['كام كارت في كل مرحلة؟', 'كام تجربة الأسبوع اللي فات؟', 'مهامي المفتوحة إيه؟', 'إزاي أضيف أسرة جديدة؟'];
+const SUGGESTIONS = ['كام بطاقة في كل مرحلة؟', 'كام تجربة الأسبوع اللي فات؟', 'مهامي المفتوحة إيه؟', 'إزاي أضيف أسرة جديدة؟'];
 const TZ = 'Africa/Cairo';
 const dayKey = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(iso));
 const timeText = (iso: string) => new Intl.DateTimeFormat('ar-EG', { timeZone: TZ, hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
@@ -40,10 +44,17 @@ const TrashIcon = () => <svg viewBox="0 0 24 24" width="18" height="18" aria-hid
 const CloseIcon = () => <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M18.3 5.7L12 12l6.3 6.3-1.4 1.4L10.6 13.4 4.3 19.7 2.9 18.3 9.2 12 2.9 5.7 4.3 4.3l6.3 6.3 6.3-6.3z" /></svg>;
 
 export function AssistantChat({ page }: { page: string }) {
-  const [open, setOpen] = useState(false), [items, setItems] = useState<Msg[]>([]), [text, setText] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
+  const { ask: confirmAsk, node: confirmNode } = useConfirm();
+  // 8 ديسمبر 2026: درج المساعد بيغطي الشاشة — بيدخل الهيستوري، والرجوع بيقفله.
+  const panel = usePanelHistory<string>(), open = panel.open !== null;
+  const [items, setItems] = useState<Msg[]>([]), [text, setText] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
+  const panelId = useId(), trigger = useRef<HTMLButtonElement>(null), wasOpen = useRef(false);
   const list = useRef<HTMLDivElement>(null), input = useRef<HTMLTextAreaElement>(null), polls = useRef(0);
   const load = async () => { try { const r = await api<{ items: Msg[] }>('GET', '/assistant/chat'); setItems(r.items ?? []); } catch (e) { setError(errorText(e)); } };
-  useEffect(() => { if (open) { setError(null); void load(); setTimeout(() => input.current?.focus(), 50); } }, [open]);
+  useEffect(() => {
+    if (open) { wasOpen.current = true; setError(null); void load(); const t = setTimeout(() => input.current?.focus(), 50); return () => clearTimeout(t); }
+    if (wasOpen.current) { wasOpen.current = false; trigger.current?.focus(); }
+  }, [open]);
   const pending = items.some(m => m.status === 'pending');
   useEffect(() => {
     if (!open || !pending) { polls.current = 0; return; }
@@ -64,24 +75,24 @@ export function AssistantChat({ page }: { page: string }) {
   }
   const send = (e: FormEvent) => { e.preventDefault(); void ask(text); };
   async function clear() {
-    if (!window.confirm('مسح المحادثة مع المساعد؟')) return;
+    if (!(await confirmAsk({ title: 'حذف المحادثة مع المساعد؟', confirmLabel: 'حذف المحادثة' }))) return;
     try { await api('POST', '/assistant/chat/clear', {}); setItems([]); } catch (err) { setError(errorText(err)); }
   }
   let lastDay = '';
-  return <div className={open ? 'assistant-chat is-open' : 'assistant-chat'} dir="rtl">
-    {open && <section className="assistant-panel" role="dialog" aria-label="مساعد وحي">
+  return <div className={open ? 'assistant-chat is-open' : 'assistant-chat'} dir="rtl">{confirmNode}
+    {open && createPortal(<section id={panelId} className="assistant-panel" dir="rtl" role="dialog" aria-label="مساعد وحي">
       <header className="assistant-head">
         <span className="assistant-avatar"><Sparkle /></span>
         <div className="assistant-title"><strong>مساعد وحي</strong><span><i className="assistant-dot" />{pending ? 'بيكتب…' : 'بيقرا من بيانات السيستم حسب صلاحيتك'}</span></div>
-        <button type="button" className="assistant-icon" aria-label="مسح المحادثة" title="مسح المحادثة" onClick={() => void clear()} disabled={items.length === 0}><TrashIcon /></button>
-        <button type="button" className="assistant-icon" aria-label="قفل" title="قفل" onClick={() => setOpen(false)}><CloseIcon /></button>
+        <ActionButton shape="legacy" reasonVisible={false} className="assistant-icon" ariaLabel="حذف المحادثة" title="حذف المحادثة" label={<TrashIcon />} action={{ visible: true, allowed: items.length !== 0 }} onClick={() => void clear()} />
+        <ActionButton shape="legacy" reasonVisible={false} className="assistant-icon" ariaLabel="قفل" title="قفل" onClick={() => panel.closePanel()} label={<><CloseIcon /></>} />
       </header>
       <div className="assistant-list" ref={list} aria-live="polite">
         {items.length === 0 && <div className="assistant-welcome">
           <span className="assistant-avatar big"><Sparkle /></span>
           <h4>أهلًا! أنا مساعد وحي</h4>
           <p>اسألني عن أي حاجة في السيستم: أسرة معينة، أرقام المراحل والتجارب، الإيراد، مهامك، أو إزاي تعمل حاجة.</p>
-          <div className="assistant-chips">{SUGGESTIONS.map(s => <button key={s} type="button" onClick={() => void ask(s)}>{s}</button>)}</div>
+          <div className="assistant-chips">{SUGGESTIONS.map(s => <ActionButton key={s} shape="legacy" reasonVisible={false} label={s} action={LOCAL_ACTION} onClick={() => void ask(s)} />)}</div>
         </div>}
         {items.map(m => {
           const d = dayKey(m.created_at), sep = d !== lastDay; lastDay = d;
@@ -99,11 +110,11 @@ export function AssistantChat({ page }: { page: string }) {
       </div>
       {error && <p role="alert" className="assistant-error">{error}</p>}
       <form noValidate className="assistant-input" onSubmit={send}>
-        <textarea ref={input} rows={1} maxLength={1000} value={text} placeholder={pending ? 'استنى الرد…' : 'اكتب رسالتك…'} disabled={busy} onChange={e => setText(e.target.value)}
-          onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void ask(text); } }} aria-label="رسالتك للمساعد" />
-        <button type="submit" className="assistant-send" aria-label="إرسال" disabled={busy || pending || !text.trim()}><SendIcon /></button>
+        <TextArea inputRef={input} className="assistant-composer" rows={1} maxLength={1000} value={text} placeholder={pending ? 'استنى الرد…' : 'اكتب رسالتك…'} disabled={busy} reason={busy ? 'المساعد بيجهّز الرد — استنى لحد ما يخلص.' : null} onChange={setText}
+          onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void ask(text); } }} ariaLabel="رسالتك للمساعد" />
+        <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || pending || !text.trim()) }} type="submit" className="assistant-send" ariaLabel="إرسال" label={<><SendIcon /></>} />
       </form>
-    </section>}
-    <button type="button" className="assistant-fab" aria-label={open ? 'قفل مساعد وحي' : 'مساعد وحي'} aria-expanded={open} onClick={() => setOpen(o => !o)}>{open ? <CloseIcon /> : <Sparkle />}</button>
+    </section>, document.body)}
+    <ActionButton shape="legacy" reasonVisible={false} buttonRef={trigger} className="assistant-fab" ariaLabel={open ? 'قفل مساعد وحي' : 'مساعد وحي'} aria-controls={open ? panelId : undefined} aria-expanded={open} onClick={() => (open ? panel.closePanel() : panel.openPanel('assistant'))} label={<>{open ? <CloseIcon /> : <Sparkle />}</>} />
   </div>;
 }

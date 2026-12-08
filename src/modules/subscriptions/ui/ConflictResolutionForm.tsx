@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { ActionButton, DateField, ErrorState, LoadingState, LabelSelect } from '../../../web/ui';
+import { useEffect, useState } from 'react';
 import type { Me } from '../../../web/api';
-import { ErrorState, LoadingState } from '../../../web/components';
 import { cairoInputToUtc, formatInstant } from '../../../web/format';
 import { useResource } from '../../../web/useResource';
 import type { Teacher } from '../../teachers/ui/client';
@@ -10,8 +10,10 @@ import { LifecycleNote } from './PauseForm';
 import type { ConflictAction, ConflictSubscription, LessonConflict } from './types';
 export type ResolutionKind=ConflictAction['action'];
 export const resolutionActions=[['makeup','حصة تعويض'],['regenerate','إعادة توليد الحصة'],['dismiss','تجاهل التضارب']] as const;
-export function ConflictResolutionForm({me,conflict:c,kind,locked,onSubmit,onCancel}:{me:Me;conflict:LessonConflict;kind:ResolutionKind;locked:boolean;onSubmit:(a:ConflictAction,sub?:ConflictSubscription,teachers?:readonly Teacher[])=>void;onCancel:()=>void}){
+export function ConflictResolutionForm({me,conflict:c,kind,locked,busy,onSubmit,onCancel,onDirtyChange}:{me:Me;conflict:LessonConflict;kind:ResolutionKind;locked:boolean;busy?:boolean;onSubmit:(a:ConflictAction,sub?:ConflictSubscription,teachers?:readonly Teacher[])=>void;onCancel:()=>void;onDirtyChange?:(dirty:boolean)=>void}){
   const [at,setAt]=useState(''),[teacherId,setTeacher]=useState(''),[note,setNote]=useState('');
+  // 8 ديسمبر 2026: الفورم بيقول للشاشة لو فيه تعديل مش محفوظ، عشان الرجوع يسأل قبل ما يضيّعه.
+  useEffect(()=>{onDirtyChange?.(at!==''||teacherId!==''||note!=='');},[at,teacherId,note,onDirtyChange]);
   const allowed=canResolveConflict(me,c),needSub=kind==='makeup'||kind==='regenerate',loadTeachers=kind==='makeup'&&canLoadConflictTeachers(me,c);
   const sub=useResource(allowed&&needSub?c.subscription_id:null,s=>conflictSubscription(me,c,s));
   const teachers=useResource(allowed&&loadTeachers?c.id:null,s=>conflictTeachers(me,c,s));
@@ -22,10 +24,10 @@ export function ConflictResolutionForm({me,conflict:c,kind,locked,onSubmit,onCan
   if(!allowed)return null;
   return <form noValidate className="conflict-resolution-form" onSubmit={e=>{e.preventDefault();if(locked||!allowed||!conflictRequest(c,action,context,choices)||teacherId&&(!loadTeachers||teachers.resource.status!=='ready'))return;onSubmit(action,context,choices);setNote('');}}>
     <h4>{resolutionActions.find(([k])=>k===kind)?.[1]}</h4>
-    {needSub&&(sub.resource.status==='error'?<ErrorState message={sub.resource.message} retry={sub.reload}/>:sub.resource.status!=='ready'?<LoadingState/>:context?.status!=='active'?<ErrorState message="الاشتراك مش نشط، راجع حالته."/>:<p className="hint">مدرس الاشتراك الحالي: <span dir="ltr" className="named-id" title={context.teacher_id}>{context.teacher_id}</span></p>)}
-    {kind==='makeup'&&<><label>موعد التعويض (القاهرة)<input type="datetime-local" step={60} value={at} disabled={locked} onChange={e=>setAt(e.target.value)}/></label>{starts&&<p className="hint">القاهرة: {formatInstant(starts)}</p>}
-    {loadTeachers&&(teachers.resource.status==='error'?<ErrorState message={teachers.resource.message} retry={teachers.reload}/>:teachers.resource.status==='ready'?<label>مدرس التعويض (اختياري)<select value={teacherId} disabled={locked} onChange={e=>setTeacher(e.target.value)}><option value="">مدرس الاشتراك الحالي</option>{choices.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>:<LoadingState/>)}<p className="hint">النظام بيتحقق من أوقات التدريس المتاحة والتضارب.</p></>}
+    {needSub&&(sub.resource.status==='error'?<ErrorState code={sub.resource.code} read network={sub.resource.network} retry={sub.reload}/>:sub.resource.status!=='ready'?<LoadingState/>:context?.status!=='active'?<ErrorState message="الاشتراك مش نشط، راجع حالته."/>:<p className="hint">مدرس الاشتراك الحالي: <span dir="ltr" className="named-id" title={context.teacher_id}>{context.teacher_id}</span></p>)}
+    {kind==='makeup'&&<><label>موعد التعويض (القاهرة)<DateField bare withTime label="موعد التعويض (القاهرة)" value={at} disabled={locked} onChange={setAt} /></label>{starts&&<p className="hint">القاهرة: {formatInstant(starts)}</p>}
+    {loadTeachers&&(teachers.resource.status==='error'?<ErrorState code={teachers.resource.code} read network={teachers.resource.network} retry={teachers.reload}/>:teachers.resource.status==='ready'?<LabelSelect label="مدرس التعويض (اختياري)" emptyLabel="مدرس الاشتراك الحالي" value={teacherId} disabled={locked} onChange={setTeacher} options={choices.map(t=>({key:t.id,label:t.name}))}/>:<LoadingState/>)}<p className="hint">النظام بيتحقق من أوقات التدريس المتاحة والتضارب.</p></>}
     {kind==='regenerate'&&<p className="hint">إعادة التوليد في نفس الموعد الأصلي باستخدام مدرس الاشتراك الحالي. لازم الموعد يكون في المستقبل.</p>}
     {kind==='dismiss'&&<><p className="hint">إغلاق التضارب من غير إنشاء حصة.</p><LifecycleNote value={note} disabled={locked} onChange={setNote}/></>}
-    <div className="screen-actions"><button type="submit" className="primary-action" disabled={locked||!valid}>تأكيد الحل</button><button type="button" disabled={locked} onClick={onCancel}>رجوع للتضارب</button></div></form>;
+    <div className="screen-actions"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(locked||!valid) }} type="submit" className="primary-action" label={<>تأكيد الحل</>} /><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy??locked) }} onClick={onCancel} label={<>رجوع للتضارب</>} /></div></form>;
 }

@@ -11,6 +11,8 @@ import { ulid } from '../src/shared/ulid';
 import { computeStage, funnelCounts } from '../src/modules/pipeline/queries';
 import { dispatchEvent } from '../src/worker/outbox';
 import { createCard, frt, req, resetFamilies } from './support/families-harness';
+import { REASON_TEXT, reasonText } from '../src/shared/reason-text';
+import { moneyText } from '../src/modules/billing/validation';
 import { call } from './support/harness';
 
 const path='/api/billing/payment-requests',paymentPath='/api/billing/payments',at=new Date(Date.now()-2*86400000).toISOString(),from='0100-01-01T00:00:00.000Z',to='9999-01-01T00:00:00.000Z';
@@ -62,9 +64,9 @@ async function legacyDirect(input:unknown){
   await recordLegacyCollision({db:env.DB,auth,now,tx:new TxImpl({db:env.DB,module:def,actor:'user:u_admin',now:()=>now})},input);
   await runOutbox(env,frt,now);
 }
-async function error(r:Response,status:number,code:string,message:string){expect(r.status).toBe(status);expectErrorBody(await r.json(),code,message);}
-async function unchanged(run:()=>Promise<Response>,message:string,status=409,code='conflict'){
-  const before=await snapshot();await error(await run(),status,code,message);expect(await snapshot()).toEqual(before);
+async function error(r:Response,status:number,code:string,message:string,reason?:string){expect(r.status).toBe(status);expectErrorBody(await r.json(),code,message,reason);}
+async function unchanged(run:()=>Promise<Response>,message:string,status=409,code='conflict',reason?:string){
+  const before=await snapshot();await error(await run(),status,code,message,reason);expect(await snapshot()).toEqual(before);
 }
 async function auditDelta(before:Awaited<ReturnType<typeof audits>>){
   const all=await audits(),ids=new Set(before.map(r=>r.id));expect(all.filter(r=>ids.has(r.id))).toEqual(before);return all.filter(r=>!ids.has(r.id));
@@ -134,7 +136,9 @@ describe('E3 deterministic concurrent decisions on the real HTTP/D1 path',()=>{
     expect(await getRequest(a)).toMatchObject({status:'confirmed'});expect(await getRequest(b)).toMatchObject({status:'pending',confirmed_payment_id:null,decided_by:null});
     expect(await rows('payments')).toMatchObject([{amount:700}]);expect(await rows('payment_allocations')).toMatchObject([{invoice_id:i,amount:700}]);
     expect(await getInvoice(j)).toEqual(untouched);expect(await getInvoice(i)).toMatchObject({status:'partial'});await assertPaid(f);
-    await unchanged(()=>decide(b),'invoice cannot accept allocation');
+    // ٨ ديسمبر ٢٠٢٦: الكود بيتأكد صريح — تخصيص أكبر من المتبقي = `amount_exceeds_due`، وملغاة/مسددة بقى
+    // لكل واحدة سببها (`invoice_void` / `invoice_fully_paid`) بدل `invalid_state` العام.
+    await unchanged(()=>decide(b),'invoice cannot accept allocation',409,'conflict','amount_exceeds_due');
   });
   it.each(['key','ref'] as const)('04 direct payment wins %s race on a different invoice (isolates collision from balance guard)',async which=>{
     const f=await family(),i=await invoice(f),j=await invoice(f),input=one(f,i,100,1,9),id=await create(input),untouched=await getInvoice(i);
@@ -163,7 +167,12 @@ describe('E3 deterministic concurrent decisions on the real HTTP/D1 path',()=>{
       else await direct(one(f,i,1000,2));
     });
     expect(await getInvoice(i)).toMatchObject({status:state});expect(await getRequest(id)).toMatchObject({status:'pending',confirmed_payment_id:null});
-    await unchanged(()=>decide(id),'invoice cannot accept allocation');
+    // ٨ ديسمبر ٢٠٢٦: لكل حالة سببها ونصها العربي بدل `invalid_state` العام — والتست بيقارن النص المفصّل بالحرف
+    // (الفاتورة في الفيكستشر من غير رقم، فمفيش ref في النص).
+    const expected=state==='void'
+      ?REASON_TEXT.invoice_void
+      :reasonText('invoice_fully_paid',{left:moneyText(0,'USD'),closed:'paid'});
+    await unchanged(()=>decide(id),expected,409,'conflict',state==='void'?'invoice_void':'invoice_fully_paid');
     if(state==='void')await assertNoPaid(f);else{await assertPaid(f);expect(await revenue()).toEqual([{currency:'USD',amount:1000}]);}
   });
 });

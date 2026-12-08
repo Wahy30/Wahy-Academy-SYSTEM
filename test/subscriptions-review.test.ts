@@ -169,7 +169,8 @@ describe('M-01: الحصة المتولدة مع بديل بتحجز وقت ال
     const slot = (await env.DB.prepare('SELECT id, updated_at FROM teacher_availability WHERE teacher_id = ?1 AND weekday = ?2').bind(t2, weekdayOf(D1)).first<any>())!;
     const del = await req('DELETE', `/teachers/${t2}/availability/${slot.id}`, 'admin', { expected_updated_at: slot.updated_at });
     expect(del.status).toBe(409);
-    expect(del.json.error.message).toMatch(/affected_lessons=1 affected_schedules=0/);
+    expect(del.json.error).toMatchObject({ reason: 'teacher_unavailable', counts: { lessons: 1, schedules: 0 } });
+    expect(del.json.error.message).toContain('حصة');
   });
 });
 
@@ -350,7 +351,7 @@ describe('M-06: تعطيل حساب المدرس وتعليق الطوارئ', (
     await subscribed(f.childId, t, 30, '19:00');
     const off = await req('PATCH', '/users/u_teacher', 'owner', { active: false });
     expect(off.status).toBe(409);
-    expect(off.json.error.message).toMatch(/affected_lessons=4 affected_subscriptions=1/);
+    expect(off.json.error).toMatchObject({ reason: 'teacher_unavailable', counts: { lessons: 4, subscriptions: 1 } });
     expect((await req('PATCH', '/users/u_teacher', 'owner', { role: 'coordinator' })).status).toBe(409);
     expect((await req('PATCH', '/users/u_teacher', 'owner', { name: 'Fake Renamed' })).status).toBe(200);
   });

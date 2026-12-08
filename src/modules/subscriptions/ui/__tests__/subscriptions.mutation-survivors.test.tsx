@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as client from '../client';
 import { defaultLessons, defaultSubscriptions } from '../validation';
-import { Subscriptions } from '../Subscriptions';
+import { SubscriptionsShell, LessonsShell } from './shell';
 import { Lessons } from '../Lessons';
 import { Packages } from '../Packages';
 import { SubscriptionFilters } from '../SubscriptionList';
@@ -64,7 +64,7 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
   const backend=()=>{const f=vi.fn(async(url:string,_init?:RequestInit)=>fakeBackend(url));vi.stubGlobal('fetch',f);return f;};
 
   it('first_subscription_list_request_uses_unconfirmed_default_limit_100',async()=>{
-    const f=backend();await render(<Subscriptions me={me()}/>);
+    const f=backend();await render(<SubscriptionsShell me={me()}/>);
     const requests=f.mock.calls.filter(([url])=>urlPath(url)==='/api/subscriptions');
     expect(requests).toHaveLength(1);expect(requestQuery(requests[0]![0]).get('limit')).toBe('100');
     expect(host.innerHTML).toContain(sub.id);
@@ -76,9 +76,11 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
     const parsed=await client.listLessons(me(),defaultLessons(),null,sig);
     expect(parsed.rows).toEqual([row]);
     vi.stubGlobal('fetch',vi.fn(async(url:string)=>fakeBackend(url,{lessons:[row]})));
-    await render(<Lessons me={me()}/>);
+    await render(<LessonsShell me={me()}/>);
     const cells=Array.from(host.querySelectorAll('tbody tr td'));
-    expect(cells[0]?.querySelector('[data-id]')?.getAttribute('data-id')).toBe(lesson.id);expect(cells[4]?.textContent).toBe('غير محدد');
+    expect(cells[1]?.querySelector('[data-id]')?.getAttribute('data-id')).toBe(lesson.id); // «الوقت» بقى أول عمود (7 ديسمبر)
+    // عمود «الوقت» فيه سطر القاهرة وسطر توقيت الأسرة (غير محدد لما الأسرة مش محددة).
+    expect(cells[0]?.textContent).toContain('غير محدد');
     expect(host.querySelector('[role=alert]')).toBeNull();
   });
 
@@ -89,13 +91,16 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
     const newRow={...sub,id:'fictional-new-subscription',child_id:'fictional-new-child'};
     const f=vi.fn(async(url:string,_init?:RequestInit)=>fakeBackend(url,{subscriptions:[current]}));
     vi.stubGlobal('fetch',f);
-    await render(<Subscriptions me={me()}/>);
+    await render(<SubscriptionsShell me={me()}/>);
     await changeStatus('active');await submit();
     const listCalls=()=>f.mock.calls.filter(([url])=>urlPath(url)==='/api/subscriptions');
     expect(requestQuery(listCalls().at(-1)![0]).get('status')).toBe('active');
     await click(sub.id);expect(host.textContent).toContain('تفاصيل الاشتراك');expect(host.innerHTML).toContain(sub.id);
+    // م٤: السجل المفتوح بقى ملك المسار مش state جوه الشاشة — الرجوع للقائمة تنقّل حقيقي،
+    // واللي لازم يتصفّر مع المستخدم هو الحالة الداخلية (الفلتر المطبّق) مش المسار.
+    await click('رجوع للقائمة');
     current=newRow;f.mockClear();
-    await render(<Subscriptions me={next}/>);
+    await render(<SubscriptionsShell me={next}/>);
     expect(host.textContent).not.toContain('تفاصيل الاشتراك');expect(host.innerHTML).not.toContain(sub.id);
     expect(host.innerHTML).toContain(newRow.id);
     expect(listCalls()).toHaveLength(1);expect(requestQuery(listCalls()[0]![0]).has('status')).toBe(false);
@@ -107,12 +112,12 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
     const newRow={...lesson,id:'fictional-new-lesson'};
     const f=vi.fn(async(url:string,_init?:RequestInit)=>fakeBackend(url,{lessons:[current]}));
     vi.stubGlobal('fetch',f);
-    await render(<Lessons me={me()}/>);
+    await render(<LessonsShell me={me()}/>);
     await changeStatus('scheduled');await submit();
     const listCalls=()=>f.mock.calls.filter(([url])=>urlPath(url)==='/api/lessons');
     expect(requestQuery(listCalls().at(-1)![0]).get('status')).toBe('scheduled');expect(host.querySelector('[data-id="'+lesson.id+'"],[title="'+lesson.id+'"]')).not.toBeNull();
     current=newRow;f.mockClear();
-    await render(<Lessons me={next}/>);
+    await render(<LessonsShell me={next}/>);
     expect(host.querySelector('[data-id="'+lesson.id+'"]')).toBeNull();expect(host.querySelector('[data-id="'+newRow.id+'"]')).not.toBeNull();
     expect(listCalls()).toHaveLength(1);expect(requestQuery(listCalls()[0]![0]).has('status')).toBe(false);
     expect(host.querySelector<HTMLSelectElement>('form select')?.value).toBe('');
@@ -147,7 +152,7 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
   it('packages_component_gate_prevents_client_call_without_subscription_read',async()=>{
     const spy=vi.spyOn(client,'listPackages'),f=backend();
     await render(<Packages me={without(me(),'subscriptions.read')} labels={subLabels.packages}/>);
-    expect(host.querySelector('[role=alert]')?.textContent).toBe('الصفحة مش متاحة لحسابك.');
+    expect(host.querySelector('[role=alert]')?.textContent).toContain('الصفحة مش متاحة لحسابك.');
     expect(spy).not.toHaveBeenCalled();expect(f).not.toHaveBeenCalled();
     // Positive control demonstrates the spy sees the actual imported client binding.
     await render(null);const actor=me();await render(<Packages me={actor} labels={subLabels.packages}/>);
@@ -159,32 +164,32 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
     const spy=vi.spyOn(client,'listLessons'),slow=deferred<Response>();
     const f=vi.fn(async(url:string,_init?:RequestInit)=>urlPath(url)==='/api/teachers/me'?slow.promise:fakeBackend(url));
     vi.stubGlobal('fetch',f);
-    const actor=me('teacher');await render(<Lessons me={actor}/>);
+    const actor=me('teacher');await render(<LessonsShell me={actor}/>);
     expect(f.mock.calls.filter(([url])=>urlPath(url)==='/api/teachers/me')).toHaveLength(1);
     expect(spy).not.toHaveBeenCalled();expect(f.mock.calls.filter(([url])=>urlPath(url)==='/api/lessons')).toHaveLength(0);
     await act(async()=>slow.resolve(response({teacher:own,availability:[]})));
     expect(spy).toHaveBeenCalledTimes(1);
-    expect(spy).toHaveBeenCalledWith(actor,expect.objectContaining({limit:100}),own,expect.any(AbortSignal));
+    expect(spy).toHaveBeenCalledWith(actor,expect.objectContaining({limit:100}),own,expect.any(AbortSignal),undefined,true); // الأحدث الأول (7 ديسمبر)
     expect(host.querySelector('[data-id="'+lesson.id+'"],[title="'+lesson.id+'"]')).not.toBeNull();
   });
 
   it('lessons_component_own_teacher_gate_never_calls_profile_loader_for_all_scope',async()=>{
     const spy=vi.spyOn(client,'ownLessonTeacher'),f=backend();
-    await render(<Lessons me={me()}/>);
+    await render(<LessonsShell me={me()}/>);
     expect(host.querySelector('[data-id="'+lesson.id+'"],[title="'+lesson.id+'"]')).not.toBeNull();expect(spy).not.toHaveBeenCalled();
     expect(f.mock.calls.filter(([url])=>urlPath(url)==='/api/teachers/me')).toHaveLength(0);
-    await render(null);const actor=me('teacher');await render(<Lessons me={actor}/>);
+    await render(null);const actor=me('teacher');await render(<LessonsShell me={actor}/>);
     expect(spy).toHaveBeenCalledTimes(1);expect(spy).toHaveBeenCalledWith(actor,expect.any(AbortSignal));
     expect(host.querySelector('[data-id="'+lesson.id+'"],[title="'+lesson.id+'"]')).not.toBeNull();
   });
 
   it('subscription_detail_family_component_gate_prevents_client_call_without_family_read',async()=>{
     const spy=vi.spyOn(client,'familyNames'),f=backend();
-    await render(<Subscriptions me={without(me(),'families.read')}/>);
+    await render(<SubscriptionsShell me={without(me(),'families.read')}/>);
     await click(sub.id);expect(host.textContent).toContain('تفاصيل الاشتراك');
     expect(spy).not.toHaveBeenCalled();
     expect(f.mock.calls.filter(([url])=>urlPath(url).startsWith('/api/families/'))).toHaveLength(0);
-    await render(null);const actor=me();await render(<Subscriptions me={actor}/>);await click(sub.id);
+    await render(null);const actor=me();await render(<SubscriptionsShell me={actor}/>);await click(sub.id);
     expect(spy).toHaveBeenCalledTimes(1);expect(spy).toHaveBeenCalledWith(actor,sub.family_id,expect.any(AbortSignal));
     expect(host.textContent).toContain(family.children[0]!.name);
   });

@@ -99,7 +99,7 @@ describe('pipeline sales guards',()=>{
     postAck=ack({history_id:'fictional-wrong'});await expect(moveCard(me('sales'),card(),moveBody(card(),'qualified','','')!,signal())).rejects.toMatchObject({code:'internal'});
   });
   it('blocks_move_for_anonymized_card',async()=>{
-    detail=family(true);await render('sales');await click('نقل بطاقة الأسرة');expect(host.textContent).toContain('بطاقة الأسرة غير متاح للتعديل');
+    detail=family(true);await render('sales');await click('نقل بطاقة الأسرة');expect(host.textContent).toContain('مينفعش تنقل بطاقة الأسرة دي بحسابك أو بحالتها الحالية.');
     expect(button('تأكيد النقل')?.disabled).toBe(true);expect(host.querySelector('fieldset')?.disabled).toBe(true);expect(posts()).toHaveLength(0);
   });
   it('uses_only_catalog_reasons_for_terminal_move',async()=>{
@@ -119,7 +119,7 @@ describe('pipeline sales guards',()=>{
     serverFailure=true;await render('sales');await click('نقل بطاقة الأسرة');await choose('qualified');await click('تأكيد النقل');
     expect(posts()).toHaveLength(1);expect(button('نقل بطاقة الأسرة')?.disabled).toBe(true);expect(button('تحديث اللوحة')?.disabled).toBe(true);
     expect(requests('GET','/api/pipeline/board')).toHaveLength(1);
-    await click('مراجعة اللوحة من النظام');expect(requests('GET','/api/pipeline/board')).toHaveLength(2);
+    await click('مراجعة اللوحة من السيستم');expect(requests('GET','/api/pipeline/board')).toHaveLength(2);
     expect(posts()).toHaveLength(1);expect(button('نقل بطاقة الأسرة')?.disabled).toBe(false);
   });
   it('refreshes_after_conflict_without_replay',async()=>{
@@ -134,5 +134,57 @@ describe('pipeline sales guards',()=>{
     const calls=requests('GET','/api/pipeline/board');expect(calls).toHaveLength(2);
     const q=new URL(String(calls[1][0]),'https://example.invalid').searchParams;expect(q.get('stage')).toBe('new_conversation');expect(q.get('cursor')).toBe(cursor);
     expect(host.textContent).toContain('أسرة ثانية');expect(host.textContent).toContain('أسرة تجريبية');expect(button('عرض المزيد')).toBeUndefined();
+  });
+
+  // 8 ديسمبر 2026: نافذة نقل البطاقة خطوة جوه الشاشة، فبيدخل الهيستوري؛ الرجوع بيقفلها واللوحة بتفضل.
+  it('move dialog closes on back and keeps the board', async () => {
+    const realPush = window.history.pushState.bind(window.history), pushes: string[] = [];
+    window.history.pushState = ((s: unknown, t: string, u?: string | URL | null) => { pushes.push(String(u)); return realPush(s as never, t, u); }) as typeof window.history.pushState;
+    try {
+      await render('sales'); await click('نقل بطاقة الأسرة');
+      expect(pushes).toHaveLength(1);
+      await act(async () => { window.dispatchEvent(new PopStateEvent('popstate', { state: null })); });
+      expect(pushes).toHaveLength(1);
+      expect(host.textContent).not.toContain('تأكيد النقل');
+    } finally { window.history.pushState = realPush; }
+  });
+  // ٨ ديسمبر ٢٠٢٦: الحارس على الرجوع اليدوي لازم يفضل شغّال بعد إصلاح مسار النجاح —
+  // تعديل غير محفوظ في حوار النقل: الرجوع بيسأل، والحوار مايتقفلش، ومفيش أي نقل بيتبعت.
+  it('back_with_unsaved_move_edit_asks_and_still_blocks', async () => {
+    const realPush = window.history.pushState.bind(window.history), pushes: string[] = [];
+    window.history.pushState = ((s: unknown, t: string, u?: string | URL | null) => { pushes.push(String(u)); return realPush(s as never, t, u); }) as typeof window.history.pushState;
+    try {
+      await render('sales'); await click('نقل بطاقة الأسرة'); await choose('qualified');
+      expect(pushes).toHaveLength(1);
+      await act(async () => { window.dispatchEvent(new PopStateEvent('popstate', { state: null })); });
+      expect(pushes).toHaveLength(2);
+      expect(host.textContent).toContain('فيه تعديل مش محفوظ');
+      expect(button('تأكيد النقل')).toBeDefined();
+      expect(posts()).toHaveLength(0);
+    } finally { window.history.pushState = realPush; }
+  });
+  // ٨ ديسمبر ٢٠٢٦: الإغلاق بالزر في الشاشة دي كان مكسور — الحوار بيتعرض من `selected`، و`closePanel()`
+  // مش بتنادي `onClose`. التستين دول كانوا حمر قبل الإصلاح وأخضر بعده.
+  it('cancel_button_closes_move_dialog', async () => {
+    await render('sales'); await click('نقل بطاقة الأسرة');
+    expect(button('تأكيد النقل')).toBeDefined();
+    await click('إلغاء النقل');
+    expect(button('تأكيد النقل')).toBeUndefined();
+    expect(posts()).toHaveLength(0);
+  });
+  it('discard_confirm_closes_move_dialog_after_back', async () => {
+    await render('sales'); await click('نقل بطاقة الأسرة'); await choose('qualified');
+    await act(async () => { window.dispatchEvent(new PopStateEvent('popstate', { state: null })); });
+    expect(host.textContent).toContain('فيه تعديل مش محفوظ');
+    await click('سيب التعديل');
+    expect(button('تأكيد النقل')).toBeUndefined();
+    expect(posts()).toHaveLength(0);
+  });
+  // ٨ ديسمبر ٢٠٢٦: زرار «قفل السجل» كان مكسور بنفس علّة الإلغاء (مقاس: أحمر قبل الإصلاح).
+  it('history_close_button_closes_panel', async () => {
+    await render('sales'); await click('السجل');
+    expect(host.textContent).toContain('سجل المراحل');
+    await click('قفل السجل');
+    expect(host.textContent).not.toContain('سجل المراحل');
   });
 });

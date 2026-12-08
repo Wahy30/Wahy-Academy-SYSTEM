@@ -24,7 +24,7 @@ export function firstNativeCurrencyPayments(first:readonly FirstPaymentFact[]):F
   }
   return [...roots.values()].filter(r=>!r.ambiguous).map(r=>r.payment);
 }
-const conflict=(message:string):never=>{throw new ApiError('conflict',message);};
+const conflict=(message:string):never=>{throw new ApiError('conflict',message,'report_data_inconsistent');};
 function cutoff(iso:string):[string,string]{
   const at=new Date(iso);
   if(typeof iso!=='string'||!Number.isFinite(at.getTime())||at.toISOString()!==iso||!/^\d{4}-/.test(iso))throw new ApiError('validation','cutoff must be a valid UTC ISO instant');
@@ -56,7 +56,7 @@ function checkRoot(row:{family_root_id:string;currency:Currency}){
 }
 export async function firstQualifyingPayments(db:D1Database,cutoffIso:string):Promise<FirstPaymentFact[]>{
   const {results}=await db.prepare(firstSql).bind(...cutoff(cutoffIso)).all<FirstPaymentFact>();
-  for(const r of results){checkRoot(r);if(!Number.isSafeInteger(r.amount_minor)||r.amount_minor<1)conflict('المبلغ خارج النطاق');}
+  for(const r of results){checkRoot(r);if(!Number.isSafeInteger(r.amount_minor)||r.amount_minor<1)conflict('report amount exceeds safe range');}
   return results;
 }
 // Include original receipt cash even if later corrected: the posted correction offsets it once.
@@ -89,8 +89,8 @@ export async function netCashByRootFamily(db:D1Database,cutoffIso:string):Promis
     const {results}=await db.prepare(netSql).bind(...params,JSON.stringify(CASH_ACCOUNT_CODES)).all<Omit<NetCashFact,'net_cash_minor'>&{net_cash_minor:string}>();
     return results.map(r=>{
       checkRoot(r);const value=Number(r.net_cash_minor);
-      if(!/^-?\d+$/.test(r.net_cash_minor)||!Number.isSafeInteger(value))return conflict('المبلغ خارج النطاق');
+      if(!/^-?\d+$/.test(r.net_cash_minor)||!Number.isSafeInteger(value))return conflict('report amount exceeds safe range');
       return {...r,net_cash_minor:value===0?0:value};
     });
-  }catch(e){if(/integer overflow/i.test(String(e)))return conflict('المبلغ خارج النطاق');throw e;}
+  }catch(e){if(/integer overflow/i.test(String(e)))return conflict('report amount exceeds safe range');throw e;}
 }

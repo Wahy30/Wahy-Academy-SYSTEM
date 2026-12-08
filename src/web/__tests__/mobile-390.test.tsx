@@ -9,9 +9,10 @@ import entry from '../../../index.html?raw';
 import { me, own, family, stamp, start, side, response } from '../../modules/subscriptions/ui/__tests__/fixtures';
 import type { FamilySummary } from '../../modules/families/ui/client';
 import type { Trial } from '../../modules/trials/ui/validation';
+import { menuItem } from './shell-nav';
 
 // Vitest 4.1.12 disables CSS imports by default, including .css?raw. Read the real file in this Node-backed test.
-const css=readFileSync(new NodeURL('../styles.css',import.meta.url),'utf8');
+const css=readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../list/list.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../control-panel.css', import.meta.url), 'utf8');
 const width=390;
 const sample:FamilySummary={...family,source_key:'website',stage_key:'new_conversation',priority:null,next_step:'Fake followup',next_step_at:stamp,timezone:null,updated_at:stamp,primary_phone:'+12025550101',out_of_market:false,contact_opt_out:false,ads_opt_out:false};
 const end=new Date(Date.parse(start)+30*60_000).toISOString();
@@ -35,7 +36,7 @@ function declaration(rules:CSSStyleRule[],selector:string,property:string){
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 it.each([
-  ['الأسر والعملاء','الأسر'],
+  ['الأسر','الأسر'],
   ['التجارب','قائمة التجارب'],
   ['المدرسين','قائمة المدرسين'],
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -63,7 +64,7 @@ it.each([
   }));
   try{
     await act(async()=>root.render(<App/>));
-    const button=Array.from(host.querySelectorAll<HTMLButtonElement>('nav button')).find(b=>b.textContent===nav);
+    const button=await menuItem(host, nav, act);
     expect(button).toBeDefined();await act(async()=>button!.click());
     const table=Array.from(host.querySelectorAll('table')).find(t=>t.getAttribute('aria-label')===label);
     expect(table).toBeDefined();expect(table!.closest('[dir="rtl"]')).toBe(document.documentElement);
@@ -75,13 +76,21 @@ it.each([
     expect(declaration(base,'.screen-table-scroll table','min-width')).toBe('36rem');
     // At 16px/rem the desktop minimum is 576px. The opted-in mobile rule must override it.
     expect(wrap.classList.contains('mobile-cards')).toBe(true);
-    const rules=mobileRules(style.sheet!),prefix='.screen-table-scroll.mobile-cards';
+    const rules=mobileRules(style.sheet!),prefix='.screen-table-scroll:not(.no-cards)';
     expect(declaration(rules,prefix+' table','min-width')).toBe('0');
     expect(declaration(rules,prefix+' table','width')).toBe('100%');
     expect(declaration(rules,prefix+' tbody','grid-template-columns')).toBe('minmax(0, 1fr)');
     expect(declaration(rules,prefix+' tbody tr','display')).toBe('grid');
     expect(declaration(rules,prefix+' tbody tr','grid-template-columns')).toBe('minmax(0, 1fr)');
-    expect(declaration(rules,prefix+' td','overflow-wrap')).toBe('anywhere');
+    // قرار 8 ديسمبر 2026: وش الكارت سطر واحد لكل حقل — القيمة بتتقصّ بـellipsis بدل ما تلفّ سطرين.
+    const cardCell=prefix+' td:not(.lv-more):not(:has(.row-menu))';
+    expect(declaration(rules,cardCell,'white-space')).toBe('nowrap');
+    expect(declaration(rules,cardCell,'text-overflow')).toBe('ellipsis');
+    expect(declaration(rules,cardCell,'overflow')).toBe('hidden');
+    // خلية منيو الصف مستثناة من القصّ، والپانل بيرسم فوق الخلايا اللي بعدها.
+    expect(declaration(rules,prefix+' td:has(.row-menu)','z-index')).toBe('5');
+    // وجوه «تفاصيل» بيلفّ عادي: القيمة الكاملة لازم تبان لما تتفتح.
+    expect(declaration(rules,'.lv-more dd','overflow-wrap')).toBe('anywhere');
     expect(declaration(rules,prefix,'overflow-x')).toBe('visible');
     const headers=Array.from(table!.querySelectorAll('thead th'),th=>th.textContent);
     const rows=Array.from(table!.querySelectorAll('tbody tr'));expect(rows).toHaveLength(2);
@@ -89,10 +98,11 @@ it.each([
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     if(nav==='المهام'){
       expect(declaration(base,'.task-workspace','overflow-wrap')).toBe('anywhere');
-      expect(declaration(base,'.task-workspace button','min-height')).toBe('44px');
+      // الارتفاع بقى من القاعدة المشتركة (main button في بلوك الموبايل) مش من قاعدة الشاشة
+      expect(declaration(rules,'main button','min-height')).toBe('44px');
       expect(declaration(base,'.task-workspace input','min-width')).toBe('0');
       expect(declaration(rules,'.task-workspace .sales-fields','grid-template-columns')).toBe('minmax(0,1fr)');
-      const create=Array.from(host.querySelectorAll('button')).find(b=>b.textContent==='مهمة جديدة');
+      const create=Array.from(host.querySelectorAll('button')).find(b=>b.textContent==='إضافة مهمة');
       expect(create).toBeDefined();
       await act(async()=>create!.click());
       const form=host.querySelector('form[aria-label="إنشاء مهمة"]');

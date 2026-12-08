@@ -1,0 +1,19 @@
+/* شكل واحد لكل زراير الإجراءات في السيستم (ActionButton). */
+.wahy-action { min-height: var(--control-min-h, 36px); padding: .35rem .9rem; border-radius: 6px; font-weight: 600; white-space: nowrap; cursor: pointer; border: 1px solid var(--border-strong); background: var(--surface); color: var(--ink, var(--c-text-strong)); }
+.wahy-action-primary { background: var(--brand); border-color: var(--brand); color: var(--c-on-primary); }
+.wahy-action-danger { color: var(--danger, var(--c-critical-text)); border-color: currentColor; }
+.wahy-action-utility { border-color: transparent; background: transparent; color: var(--brand); padding-inline: .5rem; box-shadow: none; }
+.wahy-action:disabled { opacity: .55; cursor: not-allowed; }
+
+/* نص للقارئ الصوتي بس: السبب اللي بيتخفي بصريًا (reasonVisible=false) بيفضل موصول بالزرار بـaria-describedby. */
+.reasoned-button .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* TEMP — data-shape="legacy" (قرار المالك ٨ ديسمبر ٢٠٢٦): الزرار بيفضل بشكل الشاشة الحالي بالحرف
+   (كلاس الشاشة + قاعدة button الأساسية)، والكومبوننت بيملك السلوك بس: التعطيل، السبب، الإخفاء.
+   شرط الشيل: قرار توحيد شكل الزراير — ساعتها الفرع بيتشال من ActionButton والزراير تاخد .wahy-action.
+   مقيس بالبكسل: PSNR = inf قبل/بعد في الأربع حالات (بدون كلاس · primary-action · link · billing-secondary). */
+.wahy-action-legacy { /* فاضي بقصد: الشكل جاي من كلاس الشاشة */ }
+
+/* في legacy الغلاف مش جزء من الشكل: من غير display:contents الزرار بيتحوّل من عنصر شبكة/صف
+   لعنصر جوه span، فيتغيّر مكانه — مقيس: PSNR 21.7 و34.5 على زرارين «link» جوه شبكة الشات. */
+.reasoned-button:has(> .wahy-action-legacy) { display: contents; }

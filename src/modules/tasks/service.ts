@@ -91,40 +91,82 @@ export async function createTask(db: D1Database, tx: HandlerTx, t: NewTask, now:
   return true;
 }
 
+/**
+ * معرّفات المهام المتأثرة قبل التحديث (قرار ٨ ديسمبر ٢٠٢٦): كل سطر سجل لازم يشاور على مهمة
+ * موجودة فعلًا. التحديث نفسه لسه مقيد بـ`status='open'`، فالسطر بيعكس تغيير حصل فعلًا.
+ */
+async function affectedOpenTasks(db: D1Database, where: string, ...params: unknown[]): Promise<{ id: string; family_id: string | null }[]> {
+  const r = await db.prepare(`SELECT id, family_id FROM tasks WHERE status = 'open' AND deleted_at IS NULL AND ${where}`)
+    .bind(...params).all<{ id: string; family_id: string | null }>();
+  return r.results ?? [];
+}
+
+/**
+ * كنس الأسرة جوّه نفس الـbatch (قرار ٨ ديسمبر ٢٠٢٦ — الطريق أ): مهمة اتخلقت في نفس دفعة
+ * الأحداث مش باينة للقراءة اللي قبل الـbatch، فالتحديث بالمفاتيح لازم يشتغل جوّه الـbatch
+ * كمان. سطر واحد على كل أسرة بعدد المهام اللي كانت باينة قبل الـbatch، والكنس مقيّد بحالة
+ * `open` فمبيغيّرش مهمة اتقفلت خلاص.
+ */
+function sweepFamilyBatch(tx: HandlerTx, rows: readonly { family_id: string | null }[], where: string, param: unknown, at: string, status: 'done' | 'cancelled', reason: string): void {
+  const counts = new Map<string, number>();
+  for (const r of rows) if (r.family_id) counts.set(r.family_id, (counts.get(r.family_id) ?? 0) + 1);
+  for (const [familyId, count] of counts) {
+    tx.run(
+      `UPDATE tasks SET status = ?3, updated_at = ?4 WHERE status = 'open' AND deleted_at IS NULL AND family_id = ?2 AND ${where}`,
+      [param, familyId, status, at],
+      { entity: 'families', entityId: familyId, action: status === 'done' ? 'tasks_completed' : 'tasks_cancelled', after: { status, count }, reason },
+    );
+  }
+}
+
 /** المهام المفتوحة بالـ dedupe keys دي اتعملت فعلًا (مثلًا الأسرة دخلت الجروب، العرض اتبعت) ← done. idempotent. */
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-export function completeOpenTasks(tx: HandlerTx, keys: readonly string[], reason: string, now: Date, taskId?: string): void {
+export async function completeOpenTasks(db: D1Database, tx: HandlerTx, keys: readonly string[], reason: string, now: Date, taskId?: string): Promise<void> {
   if (!keys.length && !taskId) return;
-  const predicate = taskId ? 'id = ?1' : 'dedupe_key IN (SELECT value FROM json_each(?1))';
-  tx.run(
-    `UPDATE tasks SET status = 'done', updated_at = ?2 WHERE status = 'open' AND deleted_at IS NULL AND ${predicate}`,
-    [taskId ?? JSON.stringify(keys), now.toISOString()],
-    taskId ? { entity:'tasks', entityId:taskId, action:'complete', before:{status:'open'}, after:{status:'done',reason} }
-      : { entity: 'tasks', entityId: keys[0]!, action: 'complete', after: { dedupe_keys: keys, reason } },
-  );
+  const where = taskId ? 'id = ?1' : 'dedupe_key IN (SELECT value FROM json_each(?1))';
+  const arg = taskId ?? JSON.stringify(keys);
+  const rows = await affectedOpenTasks(db, where, arg);
+  const at = now.toISOString();
+  for (const r of rows) {
+    tx.run("UPDATE tasks SET status = 'done', updated_at = ?2 WHERE id = ?1 AND status = 'open'", [r.id, at],
+      { entity: 'tasks', entityId: r.id, action: 'complete', before: { status: 'open' }, after: { status: 'done', reason } });
+  }
+  sweepFamilyBatch(tx, rows, where, arg, at, 'done', reason);
 }
 
 /** إلغاء المهام المفتوحة بالـ dedupe keys دي (مثلًا تذكيرات تجربة اتأجلت). idempotent. */
-export function cancelOpenTasks(tx: HandlerTx, keys: readonly string[], reason: string, now: Date): void {
+export async function cancelOpenTasks(db: D1Database, tx: HandlerTx, keys: readonly string[], reason: string, now: Date): Promise<void> {
   if (!keys.length) return;
-  tx.run(
-    `UPDATE tasks SET status = 'cancelled', updated_at = ?2 WHERE status = 'open' AND deleted_at IS NULL AND dedupe_key IN (SELECT value FROM json_each(?1))`,
-    [JSON.stringify(keys), now.toISOString()],
-    { entity: 'tasks', entityId: keys[0]!, action: 'cancel', after: { dedupe_keys: keys, reason } },
-  );
+  const where = 'dedupe_key IN (SELECT value FROM json_each(?1))';
+  const arg = JSON.stringify(keys);
+  const rows = await affectedOpenTasks(db, where, arg);
+  const at = now.toISOString();
+  for (const r of rows) {
+    tx.run("UPDATE tasks SET status = 'cancelled', updated_at = ?2 WHERE id = ?1 AND status = 'open'", [r.id, at],
+      { entity: 'tasks', entityId: r.id, action: 'cancel', before: { status: 'open' }, after: { status: 'cancelled', reason } });
+  }
+  sweepFamilyBatch(tx, rows, where, arg, at, 'cancelled', reason);
 }
 
 /**
  * الأسرة طلبت opt-out ← مهام التواصل المفتوحة عليها (وعلى الكروت اللي اتدمجت فيها) بتتلغي. idempotent.
  * شرط الـ commit: الأسرة لسه opt-out (لو رجعت في نفس اللحظة الـ batch بيترفض والحدث بيتعاد على الحالة الحالية).
  */
-export function cancelContactTasks(tx: HandlerTx, familyId: string, now: Date): void {
+export async function cancelContactTasks(db: D1Database, tx: HandlerTx, familyId: string, now: Date): Promise<void> {
   tx.assert('SELECT 1 FROM families WHERE id = ?1 AND contact_opt_out = 1', [familyId]);
+  const types = JSON.stringify(CONTACT_TASK_TYPES);
+  const scope = `family_id IN ${FAMILY_AND_MERGED_SQL} AND type_key IN (SELECT value FROM json_each(?3))`;
+  const rows = await affectedOpenTasks(db, scope, familyId, now.toISOString(), types);
+  const at = now.toISOString();
+  for (const r of rows) {
+    tx.run("UPDATE tasks SET status = 'cancelled', updated_at = ?2 WHERE id = ?1 AND status = 'open'", [r.id, at],
+      { entity: 'tasks', entityId: r.id, action: 'cancel', before: { status: 'open' }, after: { status: 'cancelled', reason: 'contact_opt_out' } });
+  }
+  // تحديث واحد على نطاق الأسرة جوّه الـbatch (بيلحق المهام اللي اتخلقت في نفس الدفعة) + سطر الأسرة بالعدد
   tx.run(
-    `UPDATE tasks SET status = 'cancelled', updated_at = ?2 WHERE status = 'open' AND deleted_at IS NULL AND family_id IN ${FAMILY_AND_MERGED_SQL}
-       AND type_key IN (SELECT value FROM json_each(?3))`,
-    [familyId, now.toISOString(), JSON.stringify(CONTACT_TASK_TYPES)],
-    { entity: 'tasks', entityId: familyId, action: 'cancel', after: { family_id: familyId, reason: 'contact_opt_out', types: CONTACT_TASK_TYPES } },
+    `UPDATE tasks SET status = 'cancelled', updated_at = ?2 WHERE status = 'open' AND deleted_at IS NULL AND ${scope}`,
+    [familyId, at, types],
+    { entity: 'families', entityId: familyId, action: 'tasks_cancelled', after: { status: 'cancelled', count: rows.length }, reason: 'contact_opt_out' },
   );
 }
 

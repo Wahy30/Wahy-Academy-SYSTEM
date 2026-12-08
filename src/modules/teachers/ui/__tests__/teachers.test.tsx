@@ -29,8 +29,13 @@ describe('teachers screen',()=>{
   });
   afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.restoreAllMocks();vi.unstubAllGlobals();});
   const button=(name:string)=>Array.from(host.querySelectorAll('button')).find(b=>b.textContent===name);
-  async function click(name:string){const b=button(name);expect(b).toBeDefined();await act(async()=>b!.click());}
-  async function render(role:Role){await act(async()=>root.render(<Teachers me={me(role)}/>));}
+  async function click(name:string){const b=button(name);expect(b).toBeDefined();await act(async()=>b!.click());await rerender();}
+  // م٤: الشاشة بقت بتاخد حالتها من المسار، فالتست بيمثّل الشل: بيمسك السجل الحالي ويعيد الرندر بعده.
+  let rec: string | undefined; let currentRole: Role;
+  const el = (role: Role) => <Teachers me={me(role)} record={rec} onOpen={(id) => { rec = id; }} onCreate={() => { rec = 'new'; }} onBack={() => { rec = undefined; }} />;
+  async function rerender() { await act(async () => root.render(el(currentRole))); }
+  async function render(role:Role){currentRole=role;rec=undefined;await rerender();}
+  it('preserves one responsive list table, headings and cell labels',async()=>{await render('sales');const tables=[...host.querySelectorAll('table[aria-label="قائمة المدرسين"]')];expect(tables).toHaveLength(1);const table=tables[0]!;expect(table.parentElement?.classList.contains('mobile-cards')).toBe(true);const heads=[...table.querySelectorAll('th')].map(th=>th.textContent);expect(heads).toEqual(['المدرس','المواد','الحالة','الملف']);expect(table.querySelectorAll('tbody tr').length).toBeGreaterThan(0);for(const row of table.querySelectorAll('tbody tr'))expect([...row.querySelectorAll('td')].map(td=>td.getAttribute('data-label'))).toEqual(heads);});
   it('renders_configured_teacher_subject_labels',async()=>{await render('sales');expect(host.textContent).toContain('مادة مخصصة تجريبية');expect(host.textContent).not.toContain('tajweed');});
   it('renders_configured_suspend_reason_labels',async()=>{await render('owner');await click('فتح الملف');await click('تعليق الطوارئ');expect(host.textContent).toContain('سبب مخصص تجريبي');});
   it('does_not_fetch_payroll_from_teacher_screens',async()=>{await render('owner');await click('فتح الملف');expect(transport.mock.calls.some(c=>c[0].includes('/rates'))).toBe(false);expect(host.textContent).toContain(teacher.name);});

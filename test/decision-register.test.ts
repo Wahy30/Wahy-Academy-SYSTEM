@@ -6,12 +6,12 @@ import register from '../docs/DECISIONS.md?raw';
 // Lazy raw imports only enumerate filenames, without executing other test suites.
 const testPaths=Object.keys(import.meta.glob('./*.test.ts',{query:'?raw',import:'default'})).map(p=>'test/'+p.slice(2));
 const entries=register.split(/\r?\n/).filter(line=>/^Q\d+\b/.test(line.trim())).map(line=>line.split('|').map(cell=>cell.trim()));
-const expected=Array.from({length:47},(_,i)=>'Q'+(i+1));
+const expected=Array.from({length:56},(_,i)=>'Q'+(i+1)); // Q56 اتضاف 8 ديسمبر (سجل القرارات) // Q48 شروط الدفع، Q49 دين تقني، Q50 تاريخ الإصدار، Q51 تغيير الاشتراك مقابل فاتورة قائمة، Q52 حذف الشاشات غير المستخدمة، Q53 قراءة المحاسب للدفتر، Q54 قراءة الشاتر للمبيعات على أسرها، Q55 المكونات العامة بمصدر واحد (5 ديسمبر)
 const statusAtom='(?:implemented|designed|planned|blocked-claude-code|needs-owner)(?: \\([^()]+\\))?';
 const statusPattern=new RegExp('^'+statusAtom+'(?:[,;] '+statusAtom+')*$');
 const escapeRegex=(s:string)=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 describe('central decision register',()=>{
-  it('contains exactly Q1 through Q47 once, with eight nonempty columns',()=>{
+  it('contains exactly Q1 through Q56 once, with eight nonempty columns',()=>{
     expect(entries.map(e=>e[0])).toEqual(expected);
     for(const row of entries){expect(row,row[0]).toHaveLength(8);expect(row.every(cell=>cell.length>0),row[0]).toBe(true);}
   });

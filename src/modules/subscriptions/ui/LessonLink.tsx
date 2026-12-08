@@ -1,4 +1,6 @@
-// رابط الحصة (0091 + 0092): زرار «ابدأ الدرس» للي بيشوف الرابط، وفورم الإضافة/التغيير/الشيل للي يقدر يسجل حضور الحصة (المدرس صاحبها، التنسيق، الإدارة).
+// رابط الحصة (0091 + 0092): زرار «ابدأ الحصة» للي بيشوف الرابط، وفورم الإضافة/التغيير/الشيل للي يقدر يسجل حضور الحصة (المدرس صاحبها، التنسيق، الإدارة).
+import { Panel, ActionButton, LOCAL_ACTION } from '../../../web/ui';
+import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import { useState, type FormEvent } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { validJoinUrl } from '../keys';
@@ -6,12 +8,12 @@ import { canAttendLesson } from './client';
 import type { Teacher } from '../../teachers/ui/client';
 import { parseLesson } from './validation';
 import type { Lesson } from './types';
-import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
+import { FilterInput } from '../../../web/control-panel/FilterControls';
 
 /** زرار بيفتح الرابط في تاب جديدة. بيظهر بس لحصة لسه scheduled وعليها رابط صحيح. */
 export function StartLessonButton({ lesson }: { lesson: Lesson }) {
   if (lesson.status !== 'scheduled' || !validJoinUrl(lesson.join_url)) return null;
-  return <a className="button primary-action start-lesson" href={lesson.join_url} target="_blank" rel="noopener noreferrer">ابدأ الدرس</a>;
+  return <a className="button primary-action start-lesson" href={lesson.join_url} target="_blank" rel="noopener noreferrer">ابدأ الحصة</a>;
 }
 
 export function LessonLinkForm({ me, lesson, own, locked, onUpdated }: { me: Me; lesson: Lesson; own: Teacher | null; locked: boolean; onUpdated: (l: Lesson) => void }) {
@@ -32,15 +34,16 @@ export function LessonLinkForm({ me, lesson, own, locked, onUpdated }: { me: Me;
     } catch (e) { setMsg({ ok: false, text: errorText(e) }); } finally { setBusy(false); }
   };
   const submit = (e: FormEvent) => { e.preventDefault(); if (!valid || !changed || clearsSaved || busy || locked) return; void save(trimmed || null); };
-  return <section className="card" aria-labelledby={`link-h-${lesson.id}`}>
+  return <Panel aria-labelledby={`link-h-${lesson.id}`}>
     <h3 id={`link-h-${lesson.id}`}>رابط الحصة</h3>
     <p className="hint">رابط الاجتماع (Zoom أو Google Meet مثلًا). لازم يبدأ بـ https://. المدرس صاحب الحصة والتنسيق والإدارة بس اللي بيشوفوه.{lesson.join_url_source === 'teacher' && ' الحصة دي بتستخدم رابط المدرس الافتراضي لحد ما تحط رابط خاص بيها.'}</p>
     <form noValidate className="screen-filters" onSubmit={submit}>
-      <label>الرابط<input dir="ltr" type="url" inputMode="url" value={value} maxLength={500} disabled={busy || locked} aria-invalid={!valid} placeholder="https://meet.google.com/..." onChange={(e) => setValue(e.target.value)} /></label>
-      <button type="submit" disabled={busy || locked || !valid || !changed || clearsSaved} {...reasonAttrs(reason, 'link-reason')}>{busy ? 'بيتحفظ…' : 'حفظ الرابط'}</button>
-      {ownLink && <button type="button" className="billing-secondary" disabled={busy || locked} onClick={() => void save(null)}>شيل الرابط</button>}
+      <FilterInput id={`link-input-${lesson.id}`} label="الرابط" dir="ltr" type="url" inputMode="url" value={value} maxLength={500} disabled={busy || locked} invalid={!valid} placeholder="https://meet.google.com/..." onChange={(v) => setValue(v)} />
+      {/* B8-05 (قاعدة 5 ديسمبر): رابط ناقص/غلط/مش متغيّر مانع يقدر المستخدم يصلحه — الزرار شغال والضغط يودّي على الخانة. */}
+      <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || locked) }} type="submit" onClick={(e) => { if (!valid || !changed || clearsSaved) { e.preventDefault(); document.getElementById(`link-input-${lesson.id}`)?.focus(); } }} {...reasonAttrs(reason, 'link-reason')} label={<>{busy ? 'جارٍ الحفظ…' : 'حفظ الرابط'}</>} />
+      {ownLink && <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label="شيل الرابط" action={{ visible: true, allowed: !(busy || locked) }} onClick={() => void save(null)} />}
     </form>
     {reason && <DisabledReason id="link-reason">{reason}</DisabledReason>}
     {msg && <p role={msg.ok ? 'status' : 'alert'} className="note">{msg.text}</p>}
-  </section>;
+  </Panel>;
 }

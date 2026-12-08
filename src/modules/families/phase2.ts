@@ -2,10 +2,11 @@
 // - أول رسالة من رقم جديد على respond.io ← كارت تلقائي (مصدر + خطوة جاية + مسؤول بالدور)، ورقم معروف ← الرسالة بتتربط بالكارت.
 // - اقتراح الأولوية من المساعد بيتكتب هنا (الكاتب الوحيد لـ families)، والموظف هو اللي بيأكده.
 // - طلب الترشيح (referral_asks) وموافقات آراء الأهالي (testimonial_consents).
-import { ApiError, type Authorization } from '../../contracts/api';
+import { ApiError, type ApiErrorReason, type Authorization } from '../../contracts/api';
 import type { EventHandler } from '../../contracts/module';
 import { readConfig } from '../../config/read';
 import { normalizedText } from '../../shared/text';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { ulid } from '../../shared/ulid';
 import { activeUserIdsByRole } from '../core/queries';
 import { getMessage } from '../conversations/queries';
@@ -13,8 +14,9 @@ import { queueFamily } from './create-ops';
 import { PRIORITIES, PRIORITY_REASON_LABELS, type PriorityReasonKey } from './keys';
 import { CANONICAL_FAMILY_SQL, familyIdByPhone, getFamilyScoped, isAnonymized, mergePath } from './queries';
 import type { Ctx } from './service';
+import { requireExpectedUpdatedAt } from '../../shared/expected-updated-at';
 
-const invalid = (m: string): never => { throw new ApiError('validation', m); };
+const invalid = (m: string, reason?: ApiErrorReason, field?: string): never => { throw new ApiError('validation', m, reason, field); };
 const SYSTEM_AUTH: Authorization = { principal: { kind: 'service', tokenId: 'respondio', scopes: [] }, permission: 'families.write', scope: 'all' };
 
 /** التوزيع بالدور: المبيعات النشطين، اللي اتسندله أقل كروت في آخر ٣٠ يوم ياخد الجديد. مفيش مبيعات ← الإدارة ثم المالك. */
@@ -108,9 +110,9 @@ export const onPrioritySuggested: EventHandler<'family.prioritySuggested'> = asy
 /** الموظف بيأكد الاقتراح (priority = المقترح) أو بيتجاهله — الاتنين بيمسحوا الاقتراح. */
 export async function decidePrioritySuggestion(ctx: Ctx, familyId: string, input: Record<string, unknown>) {
   if (input.decision !== 'accept' && input.decision !== 'dismiss') invalid('decision: accept / dismiss');
-  if (typeof input.expected_updated_at !== 'string') invalid('expected_updated_at required');
+  requireExpectedUpdatedAt(input.expected_updated_at);
   const f = await getFamilyScoped(ctx.db, ctx.auth, familyId);
-  if (!f.priority_suggested) throw new ApiError('conflict', 'no suggestion');
+  if (!f.priority_suggested) throw new ApiError('conflict', 'no suggestion', 'suggestion_not_found');
   const at = ctx.now.toISOString();
   const accept = input.decision === 'accept';
   ctx.tx.expect('families', f.id, input.expected_updated_at as string);
@@ -151,7 +153,7 @@ export async function listReferralAsks(ctx: Omit<Ctx, 'tx'>, familyId: string) {
 
 export async function recordReferralAsk(ctx: Ctx, familyId: string, input: Record<string, unknown>) {
   const f = await getFamilyScoped(ctx.db, ctx.auth, familyId);
-  if (!(await askAllowed(ctx.db, f.id, ctx.now))) throw new ApiError('conflict', 'referral ask not allowed now (cooldown, opt-out or closed card)');
+  if (!(await askAllowed(ctx.db, f.id, ctx.now))) throw new ApiError('conflict', 'referral ask not allowed now (cooldown, opt-out or closed card)', 'referral_ask_not_allowed');
   if (Object.keys(input).length) invalid('unexpected fields');
   const id = ulid(), at = ctx.now.toISOString();
   const by = ctx.auth.principal.kind === 'user' ? ctx.auth.principal.userId : null;
@@ -205,12 +207,12 @@ export async function availableTestimonials(db: D1Database, scope: unknown) {
 export async function recordConsent(ctx: Ctx, familyId: string, input: Record<string, unknown>) {
   if (Object.keys(input).some((k) => !['scope', 'includes_child_media', 'consent_given_at', 'method', 'evidence_ref', 'content_ref'].includes(k))) invalid('unexpected fields');
   const f = await getFamilyScoped(ctx.db, ctx.auth, familyId);
-  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized');
+  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized', 'record_gone');
   if (!(SCOPES as readonly unknown[]).includes(input.scope)) invalid('scope: ads / website / social');
   if (!(METHODS as readonly unknown[]).includes(input.method)) invalid('method: whatsapp / call / form');
   if (input.includes_child_media !== undefined && typeof input.includes_child_media !== 'boolean') invalid('includes_child_media must be true/false');
   const given = typeof input.consent_given_at === 'string' && !Number.isNaN(Date.parse(input.consent_given_at)) ? new Date(input.consent_given_at) : invalid('consent_given_at required');
-  if (given.getTime() > ctx.now.getTime() + 5 * 60_000) invalid('consent_given_at cannot be in the future');
+  if (given.getTime() > ctx.now.getTime() + 5 * 60_000) invalid(REASON_TEXT.consent_date_in_future, 'consent_date_in_future', 'consent_given_at');
   const evidence = normalizedText(input.evidence_ref, 'evidence_ref', 500, true, 'multiline');
   const content = normalizedText(input.content_ref, 'content_ref', 2000, false, 'multiline');
   const by = ctx.auth.principal.kind === 'user' ? ctx.auth.principal.userId : ctx.auth.principal.tokenId;
@@ -235,7 +237,7 @@ export async function withdrawConsent(ctx: Ctx, familyId: string, consentId: str
   const at = ctx.now.toISOString();
   const by = ctx.auth.principal.kind === 'user' ? ctx.auth.principal.userId : ctx.auth.principal.tokenId;
   ctx.tx.assert('SELECT 1 FROM testimonial_consents WHERE id = ?1 AND withdrawn_at IS NULL', [r.id]);
-  ctx.tx.run('UPDATE testimonial_consents SET withdrawn_at = ?2, withdrawn_by = ?3, updated_at = ?2 WHERE id = ?1', [r.id, at, by], { entity: 'testimonial_consents', entityId: r.id, action: 'withdraw' });
+  ctx.tx.run('UPDATE testimonial_consents SET withdrawn_at = ?2, withdrawn_by = ?3, updated_at = ?2 WHERE id = ?1', [r.id, at, by], { entity: 'testimonial_consents', entityId: r.id, action: 'withdraw', before: { withdrawn_at: null, scope: r.scope }, after: { withdrawn_at: at, withdrawn_by: by, scope: r.scope } });
   ctx.tx.emit('consent.testimonialWithdrawn', { familyId: f.id, consentId: r.id, scope: r.scope });
   await ctx.tx.commit();
   return { id: r.id, withdrawn_at: at };

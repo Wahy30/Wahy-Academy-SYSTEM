@@ -1,4 +1,5 @@
 import { act } from 'react';
+import { clearResourceCache } from '../../../../web/resource-cache';
 import { expectArabicControlNames } from '../../../../web/__tests__/arabic-control-names';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,11 +8,14 @@ import type { Me, Role } from '../../../../web/api';
 import { cairoDateTimeInput } from '../../../../web/format';
 import type { Label } from '../../../../web/labels';
 import { Families } from '../Families';
-import { buildFamilyBody, familyDraft } from '../FamilyForm';
+import { PanelHost } from '../../../../web/shell/ControlPanel';
+import { pickDay } from '../../../../web/__tests__/date-picker-helpers';
+import { buildFamilyBody, contactRowErrors, familyDraft } from '../FamilyForm';
 import { childChange, childDraft } from '../FamilyChildren';
 import { contactChange, contactDraft, removeContactChange } from '../FamilyContacts';
 import { answerChange } from '../FamilyQualification';
 import { assignmentAllowed, changeFamily, getFamily, listFamilies, lookupPhone, staffList, type Contact, type Family, type FamilyCard, type FamilyLabels, type Staff } from '../client';
+import { fieldByLabel } from '../../../../web/__tests__/helpers/field';
 
 const self='fictional-staff', other='fictional-other-staff', id='fictional-family', stamp='2026-01-01T12:00:00.000Z', phone='+12025550101', hidden='FICTIONAL_PRIVATE_SENTINEL';
 const me=(role:Role):Me=>({user:{id:self,name:'موظف تجريبي',username:'fictional',role,totp_enabled:true,mfa_required:false},permissions:Object.keys(ROLE_GRANTS[role])});
@@ -44,24 +48,52 @@ describe('families sales guards',()=>{
     });vi.stubGlobal('fetch',transport);
   });
   afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.restoreAllMocks();vi.unstubAllGlobals();});
-  const render=async(role:Role,initialId?:string)=>{await act(async()=>root.render(<Families me={me(role)} initialId={initialId}/>));};
+  // شريط التحكم بقى في الكور: البحث والفلاتر والندّافة بتترندر من PanelHost، فالصفحة لوحدها مش كفاية.
+  // م٤: الحالة من المسار — التست بيمثّل الشل (سجل/تاب/رجوع).
+  let rec: string | undefined; let lostTab = false; let currentRole: Role;
+  const el = (role: Role) => <PanelHost page="families" args={{}} onNavigate={()=>{}}><Families me={me(role)} record={rec} lost={lostTab} onOpen={(id) => { rec = id; lostTab = false; }} onCreate={() => { rec = 'new'; lostTab = false; }} onLost={() => { lostTab = true; }} onBack={() => { rec = undefined; lostTab = false; }} /></PanelHost>;
+  async function rerender(){await act(async()=>root.render(el(currentRole)));}
+  const render=async(role:Role,initialId?:string)=>{currentRole=role;rec=initialId;lostTab=false;await rerender();};
   const button=(name:string)=>[...host.querySelectorAll('button')].find(b=>b.textContent===name);
-  const click=async(name:string)=>{const b=button(name);expect(b).toBeDefined();await act(async()=>b!.click());};
+  // بنعيد الرندر بس لو الضغطة غيّرت المسار (سجل/تاب) — زي الشل.
+  const click=async(name:string)=>{const b=button(name);expect(b).toBeDefined();const r0=rec,t0=lostTab;await act(async()=>b!.click());if(rec!==r0||lostTab!==t0)await rerender();};
   const requests=(method:string,path:string)=>transport.mock.calls.filter(c=>c[1]?.method===method&&new URL(String(c[0]),'https://example.invalid').pathname===path);
   async function input(name:string,value:string){
-    const labelEl=[...host.querySelectorAll('label')].find(l=>l.textContent?.startsWith(name));
-    const el=labelEl?.querySelector<HTMLInputElement|HTMLSelectElement>('input,select');expect(el).toBeDefined();
+    // رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: حقل التاريخ/الوقت بقى PICKER — بنفتح التقويم ونختار اليوم وبعدها الوقت.
+    const trig=[...host.querySelectorAll<HTMLButtonElement>('button[data-date-field]')].find(b=>(b.getAttribute('aria-label')??'')===name||(b.closest('label')?.textContent??'').includes(name));
+    if(trig&&/^\d{4}-\d{2}-\d{2}/.test(value)){await pickDay(host,trig,value.slice(0,10));const t=trig.closest('.date-field')?.querySelector<HTMLInputElement>('input[type="time"]');if(t&&value.length>=16)await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(t,value.slice(11,16));t.dispatchEvent(new Event('input',{bubbles:true}));});return;}
+    const el=fieldByLabel<HTMLInputElement|HTMLSelectElement>(host,name,'input,select');expect(el).toBeDefined();
     await act(async()=>{
       if(el instanceof HTMLSelectElement){el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));}
       else if(el instanceof HTMLInputElement){Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(el,value);el.dispatchEvent(new Event('input',{bubbles:true}));}
     });
   }
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // (٢) ٨ ديسمبر ٢٠٢٦: أسرة مش موجودة كانت بتطلع تنبيهين متطابقين — واحد لقراءة الأسرة، وواحد لكشف الحساب
+  // اللي كان بيترندر بره أي حارس. السبب: كارت لسجل مش موجود. الحل: الكارت ما يترندرش لو قراءة الأسرة فشلت.
+  it('أسرة مش موجودة: تنبيه واحد بس وكارت الكشف مش موجود',async()=>{
+    const gone={error:{code:'not_found',message:'fictional-private-note',reason:'record_gone'}};
+    vi.stubGlobal('fetch',vi.fn(async(url:string)=>{const u=new URL(url,'https://example.invalid');
+      if(u.pathname.startsWith('/api/settings/labels/'))return response({labels:[]});
+      if(u.pathname==='/api/users')return response({users:staff});
+      return response(gone,404);}));
+    await render('owner',id);
+    await act(async()=>{await new Promise(r=>setTimeout(r,0));});
+    expect(host.querySelectorAll('[role="alert"]')).toHaveLength(1);
+    expect(host.querySelector('.family-statement')).toBeNull();
+  });
   it('names every rendered family list, creation and detail form control in Arabic',async()=>{
     await render('owner');expectArabicControlNames(host,3);
     await click('إضافة أسرة');expectArabicControlNames(host,15);
     await input('المنطقة الزمنية','manual');await click('إضافة رقم آخر');
     expect(host.querySelectorAll('input[type="radio"]')).toHaveLength(2);
+    // الرقم الأساسي مجموعة راديو واحدة اسمها «الرقم الأساسي» — مش راديو مبعتر جوه كل بطاقة رقم.
+    const radios=[...host.querySelectorAll<HTMLInputElement>('input[type="radio"][name="primary-contact"]')];
+    const group=radios[0]?.closest('[role="group"]');
+    expect(group).not.toBeNull();
+    expect(document.getElementById(group!.getAttribute('aria-labelledby')!)?.textContent).toContain('الرقم الأساسي');
+    await act(async()=>radios[1]!.click());
+    expect(host.querySelectorAll<HTMLInputElement>('input[type="radio"][name="primary-contact"]')[1]!.checked).toBe(true);
     expectArabicControlNames(host,20);
     await click('إلغاء');await click('أسرة تجريبية');
     expectArabicControlNames(host,3);
@@ -74,13 +106,15 @@ describe('families sales guards',()=>{
     await render('owner');
     const cell=host.querySelector('td[data-label="الأولوية"]');
     expect(cell).not.toBeNull();
-    expect(cell!.textContent).toBe('غير محددة');
+    expect(cell!.textContent).toBe('مش محددة');
   });
   it('Gemini 131: the الحالة cell is never empty — no flags says «بدون علامات»',async()=>{
     current={...current,family:{...current.family,contact_opt_out:false,out_of_market:false}};
     await render('owner');
     expect(host.querySelector('td[data-label="الحالة"]')!.textContent).toBe('بدون علامات');
     current={...current,family:{...current.family,contact_opt_out:true,out_of_market:false}};
+    // الرندر التاني بيحاكي زيارة تانية بعد ما زمن صلاحية القايمة يخلص (الكاش بقى بيمنع إعادة الطلب جوه الزمن).
+    clearResourceCache();
     await act(async()=>root.unmount());root=createRoot(host);await render('owner');
     const t=host.querySelector('td[data-label="الحالة"]')!.textContent??'';
     expect(t).toContain('عدم التواصل');expect(t).not.toContain('بدون علامات');
@@ -120,9 +154,29 @@ describe('families sales guards',()=>{
     const d=validDraft();expect(buildFamilyBody(me('sales'),{...d,contacts:[...d.contacts,{phone:'202-555-0101',relation:'other',has_whatsapp:''}]},labels,[])).toBeNull();
     expect(buildFamilyBody(me('sales'),{...d,primary:1},labels,[])).toBeNull();
   });
+  // الرسالة الواحدة على أول رقم كانت بتخلي الموظف يصلّح رقم ويحفظ ويطلع له التاني.
+  it('contact_row_errors_point_at_each_bad_row',()=>{
+    expect(contactRowErrors([{phone,relation:'father',has_whatsapp:''}])).toEqual([undefined]);
+    expect(contactRowErrors([{phone:'1',relation:'father',has_whatsapp:''},{phone:'2',relation:'other',has_whatsapp:''}])).toEqual(['اكتب رقم تواصل صحيح.','اكتب رقم تواصل صحيح.']);
+    expect(contactRowErrors([{phone,relation:'father',has_whatsapp:''},{phone,relation:'other',has_whatsapp:''}])).toEqual([undefined,'الرقم متكرر. خلي كل رقم مرة واحدة.']);
+  });
+  it('shows_the_contact_error_on_every_bad_row_not_just_the_first',async()=>{
+    await render('sales');await click('إضافة أسرة');await click('إضافة رقم آخر');
+    await input('رقم التواصل 1','1');await input('رقم التواصل 2','2');
+    await act(async()=>host.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
+    const phones=[...host.querySelectorAll<HTMLInputElement>('input[type="tel"]')];
+    expect(phones).toHaveLength(2);
+    expect(phones.map(p=>p.getAttribute('aria-invalid'))).toEqual(['true','true']);
+    expect([...host.querySelectorAll('.wahy-form-field-error')].filter(e=>e.textContent==='اكتب رقم تواصل صحيح.')).toHaveLength(2);
+  });
   it('does_not_open_out_of_scope_duplicate',async()=>{
     duplicate={exists:true,family_id:null,phone_e164:phone};
-    await render('sales');await click('إضافة أسرة');await input('اسم ولي الأمر','اسم تجريبي');await input('المصدر','website');await input('الخطوة التالية','متابعة تجريبية');await input('موعد المتابعة',future());await input('رقم التواصل 1',phone);
+    await render('sales');await click('إضافة أسرة');
+    // لازم موعد المتابعة يكون زر تقويم — على النسخة القديمة ده بيفشل.
+    expect(host.querySelector('button[data-date-field]')).not.toBeNull();
+    // ومفيش كتابة يدوية: مفيش input نصي جوه الحقل — القديم كان input[type=date] بيقبل كتابة، فالسطر ده بيفشل عليه.
+    expect([...host.querySelector('.date-field')!.querySelectorAll<HTMLInputElement>('input')].filter(i=>i.type!=='time'&&i.type!=='hidden')).toHaveLength(0);
+    await input('اسم ولي الأمر','اسم تجريبي');await input('المصدر','website');await input('الخطوة التالية','متابعة تجريبية');await input('موعد المتابعة',future());await input('رقم التواصل 1',phone);
     await act(async()=>host.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
     expect(requests('GET','/api/families/lookup')).toHaveLength(1);expect(requests('POST','/api/families')).toHaveLength(0);
     expect(host.textContent).toContain('الرقم مرتبط بأسرة بالفعل');expect(button('فتح الأسرة الموجودة')).toBeUndefined();
@@ -167,7 +221,9 @@ describe('families sales guards',()=>{
     expect(answerChange('email','  ',labels.qualification_questions,a)).toBeNull();
   });
   it('loads_next_family_cursor',async()=>{
-    listCursor='fictional-cursor';await render('sales');await click('التالية');
+    listCursor='fictional-cursor';await render('sales');
+    // الندّافة انتقلت لشريط التحكم في الكور: زر السهم «الصفحة التالية».
+    await act(async()=>{host.querySelector<HTMLButtonElement>('button[aria-label="الصفحة التالية"]')!.click();});
     expect(requests('GET','/api/families').map(c=>new URL(String(c[0]),'https://example.invalid').searchParams.get('cursor'))).toEqual([null,'fictional-cursor']);
     expect(host.textContent).toContain('أسرة ثانية');expect(host.textContent).not.toContain('أسرة تجريبية');
     expect(host.textContent).toContain('الإجمالي بالفلتر الحالي: 2 أسرة.');
@@ -201,25 +257,26 @@ describe('families sales guards',()=>{
   });
   it('lost_list_uses_server_reasons_and_sales_scope',async()=>{
     await render('sales');await click('عملاء يحتاجون متابعة');expect(requests('GET','/api/families/lost')).toHaveLength(1);
-    const table=host.querySelector('table');expect(table?.textContent).toContain('المسؤول غير فعال');expect(table?.textContent).not.toContain('أسرة خارج النطاق');expect(table?.textContent).not.toContain('موعد متابعة فات');
+    const table=host.querySelector('table');expect(table?.textContent).toContain('المسؤول مش نشط');expect(table?.textContent).not.toContain('أسرة خارج النطاق');expect(table?.textContent).not.toContain('موعد متابعة فات');
   });
   it('renders_configured_labels_not_fixed_labels',async()=>{
-    await render('sales');expect(host.textContent).toContain('مرحلة مخصصة تجريبية');expect(host.textContent).toContain('مصدر مخصص تجريبي');
+    // عمود «المصدر» اتشال من القائمة (قرار الأب 4 Dec)، فالمصدر المخصص بيتأكد في صفحة الأسرة مش في الجدول.
+    await render('sales');expect(host.textContent).toContain('مرحلة مخصصة تجريبية');expect(host.querySelector('table')?.textContent).not.toContain('المصدر');
     await click('أسرة تجريبية');expect(host.textContent).toContain('مستوى تجريبي');expect(host.textContent).toContain('اعتراض تجريبي');
   });
   it('requires_review_after_uncertain_family_write',async()=>{
     const fallback=transport.getMockImplementation() as unknown as (url: string, init?: RequestInit) => Promise<Response>;
     transport.mockImplementation(async (url:string,init?:RequestInit)=>init?.method==='POST'&&url.endsWith('/opt-out')?response({error:{code:'internal',message:hidden}},500):fallback(url,init));
-    vi.spyOn(window,'confirm').mockReturnValue(true);await render('sales',id);await click('عدم التواصل');
+    await render('sales',id);await click('عدم التواصل');await click('تسجيل عدم التواصل'); // عقد مرحلة D: التأكيد حوار في الشاشة بدل window.confirm — مفيش POST قبل التأكيد
     expect(requests('POST','/api/families/'+id+'/opt-out')).toHaveLength(1);expect(button('عدم التواصل')?.disabled).toBe(true);
-    expect(button('راجعت البيانات، السماح بالتعديل')).toBeUndefined();
+    expect(button('راجعت البيانات، اسمح بالتعديل')).toBeUndefined();
     await click('مراجعة البيانات من النظام');expect(requests('GET','/api/families/'+id)).toHaveLength(2);expect(button('عدم التواصل')?.disabled).toBe(true);
-    await click('راجعت البيانات، السماح بالتعديل');expect(button('عدم التواصل')?.disabled).toBe(false);expect(requests('POST','/api/families/'+id+'/opt-out')).toHaveLength(1);
+    await click('راجعت البيانات، اسمح بالتعديل');expect(button('عدم التواصل')?.disabled).toBe(false);expect(requests('POST','/api/families/'+id+'/opt-out')).toHaveLength(1);
   });
   it('refreshes_family_after_conflict_without_replay',async()=>{
     const fallback=transport.getMockImplementation() as unknown as (url: string, init?: RequestInit) => Promise<Response>;
     transport.mockImplementation(async (url:string,init?:RequestInit)=>init?.method==='POST'&&url.endsWith('/opt-out')?response({error:{code:'conflict',message:hidden}},409):fallback(url,init));
-    vi.spyOn(window,'confirm').mockReturnValue(true);await render('sales',id);await click('عدم التواصل');
+    await render('sales',id);await click('عدم التواصل');await click('تسجيل عدم التواصل'); // عقد مرحلة D: التأكيد حوار في الشاشة بدل window.confirm — مفيش POST قبل التأكيد
     expect(requests('POST','/api/families/'+id+'/opt-out')).toHaveLength(1);expect(requests('GET','/api/families/'+id)).toHaveLength(2);
     expect(host.textContent).toContain('البيانات اتغيّرت');expect(host.textContent).not.toContain('تم الحفظ.');
   });

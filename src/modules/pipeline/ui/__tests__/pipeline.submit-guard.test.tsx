@@ -20,7 +20,8 @@ vi.mock('../../../../web/useMutation',async importOriginal=>{
     if(!facade.current)facade.current={
       get pending(){return latest.current.pending;},
       get message(){return latest.current.message;},
-      get uncertain(){return latest.current.uncertain;},
+      get code(){return latest.current.code;},
+      get uncertain(){return latest.current.uncertain;},get details(){return latest.current.details;},
       run:<T,>(operation:(signal:AbortSignal)=>Promise<T>)=>{probe.run();return latest.current.run(operation);},
       resetAfterReview:()=>latest.current.resetAfterReview(),
     };
@@ -71,7 +72,7 @@ it('submit_does_not_forward_move_to_mutation_while_uncertain_until_review',async
   // merely useMutation's independent protection against sending another POST.
   await act(async()=>{retainedSubmit!(body);});
   expect(probe.run).toHaveBeenCalledTimes(1);expect(writes).toBe(1);
-  await click('مراجعة اللوحة من النظام');
+  await click('مراجعة اللوحة من السيستم');
   expect(reads).toBe(2);expect(button('نقل بطاقة الأسرة')?.disabled).toBe(false);
   await click('نقل بطاقة الأسرة');await choose();await click('تأكيد النقل');
   expect(probe.run).toHaveBeenCalledTimes(2);expect(writes).toBe(2);

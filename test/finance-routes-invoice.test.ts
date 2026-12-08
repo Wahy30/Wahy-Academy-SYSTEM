@@ -25,7 +25,7 @@ async function fixture(currency: 'USD' | 'EGP' = 'USD') {
   await run("INSERT INTO teachers(id,name,gender,max_weekly_minutes,created_at,updated_at) VALUES(?1,'Fake Teacher','male',600,?2,?2)", t, at);
   await run("INSERT INTO children(id,family_id,name,created_at,updated_at) VALUES(?1,?2,'Fake Child',?3,?3)", child, f, at);
   for (const s of [sub, sub2]) await run("INSERT INTO subscriptions(id,child_id,family_id,teacher_id,package_id,agreed_amount,currency,start_date,schedule_tz,created_at,updated_at) VALUES(?1,?2,?3,?4,'pkg_m30_w2',1000,?5,'2026-01-01','Africa/Cairo',?6,?6)", s, child, f, t, currency, at);
-  const draft = (over: Record<string, unknown> = {}) => ({ family_id: f, period_start: '2026-01-01', period_end: '2026-02-01', due_date: '2026-01-05', currency, discount: { mode: 'bps', value: 500 }, lines: [{ subscription_id: sub, currency, amount: 1001, discount: { mode: 'amount', value: 100 } }], ...over });
+  const draft = (over: Record<string, unknown> = {}) => ({ family_id: f, period_start: '2026-01-01', period_end: '2026-02-01', due_date: '2026-01-05', invoice_date: '2026-01-05', currency, discount: { mode: 'bps', value: 500 }, lines: [{ subscription_id: sub, currency, amount: 1001, discount: { mode: 'amount', value: 100 } }], ...over });
   return { f, sub, sub2, draft };
 }
 const create = (body: unknown, role: 'owner' | 'admin' = 'admin') => http('POST', '/billing/invoice-drafts', { role, body });
@@ -35,7 +35,9 @@ const p = (id: string, action = '') => '/billing/invoice-drafts/' + id + (action
 describe('INV role matrix and gates (AC-G01/G02)', () => {
   it.each(ROLES)('%s on all six routes', async (role) => {
     const { draft } = await fixture(), id = await createOk(draft()), allowed = role === 'owner' || role === 'admin';
-    const calls: [string, string, unknown][] = [['GET', '/billing/invoice-discount-policy', undefined], ['POST', '/billing/invoice-drafts', { ...draft(), idempotency_key: uuid() }], ['GET', p(id), undefined],
+    // ٨ ديسمبر ٢٠٢٦: قرار ٧ ديسمبر (اللجنة ب) — مسودة نشطة واحدة بس لكل (أسرة + عملة + فترة متداخلة)،
+    // فالتكرار بقى 409 duplicate_record. النداء التاني هنا بيسأل «الرول يقدر ينشئ» فبقى بفترة مختلفة عشان يفضل 200.
+    const calls: [string, string, unknown][] = [['GET', '/billing/invoice-discount-policy', undefined], ['POST', '/billing/invoice-drafts', { ...draft({ period_start: '2026-03-01', period_end: '2026-04-01', due_date: '2026-03-05', invoice_date: '2026-03-05' }), idempotency_key: uuid() }], ['GET', p(id), undefined],
       ['POST', p(id, 'revise'), { reason_code: 'correction', draft: draft({ due_date: '2026-01-06' }) }], ['POST', p(id, 'cancel'), { reason_code: 'duplicate' }], ['POST', p(id, 'confirm'), {}]];
     for (const [method, path, body] of calls.slice(0, allowed ? 3 : 6)) {
       if (allowed) await ok(http(method, path, { role, body }));
@@ -60,8 +62,8 @@ describe('INV role matrix and gates (AC-G01/G02)', () => {
 
 describe('INV-01 policy', () => {
   it('returns the actor cap without side effects; invalid setting = 409', async () => {
-    expect(await ok(http('GET', '/billing/invoice-discount-policy', { role: 'admin' }))).toEqual({ actor_role: 'admin', cap_bps: 2000, standard_cap_bps: 2000, sibling: SIB_OFF });
-    expect(await ok(http('GET', '/billing/invoice-discount-policy', { role: 'owner' }))).toEqual({ actor_role: 'owner', cap_bps: 10000, standard_cap_bps: 2000, sibling: SIB_OFF });
+    expect(await ok(http('GET', '/billing/invoice-discount-policy', { role: 'admin' }))).toEqual({ actor_role: 'admin', cap_bps: 2000, standard_cap_bps: 2000, sibling: SIB_OFF, payment_terms_days: 0 });
+    expect(await ok(http('GET', '/billing/invoice-discount-policy', { role: 'owner' }))).toEqual({ actor_role: 'owner', cap_bps: 10000, standard_cap_bps: 2000, sibling: SIB_OFF, payment_terms_days: 0 });
     await expectError(snapshot, () => http('GET', '/billing/invoice-discount-policy?x=1', { role: 'owner' }), 400, 'validation');
     await run('INSERT INTO settings(id,key,value_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?4)', ulid(), DISCOUNT_CAP_KEY, '"x"', at);
     await expectError(snapshot, () => http('GET', '/billing/invoice-discount-policy', { role: 'admin' }), 409, 'conflict');
@@ -74,7 +76,7 @@ describe('INV-02/03 create + read', () => {
     expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM invoices').first('n')).toBe(0);
     expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM journal_entries').first('n')).toBe(0);
     const v = await ok<Record<string, unknown>>(http('GET', p(id), { role: 'owner' }));
-    expect(v).toEqual({ id, status: 'draft', version: 1, invoice_id: null, standard_cap_bps: 2000, owner_override: 0, reference: null, origin_invoice_id: null, family_id: f, period_start: '2026-01-01', period_end: '2026-02-01', due_date: '2026-01-05', currency: 'USD',
+    expect(v).toEqual({ id, status: 'draft', version: 1, invoice_id: null, standard_cap_bps: 2000, owner_override: 0, reference: null, origin_invoice_id: null, family_id: f, period_start: '2026-01-01', period_end: '2026-02-01', due_date: '2026-01-05', invoice_date: '2026-01-05', currency: 'USD',
       subtotal: 1001, discount_mode: 'bps', discount_value: 500, invoice_discount: 45, discount_total: 145, total: 856, cap_bps: 2000,
       lines: [{ subscription_id: sub, currency: 'USD', amount: 1001, discount_mode: 'amount', discount_value: 100, line_discount: 100, invoice_discount: 45 }] });
   });
@@ -88,7 +90,8 @@ describe('INV-02/03 create + read', () => {
     await expectError(snapshot, () => create(body, 'owner'), 409, 'conflict', 'invoice draft replay differs');
     for (const bad of [undefined, 'x', '00000000-0000-1000-8000-000000000000']) await expectError(snapshot, () => create({ ...draft(), idempotency_key: bad }), 400, 'validation');
     await expectError(snapshot, () => create(draft()), 400, 'validation');
-    const twin = { ...draft({ due_date: '2026-01-07' }), idempotency_key: uuid() }, rs = await Promise.all([create(twin), create(twin)]);
+    // ٨ ديسمبر ٢٠٢٦: فترة مختلفة عن أي مسودة تانية في نفس التست — مسودة نشطة واحدة لكل فترة (قرار ٧ ديسمبر).
+    const twin = { ...draft({ period_start: '2026-05-01', period_end: '2026-06-01', due_date: '2026-05-05', invoice_date: '2026-05-05' }), idempotency_key: uuid() }, rs = await Promise.all([create(twin), create(twin)]);
     const ids = await Promise.all(rs.map((r) => r.json<{ draft_id: string }>()));
     expect(rs.map((r) => r.status)).toEqual([200, 200]);expect(ids[0]).toEqual(ids[1]);
     expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM invoice_draft_requests').first('n')).toBe(2);
@@ -97,10 +100,13 @@ describe('INV-02/03 create + read', () => {
   });
   it('money validation rejects without writes: zero/negative/float/-0/overflow/mixed currency/unknown currency/100% discount/unknown field/bad dates', async () => {
     const { draft, sub } = await fixture(), line = draft().lines[0]!;
+    // ٨ ديسمبر ٢٠٢٦: حالة الخصم ١٠٠٪ بترجع رسالة أخص من النص العام وبتسمّي الخانة بالعربي،
+    // فبتتأكد لوحدها مع `field` بالاسم بدل ما نطلب من النص العربي يحتوي اسم خانة إنجليزي.
     const bad = [draft({ lines: [{ ...line, amount: 0 }] }), draft({ lines: [{ ...line, amount: -5 }] }), draft({ lines: [{ ...line, amount: 10.5 }] }), draft({ lines: [{ ...line, amount: Number.MAX_SAFE_INTEGER + 2 }] }),
-      draft({ lines: [{ ...line, currency: 'EGP' }] }), draft({ currency: 'EUR', lines: [{ ...line, currency: 'EUR' }] }), draft({ discount: { mode: 'bps', value: 10000 } }), draft({ extra: 1 }),
+      draft({ lines: [{ ...line, currency: 'EGP' }] }), draft({ currency: 'EUR', lines: [{ ...line, currency: 'EUR' }] }), draft({ extra: 1 }),
       draft({ period_end: '2026-01-01' }), draft({ due_date: undefined }), draft({ lines: [line, { ...line }] }), draft({ lines: [{ ...line, subscription_id: sub, discount: { mode: 'bps', value: 10001 } }] })];
     for (const b of bad) await expectError(snapshot, () => create({ ...b, idempotency_key: uuid() }), 400, 'validation');
+    await expectError(snapshot, () => create({ ...draft({ discount: { mode: 'bps', value: 10000 } }), idempotency_key: uuid() }), 400, 'validation', undefined, 'lines');
   });
   it('read: invalid id 400, missing 404, merged/non-live family 404 (no existence leak)', async () => {
     const { f, draft } = await fixture(), id = await createOk(draft());
@@ -140,7 +146,7 @@ describe('INV-06 confirm', () => {
   it('issues invoice + journal + history atomically and replays the same invoice_id', async () => {
     const { draft } = await fixture(), id = await createOk(draft());
     const r = await ok<{ invoice_id: string }>(http('POST', p(id, 'confirm'), { role: 'admin', body: {} }));
-    expect(Object.keys(r)).toEqual(['invoice_id']);
+    expect(Object.keys(r)).toEqual(['invoice_id','posting_date','shifted_from']); // عقد 0161: الواجهة محتاجة تاريخ القيد والزحزحة للبانر
     const stable = await business();
     expect(await ok(http('POST', p(id, 'confirm'), { role: 'owner', body: { draft_id: id } }))).toEqual(r);
     expect(await business()).toEqual(stable);
@@ -165,9 +171,17 @@ describe('INV-06 confirm', () => {
   it('closed posting period (server Cairo today) = 409 with no invoice/journal/history; disabled source = 409', async () => {
     const { draft } = await fixture(), id = await createOk(draft());
     await closeMonth(cairoToday(new Date()).slice(0, 7));
-    await expectError(snapshot, () => http('POST', p(id, 'confirm'), { role: 'admin', body: {} }), 409, 'conflict');
+    // قرار 5 ديسمبر: الشهر المقفول مش بيرفض الفاتورة — القيد بيتزحزح. الرفض بيحصل بس لما مفيش شهر مفتوح جاهز،
+    // والرسالة بقت تفصيلية (بتسمّي الشهر المقفول وتاريخ أول فترة مفتوحة)، فمش بنقارنها بنص القاموس العام.
+    const closedBefore = await snapshot();
+    const closedRes = await http('POST', p(id, 'confirm'), { role: 'admin', body: {} });
+    const closedText = await closedRes.text();
+    expect(closedRes.status).toBe(409);
+    expect(closedText).toContain('مقفول');
+    expect(await snapshot()).toEqual(closedBefore);
     expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM invoices').first('n')).toBe(0);
-    const id2 = await createOk(draft({ due_date: '2026-01-08' }));
+    // ٨ ديسمبر ٢٠٢٦: فترة مختلفة — مسودة نشطة واحدة لكل فترة (قرار ٧ ديسمبر)، والتست ده بيسأل عن المصدر المقفول مش عن التكرار.
+    const id2 = await createOk(draft({ period_start: '2026-07-01', period_end: '2026-08-01', due_date: '2026-07-05', invoice_date: '2026-07-05' }));
     await setSource('invoice', false);
     await expectError(snapshot, () => http('POST', p(id2, 'confirm'), { role: 'admin', body: {} }), 409, 'conflict');
   });
@@ -215,5 +229,27 @@ describe('FIN-37: draft rejections name the real cause per line', () => {
   it('a valid active subscription still creates a draft', async () => {
     const { f, sub } = await fixture('USD');
     await ok(create(body(f, 'USD', sub)));
+  });
+});
+
+// قرار 5 ديسمبر: «منها N فواتير لفترات مستقبلية» — العدّ من السيرفر على نفس الفلاتر، مش من الصفحة المحمّلة.
+describe('INV list: future period line', () => {
+  it('counts only invoices whose period month is after the posting month, per currency', async () => {
+    const { draft } = await fixture();
+    const now = await createOk(draft());
+    await ok(http('POST', p(now, 'confirm'), { role: 'admin', body: {} }));
+    const fut = await createOk(draft({ period_start: '2027-01-01', period_end: '2027-02-01', due_date: '2027-01-05' }));
+    await ok(http('POST', p(fut, 'confirm'), { role: 'admin', body: {} }));
+    const list = await ok<{ future_total?: { currency: string; count: number; total: number }[] }>(http('GET', '/billing/invoices?count=1&limit=80', { role: 'admin' }));
+    expect(list.future_total).toHaveLength(1);
+    expect(list.future_total![0]).toMatchObject({ currency: 'USD', count: 1 });
+    expect(list.future_total![0]!.total).toBeGreaterThan(0);
+  });
+  it('says nothing when every invoice is in the posting month', async () => {
+    const { draft } = await fixture();
+    const id = await createOk(draft());
+    await ok(http('POST', p(id, 'confirm'), { role: 'admin', body: {} }));
+    const list = await ok<{ future_total?: unknown[] }>(http('GET', '/billing/invoices?count=1&limit=80', { role: 'admin' }));
+    expect(list.future_total).toEqual([]);
   });
 });

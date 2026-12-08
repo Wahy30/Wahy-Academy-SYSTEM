@@ -6,15 +6,16 @@ import type { Currency } from '../../contracts/types';
 import { cairoToday } from '../../shared/time';
 import { POSTED_LEDGER_LINES_SQL } from '../billing/ledger-reports';
 import { FAMILY_ROOTS_CTE,firstTouchCte } from './acquisition';
-import { firstQualifyingPayments,netCashByRootFamily } from './payment-facts';
+import { firstQualifyingPayments,netCashByRootFamily,type FirstPaymentFact } from './payment-facts';
 
 export interface CohortFact{month:string;currency:Currency;families:number;net_cash_minor:number;revenue_minor:number|null;mature:boolean;paid_families_attributed:number}
 type RevenueRow={family_root_id:string|null;currency:Currency;amount:string|null;missing:number};
 const key=(id:string,currency:Currency)=>JSON.stringify([id,currency]);
 const monthIndex=(month:string)=>Number(month.slice(0,4))*12+Number(month.slice(5,7))-1;
-const conflict=(message:string):never=>{throw new ApiError('conflict',message);};
+// مسار تقارير داخلي: الرسالة التقنية للسجلات، والنص العربي بييجي من السبب في reason-text.
+const conflict=(message:string):never=>{throw new ApiError('conflict',message,'report_data_inconsistent');};
 function safe(n:bigint):number{
-  if(n>BigInt(Number.MAX_SAFE_INTEGER)||n<-BigInt(Number.MAX_SAFE_INTEGER))return conflict('المبلغ خارج النطاق');
+  if(n>BigInt(Number.MAX_SAFE_INTEGER)||n<-BigInt(Number.MAX_SAFE_INTEGER))return conflict('report amount exceeds safe range');
   return Number(n);
 }
 // Reuse the posted-line reader and its original-journal lineage; invoice issuance, credit notes and
@@ -43,13 +44,15 @@ const revenueSql=FAMILY_ROOTS_CTE+`,
  ), facts AS (SELECT * FROM mapped UNION ALL SELECT * FROM missing_posting)
  SELECT family_root_id,currency,CAST(SUM(amount) AS TEXT) AS amount,MAX(missing) AS missing FROM facts GROUP BY family_root_id,currency`;
 
-export async function cohortFacts(db:D1Database,cutoffIso:string,matureMonthsAfter=3):Promise<CohortFact[]>{
+/** أداء: المستدعي اللي عنده نفس النتائج جاهزة (لوحة القرارات) بيمرّرها بدل ما الاستعلامات دي تتكرر تاني. */
+export interface CohortPrefetch{first?:readonly FirstPaymentFact[];touches?:readonly {family_id:string;ad_account:string|null}[]}
+export async function cohortFacts(db:D1Database,cutoffIso:string,matureMonthsAfter=3,pre:Readonly<CohortPrefetch>={}):Promise<CohortFact[]>{
   if(!Number.isSafeInteger(matureMonthsAfter)||matureMonthsAfter<0)throw new ApiError('validation','invalid cohort maturity months');
-  const first=await firstQualifyingPayments(db,cutoffIso);if(!first.length)return [];
+  const first=pre.first??await firstQualifyingPayments(db,cutoffIso);if(!first.length)return [];
   const at=new Date(cutoffIso),day=cairoToday(new Date(at.getTime()-1)),currentMonth=monthIndex(cairoToday(at).slice(0,7));
   const [cash,touches,revenue]=await Promise.all([
     netCashByRootFamily(db,cutoffIso),
-    db.prepare(firstTouchCte(true)+' SELECT family_id,ad_account FROM first_touch').bind(cutoffIso).all<{family_id:string;ad_account:'usd'|'egp'|null}>(),
+    pre.touches?{results:pre.touches.map(t=>({family_id:t.family_id,ad_account:t.ad_account as 'usd'|'egp'|null}))}:db.prepare(firstTouchCte(true)+' SELECT family_id,ad_account FROM first_touch').bind(cutoffIso).all<{family_id:string;ad_account:'usd'|'egp'|null}>(),
     db.prepare(revenueSql).bind(cutoffIso,day).all<RevenueRow>(),
   ]);
   const cashBy=new Map(cash.map(r=>[key(r.family_root_id,r.currency),r.net_cash_minor]));

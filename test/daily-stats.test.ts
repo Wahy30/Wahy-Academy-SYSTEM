@@ -9,7 +9,7 @@ import { readFunnelSummary, verifyFunnelSummary, writeFunnelSummary, DAILY_STATS
 import { module } from '../src/modules/reports/module';
 import { buildRuntime } from '../src/worker/registry';
 import { runDaily, runEvery5m } from '../src/worker/cron';
-import { runJobBatch } from '../src/worker/jobs';
+import { JOB_LEASE_MS, runJobBatch } from '../src/worker/jobs';
 import { createCard, n, req, resetFamilies } from './support/families-harness';
 import { statsTx, warmFunnel } from './support/daily-stats-harness';
 beforeEach(resetFamilies);
@@ -27,7 +27,9 @@ describe('daily_stats: source parity, completeness and privacy', () => {
     const before = await statRows();
     expect(await cached()).toBeNull();
     expect(await verifyFunnelSummary(env.DB, from, to)).toBeNull();
-    expect((await get()).json).toMatchObject({entered:null,converted:null,summary_status:'unavailable',samples:{converted:null,entered:{qualified:null}}});
+    // قرار أحمد ٧ ديسمبر ٢٠٢٦: الملخص المخزّن لسه بيتفرّق عن الصفر (cached() = null)، لكن التقرير نفسه مبقاش يوقف على
+    // «مش متاح» — بيحسب لحظيًا من نفس المصدر. العقد القديم كان بيعرض الشاشة معلّقة للأبد.
+    expect((await get()).json).toMatchObject({entered:{},converted:0,summary_status:'available',samples:{converted:{count:0,small_sample:true}}});
     expect(await statRows()).toBe(before);
     expect(await warmFunnel(from,to)).toBe(true);
     expect(await cached()).toEqual(await live());
@@ -61,7 +63,8 @@ describe('daily_stats: source parity, completeness and privacy', () => {
     const a=(await createCard('+12125550904')).family.id,b=(await createCard('+12125550905')).family.id;
     await warmFunnel(from,to);const before=await statRows();
     await history('late1',a,'new_conversation','qualified','2027-04-30');
-    expect(await cached()).toBeNull();expect((await get()).json.converted).toBeNull();
+    expect(await cached()).toBeNull();// الملخص بقى قديم (cached = null)، لكن التقرير بيحسب لحظيًا فمش بيرجع null — قرار أحمد ٧ ديسمبر ٢٠٢٦
+    expect((await get()).json.converted).toBe(0);
     const tx=statsTx();expect(await writeFunnelSummary(env.DB,tx,from,to)).toBe(true);
     await history('late2',b,'new_conversation','qualified','2027-05-01');
     await expect(tx.commit()).rejects.toMatchObject({code:'conflict'});
@@ -116,5 +119,26 @@ describe('daily_stats: source parity, completeness and privacy', () => {
     expect((await runEvery5m(env,rt,now)).failed).toEqual([]);
     // 03:00 UTC is an even five-minute slot: current Cairo month-to-date.
     expect(await cached('2027-05-01','2027-05-03')).toEqual(await live('2027-05-01','2027-05-03'));
+  });
+  it('الـbackfill بيخلص في تشغيلات قليلة بنفس الحساب بالظبط (٨ نوافذ/تشغيلة)',async()=>{
+    const rt=buildRuntime([module]),now=new Date('2027-05-02T03:00:00.000Z');
+    await runDaily(env,rt,now);
+    const job=(await env.DB.prepare("SELECT id FROM jobs WHERE type=?1").bind(DAILY_STATS_JOB).all<{id:string}>()).results[0]!;
+    let ticks=0,status='';
+    for(;ticks<200;ticks++){
+      await runJobBatch(env,rt,job.id,new Date(now.getTime()+ticks*JOB_LEASE_MS));
+      status=(await env.DB.prepare('SELECT status FROM jobs WHERE id=?1').bind(job.id).first<{status:string}>())!.status;
+      if(status==='done')break;
+    }
+    expect(status).toBe('done');
+    // المدى كامل: كل يوم ٣١ نافذة (أطوال ١..٣١) — قبل التعديل كان نافذة واحدة كل ٥ دقايق.
+    const progress=(await env.DB.prepare('SELECT progress FROM jobs WHERE id=?1').bind(job.id).first<{progress:number}>())!.progress;
+    expect(progress % 31).toBe(0);
+    expect(progress).toBeGreaterThan(31);
+    // ٨ نوافذ في التشغيلة: عدد التشغيلات ≈ progress/8، مش progress
+    expect(ticks+1).toBeLessThanOrEqual(Math.ceil(progress/8)+1);
+    // ونفس الحساب: كل نافذة مطابقة للمصدر الحقيقي
+    for(const [f,t] of [['2027-05-01','2027-05-02'],['2027-04-01','2027-05-02'],['2027-04-01','2027-05-01']] as const)
+      expect(await verifyFunnelSummary(env.DB,f,t)).toBe(true);
   });
 });

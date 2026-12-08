@@ -40,8 +40,8 @@ async function fixture(){
   await run("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at) VALUES(?1,?2,'2026-01-01','2026-02-01','2026-01-05','USD',1000,0,1000,'open',?3,?3)",i,f,at);return {f,i};
 }
 const paid=(days:number,extraMs=0,clock=now)=>new Date(clock.getTime()-days*day-extraMs).toISOString();
-const body=(f:string,i:string,n:number,paid_at:string)=>({family_id:f,amount:10,currency:'USD',paid_at,idempotency_key:'00000000-0000-4000-8000-'+String(n).padStart(12,'0'),allocations:[{invoice_id:i,amount:10}]});
-const message=(days:number)=>'paid_at must not be more than '+days+' days in the past';
+const body=(f:string,i:string,n:number,paid_at:string,amt=10)=>({family_id:f,amount:amt,currency:'USD',paid_at,idempotency_key:'00000000-0000-4000-8000-'+String(n).padStart(12,'0'),allocations:[{invoice_id:i,amount:amt}]});
+const message=(days:number)=>'تاريخ الدفع أقدم من المسموح ('+days+' يوم). لو الدفعة قديمة فعلًا، المالك أو المحاسب هو اللي يسجلها.';
 async function unchanged(fn:()=>Promise<unknown>,code:string,msg:string){
   const before=await snapshot();await expect(fn()).rejects.toMatchObject({code,message:msg});expect(await snapshot()).toEqual(before);
 }
@@ -67,10 +67,10 @@ describe('3D2 backdating policy',()=>{
     expect((await createRequest(ctx(),body(f,i,1,paid(3)))).status).toBe('pending');
     await rejectOld(sales,body(f,i,2,paid(4)),3);
     await run("UPDATE settings SET value_json='4',updated_at=?2 WHERE key=?1",key,new Date(now.getTime()+1000).toISOString());
-    expect((await createRequest(ctx(),body(f,i,2,paid(4)))).status).toBe('pending');
+    expect((await createRequest(ctx(),body(f,i,2,paid(4),11))).status).toBe('pending');
     await run("UPDATE settings SET value_json='0' WHERE key=?1",key);
     await rejectOld(sales,body(f,i,3,paid(1)),0);
-    expect((await createRequest(ctx(),body(f,i,3,paid(0)))).status).toBe('pending');
+    expect((await createRequest(ctx(),body(f,i,3,paid(0),12))).status).toBe('pending');
   });
   it('human owner/admin have no past cutoff, including direct payments; future skew still applies',async()=>{
     await setting('0');const {f,i}=await fixture(),old='2000-01-01T00:00:00.000Z';
@@ -95,8 +95,9 @@ describe('3D2 backdating policy',()=>{
     await setting('0');const before=await snapshot();
     expect(await createRequest(ctx(sales,later),input)).toEqual(r);expect(await snapshot()).toEqual(before);
     await unchanged(()=>createRequest(ctx(sales,later),{...input,idempotency_key:body(f,i,2,input.paid_at).idempotency_key}),'validation',message(0));
-    await unchanged(()=>createRequest(ctx(sales,later),{...input,paid_at:paid(6)}),'conflict','idempotency key already used for a different payment request');
-    await unchanged(()=>createRequest(ctx(token,later),input),'conflict','idempotency key already used for a different payment request');
+    // 7 ديسمبر 2026: رسالة المفتاح بقت عربي مفصّل بسبب منظم idempotency_key_reused بدل النص الإنجليزي.
+    await expect(createRequest(ctx(sales,later),{...input,paid_at:paid(6)})).rejects.toMatchObject({code:'conflict',reasonCode:'idempotency_key_reused'});
+    await expect(createRequest(ctx(token,later),input)).rejects.toMatchObject({code:'conflict',reasonCode:'idempotency_key_reused'});
     const confirmed=await decide(ctx(admin,later),r.request_id,{decision:'confirm'}),settled=await snapshot();
     expect(confirmed.status).toBe('confirmed');expect(await createRequest(ctx(sales,later),input)).toEqual((({ledger_warning:_w,...c})=>c)(confirmed));expect(await snapshot()).toEqual(settled);
   });

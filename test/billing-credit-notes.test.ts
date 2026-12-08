@@ -5,6 +5,7 @@ import type { Principal } from '../src/contracts/api';
 import { authorize } from '../src/worker/rbac';
 import { TxImpl } from '../src/worker/tx';
 import { def } from '../src/modules/billing/module';
+import { module as chatterModule } from '../src/modules/chatter/module';
 import { record,type Ctx } from '../src/modules/billing/service';
 import { createInvoiceDraft,DISCOUNT_CAP_KEY,OWNER_DISCOUNT_CAP_KEY } from '../src/modules/billing/invoice-drafts';
 import { confirmInvoiceDraft,voidConfirmedInvoice,returnInvoiceToDraft,readConfirmedInvoicePayments } from '../src/modules/billing/invoice-lifecycle';
@@ -25,9 +26,10 @@ import { module as billingModule } from '../src/modules/billing/module';
 import { buildRuntime } from '../src/worker/registry';
 import { createCard,resetFamilies } from './support/families-harness';
 import { historicalDuplicateFixture } from './support/accounting-historical-journal-fixture';
+import { recomputeAll } from '../src/modules/billing/reconciliation-issues-store';
 
 const at='2026-01-15T12:00:00.000Z',now=new Date(at);
-const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'},sales:Principal={kind:'user',userId:'u_sales',role:'sales'};
+const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'},sales:Principal={kind:'user',userId:'u_sales',role:'sales'},owner2:Principal={kind:'user',userId:'u_owner2',role:'owner'};
 function ctx(p:Principal=owner,db=env.DB,clock=now):Ctx{return {db,now:clock,auth:authorize(p,'billing.recordPayment')!,tx:new TxImpl({db,module:def,actor:p.kind==='user'?`user:${p.userId}`:`service:${p.tokenId}`,now:()=>clock})};}
 const run=(sql:string,...params:unknown[])=>env.DB.prepare(sql).bind(...params).run();
 const rows=async(table:string)=>(await env.DB.prepare('SELECT * FROM '+table+' ORDER BY id').all()).results;
@@ -58,7 +60,7 @@ async function fixture(currency:'USD'|'EGP'='USD',phone='+12125550180'){
 const draft=async(body:unknown)=>(await createInvoiceDraft(ctx(admin),body)).draft_id;
 const confirm=(id:string,p:Principal=admin,db=env.DB)=>confirmInvoiceDraft(ctx(p,db),{draft_id:id});
 const correction=(id:string)=>({draft_id:id,reason_code:'correction'});
-const issues=async()=>(await reconcileLedger(ctx(),{limit:100,after:null})).issues;
+const issues=async()=>{await recomputeAll(env.DB);return (await reconcileLedger(ctx(),{limit:100,after:null})).issues;};
 const close=()=>changePeriodLock(ctx(),{period:'2026-01',action:'close',expected_version:0,expected_locked:false});
 async function pay(f:string,i:string,amount:number,currency='USD',duplicate_ack=false){
   return record(ctx(admin),{family_id:f,amount,currency,paid_at:at,idempotency_key:crypto.randomUUID(),allocations:[{invoice_id:i,amount}],...(duplicate_ack?{duplicate_ack:true}:{})});
@@ -149,7 +151,7 @@ async function surplus(){
   await confirmCreditNote(ctx(),id);const l=(await balance(f.f)).lots[0]!;
   return {...f,p,noteId:id,lot:l.id};
 }
-const refundInput=(p:string,allocation:string,amount:number,credit_lot_id:string)=>({payment_id:p,amount,currency:'USD',reason_code:'service_cancelled',allocations:[{allocation_id:allocation,amount}],idempotency_key:crypto.randomUUID(),requester_user_id:'u_admin',credit_lot_id});
+const refundInput=(p:string,allocation:string,amount:number,credit_lot_id:string)=>({payment_id:p,amount,currency:'USD',reason_code:'service_cancelled',allocations:[{allocation_id:allocation,amount}],idempotency_key:crypto.randomUUID(),requester_user_id:'u_owner2',credit_lot_id});
 describe('Phase D2 settlement and credit consumption',()=>{
   it('applies a specific credit origin to another invoice, then accepts only its residual cash payment',async()=>{
     const f=await surplus(),target=await secondInvoice(f);await enable('credit_application');
@@ -238,7 +240,7 @@ describe('Phase D2 settlement and credit consumption',()=>{
     await cancelRefundApproval(ctx(owner),{approval_id:approval.approval_id,reason:'released'});
     const v2=refundInput(f.p.payment_id,String(a.id),200,f.lot),approval2=await createRefundApproval(ctx(owner),v2);
     await rejectedMessage(()=>applyCredit(ctx(admin),applicationInput(f.lot,target.i,51)),'credit lot balance exceeded');
-    await recordRefund(ctx(admin),{approval_id:approval2.approval_id,idempotency_key:v2.idempotency_key});
+    await recordRefund(ctx(owner2),{approval_id:approval2.approval_id,idempotency_key:v2.idempotency_key});
     const stable=await snapshot();expect(await applyCredit(ctx(admin),in50)).toEqual(ok);expect(await snapshot()).toEqual(stable);
     expect(await balance(f.f)).toMatchObject({balance:50});
   });
@@ -301,12 +303,14 @@ describe('Phase D2 settlement and credit consumption',()=>{
     await rejectedMessage(()=>createRefundApproval(ctx(owner),refundInput(f.p.payment_id,String(a.id),150,f.lot)),'refund credit unavailable');
     const execute={approval_id:approved.approval_id,idempotency_key:v.idempotency_key};
     await rejected(()=>recordRefund(ctx(owner),execute));
-    const r=await recordRefund(ctx(admin),execute);expect(await balance(f.f)).toMatchObject({balance:0});
+    const r=await recordRefund(ctx(owner2),execute);expect(await balance(f.f)).toMatchObject({balance:0});
     const j=(await rows('journal_entries')).find(x=>x.source_type==='refund'&&x.source_id===r.refund_id)!;
     const lines=(await rows('journal_lines')).filter(l=>l.entry_id===j.id);
     expect(lines).toHaveLength(2);expect(lines).toEqual(expect.arrayContaining([expect.objectContaining({account_id:'la_family_credit',debit:200,credit:0}),expect.objectContaining({account_id:'la_cash',debit:0,credit:200})]));
     expect(await readCreditOrigin(ctx(),f.lot)).toMatchObject({entries:expect.arrayContaining([expect.objectContaining({source_type:'refund',source_id:r.refund_id,amount:-200})])});
-    const stable=await snapshot();expect(await recordRefund(ctx(admin),execute)).toEqual(r);expect(await snapshot()).toEqual(stable);
+    // الإعادة الحرفية بترجّع نفس الـrefund_id بس (journal_id بيترجع في النداء اللي رحّل القيد فعلًا).
+    // الإثبات إن مفيش ترحيل تاني هو مقارنة الـsnapshot اللي بعدها، مش شكل الرد.
+    const stable=await snapshot();expect(await recordRefund(ctx(owner2),execute)).toMatchObject({refund_id:r.refund_id});expect(await snapshot()).toEqual(stable);
     await rejected(()=>applyCredit(ctx(),applicationInput(f.lot,target.i,1)));
     await enable('payment_reversal');await rejected(()=>reversePayment(ctx(),reversalInput(f.p.payment_id)));
     expect(await issues()).toEqual([]);expect(await close()).toMatchObject({locked:true});
@@ -318,7 +322,7 @@ describe('Phase D2 settlement and credit consumption',()=>{
     const id=await note(f.i,300);await confirmCreditNote(ctx(),id);const lot=(await balance(f.f)).lots[0]!.id;
     const a=(await rows('payment_allocations')).find(x=>x.payment_id===p.payment_id)!;
     const v=refundInput(p.payment_id,String(a.id),300,lot),approval=await createRefundApproval(ctx(owner),v);
-    const r=await recordRefund(ctx(admin),{approval_id:approval.approval_id,idempotency_key:v.idempotency_key});
+    const r=await recordRefund(ctx(owner2),{approval_id:approval.approval_id,idempotency_key:v.idempotency_key});
     const j=(await rows('journal_entries')).find(x=>x.source_type==='refund'&&x.source_id===r.refund_id)!;
     const lines=(await rows('journal_lines')).filter(l=>l.entry_id===j.id);
     expect(lines).toHaveLength(2);
@@ -338,9 +342,9 @@ describe('Phase D2 settlement and credit consumption',()=>{
     const third=await createRefundApproval(ctx(owner),v3);
     await rejectedMessage(()=>createRefundApproval(ctx(owner),refundInput(f.p.payment_id,String(a.id),1,f.lot)),'refund credit unavailable');
     // Execution re-checks net of OTHER pendings (never its own reservation): both fit exactly.
-    const r3=await recordRefund(ctx(admin),{approval_id:third.approval_id,idempotency_key:v3.idempotency_key});
+    const r3=await recordRefund(ctx(owner2),{approval_id:third.approval_id,idempotency_key:v3.idempotency_key});
     expect(r3.refund_id).toBeTruthy();expect(await balance(f.f)).toMatchObject({balance:200});
-    const r2=await recordRefund(ctx(admin),{approval_id:second.approval_id,idempotency_key:v2.idempotency_key});
+    const r2=await recordRefund(ctx(owner2),{approval_id:second.approval_id,idempotency_key:v2.idempotency_key});
     expect(r2.refund_id).toBeTruthy();expect(await balance(f.f)).toMatchObject({balance:0});
     // Once the lot is consumed, no further approval fits.
     await rejectedMessage(()=>createRefundApproval(ctx(owner),refundInput(f.p.payment_id,String(a.id),1,f.lot)),'refund credit unavailable');
@@ -486,7 +490,15 @@ describe('Phase D mutation coverage — independent fictional fixtures',()=>{
     await applyCredit(ctx(admin),applicationInput(f.lot,i,156));
     expect(await invoiceAudits(i,'credit_application')).toHaveLength(audits.length+1);
     expect(await readConfirmedInvoicePayments(ctx(),i)).toMatchObject({invoice:{status:'paid'}});
-    await rejectedMessage(()=>applyCredit(ctx(),applicationInput(f.lot,i,1)),'paid invoice cannot accept credit application');
+    // قرار المنسق 7 ديسمبر 2026: الحارس بقى «الفاتورة صادرة، غير ملغاة، والمتبقي > 0» والرسالة بتسمّي
+    // المتبقي وسبب الإقفال — بدل «paid invoice cannot accept credit application» العامة اللي كانت
+    // بتحجب الفاتورة بسبب عمود حالة مخزّن غلط.
+    const closedBefore=await snapshot();
+    const closed=await applyCredit(ctx(),applicationInput(f.lot,i,1)).catch(e=>e);
+    expect(closed).toMatchObject({code:'conflict'});
+    expect(closed.message).toContain('مفيش متبقي على الفاتورة');
+    expect(closed.message).toContain('اتقفلت بإشعار دائن أو رصيد مطبّق');
+    expect(await snapshot()).toEqual(closedBefore);
   });
   it('financial credit reads reject a closed family instead of returning a zero balance or stale data',async()=>{
     const f=await surplus();await run('UPDATE families SET deleted_at=?2 WHERE id=?1',f.f,at);
@@ -496,7 +508,8 @@ describe('Phase D mutation coverage — independent fictional fixtures',()=>{
   });
   it('payment reversal rejects unknown reason, wrong Cairo posting date, unreconciled cash, and different replay facts',async()=>{
     const f=await confirmed('USD',false),p=await pay(f.f,f.i,200),v=reversalInput(p.payment_id);await enable('payment');await enable('payment_reversal');
-    await rejectedMessage(()=>reversePayment(ctx(owner),{...v,reason_code:'unknown'}),'explicit reversal mode and reason required','validation');
+    // 7 ديسمبر 2026: الرسالة بقت تسمّي الحقل (reason_code) والقيم المسموحة بدل نص إنجليزي عام.
+    await rejectedMessage(()=>reversePayment(ctx(owner),{...v,reason_code:'unknown'}),'خانة «كود السبب» (reason_code) لازم تكون واحدة من: correction، duplicate_payment، recording_error، reallocate، other.','validation');
     await rejectedMessage(()=>reversePayment(ctx(owner),v),'original payment period locked or unavailable');
     await backfillLedgerSource(ctx(),{source_type:'payment',source_id:p.payment_id});
     await run('UPDATE payments SET paid_at=?2 WHERE id=?1',p.payment_id,'2026-01-16T12:00:00.000Z');
@@ -525,7 +538,7 @@ describe('Phase D mutation coverage — independent fictional fixtures',()=>{
     const f=await surplus();await enable('refund');await enable('payment_reversal');await cap(true,REFUND_ENABLE_KEY);
     const a=(await rows('payment_allocations')).find(x=>x.payment_id===f.p.payment_id)!;
     const v=refundInput(f.p.payment_id,String(a.id),100,f.lot),approved=await createRefundApproval(ctx(owner),v);
-    await recordRefund(ctx(admin),{approval_id:approved.approval_id,idempotency_key:v.idempotency_key});
+    await recordRefund(ctx(owner2),{approval_id:approved.approval_id,idempotency_key:v.idempotency_key});
     await rejectedMessage(()=>reversePayment(ctx(),reversalInput(f.p.payment_id)),'refunded payment cannot be reversed');
     expect(await balance(f.f)).toMatchObject({balance:200});expect(await issues()).toEqual([]);
   });
@@ -556,7 +569,8 @@ describe('Phase D mutation coverage — independent fictional fixtures',()=>{
     await db.batch([db.prepare('DROP TRIGGER '+name),db.prepare('DELETE FROM payment_reversal_receipts WHERE id=?1').bind(r.payment_reversal_id),db.prepare(guard!.sql)]);
     await rejectedMessage(()=>reversePayment(ctx(owner),v),'payment reversal incomplete');
     await rejectedMessage(()=>readPaymentReversal(ctx(),r.payment_reversal_id),'payment reversal incomplete');
-    expect(await issues()).toContainEqual({source_type:'payment_reversal',source_id:r.payment_reversal_id,issue:'invalid_source'});
+    // 7 ديسمبر 2026: بند المطابقة بقى بيرجّع هوية المستند وتاريخه كمان — التأكيد على الحقول اللي التست بيهمّه.
+    expect(await issues()).toContainEqual(expect.objectContaining({source_type:'payment_reversal',source_id:r.payment_reversal_id,issue:'invalid_source'}));
   });
 });
 
@@ -564,7 +578,7 @@ describe('Accountant Q6: payment with the ledger source OFF',()=>{
   it('is recorded with a warning, raises one daily alert, and a backfilled payment clears the count',async()=>{
     const f=await confirmed('USD',false),p=await pay(f.f,f.i,856);
     expect(p).toMatchObject({payment_id:expect.any(String),ledger_warning:'الدفعة اتسجلت لكن من غير قيد في الدفتر (مصدر الدفعات مقفول). رحّلها قبل قفل الشهر.'});
-    const rt=buildRuntime([billingModule]),run=()=>runDaily({...env,APP_ENV:'staging'} as never,rt,new Date('2031-05-01T10:00:00.000Z')),alerts=async()=>(await env.DB.prepare("SELECT COUNT(*) AS n FROM tasks WHERE dedupe_key='payment_without_journal:2031-05-01'").first<{n:number}>())!.n;
+    const rt=buildRuntime([billingModule,chatterModule]),run=()=>runDaily({...env,APP_ENV:'staging'} as never,rt,new Date('2031-05-01T10:00:00.000Z')),alerts=async()=>(await env.DB.prepare("SELECT COUNT(*) AS n FROM tasks WHERE dedupe_key='payment_without_journal:2031-05-01'").first<{n:number}>())!.n;
     expect((await run()).failed).toEqual([]);expect(await alerts()).toBe(1);
     await run();expect(await alerts()).toBe(1);
     await enable('payment');await backfillLedgerSource(ctx(),{source_type:'payment',source_id:p.payment_id});

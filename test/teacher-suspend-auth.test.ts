@@ -21,7 +21,7 @@ describe('H-03: تعليق ملف المدرس بيقفل الدخول فورً�
     expect((await send('GET', '/auth/me', { cookie })).status).toBe(401);
     const again = await send('POST', '/auth/login', { body: { username: u.username, password: PW }, ip: '203.0.113.31' });
     expect(again.status).toBe(401);
-    expect(JSON.stringify(again.json)).toContain('invalid username or password');
+    expect(JSON.stringify(again.json)).toContain('اسم المستخدم أو كلمة السر غلط');
     await env.DB.prepare(`UPDATE teachers SET active = 1 WHERE id = 'tch_h03'`).run();
     expect((await send('GET', '/auth/me', { cookie })).status).toBe(200);
   });

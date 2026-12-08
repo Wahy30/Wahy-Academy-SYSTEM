@@ -1,0 +1,33 @@
+# بوابة حدود الطبقات (٨ ديسمبر ٢٠٢٦): بتمنع إن الاتجاه الغلط يرجع.
+# مفيش npm ci ومفيش secrets: السكربت node عادي بيقرأ src/، فبياخد ثواني مش دقايق.
+# القاعدة: أي زيادة على scripts/layering-baseline.json = فشل. التخفيض مسموح وبيطبع تنبيه تحديث البيسلاين.
+name: Layering gate
+
+on:
+  pull_request:
+  push:
+    branches: ['instinct/**', 'pilot/**', 'chatgpt/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: layering-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  layering:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Record commit and tree
+        run: |
+          git rev-parse HEAD
+          git rev-parse 'HEAD^{tree}'
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Layer boundaries must not get worse
+        run: node scripts/layering-report.mjs --check

@@ -1,11 +1,14 @@
 // UNAPPROVED DRAFT, owner to confirm; reviewed by ChatGPT only.
 import { ApiError } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import type { ActorRef, Currency } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
 import { readConfig } from '../../config/read';
 import { ledgerConflict } from './ledger-common';
-import { FAMILY_IDS_ASSIGNED_SQL, getFamilyScoped, scopeWhere } from '../families/queries';
-import { checkPayment, guardRequestIdentity, paymentIdentity, planPayment, requireScope, type Ctx } from './service';
+import { FAMILY_IDS_ASSIGNED_SQL, familyNameStates, getFamilyScoped, scopeWhere } from '../families/queries';
+import { checkPayment, guardRequestIdentity, paymentIdentity, planPayment, requireScope, type Ctx, type PaymentFacts } from './service';
+import { differenceText } from './idempotency-diff';
+import { samePersonPendingTwin, twinMessage } from './duplicates';
 import { allocationLimit, checkAllocationLimit, conflict, duplicateAck, invalid, isId, MAX_PAGE_SIZE, normalize, type AllocationInput } from './validation';
 
 // Codes are stable catalog identifiers, not labels or arbitrary text.
@@ -53,8 +56,14 @@ async function noExistingPayment(ctx:Ctx,key:string,ref:string|null){
   if(!await ctx.db.prepare(NO_PAYMENT).bind(key,ref).first())return conflict(undefined,'duplicate_record');
   ctx.tx.assert(NO_PAYMENT,[key,ref]);
 }
-async function requestReplay(db:Ctx['db'],r:RequestRow,fingerprint:string,createdBy:string):Promise<RequestView>{
-  if(r.request_hash!==fingerprint||r.created_by!==createdBy)return conflict('idempotency key already used for a different payment request','record_changed');
+async function requestReplay(db:Ctx['db'],r:RequestRow,fingerprint:string,createdBy:string,v?:PaymentFacts):Promise<RequestView>{
+  // عيب 7 ديسمبر 2026: الحالتين كانوا بيرجعوا نفس الـ409 بنص «حد تاني عدّل السجل» — وده بيهم شخص ماعملش حاجة.
+  if(r.created_by!==createdBy)return conflict('المفتاح ده مستخدم في طلب دفعة تاني لشخص آخر. استخدم مفتاح جديد لطلبك.','idempotency_key_reused');
+  if(r.request_hash!==fingerprint){
+    const rows=(await db.prepare('SELECT invoice_id,amount FROM payment_request_allocations WHERE request_id=?1 AND deleted_at IS NULL').bind(r.id).all<{invoice_id:string;amount:number}>()).results;
+    const diff=v?differenceText({amount:r.amount,currency:r.currency,paid_at:r.paid_at,family_id:r.family_id,allocations:rows},v):null;
+    return conflict('المفتاح ده استخدمته قبل كده ببيانات مختلفة'+(diff?' — '+diff:'')+'. راجع الطلب الموجود، ولو ده طلب جديد ابعت بمفتاح جديد.','idempotency_key_reused');
+  }
   return view(db,r);
 }
 function isConflict(e:unknown){
@@ -62,20 +71,23 @@ function isConflict(e:unknown){
 }
 export async function createRequest(ctx:Ctx,input:unknown):Promise<RequestView>{
   const createdBy=actor(ctx),limit=await allocationLimit(ctx.db),v=normalize(input,limit,true),{key,ref,fingerprint}=await paymentIdentity(v);
-  const existing=await byKey(ctx.db,key);if(existing)return requestReplay(ctx.db,existing,fingerprint,createdBy);
+  const existing=await byKey(ctx.db,key);if(existing)return requestReplay(ctx.db,existing,fingerprint,createdBy,v);
   // own scope is checked for new requests only; an exact replay by the same creator stays valid after a merge
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   if(ctx.auth.scope==='own'){
-    try{await getFamilyScoped(ctx.db,ctx.auth,v.family_id);}catch(e){if(e instanceof ApiError&&e.code==='not_found')throw new ApiError('not_found','family not found');throw e;}
+    try{await getFamilyScoped(ctx.db,ctx.auth,v.family_id);}catch(e){if(e instanceof ApiError&&e.code==='not_found')throw new ApiError('not_found',REASON_TEXT.family_missing_on_write, 'family_missing_on_write');throw e;}
   }
   checkAllocationLimit(v.allocations.length,limit);
   // 3D2: a stricter pilot default for every creator except a human owner/admin; exact replays above stay valid.
   const p=ctx.auth.principal;
   if(!(p.kind==='user'&&(p.role==='owner'||p.role==='admin'))){
     const days=await readConfig(ctx.db,'finance.backdate_days_sales');
-    if(Date.parse(v.paid_at)<ctx.now.getTime()-days*86400000)return invalid('paid_at must not be more than '+days+' days in the past','field_invalid_format','date');
+    if(Date.parse(v.paid_at)<ctx.now.getTime()-days*86400000)return invalid('تاريخ الدفع أقدم من المسموح ('+days+' يوم). لو الدفعة قديمة فعلًا، المالك أو المحاسب هو اللي يسجلها.','field_invalid_format','date');
   }
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // حارس التوأم في اللاير المشتركة: أي مسار بيعمل طلب دفع (الشاشة، الـAPI، أي عميل) بيعدّي من هنا.
+  const twin=await samePersonPendingTwin(ctx,v,createdBy);
+  if(twin)return conflict(twinMessage(twin),'duplicate_record');
   await guardRequestIdentity(ctx,key,ref);await noExistingPayment(ctx,key,ref);await checkPayment(ctx,v);
   if(ctx.auth.scope==='own'){const s=scopeWhere(ctx.auth);ctx.tx.assert('SELECT 1 FROM families WHERE id=? AND deleted_at IS NULL AND '+s.sql,[v.family_id,...s.params]);}
   const id=ulid(),at=ctx.now.toISOString();
@@ -89,7 +101,7 @@ export async function createRequest(ctx:Ctx,input:unknown):Promise<RequestView>{
   try{await ctx.tx.commit();}catch(e){
     if(!isConflict(e))throw e;
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-    const winner=await byKey(ctx.db,key);if(winner)return requestReplay(ctx.db,winner,fingerprint,createdBy);
+    const winner=await byKey(ctx.db,key);if(winner)return requestReplay(ctx.db,winner,fingerprint,createdBy,v);
     return conflict('payment request conflicts with existing records','record_changed');
   }
   return {request_id:id,status:'pending',confirmed_payment_id:null};
@@ -133,12 +145,14 @@ export async function decide(ctx:Ctx,id:string,input:unknown):Promise<RequestVie
   return {...await view(ctx.db,{...r,status,confirmed_payment_id:paymentId}),...(ledgerWarning?{ledger_warning:ledgerWarning}:{})};
 }
 
-// Financial list is for human administrators only. Explicit projection never exposes internal hashes.
+// Financial list is for human staff with full read scope only. Explicit projection never exposes internal hashes.
 type ListRow=Pick<RequestRow,'id'|'family_id'|'amount'|'currency'|'paid_at'|'status'|'created_by'|'decided_by'|'decided_at'|'reason_code'|'confirmed_payment_id'>&{created_at:string;superseded_payment_id:string|null;system_note:string|null;confirmed_payment_reference:string|null};
 export async function listRequests(ctx:Ctx,q:Record<string,string[]|undefined>){
+  // قرار ٧ ديسمبر ٢٠٢٦ (تعديل): القراءة بقت على بوابة واحدة — `billing.read` بنطاق all، وهي نفس اللي
+  // `readBilling` في الواجهة بيستخدمها. المحاسب بيسجل الدفعات فمحتاج يشوف المعلّق عشان مايسجّلش نفس
+  // الدفعة تاني، و`requireDecisionAdmin` لوحده اللي بيمنع الاعتماد والرفض. مفيش لستة أدوار تانية هنا.
   requireScope(ctx.auth,'billing.read');
-  const p=ctx.auth.principal;
-  if(p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin'))throw new ApiError('forbidden','payment request list requires administration','not_permitted');
+  if(ctx.auth.principal.kind!=='user')throw new ApiError('forbidden','payment request list requires a staff user','not_permitted');
   return readRequestPage(ctx,q,null);
 }
 // The mine scope comes only from authenticated identity, never from a query parameter.
@@ -149,7 +163,7 @@ export async function listMyRequests(ctx:Ctx,q:Record<string,string[]|undefined>
   return readRequestPage(ctx,q,'user:'+p.userId);
 }
 async function readRequestPage(ctx:Ctx,q:Record<string,string[]|undefined>,creator:string|null){
-  if(Object.keys(q).some(k=>!['family_id','status','limit','cursor'].includes(k)||q[k]?.length!==1))return invalid('invalid query parameters','field_unknown');
+  if(Object.keys(q).some(k=>!['family_id','status','limit','cursor','count'].includes(k)||q[k]?.length!==1))return invalid('invalid query parameters','field_unknown');
   const family=q.family_id?.[0]??null,status=q.status?.[0]??null,cursor=q.cursor?.[0]??'',raw=q.limit?.[0]??'50',limit=Number(raw);
   if((family!==null&&!isId(family))||(q.cursor!==undefined&&!isId(cursor)))return invalid('invalid family or cursor','field_invalid_format');
   if(status!==null&&!['pending','confirmed','rejected'].includes(status))return invalid('invalid payment request status','field_invalid_format','status');
@@ -161,6 +175,11 @@ async function readRequestPage(ctx:Ctx,q:Record<string,string[]|undefined>,creat
   const visible=assignee===null?'1':`family_id IN (${FAMILY_IDS_ASSIGNED_SQL.replace('?', '?6')})`;
   const sql='SELECT '+columns+', ('+visible+') AS family_visible FROM payment_requests WHERE deleted_at IS NULL AND id>?1 AND (?3 IS NULL OR (family_id=?3 AND ('+visible+'))) AND (?4 IS NULL OR status=?4)'+(creator===null?'':' AND created_by=?5')+' ORDER BY id LIMIT ?2';
   const rows=(await ctx.db.prepare(sql).bind(cursor,limit+1,family,status,...(creator===null?[]:[creator]),...(assignee===null?[]:[assignee])).all<(ListRow|Omit<ListRow,'decided_by'>)&{family_visible:number}>()).results,page=rows.slice(0,limit);
+  // قرار المنسق ٧ ديسمبر ٢٠٢٦: صفوف الطلبات كانت بترجع `family_id` بس، فشاشة الاعتماد كانت بتكتب
+  // «مش متاح» في كل صف ومحدش يعرف طلب مين. الاسم والحالة من نفس المصدر اللي قايمة الفواتير
+  // والمدفوعات بتقرا منه (`familyNameStates`)، ومش بيرجعوا لصف برّه نطاق المندوب ولا لغير المستخدم البشري.
+  const human=p.kind==='user';
+  const fams=human?await familyNameStates(ctx.db,page.filter(r=>r.family_visible).map(r=>r.family_id)):new Map<string,{name:string|null;state:string}>();
   // One bounded query for invoice allocation details, so administration can review before deciding.
   const visibleIds=page.filter(r=>r.family_visible).map(r=>r.id);
   const allocations=visibleIds.length?(await ctx.db.prepare('SELECT a.request_id,a.invoice_id,a.amount,i.reference AS invoice_reference FROM payment_request_allocations a LEFT JOIN invoices i ON i.id=a.invoice_id WHERE a.deleted_at IS NULL AND a.request_id IN (SELECT value FROM json_each(?1)) ORDER BY a.request_id,a.invoice_id').bind(JSON.stringify(visibleIds)).all<AllocationInput&{request_id:string;invoice_reference:string|null}>()).results:[];
@@ -170,5 +189,15 @@ async function readRequestPage(ctx:Ctx,q:Record<string,string[]|undefined>,creat
   // Only the generated financial link/note is exposed; ordinary free-text rejection notes stay private.
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // Apply the existing visibility rule to the new superseded payment link and generated note too.
-  return {rows:page.map(({family_visible,superseded_payment_id,system_note,confirmed_payment_reference,...r})=>family_visible?{...r,...(confirmed_payment_reference?{confirmed_payment_reference}:{}),...(superseded_payment_id?{superseded_payment_id,reason_note:system_note}:{}),allocations:byRequest.get(r.id)??[]}:{...r,family_id:null,amount:null,currency:null,confirmed_payment_id:null,allocations:[]}),next_cursor:rows.length>limit?page[page.length-1]!.id:null};
+  const shaped=page.map(({family_visible,superseded_payment_id,system_note,confirmed_payment_reference,...r})=>{
+    const live=family_visible?fams.get(r.family_id):undefined;
+    const names={family_name:human&&family_visible?live?.name??null:null,family_name_state:human&&family_visible?live?.state??'unknown':'restricted'};
+    return family_visible?{...r,...names,...(confirmed_payment_reference?{confirmed_payment_reference}:{}),...(superseded_payment_id?{superseded_payment_id,reason_note:system_note}:{}),allocations:byRequest.get(r.id)??[]}:{...r,...names,family_id:null,amount:null,currency:null,confirmed_payment_id:null,allocations:[]};
+  });
+  // عيب 7 ديسمبر 2026: القايمة كانت بتعرض عدّاد الصفحة بس. الإجمالي بيتحسب بنفس الفلتر (من غير المؤشر)
+  // وبس لما الكلاينت يطلبه بـcount=1 — عشان أي عميل قديم مايتغيرش عنده حاجة.
+  const wantCount=q.count?.[0]==='1';
+  if(q.count!==undefined&&!wantCount)return invalid('count must be 1','field_invalid_format','count');
+  const total=wantCount?(await ctx.db.prepare('SELECT COUNT(*) AS n FROM payment_requests WHERE deleted_at IS NULL AND (?1 IS NULL OR (family_id=?1 AND ('+visible.replace('?6','?4')+'))) AND (?2 IS NULL OR status=?2)'+(creator===null?'':' AND created_by=?3')).bind(family,status,...(creator===null?[]:[creator]),...(assignee===null?[]:[assignee])).first<{n:number}>())?.n??0:undefined;
+  return {rows:shaped,next_cursor:rows.length>limit?page[page.length-1]!.id:null,...(total!==undefined?{total}:{})};
 }

@@ -20,6 +20,18 @@ describe('بحث باسم الطفل', () => {
     expect(byFamily.json.families[0]).toMatchObject({ id: a.family.id, matched_child: null });
   });
 
+  // مراجعة ٧ ديسمبر ٢٠٢٦: `?search=` كان بيتجاهل بصمت ويرجّع كل الأسر (نفس نتيجة أي نص عشوائي).
+  // بقى اسم بديل لـ`name` بنفس البحث بالظبط، مش بحث تاني.
+  it('accepts search as an alias for name instead of ignoring it', async () => {
+    const a = await createCard('+12125550202');
+    await addChild(a.family.id, 'child-nour', 'نور');
+    const alias = await req('GET', '/families?search=' + encodeURIComponent('نور'), 'admin');
+    const direct = await req('GET', '/families?name=' + encodeURIComponent('نور'), 'admin');
+    expect(alias.json).toEqual(direct.json);
+    expect(alias.json.families.map((f: { id: string }) => f.id)).toEqual([a.family.id]);
+    expect((await req('GET', '/families?search=zzzz', 'admin')).json.families).toEqual([]);
+  });
+
   it('normalizes the child name the same way as the family name', async () => {
     const a = await createCard('+12125550201');
     await addChild(a.family.id, 'child-ahmed', 'أحمد');

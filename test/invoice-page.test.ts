@@ -11,6 +11,8 @@ import { record } from '../src/modules/billing/service';
 import { createInvoiceDraft } from '../src/modules/billing/invoice-drafts';
 import { RETURN_GUARD_MESSAGES } from '../src/modules/billing/finance-invoice';
 import { confirmInvoiceDraft } from '../src/modules/billing/invoice-lifecycle';
+import { createCreditNote,confirmCreditNote } from '../src/modules/billing/credit-notes';
+import { REASONS } from '../src/modules/billing/invoice-page';
 import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
 import { ulid } from '../src/shared/ulid';
 import { createCard, frt, resetFamilies } from './support/families-harness';
@@ -20,7 +22,7 @@ const at = '2026-11-15T12:00:00.000Z', now = new Date(at);
 const admin: Principal = { kind: 'user', userId: 'u_admin', role: 'admin' }, owner: Principal = { kind: 'user', userId: 'u_owner', role: 'owner' };
 const ctx = (p: Principal = admin): Ctx => ({ db: env.DB, now, auth: authorize(p, 'billing.recordPayment')!, tx: new TxImpl({ db: env.DB, module: def, actor: ('user:' + (p as { userId: string }).userId) as never, now: () => now }) });
 const run = (sql: string, ...a: unknown[]) => env.DB.prepare(sql).bind(...a).run();
-const page = (id: string, role: 'admin' | 'owner' | 'sales' = 'admin') => call(frt, 'GET', '/api/billing/invoices/' + id + '/page', { role });
+const page = (id: string, role: 'admin' | 'owner' | 'sales' | 'accountant' = 'admin') => call(frt, 'GET', '/api/billing/invoices/' + id + '/page', { role });
 
 // كل اختبار بياخد أسرة جديدة برقم مختلف: الحذف المتكرر للاشتراكات بيصطدم بـ invoice_lines المسجّلة (FK مقصود).
 let seq = 0;
@@ -234,4 +236,58 @@ it('DEF-2: سبب «إرجاع لمسودة» على الشاشة هو نفس س
   const j2 = await (await page(invoice_id)).json<Record<string, any>>();
   expect(j2.actions.return_to_draft).toMatchObject({ visible: true, allowed: true });
   expect(await firstReturnGuard(env.DB, invoice_id)).toBeNull();
+});
+
+// قرار المنسق 5 ديسمبر (تصميم، مش فتح صلاحية): المحاسب بيقرأ الفاتورة كلها بس مابيسجلش دفعات،
+// فالفعل يختفي بدل ما يظهر ويضغطه المستخدم فيرجع «الإجراء مش متاح لحسابك» (service.record بيرفض أي دور غير المالك/الإدارة).
+it('accountant reads the invoice but the record-payment action is hidden', async () => {
+  const { invoice_id } = await fixture();
+  const r = await page(invoice_id, 'accountant');
+  expect(r.status).toBe(200);
+  const j = await r.json<Record<string, any>>();
+  expect(j.actions.record_payment).toEqual({ visible: false, allowed: false });
+  expect(j.actions.preview).toEqual({ visible: true, allowed: true });
+  expect(Array.isArray(j.payments)).toBe(true);
+});
+
+// مصدر الإشعار الدائن لازم يكون مفعّل عشان الاعتماد يقيد (قرار محاسبي، مش سلوك الشاشة).
+const enableCreditNoteSource = async () => {
+  const s = await env.DB.prepare('SELECT updated_at FROM financial_source_types WHERE code=?1').bind('credit_note').first<{ updated_at: string }>();
+  await setFinancialSourceActive(ctx(owner), { source_type: 'credit_note', active: true, expected_updated_at: s!.updated_at });
+};
+// عيب 00239 (7 ديسمبر 2026): «إضافة إشعار دائن» كان شغّال على فاتورة مقفولة ومفيش فيها فلوس مدفوعة،
+// فالمستخدم يقدر يعمل إشعار على فاتورة اتقفلت أصلًا بإشعار أو برصيد مطبّق. الفعل يتقفل بسبب مكتوب.
+it('عيب 00239: فاتورة اتقفلت بإشعار ومفيش كاش مدفوع ← إضافة إشعار دائن مقفولة بسبب واضح', async () => {
+  const b = await fixture();
+  await enableCreditNoteSource();
+  const n = await createCreditNote(ctx(admin), { invoice_id: b.invoice_id, amount: 900, currency: 'USD', reason_code: 'correction', idempotency_key: crypto.randomUUID() });
+  await confirmCreditNote(ctx(owner), n.credit_note_id);
+  const j = await (await page(b.invoice_id)).json<Record<string, any>>();
+  expect(j).toMatchObject({ paid_amount: 0, remaining: 0, credit_note_reduction: 900 });
+  // قرار أحمد 7 ديسمبر 2026 (الزراير الموحّدة): مفيش حاجة يتعمل عليها إشعار ← الزرار بيختفي، مش بيظهر مقفول.
+  expect(j.actions.credit_note).toEqual({ visible: false, allowed: false });
+});
+
+// نفس الفاتورة لو فيها كاش مدفوع، الإشعار لسه ليه معنى (بيرجّع فلوس) — الشرط مش «المتبقي صفر» لوحده.
+it('عيب 00239: فاتورة اتقفلت بإشعار وفيها كاش مدفوع ← إضافة إشعار دائن مسموحة', async () => {
+  const b = await fixture();
+  await enableCreditNoteSource();
+  await record(ctx(admin), { family_id: b.family_id, amount: 100, currency: 'USD', paid_at: at, idempotency_key: crypto.randomUUID(), allocations: [{ invoice_id: b.invoice_id, amount: 100 }] });
+  const n = await createCreditNote(ctx(admin), { invoice_id: b.invoice_id, amount: 800, currency: 'USD', reason_code: 'correction', idempotency_key: crypto.randomUUID() });
+  await confirmCreditNote(ctx(owner), n.credit_note_id);
+  const j = await (await page(b.invoice_id)).json<Record<string, any>>();
+  expect(j).toMatchObject({ paid_amount: 100, remaining: 0 });
+  expect(j.actions.credit_note).toEqual({ visible: true, allowed: true });
+});
+
+// قرار أحمد 7 ديسمبر 2026 (الزراير الموحّدة، زي أودو): على فاتورة مسددة الإجراءات اللي مالهاش معنى بتختفي
+// بدل ما تظهر مقفولة — تسجيل دفعة، استخدام الرصيد، والإرجاع لمسودة. الإشعار الدائن بيفضل (بيرجّع فلوس للأسرة).
+it('فاتورة مسددة: الإجراءات اللي مالهاش معنى بتختفي، والإشعار الدائن ظاهر', async () => {
+  const b = await fixture();
+  await record(ctx(admin), { family_id: b.family_id, amount: 900, currency: 'USD', paid_at: at, idempotency_key: crypto.randomUUID(), allocations: [{ invoice_id: b.invoice_id, amount: 900 }] });
+  const j = await (await page(b.invoice_id)).json<Record<string, any>>();
+  expect(j.actions.record_payment).toEqual({ visible: false, allowed: false });
+  expect(j.actions.apply_credit).toEqual({ visible: false, allowed: false });
+  expect(j.actions.return_to_draft).toEqual({ visible: false, allowed: false });
+  expect(j.actions.credit_note).toMatchObject({ visible: true, allowed: true });
 });

@@ -1,0 +1,10 @@
+{
+  "baseline_commit": "43c899b9c77455f0dbbc974114d7ff21abcb06ce",
+  "baseline_tree": "e04b124ec2baefc040c3134267685ef136b4986c",
+  "source_run": "48176723287",
+  "generated_at": "2026-12-08T22:33:34.121896Z",
+  "note": "البيسلاين متولّد من نتيجة CI نفسها (48 شارد) ومصفّر: صفر فاشل على 43c899b9. أي فشل بعد كده جديد وبيوقف البيلد.",
+  "count": 0,
+  "entries": [],
+  "quarantined": []
+}

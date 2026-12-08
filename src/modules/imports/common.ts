@@ -1,4 +1,5 @@
 import { ApiError, type Authorization } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { readJsonObject } from '../../shared/body';
 import type { HandlerCtx, HandlerTx, JobRecord, RouteHandler } from '../../contracts/module';
 import { ulid } from '../../shared/ulid';
@@ -12,7 +13,7 @@ export const PERSONAL = { import_teacher_rows: ['name'], import_family_rows: ['p
 export const CLEAR_FIELDS = { ...PERSONAL, import_subscription_rows: ['agreed_amount','currency','start_date','schedule_tz','schedules_json'] } as const;
 const MAX_AGE = 24 * 60 * 60 * 1000, CLEANUP_LIMIT = 50;
 export const invalid = () => new ApiError('validation', 'invalid import row');
-export const conflict = () => new ApiError('conflict', 'import row or dependency changed');
+export const conflict = () => new ApiError('conflict', 'import row or dependency changed', 'record_changed');
 export function importUser(auth: Authorization | null): string {
   const p = auth?.principal;
   if (auth?.permission !== 'imports.manage' || auth.scope !== 'all' || p?.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin')) throw new ApiError('forbidden', 'import administrator session required');
@@ -49,7 +50,7 @@ export async function stageInput(c: Parameters<RouteHandler>[0], kind: ImportKin
     if (supplied.length) input[key] = cells[supplied[0]!];
   }
   const session = await db.prepare("SELECT id FROM imports WHERE id=?1 AND type='current_students' AND status='open' AND deleted_at IS NULL AND created_by=?2").bind(importId,'user:'+userId).first();
-  if (!session) throw new ApiError('not_found','import session not found');
+  if (!session) throw new ApiError('not_found',REASON_TEXT.import_session_expired, 'import_session_expired');
   assertImporter(tx,userId);
   tx.assert("SELECT 1 FROM imports WHERE id=?1 AND type='current_students' AND status='open' AND deleted_at IS NULL AND created_by=?2",[importId,'user:'+userId]);
   const table = TABLES[kind];
@@ -69,7 +70,7 @@ export function stageRow(s: Awaited<ReturnType<typeof stageInput>>, jobType: str
 export async function commitStage(tx: Parameters<RouteHandler>[0]['var']['tx']) {
   try { await tx.commit(); } catch (e) {
     if ((e instanceof ApiError && e.code==='conflict') || /UNIQUE constraint failed|tx_guards|family_closed|family_anonymized/.test(String((e as Error)?.message))) throw conflict();
-    throw new ApiError('internal','import staging failed');
+    throw new ApiError('internal',REASON_TEXT.import_staging_failed, 'import_staging_failed');
   }
 }
 export interface StagedRow { id:string; job_id:string|null; status:string; created_by:string|null; updated_at:string; created_at:string }

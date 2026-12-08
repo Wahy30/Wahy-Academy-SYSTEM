@@ -12,12 +12,13 @@ import { confirmInvoiceDraft } from '../../src/modules/billing/invoice-lifecycle
 import { issueInvoice } from '../../src/modules/billing/invoice-issuance';
 import { setFinancialSourceActive } from '../../src/modules/billing/ledger-catalog';
 import { backfillLedgerSource,reconcileLedger } from '../../src/modules/billing/ledger-reconciliation';
+import { recomputeAll } from '../../src/modules/billing/reconciliation-issues-store';
 import { changePeriodLock } from '../../src/modules/billing/ledger-periods';
 import { ulid } from '../../src/shared/ulid';
 import { createCard,resetFamilies } from './families-harness';
 export {env,expect,ulid,resetFamilies};
 export const jan=new Date('2026-01-15T12:00:00.000Z'),mar=new Date('2026-03-10T12:00:00.000Z'),apr=new Date('2026-03-31T22:30:00.000Z'),late='2026-01-31T21:30:00.000Z';
-export const admin:Principal={kind:'user',userId:'u_admin',role:'admin'},owner:Principal={kind:'user',userId:'u_owner',role:'owner'};
+export const admin:Principal={kind:'user',userId:'u_admin',role:'admin'},owner:Principal={kind:'user',userId:'u_owner',role:'owner'},owner2:Principal={kind:'user',userId:'u_owner2',role:'owner'};
 export function ctx(p:Principal=admin,db=env.DB,now=mar):Ctx{return {db,now,auth:authorize(p,'billing.recordPayment')!,tx:new TxImpl({db,module:def,actor:p.kind==='user'?`user:${p.userId}`:`service:${p.tokenId}`,now:()=>now})};}
 export const stmt=(sql:string,...args:unknown[])=>env.DB.prepare(sql).bind(...args);
 export const run=(sql:string,...args:unknown[])=>stmt(sql,...args).run();
@@ -38,7 +39,9 @@ export async function invoice(f?:string,currency:Currency='USD',managed=true,sta
 export const receipt=(f:string,id:string,amount=100,currency:Currency='USD')=>({family_id:f,amount,currency,paid_at:late,idempotency_key:crypto.randomUUID(),allocations:[{invoice_id:id,amount}]});
 export const close=(period:string,now=mar)=>changePeriodLock(ctx(owner,env.DB,now),{period,action:'close',expected_version:0,expected_locked:false});
 export const reopen=(period:string)=>changePeriodLock(ctx(owner),{period,action:'reopen',expected_version:1,expected_locked:true});
-export const issues=async()=> (await reconcileLedger(ctx(owner),{limit:100,after:null})).issues;
+/** قرار الأب ٧ ديسمبر ٢٠٢٦: القراءة مبقتش بتعيد الحساب. الفيكستشر بيكتب برّه المعاملة (SQL مباشر)،
+ *  فالهيلبر بيعمل الفعل الصريح قبل القراءة — نفس اللي بيعمله الـcron والمالك. */
+export const issues=async()=>{await recomputeAll(env.DB);return (await reconcileLedger(ctx(owner),{limit:100,after:null})).issues;};
 export async function journal(type:string,id:string){const j=await stmt("SELECT id,posting_date,currency,status FROM journal_entries WHERE source_type=?1 AND source_id=?2",type,id).first<{id:string;posting_date:string;currency:Currency;status:string}>();if(!j)throw Error('missing journal '+type);return j;}
 export async function rejected(f:()=>Promise<unknown>,code='conflict'){const before=await snapshot();await expect(f()).rejects.toMatchObject({code});expect(await snapshot()).toEqual(before);}
 export function competingBatch(winner:()=>Promise<void>){const db=env.DB,proxy=Object.create(db) as D1Database;proxy.prepare=db.prepare.bind(db);proxy.batch=async <R=unknown>(statements:D1PreparedStatement[]):Promise<D1Result<R>[]>=>{await winner();return db.batch<R>(statements);};return proxy;}

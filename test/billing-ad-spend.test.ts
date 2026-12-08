@@ -13,6 +13,7 @@ import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog'
 import { changePeriodLock } from '../src/modules/billing/ledger-periods';
 import { reconcileLedger,postMissingJournal } from '../src/modules/billing/ledger-reconciliation';
 import { resetFamilies } from './support/families-harness';
+import { recomputeAll } from '../src/modules/billing/reconciliation-issues-store';
 const at='2026-01-15T12:00:00.000Z',now=new Date(at),day='2026-01-14',early='2026-01-15T09:00:00.000Z',later='2026-01-15T10:00:00.000Z',latest='2026-01-15T11:00:00.000Z';
 const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'},sales:Principal={kind:'user',userId:'u_sales',role:'sales'};
 function ctx(p:Principal=admin,db=env.DB,clock=now):Ctx{return {db,now:clock,auth:authorize(p,'billing.recordPayment')!,tx:new TxImpl({db,module:def,actor:p.kind==='user'?`user:${p.userId}`:`service:${p.tokenId}`,now:()=>clock})};}
@@ -103,7 +104,7 @@ async function enableSpend(){
   await setFinancialSourceActive(ctx(owner),{source_type:'ad_spend',active:true,expected_updated_at:r!.updated_at});
 }
 const readDay=(id:string,d=day,campaign_key:string|null=null)=>readAdSpendDay(ctx(),{account_id:id,day:d,campaign_key});
-const reconcile=async()=>(await reconcileLedger(ctx(owner),{limit:100,after:null})).issues;
+const reconcile=async()=>{await recomputeAll(env.DB);return (await reconcileLedger(ctx(owner),{limit:100,after:null})).issues;};
 const close=(period:string,clock=now)=>changePeriodLock(ctx(owner,env.DB,clock),{period,action:'close',expected_version:0,expected_locked:false});
 async function entry(id:string,n:number,observed=early){return (await pull(api(id,n,observed)))[0]!.entry_id!;}
 describe('Phase G2 accounting adapter',()=>{
@@ -112,8 +113,10 @@ describe('Phase G2 accounting adapter',()=>{
     expect(await readDay(a)).toMatchObject({platform_total:1000,manual_total:0,spend_total:1000,ledger_total:0,pending_entries:1,missing_api_day:false,unposted_difference:1000});
     expect(await readDay(b)).toMatchObject({platform_total:0,spend_total:0,ledger_total:0,pending_entries:0,missing_api_day:false});
     expect(await readDay(b,'2026-01-13')).toMatchObject({platform_total:null,missing_api_day:true,spend_total:0});
-    expect(await reconcile()).toContainEqual({source_type:'ad_spend',source_id:id,issue:'missing'});
-    expect(await reconcile()).not.toContainEqual({source_type:'ad_spend',source_id:zero,issue:'missing'});
+    // عقد ٧ ديسمبر ٢٠٢٦: صف البند بقى شايل document_ref + document_day + journal_posting_date للعرض،
+    // فالمقارنة على حقول الهوية (objectContaining) مش على الصف كامل.
+    expect(await reconcile()).toContainEqual(expect.objectContaining({source_type:'ad_spend',source_id:id,issue:'missing'}));
+    expect(await reconcile()).not.toContainEqual(expect.objectContaining({source_type:'ad_spend',source_id:zero,issue:'missing'}));
     await rejected(()=>backfillAdSpend(ctx(),id));await rejected(()=>close('2026-01'));
     expect(await backfillAdSpend(ctx(),zero)).toEqual({journal_id:null,inserted:false});
     await enableSpend();const r=await backfillAdSpend(ctx(),id);expect(r.inserted).toBe(true);
@@ -126,10 +129,13 @@ describe('Phase G2 accounting adapter',()=>{
     const input={source_type:'ad_spend',source_id:id,reason:'الإعلان اتسجل والمصدر مقفول'};
     await expect(postMissingJournal(ctx(owner),input)).rejects.toMatchObject({code:'conflict'});// source still off
     await enableSpend();
-    expect(await reconcile()).toContainEqual({source_type:'ad_spend',source_id:id,issue:'missing'});
+    expect(await reconcile()).toContainEqual(expect.objectContaining({source_type:'ad_spend',source_id:id,issue:'missing'}));
     await expect(postMissingJournal(ctx(sales),input)).rejects.toMatchObject({code:'forbidden'});
     await expect(postMissingJournal(ctx(owner),{...input,reason:''})).rejects.toMatchObject({code:'validation'});
-    const r=await postMissingJournal(ctx(admin),input);expect(r).toMatchObject({inserted:true,journal_id:expect.any(String)});
+    // Phase G: الصرف الإعلاني بقى سياسة لوحده (src/contracts/ad-spend-access.ts) — الترحيل للمالك بس،
+    // فالأدمن اللي كان بيترحّل قبل كده بقى مرفوض بـ forbidden/not_permitted. العقد اتغيّر مش التست اتضعّف.
+    await expect(postMissingJournal(ctx(admin),input)).rejects.toMatchObject({code:'forbidden'});
+    const r=await postMissingJournal(ctx(owner),input);expect(r).toMatchObject({inserted:true,journal_id:expect.any(String)});
     expect((await reconcile()).filter(i=>i.source_id===id)).toEqual([]);
     const audit=(await env.DB.prepare("SELECT after_json FROM audit_log WHERE entity='ad_spend_postings' AND entity_id=?1").bind(id).all<{after_json:string}>()).results;
     expect(audit).toHaveLength(1);expect(audit[0]!.after_json).toContain('الإعلان اتسجل');expect(audit[0]!.after_json).toContain('backfill_reason');
@@ -152,7 +158,7 @@ describe('Phase G2 accounting adapter',()=>{
     const a=await account();await enableSpend();const id=await entry(a,1000);await backfillAdSpend(ctx(),id);await close('2026-01');
     const v=api(a,800,'2026-02-15T09:00:00.000Z'),result=await ingestAdSpend(ctx(admin,env.DB,feb),[v]),adjustment=result[0]!.entry_id!;
     await rejected(()=>backfillAdSpend(ctx(admin,env.DB,feb),adjustment));await rejected(()=>close('2026-02',feb));
-    expect(await reconcile()).toContainEqual({source_type:'ad_spend',source_id:adjustment,issue:'missing'});
+    expect(await reconcile()).toContainEqual(expect.objectContaining({source_type:'ad_spend',source_id:adjustment,issue:'missing'}));
     expect(await readDay(a)).toMatchObject({platform_total:800,ledger_total:1000,unposted_difference:-200,pending_entries:1});
     await rejected(()=>postDeferredAdSpend(ctx(sales,env.DB,feb),{entry_id:adjustment,reason_code:'late_restatement'}),'forbidden');
     const input={entry_id:adjustment,reason_code:'late_restatement'},posted=await postDeferredAdSpend(ctx(admin,env.DB,feb),input);
@@ -260,7 +266,8 @@ describe('Phase G mutation coverage — independent fictional fixtures',()=>{
     const a=await account(),z=await entry(a,0),id=await entry(await account(),100);
     await rejectedMessage(()=>backfillAdSpend(ctx(),id),'ad_spend ledger source disabled');
     await rejectedMessage(()=>defer(z,now),'zero spend needs no deferral');
-    await enableSpend();await rejectedMessage(()=>defer(id,feb),'original ad spend period is open');
+    // Phase G: التأجيل في شهر مفتوح بقى بيرجع سبب صريح invalid_state (المستند بيترحّل عادي)، مش رسالة إنجليزية داخلية.
+    await enableSpend();await expect(defer(id,feb)).rejects.toMatchObject({code:'conflict',reasonCode:'invalid_state'});
     const stable=await snapshot();expect(await backfillAdSpend(ctx(),z)).toEqual({journal_id:null,inserted:false});expect(await snapshot()).toEqual(stable);
     await backfillAdSpend(ctx(),id);expect(await reconcile()).toEqual([]);
   });
@@ -268,7 +275,9 @@ describe('Phase G mutation coverage — independent fictional fixtures',()=>{
     const a=await account(),b=await account();await enableSpend();
     await close('2026-01');await close('2026-02',feb);await close('2026-03',mar);
     const id=(await ingestAdSpend(ctx(admin,env.DB,mar),[api(a,100)]))[0]!.entry_id!,other=(await ingestAdSpend(ctx(admin,env.DB,mar),[api(b,200)]))[0]!.entry_id!;
-    await rejectedMessage(()=>backfillAdSpend(ctx(admin,env.DB,mar),id),'ad spend period locked; explicit deferral required');
+    // Phase G: الفترة المقفولة بقت بترجع سبب عربي للمستخدم (الشهر مقفول + إن التأجيل هو الطريق) مع reason=period_locked،
+    // بدل الرسالة الإنجليزية الداخلية اللي كانت بتضيع في الشاشة. العقد الجديد: كود السبب هو اللي بيتحفظ.
+    await expect(backfillAdSpend(ctx(admin,env.DB,mar),id)).rejects.toMatchObject({code:'conflict',reasonCode:'period_locked'});
     await rejectedMessage(()=>defer(id,mar),'no eligible next open period within review limit');
     await defer(id,apr);expect((await rows('ad_spend_postings')).find(p=>p.id===id)).toMatchObject({posting_date:'2026-04-01',reason_code:'late_restatement'});
     const real=env.DB,proxy=Object.create(real) as D1Database;proxy.prepare=real.prepare.bind(real);let stable:Awaited<ReturnType<typeof snapshot>>|undefined;
@@ -305,7 +314,7 @@ describe('Phase G mutation coverage — independent fictional fixtures',()=>{
     const name='billing_ad_spend_postings_no_update',db=env.DB,guard=await db.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?1").bind(name).first<{sql:string}>();
     // Deliberately inconsistent historical receipt, with the immutability trigger restored atomically.
     await db.batch([db.prepare('DROP TRIGGER '+name),db.prepare('UPDATE ad_spend_postings SET posting_date=?2 WHERE id=?1').bind(id,'2026-01-13'),db.prepare(guard!.sql)]);
-    expect(await reconcile()).toContainEqual({source_type:'ad_spend',source_id:id,issue:'amount_mismatch'});
+    expect(await reconcile()).toContainEqual(expect.objectContaining({source_type:'ad_spend',source_id:id,issue:'amount_mismatch'}));
     await rejectedMessage(()=>backfillAdSpend(ctx(),id),'advertising posting does not reconcile');
   });
   it('day reads reject missing accounts and invalid campaign references',async()=>{

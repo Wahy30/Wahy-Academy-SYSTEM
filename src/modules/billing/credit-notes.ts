@@ -1,8 +1,9 @@
 // Phase D1: explicit net credit notes, no cash refund or payment mutation.
+import { invoiceState,mirrorInvoiceStatus } from './invoice-state';
 import { ulid } from '../../shared/ulid';
 import { cairoToday } from '../../shared/time';
 import type { Currency } from '../../contracts/types';
-import { fields,sourceId,ledgerAuth,guardActor,guardDistinctConfirmer } from './ledger-common';
+import { fields,sourceId,ledgerAuth,ledgerReadAuth,guardActor,guardDistinctConfirmer } from './ledger-common';
 import { conflict,invalid } from './validation';
 import { LIVE_FAMILY_SQL,invoiceRows,ASSERT_INVOICE } from './queries';
 import { guardReconciledInvoice } from './invoice-issuance';
@@ -97,7 +98,10 @@ export async function confirmCreditNote(ctx:Ctx,input:unknown){
   const cnRef=cnPrefix+String((cnMax?.m??0)+1).padStart(5,'0');
   ctx.tx.run('UPDATE credit_notes SET reference=?2 WHERE id=?1 AND reference IS NULL',[id,cnRef],{entity:'credit_notes',entityId:id,action:'update',before:{reference:null},after:{reference:cnRef}});
   history(ctx,id,'confirmed',debt,credit,j.journal_id,soleOwner);
-  const status=i.allocated+debt===i.total?'paid':'partial';
+  // قرار المنسق 7 ديسمبر 2026: الإشعار بيخصم من الدين مش بيدفع فلوس. الحالة المشتقة بتشيل الإقفال
+  // في closedByCredit؛ والعمود المخزّن بيفضل «مقفولة» عشان فلاتر الأهلية (IN open/partial) متتأثرش.
+  const st=invoiceState({total:i.total,paid:i.cash,credited:i.allocated-i.cash+debt,void:false});
+  const status=mirrorInvoiceStatus(st,i.allocated+debt);
   if(status!==i.status)ctx.tx.run('UPDATE invoices SET status=?2,updated_at=?3 WHERE id=?1 AND status=?4',[i.id,status,ctx.now.toISOString(),i.status],{entity:'invoices',entityId:i.id,action:'credit_note',before:{status:i.status},after:{status,credit_note_id:id}});
   try{await ctx.tx.commit();}catch(e){
     // 0140 (دوت 11:43 م، نقطة ٣): تعارض رقم الإشعار (فهرس فريد) لازم يطلع للمسار يعيد المحاولة برقم جديد،
@@ -115,4 +119,6 @@ export async function readFamilyCredit(ctx:Ctx,input:unknown){
   return {family_id:family,currency:cur,balance,lots};
 }
 
-export async function readCreditNote(ctx:Ctx,input:unknown){await ledgerAuth(ctx);const n=await byId(ctx.db,sourceId(input));if(!n)return conflict('credit note unavailable','invalid_state');return n;}
+// 7 ديسمبر 2026 (ميوس): المذكرة كانت بتتكتب ومفيش مسار يقراها بالمعرّف. القراءة ببوابة قراءة مش كتابة،
+// زي GET /billing/payment-reversals/:id، عشان المحاسب يقدر يقراها.
+export async function readCreditNote(ctx:Ctx,input:unknown){await ledgerReadAuth(ctx);const n=await byId(ctx.db,sourceId(input));if(!n)return conflict('credit note unavailable','invalid_state');return n;}

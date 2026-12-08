@@ -7,6 +7,7 @@ import { beforeEach, expect, it } from 'vitest';
 import { createApp } from '../src/worker/app';
 import { resolvePrincipal } from '../src/modules/core/auth';
 import { PW, rt, resetAuth, seedUser, send, loginFull } from './support/auth-harness';
+import { REASON_TEXT } from '../src/shared/reason-text';
 import { ORIGIN } from './support/harness';
 
 beforeEach(resetAuth);
@@ -44,6 +45,7 @@ it('a non-empty body still needs the declared media type, and an empty body to a
   const ctx = createExecutionContext();
   const res = await app.fetch(new Request(ORIGIN + '/api/auth/password', { method: 'POST', headers, body: '{}' }), env, ctx);
   await waitOnExecutionContext(ctx);
-  expect(await res.json()).toMatchObject({ error: { code: 'validation', message: 'expected application/json' } });
+  // ٨ ديسمبر ٢٠٢٦: حارس الجسم بقى يسمّي السبب (media_type_unsupported) بدل النص الإنجليزي.
+  expect(await res.json()).toMatchObject({ error: { code: 'validation', reason: 'media_type_unsupported', message: REASON_TEXT.media_type_unsupported } });
   expect((await browserPost('/auth/password', cookie)).status).toBe(400);
 });

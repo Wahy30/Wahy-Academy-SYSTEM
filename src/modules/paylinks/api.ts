@@ -1,5 +1,6 @@
 // REST → service (مفيش منطق هنا). الصلاحية على كل route في module.ts، والتحقق من الدور/النطاق في الـ service.
 import { ApiError } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import type { RouteHandler } from '../../contracts/module';
 import { readJsonObject } from '../../shared/body';
 import * as s from './service';
@@ -7,7 +8,7 @@ import * as s from './service';
 type C = Parameters<RouteHandler>[0];
 const ctx = (c: C): s.Ctx => { if (!c.var.auth) throw new ApiError('unauthorized', 'login required'); return { db: c.env.DB, tx: c.var.tx, auth: c.var.auth, now: new Date() }; };
 const secure = (run: RouteHandler): RouteHandler => async (c) => { c.header('Cache-Control', 'no-store'); return run(c); };
-const empty = async (c: C) => { if (c.req.raw.body && Object.keys(await readJsonObject(c.req.raw)).length) throw new ApiError('validation', 'unexpected fields'); };
+const empty = async (c: C) => { if (c.req.raw.body && Object.keys(await readJsonObject(c.req.raw)).length) throw new ApiError('validation', REASON_TEXT.client_out_of_date, 'client_out_of_date'); };
 
 export const connectionGet = secure(async (c) => c.json(await s.connectionStatus(ctx(c), c.env)));
 export const connectionSave = secure(async (c) => c.json(await s.saveConnection(ctx(c), c.env, await readJsonObject(c.req.raw))));

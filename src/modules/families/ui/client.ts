@@ -6,7 +6,7 @@ import { normalizePhone } from '../../../shared/phone';
 
 // TODO(owner): Unconfirmed, owner to confirm — family page size 25.
 export const FAMILY_PAGE_SIZE = 25;
-export interface FamilySummary { id: string; parent_name: string | null; source_key: string; stage_key: string; priority: string | null; next_step: string; next_step_at: string; assignee_id: string; out_of_market: boolean; contact_opt_out: boolean; ads_opt_out: boolean; timezone: string | null; updated_at: string; primary_phone?: string | null; matched_child?: string | null }
+export interface FamilySummary { id: string; parent_name: string | null; source_key: string; stage_key: string; priority: string | null; next_step: string; next_step_at: string; assignee_id: string; out_of_market: boolean; contact_opt_out: boolean; ads_opt_out: boolean; timezone: string | null; updated_at: string; created_at?: string; primary_phone?: string | null; matched_child?: string | null }
 export interface Family extends FamilySummary { email: string | null; country: string | null; state_city: string | null; language: string | null; notes: string | null; timezone_source: 'auto' | 'manual'; anonymized_at: string | null; merged_into_id: string | null; deleted_at: string | null }
 export interface Contact { id: string; phone_e164?: string | null; relation: string; is_primary: boolean; has_whatsapp: boolean | null; updated_at: string }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -17,11 +17,18 @@ export interface FamilyCard { family: Family; contacts: Contact[]; children: Chi
 export interface FamilyPage { families: FamilySummary[]; next_cursor: string | null; total?: number }
 export interface LostFamily { id:string; parent_name:string|null; source_key:string; stage_key:string; next_step:string; next_step_at:string; assignee_id:string; lost_reason:'next_step_overdue'|'assignee_inactive' }
 export interface Lookup { exists: boolean; family_id: string | null; phone_e164: string }
-export interface Staff { id: string; name: string; role: Role; active: boolean }
+export interface Staff { id: string; name: string; role: Role; active: boolean; /** من السيرفر: يقدر يستلم مهمة حسب المصفوفة الفعلية (H). */ receives_tasks?: boolean }
 export const FAMILY_CATALOGS = ['stages','sources','qualification_questions','objections','child_levels','child_goals'] as const satisfies readonly LabelCatalog[];
 export type FamilyLabels = Record<(typeof FAMILY_CATALOGS)[number], Label[]>;
 export const readFamilies = (me: Me) => !!permissionScope(me, 'families.read');
 export const seePhones = (me: Me) => readFamilies(me) && !!permissionScope(me, 'families.phones.read');
+/** الفتح اللوحدي لما نتيجة البحث تبقى واحدة: بالاسم الكامل أو الرقم الكامل بس (QA 5 ديسمبر: كتابة «QA-M» كانت بتفتح أسرة). */
+export function autoOpenMatch(row: Pick<FamilySummary,'parent_name'|'matched_child'|'primary_phone'>, name: string, phone: string): boolean {
+  const typed = name.trim().toLowerCase();
+  if (typed) return [row.parent_name, row.matched_child].some(v => typeof v === 'string' && v.trim().toLowerCase() === typed);
+  const digits = phone.replace(/\D/g, '');
+  return digits.length >= 8 && (row.primary_phone ?? '').replace(/\D/g, '').endsWith(digits);
+}
 export const inFamilyScope = (me: Me, row: Pick<FamilySummary,'assignee_id'>) => readFamilies(me) && (permissionScope(me, 'families.read') === 'all' || row.assignee_id === me.user.id);
 export const writeFamilies = (me: Me) => readFamilies(me) && !!permissionScope(me, 'families.write');
 export const editFamily = (me: Me, f: Family) => writeFamilies(me) && inFamilyScope(me,f) && !f.anonymized_at && !f.deleted_at && !f.merged_into_id && (permissionScope(me, 'families.write') === 'all' || f.assignee_id === me.user.id);

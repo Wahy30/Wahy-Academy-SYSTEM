@@ -25,7 +25,7 @@ import { confirmExpense,voidExpense } from '../src/modules/billing/expense-ledge
 import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
 import { backfillLedgerSource,RECONCILIATION_VIEWS } from '../src/modules/billing/ledger-reconciliation';
 import { readLedgerJournal } from '../src/modules/billing/ledger-reports';
-import { readPeriodCloseChecklist } from '../src/modules/billing/ledger-close-checklist';
+import { ISSUE_COUNTS_SQL, readPeriodCloseChecklist } from '../src/modules/billing/ledger-close-checklist';
 import { ulid } from '../src/shared/ulid';
 import { createCard,resetFamilies } from './support/families-harness';
 
@@ -107,14 +107,14 @@ function countFault(overrides:ReadonlyMap<string,unknown>){
       return res.map((r,i)=>{
         const sql=sqlOf.get(stmts[i] as object);
         if(sql===undefined||!overrides.has(sql))return r;
-        hits.add(sql);return {...r,results:[overrides.get(sql)]};
+        const v=overrides.get(sql);hits.add(sql);return {...r,results:Array.isArray(v)?v:[v]};
       });
     };
     const v=Reflect.get(target,key,target);return typeof v==='function'?v.bind(target):v;
   }});
   return {db:wrapped,hits};
 }
-const issueSql='SELECT COUNT(*) AS count FROM '+RECONCILIATION_VIEWS[0],draftSql="SELECT COUNT(*) AS count FROM journal_entries WHERE status='draft'";
+const issueSql=ISSUE_COUNTS_SQL,draftSql="SELECT COUNT(*) AS count FROM journal_entries WHERE status='draft'";
 describe('Phase H report hardening',()=>{
   it('rejects a valid unknown journal ID and an existing draft with the exact public conflict',async()=>{
     const missing=ulid();await expect(detail(missing)).rejects.toMatchObject({code:'conflict',message:'posted journal unavailable'});
@@ -169,12 +169,14 @@ describe('Phase H report hardening',()=>{
     expect(await env.DB.prepare('SELECT COUNT(*) AS count FROM invoice_draft_history WHERE invoice_id=?1').bind(i).first()).toEqual({count:0});
     await expect(detail(journal.journal_id)).rejects.toMatchObject({code:'conflict',message:'النتيجة كبيرة، اختار فترة أضيق'});
   },30000);
+  // عقد ٧ ديسمبر ٢٠٢٦: العدّادات بقت استعلام واحد مجمّع على reconciliation_issues بدل ١٣ استعلام view،
+  // فالحقن بقى على نفس الاستعلام المجمّع (ISSUE_COUNTS_SQL) وبيرفض أي صف مش سليم.
   it.each([{value:null},{value:{count:-1}},{value:{count:0.5}},{value:{count:Number.MAX_SAFE_INTEGER+1}}])('rejects malformed reconciliation count %j',async ({value})=>{
-    const fault=countFault(new Map([[issueSql,value]]));await expect(checklist(fault.db)).rejects.toMatchObject({code:'conflict',message:'reconciliation count unavailable'});expect(fault.hits.has(issueSql)).toBe(true);
+    const fault=countFault(new Map([[issueSql,[value]]]));await expect(checklist(fault.db)).rejects.toMatchObject({code:'conflict',message:'reconciliation count unavailable'});expect(fault.hits.has(issueSql)).toBe(true);
   });
   it('rejects a sum overflow even when both individual issue counts are safe',async()=>{
-    const next='SELECT COUNT(*) AS count FROM '+RECONCILIATION_VIEWS[1],fault=countFault(new Map([[issueSql,{count:Number.MAX_SAFE_INTEGER}],[next,{count:1}]]));
-    await expect(checklist(fault.db)).rejects.toMatchObject({code:'conflict',message:'reconciliation count exceeds safe integer'});expect(fault.hits).toEqual(new Set([issueSql,next]));
+    const fault=countFault(new Map([[issueSql,[{view:RECONCILIATION_VIEWS[0],count:Number.MAX_SAFE_INTEGER},{view:RECONCILIATION_VIEWS[1],count:1}]]]));
+    await expect(checklist(fault.db)).rejects.toMatchObject({code:'conflict',message:'reconciliation count exceeds safe integer'});expect(fault.hits).toEqual(new Set([issueSql]));
   });
   it.each([{value:null},{value:{count:-1}},{value:{count:0.5}},{value:{count:Number.MAX_SAFE_INTEGER+1}}])('rejects malformed draft count %j',async ({value})=>{
     const fault=countFault(new Map([[draftSql,value]]));await expect(checklist(fault.db)).rejects.toMatchObject({code:'conflict',message:'draft journal count unavailable'});expect(fault.hits.has(draftSql)).toBe(true);

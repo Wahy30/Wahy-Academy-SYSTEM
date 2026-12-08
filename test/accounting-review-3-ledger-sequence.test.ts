@@ -24,6 +24,8 @@ import { reversePayment } from '../src/modules/billing/payment-reversals';
 import { createCreditNote,confirmCreditNote,readFamilyCredit } from '../src/modules/billing/credit-notes';
 import { applyCredit,readInvoiceCredit } from '../src/modules/billing/credit-applications';
 import { createRefundApproval,recordRefund } from '../src/modules/billing/refunds';
+import type { Principal } from '../src/contracts/api';
+const owner2:Principal={kind:'user',userId:'u_owner2',role:'owner'};
 type Currency='USD'|'EGP';
 type Row=Record<string,unknown>;
 const seed=0x6d2b79f5,at=jan.toISOString(),timeout=300000;
@@ -52,7 +54,7 @@ type Credit={id:string;source_type:string;source_id:string;origin_id:string|null
 type Journal={id:string;source_type:string;source_id:string;currency:Currency;status:string};
 type Line={id:string;entry_id:string;currency:Currency;account_id:string;debit:number;credit:number};
 type Lane={cur:Currency;ids:string[];outstanding:number[];credit:number;steps:Step[]};
-type Step={name:string;run:()=>Promise<unknown>;reject?:{code:string;message:string};replay?:boolean};
+type Step={name:string;run:()=>Promise<unknown>;reject?:{code:string;message?:string;reasonCode?:string};replay?:boolean};
 const find=<T extends {id:string}>(items:T[],id:string,label:string):T=>{const x=items.find(x=>x.id===id);if(!x)throw Error(label+' missing '+id);return x;};
 let family:string;
 beforeAll(async()=>{await resetFamilies();await active('invoice','payment','credit_note','payment_reversal','credit_application','refund');await refundGate();family=(await createCard('+12025550197')).family.id;},timeout);
@@ -162,6 +164,9 @@ it('R3-10 seeded 50-operation ledger sequence preserves monetary invariants afte
     const spend=(origin_id:string,i:number,amount:number)=>applyCredit(clock(),{origin_id,invoice_id:lane.ids[i]!,amount,currency:cur,idempotency_key:uuid()});
     const add=(name:string,run:Step['run'])=>steps.push({name,run});
     const deny=(name:string,code:string,message:string,run:Step['run'])=>steps.push({name,run,reject:{code,message}});
+    // سبب منظم بدل النص: رسائل المرتجع بقت عربية وفيها اسم المنفّذ (5 ديسمبر)
+    // النص العربي بقى هو العقد (رسالة الخطأ بتقول السبب بالعربي) — فالتست بيتحقق من كود السبب بدل النص.
+    const denyReason=(name:string,code:string,reasonCode:string,run:Step['run'])=>steps.push({name,run,reject:{code,reasonCode}});
     const replay=(name:string,run:Step['run'])=>steps.push({name,run,replay:true});
     let paidId='',allocationId='',noteId='',lot='',approvalId='',refundKey='',multiId='',reversalLot='',cashId='';
     let reversalInput:{payment_id:string;currency:Currency;mode:'to_credit';reason_code:string;reversal_reason:string;idempotency_key:string};
@@ -176,11 +181,11 @@ it('R3-10 seeded 50-operation ledger sequence preserves monetary invariants afte
     add('confirm surplus note',async()=>{const r=await confirmCreditNote(approveClock(),noteId);expect(r).toMatchObject({debt_reduction:0,credit_amount:credit});lane.credit+=credit;
       const x=await stmt("SELECT id FROM credit_ledger WHERE source_type='credit_note' AND source_id=?1 AND origin_id IS NULL",noteId).first<{id:string}>();if(!x)throw Error('missing confirmed credit origin');lot=x.id;});
     add('apply note credit',async()=>{await spend(lot,1,applied);lane.credit-=applied;lane.outstanding[1]=lane.outstanding[1]!-applied;});
-    add('approve linked refund',async()=>{refundKey=uuid();approvalId=(await createRefundApproval(approveClock(),{payment_id:paidId,amount:refund,currency:cur,reason_code:'service_cancelled',allocations:[{allocation_id:allocationId,amount:refund}],idempotency_key:refundKey,requester_user_id:'u_admin',credit_lot_id:lot})).approval_id;});
-    deny('approver cannot execute own refund','conflict','refund approval unavailable',()=>recordRefund(approveClock(),{approval_id:approvalId,idempotency_key:refundKey}));
-    add('execute linked refund',async()=>{await recordRefund(clock(),{approval_id:approvalId,idempotency_key:refundKey});lane.credit-=refund;});
+    add('approve linked refund',async()=>{refundKey=uuid();approvalId=(await createRefundApproval(approveClock(),{payment_id:paidId,amount:refund,currency:cur,reason_code:'service_cancelled',allocations:[{allocation_id:allocationId,amount:refund}],idempotency_key:refundKey,requester_user_id:'u_owner2',credit_lot_id:lot})).approval_id;});
+    denyReason('approver cannot execute own refund','conflict','refund_approval_unavailable',()=>recordRefund(approveClock(),{approval_id:approvalId,idempotency_key:refundKey}));
+    add('execute linked refund',async()=>{await recordRefund(ctx(owner2,env.DB,jan),{approval_id:approvalId,idempotency_key:refundKey});lane.credit-=refund;});
     add('partial cash after credit',async()=>{await payOne(1,part);lane.outstanding[1]=lane.outstanding[1]!-part;});
-    deny('overpay by one minor unit','conflict','invoice cannot accept allocation',()=>payOne(1,lane.outstanding[1]!+1));
+    denyReason('overpay by one minor unit','conflict','amount_exceeds_due',()=>payOne(1,lane.outstanding[1]!+1));
     add('settle invoice 2',async()=>{await payOne(1,lane.outstanding[1]!);lane.outstanding[1]=0;});
     add('one payment two allocations',async()=>{multiId=(await pay([{invoice_id:lane.ids[2]!,amount:c},{invoice_id:lane.ids[3]!,amount:d}])).payment_id;lane.outstanding[2]=lane.outstanding[2]!-c;lane.outstanding[3]=lane.outstanding[3]!-d;});
     add('reverse multi-allocation to credit',async()=>{reversalInput={payment_id:multiId,currency:cur,mode:'to_credit',reason_code:'correction',reversal_reason:'تصحيح قيد مسجل',idempotency_key:uuid()};reversalResult=await reversePayment(approveClock(),reversalInput);if(!reversalResult.credit_lot_id)throw Error('missing reversal credit');reversalLot=reversalResult.credit_lot_id;lane.credit+=c+d;lane.outstanding[2]=lane.outstanding[2]!+c;lane.outstanding[3]=lane.outstanding[3]!+d;});
@@ -190,7 +195,9 @@ it('R3-10 seeded 50-operation ledger sequence preserves monetary invariants afte
     add('cash before correction',async()=>{cashId=(await payOne(3,cash)).payment_id;lane.outstanding[3]=lane.outstanding[3]!-cash;});
     add('cash correction reversal',async()=>{const r=await reversePayment(approveClock(),{payment_id:cashId,currency:cur,mode:'cash_correction',reason_code:'correction',reversal_reason:'تصحيح قيد مسجل',idempotency_key:uuid()});expect(r.credit_lot_id).toBeNull();lane.outstanding[3]=lane.outstanding[3]!+cash;});
     deny('cross-currency allocation','conflict','invoice cannot accept allocation',()=>payOne(3,1,opposite(cur)));
-    deny(cur==='USD'?'negative zero payment':'fractional minor unit payment','validation','amount must be a positive integer in minor units',()=>record(clock(),{family_id:family,currency:cur,amount:cur==='USD'?-0:1.5,paid_at:at,idempotency_key:uuid(),allocations:[{invoice_id:lane.ids[3],amount:cur==='USD'?-0:1.5}]}));
+    // قرار المنسق ٧ ديسمبر ٢٠٢٦: `-0` على **مبلغ الدفعة** بقى `field_invalid_format` (المبلغ الكلي مش بند، والفحص الكلي
+    // بيمسك `-0` الأول لأن `-0===0`). كود `allocation_zero` فضل **للبند** بس — شوف validation.ts.
+    denyReason(cur==='USD'?'negative zero payment':'fractional minor unit payment','validation','field_invalid_format',()=>record(clock(),{family_id:family,currency:cur,amount:cur==='USD'?-0:1.5,paid_at:at,idempotency_key:uuid(),allocations:[{invoice_id:lane.ids[3],amount:cur==='USD'?-0:1.5}]}));
     add('settle invoice 4',async()=>{await payOne(3,lane.outstanding[3]!);lane.outstanding[3]=0;});
     add('settle invoice 3',async()=>{await payOne(2,lane.outstanding[2]!);lane.outstanding[2]=0;});
     expect(steps).toHaveLength(25);return lane;

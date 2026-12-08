@@ -369,26 +369,27 @@ for(const type of ['refund','payment'] as const)it('M'+(type==='refund'?'59f':'6
   const dateValid="NOT EXISTS(SELECT 1 FROM "+dates+" x WHERE x.source_id=d.source_id AND x.valid=1)";
   await issueProbe(p,edit(f,facts,{valid:0}),swap('d.valid<>1','0'),[issue('invalid_source')]);
   if(type==='payment')await issueProbe(p,replaceRows(f,'ledger_payment_allocation_audit_issues',[{source_id:'source'}]),swap('EXISTS(SELECT 1 FROM ledger_payment_allocation_audit_issues a WHERE a.source_id=d.source_id)','0'),[issue('invalid_source')]);
-  await issueProbe(p,edit(f,dates,{valid:0}),swap(dateValid,'0'),[issue('amount_mismatch'),issue('invalid_source')],[issue('amount_mismatch')]);
+  // عقد ٧ ديسمبر ٢٠٢٦ (0192): الشرط اللي بيتلمس هنا هو تاريخ الترحيل، فالكود بقى posting_date_mismatch.
+  await issueProbe(p,edit(f,dates,{valid:0}),swap(dateValid,'0'),[issue('invalid_source'),issue('posting_date_mismatch')],[issue('posting_date_mismatch')]);
   const missing="NOT EXISTS(SELECT 1 FROM journal_entries j WHERE j.source_type='"+type+"' AND j.source_id=d.source_id AND j.posting_kind='"+kind+"' AND j.status='posted')";
   await issueProbe(p,drop(f,'journal_entries'),swap(missing,'0'),[issue('missing')]);
   const mismatch="NOT EXISTS(SELECT 1 FROM "+dates+" x WHERE x.source_id=d.source_id AND x.valid=1 AND x.posting_date=j.posting_date AND (x.deferral_id IS NULL OR x.deferred_journal_id=j.id))";
-  await issueProbe(p,edit(f,'journal_entries',{posting_date:'2026-03-02'}),swap(mismatch,'0'),[issue('amount_mismatch')]);
-  await issueProbe(p,edit(f,'journal_entries',{currency:'EGP'}),swap('j.currency<>d.currency','0'),[issue('amount_mismatch')]);
-  await issueProbe(p,edit(f,'journal_entries',{reversal_of:'other'}),swap('j.reversal_of IS NOT NULL','0'),[issue('amount_mismatch')]);
-  await issueProbe(p,edit(f,'journal_entries',{posting_kind:'wrong'}),swap("j.posting_kind<>'"+kind+"'",'0'),[issue('amount_mismatch'),issue('missing')],[issue('missing')]);
-  await issueProbe(p,edit(f,dates,{deferred_journal_id:'other'}),rm(' AND (x.deferral_id IS NULL OR x.deferred_journal_id=j.id)'),[issue('amount_mismatch')]);
+  await issueProbe(p,edit(f,'journal_entries',{posting_date:'2026-03-02'}),swap(mismatch,'0'),[issue('posting_date_mismatch')]);
+  await issueProbe(p,edit(f,'journal_entries',{currency:'EGP'}),swap('j.currency<>d.currency','0'),[issue('journal_currency_mismatch')]);
+  await issueProbe(p,edit(f,'journal_entries',{reversal_of:'other'}),swap('j.reversal_of IS NOT NULL','0'),[issue('reversal_entry_mismatch')]);
+  await issueProbe(p,edit(f,'journal_entries',{posting_kind:'wrong'}),swap("j.posting_kind<>'"+kind+"'",'0'),[issue('missing'),issue('posting_kind_mismatch')],[issue('missing')]);
+  await issueProbe(p,edit(f,dates,{deferred_journal_id:'other'}),rm(' AND (x.deferral_id IS NULL OR x.deferred_journal_id=j.id)'),[issue('posting_date_mismatch')]);
   const noDeferral=edit(f,dates,{deferral_id:null,deferred_journal_id:null});
-  await issueProbe(p,noDeferral,rm('x.deferral_id IS NULL OR '),[],[issue('amount_mismatch')]);
+  await issueProbe(p,noDeferral,rm('x.deferral_id IS NULL OR '),[],[issue('posting_date_mismatch')]);
   const lineCount="(SELECT COUNT(*) FROM journal_lines l WHERE l.entry_id=j.id)<>(SELECT COUNT(*) FROM "+expectedLines+" e WHERE e.source_id=d.source_id)";
-  await issueProbe(p,replaceRows(f,'journal_lines',[...f.journal_lines!.rows,{entry_id:'journal'}]),swap(lineCount,'0'),[issue('amount_mismatch')]);
+  await issueProbe(p,replaceRows(f,'journal_lines',[...f.journal_lines!.rows,{entry_id:'journal'}]),swap(lineCount,'0'),[issue('line_count_mismatch')]);
   for(const [col,value,anchor] of [['entry_id','other','l.entry_id=j.id AND '],['currency','EGP',' AND l.currency=e.currency'],['role_code','other',' AND l.role_code=e.role_code'],['is_category',1,' AND l.is_category=e.is_category'],['debit',1,' AND l.debit=e.debit'],['credit',99,' AND l.credit=e.credit'],['mapping_valid',0,' AND l.mapping_valid=1'],['reverses_line_id','other',' AND l.reverses_line_id IS NULL'],['account_id','other',' AND (e.account_id IS NULL OR l.account_id=e.account_id)']] as const)
-    await issueProbe(p,edit(f,'ledger_legacy_actual_lines',{[col]:value}),rm(anchor),[issue('amount_mismatch')]);
+    await issueProbe(p,edit(f,'ledger_legacy_actual_lines',{[col]:value}),rm(anchor),[issue('line_amount_mismatch')]);
   // Removing the source id/type/status filters must not let decoy journal
   // rows satisfy missing-posting or create false mismatches.
   for(const [col,value,anchor] of [['source_type','other',"j.source_type='"+type+"' AND "],['source_id','other',' AND j.source_id=d.source_id'],['status','draft'," AND j.status='posted'"],['posting_kind','wrong'," AND j.posting_kind='"+kind+"'"]] as const){
-    const decoy=edit(f,'journal_entries',{[col]:value}),base=col==='posting_kind'?[issue('amount_mismatch'),issue('missing')]:[issue('missing')];
-    await issueProbe(p,decoy,rm(anchor,col==='posting_kind'?undefined:0),base,col==='posting_kind'?[issue('amount_mismatch')]:[]);
+    const decoy=edit(f,'journal_entries',{[col]:value}),base=col==='posting_kind'?[issue('missing'),issue('posting_kind_mismatch')]:[issue('missing')];
+    await issueProbe(p,decoy,rm(anchor,col==='posting_kind'?undefined:0),base,col==='posting_kind'?[issue('posting_kind_mismatch')]:[]);
   }
 },120000);
 

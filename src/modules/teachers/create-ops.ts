@@ -1,11 +1,13 @@
 // Shared teacher validation and transaction preparation.
 import { MAX_NAME_UNITS, nameComparisonKey, normalizedText } from '../../shared/text';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { ApiError } from '../../contracts/api';
 import type { HandlerTx } from '../../contracts/module';
 import { ulid } from '../../shared/ulid';
 import { isIanaZone } from '../../shared/time';
 import { ACTIVE_USER_WITH_ROLE_SQL, getUserRef } from '../core/queries';
 import { GENDER_KEYS, LANGUAGE_KEYS, SUBJECT_KEYS } from './keys';
+import { requireExpectedUpdatedAt } from '../../shared/expected-updated-at';
 type Input = Record<string, unknown>;
 export const fail = (m: string): never => {
   throw new ApiError('validation', m);
@@ -41,8 +43,9 @@ export function bool(v: unknown, field: string): boolean {
 }
 
 export function expected(v: unknown): string {
-  if (typeof v !== 'string' || !v) fail('expected_updated_at required (reload)');
-  return v as string;
+  // QA 7 ديسمبر 2026 (ميوس): الرسالة كانت إنجليزي داخلي، وبعدها field_unknown اللي نصها للواجهة مش لمستدعي API.
+  // بقت من مساعد واحد مشترك بيسمّي الخانة ويقول يعمل إيه.
+  return requireExpectedUpdatedAt(v);
 }
 
 export function zone(v: unknown, field: string): string {
@@ -84,7 +87,7 @@ export async function queueTeacher(ctx: { db: D1Database; tx: HandlerTx; now: Da
   const confirmed = manual && input.confirm_duplicate !== undefined ? bool(input.confirm_duplicate, 'confirm_duplicate') : false;
   if (manual && !confirmed) {
     const {results:names}=await db.prepare(TEACHER_NAMES).all<{id:string;name:string}>();
-    if (await teacherNameMatch(db,names,row.name)) throw new ApiError('conflict', 'possible_duplicate');
+    if (await teacherNameMatch(db,names,row.name)) throw new ApiError('conflict', REASON_TEXT.possible_duplicate, 'possible_duplicate');
     tx.assert('SELECT 1 WHERE NOT EXISTS ('+TEACHER_NAME_MATCH+')',[row.name]);
     tx.assert(TEACHER_NAMES_SNAPSHOT,[JSON.stringify(names.map(x=>[x.id,x.name]))]);
   }

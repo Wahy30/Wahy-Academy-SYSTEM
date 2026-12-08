@@ -4,7 +4,7 @@
 import type { RouteHandler } from '../../contracts/module';
 import { CURRENCIES, type Currency } from '../../contracts/types';
 import { financeCtx, noQuery, notFound, pathId, readShim } from './finance-auth';
-import { cancelCreditNote, confirmCreditNote, createCreditNote, creditReasonCodes, readFamilyCredit } from './credit-notes';
+import { cancelCreditNote, confirmCreditNote, createCreditNote, creditReasonCodes, readCreditNote, readFamilyCredit } from './credit-notes';
 import { applyCredit } from './credit-applications';
 import { LIVE_FAMILY_SQL } from './queries';
 import { invalid, readJson } from './validation';
@@ -36,11 +36,14 @@ export const confirmCreditNoteRoute: RouteHandler = async (c) => {
   for (let attempt = 0; ; attempt++) {
     const ctx = await financeCtx(c, 'C');
     try { return c.json(await confirmCreditNote(ctx, id)); }
-    catch (e) { if (!isCreditNoteNumberRace(e)) throw e; if (attempt < 2) { ctx.tx.resetAfterFailedCommit?.(); continue; } throw new ApiError('conflict', 'credit confirmation changed'); }
+    catch (e) { if (!isCreditNoteNumberRace(e)) throw e; if (attempt < 2) { ctx.tx.resetAfterFailedCommit?.(); continue; } throw new ApiError('conflict', 'credit confirmation changed', 'record_changed'); }
   }
 };
 export const cancelCreditNoteRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'C'); noQuery(c); const id = pathId(c); await empty(c); return c.json(await cancelCreditNote(ctx, id)); };
 /** Spendable credit lots of a family, each with the invoice of the credit note it came from (needed for a linked refund). */
+// 7 ديسمبر 2026 (ميوس): GET /billing/credit-notes/:id — نفس عيلة عكس الدفعة: سجل بيتكتب ومفيش مسار يقراه.
+export const readCreditNoteRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'IR'); noQuery(c); return c.json(await readCreditNote(ctx, pathId(c))); };
+
 export const familyCredit: RouteHandler = async (c) => {
   const ctx = readShim(await financeCtx(c, 'C')), q = noQuery(c, ['currency']), id = pathId(c), cur = q.currency?.[0];
   if (!(CURRENCIES as readonly string[]).includes(cur as string)) return invalid('explicit supported currency required');

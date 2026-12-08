@@ -16,7 +16,8 @@ vi.mock('../../../../web/useMutation',async importOriginal=>{
   return {...actual,useMutation:()=>{
     const state=actual.useMutation(),latest=useRef(state);latest.current=state;
     const facade=useRef<ReturnType<typeof actual.useMutation>|null>(null);
-    if(!facade.current)facade.current={get pending(){return latest.current.pending;},get message(){return latest.current.message;},get uncertain(){return latest.current.uncertain;},run:<T,>(op:(signal:AbortSignal)=>Promise<T>)=>{probe.run();return latest.current.run(op);},resetAfterReview:()=>latest.current.resetAfterReview()};
+    if(!facade.current)facade.current={get pending(){return latest.current.pending;},get message(){return latest.current.message;},
+      get code(){return latest.current.code;},get uncertain(){return latest.current.uncertain;},get details(){return latest.current.details;},run:<T,>(op:(signal:AbortSignal)=>Promise<T>)=>{probe.run();return latest.current.run(op);},resetAfterReview:()=>latest.current.resetAfterReview()};
     return facade.current;
   }};
 });
@@ -59,12 +60,16 @@ describe('trial submit boundary and review',()=>{
   });
   afterEach(async()=>{await act(async()=>root.unmount());host.remove();probe.booking=null;probe.detail=null;vi.unstubAllGlobals();});
   const button=(name:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===name);
-  async function click(name:string){const b=button(name);expect(b).toBeDefined();await act(async()=>b!.click());}
-  async function render(){await act(async()=>root.render(<Trials me={me}/>));}
+  async function click(name:string){const b=button(name);expect(b).toBeDefined();const r0=rec,t0=rebookTab;await act(async()=>b!.click());if(rec!==r0||rebookTab!==t0)await rerender();}
+  // م٤: الحالة بقت من المسار — التست بيمثّل الشل.
+  let rec: string | undefined; let rebookTab = false;
+  const el = () => <Trials me={me} record={rec} rebook={rebookTab} onOpen={(id) => { rec = id; rebookTab = false; }} onCreate={() => { rec = 'new'; rebookTab = false; }} onRebook={(id) => { rec = id; rebookTab = true; }} onBack={() => { rec = undefined; rebookTab = false; }} />;
+  async function rerender(){await act(async()=>root.render(el()));}
+  async function render(){rec=undefined;rebookTab=false;await rerender();}
   async function open(){await render();await click('فتح التجربة');expect(probe.detail).not.toBeNull();}
-  async function create(){await render();await click('حجز تجربة');expect(probe.booking).not.toBeNull();}
+  async function create(){await render();await click('إضافة تجربة');expect(probe.booking).not.toBeNull();}
   async function rebook(){await open();await click('إعادة الحجز');expect(probe.booking).not.toBeNull();}
-  const uncertain=()=>{expect(writes).toBe(1);expect(probe.run).toHaveBeenCalledTimes(1);expect(host.textContent).toContain('نتيجة العملية غير مؤكدة');};
+  const uncertain=()=>{expect(writes).toBe(1);expect(probe.run).toHaveBeenCalledTimes(1);expect(host.textContent).toContain('مش عارفين لو العملية اتسجلت');};
   const blocked=()=>{expect(writes).toBe(1);expect(probe.run).toHaveBeenCalledTimes(1);};
   const submitBooking=(p:Parameters<typeof BookingForm>[0])=>p.onSave(family,family.children[0]!.id,selection,teacher);
   const report:Action={kind:'report',level_key:'beginner',plan:'خطة تجريبية',lessons_per_week:3};
@@ -72,11 +77,11 @@ describe('trial submit boundary and review',()=>{
   it('rebook_submit_does_not_forward_write_while_uncertain',async()=>{await rebook();const retained=probe.booking!;await act(async()=>submitBooking(retained));uncertain();await act(async()=>submitBooking(retained));blocked();});
   it('trial_action_submit_does_not_forward_write_while_uncertain',async()=>{await open();const retained=probe.detail!;await act(async()=>retained.onAction({kind:'cancel'}));uncertain();await act(async()=>retained.onAction({kind:'cancel'}));blocked();});
   it('report_submit_does_not_forward_write_while_uncertain',async()=>{current={...trial,status:'attended',waiting_group_link:false,group_stage:null};await open();const retained=probe.detail!;await act(async()=>retained.onAction(report));uncertain();await act(async()=>retained.onAction(report));blocked();});
-  it('does_not_unlock_trial_mutation_after_failed_review',async()=>{await open();const retained=probe.detail!;await act(async()=>retained.onAction({kind:'cancel'}));uncertain();reviewFails=true;await click('مراجعة البيانات من النظام');expect(button('راجعت البيانات، السماح بالتعديل')).toBeUndefined();await act(async()=>retained.onAction({kind:'cancel'}));blocked();});
-  it('does_not_unlock_booking_after_failed_review',async()=>{await create();const retained=probe.booking!;await act(async()=>submitBooking(retained));uncertain();reviewFails=true;await click('مراجعة البيانات من النظام');expect(button('راجعت البيانات، السماح بالتعديل')).toBeUndefined();await act(async()=>submitBooking(retained));blocked();});
+  it('does_not_unlock_trial_mutation_after_failed_review',async()=>{await open();const retained=probe.detail!;await act(async()=>retained.onAction({kind:'cancel'}));uncertain();reviewFails=true;await click('مراجعة البيانات من السيستم');expect(button('راجعت البيانات، اسمح بالتعديل')).toBeUndefined();await act(async()=>retained.onAction({kind:'cancel'}));blocked();});
+  it('does_not_unlock_booking_after_failed_review',async()=>{await create();const retained=probe.booking!;await act(async()=>submitBooking(retained));uncertain();reviewFails=true;await click('مراجعة البيانات من السيستم');expect(button('راجعت البيانات، اسمح بالتعديل')).toBeUndefined();await act(async()=>submitBooking(retained));blocked();});
   it('does_not_allow_second_booking_while_first_is_pending',async()=>{await create();const slow=deferred<Response>();writeResponse=()=>slow.promise;const retained=probe.booking!;await act(async()=>submitBooking(retained));blocked();await act(async()=>submitBooking(retained));blocked();await act(async()=>slow.resolve(response({error:{code:'internal'}},500)));uncertain();});
   it('does_not_unlock_booking_after_malformed_success_ack',async()=>{await create();writeResponse=async()=>response({trial:{...trial,id:'fictional-new-trial',starts_at:futureStart,ends_at:futureEnd,cairo:futureSide,child_id:'fictional-other-child'}});const retained=probe.booking!;await act(async()=>submitBooking(retained));uncertain();await act(async()=>submitBooking(retained));blocked();});
   it('keeps_uncertain_trial_lock_across_action_dialog_changes',async()=>{await open();const retained=probe.detail!;await act(async()=>retained.onAction({kind:'group',group_link_sent:true}));uncertain();expect(button('إلغاء التجربة')?.disabled).toBe(true);await act(async()=>retained.onAction({kind:'cancel'}));blocked();await act(async()=>probe.detail!.onAction({kind:'group',group_joined:true}));blocked();});
-  it('requires_successful_read_and_explicit_confirmation_before_next_trial_action',async()=>{await open();const retained=probe.detail!;await act(async()=>retained.onAction({kind:'cancel'}));uncertain();await click('مراجعة البيانات من النظام');expect(detailReads).toBe(2);expect(button('راجعت البيانات، السماح بالتعديل')).toBeDefined();await act(async()=>probe.detail!.onAction({kind:'cancel'}));blocked();await click('راجعت البيانات، السماح بالتعديل');await act(async()=>probe.detail!.onAction({kind:'cancel'}));expect(writes).toBe(2);expect(probe.run).toHaveBeenCalledTimes(2);});
-  it('reviews_target_booking_day_without_automatically_replaying_write',async()=>{await create();const retained=probe.booking!;await act(async()=>submitBooking(retained));uncertain();await click('مراجعة البيانات من النظام');const target=fetchMock.mock.calls.find(c=>c[0].startsWith('/api/trials?')&&c[0].includes('from='+future));expect(target).toBeDefined();expect(button('راجعت البيانات، السماح بالتعديل')).toBeDefined();await click('راجعت البيانات، السماح بالتعديل');blocked();expect(button('حجز تجربة')).toBeDefined();});
+  it('requires_successful_read_and_explicit_confirmation_before_next_trial_action',async()=>{await open();const retained=probe.detail!;await act(async()=>retained.onAction({kind:'cancel'}));uncertain();await click('مراجعة البيانات من السيستم');expect(detailReads).toBe(2);expect(button('راجعت البيانات، اسمح بالتعديل')).toBeDefined();await act(async()=>probe.detail!.onAction({kind:'cancel'}));blocked();await click('راجعت البيانات، اسمح بالتعديل');await act(async()=>probe.detail!.onAction({kind:'cancel'}));expect(writes).toBe(2);expect(probe.run).toHaveBeenCalledTimes(2);});
+  it('reviews_target_booking_day_without_automatically_replaying_write',async()=>{await create();const retained=probe.booking!;await act(async()=>submitBooking(retained));uncertain();await click('مراجعة البيانات من السيستم');const target=fetchMock.mock.calls.find(c=>c[0].startsWith('/api/trials?')&&c[0].includes('from='+future));expect(target).toBeDefined();expect(button('راجعت البيانات، اسمح بالتعديل')).toBeDefined();await click('راجعت البيانات، اسمح بالتعديل');blocked();expect(button('إضافة تجربة')).toBeDefined();});
 });

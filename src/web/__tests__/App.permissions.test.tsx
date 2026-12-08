@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { type Me, type Role } from '../api';
 import { ROLE_GRANTS } from '../../contracts/permissions';
-import { PermissionGate } from '../components';
+import { PermissionGate } from '../ui/components';
+import { menuItem, openPage } from './shell-nav';
 
 const fakeMe = (role: Role, id = 'fictional-user-a'): Me => ({ user: { id, name: 'موظف تجريبي', username: 'fictional', role, totp_enabled: true, mfa_required: false }, permissions: Object.keys(ROLE_GRANTS[role]) });
 const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -13,10 +14,18 @@ describe('App permission and session boundaries', () => {
   let host: HTMLDivElement, root: Root, me: Me, nextMe: Promise<Response> | null, nextLogout: Promise<Response> | null;
   let fetchMock: ReturnType<typeof vi.fn>;
   const button = (label: string) => [...host.querySelectorAll('button')].find(b => b.textContent === label);
-  const click = async (label: string) => { const b = button(label); expect(b).toBeDefined(); await act(async () => { b!.click(); }); };
+  // كارت القسم بيفتح أول صفحة في القسم، مش الصفحة اللي اسمها زي القسم — فبنكمل للعنصر في منيو القسم.
+  const click = async (label: string) => {
+    let b = button(label);
+    if (b?.classList.contains('section-card')) { await act(async () => { b!.click(); }); b = button(label); }
+    b = b ?? await openPage(host, label, act);
+    expect(b).toBeDefined(); await act(async () => { b!.click(); });
+  };
   const focus = async () => { await act(async () => { window.dispatchEvent(new Event('focus')); }); };
   const render = async () => { await act(async () => { root.render(<App />); }); };
   beforeEach(() => {
+    // كارت القسم بيرجع لآخر صفحة اتفتحت في القسم (last-page) — كل اختبار بيبدأ من غير ذاكرة اختبار قبله.
+    localStorage.clear();
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); me = fakeMe('owner'); nextMe = null; nextLogout = null;
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
     fetchMock = vi.fn(async (url: string) => {
@@ -33,23 +42,33 @@ describe('App permission and session boundaries', () => {
     await render();
     for (const role of ['owner', 'admin', 'marketing', 'sales', 'coordinator', 'teacher'] as const) {
       me = fakeMe(role); await focus();
-      expect(Boolean(button('الأسر والعملاء'))).toBe(role !== 'teacher');
-      expect(Boolean(button('مراحل المبيعات'))).toBe(role !== 'teacher');
-      expect(Boolean(button('المستخدمين'))).toBe(role === 'owner');
-      expect(Boolean(button('الاستيراد'))).toBe(role === 'owner' || role === 'admin');
+      expect(Boolean(await menuItem(host,'الأسر',act))).toBe(role !== 'teacher');
+      expect(Boolean(await menuItem(host,'مراحل المبيعات',act))).toBe(role !== 'teacher');
+      expect(Boolean(await menuItem(host,'المستخدمين',act))).toBe(role === 'owner');
+      expect(Boolean(await menuItem(host,'الاستيراد',act))).toBe(role === 'owner' || role === 'admin');
     }
   });
+  it('blocks a direct expense URL for an unauthorized role before any expense request', async () => {
+    me=fakeMe('teacher');window.history.replaceState(null,'','/#/expenses');await render();
+    await vi.waitFor(()=>expect(host.querySelector('main [role="alert"]')?.textContent).toContain('الصفحة مش متاحة لحسابك'));
+    expect(fetchMock.mock.calls.some(([u])=>String(u).includes('/api/billing/expense'))).toBe(false);
+  });
   it('blocks_page_render_without_permission', async () => {
-    await render(); await click('الأسر والعملاء'); expect(host.querySelector('main h2')?.textContent).toBe('الأسر والعملاء');
+    // م٣: العنوان الكبير بقى في الشريط مش في main. الدليل على إن الصفحة رُسمت: الشريط بيقول اسمها،
+    // والدليل على المنع: رسالة «الصفحة مش متاحة» نفسها — أقوى من مجرد غياب h2.
+    await render(); await click('الأسر');
+    expect(host.querySelector('.cp-crumbs')?.textContent ?? '').toContain('الأسر');
     me = fakeMe('teacher'); await focus();
-    expect(host.querySelector('main h2')).toBeNull(); expect(host.querySelector('main [role="alert"]')).not.toBeNull();
+    expect(host.querySelector('main [role="alert"]')?.textContent ?? '').toContain('الصفحة مش متاحة لحسابك');
     me = fakeMe('owner'); await focus(); await click('مراحل المبيعات');
-    me = fakeMe('teacher'); await focus(); expect(host.querySelector('main h2')).toBeNull();
+    expect(host.querySelector('.cp-crumbs')?.textContent ?? '').toContain('مراحل المبيعات');
+    me = fakeMe('teacher'); await focus();
+    expect(host.querySelector('main [role="alert"]')?.textContent ?? '').toContain('الصفحة مش متاحة لحسابك');
   });
   it('protects_existing_users_page_and_does_not_fetch_after_revocation', async () => {
     await render(); await click('المستخدمين'); expect(fetchMock.mock.calls.some(c => c[0] === '/api/users')).toBe(true);
     fetchMock.mockClear(); me = fakeMe('admin'); await focus();
-    expect(host.querySelector('main h2')).toBeNull();
+    expect(host.querySelector('main table')).toBeNull();
     expect(fetchMock.mock.calls.some(c => c[0] === '/api/users')).toBe(false);
   });
   it('requires_import_role_even_if_permission_is_present', async () => {
@@ -64,26 +83,33 @@ describe('App permission and session boundaries', () => {
   });
   it('unmounts_protected_pages_on_logout', async () => {
     await render(); await click('المستخدمين'); const d = deferred<Response>(); nextLogout = d.promise;
-    await click('خروج'); expect(host.querySelector('nav')).toBeNull(); expect(host.querySelector('main h2')).toBeNull();
+    await click('تسجيل الخروج'); expect(host.querySelector('nav')).toBeNull(); expect(host.querySelector('main h2')).toBeNull();
     await act(async () => d.resolve(response({}))); expect(host.querySelector('nav')).toBeNull();
   });
   it('clears_data_when_user_changes', async () => {
-    await render(); await click('المستخدمين'); expect(host.querySelector('main h2')).not.toBeNull();
+    // ٨ ديسمبر ٢٠٢٦: العنوان الكبير بقى في شريط المسار مش في main (زي blocks_page_render_without_permission)،
+    // فالدليل على إن صفحة المستخدمين رُسمت هو اسم المسار في الشريط، والدليل على المسح هو محتوى main نفسه.
+    await render(); await click('المستخدمين');
+    expect(host.querySelector('.cp-crumbs')?.textContent ?? '').toContain('المستخدمين');
     me = fakeMe('owner', 'fictional-user-b'); await focus();
-    expect(host.querySelector('main h2')).toBeNull(); expect(host.querySelector('main')?.textContent).toContain('أهلًا');
+    expect(host.querySelector('.cp-crumbs')?.textContent ?? '').not.toContain('المستخدمين');
+    expect(host.querySelector('main')?.textContent).toContain('اختر القسم');
   });
   it('clears_page_state_after_permission_change', async () => {
     await render(); await click('الإعدادات');
-    expect(host.querySelector('input')?.value).toBe('مرحلة تجريبية');
+    expect(host.querySelector<HTMLInputElement>('main input')?.value).toBe('مرحلة تجريبية');
     // A changed access key must remount the page even when its read permission remains.
+    // QA 5 ديسمبر 2026 (عيب ٤): الإعدادات بقت تتبع بوابة السيرفر مفتاح بمفتاح — لما settings.manage يروح،
+    // الصفحة تقفل بدل ما تفضل مفتوحة وتجيب 403 من /settings/config. العقد القديم (شاشة مفتوحة بمدخلات معطّلة) اتغيّر بقرار.
     fetchMock.mockClear(); me = { ...me, permissions: me.permissions.filter(p => p !== 'settings.manage') };
     await focus();
-    expect(fetchMock.mock.calls.some(c => c[0] === '/api/settings/labels/stages')).toBe(true);
-    expect(host.querySelector('input')?.disabled).toBe(true);
+    expect(fetchMock.mock.calls.some(c => c[0] === '/api/settings/labels/stages')).toBe(false);
+    expect(host.querySelector<HTMLInputElement>('main input')).toBeNull();
+    expect(host.querySelector('main [role="alert"]')?.textContent).toContain('الصفحة مش متاحة لحسابك');
   });
   it('ignores_stale_response_after_logout', async () => {
     await render(); const d = deferred<Response>(); nextMe = d.promise; await focus();
-    await click('خروج'); await act(async () => d.resolve(response(me)));
+    await click('تسجيل الخروج'); await act(async () => d.resolve(response(me)));
     expect(host.querySelector('nav')).toBeNull(); expect(host.querySelector('.login')).not.toBeNull();
   });
   it('non_auth_401_rechecks_session_and_stays_when_valid', async () => {

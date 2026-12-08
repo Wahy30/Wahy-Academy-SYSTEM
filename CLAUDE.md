@@ -117,7 +117,7 @@ trial.booked · trial.rescheduled · trial.attended · trial.noShow · trial.rep
 subscription.created · subscription.changed · subscription.paused · subscription.resumed · subscription.stopped
 lesson.held · lesson.absent · lesson.cancelled · lesson.rescheduled · lesson.generationConflict   (مهمة ٧ — حصة اتخطت بتضارب/اتحل/اتلغى)
 teacher.suspended                                             (مهمة ٧ — تعليق طوارئ لملف مدرس)
-progressReport.submitted · progressReport.sent                (مرحلة ٢)
+progressReport.submitted · progressReport.sent · progressReport.delivery   (مرحلة ٢ — delivery: نتيجة قناة الإرسال، المحادثات بتطلعه والاشتراكات بتكتب)
 consent.testimonialGiven · consent.testimonialWithdrawn         (مرحلة ٢)
 teacher.nearCapacity
 invoice.issued · invoice.overdue · payment.recorded · payment.refunded
@@ -557,3 +557,11 @@ whatsapp.messageReceived · whatsapp.windowExpiring          (مرحلة ٢)
 - القوايم الثابتة (لابلز وقوائم مرجعية) بتتقرأ بـ`LABELS_STALE_MS` (٦٠ ثانية) عبر `useResource`: نفس المفتاح جوّ المدة بيرجع من الكاش بدل طلب.
 - شاشات الفلوس (الفواتير، الدفعات، الدفاتر، المرتبات، المصروفات، الأسعار، الخزينة، التدقيق) مالهاش كاش: `staleMs = 0` (الافتراضي) عشان أي رقم فلوس يبقى من السيرفر.
 - خطة الإبطال: `advanceApiSession()` (تغيير مستخدم/صلاحيات) بيفضّي الكاش كله، و`reload()` على أي قائمة بيمسح مفتاحها، وأي mutation بينجح بينادي `reload()` للقائمة الليها. مفيش كاش مشترك بين مستخدمين.
+
+## Performance profile
+(٧ ديسمبر ٢٠٢٦ — فحص قايمة السرعة بند بند؛ التقرير الكامل في PR فهارس 0175)
+- **الحجم: S.** أكاديمية واحدة، فريق ~١٠–٢٠ مستخدم في نفس الوقت كحد أقصى، أكبر الجداول (lessons، events، audit_log، jobs) عشرات الآلاف صف في السنة، والأسر بالآلاف. كله على Workers + D1 المجاني.
+- **اللي بيتعمل:** فهرس لأي استعلام قايمة/بحث على جدول بيكبر (ترتيب ثابت `..., id` من الفهرس من غير TEMP B-TREE)، keyset cursor للقوايم اللي بتكبر، حد أعلى على السيرفر بـ`parseLimit`، كاش قصير على العميل للقوايم الثابتة بس (`LABELS_STALE_MS`)، الصور بمقاس العرض.
+- **اللي مش بيتعمل (أكبر من الحجم):** CDN/KV/Cache API لبيانات API، Redis، read replicas، materialized views، virtual scrolling، فهرسة كل FK في جداول دفتر مالية append-only محدش بيفلتر بيها، skeleton مفصّل لكل شاشة (فيه `LoadingState` مشترك).
+- **ممنوع كاش:** الفلوس والدفاتر والوقت الحقيقي (`staleMs = 0`) — زي «كاش القراءة» فوق.
+- **التحقق:** أي فهرس جديد في ميجريشن + تيست `EXPLAIN QUERY PLAN` (مثال `test/perf-0175-query-plans.test.ts`).

@@ -34,7 +34,7 @@ export const def: ModuleDef = {
     { method: 'POST', path: '/conversations/:familyId/messages', handler: 'send', permission: 'families.write' },
   ],
   tables: ['respondio_credentials', 'message_templates', 'segments', 'broadcasts', 'message_log', 'whatsapp_windows', 'broadcast_recipients'],
-  emits: ['whatsapp.messageReceived', 'whatsapp.replyOverdue', 'whatsapp.replied', 'whatsapp.lifecycleChanged'],
+  emits: ['whatsapp.messageReceived', 'whatsapp.replyOverdue', 'whatsapp.replied', 'whatsapp.lifecycleChanged', 'progressReport.delivery'],
   handles: {
     'whatsapp.familyResolved': 'onFamilyResolved',
     'family.merged': 'onFamilyMerged',

@@ -7,10 +7,11 @@ import { TxImpl } from '../src/worker/tx';
 import { buildRuntime } from '../src/worker/registry';
 import { dispatchEvent } from '../src/worker/outbox';
 import { def,module } from '../src/modules/billing/module';
+import { module as chatterModule } from '../src/modules/chatter/module';
 import { record,type Ctx } from '../src/modules/billing/service';
-import { createInvoiceDraft,reviseInvoiceDraft,cancelInvoiceDraft,readInvoiceDraft,normalizeDraft,DISCOUNT_CAP_KEY,OWNER_DISCOUNT_CAP_KEY } from '../src/modules/billing/invoice-drafts';
+import { createInvoiceDraft,reviseInvoiceDraft,cancelInvoiceDraft,deleteInvoiceDraft,readInvoiceDraft,normalizeDraft,DISCOUNT_CAP_KEY,OWNER_DISCOUNT_CAP_KEY } from '../src/modules/billing/invoice-drafts';
 import { list as listBilling } from '../src/modules/billing/service';
-import { voidInvoice } from '../src/modules/billing/finance-invoice';
+import { voidInvoice,listOpenDrafts } from '../src/modules/billing/finance-invoice';
 import { reversePayment } from '../src/modules/billing/payment-reversals';
 import { confirmInvoiceDraft,returnInvoiceToDraft,voidConfirmedInvoice,reissueInvoice,readConfirmedInvoicePayments } from '../src/modules/billing/invoice-lifecycle';
 import { issueInvoice } from '../src/modules/billing/invoice-issuance';
@@ -21,6 +22,7 @@ import { changePeriodLock } from '../src/modules/billing/ledger-periods';
 import { ulid } from '../src/shared/ulid';
 import { createCard,resetFamilies } from './support/families-harness';
 import { historicalDuplicateFixture } from './support/accounting-historical-journal-fixture';
+import { recomputeAll } from '../src/modules/billing/reconciliation-issues-store';
 
 const at='2026-01-15T12:00:00.000Z',now=new Date(at);
 const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'},sales:Principal={kind:'user',userId:'u_sales',role:'sales'};
@@ -61,7 +63,7 @@ async function fixture(currency:'USD'|'EGP'='USD'){
 const draft=async(body:unknown)=>(await createInvoiceDraft(ctx(admin),body)).draft_id;
 const confirm=(id:string,p:Principal=admin,db=env.DB)=>confirmInvoiceDraft(ctx(p,db),{draft_id:id});
 const correction=(id:string)=>({draft_id:id,reason_code:'correction'});
-const issues=async()=>(await reconcileLedger(ctx(),{limit:100,after:null})).issues;
+const issues=async()=>{await recomputeAll(env.DB);return (await reconcileLedger(ctx(),{limit:100,after:null})).issues;};
 const close=()=>changePeriodLock(ctx(),{period:'2026-01',action:'close',expected_version:0,expected_locked:false});
 async function pay(f:string,i:string,amount:number,currency='USD'){
   return record(ctx(admin),{family_id:f,amount,currency,paid_at:at,idempotency_key:crypto.randomUUID(),allocations:[{invoice_id:i,amount}]});
@@ -95,6 +97,69 @@ describe('draft snapshots and discounts',()=>{
     expect(await snapshot()).toEqual(before);
   });
 });
+describe('deleting a draft (item 7)',()=>{
+  it('hides the draft from reads and the open list, keeps its history and audit row, and refuses a confirmed one',async()=>{
+    const {body}=await fixture(),id=await draft(body),live=await listOpenDrafts(ctx());
+    expect(live.rows.map(d=>d.id)).toContain(id);
+    await deleteInvoiceDraft(ctx(),id);
+    // الصف واللقطات لسه موجودين — الحذف إخفاء مش مسح (حراس append-only ماتلمستش).
+    expect(await env.DB.prepare('SELECT deleted_at FROM invoice_drafts WHERE id=?1').bind(id).first()).toMatchObject({deleted_at:at});
+    expect((await rows('invoice_draft_history')).filter(h=>h.draft_id===id)).toHaveLength(1);
+    expect((await listOpenDrafts(ctx())).rows.map(d=>d.id)).not.toContain(id);
+    await expect(readInvoiceDraft(ctx(),id)).rejects.toMatchObject({code:'conflict'});
+    await expect(cancelInvoiceDraft(ctx(),correction(id))).rejects.toMatchObject({code:'conflict'});
+    await expect(deleteInvoiceDraft(ctx(),id)).rejects.toMatchObject({code:'conflict'});
+    const audit=(await env.DB.prepare("SELECT actor,action FROM audit_log WHERE entity='invoice_drafts' AND entity_id=?1 AND action='delete'").bind(id).all()).results;
+    expect(audit).toHaveLength(1);
+  });
+  it('refuses a cancelled, superseded or missing draft, and a role without the write grant',async()=>{
+    const {body}=await fixture(),id=await draft(body);
+    const edited=await reviseInvoiceDraft(ctx(admin),{draft_id:id,reason_code:'correction',draft:body});
+    // المسودة الأصلية بقت superseded، والبديلة هتتلغي — الاتنين مش في حالة draft فالحذف بيترفض.
+    await expect(deleteInvoiceDraft(ctx(),id)).rejects.toMatchObject({code:'conflict'});
+    await cancelInvoiceDraft(ctx(),correction(edited.draft_id));
+    await expect(deleteInvoiceDraft(ctx(),edited.draft_id)).rejects.toMatchObject({code:'conflict'});
+    await expect(deleteInvoiceDraft(ctx(),'01ARZ3NDEKTSV4RRFFQ69G5FAV')).rejects.toMatchObject({code:'conflict'});
+    await expect(deleteInvoiceDraft(ctx(sales),edited.draft_id)).rejects.toMatchObject({code:'forbidden'});
+    expect((await rows('invoice_drafts')).every(d=>d.deleted_at===null)).toBe(true);
+  });
+  it('leaves the ledger untouched and writes one audit row carrying the draft summary',async()=>{
+    const {body}=await fixture(),id=await draft(body);
+    await deleteInvoiceDraft(ctx(),id);
+    expect(await rows('invoices')).toEqual([]);
+    expect(await rows('journal_entries')).toEqual([]);
+    expect(await rows('invoice_lines')).toEqual([]);
+    const audit=(await env.DB.prepare("SELECT entity,entity_id,action,actor,before_json FROM audit_log WHERE entity_id=?1 AND action='delete'").bind(id).all<{entity:string;entity_id:string;action:string;actor:string;before_json:string}>()).results;
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({entity_id:id,actor:'user:u_owner'});
+    const before=JSON.parse(audit[0]!.before_json) as {family_id:string;total:number;lines:{subscription_id:string;amount:number}[]};
+    expect(before.family_id).toBe(body.family_id);
+    expect(before.total).toBe(856);
+    expect(before.lines).toHaveLength(1);
+  });
+  it('deleting a draft in a closed period is allowed: a draft has no ledger effect yet',async()=>{
+    const {body}=await fixture();await enable();
+    await close();
+    const id=await draft(body);
+    await deleteInvoiceDraft(ctx(),id);
+    expect(await env.DB.prepare('SELECT deleted_at FROM invoice_drafts WHERE id=?1').bind(id).first()).toMatchObject({deleted_at:at});
+    expect(await rows('journal_entries')).toEqual([]);
+  });
+  it('the database guard also blocks a second soft delete and a raw delete of a draft row',async()=>{
+    const {body}=await fixture(),id=await draft(body);
+    await deleteInvoiceDraft(ctx(),id);
+    await expect(run('UPDATE invoice_drafts SET deleted_at=?2 WHERE id=?1',id,'2026-02-01T00:00:00.000Z')).rejects.toThrow(/billing_draft_conflict/);
+    await expect(run('DELETE FROM invoice_drafts WHERE id=?1',id)).rejects.toThrow(/billing_draft_(no_delete|immutable)/);
+  });
+  it('refuses a draft that was confirmed before, so the document chain is never cut',async()=>{
+    const {body}=await fixture();await enable();
+    const id=await draft(body);await confirm(id);
+    await expect(deleteInvoiceDraft(ctx(),id)).rejects.toMatchObject({code:'conflict'});
+    expect(await env.DB.prepare('SELECT deleted_at FROM invoice_drafts WHERE id=?1').bind(id).first()).toMatchObject({deleted_at:null});
+    // والحارس على مستوى الداتابيز بيمنع نفس المحاولة لو حد لفّ حوالين الخدمة.
+    await expect(run('UPDATE invoice_drafts SET deleted_at=?2 WHERE id=?1',id,at)).rejects.toThrow(/billing_draft_conflict/);
+  });
+});
 describe('atomic confirmation and corrections',()=>{
   it('confirms explicit EGP amounts with one issuance, ledger and history, exact replay and subsequent event are read-only',async()=>{
     const {body}=await fixture('EGP'),id=await draft(body);await enable();
@@ -107,7 +172,7 @@ describe('atomic confirmation and corrections',()=>{
     expect(lines).toHaveLength(3);expect(await issues()).toEqual([]);
     const before=await snapshot();expect(await confirm(id,owner)).toEqual(r);expect(await snapshot()).toEqual(before);
     const ev=(await rows('events')).find(e=>e.name==='invoice.issued'&&JSON.parse(String(e.payload_json)).invoiceId===r.invoice_id)!;
-    const prior=await rows('journal_entries');expect(await dispatchEvent(env,buildRuntime([module]),String(ev.id),now)).toBe('done');expect(await rows('journal_entries')).toEqual(prior);
+    const prior=await rows('journal_entries');expect(await dispatchEvent(env,buildRuntime([module,chatterModule]),String(ev.id),now)).toBe('done');expect(await rows('journal_entries')).toEqual(prior);
   });
   it('confirmation fails atomically while disabled, closed, cap lowered, or finalization fails; retry succeeds',async()=>{
     const {body}=await fixture(),id=await draft(body);
@@ -152,7 +217,10 @@ describe('atomic confirmation and corrections',()=>{
     await expect(run("UPDATE invoice_lines SET amount=amount+1 WHERE invoice_id=?1",r.invoice_id)).rejects.toThrow(/billing_draft_immutable/);
     // a voided period can be issued again; a second non-void invoice for the same period is still refused
     const again=await draft(body),second=await confirm(again);expect(second.invoice_id).not.toBe(r.invoice_id);expect(await issues()).toEqual([]);
-    const dup=await draft(body);await rejected(()=>confirm(dup));
+    // ٨ ديسمبر ٢٠٢٦ (3616db0c، بند ٤): المسودة المتداخلة مبقاش بتترفض عند الإنشاء —
+    // الحارس اتنقل للحظة الإصدار (invoice period already issued)، فالتأكيد هو اللي بيترفض.
+    const overlapping=await draft(body);
+    await rejected(()=>confirm(overlapping));
   });
   it('owner-only void by invoice id: admin refused, unknown reason refused, audit row written, paid blocked',async()=>{
     const {f,body}=await fixture(),id=await draft(body);await enable();await enable('journal_reversal');const r=await confirm(id);
@@ -292,11 +360,18 @@ describe('Phase C boundary and race coverage — fictional data',()=>{
     bad({lines:Array.from({length:21},()=>({...l,subscription_id:ulid()}))},'invalid invoice draft');
     bad({lines:[l,l]},'duplicate subscription or mixed currency');
     bad({lines:[{...l,currency:'EGP'},other]},'duplicate subscription or mixed currency');
-    bad({lines:[{...l,discount:{mode:'bps',value:10001}},other]},'invalid invoice discount');
-    bad({lines:[{...l,discount:{mode:'amount',value:101}},other]},'discount exceeds base');
-    bad({lines:[{...l,amount:Number.MAX_SAFE_INTEGER},other]},'invoice total exceeds safe integer');
-    bad({discount:{mode:'amount',value:1100}},'invoice total must be positive');
-    expect(()=>normalizeDraft({...body,discount:{mode:'amount',value:221}},2000)).toThrow('invoice discount cap exceeded');
+    // 7 ديسمبر 2026: نسبة بند > 100٪ بقت رسالة البند نفسه (اسم/كود + النسبة + الحد) من المصدر المشترك،
+    // مش رسالة سقف الخصم العامة. الشرط نفسه ما اتغيرش: 100٪ سقف النسبة.
+    bad({lines:[{...l,discount:{mode:'bps',value:10001}},other]},'أكبر من 100٪');
+    // نفس السبب: النص بقى عربي مفصّل بالسقف (قرار 4-5 ديسمبر).
+    // 7 ديسمبر 2026: خصم البند بقى له نصه هو (بالرقمين) من المصدر المشترك shared/invoice-discount —
+    // قبل كده كان بياخد نص خصم الفاتورة «أكبر من إجمالي بنود الفاتورة» وهو بيحكي عن بند واحد.
+    bad({lines:[{...l,discount:{mode:'amount',value:101}},other]},'أكبر من قيمة البند');
+    // 7 ديسمبر 2026: الرسالة بقت عربية من المصدر المشترك (كانت إنجليزي على السيرفر بس).
+    bad({lines:[{...l,amount:Number.MAX_SAFE_INTEGER},other]},'المبلغ أكبر من الرقم المسموح');
+    // نفس السبب: صافي ≤ صفر بقى له نصه العربي بالأرقام (الخصم الحقيقي وإجمالي البنود).
+    bad({discount:{mode:'amount',value:1100}},'صافي الفاتورة لازم يبقى أكبر من صفر');
+    expect(()=>normalizeDraft({...body,discount:{mode:'amount',value:221}},2000)).toThrow('الحد المسموح');
     expect(normalizeDraft({...body,discount:{mode:'amount',value:220}},2000).total).toBe(880);
   });
   it('rounds half up and splits invoice discount across sorted lines without losing minor units',()=>{
@@ -326,7 +401,7 @@ describe('Phase C boundary and race coverage — fictional data',()=>{
   it('refuses to correct an unpaid invoice with a second posted journal',async()=>{
     const {body}=await fixture(),id=await draft(body);await enable();await enable('journal_reversal');const r=await confirm(id);
     await historicalDuplicateFixture(env.DB,db=>postJournal(ctx(owner,db),{source_type:'invoice',source_id:r.invoice_id,posting_kind:'second_issue',posting_date:'2026-01-15',currency:'USD',reversal_of:null,lines:[{account_id:'la_receivable',category_version_id:null,currency:'USD',debit:856,credit:0,reverses_line_id:null},{account_id:'la_tuition',category_version_id:'fv_tuition_1',currency:'USD',debit:0,credit:856,reverses_line_id:null}]}));
-    expect(await issues()).toContainEqual({source_type:'invoice',source_id:r.invoice_id,issue:'duplicate'});
+    expect(await issues()).toContainEqual(expect.objectContaining({source_type:'invoice',source_id:r.invoice_id,issue:'duplicate'}));
     const before=await snapshot();
     await expect(voidConfirmedInvoice(ctx(),correction(id))).rejects.toMatchObject({code:'conflict',message:'invoice must reconcile before correction'});
     expect(await snapshot()).toEqual(before);

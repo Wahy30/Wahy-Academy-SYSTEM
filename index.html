@@ -4,9 +4,63 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>سيستم وحي</title>
+    <link rel="license" href="/licenses/odoo-control-panel.txt">
+    <!-- مؤشر الإقلاع (٨ ديسمبر ٢٠٢٦): الصفحة تفضل بيضا من أول طلب لحد ما الـJS يحمّل ويرسم. المؤشر ده
+         بيقفل الفراغ ده، وستايله مضمّن هنا مش في styles.css لأن styles.css بيتحمّل مع الباندل نفسه —
+         يعني كان هيظهر في نفس اللحظة اللي هو بيغطيها. مخفي في الأول وبيظهر بعد ٣٠٠ مللي ثانية
+         (لو التحميل كان سريع ما بيحصلش وميض)، و`opacity` مش `display:none` عشان قارئ الشاشة يسمعه. -->
+    <style>
+      .boot-loader { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .75rem; font-family: Cairo, system-ui, sans-serif; color: #5b6472; background: #fff; opacity: 0; animation: boot-reveal 1ms linear 300ms forwards; }
+      .boot-loader span { font-size: .95rem; }
+      .boot-spinner { width: 28px; height: 28px; border-radius: 50%; border: 3px solid #dfe3e9; border-top-color: #5b6472; animation: boot-spin .8s linear infinite; }
+      @keyframes boot-reveal { to { opacity: 1; } }
+      @keyframes boot-spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { .boot-spinner { animation: none; } }
+      .boot-failed { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .9rem; padding: 1.5rem; text-align: center; font-family: Cairo, system-ui, sans-serif; color: #5b6472; background: #fff; }
+      .boot-failed button { font-family: inherit; font-size: .95rem; font-weight: 700; color: #fff; background: #1f4d3d; border: 0; border-radius: 8px; padding: .5rem 1rem; cursor: pointer; }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="boot-loader" role="status" aria-live="polite"><span class="boot-spinner" aria-hidden="true"></span><span>بيحمّل النظام…</span></div></div>
+    <!-- شبكة أمان لا تعتمد على الباندل (٨ ديسمبر ٢٠٢٦): لو موديول الـentry نفسه ما اشتغلش (شبكة، ملف ناقص،
+         إضافة بتحجب)، حارس الإقلاع في `boot-recovery.ts` ما بيشتغلش معاه — لأنه هو نفسه جوه الباندل. في الحالة دي
+         المؤشر بيفضل على الشاشة للأبد وبيقول «بيحمّل» وهو مش بيحمّل. السكريبت ده كلاسيكي (مش module) فبيتنفّذ
+         حتى لو الباندل فشل: بعد ٨ ثواني، لو #root لسه فيه المؤشر بس، بيستبدله بالرسالة الحقيقية وزرار تحديث.
+         بيلغي نفسه فورًا أول ما التطبيق يركب. مفيش أي كتابة في sessionStorage ولا أي حالة محفوظة. -->
+    <script>
+      (function () {
+        var LIMIT_MS = 8000;
+        var TEXT = 'الصفحة ما حملتش. اضغط تحديث، ولو المشكلة كملت كلّم الدعم.';
+        var LABEL = 'تحديث الصفحة';
+        function loaderOnly(root) {
+          if (!root) return false;
+          var kids = root.children;
+          return kids.length === 1 && kids[0].className === 'boot-loader';
+        }
+        var timer = setTimeout(function () {
+          var root = document.getElementById('root');
+          if (!loaderOnly(root)) return;
+          var box = document.createElement('div');
+          box.className = 'boot-failed';
+          box.setAttribute('role', 'alert');
+          box.appendChild(document.createTextNode(TEXT + ' '));
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = LABEL;
+          btn.onclick = function () { location.reload(); };
+          box.appendChild(btn);
+          root.replaceChild(box, root.children[0]);
+        }, LIMIT_MS);
+        // أول ما التطبيق يركب (المؤشر بيتشال) بنلغي المؤقت ونقفل المراقب.
+        var stop = function () { clearTimeout(timer); if (observer) observer.disconnect(); };
+        var observer = typeof MutationObserver === 'function' ? new MutationObserver(function () {
+          if (typeof document === 'undefined') return;
+          var root = document.getElementById('root');
+          if (root && !loaderOnly(root)) stop();
+        }) : null;
+        if (observer) observer.observe(document.documentElement, { childList: true, subtree: true });
+      })();
+    </script>
     <script type="module" src="/src/web/main.tsx"></script>
   </body>
 </html>

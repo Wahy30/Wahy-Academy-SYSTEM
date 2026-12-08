@@ -13,7 +13,8 @@ vi.mock('../../../../web/useMutation',async importOriginal=>{
   return {...actual,useMutation:()=>{
     const state=actual.useMutation(),latest=useRef(state);latest.current=state;
     const facade=useRef<ReturnType<typeof actual.useMutation>|null>(null);
-    if(!facade.current)facade.current={get pending(){return latest.current.pending;},get message(){return latest.current.message;},get uncertain(){return latest.current.uncertain;},run:<T,>(op:(signal:AbortSignal)=>Promise<T>)=>{probe.run();return latest.current.run(op);},resetAfterReview:()=>latest.current.resetAfterReview()};
+    if(!facade.current)facade.current={get pending(){return latest.current.pending;},get message(){return latest.current.message;},
+      get code(){return latest.current.code;},get uncertain(){return latest.current.uncertain;},get details(){return latest.current.details;},run:<T,>(op:(signal:AbortSignal)=>Promise<T>)=>{probe.run();return latest.current.run(op);},resetAfterReview:()=>latest.current.resetAfterReview()};
     return facade.current;
   }};
 });
@@ -39,6 +40,7 @@ describe('teacher submit boundary',()=>{
       if(url.startsWith('/api/settings/labels/'))return response({labels:[]});
       if(url==='/api/users')return response({users:[]});
       if(url.startsWith('/api/teachers')&&init?.method&&init.method!=='GET'){writes++;return writeResponse();}
+      if(url.endsWith('/suspensions'))return response([]); // قراءة سجل التعليق مش جزء من عدّاد المراجعة
       if(url.startsWith('/api/teachers/')&&init?.method==='GET'){reads++;return reviewFails?response({error:{code:'internal'}},500):response(profile);}
       if(url.startsWith('/api/teachers'))return response({teachers:[profile.teacher]});
       return response({error:{code:'not_found'}},404);
@@ -46,27 +48,31 @@ describe('teacher submit boundary',()=>{
   });
   afterEach(async()=>{await act(async()=>root.unmount());host.remove();probe.profile=null;probe.form=null;vi.unstubAllGlobals();});
   const button=(name:string)=>Array.from(host.querySelectorAll('button')).find(b=>b.textContent===name);
-  async function click(name:string){expect(button(name)).toBeDefined();await act(async()=>button(name)!.click());}
-  async function open(){await act(async()=>root.render(<Teachers me={me}/>));await click('فتح الملف');expect(probe.profile).not.toBeNull();}
+  async function click(name:string){expect(button(name)).toBeDefined();await act(async()=>button(name)!.click());await rerender();}
+  // م٤: الحالة بقت من المسار — التست بيمسك السجل الحالي ويعيد الرندر بعده، زي الشل.
+  let rec: string | undefined;
+  const el = () => <Teachers me={me} record={rec} onOpen={(id) => { rec = id; }} onCreate={() => { rec = 'new'; }} onBack={() => { rec = undefined; }} />;
+  async function rerender(){await act(async()=>root.render(el()));}
+  async function open(){rec=undefined;await rerender();await click('فتح الملف');expect(probe.profile).not.toBeNull();}
   async function verifyBlocked(action:(p:Parameters<typeof TeacherProfile>[0])=>void){
     await open();const retained=probe.profile!;await act(async()=>action(retained));
-    expect(writes).toBe(1);expect(probe.run).toHaveBeenCalledTimes(1);expect(host.textContent).toContain('نتيجة العملية غير مؤكدة');
+    expect(writes).toBe(1);expect(probe.run).toHaveBeenCalledTimes(1);expect(host.textContent).toContain('مش عارفين لو العملية اتسجلت');
     await act(async()=>action(retained));expect(probe.run).toHaveBeenCalledTimes(1);expect(writes).toBe(1);
-    await click('مراجعة البيانات من النظام');expect(reads).toBe(2);expect(button('راجعت البيانات، السماح بالتعديل')).toBeDefined();
+    await click('مراجعة البيانات من النظام');expect(reads).toBe(2);expect(button('راجعت البيانات، اسمح بالتعديل')).toBeDefined();
     await act(async()=>action(probe.profile!));expect(probe.run).toHaveBeenCalledTimes(1);
-    await click('راجعت البيانات، السماح بالتعديل');await act(async()=>action(probe.profile!));expect(probe.run).toHaveBeenCalledTimes(2);expect(writes).toBe(2);
+    await click('راجعت البيانات، اسمح بالتعديل');await act(async()=>action(probe.profile!));expect(probe.run).toHaveBeenCalledTimes(2);expect(writes).toBe(2);
   }
   it('teacher_submit_does_not_forward_write_while_uncertain',async()=>verifyBlocked(p=>p.onSave(teacherDraft(profile.teacher),[])));
   it('availability_submit_does_not_forward_write_while_uncertain',async()=>verifyBlocked(p=>p.onSlotSave(range)));
   it('availability_delete_does_not_forward_write_while_uncertain',async()=>verifyBlocked(p=>p.onSlotDelete(profile.availability[0]!)));
   it('suspend_submit_does_not_forward_write_while_uncertain',async()=>verifyBlocked(p=>p.onSuspend('other','سبب تجريبي')));
   it('create_teacher_submit_does_not_forward_write_while_uncertain',async()=>{
-    await act(async()=>root.render(<Teachers me={me}/>));await click('إضافة مدرس');const submit=probe.form!.onSave,draft=teacherDraft(profile.teacher);
+    rec=undefined;await rerender();await click('إضافة مدرس');const submit=probe.form!.onSave,draft=teacherDraft(profile.teacher);
     await act(async()=>submit(draft,[]));expect(writes).toBe(1);await act(async()=>submit(draft,[]));expect(probe.run).toHaveBeenCalledTimes(1);expect(writes).toBe(1);
   });
   it('does_not_unlock_teacher_mutation_after_failed_review',async()=>{
     await open();const retained=probe.profile!;await act(async()=>retained.onSlotSave(range));reviewFails=true;await click('مراجعة البيانات من النظام');
-    expect(button('راجعت البيانات، السماح بالتعديل')).toBeUndefined();await act(async()=>retained.onSlotSave(range));expect(probe.run).toHaveBeenCalledTimes(1);expect(writes).toBe(1);
+    expect(button('راجعت البيانات، اسمح بالتعديل')).toBeUndefined();await act(async()=>retained.onSlotSave(range));expect(probe.run).toHaveBeenCalledTimes(1);expect(writes).toBe(1);
   });
   it('does_not_forward_second_teacher_write_while_first_is_pending',async()=>{
     await open();const d=deferred<Response>();writeResponse=()=>d.promise;const retained=probe.profile!;
@@ -75,6 +81,6 @@ describe('teacher submit boundary',()=>{
   });
   it('does_not_unlock_teacher_write_after_malformed_success_ack',async()=>{
     await open();writeResponse=async()=>response({teacher:profile.teacher,availability:profile.availability});const retained=probe.profile!;
-    await act(async()=>retained.onSuspend('other','سبب تجريبي'));expect(host.textContent).toContain('نتيجة العملية غير مؤكدة');await act(async()=>retained.onSuspend('other','سبب تجريبي'));expect(writes).toBe(1);expect(probe.run).toHaveBeenCalledTimes(1);
+    await act(async()=>retained.onSuspend('other','سبب تجريبي'));expect(host.textContent).toContain('مش عارفين لو العملية اتسجلت');await act(async()=>retained.onSuspend('other','سبب تجريبي'));expect(writes).toBe(1);expect(probe.run).toHaveBeenCalledTimes(1);
   });
 });

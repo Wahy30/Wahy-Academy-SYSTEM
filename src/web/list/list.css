@@ -1,0 +1,376 @@
+/* الليست والجداول والكانبان — منقولة من styles.css (6 ديسمبر 2026، نقل فقط بلا أي تغيير في القيم).
+   سبب الفصل: مرحلة List & Kanban بتملك الملف ده، وstyles.css ممنوع أي حد يلمسه. */
+
+/* ---------- الجداول (مرقمة تلقائيًا) ---------- */
+/* scrollbar-gutter ثابت: صندوق فيه سكرول راسي كان بيخسر 15px من عرضه فحواف الجداول في نفس الصفحة
+   مش بتستوي (1131 مقابل 1146) — عيب جيميناي 5 ديسمبر. */
+.screen-table-scroll { overflow-x: auto; scrollbar-gutter: stable; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }
+
+.screen-table-scroll table { min-width: 36rem; }
+
+/* عيب 8 ديسمبر 2026 (مقيس على `49fc7fab849c` عند ١٩٢٠): رأس الجدول بيمشي مع الصفحة في ٣٢ جدول.
+   السبب واحد: `overflow-x: auto` فوق — بالقاعدة، لما محور يبقى auto التاني `visible` بيتحسب auto،
+   فالحاوية بقت scrollport رأسي بارتفاع محتواها: مش بتتمرر أبدًا (scrollHeight == clientHeight)،
+   والـ`th` الـsticky مالوش scrollport حيّ فيتحرك مع الصفحة (قيس −١٦٤٦ في جدول الحصص).
+   الحل العام: الحاوية تبقى صندوق سكرول رأسي حقيقي بارتفاع الشاشة ناقص الشرايط، والرأس يلتصق بحدّها العلوي.
+   مقيس محقون على «الحصص»: الصندوق ٨٨٢ من ٤٢٨٧، بعد سكرول ٦٠٠ جوّاه الرأس عند ٠، وصفر تمرير أفقي للصفحة.
+   الـinset الافتراضي (شريط علوي + شريط تحكم) بيتصفّر جوّه الصندوق: الرأس بيلتصق بحدّ الصندوق مش بحدّ الشاشة.
+   الحاويات اللي سكرولها مقصود أصلًا (`.billing-scroll` جوه نفسها، و`.reports-desktop-reasons`) تخصيصها أعلى
+   فمابتتأثرش. */
+@media (min-width: 901px) {
+  .screen-table-scroll { max-height: calc(100vh - var(--shell-bar-h, 46px) - var(--cp-h, 0px)); overflow: auto; }
+  .screen-table-scroll thead th { inset-block-start: 0; }
+}
+
+/* QA: 8 أعمدة كانت بتخرج 1514px جوه 935 — قايمة «⋯» بتلم الإجراءات في عمود ضيق. */
+.row-menu { position: relative; }
+
+.row-menu > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font-weight: 700; }
+
+.row-menu > summary::-webkit-details-marker { display: none; }
+
+/* الپانل بيرسم في `body` (portal) وموضعه بيتحسب من rect الزرار في `RowMenu.tsx`.
+   عيب WAHY-QA-015 (٨ ديسمبر ٢٠٢٦): كان `position:absolute` جوه الخلية، فـ`sticky` الخلية بتحجبه،
+   و`overflow:auto` بتاع الجدول بيقصّه، و`inset-inline-start:0` في RTL رماه ٦٠px برّه الشاشة. */
+.row-menu-panel { position: fixed; z-index: 40; display: flex; flex-direction: column; gap: .25rem; min-width: 12rem; padding: .4rem; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-sm); }
+
+.row-menu-panel button.link { text-align: start; white-space: nowrap; }
+/* بند القايمة هو الزرار نفسه (role=menuitem) — الإطار بيبان عليه. */
+.row-menu-panel [role="menuitem"]:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+/* كثافة صف القايمة (عيب 8 ديسمبر، users = 66px مقابل billing = 33px): زرار الإجراء جوّه الخلية
+   كان min-height 30px بيرفع كل صف. هنا بياخد مقاس سطر واحد زي روابط billing، والقايمة بتفضل
+   هي المكان اللي فيه الإجراءات الخطرة. */
+.lv-table tbody td .wahy-action { min-height: 0; padding-block: .1rem; }
+/* قايمة الصف بقت سطر واحد: 22px + 1px بوردر + 8px حشو الخلية + 2px = 33px زي billing. */
+.lv-table tbody td .row-menu { display: block; line-height: 0; padding: 0; }
+.lv-table tbody td .row-menu summary { min-height: 22px; height: 22px; line-height: 22px; padding: 0 .5rem; }
+/* ملاحظة صغيرة جنب الاسم في نفس السطر (اسم المستخدم) — الصف يفضل سطر واحد. */
+.lv-inline-note { font-size: .78rem; margin-inline-start: .35rem; }
+/* سطر معلومات جوّه قايمة الصف (آخر دخول) — مش إجراء، مقاسه مقاس التلميح. */
+.row-menu-note { display: block; padding: .15rem .5rem; font-size: .78rem; }
+
+/* عمود «#» العام اتشال من styles.css (قرار أحمد 8 ديسمبر 2026)، فمفيش حاجة تتطفي على جداول القايمة. */
+
+
+
+/* ---------- قوايم وكروت مرقمة (كانبان وصفوف) ---------- */
+.sales-column, .numbered-list { counter-reset: card; }
+
+.sales-kanban-card, .sales-row, .numbered-list > li { counter-increment: card; }
+
+.sales-kanban-card { position: relative; }
+
+.sales-kanban-card::before { content: counter(card); position: absolute; inset-inline-end: .7rem; top: .7rem; min-width: 1.6rem; height: 1.6rem; padding-inline: .35rem; display: grid; place-items: center; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); color: var(--muted); font-size: .74rem; font-weight: 700; }
+
+.sales-row::before { content: counter(card); flex: none; width: 2rem; height: 2rem; display: grid; place-items: center; border-radius: 50%; background: var(--brand-soft); color: var(--brand); font-size: .8rem; font-weight: 700; }
+
+.sales-inline, .sales-row { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
+
+.sales-row { justify-content: space-between; padding: .85rem 0; border-block-end: 1px solid var(--border); overflow-wrap: anywhere; }
+
+.sales-row > :not(button):not(:first-child) { flex: 1 1 12rem; }
+
+.sales-row p { margin: .3rem 0; }
+
+.sales-row + button { margin-block-start: .8rem; }
+
+.sales-column { flex: 0 0 min(19rem, 85vw); min-width: 0; background: var(--c-tray); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: .8rem; scroll-snap-align: start; }
+
+.sales-column h3 { margin: 0 0 .4rem; font-size: .98rem; }
+
+.sales-column > header { margin-block-end: .8rem; }
+
+.sales-kanban-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: .9rem 1rem; margin-block-end: .7rem; overflow-wrap: anywhere; box-shadow: var(--shadow-sm); transition: box-shadow .15s, border-color .15s; }
+
+.sales-kanban-card:hover { border-color: var(--c-border); box-shadow: var(--shadow); }
+
+.sales-kanban-card p { margin: .35rem 0; font-size: .86rem; }
+
+
+@media (max-width: 640px) {
+  .who { display: none; }
+  .user-chip { padding: .2rem; border: 0; }
+  .topbar-title .crumb { display: none; }
+  .screen-heading > * { max-width: 100%; }
+  .card { padding: 1rem; }
+  h2 { font-size: 1.3rem; }
+  .home-hero { padding: 1.2rem; }
+  .kpi-value { font-size: 1.45rem; }
+  .screen-table-scroll:not(.no-cards) { overflow-x: visible; min-width: 0; max-width: 100%; background: transparent; border: 0; box-shadow: none; }
+  .screen-table-scroll:not(.no-cards) table { display: block; width: 100%; min-width: 0; max-width: 100%; background: transparent; overflow: visible; }
+  .screen-table-scroll:not(.no-cards) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .screen-table-scroll:not(.no-cards) tbody { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+  .screen-table-scroll:not(.no-cards) tbody tr { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; height: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: .5rem; box-shadow: var(--shadow-sm); }
+  .screen-table-scroll:not(.no-cards) tbody tr::before { display: block; width: auto; text-align: start; padding: .15rem .5rem; border: 0; color: var(--brand); content: '#' counter(row); }
+  /* كل حقل على وش الكارت سطر واحد: اللابل على جنب والقيمة جنبه (قرار أحمد 8 ديسمبر 2026 — ٤ أقسام × سطرين = ٣٢٤px). */
+  .screen-table-scroll:not(.no-cards) td { display: block; min-width: 0; max-width: 100%; padding: .3rem .5rem; }
+  .screen-table-scroll:not(.no-cards) td:last-child { border-bottom: 0; }
+  .screen-table-scroll:not(.no-cards) td::before { content: attr(data-label); display: inline; color: var(--muted); font-size: .76rem; font-weight: 600; margin-inline-end: .35rem; }
+  .screen-table-scroll:not(.no-cards) td button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  /* كارت الموبايل: ٣ سطور كحد أقصى — أول عمودين ظاهرين، والباقي جوه «تفاصيل». */
+  .screen-table-scroll:not(.no-cards) td[data-more] { display: none; }
+  /* (٨٢) قواعد `td.lv-more` التلاتة اتشالت من هنا: نفس السلكتور موجود في بلوك ١١٤٩ اللي بيغطي ٦٤٠ وبييجي بعدها،
+     فكانت ميتة بالكامل (كل تصريح فيها بيتغلب بنفسه من بعدها). */
+  /* «تفاصيل»: سطر واحد للحقل — اللابل على جنب والقيمة جنبه (قرار أحمد 8 ديسمبر 2026، من 0067). */
+  /* «مقفولة» لازم تعني مخفية فعلًا: قاعدة `display: grid` على `dl` بتغلب ستايل المتصفح اللي بيخفي محتوى `<details>` المقفول،
+     فالمحتوى كان بيترسم والكارت بيطول ٩٣px زيادة (قياس 8 ديسمبر 2026: ٣٢٤px على `lessons`). */
+  .lv-more details:not([open]) > *:not(summary) { display: none; }
+  .lv-more details[open] dl { margin: 0; display: grid; gap: .15rem; }
+  .lv-more dl > div { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: baseline; gap: .4rem; }
+  .lv-more dt { color: var(--muted); font-size: .74rem; white-space: nowrap; }
+  .lv-more dd { margin: 0; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+  /* جوه كارت الموبايل الشيب شكله زرار فورم — المرجع هنا نص، والشيب يفضل على الديسكتوب. */
+  .screen-table-scroll:not(.no-cards) td button.ref-link { background: transparent; border: 0; padding: 0; min-height: 0; font-size: .82rem; font-weight: 600; color: var(--ink); max-width: 100%; overflow: visible; text-overflow: clip; white-space: normal; }
+  /* الخلية الفاضية مش بتترسم: الكومبوننت بيعلّمها data-empty. */
+  /* سطر واحد بـellipsis: الطول هو اللي بيتحكم في عدد الكروت اللي بتشوفها. */
+  /* خلية منيو الصف مستثناة: `overflow: hidden` بيقصّ الپانل المفتوح. */
+  .screen-table-scroll:not(.no-cards) td:not(.lv-more):not(:has(.row-menu)) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .screen-table-scroll:not(.no-cards) td:has(> [data-empty-cell]:only-child) { display: none; }
+}
+
+
+/* بين ٦٤٠ و١١٥٠: ٧ أعمدة محتاجة ١٠٩٣px + هامش (قياس 8 ديسمبر 2026)، فأي عرض أقل بياخد التخطيط المطوي، فاللي مش أساسي بيتنقل لـ«تفاصيل» — قاعدة واحدة في الكومبوننت، مفيش شاشة بتتلمس.
+   (قياس 8 ديسمبر 2026 على شكل شاشة الحصص: الجدول محتاج ٩٥٦px والحاوية ٧٥١ عند ٧٦٨، فعمود «الوقت» بيتفعّص ٨٩px والنص بيتكسر كلمة في سطر.) */
+@media (max-width: 1149px) {
+  /* خلية منيو الصف بتترسم فوق الخلايا اللي بعدها (كروت الموبايل بتتراكب). الپانل نفسه بقى portal في
+     `body`، فمش محتاج طبقة هنا. */
+  .screen-table-scroll:not(.no-cards) td:has(.row-menu) { position: relative; z-index: 5; }
+  .screen-table-scroll:not(.no-cards) td[data-more], .screen-table-scroll:not(.no-cards) thead th[data-more] { display: none; }
+  .screen-table-scroll:not(.no-cards) td.lv-more { display: block; padding: .1rem .5rem .2rem; }
+  .screen-table-scroll:not(.no-cards) td.lv-more details > summary { cursor: pointer; color: var(--brand); font-size: .8rem; font-weight: 600; list-style: none; }
+  .screen-table-scroll:not(.no-cards) td.lv-more details[open] > summary { margin-block-end: .25rem; }
+}
+/* القيم اللي بتتكتب LTR (تاريخ · رقم · مرجع) ما تتكسرش جوه نفسها — التكسير كلمة في سطر بيخلي العمود الزمني أطول عمود في الجدول.
+   مضيّقة على `bdi[dir="ltr"]` بس (٧٦ موضع) ومش على `<bdi>` العادي (٢٦ موضع): الأسماء والإيميلات لازم تفضل قادرة تلفّ
+   بدل ما تفرض عرض على الجدول. */
+.screen-table-scroll td bdi[dir="ltr"] { white-space: nowrap; }
+
+.billing-scroll .screen-table-scroll { border: 0; box-shadow: none; border-radius: 0; }
+
+:is(.screen-table-scroll, .billing-scroll, .import-scroll) table { box-shadow: none; border-radius: 0; overflow: visible; }
+
+
+/* ---------- الليست الموحد (4 ديسمبر 2026) ---------- */
+/* عيب QA 5 ديسمبر (701–1239): عرض الجدول الجوهري أوسع من الشاشة، وhtml/body عليهم overflow-x:clip
+   فالأعمدة اللي على الشمال كانت مستحيل توصلها. الحاوية نفسها بقت هي اللي بتتسحب أفقيًا. */
+.list-view { width: 100%; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
+
+.lv-table { width: 100%; border-collapse: collapse; font-size: var(--list-font); }
+
+/* رأس الجدول (طلب أحمد 7 ديسمبر مساءً): ثابت فوق وبلون الهوية بدرجة أغمق شوية من الشريط، والعنوان أبيض.
+   اللون في متغير واحد عشان كل خلايا الرأس (العادية و«#» والمثبتة) تاخده من مكان واحد. */
+/* Data Tables من ملف الألوان الرسمي (قرار أحمد 7 ديسمبر 2026): خلفية #F8FAFC، نص #64748B، 0.75rem، يمين، حد سفلي #E2E8F0. */
+.lv-table { --lv-head-bg: var(--c-canvas); --lv-head-ink: var(--c-ghost); }
+.lv-table thead th { position: sticky; top: 0; z-index: 2; height: var(--list-head-h); padding: 0 .6rem; background: var(--lv-head-bg); border-bottom: 1px solid var(--c-border); color: var(--lv-head-ink); font-weight: 700; font-size: .75rem; text-align: start; white-space: nowrap; }
+
+.lv-table tbody td { height: var(--list-row-h); padding: 0 .6rem; border-bottom: 1px solid var(--c-border); vertical-align: middle; }
+
+.lv-table tbody tr:hover { background: var(--c-tray); }
+
+.lv-table tbody tr.lv-clickable { cursor: pointer; }
+
+
+.lv-table tbody tr.lv-selected { background: var(--brand-soft); }
+
+.lv-table td.lv-end, .lv-table th.lv-end { text-align: end; font-variant-numeric: tabular-nums; }
+
+.lv-table .lv-check { width: 2.4rem; padding-inline-start: .5rem; }
+
+/* عمود مثبّت على حافة الجدول (inline-end = الشمال في RTL): آلية واحدة لأي عمود يتحبس،
+   والإزاحة من --lv-sticky-offset عشان أكتر من عمود يتحبسوا ورا بعض من غير تراكب (قرار الأب 7 ديسمبر). */
+.lv-table .lv-sticky-end { position: sticky; inset-inline-end: var(--lv-sticky-offset, 0); z-index: 2; background: var(--surface); box-shadow: inset 1px 0 0 var(--border); }
+.lv-table thead th.lv-sticky-end { z-index: 5; background: var(--lv-head-bg); }
+.lv-table tbody tr:hover td.lv-sticky-end, .lv-table tbody tr.lv-selected td.lv-sticky-end { background: var(--brand-soft); }
+
+/* على الموبايل الجدول بيتحول كروت — رقم الصف بيفضل ظاهر أول الكارت (طلب أحمد 5 ديسمبر). */
+
+.lv-table .lv-check input { width: 15px; height: 15px; }
+/* (inventory) القاعدة العامة `input, select, textarea { min-height: 40px }` بتخلي المربع ١٥×٤٠
+   وتاخد ٢٦px من الصف. المربع مقاسه ١٥px، وهدف اللمس بييجي من حشو الخلية تحت. */
+.lv-table .lv-check input[type="checkbox"] { min-height: 0; }
+/* موبايل (قرار الأب 7 ديسمبر): مساحة اللمس ٤٤px تيجي من حشو الخلية، والمربع نفسه يفضل 15px
+   عشان عرض عمود التحديد ما يتغيرش والجدول ما يتكسرش. */
+/* (inventory) الحشو على td/th مش على الصنف لوحده: `.screen-table-scroll:not(.no-cards) td` (0,2,1)
+   بيغلب `.lv-table .lv-check` (0,2,0) فالحشو كان بيتحسب 4.8px. والمقياس ١٦px مش ١٤.٥. */
+@media (max-width: 640px), (pointer: coarse) { .lv-table td.lv-check, .lv-table th.lv-check { padding-block: 16px; min-block-size: 44px; min-inline-size: 44px; } }
+/* كروت الموبايل مش جدول بيتسحب: التثبيت بيتلغي عشان ما يعلقش خلية فوق التانية. */
+@media (max-width: 640px) { .screen-table-scroll.mobile-cards .lv-table .lv-sticky-end, .mobile-cards .lv-sticky-end { position: static; box-shadow: none; } }
+
+.lv-table .lv-sort { background: transparent; border: 0; box-shadow: none; padding: 0; color: inherit; font: inherit; font-weight: 700; min-height: 0; display: inline-flex; gap: .2rem; }
+
+.lv-table .lv-sort:hover:not(:disabled) { color: var(--brand-hover); background: transparent; }
+.lv-table thead .lv-sort:hover:not(:disabled) { color: var(--lv-head-ink); text-decoration: underline; }
+.lv-table thead input[type="checkbox"] { accent-color: var(--c-on-primary); }
+
+.lv-table td button.link { padding-inline: 0; min-height: 0; font-weight: 600; }
+
+/* صف الحالة في الجدول الفاضي (قرار 8 ديسمبر 2026): الهيدر يفضل ظاهر والصف بيقول المطلوب — بدل رأس فاضي من غير كلام. */
+.lv-empty-row td { padding: 1.25rem .75rem; color: var(--muted); font-size: var(--list-font); }
+
+.lv-card { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-sm); padding: .6rem .75rem; margin-block-end: .55rem; display: grid; gap: .3rem; }
+
+.lv-card-top { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
+
+.lv-card-top strong { font-size: var(--list-font); }
+
+.lv-card-date { color: var(--muted); font-size: .74rem; white-space: nowrap; }
+
+.lv-card-amount { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.lv-card-bottom { display: flex; align-items: center; justify-content: flex-end; gap: .5rem; }
+
+.lv-card-sub { color: var(--muted); font-size: .74rem; }
+
+@media (max-width: 700px) {
+  .lv-table thead { display: none; }
+  .lv-table, .lv-table tbody, .lv-table tr, .lv-table td { display: block; width: auto; }
+  .lv-table tbody tr { border: 1px solid var(--border); border-radius: 12px; padding: .5rem .65rem; margin-block-end: .5rem; }
+  /* كارت الموبايل: القاعدة الوحيدة لشكل الخلية هي ≤٦٤٠ تحت (عنوان فوق القيمة).
+     القاعدة اللي كانت هنا (شبكة 7.5rem: عنوان جنب القيمة) اتشالت — كانت بتتعارض معاها والغلبة كانت بتحسم، مش التصميم. */
+  .lv-table tbody td { border: 0; height: auto; padding: .18rem 0; }
+}
+
+/* رؤوس مجموعات الليست (تجميع حسب) — سطر رفيع بلون الخلفية، مش صف بيانات */
+.list-view .lv-group-row td { background: var(--surface-2, var(--c-tray)); font-weight: 700; font-size: 12px; color: var(--ink-2, var(--c-muted)); padding: 4px 8px; }
+
+.list-view .lv-group { font-weight: 700; font-size: 12px; margin: .5rem 0 .25rem; color: var(--ink-2, var(--c-muted)); }
+
+/* أحمد 5 ديسمبر: «مدفوع جزئيًا» كانت بتتكسر بالحرف في عمود الحالة، و«200.00 USD» على سطرين.
+   الحالة والمبلغ ما بيتكسرش؛ والمساحة الزايدة بتتغطى بسكرول أفقي للجدول مش بكسر النص. */
+.list-view .lv-table :is(.billing-money, .billing-status, .billing-status > *, .billing-note) { white-space: nowrap; }
+
+.list-view .lv-table th { white-space: nowrap; }
+
+/* QA 5 ديسمبر (390): بادج الحالة جوه كارت الموبايل كان بيتكسر بالحرف («مسدد / ة»). نفس قاعدة الجدول على الكارت. */
+.list-view .lv-card :is(.billing-status, .billing-status > *, .billing-note) { white-space: nowrap; }
+
+/* قائمة أوامر الصف: زرار «⋮» واحد بدل 2-3 أزرار متراكمة — ارتفاع الصف يفضل 31-34px */
+.row-menu { position: relative; display: inline-block; }
+
+.row-menu summary { list-style: none; cursor: pointer; display: grid; place-items: center; min-width: 28px; min-height: 26px; border: 1px solid var(--border-strong); border-radius: 8px; color: var(--ink-2); font-size: 1rem; line-height: 1; }
+
+.row-menu summary::-webkit-details-marker { display: none; }
+
+.row-menu[open] summary { border-color: var(--brand); color: var(--brand-hover); }
+/* QA: main table كانت overflow:hidden فبتخلي الجدول نفسه سكرول كونتينر، ورأس الليست الثابت كان بيلتصق
+   بالنسبة للجدول فبيظهر تحت الصف الأول. الليست لازم overflow:visible عشان الرأس يتثبت على الشاشة. */
+main table.lv-table { overflow: visible; }
+
+
+/* رأس جدول ثابت (زي أودو 19) — تصحيح 5 ديسمبر بعد قياس في المتصفح:
+   أول تجربة خلت الليست حاوية سكرول لوحدها (max-height + overflow-y) والـth بيلزق على top:0 جوه الحاوية.
+   القياس طلع إن الصفحة نفسها بتسكرول 445px (فيها سطور ملاحظات تحت الجدول)، فالرأس بيلزق على حافة الحاوية
+   وبيطلع برة الشاشة مع سكرول الصفحة: th.top = -131 بعد سكرول 445، ومش بيبان خالص بعد 1500.
+   الحل الصح: الليست مش حاوية سكرول، والصفحة هي اللي بتسكرول، والـth بيلزق تحت شريط التحكم
+   (top = ارتفاع شريط القسم + شريط التحكم، القاعدة الأصلية في .lv-table thead th فوق).
+   القياس بعد التصحيح: th.top = 146px (46 + 100) قبل السكرول وبعد سكرول 1500px — ثابت.
+   الموبايل زي ما هو: كروت، مفيش حاجة تتغير. */
+
+/* رأس الجدول الثابت — قاعدة واحدة لكل جداول السيستم (تدقيق 5 ديسمبر: القاعدة كانت شاشة شاشة،
+   6 شاشات طلعت فيها الرأس بيتحرك: families (sticky بلا top)، subscriptions/trials (static)،
+   exchangeRates (top: 0). القاعدة دي بتحط الرأس تحت شريط القسم + شريط التحكم على كل جدول جوه حاوية سكرول. */
+@media (min-width: 901px) {
+  .screen-table-scroll thead th,
+  .billing-scroll thead th,
+  .billing-scroll th,
+  .import-scroll thead th,
+  .table-scroll thead th,
+  .list-view thead th,
+  .followup-desktop th {
+    position: sticky;
+    /* QA 5 ديسمبر (دليل الستيدج): الحاوية اللي فيها الجدول هي الـscrollport، فأي إزاحة ثابتة (99px) بتنزّل
+       الرأس فوق الصفوف وبتغطيها. الرأس بيلتصق بـ0 جوه حاويته؛ والحماية من شريط الصفحة تبقى scroll-padding
+       على حاوية الصفحة، مش إزاحة جوه الجدول. */
+    inset-block-start: 0;
+    z-index: 3;
+    background: var(--lv-head-bg, var(--surface));
+    color: var(--lv-head-ink, inherit);
+  }
+}
+
+/* Only new shared interaction rules; legacy geometry remains in styles.css until ownership is released. */
+.list-view :is(.lv-clickable, .lv-card)[tabindex="0"]:focus-visible { outline: 2px solid var(--brand, var(--wahy-primary)); outline-offset: -2px; }
+.list-view .lv-card-top .lv-card-select { display: grid; place-items: center; flex: 0 0 44px; inline-size: 44px; block-size: 44px; margin: 0; padding: 0; align-self: center; cursor: pointer; }
+.list-view .lv-card-top .lv-card-select input[type="checkbox"] { inline-size: 18px; block-size: 18px; min-inline-size: 18px; min-block-size: 18px; max-inline-size: 18px; margin: 0; padding: 0; }
+/* ---------- توزيع أعمدة بالمحتوى (طلب أحمد 7 ديسمبر 2026، قايمة الفواتير) ----------
+   قبل كده على 1600×810: «الفاتورة» و«الاستحقاق» خدوا 424.5px لكل واحد، و«الأسرة» اللي محتاجة 197px خدت 120 واتقصّت.
+   القاعدة: كل عمود بعرض محتواه (width: 1% + المحتوى مايتكسرش)، والعمود المعلَّم `.lv-grow` بياخد الباقي كله.
+   `table-layout: auto` جزء من القاعدة نفسها: مع `fixed` أي `width: 1%` بتبقى ١٪ حرفيًا (15.85px على 1585)
+   فالعمود بيتفعّص بدل ما ياخد عرض محتواه — وده اللي كان بيحصل قبل كده.
+   البوابة `data-sizing="content"` على الجدول نفسه: أي ليست ما حدّدتش عمود مرن ما بتتأثرش (زي ما هي بالحرف). */
+table[data-sizing="content"] { table-layout: auto; }
+table[data-sizing="content"] thead th:not(.lv-grow):not(.lv-check) { width: 1%; }
+table[data-sizing="content"] thead th.lv-grow { width: auto; }
+table[data-sizing="content"] tbody td:not(.lv-grow) { white-space: nowrap; }
+/* قرار أحمد 7 ديسمبر 2026 (بعد قياس 1100×810: 31px سكرول أفقي): العمود المرن بيلف بدل ما يدفع الجدول برّه.
+   باقي الأعمدة سطر واحد (القاعدة اللي فوق). `overflow-wrap: anywhere` بيخلّي أقل عرض للعمود المرن أصغر من أطول كلمة،
+   فالعمود بياخد الباقي لما يكون فيه مساحة (797px على 1600) وبيضغط لما ما يكونش (صفر سكرول على 1100). */
+table[data-sizing="content"] tbody td.lv-grow { white-space: normal; overflow-wrap: anywhere; }
+.list-view[data-view="list"] { max-inline-size: 100%; overscroll-behavior-x: contain; scrollbar-color: var(--border-strong) transparent; }
+.list-view[data-view="list"]:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.lv-scroll-hint { margin: .2rem 0; color: var(--muted); font-size: .75rem; }
+
+:is(.screen-table-scroll,.billing-scroll,.table-scroll)[role=region] { overscroll-behavior-x: contain; }
+:is(.screen-table-scroll,.billing-scroll,.table-scroll)[role=region]:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+
+/* قايمة المستخدمين (قرار الأب 7 ديسمبر، خيار أ): «الدور» مثبّت على حافة الجدول، و«إجراءات» متزحزح لجوّه
+   بعرض ثابت. الرقم واحد في مكان واحد — --lv-actions-w — وبيستخدمه العرض والإزاحة. */
+.users-table { --lv-actions-w: 8rem; }
+.users-table .cell-actions { width: var(--lv-actions-w); min-width: var(--lv-actions-w); white-space: normal; }
+.users-table .lv-sticky-end { --lv-sticky-offset: var(--lv-actions-w); }
+/* قرار الأب 7 ديسمبر (بعد حساب ٣٩٠): على الموبايل عمود «إجراءات» بس اللي يتثبت — ٢٥٦px من ٣٩٠
+   للعمودين مرفوضة، ومساحة القراءة أهم من رؤية الدور وقت السكرول. */
+@media (max-width: 640px) { .users-table .lv-sticky-end { position: static; box-shadow: none; } }
+/* ---------- صفحات الليست بكامل الشاشة + شكل أودو (طلب أحمد 7 ديسمبر 2026) ----------
+   العلامة html[data-layout="list"] بيحطها الشل (src/web/list/layout.ts) على صفحات الليست بس، ومش على سجل مفتوح.
+   - المحتوى بعرض الشاشة: مفيش padding جانبي ولا خلفية رمادي ولا كروت حوالين الجدول.
+   - الجدول زي أودو: رأس أبيض بخط غامق وخط تحته، صفوف 33px بخط 13px، فاصل رفيع بين الصفوف، hover رمادي فاتح.
+   - العناوين والشروحات اللي فوق الجدول بتفضل (فيها معلومات)، بس بمسافات صغيرة. */
+html[data-layout="list"] body { background: var(--surface); }
+html[data-layout="list"] .content > main { padding: 0 0 7rem; background: var(--surface); }
+html[data-layout="list"] main :is(.card, .billing-panel, .config-panel, .reports-panel) { background: transparent; border: 0; border-radius: 0; box-shadow: none; padding: 0; margin: 0; }
+/* هيدر الشاشة: الكومبوننت نفسه بيعلن إنه في ليست (PageHeader بيقرأ ListLayoutCtx ويحط screen-heading--list)،
+   فمفيش قاعدة بتلغي شكله من بره. حذفنا كمان display:none على h2: القاعدة العامة .screen-heading > div > h2
+   في styles.css بتخفيه بنفس الشكل (1×1 مقصوص)، فكانت تكرار مش حماية. */
+.screen-heading.screen-heading--list { margin: 0; padding: .4rem 1rem 0; }
+html[data-layout="list"] main :is(p.hint, .billing-intro, .billing-table-note, .lv-scroll-hint, [role="status"].hint) { margin: .3rem 1rem; font-size: .8rem; }
+html[data-layout="list"] main :is(.billing-panel-heading, .screen-actions, .screen-filters, .tabs, [role="tablist"]) { padding-inline: 1rem; }
+html[data-layout="list"] main .billing-list-heading { display: none; } /* «سجل الفواتير / تابع حالة…» تكرار للمسار */
+html[data-layout="list"] main :is(.screen-table-scroll, .billing-scroll, .table-scroll, .import-scroll) { border: 0; border-radius: 0; box-shadow: none; background: var(--surface); }
+html[data-layout="list"] main table { box-shadow: none; border-radius: 0; width: 100%; }
+/* الشاشات اللي ليها عرض أقصى (billing-screen 86rem…) بتتفرد بعرض الشاشة على صفحات الليست بس. */
+/* الحاوية اللي بتعلن نفسها (ScreenContainer) بتاخد العرض الكامل من غير ما نمسك اسم الكلاس. */
+main > [data-density="list"][class*="-screen"] { max-width: none; margin-inline: 0; }
+html[data-layout="list"] main [class*="-screen"] { max-width: none; margin-inline: 0; }
+.loading-state.loading-state--list { padding-inline: 1rem; }
+
+/* الجدول نفسه — كل جداول صفحات الليست (المكوّن الموحد بكل أشكاله: compact وresponsive وplain). */
+@media (min-width: 701px) {
+  /* الكثافة ملك الجدول نفسه: DataTable وListView بيحطوا data-density="list" لما يكونوا في صفحة ليست. */
+  table[data-density="list"] thead th { height: var(--list-head-h); padding: 0 .6rem; background: var(--lv-head-bg); color: var(--lv-head-ink); font-size: .75rem; font-weight: 700; border-bottom: 1px solid var(--c-border); white-space: nowrap; text-align: start; }
+  table[data-density="list"] tbody :is(td, th) { height: var(--list-row-h); padding: .25rem .6rem; font-size: var(--list-font); line-height: 1.35; border-bottom: 1px solid var(--c-border); vertical-align: middle; }
+  table[data-density="list"] tbody tr:hover > :is(td, th) { background: var(--c-tray); }
+  table[data-density="list"] tbody tr.lv-selected > :is(td, th) { background: var(--brand-soft); }
+  /* بلا !important (0047): مفيش قاعدة تانية بتحط padding على أول/آخر خلية، والقاعدة دي أعلى تخصيصًا من قاعدة كثافة الصف. */
+  table[data-density="list"] :is(th, td):first-child { padding-inline-start: 1rem; }
+  table[data-density="list"] :is(th, td):last-child { padding-inline-end: 1rem; }
+  table[data-density="list"] .families-name { background: var(--surface); }
+
+  html[data-layout="list"] main table thead th .lv-sort { font-weight: 700; color: var(--ink); }
+  html[data-layout="list"] main table :is(td, th) :is(button.link, a.link) { min-height: 0; padding-block: 0; line-height: 1.35; }
+  /* عمود «#» العام (عدّاد CSS على الجداول القديمة) بنفس شكل الليست: أبيض وخفيف */
+  html[data-layout="list"] main table > thead > tr::before { background: var(--surface); color: var(--muted); border-bottom: 1px solid var(--border-strong); font-size: var(--list-font); padding-inline: 1rem .4rem; }
+  html[data-layout="list"] main table > tbody > tr::before { background: inherit; border-bottom: 1px solid var(--c-border); font-weight: 400; font-size: .78rem; padding-inline: 1rem .4rem; }
+}
+
+/* هيدر الجدول ثابت (طلب أحمد 7 ديسمبر مساءً): كان بيطلع مع الصفحة لأن .list-view عليها overflow-x:auto،
+   فبقت هي حاوية الـsticky وهي مش بتتمرر رأسيًا — top:0 جواها مالوش أثر والصفحة هي اللي بتتمرر.
+   على صفحات الليست (ديسكتوب) الأعمدة بتلف بدل ما تعمل سكرول أفقي (1890aa8d)، فالحاوية مش محتاجة تمرير:
+   بترجع عادية، والرأس بيلتصق في الشاشة تحت التوب بار وشريط التحكم — نفس المسافة اللي scroll-padding بيستخدمها. */
+@media (min-width: 701px) {
+  html[data-layout="list"] .list-view { overflow: visible; }
+  html[data-layout="list"] .list-view .lv-table thead th { top: calc(var(--shell-bar-h, 0px) + var(--cp-h, 0px)); }
+}
+
+/* على الديسكتوب الأعمدة كلها ظاهرة، فخلية «تفاصيل» مش موجودة. */
+@media (min-width: 641px) { .lv-more { display: none; } }

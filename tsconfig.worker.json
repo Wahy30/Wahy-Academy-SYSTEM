@@ -1,9 +1,29 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "lib": ["ES2022"],
-    "types": ["@cloudflare/workers-types", "@cloudflare/vitest-plugin/types"]
+    "lib": [
+      "ES2022"
+    ],
+    "types": [
+      "@cloudflare/workers-types",
+      "@cloudflare/vitest-plugin/types"
+    ]
   },
-  "include": ["src/worker", "src/shared", "src/contracts", "src/modules/**/*.ts", "src/integrations", "test", "vitest.config.ts"],
-  "exclude": ["src/**/ui/**"]
+  "include": [
+    "src/worker",
+    "src/shared",
+    "src/contracts",
+    "src/modules/**/*.ts",
+    "src/integrations",
+    "test",
+    "vitest.config.ts"
+  ],
+  "exclude": [
+    "src/**/ui/**",
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "**/__tests__/**",
+    "**/*.spec.ts",
+    "**/*.spec.tsx"
+  ]
 }

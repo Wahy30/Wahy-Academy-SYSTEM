@@ -1,4 +1,5 @@
 import { ApiError } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import type { PeriodicHook, RouteHandler } from '../../contracts/module';
 import { ulid } from '../../shared/ulid';
 import { assertImporter, boundedBody, commitStage, conflict, importUser, invalid, rowNumber, TABLES } from '../imports/common';
@@ -21,9 +22,9 @@ export function declaredCounts(v:unknown):number[]{
 }
 async function session(c:Parameters<RouteHandler>[0]){
   const userId=importUser(c.var.auth),db=c.env.DB,tx=c.var.tx,id=c.req.param('importId'),actor='user:'+userId;
-  if(!id)throw new ApiError('not_found','import session not found');
+  if(!id)throw new ApiError('not_found',REASON_TEXT.import_session_expired, 'import_session_expired');
   const row=await db.prepare(OWNER_SQL).bind(id,actor).first<Session>();
-  if(!row)throw new ApiError('not_found','import session not found');
+  if(!row)throw new ApiError('not_found',REASON_TEXT.import_session_expired, 'import_session_expired');
   return {userId,db,tx,id,actor,row};
 }
 function guard(s:Awaited<ReturnType<typeof session>>,status:string){
@@ -84,7 +85,7 @@ export const importReport:RouteHandler=async c=>{
     s.db.prepare(COUNTS).bind(s.id),
     s.db.prepare('SELECT kind,row_number,status,reason_key,origin FROM ('+UNION+') WHERE kind>?2 OR (kind=?2 AND row_number>?3) ORDER BY kind,row_number LIMIT 101').bind(s.id,afterKind,Number(afterRaw)),
   ]);
-  const current=sessionR!.results[0] as Session|undefined;if(!current)throw new ApiError('not_found','import session not found');
+  const current=sessionR!.results[0] as Session|undefined;if(!current)throw new ApiError('not_found',REASON_TEXT.import_session_expired, 'import_session_expired');
   const summary=summarize(countsR!.results as (Counts&{kind:ImportKind})[]),rows=(detail!.results as Detail[]).slice(0,100),last=rows[rows.length-1];
   return c.json({status:current.status,declared:declaredOf(current),...summary,rows,next:detail!.results.length>100&&last?{after_kind:last.kind,after_row:last.row_number}:null});
 };

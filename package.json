@@ -11,14 +11,19 @@
     "db:migrate:staging": "wrangler d1 migrations apply DB --remote --env staging",
     "db:migrate:production": "wrangler d1 migrations apply DB --remote --env production",
     "db:seed:staging": "wrangler d1 execute DB --remote --env staging --file seeds/staging-prices.sql",
-    "deploy:api:staging": "wrangler deploy --env staging --var BUILD_SHA:$(git rev-parse --short=12 HEAD)",
+    "deploy:api:staging": "npm run deploy:gate && wrangler deploy --env staging --var BUILD_SHA:$(git rev-parse --short=12 HEAD)",
     "deploy:api:production": "wrangler deploy --env production --var BUILD_SHA:$(git rev-parse --short=12 HEAD)",
     "test": "vitest run && npm run test:web",
     "typecheck": "tsc -p tsconfig.worker.json && tsc -p tsconfig.web.json",
-    "test:web": "vitest run --config vitest.web.config.ts"
+    "test:web": "vitest run --config vitest.web.config.ts",
+    "predeploy:check": "node scripts/predeploy-check.mjs",
+    "deploy:gate": "node scripts/deploy-gate.mjs",
+    "deploy:pages:staging": "npm run deploy:gate && wrangler pages deploy dist --project-name wahy-staging-ui --branch main",
+    "deploy:staging": "npm run deploy:api:staging && npm run deploy:pages:staging"
   },
   "dependencies": {
     "@fontsource/cairo": "^5.3.0",
+    "@odoo/owl": "^2.8.3",
     "hono": "^4.13.21",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -30,10 +35,11 @@
     "@types/react": "^19.3.1",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
-    "jsdom": "27.4.0",
+    "jsdom": "^27.4.0",
+    "sass": "^1.108.2",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
     "vitest": "^4.1.12",
-    "wrangler": "^4.168.0"
+    "wrangler": "^4.171.1"
   }
 }

@@ -1,4 +1,5 @@
 import { ApiError } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import type { RouteHandler } from '../../contracts/module';
 import * as s from './service';
 import { csvRows, normalize, readBody } from './validation';
@@ -25,15 +26,15 @@ export const importCsv:RouteHandler=async c=>{
 const secure=(run:RouteHandler, allowed: readonly string[] = []):RouteHandler=>async c=>{
   try {
     if (Object.entries(c.req.queries()).some(([key, values]) => !allowed.includes(key) || values?.length !== 1)) {
-      throw new ApiError('validation', 'unexpected query');
+      throw new ApiError('validation', REASON_TEXT.client_out_of_date, 'client_out_of_date');
     }
     return await run(c);
   } catch(e) {
     if (e instanceof ApiError) throw new ApiError(e.code,'meta connection unavailable');
-    throw new ApiError('internal','meta connection unavailable');
+    throw new ApiError('internal',REASON_TEXT.meta_connection_unavailable, 'meta_connection_unavailable');
   }
 };
-const empty=async(c:C)=>{if(c.req.raw.body&&Object.keys(await readJsonObject(c.req.raw)).length)throw new ApiError('validation','unexpected fields');};
+const empty=async(c:C)=>{if(c.req.raw.body&&Object.keys(await readJsonObject(c.req.raw)).length)throw new ApiError('validation',REASON_TEXT.client_out_of_date, 'client_out_of_date');};
 export const connectionGet=secure(async c=>c.json(await connectionStatus(ctx(c),c.env)));
 export const connectionSave=secure(async c=>c.json(await saveConnection(ctx(c),c.env,await readJsonObject(c.req.raw,'meta'))));
 export const connectionTest=secure(async c=>{await empty(c);return c.json(await queueConnectionTest(ctx(c),c.env),202);});

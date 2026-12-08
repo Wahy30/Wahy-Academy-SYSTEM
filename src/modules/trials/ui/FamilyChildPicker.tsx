@@ -3,8 +3,9 @@ import { useEffect, useState } from 'react';
 import { SearchInput, useDebouncedValue } from '../../../web/search';
 import type { Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
-import { EmptyState, ErrorState, LoadingState } from '../../../web/components';
+import { EmptyState, ErrorState, LoadingState, LabelSelect } from '../../../web/ui';
 import { bookingFamilies, type BookingFamily, type FamilyChoice } from './client';
+import { Pager } from '../../../web/control-panel/Pager';
 import { familyOpen } from './validation';
 const familyLabel=(f:FamilyChoice,all:readonly FamilyChoice[])=>{const n=f.parent_name??'أسرة بدون اسم',same=all.filter(x=>(x.parent_name??'أسرة بدون اسم')===n);if(same.length<2)return n;return n+' ('+(same.indexOf(f)+1)+')';};
 export function FamilyChildPicker({me,familyId,childId,family,busy,onFamily,onChild}:{me:Me;familyId:string;childId:string;family:BookingFamily|null;busy:boolean;onFamily:(id:string)=>void;onChild:(id:string)=>void}){
@@ -17,12 +18,11 @@ export function FamilyChildPicker({me,familyId,childId,family,busy,onFamily,onCh
   return <section className="trial-picker"><h3>الأسرة والطفل</h3><p className="hint">الحجز الجديد من الأسر اللي مسموح لحسابك يقراها فقط. البحث على كل الأسر.</p>
     <SearchInput label="بحث عن أسرة" value={search} onChange={setSearch} disabled={busy} placeholder="اكتب اسم الأسرة"/>
     {resource.status==='loading'&&<LoadingState/>}{resource.status==='error'&&<ErrorState message={resource.message} retry={reload}/>}
-    {page&&<><label>الأسرة<select required disabled={busy} value={familyId} onChange={e=>onFamily(e.target.value)}><option value="">اختار الأسرة</option>
-      {familyId&&!rows.some(f=>f.id===familyId)&&<option dir="auto" value={familyId}>{family ? (family.parent_name??'أسرة بدون اسم') : 'الأسرة المختارة'}</option>}
-      {rows.map(f=><option dir="auto" key={f.id} value={f.id}>{familyLabel(f,rows)}</option>)}</select></label>
-      <div className="screen-actions"><button type="button" className="link" disabled={busy||cursors.length<=1} onClick={()=>setCursors(c=>c.slice(0,-1))}>السابق</button><button type="button" className="link" disabled={busy||!page.next_cursor} onClick={()=>{const next=page.next_cursor;if(next&&!cursors.includes(next))setCursors(c=>[...c,next]);}}>التالي</button></div>
+    {page&&<><LabelSelect label="الأسرة" required disabled={busy} emptyLabel="اختار الأسرة" value={familyId} onChange={onFamily} options={[...(familyId&&!rows.some(f=>f.id===familyId)?[{key:familyId,label:family ? (family.parent_name??'أسرة بدون اسم') : 'الأسرة المختارة',dir:'auto' as const}]:[]),...rows.map(f=>({key:f.id,label:familyLabel(f,rows),dir:'auto' as const}))]}/>
+      {/* 8 ديسمبر 2026: كان هنا زرارين «السابق/التالي» مكتوبين بالإيد — مفيش كومبوننت. بقوا `Pager` الواحد. */}
+      <Pager label="صفحة الأسر" canPrev={!busy&&cursors.length>1} canNext={!busy&&!!page.next_cursor} prevReason={cursors.length>1?null:'دي أول صفحة.'} nextReason={page.next_cursor?null:'مفيش صفحة تانية.'} onPrev={()=>setCursors(c=>c.slice(0,-1))} onNext={()=>{const next=page.next_cursor;if(next&&!cursors.includes(next))setCursors(c=>[...c,next]);}} />
       {!rows.length&&<EmptyState message={query?'مفيش أسر مطابقة للبحث.':'مفيش أسر في الصفحة دي.'}/>}</>}
-    {family&&!familyOpen(family)&&<ErrorState message="الأسرة مغلقة أو مدموجة أو مخفية أو غير مؤهلة للحجز."/>}
-    {family&&familyOpen(family)&&<><label>الطفل<select required disabled={busy} value={childId} onChange={e=>onChild(e.target.value)}><option value="">اختار الطفل</option>{family.children.map(c=><option dir="auto" key={c.id} value={c.id}>{c.name}</option>)}</select></label>{!family.children.length&&<EmptyState message="مفيش أطفال مسجلين للأسرة."/>}{family.contact_opt_out&&<p className="hint">الأسرة أوقفت التواصل. الحجز لا يرسل رسائل تلقائية من الشاشة.</p>}</>}
+    {family&&!familyOpen(family)&&<ErrorState message="الأسرة مقفولة أو مدموجة أو مخفية أو مش مؤهلة للحجز."/>}
+    {family&&familyOpen(family)&&<><LabelSelect label="الطفل" required disabled={busy} emptyLabel="اختار الطفل" value={childId} onChange={onChild} options={family.children.map(c=>({key:c.id,label:c.name,dir:'auto' as const}))}/>{!family.children.length&&<EmptyState message="الأسرة دي مفيهاش أطفال مسجلين. ضيف الطفل من شاشة الأسرة الأول، وبعدها ارجع للحجز."/>}{family.contact_opt_out&&<p className="hint">الأسرة طلبت عدم التواصل. الحجز مبيبعتش رسايل تلقائية من الشاشة.</p>}</>}
   </section>;
 }

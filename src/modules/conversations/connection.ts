@@ -1,6 +1,7 @@
 // ربط respond.io من شاشة الإعدادات (قاعدة v2.3 — أحمد، ٢٩ نوفمبر ٢٠٢٦): التوكن ومفتاح توقيع الـ webhook بيتكتبوا مرة،
 // بيتخزنوا مشفرين بس، ومبيرجعوش للواجهة تاني. المالك بس. الاختبار job بعد الطلب (مفيش اتصال جوه طلب المستخدم).
 import { ApiError, type Authorization } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { stagingOutboundAllowed } from '../../integrations/outbound-guard';
 import type { HandlerCtx, HandlerTx, JobBatchResult, JobRecord, Tx } from '../../contracts/module';
 import type { Env } from '../../worker/env';
@@ -97,7 +98,7 @@ const invalid = (m: string): never => { throw new ApiError('validation', m); };
 export async function saveConnection(ctx: ConnCtx, env: Env, input: Record<string, unknown>): Promise<ConnectionView> {
   await owner(ctx, true);
   if (Object.keys(input).some((k) => !ALLOWED.includes(k))) invalid('unexpected fields');
-  if (!integrationKeyAvailable(env)) throw new ApiError('conflict', 'encryption key unavailable on the server (INTEGRATION_ENC_KEY)');
+  if (!integrationKeyAvailable(env)) throw new ApiError('conflict', 'encryption key unavailable on the server (INTEGRATION_ENC_KEY)', 'integration_not_configured');
   const old = await readStored(ctx.db);
   const revision = ulid(), at = ctx.now.toISOString();
   const secret = (v: unknown, field: string) => {
@@ -131,7 +132,7 @@ export async function saveConnection(ctx: ConnCtx, env: Env, input: Record<strin
     if (token) tokenCipher = await sealIntegrationValue(env, ID, 'api_token', token);
     if (hook) hookCipher = await sealIntegrationValue(env, ID, 'webhook_key', hook);
   } catch {
-    throw new ApiError('internal', 'respond.io connection unavailable');
+    throw new ApiError('internal', REASON_TEXT.respondio_connection_unavailable, 'respondio_connection_unavailable');
   }
   const credentialsChanged = !!token || !!hook;
   guardRevision(ctx.tx, old);
@@ -171,7 +172,7 @@ export async function disconnect(ctx: ConnCtx, env: Env): Promise<ConnectionView
 export async function queueTest(ctx: ConnCtx, env: Env): Promise<ConnectionView> {
   await owner(ctx, true);
   const s = await readStored(ctx.db);
-  if (!s?.api_token_ciphertext) throw new ApiError('conflict', 'save the API token first');
+  if (!s?.api_token_ciphertext) throw new ApiError('conflict', 'save the API token first', 'integration_setup_incomplete');
   if (s.test_status === 'testing') return view(env, s);
   guardRevision(ctx.tx, s);
   const job = ctx.tx.enqueueJob(TEST_JOB, { revision: s.revision });

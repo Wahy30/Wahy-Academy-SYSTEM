@@ -164,8 +164,13 @@ describe('الإرسال وحارس الشباك', () => {
     const c = await createCard('+12125550306');
     const tpl = await req('POST', '/conversations/templates', 'admin', { step_key: 'promo', category: 'marketing', provider_name: 'promo_fake', body: 'Fake promo' });
     expect(tpl.status).toBe(201);
-    expect((await req('POST', `/conversations/${c.family.id}/messages`, 'admin', { template_id: tpl.json.id })).json.error.message).toContain('us_marketing_block');
-    expect((await req('POST', `/conversations/${c.family.id}/messages`, 'admin', { text: 'hello' })).json.error.message).toContain('window_closed');
+    // F6: الموظف بياخد سبب عربي بيسمّي المانع، والكود (us_marketing_block/window_closed) فضل للسجلات.
+    const blockedTpl = (await req('POST', `/conversations/${c.family.id}/messages`, 'admin', { template_id: tpl.json.id })).json.error;
+    expect(blockedTpl.reason).toBe('send_blocked');
+    expect(blockedTpl.message).toContain('قالب تسويقي لرقم أمريكي برّا الشباك');
+    const blockedText = (await req('POST', `/conversations/${c.family.id}/messages`, 'admin', { text: 'hello' })).json.error;
+    expect(blockedText.reason).toBe('send_blocked');
+    expect(blockedText.message).toContain('الشباك مقفول');
     await webhook(incoming('+12125550306', 'question'));
     await settle();
     expect(await n('SELECT COUNT(*) AS n FROM whatsapp_windows WHERE family_id = ?1 AND awaiting_since IS NOT NULL', c.family.id)).toBe(1);
@@ -475,16 +480,31 @@ describe('تقرير التقدم الشهري', () => {
         VALUES ('sub_pr', 'ch_pr', ?1, 'tch_pr', 'pkg_m30_w2', 1000, 'USD', 'active', '2026-01-01', 'Africa/Cairo', ?2, ?2)`).bind(c.family.id, at),
     ]);
     const month = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date()).slice(0, 7);
-    const body = { subscription_id: 'sub_pr', month, rating: 5, surah_completed: true, memorized_from: 'الفاتحة', memorized_to: 'الناس', teacher_notes: 'Fake note' };
+    const body = { subscription_id: 'sub_pr', month, rating: 5, surah_completed: true, memorized_from: 'الفاتحة', memorized_to: 'الناس', teacher_notes: 'Fake note', support_points: 'Fake support', next_month_plan: 'Fake plan' };
     expect((await req('POST', '/progress-reports', 'teacher', body)).status).toBe(201);
     expect((await req('GET', '/progress-reports', 'teacher')).json.items).toHaveLength(1);
     const r = (await env.DB.prepare("SELECT id, updated_at FROM progress_reports WHERE subscription_id = 'sub_pr'").first<any>())!;
     expect((await req('POST', `/progress-reports/${r.id}/send`, 'teacher', { expected_updated_at: r.updated_at })).status).toBe(403);
+    // عقد جديد (06/12/2026): الإرسال قبل اعتماد المشرف الأكاديمي بيترفض بسبب عربي، ومفيش مهمة إرسال على مسودة.
+    const early = await req('POST', `/progress-reports/${r.id}/send`, 'sales', { expected_updated_at: r.updated_at });
+    expect(early.status).toBe(409);
+    expect(early.json.error.reason).toBe('report_not_approved');
+    await settle();
+    expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE type_key = 'progress_report_send' AND status = 'open'")).toBe(0);
+    // الاعتماد للمشرف الأكاديمي (مالك/أدمن) — مش للسيلز.
+    const notSupervisor = await req('POST', `/progress-reports/${r.id}/approve`, 'sales', { expected_updated_at: r.updated_at });
+    expect(notSupervisor.status).toBe(403);
+    expect(notSupervisor.json.error.reason).toBe('report_approver_role');
+    expect((await req('POST', `/progress-reports/${r.id}/approve`, 'admin', { expected_updated_at: r.updated_at })).status).toBe(200);
     await settle();
     expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE type_key = 'progress_report_send' AND status = 'open'")).toBe(1);
-    expect((await req('POST', `/progress-reports/${r.id}/send`, 'sales', { expected_updated_at: r.updated_at })).status).toBe(200);
+    const r1 = (await env.DB.prepare('SELECT updated_at FROM progress_reports WHERE id = ?1').bind(r.id).first<any>())!;
+    expect((await req('POST', `/progress-reports/${r.id}/send`, 'sales', { expected_updated_at: r1.updated_at })).status).toBe(200);
     await settle();
     expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE type_key = 'progress_report_send' AND status = 'done'")).toBe(1);
+    // القناة رفضت (شباك مقفول) ← send_state=failed بسببه، مش «اتبعت» ومفيش تاريخ إرسال لولي الأمر.
+    const sent = await env.DB.prepare('SELECT send_state, send_error, sent_to_parent_at FROM progress_reports WHERE id = ?1').bind(r.id).first<any>();
+    expect(sent).toMatchObject({ send_state: 'failed', send_error: 'window_closed', sent_to_parent_at: null });
     // الشباك مقفول ومفيش قالب progress_report ← الرسالة بتتسجل blocked بسببها (مبتتبعتش).
     const m = await env.DB.prepare("SELECT status, error_code, body FROM message_log WHERE family_id = ?1 AND direction = 'out'").bind(c.family.id).first<any>();
     expect(m).toMatchObject({ status: 'blocked', error_code: 'window_closed' });

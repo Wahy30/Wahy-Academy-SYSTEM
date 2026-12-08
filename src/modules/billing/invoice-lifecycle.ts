@@ -5,7 +5,7 @@ import type { Currency } from '../../contracts/types';
 import { conflict,invalid } from './validation';
 import { fields,sourceId,ledgerAuth,guardActor,ledgerConflict } from './ledger-common';
 import { LIVE_FAMILY_SQL } from './queries';
-import { stageDraftInvoiceIssuance,guardReconciledInvoice } from './invoice-issuance';
+import { stageDraftInvoiceIssuance,guardReconciledInvoice,invoiceReceipt } from './invoice-issuance';
 import { stageNewInvoiceLedger } from './ledger-legacy';
 import { stageJournal,isPeriodLocked } from './ledger-posting';
 import { draftRow,draftLines,draftInput,discountPolicy,discountDecision,normalizeDraft,guardDraft,history,stageDraft,reason,commitDraft } from './invoice-drafts';
@@ -13,21 +13,23 @@ import { draftRow,draftLines,draftInput,discountPolicy,discountDecision,normaliz
 export async function confirmInvoiceDraft(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),v=fields(input,['draft_id']),id=sourceId(v.draft_id),d=await draftRow(ctx.db,id);
   if(!d||!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(d.family_id).first())return conflict('draft unavailable','invalid_state');
-  if(d.status==='confirmed'&&d.invoice_id)return {invoice_id:d.invoice_id};
+  if(d.status==='confirmed'&&d.invoice_id)return invoiceReceipt(ctx.db,d.invoice_id);
   if(d.status!=='draft')return conflict('draft unavailable','invalid_state');
-  const lines=await draftLines(ctx.db,id),policy=await discountPolicy(ctx,actor),facts=normalizeDraft(draftInput(d,lines),policy.cap_bps),decision=discountDecision(policy,d);
+  const lines=await draftLines(ctx.db,id),policy=await discountPolicy(ctx,actor),facts=normalizeDraft(draftInput(d,lines),policy.cap_bps,cairoToday(ctx.now)),decision=discountDecision(policy,d);
   if(facts.total!==d.total||facts.discount_total!==d.discount_total||facts.subtotal!==d.subtotal||facts.lines.length!==lines.length||facts.lines.some((l,i)=>Object.keys(l).some(k=>l[k as keyof typeof l]!==lines[i]?.[k as keyof typeof l])))return conflict('draft facts differ','record_changed');
   guardActor(ctx,actor);guardDraft(ctx,d);
-  const r=await stageDraftInvoiceIssuance(ctx,id,{family_id:d.family_id,period_start:d.period_start,period_end:d.period_end,due_date:d.due_date,currency:d.currency,subtotal:d.subtotal,discount_total:d.discount_total,total:d.total,idempotency_key:crypto.randomUUID(),lines:lines.map(l=>({subscription_id:l.subscription_id,currency:l.currency,amount:l.amount,discount_amount:l.line_discount+l.invoice_discount}))});
-  await stageNewInvoiceLedger(ctx,r.invoice_id,d);
+  // قرار 5 ديسمبر: تاريخ القيد = تاريخ الفاتورة. الشهر المقفول مش بيرفض الفاتورة — القيد بيتزحزح لأول فترة مفتوحة
+  // والواجهة بتعرض بانر، وتاريخ الفاتورة نفسه ما بيتغيّرش (زي أودو 19).
+  const r=await stageDraftInvoiceIssuance(ctx,id,{family_id:d.family_id,period_start:d.period_start,period_end:d.period_end,due_date:d.due_date,invoice_date:d.invoice_date,currency:d.currency,subtotal:d.subtotal,discount_total:d.discount_total,total:d.total,idempotency_key:crypto.randomUUID(),lines:lines.map(l=>({subscription_id:l.subscription_id,currency:l.currency,amount:l.amount,discount_amount:l.line_discount+l.invoice_discount}))});
+  const ledger=await stageNewInvoiceLedger(ctx,r.invoice_id,d,d.invoice_date);
   history(ctx,id,2,'confirmed',r.invoice_id,null,decision);
   try{await commitDraft(ctx);}catch(e){
     if(!ledgerConflict(e)&&!/billing_draft_conflict/i.test(String(e)))throw e;
     const winner=await draftRow(ctx.db,id);
-    if(winner?.status==='confirmed'&&winner.invoice_id){await ledgerAuth(ctx);if(!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(winner.family_id).first())return conflict('draft unavailable','invalid_state');return {invoice_id:winner.invoice_id};}
+    if(winner?.status==='confirmed'&&winner.invoice_id){await ledgerAuth(ctx);if(!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(winner.family_id).first())return conflict('draft unavailable','invalid_state');return invoiceReceipt(ctx.db,winner.invoice_id);}
     return conflict('invoice confirmation conflicts with existing records','record_changed');
   }
-  return r;
+  return {invoice_id:r.invoice_id,posting_date:ledger.posting_date,shifted_from:ledger.shifted_from};
 }
 interface PostedLine{id:string;account_id:string;category_version_id:string|null;currency:Currency;debit:number;credit:number}
 const UNPAID="SELECT 1 FROM invoices i WHERE i.id=?1 AND i.family_id=?2 AND i.status='open' AND i.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM payment_allocations a WHERE a.invoice_id=i.id AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=a.payment_id))";
@@ -49,19 +51,23 @@ async function correct(ctx:Ctx,input:unknown,copy:boolean,after?:string[],extra?
   if(!d||d.status!=='confirmed'||!d.invoice_id)return conflict('confirmed draft unavailable','invalid_state');
   if(!await ctx.db.prepare(CREDIT_CLEAR).bind(d.invoice_id).first())return conflict('invoice has credit applied or a credit note','invalid_state');
   if(!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(d.family_id).first()||!await ctx.db.prepare(unpaidGuard(d.invoice_id,d.family_id,after).sql).bind(...unpaidGuard(d.invoice_id,d.family_id,after).args).first())return conflict('invoice has a linked payment or is unavailable','invalid_state');
+  // الحالة القديمة بتتقرا من صف الفاتورة نفسه (open/partial/paid) — قبل كده كانت مكتوبة 'open' ثابتة،
+  // ففاتورة متسدد جزئيًا كانت بتتسجل في السجل كأنها كانت مفتوحة. الحارس تحت بيثبّت نفس اللقطة.
+  const prior=await ctx.db.prepare('SELECT status FROM invoices WHERE id=?1 AND deleted_at IS NULL').bind(d.invoice_id).first<{status:string}>();
+  if(!prior)return conflict('invoice has a linked payment or is unavailable','invalid_state');
   await guardReconciledInvoice(ctx,d.invoice_id,true);
   const original=await ctx.db.prepare("SELECT id,currency,posting_date FROM journal_entries WHERE source_type='invoice' AND source_id=?1 AND posting_kind='issue' AND status='posted'").bind(d.invoice_id).first<{id:string;currency:Currency;posting_date:string}>();
   if(!original||await isPeriodLocked(ctx.db,original.posting_date))return conflict('original accounting period locked or missing','period_locked');
   const day=cairoToday(ctx.now);if(await isPeriodLocked(ctx.db,day))return conflict('correction accounting period locked','period_locked');
   const old=(await ctx.db.prepare('SELECT id,account_id,category_version_id,currency,debit,credit FROM journal_lines WHERE entry_id=?1 ORDER BY id').bind(original.id).all<PostedLine>()).results;
   const policy=copy?await discountPolicy(ctx,actor):null;
-  const next=policy?normalizeDraft(draftInput(d,await draftLines(ctx.db,id)),policy.cap_bps):null;
-  guardActor(ctx,actor);guardDraft(ctx,d);ctx.tx.assert(LIVE_FAMILY_SQL,[d.family_id]);{const g=unpaidGuard(d.invoice_id,d.family_id,after);ctx.tx.assert(g.sql,g.args);}ctx.tx.assert(CREDIT_CLEAR,[d.invoice_id]);
+  const next=policy?normalizeDraft(draftInput(d,await draftLines(ctx.db,id)),policy.cap_bps,cairoToday(ctx.now)):null;
+  guardActor(ctx,actor);guardDraft(ctx,d);ctx.tx.assert(LIVE_FAMILY_SQL,[d.family_id]);{const g=unpaidGuard(d.invoice_id,d.family_id,after);ctx.tx.assert(g.sql,g.args);}ctx.tx.assert(CREDIT_CLEAR,[d.invoice_id]);ctx.tx.assert('SELECT 1 FROM invoices WHERE id=?1 AND status=?2 AND deleted_at IS NULL',[d.invoice_id,prior.status]);
   ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period=?1)",[original.posting_date.slice(0,7)]);
   await stageJournal(ctx,{source_type:'journal_reversal',source_id:original.id,posting_kind:'reverse',posting_date:day,currency:original.currency,reversal_of:original.id,lines:old.map(l=>({account_id:l.account_id,category_version_id:l.category_version_id,currency:l.currency,debit:l.credit,credit:l.debit,reverses_line_id:l.id}))});
   history(ctx,id,3,copy?'returned':'voided',null,why);
   if(extra)for(const a of extra)ctx.tx.assert(a.sql,a.args);
-  ctx.tx.run(after?"UPDATE invoices SET status='void',updated_at=?2 WHERE id=?1 AND status IN ('open','partial','paid')":"UPDATE invoices SET status='void',updated_at=?2 WHERE id=?1 AND status='open'",[d.invoice_id,ctx.now.toISOString()],{entity:'invoices',entityId:d.invoice_id,action:copy?'return_to_draft':'void',before:{status:'open'},after:reasonText===null?{status:'void',reason_code:why}:{status:'void',reason_code:why,reason_text:reasonText}});
+  ctx.tx.run(after?"UPDATE invoices SET status='void',updated_at=?2 WHERE id=?1 AND status IN ('open','partial','paid')":"UPDATE invoices SET status='void',updated_at=?2 WHERE id=?1 AND status='open'",[d.invoice_id,ctx.now.toISOString()],{entity:'invoices',entityId:d.invoice_id,action:copy?'return_to_draft':'void',before:{status:prior.status},after:reasonText===null?{status:'void',reason_code:why}:{status:'void',reason_code:why,reason_text:reasonText}});
   // قرار محاسبي 4 Dec 2026 (كودكس + ChatGPT + دوت، إجماع 3/3): عند الإرجاع لمسودة وإعادة الإصدار، البديلة بتاخد **رقم جديد**
   // من المسلسل، والأصلية بتتحفظ كمسودة ملغاة برقمها القديم كمرجع للنسخة الملغاة. السبب: كل مستند صادر له رقم فريد للتتبع
   // والتدقيق، ومفيش رقمين مستندين مختلفين بنفس الرقم في أي حالة. (بدل سلوك «نفس الرقم للمشرف» القديم.)
@@ -69,7 +75,7 @@ async function correct(ctx:Ctx,input:unknown,copy:boolean,after?:string[],extra?
   // بلا مرجع موروث: stageInvoiceRows بتدّي البديلة الرقم التالي من المسلسل وقت تأكيدها.
   const replacement=next&&policy?await stageDraft(ctx,next,policy,d):null;
   // سجل التغييرات (رِلي المنسق 7:13 م): reissue على الفاتورة الأصلية بيربطها بالمسودة البديلة — من غيره الشاشة كانت هتعرض الإلغاء والرجوع صف متماثل وإعادة الإصدار لاشيء.
-  if(replacement)ctx.tx.audit({entity:'invoices',entityId:d.invoice_id,action:'reissue',after:{draft_id:replacement.draft_id,reference:origRef,reason_code:why,...(reasonText===null?{}:{reason_text:reasonText})}});
+  if(replacement)ctx.tx.audit({entity:'invoices',entityId:d.invoice_id,action:'reissue',before:{status:prior.status,reference:origRef},after:{status:prior.status,draft_id:replacement.draft_id,reference:origRef,reason_code:why,...(reasonText===null?{}:{reason_text:reasonText})}});
   await commitDraft(ctx);
   return {invoice_id:d.invoice_id,draft_id:replacement?.draft_id??null};
 }

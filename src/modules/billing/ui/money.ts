@@ -1,4 +1,6 @@
-import { validCurrency, type Allocation } from './client';
+import { type Allocation } from './client';
+import { moneyText } from '../../../shared/ui/money';
+export { moneyText };
 // Both contract currencies use two minor-unit digits. Never multiply a floating decimal by 100.
 export function parseMinor(input:string):number|null {
   const s=input.trim().replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-0x660)).replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-0x6f0)).replace('٫','.');
@@ -27,11 +29,6 @@ export function moneyInputError(input:string):string|null {
   if(/^\d*\.\d{3,}$/.test(latin))return 'المبلغ بأقصى خانتين عشريتين — اكتبه زي 120.00 أو 120.50.';
   if(/^\d+(?:\.\d+)?$/.test(latin))return 'أكبر مبلغ مسموح '+MONEY_MAX_TEXT+'.';
   return 'المبلغ لازم يكون رقم، زي 120.00.';
-}
-export function moneyText(amount:unknown,currency:unknown):string {
-  if(typeof amount!=='number'||!Number.isSafeInteger(amount)||!validCurrency(currency))return 'مش متاح';
-  const n=BigInt(amount),abs=n<0n?-n:n,whole=new Intl.NumberFormat('en-US',{maximumFractionDigits:0}).format(abs/100n),fraction=new Intl.NumberFormat('en-US',{minimumIntegerDigits:2,useGrouping:false}).format(abs%100n);
-  return (n<0n?'−':'')+whole+'.'+fraction+' '+currency;
 }
 /**
  * سبب رفض توزيع الدفعة — نص واحد بيقول الفرق بالرقم والاتجاه (عيب QA 7 ديسمبر: رسالة واحدة

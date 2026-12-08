@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { addDays } from '../shared/time';
 import { clearLogoutPending, hasLogoutPending, markLogoutPending } from './logout-pending';
-import { moneyText } from '../modules/billing/ui/money';
+import { moneyText } from '../shared/ui/money';
 
 async function post(path: string, body: unknown): Promise<{ ok: boolean; status: number; json: any }> {
   try {

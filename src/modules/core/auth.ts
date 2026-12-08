@@ -44,6 +44,9 @@ export const PARTIAL_SESSION_TTL_MS = 10 * 60 * 1000;
 // القفل أساسًا على **الحساب** (١٠ محاولات / ١٥ دقيقة)، والـIP حاجز أعلى بكتير (٥٠ محاولة / ٥ دقايق) يمنع الهجوم الجماعي بس.
 export const RATE_LIMIT = { maxFails: 10, windowMs: 15 * 60 * 1000, lockMs: 15 * 60 * 1000 } as const;
 export const IP_RATE_LIMIT = { maxFails: 50, windowMs: 5 * 60 * 1000, lockMs: 5 * 60 * 1000 } as const;
+/** حد طلبات «نسيت كلمة السر» من نفس الـIP: ٥ في ٥ دقايق ← قفل ٥ دقايق. مفتاح منفصل، وما بيغيّرش
+ *  قفل الدخول (RATE_LIMIT = ١٠/١٥) ولا أي مسار تاني. */
+export const RESET_REQUEST_RATE_LIMIT = { maxFails: 5, windowMs: 5 * 60 * 1000, lockMs: 5 * 60 * 1000 } as const;
 
 export type SessionStage = 'mfa_pending' | 'mfa_enroll' | 'full';
 

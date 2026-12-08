@@ -10,7 +10,7 @@ import { verifyTotp } from '../../shared/totp';
 import type { Env } from '../../worker/env';
 import { ulid } from '../../shared/ulid';
 import { parseLimit } from '../../shared/limit';
-import { assertNotLocked, ipKey, MFA_REQUIRED_ROLES, recordFailure, resetIpKey, revokeAllSessions, usernameKey, type UserRow } from './auth';
+import { assertNotLocked, ipKey, MFA_REQUIRED_ROLES, recordFailure, RESET_REQUEST_RATE_LIMIT, resetIpKey, revokeAllSessions, usernameKey, type UserRow } from './auth';
 import { GmailError } from '../../integrations/gmail';
 import { ROLE_GRANTS } from '../../contracts/permissions';
 import { gmailSender, siteOrigin } from '../email/connection';
@@ -302,7 +302,7 @@ export async function requestPasswordReset(db: D1Database, tx: Tx, req: Request,
   // رِلي المنسق 2:20:45 (Dot round55): الرد الصريح بيكشف وجود حساب لأي حد بيضرب الـ API، فكل طلب بيتحسب على الـ IP — ٥ في ٥ دقايق ← قفل ٥ دقايق (مفتاح منفصل عن قفل الدخول).
   const resetKey = await resetIpKey(req);
   await assertNotLocked(db, [resetKey], now);
-  recordFailure(tx, [resetKey], now, 'password_reset_request');
+  recordFailure(tx, [resetKey], now, 'password_reset_request', RESET_REQUEST_RATE_LIMIT);
   const at = now.toISOString();
   const users = (await db.prepare('SELECT id, role FROM users WHERE lower(trim(email)) = ?1 AND active = 1 AND deleted_at IS NULL LIMIT 2').bind(email).all<{ id: string; role: Role }>()).results;
   if (users.length === 1) {

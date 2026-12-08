@@ -270,3 +270,23 @@ describe('Dot 36 — دورة حياة كود الاستعادة', () => {
     expect(row?.email_error).toBe('not_configured');
   });
 });
+
+// ٨ ديسمبر ٢٠٢٦: طلب كود الاستعادة كان بياخد سياسة قفل الدخول الافتراضية (١٠ محاولات / ١٥ دقيقة)
+// بدل ٥/٥ دقايق اللي الكومنت بيقولها، فالسادس كان بيرجع 200. الحد بقى صريح على مفتاح الـIP لوحده.
+it('طلب كود الاستعادة: ٥ من نفس الـIP وبعدها 429، ومفتاح الدخول مش متأثر', async () => {
+  const ip = '203.0.113.91';
+  const u = await seedUser('sales');
+  for (let i = 0; i < 5; i++) {
+    const r = await send('POST', '/auth/password-reset/request', { body: { email: `ghost-rl-${i}@example.test` }, ip });
+    expect(r.status).toBe(200);
+  }
+  const sixth = await send('POST', '/auth/password-reset/request', { body: { email: 'ghost-rl-6@example.test' }, ip });
+  expect(sixth.status).toBe(429);
+  expect(sixth.json?.error?.code).toBe('rate_limited');
+  // نفس الشبكة، دخول بحساب حقيقي بكلمة السر الصح: لازم يعدّي — القفل على مفتاح طلب الكود بس.
+  const login = await send('POST', '/auth/login', { body: { username: u.username, password: PW }, ip });
+  expect(login.status).not.toBe(429);
+  // شبكة تانية: الطلب عادي، القفل بالـIP مش عام.
+  const other = await send('POST', '/auth/password-reset/request', { body: { email: 'ghost-rl-other@example.test' }, ip: '203.0.113.92' });
+  expect(other.status).toBe(200);
+}, 120000);

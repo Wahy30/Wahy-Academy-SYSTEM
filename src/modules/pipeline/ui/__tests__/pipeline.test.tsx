@@ -148,4 +148,19 @@ describe('pipeline sales guards',()=>{
       expect(host.textContent).not.toContain('تأكيد النقل');
     } finally { window.history.pushState = realPush; }
   });
+  // ٨ ديسمبر ٢٠٢٦: الحارس على الرجوع اليدوي لازم يفضل شغّال بعد إصلاح مسار النجاح —
+  // تعديل غير محفوظ في حوار النقل: الرجوع بيسأل، والحوار مايتقفلش، ومفيش أي نقل بيتبعت.
+  it('back_with_unsaved_move_edit_asks_and_still_blocks', async () => {
+    const realPush = window.history.pushState.bind(window.history), pushes: string[] = [];
+    window.history.pushState = ((s: unknown, t: string, u?: string | URL | null) => { pushes.push(String(u)); return realPush(s as never, t, u); }) as typeof window.history.pushState;
+    try {
+      await render('sales'); await click('نقل بطاقة الأسرة'); await choose('qualified');
+      expect(pushes).toHaveLength(1);
+      await act(async () => { window.dispatchEvent(new PopStateEvent('popstate', { state: null })); });
+      expect(pushes).toHaveLength(2);
+      expect(host.textContent).toContain('فيه تعديل مش محفوظ');
+      expect(button('تأكيد النقل')).toBeDefined();
+      expect(posts()).toHaveLength(0);
+    } finally { window.history.pushState = realPush; }
+  });
 });

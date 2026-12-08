@@ -42,7 +42,11 @@ function BoardContent({me,board,onOpenFamily,onRefresh}:{me:Me;board:Board;onOpe
   async function submit(body:MoveBody){
     if(!card||!canMoveCard(me,card)||mutation.uncertain)return;
     const result=await mutation.run(s=>moveCard(me,card,body,s));
-    if(result.status==='success'){setState(prev=>applyMove(prev,result.data));panel.closePanel();}
+    // ٨ ديسمبر ٢٠٢٦: بعد نقل ناجح الحوار لازم يقفل من غير سؤال «تسيب التعديل؟». السبب اللي كان بيمنعه
+    // إن `closePanel()` مش بتنادي `onClose` (بترجع خطوة في الهيستوري والـpopstate بتاعها بتلاقي العلم مقفول)،
+    // والحوار بيتعرض من `selected` مش من `panel.open`. فبنصفّر العلم ونقفل `selected` بنفسنا في مسار النجاح
+    // بس — حارس الرجوع اليدوي (`isDirty`) سايب زي ما هو، وبيفضل يسأل ويبلوك.
+    if(result.status==='success'){setState(prev=>applyMove(prev,result.data));setMoveDirty(false);setSelected(null);panel.closePanel();}
     if(result.status==='error'&&result.code==='conflict')onRefresh(result.message);
   }
   return <>{dialogNode}

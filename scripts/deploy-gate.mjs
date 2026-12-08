@@ -3,7 +3,7 @@
 //
 // في af6cfc8f النشر اتنفّذ وerror-text-guard كان أحمر: البوابة كانت `if` مكتوبة في سطر الأوامر
 // بتاع اللي بينشر، مش حاجة في الريبو. اللي بيعتمد على إن واحد يفتكر يشغّل الحراس بيسقط أول مرة
-// حد يكون مستعجل. السكريبت ده بيشغّل الحراس الأربعة + تقرير الطبقات، بيطبع لكل واحد اسمه وكود
+// حد يكون مستعجل. السكريبت ده بيشغّل الحراس الأربعة + تقرير الطبقات + تست حدود الطبقات، بيطبع لكل واحد اسمه وكود
 // خروجه، وبيموت بكود غير صفر لو أي واحد فيهم فشل.
 //
 // مربوط في package.json بـ`&&` قبل كل أمر نشر (worker وpages)، فمفيش نشر بيعدّي حارس أحمر.
@@ -40,6 +40,22 @@ const totals = `${layering.stdout ?? ''}${layering.stderr ?? ''}`
   .filter((line) => /المجاميع|\(أ\)/.test(line));
 if (totals.length) console.log(totals.join('\n'));
 if (layeringCode !== 0) failed++;
+
+// حارس حدود طبقات الـform — بوابة (قرار ١٠:٥١: التست كان أحمر على f16b73d5 المنشور
+// والبوابة كانت بتطلع خضرا، لأن مفيش حاجة هنا كانت بتشغّله).
+const boundary = spawnSync(
+  process.execPath,
+  [join(root, 'node_modules', 'vitest', 'vitest.mjs'), 'run', '--config', 'vitest.web.config.ts', 'src/web/__tests__/form-layer-boundary.test.tsx'],
+  { cwd: root, encoding: 'utf8' },
+);
+const boundaryCode = boundary.status === null ? 1 : boundary.status;
+console.log(`form-layer-boundary-guard exit=${boundaryCode}`);
+if (boundaryCode !== 0) {
+  failed++;
+  const out = `${boundary.stdout ?? ''}${boundary.stderr ?? ''}`.trim();
+  const lines = out.split('\n').filter((line) => /unclassified|upward:|Tests /.test(line));
+  if (lines.length) console.log(lines.slice(-14).join('\n'));
+}
 
 // حارس تغيير السلوك — **تحذير استكشافي بس، مش بوابة.**
 // بيرجع ٠ دايمًا وممنوع يأثر على كود الخروج (مفيش failed++ هنا).

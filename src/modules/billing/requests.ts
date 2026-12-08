@@ -1,5 +1,6 @@
 // UNAPPROVED DRAFT, owner to confirm; reviewed by ChatGPT only.
 import { ApiError } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import type { ActorRef, Currency } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
 import { readConfig } from '../../config/read';
@@ -74,7 +75,7 @@ export async function createRequest(ctx:Ctx,input:unknown):Promise<RequestView>{
   // own scope is checked for new requests only; an exact replay by the same creator stays valid after a merge
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   if(ctx.auth.scope==='own'){
-    try{await getFamilyScoped(ctx.db,ctx.auth,v.family_id);}catch(e){if(e instanceof ApiError&&e.code==='not_found')throw new ApiError('not_found','family not found');throw e;}
+    try{await getFamilyScoped(ctx.db,ctx.auth,v.family_id);}catch(e){if(e instanceof ApiError&&e.code==='not_found')throw new ApiError('not_found',REASON_TEXT.family_missing_on_write, 'family_missing_on_write');throw e;}
   }
   checkAllocationLimit(v.allocations.length,limit);
   // 3D2: a stricter pilot default for every creator except a human owner/admin; exact replays above stay valid.

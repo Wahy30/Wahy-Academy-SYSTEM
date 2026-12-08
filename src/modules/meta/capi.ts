@@ -4,6 +4,7 @@
 // - الإرسال job بعد الطلب (Cron كل ٥ دقايق بيشغله): بيتأكد وقت الإرسال من opt-out والإخفاء والدمج، وبيشفر الرقم والإيميل وقتها.
 // - فشل نهائي (أو ٥ محاولات) ← failed + مهمة تنبيه للإدارة (مرة في اليوم).
 import { ApiError, type Authorization } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { productionOutboundOnly } from '../../integrations/outbound-guard';
 import { suppressionMatchIdentities } from '../families/opt-out';
 import type { EventHandler, HandlerCtx, HandlerTx, JobBatchResult, JobRecord, PeriodicHook, Tx } from '../../contracts/module';
@@ -134,11 +135,11 @@ export async function saveCapi(ctx: CapiCtx, env: Env, input: Record<string, unk
   const adsOnly = flag(input.ads_only, old?.ads_only ?? 1, 'ads_only');
   const revision = ulid(), at = ctx.now.toISOString();
   let cipher = old?.token_ciphertext ?? null;
-  try { if (token) cipher = await sealIntegrationValue(env, ID, 'token:' + revision, token); } catch { throw new ApiError('internal', 'meta connection unavailable'); }
+  try { if (token) cipher = await sealIntegrationValue(env, ID, 'token:' + revision, token); } catch { throw new ApiError('internal', REASON_TEXT.meta_connection_unavailable, 'meta_connection_unavailable'); }
   // التوكن متشفر بـ AAD فيه الـ revision ← لو مفيش توكن جديد لازم نعيد تشفير القديم بالـ revision الجديد.
   if (!token && old?.token_ciphertext) {
     try { cipher = await sealIntegrationValue(env, ID, 'token:' + revision, await openIntegrationValue(env, ID, 'token:' + old.revision, old.token_ciphertext)); }
-    catch { throw new ApiError('internal', 'meta connection unavailable'); }
+    catch { throw new ApiError('internal', REASON_TEXT.meta_connection_unavailable, 'meta_connection_unavailable'); }
   }
   const credsChanged = !!token || dataset !== old?.dataset_id || version !== old?.graph_version;
   guardRevision(ctx.tx, old);

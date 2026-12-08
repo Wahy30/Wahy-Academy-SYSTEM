@@ -22,7 +22,7 @@ const FIELDS = ['subscription_id', 'month', 'memorized_from', 'memorized_to', 'l
 async function myTeacherId(ctx: Pick<Ctx, 'db' | 'auth'>): Promise<string | null> {
   if (ctx.auth.scope !== 'own') return null;
   const id = ctx.auth.principal.kind === 'user' ? await teacherIdByUser(ctx.db, ctx.auth.principal.userId) : null;
-  if (!id) throw new ApiError('forbidden', 'no teacher profile linked to this account');
+  if (!id) throw new ApiError('forbidden', REASON_TEXT.no_teacher_profile_linked, 'no_teacher_profile_linked');
   return id;
 }
 

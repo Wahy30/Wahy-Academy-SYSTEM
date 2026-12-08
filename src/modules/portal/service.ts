@@ -4,6 +4,7 @@
 // - قراءة بس: أسماء الأطفال الأولى، الحصص الجاية، الفواتير المفتوحة ولينك الدفع، تقارير التقدم اللي اتبعتت.
 //   مفيش أرقام تليفون ولا بيانات مدرس غير الاسم الأول، ومفيش أي كتابة في بيانات الأسرة.
 import { ApiError } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import type { EventHandler, HandlerCtx, JobBatchResult, JobRecord, PeriodicHook, RouteGuard, RouteHandler } from '../../contracts/module';
 import { readConfig } from '../../config/read';
 import { readJsonObject } from '../../shared/body';
@@ -128,7 +129,7 @@ export const previewAsFamily: RouteHandler = async (c) => {
 export const requestLogin: RouteHandler = async (c) => {
   await requireEnabled(c);
   const b = await readJsonObject(c.req.raw);
-  if (Object.keys(b).some((k) => k !== 'email')) throw new ApiError('validation', 'unexpected fields');
+  if (Object.keys(b).some((k) => k !== 'email')) throw new ApiError('validation', REASON_TEXT.client_out_of_date, 'client_out_of_date');
   const email = typeof b.email === 'string' ? b.email.trim().toLowerCase() : '';
   if (!EMAIL_RE.test(email) || email.length > 254) throw new ApiError('validation', 'enter a valid email');
   const now = new Date(), at = now.toISOString(), db = c.env.DB, tx = c.var.tx;
@@ -279,7 +280,7 @@ export const portalVerifyGuard: RouteGuard = async (c) => {
 export const verifyLogin: RouteHandler = async (c) => {
   await requireEnabled(c);
   const b = await readJsonObject(c.req.raw);
-  if (Object.keys(b).some((k) => k !== 't')) throw new ApiError('validation', 'unexpected fields');
+  if (Object.keys(b).some((k) => k !== 't')) throw new ApiError('validation', REASON_TEXT.client_out_of_date, 'client_out_of_date');
   // تشخيص 4 Dec 2026: كل محاولة فتح بتتسجل (توكن مختصر، IP، UA، النتيجة) عشان نعرف مين استهلك اللينك.
   const trace = (result: string) => console.log(JSON.stringify({ evt: 'portal.verify', tok: typeof b.t === 'string' ? b.t.slice(0, 8) : null, ip: c.req.header('CF-Connecting-IP') ?? 'unknown', ua: (c.req.header('User-Agent') ?? '').slice(0, 120), result, at: new Date().toISOString() }));
   const loginId = await verifyLink(c.env, 'portal_login', b.t);

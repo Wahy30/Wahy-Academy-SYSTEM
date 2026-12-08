@@ -319,7 +319,7 @@ export async function login(c: Context<AppEnv>, input: Record<string, unknown>, 
   // migration 0156: الدور الفعلي من role_key (سقوط آمن على role القديم) — من غيره المحاسب كان بيدخل بصلاحيات «التنسيق» ومن غير إلزام التحقق.
   const effective: UserRow = { ...user, role: (user.role_key ?? user.role) as Role };
   // المالك والإدارة والمحاسب: لو الـ 2FA مش ممكن يتعمل (المفتاح مش متظبط) ← نقفل بدل ما نعدّي من غيره.
-  if (needsMfa(effective, c.env.APP_ENV) && !c.env.TOTP_ENC_KEY) throw new ApiError('internal', '2FA is not configured on the server');
+  if (needsMfa(effective, c.env.APP_ENV) && !c.env.TOTP_ENC_KEY) throw new ApiError('internal', REASON_TEXT.totp_not_configured, 'totp_not_configured');
 
   if (!needsMfa(effective, c.env.APP_ENV)) clearFailures(tx, uKey, now); // مستخدم الـ 2FA بيتصفّر عدّاده بعد نجاح الكود بس (تدقيق خارجي ١١)
   const stage: SessionStage = !needsMfa(effective, c.env.APP_ENV) ? 'full' : user.totp_secret_enc ? 'mfa_pending' : 'mfa_enroll';

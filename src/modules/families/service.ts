@@ -336,7 +336,7 @@ export async function updateFamily(ctx: Ctx, id: string, input: Input) {
  * بيتسجل في الـ audit وبيترفع الكبت المطابق. */
 export async function setOptOut(ctx: Ctx, id: string, input: Input) {
   const { db, tx, auth, now } = ctx;
-  if (input.channel !== undefined && input.channel !== 'ads' && input.channel !== 'messages') throw new ApiError('validation', 'unknown channel');
+  if (input.channel !== undefined && input.channel !== 'ads' && input.channel !== 'messages') throw new ApiError('validation', REASON_TEXT.client_out_of_date, 'client_out_of_date');
   const channel: OptOutChannel = input.channel === 'ads' ? 'ads' : 'messages';
   const flag = channel === 'ads' ? 'ads_opt_out' : 'contact_opt_out';
   const flagAt = channel === 'ads' ? 'ads_opt_out_at' : 'contact_opt_out_at';
@@ -349,7 +349,7 @@ export async function setOptOut(ctx: Ctx, id: string, input: Input) {
   // رجوع الموافقة (الأشد أمانًا لحد قرار المالك): مالك/إدارة بس، ودليل بطول معقول (مرجع رسالة/لقطة مش كلمة).
   if (!optOut && (auth.principal.kind !== 'user' || !['owner', 'admin'].includes(auth.principal.role))) throw new ApiError('forbidden', 'role cannot lift an opt-out');
   const evidence = optOut ? null : text(input.evidence, 'evidence', 500, true);
-  if (evidence !== null && evidence.length < 10) throw new ApiError('validation', 'evidence too short');
+  if (evidence !== null && evidence.length < 10) throw new ApiError('validation', REASON_TEXT.opt_out_evidence_too_short, 'opt_out_evidence_too_short');
   const at = now.toISOString();
   tx.expect('families', id, exp);
   tx.run(

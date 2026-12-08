@@ -1,6 +1,7 @@
 // ربط respond.io من شاشة الإعدادات (قاعدة v2.3 — أحمد، ٢٩ نوفمبر ٢٠٢٦): التوكن ومفتاح توقيع الـ webhook بيتكتبوا مرة،
 // بيتخزنوا مشفرين بس، ومبيرجعوش للواجهة تاني. المالك بس. الاختبار job بعد الطلب (مفيش اتصال جوه طلب المستخدم).
 import { ApiError, type Authorization } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { stagingOutboundAllowed } from '../../integrations/outbound-guard';
 import type { HandlerCtx, HandlerTx, JobBatchResult, JobRecord, Tx } from '../../contracts/module';
 import type { Env } from '../../worker/env';
@@ -131,7 +132,7 @@ export async function saveConnection(ctx: ConnCtx, env: Env, input: Record<strin
     if (token) tokenCipher = await sealIntegrationValue(env, ID, 'api_token', token);
     if (hook) hookCipher = await sealIntegrationValue(env, ID, 'webhook_key', hook);
   } catch {
-    throw new ApiError('internal', 'respond.io connection unavailable');
+    throw new ApiError('internal', REASON_TEXT.respondio_connection_unavailable, 'respondio_connection_unavailable');
   }
   const credentialsChanged = !!token || !!hook;
   guardRevision(ctx.tx, old);

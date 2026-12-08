@@ -296,7 +296,7 @@ const RESET_REQUEST_COOLDOWN_MS = 10 * 60_000;
 export interface ResetRequestResult { status: 'sent' | 'cooldown' | 'not_found'; sendIssue: boolean }
 
 export async function requestPasswordReset(db: D1Database, tx: Tx, req: Request, input: Record<string, unknown>, now: Date): Promise<ResetRequestResult> {
-  if (Object.keys(input).some((k) => k !== 'email')) throw new ApiError('validation', 'unexpected fields');
+  if (Object.keys(input).some((k) => k !== 'email')) throw new ApiError('validation', REASON_TEXT.client_out_of_date, 'client_out_of_date');
   const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : '';
   if (!USER_EMAIL_RE.test(email) || email.length > 120) throw new ApiError('validation', REASON_TEXT.field_invalid_format, 'field_invalid_format', 'email'); // خطأ صيغة بس — مش كشف تسجيل
   // رِلي المنسق 2:20:45 (Dot round55): الرد الصريح بيكشف وجود حساب لأي حد بيضرب الـ API، فكل طلب بيتحسب على الـ IP — ٥ في ٥ دقايق ← قفل ٥ دقايق (مفتاح منفصل عن قفل الدخول).

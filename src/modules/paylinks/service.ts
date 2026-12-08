@@ -94,7 +94,7 @@ export async function saveConnection(ctx: Ctx, env: Env, input: Record<string, u
     const plainSec = hasNew ? (input.secret as string).trim() : await openIntegrationValue(env, P, 'secret:' + old!.revision, old!.secret_ciphertext!);
     cid = await sealIntegrationValue(env, P, 'client_id:' + revision, plainId);
     sec = await sealIntegrationValue(env, P, 'secret:' + revision, plainSec);
-  } catch { throw new ApiError('internal', 'paypal connection unavailable'); }
+  } catch { throw new ApiError('internal', REASON_TEXT.paypal_connection_unavailable, 'paypal_connection_unavailable'); }
   const credsChanged = hasNew || mode !== old?.mode;
   guardRevision(ctx.tx, old);
   const audit = { entity: TABLE, entityId: ID, action: old ? 'update' : 'connect', after: { credentials_replaced: hasNew, mode, enabled: enabled === 1 } };

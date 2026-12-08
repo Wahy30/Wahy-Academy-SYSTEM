@@ -3,6 +3,7 @@
 // - السجل (email_log) مفيهوش عنوان ولا نص: العنوان والاسم بيتقروا من الكارت وقت الإرسال بس.
 // - أسرة عليها contact_opt_out (CLAUDE.md §٧ قاعدة ٨) أو اتخفت أو اتقفلت ← مبيتبعتلهاش حاجة. كل إيميل متابعة فيه لينك إلغاء.
 import { ApiError, type Authorization } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import type { EventHandler, HandlerCtx, JobRunner, PeriodicHook, RouteHandler, Tx } from '../../contracts/module';
 import type { Env } from '../../worker/env';
 import { ulid } from '../../shared/ulid';
@@ -247,7 +248,7 @@ export const onFamilyAnonymized: EventHandler<'family.anonymized'> = async (e, {
 /** route عام بـ guard signed_link. الرد ثابت دايمًا (مفيش كشف إذا الكارت موجود ولا لأ). */
 export const unsubscribe: RouteHandler = async (c) => {
   const b = await readJsonObject(c.req.raw);
-  if (Object.keys(b).some((k) => k !== 't')) throw new ApiError('validation', 'unexpected fields');
+  if (Object.keys(b).some((k) => k !== 't')) throw new ApiError('validation', REASON_TEXT.client_out_of_date, 'client_out_of_date');
   const familyId = await verifyLink(c.env, 'unsubscribe', b.t);
   if (!familyId) throw new ApiError('unauthorized', 'invalid link');
   const live = await c.env.DB.prepare('SELECT 1 FROM families WHERE id = ?1').bind(familyId).first();

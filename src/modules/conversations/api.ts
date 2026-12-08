@@ -1,5 +1,6 @@
 // routes المحادثات — مفيش منطق هنا (service/connection/broadcasts). الصلاحية على كل route في module.ts.
 import { ApiError } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import type { RouteHandler } from '../../contracts/module';
 import { capBody, readJsonObject } from '../../shared/body';
 import { parseInbound } from '../../integrations/respondio';
@@ -22,7 +23,7 @@ const body = (c: C) => (c.req.raw.body ? readJsonObject(c.req.raw) : Promise.res
 const secure = (run: RouteHandler): RouteHandler => async (c) => {
   try { return await run(c); } catch (e) {
     if (e instanceof ApiError) throw e.code === 'validation' || e.code === 'forbidden' || e.code === 'conflict' ? e : new ApiError(e.code, 'respond.io connection unavailable');
-    throw new ApiError('internal', 'respond.io connection unavailable');
+    throw new ApiError('internal', REASON_TEXT.respondio_connection_unavailable, 'respondio_connection_unavailable');
   }
 };
 

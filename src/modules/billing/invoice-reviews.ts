@@ -2,6 +2,7 @@
 // سجل ملحق بس — مين راجع وامتى ونص اختياري. الصلاحية مستقلة (billing.review) عشان المحاسب يراجع
 // من غير أي صلاحية فلوس تتحرك.
 import { ApiError } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { effectiveScope } from '../../contracts/effective-grants';
 import type { Role } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
@@ -32,7 +33,7 @@ export async function markInvoiceReviewed(ctx: Ctx, id: string, input: unknown) 
   const note = typeof raw === 'string' ? raw.trim() : '';
   if (note !== '' && Array.from(note).length > 500) return invalid('review note must be 1..500 characters');
   const inv = await ctx.db.prepare('SELECT id,status FROM invoices WHERE id=?1 AND deleted_at IS NULL').bind(id).first<{ id: string; status: string }>();
-  if (!inv) throw new ApiError('not_found', 'invoice not found');
+  if (!inv) throw new ApiError('not_found', REASON_TEXT.invoice_missing_on_write, 'invoice_missing_on_write');
   // فاتورة ملغية أو مسودة مش محتاجة مراجعة: المراجعة على الصادرة بس.
   if (inv.status === 'void') throw new ApiError('conflict', 'a void invoice cannot be reviewed', 'invalid_state');
   const existing = await ctx.db.prepare('SELECT reviewed_at FROM invoice_reviews WHERE invoice_id=?1').bind(id).first<{ reviewed_at: string }>();

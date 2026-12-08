@@ -316,8 +316,8 @@ export async function hours(ctx: Ctx, q: Record<string, string | undefined>) {
 export async function capacity(ctx: Ctx, q: Record<string, string | undefined>) {
   const teacherId = id(q.teacher_id, 'teacher_id');
   const t = await getTeacher(ctx.db, teacherId);
-  if (!t) throw new ApiError('not_found', 'teacher not found');
-  if (isTeacherOwn(ctx.auth) && (await teacherIdByUser(ctx.db, me(ctx.auth)!)) !== teacherId) throw new ApiError('not_found', 'teacher not found');
+  if (!t) throw new ApiError('not_found', REASON_TEXT.booking_teacher_missing, 'booking_teacher_missing');
+  if (isTeacherOwn(ctx.auth) && (await teacherIdByUser(ctx.db, me(ctx.auth)!)) !== teacherId) throw new ApiError('not_found', REASON_TEXT.booking_teacher_missing, 'booking_teacher_missing');
   return { teacher_id: teacherId, ...capacityView(await usedWeeklyMinutes(ctx.db, teacherId), t.max_weekly_minutes, await warnPercent(ctx.db)) };
 }
 
@@ -351,13 +351,13 @@ function backdatedEntry(ctx: Ctx, startDate: string, today: string, input: Input
 export async function create(ctx: Ctx, input: Input) {
   const { db, tx, now } = ctx;
   const child = await getChildRef(db, id(input.child_id, 'child_id'));
-  if (!child) throw new ApiError('not_found', 'child not found');
+  if (!child) throw new ApiError('not_found', REASON_TEXT.booking_child_or_family_missing, 'booking_child_or_family_missing');
   const familyId = await canonicalFamilyId(db, child.family_id);
   if (familyId !== child.family_id) throw new ApiError('conflict', 'family is being merged; retry', 'record_gone');
   const family = await getFamily(db, familyId);
-  if (!family) throw new ApiError('not_found', 'family not found');
+  if (!family) throw new ApiError('not_found', REASON_TEXT.booking_child_or_family_missing, 'booking_child_or_family_missing');
   const pkg = await getPackage(db, id(input.package_id, 'package_id'));
-  if (!pkg || pkg.active !== 1) throw new ApiError('not_found', 'package not found');
+  if (!pkg || pkg.active !== 1) throw new ApiError('not_found', REASON_TEXT.booking_package_missing, 'booking_package_missing');
   const currency = oneOf(input.currency, CURRENCIES, 'currency');
   const startDate = input.start_date === undefined ? cairoToday(now) : (isIsoDate(input.start_date) ? (input.start_date as string) : fail('start_date must be YYYY-MM-DD'));
   const today = cairoToday(now);
@@ -457,7 +457,7 @@ export async function change(ctx: Ctx, subId: string, input: Input, returningRel
   const familyId = await canonicalFamilyId(db, old.family_id);
   if (familyId !== old.family_id) throw new ApiError('conflict', 'family is being merged; retry', 'record_gone');
   const pkg = has(input, 'package_id') ? await getPackage(db, id(input.package_id, 'package_id')) : await getPackage(db, old.package_id);
-  if (!pkg || (pkg.id !== old.package_id && pkg.active !== 1)) throw new ApiError('not_found', 'package not found');
+  if (!pkg || (pkg.id !== old.package_id && pkg.active !== 1)) throw new ApiError('not_found', REASON_TEXT.booking_package_missing, 'booking_package_missing');
   const teacherId = has(input, 'teacher_id') ? id(input.teacher_id, 'teacher_id') : old.teacher_id;
   const tzIn = has(input, 'tz') ? input.tz : old.schedule_tz;
   if (!isIanaZone(tzIn)) fail('tz must be an IANA zone');
@@ -681,7 +681,7 @@ async function assertInAvailability(ctx: Ctx, teacherId: string, start: Date, en
 
 async function assertBookable(ctx: Ctx, teacherId: string) {
   const t = await getTeacher(ctx.db, teacherId);
-  if (!t) throw new ApiError('not_found', 'teacher not found');
+  if (!t) throw new ApiError('not_found', REASON_TEXT.booking_teacher_missing, 'booking_teacher_missing');
   if (!(await ctx.db.prepare(BOOKABLE_TEACHER_SQL).bind(teacherId).first())) throw new ApiError('conflict', 'teacher is inactive or has no linked active teacher account', 'teacher_not_linked');
   ctx.tx.assert(BOOKABLE_TEACHER_SQL, [teacherId]);
 }
@@ -900,7 +900,7 @@ export async function setPackageActive(ctx: Ctx, id: string, input: Input) {
   if (keys.length !== 2 || !keys.includes('active') || !keys.includes('expected_updated_at')) fail('body must be exactly {active, expected_updated_at}');
   if (typeof input.active !== 'boolean') fail('active must be boolean');
   const row = await ctx.db.prepare('SELECT id, key, active, updated_at FROM packages WHERE id = ?1 AND deleted_at IS NULL').bind(id).first<{ id: string; key: string; active: number; updated_at: string }>();
-  if (!row) throw new ApiError('not_found', 'package not found');
+  if (!row) throw new ApiError('not_found', REASON_TEXT.booking_package_missing, 'booking_package_missing');
   if (input.expected_updated_at !== row.updated_at) throw new ApiError('conflict', 'package changed; reload', 'record_changed');
   const active = input.active ? 1 : 0;
   if (row.active === active) return { id, key: row.key, active: input.active, updated_at: row.updated_at };

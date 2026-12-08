@@ -4,6 +4,7 @@
 // الصلاحيات: billing.read للمستند (زي شاشة الفاتورة الحالية)، وbilling.recordPayment لبيانات الفلوس،
 // billing.voidInvoice للإلغاء/الإرجاع، billing.readLedger للقيود، billing.notes للملاحظات. الفعل غير المصرّح به مبيتبعتش أصلاً.
 import { invoiceState } from './invoice-state';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { paymentReversedSql } from './queries';
 import { ApiError } from '../../contracts/api';
 import type { Permission } from '../../contracts/permissions';
@@ -241,7 +242,7 @@ export async function addInvoiceNote(ctx: Ctx, id: string, input: unknown) {
   const text = typeof body === 'string' ? body.trim() : '';
   if (!text || Array.from(text).length > 2000) return invalid('note body must be 1..2000 characters');
   const inv = await ctx.db.prepare('SELECT id FROM invoices WHERE id=?1 AND deleted_at IS NULL').bind(id).first();
-  if (!inv) throw new ApiError('not_found', 'invoice not found');
+  if (!inv) throw new ApiError('not_found', REASON_TEXT.invoice_missing_on_write, 'invoice_missing_on_write');
   const noteId = ulid(), at = ctx.now.toISOString();
   ctx.tx.run('INSERT INTO invoice_notes(id,invoice_id,body,created_by,created_at) VALUES(?1,?2,?3,?4,?5)', [noteId, id, text, ctx.tx.actor, at], { entity: 'invoice_notes', entityId: noteId, action: 'create', after: { invoice_id: id } });
   await ctx.tx.commit();

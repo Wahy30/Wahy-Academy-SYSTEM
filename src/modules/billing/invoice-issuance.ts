@@ -1,5 +1,6 @@
 // Service-only pilot, no HTTP or commercial price calculation. Unconfirmed, owner to confirm; reviewed by ChatGPT only.
 import { invoicePostingDay,sourceEnabled } from './ledger-legacy';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { ApiError } from '../../contracts/api';
 import { CURRENCIES, type Currency } from '../../contracts/types';
 import { cairoToday, isIsoDate } from '../../shared/time';
@@ -168,7 +169,7 @@ async function stageInvoiceRows(ctx:Ctx,v:Input,key:string,hash:string,actorArgs
   // لقطة الاسم والحالة بتتكتب في نفس جملة الإصدار (قرار 5 ديسمبر): مستحيل يطلع اسم بلا حالة أو حالة بلا اسم،
   // والمستند بعد كده بيقرا منها بس — مش من دليل الأسر الحيّ، فالدمج أو إعادة التسمية مش بيغيّروا مستند صادر.
   const snap=(await familyNameStates(ctx.db,[family])).get(family);
-  if(!snap)throw new ApiError('validation','family not found');
+  if(!snap)throw new ApiError('validation',REASON_TEXT.family_missing_on_write, 'family_missing_on_write');
   ctx.tx.run("INSERT INTO invoices(id,family_id,reference,period_start,period_end,due_date,invoice_date,currency,subtotal,discount_total,total,status,created_at,created_by,updated_at,family_name_snapshot,family_name_state_snapshot) VALUES(?1,?2,NULL,?3,?4,?5,?14,?6,?7,?8,?9,'open',?10,?11,?10,?12,?13)",
     [invoiceId,family,v.period_start,v.period_end,v.due_date,v.currency,v.subtotal,v.discount_total,v.total,at,actor,snap.name,snap.state,v.invoice_date],{entity:'invoices',entityId:invoiceId,action:'create',after:{family_id:family,period_start:v.period_start,period_end:v.period_end,due_date:v.due_date,currency:v.currency,subtotal:v.subtotal,discount_total:v.discount_total,total:v.total,status:'open'}});
   // الشاتر (5 ديسمبر): صف نظام في **نفس ترانزاكشن** الإصدار — لو الإصدار فشل مفيش صف، ولو نجح الصف موجود. مفيش نص حر: meta منظمة.

@@ -1,5 +1,6 @@
 // Partial Task 12, manual/CSV and fake-only daily pull, UNREVIEWED.
 import { ApiError, type Authorization } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import type { Tx, HandlerTx } from '../../contracts/module';
 import { isIsoDate } from '../../shared/time';
 import { ulid } from '../../shared/ulid';
@@ -68,7 +69,7 @@ export async function ingest(ctx: Ctx, rows: InputRow[]) {
     const changed=latest.filter(s=>s.id!==byIndex.get(s.idx)!.id || s.id===null).flatMap(s=>groups[s.idx]!.rows);
     const retryRows=[...new Set(changed)].sort((a,b)=>a-b);
     // قرار المالك 6 ديسمبر: أرقام الصفوف حقل مستقل (rows) والشاشة ترسمها، مش نص جوه الرسالة.
-    throw new ApiError('conflict','concurrent import; retry rows: '+retryRows.join(', '), 'record_changed', undefined, { detail: 'concurrent import; retry rows: '+retryRows.join(', ') }, retryRows);
+    throw new ApiError('conflict', REASON_TEXT.concurrent_import_retry, 'concurrent_import_retry', undefined, { detail: 'concurrent import; retry rows: '+retryRows.join(', ') }, retryRows);
   }
   return { inserted:missing.length, skipped:rows.length-missing.length };
 }

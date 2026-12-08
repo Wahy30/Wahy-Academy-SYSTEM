@@ -58,9 +58,9 @@ type ScreenError = { code: UiErrorCode; detail?: string };
 const fromError = (e: unknown): ScreenError => e instanceof RequestError ? { code: 'network' } : { code: (e as { reason?: UiErrorCode }).reason ?? (e as { code?: UiErrorCode }).code ?? 'internal' };
 
 export function Corrections({ me }: { me: Me }) {
-  if (!canRecord(me)) return <UnavailablePage title="المدينون المتأخرون" need="محتاجة صلاحية تسجيل التصحيحات." />;
+  if (!canRecord(me)) return <UnavailablePage title="التصحيحات" need="محتاجة صلاحية تسجيل التصحيحات." />;
   return <ScreenContainer className="billing-screen" width="reading">
-    <div className="screen-heading"><div><h2>المدينون المتأخرون</h2><p className="billing-intro">الفواتير المتأخرة، وعكس دفعة اتسجلت غلط، والإشعارات الدائنة، والمرتجعات. كل خطوة بتتسجل مين عملها وإمتى، ومفيش حاجة بتتحذف.</p></div></div>
+    <div className="screen-heading"><div><h2>التصحيحات</h2><p className="billing-intro">الفواتير المتأخرة، وعكس دفعة اتسجلت غلط، والإشعارات الدائنة، والمرتجعات. كل خطوة بتتسجل مين عملها وإمتى، ومفيش حاجة بتتحذف.</p></div></div>
     <OverdueSection me={me} />
     <ReversalSection me={me} />
     <CreditNoteSection me={me} />

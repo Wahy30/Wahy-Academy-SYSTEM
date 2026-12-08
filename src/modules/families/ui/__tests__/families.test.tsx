@@ -9,7 +9,7 @@ import { cairoDateTimeInput } from '../../../../web/format';
 import type { Label } from '../../../../web/labels';
 import { Families } from '../Families';
 import { PanelHost } from '../../../../web/shell/ControlPanel';
-import { buildFamilyBody, familyDraft } from '../FamilyForm';
+import { buildFamilyBody, contactRowErrors, familyDraft } from '../FamilyForm';
 import { childChange, childDraft } from '../FamilyChildren';
 import { contactChange, contactDraft, removeContactChange } from '../FamilyContacts';
 import { answerChange } from '../FamilyQualification';
@@ -136,6 +136,21 @@ describe('families sales guards',()=>{
   it('rejects_duplicate_normalized_contacts_and_invalid_primary',()=>{
     const d=validDraft();expect(buildFamilyBody(me('sales'),{...d,contacts:[...d.contacts,{phone:'202-555-0101',relation:'other',has_whatsapp:''}]},labels,[])).toBeNull();
     expect(buildFamilyBody(me('sales'),{...d,primary:1},labels,[])).toBeNull();
+  });
+  // الرسالة الواحدة على أول رقم كانت بتخلي الموظف يصلّح رقم ويحفظ ويطلع له التاني.
+  it('contact_row_errors_point_at_each_bad_row',()=>{
+    expect(contactRowErrors([{phone,relation:'father',has_whatsapp:''}])).toEqual([undefined]);
+    expect(contactRowErrors([{phone:'1',relation:'father',has_whatsapp:''},{phone:'2',relation:'other',has_whatsapp:''}])).toEqual(['اكتب رقم تواصل صحيح.','اكتب رقم تواصل صحيح.']);
+    expect(contactRowErrors([{phone,relation:'father',has_whatsapp:''},{phone,relation:'other',has_whatsapp:''}])).toEqual([undefined,'الرقم متكرر. خلي كل رقم مرة واحدة.']);
+  });
+  it('shows_the_contact_error_on_every_bad_row_not_just_the_first',async()=>{
+    await render('sales');await click('إضافة أسرة');await click('إضافة رقم آخر');
+    await input('رقم التواصل 1','1');await input('رقم التواصل 2','2');
+    await act(async()=>host.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
+    const phones=[...host.querySelectorAll<HTMLInputElement>('input[type="tel"]')];
+    expect(phones).toHaveLength(2);
+    expect(phones.map(p=>p.getAttribute('aria-invalid'))).toEqual(['true','true']);
+    expect([...host.querySelectorAll('.wahy-form-field-error')].filter(e=>e.textContent==='اكتب رقم تواصل صحيح.')).toHaveLength(2);
   });
   it('does_not_open_out_of_scope_duplicate',async()=>{
     duplicate={exists:true,family_id:null,phone_e164:phone};

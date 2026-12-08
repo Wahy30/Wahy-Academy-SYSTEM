@@ -15,6 +15,21 @@ export function familyDraft(me: Me,f?: Family): FamilyDraft {
   return { parent_name:f?.parent_name??'',email:f?.email??'',country:f?.country??'',state_city:f?.state_city??'',language:f?.language??'',notes:f?.notes??'',source_key:f?.source_key??'',priority:f?.priority??'',next_step:f?.next_step??'',next_step_at:f?cairoDateTimeInput(f.next_step_at):'',assignee_id:f?.assignee_id??me.user.id,timezone:f?.timezone??'',timezone_mode:f?.timezone_source??'auto',out_of_market:f?.out_of_market??false,contacts:[blankPhone()],primary:0 };
 }
 const optional = (s: string) => s.trim() || null;
+/**
+ * رسالة الخطأ لكل رقم تواصل **على حدة** — نفس قواعد `familyIssues`، بس منسوبة للصف الغلط.
+ * الرسالة الواحدة على أول رقم كانت بتخلي الموظف يصلّح رقم ويحفظ ويطلع له التاني.
+ * التكرار بيتحط على الرقم المكرر (اللي جاي بعد الأول)، مش على الاتنين.
+ */
+export function contactRowErrors(contacts: readonly PhoneDraft[]): (string | undefined)[] {
+  const seen = new Set<string>();
+  return contacts.map(c => {
+    let normalized: string;
+    try { normalized = normalizedPhone(c.phone); } catch { return 'اكتب رقم تواصل صحيح.'; }
+    if (seen.has(normalized)) return 'الرقم متكرر. خلي كل رقم مرة واحدة.';
+    seen.add(normalized);
+    return undefined;
+  });
+}
 export function buildFamilyBody(me: Me,d: FamilyDraft,labels: FamilyLabels,staff: readonly Staff[],original?: Family,now = Date.now()): Record<string,unknown> | null {
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   if(!original||d.parent_name!==(original.parent_name??'')){try{normalizedText(d.parent_name,'parent_name',120,true);}catch{return null;}}
@@ -76,6 +91,8 @@ export function FamilyForm({ me, labels, original, busy, onSave, onCancel }: { m
   const removePhone=(i:number)=>{setDraft(d=>({...d,contacts:d.contacts.filter((_,j)=>j!==i),primary:d.primary===i?0:d.primary>i?d.primary-1:d.primary}));};
   // B8-15: الزرار شغال دايمًا؛ بعد الضغط بنطلع الناقص فعلًا، ونروح لأول خانة ناقصة.
   const issues=familyIssues(me,draft,labels,people,original),messageFor=(field:string)=>invalid?issues.find(i=>i.field===field)?.message:undefined;
+  // الخطأ على كل رقم فيه مشكلة، مش على أول رقم بس.
+  const rowErrors=invalid?contactRowErrors(draft.contacts):[];
   function submit(e: FormEvent) { e.preventDefault(); if(busy)return; if(issues.length){setInvalid(true);const first=issues[0]!.field;document.getElementById(first==='contacts'?'family-phone-0':'family-'+first)?.focus();return;} const body=buildFamilyBody(me,draft,labels,people,original); if(!body){setInvalid(true);return;} onSave(body); }
   return <form className="card sales-form" onSubmit={submit} autoComplete="off" noValidate>
     <h3>{original?'تعديل بيانات الأسرة':'إضافة أسرة'}</h3>
@@ -100,7 +117,7 @@ export function FamilyForm({ me, labels, original, busy, onSave, onCancel }: { m
     {staff.resource.status==='loading'&&<LoadingState/>}{staff.resource.status==='error'&&<ErrorState message={staff.resource.message} retry={staff.reload}/>}
     {!canLoadStaff(me)&&<p className="hint">تقدر تسند الأسرة لحسابك أو تسيب المسؤول الحالي بس.</p>}
     {!original&&<section><h4>أرقام التواصل</h4>{draft.contacts.map((c,i)=><div className="sales-fields sales-contact" key={i}>
-      <TextField id={'family-phone-'+i} label={'رقم التواصل '+(i+1)} required type="tel" dir="ltr" invalid={!!messageFor('contacts')} error={i===0?messageFor('contacts'):undefined} value={c.phone} onChange={v=>updatePhone(i,{phone:v})}/>
+      <TextField id={'family-phone-'+i} label={'رقم التواصل '+(i+1)} required type="tel" dir="ltr" invalid={!!rowErrors[i]} error={rowErrors[i]} value={c.phone} onChange={v=>updatePhone(i,{phone:v})}/>
       <LabelSelect label="العلاقة" allowEmpty={false} value={c.relation} options={RELATIONS.map(r=>({key:r,label:RELATION_LABELS[r]}))} onChange={v=>updatePhone(i,{relation:v})}/>
       <LabelSelect label="واتساب" emptyLabel="مش معروف" value={c.has_whatsapp} options={[{key:'yes',label:'نعم'},{key:'no',label:'لا'}]} onChange={v=>updatePhone(i,{has_whatsapp:v==='yes'?'yes':v==='no'?'no':''})}/>
       {draft.contacts.length>1&&<button type="button" className="link" onClick={()=>removePhone(i)}>حذف الرقم من النموذج</button>}</div>)}

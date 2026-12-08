@@ -122,8 +122,10 @@
   .screen-table-scroll:not(.no-cards) td.lv-more details > summary { cursor: pointer; color: var(--brand); font-size: .8rem; font-weight: 600; list-style: none; }
   .screen-table-scroll:not(.no-cards) td.lv-more details[open] > summary { margin-block-end: .25rem; }
 }
-/* القيمة المضمّنة (تاريخ/رقم/اسم لاتيني) ما تتكسرش جوه نفسها — التكسير كلمة في سطر بيخلي العمود الزمني أطول عمود في الجدول. */
-.screen-table-scroll td bdi { white-space: nowrap; }
+/* القيم اللي بتتكتب LTR (تاريخ · رقم · مرجع) ما تتكسرش جوه نفسها — التكسير كلمة في سطر بيخلي العمود الزمني أطول عمود في الجدول.
+   مضيّقة على `bdi[dir="ltr"]` بس (٧٦ موضع) ومش على `<bdi>` العادي (٢٦ موضع): الأسماء والإيميلات لازم تفضل قادرة تلفّ
+   بدل ما تفرض عرض على الجدول. */
+.screen-table-scroll td bdi[dir="ltr"] { white-space: nowrap; }
 
 .billing-scroll .screen-table-scroll { border: 0; box-shadow: none; border-radius: 0; }
 

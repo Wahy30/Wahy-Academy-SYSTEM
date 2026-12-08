@@ -166,6 +166,7 @@ describe('Phase F2 payroll accounting',()=>{
   it('reconciliation recognizes orphan payroll accrual, blocks close, and exact confirm binds the posted journal',async()=>{
     const id=await draft();await enable();
     const r=await postJournal(ctx(),{source_type:'payroll_accrual',source_id:id,posting_kind:'confirm',posting_date:day,currency:'USD',reversal_of:null,lines:[{account_id:'la_teacher_pay',category_version_id:'fv_teacher_pay_1',currency:'USD',debit:1000,credit:0,reverses_line_id:null},{account_id:'la_salary_payable',category_version_id:null,currency:'USD',debit:0,credit:1000,reverses_line_id:null}]});
-    expect(await issues()).toContainEqual({source_type:'payroll_accrual',source_id:id,issue:'orphan'});await rejected(()=>close('2026-01'));expect((await confirm(id)).journal_id).toBe(r.journal_id);expect(await issues()).toEqual([]);expect(await close('2026-01')).toMatchObject({locked:true});
+    // صفوف بنود المطابقة بقت بتحمل حقول إضافية (document_day/document_ref/journal_posting_date) — التأكيد جزئي مش بالشكل الكامل
+    expect(await issues()).toEqual(expect.arrayContaining([expect.objectContaining({source_type:'payroll_accrual',source_id:id,issue:'orphan'})]));await rejected(()=>close('2026-01'));expect((await confirm(id)).journal_id).toBe(r.journal_id);expect(await issues()).toEqual([]);expect(await close('2026-01')).toMatchObject({locked:true});
   });
 });

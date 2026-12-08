@@ -182,7 +182,8 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
         // تجاوز حد السياسة الأصغر (payment 16KB مثلًا) بيفضل 400 من readJson زي ما كان — مفيش تغيير في دلالات الأخطاء.
         const bodyKind:BodyKind=route.path==='/settings/academy/logo'?'image':route.path==='/meta/spend'?'meta':(route.path==='/imports'||route.path.startsWith('/imports/'))?'import':route.path.startsWith('/billing/')?'payment':'general';
         let bytes:Uint8Array|null;
-        try{bytes=await capBody(req,Math.max(MAX_REQUEST_BODY_BYTES,bodyKindMax(bodyKind)));}catch(e){if(e instanceof ApiError)throw e;throw new ApiError('validation',REASON_TEXT.client_out_of_date, 'client_out_of_date');}
+        // ٨ ديسمبر ٢٠٢٦: السقف الصلب (413) بقى يسمّي سببه في مسار JSON؛ مسار الصور سايب زي ما هو عن قصد.
+        try{bytes=await capBody(req,Math.max(MAX_REQUEST_BODY_BYTES,bodyKindMax(bodyKind)),bodyKind==='image'?undefined:'body_too_large');}catch(e){if(e instanceof ApiError)throw e;throw new ApiError('validation',REASON_TEXT.client_out_of_date, 'client_out_of_date');}
         const emptyLogout=allowEmpty&&bytes?.byteLength===0;
         if(media&&allowEmpty&&!emptyLogout)requireMedia(req,media);
         if(media==='application/json'&&req.body&&!emptyLogout){

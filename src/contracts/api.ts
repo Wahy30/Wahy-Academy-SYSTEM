@@ -60,6 +60,8 @@ export const API_ERROR_REASONS = [
   'link_invalid', 'link_expired', 'link_used', 'link_superseded', 'too_many_attempts',
   // 400 — تحقق
   'field_required', 'field_too_long', 'field_invalid_format', 'currency_mismatch', 'field_unknown', 'filter_unsupported', 'too_many_matches', 'phone_in_note', 'payment_not_found', 'wrong_password',
+  // ٨ ديسمبر ٢٠٢٦ (قرار المالك): حارس جسم الطلب كان بيرجّع نص واحد مجمّع لكل الحالات دي.
+  'body_too_large', 'body_empty', 'content_length_invalid', 'media_type_unsupported', 'body_not_json',
   // 7 ديسمبر 2026 (ميوس): توكن التحديث الناقص مالوش سبب خاص، فكان بيتقال «الصفحة مش متزامنة مع النظام» —
   // نص واجهة مش دقيق لمستدعي API. سبب مستقل بيسمّي الخانة والخطوة.
   'expected_updated_at_required',

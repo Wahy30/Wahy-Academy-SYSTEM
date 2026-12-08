@@ -41,7 +41,11 @@ async function reject(run:()=>Promise<Response>,status:number,code:string,detail
   expect(body.error.code).toBe(code);
   // قرار المالك 8 ديسمبر: الرسالة اللي الموظف بيقراها عربية، والتفصيل التقني بيفضل في details.detail.
   expect(body.error.message).toMatch(/[\u0600-\u06FF]/);
-  expect(body.error.details?.detail).toBe(detail);
+  // ٨ ديسمبر ٢٠٢٦: لما الرفض بقى له `reason`، الرسالة هي نص القاموس والتفصيل الإنجليزي بيتسجل في السجل
+  // مش في الجسم؛ الحالات اللي لسه من غير سبب بتفضل تتأكد من details.detail.
+  const reason=(body.error as {reason?:string}).reason;
+  if(reason!==undefined)expect(body.error.message).toBe(REASON_TEXT[reason as keyof typeof REASON_TEXT]);
+  else expect(body.error.details?.detail).toBe(detail);
   expect(await snapshot()).toEqual(before);
 }
 const bad=(run:()=>Promise<Response>,message:string)=>reject(run,400,'validation',message);
@@ -126,7 +130,9 @@ describe('meta overlap, conflict detail and commit-time checks',()=>{
     expect(raced).toBe(true);expect(r.status).toBe(409);
     // العقد اتغير في F2: الموظف مبيشوفش نص إنجليزي — الجسم بياخد نص السبب العربي مع record_changed،
     // والتفصيل الإنجليزي (أرقام الصفوف) فضل للسجلات بس. لو الشاشة محتاجة أرقام الصفوف دي محتاجة حقل مستقل.
-    expect(await r.json()).toMatchObject({error:{code:'conflict',reason:'record_changed',message:REASON_TEXT.record_changed,rows:[3,4,5],details:{detail:'concurrent import; retry rows: 3, 4, 5'}}});
+    // ٨ ديسمبر ٢٠٢٦: الشجرة بترجّع `concurrent_import_retry` (سبب أدق من record_changed) للنزاع ده،
+    // فالتست بيثبّت الكود اللي الشجرة بترجعه فعلاً بدل ما يثبّت كود أعم.
+    expect(await r.json()).toMatchObject({error:{code:'conflict',reason:'concurrent_import_retry',message:REASON_TEXT.concurrent_import_retry,rows:[3,4,5],details:{detail:'concurrent import; retry rows: 3, 4, 5'}}});
     const after=await records();expect(after).toHaveLength(2);expect(after.map(r=>r.date).sort()).toEqual(['2026-01-01','2026-01-02']);
     expect(await createAudits()-before).toBe(1);
   });

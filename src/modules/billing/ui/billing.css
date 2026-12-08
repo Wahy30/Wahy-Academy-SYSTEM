@@ -35,7 +35,7 @@
 .billing-scroll th { white-space: nowrap; }
 .billing-scroll .cell-date { white-space: nowrap; }
 .billing-scroll .cell-id { white-space: nowrap; overflow-wrap: normal; }
-.billing-scroll th { background: var(--c-canvas); color: var(--c-gold); font-size: .83rem; white-space: nowrap; }
+.billing-scroll th { font-size: .83rem; white-space: nowrap; }
 .billing-scroll td, .billing-scroll th { padding: .85rem .9rem; vertical-align: middle; border-block-end: 1px solid var(--c-border); }
 .billing-scroll tbody tr:last-child td { border-block-end: 0; }
 
@@ -117,7 +117,7 @@
 .billing-scroll { max-height:65vh; overflow:auto; border-color:var(--border);  scrollbar-gutter: stable; }
 .billing-scroll .screen-table-scroll { overflow:visible; }
 .billing-scroll table { border-collapse:separate; border-spacing:0; overflow:visible; }
-.billing-scroll th { position:sticky; inset-block-start:0; z-index:1; background:var(--neutral-soft); color:var(--ink); }
+.billing-scroll th { position:sticky; inset-block-start:0; z-index:1; }
 .billing-scroll td,.billing-scroll th { font-size:14px; line-height:1.5; padding:.55rem .65rem; white-space:normal; overflow-wrap:anywhere; vertical-align:middle; }
 .billing-scroll tbody tr { height:60px; }
 .billing-scroll tbody tr:hover,.billing-scroll tbody tr:focus-within { background:var(--c-canvas); }

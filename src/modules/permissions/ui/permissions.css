@@ -13,7 +13,9 @@
 .perm-cell { text-align: center; }
 .perm-cell.changed { background: var(--brand-soft); }
 .perm-check { display: inline-flex; margin: 0; }
-.perm-cell select { font-size: .68rem; padding: 0 .2rem; min-height: 24px; }
+/* ٨ ديسمبر ٢٠٢٦: الخط كان .68rem (١٠.٨٨px) و«صفوفه» كانت بتتقرا «مفيش» في مراجعة بصرية. .78rem = ١٢.٤٨px —
+   مقاس عند ١٤٤٠ وعند ٣٩٠: صفر تمرير أفقي جديد، صفر التفاف جديد، ارتفاع الصف زي ما هو (٦٧px). */
+.perm-cell select { font-size: .78rem; padding: 0 .2rem; min-height: 24px; }
 .perm-changed { display: inline-block; margin-inline-start: .3rem; font-size: .62rem; font-weight: 700; color: var(--brand); }
 /* شريط الأدوار: صف لكل دور وزرار إرجاع واحد. الإرجاع بيمس الدور كله، فمكانه هنا مش في رأس كل جدول
    (الزرار القديم في ١٨ جدول كان بيغيّر خانات برة الجدول اللي هو واقف فيه — قياس ٨ ديسمبر ٢٠٢٦). */

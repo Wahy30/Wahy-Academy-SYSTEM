@@ -1,6 +1,6 @@
 {
   "frozen_at": "local",
-  "max": 17,
+  "max": 13,
   "note": "قايمة متجمّدة لملفات الشاشات اللي لسه بتكتب <input> خام. بتنزل بس. الرقم جنب كل ملف هو عدد المدخلات الخام فيه، وبيتأكد منه السكربت.",
   "files": [
     {
@@ -13,15 +13,11 @@
     },
     {
       "path": "src/modules/billing/ui/Expenses.tsx",
-      "inputs": 3
+      "inputs": 2
     },
     {
       "path": "src/modules/billing/ui/LedgerAccounts.tsx",
       "inputs": 3
-    },
-    {
-      "path": "src/modules/billing/ui/LedgerTreasury.tsx",
-      "inputs": 10
     },
     {
       "path": "src/modules/billing/ui/Payroll.tsx",
@@ -56,20 +52,8 @@
       "inputs": 4
     },
     {
-      "path": "src/modules/meta/ui/MetaCapi.tsx",
-      "inputs": 7
-    },
-    {
       "path": "src/modules/meta/ui/MetaConnection.tsx",
       "inputs": 2
-    },
-    {
-      "path": "src/modules/permissions/ui/Permissions.tsx",
-      "inputs": 1
-    },
-    {
-      "path": "src/modules/teachers/ui/TeacherForm.tsx",
-      "inputs": 5
     }
   ]
 }

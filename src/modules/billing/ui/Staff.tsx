@@ -12,6 +12,7 @@ import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { createStaffMember, loadDepartments, loadStaff, reviseStaffMember, type StaffMemberBody, type StaffMemberView } from './staff-client';
 import { DateField } from '../../../web/components';
 import { ScreenContainer } from '../../../web/ViewContainer';
+import { CheckField } from '../../../web/form';
 
 type Draft = { name: string; job: string; phone: string; hire: string; active: boolean };
 const empty: Draft = { name: '', job: '', phone: '', hire: '', active: true };
@@ -41,7 +42,7 @@ function StaffForm({ title, member, canEdit, busy, onSave, onCancel }: { title: 
         <label>الوظيفة<input value={d.job} maxLength={80} onChange={(e) => setD((s) => ({ ...s, job: e.target.value }))} /></label>
         <label>التليفون<input dir="ltr" value={d.phone} maxLength={32} onChange={(e) => setD((s) => ({ ...s, phone: e.target.value }))} /></label>
         <DateField label="تاريخ التعيين" value={d.hire} onChange={(v) => setD((s) => ({ ...s, hire: v }))} />
-        <label className="billing-check"><input type="checkbox" checked={d.active} onChange={(e) => setD((s) => ({ ...s, active: e.target.checked }))} /> شغال</label>
+        <CheckField ariaLabel="شغال" checked={d.active} onChange={(v) => setD((s) => ({ ...s, active: v }))} label="شغال" />
       </div>
       {reason && <DisabledReason id="staff-reason">{reason}</DisabledReason>}
       <div className="billing-form-footer">

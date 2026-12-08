@@ -5,6 +5,8 @@ import { Expenses } from '../../modules/billing/ui/Expenses';
 import { PanelHost } from '../shell/ControlPanel';
 import { adGrant,expenseGrant,categories,accounts,execute,readExpense,parseSpendMinor,validDay,drafts,expenseDocuments,emptyExpenseFilters,type ExpenseFacts } from '../../modules/billing/ui/expense-client';
 import { moneyText } from '../../modules/billing/ui/money';
+import { ERROR_CODE_TEXT } from '../../shared/error-text';
+import { EXPENSE_RECORD_CONFLICT } from '../../modules/billing/ui/expense-client';
 import { canOpenPage } from '../access';
 import { ROLE_GRANTS } from '../../contracts/permissions';
 import type { Me,Role } from '../api';
@@ -247,7 +249,9 @@ describe('expense screen, proposed endpoints only',()=>{
   const posts=fetch.mock.calls.filter(([,i])=>i?.method==='POST');expect(posts).toHaveLength(2);expect(posts[0]?.[1]?.body).toBe(posts[1]?.[1]?.body);expect(host.querySelector('.wahy-form-state.active')?.textContent).toBe('مسودة');
  });
  it.each([400,409] as const)('does not report success for input or period/version conflict (%s)',async status=>{
-  const fetch=vi.fn(async(url:string,init?:RequestInit)=>url.endsWith('expense-categories')?response(catalog):init?.method==='POST'?failure(status,status===400?'validation':'conflict'):response(read()));vi.stubGlobal('fetch',fetch);await render();await prepareExpense();await click('حفظ المسودة');expect(host.textContent).toContain(status===400?'فيه بيانات ناقصة أو مش صح. راجع الخانات المعلّمة.':'تعارض في السجل');expect(host.textContent).not.toContain('مصروف مؤكد');expect(host.textContent).not.toContain('FICTIONAL_PRIVATE_ERROR');
+  const fetch=vi.fn(async(url:string,init?:RequestInit)=>url.endsWith('expense-categories')?response(catalog):init?.method==='POST'?failure(status,status===400?'validation':'conflict'):response(read()));vi.stubGlobal('fetch',fetch);await render();await prepareExpense();await click('حفظ المسودة');/* 409 في المصروفات بياخد نص EXPENSE_RECORD_CONFLICT (مكتوب بإيد في expense-client.ts:43) مش نص السجل —
+      فالتست بيتحقق من الثابت نفسه بدل ما يطابق جملة بالحظ. */
+  expect(host.textContent).toContain(status===400?ERROR_CODE_TEXT.validation:EXPENSE_RECORD_CONFLICT);expect(host.textContent).not.toContain('مصروف مؤكد');expect(host.textContent).not.toContain('FICTIONAL_PRIVATE_ERROR');
  });
  it('renders exact neutral Arabic for unknown 409 without leaking raw server detail',async()=>{
   const raw='FICTIONAL_PRIVATE_UNKNOWN_409',fetch=vi.fn(async(url:string,init?:RequestInit)=>url.endsWith('expense-categories')?response(catalog):init?.method==='POST'?response({error:{code:'conflict',message:raw}},409):response(read()));vi.stubGlobal('fetch',fetch);await render();await prepareExpense();await click('حفظ المسودة');expect(host.textContent).toContain('معرفتش أكمّل العملية بسبب تعارض في السجل. حمّل البيانات تاني وحاول.');expect(host.textContent).not.toContain(raw);expect(host.textContent).not.toContain('مصروف مؤكد');expect(fetch.mock.calls.filter(([,i])=>i?.method==='POST')).toHaveLength(1);

@@ -1,3 +1,4 @@
+import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
 import './billing.css';
 import { useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
@@ -185,7 +186,7 @@ function PeriodClose({ me }: { me: Me }) {
       {c.locked&&<p className="hint">حالة الدفاتر دلوقتي: <strong>{c.issue_count}</strong> {c.issue_count===1?'مشكلة':'مشاكل'} في كل الفترات — رقم متغيّر، مش رقم الإقفال.</p>}
       {/* قرار الأب ٧ ديسمبر ٢٠٢٦: رقم الفترة المقفولة مجمّد عند الإقفال ومش بيتحسب من جديد عند الفتح — بنقول آخر إعادة حساب إمتى. */}
       <p className="hint">{c.frozen ? 'الرقم مجمّد عند الإقفال. ' : ''}آخر إعادة حساب: <bdi dir="ltr">{(c.recomputed_at ?? '').slice(0,16).replace('T',' ') || 'مش مسجّل'}</bdi></p>
-      {canAccept && <div className="screen-actions"><button type="button" className="billing-secondary" disabled={recomputeBusy} onClick={() => void recomputeNow()}>إعادة حساب البنود</button></div>}
+      {canAccept && <div className="screen-actions"><ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label="إعادة حساب البنود" action={{ visible: true, allowed: !(recomputeBusy) }} onClick={() => void recomputeNow()} /></div>}
       {/* تقرير الفروق (قرار 7 ديسمبر 2026): العدّاد لوحده كان بيقول «فيه مشاكل» ومحدش يعرف هي إيه.
           كل سطر بيقول المصدر والمشكلة والمستند، والمستند بيتقرا من مساره — الصرف الإعلاني بيفتح صفه هنا. */}
       {c.issues.length>0 && <div className="billing-panel-inner">
@@ -207,7 +208,7 @@ function PeriodClose({ me }: { me: Me }) {
           <TextField label="سبب القبول" id="accept-issue-reason" value={acceptReason} maxLength={300} onChange={setAcceptReason} />
           <div style={{ minHeight: '2.4em' }}>{!acceptReady && <DisabledReason id="accept-issue-reason-why" tone="warn">{acceptProblem}</DisabledReason>}</div>
           <div className="billing-form-footer">
-            <button type="button" disabled={acceptBusy || !acceptReady} onClick={() => { if (!acceptReady) { document.getElementById('accept-issue-reason')?.focus(); return; } void acceptRow(accepting); }} {...reasonAttrs(acceptReady ? null : 'سبب القبول مطلوب', 'accept-issue-reason-why')}>تأكيد القبول</button>
+            <ActionButton shape="legacy" reasonVisible={false} label="تأكيد القبول" action={{ visible: true, allowed: !(acceptBusy || !acceptReady) }} onClick={() => { if (!acceptReady) { document.getElementById('accept-issue-reason')?.focus(); return; } void acceptRow(accepting); }} />
             <button type="button" className="billing-secondary" disabled={acceptBusy} onClick={() => { setAccepting(null); setAcceptReason(''); }}>إلغاء</button>
           </div>
         </div>}
@@ -238,7 +239,7 @@ function PeriodClose({ me }: { me: Me }) {
         <div className="billing-form-footer">{/* B8-09 (قاعدة 5 ديسمبر): السبب الناقص مانع يقدر المستخدم يصلحه، فالزرار شغال والضغط بيودّي على الخانة. */}
           <button type="button" className="billing-secondary" disabled={busy} onClick={() => { if (reason.trim().length < 3) { document.getElementById('reopen-reason-input')?.focus(); return; } setConfirm('reopen'); }} {...reasonAttrs(reason.trim().length < 3 ? 'اكتب سبب فتح الشهر، 3 حروف على الأقل. السبب هيتسجل باسمك.' : null, 'reopen-reason')}>فتح الشهر</button></div>
       </>}
-      {confirm && <p role="group" aria-label="تأكيد"><strong>{confirm === 'close' ? 'تأكيد إقفال ' : 'تأكيد فتح '}{c.period}؟</strong> {confirm === 'reopen' && <span>فتح الشهر بيسمح بتعديل قيود اتقفلت. تكمل؟</span>} <button type="button" className="primary-action" disabled={busy} onClick={() => void apply(c, confirm)}>أيوه</button> <button type="button" className="billing-secondary" disabled={busy} onClick={() => setConfirm(null)}>لأ</button></p>}
+      {confirm && <p role="group" aria-label="تأكيد"><strong>{confirm === 'close' ? 'تأكيد إقفال ' : 'تأكيد فتح '}{c.period}؟</strong> {confirm === 'reopen' && <span>فتح الشهر بيسمح بتعديل قيود اتقفلت. تكمل؟</span>} <ActionButton shape="legacy" reasonVisible={false} className="primary-action" label="أيوه" action={{ visible: true, allowed: !(busy) }} onClick={() => void apply(c, confirm)} /> <button type="button" className="billing-secondary" disabled={busy} onClick={() => setConfirm(null)}>لأ</button></p>}
     </>}</Result>}
   </section>;
 }

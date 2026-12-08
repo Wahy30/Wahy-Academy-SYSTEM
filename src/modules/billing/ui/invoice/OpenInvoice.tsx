@@ -1,3 +1,4 @@
+import { ActionButton, LOCAL_ACTION } from '../../../../web/actions/ActionButton';
 import { useEffect, useRef, useState } from 'react';
 import { Dialog } from '../../../../web/dialog';
 import { objectUrlLease } from '../../../../web/documents/download';
@@ -32,6 +33,6 @@ export function OpenInvoice({me,id,onClose,onEditDraft}:{me:Me;id:string;onClose
     {file&&<img className="open-invoice-image" src={file.url} alt="معاينة صورة الفاتورة" style={{maxWidth:'100%'}}/>}
     {note&&<p role="status">{note}</p>}
     {!file&&draft===null&&<button type="button" className="billing-secondary" disabled={busy} onClick={()=>setRetry(r=>r+1)}>حاول تاني</button>}
-    <div className="screen-actions">{draft!==null&&draftFam&&onEditDraft&&me?.user&&canOpenPage(me,'issueInvoice')?<button type="button" className="primary-action" onClick={()=>onEditDraft(draftFam,id)}>فتح شاشة إصدار الفاتورة</button>:null}{draft===null&&<button type="button" className="primary-action" disabled={!file} onClick={saveShare}>حفظ ومشاركة الصورة</button>}{draft===null&&<button type="button" className="billing-secondary" disabled={!file} onClick={savePdf}>حفظ أو مشاركة نسخة للطباعة</button>}{note.startsWith('تعذر فتح')&&<button type="button" className="link" onClick={()=>setRetry(n=>n+1)}>إعادة المحاولة</button>}<button type="button" className="link" onClick={onClose}>إغلاق</button></div>
+    <div className="screen-actions">{draft!==null&&draftFam&&onEditDraft&&me?.user&&canOpenPage(me,'issueInvoice')?<button type="button" className="primary-action" onClick={()=>onEditDraft(draftFam,id)}>فتح شاشة إصدار الفاتورة</button>:null}{draft===null&&<ActionButton shape="legacy" reasonVisible={false} className="primary-action" label="حفظ ومشاركة الصورة" action={{ visible: true, allowed: !(!file) }} onClick={saveShare} />}{draft===null&&<ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label="حفظ أو مشاركة نسخة للطباعة" action={{ visible: true, allowed: !(!file) }} onClick={savePdf} />}{note.startsWith('تعذر فتح')&&<button type="button" className="link" onClick={()=>setRetry(n=>n+1)}>إعادة المحاولة</button>}<button type="button" className="link" onClick={onClose}>إغلاق</button></div>
   </Dialog>;
 }

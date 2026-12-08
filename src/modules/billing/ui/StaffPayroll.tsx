@@ -1,6 +1,7 @@
 // م230/F4: شاشة مرتبات العاملين — قايمة، تفاصيل، اعتماد، عكس، وتسجيل صرف.
 // البوابات زي السيرفر بالحرف (PR قراءة / PS اعتماد وعكس للمالك / PP صرف للمالك والأدمن).
 // المحاسب بيقرأ بس: مفيش أي زرار إجراء في الشاشة، وفيه سطر بيقول مين بيعمل الإجراء.
+import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
 import './billing.css';
 import { useState } from 'react';
 import { errorText, type Me } from '../../../web/api';
@@ -42,7 +43,7 @@ function Actions({ me, d, onDone }: { me: Me; d: StaffPayrollDetail; onDone: () 
       {settle && review !== 'confirm' && <button type="button" className="primary-action" disabled={busy} onClick={() => setReview('confirm')}>مراجعة الاعتماد</button>}
       {settle && review === 'confirm' && <div className="payroll-review"><h4>تأكيد اعتماد استحقاق العامل</h4>
         <p className="hint">الاعتماد بيرحّل قيد استحقاق في دفتر الحسابات على تاريخ نهاية الفترة. مينفعش يتراجع بعد كده غير بعكس.</p>
-        <div className="screen-actions"><button type="button" className="primary-action" disabled={busy} onClick={() => void act(() => confirmStaffPayroll(me, d, signal()), 'اتعمد الاستحقاق واترحّل القيد.')}>اعتماد الاستحقاق</button><button type="button" className="billing-secondary" disabled={busy} onClick={() => setReview(null)}>رجوع</button></div></div>}
+        <div className="screen-actions"><ActionButton shape="legacy" reasonVisible={false} className="primary-action" label="اعتماد الاستحقاق" action={{ visible: true, allowed: !(busy) }} onClick={() => void act(() => confirmStaffPayroll(me, d, signal()), 'اتعمد الاستحقاق واترحّل القيد.')} /><button type="button" className="billing-secondary" disabled={busy} onClick={() => setReview(null)}>رجوع</button></div></div>}
     </>}
     {d.status === 'confirmed' && <>
       {!settle && <><button type="button" className="billing-secondary" disabled {...reasonAttrs(SETTLE_OWNER_ONLY, 'staff-payroll-settle-reason')}>عكس الاعتماد</button><DisabledReason id="staff-payroll-settle-reason">{SETTLE_OWNER_ONLY}</DisabledReason></>}
@@ -50,7 +51,7 @@ function Actions({ me, d, onDone }: { me: Me; d: StaffPayrollDetail; onDone: () 
       {settle && review === 'void' && <div className="payroll-review"><h4>تأكيد عكس اعتماد الاستحقاق</h4>
         <LabelSelect label="سبب العكس" allowEmpty={false} value={reason} disabled={busy} onChange={v => setReason(v as VoidReason)} options={voidReasons.map(([key, label]) => ({key,label}))}/>
         <p className="hint">العكس مسموح لاستحقاق لسه عليه صرف صفر. لو فيه صرف مسجّل، اعكس الصرف الأول.</p>
-        <div className="screen-actions"><button type="button" className="primary-action" disabled={busy || !reason} onClick={() => void act(() => voidStaffPayroll(me, d, reason, signal()), 'اتعمل عكس الاعتماد.')}>عكس الاعتماد</button><button type="button" className="billing-secondary" disabled={busy} onClick={() => setReview(null)}>رجوع</button></div></div>}
+        <div className="screen-actions"><ActionButton shape="legacy" reasonVisible={false} className="primary-action" label="عكس الاعتماد" action={{ visible: true, allowed: !(busy || !reason) }} onClick={() => void act(() => voidStaffPayroll(me, d, reason, signal()), 'اتعمل عكس الاعتماد.')} /><button type="button" className="billing-secondary" disabled={busy} onClick={() => setReview(null)}>رجوع</button></div></div>}
       {pay && d.outstanding > 0 && <form className="billing-panel" onSubmit={(e) => { e.preventDefault(); void act(() => payStaffPayroll(me, d, { amount, payment_date: date }, signal()), 'اتسجّل الصرف.'); }}>
         <fieldset disabled={busy}><legend>تسجيل صرف</legend>
           <div className="billing-fields">

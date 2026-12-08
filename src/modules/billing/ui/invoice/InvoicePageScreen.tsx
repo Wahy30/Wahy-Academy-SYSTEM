@@ -224,13 +224,13 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
         <button type="submit" className="billing-secondary" disabled={busy} title={busy?'الطلب شغّال…':undefined}>حفظ المسودة</button>
         <button type="button" className="link" onClick={() => setCnOpen(false)}>تراجع</button>
       </form>}
-      {returnOpen && <div className="screen-actions" role="group" aria-label="إرجاع الفاتورة لمسودة"><TextField label="سبب الإرجاع" value={reason} onChange={setReason} /><button type="button" className="billing-danger" disabled={reason.trim().length < 3 || busy} title={busy?'الطلب شغّال…':reason.trim().length<3?'اكتب سبب الإرجاع (٣ حروف على الأقل).':undefined} onClick={() => void act(async () => { const r = await returnToDraft(me, id, reason.trim()); if (onEditDraft) onEditDraft(doc!.family_id, r.draft_id); return r; }, 'الفاتورة رجعت لمسودة.').then(() => { setReturnOpen(false); setReason(''); })}>تأكيد الإرجاع لمسودة</button><button type="button" className="link" onClick={() => setReturnOpen(false)}>تراجع</button></div>}
+      {returnOpen && <div className="screen-actions" role="group" aria-label="إرجاع الفاتورة لمسودة"><TextField label="سبب الإرجاع" value={reason} onChange={setReason} /><ActionButton shape="legacy" reasonVisible={false} className="billing-danger" title={busy?'الطلب شغّال…':reason.trim().length<3?'اكتب سبب الإرجاع (٣ حروف على الأقل).':undefined} label="تأكيد الإرجاع لمسودة" action={{ visible: true, allowed: !(reason.trim().length < 3 || busy) }} onClick={() => void act(async () => { const r = await returnToDraft(me, id, reason.trim()); if (onEditDraft) onEditDraft(doc!.family_id, r.draft_id); return r; }, 'الفاتورة رجعت لمسودة.').then(() => { setReturnOpen(false); setReason(''); })} /><button type="button" className="link" onClick={() => setReturnOpen(false)}>تراجع</button></div>}
       {deleteOpen && isDraft && <div className="screen-actions" role="group" aria-label="إخفاء المسودة">
         <FormNotices items={[{ key: 'hide-draft', tone: 'neutral', content: 'الإخفاء بيشيل المسودة من القايمة ومش هتظهر تاني. لو عايز يفضل أثرها ظاهر في السجل، استخدم «إلغاء المسودة». في الحالتين بيسيب صف تدقيق باسم اللي عملها والوقت.' }]} />
-        <button type="button" className="billing-danger" disabled={busy} onClick={() => void act(async () => {
+        <ActionButton shape="legacy" reasonVisible={false} className="billing-danger" label="تأكيد الإخفاء" action={{ visible: true, allowed: !(busy) }} onClick={() => void act(async () => {
           const r = await api<{ deleted?: unknown }>('DELETE', '/billing/invoice-drafts/' + (data as { draft: DraftDoc }).draft.id);
           return r;
-        }, 'المسودة اختفت من القايمة.').then(() => { setDeleteOpen(false); onClose(); })}>تأكيد الإخفاء</button>
+        }, 'المسودة اختفت من القايمة.').then(() => { setDeleteOpen(false); onClose(); })} />
         <button type="button" className="link" onClick={() => setDeleteOpen(false)}>تراجع</button>
       </div>}
       <div className="invoice-title-wrap">

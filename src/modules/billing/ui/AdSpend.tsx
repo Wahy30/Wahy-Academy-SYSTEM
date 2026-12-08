@@ -1,5 +1,6 @@
 // Phase G: شاشة الصرف الإعلاني — قايمة المستندات، ومستند واحد بترحيله وتأجيله (مالك بس).
 // المبيعات مستثناة في السياسة (contracts/ad-spend-access)، فالصفحة مش متاحة لهم حتى بالرابط المباشر.
+import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
 import './billing.css';
 import { useState } from 'react';
 import { errorText, type Me } from '../../../web/api';
@@ -110,13 +111,13 @@ function AdSpendDetail({ me, id, write, onBack }: { me: Me; id: string; write: b
         <div><dt>القيد المحاسبي</dt><dd>{r.journal ? <><span data-journal-id={r.journal.id}>قيد يوم {formatDate(r.journal.posting_date)}</span><div className="hint">{journalStatus[r.journal.status] ?? 'حالة مش معروفة'} · {r.journal.currency}</div></> : 'مفيش قيد — المستند لسه مش مترحّل.'}</dd></div>
       </dl>
       {write && !r.journal_id && !r.period_locked && <div className="screen-actions">
-        <button type="button" className="primary-action" disabled={busy} onClick={() => void act(() => postAdSpendEntry(me, r.id, signal()), 'اترحّل المستند على الدفتر.')}>ترحيل</button>
+        <ActionButton shape="legacy" reasonVisible={false} className="primary-action" label="ترحيل" action={{ visible: true, allowed: !(busy) }} onClick={() => void act(() => postAdSpendEntry(me, r.id, signal()), 'اترحّل المستند على الدفتر.')} />
       </div>}
       {write && !r.journal_id && r.period_locked && <>
         <p className="hint" role="note">شهر الصرف مقفول في الحسابات، فالترحيل العادي مش متاح. التأجيل بيرحّل في أول شهر مفتوح وبيحفظ يوم الصرف الأصلي.</p>
         <div className="screen-actions">
           <LabelSelect label="سبب التأجيل" allowEmpty={false} value={chosen} onChange={setReason} disabled={codes.length === 0} options={codes.map((c) => ({key:c.code,label:c.label}))}/>
-          <button type="button" className="billing-secondary" disabled={busy || !chosen} {...reasonAttrs(!chosen ? 'مفيش سبب تأجيل متاح من السيرفر دلوقتي. حمّل الصفحة تاني.' : null, 'ad-spend-defer-reason')} onClick={() => void act(() => deferAdSpendEntry(me, r.id, chosen, signal()), 'اترحّل المستند ترحيل مؤجل بيوم الصرف الأصلي محفوظ.')}>ترحيل مؤجل</button>
+          <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label="ترحيل مؤجل" action={{ visible: true, allowed: !(busy || !chosen) }} onClick={() => void act(() => deferAdSpendEntry(me, r.id, chosen, signal()), 'اترحّل المستند ترحيل مؤجل بيوم الصرف الأصلي محفوظ.')} />
           {!chosen && <DisabledReason id="ad-spend-defer-reason">مفيش سبب تأجيل متاح من السيرفر دلوقتي. حمّل الصفحة تاني.</DisabledReason>}
         </div>
       </>}

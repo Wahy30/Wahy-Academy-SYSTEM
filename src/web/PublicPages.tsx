@@ -1,5 +1,6 @@
 // المرحلة 4: صفحات عامة لولي الأمر (من غير حساب موظف): إلغاء إيميلات المتابعة، وبوابة ولي الأمر.
 // اللغة الافتراضية عربي (إلا لو المتصفح إنجليزي أو اختيار محفوظ يقول غير كده) — القارئ الأول هو ولي الأمر. التوكن بيتشال من شريط العنوان أول ما الصفحة تفتح.
+import { ActionButton, LOCAL_ACTION } from './actions/ActionButton';
 import { useEffect, useState } from 'react';
 import { addDays } from '../shared/time';
 import { clearLogoutPending, hasLogoutPending, markLogoutPending } from './logout-pending';
@@ -213,17 +214,17 @@ export function Portal() {
     {state === 'off' && <p>{t.off}</p>}
     {state === 'enter' && <>
       <p>{t.enterHint}</p>
-      <button type="button" onClick={() => void enter()}>{t.enter}</button>
+      <ActionButton shape="legacy" reasonVisible={false} label={t.enter} action={LOCAL_ACTION} onClick={() => void enter()} />
     </>}
     {state === 'error' && <p role="alert">{t.error}</p>}
     {state === 'retry' && <>
       <p role="alert">{verifyMsg ?? t.error}</p>
-      <button type="button" onClick={() => void enter()}>{t.retry}</button>
+      <ActionButton shape="legacy" reasonVisible={false} label={t.retry} action={LOCAL_ACTION} onClick={() => void enter()} />
     </>}
     {state === 'logoutpending' && <>
       <p role="alert">{t.outFail}</p>
-      <button type="button" onClick={() => { setState('loading'); void boot(); }}>{t.retry}</button>
-      <button type="button" onClick={() => { clearLogoutPending('portal'); setState('loading'); void boot(); }}>{t.stay}</button></>}
+      <ActionButton shape="legacy" reasonVisible={false} label={t.retry} action={LOCAL_ACTION} onClick={() => { setState('loading'); void boot(); }} />
+      <ActionButton shape="legacy" reasonVisible={false} label={t.stay} action={LOCAL_ACTION} onClick={() => { clearLogoutPending('portal'); setState('loading'); void boot(); }} /></>}
     {(state === 'signin' || state === 'badlink' || state === 'sent' || state === 'unregistered' || state === 'limited' || state === 'cooldown') && <form noValidate onSubmit={(e) => { e.preventDefault(); if (sendLocked) return; void ask(); }}>
       {state === 'signin' && <p>{t.signin}</p>}
       {emailField}
@@ -241,7 +242,7 @@ export function Portal() {
       <section><h2>{t.invoices}</h2>{view.invoices.length ? <ul>{view.invoices.map((i, k) => <li key={k}>{t.from} <bdi>{day(i.period_start)}</bdi> {t.to} <bdi>{day(addDays(i.period_end, -1))}</bdi> · {t.total} <bdi dir="ltr">{moneyText(i.total, i.currency)}</bdi> · {t.paid} <bdi dir="ltr">{moneyText(i.total - i.balance, i.currency)}</bdi> · {t.remaining} <bdi dir="ltr">{moneyText(i.balance, i.currency)}</bdi>{i.due_date ? <> · {t.due} <bdi>{day(i.due_date)}</bdi></> : null}{i.pay_url && <> · <a href={i.pay_url} target="_blank" rel="noreferrer noopener">{t.pay}</a></>}</li>)}</ul> : <p>{t.noInv}</p>}</section>
       <section><h2>{t.reports}</h2>{view.reports.length ? <ul>{view.reports.map((r, k) => <li key={k}><bdi>{monthName(r.month, t.locale)}</bdi> · <bdi>{r.child}</bdi>{r.memorized_from ? <> · {t.memFrom} <bdi>{r.memorized_from}</bdi>{r.memorized_to ? <> {t.memTo} <bdi>{r.memorized_to}</bdi></> : null}</> : null}{r.rating ? <> · {t.rating} <bdi dir="ltr">{r.rating}/5</bdi></> : null}{r.surah_completed ? ` · ${t.surah}` : ''}</li>)}</ul> : <p>{t.noRep}</p>}</section>
       {logoutFailed && <p role="alert">{t.outFail}</p>}
-      <button type="button" disabled={logoutBusy} onClick={() => void out()}>{t.out}</button>
+      <ActionButton shape="legacy" reasonVisible={false} label={t.out} action={{ visible: true, allowed: !(logoutBusy) }} onClick={() => void out()} />
     </>}
   </Shell>;
 }

@@ -1,5 +1,6 @@
 // صفحة كتابة تقرير التقدم — صفحة كاملة مش لوحة تحت القايمة (قرار 06/12/2026).
 // فورم منظم: الأرقام (حضور الحصص) بتيجي من النظام ومش بتتكتب هنا، و«نقاط تحتاج دعم» و«خطة الشهر الجاي» إجباريين للاعتماد.
+import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, type Me } from '../../../web/api';
 import { can } from '../../../web/access';
@@ -132,8 +133,7 @@ export function ProgressReportPage({ me, reportId, sub, month, onBack }: { me: M
             {...reasonAttrs(!reason.trim() ? 'اكتب سبب التصحيح الأول عشان النسخة الجديدة تبقى موثّقة.' : null, 'report-correction-reason')}
             onClick={() => void act('POST', '/progress-reports/' + encodeURIComponent(r.id) + '/correct', { correction_reason: reason.trim() }, 'اتعملت نسخة مصححة (مسودة).')}>نسخة مصححة</button>}
           {r.content_state === 'approved' && !reason.trim() && <DisabledReason id="report-correction-reason">اكتب سبب التصحيح الأول عشان النسخة الجديدة تبقى موثّقة.</DisabledReason>}
-          {r.content_state === 'approved' && r.send_state !== 'sent' && can(me, 'progressReports.review') && <button type="button" className="link" disabled={busy}
-            onClick={async () => { if (await confirm.ask({ title: 'إرسال التقرير لولي الأمر؟', body: <p>التقرير هيتبعت لولي أمر <NameText>{childName}</NameText> عن شهر {r.month}.</p>, confirmLabel: 'إرسال' })) void act('POST', '/progress-reports/' + encodeURIComponent(r.id) + '/send', { expected_updated_at: r.updated_at }, 'اتبعت (أو اتسجل فشل الإرسال بسببه).'); }}>إرسال لولي الأمر</button>}
+          {r.content_state === 'approved' && r.send_state !== 'sent' && can(me, 'progressReports.review') && <ActionButton shape="legacy" reasonVisible={false} className="link" label="إرسال لولي الأمر" action={{ visible: true, allowed: !(busy) }} onClick={async () => { if (await confirm.ask({ title: 'إرسال التقرير لولي الأمر؟', body: <p>التقرير هيتبعت لولي أمر <NameText>{childName}</NameText> عن شهر {r.month}.</p>, confirmLabel: 'إرسال' })) void act('POST', '/progress-reports/' + encodeURIComponent(r.id) + '/send', { expected_updated_at: r.updated_at }, 'اتبعت (أو اتسجل فشل الإرسال بسببه).'); }} />}
           {!canApprove(me, r) && r.content_state === 'draft' && <p className="hint">الاعتماد عند المشرف الأكاديمي (المالك أو الأدمن)، ومش اللي كتب التقرير.</p>}
         </div>
       </section>}

@@ -1,3 +1,4 @@
+import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
 import './billing.css';
 import { useEffect, useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
@@ -31,7 +32,7 @@ export function PortalPreview({ me }: { me: Me }) {
     <p className="hint">بتفتح البوابة كأنك ولي أمر لأسرة وهمية (example.com / example.test). مفيش إيميل بيتبعت ومفتاح البوابة مبيتغيرش. الجلسة ساعتين. تقدر تختار أسرة معينة للتجربة.</p>
     {err && <FormNotices items={[{ key: 'err', tone: 'neutral', role: 'alert', content: err }]} />}
     <LabelSelect label="أسرة التجربة" emptyLabel="أنسب أسرة تلقائيًا (عليها فواتير)" value={pick} onChange={setPick} options={list.map(f => ({key:f.id,label:(f.name ?? 'أسرة تجريبية') + ' · ' + f.invoices + ' فاتورة'}))}/>
-    <button type="button" className="primary-action" disabled={busy} onClick={() => void open()}>افتح معاينة البوابة</button>
+    <ActionButton shape="legacy" reasonVisible={false} className="primary-action" label="افتح معاينة البوابة" action={{ visible: true, allowed: !(busy) }} onClick={() => void open()} />
   </section>;
 }
 /** Plain-language names for the ledger source codes; unknown codes show as the code itself. */
@@ -62,7 +63,7 @@ function LedgerSources({ me }: { me: Me }) {
       {/* الاسم العربي بس؛ الكود الإنجليزي معرّف داخلي وممنوع يظهر (دفعة التعريب، بند ٣). */}
       <span>{SOURCE_LABELS[src.code] ?? 'مصدر مش معروف'}: <strong>{src.active ? 'نشط' : 'مقفول'}</strong></span>{' '}
       {pending?.code === src.code
-        ? <><button type="button" className="primary-action" disabled={busy} onClick={() => void apply(src)}>{src.active ? 'أيوه، اقفله' : 'أيوه، شغّله'}</button> <button type="button" className="billing-secondary" disabled={busy} onClick={() => setPending(null)}>رجوع</button></>
+        ? <><ActionButton shape="legacy" reasonVisible={false} className="primary-action" label={src.active ? 'أيوه، اقفله' : 'أيوه، شغّله'} action={{ visible: true, allowed: !(busy) }} onClick={() => void apply(src)} /> <button type="button" className="billing-secondary" disabled={busy} onClick={() => setPending(null)}>رجوع</button></>
         : <button type="button" className="billing-secondary" disabled={busy} onClick={() => { setNotice(null); setPending(src); }}>{src.active ? 'إقفال' : 'تشغيل'}</button>}
     </li>)}</ul>}</Result>
   </section>;

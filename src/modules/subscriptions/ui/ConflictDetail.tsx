@@ -1,3 +1,4 @@
+import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
 import { registeredText, type UiErrorCode } from '../../../shared/error-text';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorText, FORBIDDEN_TEXT, HttpError, type Me } from '../../../web/api';
@@ -66,5 +67,5 @@ export function ConflictDetail({me,conflict:c,onBack,onSaved}:{me:Me;conflict:Le
     {allowed&&!kind&&<div className="screen-actions">{resolutionActions.map(([k,label])=><button type="button" key={k} disabled={mutation.locked} onClick={()=>setKind(k)}>{label}</button>)}</div>}
     {allowed&&kind&&<ConflictResolutionForm key={kind} me={me} conflict={c} kind={kind} locked={mutation.locked} onSubmit={(a,s,t)=>void submit(a,s,t)} onCancel={()=>setKind(null)}/>}
     <MutationError state={mutation.error}/> {mutation.busy&&<LoadingState/>}
-    {mutation.phase==='uncertain'&&<button type="button" onClick={()=>void review()}>مراجعة التضارب من النظام</button>}</section>;
+    {mutation.phase==='uncertain'&&<ActionButton shape="legacy" reasonVisible={false} label="مراجعة التضارب من النظام" action={LOCAL_ACTION} onClick={()=>void review()} />}</section>;
 }

@@ -1,3 +1,4 @@
+import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
 import { registeredText, type UiErrorCode } from '../../../shared/error-text';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorText, FORBIDDEN_TEXT, HttpError, type Me } from '../../../web/api';
@@ -117,5 +118,5 @@ export function LifecycleEditor({me,subscription,kind,labels,onCancel,onSaved}:{
   return <section className="card"><h3>{lifecycleOptions.find(([k])=>k===kind)?.[1]}</h3>
     {kind==='pause'?<PauseForm {...props}/>:kind==='stop'?<StopForm {...props} labels={labels}/>:<ResumeForm {...props} me={me} subscription={subscription} labels={labels}/>}
     <MutationError state={mutation.error}/> {mutation.busy&&<LoadingState/>}
-    {(mutation.phase==='uncertain'||mutation.phase==='rejected')&&<button type="button" onClick={()=>void review()}>مراجعة الاشتراك من النظام</button>}</section>;
+    {(mutation.phase==='uncertain'||mutation.phase==='rejected')&&<ActionButton shape="legacy" reasonVisible={false} label="مراجعة الاشتراك من النظام" action={LOCAL_ACTION} onClick={()=>void review()} />}</section>;
 }

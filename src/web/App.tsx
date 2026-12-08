@@ -1,3 +1,4 @@
+import { ActionButton, LOCAL_ACTION } from './actions/ActionButton';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { NavGuardProvider, useNavGuard } from './nav-guard';
 import { PageTitleProvider } from './page-title';
@@ -326,7 +327,7 @@ export function App() {
   if (resetLink) return <Login key={'reset:' + resetLink.u + ':' + resetLink.c} onDone={refresh} resetLink={resetLink} onLeave={() => setResetLink(null)} />;
   if (loggingOut) return <main role="status">جارٍ تسجيل الخروج…</main>;
   if (logoutFailed) return <main><p role="alert">تعذر تسجيل الخروج. تحقق من الاتصال وحاول مرة أخرى.</p>
-    <button type="button" onClick={() => void logout()}>إعادة المحاولة</button>
+    <ActionButton shape="legacy" reasonVisible={false} label="إعادة المحاولة" action={LOCAL_ACTION} onClick={() => void logout()} />
     <button type="button" onClick={() => { clearLogoutPending('staff'); setLogoutFailed(false); refresh(); }}>البقاء مسجلًا</button></main>;
   if (bootError) return <main><p role="alert">تعذر التحقق من الجلسة. تحقق من الاتصال وحاول مرة أخرى.</p><button type="button" onClick={() => { setBootError(false); refresh(); }}>إعادة المحاولة</button></main>;
   if (me === undefined) return <main role="status">جارٍ التحميل…</main>;

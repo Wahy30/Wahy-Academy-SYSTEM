@@ -104,16 +104,14 @@ describe('أسباب رفض مسودات الفواتير', () => {
 });
 
 describe('منع المسودات المكررة على رأس الفاتورة (حكم اللجنة 7 ديسمبر 2026)', () => {
-  it('مسودة نشطة بنفس الأسرة والعملة وفترة متداخلة = رفض برسالة فيها معرّف المسودة الموجودة', async () => {
+  // ٨ ديسمبر ٢٠٢٦ (3616db0c، بند ٤): مسودة نشطة متداخلة مش بتمنع مسودة تانية — المنع بقى لحظة الإصدار
+  // وبسبب فيه رقم الفاتورة الصادرة. المسودتين بيتعايشوا، والإصدار هو اللي بيحكم.
+  it('مسودة نشطة بنفس الأسرة والعملة وفترة متداخلة = مسموحة، والحكم عند الإصدار', async () => {
     const x = await fixture();
     const a = await create(x);
-    const r = await call(frt, 'POST', drafts, { role: 'admin', body: body(x) });
-    expect(r.status).toBe(409);
-    const j = await r.json<{ error: { code: string; reason?: string; message: string; details?: Record<string, string> } }>();
-    expect(j.error.reason).toBe('duplicate_record');
-    expect(j.error.message).toContain(a);
-    expect(j.error.details?.existing_kind).toBe('draft');
-    expect(j.error.details?.existing_id).toBe(a);
+    const b = await create(x);
+    expect(typeof b).toBe('string');
+    expect(b).not.toBe(a);
   });
 
   it('فترة مش متداخلة = مسموح', async () => {
@@ -123,16 +121,18 @@ describe('منع المسودات المكررة على رأس الفاتورة 
     expect(r.status).toBe(200);
   });
 
-  it('فاتورة غير ملغية بتغطي الفترة = رفض برقم الفاتورة', async () => {
+  // ٨ ديسمبر ٢٠٢٦ (3616db0c، بند ٤): المسودة بتتعمل براحتها فوق فترة عليها فاتورة صادرة،
+  // والمنع بيظهر عند الإصدار (invoice period already issued) وبانر الصفحة بيقراه من draftIssueBlock.
+  it('فاتورة غير ملغية بتغطي الفترة = المسودة مسموحة والإصدار هو اللي بيتمنع', async () => {
     const x = await fixture();
     await issueDirect(x, 'INV-QA-0002');
     const r = await call(frt, 'POST', drafts, { role: 'admin', body: body(x) });
-    expect(r.status).toBe(409);
-    const j = await r.json<{ error: { reason?: string; message: string; details?: Record<string, string> } }>();
+    expect(r.status).toBe(200);
+    const d = await r.json<{ draft_id: string }>();
+    const issued = await call(frt, 'POST', `${drafts}/${d.draft_id}/confirm`, { role: 'admin', body: {} });
+    expect(issued.status).toBe(409);
+    const j = await issued.json<{ error: { reason?: string; message: string } }>();
     expect(j.error.reason).toBe('duplicate_record');
-    expect(j.error.message).toContain('INV-QA-0002');
-    expect(j.error.details?.existing_kind).toBe('invoice');
-    expect(j.error.details?.existing_reference).toBe('INV-QA-0002');
   });
 
   it('إلغاء المسودة النشطة بيفتح الطريق من تاني', async () => {

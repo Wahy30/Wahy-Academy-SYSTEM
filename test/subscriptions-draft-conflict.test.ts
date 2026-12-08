@@ -70,15 +70,14 @@ describe('تعارض فترة المسودة عند إدخال اشتراك جا
 
     const second = ok(await req('POST', '/subscriptions', 'owner', body(f.childId, t, addDays(PAST, 1), '17:00')));
     expect(typeof (second.subscription as { id: string }).id).toBe('string');
-    const d = second.invoice_draft as { draft_id?: string; blocked?: boolean; reason?: string; message?: string; existing?: { existing_id?: string; existing_kind?: string } };
-    expect(d.blocked).toBe(true);
-    expect(d.reason).toBe('duplicate_record');
-    expect(d.draft_id).toBeUndefined();
-    expect(d.message).toContain(firstDraft);
-    expect(d.existing?.existing_id).toBe(firstDraft);
-    expect(d.existing?.existing_kind).toBe('draft');
+    // ٨ ديسمبر ٢٠٢٦ (3616db0c، بند ٤): المسودة مش بتتقفل على التداخل — المسودة التانية بتتعمل عادي
+    // والمنع بيحصل عند الإصدار بسبب فيه رقم الفاتورة الصادرة.
+    const d = second.invoice_draft as { draft_id?: string; blocked?: boolean };
+    expect(d.blocked).toBeUndefined();
+    expect(typeof d.draft_id).toBe('string');
+    expect(d.draft_id).not.toBe(firstDraft);
     const rows = await env.DB.prepare('SELECT count(*) AS n FROM invoice_draft_lines WHERE subscription_id = ?1').bind((second.subscription as { id: string }).id).first<{ n: number }>();
-    expect(rows!.n).toBe(0);
+    expect(rows!.n).toBe(1);
   });
 
   it('فاتورة صادرة بتغطي نفس الفترة = منع، والرسالة فيها رقم الفاتورة', async () => {

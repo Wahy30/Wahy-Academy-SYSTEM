@@ -217,9 +217,10 @@ describe('atomic confirmation and corrections',()=>{
     await expect(run("UPDATE invoice_lines SET amount=amount+1 WHERE invoice_id=?1",r.invoice_id)).rejects.toThrow(/billing_draft_immutable/);
     // a voided period can be issued again; a second non-void invoice for the same period is still refused
     const again=await draft(body),second=await confirm(again);expect(second.invoice_id).not.toBe(r.invoice_id);expect(await issues()).toEqual([]);
-    // عقد جديد (حكم اللجنة 7 ديسمبر 2026): المسودة المتداخلة بتترفض عند الإنشاء نفسه،
-    // وحارس التأكيد فضل مكانه (اتغطّى في billing-invoice-error-reasons).
-    await rejected(()=>draft(body));
+    // ٨ ديسمبر ٢٠٢٦ (3616db0c، بند ٤): المسودة المتداخلة مبقاش بتترفض عند الإنشاء —
+    // الحارس اتنقل للحظة الإصدار (invoice period already issued)، فالتأكيد هو اللي بيترفض.
+    const overlapping=await draft(body);
+    await rejected(()=>confirm(overlapping));
   });
   it('owner-only void by invoice id: admin refused, unknown reason refused, audit row written, paid blocked',async()=>{
     const {f,body}=await fixture(),id=await draft(body);await enable();await enable('journal_reversal');const r=await confirm(id);

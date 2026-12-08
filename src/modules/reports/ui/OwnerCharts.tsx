@@ -29,9 +29,12 @@ export function RevenueSeriesChart({ series }: { series: RevenueSeries }) {
       {CURRENCIES.map(c => { const v = net(series, m.month, c); return <td key={c}>{!m.recorded || v === null ? 'مش متاح' : <bdi dir="ltr">{formatMetric(v, 'minor', c)}</bdi>}</td>; })}
       {CURRENCIES.map(c => { const x = cell(series, m.month, c); return <td key={'cr' + c}>{!m.recorded || x === null ? 'مش متاح' : <bdi dir="ltr">{formatMetric(x.reversed_to_credit, 'minor', c)}</bdi>}</td>; })}
       {CURRENCIES.map(c => { const x = cell(series, m.month, c); return <td key={'rc' + c}>{!m.recorded || x === null ? 'مش متاح' : <bdi dir="ltr">{formatMetric(x.refunded_from_credit, 'minor', c)}</bdi>}</td>; })}</tr>)}</tbody></table>;
+  // عيب 8 ديسمبر: لما مفيش رقم لأي عملة، السطر كان بيتكرر مرة لكل عملة.
+  const allUnavailable = CURRENCIES.every(c => total12(series, c) === null);
   return <ChartFrame id="revenue-series" table={table}>
+    {allUnavailable && <p className="chart-total">إجمالي آخر 12 شهر: مش متاح</p>}
     {CURRENCIES.map(c => { const t = total12(series, c); return <section key={c} className="chart-currency" data-currency={c} aria-label={c}><h4><bdi dir="ltr">{c}</bdi></h4>
-      <p className="chart-total">إجمالي آخر 12 شهر: <strong data-total={c} data-value={t ?? ''}>{t === null ? 'مش متاح' : <bdi dir="ltr">{formatMetric(t, 'minor', c)}</bdi>}</strong></p>
+      {!allUnavailable && <p className="chart-total">إجمالي آخر 12 شهر: <strong data-total={c} data-value={t ?? ''}>{t === null ? 'مش متاح' : <bdi dir="ltr">{formatMetric(t, 'minor', c)}</bdi>}</strong></p>}
       <LineChart ariaLabel={`صافي الإيراد الشهري بعملة ${c}`} format={v => formatMetric(v, 'minor', c)}
         points={series.months.map(m => ({ label: monthLabel(m.month), value: m.recorded ? net(series, m.month, c) : null }))} /></section>; })}
     {series.months.some(m => m.unsupported) && <p className="chart-note" role="status">شهر أو أكتر ({series.months.filter(m => m.unsupported).map(m => m.month).join('، ')}) فيه مردودات قديمة بصيغة غير مدعومة، فرقمه مش متاح والباقي حقيقي.</p>}

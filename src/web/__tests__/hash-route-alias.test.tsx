@@ -7,3 +7,10 @@ it('opens billing for the old invoices and payments links', () => {
   expect(parseHash('#/invoices?tab=payments')?.args).toEqual({ tab: 'payments' });
   expect(parseHash('#/unknown-page')).toBeNull();
 });
+// QA 8 ديسمبر: /payments كان بيوصل تاب الفواتير (نفس طلب billing/invoices). دلوقتي بيفتح تاب المدفوعات،
+// وأي تاب مكتوب في الرابط بيكسب على الافتراضي.
+it('opens the payments tab for the payments link', () => {
+  expect(parseHash('#/payments')?.args).toEqual({ tab: 'payments' });
+  expect(parseHash('#/payments?tab=requests')?.args).toEqual({ tab: 'requests' });
+  expect(parseHash('#/invoices')?.args).toEqual({});
+});

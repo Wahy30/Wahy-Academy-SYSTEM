@@ -7,7 +7,9 @@ export type PageArgs = { tab?: string; status?: string; basis?: string; draft?: 
 export type RouteState = { page: Page; familyId?: string; args: PageArgs };
 const KNOWN = new Set<string>(PAGES.map((p) => p.key));
 /** روابط قديمة/خارجية بتوصل بصفحة مش موجودة بالاسم ده ← الصفحة الصح (QA 5 ديسمبر: /invoices → #/billing). */
-const ALIASES: Record<string, string> = { invoices: 'billing', payments: 'billing' };
+// كل alias ممكن يحدد تاب افتراضي: /payments معناه شاشة المدفوعات جوه الحسابات،
+// مش تاب الفواتير. أي تاب مكتوب في الرابط نفسه بيكسب على الافتراضي (QA 8 ديسمبر).
+const ALIASES: Record<string, { page: string; args?: PageArgs }> = { invoices: { page: 'billing' }, payments: { page: 'billing', args: { tab: 'payments' } } };
 
 /** صفحة غير معروفة أو هاش فاضي ← null (الشل بيرجع للرئيسية). مفيش أي redirect خارجي: الهاش same-origin بالطبيعة. */
 export function parseHash(hash: string): RouteState | null {
@@ -15,9 +17,10 @@ export function parseHash(hash: string): RouteState | null {
   if (!h) return null;
   const [pathPart, queryPart] = h.split('?');
   const segs = (pathPart ?? '').split('/').filter(Boolean);
-  const page = ALIASES[segs[0] ?? ''] ?? segs[0] ?? '';
+  const alias = ALIASES[segs[0] ?? ''];
+  const page = alias?.page ?? segs[0] ?? '';
   if (!KNOWN.has(page)) return null;
-  const args: PageArgs = {};
+  const args: PageArgs = { ...alias?.args };
   const q = new URLSearchParams(queryPart ?? '');
   const tab = q.get('tab'), status = q.get('status');
   if (tab) args.tab = tab;

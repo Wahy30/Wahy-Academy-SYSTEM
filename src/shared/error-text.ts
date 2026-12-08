@@ -16,6 +16,16 @@ const FIELD_LABELS: Record<string, string> = {
   requester_user_id: 'مقدم الطلب', status: 'الحالة', posting_date: 'تاريخ الترحيل', source_id: 'رقم السجل', payment_id: 'رقم الدفعة', reference: 'المرجع', active: 'حالة الحساب',
 };
 
+/** خطوات إصلاح مشتركة لعطل كتابة (حفظ/تأكيد/مرتجع). أفعال الموظف يقدر يعملها فعلًا — مفيش «راجع مع المسؤول». */
+export const WRITE_FAIL_STEPS: [string, ...string[]] = [
+  'جرّب العملية تاني بعد شوية — الزرار اللي عملت بيه العملية لسه في مكانه.',
+  'لو لسه بتفشل، ابعت للمالك اسم العملية ووقتها. متكررهاش أكتر من مرة.',
+];
+/** خطوات إصلاح مشتركة لعطل قراءة (الشاشة مش قادرة تجيب بياناتها). */
+export const READ_FAIL_STEPS: [string, ...string[]] = [
+  'اضغط «تحديث البيانات» في الشريط ده.',
+  'لو لسه بيحصل، ابعت للمالك اسم الشاشة ووقت المحاولة.',
+];
 const isReason = (v: unknown): v is ApiErrorReason => typeof v === 'string' && (API_ERROR_REASONS as readonly string[]).includes(v);
 const fieldLabel = (field: unknown) => typeof field === 'string' ? FIELD_LABELS[field] : undefined;
 

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { META_SPEND_MAX_DAYS, validMetaSpendPeriod, type MetaConnectionStatus, type MetaSpendPeriod } from '../../../contracts/meta-connection';
 import { api } from '../../../web/api';
 import { ErrorState, LoadingState, ltrIsolate } from '../../../web/components';
+import { WRITE_FAIL_STEPS } from '../../../shared/error-text';
 import { DateField } from '../../../web/components';
 import { formatDate } from '../../../web/format';
 import { useMutation } from '../../../web/useMutation';
@@ -149,7 +150,7 @@ export function AddManualAdAccount({onAdded, reload}: {
       <button type="submit" className="primary-action" disabled={mutation.pending || mutation.uncertain}>
         {mutation.pending ? 'جارٍ الحفظ…' : 'حفظ الحساب'}
       </button>
-      {mutation.message && <p role="alert">{mutation.message}</p>}
+      {mutation.message && <ErrorState cause={mutation.message} fixSteps={WRITE_FAIL_STEPS} />}
       {mutation.uncertain && <button type="button" className="billing-secondary" onClick={mutation.resetAfterReview}>
         راجعت قائمة الحسابات
       </button>}

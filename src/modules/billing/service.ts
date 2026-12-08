@@ -66,7 +66,9 @@ export async function checkPayment(ctx:Ctx,v:PaymentFacts){
   const skew=Math.min(5,await readConfig(ctx.db,'finance.future_skew_minutes'));
   if(Date.parse(v.paid_at)>ctx.now.getTime()+skew*60*1000)return invalid('paid_at must not be more than '+skew+' minutes in the future','paid_at_future','date');
   const live=await ctx.db.prepare(LIVE_FAMILY_SQL).bind(v.family_id).first();
-  if(!live)return conflict('family unavailable','invalid_state');
+  // ٨ ديسمبر ٢٠٢٦: كان invalid_state، فالنص الإنجليزي 'family unavailable' مبيوصلش للعميل والرسالة
+  // بتقول «الإجراء مش متاح» بدل السبب. بقى له كوده ونصه العربي في القاموس.
+  if(!live)return conflict('family unavailable','family_unavailable');
   const rows=await invoiceRows(ctx.db,v.allocations.map(a=>a.invoice_id)),byId=new Map(rows.map(r=>[r.id,r]));
   const allocations:AllocationView[]=v.allocations.map(a=>{
     const i=byId.get(a.invoice_id);
@@ -81,8 +83,11 @@ export async function checkPayment(ctx:Ctx,v:PaymentFacts){
     // قرار المنسق 7 ديسمبر 2026: الرفض بيتقرر من المتبقي الحقيقي مش من شكل الحالة المخزّنة. الفاتورة اللي
     // اتقفلت بإشعار دائن متبقيها صفر، والرسالة لازم تقول كده بدل «الحالة مش مناسبة».
     const dueLeft=i.total-i.allocated;
-    if(i.status==='void')return conflict('الفاتورة'+(i.reference?' '+i.reference:'')+' ملغاة، مينفعش يتسجل عليها دفعة.','invalid_state');
-    if(dueLeft<=0)return conflict('مفيش متبقي على الفاتورة'+(i.reference?' '+i.reference:'')+' (المتبقي '+moneyText(0,i.currency)+') — '+(i.allocated-i.cash>0?'اتقفلت بإشعار دائن أو رصيد مطبّق.':'مسددة بالكامل.'),'invalid_state');
+    // ٨ ديسمبر ٢٠٢٦ (قرار المالك): `invalid_state` كان بيغطي حالتين مختلفتين — فاتورة ملغاة، وفاتورة ملهاش
+    // متبقي. بقى لكل واحدة سببها (`invoice_void` / `invoice_fully_paid`) ونصها العربي في القاموس الواحد،
+    // والمتبقي/رقم الفاتورة بيتبعتوا كـparams بدل ما يتكتبوا بإيد في الجملة.
+    if(i.status==='void')return conflict(reasonText('invoice_void',{...(i.reference?{ref:i.reference}:{})}),'invoice_void');
+    if(dueLeft<=0)return conflict(reasonText('invoice_fully_paid',{left:moneyText(0,i.currency),closed:i.allocated-i.cash>0?'credit':'paid',...(i.reference?{ref:i.reference}:{})}),'invoice_fully_paid');
     // QA المرحلة 2 (5 ديسمبر): التخصيص الأكبر من المتبقي بياخد سبب الرصيد (والرسالة العربية بتقول إن الرصيد مش كافي)،
     // مع الحفاظ على نفس كود الخطأ ونفس نص الرسالة عشان مفيش عميل أو اختبار يتكسر.
     // عيب 7 ديسمبر 2026: الرسالة كانت عامة («الحالة مش مناسبة») — لازم تقول المتبقي الفعلي (X).

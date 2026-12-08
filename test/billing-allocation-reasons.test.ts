@@ -94,4 +94,35 @@ describe('سبب الرفض في تخصيص الدفعة — فرع فرع', () 
     expect(e.message).toBe(reasonText('amount_exceeds_due', { left: moneyText(1000, 'USD'), ...(ref ? { ref } : {}) }));
     expect(e.message).toContain(moneyText(1000, 'USD'));
   }, 60000);
+
+  // ٨ ديسمبر ٢٠٢٦ (قرار المالك): `invalid_state` كان بيغطي الحالتين دول — بقى لكل واحدة سببها.
+  it('فاتورة ملغاة ← invoice_void (مش invalid_state) ونصها بيقول إنها ملغاة', async () => {
+    const f = (await createCard('+12025550307')).family.id;
+    // الفيكستشر بيكتب الصف بالإيد ويحوّله لـvoid بـSQL: مسار الإلغاء الحقيقي بيعدي على «ارجع لمسودة» (test/billing-invoice-void-option-a.test.ts)،
+    // ونفس اللي بيعمله test/billing-requests-hardening.test.ts في حالة 05.
+    const id = ulid();
+    await env.DB.prepare("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at) VALUES(?1,?2,'2026-01-01','2026-02-01','2026-01-05','USD',1000,0,1000,'open',?3,?3)").bind(id, f, late).run();
+    await env.DB.prepare("UPDATE invoices SET status='void' WHERE id=?1").bind(id).run();
+    const r = await req('POST', '/billing/payments', 'admin', pay(f, [{ invoice_id: id, amount: 100 }]));
+    const e = errorOf(r);
+    expect(r.status).toBe(409);
+    expect(e.reason).toBe('invoice_void');
+    expect(e.reason).not.toBe('invalid_state');
+    expect(e.message).toBe(reasonText('invoice_void', {}));
+    expect(e.message).toContain('ملغاة');
+  }, 60000);
+
+  it('فاتورة اتسددت بالكامل ← invoice_fully_paid وبيقول إن المتبقي صفر', async () => {
+    const f = (await createCard('+12025550308')).family.id;
+    const { id } = await invoice(f);
+    expect((await req('POST', '/billing/payments', 'admin', pay(f, [{ invoice_id: id, amount: 1000 }]))).status).toBe(200);
+    const ref = (await env.DB.prepare('SELECT reference FROM invoices WHERE id=?1').bind(id).first<{ reference: string | null }>())?.reference ?? undefined;
+    const r = await req('POST', '/billing/payments', 'admin', pay(f, [{ invoice_id: id, amount: 100 }]));
+    const e = errorOf(r);
+    expect(r.status).toBe(409);
+    expect(e.reason).toBe('invoice_fully_paid');
+    expect(e.reason).not.toBe('invalid_state');
+    expect(e.message).toBe(reasonText('invoice_fully_paid', { left: moneyText(0, 'USD'), closed: 'paid', ...(ref ? { ref } : {}) }));
+    expect(e.message).toContain('مسددة بالكامل');
+  }, 60000);
 });

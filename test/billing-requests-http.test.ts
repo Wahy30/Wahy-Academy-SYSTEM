@@ -223,7 +223,8 @@ describe('E2 strict JSON and financial lifecycle',()=>{
     await fail(()=>call(frt,'POST','/api/billing/payments',{role:'sales',body}),403,'forbidden','direct payment requires administration');
     await fail(()=>call(frt,'POST','/api/billing/payments',{role:'admin',body}),409,'conflict','payment conflicts with existing records');
     expect((await call(frt,'POST','/api/billing/payments',{role:'admin',body:{...body,idempotency_key:key(2),amount:1000,allocations:[{invoice_id:i,amount:1000}]}})).status).toBe(200);
-    await fail(()=>decide(r.request_id,'confirm'),409,'conflict','invoice cannot accept allocation');
+    // ٨ ديسمبر ٢٠٢٦: الفاتورة اتسددت بالكامل بالدفعة المباشرة اللي فوق، فسبب الرفض بقى `invoice_fully_paid`.
+    await fail(()=>decide(r.request_id,'confirm'),409,'conflict','invoice cannot accept allocation','invoice_fully_paid');
   });
 });
 describe('E2 financial list, explicit field projection and cursor',()=>{

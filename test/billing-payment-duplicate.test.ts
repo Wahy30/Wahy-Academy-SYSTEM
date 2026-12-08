@@ -41,7 +41,7 @@ async function deniedPrefix(fn:()=>Promise<Response>,prefix:string){const before
 import { DUPLICATE_PREFIX as DUP_PREFIX } from '../src/modules/billing/duplicates';
 // قرار المنسق ٧ ديسمبر ٢٠٢٦: رسالة التكرار بقت بتسمّي السجل المطابق (رقمه ومبلغه وتاريخه)، فالتطابق الحرفي
 // مستحيل. التست بيتحقق من البادئة الثابتة — ومش مربوط بنص رسالة عشان أي تحسين فيها ما يوقّعش التست.
-async function denied(fn:()=>Promise<Response>,message:string,status=409,code='conflict'){const before=await snapshot(),r=await fn();expect(r.status).toBe(status);const body=await r.json() as {error:{code:string;message:string}};expect(body.error.code).toBe(code);if(message===DUP_PREFIX)expect(body.error.message.startsWith(DUP_PREFIX),body.error.message).toBe(true);else expectErrorBody(body,code,message);expect(await snapshot()).toEqual(before);}
+async function denied(fn:()=>Promise<Response>,message:string,status=409,code='conflict',reason?:string){const before=await snapshot(),r=await fn();expect(r.status).toBe(status);const body=await r.json() as {error:{code:string;message:string}};expect(body.error.code).toBe(code);if(message===DUP_PREFIX)expect(body.error.message.startsWith(DUP_PREFIX),body.error.message).toBe(true);else expectErrorBody(body,code,message,reason);expect(await snapshot()).toEqual(before);}
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 const admin:Principal={kind:'user',role:'admin',userId:'u_admin'},owner:Principal={kind:'user',role:'owner',userId:'u_owner'},sales:Principal={kind:'user',role:'sales',userId:'u_sales'};
 const clock=new Date(at),week=7*86400000;
@@ -119,7 +119,9 @@ it('different amount or invoice is not a duplicate; an equal installment toward 
   expect(await receiptCount()).toEqual({n:4,amount:1100});
   // اقفل الفاتورة: أي محاولة بعد كده مرفوضة على مستوى التخصيص (مفيش رصيد متبقي) حتى مع ack
   expect((await post(direct,{...body,amount:200,idempotency_key:key(5),txn_ref:key(11),allocations:[{invoice_id:i,amount:200}]})).status).toBe(200); // i: 200+300+300+200 = 1000 مقفولة
-  await denied(()=>post(direct,{...equal,idempotency_key:key(12),txn_ref:key(13),duplicate_ack:true}),'invoice cannot accept allocation');
+  // ٨ ديسمبر ٢٠٢٦: فاتورة مقفولة بالكامل بقت سببها `invoice_fully_paid` مش `invalid_state` — التست بيأكد الكود
+  // الجديد صريح بدل ما يمر من نص الرسالة.
+  await denied(()=>post(direct,{...equal,idempotency_key:key(12),txn_ref:key(13),duplicate_ack:true}),'invoice cannot accept allocation',409,'conflict','invoice_fully_paid');
 });
 
 it('a second pending request is also a warning on confirmation',async()=>{
@@ -219,5 +221,5 @@ it('equal installments toward the same open invoice need no ack; a repeat after 
   expect(await receiptCount()).toEqual({n:2,amount:600});
   // كمّل الفاتورة (400): أي تكرار بعد القفل مرفوض — مفيش رصيد متبقي (invoice cannot accept allocation) حتى مع ack
   const third=await post(direct,{...body,amount:400,idempotency_key:key(3),txn_ref:key(7),allocations:[{invoice_id:i,amount:400}]});expect(third.status).toBe(200);
-  await denied(()=>post(direct,{...other(body),idempotency_key:key(4),txn_ref:key(6)}),'invoice cannot accept allocation');
+  await denied(()=>post(direct,{...other(body),idempotency_key:key(4),txn_ref:key(6)}),'invoice cannot accept allocation',409,'conflict','invoice_fully_paid');
 });

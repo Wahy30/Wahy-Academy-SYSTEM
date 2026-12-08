@@ -345,12 +345,6 @@
       "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
     },
     {
-      "path": "src/modules/subscriptions/ui/ConflictDetail.tsx",
-      "legacy": 1,
-      "alerts": 0,
-      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
-    },
-    {
       "path": "src/modules/subscriptions/ui/ConflictList.tsx",
       "legacy": 1,
       "alerts": 0,
@@ -412,13 +406,13 @@
     },
     {
       "path": "src/modules/subscriptions/ui/SubscriptionActions.tsx",
-      "legacy": 2,
+      "legacy": 1,
       "alerts": 0,
       "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
     },
     {
       "path": "src/modules/subscriptions/ui/SubscriptionForm.tsx",
-      "legacy": 2,
+      "legacy": 0,
       "alerts": 1,
       "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
     },

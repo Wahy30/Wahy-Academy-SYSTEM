@@ -53,7 +53,7 @@ const label = (list: readonly (readonly [string, string])[], k: string) => list.
 /** خطأ الشاشة: الكود اللي بيتعرض، والنص الحر (لو فيه) تفصيل تحته — مش الرسالة. */
 type ScreenError = { code: UiErrorCode; detail?: string };
 /** انقطاع الشبكة مالوش كود سيرفر: كود الواجهة `network`، ونصه من نفس السجل. */
-const fromError = (e: unknown): ScreenError => e instanceof RequestError ? { code: 'network' } : { code: 'internal' };
+const fromError = (e: unknown): ScreenError => e instanceof RequestError ? { code: 'network' } : { code: (e as { reason?: UiErrorCode }).reason ?? (e as { code?: UiErrorCode }).code ?? 'internal' };
 
 export function Corrections({ me }: { me: Me }) {
   if (!canRecord(me)) return <UnavailablePage title="المدينون المتأخرون" need="محتاجة صلاحية تسجيل التصحيحات." />;

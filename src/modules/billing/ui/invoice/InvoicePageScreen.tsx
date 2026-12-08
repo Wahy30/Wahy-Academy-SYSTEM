@@ -78,7 +78,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
     try { const r = await api<PageData>('GET', '/billing/invoices/' + id + '/page', undefined, ac.signal); if (!ac.signal.aborted) setData(r); }
     catch (e) {
       if (ac.signal.aborted) return;
-      const code = (e as { code?: UiErrorCode }).code ?? 'network';
+      const code = (e as { reason?: UiErrorCode }).reason ?? (e as { code?: UiErrorCode }).code ?? 'network';
       setError(saved.current
         ? { code: 'internal', detail: 'التغيير اتحفظ، بس الصفحة ما اتحدّثتش. حدّث الصفحة، وما تكرّرش الإجراء.' }
         : code === 'forbidden' ? { code: 'forbidden' }

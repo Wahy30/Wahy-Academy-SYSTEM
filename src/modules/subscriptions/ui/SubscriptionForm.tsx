@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
 import { CURRENCIES } from '../../../contracts/types';
-import { ErrorState, LoadingState } from '../../../web/components';
+import { ErrorState, LoadingState, MutationError } from '../../../web/components';
 import { DateField } from '../../../web/components';
 import { useResource } from '../../../web/useResource';
 import { todayInCairo } from '../../../web/format';
@@ -78,7 +78,7 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef
     <ScheduleEditor slots={draft.schedules} count={pkg?.lessons_per_week??0} hasPackage={!!pkg} tz={draft.tz} disabled={locked} onChange={s=>update('schedules',s)} onZone={tz=>update('tz',tz)}/>
     {capacity.resource.status==='ready'?<CapacityWarning capacity={capacity.resource.data}/>:capacity.resource.status==='error'?<ErrorState code={capacity.resource.code} retry={capacity.reload}/>:teacher?<LoadingState/>:null}
     <CapacityOverride me={me} value={draft.override_reason} disabled={locked} onChange={v=>update('override_reason',v)}/>
-    {invalid&&<ErrorState message="راجع بيانات الاشتراك والجدول."/>}{mutation.message&&<ErrorState message={mutation.message}/>}
+    {invalid&&<ErrorState code="form_invalid"/>}<MutationError state={mutation.error}/>
     {mutation.busy&&<LoadingState/>}{blockReason&&<p className="hint" id="booking-block-reason" role="status">{blockReason}</p>}<div className="screen-actions"><button type="submit" className="primary-action" disabled={mutation.busy||(!!blockReason&&!pressable)} title={blockReason??undefined} aria-describedby={blockReason?'booking-block-reason':undefined} onClick={e=>{if(blockReason){e.preventDefault();focusMissing();}}}>{old?'تأكيد تغيير الاشتراك':'تأكيد إنشاء الاشتراك'}</button><button type="button" disabled={locked} onClick={onCancel}>رجوع</button></div></form>
     {(mutation.phase==='uncertain'||mutation.phase==='rejected')&&<button type="button" onClick={()=>void review()}>مراجعة اشتراكات الطفل من النظام</button>}</section>;
 }

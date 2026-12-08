@@ -89,6 +89,13 @@ type ErrorStateCode = { code: UiErrorCode | null; detail?: string; fixSteps?: [s
 type ErrorStateCause = { cause: string; fixSteps?: [string, ...string[]]; message?: never; code?: never; detail?: string; retry?: () => void };
 /** @deprecated الشكل الأقدم — رسالة واحدة. نفس القاعدة: القايمة بتنزل بس. */
 type ErrorStateMessage = { message: string; fixSteps?: [string, ...string[]]; cause?: never; code?: never; detail?: string; retry?: () => void };
+/** جسر واحد بين حالة الهوك المهيكلة ({code, text}) و`ErrorState`: كود مسجّل → نص السجل وخطواته،
+ *  ومن غير كود → الرسالة نفسها (زي نص قاعدة العمل اللي السيرفر رجّعه). المواضع بتستخدمه بدل ما تكرر الشرط. */
+export function MutationError({ state }: { state: { code?: UiErrorCode; text?: string; detail?: string } | null }) {
+  if (!state) return null;
+  const text = state.text ?? (state.code ? registeredText(state.code) : undefined);
+  return state.code ? <ErrorState code={state.code} detail={text} /> : <ErrorState message={text ?? ''} />;
+}
 export function ErrorState(props: ErrorStateCode | ErrorStateCause | ErrorStateMessage) {
   const codeKey = 'code' in props ? props.code : undefined;
   const message = 'message' in props ? props.message : 'cause' in props ? props.cause : undefined;

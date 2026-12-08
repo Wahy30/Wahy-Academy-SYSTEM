@@ -80,7 +80,20 @@ const PERMISSION_TEXT = 'الإجراء ده مش لحسابك. كلّم الم�
  * (قرار المالك ٨ ديسمبر ٢٠٢٦: مفيش رسالة خطأ من غير كود مسجّل.)
  */
 /** نصوص ليها كود في الواجهة بس (مش كود API): انقطاع الشبكة مش كود سيرفر. */
-export const UI_ONLY_TEXT = { network: READ_OFFLINE_TEXT } as const;
+export const UI_ONLY_TEXT = {
+  network: READ_OFFLINE_TEXT,
+  // نصوص شاشات مش ليها كود سيرفر. دخلت بنفس صياغتها الحالية (قرار المالك ٨ ديسمبر ٢٠٢٦)،
+  // والصياغة محتاجة تحسين: «راجع بيانات الحل» مش بتقول إيه الناقص.
+  form_invalid: 'راجع بيانات الاشتراك والجدول.',
+  subscription_invalid: 'راجع بيانات الاشتراك.',
+  subscription_changed: 'الاشتراك اتغير. ارجع للتفاصيل وحدّث البيانات.',
+  child_list_limit: 'قائمة الطفل وصلت لحد النتائج. مش ممكن نتحقق بأمان من العملية.',
+  review_done_list: 'تمت مراجعة القائمة. ممكن تبدأ محاولة جديدة بعد مراجعة المدخلات.',
+  review_done_lifecycle: 'تمت مراجعة الاشتراك. ممكن تبدأ محاولة جديدة بعد مراجعة البيانات.',
+  conflict_invalid: 'راجع بيانات الحل.',
+  conflict_data_invalid: 'راجع بيانات التضارب.',
+  review_done_conflict: 'تمت مراجعة التضارب. راجع المدخلات قبل محاولة جديدة.',
+} as const;
 export type UiOnlyCode = keyof typeof UI_ONLY_TEXT;
 export type UiErrorCode = ApiErrorCode | ApiErrorReason | UiOnlyCode;
 /** الكود العام اللي بيتعرض لما مفيش كود — مش نص السيرفر الحر (الباب الخلفي). */

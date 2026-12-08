@@ -13,7 +13,7 @@ export const REVERSAL_SELF_REASON = 'مسجل السداد لا يعكسه بن�
 const safeCode = (value: unknown): ApiErrorCode => typeof value === 'string' && (API_ERROR_CODES as readonly string[]).includes(value) ? value as ApiErrorCode : 'internal';
 export class HttpError extends Error {
   readonly code: ApiErrorCode;
-  constructor(readonly status: number, code: unknown, _ignoredServerMessage?: string, readonly safeConflictMessage?: string, readonly businessText?: string, readonly field?: string) {
+  constructor(readonly status: number, code: unknown, _ignoredServerMessage?: string, readonly safeConflictMessage?: string, readonly businessText?: string, readonly field?: string, /** سبب السيرفر المنظم (reason) — أدق من كود HTTP، والواجهة بتعرض نصه من السجل. */ readonly reason?: string) {
     const safe = safeCode(code);
     super(businessText ?? coreErrorText({ code: safe })); this.code = safe;
   }
@@ -68,7 +68,7 @@ export async function api<T>(method: string, path: string, body?: unknown, signa
     // QA 5 ديسمبر: رسالة الـAPI المفصّلة (اسم المصدر/اسم الموظف) هي اللي تظهر زي ما هي، والقاموس احتياطي — نفس ترتيب errorBody على السيرفر.
     const detailed = businessMessage(res.status, detail);
     const field = typeof data?.error?.field === 'string' ? data.error.field : undefined;
-    throw new HttpError(res.status, code, undefined, mapped, mapped ? undefined : detailed ?? reason, field);
+    throw new HttpError(res.status, code, undefined, mapped, mapped ? undefined : detailed ?? reason, field, reasonText(data?.error?.reason, data?.error?.field) ? String(data?.error?.reason) : undefined);
   }
   if (data === null) throw new RequestError();
   return data as T;

@@ -1,5 +1,5 @@
 // ربط respond.io من شاشة الإعدادات (قاعدة v2.3): للمالك بس، القيم write-only ومشفرة في D1، والاختبار job بعد الطلب.
-import { useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { api } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { ErrorState, LoadingState, StatusBadge } from '../../../web/components';
@@ -21,20 +21,21 @@ const ERR: Record<string, string> = { unauthorized: 'الخدمة رفضت مف�
 export function RespondioConnection() {
   const { resource, reload } = useResource<View>('respondio-connection', s => api('GET', path, undefined, s));
   const { act, busy, Feedback } = useAct(reload);
-  const token = useRef<HTMLInputElement>(null), hook = useRef<HTMLInputElement>(null);
+  // مفتاح الوصول ومفتاح التوقيع في state مش ref: القيمة في الـDOM في الحالتين، والفرق إن الفورم بقت معروفة القيمة قبل الحفظ.
+  const [apiToken, setApiToken] = useState(''), [hookKey, setHookKey] = useState('');
   const [confirm, setConfirm] = useState(false);
   const d = resource.status === 'ready' ? resource.data : null;
   const [channel, setChannel] = useState<string | null>(null), [number, setNumber] = useState<string | null>(null);
   function save(e: FormEvent) {
     e.preventDefault(); if (!d || busy) return;
     const body: Record<string, unknown> = {};
-    const t = token.current?.value.trim() ?? '', h = hook.current?.value.trim() ?? '';
+    const t = apiToken.trim(), h = hookKey.trim();
     if (t) body.api_token = t;
     if (h) body.webhook_key = h;
     const ch = (channel ?? (d.channel_id ? String(d.channel_id) : '')).trim();
     body.channel_id = ch === '' ? null : Number(ch);
     body.business_number = (number ?? d.business_number ?? '').trim() || null;
-    if (token.current) token.current.value = ''; if (hook.current) hook.current.value = '';
+    setApiToken(''); setHookKey('');
     void act('POST', path, body, 'اتحفظ الربط. اختبر الاتصال.');
   }
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
@@ -51,8 +52,8 @@ export function RespondioConnection() {
       </dl>
       <p className="hint">{d.has_api_token ? 'مفتاح الوصول محفوظ ومبيظهرش تاني. سيب الخانة فاضية عشان تحتفظ بالقديم.' : 'مفيش مفتاح وصول محفوظ لسه. الصق توكن respond.io عشان تربط.'} {d.has_webhook_key ? 'مفتاح التوقيع محفوظ.' : 'من غير مفتاح التوقيع كل الرسايل الداخلة بتترفض.'}</p>
       <form noValidate className="meta-connection-form" onSubmit={save} autoComplete="off">
-        <label>مفتاح الوصول من respond.io<input ref={token} dir="ltr" type="password" autoComplete="new-password" minLength={8} maxLength={4096} disabled={busy || !d.key_available} required={!d.has_api_token} /></label>
-        <label>مفتاح توقيع الإشعارات التلقائية<input ref={hook} dir="ltr" type="password" autoComplete="new-password" minLength={8} maxLength={4096} disabled={busy || !d.key_available} /></label>
+        <TextField label="مفتاح الوصول من respond.io" dir="ltr" type="password" autoComplete="new-password" minLength={8} maxLength={4096} disabled={busy || !d.key_available} required={!d.has_api_token} value={apiToken} onChange={setApiToken} />
+        <TextField label="مفتاح توقيع الإشعارات التلقائية" dir="ltr" type="password" autoComplete="new-password" minLength={8} maxLength={4096} disabled={busy || !d.key_available} value={hookKey} onChange={setHookKey} />
         <TextField label="معرّف القناة" dir="ltr" inputMode="numeric" pattern="[0-9]{0,15}" value={channel ?? (d.channel_id ? String(d.channel_id) : '')} disabled={busy} onChange={setChannel} />
         <TextField label="رقم الواتساب بتاعنا بالصيغة الدولية" dir="ltr" placeholder="+20…" value={number ?? d.business_number ?? ''} disabled={busy} onChange={setNumber} />
         <button type="submit" disabled={busy || !d.key_available}>{d.configured ? 'حفظ التعديل' : 'حفظ الربط'}</button>

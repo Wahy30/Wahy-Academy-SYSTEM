@@ -50,7 +50,9 @@ it('respond.io token is write-only: cleared after save and never rendered', asyn
   }));
   await act(async () => root.render(<RespondioConnection />));
   const token = host.querySelector<HTMLInputElement>('input[type=password]')!;
-  token.value = fake;
+  // الحقل بقى متحكَّم فيه (state): الكتابة على `.value` لوحدها مش بتوصل لرياكت — لازم حدث input،
+  // وده اللي بيثبت إن اللي بيتكتب هو اللي بيتبعت في الـbody.
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(token, fake); token.dispatchEvent(new Event('input', { bubbles: true })); });
   await act(async () => host.querySelector('form')!.requestSubmit());
   expect(token.value).toBe('');
   expect(posts[0]).toMatchObject({ api_token: fake });

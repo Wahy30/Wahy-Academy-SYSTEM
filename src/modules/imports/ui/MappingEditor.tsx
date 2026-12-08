@@ -1,3 +1,4 @@
+import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
 import { FIELDS, KINDS, newMapping, widthOf, type ImportKind, type Sheet, type Selection } from './mapping-model';
 import { loadMapping, saveMapping, deleteMapping } from './mapping-storage';
 import type { Selections } from './normalize';
@@ -92,12 +93,12 @@ export default function Wizard({userId}:{userId:string}){
     {uncertainCreate&&<p className="error">نتيجة إنشاء الجلسة مش مؤكدة. متبدأش استيراد جديد قبل مراجعة الإدارة. مفيش إعادة تلقائية.</p>}</section>
     {!!sheets.length&&!locked&&!busy&&<><MappingEditor sheets={sheets} selections={selections} userId={userId} onChange={v=>{invalidate();setSelections(v);}}/><button type="button" onClick={()=>{invalidate();setPreview(buildPreview(sheets,selections));}}>معاينة</button></>}
     {preview&&<><fieldset disabled={busy||locked} className="import-fieldset"><ImportPreview key={revision.current} preview={preview} confirmed={confirmed} allowRejected={allowRejected} onAllow={v=>{setAllowRejected(v);setConfirmed(false);confirmedRevision.current=-1;}} onConfirm={v=>{setConfirmed(v);confirmedRevision.current=v?revision.current:-1;}}/></fieldset>
-    <button type="button" disabled={busy||!confirmed||uncertainCreate} onClick={start}>{session?'استكمال نفس الجلسة':'تنفيذ الاستيراد'}</button></>}
+    <ActionButton shape="legacy" reasonVisible={false} label={session?'استكمال نفس الجلسة':'تنفيذ الاستيراد'} action={{ visible: true, allowed: !(busy||!confirmed||uncertainCreate) }} onClick={start} /></>}
     <section className="card"><h3>4. التقرير الدائم</h3><p className="hint">احتفظ برقم الجلسة في مكان آمن. إعادة فتح التقرير مش بتكمّل إرسال ملف مقفول أو ملغي.</p>
     {session?<p>رقم الاستيراد: <code dir="ltr">{session}</code></p>:<><TextField label="رقم الاستيراد" dir="ltr" value={lookup} disabled={busy||!!preview} reason={busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : preview ? 'فيه معاينة مفتوحة — اقفلها الأول عشان تغيّر رقم الاستيراد.' : null} onChange={v=>{setLookup(v);setLookupError('');}} maxLength={80} />{lookupError&&<p className="error" role="alert">{lookupError}</p>}</>}
     {/* B8-12: أول شرط ناقص بس. */}
     {reportReason && <DisabledReason id="import-report-reason">{reportReason}</DisabledReason>}
-    <div className="import-actions"><button disabled={busy||(!session&&!validImportId(lookup.trim()))||(!session&&!!preview)} onClick={()=>fetchReport()} {...reasonAttrs(reportReason, 'import-report-reason')}>فتح / تحديث التقرير</button><button className="link" disabled={busy||uncertainCreate} onClick={clearAll}>مسح الشاشة وبدء جلسة جديدة</button></div></section>
+    <div className="import-actions"><ActionButton shape="legacy" reasonVisible={false} label="فتح / تحديث التقرير" action={{ visible: true, allowed: !(busy||(!session&&!validImportId(lookup.trim()))||(!session&&!!preview)) }} onClick={()=>fetchReport()} /><button className="link" disabled={busy||uncertainCreate} onClick={clearAll}>مسح الشاشة وبدء جلسة جديدة</button></div></section>
     {report&&<ImportReport report={report} busy={busy} onNext={()=>{if(report.next)fetchReport(report.next);}} onRefresh={()=>fetchReport()}/>}
   </ScreenContainer>;
 }

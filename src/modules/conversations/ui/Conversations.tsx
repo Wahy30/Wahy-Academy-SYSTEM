@@ -1,4 +1,5 @@
 // المحادثات: «مستني رد» + المحادثة + الإرسال الفردي (بنفس حارس السيرفر) + مسودات المساعد واقتراح الأولوية.
+import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
 import { TextArea } from '../../../web/form';
 import { useState, type FormEvent } from 'react';
 import { api, type Me } from '../../../web/api';
@@ -32,7 +33,7 @@ export function Conversations({ me, onOpenFamily }: { me: Me; onOpenFamily?: (id
   return <section className="conversations" dir="rtl">
     <PageHeader><p className="hint">الرسايل الجاية من respond.io. «مستني رد» محسوب بساعات الشغل بتوقيت القاهرة.</p></PageHeader>
     <div className="screen-actions">
-      <button type="button" className={view === 'awaiting' ? 'primary-action' : 'link'} onClick={() => setView('awaiting')}>مستني رد</button>
+      <ActionButton shape="legacy" reasonVisible={false} className={view === 'awaiting' ? 'primary-action' : 'link'} label="مستني رد" action={LOCAL_ACTION} onClick={() => setView('awaiting')} />
       <button type="button" className={view === 'all' ? 'primary-action' : 'link'} onClick={() => setView('all')}>كل المحادثات</button>
       <RefreshButton onClick={reload} target="القايمة" />
     </div>
@@ -85,9 +86,9 @@ export function ThreadView({ me, familyId, onClose, onOpenFamily }: { me: Me; fa
     {(t.family.priority_suggested || (writable && aiOn)) && <div className="convo-priority">
       {t.family.priority&&<span>الأولوية الحالية: {PRIORITY[t.family.priority] ?? t.family.priority}</span>}
       {t.family.priority_suggested && <><span> · المساعد بيقترح: <b>{PRIORITY[t.family.priority_suggested] ?? t.family.priority_suggested}</b>{t.family.priority_suggested_reason && ` (${t.family.priority_suggested_reason})`}</span>
-        {writable && <><button type="button" className="link" disabled={busy} onClick={() => void act('POST', '/families/' + encodeURIComponent(familyId) + '/priority-suggestion', { decision: 'accept', expected_updated_at: t.family.updated_at }, 'اتغيرت الأولوية.')}>اعتماد</button>
-          <button type="button" className="link" disabled={busy} onClick={() => void act('POST', '/families/' + encodeURIComponent(familyId) + '/priority-suggestion', { decision: 'dismiss', expected_updated_at: t.family.updated_at }, 'اتجاهل الاقتراح.')}>تجاهل</button></>}</>}
-      {writable && aiOn && <button type="button" className="link" disabled={busy} onClick={() => void act('POST', '/assistant/families/' + encodeURIComponent(familyId) + '/priority', {}, 'اتطلب اقتراح أولوية. حدّث بعد شوية.')}>اطلب اقتراح أولوية</button>}
+        {writable && <><ActionButton shape="legacy" reasonVisible={false} className="link" label="اعتماد" action={{ visible: true, allowed: !(busy) }} onClick={() => void act('POST', '/families/' + encodeURIComponent(familyId) + '/priority-suggestion', { decision: 'accept', expected_updated_at: t.family.updated_at }, 'اتغيرت الأولوية.')} />
+          <ActionButton shape="legacy" reasonVisible={false} className="link" label="تجاهل" action={{ visible: true, allowed: !(busy) }} onClick={() => void act('POST', '/families/' + encodeURIComponent(familyId) + '/priority-suggestion', { decision: 'dismiss', expected_updated_at: t.family.updated_at }, 'اتجاهل الاقتراح.')} /></>}</>}
+      {writable && aiOn && <ActionButton shape="legacy" reasonVisible={false} className="link" label="اطلب اقتراح أولوية" action={{ visible: true, allowed: !(busy) }} onClick={() => void act('POST', '/assistant/families/' + encodeURIComponent(familyId) + '/priority', {}, 'اتطلب اقتراح أولوية. حدّث بعد شوية.')} />}
     </div>}
 
     <ol className="convo-messages">{(t.messages ?? []).length === 0 && <li className="hint">مفيش رسايل.</li>}
@@ -106,10 +107,10 @@ export function ThreadView({ me, familyId, onClose, onOpenFamily }: { me: Me; fa
         <button type="submit" disabled={busy || !t.sending_enabled || (tpl ? usBlocked || t.family.contact_opt_out : !canSendText)}>إرسال</button>
       </form>
       {aiOn && <div className="convo-drafts"><h4>مسودات المساعد</h4><p className="hint">المساعد بيكتب مسودة بس. مفيش حاجة بتتبعت إلا لما تراجعها وتضغط إرسال.</p>
-        <button type="button" className="link" disabled={busy} onClick={() => void act('POST', '/assistant/families/' + encodeURIComponent(familyId) + '/drafts', {}, 'اتطلبت مسودة. حدّث بعد شوية.')}>اكتبلي مسودة متابعة</button>
+        <ActionButton shape="legacy" reasonVisible={false} className="link" label="اكتبلي مسودة متابعة" action={{ visible: true, allowed: !(busy) }} onClick={() => void act('POST', '/assistant/families/' + encodeURIComponent(familyId) + '/drafts', {}, 'اتطلبت مسودة. حدّث بعد شوية.')} />
         {draftList.map(d => <div key={d.id} className="sales-row"><div>{d.status === 'pending' ? <span className="hint">بتتكتب…</span> : d.status === 'failed' ? <span className="hint">المساعد معرفش يكتب مسودة.</span> : <bdi dir="auto">{d.body}</bdi>}</div>
           <div className="screen-actions">{d.status === 'ready' && d.body && <button type="button" className="link" disabled={busy} onClick={() => { setTpl(''); setText(d.body ?? ''); setUsedDraft(d.id); }}>استخدمها</button>}
-            {d.status !== 'pending' && <button type="button" className="link" disabled={busy} onClick={() => void act('POST', '/assistant/drafts/' + encodeURIComponent(d.id) + '/close', { status: 'dismissed' }, 'اتشالت المسودة.')}>شيلها</button>}</div></div>)}
+            {d.status !== 'pending' && <ActionButton shape="legacy" reasonVisible={false} className="link" label="شيلها" action={{ visible: true, allowed: !(busy) }} onClick={() => void act('POST', '/assistant/drafts/' + encodeURIComponent(d.id) + '/close', { status: 'dismissed' }, 'اتشالت المسودة.')} />}</div></div>)}
       </div>}
     </>}
     <Feedback />

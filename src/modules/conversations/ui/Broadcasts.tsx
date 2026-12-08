@@ -1,4 +1,5 @@
 // الإرسال لشريحة: شرائح من فلاتر ثابتة ← معاينة بالعدد وأسباب الاستبعاد ← موافقة (إدارة/مالك) ← إرسال بدفعات.
+import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
 import { useRef, useState, type FormEvent } from 'react';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { api, type Me } from '../../../web/api';
@@ -68,7 +69,7 @@ export function Broadcasts({ me }: { me: Me }) {
       {segs.resource.status === 'loading' && <LoadingState />}{segs.resource.status === 'error' && <ErrorState code={segs.resource.code} read network={segs.resource.network} retry={segs.reload} />}
       {segs.resource.status === 'ready' && (items(segs.resource.data).length === 0 ? <EmptyState message="مفيش شرائح لسه." /> :
         <ul className="convo-list">{items(segs.resource.data).map(s => <li key={s.id}><b>{s.name}</b> · {s.filter_label}{typeof s.params.stage_key === 'string' && stages.resource.status === 'ready' && `: ${stages.resource.data.find(l => l.key === s.params.stage_key)?.label ?? s.params.stage_key}`}
-          {approver && <button type="button" className="link" disabled={busy} onClick={async () => { if (await ask({ title: 'حذف الشريحة؟', body: s.name, confirmLabel: 'حذف' })) void act('DELETE', '/conversations/segments/' + encodeURIComponent(s.id), {}, 'اتحذفت الشريحة.'); }}>حذف</button>}</li>)}</ul>)}
+          {approver && <ActionButton shape="legacy" reasonVisible={false} className="link" label="حذف" action={{ visible: true, allowed: !(busy) }} onClick={async () => { if (await ask({ title: 'حذف الشريحة؟', body: s.name, confirmLabel: 'حذف' })) void act('DELETE', '/conversations/segments/' + encodeURIComponent(s.id), {}, 'اتحذفت الشريحة.'); }} />}</li>)}</ul>)}
       <form ref={segFormRef} noValidate className="convo-send" onSubmit={(e) => { if (!f || !name.trim()) { e.preventDefault(); focusSegment(); return; } void createSegment(e); }}>
         <TextField label="اسم الشريحة" value={name} maxLength={80} required disabled={busy} reason={busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} onChange={setName} />
         <LabelSelect label="الفلتر" value={filter} required disabled={busy} onChange={setFilter} options={filters.map(x => ({key:x.key,label:x.label}))} />
@@ -87,8 +88,8 @@ export function Broadcasts({ me }: { me: Me }) {
         {!tpl && <TextArea label="الرسالة" id="broadcast-text" rows={3} maxLength={1024} value={text} disabled={busy} onChange={(v) => { setText(v); setPreview(null); }} />}
         {sendReason && <DisabledReason id="send-reason">{sendReason}</DisabledReason>}
         {draftReason && draftReason !== sendReason && <DisabledReason id="draft-reason">{draftReason}</DisabledReason>}
-        <div className="screen-actions"><button type="button" id="broadcast-preview" disabled={busy} onClick={() => { if (!segment || !msgReady) { focusSend(); return; } void doPreview(); }} {...reasonAttrs(sendReason, 'send-reason')}>معاينة</button>
-          <button type="button" className="primary-action" disabled={busy} onClick={() => { if (draftReason) { focusSend(); return; } void createBroadcast(); }} {...reasonAttrs(draftReason, draftReason === sendReason ? 'send-reason' : 'draft-reason')}>حفظ كمسودة</button></div>
+        <div className="screen-actions"><ActionButton shape="legacy" reasonVisible={false} label="معاينة" action={{ visible: true, allowed: !(busy) }} onClick={() => { if (!segment || !msgReady) { focusSend(); return; } void doPreview(); }} />
+          <ActionButton shape="legacy" reasonVisible={false} className="primary-action" label="حفظ كمسودة" action={{ visible: true, allowed: !(busy) }} onClick={() => { if (draftReason) { focusSend(); return; } void createBroadcast(); }} /></div>
       </div>
       {preview && <PreviewBox p={preview} />}
     </section>
@@ -127,8 +128,8 @@ function BroadcastDetail({ id, approver, act, busy }: { id: string; approver: bo
     {b.preview && <PreviewBox p={b.preview} />}
     {b.breakdown.length > 0 && <ul>{b.breakdown.map((r, i) => <li key={i}>{R_STATUS[r.status] ?? 'مش معروف'}{r.label && ` · ${r.label}`}: {r.n}</li>)}</ul>}
     {approver && <div className="screen-actions">
-      {b.status === 'draft' && <button type="button" className="primary-action" disabled={busy} onClick={async () => { if (await ask({ title: 'الموافقة وبدء الإرسال؟', body: b.segment_name, confirmLabel: 'موافقة وإرسال' })) void act('POST', url + '/approve', { expected_updated_at: b.updated_at }, 'اتوافق عليها. الإرسال بيمشي بدفعات.').then(reload); }}>موافقة وإرسال</button>}
-      {(b.status === 'draft' || b.status === 'approved' || b.status === 'sending') && <button type="button" className="link" disabled={busy} onClick={() => void act('POST', url + '/cancel', {}, 'اتلغى الإرسال.').then(reload)}>إلغاء</button>}
+      {b.status === 'draft' && <ActionButton shape="legacy" reasonVisible={false} className="primary-action" label="موافقة وإرسال" action={{ visible: true, allowed: !(busy) }} onClick={async () => { if (await ask({ title: 'الموافقة وبدء الإرسال؟', body: b.segment_name, confirmLabel: 'موافقة وإرسال' })) void act('POST', url + '/approve', { expected_updated_at: b.updated_at }, 'اتوافق عليها. الإرسال بيمشي بدفعات.').then(reload); }} />}
+      {(b.status === 'draft' || b.status === 'approved' || b.status === 'sending') && <ActionButton shape="legacy" reasonVisible={false} className="link" label="إلغاء" action={{ visible: true, allowed: !(busy) }} onClick={() => void act('POST', url + '/cancel', {}, 'اتلغى الإرسال.').then(reload)} />}
       <RefreshButton onClick={reload} /></div>}
   </div>;
 }

@@ -1,5 +1,6 @@
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
 import { useState,type FormEvent } from 'react';
 import { api } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
@@ -42,10 +43,10 @@ export function MetaConnection(){
         <TextField label="مفتاح الوصول (قراءة بس)" dir="ltr" type="password" autoComplete="new-password" minLength={8} maxLength={4096} disabled={disabled} required value={accessToken} onChange={setAccessToken}/>
         <button type="submit" disabled={disabled}>{data.configured===true?'استبدال بيانات الربط':'حفظ الربط'}</button>
       </form>
-      <div className="meta-connection-actions"><button type="button" disabled={disabled||data.configured!==true||data.connection_status==='testing'||data.connection_status==='key_unavailable'||data.connection_status==='deployment_pending'} onClick={()=>void act('POST',path+'/test',{},'اتطلب الاختبار. حدّث الحالة بعد ما المهمة تشتغل.')}>اختبار الاتصال</button>
+      <div className="meta-connection-actions"><ActionButton shape="legacy" reasonVisible={false} label="اختبار الاتصال" action={{ visible: true, allowed: !(disabled||data.configured!==true||data.connection_status==='testing'||data.connection_status==='key_unavailable'||data.connection_status==='deployment_pending') }} onClick={()=>void act('POST',path+'/test',{},'اتطلب الاختبار. حدّث الحالة بعد ما المهمة تشتغل.')} />
         <RefreshButton onClick={refresh} target="الحالة" busy={mutation.pending} />
         {data.configured===true&&<button type="button" className="meta-disconnect" disabled={disabled} onClick={()=>{setAccountId('');setAccessToken('');setConfirmDisconnect(true);}}>فصل الربط</button>}</div>
-      {confirmDisconnect&&data.configured===true&&<div className="meta-confirm"><p>هيتوقف السحب الجديد، وبيانات الصرف القديمة هتفضل محفوظة. الغي صلاحية مفتاح الوصول من Meta كمان.</p><div className="meta-connection-actions"><button type="button" className="meta-disconnect" disabled={disabled} onClick={()=>void act('DELETE',path,{},'اتفصل الربط.')}>تأكيد الفصل</button><button type="button" className="link" disabled={mutation.pending} onClick={()=>setConfirmDisconnect(false)}>إلغاء</button></div></div>}
+      {confirmDisconnect&&data.configured===true&&<div className="meta-confirm"><p>هيتوقف السحب الجديد، وبيانات الصرف القديمة هتفضل محفوظة. الغي صلاحية مفتاح الوصول من Meta كمان.</p><div className="meta-connection-actions"><ActionButton shape="legacy" reasonVisible={false} className="meta-disconnect" label="تأكيد الفصل" action={{ visible: true, allowed: !(disabled) }} onClick={()=>void act('DELETE',path,{},'اتفصل الربط.')} /><button type="button" className="link" disabled={mutation.pending} onClick={()=>setConfirmDisconnect(false)}>إلغاء</button></div></div>}
     </>}
     {message&&<p role="status" className="note">{message}</p>}{mutation.message&&<p role="alert" className="error">{mutation.message}</p>}
     {mutation.uncertain&&data&&<button type="button" className="link" disabled={mutation.pending} onClick={()=>{mutation.resetAfterReview();setMessage(null);}}>راجعت الحالة، السماح بمحاولة جديدة</button>}

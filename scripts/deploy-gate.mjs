@@ -11,10 +11,16 @@
 //
 //   node scripts/deploy-gate.mjs
 import { spawnSync } from 'node:child_process';
+import { readFileSync, existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+// نتايج السويت اللي بوابة الفاشل المعروف بتقراها (افتراضيًا مجلد artifacts المنزّل من CI).
+const resultsDir = process.env.KNOWN_FAILURES_RESULTS ?? join(root, 'suite-results');
+const receiptFile = join(resultsDir, 'known-failures.receipt.json');
+
 const GUARDS = ['error-text-guard', 'raw-input-guard', 'cell-label-guard', 'reasoned-button-guard', 'row-numbering-guard', 'palette-guard', 'selection-guard', 'ui-primitives-report'];
 
 let failed = 0;
@@ -67,6 +73,48 @@ if (headSha) {
   console.log(`behavior-change-guard (تحذير استكشافي — مش بوابة) exit=${behaviorCode} — لا يؤثر على النشر`);
   const behaviorOut = `${behavior.stdout ?? ''}${behavior.stderr ?? ''}`.trim();
   if (behaviorOut) console.log(behaviorOut);
+}
+
+// بوابة الفاشل المعروف — بوابة نشر (طلب أحمد ٨ ديسمبر ٢٠٢٦: النشر لازم يعدّي من البوابة قبل ما ينشر).
+// بتعيد تشغيل البوابة على نتايج السويت نفسها لو موجودة، وبتطلب إيصال مربوط بنفس الكوميت والشجرة والبيسلاين.
+// مفيش نتايج = مفيش نشر: مش بننشر على كلام إن حد شغّل السويت.
+const knownFailures = spawnSync(
+  process.execPath,
+  [join(root, 'scripts', 'known-failures-gate.mjs'), '--results', resultsDir, '--require-results', '--no-fixed-note'],
+  { cwd: root, encoding: 'utf8' },
+);
+let knownCode = knownFailures.status === null ? 1 : knownFailures.status;
+const knownOut = `${knownFailures.stdout ?? ''}${knownFailures.stderr ?? ''}`.trim();
+if (knownCode !== 0) {
+  console.log(`known-failures-gate exit=${knownCode}`);
+  if (knownOut) console.log(knownOut.split('\n').slice(-14).join('\n'));
+  if (!existsSync(receiptFile)) {
+    console.log(`مفيش إيصال بوابة في ${resultsDir} — نزّل artifacts الـ48 شارد من CI (أو حط KNOWN_FAILURES_RESULTS) وشغّل البوابة الأول.`);
+  }
+  failed++;
+} else {
+  let receipt = null;
+  try {
+    receipt = JSON.parse(readFileSync(receiptFile, 'utf8'));
+  } catch (e) {
+    knownCode = 1;
+  }
+  const gitOut = (args) => spawnSync('git', args, { cwd: root, encoding: 'utf8' }).stdout?.trim() ?? '';
+  const head = gitOut(['rev-parse', 'HEAD']);
+  const tree = gitOut(['rev-parse', 'HEAD^{tree}']);
+  const baselineHash = createHash('sha256').update(readFileSync(join(root, 'scripts', 'known-failures.json'))).digest('hex');
+  const problems = [];
+  if (!receipt) problems.push(`مفيش إيصال مقروء في ${receiptFile}`);
+  else {
+    if (receipt.commit !== head) problems.push(`الإيصال لكوميت ${String(receipt.commit).slice(0, 12)} والمنشور ${head.slice(0, 12)}`);
+    if (receipt.tree !== tree) problems.push('شجرة الإيصال مختلفة عن شجرة الكوميت الحالي');
+    if (receipt.baseline_sha256 !== baselineHash) problems.push('ملف البيسلاين اتغيّر بعد البوابة — أعد تشغيلها');
+  }
+  console.log(`known-failures-gate exit=${problems.length ? 1 : 0}`);
+  if (problems.length) {
+    for (const p of problems) console.log(`  - ${p}`);
+    failed++;
+  }
 }
 
 if (failed) {

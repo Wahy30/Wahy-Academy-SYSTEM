@@ -3,16 +3,16 @@
  *  ممنوع حد يكتب لون هنا بإيده: test/design-tokens-mirror.test.tsx بيفشل لو أي قيمة اختلفت عن tokens.css.
  *  عشان تضيف توكن: ضيفه في tokens.css الأول، وبعدين شيله من الملف ده. */
 export const TOKENS = {
-  canvas: '#f8fafc', // --c-canvas
+  canvas: '#f8f9ff', // --c-canvas
   surface: '#ffffff', // --c-surface
-  tray: '#f1f5f9', // --c-tray
-  border: '#e2e8f0', // --c-border
-  borderInput: '#cbd5e1', // --c-border-input
-  textStrong: '#0f172a', // --c-text-strong
-  text: '#1e293b', // --c-text
-  muted: '#64748b', // --c-muted
-  hint: '#475569', // --c-hint
-  ghost: '#475569', // --c-ghost
+  tray: '#eff4ff', // --c-tray
+  border: '#e5eeff', // --c-border
+  borderInput: '#cbdbf5', // --c-border-input
+  textStrong: '#0b1c30', // --c-text-strong
+  text: '#213145', // --c-text
+  muted: '#6f7975', // --c-muted
+  hint: '#37574f', // --c-hint
+  ghost: '#37574f', // --c-ghost
   primary: '#0f5c4b', // --c-primary
   primaryDark: '#004335', // --c-primary-dark
   primaryHover: '#0b4639', // --c-primary-hover

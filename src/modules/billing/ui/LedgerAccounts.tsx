@@ -12,6 +12,7 @@ import { canChangePeriodLock, canReadLedgerReports } from './ledger-reports-clie
 import { ScreenContainer } from '../../../web/ViewContainer';
 import { CheckField } from '../../../web/form';
 import { TextField } from '../../../web/form';
+import { LabelSelect } from '../../../web/components';
 
 /** أسماء الحسابات عربي (دفعة التعريب، بند ٢). الحساب المعروف بيتعرض باسمه العربي؛ وغير المعروف باسمه المخزّن، وممنوع الكود النصي. */
 
@@ -61,7 +62,7 @@ export function LedgerAccounts({ me }: { me: Me }) {
         <TextField label="الرقم المحاسبي (٤ أرقام إنجليزي، فريد)" dir="ltr" inputMode="numeric" value={num} onChange={(v) => setNum(v.replace(/\s+/g, ''))} placeholder="1110" />
         <TextField label="الكود الداخلي (حروف إنجليزي صغيرة وأرقام و_)" dir="ltr" value={code} onChange={setCode} placeholder="vodafone_cash" />
         <TextField label="الاسم" value={name} maxLength={120} onChange={setName} />
-        <label>النوع<select value={type} onChange={(e) => setType(e.target.value)}>{Object.keys(TYPES).map((k) => <option key={k} value={k}>{TYPES[k]}</option>)}</select></label>
+        <LabelSelect label="النوع" allowEmpty={false} value={type} onChange={setType} options={Object.keys(TYPES).map((k) => ({key:k,label:TYPES[k]}))}/>
         {type === 'asset' && <CheckField ariaLabel="حساب نقدي (بيستقبل ويدفع فلوس: نقدية، بنك، بوابة، محفظة)" checked={cashType} onChange={setCashType} label="حساب نقدي (بيستقبل ويدفع فلوس: نقدية، بنك، بوابة، محفظة)" />}
       </div>
       {code !== '' && !validCode(code) && <p role="alert" className="billing-notice">الكود حروف إنجليزي صغيرة وأرقام و_ بس.</p>}

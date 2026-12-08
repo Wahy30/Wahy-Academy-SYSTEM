@@ -12,6 +12,7 @@ import { DateField, EmptyState, UnavailablePage } from '../../../web/components'
 import { formatDate } from '../../../web/format';
 import { ScreenContainer } from '../../../web/ViewContainer';
 import { CheckField, TextField } from '../../../web/form';
+import { LabelSelect } from '../../../web/components';
 
 interface Src { code: string; label: string; url: string; attribution: { text: string; url: string } | null; enabled: boolean; updated_at: string | null }
 interface Sources { sources: Src[]; last_rate: { effective_date: string; rate_scaled: number; status: string; source: string } | null }
@@ -57,7 +58,7 @@ export function FxRateSettings({ me }: { me: Me }) {
         <div className="billing-fields">
           <DateField label="ساري من" value={day} onChange={setDay} />
           <TextField label="1 USD = كام EGP" dir="ltr" inputMode="decimal" placeholder="51.25" value={rate} onChange={setRate} />
-          <label>المصدر<select value={src} onChange={(e) => setSrc(e.target.value)}>{Object.entries(FROM).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          <LabelSelect label="المصدر" allowEmpty={false} value={src} onChange={setSrc} options={Object.entries(FROM).map(([k, v]) => ({key:k,label:v}))}/>
           <TextField label="المرجع" value={ref} onChange={setRef} />
         </div>
         <CheckField ariaLabel="أؤكد إن الفرق عن آخر سعر أكتر من 3% (لو ده الحال)" label="أؤكد إن الفرق عن آخر سعر أكتر من 3% (لو ده الحال)" layout="inline" checked={big} onChange={setBig} />

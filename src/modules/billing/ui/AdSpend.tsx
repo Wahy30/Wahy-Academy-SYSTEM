@@ -14,6 +14,7 @@ import { FilterSelect } from '../../../web/control-panel/FilterControls';
 import { AD_SPEND_PAGE_SIZES, adSpendDeferReasons, canReadAdSpend, canWriteAdSpend, deferAdSpendEntry, listAdSpendEntries, postAdSpendEntry, readAdSpendEntry, type AdSpendEntryRow, type AdSpendFilter } from './ad-spend-client';
 import { ScreenContainer } from '../../../web/ViewContainer';
 import { formatDate } from '../../../web/format';
+import { LabelSelect } from '../../../web/components';
 
 const OWNER_ONLY = 'ترحيل الصرف الإعلاني وتأجيله مسموحين للمالك فقط.';
 const READ_ONLY = 'القراءة فقط: الترحيل والتأجيل للمالك. كلّم المالك لو فيه مستند محتاج ترحيل.';
@@ -112,7 +113,7 @@ function AdSpendDetail({ me, id, write, onBack }: { me: Me; id: string; write: b
       {write && !r.journal_id && r.period_locked && <>
         <p className="hint" role="note">شهر الصرف مقفول في الحسابات، فالترحيل العادي مش متاح. التأجيل بيرحّل في أول شهر مفتوح وبيحفظ يوم الصرف الأصلي.</p>
         <div className="screen-actions">
-          <label>سبب التأجيل<select value={chosen} onChange={(e) => setReason(e.target.value)} disabled={codes.length === 0}>{codes.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}</select></label>
+          <LabelSelect label="سبب التأجيل" allowEmpty={false} value={chosen} onChange={setReason} disabled={codes.length === 0} options={codes.map((c) => ({key:c.code,label:c.label}))}/>
           <button type="button" className="billing-secondary" disabled={busy || !chosen} {...reasonAttrs(!chosen ? 'مفيش سبب تأجيل متاح من السيرفر دلوقتي. حمّل الصفحة تاني.' : null, 'ad-spend-defer-reason')} onClick={() => void act(() => deferAdSpendEntry(me, r.id, chosen, signal()), 'اترحّل المستند ترحيل مؤجل بيوم الصرف الأصلي محفوظ.')}>ترحيل مؤجل</button>
           {!chosen && <DisabledReason id="ad-spend-defer-reason">مفيش سبب تأجيل متاح من السيرفر دلوقتي. حمّل الصفحة تاني.</DisabledReason>}
         </div>

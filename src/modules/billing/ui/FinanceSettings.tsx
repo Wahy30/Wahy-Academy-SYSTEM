@@ -7,6 +7,7 @@ import { canEditFinanceSettings, canManageLedgerSources, loadLedgerSources, setL
 import { ConfigGroup } from '../../core/ui/ConfigGroup';
 import { UnavailablePage } from '../../../web/components';
 import { ScreenContainer } from '../../../web/ViewContainer';
+import { LabelSelect } from '../../../web/components';
 
 export function FinanceSettings({ me }: { me: Me }) {
   if (!canEditFinanceSettings(me)) return <UnavailablePage title="إعدادات الحسابات" need="محتاجة صلاحية إدارة إعدادات الحسابات (المالك)." />;
@@ -28,7 +29,7 @@ export function PortalPreview({ me }: { me: Me }) {
     <h3>معاينة بوابة ولي الأمر (staging بس)</h3>
     <p className="hint">بتفتح البوابة كأنك ولي أمر لأسرة وهمية (example.com / example.test). مفيش إيميل بيتبعت ومفتاح البوابة مبيتغيرش. الجلسة ساعتين. تقدر تختار أسرة معينة للتجربة.</p>
     {err && <p role="alert" className="billing-notice">{err}</p>}
-    <label>أسرة التجربة<select value={pick} onChange={e => setPick(e.target.value)}><option value="">أنسب أسرة تلقائيًا (عليها فواتير)</option>{list.map(f => <option key={f.id} value={f.id}>{(f.name ?? 'أسرة تجريبية') + ' · ' + f.invoices + ' فاتورة'}</option>)}</select></label>
+    <LabelSelect label="أسرة التجربة" emptyLabel="أنسب أسرة تلقائيًا (عليها فواتير)" value={pick} onChange={setPick} options={list.map(f => ({key:f.id,label:(f.name ?? 'أسرة تجريبية') + ' · ' + f.invoices + ' فاتورة'}))}/>
     <button type="button" className="primary-action" disabled={busy} onClick={() => void open()}>افتح معاينة البوابة</button>
   </section>;
 }

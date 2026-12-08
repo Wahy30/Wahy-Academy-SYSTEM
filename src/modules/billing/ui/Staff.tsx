@@ -14,6 +14,7 @@ import { DateField } from '../../../web/components';
 import { ScreenContainer } from '../../../web/ViewContainer';
 import { CheckField } from '../../../web/form';
 import { TextField } from '../../../web/form';
+import { LabelSelect } from '../../../web/components';
 
 type Draft = { name: string; job: string; phone: string; hire: string; active: boolean };
 const empty: Draft = { name: '', job: '', phone: '', hire: '', active: true };
@@ -67,7 +68,7 @@ export function Staff({ me, onOpenPayroll }: { me: Me; onOpenPayroll?: () => voi
   useToolbar({
     actions: canEdit && !adding ? <button type="button" className="primary-action" disabled={busy} onClick={() => { setAdding(true); setEditing(null); }}>إضافة عامل</button> : undefined,
     search: { label: 'بحث باسم العامل أو الوظيفة أو التليفون', value: query, onChange: setQuery, placeholder: 'اسم أو وظيفة أو رقم' },
-    filters: depts ? <label>القسم<select value={list} onChange={(e) => { setDepartment(e.target.value); setEditing(null); }}>{depts.map((x) => <option key={x.code} value={x.code}>{x.label_ar}</option>)}</select></label> : null,
+    filters: depts ? <LabelSelect label="القسم" allowEmpty={false} value={list} onChange={v => { setDepartment(v); setEditing(null); }} options={depts.map((x) => ({key:x.code,label:x.label_ar}))}/> : null,
   }, JSON.stringify([query, list, canEdit, adding, busy, depts?.length ?? 0]));
   async function act(fn: () => Promise<unknown>, done: string) {
     setBusy(true); setNotice(null);

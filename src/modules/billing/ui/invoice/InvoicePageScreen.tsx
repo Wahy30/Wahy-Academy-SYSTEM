@@ -28,6 +28,7 @@ import { FormViewLayout, FormSheet, FormGrid, FormField, FormNotices, RecordStat
 import { JournalItems, type JournalEntry } from '../JournalItems';
 import { useDocumentPrint } from '../../../../web/documents/print';
 import { Notebook } from '../../../../web/form/notebook/Notebook';
+import { LabelSelect } from '../../../../web/components';
 
 /**
  * صفحة الفاتورة (التصميم المقفول #18، مواصفة كودكس). كل الأرقام والأهلية من قراءة واحدة:
@@ -218,7 +219,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
       </form>}
       {cnOpen && <form noValidate className="screen-actions" role="group" aria-label="إضافة إشعار دائن" onSubmit={e => { e.preventDefault(); const amt = parseMinor(cnAmount); if (!cnData || amt === null || amt <= 0 || amt > cnData.creditable || !cnReason) { setFlash('راجع المبلغ والسبب وحاول تاني.'); return; } void act(() => api('POST', '/billing/credit-notes', { invoice_id: id, amount: amt, currency, reason_code: cnReason, idempotency_key: crypto.randomUUID() }), 'مسودة الإشعار اتحفظت؛ لازم حد تاني يأكدها.').then(() => { setCnOpen(false); setCnAmount(''); }); }}>
         <TextField label="المبلغ" ariaLabel="المبلغ في إشعار دائن" inputMode="decimal" dir="ltr" value={cnAmount} onChange={setCnAmount} placeholder="0.00" />
-        <label>السبب<select value={cnReason} onChange={e => setCnReason(e.target.value)}>{(cnData?.reasons ?? []).map(r => <option key={r} value={r}>{r === 'correction' ? 'تصحيح' : r === 'duplicate' ? 'فاتورة مكررة' : r === 'service_cancelled' ? 'إلغاء الخدمة' : 'سبب تاني'}</option>)}</select></label>
+        <LabelSelect label="السبب" allowEmpty={false} value={cnReason} onChange={setCnReason} options={(cnData?.reasons ?? []).map(r => ({key:r,label:r === 'correction' ? 'تصحيح' : r === 'duplicate' ? 'فاتورة مكررة' : r === 'service_cancelled' ? 'إلغاء الخدمة' : 'سبب تاني'}))}/>
         <button type="submit" className="billing-secondary" disabled={busy} title={busy?'الطلب شغّال…':undefined}>حفظ المسودة</button>
         <button type="button" className="link" onClick={() => setCnOpen(false)}>تراجع</button>
       </form>}

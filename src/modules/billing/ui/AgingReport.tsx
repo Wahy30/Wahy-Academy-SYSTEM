@@ -11,6 +11,7 @@ import { DateField, ErrorState, PageHeader, UnavailablePage } from '../../../web
 import { formatDate } from '../../../web/format';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { ScreenContainer } from '../../../web/ViewContainer';
+import { LabelSelect } from '../../../web/components';
 
 const BUCKET_LABELS: Record<AgingBucket, string> = { not_due: 'غير مستحقة', '0_30': '0–30 يوم', '31_60': '31–60 يوم', '61_90': '61–90 يوم', over_90: 'أكتر من 90 يوم' };
 // تاريخ النهاردة بتوقيت القاهرة — نفس الافتراضي على السيرفر، عشان الشاشة ما تطلبش تاريخ مختلف كل مرة.
@@ -29,7 +30,7 @@ export function AgingReport({ me }: { me: Me }) {
   // حاوية واحدة (قرار أحمد 8 ديسمبر 2026): العملة والتواريخ في شريط التحكم بدل سطر فوق الجدول.
   useToolbar({
     filters: <>
-      <label>العملة<select value={currency} onChange={(e) => setCurrency(e.target.value as AgingCur)}><option value="USD">دولار (USD)</option><option value="EGP">جنيه (EGP)</option></select></label>
+      <LabelSelect label="العملة" allowEmpty={false} value={currency} onChange={v => setCurrency(v as AgingCur)} options={[{key:'USD',label:'دولار (USD)'},{key:'EGP',label:'جنيه (EGP)'}]}/>
       <DateField label="التقرير لحد يوم" value={asOf} onChange={setAsOf} />
       <DateField label="من (اختياري)" value={start} onChange={setStart} />
       <DateField label="إلى (اختياري)" value={end} onChange={setEnd} />

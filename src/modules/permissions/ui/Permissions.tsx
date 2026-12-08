@@ -12,6 +12,7 @@ import { CheckField, FormNotices, type FormNoticeTone } from '../../../web/form'
 import { ActionButton } from '../../../web/actions';
 import { useConfirm } from '../../../web/dialog';
 import './permissions.css';
+import { LabelSelect } from '../../../web/components';
 
 type Grants = Partial<Record<Permission, Scope | null>>;
 type View = { roles: Role[]; permissions: Permission[]; defaults: Record<Role, Grants>; grants: Record<Role, Grants>; overrides?: Partial<Record<Role, Grants>>; updated_at: string | null };
@@ -206,9 +207,7 @@ export function Permissions({ me }: { me: Me }) {
                     reason={locked ? (PERMISSION_LOCKS[p] ?? PERMISSION_NO_EFFECT_REASON[p] ?? 'مقفولة') : null}
                     onChange={next => setCell(r, p, next ? (def ?? 'all') : null)} />
                   {partial && <span className="perm-cell-warn" role="img" aria-label="جزء من الصلاحية دي لسه مقفول — اطلبها من المالك من مكان الصلاحيات في النظام." title="جزء من الصلاحية دي لسه مقفول — اطلبها من المالك من مكان الصلاحيات في النظام.">⚠️</span>}
-                  {scope && <select aria-label={'نطاق ' + PERMISSION_LABELS[p] + ' لـ' + ROLE_LABEL[r]} value={scope} disabled={!canEdit || busy || locked} aria-describedby={PERMISSION_LOCKS[p] ? reasonId(p) : undefined} onChange={e => setCell(r, p, e.target.value as Scope)}>
-                    {SCOPES.map(s => <option key={s} value={s}>{SCOPE_LABEL[s]}</option>)}
-                  </select>}
+                  {scope && <LabelSelect bare label={'نطاق ' + PERMISSION_LABELS[p] + ' لـ' + ROLE_LABEL[r]} ariaLabel={'نطاق ' + PERMISSION_LABELS[p] + ' لـ' + ROLE_LABEL[r]} allowEmpty={false} value={scope} disabled={!canEdit || busy || locked} describedBy={PERMISSION_LOCKS[p] ? reasonId(p) : undefined} onChange={v => setCell(r, p, v as Scope)} options={SCOPES.map(s => ({key:s,label:SCOPE_LABEL[s]}))}/>}
                   {canEdit && hasCellOverride && !locked && <button type="button" className="perm-cell-default" disabled={busy} aria-label={'إرجاع ' + PERMISSION_LABELS[p] + ' لدور ' + ROLE_LABEL[r] + ' للافتراضي'} onClick={() => setCell(r, p, undefined)}>افتراضي</button>}
                 </td>;
               })}

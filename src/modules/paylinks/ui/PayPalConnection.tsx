@@ -6,6 +6,7 @@ import { useResource } from '../../../web/useResource';
 import { formatInstant } from '../../../web/format';
 import { ErrorState, LoadingState } from '../../../web/components';
 import { TextField } from '../../../web/form';
+import { LabelSelect } from '../../../web/components';
 
 type Status = { configured: boolean; key_available: boolean; mode: 'sandbox' | 'live'; enabled: boolean; test_status: string; test_error: string | null; tested_at: string | null; links: Record<string, number> };
 const TEST: Record<string, string> = { not_tested: 'لسه ما اتجربش', testing: 'بنجرب…', connected: 'شغال', failed: 'فشل' };
@@ -38,7 +39,7 @@ export function PayPalConnection() {
       <p className="hint">من <a href="https://developer.paypal.com/dashboard/applications" target="_blank" rel="noreferrer">PayPal Developer</a> اعمل تطبيق (App) في PayPal وابدأ بـ Sandbox، وانسخ معرّف التطبيق والمفتاح السري للتطبيق هنا. القيم بتتشفر ومبترجعش للشاشة.</p>
       <TextField label="معرّف التطبيق" dir="ltr" value={clientId} onChange={setClientId} autoComplete="off" placeholder={d.configured ? 'محفوظ. اكتب واحد جديد لو عايز تغيّره' : ''} />
       <TextField label="المفتاح السري للتطبيق" dir="ltr" type="password" value={secret} onChange={setSecret} autoComplete="off" />
-      <label>البيئة<select value={mode || d.mode} onChange={(e) => setMode(e.target.value as 'sandbox' | 'live')}><option value="sandbox">تجربة (Sandbox)</option><option value="live">حقيقي (Live)</option></select></label>
+      <LabelSelect label="البيئة" allowEmpty={false} value={mode || d.mode} onChange={v => setMode(v as 'sandbox' | 'live')} options={[{key:'sandbox',label:'تجربة (Sandbox)'},{key:'live',label:'حقيقي (Live)'}]}/>
       <button type="button" disabled={busy || (!d.configured && (!clientId.trim() || !secret.trim()))} onClick={() => void save()}>احفظ</button>
     </div>}
     {d?.configured && <div className="drive-actions">

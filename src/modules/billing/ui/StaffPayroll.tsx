@@ -15,6 +15,7 @@ import { canPayStaffPayroll, canSettleStaffPayroll, confirmStaffPayroll, listSta
 import { DateField } from '../../../web/components';
 import { ScreenContainer } from '../../../web/ViewContainer';
 import { TextField } from '../../../web/form';
+import { LabelSelect } from '../../../web/components';
 
 const statusLabel: Record<StaffPayrollRow['status'], string> = { draft: 'مسودة', confirmed: 'معتمد', cancelled: 'ملغي', voided: 'معكوس' };
 export const SETTLE_OWNER_ONLY = 'اعتماد الاستحقاق وعكس الاعتماد مسموحين للمالك فقط.';
@@ -46,7 +47,7 @@ function Actions({ me, d, onDone }: { me: Me; d: StaffPayrollDetail; onDone: () 
       {!settle && <><button type="button" className="billing-secondary" disabled {...reasonAttrs(SETTLE_OWNER_ONLY, 'staff-payroll-settle-reason')}>عكس الاعتماد</button><DisabledReason id="staff-payroll-settle-reason">{SETTLE_OWNER_ONLY}</DisabledReason></>}
       {settle && review !== 'void' && <button type="button" className="billing-secondary" disabled={busy} onClick={() => setReview('void')}>مراجعة عكس الاعتماد</button>}
       {settle && review === 'void' && <div className="payroll-review"><h4>تأكيد عكس اعتماد الاستحقاق</h4>
-        <label>سبب العكس<select value={reason} disabled={busy} onChange={(e) => setReason(e.target.value as VoidReason)}>{voidReasons.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+        <LabelSelect label="سبب العكس" allowEmpty={false} value={reason} disabled={busy} onChange={v => setReason(v as VoidReason)} options={voidReasons.map(([key, label]) => ({key,label}))}/>
         <p className="hint">العكس مسموح لاستحقاق لسه عليه صرف صفر. لو فيه صرف مسجّل، اعكس الصرف الأول.</p>
         <div className="screen-actions"><button type="button" className="primary-action" disabled={busy || !reason} onClick={() => void act(() => voidStaffPayroll(me, d, reason, signal()), 'اتعمل عكس الاعتماد.')}>عكس الاعتماد</button><button type="button" className="billing-secondary" disabled={busy} onClick={() => setReview(null)}>رجوع</button></div></div>}
       {pay && d.outstanding > 0 && <form className="billing-panel" onSubmit={(e) => { e.preventDefault(); void act(() => payStaffPayroll(me, d, { amount, payment_date: date }, signal()), 'اتسجّل الصرف.'); }}>

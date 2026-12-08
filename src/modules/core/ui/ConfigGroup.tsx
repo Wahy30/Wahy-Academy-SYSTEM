@@ -5,6 +5,7 @@ import { ResourceResult } from '../../../web/components';
 import { canEditFinanceSettings, loadFinanceSettings, saveFinanceSetting, type ConfigItem } from './config-settings-client';
 import '../../../web/config.css';
 import { TextField } from '../../../web/form';
+import { LabelSelect } from '../../../web/components';
 
 type Kind = 'bps' | 'money' | 'mode' | 'scope' | 'int' | 'toggle';
 /** Display meta for known keys; unknown finance keys still show as plain integers. */
@@ -77,7 +78,7 @@ function SettingRow({ item, onSave }: { item: ConfigItem; onSave: (v: number, re
   /** QA-I21: a refused save always says why, instead of doing nothing. */
   const problem = v === null ? 'القيمة مش صحيحة.' : v < item.min || v > item.max ? `القيمة لازم تكون بين ${shown(m.kind, item.min)} و${shown(m.kind, item.max)}.` : v === item.value ? 'القيمة زي الحالية، مفيش حاجة تتغير.' : reason.trim().length === 0 ? 'اكتب سبب التغيير قبل الحفظ.' : reason.length > 200 ? 'السبب أطول من 200 حرف.' : null;
   const input = m.kind === 'mode' || m.kind === 'scope' || m.kind === 'toggle'
-    ? <label>القيمة الجديدة<select value={text} onChange={(e) => setText(e.target.value)}>{choices(m.kind).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+    ? <LabelSelect label="القيمة الجديدة" allowEmpty={false} value={text} onChange={setText} options={choices(m.kind).map(([k, l]) => ({key:k,label:l}))}/>
     : <TextField label={'القيمة الجديدة' + (m.kind === 'bps' ? ' (%)' : '')} dir="ltr" inputMode="decimal" value={text} invalid={v === null || v < item.min || v > item.max} onChange={setText} />;
   return <form noValidate className="config-form config-panel" aria-label={m.label} onSubmit={async (e) => { e.preventDefault(); setTried(true); if (!valid) return; setTried(false); setBusy(true); try { await onSave(v!, reason.trim()); } finally { setBusy(false); } }}>
     <fieldset><legend>{m.label}</legend>{m.hint && <p className="hint">{m.hint}</p>}

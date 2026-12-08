@@ -53,7 +53,7 @@ export function ExchangeRates({ me }: { me: Me }) {
     <PageHeader><p className="billing-intro">للمرجع بس: الدولار والجنيه بيفضلوا منفصلين ومفيش جمع بينهم. السعر بيتسجل ومش بيتعدل. لو غلط سجّل سعر جديد بنفس التاريخ وهو اللي يتحسب.</p></PageHeader>
     <section className="billing-panel" aria-label="الأسعار">
       <div className="billing-fields"><LabelSelect label="من عملة" value={from} allowEmpty={false} options={CUR.map((c) => ({ key: c, label: c }))} onChange={setFrom} /><label>إلى<input value={to} readOnly dir="ltr" /></label></div>
-      <Result resource={resource} reload={reload}>{(r) => r.rates.length === 0 ? <p className="billing-notice" role="status">مفيش أسعار مسجلة للزوج ده.</p> : (() => { const aligned = alignRates(r.rates); const rows = r.rates.map((rate,i)=>({rate,aligned:aligned[i]})); return <ListView label="أسعار الصرف" rows={rows} rowKey={x=>x.rate.id} tableLayout="plain" tableAdapter={Table} columns={[
+      <Result resource={resource} reload={reload}>{(r) => r.rates.length === 0 ? <p className="billing-notice" role="status">مفيش أسعار مسجلة للزوج ده.</p> : (() => { const aligned = r.rates.map((x) => rateText(x.rate_scaled, x.rate_scale)); const rows = r.rates.map((rate,i)=>({rate,aligned:aligned[i]})); return <ListView label="أسعار الصرف" rows={rows} rowKey={x=>x.rate.id} tableLayout="plain" tableAdapter={Table} columns={[
         {key:'date',label:'ساري من',headerScope:'col',mobileLabel:'ساري من',render:x=>formatDate(x.rate.effective_date)},
         {key:'rate',label:'السعر',headerScope:'col',mobileLabel:'السعر',dir:'ltr',render:x=><>1 {x.rate.from_currency} = {x.aligned} {x.rate.to_currency}</>},
         {key:'created',label:'اتسجل',headerScope:'col',mobileLabel:'اتسجل',render:x=>formatDate(cairoDay(x.rate.created_at))}

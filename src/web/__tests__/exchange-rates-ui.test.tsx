@@ -17,6 +17,14 @@ describe('exchange rate screen', () => {
     for (const t of ['', '0', '0.0', '-1', '1.2345678', 'abc', '1e3', '1,5']) expect(scaleRate(t)).toBeNull();
     expect(showRate(51_250_000, 1_000_000)).toBe('51.25'); expect(showRate(50_000_000, 1_000_000)).toBe('50.0'); expect(showRate(1, 1_000_000)).toBe('0.000001');
   });
+  // ٨ ديسمبر ٢٠٢٦: شاشة المصدر بتقول «1 USD = 53.9225 EGP» والقايمة كانت بتقول «53.922479» — نفس الرقم بشكلين.
+  it('the list reads the same four decimals as the source screen', async () => {
+    const long = { ...rate, rate_scaled: 53_922_479 };
+    vi.stubGlobal('fetch', vi.fn(async () => json({ rates: [long] })));
+    await act(async () => root.render(<ExchangeRates me={me('accountant')} />));
+    expect(host.textContent).toContain('1 USD = 53.9225 EGP');
+    expect(host.textContent).not.toContain('53.922479');
+  });
   it('only owner and accountant can open the page', () => {
     expect(canOpenPage(me('owner'), 'exchangeRates')).toBe(true);
     // قرار 5 ديسمبر 2026 (تصويت 4-0): المحاسب يقرأ أسعار الصرف كمان، وباقي الأدوار مخفية — والإدارة منها.

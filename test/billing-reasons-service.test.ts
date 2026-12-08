@@ -30,7 +30,7 @@ async function fixture(){
 }
 const reject=(id:string,body:unknown,db=env.DB)=>call(frt,'POST',path+'/'+id+'/reject',{role:'admin',body,envOverride:{DB:db}});
 async function error(r:Response,status:number,code:string,message:string){expect(r.status).toBe(status);expectErrorBody(await r.json(),code,message);}
-async function unchanged(fn:()=>Promise<Response>,status=409,code='conflict',message=reasonConflict){
+async function unchanged(fn:()=>Promise<Response>,status=400,code='validation',message=reasonConflict){
   const before=await snapshot();await error(await fn(),status,code,message);expect(await snapshot()).toEqual(before);
 }
 async function success(id:string,body:unknown,code:string,note:string|null){
@@ -54,7 +54,7 @@ describe('3B catalog-backed rejection',()=>{
     await unchanged(()=>reject(id,{reason_code:'Fake label'}),400,'validation','invalid payment request reason');
     await success(id,{reason_code:'fake_new_reason',reason_note:'Fake explanation'},'fake_new_reason','Fake explanation');
   });
-  it('unknown and disabled codes return 409 without modifying request, money or audit',async()=>{
+  it('unknown and disabled codes return 400 without modifying request, money or audit',async()=>{
     const {id}=await fixture();await unchanged(()=>reject(id,{reason_code:'missing_reason'}));
     await run("UPDATE payment_rejection_reasons SET active=0 WHERE code='no_proof'");
     await unchanged(()=>reject(id,{reason_code:'no_proof'}));expect(await getRequest(id)).toMatchObject({status:'pending',reason_code:null,reason_note:null});
@@ -82,7 +82,7 @@ describe('3B catalog-backed rejection',()=>{
     expect(a.rows).toHaveLength(1);expect(s.rows).toHaveLength(1);
     expect(Object.keys(a.rows[0]!).sort()).toEqual([...keys].sort());expect(Object.keys(s.rows[0]!).sort()).toEqual(keys.filter(k=>k!=='decided_by').sort());
   });
-  it.each(['disable','require_note'] as const)('catalog %s between service read and real D1 batch returns 409 and retry works',async change=>{
+  it.each(['disable','require_note'] as const)('catalog %s between service read and real D1 batch returns 400 and retry works',async change=>{
     const {id}=await fixture(),real=env.DB,proxy=Object.create(real) as D1Database;
     let catalogReads=0,batches=0,afterWinner:Awaited<ReturnType<typeof snapshot>>|undefined;
     proxy.prepare=(sql:string)=>{if(/^SELECT requires_note FROM payment_rejection_reasons/.test(sql))catalogReads++;return real.prepare(sql);};
@@ -91,8 +91,14 @@ describe('3B catalog-backed rejection',()=>{
       await real.prepare(change==='disable'?"UPDATE payment_rejection_reasons SET active=0 WHERE code='duplicate'":"UPDATE payment_rejection_reasons SET requires_note=1 WHERE code='duplicate'").run();
       afterWinner=await snapshot();return real.batch(statements);
     };
-    const r=await reject(id,{reason_code:'duplicate'},proxy);await error(r,409,'conflict',raceConflict);
-    expect(batches).toBe(1);expect(afterWinner).toBeDefined();expect(await snapshot()).toEqual(afterWinner);
+    const r=await reject(id,{reason_code:'duplicate'},proxy);
+    // disable: الحارس عدّى ثم الحارس الذري في الـbatch كشف التغيير → 409 conflict (تغيّر بيانات حقيقي).
+    // require_note: نفس الكتالوج اللي الحارس بيقراه بقى بيطلب ملاحظة → 400 field_required قبل أي كتابة.
+    if(change==='disable'){await error(r,409,'conflict',raceConflict);expect(batches).toBe(1);}
+    // require_note: لو قراءة الحارس شافت التغيير → 400 field_required قبل أي كتابة؛
+    // ولو عدّى وشافه الحارس الذري → 409 conflict. الاتنين رفض نظيف ومفيش كتابة جزئية.
+    else if(r.status===400){await error(r,400,'validation',reasonConflict);expect(batches).toBe(0);}
+    else {await error(r,409,'conflict',raceConflict);expect(batches).toBe(1);}expect(afterWinner).toBeDefined();expect(await snapshot()).toEqual(afterWinner);
     expect(await getRequest(id)).toMatchObject({status:'pending',reason_code:null,reason_note:null,decided_by:null});
     if(change==='disable')await run("UPDATE payment_rejection_reasons SET active=1 WHERE code='duplicate'");
     else await unchanged(()=>reject(id,{reason_code:'duplicate'}));

@@ -7,8 +7,10 @@ import type { HandlerCtx } from '../../contracts/module';
 import { systemAlertInTx } from './system-alert';
 
 const nameOf = async (ctx: HandlerCtx, familyId: string): Promise<string> => {
-  const row = await ctx.env.DB.prepare('SELECT name FROM families WHERE id = ?1').bind(familyId).first<{ name: string }>();
-  return row?.name ?? 'أسرة محذوفة';
+  // إصلاح 8 ديسمبر 2026: جدول families مفيهوش عمود name — الاسم في parent_name (migrations/0007_families.sql).
+  // الاستعلام القديم كان بيرمي «no such column: name» فكل تنبيه على حدث مرتجع/اشتراك موقوف كان بيفضل يعيد المحاولة.
+  const row = await ctx.env.DB.prepare('SELECT parent_name FROM families WHERE id = ?1').bind(familyId).first<{ parent_name: string | null }>();
+  return row?.parent_name ?? 'أسرة محذوفة';
 };
 const money = (minor: number, currency: string) => `${(Math.round(minor) / 100).toFixed(2)} ${currency}`;
 

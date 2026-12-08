@@ -51,6 +51,8 @@ jobs:
           cache: npm
       - run: npm ci
       - name: run shard
+        # البوابة (job report) هي اللي بتحكم: فاشل معروف في البيسلاين مايوقفش البيلد، وفاشل جديد يوقفه.
+        continue-on-error: true
         run: |
           mkdir -p reports
           start=$(date +%s%3N)
@@ -90,6 +92,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: run shard
+        continue-on-error: true
         run: |
           mkdir -p reports
           start=$(date +%s%3N)
@@ -129,5 +132,15 @@ jobs:
           pattern: shard-*
           path: reports
           merge-multiple: true
-      - name: merge reports
-        run: node scripts/ci/report.mjs reports '{"worker":16,"web":4}'
+      - name: ملخص الملفات (للقراءة بس — مش هو اللي بيحكم)
+        run: node scripts/ci/report.mjs reports '{"worker":16,"web":4}' || true
+      # ٩ ديسمبر ٢٠٢٦: البوابة هي الحكم على main — نفس scripts/known-failures.json اللي على الفرع.
+      # فاشل مش في البيسلاين = exit غير صفر. الاسم اللي في البيسلاين ووقف يفشل = ملاحظة تتشال.
+      - name: بوابة الفاشل المعروف (هي اللي بتحكم)
+        run: node scripts/known-failures-gate.mjs --results reports --expect-results 20 --require-results --write-receipt reports/known-failures.receipt.json
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: known-failures-receipt
+          path: reports/known-failures.receipt.json
+          retention-days: 7

@@ -45,7 +45,7 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
   financial_category_history: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'category_id', 'version', 'label', 'account_id', 'active', 'created_at', 'created_by'] },
   financial_source_types: { owner: 'billing', personal: {}, other: ['id', 'code', 'active', 'created_at', 'created_by', 'updated_at'] },
   fx_source_settings: { owner: 'billing', personal: {}, other: ['code', 'enabled', 'created_at', 'created_by', 'updated_at', 'updated_by'] },
-  period_lock_actions: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'period', 'version', 'action', 'created_at', 'created_by'] },
+  period_lock_actions: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'period', 'version', 'action', 'created_at', 'created_by', 'issue_count'] },
   period_locks: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'period', 'created_at', 'created_by'] },
   journal_entries: { owner: 'billing', personal: {}, other: ['id', 'source_type', 'source_id', 'posting_kind', 'posting_date', 'currency', 'reversal_of', 'status', 'posted_at', 'created_at', 'created_by', 'updated_at'] },
   journal_lines: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'entry_id', 'currency', 'account_id', 'category_version_id', 'debit', 'credit', 'reverses_line_id', 'created_at', 'created_by'] },
@@ -99,8 +99,19 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
   invoice_lines: { owner: 'billing', personal: {}, other: [...BASE, 'invoice_id', 'subscription_id', 'currency', 'amount', 'discount_amount', 'kind'] },
   payment_posting_deferrals: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','payment_id','journal_id','original_date','posting_date','reason_code','period_lock_action_id','created_at','created_by'] },
   refund_posting_deferrals: { owner: 'billing', personal: {}, appendOnly: true, other: ['id','refund_id','journal_id','original_date','posting_date','reason_code','period_lock_action_id','created_at','created_by'] },
-  payments: { owner: 'billing', personal: {}, other: [...BASE, 'family_id', 'kind', 'amount', 'currency', 'paid_at', 'idempotency_key_hash', 'request_hash', 'txn_ref_hash', 'account_id', 'journal', 'reference'] },
+  // 0182: external_ref مرجع العملية البنكية (حروف وأرقام بس — مش اسم ولا بيانات شخصية)، زي txn_ref_hash.
+  payments: { owner: 'billing', personal: {}, other: [...BASE, 'family_id', 'kind', 'amount', 'currency', 'paid_at', 'idempotency_key_hash', 'request_hash', 'txn_ref_hash', 'account_id', 'journal', 'reference', 'external_ref'] },
   account_reconciliations: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'account_id', 'currency', 'period', 'statement_balance', 'ledger_balance', 'difference', 'reconciled', 'created_at', 'created_by'] },
+  // 0187: بنود المطابقة المشتقة — مصدر العدّاد والقايمة. مفيهاش عمود شخصي: مفيش نص حر ولا اسم ولا رقم؛
+  // family_id فيها مشتق من الفاتورة/الدفعة/المرتجع اللي **بتفضل** عند الإخفاء (Billing A: الحقائق المالية محفوظة)،
+  // والجدول بيتعاد بناؤه كامل من الـ13 view (DELETE + INSERT) — فمسح صفوفه مش بيثبت، والصف اللي بيفضل
+  // هو نفس صف الفاتورة اللي فضل. مفاتيح وتواريخ وأكواد ومبالغ بس.
+  reconciliation_issues: {
+    owner: 'billing',
+    personal: {},
+    other: ['issue_key', 'source_type', 'source_id', 'issue', 'issue_day', 'period_key', 'posting_period_key', 'family_id', 'currency', 'amount',
+      'status', 'accepted', 'version', 'refreshed_at', 'created_at', 'created_by', 'updated_at', 'updated_by'],
+  },
   refund_approval_cancellations: { owner: 'billing', personal: {}, appendOnly: true, other: ['approval_id', 'reason', 'cancelled_by', 'cancelled_at'] },
   refund_approvals: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'payment_id', 'amount', 'currency', 'reason_code', 'allocations_json', 'idempotency_key_hash', 'created_at', 'created_by', 'requester_actor','credit_lot_id'] },
   refunds: { owner: 'billing', personal: {}, appendOnly: true, other: ['id', 'payment_id', 'amount', 'currency', 'reason_code', 'allocations_json', 'idempotency_key_hash', 'created_at', 'created_by', 'approval_id','credit_lot_id'] },
@@ -221,6 +232,8 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
       'rescheduled_to_id', 'makeup_of_id',
       // 0091: لينك اجتماع الحصة (بتاع الأكاديمية/المدرس) — مش بيانات أسرة. ظهوره في الـ API لأصحاب subscriptions.attendance بس.
       'join_url',
+      // 0175: تاريخ توليد الحصة بأثر رجعي — وقت، مش بيانات شخصية.
+      'backfilled_at',
     ],
   },
   // ===== المرحلة ٢ (أحمد، ٢٩ نوفمبر ٢٠٢٦) — المحادثات وتقرير التقدم والموافقات والمساعد (migration 0087).

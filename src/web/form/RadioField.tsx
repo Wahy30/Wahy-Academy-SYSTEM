@@ -20,6 +20,8 @@ export type RadioFieldProps = {
   help?: ReactNode;
   error?: ReactNode;
   id?: string;
+  /** كلاس إضافي على غلاف الحقل — تخطيط الشاشة (زي عمود في شبكة فلاتر)، مش تغيير شكل الحقل. */
+  className?: string;
 };
 
 /**
@@ -27,11 +29,11 @@ export type RadioFieldProps = {
  * بيتبني على `FormField` زي باقي حقول الفورم: الليبل والنجمة والمساعدة والخطأ ملكه.
  * اللي هنا: مجموعة `<input type="radio">` أصلية، سبب تعطيل مقروء، وهدف لمس ٤٤px على أجهزة اللمس.
  */
-export function RadioField({ label, name, value, options, onChange, required, disabled, reason, help, error, id }: RadioFieldProps) {
+export function RadioField({ label, name, value, options, onChange, required, disabled, reason, help, error, id, className }: RadioFieldProps) {
   const auto = useId();
   const groupId = id ?? auto;
   const reasonId = groupId + '-reason';
-  return <div className="wahy-radio-field" data-wahy-field="radio" data-disabled={disabled || undefined}>
+  return <div className={className ? `wahy-radio-field ${className}` : 'wahy-radio-field'} data-wahy-field="radio" data-disabled={disabled || undefined}>
     <FormField label={label} required={required} help={help} error={error}>
       <div className="wahy-radio-field-options">
         {options.map((o, i) => <label className="wahy-radio-field-label" key={o.value} data-value={o.value}>

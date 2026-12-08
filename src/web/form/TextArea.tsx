@@ -9,6 +9,8 @@ type TextAreaBase = {
   value: string;
   id?: string;
   name?: string;
+  /** كلاس إضافي على غلاف الحقل — لتخطيط الشاشة، مش لتغيير شكل الحقل. */
+  className?: string;
   rows?: number;
   placeholder?: string;
   dir?: 'ltr' | 'rtl' | 'auto';
@@ -42,12 +44,12 @@ export type TextAreaProps = ReadOnlyTextAreaProps | EditableTextAreaProps;
  * حقل نص طويل مشترك (Layer 2) — نفس شكل `TextField` بالظبط: ليبل/`ariaLabel`، تلميح، خطأ، سبب تعطيل موصول،
  * ونفس حالة `readOnly`. الحاجة الوحيدة المختلفة إنه `<textarea>` بـ`rows`.
  */
-export function TextArea({ label, ariaLabel, value, onChange, id, name, rows = 4, placeholder, dir, required, disabled, readOnly, invalid, autoFocus, maxLength, minLength, autoComplete, help, error, reason, describedBy: externalDescribedBy, onBlur, inputRef }: TextAreaProps) {
+export function TextArea({ label, ariaLabel, value, onChange, id, name, rows = 4, placeholder, dir, required, disabled, readOnly, invalid, autoFocus, maxLength, minLength, autoComplete, help, error, reason, describedBy: externalDescribedBy, className, onBlur, inputRef }: TextAreaProps) {
   const auto = useId();
   const fieldId = id ?? auto;
   const reasonId = fieldId + '-reason';
   const describedBy = [externalDescribedBy ?? null, reason ? reasonId : null, help != null ? fieldId + '-help' : null, error != null ? fieldId + '-error' : null].filter(Boolean).join(' ') || undefined;
-  return <FormField label={label} htmlFor={fieldId} required={required} help={help} error={error}>
+  return <FormField label={label} htmlFor={fieldId} required={required} help={help} error={error} className={className}>
     <textarea id={fieldId} name={name} rows={rows} value={value} placeholder={placeholder} dir={dir}
       required={required} disabled={disabled} readOnly={readOnly} autoFocus={autoFocus} maxLength={maxLength} minLength={minLength}
       autoComplete={autoComplete} aria-label={ariaLabel} ref={inputRef}

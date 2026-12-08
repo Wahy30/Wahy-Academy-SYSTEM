@@ -7,6 +7,7 @@ import { cairoDateTimeInput, cairoInputToUtc, zoneText } from '../../../web/form
 import { useResource } from '../../../web/useResource';
 import { phoneDefaults } from '../../../shared/phone';
 import { assignmentAllowed, canLoadStaff, normalizedPhone, PRIORITIES, PRIORITY_LABELS, RELATIONS, RELATION_LABELS, staffList, versioned, type Family, type FamilyLabels, type Staff } from './client';
+import { TextArea } from '../../../web/form/TextArea';
 
 export interface PhoneDraft { phone: string; relation: string; has_whatsapp: ''|'yes'|'no' }
 export interface FamilyDraft { parent_name: string; email: string; country: string; state_city: string; language: string; notes: string; source_key: string; priority: string; next_step: string; next_step_at: string; assignee_id: string; timezone: string; timezone_mode: 'auto'|'manual'; out_of_market: boolean; contacts: PhoneDraft[]; primary: number }
@@ -112,7 +113,7 @@ export function FamilyForm({ me, labels, original, busy, onSave, onCancel }: { m
       {draft.timezone_mode==='auto'&&<p className="hint">{autoZone?'التوقيت المتوقع: '+zoneText(autoZone):'لو المنطقة مش معروفة من الرقم، حددها يدويًا أو راجعها في بطاقة الأسرة.'}</p>}
       {draft.timezone_mode==='manual'&&<TextField id="family-timezone" label="المنطقة الزمنية" required dir="ltr" placeholder="America/New_York" invalid={!!messageFor('timezone')} error={messageFor('timezone')} value={draft.timezone} onChange={v=>change('timezone',v)}/>}
       {original&&<CheckField ariaLabel="خارج السوق" label="خارج السوق" checked={draft.out_of_market} onChange={v=>change('out_of_market',v)}/>}
-      <label className="sales-wide">ملاحظات<textarea maxLength={2000} value={draft.notes} onChange={e=>change('notes',e.target.value)}/></label>
+      <TextArea className="sales-wide" label="ملاحظات" maxLength={2000} value={draft.notes} onChange={v=>change('notes',v)}/>
     </div>
     {staff.resource.status==='loading'&&<LoadingState/>}{staff.resource.status==='error'&&<ErrorState code={staff.resource.code} read network={staff.resource.network} retry={staff.reload}/>}
     {!canLoadStaff(me)&&<p className="hint">تقدر تسند الأسرة لحسابك أو تسيب المسؤول الحالي بس.</p>}

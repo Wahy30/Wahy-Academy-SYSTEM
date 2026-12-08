@@ -13,6 +13,8 @@ type TextFieldBase = {
   value: string;
   id?: string;
   name?: string;
+  /** كلاس إضافي على غلاف الحقل — لتخطيط الشاشة، مش لتغيير شكل الحقل. */
+  className?: string;
   type?: 'text' | 'number' | 'email' | 'tel' | 'search' | 'password' | 'url';
   inputMode?: 'text' | 'numeric' | 'decimal' | 'tel' | 'email' | 'search' | 'url';
   placeholder?: string;

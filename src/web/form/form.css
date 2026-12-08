@@ -220,3 +220,11 @@
    هدف اللمس ٤٤px بيفضل من الليبل، والسبب بيلف سطر لوحده تحته (مش tooltip). */
 .wahy-check-field[data-layout="inline"] { display: inline-flex; flex-direction: row; align-items: center; gap: .4rem; flex-wrap: wrap; }
 .wahy-check-field[data-layout="inline"] > :is(.wahy-check-field-reason, .wahy-form-field-help, .wahy-form-field-error) { flex-basis: 100%; }
+
+/* ---------- RadioField (نفس عيلة CheckField) ---------- */
+.wahy-radio-field { display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; }
+.wahy-radio-field[data-layout="inline"] { flex-direction: row; flex-wrap: wrap; gap: 4px 16px; align-items: center; }
+.wahy-radio-field-legend { font-weight: 700; color: var(--ink); flex-basis: 100%; }
+.wahy-radio-field-option { display: inline-flex; align-items: center; gap: 6px; min-block-size: 44px; }
+.wahy-radio-field-reason { color: var(--danger); flex-basis: 100%; }
+.wahy-radio-field .wahy-form-field-help, .wahy-radio-field .wahy-form-field-error { flex-basis: 100%; }

@@ -5,7 +5,7 @@ import { FileField } from '../../../web/components';
 import type { AcademyInfo } from '../../billing/ui/invoice/invoice-image';
 import { profileProblem } from '../../../shared/academy-profile';
 import { normalizeAcademy } from '../../billing/ui/invoice/academy';
-import { CheckField, TextField } from '../../../web/form';
+import { CheckField, TextArea, TextField } from '../../../web/form';
 
 const FIELDS: { key: Exclude<keyof AcademyInfo, 'logo_has_name'>; label: string; hint?: string; dir?: 'ltr'; area?: boolean }[] = [
   { key: 'name', label: 'اسم الأكاديمية (عربي)' },
@@ -50,7 +50,7 @@ export function AcademySettings({ canEdit }: { canEdit: boolean }) {
     <p className="config-note">الفواتير بتقرأ الاسم والشعار والتواصل من هنا. الحقل الفاضي مش بيظهر. التعديل للمالك بس.</p>
     {form && <form noValidate onSubmit={save} className="academy-form">
       {FIELDS.map(f => f.area
-        ? <label key={f.key}>{f.label}<textarea value={form[f.key]} maxLength={400} disabled={!canEdit || busy} onChange={e => setForm({ ...form, [f.key]: e.target.value })} />{f.hint && <small>{f.hint}</small>}</label>
+        ? <TextArea key={f.key} label={f.label} value={form[f.key]} maxLength={400} disabled={!canEdit || busy} help={f.hint} onChange={v => setForm({ ...form, [f.key]: v })} />
         : <TextField key={f.key} label={f.label} value={form[f.key]} dir={f.dir} maxLength={200} disabled={!canEdit || busy}
             reason={!canEdit ? 'التعديل للمالك بس.' : busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} help={f.hint}
             onChange={v => setForm({ ...form, [f.key]: v })} />)}

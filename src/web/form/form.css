@@ -187,7 +187,13 @@
 /* الحقل المشترك للـcheckbox (Layer 2، 8 ديسمبر 2026): هدف لمس ٤٤px، والسبب مربوط بـ`aria-describedby`
    (٤٤ كنترول معطّل على ستيدج كانوا بلا سبب موصول). */
 .wahy-check-field { display: grid; gap: .1rem; min-inline-size: 0; }
-.wahy-check-field-label { display: inline-flex; align-items: center; gap: .5rem; min-block-size: 44px; min-inline-size: 44px; cursor: pointer; }
+.wahy-check-field-label { display: inline-flex; align-items: center; gap: .5rem; min-block-size: 32px; min-inline-size: 32px; cursor: pointer; }
+/* (٩٧) ٤٤px قاعدة **لمس** مش قاعدة ماوس: على أجهزة اللمس بس (pointer: coarse).
+   عرض الشاشة مش الإشارة الصح — تابلت بماوس = ٣٢، لابتوب بشاشة تاتش = ٤٤، موبايل = ٤٤.
+   الفورم العادي ما بيتأثرش لأن اللابل فيه فيه نص وطوله بيتحدد بالنص مش بالـmin-block-size. */
+@media (pointer: coarse) {
+  .wahy-check-field-label { min-block-size: 44px; min-inline-size: 44px; }
+}
 .wahy-check-field-label input[type="checkbox"] { inline-size: 1.05rem; block-size: 1.05rem; min-inline-size: 1.05rem; min-block-size: auto; margin: 0; accent-color: var(--brand); }
 .wahy-check-field[data-disabled] .wahy-check-field-label { cursor: not-allowed; color: var(--muted); }
 .wahy-check-field-reason { color: var(--muted); font-size: .78rem; }

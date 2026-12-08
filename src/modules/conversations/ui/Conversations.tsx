@@ -36,8 +36,8 @@ export function Conversations({ me, onOpenFamily }: { me: Me; onOpenFamily?: (id
   return <section className="conversations" dir="rtl">
     <PageHeader><p className="hint">الرسايل الجاية من respond.io. «مستني رد» محسوب بساعات الشغل بتوقيت القاهرة.</p></PageHeader>
     <div className="screen-actions">
-      <ActionButton shape="legacy" reasonVisible={false} className={view === 'awaiting' ? 'primary-action' : 'link'} label="مستني رد" action={LOCAL_ACTION} onClick={() => setView('awaiting')} />
-      <button type="button" className={view === 'all' ? 'primary-action' : 'link'} onClick={() => setView('all')}>كل المحادثات</button>
+      <ActionButton shape="legacy" reasonVisible={false} className={view === 'awaiting' ? 'wahy-selected' : 'link'} ariaPressed={view === 'awaiting'} label="مستني رد" action={LOCAL_ACTION} onClick={() => setView('awaiting')} />
+      <button type="button" aria-pressed={view === 'all'} className={view === 'all' ? 'wahy-selected' : 'link'} onClick={() => setView('all')}>كل المحادثات</button>
       <RefreshButton onClick={reload} target="القايمة" />
     </div>
     {resource.status === 'loading' && <LoadingState />}

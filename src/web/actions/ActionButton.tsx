@@ -49,16 +49,18 @@ export type ActionButtonProps = {
   shape?: 'legacy';
   /** tooltip الزرار لما يكون موجود عند الشاشة أصلًا (بيتمرّر زي ما هو، ومش بيتولّد من الكومبوننت). */
   title?: string;
+  /** الزرار بيعلن إنه **مختار** في مجموعة (تاب/فلتر) — `aria-pressed`، ومش بياخد شكل الزرار الأساسي. */
+  ariaPressed?: boolean;
 };
 
-export function ActionButton({ action, label, onClick, tone = 'secondary', busy = false, promoted = false, className, ariaLabel, reasonVisible = true, shape, title }: ActionButtonProps) {
+export function ActionButton({ action, label, onClick, tone = 'secondary', busy = false, promoted = false, className, ariaLabel, reasonVisible = true, shape, title, ariaPressed }: ActionButtonProps) {
   if (!action?.visible) return null;
   const shown: ActionTone = promoted ? 'primary' : tone;
   // `legacy` = شكل الشاشة الحالي (مفيش كلاسات .wahy-action*): الكومبوننت بيملك السلوك والشكل لسه للشاشة.
   const legacy = shape === 'legacy';
   // في `legacy` مفيش سبب مخترع: الزرار بيفضل مقفول زي ما كان، من غير tooltip أو سطر جديد.
   const reason = action.allowed ? null : action.reason ?? (legacy ? null : ACTION_UNAVAILABLE);
-  return <ReasonedButton type="button" data-tone={shown} data-shape={legacy ? 'legacy' : undefined} title={title}
+  return <ReasonedButton type="button" data-tone={shown} data-shape={legacy ? 'legacy' : undefined} title={title} aria-pressed={ariaPressed}
     className={(legacy ? 'wahy-action-legacy' : 'wahy-action wahy-action-' + shown) + (className ? ' ' + className : '')}
     disabled={!action.allowed || busy} aria-busy={busy || undefined} aria-label={ariaLabel} reason={reason} reasonLine={reasonVisible} onClick={onClick}>{label}</ReasonedButton>;
 }

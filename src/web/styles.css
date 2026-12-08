@@ -82,6 +82,11 @@ button.link:hover:not(:disabled) { background: var(--brand-soft); border-color: 
    قاعدة button الأساسية من غير !important. */
 :is(button.secondary, .config-secondary, .billing-secondary, .invoice-secondary, .followup-secondary) { background: var(--surface); color: var(--ink-2); border: 1px solid var(--border-strong); }
 :is(button.secondary, .config-secondary, .billing-secondary, .invoice-secondary, .followup-secondary):hover:not(:disabled) { background: var(--surface-2); border-color: var(--brand); color: var(--brand); }
+/* الحالة المختارة (تاب · فلتر · سلوت · لغة): «انت هنا»، مش إجراء — قرار المالك ٨ ديسمبر ٢٠٢٦.
+   قبل كده كانت الحالة المختارة بتاخد `primary-action` (نفس شكل زرار الحفظ)، فكان فيه أكتر من زرار أساسي
+   في الشاشة الواحدة. الشكل من التوكنز بس، والتخصيص (0,1,1) بيكسب على قاعدة `button` من غير !important. */
+button.wahy-selected { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); font-weight: 700; box-shadow: none; }
+button.wahy-selected:hover:not(:disabled) { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); }
 :is(button.danger, .billing-danger) { background: var(--surface); color: var(--danger); border: 1px solid var(--c-critical-border); }
 :is(button.danger, .billing-danger):hover:not(:disabled) { background: var(--danger-soft); }
 

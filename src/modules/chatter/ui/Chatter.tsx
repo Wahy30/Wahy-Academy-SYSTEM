@@ -119,8 +119,8 @@ function RecordChatter({ me, entityType, entityId, extra, title = 'سجل الت
     <h4>{title}</h4>
     {writable&&<div className="chatter-composer">
       <div className="chatter-tabs" role="group" aria-label="نوع المدخل">
-        <button type="button" aria-pressed={kind === 'message'} className={kind === 'message' ? 'primary-action' : 'billing-secondary'} disabled={busy} onClick={() => setKind('message')}>تعليق عام</button>
-        <button type="button" aria-pressed={kind === 'note'} className={kind === 'note' ? 'primary-action' : 'billing-secondary'} disabled={busy} onClick={() => setKind('note')}>ملاحظة داخلية</button>
+        <button type="button" aria-pressed={kind === 'message'} className={kind === 'message' ? 'wahy-selected' : 'billing-secondary'} disabled={busy} onClick={() => setKind('message')}>تعليق عام</button>
+        <button type="button" aria-pressed={kind === 'note'} className={kind === 'note' ? 'wahy-selected' : 'billing-secondary'} disabled={busy} onClick={() => setKind('note')}>ملاحظة داخلية</button>
       </div>
       <TextArea className="chatter-field" label={kind === 'note' ? 'ملاحظة داخلية' : 'تعليق عام'} value={text} maxLength={4000} disabled={busy} reason={busy ? 'جاري الإرسال — استنى لحد ما يخلص.' : null} placeholder={kind === 'note' ? 'ملاحظة للفريق، مش بتظهر للأسرة.' : 'تعليق مسجل على المستند.'} onChange={setText} />
       <div className="chatter-actions">

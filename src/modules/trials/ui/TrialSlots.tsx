@@ -21,7 +21,7 @@ export function TrialSlots({result,duration,selected,busy,onSelect}:{result:Slot
       { key: 'client', label: 'توقيت الأسرة', render: slot => <TimeSide side={slot.client}/> },
       { key: 'select', label: 'اختيار', render: slot => {
         const active = windowKey(slot) === windowId, bounds = windowBounds(slot,duration,now);
-        return <button type="button" className={active?'primary-action':'link'} aria-pressed={active} disabled={busy||bounds.first>bounds.last} onClick={()=>choose(slot)}>اختار الفترة</button>;
+        return <button type="button" className={active?'wahy-selected':'link'} aria-pressed={active} disabled={busy||bounds.first>bounds.last} onClick={()=>choose(slot)}>اختار الفترة</button>;
       } },
     ]}/>
     {bounds&&bounds.first<=bounds.last&&<TextField label="دقائق بعد أول بداية متاحة" type="number" min={0} max={(bounds.last-bounds.first)/60_000} step={1} disabled={busy} reason={busy?'جاري التحميل — استنى لحد ما يخلص.':null} value={offset} onChange={changeOffset} />}

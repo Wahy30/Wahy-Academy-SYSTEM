@@ -10,6 +10,7 @@ import { ListView } from '../../../web/list/ListView';
 import { EmptyState, PageHeader } from '../../../web/components';
 import { canChangePeriodLock, canReadLedgerReports } from './ledger-reports-client';
 import { ScreenContainer } from '../../../web/ViewContainer';
+import { CheckField } from '../../../web/form';
 
 /** أسماء الحسابات عربي (دفعة التعريب، بند ٢). الحساب المعروف بيتعرض باسمه العربي؛ وغير المعروف باسمه المخزّن، وممنوع الكود النصي. */
 
@@ -60,7 +61,7 @@ export function LedgerAccounts({ me }: { me: Me }) {
         <label>الكود الداخلي (حروف إنجليزي صغيرة وأرقام و_)<input dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} placeholder="vodafone_cash" /></label>
         <label>الاسم<input value={name} maxLength={120} onChange={(e) => setName(e.target.value)} /></label>
         <label>النوع<select value={type} onChange={(e) => setType(e.target.value)}>{Object.keys(TYPES).map((k) => <option key={k} value={k}>{TYPES[k]}</option>)}</select></label>
-        {type === 'asset' && <label className="billing-check"><input type="checkbox" checked={cashType} onChange={(e) => setCashType(e.target.checked)} />حساب نقدي (بيستقبل ويدفع فلوس: نقدية، بنك، بوابة، محفظة)</label>}
+        {type === 'asset' && <CheckField ariaLabel="حساب نقدي (بيستقبل ويدفع فلوس: نقدية، بنك، بوابة، محفظة)" checked={cashType} onChange={setCashType} label="حساب نقدي (بيستقبل ويدفع فلوس: نقدية، بنك، بوابة، محفظة)" />}
       </div>
       {code !== '' && !validCode(code) && <p role="alert" className="billing-notice">الكود حروف إنجليزي صغيرة وأرقام و_ بس.</p>}
       {why !== '' && <p className="hint" role="status">الزر مقفول: {why}</p>}

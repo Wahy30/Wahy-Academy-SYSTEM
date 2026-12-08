@@ -176,7 +176,7 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
       return <StatusPill tone={doc === 'draft' ? 'draft' : doc === 'void' ? 'cancel' : 'posted'}>{documentText(doc)}</StatusPill>;
     } },
     { key: 'status', label: 'حالة التسوية', sortable: true, render: r => {
-      if (r.kind === 'draft') return <span className="billing-note">—</span>;
+      if (r.kind === 'draft') return <span className="billing-note">غير محدد</span>;
       const settle = settleOf(r.inv as { status: string; document?: string | null; settlement?: string | null });
       return <StatusPill tone={settle.tone}>{settle.text}</StatusPill>;
     } },

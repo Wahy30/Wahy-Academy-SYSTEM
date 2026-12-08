@@ -36,7 +36,24 @@ async function render(opts: { families?: unknown[]; invoice?: Record<string, unk
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
   return el;
 }
-const field = (el: HTMLElement, label: string) => [...el.querySelectorAll('label')].find((l) => l.textContent?.startsWith(label))?.querySelector('input, select') as HTMLInputElement | HTMLSelectElement | null;
+/**
+ * الحقل بيتلاقى من اللابل مهما كان شكل الغلاف: `label for` → الحقل بالمعرّف، لابل ملفوفة → الحقل جوّاها،
+ * وبعدها `aria-label`. الهيلبر القديم كان بيفترض إن الحقل جوّه الـ`label` بالحرف، فأول ما الحقل بقى
+ * `TextField` مشترك (ليبل بـ`htmlFor` وشقيق) رجع `null` ووقع بـTypeError بدل ما يقول الحقل الناقص.
+ */
+const field = (el: HTMLElement, label: string): HTMLInputElement | HTMLSelectElement => {
+  const labels = [...el.querySelectorAll('label')];
+  const lab = labels.find((l) => (l.textContent ?? '').trim().startsWith(label));
+  const inside = (root: Element | null | undefined) => root?.querySelector<HTMLElement>('input, select, textarea') ?? null;
+  let ctl: HTMLElement | null = null;
+  if (lab) {
+    const forId = lab.getAttribute('for');
+    ctl = (forId ? el.querySelector<HTMLElement>('[id="' + forId.replace(/"/g, '') + '"]') : null) ?? inside(lab) ?? inside(lab.parentElement);
+  }
+  ctl ??= [...el.querySelectorAll<HTMLElement>('[aria-label]')].find((n) => (n.getAttribute('aria-label') ?? '').startsWith(label)) ?? null;
+  if (!ctl) throw new Error('مفيش حقل باللابل ده: ' + label);
+  return ctl as HTMLInputElement | HTMLSelectElement;
+};
 
 describe('payment form review', () => {
   it('sends only invoice_id and amount for each allocation (no display-only fields)', async () => {

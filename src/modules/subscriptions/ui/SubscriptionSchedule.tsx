@@ -12,7 +12,7 @@ export function SubscriptionSchedule({schedules}:{schedules:readonly Schedule[]}
       { key: 'day', label: 'اليوم', render: slot => DAYS[slot.weekday] },
       { key: 'start', label: 'الوقت المحلي', dir: 'ltr', render: slot => <>{clock12Text(slot.start_local)} ({slot.tz})</> },
       { key: 'local', label: 'توقيت الجدول', render: slot => slot.next ? <TimeSide side={slot.next.local}/> : <span className="muted">مفيش موعد جاي</span> },
-      { key: 'cairo', label: 'توقيت القاهرة', render: slot => slot.next ? <TimeSide side={slot.next.cairo}/> : <span className="muted">—</span> },
+      { key: 'cairo', label: 'توقيت القاهرة', render: slot => slot.next ? <TimeSide side={slot.next.cairo}/> : <span className="muted">غير متاح</span> },
     ]}/>
   </section>;
 }

@@ -15,7 +15,7 @@ const asObject = (v: unknown): Record<string, unknown> | null =>
 /**
  * الحقول اللي اتغيرت فعلًا بين `before` و`after`، بتسمية عربية وقيمة منسّقة.
  * - حقل متساوي في الاتنين = مش تغيير، مش بيتعرض.
- * - حقل جديد (مفيش قبل) بيتعرض بالقيمة بس، وحقل اتشال بيتعرض «—».
+ * - حقل جديد (مفيش قبل) بيتعرض بالقيمة بس، وحقل اتشال بيتعرض بشرطة فاضية (ممنوعة كقيمة في الشاشات).
  * - المفاتيح التقنية (`HIDDEN_FIELDS`) والقيم المخفية (`[REDACTED]`) مش بتتعرض خالص.
  */
 export function diffMeta(entity: string, before: unknown, after: unknown, limit = DIFF_LIMIT): MetaField[] {

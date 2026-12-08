@@ -141,7 +141,7 @@ function RecordChatter({ me, entityType, entityId, extra, title = 'سجل الت
               <span className="chatter-body">{item.author ? <><b>{item.author}</b> — </> : null}{item.text}</span>
               {item.meta && item.meta.length > 0 && <dl className="chatter-meta">{item.meta.map(m => <div key={m.field} className="chatter-meta-row">
                 <dt>{m.label}</dt>
-                <dd>{m.from !== null && m.from !== undefined && m.from !== '' ? <>من <span className="chatter-value">{m.from}</span> إلى <span className="chatter-value">{m.to ?? '—'}</span></> : (m.to ?? '—')}</dd>
+                <dd>{m.from !== null && m.from !== undefined && m.from !== '' ? <>من <span className="chatter-value">{m.from}</span> إلى <span className="chatter-value">{m.to ?? 'غير متاح'}</span></> : (m.to ?? 'غير متاح')}</dd>
               </div>)}</dl>}
               {item.canDelete && item.id && <button type="button" className="link chatter-delete" disabled={busy || olderBusy || loading} onClick={() => void del(item.id!)}>حذف</button>}
             </li>)}</ol>}

@@ -85,7 +85,7 @@ describe('expense screen, proposed endpoints only',()=>{
   const open=async(me:Me)=>{await act(async()=>root.render(<PanelHost page="expenses" args={{}} onNavigate={()=>{}} me={me}><Expenses me={me}/></PanelHost>));};
   await open(actor('accountant'));
   await vi.waitFor(()=>expect(host.querySelectorAll('table[aria-label="قائمة المصروفات"] tbody tr')).toHaveLength(3));
-  const totals=host.querySelector('[data-expense-totals]');expect(totals).not.toBeNull();expect(totals!.textContent).toContain('900.00 USD');expect(totals!.textContent).toContain('2 USD');expect(totals!.textContent).toContain('على 2 صف من 3');
+  const totals=host.querySelector('[data-expense-totals]');expect(totals).not.toBeNull();expect(totals!.textContent).toContain('900.00 USD');expect(totals!.textContent).toContain('2 صف');expect(totals!.textContent).toContain('على 2 صف من 3');
   expect(host.textContent).toContain('مسودة محفوظة');expect(host.textContent).toContain('مصروف مؤكد');expect(host.textContent).toContain('مسودة ملغاة');
   expect(host.textContent).not.toContain('حسابك للقراءة فقط');expect(button('جديد')?.disabled).toBe(false);
   await act(async()=>host.querySelector<HTMLTableRowElement>('table[aria-label="قائمة المصروفات"] tbody tr')!.click());
@@ -101,6 +101,28 @@ describe('expense screen, proposed endpoints only',()=>{
   bad=true;await open({...actor('owner'),user:{...actor('owner').user,id:'bad-fixture-owner'}});
   await vi.waitFor(()=>expect(host.querySelector('.expense-documents [role="alert"]')).not.toBeNull());
   expect(host.querySelector('table[aria-label="قائمة المصروفات"]')).toBeNull();expect(host.querySelector('form')).toBeNull();
+ });
+ // ٨ ديسمبر ٢٠٢٦: الملخص كان بيجمع الجنيه والدولار في رقم واحد بعلامة «+» — «16,712.50 EGP + 3,334.18 USD» مش إجمالي.
+ // كل عملة بقت سطر لوحدها باسمها وكودها، ومفيش علامة جمع ولا رقم مجمّع عبر العملات.
+ it('mixed currencies: a labelled total per currency, never one summed figure',async()=>{
+  const AL='0123456789ABCDEFGHJKMNPQRSTVWXYZ',mk=(i:number,currency:'EGP'|'USD')=>({expense_id:'01ARZ3NDEKTSV4RRFFQ69G5F'+AL[i>>5]+AL[i&31],version:1,category_code:'software',category_label:'تصنيف تجريبي',currency,amount:1000+i,expense_date:day,payee_label:'software_provider',description:'software_subscription',status:'draft',posting_date:null});
+  const rows=Array.from({length:38},(_,i)=>mk(i,i%2?'USD':'EGP'));
+  const fetch=vi.fn(async(url:string)=>{
+   if(url.includes('/expense-documents?')){const q=new URL(url,'https://fixture.invalid').searchParams;
+    return response({rows,total:38,offset:Number(q.get('offset')),limit:Number(q.get('limit')),totals:[{currency:'EGP',amount:1671250,count:14},{currency:'USD',amount:333418,count:24}]});}
+   return failure(404,'not_found');
+  });
+  vi.stubGlobal('fetch',fetch);
+  await act(async()=>root.render(<PanelHost page="expenses" args={{}} onNavigate={()=>{}} me={actor('accountant')}><Expenses me={actor('accountant')}/></PanelHost>));
+  await vi.waitFor(()=>expect(host.querySelector('[data-expense-totals]')).not.toBeNull());
+  const totals=host.querySelector('[data-expense-totals]')!;
+  expect(totals.textContent).not.toContain('+');
+  const egp=totals.querySelector('[data-expense-total="EGP"]'),usd=totals.querySelector('[data-expense-total="USD"]');
+  expect(egp?.textContent).toContain('16,712.50 EGP');expect(egp?.textContent).toContain('الجنيه المصري');expect(egp?.textContent).toContain('14 صف');
+  expect(usd?.textContent).toContain('3,334.18 USD');expect(usd?.textContent).toContain('الدولار الأمريكي');expect(usd?.textContent).toContain('24 صف');
+  expect(totals.textContent).toContain('على 38 صف من 38');
+  // مفيش رقم واحد بيجمع الاثنين: 1,671,250 + 333,418 قرش مينفعش يبقوا مبلغ واحد.
+  expect(totals.textContent).not.toContain('20,046');
  });
  it('strict document decoder refuses inconsistent count, duplicate IDs, mismatched filters and private extra fields',async()=>{
   const {receipt_ref,...rest}=facts;const row={...rest,expense_id:id,version:1,status:'draft',category_label:'تصنيف تجريبي',posting_date:null};

@@ -11,7 +11,7 @@ import { accessKey } from '../../../web/access';
 import { formatDate } from '../../../web/format';
 import type { Me } from '../../../web/api';
 import { expenseDocuments,expenseGrant,expenseStates,emptyExpenseFilters,optionLabel,payees,descriptions,type ExpenseDocumentRow,type ExpenseFilters } from './expense-client';
-import { Money } from './parts';
+import { Money, currencyName } from './parts';
 import { moneyText } from './money';
 // مقياس 7 ديسمبر: مسودة محايد · مؤكد أخضر · ملغاة أحمر · معكوس تيل.
 const EXPENSE_TONES: Record<string, 'neutral' | 'success' | 'danger' | 'info'> = { draft: 'neutral', confirmed: 'success', cancelled: 'danger', voided: 'info' };
@@ -58,7 +58,7 @@ export function ExpenseList({me,state,onState,onNew,onOpen}:{me:Me;state:Expense
   pager:data&&!needsPage?{from:data.total?offset+1:0,to:offset+data.rows.length,total:data.total,canPrev:page>0,canNext:offset+data.rows.length<data.total,onPrev:()=>onState({...state,page:Math.max(0,page-1)}),onNext:()=>onState({...state,page:page+1}),}:undefined
  },JSON.stringify([state,limit,view,data?.total,data?.rows.length,needsPage,writable]));
  return <div className="expense-documents">
-  {!invalid&&data&&data.totals.length>0?<div className="billing-summary" data-expense-totals><div><span>إجمالي المصروفات (بنفس الفلاتر)</span><strong><bdi dir="ltr">{data.totals.map(t=>moneyText(t.amount,t.currency)).join(' + ')}</bdi></strong><small>{data.totals.map(t=>`${t.count.toLocaleString('ar-EG-u-nu-latn')} ${t.currency}`).join(' · ')}</small><small data-expense-totals-rows>على {data.totals.reduce((s,t)=>s+t.count,0).toLocaleString('ar-EG-u-nu-latn')} صف من {data.total.toLocaleString('ar-EG-u-nu-latn')}</small></div></div>:null}
+  {!invalid&&data&&data.totals.length>0?<div className="billing-summary" data-expense-totals><div><span>إجمالي المصروفات (بنفس الفلاتر){data.totals.length>1?' — كل عملة لوحدها':''}</span><ul className="expense-currency-totals">{data.totals.map(t=><li key={t.currency} data-expense-total={t.currency}><span>{currencyName(t.currency)} <bdi dir="ltr">{t.currency}</bdi></span><strong><Money amount={t.amount} currency={t.currency}/></strong><small>{t.count.toLocaleString('ar-EG-u-nu-latn')} صف</small></li>)}</ul><small data-expense-totals-rows>على {data.totals.reduce((s,t)=>s+t.count,0).toLocaleString('ar-EG-u-nu-latn')} صف من {data.total.toLocaleString('ar-EG-u-nu-latn')}</small></div></div>:null}
   {invalid?<ErrorState message="الفلاتر مش صحيحة. راجع ترتيب التواريخ واستخدم كود تصنيف صحيح."/>:waiting||needsPage||resource.resource.status==='idle'||resource.resource.status==='loading'?<LoadingState/>:resource.resource.status==='error'?<ErrorState message={resource.resource.message+' أعد تحميل القائمة، ولو المشكلة مستمرة كلّم الإدارة.'} retry={resource.reload}/>:data?<ListView label="قائمة المصروفات" rows={data.rows} rowKey={r=>r.expense_id} columns={columns} onRowClick={onOpen} onOpen={onOpen} view={view} kanban={r=>({title:r.category_label,date:formatDate(r.expense_date),amount:moneyText(r.amount,r.currency),badge:<StatusBadge tone={EXPENSE_TONES[r.status]}>{expenseStates[r.status]}</StatusBadge>,sub:optionLabel(descriptions,r.description)})} empty={<EmptyState message="مفيش مصروفات مطابقة للفلاتر. غيّر الفلاتر أو سجّل مصروف جديد لو عندك الصلاحية."/>}/>:null}
  </div>;
 }

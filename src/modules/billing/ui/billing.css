@@ -428,3 +428,10 @@
 }
 .journal-items > tfoot > tr::before { content: none; display: none; }
 .journal-items thead th.ji-num { text-align: end; }
+
+/* ٨ ديسمبر ٢٠٢٦: ملخص المصروفات كان بيجمع الجنيه والدولار في رقم واحد بعلامة «+»، وده مش إجمالي.
+   كل عملة بقت سطر لوحدها باسمها وكودها، نفس شكل كشف الأسرة — مفيش جمع عبر العملات في أي مكان. */
+.expense-currency-totals { display: grid; gap: .2rem; margin: 0; padding: 0; list-style: none; }
+.expense-currency-totals li { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .6rem; }
+.expense-currency-totals li > span { min-inline-size: 9rem; }
+.expense-currency-totals strong { font-size: 1.4rem; }

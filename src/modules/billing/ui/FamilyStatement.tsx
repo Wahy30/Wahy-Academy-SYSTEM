@@ -9,7 +9,7 @@ import { ListView } from '../../../web/list/ListView';
 import { useResource } from '../../../web/useResource';
 import { familyStatement, readBilling, validId, type StatementInvoice } from './client';
 import { moneyText } from './money';
-import { Money, Table, Unavailable, UnavailableInline } from './parts';
+import { Money, Table, Unavailable, UnavailableInline, currencyName } from './parts';
 import { StatusPill } from '../../../web/status/StatusPill';
 import { settlementTone } from '../ribbon-state';
 import { invoiceStateOf } from '../invoice-state';
@@ -17,7 +17,6 @@ import { settlementText } from '../settlement-labels';
 /** حالة التسوية على كشف الحساب من نفس أرقام السطر (إجمالي/نقد/مخصص) بنفس دالة السيرفر. */
 const statementSettlement = (i: { total: number; cash: number; allocated: number; status: string }) => settlementText(invoiceStateOf(i).settlement);
 
-const currencyLabel: Record<string, string> = { USD: 'الدولار الأمريكي', EGP: 'الجنيه المصري' };
 // تسميات أسباب المرتجع من الملف المشترك (مراجعة 7 ديسمبر 2026: كانت بصيغة رابعة مختلفة).
 import { refundReasonLabel } from './reversal-reasons';
 import { DateField } from '../../../web/components';
@@ -71,8 +70,8 @@ export function FamilyStatement({ me, familyId, onOpenInvoice, onOpenFull, onLoa
         {active && <p className="hint" role="status">الكشف مفلتر بتاريخ الترحيل{d.range?.from ? ' من ' + formatDate(d.range.from) : ''}{d.range?.to ? ' إلى ' + formatDate(d.range.to) : ''}. الحركات اللي لسه ما اترحّلتش مش ظاهرة في المدى ده.</p>}
         {d.totals.length === 0
           ? <EmptyState message={active ? 'مفيش حركات مرحّلة في المدى ده.' : 'مفيش حركات مالية مسجلة للأسرة لحد الآن.'} />
-          : <div className="family-statement-totals">{d.totals.map((t) => <section className="family-statement-total" key={t.currency} aria-label={currencyLabel[t.currency] ?? t.currency}>
-            <h4>{currencyLabel[t.currency] ?? t.currency} <bdi dir="ltr">{t.currency}</bdi></h4>
+          : <div className="family-statement-totals">{d.totals.map((t) => <section className="family-statement-total" key={t.currency} aria-label={currencyName(t.currency)}>
+            <h4>{currencyName(t.currency)} <bdi dir="ltr">{t.currency}</bdi></h4>
             <dl className="sales-details">
               <div><dt>إجمالي المفوتر</dt><dd><Money amount={t.invoiced} currency={t.currency} /></dd></div>
               <div><dt>المحصّل (كاش على الفواتير)</dt><dd><Money amount={t.paid} currency={t.currency} /></dd></div>

@@ -29,6 +29,9 @@ export function RecordPaymentNote({where}:{where?:string}){
   return <p className="billing-notice" role="note">{RECORD_PAYMENT_NOTE(where)}</p>;
 }
 export function Money({amount,currency}:{amount:unknown;currency:unknown}){return <bdi className="billing-money" dir="ltr">{moneyText(amount,currency)}</bdi>;}
+/** اسم العملة بالعربي — مصدر واحد لكشف الأسرة وملخص المصروفات، عشان العملة تتسمّى بنفس الاسم في كل شاشة. */
+export const CURRENCY_NAMES:Record<string,string>={USD:'الدولار الأمريكي',EGP:'الجنيه المصري'};
+export const currencyName=(code:string)=>CURRENCY_NAMES[code]??code;
 export function Unavailable({children}:{children:ReactNode}){return <span className="billing-unavailable"><span className="billing-unavailable-title">مش متاح حاليًا</span><small>{children}</small></span>;}
 export { ResourceResult as Result } from '../../../web/components';
 export function Table({label,children,className,mobileCards}:{label:string;children:ReactNode;className?:string;mobileCards?:boolean}){return <TableScroll className={'billing-scroll'+(className?' '+className:'')} label={label} alwaysFocusable><DataTable label={label} mobileCards={mobileCards} embedded>{children}</DataTable></TableScroll>;}

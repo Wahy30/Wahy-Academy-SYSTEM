@@ -1,6 +1,8 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { URL as NodeURL } from 'node:url';
 import { TextField } from '../form/TextField';
 
 let host: HTMLDivElement, root: Root;
@@ -33,5 +35,20 @@ describe('TextField — غلاف حوالى FormField', () => {
     act(() => root.render(<TextField label="الكود" value="" onChange={() => {}} inputMode="numeric" maxLength={6} pattern={"\\d{6}"} />));
     const input = host.querySelector<HTMLInputElement>('input')!;
     expect(input.getAttribute('pattern')).toBe('\\d{6}');
+  });
+  it('labelHidden: الليبل بيفضل في DOM وبيسمّي الحقل، والإخفاء بصري بس', () => {
+    act(() => root.render(<TextField label="الاسم المعروض لـ خدمة" labelHidden value="x" onChange={() => {}} />));
+    const input = host.querySelector<HTMLInputElement>('input')!;
+    const label = host.querySelector('label')!;
+    expect(label.textContent).toBe('الاسم المعروض لـ خدمة');
+    expect(label.className).toContain('wahy-form-field-label-hidden');
+    expect(label.getAttribute('for')).toBe(input.id);
+    const css = readFileSync(new NodeURL('../form/form.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = css.match(/\.wahy-form-field-label-hidden \{[^}]*\}/)![0];
+    expect(rule).toMatch(/position: absolute/);
+    expect(rule).toMatch(/clip-path: inset\(50%\)/);
+    // مخفي بصريًا بس — لو بقى `display:none` الحقل بيرجع أعمى.
+    expect(rule).not.toMatch(/display: none/);
+    expect(rule).not.toMatch(/visibility: hidden/);
   });
 });

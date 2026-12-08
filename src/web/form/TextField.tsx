@@ -30,6 +30,8 @@ export type TextFieldProps = {
   reason?: string | null;
   /** اسم لقارئ الشاشة لما الليبل الظاهر مش كفاية (حقل جوه خلية جدول). */
   ariaLabel?: string;
+  /** الليبل يفضل مقروء لقارئ الشاشة وميتعرضش — للحقل اللي عنوان عمود الجدول هو ليبلّه. */
+  labelHidden?: boolean;
   onBlur?: () => void;
 };
 
@@ -37,13 +39,13 @@ export type TextFieldProps = {
  * حقل نص مشترك (Layer 2). **غلاف حوالى `FormField`** — الليبل و`htmlFor` والتلميح والخطأ ملكه،
  * والحقل هنا بيملك `<input>` والوصف بتاعه بس. مفيش منطق تحقق مكرر: `invalid` جاي من الشاشة.
  */
-export function TextField({ label, value, onChange, id, name, type = 'text', inputMode, placeholder, dir, required, disabled, readOnly, invalid, autoFocus, maxLength, pattern, min, max, step, autoComplete, help, error, reason, ariaLabel, onBlur }: TextFieldProps) {
+export function TextField({ label, value, onChange, id, name, type = 'text', inputMode, placeholder, dir, required, disabled, readOnly, invalid, autoFocus, maxLength, pattern, min, max, step, autoComplete, help, error, reason, ariaLabel, labelHidden, onBlur }: TextFieldProps) {
   const auto = useId();
   const fieldId = id ?? auto;
   const reasonId = fieldId + '-reason';
   // نفس معرّفات `FormField` (بيبنيها من htmlFor) — الحقل بيعيد استخدامها بدل ما يعمل وصف تاني.
   const describedBy = [reason ? reasonId : null, help != null ? fieldId + '-help' : null, error != null ? fieldId + '-error' : null].filter(Boolean).join(' ') || undefined;
-  return <FormField label={label} htmlFor={fieldId} required={required} help={help} error={error}>
+  return <FormField label={label} htmlFor={fieldId} required={required} help={help} error={error} labelHidden={labelHidden}>
     <input id={fieldId} name={name} type={type} inputMode={inputMode} value={value} placeholder={placeholder} dir={dir}
       required={required} disabled={disabled} readOnly={readOnly} autoFocus={autoFocus} maxLength={maxLength} pattern={pattern}
       min={min} max={max} step={step} autoComplete={autoComplete} aria-label={ariaLabel}

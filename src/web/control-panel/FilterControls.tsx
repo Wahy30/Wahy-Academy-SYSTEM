@@ -18,6 +18,19 @@ export function FilterSelect({ label, value, options, allLabel, onChange, disabl
   </select></label>;
 }
 
+/**
+ * Shared free-text filter (0023) — نفس شكل `FilterSelect`: `<label>` + حقل، في نفس صف الفلاتر، من غير أي ستايل بإيد.
+ * `dir` للحقول اللي محتواها معرّفات لاتينية، و`type`/`inputMode`/`min`/`max` لحد النتائج.
+ */
+export function FilterInput({ label, value, onChange, type = 'text', inputMode, maxLength, min, max, placeholder, dir, disabled, className }: {
+  label: string; value: string | number; onChange: (value: string) => void; type?: 'text' | 'number';
+  inputMode?: 'numeric' | 'text'; maxLength?: number; min?: number; max?: number; placeholder?: string;
+  dir?: 'ltr' | 'rtl' | 'auto'; disabled?: boolean; className?: string;
+}) {
+  return <label className={className}>{label}<input type={type} value={value} dir={dir} inputMode={inputMode} maxLength={maxLength}
+    min={min} max={max} placeholder={placeholder} disabled={disabled} onChange={e => onChange(e.target.value)} /></label>;
+}
+
 /** A filter that should appear as a removable chip in the shared panel while it is active. */
 export type ActiveFilter = { id: string; label: string; value: string; display?: string; defaultValue?: string; onRemove: () => void };
 

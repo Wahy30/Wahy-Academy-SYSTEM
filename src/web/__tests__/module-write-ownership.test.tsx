@@ -6,7 +6,11 @@ import { expect, it } from 'vitest';
 
 const ROOT = join(__dirname, '../../modules');
 const WRITERS = /from '\.\.\/([a-z-]+)\/(service|progress|write-service|booking|pause-service)'/g;
-const KNOWN = new Set(['billing/module.ts -> chatter/service', 'core/api.ts -> portal/service']);
+// الاستثناءات المسجّلة قبل المراجعة — كل واحد لازم يكون مكتوب جنبه **ليه**.
+// families: بتضيف رسالة نظام في الشاتر جوّه نفس الترانزاكشن. الحاجة الوحيدة اللي بتستورد فيها، ومفيش
+// طريقة تانية غيرها من غير تغيير عقد `appends` (العقد بيطلب `fn: Appender` بالحرف) — وقرار المالك
+// ٨ ديسمبر ٢٠٢٦: مفيش عقد جديد لحالة واحدة، فبتتسجل هنا بسببها.
+const KNOWN = new Set(['billing/module.ts -> chatter/service', 'core/api.ts -> portal/service', 'families/module.ts -> chatter/service']);
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap(n => { const p = join(dir, n); return statSync(p).isDirectory() ? (n === 'ui' || n === '__tests__' ? [] : files(p)) : /\.tsx?$/.test(n) && !/\.test\./.test(n) ? [p] : []; });

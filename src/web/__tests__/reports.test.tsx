@@ -1,3 +1,4 @@
+import { READ_FAIL_TEXT } from '../../shared/error-text';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach,beforeEach,describe,expect,it,vi } from 'vitest';
@@ -82,7 +83,7 @@ describe('reports dashboard pilot',()=>{
   });
   it('shows loading and safe error without raw server text',async()=>{
     let finish:(r:Response)=>void=()=>{};const deferred=new Promise<Response>(r=>{finish=r;});vi.stubGlobal('fetch',vi.fn(async(url:string)=>url.startsWith('/api/reports/')?deferred:backend(url)));
-    await act(async()=>root.render(<Reports me={me('owner')}/>));expect(host.textContent).toContain('جارٍ التحميل');await act(async()=>finish(response({error:{code:'internal',message:'FICTIONAL_SECRET'}},500)));expect(host.textContent).toContain('معرفتش أحمّل التقرير. حدّث الصفحة وجرّب تاني.');expect(host.textContent).not.toContain('FICTIONAL_SECRET');
+    await act(async()=>root.render(<Reports me={me('owner')}/>));expect(host.textContent).toContain('جارٍ التحميل');await act(async()=>finish(response({error:{code:'internal',message:'FICTIONAL_SECRET'}},500)));expect(host.textContent).toContain('معرفتش أحمّل التقرير.');expect(host.textContent).toContain(READ_FAIL_TEXT);expect(host.textContent).not.toContain('FICTIONAL_SECRET');
   });
   it('shows empty reason report without making a synthetic row',async()=>{
     vi.stubGlobal('fetch',vi.fn(async(url:string)=>{if(!url.startsWith('/api/reports/stop-reasons'))return backend(url);const month=new URL(url,'https://fictional.invalid').searchParams.get('month')!,[y,m]=month.split('-').map(Number);return response({...meta,month,previous_month:m===1?(y-1)+'-12':y+'-'+String(m-1).padStart(2,'0'),reasons:[],samples:{current:{count:0,small_sample:true},previous:{count:0,small_sample:true}}});}));

@@ -1,4 +1,4 @@
 import type { ReactNode } from 'react';
-import { TableScroll } from '../../../web/list/TableScroll';
+import { DataTable } from '../../../web/components';
 /** جدول الاستيراد: بياخد حاوية التمرير المشتركة (TableScroll) زي DataTable بالظبط — مفيش scrollport خاص بيه. */
-export function ImportTable({label,children}:{label:string;children:ReactNode}){return <TableScroll label={label} className="import-scroll"><table aria-label={label}>{children}</table></TableScroll>;}
+export function ImportTable({label,children}:{label:string;children:ReactNode}){return <DataTable label={label} tableClassName="" scrollClassName="import-scroll">{children}</DataTable>;}

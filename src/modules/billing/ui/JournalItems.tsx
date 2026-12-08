@@ -1,6 +1,6 @@
 import { Fragment } from 'react';
 import { formatDate } from '../../../web/format';
-import { TableScroll } from '../../../web/list/TableScroll';
+import { DataTable } from '../../../web/components';
 import { Money } from './parts';
 import { StatusPill } from '../../../web/status/StatusPill';
 
@@ -23,8 +23,7 @@ export function JournalItems({ entries, label = 'بنود اليومية' }: { e
   const currencies = new Set(entries.map(e => e.currency));
   const single = currencies.size === 1 ? entries[0]!.currency : null;
   const total = entries.reduce((t, e) => { for (const l of e.lines) { t.debit += l.debit; t.credit += l.credit; } return t; }, { debit: 0, credit: 0 });
-  return <TableScroll label={label} className="table-scroll journal-items-wrap">
-    <table className="journal-items">
+  return <DataTable label={label} tableClassName="journal-items" scrollClassName="table-scroll journal-items-wrap">
       <thead><tr><th scope="col" className="ji-account">الحساب</th><th scope="col" className="ji-label">البيان</th><th scope="col" className="ji-num">مدين</th><th scope="col" className="ji-num">دائن</th></tr></thead>
       {entries.map(e => <Fragment key={e.id}>
         <tbody className="journal-entry" aria-label={journalSourceLabel(e.source_type) + ' ' + formatDate(e.posting_date, '')}>
@@ -46,6 +45,5 @@ export function JournalItems({ entries, label = 'بنود اليومية' }: { e
           <td className="ji-num" colSpan={2}>{total.debit === total.credit ? 'مطابق' : <>{total.debit > total.credit ? 'مدين زيادة ' : 'دائن زيادة '}<Money amount={Math.abs(total.debit - total.credit)} currency={single} /></>}</td>
         </tr>
       </tfoot>}
-    </table>
-  </TableScroll>;
+  </DataTable>;
 }

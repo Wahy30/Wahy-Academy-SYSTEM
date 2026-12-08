@@ -59,21 +59,21 @@ export function Teachers({me,record,onOpen,onCreate,onBack}:{me:Me;record?:strin
   const reviewed=reviewing&&(view.kind==='create'?list.resource.status==='ready':detail.resource.status==='ready');
   if(!allowed)return <UnavailablePage variant="section" need="محتاجة صلاحية قراءة المدرسين." />;
   return <section className="coordination-teachers"><PageHeader action={view.kind==='list'&&writer?<button type="button" className="primary-action" disabled={busy} onClick={()=>leave(onCreate)}>إضافة مدرس</button>:undefined}/>
-    {notice&&<p role="status">{notice}</p>}{mutation.message&&<ErrorState message={mutation.message}/>}
+    {notice&&<p role="status">{notice}</p>}{mutation.message&&<ErrorState code={mutation.code}/>}
     {mutation.uncertain&&<><p className="hint">راجع البيانات من النظام قبل أي محاولة جديدة. لو الإجراء اتنفذ فعلًا، متكررهوش.</p><button type="button" onClick={review}>مراجعة البيانات من النظام</button>{reviewed&&<button type="button" onClick={()=>{mutation.resetAfterReview();setReviewing(false);if(view.kind==='create')leave(onBack);}}>راجعت البيانات، السماح بالتعديل</button>}</>}
     {view.kind!=='list'&&!own&&<button type="button" className="link" disabled={busy} onClick={()=>leave(onBack)}>رجوع للمدرسين</button>}
-    {labels.resource.status==='loading'&&<LoadingState/>}{labels.resource.status==='error'&&<ErrorState message={labels.resource.message} retry={labels.reload}/>}
+    {labels.resource.status==='loading'&&<LoadingState/>}{labels.resource.status==='error'&&<ErrorState code={labels.resource.code} retry={labels.reload}/>}
     {catalogs&&view.kind==='list'&&<>{!registered&&<FilterBar><SearchInput {...searchCfg} disabled={busy}/>{listFilters}{listActions}</FilterBar>}
-      {list.resource.status==='loading'&&<LoadingState/>}{list.resource.status==='error'&&<ErrorState message={list.resource.message} retry={list.reload}/>}
+      {list.resource.status==='loading'&&<LoadingState/>}{list.resource.status==='error'&&<ErrorState code={list.resource.code} retry={list.reload}/>}
       {list.resource.status==='ready'&&(()=>{const rows=list.resource.data;return <>{list.resource.data.length>=500&&<p className="hint">القائمة بتعرض أول 500 نتيجة بس. البحث بيشمل كل المدرسين.</p>}{rows.length===0?<EmptyState/>:<ListView label="قائمة المدرسين" rows={rows} rowKey={t=>t.id} tableLayout="responsive" columns={[
       { key:'teacher', label:'المدرس', render:t=><><NameText>{t.name}</NameText></> },
       { key:'subjects', label:'المواد', render:t=><>{t.subjects.map(k=>labelFor(catalogs.teacher_subjects,k)).join('، ')||'غير محدد'}</> },
       { key:'status', label:'الحالة', render:t=><><StatusBadge tone={t.active?'success':'neutral'}>{t.active?'نشط':'مش نشط'}</StatusBadge></> },
       { key:'profile', label:'الملف', render:t=><><button type="button" className="link" disabled={busy} onClick={()=>leave(()=>onOpen(t.id))}>فتح الملف</button></> }
     ]}/>}</>;})()}</>}
-    {labels.resource.status==='ready'&&view.kind==='create'&&writer&&<><TeacherForm key={revision} me={me} labels={labels.resource.data} busy={busy} onSave={save} onCancel={()=>leave(onBack)}/>{reviewing&&list.resource.status==='loading'&&<LoadingState/>}{reviewing&&list.resource.status==='error'&&<ErrorState message={list.resource.message} retry={review}/>}
+    {labels.resource.status==='ready'&&view.kind==='create'&&writer&&<><TeacherForm key={revision} me={me} labels={labels.resource.data} busy={busy} onSave={save} onCancel={()=>leave(onBack)}/>{reviewing&&list.resource.status==='loading'&&<LoadingState/>}{reviewing&&list.resource.status==='error'&&<ErrorState code={list.resource.code} retry={review}/>}
     {reviewing&&list.resource.status==='ready'&&<section className="card"><h3>راجع المدرسين المسجلين</h3>{list.resource.data.length>=500&&<p className="hint">النتائج محدودة. لو الملف ما ظهرش، ده مش معناه إن الحفظ فشل.</p>}{list.resource.data.map(t=><p key={t.id}><NameText>{t.name}</NameText></p>)}</section>}</>}
-    {(view.kind==='profile'||view.kind==='mine')&&<><RefreshButton onClick={()=>{setRevision(r=>r+1);detail.reload();}} target="الملف" busy={busy} /><UpdatingNotice show={detail.refreshing}/>{detail.resource.status==='loading'&&<LoadingState/>}{detail.resource.status==='error'&&<ErrorState message={detail.resource.message} retry={mutation.uncertain?review:detail.reload}/>}
+    {(view.kind==='profile'||view.kind==='mine')&&<><RefreshButton onClick={()=>{setRevision(r=>r+1);detail.reload();}} target="الملف" busy={busy} /><UpdatingNotice show={detail.refreshing}/>{detail.resource.status==='loading'&&<LoadingState/>}{detail.resource.status==='error'&&<ErrorState code={detail.resource.code} retry={mutation.uncertain?review:detail.reload}/>}
     {current&&labels.resource.status==='ready'&&<TeacherProfile key={current.teacher.id+':'+revision} me={me} profile={current} labels={labels.resource.data} busy={busy} onSave={save} onSlotSave={saveSlot} onSlotDelete={deleteSlot} onSuspend={suspend}/>}</>}
   </section>;
 }

@@ -77,7 +77,7 @@ function CreateFamily({me,labels,onOpen,onBack}:{me:Me;labels:FamilyLabels;onOpe
     });
     if(result.status==='success'){if(result.data.kind==='created')onOpen(result.data.id);else setDuplicate({id:result.data.id});}
   }
-  return <>{mutation.message&&<ErrorState message={mutation.message}/>}
+  return <>{mutation.message&&<ErrorState code={mutation.code}/>}
     {duplicate&&<div className="screen-error" role="alert">الرقم مرتبط بأسرة بالفعل. {duplicate.id&&<button type="button" className="link" onClick={()=>onOpen(duplicate.id!)}>فتح الأسرة الموجودة</button>}</div>}
     {mutation.uncertain&&<p className="hint">ارجع لقائمة الأسر وراجع إذا كان بطاقة الأسرة اتعمل قبل أي محاولة جديدة.</p>}
     <FamilyForm me={me} labels={labels} busy={mutation.pending||mutation.uncertain} onSave={body=>void save(body)} onCancel={onBack}/>
@@ -92,7 +92,7 @@ export function Families({me,record,lost,onOpen,onCreate,onLost,onBack,onOpenInv
   const open=onOpen,back=onBack;
   return <section><PageHeader><p className="hint">إدارة بيانات الأسر والمتابعة. المرحلة هنا محفوظة مؤقتًا وقد تتأخر دقايق؛ المرحلة الفعلية في لوحة المبيعات.</p></PageHeader>
     {(view.kind==='list'||view.kind==='lost')&&readFamilies(me)&&<div className="screen-actions"><button type="button" className="link" aria-pressed={view.kind==='list'} onClick={back}>كل الأسر</button><button type="button" className="link" aria-pressed={view.kind==='lost'} onClick={onLost}>عملاء يحتاجون متابعة</button></div>}
-    {labels.resource.status==='idle'&&<EmptyState message="الصفحة مش متاحة لحسابك."/>}{labels.resource.status==='error'&&<ErrorState message={labels.resource.message} retry={labels.reload}/>}
+    {labels.resource.status==='idle'&&<EmptyState message="الصفحة مش متاحة لحسابك."/>}{labels.resource.status==='error'&&<ErrorState code={labels.resource.code} retry={labels.reload}/>}
     {/* أداء (5 ديسمبر): القايمة بتبدأ طلبها بالتوازي مع اللابلز بدل ما تستناها — كانت waterfall بطلبين ورا بعض.
         العمود اللي محتاج تسمية بيعرض «…» لحد ما اللابلز توصل، وأي مفتاح خام عمره ما بيظهر. */}
     {readFamilies(me)&&view.kind==='list'&&labels.resource.status!=='error'&&<FamilyList me={me} labels={labelData} onOpen={open} onCreate={onCreate} onImport={()=>window.location.assign('#/imports')}/>}

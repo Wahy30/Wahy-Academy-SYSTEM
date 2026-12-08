@@ -84,7 +84,7 @@ export function EmptyState({ message = 'مفيش بيانات مطابقة لل�
  * **مش النص الحر**، عشان الباب الخلفي يفضل مقفول.
  * `detail` تفصيل تحت السبب (نص السيرفر مثلًا)، ومش بديل عن السبب.
  */
-type ErrorStateCode = { code: UiErrorCode; detail?: string; fixSteps?: [string, ...string[]]; message?: never; cause?: never; retry?: () => void };
+type ErrorStateCode = { code: UiErrorCode | null; detail?: string; fixSteps?: [string, ...string[]]; message?: never; cause?: never; retry?: () => void };
 /** @deprecated نص حر كسبب. بيتبدّل موضع موضع، و`scripts/error-text-guard.mjs` بيمنع زيادته. */
 type ErrorStateCause = { cause: string; fixSteps?: [string, ...string[]]; message?: never; code?: never; detail?: string; retry?: () => void };
 /** @deprecated الشكل الأقدم — رسالة واحدة. نفس القاعدة: القايمة بتنزل بس. */

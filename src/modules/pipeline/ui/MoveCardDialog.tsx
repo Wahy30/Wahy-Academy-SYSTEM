@@ -23,14 +23,14 @@ export function MoveCardDialog({me,card,columns,busy,onCancel,onMove}:{me:Me;car
   useEffect(()=>{const previous=document.activeElement;return()=>{if(previous instanceof HTMLElement&&previous.isConnected)previous.focus();};},[]);
   useEffect(()=>{if(allowed)ref.current?.focus();},[allowed]);
   return <section className="card" aria-label="نقل بطاقة الأسرة"><h3>نقل بطاقة الأسرة</h3><p className="hint">المدفوع والمستمر بيتحددوا بالأحداث فقط.</p>
-    {detail.resource.status==='loading'&&<LoadingState/>}{detail.resource.status==='error'&&<ErrorState message={detail.resource.message} retry={detail.reload}/>}
+    {detail.resource.status==='loading'&&<LoadingState/>}{detail.resource.status==='error'&&<ErrorState code={detail.resource.code} retry={detail.reload}/>}
     {detail.resource.status==='ready'&&!allowed&&<ErrorState message="مينفعش تنقل بطاقة الأسرة دي بحسابك أو بحالتها الحالية. راجع حالة الأسرة، ولو سليمة كلّم المالك."/>}
     <form noValidate className="sales-form" autoComplete="off" onSubmit={e=>{e.preventDefault();if(valid&&body&&!busy)onMove(body);}}><fieldset disabled={busy||!allowed}><div className="sales-fields">
       <label>المرحلة الجديدة<select ref={ref} required value={target} onChange={e=>{const next=moveTargets(card.stage_key).find(k=>k===e.target.value);setTarget(next??'');setReason('');}}><option value="">اختار المرحلة</option>{moveTargets(card.stage_key).map(k=><option key={k} value={k}>{columns.find(c=>c.stage_key===k)?.label??'مش معروفة'}</option>)}</select></label>
       {target==='qualified'&&<p className="hint sales-wide">الأسرة المؤهلة: داخل السوق المستهدف، جاوب على أسئلة السن والمستوى والهدف والمنطقة الزمنية والأوقات المناسبة والإيميل، ومهتم بخدمة بنقدمها.</p>}
       {catalog&&<label>السبب<select required value={reason} onChange={e=>setReason(e.target.value)} disabled={reasons.resource.status!=='ready'}><option value="">اختار السبب</option>{options.map(l=><option key={l.key} value={l.key}>{l.label}</option>)}</select></label>}
       <label className="sales-wide">ملاحظة (اختياري)<textarea value={note} maxLength={1000} onChange={e=>setNote(e.target.value)}/><span className="hint">متكتبش اسم أو رقم تليفون أو أي بيانات شخصية هنا.</span></label>
-    </div></fieldset>{reasons.resource.status==='loading'&&<LoadingState/>}{reasons.resource.status==='error'&&<ErrorState message={reasons.resource.message} retry={reasons.reload}/>}
+    </div></fieldset>{reasons.resource.status==='loading'&&<LoadingState/>}{reasons.resource.status==='error'&&<ErrorState code={reasons.resource.code} retry={reasons.reload}/>}
     <div className="screen-actions"><button type="submit" className="primary-action" disabled={busy||!valid}>تأكيد النقل</button><button type="button" className="link" disabled={busy} onClick={onCancel}>إلغاء النقل</button></div></form>
   </section>;
 }

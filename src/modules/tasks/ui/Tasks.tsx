@@ -96,7 +96,7 @@ function TaskDetail({me,id,onBack,onOpenFamily}:{me:Me;id:string;onBack:()=>void
       <RefreshButton onClick={refresh} target="التفاصيل" busy={busy} />
     </div>
     {notice&&<p className={failed?'error':'note'} role={failed?'alert':'status'}>{notice}</p>}
-    {mutation.uncertain&&<ErrorState message={mutation.message??REASON_TEXT.result_uncertain}/>}
+    {mutation.uncertain&&<ErrorState code={mutation.code ?? 'result_uncertain'}/>}
     {mutation.uncertain&&!reviewing&&<button type="button" onClick={()=>{setAction(null);setReviewing(true);reload();}}>مراجعة البيانات من السيستم</button>}
     {mutation.uncertain&&reviewing&&resource.status==='ready'&&<button type="button" onClick={()=>{mutation.resetAfterReview();setReviewing(false);}}>راجعت البيانات، السماح بالتعديل</button>}
     {resource.status==='loading'&&<LoadingState/>}

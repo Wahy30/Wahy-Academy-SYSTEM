@@ -13,7 +13,8 @@ vi.mock('../../../../web/useMutation',async importOriginal=>{
   return {...actual,useMutation:()=>{
     const state=actual.useMutation(),latest=useRef(state);latest.current=state;
     const facade=useRef<ReturnType<typeof actual.useMutation>|null>(null);
-    if(!facade.current)facade.current={get pending(){return latest.current.pending;},get message(){return latest.current.message;},get uncertain(){return latest.current.uncertain;},run:<T,>(op:(signal:AbortSignal)=>Promise<T>)=>{probe.run();return latest.current.run(op);},resetAfterReview:()=>latest.current.resetAfterReview()};
+    if(!facade.current)facade.current={get pending(){return latest.current.pending;},get message(){return latest.current.message;},
+      get code(){return latest.current.code;},get uncertain(){return latest.current.uncertain;},run:<T,>(op:(signal:AbortSignal)=>Promise<T>)=>{probe.run();return latest.current.run(op);},resetAfterReview:()=>latest.current.resetAfterReview()};
     return facade.current;
   }};
 });

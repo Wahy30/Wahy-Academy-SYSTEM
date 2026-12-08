@@ -114,7 +114,7 @@ export function FamilyForm({ me, labels, original, busy, onSave, onCancel }: { m
       {original&&<CheckField ariaLabel="خارج السوق" label="خارج السوق" checked={draft.out_of_market} onChange={v=>change('out_of_market',v)}/>}
       <label className="sales-wide">ملاحظات<textarea maxLength={2000} value={draft.notes} onChange={e=>change('notes',e.target.value)}/></label>
     </div>
-    {staff.resource.status==='loading'&&<LoadingState/>}{staff.resource.status==='error'&&<ErrorState message={staff.resource.message} retry={staff.reload}/>}
+    {staff.resource.status==='loading'&&<LoadingState/>}{staff.resource.status==='error'&&<ErrorState code={staff.resource.code} retry={staff.reload}/>}
     {!canLoadStaff(me)&&<p className="hint">تقدر تسند الأسرة لحسابك أو تسيب المسؤول الحالي بس.</p>}
     {!original&&<section><h4>أرقام التواصل</h4>{draft.contacts.map((c,i)=><div className="sales-fields sales-contact" key={i}>
       <TextField id={'family-phone-'+i} label={'رقم التواصل '+(i+1)} required type="tel" dir="ltr" invalid={!!rowErrors[i]} error={rowErrors[i]} value={c.phone} onChange={v=>updatePhone(i,{phone:v})}/>

@@ -287,10 +287,10 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
 
   return <div ref={results} tabIndex={-1}>
     {invoicePage.resource.status === 'loading' && !page && <LoadingState/>}
-    {invoicePage.resource.status === 'error' && <ErrorState message={invoicePage.resource.message} retry={invoicePage.reload}/>}
+    {invoicePage.resource.status === 'error' && <ErrorState code={invoicePage.resource.code} retry={invoicePage.reload}/>}
     {status === 'draft' && draftsRes.resource.status === 'loading' && <LoadingState />}
     {status === 'draft' && draftsRes.resource.status === 'error' &&
-      <ErrorState message={draftsRes.resource.message} retry={draftsRes.reload} />}
+      <ErrorState code={draftsRes.resource.code} retry={draftsRes.reload} />}
     {selected.length > 0 && <p className="hint" role="status">{selected.length} محددة. <button type="button" className="link" onClick={() => setSelected([])}>إلغاء التحديد</button></p>}
     {status === 'draft' && draftList.length > 0 && <p className="hint">المسودات مش محسوبة في إجمالي الفواتير.</p>}
     {(page || status === 'draft') && <ListView

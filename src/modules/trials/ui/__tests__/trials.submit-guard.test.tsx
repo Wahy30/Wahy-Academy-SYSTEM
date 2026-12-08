@@ -16,7 +16,8 @@ vi.mock('../../../../web/useMutation',async importOriginal=>{
   return {...actual,useMutation:()=>{
     const state=actual.useMutation(),latest=useRef(state);latest.current=state;
     const facade=useRef<ReturnType<typeof actual.useMutation>|null>(null);
-    if(!facade.current)facade.current={get pending(){return latest.current.pending;},get message(){return latest.current.message;},get uncertain(){return latest.current.uncertain;},run:<T,>(op:(signal:AbortSignal)=>Promise<T>)=>{probe.run();return latest.current.run(op);},resetAfterReview:()=>latest.current.resetAfterReview()};
+    if(!facade.current)facade.current={get pending(){return latest.current.pending;},get message(){return latest.current.message;},
+      get code(){return latest.current.code;},get uncertain(){return latest.current.uncertain;},run:<T,>(op:(signal:AbortSignal)=>Promise<T>)=>{probe.run();return latest.current.run(op);},resetAfterReview:()=>latest.current.resetAfterReview()};
     return facade.current;
   }};
 });
@@ -68,7 +69,7 @@ describe('trial submit boundary and review',()=>{
   async function open(){await render();await click('فتح التجربة');expect(probe.detail).not.toBeNull();}
   async function create(){await render();await click('حجز تجربة');expect(probe.booking).not.toBeNull();}
   async function rebook(){await open();await click('إعادة الحجز');expect(probe.booking).not.toBeNull();}
-  const uncertain=()=>{expect(writes).toBe(1);expect(probe.run).toHaveBeenCalledTimes(1);expect(host.textContent).toContain('نتيجة العملية غير مؤكدة');};
+  const uncertain=()=>{expect(writes).toBe(1);expect(probe.run).toHaveBeenCalledTimes(1);expect(host.textContent).toContain('مش عارفين لو العملية اتسجلت');};
   const blocked=()=>{expect(writes).toBe(1);expect(probe.run).toHaveBeenCalledTimes(1);};
   const submitBooking=(p:Parameters<typeof BookingForm>[0])=>p.onSave(family,family.children[0]!.id,selection,teacher);
   const report:Action={kind:'report',level_key:'beginner',plan:'خطة تجريبية',lessons_per_week:3};

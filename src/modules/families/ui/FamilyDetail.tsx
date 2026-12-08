@@ -45,7 +45,7 @@ export function FamilyDetail({me,id,labels,onBack,onOpenInvoice,onOpenStatement}
   }
   return <section><FormViewLayout record aside={resource.status==='ready'&&canReadChatter(me,'family')&&<ChatterAside me={me} entityType="family" entityId={id}/>}><FormSheet><div className="screen-actions"><button className="link" type="button" disabled={mutation.pending} onClick={onBack}>رجوع للأسر</button><button className="link" type="button" disabled={mutation.pending||mutation.uncertain} onClick={()=>{setNotice(null);setEditing(false);reload();}}>تحديث بطاقة الأسرة</button></div>
     {notice&&<p className="note" role="status">{notice}</p>}
-    {mutation.uncertain&&<ErrorState message={mutation.message??REASON_TEXT.result_uncertain}/>}
+    {mutation.uncertain&&<ErrorState code={mutation.code ?? 'result_uncertain'}/>}
     {mutation.uncertain&&!reviewing&&<button type="button" onClick={()=>{setEditing(false);setReviewing(true);reload();}}>مراجعة البيانات من النظام</button>}
     {mutation.uncertain&&reviewing&&resource.status==='ready'&&<button type="button" onClick={()=>{mutation.resetAfterReview();setReviewing(false);}}>راجعت البيانات، السماح بالتعديل</button>}
     {resource.status==='idle'&&<EmptyState message="الصفحة مش متاحة."/>}{resource.status==='loading'&&<LoadingState/>}{resource.status==='error'&&<ErrorState message={resource.message} retry={reload}/>}

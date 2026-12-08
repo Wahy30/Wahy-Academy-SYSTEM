@@ -75,7 +75,7 @@ export function ProgressReportPage({ me, reportId, sub, month, onBack }: { me: M
       <button type="button" className="link" onClick={onBack}>رجوع لقايمة التقارير</button>
     </PageHeader>
     {reportId && detail.resource.status === 'loading' && <LoadingState />}
-    {reportId && detail.resource.status === 'error' && <ErrorState message={detail.resource.message} retry={detail.reload} />}
+    {reportId && detail.resource.status === 'error' && <ErrorState code={detail.resource.code} retry={detail.reload} />}
     {(!reportId || detail.resource.status === 'ready') && <>
       <section className="card report-head">
         <dl className="report-facts">

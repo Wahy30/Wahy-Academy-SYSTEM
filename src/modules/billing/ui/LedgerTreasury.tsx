@@ -3,7 +3,8 @@ import './billing.css';
 import { useEffect, useRef, useState } from 'react';
 import { HttpError, api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
-import { DateField, Field, Result, Table } from './parts';
+import { DateField, Result, Table } from './parts';
+import { TextField } from '../../../web/form';
 import { LabelSelect, MonthField, UnavailablePage } from '../../../web/components';
 import { ListView } from '../../../web/list/ListView';
 import { canChangePeriodLock, canReadLedgerScreen } from './ledger-reports-client';
@@ -84,7 +85,7 @@ export function LedgerTreasury({ me }: { me: Me }) {
         <div className="billing-fields">
           <LabelSelect label="الحساب" value={oAcc} options={accOpts(a.accounts)} onChange={setOAcc} />
           <LabelSelect label="العملة" value={oCur} allowEmpty={false} options={CURS.map((c) => ({ key: c, label: c }))} onChange={setOCur} />
-          <label>الرصيد<input dir="ltr" inputMode="decimal" value={oAmt} onChange={(e) => setOAmt(e.target.value)} /></label>
+          <TextField label="الرصيد" dir="ltr" inputMode="decimal" value={oAmt} onChange={setOAmt} />
         </div>
         <button type="button" disabled={!owner || busy || !oAcc || o === null} onClick={() => void run(async () => { await api('POST', '/billing/ledger/opening-balances', { account_id: oAcc, currency: oCur, amount: o }); setOAmt(''); }, 'اتسجّل الرصيد الافتتاحي.')}>حفظ الرصيد</button>
       </section>
@@ -94,7 +95,7 @@ export function LedgerTreasury({ me }: { me: Me }) {
           <LabelSelect label="من" value={tFrom} options={accOpts(a.accounts)} onChange={setTFrom} />
           <LabelSelect label="إلى" value={tTo} options={accOpts(a.accounts)} onChange={setTTo} />
           <LabelSelect label="العملة" value={tCur} allowEmpty={false} options={CURS.map((c) => ({ key: c, label: c }))} onChange={setTCur} />
-          <label>المبلغ<input dir="ltr" inputMode="decimal" value={tAmt} onChange={(e) => setTAmt(e.target.value)} /></label>
+          <TextField label="المبلغ" dir="ltr" inputMode="decimal" value={tAmt} onChange={setTAmt} />
           <DateField label="التاريخ" value={tDay} onChange={setTDay} />
         </div>
         {tFrom !== '' && tFrom === tTo && <p role="alert" className="billing-notice">اختار حسابين مختلفين.</p>}
@@ -107,9 +108,9 @@ export function LedgerTreasury({ me }: { me: Me }) {
         <p className="hint">بيتسجّل بالمبلغين الفعليين. الفرق عن سعر الصرف المرجعي بيروح على حساب فروق العملة، والدولار والجنيه مش بيتجمعوا.</p>
         <div className="billing-fields">
           <LabelSelect label="حساب الدولار" value={cU} options={accOpts(convertible(a.accounts))} onChange={setCU} />
-          <label>المبلغ بالدولار<input dir="ltr" inputMode="decimal" value={cUa} onChange={(e) => setCUa(e.target.value)} /></label>
+          <TextField label="المبلغ بالدولار" dir="ltr" inputMode="decimal" value={cUa} onChange={setCUa} />
           <LabelSelect label="حساب الجنيه" value={cE} options={accOpts(convertible(a.accounts))} onChange={setCE} />
-          <label>المبلغ بالجنيه<input dir="ltr" inputMode="decimal" value={cEa} onChange={(e) => setCEa(e.target.value)} /></label>
+          <TextField label="المبلغ بالجنيه" dir="ltr" inputMode="decimal" value={cEa} onChange={setCEa} />
           <DateField label="التاريخ" value={cDay} onChange={setCDay} />
         </div>
         <MissingLine busy={busy} items={[!cU && 'حساب الدولار', !cE && 'حساب الجنيه', !(typeof cu === 'number' && cu > 0) && 'المبلغ بالدولار', !(typeof ce === 'number' && ce > 0) && 'المبلغ بالجنيه', !cDay && 'التاريخ']} />
@@ -121,7 +122,7 @@ export function LedgerTreasury({ me }: { me: Me }) {
           <LabelSelect label="النوع" value={wKind} allowEmpty={false} options={[{ key: 'owner-drawings', label: 'سحب شخصي' }, { key: 'owner-contributions', label: 'إيداع من المالك' }]} onChange={(v) => setWKind(v as typeof wKind)} />
           <LabelSelect label="الحساب" value={wAcc} options={accOpts(a.accounts)} onChange={setWAcc} />
           <LabelSelect label="العملة" value={wCur} allowEmpty={false} options={CURS.map((c) => ({ key: c, label: c }))} onChange={setWCur} />
-          <label>المبلغ<input dir="ltr" inputMode="decimal" value={wAmt} onChange={(e) => setWAmt(e.target.value)} /></label>
+          <TextField label="المبلغ" dir="ltr" inputMode="decimal" value={wAmt} onChange={setWAmt} />
           <DateField label="التاريخ" value={wDay} onChange={setWDay} />
         </div>
         <MissingLine busy={busy} items={[!wAcc && 'الحساب', !(typeof w === 'number' && w > 0) && 'المبلغ', !wDay && 'التاريخ']} />
@@ -131,8 +132,8 @@ export function LedgerTreasury({ me }: { me: Me }) {
         <h3>ترحيل قيد ناقص لدفعة</h3>
         <p className="hint">لدفعة اتسجلت والمصدر مقفول فملهاش قيد في دفتر الحسابات (بتظهر «ناقصة» في المطابقة وتمنع قفل الشهر). المصدر «الدفعات» لازم يكون مفتوح. العملية بتتسجل بالسبب. اكتب رقم الدفعة زي ما هو معروض في شاشة المدفوعات، مثال PAY/2026/00001.</p>
         <div className="billing-fields">
-          <Field label="رقم الدفعة" invalid={mPayBad || badField === 'source_id'}><input dir="ltr" placeholder="PAY/2026/00001" value={mPay} onChange={(e) => setMPay(e.target.value.trim())} /></Field>
-          <label>السبب<input value={mWhy} onChange={(e) => setMWhy(e.target.value)} /></label>
+          <TextField label="رقم الدفعة" invalid={mPayBad || badField === 'source_id'} dir="ltr" placeholder="PAY/2026/00001" value={mPay} onChange={(v) => setMPay(v.trim())} />
+          <TextField label="السبب" value={mWhy} onChange={setMWhy} />
         </div>
         <MissingLine busy={busy} items={[!mPay && 'رقم الدفعة', mWhy.trim().length < 3 && 'السبب (3 حروف على الأقل)']} />
         {mPayBad && <p className="hint" role="alert">{reasonText('field_invalid_format', 'payment_id')}</p>}
@@ -141,8 +142,8 @@ export function LedgerTreasury({ me }: { me: Me }) {
       <section className="billing-panel" aria-label="رسوم البوابة">
         <h3>رسوم البوابة أو البنك على دفعة</h3>
         <div className="billing-fields">
-          <Field label="رقم الدفعة" invalid={fPayBad || badField === 'payment_id'}><input dir="ltr" placeholder="PAY/2026/00001" value={fPay} onChange={(e) => setFPay(e.target.value.trim())} /></Field>
-          <label>الرسوم<input dir="ltr" inputMode="decimal" value={fAmt} onChange={(e) => setFAmt(e.target.value)} /></label>
+          <TextField label="رقم الدفعة" invalid={fPayBad || badField === 'payment_id'} dir="ltr" placeholder="PAY/2026/00001" value={fPay} onChange={(v) => setFPay(v.trim())} />
+          <TextField label="الرسوم" dir="ltr" inputMode="decimal" value={fAmt} onChange={setFAmt} />
         </div>
         <MissingLine busy={busy} items={[!fPay && 'رقم الدفعة', !(typeof f === 'number' && f > 0) && 'قيمة الرسوم']} />
         {fPayBad && <p className="hint" role="alert">{reasonText('field_invalid_format', 'payment_id')}</p>}
@@ -166,7 +167,7 @@ export function LedgerTreasury({ me }: { me: Me }) {
         <div className="billing-fields">
           <LabelSelect label="الحساب" value={rAcc} options={accOpts(a.accounts)} onChange={setRAcc} />
           <LabelSelect label="العملة" value={rCur} allowEmpty={false} options={CURS.map((c) => ({ key: c, label: c }))} onChange={setRCur} />
-          <label>رصيد الكشف في آخر الشهر<input dir="ltr" inputMode="decimal" value={rAmt} onChange={(e) => setRAmt(e.target.value)} /></label>
+          <TextField label="رصيد الكشف في آخر الشهر" dir="ltr" inputMode="decimal" value={rAmt} onChange={setRAmt} />
         </div>
         <MissingLine busy={busy} items={[!validPeriod && 'الشهر (زي 2026-12)', !rAcc && 'الحساب', r === null && 'رصيد الكشف']} />
         <button type="button" disabled={!owner || busy || !validPeriod || !rAcc || r === null} onClick={() => void run(async () => { await api('POST', '/billing/ledger/reconciliations', { account_id: rAcc, currency: rCur, period, statement_balance: r }); setRAmt(''); }, 'اتسجّلت المطابقة.')}>سجّل المطابقة</button>

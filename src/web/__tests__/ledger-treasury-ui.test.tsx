@@ -85,8 +85,10 @@ describe('ledger treasury screen', () => {
     await act(async () => root.render(<LedgerTreasury me={me('owner')} />));
     const sec = host.querySelector('section[aria-label="المطابقة الشهرية"]')!;
     // منتقي الشهر بقى MonthField (سيلكتات) بدل input type=month، فبنختار الحقول بأسمائها مش بترتيبها.
+    // ٨ ديسمبر ٢٠٢٦: حقل «رصيد الكشف» بقى `TextField` — الليبل مابقاش بيلف الحقل، فبنوصل له بـ`label.control`.
     const byLabel = (start: string) => [...sec.querySelectorAll('label')].find((l) => l.textContent?.startsWith(start))!;
-    await act(async () => { set(byLabel('الحساب').querySelector('select')!, 'la_bank'); set(byLabel('رصيد الكشف').querySelector('input')!, '0'); });
+    const control = (start: string) => (byLabel(start).control ?? byLabel(start).querySelector('select,input'))!;
+    await act(async () => { set(control('الحساب'), 'la_bank'); set(control('رصيد الكشف'), '0'); });
     await act(async () => ([...sec.querySelectorAll('button')].find((b) => b.textContent === 'سجّل المطابقة') as HTMLButtonElement).click());
     const post = fetch.mock.calls.find((c) => c[1]?.method === 'POST')!;
     expect(post[0]).toBe('/api/billing/ledger/reconciliations');

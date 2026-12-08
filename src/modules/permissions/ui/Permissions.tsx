@@ -9,7 +9,7 @@ import { useToolbar } from '../../../web/shell/ControlPanel';
 import { PERMISSION_AREA, PERMISSION_LABELS, PERMISSIONS, PERMISSIONS_NO_EFFECT, PERMISSION_LOCKS, PERMISSION_NO_EFFECT_REASON, PERMISSION_WARNINGS, ROLE_GRANTS, type Permission, type Scope } from '../../../contracts/permissions';
 import { ROLES, type Role } from '../../../contracts/types';
 import { CheckField, FormNotices, type FormNoticeTone } from '../../../web/form';
-import { ActionButton } from '../../../web/actions';
+import { ActionButton, LOCAL_ACTION } from '../../../web/actions';
 import { useConfirm } from '../../../web/dialog';
 import './permissions.css';
 import { LabelSelect } from '../../../web/components';
@@ -208,7 +208,10 @@ export function Permissions({ me }: { me: Me }) {
                     onChange={next => setCell(r, p, next ? (def ?? 'all') : null)} />
                   {partial && <span className="perm-cell-warn" role="img" aria-label="جزء من الصلاحية دي لسه مقفول — اطلبها من المالك من مكان الصلاحيات في النظام." title="جزء من الصلاحية دي لسه مقفول — اطلبها من المالك من مكان الصلاحيات في النظام.">⚠️</span>}
                   {scope && <LabelSelect bare label={'نطاق ' + PERMISSION_LABELS[p] + ' لـ' + ROLE_LABEL[r]} ariaLabel={'نطاق ' + PERMISSION_LABELS[p] + ' لـ' + ROLE_LABEL[r]} allowEmpty={false} value={scope} disabled={!canEdit || busy || locked} describedBy={PERMISSION_LOCKS[p] ? reasonId(p) : undefined} onChange={v => setCell(r, p, v as Scope)} options={SCOPES.map(s => ({key:s,label:SCOPE_LABEL[s]}))}/>}
-                  {canEdit && hasCellOverride && !locked && <button type="button" className="perm-cell-default" disabled={busy} aria-label={'إرجاع ' + PERMISSION_LABELS[p] + ' لدور ' + ROLE_LABEL[r] + ' للافتراضي'} onClick={() => setCell(r, p, undefined)}>افتراضي</button>}
+                  {/* زرار «افتراضي» على ActionButton المشترك (٨ ديسمبر ٢٠٢٦): إجراء محلي، فـ`LOCAL_ACTION` (ظاهر ومسموح)،
+                      و`busy` بيقفله وقت الحفظ. `shape="legacy"` مقصود: الشكل لسه من `.perm-cell-default` بتاع الشاشة،
+                      والكومبوننت مالك السلوك بس — نفس قرار المالك المسجّل في ActionButton. */}
+                  {canEdit && hasCellOverride && !locked && <ActionButton shape="legacy" className="perm-cell-default" action={LOCAL_ACTION} busy={busy} label="افتراضي" ariaLabel={'إرجاع ' + PERMISSION_LABELS[p] + ' لدور ' + ROLE_LABEL[r] + ' للافتراضي'} onClick={() => setCell(r, p, undefined)} />}
                 </td>;
               })}
             </tr>;

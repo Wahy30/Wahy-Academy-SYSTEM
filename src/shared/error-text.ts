@@ -202,6 +202,27 @@ export function serverMessageText(message: unknown): string | undefined {
   return undefined;
 }
 
+// ===== تفاصيل السيرفر (`details`): الحقيقة اللي بتضيع لو عرضنا نص الكود بس =====
+// قرار المالك ٨ ديسمبر ٢٠٢٦: السجل كان بيشيل كود وحقل، ومش بيشيل `details`. السيرفر بيعرف رقم المستند
+// المانع (فاتورة صادرة أو مسودة نشطة بنفس العملة وفترة متداخلة) وبيرجّعه في `details`، والموظف كان بيشوف
+// «السجل ده موجود قبل كده» من غير الرقم. القوالب هنا هي المكان الوحيد اللي بيتبني فيه نص من تفاصيل —
+// الشاشات مبتبنيش جملة من `details` بنفسها.
+export type ErrorDetails = Readonly<Record<string, string>>;
+/** LRI/PDI: رقم لاتيني جوه جملة عربية بيتقلب ترتيبه من غير العزل. */
+const isolateLtr = (value: string) => `\u2066${value}\u2069`;
+export const DETAILS_TEXT = {
+  existing_reference: (reference: string, kind?: string) =>
+    kind === 'draft'
+      ? `فيه مسودة نشطة رقمها ${isolateLtr(reference)} بنفس العملة وفترة متداخلة. راجع المسودة دي بدل ما تعمل مسودة تانية.`
+      : `فيه فاتورة صادرة رقمها ${isolateLtr(reference)} بنفس العملة وفترة متداخلة. راجع الفاتورة دي بدل ما تعمل مسودة تانية.`,
+} as const;
+/** جملة من تفاصيل السيرفر، أو undefined لو مفيش تفصيل يخص الموظف (زي مسودة من غير رقم). */
+export function detailsText(details?: ErrorDetails): string | undefined {
+  const reference = details?.existing_reference?.trim();
+  if (!reference) return undefined;
+  return DETAILS_TEXT.existing_reference(reference, details?.existing_kind);
+}
+
 /** حقائق الخطأ اللي مسار الرسائل محتاجها — من غير أي اعتماد على كلاسات الشبكة. */
 export type ErrorFacts = {
   status?: number;
@@ -211,6 +232,8 @@ export type ErrorFacts = {
   businessText?: string;
   /** نص الحالة اللي الشاشة عرّفته لحالة تعارض معروفة. */
   screenText?: string;
+  /** تفاصيل السيرفر المنظمة (رقم المستند المانع…) — بتتحوّل لنص من `DETAILS_TEXT` بس. */
+  details?: ErrorDetails;
   /** قراءة بس: مفيش كتابة اتعملت. */
   read?: boolean;
   /** فشل اتصال: مفيش رد من السيرفر خالص. */
@@ -225,9 +248,12 @@ const usableServerText = (value: unknown): string | undefined => {
   return text && text.length <= 300 && /[\u0600-\u06FF]/.test(text) ? text : undefined;
 };
 
-/** رسالة واحدة للموظف: إيه اللي حصل + خطوة واحدة. الترتيب: نص الشاشة ← نص السيرفر العربي ← الرسالة العامة. */
+/** رسالة واحدة للموظف: إيه اللي حصل + خطوة واحدة. الترتيب: نص الشاشة ← تفاصيل السيرفر ← نص السيرفر العربي ← الرسالة العامة. */
 export function errorText(facts: ErrorFacts = {}): string {
   if (facts.screenText) return facts.screenText;
+  // التفاصيل (رقم المستند المانع) أسبق من أي نص عام: دي الحقيقة اللي السيرفر عارفها، والموظف محتاجها.
+  const fromDetails = detailsText(facts.details);
+  if (fromDetails) return fromDetails;
   const mapped = serverMessageText(facts.businessText);
   if (mapped) return mapped;
   const server = usableServerText(facts.businessText);

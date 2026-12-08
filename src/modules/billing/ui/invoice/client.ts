@@ -1,4 +1,5 @@
 import { api,HttpError,type Me } from '../../../../web/api';
+import { detailsText } from '../../../../shared/error-text';
 import { canOpenPage,permissionScope } from '../../../../web/access';
 import { listFamilies,getFamily } from '../../../families/ui/client';
 import { PACKAGE_LABELS,LIST_LIMIT_MAX } from '../../../subscriptions/keys';
@@ -15,8 +16,12 @@ export const CONFIRM_CONFLICTS={'invoice period already issued':'الفاتور�
 export const CREATE_CONFLICT='تعذر حفظ المسودة بسبب تعارض في السجل. راجع السجل المحاسبي قبل ما تعمل مسودة تانية. مفيش مفتاح بديل هيتعمل تلقائيًا.';
 // QA 5 ديسمبر: رسالة التعارض لازم تقول إيه حصل + ليه + أعمل إيه، من غير ما تقول إن النظام مش عارف السبب.
 export const RECORD_CONFLICT='العملية ما تمتش، والمسودة زي ما هي من غير أي تغيير. النظام رجّع تعارض في السجل من غير ما يوضح التفاصيل. حدّث الصفحة وراجع المسودة والفترة وجرّب تاني؛ ولو التعارض فضل، المالك يراجع السجل المحاسبي.';
-export function invoiceConflictMessage(e:unknown){return e instanceof HttpError&&e.status===409&&e.code==='conflict'?e.safeConflictMessage:undefined;}
-async function request<T>(method:string,path:string,body:unknown,signal:AbortSignal):Promise<T>{try{return await api<T>(method,path,body,signal,method==='POST'&&(path==='/billing/invoice-drafts'||path.endsWith('/revise')||path.endsWith('/cancel'))?CREATE_CONFLICTS:method==='POST'&&path.endsWith('/confirm')?CONFIRM_CONFLICTS:undefined);}catch(e){if(e instanceof HttpError&&e.status===404)throw new HttpError(404,'not_found');if(e instanceof HttpError&&e.status===403&&e.code!=='csrf')throw new HttpError(403,'forbidden');if(e instanceof HttpError&&e.status===409)throw e.code==='conflict'?e:new HttpError(409,'conflict');if(e instanceof HttpError&&e.status===400)throw new HttpError(400,'validation');throw e;}}
+export function invoiceConflictMessage(e:unknown){
+  if(!(e instanceof HttpError)||e.status!==409||e.code!=='conflict')return undefined;
+  // تفاصيل السيرفر (رقم الفاتورة/المسودة المانعة) أسبق من نص الحالة العام: الموظف محتاج الرقم مش «تعارض في السجل».
+  return e.safeConflictMessage??detailsText(e.details);
+}
+async function request<T>(method:string,path:string,body:unknown,signal:AbortSignal):Promise<T>{try{return await api<T>(method,path,body,signal,method==='POST'&&(path==='/billing/invoice-drafts'||path.endsWith('/revise')||path.endsWith('/cancel'))?CREATE_CONFLICTS:method==='POST'&&path.endsWith('/confirm')?CONFIRM_CONFLICTS:undefined);}catch(e){if(e instanceof HttpError&&e.status===404)throw new HttpError(404,'not_found');if(e instanceof HttpError&&e.status===403&&e.code!=='csrf')throw new HttpError(403,'forbidden');if(e instanceof HttpError&&e.status===409)throw e.code==='conflict'?e:new HttpError(409,'conflict');if(e instanceof HttpError&&e.status===400)throw new HttpError(400,'validation',undefined,undefined,e.businessText,e.field,e.reason,e.details);throw e;}}
 const guard=(me:Me)=>{if(!canOpenPage(me,'issueInvoice'))throw denied();};
 const text=(v:unknown)=>typeof v==='string'&&v.trim()?v:null;
 const object=(v:unknown):Record<string,unknown>|null=>v!==null&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;

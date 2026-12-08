@@ -21,7 +21,7 @@ vi.mock('../../../../web/useMutation',async importOriginal=>{
       get pending(){return latest.current.pending;},
       get message(){return latest.current.message;},
       get code(){return latest.current.code;},
-      get uncertain(){return latest.current.uncertain;},
+      get uncertain(){return latest.current.uncertain;},get details(){return latest.current.details;},
       run:<T,>(operation:(signal:AbortSignal)=>Promise<T>)=>{probe.run();return latest.current.run(operation);},
       resetAfterReview:()=>latest.current.resetAfterReview(),
     };

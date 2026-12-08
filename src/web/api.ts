@@ -2,7 +2,7 @@
 import { clearResourceCache } from './resource-cache';
 import { API_ERROR_CODES, type ApiErrorCode } from '../contracts/api';
 import type { Permission, Scope } from '../contracts/permissions';
-import { errorText as coreErrorText, FORBIDDEN_TEXT, READ_FAIL_TEXT, READ_OFFLINE_TEXT, reasonText } from './error-text';
+import { errorText as coreErrorText, FORBIDDEN_TEXT, READ_FAIL_TEXT, READ_OFFLINE_TEXT, reasonText, type ErrorDetails } from './error-text';
 
 // مسار الرسائل انتقل لـ src/web/error-text.ts (مرحلة D) — التصدير من هنا بيفضل زي ما هو للشاشات.
 export { FORBIDDEN_TEXT, READ_FAIL_TEXT, READ_OFFLINE_TEXT };
@@ -13,7 +13,7 @@ export const REVERSAL_SELF_REASON = 'مسجل السداد لا يعكسه بن�
 const safeCode = (value: unknown): ApiErrorCode => typeof value === 'string' && (API_ERROR_CODES as readonly string[]).includes(value) ? value as ApiErrorCode : 'internal';
 export class HttpError extends Error {
   readonly code: ApiErrorCode;
-  constructor(readonly status: number, code: unknown, _ignoredServerMessage?: string, readonly safeConflictMessage?: string, readonly businessText?: string, readonly field?: string, /** سبب السيرفر المنظم (reason) — أدق من كود HTTP، والواجهة بتعرض نصه من السجل. */ readonly reason?: string) {
+  constructor(readonly status: number, code: unknown, _ignoredServerMessage?: string, readonly safeConflictMessage?: string, readonly businessText?: string, readonly field?: string, /** سبب السيرفر المنظم (reason) — أدق من كود HTTP، والواجهة بتعرض نصه من السجل. */ readonly reason?: string, /** تفاصيل السيرفر المنظمة (رقم المستند المانع…) — الحقيقة اللي كانت بتضيع قبل كده. */ readonly details?: ErrorDetails) {
     const safe = safeCode(code);
     super(businessText ?? coreErrorText({ code: safe })); this.code = safe;
   }
@@ -52,7 +52,7 @@ export async function api<T>(method: string, path: string, body?: unknown, signa
       body: body === undefined ? undefined : JSON.stringify(body),
     } as RequestInit);
   } catch { throw new RequestError(); }
-  const data = await res.json().catch(() => null) as { error?: { code?: unknown; message?: unknown; reason?: unknown; field?: unknown } } | null;
+  const data = await res.json().catch(() => null) as { error?: { code?: unknown; message?: unknown; reason?: unknown; field?: unknown; details?: unknown } } | null;
   if (!res.ok) {
     const code = res.status === 401 ? 'unauthorized' : safeCode(data?.error?.code);
     if (res.status === 401 && !path.startsWith('/auth/') && generation === sessionGeneration && !signal?.aborted) {
@@ -68,7 +68,12 @@ export async function api<T>(method: string, path: string, body?: unknown, signa
     // QA 5 ديسمبر: رسالة الـAPI المفصّلة (اسم المصدر/اسم الموظف) هي اللي تظهر زي ما هي، والقاموس احتياطي — نفس ترتيب errorBody على السيرفر.
     const detailed = businessMessage(res.status, detail);
     const field = typeof data?.error?.field === 'string' ? data.error.field : undefined;
-    throw new HttpError(res.status, code, undefined, mapped, mapped ? undefined : detailed ?? reason, field, reasonText(data?.error?.reason, data?.error?.field) ? String(data?.error?.reason) : undefined);
+    // تفاصيل السيرفر (`details`): رقم المستند المانع مثلًا. نصوص بس، وأي نوع تاني بيتشال.
+    const rawDetails = data?.error?.details;
+    const details = rawDetails !== null && typeof rawDetails === 'object' && !Array.isArray(rawDetails)
+      ? Object.fromEntries(Object.entries(rawDetails as Record<string, unknown>).filter(([, value]) => typeof value === 'string')) as Record<string, string>
+      : undefined;
+    throw new HttpError(res.status, code, undefined, mapped, mapped ? undefined : detailed ?? reason, field, reasonText(data?.error?.reason, data?.error?.field) ? String(data?.error?.reason) : undefined, details);
   }
   if (data === null) throw new RequestError();
   return data as T;
@@ -87,14 +92,14 @@ export interface Me {
 /** Never display arbitrary server, transport, or exception text. */
 export function errorText(e: unknown): string {
   if (e instanceof HttpError) return coreErrorText({
-    status: e.status, code: e.code, businessText: e.businessText,
+    status: e.status, code: e.code, businessText: e.businessText, details: e.details,
     screenText: ((e.status === 409 && e.code === 'conflict') || (e.status === 403 && e.code === 'forbidden')) ? e.safeConflictMessage : undefined,
   });
   if (e instanceof RequestError) return coreErrorText({ network: true });
   return coreErrorText({});
 }
 export function readErrorText(e: unknown): string {
-  if (e instanceof HttpError) return coreErrorText({ read: true, status: e.status, code: e.code, businessText: e.businessText });
+  if (e instanceof HttpError) return coreErrorText({ read: true, status: e.status, code: e.code, businessText: e.businessText, details: e.details });
   if (e instanceof RequestError) return coreErrorText({ read: true, network: true });
   return errorText(e);
 }
